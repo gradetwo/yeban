@@ -14127,6 +14127,24 @@ fn read_id(object: &Map<String, Value>, field: &str) -> Result<EntityId, Fault> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    macro_rules! assert_fault_code {
+        ($fault:expr, $code:ident) => {
+            assert_eq!($fault.domain_code(), Some(ErrorCode::$code));
+        };
+        ($fault:expr, $code:ident, $($arg:tt)+) => {
+            assert_eq!($fault.domain_code(), Some(ErrorCode::$code), $($arg)+);
+        };
+    }
+
+    macro_rules! assert_unchanged {
+        ($project:expr, $before:expr) => {
+            assert_eq!(serde_json::to_string($project).expect("序列化"), $before);
+        };
+        ($project:expr, $before:expr, $($arg:tt)+) => {
+            assert_eq!(serde_json::to_string($project).expect("序列化"), $before, $($arg)+);
+        };
+    }
     use crate::tools::ErrorCode;
     use yeban_model::AutomationPoint;
     use yeban_model::project::{MAX_BPM, MIN_BPM};
@@ -14563,9 +14581,9 @@ mod tests {
             &deleted,
         )
         .expect_err("随机 ID 仍必须是不存在");
-        assert_eq!(
-            ghost_fault.domain_code(),
-            Some(ErrorCode::EntityNotFound),
+        assert_fault_code!(
+            ghost_fault,
+            EntityNotFound,
             "从未存在的 ID 不得被报成已删除"
         );
         assert_ne!(
@@ -15105,11 +15123,7 @@ mod tests {
             ),
         ] {
             let fault = parse_ops(&payload).expect_err(&format!("必须被拒: {payload}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{payload}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{payload}");
             let Fault::Domain { data, .. } = &fault else {
                 panic!("必须是领域失败: {payload}");
             };
@@ -15149,11 +15163,7 @@ mod tests {
             let fault = parse_ops(&payload).expect_err(&format!(
                 "拼错键 `{typo}` 必须被拒绝，不能静默回退: {payload}"
             ));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{typo}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{typo}");
             let value = fault.into_result().expect("带内");
             assert_eq!(value["error"]["data"]["reason"], "unknownSetParamField");
             assert_eq!(
@@ -16580,10 +16590,7 @@ mod tests {
             "ratchet": null,
         }]))
         .expect_err("缺键必须被拒");
-        assert_eq!(
-            missing.domain_code(),
-            Some(ErrorCode::InvalidParameterRange)
-        );
+        assert_fault_code!(missing, InvalidParameterRange);
 
         // ④ 编译到**正是**该变体，三个旧值来自当前文档。
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
@@ -17049,11 +17056,7 @@ mod tests {
             object.remove(missing);
             let fault =
                 parse_ops(&serde_json::json!([Value::Object(object)])).expect_err("缺键必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{missing}: 缺键"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{missing}: 缺键");
         }
 
         // ⑤ 弯音的 `null` 是形状错误（"无弯音"只有空数组一种拼法）。
@@ -18004,11 +18007,7 @@ mod tests {
         for op in compiled.iter().rev() {
             op.apply_inverse(&mut project).expect("逆操作");
         }
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到原状");
     }
 
     /// 泳道形态的**形状**错误全部响亮失败：未知键、未知目标名、非布尔读开关、
@@ -18040,11 +18039,7 @@ mod tests {
             serde_json::json!([{"kind": "setAutomationLane"}]),
         ] {
             let fault = parse_ops(&payload).expect_err("必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{payload} -> {fault:?}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{payload} -> {fault:?}");
         }
 
         // (c) 非布尔读开关 / 未知写模式 / `domain` 形状非法。
@@ -18059,11 +18054,7 @@ mod tests {
                 "lane": {"lane": "TrackVolume", "domain": {"min": 1e300, "max": 1.0}}}]),
         ] {
             let fault = parse_ops(&payload).expect_err("必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{payload} -> {fault:?}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{payload} -> {fault:?}");
         }
 
         // (d) `remove` 与属性键同给。
@@ -18215,11 +18206,7 @@ mod tests {
         );
 
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到原状");
     }
 
     /// 显式身份寻址与六条响亮失败（形状错误绝不静默降级）。
@@ -18266,11 +18253,7 @@ mod tests {
             ),
         ] {
             let fault = parse_ops(&payload).expect_err("必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{payload}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{payload}");
             assert_eq!(lane_fault_data(&fault)["reason"], reason, "{payload}");
         }
 
@@ -18351,11 +18334,7 @@ mod tests {
         ]))
         .expect("解析");
         let fault = compile(&ambiguous, &track_id, &clip_id, &by_tick).expect_err("必须被拒");
-        assert_eq!(
-            fault.domain_code(),
-            Some(ErrorCode::InvalidParameterRange),
-            "{fault:?}"
-        );
+        assert_fault_code!(fault, InvalidParameterRange, "{fault:?}");
         let data = lane_fault_data(&fault);
         assert_eq!(data["reason"], "automationTickAmbiguous", "{fault:?}");
         assert_eq!(
@@ -18506,11 +18485,7 @@ mod tests {
         );
 
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到原状");
     }
 
     /// 池级形态**不要求片段是 MIDI**：它一个音符都不读，因此音频池条目也取得走。
@@ -18599,11 +18574,7 @@ mod tests {
             serde_json::json!([{"kind": "removeClip", "remove": true}]),
         ] {
             let fault = parse_ops(&broken).expect_err("必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownRemoveClipField",
@@ -18738,11 +18709,7 @@ mod tests {
         for op in compiled.iter().rev() {
             op.apply_inverse(&mut project).expect("逆操作");
         }
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到原状");
     }
 
     /// `-0.0` 与 `0.0` 在模型里是**两个**值（`same_gain` 逐位比较）：
@@ -18840,11 +18807,7 @@ mod tests {
                                 "value": -3.0, "null": true}]),
         ] {
             let fault = parse_ops(&broken).expect_err("必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownRoutingGainField",
@@ -18898,11 +18861,7 @@ mod tests {
             ),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             match expected_reason {
                 Some(reason) => {
                     let data = lane_fault_data(&fault);
@@ -19094,19 +19053,15 @@ mod tests {
             project.routing_graph.nodes, nodes_before,
             "逆操作必须把节点放回原来的位置"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             bytes_after_disconnect,
             "逆操作必须逐字节回到断开之后的状态"
         );
         for op in compiled_disconnected.iter().rev() {
             op.apply_inverse(&mut project).expect("逆操作");
         }
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "两步都回退之后必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "两步都回退之后必须逐字节回到原状");
     }
 
     /// 路由节点形态的**字段名与支持集合**被钉住（不多报一个键，也不少报一个键）。
@@ -19155,11 +19110,7 @@ mod tests {
                                 "value": null}]),
         ] {
             let fault = parse_ops(&broken).expect_err("必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownRemoveRoutingNodeField",
@@ -19181,11 +19132,7 @@ mod tests {
             serde_json::json!([{"kind": REMOVE_ROUTING_NODE_KIND, "nodeId": "not-a-ulid"}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
         }
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
@@ -19380,11 +19327,7 @@ mod tests {
             Some(&expected),
             "逆操作必须把段落放回原来的形状"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到取走之前的文档"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到取走之前的文档");
     }
 
     /// 段落形态的**字段名与支持集合**被钉住（不多报一个键，也不少报一个键）。
@@ -19452,11 +19395,7 @@ mod tests {
                                 "previousSection": null}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownRemoveSectionField",
@@ -19483,11 +19422,7 @@ mod tests {
             serde_json::json!([{"kind": REMOVE_SECTION_KIND, "sectionName": 70}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
         }
 
         // ⭐ T-FIX-563：`sectionName` 单给时解析放行（名字挂在身上，待规划期解析成身份）。
@@ -19505,11 +19440,7 @@ mod tests {
         // 但名字未解析就进编译是防御性错误（规划漏了这一步绝不静默放行）。
         let fault =
             compile(&project, &track_id, &clip_id, &ops).expect_err("未解析的名字进编译必须拒绝");
-        assert_eq!(
-            fault.domain_code(),
-            Some(ErrorCode::InvalidParameterRange),
-            "未解析的名字进编译必须拒绝"
-        );
+        assert_fault_code!(fault, InvalidParameterRange, "未解析的名字进编译必须拒绝");
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
         let ops = parse_ops(&serde_json::json!([
@@ -19658,11 +19589,7 @@ mod tests {
             Some(&expected),
             "逆操作必须把场景放回原来的形状"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到取走之前的文档"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到取走之前的文档");
     }
 
     /// 场景形态的**字段名与支持集合**被钉住（不多报一个键，也不少报一个键）。
@@ -19726,11 +19653,7 @@ mod tests {
                                 "previousScene": null}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownRemoveSceneField",
@@ -19752,11 +19675,7 @@ mod tests {
             serde_json::json!([{"kind": REMOVE_SCENE_KIND, "sceneId": "not-a-ulid"}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
         }
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
@@ -19930,8 +19849,8 @@ mod tests {
             !project.scenes.contains_key(&fresh),
             "逆操作必须取走新建的场景"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             bytes_before_create,
             "逆操作必须逐字节回到新建之前的文档"
         );
@@ -19975,8 +19894,8 @@ mod tests {
         assert_eq!(project.scenes[&existing].name, "Scene 1 (renamed)");
         assert_eq!(project.scenes[&existing].tempo, None);
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             bytes_before_update,
             "更新形态的逆操作必须逐字节回到更新之前的文档"
         );
@@ -20047,11 +19966,7 @@ mod tests {
                                 "name": "x"}, "clipId": clip_id.to_canonical_string()}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownSetSceneOpField",
@@ -20078,11 +19993,7 @@ mod tests {
                                 "name": "x", "bpm": 120.0}}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownSetSceneField",
@@ -20129,11 +20040,7 @@ mod tests {
                                 "name": "x", "tempo": true}}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
         }
 
         // 阴性对照: 一个只改 `color` 的最小更新必须被接受 —— 上面红的不是"全都拒"。
@@ -20419,11 +20326,7 @@ mod tests {
             Some(&expected),
             "逆操作必须把音轨 (含子结构) 放回原来的形状"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到取走之前的文档"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到取走之前的文档");
     }
 
     /// G2 的编译级判据：取走音轨前的路由清理**先断边、再移除节点**，且整批可逆。
@@ -20591,11 +20494,7 @@ mod tests {
                                 "previousTrack": null}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
             assert_eq!(
                 lane_fault_data(&fault)["reason"],
                 "unknownRemoveTrackField",
@@ -20617,11 +20516,7 @@ mod tests {
             serde_json::json!([{"kind": REMOVE_TRACK_KIND, "trackId": "not-a-ulid"}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{broken}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{broken}");
         }
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
@@ -21034,11 +20929,7 @@ mod tests {
             "必须落在链尾"
         );
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到插入之前的文档"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到插入之前的文档");
 
         // ② 给 `slotIndex: 0` ⇒ 落在第 0 格（而不是链尾）。
         let ops = parse_ops(&serde_json::json!([{
@@ -21063,8 +20954,8 @@ mod tests {
         compiled[0].apply(&mut project).expect("施加");
         assert_eq!(project.tracks[&track].devices[0].id, fresh);
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             bytes_before,
             "换一台设备插到第 0 槽之后, 逆操作同样必须逐字节还原"
         );
@@ -21236,8 +21127,8 @@ mod tests {
             "合并之后那台设备必须真的从设备链里消失"
         );
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             bytes_before,
             "逆操作必须逐字节还原 (设备随 Op::RemoveDevice 的逆 InsertDevice 回来)"
         );
@@ -21629,11 +21520,7 @@ mod tests {
             let mut item = add_json(0, 60);
             item["note"][PROBABILITY_FIELD] = bad.clone();
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "值 {bad}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "值 {bad}");
         }
     }
 
@@ -21763,11 +21650,7 @@ mod tests {
             let mut item = add_json(0, 60);
             item["note"]["ratchet"] = serde_json::json!(bad);
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::OutOfRange),
-                "ratchet {bad}"
-            );
+            assert_fault_code!(fault, OutOfRange, "ratchet {bad}");
             let Fault::Domain { data, .. } = &fault else {
                 panic!("必须是领域失败");
             };
@@ -21780,11 +21663,7 @@ mod tests {
             let mut item = add_json(0, 60);
             item["note"]["microTimingTicks"] = serde_json::json!(bad);
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::OutOfRange),
-                "微时序 {bad}"
-            );
+            assert_fault_code!(fault, OutOfRange, "微时序 {bad}");
             let Fault::Domain { data, .. } = &fault else {
                 panic!("必须是领域失败");
             };
@@ -21809,11 +21688,7 @@ mod tests {
                 let mut item = add_json(0, 60);
                 item["note"][field] = bad.clone();
                 let fault = parse_ops(&Value::Array(vec![item])).expect_err("必须拒绝");
-                assert_eq!(
-                    fault.domain_code(),
-                    Some(ErrorCode::InvalidParameterRange),
-                    "{field} = {bad}"
-                );
+                assert_fault_code!(fault, InvalidParameterRange, "{field} = {bad}");
             }
         }
     }
@@ -21982,11 +21857,7 @@ mod tests {
             let mut item = add_json(0, 60);
             item["note"]["phonemes"] = bad.clone();
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("非字符串音素必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{bad}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{bad}");
         }
     }
 
@@ -22513,11 +22384,7 @@ mod tests {
             let mut item = add_json(0, 60);
             item["note"][unknown] = serde_json::json!(1);
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{unknown}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{unknown}");
             let Fault::Domain { data, .. } = &fault else {
                 panic!("必须是领域失败");
             };
@@ -22683,9 +22550,9 @@ mod tests {
             let parsed = parse_ops(&Value::Array(vec![item]));
             assert_eq!(parsed.is_ok(), accepted, "ticks = {ticks:?}");
             if let Err(fault) = parsed {
-                assert_eq!(
-                    fault.domain_code(),
-                    Some(ErrorCode::InvalidParameterRange),
+                assert_fault_code!(
+                    fault,
+                    InvalidParameterRange,
                     "升序是形状错误（ADR-0012 D7）"
                 );
                 let Fault::Domain { message, .. } = &fault else {
@@ -22717,11 +22584,7 @@ mod tests {
             let mut item = add_json(0, 60);
             item["note"]["pitchBendCurve"] = bad.clone();
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "输入 {bad}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "输入 {bad}");
         }
     }
 
@@ -22733,9 +22596,9 @@ mod tests {
         let mut item = add_json(0, 60);
         item["note"]["pitchBendCurve"] = serde_json::json!([[0, 99_999], [0, 0]]);
         let fault = parse_ops(&Value::Array(vec![item])).expect_err("必须拒绝");
-        assert_eq!(
-            fault.domain_code(),
-            Some(ErrorCode::InvalidParameterRange),
+        assert_fault_code!(
+            fault,
+            InvalidParameterRange,
             "先报升序 ⇒ INVALID_PARAMETER_RANGE，⛔ 不是 cents 的 OUT_OF_RANGE"
         );
         // 模型对**同一份**载荷报的也是升序（`cents` 取 `i16::MAX`，同样越界）。
@@ -22855,11 +22718,7 @@ mod tests {
                 "durationTicks": 480, "targetPitch": 81, "curve": spelling,
             });
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("别名必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "拼写 {spelling:?}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "拼写 {spelling:?}");
         }
 
         // 缺必填键：没有目标的滑音不是滑音，没有时值也无从排程。
@@ -22871,11 +22730,7 @@ mod tests {
             let mut item = add_json(0, 60);
             item["note"]["slide"] = partial.clone();
             let fault = parse_ops(&Value::Array(vec![item])).expect_err("缺必填必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "slide = {partial}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "slide = {partial}");
         }
 
         // 对象内未知键 ⇒ 拒并列出支持集合。
@@ -23078,11 +22933,7 @@ mod tests {
             let ops = parse_ops(&Value::Array(items)).expect("解析");
             let fault =
                 compile_create(&project, &track_id, &clip_id, "Seed", &ops).expect_err("必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{kind}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{kind}");
             let value = fault.into_result().expect("带内");
             assert_eq!(value["error"]["data"]["reason"], "createRequiresAddOps");
             assert_eq!(value["error"]["data"]["received"], kind);
@@ -23793,9 +23644,9 @@ mod tests {
             &placement_args(serde_json::json!({"durationTicks": 960, "fadeInTicks": 10})),
         )
         .expect_err("MIDI 片段上的 fadeInTicks 必须被拒");
-        assert_eq!(
-            fade_in.domain_code(),
-            Some(ErrorCode::InvalidParameterRange),
+        assert_fault_code!(
+            fade_in,
+            InvalidParameterRange,
             "拒绝必须是既有的 INVALID_PARAMETER_RANGE"
         );
         let value = fade_in.into_result().expect("带内");
@@ -23989,11 +23840,7 @@ mod tests {
             let fault =
                 parse_placement(&project, &track_id, &clip_id, &placement_args(case.clone()))
                     .expect_err("必须拒绝");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{case}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{case}");
         }
     }
 
@@ -24487,11 +24334,7 @@ mod tests {
                 &placement_args(payload.clone()),
             )
             .expect_err("本形态不适用的键必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{payload}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{payload}");
             let value = fault.into_result().expect("带内");
             assert_eq!(
                 value["error"]["data"]["reason"], "placementFieldNotApplicable",
@@ -26362,11 +26205,7 @@ mod tests {
         // ---- ④ 逆操作逐字节回退 ----
         compiled[0].apply_inverse(&mut project).expect("逆操作");
         assert_eq!(project.routing_graph.nodes, nodes_before, "节点必须被摘掉");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "逆操作必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "逆操作必须逐字节回到原状");
 
         // ---- ⑤ 重复身份：响亮拒绝（模型那条前置条件是"身份不在 nodes 里"） ----
         let occupied = filled_project();
@@ -26549,11 +26388,7 @@ mod tests {
                 .all(|edge| edge.source_node != new_id && edge.destination_node != new_id),
             "逆操作必须把接线边一并断开（⛔ 不留孤儿边）"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
     }
 
     /// `addTrack` 省略 `trackId`：解析接受、编译期确定性派生、回执摘要点名同一身份；
@@ -26907,11 +26742,7 @@ mod tests {
             !project.routing_graph.edges.contains_key(&edge_id),
             "边必须被摘掉"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
     }
 
     /// ⭐ G7（审计 2026-10-27，`ADR-0025`）：**同批** `addRoutingNode + connectRouting`
@@ -27105,11 +26936,7 @@ mod tests {
         .expect("解析不查文档");
         let fault = compile(&project, &track_id, &clip_id, &duplicate)
             .expect_err("同端点同 edgeKind 的新 edgeId 必须被拒");
-        assert_eq!(
-            fault.domain_code(),
-            Some(ErrorCode::Conflict),
-            "重复边必须报 CONFLICT: {fault:?}"
-        );
+        assert_fault_code!(fault, Conflict, "重复边必须报 CONFLICT: {fault:?}");
         assert_eq!(
             reason_of(&fault).as_deref(),
             Some("routingEdgeDuplicate"),
@@ -27212,11 +27039,7 @@ mod tests {
         assert!(project.validate().is_ok());
         compiled[0].apply_inverse(&mut project).expect("逆操作");
         assert_eq!(project.bpm, bpm_before, "逆操作必须回到原速度");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
     }
 
     /// `setTempo` 的越界/非有限与陈旧载荷**分别**给出结构化理由。
@@ -27313,11 +27136,7 @@ mod tests {
         assert!(project.validate().is_ok());
         compiled[0].apply_inverse(&mut project).expect("逆操作");
         assert_eq!(project.author, author_before, "逆操作必须回到原署名");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- 空串是**合法的明示值**（模型与 schema 都没有"非空"约束）----
         let empty = parse_ops(&serde_json::json!([{"kind": SET_AUTHOR_KIND, "author": ""}]))
@@ -27399,11 +27218,7 @@ mod tests {
         assert!(project.validate().is_ok());
         compiled[0].apply_inverse(&mut project).expect("逆操作");
         assert_eq!(project.title, title_before, "逆操作必须回到原标题");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- 空串是**合法的明示值**（模型与 schema 都没有"非空"约束）----
         let empty = parse_ops(&serde_json::json!([{"kind": SET_TITLE_KIND, "title": ""}]))
@@ -27484,11 +27299,7 @@ mod tests {
         assert!(project.validate().is_ok());
         // 一步撤销逐字节复原。
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "撤销必须逐字节回到原状");
 
         // lrcText 形态：与 lines 形态产物逐项一致（期望值由模型自己的
         // `parse_lrc` 在同一工程口径下算出，⛔ 不手算 tick）。
@@ -27651,11 +27462,7 @@ mod tests {
             project.time_signature, signature_before,
             "逆操作必须回到**原**拍号"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- ④ 陈旧载荷被拒，文档逐字节不动 ----
         let stale = Op::SetTimeSignature {
@@ -27697,10 +27504,7 @@ mod tests {
         // 缺键 ⛔ 不等于"用默认 4/4"（默认语义只属于 `create:true` 的可选实参）。
         let missing_key = parse_ops(&serde_json::json!([{"kind": SET_TIME_SIGNATURE_KIND}]))
             .expect_err("缺键必须被拒");
-        assert_eq!(
-            missing_key.domain_code(),
-            Some(ErrorCode::InvalidParameterRange)
-        );
+        assert_fault_code!(missing_key, InvalidParameterRange);
         assert!(
             format!("{missing_key:?}").contains("timeSignature"),
             "缺键报文必须点名 timeSignature: {missing_key:?}"
@@ -27711,11 +27515,7 @@ mod tests {
                 {"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": shape}
             ]))
             .expect_err("形状非法必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{shape:?} 必须是形状错误"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{shape:?} 必须是形状错误");
         }
         // 取值越界 ⇒ OUT_OF_RANGE（唯一判定入口是模型 `TimeSignature::validate`）。
         for value in ["0/4", "33/4", "4/3", "4/64"] {
@@ -27723,11 +27523,7 @@ mod tests {
                 {"kind": SET_TIME_SIGNATURE_KIND, "timeSignature": value}
             ]))
             .expect_err("取值越界必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::OutOfRange),
-                "{value:?} 必须是取值错误"
-            );
+            assert_fault_code!(fault, OutOfRange, "{value:?} 必须是取值错误");
         }
     }
 
@@ -27799,11 +27595,7 @@ mod tests {
                 Err(fault) => {
                     rejected += 1;
                     assert!(!expected, "{text} 被拒，但模型校验器接受它");
-                    assert_eq!(
-                        fault.domain_code(),
-                        Some(ErrorCode::OutOfRange),
-                        "{text}: 取值越界必须是 OUT_OF_RANGE"
-                    );
+                    assert_fault_code!(fault, OutOfRange, "{text}: 取值越界必须是 OUT_OF_RANGE");
                 }
             }
         }
@@ -27984,11 +27776,7 @@ mod tests {
 
         compiled[0].apply_inverse(&mut project).expect("逆操作");
         assert_eq!(project.key_signature, signature_before);
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- ③ 设置为 null（清空调号）----
         let clear_ops = parse_ops(&serde_json::json!([
@@ -28064,19 +27852,13 @@ mod tests {
 
         let missing_key = parse_ops(&serde_json::json!([{"kind": SET_KEY_SIGNATURE_KIND}]))
             .expect_err("缺键必须被拒");
-        assert_eq!(
-            missing_key.domain_code(),
-            Some(ErrorCode::InvalidParameterRange)
-        );
+        assert_fault_code!(missing_key, InvalidParameterRange);
 
         let missing_sub = parse_ops(&serde_json::json!([
             {"kind": SET_KEY_SIGNATURE_KIND, "keySignature": {"sharpsFlats": 0}}
         ]))
         .expect_err("缺 isMinor 必须被拒");
-        assert_eq!(
-            missing_sub.domain_code(),
-            Some(ErrorCode::InvalidParameterRange)
-        );
+        assert_fault_code!(missing_sub, InvalidParameterRange);
     }
 
     /// `setTempoPoint`：解析 → 编译到**正是** `Op::SetTempoPoint` → `old_bpm` 来自
@@ -28136,11 +27918,7 @@ mod tests {
         assert_eq!(project.tempo_map.get(&960).copied(), Some(135.0));
         assert!(project.validate().is_ok());
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- ④ 修改**已有**的点：`old_bpm` 必须读到文档里的现值 ----
         project.tempo_map.insert(960, 120.0);
@@ -28162,8 +27940,8 @@ mod tests {
         compiled[0].apply(&mut project).expect("修改映射点");
         assert_eq!(project.tempo_map.get(&960).copied(), Some(135.0));
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             modified_before,
             "修改的一步撤销必须逐字节回到 120.0"
         );
@@ -28342,11 +28120,7 @@ mod tests {
         );
         assert!(project.validate().is_ok());
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- ④ 修改**已有**的点：`old_time_signature` 必须读到文档里的现值 ----
         project.time_signature_map.insert(
@@ -28395,8 +28169,8 @@ mod tests {
             })
         );
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             modified_before,
             "修改的一步撤销必须逐字节回到 4/4"
         );
@@ -28472,22 +28246,14 @@ mod tests {
                 {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": bad_shape}
             ]))
             .expect_err("形状错误必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::InvalidParameterRange),
-                "{bad_shape}"
-            );
+            assert_fault_code!(fault, InvalidParameterRange, "{bad_shape}");
         }
         for bad_value in ["33/4", "3/5"] {
             let fault = parse_ops(&serde_json::json!([
                 {"kind": SET_TIME_SIGNATURE_POINT_KIND, "tick": 960u64, "timeSignature": bad_value}
             ]))
             .expect_err("取值越界必须被拒");
-            assert_eq!(
-                fault.domain_code(),
-                Some(ErrorCode::OutOfRange),
-                "{bad_value}"
-            );
+            assert_fault_code!(fault, OutOfRange, "{bad_value}");
         }
 
         // ---- ⑨ 未知字段 / 缺键 ----
@@ -28617,11 +28383,7 @@ mod tests {
         }
         assert!(project.validate().is_ok(), "改增益后工程必须仍合法");
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
 
         // ---- ④ MIDI 片段 ⇒ 内容类型门（响亮、⛔ panic ⛔ 静默）----
         let midi = parse_ops(&serde_json::json!([{
@@ -28631,9 +28393,9 @@ mod tests {
         }]))
         .expect("解析期不查文档");
         let fault = compile(&project, &track_id, &clip_id, &midi).expect_err("MIDI 片段必须被拒");
-        assert_eq!(
-            fault.domain_code(),
-            Some(ErrorCode::ClipNotFound),
+        assert_fault_code!(
+            fault,
+            ClipNotFound,
             "内容类型门复用既有的 CLIP_NOT_FOUND（模型同一个变体也这么映射）"
         );
         println!("### 逐字：MIDI 片段调 setClipGain ⇒ {fault:?}");
@@ -28642,11 +28404,7 @@ mod tests {
             message.contains("不是音频片段, 没有 gain_db 可改"),
             "逐字错误必须点明内容类型门: {message}"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "被拒之后文档必须逐字节不动"
-        );
+        assert_unchanged!(&project, bytes_before, "被拒之后文档必须逐字节不动");
 
         // ---- ⑤ 未知键 / 非数字 / 收窄成 inf 都响亮拒绝 ----
         let unknown = parse_ops(&serde_json::json!([{
@@ -28783,8 +28541,8 @@ mod tests {
         assert!(project.validate().is_ok(), "新建之后工程必须仍然合法");
         compiled[0].apply_inverse(&mut project).expect("逆操作");
         assert!(!project.sections.contains_key(&fresh), "逆操作必须摘掉它");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             bytes_before_create,
             "新建 + 一步撤销必须逐字节回到原状"
         );
@@ -28829,8 +28587,8 @@ mod tests {
         );
         assert!(project.validate().is_ok());
         compiled[0].apply_inverse(&mut project).expect("逆操作");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
+        assert_unchanged!(
+            &project,
             bytes_before_update,
             "更新 + 一步撤销必须逐字节回到原状"
         );
@@ -29123,11 +28881,7 @@ mod tests {
         assert!(project.validate().is_ok(), "取走之后工程必须仍然合法");
         compiled[0].apply_inverse(&mut project).expect("逆操作");
         assert_eq!(project.assets.len(), before, "撤销必须把它放回来");
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
     }
 
     /// ⭐ **控制臂**（第 46／47 条）：取一条**仍被引用**的资产 ⇒ **必须被拒**、
@@ -29219,9 +28973,9 @@ mod tests {
             "assetHash": "not-a-hash",
         }]))
         .expect_err("非法哈希必须被拒");
-        assert_eq!(
-            fault.domain_code(),
-            Some(ErrorCode::InvalidParameterRange),
+        assert_fault_code!(
+            fault,
+            InvalidParameterRange,
             "非法哈希是参数错误: {fault:?}"
         );
 
@@ -29334,11 +29088,7 @@ mod tests {
             project.assets[&target].license, before.license,
             "撤销必须回原许可"
         );
-        assert_eq!(
-            serde_json::to_string(&project).expect("序列化"),
-            bytes_before,
-            "一步撤销必须逐字节回到原状"
-        );
+        assert_unchanged!(&project, bytes_before, "一步撤销必须逐字节回到原状");
     }
 
     /// ⭐ **控制臂（第 46／47 条）＋ 第 4 点的关键读数**：`setAsset` ⛔ **不绕过**
