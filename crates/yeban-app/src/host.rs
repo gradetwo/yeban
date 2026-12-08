@@ -15131,10 +15131,23 @@ pub fn wire_save_with_engine(
             );
             Vec::new()
         };
+        static SAVE_IN_FLIGHT: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if SAVE_IN_FLIGHT
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            )
+            .is_err()
+        {
+            report_notice(&ui, "正在后台保存工程，请稍候…", false);
+            return;
+        }
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
-        let request = match live {
-            Some((project, graph, assets)) => {
-                let mut project = project;
+        let (worker_project, worker_graph, worker_assets) = match live {
+            Some((mut project, graph, assets)) => {
                 let refresh = crate::plugin_live::refresh_plugin_states_before_save(&mut project);
                 if refresh.refreshed > 0 {
                     report_notice(
@@ -15153,68 +15166,86 @@ pub fn wire_save_with_engine(
                     );
                 }
                 project.transport.playhead_ticks = Some(playhead_tick(&ui));
-                crate::save_action::SaveRequest::with_history_dag_and_assets(
-                    target,
-                    project,
-                    yeban_model::commit::encode_history_dag(&graph),
-                    assets,
-                )
-                .with_proposals(proposals)
-                .with_embedded_presets(embedded_presets)
+                (project, Some(graph), assets)
             }
-            None => crate::save_action::SaveRequest::new_shared(target, Rc::clone(&port.project))
-                .with_proposals(proposals)
-                .with_embedded_presets(embedded_presets),
+            None => (port.project.borrow().clone(), None, Vec::new()),
         };
-        let outcome = crate::save_action::dispatch_save(&request, authority);
-        apply_save_outcome(&ui, &outcome, was_unnamed && !ui.get_project_title_explicit());
-        mark_save_entry(match &outcome {
-            crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
-            crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
-        });
-        if let (Some(engine), crate::save_action::SaveOutcome::Saved { path, .. }) =
-            (engine.as_ref(), &outcome)
-        {
-            engine.borrow_mut().set_project_path(Some(path.clone()));
+        let head = live_port.as_ref().and_then(|live| live.display().head);
+        let fingerprint = live_port.as_ref().and_then(|live| live.fingerprint());
+        let rename_title = was_unnamed && !ui.get_project_title_explicit();
+        let saved_at = yeban_model::project::now_unix_ms();
+        let worker_authority = authority.cloned();
+        let save_weak = weak.clone();
+        if let Some(eng) = engine.as_ref() {
+            PENDING_SAVE_ENGINE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(eng)));
         }
-        if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
-            crate::autosave::set_current_target(Some(path.clone()));
-            let head = live_port.as_ref().and_then(|live| live.display().head);
-            remember_saved_project(&request.project_snapshot());
-            crate::dirty_guard::mark_saved(head);
-            crate::dirty_guard::mark_saved_fingerprint(
-                live_port.as_ref().and_then(|live| live.fingerprint()),
-            );
-            let cleanup_path = path.clone();
-            let cleanup_weak = weak.clone();
-            let saved_at = yeban_model::project::now_unix_ms();
-            std::thread::spawn(move || {
-                let mut warnings = Vec::new();
-                if let Err(message) = crate::autosave::note_saved(&cleanup_path) {
+        report_notice(&ui, &format!("正在后台保存工程：{}…", target.display()), false);
+        std::thread::spawn(move || {
+            let history_dag = worker_graph
+                .as_ref()
+                .map_or_else(Vec::new, |g| yeban_model::commit::encode_history_dag(g));
+            let request = crate::save_action::SaveRequest::with_history_dag_and_assets(
+                target,
+                worker_project,
+                history_dag,
+                worker_assets,
+            )
+            .with_proposals(proposals)
+            .with_embedded_presets(embedded_presets);
+            let outcome =
+                crate::save_action::dispatch_save(&request, worker_authority.as_ref());
+            let saved_snapshot = match &outcome {
+                crate::save_action::SaveOutcome::Saved { .. } => Some(request.project_snapshot()),
+                crate::save_action::SaveOutcome::Failed { .. } => None,
+            };
+            let mut warnings = Vec::new();
+            if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
+                if let Err(message) = crate::autosave::note_saved(path) {
                     warnings.push(format!(
                         "工程已保存，但{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
                     ));
                 }
-                if let Err(message) = crate::recovery::discard(&cleanup_path) {
+                if let Err(message) = crate::recovery::discard(path) {
                     warnings.push(format!(
                         "工程已保存，但{message}。下次启动会显示恢复副本过期提示；请手动删除它或检查目录权限。"
                     ));
                 }
-                if let Err(message) = crate::autosave::discard_for_project(&cleanup_path) {
+                if let Err(message) = crate::autosave::discard_for_project(path) {
                     warnings.push(format!(
                         "工程已保存，但{message}；下次启动会按主文件时间忽略这份草稿。"
                     ));
                 }
-                crate::settings::record_recent_project(&cleanup_path, saved_at);
-                if !warnings.is_empty() {
-                    let _ = cleanup_weak.upgrade_in_event_loop(move |ui| {
-                        for warning in warnings {
-                            report_notice(&ui, &warning, true);
+                crate::settings::record_recent_project(path, saved_at);
+            }
+            SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+            let _ = save_weak.upgrade_in_event_loop(move |ui| {
+                apply_save_outcome(&ui, &outcome, rename_title);
+                mark_save_entry(match &outcome {
+                    crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
+                    crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
+                });
+                if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
+                    PENDING_SAVE_ENGINE.with(|slot| {
+                        if let Some(eng) = slot.borrow_mut().take() {
+                            eng.borrow_mut().set_project_path(Some(path.clone()));
                         }
+                    });
+                    crate::autosave::set_current_target(Some(path.clone()));
+                    if let Some(snapshot) = &saved_snapshot {
+                        remember_saved_project(snapshot);
+                    }
+                    crate::dirty_guard::mark_saved(head);
+                    crate::dirty_guard::mark_saved_fingerprint(fingerprint);
+                    for warning in warnings {
+                        report_notice(&ui, &warning, true);
+                    }
+                } else {
+                    PENDING_SAVE_ENGINE.with(|slot| {
+                        let _ = slot.borrow_mut().take();
                     });
                 }
             });
-        }
+        });
     });
 
     on_ui!(ui, on_save_project_as, as_weak weak, move || {
@@ -19702,24 +19733,64 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             );
         }
         DropImportKind::Midi => {
-            let options = crate::import_midi::MidiImportOptions::default();
-            match crate::import_midi::import_midi_file(port, path, &options, now_ms()) {
-                Ok(report) => {
-                    refresh_undo_window(ui, port, true);
-                    report_notice(
-                        ui,
-                        &format!(
-                            "已从拖入 MIDI 创建片段：{}（{} 音符）",
-                            path.display(),
-                            report.notes
-                        ),
-                        false,
-                    );
-                }
-                Err(error) => {
-                    report_notice(ui, &format!("[MIDI] 拖入导入失败：{error}"), true);
-                }
-            }
+            let source = path.to_path_buf();
+            let weak = ui.as_weak();
+            let job_id = NEXT_DROP_MIDI_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            PENDING_DROP_MIDI_PORTS.with(|map| {
+                map.borrow_mut().insert(job_id, Rc::clone(port));
+            });
+            report_notice(
+                ui,
+                &format!("正在后台解析拖入 MIDI：{}…", source.display()),
+                false,
+            );
+            std::thread::spawn(move || {
+                let parsed_res = std::fs::read(&source)
+                    .map_err(|error| format!("读取 `{}` 失败: {error}", source.display()))
+                    .and_then(|bytes| {
+                        yeban_midi::midi::parse_smf(&bytes).map_err(|error| error.to_string())
+                    });
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let port = PENDING_DROP_MIDI_PORTS.with(|map| map.borrow_mut().remove(&job_id));
+                    let Some(port) = port else {
+                        return;
+                    };
+                    match parsed_res {
+                        Ok(parsed) => {
+                            let options = crate::import_midi::MidiImportOptions::default();
+                            match crate::import_midi::import_midi_parsed(
+                                &port,
+                                &parsed,
+                                &options,
+                                now_ms(),
+                            ) {
+                                Ok(report) => {
+                                    refresh_undo_window(&ui, &port, true);
+                                    report_notice(
+                                        &ui,
+                                        &format!(
+                                            "已从拖入 MIDI 创建片段：{}（{} 音符）",
+                                            source.display(),
+                                            report.notes
+                                        ),
+                                        false,
+                                    );
+                                }
+                                Err(error) => {
+                                    report_notice(
+                                        &ui,
+                                        &format!("[MIDI] 拖入导入失败：{error}"),
+                                        true,
+                                    );
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            report_notice(&ui, &format!("[MIDI] 拖入导入失败：{error}"), true);
+                        }
+                    }
+                });
+            });
         }
         DropImportKind::Unsupported => {
             report_notice(
@@ -35338,13 +35409,12 @@ fn duplicate_selected_clip_placement(ui: &MainWindow, port: &Rc<UndoPort>) -> bo
 }
 
 /// 菜单「合并相邻片段」的提交臂：一次 `commit_ops`、一步撤销，选区迁到合并件。
-fn merge_selected_clip_placements(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    project: &yeban_model::YebanProjectV1,
-) -> bool {
+fn merge_selected_clip_placements(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     let selected = selected_clip_ulids_or_primary(ui);
-    let Some((ops, new_id)) = merge_clip_ops_for(project, &selected) else {
+    let Some((ops, new_id)) = port
+        .with_project(|project| merge_clip_ops_for(project, &selected))
+        .flatten()
+    else {
         report_rejected(ui, "合并片段");
         return false;
     };
@@ -42132,8 +42202,8 @@ pub fn wire_aether_actions(
                         }
                     }
                     "merge-clips" => {
-                        if let Some(project) = port.try_project() {
-                            merge_selected_clip_placements(&ui, &port, &project);
+                        if port.has_project() {
+                            merge_selected_clip_placements(&ui, &port);
                         }
                     }
                     "place-audio-clip" => place_latest_audio_clip(&ui, &port),
@@ -45716,4 +45786,13 @@ mod demo_cover_stamp_tests {
             "search filtering must rebuild rows only, never cover models"
         );
     }
+}
+
+static NEXT_DROP_MIDI_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+thread_local! {
+    static PENDING_SAVE_ENGINE: std::cell::RefCell<Option<Rc<RefCell<EngineHost>>>> =
+        const { std::cell::RefCell::new(None) };
+    static PENDING_DROP_MIDI_PORTS: std::cell::RefCell<std::collections::BTreeMap<u64, Rc<UndoPort>>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
 }
