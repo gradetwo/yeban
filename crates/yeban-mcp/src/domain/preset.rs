@@ -175,15 +175,9 @@ pub fn auto_load_default_presets(
         if auto_loaded.iter().any(|(seen, _)| *seen == target) {
             continue;
         }
-        let Some(slug) = slug_for_sfz_path(&sampler.path) else {
-            continue;
-        };
-        let Some(default_id) = default_preset_id_for_instrument(slug) else {
-            continue;
-        };
-        let Ok(track) = project.track(&target) else {
-            continue;
-        };
+        let slug = some_or_continue!(slug_for_sfz_path(&sampler.path));
+        let default_id = some_or_continue!(default_preset_id_for_instrument(slug));
+        let track = ok_or_continue!(project.track(&target));
         let current = track.preset.as_ref();
         if current.is_some_and(|state| !state.auto_load) {
             continue;
@@ -193,17 +187,13 @@ pub fn auto_load_default_presets(
         {
             continue;
         }
-        let Ok(preset) = resolve_preset(embedded, default_id) else {
-            continue;
-        };
-        let Ok(plan) = build_apply_ops(
+        let preset = ok_or_continue!(resolve_preset(embedded, default_id));
+        let plan = ok_or_continue!(build_apply_ops(
             project,
             &target,
             &preset,
             &["strip", "effects", "sends", "macros"],
-        ) else {
-            continue;
-        };
+        ));
         compiled.extend(plan.ops);
         auto_loaded.push((target, default_id.to_owned()));
     }
@@ -253,9 +243,7 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
     }
     let mut paths: Vec<PathBuf> = Vec::new();
     for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
+        let entries = ok_or_continue!(std::fs::read_dir(&dir));
         paths.extend(
             entries
                 .filter_map(|entry| entry.ok().map(|entry| entry.path()))
@@ -283,9 +271,7 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
 
 /// 递归收集 `root` 下的普通文件路径（读目录失败的分支跳过；样本根不存在 ⇒ 空集）。
 fn collect_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
+    let entries = ok_or_return!(std::fs::read_dir(root));
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -494,9 +480,7 @@ fn status_candidate_with_base(base: &Path, root: &Path, sample: &str) -> Option<
 pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     // T-FIX-2003839：与 `resolved_sfz_path` / 渲染装载侧共用同一套解析口径
     // （采样库根 ⇒ 仓库根 ⇒ cwd；绝对路径只试自身），⛔ 不把路径错误伪装成缺样本或齐全。
-    let Some(resolved) = resolved_sfz_path(instrument_sfz) else {
-        return Value::Null;
-    };
+    let resolved = some_or_return!(resolved_sfz_path(instrument_sfz), Value::Null);
     let library_root = super::sample_roots::library_root();
     // T-FIX-2004885（重做 T-FIX-1924）：SFZ 文件本身不存在 ⇒ `sfzPresent:false`
     // （夜半安装包不带 9.4 GiB 样本库），不是“这个预制缺几个 wav”。
@@ -768,19 +752,19 @@ pub fn validate_preset_references(
 ///
 /// 类别值不是字符串数组，或含未知类名。
 pub fn parse_categories(raw: Option<&Value>) -> Result<Vec<&'static str>, Fault> {
-    let Some(raw) = raw else {
-        return Ok(PRESET_CATEGORIES.to_vec());
-    };
-    let Some(items) = raw.as_array() else {
-        return Err(preset_fault("`categories` 必须是字符串数组".to_owned()));
-    };
+    let raw = some_or_return!(raw, Ok(PRESET_CATEGORIES.to_vec()));
+    let items = some_or_return!(
+        raw.as_array(),
+        Err(preset_fault("`categories` 必须是字符串数组".to_owned()))
+    );
     let mut out: Vec<&'static str> = Vec::new();
     for item in items {
-        let Some(name) = item.as_str() else {
-            return Err(preset_fault(
+        let name = some_or_return!(
+            item.as_str(),
+            Err(preset_fault(
                 "`categories` 里的每一项必须是字符串".to_owned(),
-            ));
-        };
+            ))
+        );
         let known = PRESET_CATEGORIES
             .iter()
             .find(|candidate| **candidate == name)
@@ -827,9 +811,7 @@ pub fn snapshot_track(
     let mut strip: Map<String, Value> = Map::new();
     let mut effects: Map<String, Value> = Map::new();
     for device in &track.devices {
-        let Some(name) = device.name.strip_prefix(PRESET_DEVICE_PREFIX) else {
-            continue;
-        };
+        let name = some_or_continue!(device.name.strip_prefix(PRESET_DEVICE_PREFIX));
         let mut params: Map<String, Value> = Map::new();
         for param in &device.params {
             params.insert(param.name.clone(), Value::from(f64::from(param.value)));
@@ -856,9 +838,7 @@ pub fn snapshot_track(
         if edge.kind != RoutingKind::SendToAux || edge.source_node != *track_id {
             continue;
         }
-        let Ok(destination) = project.track(&edge.destination_node) else {
-            continue;
-        };
+        let destination = ok_or_continue!(project.track(&edge.destination_node));
         sends.push(PresetSend {
             aux: destination.name.clone(),
             gain_db: edge.gain_db,
@@ -1177,21 +1157,23 @@ pub fn build_bypass_ops(
         .cloned()
         .ok_or_else(|| preset_fault(format!("音轨 {track_id} 没有预制状态，旁通无从谈起")))?;
     if !bypassed {
-        let Some(id) = &state.preset_id else {
-            return Err(preset_fault(format!(
+        let id = some_or_return!(
+            &state.preset_id,
+            Err(preset_fault(format!(
                 "音轨 {track_id} 没有当前预制，无法取消旁通"
-            )));
-        };
+            )))
+        );
         let preset = resolve_preset(embedded, id)?;
         let categories = PRESET_CATEGORIES.to_vec();
         let plan = build_apply_ops(project, track_id, &preset, &categories)?;
         return Ok((plan.ops, plan.sends_skipped, plan.macros_skipped));
     }
-    let Some(previous) = &state.previous else {
-        return Err(preset_fault(format!(
+    let previous = some_or_return!(
+        &state.previous,
+        Err(preset_fault(format!(
             "音轨 {track_id} 没有应用前快照（previous 为空），旁通无法恢复"
-        )));
-    };
+        )))
+    );
     let mut ops: Vec<Op> = Vec::new();
     let mut sends_skipped: Vec<String> = Vec::new();
     let mut macros_skipped: usize = 0;
@@ -1242,9 +1224,7 @@ pub fn build_bypass_ops(
         ("convolution", "Convolution"),
         ("delay", "Delay"),
     ] {
-        let Some(params) = previous.effects.get(kind).and_then(Value::as_object) else {
-            continue;
-        };
+        let params = some_or_continue!(previous.effects.get(kind).and_then(Value::as_object));
         let pairs: Vec<(String, f32)> = params
             .iter()
             .filter_map(|(name, value)| value.as_f64().map(|number| (name.clone(), number as f32)))
@@ -1572,9 +1552,7 @@ pub fn build_save_preset(
         ("saturation", &mut preset.saturation),
         ("delay", &mut preset.delay),
     ] {
-        let Some(params) = snapshot.effects.get(kind).and_then(Value::as_object) else {
-            continue;
-        };
+        let params = some_or_continue!(snapshot.effects.get(kind).and_then(Value::as_object));
         let pairs: Vec<(String, f32)> = params
             .iter()
             .filter_map(|(name, value)| value.as_f64().map(|number| (name.clone(), number as f32)))
@@ -1773,11 +1751,12 @@ pub fn collect_embedded_presets(
                 bytes.len()
             )));
         }
-        let Some(entry) = embedded_entry_name(id) else {
-            return Err(preset_fault(format!(
+        let entry = some_or_return!(
+            embedded_entry_name(id),
+            Err(preset_fault(format!(
                 "用户预制标识 `{id}` 无法映射成包内条目名"
-            )));
-        };
+            )))
+        );
         out.push((entry, bytes));
     }
     out.sort_by(|left, right| left.0.cmp(&right.0));
@@ -1794,11 +1773,12 @@ pub fn parse_embedded_presets(
 ) -> Result<BTreeMap<String, Preset>, Fault> {
     let mut map: BTreeMap<String, Preset> = BTreeMap::new();
     for (entry_name, bytes) in entries {
-        let Some(id) = embedded_preset_id(entry_name) else {
-            return Err(Fault::invalid_param_msg(format!(
+        let id = some_or_return!(
+            embedded_preset_id(entry_name),
+            Err(Fault::invalid_param_msg(format!(
                 "内嵌预制条目名非法：`{entry_name}`"
-            )));
-        };
+            )))
+        );
         let preset = Preset::parse(bytes).map_err(|error| {
             Fault::invalid_param_msg(format!("内嵌预制 `{id}` 解析失败：{error}"))
         })?;
