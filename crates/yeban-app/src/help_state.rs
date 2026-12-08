@@ -163,13 +163,13 @@ pub fn load() -> HelpState {
     }
     let legacy_path = ok_or_return!(state_path(), settings.help);
     let folded = fold_legacy_state(&settings.help, &load_legacy_file(&legacy_path));
-    if folded != settings.help {
-        if let Err(error) = crate::settings::update(|settings| settings.help = folded.clone()) {
-            crate::settings::record_save_failure(
-                crate::settings::SaveFailureSubject::HelpStateFold,
-                &error,
-            );
-        }
+    if folded != settings.help
+        && let Err(error) = crate::settings::update(|settings| settings.help = folded.clone())
+    {
+        crate::settings::record_save_failure(
+            crate::settings::SaveFailureSubject::HelpStateFold,
+            &error,
+        );
     }
     folded
 }

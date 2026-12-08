@@ -9608,10 +9608,8 @@ pub fn apply_engine_error(ui: &MainWindow, outcome: EnginePublishOutcome<'_>) {
         EnginePublishOutcome::Unchanged => {}
         EnginePublishOutcome::Failed(text) => {
             let device = is_device_unavailable(text);
-            if device {
-                if DEVICE_HINT_SHOWN.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                    return;
-                }
+            if device && DEVICE_HINT_SHOWN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                return;
             }
             ui.set_engine_error_blocking(!device);
             ui.set_engine_error(humanize_engine_error(text).into());
@@ -10545,11 +10543,11 @@ pub fn pump_meters(ui: &MainWindow, meters: &mut MeterRuntime, view: &ViewState)
     let projected = snapshot.tracks.len();
     let kind = meter_pause_notice(rows, projected);
     if kind != MeterNotice::Silent {
-        if meters.note_length_mismatch() {
-            if let Some(notice) = meter_pause_notice_text(kind, rows, projected) {
-                eprintln!("[yeban-app] 电平：{notice}");
-                report_notice(ui, &notice, kind == MeterNotice::Mismatch);
-            }
+        if meters.note_length_mismatch()
+            && let Some(notice) = meter_pause_notice_text(kind, rows, projected)
+        {
+            eprintln!("[yeban-app] 电平：{notice}");
+            report_notice(ui, &notice, kind == MeterNotice::Mismatch);
         }
         return MeterPump::LengthMismatch { rows, projected };
     }
@@ -21701,8 +21699,6 @@ fn midi_export_name_stem(title: &str) -> String {
     }
 }
 
-/// T-FIX-2002236 / T-FIX-2004992 的判据：建议文件名是纯函数，逐个钉死。
-
 /// T-FIX-990：分轨导出成功回执的字段（纯函数；判据见同名单元测试）。
 #[cfg(feature = "in-process-mcp")]
 fn stems_export_receipt_fields(
@@ -30527,13 +30523,7 @@ fn apply_action(
         }
         Action::DeleteSelection => {
             let port = some_or_return!(undo, false);
-            let selected: Vec<String> = {
-                use slint::Model as _;
-                ui.get_selected_ulids()
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            };
+            let selected = selected_ulids_vec(ui);
             let project = some_or_return!(port.try_project(), false);
             let ops = delete_ops_for(&project, &selected);
             if ops.is_empty() {
@@ -30560,15 +30550,12 @@ fn apply_action(
         }
         Action::Duplicate => {
             let port = some_or_return!(undo, false);
-            let selected: Vec<String> = {
-                use slint::Model as _;
-                ui.get_selected_ulids()
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            };
-            let project = some_or_return!(port.try_project(), false);
-            let ops = duplicate_ops_for(&project, &selected, roll_snap_ticks_from_ui(ui));
+            let selected = selected_ulids_vec(ui);
+            let snap = roll_snap_ticks_from_ui(ui);
+            let ops = some_or_return!(
+                port.with_project(|project| duplicate_ops_for(project, &selected, snap)),
+                false
+            );
             if !ops.is_empty() {
                 if port
                     .commit_ops(now_ms(), "duplicate selection", ops)
@@ -30580,6 +30567,7 @@ fn apply_action(
                 refresh_undo_window(ui, port, true);
                 return true;
             }
+            let project = some_or_return!(port.try_project(), false);
             duplicate_selected_clip_placement(ui, port, &project)
         }
         Action::CopyClipboard => {
@@ -30615,13 +30603,7 @@ fn apply_action(
         }
         Action::NudgeSelection { step, direction } => {
             let port = some_or_return!(undo, false);
-            let selected: Vec<String> = {
-                use slint::Model as _;
-                ui.get_selected_ulids()
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            };
+            let selected = selected_ulids_vec(ui);
             let (delta_tick, delta_pitch) =
                 nudge_delta_for_with_grid(step, direction, roll_snap_ticks_from_ui(ui));
             let Some(ops) = port.with_project(|project| {
@@ -30653,27 +30635,27 @@ fn apply_action(
         }
         Action::ResizeSelectionDuration { direction } => {
             let port = some_or_return!(undo, false);
-            let selected: Vec<String> = {
-                use slint::Model as _;
-                ui.get_selected_ulids()
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            };
-            let project = some_or_return!(port.try_project(), false);
+            let selected = selected_ulids_vec(ui);
             let delta_ticks =
                 resize_duration_delta_for_with_grid(direction, roll_snap_ticks_from_ui(ui));
-            let mut ops = resize_duration_ops_for(&project, &selected, delta_ticks);
-            ops.extend(clip_extension_ops_for_notes(
-                &project,
-                &selected,
-                0,
-                delta_ticks,
-            ));
+            let ops = some_or_return!(
+                port.with_project(|project| {
+                    let mut ops = resize_duration_ops_for(project, &selected, delta_ticks);
+                    ops.extend(clip_extension_ops_for_notes(
+                        project,
+                        &selected,
+                        0,
+                        delta_ticks,
+                    ));
+                    ops
+                }),
+                false
+            );
             if ops.is_empty() {
                 if !selected.is_empty() {
                     return false;
                 }
+                let project = some_or_return!(port.try_project(), false);
                 return resize_selected_clip_duration(ui, port, &project, delta_ticks);
             }
             if port
@@ -30886,13 +30868,7 @@ fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> bool {
     };
     let span = match action {
         Action::ZoomToSelection => {
-            let selected: Vec<String> = {
-                use slint::Model as _;
-                ui.get_selected_ulids()
-                    .iter()
-                    .map(|id| id.to_string())
-                    .collect()
-            };
+            let selected = selected_ulids_vec(ui);
             current.selection_tick_span(&selected)
         }
         _ => {
@@ -38601,11 +38577,10 @@ fn relabel_status_selection(current: &str, lang: crate::cli::Language) -> Option
         if let Some(rest) = current
             .strip_prefix(prefix)
             .and_then(|tail| tail.strip_prefix(' '))
+            && rest.contains(" – ")
         {
-            if rest.contains(" – ") {
-                let target = status_selection_prefix_for(lang);
-                return Some(format!("{target} {rest}"));
-            }
+            let target = status_selection_prefix_for(lang);
+            return Some(format!("{target} {rest}"));
         }
     }
     None
@@ -45837,4 +45812,12 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
             slint::CloseRequestResponse::HideWindow
         });
     }
+}
+
+fn selected_ulids_vec(ui: &MainWindow) -> Vec<String> {
+    use slint::Model as _;
+    ui.get_selected_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect()
 }
