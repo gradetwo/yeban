@@ -512,6 +512,26 @@
         },
         {
           "required": [
+            "SetAudioConfig"
+          ],
+          "properties": {
+            "SetAudioConfig": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "SetRngSeed"
+          ],
+          "properties": {
+            "SetRngSeed": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetTempo"
           ],
           "properties": {
@@ -692,6 +712,16 @@
         },
         {
           "required": [
+            "SetTrackSoloSafe"
+          ],
+          "properties": {
+            "SetTrackSoloSafe": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetTrackFolder"
           ],
           "properties": {
@@ -706,16 +736,6 @@
           ],
           "properties": {
             "SetTrackCollapsed": {
-              "type": "object"
-            }
-          }
-        },
-        {
-          "required": [
-            "SetTrackSoloSafe"
-          ],
-          "properties": {
-            "SetTrackSoloSafe": {
               "type": "object"
             }
           }
@@ -872,16 +892,6 @@
         },
         {
           "required": [
-            "Batch"
-          ],
-          "properties": {
-            "Batch": {
-              "type": "object"
-            }
-          }
-        },
-        {
-          "required": [
             "AddPlaybackMarker"
           ],
           "properties": {
@@ -906,6 +916,16 @@
           ],
           "properties": {
             "RenamePlaybackMarker": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "Batch"
+          ],
+          "properties": {
+            "Batch": {
               "type": "object"
             }
           }

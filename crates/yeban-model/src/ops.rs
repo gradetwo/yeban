@@ -55,8 +55,9 @@ use crate::project::TrackKind;
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ClipContent, ClipPlacement,
     ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig, MAX_BPM, MIN_BPM,
-    PlaybackMarker, PluginBinding, RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup,
-    TimeSignature, TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
+    PlaybackMarker, PluginBinding, ProjectAudioConfig, RoutingEdge, SamplerBinding, SceneV3,
+    SectionV3, TakeGroup, TimeSignature, TrackV3, TransportConfig, YebanProjectV1,
+    validate_lane_chains,
 };
 
 /// 操作来源 [ARCH-OPS-001]。
@@ -1107,6 +1108,40 @@ pub enum Op {
         /// 修改后的完整走带配置。
         new_config: TransportConfig,
     },
+    /// 设置**工程音频硬件配置**（顶层 `audio_config`，整体替换）。
+    ///
+    /// 为什么必须有这个变体：`audio_config` 是采样率／缓冲块／位深／声相律的**唯一来源**
+    /// （[MODEL-AST-002]），但此前只有创建工程时能写；打开工程后四条字段都没有字段级通路。
+    /// 四个字段是一份**硬件配置**的整体选择（与 [`Op::SetTransportConfig`] 同一条裁决），
+    /// 拆成四条 `Op` 会让"撤销一步"只回退其中一个字段，留下作者从未选过的组合
+    /// ⇒ 故这里是**一条** `Op`，载荷是完整的前后配置。
+    ///
+    /// ⚠ 值域由载荷类型 [`ProjectAudioConfig`] 保证：四个字段都是规范枚举
+    /// （[`crate::project::SampleRate`] / [`crate::project::BlockSize`] /
+    /// [`crate::project::BitDepth`] / [`crate::project::PanLaw`]）。
+    /// 线上非法枚举值在 `serde` 反序列化时**响亮拒绝**（⛔ 不静默夹到某个合法枚举）；
+    /// 模型层⛔ 不另造第二张值域表。
+    SetAudioConfig {
+        /// 修改前的完整音频配置。
+        old_config: ProjectAudioConfig,
+        /// 修改后的完整音频配置。
+        new_config: ProjectAudioConfig,
+    },
+    /// 设置**确定性随机种子**（顶层 `rng_seed`，`[MODEL-AST-005]`）。
+    ///
+    /// 为什么必须有这个变体：`rng_seed` 决定 `probability` 触发判定等算法的跨机一致性，
+    /// 此前只在建造／导入工程时给值；打开工程后没有任何通路能改。载荷是 `u64`，
+    /// 契约 `schemas/project.schema.json` 只声明 `type: integer`（没有上下界）
+    /// ⇒ 本变体⛔ **不发明**界：`u64` 全域都是合法明示值；负数／溢出值在
+    /// `serde` 反序列化时**响亮拒绝**。
+    ///
+    /// ⚠ 命名用 `old_seed` / `new_seed`（**set** 类，照 [`Op::SetTempo`]）。
+    SetRngSeed {
+        /// 修改前的种子。
+        old_seed: u64,
+        /// 修改后的种子。
+        new_seed: u64,
+    },
     /// 设置**速度**（顶层 `bpm`，`[MODEL-AST-002]`）。
     ///
     /// 为什么必须有这个变体：`bpm` 是**顶层唯一权威**且 `TransportConfig` **有意不含它**
@@ -2048,6 +2083,8 @@ impl Op {
             Self::SetTrackLaneChains { .. } => "SetTrackLaneChains",
             Self::SetTrackPreset { .. } => "SetTrackPreset",
             Self::SetTransportConfig { .. } => "SetTransportConfig",
+            Self::SetAudioConfig { .. } => "SetAudioConfig",
+            Self::SetRngSeed { .. } => "SetRngSeed",
             Self::SetTempo { .. } => "SetTempo",
             Self::SetTempoPoint { .. } => "SetTempoPoint",
             Self::SetAuthor { .. } => "SetAuthor",
@@ -3245,6 +3282,21 @@ impl Op {
                 self.reject_if(doc.transport != *old_config)?;
                 Ok(())
             }
+            Self::SetAudioConfig { old_config, .. } => {
+                // 四字段整体比较（派生 `PartialEq`）⇒ 陈旧载荷必被拒。
+                if doc.audio_config != *old_config {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
+            Self::SetRngSeed { old_seed, .. } => {
+                // `u64` 逐值比较 ⇒ 陈旧载荷必被拒。新种子是 `u64` 全域合法值，
+                // 负数／溢出已在 serde 反序列化期被拒（⛔ 不在这里造上下界）。
+                if doc.rng_seed != *old_seed {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
             Self::SetTempo { old_bpm, new_bpm } => {
                 // ① 载荷自身必须是**有限且在区间内**的值（⛔ 不靠 apply 之后的
                 //    `YebanProjectV1::validate` 兜底）。
@@ -4251,6 +4303,17 @@ impl Op {
             } => Self::SetTransportConfig {
                 old_config: *new_config,
                 new_config: *old_config,
+            },
+            Self::SetAudioConfig {
+                old_config,
+                new_config,
+            } => Self::SetAudioConfig {
+                old_config: *new_config,
+                new_config: *old_config,
+            },
+            Self::SetRngSeed { old_seed, new_seed } => Self::SetRngSeed {
+                old_seed: *new_seed,
+                new_seed: *old_seed,
             },
             // 纯结构化取反：只交换"前 / 后"两个速度（与 `SetTransportConfig` 同型）。
             Self::SetTempo { old_bpm, new_bpm } => Self::SetTempo {
@@ -5288,6 +5351,16 @@ impl Op {
             // 整体替换三个字段：⛔ 不逐字段写（见枚举文档：三个字段是一个作者选择）。
             Self::SetTransportConfig { new_config, .. } => {
                 doc.transport = *new_config;
+                Ok(())
+            }
+            // 整体替换四个字段：⛔ 不逐字段写（见枚举文档：四个字段是一份硬件配置）。
+            Self::SetAudioConfig { new_config, .. } => {
+                doc.audio_config = *new_config;
+                Ok(())
+            }
+            // 只写那**一个**顶层字段：⛔ 不碰 `probability` / `melodySeed` / 其它字段。
+            Self::SetRngSeed { new_seed, .. } => {
+                doc.rng_seed = *new_seed;
                 Ok(())
             }
             // 只写那**一个**顶层字段：⛔ 不碰 `time_signature`、⛔ 不碰 `TransportConfig`。
@@ -6901,6 +6974,22 @@ mod tests {
                 new_placement: plain_placement(fixture_id(606), fixture_id(605), 3840, 960),
                 new_clip: empty_midi_clip(fixture_id(605)),
             },
+            // 工程硬件配置：夹具是 `ProjectAudioConfig::default()`；四个字段都换掉
+            // （缓存块/位深/声相律/采样率），让差分末端四个字段全部出现。逆操作整体还原。
+            Op::SetAudioConfig {
+                old_config: ProjectAudioConfig::default(),
+                new_config: ProjectAudioConfig {
+                    sample_rate: crate::project::SampleRate::Hz96000,
+                    block_size: crate::project::BlockSize::Frames512,
+                    bit_depth: crate::project::BitDepth::Int24,
+                    pan_law: crate::project::PanLaw::Linear,
+                },
+            },
+            // 工程随机种子：夹具是 `DEFAULT_RNG_SEED`；改到 +1，逆操作换回。
+            Op::SetRngSeed {
+                old_seed: crate::project::DEFAULT_RNG_SEED,
+                new_seed: crate::project::DEFAULT_RNG_SEED + 1,
+            },
             // 工程注记：夹具的 `metadata` 是 `ProjectMetadata::default()`（描述空串、
             // 标签空集）⇒ 两条 `old_*` 的前置条件成立；逆操作分别还原空串与空表。
             Op::SetDescription {
@@ -6972,6 +7061,8 @@ mod tests {
             "SetScene",
             "RemoveScene",
             "SetKeySignature",
+            "SetAudioConfig",
+            "SetRngSeed",
             "Batch",
         ] {
             assert!(names.contains(&expected), "脚本缺少变体 {expected}");
@@ -13691,8 +13782,9 @@ mod tests {
     /// 判据二（探针／反盲）：**已知可写的字段必须被检出**。
     ///
     /// 指标（对象 + 单位）：对象＝差分表；单位＝每条判据"该字段的写者集合非空"。
-    /// 这七项都是 `Op` 面**明文可写**的（`SetTitle`／`SetAuthor`／`SetTempo`／
-    /// `SetTimeSignature`／`SetTransportConfig`／`SetTrackName`／`SetTrackMute`），
+    /// 这些项都是 `Op` 面**明文可写**的（`SetTitle`／`SetAuthor`／`SetTempo`／
+    /// `SetTimeSignature`／`SetTransportConfig`／`SetTrackName`／`SetTrackMute`，
+    /// 以及 T-FIX-2013802 新增的 `SetAudioConfig`／`SetRngSeed`），
     /// 扫不出任何一个 ⇒ 差分器坏了（路径切法错了、夹具序列化没变、`apply` 成了空操作）。
     /// ⛔ 这条判据在"空集即期望值"的判据面前是必需的：没有它，第二条判据的零写者可由
     /// 一台坏扫描器免费提供。
@@ -13710,6 +13802,8 @@ mod tests {
             "metadata",
             "description",
             "tags",
+            "audio_config",
+            "rng_seed",
         ] {
             let writers: Vec<&String> = rows
                 .iter()
@@ -13727,49 +13821,54 @@ mod tests {
         }
     }
 
-    /// 判据三（现状登记）：**两个字段在 `Op` 全集里没有任何写者**（差分口径）。
+    /// 判据三（现状登记）：**`audio_config` / `rng_seed` 现在各有专用写者**（差分口径）。
     ///
-    /// `metadata` 已于 T-FIX-2005986 补上 `SetDescription` / `SetTags`，从本登记移入
-    /// 判据六的 known-writable 探针表。
+    /// `metadata` 已于 T-FIX-2005986 补上 `SetDescription` / `SetTags`；
+    /// `audio_config` / `rng_seed` 于 T-FIX-2013802 补上 `SetAudioConfig` / `SetRngSeed`。
+    /// 本判据从"零写者"翻面：两字段必须都被差分器归因，且写者**恰好**是对应的那条
+    /// `Op`（顺手多写一个字段会在这里响亮失败）。
     ///
     /// 这是 `tests/field_write_reachability.rs` 那条**词法**断言（产品区 `.<字段>` 出现 0 次）
-    /// 的**语义**版本：施加每个变体后，工程里**任何一处**该字段的值都不许变。
-    /// 两片口径不同、互相独立，所以将来谁真去补那条 `Op`，两片会**同时**红 ——
-    /// 这是设计意图（第 44 条：⛔ 让"改不了"这件事重新变成口口相传）。
+    /// 的**语义**版本。两片口径不同、互相独立；本条翻面后，词法片也已把这两个字段移入
+    /// 探针表。
     ///
-    /// ⛔ 本片不回答"该不该补"：是否做成产品能力是 `ADR-0049`（`Proposed`）的人类裁决。
-    ///
-    /// ⚠ 检查口径＝**顶层段或末端段命中即算写者**：改 `metadata.description` 这种嵌套子字段
-    /// 时，差异路径是 `metadata.description`，末端段是 `description` —— 只看末端会漏掉整族
-    /// "写子字段"的形态（实测差分器就是这么归因的，见判据六）。
+    /// ⚠ 检查口径＝**顶层段或末端段命中即算写者**：改 `audio_config.sample_rate` 这种嵌套
+    /// 子字段时，差异路径是 `audio_config.sample_rate`，末端段是 `sample_rate`。
     #[test]
-    fn the_write_differential_finds_no_writer_for_the_remaining_registered_fields() {
+    fn the_write_differential_attributes_audio_config_and_rng_seed_to_their_dedicated_ops() {
         let rows = op_write_differential();
         let fixture_tree =
             serde_json::to_value(fixture_document_for_differential()).expect("夹具可序列化");
-        //  left this registry when SetTrackFolder (T-FIX-2005608)
-        // became its writer; the remaining two fields still have no writer.
         for field in ["audio_config", "rng_seed"] {
-            // ⚠ **先证存在**再证"没人写"：否则"字段根本不在树里"会免费提供同一个空集
-            //   （`§6.3` 第 4 条的同型陷阱——空集既可能是结论也可能是扫描器坏了）。
+            // ⚠ **先证存在**再证"有写者"：否则字段被改名/删除后，空集会被读成"扫描器坏了"。
             assert!(
                 tree_has_key(&fixture_tree, field),
-                "夹具里根本没有 `{field}` 这个键 => 下面的『零写者』不构成任何登记，\
+                "夹具里根本没有 `{field}` 这个键 => 下面的归因不构成任何登记，\
                  先修夹具或确认字段已改名/删除"
             );
-            let writers: Vec<&String> = rows
+            let writers: Vec<&str> = rows
                 .iter()
                 .filter(|row| {
                     row.unapplied.is_none()
                         && (row.root_keys.iter().any(|key| key == field)
                             || row.leaf_fields.iter().any(|leaf| leaf == field))
                 })
-                .map(|row| &row.name)
+                .map(|row| row.name.as_str())
                 .collect();
+            let expected = match field {
+                "audio_config" => "SetAudioConfig",
+                "rng_seed" => "SetRngSeed",
+                _ => unreachable!("字段清单只有两个"),
+            };
             assert!(
-                writers.is_empty(),
-                "`{field}` 出现了写者 {writers:#?} => 差分登记表过期了，\
-                 先改 `ADR-0049` 与 `tests/field_write_reachability.rs` 再动 `Op`"
+                !writers.is_empty(),
+                "`{field}` 在差分表里一条写者都没有 ⇒ 扫描器坏了（R182 下界）"
+            );
+            assert_eq!(
+                writers,
+                vec![expected],
+                "`{field}` 的写者必须**恰好**是 `{expected}`；实际 {writers:#?} => \
+                 多写/漏写都在这里响亮失败"
             );
         }
     }
@@ -13783,7 +13882,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 83] = [
+        const FROZEN: [(&str, &[&str]); 85] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -13815,6 +13914,7 @@ mod tests {
             ("RemoveSection", &["sections"]),
             ("RemoveTrack", &["routing_graph", "tracks"]),
             ("SetAsset", &["assets"]),
+            ("SetAudioConfig", &["audio_config"]),
             ("SetAuthor", &["author"]),
             ("SetAutomationLane", &["tracks"]),
             ("SetAutomationPoint", &["tracks"]),
@@ -13841,6 +13941,7 @@ mod tests {
             ("SetNotePitchShape", &["clip_pool"]),
             ("SetNoteTiming", &["clip_pool"]),
             ("SetParam", &["tracks"]),
+            ("SetRngSeed", &["rng_seed"]),
             ("SetRoutingGain", &["routing_graph"]),
             ("SetScene", &["scenes"]),
             ("SetSection", &["sections"]),
@@ -13896,13 +13997,12 @@ mod tests {
     /// **机械来源**——将来谁给其中某个字段开了写面，这里会红，逼他把裁决与登记表一起改。
     #[test]
     fn the_never_written_top_level_fields_match_frozen_dead_set() {
-        /// 冻结读数：顶层**无写者**字段（2026-10-29 本机实测，字典序）。
-        const FROZEN_DEAD: [&str; 7] = [
-            "audio_config",
+        /// 冻结读数：顶层**无写者**字段（2026-10-29 本机实测；T-FIX-2013802 后
+        /// `audio_config` / `rng_seed` 已有专用写者，移出本集，余五项按字典序）。
+        const FROZEN_DEAD: [&str; 5] = [
             "id",
             "master_bus_track_id",
             "min_reader_version",
-            "rng_seed",
             "schema_version",
             "writer_version",
         ];
@@ -14075,7 +14175,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 83] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 85] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -14107,6 +14207,10 @@ mod tests {
             ("RemoveSection", &[]),
             ("RemoveTrack", &["nodes"]),
             ("SetAsset", &[]),
+            (
+                "SetAudioConfig",
+                &["bit_depth", "block_size", "pan_law", "sample_rate"],
+            ),
             ("SetAuthor", &["author"]),
             ("SetAutomationLane", &["automation_lanes"]),
             ("SetAutomationPoint", &["curve", "value"]),
@@ -14139,6 +14243,7 @@ mod tests {
             ("SetNotePitchShape", &["pitch_bend_curve", "slide"]),
             ("SetNoteTiming", &["duration_ticks", "start_tick"]),
             ("SetParam", &["volume_db"]),
+            ("SetRngSeed", &["rng_seed"]),
             ("SetRoutingGain", &["gain_db"]),
             ("SetScene", &["tempo"]),
             ("SetSection", &["end_tick", "name"]),
@@ -14309,6 +14414,146 @@ mod tests {
         assert!(
             (MIN_BPM..=MAX_BPM).contains(&doc.bpm),
             "⑤ 合法文档的 bpm 必在区间内 ⇒ `-0.0 == 0.0` 那条差异不可达"
+        );
+    }
+
+    /// `audio_config` / `rng_seed` 的专用 `Op`：设置后可读回、逆操作恢复、
+    /// 陈旧载荷与非法值都**响亮拒绝**（T-FIX-2013802）。
+    ///
+    /// ① `SetAudioConfig` 整体替换四个字段；施加后只有 `audio_config` 变，
+    ///    逆操作逐字节回到施加前。
+    /// ② `SetRngSeed` 只改 `rng_seed`；施加后可读回，逆操作逐字节回原值。
+    /// ③ 陈旧 `old_*` ⇒ `OpStateMismatch`，且 `apply` 失败后文档逐字节不动。
+    /// ④ 非法值在 serde 反序列化期被拒：`-1` 的种子、不在规范枚举里的 `44101` Hz
+    ///    都不能构造出 `Op`（⛔ 不静默夹到合法值）。
+    #[test]
+    fn set_audio_config_and_rng_seed_round_trip_reject_stale_and_invalid() {
+        let mut doc = fixture_document();
+        let before = doc.clone();
+
+        // ① audio_config：一份全新的四字段硬件配置。
+        let old_config = doc.audio_config;
+        let new_config = ProjectAudioConfig {
+            sample_rate: crate::project::SampleRate::Hz96000,
+            block_size: crate::project::BlockSize::Frames512,
+            bit_depth: crate::project::BitDepth::Int24,
+            pan_law: crate::project::PanLaw::Linear,
+        };
+        let audio_op = Op::SetAudioConfig {
+            old_config,
+            new_config,
+        };
+        assert_eq!(
+            audio_op.precondition(&doc),
+            Ok(()),
+            "① 旧配置等于现值必须接受"
+        );
+        audio_op.apply(&mut doc).expect("① 施加 SetAudioConfig");
+        assert_eq!(doc.audio_config, new_config, "① 设置后可读回新配置");
+        let mut expected = before.clone();
+        expected.audio_config = new_config;
+        assert_eq!(doc, expected, "① 除 audio_config 外文档一位不动");
+        let inverse = audio_op
+            .structural_inverse()
+            .expect("① SetAudioConfig 的结构逆必须可构造");
+        inverse.apply(&mut doc).expect("① 逆操作施加");
+        assert_eq!(doc, before, "① 逆操作必须逐字节回到施加前");
+
+        // ② rng_seed：只改这一个标量。
+        let old_seed = doc.rng_seed;
+        let new_seed = old_seed.wrapping_add(1);
+        let seed_op = Op::SetRngSeed { old_seed, new_seed };
+        assert_eq!(
+            seed_op.precondition(&doc),
+            Ok(()),
+            "② 旧种子等于现值必须接受"
+        );
+        seed_op.apply(&mut doc).expect("② 施加 SetRngSeed");
+        assert_eq!(doc.rng_seed, new_seed, "② 设置后可读回新种子");
+        let mut expected = before.clone();
+        expected.rng_seed = new_seed;
+        assert_eq!(doc, expected, "② 除 rng_seed 外文档一位不动");
+        let inverse = seed_op
+            .structural_inverse()
+            .expect("② SetRngSeed 的结构逆必须可构造");
+        inverse.apply(&mut doc).expect("② 逆操作施加");
+        assert_eq!(doc, before, "② 逆操作必须逐字节回到施加前");
+
+        // ③ 陈旧载荷：两份都必须被拒，且拒绝后文档不动。
+        let stale_audio = Op::SetAudioConfig {
+            old_config: ProjectAudioConfig {
+                sample_rate: crate::project::SampleRate::Hz44100,
+                ..old_config
+            },
+            new_config,
+        };
+        assert!(
+            matches!(
+                stale_audio.precondition(&doc),
+                Err(ModelError::OpStateMismatch { .. })
+            ),
+            "③ 陈旧 audio_config 必须报 OpStateMismatch"
+        );
+        let mut rejected = doc.clone();
+        assert!(
+            stale_audio.apply(&mut rejected).is_err(),
+            "③ apply 也必须拒绝"
+        );
+        assert_eq!(rejected, doc, "③ 被拒的操作不得改文档");
+
+        let stale_seed = Op::SetRngSeed {
+            old_seed: old_seed.wrapping_add(2),
+            new_seed,
+        };
+        assert!(
+            matches!(
+                stale_seed.precondition(&doc),
+                Err(ModelError::OpStateMismatch { .. })
+            ),
+            "③ 陈旧 rng_seed 必须报 OpStateMismatch"
+        );
+        let mut rejected = doc.clone();
+        assert!(
+            stale_seed.apply(&mut rejected).is_err(),
+            "③ apply 也必须拒绝"
+        );
+        assert_eq!(rejected, doc, "③ 被拒的操作不得改文档");
+
+        // ④ 非法值：serde 必须**报错**，⛔ 不许静默夹到合法值。
+        let negative_seed = serde_json::json!({
+            "SetRngSeed": {"old_seed": 0, "new_seed": -1}
+        });
+        let error =
+            serde_json::from_value::<Op>(negative_seed).expect_err("④ 负种子必须被 serde 拒绝");
+        assert!(
+            error.to_string().contains("invalid value") || error.to_string().contains("u64"),
+            "④ 负种子的错误必须是被拒而不是被改写: {error}"
+        );
+        let overflow_seed: Result<Op, _> = serde_json::from_str(
+            r#"{"SetRngSeed":{"old_seed":0,"new_seed":18446744073709551616}}"#,
+        );
+        assert!(overflow_seed.is_err(), "④ 溢出 u64 的种子必须被 serde 拒绝");
+        let bad_rate = serde_json::json!({
+            "SetAudioConfig": {
+                "old_config": {
+                    "sample_rate": 48000,
+                    "block_size": 256,
+                    "bit_depth": "Float32",
+                    "pan_law": "ConstantPowerMinus3dB"
+                },
+                "new_config": {
+                    "sample_rate": 44101,
+                    "block_size": 256,
+                    "bit_depth": "Float32",
+                    "pan_law": "ConstantPowerMinus3dB"
+                }
+            }
+        });
+        let error =
+            serde_json::from_value::<Op>(bad_rate).expect_err("④ 非规范采样率必须被 serde 拒绝");
+        assert!(
+            error.to_string().contains("44101") || error.to_string().contains("SampleRate"),
+            "④ 非法采样率的错误必须点名拒绝值: {error}"
         );
     }
 

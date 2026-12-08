@@ -29,10 +29,13 @@
 //!
 //! # 这片⛔ 不回答"该不该补"
 //!
-//! 下面钉住的**三**个字段，每个都**只**登记为「现状：`Op` 面零触点」。是否要做成产品能力
-//! （轨道文件夹、工程种子可改…）是**人类裁决**，留痕进 `docs/adr/`，不由本文件发明答案。
+//! 下面钉住的**一**个字段，每个都**只**登记为「现状：`Op` 面零触点」。是否要做成产品能力
+//! （走带播放头位置由宿主保存）是**人类裁决**，留痕进 `docs/adr/`，不由本文件发明答案。
 //! 判据的作用：等谁真去加那条 `Op` 时，这里会**响亮地变红**，逼他把登记改过来，而不是让
-//! "改不了"这件事重新变成口口相传。`metadata` 在 T-FIX-2005986 补上写入路径后已移入探针表。
+//! "改不了"这件事重新变成口口相传。
+//! `metadata` 在 T-FIX-2005986 补上写入路径后已移入探针表；
+//! `audio_config` / `rng_seed` 在 T-FIX-2013802 补上 `SetAudioConfig` / `SetRngSeed`
+//! 后也移入探针表。
 //!
 //! ⭐ **本片是词法口径，另有差分口径**：`src/ops.rs` 测试模块里 2026-10-29 落地的那组
 //! 差分判据（`every_op_variant_is_covered_by_the_write_differential_scan` 等七条，
@@ -50,41 +53,35 @@ const OPS: &str = include_str!("../src/ops.rs");
 /// **零触点字段**（现状登记）。每一项是 `.<字段名>` 在产品区出现 **0** 次。
 ///
 /// 理由一栏写的是**为什么现在是零**，不是"永远该是零"：
-/// - `rng_seed`：工程随机种子只在**建造／导入**时给值（`import_logic.rs` 那条路径），
-///   开完工程就固定；
-/// - `audio_config`：采样率／块长／位深／pan law 四个字段无 `Op`（很可能是产品边界，
-///   ⚠ 未裁）；
-/// - `folder_id`：已由 `SetTrackFolder`（T-FIX-2005608）获得写者，移出本表；
 /// - `playhead_ticks`：只在保存时由宿主从活走带写下（T-FIX-2006185），不进 `Op`／撤销栈；
 ///   打开时读回恢复走带。
 ///
 /// `metadata` 已因 T-FIX-2005986 的 `SetDescription` / `SetTags` 移入 [`PROBE_FIELDS`]。
 /// `solo_safe` 已因 pack66 的 `SetTrackSoloSafe` 获得写者，移入 [`PROBE_FIELDS`]。
-const ZERO_TOUCH_FIELDS: [(&str, &str); 3] = [
-    ("rng_seed", "只在建造/导入时给值，开工程后不可改"),
-    (
-        "audio_config",
-        "采样率/块长/位深/pan law 无 Op（产品边界未裁）",
-    ),
-    (
-        "playhead_ticks",
-        "只在保存时由宿主从活走带写下（T-FIX-2006185），不进 Op/撤销栈",
-    ),
-];
+/// `folder_id` 已由 `SetTrackFolder`（T-FIX-2005608）获得写者。
+/// `audio_config` / `rng_seed` 已因 T-FIX-2013802 的 `SetAudioConfig` / `SetRngSeed`
+/// 获得专用写者，移入 [`PROBE_FIELDS`]。
+const ZERO_TOUCH_FIELDS: [(&str, &str); 1] = [(
+    "playhead_ticks",
+    "只在保存时由宿主从活走带写下（T-FIX-2006185），不进 Op/撤销栈",
+)];
 
 /// **探针字段**：这些字段**有**触点，用来证明扫描器不是瞎的（非真空下界）。
 ///
 /// ⚠ 选它们不是因为它们"重要"，而是因为它们的触点**恰好覆盖了三种假阴性机理里
 /// 词法扫描仍能看见的那一类**：`routing_graph` 有 12 处 `.routing_graph`，
 /// `macros` 有 5 处，`master_bus_track_id` 有 1 处（`ops.rs:1634` 的自洽性校验），
-/// `metadata` 由本单的 `SetDescription` / `SetTags` 提供触点，
-/// `solo_safe` 由 pack66 的 `SetTrackSoloSafe` 提供触点。
-const PROBE_FIELDS: [&str; 5] = [
+/// `metadata` 由 `SetDescription` / `SetTags` 提供触点，
+/// `solo_safe` 由 pack66 的 `SetTrackSoloSafe` 提供触点，
+/// `audio_config` / `rng_seed` 由 T-FIX-2013802 的 `SetAudioConfig` / `SetRngSeed` 提供触点。
+const PROBE_FIELDS: [&str; 7] = [
     "routing_graph",
     "macros",
     "master_bus_track_id",
     "metadata",
     "solo_safe",
+    "audio_config",
+    "rng_seed",
 ];
 
 /// 产品区文本：`#[cfg(test)]` 之前。锚点找不到就直接 panic（⛔ 静默给空集）。
@@ -160,11 +157,11 @@ fn no_block_comments_in_production_region() {
 #[test]
 fn the_zero_touch_fields_are_still_untouched_and_the_list_is_not_degenerate() {
     let text = uncommented(&production_region());
-    // 非真空下界：判据清单不许被悄悄删空。下界 3 而非 4：`metadata`（T-FIX-2005986）
-    // 与 `solo_safe`（pack66 `6b6de49f7`）均因补了写者而合法移出，见上面登记；
-    // 再少即须先确认是补了 Op 还是删了登记。
+    // 非真空下界：判据清单不许被悄悄删空。下界 1 而非 4：`metadata`（T-FIX-2005986）、
+    // `solo_safe`（pack66 `6b6de49f7`）、`audio_config` / `rng_seed`（T-FIX-2013802）
+    // 均因补了写者而合法移出，见上面登记；再少即须先确认是补了 Op 还是删了登记。
     assert!(
-        ZERO_TOUCH_FIELDS.len() >= 3,
+        !ZERO_TOUCH_FIELDS.is_empty(),
         "零触点清单只剩 {} 项 ⇒ 先确认是不是有人删了条目而不是补了 Op",
         ZERO_TOUCH_FIELDS.len()
     );
