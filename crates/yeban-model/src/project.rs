@@ -2011,9 +2011,39 @@ impl Serialize for RoutingGraph {
     }
 }
 
+std::thread_local! {
+    /// 供 `read_project_container` 单遍反序列化捕获“落盘时 `routing_graph.nodes` 未排序”的节点数，
+    /// 免去为探测节点顺序额外解析整份 `project.json` 一遍。
+    static UNSORTED_ROUTING_NODES_HOOK: std::cell::Cell<Option<Option<usize>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// 在单次 `serde_json::from_slice::<YebanProjectV1>` 期间捕获未排序的 `routing_graph.nodes` 长度。
+pub(crate) fn with_unsorted_routing_nodes_probe<R>(f: impl FnOnce() -> R) -> (R, Option<usize>) {
+    struct Guard(Option<Option<usize>>);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            UNSORTED_ROUTING_NODES_HOOK.with(|cell| cell.set(self.0));
+        }
+    }
+    let prev = UNSORTED_ROUTING_NODES_HOOK.with(|cell| cell.replace(Some(None)));
+    let _guard = Guard(prev);
+    let out = f();
+    let recorded = UNSORTED_ROUTING_NODES_HOOK.with(|cell| cell.get().flatten());
+    (out, recorded)
+}
+
 impl<'de> Deserialize<'de> for RoutingGraph {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let json = RoutingGraphJson::deserialize(deserializer)?;
+        if !json.nodes.is_sorted() {
+            let len = json.nodes.len();
+            UNSORTED_ROUTING_NODES_HOOK.with(|cell| {
+                if cell.get().is_some() {
+                    cell.set(Some(Some(len)));
+                }
+            });
+        }
         let mut edges: BTreeMap<EntityId, RoutingEdge> = BTreeMap::new();
         for edge in json.edges {
             if edges.insert(edge.id, edge).is_some() {

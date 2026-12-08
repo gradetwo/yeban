@@ -632,20 +632,6 @@ fn validate_embedded_preset_entry(name: &str, data: &[u8]) -> Result<(), Contain
     Ok(())
 }
 
-/// 装载留痕探针：只读原始 `project.json` 里的 `routing_graph.nodes`
-#[derive(serde::Deserialize)]
-struct RoutingNodesProbe {
-    /// 路由图（只取 `nodes`）。
-    routing_graph: RoutingNodesOnly,
-}
-
-/// [`RoutingNodesProbe`] 的内层（只取 `nodes`）。
-#[derive(serde::Deserialize)]
-struct RoutingNodesOnly {
-    /// 文件里的原始节点顺序。
-    nodes: Vec<crate::ids::EntityId>,
-}
-
 /// 一份工程容器的头部探针结果：只含判断「能不能读」所需的版本字段。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectDocumentHeader {
@@ -758,20 +744,18 @@ pub fn read_project_container(
     }
     let project_json = project_json.ok_or(ContainerError::MissingProjectJson)?;
     let mut load_notes = Vec::new();
-    if let Ok(probe) = serde_json::from_slice::<RoutingNodesProbe>(&project_json) {
-        let on_disk = &probe.routing_graph.nodes;
-        if !on_disk.is_sorted() {
-            load_notes.push(format!(
-                "routing_graph.nodes 在文件中未按字典序排列（{} 个节点），装载时已排序",
-                on_disk.len()
-            ));
-        }
-    }
-    let project: YebanProjectV1 = serde_json::from_slice(&project_json).map_err(|error| {
-        ContainerError::InvalidProjectJson {
-            detail: error.to_string(),
-        }
+    let (project_res, unsorted_nodes_len) =
+        crate::project::with_unsorted_routing_nodes_probe(|| {
+            serde_json::from_slice::<YebanProjectV1>(&project_json)
+        });
+    let project = project_res.map_err(|error| ContainerError::InvalidProjectJson {
+        detail: error.to_string(),
     })?;
+    if let Some(len) = unsorted_nodes_len {
+        load_notes.push(format!(
+            "routing_graph.nodes 在文件中未按字典序排列（{len} 个节点），装载时已排序"
+        ));
+    }
     if !project.unknown_fields.is_empty() {
         let mut keys: Vec<&str> = project.unknown_fields.keys().map(String::as_str).collect();
         keys.sort_unstable(); // BTreeMap 已升序，这里显式钉住展示顺序
