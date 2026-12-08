@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 405 | 1889 | `201033e13b8a83631c08783f55f02d4deb2ab96ec32dae4ffcebcfa50267e249` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 354 | 1670 | `b320446dc3df3d61b9ddb31a96f75e8c3d3c84e6329e8f5ff1259b406e85367c` |
 //!
 //! ⚠ T-FIX-1086（2026-11-29，活尖端 `495f9102`）：`yeban_render_sfz_wav` 的全静音回执
 //! 新增 `silentRender` 对象（`reason` 两值 `allNotesBuiltinSilence` / `allNotesSilent`，
@@ -70,6 +70,14 @@
 //! `contributionsRequiresPcmContainer` —— `contributions` 只支持无损 PCM 容器；
 //! `lossyEncodeFailed` / `lossyUnsupportedSampleRate` —— 有损编码失败与不支持的导出采样率）
 //! ⇒ reason 数 395 → 401、规范行数 1831 → 1868（6 reason 行 ＋ 31 键行）。
+//! **新摘要照抄判据自己的报出值**（本表里那一位与 `FROZEN_REASON_SURFACE_SHA256` 在同一次提交里一起换成新值）。
+//!
+//! ⭐ T-FIX-2014456（本支，活尖端 `3a06e8b2`）：`yeban_audition_proposal` 的 5 条新 reason
+//! （`auditionNoDifference` / `invalidSeconds` / `missingProposalId` / `proposalNotOpen` /
+//! `secondsOutOfRange`，载荷键与 `domain/mod.rs:7458–7522` 的发出点逐一对过）进入黄金表与规范文本
+//! ⇒ reason 数 405 → 410、规范行数 1889 → 1909（5 reason 行 ＋ 15 键行）；
+//! 另删 `domain/render.rs:2226` 的陈旧动态站点登记（`ignoreStripDevices` 的 `json!(if …)` 已不在
+//! 生产区）、`output_schema.rs` 的动态站点登记 3 → 2（`strip_next_step_schema()` 已不在生产区）。
 //! **新摘要照抄判据自己的报出值**（本表里那一位与 `FROZEN_REASON_SURFACE_SHA256` 在同一次提交里一起换成新值）。
 //!
 //! ⚠ `ADR-0030`（`yeban_export_stems`）：两条新字面站点 `masterBusTrack` /
@@ -267,13 +275,381 @@ use yeban_mcp::undo_session::read_rust_sources;
 ///
 /// 本表保留为显式审计锚：即使扫描器回归，`engineSource` 仍会被加入集合/载荷，
 /// 不会静默丢词。⛔ 它不是放宽口径；新增盲区仍须逐条登记并复核。
-const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
+///
+/// ⭐ pack124 组装尖端重钉（2026-12-08，活尖端 `3d55fb972`）：`63a746631` 把 15 个
+/// `reject_*_fields` 统一进 `reject_unknown_keys_full`（`reason` 是第 4 个形参，末参是
+/// `hint`），`76ec8b53e` 又把它们宏化（`define_key_rejectors!`）⇒ 调用点传播失效，
+/// 56 条 `unknown*Field` / `unknown*ClipField` 从可分类面消失（规范面 410 → 354）。
+/// 它们仍是真实运行时输出（宏生成的 rejector 在生产 op 处理里被调用，如
+/// `domain/notes.rs:5858` / `:6549`），故不删词：改由本表显式盲区登记，载荷键沿用
+/// 各条在 `GOLDEN_REASON_PAYLOADS` 里的既有登记（`_full` 的自定义 `supported*Fields`
+/// 与 `hint` 键亦如实保留）。扫描器跟进 `reason` 参数的方案未采纳：`reason` 不是
+/// `_full` 的末参，且字面量藏在宏调用里，传播口径要重写，不在本片边界内。
+const SCANNER_BLIND_LITERAL_REASONS: [&str; 57] = [
+    "engineSource",
+    "unknownAddChordField",
+    "unknownAddNotesField",
+    "unknownAddRoutingNodeField",
+    "unknownAddTrackField",
+    "unknownChordStaggerClipField",
+    "unknownConnectRoutingField",
+    "unknownDisconnectRoutingField",
+    "unknownDuplicateClipField",
+    "unknownHumanizeClipField",
+    "unknownInvertClipField",
+    "unknownKeySignatureField",
+    "unknownMoveDeviceField",
+    "unknownQuantizeClipField",
+    "unknownRemoveAssetField",
+    "unknownRemoveClipField",
+    "unknownRemoveDeviceField",
+    "unknownRemoveRoutingNodeField",
+    "unknownRemoveSceneField",
+    "unknownRemoveSectionField",
+    "unknownRemoveTrackField",
+    "unknownRetrogradeClipField",
+    "unknownRoutingGainField",
+    "unknownSamplerBindingField",
+    "unknownSetAssetField",
+    "unknownSetAuthorField",
+    "unknownSetClipGainField",
+    "unknownSetClipNameField",
+    "unknownSetClipPlacementDurationField",
+    "unknownSetClipPlacementFadeField",
+    "unknownSetClipPlacementLoopField",
+    "unknownSetClipPlacementMutedField",
+    "unknownSetClipPlacementOffsetField",
+    "unknownSetDeviceBypassedField",
+    "unknownSetDeviceNameField",
+    "unknownSetKeySignatureField",
+    "unknownSetLyricsField",
+    "unknownSetNoteExpressionField",
+    "unknownSetNotePitchShapeField",
+    "unknownSetNoteTimingField",
+    "unknownSetParamField",
+    "unknownSetPitchBendPointField",
+    "unknownSetSceneOpField",
+    "unknownSetSectionField",
+    "unknownSetSectionOpField",
+    "unknownSetTempoField",
+    "unknownSetTempoPointField",
+    "unknownSetTimeSignatureField",
+    "unknownSetTimeSignaturePointField",
+    "unknownSetTitleField",
+    "unknownSetTrackColorField",
+    "unknownSetTrackDelayField",
+    "unknownSetTrackNameField",
+    "unknownSetTrackSamplerField",
+    "unknownSetTrackTuneField",
+    "unknownTransposeClipField",
+    "unknownVelocityShapeClipField",
+];
 
 /// 与上表配套的载荷形状（两处站点 `json!` 第一层键的并集）。
-const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
-    [("engineSource", &["cause", "hint", "reason"])];
+const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 57] = [
+    ("engineSource", &["cause", "hint", "reason"]),
+    (
+        "unknownAddChordField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownAddNotesField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownAddRoutingNodeField",
+        &[
+            "hint",
+            "reason",
+            "supportedAddRoutingNodeFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownAddTrackField",
+        &[
+            "hint",
+            "reason",
+            "supportedAddTrackFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownChordStaggerClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownConnectRoutingField",
+        &[
+            "hint",
+            "reason",
+            "supportedConnectRoutingFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownDisconnectRoutingField",
+        &[
+            "hint",
+            "reason",
+            "supportedDisconnectRoutingFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownDuplicateClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownHumanizeClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownInvertClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownKeySignatureField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownMoveDeviceField",
+        &[
+            "hint",
+            "reason",
+            "supportedMoveDeviceFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownQuantizeClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownRemoveAssetField",
+        &[
+            "hint",
+            "reason",
+            "supportedRemoveAssetFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownRemoveClipField",
+        &[
+            "hint",
+            "reason",
+            "supportedRemoveClipFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownRemoveDeviceField",
+        &[
+            "hint",
+            "reason",
+            "supportedRemoveDeviceFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownRemoveRoutingNodeField",
+        &[
+            "hint",
+            "reason",
+            "supportedRemoveRoutingNodeFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownRemoveSceneField",
+        &[
+            "hint",
+            "reason",
+            "supportedRemoveSceneFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownRemoveSectionField",
+        &[
+            "hint",
+            "reason",
+            "supportedRemoveSectionFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownRemoveTrackField",
+        &[
+            "hint",
+            "reason",
+            "supportedRemoveTrackFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownRetrogradeClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownRoutingGainField",
+        &[
+            "hint",
+            "reason",
+            "supportedRoutingGainFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownSamplerBindingField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetAssetField",
+        &[
+            "hint",
+            "reason",
+            "supportedSetAssetFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownSetAuthorField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipGainField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipNameField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipPlacementDurationField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipPlacementFadeField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipPlacementLoopField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipPlacementMutedField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipPlacementOffsetField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetDeviceBypassedField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetDeviceNameField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetKeySignatureField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetLyricsField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetNoteExpressionField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetNotePitchShapeField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetNoteTimingField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetParamField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetPitchBendPointField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetSceneOpField",
+        &[
+            "hint",
+            "reason",
+            "supportedSetSceneOpFields",
+            "unsupportedFields",
+        ],
+    ),
+    (
+        "unknownSetSectionField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetSectionOpField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTempoField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTempoPointField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTimeSignatureField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTimeSignaturePointField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTitleField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTrackColorField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTrackDelayField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTrackNameField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTrackSamplerField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetTrackTuneField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownTransposeClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownVelocityShapeClipField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+];
 
-pub const GOLDEN_REASONS: [&str; 402] = [
+pub const GOLDEN_REASONS: [&str; 407] = [
     // ⭐ T-FIX-2005347：`domain/notes.rs` 的 AddTrack 身份推导 —— 未给 `trackId` 时
     // 先校验其类型，非字符串即拒（`addTrackIdMustBeString`）。
     "addTrackIdMustBeString",
@@ -293,6 +669,9 @@ pub const GOLDEN_REASONS: [&str; 402] = [
     // 与循环上带非恒等弹性参数的拒绝（`domain/render.rs:7515`）。
     "audioClipTransform",
     "audioClipTransformOnLoop",
+    // ⭐ T-FIX-2014456：`yeban_audition_proposal` 的 5 条新 reason（`domain/mod.rs:7458–7522`
+    // 的发出点；载荷键与发出点逐一对过，见 `GOLDEN_REASON_PAYLOADS`）。
+    "auditionNoDifference",
     "automationLaneNotFound",
     "automationPointNotFound",
     "automationTickAmbiguous",
@@ -366,6 +745,7 @@ pub const GOLDEN_REASONS: [&str; 402] = [
     "invalidExpectedLevels",
     // ⭐ `#290`：`sceneId` 不是合法 ULID。
     "invalidSceneId",
+    "invalidSeconds",
     "invalidSnapshot",
     "laneMustBeString",
     "lanePropertiesNotApplicableToPointRemoval",
@@ -425,6 +805,7 @@ pub const GOLDEN_REASONS: [&str; 402] = [
     // ⭐ [G18]：`parse_scale` 的单边输入结构化拒绝（`domain/section_build.rs`）。
     "missingField",
     "missingMode",
+    "missingProposalId",
     "missingSpaceOrMode",
     "missingTick",
     "missingTonic",
@@ -477,6 +858,7 @@ pub const GOLDEN_REASONS: [&str; 402] = [
     "pointAddressRequired",
     "projectAlreadyExists",
     "proposalNotFound",
+    "proposalNotOpen",
     "providerUnavailable",
     "quantizeGridMustBeNonZero",
     "removeClipIsNotPlacement",
@@ -768,6 +1150,7 @@ pub const GOLDEN_REASONS: [&str; 402] = [
     "rolledBack",
     "sampleRateUnsupported",
     "secondsExceedCap",
+    "secondsOutOfRange",
     "serviceHttpsError",
     "svsUnsupportedMethod",
     "targetLufsOutOfRange",
@@ -1516,7 +1899,10 @@ struct PropagatedReasonSite {
     literals: &'static [&'static str],
 }
 
-/// ⭐ 实测 **4 个站点 / 3 个辅助函数 / 48 个调用点**（2026-10-29 审计 `N10/N11/N16b` 的 5 个整片段 op 各加 1 个 `reject_unknown_keys` 调用点＝25→30；`duplicateClip` 的 `name` 加 1 个 `read_non_empty_string` 调用点＝8→9；T-ISS-MWYVY3CZ-r2：`parse_point_tick` 的 `fault` 闭包改成具名辅助函数 `tick_fault`，8 个调用点送 6 个字面量 `reason`＝新增 1 个站点 / 1 个辅助函数 / 8 个调用点）。
+/// ⭐ 实测 **3 个站点 / 2 个辅助函数 / 18 个调用点**（pack124 组装尖端重钉 2026-12-08：
+/// `reject_unknown_keys` 条目退役，见下；`read_non_empty_string` 10 个调用点、
+/// `tick_fault` 8 个调用点；`MustBeString` 后缀条目与前者共用调用点）
+/// ⭐ 实测（旧值，2026-10-29）**4 个站点 / 3 个辅助函数 / 48 个调用点**（2026-10-29 审计 `N10/N11/N16b` 的 5 个整片段 op 各加 1 个 `reject_unknown_keys` 调用点＝25→30；`duplicateClip` 的 `name` 加 1 个 `read_non_empty_string` 调用点＝8→9；T-ISS-MWYVY3CZ-r2：`parse_point_tick` 的 `fault` 闭包改成具名辅助函数 `tick_fault`，8 个调用点送 6 个字面量 `reason`＝新增 1 个站点 / 1 个辅助函数 / 8 个调用点）。
 ///
 /// 这三条以前登记在 `EXEMPT_DYNAMIC_REASON_SITES`（运行时盲区），现在值**可分类**：
 /// 词表因此从 162 涨到 **210**（＋30 个 `unknown*Field` ＋9 个 `*MustBeNonEmptyString`
@@ -1527,58 +1913,7 @@ struct PropagatedReasonSite {
 /// 已经带 `MustBeNonEmptyString` 后缀，非字符串分支又在后面拼 `MustBeString` ⇒
 /// `sceneNameMustBeNonEmptyStringMustBeString`。本片只**如实登记**，⛔ 不改这些词
 /// （改了就是改对客户端可见的故障契约，另案）。
-const PROPAGATED_REASON_SITES: [PropagatedReasonSite; 4] = [
-    PropagatedReasonSite {
-        file: "domain/notes.rs",
-        expr: "reason",
-        occurrences: 1,
-        helper: "reject_unknown_keys",
-        suffix: "",
-        call_sites: 42,
-        literals: &[
-            "unknownAddChordField",
-            "unknownAddNotesField",
-            "unknownChordStaggerClipField",
-            "unknownDuplicateClipField",
-            "unknownHumanizeClipField",
-            "unknownInvertClipField",
-            "unknownKeySignatureField",
-            "unknownQuantizeClipField",
-            "unknownRetrogradeClipField",
-            "unknownSamplerBindingField",
-            "unknownSetAuthorField",
-            "unknownSetClipGainField",
-            "unknownSetClipNameField",
-            "unknownSetClipPlacementDurationField",
-            "unknownSetClipPlacementFadeField",
-            "unknownSetClipPlacementLoopField",
-            "unknownSetClipPlacementMutedField",
-            "unknownSetClipPlacementOffsetField",
-            "unknownSetDeviceBypassedField",
-            "unknownSetDeviceNameField",
-            "unknownSetKeySignatureField",
-            "unknownSetLyricsField",
-            "unknownSetNoteExpressionField",
-            "unknownSetNotePitchShapeField",
-            "unknownSetNoteTimingField",
-            "unknownSetParamField",
-            "unknownSetPitchBendPointField",
-            "unknownSetSectionField",
-            "unknownSetSectionOpField",
-            "unknownSetTempoField",
-            "unknownSetTempoPointField",
-            "unknownSetTimeSignatureField",
-            "unknownSetTimeSignaturePointField",
-            "unknownSetTitleField",
-            "unknownSetTrackColorField",
-            "unknownSetTrackDelayField",
-            "unknownSetTrackNameField",
-            "unknownSetTrackSamplerField",
-            "unknownSetTrackTuneField",
-            "unknownTransposeClipField",
-            "unknownVelocityShapeClipField",
-        ],
-    },
+const PROPAGATED_REASON_SITES: [PropagatedReasonSite; 3] = [
     PropagatedReasonSite {
         file: "domain/notes.rs",
         expr: "reason",
@@ -2006,18 +2341,18 @@ const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 13] = [
     },
     // ⭐ 十工具面（`#176` 扩到十）新增：这是**广播面**的站点，⛔ 与前三条同类（运行时值）。
     // ⭐ T-FIX-2005347：`strip_next_step_schema()`（T-FIX-2005124）是第 3 处同形声明，出现 2 → 3。
+    // ⭐ T-FIX-2014456：`strip_next_step_schema()` 已不在生产区，出现 3 → 2。
     DynamicReasonSite {
         file: "output_schema.rs",
         expr: "{\"type\": \"string\"}",
-        occurrences: 3,
-        forwards: "三处 **outputSchema 类型声明**（`json!` 里 `reason` 键后面的那个类型节点）：\
+        occurrences: 2,
+        forwards: "两处 **outputSchema 类型声明**（`json!` 里 `reason` 键后面的那个类型节点）：\
                    `missing_sample_items()`（保存侧 `missingSamples.items[]` 与提案侧 \
-                   `samplerWarnings[]` 共用）、`reject_proposal()` 与 `strip_next_step_schema()`\
-                   （T-FIX-2005124：忽略剥离设备警告的结构化 nextStep 模式）。⇒ 本站点**一个值都不产出**：\
+                   `samplerWarnings[]` 共用）与 `reject_proposal()`。⇒ 本站点**一个值都不产出**：\
                    它只声明\"那个 `reason` 是字符串\"。真正的值由 `domain/mod.rs` 的 \
                    `sampler_binding_warnings` / `apply_reject` 站点给出（各自的值/分类在本表\
                    或 `GOLDEN_REASONS` 上登记）。",
-        retires_when: "把这三条声明改成**闭合词表**（`\"enum\": [...]` 或 `\"const\"`）⇒ 本站点成为\
+        retires_when: "把这两条声明改成**闭合词表**（`\"enum\": [...]` 或 `\"const\"`）⇒ 本站点成为\
                        可解析的字面站点，本登记项必须删掉；或者 schema 不再广播 `reason` 键\
                        （长形状去掉）同理退役。",
     },
@@ -2096,20 +2431,6 @@ const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 13] = [
         retires_when: "把 `combine()` 的冲突 `reason` 按 kind 分写成三处字面量（或 `kind` 改成闭合枚举\
                        且扫描器能解析 `format!` 拼接）时退役。",
     },
-    // ⭐ T-FIX-2005347：`domain/render.rs:2226` 的结构化 nextStep —— T-FIX-2005124
-    // 在 `json!` 里用 `if/else` 选值，扫描器只认 `let reason = if …`，看不见 `json!(if …)`。
-    DynamicReasonSite {
-        file: "domain/render.rs",
-        expr: "serde_json::json!(if no_source_tracks.is_empty() { \"paramsNotOnSourceDevice\" } else { \"noStripSourceDevice\" })",
-        occurrences: 1,
-        forwards: "`ignoreStripDevices` 警告的结构化 `nextStep.reason`：`no_source_tracks` 为空 ⇒ \
-                   `paramsNotOnSourceDevice`（无源设备可改参），否则 ⇒ `noStripSourceDevice`\
-                   （有源设备但剥离失败）；两值都在 `if` 两支的字面量里，扫描器只解析 `let reason = \
-                   if …` 形状，看不见包在 `json!(if …)` 里的同一结构。⛔ 两值**不进**黄金表：\
-                   词表判据看不见动态站点，进表会打破集合相等。",
-        retires_when: "把该 `json!` 改写成先 `let reason = if …` 再进 `json!`（或扫描器学会解析 \
-                       `json!(if …)`）时退役；届时两值成为可解析 `let` 站点，本登记项必须删掉。",
-    },
     // ⭐ T-FIX-2005347：`domain/render_task.rs:275` 把已存失败原因原样转出。
     DynamicReasonSite {
         file: "domain/render_task.rs",
@@ -2120,6 +2441,19 @@ const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 13] = [
                    `render_task_status` 里原样放进 `json!` 的 `reason` 键；值由运行时的任务失败分类决定，\
                    扫描器只看见 `clone()`。",
         retires_when: "把该转发点改成闭合枚举常量（或扫描器能解析 `mark_failed` 的入参传播）时退役。",
+    },
+    // ⭐ pack124 组装尖端重钉（2026-12-08）：`reject_unknown_keys_full` 体内唯一的
+    // `"reason"` 站点（`domain/notes.rs:7013`）。`reason` 是该函数的第 4 个形参
+    // （末参是 `hint`），调用点传播不适用；值由 56 条宏化 rejector 与 33 处直接
+    // 调用点送进来的字面量给出（见 `SCANNER_BLIND_LITERAL_REASONS` 的登记）。
+    DynamicReasonSite {
+        file: "domain/notes.rs",
+        expr: "Value::from(reason)",
+        occurrences: 1,
+        forwards: "`reject_unknown_keys_full` 的 `reason` 形参（调用方送进来的字面量，见上）；\
+                   本站点只是把它原样放进 `json!` 的 `reason` 键。",
+        retires_when: "把 `reason` 改成 `reject_unknown_keys_full` 的最后一个形参并登记调用点传播，\
+                       或扫描器能解析宏调用 `define_key_rejectors!` 的字面量时退役。",
     },
 ];
 
@@ -2385,7 +2719,19 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
 // 该 reason 由 2af8c46ae“循环展开物化上限”合入）。恒等式仍闭合：
 // 491 = 字面 463 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；505 = 491 ＋ 参数名 12 ＋
 // 未分类登记 2。数值以本判据的 `left:` 报出值与 `print_fault_vocabulary_metrics` 为准（⛔ 不手算）。
-const REASON_OCCURRENCES_TOTAL: usize = 505;
+// ⭐ T-FIX-2014456（本支，活尖端 `3a06e8b2`）：出现 505 → **509**、
+// 键站点 491 → **495**、字面站点 463 → **469**（＋6：`yeban_audition_proposal` 的 5 条新 reason
+// 的字面站点 —— `invalidSeconds` 2 处，其余 4 条各 1 处）、运行时 21 → **19**（－2：
+// `domain/render.rs:2226` 的 `json!(if …)` 站点与 `output_schema.rs` 的第 3 处类型声明
+// 已不在生产区）。恒等式仍闭合：495 = 字面 469 ＋ 可解析 `let` 3 ＋ 运行时 19 ＋ 传播 4；
+// 509 = 495 ＋ 参数名 12 ＋ 未分类登记 2。数值以本判据的 `left:` 报出值与 `print_fault_vocabulary_metrics` 为准（⛔ 不手算）。
+// ⭐ pack124 组装尖端重钉（2026-12-08，活尖端 `3d55fb972`，metrics 实测）：出现 509 → **494**、
+// 键站点 495 → **480**、字面站点 469 → **454**（－15：组装尖端实测值，源于基线之后 Fault 简写
+// 重构等生产区改动收拢字面站点；本钉只取实测值，不逐站手算）、运行时 19 → **20**（＋1：`reject_unknown_keys_full` 体内的
+// `Value::from(reason)` 动态站点）、传播 4 → **3**（－1：`reject_unknown_keys` 传播条目退役，
+// 只剩 `read_non_empty_string` 2 处与 `tick_fault` 1 处）。恒等式仍闭合：
+// 480 = 字面 454 ＋ 可解析 `let` 3 ＋ 运行时 20 ＋ 传播 3；494 = 480 ＋ 参数名 12 ＋ 未分类登记 2。
+const REASON_OCCURRENCES_TOTAL: usize = 494;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2398,11 +2744,11 @@ const REASON_OCCURRENCES_TOTAL: usize = 505;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 491;
-const REASON_LITERAL_SITES_TOTAL: usize = 463;
+const REASON_KEY_SITES_TOTAL: usize = 480;
+const REASON_LITERAL_SITES_TOTAL: usize = 454;
 const REASON_RESOLVED_SITES_TOTAL: usize = 3;
-const REASON_DYNAMIC_SITES_TOTAL: usize = 21;
-const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
+const REASON_DYNAMIC_SITES_TOTAL: usize = 20;
+const REASON_PROPAGATED_SITES_TOTAL: usize = 3;
 const REASON_ARGUMENT_NAME_TOTAL: usize = 12;
 
 /// 把"看不见的站点"折成失败字符串：未登记的 `Dynamic` / `ArgumentName` /
@@ -2769,7 +3115,7 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 402] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 407] = [
     // ⭐ T-FIX-2005347：键取自 `domain/notes.rs:7775` 的字面站点（实测）。
     (
         "addTrackIdMustBeString",
@@ -2868,6 +3214,8 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 402] = [
             "stretchRatio",
         ],
     ),
+    // ⭐ T-FIX-2014456：键取自 `domain/mod.rs:7522` 的字面站点（实测）。
+    ("auditionNoDifference", &["proposalId", "reason"]),
     ("automationLaneNotFound", &["lane", "reason"]),
     (
         "automationPointNotFound",
@@ -3012,6 +3360,8 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 402] = [
     ("invalidExpectedLevels", &["received", "reason", "section"]),
     // ⭐ `#290`：非法 `sceneId`。
     ("invalidSceneId", &["hint", "reason", "sceneId"]),
+    // ⭐ T-FIX-2014456：键取自 `domain/mod.rs:7488` 与 `:7498` 两处字面站点的并集（实测）。
+    ("invalidSeconds", &["field", "reason", "received"]),
     ("invalidSnapshot", &["detail", "reason", "snapshot"]),
     ("laneMustBeString", &["allowed", "field", "reason"]),
     (
@@ -3158,6 +3508,8 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 402] = [
         ],
     ),
     ("missingMode", &["example", "modes", "note", "reason"]),
+    // ⭐ T-FIX-2014456：键取自 `domain/mod.rs:7458` 的字面站点（实测）。
+    ("missingProposalId", &["field", "hint", "reason"]),
     ("missingSpaceOrMode", &["modes", "noteNames", "reason"]),
     (
         "missingTick",
@@ -3366,6 +3718,8 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 402] = [
             "reason",
         ],
     ),
+    // ⭐ T-FIX-2014456：键取自 `domain/mod.rs:7477` 的字面站点（实测）。
+    ("proposalNotOpen", &["proposalId", "reason", "status"]),
     (
         "providerUnavailable",
         &["form", "hint", "providerAttached", "reason"],
@@ -4372,6 +4726,8 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 402] = [
         &["actual", "allowed", "argument", "max", "min", "reason"],
     ),
     ("secondsExceedCap", &["maxSeconds", "reason", "seconds"]),
+    // ⭐ T-FIX-2014456：键取自 `domain/mod.rs:7511` 的字面站点（实测）。
+    ("secondsOutOfRange", &["field", "max", "min", "reason"]),
     ("serviceHttpsError", &["reason"]),
     ("svsUnsupportedMethod", &["reason"]),
     (
@@ -4919,8 +5275,23 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// 1 reason 行 ＋ 7 键行；该 reason 由 2af8c46ae“循环展开物化上限”合入）。
 /// 新摘要 `201033e13b8a83631c08783f55f02d4deb2ab96ec32dae4ffcebcfa50267e249`
 /// 由本判据的 `left:` 报出值照抄（⛔ 不手算）。
+/// ⭐ T-FIX-2014456（本支，活尖端 `3a06e8b2`）：reason 数 405 → **410**、
+/// 规范行数 1889 → **1909**（5 条新 reason `auditionNoDifference` / `invalidSeconds` /
+/// `missingProposalId` / `proposalNotOpen` / `secondsOutOfRange` 的字面站点：5 reason 行 ＋
+/// 15 键行；另 `domain/render.rs:2226` 的 `json!(if …)` 动态站点与 `output_schema.rs` 的第 3 处
+/// 类型声明已不在生产区，不影响规范文本）。
+/// 新摘要 `546b087d08a5cc925ca693a57bf18710ac89537a681cb28276ccb0680916582e`
+/// 由本判据的 `left:` 报出值照抄（⛔ 不手算）。
+///
+/// ⭐ pack124 组装尖端重钉（2026-12-08，活尖端 `3d55fb972`，`cargo test -p yeban-mcp
+/// --test fault_vocabulary -- --ignored --nocapture` 实测）：`63a746631` / `76ec8b53e`
+/// 之后调用点传播失效，56 条 `unknown*` reason 改由 `SCANNER_BLIND_LITERAL_REASONS`
+/// 显式盲区登记（词表与载荷不变），规范面只含扫描器可见部分 ⇒ reason 数 410 → **354**、
+/// 规范行数 1909 → **1670**、新摘要
+/// `b320446dc3df3d61b9ddb31a96f75e8c3d3c84e6329e8f5ff1259b406e85367c`
+/// 由本判据的 `left:` 报出值照抄（⛔ 不手算）。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "201033e13b8a83631c08783f55f02d4deb2ab96ec32dae4ffcebcfa50267e249";
+    "b320446dc3df3d61b9ddb31a96f75e8c3d3c84e6329e8f5ff1259b406e85367c";
 
 /// ⭐ T-FIX-744（本支，活尖端 79550b3）：`production_region` / `test_region` 改成
 /// 抹除/只保留全部 `#[cfg(test)]` 条目后，冻结面暴露此前被首个测试模块截断的
@@ -4929,9 +5300,9 @@ pub const FROZEN_REASON_SURFACE_SHA256: &str =
 /// 由本判据 `left:` 报出值照抄。
 ///
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 405;
+pub const REASON_SURFACE_REASONS: usize = 354;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1889;
+pub const REASON_SURFACE_LINES: usize = 1670;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
