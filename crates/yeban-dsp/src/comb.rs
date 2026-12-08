@@ -232,13 +232,24 @@ impl CombFilter {
                 index + capacity - len
             };
             let delayed = buf[read];
-            // 带阻尼的反馈：环内的一极点低通。
-            damp_state = delayed * one_minus_damp + damp_state * damp;
+            // 带阻尼的反馈：环内的一极点低通；清零次正规数（< f32::MIN_POSITIVE，-758 dBFS）避免衰减尾退化。
+            let ds = delayed * one_minus_damp + damp_state * damp;
+            damp_state = if ds.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                ds
+            };
             // 输入端轻微隔直：梳状在直流处是单位增益，没有这一步的话，
             // 带直流偏移的音色会把环路越推越高。
-            dc += (sample - dc) * 0.0005;
+            let next_dc = dc + (sample - dc) * 0.0005;
+            dc = if next_dc.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                next_dc
+            };
             let x = sample - dc;
-            buf[index] = x + damp_state * feedback;
+            let w = x + damp_state * feedback;
+            buf[index] = if w.abs() < f32::MIN_POSITIVE { 0.0 } else { w };
             index += 1;
             if index >= capacity {
                 index = 0;
