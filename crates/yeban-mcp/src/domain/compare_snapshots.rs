@@ -75,26 +75,16 @@ pub const SNAPSHOT_MISMATCH_REASON: &str = "snapshotMismatch";
 /// 读一份快照实参：缺失或形状非法 ⇒ `INVALID_PARAMETER_RANGE`。
 fn arg_snapshot(call: &ToolCall, name: &str) -> Result<SongOverview, Fault> {
     let Some(value) = call.arguments.get(name) else {
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "`{name}` 是必填参数：须给一份 `get_song_overview` 的 `data`（SongOverview，schema 1.1）"
-            ),
-            serde_json::json!({
-                "reason": INVALID_SNAPSHOT_REASON,
+            ), "reason": INVALID_SNAPSHOT_REASON,
                 "snapshot": name,
-                "detail": "missing required argument",
-            }),
-        ));
+                "detail": "missing required argument",));
     };
     serde_json::from_value::<SongOverview>(value.clone()).map_err(|error| {
-        Fault::invalid_param(
-            format!("`{name}` 不是一份合法的 SongOverview：{error}"),
-            serde_json::json!({
-                "reason": INVALID_SNAPSHOT_REASON,
+        fault_json!(invalid_param, format!("`{name}` 不是一份合法的 SongOverview：{error}"), "reason": INVALID_SNAPSHOT_REASON,
                 "snapshot": name,
-                "detail": error.to_string(),
-            }),
-        )
+                "detail": error.to_string(),)
     })
 }
 
@@ -103,24 +93,18 @@ fn validate_snapshot(overview: &SongOverview, name: &str) -> Result<(), Fault> {
     let mut seen = BTreeSet::new();
     for row in &overview.bar_series {
         if row.bar == 0 {
-            return Err(Fault::invalid_param(
-                "`bar_series` 里小节号必须 ≥ 1",
-                serde_json::json!({
-                    "reason": INVALID_SNAPSHOT_REASON,
+            return Err(
+                fault_json!(invalid_param, "`bar_series` 里小节号必须 ≥ 1", "reason": INVALID_SNAPSHOT_REASON,
                     "snapshot": name,
-                    "detail": "bar must be >= 1, got 0",
-                }),
-            ));
+                    "detail": "bar must be >= 1, got 0",),
+            );
         }
         if !seen.insert(row.bar) {
-            return Err(Fault::invalid_param(
-                format!("`bar_series` 里小节号 {} 出现了两次", row.bar),
-                serde_json::json!({
-                    "reason": INVALID_SNAPSHOT_REASON,
+            return Err(
+                fault_json!(invalid_param, format!("`bar_series` 里小节号 {} 出现了两次", row.bar), "reason": INVALID_SNAPSHOT_REASON,
                     "snapshot": name,
-                    "detail": format!("duplicate bar {}", row.bar),
-                }),
-            ));
+                    "detail": format!("duplicate bar {}", row.bar),),
+            );
         }
     }
     Ok(())
@@ -134,68 +118,51 @@ fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
     match (&a.project_id, &b.project_id) {
         (Some(a_id), Some(b_id)) if a_id == b_id => {}
         (Some(a_id), Some(b_id)) => {
-            return Err(Fault::invalid_param(
-                format!("两版快照来自不同工程：A 是 {a_id:?}，B 是 {b_id:?}"),
-                serde_json::json!({
-                    "reason": SNAPSHOT_MISMATCH_REASON,
+            return Err(
+                fault_json!(invalid_param, format!("两版快照来自不同工程：A 是 {a_id:?}，B 是 {b_id:?}"), "reason": SNAPSHOT_MISMATCH_REASON,
                     "field": "project_id",
                     "detail": "snapshots come from different projects",
                     "snapshot_a": a_id,
-                    "snapshot_b": b_id,
-                }),
-            ));
+                    "snapshot_b": b_id,),
+            );
         }
         _ => {
-            return Err(Fault::invalid_param(
-                "快照缺少工程身份（project_id），无法证明两份快照来自同一工程；\
-                 请用当前版本重新采集两份快照",
-                serde_json::json!({
-                    "reason": SNAPSHOT_MISMATCH_REASON,
+            return Err(
+                fault_json!(invalid_param, "快照缺少工程身份（project_id），无法证明两份快照来自同一工程；\
+                 请用当前版本重新采集两份快照", "reason": SNAPSHOT_MISMATCH_REASON,
                     "field": "project_id",
                     "detail": "snapshot is missing project_id; cannot prove they belong to the same project",
                     "snapshot_a": a.project_id,
-                    "snapshot_b": b.project_id,
-                }),
-            ));
+                    "snapshot_b": b.project_id,),
+            );
         }
     }
     if a.schema_version != b.schema_version {
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "两版快照的 schema_version 必须相等：A 是 {:?}，B 是 {:?}",
                 a.schema_version, b.schema_version
-            ),
-            serde_json::json!({
-                "reason": SNAPSHOT_MISMATCH_REASON,
+            ), "reason": SNAPSHOT_MISMATCH_REASON,
                 "field": "schema_version",
                 "detail": format!(
                     "snapshot_a schema_version is {:?} but snapshot_b is {:?}",
                     a.schema_version, b.schema_version
-                ),
-            }),
-        ));
+                ),));
     }
     if a.band_definitions_hz != b.band_definitions_hz {
-        return Err(Fault::invalid_param(
-            "两版快照的 band_definitions_hz 必须相等（频段定义不同时 8 列的含义不同）",
-            serde_json::json!({
-                "reason": SNAPSHOT_MISMATCH_REASON,
+        return Err(
+            fault_json!(invalid_param, "两版快照的 band_definitions_hz 必须相等（频段定义不同时 8 列的含义不同）", "reason": SNAPSHOT_MISMATCH_REASON,
                 "field": "band_definitions_hz",
-                "detail": "band definitions differ between snapshots",
-            }),
-        ));
+                "detail": "band definitions differ between snapshots",),
+        );
     }
     let a_beat = a.bar_series.iter().any(|row| row.beat.is_some());
     let b_beat = b.bar_series.iter().any(|row| row.beat.is_some());
     if a_beat || b_beat {
-        return Err(Fault::invalid_param(
-            "Diff 只比小节级快照（设计稿 §11）：拍级快照请先取小节级总览再比",
-            serde_json::json!({
-                "reason": SNAPSHOT_MISMATCH_REASON,
+        return Err(
+            fault_json!(invalid_param, "Diff 只比小节级快照（设计稿 §11）：拍级快照请先取小节级总览再比", "reason": SNAPSHOT_MISMATCH_REASON,
                 "field": "resolution",
-                "detail": "beat-level snapshots are not diffed (design §11: bar-level Diff only)",
-            }),
-        ));
+                "detail": "beat-level snapshots are not diffed (design §11: bar-level Diff only)",),
+        );
     }
     Ok(())
 }
