@@ -1116,6 +1116,7 @@ pub fn nth_lane_domain(
     None
 }
 
+/// 投影自动化泳道视图，折叠集合内的行只保留摘要。
 pub fn project_lanes_with_rows_folded(
     project: &YebanProjectV1,
     rows: &[crate::bridge::RowGeometry],

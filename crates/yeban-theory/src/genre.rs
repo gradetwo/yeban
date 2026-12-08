@@ -329,6 +329,7 @@ macro_rules! g {
     };
 }
 
+/// 全部流派规则。
 #[rustfmt::skip]
 pub static GENRES: &[GenreRule] = &[
     g!("gregorian_chant", "格里高利圣咏", "Gregorian chant", (50, 76), (4, 4), &["I-IV-I", "I-vi-IV-I"], &["dorian", "phrygian", "mixolydian", "ionian"], None, (4, 12), Metric, SOURCE_TRADITIONAL_THEORY),

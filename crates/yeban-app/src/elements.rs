@@ -98,8 +98,13 @@ pub struct ElementRegistry {
 
 fn register_static_elements(registry: &mut ElementRegistry) {
     use ElementKind::*;
+    type Group = (
+        &'static str,
+        bool,
+        &'static [(&'static str, ElementKind, &'static str)],
+    );
     #[rustfmt::skip]
-    const GROUPS: &[(&str, bool, &[(&str, ElementKind, &str)])] = &[
+    const GROUPS: &[Group] = &[
         (
             "transport_bar.slint",
             false,
