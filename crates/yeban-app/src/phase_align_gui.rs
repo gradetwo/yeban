@@ -80,12 +80,8 @@ pub fn phase_align_in_flight() -> bool {
 /// 只置位，不取走 Arc、不清在途标志：取消与否由 drain 回写时查位决定；终局
 /// 清零点只有 drain 回写（以及无事件循环代理时 worker 的在途标志兜底）。
 pub fn cancel_phase_align() -> bool {
-    let Ok(slot) = PHASE_ALIGN_CANCEL.lock() else {
-        return false;
-    };
-    let Some(cancel) = slot.as_ref() else {
-        return false;
-    };
+    let slot = ok_or_return!(PHASE_ALIGN_CANCEL.lock(), false);
+    let cancel = some_or_return!(slot.as_ref(), false);
     cancel.store(true, Ordering::SeqCst);
     true
 }
@@ -96,13 +92,13 @@ pub fn cancel_phase_align() -> bool {
 /// `drain_event_loop` 即确定性落地（⛔ 无 sleep / 无轮询 / 无超时）；无代理时
 /// （Tier-1）结果留槽，测试直接 `invoke_phase_align_drain_requested()` 排空。
 pub fn wait_for_pending_phase_align() -> bool {
-    let Some(handle) = PENDING_PHASE_ALIGN_WORKER
-        .lock()
-        .ok()
-        .and_then(|mut worker| worker.take())
-    else {
-        return false;
-    };
+    let handle = some_or_return!(
+        PENDING_PHASE_ALIGN_WORKER
+            .lock()
+            .ok()
+            .and_then(|mut worker| worker.take()),
+        false
+    );
     handle.join().is_ok()
 }
 
@@ -237,13 +233,9 @@ fn needed_asset_hashes(
 ) -> BTreeSet<AssetHash> {
     let mut hashes = BTreeSet::new();
     for track_id in [reference, target] {
-        let Some(track) = project.tracks.get(&track_id) else {
-            continue;
-        };
+        let track = some_or_continue!(project.tracks.get(&track_id));
         for placement in track.clips.values() {
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             if let ClipContent::Audio { asset, .. } = &entry.content {
                 hashes.insert(asset.clone());
             }
@@ -365,9 +357,7 @@ pub fn wire_phase_align_dialog(
     ui.on_open_phase_align({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             ui.set_phase_align_open(true);
             // 测量在途时不清空状态行：进行中反馈（「正在测量相位…」/ ticker 秒表）
             // 必须留在界面上，直到 drain 写终局。
@@ -419,12 +409,8 @@ pub fn wire_phase_align_dialog(
         let weak = weak.clone();
         let port = port.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            let Some(port) = &port else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
+            let port = some_or_return!(&port);
             apply_pending_phase_align(&ui, port);
         }
     });
@@ -434,9 +420,7 @@ pub fn wire_phase_align_dialog(
         let port = port.clone();
         let project_dir = project_dir.clone();
         move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
+            let ui = some_or_return!(weak.upgrade());
             let Some(port) = &port else {
                 ui.set_phase_align_status("没有打开的工程（撤销端口未装配）".into());
                 return;
