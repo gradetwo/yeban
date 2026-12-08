@@ -1002,17 +1002,7 @@ impl Language {
     /// 语言在 [`Self::ALL`] 中的下标（`0..9`）。
     #[must_use]
     pub const fn index(self) -> usize {
-        match self {
-            Self::ZhCn => 0,
-            Self::EnUs => 1,
-            Self::FrFr => 2,
-            Self::EsEs => 3,
-            Self::PtBr => 4,
-            Self::JaJp => 5,
-            Self::KoKr => 6,
-            Self::RuRu => 7,
-            Self::DeDe => 8,
-        }
+        crate::l9!(self; 0; 1; 2; 3; 4; 5; 6; 7; 8)
     }
 
     /// 按 [`Self::ALL`] 顺序（`ZhCn, EnUs, FrFr, EsEs, PtBr, JaJp, KoKr, RuRu, DeDe`）从 9 语文案表中取对应项。
@@ -1024,49 +1014,19 @@ impl Language {
     /// 命令行**规范名**（`--lang <name>`），同时也是 bundled 词表的目录名
     #[must_use]
     pub const fn name(self) -> &'static str {
-        match self {
-            Self::ZhCn => "zh-CN",
-            Self::EnUs => "en-US",
-            Self::FrFr => "fr-FR",
-            Self::EsEs => "es-ES",
-            Self::PtBr => "pt-BR",
-            Self::JaJp => "ja-JP",
-            Self::KoKr => "ko-KR",
-            Self::RuRu => "ru-RU",
-            Self::DeDe => "de-DE",
-        }
+        crate::l9!(self => "zh-CN"; "en-US"; "fr-FR"; "es-ES"; "pt-BR"; "ja-JP"; "ko-KR"; "ru-RU"; "de-DE")
     }
 
     /// 语言**自称名**（开关与菜单里显示的当前语言名；菜单九项各取本语言的这一串）。
     #[must_use]
     pub const fn self_name(self) -> &'static str {
-        match self {
-            Self::ZhCn => "中文",
-            Self::EnUs => "English",
-            Self::FrFr => "Français",
-            Self::EsEs => "Español",
-            Self::PtBr => "Português",
-            Self::JaJp => "日本語",
-            Self::KoKr => "한국어",
-            Self::RuRu => "Русский",
-            Self::DeDe => "Deutsch",
-        }
+        crate::l9!(self => "中文"; "English"; "Français"; "Español"; "Português"; "日本語"; "한국어"; "Русский"; "Deutsch")
     }
 
     /// 别名（解析到同一支语言）：`zh` / `en` / `fr` / `es` / `pt` / `ja` /
     #[must_use]
     pub const fn aliases(self) -> &'static [&'static str] {
-        match self {
-            Self::ZhCn => &["zh"],
-            Self::EnUs => &["en"],
-            Self::FrFr => &["fr"],
-            Self::EsEs => &["es"],
-            Self::PtBr => &["pt"],
-            Self::JaJp => &["ja"],
-            Self::KoKr => &["ko"],
-            Self::RuRu => &["ru"],
-            Self::DeDe => &["de"],
-        }
+        crate::l9!(self; &["zh"]; &["en"]; &["fr"]; &["es"]; &["pt"]; &["ja"]; &["ko"]; &["ru"]; &["de"])
     }
 
     /// **全部可接受的命令行取值**（规范名 + 别名）。用法文本、错误信息与判据共用。
@@ -1089,17 +1049,7 @@ impl Language {
     /// 传给 `slint::select_bundled_translation` 的参数：八个目标语言各是
     #[must_use]
     pub const fn bundled_selector(self) -> &'static str {
-        match self {
-            Self::ZhCn => "",
-            Self::EnUs => "en-US",
-            Self::FrFr => "fr-FR",
-            Self::EsEs => "es-ES",
-            Self::PtBr => "pt-BR",
-            Self::JaJp => "ja-JP",
-            Self::KoKr => "ko-KR",
-            Self::RuRu => "ru-RU",
-            Self::DeDe => "de-DE",
-        }
+        crate::l9!(self => ""; "en-US"; "fr-FR"; "es-ES"; "pt-BR"; "ja-JP"; "ko-KR"; "ru-RU"; "de-DE")
     }
 }
 

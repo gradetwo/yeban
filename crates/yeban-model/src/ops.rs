@@ -1899,18 +1899,14 @@ impl Op {
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::duplicate_entity_id(edge.id));
                 }
-                if edge.kind != crate::project::RoutingKind::Sidechain {
-                    let creates_cycle = edge.source_node == edge.destination_node
-                        || crate::project::RoutingGraph::reachable_forward(
-                            &doc.routing_graph.audio_edges(),
-                            edge.destination_node,
-                        )
-                        .contains(&edge.source_node);
-                    if creates_cycle {
-                        let mut probe = doc.routing_graph.clone();
-                        probe.edges.insert(edge.id, *edge);
-                        probe.validate_acyclic()?;
-                    }
+                if edge.kind != crate::project::RoutingKind::Sidechain
+                    && doc
+                        .routing_graph
+                        .has_audio_path(edge.destination_node, edge.source_node)
+                {
+                    let mut probe = doc.routing_graph.clone();
+                    probe.edges.insert(edge.id, *edge);
+                    probe.validate_acyclic()?;
                 }
                 Ok(())
             }

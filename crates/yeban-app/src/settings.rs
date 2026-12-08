@@ -141,116 +141,36 @@ impl SaveFailureSubject {
     pub fn label_in(self, lang: Language) -> &'static str {
         use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
-            Self::Language => match lang {
-                ZhCn => "语言选择",
-                EnUs => "Language choice",
-                FrFr => "Choix de la langue",
-                EsEs => "Selección de idioma",
-                PtBr => "Seleção de idioma",
-                JaJp => "言語選択",
-                KoKr => "언어 선택",
-                RuRu => "Выбор языка",
-                DeDe => "Sprachauswahl",
-            },
-            Self::RecentProjects => match lang {
-                ZhCn => "最近工程清单",
-                EnUs => "Recent projects",
-                FrFr => "Projets récents",
-                EsEs => "Proyectos recientes",
-                PtBr => "Projetos recentes",
-                JaJp => "最近のプロジェクト",
-                KoKr => "최근 프로젝트",
-                RuRu => "Недавние проекты",
-                DeDe => "Letzte Projekte",
-            },
-            Self::DebugOutput => match lang {
-                ZhCn => "调试输出开关",
-                EnUs => "Debug output",
-                FrFr => "Sortie de débogage",
-                EsEs => "Salida de depuración",
-                PtBr => "Saída de depuração",
-                JaJp => "デバッグ出力",
-                KoKr => "디버그 출력",
-                RuRu => "Отладочный вывод",
-                DeDe => "Debug-Ausgabe",
-            },
-            Self::AudioDevices => match lang {
-                ZhCn => "音频设备选择",
-                EnUs => "Audio device",
-                FrFr => "Périphérique audio",
-                EsEs => "Dispositivo de audio",
-                PtBr => "Dispositivo de áudio",
-                JaJp => "オーディオデバイス",
-                KoKr => "오디오 장치",
-                RuRu => "Аудиоустройство",
-                DeDe => "Audiogerät",
-            },
-            Self::FollowMode => match lang {
-                ZhCn => "跟随模式",
-                EnUs => "Follow mode",
-                FrFr => "Mode suivi",
-                EsEs => "Modo de seguimiento",
-                PtBr => "Modo de acompanhamento",
-                JaJp => "フォローモード",
-                KoKr => "팔로우 모드",
-                RuRu => "Режим следования",
-                DeDe => "Folgen-Modus",
-            },
-            Self::SmartDownload => match lang {
-                ZhCn => "智能下载开关",
-                EnUs => "Smart download",
-                FrFr => "Téléchargement intelligent",
-                EsEs => "Descarga inteligente",
-                PtBr => "Download inteligente",
-                JaJp => "スマートダウンロード",
-                KoKr => "스마트 다운로드",
-                RuRu => "Умная загрузка",
-                DeDe => "Intelligenter Download",
-            },
-            Self::Theme => match lang {
-                ZhCn => "主题选择",
-                EnUs => "Theme choice",
-                FrFr => "Choix du thème",
-                EsEs => "Selección de tema",
-                PtBr => "Seleção de tema",
-                JaJp => "テーマ選択",
-                KoKr => "테마 선택",
-                RuRu => "Выбор темы",
-                DeDe => "Themenauswahl",
-            },
-            Self::WindowLayout => match lang {
-                ZhCn => "窗口布局",
-                EnUs => "Window layout",
-                FrFr => "Disposition de la fenêtre",
-                EsEs => "Diseño de ventana",
-                PtBr => "Layout da janela",
-                JaJp => "ウィンドウレイアウト",
-                KoKr => "창 레이아웃",
-                RuRu => "Раскладка окна",
-                DeDe => "Fensterlayout",
-            },
-            Self::HelpStateFold => match lang {
-                ZhCn => "帮助状态折入",
-                EnUs => "Help state",
-                FrFr => "État de l'aide",
-                EsEs => "Estado de la ayuda",
-                PtBr => "Estado da ajuda",
-                JaJp => "ヘルプ状態",
-                KoKr => "도움말 상태",
-                RuRu => "Состояние справки",
-                DeDe => "Hilfestatus",
-            },
-            Self::PluginStatus => match lang {
-                ZhCn => "插件禁用表",
-                EnUs => "Plugin disable list",
-                FrFr => "Liste des plugins désactivés",
-                EsEs => "Lista de plugins desactivados",
-                PtBr => "Lista de plugins desativados",
-                JaJp => "プラグイン無効化リスト",
-                KoKr => "플러그인 비활성화 목록",
-                RuRu => "Список отключённых плагинов",
-                DeDe => "Plugin-Deaktivierungsliste",
-            },
+            Self::Language => {
+                crate::l9!(lang => "语言选择"; "Language choice"; "Choix de la langue"; "Selección de idioma"; "Seleção de idioma"; "言語選択"; "언어 선택"; "Выбор языка"; "Sprachauswahl")
+            }
+            Self::RecentProjects => {
+                crate::l9!(lang => "最近工程清单"; "Recent projects"; "Projets récents"; "Proyectos recientes"; "Projetos recentes"; "最近のプロジェクト"; "최근 프로젝트"; "Недавние проекты"; "Letzte Projekte")
+            }
+            Self::DebugOutput => {
+                crate::l9!(lang => "调试输出开关"; "Debug output"; "Sortie de débogage"; "Salida de depuración"; "Saída de depuração"; "デバッグ出力"; "디버그 출력"; "Отладочный вывод"; "Debug-Ausgabe")
+            }
+            Self::AudioDevices => {
+                crate::l9!(lang => "音频设备选择"; "Audio device"; "Périphérique audio"; "Dispositivo de audio"; "Dispositivo de áudio"; "オーディオデバイス"; "오디오 장치"; "Аудиоустройство"; "Audiogerät")
+            }
+            Self::FollowMode => {
+                crate::l9!(lang => "跟随模式"; "Follow mode"; "Mode suivi"; "Modo de seguimiento"; "Modo de acompanhamento"; "フォローモード"; "팔로우 모드"; "Режим следования"; "Folgen-Modus")
+            }
+            Self::SmartDownload => {
+                crate::l9!(lang => "智能下载开关"; "Smart download"; "Téléchargement intelligent"; "Descarga inteligente"; "Download inteligente"; "スマートダウンロード"; "스마트 다운로드"; "Умная загрузка"; "Intelligenter Download")
+            }
+            Self::Theme => {
+                crate::l9!(lang => "主题选择"; "Theme choice"; "Choix du thème"; "Selección de tema"; "Seleção de tema"; "テーマ選択"; "테마 선택"; "Выбор темы"; "Themenauswahl")
+            }
+            Self::WindowLayout => {
+                crate::l9!(lang => "窗口布局"; "Window layout"; "Disposition de la fenêtre"; "Diseño de ventana"; "Layout da janela"; "ウィンドウレイアウト"; "창 레이아웃"; "Раскладка окна"; "Fensterlayout")
+            }
+            Self::HelpStateFold => {
+                crate::l9!(lang => "帮助状态折入"; "Help state"; "État de l'aide"; "Estado de la ayuda"; "Estado da ajuda"; "ヘルプ状態"; "도움말 상태"; "Состояние справки"; "Hilfestatus")
+            }
+            Self::PluginStatus => {
+                crate::l9!(lang => "插件禁用表"; "Plugin disable list"; "Liste des plugins désactivés"; "Lista de plugins desactivados"; "Lista de plugins desativados"; "プラグイン無効化リスト"; "플러그인 비활성화 목록"; "Список отключённых плагинов"; "Plugin-Deaktivierungsliste")
+            }
         }
     }
 }
@@ -263,35 +183,7 @@ impl SettingsWarning {
         match self {
             Self::SaveFailure { what, error } => {
                 let what = what.label_in(lang);
-                match lang {
-                    ZhCn => format!(
-                        "{what}写回设置失败：已在本会话生效，但下次启动会回到旧值（{error}）"
-                    ),
-                    EnUs => format!(
-                        "{what} failed to save to settings: it applies to this session, but the old value will return on next launch ({error})"
-                    ),
-                    FrFr => format!(
-                        "Échec de l'enregistrement de {what} dans les réglages : appliqué pour cette session, mais l'ancienne valeur reviendra au prochain démarrage ({error})"
-                    ),
-                    EsEs => format!(
-                        "{what} no se pudo guardar en los ajustes: se aplica en esta sesión, pero el valor anterior volverá en el próximo inicio ({error})"
-                    ),
-                    PtBr => format!(
-                        "Falha ao salvar {what} nas configurações: vale para esta sessão, mas o valor antigo voltará na próxima inicialização ({error})"
-                    ),
-                    JaJp => format!(
-                        "{what}を設定に書き戻せませんでした：このセッションでは有効ですが、次回起動時に旧値に戻ります（{error}）"
-                    ),
-                    KoKr => format!(
-                        "{what}을(를) 설정에 저장하지 못했습니다: 이번 세션에는 적용되지만, 다음 시작 시 이전 값으로 돌아갑니다({error})"
-                    ),
-                    RuRu => format!(
-                        "Не удалось сохранить {what} в настройки: действует в этом сеансе, но при следующем запуске вернётся старое значение ({error})"
-                    ),
-                    DeDe => format!(
-                        "{what} konnte nicht in die Einstellungen geschrieben werden: gilt für diese Sitzung, kehrt beim nächsten Start aber zum alten Wert zurück ({error})"
-                    ),
-                }
+                crate::l9!(lang; format!( "{what}写回设置失败：已在本会话生效，但下次启动会回到旧值（{error}）" ); format!( "{what} failed to save to settings: it applies to this session, but the old value will return on next launch ({error})" ); format!( "Échec de l'enregistrement de {what} dans les réglages : appliqué pour cette session, mais l'ancienne valeur reviendra au prochain démarrage ({error})" ); format!( "{what} no se pudo guardar en los ajustes: se aplica en esta sesión, pero el valor anterior volverá en el próximo inicio ({error})" ); format!( "Falha ao salvar {what} nas configurações: vale para esta sessão, mas o valor antigo voltará na próxima inicialização ({error})" ); format!( "{what}を設定に書き戻せませんでした：このセッションでは有効ですが、次回起動時に旧値に戻ります（{error}）" ); format!( "{what}을(를) 설정에 저장하지 못했습니다: 이번 세션에는 적용되지만, 다음 시작 시 이전 값으로 돌아갑니다({error})" ); format!( "Не удалось сохранить {what} в настройки: действует в этом сеансе, но при следующем запуске вернётся старое значение ({error})" ); format!( "{what} konnte nicht in die Einstellungen geschrieben werden: gilt für diese Sitzung, kehrt beim nächsten Start aber zum alten Wert zurück ({error})" ))
             }
             Self::UnreadableFile { path, error } => {
                 let path = path.display();
@@ -334,94 +226,14 @@ impl SettingsWarning {
                 match (backup, error) {
                     (Some(backup), _) => {
                         let backup = backup.display();
-                        match lang {
-                            ZhCn => format!(
-                                "设置文件已损坏（{path}），已用默认设置，原文件已备份到 {backup}。"
-                            ),
-                            EnUs => format!(
-                                "Settings file is corrupt ({path}); defaults are in use, the original file was backed up to {backup}."
-                            ),
-                            FrFr => format!(
-                                "Le fichier de réglages est corrompu ({path}) ; les réglages par défaut sont utilisés, le fichier d'origine a été sauvegardé sous {backup}."
-                            ),
-                            EsEs => format!(
-                                "El archivo de ajustes está dañado ({path}); se usan los valores predeterminados, el archivo original se respaldó en {backup}."
-                            ),
-                            PtBr => format!(
-                                "O arquivo de configurações está corrompido ({path}); os padrões estão em uso, o arquivo original foi copiado para {backup}."
-                            ),
-                            JaJp => format!(
-                                "設定ファイルが破損しています（{path}）。デフォルト設定を使用しています。元のファイルは {backup} にバックアップしました。"
-                            ),
-                            KoKr => format!(
-                                "설정 파일이 손상되었습니다({path}). 기본 설정을 사용 중이며, 원본 파일은 {backup}에 백업했습니다."
-                            ),
-                            RuRu => format!(
-                                "Файл настроек повреждён ({path}); используются значения по умолчанию, исходный файл сохранён в {backup}."
-                            ),
-                            DeDe => format!(
-                                "Einstellungsdatei ist beschädigt ({path}); Standardeinstellungen werden verwendet, die Originaldatei wurde nach {backup} gesichert."
-                            ),
-                        }
+                        crate::l9!(lang; format!( "设置文件已损坏（{path}），已用默认设置，原文件已备份到 {backup}。" ); format!( "Settings file is corrupt ({path}); defaults are in use, the original file was backed up to {backup}." ); format!( "Le fichier de réglages est corrompu ({path}) ; les réglages par défaut sont utilisés, le fichier d'origine a été sauvegardé sous {backup}." ); format!( "El archivo de ajustes está dañado ({path}); se usan los valores predeterminados, el archivo original se respaldó en {backup}." ); format!( "O arquivo de configurações está corrompido ({path}); os padrões estão em uso, o arquivo original foi copiado para {backup}." ); format!( "設定ファイルが破損しています（{path}）。デフォルト設定を使用しています。元のファイルは {backup} にバックアップしました。" ); format!( "설정 파일이 손상되었습니다({path}). 기본 설정을 사용 중이며, 원본 파일은 {backup}에 백업했습니다." ); format!( "Файл настроек повреждён ({path}); используются значения по умолчанию, исходный файл сохранён в {backup}." ); format!( "Einstellungsdatei ist beschädigt ({path}); Standardeinstellungen werden verwendet, die Originaldatei wurde nach {backup} gesichert." ))
                     }
-                    (None, Some(error)) => match lang {
-                        ZhCn => format!(
-                            "设置文件已损坏（{path}），已用默认设置，原文件备份失败，原文件未动：{error}"
-                        ),
-                        EnUs => format!(
-                            "Settings file is corrupt ({path}); defaults are in use, backing up the original file failed, the original file was not touched: {error}"
-                        ),
-                        FrFr => format!(
-                            "Le fichier de réglages est corrompu ({path}) ; les réglages par défaut sont utilisés, la sauvegarde du fichier d'origine a échoué, le fichier d'origine n'a pas été touché : {error}"
-                        ),
-                        EsEs => format!(
-                            "El archivo de ajustes está dañado ({path}); se usan los valores predeterminados, no se pudo respaldar el archivo original, el archivo original no se tocó: {error}"
-                        ),
-                        PtBr => format!(
-                            "O arquivo de configurações está corrompido ({path}); os padrões estão em uso, falhou o backup do arquivo original, o arquivo original não foi tocado: {error}"
-                        ),
-                        JaJp => format!(
-                            "設定ファイルが破損しています（{path}）。デフォルト設定を使用しています。元のファイルのバックアップに失敗しました。元のファイルは変更していません：{error}"
-                        ),
-                        KoKr => format!(
-                            "설정 파일이 손상되었습니다({path}). 기본 설정을 사용 중이며, 원본 파일 백업에 실패했습니다. 원본 파일은 건드리지 않았습니다: {error}"
-                        ),
-                        RuRu => format!(
-                            "Файл настроек повреждён ({path}); используются значения по умолчанию, создать резервную копию исходного файла не удалось, исходный файл не тронут: {error}"
-                        ),
-                        DeDe => format!(
-                            "Einstellungsdatei ist beschädigt ({path}); Standardeinstellungen werden verwendet, die Sicherung der Originaldatei ist fehlgeschlagen, die Originaldatei wurde nicht verändert: {error}"
-                        ),
-                    },
-                    (None, None) => match lang {
-                        ZhCn => format!(
-                            "设置文件已损坏（{path}），已用默认设置，原文件备份失败，原文件未动。"
-                        ),
-                        EnUs => format!(
-                            "Settings file is corrupt ({path}); defaults are in use, backing up the original file failed, the original file was not touched."
-                        ),
-                        FrFr => format!(
-                            "Le fichier de réglages est corrompu ({path}) ; les réglages par défaut sont utilisés, la sauvegarde du fichier d'origine a échoué, le fichier d'origine n'a pas été touché."
-                        ),
-                        EsEs => format!(
-                            "El archivo de ajustes está dañado ({path}); se usan los valores predeterminados, no se pudo respaldar el archivo original, el archivo original no se tocó."
-                        ),
-                        PtBr => format!(
-                            "O arquivo de configurações está corrompido ({path}); os padrões estão em uso, falhou o backup do arquivo original, o arquivo original não foi tocado."
-                        ),
-                        JaJp => format!(
-                            "設定ファイルが破損しています（{path}）。デフォルト設定を使用しています。元のファイルのバックアップに失敗しました。元のファイルは変更していません。"
-                        ),
-                        KoKr => format!(
-                            "설정 파일이 손상되었습니다({path}). 기본 설정을 사용 중이며, 원본 파일 백업에 실패했습니다. 원본 파일은 건드리지 않았습니다."
-                        ),
-                        RuRu => format!(
-                            "Файл настроек повреждён ({path}); используются значения по умолчанию, создать резервную копию исходного файла не удалось, исходный файл не тронут."
-                        ),
-                        DeDe => format!(
-                            "Einstellungsdatei ist beschädigt ({path}); Standardeinstellungen werden verwendet, die Sicherung der Originaldatei ist fehlgeschlagen, die Originaldatei wurde nicht verändert."
-                        ),
-                    },
+                    (None, Some(error)) => {
+                        crate::l9!(lang; format!( "设置文件已损坏（{path}），已用默认设置，原文件备份失败，原文件未动：{error}" ); format!( "Settings file is corrupt ({path}); defaults are in use, backing up the original file failed, the original file was not touched: {error}" ); format!( "Le fichier de réglages est corrompu ({path}) ; les réglages par défaut sont utilisés, la sauvegarde du fichier d'origine a échoué, le fichier d'origine n'a pas été touché : {error}" ); format!( "El archivo de ajustes está dañado ({path}); se usan los valores predeterminados, no se pudo respaldar el archivo original, el archivo original no se tocó: {error}" ); format!( "O arquivo de configurações está corrompido ({path}); os padrões estão em uso, falhou o backup do arquivo original, o arquivo original não foi tocado: {error}" ); format!( "設定ファイルが破損しています（{path}）。デフォルト設定を使用しています。元のファイルのバックアップに失敗しました。元のファイルは変更していません：{error}" ); format!( "설정 파일이 손상되었습니다({path}). 기본 설정을 사용 중이며, 원본 파일 백업에 실패했습니다. 원본 파일은 건드리지 않았습니다: {error}" ); format!( "Файл настроек повреждён ({path}); используются значения по умолчанию, создать резервную копию исходного файла не удалось, исходный файл не тронут: {error}" ); format!( "Einstellungsdatei ist beschädigt ({path}); Standardeinstellungen werden verwendet, die Sicherung der Originaldatei ist fehlgeschlagen, die Originaldatei wurde nicht verändert: {error}" ))
+                    }
+                    (None, None) => {
+                        crate::l9!(lang; format!( "设置文件已损坏（{path}），已用默认设置，原文件备份失败，原文件未动。" ); format!( "Settings file is corrupt ({path}); defaults are in use, backing up the original file failed, the original file was not touched." ); format!( "Le fichier de réglages est corrompu ({path}) ; les réglages par défaut sont utilisés, la sauvegarde du fichier d'origine a échoué, le fichier d'origine n'a pas été touché." ); format!( "El archivo de ajustes está dañado ({path}); se usan los valores predeterminados, no se pudo respaldar el archivo original, el archivo original no se tocó." ); format!( "O arquivo de configurações está corrompido ({path}); os padrões estão em uso, falhou o backup do arquivo original, o arquivo original não foi tocado." ); format!( "設定ファイルが破損しています（{path}）。デフォルト設定を使用しています。元のファイルのバックアップに失敗しました。元のファイルは変更していません。" ); format!( "설정 파일이 손상되었습니다({path}). 기본 설정을 사용 중이며, 원본 파일 백업에 실패했습니다. 원본 파일은 건드리지 않았습니다." ); format!( "Файл настроек повреждён ({path}); используются значения по умолчанию, создать резервную копию исходного файла не удалось, исходный файл не тронут." ); format!( "Einstellungsdatei ist beschädigt ({path}); Standardeinstellungen werden verwendet, die Sicherung der Originaldatei ist fehlgeschlagen, die Originaldatei wurde nicht verändert." ))
+                    }
                 }
             }
             Self::LockFailure { path, error } => {

@@ -702,6 +702,16 @@ impl VelocityLaneGeometry {
     }
 }
 
+macro_rules! view_col {
+    ($doc:literal; $name:ident => $ty:ty; $field:ident | $var:ident | $expr:expr) => {
+        #[doc = $doc]
+        #[must_use]
+        pub fn $name(&self) -> Vec<$ty> {
+            self.$field.iter().map(|$var| $expr).collect()
+        }
+    };
+}
+
 impl ViewState {
     /// `[UI-NOTE-003]` **铅笔的决策**：在视口坐标 `(x, y)` 处画音符, 应当落在哪个 **(tick, pitch)**。
     #[must_use]
@@ -5956,14 +5966,7 @@ impl ViewState {
         timecode_for_ticks_with_grid(self.timecode_grid(), self.bar_grid.as_deref(), ticks)
     }
 
-    /// T-FIX-2005608：每轨在父子森林中的深度（与 `tracks` 同序同长）。
-    #[must_use]
-    pub fn track_folder_depths(&self) -> Vec<i32> {
-        self.tracks
-            .iter()
-            .map(|track| i32::try_from(track.folder_depth).unwrap_or(i32::MAX))
-            .collect()
-    }
+    view_col!("T-FIX-2005608：每轨在父子森林中的深度（与 `tracks` 同序同长）。"; track_folder_depths => i32; tracks | track | i32::try_from(track.folder_depth).unwrap_or(i32::MAX));
     /// T-FIX-2005608：每轨折叠态（与 `tracks` 同序同长）。
     #[must_use]
     pub fn track_collapsed(&self) -> Vec<bool> {
@@ -5975,29 +5978,13 @@ impl ViewState {
             *flag = collapsed;
         }
     }
-    /// 非主总线轨道的名称（`[UI-GRID-001]` 轨道包头列的文本源）。
-    #[must_use]
-    pub fn track_names(&self) -> Vec<String> {
-        self.tracks.iter().map(|track| track.name.clone()).collect()
-    }
+    view_col!("非主总线轨道的名称（`[UI-GRID-001]` 轨道包头列的文本源）。"; track_names => String; tracks | track | track.name.clone());
 
-    /// 每条非主总线轨道的**身份**（[`TrackView::id`]，26 字符 `EntityId` 规范文本）——
-    #[must_use]
-    pub fn track_ids(&self) -> Vec<String> {
-        self.tracks.iter().map(|track| track.id.clone()).collect()
-    }
+    view_col!("每条非主总线轨道的**身份**（[`TrackView::id`]，26 字符 `EntityId` 规范文本）——"; track_ids => String; tracks | track | track.id.clone());
 
-    /// 每条非主总线轨道的**行顶沿 y**（逻辑像素，前缀和）—— `.slint` 直接画它。
-    #[must_use]
-    pub fn track_ys(&self) -> Vec<f32> {
-        self.tracks.iter().map(|track| track.y).collect()
-    }
+    view_col!("每条非主总线轨道的**行顶沿 y**（逻辑像素，前缀和）—— `.slint` 直接画它。"; track_ys => f32; tracks | track | track.y);
 
-    /// 每条非主总线轨道的**行矩形高**（逻辑像素）—— `.slint` 直接画它。
-    #[must_use]
-    pub fn track_heights(&self) -> Vec<f32> {
-        self.tracks.iter().map(|track| track.height).collect()
-    }
+    view_col!("每条非主总线轨道的**行矩形高**（逻辑像素）—— `.slint` 直接画它。"; track_heights => f32; tracks | track | track.height);
 
     /// 编排行区的**内容高度**（逻辑像素）：最后一行底沿减行区上沿
     #[must_use]
@@ -6009,14 +5996,7 @@ impl ViewState {
             - crate::automation::TRACK_LANE_TOP_PX
     }
 
-    /// 非主总线轨道的音量显示文本（`TrackV3::volume_db` 的 `{:.1}` 形态）。
-    #[must_use]
-    pub fn track_volumes(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| track.effective_volume_display.clone())
-            .collect()
-    }
+    view_col!("非主总线轨道的音量显示文本（`TrackV3::volume_db` 的 `{:.1}` 形态）。"; track_volumes => String; tracks | track | track.effective_volume_display.clone());
 
     /// 非主总线轨道的通道条链首 trim 显示文本（`input_gain_db`，`{:.1}` dB）。
     #[must_use]
@@ -6031,26 +6011,11 @@ impl ViewState {
             .collect()
     }
 
-    /// 非主总线轨道的静音位（进 `accessible-checked`）。
-    #[must_use]
-    pub fn track_mutes(&self) -> Vec<bool> {
-        self.tracks.iter().map(|track| track.mute).collect()
-    }
+    view_col!("非主总线轨道的静音位（进 `accessible-checked`）。"; track_mutes => bool; tracks | track | track.mute);
 
-    /// 非主总线轨道的独奏位（进 `accessible-checked`）。
-    #[must_use]
-    pub fn track_solos(&self) -> Vec<bool> {
-        self.tracks.iter().map(|track| track.solo).collect()
-    }
+    view_col!("非主总线轨道的独奏位（进 `accessible-checked`）。"; track_solos => bool; tracks | track | track.solo);
 
-    /// ⭐ T-FIX-2005121：每条轨有没有通道 EQ 设备（`track-eq-present` 的注入源）。
-    #[must_use]
-    pub fn track_eq_present(&self) -> Vec<bool> {
-        self.tracks
-            .iter()
-            .map(|track| track.channel_eq.is_some())
-            .collect()
-    }
+    view_col!("⭐ T-FIX-2005121：每条轨有没有通道 EQ 设备（`track-eq-present` 的注入源）。"; track_eq_present => bool; tracks | track | track.channel_eq.is_some());
 
     /// 每条轨的通道 EQ 设备身份文本（无 EQ ⇒ `""`）。
     #[must_use]
@@ -6066,14 +6031,7 @@ impl ViewState {
             .collect()
     }
 
-    /// 每条轨 EQ 级是否开启（无 EQ ⇒ `false`）。
-    #[must_use]
-    pub fn track_eq_enabled(&self) -> Vec<bool> {
-        self.tracks
-            .iter()
-            .map(|track| track.channel_eq.as_ref().is_some_and(|eq| eq.enabled))
-            .collect()
-    }
+    view_col!("每条轨 EQ 级是否开启（无 EQ ⇒ `false`）。"; track_eq_enabled => bool; tracks | track | track.channel_eq.as_ref().is_some_and(|eq| eq.enabled));
 
     /// 四段是否都接在设备参数上（**轨优先、段次之**：`track * 4 + band`）。
     #[must_use]
@@ -6164,119 +6122,31 @@ impl ViewState {
             .collect()
     }
 
-    /// ⭐ 非主总线轨道的 **SFZ 采样器路径文本**（`track-sampler-paths` 的注入源）。
-    #[must_use]
-    pub fn track_sampler_paths(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| track.sampler_path.clone().unwrap_or_default())
-            .collect()
-    }
+    view_col!("⭐ 非主总线轨道的 **SFZ 采样器路径文本**（`track-sampler-paths` 的注入源）。"; track_sampler_paths => String; tracks | track | track.sampler_path.clone().unwrap_or_default());
 
-    /// ⭐ 阶段 2：每条轨的八度覆盖是不是**自动**（未设 ⇒ 装载跑 (b) 检测）。
-    #[must_use]
-    pub fn track_sampler_octave_auto(&self) -> Vec<bool> {
-        self.tracks
-            .iter()
-            .map(|track| track.sampler_octave_override.is_none())
-            .collect()
-    }
+    view_col!("⭐ 阶段 2：每条轨的八度覆盖是不是**自动**（未设 ⇒ 装载跑 (b) 检测）。"; track_sampler_octave_auto => bool; tracks | track | track.sampler_octave_override.is_none());
 
-    /// ⭐ 阶段 2：每条轨八度覆盖的**半音值**（未设 ⇒ 0，与
-    #[must_use]
-    pub fn track_sampler_octave_values(&self) -> Vec<i32> {
-        self.tracks
-            .iter()
-            .map(|track| track.sampler_octave_override.unwrap_or(0))
-            .collect()
-    }
+    view_col!("⭐ 阶段 2：每条轨八度覆盖的**半音值**（未设 ⇒ 0，与"; track_sampler_octave_values => i32; tracks | track | track.sampler_octave_override.unwrap_or(0));
 
-    /// ⭐ 阶段 2：每条轨采样器**移位后实际覆盖键位范围**文本（`"C2–C6"` 形态，
-    #[must_use]
-    pub fn track_sampler_key_ranges(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| sampler_display(track).key_range_text)
-            .collect()
-    }
+    view_col!("⭐ 阶段 2：每条轨采样器**移位后实际覆盖键位范围**文本（`\"C2–C6\"` 形态，"; track_sampler_key_ranges => String; tracks | track | sampler_display(track).key_range_text);
 
-    /// ⭐ 阶段 2：每条轨的**移位徽标种类**：0 无徽标 / 1 自动检测 / 2 手动覆盖 /
-    #[must_use]
-    pub fn track_sampler_shift_kinds(&self) -> Vec<i32> {
-        self.tracks
-            .iter()
-            .map(|track| sampler_display(track).shift_kind)
-            .collect()
-    }
+    view_col!("⭐ 阶段 2：每条轨的**移位徽标种类**：0 无徽标 / 1 自动检测 / 2 手动覆盖 /"; track_sampler_shift_kinds => i32; tracks | track | sampler_display(track).shift_kind);
 
-    /// ⭐ 阶段 2：徽标上的**总移位量**文本（`"+12"` 形态 ＝ (a) ＋ 外部移位；
-    #[must_use]
-    pub fn track_sampler_shift_amounts(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| sampler_display(track).shift_amount)
-            .collect()
-    }
+    view_col!("⭐ 阶段 2：徽标上的**总移位量**文本（`\"+12\"` 形态 ＝ (a) ＋ 外部移位；"; track_sampler_shift_amounts => String; tracks | track | sampler_display(track).shift_amount);
 
-    /// ⭐ T-FIX-999：每条轨是否**绑定了采样器**（面板据此区分「未绑定」与
-    #[must_use]
-    pub fn track_sfz_report_bound(&self) -> Vec<bool> {
-        self.tracks
-            .iter()
-            .map(|track| track.sampler_path.is_some())
-            .collect()
-    }
+    view_col!("⭐ T-FIX-999：每条轨是否**绑定了采样器**（面板据此区分「未绑定」与"; track_sfz_report_bound => bool; tracks | track | track.sampler_path.is_some());
 
-    /// ⭐ T-FIX-999：每条轨的 SFZ 装载报告文本（同一份 [`SfzLoadReport`]；
-    #[must_use]
-    pub fn track_sfz_report_lines(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| sampler_display(track).report_lines.join("\n"))
-            .collect()
-    }
+    view_col!("⭐ T-FIX-999：每条轨的 SFZ 装载报告文本（同一份 [`SfzLoadReport`]；"; track_sfz_report_lines => String; tracks | track | sampler_display(track).report_lines.join("\n"));
 
-    /// ⭐ T-FIX-999：每条轨装载报告是否含实际告警/缺口（面板警示色）。
-    #[must_use]
-    pub fn track_sfz_report_issues(&self) -> Vec<bool> {
-        self.tracks
-            .iter()
-            .map(|track| sampler_display(track).report_issue)
-            .collect()
-    }
+    view_col!("⭐ T-FIX-999：每条轨装载报告是否含实际告警/缺口（面板警示色）。"; track_sfz_report_issues => bool; tracks | track | sampler_display(track).report_issue);
 
-    /// 段落名（章节卡片文本源）。
-    #[must_use]
-    pub fn section_names(&self) -> Vec<String> {
-        self.sections
-            .iter()
-            .map(|section| section.name.clone())
-            .collect()
-    }
+    view_col!("段落名（章节卡片文本源）。"; section_names => String; sections | section | section.name.clone());
 
-    /// 场景名（Session 视图文本源）。
-    #[must_use]
-    pub fn scene_names(&self) -> Vec<String> {
-        self.scenes.iter().map(|scene| scene.name.clone()).collect()
-    }
+    view_col!("场景名（Session 视图文本源）。"; scene_names => String; scenes | scene | scene.name.clone());
 
-    /// Session 插槽格的显示名（轨优先顺序，与 [`Self::session_slots`] 同序）。
-    #[must_use]
-    pub fn session_slot_labels(&self) -> Vec<String> {
-        self.session_slots
-            .iter()
-            .map(|slot| slot.label.clone())
-            .collect()
-    }
+    view_col!("Session 插槽格的显示名（轨优先顺序，与 [`Self::session_slots`] 同序）。"; session_slot_labels => String; session_slots | slot | slot.label.clone());
 
-    /// 每格是否真的装了片段（唯一占用判据；空槽位恒 `false`）。
-    #[must_use]
-    pub fn session_slot_occupied(&self) -> Vec<bool> {
-        self.session_slots
-            .iter()
-            .map(|slot| slot.occupied)
-            .collect()
-    }
+    view_col!("每格是否真的装了片段（唯一占用判据；空槽位恒 `false`）。"; session_slot_occupied => bool; session_slots | slot | slot.occupied);
 
     /// 按 (轨序号, 场景序号) 读一格投影；任一下标越界返回 `None`。
     #[must_use]
@@ -6296,20 +6166,9 @@ impl ViewState {
         )
     }
 
-    /// 场景色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。
-    #[must_use]
-    pub fn scene_colors(&self) -> Vec<RgbColor> {
-        self.scenes.iter().map(|scene| scene.color_rgb).collect()
-    }
+    view_col!("场景色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。"; scene_colors => RgbColor; scenes | scene | scene.color_rgb);
 
-    /// 场景色标的规范化文本（`#RRGGBB`，回退色也在内）。
-    #[must_use]
-    pub fn scene_color_labels(&self) -> Vec<String> {
-        self.scenes
-            .iter()
-            .map(|scene| scene.color_hex.clone())
-            .collect()
-    }
+    view_col!("场景色标的规范化文本（`#RRGGBB`，回退色也在内）。"; scene_color_labels => String; scenes | scene | scene.color_hex.clone());
 
     /// ⭐ 任务单 `#283`："当前场景"的**视图内序号**；`None` ⇒ `-1`。
     #[must_use]
@@ -6319,83 +6178,25 @@ impl ViewState {
             .map_or(-1, CurrentScene::ui_index)
     }
 
-    /// 素材池每一行的显示名（与下面两个数组**同索引集**）。
-    #[must_use]
-    pub fn asset_pool_names(&self) -> Vec<String> {
-        self.asset_pool.iter().map(|row| row.name.clone()).collect()
-    }
+    view_col!("素材池每一行的显示名（与下面两个数组**同索引集**）。"; asset_pool_names => String; asset_pool | row | row.name.clone());
 
-    /// 素材池每一行的内容类型（`"音频"` / `"MIDI"`）。
-    #[must_use]
-    pub fn asset_pool_kinds(&self) -> Vec<String> {
-        self.asset_pool.iter().map(|row| row.kind.clone()).collect()
-    }
+    view_col!("素材池每一行的内容类型（`\"音频\"` / `\"MIDI\"`）。"; asset_pool_kinds => String; asset_pool | row | row.kind.clone());
 
-    /// 素材池每一行**拿得到**的字段（音频：字节数／资产前缀／增益；MIDI：音符条数）。
-    #[must_use]
-    pub fn asset_pool_details(&self) -> Vec<String> {
-        self.asset_pool
-            .iter()
-            .map(|row| row.detail.clone())
-            .collect()
-    }
+    view_col!("素材池每一行**拿得到**的字段（音频：字节数／资产前缀／增益；MIDI：音符条数）。"; asset_pool_details => String; asset_pool | row | row.detail.clone());
 
-    /// 素材池每一行的整串无障碍标签（注册表与运行时两侧共用）。
-    #[must_use]
-    pub fn asset_pool_labels(&self) -> Vec<String> {
-        self.asset_pool
-            .iter()
-            .map(|row| row.label.clone())
-            .collect()
-    }
+    view_col!("素材池每一行的整串无障碍标签（注册表与运行时两侧共用）。"; asset_pool_labels => String; asset_pool | row | row.label.clone());
 
-    /// 设备机架每一格的显示名（与下面三个数组**同索引集**）。
-    #[must_use]
-    pub fn device_names(&self) -> Vec<String> {
-        self.devices.iter().map(|row| row.name.clone()).collect()
-    }
+    view_col!("设备机架每一格的显示名（与下面三个数组**同索引集**）。"; device_names => String; devices | row | row.name.clone());
 
-    /// 设备机架每一格的**设备身份**（26 字符 `EntityId` 文本，与上面数组**同索引集**）。
-    #[must_use]
-    pub fn device_ids(&self) -> Vec<String> {
-        self.devices
-            .iter()
-            .map(|row| row.device_id.clone())
-            .collect()
-    }
+    view_col!("设备机架每一格的**设备身份**（26 字符 `EntityId` 文本，与上面数组**同索引集**）。"; device_ids => String; devices | row | row.device_id.clone());
 
-    /// 设备机架每一格的旁通位（`DeviceDefinition::bypassed`，⛔ 不是界面状态）。
-    #[must_use]
-    pub fn device_bypassed(&self) -> Vec<bool> {
-        self.devices.iter().map(|row| row.bypassed).collect()
-    }
+    view_col!("设备机架每一格的旁通位（`DeviceDefinition::bypassed`，⛔ 不是界面状态）。"; device_bypassed => bool; devices | row | row.bypassed);
 
-    /// 设备机架每一格的**已识别**参数读数（空串 = 这一台没有已识别参数）。
-    #[must_use]
-    pub fn device_recognised(&self) -> Vec<String> {
-        self.devices
-            .iter()
-            .map(|row| row.recognised.clone())
-            .collect()
-    }
+    view_col!("设备机架每一格的**已识别**参数读数（空串 = 这一台没有已识别参数）。"; device_recognised => String; devices | row | row.recognised.clone());
 
-    /// 设备机架每一格的**未识别**参数读数（空串 = 全部参数都被引擎认）。
-    #[must_use]
-    pub fn device_unrecognised(&self) -> Vec<String> {
-        self.devices
-            .iter()
-            .map(|row| row.unrecognised.clone())
-            .collect()
-    }
+    view_col!("设备机架每一格的**未识别**参数读数（空串 = 全部参数都被引擎认）。"; device_unrecognised => String; devices | row | row.unrecognised.clone());
 
-    /// ⭐ **实时执行口径**（ISS-MX4ODDR1-B73574）：每台外置插件卡的可见标记。
-    #[must_use]
-    pub fn device_live_notes(&self) -> Vec<String> {
-        self.devices
-            .iter()
-            .map(|row| row.live_note.clone())
-            .collect()
-    }
+    view_col!("⭐ **实时执行口径**（ISS-MX4ODDR1-B73574）：每台外置插件卡的可见标记。"; device_live_notes => String; devices | row | row.live_note.clone());
 
     /// 设备卡旋钮：每台**第一 / 第二可写且已识别**参数（与 [`Self::device_names`]
     #[must_use]
@@ -6430,62 +6231,19 @@ impl ViewState {
             .collect()
     }
 
-    /// ⭐ T-FIX-2005134：每台外置插件的**延迟读数**（`"延迟 0 采样"`；内建设备空串）。
-    #[must_use]
-    pub fn device_latencies(&self) -> Vec<String> {
-        self.devices.iter().map(|row| row.latency.clone()).collect()
-    }
+    view_col!("⭐ T-FIX-2005134：每台外置插件的**延迟读数**（`\"延迟 0 采样\"`；内建设备空串）。"; device_latencies => String; devices | row | row.latency.clone());
 
-    /// ⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与
-    #[must_use]
-    pub fn device_curve_svgs(&self) -> Vec<String> {
-        self.devices
-            .iter()
-            .map(|row| row.curve_svg.clone())
-            .collect()
-    }
+    view_col!("⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与"; device_curve_svgs => String; devices | row | row.curve_svg.clone());
 
-    /// ⭐ 任务单 `#180`：**主总线**设备链每一格的显示名（与下面三个数组**同索引集**）。
-    #[must_use]
-    pub fn master_device_names(&self) -> Vec<String> {
-        self.master_devices
-            .iter()
-            .map(|row| row.name.clone())
-            .collect()
-    }
+    view_col!("⭐ 任务单 `#180`：**主总线**设备链每一格的显示名（与下面三个数组**同索引集**）。"; master_device_names => String; master_devices | row | row.name.clone());
 
-    /// ⭐ 任务单 `#180`：主总线每一格的**设备身份**（26 字符文本）—— 删除按钮只报它，
-    #[must_use]
-    pub fn master_device_ids(&self) -> Vec<String> {
-        self.master_devices
-            .iter()
-            .map(|row| row.device_id.clone())
-            .collect()
-    }
+    view_col!("⭐ 任务单 `#180`：主总线每一格的**设备身份**（26 字符文本）—— 删除按钮只报它，"; master_device_ids => String; master_devices | row | row.device_id.clone());
 
-    /// ⭐ 任务单 `#180`：主总线每一格的**已识别**参数读数（空串 = 这一台没有）。
-    #[must_use]
-    pub fn master_device_recognised(&self) -> Vec<String> {
-        self.master_devices
-            .iter()
-            .map(|row| row.recognised.clone())
-            .collect()
-    }
+    view_col!("⭐ 任务单 `#180`：主总线每一格的**已识别**参数读数（空串 = 这一台没有）。"; master_device_recognised => String; master_devices | row | row.recognised.clone());
 
-    /// ⭐ 任务单 `#180`：主总线每一格的**未识别**参数读数（空串 = 全部参数都被引擎认）。
-    #[must_use]
-    pub fn master_device_unrecognised(&self) -> Vec<String> {
-        self.master_devices
-            .iter()
-            .map(|row| row.unrecognised.clone())
-            .collect()
-    }
+    view_col!("⭐ 任务单 `#180`：主总线每一格的**未识别**参数读数（空串 = 全部参数都被引擎认）。"; master_device_unrecognised => String; master_devices | row | row.unrecognised.clone());
 
-    /// ⭐ 任务单 `#181`：主总线每一格的**旁通位**（`DeviceDefinition::bypassed`，
-    #[must_use]
-    pub fn master_device_bypassed(&self) -> Vec<bool> {
-        self.master_devices.iter().map(|row| row.bypassed).collect()
-    }
+    view_col!("⭐ 任务单 `#181`：主总线每一格的**旁通位**（`DeviceDefinition::bypassed`，"; master_device_bypassed => bool; master_devices | row | row.bypassed);
 
     /// ⭐ 任务单 `#181`：主总线**有没有**可编辑的 `eq_low_gain`
     #[must_use]
@@ -6634,29 +6392,11 @@ impl ViewState {
         self.shaper_available
     }
 
-    /// 发送条每一行的**路由边身份**（与下面三个数组**同索引集**）。
-    #[must_use]
-    pub fn send_edge_ids(&self) -> Vec<String> {
-        self.sends.iter().map(|row| row.edge_id.clone()).collect()
-    }
+    view_col!("发送条每一行的**路由边身份**（与下面三个数组**同索引集**）。"; send_edge_ids => String; sends | row | row.edge_id.clone());
 
-    /// 发送条每一行的目的地显示名。
-    #[must_use]
-    pub fn send_destination_names(&self) -> Vec<String> {
-        self.sends
-            .iter()
-            .map(|row| row.destination_name.clone())
-            .collect()
-    }
+    view_col!("发送条每一行的目的地显示名。"; send_destination_names => String; sends | row | row.destination_name.clone());
 
-    /// 发送条每一行的增益显示文本（`"−12 dB"` / `"单位增益"`）。
-    #[must_use]
-    pub fn send_gain_labels(&self) -> Vec<String> {
-        self.sends
-            .iter()
-            .map(|row| row.gain_display.clone())
-            .collect()
-    }
+    view_col!("发送条每一行的增益显示文本（`\"−12 dB\"` / `\"单位增益\"`）。"; send_gain_labels => String; sends | row | row.gain_display.clone());
 
     /// 路由图每一行的节点标签（`"{名} · {类型}"`）。
     #[must_use]
@@ -6667,14 +6407,7 @@ impl ViewState {
             .collect()
     }
 
-    /// 路由图每一行的节点身份（与 [`Self::routing_node_labels`] 同索引集）。
-    #[must_use]
-    pub fn routing_node_ids(&self) -> Vec<String> {
-        self.routing_nodes
-            .iter()
-            .map(|node| node.id.clone())
-            .collect()
-    }
+    view_col!("路由图每一行的节点身份（与 [`Self::routing_node_labels`] 同索引集）。"; routing_node_ids => String; routing_nodes | node | node.id.clone());
 
     /// 路由图每一行的边标签（`"{源} → {目标} · {类型} · {增益}"`，不含身份文本）。
     #[must_use]
@@ -6685,32 +6418,11 @@ impl ViewState {
             .collect()
     }
 
-    /// 路由图每一行的边身份（与 [`Self::routing_edge_labels`] 同索引集）。
-    #[must_use]
-    pub fn routing_edge_ids(&self) -> Vec<String> {
-        self.routing_edges
-            .iter()
-            .map(|edge| edge.edge_id.clone())
-            .collect()
-    }
+    view_col!("路由图每一行的边身份（与 [`Self::routing_edge_labels`] 同索引集）。"; routing_edge_ids => String; routing_edges | edge | edge.edge_id.clone());
 
-    /// 路由图每一行的边类型短码（`"output"` / `"bus-output"` / `"send"` / `"sidechain"`）。
-    #[must_use]
-    pub fn routing_edge_kinds(&self) -> Vec<String> {
-        self.routing_edges
-            .iter()
-            .map(|edge| edge.kind_code().to_owned())
-            .collect()
-    }
+    view_col!("路由图每一行的边类型短码（`\"output\"` / `\"bus-output\"` / `\"send\"` / `\"sidechain\"`）。"; routing_edge_kinds => String; routing_edges | edge | edge.kind_code().to_owned());
 
-    /// 发送条每一行的滑块位置 (dB) —— `None`（单位增益）在这里落到 **0 dB**。
-    #[must_use]
-    pub fn send_gain_dbs(&self) -> Vec<f32> {
-        self.sends
-            .iter()
-            .map(|row| row.gain_db.unwrap_or(0.0))
-            .collect()
-    }
+    view_col!("发送条每一行的滑块位置 (dB) —— `None`（单位增益）在这里落到 **0 dB**。"; send_gain_dbs => f32; sends | row | row.gain_db.unwrap_or(0.0));
 
     /// 发送增益的值域下界 (dB) —— **模型给的**（[`send_gain_range`]）。
     #[must_use]
@@ -6724,26 +6436,11 @@ impl ViewState {
         send_gain_range().1
     }
 
-    /// 宏面板每一行的宏名（与下面两个数组**同索引集**）。
-    #[must_use]
-    pub fn macro_names(&self) -> Vec<String> {
-        self.macros.iter().map(|row| row.name.clone()).collect()
-    }
+    view_col!("宏面板每一行的宏名（与下面两个数组**同索引集**）。"; macro_names => String; macros | row | row.name.clone());
 
-    /// 宏面板每一行的位置 0.0..=1.0（滑块位置就是它）。
-    #[must_use]
-    pub fn macro_values(&self) -> Vec<f32> {
-        self.macros.iter().map(|row| row.value).collect()
-    }
+    view_col!("宏面板每一行的位置 0.0..=1.0（滑块位置就是它）。"; macro_values => f32; macros | row | row.value);
 
-    /// 宏面板每一行的位置显示文本（`"0%".."100%"`）。
-    #[must_use]
-    pub fn macro_value_labels(&self) -> Vec<String> {
-        self.macros
-            .iter()
-            .map(|row| row.value_display.clone())
-            .collect()
-    }
+    view_col!("宏面板每一行的位置显示文本（`\"0%\"..\"100%\"`）。"; macro_value_labels => String; macros | row | row.value_display.clone());
 
     /// 宏面板每一行的**级联去向**摘要（`"音量 +6 · 声相 -0.5"`；没有映射 ⇒ 空串）。
     #[must_use]
@@ -6754,47 +6451,17 @@ impl ViewState {
             .collect()
     }
 
-    /// 剪辑摆放身份（`clip-{ulid}-header` 的 `{ulid}` 段）。
-    #[must_use]
-    pub fn clip_ulids(&self) -> Vec<String> {
-        self.clips
-            .iter()
-            .map(|clip| clip.placement_id.clone())
-            .collect()
-    }
+    view_col!("剪辑摆放身份（`clip-{ulid}-header` 的 `{ulid}` 段）。"; clip_ulids => String; clips | clip | clip.placement_id.clone());
 
-    /// 剪辑标签（`"{轨道} · {片段}"`）。
-    #[must_use]
-    pub fn clip_labels(&self) -> Vec<String> {
-        self.clips.iter().map(|clip| clip.label.clone()).collect()
-    }
+    view_col!("剪辑标签（`\"{轨道} · {片段}\"`）。"; clip_labels => String; clips | clip | clip.label.clone());
 
-    /// 剪辑内容类型（`"midi"` / `"audio"`）。
-    #[must_use]
-    pub fn clip_contents(&self) -> Vec<&'static str> {
-        self.clips.iter().map(|clip| clip.content).collect()
-    }
+    view_col!("剪辑内容类型（`\"midi\"` / `\"audio\"`）。"; clip_contents => &'static str; clips | clip | clip.content);
 
-    /// 剪辑片段显示名（`ClipPoolEntry::name`）。
-    #[must_use]
-    pub fn clip_names(&self) -> Vec<String> {
-        self.clips
-            .iter()
-            .map(|clip| clip.clip_name.clone())
-            .collect()
-    }
+    view_col!("剪辑片段显示名（`ClipPoolEntry::name`）。"; clip_names => String; clips | clip | clip.clip_name.clone());
 
-    /// 非主总线轨道的类型（`"midi"` / `"audio"` / `"aux-return"`）。
-    #[must_use]
-    pub fn track_kinds(&self) -> Vec<&'static str> {
-        self.tracks.iter().map(|track| track.kind).collect()
-    }
+    view_col!("非主总线轨道的类型（`\"midi\"` / `\"audio\"` / `\"aux-return\"`）。"; track_kinds => &'static str; tracks | track | track.kind);
 
-    /// 每条摆放的**静音态**（与 [`Self::clip_ulids`] **同序同长**，来源是
-    #[must_use]
-    pub fn clip_mutes(&self) -> Vec<bool> {
-        self.clips.iter().map(|clip| clip.muted).collect()
-    }
+    view_col!("每条摆放的**静音态**（与 [`Self::clip_ulids`] **同序同长**，来源是"; clip_mutes => bool; clips | clip | clip.muted);
 
     /// 选中的**摆放身份** → 它引用的**片段池条目身份**（[`Self::visible_notes_scoped`] 的作用域）。
     #[must_use]
@@ -6808,35 +6475,15 @@ impl ViewState {
             .map(|clip| clip.clip_id.as_str())
     }
 
-    /// 剪辑相对 x（逻辑像素）。
-    #[must_use]
-    pub fn clip_positions(&self) -> Vec<f32> {
-        self.clips.iter().map(|clip| clip.x).collect()
-    }
+    view_col!("剪辑相对 x（逻辑像素）。"; clip_positions => f32; clips | clip | clip.x);
 
-    /// 剪辑宽度（逻辑像素）。
-    #[must_use]
-    pub fn clip_widths(&self) -> Vec<f32> {
-        self.clips.iter().map(|clip| clip.width).collect()
-    }
+    view_col!("剪辑宽度（逻辑像素）。"; clip_widths => f32; clips | clip | clip.width);
 
-    /// 剪辑块顶沿的相对 y（逻辑像素）—— 由所在行的 [`RowGeometry::clip_y`] 给出。
-    #[must_use]
-    pub fn clip_ys(&self) -> Vec<f32> {
-        self.clips.iter().map(|clip| clip.y).collect()
-    }
+    view_col!("剪辑块顶沿的相对 y（逻辑像素）—— 由所在行的 [`RowGeometry::clip_y`] 给出。"; clip_ys => f32; clips | clip | clip.y);
 
-    /// 剪辑块高（逻辑像素）—— 由所在行的 [`RowGeometry::clip_height`] 给出。
-    #[must_use]
-    pub fn clip_heights(&self) -> Vec<f32> {
-        self.clips.iter().map(|clip| clip.height).collect()
-    }
+    view_col!("剪辑块高（逻辑像素）—— 由所在行的 [`RowGeometry::clip_height`] 给出。"; clip_heights => f32; clips | clip | clip.height);
 
-    /// 音符块左沿 x（逻辑像素，`tick_to_px(start_tick)`）。
-    #[must_use]
-    pub fn note_positions(&self) -> Vec<f32> {
-        self.notes.iter().map(|note| note.x).collect()
-    }
+    view_col!("音符块左沿 x（逻辑像素，`tick_to_px(start_tick)`）。"; note_positions => f32; notes | note | note.x);
 
     /// `[ROAD-M3-002 / BASELINE-003 第一刀]` 只返回**可见水平窗口**内的音符下标。
     #[must_use]
@@ -7034,11 +6681,7 @@ impl ViewState {
         }
     }
 
-    /// 音符块宽（逻辑像素，下限 [`MIN_BLOCK_WIDTH_PX`]）。
-    #[must_use]
-    pub fn note_widths(&self) -> Vec<f32> {
-        self.notes.iter().map(|note| note.width).collect()
-    }
+    view_col!("音符块宽（逻辑像素，下限 [`MIN_BLOCK_WIDTH_PX`]）。"; note_widths => f32; notes | note | note.width);
 
     /// 卷帘选区的完整摘要：颗数 / 音高范围 / 所在轨名 / tick 并集。
     #[must_use]
@@ -7151,68 +6794,21 @@ impl ViewState {
             .unwrap_or(0)
     }
 
-    /// 音符块顶沿 y（逻辑像素，由 [`pitch_lane`] 的车道索引一次乘法得到）。
-    #[must_use]
-    pub fn note_ys(&self) -> Vec<f32> {
-        self.notes.iter().map(|note| note.y).collect()
-    }
+    view_col!("音符块顶沿 y（逻辑像素，由 [`pitch_lane`] 的车道索引一次乘法得到）。"; note_ys => f32; notes | note | note.y);
 
-    /// 音符的音高车道索引（0 = 最上面一条）。
-    #[must_use]
-    pub fn note_rows(&self) -> Vec<i32> {
-        self.notes.iter().map(|note| note.row).collect()
-    }
+    view_col!("音符的音高车道索引（0 = 最上面一条）。"; note_rows => i32; notes | note | note.row);
 
-    /// 与 [`Self::note_ulids`] 对齐的微时值标记（T-FIX-675：卷帘标记面）。
-    #[must_use]
-    pub fn note_has_micro_timing(&self) -> Vec<bool> {
-        self.notes
-            .iter()
-            .map(|note| note.has_micro_timing)
-            .collect()
-    }
+    view_col!("与 [`Self::note_ulids`] 对齐的微时值标记（T-FIX-675：卷帘标记面）。"; note_has_micro_timing => bool; notes | note | note.has_micro_timing);
 
-    /// 非主总线轨道的色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。
-    #[must_use]
-    pub fn track_colors(&self) -> Vec<RgbColor> {
-        self.tracks.iter().map(|track| track.color_rgb).collect()
-    }
+    view_col!("非主总线轨道的色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。"; track_colors => RgbColor; tracks | track | track.color_rgb);
 
-    /// 非主总线轨道的声相显示文本（`"C"` / `"L50"` / `"R30"`）。
-    #[must_use]
-    pub fn track_pans(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| track.effective_pan_display.clone())
-            .collect()
-    }
+    view_col!("非主总线轨道的声相显示文本（`\"C\"` / `\"L50\"` / `\"R30\"`）。"; track_pans => String; tracks | track | track.effective_pan_display.clone());
 
-    /// 非主总线轨道的归一化声相数值（`-1.0..=1.0`，由 `TrackView::pan_millis` 派生）。
-    #[must_use]
-    pub fn track_pan_values(&self) -> Vec<f32> {
-        self.tracks
-            .iter()
-            .map(|track| (track.effective_pan_millis as f32 / 1000.0).clamp(-1.0, 1.0))
-            .collect()
-    }
+    view_col!("非主总线轨道的归一化声相数值（`-1.0..=1.0`，由 `TrackView::pan_millis` 派生）。"; track_pan_values => f32; tracks | track | (track.effective_pan_millis as f32 / 1000.0).clamp(-1.0, 1.0));
 
-    /// 通道条上的自动化角标（`"READ"` / `"AUTO"` / `""`），与 `track-names` 同索引集。
-    #[must_use]
-    pub fn track_automation_badges(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| track.automation_badge.clone())
-            .collect()
-    }
+    view_col!("通道条上的自动化角标（`\"READ\"` / `\"AUTO\"` / `\"\"`），与 `track-names` 同索引集。"; track_automation_badges => String; tracks | track | track.automation_badge.clone());
 
-    /// 非主总线轨道的推子位置（0.0–1.0，由 `TrackV3::volume_db` 派生）。
-    #[must_use]
-    pub fn track_volume_fractions(&self) -> Vec<f32> {
-        self.tracks
-            .iter()
-            .map(|track| track.effective_volume_fraction)
-            .collect()
-    }
+    view_col!("非主总线轨道的推子位置（0.0–1.0，由 `TrackV3::volume_db` 派生）。"; track_volume_fractions => f32; tracks | track | track.effective_volume_fraction);
 
     /// 非主总线轨道**推子应当显示的 dB**：播放期跟随 `TrackVolume` 自动化当前值，
     #[must_use]
@@ -7238,53 +6834,17 @@ impl ViewState {
             .collect()
     }
 
-    /// 非主总线轨道的规范化色标文本（`#RRGGBB`，回退色也在内）。
-    #[must_use]
-    pub fn track_color_labels(&self) -> Vec<String> {
-        self.tracks
-            .iter()
-            .map(|track| track.color_hex.clone())
-            .collect()
-    }
+    view_col!("非主总线轨道的规范化色标文本（`#RRGGBB`，回退色也在内）。"; track_color_labels => String; tracks | track | track.color_hex.clone());
 
-    /// 段落相对 x（逻辑像素）。
-    #[must_use]
-    pub fn section_positions(&self) -> Vec<f32> {
-        self.sections.iter().map(|section| section.x).collect()
-    }
+    view_col!("段落相对 x（逻辑像素）。"; section_positions => f32; sections | section | section.x);
 
-    /// 段落卡片宽（逻辑像素）。
-    #[must_use]
-    pub fn section_widths(&self) -> Vec<f32> {
-        self.sections.iter().map(|section| section.width).collect()
-    }
+    view_col!("段落卡片宽（逻辑像素）。"; section_widths => f32; sections | section | section.width);
 
-    /// 段落色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。
-    #[must_use]
-    pub fn section_colors(&self) -> Vec<RgbColor> {
-        self.sections
-            .iter()
-            .map(|section| section.color_rgb)
-            .collect()
-    }
+    view_col!("段落色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。"; section_colors => RgbColor; sections | section | section.color_rgb);
 
-    /// 段落色标的规范化文本（`#RRGGBB`，回退色也在内）。
-    #[must_use]
-    pub fn section_color_labels(&self) -> Vec<String> {
-        self.sections
-            .iter()
-            .map(|section| section.color_hex.clone())
-            .collect()
-    }
+    view_col!("段落色标的规范化文本（`#RRGGBB`，回退色也在内）。"; section_color_labels => String; sections | section | section.color_hex.clone());
 
-    /// 自动化泳道的目标键（`volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` /
-    #[must_use]
-    pub fn automation_lane_target_keys(&self) -> Vec<String> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.target_key.clone())
-            .collect()
-    }
+    view_col!("自动化泳道的目标键（`volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` /"; automation_lane_target_keys => String; automation_lanes | lane | lane.target_key.clone());
 
     /// 自动化泳道所属的音轨序号（进 `track-{i}-automation-{key}-lane` 的 `{i}` 段）。
     #[must_use]
@@ -7299,86 +6859,23 @@ impl ViewState {
             .collect()
     }
 
-    /// 泳道的语义元素 ID（`track-{i}-automation-{key}-lane`）。
-    #[must_use]
-    pub fn automation_lane_element_ids(&self) -> Vec<String> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.element_id.clone())
-            .collect()
-    }
+    view_col!("泳道的语义元素 ID（`track-{i}-automation-{key}-lane`）。"; automation_lane_element_ids => String; automation_lanes | lane | lane.element_id.clone());
 
-    /// 泳道的无障碍标签（携带单位与当前值，例如 `Lead · 音量 自动化 -6.0 dB`）。
-    #[must_use]
-    pub fn automation_lane_labels(&self) -> Vec<String> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.label.clone())
-            .collect()
-    }
+    view_col!("泳道的无障碍标签（携带单位与当前值，例如 `Lead · 音量 自动化 -6.0 dB`）。"; automation_lane_labels => String; automation_lanes | lane | lane.label.clone());
 
-    /// 泳道的轴文本（单位 + 量程，例如 `dB [-60.0, 12.0]`；自适应时带 ` 自适应`）。
-    #[must_use]
-    pub fn automation_lane_axis_labels(&self) -> Vec<String> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.axis_label.clone())
-            .collect()
-    }
+    view_col!("泳道的轴文本（单位 + 量程，例如 `dB [-60.0, 12.0]`；自适应时带 ` 自适应`）。"; automation_lane_axis_labels => String; automation_lanes | lane | lane.axis_label.clone());
 
-    /// 泳道带的顶沿 y（逻辑像素，画布相对）。
-    #[must_use]
-    pub fn automation_lane_band_ys(&self) -> Vec<f32> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.band_y)
-            .collect()
-    }
+    view_col!("泳道带的顶沿 y（逻辑像素，画布相对）。"; automation_lane_band_ys => f32; automation_lanes | lane | lane.band_y);
 
-    /// 泳道带的高度（逻辑像素）。
-    #[must_use]
-    pub fn automation_lane_band_heights(&self) -> Vec<f32> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.band_height)
-            .collect()
-    }
+    view_col!("泳道带的高度（逻辑像素）。"; automation_lane_band_heights => f32; automation_lanes | lane | lane.band_height);
 
-    /// 泳道的折叠态（T-FIX-2014247）—— 界面据此隐藏曲线、画折叠开关。
-    #[must_use]
-    pub fn automation_lane_folded(&self) -> Vec<bool> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.folded)
-            .collect()
-    }
+    view_col!("泳道的折叠态（T-FIX-2014247）—— 界面据此隐藏曲线、画折叠开关。"; automation_lane_folded => bool; automation_lanes | lane | lane.folded);
 
-    /// 泳道的读开关（`AutomationLane::read_enabled`）—— 界面据此换描边颜色。
-    #[must_use]
-    pub fn automation_lane_read_enabled(&self) -> Vec<bool> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.read_enabled)
-            .collect()
-    }
+    view_col!("泳道的读开关（`AutomationLane::read_enabled`）—— 界面据此换描边颜色。"; automation_lane_read_enabled => bool; automation_lanes | lane | lane.read_enabled);
 
-    /// 泳道的角标文本（`读关` / `● 触碰` / 组合 / 空串）。
-    #[must_use]
-    pub fn automation_lane_badges(&self) -> Vec<String> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.badge.clone())
-            .collect()
-    }
+    view_col!("泳道的角标文本（`读关` / `● 触碰` / 组合 / 空串）。"; automation_lane_badges => String; automation_lanes | lane | lane.badge.clone());
 
-    /// 泳道的写模式短名（`关` / `触碰`）—— 与角标同源，供写模式按钮直接显示。
-    #[must_use]
-    pub fn automation_lane_write_labels(&self) -> Vec<String> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.write_label.to_owned())
-            .collect()
-    }
+    view_col!("泳道的写模式短名（`关` / `触碰`）—— 与角标同源，供写模式按钮直接显示。"; automation_lane_write_labels => String; automation_lanes | lane | lane.write_label.to_owned());
 
     /// [`ViewState::automation_lane_write_labels`] 的语言化版本（T-FIX-2005668）：
     #[must_use]
@@ -7407,23 +6904,9 @@ impl ViewState {
             .collect()
     }
 
-    /// 泳道是否未落地（T-FIX-529：实时侧没有落点 ⇒ 角标含「未落地（仅导出）」标记）。
-    #[must_use]
-    pub fn automation_lane_unapplied(&self) -> Vec<bool> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.unapplied)
-            .collect()
-    }
+    view_col!("泳道是否未落地（T-FIX-529：实时侧没有落点 ⇒ 角标含「未落地（仅导出）」标记）。"; automation_lane_unapplied => bool; automation_lanes | lane | lane.unapplied);
 
-    /// 折线的 Slint `Path` 指令（局部坐标，`M x y L x y …`；空泳道是空串）。
-    #[must_use]
-    pub fn automation_path_commands(&self) -> Vec<String> {
-        self.automation_lanes
-            .iter()
-            .map(|lane| lane.path_commands.clone())
-            .collect()
-    }
+    view_col!("折线的 Slint `Path` 指令（局部坐标，`M x y L x y …`；空泳道是空串）。"; automation_path_commands => String; automation_lanes | lane | lane.path_commands.clone());
 
     /// 规范行协议：逐字节稳定的投影快照（`BTreeMap` 顺序 + 定点浮点格式化）。
     #[must_use]

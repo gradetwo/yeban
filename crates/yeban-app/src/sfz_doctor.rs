@@ -470,44 +470,7 @@ pub fn format_doctor_progress_in(name: &str, progress: &DoctorProgress, lang: La
         .and_then(|p| p.file_name())
         .map(|n| format!(" · {}", n.to_string_lossy()))
         .unwrap_or_default();
-    match lang {
-        ZhCn => format!(
-            "SFZ Doctor 正在检查《{name}》：{stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        EnUs => format!(
-            "SFZ Doctor checking “{name}” — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        FrFr => format!(
-            "SFZ Doctor : vérification de « {name} » en cours — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        EsEs => format!(
-            "SFZ Doctor: revisando «{name}» — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        PtBr => format!(
-            "SFZ Doctor: verificando «{name}» — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        JaJp => format!(
-            "SFZ Doctor：《{name}》をチェック中 — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        KoKr => format!(
-            "SFZ Doctor: “{name}” 검사 중 — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        RuRu => format!(
-            "SFZ Doctor: проверка «{name}» — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-        DeDe => format!(
-            "SFZ Doctor: Prüfung von „{name}“ läuft — {stage_word} {stage} {phase} {}/{}{}",
-            progress.processed, progress.total, file_suffix
-        ),
-    }
+    crate::l9!(lang; format!( "SFZ Doctor 正在检查《{name}》：{stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor checking “{name}” — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor : vérification de « {name} » en cours — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor: revisando «{name}» — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor: verificando «{name}» — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor：《{name}》をチェック中 — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor: “{name}” 검사 중 — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor: проверка «{name}» — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ); format!( "SFZ Doctor: Prüfung von „{name}“ läuft — {stage_word} {stage} {phase} {}/{}{}", progress.processed, progress.total, file_suffix ))
 }
 
 /// 在 `lang` 下的完整展示读数。中文态与旧实现逐字相同（单测钉死）；库名与
@@ -515,190 +478,16 @@ pub fn format_doctor_progress_in(name: &str, progress: &DoctorProgress, lang: La
 pub fn format_doctor_readout_in(name: &str, report: &DoctorReport, lang: Language) -> String {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let mut out = if report.cancelled {
-        match lang {
-            ZhCn => format!(
-                "SFZ Doctor：《{name}》已取消 —— 已检查 {} 件（建大小写链接 {}、修正操作码 {}）",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            EnUs => format!(
-                "SFZ Doctor: check of “{name}” cancelled — {} checked (case links created: {}, opcodes fixed: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            FrFr => format!(
-                "SFZ Doctor : vérification de « {name} » annulée — {} vérifiés (liens de casse créés : {}, opcodes corrigés : {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            EsEs => format!(
-                "SFZ Doctor: revisión de «{name}» cancelada — {} revisados (enlaces de mayúsculas creados: {}, opcodes corregidos: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            PtBr => format!(
-                "SFZ Doctor: verificação de «{name}» cancelada — {} verificados (links de maiúsculas criados: {}, opcodes corrigidos: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            JaJp => format!(
-                "SFZ Doctor：《{name}》のチェックをキャンセルしました —— {} 件チェック済み（大文字小文字リンク {} 件作成、オペコード {} 件修正）",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            KoKr => format!(
-                "SFZ Doctor: “{name}” 검사를 취소했습니다 — {}개 검사 완료(대소문자 링크 {}개 생성, 오프코드 {}개 수정)",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            RuRu => format!(
-                "SFZ Doctor: проверка «{name}» отменена — проверено: {} (создано ссылок регистра: {}, исправлено опкодов: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            DeDe => format!(
-                "SFZ Doctor: Prüfung von „{name}“ abgebrochen — {} geprüft (Case-Links erstellt: {}, Opcodes korrigiert: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-        }
+        crate::l9!(lang; format!( "SFZ Doctor：《{name}》已取消 —— 已检查 {} 件（建大小写链接 {}、修正操作码 {}）", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: check of “{name}” cancelled — {} checked (case links created: {}, opcodes fixed: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor : vérification de « {name} » annulée — {} vérifiés (liens de casse créés : {}, opcodes corrigés : {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: revisión de «{name}» cancelada — {} revisados (enlaces de mayúsculas creados: {}, opcodes corregidos: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: verificação de «{name}» cancelada — {} verificados (links de maiúsculas criados: {}, opcodes corrigidos: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor：《{name}》のチェックをキャンセルしました —— {} 件チェック済み（大文字小文字リンク {} 件作成、オペコード {} 件修正）", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: “{name}” 검사를 취소했습니다 — {}개 검사 완료(대소문자 링크 {}개 생성, 오프코드 {}개 수정)", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: проверка «{name}» отменена — проверено: {} (создано ссылок регистра: {}, исправлено опкодов: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: Prüfung von „{name}“ abgebrochen — {} geprüft (Case-Links erstellt: {}, Opcodes korrigiert: {})", report.files_checked, report.links_created.len(), report.edits.len() ))
     } else if report.still_failing.is_empty() {
-        match lang {
-            ZhCn => format!(
-                "SFZ Doctor：《{name}》检查完成 —— {} 件乐器全部可装载（建大小写链接 {}、修正操作码 {}）",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            EnUs => format!(
-                "SFZ Doctor: “{name}” check complete — all instruments loadable (checked: {}, case links created: {}, opcodes fixed: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            FrFr => format!(
-                "SFZ Doctor : vérification de « {name} » terminée — tous les instruments se chargent ({} vérifiés, liens de casse créés : {}, opcodes corrigés : {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            EsEs => format!(
-                "SFZ Doctor: revisión de «{name}» completada — todos los instrumentos cargan ({} revisados, enlaces de mayúsculas creados: {}, opcodes corregidos: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            PtBr => format!(
-                "SFZ Doctor: verificação de «{name}» concluída — todos os instrumentos carregam ({} verificados, links de maiúsculas criados: {}, opcodes corrigidos: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            JaJp => format!(
-                "SFZ Doctor：《{name}》のチェック完了 —— {} 件の楽器がすべて読み込み可能（大文字小文字リンク {} 件作成、オペコード {} 件修正）",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            KoKr => format!(
-                "SFZ Doctor: “{name}” 검사 완료 — {}개 악기 모두 로드 가능(대소문자 링크 {}개 생성, 오프코드 {}개 수정)",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            RuRu => format!(
-                "SFZ Doctor: проверка «{name}» завершена — все инструменты загружаются (проверено: {}, создано ссылок регистра: {}, исправлено опкодов: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-            DeDe => format!(
-                "SFZ Doctor: Prüfung von „{name}“ abgeschlossen — alle Instrumente ladbar (geprüft: {}, Case-Links erstellt: {}, Opcodes korrigiert: {})",
-                report.files_checked,
-                report.links_created.len(),
-                report.edits.len()
-            ),
-        }
+        crate::l9!(lang; format!( "SFZ Doctor：《{name}》检查完成 —— {} 件乐器全部可装载（建大小写链接 {}、修正操作码 {}）", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: “{name}” check complete — all instruments loadable (checked: {}, case links created: {}, opcodes fixed: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor : vérification de « {name} » terminée — tous les instruments se chargent ({} vérifiés, liens de casse créés : {}, opcodes corrigés : {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: revisión de «{name}» completada — todos los instrumentos cargan ({} revisados, enlaces de mayúsculas creados: {}, opcodes corregidos: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: verificação de «{name}» concluída — todos os instrumentos carregam ({} verificados, links de maiúsculas criados: {}, opcodes corrigidos: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor：《{name}》のチェック完了 —— {} 件の楽器がすべて読み込み可能（大文字小文字リンク {} 件作成、オペコード {} 件修正）", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: “{name}” 검사 완료 — {}개 악기 모두 로드 가능(대소문자 링크 {}개 생성, 오프코드 {}개 수정)", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: проверка «{name}» завершена — все инструменты загружаются (проверено: {}, создано ссылок регистра: {}, исправлено опкодов: {})", report.files_checked, report.links_created.len(), report.edits.len() ); format!( "SFZ Doctor: Prüfung von „{name}“ abgeschlossen — alle Instrumente ladbar (geprüft: {}, Case-Links erstellt: {}, Opcodes korrigiert: {})", report.files_checked, report.links_created.len(), report.edits.len() ))
     } else {
         let first_error = report
             .still_failing
             .first()
             .map(|(_, e)| e.as_str())
             .unwrap_or_default();
-        match lang {
-            ZhCn => format!(
-                "SFZ Doctor：《{name}》已修复大小写链接 {}、操作码 {}；仍有 {} 件装不上（{}）",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            EnUs => format!(
-                "SFZ Doctor: “{name}” — case links fixed: {}, opcodes fixed: {}; {} still failing to load ({})",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            FrFr => format!(
-                "SFZ Doctor : « {name} » — liens de casse corrigés : {}, opcodes corrigés : {} ; encore {} à charger ({})",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            EsEs => format!(
-                "SFZ Doctor: «{name}» — enlaces de mayúsculas corregidos: {}, opcodes corregidos: {}; aún {} por cargar ({})",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            PtBr => format!(
-                "SFZ Doctor: «{name}» — links de maiúsculas corrigidos: {}, opcodes corrigidos: {}; ainda {} por carregar ({})",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            JaJp => format!(
-                "SFZ Doctor：《{name}》大文字小文字リンク {} 件、オペコード {} 件を修正；{} 件はまだ読み込めません（{}）",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            KoKr => format!(
-                "SFZ Doctor: “{name}” 대소문자 링크 {}개, 오프코드 {}개 수정; {}개는 여전히 로드되지 않음({})",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            RuRu => format!(
-                "SFZ Doctor: «{name}» — исправлено ссылок регистра: {}, опкодов: {}; не загружается: {} ({})",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-            DeDe => format!(
-                "SFZ Doctor: „{name}“ — Case-Links korrigiert: {}, Opcodes korrigiert: {}; weiterhin nicht ladbar: {} ({})",
-                report.links_created.len(),
-                report.edits.len(),
-                report.still_failing.len(),
-                first_error
-            ),
-        }
+        crate::l9!(lang; format!( "SFZ Doctor：《{name}》已修复大小写链接 {}、操作码 {}；仍有 {} 件装不上（{}）", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor: “{name}” — case links fixed: {}, opcodes fixed: {}; {} still failing to load ({})", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor : « {name} » — liens de casse corrigés : {}, opcodes corrigés : {} ; encore {} à charger ({})", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor: «{name}» — enlaces de mayúsculas corregidos: {}, opcodes corregidos: {}; aún {} por cargar ({})", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor: «{name}» — links de maiúsculas corrigidos: {}, opcodes corrigidos: {}; ainda {} por carregar ({})", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor：《{name}》大文字小文字リンク {} 件、オペコード {} 件を修正；{} 件はまだ読み込めません（{}）", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor: “{name}” 대소문자 링크 {}개, 오프코드 {}개 수정; {}개는 여전히 로드되지 않음({})", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor: «{name}» — исправлено ссылок регистра: {}, опкодов: {}; не загружается: {} ({})", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ); format!( "SFZ Doctor: „{name}“ — Case-Links korrigiert: {}, Opcodes korrigiert: {}; weiterhin nicht ladbar: {} ({})", report.links_created.len(), report.edits.len(), report.still_failing.len(), first_error ))
     };
     if report.record_error.is_some() {
         out.push_str(match lang {

@@ -1847,6 +1847,30 @@ impl RoutingGraph {
         seen
     }
 
+    /// 检查非侧链音频边中是否存在从 `start` 到 `target` 的有向路径（零图克隆、命中即短路）。
+    #[must_use]
+    pub fn has_audio_path(&self, start: EntityId, target: EntityId) -> bool {
+        if start == target {
+            return true;
+        }
+        let mut seen = BTreeSet::from([start]);
+        let mut frontier = vec![start];
+        while let Some(node) = frontier.pop() {
+            for edge in self.edges.values() {
+                if edge.kind == RoutingKind::Sidechain || edge.source_node != node {
+                    continue;
+                }
+                if edge.destination_node == target {
+                    return true;
+                }
+                if seen.insert(edge.destination_node) {
+                    frontier.push(edge.destination_node);
+                }
+            }
+        }
+        false
+    }
+
     /// 按端点、类型与可选车道查找已有路由边。
     #[must_use]
     pub fn find_edge(

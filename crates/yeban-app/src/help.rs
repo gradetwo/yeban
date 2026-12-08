@@ -521,28 +521,12 @@ impl HelpSaveFailureSubject {
     fn label_in(self, lang: Language) -> &'static str {
         use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
-            Self::OnboardingSettings => match lang {
-                ZhCn => "新手引导设置",
-                EnUs => "Onboarding settings",
-                FrFr => "Paramètres d'accueil",
-                EsEs => "Ajustes de incorporación",
-                PtBr => "Configurações de integração",
-                JaJp => "オンボーディング設定",
-                KoKr => "온보딩 설정",
-                RuRu => "Параметры ознакомления",
-                DeDe => "Onboarding-Einstellungen",
-            },
-            Self::LessonProgress => match lang {
-                ZhCn => "学习进度",
-                EnUs => "Lesson progress",
-                FrFr => "Progression de la leçon",
-                EsEs => "Progreso de la lección",
-                PtBr => "Progresso da lição",
-                JaJp => "レッスンの進捗",
-                KoKr => "수업 진행 상황",
-                RuRu => "Прогресс урока",
-                DeDe => "Lektionsfortschritt",
-            },
+            Self::OnboardingSettings => {
+                crate::l9!(lang => "新手引导设置"; "Onboarding settings"; "Paramètres d'accueil"; "Ajustes de incorporación"; "Configurações de integração"; "オンボーディング設定"; "온보딩 설정"; "Параметры ознакомления"; "Onboarding-Einstellungen")
+            }
+            Self::LessonProgress => {
+                crate::l9!(lang => "学习进度"; "Lesson progress"; "Progression de la leçon"; "Progreso de la lección"; "Progresso da lição"; "レッスンの進捗"; "수업 진행 상황"; "Прогресс урока"; "Lektionsfortschritt")
+            }
         }
     }
 }
@@ -564,33 +548,7 @@ fn save_failure_message_in(
 ) -> String {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let what = subject.label_in(lang);
-    match lang {
-        ZhCn => format!("{what}未能保存：本次已生效，但下次启动可能回退（{error}）"),
-        EnUs => format!(
-            "{what} failed to save: it applies to this session, but may roll back on next launch ({error})"
-        ),
-        FrFr => format!(
-            "Échec de l'enregistrement de {what} : appliqué pour cette session, mais il risque de revenir en arrière au prochain démarrage ({error})"
-        ),
-        EsEs => format!(
-            "No se pudo guardar {what}: se aplica en esta sesión, pero podría revertirse en el próximo inicio ({error})"
-        ),
-        PtBr => format!(
-            "Não foi possível salvar {what}: vale para esta sessão, mas poderá ser revertido na próxima inicialização ({error})"
-        ),
-        JaJp => format!(
-            "{what}を保存できませんでした：このセッションでは有効ですが、次回起動時に元に戻る可能性があります（{error}）"
-        ),
-        KoKr => format!(
-            "{what}을(를) 저장하지 못했습니다: 이번 세션에는 적용되지만, 다음 시작 시 되돌려질 수 있습니다({error})"
-        ),
-        RuRu => format!(
-            "Не удалось сохранить {what}: действует в этом сеансе, но при следующем запуске может быть отменено ({error})"
-        ),
-        DeDe => format!(
-            "{what} konnte nicht gespeichert werden: gilt für diese Sitzung, kann beim nächsten Start aber zurückgesetzt werden ({error})"
-        ),
-    }
+    crate::l9!(lang; format!("{what}未能保存：本次已生效，但下次启动可能回退（{error}）"); format!( "{what} failed to save: it applies to this session, but may roll back on next launch ({error})" ); format!( "Échec de l'enregistrement de {what} : appliqué pour cette session, mais il risque de revenir en arrière au prochain démarrage ({error})" ); format!( "No se pudo guardar {what}: se aplica en esta sesión, pero podría revertirse en el próximo inicio ({error})" ); format!( "Não foi possível salvar {what}: vale para esta sessão, mas poderá ser revertido na próxima inicialização ({error})" ); format!( "{what}を保存できませんでした：このセッションでは有効ですが、次回起動時に元に戻る可能性があります（{error}）" ); format!( "{what}을(를) 저장하지 못했습니다: 이번 세션에는 적용되지만, 다음 시작 시 되돌려질 수 있습니다({error})" ); format!( "Не удалось сохранить {what}: действует в этом сеансе, но при следующем запуске может быть отменено ({error})" ); format!( "{what} konnte nicht gespeichert werden: gilt für diese Sitzung, kann beim nächsten Start aber zurückgesetzt werden ({error})" ))
 }
 
 /// T-FIX-328：本会话内最后一次改过的 [`HelpState`]（按设置文件路径分键）。

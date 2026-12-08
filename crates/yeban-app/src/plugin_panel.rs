@@ -218,80 +218,20 @@ impl PluginRow {
     pub fn state_in(&self, lang: Language) -> String {
         use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         if self.disabled {
-            return match lang {
-                ZhCn => "已禁用",
-                EnUs => "Disabled",
-                FrFr => "Désactivé",
-                EsEs => "Desactivado",
-                PtBr => "Desativado",
-                JaJp => "無効",
-                KoKr => "비활성화됨",
-                RuRu => "Отключено",
-                DeDe => "Deaktiviert",
-            }
+            return crate::l9!(lang => "已禁用"; "Disabled"; "Désactivé"; "Desactivado"; "Desativado"; "無効"; "비활성화됨"; "Отключено"; "Deaktiviert")
             .to_owned();
         }
         if self.usable {
-            return match lang {
-                ZhCn => "可用",
-                EnUs => "Available",
-                FrFr => "Disponible",
-                EsEs => "Disponible",
-                PtBr => "Disponível",
-                JaJp => "利用可能",
-                KoKr => "사용 가능",
-                RuRu => "Доступно",
-                DeDe => "Verfügbar",
-            }
+            return crate::l9!(lang => "可用"; "Available"; "Disponible"; "Disponible"; "Disponível"; "利用可能"; "사용 가능"; "Доступно"; "Verfügbar")
             .to_owned();
         }
         if self.skipped {
-            let reason = self.error.as_deref().unwrap_or(match lang {
-                ZhCn => "控制器／兼容类（VST3 正常现象）",
-                EnUs => "Controller/compat class (normal for VST3)",
-                FrFr => "Classe contrôleur/compatibilité (cas normal pour VST3)",
-                EsEs => "Clase controlador/compatibilidad (normal en VST3)",
-                PtBr => "Classe controlador/compatibilidade (normal no VST3)",
-                JaJp => "コントローラー／互換クラス（VST3 では正常）",
-                KoKr => "컨트롤러／호환 클래스(VST3에서는 정상)",
-                RuRu => "Класс контроллера/совместимости (норма для VST3)",
-                DeDe => "Controller-/Kompatibilitätsklasse (bei VST3 normal)",
-            });
-            let prefix = match lang {
-                ZhCn => "跳过",
-                EnUs => "Skipped",
-                FrFr => "Ignoré",
-                EsEs => "Omitido",
-                PtBr => "Ignorado",
-                JaJp => "スキップ",
-                KoKr => "건너뜀",
-                RuRu => "Пропущено",
-                DeDe => "Übersprungen",
-            };
+            let reason = self.error.as_deref().unwrap_or(crate::l9!(lang => "控制器／兼容类（VST3 正常现象）"; "Controller/compat class (normal for VST3)"; "Classe contrôleur/compatibilité (cas normal pour VST3)"; "Clase controlador/compatibilidad (normal en VST3)"; "Classe controlador/compatibilidade (normal no VST3)"; "コントローラー／互換クラス（VST3 では正常）"; "컨트롤러／호환 클래스(VST3에서는 정상)"; "Класс контроллера/совместимости (норма для VST3)"; "Controller-/Kompatibilitätsklasse (bei VST3 normal)"));
+            let prefix = crate::l9!(lang => "跳过"; "Skipped"; "Ignoré"; "Omitido"; "Ignorado"; "スキップ"; "건너뜀"; "Пропущено"; "Übersprungen");
             return format!("{prefix}: {reason}");
         }
-        let reason = self.error.as_deref().unwrap_or(match lang {
-            ZhCn => "没有失败原因（探针未给出）",
-            EnUs => "No failure reason (probe did not provide one)",
-            FrFr => "Aucune raison d'échec (le sondeur n'en a pas fourni)",
-            EsEs => "Sin motivo de fallo (la sonda no lo proporcionó)",
-            PtBr => "Sem motivo de falha (a sonda não forneceu)",
-            JaJp => "失敗理由なし（プローブが提供しませんでした）",
-            KoKr => "실패 이유 없음(프로브가 제공하지 않음)",
-            RuRu => "Причина сбоя не указана (зонд не предоставил)",
-            DeDe => "Kein Fehlergrund (Probe hat keinen geliefert)",
-        });
-        let prefix = match lang {
-            ZhCn => "失败",
-            EnUs => "Failed",
-            FrFr => "Échec",
-            EsEs => "Error",
-            PtBr => "Falha",
-            JaJp => "失敗",
-            KoKr => "실패",
-            RuRu => "Ошибка",
-            DeDe => "Fehler",
-        };
+        let reason = self.error.as_deref().unwrap_or(crate::l9!(lang => "没有失败原因（探针未给出）"; "No failure reason (probe did not provide one)"; "Aucune raison d'échec (le sondeur n'en a pas fourni)"; "Sin motivo de fallo (la sonda no lo proporcionó)"; "Sem motivo de falha (a sonda não forneceu)"; "失敗理由なし（プローブが提供しませんでした）"; "실패 이유 없음(프로브가 제공하지 않음)"; "Причина сбоя не указана (зонд не предоставил)"; "Kein Fehlergrund (Probe hat keinen geliefert)"));
+        let prefix = crate::l9!(lang => "失败"; "Failed"; "Échec"; "Error"; "Falha"; "失敗"; "실패"; "Ошибка"; "Fehler");
         format!("{prefix}: {reason}")
     }
 }

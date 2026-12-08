@@ -57,6 +57,27 @@ macro_rules! ok_or_continue {
         }
     };
 }
+#[doc(hidden)]
+#[macro_export]
+#[allow(unused_macros)]
+macro_rules! l9 {
+    ($lang:expr => $zh:expr; $en:expr; $fr:expr; $es:expr; $pt:expr; $ja:expr; $ko:expr; $ru:expr; $de:expr) => {
+        $crate::cli::Language::pick($lang, [$zh, $en, $fr, $es, $pt, $ja, $ko, $ru, $de])
+    };
+    ($lang:expr; $zh:expr; $en:expr; $fr:expr; $es:expr; $pt:expr; $ja:expr; $ko:expr; $ru:expr; $de:expr) => {
+        match $lang {
+            $crate::cli::Language::ZhCn => $zh,
+            $crate::cli::Language::EnUs => $en,
+            $crate::cli::Language::FrFr => $fr,
+            $crate::cli::Language::EsEs => $es,
+            $crate::cli::Language::PtBr => $pt,
+            $crate::cli::Language::JaJp => $ja,
+            $crate::cli::Language::KoKr => $ko,
+            $crate::cli::Language::RuRu => $ru,
+            $crate::cli::Language::DeDe => $de,
+        }
+    };
+}
 
 pub mod arm_worker;
 pub mod audio_clip;

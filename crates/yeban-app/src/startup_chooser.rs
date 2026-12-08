@@ -1606,32 +1606,12 @@ pub fn demo_detail_rows(lang: Language, entry: &DemoEntry) -> Vec<DemoDetailRow>
 
 /// 「详情」里 meta 读失败那一行的字段标签（九语闭集）。
 fn meta_error_label(lang: Language) -> &'static str {
-    match lang {
-        Language::ZhCn => "meta 读失败",
-        Language::EnUs => "meta read failed",
-        Language::FrFr => "échec de lecture du meta",
-        Language::EsEs => "fallo de lectura de meta",
-        Language::PtBr => "falha ao ler o meta",
-        Language::JaJp => "meta の読み込み失敗",
-        Language::KoKr => "meta 읽기 실패",
-        Language::RuRu => "ошибка чтения meta",
-        Language::DeDe => "Meta-Lesefehler",
-    }
+    crate::l9!(lang => "meta 读失败"; "meta read failed"; "échec de lecture du meta"; "fallo de lectura de meta"; "falha ao ler o meta"; "meta の読み込み失敗"; "meta 읽기 실패"; "ошибка чтения meta"; "Meta-Lesefehler")
 }
 
 /// 后台扫描未完成时演示分类末尾那行置灰提示（九语闭集）。
 fn demo_scanning_label(lang: Language) -> &'static str {
-    match lang {
-        Language::ZhCn => "正在扫描演示…",
-        Language::EnUs => "Scanning demos…",
-        Language::FrFr => "Analyse des démos…",
-        Language::EsEs => "Analizando demos…",
-        Language::PtBr => "Analisando demos…",
-        Language::JaJp => "デモをスキャン中…",
-        Language::KoKr => "데모 스캔 중…",
-        Language::RuRu => "Сканирование демо…",
-        Language::DeDe => "Demos werden geprüft…",
-    }
+    crate::l9!(lang => "正在扫描演示…"; "Scanning demos…"; "Analyse des démos…"; "Analizando demos…"; "Analisando demos…"; "デモをスキャン中…"; "데모 스캔 중…"; "Сканирование демо…"; "Demos werden geprüft…")
 }
 
 /// 展开区高度估算（px，界面层据此把卡片长高、本行架板与下方
@@ -1677,34 +1657,14 @@ pub fn duration_clock(secs: f64) -> String {
 /// 「N 小节」（演示条目「详情」，九语闭集）。
 #[must_use]
 pub fn bars_label(lang: Language, count: usize) -> String {
-    match lang {
-        Language::ZhCn => format!("{count} 小节"),
-        Language::EnUs => format!("{count} bars"),
-        Language::FrFr => format!("{count} mesures"),
-        Language::EsEs => format!("{count} compases"),
-        Language::PtBr => format!("{count} compassos"),
-        Language::JaJp => format!("{count} 小節"),
-        Language::KoKr => format!("{count}마디"),
-        Language::RuRu => format!("тактов: {count}"),
-        Language::DeDe => format!("{count} Takte"),
-    }
+    crate::l9!(lang; format!("{count} 小节"); format!("{count} bars"); format!("{count} mesures"); format!("{count} compases"); format!("{count} compassos"); format!("{count} 小節"); format!("{count}마디"); format!("тактов: {count}"); format!("{count} Takte"))
 }
 
 /// 「时长 M:SS」（演示条目「详情」，九语闭集；时分秒写法语言中立）。
 #[must_use]
 pub fn duration_label(lang: Language, secs: f64) -> String {
     let clock = duration_clock(secs);
-    match lang {
-        Language::ZhCn => format!("时长 {clock}"),
-        Language::EnUs => format!("Length {clock}"),
-        Language::FrFr => format!("Durée {clock}"),
-        Language::EsEs => format!("Duración {clock}"),
-        Language::PtBr => format!("Duração {clock}"),
-        Language::JaJp => format!("長さ {clock}"),
-        Language::KoKr => format!("길이 {clock}"),
-        Language::RuRu => format!("длительность {clock}"),
-        Language::DeDe => format!("Dauer {clock}"),
-    }
+    crate::l9!(lang; format!("时长 {clock}"); format!("Length {clock}"); format!("Durée {clock}"); format!("Duración {clock}"); format!("Duração {clock}"); format!("長さ {clock}"); format!("길이 {clock}"); format!("длительность {clock}"); format!("Dauer {clock}"))
 }
 
 /// 模板分类（工厂 / 我的）的行模型：只取该来源的条目，按
@@ -1800,17 +1760,7 @@ pub fn template_rows_matching_with_diagnostics(
 
 fn template_scan_warning_label(lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "模板扫描警告",
-        EnUs => "Template scan warning",
-        FrFr => "Avertissement d'analyse des modèles",
-        EsEs => "Advertencia de escaneo de plantillas",
-        PtBr => "Aviso de varredura de modelos",
-        JaJp => "テンプレート走査の警告",
-        KoKr => "템플릿 스캔 경고",
-        RuRu => "Предупреждение сканирования шаблонов",
-        DeDe => "Vorlagen-Scanwarnung",
-    }
+    crate::l9!(lang => "模板扫描警告"; "Template scan warning"; "Avertissement d'analyse des modèles"; "Advertencia de escaneo de plantillas"; "Aviso de varredura de modelos"; "テンプレート走査の警告"; "템플릿 스캔 경고"; "Предупреждение сканирования шаблонов"; "Vorlagen-Scanwarnung")
 }
 
 /// 新建工程的 Details（全部是工程模型里的真实字段，见模块文档）。
@@ -1966,31 +1916,11 @@ pub fn key_signature_label(key: Option<KeySignature>, lang: Language) -> String 
 }
 
 fn major_word(lang: Language) -> &'static str {
-    match lang {
-        Language::ZhCn => "大调",
-        Language::EnUs => "Major",
-        Language::FrFr => "majeur",
-        Language::EsEs => "mayor",
-        Language::PtBr => "maior",
-        Language::JaJp => "長調",
-        Language::KoKr => "장조",
-        Language::RuRu => "мажор",
-        Language::DeDe => "Dur",
-    }
+    crate::l9!(lang => "大调"; "Major"; "majeur"; "mayor"; "maior"; "長調"; "장조"; "мажор"; "Dur")
 }
 
 fn minor_word(lang: Language) -> &'static str {
-    match lang {
-        Language::ZhCn => "小调",
-        Language::EnUs => "Minor",
-        Language::FrFr => "mineur",
-        Language::EsEs => "menor",
-        Language::PtBr => "menor",
-        Language::JaJp => "短調",
-        Language::KoKr => "단조",
-        Language::RuRu => "минор",
-        Language::DeDe => "Moll",
-    }
+    crate::l9!(lang => "小调"; "Minor"; "mineur"; "menor"; "menor"; "短調"; "단조"; "минор"; "Moll")
 }
 
 /// 两次点按间隔超过这个值（毫秒）视为新一轮测速（旧样本作废）。
@@ -2020,33 +1950,13 @@ pub fn tap_tempo_bpm(taps_ms: &[u64]) -> Option<f64> {
 /// 「文件已不存在」（最近条目置灰时的副文字后缀，九语闭集）。
 #[must_use]
 pub fn missing_file_label(lang: Language) -> &'static str {
-    match lang {
-        Language::ZhCn => "文件已不存在",
-        Language::EnUs => "file no longer exists",
-        Language::FrFr => "le fichier n'existe plus",
-        Language::EsEs => "el archivo ya no existe",
-        Language::PtBr => "o arquivo não existe mais",
-        Language::JaJp => "ファイルは存在しません",
-        Language::KoKr => "파일이 더 이상 없습니다",
-        Language::RuRu => "файл больше не существует",
-        Language::DeDe => "Datei existiert nicht mehr",
-    }
+    crate::l9!(lang => "文件已不存在"; "file no longer exists"; "le fichier n'existe plus"; "el archivo ya no existe"; "o arquivo não existe mais"; "ファイルは存在しません"; "파일이 더 이상 없습니다"; "файл больше не существует"; "Datei existiert nicht mehr")
 }
 
 /// 「N 条轨道」（演示条目副文字，九语闭集）。
 #[must_use]
 pub fn tracks_label(lang: Language, count: usize) -> String {
-    match lang {
-        Language::ZhCn => format!("{count} 条轨道"),
-        Language::EnUs => format!("{count} tracks"),
-        Language::FrFr => format!("{count} pistes"),
-        Language::EsEs => format!("{count} pistas"),
-        Language::PtBr => format!("{count} faixas"),
-        Language::JaJp => format!("{count} トラック"),
-        Language::KoKr => format!("트랙 {count}개"),
-        Language::RuRu => format!("дорожек: {count}"),
-        Language::DeDe => format!("{count} Spuren"),
-    }
+    crate::l9!(lang; format!("{count} 条轨道"); format!("{count} tracks"); format!("{count} pistes"); format!("{count} pistas"); format!("{count} faixas"); format!("{count} トラック"); format!("트랙 {count}개"); format!("дорожек: {count}"); format!("{count} Spuren"))
 }
 
 /// 最近打开时间的相对说法（九语闭集）：刚刚 / N 分钟前 /
@@ -2066,57 +1976,17 @@ pub fn relative_time_label(lang: Language, now_ms: u64, opened_ms: u64) -> Strin
 }
 
 fn just_now_label(lang: Language) -> &'static str {
-    match lang {
-        Language::ZhCn => "刚刚",
-        Language::EnUs => "just now",
-        Language::FrFr => "à l'instant",
-        Language::EsEs => "ahora mismo",
-        Language::PtBr => "agora mesmo",
-        Language::JaJp => "たった今",
-        Language::KoKr => "방금",
-        Language::RuRu => "только что",
-        Language::DeDe => "gerade eben",
-    }
+    crate::l9!(lang => "刚刚"; "just now"; "à l'instant"; "ahora mismo"; "agora mesmo"; "たった今"; "방금"; "только что"; "gerade eben")
 }
 
 fn minutes_ago_label(lang: Language, n: u64) -> String {
-    match lang {
-        Language::ZhCn => format!("{n} 分钟前"),
-        Language::EnUs => format!("{n} min ago"),
-        Language::FrFr => format!("il y a {n} min"),
-        Language::EsEs => format!("hace {n} min"),
-        Language::PtBr => format!("há {n} min"),
-        Language::JaJp => format!("{n} 分前"),
-        Language::KoKr => format!("{n}분 전"),
-        Language::RuRu => format!("{n} мин назад"),
-        Language::DeDe => format!("vor {n} Min."),
-    }
+    crate::l9!(lang; format!("{n} 分钟前"); format!("{n} min ago"); format!("il y a {n} min"); format!("hace {n} min"); format!("há {n} min"); format!("{n} 分前"); format!("{n}분 전"); format!("{n} мин назад"); format!("vor {n} Min."))
 }
 
 fn hours_ago_label(lang: Language, n: u64) -> String {
-    match lang {
-        Language::ZhCn => format!("{n} 小时前"),
-        Language::EnUs => format!("{n} h ago"),
-        Language::FrFr => format!("il y a {n} h"),
-        Language::EsEs => format!("hace {n} h"),
-        Language::PtBr => format!("há {n} h"),
-        Language::JaJp => format!("{n} 時間前"),
-        Language::KoKr => format!("{n}시간 전"),
-        Language::RuRu => format!("{n} ч назад"),
-        Language::DeDe => format!("vor {n} Std."),
-    }
+    crate::l9!(lang; format!("{n} 小时前"); format!("{n} h ago"); format!("il y a {n} h"); format!("hace {n} h"); format!("há {n} h"); format!("{n} 時間前"); format!("{n}시간 전"); format!("{n} ч назад"); format!("vor {n} Std."))
 }
 
 fn days_ago_label(lang: Language, n: u64) -> String {
-    match lang {
-        Language::ZhCn => format!("{n} 天前"),
-        Language::EnUs => format!("{n} d ago"),
-        Language::FrFr => format!("il y a {n} j"),
-        Language::EsEs => format!("hace {n} d"),
-        Language::PtBr => format!("há {n} d"),
-        Language::JaJp => format!("{n} 日前"),
-        Language::KoKr => format!("{n}일 전"),
-        Language::RuRu => format!("{n} дн назад"),
-        Language::DeDe => format!("vor {n} Tg."),
-    }
+    crate::l9!(lang; format!("{n} 天前"); format!("{n} d ago"); format!("il y a {n} j"); format!("hace {n} d"); format!("há {n} d"); format!("{n} 日前"); format!("{n}일 전"); format!("{n} дн назад"); format!("vor {n} Tg."))
 }

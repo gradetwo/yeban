@@ -6080,33 +6080,13 @@ fn refresh_audio_status_line(
 /// 输入测试等待态读数（T-FIX-1014）：模板按当前语言渲染，dBFS 单位不译。
 fn audio_input_waiting_text_in(lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "输入测试中 · -∞ dBFS",
-        EnUs => "Input test running · -∞ dBFS",
-        FrFr => "Test d'entrée en cours · -∞ dBFS",
-        EsEs => "Prueba de entrada en curso · -∞ dBFS",
-        PtBr => "Teste de entrada em execução · -∞ dBFS",
-        JaJp => "入力テスト中 · -∞ dBFS",
-        KoKr => "입력 테스트 중 · -∞ dBFS",
-        RuRu => "Проверка входа · -∞ dBFS",
-        DeDe => "Eingangstest läuft · -∞ dBFS",
-    }
+    crate::l9!(lang => "输入测试中 · -∞ dBFS"; "Input test running · -∞ dBFS"; "Test d'entrée en cours · -∞ dBFS"; "Prueba de entrada en curso · -∞ dBFS"; "Teste de entrada em execução · -∞ dBFS"; "入力テスト中 · -∞ dBFS"; "입력 테스트 중 · -∞ dBFS"; "Проверка входа · -∞ dBFS"; "Eingangstest läuft · -∞ dBFS")
 }
 
 /// 输入打不开时的错误前缀（按语言）。
 fn audio_input_error_prefix_in(lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "输入不可用：",
-        EnUs => "Input unavailable: ",
-        FrFr => "Entrée indisponible : ",
-        EsEs => "Entrada no disponible: ",
-        PtBr => "Entrada indisponível: ",
-        JaJp => "入力不可用: ",
-        KoKr => "입력 사용 불가: ",
-        RuRu => "Вход недоступен: ",
-        DeDe => "Eingang nicht verfügbar: ",
-    }
+    crate::l9!(lang => "输入不可用："; "Input unavailable: "; "Entrée indisponible : "; "Entrada no disponible: "; "Entrada indisponível: "; "入力不可用: "; "입력 사용 불가: "; "Вход недоступен: "; "Eingang nicht verfügbar: ")
 }
 
 /// 输入打不开时的读数（T-FIX-1014）：前缀按语言，设备错误原文保留。
@@ -14382,17 +14362,7 @@ const BPM_REJECT_TEXTS: [[&str; 9]; 2] = [
 impl BpmRejectText {
     fn message(self, lang: crate::cli::Language, input: &str, old_bpm: f64) -> String {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-        let lang_index = match lang {
-            ZhCn => 0,
-            EnUs => 1,
-            FrFr => 2,
-            EsEs => 3,
-            PtBr => 4,
-            JaJp => 5,
-            KoKr => 6,
-            RuRu => 7,
-            DeDe => 8,
-        };
+        let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
         let shown_input = if self == Self::NotANumber {
             format!("{input:?}")
         } else {
@@ -15945,28 +15915,8 @@ impl PluginLoadText {
     fn text_in(self, lang: crate::cli::Language) -> String {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
-            Self::Loading => match lang {
-                ZhCn => "正在验证加载插件…".to_string(),
-                EnUs => "Verifying and loading plugin…".to_string(),
-                FrFr => "Vérification et chargement du plugin…".to_string(),
-                EsEs => "Verificando y cargando el plugin…".to_string(),
-                PtBr => "Verificando e carregando o plugin…".to_string(),
-                JaJp => "プラグインを検証して読み込んでいます…".to_string(),
-                KoKr => "플러그인을 확인하고 불러오는 중…".to_string(),
-                RuRu => "Проверка и загрузка плагина…".to_string(),
-                DeDe => "Plugin wird geprüft und geladen…".to_string(),
-            },
-            Self::Cancelling => match lang {
-                ZhCn => "正在取消…".to_string(),
-                EnUs => "Cancelling…".to_string(),
-                FrFr => "Annulation…".to_string(),
-                EsEs => "Cancelando…".to_string(),
-                PtBr => "Cancelando…".to_string(),
-                JaJp => "キャンセル中…".to_string(),
-                KoKr => "취소하는 중…".to_string(),
-                RuRu => "Отмена…".to_string(),
-                DeDe => "Wird abgebrochen…".to_string(),
-            },
+            Self::Loading => crate::l9!(lang; "正在验证加载插件…".to_string(); "Verifying and loading plugin…".to_string(); "Vérification et chargement du plugin…".to_string(); "Verificando y cargando el plugin…".to_string(); "Verificando e carregando o plugin…".to_string(); "プラグインを検証して読み込んでいます…".to_string(); "플러그인을 확인하고 불러오는 중…".to_string(); "Проверка и загрузка плагина…".to_string(); "Plugin wird geprüft und geladen…".to_string()),
+            Self::Cancelling => crate::l9!(lang; "正在取消…".to_string(); "Cancelling…".to_string(); "Annulation…".to_string(); "Cancelando…".to_string(); "Cancelando…".to_string(); "キャンセル中…".to_string(); "취소하는 중…".to_string(); "Отмена…".to_string(); "Wird abgebrochen…".to_string()),
             Self::Busy => match lang {
                 ZhCn => "已有插件正在装载，请等它完成或取消".to_string(),
                 EnUs => {
@@ -15998,33 +15948,7 @@ impl PluginLoadText {
                         .to_string()
                 }
             },
-            Self::TimedOut { seconds } => match lang {
-                ZhCn => format!("插件装载超时（{seconds} 秒未完成），已取消（当前工程一位不动）"),
-                EnUs => format!(
-                    "Plugin load timed out (not finished within {seconds} seconds); cancelled (the current project is untouched)"
-                ),
-                FrFr => format!(
-                    "Délai de chargement du plugin dépassé (non terminé en {seconds} secondes) ; annulé (le projet actuel est intact)"
-                ),
-                EsEs => format!(
-                    "Se agotó el tiempo de carga del plugin (no terminó en {seconds} segundos); cancelado (el proyecto actual no se ha modificado)"
-                ),
-                PtBr => format!(
-                    "Tempo de carregamento do plugin esgotado (não concluído em {seconds} segundos); cancelado (o projeto atual não foi alterado)"
-                ),
-                JaJp => format!(
-                    "プラグインの読み込みがタイムアウトしました（{seconds} 秒以内に完了しませんでした）。キャンセルしました（現在のプロジェクトは変更されていません）"
-                ),
-                KoKr => format!(
-                    "플러그인 불러오기 시간 초과({seconds}초 안에 완료되지 않음). 취소했습니다(현재 프로젝트는 변경되지 않았습니다)"
-                ),
-                RuRu => format!(
-                    "Время загрузки плагина истекло (не завершено за {seconds} с); отменено (текущий проект не изменён)"
-                ),
-                DeDe => format!(
-                    "Zeitüberschreitung beim Laden des Plugins (nicht innerhalb von {seconds} Sekunden abgeschlossen); abgebrochen (das aktuelle Projekt ist unverändert)"
-                ),
-            },
+            Self::TimedOut { seconds } => crate::l9!(lang; format!("插件装载超时（{seconds} 秒未完成），已取消（当前工程一位不动）"); format!( "Plugin load timed out (not finished within {seconds} seconds); cancelled (the current project is untouched)" ); format!( "Délai de chargement du plugin dépassé (non terminé en {seconds} secondes) ; annulé (le projet actuel est intact)" ); format!( "Se agotó el tiempo de carga del plugin (no terminó en {seconds} segundos); cancelado (el proyecto actual no se ha modificado)" ); format!( "Tempo de carregamento do plugin esgotado (não concluído em {seconds} segundos); cancelado (o projeto atual não foi alterado)" ); format!( "プラグインの読み込みがタイムアウトしました（{seconds} 秒以内に完了しませんでした）。キャンセルしました（現在のプロジェクトは変更されていません）" ); format!( "플러그인 불러오기 시간 초과({seconds}초 안에 완료되지 않음). 취소했습니다(현재 프로젝트는 변경되지 않았습니다)" ); format!( "Время загрузки плагина истекло (не завершено за {seconds} с); отменено (текущий проект не изменён)" ); format!( "Zeitüberschreitung beim Laden des Plugins (nicht innerhalb von {seconds} Sekunden abgeschlossen); abgebrochen (das aktuelle Projekt ist unverändert)" )),
             Self::Cancelled => match lang {
                 ZhCn => "已取消插件装载（当前工程一位不动）".to_string(),
                 EnUs => "Plugin load cancelled (the current project is untouched)".to_string(),
@@ -20347,17 +20271,7 @@ impl ModuleFailureText {
     /// 当前语言下的失败原因；中文逐字等于本单改前的回执原文。
     fn message(self, lang: crate::cli::Language) -> &'static str {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-        let lang_index = match lang {
-            ZhCn => 0,
-            EnUs => 1,
-            FrFr => 2,
-            EsEs => 3,
-            PtBr => 4,
-            JaJp => 5,
-            KoKr => 6,
-            RuRu => 7,
-            DeDe => 8,
-        };
+        let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
         MODULE_FAILURE_TEXTS[self as usize][lang_index]
     }
 }
@@ -20545,17 +20459,7 @@ impl CommitRejectionAction {
     /// 动作名的当前语言文本。
     fn label(self, lang: crate::cli::Language) -> &'static str {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-        let lang_index = match lang {
-            ZhCn => 0,
-            EnUs => 1,
-            FrFr => 2,
-            EsEs => 3,
-            PtBr => 4,
-            JaJp => 5,
-            KoKr => 6,
-            RuRu => 7,
-            DeDe => 8,
-        };
+        let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
         COMMIT_REJECTION_LABELS[self as usize][lang_index]
     }
 
@@ -20563,35 +20467,7 @@ impl CommitRejectionAction {
     fn message(self, lang: crate::cli::Language) -> String {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         let action = self.label(lang);
-        match lang {
-            ZhCn => format!(
-                "{action}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
-            ),
-            EnUs => format!(
-                "{action} didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now."
-            ),
-            FrFr => format!(
-                "{action} n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé. Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment."
-            ),
-            EsEs => format!(
-                "{action} no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora."
-            ),
-            PtBr => format!(
-                "{action} não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento."
-            ),
-            JaJp => format!(
-                "{action}は反映されませんでした：モデルがこの操作を拒否したため、プロジェクトは変更されていません。もう一度お試しください。それでも失敗する場合は、この操作は現在利用できません。"
-            ),
-            KoKr => format!(
-                "{action}이 적용되지 않았습니다: 모델이 이 단계를 거부하여 프로젝트가 변경되지 않았습니다. 다시 시도하세요. 계속 실패하면 이 작업은 현재 사용할 수 없습니다."
-            ),
-            RuRu => format!(
-                "Не удалось выполнить: {action}. Проект не изменён. Повторите попытку; если снова не получится, это действие сейчас недоступно."
-            ),
-            DeDe => format!(
-                "{action} wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar."
-            ),
-        }
+        crate::l9!(lang; format!( "{action}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。" ); format!( "{action} didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now." ); format!( "{action} n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé. Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment." ); format!( "{action} no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora." ); format!( "{action} não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento." ); format!( "{action}は反映されませんでした：モデルがこの操作を拒否したため、プロジェクトは変更されていません。もう一度お試しください。それでも失敗する場合は、この操作は現在利用できません。" ); format!( "{action}이 적용되지 않았습니다: 모델이 이 단계를 거부하여 프로젝트가 변경되지 않았습니다. 다시 시도하세요. 계속 실패하면 이 작업은 현재 사용할 수 없습니다." ); format!( "Не удалось выполнить: {action}. Проект не изменён. Повторите попытку; если снова не получится, это действие сейчас недоступно." ); format!( "{action} wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar." ))
     }
 }
 
@@ -20882,52 +20758,14 @@ pub fn stems_conflict_message(
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let dir = dir.display();
-    match lang {
-        ZhCn => format!(
-            "分轨导出没有完成：输出目录里已有同名文件，没有覆盖、也没有写半成品。首个冲突：{first_conflict}（共 {count} 个）。请先移走这些文件，或换一个空目录后重试。输出目录：{dir}"
-        ),
-        EnUs => format!(
-            "Stem export didn't finish: the output folder already has files with the same names. Nothing was overwritten and no partial batch was written. First conflict: {first_conflict} ({count} total). Move those files away, or pick an empty folder and retry. Output folder: {dir}"
-        ),
-        FrFr => format!(
-            "L'export des stems n'a pas abouti : le dossier de sortie contient déjà des fichiers portant les mêmes noms. Rien n'a été écrasé et aucune demi-bonne n'a été écrite. Premier conflit : {first_conflict} ({count} au total). Déplacez ces fichiers ou choisissez un dossier vide, puis réessayez. Dossier de sortie : {dir}"
-        ),
-        EsEs => format!(
-            "La exportación de stems no terminó: la carpeta de salida ya contiene archivos con los mismos nombres. No se sobrescribió nada ni se escribió un lote parcial. Prima conflicto: {first_conflict} ({count} en total). Mueve esos archivos o elige una carpeta vacía y reinténtalo. Carpeta de salida: {dir}"
-        ),
-        PtBr => format!(
-            "A exportação de stems não foi concluída: a pasta de saída já tem arquivos com os mesmos nomes. Nada foi sobrescrito e nenhum lote parcial foi gravado. Primeiro conflito: {first_conflict} ({count} no total). Mova esses arquivos ou escolha uma pasta vazia e tente novamente. Pasta de saída: {dir}"
-        ),
-        JaJp => format!(
-            "ステム書き出しは完了しませんでした：出力先フォルダーに同名ファイルがあります。上書きも中途半端な書き込みもしていません。最初の衝突：{first_conflict}（全 {count} 件）。これらのファイルを移すか、空のフォルダーを選んで再試行してください。出力先：{dir}"
-        ),
-        KoKr => format!(
-            "스템 내보내기가 완료되지 않았습니다: 출력 폴더에 같은 이름의 파일이 이미 있습니다. 덮어쓰지 않았고 일부만 기록하지도 않았습니다. 첫 충돌: {first_conflict} (총 {count}개). 해당 파일을 옮기거나 빈 폴더를 골라 다시 시도하세요. 출력 폴더: {dir}"
-        ),
-        RuRu => format!(
-            "Экспорт стемов не завершён: в папке вывода уже есть файлы с теми же именами. Ничего не перезаписано и частичный набор не записан. Первый конфликт: {first_conflict} (всего {count}). Перенесите эти файлы или выберите пустую папку и повторите. Папка вывода: {dir}"
-        ),
-        DeDe => format!(
-            "Stem-Export nicht abgeschlossen: Im Ausgabeordner liegen bereits Dateien mit denselben Namen. Nichts wurde überschrieben, kein Teilbatch geschrieben. Erster Konflikt: {first_conflict} ({count} insgesamt). Verschiebe diese Dateien oder wähle einen leeren Ordner und versuche es erneut. Ausgabeordner: {dir}"
-        ),
-    }
+    crate::l9!(lang; format!( "分轨导出没有完成：输出目录里已有同名文件，没有覆盖、也没有写半成品。首个冲突：{first_conflict}（共 {count} 个）。请先移走这些文件，或换一个空目录后重试。输出目录：{dir}" ); format!( "Stem export didn't finish: the output folder already has files with the same names. Nothing was overwritten and no partial batch was written. First conflict: {first_conflict} ({count} total). Move those files away, or pick an empty folder and retry. Output folder: {dir}" ); format!( "L'export des stems n'a pas abouti : le dossier de sortie contient déjà des fichiers portant les mêmes noms. Rien n'a été écrasé et aucune demi-bonne n'a été écrite. Premier conflit : {first_conflict} ({count} au total). Déplacez ces fichiers ou choisissez un dossier vide, puis réessayez. Dossier de sortie : {dir}" ); format!( "La exportación de stems no terminó: la carpeta de salida ya contiene archivos con los mismos nombres. No se sobrescribió nada ni se escribió un lote parcial. Prima conflicto: {first_conflict} ({count} en total). Mueve esos archivos o elige una carpeta vacía y reinténtalo. Carpeta de salida: {dir}" ); format!( "A exportação de stems não foi concluída: a pasta de saída já tem arquivos com os mesmos nomes. Nada foi sobrescrito e nenhum lote parcial foi gravado. Primeiro conflito: {first_conflict} ({count} no total). Mova esses arquivos ou escolha uma pasta vazia e tente novamente. Pasta de saída: {dir}" ); format!( "ステム書き出しは完了しませんでした：出力先フォルダーに同名ファイルがあります。上書きも中途半端な書き込みもしていません。最初の衝突：{first_conflict}（全 {count} 件）。これらのファイルを移すか、空のフォルダーを選んで再試行してください。出力先：{dir}" ); format!( "스템 내보내기가 완료되지 않았습니다: 출력 폴더에 같은 이름의 파일이 이미 있습니다. 덮어쓰지 않았고 일부만 기록하지도 않았습니다. 첫 충돌: {first_conflict} (총 {count}개). 해당 파일을 옮기거나 빈 폴더를 골라 다시 시도하세요. 출력 폴더: {dir}" ); format!( "Экспорт стемов не завершён: в папке вывода уже есть файлы с теми же именами. Ничего не перезаписано и частичный набор не записан. Первый конфликт: {first_conflict} (всего {count}). Перенесите эти файлы или выберите пустую папку и повторите. Папка вывода: {dir}" ); format!( "Stem-Export nicht abgeschlossen: Im Ausgabeordner liegen bereits Dateien mit denselben Namen. Nichts wurde überschrieben, kein Teilbatch geschrieben. Erster Konflikt: {first_conflict} ({count} insgesamt). Verschiebe diese Dateien oder wähle einen leeren Ordner und versuche es erneut. Ausgabeordner: {dir}" ))
 }
 
 /// T-FIX-2005079：冲突横幅上「打开分轨输出目录」的按钮文案（九语闭集）。
 #[must_use]
 pub fn stems_open_dir_action_label(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "打开分轨目录",
-        EnUs => "Open stems folder",
-        FrFr => "Ouvrir le dossier",
-        EsEs => "Abrir carpeta",
-        PtBr => "Abrir pasta",
-        JaJp => "出力先を開く",
-        KoKr => "출력 폴더 열기",
-        RuRu => "Открыть папку",
-        DeDe => "Ordner öffnen",
-    }
+    crate::l9!(lang => "打开分轨目录"; "Open stems folder"; "Ouvrir le dossier"; "Abrir carpeta"; "Abrir pasta"; "出力先を開く"; "출력 폴더 열기"; "Открыть папку"; "Ordner öffnen")
 }
 
 /// T-FIX-2005079：冲突失败的结构化回执字段（纯函数；判据见同名单元测试）。
@@ -20956,17 +20794,7 @@ fn stems_conflict_receipt_fields(
 /// T-FIX-936：分轨导出在途进度的起始文案（九语闭集）。
 pub fn stems_progress_start_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "正在导出分轨…",
-        EnUs => "Exporting stems…",
-        FrFr => "Export des stems en cours…",
-        EsEs => "Exportando stems…",
-        PtBr => "Exportando stems…",
-        JaJp => "ステムを書き出し中…",
-        KoKr => "스템을 내보내는 중…",
-        RuRu => "Экспорт стемов…",
-        DeDe => "Stem-Export läuft…",
-    }
+    crate::l9!(lang => "正在导出分轨…"; "Exporting stems…"; "Export des stems en cours…"; "Exportando stems…"; "Exportando stems…"; "ステムを書き出し中…"; "스템을 내보내는 중…"; "Экспорт стемов…"; "Stem-Export läuft…")
 }
 
 /// T-FIX-936：分轨导出在途进度的计数读数（九语闭集；动态拼串）。
@@ -20978,17 +20806,7 @@ pub fn stems_progress_text(
     current: Option<&str>,
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    let base = match lang {
-        ZhCn => format!("正在导出分轨 {done}/{total}"),
-        EnUs => format!("Exporting stems {done}/{total}"),
-        FrFr => format!("Export des stems {done}/{total}"),
-        EsEs => format!("Exportando stems {done}/{total}"),
-        PtBr => format!("Exportando stems {done}/{total}"),
-        JaJp => format!("ステム書き出し中 {done}/{total}"),
-        KoKr => format!("스템 내보내기 {done}/{total}"),
-        RuRu => format!("Экспорт стемов {done}/{total}"),
-        DeDe => format!("Stem-Export {done}/{total}"),
-    };
+    let base = crate::l9!(lang; format!("正在导出分轨 {done}/{total}"); format!("Exporting stems {done}/{total}"); format!("Export des stems {done}/{total}"); format!("Exportando stems {done}/{total}"); format!("Exportando stems {done}/{total}"); format!("ステム書き出し中 {done}/{total}"); format!("스템 내보내기 {done}/{total}"); format!("Экспорт стемов {done}/{total}"); format!("Stem-Export {done}/{total}"));
     match current {
         Some(name) => format!("{base} · {name}"),
         None => base,
@@ -21016,33 +20834,13 @@ pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static 
 /// T-FIX-2003176：用户按下停止后的中性在途文案（九语闭集）。
 pub fn stems_cancel_requested_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "正在取消分轨导出…（已完成的文件会保留）",
-        EnUs => "Cancelling stem export… (finished stems will be kept)",
-        FrFr => "Annulation de l'export des stems… (les stems terminés seront conservés)",
-        EsEs => "Cancelando la exportación de stems… (los stems terminados se conservarán)",
-        PtBr => "Cancelando a exportação de stems… (os stems concluídos serão mantidos)",
-        JaJp => "ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）",
-        KoKr => "스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)",
-        RuRu => "Отмена экспорта стемов… (завершённые стемы сохранятся)",
-        DeDe => "Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)",
-    }
+    crate::l9!(lang => "正在取消分轨导出…（已完成的文件会保留）"; "Cancelling stem export… (finished stems will be kept)"; "Annulation de l'export des stems… (les stems terminés seront conservés)"; "Cancelando la exportación de stems… (los stems terminados se conservarán)"; "Cancelando a exportação de stems… (os stems concluídos serão mantidos)"; "ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）"; "스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)"; "Отмена экспорта стемов… (завершённые стемы сохранятся)"; "Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)")
 }
 
 /// T-FIX-2003176：无在途批次时按停止的提示（九语闭集）。
 pub fn stems_not_in_progress_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "分轨导出已经结束，没有可取消的任务。",
-        EnUs => "The stem export has already ended; there is nothing to cancel.",
-        FrFr => "L'export des stems est déjà terminé ; rien à annuler.",
-        EsEs => "La exportación de stems ya terminó; no hay nada que cancelar.",
-        PtBr => "A exportação de stems já terminou; não há nada para cancelar.",
-        JaJp => "ステム書き出しはすでに終了しています。キャンセルする処理はありません。",
-        KoKr => "스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다.",
-        RuRu => "Экспорт стемов уже завершён; отменять нечего.",
-        DeDe => "Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.",
-    }
+    crate::l9!(lang => "分轨导出已经结束，没有可取消的任务。"; "The stem export has already ended; there is nothing to cancel."; "L'export des stems est déjà terminé ; rien à annuler."; "La exportación de stems ya terminó; no hay nada que cancelar."; "A exportação de stems já terminou; não há nada para cancelar."; "ステム書き出しはすでに終了しています。キャンセルする処理はありません。"; "스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다."; "Экспорт стемов уже завершён; отменять нечего."; "Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.")
 }
 
 /// T-FIX-2005130：分轨导出成功后的常驻人话行（九语闭集，动态拼数）。
@@ -21082,17 +20880,7 @@ pub fn stems_failure_message(lang: crate::cli::Language, reason: &str) -> String
     }
     let base = stems_render_failure_message(lang);
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    let label = match lang {
-        ZhCn => "原因",
-        EnUs => "Reason",
-        FrFr => "Cause",
-        EsEs => "Causa",
-        PtBr => "Causa",
-        JaJp => "原因",
-        KoKr => "원인",
-        RuRu => "Причина",
-        DeDe => "Grund",
-    };
+    let label = crate::l9!(lang => "原因"; "Reason"; "Cause"; "Causa"; "Causa"; "原因"; "원인"; "Причина"; "Grund");
     format!("{base} {label}：{short}")
 }
 
@@ -21131,33 +20919,13 @@ pub fn stems_cancelled_message(
 /// WAV 导出在途的起始文案（九语闭集）。
 pub fn wav_progress_start_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "正在导出 WAV…",
-        EnUs => "Exporting WAV…",
-        FrFr => "Export WAV en cours…",
-        EsEs => "Exportando WAV…",
-        PtBr => "Exportando WAV…",
-        JaJp => "WAV を書き出し中…",
-        KoKr => "WAV 내보내는 중…",
-        RuRu => "Экспорт WAV…",
-        DeDe => "WAV-Export läuft…",
-    }
+    crate::l9!(lang => "正在导出 WAV…"; "Exporting WAV…"; "Export WAV en cours…"; "Exportando WAV…"; "Exportando WAV…"; "WAV を書き出し中…"; "WAV 내보내는 중…"; "Экспорт WAV…"; "WAV-Export läuft…")
 }
 
 /// WAV 渲染进行中的"已耗时"人话文案（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半，九语闭集）。
 pub fn wav_progress_elapsed_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "正在导出 WAV…（已进行 {} 秒）",
-        EnUs => "Exporting WAV… ({} s elapsed)",
-        FrFr => "Export WAV en cours… ({} s écoulées)",
-        EsEs => "Exportando WAV… ({} s transcurridos)",
-        PtBr => "Exportando WAV… ({} s decorridos)",
-        JaJp => "WAV を書き出し中…（経過 {} 秒）",
-        KoKr => "WAV 내보내는 중… ({}초 경과)",
-        RuRu => "Экспорт WAV… (прошло {} с)",
-        DeDe => "WAV-Export läuft… ({} s vergangen)",
-    }
+    crate::l9!(lang => "正在导出 WAV…（已进行 {} 秒）"; "Exporting WAV… ({} s elapsed)"; "Export WAV en cours… ({} s écoulées)"; "Exportando WAV… ({} s transcurridos)"; "Exportando WAV… ({} s decorridos)"; "WAV を書き出し中…（経過 {} 秒）"; "WAV 내보내는 중… ({}초 경과)"; "Экспорт WAV… (прошло {} с)"; "WAV-Export läuft… ({} s vergangen)")
 }
 
 /// WAV 渲染期的省时进度 ticker（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半）。
@@ -21320,17 +21088,7 @@ pub fn report_midi_export_progress(ui: &MainWindow, target: &std::path::Path) {
 #[must_use]
 pub fn midi_progress_start_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "正在导出 MIDI…",
-        EnUs => "Exporting MIDI…",
-        FrFr => "Export MIDI en cours…",
-        EsEs => "Exportando MIDI…",
-        PtBr => "Exportando MIDI…",
-        JaJp => "MIDI を書き出し中…",
-        KoKr => "MIDI 내보내는 중…",
-        RuRu => "Экспорт MIDI…",
-        DeDe => "MIDI-Export läuft…",
-    }
+    crate::l9!(lang => "正在导出 MIDI…"; "Exporting MIDI…"; "Export MIDI en cours…"; "Exportando MIDI…"; "Exportando MIDI…"; "MIDI を書き出し中…"; "MIDI 내보내는 중…"; "Экспорт MIDI…"; "MIDI-Export läuft…")
 }
 
 /// MIDI 导出已在途时的重复点击文案（九语闭集）：说明状态 ＋ 下一步，⛔ 不静默丢弃。
@@ -23557,39 +23315,9 @@ impl DoctorRunStatus {
                         .to_string()
                 }
             },
-            Self::AlreadyChecking => match lang {
-                ZhCn => "已有音源在检查中".to_string(),
-                EnUs => "A sound library check is already in progress".to_string(),
-                FrFr => "Une vérification de bibliothèque est déjà en cours".to_string(),
-                EsEs => "Ya hay una verificación de biblioteca en curso".to_string(),
-                PtBr => "Já há uma verificação de biblioteca em andamento".to_string(),
-                JaJp => "すでに音源のチェック中です".to_string(),
-                KoKr => "이미 사운드 라이브러리 검사가 진행 중입니다".to_string(),
-                RuRu => "Проверка библиотеки уже выполняется".to_string(),
-                DeDe => "Eine Bibliotheksprüfung läuft bereits".to_string(),
-            },
-            Self::Checking => match lang {
-                ZhCn => format!("SFZ Doctor 正在检查《{library_name}》…"),
-                EnUs => format!("SFZ Doctor is checking “{library_name}”…"),
-                FrFr => format!("SFZ Doctor vérifie « {library_name} »…"),
-                EsEs => format!("SFZ Doctor está revisando «{library_name}»…"),
-                PtBr => format!("O SFZ Doctor está verificando «{library_name}»…"),
-                JaJp => format!("SFZ Doctor が《{library_name}》をチェック中…"),
-                KoKr => format!("SFZ Doctor가 “{library_name}”을(를) 검사하고 있습니다…"),
-                RuRu => format!("SFZ Doctor проверяет «{library_name}»…"),
-                DeDe => format!("SFZ Doctor prüft „{library_name}“…"),
-            },
-            Self::Cancelling => match lang {
-                ZhCn => format!("SFZ Doctor 正在取消《{library_name}》的检查…"),
-                EnUs => format!("Cancelling the SFZ Doctor check for “{library_name}”…"),
-                FrFr => format!("Annulation de la vérification SFZ Doctor de « {library_name} »…"),
-                EsEs => format!("Cancelando la revisión de SFZ Doctor de «{library_name}»…"),
-                PtBr => format!("Cancelando a verificação do SFZ Doctor de «{library_name}»…"),
-                JaJp => format!("SFZ Doctor の《{library_name}》のチェックをキャンセル中…"),
-                KoKr => format!("“{library_name}”의 SFZ Doctor 검사를 취소하는 중…"),
-                RuRu => format!("Отмена проверки SFZ Doctor для «{library_name}»…"),
-                DeDe => format!("SFZ-Doctor-Prüfung für „{library_name}“ wird abgebrochen…"),
-            },
+            Self::AlreadyChecking => crate::l9!(lang; "已有音源在检查中".to_string(); "A sound library check is already in progress".to_string(); "Une vérification de bibliothèque est déjà en cours".to_string(); "Ya hay una verificación de biblioteca en curso".to_string(); "Já há uma verificação de biblioteca em andamento".to_string(); "すでに音源のチェック中です".to_string(); "이미 사운드 라이브러리 검사가 진행 중입니다".to_string(); "Проверка библиотеки уже выполняется".to_string(); "Eine Bibliotheksprüfung läuft bereits".to_string()),
+            Self::Checking => crate::l9!(lang; format!("SFZ Doctor 正在检查《{library_name}》…"); format!("SFZ Doctor is checking “{library_name}”…"); format!("SFZ Doctor vérifie « {library_name} »…"); format!("SFZ Doctor está revisando «{library_name}»…"); format!("O SFZ Doctor está verificando «{library_name}»…"); format!("SFZ Doctor が《{library_name}》をチェック中…"); format!("SFZ Doctor가 “{library_name}”을(를) 검사하고 있습니다…"); format!("SFZ Doctor проверяет «{library_name}»…"); format!("SFZ Doctor prüft „{library_name}“…")),
+            Self::Cancelling => crate::l9!(lang; format!("SFZ Doctor 正在取消《{library_name}》的检查…"); format!("Cancelling the SFZ Doctor check for “{library_name}”…"); format!("Annulation de la vérification SFZ Doctor de « {library_name} »…"); format!("Cancelando la revisión de SFZ Doctor de «{library_name}»…"); format!("Cancelando a verificação do SFZ Doctor de «{library_name}»…"); format!("SFZ Doctor の《{library_name}》のチェックをキャンセル中…"); format!("“{library_name}”의 SFZ Doctor 검사를 취소하는 중…"); format!("Отмена проверки SFZ Doctor для «{library_name}»…"); format!("SFZ-Doctor-Prüfung für „{library_name}“ wird abgebrochen…")),
             Self::Refused(refusal) => {
                 use crate::sfz_doctor::DoctorState::{Declined, Done, Official};
                 match (refusal.state(), lang) {
@@ -23904,17 +23632,7 @@ impl SoundLibraryDownloadStatus {
                         .to_string()
                 }
             },
-            Self::AlreadyDownloading => match lang {
-                ZhCn => "已有音源包在下载中".to_string(),
-                EnUs => "A sound pack download is already in progress".to_string(),
-                FrFr => "Un téléchargement de pack est déjà en cours".to_string(),
-                EsEs => "Ya hay una descarga de paquete en curso".to_string(),
-                PtBr => "Já há um download de pacote em andamento".to_string(),
-                JaJp => "すでに音源パックをダウンロード中です".to_string(),
-                KoKr => "이미 사운드 팩을 다운로드하고 있습니다".to_string(),
-                RuRu => "Загрузка звукового пакета уже выполняется".to_string(),
-                DeDe => "Ein Sound-Paket wird bereits heruntergeladen".to_string(),
-            },
+            Self::AlreadyDownloading => crate::l9!(lang; "已有音源包在下载中".to_string(); "A sound pack download is already in progress".to_string(); "Un téléchargement de pack est déjà en cours".to_string(); "Ya hay una descarga de paquete en curso".to_string(); "Já há um download de pacote em andamento".to_string(); "すでに音源パックをダウンロード中です".to_string(); "이미 사운드 팩을 다운로드하고 있습니다".to_string(); "Загрузка звукового пакета уже выполняется".to_string(); "Ein Sound-Paket wird bereits heruntergeladen".to_string()),
             Self::CatalogLoading => match lang {
                 ZhCn => "音源清单还在加载，请稍候再试".to_string(),
                 EnUs => "The sound catalog is still loading; please try again shortly"
@@ -23945,28 +23663,8 @@ impl SoundLibraryDownloadStatus {
                         .to_string()
                 }
             },
-            Self::AllInstalled => match lang {
-                ZhCn => "清单里的音源都已安装".to_string(),
-                EnUs => "All sounds in the catalog are already installed".to_string(),
-                FrFr => "Tous les sons du catalogue sont déjà installés".to_string(),
-                EsEs => "Todos los sonidos del catálogo ya están instalados".to_string(),
-                PtBr => "Todos os sons do catálogo já estão instalados".to_string(),
-                JaJp => "カタログ内の音源はすべてインストール済みです".to_string(),
-                KoKr => "카탈로그의 음원이 모두 설치되어 있습니다".to_string(),
-                RuRu => "Все звуки из каталога уже установлены".to_string(),
-                DeDe => "Alle Sounds aus dem Katalog sind bereits installiert".to_string(),
-            },
-            Self::Cancelling => match lang {
-                ZhCn => "正在取消下载…".to_string(),
-                EnUs => "Cancelling the download…".to_string(),
-                FrFr => "Annulation du téléchargement…".to_string(),
-                EsEs => "Cancelando la descarga…".to_string(),
-                PtBr => "Cancelando o download…".to_string(),
-                JaJp => "ダウンロードをキャンセルしています…".to_string(),
-                KoKr => "다운로드를 취소하는 중…".to_string(),
-                RuRu => "Отмена загрузки…".to_string(),
-                DeDe => "Download wird abgebrochen…".to_string(),
-            },
+            Self::AllInstalled => crate::l9!(lang; "清单里的音源都已安装".to_string(); "All sounds in the catalog are already installed".to_string(); "Tous les sons du catalogue sont déjà installés".to_string(); "Todos los sonidos del catálogo ya están instalados".to_string(); "Todos os sons do catálogo já estão instalados".to_string(); "カタログ内の音源はすべてインストール済みです".to_string(); "카탈로그의 음원이 모두 설치되어 있습니다".to_string(); "Все звуки из каталога уже установлены".to_string(); "Alle Sounds aus dem Katalog sind bereits installiert".to_string()),
+            Self::Cancelling => crate::l9!(lang; "正在取消下载…".to_string(); "Cancelling the download…".to_string(); "Annulation du téléchargement…".to_string(); "Cancelando la descarga…".to_string(); "Cancelando o download…".to_string(); "ダウンロードをキャンセルしています…".to_string(); "다운로드를 취소하는 중…".to_string(); "Отмена загрузки…".to_string(); "Download wird abgebrochen…".to_string()),
             Self::Started { total, total_bytes } => {
                 let size = crate::sound_library::format_size(total_bytes);
                 match lang {
@@ -24069,28 +23767,12 @@ impl SoundLibraryDownloadOutcome {
     fn text_in(self, lang: crate::cli::Language) -> String {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
-            Self::Installed { name } => match lang {
-                ZhCn => format!("已安装：{name}"),
-                EnUs => format!("Installed: {name}"),
-                FrFr => format!("Installé : {name}"),
-                EsEs => format!("Instalado: {name}"),
-                PtBr => format!("Instalado: {name}"),
-                JaJp => format!("インストールしました：{name}"),
-                KoKr => format!("설치했습니다: {name}"),
-                RuRu => format!("Установлено: {name}"),
-                DeDe => format!("Installiert: {name}"),
-            },
-            Self::AllDone { done } => match lang {
-                ZhCn => format!("全部安装完成：{done} 个音源"),
-                EnUs => format!("All installed — Sounds: {done}"),
-                FrFr => format!("Tout est installé — Sons : {done}"),
-                EsEs => format!("Todo instalado — Sonidos: {done}"),
-                PtBr => format!("Tudo instalado — Sons: {done}"),
-                JaJp => format!("すべてインストール完了：{done} 件の音源"),
-                KoKr => format!("모두 설치 완료: 음원 {done}개"),
-                RuRu => format!("Всё установлено — Звуков: {done}"),
-                DeDe => format!("Alles installiert — Sounds: {done}"),
-            },
+            Self::Installed { name } => {
+                crate::l9!(lang; format!("已安装：{name}"); format!("Installed: {name}"); format!("Installé : {name}"); format!("Instalado: {name}"); format!("Instalado: {name}"); format!("インストールしました：{name}"); format!("설치했습니다: {name}"); format!("Установлено: {name}"); format!("Installiert: {name}"))
+            }
+            Self::AllDone { done } => {
+                crate::l9!(lang; format!("全部安装完成：{done} 个音源"); format!("All installed — Sounds: {done}"); format!("Tout est installé — Sons : {done}"); format!("Todo instalado — Sonidos: {done}"); format!("Tudo instalado — Sons: {done}"); format!("すべてインストール完了：{done} 件の音源"); format!("모두 설치 완료: 음원 {done}개"); format!("Всё установлено — Звуков: {done}"); format!("Alles installiert — Sounds: {done}"))
+            }
             Self::Partial {
                 done,
                 total,
@@ -24109,45 +23791,10 @@ impl SoundLibraryDownloadOutcome {
                 if failures.len() > 3 {
                     let rest = failures.len() - 3;
                     named.push_str(separator);
-                    named.push_str(&match lang {
-                        ZhCn => format!("另有 {rest} 件失败"),
-                        EnUs => format!("{rest} more failed"),
-                        FrFr => format!("{rest} autres échecs"),
-                        EsEs => format!("{rest} fallos más"),
-                        PtBr => format!("mais {rest} falhas"),
-                        JaJp => format!("他 {rest} 件失敗"),
-                        KoKr => format!("그 외 {rest}건 실패"),
-                        RuRu => format!("ещё {rest} не удалось"),
-                        DeDe => format!("{rest} weitere fehlgeschlagen"),
-                    });
+                    named.push_str(&crate::l9!(lang; format!("另有 {rest} 件失败"); format!("{rest} more failed"); format!("{rest} autres échecs"); format!("{rest} fallos más"); format!("mais {rest} falhas"); format!("他 {rest} 件失敗"); format!("그 외 {rest}건 실패"); format!("ещё {rest} не удалось"); format!("{rest} weitere fehlgeschlagen")));
                 }
                 let failed = failures.len();
-                let (head, tail) = match lang {
-                    ZhCn => (format!("完成 {done} / {total}；失败 {failed} 个"), " —— "),
-                    EnUs => (format!("Done: {done} / {total}; Failed: {failed}"), " — "),
-                    FrFr => (
-                        format!("Terminé : {done} / {total} ; Échecs : {failed}"),
-                        " — ",
-                    ),
-                    EsEs => (
-                        format!("Completado: {done} / {total}; Fallidos: {failed}"),
-                        " — ",
-                    ),
-                    PtBr => (
-                        format!("Concluído: {done} / {total}; Falhas: {failed}"),
-                        " — ",
-                    ),
-                    JaJp => (format!("完了：{done} / {total}；失敗 {failed} 件"), " —— "),
-                    KoKr => (format!("완료: {done} / {total}; 실패 {failed}개"), " — "),
-                    RuRu => (
-                        format!("Готово: {done} / {total}; Не удалось: {failed}"),
-                        " — ",
-                    ),
-                    DeDe => (
-                        format!("Fertig: {done} / {total}; Fehlgeschlagen: {failed}"),
-                        " — ",
-                    ),
-                };
+                let (head, tail) = crate::l9!(lang; (format!("完成 {done} / {total}；失败 {failed} 个"), " —— "); (format!("Done: {done} / {total}; Failed: {failed}"), " — "); ( format!("Terminé : {done} / {total} ; Échecs : {failed}"), " — ", ); ( format!("Completado: {done} / {total}; Fallidos: {failed}"), " — ", ); ( format!("Concluído: {done} / {total}; Falhas: {failed}"), " — ", ); (format!("完了：{done} / {total}；失敗 {failed} 件"), " —— "); (format!("완료: {done} / {total}; 실패 {failed}개"), " — "); ( format!("Готово: {done} / {total}; Не удалось: {failed}"), " — ", ); ( format!("Fertig: {done} / {total}; Fehlgeschlagen: {failed}"), " — ", ));
                 if named.is_empty() {
                     head
                 } else {
@@ -24183,17 +23830,9 @@ impl SoundLibraryDownloadOutcome {
                 index,
                 total,
                 pack_name,
-            } => match lang {
-                ZhCn => format!("第 {index} / {total} 个 · {pack_name}"),
-                EnUs => format!("Item {index} / {total} · {pack_name}"),
-                FrFr => format!("Élément {index} / {total} · {pack_name}"),
-                EsEs => format!("Elemento {index} / {total} · {pack_name}"),
-                PtBr => format!("Item {index} / {total} · {pack_name}"),
-                JaJp => format!("{index} / {total} 個目 · {pack_name}"),
-                KoKr => format!("{index} / {total}번째 · {pack_name}"),
-                RuRu => format!("Позиция {index} / {total} · {pack_name}"),
-                DeDe => format!("Eintrag {index} / {total} · {pack_name}"),
-            },
+            } => {
+                crate::l9!(lang; format!("第 {index} / {total} 个 · {pack_name}"); format!("Item {index} / {total} · {pack_name}"); format!("Élément {index} / {total} · {pack_name}"); format!("Elemento {index} / {total} · {pack_name}"); format!("Item {index} / {total} · {pack_name}"); format!("{index} / {total} 個目 · {pack_name}"); format!("{index} / {total}번째 · {pack_name}"); format!("Позиция {index} / {total} · {pack_name}"); format!("Eintrag {index} / {total} · {pack_name}"))
+            }
         }
     }
 }
@@ -24213,17 +23852,9 @@ impl SoundLibraryDeleteStatus {
     fn text_in(self, lang: crate::cli::Language) -> String {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
-            Self::Deleted { name } => match lang {
-                ZhCn => format!("已删除：{name}"),
-                EnUs => format!("Deleted: {name}"),
-                FrFr => format!("Supprimé : {name}"),
-                EsEs => format!("Eliminado: {name}"),
-                PtBr => format!("Excluído: {name}"),
-                JaJp => format!("削除しました：{name}"),
-                KoKr => format!("삭제했습니다: {name}"),
-                RuRu => format!("Удалено: {name}"),
-                DeDe => format!("Gelöscht: {name}"),
-            },
+            Self::Deleted { name } => {
+                crate::l9!(lang; format!("已删除：{name}"); format!("Deleted: {name}"); format!("Supprimé : {name}"); format!("Eliminado: {name}"); format!("Excluído: {name}"); format!("削除しました：{name}"); format!("삭제했습니다: {name}"); format!("Удалено: {name}"); format!("Gelöscht: {name}"))
+            }
             Self::DeletedInUse { name, tracks } => {
                 let separator = match lang {
                     ZhCn | JaJp => "、",
@@ -24237,50 +23868,12 @@ impl SoundLibraryDeleteStatus {
                     .join(separator);
                 let extra = tracks.len().saturating_sub(3);
                 let rest = if extra > 0 {
-                    match lang {
-                        ZhCn => format!(" 等共 {extra} 条"),
-                        EnUs => format!(" (+{extra} more)"),
-                        FrFr => format!(" (+{extra} de plus)"),
-                        EsEs => format!(" (+{extra} más)"),
-                        PtBr => format!(" (+{extra} a mais)"),
-                        JaJp => format!(" 他 {extra} 件"),
-                        KoKr => format!(" 외 {extra}개"),
-                        RuRu => format!(" (+ещё {extra})"),
-                        DeDe => format!(" (+{extra} weitere)"),
-                    }
+                    crate::l9!(lang; format!(" 等共 {extra} 条"); format!(" (+{extra} more)"); format!(" (+{extra} de plus)"); format!(" (+{extra} más)"); format!(" (+{extra} a mais)"); format!(" 他 {extra} 件"); format!(" 외 {extra}개"); format!(" (+ещё {extra})"); format!(" (+{extra} weitere)"))
                 } else {
                     String::new()
                 };
                 let count = tracks.len();
-                match lang {
-                    ZhCn => format!(
-                        "已删除「{name}」，但有 {count} 条轨正在用它，现在会没声：{listed}{rest}。下面已筛出这件音源的下载项——点「下载」装回来，或在这些轨上换别的音源。"
-                    ),
-                    EnUs => format!(
-                        "Deleted “{name}”. Tracks using it: {count} — {listed}{rest}. They will now be silent. The download items for this sound have been filtered below — click “Download” to reinstall it, or switch these tracks to another sound."
-                    ),
-                    FrFr => format!(
-                        "« {name} » supprimé. Pistes qui l’utilisent : {count} — {listed}{rest}. Elles seront désormais muettes. Les éléments téléchargeables pour ce son ont été filtrés ci-dessous — cliquez sur « Télécharger » pour le réinstaller, ou remplacez-le sur ces pistes."
-                    ),
-                    EsEs => format!(
-                        "Se eliminó «{name}». Pistas que lo usan: {count} — {listed}{rest}. Ahora quedarán en silencio. Los elementos descargables de este sonido se han filtrado abajo: haz clic en «Descargar» para reinstalarlo, o cambia el sonido de estas pistas por otro."
-                    ),
-                    PtBr => format!(
-                        "«{name}» excluído. Faixas que o utilizam: {count} — {listed}{rest}. Elas ficarão em silêncio agora. Os itens para download deste som foram filtrados abaixo: clique em «Baixar» para reinstalá-lo ou troque o som destas faixas por outro."
-                    ),
-                    JaJp => format!(
-                        "「{name}」を削除しました。ただし {count} 本のトラックが使用中のため音が出なくなります：{listed}{rest}。この音源のダウンロード項目は下に絞り込んであります。「ダウンロード」を押して戻すか、これらのトラックで別の音源に替えてください。"
-                    ),
-                    KoKr => format!(
-                        "“{name}”을(를) 삭제했습니다. 하지만 {count}개 트랙이 사용 중이라 이제 소리가 나지 않습니다: {listed}{rest}. 이 음원의 다운로드 항목은 아래에 걸러져 있습니다. “다운로드”를 눌러 다시 설치하거나, 해당 트랙에서 다른 음원으로 바꾸세요."
-                    ),
-                    RuRu => format!(
-                        "«{name}» удалено. Треков, использующих его: {count} — {listed}{rest}. Теперь они будут без звука. Элементы для загрузки этого звука отфильтрованы ниже — нажмите «Скачать», чтобы установить его заново, или замените звук на этих треках."
-                    ),
-                    DeDe => format!(
-                        "„{name}“ gelöscht. Spuren, die ihn verwenden: {count} — {listed}{rest}. Sie werden jetzt stumm sein. Die Download-Einträge für diesen Sound sind unten gefiltert — klicken Sie auf „Herunterladen“, um ihn wieder zu installieren, oder wechseln Sie auf diesen Spuren zu einem anderen Sound."
-                    ),
-                }
+                crate::l9!(lang; format!( "已删除「{name}」，但有 {count} 条轨正在用它，现在会没声：{listed}{rest}。下面已筛出这件音源的下载项——点「下载」装回来，或在这些轨上换别的音源。" ); format!( "Deleted “{name}”. Tracks using it: {count} — {listed}{rest}. They will now be silent. The download items for this sound have been filtered below — click “Download” to reinstall it, or switch these tracks to another sound." ); format!( "« {name} » supprimé. Pistes qui l’utilisent : {count} — {listed}{rest}. Elles seront désormais muettes. Les éléments téléchargeables pour ce son ont été filtrés ci-dessous — cliquez sur « Télécharger » pour le réinstaller, ou remplacez-le sur ces pistes." ); format!( "Se eliminó «{name}». Pistas que lo usan: {count} — {listed}{rest}. Ahora quedarán en silencio. Los elementos descargables de este sonido se han filtrado abajo: haz clic en «Descargar» para reinstalarlo, o cambia el sonido de estas pistas por otro." ); format!( "«{name}» excluído. Faixas que o utilizam: {count} — {listed}{rest}. Elas ficarão em silêncio agora. Os itens para download deste som foram filtrados abaixo: clique em «Baixar» para reinstalá-lo ou troque o som destas faixas por outro." ); format!( "「{name}」を削除しました。ただし {count} 本のトラックが使用中のため音が出なくなります：{listed}{rest}。この音源のダウンロード項目は下に絞り込んであります。「ダウンロード」を押して戻すか、これらのトラックで別の音源に替えてください。" ); format!( "“{name}”을(를) 삭제했습니다. 하지만 {count}개 트랙이 사용 중이라 이제 소리가 나지 않습니다: {listed}{rest}. 이 음원의 다운로드 항목은 아래에 걸러져 있습니다. “다운로드”를 눌러 다시 설치하거나, 해당 트랙에서 다른 음원으로 바꾸세요." ); format!( "«{name}» удалено. Треков, использующих его: {count} — {listed}{rest}. Теперь они будут без звука. Элементы для загрузки этого звука отфильтрованы ниже — нажмите «Скачать», чтобы установить его заново, или замените звук на этих треках." ); format!( "„{name}“ gelöscht. Spuren, die ihn verwenden: {count} — {listed}{rest}. Sie werden jetzt stumm sein. Die Download-Einträge für diesen Sound sind unten gefiltert — klicken Sie auf „Herunterladen“, um ihn wieder zu installieren, oder wechseln Sie auf diesen Spuren zu einem anderen Sound." ))
             }
         }
     }
@@ -24378,65 +23971,11 @@ impl SoundLibraryUsePackStatus {
                         .to_string()
                 }
             },
-            Self::Incomplete { pack_name } => match lang {
-                ZhCn => format!(
-                    "「{pack_name}」装得不完整：包里没找到能直接用的 .sfz。请在混音台手动指定文件。"
-                ),
-                EnUs => format!(
-                    "“{pack_name}” is incompletely installed: no directly usable .sfz was found in the pack. Please specify the file manually in the mixer."
-                ),
-                FrFr => format!(
-                    "« {pack_name} » est installé de façon incomplète : aucun .sfz directement utilisable n’a été trouvé dans le pack. Veuillez indiquer le fichier manuellement dans la table de mixage."
-                ),
-                EsEs => format!(
-                    "«{pack_name}» está instalado de forma incompleta: no se encontró ningún .sfz directamente utilizable en el paquete. Especifica el archivo manualmente en la mesa de mezclas."
-                ),
-                PtBr => format!(
-                    "«{pack_name}» está instalado de forma incompleta: nenhum .sfz diretamente utilizável foi encontrado no pacote. Especifique o arquivo manualmente no mixer."
-                ),
-                JaJp => format!(
-                    "「{pack_name}」のインストールが不完全です。パック内に直接使える .sfz が見つかりませんでした。ミキサーでファイルを手動で指定してください。"
-                ),
-                KoKr => format!(
-                    "“{pack_name}” 설치가 불완전합니다. 팩에서 바로 사용할 수 있는 .sfz를 찾지 못했습니다. 믹서에서 파일을 직접 지정해 주세요."
-                ),
-                RuRu => format!(
-                    "«{pack_name}» установлен не полностью: в пакете не найден .sfz, который можно использовать напрямую. Укажите файл вручную в микшере."
-                ),
-                DeDe => format!(
-                    "„{pack_name}“ ist unvollständig installiert: Im Paket wurde keine direkt verwendbare .sfz gefunden. Bitte geben Sie die Datei manuell im Mischpult an."
-                ),
-            },
+            Self::Incomplete { pack_name } => crate::l9!(lang; format!( "「{pack_name}」装得不完整：包里没找到能直接用的 .sfz。请在混音台手动指定文件。" ); format!( "“{pack_name}” is incompletely installed: no directly usable .sfz was found in the pack. Please specify the file manually in the mixer." ); format!( "« {pack_name} » est installé de façon incomplète : aucun .sfz directement utilisable n’a été trouvé dans le pack. Veuillez indiquer le fichier manuellement dans la table de mixage." ); format!( "«{pack_name}» está instalado de forma incompleta: no se encontró ningún .sfz directamente utilizable en el paquete. Especifica el archivo manualmente en la mesa de mezclas." ); format!( "«{pack_name}» está instalado de forma incompleta: nenhum .sfz diretamente utilizável foi encontrado no pacote. Especifique o arquivo manualmente no mixer." ); format!( "「{pack_name}」のインストールが不完全です。パック内に直接使える .sfz が見つかりませんでした。ミキサーでファイルを手動で指定してください。" ); format!( "“{pack_name}” 설치가 불완전합니다. 팩에서 바로 사용할 수 있는 .sfz를 찾지 못했습니다. 믹서에서 파일을 직접 지정해 주세요." ); format!( "«{pack_name}» установлен не полностью: в пакете не найден .sfz, который можно использовать напрямую. Укажите файл вручную в микшере." ); format!( "„{pack_name}“ ist unvollständig installiert: Im Paket wurde keine direkt verwendbare .sfz gefunden. Bitte geben Sie die Datei manuell im Mischpult an." )),
             Self::Applied {
                 pack_name,
                 track_name,
-            } => match lang {
-                ZhCn => format!("已把「{pack_name}」用到「{track_name}」。回到工程按播放就有声音。"),
-                EnUs => format!(
-                    "“{pack_name}” is now used on “{track_name}”. Go back to the project and press play to hear it."
-                ),
-                FrFr => format!(
-                    "« {pack_name} » est désormais utilisé sur « {track_name} ». Retournez au projet et lancez la lecture pour l’entendre."
-                ),
-                EsEs => format!(
-                    "«{pack_name}» ya se usa en «{track_name}». Vuelve al proyecto y pulsa reproducir para escucharlo."
-                ),
-                PtBr => format!(
-                    "«{pack_name}» agora está sendo usado em «{track_name}». Volte ao projeto e pressione reproduzir para ouvi-lo."
-                ),
-                JaJp => format!(
-                    "「{pack_name}」を「{track_name}」で使うようにしました。プロジェクトに戻って再生すると音が聞こえます。"
-                ),
-                KoKr => format!(
-                    "“{pack_name}”을(를) “{track_name}”에서 사용하도록 했습니다. 프로젝트로 돌아가 재생을 누르면 소리가 납니다."
-                ),
-                RuRu => format!(
-                    "«{pack_name}» теперь используется на «{track_name}». Вернитесь к проекту и нажмите воспроизведение, чтобы услышать звук."
-                ),
-                DeDe => format!(
-                    "„{pack_name}“ wird jetzt auf „{track_name}“ verwendet. Gehen Sie zurück zum Projekt und drücken Sie Wiedergabe, um es zu hören."
-                ),
-            },
+            } => crate::l9!(lang; format!("已把「{pack_name}」用到「{track_name}」。回到工程按播放就有声音。"); format!( "“{pack_name}” is now used on “{track_name}”. Go back to the project and press play to hear it." ); format!( "« {pack_name} » est désormais utilisé sur « {track_name} ». Retournez au projet et lancez la lecture pour l’entendre." ); format!( "«{pack_name}» ya se usa en «{track_name}». Vuelve al proyecto y pulsa reproducir para escucharlo." ); format!( "«{pack_name}» agora está sendo usado em «{track_name}». Volte ao projeto e pressione reproduzir para ouvi-lo." ); format!( "「{pack_name}」を「{track_name}」で使うようにしました。プロジェクトに戻って再生すると音が聞こえます。" ); format!( "“{pack_name}”을(를) “{track_name}”에서 사용하도록 했습니다. 프로젝트로 돌아가 재생을 누르면 소리가 납니다." ); format!( "«{pack_name}» теперь используется на «{track_name}». Вернитесь к проекту и нажмите воспроизведение, чтобы услышать звук." ); format!( "„{pack_name}“ wird jetzt auf „{track_name}“ verwendet. Gehen Sie zurück zum Projekt und drücken Sie Wiedergabe, um es zu hören." )),
         }
     }
 }
@@ -24466,17 +24005,9 @@ impl SoundLibraryScanStatus {
     fn text_in(self, lang: crate::cli::Language) -> String {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
         match self {
-            Self::Scanning => match lang {
-                ZhCn => "正在扫描音源库…".to_string(),
-                EnUs => "Scanning the sound library…".to_string(),
-                FrFr => "Analyse de la bibliothèque de sons…".to_string(),
-                EsEs => "Escaneando la biblioteca de sonidos…".to_string(),
-                PtBr => "Verificando a biblioteca de sons…".to_string(),
-                JaJp => "音源ライブラリをスキャン中…".to_string(),
-                KoKr => "사운드 라이브러리를 검사하고 있습니다…".to_string(),
-                RuRu => "Сканирование библиотеки звуков…".to_string(),
-                DeDe => "Sound-Bibliothek wird gescannt…".to_string(),
-            },
+            Self::Scanning => {
+                crate::l9!(lang; "正在扫描音源库…".to_string(); "Scanning the sound library…".to_string(); "Analyse de la bibliothèque de sons…".to_string(); "Escaneando la biblioteca de sonidos…".to_string(); "Verificando a biblioteca de sons…".to_string(); "音源ライブラリをスキャン中…".to_string(); "사운드 라이브러리를 검사하고 있습니다…".to_string(); "Сканирование библиотеки звуков…".to_string(); "Sound-Bibliothek wird gescannt…".to_string())
+            }
             Self::ScanningAt {
                 done,
                 total,
@@ -24546,17 +24077,9 @@ impl SoundLibraryScanStatus {
                     "Scan abgebrochen (die Liste bleibt der letzte vollständige Stand)".to_string()
                 }
             },
-            Self::ScanFailed { error } => match lang {
-                ZhCn => format!("音源库扫描失败：{error}"),
-                EnUs => format!("Sound library scan failed: {error}"),
-                FrFr => format!("Échec de l’analyse de la bibliothèque de sons : {error}"),
-                EsEs => format!("Error al escanear la biblioteca de sonidos: {error}"),
-                PtBr => format!("Falha ao verificar a biblioteca de sons: {error}"),
-                JaJp => format!("音源ライブラリのスキャンに失敗しました：{error}"),
-                KoKr => format!("사운드 라이브러리 검사에 실패했습니다: {error}"),
-                RuRu => format!("Не удалось просканировать библиотеку звуков: {error}"),
-                DeDe => format!("Scan der Sound-Bibliothek fehlgeschlagen: {error}"),
-            },
+            Self::ScanFailed { error } => {
+                crate::l9!(lang; format!("音源库扫描失败：{error}"); format!("Sound library scan failed: {error}"); format!("Échec de l’analyse de la bibliothèque de sons : {error}"); format!("Error al escanear la biblioteca de sonidos: {error}"); format!("Falha ao verificar a biblioteca de sons: {error}"); format!("音源ライブラリのスキャンに失敗しました：{error}"); format!("사운드 라이브러리 검사에 실패했습니다: {error}"); format!("Не удалось просканировать библиотеку звуков: {error}"); format!("Scan der Sound-Bibliothek fehlgeschlagen: {error}"))
+            }
         }
     }
 
@@ -24603,64 +24126,12 @@ impl MissingSoundsOpenStatus {
             Self::PackNotDownloaded {
                 pack_name,
                 track_name,
-            } => match lang {
-                ZhCn => format!(
-                    "「{pack_name}」还没下载。点右边的「下载」，装好之后我会自动把它换到「{track_name}」上。"
-                ),
-                EnUs => format!(
-                    "“{pack_name}” isn't downloaded yet. Tap “Download” on the right; once it's installed I'll swap it onto “{track_name}” automatically."
-                ),
-                FrFr => format!(
-                    "« {pack_name} » n'est pas encore téléchargé. Appuyez sur « Télécharger » à droite ; une fois installé, je le mettrai automatiquement sur « {track_name} »."
-                ),
-                EsEs => format!(
-                    "«{pack_name}» aún no está descargado. Pulsa «Descargar» a la derecha; una vez instalado, lo pondré automáticamente en «{track_name}»."
-                ),
-                PtBr => format!(
-                    "«{pack_name}» ainda não foi baixado. Toque em «Baixar» à direita; depois de instalado, vou colocá-lo automaticamente em «{track_name}»."
-                ),
-                JaJp => format!(
-                    "「{pack_name}」はまだダウンロードされていません。右の「ダウンロード」を押してください。インストールが終わったら、自動で「{track_name}」に差し替えます。"
-                ),
-                KoKr => format!(
-                    "“{pack_name}”이(가) 아직 다운로드되지 않았습니다. 오른쪽의 “다운로드”를 누르세요. 설치가 끝나면 자동으로 “{track_name}”에 바꿔 놓겠습니다."
-                ),
-                RuRu => format!(
-                    "«{pack_name}» ещё не загружен. Нажмите «Скачать» справа; после установки я автоматически поставлю его на «{track_name}»."
-                ),
-                DeDe => format!(
-                    "„{pack_name}“ ist noch nicht heruntergeladen. Tippen Sie rechts auf „Herunterladen“; sobald es installiert ist, setze ich es automatisch auf „{track_name}“ ein."
-                ),
-            },
-            Self::OriginalPack { name, track_name } => match lang {
-                ZhCn => format!(
-                    "这是工程原本用的「{name}」。点右边的「下载」，装好之后我会自动把它换回「{track_name}」。"
-                ),
-                EnUs => format!(
-                    "This is the original “{name}” the project used. Tap “Download” on the right; once it's installed I'll swap it back onto “{track_name}” automatically."
-                ),
-                FrFr => format!(
-                    "C'est le « {name} » d'origine utilisé par le projet. Appuyez sur « Télécharger » à droite ; une fois installé, je le remettrai automatiquement sur « {track_name} »."
-                ),
-                EsEs => format!(
-                    "Este es el «{name}» original que usaba el proyecto. Pulsa «Descargar» a la derecha; una vez instalado, lo volveré a poner automáticamente en «{track_name}»."
-                ),
-                PtBr => format!(
-                    "Este é o «{name}» original usado pelo projeto. Toque em «Baixar» à direita; depois de instalado, vou colocá-lo de volta automaticamente em «{track_name}»."
-                ),
-                JaJp => format!(
-                    "これはプロジェクトがもともと使っていた「{name}」です。右の「ダウンロード」を押してください。インストールが終わったら、自動で「{track_name}」に戻します。"
-                ),
-                KoKr => format!(
-                    "이것은 프로젝트가 원래 사용하던 “{name}”입니다. 오른쪽의 “다운로드”를 누르세요. 설치가 끝나면 자동으로 “{track_name}”에 다시 바꿔 놓겠습니다."
-                ),
-                RuRu => format!(
-                    "Это исходный «{name}», который использовал проект. Нажмите «Скачать» справа; после установки я автоматически верну его на «{track_name}»."
-                ),
-                DeDe => format!(
-                    "Das ist das ursprüngliche „{name}“, das das Projekt verwendet hat. Tippen Sie rechts auf „Herunterladen“; sobald es installiert ist, setze ich es automatisch wieder auf „{track_name}“ ein."
-                ),
-            },
+            } => {
+                crate::l9!(lang; format!( "「{pack_name}」还没下载。点右边的「下载」，装好之后我会自动把它换到「{track_name}」上。" ); format!( "“{pack_name}” isn't downloaded yet. Tap “Download” on the right; once it's installed I'll swap it onto “{track_name}” automatically." ); format!( "« {pack_name} » n'est pas encore téléchargé. Appuyez sur « Télécharger » à droite ; une fois installé, je le mettrai automatiquement sur « {track_name} »." ); format!( "«{pack_name}» aún no está descargado. Pulsa «Descargar» a la derecha; una vez instalado, lo pondré automáticamente en «{track_name}»." ); format!( "«{pack_name}» ainda não foi baixado. Toque em «Baixar» à direita; depois de instalado, vou colocá-lo automaticamente em «{track_name}»." ); format!( "「{pack_name}」はまだダウンロードされていません。右の「ダウンロード」を押してください。インストールが終わったら、自動で「{track_name}」に差し替えます。" ); format!( "“{pack_name}”이(가) 아직 다운로드되지 않았습니다. 오른쪽의 “다운로드”를 누르세요. 설치가 끝나면 자동으로 “{track_name}”에 바꿔 놓겠습니다." ); format!( "«{pack_name}» ещё не загружен. Нажмите «Скачать» справа; после установки я автоматически поставлю его на «{track_name}»." ); format!( "„{pack_name}“ ist noch nicht heruntergeladen. Tippen Sie rechts auf „Herunterladen“; sobald es installiert ist, setze ich es automatisch auf „{track_name}“ ein." ))
+            }
+            Self::OriginalPack { name, track_name } => {
+                crate::l9!(lang; format!( "这是工程原本用的「{name}」。点右边的「下载」，装好之后我会自动把它换回「{track_name}」。" ); format!( "This is the original “{name}” the project used. Tap “Download” on the right; once it's installed I'll swap it back onto “{track_name}” automatically." ); format!( "C'est le « {name} » d'origine utilisé par le projet. Appuyez sur « Télécharger » à droite ; une fois installé, je le remettrai automatiquement sur « {track_name} »." ); format!( "Este es el «{name}» original que usaba el proyecto. Pulsa «Descargar» a la derecha; una vez instalado, lo volveré a poner automáticamente en «{track_name}»." ); format!( "Este é o «{name}» original usado pelo projeto. Toque em «Baixar» à direita; depois de instalado, vou colocá-lo de volta automaticamente em «{track_name}»." ); format!( "これはプロジェクトがもともと使っていた「{name}」です。右の「ダウンロード」を押してください。インストールが終わったら、自動で「{track_name}」に戻します。" ); format!( "이것은 프로젝트가 원래 사용하던 “{name}”입니다. 오른쪽의 “다운로드”를 누르세요. 설치가 끝나면 자동으로 “{track_name}”에 다시 바꿔 놓겠습니다." ); format!( "Это исходный «{name}», который использовал проект. Нажмите «Скачать» справа; после установки я автоматически верну его на «{track_name}»." ); format!( "Das ist das ursprüngliche „{name}“, das das Projekt verwendet hat. Tippen Sie rechts auf „Herunterladen“; sobald es installiert ist, setze ich es automatisch wieder auf „{track_name}“ ein." ))
+            }
         }
     }
 }
@@ -24754,100 +24225,18 @@ impl MissingSoundsNotice {
                         .to_string()
                 }
             },
-            Self::NoUsableSfz { name } => match lang {
-                ZhCn => format!(
-                    "「{name}」装好了，但这个音源包里没找到能直接用的 .sfz。请在混音台给这条轨手动指定音源。"
-                ),
-                EnUs => format!(
-                    "“{name}” is installed, but no directly usable .sfz was found in this sound pack. Please assign a sound to this track manually in the mixer."
-                ),
-                FrFr => format!(
-                    "« {name} » est installé, mais aucun .sfz directement utilisable n'a été trouvé dans ce pack. Veuillez assigner manuellement un son à cette piste dans la console de mixage."
-                ),
-                EsEs => format!(
-                    "«{name}» está instalado, pero no se encontró ningún .sfz utilizable directamente en este paquete. Asigna manualmente un sonido a esta pista en la mesa de mezclas."
-                ),
-                PtBr => format!(
-                    "«{name}» está instalado, mas nenhum .sfz utilizável diretamente foi encontrado neste pacote. Atribua manualmente um som a esta faixa no mixer."
-                ),
-                JaJp => format!(
-                    "「{name}」はインストール済みですが、この音源パック内に直接使える .sfz が見つかりませんでした。ミキサーでこのトラックに音源を手動で指定してください。"
-                ),
-                KoKr => format!(
-                    "“{name}”이(가) 설치되었지만, 이 사운드 팩에서 바로 사용할 수 있는 .sfz를 찾지 못했습니다. 믹서에서 이 트랙에 음원을 직접 지정해 주세요."
-                ),
-                RuRu => format!(
-                    "«{name}» установлен, но в этом звуковом пакете не нашлось напрямую пригодного .sfz. Назначьте звук этой дорожке вручную в микшере."
-                ),
-                DeDe => format!(
-                    "„{name}“ ist installiert, aber in diesem Sound-Paket wurde keine direkt verwendbare .sfz gefunden. Bitte weisen Sie dieser Spur manuell einen Sound im Mischpult zu."
-                ),
-            },
+            Self::NoUsableSfz { name } => crate::l9!(lang; format!( "「{name}」装好了，但这个音源包里没找到能直接用的 .sfz。请在混音台给这条轨手动指定音源。" ); format!( "“{name}” is installed, but no directly usable .sfz was found in this sound pack. Please assign a sound to this track manually in the mixer." ); format!( "« {name} » est installé, mais aucun .sfz directement utilisable n'a été trouvé dans ce pack. Veuillez assigner manuellement un son à cette piste dans la console de mixage." ); format!( "«{name}» está instalado, pero no se encontró ningún .sfz utilizable directamente en este paquete. Asigna manualmente un sonido a esta pista en la mesa de mezclas." ); format!( "«{name}» está instalado, mas nenhum .sfz utilizável diretamente foi encontrado neste pacote. Atribua manualmente um som a esta faixa no mixer." ); format!( "「{name}」はインストール済みですが、この音源パック内に直接使える .sfz が見つかりませんでした。ミキサーでこのトラックに音源を手動で指定してください。" ); format!( "“{name}”이(가) 설치되었지만, 이 사운드 팩에서 바로 사용할 수 있는 .sfz를 찾지 못했습니다. 믹서에서 이 트랙에 음원을 직접 지정해 주세요." ); format!( "«{name}» установлен, но в этом звуковом пакете не нашлось напрямую пригодного .sfz. Назначьте звук этой дорожке вручную в микшере." ); format!( "„{name}“ ist installiert, aber in diesem Sound-Paket wurde keine direkt verwendbare .sfz gefunden. Bitte weisen Sie dieser Spur manuell einen Sound im Mischpult zu." )),
             Self::Swapped { swapped } => {
                 let separator = match lang {
                     ZhCn | JaJp => "、",
                     _ => ", ",
                 };
                 let joined = swapped.join(separator);
-                match lang {
-                    ZhCn => format!("装好了，已自动换上：{joined}。按播放就有声音了。"),
-                    EnUs => format!(
-                        "Installed and swapped in automatically: {joined}. Press play and you'll hear them."
-                    ),
-                    FrFr => format!(
-                        "Installé et remplacé automatiquement : {joined}. Appuyez sur lecture et vous les entendrez."
-                    ),
-                    EsEs => format!(
-                        "Instalado y cambiado automáticamente: {joined}. Pulsa reproducir y ya se oirán."
-                    ),
-                    PtBr => format!(
-                        "Instalado e trocado automaticamente: {joined}. Pressione reproduzir e você já os ouvirá."
-                    ),
-                    JaJp => format!("インストール済み、自動で差し替えました：{joined}。再生すれば音が鳴ります。"),
-                    KoKr => format!("설치되어 자동으로 교체되었습니다: {joined}. 재생하면 소리가 납니다."),
-                    RuRu => format!(
-                        "Установлено и автоматически заменено: {joined}. Нажмите воспроизведение — звук уже будет."
-                    ),
-                    DeDe => format!(
-                        "Installiert und automatisch ausgetauscht: {joined}. Drücken Sie Wiedergabe und Sie hören sie."
-                    ),
-                }
+                crate::l9!(lang; format!("装好了，已自动换上：{joined}。按播放就有声音了。"); format!( "Installed and swapped in automatically: {joined}. Press play and you'll hear them." ); format!( "Installé et remplacé automatiquement : {joined}. Appuyez sur lecture et vous les entendrez." ); format!( "Instalado y cambiado automáticamente: {joined}. Pulsa reproducir y ya se oirán." ); format!( "Instalado e trocado automaticamente: {joined}. Pressione reproduzir e você já os ouvirá." ); format!("インストール済み、自動で差し替えました：{joined}。再生すれば音が鳴ります。"); format!("설치되어 자동으로 교체되었습니다: {joined}. 재생하면 소리가 납니다."); format!( "Установлено и автоматически заменено: {joined}. Нажмите воспроизведение — звук уже будет." ); format!( "Installiert und automatisch ausgetauscht: {joined}. Drücken Sie Wiedergabe und Sie hören sie." ))
             }
-            Self::SwappedOne { name } => match lang {
-                ZhCn => format!("已换上「{name}」，这条轨现在按播放就有声音了。"),
-                EnUs => format!("“{name}” is now on this track; press play and you'll hear it."),
-                FrFr => format!(
-                    "« {name} » est maintenant sur cette piste ; appuyez sur lecture et vous l'entendrez."
-                ),
-                EsEs => format!("«{name}» ya está en esta pista; pulsa reproducir y ya se oirá."),
-                PtBr => format!("«{name}» já está nesta faixa; pressione reproduzir e você já o ouvirá."),
-                JaJp => format!("「{name}」に差し替えました。このトラックは今すぐ再生すれば音が鳴ります。"),
-                KoKr => format!("“{name}”으로 교체되었습니다. 이 트랙은 지금 재생하면 소리가 납니다."),
-                RuRu => format!("«{name}» поставлен на эту дорожку; нажмите воспроизведение — звук уже будет."),
-                DeDe => format!("„{name}“ ist jetzt auf dieser Spur; drücken Sie Wiedergabe und Sie hören ihn."),
-            },
-            Self::ReasonsCopied { count } => match lang {
-                ZhCn => format!("已复制 {count} 条缺样本原因（含路径、理由和读取器原文）。"),
-                EnUs => format!("Copied {count} missing-sample reason(s), including path, reason and reader detail."),
-                FrFr => format!("{count} raison(s) de sample manquant copiée(s), avec chemin, raison et détail du lecteur."),
-                EsEs => format!("Se copiaron {count} motivo(s) de muestra faltante, con ruta, motivo y detalle del lector."),
-                PtBr => format!("{count} motivo(s) de sample ausente copiado(s), com caminho, motivo e detalhe do leitor."),
-                JaJp => format!("欠落サンプルの理由 {count} 件をコピーしました（パス・理由・リーダー原文を含む）。"),
-                KoKr => format!("누락 샘플 이유 {count}건을 복사했습니다(경로·이유·리더 원문 포함)."),
-                RuRu => format!("Скопировано причин отсутствующих сэмплов: {count} (путь, причина и текст читателя)."),
-                DeDe => format!("{count} Begründung(en) für fehlende Samples kopiert (Pfad, Grund und Reader-Text)."),
-            },
-            Self::ReasonsCopyFailed { reason } => match lang {
-                ZhCn => format!("复制原因失败：{reason}。可重试，或手动选中行内文本复制。"),
-                EnUs => format!("Couldn't copy the reasons: {reason}. Try again, or select the row text and copy it manually."),
-                FrFr => format!("Échec de la copie des raisons : {reason}. Réessayez ou sélectionnez le texte de la ligne pour le copier."),
-                EsEs => format!("No se pudieron copiar los motivos: {reason}. Reintenta o selecciona el texto de la fila para copiarlo."),
-                PtBr => format!("Falha ao copiar os motivos: {reason}. Tente de novo ou selecione o texto da linha para copiar."),
-                JaJp => format!("理由のコピーに失敗しました：{reason}。再試行するか、行内のテキストを選択してコピーしてください。"),
-                KoKr => format!("이유 복사 실패: {reason}. 다시 시도하거나 행의 텍스트를 선택해 복사하세요."),
-                RuRu => format!("Не удалось скопировать причины: {reason}. Повторите попытку или выделите текст строки и скопируйте вручную."),
-                DeDe => format!("Begründungen konnten nicht kopiert werden: {reason}. Erneut versuchen oder den Zeilentext markieren und manuell kopieren."),
-            },
+            Self::SwappedOne { name } => crate::l9!(lang; format!("已换上「{name}」，这条轨现在按播放就有声音了。"); format!("“{name}” is now on this track; press play and you'll hear it."); format!( "« {name} » est maintenant sur cette piste ; appuyez sur lecture et vous l'entendrez." ); format!("«{name}» ya está en esta pista; pulsa reproducir y ya se oirá."); format!("«{name}» já está nesta faixa; pressione reproduzir e você já o ouvirá."); format!("「{name}」に差し替えました。このトラックは今すぐ再生すれば音が鳴ります。"); format!("“{name}”으로 교체되었습니다. 이 트랙은 지금 재생하면 소리가 납니다."); format!("«{name}» поставлен на эту дорожку; нажмите воспроизведение — звук уже будет."); format!("„{name}“ ist jetzt auf dieser Spur; drücken Sie Wiedergabe und Sie hören ihn.")),
+            Self::ReasonsCopied { count } => crate::l9!(lang; format!("已复制 {count} 条缺样本原因（含路径、理由和读取器原文）。"); format!("Copied {count} missing-sample reason(s), including path, reason and reader detail."); format!("{count} raison(s) de sample manquant copiée(s), avec chemin, raison et détail du lecteur."); format!("Se copiaron {count} motivo(s) de muestra faltante, con ruta, motivo y detalle del lector."); format!("{count} motivo(s) de sample ausente copiado(s), com caminho, motivo e detalhe do leitor."); format!("欠落サンプルの理由 {count} 件をコピーしました（パス・理由・リーダー原文を含む）。"); format!("누락 샘플 이유 {count}건을 복사했습니다(경로·이유·리더 원문 포함)."); format!("Скопировано причин отсутствующих сэмплов: {count} (путь, причина и текст читателя)."); format!("{count} Begründung(en) für fehlende Samples kopiert (Pfad, Grund und Reader-Text).")),
+            Self::ReasonsCopyFailed { reason } => crate::l9!(lang; format!("复制原因失败：{reason}。可重试，或手动选中行内文本复制。"); format!("Couldn't copy the reasons: {reason}. Try again, or select the row text and copy it manually."); format!("Échec de la copie des raisons : {reason}. Réessayez ou sélectionnez le texte de la ligne pour le copier."); format!("No se pudieron copiar los motivos: {reason}. Reintenta o selecciona el texto de la fila para copiarlo."); format!("Falha ao copiar os motivos: {reason}. Tente de novo ou selecione o texto da linha para copiar."); format!("理由のコピーに失敗しました：{reason}。再試行するか、行内のテキストを選択してコピーしてください。"); format!("이유 복사 실패: {reason}. 다시 시도하거나 행의 텍스트를 선택해 복사하세요."); format!("Не удалось скопировать причины: {reason}. Повторите попытку или выделите текст строки и скопируйте вручную."); format!("Begründungen konnten nicht kopiert werden: {reason}. Erneut versuchen oder den Zeilentext markieren und manuell kopieren.")),
         }
     }
 }
@@ -38499,17 +37888,7 @@ pub const STATUS_SELECTION_EMPTY_EN: &str = "Selection: None";
 /// 空选区时「选区信息」格在 `lang` 下的文本（闭集：九个字面量）。
 fn status_selection_empty_for(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => STATUS_SELECTION_EMPTY,
-        EnUs => STATUS_SELECTION_EMPTY_EN,
-        FrFr => "Sélection : aucune",
-        EsEs => "Selección: ninguna",
-        PtBr => "Seleção: nenhuma",
-        JaJp => "選択なし",
-        KoKr => "선택 없음",
-        RuRu => "Выделение: нет",
-        DeDe => "Auswahl: keine",
-    }
+    crate::l9!(lang; STATUS_SELECTION_EMPTY; STATUS_SELECTION_EMPTY_EN; "Sélection : aucune"; "Selección: ninguna"; "Seleção: nenhuma"; "選択なし"; "선택 없음"; "Выделение: нет"; "Auswahl: keine")
 }
 
 /// 状态栏「音频配置」格在**没有输出设备**时的文本（T-FIX-2014002，审计 476 F1）。
@@ -38518,17 +37897,7 @@ pub const STATUS_DEVICE_SILENT: &str = "无音频输出设备 · 播放静音";
 /// 无声时「音频配置」格在 `lang` 下的文本（闭集：九个字面量）。
 fn status_device_silent_for(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => STATUS_DEVICE_SILENT,
-        EnUs => "No audio output · Playback silent",
-        FrFr => "Pas de sortie audio · Lecture muette",
-        EsEs => "Sin salida de audio · Sin sonido",
-        PtBr => "Sem saída de áudio · Sem som",
-        JaJp => "音声出力デバイスなし · 再生は無音",
-        KoKr => "오디오 출력 장치 없음 · 재생 무음",
-        RuRu => "Нет вывода звука · Без звука",
-        DeDe => "Kein Ausgabegerät · Wiedergabe stumm",
-    }
+    crate::l9!(lang; STATUS_DEVICE_SILENT; "No audio output · Playback silent"; "Pas de sortie audio · Lecture muette"; "Sin salida de audio · Sin sonido"; "Sem saída de áudio · Sem som"; "音声出力デバイスなし · 再生は無音"; "오디오 출력 장치 없음 · 재생 무음"; "Нет вывода звука · Без звука"; "Kein Ausgabegerät · Wiedergabe stumm")
 }
 
 /// 状态栏 device 格的文本（纯函数）：无声 ⇒ 九语无声文本；有设备 ⇒ 工程配置重标。
@@ -38549,17 +37918,7 @@ fn status_device_cell_text(
 /// 「选区信息」格的前缀（九语）：有选区时整串是 `{前缀} {起点} – {终点}`，
 fn status_selection_prefix_for(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => "选区",
-        EnUs => "Selection",
-        FrFr => "Sélection",
-        EsEs => "Selección",
-        PtBr => "Seleção",
-        JaJp => "選択",
-        KoKr => "선택",
-        RuRu => "Выделение",
-        DeDe => "Auswahl",
-    }
+    crate::l9!(lang => "选区"; "Selection"; "Sélection"; "Selección"; "Seleção"; "選択"; "선택"; "Выделение"; "Auswahl")
 }
 
 /// 有选区时「选区信息」格在 `lang` 下的整串：`{前缀} {起点时间码} – {终点时间码}`。
@@ -38620,17 +37979,7 @@ fn relabel_status_selection(current: &str, lang: crate::cli::Language) -> Option
 /// 「音频配置」格整串里**唯一**随语言变的段：`[UI-GRID-004]` 目标标签的后缀
 fn status_device_target_suffix_for(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    match lang {
-        ZhCn => " · 目标 120 FPS",
-        EnUs => " · Target 120 FPS",
-        FrFr => " · Cible 120 FPS",
-        EsEs => " · Objetivo 120 FPS",
-        PtBr => " · Alvo 120 FPS",
-        JaJp => " · 目標 120 FPS",
-        KoKr => " · 목표 120 FPS",
-        RuRu => " · Цель 120 FPS",
-        DeDe => " · Ziel 120 FPS",
-    }
+    crate::l9!(lang => " · 目标 120 FPS"; " · Target 120 FPS"; " · Cible 120 FPS"; " · Objetivo 120 FPS"; " · Alvo 120 FPS"; " · 目標 120 FPS"; " · 목표 120 FPS"; " · Цель 120 FPS"; " · Ziel 120 FPS")
 }
 
 /// 已显示（或待写）的「音频配置」格整串 → `lang` 下的整串（语言切换时重标用，
@@ -39261,27 +38610,7 @@ pub fn midi_entry_feedback(
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let created = plan.created_track;
-    match lang {
-        ZhCn => if created {
-            "已新建 MIDI 轨与片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。"
-        } else {
-            "已新建 MIDI 片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。"
-        }
-        .to_owned(),
-        EnUs => if created {
-            "Created a MIDI track and clip, opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard."
-        } else {
-            "Created a MIDI clip and opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard."
-        }
-        .to_owned(),
-        FrFr => "Clip MIDI prêt, piano roll ouvert : sans appareil MIDI, dessinez au crayon ou saisissez au clavier.".to_owned(),
-        EsEs => "Clip MIDI listo, piano roll abierto: sin dispositivo MIDI, dibuje con el lápiz o introduzca notas con el teclado.".to_owned(),
-        PtBr => "Clip MIDI pronto, piano roll aberto: sem dispositivo MIDI, desenhe com o lápis ou digite pelo teclado.".to_owned(),
-        JaJp => "MIDIクリップを作成しピアノロールを開きました：MIDI機器がない場合は鉛筆で描画するかパソコンのキーボードで入力できます。".to_owned(),
-        KoKr => "MIDI 클립을 만들고 피아노 롤을 열었습니다. MIDI 장치가 없으면 연필로 그리거나 컴퓨터 키보드로 입력할 수 있습니다.".to_owned(),
-        RuRu => "MIDI-клип создан, фортепианный ролл открыт: без MIDI-устройства рисуйте карандашом или вводите с клавиатуры.".to_owned(),
-        DeDe => "MIDI-Clip erstellt, Piano Roll geöffnet: ohne MIDI-Gerät mit dem Stift zeichnen oder über die Tastatur eingeben.".to_owned(),
-    }
+    crate::l9!(lang; if created { "已新建 MIDI 轨与片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。" } else { "已新建 MIDI 片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。" } .to_owned(); if created { "Created a MIDI track and clip, opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard." } else { "Created a MIDI clip and opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard." } .to_owned(); "Clip MIDI prêt, piano roll ouvert : sans appareil MIDI, dessinez au crayon ou saisissez au clavier.".to_owned(); "Clip MIDI listo, piano roll abierto: sin dispositivo MIDI, dibuje con el lápiz o introduzca notas con el teclado.".to_owned(); "Clip MIDI pronto, piano roll aberto: sem dispositivo MIDI, desenhe com o lápis ou digite pelo teclado.".to_owned(); "MIDIクリップを作成しピアノロールを開きました：MIDI機器がない場合は鉛筆で描画するかパソコンのキーボードで入力できます。".to_owned(); "MIDI 클립을 만들고 피아노 롤을 열었습니다. MIDI 장치가 없으면 연필로 그리거나 컴퓨터 키보드로 입력할 수 있습니다.".to_owned(); "MIDI-клип создан, фортепианный ролл открыт: без MIDI-устройства рисуйте карандашом или вводите с клавиатуры.".to_owned(); "MIDI-Clip erstellt, Piano Roll geöffnet: ohne MIDI-Gerät mit dem Stift zeichnen oder über die Tastatur eingeben.".to_owned())
 }
 
 /// T-FIX-913：键盘微移选区被模型拒绝的主文案（九语闭集）。
@@ -43965,72 +43294,9 @@ fn missing_row_hint_in(
         };
     }
     if installed == 0 {
-        return match lang {
-            ZhCn => format!("认作「{kind}」。同类音源本机还没装，选一件下载后就能立刻换上。"),
-            EnUs => format!(
-                "Recognized as “{kind}”. No similar sound is installed yet; pick one to download and it will be swapped in immediately."
-            ),
-            FrFr => format!(
-                "Reconnu comme « {kind} ». Aucun son similaire n'est encore installé ; choisissez-en un à télécharger et il sera remplacé immédiatement."
-            ),
-            EsEs => format!(
-                "Reconocido como «{kind}». Aún no hay ningún sonido similar instalado; elige uno para descargar y se cambiará al instante."
-            ),
-            PtBr => format!(
-                "Reconhecido como «{kind}». Ainda não há nenhum som semelhante instalado; escolha um para baixar e ele será trocado na hora."
-            ),
-            JaJp => format!(
-                "「{kind}」と認識しました。同類の音源はまだインストールされていません。ダウンロードするものを選ぶと、すぐに差し替えられます。"
-            ),
-            KoKr => format!(
-                "“{kind}”으로 인식했습니다. 비슷한 음원이 아직 설치되어 있지 않습니다. 다운로드할 항목을 고르면 바로 교체됩니다."
-            ),
-            RuRu => format!(
-                "Определено как «{kind}». Похожий звук ещё не установлен; выберите звук для загрузки, и он сразу будет заменён."
-            ),
-            DeDe => format!(
-                "Erkannt als „{kind}“. Ein ähnlicher Sound ist noch nicht installiert; wählen Sie einen zum Herunterladen aus, und er wird sofort ausgetauscht."
-            ),
-        };
+        return crate::l9!(lang; format!("认作「{kind}」。同类音源本机还没装，选一件下载后就能立刻换上。"); format!( "Recognized as “{kind}”. No similar sound is installed yet; pick one to download and it will be swapped in immediately." ); format!( "Reconnu comme « {kind} ». Aucun son similaire n'est encore installé ; choisissez-en un à télécharger et il sera remplacé immédiatement." ); format!( "Reconocido como «{kind}». Aún no hay ningún sonido similar instalado; elige uno para descargar y se cambiará al instante." ); format!( "Reconhecido como «{kind}». Ainda não há nenhum som semelhante instalado; escolha um para baixar e ele será trocado na hora." ); format!( "「{kind}」と認識しました。同類の音源はまだインストールされていません。ダウンロードするものを選ぶと、すぐに差し替えられます。" ); format!( "“{kind}”으로 인식했습니다. 비슷한 음원이 아직 설치되어 있지 않습니다. 다운로드할 항목을 고르면 바로 교체됩니다." ); format!( "Определено как «{kind}». Похожий звук ещё не установлен; выберите звук для загрузки, и он сразу будет заменён." ); format!( "Erkannt als „{kind}“. Ein ähnlicher Sound ist noch nicht installiert; wählen Sie einen zum Herunterladen aus, und er wird sofort ausgetauscht." ));
     }
-    match lang {
-        ZhCn => format!(
-            "认作「{kind}」。{} 件同类候选里有 {installed} 件都在这台机器上，点一下立刻换上。",
-            item.suggestions.len()
-        ),
-        EnUs => format!(
-            "Recognized as “{kind}”. {installed} of {} similar candidates are already on this machine; tap one to swap immediately.",
-            item.suggestions.len()
-        ),
-        FrFr => format!(
-            "Reconnu comme « {kind} ». {installed} des {} candidats similaires sont déjà sur cette machine ; cliquez pour remplacer immédiatement.",
-            item.suggestions.len()
-        ),
-        EsEs => format!(
-            "Reconocido como «{kind}». {installed} de {} candidatos similares ya están en esta máquina; pulsa uno para cambiar al instante.",
-            item.suggestions.len()
-        ),
-        PtBr => format!(
-            "Reconhecido como «{kind}». {installed} de {} candidatos semelhantes já estão nesta máquina; toque em um para trocar na hora.",
-            item.suggestions.len()
-        ),
-        JaJp => format!(
-            "「{kind}」と認識しました。同類候補 {} 件のうち {installed} 件がこのマシンにあります。選ぶとすぐに差し替えます。",
-            item.suggestions.len()
-        ),
-        KoKr => format!(
-            "“{kind}”으로 인식했습니다. 비슷한 후보 {}개 중 {installed}개가 이 컴퓨터에 있습니다. 하나를 선택하면 바로 교체됩니다.",
-            item.suggestions.len()
-        ),
-        RuRu => format!(
-            "Определено как «{kind}». {installed} из {} похожих кандидатов уже на этом компьютере; нажмите, чтобы сразу заменить.",
-            item.suggestions.len()
-        ),
-        DeDe => format!(
-            "Erkannt als „{kind}“. {installed} von {} ähnlichen Kandidaten sind bereits auf diesem Rechner; tippen Sie einen an, um sofort zu tauschen.",
-            item.suggestions.len()
-        ),
-    }
+    crate::l9!(lang; format!( "认作「{kind}」。{} 件同类候选里有 {installed} 件都在这台机器上，点一下立刻换上。", item.suggestions.len() ); format!( "Recognized as “{kind}”. {installed} of {} similar candidates are already on this machine; tap one to swap immediately.", item.suggestions.len() ); format!( "Reconnu comme « {kind} ». {installed} des {} candidats similaires sont déjà sur cette machine ; cliquez pour remplacer immédiatement.", item.suggestions.len() ); format!( "Reconocido como «{kind}». {installed} de {} candidatos similares ya están en esta máquina; pulsa uno para cambiar al instante.", item.suggestions.len() ); format!( "Reconhecido como «{kind}». {installed} de {} candidatos semelhantes já estão nesta máquina; toque em um para trocar na hora.", item.suggestions.len() ); format!( "「{kind}」と認識しました。同類候補 {} 件のうち {installed} 件がこのマシンにあります。選ぶとすぐに差し替えます。", item.suggestions.len() ); format!( "“{kind}”으로 인식했습니다. 비슷한 후보 {}개 중 {installed}개가 이 컴퓨터에 있습니다. 하나를 선택하면 바로 교체됩니다.", item.suggestions.len() ); format!( "Определено как «{kind}». {installed} из {} похожих кандидатов уже на этом компьютере; нажмите, чтобы сразу заменить.", item.suggestions.len() ); format!( "Erkannt als „{kind}“. {installed} von {} ähnlichen Kandidaten sind bereits auf diesem Rechner; tippen Sie einen an, um sofort zu tauschen.", item.suggestions.len() ))
 }
 
 /// 救援面板摘要（空表 / 全部已装 / 部分可换 / 无同类 / 只能去音源管理）。
