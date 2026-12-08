@@ -5591,6 +5591,21 @@ impl ViewState {
         Self::from_project_with_zoom(project, DEFAULT_TICKS_PER_PIXEL)
     }
 
+    /// 仅投影自动化泳道列表（不构造音符/片段/波形/EQ/路由/场景等整工程视图态）。
+    pub fn project_automation_lanes_with_folded(
+        project: &YebanProjectV1,
+        folded: &HashSet<String>,
+    ) -> Result<Vec<crate::automation::AutomationLaneView>, BridgeError> {
+        let rows = track_rows_with_layout(project, &TrackHeightLayout::default());
+        crate::automation::project_lanes_with_rows_folded(
+            project,
+            &rows,
+            DEFAULT_TICKS_PER_PIXEL,
+            crate::automation::AUTOMATION_CURSOR_TICK,
+            folded,
+        )
+    }
+
     /// 投影一个工程并按 `folded`（元素 ID 集）折叠指定自动化泳道（T-FIX-2014247）。
     pub fn from_project_with_folded(
         project: &YebanProjectV1,
@@ -5710,6 +5725,7 @@ impl ViewState {
         let rows = track_rows_with_layout(project, layout);
 
         let mut tracks: Vec<TrackView> = Vec::with_capacity(project.tracks.len());
+        let mut track_entities: Vec<EntityId> = Vec::with_capacity(project.tracks.len());
         let mut master: Option<TrackView> = None;
         let mut clips: Vec<ClipView> = Vec::new();
         let parent_has_children: HashSet<EntityId> = project
@@ -5745,6 +5761,7 @@ impl ViewState {
                 )?);
             }
             let bus_name = resolve_track_bus_name(project, track, false);
+            track_entities.push(id);
             tracks.push(track_view(
                 project,
                 track,
@@ -5766,30 +5783,14 @@ impl ViewState {
         }
 
         let mut scenes = Vec::with_capacity(project.scenes.len());
-        for (index, scene) in project.scenes.values().enumerate() {
+        let mut scene_entities = Vec::with_capacity(project.scenes.len());
+        for (index, (&scene_id, scene)) in project.scenes.iter().enumerate() {
+            scene_entities.push(scene_id);
             scenes.push(scene_view(scene, index));
         }
 
         let scene_count = scenes.len();
         let track_count = tracks.len();
-        let track_entities: Vec<EntityId> = tracks
-            .iter()
-            .map(|track| {
-                track
-                    .id
-                    .parse()
-                    .expect("TrackView 的身份来自 EntityId 的规范文本")
-            })
-            .collect();
-        let scene_entities: Vec<EntityId> = scenes
-            .iter()
-            .map(|scene| {
-                scene
-                    .id
-                    .parse()
-                    .expect("SceneView 的身份来自 EntityId 的规范文本")
-            })
-            .collect();
         let mut session_slots = Vec::with_capacity(track_count.saturating_mul(scene_count));
         for (track_index, (track, &track_entity)) in
             tracks.iter().zip(track_entities.iter()).enumerate()
@@ -5968,7 +5969,12 @@ impl ViewState {
         }
 
         let mut note_x_order: Vec<u32> = (0..notes.len() as u32).collect();
-        note_x_order.sort_by(|a, b| notes[*a as usize].x.total_cmp(&notes[*b as usize].x));
+        note_x_order.sort_unstable_by(|a, b| {
+            notes[*a as usize]
+                .x
+                .total_cmp(&notes[*b as usize].x)
+                .then_with(|| a.cmp(b))
+        });
         let block_count = note_x_order.len().div_ceil(NOTE_BLOCK_SIZE);
         let mut note_block_max_right = Vec::with_capacity(block_count);
         let mut note_block_prefix_max = Vec::with_capacity(block_count);

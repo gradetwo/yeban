@@ -3006,19 +3006,15 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
-                let view = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                )
-                .ok()?;
-                let (lane_idx, local_y, height_px) = automation_lane_at(&view, click_y)?;
+                let (lane_idx, local_y, height_px, _) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)?;
                 Some(crate::bridge::automation_lane_click_ops(
                     project,
                     lane_idx,
                     click_x,
                     local_y,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                     height_px,
                     snap_ticks,
                 ))
@@ -3089,19 +3085,15 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(Some(ops)) = port.with_project(|project| {
-                let view = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                )
-                .ok()?;
-                let (lane_idx, local_y, height_px) = automation_lane_at(&view, click_y)?;
+                let (lane_idx, local_y, height_px, _) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)?;
                 Some(crate::bridge::automation_lane_add_point_ops(
                     project,
                     lane_idx,
                     click_x,
                     local_y,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                     height_px,
                     snap_ticks,
                 ))
@@ -3127,11 +3119,35 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
 }
 
 /// 由内容帧 y 找到所在泳道，返回 `(泳道序号, 带内局部 y, 带高)`。
-fn automation_lane_at(view: &crate::bridge::ViewState, y: f32) -> Option<(usize, f32, f32)> {
-    for (idx, lane) in view.automation_lanes.iter().enumerate() {
+fn automation_lane_at_ui_or_project(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    y: f32,
+) -> Option<(usize, f32, f32, f32)> {
+    use slint::Model as _;
+    let tops = ui.get_automation_lane_band_ys();
+    let heights = ui.get_automation_lane_band_heights();
+    let count = tops.row_count().min(heights.row_count());
+    if count > 0 {
+        for idx in 0..count {
+            let band_y = tops.row_data(idx)?;
+            let height = heights.row_data(idx)?;
+            let top = band_y - 42.0;
+            if y >= top && y < top + height {
+                return Some((idx, y - top, height, top));
+            }
+        }
+        return None;
+    }
+    let lanes = crate::bridge::ViewState::project_automation_lanes_with_folded(
+        project,
+        &automation_folded_element_ids(ui),
+    )
+    .ok()?;
+    for (idx, lane) in lanes.iter().enumerate() {
         let top = lane.band_y - 42.0;
         if y >= top && y < top + lane.band_height {
-            return Some((idx, y - top, lane.band_height));
+            return Some((idx, y - top, lane.band_height, top));
         }
     }
     None
@@ -3154,14 +3170,9 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
-                        project,
-                        &automation_folded_element_ids(&ui),
-                    ),
-                    false
-                );
-                let Some((lane_idx, local_y, height)) = automation_lane_at(&view, y) else {
+                let Some((lane_idx, local_y, height, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, y)
+                else {
                     return false;
                 };
                 crate::bridge::automation_lane_drag_hit(
@@ -3170,7 +3181,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     x,
                     local_y,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                     height,
                     snap_ticks,
                 )
@@ -3190,22 +3201,16 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(ops) = port
                 .with_project(|project| {
-                    let view = ok_or_return!(
-                        crate::bridge::ViewState::from_project_with_folded(
-                            project,
-                            &automation_folded_element_ids(&ui),
-                        ),
-                        None
-                    );
-                    let (lane_idx, grab_local_y, height) = automation_lane_at(&view, grab_y)?;
-                    let drop_local_y = drop_y - (view.automation_lanes[lane_idx].band_y - 42.0);
+                    let (lane_idx, grab_local_y, height, lane_top) =
+                        automation_lane_at_ui_or_project(&ui, project, grab_y)?;
+                    let drop_local_y = drop_y - lane_top;
                     Some(crate::bridge::automation_lane_drag_ops(
                         project,
                         lane_idx,
                         (grab_x, grab_local_y),
                         (drop_x, drop_local_y),
                         scroll_x,
-                        view.ticks_per_pixel,
+                        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                         height,
                         snap_ticks,
                     ))
@@ -3248,14 +3253,9 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
-                        project,
-                        &automation_folded_element_ids(&ui),
-                    ),
-                    Err(None)
-                );
-                let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
+                let Some((lane_idx, _, _, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)
+                else {
                     return Err(Some("自动化曲线切换：点击不在泳道带内"));
                 };
                 Ok(crate::bridge::cycle_automation_curve_ops(
@@ -3263,7 +3263,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                 ))
             }) else {
                 return;
@@ -3316,15 +3316,15 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 return;
             };
             let Some(planned) = port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
+                let lanes = ok_or_return!(
+                    crate::bridge::ViewState::project_automation_lanes_with_folded(
                         project,
                         &automation_folded_element_ids(&ui),
                     ),
                     Err("自动化写入模式：工程投影失败")
                 );
                 let lane = some_or_return!(
-                    view.automation_lanes.get(lane_index),
+                    lanes.get(lane_index),
                     Err("自动化写入模式：泳道不在当前投影里")
                 );
                 let ops = crate::bridge::cycle_automation_write_mode_ops(project, &lane.target);
@@ -3401,14 +3401,9 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let view = ok_or_return!(
-                    crate::bridge::ViewState::from_project_with_folded(
-                        project,
-                        &automation_folded_element_ids(&ui),
-                    ),
-                    Err(None)
-                );
-                let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
+                let Some((lane_idx, _, _, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)
+                else {
                     return Err(Some("自动化点删除：点击不在泳道带内"));
                 };
                 Ok(crate::bridge::delete_automation_point_ops(
@@ -3416,7 +3411,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    view.ticks_per_pixel,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                 ))
             }) else {
                 return;
