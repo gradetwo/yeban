@@ -455,9 +455,7 @@ fn single_alternative_dir(bundle: &Path) -> Result<String, String> {
         for entry in entries.flatten() {
             let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
             let name = entry.file_name();
-            let Some(name) = name.to_str() else {
-                continue;
-            };
+            let name = some_or_continue!(name.to_str());
             if is_dir && name.len() == 3 && name.bytes().all(|byte| byte.is_ascii_digit()) {
                 found.push(name.to_owned());
             }
@@ -1174,9 +1172,7 @@ fn decode_tempo_meter_maps(
         if record.tag != crate::logic::LOGIC_SEQUENCE_TAG {
             continue;
         }
-        let Some(marker) = record.payload.get(..4) else {
-            continue;
-        };
+        let marker = some_or_continue!(record.payload.get(..4));
         let marker = u32::from_le_bytes([marker[0], marker[1], marker[2], marker[3]]);
         if marker == crate::logic::LOGIC_TEMPO_MARKER {
             decode_tempo_record(
