@@ -122,24 +122,18 @@ pub fn plan_set_macro_mappings(
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
     if macro_index >= track.macros.len() {
-        return Err(Fault::index_out_of_bounds(
-            format!(
+        return Err(fault_json!(index_out_of_bounds, format!(
                 "宏下标 {macro_index} 越界: 音轨 {track_id} 只有 {} 个宏",
                 track.macros.len()
-            ),
-            serde_json::json!({
-                "trackId": track_id.to_canonical_string(),
+            ), "trackId": track_id.to_canonical_string(),
                 "macroIndex": macro_index,
-                "macroCount": track.macros.len(),
-            }),
-        ));
+                "macroCount": track.macros.len(),));
     }
     for mapping in &new_mappings {
         if !mapping.depth.is_finite() {
-            return Err(Fault::invalid_param(
-                format!("映射 depth 必须有限, 实际 {}", mapping.depth),
-                serde_json::json!({ "depth": mapping.depth }),
-            ));
+            return Err(
+                fault_json!(invalid_param, format!("映射 depth 必须有限, 实际 {}", mapping.depth), "depth": mapping.depth),
+            );
         }
         // T-FIX-254：前置对账映射目标，拒绝悬空目标（track / 路由边 / 设备槽+参数 /
         // 宏下标不存在）。与自动化泳道同口径，用唯一的存在性入口 validate_against，
@@ -222,14 +216,11 @@ fn valid_macro_range(count: usize) -> String {
 
 impl MacroPlan {
     fn index_out_of_bounds(track_id: &EntityId, macro_index: usize, macro_count: usize) -> Fault {
-        Fault::index_out_of_bounds(
-            format!(
+        fault_json!(index_out_of_bounds, format!(
                 "宏下标 {macro_index} 越界: 音轨 {track_id} 只有 {macro_count} 个宏\
                  （合法下标 {}）",
                 valid_macro_range(macro_count)
-            ),
-            serde_json::json!({
-                "trackId": track_id.to_canonical_string(),
+            ), "trackId": track_id.to_canonical_string(),
                 "macroIndex": macro_index,
                 "macroCount": macro_count,
                 "validRange": if macro_count == 0 {
@@ -237,9 +228,7 @@ impl MacroPlan {
                 } else {
                     serde_json::json!({ "min": 0, "max": macro_count - 1 })
                 },
-                "hint": "`macroIndex` 取 0..=macroCount-1；每轨宏的条数见 `yeban_query_project` 该轨 `macros` 长度",
-            }),
-        )
+                "hint": "`macroIndex` 取 0..=macroCount-1；每轨宏的条数见 `yeban_query_project` 该轨 `macros` 长度",)
     }
 }
 
@@ -262,10 +251,9 @@ fn plan_inner(
         ));
     }
     if !value.is_finite() || !(0.0..=1.0).contains(&value) {
-        return Err(Fault::out_of_range(
-            format!("宏值必须在 0.0..=1.0 且有限, 实际 {value}"),
-            serde_json::json!({ "value": value }),
-        ));
+        return Err(
+            fault_json!(out_of_range, format!("宏值必须在 0.0..=1.0 且有限, 实际 {value}"), "value": value),
+        );
     }
 
     let macro_parameter = &track.macros[macro_index];
