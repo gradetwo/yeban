@@ -642,28 +642,6 @@ impl ShapingEq {
         let sample_rate = sanitise_sample_rate(sample_rate);
         // 逐块重算系数，是让四个扫频旋钮"无需系数平滑方案也能听出来"的原因：
         // 引擎已经在平滑参数本身，因此系数也就跟着平滑移动。
-        self.low.low_shelf(
-            sample_rate,
-            clamp_or(params.low_freq, 20.0, 1000.0, 200.0),
-            clamp_or(params.low_gain, -18.0, 18.0, 0.0),
-        );
-        self.mid.peaking(
-            sample_rate,
-            clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0),
-            clamp_or(params.mid_q, 0.3, 6.0, 0.9),
-            clamp_or(params.mid_gain, -18.0, 18.0, 0.0),
-        );
-        self.mid2.peaking(
-            sample_rate,
-            clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0),
-            clamp_or(params.mid2_q, 0.3, 6.0, 0.9),
-            clamp_or(params.mid2_gain, -18.0, 18.0, 0.0),
-        );
-        self.high.high_shelf(
-            sample_rate,
-            clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
-            clamp_or(params.high_gain, -18.0, 18.0, 0.0),
-        );
         // 入口守卫见模块文档"非有限输入样本"一节：四级 biquad 的 `v1`/`v2` 是递归
         // 状态，非有限样本必须在写进去之前归零。有限样本逐位不变（等价于既有的
         // 整段拷贝 ⇒ 平坦 EQ 仍然是逐位旁通）。
@@ -675,10 +653,45 @@ impl ShapingEq {
             *l = finite_or_zero(in_l[i]);
             *r = finite_or_zero(in_r[i]);
         }
-        self.low.process_in_place(out_l, out_r, frames);
-        self.mid.process_in_place(out_l, out_r, frames);
-        self.mid2.process_in_place(out_l, out_r, frames);
-        self.high.process_in_place(out_l, out_r, frames);
+        // 零增益且历史归零的频段逐位恒等：跳过 sincosf/powf 系数重算与双二阶遍历。
+        let low_gain = clamp_or(params.low_gain, -18.0, 18.0, 0.0);
+        if low_gain != 0.0 || !self.low.is_state_zero() {
+            self.low.low_shelf(
+                sample_rate,
+                clamp_or(params.low_freq, 20.0, 1000.0, 200.0),
+                low_gain,
+            );
+            self.low.process_in_place(out_l, out_r, frames);
+        }
+        let mid_gain = clamp_or(params.mid_gain, -18.0, 18.0, 0.0);
+        if mid_gain != 0.0 || !self.mid.is_state_zero() {
+            self.mid.peaking(
+                sample_rate,
+                clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0),
+                clamp_or(params.mid_q, 0.3, 6.0, 0.9),
+                mid_gain,
+            );
+            self.mid.process_in_place(out_l, out_r, frames);
+        }
+        let mid2_gain = clamp_or(params.mid2_gain, -18.0, 18.0, 0.0);
+        if mid2_gain != 0.0 || !self.mid2.is_state_zero() {
+            self.mid2.peaking(
+                sample_rate,
+                clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0),
+                clamp_or(params.mid2_q, 0.3, 6.0, 0.9),
+                mid2_gain,
+            );
+            self.mid2.process_in_place(out_l, out_r, frames);
+        }
+        let high_gain = clamp_or(params.high_gain, -18.0, 18.0, 0.0);
+        if high_gain != 0.0 || !self.high.is_state_zero() {
+            self.high.high_shelf(
+                sample_rate,
+                clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
+                high_gain,
+            );
+            self.high.process_in_place(out_l, out_r, frames);
+        }
     }
 }
 
