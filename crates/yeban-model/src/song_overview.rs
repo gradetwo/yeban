@@ -128,9 +128,7 @@ pub fn score_input_from_project(
 /// （主音 − 3 半音，即 `+ 9 mod 12`）。无调号 ⇒ C 大调 `(0, false)`。
 #[must_use]
 pub fn key_tonic_pc(key: Option<KeySignature>) -> (u8, bool) {
-    let Some(key) = key else {
-        return (0, false);
-    };
+    let key = some_or_return!(key, (0, false));
     let major_tonic = (i32::from(key.sharps_flats) * 7).rem_euclid(12);
     if key.is_minor {
         (
@@ -187,9 +185,7 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
         .collect();
     let mut notes = Vec::new();
     for track in project.tracks.values() {
-        let Some(&index) = track_index.get(&track.id) else {
-            continue;
-        };
+        let &index = some_or_continue!(track_index.get(&track.id));
         if !track_is_audible(track, any_solo) {
             continue;
         }
@@ -198,9 +194,7 @@ fn project_notes(project: &YebanProjectV1) -> Result<Vec<NoteEvent>, crate::erro
             if placement.muted {
                 continue;
             }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                continue;
-            };
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             let ClipContent::Midi { notes: pool } = &entry.content else {
                 continue;
             };
