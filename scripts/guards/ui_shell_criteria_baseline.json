@@ -651,7 +651,7 @@
     "class": "shell_only",
     "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 2
+    "shell_tests": 3
   },
   "tab_stacked_f3_binding.rs": {
     "class": "shell_only",

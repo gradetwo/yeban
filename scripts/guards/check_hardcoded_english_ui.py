@@ -45,7 +45,7 @@ ALLOWLIST: dict[str, str] = {
     # 若某值将来重新出现为字面量，按正常流程凭理由重新加回。
     "TRIM: 0.0 dB": "微调数值标注",
     "GAIN dB": "均衡器频段列头单位标注", "FREQ Hz": "均衡器频段列头单位标注",
-    "BUS 1+2": "总线编号标注", "MASTER 2-BUS": "主总线专名", "midi": "MIDI 的小写写法，协议专名",
+    "BUS 1+2": "总线编号标注", "MASTER 2-BUS": "主总线专名",
     # 设备/效果器专名：按产品既定写法保留原文，词表译文同样保留
     "Tape Saturator": "设备专名", "Bus Compressor": "设备专名", "Linear Phase EQ": "设备专名",
     "TruePeak Limit": "设备专名", "Multiband Max": "设备专名", "Analytic Scope": "设备专名",
