@@ -70,6 +70,12 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
     response.result.expect("必须有 result")
 }
 
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 /// 注入**渲染夹具**工程的分发器（1 秒 / 一个音符）。
 fn render_dispatcher() -> (Dispatcher, String) {
     let token = BearerToken::generate().token;
@@ -243,7 +249,7 @@ fn list_proposals_is_discoverable_and_the_counts_move_with_it() {
 fn a_pending_proposal_is_listed_and_disappears_after_merge() {
     let (mut dispatcher, auth, project) = dispatcher();
 
-    let before = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+    let before = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
     assert_eq!(before["status"], "success", "{before}");
     let before_open = before["data"]["openCount"].as_u64().expect("openCount");
     assert_eq!(before_open, 0, "初始没有提案: {before}");
@@ -254,7 +260,7 @@ fn a_pending_proposal_is_listed_and_disappears_after_merge() {
         .expect("proposalId")
         .to_owned();
 
-    let listed = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+    let listed = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
     println!(
         "### merge 前\n{}",
         serde_json::to_string_pretty(&listed["data"]).expect("pretty")
@@ -307,16 +313,16 @@ fn a_pending_proposal_is_listed_and_disappears_after_merge() {
     }
     assert_eq!(entry["createdAt"], 1_760_000_000_000u64, "{entry}");
 
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": proposal_id, "commitMessage": "#176 判据"}),
     );
     assert_eq!(merged["status"], "success", "{merged}");
     assert_eq!(merged["data"]["merged"], true, "{merged}");
 
-    let after = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+    let after = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
     println!(
         "### merge 后\n{}",
         serde_json::to_string_pretty(&after["data"]).expect("pretty")
@@ -341,7 +347,7 @@ fn a_pending_proposal_is_listed_and_disappears_after_merge() {
 #[test]
 fn the_empty_state_is_an_empty_array_plus_one_sentence() {
     let (mut dispatcher, auth, _project) = dispatcher();
-    let response = call(&mut dispatcher, &auth, "yeban_list_proposals", json!({}));
+    let response = mcp!(dispatcher, auth, "yeban_list_proposals", json!({}));
     println!(
         "### 空态（逐字）\n{}",
         serde_json::to_string_pretty(&response).expect("pretty")
@@ -360,9 +366,9 @@ fn the_empty_state_is_an_empty_array_plus_one_sentence() {
     );
 
     // `kind` 过滤：非法取值响亮失败（⛔ 不静默返回全部）。
-    let refused = call(
-        &mut dispatcher,
-        &auth,
+    let refused = mcp!(
+        dispatcher,
+        auth,
         "yeban_list_proposals",
         json!({"kind": "notez"}),
     );
@@ -372,9 +378,9 @@ fn the_empty_state_is_an_empty_array_plus_one_sentence() {
         "{refused}"
     );
     // 合法过滤的空态也有自己的那句话（逐字不同）。
-    let filtered = call(
-        &mut dispatcher,
-        &auth,
+    let filtered = mcp!(
+        dispatcher,
+        auth,
         "yeban_list_proposals",
         json!({"kind": "section"}),
     );
@@ -397,51 +403,46 @@ fn core_project_tools_publish_output_schemas_their_real_responses_satisfy() {
     let target_text = target.display().to_string();
 
     // ① save（另存为 ⇒ 真写分支；不是 skipped 分支）
-    let save = call(
-        &mut dispatcher,
-        &auth,
+    let save = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({"path": target_text, "force": true}),
     );
     assert_eq!(save["status"], "success", "{save}");
     assert_eq!(save["data"]["saved"], true, "{save}");
     // ② close（刚保存过 ⇒ saveFirst:false 不丢弃脏编辑）
-    let close = call(
-        &mut dispatcher,
-        &auth,
+    let close = mcp!(
+        dispatcher,
+        auth,
         "yeban_close_project",
         json!({"saveFirst": false}),
     );
     assert_eq!(close["status"], "success", "{close}");
     // ③ open（普通打开分支）
-    let open = call(
-        &mut dispatcher,
-        &auth,
+    let open = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({"path": target_text}),
     );
     assert_eq!(open["status"], "success", "{open}");
     // ③b open 的幂等分支（同一工程再次打开 ⇒ `alreadyOpen:true`，短形状）
-    let open_again = call(
-        &mut dispatcher,
-        &auth,
+    let open_again = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({"path": target_text}),
     );
     assert_eq!(open_again["status"], "success", "{open_again}");
     assert_eq!(open_again["data"]["alreadyOpen"], true, "{open_again}");
     // ④ query
-    let query = call(
-        &mut dispatcher,
-        &auth,
-        "yeban_query_project",
-        json!({"limit": 5}),
-    );
+    let query = mcp!(dispatcher, auth, "yeban_query_project", json!({"limit": 5}),);
     assert_eq!(query["status"], "success", "{query}");
     // ④b save 的跳过落盘分支（内容没变 ⇒ `saved:false, skipped:true`）
-    let save_skipped = call(
-        &mut dispatcher,
-        &auth,
+    let save_skipped = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({"path": target_text}),
     );
@@ -495,17 +496,17 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
         .as_str()
         .expect("proposalId")
         .to_owned();
-    let merge = call(
-        &mut dispatcher,
-        &auth,
+    let merge = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": proposal_id, "commitMessage": "#176 outputSchema"}),
     );
     assert_eq!(merge["status"], "success", "{merge}");
     // ③ `yeban_query_engine_state`（点名一条音轨 ⇒ `sends` 也在）
-    let engine_state = call(
-        &mut dispatcher,
-        &auth,
+    let engine_state = mcp!(
+        dispatcher,
+        auth,
         "yeban_query_engine_state",
         json!({"trackId": track_id.to_canonical_string()}),
     );
@@ -548,13 +549,13 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
     );
     assert_eq!(rendered_range["status"], "success", "{rendered_range}");
     // ⑤ `yeban_undo`（撤销刚才那次合并）
-    let undo = call(&mut dispatcher, &auth, "yeban_undo", json!({"steps": 1}));
+    let undo = mcp!(dispatcher, auth, "yeban_undo", json!({"steps": 1}));
     assert_eq!(undo["status"], "success", "{undo}");
     // ⑤b `yeban_redo`（把 ⑤ 撤销掉的合并再打回来）—— ⚠ **必须紧跟在 `undo` 之后**：
     // 撤销之后再产生新提交会让 redo 栈失效，顺序放错就是一条**假红**。
     // 它的键集与 `undo` 逐字镜像（拼装点 `domain::apply_redo` 就是照 `apply_undo` 写的），
     // 因此这份响应同时是"两份 schema 同源"的正面对照。
-    let redo = call(&mut dispatcher, &auth, "yeban_redo", json!({"steps": 1}));
+    let redo = mcp!(dispatcher, auth, "yeban_redo", json!({"steps": 1}));
     assert_eq!(redo["status"], "success", "{redo}");
     assert_eq!(redo["data"]["redone"], true, "{redo}");
     assert_eq!(
@@ -576,25 +577,25 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
         }
         arguments
     };
-    let propose = call(
-        &mut dispatcher,
-        &auth,
+    let propose = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         section_arguments(true),
     );
     assert_eq!(propose["status"], "success", "{propose}");
-    let propose_default = call(
-        &mut dispatcher,
-        &auth,
+    let propose_default = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         section_arguments(false),
     );
     assert_eq!(propose_default["status"], "success", "{propose_default}");
     // ⑦ `yeban_edit_notes` 的**全字段形状**（[ADR-0029] `autoMerge: true`）——
     // 这份拿去跑 `validate_complete`；上面的缺省形状在判据末尾另用 `validate` 反校。
-    let edit_notes_full = call(
-        &mut dispatcher,
-        &auth,
+    let edit_notes_full = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -624,19 +625,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
         }
         arguments
     };
-    let set_macro = call(
-        &mut dispatcher,
-        &auth,
-        "yeban_set_macro",
-        macro_arguments(true),
-    );
+    let set_macro = mcp!(dispatcher, auth, "yeban_set_macro", macro_arguments(true),);
     assert_eq!(set_macro["status"], "success", "{set_macro}");
-    let set_macro_default = call(
-        &mut dispatcher,
-        &auth,
-        "yeban_set_macro",
-        macro_arguments(false),
-    );
+    let set_macro_default = mcp!(dispatcher, auth, "yeban_set_macro", macro_arguments(false),);
     assert_eq!(
         set_macro_default["status"], "success",
         "{set_macro_default}"
@@ -644,9 +635,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
 
     // ⑨ `yeban_reject_proposal` 的**长形状**（真的拒绝一次）。⚠ 为它单开一份提案：
     // ⑥/⑦/⑧ 那几份的状态后面还要用，拿它们当样品会让判据之间互相踩。
-    let rejectable = call(
-        &mut dispatcher,
-        &auth,
+    let rejectable = mcp!(
+        dispatcher,
+        auth,
         "yeban_propose_section",
         section_arguments(false),
     );
@@ -655,9 +646,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
         .as_str()
         .expect("提案回执必须有 proposalId")
         .to_owned();
-    let reject = call(
-        &mut dispatcher,
-        &auth,
+    let reject = mcp!(
+        dispatcher,
+        auth,
         "yeban_reject_proposal",
         json!({"proposalId": rejectable_id.clone(), "reason": "#176 反校用"}),
     );
@@ -670,9 +661,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
     // 再拒一次 ⇒ **短形状**（只有 `rejected` / `alreadyRejected` / `proposal` 三共有键）。
     // 这份**必须**过 `validate`、**必须不过** `validate_complete` —— 它就是"两种成功形状"
     // 不是措辞而是形状的证明（与 `merge_proposal` 的幂等短形状同一口径）。
-    let reject_again = call(
-        &mut dispatcher,
-        &auth,
+    let reject_again = mcp!(
+        dispatcher,
+        auth,
         "yeban_reject_proposal",
         json!({"proposalId": rejectable_id, "reason": "#176 反校用"}),
     );
@@ -686,9 +677,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
     // 给 `point` ⇒ 直接提交（`commitModel: direct`），并由真做路径在 `data()` 之外补插
     // `applied` / `commitCount`（`domain/automation.rs:843-847`）⇒ 这份拿去跑
     // `validate_complete`；只读预览（不给 `point`）另用 `validate` 反校，见判据末尾。
-    let automation = call(
-        &mut dispatcher,
-        &auth,
+    let automation = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_automation",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -698,9 +689,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
     );
     assert_eq!(automation["status"], "success", "{automation}");
     assert_eq!(automation["data"]["applied"], true, "{automation}");
-    let automation_preview = call(
-        &mut dispatcher,
-        &auth,
+    let automation_preview = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_automation",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -721,9 +712,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
     // 在 T-FIX-847 之前正红在这里：`$.clip: schema 声明了这个字段, 但这份真实
     // 响应里没有`）。片段形状与 ⑦ 的全字段形状都必须过 `validate_complete`，
     // 两头一起钉：哪头把两键的出现/缺席形状改坏，都会在本判据里响亮报出来。
-    let clip_touching = call(
-        &mut dispatcher,
-        &auth,
+    let clip_touching = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id.to_canonical_string(),
@@ -1005,9 +996,9 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
 
     // `alreadyMerged` 的**短形状**也必须满足同一份 schema 的 `required`
     // （这是"两种成功形状"那条口径的可执行证据）。
-    let again = call(
-        &mut dispatcher,
-        &auth,
+    let again = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": proposal_id, "commitMessage": "重复合并"}),
     );

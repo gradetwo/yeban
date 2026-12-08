@@ -117,6 +117,12 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
     outcome.unwrap_or_else(|error| panic!("{name} 不该有 JSON-RPC 层错误: {error:?}"))
 }
 
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 fn open(scratch: &Scratch, dispatcher: &mut Dispatcher, auth: &str) -> Value {
     let path = scratch.project_path();
     let opened = call(
@@ -582,9 +588,9 @@ fn enum_error_lists_accepted_values_and_corrected_kind() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_list_proposals",
         json!({"kind": "song"}),
     );
@@ -608,9 +614,9 @@ fn invalid_render_format_exposes_supported_formats_and_corrected_step() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_render_master",
         json!({"format": "flac", "sampleRate": 48000}),
     );
@@ -662,9 +668,9 @@ fn unknown_ops_kind_exposes_supported_kinds_and_corrected_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id,
@@ -700,9 +706,9 @@ fn missing_track_gets_real_track_candidates_and_query_next_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (real_track, _) = ids(&dispatcher);
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_set_macro",
         json!({"trackId": bogus_id(), "macroIndex": 0, "value": 0.5}),
     );
@@ -720,9 +726,9 @@ fn missing_clip_gets_real_clip_candidates_and_query_next_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, real_clip) = ids(&dispatcher);
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id,
@@ -743,9 +749,9 @@ fn missing_proposal_gets_open_proposal_candidate_and_list_next_step() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
-    let created = call(
-        &mut dispatcher,
-        &auth,
+    let created = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id,
@@ -758,9 +764,9 @@ fn missing_proposal_gets_open_proposal_candidate_and_list_next_step() {
         .as_str()
         .expect("proposalId")
         .to_owned();
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({"proposalId": bogus_id()}),
     );
@@ -778,9 +784,9 @@ fn ops_second_and_third_errors_are_reported_together() {
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
     let before = dispatcher.domain().open_proposals().len();
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id,
@@ -862,9 +868,9 @@ fn create_and_sample_next_step_drops_the_conflicting_sample() {
         "yeban-mcp-nextstep-create-sample-{}.yeban",
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({
             "create": true,
@@ -894,9 +900,9 @@ fn invalid_bpm_next_step_replaces_the_out_of_range_value() {
         "yeban-mcp-nextstep-bpm-{}.yeban",
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({
             "create": true,
@@ -979,9 +985,9 @@ fn create_requires_add_ops_next_step_drops_illegal_ops() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, _clip_id) = ids(&dispatcher);
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "create": true,
@@ -1025,9 +1031,9 @@ fn zero_duration_names_field_and_carries_a_minimum_one_constraint() {
     let (mut dispatcher, auth) = dispatcher();
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
-    let value = call(
-        &mut dispatcher,
-        &auth,
+    let value = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track_id,
@@ -1087,9 +1093,9 @@ fn negative_and_fractional_duration_ticks_report_readable_field_errors() {
     let _ = open(&scratch, &mut dispatcher, &auth);
     let (track_id, clip_id) = ids(&dispatcher);
     for bad in [json!(-1), json!(1.5)] {
-        let value = call(
-            &mut dispatcher,
-            &auth,
+        let value = mcp!(
+            dispatcher,
+            auth,
             "yeban_edit_notes",
             json!({
                 "trackId": track_id,
@@ -1146,7 +1152,7 @@ fn active_project_tools_document_the_stdio_session_scope() {
 #[test]
 fn no_active_project_detail_explains_the_session_scope() {
     let (mut dispatcher, auth) = dispatcher();
-    let result = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
+    let result = mcp!(dispatcher, auth, "yeban_query_project", json!({}));
     assert_eq!(
         result["error"]["code"], "NO_ACTIVE_PROJECT",
         "错误码在 error.code 而非 error.data: {result}"
@@ -1273,9 +1279,9 @@ fn missing_track_id_with_no_macro_track_is_omitted_with_guidance() {
     let scratch = Scratch::new();
     let (mut dispatcher, auth) = dispatcher();
     let fresh = scratch.dir.join("fresh.yeban");
-    let created = call(
-        &mut dispatcher,
-        &auth,
+    let created = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({"create": true, "path": fresh.display().to_string()}),
     );
@@ -1333,7 +1339,7 @@ fn domain_and_parameter_errors_share_one_parseable_error_object() {
         "method": "tools/call",
         "params": {"name": "yeban_query_project", "arguments": {}}
     });
-    let domain = call(&mut dispatcher, &auth, "yeban_query_project", json!({}));
+    let domain = mcp!(dispatcher, auth, "yeban_query_project", json!({}));
     println!(
         "PREMISE1_DOMAIN_REQUEST={}\nPREMISE1_DOMAIN_RESPONSE={}",
         domain_request,

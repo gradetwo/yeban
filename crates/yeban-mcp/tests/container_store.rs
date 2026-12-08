@@ -160,6 +160,12 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
     outcome.unwrap_or_else(|error| panic!("{name} 不该有 JSON-RPC 层错误: {error:?}"))
 }
 
+macro_rules! mcp {
+    ($d:expr, $a:expr, $name:expr, $args:expr $(,)?) => {
+        call(&mut $d, &$a, $name, $args)
+    };
+}
+
 /// 把一份工程序列化成**真容器**字节（`project.json` + 空 `history.dag`，无资产）。
 ///
 /// `ADR-0001 D43` 之后容器是**唯一**工程格式，因此所有"打开一份工程"的夹具都必须
@@ -274,7 +280,7 @@ fn save_writes_a_standard_container_with_the_zip_magic() {
     let track = macro_track(&dispatcher);
     propose_and_merge(&mut dispatcher, &auth, &track);
 
-    let saved = call(&mut dispatcher, &auth, "yeban_save_project", json!({}));
+    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
     assert_eq!(saved["data"]["saved"], true, "{saved}");
     assert_eq!(saved["data"]["format"], "yeban-container");
     assert_eq!(saved["data"]["atomic"], true);
@@ -326,20 +332,20 @@ fn save_then_open_round_trips_the_project_byte_for_byte() {
     propose_and_merge(&mut dispatcher, &auth, &track);
     let in_memory = dispatcher.domain().active_project().expect("工程").clone();
     let expected = canonical_text(&in_memory);
-    let saved = call(&mut dispatcher, &auth, "yeban_save_project", json!({}));
+    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
     assert_eq!(saved["data"]["saved"], true, "{saved}");
 
     // 关掉会话（释放锁），再从磁盘**真的**打开一次。
-    let closed = call(
-        &mut dispatcher,
-        &auth,
+    let closed = mcp!(
+        dispatcher,
+        auth,
         "yeban_close_project",
         json!({ "saveFirst": false }),
     );
     assert_eq!(closed["data"]["closed"], true);
-    let reopened = call(
-        &mut dispatcher,
-        &auth,
+    let reopened = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({ "path": path.display().to_string() }),
     );
@@ -374,18 +380,18 @@ fn save_then_open_restores_the_commit_graph_from_history_dag() {
     assert_eq!(dispatcher.domain().commit_count(), 3);
     let head_before = dispatcher.domain().main_head().expect("主分支头");
 
-    let saved = call(&mut dispatcher, &auth, "yeban_save_project", json!({}));
+    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
     assert_eq!(saved["data"]["historyCommits"], 3, "{saved}");
 
-    call(
-        &mut dispatcher,
-        &auth,
+    mcp!(
+        dispatcher,
+        auth,
         "yeban_close_project",
         json!({ "saveFirst": false }),
     );
-    let reopened = call(
-        &mut dispatcher,
-        &auth,
+    let reopened = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({ "path": path.display().to_string() }),
     );
@@ -418,18 +424,18 @@ fn two_forced_saves_of_the_same_session_are_byte_identical() {
     let track = macro_track(&dispatcher);
     propose_and_merge(&mut dispatcher, &auth, &track);
 
-    let first = call(
-        &mut dispatcher,
-        &auth,
+    let first = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "force": true }),
     );
     assert_eq!(first["data"]["saved"], true, "{first}");
     let bytes_a = fs::read(&path).expect("第一次保存的字节");
 
-    let second = call(
-        &mut dispatcher,
-        &auth,
+    let second = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "force": true }),
     );
@@ -463,9 +469,9 @@ fn save_into_a_read_only_directory_keeps_the_original_container_bytes() {
     let (mut dispatcher, auth) = dispatcher();
     let (path, _opened) = open_container(&scratch, &mut dispatcher, &auth);
     // 先成功保存一次，得到一份**真实存在**的容器。
-    let saved = call(
-        &mut dispatcher,
-        &auth,
+    let saved = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "force": true }),
     );
@@ -496,7 +502,7 @@ fn save_into_a_read_only_directory_keeps_the_original_container_bytes() {
         );
         return;
     }
-    let failed = call(&mut dispatcher, &auth, "yeban_save_project", json!({}));
+    let failed = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
     fs::set_permissions(&scratch.dir, fs::Permissions::from_mode(0o755)).expect("恢复权限");
 
     // 这一条失败来自文件系统（临时文件创建不了），走 io::Error 映射 ⇒ `IO_ERROR`。
@@ -514,7 +520,7 @@ fn save_into_a_read_only_directory_keeps_the_original_container_bytes() {
     assert!(leftovers.is_empty(), "临时文件必须被清理: {leftovers:?}");
 
     // 权限恢复后同一次保存必须成功，且磁盘上仍是一个可读的容器。
-    let saved = call(&mut dispatcher, &auth, "yeban_save_project", json!({}));
+    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
     assert_eq!(saved["data"]["saved"], true, "{saved}");
     let after = fs::read(&path).expect("读回");
     assert_ne!(after, original, "成功保存必须写出新内容");
@@ -536,9 +542,9 @@ fn save_replaces_the_target_inode_instead_of_truncating_it() {
     let (path, _opened) = open_container(&scratch, &mut dispatcher, &auth);
     let before = fs::metadata(&path).expect("原文件元数据").ino();
 
-    let saved = call(
-        &mut dispatcher,
-        &auth,
+    let saved = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "force": true }),
     );
@@ -569,9 +575,9 @@ fn bare_json_project_is_refused_precisely() {
     let path = scratch.join("bare.yeban");
     fs::write(&path, &text).expect("写裸 JSON 工程");
 
-    let refused = call(
-        &mut dispatcher,
-        &auth,
+    let refused = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({ "path": path.display().to_string() }),
     );
@@ -610,9 +616,9 @@ fn bare_json_project_is_refused_precisely() {
     ])
     .expect("写真容器");
     fs::write(&path, &wrapping).expect("写容器");
-    let opened = call(
-        &mut dispatcher,
-        &auth,
+    let opened = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({ "path": path.display().to_string() }),
     );
@@ -640,9 +646,9 @@ fn container_project_json_is_accepted_by_the_project_schema() {
     let scratch = Scratch::new("schema");
     let (mut dispatcher, auth) = dispatcher();
     let (path, _opened) = open_container(&scratch, &mut dispatcher, &auth);
-    let saved = call(
-        &mut dispatcher,
-        &auth,
+    let saved = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "force": true }),
     );
@@ -737,9 +743,9 @@ fn assets_round_trip_with_content_addressing() {
     );
 
     // 保存 ⇒ 容器里必须出现 `assets/<sha256>`，条目名就是字节的 SHA-256。
-    let saved = call(
-        &mut dispatcher,
-        &auth,
+    let saved = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "force": true }),
     );
@@ -774,15 +780,15 @@ fn assets_round_trip_with_content_addressing() {
     assert_eq!(payload_entry.1, payload);
 
     // 关闭 → 重新打开 ⇒ 资产池原样回来（"放进资产 → 保存 → 重新打开"的端到端）。
-    call(
-        &mut dispatcher,
-        &auth,
+    mcp!(
+        dispatcher,
+        auth,
         "yeban_close_project",
         json!({ "saveFirst": false }),
     );
-    let reopened = call(
-        &mut dispatcher,
-        &auth,
+    let reopened = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({ "path": path.display().to_string() }),
     );
@@ -802,9 +808,9 @@ fn assets_round_trip_with_content_addressing() {
     );
 
     // 再保存一次 ⇒ 资产仍在（不是"读进来但写不回去"）。
-    let saved_again = call(
-        &mut dispatcher,
-        &auth,
+    let saved_again = mcp!(
+        dispatcher,
+        auth,
         "yeban_save_project",
         json!({ "force": true }),
     );
@@ -1107,9 +1113,9 @@ fn non_container_inputs_are_refused_without_an_empty_project() {
     for (name, bytes) in cases {
         let path = scratch.join(name);
         fs::write(&path, &bytes).expect("写非容器");
-        let refused = call(
-            &mut dispatcher,
-            &auth,
+        let refused = mcp!(
+            dispatcher,
+            auth,
             "yeban_open_project",
             json!({ "path": path.display().to_string() }),
         );
@@ -1329,9 +1335,9 @@ fn empty_clip_can_be_created_saved_and_reopened() {
     let track = macro_track(&dispatcher);
     let clip_id = yeban_model::EntityId::new().to_canonical_string();
 
-    let created = call(
-        &mut dispatcher,
-        &auth,
+    let created = mcp!(
+        dispatcher,
+        auth,
         "yeban_edit_notes",
         json!({
             "trackId": track,
@@ -1346,9 +1352,9 @@ fn empty_clip_can_be_created_saved_and_reopened() {
         .as_str()
         .expect("proposalId")
         .to_owned();
-    let merged = call(
-        &mut dispatcher,
-        &auth,
+    let merged = mcp!(
+        dispatcher,
+        auth,
         "yeban_merge_proposal",
         json!({ "proposalId": proposal, "commitMessage": "建空片段" }),
     );
@@ -1364,17 +1370,17 @@ fn empty_clip_can_be_created_saved_and_reopened() {
         "空片段必须真的进池"
     );
 
-    let saved = call(&mut dispatcher, &auth, "yeban_save_project", json!({}));
+    let saved = mcp!(dispatcher, auth, "yeban_save_project", json!({}));
     assert_eq!(saved["status"], "success", "{saved}");
-    call(
-        &mut dispatcher,
-        &auth,
+    mcp!(
+        dispatcher,
+        auth,
         "yeban_close_project",
         json!({ "saveFirst": false }),
     );
-    let reopened = call(
-        &mut dispatcher,
-        &auth,
+    let reopened = mcp!(
+        dispatcher,
+        auth,
         "yeban_open_project",
         json!({ "path": path.display().to_string() }),
     );
