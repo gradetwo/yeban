@@ -3149,51 +3149,40 @@ fn no_active_project() -> Fault {
 /// | `Serialization` | `IO_ERROR` | 容器写出失败是 I/O 面的失败 |
 fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
     match refusal {
-        UndoRefusal::NoHistory { undoable } => Fault::index_out_of_bounds(
-            "没有可撤销的历史",
-            serde_json::json!({ "undoable": undoable, "reason": "no-history" }),
-        ),
-        UndoRefusal::NoRedo => Fault::index_out_of_bounds(
-            "没有可重做的步骤",
-            serde_json::json!({ "redoable": 0, "reason": "no-redo" }),
-        ),
-        UndoRefusal::NoBranch { branch } => Fault::conflict(
-            format!("提交图谱里没有分支 `{branch}`"),
-            serde_json::json!({ "branch": branch }),
-        ),
-        UndoRefusal::NotAtCommitBoundary { undone } => Fault::conflict(
-            format!("撤销位置 {undone} 不落在提交边界上"),
-            serde_json::json!({ "undone": undone }),
-        ),
-        UndoRefusal::Model { detail } => Fault::conflict(
-            format!("模型层拒绝: {detail}"),
-            serde_json::json!({ "model": detail }),
-        ),
+        UndoRefusal::NoHistory { undoable } => {
+            fault_json!(index_out_of_bounds, "没有可撤销的历史", "undoable": undoable, "reason": "no-history")
+        }
+        UndoRefusal::NoRedo => {
+            fault_json!(index_out_of_bounds, "没有可重做的步骤", "redoable": 0, "reason": "no-redo")
+        }
+        UndoRefusal::NoBranch { branch } => {
+            fault_json!(conflict, format!("提交图谱里没有分支 `{branch}`"), "branch": branch)
+        }
+        UndoRefusal::NotAtCommitBoundary { undone } => {
+            fault_json!(conflict, format!("撤销位置 {undone} 不落在提交边界上"), "undone": undone)
+        }
+        UndoRefusal::Model { detail } => {
+            fault_json!(conflict, format!("模型层拒绝: {detail}"), "model": detail)
+        }
         // T-FIX-2002224：多步批在第 N 步失败 ⇒ 已整批回滚；给调用方人话 + 机器字段。
         UndoRefusal::RolledBack {
             action,
             applied,
             failed_at,
             detail,
-        } => Fault::conflict(
-            format!("{action}第 {failed_at} 步失败，已回滚整批（工程与游标回到批前）"),
-            serde_json::json!({
-                "reason": "rolledBack",
+        } => {
+            fault_json!(conflict, format!("{action}第 {failed_at} 步失败，已回滚整批（工程与游标回到批前）"), "reason": "rolledBack",
                 "action": action,
                 "applied": applied,
                 "failedAt": failed_at,
-                "detail": detail,
-            }),
-        ),
+                "detail": detail,)
+        }
         // T-FIX-865：会话级不一致必须有自己的 reason + hint，不能伪装成裸模型 CONFLICT。
-        UndoRefusal::StateMismatch { op, hint } => Fault::conflict(
-            format!("重做栈与当前工程不一致（`{op}`)"),
-            serde_json::json!({
-                "reason": "cursorProjectMismatch",
+        UndoRefusal::StateMismatch { op, hint } => {
+            fault_json!(conflict, format!("重做栈与当前工程不一致（`{op}`)"), "reason": "cursorProjectMismatch",
                 "op": op,
-                "hint": hint,
-            }),
-        ),
+                "hint": hint,)
+        }
         UndoRefusal::Serialization { detail } => {
             Fault::io_msg(format!("工程容器写出失败: {detail}"))
         }
@@ -3203,14 +3192,11 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
         // （`tests/fault_vocabulary.rs` 的 `GOLDEN_REASONS`），而本层已用
         // `INVALID_PARAMETER_RANGE` 表达了机器可读语义；结构化数据只补 `ops`/`max` 与
         // 人话 `hint`，既不污染词表，也不让调用方只能读一句自然语言。
-        UndoRefusal::BatchTooLarge { ops, max } => Fault::invalid_param(
-            format!("一次提交 {ops} 条子操作，超过上限 {max}"),
-            serde_json::json!({
-                "ops": ops,
+        UndoRefusal::BatchTooLarge { ops, max } => {
+            fault_json!(invalid_param, format!("一次提交 {ops} 条子操作，超过上限 {max}"), "ops": ops,
                 "max": max,
-                "hint": "请分批提交（每批仍是一步撤销）或缩小选区",
-            }),
-        ),
+                "hint": "请分批提交（每批仍是一步撤销）或缩小选区",)
+        }
     }
 }
 
@@ -3263,14 +3249,11 @@ fn arg_optional_string<'a>(call: &'a ToolCall, name: &str) -> Result<Option<&'a 
     match call.arguments.get(name) {
         None => Ok(None),
         Some(Value::String(value)) => Ok(Some(value.as_str())),
-        Some(other) => Err(Fault::invalid_param(
-            format!("`{name}` 必须是字符串"),
-            serde_json::json!({
-                "reason": "parameterMustBeString",
+        Some(other) => Err(
+            fault_json!(invalid_param, format!("`{name}` 必须是字符串"), "reason": "parameterMustBeString",
                 "parameter": name,
-                "received": other.clone(),
-            }),
-        )),
+                "received": other.clone(),),
+        ),
     }
 }
 
@@ -3307,14 +3290,12 @@ fn arg_u64_in(
     let value = some_or_return!(arguments.get(name), Ok(None));
     match value.as_u64() {
         Some(number) if number >= min => Ok(Some(number)),
-        Some(number) => Err(Fault::invalid_param(
-            format!("`{name}` 必须是 {expected} 的整数, 实际收到 {number}"),
-            serde_json::json!({ "parameter": name, "expected": expected, "received": number }),
-        )),
-        None => Err(Fault::invalid_param(
-            format!("`{name}` 必须是 {expected} 的整数, 实际收到 {value}"),
-            serde_json::json!({ "parameter": name, "expected": expected, "received": value }),
-        )),
+        Some(number) => Err(
+            fault_json!(invalid_param, format!("`{name}` 必须是 {expected} 的整数, 实际收到 {number}"), "parameter": name, "expected": expected, "received": number),
+        ),
+        None => Err(
+            fault_json!(invalid_param, format!("`{name}` 必须是 {expected} 的整数, 实际收到 {value}"), "parameter": name, "expected": expected, "received": value),
+        ),
     }
 }
 
@@ -3420,21 +3401,16 @@ fn require_envelope_clip(
         } else {
             required_by.join(" / ")
         };
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "`clipId` / `clipName` 是必需的: 这次调用含 {kinds} —— 这些形态/条目**没有自带** \
                  `clipId`, 读顶层 `clipId`（或按名解析的 `clipName`，⭐ T-FIX-563）。\
                  ⭐ `delete` 可在条目里自带 `clipId` 避开本要求（第五份报告 B-4：顶层或条目自带二选一）; \
                  `placement` / `create:true` 仍只读顶层。\
                  不读它的形态 (`addTrack` / 设备 / 路由 / 段落 / 场景 / 资产 / 音轨属性 / 文档级) \
                  可以省略它 (省略 = 占位身份, 给了也接受但忽略)。"
-            ),
-            serde_json::json!({
-                "reason": "clipIdRequired",
+            ), "reason": "clipIdRequired",
                 "requiredByKinds": required_by,
-                "hint": "给顶层 `clipId` (26 字符 ULID) 或 `clipName`（按名解析）, 或给 `delete` 条目自带 `clipId`, 或改用不读它的形态 (例如 `addTrack`)",
-            }),
-        ));
+                "hint": "给顶层 `clipId` (26 字符 ULID) 或 `clipName`（按名解析）, 或给 `delete` 条目自带 `clipId`, 或改用不读它的形态 (例如 `addTrack`)",));
     }
     arg_id(call, "clipId")
 }
@@ -3466,10 +3442,7 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     merge_batch(snapshot, "dryRun")
         .apply(&mut simulated)
         .map_err(|failure| {
-            Fault::conflict(
-                format!("提案无法合并到当前工程: {failure}"),
-                serde_json::json!({ "model": format!("{failure:?}") }),
-            )
+            fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "model": format!("{failure:?}"))
         })?;
     Ok(Some(simulated))
 }
@@ -3481,16 +3454,11 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
 /// Wang 2026-11-24 裁决：VST3 只接 GUI、MCP 不接。两个 MCP VST3 工具在此硬禁用：
 /// 不扫描、不加载、不碰插件宿主；保留工具条目只为契约/计数稳定，调用一律响亮拒绝。
 fn vst3_gui_only_fault(tool: &str) -> Fault {
-    Fault::invalid_param(
-        format!(
+    fault_json!(invalid_param, format!(
             "MCP 工具 `{tool}` 已按裁决硬禁用：VST3 只接 GUI、MCP 不接；本次调用未扫描、未加载、未改工程"
-        ),
-        serde_json::json!({
-            "reason": "vst3GuiOnly",
+        ), "reason": "vst3GuiOnly",
             "tool": tool,
-            "decision": "Wang 2026-11-24: VST3 GUI-only",
-        }),
-    )
+            "decision": "Wang 2026-11-24: VST3 GUI-only",)
 }
 
 /// 只读规划：参数校验 + 领域合法性校验（`yeban_render_master` 连渲染都在这里做完）。
@@ -3506,15 +3474,12 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // 放在 `plan` 而不是各工具里：execute / preview / dryRun 共用这一处。
     if let Some((field, placeholder)) = crate::recovery::find_placeholder_argument(&call.arguments)
     {
-        return Err(Fault::invalid_param(
-            format!("参数 `{field}` 仍是占位符 `{placeholder}` —— 拒绝执行，工程和文件一位没动"),
-            serde_json::json!({
-                "reason": "placeholderArgument",
+        return Err(
+            fault_json!(invalid_param, format!("参数 `{field}` 仍是占位符 `{placeholder}` —— 拒绝执行，工程和文件一位没动"), "reason": "placeholderArgument",
                 "field": field,
                 "placeholder": placeholder,
-                "hint": "把 nextStep.arguments 中的占位符换成真实值后再调用；不要原样重放。标记了 needsReplacement:true 的 nextStep 不可直接执行。",
-            }),
-        ));
+                "hint": "把 nextStep.arguments 中的占位符换成真实值后再调用；不要原样重放。标记了 needsReplacement:true 的 nextStep 不可直接执行。",),
+        );
     }
     match call.tool.name {
         "yeban_open_project" => plan_open(domain, call),
@@ -3744,10 +3709,9 @@ impl BuiltinSample {
 /// `yeban_open_project` 的 `create` / `sample` 互斥检查。
 fn reject_create_and_sample(create: bool, sample: Option<&str>) -> Result<(), Fault> {
     if create && sample.is_some() {
-        return Err(Fault::invalid_param(
-            "`create: true` 与 `sample` 相互矛盾: 一个是新建空工程, 一个是打开内置样本",
-            serde_json::json!({ "reason": "createAndSample", "sample": sample }),
-        ));
+        return Err(
+            fault_json!(invalid_param, "`create: true` 与 `sample` 相互矛盾: 一个是新建空工程, 一个是打开内置样本", "reason": "createAndSample", "sample": sample),
+        );
     }
     Ok(())
 }
@@ -3759,16 +3723,11 @@ fn reject_create_only_arguments(call: &ToolCall, context: &str) -> Result<(), Fa
         .filter(|name| call.arguments.contains_key(*name))
         .collect();
     if !create_only.is_empty() {
-        return Err(Fault::invalid_param(
-            format!(
+        return Err(fault_json!(invalid_param, format!(
                 "`{}` 只在 `create: true` 时有效 ({context})",
                 create_only.join("`, `")
-            ),
-            serde_json::json!({
-                "reason": "createOnlyParameter",
-                "parameters": create_only,
-            }),
-        ));
+            ), "reason": "createOnlyParameter",
+                "parameters": create_only,));
     }
     Ok(())
 }
@@ -3799,27 +3758,19 @@ fn plan_sample(
     ephemeral_sample_copy: bool,
 ) -> Result<Plan, Fault> {
     if path.exists() {
-        return Err(Fault::conflict(
-            format!(
+        return Err(fault_json!(conflict, format!(
                 "目标路径已存在, 拒绝覆盖内置样本副本: {} (要打开它就不要给这个 path)",
                 path.display()
-            ),
-            serde_json::json!({
-                "reason": "projectAlreadyExists",
-                "path": path.display().to_string(),
-            }),
-        ));
+            ), "reason": "projectAlreadyExists",
+                "path": path.display().to_string(),));
     }
     if domain.active_path().is_some() {
-        return Err(Fault::conflict(
-            format!(
+        return Err(fault_json!(conflict, format!(
                 "已有另一个活跃工程 `{}`, 请先关闭它",
                 domain
                     .active_path()
                     .map_or_else(String::new, |open| open.display().to_string())
-            ),
-            serde_json::json!({ "activePath": domain.active_path().map(|open| open.display().to_string()) }),
-        ));
+            ), "activePath": domain.active_path().map(|open| open.display().to_string())));
     }
     let project = sample.project();
     project
@@ -3889,20 +3840,14 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     reject_create_only_arguments(call, "本次不是 create: true")?;
     if let Some(sample_name) = sample_arg {
         let sample = BuiltinSample::resolve(sample_name).ok_or_else(|| {
-            Fault::invalid_param(
-                format!("未知内置样本 `{sample_name}`"),
-                serde_json::json!({
-                    "reason": "unknownSample",
+            fault_json!(invalid_param, format!("未知内置样本 `{sample_name}`"), "reason": "unknownSample",
                     "sample": sample_name,
-                    "available": BUILTIN_SAMPLE_NAMES,
-                }),
-            )
+                    "available": BUILTIN_SAMPLE_NAMES,)
         })?;
         if read_only {
-            return Err(Fault::invalid_param(
-                "内置样本必须打开为**可写副本** (readOnly: true 与之矛盾)",
-                serde_json::json!({ "reason": "sampleIsNotReadOnly", "sample": sample_name }),
-            ));
+            return Err(
+                fault_json!(invalid_param, "内置样本必须打开为**可写副本** (readOnly: true 与之矛盾)", "reason": "sampleIsNotReadOnly", "sample": sample_name),
+            );
         }
         // `path` 给了就是物化落点（归调用方所有，close 不删）；没给就落
         // 临时目录里的唯一新文件，并在 close 时由 MCP 自动回收。
@@ -3913,13 +3858,8 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         return plan_sample(domain, sample, sample_name, path, ephemeral_sample_copy);
     }
     let path = path_arg.ok_or_else(|| {
-        Fault::invalid_param(
-            "打开已有工程需要 `path`; 要打开内置样本请给 `sample`",
-            serde_json::json!({
-                "reason": "pathOrSampleRequired",
-                "availableSamples": BUILTIN_SAMPLE_NAMES,
-            }),
-        )
+        fault_json!(invalid_param, "打开已有工程需要 `path`; 要打开内置样本请给 `sample`", "reason": "pathOrSampleRequired",
+                "availableSamples": BUILTIN_SAMPLE_NAMES,)
     })?;
     let loaded = store::load_project(&path)?;
     // 内嵌预制先解析、再校验轨引用：系统预制必须在发行表里，用户预制必须
@@ -3931,15 +3871,12 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let already_open = domain.active_path().is_some_and(|open| open == path);
     let conflict_open = domain.active_path().is_some_and(|open| open != path);
     if conflict_open {
-        return Err(Fault::conflict(
-            format!(
+        return Err(fault_json!(conflict, format!(
                 "已有另一个活跃工程 `{}`, 请先关闭它",
                 domain
                     .active_path()
                     .map_or_else(String::new, |open| open.display().to_string())
-            ),
-            serde_json::json!({ "activePath": domain.active_path().map(|open| open.display().to_string()) }),
-        ));
+            ), "activePath": domain.active_path().map(|open| open.display().to_string())));
     }
     // 幂等分支只在**模式相同**时成立。
     //
@@ -3988,35 +3925,26 @@ fn plan_create(
     call: &ToolCall,
 ) -> Result<Plan, Fault> {
     if read_only {
-        return Err(Fault::invalid_param(
-            "`create: true` 与 `readOnly: true` 相互矛盾: 新建工程必须写盘",
-            serde_json::json!({ "reason": "createIsNotReadOnly" }),
-        ));
+        return Err(
+            fault_json!(invalid_param, "`create: true` 与 `readOnly: true` 相互矛盾: 新建工程必须写盘", "reason": "createIsNotReadOnly"),
+        );
     }
     // T-FIX-1023：新建工程必须是 .yeban 文件；扩展名/目录在 plan 期拒绝，不写盘。
     store::guard_project_output(&path)?;
     if path.exists() {
-        return Err(Fault::conflict(
-            format!(
+        return Err(fault_json!(conflict, format!(
                 "工程已存在, 拒绝新建覆盖: {} (要打开它就不要给 `create`)",
                 path.display()
-            ),
-            serde_json::json!({
-                "reason": "projectAlreadyExists",
-                "path": path.display().to_string(),
-            }),
-        ));
+            ), "reason": "projectAlreadyExists",
+                "path": path.display().to_string(),));
     }
     if domain.active_path().is_some_and(|open| open != path) {
-        return Err(Fault::conflict(
-            format!(
+        return Err(fault_json!(conflict, format!(
                 "已有另一个活跃工程 `{}`, 请先关闭它",
                 domain
                     .active_path()
                     .map_or_else(String::new, |open| open.display().to_string())
-            ),
-            serde_json::json!({ "activePath": domain.active_path().map(|open| open.display().to_string()) }),
-        ));
+            ), "activePath": domain.active_path().map(|open| open.display().to_string())));
     }
     let seed = call.arguments.get("seed");
     let config = project_create::parse_config(
@@ -4100,30 +4028,20 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if active.read_only && !save_as {
         // 只读工程不能刷盘到**原路径**（那会绕过共享读锁）；但另存为是允许的：
         // 写到一个**新路径**并把它变成可写活跃工程，正是给只读样本的出口。
-        return Err(Fault::io_error(
-            format!(
+        return Err(fault_json!(io_error, format!(
                 "工程 `{}` 是只读打开的, 拒绝落盘; 要另存为请给 `path` 实参 (例如给一个新路径 /tmp/copy.yeban), 当前内容会写入新文件并切换为可写活跃工程",
                 active.path.display()
-            ),
-            serde_json::json!({
-                "reason": "readOnlyProject",
+            ), "reason": "readOnlyProject",
                 "path": active.path.display().to_string(),
                 "hint": "给 yeban_save_project 的 `path` 实参另存为新文件; 新文件成为活跃工程后可继续保存",
-                "saveAsParameter": "path",
-            }),
-        ));
+                "saveAsParameter": "path",));
     }
     if save_as && target.exists() {
-        return Err(Fault::conflict(
-            format!(
+        return Err(fault_json!(conflict, format!(
                 "另存为的目标已存在, 拒绝覆盖: {} (换一个新路径, 或先打开它再保存)",
                 target.display()
-            ),
-            serde_json::json!({
-                "reason": "saveAsTargetExists",
-                "path": target.display().to_string(),
-            }),
-        ));
+            ), "reason": "saveAsTargetExists",
+                "path": target.display().to_string(),));
     }
     // `includeUserPresets` 缺省 `true`（设计稿 §5：导出缺省带出用户预制）。
     let include_user_presets = arg_bool(call, "includeUserPresets", true);
@@ -4263,10 +4181,7 @@ fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMate
     let digest = store::digest_of(json.as_bytes());
     // ④ 上限预检（写容器路径本身不执行这三道上限 —— 读侧才查 —— 因此保存侧先算）。
     let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
-        Fault::io_error(
-            format!("序列化提交图谱失败: {error}"),
-            serde_json::json!({ "specId": "ARCH-OPS-002" }),
-        )
+        fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")
     })?;
     // ⑤ 未合并提案段（T-FIX-43）：由保存这一刻的未合并集现导出 ——
     // merge / reject 之后已决议记录已不在集里，本次段自然不含它们
@@ -4630,13 +4545,10 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     // 判的是“全空白”，合法名称的首尾空格**保留原名**（不 trim 后写入），
     // 以免改变既有提案的身份派生与章节/声部名。
     if section_name.trim().is_empty() {
-        return Err(Fault::invalid_param(
-            "`sectionName` 必须是非空字符串（空串或纯空白都不允许）",
-            serde_json::json!({
-                "parameter": "sectionName",
-                "expected": "non-empty string",
-            }),
-        ));
+        return Err(
+            fault_json!(invalid_param, "`sectionName` 必须是非空字符串（空串或纯空白都不允许）", "parameter": "sectionName",
+                "expected": "non-empty string",),
+        );
     }
     let style_preset = arg_str(call, "stylePreset")
         .ok_or_else(|| Fault::invalid_param_msg("`stylePreset` 必须是字符串"))?;
@@ -5004,14 +4916,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             && let Some(index) = notes::NoteOp::first_device_without_track(&note_ops)
         {
             let missing = format!("ops[{index}].trackId");
-            return Err(Fault::invalid_param(
-                format!(
+            return Err(fault_json!(invalid_param, format!(
                     "缺少 `{missing}`: 该设备形态（ops[{index}].kind = {}）没有自带目标音轨, \
                      顶层 `trackId` 也未给出（两处都缺）",
                     note_ops[index].kind_name()
-                ),
-                serde_json::json!({
-                    "reason": "trackIdRequired",
+                ), "reason": "trackIdRequired",
                     "missing": missing,
                     "opIndex": index,
                     "requiredByKinds": [note_ops[index].kind_name()],
@@ -5019,9 +4928,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                         "在该 op 里写 `\"{}\": \"<音轨 ULID>\"`，\
                          或给工具顶层 `trackId` 作为回退",
                         notes::DEVICE_TRACK_FIELD,
-                    ),
-                }),
-            ));
+                    ),));
         }
         // T-FIX-828：其余形态缺顶层 `trackId` 时也结构化拒绝 —— 点名顶层
         // `trackId` 与真正需要它的 kind（`requiredByKinds`）及第一条这样的
@@ -5040,21 +4947,16 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             } else {
                 required_by.join(" / ")
             };
-            return Err(Fault::invalid_param(
-                format!(
+            return Err(fault_json!(invalid_param, format!(
                     "缺少顶层 `trackId`: 这次调用含 {kinds} —— 这些形态没有自带 \
                      `trackId`，读顶层 `trackId`（目标音轨）。给顶层 `trackId`（26 字符 ULID），\
                      或给每条 op 自带 `trackId`（`setTrackName` / `setTrackColor` / `setParam` / \
                      开关与设备形态都支持逐条点名）。"
-                ),
-                serde_json::json!({
-                    "reason": "trackIdRequired",
+                ), "reason": "trackIdRequired",
                     "missing": "trackId",
                     "opIndex": index,
                     "requiredByKinds": required_by,
-                    "hint": "给顶层 `trackId` (26 字符 ULID)，或给每条 op 自带 `trackId`",
-                }),
-            ));
+                    "hint": "给顶层 `trackId` (26 字符 ULID)，或给每条 op 自带 `trackId`",));
         }
         let track_id = if pool_only_remove && envelope_track.is_none() && placement_track.is_none()
         {
@@ -5473,10 +5375,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         Some(raw) => {
             let new_mappings: Vec<MacroMapping> =
                 serde_json::from_value(raw.clone()).map_err(|error| {
-                    Fault::invalid_param(
-                        format!("`mappings` 解析失败: {error}"),
-                        serde_json::json!({ "detail": error.to_string() }),
-                    )
+                    fault_json!(invalid_param, format!("`mappings` 解析失败: {error}"), "detail": error.to_string())
                 })?;
             // 先对账（陈旧载荷在模型层校验；这里提前把悬空目标/非有限 depth 拒掉），
             // 再按**新映射**规划级联，最后把映射替换 op 追加在同一次 `Op::Batch`。
@@ -5535,17 +5434,14 @@ fn move_track_target_out_of_bounds(
     new_index: usize,
     track_count: usize,
 ) -> Fault {
-    Fault::index_out_of_bounds(
-        format!(
+    fault_json!(index_out_of_bounds, format!(
             "目标位置 {new_index} 越界：显示顺序只有 {track_count} 条轨，合法位置 {}",
             if track_count == 0 {
                 "无".to_owned()
             } else {
                 format!("0..={}", track_count - 1)
             }
-        ),
-        serde_json::json!({
-            "trackId": track_text,
+        ), "trackId": track_text,
             "oldIndex": old_index,
             "newIndex": new_index,
             "trackCount": track_count,
@@ -5554,9 +5450,7 @@ fn move_track_target_out_of_bounds(
             } else {
                 serde_json::json!({ "min": 0, "max": track_count - 1 })
             },
-            "hint": "`newIndex` 是显示顺序里的绝对位置（不含主总线，0 起）；顺序见 `yeban_query_project` 的显示轨列表",
-        }),
-    )
+            "hint": "`newIndex` 是显示顺序里的绝对位置（不含主总线，0 起）；顺序见 `yeban_query_project` 的显示轨列表",)
 }
 
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
@@ -5577,15 +5471,12 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let ids = project.display_track_ids();
     let Some(old_index) = ids.iter().position(|id| id == &track_id) else {
         // `display_track_ids` 恒含全部非主总线轨 ⇒ 不在表里即主总线。
-        return Err(Fault::conflict(
-            format!("音轨 {track_id} 是工程的主总线，主总线不参与显示顺序，不能移动"),
-            serde_json::json!({
-                "trackId": track_id.to_canonical_string(),
+        return Err(
+            fault_json!(conflict, format!("音轨 {track_id} 是工程的主总线，主总线不参与显示顺序，不能移动"), "trackId": track_id.to_canonical_string(),
                 "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
                 "reason": "masterBusTrackCannotBeMoved",
-                "hint": "主总线有固定角色，只移动非主总线音轨",
-            }),
-        ));
+                "hint": "主总线有固定角色，只移动非主总线音轨",),
+        );
     };
     if new_index >= ids.len() {
         return Err(move_track_target_out_of_bounds(
@@ -5596,15 +5487,12 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
     }
     if new_index == old_index {
-        return Err(Fault::invalid_param(
-            format!("音轨 {track_id} 已在位置 {old_index}，没有可移动的位置"),
-            serde_json::json!({
-                "trackId": track_id.to_canonical_string(),
+        return Err(
+            fault_json!(invalid_param, format!("音轨 {track_id} 已在位置 {old_index}，没有可移动的位置"), "trackId": track_id.to_canonical_string(),
                 "oldIndex": old_index,
                 "newIndex": new_index,
-                "reason": "alreadyAtTargetIndex",
-            }),
-        ));
+                "reason": "alreadyAtTargetIndex",),
+        );
     }
     let op = Op::MoveTrack {
         track_id,
@@ -5692,12 +5580,9 @@ fn ensure_default_drum_kit_readable(
                 } => data.get("tried").cloned().unwrap_or(Value::Null),
                 _ => Value::Null,
             };
-            return Err(Fault::render_failed(
-                format!(
+            return Err(fault_json!(render_failed, format!(
                     "风格 `{style}` 的默认鼓组绑定失败：SFZ `{sfz_path}` 找不到；未绑定采样器、未报告生成成功。"
-                ),
-                serde_json::json!({
-                    "reason": "samplerUnreadable",
+                ), "reason": "samplerUnreadable",
                     "path": sfz_path,
                     "resolvedPath": Value::Null,
                     "missingSfz": true,
@@ -5710,22 +5595,17 @@ fn ensure_default_drum_kit_readable(
                     "missingCount": 0,
                     "missingExamples": [],
                     "nextSteps": next_steps,
-                    "hint": "默认鼓组必须能解析到 SFZ；装好采样包或修正 YEBAN_SAMPLE_LIBRARY 后重试。⛔ 本工具不会静默换音色或绑一个读不了的采样器。",
-                }),
-            ));
+                    "hint": "默认鼓组必须能解析到 SFZ；装好采样包或修正 YEBAN_SAMPLE_LIBRARY 后重试。⛔ 本工具不会静默换音色或绑一个读不了的采样器。",));
         }
     };
 
     let probe = match sfz::probe_samples(&resolved) {
         Ok(probe) => probe,
         Err(fault) => {
-            return Err(Fault::render_failed(
-                format!(
+            return Err(fault_json!(render_failed, format!(
                     "风格 `{style}` 的默认鼓组绑定失败：SFZ `{sfz_path}` 解析/读取失败（{}）；未绑定采样器、未报告生成成功。",
                     fault_message(&fault)
-                ),
-                serde_json::json!({
-                    "reason": "samplerUnreadable",
+                ), "reason": "samplerUnreadable",
                     "path": sfz_path,
                     "resolvedPath": resolved.display().to_string(),
                     "missingSfz": false,
@@ -5737,9 +5617,7 @@ fn ensure_default_drum_kit_readable(
                     "missingCount": 0,
                     "missingExamples": [],
                     "nextSteps": next_steps,
-                    "hint": "默认鼓组 SFZ 必须可解析；修复/重装采样包后重试。",
-                }),
-            ));
+                    "hint": "默认鼓组 SFZ 必须可解析；修复/重装采样包后重试。",));
         }
     };
     if probe.issues.is_empty() {
@@ -5759,12 +5637,9 @@ fn ensure_default_drum_kit_readable(
             })
         })
         .collect();
-    Err(Fault::render_failed(
-        format!(
+    Err(fault_json!(render_failed, format!(
             "风格 `{style}` 的默认鼓组采样不可读：SFZ `{sfz_path}` 解析到 {count} 个缺失/不可读样本；未绑定采样器、未报告生成成功。"
-        ),
-        serde_json::json!({
-            "reason": "samplerUnreadable",
+        ), "reason": "samplerUnreadable",
             "path": sfz_path,
             "resolvedPath": resolved.display().to_string(),
             "missingSfz": false,
@@ -5776,9 +5651,7 @@ fn ensure_default_drum_kit_readable(
             "missingCount": count,
             "missingExamples": examples,
             "nextSteps": next_steps,
-            "hint": "默认鼓组必须开箱可导出；按 nextSteps 安装采样包后重试。⛔ 本工具不会静默绑一个读不了的采样器，也不会静默换音色。",
-        }),
-    ))
+            "hint": "默认鼓组必须开箱可导出；按 nextSteps 安装采样包后重试。⛔ 本工具不会静默绑一个读不了的采样器，也不会静默换音色。",))
 }
 
 /// `yeban_generate_drum_pattern`（鼓机一期；提案路径，`autoMerge` 可一次调用落 main）。
@@ -6513,16 +6386,13 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         && categories.contains(&"instrument")
         && let Some(reason) = preset::choke_lane_conflict(&preset.instrument_sfz, &effective_chains)
     {
-        return Err(Fault::invalid_param(
-            format!("预制 {preset_id} 与音轨 {track_id} 的逐件链不兼容：{reason}"),
-            serde_json::json!({
-                "reason": "laneChokeConflict",
+        return Err(
+            fault_json!(invalid_param, format!("预制 {preset_id} 与音轨 {track_id} 的逐件链不兼容：{reason}"), "reason": "laneChokeConflict",
                 "presetId": preset_id,
                 "trackId": track_id.to_canonical_string(),
                 "detail": reason,
-                "hint": "换用没有 lane_chains 的轨，或换不带 off_by/group 独占组的预设；要保留 choke 就把同组键放进同一条 lane 链。",
-            }),
-        ));
+                "hint": "换用没有 lane_chains 的轨，或换不带 off_by/group 独占组的预设；要保留 choke 就把同组键放进同一条 lane 链。",),
+        );
     }
     let plan = preset::build_apply_ops(project, &track_id, &preset, &categories)?;
     let mut description = format!(
@@ -6560,33 +6430,28 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // ⛔ 不得先建一个“可合并”的采样器绑定提案再只报 warning。那会让回执
         // 看起来像套用成功，而这条轨永远不会发声。部分缺失仍走 warning 路径。
         if instrument_status.is_some() && (parse_error || (declared > 0 && present == 0)) {
-            return Err(Fault::invalid_param(
-                format!(
-                    "预制 `{preset_id}` 的乐器样本不可用（present={present}, declared={declared}{}），拒绝创建可合并的采样器提案；先安装样本包再重试",
-                    if parse_error {
-                        ", SFZ 解析失败"
-                    } else {
-                        ""
-                    }
-                ),
-                serde_json::json!({
-                    "reason": "presetSamplesMissing",
-                    "presetId": preset_id,
-                    "trackId": track_id.to_canonical_string(),
-                    "instrumentSfz": preset.instrument_sfz,
-                    "declaredSampleCount": status["declaredSampleCount"].clone(),
-                    "presentSampleCount": status["presentSampleCount"].clone(),
-                    "missingSampleCount": status["missingSampleCount"].clone(),
-                    "missingSampleExamples": status["missingSampleExamples"].clone(),
-                    "parseError": status["parseError"].clone(),
-                    "proposalCreated": false,
-                    "nextStep": {
-                        "action": "先安装该预制声明的样本包，再用 yeban_list_presets 复核 sampleStatus（present 必须大于 0）后重试 apply_preset",
-                        "tool": "yeban_list_presets",
-                        "arguments": {"kind": "system"}
-                    }
-                }),
-            ));
+            return Err(fault_json!(invalid_param, format!(
+                "预制 `{preset_id}` 的乐器样本不可用（present={present}, declared={declared}{}），拒绝创建可合并的采样器提案；先安装样本包再重试",
+                if parse_error {
+                    ", SFZ 解析失败"
+                } else {
+                    ""
+                }
+            ), "reason": "presetSamplesMissing",
+                "presetId": preset_id,
+                "trackId": track_id.to_canonical_string(),
+                "instrumentSfz": preset.instrument_sfz,
+                "declaredSampleCount": status["declaredSampleCount"].clone(),
+                "presentSampleCount": status["presentSampleCount"].clone(),
+                "missingSampleCount": status["missingSampleCount"].clone(),
+                "missingSampleExamples": status["missingSampleExamples"].clone(),
+                "parseError": status["parseError"].clone(),
+                "proposalCreated": false,
+                "nextStep": {
+                    "action": "先安装该预制声明的样本包，再用 yeban_list_presets 复核 sampleStatus（present 必须大于 0）后重试 apply_preset",
+                    "tool": "yeban_list_presets",
+                    "arguments": {"kind": "system"}
+                }));
         }
     }
     let seed_load = if preset.cc.is_empty() {
@@ -6802,14 +6667,11 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .map_err(|error| error::from_model("音轨查找", &error))?;
     let old_frozen = track.is_frozen();
     if old_frozen {
-        return Err(Fault::conflict(
-            format!("音轨 {track_id} 已冻结，不能重复冻结"),
-            serde_json::json!({
-                "reason": "alreadyFrozen",
+        return Err(
+            fault_json!(conflict, format!("音轨 {track_id} 已冻结，不能重复冻结"), "reason": "alreadyFrozen",
                 "trackId": track_id.to_canonical_string(),
-                "hint": "call yeban_unfreeze_track first",
-            }),
-        ));
+                "hint": "call yeban_unfreeze_track first",),
+        );
     }
     propose_draft(
         domain,
@@ -6836,14 +6698,11 @@ fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .map_err(|error| error::from_model("音轨查找", &error))?;
     let old_frozen = track.is_frozen();
     if !old_frozen {
-        return Err(Fault::conflict(
-            format!("音轨 {track_id} 未冻结，无需解冻"),
-            serde_json::json!({
-                "reason": "notFrozen",
+        return Err(
+            fault_json!(conflict, format!("音轨 {track_id} 未冻结，无需解冻"), "reason": "notFrozen",
                 "trackId": track_id.to_canonical_string(),
-                "hint": "call yeban_freeze_track first",
-            }),
-        ));
+                "hint": "call yeban_freeze_track first",),
+        );
     }
     propose_draft(
         domain,
@@ -7020,14 +6879,11 @@ fn reject_plan(
         .as_deref()
         .is_some_and(|value| value.trim().is_empty())
     {
-        return Err(Fault::invalid_param(
-            "`reason` 必须是非空原因（空串或纯空白都不允许）".to_owned(),
-            serde_json::json!({
-                "reason": "parameterMustBeNonEmpty",
+        return Err(
+            fault_json!(invalid_param, "`reason` 必须是非空原因（空串或纯空白都不允许）".to_owned(), "reason": "parameterMustBeNonEmpty",
                 "parameter": "reason",
-                "expected": "non-empty string",
-            }),
-        ));
+                "expected": "non-empty string",),
+        );
     }
     let snapshot = domain
         .proposal(&proposal_id)
@@ -7176,40 +7032,27 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
 fn plan_launch_scene(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let scene_id_text = arg_str(call, "sceneId").ok_or_else(|| {
-        Fault::invalid_param(
-            "`sceneId` 必填（26 字符 ULID）",
-            serde_json::json!({
-                "reason": "sceneIdRequired",
-                "hint": "用 yeban_query_project 的 entities[] 读 kind == \"scene\" 的 id",
-            }),
-        )
+        fault_json!(invalid_param, "`sceneId` 必填（26 字符 ULID）", "reason": "sceneIdRequired",
+                "hint": "用 yeban_query_project 的 entities[] 读 kind == \"scene\" 的 id",)
     })?;
     let resolved = scene_launch::resolve(project, scene_id_text)?;
     if !domain.scene_launch_host_attached() {
-        return Err(Fault::conflict(
-            "本形态没有引擎：独立 stdio 进程（形态 B）不托管 yeban-engine，\
-             yeban_launch_scene 无法启动场景。",
-            serde_json::json!({
-                "reason": "engineUnavailable",
+        return Err(
+            fault_json!(conflict, "本形态没有引擎：独立 stdio 进程（形态 B）不托管 yeban-engine，\
+             yeban_launch_scene 无法启动场景。", "reason": "engineUnavailable",
                 "form": "stdio",
                 "hostAttached": false,
                 "hint": "请在形态 A（yeban-app 的进程内控制面）里调用；\
-                         本 crate 的依赖图里没有 yeban-engine（见 check_mcp_dependency_direction.py 的 FORBIDDEN）",
-            }),
-        ));
+                         本 crate 的依赖图里没有 yeban-engine（见 check_mcp_dependency_direction.py 的 FORBIDDEN）",),
+        );
     }
     if domain.pending_scene_launch_count() >= scene_launch::MAX_PENDING_SCENE_LAUNCHES {
-        return Err(Fault::busy(
-            format!(
+        return Err(fault_json!(busy, format!(
                 "场景启动队列已满（容量 {} 条）：宿主还没有取走上一批请求",
                 scene_launch::MAX_PENDING_SCENE_LAUNCHES
-            ),
-            serde_json::json!({
-                "reason": "sceneLaunchQueueFull",
+            ), "reason": "sceneLaunchQueueFull",
                 "capacity": scene_launch::MAX_PENDING_SCENE_LAUNCHES,
-                "pending": domain.pending_scene_launch_count(),
-            }),
-        ));
+                "pending": domain.pending_scene_launch_count(),));
     }
     let data = resolved.data(false);
     Ok(Plan::LaunchScene {
@@ -7252,72 +7095,46 @@ fn plan_launch_scene(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     require_active(domain)?;
     let proposal_id = arg_str(call, "proposalId").ok_or_else(|| {
-        Fault::invalid_param(
-            "yeban_audition_proposal 需要非空字符串 proposalId",
-            serde_json::json!({
-                "field": "proposalId",
+        fault_json!(invalid_param, "yeban_audition_proposal 需要非空字符串 proposalId", "field": "proposalId",
                 "reason": "missingProposalId",
-                "hint": "先用 yeban_list_proposals 取 proposals[].proposalId",
-            }),
-        )
+                "hint": "先用 yeban_list_proposals 取 proposals[].proposalId",)
     })?;
     let id = parse_id(proposal_id, "proposalId")?;
     let record = domain
         .proposal(&id)
         .ok_or_else(|| proposal_not_found(domain, &id))?;
     if record.status != ProposalStatus::Open {
-        return Err(Fault::conflict(
-            format!(
+        return Err(fault_json!(conflict, format!(
                 "提案 {id} 状态是 {:?}，只有未合并（open）的提案可以试听",
                 record.status
-            ),
-            serde_json::json!({
-                "proposalId": id.to_canonical_string(),
+            ), "proposalId": id.to_canonical_string(),
                 "status": format!("{:?}", record.status),
-                "reason": "proposalNotOpen",
-            }),
-        ));
+                "reason": "proposalNotOpen",));
     }
     let summary = record.summary();
     let seconds = match call.arguments.get("seconds") {
         None => 10.0_f64,
         Some(Value::Number(number)) => number.as_f64().ok_or_else(|| {
-            Fault::invalid_param(
-                "seconds 必须是有限数字",
-                serde_json::json!({ "field": "seconds", "reason": "invalidSeconds" }),
-            )
+            fault_json!(invalid_param, "seconds 必须是有限数字", "field": "seconds", "reason": "invalidSeconds")
         })?,
         Some(other) => {
-            return Err(Fault::invalid_param(
-                "seconds 必须是数字",
-                serde_json::json!({
-                    "field": "seconds",
+            return Err(fault_json!(invalid_param, "seconds 必须是数字", "field": "seconds",
                     "received": other.clone(),
-                    "reason": "invalidSeconds",
-                }),
-            ));
+                    "reason": "invalidSeconds",));
         }
     };
     if !seconds.is_finite() || seconds <= 0.0 || seconds > 30.0 {
-        return Err(Fault::invalid_param(
-            format!("seconds = {seconds} 越界：必须满足 0 < seconds <= 30"),
-            serde_json::json!({
-                "field": "seconds",
+        return Err(
+            fault_json!(invalid_param, format!("seconds = {seconds} 越界：必须满足 0 < seconds <= 30"), "field": "seconds",
                 "min": 0,
                 "max": 30,
-                "reason": "secondsOutOfRange",
-            }),
-        ));
+                "reason": "secondsOutOfRange",),
+        );
     }
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let after = proposal_project_after(domain, proposal_id)?.ok_or_else(|| {
-        Fault::conflict(
-            format!("提案 {id} 模拟合并后与当前工程逐字节相同，没有可试听的第二分支"),
-            serde_json::json!({
-                "proposalId": id.to_canonical_string(),
-                "reason": "auditionNoDifference",
-            }),
-        )
+        fault_json!(conflict, format!("提案 {id} 模拟合并后与当前工程逐字节相同，没有可试听的第二分支"), "proposalId": id.to_canonical_string(),
+                "reason": "auditionNoDifference",)
     })?;
     let mut arguments = serde_json::Map::new();
     arguments.insert("format".to_owned(), Value::from("wav"));
@@ -7361,18 +7178,13 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         Some(kind) => match canonical_kind(kind) {
             Some(known) => Some(known),
             None => {
-                return Err(Fault::invalid_param(
-                    format!(
+                return Err(fault_json!(invalid_param, format!(
                         "`kind` 只接受 {} 之一, 实际收到 `{kind}`",
                         PROPOSAL_KINDS.join(" / ")
-                    ),
-                    serde_json::json!({
-                        "reason": "unknownProposalKind",
+                    ), "reason": "unknownProposalKind",
                         "field": "kind",
                         "received": kind,
-                        "accepted": PROPOSAL_KINDS,
-                    }),
-                ));
+                        "accepted": PROPOSAL_KINDS,));
             }
         },
         None => None,
@@ -7458,14 +7270,11 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
         // 默认不能静默：目录模式与效果参数发现面是两件事，同给会让人以为
         // 目录里也有参数表 ⇒ 响亮拒绝。
         if arg_bool(call, "includeEffectParams", false) || arg_str(call, "effectGroup").is_some() {
-            return Err(Fault::invalid_param(
-                "`includeEffectParams` / `effectGroup` 只属于会话模式; 目录模式不返回效果参数表"
-                    .to_owned(),
-                serde_json::json!({
-                    "reason": "effectParamsWithDirectory",
-                    "hint": "去掉 `directory` 再查效果参数; 或去掉发现面实参只扫目录",
-                }),
-            ));
+            return Err(
+                fault_json!(invalid_param, "`includeEffectParams` / `effectGroup` 只属于会话模式; 目录模式不返回效果参数表"
+                    .to_owned(), "reason": "effectParamsWithDirectory",
+                    "hint": "去掉 `directory` 再查效果参数; 或去掉发现面实参只扫目录",),
+            );
         }
         return plan_list_instruments_directory(directory);
     }
@@ -7513,15 +7322,12 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
             .iter()
             .map(|candidate| candidate.id)
             .collect();
-        return Err(Fault::invalid_param(
-            format!("未知效果器分组 `{group}`; 可选: {available:?}"),
-            serde_json::json!({
-                "reason": "unknownEffectGroup",
+        return Err(
+            fault_json!(invalid_param, format!("未知效果器分组 `{group}`; 可选: {available:?}"), "reason": "unknownEffectGroup",
                 "effectGroup": group,
                 "availableGroups": available,
-                "hint": "分组 id 逐字来自 effect_params 模块的 EFFECT_GROUPS 常量; 不猜近似名",
-            }),
-        ));
+                "hint": "分组 id 逐字来自 effect_params 模块的 EFFECT_GROUPS 常量; 不猜近似名",),
+        );
     }
     let include_effect_params =
         arg_bool(call, "includeEffectParams", false) || requested_group.is_some();
@@ -7588,25 +7394,15 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
     while let Some(dir) = stack.pop() {
         let mut entries: Vec<PathBuf> = Vec::new();
         let read = std::fs::read_dir(&dir).map_err(|error| {
-            Fault::io_error(
-                format!("读目录失败: {} ({error})", dir.display()),
-                serde_json::json!({
-                    "reason": "listDirectoryReadFailed",
+            fault_json!(io_error, format!("读目录失败: {} ({error})", dir.display()), "reason": "listDirectoryReadFailed",
                     "directory": dir.display().to_string(),
-                    "ioError": error.kind().to_string(),
-                }),
-            )
+                    "ioError": error.kind().to_string(),)
         })?;
         for entry in read {
             let entry = entry.map_err(|error| {
-                Fault::io_error(
-                    format!("读目录条目失败: {} ({error})", dir.display()),
-                    serde_json::json!({
-                        "reason": "listDirectoryReadFailed",
+                fault_json!(io_error, format!("读目录条目失败: {} ({error})", dir.display()), "reason": "listDirectoryReadFailed",
                         "directory": dir.display().to_string(),
-                        "ioError": error.kind().to_string(),
-                    }),
-                )
+                        "ioError": error.kind().to_string(),)
             })?;
             entries.push(entry.path());
         }
@@ -7849,30 +7645,21 @@ fn directory_manifest_report(root: &Path, manifest_path: &Path) -> Value {
 ///   present/missing，见 [`directory_manifest_report`]）。
 fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
     if directory.trim().is_empty() {
-        return Err(Fault::invalid_param(
-            "`directory` 不得为空串",
-            serde_json::json!({ "reason": "listDirectoryEmpty" }),
-        ));
+        return Err(
+            fault_json!(invalid_param, "`directory` 不得为空串", "reason": "listDirectoryEmpty"),
+        );
     }
     let root = PathBuf::from(directory);
     let metadata = std::fs::metadata(&root).map_err(|error| {
-        Fault::io_error(
-            format!("目录不存在或不可读: {} ({error})", root.display()),
-            serde_json::json!({
-                "reason": "listDirectoryNotFound",
+        fault_json!(io_error, format!("目录不存在或不可读: {} ({error})", root.display()), "reason": "listDirectoryNotFound",
                 "directory": root.display().to_string(),
-                "ioError": error.kind().to_string(),
-            }),
-        )
+                "ioError": error.kind().to_string(),)
     })?;
     if !metadata.is_dir() {
-        return Err(Fault::io_error(
-            format!("`directory` 不是目录: {}", root.display()),
-            serde_json::json!({
-                "reason": "listDirectoryNotDirectory",
-                "directory": root.display().to_string(),
-            }),
-        ));
+        return Err(
+            fault_json!(io_error, format!("`directory` 不是目录: {}", root.display()), "reason": "listDirectoryNotDirectory",
+                "directory": root.display().to_string(),),
+        );
     }
     let files = collect_directory_files(&root)?;
     let manifest_path = root.join("manifest.json");
@@ -7986,13 +7773,8 @@ fn guard_plugin_path(path: &str) -> Result<(), Fault> {
     Host::validate_plugin_path(path)
         .map(|_| ())
         .map_err(|error| {
-            Fault::invalid_param(
-                format!("插件路径校验失败，拒绝加载: {error}"),
-                serde_json::json!({
-                    "reason": "pluginPathNotAllowed",
-                    "pluginPath": path,
-                }),
-            )
+            fault_json!(invalid_param, format!("插件路径校验失败，拒绝加载: {error}"), "reason": "pluginPathNotAllowed",
+                    "pluginPath": path,)
         })
 }
 
@@ -8007,13 +7789,8 @@ fn ara_host_error(error: HostError) -> Fault {
 /// 没有 ARA 会话时的 Fault（`reason: araSessionNotFound` + 已登记 id 清单，
 /// 与 `yeban_render_sfz_wav` 的"乐器不存在"同一口径）。
 fn ara_session_not_found(domain: &Domain, session_id: &str) -> Fault {
-    Fault::invalid_param(
-        format!("没有 ARA 会话 `{session_id}`"),
-        serde_json::json!({
-            "reason": "araSessionNotFound",
-            "loadedSessionIds": domain.ara_session_ids(),
-        }),
-    )
+    fault_json!(invalid_param, format!("没有 ARA 会话 `{session_id}`"), "reason": "araSessionNotFound",
+            "loadedSessionIds": domain.ara_session_ids(),)
 }
 
 /// `yeban_ara_bind`：把一段音频 wav 绑定到 ARA 插件（只做实参校验 + 解码）。
@@ -8029,14 +7806,11 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // T-FIX-25 / #24.5：会话数上限在 plan 阶段就查（早于解码 wav / 打开插件），
     // 超限响亮拒绝，不浪费资源、不静默替换旧会话。
     if !ara_session_limit_allows(domain.ara_sessions.len()) {
-        return Err(Fault::invalid_param(
-            format!("ARA 会话数已达上限 {MAX_ARA_SESSIONS}，请先解绑（yeban_ara_unbind）再绑定"),
-            serde_json::json!({
-                "reason": "araSessionLimitReached",
+        return Err(
+            fault_json!(invalid_param, format!("ARA 会话数已达上限 {MAX_ARA_SESSIONS}，请先解绑（yeban_ara_unbind）再绑定"), "reason": "araSessionLimitReached",
                 "limit": MAX_ARA_SESSIONS,
-                "current": domain.ara_sessions.len(),
-            }),
-        ));
+                "current": domain.ara_sessions.len(),),
+        );
     }
     let plugin_path = arg_str(call, "pluginPath")
         .ok_or_else(|| Fault::invalid_param_msg("`pluginPath` 是必填实参"))?;
@@ -8479,14 +8253,9 @@ fn plan_sfz_registration(
     let limits = sfz::parse_sample_limits(arguments)?;
     // 先算内容摘要（`load` 内部会算），因此这里先用文件字节判重用。
     let bytes = store::read_bounded_io(&path, 16 * 1024 * 1024).map_err(|error| {
-        Fault::io_error(
-            format!("读 SFZ 文件失败: {} ({error})", path.display()),
-            serde_json::json!({
-                "reason": "sfzReadFailed",
+        fault_json!(io_error, format!("读 SFZ 文件失败: {} ({error})", path.display()), "reason": "sfzReadFailed",
                 "path": path.display().to_string(),
-                "ioError": error.kind().to_string(),
-            }),
-        )
+                "ioError": error.kind().to_string(),)
     })?;
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
     let existing = domain.sfz_instrument_by_digest(&digest);
@@ -8526,16 +8295,12 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
     let request = sfz::validate(&call.arguments)?;
     let instrument = domain.sfz_instrument(request.instrument_id).ok_or_else(|| {
-        Fault::invalid_param(format!(
+        fault_json!(invalid_param, format!(
                 "会话里没有 instrumentId = {} 的 SFZ 乐器 (先调 yeban_load_sfz; 打开/关闭工程会清空会话 registry)",
                 request.instrument_id
-            ),
-            serde_json::json!({
-                "reason": "sfzInstrumentNotFound",
+            ), "reason": "sfzInstrumentNotFound",
                 "instrumentId": request.instrument_id,
-                "loadedInstruments": domain.sfz_instrument_ids(),
-            }),
-        )
+                "loadedInstruments": domain.sfz_instrument_ids(),)
     })?;
     // 输出路径与 `yeban_render_master` **同一条**共享门：WAV 扩展名 + 工程/锁/目录保护。
     store::guard_file_output(&request.path, Some(project_path), "wav")?;
@@ -9240,14 +9005,11 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             if !domain.queue_scene_launch(request) {
                 // `plan` 已经检查过容量与 attach 位；走到这里只可能是同一把锁内的
                 // 竞态（例如宿主刚 detach）。仍然响亮拒绝，⛔ 不假装已排队。
-                return Err(Fault::busy(
-                    "场景启动队列拒绝入队（宿主口已断开或队列已满）",
-                    serde_json::json!({
-                        "reason": "sceneLaunchQueueFull",
+                return Err(
+                    fault_json!(busy, "场景启动队列拒绝入队（宿主口已断开或队列已满）", "reason": "sceneLaunchQueueFull",
                         "hostAttached": domain.scene_launch_host_attached(),
-                        "pending": domain.pending_scene_launch_count(),
-                    }),
-                ));
+                        "pending": domain.pending_scene_launch_count(),),
+                );
             }
             if let Some(object) = data.as_object_mut() {
                 object.insert("queued".to_owned(), Value::from(true));
@@ -9620,16 +9382,11 @@ fn apply_render_status(domain: &Domain, render_id: &str) -> Result<ToolResponse,
 
 /// `RENDER_NOT_FOUND` 的载荷（带上已知 `renderId` 与修正方向）。
 fn render_not_found(domain: &Domain, render_id: &str) -> Fault {
-    Fault::entity_not_found(
-        format!("renderId `{render_id}` 不存在"),
-        serde_json::json!({
-            "reason": "renderNotFound",
+    fault_json!(entity_not_found, format!("renderId `{render_id}` 不存在"), "reason": "renderNotFound",
             "renderId": render_id,
             "knownRenderIds": domain.render_tasks.ids(),
             "correctiveHint": "先用 yeban_render_master_start 启动渲染并保存返回的 renderId；\
-                               未知 id 不会被静默等待或当成成功。",
-        }),
-    )
+                               未知 id 不会被静默等待或当成成功。",)
 }
 
 /// 保存回执的未合并提案读数：数量、可寻址 id，并说明主分支内容没有因保存而改变。
@@ -9977,13 +9734,10 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     // 同目录临时文件 + `rename`（`ARCH-SEC-004`），目标文件在 `rename` 之前
     // 一直保持原样。
     if created.is_some() && path.exists() {
-        return Err(Fault::conflict(
-            format!("工程在新建落盘前已出现, 拒绝覆盖: {}", path.display()),
-            serde_json::json!({
-                "reason": "projectAlreadyExists",
-                "path": path.display().to_string(),
-            }),
-        ));
+        return Err(
+            fault_json!(conflict, format!("工程在新建落盘前已出现, 拒绝覆盖: {}", path.display()), "reason": "projectAlreadyExists",
+                "path": path.display().to_string(),),
+        );
     }
     if let Some(seed) = created.as_ref() {
         store::write_project_atomic(&path, &seed.bytes)?;
@@ -10147,13 +9901,10 @@ fn apply_save(
     // 必须原样保留（旧锁也继续持有），而新锁会在本函数返回时被 Drop 释放。
     let new_lock = if save_as {
         if path.exists() {
-            return Err(Fault::conflict(
-                format!("另存为的目标在落盘前已出现, 拒绝覆盖: {}", path.display()),
-                serde_json::json!({
-                    "reason": "saveAsTargetExists",
-                    "path": path.display().to_string(),
-                }),
-            ));
+            return Err(
+                fault_json!(conflict, format!("另存为的目标在落盘前已出现, 拒绝覆盖: {}", path.display()), "reason": "saveAsTargetExists",
+                    "path": path.display().to_string(),),
+            );
         }
         Some(store::lock(path, store::LockMode::ExclusiveWrite)?)
     } else {
@@ -11585,10 +11336,9 @@ fn apply_merge(
         })));
     }
     if snapshot.status == ProposalStatus::Rejected {
-        return Err(Fault::conflict(
-            format!("提案 {proposal_id} 已被拒绝, 不能再合并"),
-            serde_json::json!({ "proposalId": proposal_id.to_canonical_string() }),
-        ));
+        return Err(
+            fault_json!(conflict, format!("提案 {proposal_id} 已被拒绝, 不能再合并"), "proposalId": proposal_id.to_canonical_string()),
+        );
     }
     let now_ms = domain.now_ms();
     let current = domain
@@ -11609,14 +11359,9 @@ fn apply_merge(
     merge_batch(snapshot, commit_message)
         .apply(&mut probe)
         .map_err(|failure| {
-            Fault::conflict(
-                format!("提案无法合并到当前工程: {failure}"),
-                serde_json::json!({
-                    "proposalId": proposal_id.to_canonical_string(),
+            fault_json!(conflict, format!("提案无法合并到当前工程: {failure}"), "proposalId": proposal_id.to_canonical_string(),
                     "model": format!("{failure:?}"),
-                    "baseCommitMoved": base_moved,
-                }),
-            )
+                    "baseCommitMoved": base_moved,)
         })?;
     probe
         .validate()
@@ -11729,10 +11474,9 @@ fn apply_reject(
         })));
     }
     if snapshot.status == ProposalStatus::Merged {
-        return Err(Fault::conflict(
-            format!("提案 {proposal_id} 已合并, 不能再拒绝"),
-            serde_json::json!({ "proposalId": proposal_id.to_canonical_string() }),
-        ));
+        return Err(
+            fault_json!(conflict, format!("提案 {proposal_id} 已合并, 不能再拒绝"), "proposalId": proposal_id.to_canonical_string()),
+        );
     }
     let now_ms = domain.now_ms();
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {
