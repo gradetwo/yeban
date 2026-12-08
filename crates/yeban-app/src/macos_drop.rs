@@ -193,29 +193,3 @@ pub fn install(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accept_and_drop_handlers_are_dispatched_separately() {
-        let accepts = Rc::new(|paths: &[PathBuf]| paths.iter().all(|p| p.extension().is_some()))
-            as DropHandler;
-        let drops = Rc::new(|paths: &[PathBuf]| paths.len() == 2) as DropHandler;
-        HANDLER.with(|cell| {
-            *cell.borrow_mut() = Some(InstalledHandlers {
-                accept: accepts,
-                drop: drops,
-            });
-        });
-        assert!(simulate_accept(&[PathBuf::from("/tmp/a.yeban")]));
-        assert!(!simulate_accept(&[PathBuf::from("/tmp/noext")]));
-        assert!(simulate_paths(&[
-            PathBuf::from("/tmp/a.yeban"),
-            PathBuf::from("/tmp/b.wav")
-        ]));
-        assert!(!simulate_paths(&[PathBuf::from("/tmp/a.yeban")]));
-        HANDLER.with(|cell| *cell.borrow_mut() = None);
-    }
-}

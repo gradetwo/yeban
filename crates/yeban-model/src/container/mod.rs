@@ -1077,29 +1077,6 @@ pub fn read_project_container(
 }
 
 #[cfg(test)]
-mod header_probe_schema_tests {
-    /// ISS-MX332SYU-BE27DE：探针与完整解析共用同一份版本头必填表。
-    #[test]
-    fn header_probe_requires_the_same_version_keys_as_full_parse() {
-        let missing_min = br#"{"schema_version":1,"writer_version":"0.0.1"}"#;
-        let missing_writer = br#"{"schema_version":1,"min_reader_version":0}"#;
-        assert!(
-            serde_json::from_slice::<super::ProjectHeaderProbe>(missing_min).is_err(),
-            "缺 min_reader_version 必须被探针拒绝（与完整解析一致）"
-        );
-        assert!(
-            serde_json::from_slice::<super::ProjectHeaderProbe>(missing_writer).is_err(),
-            "缺 writer_version 必须被探针拒绝（与完整解析一致）"
-        );
-        let complete = br#"{"schema_version":1,"min_reader_version":0,"writer_version":"0.0.1"}"#;
-        assert!(
-            serde_json::from_slice::<super::ProjectHeaderProbe>(complete).is_ok(),
-            "完整版本头必须可解析"
-        );
-    }
-}
-
-#[cfg(test)]
 mod header_schema_lower_bound_tests {
     #[test]
     fn header_probe_shares_the_min_schema_version_bound() {

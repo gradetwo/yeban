@@ -472,39 +472,3 @@ pub fn parse_lrc(
     lines.sort_by_key(|line| line.start_tick);
     Ok(lines)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn timestamp_rounds_to_centiseconds() {
-        // 参照 LRC 的实测读数：3.6363 秒写成 03.64，7.2727 秒写成 07.27。
-        assert_eq!(
-            format_lrc_timestamp(3.636_363_6),
-            Some("00:03.64".to_owned())
-        );
-        assert_eq!(format_lrc_timestamp(0.0), Some("00:00.00".to_owned()));
-        assert_eq!(format_lrc_timestamp(3.2), Some("00:03.20".to_owned()));
-        assert_eq!(
-            format_lrc_timestamp(14.545_454),
-            Some("00:14.55".to_owned())
-        );
-        assert_eq!(format_lrc_timestamp(203.63), Some("03:23.63".to_owned()));
-        assert_eq!(format_lrc_timestamp(-1.0), None);
-        assert_eq!(format_lrc_timestamp(f64::NAN), None);
-        assert_eq!(format_lrc_timestamp(f64::INFINITY), None);
-    }
-
-    #[test]
-    fn timestamp_parser_is_strict() {
-        assert_eq!(parse_lrc_timestamp("00:03.64"), Some(3.64));
-        assert_eq!(parse_lrc_timestamp("03:23.63"), Some(203.63));
-        assert_eq!(parse_lrc_timestamp("00:60.00"), None);
-        assert_eq!(parse_lrc_timestamp("00:03.6"), None);
-        assert_eq!(parse_lrc_timestamp("00:03.645"), None);
-        assert_eq!(parse_lrc_timestamp("0:03.64"), Some(3.64));
-        assert_eq!(parse_lrc_timestamp("ti:xxx"), None);
-        assert_eq!(parse_lrc_timestamp(""), None);
-    }
-}

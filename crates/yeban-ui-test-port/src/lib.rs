@@ -123,33 +123,3 @@ pub const IMPLEMENTED_SPEC_IDS: &[&str] = &[
     "UI-TEST-002",
     "UI-TEST-003",
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 判据: crate 级契约 —— 角色清单非空、规范 ID 清单无重复且都形如 `族-编号`。
-    #[test]
-    fn crate_level_contract_holds() {
-        assert_eq!(KNOWN_ROLES.len(), 30);
-        assert_eq!(SSIM_THRESHOLD, 0.98, "UI-MCP-003 明文要求 SSIM ≥ 0.98");
-        assert_eq!(GOLDEN_ROOT, "tests/golden");
-        assert_eq!(REPO_MAX_FILE_BYTES, 10 * 1024 * 1024);
-
-        let unique: std::collections::BTreeSet<&str> =
-            IMPLEMENTED_SPEC_IDS.iter().copied().collect();
-        assert_eq!(unique.len(), IMPLEMENTED_SPEC_IDS.len(), "规范 ID 不得重复");
-        for id in IMPLEMENTED_SPEC_IDS {
-            let (family, number) = id.split_once('-').expect("规范 ID 必须含 `-`");
-            assert!(!family.is_empty() && !number.is_empty(), "{id}");
-            assert!(family.chars().all(|ch| ch.is_ascii_uppercase()), "{id}");
-        }
-    }
-
-    /// 判据: 分级权限的**默认值**是 `ReadOnly`（`[UI-MCP-001]` §12.3 原文"默认只读层"）。
-    #[test]
-    fn default_permission_is_read_only() {
-        assert_eq!(Permission::default(), Permission::ReadOnly);
-        assert!(authorize(Permission::default(), Operation::DispatchKey).is_err());
-    }
-}

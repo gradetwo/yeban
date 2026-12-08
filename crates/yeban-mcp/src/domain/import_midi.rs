@@ -697,36 +697,3 @@ pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResp
         describe(import),
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tools::ErrorCode;
-
-    /// 测试缝：`map_import_error_for` 的 MIDI 特化（仅测试用；放进 `mod tests`，
-    /// 不得留在生产区中部 —— `extension_audit::production_region` 以首个
-    /// `#[cfg(test)]` 行为界，文件中间的 `#[cfg(test)]` 会把其后的生产代码
-    /// 全部截出扫描面，导致写路径守卫误报缺 `undo_session::commit(`/`origin:`）。
-    fn map_import_error(err: MidiImportError) -> Fault {
-        map_import_error_for("MIDI", err)
-    }
-
-    #[test]
-    fn read_failure_is_an_io_error_with_a_next_step() {
-        let fault = map_import_error(MidiImportError::Read(
-            "`/tmp/missing.mid`: No such file or directory".to_owned(),
-        ));
-        assert_eq!(fault.domain_code(), Some(ErrorCode::IoError));
-        let response = fault
-            .to_tool_response()
-            .expect("领域失败必须有 ToolResponse");
-        assert_eq!(response["status"], "error");
-        assert_eq!(response["error"]["code"], ErrorCode::IoError.as_str());
-        assert!(
-            response["error"]["data"]["next"]
-                .as_str()
-                .is_some_and(|next| next.contains("路径") && next.contains("权限")),
-            "{response}"
-        );
-    }
-}

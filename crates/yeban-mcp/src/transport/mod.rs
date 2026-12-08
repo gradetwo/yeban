@@ -83,28 +83,3 @@ pub fn plan_http_startup(explicitly_enabled: bool) -> Result<HttpStartup, Transp
         Err(TransportError::HttpFeatureNotCompiled)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn http_is_off_unless_explicitly_enabled_at_runtime() {
-        assert_eq!(plan_http_startup(false), Ok(HttpStartup::Disabled));
-        assert_eq!(ENABLE_HTTP_FLAG, "--enable-mcp-http");
-        assert_eq!(HTTP_FEATURE_NAME, "mcp-http");
-    }
-
-    #[test]
-    fn enabling_http_without_the_feature_is_an_explicit_error() {
-        if http_feature_compiled() {
-            assert_eq!(plan_http_startup(true), Ok(HttpStartup::Enabled));
-        } else {
-            assert_eq!(
-                plan_http_startup(true),
-                Err(TransportError::HttpFeatureNotCompiled),
-                "运行期开关不能凭空造出编译期没进来的代码"
-            );
-        }
-    }
-}

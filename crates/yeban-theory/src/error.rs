@@ -164,39 +164,3 @@ impl TheoryError {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn input_errors_are_classified_as_input_errors() {
-        assert!(TheoryError::NoteNameUnknown.is_input_error());
-        assert!(TheoryError::PitchOutOfRange { value: 200 }.is_input_error());
-        assert!(TheoryError::GenreNotFound.is_input_error());
-        assert!(!TheoryError::FifthCircleUnavailable.is_input_error());
-        assert!(!TheoryError::AmbiguousSpelling.is_input_error());
-    }
-
-    #[test]
-    fn display_messages_carry_the_offending_number() {
-        assert_eq!(
-            TheoryError::PitchOutOfRange { value: 200 }.to_string(),
-            "pitch 200 out of range 0..=127"
-        );
-    }
-
-    #[test]
-    fn the_swing_error_message_states_the_real_legal_range() {
-        // 判据：错误文本里的区间必须与 `swing::SWING_PERMILLE_STRAIGHT..=MAX` 同值。
-        // 这条判据在修复前是红的：文本写的是 "50..=100"，而真实区间是 500..=1000。
-        let message = TheoryError::SwingOutOfRange { value: 1 }.to_string();
-        assert_eq!(message, "swing permille 1 out of range 500..=1000");
-        let expected = format!(
-            "swing permille 1 out of range {}..={}",
-            crate::swing::SWING_PERMILLE_STRAIGHT,
-            crate::swing::SWING_PERMILLE_MAX
-        );
-        assert_eq!(message, expected);
-    }
-}

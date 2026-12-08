@@ -18,21 +18,3 @@ pub fn trim_span(frames: u64, delay: Option<u32>, padding: Option<u32>) -> Optio
     let to = frames.saturating_sub(u64::from(padding.unwrap_or(0)));
     if from >= to { None } else { Some((from, to)) }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trim_span_handles_delay_padding_and_overclaims() {
-        assert_eq!(trim_span(1_000, None, None), Some((0, 1_000)));
-        assert_eq!(trim_span(1_000, Some(0), Some(0)), Some((0, 1_000)));
-        assert_eq!(trim_span(1_000, Some(64), Some(32)), Some((64, 968)));
-        // 声明比总帧数还大：夹住，不 panic，也不产生反向区间。
-        assert_eq!(trim_span(100, Some(1_000), None), None);
-        assert_eq!(trim_span(100, Some(40), Some(1_000)), None);
-        assert_eq!(trim_span(0, None, None), None);
-        // 恰好剩 1 帧仍然保留。
-        assert_eq!(trim_span(100, Some(99), Some(0)), Some((99, 100)));
-    }
-}

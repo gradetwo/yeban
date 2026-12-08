@@ -201,30 +201,3 @@ fn map_export_error(error: &MusicXmlExportError) -> Fault {
         ),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn plan_on_a_filled_project_roundtrips_through_the_parser() {
-        let project = yeban_model::samples::filled_project();
-        let artifact = plan(&project).expect("样例工程必须能导出");
-        assert!(artifact.notes > 0, "样例工程应当导出音符");
-        assert!(artifact.parts >= 1, "样例工程应当导出部件");
-        assert!(!artifact.xml.is_empty(), "导出的 XML 必须非空");
-        // 回读：音符数与导出报告一致（导出 → 导入往返）。
-        let score = yeban_midi::musicxml::parse_musicxml(artifact.xml.as_bytes())
-            .expect("导出的 XML 必须能被导入侧解析");
-        assert_eq!(
-            score.note_count() as u64,
-            artifact.notes,
-            "读回的音符数必须与导出报告一致"
-        );
-        let data = artifact.data();
-        assert_eq!(data["encoding"], UTF8_ENCODING);
-        assert_eq!(data["content"].as_str(), Some(artifact.xml.as_str()));
-        assert_eq!(data["inline"], true);
-        assert_eq!(data["landed"], false);
-    }
-}

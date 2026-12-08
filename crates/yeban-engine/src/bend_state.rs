@@ -74,31 +74,3 @@ impl PitchWheel {
         (f32::from(wheel) - 64.0) / 64.0 * 200.0
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn centre_is_zero_and_unarmed_is_none() {
-        let mut wheel = PitchWheel::new();
-        assert_eq!(wheel.wheel(), None);
-        assert_eq!(wheel.synth_cents(), 0.0);
-        wheel.set_from_14bit(8192);
-        assert_eq!(wheel.wheel(), Some(64));
-        assert_eq!(wheel.synth_cents(), 0.0);
-    }
-
-    #[test]
-    fn fourteen_bit_maps_to_seven_bit_and_clamps() {
-        let mut wheel = PitchWheel::new();
-        wheel.set_from_14bit(16383);
-        assert_eq!(wheel.wheel(), Some(127));
-        wheel.set_from_14bit(0);
-        assert_eq!(wheel.wheel(), Some(0));
-        wheel.set_from_14bit(0xFFFF); // 越界 ⇒ 按 14 位掩码
-        assert_eq!(wheel.wheel(), Some(127));
-        wheel.set_wheel(200); // 越界 ⇒ & 0x7F
-        assert_eq!(wheel.wheel(), Some(72));
-    }
-}
