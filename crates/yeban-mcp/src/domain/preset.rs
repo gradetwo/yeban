@@ -516,7 +516,26 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     }
     let mut declared_samples: std::collections::BTreeSet<PathBuf> =
         std::collections::BTreeSet::new();
-    let parsed_samples = if embedded_declared_samples(instrument_sfz).is_none() {
+    // 内置声明索引只对仓库内那份 SFZ 有效：快照由 `declared_sample_paths`
+    // 对仓库内六份 SFZ 的完整解析生成（键 = `instrument_sfz`），而 `resolved`
+    // 可能指向库根下的另一份同名 SFZ（夹具/用户样本库）。只有解析出来的
+    // 确实是仓库那份文件时才用快照，否则解析实际文件
+    // （T-FIX-2014457：夹具根的 2 样本 SFZ 曾被套上仓库鼓组的 4466 条声明，
+    // 存在性核对全落在夹具根上 ⇒ 4466/0/4466）。
+    let embedded = {
+        let repo_file = super::sample_roots::repo_root().join(instrument_sfz);
+        let same_file = resolved == repo_file
+            || std::fs::canonicalize(&resolved)
+                .ok()
+                .zip(std::fs::canonicalize(&repo_file).ok())
+                .is_some_and(|(a, b)| a == b);
+        if same_file {
+            embedded_declared_samples(instrument_sfz)
+        } else {
+            None
+        }
+    };
+    let parsed_samples = if embedded.is_none() {
         match super::sfz::declared_sample_paths(&resolved) {
             Ok(samples) => Some(samples),
             Err(fault) => {
@@ -536,9 +555,7 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     } else {
         None
     };
-    let samples = embedded_declared_samples(instrument_sfz)
-        .or(parsed_samples.as_deref())
-        .unwrap_or_default();
+    let samples = embedded.or(parsed_samples.as_deref()).unwrap_or_default();
     // 样本根与 SFZ 父目录各 canonicalize 一次；逐样本只做词法路径归一，
     // 不重复 canonicalize（鼓组 4466 个样本 × 10 余次 readlinkat 的主要成本）。
     let canonical_base = resolved.parent().and_then(|path| path.canonicalize().ok());

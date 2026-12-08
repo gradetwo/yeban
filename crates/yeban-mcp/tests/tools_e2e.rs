@@ -1651,6 +1651,13 @@ fn no_tool_answers_with_a_blanket_not_implemented() {
         ("yeban_midi_input_probe", json!({})),
         // #176：未合并提案清单 —— 只读，任何会话下都带内成功（可能为空数组）。
         ("yeban_list_proposals", json!({})),
+        // 试听提案（`299b57f9c` 新增）：给一个**合法但不存在**的 26 字符 ULID
+        // ⇒ 带内 `PROPOSAL_NOT_FOUND`（与 `yeban_render_master_status` 的
+        // 未知 renderId 用例同形，⛔ 不是实现级出口、⛔ 不 panic）。
+        (
+            "yeban_audition_proposal",
+            json!({ "proposalId": "01J8ZR0000000000000000N0PE" }),
+        ),
         // #290：场景启动 —— 形态 B（判据里的裸 `Dispatcher`）没有宿主引擎；
         // 这里给一个**合法但不在工程里**的 ULID ⇒ 带内 `ENTITY_NOT_FOUND`
         // （`reason:"sceneNotFound"`，⛔ 不回落第一个场景）。真正能启动的形态 A

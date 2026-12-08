@@ -22,18 +22,18 @@ fn read(rel: &str) -> String {
 #[test]
 fn tool_counts_and_feature_defaults_match_implementation() {
     let doc = read("docs/tool-availability.md");
-    assert!(doc.contains("TOOL_COUNT = 54"), "工具数应为 54");
+    assert!(doc.contains("TOOL_COUNT = 55"), "工具数应为 55");
     assert!(
         doc.contains("DOCUMENTED_TOOL_COUNT 10"),
         "documented 工具数应为 10"
     );
-    assert!(doc.contains("EXTENSION_TOOL_COUNT 44"), "扩展工具数应为 44");
+    assert!(doc.contains("EXTENSION_TOOL_COUNT 45"), "扩展工具数应为 45");
     assert!(
-        doc.contains("其余工具（现 52 个）"),
-        "无 provider 工具数应为 52"
+        doc.contains("其余工具（现 53 个）"),
+        "无 provider 工具数应为 53"
     );
     // 注：必须带反引号——裸串 "TOOL_COUNT = 44" 也会命中 "EXTENSION_TOOL_COUNT = 44"
-    //（现 44 个扩展工具，tool-availability.md:53），那是现行值不是陈旧值。
+    //（现 45 个扩展工具，tool-availability.md:53），那是现行值不是陈旧值。
     assert!(!doc.contains("`TOOL_COUNT = 44`"), "陈旧 44 不得回归");
     assert!(!doc.contains("现 46 个"), "陈旧 46 不得回归");
     assert!(
@@ -46,8 +46,7 @@ fn tool_counts_and_feature_defaults_match_implementation() {
             .contains("default = [\"in-process-mcp\", \"midi-input\"]"),
         "陈旧 2 元 default 不得回归（T-FIX-2012328 已加 midi-output）"
     );
-    assert!(
-        doc.contains("default = [\"in-process-mcp\", \"midi-input\", \"midi-output\"]"),
+    assert!(        doc.contains("default = [\"in-process-mcp\", \"midi-input\", \"midi-output\"]"),
         "文档 §2.1 的 default 行应同步"
     );
     assert!(

@@ -345,7 +345,7 @@ fn a_deliberately_unrecognised_name_is_accepted_but_warned() {
 /// ⭐ **第二中频段（T-FIX-2005119，2026-12-04）**：EQ 组新增 `eq_mid2_gain`／`eq_mid2_freq`／
 /// `eq_mid2_q`（各 1 别名 `mid2_gain`／`mid2_freq`／`mid2_q`）⇒ **＋3 规范、＋3 别名 = 147**（89 + 58）。
 #[test]
-fn the_one_hundred_and_forty_seven_published_spellings_are_still_all_there() {
+fn the_one_hundred_and_sixty_published_spellings_are_still_all_there() {
     let names = effect_params::recognised_names();
     assert_eq!(
         names.len(),
@@ -372,7 +372,11 @@ fn the_one_hundred_and_forty_seven_published_spellings_are_still_all_there() {
     let branches = insert["properties"]["device"]["properties"]["params"]["items"]["oneOf"]
         .as_array()
         .expect("device.params.items.oneOf");
-    assert_eq!(branches.len(), 89, "每个引擎参数一个分支");
+    assert_eq!(
+        branches.len(),
+        102,
+        "效果器参数 89 ＋ 模态乐器参数 13，每个参数一个分支"
+    );
     let published: Vec<String> = branches
         .iter()
         .flat_map(|branch| {
@@ -384,7 +388,11 @@ fn the_one_hundred_and_forty_seven_published_spellings_are_still_all_there() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert_eq!(published.len(), 147, "公告的拼写总数");
+    assert_eq!(
+        published.len(),
+        160,
+        "公告的拼写总数（效果器 147 ＋ 模态 13）"
+    );
     for name in &names {
         assert!(
             published.iter().any(|item| item == name),

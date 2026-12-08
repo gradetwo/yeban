@@ -4,7 +4,7 @@
 哪些工具还依赖**宿主注入的 provider**。每条都给出代码出处，与代码不一致时以代码为准。
 
 工具注册表的唯一事实源是 `crates/yeban-mcp/src/tools.rs` 的 `TOOLS`
-（现读：`TOOL_COUNT = 54` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 44`；
+（现读：`TOOL_COUNT = 55` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 45`；
 ⛔ 不要引用任何文档里手抄的旧数字，工具数以这三个常量与注册表为准）。
 
 ---
@@ -46,11 +46,11 @@
 正确做法是先在本会话跑第 1 步（或整条流程照搬）。
 ```
 
-### 1.2 扩展工具清单（44 个）
+### 1.2 扩展工具清单（45 个）
 
-除 §7.2 规范表格的 10 个工具外，注册表另有 44 个扩展工具
+除 §7.2 规范表格的 10 个工具外，注册表另有 45 个扩展工具
 （规范 ID 前缀 `MCP-TOOL-EXT-*`）。唯一事实源是 `crates/yeban-mcp/src/tools.rs`
-的 `TOOLS`（`EXTENSION_TOOL_COUNT = 44`）；下表是该注册表的快照，只列名称，
+的 `TOOLS`（`EXTENSION_TOOL_COUNT = 45`）；下表是该注册表的快照，只列名称，
 各工具的参数与行为契约以 `tools.rs` 与 `schemas/mcp-tools.schema.json` 为准，
 与代码不一致时以代码为准。
 
@@ -63,21 +63,22 @@
 | `MCP-TOOL-EXT-IMPORT-MIDI` | `yeban_import_midi` | `MCP-TOOL-EXT-IMPORT-MUSICXML` | `yeban_import_musicxml` |
 | `MCP-TOOL-EXT-SFZ-LOAD` | `yeban_load_sfz` | `MCP-TOOL-EXT-SFZ-WAV` | `yeban_render_sfz_wav` |
 | `MCP-TOOL-EXT-RECORD-WAV` | `yeban_record_wav` | `MCP-TOOL-EXT-MIDI-INPUT` | `yeban_midi_input_probe` |
-| `MCP-TOOL-EXT-LIST-PROPOSALS` | `yeban_list_proposals` | `MCP-TOOL-EXT-SCENE-LAUNCH` | `yeban_launch_scene` |
-| `MCP-TOOL-EXT-EXPORT-STEMS` | `yeban_export_stems` | `MCP-TOOL-EXT-LIST-INSTRUMENTS` | `yeban_list_instruments` |
-| `MCP-TOOL-EXT-SCAN-PLUGINS` | `yeban_scan_plugins` | `MCP-TOOL-EXT-LOAD-PLUGIN` | `yeban_load_plugin` |
-| `MCP-TOOL-EXT-ARA-BIND` | `yeban_ara_bind` | `MCP-TOOL-EXT-ARA-QUERY` | `yeban_ara_query` |
-| `MCP-TOOL-EXT-ARA-RENDER` | `yeban_ara_render` | `MCP-TOOL-EXT-ARA-UNBIND` | `yeban_ara_unbind` |
-| `MCP-TOOL-EXT-SVS-SUBMIT` | `synthesize_singing` | `MCP-TOOL-EXT-SVS-JOB` | `svs_job` |
-| `MCP-TOOL-EXT-LIST-PRESETS` | `yeban_list_presets` | `MCP-TOOL-EXT-APPLY-PRESET` | `yeban_apply_preset` |
-| `MCP-TOOL-EXT-SAVE-PRESET` | `yeban_save_preset` | `MCP-TOOL-EXT-PRESET-BYPASS` | `yeban_preset_bypass` |
-| `MCP-TOOL-EXT-SONG-OVERVIEW` | `get_song_overview` | `MCP-TOOL-EXT-OTCP-CORRECT` | `yeban_correct_pitch` |
-| `MCP-TOOL-EXT-OTCP-JOB` | `yeban_correct_pitch_job` | `MCP-TOOL-EXT-OTCP-NOTES` | `yeban_correct_pitch_notes` |
-| `MCP-TOOL-EXT-MOVE-TRACK` | `yeban_move_track` | `MCP-TOOL-EXT-COMPARE-SNAPSHOT` | `compare_song_snapshots` |
-| `MCP-TOOL-EXT-PHASE-ALIGN-AUTO` | `yeban_auto_align_tracks` | `MCP-TOOL-EXT-DRUM-GENERATE` | `yeban_generate_drum_pattern` |
-| `MCP-TOOL-EXT-EXPORT-LOGIC` | `yeban_export_logic` | `MCP-TOOL-EXT-EXPORT-ALS` | `yeban_export_als` |
-| `MCP-TOOL-EXT-RENDER-MASTER-START` | `yeban_render_master_start` | `MCP-TOOL-EXT-RENDER-MASTER-STATUS` | `yeban_render_master_status` |
-| `MCP-TOOL-EXT-FREEZE-TRACK` | `yeban_freeze_track` | `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` |
+| `MCP-TOOL-EXT-LIST-PROPOSALS` | `yeban_list_proposals` | `MCP-TOOL-EXT-AUDITION-PROPOSAL` | `yeban_audition_proposal` |
+| `MCP-TOOL-EXT-SCENE-LAUNCH` | `yeban_launch_scene` | `MCP-TOOL-EXT-EXPORT-STEMS` | `yeban_export_stems` |
+| `MCP-TOOL-EXT-LIST-INSTRUMENTS` | `yeban_list_instruments` | `MCP-TOOL-EXT-SCAN-PLUGINS` | `yeban_scan_plugins` |
+| `MCP-TOOL-EXT-LOAD-PLUGIN` | `yeban_load_plugin` | `MCP-TOOL-EXT-ARA-BIND` | `yeban_ara_bind` |
+| `MCP-TOOL-EXT-ARA-QUERY` | `yeban_ara_query` | `MCP-TOOL-EXT-ARA-RENDER` | `yeban_ara_render` |
+| `MCP-TOOL-EXT-ARA-UNBIND` | `yeban_ara_unbind` | `MCP-TOOL-EXT-SVS-SUBMIT` | `synthesize_singing` |
+| `MCP-TOOL-EXT-SVS-JOB` | `svs_job` | `MCP-TOOL-EXT-LIST-PRESETS` | `yeban_list_presets` |
+| `MCP-TOOL-EXT-APPLY-PRESET` | `yeban_apply_preset` | `MCP-TOOL-EXT-SAVE-PRESET` | `yeban_save_preset` |
+| `MCP-TOOL-EXT-PRESET-BYPASS` | `yeban_preset_bypass` | `MCP-TOOL-EXT-SONG-OVERVIEW` | `get_song_overview` |
+| `MCP-TOOL-EXT-OTCP-CORRECT` | `yeban_correct_pitch` | `MCP-TOOL-EXT-OTCP-JOB` | `yeban_correct_pitch_job` |
+| `MCP-TOOL-EXT-OTCP-NOTES` | `yeban_correct_pitch_notes` | `MCP-TOOL-EXT-MOVE-TRACK` | `yeban_move_track` |
+| `MCP-TOOL-EXT-COMPARE-SNAPSHOT` | `compare_song_snapshots` | `MCP-TOOL-EXT-PHASE-ALIGN-AUTO` | `yeban_auto_align_tracks` |
+| `MCP-TOOL-EXT-DRUM-GENERATE` | `yeban_generate_drum_pattern` | `MCP-TOOL-EXT-EXPORT-LOGIC` | `yeban_export_logic` |
+| `MCP-TOOL-EXT-EXPORT-ALS` | `yeban_export_als` | `MCP-TOOL-EXT-RENDER-MASTER-START` | `yeban_render_master_start` |
+| `MCP-TOOL-EXT-RENDER-MASTER-STATUS` | `yeban_render_master_status` | `MCP-TOOL-EXT-FREEZE-TRACK` | `yeban_freeze_track` |
+| `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` | | |
 
 ### 1.3 §7.2 规范十工具的逐工具说明落点（补齐此前无参数说明的 5 个）
 
@@ -107,8 +108,7 @@
 ### 2.1 缺省构建里有什么
 
 - `default = ["in-process-mcp", "midi-input", "midi-output"]`。**2026-11-12 负责人裁决（ADR-0072）**：
-  `in-process-mcp` 默认开；`midi-input` 自 2026-12-03（T-FIX-2005101）起也默认开；`midi-output` 自 2026-12-07（T-FIX-2012328）起也默认开（设置面板 MIDI 输出入口）；它转发 `yeban-mcp/mcp-http`，即形态 A 的监听代码
-  **编译进**缺省构建。`--no-default-features` 仍可整组关掉。
+  `in-process-mcp` 默认开；`midi-input` 自 2026-12-03（T-FIX-2005101）起也默认开；`midi-output` 自 2026-12-07（T-FIX-2012328）起也默认开（设置面板 MIDI 输出入口）；它转发 `yeban-mcp/mcp-http`，即形态 A 的监听代码  **编译进**缺省构建。`--no-default-features` 仍可整组关掉。
 - ⚠ 编译进来 ≠ 在监听。运行时还有**第二道开关**：不给 `--enable-mcp-http`
   也不设 `YEBAN_MCP_HTTP=1` 就不监听（`mcp_mount.rs` / `transport`）。
   `yeban-mcp` 自己的 `default = []`：`mcp-http` **绝不**进 `yeban-mcp` 的
@@ -165,7 +165,7 @@
 ⛔ **绝不返回估算值、占位值或假测量**——没有 provider 就是响亮地不可用。
 
 **推论**：形态 B（独立 stdio 二进制）在当前主干没有任何注入方 ⇒ 上表两个工具
-在形态 B 里恒报 `providerUnavailable`；其余工具（现 52 个）不依赖 provider，
+在形态 B 里恒报 `providerUnavailable`；其余工具（现 53 个）不依赖 provider，
 两种形态行为一致（`yeban_export_logic` / `yeban_export_als` 需显式开 feature）。
 
 ## 4. CLI 导出开关 ↔ MCP 工具对应表

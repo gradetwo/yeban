@@ -264,8 +264,8 @@ fn tools_list_rejects_malformed_cursors_and_params_loudly() {
         (json!({"pad": "x"}), "不认识参数"),
         (json!({"name": 123}), "字符串"),
         (json!({"name": ""}), "未知工具名"),
-        (json!({"pageSize": 0}), "1..=54"),
-        (json!({"pageSize": 55}), "1..=54"),
+        (json!({"pageSize": 0}), "1..=55"),
+        (json!({"pageSize": 56}), "1..=55"),
         (json!({"pageSize": "ten"}), "正整数"),
         (json!({"cursor": "tools-list:5", "pageSize": 10}), "页边界"),
     ];
