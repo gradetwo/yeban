@@ -7587,10 +7587,6 @@ fn first_set_bit(mask: &[u64; 2]) -> Option<u8> {
     None
 }
 
-/// ⭐ **stage 19 判据**：`off_curve=-1` 的淡出**逐帧线性**、`-2` 的**静态**、缺省仍是 vendor 指数。
-
-/// ⭐ **stage 29 判据**：`off_curve` 的 `0` / `1` / `2` 三族**真的按 `off_shape` 求值**，
-
 /// 每条总线在本块的**运行态**（`ADR-0077` D5/D8）。
 pub(crate) struct BusBank {
     /// 缓冲块长（本块更短 ⇒ 只用前 `len` 帧）。

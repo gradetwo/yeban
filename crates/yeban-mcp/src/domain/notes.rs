@@ -7319,13 +7319,13 @@ fn compile_inner(
                                      `setRoutingGain`, 要取走它用 `disconnectRouting`",),
                     );
                 }
-                if let Some(existing) = project.routing_graph.edges.values().find(|existing| {
-                    existing.source_node == *source_node
-                        && existing.destination_node == *destination_node
-                        && existing.kind == *kind
-                        && existing.source_lane.is_none()
-                        && existing.dest_lane.is_none()
-                }) {
+                if let Some(existing) = project.routing_graph.find_edge(
+                    *source_node,
+                    *destination_node,
+                    *kind,
+                    None,
+                    None,
+                ) {
                     return Err(fault_json!(conflict, format!(
                             "工程的 routing_graph 里已经有 {} → {} 的 {:?} 边 (身份 {}), \
                              不能用新 edgeId {} 再连一条相同连接",
@@ -7431,11 +7431,8 @@ fn compile_inner(
                             track.id.to_canonical_string(),
                             master_id.to_canonical_string()
                         ));
-                        let edge_exists = project.routing_graph.edges.values().any(|edge| {
-                            edge.source_node == track.id
-                                && edge.destination_node == master_id
-                                && edge.kind == kind
-                        }) || project.routing_graph.edges.contains_key(&edge_id);
+                        let edge_exists = project.routing_graph.has_edge(track.id, master_id, kind)
+                            || project.routing_graph.edges.contains_key(&edge_id);
                         if !edge_exists {
                             batch.push(Op::ConnectRouting {
                                 edge: RoutingEdge {

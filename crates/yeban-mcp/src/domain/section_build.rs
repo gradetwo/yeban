@@ -2541,24 +2541,28 @@ pub fn plan_with_options(
             },
         });
     }
+    let existing_nodes: std::collections::BTreeSet<EntityId> =
+        project.routing_graph.nodes.iter().copied().collect();
     let mut added_routing_nodes: Vec<EntityId> = part_plans
         .iter()
         .map(|part| part.track_id)
-        .filter(|id| !project.routing_graph.nodes.contains(id))
+        .filter(|id| !existing_nodes.contains(id))
         .collect();
-    if !project.routing_graph.nodes.contains(&bus) {
+    if !existing_nodes.contains(&bus) {
         added_routing_nodes.push(bus);
     }
     for node in &added_routing_nodes {
         ops.push(Op::AddRoutingNode { node: *node });
     }
+    let routed_to_bus: std::collections::BTreeSet<EntityId> = project
+        .routing_graph
+        .edges
+        .values()
+        .filter(|edge| edge.destination_node == bus && edge.kind == RoutingKind::TrackToBus)
+        .map(|edge| edge.source_node)
+        .collect();
     for part in &part_plans {
-        let already_routed = project.routing_graph.edges.values().any(|edge| {
-            edge.source_node == part.track_id
-                && edge.destination_node == bus
-                && edge.kind == RoutingKind::TrackToBus
-        });
-        if already_routed {
+        if routed_to_bus.contains(&part.track_id) {
             continue;
         }
         ops.push(Op::ConnectRouting {

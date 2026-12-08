@@ -70,11 +70,15 @@ mod platform {
         Ok(handle)
     }
 
+    /// # Safety
+    /// Caller must uphold the documented invariants for this unsafe call.
     pub(super) unsafe fn platform_symbol(handle: *mut c_void, name: *const c_char) -> *mut c_void {
         // SAFETY: `handle` 是 `dlopen` 返回的有效句柄，`name` 是 NUL 结尾串。
         unsafe { dlsym(handle, name) }
     }
 
+    /// # Safety
+    /// Caller must uphold the documented invariants for this unsafe call.
     pub(super) unsafe fn platform_close(handle: *mut c_void) {
         // SAFETY: `handle` 是 `dlopen` 返回的有效句柄，且只关一次（`Drop` 置空）。
         unsafe { dlclose(handle) };
@@ -171,11 +175,15 @@ mod platform {
         Ok(handle)
     }
 
+    /// # Safety
+    /// Caller must uphold the documented invariants for this unsafe call.
     pub(super) unsafe fn platform_symbol(handle: *mut c_void, name: *const c_char) -> *mut c_void {
         // SAFETY: `handle` 是 `LoadLibraryW` 返回的有效句柄，`name` 是 NUL 结尾 ANSI 串。
         unsafe { GetProcAddress(handle, name) }
     }
 
+    /// # Safety
+    /// Caller must uphold the documented invariants for this unsafe call.
     pub(super) unsafe fn platform_close(handle: *mut c_void) {
         // SAFETY: `handle` 有效且只关一次（`Drop` 置空）。
         unsafe { FreeLibrary(handle) };

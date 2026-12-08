@@ -689,14 +689,13 @@ fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
         Value::Array(vec![serde_json::json!({ "type": "text", "text": summary })]),
     );
     map.insert("isError".to_owned(), Value::Bool(is_error));
-    if is_error {
-        if let Some(data) = value
+    if is_error
+        && let Some(data) = value
             .get("error")
             .and_then(|error| error.get("data"))
             .cloned()
-        {
-            map.insert("data".to_owned(), data);
-        }
+    {
+        map.insert("data".to_owned(), data);
     }
     if !is_error {
         let structured = if carries_full_data(tool_name) {

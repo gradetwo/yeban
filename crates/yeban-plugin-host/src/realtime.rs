@@ -339,6 +339,8 @@ impl SharedRealtime {
 
     /// 子进程：拿一个已 FILLED 槽的四个可变片。
     #[allow(clippy::mut_from_ref)]
+    /// # Safety
+    /// Caller must uphold the documented invariants for this unsafe call.
     pub unsafe fn filled_planes(
         &self,
         slot: usize,

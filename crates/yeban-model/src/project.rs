@@ -1847,6 +1847,33 @@ impl RoutingGraph {
         seen
     }
 
+    /// 按端点、类型与可选车道查找已有路由边。
+    #[must_use]
+    pub fn find_edge(
+        &self,
+        source: EntityId,
+        destination: EntityId,
+        kind: RoutingKind,
+        source_lane: Option<u8>,
+        dest_lane: Option<u8>,
+    ) -> Option<&RoutingEdge> {
+        self.edges.values().find(|edge| {
+            edge.source_node == source
+                && edge.destination_node == destination
+                && edge.kind == kind
+                && edge.source_lane == source_lane
+                && edge.dest_lane == dest_lane
+        })
+    }
+
+    /// 判断是否存在指定端点与类型的路由边（忽略车道字段）。
+    #[must_use]
+    pub fn has_edge(&self, source: EntityId, destination: EntityId, kind: RoutingKind) -> bool {
+        self.edges.values().any(|edge| {
+            edge.source_node == source && edge.destination_node == destination && edge.kind == kind
+        })
+    }
+
     /// 校验图自洽性。
     pub fn validate(&self) -> Result<(), ModelError> {
         let mut seen: BTreeSet<EntityId> = BTreeSet::new();

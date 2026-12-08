@@ -901,23 +901,13 @@ pub fn build_apply_ops(
         applied.push("effects".to_owned());
     }
     if categories.contains(&"sends") {
-        for send in &preset.sends {
-            let edge = project.routing_graph.edges.values().find(|edge| {
-                edge.kind == RoutingKind::SendToAux
-                    && edge.source_node == *track_id
-                    && project
-                        .track(&edge.destination_node)
-                        .is_ok_and(|destination| destination.name == send.aux)
-            });
-            match edge {
-                Some(edge) => ops.push(Op::SetRoutingGain {
-                    edge_id: edge.id,
-                    old_gain_db: edge.gain_db,
-                    new_gain_db: send.gain_db,
-                }),
-                None => sends_skipped.push(send.aux.clone()),
-            }
-        }
+        collect_preset_send_ops(
+            project,
+            *track_id,
+            &preset.sends,
+            &mut ops,
+            &mut sends_skipped,
+        );
         applied.push("sends".to_owned());
     }
     if categories.contains(&"macros") {
@@ -1076,23 +1066,13 @@ pub fn build_bypass_ops(
             new_sampler: previous.sampler.clone(),
         });
     }
-    for send in &previous.sends {
-        let edge = project.routing_graph.edges.values().find(|edge| {
-            edge.kind == RoutingKind::SendToAux
-                && edge.source_node == *track_id
-                && project
-                    .track(&edge.destination_node)
-                    .is_ok_and(|destination| destination.name == send.aux)
-        });
-        match edge {
-            Some(edge) => ops.push(Op::SetRoutingGain {
-                edge_id: edge.id,
-                old_gain_db: edge.gain_db,
-                new_gain_db: send.gain_db,
-            }),
-            None => sends_skipped.push(send.aux.clone()),
-        }
-    }
+    collect_preset_send_ops(
+        project,
+        *track_id,
+        &previous.sends,
+        &mut ops,
+        &mut sends_skipped,
+    );
     for (index, macro_parameter) in previous.macros.iter().enumerate() {
         if index < track.macros.len() {
             ops.push(Op::SetMacro {
@@ -1552,4 +1532,39 @@ pub fn parse_embedded_presets(
 #[must_use]
 pub fn embedded_preset_id(entry_name: &str) -> Option<String> {
     preset_id_from_embedded_entry(entry_name)
+}
+
+/// 按 Aux 名称一次建立路由索引并生成发送增益变更操作（避免 O(S*E) 重复扫描）。
+fn collect_preset_send_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    sends: &[yeban_model::preset::PresetSend],
+    ops: &mut Vec<Op>,
+    sends_skipped: &mut Vec<String>,
+) {
+    if sends.is_empty() {
+        return;
+    }
+    let mut aux_edges: std::collections::BTreeMap<&str, (EntityId, Option<f32>)> =
+        std::collections::BTreeMap::new();
+    for edge in project.routing_graph.edges.values() {
+        if edge.kind == RoutingKind::SendToAux
+            && edge.source_node == track_id
+            && let Ok(destination) = project.track(&edge.destination_node)
+        {
+            aux_edges
+                .entry(destination.name.as_str())
+                .or_insert((edge.id, edge.gain_db));
+        }
+    }
+    for send in sends {
+        match aux_edges.get(send.aux.as_str()) {
+            Some(&(edge_id, old_gain_db)) => ops.push(Op::SetRoutingGain {
+                edge_id,
+                old_gain_db,
+                new_gain_db: send.gain_db,
+            }),
+            None => sends_skipped.push(send.aux.clone()),
+        }
+    }
 }

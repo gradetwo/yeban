@@ -88,15 +88,13 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
         );
     }
     let target = parse_http_target(&base_url)?;
-    if from_tool_arg {
-        if !is_loopback_host(&target.host) {
-            return Err(fault_json!(invalid_param, format!(
+    if from_tool_arg && !is_loopback_host(&target.host) {
+        return Err(fault_json!(invalid_param, format!(
                     "工具实参 `service_url` 只允许环回地址（localhost / 127.0.0.0/8 / ::1），\
                      收到: {base_url}；远端 SVS 地址请由操作者在服务端环境变量 \
                      {ENV_SERVICE_URL} 中配置——API key 只发往配置里指定的服务源，\
                      ⛔ 不随调用方给的地址外发"
                 ), "field": "service_url", "reason": "serviceUrlNotLoopback"));
-        }
     }
     let mut warnings = Vec::new();
     if let Some(warning) = insecure_http_warning(scheme, &base_url, &target.host) {

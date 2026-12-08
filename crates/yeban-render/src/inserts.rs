@@ -347,10 +347,11 @@ impl InsertChain {
             .copied()
             .filter(|params| !Self::strip_is_transparent(params))
             .collect();
-        if self.force_strip && out.is_empty() {
-            if let Some(first) = self.strip.first().copied() {
-                out.push(first);
-            }
+        if self.force_strip
+            && out.is_empty()
+            && let Some(first) = self.strip.first().copied()
+        {
+            out.push(first);
         }
         out
     }

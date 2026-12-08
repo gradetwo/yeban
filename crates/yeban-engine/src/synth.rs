@@ -1949,10 +1949,9 @@ impl SynthEngine {
                 self.slots[index].pedal_pending[usize::from(pitch)] = true;
                 released = true;
             }
-        } else if self.slots[index].modal.note_off_live(pitch, self.position) {
-            released = true;
-            self.slots[index].pedal_pending[usize::from(pitch)] = false;
-        } else if self.slots[index].synth.note_off_live(freq_hz) > 0 {
+        } else if self.slots[index].modal.note_off_live(pitch, self.position)
+            || self.slots[index].synth.note_off_live(freq_hz) > 0
+        {
             released = true;
             self.slots[index].pedal_pending[usize::from(pitch)] = false;
         }

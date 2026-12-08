@@ -396,9 +396,10 @@ pub fn plan(
             old_asset: None,
             new_asset: index.clone(),
         });
-    } else if let Some(existing) = project.assets.get(&asset) {
-        if *existing != index {
-            return Err(fault_json!(conflict, format!(
+    } else if let Some(existing) = project.assets.get(&asset)
+        && *existing != index
+    {
+        return Err(fault_json!(conflict, format!(
                     "工程已声明过资产 {}, 但索引项与本次导入不同 \
                      (许可/原路径/字节数是留痕, ⛔ 不静默覆盖)",
                     asset.as_str()
@@ -408,7 +409,6 @@ pub fn plan(
                     "requested": serde_json::to_value(&index).unwrap_or(Value::Null),
                     "hint": "同一个哈希的索引用途是**许可留痕**; 要改许可请显式改, \
                              ⛔ 不要让一次导入顺手改掉它",));
-        }
     }
 
     let mut digest_after = None;

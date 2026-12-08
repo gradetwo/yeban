@@ -3784,6 +3784,18 @@ pub fn drum_gen_ops_for_role(
                 old_lane_chains: existing_chains,
                 new_lane_chains: lane_chains,
             });
+            let mut existing_sidechains: std::collections::BTreeSet<(u8, u8)> = project
+                .routing_graph
+                .edges
+                .values()
+                .filter_map(|edge| {
+                    (edge.kind == RoutingKind::Sidechain
+                        && edge.source_node == track_id
+                        && edge.destination_node == track_id)
+                        .then(|| edge.source_lane.zip(edge.dest_lane))
+                        .flatten()
+                })
+                .collect();
             for chain in preset.lane_chains.iter() {
                 let sidechain = some_or_continue!(&chain.sidechain);
                 let (Some(&source_key), Some(&dest_key)) =
@@ -3791,14 +3803,7 @@ pub fn drum_gen_ops_for_role(
                 else {
                     continue;
                 };
-                let already = project.routing_graph.edges.values().any(|edge| {
-                    edge.kind == RoutingKind::Sidechain
-                        && edge.source_node == track_id
-                        && edge.destination_node == track_id
-                        && edge.source_lane == Some(source_key)
-                        && edge.dest_lane == Some(dest_key)
-                });
-                if already {
+                if !existing_sidechains.insert((source_key, dest_key)) {
                     continue;
                 }
                 ops.push(Op::ConnectRouting {
