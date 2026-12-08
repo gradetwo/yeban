@@ -7683,6 +7683,18 @@ fn render_error(context: &str, error: &RenderError) -> Fault {
 
 #[cfg(test)]
 mod tests {
+    macro_rules! validate_json {
+        ($($tt:tt)*) => {
+            validate(&args(serde_json::json!({ $($tt)* })))
+        };
+    }
+
+    macro_rules! args_json {
+        ($($tt:tt)*) => {
+            args(serde_json::json!({ $($tt)* }))
+        };
+    }
+
     use super::*;
     use crate::tools::ErrorCode;
 
@@ -7693,16 +7705,13 @@ mod tests {
     #[test]
     fn omitted_sample_rate_falls_back_to_project_rate() {
         let project_rate = SampleRate::Hz96000;
-        let request = validate_with_sample_rate(
-            &args(serde_json::json!({"format": "wav"})),
-            Some(project_rate),
-        )
-        .expect("省略 sampleRate 应回落工程采样率");
+        let request = validate_with_sample_rate(&args_json!("format": "wav"), Some(project_rate))
+            .expect("省略 sampleRate 应回落工程采样率");
         assert_eq!(request.sample_rate, project_rate);
 
         // 显式给出时维持现行语义（与工程不同 ⇒ 重采样路径）。
         let explicit = validate_with_sample_rate(
-            &args(serde_json::json!({"format": "wav", "sampleRate": 48000})),
+            &args_json!("format": "wav", "sampleRate": 48000),
             Some(project_rate),
         )
         .expect("显式采样率仍合法");
@@ -7711,7 +7720,7 @@ mod tests {
 
         // 无工程上下文的旧入口仍要求显式给出，避免静默猜一个采样率。
         assert!(
-            validate(&args(serde_json::json!({"format": "wav"}))).is_err(),
+            validate_json!("format": "wav").is_err(),
             "旧入口缺少采样率时必须显式拒绝，不得静默回落"
         );
     }
@@ -7720,7 +7729,7 @@ mod tests {
     fn duration_seconds_with_fallback_rate_uses_project_rate() {
         // 0.5s × 96000 = 48000 帧；若写死 48000 会得到 24000 ⇒ 本条钉住换算口径。
         let request = validate_with_sample_rate(
-            &args(serde_json::json!({"format": "wav", "durationSeconds": 0.5})),
+            &args_json!("format": "wav", "durationSeconds": 0.5),
             Some(SampleRate::Hz96000),
         )
         .expect("0.5 秒 @ 96k 合法");
@@ -7744,53 +7753,36 @@ mod tests {
 
     #[test]
     fn unknown_format_and_sample_rate_are_invalid_parameter_range() {
-        let fault = validate(&args(
-            serde_json::json!({"format": "flac", "sampleRate": 48000}),
-        ))
-        .expect_err("未知格式");
+        let fault = validate_json!("format": "flac", "sampleRate": 48000).expect_err("未知格式");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let value = fault.into_result().expect("带内");
         assert_eq!(value["error"]["code"], "INVALID_PARAMETER_RANGE");
         assert!(value["error"]["data"]["supportedFormats"].is_array());
 
-        let fault = validate(&args(
-            serde_json::json!({"format": "wav", "sampleRate": 12345}),
-        ))
-        .expect_err("采样率集合外");
+        let fault = validate_json!("format": "wav", "sampleRate": 12345).expect_err("采样率集合外");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
 
-        let fault = validate(&args(
-            serde_json::json!({"format": "wav", "sampleRate": -1}),
-        ))
-        .expect_err("负数采样率");
+        let fault = validate_json!("format": "wav", "sampleRate": -1).expect_err("负数采样率");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
     }
 
     #[test]
     fn valid_arguments_produce_a_checked_request() {
-        let request = validate(&args(
-            serde_json::json!({"format": "rf64", "sampleRate": 96000, "normalize": true}),
-        ))
-        .expect("合法");
+        let request =
+            validate_json!("format": "rf64", "sampleRate": 96000, "normalize": true).expect("合法");
         assert_eq!(request.format(), "rf64");
         assert_eq!(request.sample_rate.hz(), 96000);
         assert!(request.normalize);
         assert_eq!(request.path, None);
         // normalize 缺省为 false。
-        let default = validate(&args(
-            serde_json::json!({"format": "wav", "sampleRate": 44100}),
-        ))
-        .expect("合法");
+        let default = validate_json!("format": "wav", "sampleRate": 44100).expect("合法");
         assert!(!default.normalize);
         assert_eq!(default.to_value()["format"], "wav");
     }
 
     #[test]
     fn an_absent_frame_override_keeps_the_project_end_default() {
-        let request = validate(&args(
-            serde_json::json!({"format": "wav", "sampleRate": 48000}),
-        ))
-        .expect("合法");
+        let request = validate_json!("format": "wav", "sampleRate": 48000).expect("合法");
         assert_eq!(request.frames, None, "缺省不得有任何显式帧数");
         assert_eq!(request.duration_seconds(), None);
         assert_eq!(request.frames_source(), "projectEnd");
@@ -7803,9 +7795,7 @@ mod tests {
     #[test]
     fn render_range_arguments_parse_and_echo() {
         // 两端都给：原值进请求、回显同值。
-        let request = validate(&args(serde_json::json!({
-            "format": "wav", "sampleRate": 48000, "startTick": 480, "endTick": 1440,
-        })))
+        let request = validate_json!("format": "wav", "sampleRate": 48000, "startTick": 480, "endTick": 1440,)
         .expect("合法区间");
         assert_eq!(request.start_tick, Some(480));
         assert_eq!(request.end_tick, Some(1440));
@@ -7814,23 +7804,16 @@ mod tests {
         assert_eq!(echoed["startTick"], 480);
         assert_eq!(echoed["endTick"], 1440);
         // 只给一端：另一端保持缺省（`None`），不在参数层臆造工程首/尾。
-        let start_only = validate(&args(serde_json::json!({
-            "format": "wav", "sampleRate": 48000, "startTick": 960,
-        })))
-        .expect("只给起点合法");
+        let start_only = validate_json!("format": "wav", "sampleRate": 48000, "startTick": 960,)
+            .expect("只给起点合法");
         assert_eq!(start_only.start_tick, Some(960));
         assert_eq!(start_only.end_tick, None);
-        let end_only = validate(&args(serde_json::json!({
-            "format": "wav", "sampleRate": 48000, "endTick": 960,
-        })))
-        .expect("只给终点合法");
+        let end_only = validate_json!("format": "wav", "sampleRate": 48000, "endTick": 960,)
+            .expect("只给终点合法");
         assert_eq!(end_only.start_tick, None);
         assert_eq!(end_only.end_tick, Some(960));
         // 都不给：默认路径 —— 两个字段都是 `None`、回显是 `null`。
-        let default = validate(&args(
-            serde_json::json!({"format": "wav", "sampleRate": 48000}),
-        ))
-        .expect("合法");
+        let default = validate_json!("format": "wav", "sampleRate": 48000).expect("合法");
         assert!(!default.has_render_range());
         assert_eq!(default.to_value()["startTick"], Value::Null);
         assert_eq!(default.to_value()["endTick"], Value::Null);
@@ -7926,37 +7909,31 @@ mod tests {
 
     #[test]
     fn frames_and_duration_seconds_resolve_to_the_same_output_length() {
-        let by_frames = validate(&args(serde_json::json!({
-            "format": "wav", "sampleRate": 48000, "frames": 8_400,
-        })))
-        .expect("合法");
+        let by_frames =
+            validate_json!("format": "wav", "sampleRate": 48000, "frames": 8_400,).expect("合法");
         assert_eq!(by_frames.frames, Some(8_400));
         assert_eq!(by_frames.frames_source(), "frames");
         assert_eq!(by_frames.to_value()["frames"], 8_400);
         // ⛔ 秒数不是"只回显"：换算用的是**请求的**采样率。
-        let by_seconds = validate(&args(serde_json::json!({
-            "format": "wav", "sampleRate": 48000, "durationSeconds": 0.175,
-        })))
-        .expect("合法");
+        let by_seconds =
+            validate_json!("format": "wav", "sampleRate": 48000, "durationSeconds": 0.175,)
+                .expect("合法");
         assert_eq!(by_seconds.frames, Some(8_400));
         assert_eq!(by_seconds.duration_seconds(), Some(0.175));
         assert_eq!(by_seconds.frames_source(), "durationSeconds");
         assert_eq!(by_seconds.to_value()["frames"], 8_400);
         // 同给且一致 ⇒ 接受（只保留一个帧数，⛔ 不造第二个真相）。
-        let both = validate(&args(serde_json::json!({
-            "format": "wav",
+        let both = validate_json!("format": "wav",
             "sampleRate": 48000,
             "frames": 8_400,
-            "durationSeconds": 0.175,
-        })))
+            "durationSeconds": 0.175,)
         .expect("一致");
         assert_eq!(both.frames, Some(8_400));
         assert_eq!(both.frames_source(), "durationSeconds");
         // 另一个采样率下同一段秒数换算到另一个帧数（证明用的是请求率，不是工程率）。
-        let at_96k = validate(&args(serde_json::json!({
-            "format": "wav", "sampleRate": 96000, "durationSeconds": 0.175,
-        })))
-        .expect("合法");
+        let at_96k =
+            validate_json!("format": "wav", "sampleRate": 96000, "durationSeconds": 0.175,)
+                .expect("合法");
         assert_eq!(at_96k.frames, Some(16_800));
     }
 
@@ -7996,12 +7973,10 @@ mod tests {
             );
         }
         // 两个都给且冲突 ⇒ 拒绝，报文带两个原值与换算值。
-        let fault = validate(&args(serde_json::json!({
-            "format": "wav",
+        let fault = validate_json!("format": "wav",
             "sampleRate": 48000,
             "frames": 8_400,
-            "durationSeconds": 0.5,
-        })))
+            "durationSeconds": 0.5,)
         .expect_err("冲突");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let value = fault.into_result().expect("带内");
@@ -8012,11 +7987,9 @@ mod tests {
         // ⚠ 这里用**字面量**而不是常量：源码级判据 `the_frame_ceiling_gate_uses_the_
         // constant_itself` 要求常量在 render.rs 里只出现七次（定义 + 比较 + 报文 +
         // 单元测试模块的 4 处引用）。
-        let fault = validate(&args(serde_json::json!({
-            "format": "wav",
+        let fault = validate_json!("format": "wav",
             "sampleRate": 48000,
-            "frames": 172_800_001u64,
-        })))
+            "frames": 172_800_001u64,)
         .expect_err("超限");
         assert_eq!(fault.domain_code(), Some(ErrorCode::RenderFailed));
         let value = fault.into_result().expect("带内");
@@ -8026,10 +7999,8 @@ mod tests {
 
     #[test]
     fn explicit_path_is_validated_and_used_verbatim() {
-        let request = validate(&args(
-            serde_json::json!({"format": "wav", "sampleRate": 48000, "path": "/tmp/x.wav"}),
-        ))
-        .expect("合法");
+        let request = validate_json!("format": "wav", "sampleRate": 48000, "path": "/tmp/x.wav")
+            .expect("合法");
         assert_eq!(request.path, Some(PathBuf::from("/tmp/x.wav")));
         assert_eq!(
             request
@@ -8053,10 +8024,7 @@ mod tests {
 
     #[test]
     fn default_output_path_follows_the_documented_rule() {
-        let request = validate(&args(
-            serde_json::json!({"format": "rf64", "sampleRate": 48000}),
-        ))
-        .expect("合法");
+        let request = validate_json!("format": "rf64", "sampleRate": 48000).expect("合法");
         assert_eq!(
             request
                 .output_path(Path::new("/music/demo.yeban"))
@@ -9212,15 +9180,9 @@ mod tests {
     #[test]
     fn lossy_formats_are_accepted_and_named_honestly() {
         assert_eq!(FORMATS, ["wav", "rf64", "bw64", "mp3", "ogg"]);
-        let mp3 = validate(&args(
-            serde_json::json!({"format": "mp3", "sampleRate": 48000}),
-        ))
-        .expect("mp3 必须被接受");
+        let mp3 = validate_json!("format": "mp3", "sampleRate": 48000).expect("mp3 必须被接受");
         assert_eq!(mp3.format(), "mp3");
-        let ogg = validate(&args(
-            serde_json::json!({"format": "ogg", "sampleRate": 48000}),
-        ))
-        .expect("ogg 必须被接受");
+        let ogg = validate_json!("format": "ogg", "sampleRate": 48000).expect("ogg 必须被接受");
         assert_eq!(ogg.format(), "ogg");
         assert_eq!(ContainerName::Mp3.as_str(), "MP3");
         assert_eq!(ContainerName::Ogg.as_str(), "OGG");
@@ -9233,10 +9195,8 @@ mod tests {
     /// 不支持的采样率在有损编码上**在渲染之前**就被拒绝（MP3 只有 MPEG 九种）。
     #[test]
     fn an_mp3_at_96k_is_refused_before_any_rendering() {
-        let fault = validate(&args(
-            serde_json::json!({"format": "mp3", "sampleRate": 96000}),
-        ))
-        .expect_err("96 kHz 不在 MPEG 的九种采样率里");
+        let fault = validate_json!("format": "mp3", "sampleRate": 96000)
+            .expect_err("96 kHz 不在 MPEG 的九种采样率里");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let response = fault.to_tool_response().expect("领域失败");
         assert_eq!(response["status"], "error");
@@ -9245,10 +9205,7 @@ mod tests {
         assert_eq!(data["reason"], "lossyUnsupportedSampleRate");
         // 红对照：同一份请求换 48 kHz 通过（拒绝是采样率造成的，不是格式造成的）。
         assert!(
-            validate(&args(
-                serde_json::json!({"format": "mp3", "sampleRate": 48000}),
-            ))
-            .is_ok(),
+            validate_json!("format": "mp3", "sampleRate": 48000).is_ok(),
             "48 kHz 必须通过"
         );
     }
@@ -9256,11 +9213,9 @@ mod tests {
     /// `contributions` 要解回 24-bit PCM 负载做差，有损编码解不回 ⇒ 响亮拒绝。
     #[test]
     fn contributions_are_refused_on_a_lossy_format() {
-        let fault = validate(&args(serde_json::json!({
-            "format": "ogg",
+        let fault = validate_json!("format": "ogg",
             "sampleRate": 48000,
-            "contributions": true,
-        })))
+            "contributions": true,)
         .expect_err("有损编码不支持逐轨贡献");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let response = fault.to_tool_response().expect("领域失败");
@@ -9273,11 +9228,9 @@ mod tests {
     /// `adm` 只允许 BW64：有损格式即使带 ADM 也必须被拒绝。
     #[test]
     fn adm_is_refused_on_a_lossy_format() {
-        let fault = validate(&args(serde_json::json!({
-            "format": "mp3",
+        let fault = validate_json!("format": "mp3",
             "sampleRate": 48000,
-            "adm": {"axml": "<ebuCoreMain/>"},
-        })))
+            "adm": {"axml": "<ebuCoreMain/>"},)
         .expect_err("ADM 只允许 BW64");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
     }
