@@ -38,13 +38,29 @@ fn registered_callbacks<'a>(source: &'a str, wiring: &str) -> Vec<&'a str> {
         if line == "}" {
             return callbacks;
         }
-        if let Some((name, _)) = line
-            .trim_start()
+        let trimmed = line.trim_start();
+        if let Some((name, _)) = trimmed
             .strip_prefix("ui.")
             .and_then(|rest| rest.split_once('('))
             && name.starts_with("on_")
         {
             callbacks.push(name);
+        } else if let Some(rest) = trimmed.strip_prefix("on_ui!(ui, ") {
+            // `on_ui!` macro registration is the same as a direct `ui.on_*` call:
+            // the parser must recognise both forms, otherwise callbacks wired
+            // through the macro are reported as missing from the registry.
+            if let Some((name, _)) = rest.split_once(',') {
+                let name = name.trim();
+                if name.starts_with("on_") {
+                    callbacks.push(name);
+                }
+            }
+        } else if trimmed == "on_ui!(" {
+            // Multi-line `on_ui!` form is not parsed; fail loudly instead of
+            // silently dropping a registration from the expected set.
+            panic!(
+                "registered_callbacks: multi-line on_ui! form in {wiring} is not parsed; extend the parser"
+            );
         }
     }
 }
