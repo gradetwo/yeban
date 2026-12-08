@@ -3589,12 +3589,13 @@ fn extend_owner_donor_3t_slots(
     else {
         return false;
     };
-    let Some(last_link) = owned_payload_u32(
-        &records[last_region_index],
-        last_rest_start + LOGIC_REGION_LINK_ID_FROM_REST,
-    ) else {
-        return false;
-    };
+    let last_link = some_or_return!(
+        owned_payload_u32(
+            &records[last_region_index],
+            last_rest_start + LOGIC_REGION_LINK_ID_FROM_REST,
+        ),
+        false
+    );
 
     let mut max_cluster = 0u32;
     let mut max_link = 0u32;
@@ -3642,12 +3643,12 @@ fn extend_owner_donor_3t_slots(
     }) else {
         return false;
     };
-    let Some(envi_index) = records
-        .iter()
-        .rposition(|record| record.get(..4) == Some(LOGIC_IVNE_TAG.as_slice()))
-    else {
-        return false;
-    };
+    let envi_index = some_or_return!(
+        records
+            .iter()
+            .rposition(|record| record.get(..4) == Some(LOGIC_IVNE_TAG.as_slice())),
+        false
+    );
     let Some(events_index) = records.iter().position(|record| {
         record.get(..4) == Some(LOGIC_SEQUENCE_TAG.as_slice())
             && owned_record_cluster(record) == LOGIC_ARRANGE_CLUSTER
@@ -3756,9 +3757,7 @@ fn extend_owner_donor_3t_slots(
             && record.len() == LOGIC_RECORD_HEADER + 58
             && record.get(LOGIC_RECORD_HEADER) == Some(&3)
     });
-    let Some(master_index) = master_index else {
-        return false;
-    };
+    let master_index = some_or_return!(master_index, false);
     put_u32_le(
         &mut records[master_index],
         0x10,
@@ -3769,9 +3768,7 @@ fn extend_owner_donor_3t_slots(
             && owned_record_cluster(record) == LOGIC_ARRANGE_CLUSTER
             && owned_payload_u32(record, 0) == Some(LOGIC_ARRANGE_MIDI_MARKER)
     });
-    let Some(events_index) = events_index else {
-        return false;
-    };
+    let events_index = some_or_return!(events_index, false);
     records[events_index] = replace_record_payload(&records[events_index], &new_events);
     true
 }
@@ -4442,12 +4439,8 @@ impl LogicBuilder {
         }
         // MIT 那份（容量 1）的登记：模板只在 MIDI 轨 < 2 时被选中，因此这一段在现行选择规则下
         // **不可达**，保留它是为了让"槽索引"这条被实测钉住的算术与它点名的读数不随选择规则消失。
-        let Some(inventory) = inventory else {
-            return;
-        };
-        let Some(plan) = slot_plan_from(project, inventory) else {
-            return;
-        };
+        let inventory = some_or_return!(inventory);
+        let plan = some_or_return!(slot_plan_from(project, inventory));
         if plan.slots_to_activate == 0 {
             return;
         }
@@ -6709,9 +6702,7 @@ mod tests {
         }
         let mut checked = 0usize;
         for demo in demos {
-            let Ok(bytes) = std::fs::read(demo) else {
-                continue;
-            };
+            let bytes = ok_or_continue!(std::fs::read(demo));
             assert_eq!(&bytes[..4], &LOGIC_ROOT_MAGIC, "{demo}");
             assert_eq!(
                 u32_le(&bytes, LOGIC_DECLARED_LENGTH_OFFSET) as usize,
@@ -6787,9 +6778,7 @@ mod tests {
         }
         let mut present = 0usize;
         for demo in demos {
-            let Ok(bytes) = std::fs::read(demo) else {
-                continue;
-            };
+            let bytes = ok_or_continue!(std::fs::read(demo));
             present += 1;
             let mut regions = 0usize;
             for (at, tag, size, _cluster) in walk_chunk_run(&bytes, LOGIC_ROOT_HEADER, bytes.len())
@@ -7033,9 +7022,7 @@ mod tests {
         let mut real_nested: BTreeSet<String> = BTreeSet::new();
         let mut present = 0usize;
         for demo in demos {
-            let Ok(bytes) = std::fs::read(demo) else {
-                continue;
-            };
+            let bytes = ok_or_continue!(std::fs::read(demo));
             present += 1;
             let records = walk_chunk_run(&bytes, LOGIC_ROOT_HEADER, bytes.len());
             let families: BTreeSet<String> = records
@@ -7266,9 +7253,7 @@ mod tests {
             slot_objects_filled,
         ) in demos
         {
-            let Ok(bytes) = std::fs::read(path) else {
-                continue;
-            };
+            let bytes = ok_or_continue!(std::fs::read(path));
             present += 1;
             assert_eq!(bytes.len() as u64, size, "{path}: ProjectData 字节数");
             let offsets = record_offsets(&bytes);
