@@ -565,9 +565,36 @@ export component PianoRoll inherits Rectangle {
         border-width: 1px;
         border-color: Tokens.line;
         clip: true;
+        // 本组件末尾那条覆盖全高的滚动手势 TouchArea 也是 root 的兄弟且声明更后；
+        // 与工具行同一条 z=1，确保标尺的点击/拖动命中先落在本节点，而不是被滚动手势吞掉。
+        z: 1;
         accessible-role: region;
         accessible-id: "piano-roll-bar-ruler";
         accessible-label: @tr("钢琴卷帘小节与拍号标尺");
+
+        // ⭐ T-FIX-2013968（审计 421 S4）：标尺本体可点击 / 拖动定位。
+        // 复用网格同一条 `roll-seek` 路径与同一套坐标换算，⛔ 不新造第二套 seek 真相源。
+        // 与编曲标尺同款：零视觉 TouchArea 放在标尺的**第一个**子元素（最底层），
+        // 其后的刻度/文本/缩放控件都无竞争者；右侧缩放条照旧在自己的 TouchArea 里接收。
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            // 标尺局部 x：本 Rectangle 的 x=56 已由父级承担；`roll-seek` 要的是
+            // 网格坐标系（小节刻度从 `Tokens.space-5` 起），故减掉这一格即可。
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    root.roll-seek(max(0px, self.mouse-x - Tokens.space-5));
+                } else if (event.kind == PointerEventKind.move && self.pressed) {
+                    root.roll-seek(max(0px, self.mouse-x - Tokens.space-5));
+                }
+            }
+            // z=1 让标尺先接住点击，也会先接住滚轮；原样转给同一条 `roll-wheel`，
+            // 无修饰横向仍走滚动，Shift / Option 的滚动与缩放语义逐位不变。
+            scroll-event(event) => {
+                root.roll-wheel(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt);
+                accept
+            }
+        }
 
         UiMonoText {
             x: 2px;
