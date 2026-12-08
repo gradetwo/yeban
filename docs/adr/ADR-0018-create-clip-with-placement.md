@@ -4,7 +4,7 @@
 - **决定者**: 集成者（Agent）
 - **关联**: `MCP-TOOL-006`（`yeban_edit_notes` 契约）；`schemas/mcp-tools.schema.json`；
   `crates/yeban-mcp/src/domain/mod.rs`（`plan_edit_notes`）、`crates/yeban-mcp/src/domain/notes.rs`；
-  `MODEL-AST-001`（960 PPQ 整数网格）、`MODEL-AST-002`（`Op::AddClip` 与 `Op::AddClipPlacement`）；
+  `MODEL-AST-001`（960 PPQ 整数网格）、`MODEL-AST-002`（顶层工程文档规约；`Op::AddClip` 与 `Op::AddClipPlacement` 是在该文档上操作的操作）；
   `WALL ①`（`creation_acceptance.rs` 新建片段与摆放必须分两次调用提案合并的缺口）
 - **日期**: 2026-10-27
 
@@ -24,23 +24,23 @@
 ### D1 放行 `create: true` 与 `placement` 同给
 
 在 `yeban_edit_notes` 中，当 `create: true` 时，若调用方同时提供了 `placement` 对象，予以放行并合成原子提案：
-1. 提取并编译 `ops` 中的音符（保持仅允许 `NoteOp::Add` 规则）；
+1. 提取并编译 `ops` 中的音符（除 `NoteOp::Add` 外，`AddChord`/`AddNotes` 批量加音与 `SetTrackName`/`SetTrackColor`/`SetParam`（轨道音量/声相）纯元数据亦接受，其余形态拒绝）；
 2. 构造 `Op::AddClip`；
 3. 解析 `placement` 对象（复用 `parse_placement_for_create`）：
    - `placement.kind` 必须是 `"add"` 或省略（缺省为 `"add"`）；若显式传入 `"move"` 或 `"remove"`，报 `INVALID_PARAMETER_RANGE`（`reason = "createPlacementKindMustBeAdd"`）；
-   - 目标音轨为顶层 `trackId`（必须能在 `project.tracks` 中找到，否则报 `TRACK_NOT_FOUND`）；
+   - 目标音轨为顶层 `trackId`（必须能在 `project.tracks` 中找到，否则报 `TRACK_NOT_FOUND`）；`placement.trackId` 与顶层同权，不一致时 `placement_target_track` 响亮拒绝（`reason = "placementTrackIdMismatch"`，不静默取一）；
    - `startTick` 缺省为 0；
    - `durationTicks` 缺省由新建片段中全部音符的 `start_tick + duration_ticks` 的最大值自动计算；若片段中没有音符且未显式指定 `durationTicks`，报 `INVALID_PARAMETER_RANGE`（`reason = "durationNotDerivable"`）；
    - 支持可选的 `placementId`、`muted`、`loopEnabled`、`loopStartTick`、`loopEndTick`；
-   - 检查 `placementId` 未被音轨已有摆放占用（否则报 `CONFLICT` / `placementAlreadyExists`）；
+   - 检查 `placementId` 未被音轨已有摆放占用（逐字段相同报 `CONFLICT` / `placementAlreadyExists`；身份相同但内容不同报 `CONFLICT` / `placementIdConflict`）；
 4. 构造 `Op::AddClipPlacement` 并追加到编译操作列表中：
    ```rust
    compiled = vec![
-       Op::AddClip { clip_id, clip_name, content: ClipContent::Midi(MidiClip { notes }) },
+       Op::AddClip { clip: ClipPoolEntry { id, name, content: ClipContent::Midi { notes } } },
        Op::AddClipPlacement { track_id, placement },
    ];
    ```
-5. 提案标题格式化为：`新建并摆放 MIDI 片段: {clip_name} ({note_count} 个音符) → 音轨 {track_name}`。
+5. 提案标题格式化为：`新建并摆放 MIDI 片段: {clip_name} ({note_count} 个音符) → 音轨 {track_id}`。
 
 ### D2 兼容性契约（100% 逐字节向后兼容）
 

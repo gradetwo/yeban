@@ -19178,7 +19178,7 @@ X System.IO.IOException: A device which does not exist
 | :-- | :--- | :--- |
 | ⭐ **1** | ⭐ ⭐ **`ClipPlacement.loop_config` 没有任何 `Op`** ⇒ ⭐ 改一条已有摆放的循环只能 **`remove` ＋ ⭐ 重新 `add`** | ⭐ ⭐ **真缺口（⭐ "⭐ 能建不能改"⭐类 ⚠）** ⇒ ⭐ 已成下一单 ⚠ |
 | ⭐ **2** | ⭐ `timeSignature` **只在 `create` 能设**（⭐ 模型无该变体 ⚠） | ⭐ 真缺口（⭐ 同上类 ⚠） |
-| ⭐ **3** | ⭐ `create:true` 与 `placement` **不可同给**（⭐ `placementIsNotCreation` ⚠）⇒ ⭐ 4 轨花掉 **8 次 proposal 合并** | ⭐ 往返成本（⭐ 有意的闸 ⚠） |
+| ⭐ **3** | ⭐ `create:true` 与 `placement` **不可同给**（⭐ `placementIsNotCreation` ⚠）⇒ ⭐ 4 轨花掉 **8 次 proposal 合并** | ⭐ 往返成本（⭐ 有意的闸 ⚠）（已由 ADR-0018 消除） |
 | ⭐ 4 | ⭐ 一次调用只有一个顶层 `trackId` ⇒ ⭐ **多轨同时静音不可表达**（⭐ 绕法：⭐ `setTrackSolo` ⚠） | ⭐ 协议面摩擦 |
 | ⭐ **5** | ⭐ ⭐ **两套提交模型混用**：⭐ `edit_notes` = 提案＋合并；⭐ `edit_automation` = 直接提交（⭐ `OpOrigin::McpEdit` ⚠） | ⭐ ⭐ **语义不一致** ⇒ ⭐ 客户端问"⭐ 改上了吗"⭐会得到两种答案 ⚠ **待裁** ⚠ |
 | ⭐ 6 | ⭐ 段落无专用工具、⭐ 要调用方自己铸 26 位 `sectionId`；⭐ 无按名／⭐ 按 tick 查询 | ⭐ 摩擦 |
