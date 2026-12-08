@@ -1745,13 +1745,9 @@ impl ElementRegistry {
             "全曲总览 Fit Arrangement (Shift+Z)",
             false,
         );
-        registry.add(
-            "arrangement-hscroll",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "编曲横向滚动条",
-            false,
-        );
+        // `arrangement-hscroll` 已删：横向滚动条由 T-FIX-860 的
+        // `arr-hscroll-bar` / `-thumb` / `-groove` 三件登记，此条在
+        // `ui/arrangement.slint` 里没有对应的 accessible-id（双向对账判据红）。
         registry.add(
             "arrangement-lane-marquee-area",
             ElementKind::Region,
@@ -6602,7 +6598,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 55] = [
+pub const SLINT_MANIFEST: [&str; 56] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -6646,6 +6642,8 @@ pub const SLINT_MANIFEST: [&str; 55] = [
     "dialogs/drum_pattern_dialog.slint",
     // 音频设置对话框（T-FIX-71）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/audio_settings_dialog.slint",
+    // MIDI 输出设置对话框：隐藏模态，默认关闭 ⇒ 金帧不变。
+    "dialogs/midi_output_settings_dialog.slint",
     // 确认对话框共享按钮组件（对话框按钮统一线）。
     "dialogs/confirm_dialog_button.slint",
     // 宏面板（`[UI-NOTE-004]` 的宏轨那一格）：右侧抽屉，默认关闭 ⇒ 金帧不变。

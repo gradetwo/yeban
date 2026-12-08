@@ -1038,6 +1038,18 @@ export component ArrangementViewport inherits Rectangle {
                                 accessible-item-count: root.section-names.length;
                                 // 屏读器 / 自动化：默认动作直接报段落下标（不点像素）。
                                 accessible-action-default => { root.section-seek(section-index); }
+                                // 段落色标：与卡片同色的一小条，零视觉变化（同色盖同色）。
+                                // 卡片本身已是 `-card`，色标须另占一个节点（段落色标判据与
+                                // 双向对账判据共同钉住 `section-{i}-color-swatch`）。
+                                Rectangle {
+                                    x: 0;
+                                    y: 0;
+                                    width: 4px;
+                                    height: parent.height;
+                                    background: section-index < root.section-colors.length ? root.section-colors[section-index] : Theme.accent;
+                                    accessible-role: image;
+                                    accessible-id: "section-" + section-index + "-color-swatch";
+                                }
                                 // 点击面：零视觉，只把下标原样报给宿主；放在文字之前，
                                 // 文字只负责绘制，不抢命中。
                                 TouchArea {
@@ -2109,12 +2121,16 @@ export component ArrangementViewport inherits Rectangle {
                                 }
 
                             // Left color strip (illuminated on focus)
+                            // 轨道色标：与混音台的 `track-{i}-mixer-color-swatch` 同源，
+                            // 但语义 ID 必须不同（两视图可同时可见，重复 ID 会让运行时控件树构建失败）。
                             Rectangle {
                                 x: 0;
                                 y: 0;
                                 width: trk.id == root.selected-track-id ? 5px : 3.5px;
                                 height: parent.height;
                                 background: trk.color;
+                                accessible-role: image;
+                                accessible-id: "track-" + idx + "-color-swatch";
                             }
 
                             // ⭐ T-FIX-232：轨道头手势（从死文件 `workspace/arrangement_view.slint`
@@ -4487,6 +4503,8 @@ export component ArrangementViewport inherits Rectangle {
                     background: Tokens.selection.with-alpha(0.15);
                     border-width: 1px;
                     border-color: Tokens.selection;
+                    accessible-role: region;
+                    accessible-id: "arrangement-lane-marquee-area";
                 }
             }
 
@@ -4668,6 +4686,8 @@ export component ArrangementViewport inherits Rectangle {
             width: 4px;
             height: parent.height;
             background: Tokens.skin-text-strong;
+            accessible-role: slider;
+            accessible-id: "arrangement-playhead";
 
             Rectangle {
                 x: 1px;
