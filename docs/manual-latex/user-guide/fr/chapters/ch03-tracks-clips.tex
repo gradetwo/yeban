@@ -230,7 +230,7 @@ Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que 
 \item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
 \end{itemize}
 
-Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:958-959} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:46854}) ; si le modèle refuse, l'application ne réessaie pas.
+Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:958-959} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:48029-48074}) ; si le modèle refuse, l'application ne réessaie pas.
 
 \subsection{Mettre un clip en sourdine}
 

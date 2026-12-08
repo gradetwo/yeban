@@ -249,7 +249,7 @@ O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o 
 \item O mudo do clipe é um campo do projeto (\texttt{ClipPlacement::muted}) e acompanha o arquivo do projeto e a pilha de desfazer; não altera o conteúdo do clipe, nem o nível, nem os envios.
 \end{itemize}
 
-Nota para desenvolvimento: \texttt{clip-mutes} é uma \textbf{projeção somente leitura} (\texttt{host.rs:948-953}: o único escritor é \texttt{host::apply\_view}, a interface nunca escreve, mesma família de \texttt{track-mutes}); o \texttt{old\_muted} de \texttt{SetClipPlacementMuted} é lido \textbf{valor por valor} do documento atual (\texttt{host.rs:46839-46854}); se o modelo recusar, não há nova tentativa.
+Nota para desenvolvimento: \texttt{clip-mutes} é uma \textbf{projeção somente leitura} (\texttt{host.rs:948-953}: o único escritor é \texttt{host::apply\_view}, a interface nunca escreve, mesma família de \texttt{track-mutes}); o \texttt{old\_muted} de \texttt{SetClipPlacementMuted} é lido \textbf{valor por valor} do documento atual (\texttt{host.rs:48029-48074}); se o modelo recusar, não há nova tentativa.
 
 \subsection{Disparo de cena por linha e slots}
 
