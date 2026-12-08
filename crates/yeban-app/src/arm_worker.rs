@@ -36,6 +36,14 @@ pub enum ArmJobKey {
         /// 目标采样率（快照率）。
         target_rate: u32,
     },
+    /// 冻结轨离线烘焙：轨＋逐轨缓存键（避免 60Hz 心跳主线程阻塞离线渲染）。
+    #[cfg(feature = "in-process-mcp")]
+    FreezeBake {
+        /// 目标轨。
+        track: EntityId,
+        /// 逐轨缓存键。
+        cache_key: String,
+    },
 }
 
 /// 交给 worker 的一件工作（纯数据，`Send`）。
@@ -66,6 +74,22 @@ pub enum ArmJob {
         /// 素材字节。
         bytes: Vec<u8>,
     },
+    /// 冻结轨离线烘焙（后台工作线程运行，消除主线程数秒假死）。
+    #[cfg(feature = "in-process-mcp")]
+    FreezeBake {
+        /// 目标轨。
+        track: EntityId,
+        /// 逐轨缓存键。
+        cache_key: String,
+        /// 工程快照。
+        project: Box<yeban_model::YebanProjectV1>,
+        /// 工程落盘路径（用于相对路径解析）。
+        project_path: PathBuf,
+        /// 当前时间戳（毫秒）。
+        now_ms: u64,
+        /// 会话 CAS 音频素材字节表。
+        assets: BTreeMap<AssetHash, Vec<u8>>,
+    },
 }
 
 impl ArmJob {
@@ -88,6 +112,13 @@ impl ArmJob {
             } => ArmJobKey::Audio {
                 hash: hash.clone(),
                 target_rate: *target_rate,
+            },
+            #[cfg(feature = "in-process-mcp")]
+            Self::FreezeBake {
+                track, cache_key, ..
+            } => ArmJobKey::FreezeBake {
+                track: *track,
+                cache_key: cache_key.clone(),
             },
         }
     }
@@ -114,6 +145,16 @@ pub enum ArmOutcome {
         target_rate: u32,
         /// 解码结果。
         outcome: DecodeOutcome,
+    },
+    /// 冻结轨离线烘焙结果。
+    #[cfg(feature = "in-process-mcp")]
+    FreezeBake {
+        /// 目标轨。
+        track: EntityId,
+        /// 逐轨缓存键。
+        cache_key: String,
+        /// 烘焙 PCM 或错误原因。
+        result: Result<yeban_engine::snapshot::FrozenAudio, String>,
     },
 }
 
@@ -142,6 +183,14 @@ fn failure_outcome(job: &ArmJob) -> ArmOutcome {
                 "后台解码线程内部失败（panic 已被拦下并转为本错误）".to_owned(),
             ),
         },
+        #[cfg(feature = "in-process-mcp")]
+        ArmJob::FreezeBake {
+            track, cache_key, ..
+        } => ArmOutcome::FreezeBake {
+            track: *track,
+            cache_key: cache_key.clone(),
+            result: Err("后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+        },
     }
 }
 
@@ -168,6 +217,16 @@ fn unavailable_outcome(job: &ArmJob) -> ArmOutcome {
             target_rate: *target_rate,
             outcome: DecodeOutcome::Failed(
                 "后台装载线程不可用，音频解码未执行（工作线程启动失败或已退出）".to_owned(),
+            ),
+        },
+        #[cfg(feature = "in-process-mcp")]
+        ArmJob::FreezeBake {
+            track, cache_key, ..
+        } => ArmOutcome::FreezeBake {
+            track: *track,
+            cache_key: cache_key.clone(),
+            result: Err(
+                "后台装载线程不可用，冻结烘焙未执行（工作线程启动失败或已退出）".to_owned(),
             ),
         },
     }
@@ -216,6 +275,26 @@ fn run_job(job: ArmJob) -> ArmOutcome {
             hash: hash.clone(),
             target_rate,
             outcome: crate::audio_inject::decode_and_shape(&hash, &bytes, target_rate),
+        },
+        #[cfg(feature = "in-process-mcp")]
+        ArmJob::FreezeBake {
+            track,
+            cache_key,
+            project,
+            project_path,
+            now_ms,
+            assets,
+        } => ArmOutcome::FreezeBake {
+            track,
+            cache_key,
+            result: crate::freeze_bake::bake_frozen_track(
+                &project,
+                track,
+                &project_path,
+                now_ms,
+                &assets,
+            )
+            .map_err(|error| error.to_string()),
         },
     }
 }
@@ -435,6 +514,13 @@ fn outcome_key(outcome: &ArmOutcome) -> ArmJobKey {
         } => ArmJobKey::Audio {
             hash: hash.clone(),
             target_rate: *target_rate,
+        },
+        #[cfg(feature = "in-process-mcp")]
+        ArmOutcome::FreezeBake {
+            track, cache_key, ..
+        } => ArmJobKey::FreezeBake {
+            track: *track,
+            cache_key: cache_key.clone(),
         },
     }
 }

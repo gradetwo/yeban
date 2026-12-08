@@ -275,7 +275,7 @@ pub struct UndoPort {
     /// 最近一次诊断包导出工作线程的句柄（LAT-U16；判据用
     diagnostics_export_worker: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// 最近一次工程指纹缓存（`(保存代际, 分支, 头节点, 撤销步数) -> SHA-256`，命中 O(1) 免整工程序列化）。
-    fingerprint_cache: RefCell<Option<((u64, Option<String>, Option<EntityId>, usize), String)>>,
+    fingerprint_cache: RefCell<Option<((u64, String, Option<EntityId>, usize), String)>>,
     /// ⭐ 判据注入开关（T-FIX-303）：非零 ⇒ 下一次 `commit_ops*` 无条件返回
     #[cfg(feature = "test-support")]
     refuse_next_commit: Cell<bool>,

@@ -1364,9 +1364,12 @@ pub struct EngineHost {
     audio_report: AudioClipReport,
     /// ⭐ **最近一次冻结烘焙的读数**（T-FIX-2005088，冻结 S2）。
     frozen_bake_report: FrozenBakeReport,
-    /// ⭐ **冻结烘焙缓存**（T-FIX-2005088）：轨 ⇒（工程字节摘要，烘焙 PCM）。
+    /// ⭐ **冻结烘焙缓存**（T-FIX-2005088）：轨 ⇒（逐轨缓存键，烘焙 PCM）。
     #[cfg(feature = "in-process-mcp")]
     frozen_bake_cache: BTreeMap<EntityId, (String, FrozenAudio)>,
+    /// ⭐ **冻结烘焙后台失败记录**：(轨, 逐轨缓存键) ⇒ 错误文本（免主线程死循环重试）。
+    #[cfg(feature = "in-process-mcp")]
+    frozen_bake_failures: BTreeMap<(EntityId, String), String>,
     /// ⭐ ⭐ **发布装载的后台线程**（CODE_AUDIT_REPORT P0-7）：`publish_project`
     arm_worker: ArmWorker,
     /// ⭐ **SFZ 后台解码的失败记录**（P0-7）：`(轨, 缓存键, 采样率位型) ⇒ 错误`。
@@ -1773,6 +1776,15 @@ impl EngineHost {
                 }
                 continue;
             }
+            if let Some(key) = &cache_key
+                && let Some(reason) = self.frozen_bake_failures.get(&(*track, key.clone()))
+            {
+                report.skipped.push(FrozenBakeSkip {
+                    track: *track,
+                    reason: reason.clone(),
+                });
+                continue;
+            }
             match crate::freeze_bake::bake_frozen_track(
                 project,
                 *track,
@@ -2143,6 +2155,21 @@ impl EngineHost {
                 } => {
                     self.audio_arm_outcomes.insert((hash, target_rate), outcome);
                 }
+                #[cfg(feature = "in-process-mcp")]
+                ArmOutcome::FreezeBake {
+                    track,
+                    cache_key,
+                    result,
+                } => match result {
+                    Ok(audio) => {
+                        self.frozen_bake_failures
+                            .retain(|(failed_track, _), _| *failed_track != track);
+                        self.frozen_bake_cache.insert(track, (cache_key, audio));
+                    }
+                    Err(reason) => {
+                        self.frozen_bake_failures.insert((track, cache_key), reason);
+                    }
+                },
             }
         }
     }
@@ -2273,6 +2300,58 @@ impl EngineHost {
                     bytes,
                 });
                 blocked = true;
+            }
+        }
+        #[cfg(feature = "in-process-mcp")]
+        {
+            let frozen = crate::freeze_bake::frozen_tracks(project);
+            self.frozen_bake_failures
+                .retain(|(track, _), _| frozen.contains(track));
+            if !frozen.is_empty() {
+                let mut lazy_assets: Option<BTreeMap<AssetHash, Vec<u8>>> = None;
+                let project_path = self.bake_project_path();
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_millis() as u64)
+                    .unwrap_or(0);
+                for track in frozen {
+                    let Some(cache_key) =
+                        crate::freeze_bake::bake_cache_key_for_track(project, track)
+                    else {
+                        continue;
+                    };
+                    if self
+                        .frozen_bake_cache
+                        .get(&track)
+                        .is_some_and(|(cached, _)| *cached == cache_key)
+                    {
+                        continue;
+                    }
+                    if self
+                        .frozen_bake_failures
+                        .contains_key(&(track, cache_key.clone()))
+                    {
+                        continue;
+                    }
+                    let job_key = ArmJobKey::FreezeBake {
+                        track,
+                        cache_key: cache_key.clone(),
+                    };
+                    if !self.arm_worker.in_flight(&job_key) {
+                        let assets = lazy_assets
+                            .get_or_insert_with(|| self.bake_asset_map(project))
+                            .clone();
+                        self.arm_worker.dispatch(ArmJob::FreezeBake {
+                            track,
+                            cache_key,
+                            project: Box::new(project.clone()),
+                            project_path: project_path.clone(),
+                            now_ms,
+                            assets,
+                        });
+                    }
+                    blocked = true;
+                }
             }
         }
         Ok(blocked)
