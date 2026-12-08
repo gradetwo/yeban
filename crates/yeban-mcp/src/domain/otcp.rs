@@ -577,16 +577,10 @@ pub(crate) fn apply_deliver(
         ));
     };
     if let Err(error) = mark_delivered(&config, job_id, &proposal_id) {
-        return Err(Fault::io_error(
-            format!(
+        return Err(fault_json!(io_error, format!(
                 "提案 {proposal_id} 已创建，但交付收据写失败（{}）；提案保持 Open，下次轮询会凭标题认出它并补记收据",
                 error.message
-            ),
-            serde_json::json!({
-                "reason": "otcpServerGone",
-                "job_id": job_id,
-            }),
-        ));
+            ), "reason": "otcpServerGone", "job_id": job_id,));
     }
     if let ToolResponse::Success { data } = &mut response
         && let Some(object) = data.as_object_mut()
@@ -626,164 +620,73 @@ pub fn fault_for(error: &OtcpError) -> Fault {
     let get = |key: &str| data.get(key).cloned().unwrap_or(Value::Null);
     let message = error.message.clone();
     match error.reason {
-        "otcpRenderFailed" => Fault::render_failed(
-            message,
-            serde_json::json!({
-                "reason": "otcpRenderFailed",
+        "otcpRenderFailed" => fault_json!(render_failed, message, "reason": "otcpRenderFailed",
                 "job_id": get("job_id"),
                 "block": get("block"),
                 "note_gap": get("note_gap"),
-                "self_test": get("self_test"),
-            }),
-        ),
-        "otcpModalBlocked" => Fault::busy(
-            message,
-            serde_json::json!({
-                "reason": "otcpModalBlocked",
+                "self_test": get("self_test"),),
+        "otcpModalBlocked" => fault_json!(busy, message, "reason": "otcpModalBlocked",
                 "job_id": get("job_id"),
-                "dialogs": get("dialogs"),
-            }),
-        ),
-        "otcpDialogCommits" => Fault::conflict(
-            message,
-            serde_json::json!({
-                "reason": "otcpDialogCommits",
+                "dialogs": get("dialogs"),),
+        "otcpDialogCommits" => fault_json!(conflict, message, "reason": "otcpDialogCommits",
                 "job_id": get("job_id"),
-                "dialogs": get("dialogs"),
-            }),
-        ),
-        "otcpRevisionConflict" => Fault::conflict(
-            message,
-            serde_json::json!({
-                "reason": "otcpRevisionConflict",
+                "dialogs": get("dialogs"),),
+        "otcpRevisionConflict" => fault_json!(conflict, message, "reason": "otcpRevisionConflict",
+                "job_id": get("job_id"),),
+        "otcpNotReady" => fault_json!(io_error, message, "reason": "otcpNotReady",
+                "job_id": get("job_id"),),
+        "otcpContentGone" => fault_json!(clip_not_found, message, "reason": "otcpContentGone",
                 "job_id": get("job_id"),
-            }),
-        ),
-        "otcpNotReady" => Fault::io_error(
-            message,
-            serde_json::json!({
-                "reason": "otcpNotReady",
+                "content_id": get("content_id"),),
+        "otcpMeasureFailed" => fault_json!(render_failed, message, "reason": "otcpMeasureFailed",
                 "job_id": get("job_id"),
-            }),
-        ),
-        "otcpContentGone" => Fault::clip_not_found(
-            message,
-            serde_json::json!({
-                "reason": "otcpContentGone",
-                "job_id": get("job_id"),
-                "content_id": get("content_id"),
-            }),
-        ),
-        "otcpMeasureFailed" => Fault::render_failed(
-            message,
-            serde_json::json!({
-                "reason": "otcpMeasureFailed",
-                "job_id": get("job_id"),
-                "measurement": data.clone(),
-            }),
-        ),
-        "otcpNoEditor" => Fault::io_error(
-            message,
-            serde_json::json!({
-                "reason": "otcpNoEditor",
-                "job_id": get("job_id"),
-            }),
-        ),
-        "otcpUnsupportedBuild" => Fault::io_error(
-            message,
-            serde_json::json!({
-                "reason": "otcpUnsupportedBuild",
+                "measurement": data.clone(),),
+        "otcpNoEditor" => fault_json!(io_error, message, "reason": "otcpNoEditor",
+                "job_id": get("job_id"),),
+        "otcpUnsupportedBuild" => fault_json!(io_error, message, "reason": "otcpUnsupportedBuild",
                 "job_id": get("job_id"),
                 "build_commit": get("build_commit"),
-                "missing_capabilities": get("missing_capabilities"),
-            }),
-        ),
-        "otcpDoubleCorrection" => Fault::conflict(
-            message,
-            serde_json::json!({
-                "reason": "otcpDoubleCorrection",
+                "missing_capabilities": get("missing_capabilities"),),
+        "otcpDoubleCorrection" => fault_json!(conflict, message, "reason": "otcpDoubleCorrection",
                 "track_id": get("track_id"),
-                "device_id": get("device_id"),
-            }),
-        ),
-        "otcpStereoUnsupported" => Fault::invalid_param(
-            message,
-            serde_json::json!({
-                "reason": "otcpStereoUnsupported",
+                "device_id": get("device_id"),),
+        "otcpStereoUnsupported" => {
+            fault_json!(invalid_param, message, "reason": "otcpStereoUnsupported",
                 "track_id": get("track_id"),
                 "clip_id": get("clip_id"),
-                "channels": get("channels"),
-            }),
-        ),
-        "otcpServerGone" => Fault::io_error(
-            message,
-            serde_json::json!({
-                "reason": "otcpServerGone",
+                "channels": get("channels"),)
+        }
+        "otcpServerGone" => fault_json!(io_error, message, "reason": "otcpServerGone",
+                "job_id": get("job_id"),),
+        "otcpBusy" => fault_json!(busy, message, "reason": "otcpBusy", "job_id": get("job_id"),),
+        "otcpJobNotFound" => fault_json!(entity_not_found, message, "reason": "otcpJobNotFound",
+                "job_id": get("job_id"),),
+        "otcpNotesUnavailable" => {
+            fault_json!(entity_not_found, message, "reason": "otcpNotesUnavailable",
                 "job_id": get("job_id"),
-            }),
-        ),
-        "otcpBusy" => Fault::busy(
-            message,
-            serde_json::json!({
-                "reason": "otcpBusy",
-                "job_id": get("job_id"),
-            }),
-        ),
-        "otcpJobNotFound" => Fault::entity_not_found(
-            message,
-            serde_json::json!({
-                "reason": "otcpJobNotFound",
-                "job_id": get("job_id"),
-            }),
-        ),
-        "otcpNotesUnavailable" => Fault::entity_not_found(
-            message,
-            serde_json::json!({
-                "reason": "otcpNotesUnavailable",
-                "job_id": get("job_id"),
-                "content_id": get("content_id"),
-            }),
-        ),
-        "otcpNotConfigured" => Fault::io_error(
-            message,
-            serde_json::json!({
-                "reason": "otcpNotConfigured",
-            }),
-        ),
-        "otcpSourceNotWav" => Fault::io_error(
-            message,
-            serde_json::json!({
-                "reason": "otcpSourceNotWav",
+                "content_id": get("content_id"),)
+        }
+        "otcpNotConfigured" => fault_json!(io_error, message, "reason": "otcpNotConfigured",),
+        "otcpSourceNotWav" => fault_json!(io_error, message, "reason": "otcpSourceNotWav",
                 "track_id": get("track_id"),
                 "clip_id": get("clip_id"),
-                "detail": get("detail"),
-            }),
-        ),
-        "otcpSourceLicenseMissing" => Fault::conflict(
-            message,
-            serde_json::json!({
-                "reason": "otcpSourceLicenseMissing",
+                "detail": get("detail"),),
+        "otcpSourceLicenseMissing" => {
+            fault_json!(conflict, message, "reason": "otcpSourceLicenseMissing",
                 "track_id": get("track_id"),
                 "clip_id": get("clip_id"),
-                "asset": get("asset"),
-            }),
-        ),
-        "otcpTimeGridUnsupported" => Fault::invalid_param(
-            message,
-            serde_json::json!({
-                "reason": "otcpTimeGridUnsupported",
-                "job_id": get("job_id"),
-            }),
-        ),
+                "asset": get("asset"),)
+        }
+        "otcpTimeGridUnsupported" => {
+            fault_json!(invalid_param, message, "reason": "otcpTimeGridUnsupported",
+                "job_id": get("job_id"),)
+        }
         // 驱动的 `REASONS` 只有上面 19 个；走到这里说明驱动发了未知 reason，
         // 按"服务端已不可信"处理（原 reason 进 message，不进载荷键集）。
-        _ => Fault::io_error(
-            format!("未知 OTCP 错误（{}）：{message}", error.reason),
-            serde_json::json!({
-                "reason": "otcpServerGone",
-                "job_id": get("job_id"),
-            }),
-        ),
+        _ => {
+            fault_json!(io_error, format!("未知 OTCP 错误（{}）：{message}", error.reason), "reason": "otcpServerGone",
+                "job_id": get("job_id"),)
+        }
     }
 }
 
