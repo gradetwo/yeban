@@ -402,11 +402,12 @@ fn out_of_range_and_inverted_are_rejected_naming_the_key() {
     );
 }
 
-/// ⭐ 判据 4（D4 的作用域）：给了必须被消费 —— 非 theory 的材料路径给任一键即拒；
+/// ⭐ 判据 4（D4 的作用域）：给了必须被消费 —— 既不走 theory 也无鼓/旋律生成时给任一键即拒；
 /// 正例：**只有和声**（无鼓无旋律）也必须成功并消费下档（⛔ 沿用 `onsetsPerBar`
-/// 那条更严的"必须有鼓或旋律"，因为和声声部恒消费下档）。
+/// 那条更严的"必须有鼓或旋律"，因为和声声部恒消费下档）；
+/// 正例：`'project'` 源加鼓在场时两键被消费并放行（外部素材自身的力度不被覆盖）。
 #[test]
-fn velocity_keys_require_theory_source_and_are_consumed_by_harmony() {
+fn velocity_keys_require_theory_or_drum_melody_presence() {
     for material_source in [None, Some("project")] {
         for which in ["velocityMin", "velocityMax"] {
             let given = if which == "velocityMin" {
@@ -419,13 +420,13 @@ fn velocity_keys_require_theory_source_and_are_consumed_by_harmony() {
                     .max(Some(120))
             };
             let fault = try_plan(given.consumers(false, false))
-                .expect_err("`{which}` 不得脱离 materialSource:\"theory\" 单独给");
-            assert_shape_reject(&fault, &format!("`{which}` 脱离 theory"));
+                .expect_err("`{which}` 在既不走 theory 也无鼓/旋律生成时必须被拒绝");
+            assert_shape_reject(&fault, &format!("`{which}` 既不走 theory 也无鼓/旋律生成"));
             assert!(
                 data(&fault)["hint"]
                     .as_str()
                     .is_some_and(|text| text.contains("materialSource")),
-                "载荷必须指出要补 materialSource: {}",
+                "载荷必须指出可执行的修正方向: {}",
                 data(&fault)
             );
         }
@@ -449,6 +450,28 @@ fn velocity_keys_require_theory_source_and_are_consumed_by_harmony() {
             "只有和声时 `velocityMin` 必须仍然生效（和声恒消费下档）: `{part}`"
         );
     }
+}
+
+/// ⭐ 判据 4 的正例（D4 的收窄口径）：`'project'` 源加鼓在场时，两键被消费并放行
+/// （外部素材自身的力度不被覆盖；鼓的阶梯仍按 `hit.accent` 分档）。
+#[test]
+fn project_source_with_drums_consumes_velocity_keys() {
+    // 'project' 源 + 鼓在场（无旋律）+ 两键都给 ⇒ 必须成功，且鼓的两档都落在新阶梯上。
+    let planned = plan(
+        Given::theory()
+            .material_source(Some("project"))
+            .min(Some(50))
+            .max(Some(120))
+            .consumers(true, false),
+    );
+    let table = voices(&planned);
+    let drums = table.get("Drums").expect("鼓在场时必须有鼓声部");
+    assert!(!drums.is_empty(), "鼓声部必须有音符（否则正例是空判据）");
+    assert_eq!(
+        rungs(drums),
+        vec![50, 120],
+        "project 源加鼓在场时，鼓的两档必须落在新阶梯 50/120 上"
+    );
 }
 
 /// ⭐ 判据 5：两个声明面同源（注册表 `ParamSpec` ⇄ 契约 JSON），且契约的

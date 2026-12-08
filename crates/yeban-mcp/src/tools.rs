@@ -1382,7 +1382,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "velocityMin",
                 "integer",
                 false,
-                "生成音符的力度**下档** [ADR-0037]: 单位 = MIDI velocity。取值 0..=127, 缺省 96。消费点: 和声声部全部音符 + 鼓的非重音 + 旋律的非和弦音。只作用于 `materialSource:\"theory\"` 生成路径, 只允许与它同给; 否则/越界 ⇒ `INVALID_PARAMETER_RANGE`。与 `velocityMax` 的相对界 (`min <= max`) 同在此判定 (⛔ 不支持反重音)。⛔ 不改音符身份: 音符 id 与不传时逐条对齐",
+                "生成音符的力度**下档** [ADR-0037]: 单位 = MIDI velocity。取值 0..=127, 缺省 96。消费点: 和声声部全部音符 + 鼓的非重音 + 旋律的非和弦音。支持条件: `materialSource:\"theory\"` 在场, 或鼓/旋律任一在场 (外部素材自身的力度不被覆盖); 既不走 theory 也无鼓/旋律生成时给键 ⇒ `INVALID_PARAMETER_RANGE`; 越界 ⇒ `INVALID_PARAMETER_RANGE`。与 `velocityMax` 的相对界 (`min <= max`) 同在此判定 (⛔ 不支持反重音)。⛔ 不改音符身份: 音符 id 与不传时逐条对齐",
             ),
             param(
                 "velocityMax",

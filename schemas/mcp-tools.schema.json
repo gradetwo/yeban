@@ -1406,7 +1406,7 @@
               "minimum": 0,
               "maximum": 127,
               "default": 96,
-              "description": "生成音符的力度**下档**（`ADR-0037`，接 `ADR-0017` 的「重音 112 其余 96」）。单位 = MIDI velocity，`0..=127`；缺省 `96` = 逐字节维持既有输出（`ADR-0016`）。消费点：和声声部的**全部**音符 + 鼓（`hit.accent == false`）+ 旋律（`chord_tone == false`）。只作用于 `materialSource: \"theory\"` 的生成路径（外部素材的力度由调用方给出，本层不覆盖），因此**只**允许与它同给；否则 ⇒ `INVALID_PARAMETER_RANGE`（带 `hint`）。越界 ⇒ `INVALID_PARAMETER_RANGE`（带 `field` + `value` + `range`）；相对界 `velocityMin <= velocityMax` 同样 ⇒ `INVALID_PARAMETER_RANGE`（带 `field: \"velocityMin\"` + `velocityMin` + `velocityMax` + `hint`，⛔ 不支持反重音）。⛔ 不改音符身份：id 种子里不含力度 ⇒ 传与不传的音符 id 逐条对齐。"
+              "description": "生成音符的力度**下档**（`ADR-0037`，接 `ADR-0017` 的「重音 112 其余 96」）。单位 = MIDI velocity，`0..=127`；缺省 `96` = 逐字节维持既有输出（`ADR-0016`）。消费点：和声声部的**全部**音符 + 鼓（`hit.accent == false`）+ 旋律（`chord_tone == false`）。支持条件：`materialSource: \"theory\"` 在场，或鼓/旋律任一在场（外部素材自身的力度由调用方给出，本层不覆盖）；既不走 theory 也无鼓/旋律生成时给键 ⇒ `INVALID_PARAMETER_RANGE`（带 `hint`）。越界 ⇒ `INVALID_PARAMETER_RANGE`（带 `field` + `value` + `range`）；相对界 `velocityMin <= velocityMax` 同样 ⇒ `INVALID_PARAMETER_RANGE`（带 `field: \"velocityMin\"` + `velocityMin` + `velocityMax` + `hint`，⛔ 不支持反重音）。⛔ 不改音符身份：id 种子里不含力度 ⇒ 传与不传的音符 id 逐条对齐。"
             },
             "velocityMax": {
               "type": "integer",
@@ -3606,7 +3606,7 @@
               "type": "integer"
             },
             "velocityMin": {
-              "description": "生成音符的力度**下档** [ADR-0037]: 单位 = MIDI velocity。取值 0..=127, 缺省 96 = 逐字节维持既有输出。消费点: **和声声部的全部音符** + 鼓 (`hit.accent==false`) + 旋律 (`chord_tone==false`)。只作用于 `materialSource:\"theory\"` 的生成路径 (外部素材的力度由调用方给出, 本层不覆盖), 因此只允许与它同给; 否则 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`)。越界 ⇒ `INVALID_PARAMETER_RANGE` (带 `field` + `value` + `range`); 与 `velocityMax` 的相对界 (`min <= max`) 同样在此判定 ⇒ `INVALID_PARAMETER_RANGE` (带 `field:\"velocityMin\"` + `velocityMin` + `velocityMax` + `hint`, ⛔ 不支持反重音)。⛔ 不改音符身份 (id 种子里不含力度) ⇒ 同一次调用的音符 id 与不传时逐条对齐",
+              "description": "生成音符的力度**下档** [ADR-0037]: 单位 = MIDI velocity。取值 0..=127, 缺省 96 = 逐字节维持既有输出。消费点: **和声声部的全部音符** + 鼓 (`hit.accent==false`) + 旋律 (`chord_tone==false`)。支持条件: `materialSource:\"theory\"` 在场, 或鼓/旋律任一在场 (外部素材的力度由调用方给出, 本层不覆盖); 既不走 theory 也无鼓/旋律生成时给键 ⇒ `INVALID_PARAMETER_RANGE` (带 `hint`)。越界 ⇒ `INVALID_PARAMETER_RANGE` (带 `field` + `value` + `range`); 与 `velocityMax` 的相对界 (`min <= max`) 同样在此判定 ⇒ `INVALID_PARAMETER_RANGE` (带 `field:\"velocityMin\"` + `velocityMin` + `velocityMax` + `hint`, ⛔ 不支持反重音)。⛔ 不改音符身份 (id 种子里不含力度) ⇒ 同一次调用的音符 id 与不传时逐条对齐",
               "type": "integer"
             },
             "voiceSubdivision": {
