@@ -3193,6 +3193,7 @@ export component MainWindow inherits Window {
                     drop-files(data) => { root.drop-files(data); }
                     audition-chord(name) => { root.chord-audition(name); }
                     ruler-seek(pos) => { root.ruler-seek(pos); }
+                    section-seek(index) => { root.section-seek(index); }
                     ruler-step(steps) => { root.ruler-step(steps); }
                     ruler-seek-bar(bar) => { root.ruler-seek-bar(bar); }
                     playhead-timecode: root.timecode-text;

@@ -368,6 +368,9 @@ export component ArrangementViewport inherits Rectangle {
     callback add-track();
     callback audition-chord(string);
     callback ruler-seek(length);
+    // 段落卡点击 / 屏读器默认动作 → 只报段落下标；宿主 `wire_section_seek` 负责
+    // 查投影里的 `start_tick` 并走带（与标尺定位同一条 `SeekTicks` 通路）。
+    callback section-seek(int);
     // ⭐ 管理侧复验修正（T-FIX-908）：活标尺补回屏读器入口（死文件
     // `workspace/arrangement_view.slint` 的 U-07 R2 三动作），与根回调同名转发。
     callback ruler-step(int);
@@ -1020,6 +1023,19 @@ export component ArrangementViewport inherits Rectangle {
                                 accessible-label: @tr("章节 {}", section-name);
                                 accessible-item-index: section-index;
                                 accessible-item-count: root.section-names.length;
+                                // 屏读器 / 自动化：默认动作直接报段落下标（不点像素）。
+                                accessible-action-default => { root.section-seek(section-index); }
+                                // 点击面：零视觉，只把下标原样报给宿主；放在文字之前，
+                                // 文字只负责绘制，不抢命中。
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    pointer-event(event) => {
+                                        if event.kind == PointerEventKind.down {
+                                            root.section-seek(section-index);
+                                        }
+                                    }
+                                }
                                 Text {
                                     x: 6px;
                                     width: parent.width - 12px;

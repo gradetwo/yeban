@@ -2,8 +2,9 @@
 //!
 //! ## 被补上的缺口（`~/zimmer-ui-mode-report.md` §3.1）
 //!
-//! 章节卡片（`section-{i}-card`）此前**只显示、不可点**：按下去不跳转、不选中、没有
-//! 任何效果。本片给出两条入口（与标尺定位**同一条纪律**）：
+//! 章节卡片（`section-{i}-card`）曾在旧编曲视图里只显示、不可点；活视图
+//! （`ui/arrangement.slint`）现已补上 `accessible-action-default` 与整张卡片的
+//! `TouchArea`，两条入口与标尺定位走**同一条纪律**：
 //!
 //! ```text
 //! 指针 down / 无障碍默认动作 → 界面只报**段落下标**
@@ -12,20 +13,17 @@
 //!   → apply_transport（走带光标 / 时间码的唯一写者）
 //! ```
 //!
-//! ⭐ **章节卡片已死**：新编曲视图（`ui/arrangement.slint`）的曲式段落带
-//! （T-FIX-152，18px）只有段名文本、没有 `accessible-id`、没有点击源，
-//! `section-{i}-card` 永不进运行时树。两条入口改成活树里有的形态：
-//! ① 真实指针点**标尺带**上该段所在的列（段落带与标尺带同列，`ruler-seek` 吸附到
-//! 该段起点所在的小节线 —— 演示工程的段落都是整小节起止）；② 直接调
-//! `section-seek` 回调（那正是旧卡片调的那条）。⛔ 不碰工程、不碰撤销栈：
-//! 定位是会话运行态（`MODEL-ISO-001` 第二层）。
+//! 判据同时保留标尺带这条入口（段落带与标尺带同列，`ruler-seek` 吸附到该段
+//! 起点所在的小节线 —— 演示工程的段落都是整小节起止）。⛔ 不碰工程、不碰
+//! 撤销栈：定位是会话运行态（`MODEL-ISO-001` 第二层）。
 //!
 //! ## 判据
 //!
 //! | # | 证的事 |
 //! | :--- | :--- |
 //! | ① | 真实指针点标尺带上该段的列 ⇒ 引擎位置 == 该段 `start_tick`，动作日志**恰加一条** `SeekTicks` |
-//! | ② | 调 `section-seek` 回调（不点像素）⇒ 同一条落点（与旧卡片的默认动作同一个回调） |
+//! | ② | 真实指针点 `section-{i}-card` 卡片本身 ⇒ 同一条落点 |
+//! | ③ | 调 `section-seek` 回调（不点像素）⇒ 同一条落点（卡片的默认动作同一个回调） |
 //!
 //! ## 平台约束
 //!
@@ -196,12 +194,56 @@ fn clicking_a_section_card_seeks_to_its_start() {
     );
 }
 
-/// ②：调 `section-seek` 回调（不点像素）⇒ 与指针 down 同一个落点。
+/// ②：真实指针**点卡片本身**（不是标尺）⇒ 引擎到该段起点。
+#[test]
+fn clicking_the_section_card_itself_seeks_to_its_start() {
+    let mut rig = Rig::new();
+    let (index, target) = rig.non_zero_section();
+    let card_id = format!("section-{index}-card");
+    let card = rig
+        .port
+        .tree()
+        .find_by_id(&card_id)
+        .unwrap_or_else(|| panic!("控件树里必须有 {card_id}"))
+        .bounds
+        .expect("卡片必须有几何");
+    let journal_before = rig.journal_len();
+
+    rig.port
+        .dispatch_pointer_down(
+            &card_id,
+            f64::from(card.width) / 2.0,
+            f64::from(card.height) / 2.0,
+            PointerButton::Left,
+        )
+        .unwrap_or_else(|error| panic!("{card_id} 必须可按下: {error:?}"));
+    rig.port
+        .dispatch_pointer_up(PointerButton::Left)
+        .expect("释放必须送达");
+
+    assert_eq!(
+        rig.position(),
+        target,
+        "点第 {index} 张段落卡 ⇒ 走带必须到该段起点（tick {target}）"
+    );
+    assert_eq!(
+        rig.journal_len(),
+        journal_before + 1,
+        "一次卡片点击 = 一条走带命令"
+    );
+    assert_eq!(
+        rig.last_command(),
+        Some(TransportCommand::SeekTicks(target)),
+        "走既有的 `SeekTicks`"
+    );
+}
+
+/// ③：调 `section-seek` 回调（不点像素）⇒ 与指针 down 同一个落点。
 #[test]
 fn the_section_card_default_action_seeks_too() {
     let rig = Rig::new();
     let (index, target) = rig.non_zero_section();
-    // ⭐ 旧卡片的默认动作就是 `root.section-seek(index)`；卡片死了，回调还在：
+    // 卡片的默认动作与鼠标 down 都走 `root.section-seek(index)`：
     // `app.slint` 声明 `callback section-seek(int);`，`wire_section_seek` 接它。
     let app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
@@ -209,7 +251,7 @@ fn the_section_card_default_action_seeks_too() {
     .expect("读 app.slint");
     assert!(
         app.contains("callback section-seek(int);"),
-        "`app.slint` 必须声明 `callback section-seek(int);`（卡片死了，回调是落点）"
+        "`app.slint` 必须声明 `callback section-seek(int);`（卡片与回调共用同一条落点）"
     );
     let journal_before = rig.journal_len();
     rig.ui()
