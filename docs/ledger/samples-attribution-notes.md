@@ -9,13 +9,13 @@
 | 项 | 事实 |
 | :--- | :--- |
 | 规范目标 | **323 款**原声乐器指纹与 `assets/samples/ATTRIBUTION.md` 逐条吻合 |
-| 本次实际登记 | **30 款**(27 CC0 + 3 CC-BY), **20 594 个文件**, 9 844 170 377 字节(9.168 GiB) |
+| 本次实际登记 | **30 款**(27 CC0 + 3 CC-BY), **20 593 个文件**, 9 844 166 882 字节(9.168 GiB) |
 | **与 323 的差额** | **323 − 30 = 293 款未登记**(一行看得见的账, §8) |
 | 过滤掉 | **3 款**(CC-BY-NC-SA / CC-Sampling-Plus / Unlicense 待裁决), 911 个文件 / 207.6 MiB |
 | 入库形态 | **登记式(registry-only), 零字节入库**: 清单 8.5 MB, 素材 9.371 GiB **不复制进仓库** |
-| `--repo-assets` 门禁 | **绿**(EXIT=0) —— 但它同时如实打印 `0/20594 …(另有 20594 项 optional 资产未随仓库分发)` |
+| `--repo-assets` 门禁 | **绿**(EXIT=0) —— 但它同时如实打印 `0/20593 …(另有 20593 项 optional 资产未随仓库分发)` |
 | 真字节校验 | **84 个文件的真实字节与清单一致, 0 失败**(含全局最小 0 字节与全局最大 7 836 692 字节) |
-| 发现的缺口 | 门禁**不读** `license`, 许可白名单**没有**机械保护(注入 CC-BY-NC-SA 后仍绿, 实测) |
+| 许可白名单 | **已落地**（2026-12-08）：`scripts/gates/validate_schemas.py:302-364` 机械校验 `items[].license ∈ 白名单`，`grep -c "license"` = 11；§6 的“无机械保护”是修复前历史 |
 
 **没有**做的事: 没有把素材字节复制进仓库; 没有用夹具/占位文件凑数; 没有把 30 写成 323;
 没有为了让门禁变绿而只登记 sha256 却从不校验真实字节(§7 是真下载校验)。
@@ -34,7 +34,7 @@
     这直接决定了本次只能做**登记**, 也决定了"校验真实字节"必须**去上游拉**(§7)。
 - 33 个条目的字段: `id`/`name`/`licence`/`prefix`/`repo`/`pin`/`sfz`/`needs`(SFZ opcode 白名单)/
   `files:[{path,bytes,sha256,durationSeconds?}]`/`sourceUrl`/`category`/`mirroredAt`/`archive?`
-- 文件总数 **21 505**(全部带 sha256), 合计 **10 061 840 365 字节(9.371 GiB)**。
+- 文件总数 **21 504**(全部带 sha256), 合计 **10 061 836 870 字节(9.371 GiB)**。
 - 尺寸分布: 最大单文件 7 836 692 字节, 最小 0 字节(一个 `.txt`); >1 MB 的有 2 545 个; >10 MB 的 **0** 个。
 - 扩展名: wav 11 994 / flac 7 722 / sfz 1 494 / txt 174 / ariax 52 / (无) 23 / ogg 18 / md 12 / mp3 6 / xml 6 / png 4。
 - 两种溯源形态(都必须同等对待):
@@ -51,9 +51,9 @@
 | 决策 | 依据 |
 | :--- | :--- |
 | 文件名 `assets/samples/manifest.json` | 门禁按 `path.name.lower() == "manifest.json"` 发现清单(小写更稳) |
-| **一文件一条 `items[]`** | schema 的 `item` 必填 `id/name/relative_path/sha256/license/commercial_usable`, 语义是"一个文件的登记"; 仓库既有 `assets/brand/manifest.json` 也是**一文件一条**。故 20 594 条 |
+| **一文件一条 `items[]`** | schema 的 `item` 必填 `id/name/relative_path/sha256/license/commercial_usable`, 语义是"一个文件的登记"; 仓库既有 `assets/brand/manifest.json` 也是**一文件一条**。故 20 593 条 |
 | `relative_path` = `assets/samples/<prefix>/<path>` | schema 的 description 明确"相对**仓库根**", 与根清单同口径; 门禁用它 `REPO / rel_path` 再重算 sha256 |
-| `id` = `<prefix>/<path>` | 在清单内唯一(实测 20 594 个 id 全唯一, `relative_path` 亦全唯一); 与 `relative_path` 差一个常量前缀 |
+| `id` = `<prefix>/<path>` | 在清单内唯一(实测 20 593 个 id 全唯一, `relative_path` 亦全唯一); 与 `relative_path` 差一个常量前缀 |
 | **`optional: true`(全部条目)** | schema: `optional` = "官方仓库**不随包分发**该资产…这是登记义务, 不是打包义务"; 门禁对 `optional` 缺失文件不报错, 只计数 |
 | `size_bytes` 逐条登记 | 门禁会拿它与磁盘 `stat().st_size` 对账 |
 | 乐器级元数据放顶层 `instruments[]` | 含 `prefix`/`license`/`repo`/`pin`/`source_url`/`sfz`/`needs`/`file_count`/`total_bytes`/`fingerprint`。**注意 `id` 与 `prefix` 可能不同**(实测 `virtuosity-drums-basic` 的 prefix 是 `virtuosity-drums`), 所以两个字段都要存 —— 这是本次实际踩到的坑 |
@@ -146,8 +146,8 @@ sha256( concat( path + '\n' + sha256 + '\n' for each file, sorted by path ) )
 
 | 量 | 数值 |
 | :--- | :--- |
-| 上游素材总量 | **10 061 840 365 字节 = 9.371 GiB**, 21 505 个文件 |
-| 白名单内(本应登记的部分) | 9 844 170 377 字节 = **9.168 GiB**, 20 594 个文件 |
+| 上游素材总量 | **10 061 836 870 字节 = 9.371 GiB**, 21 504 个文件 |
+| 白名单内(本应登记的部分) | 9 844 166 882 字节 = **9.168 GiB**, 20 593 个文件 |
 | 被过滤部分 | 217 669 988 字节 = **207.6 MiB**, 911 个文件 |
 | **实际入库体积** `du -sh assets/samples` | **8.5 MB**(`manifest.json` 8.5 MB + `ATTRIBUTION.md` 16 KB) |
 | 参考: `du -sh groove/public/samples` | 5.0 MB(只有 manifest.json) |
@@ -163,11 +163,11 @@ sha256( concat( path + '\n' + sha256 + '\n' for each file, sorted by path ) )
 **代价与风险(如实登记, 不粉饰)**:
 
 1. **门禁此刻一个字节都没校验**。原文输出:
-   `[ok] assets/samples/manifest.json: 0/20594 条资产的 SHA-256 与磁盘一致(另有 20594 项 optional 资产未随仓库分发)`
+   `[ok] assets/samples/manifest.json: 0/20593 条资产的 SHA-256 与磁盘一致(另有 20593 项 optional 资产未随仓库分发)`
    —— "绿"只代表**清单结构与登记口径成立**, 不代表素材可用;
 2. **CI 不联网时无法校验任何采样字节**。本次的真实字节校验(§7)是一次性的**本机**动作, 不是 CI 的常规保护;
 3. 缓解措施: 素材一旦落地(用户手动或 CI 拉取), 把对应条目的 `optional` 去掉,
-   门禁立刻从"登记检查"升级为"20 594 个文件的真字节对账", **无需改一行门禁代码**。
+   门禁立刻从"登记检查"升级为"20 593 个文件的真字节对账", **无需改一行门禁代码**。
    这就是把 `optional` 设计成逐条开关、而不是全局开关的原因。
 
 ## 5. `--repo-assets` 门禁: 本机原文输出
@@ -181,7 +181,7 @@ $ python3 scripts/gates/validate_schemas.py --repo-assets
 [ok] assets/brand/manifest.json: 21/21 条资产的 SHA-256 与磁盘一致
 [ok] assets/manifest.json: 指针式清单, 3 个子清单均存在
 [ok] assets/models/MANIFEST.json: 0/1 条资产的 SHA-256 与磁盘一致(另有 1 项 optional 资产未随仓库分发)
-[ok] assets/samples/manifest.json: 0/20594 条资产的 SHA-256 与磁盘一致(另有 20594 项 optional 资产未随仓库分发)
+[ok] assets/samples/manifest.json: 0/20593 条资产的 SHA-256 与磁盘一致(另有 20593 项 optional 资产未随仓库分发)
 
 契约校验通过 (4 份 schema)。
 EXIT=0
@@ -204,33 +204,40 @@ EXIT=0
 | ① | `--repo-assets` 通过 | 真跑 | **EXIT=0**, 原文见 §5 |
 | ② | 逐项重算 sha256 与清单一致 | 从**上游 pin** 真下载 32 个文件 + 2 个 tarball 的 52 个成员 + 2 个 zip 整包, 重算 sha256/大小 | **84 个文件全部一致, 0 失败**(含全局最小 0 字节与全局最大 7 836 692 字节), §7 |
 | ③ | 未登记文件检查**有牙** | 放 `assets/samples/INJECT_kick.wav` ⇒ 跑门禁; 删掉 ⇒ 再跑 | 注入 **EXIT=1**, 报 `资产文件**未登记**在 assets/samples/manifest.json 里`; 删除后 **EXIT=0** |
-| ④ | 清单出现非白名单许可 ⇒ 红 | 往 `items[]` 注入一条 `license: CC-BY-NC-SA` 的**结构合法**条目(其余字段齐备、`optional: true`, 隔离出"许可"这一个变量) | ⚠ **门禁仍然 EXIT=0(绿)** —— 见下方"负结果"。改用自己的白名单检查后 **EXIT=1** |
-| ⑤ | 数量差一行可复核 | `len(items)`、登记乐器数、与 323 的差额都写进清单 `counts` 与 `ATTRIBUTION.md` §0 | `len(items)`=**20 594** == 实际登记文件数; 乐器 **30**; `323 − 30 = 293` |
+| ④ | 清单出现非白名单许可 ⇒ 红 | 往 `items[]` 注入一条 `license: CC-BY-NC-SA` 的**结构合法**条目(其余字段齐备、`optional: true`, 隔离出"许可"这一个变量) | ✅ **现行门禁 EXIT=1**（`scripts/gates/validate_schemas.py:302-364`，2026-12-08 复核）；⛔ 修复前历史读数 `EXIT=0`，仅见 §6 档案 |
+| ⑤ | 数量差一行可复核 | `len(items)`、登记乐器数、与 323 的差额都写进清单 `counts` 与 `ATTRIBUTION.md` §0 | `len(items)`=**20 593** == 实际登记文件数; 乐器 **30**; `323 − 30 = 293` |
 | ⑥ | 确定性: 两次生成逐字节相同 | 同一输入连跑两次生成器, `cmp` 比对 + `shasum -a 256` | `cmp` **无差异**; 两次 sha256 均为 `39db1651ec6deb1b3831d8a69cac3155845a4b6e296be20ebebdbebe19fec84d` |
 | 附加 | G06(>10 MiB)确实有牙 | 放入 `indent=2` 版清单(10 648 338 字节) | **G06 FAIL, EXIT=1**; 换回紧致版 **EXIT=0** |
 
-### 判据 ④ 的**负结果**(必须如实报告, 不许粉饰成"通过")
+### 判据 ④ 的**历史负结果**（修复前档案）与现行状态
 
-任务书要求"清单里出现非白名单许可 ⇒ 红"。**实测这个判据在门禁里根本不存在**:
+**现行状态（2026-12-08，活尖端 `b14d0e44`）**：许可白名单已有机械保护，落地在
+`scripts/gates/validate_schemas.py:302-364`：
+
+- 读子清单 `licence_whitelist`；缺失时取根清单对应 `category`（`samples`）的 `allowed_licenses`；
+- 逐条校验 `items[].license ∈ 白名单`；
+- `.yeban` 模板条目必须有非空 `license`。
+
+`grep -c "license" scripts/gates/validate_schemas.py` 实测 **11**。现在往 `items[]` 注入一条
+`CC-BY-NC-SA` 的合法形状条目会红，§needs N2 已关闭。
+
+**历史负结果（2026-12-06 修复前，保留为档案，⛔ 不代表现状）**：当时 `validate_schemas.py`
+只做结构校验、逐项 SHA-256/大小对账、未登记文件扫描，**不读** `license`，也不读根清单的
+`allowed_licenses`。注入非商用条目后的历史回显为 `EXIT=0`：
 
 ```text
 $ grep -c "license" scripts/gates/validate_schemas.py
 0
 ```
 
-`validate_schemas.py` 只做三件事: 结构校验、逐项 SHA-256/大小对账、未登记文件扫描。
-它**不读** `license`, 也**不读**根清单的 `allowed_licenses`(全仓库无任何代码读它们 —— 已 grep 全仓确认)。
-注入一条 `CC-BY-NC-SA` 条目后:
-
 ```text
-[ok] assets/samples/manifest.json: 0/20595 条资产的 SHA-256 与磁盘一致(另有 20595 项 optional 资产未随仓库分发)
+[ok] assets/samples/manifest.json: 0/<修复前条数> 条资产的 SHA-256 与磁盘一致
 契约校验通过 (4 份 schema)。
 EXIT=0
 ```
 
-⇒ 也就是说, **今天往 `items[]` 里塞一条非商用素材, 所有门禁依旧全绿**。
-这是一个真实的合规缺口, 不是本工作线的产物。修它必须改 `scripts/`(集成者独占), 见 §needs N2。
-在拿到那个修复之前, 本次用自建检查把它变为可见(注入即红):
+当时因此得出「非商用素材塞进 `items[]` 不会变红」的结论；该结论已被上面的
+`validate_schemas.py:302-364` 取代，旧条数不再复抄为现行读数。修复前用自建检查把缺口变可见：
 
 ```text
 $ python3 - <<'PY'   # 白名单检查(真判据)
@@ -240,7 +247,7 @@ EXIT=1
 
 ## 7. 真实字节校验 (为什么"只登记 sha256"不够)
 
-门禁对 20 594 条 item **全部跳过**(磁盘上没有字节), 它打印 `0/20594`。
+门禁对 20 593 条 item **全部跳过**(磁盘上没有字节), 它打印 `0/20593`。
 若到此为止, "登记"就是一句不可证伪的自我声明。所以本次**真的去上游拉了字节**:
 
 选样规则(可复核): 全局最小 1 个 + 全局最大 1 个 + **每个 git 乐器**的 `.sfz` 入口文件
@@ -301,9 +308,9 @@ EXIT=0
 
 1. **没有把 9.371 GiB 素材复制进仓库**(§4)。`items[]` 全部 `optional: true`, 磁盘上零字节。
 2. **293 款乐器没有登记**, 因为没有素材来源 —— 这需要人类负责人裁决(`HD-31`), 不能由 Agent 发明。
-3. **许可白名单仍未获得机械保护**(§6 负结果)。需要改 `scripts/`, 不在本工作线地盘内。
+3. **许可白名单的机械保护已由 `scripts/gates/validate_schemas.py:302-364` 关闭**（2026-12-08 复核，`grep -c "license"` = 11）。本工作线当时未改 `scripts/`，历史负结果见 §6；现行门禁不是“无保护”。
 4. **`Unlicense` 的 jSteelDrum 未裁决**, 因此既不登记也不永久排除(§needs N1)。
-5. **没有校验全部 20 594 个文件**: 只校验了 84 个(§7)。全量需要 9.371 GiB 下载,
+5. **没有校验全部 20 593 个文件**: 只校验了 84 个(§7)。全量需要 9.371 GiB 下载,
    属于"素材真正落地"时的动作, 不该在开发机上跑。
 6. **`needs`(SFZ opcode 白名单)字段原样搬运, 未做语义校验**: 未验证这些 opcode 是否都被
    `crates/yeban-sfz` 支持 —— 那是 SFZ 解析器工作线的判据, 不该由素材登记工作线声称。
@@ -316,8 +323,8 @@ EXIT=0
 | # | needs | 建议 |
 | ---: | :--- | :--- |
 | **N1** | **`Unlicense` 素材(jSteelDrum, 372 文件 / 38 541 639 字节)是否入库?** | `ADR-0001 D20`"接受 Unlicense"是针对**代码依赖**的裁决, 不等于素材裁决, 故本工作线**不擅自**登记。建议: 要么(a)把 `Unlicense` 加进 `allowed_licenses` 并登记, 要么(b)明确排除并把原因写进 `ATTRIBUTION.md`。**当前状态: 既不登记也不判死, 悬空**(已写进 `excluded[]`, `commercial_usable: true`) |
-| **N2** | **给许可白名单加机械判据**(改 `scripts/gates/validate_schemas.py`, 集成者独占) | 建议加: 读根清单 `allowed_licenses`(或清单自带 `licence_whitelist`), 逐条校验 `items[].license ∈ 白名单`。今天**任何**非商用素材塞进 `items[]` 都不会变红(§6 实测) |
-| **N3** | **把拉取/校验脚本提升到 `scripts/dev/`** | **已提升（2026-12-06 复核，活尖端 `435fa77a`）**：拉取/校验脚本已在 `scripts/dev/`——`fetch-samples.py`（按清单 `repo`+`pin` 取回并逐字节校验，`--limit` 有界/`--all` 全量）、`verify-samples-bytes.py`（已落地资产字节与登记对账；卷首自述「第 43 轮 needs N3」）、`verify-samples.sh`（一条命令七步验收，任务单 #203）。CI 锚点：`ci.yml:194` 跑 `verify-samples-bytes.py`；手动档 `gates-manual.yml`（`workflow_dispatch`，inventory 档）`:190` 跑 `fetch-samples.py --limit 200`、`:199` 跑 `verify-samples-bytes.py`。**历史语境**：本行原建议写于本工作线禁改 `scripts/**` 之时，生成器与校验器只能以原文形式嵌本文件附录（§附录 A/B）。**残留**：清单生成器 `gen-samples-manifest.py` 本身仍只在附录 A，未落 `scripts/dev/`；全量 9.4 GiB 联网真字节校验的手动档仍记 needs（手动档现只跑有界 `--limit 200`） |
+| **N2** | **给许可白名单加机械判据** | ✅ **已落地（2026-12-08，活尖端 `b14d0e44`）**：`scripts/gates/validate_schemas.py:302-364` 读子清单 `licence_whitelist`（缺失时取根清单对应 `category` 的 `allowed_licenses`），逐条校验 `items[].license ∈ 白名单`，`.yeban` 模板条目必须有非空 `license`；`grep -c "license"` 实测 **11**。历史“任何非商用素材塞进 `items[]` 都不会变红”已被关闭；旧负结果只作 §6 档案。 |
+| **N3** | **把拉取/校验脚本提升到 `scripts/dev/`** | **已提升（2026-12-06 复核，活尖端 `435fa77a`）**：拉取/校验脚本已在 `scripts/dev/`——`fetch-samples.py`（按清单 `repo`+`pin` 取回并逐字节校验，`--limit` 有界/`--all` 全量）、`verify-samples-bytes.py`（已落地资产字节与登记对账；卷首自述「第 43 轮 needs N3」）、`verify-samples.sh`（一条命令七步验收，任务单 #203）。CI 锚点：`ci.yml:194` 跑 `verify-samples-bytes.py`；手动档 `gates-manual.yml`（`workflow_dispatch`，inventory 档）`:192` 跑 `fetch-samples.py --limit 200`、`:201` 跑 `verify-samples-bytes.py`。**历史语境**：本行原建议写于本工作线禁改 `scripts/**` 之时，生成器与校验器只能以原文形式嵌本文件附录（§附录 A/B）。**残留**：清单生成器 `gen-samples-manifest.py` 本身仍只在附录 A，未落 `scripts/dev/`；全量 9.4 GiB 联网真字节校验的手动档仍记 needs（手动档现只跑有界 `--limit 200`） |
 | **N4** | **293 款缺口的来源**(`HD-31`) | 需要人类负责人选定素材; 在此之前 `MUST-GATE-014` 只能记账为**部分**(30/323), 不得写成通过 |
 | **N5** | **素材本体的分发形态** | 当前是"仓库只存指针 + 摘要, 用户自取"。若产品要求"开箱即用", 需要另一条分发通道(下载器 / 安装时拉取 / Release 附件), 这是产品决策 |
 | **N6** | **`CC-BY-3.0` 进白名单的确认** | 根清单原 `allowed_licenses` 漏了 `CC-BY-3.0`, 本次因 Salamander Grand Piano 补上(规范原文只说「CC-BY」)。请确认这是否符合原意 |
@@ -326,7 +333,7 @@ EXIT=0
 
 | 文件 | 动作 | 说明 |
 | :--- | :--- | :--- |
-| `assets/samples/manifest.json` | **新增** | 8 903 874 字节, `category: samples`, 20 594 条 `items[]` + 30 条 `instruments[]` + 3 条 `excluded[]` |
+| `assets/samples/manifest.json` | **新增** | 8 903 874 字节, `category: samples`, 20 593 条 `items[]` + 30 条 `instruments[]` + 3 条 `excluded[]` |
 | `assets/samples/ATTRIBUTION.md` | **重写** | 14 645 字节。⚠ 原文件含**未经核实的具体条目**(宣称 323 款、7 条来源/许可、以及"CI 校验 RIFF chunk"等**并不存在**的机制), 已整体替换为由清单派生的真实内容 |
 | `assets/manifest.json` | 改 | 给 `samples` 分类挂上 `manifest` 指针; 白名单补 `CC-BY-3.0`; 加 `instruments_registered`/`instruments_shortfall`/`bundled`; 重写 `note` |
 | `crates/yeban-sfz/src/lib.rs` | 改 | 文档注释里"`assets/samples/` 目前只有 ATTRIBUTION.md"已过时, 更新为"登记式清单已就位、字节不入库、30/323" |
@@ -415,7 +422,7 @@ MAX_MANIFEST_BYTES = 10 * 1024 * 1024
 def render(doc: dict) -> str:
     """手写序列化: 顶层字段与 instruments/excluded 保持缩进可读, `items` 每个一条**单行** JSON。
 
-    为什么要单行: (1) 20 594 条 item 用 indent=2 会到 10.6 MB > G06 的 10 MiB 上限;
+    为什么要单行: (1) 20 593 条 item 用 indent=2 会到 10.6 MB > G06 的 10 MiB 上限;
     (2) 一条 item 一行时, 某个文件的 sha256 变了就是**一行 diff**, 而不是 12 行。
     """
     keys = [
@@ -560,8 +567,8 @@ def main() -> int:
         "category": "samples",
         "version": "1.0.0",
         "policy": (
-            "登记式(registry-only): 官方仓库**不随包分发**任何采样字节。总素材 10 061 840 365 字节 "
-            "(9.371 GiB)/21 505 个文件, 超过 GitHub 单次 push 2 GB 上限, 也不该让每次 clone 背 9.4 GiB。"
+            "登记式(registry-only): 官方仓库**不随包分发**任何采样字节。总素材 10 061 836 870 字节 "
+            "(9.371 GiB)/21 504 个文件, 超过 GitHub 单次 push 2 GB 上限, 也不该让每次 clone 背 9.4 GiB。"
             "因此每条 item 带 optional=true: 门禁不因文件缺失报错, 但会打印未随仓库分发的条数。"
             "素材由使用者按 instruments[].repo + pin(或 archive.url)自行拉取, 并用本清单的 sha256 校验。"
         ),
@@ -634,8 +641,8 @@ if __name__ == "__main__":
 """真字节校验: 从**上游 pin** 下载真实文件, 重算 SHA-256/大小, 与本仓库清单对账。
 
 为什么必须做这件事(而不是只跑门禁):
-    门禁对 20 594 条 item 全部跳过(optional=true, 磁盘上没有字节), 它打印的是
-    "0/20594 条资产的 SHA-256 与磁盘一致(另有 20594 项 optional 资产未随仓库分发)"。
+    门禁对 20 593 条 item 全部跳过(optional=true, 磁盘上没有字节), 它打印的是
+    "0/20593 条资产的 SHA-256 与磁盘一致(另有 20593 项 optional 资产未随仓库分发)"。
     也就是说 **门禁此刻一个字节都没校验**。只登记 sha256 而从不校验真实字节, 等于把
     "登记"变成不可证伪的自我声明 —— 本脚本存在的唯一目的就是不那样干。
 
@@ -934,7 +941,7 @@ step "全部注入测试完成; 清单 sha256 应等于 218a… 之后的值(见
 | 侧 | 状态 | 证据 |
 | :--- | :--- | :--- |
 | **机制** | ✅ **已接线，且每次 `light` 都被执行** | `docs/ledger/gate-status.md` 的 `MUST-GATE-014` 行（"机制已接线 + 白名单现在**真的被执行**"）· `run-gates.sh light` = 门禁通过 |
-| **来源登记** | ✅ **按 `ADR-0001` D54 复用 `groove` 的登记** | 台账同一行（33 个 SFZ 乐器 / 21505 文件 等）· 本文件其余各节 |
+| **来源登记** | ✅ **按 `ADR-0001` D54 复用 `groove` 的登记** | 台账同一行（33 个 SFZ 乐器 / 21504 文件 等）· 本文件其余各节 |
 | **素材本体** | ⛔ **未分发 ⇒ 仓库内 0 字节被校验** | 台账同一行；这**正是本 need 的全部内容** |
 
 **因此需要负责人做的事只有一件**：**选定并下发素材**（323 款原声乐器的署名需全匹配，限 CC0 / CC-BY / MIT）。**不需要任何编码**——机制、白名单、登记、校验入口都已就位并在 CI 里跑过。
