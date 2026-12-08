@@ -2719,18 +2719,14 @@ impl Plan {
                 // 装载在 `plan`（只读）里就完成了: 因此预览里的区域数与 SHA-256
                 // 都是**实测值**。登记（拿 instrumentId）只发生在 `apply`。
                 if let Value::Object(details) = load.preview() {
-                    for (key, value) in details {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(details);
                 }
             }
             Self::RenderSfzWav { artifact } => {
                 // 渲染与编码在 `plan`（只读）里就完成了: 帧数 / 字节数 / SHA-256
                 // 都是实测值。落盘只发生在 `apply`。
                 if let Value::Object(details) = artifact.preview() {
-                    for (key, value) in details {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(details);
                 }
             }
             Self::ExportStems { batch } => {
@@ -2738,44 +2734,34 @@ impl Plan {
                 // 预览里的每条 stem 的字节数 / SHA-256 / 帧数都是**实测值**，
                 // 而一个字节都不写盘。落盘（逐条原子写）只发生在 `apply`。
                 if let Value::Object(details) = batch.preview() {
-                    for (key, value) in details {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(details);
                 }
             }
             Self::RecordWav { artifact } => {
                 // 录制与编码同样在 `plan`（只读）里完成: 帧数 / 丢弃 / 字节数 / SHA-256
                 // 都是实测值。落盘只发生在 `apply`。
                 if let Value::Object(details) = artifact.preview() {
-                    for (key, value) in details {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(details);
                 }
             }
             Self::ExportLogic { artifact } => {
                 // bundle 的全部字节在 `plan`（只读）里生成；预览里的 fileCount /
                 // bytesTotal / losses 都是实测值，一个文件都不写。
                 if let Value::Object(details) = artifact.preview() {
-                    for (key, value) in details {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(details);
                 }
             }
             Self::ExportAls { artifact } => {
                 // `.als` 字节与损失表同样在 `plan` 里生成；`dryRun` 一个字节都不写。
                 if let Value::Object(details) = artifact.preview() {
-                    for (key, value) in details {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(details);
                 }
             }
             Self::RenderMaster { artifact } => {
                 // 渲染在 `plan`（只读）里就完成了: 因此预览里的字节数、SHA-256、帧数
                 // 都是**实测值**而不是估算。落盘只发生在 `apply`。
                 if let Value::Object(details) = artifact.preview() {
-                    for (key, value) in details {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(details);
                 }
             }
             Self::RenderMasterStart {
@@ -2869,9 +2855,7 @@ impl Plan {
             Self::EditAutomation { edit } => {
                 let data = edit.data()?;
                 if let Value::Object(fields) = data {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(edit.write.is_some()));
             }
@@ -2880,9 +2864,7 @@ impl Plan {
             // "预览与真做逐字段一致"这条判据能用同一段代码对三个工具成立。
             Self::EngineState { data } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
@@ -2891,9 +2873,7 @@ impl Plan {
             // 但也不改工程文档 —— `wouldChangeState` 由 `ToolSpec::side_effect` 给出。
             Self::LaunchScene { data, .. } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("wouldQueue".to_owned(), Value::from(true));
                 preview.insert("engineAction".to_owned(), Value::from(true));
@@ -2904,9 +2884,7 @@ impl Plan {
             | Self::ListInstruments { data }
             | Self::AuditionProposal { data } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
@@ -2915,9 +2893,7 @@ impl Plan {
             Self::ImportAudio { import } => {
                 let data = import.data()?;
                 if let Value::Object(fields) = data {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(!import.ops.is_empty()));
             }
@@ -2927,9 +2903,7 @@ impl Plan {
                 // 读数（端口 / 条数 / 分位数 / 前几条）在 `plan` 里就是实测值 ⇒
                 // 预览与真调用**逐字段相同**（`apply` 原样回传同一份载荷）。
                 if let Value::Object(fields) = report.data() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
             }
             Self::ExportMidi { export, .. } => {
@@ -2937,9 +2911,7 @@ impl Plan {
                 // 预览与真调用读同一份 data()，逐字段相同（dryRun 不落盘只预览目标）。
                 let data = export.data();
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("result".to_owned(), data);
             }
@@ -2948,18 +2920,14 @@ impl Plan {
             Self::ExportMusicxml { export, .. } => {
                 let data = export.data();
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("result".to_owned(), data);
             }
             Self::ImportMidi(import) => {
                 let data = import_midi::describe(import);
                 if let Value::Object(fields) = data {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(true));
             }
@@ -2967,9 +2935,7 @@ impl Plan {
             Self::ImportMusicxml(import) => {
                 let data = import_musicxml::describe(import);
                 if let Value::Object(fields) = data {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(true));
             }
@@ -2977,9 +2943,7 @@ impl Plan {
             // 真提交不走预览。⛔ 不标 `readOnly` —— 提交是外部副作用。
             Self::OtcpSubmit { data } | Self::OtcpJob { data } | Self::OtcpNotes { data } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 // 任务状态 / 音符表是只读查询，预览 = 真做（与 `SvsJob` 同一做法）；
                 // 提交预览不标 `readOnly`（提交是外部副作用，见上）。
@@ -3030,17 +2994,13 @@ impl Plan {
             // 真提交不走预览。⛔ 不标 `readOnly` —— 提交是外部副作用。
             Self::SvsSubmit { data } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
             }
             // SVS 状态 / 回执：只读查询，预览 = 真做。
             Self::SvsJob { data } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
@@ -3048,9 +3008,7 @@ impl Plan {
             // 整曲总览：只读读数，预览 = 真做（与 `SvsJob` 同一做法）。
             Self::SongOverview { data } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
@@ -3058,9 +3016,7 @@ impl Plan {
             // 快照 Diff：只读读数，预览 = 真做（与总览同一做法）。
             Self::CompareSongSnapshots { data } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
@@ -3076,9 +3032,7 @@ impl Plan {
                 ..
             } => {
                 if let Value::Object(fields) = data.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 if let Some(draft) = draft {
                     preview.insert("kind".to_owned(), Value::from(draft.kind));
@@ -3106,16 +3060,12 @@ impl Plan {
             // SVS 取音频：报告键 +（落轨时）导入计划的 `data()`，与音频导入同款。
             Self::SvsAudio { import, report } => {
                 if let Value::Object(fields) = report.clone() {
-                    for (key, value) in fields {
-                        preview.insert(key, value);
-                    }
+                    preview.extend(fields);
                 }
                 if let Some(import) = import {
                     let data = import.data()?;
                     if let Value::Object(fields) = data {
-                        for (key, value) in fields {
-                            preview.insert(key, value);
-                        }
+                        preview.extend(fields);
                     }
                     preview.insert("wouldApply".to_owned(), Value::from(!import.ops.is_empty()));
                 }

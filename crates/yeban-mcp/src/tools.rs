@@ -4139,9 +4139,7 @@ impl ToolSpec {
             if let Some(extra) = spec.extra_schema
                 && let Value::Object(map) = extra()
             {
-                for (key, value) in map {
-                    property.insert(key, value);
-                }
+                property.extend(map);
             }
             let canonical_property = Value::Object(property);
             properties.insert(spec.name.to_owned(), canonical_property.clone());

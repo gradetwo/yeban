@@ -608,9 +608,7 @@ pub(crate) fn apply_phase_align_auto(
         } => {
             let mut merged = proposal_data;
             if let (Some(target), Value::Object(fields)) = (merged.as_object_mut(), data.clone()) {
-                for (key, value) in fields {
-                    target.insert(key, value);
-                }
+                target.extend(fields);
             }
             Ok(ToolResponse::success(merged))
         }

@@ -1973,9 +1973,7 @@ pub fn apply_svs_audio(
                 ToolResponse::Success { data } => {
                     let mut data = data;
                     if let (Some(map), Value::Object(extra)) = (data.as_object_mut(), report) {
-                        for (key, value) in extra {
-                            map.insert(key, value);
-                        }
+                        map.extend(extra);
                     }
                     Ok(ToolResponse::success(data))
                 }

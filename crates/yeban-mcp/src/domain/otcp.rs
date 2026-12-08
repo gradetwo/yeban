@@ -605,9 +605,7 @@ pub(crate) fn apply_deliver(
             && let Ok(summary) = succeeded_data(&config, &receipt)
             && let Value::Object(fields) = summary
         {
-            for (key, value) in fields {
-                object.insert(key, value);
-            }
+            object.extend(fields);
         }
     }
     Ok(response)
