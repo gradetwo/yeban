@@ -262,6 +262,23 @@ pub fn macro_cascade_reaches(project: &YebanProjectV1, target: &AutomationTarget
     MacroCascade::for_target(project, target).has_sources()
 }
 
+/// 目标在 `tick` 处的宏级联偏移（目标单位）与是否有宏级联（任务单 T-FIX-2012325）。
+///
+/// 与 [`macro_cascade_reaches`] 同一个 [`MacroCascade`] 实现、一次扫描：
+/// 实时路径（`EngineHost::publish_automation`）用它把级联偏移叠进采样值，
+/// 与离线 `composed_*_at` 同一条"泳道值＋偏移"口径；`bool` 位供声相钳制
+/// （离线 `composed_pan_at` 只在有级联时钳到 `-1.0..=1.0`）与"无泳道但有级联
+/// 时基值 = 静态值"的判定共用，⛔ 不各自再扫一遍映射表。
+#[must_use]
+pub fn macro_cascade_offset_at(
+    project: &YebanProjectV1,
+    target: &AutomationTarget,
+    tick: u64,
+) -> (f32, bool) {
+    let cascade = MacroCascade::for_target(project, target);
+    (cascade.offset_at(tick), cascade.has_sources())
+}
+
 /// 一条音轨的音量自动化（`TrackVolume`）。
 ///
 /// 用法（两个导出共用）：
@@ -1857,7 +1874,12 @@ impl DeviceParamAutomation {
 /// 只从**存在的 `Macro` 泳道**出发：没有宏泳道的静态宏不参与渲染（否则与
 /// `yeban_set_macro` 物化进目标泳道的级联双计）。关掉/空泳道也算"存在"——
 /// 它产出的自动化是恒等的，调用方按既有快路径跳过。
-fn macro_mapped_targets(project: &YebanProjectV1) -> BTreeSet<AutomationTarget> {
+///
+/// 实时路径（`EngineHost::publish_automation`）也用它枚举"没有自己泳道、
+/// 只有宏级联"的目标（任务单 T-FIX-2012325）：这类目标离线按静态值＋偏移求值，
+/// 实时也要下发同一值；调用方用 [`macro_cascade_reaches`] / [`macro_cascade_offset_at`]
+/// 再判定本 tick 是否真有贡献，⛔ 不在这里收窄口径。
+pub fn macro_mapped_targets(project: &YebanProjectV1) -> BTreeSet<AutomationTarget> {
     let mut targets = BTreeSet::new();
     for track in project.tracks.values() {
         for lane_target in track.automation_lanes.keys() {
@@ -2585,6 +2607,46 @@ mod tests {
         // 关掉的宏泳道 = 没有宏值 ⇒ 同样恒等。
         let (disabled_project, disabled_track) = project_with_macro_lane(1.0, 6.0, false);
         assert!(TrackGainAutomation::new(&disabled_project, disabled_track, 48_000).is_identity());
+    }
+
+    /// ⭐ T-FIX-2012325：`macro_cascade_offset_at` 与离线求值器同一口径 ——
+    /// 偏移 = `depth × macro_value`（目标单位），`bool` 位与 `has_sources` 一致。
+    #[test]
+    fn macro_cascade_offset_at_matches_the_offline_cascade() {
+        // depth = 6 dB、宏位置 1.0 ⇒ tick 0 处偏移 +6 dB。
+        let (project, track_id) = project_with_macro_lane(1.0, 6.0, true);
+        let target = AutomationTarget::TrackVolume { track_id };
+        let (offset, has_sources) = macro_cascade_offset_at(&project, &target, 0);
+        assert!(has_sources, "有可求值的宏映射 ⇒ 必须有级联");
+        assert!(
+            (offset - 6.0).abs() < 1e-6,
+            "tick 0 偏移应为 6.0 dB，实得 {offset}"
+        );
+        // 宏位置恒 0 ⇒ 偏移恒 0，但级联仍存在（`has_sources` 只看映射，不看值）。
+        let (zero_project, zero_track) = project_with_macro_lane(0.0, 6.0, true);
+        let zero_target = AutomationTarget::TrackVolume {
+            track_id: zero_track,
+        };
+        let (zero_offset, zero_has) = macro_cascade_offset_at(&zero_project, &zero_target, 0);
+        assert!(zero_has, "宏点全 0 时级联仍存在");
+        assert_eq!(zero_offset, 0.0, "宏位置 0 ⇒ 偏移 0");
+        // 关掉的宏泳道 ⇒ 无级联、无偏移。
+        let (disabled_project, disabled_track) = project_with_macro_lane(1.0, 6.0, false);
+        let disabled_target = AutomationTarget::TrackVolume {
+            track_id: disabled_track,
+        };
+        let (disabled_offset, disabled_has) =
+            macro_cascade_offset_at(&disabled_project, &disabled_target, 0);
+        assert!(!disabled_has, "关掉的宏泳道 ⇒ 无级联");
+        assert_eq!(disabled_offset, 0.0, "关掉的宏泳道 ⇒ 偏移 0");
+        // depth = 0 的映射 ⇒ 无级联（`MacroCascade` 不收 `depth == 0` 的映射）。
+        let (flat_project, flat_track) = project_with_macro_lane(1.0, 0.0, true);
+        let flat_target = AutomationTarget::TrackVolume {
+            track_id: flat_track,
+        };
+        let (flat_offset, flat_has) = macro_cascade_offset_at(&flat_project, &flat_target, 0);
+        assert!(!flat_has, "depth == 0 的映射 ⇒ 无级联");
+        assert_eq!(flat_offset, 0.0, "depth == 0 ⇒ 偏移 0");
     }
 
     /// ⭐ `#297` 判据 3/4：`Macro` 泳道的落点判定 —— 每条 mapping 都要落点，

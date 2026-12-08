@@ -967,6 +967,78 @@ fn strip_output_gain_lands(
     StripField::from_name(name) == Some(StripField::OutputGainDb)
 }
 
+/// 目标在 `tick` 处的**实时有效值**：本泳道（若有）＋ 宏级联偏移（T-FIX-2012325）。
+///
+/// 与离线 `composed_*_at` 同一条公式（`TrackGainAutomation` / `TrackPanAutomation` /
+/// `DeviceParamAutomation`）：有可求值泳道 ⇒ 基值 = 泳道值；无泳道但有级联 ⇒
+/// 基值 = 静态值；两者皆无 ⇒ `None`（调用方走静态快路径、不发事件）。
+/// 级联偏移与"是否有级联"由 [`yeban_render::automation::macro_cascade_offset_at`]
+/// 一次扫描给出 —— 实时侧不复制第二份映射表。
+///
+/// 返回 `(值, 是否有宏级联)`：声相节用后者决定是否钳到 `-1.0..=1.0`
+/// （离线 `composed_pan_at` 只在有级联时钳）。
+fn realtime_composed_value_at(
+    project: &YebanProjectV1,
+    target: &AutomationTarget,
+    tick: u64,
+) -> (Option<f32>, bool) {
+    let lane_value = match project.automation_value_at(target, tick) {
+        Ok(Some(value)) if value.is_finite() => Some(value),
+        _ => None,
+    };
+    let (offset, has_cascade) =
+        yeban_render::automation::macro_cascade_offset_at(project, target, tick);
+    let value = match lane_value {
+        Some(value) => Some(value + offset),
+        None if has_cascade => match target.static_value(project) {
+            Ok(static_value) if static_value.is_finite() => Some(static_value + offset),
+            _ => None,
+        },
+        None => None,
+    };
+    (value.filter(|v| v.is_finite()), has_cascade)
+}
+
+/// 一条 `Macro` 泳道的值是否在实时路径里落地（T-FIX-2012325）。
+///
+/// 宏本身不是音频参数：它的值只通过映射到达目标。只要有一条 `depth != 0` 的
+/// 映射指到实时路径采样的目标（`TrackVolume` / `TrackPan` 恒采样；
+/// `SendGain` / `DeviceParam` 按各自的落点谓词），且本泳道可求值
+/// （`read_enabled` —— 调用方已在入口处保证 —— 且有点），它的值就进实时引擎。
+/// 物化进目标泳道的映射不走级联、走目标泳道本身，同样落地，⛔ 不在这里排除
+/// （与 `MacroCascade` 的"不叠加"是两个问题：那边防双计，这边问"值到没到引擎"）。
+fn macro_lane_lands_in_realtime(
+    project: &YebanProjectV1,
+    lane: &AutomationLane,
+    track_id: EntityId,
+    macro_index: usize,
+) -> bool {
+    if lane.points.is_empty() {
+        return false;
+    }
+    let Some(macro_track) = project.tracks.get(&track_id) else {
+        return false;
+    };
+    let Some(macro_parameter) = macro_track.macros.get(macro_index) else {
+        return false;
+    };
+    macro_parameter.mappings.iter().any(|mapping| {
+        if mapping.depth == 0.0 {
+            return false;
+        }
+        match mapping.target {
+            AutomationTarget::TrackVolume { .. } | AutomationTarget::TrackPan { .. } => true,
+            AutomationTarget::SendGain { edge_id, .. } => send_gain_lands(project, edge_id),
+            AutomationTarget::DeviceParam {
+                track_id,
+                slot_index,
+                param_index,
+            } => strip_output_gain_lands(project, track_id, slot_index, param_index),
+            AutomationTarget::Macro { .. } | AutomationTarget::MidiCc { .. } => false,
+        }
+    })
+}
+
 /// 单条自动化泳道是否计入未落地读数（T-FIX-529：`unapplied_automation_lanes` 的逐条谓词）。
 ///
 /// 这是**唯一**的落点判断：[`unapplied_automation_lanes`]（计数）与自动化角标
@@ -988,7 +1060,13 @@ pub fn automation_lane_is_unapplied(project: &YebanProjectV1, lane: &AutomationL
             slot_index,
             param_index,
         } => !strip_output_gain_lands(project, track_id, slot_index, param_index),
-        AutomationTarget::Macro { .. } | AutomationTarget::MidiCc { .. } => true,
+        // ⭐ T-FIX-2012325：`Macro` 泳道在映射到有实时落点的目标时**落地**
+        // （值经级联进实时引擎）⇒ 不计未落地；无落地映射时仍计（仅导出）。
+        AutomationTarget::Macro {
+            track_id,
+            macro_index,
+        } => !macro_lane_lands_in_realtime(project, lane, track_id, macro_index),
+        AutomationTarget::MidiCc { .. } => true,
         AutomationTarget::TrackVolume { .. } | AutomationTarget::TrackPan { .. } => false,
     }
 }
@@ -1058,8 +1136,8 @@ pub fn automation_unapplied_line(lanes: UnappliedAutomationLanes) -> String {
          note=\"有 {} 条自动化泳道在监听里没落地；SendGain 的边在监听里没有落点\
          （离线导出/MCP 按边求值），DeviceParam 的 output_gain_db 在有通道条来源的轨上有实时落点\
          （拼写 output_gain / fader_db 同一条），其余通道条（含压缩）/混响/卷积标量名字在离线导出/MCP \
-         渲染里有落点（卷积 IR 形状没有），Macro 在监听里没有落点\
-         （离线导出/MCP 只在存在 Macro 泳道时按映射级联），MIDI CC 在监听里没有落点\
+         渲染里有落点（卷积 IR 形状没有），Macro 在映射到有实时落点的目标时监听生效\
+         （未映射/映射到无落点目标时只在离线导出/MCP 按映射级联），MIDI CC 在监听里没有落点\
          （离线导出/MCP 把 MidiCc 泳道求值成探针，逐块喂给 render_track_with_cc）\"",
         lanes.total(),
         lanes.send_gain,
@@ -3551,10 +3629,12 @@ impl EngineHost {
             // ⛔ 也**不**用 `continue` 表达"这一条无效"（那会顺带跳过声相）：
             // 音量这一条只丢它自己，声相照旧采样。每轨最多仍是 **3** 条
             // （音量 1 ＋ 声相 2）⇒ [`Self::automation_batch_capacity`] 的 48 不变。
+            // ⭐ T-FIX-2012325：音量取**合成值**（本泳道＋宏级联偏移；无泳道但有级联
+            // 时基值 = 静态推子）—— 与离线 `TrackGainAutomation::composed_db_at`
+            // 同一条公式 ⇒ 含宏自动化的工程监听与导出同一值。
             let volume_target = AutomationTarget::TrackVolume { track_id: track.id };
-            if let Some(lane) = project.automation_lane(&volume_target)
-                && lane.read_enabled
-                && let Ok(Some(automated_db)) = project.automation_value_at(&volume_target, tick)
+            if let (Some(automated_db), _) =
+                realtime_composed_value_at(project, &volume_target, tick)
             {
                 let static_gain = db_to_gain(track.volume_db);
                 let gain = if static_gain.is_finite() && static_gain > 0.0 {
@@ -3606,10 +3686,16 @@ impl EngineHost {
             };
             {
                 let pan_target = AutomationTarget::TrackPan { track_id: track.id };
-                if let Some(lane) = project.automation_lane(&pan_target)
-                    && lane.read_enabled
-                    && let Ok(Some(pan)) = project.automation_value_at(&pan_target, tick)
+                if let (Some(pan), has_cascade) =
+                    realtime_composed_value_at(project, &pan_target, tick)
                 {
+                    // ⭐ T-FIX-2012325：有宏级联时把声相钳到 `-1.0..=1.0`（与离线
+                    // `composed_pan_at` 同一条钳制；无级联时不碰既有泳道的值）。
+                    let pan = if has_cascade {
+                        pan.clamp(-1.0, 1.0)
+                    } else {
+                        pan
+                    };
                     let (left, right) =
                         centered_pan_gains(pan, PanLaw::from_model(project.audio_config.pan_law));
                     // ⚠ **必须 clamp 到 `>= 0`**：硬右时曲线左增益实测是
@@ -3654,7 +3740,9 @@ impl EngineHost {
                 if !lane.read_enabled || !send_gain_lands(project, edge_id) {
                     continue;
                 }
-                let Ok(Some(automated_db)) = project.automation_value_at(&lane.target, tick) else {
+                // ⭐ T-FIX-2012325：发送量取合成值（本泳道＋宏级联偏移）。
+                let Some(automated_db) = realtime_composed_value_at(project, &lane.target, tick).0
+                else {
                     continue;
                 };
                 // **绝对值**（裁决 2）：音频线程只乘、无除法。
@@ -3704,7 +3792,9 @@ impl EngineHost {
                 {
                     continue;
                 }
-                let Ok(Some(automated_db)) = project.automation_value_at(&lane.target, tick) else {
+                // ⭐ T-FIX-2012325：设备参数取合成值（本泳道＋宏级联偏移）。
+                let Some(automated_db) = realtime_composed_value_at(project, &lane.target, tick).0
+                else {
                     continue;
                 };
                 // **先钳制后换算**（与离线同一次 `sanitised()`）⇒ 非有限 / 越界的值
@@ -3721,6 +3811,67 @@ impl EngineHost {
                     value,
                 };
                 len += 1;
+            }
+        }
+        // ---- 5. ⭐ 宏级联独占目标（T-FIX-2012325）：没有自己泳道的 `SendGain` /
+        // `DeviceParam` 目标 —— 离线按静态值＋级联偏移求值，实时也要下发同一值。
+        // 有自己泳道的目标已在上面 3/4 节里处理（⛔ 不重发）；`TrackVolume` /
+        // `TrackPan` 的独占目标已在 1/2 节里处理（那两节按轨走，合成值 helper
+        // 已含"无泳道但有级联"一支）。本节只枚举映射表（`BTreeSet` 一次分配，
+        // 与本函数已有的 `vec!` 批同在 UI 定时器上，⛔ 不进音频线程）。
+        for target in yeban_render::automation::macro_mapped_targets(project) {
+            // 有本泳道 ⇒ 1–4 节已处理；无本泳道才走这里。
+            if project.automation_lane(&target).is_some() {
+                continue;
+            }
+            match target {
+                AutomationTarget::SendGain { edge_id, .. } => {
+                    if !send_gain_lands(project, edge_id) {
+                        continue;
+                    }
+                    let Some(automated_db) = realtime_composed_value_at(project, &target, tick).0
+                    else {
+                        continue;
+                    };
+                    // **绝对值**（与第 3 节同一口径）：音频线程只乘、无除法。
+                    let value = db_to_gain(automated_db);
+                    if !value.is_finite() || value < 0.0 || len == batch_capacity {
+                        dropped += 1;
+                        continue;
+                    }
+                    batch[len] = EngineEvent::SetParam {
+                        target: ParamAddress::new(edge_id, SEND_GAIN_SLOT),
+                        value,
+                    };
+                    len += 1;
+                }
+                AutomationTarget::DeviceParam {
+                    track_id,
+                    slot_index,
+                    param_index,
+                } => {
+                    if !strip_output_gain_lands(project, track_id, slot_index, param_index) {
+                        continue;
+                    }
+                    let Some(automated_db) = realtime_composed_value_at(project, &target, tick).0
+                    else {
+                        continue;
+                    };
+                    // **先钳制后换算**（与第 4 节同一口径）。
+                    let value = db_to_gain(sanitised_output_gain_db(automated_db));
+                    if !value.is_finite() || value < 0.0 || len == batch_capacity {
+                        dropped += 1;
+                        continue;
+                    }
+                    batch[len] = EngineEvent::SetParam {
+                        target: ParamAddress::new(track_id, STRIP_OUTPUT_GAIN_SLOT),
+                        value,
+                    };
+                    len += 1;
+                }
+                // `TrackVolume` / `TrackPan` 的独占目标已在 1/2 节处理；
+                // `Macro` / `MidiCc` 目标在实时侧没有落点。
+                _ => {}
             }
         }
         // ⭐ 去重：采样是位置的纯函数 ⇒ 停住时每一跳都是同一批值。原样重发会把 256 条
@@ -5113,10 +5264,10 @@ mod tests {
     use yeban_model::project::YebanProjectV1;
     use yeban_model::{
         AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, CurveType,
-        EntityId, Op,
+        EntityId, MacroMapping, MacroParameter, Op,
     };
 
-    use crate::bridge::{ViewState, demo_project};
+    use crate::bridge::{ViewState, demo_id, demo_project};
     use crate::undo::{UndoPort, UndoSession};
 
     /// 会话打开时刻（与 app / MCP 侧既有夹具同一个常量）。
@@ -6367,6 +6518,321 @@ mod tests {
                 other => panic!("自动化只允许下发 SetParam，实得 {other:?}"),
             })
             .collect()
+    }
+
+    /// 给一条轨补一条宏参数＋一条 `Macro` 泳道（T-FIX-2012325 判据夹具）。
+    ///
+    /// 宏参数 push 进轨的 `macros`（下标即 `macro_index`），泳道以
+    /// `AutomationTarget::Macro { track_id, macro_index }` 为键插进同一条轨。
+    /// ⚠ `points` 的键必须是点自己的 `id`（与 `automation_points` 同一条规则）。
+    fn add_macro_lane(
+        project: &mut YebanProjectV1,
+        track_id: EntityId,
+        mappings: Vec<MacroMapping>,
+        points: &[(u64, f32)],
+        read_enabled: bool,
+    ) {
+        let track = project.tracks.get_mut(&track_id).expect("宏所在的轨必须在");
+        let macro_index = track.macros.len();
+        track.macros.push(MacroParameter {
+            name: "Macro".to_owned(),
+            value: 0.0,
+            mappings,
+        });
+        let target = AutomationTarget::Macro {
+            track_id,
+            macro_index,
+        };
+        track.automation_lanes.insert(
+            target,
+            AutomationLane {
+                target,
+                points: automation_points(points),
+                read_enabled,
+                write_mode: AutomationWriteMode::Off,
+                domain: None,
+            },
+        );
+    }
+
+    /// ⭐ T-FIX-2012325：宏级联进实时音量 —— 实时下发增益与离线
+    /// `TrackGainAutomation::last_db` 同一值（监听与导出同一口径）。
+    ///
+    /// 夹具：鼓轨（静态推子 -3.2 dB）音量泳道 tick 0 = -3.2 dB；宏 `depth = 6.0`、
+    /// tick 0 宏值 1.0 ⇒ 级联偏移 +6 dB ⇒ 合成值 2.8 dB。
+    /// 修前实时只发泳道值（增益 1.0）；修后发合成值。
+    #[test]
+    fn macro_cascade_is_published_in_realtime_and_matches_offline() {
+        let mut project = demo_project();
+        let drums = demo_id("T1");
+        add_macro_lane(
+            &mut project,
+            drums,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackVolume { track_id: drums },
+                depth: 6.0,
+            }],
+            &[(0, 1.0), (960, 0.0)],
+            true,
+        );
+        // 离线：同一工程、同一 tick 的合成 dB。
+        let mut offline =
+            yeban_render::automation::TrackGainAutomation::new(&project, drums, 48_000);
+        assert!(!offline.is_identity(), "有非零宏级联 ⇒ 不得走恒等快路径");
+        let mut probe = vec![1.0_f32; 1];
+        offline.apply_ratio_block(&mut probe, 0, 1, 1);
+        let offline_db = offline.last_db().expect("首块必须有合成 dB");
+        assert!(
+            (offline_db - 2.8).abs() < 1e-6,
+            "离线合成值应为 2.8 dB，实得 {offline_db}"
+        );
+        // 实时：同一工程、同一 tick 下发的增益。
+        let mut host = EngineHost::new();
+        let events = captured_automation_events(&mut host, &project);
+        let params = param_events(&events);
+        let gain = params
+            .iter()
+            .find(|(entity, slot, _)| *entity == drums && *slot == TRACK_GAIN_SLOT)
+            .map(|(_, _, value)| *value)
+            .expect("鼓轨音量必须下发一条");
+        let expected = db_to_gain(offline_db) / db_to_gain(-3.2);
+        assert!(
+            (gain - expected).abs() < 1e-6,
+            "实时增益 {gain} 必须等于离线合成值换算 {expected}"
+        );
+        // 真探针：修前这里是 1.0（只有泳道值 -3.2 dB ÷ 静态 -3.2 dB）。
+        assert!(
+            (gain - 1.0).abs() > 0.5,
+            "级联必须真的移动了增益（实得 {gain}，修前为 1.0）"
+        );
+    }
+
+    /// ⭐ T-FIX-2012325：无本泳道、只有宏级联的目标 —— 实时也要下发静态值＋偏移。
+    ///
+    /// 夹具：铺底轨（静态推子 -8.4 dB）**没有**音量泳道；宏在鼓轨上，映射到
+    /// 铺底音量，`depth = 6.0`、tick 0 宏值 1.0 ⇒ 合成值 -2.4 dB。
+    /// 修前这类目标一条都不发（监听静默丢宏）；修后发一条。
+    #[test]
+    fn macro_only_volume_target_is_published_in_realtime() {
+        let mut project = demo_project();
+        let drums = demo_id("T1");
+        let pad = demo_id("T3");
+        add_macro_lane(
+            &mut project,
+            drums,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackVolume { track_id: pad },
+                depth: 6.0,
+            }],
+            &[(0, 1.0), (960, 0.0)],
+            true,
+        );
+        // 离线对照：同一工程、同一 tick 的合成 dB。
+        let mut offline = yeban_render::automation::TrackGainAutomation::new(&project, pad, 48_000);
+        assert!(!offline.is_identity(), "有非零宏级联 ⇒ 不得走恒等快路径");
+        let mut probe = vec![1.0_f32; 1];
+        offline.apply_ratio_block(&mut probe, 0, 1, 1);
+        let offline_db = offline.last_db().expect("首块必须有合成 dB");
+        assert!(
+            (offline_db - (-2.4)).abs() < 1e-6,
+            "离线合成值应为 -2.4 dB，实得 {offline_db}"
+        );
+        // 实时：铺底轨必须有一条音量事件（修前一条都没有）。
+        let mut host = EngineHost::new();
+        let events = captured_automation_events(&mut host, &project);
+        let params = param_events(&events);
+        let gain = params
+            .iter()
+            .find(|(entity, slot, _)| *entity == pad && *slot == TRACK_GAIN_SLOT)
+            .map(|(_, _, value)| *value)
+            .expect("无本泳道的级联独占目标必须下发一条");
+        let expected = db_to_gain(offline_db) / db_to_gain(-8.4);
+        assert!(
+            (gain - expected).abs() < 1e-6,
+            "实时增益 {gain} 必须等于离线合成值换算 {expected}"
+        );
+    }
+
+    /// ⭐ T-FIX-2012325：宏级联进实时声相 —— 合成声相值与越界钳制。
+    ///
+    /// 贝斯轨声相泳道 tick 0 = -1.0（硬左）；宏 `depth = 0.5`、tick 0 宏值 1.0
+    /// ⇒ 合成声相 -0.5。另起一例：铺底轨无声相泳道（静态声相 0.0），宏映射
+    /// `depth = 1.8` ⇒ 合成 1.8，钳到 1.0（与离线 `composed_pan_at` 同一条钳制）。
+    #[test]
+    fn macro_cascade_pan_is_published_and_clamped() {
+        let mut project = demo_project();
+        let bass = demo_id("T2");
+        let drums = demo_id("T1");
+        let pad = demo_id("T3");
+        let law = PanLaw::from_model(project.audio_config.pan_law);
+        add_macro_lane(
+            &mut project,
+            bass,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackPan { track_id: bass },
+                depth: 0.5,
+            }],
+            &[(0, 1.0), (960, 0.0)],
+            true,
+        );
+        add_macro_lane(
+            &mut project,
+            drums,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackPan { track_id: pad },
+                depth: 1.8,
+            }],
+            &[(0, 1.0), (960, 0.0)],
+            true,
+        );
+        let mut host = EngineHost::new();
+        let events = captured_automation_events(&mut host, &project);
+        let params = param_events(&events);
+        // 贝斯：合成声相 -0.5 ⇒ 等功率左右增益。
+        let (expected_left, expected_right) = centered_pan_gains(-0.5, law);
+        let bass_left = params
+            .iter()
+            .find(|(entity, slot, _)| *entity == bass && *slot == TRACK_PAN_LEFT_SLOT)
+            .map(|(_, _, value)| *value)
+            .expect("贝斯左声相必须下发");
+        let bass_right = params
+            .iter()
+            .find(|(entity, slot, _)| *entity == bass && *slot == TRACK_PAN_RIGHT_SLOT)
+            .map(|(_, _, value)| *value)
+            .expect("贝斯右声相必须下发");
+        assert!(
+            (bass_left - expected_left.max(0.0)).abs() < 1e-6,
+            "贝斯左增益 {bass_left} 应为 {expected_left}",
+        );
+        assert!(
+            (bass_right - expected_right.max(0.0)).abs() < 1e-6,
+            "贝斯右增益 {bass_right} 应为 {expected_right}",
+        );
+        // 铺底：合成 1.8 钳到 1.0（硬右）⇒ 左 0、右 1。
+        let pad_left = params
+            .iter()
+            .find(|(entity, slot, _)| *entity == pad && *slot == TRACK_PAN_LEFT_SLOT)
+            .map(|(_, _, value)| *value)
+            .expect("铺底左声相必须下发");
+        let pad_right = params
+            .iter()
+            .find(|(entity, slot, _)| *entity == pad && *slot == TRACK_PAN_RIGHT_SLOT)
+            .map(|(_, _, value)| *value)
+            .expect("铺底右声相必须下发");
+        assert_eq!(pad_left, 0.0, "钳到硬右时左增益必须为 0");
+        assert!(
+            (pad_right - 1.0).abs() < 1e-6,
+            "钳到硬右时右增益必须为 1，实得 {pad_right}"
+        );
+    }
+
+    /// ⭐ T-FIX-2012325：`Macro` 泳道的未落地判定跟级联落点走 —— 有落地映射
+    /// 不计，未映射 / 指无落点目标 / `depth == 0` / 空泳道仍计。
+    #[test]
+    fn macro_lane_unapplied_predicate_follows_the_cascade_landing() {
+        let mut project = demo_project();
+        let drums = demo_id("T1");
+        let bass = demo_id("T2");
+        let pad = demo_id("T3");
+        let lead = demo_id("T4");
+        let strings = demo_id("T5");
+        // (a) 有落地映射（鼓轨音量，depth 6.0）⇒ 不计。
+        add_macro_lane(
+            &mut project,
+            drums,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackVolume { track_id: drums },
+                depth: 6.0,
+            }],
+            &[(0, 1.0)],
+            true,
+        );
+        // (b) 无映射 ⇒ 计。
+        add_macro_lane(&mut project, bass, vec![], &[(0, 1.0)], true);
+        // (c) 指 MidiCc（实时无落点）⇒ 计。
+        add_macro_lane(
+            &mut project,
+            pad,
+            vec![MacroMapping {
+                target: AutomationTarget::MidiCc {
+                    track_id: pad,
+                    controller: 7,
+                    channel: None,
+                },
+                depth: 6.0,
+            }],
+            &[(0, 1.0)],
+            true,
+        );
+        // (d) depth == 0 ⇒ 计。
+        add_macro_lane(
+            &mut project,
+            lead,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackVolume { track_id: lead },
+                depth: 0.0,
+            }],
+            &[(0, 1.0)],
+            true,
+        );
+        // (e) 空泳道（有点才有宏值）⇒ 计。
+        add_macro_lane(
+            &mut project,
+            strings,
+            vec![MacroMapping {
+                target: AutomationTarget::TrackVolume { track_id: strings },
+                depth: 6.0,
+            }],
+            &[],
+            true,
+        );
+        // ⚠ 不用闭包取泳道：闭包省略的生命周期不把返回引用绑到入参上，
+        // 直接绑五个引用（与 `&project` 同为共享借用，无冲突）。
+        let macro_lane = |track_id: EntityId| AutomationTarget::Macro {
+            track_id,
+            macro_index: 0,
+        };
+        let drums_lane = project
+            .automation_lane(&macro_lane(drums))
+            .expect("宏泳道必须在");
+        let bass_lane = project
+            .automation_lane(&macro_lane(bass))
+            .expect("宏泳道必须在");
+        let pad_lane = project
+            .automation_lane(&macro_lane(pad))
+            .expect("宏泳道必须在");
+        let lead_lane = project
+            .automation_lane(&macro_lane(lead))
+            .expect("宏泳道必须在");
+        let strings_lane = project
+            .automation_lane(&macro_lane(strings))
+            .expect("宏泳道必须在");
+        assert!(
+            !automation_lane_is_unapplied(&project, drums_lane),
+            "有落地映射的宏泳道不得计未落地"
+        );
+        assert!(
+            automation_lane_is_unapplied(&project, bass_lane),
+            "无映射的宏泳道必须计未落地"
+        );
+        assert!(
+            automation_lane_is_unapplied(&project, pad_lane),
+            "指 MidiCc 的宏泳道必须计未落地"
+        );
+        assert!(
+            automation_lane_is_unapplied(&project, lead_lane),
+            "depth == 0 的宏泳道必须计未落地"
+        );
+        assert!(
+            automation_lane_is_unapplied(&project, strings_lane),
+            "空泳道的宏泳道必须计未落地"
+        );
+        let breakdown = unapplied_automation_lanes(&project);
+        assert_eq!(
+            breakdown.macro_lanes, 4,
+            "四条无落地宏泳道（b/c/d/e），实得 {}",
+            breakdown.macro_lanes
+        );
     }
 
     /// 一个自动化点（判据夹具）。
