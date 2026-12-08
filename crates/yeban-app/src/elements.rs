@@ -1592,6 +1592,17 @@ impl ElementRegistry {
                 &format!("轨道 {} 独奏安全", track.name),
                 false,
             );
+            // T-FIX-2014338：包头有左右两个布局分支（`Theme.track-headers-on-right`），
+            // 同一时刻只渲染一个。两分支曾共用 `track-{i}-solo-safe-button` ⇒ UIA 按 id
+            // 取到非当前分支的节点（矩形错位、Toggle 落空）。右分支改挂分支限定 id，
+            // 这里同步登记，`slint_accessible_ids_and_registry_cover_each_other` 两向都要对上。
+            registry.add(
+                &format!("track-{track_index}-solo-safe-button-r"),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!("轨道 {} 独奏安全（右侧包头）", track.name),
+                false,
+            );
             registry.add(
                 &format!("track-{track_index}-arm-button"),
                 ElementKind::Button,
@@ -6777,6 +6788,9 @@ mod tests {
                 "mute-button",
                 "solo-button",
                 "solo-safe-button",
+                // T-FIX-2014338：包头右分支（`Theme.track-headers-on-right`）的 solo-safe
+                // 芯片改挂分支限定 id，注册表必须同步登记，否则右布局下自动化找不到它。
+                "solo-safe-button-r",
                 "arm-button",
                 "channel-strip",
                 "meter",
@@ -7088,6 +7102,33 @@ mod tests {
             }
         }
         true
+    }
+
+    /// 判据: 包头 solo-safe 芯片的 accessible-id 在每个布局分支里只能出现一次。
+    ///
+    /// T-FIX-2014338：包头随 `Theme.track-headers-on-right` 有左/右两个分支，同一时刻只
+    /// 渲染一个；两处曾共用 `track-{i}-solo-safe-button` ⇒ 按 UIA id 取节点会拿到非当前
+    /// 分支的那一个（矩形错位、Toggle 落空）。这里把「两个分支不得共用 id」钉成机械判据：
+    /// 左分支保留正主 id，右分支必须挂分支限定的 `-r`，且各自在文件里只出现一次。
+    #[test]
+    fn solo_safe_accessible_id_is_branch_local() {
+        let text = std::fs::read_to_string(ui_dir().join("arrangement.slint"))
+            .expect("读取 arrangement.slint 失败");
+        let count = |needle: &str| {
+            text.lines()
+                .filter(|line| line.contains("accessible-id:") && line.contains(needle))
+                .count()
+        };
+        assert_eq!(
+            count(r#""track-" + idx + "-solo-safe-button""#),
+            1,
+            "左分支的 `track-{{i}}-solo-safe-button` 必须唯一"
+        );
+        assert_eq!(
+            count(r#""track-" + idx + "-solo-safe-button-r""#),
+            1,
+            "右分支必须挂分支限定的 `track-{{i}}-solo-safe-button-r`"
+        );
     }
 
     /// 判据: `ui/**.slint` 与 [`ElementRegistry`] 必须**互相覆盖**。

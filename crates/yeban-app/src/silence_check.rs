@@ -135,7 +135,10 @@ fn output_device(snapshot: &Snapshot) -> CheckRow {
             action: "打开「设置 → 音频」并刷新设备，再回到这里重新检测".to_owned(),
         };
     }
-    if status.contains("未接线") {
+    // 状态行本身已按语言翻译（T-FIX-2012711）：不再认旧的中文前缀，
+    // 而是与同一条词表项比较，并把带 “N Hz” 设备率的非空状态行判为已接线。
+    let not_connected = crate::tr!("音频输出未接线（控制面驱动：编辑与导出照常，播放无声）");
+    if status == not_connected || status.contains("未接线") {
         return CheckRow {
             item: "输出设备",
             state: CheckState::Abnormal,
@@ -143,7 +146,7 @@ fn output_device(snapshot: &Snapshot) -> CheckRow {
             action: "在「设置 → 音频」选择输出设备；若仍失败，检查系统输出与驱动".to_owned(),
         };
     }
-    if status.contains("当前输出：") {
+    if device_rate_hz(status).is_some() {
         return CheckRow {
             item: "输出设备",
             state: CheckState::Pass,
@@ -184,7 +187,7 @@ fn sample_rate(snapshot: &Snapshot) -> CheckRow {
             action: String::new(),
         };
     }
-    if snapshot.output_status.contains("实时转换中") {
+    if status_has_rate(&snapshot.output_status, project_hz) {
         return CheckRow {
             item: "采样率",
             state: CheckState::Pass,
@@ -302,11 +305,28 @@ fn bus_level(snapshot: &Snapshot) -> CheckRow {
 }
 
 fn device_rate_hz(status: &str) -> Option<u32> {
-    status.split('·').find_map(|part| {
-        let part = part.trim();
-        let rate = part.strip_suffix(" Hz")?;
-        rate.trim().parse().ok()
-    })
+    status.split('·').find_map(rate_before_hz)
+}
+
+/// 从一段文本里取紧挨在 `Hz` 前的整数（允许前缀词，如“工程 44100 Hz”或
+/// “project 44100 Hz”）。状态行的八语译文都保留 `N Hz` 数字，故本判据与语言无关。
+fn rate_before_hz(part: &str) -> Option<u32> {
+    let hz = part.rfind(" Hz")?;
+    let prefix = &part[..hz];
+    prefix
+        .rsplit(|ch: char| !ch.is_ascii_digit())
+        .next()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// 状态行里是否点名了某个采样率（分母转换提示在八语里都保留 `N Hz` 数字，
+/// 因此不再依赖“实时转换中”这一句中文）。
+fn status_has_rate(status: &str, target: u32) -> bool {
+    status
+        .split('·')
+        .any(|part| rate_before_hz(part) == Some(target))
 }
 
 fn join_indices(indices: &[usize]) -> String {
@@ -440,6 +460,17 @@ mod tests {
         snapshot.output_status =
             "当前输出：内置音频 · 48000 Hz · 2 声道 · 工程 44100 Hz 实时转换中".to_owned();
         let rows = evaluate(&snapshot);
+        assert_eq!(row(&rows, "采样率").state, CheckState::Pass);
+    }
+
+    /// T-FIX-2012711：状态行已经按语言翻译，排查清单不能再靠中文前缀判断。
+    #[test]
+    fn localized_connected_status_is_still_parsed() {
+        let mut snapshot = passing_snapshot();
+        snapshot.project_rate_hz = Some(44100);
+        snapshot.output_status = "Current output: Built-in · 48000 Hz · 2 channels · buffer 512 · project 44100 Hz real-time conversion".to_owned();
+        let rows = evaluate(&snapshot);
+        assert_eq!(row(&rows, "输出设备").state, CheckState::Pass);
         assert_eq!(row(&rows, "采样率").state, CheckState::Pass);
     }
 }

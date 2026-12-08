@@ -872,6 +872,12 @@ fn run_gui(
         .map(yeban_app::mcp_mount::InProcessMcp::engine_readings_handle);
     let engine_handle = engine.engine_handle();
     host::apply_transport(&ui, engine_handle.borrow().transport());
+    // T-FIX-2013524：控制面会话的 `session` 段必须是**现行走带**，不是打开工程时的
+    // `stopped / 0`。这里先注入一次冷/初始读数；之后由 60Hz 心跳每跳刷新。
+    #[cfg(feature = "in-process-mcp")]
+    if let Some(handle) = engine_readings_handle.as_ref() {
+        yeban_app::mcp_mount::publish_session_transport(handle, engine_handle.borrow().transport());
+    }
     // -----------------------------------------------------------------------
     // 60Hz 主线程心跳：**编辑 ⇒ 发声** 的发布点 ＋ 退役回收 ＋ **电平抽干**
     // -----------------------------------------------------------------------
@@ -976,6 +982,10 @@ fn run_gui(
                 // ⭐ T-FIX-2006630：心跳起止。RAII 作用域覆盖下面所有早退分支；
                 // 记录的是「一跳」的总耗时，不是单个子步骤。
                 let _heartbeat_scope = yeban_app::ui_timing::TimingScope::heartbeat();
+                // L-08：本跳是宿主唯一的 16 ms 基准时钟。先把帧分频调度器推进一步，
+                // 让 50/250/300/500 ms 的 UI 轮询按帧计数、错峰执行，而不是各自
+                // 起一个系统定时器在同一帧撞车。
+                yeban_app::ui_scheduler::pump();
                 // T-FIX-2005132：MCP 状态面板的**实时**那一格。读取传输层原子计数，
                 // 值没变就不碰 Slint 属性；停播降频的早退之前先跑，状态不会因为
                 // 空闲省电而停止更新。
@@ -1069,6 +1079,17 @@ fn run_gui(
                         tick =
                             production.tick(&ui_tick, &view_tick.borrow(), mark, project.as_ref());
                     }
+                }
+                // T-FIX-2013524：把**现行走带**写进控制面会话（`yeban_query_engine_state`
+                // 的 `session.isPlaying` / `playheadTicks`）。与 `apply_transport` 同一个
+                // `TransportReading`、同一跳：UI 与 MCP 不可能各说一套。
+                #[cfg(feature = "in-process-mcp")]
+                if let Some(handle) = readings_tick.as_ref() {
+                    let engine = production.engine_handle();
+                    yeban_app::mcp_mount::publish_session_transport(
+                        handle,
+                        engine.borrow().transport(),
+                    );
                 }
                 // 新 UI 的显示态(is-playing / timecode / 电平 / 播放头)与
                 // 契约面(旧接线写入)对齐; 数据数组同名, apply_view 已直接驱动组件树。

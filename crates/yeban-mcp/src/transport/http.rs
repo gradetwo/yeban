@@ -773,6 +773,27 @@ impl HttpServer {
         self.lock().domain_mut().set_engine_readings(readings);
     }
 
+    /// **宿主侧会话走带注入口**：把引擎 `TransportReading` 的**实时**两格
+    /// （`isPlaying` / `playheadTicks`）交给正在服务的那**一个**会话。
+    ///
+    /// 为什么与 [`Self::set_engine_readings`] 分开：那个镜像装的是**设备/响度**
+    /// 事实，走带位置与播放状态**不在**镜子里（`MODEL-ISO-001` 第 2 层）。此前宿主
+    /// 只注入镜像、不注入会话态，`yeban_query_engine_state` 的 `session` 段就永远停在
+    /// 打开工程时的 `stopped / 0`（现场 `T-FIX-2008704`：UI 走到 `003.03.641`，MCP 仍
+    /// 报 `playheadTicks=0`）。本方法把**同一个** `SessionRuntimeState` 的两格改成实时读数，
+    /// 不改工程文档、不推进 `apply_revision`、不暴露 `Dispatcher`。
+    ///
+    /// ⚠ 语义边界：模型/UI 没有独立的 `paused` 档——暂停 = `isPlaying=false` 且
+    /// **播放头保留**（[`yeban_model::SessionRuntimeState::stop`] 的既有语义），
+    /// 因此 `transportState` 仍只有 `playing` / `stopped` 两值，不编造 `paused`。
+    /// 录音档在模型里仍是预留、不可达。
+    pub fn set_session_transport(&self, is_playing: bool, playhead_ticks: u64) {
+        let mut dispatcher = self.lock();
+        let session = dispatcher.domain_mut().session_mut();
+        session.set_playing(is_playing);
+        session.seek_ticks(playhead_ticks);
+    }
+
     /// **宿主侧场景启动口**：声明"这个进程里有引擎，可以把场景启动请求交给我"。
     ///
     /// 与 [`Self::set_engine_readings`] 同一个理由：分发器在 `Mutex` 里，宿主只能在

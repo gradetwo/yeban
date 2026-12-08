@@ -64,15 +64,15 @@ use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
 use crate::scene::DemoScene;
 use crate::startup_chooser::key_signature_label;
 use crate::ui::{
-    ImeState, MainWindow, MarkerListItem, SfzLoadDetailRow as UiSfzLoadDetailRow, TextureMode,
-    ThemeState, Tokens, YebanTheme,
+    BrowserItemData, ImeState, MainWindow, MarkerListItem, SfzLoadDetailRow as UiSfzLoadDetailRow,
+    TextureMode, ThemeState, Tokens, YebanTheme,
 };
 // `Tokens` 原本只在 linux / windows 的字体注入分支里用（见
 // build_main_window_with_console_tab），故旧版 import 带 cfg 门；拟物线
 // 的 `apply_texture`（全平台无条件写 `Tokens.texture`）落地后 macOS 也有
 // 使用点，cfg 门会让 macOS 腿 E0425（分支 CI run 43993814646 实证），
 // 改为无条件导入。
-use crate::undo::{ActionOutcome, UiAction, UndoPort};
+use crate::undo::{ActionOutcome, DiagnosticsExport, DiagnosticsExportSink, UiAction, UndoPort};
 
 macro_rules! try_upgrade_ui {
     ($weak:expr) => {
@@ -748,7 +748,7 @@ fn install_window_height_signal(ui: &MainWindow) {
     use std::rc::Rc;
 
     thread_local! {
-        static WINDOW_H_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+        static WINDOW_H_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
     }
 
     let weak = ui.as_weak();
@@ -765,7 +765,7 @@ fn install_window_height_signal(ui: &MainWindow) {
     push();
 
     let tick = Rc::clone(&push);
-    let timer = slint::Timer::default();
+    let timer = crate::ui_scheduler::UiTimer::default();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(300),
@@ -1203,11 +1203,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // 8 个乐器名，含仓库里不存在的 "SFZ · 323 款"）。搜索串为空时过滤是**原样返回**
     // ⇒ 默认帧与过滤存在前逐字相同。分类 0 走缓存 ⇒ 每帧成本是一次 `stat` ＋ 名字数组拷贝，
     // 与既有 `asset_pool_names` 同一档（⛔ 不读样本字节，`#165` 的教训）。
-    inject_sidebar(
-        ui,
-        &sidebar_category_at(view, ui.get_sidebar_category()),
-        &ui.get_sidebar_search(),
-    );
+    inject_sidebar(ui, view, &ui.get_sidebar_search());
     // ⭐ 设备机架（任务单 `#157`）：`ViewState::devices` / `eq_low_gain` 是**唯一**事实源。
     // 四个平行数组同索引集；五个标量来自同一次投影。它们只在完整重投影（换工程 /
     // 撤销 / 打开 / 一次设备手势提交之后）时变化，但 `apply_view` 每次都会新建
@@ -2985,6 +2981,9 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
         let port = Rc::clone(port);
         let scroll_cache = Rc::clone(&scroll_cache);
         move |delta_x, delta_y, shift, alt, anchor_px, anchor_row_y, scroll_y| {
+            // L-09：滚轮滚动是四条核心输入路径之一；从事件进回调到视觉更新完成
+            // （guard 在函数末尾 drop）都计入 ui_latency，供无头门禁断言 p95/p99。
+            let _input_latency = crate::ui_latency::InputResponseGuard::start("arrangement-wheel");
             let ui = upgrade_ui!(weak);
             if shift && alt {
                 let delta = if delta_y != 0.0 { delta_y } else { delta_x };
@@ -4565,6 +4564,9 @@ pub fn autosave_draft_tick(
     last_written: &std::rc::Rc<std::cell::RefCell<Option<String>>>,
     last_generation: &std::rc::Rc<std::cell::Cell<u64>>,
 ) -> DraftTick {
+    // L-09：自动保存一跳的输入到响应——从定时器触发到草稿写盘/回执落地，
+    // 统一计入 ui_latency；后台写盘本身异步，guard 只覆盖 UI 线程这一段。
+    let _input_latency = crate::ui_latency::InputResponseGuard::start("autosave-draft");
     // ⭐ T-FIX-2003154：录音中**不写草稿** —— 与 `.recover` 旁挂
     // （`recovery.rs` 的 20 s 定时器）和手动保存（`refuse_save_while_recording`）
     // 同一口径：take 还在录音器里，资产池随时会变，此时抓的快照会和
@@ -4709,8 +4711,8 @@ pub fn wire_autosave_and_recovery(
     use std::rc::Rc;
 
     thread_local! {
-        static AUTOSAVE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
-        static AUTOSAVE_EVENTS_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+        static AUTOSAVE_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
+        static AUTOSAVE_EVENTS_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
     }
 
     // ⭐ T-FIX-2005072（返工 T-FIX-2005336；issue ISS-MX6HD6EH-3A16AA）：落点为空**不再早退**。
@@ -4886,7 +4888,7 @@ pub fn wire_autosave_and_recovery(
     let last_generation = Rc::new(std::cell::Cell::new(crate::autosave::save_generation()));
     // 心跳回传用的基线句柄必须在**第一个定时器闭包把它 move 走之前**克隆好。
     let heartbeat_written = Rc::clone(&last_written);
-    let timer = slint::Timer::default();
+    let timer = crate::ui_scheduler::UiTimer::default();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(interval.secs),
@@ -4915,7 +4917,7 @@ pub fn wire_autosave_and_recovery(
     // 在 UI 线程上落地（⛔ 让工作线程直接摸 Slint 属性）。250 ms 的唤醒成本
     // 远小于被搬走的写盘重活，而且回执不必等到下一个 60 s 周期才出现。
     let weak = ui.as_weak();
-    let events_timer = slint::Timer::default();
+    let events_timer = crate::ui_scheduler::UiTimer::default();
     events_timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(250),
@@ -7104,7 +7106,7 @@ pub struct AudioDeviceChoices {
 pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> AudioDeviceChoices {
     let mut labels = Vec::with_capacity(enumerated.len() + 2);
     let mut names: Vec<Option<String>> = Vec::with_capacity(enumerated.len() + 2);
-    labels.push("系统默认".to_owned());
+    labels.push(crate::tr!("系统默认"));
     names.push(None);
     for name in enumerated {
         labels.push(name.clone());
@@ -7115,7 +7117,7 @@ pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> Au
         Some(want) => match names.iter().position(|name| name.as_deref() == Some(want)) {
             Some(index) => index,
             None => {
-                labels.push(format!("{want}（未连接）"));
+                labels.push(crate::trf!("{}（未连接）", want));
                 names.push(Some(want.to_owned()));
                 names.len() - 1
             }
@@ -7160,21 +7162,54 @@ pub fn audio_device_status_line(
     negotiated: Option<yeban_engine::device::NegotiatedConfig>,
 ) -> String {
     let (Some(name), Some(negotiated)) = (device_name, negotiated) else {
-        return "音频输出未接线（控制面驱动：编辑与导出照常，播放无声）".to_owned();
+        return crate::tr!("音频输出未接线（控制面驱动：编辑与导出照常，播放无声）");
     };
-    let mut line = format!(
-        "当前输出：{name} · {} Hz · {} 声道 · 缓冲 {}",
+    let mut line = crate::trf!(
+        "当前输出：{} · {} Hz · {} 声道 · 缓冲 {}",
+        name,
         negotiated.sample_rate,
         negotiated.channels,
         negotiated.buffer_label()
     );
     if let Some(ms) = negotiated.nominal_latency_ms() {
-        line.push_str(&format!("（约 {ms:.1} ms，名义值）"));
+        line.push_str(&crate::trf!("（约 {} ms，名义值）", format!("{ms:.1}")));
     }
     if negotiated.resampling() {
-        line.push_str(&format!(" · 工程 {} Hz 实时转换中", negotiated.source_rate));
+        line.push_str(&crate::trf!(
+            " · 工程 {} Hz 实时转换中",
+            negotiated.source_rate
+        ));
     }
     line
+}
+
+/// 回调实时优先级的状态段（T-FIX-2014087）：用户状态行与控制面日志共用同一份读数。
+///
+/// `Pending` 明确写"等待首帧"，⛔ 不把尚未尝试伪装成已生效；失败把结构化原因原样
+/// 带出来（`PermissionDenied` 的 hint 会点名 `CAP_SYS_NICE` / `RLIMIT_RTPRIO`）。
+fn rt_priority_status_segment(
+    report: Option<yeban_engine::rt_priority::RtPriorityReport>,
+) -> Option<String> {
+    use yeban_engine::rt_priority::{RtPriorityOutcome, RtScheduler};
+    let report = report?;
+    Some(match report.outcome {
+        RtPriorityOutcome::Pending => "回调实时优先级：等待首帧自检".to_owned(),
+        RtPriorityOutcome::Applied => format!(
+            "回调实时优先级：{} {}",
+            match report.scheduler {
+                RtScheduler::Fifo => "FIFO",
+                RtScheduler::RoundRobin => "RR",
+            },
+            report.priority
+        ),
+        RtPriorityOutcome::Failed => {
+            let reason = report
+                .failure
+                .as_ref()
+                .map_or_else(|| "未给原因".to_owned(), ToString::to_string);
+            format!("回调实时优先级失败：{reason}")
+        }
+    })
 }
 
 /// 静音排查清单专用：从引擎宿主的活读数取当前输出状态行。
@@ -7183,7 +7218,12 @@ pub fn audio_device_status_line(
 /// 清单会把明明在响的输出误报成「未检测」。本函数只读引擎，不枚举设备、不改界面。
 fn live_audio_device_status_line(engine: &Rc<RefCell<EngineHost>>) -> String {
     let engine = engine.borrow();
-    audio_device_status_line(engine.device_name(), engine.device_negotiated())
+    let mut line = audio_device_status_line(engine.device_name(), engine.device_negotiated());
+    if let Some(segment) = rt_priority_status_segment(engine.device_rt_priority()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
+    line
 }
 
 /// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
@@ -7208,7 +7248,7 @@ struct AudioPanelState {
     /// 面板打开期间的临时输入源（喂输入电平表；关面板即拆）。
     input_test: Option<Box<dyn crate::record_wav::InputSource + Send>>,
     /// 面板打开期间的 50 ms 定时器（抽输入电平 + 测试音收尾）。
-    timer: slint::Timer,
+    timer: crate::ui_scheduler::UiTimer,
 }
 
 /// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
@@ -7364,8 +7404,8 @@ pub fn audio_sample_rate_text(project_rate: Option<u32>, device_rate: Option<u32
         .unwrap_or_else(|| "—".to_owned());
     let device = device_rate
         .map(|rate| format!("{rate} Hz"))
-        .unwrap_or_else(|| "未接线".to_owned());
-    format!("工程 {project} · 设备 {device}")
+        .unwrap_or_else(|| crate::tr!("未接线"));
+    crate::trf!("工程 {} · 设备 {}", project, device)
 }
 
 /// ⭐ T-FIX-2005424：采样率不一致的响亮提示（纯函数）。两侧率都到齐且
@@ -7544,24 +7584,24 @@ fn refresh_audio_panel(
 pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
     if machine_line.contains("action=reopen ok=1") {
         return Some((
-            "音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）".to_owned(),
+            crate::tr!("音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）"),
             false,
         ));
     }
     if machine_line.contains("action=reopen ok=0") {
         return Some((
-            "音频设备重连失败，已按退避重试（编辑与导出不受影响）".to_owned(),
+            crate::tr!("音频设备重连失败，已按退避重试（编辑与导出不受影响）"),
             true,
         ));
     }
     if machine_line.contains("state=device-gone") {
-        return Some(("音频设备已断开，正在自动重连…".to_owned(), false));
+        return Some((crate::tr!("音频设备已断开，正在自动重连…"), false));
     }
     if machine_line.contains("state=default-changed") {
-        return Some(("系统默认音频设备已变化，正在切换输出…".to_owned(), false));
+        return Some((crate::tr!("系统默认音频设备已变化，正在切换输出…"), false));
     }
     if machine_line.contains("state=invalidated") || machine_line.contains("state=stalled") {
-        return Some(("音频输出连接失效，正在自动恢复…".to_owned(), false));
+        return Some((crate::tr!("音频输出连接失效，正在自动恢复…"), false));
     }
     // `state=ok` / `state=unknown` 抖动窗口：状态行会更新，但不弹提示打扰。
     None
@@ -7620,6 +7660,10 @@ fn apply_device_watch_notice(
         line.push_str(" · ");
         line.push_str(&segment);
     }
+    if let Some(segment) = rt_priority_status_segment(engine_ref.device_rt_priority()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
     if let Some((text, _)) = notice {
         line.push_str(" · ");
         line.push_str(text);
@@ -7655,6 +7699,10 @@ fn refresh_audio_status_line(
     }
     // T-FIX-2003133：后端错误计数进状态行（与 xrun 分开；无设备腿时省略）。
     if let Some(segment) = backend_errors_status_segment(engine.device_backend_errors()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
+    if let Some(segment) = rt_priority_status_segment(engine.device_rt_priority()) {
         line.push_str(" · ");
         line.push_str(&segment);
     }
@@ -7730,7 +7778,7 @@ struct InputMonitorRuntime {
     /// 最近一次打开输入设备失败的人话原因；成功即清空。
     probe_error: Option<String>,
     level: f32,
-    timer: slint::Timer,
+    timer: crate::ui_scheduler::UiTimer,
 }
 
 thread_local! {
@@ -7741,6 +7789,24 @@ thread_local! {
     /// 当前撤销端口。换工程后由 [`set_input_monitor_port`] 换代；Timer 每拍现读，
     /// ⛔ 不把旧端口的工程当成 Arm 事实。
     static INPUT_MONITOR_PORT: RefCell<Option<Rc<UndoPort>>> = const { RefCell::new(None) };
+    /// ⭐ T-FIX-2013907：probe 打开尝试计数。判据用它断言走带栏入口确实走了
+    /// 同一条开流路径（真实状态断言，⛔ 不是只看界面属性）。
+    static INPUT_MONITOR_PROBE_OPENS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 常驻条的运行态是否已接线（`wire_input_monitor` 跑过）。
+fn input_monitor_runtime_wired() -> bool {
+    INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().is_some())
+}
+
+/// ⭐ T-FIX-2013907：判据用真实运行态读口（`None` = 常驻条未接线）。
+pub fn input_monitor_runtime_enabled() -> Option<bool> {
+    INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(|rt| rt.borrow().enabled))
+}
+
+/// ⭐ T-FIX-2013907：probe 打开尝试次数（走带栏入口是否真走了开流路径）。
+pub fn input_monitor_probe_open_count() -> u32 {
+    INPUT_MONITOR_PROBE_OPENS.with(|count| count.get())
 }
 
 /// 打开本机输入设备作为常驻电平表的源。与录音/面板测试流同一个
@@ -7908,15 +7974,88 @@ pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<En
     } else {
         "-∞ dBFS".to_owned()
     };
-    ui.set_input_monitor_enabled(enabled);
-    ui.set_input_monitor_armed(armed);
-    ui.set_input_monitor_level(level);
-    ui.set_input_monitor_level_text(level_text.into());
-    ui.set_input_monitor_status(status.into());
-    ui.set_input_monitor_reason(reason.into());
-    ui.set_input_monitor_bus_connected(bus_connected);
-    ui.set_input_monitor_retry_visible(retry_visible);
+    // ⭐ T-FIX-2013907：变化守卫。本函数现在是常驻条界面的**唯一写者**，而
+    // [\RecordControl::refresh_record_live_status\] 的 100 ms 轮询空闲时也会经
+    // [\sync_input_monitor_view\] 调进来 —— ⛔ 不能每跳都写属性（写属性会触发布局）。
+    if ui.get_input_monitor_enabled() != enabled {
+        ui.set_input_monitor_enabled(enabled);
+    }
+    if ui.get_input_monitor_armed() != armed {
+        ui.set_input_monitor_armed(armed);
+    }
+    if (ui.get_input_monitor_level() - level).abs() > f32::EPSILON {
+        ui.set_input_monitor_level(level);
+    }
+    if ui.get_input_monitor_level_text().as_str() != level_text {
+        ui.set_input_monitor_level_text(level_text.into());
+    }
+    if ui.get_input_monitor_status().as_str() != status {
+        ui.set_input_monitor_status(status.into());
+    }
+    if ui.get_input_monitor_reason().as_str() != reason {
+        ui.set_input_monitor_reason(reason.into());
+    }
+    if ui.get_input_monitor_bus_connected() != bus_connected {
+        ui.set_input_monitor_bus_connected(bus_connected);
+    }
+    if ui.get_input_monitor_retry_visible() != retry_visible {
+        ui.set_input_monitor_retry_visible(retry_visible);
+    }
     runtime.borrow_mut().level = level;
+}
+
+/// ⭐ T-FIX-2013907：输入监听开关的**唯一写者**（顶部常驻条与走带栏共用）。
+///
+/// 修前两条入口各写一份：常驻条翻转 [`INPUT_MONITOR_RUNTIME`] 的 `enabled` 并开
+/// probe；走带栏那条只翻引擎 + `sync_input_monitor_view` 镜面。后果正是
+/// WIN-20261206-002 观察到的两条：走带栏能亮灯、引擎也翻，但 probe 从未打开
+/// （干净态电平恒 "—"）；两条入口交替点时运行态与引擎各按自己的旧值回写同一
+/// 属性，开关来回抖。
+///
+/// 现在运行态是唯一 owner（probe 寿命挂在它身上），引擎开关由它单向镜像，界面由
+/// [`refresh_input_monitor_view`] 从运行态刷。返回值：`Ok(新开关值)`；
+/// `Err(原因)` = 开关已置开但输入设备打不开（运行态记 `probe_error`，界面给重试）。
+pub fn toggle_input_monitor(
+    ui: &MainWindow,
+    engine: Option<&Rc<RefCell<EngineHost>>>,
+) -> Result<bool, String> {
+    let runtime = INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+    let Some(runtime) = runtime else {
+        return Err("输入监听运行态未接线".to_owned());
+    };
+    let enabled = {
+        let mut state = runtime.borrow_mut();
+        state.enabled = !state.enabled;
+        state.enabled
+    };
+    if let Some(engine) = engine {
+        engine.borrow().set_input_monitor_enabled(enabled);
+    }
+    let outcome = if enabled {
+        INPUT_MONITOR_PROBE_OPENS.with(|count| count.set(count.get().saturating_add(1)));
+        let opened = open_input_monitor_probe();
+        let mut state = runtime.borrow_mut();
+        match opened {
+            Ok(source) => {
+                state.probe = Some(source);
+                state.probe_error = None;
+                Ok(true)
+            }
+            Err(error) => {
+                state.probe = None;
+                state.probe_error = Some(error.clone());
+                Err(error)
+            }
+        }
+    } else {
+        let mut state = runtime.borrow_mut();
+        state.probe = None;
+        state.probe_error = None;
+        state.level = 0.0;
+        Ok(false)
+    };
+    refresh_input_monitor_view(ui, engine);
+    outcome
 }
 
 /// 输入监听常驻条的宿主接线（T-FIX-2005371）。
@@ -7937,7 +8076,7 @@ pub fn wire_input_monitor(
         probe: None,
         probe_error: None,
         level: 0.0,
-        timer: slint::Timer::default(),
+        timer: crate::ui_scheduler::UiTimer::default(),
     }));
     INPUT_MONITOR_RUNTIME.with(|slot| {
         *slot.borrow_mut() = Some(Rc::clone(&runtime));
@@ -7945,41 +8084,16 @@ pub fn wire_input_monitor(
 
     {
         let weak = ui.as_weak();
-        let runtime = Rc::clone(&runtime);
-        let engine = engine.clone();
+        let engine_for_toggle = engine.clone();
         ui.on_input_monitor_toggle(move || {
             let ui = try_upgrade_ui!(weak);
-            let enabled = {
-                let mut state = runtime.borrow_mut();
-                state.enabled = !state.enabled;
-                state.enabled
-            };
-            if let Some(engine) = engine.as_ref() {
-                engine.borrow().set_input_monitor_enabled(enabled);
+            // ⭐ T-FIX-2013907：与走带栏入口**同一个**写者（同一运行态、同一条
+            // probe 打开路径）；这里只剩回执文案。
+            match toggle_input_monitor(&ui, engine_for_toggle.as_ref()) {
+                Ok(true) => report_notice(&ui, "输入监听：已开启（电平表常驻）", false),
+                Ok(false) => report_notice(&ui, "输入监听：已关闭", false),
+                Err(error) => report_notice(&ui, &format!("输入监听未接通：{error}"), true),
             }
-            if enabled {
-                let opened = open_input_monitor_probe();
-                let mut state = runtime.borrow_mut();
-                match opened {
-                    Ok(source) => {
-                        state.probe = Some(source);
-                        state.probe_error = None;
-                        report_notice(&ui, "输入监听：已开启（电平表常驻）", false);
-                    }
-                    Err(error) => {
-                        state.probe = None;
-                        state.probe_error = Some(error.clone());
-                        report_notice(&ui, &format!("输入监听未接通：{error}"), true);
-                    }
-                }
-            } else {
-                let mut state = runtime.borrow_mut();
-                state.probe = None;
-                state.probe_error = None;
-                state.level = 0.0;
-                report_notice(&ui, "输入监听：已关闭", false);
-            }
-            refresh_input_monitor_view(&ui, engine.as_ref());
         });
     }
     {
@@ -8134,7 +8248,7 @@ pub fn wire_audio_settings(
         sample_rates: Vec::new(),
         test_tone: None,
         input_test: None,
-        timer: slint::Timer::default(),
+        timer: crate::ui_scheduler::UiTimer::default(),
     }));
 
     // ------------------------------------------------------------ 打开 / 关闭
@@ -8476,12 +8590,12 @@ pub fn wire_audio_settings(
                         Ok(_) => {
                             refresh_audio_panel(&ui, &production, &state, &port);
                             let picked = rate.map_or_else(
-                                || format!("跟随工程（{project_rate_hz} Hz）"),
+                                || crate::trf!("跟随工程（{} Hz）", project_rate_hz),
                                 |rate| format!("{rate} Hz"),
                             );
                             report_notice(
                                 &ui,
-                                &format!("采样率已切换为 {picked}（已生效并保存）。"),
+                                &crate::trf!("采样率已切换为 {}（已生效并保存）。", picked),
                                 false,
                             );
                         }
@@ -8494,7 +8608,7 @@ pub fn wire_audio_settings(
                                 previous,
                                 &state.borrow().sample_rates,
                             ) as i32);
-                            let text = format!("切换采样率失败：{error}；已回退到原采样率");
+                            let text = crate::trf!("切换采样率失败：{}；已回退到原采样率", error);
                             ui.set_audio_device_status(text.clone().into());
                             ui.set_toast_message(text.into());
                             ui.set_toast_is_error(true);
@@ -8504,10 +8618,10 @@ pub fn wire_audio_settings(
                 }
                 None => {
                     let picked =
-                        rate.map_or_else(|| "跟随工程".to_owned(), |rate| format!("{rate} Hz"));
+                        rate.map_or_else(|| crate::tr!("跟随工程"), |rate| format!("{rate} Hz"));
                     report_notice(
                         &ui,
-                        &format!("采样率已保存为 {picked}（下次打开工程时生效）。"),
+                        &crate::trf!("采样率已保存为 {}（下次打开工程时生效）。", picked),
                         false,
                     );
                 }
@@ -12514,6 +12628,9 @@ struct DeviceWatch {
     /// 流其实已经不会出声了）。设备腿在跑时回调一定按块推进量子 ⇒ "量子不动"
     /// 是唯一不依赖后端自报的活性证据。
     stalled: u32,
+    /// 上一次报过的回调实时优先级状态行（T-FIX-2014087）：只在状态变化时打，
+    /// `Pending` 不占日志位；每次成功打开新流时清空，让新流重新报。
+    last_rt_priority: Option<String>,
 }
 
 /// 第 `failures` 次连续失败之后的重试间隔（T-FIX-225）：1 s → 2 s → 4 s … 封顶 30 s。
@@ -12819,6 +12936,8 @@ impl ProductionLoop {
         self.last_device_config = Some(config);
         self.device_watch.failures = 0;
         self.device_watch.next_attempt = None;
+        // 新流 ⇒ 新回调线程，首帧自检要重新上报（旧流的 Applied/Failed 不跨代沿用）。
+        self.device_watch.last_rt_priority = None;
         Ok(opening)
     }
 
@@ -12909,6 +13028,24 @@ impl ProductionLoop {
             } else if let Some(notice) = backend_errors_growth_notice(seen, current) {
                 self.device_watch.backend_errors_seen = current;
                 apply_device_watch_notice(ui, &self.engine, Some(&notice));
+            }
+        }
+        // T-FIX-2014087：回调首帧的实时优先级自检只在终态上报；Pending 不刷日志。
+        // 失败必须同时打机器行与结构化人话（⛔ 不把 EPERM 静默降级成"在播"）。
+        let rt_priority = self.engine.borrow().device_rt_priority();
+        if let Some(report) = rt_priority
+            && !matches!(
+                report.outcome,
+                yeban_engine::rt_priority::RtPriorityOutcome::Pending
+            )
+        {
+            let line = report.machine_line();
+            if self.device_watch.last_rt_priority.as_deref() != Some(line.as_str()) {
+                eprintln!("{line}");
+                if let Some(failure) = &report.failure {
+                    eprintln!("RT-PRIORITY detail: {failure}");
+                }
+                self.device_watch.last_rt_priority = Some(line);
             }
         }
         let config = some_or_return!(self.last_device_attempt.or(self.last_device_config));
@@ -14215,20 +14352,19 @@ fn wire_transport_with_wiring(
     let monitor_ui = slint::ComponentHandle::as_weak(ui);
     ui.on_toggle_input_monitor(move || {
         let ui = upgrade_ui!(monitor_ui);
-        let next = {
-            let host = monitor_engine.borrow();
-            !host.input_monitor_controls().enabled()
-        };
-        monitor_engine.borrow().set_input_monitor_enabled(next);
-        sync_input_monitor_view(&ui, &monitor_engine);
-        update_toast(
-            &ui,
-            if next {
-                "输入监听已开启：武装一条音频轨后即可听到输入（监听中）"
-            } else {
-                "输入监听已关闭"
-            },
-        );
+        // ⭐ T-FIX-2013907：⛔ 不再在这里单独翻引擎 + 镜面——那是第二写者：只亮灯
+        // 不开 probe（电平恒 "—"），且与常驻条运行态互写导致开/关抖动。交给同一个
+        // 写者，界面由同一份运行态回填。
+        match toggle_input_monitor(&ui, Some(&monitor_engine)) {
+            Ok(true) => {
+                update_toast(
+                    &ui,
+                    "输入监听已开启：武装一条音频轨后即可听到输入（监听中）",
+                );
+            }
+            Ok(false) => update_toast(&ui, "输入监听已关闭"),
+            Err(error) => update_toast(&ui, format!("输入监听未接通：{error}")),
+        }
     });
 
     // ⭐ **节拍器音量**（T-FIX-2005099）：与开关走**同一份** `TransportConfig` 提交
@@ -15030,6 +15166,14 @@ pub fn input_monitor_status_text(
 /// [`RecordControl::refresh_record_live_status`]）。
 /// 变化守卫：100 ms 轮询每跳都调这里，⛔ 不每跳都写属性（写属性会触发布局）。
 fn sync_input_monitor_view(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>) {
+    // ⭐ T-FIX-2013907：常驻条接线后（运行态存在）界面的唯一写者是
+    // [`refresh_input_monitor_view`]（从运行态 + 引擎读 device_lost / bus / armed 算）。
+    // 这里直接转给它：否则本条会与 toggle 各按自己的旧值回写 `input-monitor-enabled`
+    // 与状态文本，开关来回抖（WIN-20261206-002 抖动 A）。没有运行态时仍按引擎镜面兜底。
+    if input_monitor_runtime_wired() {
+        refresh_input_monitor_view(ui, Some(engine));
+        return;
+    }
     let host = engine.borrow();
     let enabled = host.input_monitor_controls().enabled();
     let status = input_monitor_status_text(host.input_monitor_status());
@@ -15063,7 +15207,7 @@ struct RecordControl {
     /// ⭐ T-FIX-748：进行中的预备拍会话（`None` ⇒ 不在预备拍里）。
     count_in_session: RefCell<Option<CountInSession>>,
     /// ⭐ T-FIX-748：预备拍边界轮询（25 ms；只在会话进行中启动）。
-    count_in_watch: slint::Timer,
+    count_in_watch: crate::ui_scheduler::UiTimer,
     /// ⭐ T-ISS-MX6IZQJT：**零预备拍**起录时由本组件启动的走带（`true` ⇒ 停录要还原）。
     /// 起录前就在播放 / 没有引擎端口 ⇒ `false`（⛔ 不动别人的走带状态）。
     record_transport: std::cell::Cell<bool>,
@@ -15088,7 +15232,7 @@ struct RecordControl {
     /// `poll_landing` 消费到 `try_take() == Some` 后才出队，⛔ 不在替换时 drop。
     pending_landing: std::cell::RefCell<std::collections::VecDeque<PendingLanding>>,
     /// ⭐ T-FIX-430：轮询 `pending_landing` 的 50 ms 定时器（只在有待落盘任务时启动）。
-    poll_timer: slint::Timer,
+    poll_timer: crate::ui_scheduler::UiTimer,
     /// ⭐ T-FIX-430：自身弱引用 —— 定时器回调需要在 `&self` 之外拿到 `Rc<RecordControl>`
     /// 才能调 [`Self::poll_landing`]；Weak 不增强引用计数，⛔ 不造成 self 循环引用。
     self_weak: std::cell::RefCell<std::rc::Weak<RecordControl>>,
@@ -15096,11 +15240,11 @@ struct RecordControl {
     /// [`Recorder::input_failure`](crate::record_wav::Recorder::input_failure)；
     /// 一旦工作线程判定“输入源连续 0 帧”，立刻走同一条 `stop_if_recording`
     /// （⛔ 不让用户手动按停止才发现录音已经断了）。
-    input_watchdog: std::cell::RefCell<Option<slint::Timer>>,
+    input_watchdog: std::cell::RefCell<Option<crate::ui_scheduler::UiTimer>>,
     /// ⭐ **T-FIX-1909**：100 ms live 状态轮询。录音中读
     /// [`Recorder::live_status`](crate::record_wav::Recorder::live_status)，
     /// 把预备拍剩余与缺口预警写进界面；⛔ 只读，不改变录音/停录路径。
-    live_timer: slint::Timer,
+    live_timer: crate::ui_scheduler::UiTimer,
     /// live 状态当前是否已经写进界面（空闲时不重复刷 7 个属性）。
     live_ui_active: std::cell::Cell<bool>,
 }
@@ -15921,10 +16065,39 @@ impl RecordControl {
                                     }
                                 }
                                 Err(error) => {
-                                    landing_report = Some(format!(
-                                        "录音已落盘但没有进工程：{error}。WAV：{}",
-                                        report.path.display()
-                                    ));
+                                    // ⭐ T-FIX-2013915：重叠拒绝要把目标轨名／tick 区间／
+                                    // 冲突个数与身份带进用户可见回执 —— 只在 stderr 有细节
+                                    // 等于用户看不到原因。轨名从活工程**借读**（⛔ 不 clone
+                                    // 工程）；取不到退回轨 id。
+                                    let overlap_label =
+                                        if let crate::record_landing::RecordLandingError::OverlappingPlacements {
+                                            track,
+                                            ..
+                                        } = &error
+                                        {
+                                            port.with_project(|project| {
+                                                project
+                                                    .tracks
+                                                    .get(track)
+                                                    .map(|track| track.name.clone())
+                                            })
+                                            .flatten()
+                                        } else {
+                                            None
+                                        };
+                                    landing_report = Some(
+                                        match error.overlap_user_detail(overlap_label.as_deref()) {
+                                            Some(detail) => format!(
+                                                "{}{detail}。WAV：{}",
+                                                crate::record_landing::OVERLAP_REPORT_PREFIX,
+                                                report.path.display()
+                                            ),
+                                            None => format!(
+                                                "录音已落盘但没有进工程：{error}。WAV：{}",
+                                                report.path.display()
+                                            ),
+                                        },
+                                    );
                                 }
                             }
                         }
@@ -16396,7 +16569,7 @@ fn install_record_control(
         engine,
         // ⭐ T-FIX-748：起录时才建会话；此前不在预备拍里。
         count_in_session: RefCell::new(None),
-        count_in_watch: slint::Timer::default(),
+        count_in_watch: crate::ui_scheduler::UiTimer::default(),
         // ⭐ T-ISS-MX6IZQJT：起录时才可能启动走带；此前没有。
         record_transport: std::cell::Cell::new(false),
         // ⭐ 起录成功时才解析目标轨（T-FIX-239）；此前没有。
@@ -16406,10 +16579,10 @@ fn install_record_control(
         track_arms: std::cell::RefCell::new(track_arms),
         // ⭐ T-FIX-430：待落盘槽 + 轮询定时器 + 自弱引用（下面立刻填 self_weak）。
         pending_landing: std::cell::RefCell::new(std::collections::VecDeque::new()),
-        poll_timer: slint::Timer::default(),
+        poll_timer: crate::ui_scheduler::UiTimer::default(),
         self_weak: std::cell::RefCell::new(std::rc::Weak::new()),
         input_watchdog: std::cell::RefCell::new(None),
-        live_timer: slint::Timer::default(),
+        live_timer: crate::ui_scheduler::UiTimer::default(),
         live_ui_active: std::cell::Cell::new(false),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
@@ -16422,7 +16595,7 @@ fn install_record_control(
     // ⭐ T-FIX-508：UI 线程上的 500 ms 输入看门狗。回调只持 `Weak`，不把
     // `RecordControl` 自己的引用计数抬成环；`Timer` 存在 `control` 字段里保活，
     // 控制端口随 `wire_transport` 的局部 Rc 活到本次装配结束。
-    let watchdog = slint::Timer::default();
+    let watchdog = crate::ui_scheduler::UiTimer::default();
     let weak_control = Rc::downgrade(&control);
     watchdog.start(
         slint::TimerMode::Repeated,
@@ -16524,6 +16697,20 @@ fn record_failure_human(reason: &str) -> String {
             请在编曲视图选中一条音频轨，或先 Arm 一条音频轨，\
             再按一次「录音」重录；刚录的文件仍在磁盘上，不会丢。"
             .to_owned();
+    }
+    // ⭐ T-FIX-2013915：重叠拒绝的**具体**细节（目标轨／tick 区间／冲突个数与身份）
+    // 由落点方写进独立前缀；这里把细节原样透传，⛔ 不再折叠成“没能放进这个工程”一句。
+    if let Some(rest) = reason.strip_prefix(crate::record_landing::OVERLAP_REPORT_PREFIX) {
+        let detail = rest
+            .split("。WAV：")
+            .next()
+            .unwrap_or(rest)
+            .trim_end_matches('。');
+        return format!(
+            "录音已经存成 WAV，但{detail}；为避免两条素材同时响，这次没能放进这个工程。\
+             请换一段空白时间，或先移开重叠片段，再按一次「录音」重录；\
+             文件仍在磁盘上，不会丢。"
+        );
     }
     // ⭐ T-FIX-2012265：目标轨该时段已有会发声的摆放
     //（RecordLandingError::OverlappingPlacements）。
@@ -16704,11 +16891,7 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
             ui.set_sidebar_category(clamped);
             // ⭐ 换分类**不**清空搜索串：那一句是用户敲的，⛔ 不是分类的一部分。
             // 于是新分类看到的是同一个串过滤后的那一份（口径 = [`inject_sidebar`]）。
-            inject_sidebar(
-                &ui,
-                &sidebar_category_at(&view.borrow(), clamped),
-                &ui.get_sidebar_search(),
-            );
+            inject_sidebar(&ui, &view.borrow(), &ui.get_sidebar_search());
         }
     });
     ui.on_select_sidebar_item({
@@ -16735,11 +16918,7 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
             let ui = upgrade_ui!(weak);
             // 用**回调带进来的那份字**过滤，⛔ 不读 `get_sidebar_search()`：那一刻那条
             // 两向绑定是否已经传播完没有上游保证，读到旧值 = 过滤器永远慢一个字。
-            inject_sidebar(
-                &ui,
-                &sidebar_category_at(&view.borrow(), ui.get_sidebar_category()),
-                &query,
-            );
+            inject_sidebar(&ui, &view.borrow(), &query);
         }
     });
 }
@@ -16777,8 +16956,9 @@ fn sidebar_last_index(content: &crate::bridge::SidebarCategoryContent) -> usize 
 /// 留在集合外的 `sidebar-item` 就是一次**幻影选中** —— 属性说选着第 5 行，画面第 5 行
 /// 不存在，`for` 里 `item_index == active-item` 永不成立 ⇒ 既没有高亮也读不到名字。
 /// 空集合 ⇒ 落回 0（没有行可选）。
-fn inject_sidebar(ui: &MainWindow, content: &crate::bridge::SidebarCategoryContent, query: &str) {
-    let shown = crate::bridge::filter_sidebar_content(content, query);
+fn inject_sidebar(ui: &MainWindow, view: &ViewState, query: &str) {
+    let content = sidebar_category_at(view, ui.get_sidebar_category());
+    let shown = crate::bridge::filter_sidebar_content(&content, query);
     write_strings_if_changed(ui.get_sidebar_items(), &shown.items, |model| {
         ui.set_sidebar_items(model)
     });
@@ -16789,6 +16969,43 @@ fn inject_sidebar(ui: &MainWindow, content: &crate::bridge::SidebarCategoryConte
         ui.get_sidebar_item()
             .clamp(0, sidebar_last_index(&shown) as i32)
     });
+    inject_browser_projection(ui, view, query);
+}
+
+/// 左栏**统一浏览器**的条目注入：唯一事实源 = [`crate::bridge::browser_projection`]，
+/// 它只展开 `sidebar_category_content` 的两个真实来源（库内乐器清单 / 工程素材池），
+/// ⛔ 不在 `.slint` 里留演示数据。条数与空态理由也来自同一份投影，界面不自己数。
+fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query: &str) {
+    let projection = crate::bridge::browser_projection(view, query);
+    let rows: Vec<BrowserItemData> = projection
+        .rows
+        .iter()
+        .map(|row| BrowserItemData {
+            name: row.name.as_str().into(),
+            desc: row.desc.as_str().into(),
+            tag: row.tag.as_str().into(),
+            format: row.format.as_str().into(),
+        })
+        .collect();
+    let current = ui.get_browser_items();
+    let unchanged = current.row_count() == rows.len()
+        && rows
+            .iter()
+            .enumerate()
+            .all(|(index, row)| current.row_data(index).as_ref() == Some(row));
+    if !unchanged {
+        ui.set_browser_items(ModelRc::new(VecModel::from(rows)));
+    }
+    ui.set_browser_count_all(projection.rows.len() as i32);
+    ui.set_browser_count_instrument(projection.counts[0] as i32);
+    ui.set_browser_count_effect(projection.counts[1] as i32);
+    ui.set_browser_count_sample(projection.counts[2] as i32);
+    ui.set_browser_count_preset(projection.counts[3] as i32);
+    ui.set_browser_empty_all(projection.empty_all.as_str().into());
+    ui.set_browser_empty_instrument(projection.empty_instrument.as_str().into());
+    ui.set_browser_empty_effect(projection.empty_effect.as_str().into());
+    ui.set_browser_empty_sample(projection.empty_sample.as_str().into());
+    ui.set_browser_empty_preset(projection.empty_preset.as_str().into());
 }
 
 // ⭐ **盲听键的三句逐字文案**（T-FIX-259；判据逐字引用，⛔ 不在调用点现拼）。
@@ -21344,20 +21561,12 @@ pub fn apply_pending_open_project(
         return false;
     };
     let mut ui_swapped = false;
-    // ⭐ T-FIX-1439：变速工程的实时限制必须在打开时响亮可见（⛔ 不静默按恒定
-    // BPM 播）。先于 `document.archive` 被移走取一份读数，成功后只写提示条
-    // （不动 `module-status` 那条结构化回执）。
-    let mut tempo_notice: Option<&'static str> = None;
     // T-FIX-2003921：旧版工程打开时，版本差异与已发生的自动迁移（`load_notes`）
     // 必须可见 —— 此前 `document.archive.load_notes` 在 `open_archive` 换手时被丢掉。
     let mut compatibility_notice: Option<String> = None;
     let (receipt, ok) = match outcome {
         OpenProjectLoadOutcome::Loaded(document) => {
             let label = path.display().to_string();
-            tempo_notice = crate::engine_host::tempo_map_realtime_notice(
-                &document.archive.project,
-                current_language(),
-            );
             compatibility_notice = crate::open::open_compatibility_notice(
                 &document.archive.project,
                 &document.archive.load_notes,
@@ -21430,14 +21639,7 @@ pub fn apply_pending_open_project(
     }
     apply_module_receipt(ui, &receipt, ok);
     module_trace("open-project", started, &receipt);
-    // ⭐ T-FIX-1439：变速工程的实时限制只写提示条（信息级），不动上面那条
-    // `open-project` 回执；这是"不得静默按恒定 BPM 播"的可见落点。
-    if ok && let Some(text) = tempo_notice {
-        ui.set_toast_message(text.into());
-        ui.set_toast_is_error(false);
-        ui.set_show_floating_toast(true);
-    }
-    // T-FIX-2003921：版本/迁移提示放在变速提示之后（同一级信息提示条），
+    // T-FIX-2003921：版本/迁移提示走同一级信息提示条，
     // ⛔ 不静默；内容由 `open::open_compatibility_notice` 唯一生成。
     if ok && let Some(text) = compatibility_notice {
         ui.set_toast_message(text.into());
@@ -24091,7 +24293,7 @@ fn wire_startup_chooser_with_scan(
             });
             // 100 ms 心跳：把后台结果搬进界面，搬完即停表。
             let weak = ui.as_weak();
-            let timer = Rc::new(slint::Timer::default());
+            let timer = Rc::new(crate::ui_scheduler::UiTimer::default());
             let timer_for_tick = Rc::clone(&timer);
             timer.start(
                 slint::TimerMode::Repeated,
@@ -24128,7 +24330,7 @@ fn wire_startup_chooser_with_scan(
         });
         // 100 ms 心跳：把后台结果搬进界面，搬完即停表。
         let weak = ui.as_weak();
-        let timer = Rc::new(slint::Timer::default());
+        let timer = Rc::new(crate::ui_scheduler::UiTimer::default());
         let timer_for_tick = Rc::clone(&timer);
         timer.start(
             slint::TimerMode::Repeated,
@@ -24993,7 +25195,7 @@ struct ActiveAudioImport {
     started_fingerprint: Option<String>,
     /// 拖入空态时成功后要顺手落一条片段；对话框导入为 `false`。
     place_after: bool,
-    timer: slint::Timer,
+    timer: crate::ui_scheduler::UiTimer,
 }
 
 /// 取消当前后台导入；`true` = 本来确实有一次在跑。
@@ -25266,7 +25468,7 @@ fn import_audio_path_with_placement(
         started,
         started_fingerprint,
         place_after,
-        timer: slint::Timer::default(),
+        timer: crate::ui_scheduler::UiTimer::default(),
     }));
     let tick_weak = ui.as_weak();
     let tick_state = Rc::downgrade(&state);
@@ -27566,34 +27768,43 @@ pub fn wav_progress_elapsed_message(lang: crate::cli::Language) -> &'static str 
 /// 渲染 25–30 秒期间，每 2 秒经事件循环把 `module-status-text` 刷新成
 /// 「正在导出 WAV…（已进行 N 秒）· 目标」，让用户看得出导出仍在推进；只改
 /// 人话行，⛔ 不碰 `module-status` 结构化回执（保持 start 的 in-progress），
-/// 也不碰终局写点。渲染结束由调用方 `stop.store(true)` 后 `join` 收尾，
+/// 也不碰终局写点。渲染结束由调用方 `stop()` 后 `join` 收尾，
 /// 保证终局人话行不被 ticker 覆盖。窗口升级失败（无事件循环代理）时静默退出，
 /// ⛔ 不影响导出本身。
 fn spawn_wav_progress_ticker(
     weak: slint::Weak<MainWindow>,
     target: std::path::PathBuf,
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    stop: std::sync::Arc<ProgressStop>,
     progress: std::sync::Arc<crate::export_wav::WavRenderProgress>,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        // ⭐ T-FIX-2005386：取消/终局必须**即时**收手，⛔ 不能让一次 2s 的 sleep
-        // 把 worker 的 `stop + join` 再拖满 2s（用户点「取消导出并关闭」后仍看到
-        // 「导出中」，误以为后台渲染没停）。这里用 50ms 粒度等 stop，只有累计
-        // 满 2s 才刷一次「已进行 N 秒」人话行 ⇒ 进度文案节奏不变、取消延迟 ≤50ms。
-        let poll = std::time::Duration::from_millis(50);
+        // L-09：渲染线程完成时用 Condvar 唤醒本线程，而不是每 50 ms 轮询一次
+        // AtomicBool。取消/终局仍然即时收手（`ProgressStop::stop` 立即 notify），
+        // 后台等待不再产生固定 20 Hz 的唤醒。
         let tick = std::time::Duration::from_secs(2);
         let mut elapsed = 0u64;
-        let mut waited = std::time::Duration::ZERO;
-        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(poll);
-            if stop.load(std::sync::atomic::Ordering::SeqCst) {
+        let mut last_report = std::time::Instant::now();
+        loop {
+            let guard = stop
+                .stopped
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard {
                 break;
             }
-            waited += poll;
-            if waited < tick {
+            let remaining = tick.saturating_sub(last_report.elapsed());
+            let (guard, _) = stop
+                .wake
+                .wait_timeout(guard, remaining.max(std::time::Duration::from_millis(1)))
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard {
+                break;
+            }
+            drop(guard);
+            if last_report.elapsed() < tick {
                 continue;
             }
-            waited -= tick;
+            last_report = std::time::Instant::now();
             elapsed += 2;
             let target = target.clone();
             let lang = current_language();
@@ -27615,10 +27826,29 @@ fn spawn_wav_progress_ticker(
                 })
                 .is_err()
             {
+                // 窗口已关：不再需要进度回写，但渲染本身继续由调用方 join 收尾。
                 break;
             }
         }
     })
+}
+
+/// L-09：WAV 进度 ticker 的停止/唤醒状态（Mutex + Condvar，替代 50 ms 轮询）。
+#[derive(Default)]
+struct ProgressStop {
+    stopped: std::sync::Mutex<bool>,
+    wake: std::sync::Condvar,
+}
+
+impl ProgressStop {
+    fn stop(&self) {
+        let mut stopped = self
+            .stopped
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *stopped = true;
+        self.wake.notify_all();
+    }
 }
 
 /// 导出 WAV 正在进行中时的重复点击文案（九语闭集）。
@@ -33534,12 +33764,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return fail(&ui, format!("提交被拒：{refusal}"));
             }
             refresh(&ui, Some(port), &generation);
-            let mut message = format!("已应用「{}」到 {track_id}", preset.name);
+            let mut message = crate::trf!("已应用「{}」到 {}", preset.name, track_id);
             if !sends_skipped.is_empty() {
-                message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
+                message.push_str(&crate::trf!("；跳过发送：{}", sends_skipped.join(", ")));
             }
             if macros_skipped > 0 {
-                message.push_str(&format!("；跳过宏：{macros_skipped} 个"));
+                message.push_str(&crate::trf!("；跳过宏：{} 个", macros_skipped));
             }
             succeed(&ui, &message);
         });
@@ -36844,9 +37074,11 @@ pub fn wire_module_actions_with_shared(
             } else {
                 crate::export_wav::ExportContainer::Wav
             };
-            // 只有**范围导出**（循环 / 选中片段）才把预检自动限制器打开；
-            // 全曲导出保持既有 GUI 语义（现有 `gui_export_clipping` 的干净/削波臂不动）。
-            let auto_limiter_if_hot = range.mode != ExportRangeMode::Full;
+            // T-FIX-2012398：全曲与范围同口径 —— 预检超峰时自动保护，除非用户
+            // **显式**关掉限制器（`limiter-explicit-off`）。默认的 `limiter=false`
+            // 未动过，不等于用户拒绝自动保护。
+            let limiter_explicit_off = ui.get_export_wav_limiter_explicit_off();
+            let auto_limiter_if_hot = !limiter_explicit_off;
             // T-FIX-2005421：目标已存在 ⇒ 先弹覆盖确认层，⛔ 不直接渲染、
             // ⛔ 不静默拒绝、⛔ 不等渲染完再拒。确认层点「覆盖并导出」后重进
             // 这里：确认过的目标走 `Replace`（原子覆盖）；其余已存在目标仍
@@ -36929,7 +37161,7 @@ pub fn wire_module_actions_with_shared(
                 // ⭐ T-FIX-2004932：渲染期省时进度 ticker（重做 T-FIX-2003132 的 WAV 一半）——
                 // 此前 25–30 秒渲染全程只有 spawn 前一条 start marker（T-FIX-2002377 缺口）。
                 // 每 2 秒刷新一次人话行带已耗时；只改人话行，不碰结构化回执与终局写点。
-                let progress_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let progress_stop = std::sync::Arc::new(ProgressStop::default());
                 let progress_ticker = spawn_wav_progress_ticker(
                     weak2.clone(),
                     target.clone(),
@@ -36955,7 +37187,7 @@ pub fn wire_module_actions_with_shared(
                         Some(wav_progress.as_ref()),
                     );
                 // 渲染结束先停 ticker 并 join，保证终局人话行不被后续 tick 覆盖。
-                progress_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                progress_stop.stop();
                 let _ = progress_ticker.join();
                 let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
                     .tracks
@@ -37055,6 +37287,18 @@ pub fn wire_module_actions_with_shared(
                                         .loudness_range_lu
                                         .map_or_else(|| "null".to_owned(), |v| format!("{v:.2}"))
                                 ),
+                                // T-FIX-2012398：全曲也报预检峰值与自动保护是否生效。
+                                format!(
+                                    "preflight_peak_dbfs={}",
+                                    preflight_true_peak_dbfs.map_or_else(
+                                        || "null".to_owned(),
+                                        |value| format!("{value:.6}")
+                                    )
+                                ),
+                                format!(
+                                    "auto_limiter_on={}",
+                                    if auto_limiter_engaged { "on" } else { "off" }
+                                ),
                             ];
                             // ⭐ `T-FIX-1138`：范围字段只在非全曲时追加 ⇒ 全曲回执
                             // 逐字保持旧形。`range_seconds` 报实际产物长度。
@@ -37068,17 +37312,6 @@ pub fn wire_module_actions_with_shared(
                                     format!(
                                         "range_seconds={:.3}",
                                         report.frames as f64 / f64::from(report.sample_rate)
-                                    ),
-                                    format!(
-                                        "preflight_peak_dbfs={}",
-                                        preflight_true_peak_dbfs.map_or_else(
-                                            || "null".to_owned(),
-                                            |value| format!("{value:.6}")
-                                        )
-                                    ),
-                                    format!(
-                                        "auto_limiter_on={}",
-                                        if auto_limiter_engaged { "on" } else { "off" }
                                     ),
                                 ]);
                             }
@@ -39714,6 +39947,11 @@ fn apply_action(
         // 写的就是鼠标点标签导轨 / 屏读器动作写的同一个 `console-tab` 属性，
         // 不碰 `Op`、不进撤销栈、不进 `.yeban`。
         Action::SelectConsoleTab { index } => {
+            // ⭐ T-FIX-2013973（审计 582 B-01）：页签**直达**不是"只换标签"。
+            // F7/F8/F9 与屏读器/鼠标点导轨同解：先把下琴台展开，再落页签。
+            // 修前只写 `console_tab` ⇒ 收起态按 F7 看不到任何变化（任务单原文）。
+            // 与 `ToggleMixer` 的"打开下琴台并落到页签"同一条落点，⛔ 不新造状态。
+            ui.set_show_lower_dock(true);
             ui.set_console_tab(i32::from(index));
             true
         }
@@ -41112,31 +41350,18 @@ fn undo_tree_projection(
 /// | `undo-node-selected`（点一个版本节点） | `UiAction::UndoMany` / `RedoMany` | **会**（回到那一版） |
 /// | `revert-to-last-commit`（走带区 ↻） | `UiAction::Undo` | **会**（同上 —— 每次提交恰好一条 `Op::Batch` ⇒ 一步撤销 = 回退一个 Commit） |
 ///
-/// 把 [`UndoPort`] 的最近一次诊断包导出结果落到**用户看得见的提示条**。
+/// 把 [`UndoPort`] 的诊断包导出终态回执落到**用户看得见的提示条**（LAT-U16）。
 ///
 /// 这是 T-FIX-1929 的可见性闸门：`ExportDiagnostics` 原来只 `eprintln!`，桌面启动的用户
 /// 看不到终端，于是“静默写到临时目录”就是实际体验。现在成功与失败都走 `report_notice`
 /// （浮动提示条 ＋ `module-status` 同一串字节）。
-fn show_diagnostics_export(
-    weak: &slint::Weak<MainWindow>,
-    port: &Rc<UndoPort>,
-    outcome: &ActionOutcome,
-) {
-    let Some(export) = port.last_diagnostics_export() else {
-        if let Some(ui) = weak.upgrade() {
-            report_notice(
-                &ui,
-                "诊断包导出没有产生任何回执（未写出文件）；请重试，仍失败则上报。",
-                true,
-            );
-        }
-        return;
-    };
-    if let Some(ui) = weak.upgrade() {
-        // 成功/失败都由导出器自己给出完整句子；这里不再编第二套文案。
-        report_notice(&ui, &export.detail, !export.ok);
-    }
-    let _ = outcome;
+///
+/// 在事件循环里跑（端口的接收器经 `upgrade_in_event_loop` 送到这里）；投递失败时
+/// （没有事件循环的环境）回执仍在端口的槽里，判据读槽断言，工作线程再把同一串
+/// 字节打到 stderr —— ⛔ 不静默。
+fn show_diagnostics_export_receipt(ui: &MainWindow, export: &DiagnosticsExport) {
+    // 成功/失败都由导出器自己给出完整句子；这里不再编第二套文案。
+    report_notice(ui, &export.detail, !export.ok);
 }
 
 /// 每次动作之后：
@@ -41170,22 +41395,44 @@ pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
         });
     }
     {
+        // LAT-U16：诊断包导出在工作线程上完成；把终态回执的接收器装到端口上，
+        // 工作线程完成时经事件循环把它写进这个窗口（见 `show_diagnostics_export_receipt`）。
+        let weak = slint::ComponentHandle::as_weak(ui);
+        port.set_diagnostics_export_sink(Some(DiagnosticsExportSink::new(std::sync::Arc::new(
+            move |export| {
+                if let Err(error) = weak.upgrade_in_event_loop(move |ui| {
+                    show_diagnostics_export_receipt(&ui, &export);
+                }) {
+                    eprintln!(
+                        "[yeban-app] 诊断包导出回执无法送到 UI 线程（{error}）；回执仍在端口的槽里"
+                    );
+                }
+            },
+        ))));
+    }
+    {
         let port_default = Rc::clone(port);
         let weak_default = slint::ComponentHandle::as_weak(ui);
         ui.on_export_diagnostics(move || {
             // [D56] 与 MCP 工具**同一个**实现（判据 4）；不改工程状态。
-            let outcome = port_default.perform(UiAction::ExportDiagnostics {
+            // LAT-U16：`perform` 只克隆快照、派生工作线程就返回；这里只报"进行中"，
+            // 终态回执由接收器经事件循环送回（⛔ 不在这儿同步读槽 —— 那会读到上一次导出的回执）。
+            let _outcome = port_default.perform(UiAction::ExportDiagnostics {
                 include_project: false,
             });
-            show_diagnostics_export(&weak_default, &port_default, &outcome);
+            if let Some(ui) = weak_default.upgrade() {
+                report_notice(&ui, "正在导出诊断包…", false);
+            }
         });
         let port_with_project = Rc::clone(port);
         let weak_with_project = slint::ComponentHandle::as_weak(ui);
         ui.on_export_diagnostics_include_project(move || {
-            let outcome = port_with_project.perform(UiAction::ExportDiagnostics {
+            let _outcome = port_with_project.perform(UiAction::ExportDiagnostics {
                 include_project: true,
             });
-            show_diagnostics_export(&weak_with_project, &port_with_project, &outcome);
+            if let Some(ui) = weak_with_project.upgrade() {
+                report_notice(&ui, "正在导出诊断包…", false);
+            }
         });
     }
     {
@@ -59378,6 +59625,9 @@ pub fn wire_aether_actions(
         let w = weak.clone();
         let port = Rc::clone(&port);
         move |id: i32, inst: SharedString, label: SharedString| {
+            // L-09：音色切换（应用预置）路径；覆盖从点击到状态/Toast 写完的整段响应。
+            let _input_latency =
+                crate::ui_latency::InputResponseGuard::start("track-instrument-apply");
             let ui = try_upgrade_ui!(w);
             let before = port.revision_key();
             ui.invoke_track_instrument_change(id, inst.clone());

@@ -1,9 +1,9 @@
 {
   "ai_drawer_key_ui.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 1,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "arrangement_grid_density.rs": {
     "class": "shell_only",
@@ -13,9 +13,9 @@
   },
   "arrangement_section_seek.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 5,
-    "shell_tests": 2
+    "shell_tests": 1
   },
   "arrangement_snap.rs": {
     "class": "shell_only",
@@ -33,19 +33,25 @@
     "class": "mixed_runtime_and_shell",
     "markers": 4,
     "runtime_signals": 4,
-    "shell_tests": 4
+    "shell_tests": 0
   },
   "asset_pool_panel.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 4,
+    "markers": 0,
     "runtime_signals": 5,
-    "shell_tests": 4
+    "shell_tests": 0
   },
   "automation_recording_and_controls.rs": {
     "class": "shell_only",
-    "markers": 4,
+    "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 4
+    "shell_tests": 0
+  },
+  "autosave_target_follows_project.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
   },
   "clip_drag.rs": {
     "class": "mixed_runtime_and_shell",
@@ -85,9 +91,9 @@
   },
   "console_tab_keys.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 1,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "count_in_toggle_cycle.rs": {
     "class": "shell_only",
@@ -121,15 +127,15 @@
   },
   "d_ui_27_status_bar_tip_promises_are_bound.rs": {
     "class": "shell_only",
-    "markers": 8,
+    "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 8
+    "shell_tests": 0
   },
   "d_ui_28_export_length_seeds_from_audible_end.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 3,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "d_ui_29_metronome_writes_the_document.rs": {
     "class": "mixed_runtime_and_shell",
@@ -157,9 +163,9 @@
   },
   "d_ui_3_chord_injection.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 3,
+    "markers": 0,
     "runtime_signals": 7,
-    "shell_tests": 3
+    "shell_tests": 0
   },
   "d_ui_8_serve_save_gesture.rs": {
     "class": "mixed_runtime_and_shell",
@@ -213,7 +219,7 @@
     "class": "shell_only",
     "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "engine_error_banner.rs": {
     "class": "mixed_runtime_and_shell",
@@ -223,9 +229,9 @@
   },
   "export_midi_ui.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 5,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "export_wav_browse.rs": {
     "class": "mixed_runtime_and_shell",
@@ -235,15 +241,15 @@
   },
   "fabricated_state_honesty.rs": {
     "class": "shell_only",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "file_picker_dialogs.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 7,
+    "markers": 0,
     "runtime_signals": 14,
-    "shell_tests": 7
+    "shell_tests": 0
   },
   "floating_tooltip.rs": {
     "class": "mixed_runtime_and_shell",
@@ -253,15 +259,15 @@
   },
   "fps_gpu_path.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 1,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "gui_clipping_warning.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 6,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "gui_export_asset_pool.rs": {
     "class": "mixed_runtime_and_shell",
@@ -271,15 +277,15 @@
   },
   "gui_export_limiter.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 4,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "gui_save_writes_live_session.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 3,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "help_save_failure_visible.rs": {
     "class": "mixed_runtime_and_shell",
@@ -301,9 +307,9 @@
   },
   "in_process_mcp_lock.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 5,
+    "markers": 0,
     "runtime_signals": 2,
-    "shell_tests": 5
+    "shell_tests": 0
   },
   "instrument_probe_async.rs": {
     "class": "mixed_runtime_and_shell",
@@ -313,9 +319,9 @@
   },
   "live_ui_mcp.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 62,
+    "markers": 55,
     "runtime_signals": 38,
-    "shell_tests": 62
+    "shell_tests": 55
   },
   "master_device_param_ui.rs": {
     "class": "mixed_runtime_and_shell",
@@ -337,21 +343,21 @@
   },
   "master_mute_solo.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 3,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "mcp_scene_launch.rs": {
     "class": "shell_only",
-    "markers": 5,
+    "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 5
+    "shell_tests": 0
   },
   "mixer_horizontal_scroll.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 5,
+    "markers": 0,
     "runtime_signals": 4,
-    "shell_tests": 5
+    "shell_tests": 0
   },
   "mixer_keyboard_nudge.rs": {
     "class": "mixed_runtime_and_shell",
@@ -367,9 +373,9 @@
   },
   "mixer_toggle_labels.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 3,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "modal_guard_keytable.rs": {
     "class": "mixed_runtime_and_shell",
@@ -381,13 +387,13 @@
     "class": "mixed_runtime_and_shell",
     "markers": 0,
     "runtime_signals": 10,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "new_project_registration.rs": {
     "class": "shell_only",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "new_project_ui.rs": {
     "class": "mixed_runtime_and_shell",
@@ -415,15 +421,15 @@
   },
   "pane_no_overlap.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 17,
+    "markers": 0,
     "runtime_signals": 7,
-    "shell_tests": 17
+    "shell_tests": 1
   },
   "perf_draw_budget.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 3,
+    "markers": 0,
     "runtime_signals": 2,
-    "shell_tests": 3
+    "shell_tests": 1
   },
   "piano_roll_drag_scroll.rs": {
     "class": "mixed_runtime_and_shell",
@@ -453,13 +459,13 @@
     "class": "shell_only",
     "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "production_meter_leg.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 5,
+    "markers": 0,
     "runtime_signals": 3,
-    "shell_tests": 5
+    "shell_tests": 0
   },
   "production_reprojection.rs": {
     "class": "shell_only",
@@ -469,9 +475,9 @@
   },
   "production_save_ui.rs": {
     "class": "shell_only",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "project_templates.rs": {
     "class": "mixed_runtime_and_shell",
@@ -499,9 +505,9 @@
   },
   "record_lands_in_pools.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 5,
+    "markers": 0,
     "runtime_signals": 7,
-    "shell_tests": 5
+    "shell_tests": 0
   },
   "revert_button.rs": {
     "class": "mixed_runtime_and_shell",
@@ -559,15 +565,15 @@
   },
   "sample_library.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 9,
+    "markers": 0,
     "runtime_signals": 1,
-    "shell_tests": 9
+    "shell_tests": 0
   },
   "scene_color_swatch.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 5,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "section_color_swatch.rs": {
     "class": "mixed_runtime_and_shell",
@@ -589,9 +595,9 @@
   },
   "sfz_ui_selector.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 4,
+    "markers": 0,
     "runtime_signals": 11,
-    "shell_tests": 4
+    "shell_tests": 1
   },
   "sidebar_category.rs": {
     "class": "shell_only",
@@ -625,9 +631,9 @@
   },
   "song_overview_panel.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 27,
+    "markers": 0,
     "runtime_signals": 29,
-    "shell_tests": 27
+    "shell_tests": 1
   },
   "splitter_drag.rs": {
     "class": "mixed_runtime_and_shell",
@@ -657,13 +663,13 @@
     "class": "shell_only",
     "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 5
+    "shell_tests": 4
   },
   "theme_selection.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 13,
+    "markers": 0,
     "runtime_signals": 1,
-    "shell_tests": 13
+    "shell_tests": 0
   },
   "tool_matrix_wiring.rs": {
     "class": "shell_only",
@@ -715,9 +721,9 @@
   },
   "transport_timecode_tick.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 0,
     "runtime_signals": 3,
-    "shell_tests": 2
+    "shell_tests": 0
   },
   "ui_adr0057a_test_session.rs": {
     "class": "mixed_runtime_and_shell",
@@ -733,15 +739,15 @@
   },
   "ui_module_actions.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 2,
+    "markers": 1,
     "runtime_signals": 3,
-    "shell_tests": 2
+    "shell_tests": 1
   },
   "ui_module_actions_async.rs": {
     "class": "shell_only",
-    "markers": 1,
+    "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "ui_module_actions_no_port.rs": {
     "class": "mixed_runtime_and_shell",
@@ -763,9 +769,9 @@
   },
   "undo_tree_honesty.rs": {
     "class": "mixed_runtime_and_shell",
-    "markers": 3,
+    "markers": 0,
     "runtime_signals": 1,
-    "shell_tests": 4
+    "shell_tests": 0
   },
   "undo_tree_navigation.rs": {
     "class": "mixed_runtime_and_shell",
@@ -777,7 +783,7 @@
     "class": "shell_only",
     "markers": 0,
     "runtime_signals": 0,
-    "shell_tests": 1
+    "shell_tests": 0
   },
   "window_layout_state.rs": {
     "class": "mixed_runtime_and_shell",

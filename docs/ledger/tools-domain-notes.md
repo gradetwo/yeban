@@ -390,7 +390,7 @@ python3 scripts/gates/validate_schemas.py --samples-dir target/schema-samples   
 | `MCP-TOOL-EXT-OTCP-JOB` | `yeban_correct_pitch_job` | **真做** | 读任务收据（运行中 / 成功 / 失败 / 取消四态）；成功任务经提案交付：默认只出提案（工程一位不变，`pendingMerge: true`）；`autoMerge: true` 当场合并（`Op::SetAsset` + `Op::SetClipAsset` 同一批次模拟后建提案再合并；片段资产换新、旧资产索引保留）；重复轮询不重复建提案（收据记 `delivered_proposal_id`，上一轮收据补记失败时按标题找回补记）；失败任务把 §6.2 结构化错误（`block` + `note_gap` + 自测记录）原样带回，**不写任何资产** | 交付要求活跃工程在场（无工程时只回 `delivery.pending`，等工程打开再轮询）；MCP 进程死亡会带走工作线程（子进程 pid 记在收据里，事后可手工回收；见 ADR-0070） |
 | `MCP-TOOL-EXT-OTCP-NOTES` | `yeban_correct_pitch_notes` | **半做** | 读收据里的检测音符表（片段寻址走片段→任务索引，内容寻址扫任务目录；无收据 ⇒ `otcpNotesUnavailable`）；返回 `contentId` / `tuningHz` / `totalCount` / 全量音符（`detectedMidi` / `targetMidi` / `offsetCents` / `corrected` / 参数） | **不派生服务端、不做实时检测**：音符只在一次校正任务之后才存在；从未跑过任务的片段查不到音符表（这是 v1 的有意限制，见 ADR-0070） |
 
-**本节的判据**：`crates/yeban-mcp/tests/otcp_tools.rs`（10 组：坏实参 / dryRun 预览 / 二进制未配置 /
+**本节的判据**：`crates/yeban-mcp/tests/otcp_tools.rs`（11 组：坏实参 / dryRun 预览 / 二进制未配置 /
 立体声拒绝 / 双重校正拒绝 / 未知任务 / 无音符表 / 提案交付 / autoMerge 当场合并 / 收据音符表 /
 19 个 reason → Fault 映射）；`crates/yeban-otcp/tests/mock_server.rs`（9 组，mock 服务端）；
 `crates/yeban-otcp/tests/real_binary.rs`（13 组 `#[ignore]`，T1–T13，需真二进制，

@@ -49,8 +49,18 @@ fn last_index() -> i32 {
         .expect("风格数可表达")
 }
 
+/// T-FIX-2012395：强制渲染一帧。选中行触发的 `changed style-index` 会改写
+/// ScrollView 的 `content-y`，但 Slint 的布局/无障碍树只在渲染帧更新；
+/// 不渲染就重抓树，读到的是滚动前的旧几何，末行永远“不在树里”。
+/// 用窗口 capture 触发一次软件渲染（不做 PNG 编码），丢弃图像即可。
+fn render_frame(port: &LivePort<MainWindow>) {
+    let _ = port.window().capture().expect("render frame");
+}
+
 /// 选中行后，它的包围盒必须完整落在 `drum-gen-panel` 的包围盒内。
 fn assert_row_visible(port: &mut LivePort<MainWindow>, index: i32) {
+    // 先渲染一帧，让选中触发的滚动真正落到布局/无障碍树里再重抓。
+    render_frame(port);
     port.refresh_tree(None).expect("树可重抓");
     let panel = port
         .tree()
@@ -153,8 +163,13 @@ fn keyboard_down_reaches_last_style_and_keeps_it_visible() {
 #[test]
 fn accessible_action_still_reaches_last_style() {
     let mut port = open(Size::new(1600, 948));
-    port.ui().invoke_drum_gen_style_picked(0);
-    let id = format!("drum-gen-style-{}", last_index());
+    let last = last_index();
+    // T-FIX-2012395：ScrollView 只把可见行暴露进无障碍树；先选中末行把它滚入
+    // 可见区并渲染一帧，再取无障碍节点调用默认动作（未滚动时末行不在树里，
+    // 不是无障碍回归，而是滚动未生效的旧树）。
+    port.ui().invoke_drum_gen_style_picked(last);
+    render_frame(&port);
+    let id = format!("drum-gen-style-{last}");
     let handle = yeban_ui_test_port::inspect::find_by_accessible_id(port.ui(), &id)
         .unwrap_or_else(|| panic!("最后一行必须有可寻址的无障碍节点: {id}"));
     handle.invoke_accessible_default_action();

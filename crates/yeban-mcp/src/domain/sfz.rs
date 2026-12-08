@@ -8234,8 +8234,26 @@ mod tests {
                 "unexpected verdict for {bad}: {error:?}"
             );
         }
+        // ⭐ T-FIX-2012702：`resolve_sample_under_roots` 先 canonicalize `base`/`root`
+        // 再拼接，返回**规范化真路径**：macOS 的 `/var` 是 `/private/var` 的符号链接，
+        // Windows 的 `canonicalize` 还带 `\\?\` 前缀并把 `temp_dir()` 里的 `ADMINI~1`
+        // 还原成长文件名。判据必须按**同一规范化口径**构造期望值（sibling 判据
+        // `yeban-app::sfz_load::a_backslash_in_a_sample_path_is_a_separator` 同样先
+        // canonicalize 夹具目录），⛔ 不许退化成只比后缀 —— 规范化前缀就是
+        // containment 的承重部分。
+        let root_canon = root.canonicalize().expect("规范化根目录");
         let normal = resolve_sample_path(&sfz, "sub\\x.wav").expect("relative path");
-        assert_eq!(normal, root.join("sub/x.wav"));
+        assert_eq!(normal, root_canon.join("sub/x.wav"));
+        assert!(
+            normal.starts_with(&root_canon),
+            "根内相对路径必须规范化落在根内: {}",
+            normal.display()
+        );
+        // 已存在的样本走 canonicalize 全路径分支（macOS 上同样只能落在 `/private/var/…`）。
+        std::fs::create_dir_all(root.join("present")).expect("样本子目录");
+        std::fs::write(root.join("present").join("y.wav"), b"RIFF").expect("根内样本");
+        let existing = resolve_sample_path(&sfz, "present/y.wav").expect("根内已存在样本");
+        assert_eq!(existing, root_canon.join("present/y.wav"));
 
         #[cfg(unix)]
         {

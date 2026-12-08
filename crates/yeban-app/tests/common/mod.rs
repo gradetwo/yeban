@@ -56,7 +56,7 @@ use yeban_app::file_picker::{FilePicker, PickerRequest};
 #[must_use]
 pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) -> String {
     format!(
-        "module:action=export-wav:outcome=ok:path={}:frames={}:sample_rate={}:channels={}:bits={}:bytes={}:source={}:digest={}:overwritten={}:audio_clips_rendered={}:audio_clips_skipped={}:limiter={}:limiter_reductions={}:true_peak_dbfs={}:headroom_db={}:integrated_lufs={}:loudness_range_lu={}",
+        "module:action=export-wav:outcome=ok:path={}:frames={}:sample_rate={}:channels={}:bits={}:bytes={}:source={}:digest={}:container={}:adm_chunks={}:adm_note={}:overwritten={}:audio_clips_rendered={}:audio_clips_skipped={}:limiter={}:limiter_reductions={}:true_peak_dbtp={}:headroom_db={}:integrated_lufs={}:loudness_range_lu={}:preflight_peak_dbfs={}:auto_limiter_on=off",
         path.display(),
         report.frames,
         report.sample_rate,
@@ -65,6 +65,17 @@ pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) 
         report.bytes,
         report.source,
         report.digest,
+        report.container,
+        if report.adm_chunks.is_empty() {
+            "none".to_owned()
+        } else {
+            report.adm_chunks.join(",")
+        },
+        if report.adm_chunks.is_empty() {
+            "not-written"
+        } else {
+            "written"
+        },
         report.overwritten,
         report.audio_clips_rendered,
         report.audio_clips_skipped.len(),
@@ -82,6 +93,9 @@ pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) 
         report
             .loudness_range_lu
             .map_or_else(|| "null".to_owned(), |v| format!("{v:.2}")),
+        report
+            .true_peak_dbtp
+            .map_or_else(|| "null".to_owned(), |v| format!("{v:.6}")),
     )
 }
 

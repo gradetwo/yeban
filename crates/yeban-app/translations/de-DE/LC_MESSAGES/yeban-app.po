@@ -4320,3 +4320,66 @@ msgstr "Löschen der eigenen Vorlage bestätigen"
 
 msgid "删除用户模板"
 msgstr "Eigene Vorlage löschen"
+
+# --- host.rs: preset apply success message (T-FIX-2010414) ---
+msgid "已应用「{}」到 {}"
+msgstr "„{}“ auf {} angewendet"
+
+msgid "；跳过发送：{}"
+msgstr "Sends übersprungen: {}"
+
+msgid "；跳过宏：{} 个"
+msgstr "Makros übersprungen: {}"
+
+# --- host.rs: audio panel runtime text (T-FIX-2012711) ---
+
+msgid "系统默认"
+msgstr "Systemstandard"
+
+msgid "音频输出未接线（控制面驱动：编辑与导出照常，播放无声）"
+msgstr "Audioausgang nicht verbunden (nur Steuerungsebene: Bearbeiten und Export funktionieren, Wiedergabe stumm)"
+
+msgid "当前输出：{} · {} Hz · {} 声道 · 缓冲 {}"
+msgstr "Aktueller Ausgang: {} · {} Hz · {} Kanäle · Puffer {}"
+
+msgid "（约 {} ms，名义值）"
+msgstr " (ca. {} ms, Nominalwert)"
+
+msgid " · 工程 {} Hz 实时转换中"
+msgstr " · Projekt {} Hz in Echtzeit umgewandelt"
+
+msgid "{}（未连接）"
+msgstr "{} (nicht verbunden)"
+
+msgid "音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）"
+msgstr "Audiogerät erneut verbunden; ob der Ton zurückkehrt, hängt vom Endpunktstatus ab (Bearbeiten und Export sind nicht betroffen)"
+
+msgid "音频设备重连失败，已按退避重试（编辑与导出不受影响）"
+msgstr "Erneutes Verbinden des Audiogeräts fehlgeschlagen; neuer Versuch mit Backoff (Bearbeiten und Export sind nicht betroffen)"
+
+msgid "音频设备已断开，正在自动重连…"
+msgstr "Audiogerät getrennt; automatisches Wiederverbinden…"
+
+msgid "系统默认音频设备已变化，正在切换输出…"
+msgstr "Das systemweite Standard-Audiogerät hat sich geändert; Ausgang wird umgeschaltet…"
+
+msgid "音频输出连接失效，正在自动恢复…"
+msgstr "Audioausgangsverbindung verloren; automatische Wiederherstellung…"
+
+msgid "采样率已切换为 {}（已生效并保存）。"
+msgstr "Abtastrate auf {} geändert (angewendet und gespeichert)."
+
+msgid "采样率已保存为 {}（下次打开工程时生效）。"
+msgstr "Abtastrate als {} gespeichert (wirkt beim nächsten Öffnen des Projekts)."
+
+msgid "切换采样率失败：{}；已回退到原采样率"
+msgstr "Abtastrate konnte nicht geändert werden: {}; ursprüngliche Rate wiederhergestellt"
+
+msgid "跟随工程"
+msgstr "Projekt folgen"
+
+msgid "工程 {} · 设备 {}"
+msgstr "Projekt {} · Gerät {}"
+
+msgid "未接线"
+msgstr "Nicht verbunden"

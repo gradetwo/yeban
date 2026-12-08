@@ -28,10 +28,10 @@
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认 24 位。
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
-  \item \textbf{ADM 数据目录}：留空 = 导出普通 WAV；填写目录 = 导出 BW64，并读该目录下的 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件（文件名即块名）。
+  \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀选择有损编码：除 WAV 外还支持 \texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍只生成 \texttt{.wav}，\texttt{.mp3} / \texttt{.ogg} 需在路径栏手工改后缀。位深与 TPDF 抖动，以及 88.2/96/192 kHz 采样率选项只适用于 WAV；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
+输出文件的后缀选择有损编码：除 WAV 外还支持 \texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍只生成 \texttt{.wav}，\texttt{.mp3} / \texttt{.ogg} 需在路径栏手工改后缀。位深与 TPDF 抖动只适用于 WAV；88.2/96/192 kHz 采样率选项适用于 WAV 与 OGG，44.1/48 kHz 适用于三种格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 
@@ -262,8 +262,7 @@ GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件�
 MIDI 片段与摆放；只有工程里根本没有非主轨（真正的空工程）才自建 MIDI 轨、片段
 与连线；非主轨都有摆放却没有一条 MIDI 摆放时，导入响亮拒绝，不会悄悄新建音轨。
 \textbf{默认按文件里的 MTrk 拆轨}：从第二条含音符的 MTrk 起，每条各新建音轨、
-MIDI 片段、摆放并接到主总线；同一 MTrk 的不同 MIDI 通道仍进同一片段，
-通道值逐音符保留（不按通道拆）。GUI 与命令行都用这个默认，没有关闭拆分的
+MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、且音符跨多个通道的文件：它改按通道拆轨——首通道留在目标轨上（轨名补上“Channel 1”后缀），其余每个通道各新建一条音轨，轨名带通道号（“Channel 2”依此类推）。多 MTrk 的文件仍按 MTrk 拆、不按通道拆，通道值逐音符保留；只有单通道的文件不拆轨。GUI 与命令行都用这个默认，没有关闭拆分的
 开关；只有 MCP 的 \texttt{yeban\_import\_midi} 可显式设
 \texttt{splitTracks=false} 让全部音符落进目标片段。导入是可撤销编辑，
 界面会显示丢失摘要。

@@ -3065,7 +3065,7 @@ impl YebanProjectV1 {
     ///
     /// # Errors
     ///
-    /// 上述两条之一成立时返回对应错误。
+    /// 上述三条之一成立时返回对应错误。
     pub fn check_readable(&self) -> Result<(), ModelError> {
         if self.schema_version < MIN_SCHEMA_VERSION {
             return Err(ModelError::SchemaVersionTooOld {

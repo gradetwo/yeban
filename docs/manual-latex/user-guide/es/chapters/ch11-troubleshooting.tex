@@ -69,9 +69,9 @@ control. Yeban apunta a un determinismo de baja latencia y gestiona la compensac
 interna de retardo de plugins; para trabajo sensible a la latencia, comprueba primero
 el selector de tamaño de búfer en Ajustes $\to$ Audio en lugar de buscar interruptores de interfaz.
 
-En la línea de estado «~Salida actual: <dispositivo> $\cdot$ N Hz $\cdot$ M canales
-$\cdot$ búfer ...~», el valor en Hz es la frecuencia que el dispositivo **negoció realmente**,
-no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
+En la línea de estado, el dispositivo, la frecuencia negociada, el número de canales y
+el tamaño del búfer aparecen como lectura actual; el valor en Hz es la frecuencia que el
+dispositivo **negoció realmente**, no la del proyecto. La frecuencia del proyecto es otra cosa: cuando ambas difieren y el
 dispositivo aún puede reproducir, la línea añade «~proyecto X Hz, conversión en tiempo real~»,
 es decir, el audio se convierte justo antes de la salida. Ajustes $\to$ Audio tiene un
 selector de frecuencia: la primera entrada pide seguir la frecuencia del proyecto y borra la

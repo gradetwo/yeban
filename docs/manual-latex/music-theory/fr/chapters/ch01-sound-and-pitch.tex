@@ -129,7 +129,7 @@ Les débutants confondent le plus souvent les noms de notes avec le solfège : l
 
 \begin{enumerate}
 \item Appuyez sur \texttt{P} ou \texttt{F7} pour ouvrir le rouleau de piano; c'est le premier onglet de la console inférieure.
-\item L'axe vertical est constitué de lignes de hauteur. La vue par défaut affiche 16 lignes (C4–E\flatsym5), et seules les ancres C sont marquées à gauche; faites défiler vers le haut ou vers le bas pour les octaves supérieures ou inférieures. Les hauteurs de rangée et les noms de note proviennent de la même cartographie de pas, il n'y a donc pas de deuxième système de coordonnées où une rangée ressemble à C4 mais ressemble à autre chose.
+\item L'axe vertical est constitué de lignes de hauteur. Le nombre de lignes visibles dépend de la hauteur de la console inférieure — au moins 3 — et les 16 premières lignes correspondent à C4–E\flatsym5; seules les ancres C sont marquées à gauche. Faites défiler vers le haut ou vers le bas pour les octaves supérieures ou inférieures. Les hauteurs de rangée et les noms de note proviennent de la même cartographie de pas, il n'y a donc pas de deuxième système de coordonnées où une rangée ressemble à C4 mais ressemble à autre chose.
 \begin{center}
 \begin{tikzpicture}[x=0.80cm,y=0.62cm]
   \foreach \r/\n in {0/C4,1/D4,2/E4,3/F4,4/G4,5/A4,6/B4} {
@@ -147,7 +147,7 @@ Les débutants confondent le plus souvent les noms de notes avec le solfège : l
   \node[below,font=\scriptsize] at (7.6,0) {time →};
 \end{tikzpicture}
 
-\small Figure 1-3. Pitch rows in Yeban's piano roll. Time runs horizontally, pitch vertically; only C4--B4 are drawn here, while the default view shows 16 rows (C4--E\flatsym5).
+\small Figure 1-3. Pitch rows in Yeban's piano roll. Time runs horizontally, pitch vertically; only C4--B4 are drawn here, while the first 16 rows map C4--E\flatsym5.
 \end{center}
 \item Sélectionnez un clip MIDI dans la zone de configuration, choisissez l'outil de tirage (touche \texttt{2}), et cliquez sur la ligne C4 pour écrire une note C4; faites glisser pour l'allonger.
 \item Avec une note sélectionnée, \texttt{↑}/\texttt{↓} transpose par une demi-tonne et \texttt{Shift+↑}/\texttt{Shift+↓} par une octave entière. Le nom et la fréquence de la note suivent l'équation \eqref{eq:midi-frequency}.
@@ -158,7 +158,7 @@ Les débutants confondent le plus souvent les noms de notes avec le solfège : l
 
 \screenshot{piano-roll-pitch-labels}{Piano-roll rain étiquettes contre le clavier de piano}{Piano-roll rain étiquettes contre le clavier de piano}
 
-\textbf{Non disponible:} ce volume ne décrit pas les analyseurs de spectre ni la détection automatique de pas que Yeban ne fournit actuellement. Si une version ultérieure les ajoute, cette section sera liée à eux plutôt que d'afficher un bouton qui n'existe pas.
+\textbf{Non couvert ici :} ce chapitre ne traite pas de la correction de hauteur — Yeban la fournit déjà, via ``Édition $\rightarrow$ Correction de hauteur (OTCP)'' et les outils MCP \texttt{yeban\_correct\_pitch}. L'affichage du spectre n'est toujours pas fourni ; si une version ultérieure l'ajoute, cette section y renverra plutôt que d'afficher un bouton qui n'existe pas.
 
 \section{Pitch et enregistrer dans des chansons réelles}
 

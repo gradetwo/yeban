@@ -6523,6 +6523,153 @@ pub fn sidebar_category_content(view: &ViewState, category: usize) -> SidebarCat
     }
 }
 
+/// 左栏统一浏览器的一条真实条目（`BrowserItemData` 的 Rust 侧来源）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserItemRow {
+    /// 显示名（乐器 = 库内清单名；采样 = 素材池行名）。
+    pub name: String,
+    /// 一行说明（采样 = 素材池的 detail；乐器 = 库内 SFZ 的可安装说明）。
+    pub desc: String,
+    /// 过滤标签：`instrument` / `sample`（`effect` / `preset` 当前没有真实来源）。
+    pub tag: String,
+    /// 来源格式（乐器 = `SFZ`；采样 = 素材池行的音频/MIDI）。
+    pub format: String,
+}
+
+/// 左栏统一浏览器的一次完整投影：行、按标签计数、以及每个标签的空态理由。
+///
+/// 行只来自 [`sidebar_category_content`] 的两个真实来源（库内乐器清单、工程素材池）；
+/// `effect` / `preset` 当前没有模型载体 ⇒ 0 行 + 如实理由，⛔ 不画演示条目。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserProjection {
+    /// 当前搜索串过滤后的全部真实条目（`all` 标签按“乐器 → 采样”顺序）。
+    pub rows: Vec<BrowserItemRow>,
+    /// 按标签的条数：[instrument, effect, sample, preset]（过滤后）。
+    pub counts: [usize; 4],
+    /// `all` 标签的空态理由（非空 ⇒ 0 行）。
+    pub empty_all: String,
+    /// `instrument` 标签的空态理由。
+    pub empty_instrument: String,
+    /// `effect` 标签的空态理由。
+    pub empty_effect: String,
+    /// `sample` 标签的空态理由。
+    pub empty_sample: String,
+    /// `preset` 标签的空态理由。
+    pub empty_preset: String,
+}
+
+/// `effect` 分类当前没有真实来源时的理由（⛔ 不是“加载中”的假托词）。
+pub const BROWSER_EMPTY_EFFECTS_REASON: &str =
+    "尚无外部效果库的扫描投影；左栏不画演示效果器，接入真实扫描后再列条目";
+
+/// `all` 标签在三个来源都为空时的理由。
+pub const BROWSER_EMPTY_ALL_REASON: &str =
+    "左栏浏览器没有真实条目：库内乐器为空、工程素材池为空，模型层也尚无预置载体";
+
+fn browser_rows_for_category(view: &ViewState, category: usize) -> Vec<BrowserItemRow> {
+    match category {
+        0 => {
+            let instruments = library_instruments();
+            instruments
+                .into_iter()
+                .map(|instrument| BrowserItemRow {
+                    name: instrument.name,
+                    desc: "库内可安装的 SFZ 乐器".to_owned(),
+                    tag: "instrument".to_owned(),
+                    format: "SFZ".to_owned(),
+                })
+                .collect()
+        }
+        1 => view
+            .asset_pool
+            .iter()
+            .map(|row| BrowserItemRow {
+                name: row.name.clone(),
+                desc: row.detail.clone(),
+                tag: "sample".to_owned(),
+                format: row.kind.clone(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn filter_rows_to_shown(
+    rows: Vec<BrowserItemRow>,
+    content: &SidebarCategoryContent,
+    shown: &SidebarCategoryContent,
+) -> Vec<BrowserItemRow> {
+    if shown.items.len() == content.items.len() {
+        return rows;
+    }
+    let mut kept = Vec::with_capacity(shown.items.len());
+    let mut start = 0usize;
+    for name in &shown.items {
+        let Some(offset) = content.items[start..]
+            .iter()
+            .position(|candidate| candidate == name)
+        else {
+            continue;
+        };
+        let index = start + offset;
+        if let Some(row) = rows.get(index) {
+            kept.push(row.clone());
+        }
+        start = index + 1;
+    }
+    kept
+}
+
+fn browser_category_projection(
+    view: &ViewState,
+    category: usize,
+    query: &str,
+) -> (Vec<BrowserItemRow>, String) {
+    let content = sidebar_category_content(view, category);
+    let shown = filter_sidebar_content(&content, query);
+    let rows = browser_rows_for_category(view, category);
+    let rows = filter_rows_to_shown(rows, &content, &shown);
+    let reason = if rows.is_empty() {
+        shown.empty_reason.clone()
+    } else {
+        String::new()
+    };
+    (rows, reason)
+}
+
+/// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
+///
+/// 唯一事实源仍是 [`sidebar_category_content`]：本函数只把它的分类名展开成带
+/// `tag`/`format`/`desc` 的行，过滤复用 [`filter_sidebar_content`]，⛔ 不另写匹配算法。
+#[must_use]
+pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
+    let (instrument_rows, instrument_reason) = browser_category_projection(view, 0, query);
+    let (sample_rows, sample_reason) = browser_category_projection(view, 1, query);
+    let (_preset_rows, preset_reason) = browser_category_projection(view, 2, query);
+    let counts = [instrument_rows.len(), 0, sample_rows.len(), 0];
+    let base_total =
+        sidebar_category_content(view, 0).len() + sidebar_category_content(view, 1).len();
+    let rows: Vec<BrowserItemRow> = instrument_rows.into_iter().chain(sample_rows).collect();
+    let empty_all = if rows.is_empty() {
+        if !query.is_empty() && base_total > 0 {
+            sidebar_no_match_reason(query, base_total)
+        } else {
+            BROWSER_EMPTY_ALL_REASON.to_owned()
+        }
+    } else {
+        String::new()
+    };
+    BrowserProjection {
+        rows,
+        counts,
+        empty_all,
+        empty_instrument: instrument_reason,
+        empty_effect: BROWSER_EMPTY_EFFECTS_REASON.to_owned(),
+        empty_sample: sample_reason,
+        empty_preset: preset_reason,
+    }
+}
+
 /// ⭐ 左栏搜索框的**子串过滤**（大小写不敏感）—— 全仓唯一的一处匹配（任务单 `D-UI-14`）。
 ///
 /// 为什么住在 Rust 而不是 `.slint`：Slint 1.18.1 的字符串内置集里**没有** `contains`，

@@ -3,13 +3,14 @@
 //! 规范：`trigger=release` 在 "note-off **or** sustain pedal off" 时发声；`release_key`
 //! "same as release, but is not affected by sustain pedal"（<https://sfzformat.com/opcodes/trigger/>）。
 //!
-//! 本文件只钉**池级**的三件事（引擎/设备面的事件接线见台账 §6 的"仍未做"）：
+//! 本文件只钉**池级**的四件事（引擎/设备面的事件接线已落地，见台账 §6 实时声部层与 §8 文件面）：
 //!
 //! | # | 判据 | 判定量 |
 //! | :--- | :--- | :--- |
 //! | P1 | 踏板踩下、键松开 ⇒ **只有** `release_key` 响 | `created == 1`，首帧 = release_key 样本值 |
 //! | P2 | 踏板松开 ⇒ **只有** `release` 响（⛔ 不重复 release_key） | `created == 1`，首帧 = release 样本值 |
 //! | P3 | 重触发清掉挂起位 | 再按同键后 `sustained(note) == false` |
+//! | P4 | 踏板松开前 `release_note` 与释放声部都推迟 | `p4_the_synth_defers_both_the_release_voice_and_the_note_stop_until_pedal_up`；真 `SynthEngine` 的 attack 声部在 held 帧后仍非零，抬起时 `set_sustain_pedal` 返回 1 |
 
 use std::sync::Arc;
 

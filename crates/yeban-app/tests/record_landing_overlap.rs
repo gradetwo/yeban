@@ -128,6 +128,30 @@ fn expect_conflict(old_start: u64, old_duration: u64, tag: &str) -> EntityId {
             .contains(&old_placement.to_canonical_string()),
         "错误文案必须逐字带冲突 id: {error}"
     );
+    // ⭐ T-FIX-2013915：用户可见细节必须点名目标轨／tick 区间／冲突个数与身份，
+    // ⛔ 不能只有 Display 的技术行。
+    let detail = error
+        .overlap_user_detail(Some("Bass"))
+        .expect("重叠错误必须给用户可见细节");
+    assert!(detail.contains("与已有片段重叠"), "细节:{detail}");
+    assert!(
+        detail.contains("Bass"),
+        "必须点名目标轨（标签优先）:{detail}"
+    );
+    assert!(
+        detail.contains(&format!("[{NEW_START}, ")),
+        "必须给 tick 区间（起点 {NEW_START}）:{detail}"
+    );
+    assert!(detail.contains("1 个"), "必须给冲突数量:{detail}");
+    assert!(
+        detail.contains(&old_placement.to_canonical_string()),
+        "必须给冲突身份:{detail}"
+    );
+    let fallback = error.overlap_user_detail(None).expect("无标签也要给细节");
+    assert!(
+        fallback.contains("目标音频轨「") && !fallback.contains("Bass"),
+        "无标签时退回轨 id:{fallback}"
+    );
     assert!(
         port.project().tracks[&track].clips.len() == 1,
         "拒绝后工程一位不动（旧摆放仍在）"

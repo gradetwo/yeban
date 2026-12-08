@@ -44,6 +44,9 @@
 //!   （结构化、不 panic、不静默）；特权环境得 `Ok(())` —— 两种结果都是正确行为。
 //! - 非法优先级在任何系统调用之前被拒（[`RtPriorityFailure::InvalidPriority`]）。
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
+
 use thiserror::Error;
 
 /// Linux 实时调度策略（macOS 腿忽略此字段）。
@@ -273,5 +276,275 @@ pub fn set_current_thread_realtime(spec: &RtPrioritySpec) -> Result<(), RtPriori
         Err(RtPriorityFailure::UnsupportedPlatform {
             platform: std::env::consts::OS,
         })
+    }
+}
+
+/// 首回调自检的**观测状态**。`Pending` 只在流已建但回调尚未跑第一帧时出现；
+/// 控制面不把它当成失败，`Failed` 才必须响亮处理。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RtPriorityOutcome {
+    /// 回调尚未跑第一帧（或自检正在进行）。
+    Pending,
+    /// 当前回调线程已按 [`RtPrioritySpec`] 设置成功。
+    Applied,
+    /// 设置失败；[`RtPriorityReport::failure`] 给出结构化原因。
+    Failed,
+}
+
+/// 一条音频回调线程的实时优先级**快照**（控制面读；不分配、不阻塞回调）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RtPriorityReport {
+    /// 自检状态。
+    pub outcome: RtPriorityOutcome,
+    /// 请求的调度策略（macOS 腿忽略）。
+    pub scheduler: RtScheduler,
+    /// 请求的 Linux 优先级（macOS 腿忽略）。
+    pub priority: i32,
+    /// 失败原因；`Pending` / `Applied` 时为 `None`。
+    pub failure: Option<RtPriorityFailure>,
+}
+
+impl RtPriorityReport {
+    /// 一行控制面机器读数（`RT-PRIORITY state=... ...`）。
+    ///
+    /// 值里不含空白；完整的人话原因用 [`Self::failure`] 的 `Display` 另打一行。
+    #[must_use]
+    pub fn machine_line(&self) -> String {
+        let state = match self.outcome {
+            RtPriorityOutcome::Pending => "pending",
+            RtPriorityOutcome::Applied => "applied",
+            RtPriorityOutcome::Failed => "failed",
+        };
+        let scheduler = match self.scheduler {
+            RtScheduler::Fifo => "fifo",
+            RtScheduler::RoundRobin => "round-robin",
+        };
+        let mut line = format!(
+            "RT-PRIORITY state={state} scheduler={scheduler} priority={}",
+            self.priority
+        );
+        if let Some(failure) = &self.failure {
+            let detail = match failure {
+                RtPriorityFailure::InvalidPriority {
+                    valid_min,
+                    valid_max,
+                    ..
+                } => format!("reason=invalid-priority valid_min={valid_min} valid_max={valid_max}"),
+                RtPriorityFailure::MacosTimeConstraintRequired => {
+                    "reason=macos-time-constraint-required".to_owned()
+                }
+                RtPriorityFailure::MacosInvalidDurations { .. } => {
+                    "reason=macos-invalid-durations".to_owned()
+                }
+                RtPriorityFailure::PermissionDenied { os_error, .. } => {
+                    format!("reason=permission-denied os_error={os_error}")
+                }
+                RtPriorityFailure::OsError { os_error, stage } => {
+                    format!("reason=os-error os_error={os_error} stage={stage}")
+                }
+                RtPriorityFailure::UnsupportedPlatform { platform } => {
+                    format!("reason=unsupported-platform platform={platform}")
+                }
+            };
+            line.push(' ');
+            line.push_str(&detail);
+        }
+        line
+    }
+}
+
+const STATE_PENDING: u8 = 0;
+const STATE_APPLYING: u8 = 1;
+const STATE_APPLIED: u8 = 2;
+const STATE_FAILED: u8 = 3;
+
+const FAIL_INVALID_PRIORITY: u8 = 1;
+const FAIL_MACOS_CONSTRAINT_REQUIRED: u8 = 2;
+const FAIL_MACOS_INVALID_DURATIONS: u8 = 3;
+const FAIL_PERMISSION_DENIED: u8 = 4;
+const FAIL_OS_ERROR: u8 = 5;
+const FAIL_UNSUPPORTED: u8 = 6;
+
+const PERMISSION_HINT: &str = "needs CAP_SYS_NICE or RLIMIT_RTPRIO > 0 (container/sandbox \
+                               defaults deny it); grant via setcap/limits/rtkit or run privileged";
+
+/// 回调线程首帧共享的原子格：**只存标量**，回调里零分配、零锁。
+#[derive(Debug)]
+struct CallbackCell {
+    /// 首帧自检的唯一门（`swap` 保证只尝试一次）。
+    attempted: AtomicBool,
+    /// [`STATE_*`]。
+    state: AtomicU8,
+    /// [`FAIL_*`]。
+    failure_code: AtomicU8,
+    /// 失败参数的三个槽（按变体解释：os_error / priority / min / max / detail）。
+    arg0: AtomicI32,
+    arg1: AtomicI32,
+    arg2: AtomicI32,
+}
+
+impl CallbackCell {
+    const fn new() -> Self {
+        Self {
+            attempted: AtomicBool::new(false),
+            state: AtomicU8::new(STATE_PENDING),
+            failure_code: AtomicU8::new(0),
+            arg0: AtomicI32::new(0),
+            arg1: AtomicI32::new(0),
+            arg2: AtomicI32::new(0),
+        }
+    }
+
+    fn record(&self, result: Result<(), RtPriorityFailure>) {
+        match result {
+            Ok(()) => self.state.store(STATE_APPLIED, Ordering::Release),
+            Err(failure) => {
+                let (code, arg0, arg1, arg2) = match failure {
+                    RtPriorityFailure::InvalidPriority {
+                        priority,
+                        valid_min,
+                        valid_max,
+                    } => (FAIL_INVALID_PRIORITY, priority, valid_min, valid_max),
+                    RtPriorityFailure::MacosTimeConstraintRequired => {
+                        (FAIL_MACOS_CONSTRAINT_REQUIRED, 0, 0, 0)
+                    }
+                    RtPriorityFailure::MacosInvalidDurations { detail } => {
+                        let detail_code = match detail {
+                            "period_us must be > 0" => 1,
+                            "computation_us must be <= constraint_us" => 2,
+                            "constraint_us must be <= period_us" => 3,
+                            _ => 0,
+                        };
+                        (FAIL_MACOS_INVALID_DURATIONS, detail_code, 0, 0)
+                    }
+                    RtPriorityFailure::PermissionDenied { os_error, .. } => {
+                        (FAIL_PERMISSION_DENIED, os_error, 0, 0)
+                    }
+                    RtPriorityFailure::OsError { os_error, stage } => {
+                        let stage_code = match stage {
+                            "sched_get_priority_min/max" => 1,
+                            "sched_setscheduler" => 2,
+                            "thread_policy_set(THREAD_TIME_CONSTRAINT_POLICY)" => 3,
+                            _ => 0,
+                        };
+                        (FAIL_OS_ERROR, os_error, stage_code, 0)
+                    }
+                    RtPriorityFailure::UnsupportedPlatform { .. } => (FAIL_UNSUPPORTED, 0, 0, 0),
+                };
+                self.failure_code.store(code, Ordering::Relaxed);
+                self.arg0.store(arg0, Ordering::Relaxed);
+                self.arg1.store(arg1, Ordering::Relaxed);
+                self.arg2.store(arg2, Ordering::Relaxed);
+                self.state.store(STATE_FAILED, Ordering::Release);
+            }
+        }
+    }
+
+    fn failure(&self) -> Option<RtPriorityFailure> {
+        let code = self.failure_code.load(Ordering::Relaxed);
+        let arg0 = self.arg0.load(Ordering::Relaxed);
+        let arg1 = self.arg1.load(Ordering::Relaxed);
+        let arg2 = self.arg2.load(Ordering::Relaxed);
+        match code {
+            FAIL_INVALID_PRIORITY => Some(RtPriorityFailure::InvalidPriority {
+                priority: arg0,
+                valid_min: arg1,
+                valid_max: arg2,
+            }),
+            FAIL_MACOS_CONSTRAINT_REQUIRED => Some(RtPriorityFailure::MacosTimeConstraintRequired),
+            FAIL_MACOS_INVALID_DURATIONS => Some(RtPriorityFailure::MacosInvalidDurations {
+                detail: match arg0 {
+                    1 => "period_us must be > 0",
+                    2 => "computation_us must be <= constraint_us",
+                    3 => "constraint_us must be <= period_us",
+                    _ => "unknown duration violation",
+                },
+            }),
+            FAIL_PERMISSION_DENIED => Some(RtPriorityFailure::PermissionDenied {
+                os_error: arg0,
+                hint: PERMISSION_HINT,
+            }),
+            FAIL_OS_ERROR => Some(RtPriorityFailure::OsError {
+                os_error: arg0,
+                stage: match arg1 {
+                    1 => "sched_get_priority_min/max",
+                    2 => "sched_setscheduler",
+                    3 => "thread_policy_set(THREAD_TIME_CONSTRAINT_POLICY)",
+                    _ => "unknown",
+                },
+            }),
+            FAIL_UNSUPPORTED => Some(RtPriorityFailure::UnsupportedPlatform {
+                platform: std::env::consts::OS,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// 音频回调线程的实时优先级**探针**。
+///
+/// 在回调的**第一帧**调用一次 [`Self::attempt_once`]：Linux 走
+/// `sched_setscheduler`，macOS 走 `thread_policy_set`。首帧之后的热路径只读一个
+/// `AtomicBool`，不分配、不加锁、不做 I/O。控制面用 [`Self::report`] 读结构化结果。
+///
+/// Windows 自研 WASAPI 输出腿没有这条 syscall 路径：初始状态直接是
+/// [`RtPriorityOutcome::Failed`] + [`RtPriorityFailure::UnsupportedPlatform`]，
+/// 不把"没做"伪装成成功；cpal 的 `realtime` feature 不覆盖这条自研线程。
+#[derive(Clone, Debug)]
+pub struct RtPriorityProbe {
+    cell: Arc<CallbackCell>,
+    spec: RtPrioritySpec,
+}
+
+impl RtPriorityProbe {
+    /// 建探针；此时回调还没跑，状态为 `Pending`（Windows 为结构化 `Failed`）。
+    #[must_use]
+    pub fn new(spec: RtPrioritySpec) -> Self {
+        let cell = Arc::new(CallbackCell::new());
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            cell.failure_code.store(FAIL_UNSUPPORTED, Ordering::Relaxed);
+            cell.state.store(STATE_FAILED, Ordering::Release);
+        }
+        Self { cell, spec }
+    }
+
+    /// 回调首帧调用；`swap` 保证全生命周期只尝试一次。后续帧只读一个原子量。
+    ///
+    /// 这是回调里的**唯一**新工作：设置调度策略的系统调用发生且只发生在首帧。
+    pub fn attempt_once(&self) {
+        if self.cell.attempted.load(Ordering::Acquire)
+            || self
+                .cell
+                .attempted
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+        {
+            return;
+        }
+        self.cell.state.store(STATE_APPLYING, Ordering::Release);
+        self.cell.record(set_current_thread_realtime(&self.spec));
+    }
+
+    /// 读当前快照（控制面；不阻塞回调）。
+    #[must_use]
+    pub fn report(&self) -> RtPriorityReport {
+        let state = self.cell.state.load(Ordering::Acquire);
+        let outcome = match state {
+            STATE_APPLIED => RtPriorityOutcome::Applied,
+            STATE_FAILED => RtPriorityOutcome::Failed,
+            _ => RtPriorityOutcome::Pending,
+        };
+        let failure = if state == STATE_FAILED {
+            self.cell.failure()
+        } else {
+            None
+        };
+        RtPriorityReport {
+            outcome,
+            scheduler: self.spec.scheduler,
+            priority: self.spec.priority,
+            failure,
+        }
     }
 }

@@ -5,13 +5,13 @@
 //! 判据要数的是**生成的音符表**，把引擎拉进来只会增加噪声；参数声明面
 //! （`tools.rs` 的 `ParamSpec` 与契约 JSON）另在最后一个判据里核对同源。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use yeban_mcp::domain::section_build::{
     BuildCode, BuildFault, MAX_VOICE_SUBDIVISION, PlanOptions, SectionPlan, plan_with_options,
 };
 use yeban_mcp::tools::TOOLS;
-use yeban_model::{ClipContent, Op, samples::filled_project};
+use yeban_model::{ClipContent, Op, ids::deterministic_id, samples::filled_project};
 
 /// 一条音符的可读数形状：`(身份, 起点 tick, 时值 tick, 音高, 力度)`。
 type Row = (String, u64, u64, u8, u8);
@@ -194,6 +194,58 @@ fn voice_subdivision_partitions_the_span_without_loss() {
                 rows.len(),
                 "`N={subdivision}` 的音符身份必须互不相同（否则后写覆盖前写）"
             );
+        }
+    }
+}
+
+/// ⭐ 判据 5（`ADR-0033` D3 / `ARCH-DET-001`）：`N > 1` 时同一输入两次调用
+/// **整份 `SectionPlan` 逐字节一致**，且每个和声音符的身份只能来自五段式种子
+/// `theory-note:{section}:{voice}:{chord}:{part}` —— 既不能沿用无 `:part` 的旧种子，
+/// 也不能在同一跨度内复用身份。
+#[test]
+fn voice_subdivision_n_gt_one_is_deterministic_and_uses_part_seed() {
+    for subdivision in [2u64, 3, 4, 6, 7, MAX_VOICE_SUBDIVISION] {
+        let first = theory_plan(Some(subdivision));
+        let second = theory_plan(Some(subdivision));
+        assert_eq!(
+            first, second,
+            "`N={subdivision}` 同一输入两次调用必须产出逐字节相同的 `SectionPlan`"
+        );
+
+        let base = harmony(&clips(&theory_plan(None)));
+        let got = harmony(&clips(&first));
+        assert_eq!(got.len(), base.len(), "`N={subdivision}` 不得增删声部");
+        let section = first.section_id.to_canonical_string();
+        let count = usize::try_from(subdivision).expect("N 在 usize 范围内");
+        for (voice, (base_rows, rows)) in base.iter().zip(&got).enumerate() {
+            let chords = base_rows.len();
+            let mut expected: BTreeSet<String> = BTreeSet::new();
+            for chord in 0..chords {
+                for part in 0..count {
+                    let seed = format!("theory-note:{section}:{voice}:{chord}:{part}");
+                    expected.insert(deterministic_id(&seed).to_canonical_string());
+                }
+            }
+            assert_eq!(
+                rows.len(),
+                chords * count,
+                "`N={subdivision}` 声部 {voice} 的击点数必须是跨度数 × N"
+            );
+            let got_ids: BTreeSet<String> = rows.iter().map(|row| row.0.clone()).collect();
+            for row in rows {
+                assert!(
+                    expected.contains(&row.0),
+                    "`N={subdivision}` 声部 {voice} 的音符身份必须来自带 `:part` 的种子: {row:?}"
+                );
+            }
+            for chord in 0..chords {
+                let old_seed = format!("theory-note:{section}:{voice}:{chord}");
+                let old_id = deterministic_id(&old_seed).to_canonical_string();
+                assert!(
+                    !got_ids.contains(&old_id),
+                    "`N={subdivision}` 不得沿用无 `:part` 的旧种子 `{old_seed}`"
+                );
+            }
         }
     }
 }

@@ -151,6 +151,7 @@ use yeban_mcp::undo_session::UndoDisplay;
 use yeban_model::{AssetHash, CommitGraph, YebanProjectV1};
 
 use crate::engine_host::{EngineHost, SceneLaunchRequest as EngineSceneLaunchRequest};
+use yeban_engine::transport::{TransportReading, TransportState};
 use yeban_mcp::phase_align_auto_provider::RealPhaseAlignAutoProvider;
 use yeban_mcp::song_overview_provider::{ProviderContext, RealSongOverviewProvider};
 
@@ -476,6 +477,21 @@ impl EngineReadingsHandle {
     pub fn set_pdc_readings(&self, readings: Option<PdcReadings>) {
         self.server.set_pdc_readings(readings);
     }
+
+    /// **宿主侧会话走带注入口**：把 `TransportReading` 的两格实时读数
+    /// （`isPlaying` / `playheadTicks`）写进**同一个**控制面会话的
+    /// `SessionRuntimeState`。
+    ///
+    /// 为什么挂在**这个**句柄上：它已经握着与工作线程共享的那个 `HttpServer`；
+    /// 再造一个"会话句柄"就会多一条指向同一 `Mutex` 的路径。方法只改会话运行态，
+    /// 不改工程文档、不推进 `apply_revision`、不暴露 `Dispatcher`。
+    ///
+    /// ⚠ 暂停语义：UI 暂停 = `isPlaying=false` 且播放头**保留**，不是独立的
+    /// `paused` 档（模型 `TransportState` 没有 `Paused`）；本方法照实只写两格。
+    pub fn set_session_transport(&self, is_playing: bool, playhead_ticks: u64) {
+        self.server
+            .set_session_transport(is_playing, playhead_ticks);
+    }
 }
 
 /// **宿主侧连接读数句柄**：只读"此刻有几个 MCP 请求在处理中"。
@@ -598,6 +614,22 @@ pub fn publish_performance_ledger(handle: &EngineReadingsHandle, engine: &Engine
         edge_compensation_max: Some(ledger.pdc_edge_compensation_max),
     });
     handle.set_pdc_readings(readings);
+}
+
+/// 把引擎的**实时**走带读数注入控制面会话（`T-FIX-2013524`）。
+///
+/// 只搬两格：`state == Playing` ⇒ `isPlaying=true`；`position_ticks` 原样写进
+/// `playheadTicks`。`Stopped`（含 UI 暂停）⇒ `isPlaying=false` 且**位置保留**——
+/// 与 `SessionRuntimeState::stop` 的既有语义一致，⛔ 不把暂停编造成一个模型没有的
+/// `paused` 档。`Recording` 是预留档（本切片不可达），按"未播放"处理。
+///
+/// 心跳每跳调用一次（与 `publish_performance_ledger` 同一个 60Hz 节拍）；没有引擎时
+/// `EngineHost::transport()` 返回 `cold()`（stopped / 0），仍是一次**如实**的实时读数。
+pub fn publish_session_transport(handle: &EngineReadingsHandle, reading: TransportReading) {
+    handle.set_session_transport(
+        reading.state == TransportState::Playing,
+        reading.position_ticks,
+    );
 }
 
 /// **宿主侧工程权威句柄**（`ROAD-M4-008` 选项 (a) 的交付侧，2026-10-06；第二片 2026-10-06）。

@@ -128,11 +128,6 @@ pub(super) fn map_import_error_for(format_label: &str, err: MidiImportError) -> 
     }
 }
 
-#[cfg(test)]
-fn map_import_error(err: MidiImportError) -> Fault {
-    map_import_error_for("MIDI", err)
-}
-
 /// 只读规划：从磁盘读取 MIDI 文件，校验目标音轨与片段，产出编辑操作。
 pub fn plan(project: &YebanProjectV1, arguments: &Map<String, Value>) -> Result<MidiImport, Fault> {
     let (import, ()) = plan_with_parser(
@@ -707,6 +702,14 @@ pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResp
 mod tests {
     use super::*;
     use crate::tools::ErrorCode;
+
+    /// 测试缝：`map_import_error_for` 的 MIDI 特化（仅测试用；放进 `mod tests`，
+    /// 不得留在生产区中部 —— `extension_audit::production_region` 以首个
+    /// `#[cfg(test)]` 行为界，文件中间的 `#[cfg(test)]` 会把其后的生产代码
+    /// 全部截出扫描面，导致写路径守卫误报缺 `undo_session::commit(`/`origin:`）。
+    fn map_import_error(err: MidiImportError) -> Fault {
+        map_import_error_for("MIDI", err)
+    }
 
     #[test]
     fn read_failure_is_an_io_error_with_a_next_step() {

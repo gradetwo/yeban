@@ -27,9 +27,8 @@
 //! 一真一契约：`registry_carries_one_element_per_lane` 是真实模型断言，
 //! `lane_element_ids_match_the_slint_template` 是守活文件 `ui/arrangement.slint` 的
 //! 契约断言（非行为断言），见 `docs/CONTRACT-SURFACE-DEGRADATION.md`）。
-//! 测试文件范围仍有 392 处 `新 UI 重构` 标记在 77 个测试文件（仅 `crates/yeban-app/tests/`，
-//! 不含 `src/test_port_adapter.rs`；开工基线 `32a5c703f` 的 `rg -c` 快照），超出本单范围，不在本判据内
-//! 强制—— 否则原文 guard 会对范围外的 388 处标记（392 − 本单 4；77 − 本单 1 文件）全部变红。扩大范围时把文件加进
+//! 测试文件范围仍有 391 处 `新 UI 重构` 标记在 76 个测试文件，超出本单范围，不在本判据内
+//! 强制—— 否则原文 guard 会对范围外的 387 处标记全部变红。扩大范围时把文件加进
 //! `IN_SCOPE` 并同步更新清单文档；不要悄悄放宽规则。
 //! 原版的 `undo_tree_focus_trap.rs` 跳过项（T-FIX-131）已被范围表吸收，不再单列。
 

@@ -1,7 +1,7 @@
 {
   "baseline_sha": "8122b3f",
   "policy": "只减不增棘轮：恢复为真实行为判据后守卫会报陈旧条目要求删除；新增空心测试不得直接加入本表。",
-  "count": 87,
+  "count": 84,
   "entries": [
     {
       "path": "crates/yeban-app/tests/arrangement_track_context_menu.rs",
@@ -134,15 +134,6 @@
         "migration_hollow_marker(8/8)",
         "isomorphic_grep_clone(8/8)",
         "name_body_mismatch(2/8)"
-      ],
-      "tracking": "未编号",
-      "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
-      "path": "crates/yeban-app/tests/d_ui_3_chord_injection.rs",
-      "reasons": [
-        "migration_hollow_marker(3/3)",
-        "isomorphic_grep_clone(3/3)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -740,10 +731,10 @@
     {
       "path": "crates/yeban-app/src/bridge.rs",
       "reasons": [
-        "name_body_mismatch(1/95)"
+        "name_body_mismatch(1/97)"
       ],
       "tracking": "未编号",
-      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：src 面扫描新增后首次检出。91 条 #[test] 中 1 条（slint_text_contracts_for_colors_and_pitch_lanes）名字含行为词 contracts 而体仅 read_to_string(ui/tokens.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：src 面扫描新增后首次检出。97 条 #[test] 中 1 条（slint_text_contracts_for_colors_and_pitch_lanes）名字含行为词 contracts 而体仅 read_to_string(ui/tokens.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。分母 95→97：15e5c8c45 新增 2 条真实行为判据（clip_view_carries_fade_ticks_from_placement、clip_fade_color_is_derived_opaque_from_base，均调领域 API 断言运行时值），空心数仍为 1，未新增空心克隆。"
     },
     {
       "path": "crates/yeban-app/src/elements.rs",

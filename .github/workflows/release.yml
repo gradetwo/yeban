@@ -33,7 +33,7 @@
 #           新口径)、`yeban-ui-mcp` / `yeban-ui-test-port` 命中 **0** (指标判据沿 m4-008 账本同一条);
 #        ② **负对照**: 加 `--no-default-features` 再量一次, `yeban-mcp` 命中必须回到 0 且指标
 #           必须变小 —— 证明 ① 的命中数不是空转 (裁决前这里是反过来的正对照);
-#        ③ **产物级**: 发布二进制自己拒绝仍默认关的三个开关 (退出码 2 且 stderr 点名缺哪个
+#        ③ **产物级**: 发布二进制自己拒绝仍默认关的四个开关 (退出码 2 且 stderr 点名缺哪个
 #           feature), 并跑仓库自己的守卫 `scripts/gates/check_release_defaults.sh` (它查
 #           `yeban-mcp` 二进制; 其 `mcp-http` 仍默认关, 不受本裁决影响)。
 #   2. 版本对账: 标签 `vX.Y.Z` 必须与根 `Cargo.toml` 的 `[workspace.package] version`、
@@ -481,11 +481,11 @@ jobs:
           cat /tmp/must-gate-009-graph.txt >> "$GITHUB_STEP_SUMMARY"
           echo "metric=$DEFAULT_METRIC" >> "$GITHUB_OUTPUT"
 
-      - name: MUST-GATE-009 证据 ② 发布二进制自己拒绝三个危险开关 (产物级)
+      - name: MUST-GATE-009 证据 ② 发布二进制自己拒绝四个危险开关 (产物级)
         run: |
           set -euo pipefail
           # 与 check_release_defaults.sh 同一条纪律: **不问源码, 问产物**。
-          # 默认构建里这三个 feature 仍没被编译 (`ui-mcp-http` / als / logic;
+          # 默认构建里这四个 feature 仍没被编译 (`ui-mcp-http` / `experimental-als-export` / `experimental-logic-export` / `experimental-logic-import`;
           # `in-process-mcp` 自 2026-11-12 裁决起已编译, 其开关不再是拒绝判据)
           # ⇒ 开关必须是"点名 feature 的用法错误"(退出码 2),
           # 不是静默忽略, 也不是别的原因失败。

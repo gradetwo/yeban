@@ -82,8 +82,8 @@ demo 清单只有文件型条目（`YEBAN_DEMOS_DIR` 扫描 + 官方 8 首的下
   已登记缺陷）：进度行在词表里登记为 `ProgressIndicator`，但 `.slint` 里它是只有
   `accessible-id`/`accessible-value`、无 `accessible-role` 的 `UiText`，类型与 .slint
   的 role 并不一致；其余 5 个 id 的类型与 .slint 的 role（显式或元素默认）一致。
-- 三条新 `@tr` 文案进 8 份词表（en-US 由 `i18n_coverage` 精确对账，其余 7 份由同一判据
-  的八语版覆盖）。
+- 两条新 `@tr` 文案进 8 份词表（en-US 由 `i18n_coverage` 精确对账，其余 7 份由同一判据
+  的八语版覆盖）：「正在准备演示所需音源」「这首 demo 需要的音源不在本机，正在自动下载；完成后工程会自动打开。」。取消文案「正在取消…」不是本功能新增 PO msgid——它来自 `crates/yeban-app/src/demo_sounds.rs` 的 `cancelling_text` 九语 Rust 字符串（词表中同名 msgid 属既有采样库界面，见 `dialogs/sound_library_dialog.slint`），不计入新增 @tr。
 
 ## 3. 如实登记的边界与缺口
 
@@ -128,5 +128,5 @@ demo 清单只有文件型条目（`YEBAN_DEMOS_DIR` 扫描 + 官方 8 首的下
 | `crates/yeban-app/src/elements.rs` | 6 个语义 id 登记 |
 | `crates/yeban-app/ui/dialogs/startup_chooser.slint` | 面板 + 4 个回调 + 4 个属性 |
 | `crates/yeban-app/ui/app.slint` | 属性/回调转发 |
-| `crates/yeban-app/translations/*/LC_MESSAGES/yeban-app.po` | 3 条文案 × 8 语 |
+| `crates/yeban-app/translations/*/LC_MESSAGES/yeban-app.po` | 2 条文案 × 8 语（面板新增 @tr；取消文案为 Rust `cancelling_text` 九语字符串，不进 PO 计数） |
 | `crates/yeban-app/tests/demo_sound_autodownload.rs` | 新增：6 条集成判据 + 1 条 `--ignored` 真清单判据 |

@@ -36,7 +36,7 @@
 //!
 //! | 文件 | 内容 | 为什么值得机器可读 |
 //! | :--- | :--- | :--- |
-//! | `mcp-tools.ui-methods.meta.json` | 14 条方法的名字 / scope / 参数 / 规范 ID / 出处签名 | "规范里写了什么"与"线上叫什么"可逐字对账；领域契约的 `tools/list` 看不到 UI 方法集 |
+//! | `mcp-tools.ui-methods.meta.json` | 21 条方法的名字 / scope / 参数 / 规范 ID / 出处签名 | "规范里写了什么"与"线上叫什么"可逐字对账；领域契约的 `tools/list` 看不到 UI 方法集 |
 //! | `mcp-tools.ui-security.meta.json` | 六级 scope × 方法矩阵、生产硬禁的**判定顺序**、本线新增的三个错误码 | `ARCH-SEC-002` / `MUST-GATE-009` 的安全矩阵是**声明**，这份样本让它可被 diff |
 //! | `mcp-tools.ui-tree-projection.meta.json` | 由**真实投影函数**在确定性夹具上产出的控件树 JSON | `[UI-TEST-001]`/`[UI-MCP-002]` 的线格式（含 `visible: null` 的证据语义）可被外部工具直接消费 |
 

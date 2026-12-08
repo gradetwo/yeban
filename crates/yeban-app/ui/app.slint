@@ -970,6 +970,8 @@ export component MainWindow inherits Window {
     in-out property <int> export-wav-progress: -1;
     in-out property <int> export-wav-focused-control: export-wav-dialog.focused-control;
     in-out property <int> export-wav-focused-field: export-wav-dialog.focused-field;
+    // T-FIX-2012398：用户是否**显式**把限制器关掉（false = 没动过，允许预检自动保护）。
+    in-out property <bool> export-wav-limiter-explicit-off: false;
     in-out property <bool> export-wav-limiter: false;
     in-out property <bool> export-wav-open: false;
     // 导出后实测行（真峰值 / 积分响度 / LRA），由 host 写。
@@ -1354,6 +1356,20 @@ export component MainWindow inherits Window {
     in-out property <bool> shortcut-layer-focused: key-handler.has-focus;
     in-out property <int> sidebar-category: 0;
     in-out property <string> sidebar-empty-reason: "";
+    // 左栏统一浏览器的**真实投影**（`bridge::browser_projection` 的唯一注入产物）：
+    // 条目只来自库内乐器清单与工程素材池；`effect`/`preset` 当前无模型载体 ⇒ 0 条 +
+    // 如实空态理由。⛔ 界面不再持有演示条目（旧版 `left_panel.slint` 的 5 条已删）。
+    in-out property <[BrowserItemData]> browser-items: [];
+    in-out property <int> browser-count-all: 0;
+    in-out property <int> browser-count-instrument: 0;
+    in-out property <int> browser-count-effect: 0;
+    in-out property <int> browser-count-sample: 0;
+    in-out property <int> browser-count-preset: 0;
+    in-out property <string> browser-empty-all: "";
+    in-out property <string> browser-empty-instrument: "";
+    in-out property <string> browser-empty-effect: "";
+    in-out property <string> browser-empty-sample: "";
+    in-out property <string> browser-empty-preset: "";
     in-out property <int> sidebar-item: 0;
     in-out property <[string]> sidebar-items: [];
     in-out property <string> sidebar-search: "";
@@ -2914,6 +2930,17 @@ export component MainWindow inherits Window {
                     visible: root.show-left-inspector;
                     panel-width: root.show-left-inspector ? root.left-panel-width : 0px;
                     active-tab: root.left-panel-tab;
+                    browser-items: root.browser-items;
+                    browser-count-all: root.browser-count-all;
+                    browser-count-instrument: root.browser-count-instrument;
+                    browser-count-effect: root.browser-count-effect;
+                    browser-count-sample: root.browser-count-sample;
+                    browser-count-preset: root.browser-count-preset;
+                    browser-empty-all: root.browser-empty-all;
+                    browser-empty-instrument: root.browser-empty-instrument;
+                    browser-empty-effect: root.browser-empty-effect;
+                    browser-empty-sample: root.browser-empty-sample;
+                    browser-empty-preset: root.browser-empty-preset;
                     has-region: root.has-region;
                     region-title: root.region-title;
                     region-detail: root.region-detail;
@@ -4400,6 +4427,7 @@ export component MainWindow inherits Window {
             format <=> root.export-wav-format;
             seconds <=> root.export-wav-seconds;
             limiter <=> root.export-wav-limiter;
+            limiter-explicit-off <=> root.export-wav-limiter-explicit-off;
             measurement <=> root.export-wav-measurement;
             exporting <=> root.export-wav-exporting;
             progress <=> root.export-wav-progress;

@@ -1572,8 +1572,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ),
             // 第八批实测：这一条**遮蔽**了公共那份（`ParamSpec` 同名两份、界不同：
             // 公共 `(None, Some(256))` vs 本条 `(None, None)`）⇒ `input_schema()` 合并前
-            // 会**丢掉约束**、而判据 `every_string_params_bound_status_is_registered`
-            // 会报"同一参数名在不同工具里的界不一致"。这里补上与契约**逐值相同**的界。
+            // 会**丢掉约束**。同名参数在不同工具里的界须逐值相同（该规则的旧机械
+            // 判据已随 f7a4d9584 剪枝，规则本身仍有效）。这里补上与契约**逐值相同**的界。
             bounded_param(
                 "idempotencyKey",
                 "string",
@@ -1894,7 +1894,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-ENGINE-STATE",
         name: "yeban_query_engine_state",
         category: ToolCategory::Query,
-        summary: "查询某轨的设备链与引擎/会话读数 (采样率/缓冲/走带位置/是否播放 + 宿主注入的响度读数)。形态 B（独立 stdio 进程）不托管引擎: 引擎读数如实回 `null`, `bufferSource`/`pdcSource`/`sceneLaunchesAppliedSource` 等来源标记回 `\"unavailable\"` (⛔ 不静默编造读数); 真实引擎读数由形态 A 的宿主注入",
+        summary: "查询某轨的设备链与引擎/会话读数 (采样率/缓冲/走带位置/是否播放 + 宿主注入的响度读数)。形态 A 的宿主每跳把引擎 `TransportReading` 的 `isPlaying`/`playheadTicks` 注入同一个会话 ⇒ `session` 段是**现行走带**；暂停 = `isPlaying=false` 且**位置保留**（模型/UI 没有独立 `paused` 档，⛔ 不编造）。形态 B（独立 stdio 进程）无宿主引擎: 引擎读数如实回 `null`, `bufferSource`/`pdcSource`/`sceneLaunchesAppliedSource` 等来源标记回 `\"unavailable\"`, `session` 只反映该进程自己的内存会话（冷启动 `stopped`/`0`） (⛔ 不静默编造读数)",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ReadOnly,
         params: &[
@@ -2202,8 +2202,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
             // 双向核对属性集合 / 类型 / 必填集合）。
             // `path` 的长度界**必须**与注册表里其他工具的 `path` 一致（都是无界）：
-            // `tests/param_bounds_guard.rs::every_string_params_bound_status_is_registered`
-            // 要求同名参数在不同工具里的界**逐值相同**（`seen.len() == 1`），而既有的
+            // 同名参数在不同工具里的界须**逐值相同**（该规则的旧机械判据已随 f7a4d9584
+            // 剪枝，规则本身仍有效），而既有的
             // `yeban_open_project` / `yeban_render_master` / `yeban_import_audio` 都声明
             // `BoundStatus::Unbounded`。空串由**领域层**拒绝（`domain/sfz.rs` 的
             // `parse_load_arguments`），这条拒绝不体现在 `ParamSpec` 上。

@@ -1,0 +1,254 @@
+\chapter{Suplemento: textura, seção rítmica e autoavaliação final}
+\label{ch:supplement-texture-groove-capstone}
+
+Este capítulo acrescenta três áreas que os nove primeiros capítulos não desenvolveram: textura, seção rítmica e padrões de bateria, e exercícios que atravessam o volume. Ele não reescreve nem substitui nenhum capítulo: altura, ritmo, intervalos, escalas, acordes, função, melodia, forma e leitura de partitura continuam valendo nos capítulos originais. O suplemento apenas acrescenta material e declara as fronteiras do produto: o Yeban já tem o diálogo de geração de bateria e presets de estilo, cujos acessos e parâmetros pertencem ao volume de instrumentos/arranjo. O Yeban ainda não oferece detecção automática de acordes nem geração automática de melodia/progressão; essas capacidades são sempre marcadas como ``ainda não disponíveis''.
+
+\section{Textura: de uma linha a várias camadas}
+
+\term{textura}{texture} é a organização vertical da música: quantas linhas soam ao mesmo tempo, se são melodia ou acompanhamento e como abrem espaço umas para as outras. Difere da forma: a forma divide o tempo em seções; a textura descreve as camadas de um instante.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Quatro texturas comuns}
+  \label{tab:texture-types}
+  \begin{tabular}{p{0.20\linewidth}p{0.33\linewidth}p{0.33\linewidth}}
+    \toprule
+    Textura & Som e escrita & Risco comum \\
+    \midrule
+    \term{textura monofônica}{monophonic texture} & Uma única linha melódica; voz solo, instrumento solo ou vários instrumentos na mesma linha & Poucas camadas; trechos longos achatam sem ritmo, timbre e dinâmica que sustentem \\
+    \term{textura homofônica}{homophonic texture} & Uma melodia principal mais acompanhamento de acordes/ritmo; a textura pop mais comum & O acompanhamento cobre a melodia, o grave fica espesso e todas as vozes saltam juntas \\
+    \term{textura polifônica}{polyphonic texture} & Duas ou mais linhas melódicas independentes, com relação contrapontística & As vozes se mascaram, os ritmos colidem e não há prioridade clara \\
+    \term{textura heterofônica}{heterophonic texture} & Várias linhas partem da mesma melodia, mas ornamentam, variam ou se deslocam & Ornamento demais vira confusão; mantenha um esqueleto claro \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+    % monofônica
+    \draw (0,0) rectangle (3.4,3.0);
+    \node at (1.7,2.6) {monofônica};
+    \draw[thick,color=yebanblue] (0.35,1.0) .. controls (0.8,1.8) and (1.2,1.0) .. (1.7,1.5)
+      .. controls (2.2,2.0) and (2.7,1.3) .. (3.05,1.7);
+    \foreach \x/\y in {0.35/1.0,0.95/1.45,1.7/1.5,2.35/1.7,3.05/1.7} {
+      \fill[yebanblue] (\x,\y) circle (0.07);
+    }
+    % homofônica
+    \draw (4.2,0) rectangle (7.6,3.0);
+    \node at (5.9,2.6) {homofônica};
+    \draw[thick,color=yebanblue] (4.55,1.9) .. controls (5.0,2.3) and (5.3,1.8) .. (5.8,2.1)
+      .. controls (6.3,2.4) and (6.9,2.0) .. (7.25,2.2);
+    \foreach \x in {4.6,5.35,6.1,6.85} {
+      \draw[fill=black!12] (\x,0.55) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.15) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.75) rectangle ++(0.32,0.40);
+    }
+    % polifônica
+    \draw (8.4,0) rectangle (11.8,3.0);
+    \node at (10.1,2.6) {polifônica};
+    \draw[thick,color=yebanblue] (8.75,1.0) -- (9.4,1.7) -- (10.0,1.2) -- (10.6,2.0) -- (11.35,1.6);
+    \draw[thick,color=orange] (8.75,2.0) -- (9.4,1.35) -- (10.0,2.1) -- (10.6,1.15) -- (11.35,1.9);
+    \draw[thick,color=black!55] (8.75,1.5) -- (9.4,1.95) -- (10.0,1.55) -- (10.6,1.65) -- (11.35,1.2);
+  \end{tikzpicture}
+  \caption{Organização vertical monofônica, homofônica e polifônica; a heterofonia é ``mesma fonte, ornamentos diferentes'' e não aparece no desenho}
+  \label{fig:texture-types}
+\end{figure}
+
+\subsection{Densidade: vertical, horizontal e timbrística}
+
+\term{densidade de textura}{texture density} não é ``mais notas é melhor''. Ela pergunta quantas camadas soam juntas, quão densa é cada uma e que largura de registro ocupam. Analise quatro quantidades separadamente:
+
+\begin{itemize}
+  \item \textbf{Camadas verticais}: número de vozes independentes ou grupos de instrumentos soando juntos.
+  \item \textbf{Densidade horizontal}: quão fina é a subdivisão do compasso; uma grade de semicolcheias é mais densa que a de semínimas.
+  \item \textbf{Densidade harmônica}: quantas notas cada acorde usa, se há sétimas/nonas/extensões e se há oitavas dobradas.
+  \item \textbf{Registro e timbre}: quanto grave, médio e agudo é ocupado; trocar o instrumento também muda a densidade percebida.
+\end{itemize}
+
+A densidade é relativa: quatro camadas no verso e seis no refrão fazem o refrão parecer mais cheio; seis camadas todas no grave só ficam turvas. Decida qual camada conduz a linha principal e qual apenas sustenta, depois acrescente ou retire camadas em vez de encher todas as faixas.
+
+\section{A seção rítmica: ler e escrever padrões de bateria}
+
+A \term{seção rítmica}{rhythm section} é o grupo que carrega o esqueleto do tempo: bateria, baixo e, muitas vezes, guitarra rítmica ou teclados. Um padrão de bateria não é batida aleatória; algumas funções fixas tornam audíveis o compasso, o contratempo e a energia da seção.
+
+\subsection{Funções da bateria}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Funções comuns da bateria}
+  \label{tab:drum-roles}
+  \begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+    \toprule
+    Função & Trabalho principal & Dica de escrita \\
+    \midrule
+    \term{bumbo}{kick drum} & Marca o peso do compasso; pop/rock costuma pôr em 1 e 3, a dance em cada tempo & Não dispute com o baixo o mesmo pulso grave; decida qual dos dois conduz \\
+    \term{caixa}{snare drum} & Toca o contratempo (2 e 4), ou ghost notes e viradas & O contratempo é o esqueleto do pop; caixa demais enfraquece o 2 e o 4 \\
+    \term{chimbal}{hi-hat} & Mantém a grade de colcheias/semicolcheias e a sensação de tempo contínuo & A diferença entre reto e swing costuma ser ouvida primeiro no chimbal \\
+    \term{prato de choque}{crash cymbal} & Inícios de seção, acentos e transições & Não bata em todo compasso; guarde para as fronteiras \\
+    \term{tom}{tom drum} & Viradas, transições e corridas do grave ao agudo & A virada dura em geral um ou dois tempos; não roube o primeiro tempo da seção seguinte \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\term{pocket}{pocket} é a relação estável das vozes na grade: bateria, baixo e melodia não tocam separados; compartilham uma única sensação de tempo. Julgue o pocket não por uma nota isolada, mas por os acentos caírem no mesmo grupo de posições, as pausas concordarem e o andamento ter a mesma tensão. Não é mágica; a grade e a reprodução podem revelá-lo.
+
+\subsection{Padrão de bateria em 16 células}
+
+Corte um compasso 4/4 em dezesseis células de semicolcheia e o padrão vira uma partitura de grade. Este é o padrão reto básico:
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.46cm,y=0.55cm,font=\scriptsize]
+    \foreach \x in {0,...,16} {
+      \draw[black!25] (\x,0) -- (\x,3);
+    }
+    \foreach \y in {0,...,3} {
+      \draw[black!25] (0,\y) -- (16,\y);
+    }
+    \foreach \x in {0,...,15} {
+      \node[above] at (\x+0.5,3.05) {\x};
+    }
+    \node[left] at (0,2.5) {bumbo};
+    \node[left] at (0,1.5) {caixa};
+    \node[left] at (0,0.5) {chimbal};
+    \foreach \x in {0,8} {
+      \fill[yebanblue] (\x+0.5,2.5) circle (0.16);
+    }
+    \foreach \x in {4,12} {
+      \fill[orange] (\x+0.5,1.5) circle (0.16);
+    }
+    \foreach \x in {0,2,4,6,8,10,12,14} {
+      \fill[black!55] (\x+0.5,0.5) circle (0.10);
+    }
+    \node[right] at (16.1,2.5) {\tiny 1, 3};
+    \node[right] at (16.1,1.5) {\tiny 2, 4};
+    \node[right] at (16.1,0.5) {\tiny colcheias};
+  \end{tikzpicture}
+  \caption{4/4 reto: bumbo em 1/3, caixa em 2/4, chimbal em colcheias}
+  \label{fig:drum-grid}
+\end{figure}
+
+Leitura: conte as dezesseis células e veja em quais delas há um ponto em cada linha; os espaços vazios são pausas. Ao escrever, ponha primeiro o esqueleto de bumbo e caixa, depois acrescente o chimbal; não preencha as dezesseis células de uma vez.
+
+\subsection{Razão de swing}
+
+Um par de colcheias retas é 50:50; o swing transforma o par em ``longa--curta'', em geral 2:1, com a longa em cerca de 66,7\% e a curta em cerca de 33,3\%. Em permilagem, 667:333; em porcentagem, cerca de 67/33. Não é mudança de compasso: a partitura continua em colcheias, e a execução ou o pós-processamento realiza a razão.
+
+\term{razão de swing}{swing ratio} descreve apenas a distribuição do tempo, não se um estilo é ``bom''. Perto de 50:50 é reto; perto de 2:1 é swing; acima de 2:1 aproxima-se de um andamento arrastado e precisa de apoio estilístico. O Yeban já tem diálogo de geração de bateria e presets de estilo; o capítulo 2 atribui o parâmetro de swing do gerador ao volume de instrumentos/arranjo. Este volume ensina apenas leitura e escrita; use aquele volume para os acessos e escalas reais, sem duplicar um segundo conjunto de controles.
+
+\subsection{Fronteiras de estilo}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Quatro estilos comuns de bateria (apenas esqueletos, não modelos de estilo)}
+  \label{tab:drum-styles}
+  \begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+    \toprule
+    Estilo & Bumbo & Caixa/chimbal & Sensação \\
+    \midrule
+    Rock/Pop & Principalmente 1 e 3 & Caixa em 2/4; chimbal em colcheias retas & Estável, contratempo claro \\
+    Funk & Tempo 1 e subdivisões fracas & Caixa com ghost notes; chimbal em semicolcheias & Recortado, empurrando, muito espaço \\
+    Jazz & Impulsos fracos e varreduras de caixa & Ride mantém o swing; caixa não fixa em 2/4 & Solto, balançado, interativo \\
+    Electronic & Pulso em cada tempo ou meio tempo & Caixa/clap em 2/4; chimbal sincopado & Mecânico, denso, grave forte \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Estilo não é copiar a tabela para o projeto: o mesmo esqueleto muda quando mudam o timbre, a razão de swing e o comprimento das viradas. O Yeban já tem diálogo de geração de bateria, presets de estilo e parâmetros de geração; os acessos, nomes de preset e escalas pertencem ao volume de instrumentos/arranjo. Este volume só cobre ler o padrão e escrever o esqueleto, sem duplicar um segundo conjunto de instruções de operação.
+
+\section{Projeto final: transcrever, analisar, compor}
+
+Esta seção conecta os nove primeiros capítulos. Os exercícios não introduzem funções novas; use as operações de piano roll, os símbolos de acorde e as tabelas de forma já documentados.
+
+\subsection{Transcrição}
+
+Encontre uma gravação de quatro compassos com uma única melodia (ou toque em um instrumento). Sem olhar a partitura, escreva nesta ordem:
+
+\begin{enumerate}
+  \item Confirme compasso e andamento com palmas ou metrônomo; marque o tempo forte de cada compasso.
+  \item Escreva primeiro o esqueleto rítmico: quantas notas por tempo, onde estão as pausas e as síncopes. Não comece pelos nomes das notas.
+  \item Depois escreva a altura: use a tônica ou a primeira nota como referência, escreva intervalos relativos e só então converta para nomes/MIDI.
+  \item Reproduza e compare: mude uma nota errada ou uma duração de cada vez; não reescreva o trecho inteiro.
+\end{enumerate}
+
+Autoavaliação: os quatro compassos têm o mesmo número de tempos? Os acentos caem no mesmo grupo? Nomes e números MIDI concordam? Se as três respostas forem ``sim'', a transcrição está basicamente correta.
+
+\subsection{Analisar quatro compassos}
+
+Tome a progressão de quatro compassos C--Am--F--G (4/4, dó maior). Responda em ordem:
+
+\begin{enumerate}
+  \item Marque os números romanos: I--vi--IV--V.
+  \item Nomeie a cadência: termina em V, meia cadência; não ``volta para casa'', por isso serve ao meio de uma seção.
+  \item Encontre notas comuns: C para Am pode manter C e E; F para G não tem nota comum, então mova pela menor distância.
+  \item Marque uma melhoria possível: troque F por F/A; o baixo vai de F para A e depois G, deixando a linha do baixo mais fluida.
+\end{enumerate}
+
+Se a progressão for Dm--G--C--C, é ii--V--I--I com cadência autêntica no fim. As duas progressões têm sensações de ``ponto final'' diferentes; nomeie primeiro a função, depois discuta o clima.
+
+\subsection{Compor oito compassos}
+
+Escreva oito compassos com ii--V--I, 4/4, dó maior:
+
+\begin{enumerate}
+  \item Compassos 1--4: Dm--G--C--C. Compassos 5--8: Dm--G--C--C, ou troque o segundo C por C/E para variar o baixo.
+  \item Escreva primeiro um motivo de quatro compassos (duas a cinco notas); faça a segunda frase por sequência, inversão ou variação rítmica. Não introduza material sem relação.
+  \item Ponha notas do acorde nos tempos fortes; use passagem ou vizinhança nos fracos. Termine a frase na tônica ou dominante, não em uma nota de tensão toda vez.
+  \item Cante o resultado apontando para a página; se não fluir, revise a melodia antes de culpar os acordes.
+\end{enumerate}
+
+\section{Autoavaliação e próximos passos}
+
+\subsection{Lista de autoavaliação do volume}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Autoavaliação de teoria musical}
+  \label{tab:self-check}
+  \begin{tabular}{p{0.06\linewidth}p{0.62\linewidth}p{0.22\linewidth}}
+    \toprule
+    N. & Item & Critério de aprovação \\
+    \midrule
+    1 & Nome, frequência e MIDI & Dados dois, achar o terceiro; saber C4=60 e A4=440 Hz \\
+    2 & Oitava, semitom, cent & Explicar 2:1, 100 cents por semitom, 1200 cents por oitava \\
+    3 & Número e qualidade do intervalo & Contar graus e julgar maior/menor/justo/aumentado/diminuído; não confundir semitons com graus \\
+    4 & Maior/menor, modos, armaduras & Escrever escalas, ler armaduras, distinguir relativas e homônimas \\
+    5 & Tríades, sétimas, inversões & Escrever fórmulas em semitons e baixo com barra; ouvir posição fundamental e inversão \\
+    6 & Função e cadências & Marcar I--vi--IV--V e ii--V--I; explicar meia e autêntica \\
+    7 & Condução de vozes & Priorizar notas comuns e menor movimento; apontar risco de quintas/oitavas paralelas \\
+    8 & Ritmo e bateria & Contar dezesseis células; ler esqueleto de bumbo/caixa/chimbal; explicar a razão de swing \\
+    9 & Forma e textura & Dividir AABA/verso--refrão; distinguir monofônica/homofônica/polifônica/heterofônica \\
+    10 & Fronteiras do produto & Saber que geração de bateria e presets pertencem ao volume de instrumentos/arranjo; detecção automática de acordes e geração automática de melodia/progressão ainda não existem; não tratar dados de demonstração como função \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Marque cada item apenas como ``faço sozinho / preciso das notas / ainda não''. Se mais de três itens estiverem no segundo ou terceiro grupo, volte aos exercícios do capítulo correspondente antes de empilhar conceitos novos.
+
+\subsection{Próximos passos}
+
+- Para continuar escrevendo canções: vá ao manual de Arranjo e aplique o esqueleto teórico a faixas, registros, instrumentação e seções.
+- Para continuar trabalhando com som: vá ao manual de Instrumentos e Sintetizadores; aprenda funções e timbres antes de desenho de som.
+- Para continuar na pós-produção: vá ao manual de Mixagem, começando por panorama, dinâmica e master bus.
+- Para termos em dúvida: volte ao apêndice de termos; não substitua a definição por ``soa mais ou menos assim''.
+
+\begin{helpmapping}
+\begin{longtable}{ll}
+\toprule
+Seção & Âncora de ajuda \\
+\midrule
+Tipos de textura & \texttt{music-theory-texture-types} \\
+Densidade de textura & \texttt{music-theory-texture-density} \\
+Funções da bateria e pocket & \texttt{music-theory-drum-kit-roles} \\
+Padrão de 16 células & \texttt{music-theory-drum-patterns} \\
+Razão de swing & \texttt{music-theory-swing-ratio} \\
+Fronteiras de estilo & \texttt{music-theory-drum-styles} \\
+Transcrição & \texttt{music-theory-capstone-transcribe} \\
+Analisar quatro compassos & \texttt{music-theory-capstone-analyze} \\
+Compor oito compassos & \texttt{music-theory-capstone-compose} \\
+Autoavaliação do volume & \texttt{music-theory-self-check} \\
+Próximos passos & \texttt{music-theory-next-steps} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

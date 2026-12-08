@@ -682,7 +682,7 @@ const DELAY: EffectGroup = EffectGroup {
 const TAPE: EffectGroup = EffectGroup {
     id: "tape",
     title: "磁带饱和",
-    summary: "链级磁带饱和（`pade_tanh`＋2x 过采样＋湿路低通），位置在通道条之后、Freeverb 之前；链级 ⇒ 覆盖采样器轨（通道条的 `drive` 是滤波器驱动，不作用于采样器轨）。级建成条件：`tape_drive > 0` 且 `tape_mix > 0`（任一缺省 ⇒ 不建器件，不另设 enabled 开关）。过采样往返延迟 31 采样，进器件的 `latency_samples`（PDC 唯一事实源）。",
+    summary: "链级磁带饱和（`pade_tanh`＋2x 过采样＋湿路低通），位置在通道条之后、Freeverb 之前；链级 ⇒ 覆盖采样器轨（通道条的 `drive` 是滤波器驱动，不作用于采样器轨）。级建成条件：`tape_drive > 0` 且 `tape_mix > 0`（任一缺省 ⇒ 不建器件，不另设 enabled 开关）。过采样往返延迟 31 采样（wow/flutter 另加调制中心延迟），由离线 `track_latencies` 的 `tape_latency_frames` 按参数推导并计入离线 PDC；实时也执行磁带但不补这笔延迟，⛔ 不写模型 `latency_samples` 声明（ADR-0078）。",
     params: &[
         EffectParam {
             name: "tape_drive",
@@ -805,7 +805,8 @@ const LIMITER: EffectGroup = EffectGroup {
     title: "限制器（前瞻 + 峰值检测）",
     summary: "砖墙限制器：前瞻延迟 + 峰值/真峰值检波 + 软膝天花板。攻击一步到位，\
               释放可调。链上位置在**全部插入之后**（本轨最后一级）。\
-              前瞻帧数会计入 PDC（`latency_samples`），多轨合流不会相位错位。",
+              前瞻帧数由渲染计划的 `track_latencies` 在离线累加处计入 PDC（`limiter_latency_frames`）；\
+              ⛔ 不写模型 `latency_samples` 声明（内置器件延迟走离线推导，ADR-0078），多轨合流不会相位错位。",
     params: &[
         EffectParam {
             name: "limiter_threshold_db",

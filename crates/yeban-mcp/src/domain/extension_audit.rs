@@ -80,6 +80,16 @@ pub const MUTABLE_PROJECT_REF: &str = "&mut YebanProjectV1";
 /// 直接编辑的**作者标签**（MCP 代理在活跃工程上直接改一位、**不**创建提案）。
 pub const DIRECT_EDIT_ORIGIN: &str = "OpOrigin::McpEdit";
 
+/// 共享的提交 helper 调用形态（`import_midi` / `import_musicxml` 共用）。
+///
+/// d6e4d0b9d 把两文件的提交核心统一进 `import_midi.rs` 的 `apply_with_payload`；
+/// 委派方（`import_musicxml.rs` 的 `apply`）的生产区里只有这一处调用，没有
+/// 自己的 `undo_session::commit(` —— 那是**委派**，不是"没提交"。
+pub const SHARED_COMMIT_HELPER_CALL: &str = "apply_with_payload(";
+
+/// 共享的提交 helper 定义形态（所在文件即 helper 的"家"，现为 `import_midi.rs`）。
+pub const SHARED_COMMIT_HELPER_DEF: &str = "fn apply_with_payload(";
+
 /// 作者名字段的精确形状（与 `UndoState.author` 同源：`AGENT_NAME`）。
 pub const DIRECT_EDIT_AGENT: &str = "agent_name: super::AGENT_NAME";
 
@@ -108,7 +118,100 @@ pub fn path_ends_with(path: &str, suffix: &str) -> bool {
     path.replace('\\', "/").ends_with(suffix)
 }
 
+/// 定义共享提交 helper 的那份源文件的生产区（现为 `import_midi.rs`）；找不到为 `None`。
+///
+/// ⚠ 不能直接用 [`production_region`]：helper 的家在活尖端有一处游离的
+/// `#[cfg(test)]` 测试 helper（`import_midi.rs:137`，T-ISS-MXDNLW0G 正在移走），
+/// 它把"首个 `#[cfg(test)]` 之前"的生产区截断在 helper 定义（:667）之前。
+/// 因此取**定义行起、到下一个 `#[cfg(test)]` 行止**的那一段 —— helper 本体
+/// 与提交调用都在这一段里，而文件末尾的 `mod tests` 不会混进来。
+#[must_use]
+pub fn shared_commit_helper_home(sources: &[(String, String)]) -> Option<String> {
+    sources.iter().find_map(|(_, text)| {
+        let lines: Vec<&str> = text.lines().collect();
+        // ⭐ R94：先掩码再找定义 —— `SHARED_COMMIT_HELPER_DEF` 自身就是
+        // `"fn apply_with_payload("` 这个字符串，定义它的那一行（本文件里的
+        // const）按字面也含它；不掩码会把本文件误认成 helper 的家。
+        let def_at = lines.iter().position(|line| {
+            crate::domain::automation_audit::code_without_literals(line)
+                .contains(SHARED_COMMIT_HELPER_DEF)
+        })?;
+        let end_at = lines[def_at..]
+            .iter()
+            .position(|line| line.trim_start().starts_with("#[cfg(test)]"))
+            .map_or(lines.len(), |offset| def_at + offset);
+        Some(lines[def_at..end_at].join("\n"))
+    })
+}
+
+/// 本文件的生产区是否在**代码行**里调用共享提交 helper。
+///
+/// 只认代码行：行首注释与字符串字面量里的同名文本不算调用（与 R94 的掩码口径一致）。
+#[must_use]
+pub fn calls_shared_commit_helper(production: &str) -> bool {
+    production.lines().any(|line| {
+        !line.trim_start().starts_with("//")
+            && !line.contains(SHARED_COMMIT_HELPER_DEF)
+            && crate::domain::automation_audit::code_without_literals(line)
+                .contains(SHARED_COMMIT_HELPER_CALL)
+    })
+}
+
+/// 某文件是否把提交**委派**给了共享 helper，且 helper 的家确实含提交入口。
+///
+/// 委派成立当且仅当两个条件都满足：本文件生产区调用 `apply_with_payload(`，
+/// 且定义该 helper 的文件的生产区含 `undo_session::commit(`。helper 的家
+/// 没有提交入口时委派不成立 —— 否则"调了个空 helper"也能过关。
+#[must_use]
+pub fn delegates_commit_to_shared_helper(sources: &[(String, String)], production: &str) -> bool {
+    calls_shared_commit_helper(production)
+        && shared_commit_helper_home(sources).is_some_and(|home| {
+            home.lines().any(|line| {
+                !line.trim_start().starts_with("//")
+                    && crate::domain::automation_audit::code_without_literals(line)
+                        .contains(COMMIT_ENTRY)
+            })
+        })
+}
+
+/// helper 的家是否带有效的 McpEdit 来源标签（与守卫 ④ 对单文件的判定同口径）。
+///
+/// 至少一行代码行的 `origin:` 右值以 `OpOrigin::McpEdit` 开头，且含
+/// `agent_name: super::AGENT_NAME`。
+#[must_use]
+pub fn helper_home_has_mcp_edit_origin(home: &str) -> bool {
+    let has_origin = home.lines().any(|line| {
+        if line.trim_start().starts_with("//") {
+            return false;
+        }
+        let masked = crate::domain::automation_audit::code_without_literals(line);
+        masked
+            .split_once("origin:")
+            .is_some_and(|(_, rhs)| rhs.trim().starts_with(DIRECT_EDIT_ORIGIN))
+    });
+    let has_agent = home.lines().any(|line| {
+        !line.trim_start().starts_with("//")
+            && crate::domain::automation_audit::code_without_literals(line)
+                .contains(DIRECT_EDIT_AGENT)
+    });
+    has_origin && has_agent
+}
+
+/// 某文件是否把来源标签**委派**给了共享 helper，且 helper 的家标签有效。
+#[must_use]
+pub fn delegates_origin_to_shared_helper(sources: &[(String, String)], production: &str) -> bool {
+    calls_shared_commit_helper(production)
+        && shared_commit_helper_home(sources)
+            .is_some_and(|home| helper_home_has_mcp_edit_origin(&home))
+}
+
 /// 守卫 ①：四个写类扩展工具必须**经过唯一提交入口**，且不得直接改权威工程。
+///
+/// 委派例外（T-FIX-2014455）：某文件把提交交给共享 helper `apply_with_payload(`
+/// 且 helper 的家含提交入口时，视为经过唯一入口 —— 守卫要钉的是"写路径
+/// 落 Op、可撤销"，而不是"每个文件都手写一遍提交调用"；d6e4d0b9d 的统一
+/// 正是把两份提交实现收成一份，守卫跟上这一步才不逼出重复实现。
+/// helper 的家没有提交入口时委派不成立，仍记违规。
 ///
 /// 返回违规清单（空 = 干净）；文件缺失也算违规（"找不到那个文件"不能当成"没问题"）。
 #[must_use]
@@ -125,7 +228,9 @@ pub fn scan_write_paths(sources: &[(String, String)]) -> Vec<String> {
             continue;
         };
         let production = production_region(text);
-        if !production.contains(COMMIT_ENTRY) {
+        if !production.contains(COMMIT_ENTRY)
+            && !delegates_commit_to_shared_helper(sources, &production)
+        {
             violations.push(format!(
                 "{path} 的生产区没有出现 `{COMMIT_ENTRY}` —— 写路径没有经过唯一提交入口 (Op 日志里不会有这次变更)"
             ));
@@ -150,6 +255,11 @@ pub fn scan_write_paths(sources: &[(String, String)]) -> Vec<String> {
 }
 
 /// 守卫 ④：四个**写类**扩展工具提交的 `CommitRequest.origin` 必须是 `McpEdit`。
+///
+/// 委派例外（T-FIX-2014455）：某文件把提交交给共享 helper `apply_with_payload(`
+/// 且 helper 的家带有效的 McpEdit 来源标签时，来源标签随 helper 走 ——
+/// 委派方的生产区里没有 `origin:` / `agent_name` 并不违规，标签的有效性
+/// 由 helper 的家那一份判定兜底；helper 的家标签无效时委派不成立，仍记违规。
 ///
 /// 为什么单列一条：**来源标签不准**是这一族的原始缺陷 —— MCP 的直接编辑一度借用
 /// "自动化录制落盘"（`AutomationRecord`）与"外部导入"（`Import`），于是审计看到的
@@ -194,12 +304,14 @@ pub fn scan_direct_edit_origins(sources: &[(String, String)]) -> Vec<String> {
                 ));
             }
         }
-        if seen == 0 {
+        if seen == 0 && !delegates_origin_to_shared_helper(sources, &production) {
             violations.push(format!(
                 "{path} 的生产区没有 `origin:` —— 写路径的作者标签无处可查"
             ));
         }
-        if !production.contains(DIRECT_EDIT_AGENT) {
+        if !production.contains(DIRECT_EDIT_AGENT)
+            && !delegates_origin_to_shared_helper(sources, &production)
+        {
             violations.push(format!(
                 "{path} 的生产区没有 `{DIRECT_EDIT_AGENT}` —— 直接编辑的作者名必须来自 `AGENT_NAME`"
             ));
@@ -1110,5 +1222,167 @@ mod tests {
             found.iter().any(|line| line.contains("OpOrigin::Import")),
             "注入必须被'仍在借'那条抓住: {found:?}"
         );
+    }
+
+    /// 新覆盖（T-FIX-2014455，选项 B）：写路径委派给共享 helper 时守卫 ① 认账。
+    ///
+    /// 形态：`import_musicxml` 的 `apply` 只调 `apply_with_payload(`，提交入口
+    /// 与来源标签都在 `import_midi` 的 helper 家里 —— 两条守卫都必须干净。
+    /// 反向：helper 的家没有提交入口 / 标签不对时，委派不成立，仍必须红，
+    /// 且违规必须点名委派方（否则"调了个空 helper"也能过关）。
+    #[test]
+    fn a_delegating_write_file_is_clean_when_the_shared_helper_commits() {
+        let helper_home = "pub(super) fn apply_with_payload(\n    \
+             super::undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n";
+        let delegating = "pub fn apply(domain: &mut super::Domain) {\n    \
+             apply_with_payload(domain, message, &import.ops, describe(import))\n}\n";
+        let clean = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            ("crates/yeban-mcp/src/domain/import_midi.rs", helper_home),
+            ("crates/yeban-mcp/src/domain/import_musicxml.rs", delegating),
+        ]);
+        assert_eq!(scan_write_paths(&clean), Vec::<String>::new());
+
+        // 注入：helper 的家被掏空（定义还在，提交入口没了）⇒ 委派不成立。
+        let hollow_home = "pub(super) fn apply_with_payload(\n    \
+             write.op.apply(&mut active.project).expect(\"x\");\n}\n";
+        let hollow = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            ("crates/yeban-mcp/src/domain/import_midi.rs", hollow_home),
+            ("crates/yeban-mcp/src/domain/import_musicxml.rs", delegating),
+        ]);
+        let found = scan_write_paths(&hollow);
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("import_musicxml") && line.contains("没有出现")),
+            "空 helper 的委派必须仍被点名: {found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("apply(&mut active.project)")),
+            "空 helper 自身的直接改动也必须被抓住: {found:?}"
+        );
+
+        // 注释里的调用不算委派（否则一行注释就能骗过守卫）。
+        let commented = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            ("crates/yeban-mcp/src/domain/import_midi.rs", helper_home),
+            (
+                "crates/yeban-mcp/src/domain/import_musicxml.rs",
+                "// apply_with_payload(domain, message, &import.ops, describe(import))\nfn apply() {}\n",
+            ),
+        ]);
+        let found = scan_write_paths(&commented);
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("import_musicxml") && line.contains("没有出现")),
+            "注释里的 helper 调用必须不算委派: {found:?}"
+        );
+    }
+
+    /// 新覆盖（T-FIX-2014455，选项 B）：来源标签随共享 helper 走时守卫 ④ 认账。
+    #[test]
+    fn a_delegating_file_inherits_the_shared_helper_origin_label() {
+        let helper_home = "pub(super) fn apply_with_payload(\n    \
+             let request = CommitRequest {\n        \
+             origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n";
+        let delegating = "pub fn apply(domain: &mut super::Domain) {\n    \
+             apply_with_payload(domain, message, &import.ops, describe(import))\n}\n";
+        let clean = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            ("crates/yeban-mcp/src/domain/import_midi.rs", helper_home),
+            ("crates/yeban-mcp/src/domain/import_musicxml.rs", delegating),
+        ]);
+        assert_eq!(scan_direct_edit_origins(&clean), Vec::<String>::new());
+
+        // 注入：helper 的家标签退回被借用的变体 ⇒ 委派不成立，委派方仍红。
+        let borrowed_home = "pub(super) fn apply_with_payload(\n    \
+             let request = CommitRequest {\n        \
+             origin: OpOrigin::Import,\n    };\n}\n";
+        let borrowed = sources(&[
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    let request = CommitRequest {\n        \
+                 origin: OpOrigin::McpEdit { agent_name: super::AGENT_NAME.to_owned() },\n    };\n}\n",
+            ),
+            ("crates/yeban-mcp/src/domain/import_midi.rs", borrowed_home),
+            ("crates/yeban-mcp/src/domain/import_musicxml.rs", delegating),
+        ]);
+        let found = scan_direct_edit_origins(&borrowed);
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("import_musicxml") && line.contains("没有 `origin:`")),
+            "标签被借走的 helper 家不能给委派方背书: {found:?}"
+        );
+        assert!(
+            found.iter().any(|line| line.contains("OpOrigin::Import")),
+            "helper 家借用的变体本身也必须被点名: {found:?}"
+        );
+    }
+    /// 新覆盖（T-FIX-2014455）：字符串字面量里提到 helper 名不算"定义了 helper"。
+    ///
+    /// 本文件自己的 `SHARED_COMMIT_HELPER_DEF` const 就是这种形态 —— 按字面含
+    /// `"fn apply_with_payload("`，但它不是 helper 的定义；找"家"时必须先掩码，
+    /// 否则会在全树扫描里把本文件误认成 helper 的家（委派随即失效）。
+    #[test]
+    fn a_string_literal_mentioning_the_helper_is_not_its_home() {
+        let impostor = "pub const SHARED_COMMIT_HELPER_DEF: &str = \"fn apply_with_payload(\";\n";
+        let helper_home = "pub(super) fn apply_with_payload(\n    \
+             super::undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n";
+        let delegating = "pub fn apply(domain: &mut super::Domain) {\n    \
+             apply_with_payload(domain, message, &import.ops, describe(import))\n}\n";
+        let batch = sources(&[
+            ("crates/yeban-mcp/src/domain/extension_audit.rs", impostor),
+            ("crates/yeban-mcp/src/domain/import_midi.rs", helper_home),
+            ("crates/yeban-mcp/src/domain/import_musicxml.rs", delegating),
+            (
+                "crates/yeban-mcp/src/domain/automation.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+            (
+                "crates/yeban-mcp/src/domain/import_audio.rs",
+                "fn apply() {\n    undo_session::commit(graph, &mut active.project, undo, request)?;\n}\n",
+            ),
+        ]);
+        assert_eq!(scan_write_paths(&batch), Vec::<String>::new());
     }
 }

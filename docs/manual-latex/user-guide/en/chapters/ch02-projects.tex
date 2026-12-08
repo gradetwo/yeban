@@ -199,15 +199,15 @@ Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat
 
 Where the invalid-meter error can come from: the meter in the New Project tab is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so ``invalid time signature, cannot compute clip length'' cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
 
-\subsection{Tempo map and the realtime boundary}
+\subsection{Tempo map and realtime transport}
 
 The Tempo value on the New Project tab is only the base BPM (tick 0). A project also
 stores a tempo map (\texttt{tempo\_map}): tick 0 uses the base BPM, and a point at
 tick $>0$ changes the tempo from that tick onward. The current GUI has no tempo-map
 editor; the map can only be written through the MCP \texttt{setTempoPoint} call or
-adopted from a MIDI import. Offline export and MCP master rendering use the map for
-tick-to-frame conversion. Realtime transport still runs at the constant base BPM;
-opening a project with a non-empty tempo map shows the notice ``Realtime playback still uses constant BPM (the transport clock does not consume tempo_map yet); tempo changes currently apply only to offline export.''
+adopted from a MIDI import. Offline export, MCP master rendering and realtime transport
+all use the map for tick-to-frame conversion: the transport clock consumes tempo\_map
+and changes speed at its points, so heard time and displayed transport time stay aligned.''
 
 The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to \texttt{auto} (\texttt{project.sample\_rate()}); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project's audio sample rate is unchanged. MCP \texttt{yeban\_render\_master} uses an explicit \texttt{sampleRate} through the same override path.
 

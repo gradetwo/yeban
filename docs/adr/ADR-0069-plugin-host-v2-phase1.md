@@ -39,7 +39,7 @@
 | 4 | `ScheduledNote` 已有 `start_sample`／`end_sample`／`pitch`／`velocity` 的 getter ⇒ 插件源读调度表**不需要改引擎** | `crates/yeban-engine/src/synth.rs`（`ScheduledNote` 的 `impl`） |
 | 5 | `EngineTrackSource` 的契约可直接复用：单轨武装、一台引擎一个源、播放头 `first_frame` 校验、每块恰好推进一次、声相（居中 `(1.0, 1.0)` 铺到所有声道，否则左进 0 声道、右进 1 声道） | `crates/yeban-render/src/engine_source.rs`（`render_block`） |
 | 6 | VST3 COM 常量已对 Steinberg `vst3_pluginterfaces`（MIT）原文核对：`IComponent`（`0xE831FF31…`）、`IAudioProcessor`（`0x42043F99…`）、`IEditController`（`0xDCD7BBE3…`）三枚 IID 与三张虚表顺序；TUID 字节序＝4 个 u32 大端串联（JUCE 的换算代码同口径） | `vst/ivstcomponent.h`、`vst/ivstaudioprocessor.h`、`vst/ivsteditcontroller.h` |
-| 7 | MCP 工具数现读 **26**（规范 10＋扩展 16）；本票 ＋2 ⇒ **28**／扩展 **18**。⚠ SVS 支也走到 28 但工具不同源，合入时注意 | `crates/yeban-mcp/src/tools.rs`（`TOOL_COUNT`／`EXTENSION_TOOL_COUNT`） |
+| 7 | MCP 工具数现读 **55**（规范 10＋扩展 45）；ADR 落笔时 26（10＋16），本票原计划 ＋2 至 28／扩展 18；后续工具扩容至 55，本票不再新增工具。⚠ SVS 支也走到 28 但工具不同源，合入时注意 | `crates/yeban-mcp/src/tools.rs`（`TOOL_COUNT`／`EXTENSION_TOOL_COUNT`） |
 | 8 | VST3 **没有通用 MIDI CC 输入事件**：CC 必须经 `IMidiMapping` 映射成参数（SDK 原文：“MIDI controllers are not transmitted directly to a VST component”）⇒ 一期不做 CC 映射 | `vst/ivsteditcontroller.h`（`IMidiMapping` 文档） |
 | 9 | 进程内宿主崩溃会拖垮宿主进程（与 Logic 在 Intel 时代同款风险）；一期以加载前验证＋失败隔离降概率，⛔ 不消除 | 本票的已知缺口（见 D2） |
 | 10 | 真实商业插件兼容性**未经验证**：本仓无 Kontakt 可测；测试插件与宿主同作者 ⇒ 自洽测试不能证明对真实插件的 ABI 正确 | 本票的已知缺口（见 D17） |

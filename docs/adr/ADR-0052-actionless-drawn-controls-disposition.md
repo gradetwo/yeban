@@ -2,7 +2,7 @@
 
 - **状态**: **Approved(D1)**（人类裁决 2026-11-01：负责人经 AskUserQuestion 亲裁，U-13 三个空壳控件 **A 维持现状**；裁决登记见 `docs/ledger/app-zimmer-ui-notes.md` §13。本票**不改任何代码、不改任何 `.slint`、不重录任何基准**，
   只把 `crates/yeban-app` 的常驻判据**点名登记**的三个空壳控件背后的裁决写成可批可驳的选项）
-- **现状刷新（2026-12-07，`main` = `b5411f52`，审计 346 复核，T-FIX-2013625）**：原三控件中两个已由 `T-FIX-1927`（2026-11-30）降为只读文本 —— 既不是 `D2` 的 `enabled: false`，也不是 `D3` 的删除，是已发生的**第三种处置**；`KNOWN_ACTIONLESS_CONTROLS` 已由 3 条长到 7 条（原三控件只剩 `ai-rail-intent-button` 还在集合里）；整条 AI rail 藏在 `app.slint:5601` 的 `if false` 里，意图卡片默认帧不渲染。以下正文已按当前事实刷新，过期数字与形态表述残留 0。
+- **现状刷新（2026-12-08，`main` = `3d55fb972`，审计 346 复核，T-FIX-2013622；T-FIX-2013625 已合入，本票只补增量并逐项复核）**：原三控件中两个已由 `T-FIX-1927`（2026-11-30）降为只读文本 —— 既不是 `D2` 的 `enabled: false`，也不是 `D3` 的删除，是已发生的**第三种处置**；`KNOWN_ACTIONLESS_CONTROLS` 已由 3 条长到 7 条（原三控件只剩 `ai-rail-intent-button` 还在集合里）；整条 AI rail 藏在 `app.slint:5601` 的 `if false` 里，意图卡片默认帧不渲染。以下正文已按当前事实刷新，过期数字与形态表述残留 0。
 - **决定者**: 人类负责人（2026-11-01 已裁决：A 维持现状 = D1；集成者提出）
 - **关联**: `ADR-0051`（同族"登记现状、⛔ 自行扩面"的写法，且本票 `D5` 与它第 2 条撞同一件事）、
   `ADR-0005`（界面⛔ 持有第二份权威）、`HD-56`（负责人 2026-10-07「最高规则」：1.0.0 之前**基准可重录**，
@@ -25,12 +25,12 @@
 （`T-FIX-1927` 于 2026-11-30 把分支键与提交键移出，`elements.rs:9726`「3 → 1」）；其余 4 条是之后加入的
 （`module-sfz-details-toggle`、`arrangement-empty-drop-zone`、剪辑 fade-in/out 把手、trim-left/right）。
 
-现读（2026-12-07，`main` = `b5411f52`）：
+现读（2026-12-08，`main` = `3d55fb972`）：
 
 | 控件（语义 ID） | 画在哪 | 缺的是**哪一层** | 现读证据 |
 | --- | --- | --- | --- |
-| `ai-rail-intent-button` | `crates/yeban-app/ui/app.slint:5608`，卡片标签逐字「用自然语言描述编曲意图」（`:5609`）；整块 AI rail 藏在 `:5601` 的 `if false` 里，默认帧不渲染 | **产品入口不存在** | `.slint` 侧**没有**任何 `callback`；`grep -n intent crates/yeban-app/src/host.rs` ⇒ **5 行**（`:16883/:16891/:16892` 的 `DrawerIntent` 与 `:26746/:32576` 的西语 `reintenta` 文案 —— 都不是意图链，字面计数而已）；全仓 `自然语言` 在 `crates/*/src` ＋ `crates/*/ui` 里共 **3 行**（上面那个标签、注册表文案 `elements.rs:1111`、mcp 侧注释 `domain/mod.rs:3266`）⇒ "自然语言 → 生成"这条链在代码里**一处都不存在**（⛔ 没有解析器、⛔ 没有吃自由文本的生成入口） |
-| `transport-commit-button` | `crates/yeban-app/ui/transport.slint:391-414` 的只读文本位（**没有** `commit_area`，**没有** `TouchArea`、**没有** `clicked`；判据 `elements.rs:8616-8617` 断言 `commit_area` 必须已删除） | **会话状态层不存在** | 界面每一次编辑**当场**提交：`crates/yeban-app/src/host.rs` 里 `.commit_ops(` 的真实调用点**多处**（⛔ 数字不抄进文档：跑 `grep -c '\.commit_ops(' crates/yeban-app/src/host.rs` 现读即可；2026-11-19 为 **65**（日期快照），2026-12-07 现读为 **106**，立项时记的 33 早已漂移）⇒ 会话里**不存在**"攒一批待提交的编辑"这个状态；而权威对**空** op 批次直接 `return Ok(None)`（`crates/yeban-mcp/src/domain/mod.rs:2143` 的 `pub fn mutates_project`（`HostAction::Commit` 判 `!ops.is_empty()` ⇒ 空批=工程一位不动））⇒ 这个键**没有可作用的对象** |
+| `ai-rail-intent-button` | `crates/yeban-app/ui/app.slint:5608`，卡片标签逐字「用自然语言描述编曲意图」（`:5609`）；整块 AI rail 藏在 `:5601` 的 `if false` 里，默认帧不渲染 | **产品入口不存在** | `.slint` 侧**没有**任何 `callback`；`grep -n intent crates/yeban-app/src/host.rs` ⇒ **5 行**（`:16820/:16828/:16829` 的 `DrawerIntent` 与 `:26494/:32345` 的西语 `intentarlo`／`Reintenta` 文案 —— 都不是意图链，字面计数而已）；全仓 `自然语言` 在 `crates/*/src` ＋ `crates/*/ui` 里共 **3 行**（上面那个标签、注册表文案 `elements.rs:1111`、mcp 侧注释 `domain/mod.rs:3266`）⇒ "自然语言 → 生成"这条链在代码里**一处都不存在**（⛔ 没有解析器、⛔ 没有吃自由文本的生成入口） |
+| `transport-commit-button` | `crates/yeban-app/ui/transport.slint:391-414` 的只读文本位（**没有** `commit_area`，**没有** `TouchArea`、**没有** `clicked`；判据 `elements.rs:8616-8617` 断言 `commit_area` 必须已删除） | **会话状态层不存在** | 界面每一次编辑**当场**提交：`crates/yeban-app/src/host.rs` 里 `.commit_ops(` 的真实调用点**多处**（⛔ 数字不抄进文档：跑 `grep -c '\.commit_ops(' crates/yeban-app/src/host.rs` 现读即可；2026-11-19 为 **65**（日期快照），2026-12-08 现读为 **106**，立项时记的 33 早已漂移）⇒ 会话里**不存在**"攒一批待提交的编辑"这个状态；而权威对**空** op 批次直接 `return Ok(None)`（`crates/yeban-mcp/src/domain/mod.rs:2143` 的 `pub fn mutates_project`（`HostAction::Commit` 判 `!ops.is_empty()` ⇒ 空批=工程一位不动））⇒ 这个键**没有可作用的对象** |
 | `transport-branch-button` | 同文件 `:377-390` 的只读文本位（`accessible-role: text`，文案「当前分支（只读；分支切换未接线）」；既没有 `TouchArea` 也没有 `clicked`） | **领域操作面不存在**（⚠ 模型层**已有**原语，见下） | `Domain::active_branch()` **只读**（`crates/yeban-mcp/src/domain/mod.rs:909` 的 `pub fn active_branch`）、`UndoState::branch()` **只读**（`crates/yeban-mcp/src/undo_session.rs:243`）、`HostAction` 今天 **5 臂**（`crates/yeban-mcp/src/domain/mod.rs:1396` 的 `pub enum HostAction`：`Undo` / `Redo` / `Commit` / `MergeProposal` / `RejectProposal`），仍无 `SwitchBranch` ⇒ 没有"切换活跃分支"的动作面 |
 
 ⚠ **本票对既有判据文档的一处更正**（登记、⛔ 擅自改写 —— 那是别的切片的活文档）：
@@ -60,7 +60,7 @@
 - **`D1` 维持现状**：原三控件里剩下的一个空壳（`ai-rail-intent-button`，且藏在 `if false` 里）原样留着，由上面三条判据逐名钉住"今天确实不可用"；另两个已是只读文本，不再是"按下去没有反应"的键。零代码、零基准改动。
   代价：意图卡片**明确承诺**了一件事（「用自然语言描述编曲意图」）而仓库**完全没有**兑现它的那一层 —— 不过该卡片默认帧并不渲染（`app.slint:5601` 的 `if false`），用户在默认帧里看不到它。
 - **`D2` 诚实置灰 ＋ 可见说明**：`enabled: false` ＋ 一句写明缺哪一层的话（照 `ADR-0051` 那句
-  `SIDEBAR_EMPTY_PRESETS_REASON`（`bridge.rs:6442`）的写法）。⛔ **只**改 `accessible-label` —— 本仓判据
+  `SIDEBAR_EMPTY_PRESETS_REASON`（`bridge.rs:6465`）的写法）。⛔ **只**改 `accessible-label` —— 本仓判据
   `musical_pr_drawer_declares_no_demo_proposals` 已写明"只写在注释或 `accessible-label` 里用户看不见"。
   ⚠ 这是**用户可见**改动 ⇒ `crates/yeban-app/tests/golden/linux/` 的 **5** 张基准（现读 `ls *.png` 计数）
   确定性过期 ⇒ 必须走 `gates-manual.yml` 的 `gate=goldens` 重录 ＋ 人工复核（`HD-56` 已把"基准绝对冻结"

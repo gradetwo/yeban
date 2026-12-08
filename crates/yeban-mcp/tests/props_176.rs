@@ -199,8 +199,8 @@ fn list_proposals_is_discoverable_and_the_counts_move_with_it() {
     );
     assert_eq!(
         tools::TOOL_COUNT,
-        54,
-        "10 个规范工具 + 44 个扩展 = 54（#176 新增 1 条、#290 新增场景启动 1 条、#345 新增 MIDI 导入 1 条、`ADR-0030` 新增分轨导出 1 条、审计 `N13` 新增会话乐器清单 1 条、插件宿主一期新增 `yeban_scan_plugins` 与 `yeban_load_plugin` 2 条、SVS 新增 `synthesize_singing` 与 `svs_job` 2 条、夜半原生预制新增 `yeban_list_presets` / `yeban_apply_preset` / `yeban_save_preset` / `yeban_preset_bypass` 4 条、songmap 新增 `get_song_overview` 1 条、ARA 宿主新增 `yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` / `yeban_ara_unbind` 4 条、OTCP 新增 `yeban_correct_pitch` / `yeban_correct_pitch_job` / `yeban_correct_pitch_notes` 3 条、MoveTrack 新增 `yeban_move_track` 1 条、songmap 新增 `compare_song_snapshots` 1 条、自动相位对齐新增 `yeban_auto_align_tracks` 1 条、鼓机一期新增 `yeban_generate_drum_pattern` 1 条、T-FIX-1145 新增 `yeban_export_logic` / `yeban_export_als` 2 条、T-FIX-2004726 新增 `yeban_render_master_start` / `yeban_render_master_status` 2 条、冻结新增 `yeban_freeze_track` / `yeban_unfreeze_track` 2 条、T-FIX-2005996 新增 `yeban_export_musicxml` / `yeban_import_musicxml` 2 条）"
+        55,
+        "10 个规范工具 + 45 个扩展 = 55（#176 新增 1 条、#290 新增场景启动 1 条、#345 新增 MIDI 导入 1 条、`ADR-0030` 新增分轨导出 1 条、审计 `N13` 新增会话乐器清单 1 条、插件宿主一期新增 `yeban_scan_plugins` 与 `yeban_load_plugin` 2 条、SVS 新增 `synthesize_singing` 与 `svs_job` 2 条、夜半原生预制新增 `yeban_list_presets` / `yeban_apply_preset` / `yeban_save_preset` / `yeban_preset_bypass` 4 条、songmap 新增 `get_song_overview` 1 条、ARA 宿主新增 `yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` / `yeban_ara_unbind` 4 条、OTCP 新增 `yeban_correct_pitch` / `yeban_correct_pitch_job` / `yeban_correct_pitch_notes` 3 条、MoveTrack 新增 `yeban_move_track` 1 条、songmap 新增 `compare_song_snapshots` 1 条、自动相位对齐新增 `yeban_auto_align_tracks` 1 条、鼓机一期新增 `yeban_generate_drum_pattern` 1 条、T-FIX-1145 新增 `yeban_export_logic` / `yeban_export_als` 2 条、T-FIX-2004726 新增 `yeban_render_master_start` / `yeban_render_master_status` 2 条、冻结新增 `yeban_freeze_track` / `yeban_unfreeze_track` 2 条、T-FIX-2005996 新增 `yeban_export_musicxml` / `yeban_import_musicxml` 2 条、299b57f9c 新增 `yeban_audition_proposal` 1 条）"
     );
     assert_eq!(
         registry["count"],
@@ -217,7 +217,7 @@ fn list_proposals_is_discoverable_and_the_counts_move_with_it() {
         "扩展清单顺序 = 注册顺序（新工具追加在末尾）"
     );
 
-    // 契约 enum 也是 54 个名字，且与注册表逐字相同（顺序一致）。
+    // 契约 enum 也是 55 个名字，且与注册表逐字相同（顺序一致）。
     let contract: Value = serde_json::from_str(
         &std::fs::read_to_string(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -239,7 +239,7 @@ fn list_proposals_is_discoverable_and_the_counts_move_with_it() {
         "### 契约 enum 尾部\n{:?}",
         &enum_names[enum_names.len().saturating_sub(3)..]
     );
-    assert_eq!(enum_names.len(), 54, "契约 enum 的工具个数");
+    assert_eq!(enum_names.len(), 55, "契约 enum 的工具个数");
     assert_eq!(enum_names, tools::tool_names(), "enum 顺序 = 注册表顺序");
 }
 
@@ -1268,7 +1268,11 @@ fn the_58_published_spellings_are_still_all_there() {
     let branches = insert["properties"]["device"]["properties"]["params"]["items"]["oneOf"]
         .as_array()
         .expect("device.params.items.oneOf");
-    assert_eq!(branches.len(), 89);
+    // 分支 = 效果器参数 89（`EFFECT_GROUPS` 15 组，见 `effect_params.rs`）
+    // ＋ 模态乐器参数 13（`op_schema.rs` 的 `modal_param_schema_branches`，
+    // 源头是 `yeban_model::builtin_instrument::BUILTIN_MODAL_PARAMS` 13 个名字，
+    // 每个分支的 `name.enum` 恰 1 项）⇒ 102；公告拼写 147＋13＝160。
+    assert_eq!(branches.len(), 102);
     let published: usize = branches
         .iter()
         .map(|branch| {
@@ -1278,7 +1282,7 @@ fn the_58_published_spellings_are_still_all_there() {
                 .len()
         })
         .sum();
-    assert_eq!(published, 147, "公告面的拼写个数");
+    assert_eq!(published, 160, "公告面的拼写个数");
     assert!(effect_params::recognise("eq_low_gain").is_some());
     assert!(effect_params::recognise("eq_low_gian").is_none());
     assert_eq!(

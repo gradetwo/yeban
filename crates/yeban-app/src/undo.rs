@@ -53,7 +53,7 @@ pub mod undo_session;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use yeban_model::{AssetHash, CommitGraph, EntityId, Op, OpOrigin, YebanProjectV1};
 
@@ -243,6 +243,40 @@ pub struct DiagnosticsExport {
     pub project_included: bool,
 }
 
+/// 诊断包导出完成时把终态回执送回 UI 的接收器（LAT-U16）。
+///
+/// 由宿主在 `wire_undo` 里安装一次；工作线程完成导出后调它，宿主再经
+/// `upgrade_in_event_loop` 把回执写进活窗口。没有宿主时（无头判据直接调端口）
+/// 回执只进 [`UndoPort::last_diagnostics_export`] 的槽，判据读槽断言。
+///
+/// 为什么是 `Arc<dyn Fn>` 而不是直接存 `Weak<MainWindow>`：端口住在 `undo.rs`，
+/// 宿主的窗口句柄只在接线点才有；回调的形状与 `reproject.rs` 的
+/// `ProjectRevisionSink` 同款（`Arc<dyn Fn… + Send + Sync>`）。包一层结构体是为
+/// 了 `Debug`（`dyn Fn` 本身没有 `Debug`，而 [`UndoPort`] 派生 `Debug`）。
+#[derive(Clone)]
+pub struct DiagnosticsExportSink(Arc<dyn Fn(DiagnosticsExport) + Send + Sync>);
+
+impl DiagnosticsExportSink {
+    /// 用一个回调构造接收器（宿主接线用）。
+    #[must_use]
+    pub fn new(sink: Arc<dyn Fn(DiagnosticsExport) + Send + Sync>) -> Self {
+        Self(sink)
+    }
+
+    /// 把一条终态回执交给宿主。
+    fn call(&self, export: DiagnosticsExport) {
+        (self.0)(export);
+    }
+}
+
+impl std::fmt::Debug for DiagnosticsExportSink {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DiagnosticsExportSink")
+            .finish_non_exhaustive()
+    }
+}
+
 impl ActionOutcome {
     /// `true` = 工程真的被改动了（判据的"真的回退了一版"就是这一条）。
     #[must_use]
@@ -406,8 +440,18 @@ pub struct UndoPort {
     /// 打开工程时随归档换入，供无控制面本地保存与另存原样写回，避免 GUI 打开再保存
     /// 把未合并提案段静默抹掉。打开新工程时**替换**（`None` = 新工程没有提案段）。
     proposals: RefCell<Option<Vec<u8>>>,
-    /// 最近一次诊断包导出的可见回执；宿主在 `perform` 之后读它上屏。
-    last_diagnostics_export: RefCell<Option<DiagnosticsExport>>,
+    /// 最近一次诊断包导出的可见回执（LAT-U16：工作线程完成时写，UI 线程与判据读）。
+    ///
+    /// `Arc<Mutex<…>>` 而不是 `RefCell`：导出工作线程要往里写回执，`RefCell`
+    /// 不是 `Sync`。读口仍是 [`Self::last_diagnostics_export`]，签名一位不动。
+    last_diagnostics_export: Arc<Mutex<Option<DiagnosticsExport>>>,
+    /// 诊断包导出完成时把终态回执送回 UI 的接收器（LAT-U16；宿主在 `wire_undo`
+    /// 里装一次；`None` = 没有宿主，回执只进上面的槽）。
+    diagnostics_export_sink: Mutex<Option<DiagnosticsExportSink>>,
+    /// 最近一次诊断包导出工作线程的句柄（LAT-U16；判据用
+    /// [`Self::wait_for_pending_diagnostics_export`] 做确定性等待，与
+    /// `host::wait_for_pending_export` 同一手法）。
+    diagnostics_export_worker: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// ⭐ 判据注入开关（T-FIX-303）：非零 ⇒ 下一次 `commit_ops*` 无条件返回
     /// [`UndoRefusal::Model`]。
     ///
@@ -430,7 +474,9 @@ impl UndoPort {
             assets: RefCell::new(Vec::new()),
             embedded_presets: RefCell::new(Vec::new()),
             proposals: RefCell::new(None),
-            last_diagnostics_export: RefCell::new(None),
+            last_diagnostics_export: Arc::new(Mutex::new(None)),
+            diagnostics_export_sink: Mutex::new(None),
+            diagnostics_export_worker: Mutex::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
         }
@@ -454,7 +500,9 @@ impl UndoPort {
             assets: RefCell::new(Vec::new()),
             embedded_presets: RefCell::new(Vec::new()),
             proposals: RefCell::new(None),
-            last_diagnostics_export: RefCell::new(None),
+            last_diagnostics_export: Arc::new(Mutex::new(None)),
+            diagnostics_export_sink: Mutex::new(None),
+            diagnostics_export_worker: Mutex::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
         }
@@ -844,7 +892,88 @@ impl UndoPort {
     /// 最近一次诊断包导出的可见回执（`None` = 本次进程还没导出过）。
     #[must_use]
     pub fn last_diagnostics_export(&self) -> Option<DiagnosticsExport> {
-        self.last_diagnostics_export.borrow().clone()
+        self.last_diagnostics_export
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone())
+    }
+
+    /// 安装诊断包导出的终态回执接收器（LAT-U16；宿主在 `wire_undo` 里装一次）。
+    ///
+    /// 工作线程完成导出后调它；宿主再经事件循环把回执写进活窗口。`None` = 拆掉
+    /// 接收器（回执只进 [`Self::last_diagnostics_export`] 的槽）。
+    pub fn set_diagnostics_export_sink(&self, sink: Option<DiagnosticsExportSink>) {
+        if let Ok(mut slot) = self.diagnostics_export_sink.lock() {
+            *slot = sink;
+        }
+    }
+
+    /// join 最近一次诊断包导出工作线程；返回 `true` = 这一次确实等到一个刚结束的导出。
+    ///
+    /// 判据用它在排空事件循环之前建立"回写闭包已入队"的 happens-before（与
+    /// `host::wait_for_pending_export` 同一手法，⛔ 无 sleep / 无轮询 / 无超时）。
+    /// 工作线程在写回执前必然先把回写闭包入队 ⇒ join 返回后闭包一定已在事件循环队列。
+    pub fn wait_for_pending_diagnostics_export(&self) -> bool {
+        let Some(handle) = self
+            .diagnostics_export_worker
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+        else {
+            return false;
+        };
+        handle.join().is_ok()
+    }
+
+    /// 把一次诊断包导出派到工作线程（LAT-U16）。
+    ///
+    /// UI 线程上唯一剩下的重活是 `project` 这一份工程快照（调用方在
+    /// [`Self::perform`] 里已经克隆好）；采集、序列化与写包都在工作线程上，
+    /// `perform` 立即返回。终态回执进 [`Self::last_diagnostics_export`] 的槽，
+    /// 并经接收器（若已安装）回事件循环上屏。
+    ///
+    /// 工作线程起不来 ⇒ 本线程内联执行（`autosave_worker` 的兜底口径），回执
+    /// 落槽不变，只是这一次仍占 UI 线程 —— 正确性一位不动。
+    fn spawn_diagnostics_export(&self, project: Option<YebanProjectV1>, include_project: bool) {
+        // 快照进 `Arc`：工作线程与内联兜底各拿一份句柄，⛔ 不为兜底再克隆一次工程。
+        let project = project.map(Arc::new);
+        let slot = Arc::clone(&self.last_diagnostics_export);
+        let sink = self
+            .diagnostics_export_sink
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
+        // 先把"完成时做什么"钉成一个闭包：工作线程与内联兜底走同一条落槽 + 投递，
+        // ⛔ 不写第二份回执拼装。
+        let finish = Arc::new(move |export: DiagnosticsExport| {
+            if let Ok(mut slot) = slot.lock() {
+                *slot = Some(export.clone());
+            }
+            if let Some(sink) = &sink {
+                sink.call(export);
+            }
+        });
+        let finish_for_worker = Arc::clone(&finish);
+        let project_for_worker = project.clone();
+        let spawn = std::thread::Builder::new()
+            .name("diagnostics-export".to_owned())
+            .spawn(move || {
+                let export =
+                    run_diagnostics_export_guarded(project_for_worker.as_deref(), include_project);
+                finish_for_worker(export);
+            });
+        match spawn {
+            Ok(handle) => {
+                if let Ok(mut worker) = self.diagnostics_export_worker.lock() {
+                    *worker = Some(handle);
+                }
+            }
+            Err(error) => {
+                eprintln!("[yeban-app] 诊断包导出工作线程启动失败（{error}），本线程内联执行");
+                let export = run_diagnostics_export_guarded(project.as_deref(), include_project);
+                finish(export);
+            }
+        }
     }
 
     /// 动作日志（按发生顺序，最多 [`ACTION_LOG_CAPACITY`] 条）。
@@ -962,79 +1091,16 @@ impl UndoPort {
             UiAction::SelectTool(_) => ActionOutcome::DisplayOnly,
             // [D56] 人工导出诊断包。**不**改工程状态 ⇒ `DisplayOnly`。
             // 调的是与 MCP 工具**同一个** `yeban_diagnostics::export_diagnostics`（判据 4）。
+            // LAT-U16：采集、序列化与写包都在工作线程上（见 [`Self::spawn_diagnostics_export`]）；
+            // UI 线程只克隆一份工程快照就立即返回，大工程也不冻界面。终态回执经接收器
+            // 回事件循环上屏，宿主不再在 `perform` 之后同步读槽（那会读到上一次导出的回执）。
             UiAction::ExportDiagnostics { include_project } => {
-                let dir = std::env::temp_dir();
-                // T-FIX-2004543：真实采集本进程近期调试日志、磁盘日志/崩溃标记与脱敏配置；
-                // 某来源不可用时由 `collect_local_bundle` 写入显式 unavailable 条目。
-                let collected = yeban_diagnostics::collect_local_bundle(
-                    crate::debug_out::recent_log_entries(),
-                    Vec::new(),
-                );
-                let project_files: Vec<(String, Vec<u8>)> = if include_project {
-                    match serde_json::to_vec_pretty(&self.project()) {
-                        Ok(bytes) => vec![("project.json".to_owned(), bytes)],
-                        Err(error) => {
-                            let detail = format!(
-                                "诊断包导出失败：工程文档序列化失败（{error}）；未写出任何文件"
-                            );
-                            eprintln!("{detail}");
-                            *self.last_diagnostics_export.borrow_mut() = Some(DiagnosticsExport {
-                                ok: false,
-                                path: None,
-                                detail,
-                                include_project,
-                                project_included: false,
-                            });
-                            return ActionOutcome::DisplayOnly;
-                        }
-                    }
+                let project = if include_project {
+                    Some(self.project())
                 } else {
-                    Vec::new()
+                    None
                 };
-                let inputs = yeban_diagnostics::BundleInputs {
-                    config_json: Some(&collected.config_json),
-                    logs: &collected.logs,
-                    crashes: &collected.crashes,
-                    project: &project_files,
-                    ..Default::default()
-                };
-                match yeban_diagnostics::export_diagnostics(&dir, inputs) {
-                    Ok(report) => {
-                        let project_included = report
-                            .entries
-                            .iter()
-                            .any(|entry| entry.name.starts_with("project/"));
-                        let detail = format!(
-                            "诊断包已写出：{}（{} 字节；{}）",
-                            report.path.display(),
-                            report.bytes,
-                            if project_included {
-                                "包含工程文档 JSON"
-                            } else {
-                                "不含工程文件（默认隐私口径）"
-                            }
-                        );
-                        eprintln!("{detail}");
-                        *self.last_diagnostics_export.borrow_mut() = Some(DiagnosticsExport {
-                            ok: true,
-                            path: Some(report.path),
-                            detail,
-                            include_project,
-                            project_included,
-                        });
-                    }
-                    Err(error) => {
-                        let detail = format!("诊断包导出失败：{error}");
-                        eprintln!("{detail}");
-                        *self.last_diagnostics_export.borrow_mut() = Some(DiagnosticsExport {
-                            ok: false,
-                            path: None,
-                            detail,
-                            include_project,
-                            project_included: false,
-                        });
-                    }
-                }
+                self.spawn_diagnostics_export(project, include_project);
                 ActionOutcome::DisplayOnly
             }
             UiAction::Undo => self.undo_steps(1),
@@ -1132,6 +1198,108 @@ impl UndoPort {
             }
         }
     }
+}
+
+/// 一次诊断包导出的全部重活（LAT-U16：只在工作线程上跑，⛔ 不在 UI 线程上调）。
+///
+/// 与 `perform` 之前内联的那一段**同一份步骤**（采集 → 序列化 → 写包 → 拼回执），
+/// 只是从调用线程搬到了工作线程；回执文案与字段口径一位不动（T-FIX-1929 的
+/// 可见回执仍是这同一串字节）。
+///
+/// `project` = 调用方在 UI 线程上克隆好的工程快照（`None` = 默认不含工程）。
+/// 序列化用**紧凑** JSON：全部消费者都解析 JSON（应用判据 `from_slice`、MCP
+/// 判据子串标记），没有任何一处逐字节比对 `project.json`；紧凑比 pretty 少约
+/// 三成字节，序列化、哈希与写包三段都省 —— 这正是本单（LAT）要省的量。
+/// 调用方负责把返回的回执落槽并投递。
+fn run_diagnostics_export(
+    project: Option<&YebanProjectV1>,
+    include_project: bool,
+) -> DiagnosticsExport {
+    let dir = std::env::temp_dir();
+    // T-FIX-2004543：真实采集本进程近期调试日志、磁盘日志/崩溃标记与脱敏配置；
+    // 某来源不可用时由 `collect_local_bundle` 写入显式 unavailable 条目。
+    let collected =
+        yeban_diagnostics::collect_local_bundle(crate::debug_out::recent_log_entries(), Vec::new());
+    let project_files: Vec<(String, Vec<u8>)> = match project {
+        Some(project) => match serde_json::to_vec(project) {
+            Ok(bytes) => vec![("project.json".to_owned(), bytes)],
+            Err(error) => {
+                let detail =
+                    format!("诊断包导出失败：工程文档序列化失败（{error}）；未写出任何文件");
+                eprintln!("{detail}");
+                return DiagnosticsExport {
+                    ok: false,
+                    path: None,
+                    detail,
+                    include_project,
+                    project_included: false,
+                };
+            }
+        },
+        None => Vec::new(),
+    };
+    let inputs = yeban_diagnostics::BundleInputs {
+        config_json: Some(&collected.config_json),
+        logs: &collected.logs,
+        crashes: &collected.crashes,
+        project: &project_files,
+        ..Default::default()
+    };
+    match yeban_diagnostics::export_diagnostics(&dir, inputs) {
+        Ok(report) => {
+            let project_included = report
+                .entries
+                .iter()
+                .any(|entry| entry.name.starts_with("project/"));
+            let detail = format!(
+                "诊断包已写出：{}（{} 字节；{}）",
+                report.path.display(),
+                report.bytes,
+                if project_included {
+                    "包含工程文档 JSON"
+                } else {
+                    "不含工程文件（默认隐私口径）"
+                }
+            );
+            eprintln!("{detail}");
+            DiagnosticsExport {
+                ok: true,
+                path: Some(report.path),
+                detail,
+                include_project,
+                project_included,
+            }
+        }
+        Err(error) => {
+            let detail = format!("诊断包导出失败：{error}");
+            eprintln!("{detail}");
+            DiagnosticsExport {
+                ok: false,
+                path: None,
+                detail,
+                include_project,
+                project_included: false,
+            }
+        }
+    }
+}
+
+/// [`run_diagnostics_export`] 的防 panic 外壳：工作线程里 panic 也要变成一条
+/// 可见的失败回执，⛔ 不留"正在导出…"悬在那里（也没有任何文件落盘）。
+fn run_diagnostics_export_guarded(
+    project: Option<&YebanProjectV1>,
+    include_project: bool,
+) -> DiagnosticsExport {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_diagnostics_export(project, include_project)
+    }))
+    .unwrap_or_else(|_| DiagnosticsExport {
+        ok: false,
+        path: None,
+        detail: "诊断包导出失败：导出工作线程异常中止；未写出任何文件".to_owned(),
+        include_project,
+        project_included: false,
+    })
 }
 
 /// 本地会话的一次撤销 / 重做结果 → 界面动作后果。

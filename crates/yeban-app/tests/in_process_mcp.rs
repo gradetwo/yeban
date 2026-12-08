@@ -46,6 +46,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use yeban_app::mcp_mount::{self, InProcessMcp, MountError, SessionSource};
+use yeban_engine::transport::{TransportReading, TransportState};
 use yeban_mcp::domain::engine_state::EngineReadings;
 use yeban_mcp::security::{AuthContext, Denial, RunMode, Scope, ScopeSet, authorize};
 use yeban_mcp::tools::TOOL_COUNT;
@@ -603,6 +604,86 @@ fn a_client_receives_loudness_updates_over_the_in_process_control_plane() {
         [None; 5],
         "清除之后（当前读数）",
     );
+
+    mount.stop().expect("停机必须成功（有 5 秒上限）");
+}
+
+/// **`T-FIX-2013524`**：`yeban_query_engine_state` 的 `session` 段必须跟着宿主注入的
+/// **现行走带**走，不是打开工程时的 `stopped / 0` 快照。
+///
+/// 判据按 UI 的三种操作各打一拍：
+/// 1. **播放**：`Playing` + 位置 `5760` ⇒ `isPlaying=true`、`playheadTicks=5760`；
+/// 2. **暂停**：`Stopped` + 位置仍 `5760` ⇒ `isPlaying=false`、位置**保留**（模型没有
+///    独立 `paused` 档，UI 暂停就是这一格）；
+/// 3. **停止并回零**：`Stopped` + 位置 `0` ⇒ `playheadTicks=0`。
+///
+/// 每一步都走**真环回 socket**；注入走 `InProcessMcp::engine_readings_handle` 的
+/// 同一个分发器（⛔ 不是另建一个 `Domain`）。
+#[test]
+fn session_transport_reflects_host_injection_for_play_pause_and_stop() {
+    let project = sample_project();
+    let mount = InProcessMcp::start_for_project(
+        true,
+        project,
+        SessionSource::InMemory(PathBuf::from("sample:transport")),
+        Vec::new(),
+    )
+    .expect("挂载决策")
+    .expect("运行期开关打开时必须真的挂载");
+    let address = mount.address();
+    let bearer = format!("Bearer {}", mount.token().expose());
+    let handle = mount.engine_readings_handle();
+    let query = || {
+        let body = r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"yeban_query_engine_state","arguments":{}}}"#;
+        let reply = call(address, Some(&bearer), body);
+        assert_eq!(reply.status, 200, "领域调用是带内的; 体={}", reply.body);
+        reply.json()
+    };
+    let assert_session = |value: &Value, playing: bool, ticks: u64, whe: &str| {
+        let session = &value["result"]["data"]["session"];
+        assert_eq!(
+            session["isPlaying"], playing,
+            "{whe}: isPlaying 必须与注入的现行走带一致: {value}"
+        );
+        assert_eq!(
+            session["transportState"],
+            if playing { "playing" } else { "stopped" },
+            "{whe}: transportState 必须与 isPlaying 同口径: {value}"
+        );
+        assert_eq!(
+            session["playheadTicks"], ticks,
+            "{whe}: playheadTicks 必须是现行走带位置，不是打开工程时的 0: {value}"
+        );
+    };
+
+    // 0. 刚挂载时宿主还没注入 ⇒ 如实是冷读数（stopped / 0），不是编造。
+    let cold = query();
+    assert_eq!(cold["result"]["status"], "success", "{cold}");
+    assert_session(&cold, false, 0, "未注入（冷读数）");
+
+    let reading = |state, position_ticks| TransportReading {
+        state,
+        position_ticks,
+        position_frames: 0,
+        commands_applied: 0,
+        quanta_played: 0,
+        ticks_advanced: 0,
+    };
+
+    // 1. 播放：UI 时间码在走，MCP 必须立刻读到同一格。
+    mcp_mount::publish_session_transport(&handle, reading(TransportState::Playing, 5_760));
+    let playing = query();
+    assert_session(&playing, true, 5_760, "播放");
+
+    // 2. 暂停：`isPlaying=false`，但位置**保留**（不是回 0、也不是一个新档）。
+    mcp_mount::publish_session_transport(&handle, reading(TransportState::Stopped, 5_760));
+    let paused = query();
+    assert_session(&paused, false, 5_760, "暂停");
+
+    // 3. 停止并回起点：位置真的归零。
+    mcp_mount::publish_session_transport(&handle, reading(TransportState::Stopped, 0));
+    let stopped = query();
+    assert_session(&stopped, false, 0, "停止");
 
     mount.stop().expect("停机必须成功（有 5 秒上限）");
 }

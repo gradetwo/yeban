@@ -2271,7 +2271,8 @@ pub fn resolve_sample_under_root(root: &Path, sample: &str) -> Result<PathBuf, S
 /// * [`SfzError::SampleInvalidPath`]：空串、NUL、`base` / `root` 不可规范化，或
 ///   候选因权限等**非“不存在”**错误无法规范化；
 /// * [`SfzError::SampleAbsolutePath`]：Windows 盘符绝对路径，或库根外**不存在**的
-///   绝对路径（调用方的 `sampleFailures` 要点名“absolute”）；
+///   绝对路径（调用方的 `sampleFailures` 要点名“absolute”）——POSIX 前导 `/` 在
+///   任何宿主上都按绝对处理（⭐ T-FIX-2012702，见 [`is_absolute_sample_path`]）；
 /// * [`SfzError::SampleEscape`]：Windows 驱动器相对路径、词法候选在库根外（相对
 ///   `../` 或已存在的绝对路径），或规范化后的候选落在库根外（含符号链接）。
 ///
@@ -2320,7 +2321,8 @@ pub fn resolve_sample_under_roots(
             path: base.display().to_string(),
         })?;
     let lexical = Path::new(&normalized);
-    let candidate = if lexical.is_absolute() {
+    let absolute = is_absolute_sample_path(lexical);
+    let candidate = if absolute {
         lexical.to_path_buf()
     } else {
         base_canon.join(lexical)
@@ -2332,7 +2334,7 @@ pub fn resolve_sample_under_roots(
         // 根外绝对路径：**存在**的候选仍走 canonicalize 前缀检查并报 Escape
         // （app 的既有判据）；**不存在**的绝对候选报 Absolute，避免与相对
         // `../` 逃逸混为一谈（MCP 的 `sampleFailures` 要点名“absolute”）。
-        return Err(if lexical.is_absolute() && !candidate.exists() {
+        return Err(if absolute && !candidate.exists() {
             SfzError::SampleAbsolutePath {
                 path: sample.to_owned(),
             }
@@ -2375,6 +2377,18 @@ pub fn resolve_sample_under_roots(
         });
     }
     Ok(candidate_canon)
+}
+
+/// `sample=` 的路径是否**绝对**：POSIX 根（前导 `/`）在**任何宿主**上都算绝对。
+///
+/// ⭐ T-FIX-2012702：SFZ 的分隔符语义是 POSIX 的（入口已把 `\` 归一成 `/`），而
+/// `Path::is_absolute()` 在 Windows 上对 `/x` 返回 `false`。若只信它，同一条
+/// `sample=/etc/passwd.wav` 在 macOS/Linux 诊断成 “is absolute and rejected”，
+/// 在 Windows 却掉进 “escapes the SFZ root” —— 跨平台诊断口径不一致，且 Windows 上
+/// 会被 `base.join("/x")` 拼成根内候选（可能被误判为根内可读）。与
+/// [`validate_sample_path`] 的前导 `/` 判绝对**保持同一口径**。
+fn is_absolute_sample_path(path: &Path) -> bool {
+    path.is_absolute() || path.to_str().is_some_and(|text| text.starts_with('/'))
 }
 
 /// 从 `path` 往上找第一个存在的祖先（`path` 自身存在就用它）。

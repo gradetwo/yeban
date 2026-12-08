@@ -6,7 +6,8 @@
 //! | :--- | :--- | :--- |
 //! | ① 循环范围 | 选「循环」后时长格自动带出范围秒数；导出的帧数 = tick 精确换算（不是文本秒数四舍五入），起点 = 循环起点 | 去掉 `frames_override`/`start_frame` ⇒ 帧数或 sha256 与同起点的直接导出不再相同 |
 //! | ② 选中片段 | 选「选中片段」后从选中片段的起点开始、长度 = 选中片段跨度，且结果区显示路径/范围/真峰值/LUFS | 把起点写 0 ⇒ 与 `start_frame` 直接导出的 sha256 不同 |
-//! | ③ 削波预检 | 过载循环在限制器关着时，GUI 预检自动启用母线限制器；回执 `auto_limiter_on=on`、`limiter=on`、真峰值 ≤ 0 dBFS，且没有 `clipping_note` | 关掉 `auto_limiter_if_hot` ⇒ 回执 `limiter=off`、真峰值 > 0、出现 `clipping_note` |
+//! | ③ 削波预检 | 全曲/循环过载在限制器未显式关闭时，GUI 预检自动启用母线限制器；回执 `auto_limiter_on=on`、`limiter=on`、真峰值 ≤ 0 dBFS，且没有 `clipping_note` | 关掉 `auto_limiter_if_hot` ⇒ 回执 `limiter=off`、真峰值 > 0、出现 `clipping_note` |
+//! | ⓪ 全曲自动保护 | 全曲超峰自动开限制器；未超峰不自动；用户显式关限制器则保持 off 并报 >0 dBFS 峰值与 clipping_note | 把全曲 auto 改回 false / 忽略 explicit-off ⇒ 对应臂红 |
 //! | ④ 无范围响亮失败 | 没有选中片段时 `selection` 模式不可用；强行导出 ⇒ `error=range-unavailable`、带 `next`、不落盘，⛔ 不静默回落全曲 | 把 `resolve_export_range` 的 Err 分支改成 `Full` ⇒ 回执 `outcome=ok` 且目标文件存在 |
 //!
 //! # 语言前提
@@ -389,6 +390,9 @@ fn export_range_and_preflight_matrix() {
     install_testing_backend_with_event_loop();
     cycle_range_exports_exact_frames_and_shows_the_result();
     selection_range_starts_at_the_selected_clip();
+    hot_full_preflight_auto_engages_the_limiter();
+    clean_full_does_not_auto_engage_the_limiter();
+    explicit_limiter_off_still_reports_the_over_peak();
     hot_loop_preflight_auto_engages_the_limiter();
     selection_range_without_selection_is_loud_and_writes_nothing();
     manual_duration_overrides_the_cycle_length();
@@ -723,6 +727,140 @@ fn hot_loop_preflight_auto_engages_the_limiter() {
     );
     assert_zh(ui.get_export_wav_preflight().as_str(), "已自动启用限制器");
     report_line("export-wav-range: hot loop auto limiter ok");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// T-FIX-2012398 判据 ⓪A：**全曲**过载时与循环同口径，预检自动开限制器。
+fn hot_full_preflight_auto_engages_the_limiter() {
+    let dir = scratch_dir("full-hot");
+    let project = one_clip_project(24.0);
+    let target = dir.join("full-hot.wav");
+    let fixture = build_ui(&project, &target, "full hot");
+    let ui = &fixture.ui;
+    ui.invoke_open_export_wav();
+    assert_eq!(ui.get_export_wav_range_mode().as_str(), "full");
+    assert!(!ui.get_export_wav_limiter(), "起点：限制器关着");
+    assert!(
+        !ui.get_export_wav_limiter_explicit_off(),
+        "起点：没有显式关闭"
+    );
+    ui.set_export_wav_path(target.to_string_lossy().into_owned().into());
+    ui.invoke_export_wav();
+    finish_export(&fixture);
+
+    let receipt = ui.get_module_status().to_string();
+    assert!(
+        ui.get_module_status_succeeded(),
+        "全曲过载导出必须成功: {receipt}"
+    );
+    assert_eq!(
+        field_of(&receipt, "limiter"),
+        "on",
+        "全曲也必须报实际生效值"
+    );
+    assert_eq!(
+        field_of(&receipt, "auto_limiter_on"),
+        "on",
+        "全曲预检超峰必须自动启用限制器"
+    );
+    let preflight_peak: f32 = field_of(&receipt, "preflight_peak_dbfs")
+        .parse()
+        .expect("预检真峰值必须是数");
+    assert!(
+        preflight_peak > 0.0,
+        "全曲预检必须真的超 0 dBFS（{preflight_peak}）"
+    );
+    let final_peak: f32 = field_of(&receipt, "true_peak_dbtp")
+        .parse()
+        .expect("最终真峰值必须是数");
+    assert!(
+        final_peak <= 0.0,
+        "自动限制后的真峰值必须 ≤ 0 dBFS（{final_peak}）"
+    );
+    assert!(
+        field_of_opt(&receipt, "clipping_note").is_none(),
+        "自动限制后不该再出现 clipping_note: {receipt}"
+    );
+    report_line("export-wav-full: hot full auto limiter ok");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// T-FIX-2012398 判据 ⓪B：全曲未超峰 ⇒ 不得自动开限制器。
+fn clean_full_does_not_auto_engage_the_limiter() {
+    let dir = scratch_dir("full-clean");
+    let project = one_clip_project(-12.0);
+    let target = dir.join("full-clean.wav");
+    let fixture = build_ui(&project, &target, "full clean");
+    let ui = &fixture.ui;
+    ui.invoke_open_export_wav();
+    ui.set_export_wav_path(target.to_string_lossy().into_owned().into());
+    ui.invoke_export_wav();
+    finish_export(&fixture);
+
+    let receipt = ui.get_module_status().to_string();
+    assert!(
+        ui.get_module_status_succeeded(),
+        "全曲干净导出必须成功: {receipt}"
+    );
+    assert_eq!(
+        field_of(&receipt, "limiter"),
+        "off",
+        "未超峰不得无端开限制器"
+    );
+    assert_eq!(
+        field_of(&receipt, "auto_limiter_on"),
+        "off",
+        "未超峰不得自动启用限制器"
+    );
+    let preflight_peak: f32 = field_of(&receipt, "preflight_peak_dbfs")
+        .parse()
+        .expect("预检真峰值必须是数");
+    assert!(
+        preflight_peak <= 0.0,
+        "干净臂的预检峰值必须 ≤ 0 dBFS（{preflight_peak}）"
+    );
+    report_line("export-wav-full: clean full no auto limiter ok");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// T-FIX-2012398 判据 ⓪C：用户显式关限制器 ⇒ 不自动改写，但回执必须
+/// 同时报 `limiter=off`、`auto_limiter_on=off`、>0 dBFS 预检峰值与削波说明。
+fn explicit_limiter_off_still_reports_the_over_peak() {
+    let dir = scratch_dir("full-explicit-off");
+    let project = one_clip_project(24.0);
+    let target = dir.join("full-explicit-off.wav");
+    let fixture = build_ui(&project, &target, "full explicit off");
+    let ui = &fixture.ui;
+    ui.invoke_open_export_wav();
+    ui.set_export_wav_limiter(false);
+    ui.set_export_wav_limiter_explicit_off(true);
+    ui.set_export_wav_path(target.to_string_lossy().into_owned().into());
+    ui.invoke_export_wav();
+    finish_export(&fixture);
+
+    let receipt = ui.get_module_status().to_string();
+    assert!(
+        ui.get_module_status_succeeded(),
+        "显式关闭后导出必须成功: {receipt}"
+    );
+    assert_eq!(field_of(&receipt, "limiter"), "off", "不得改写用户的选择");
+    assert_eq!(
+        field_of(&receipt, "auto_limiter_on"),
+        "off",
+        "显式关闭时不得自动启用"
+    );
+    let preflight_peak: f32 = field_of(&receipt, "preflight_peak_dbfs")
+        .parse()
+        .expect("预检真峰值必须是数");
+    assert!(
+        preflight_peak > 0.0,
+        "显式关闭时仍须报告 >0 dBFS 峰值（{preflight_peak}）"
+    );
+    assert!(
+        field_of_opt(&receipt, "clipping_note").is_some(),
+        "显式关闭且超峰时必须响亮给出 clipping_note: {receipt}"
+    );
+    report_line("export-wav-full: explicit off reports hot peak ok");
     std::fs::remove_dir_all(&dir).ok();
 }
 

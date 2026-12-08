@@ -524,8 +524,8 @@ fn struct_round_trip_and_rounding() {
 #[test]
 fn registry_and_schema_counts_agree() {
     // 注册表三常量（现读，不抄文档手抄数）。
-    assert_eq!(TOOL_COUNT, 54);
-    assert_eq!(EXTENSION_TOOL_COUNT, 44);
+    assert_eq!(TOOL_COUNT, 55);
+    assert_eq!(EXTENSION_TOOL_COUNT, 45);
     assert_eq!(EXTENSION_NAMES.last(), Some(&"yeban_unfreeze_track"));
     assert!(EXTENSION_NAMES.contains(&"get_song_overview"));
     // §8.2 的形状由 structs + 本文件钉住，不进 `COVERED_TOOLS` 的广播
@@ -537,12 +537,12 @@ fn registry_and_schema_counts_agree() {
     let enum_names = parsed["definitions"]["ToolCall"]["properties"]["name"]["enum"]
         .as_array()
         .expect("name enum");
-    assert_eq!(enum_names.len(), 54);
+    assert_eq!(enum_names.len(), 55);
     assert_eq!(enum_names.last().expect("末位"), "yeban_unfreeze_track");
     let defs = parsed["definitions"]["ExtensionToolArguments"]["$defs"]
         .as_object()
         .expect("$defs");
-    assert_eq!(defs.len(), 44);
+    assert_eq!(defs.len(), 45);
     assert!(defs.contains_key("get_song_overview"));
     assert!(defs.contains_key("compare_song_snapshots"));
     assert!(defs.contains_key("yeban_auto_align_tracks"));
@@ -555,6 +555,7 @@ fn registry_and_schema_counts_agree() {
     assert!(defs.contains_key("yeban_unfreeze_track"));
     assert!(defs.contains_key("yeban_export_musicxml"));
     assert!(defs.contains_key("yeban_import_musicxml"));
+    assert!(defs.contains_key("yeban_audition_proposal"));
 }
 
 // ---------------------------------------------------------------------------

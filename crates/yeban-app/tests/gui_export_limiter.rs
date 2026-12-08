@@ -97,6 +97,9 @@ fn export_through_gui(
     );
     if let Some(on) = limiter {
         ui.set_export_wav_limiter(on);
+        if !on {
+            ui.set_export_wav_limiter_explicit_off(true);
+        }
     }
     assert_eq!(ui.get_module_status().as_str(), "", "导出前回执应为空");
     ui.invoke_export_wav();
@@ -109,7 +112,7 @@ fn export_through_gui(
 }
 
 /// 回执字段名闭集：只用于把"值里自带的冒号"排除在切分边界之外。
-const RECEIPT_KEYS: [&str; 19] = [
+const RECEIPT_KEYS: [&str; 21] = [
     "action",
     "outcome",
     "path",
@@ -125,6 +128,8 @@ const RECEIPT_KEYS: [&str; 19] = [
     "limiter",
     "limiter_reductions",
     "true_peak_dbtp",
+    "preflight_peak_dbfs",
+    "auto_limiter_on",
     "headroom_db",
     "integrated_lufs",
     "loudness_range_lu",
@@ -306,12 +311,20 @@ fn the_gui_limiter_switch_reaches_the_master_bus_and_the_receipt_says_so() {
 
     let dir = scratch_dir("limiter");
     let project = project_with_track(24.0); // +24dB ⇒ 母带削波、限制器有样本可压
-    let off_options = options_with_limiter(&project, false);
-    let on_options = options_with_limiter(&project, true);
 
     // ---------- ① 关 ----------
     let off_path = dir.join("off.wav");
     let off_receipt = export_through_gui(&project, &off_path, "gui limiter off", Some(false));
+    let off_frames: u64 = off_receipt
+        .split(":frames=")
+        .nth(1)
+        .and_then(|rest| rest.split(':').next())
+        .and_then(|value| value.parse().ok())
+        .expect("回执必须带 frames");
+    let mut off_options = WavExportOptions::resolve(&project, None, None, None, Some(off_frames));
+    off_options.limiter = false;
+    let mut on_options = off_options;
+    on_options.limiter = true;
     let off_oracle = dir.join("off-oracle.wav");
     let off_direct = export_wav(&project, &off_oracle, off_options).expect("关臂直接对照");
     let off_note =

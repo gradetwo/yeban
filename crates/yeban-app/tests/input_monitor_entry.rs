@@ -121,13 +121,19 @@ fn host_dispatches_the_command_to_the_monitor_toggle() {
         body.contains("ui.on_toggle_input_monitor"),
         "走带装配必须接 on_toggle_input_monitor"
     );
+    // ⭐ T-FIX-2013907：走带栏入口⛔ 不再是第二写者（只翻引擎 + 镜面、不开 probe）。
+    // 它与顶部常驻条共用 host::toggle_input_monitor 这一个写者。
     assert!(
-        body.contains("set_input_monitor_enabled(next)"),
-        "开关回调必须翻转引擎 set_input_monitor_enabled"
+        body.contains("toggle_input_monitor(&ui, Some(&monitor_engine))"),
+        "走带栏开关必须委托给唯一写者 toggle_input_monitor"
     );
     assert!(
-        body.contains("sync_input_monitor_view(&ui, &monitor_engine)"),
-        "开关翻转后必须把开关＋状态镜面回填界面"
+        !body.contains("set_input_monitor_enabled(next)"),
+        "走带栏回调⛔ 不直接翻引擎（那是第二写者）"
+    );
+    assert!(
+        !body.contains("sync_input_monitor_view(&ui, &monitor_engine)"),
+        "走带栏回调⛔ 不单独回填镜面（避免与运行态互写）"
     );
 }
 

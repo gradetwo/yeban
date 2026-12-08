@@ -1056,3 +1056,46 @@ fn placement_schema_rejects_wrong_keys_under_a_real_validator() {
         );
     }
 }
+
+/// 判据 ⑬：内置磁带／限制器的 MCP 描述必须写**离线推导**口径，不得把延迟
+/// 写回模型 `latency_samples` 声明（ADR-0078；实时磁带执行但不补）。
+///
+/// 文本判据的红对照：把 `track_latencies` 改回 `latency_samples`，或删掉
+/// “实时也执行磁带但不补”，本判据立即失败。
+#[test]
+fn effect_docs_state_offline_derivation_and_realtime_non_compensation() {
+    let tape = effect_params::EFFECT_GROUPS
+        .iter()
+        .find(|group| group.id == "tape")
+        .expect("tape 组必须存在");
+    let limiter = effect_params::EFFECT_GROUPS
+        .iter()
+        .find(|group| group.id == "limiter")
+        .expect("limiter 组必须存在");
+
+    for summary in [tape.summary, limiter.summary] {
+        assert!(
+            summary.contains("track_latencies"),
+            "内置器件延迟描述必须指向离线推导面: {summary}"
+        );
+        assert!(
+            !summary.contains("PDC 唯一事实源") && !summary.contains("进器件的 `latency_samples`"),
+            "内置器件延迟描述不得写回模型 latency_samples 声明（ADR-0078）: {summary}"
+        );
+    }
+    assert!(
+        tape.summary.contains("实时也执行磁带") && tape.summary.contains("不补这笔延迟"),
+        "磁带描述必须写明实时执行但不补: {}",
+        tape.summary
+    );
+    assert!(
+        tape.summary.contains("不写模型"),
+        "磁带描述必须写明不写模型声明: {}",
+        tape.summary
+    );
+    assert!(
+        limiter.summary.contains("离线累加处"),
+        "限制器描述必须写明离线累加处推导: {}",
+        limiter.summary
+    );
+}
