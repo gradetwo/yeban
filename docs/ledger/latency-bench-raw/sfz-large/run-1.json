@@ -1,0 +1,158 @@
+{
+  "cancel": {
+    "cancel_effective_us": 90011,
+    "cleanup_us": 90213,
+    "click_to_confirm_us": 2323,
+    "error": "Cancelled",
+    "note": "取消令牌在 2ms 后置位；正式文件是预置哨兵，返回后逐字节不变；无 .part/.tmp 残留。",
+    "operation": "export-wav",
+    "project_hash_after": "272137070a81b3a5b44da2c5b52e089abd942464981ae94fd94a5866697f6910",
+    "project_hash_before": "272137070a81b3a5b44da2c5b52e089abd942464981ae94fd94a5866697f6910",
+    "request_us": 0,
+    "target_preserved": true,
+    "unfinished_outputs_absent": true
+  },
+  "description": "大 SFZ 工程：1000 个样本文件（贴近 1024 文件装载预算）",
+  "failures": {
+    "download_interrupted": {
+      "error": "读取失败：下载过程中网络连接中断，已下载 4 字节；请检查网络后重试，或取消下载稍后再试。",
+      "no_partial_file": true,
+      "surfaced_us": 482,
+      "within_100ms": true
+    },
+    "log": "docs/ledger/latency-bench-raw/sfz-large/run-1.failures.jsonl",
+    "read_failure": {
+      "error": "容器被拒绝: end-of-central-directory record not found",
+      "surfaced_us": 19,
+      "within_100ms": true
+    },
+    "write_failure": {
+      "error": "获取排他写建议锁 `/home/dawang/work/T-FIX-2006633/latency-bench-work/sfz-large/run-1/missing-parent/cannot-write.yeban.lock` 失败: No such file or directory (os error 2)",
+      "probe": "minimal project; isolates write-boundary surfacing from fixture serialization",
+      "surfaced_us": 43,
+      "within_100ms": true
+    }
+  },
+  "generated_at_unix_ms": 1796581459597,
+  "host": "cores=88 mem_kb=131777172",
+  "iterations": 5,
+  "latency_log_schema": "yeban.ui.latency.v1",
+  "main_thread_task_max_us": 588325,
+  "operation_notes": {
+    "drag": "模型摆放起点移动 + 产品投影；同步测量",
+    "export": "同步 1 秒导出；无进度 ticker 的逐帧回调，首次反馈=完成返回",
+    "open": "同步打开入口；无中间进度回调，首次反馈=完成返回",
+    "play": "播放头单帧投影；同步测量，无异步进度通道",
+    "save": "同步原子保存；首次反馈=完成返回",
+    "zoom": "5 档缩放各一次；同步测量"
+  },
+  "samples_us": {
+    "drag": [
+      377,
+      347,
+      381,
+      368,
+      372
+    ],
+    "export": [
+      561580,
+      563908,
+      588325,
+      578616,
+      584443
+    ],
+    "open": [
+      197,
+      180,
+      112,
+      108,
+      107
+    ],
+    "play": [
+      510,
+      444,
+      407,
+      410,
+      404,
+      368,
+      374,
+      370,
+      347,
+      379,
+      368,
+      371,
+      369,
+      365,
+      372,
+      388,
+      365,
+      375,
+      347,
+      356,
+      364,
+      367,
+      375,
+      347,
+      356,
+      372,
+      371,
+      365,
+      380,
+      366
+    ],
+    "save": [
+      5470,
+      4879,
+      6316,
+      4794,
+      4441
+    ],
+    "zoom": [
+      368,
+      373,
+      384,
+      377,
+      382
+    ]
+  },
+  "scenario": "sfz-large",
+  "schema": "yeban.latency.bench.v1",
+  "timings": {
+    "drag": {
+      "first_feedback_us": 377,
+      "note": "模型摆放起点移动 + 产品投影；同步测量",
+      "progress_channel": "none-synchronous",
+      "progress_max_gap_us": null
+    },
+    "export": {
+      "first_feedback_us": 561580,
+      "note": "同步 1 秒导出；无进度 ticker 的逐帧回调，首次反馈=完成返回",
+      "progress_channel": "none-synchronous",
+      "progress_max_gap_us": null
+    },
+    "open": {
+      "first_feedback_us": 197,
+      "note": "同步打开入口；无中间进度回调，首次反馈=完成返回",
+      "progress_channel": "none-synchronous",
+      "progress_max_gap_us": null
+    },
+    "play": {
+      "first_feedback_us": 510,
+      "note": "播放头单帧投影；同步测量，无异步进度通道",
+      "progress_channel": "none-synchronous",
+      "progress_max_gap_us": null
+    },
+    "save": {
+      "first_feedback_us": 5470,
+      "note": "同步原子保存；首次反馈=完成返回",
+      "progress_channel": "none-synchronous",
+      "progress_max_gap_us": null
+    },
+    "zoom": {
+      "first_feedback_us": 368,
+      "note": "5 档缩放各一次；同步测量",
+      "progress_channel": "none-synchronous",
+      "progress_max_gap_us": null
+    }
+  }
+}

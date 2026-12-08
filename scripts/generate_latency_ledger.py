@@ -81,6 +81,11 @@ def main():
         default="docs/ledger/latency-ledger.md",
         help="ledger markdown to write",
     )
+    parser.add_argument(
+        "--bench",
+        default="docs/ledger/latency-bench-measurements.json",
+        help="T-FIX-2006633 五场景延迟基准聚合输出（可选；缺文件时如实记缺数据）",
+    )
     args = parser.parse_args()
 
     with open(args.data, encoding="utf-8") as f:
@@ -264,6 +269,161 @@ def main():
     add("说明：长操作指耗时可能超过一帧或需后台执行的操作；取消生效时间与取消后状态")
     add("本期均未实测，记缺数据，不编造数值。")
     add("")
+
+    # ---- five-scenario latency bench (T-FIX-2006633) ----------------------
+    add("## 五场景延迟基准（T-FIX-2006633）")
+    add("")
+    add("口径：五场景 × 固定操作脚本（打开/播放/拖动/缩放/保存/导出），每场景多次独立进程运行，")
+    add("逐操作 nearest-rank 分位后对运行间分位取中位数；`worst run max` 保留最坏一次运行的最大值。")
+    add("分位与台账共用 nearest-rank；`samples_ms` 组与 UI 操作台账同形。")
+    add("")
+    bench_path = args.bench
+    if os.path.exists(bench_path):
+        with open(bench_path, encoding="utf-8") as f:
+            bench = json.load(f)
+        protocol = bench.get("protocol", {})
+        add("- 采集 profile：`%s`；每场景运行 %s 次；每操作采样 %s 次" % (
+            protocol.get("profile", MISSING),
+            protocol.get("runs", MISSING),
+            protocol.get("iterations", MISSING),
+        ))
+        add("- 采集主机：`%s`（%s）" % (
+            protocol.get("host", MISSING),
+            protocol.get("platform", MISSING),
+        ))
+        add("")
+        add("| 场景 | 操作 | n | p50 | p95 | p99 | max | 最坏运行 max | 主线程单任务 max | 首次反馈 | 进展最大间隔 | 绝对值下限 | 噪声判定 |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for scenario in bench.get("scenarios", []):
+            for op in scenario.get("operations", []):
+                add(
+                    "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |"
+                    % (
+                        cell(scenario["label"]),
+                        cell(op["op"]),
+                        cell(str(op["n"]) + ("（指示性，n<5）" if isinstance(op["n"], int) and op["n"] < 5 else "")),
+                        cell(fmt_ms(op["p50_ms"]) if op["p50_ms"] is not None else MISSING),
+                        cell(fmt_ms(op["p95_ms"]) if op["p95_ms"] is not None else MISSING),
+                        cell(fmt_ms(op["p99_ms"]) if op["p99_ms"] is not None else MISSING),
+                        cell(fmt_ms(op["max_ms"]) if op["max_ms"] is not None else MISSING),
+                        cell(fmt_ms(op["worst_run_max_ms"]) if op["worst_run_max_ms"] is not None else MISSING),
+                        cell(fmt_ms(scenario["main_thread_single_task_max_ms"]) if scenario.get("main_thread_single_task_max_ms") is not None else MISSING),
+                        cell(fmt_ms(op["first_feedback_ms"]) if op.get("first_feedback_ms") is not None else MISSING),
+                        cell(MISSING if op.get("progress_max_gap_ms") is None else fmt_ms(op["progress_max_gap_ms"])),
+                        cell(fmt_ms(op["floor_ms"]) if op.get("floor_ms") is not None else MISSING),
+                        cell("高于下限" if op.get("above_floor") else "低于下限（噪声保护）"),
+                    )
+                )
+        add("")
+        add("同步操作没有中间进度通道，首次反馈=完成返回，进展最大间隔记缺数据（⛔ 不编造 0）。")
+        add("")
+        add("### 预算对照（逐场景逐操作）")
+        add("")
+        add("预算口径：帧 16.7 ms；输入到响应 p95 ≤50 ms、p99 ≤100 ms；主线程单任务 >50 ms 为卡顿事件、>200 ms 为缺陷；首次反馈 ≤50 ms；进展刷新最大间隔 ≤100 ms；取消确认 ≤50 ms。")
+        add("同步导出是整段同步块，其总耗时按主线程单任务预算判，不把同步完成返回冒充异步首次反馈，也不要求中间进度。")
+        add("")
+        add("| 场景 | 操作 | n | 适用预算 | p95 / p99 / max (ms) | 预算判定 | 单任务 max (ms) | 单任务判定 | 首次反馈 (ms) | 反馈判定 | 进展间隔 (ms) | 进展判定 |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        long_ops = {"open", "save", "export", "waveform-cold-start"}
+        for scenario in bench.get("scenarios", []):
+            for op in scenario.get("operations", []):
+                n = op.get("n")
+                sample = str(n) + ("（指示性，n<5）" if isinstance(n, int) and n < 5 else "")
+                main_max = op.get("max_ms")
+                main_verdict = (
+                    "不适用" if main_max is None
+                    else "通过（≤50）" if main_max <= 50
+                    else "卡顿事件（>50，≤200）" if main_max <= 200
+                    else "缺陷（>200）"
+                )
+                if op["op"] in long_ops:
+                    budget = "主线程单任务 >50 卡顿 / >200 缺陷；首次反馈≤50"
+                    p95_verdict = "不适用（改判单任务）"
+                    if op["op"] == "export":
+                        feedback_verdict = "不适用（同步导出块）"
+                    elif op.get("first_feedback_ms") is None:
+                        feedback_verdict = "缺数据"
+                    else:
+                        feedback_verdict = "通过（≤50）" if op["first_feedback_ms"] <= 50 else "超预算（完成返回>50）"
+                else:
+                    budget = "输入到响应 p95≤50 / p99≤100"
+                    ok = op.get("p95_ms") is not None and op.get("p99_ms") is not None and op["p95_ms"] <= 50 and op["p99_ms"] <= 100
+                    p95_verdict = "通过" if ok else "超预算"
+                    if op.get("first_feedback_ms") is None:
+                        feedback_verdict = "缺数据"
+                    else:
+                        feedback_verdict = "通过（≤50）" if op["first_feedback_ms"] <= 50 else "超预算（完成返回>50）"
+                gap = op.get("progress_max_gap_ms")
+                if gap is None:
+                    gap_text = "缺数据"
+                    gap_verdict = "缺数据：同步块无中间进度，不记 0"
+                elif gap <= 100:
+                    gap_text = fmt_ms(gap)
+                    gap_verdict = "通过（≤100）"
+                else:
+                    gap_text = fmt_ms(gap)
+                    gap_verdict = "超预算（>100）"
+                add("| %s | %s | %s | %s | %s / %s / %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                    cell(scenario["label"]),
+                    cell(op["op"]),
+                    cell(sample),
+                    cell(budget),
+                    cell(fmt_ms(op["p95_ms"]) if op.get("p95_ms") is not None else MISSING),
+                    cell(fmt_ms(op["p99_ms"]) if op.get("p99_ms") is not None else MISSING),
+                    cell(fmt_ms(op["max_ms"]) if op.get("max_ms") is not None else MISSING),
+                    cell(p95_verdict),
+                    cell(fmt_ms(main_max) if main_max is not None else MISSING),
+                    cell(main_verdict),
+                    cell(fmt_ms(op["first_feedback_ms"]) if op.get("first_feedback_ms") is not None else MISSING),
+                    cell(feedback_verdict),
+                    cell(gap_text),
+                    cell(gap_verdict),
+                ))
+        add("")
+        add("### 取消脚本")
+        add("")
+        add("| 场景 | 取消生效 | ≤50 ms 判定 | 收尾 | ≤50 ms 判定 | 正式文件保持 | 原工程哈希不变 | 未完成产物不出现 |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- |")
+        for row in bench.get("cancellation", []):
+            eff = row.get("cancel_effective_ms")
+            clean = row.get("cleanup_ms")
+            add("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                cell(row["scenario"]),
+                cell(fmt_ms(eff) if eff is not None else MISSING),
+                cell("通过" if eff is not None and eff <= 50 else "超预算"),
+                cell(fmt_ms(clean) if clean is not None else MISSING),
+                cell("通过" if clean is not None and clean <= 50 else "超预算"),
+                cell("是" if row.get("target_preserved") else "否"),
+                cell("是" if row.get("project_hash_unchanged") else "否"),
+                cell("是" if row.get("unfinished_outputs_absent") else "否"),
+            ))
+        add("")
+        add("### 失败注入")
+        add("")
+        add("| 场景 | 读盘失败浮出 | 读盘≤100 ms | 写盘失败浮出 | 写盘≤100 ms | 下载中断浮出 | 下载≤100 ms | 100ms 内显示 | 无半成品下载 |")
+        add("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for row in bench.get("failures", []):
+            rd = row.get("read_failure_ms")
+            wr = row.get("write_failure_ms")
+            dl = row.get("download_interrupted_ms")
+            add("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                cell(row["scenario"]),
+                cell(fmt_ms(rd) if rd is not None else MISSING),
+                cell("通过" if rd is not None and rd <= 100 else "超预算"),
+                cell(fmt_ms(wr) if wr is not None else MISSING),
+                cell("通过" if wr is not None and wr <= 100 else "超预算"),
+                cell(fmt_ms(dl) if dl is not None else MISSING),
+                cell("通过" if dl is not None and dl <= 100 else "超预算"),
+                cell("是" if row.get("display_within_100ms") else "否"),
+                cell("是" if row.get("no_partial_download") else "否"),
+            ))
+        add("")
+        add("写盘失败用最小探针工程把“写边界失败浮出”与夹具序列化耗时隔离（大夹具序列化本身可达 1s，")
+        add("算进去会测成另一个对象）；失败注入与场景无关，每场景跑同一套探针。")
+        add("")
+    else:
+        add("缺数据：未找到 `%s`（先运行 `python3 scripts/latency_bench_runner.py`）。" % bench_path)
+        add("")
 
     # ---- MCP tools ---------------------------------------------------------
     add("## MCP 工具台账（54 个）")
