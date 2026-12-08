@@ -363,11 +363,15 @@ jobs:
           # 与 GNU timeout；macOS 与 Windows Git Bash 的 tar 都是 BSD 系，不认
           # --sort/--mtime/--format=gnu。只有 Linux 腿用 GNU tar 可复现约定，其余腿
           # 布局相同，只是不做字节级可复现。
+          # T-FIX-2014633：非 Linux 腿必须用 pax 格式。ustar/GNU 头把文件名按原始
+          # 字节写进去，没有字符集声明，Windows 自带 tar.exe（bsdtar）按本机代码页
+          # 解码 assets/demo-covers/ 的 UTF-8 中文名 ⇒ 乱码或 Invalid empty pathname。
+          # pax 扩展头的 path= 记录按 UTF-8 定义，Windows tar.exe 能正确还原。
           if [ "$(uname)" = Linux ]; then
             tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
                 --format=gnu -czf "dist/$NAME.tar.gz" -C stage "$NAME"
           else
-            tar -czf "dist/$NAME.tar.gz" -C stage "$NAME"
+            tar --format=pax -czf "dist/$NAME.tar.gz" -C stage "$NAME"
           fi
           ( cd dist && python3 -c "import hashlib; print(hashlib.sha256(open('$NAME.tar.gz','rb').read()).hexdigest() + '  $NAME.tar.gz')" > "$NAME.tar.gz.sha256" )
           SHA="$(cut -d' ' -f1 < "dist/$NAME.tar.gz.sha256")"

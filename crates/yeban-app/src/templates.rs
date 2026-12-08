@@ -214,12 +214,18 @@ where
 {
     std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan(&roots)))
-            .unwrap_or_else(|_| TemplateListing {
-                entries: Vec::new(),
-                diagnostics: vec![format!(
-                    "模板扫描线程崩溃（已隔离，界面未改）：`{}`",
-                    roots.user.display()
-                )],
+            .unwrap_or_else(|_| {
+                let listing = TemplateListing {
+                    entries: Vec::new(),
+                    diagnostics: vec![format!(
+                        "模板扫描线程崩溃（已隔离，界面未改）：`{}`",
+                        roots.user.display()
+                    )],
+                };
+                // `list_templates` 正常返回时已在扫描内部 emit；崩溃路径绕过它，
+                // 这里补一次，保证 `--log-file` 不会漏掉这条诊断（F-07 同族）。
+                emit_template_diagnostics(&listing.diagnostics);
+                listing
             });
         deliver(result);
     });
@@ -240,7 +246,37 @@ pub fn list_templates(roots: &TemplateRoots) -> TemplateListing {
         &mut listing.entries,
         &mut listing.diagnostics,
     );
+    emit_template_diagnostics(&listing.diagnostics);
     listing
+}
+
+/// 把模板扫描诊断编成稳定的调试行（纯函数，单测钉住格式）。
+///
+/// 首行给总数，后续每条形如 `[debug] 模板扫描: …`；诊断本身已经带路径与
+/// 原因，不再改写成第二套文案，避免 UI 与日志各说各话。
+fn template_diagnostic_lines(diagnostics: &[String]) -> Vec<String> {
+    if diagnostics.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = Vec::with_capacity(diagnostics.len() + 1);
+    lines.push(format!("[debug] 模板扫描诊断 {} 条", diagnostics.len()));
+    lines.extend(
+        diagnostics
+            .iter()
+            .map(|diagnostic| format!("[debug] 模板扫描: {diagnostic}")),
+    );
+    lines
+}
+
+/// 把模板诊断**同步**送进调试汇点：`--log-file` 因此收到与界面同一批诊断。
+///
+/// ⛔ 不能只写 UI / `module_trace`：后者要 `YEBAN_UI_MODULE_TRACE=1` 才写
+/// stderr，默认启动时 `--log-file` 里没有模板扫描警告（裁决 1823 F-07）。
+fn emit_template_diagnostics(diagnostics: &[String]) {
+    let lines = template_diagnostic_lines(diagnostics);
+    if !lines.is_empty() {
+        crate::debug_out::emit(&lines);
+    }
 }
 
 fn list_templates_in(
@@ -893,4 +929,26 @@ pub fn save_template_archive(
         undo_entries: 0,
         presets: snapshot.embedded_presets.len(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn template_diagnostics_become_stable_debug_lines() {
+        let lines = template_diagnostic_lines(&[
+            "模板根不存在 `C:\\factory`".to_owned(),
+            "无法读取模板目录 `C:\\user`: denied".to_owned(),
+        ]);
+        assert_eq!(
+            lines,
+            vec![
+                "[debug] 模板扫描诊断 2 条".to_owned(),
+                "[debug] 模板扫描: 模板根不存在 `C:\\factory`".to_owned(),
+                "[debug] 模板扫描: 无法读取模板目录 `C:\\user`: denied".to_owned(),
+            ]
+        );
+        assert!(template_diagnostic_lines(&[]).is_empty());
+    }
 }

@@ -358,7 +358,9 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     set_val_if_changed(ui.get_roll_scroll_x().to_bits(), scroll_x.to_bits(), |_| {
         ui.set_roll_scroll_x(scroll_x)
     });
-    let (min_tick, max_tick) = view.visible_tick_range(scroll_x, roll_viewport_width);
+    // T-FIX-2014623: published bounds are the window's tick bounds, not the
+    // keyboard-clipped grid width; note culling above still uses the clipped width.
+    let (min_tick, max_tick) = view.visible_tick_range(scroll_x, viewport_width);
     set_val_if_changed(
         ui.get_roll_min_tick(),
         tick_to_i32_saturating(min_tick),
