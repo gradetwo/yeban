@@ -10,7 +10,6 @@ use l1_receipt::{
     ULP_LIMIT, Verdict, judge, parse, probes_all, report, stats_of, to_text,
 };
 
-
 /// 参考工程形状的"测试收据"构造器：只填判决真正读到的字段。
 fn receipt_with(
     samples: &[f32],
@@ -102,7 +101,6 @@ fn with_sample(samples: &[f32], index: usize, value: f32) -> Vec<f32> {
 fn plus_ulp(value: f32, ulps: u32) -> f32 {
     f32::from_bits(value.to_bits() + ulps)
 }
-
 
 /// 判据 1a：序列化 → 解析 → 再次序列化 = 逐字节相同（往返无损）。
 #[test]

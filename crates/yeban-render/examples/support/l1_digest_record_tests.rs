@@ -16,7 +16,6 @@ use l1_digest_record::{
     wav_data_payload,
 };
 
-
 /// 32 轨参考工程 A 的**摘要记录形状**：只填判据真正读到的字段。
 fn record_for(samples: &[f32]) -> DigestRecord {
     build(samples, |_| {})
@@ -111,7 +110,6 @@ fn synthetic_master() -> Vec<f32> {
     out
 }
 
-
 /// 判据：SHA-256 对上 FIPS 180-4 的已知向量（自带实现不许自欺）。
 #[test]
 fn sha256_matches_the_fips_vectors() {
@@ -184,7 +182,6 @@ fn wav_bytes_always_counts_the_whole_file() {
     assert_eq!(error.code, "wav-bytes-mismatch");
 }
 
-
 /// 判据：字段表本身是自洽的、且**参与**与**仅记录**两类都非空。
 #[test]
 fn field_table_matches_the_serialized_record() {
@@ -209,7 +206,6 @@ fn field_table_matches_the_serialized_record() {
     assert!(participation_of("generated_at_utc").is_some_and(|p| p == Participation::RecordedOnly));
     assert!(participation_of("nope").is_none(), "未知字段必须查不到");
 }
-
 
 /// 判据：同一份摘要 ⇒ `PASS`（退出码 0），且"仅记录字段的差异"如实报告但不改判决。
 #[test]
@@ -373,7 +369,6 @@ fn a_schema_mismatch_refuses_to_judge() {
     let error = parse(&json).expect_err("不认识的 schema 必须被拒");
     assert!(error.to_string().contains("不认识的 schema"), "{error}");
 }
-
 
 /// 判据 ⑦：摘要生成器**确定性** —— 同输入两次产出**逐字节相同**（单行与多行两种形态）。
 #[test]
