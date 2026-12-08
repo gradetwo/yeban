@@ -184,12 +184,8 @@ impl MacroCascade {
                 if !lane.read_enabled || lane.points.is_empty() {
                     continue;
                 }
-                let Some(macro_track) = project.tracks.get(track_id) else {
-                    continue;
-                };
-                let Some(macro_parameter) = macro_track.macros.get(*macro_index) else {
-                    continue;
-                };
+                let macro_track = some_or_continue!(project.tracks.get(track_id));
+                let macro_parameter = some_or_continue!(macro_track.macros.get(*macro_index));
                 for (mapping_index, mapping) in macro_parameter.mappings.iter().enumerate() {
                     if mapping.target == *target
                         && !matches!(mapping.target, AutomationTarget::Macro { .. })
@@ -1596,12 +1592,8 @@ fn macro_lane_lands(
     rendered_edges: &[EntityId],
     rendered_nodes: &[EntityId],
 ) -> bool {
-    let Some(track) = project.tracks.get(&track_id) else {
-        return false;
-    };
-    let Some(macro_parameter) = track.macros.get(macro_index) else {
-        return false;
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), false);
+    let macro_parameter = some_or_return!(track.macros.get(macro_index), false);
     if macro_parameter.mappings.is_empty() {
         return false;
     }
@@ -1890,12 +1882,8 @@ pub fn macro_mapped_targets(project: &YebanProjectV1) -> BTreeSet<AutomationTarg
             else {
                 continue;
             };
-            let Some(macro_track) = project.tracks.get(track_id) else {
-                continue;
-            };
-            let Some(macro_parameter) = macro_track.macros.get(*macro_index) else {
-                continue;
-            };
+            let macro_track = some_or_continue!(project.tracks.get(track_id));
+            let macro_parameter = some_or_continue!(macro_track.macros.get(*macro_index));
             for mapping in &macro_parameter.mappings {
                 if !matches!(mapping.target, AutomationTarget::Macro { .. }) {
                     targets.insert(mapping.target);
@@ -1973,9 +1961,7 @@ pub fn forced_insert_instances(
     let mut forced = ForcedInsertInstances::default();
     for (track_id, list) in automations {
         for automation in list.iter().filter(|automation| !automation.is_identity()) {
-            let Some(field) = automation.field() else {
-                continue;
-            };
+            let field = some_or_continue!(automation.field());
             match field.family() {
                 DeviceParamFamily::Strip => {
                     forced.strip.insert(*track_id);
