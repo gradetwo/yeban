@@ -25,7 +25,7 @@ SKILL 讲"为什么"，这里讲"怎么敲"。
 | 工具 | 作用 |
 | :--- | :--- |
 | `scripts/dev/cargo-local.sh` | 本机 cargo 包装器：拒绝 `--workspace`/`--all`，重定向 `CARGO_HOME` 到工作区内 |
-| `scripts/gates/run-gates.sh light` | 格式 + 20 条机械红线守卫 + 文档链接门禁 + 许可清单检查，零编译，任何机器都能跑 |
+| `scripts/gates/run-gates.sh light` | 格式 + 20 条机械红线守卫 + 文档链接门禁 + 许可清单检查；工作树干净或只改文档时零编译，任何机器都能跑；涉及 Rust 改动时跑 `clippy-changed`（只对改动涉及且不含重依赖的 crate 做 clippy，含重依赖的跳过并交给 CI） |
 | `scripts/gates/run-gates.sh crate <name>` | 在 light 基础上加该 crate 的 clippy/test；**若该 crate（传递地）含重依赖则自动拒绝并交给 GitHub CI**（判定见 `scripts/dev/heavy-deps.py`：0=含重依赖 / 1=不含 / 2=无法判定⇒保守跳过）。重依赖**挂在 feature 后面**的 crate（如 `yeban-engine` 的 cpal）不跳过，而是自动改用 `--no-default-features` 的**本机轻量变体**真跑（D19） |
 | `scripts/gates/run-gates.sh full` | 全量门禁；只允许在 CI 上跑（本机需 `YEBAN_ALLOW_HEAVY=1` 显式放行） |
 | `scripts/dev/ci-verdict.sh [branch]` | 把 CI 判决读回来（公开仓库匿名 REST API 即可） |
@@ -247,7 +247,7 @@ yeban/
 
 **已退役的线不该留工作树目录**。实测积了两个：`.worktrees/engine-mix`（**已注册**、分支 `line/engine-mix`、
 干净、已并入 main）与 `.worktrees/model-no-compat`（**未注册**的残留目录、停在 `main`、干净）。
-两者都已清理，现在工作树 = `main` + 两条活跃线 + `website`。
+两者都已清理，2026-10-05 本机（Apple M2 开发机）清理后快照：工作树 = `main` + 两条活跃线 + `website`（历史快照，非现状承诺）。
 **清理前必须逐条确认**（这一条是血的教训，见"land 准入检查"）：① 分支**已并入 main**；
 ② `git status --short` **干净**；③ **没有未读判决**；④ 若是"未注册的残留目录"，先用
 `git worktree list --porcelain | grep -c <名字>` 确认它**不在注册表里**再删。
@@ -257,9 +257,9 @@ yeban/
 ④ **`git push origin --tags`**（否则归档标签只在本地，而它正是"删掉分支后历史仍在"的唯一凭据）。
 实测两处漏洞：`line/engine-mix` **已合并却从未打归档标签**（我正在清理工作树时才发现，已补 `8b36e30`）；
 `line-archive/phase-status` 与 `line-archive/schema-ratchet` **打了但从未推送**（远程没有）。
-⇒ 现在归档标签本地 **54 个**（2026-12-06 现测，`git tag -l 'line-archive/*' | wc -l`；远程并无归档标签，`git ls-remote --tags origin` 只见 `nightly` 与 `verify-c6729977`——「远程与本地一致」不成立，第 ④ 件仍待补推）。
+⇒ 2026-12-06 本机（Apple M2 开发机）实测归档标签本地 **54 个**（`git tag -l 'line-archive/*' | wc -l`；远程并无归档标签，`git ls-remote --tags origin` 只见 `nightly` 与 `verify-c6729977`——「远程与本地一致」不成立，第 ④ 件仍待补推；以上均为该日该机的历史快照，非现状承诺）。
 
-**本地与远程不是一回事**：本地 `line/*` 分支只剩**活跃线**；origin 上退役线的 `line/*` 名字还在
+**本地与远程不是一回事**：本地 `line/*` 分支只剩**活跃线**（2026-12-07 本机快照，与下行远程复核同日）；origin 上退役线的 `line/*` 名字还在
 （退役四件事只删本地分支与工作树，不删远程）。⇒ 不要把本地口径套到远程，也不要把条数写成常量：
 2026-12-07 复核，`git ls-remote --heads origin 'refs/heads/line/*' | wc -l` = 24，GitHub API
 `/branches?per_page=100` 分页统计同值；审计 `T-AUDIT-20261206-180` 记的 496 条在本机复现不出来。
@@ -387,8 +387,7 @@ yeban/
 3. 不影响（例如它所属的功能本身已延期）⇒ 登记为**延后**，写清原因与解除条件，**不再反复询问**。
 4. 两种都留在 `docs/ledger/human-decisions.md` 里，都可被交接快照与台账查到。延后**不是**遗忘。
 
-**已按此分流**：`HD-47`（tokenizer 口径）由待决改为**延后** —— 它只服务 `BASELINE-006`，
-而负责人已把 `HD-48` 延后，所以该口径不影响近期开发。解除条件：真要接 `BASELINE-006` 的载荷统计时。
+**本节的两项已裁决，不再是「延后」**：`HD-47`（tokenizer 口径）已于 **2026-10-05 裁决为选项 A（通用分词器）**；`HD-48`（执行 `HD-47` 的代价）已于 **2026-10-18 裁决为选项 B（不引入第三方分词器，Token 读数按字节/4 显式近似）**（`docs/ledger/human-decisions.md:99-100`）。但两项的落地状态未变：`HD-47` 的载荷统计**仍未实现**，`HD-48` 的字节/4 是**显式近似、非真实分词**，`BASELINE-006` 的 Token 半仍 PENDING。解除条件：真要接 `BASELINE-006` 的载荷统计时。
 
 ## 改**签名或枚举**时：本地命令必须覆盖到测试目标（第 186 轮，实测两次的教训）
 
