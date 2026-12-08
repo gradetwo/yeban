@@ -1,7 +1,7 @@
 {
   "baseline_sha": "8122b3f",
   "policy": "只减不增棘轮：恢复为真实行为判据后守卫会报陈旧条目要求删除；新增空心测试不得直接加入本表。",
-  "count": 84,
+  "count": 83,
   "entries": [
     {
       "path": "crates/yeban-app/tests/arrangement_track_context_menu.rs",
@@ -570,9 +570,9 @@
     {
       "path": "crates/yeban-app/tests/status_bar_honesty.rs",
       "reasons": [
-        "migration_hollow_marker(2/6)",
-        "isomorphic_grep_clone(2/6)",
-        "name_body_mismatch(1/6)"
+        "migration_hollow_marker(2/7)",
+        "isomorphic_grep_clone(2/7)",
+        "name_body_mismatch(1/7)"
       ],
       "tracking": "未编号",
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
@@ -654,15 +654,6 @@
       "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
     },
     {
-      "path": "crates/yeban-app/tests/ui_adr0057a_test_session.rs",
-      "reasons": [
-        "migration_hollow_marker(1/1)",
-        "name_body_mismatch(1/1)"
-      ],
-      "tracking": "未编号",
-      "note": "历史空心克隆/只grep源码测试（基线 e56d6b3 登记），已从真实行为判据读数中剥离，恢复后须从本表删除。"
-    },
-    {
       "path": "crates/yeban-app/tests/ui_bpm_field.rs",
       "reasons": [
         "name_body_mismatch(1/1)"
@@ -739,7 +730,7 @@
     {
       "path": "crates/yeban-app/src/elements.rs",
       "reasons": [
-        "name_body_mismatch(2/40)"
+        "name_body_mismatch(2/41)"
       ],
       "tracking": "未编号",
       "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：src 面扫描新增后首次检出。38 条 #[test] 中 2 条（mixer_console_is_driven_by_the_projection_and_the_meter_arrays、the_record_button_has_a_click_handler_and_a_wired_record_callback）名字含行为词而体仅 read_to_string(ui/*.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
