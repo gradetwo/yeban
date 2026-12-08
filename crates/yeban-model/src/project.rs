@@ -3748,6 +3748,15 @@ impl YebanProjectV1 {
 
 #[cfg(test)]
 mod tests {
+    macro_rules! assert_rejected {
+        ($doc:expr, $op:expr, $label:expr, $pat:pat, $msg:expr $(,)?) => {
+            match apply_rejected($doc, $op, $label)? {
+                $pat => {}
+                other => return Err(format!("{}, 实际 {other:?}", $msg)),
+            }
+        };
+    }
+
     use super::*;
     // 样本夹具的唯一事实源在 `crate::samples`（同一个 `filled_project` 也被
     // `examples/export_schema_samples.rs` 使用，避免"测试一套、导出另一套"）。
@@ -6506,15 +6515,13 @@ mod tests {
                     new_pitch_shift_cents: 0.0,
                 },
             ] {
-                match apply_rejected(&mut doc, &op, "SetClipAudioTransform(old 非有限)") {
-                    Ok(ModelError::OpStateMismatch { .. }) => {}
-                    Ok(other) => {
-                        return Err(format!(
-                            "非有限旧弹性参数必须报 OpStateMismatch, 实际 {other:?}"
-                        ));
-                    }
-                    Err(reason) => return Err(reason),
-                }
+                assert_rejected!(
+                    &mut doc,
+                    &op,
+                    "SetClipAudioTransform(old 非有限)",
+                    ModelError::OpStateMismatch { .. },
+                    "非有限旧弹性参数必须报 OpStateMismatch"
+                );
             }
         }
         Ok(())
@@ -6530,15 +6537,13 @@ mod tests {
                 new_stretch_ratio: value,
                 new_pitch_shift_cents: 0.0,
             };
-            match apply_rejected(&mut doc, &op, "SetClipAudioTransform(new 拉伸越界)") {
-                Ok(ModelError::AudioClipStretchOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "拉伸比越界必须报 AudioClipStretchOutOfRange, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetClipAudioTransform(new 拉伸越界)",
+                ModelError::AudioClipStretchOutOfRange { .. },
+                "拉伸比越界必须报 AudioClipStretchOutOfRange"
+            );
         }
         for value in [1_200.01_f32, -1_200.01] {
             let (mut doc, audio_clip) = numeric_fixture_with_audio_gain();
@@ -6549,15 +6554,13 @@ mod tests {
                 new_stretch_ratio: 1.0,
                 new_pitch_shift_cents: value,
             };
-            match apply_rejected(&mut doc, &op, "SetClipAudioTransform(new 音高越界)") {
-                Ok(ModelError::AudioClipPitchOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "音高越界必须报 AudioClipPitchOutOfRange, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetClipAudioTransform(new 音高越界)",
+                ModelError::AudioClipPitchOutOfRange { .. },
+                "音高越界必须报 AudioClipPitchOutOfRange"
+            );
         }
         for (stretch, pitch) in [(0.25_f32, -1_200.0_f32), (4.0, 1_200.0)] {
             let (mut doc, audio_clip) = numeric_fixture_with_audio_gain();
@@ -7098,15 +7101,13 @@ mod tests {
                 old_val: value,
                 new_val: -6.0,
             };
-            match apply_rejected(&mut doc, &op, "SetParam(old_val 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "旧值只做逐位比较, 非有限旧值必须报 OpStateMismatch, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetParam(old_val 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "旧值只做逐位比较, 非有限旧值必须报 OpStateMismatch"
+            );
         }
         Ok(())
     }
@@ -7150,11 +7151,13 @@ mod tests {
                 old_val: -6.0,
                 new_val: value,
             };
-            match apply_rejected(&mut doc, &op, "SetParam(音量越界)") {
-                Ok(ModelError::GainOutOfRange { .. }) => {}
-                Ok(other) => return Err(format!("音量越界必须报 GainOutOfRange, 实际 {other:?}")),
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetParam(音量越界)",
+                ModelError::GainOutOfRange { .. },
+                "音量越界必须报 GainOutOfRange"
+            );
         }
 
         // ② 声相目标：非有限与越界都拒绝，闭区间端点接受。
@@ -7179,13 +7182,13 @@ mod tests {
             }
         }
         for bad in [1.5_f32, -1.5, 2.0] {
-            match apply_rejected(&mut doc, &pan(bad), "SetParam(声相越界)") {
-                Ok(ModelError::PanOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("声相 {bad} 必须报 PanOutOfRange, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &pan(bad),
+                "SetParam(声相越界)",
+                ModelError::PanOutOfRange { .. },
+                "声相 {bad} 必须报 PanOutOfRange"
+            );
         }
         for edge in [-1.0_f32, 0.0, 1.0] {
             let (mut doc, f) = numeric_fixture();
@@ -7223,15 +7226,13 @@ mod tests {
             }
         }
         for bad in [1.5_f32, -0.5] {
-            match apply_rejected(&mut doc, &macro_target(bad), "SetParam(宏越界)") {
-                Ok(ModelError::MacroValueOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "宏位置 {bad} 必须报 MacroValueOutOfRange, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &macro_target(bad),
+                "SetParam(宏越界)",
+                ModelError::MacroValueOutOfRange { .. },
+                "宏位置 {bad} 必须报 MacroValueOutOfRange"
+            );
         }
 
         // ④ 设备参数目标：非有限拒绝，取值域模型不可知 ⇒ 有限极值接受。
@@ -7299,13 +7300,13 @@ mod tests {
                 old_bpm: value,
                 new_bpm: 130.0,
             };
-            match apply_rejected(&mut doc, &op, "SetTempo(old_bpm 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("非有限旧值必须报 OpStateMismatch, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTempo(old_bpm 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "非有限旧值必须报 OpStateMismatch"
+            );
         }
         // 有限但**不等于文档现值**的旧值也必须被拒（陈旧载荷）。
         let op = Op::SetTempo {
@@ -7327,13 +7328,13 @@ mod tests {
                 old_bpm: default_bpm,
                 new_bpm: value,
             };
-            match apply_rejected(&mut doc, &op, "SetTempo(new_bpm 非有限)") {
-                Ok(ModelError::BpmOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("非有限新值必须报 BpmOutOfRange, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTempo(new_bpm 非有限)",
+                ModelError::BpmOutOfRange { .. },
+                "非有限新值必须报 BpmOutOfRange"
+            );
         }
         // 区间外两侧都被拒。
         for value in [MIN_BPM - 1.0, MAX_BPM + 1.0, 0.0, -1.0] {
@@ -7341,13 +7342,13 @@ mod tests {
                 old_bpm: default_bpm,
                 new_bpm: value,
             };
-            match apply_rejected(&mut doc, &op, "SetTempo(new_bpm 越界)") {
-                Ok(ModelError::BpmOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("越界新值必须报 BpmOutOfRange, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTempo(new_bpm 越界)",
+                ModelError::BpmOutOfRange { .. },
+                "越界新值必须报 BpmOutOfRange"
+            );
         }
         // 区间**端点**必须被接受（不是开区间）。
         for value in [MIN_BPM, MAX_BPM] {
@@ -7373,13 +7374,13 @@ mod tests {
                 old_tune_cents: value,
                 new_tune_cents: -100.0,
             };
-            match apply_rejected(&mut doc, &op, "SetTrackTune(old_tune_cents 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("非有限旧值必须报 OpStateMismatch, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTrackTune(old_tune_cents 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "非有限旧值必须报 OpStateMismatch"
+            );
         }
         // 有限但**不等于文档现值**的旧值也必须被拒（陈旧载荷；夹具轨无偏移 ⇒ 现值 0.0）。
         let op = Op::SetTrackTune {
@@ -7403,15 +7404,13 @@ mod tests {
                 old_tune_cents: 0.0,
                 new_tune_cents: value,
             };
-            match apply_rejected(&mut doc, &op, "SetTrackTune(new_tune_cents 非有限)") {
-                Ok(ModelError::TrackTuneOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "非有限新值必须报 TrackTuneOutOfRange, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTrackTune(new_tune_cents 非有限)",
+                ModelError::TrackTuneOutOfRange { .. },
+                "非有限新值必须报 TrackTuneOutOfRange"
+            );
         }
         // 区间外两侧都被拒。
         for value in [max + 0.5, -max - 0.5, 200.0] {
@@ -7420,15 +7419,13 @@ mod tests {
                 old_tune_cents: 0.0,
                 new_tune_cents: value,
             };
-            match apply_rejected(&mut doc, &op, "SetTrackTune(new_tune_cents 越界)") {
-                Ok(ModelError::TrackTuneOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "越界新值必须报 TrackTuneOutOfRange, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTrackTune(new_tune_cents 越界)",
+                ModelError::TrackTuneOutOfRange { .. },
+                "越界新值必须报 TrackTuneOutOfRange"
+            );
         }
         // 区间**端点**必须被接受（不是开区间）。
         for value in [-max, max] {
@@ -7459,13 +7456,13 @@ mod tests {
                 old_bpm: Some(value),
                 new_bpm: Some(130.0),
             };
-            match apply_rejected(&mut doc, &op, "SetTempoPoint(old_bpm 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("非有限旧值必须报 OpStateMismatch, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTempoPoint(old_bpm 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "非有限旧值必须报 OpStateMismatch"
+            );
         }
         Ok(())
     }
@@ -7495,13 +7492,13 @@ mod tests {
                 old_bpm: None,
                 new_bpm: Some(value),
             };
-            match apply_rejected(&mut doc, &op, "SetTempoPoint(new_bpm 越界)") {
-                Ok(ModelError::BpmOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("越界新值必须报 BpmOutOfRange, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetTempoPoint(new_bpm 越界)",
+                ModelError::BpmOutOfRange { .. },
+                "越界新值必须报 BpmOutOfRange"
+            );
         }
         for value in [MIN_BPM, MAX_BPM] {
             let mut probe = numeric_fixture().0;
@@ -7528,13 +7525,13 @@ mod tests {
                 old_val: value,
                 new_val: 0.5,
             };
-            match apply_rejected(&mut doc, &op, "SetMacro(old_val 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!("非有限旧值必须报 OpStateMismatch, 实际 {other:?}"));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetMacro(old_val 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "非有限旧值必须报 OpStateMismatch"
+            );
         }
         Ok(())
     }
@@ -7548,15 +7545,13 @@ mod tests {
                 old_val: 0.5,
                 new_val: bad,
             };
-            match apply_rejected(&mut doc, &op, "SetMacro(新值)") {
-                Ok(ModelError::MacroValueOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "宏新值 {bad} 必须报 MacroValueOutOfRange, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetMacro(新值)",
+                ModelError::MacroValueOutOfRange { .. },
+                "宏新值 {bad} 必须报 MacroValueOutOfRange"
+            );
         }
         for good in [0.0_f32, 1.0] {
             let (mut doc, f) = numeric_fixture();
@@ -7579,15 +7574,13 @@ mod tests {
                 old_gain_db: Some(value),
                 new_gain_db: Some(-3.0),
             };
-            match apply_rejected(&mut doc, &op, "SetRoutingGain(old 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "非有限旧增益必须报 OpStateMismatch, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetRoutingGain(old 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "非有限旧增益必须报 OpStateMismatch"
+            );
         }
         Ok(())
     }
@@ -7640,15 +7633,13 @@ mod tests {
                 old_gain_db: value,
                 new_gain_db: -3.0,
             };
-            match apply_rejected(&mut doc, &op, "SetClipGain(old 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "非有限旧增益必须报 OpStateMismatch, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetClipGain(old 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "非有限旧增益必须报 OpStateMismatch"
+            );
         }
         // 数值相等但**位不同**：`-0.0` != `+0.0`（逐位，⛔ 不是 `==`）。
         let signed_zero = Op::SetClipGain {
@@ -7715,15 +7706,13 @@ mod tests {
                 new_ratchet: None,
                 new_micro_timing_ticks: None,
             };
-            match apply_rejected(&mut doc, &op, "SetNoteExpression(old 非有限)") {
-                Ok(ModelError::OpStateMismatch { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "非有限旧概率必须报 OpStateMismatch, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetNoteExpression(old 非有限)",
+                ModelError::OpStateMismatch { .. },
+                "非有限旧概率必须报 OpStateMismatch"
+            );
         }
         // 数值相等但**位不同**：`-0.0` != `+0.0`（逐位，⛔ 不是 `==`）。
         let mut doc = {
@@ -7792,15 +7781,13 @@ mod tests {
                 new_ratchet: None,
                 new_micro_timing_ticks: None,
             };
-            match apply_rejected(&mut doc, &op, "SetNoteExpression(概率越界)") {
-                Ok(ModelError::ProbabilityOutOfRange { .. }) => {}
-                Ok(other) => {
-                    return Err(format!(
-                        "越界新概率必须报 ProbabilityOutOfRange, 实际 {other:?}"
-                    ));
-                }
-                Err(reason) => return Err(reason),
-            }
+            assert_rejected!(
+                &mut doc,
+                &op,
+                "SetNoteExpression(概率越界)",
+                ModelError::ProbabilityOutOfRange { .. },
+                "越界新概率必须报 ProbabilityOutOfRange"
+            );
         }
         for value in [0.0, f32::MIN_POSITIVE, 0.5, 1.0] {
             let (mut doc, track, clip, note) = numeric_fixture_with_note();
