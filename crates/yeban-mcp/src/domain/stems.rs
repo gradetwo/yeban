@@ -1334,14 +1334,11 @@ fn export_with_sink(
             .ok()
             .is_some_and(|tail| tail.components().count() == 1 && tail.file_name().is_some());
         if !within_out_dir {
-            return Err(Fault::invalid_param(
-                format!("分轨文件名逃出了 outDir: {}", path.display()),
-                serde_json::json!({
-                    "rule": "stemFileEscapedOutDir",
+            return Err(
+                fault_json!(invalid_param, format!("分轨文件名逃出了 outDir: {}", path.display()), "rule": "stemFileEscapedOutDir",
                     "outputPath": path.display().to_string(),
-                    "outDir": request.out_dir.display().to_string(),
-                }),
-            ));
+                    "outDir": request.out_dir.display().to_string(),),
+            );
         }
         // Issue ISS-MX333M7J-E8FF6F：文件名封顶 255 字节不等于完整路径能落盘。
         // Windows 传统 MAX_PATH 下，长 outDir + 合法长文件名要到第 k 条才报
