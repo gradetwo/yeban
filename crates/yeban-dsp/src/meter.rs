@@ -798,10 +798,15 @@ impl TruePeakDetector {
             self.window[self.head] = sample;
             self.window[self.head + TRUE_PEAK_TAPS] = sample;
             let head = self.head;
-            for kernel in self.kernel {
+            let w: &[f32; TRUE_PEAK_TAPS] = (&self.window[head..head + TRUE_PEAK_TAPS])
+                .try_into()
+                .expect("window len == TRUE_PEAK_TAPS");
+            // 相位 0 是精确 δ(m - 16)，直接取中心样本，跳过 32 次零乘加。
+            block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
+            for kernel in &self.kernel[1..] {
                 let mut acc = 0.0f32;
-                for (tap, coefficient) in kernel.iter().enumerate() {
-                    acc += coefficient * self.window[head + tap];
+                for (&coefficient, &sample_tap) in kernel.iter().zip(w.iter()) {
+                    acc += coefficient * sample_tap;
                 }
                 let magnitude = acc.abs();
                 if magnitude > block_peak {
