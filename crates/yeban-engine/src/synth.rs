@@ -1634,9 +1634,7 @@ impl PitchShape {
     /// 弯音部分（`D4` 首点前取 0、`D5` 线性插值、末点后保持）。
     #[must_use]
     pub fn bend_cents_at(&self, local: u64) -> f32 {
-        let Some(first) = self.bend.first() else {
-            return 0.0;
-        };
+        let first = some_or_return!(self.bend.first(), 0.0);
         // ⭐ D4：首点之前**取 0**（⛔ 不外插首值）。
         if local < first.offset_samples {
             return 0.0;
@@ -1982,9 +1980,7 @@ impl ModalVoicePool {
         freq_hz: f32,
         output_gain: f32,
     ) -> bool {
-        let Some(tone) = self.tone else {
-            return false;
-        };
+        let tone = some_or_return!(self.tone, false);
         if velocity == 0 || output_gain == 0.0 || !output_gain.is_finite() {
             return false;
         }
@@ -2754,9 +2750,7 @@ impl SynthEngine {
         cc: Option<&dyn Fn(u8) -> u8>,
         running: bool,
     ) -> usize {
-        let Some(index) = self.slot_index(track) else {
-            return 0;
-        };
+        let index = some_or_return!(self.slot_index(track), 0);
         if !self.slots[index].present {
             return 0;
         }
@@ -2808,9 +2802,7 @@ impl SynthEngine {
         cc: Option<&dyn Fn(u8) -> u8>,
         running: bool,
     ) -> bool {
-        let Some(index) = self.slot_index(track) else {
-            return false;
-        };
+        let index = some_or_return!(self.slot_index(track), false);
         if !self.slots[index].present {
             return false;
         }
@@ -2920,9 +2912,7 @@ impl SynthEngine {
         sfz: Option<&PreparedSfz>,
         running: bool,
     ) -> bool {
-        let Some(index) = self.slot_index(track) else {
-            return false;
-        };
+        let index = some_or_return!(self.slot_index(track), false);
         let mut released = false;
         let freq_hz = yeban_dsp::math::note_to_hz(f32::from(pitch));
         if self.slots[index].pedal_down {
@@ -3019,9 +3009,7 @@ impl SynthEngine {
         down: bool,
         sfz: Option<&PreparedSfz>,
     ) -> usize {
-        let Some(index) = self.slot_index(track) else {
-            return 0;
-        };
+        let index = some_or_return!(self.slot_index(track), 0);
         // ⚠ 顺序：先取池的"这次是不是抬起"，再写两处状态 —— 池的返回值是它自己
         // 那份状态机的跃变，与本方法末尾的早退判据不是同一件事。
         let pool_released = self.slots[index].sfz.set_pedal(down);
@@ -3462,9 +3450,7 @@ impl SynthEngine {
     /// 零分配、零锁、零 I/O。
     #[must_use]
     pub fn has_active_live_voices(&self, track: EntityId) -> bool {
-        let Some(index) = self.slot_index(track) else {
-            return false;
-        };
+        let index = some_or_return!(self.slot_index(track), false);
         has_live_poly_voice(&self.slots[index].synth) || self.has_live_source_at(index)
     }
 
@@ -3484,9 +3470,7 @@ impl SynthEngine {
         cc: Option<&dyn Fn(u8) -> u8>,
     ) {
         out.fill(0.0);
-        let Some(index) = self.slot_index(track) else {
-            return;
-        };
+        let index = some_or_return!(self.slot_index(track));
         if !self.slots[index].present {
             return;
         }
@@ -3973,13 +3957,11 @@ impl SynthEngine {
     {
         let position = self.position;
         for ((track, first_key), schedule) in schedules {
-            let Some(index) = self
-                .group_keys
-                .iter()
-                .position(|binding| *binding == Some((track, first_key)))
-            else {
-                continue;
-            };
+            let index = some_or_continue!(
+                self.group_keys
+                    .iter()
+                    .position(|binding| *binding == Some((track, first_key)))
+            );
             let slot = &mut self.group_slots[index];
             if !slot.present {
                 continue;
@@ -3996,13 +3978,11 @@ impl SynthEngine {
     {
         let position = self.position;
         for ((track, first_key), schedule) in schedules {
-            let Some(index) = self
-                .group_keys
-                .iter()
-                .position(|binding| *binding == Some((track, first_key)))
-            else {
-                continue;
-            };
+            let index = some_or_continue!(
+                self.group_keys
+                    .iter()
+                    .position(|binding| *binding == Some((track, first_key)))
+            );
             let slot = &mut self.group_slots[index];
             if !slot.present {
                 continue;
@@ -4024,13 +4004,11 @@ impl SynthEngine {
     {
         let position = self.position;
         for (id, schedule) in schedules {
-            let Some(slot) = self
-                .slots
-                .iter_mut()
-                .find(|slot| slot.assigned && slot.present && slot.id == *id)
-            else {
-                continue;
-            };
+            let slot = some_or_continue!(
+                self.slots
+                    .iter_mut()
+                    .find(|slot| slot.assigned && slot.present && slot.id == *id)
+            );
             slot.cursor = slot.cursor.max(schedule.first_sounding_index(position));
             // 声部回收交给器件（"已过终点且包络已静音"才回收）。
             slot.synth.retire_finished(position);
@@ -4059,13 +4037,11 @@ impl SynthEngine {
     {
         let position = self.position;
         for (id, schedule) in schedules {
-            let Some(slot) = self
-                .slots
-                .iter_mut()
-                .find(|slot| slot.assigned && slot.present && slot.id == *id)
-            else {
-                continue;
-            };
+            let slot = some_or_continue!(
+                self.slots
+                    .iter_mut()
+                    .find(|slot| slot.assigned && slot.present && slot.id == *id)
+            );
             slot.cursor = schedule.first_sounding_index(position);
         }
     }
@@ -4277,9 +4253,7 @@ impl SynthEngine {
                 .iter()
                 .position(|binding| *binding == Some((track, first_key))),
         };
-        let Some(index) = index else {
-            return;
-        };
+        let index = some_or_return!(index);
         let present = match bank {
             SlotBank::Track => self.slots[index].present,
             SlotBank::Group => self.group_slots[index].present,
