@@ -60,7 +60,7 @@ Se você tocar e não houver sinal MIDI, verifique três coisas em ordem: o disp
 
 \subsection{Saída e latência}
 
-Ao trocar o dispositivo de saída em Configurações $\to$ Áudio..., o seletor acompanha o dispositivo que realmente abre: uma troca bem-sucedida aponta para o aparelho real (não necessariamente a linha "Padrão do sistema" clicada) e uma falha reverte juntos a configuração salva, o dispositivo ativo e o seletor, de modo que uma entrada desconectada como "No Such Device ... (não conectado)" nunca fica selecionada. Refresh relê o dispositivo ativo e realinha o seletor; edição e exportação continuam funcionando nos dois casos.
+Ao trocar o dispositivo de saída em Configurações $\to$ Áudio..., o seletor acompanha o dispositivo que realmente abre: uma troca bem-sucedida aponta para o aparelho real (não necessariamente a linha "Padrão do sistema" clicada) e uma falha reverte juntos a configuração salva, o dispositivo ativo e o seletor; se o dispositivo selecionado não estiver mais na enumeração, o seletor mostra a linha dele marcada como não conectado e a mantém selecionada, para que a perda do dispositivo fique visível. Refresh relê o dispositivo ativo e realinha o seletor; edição e exportação continuam funcionando nos dois casos.
 
 Se o medidor do lado do projeto mostra nível, mas você não ouve nada, verifique o dispositivo
 de saída do sistema e a leitura do master bus da Sala de Controle. O Yeban busca determinismo
@@ -88,20 +88,6 @@ dispositivo no arquivo de configurações, o valor vivo da saída em execução 
 selecionado no painel — e avisa «~Falha ao trocar o dispositivo de saída: ...; revertido para
 o dispositivo anterior~». Uma troca falha nunca deixa o estado pela metade em que as
 configurações dizem A e o áudio de fato sai em B.
-
-Na linha de status «Saída atual: dispositivo · Hz · canais · buffer …», o valor em Hz é
-a taxa negociada com o dispositivo e pode diferir da taxa do projeto. O seletor de taxa de
-amostragem dos ajustes de áudio começa por «Seguir projeto (taxa do projeto)» e depois lista as
-taxas padrão aceitas pelo dispositivo; se não houver dispositivo de saída, o painel mostra «Sem dispositivo de saída: não é possível trocar a taxa de amostragem» no lugar do seletor; se ele aceitar menos de duas, o painel mostra «Este
-dispositivo não permite trocar a taxa de amostragem» no lugar do seletor, e se projeto e
-dispositivo diferirem o painel avisa à parte. Se a troca do dispositivo de saída falhar, o app
-reverte juntos o arquivo de ajustes, o valor vivo da produção e o índice na tela para o
-dispositivo anterior, e mostra o toast «Falha ao trocar o dispositivo de saída: …; revertido ao
-dispositivo anterior», de modo que um dispositivo apenas ausente agora nunca vira um padrão ruim
-na próxima inicialização.
-
-Escolher uma taxa só muda a taxa solicitada do lado do dispositivo, nunca o 	exttt{audio\_config.sample\_rate} do projeto.
-
 
 Trocar o tamanho do buffer também reverte: se o novo nível não abrir, o app reverte três lugares juntos — o item do tamanho do buffer no arquivo de configurações, o índice selecionado no painel e a leitura do buffer na barra de transporte — e avisa «Falha ao trocar o tamanho do buffer: …; revertido para o tamanho de buffer anterior». Uma troca falha nunca deixa um nível que nunca chegou a valer como padrão ruim na próxima inicialização. Se der certo, avisa «Tamanho do buffer alterado para N quadros (aplicado e salvo)».
 
