@@ -137,9 +137,7 @@ impl ClipPlacement {
             },
             omitted,
         };
-        let Some(repeat) = self.loop_repeat() else {
-            return single(u64::from(max_copies == 0));
-        };
+        let repeat = some_or_return!(self.loop_repeat(), single(u64::from(max_copies == 0)));
         if note_start < repeat.start_tick {
             return single(u64::from(max_copies == 0));
         }
