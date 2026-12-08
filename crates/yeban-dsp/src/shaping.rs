@@ -546,21 +546,32 @@ impl Biquad {
 
     #[inline(never)]
     pub(crate) fn process_in_place(&mut self, left: &mut [f32], right: &mut [f32], frames: usize) {
-        for i in 0..frames {
-            for (channel, x) in [left[i], right[i]].into_iter().enumerate() {
-                let v1 = self.v[channel][0];
-                let v2 = self.v[channel][1];
-                let v = x - self.a1 * v1 - self.a2 * v2;
-                let y = self.b0 * v + self.b1 * v1 + self.b2 * v2;
-                self.v[channel][0] = v;
-                self.v[channel][1] = v1;
-                if channel == 0 {
-                    left[i] = y;
-                } else {
-                    right[i] = y;
-                }
-            }
+        let (a1, a2, b0, b1, b2) = (self.a1, self.a2, self.b0, self.b1, self.b2);
+        let (mut lv1, mut lv2) = (self.v[0][0], self.v[0][1]);
+        let (mut rv1, mut rv2) = (self.v[1][0], self.v[1][1]);
+        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+            let lv_raw = *l_slot - a1 * lv1 - a2 * lv2;
+            let rv_raw = *r_slot - a1 * rv1 - a2 * rv2;
+            // 清零 IEEE-754 次正规数（< 1.175e-38，低于 -758 dBFS），避免衰减尾触发 x86 次正规微码陷阱。
+            let lv = if lv_raw.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                lv_raw
+            };
+            let rv = if rv_raw.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                rv_raw
+            };
+            *l_slot = b0 * lv + b1 * lv1 + b2 * lv2;
+            *r_slot = b0 * rv + b1 * rv1 + b2 * rv2;
+            lv2 = lv1;
+            lv1 = lv;
+            rv2 = rv1;
+            rv1 = rv;
         }
+        self.v[0] = [lv1, lv2];
+        self.v[1] = [rv1, rv2];
     }
 
     /// 单声道就地处理（**只用声道 0 的状态**）。
@@ -570,15 +581,20 @@ impl Biquad {
     /// 两者共享 `v[0]`，交替调用会把两条递推搅在一起。
     #[inline(never)]
     pub(crate) fn process_mono_in_place(&mut self, buf: &mut [f32], frames: usize) {
-        for x in buf.iter_mut().take(frames) {
-            let v1 = self.v[0][0];
-            let v2 = self.v[0][1];
-            let v = *x - self.a1 * v1 - self.a2 * v2;
-            let y = self.b0 * v + self.b1 * v1 + self.b2 * v2;
-            self.v[0][0] = v;
-            self.v[0][1] = v1;
-            *x = y;
+        let (a1, a2, b0, b1, b2) = (self.a1, self.a2, self.b0, self.b1, self.b2);
+        let (mut v1, mut v2) = (self.v[0][0], self.v[0][1]);
+        for x in &mut buf[..frames] {
+            let v_raw = *x - a1 * v1 - a2 * v2;
+            let v = if v_raw.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                v_raw
+            };
+            *x = b0 * v + b1 * v1 + b2 * v2;
+            v2 = v1;
+            v1 = v;
         }
+        self.v[0] = [v1, v2];
     }
 
     /// 单个样本过一节（**只用声道 0 的状态**），与
