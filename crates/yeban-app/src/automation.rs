@@ -1083,9 +1083,7 @@ fn sample_vertices(
     ticks_per_pixel: u64,
     axis: AutomationAxis,
 ) -> Result<Vec<AutomationVertex>, BridgeError> {
-    let Some(first) = ordered.first() else {
-        return Ok(Vec::new());
-    };
+    let first = some_or_return!(ordered.first(), Ok(Vec::new()));
     let mut by_tick: std::collections::BTreeMap<u64, f32> = std::collections::BTreeMap::new();
     // ① 首点之前是**保持**（模型口径"不外推"）⇒ 从时间轴 0 起画一条平线。
     if first.tick > 0 {
@@ -1103,9 +1101,7 @@ fn sample_vertices(
     let mut ease_ticks: Vec<u64> = Vec::new();
     for pair in ordered.windows(2) {
         let (low, high) = (&pair[0], &pair[1]);
-        let Some(span) = high.tick.checked_sub(low.tick) else {
-            continue;
-        };
+        let span = some_or_continue!(high.tick.checked_sub(low.tick));
         if span <= 1 {
             continue;
         }
@@ -1115,15 +1111,11 @@ fn sample_vertices(
             // 因此 `span × step` 在 `[0, u64::MAX]` 这种合法（但荒谬）的文档上会溢出 ——
             // 溢出在 debug/`overflow-checks` 下是 **panic**，而"投影在合法文档上 panic"
             // 是红线（判据 ④ 的靶子）。溢出即跳过这个细采样点（采样点自身的顶点仍在）。
-            let Some(offset) = span
-                .checked_mul(step)
-                .map(|scaled| scaled / AUTOMATION_EASE_SAMPLES_PER_SEGMENT)
-            else {
-                continue;
-            };
-            let Some(tick) = low.tick.checked_add(offset) else {
-                continue;
-            };
+            let offset = some_or_continue!(
+                span.checked_mul(step)
+                    .map(|scaled| scaled / AUTOMATION_EASE_SAMPLES_PER_SEGMENT)
+            );
+            let tick = some_or_continue!(low.tick.checked_add(offset));
             if tick <= low.tick || tick >= high.tick {
                 continue;
             }
