@@ -1,38 +1,4 @@
 //! 三个扩展工具的**零依赖纯逻辑**（`ADR-0001` **D46**：自动化泳道 / 设备与引擎 / 音频导入）。
-//!
-//! ## 为什么单独一层
-//!
-//! 本文件**只依赖 `core` / `std`**：不 import `serde_json`、不 import `yeban_model`。
-//! 因此它可以被**裸 `rustc` 独立跑判据**（本机 yeban-mcp 含重依赖 ⇒ `cargo test -p yeban-mcp`
-//! 本机跳过，见 `AGENTS.md` §5.2 与 `scripts/dev/heavy-deps.py`）：
-//!
-//! ```text
-//! rustc --edition 2024 --test -D warnings crates/yeban-mcp/src/domain/extension_pure.rs -o /tmp/x && /tmp/x
-//! ```
-//!
-//! 与 `section_build.rs` / `render_math.rs` / `render_clip_math.rs` 同一条纪律：把
-//! "**能纯函数表达的判断**"从"需要 I/O 与领域状态的接线"里切出来，于是它在本机就是
-//! **真跑过的**，而不是"等 CI 编译完才知道"。
-//!
-//! ## 这一层判定什么（都是"参数形状"，不是领域合法性）
-//!
-//! | 纯函数 | 判定 |
-//! | :--- | :--- |
-//! | [`LaneKind::parse`] | `lane` 实参是否是一个**存在**的目标变体（拼错即拒绝，不静默取默认） |
-//! | [`LaneKind::needs_edge_id`] 等 | 该目标**必须**携带哪个附加实参（`SendGain` ⇒ `edgeId`） |
-//! | [`target_label`] / [`point_label`] / [`clip_label`] | 确定性身份标签：同一请求 ⇒ 同一 `EntityId`（`dryRun` 预览与真做逐字节一致的前提） |
-//! | [`select_import_source`] | `assetHash` / `path` **恰好给一个**（两个都不给或都给都是非法形状） |
-//! | [`canonical_curve`] | `curve` 实参是否是模型 `CurveType` 的**规范名**（不发明别名） |
-//!
-//! 领域合法性（音轨是否存在、参数下标是否越界、值是否在取值域内、预算是否超限）**不在**这里 ——
-//! 那些由 `yeban-model` / `yeban-decode` 的既有入口判定，本层绝不复制第二份。
-//!
-//! ## 词汇表**只有一份**
-//!
-//! 所有名字都与 `project.json` 里 serde 写出的变体名**逐字相同**
-//! （`TrackVolume` / `DeviceParam` / `Linear` / `SCurve`…）。刻意**不**接受
-//! `trackVolume` / `linear` 这类"友好别名"：那会立刻产生第二份词汇表，而
-//! `yeban_query_project` 读回来的 JSON 用的是这一份。
 
 /// 自动化目标变体（与 `yeban_model::AutomationTarget` 的变体名**逐字相同**）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -115,9 +81,6 @@ impl LaneKind {
 }
 
 /// 目标的确定性标签（点身份的派生输入；同一目标 ⇒ 同一标签 ⇒ 同一点身份）。
-///
-/// 只把**该变体实际使用的**分量写进标签：`TrackVolume` 的标签里不会出现
-/// `slotIndex`，否则"同一个目标用两种写法传实参"会派生出两个不同的点身份。
 #[must_use]
 pub fn target_label(
     kind: LaneKind,
@@ -129,7 +92,6 @@ pub fn target_label(
     controller: u64,
 ) -> String {
     match kind {
-        // `format!("{track_id}")`（单变量、无其他文本）会被 clippy 判成 `useless_format`。
         LaneKind::TrackVolume | LaneKind::TrackPan => track_id.to_string(),
         LaneKind::SendGain => format!("{track_id}->{}", edge_id.unwrap_or("")),
         LaneKind::DeviceParam => format!("{track_id}#{slot_index}:{param_index}"),
@@ -142,9 +104,6 @@ pub fn target_label(
 pub const AUTOMATION_ENTRY: &str = "automation_value_at";
 
 /// 一个自动化点的确定性标签：`(目标, tick)` ⇒ 同一 tick 重复写入**更新同一个点**。
-///
-/// 这是"重复导入/重复设点不产生第二条点"的机械来源，也是 `dryRun` 的预览身份与
-/// 真做身份一致的原因（见 `ids.rs`）。
 #[must_use]
 pub fn point_label(target_label: &str, tick: u64) -> String {
     format!("automation-point:{target_label}:{tick}")
@@ -198,10 +157,6 @@ impl SourceSelectionError {
 }
 
 /// 由两个可选实参**唯一**确定导入来源。
-///
-/// # Errors
-///
-/// 两个都没给、或两个都给了（见 [`SourceSelectionError`]）。
 pub fn select_import_source(
     asset_hash: Option<&str>,
     path: Option<&str>,
@@ -215,24 +170,12 @@ pub fn select_import_source(
 }
 
 /// 一个导入片段的确定性标签：`(来源, 名字, 增益)` ⇒ 同一请求 ⇒ 同一片段身份。
-///
-/// 增益进标签是因为"同一个文件、同一个名字、不同增益"是**两条不同的片段意图**；
-/// 但重复导入**同一意图**必须命中同一条记录（因此它是参数的纯函数）。
 #[must_use]
 pub fn clip_label(source: &str, name: &str, gain_db: f32) -> String {
-    // `f32` 的十进制写法在 Rust 里是确定性的最短往返表示，因此标签逐字节稳定。
     format!("audio-clip:{source}:{name}:{gain_db}")
 }
 
 /// 一个音频片段**摆放**的确定性标签：`(片段身份, 音轨身份, 起始 tick)`。
-///
-/// 为什么起始 tick 参与身份：同一个片段在同一轨道上的**两个不同位置**是两次摆放，
-/// 不是同一次摆放的两次请求。反过来，"同一片段 + 同一轨道 + 同一位置"重复提交
-/// 必须命中**同一条**摆放记录（因此它是这三个分量的纯函数）。
-///
-/// 时值**不在**标签里：同一位置的时值变化是一次"改长度"，不是第二条摆放。重复提交
-/// 同一个位置但不同时值会被 `plan` 判为 `CONFLICT`（与"同身份不同内容的片段"同一口径），
-/// 而不是静默地多出一条重叠的摆放。
 #[must_use]
 pub fn placement_label(clip_id: &str, track_id: &str, start_tick: u64) -> String {
     format!("audio-placement:{clip_id}:{track_id}:{start_tick}")
@@ -245,9 +188,6 @@ pub fn optional_index(raw: Option<u64>) -> u64 {
 }
 
 /// 一次自动化编辑请求里"要读哪些 tick"（空数组按"没要求读"处理）。
-///
-/// 返回的 tick 序列**保持调用方顺序**：响应里的 `values` 因此与实参一一对应，
-/// 调用方不需要自己对齐（排序会让"第 i 个值对应哪个 tick"变成一个隐式约定）。
 #[must_use]
 pub fn read_ticks(raw: &[u64]) -> Vec<u64> {
     raw.to_vec()

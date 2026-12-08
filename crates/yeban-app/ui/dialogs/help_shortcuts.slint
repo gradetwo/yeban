@@ -1,15 +1,7 @@
-// 夜半 (Yeban) — 快捷键速查对话框（帮助系统，line/onboarding-help）
-//
-// 行数据由宿主从 `crate::cli::shortcut_rows()` 生成（与 `--print-shortcuts`
-// 同一张策略表），⛔ 不在本文件或宿主里手抄第二份键位表：
-// 表改了，速查自动跟着改，判据逐行对账。
-// 遮罩 TouchArea 先行声明以吞掉点击（D-UI-21）。
 
 import { Tokens, UiText, UiTitleText, UiMonoText, HelpShortcutRow } from "../tokens.slint";
 
 export component ShortcutsDialog inherits Rectangle {
-    /// 速查行：keys = 规范键位（已按平台折叠 Cmd/Ctrl），action = 动作说明，
-    /// status = 落地状态（空 = 已落地；非空 = 键已绑定但宿主暂无实现）。
     in property <[HelpShortcutRow]> rows: [];
 
     callback close();
@@ -29,7 +21,6 @@ export component ShortcutsDialog inherits Rectangle {
     }
 
     Rectangle {
-        // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
         width: Math.max(Tokens.modal-inset, Math.min(760px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(620px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);

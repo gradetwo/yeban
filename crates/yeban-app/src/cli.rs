@@ -1,45 +1,4 @@
 //! `yeban-app` 的**命令行面** —— 解析 / 用法 / 输出 / 批处理执行。
-//!
-//! ## 为什么它单独成一个模块，而且**零 Slint 依赖**
-//!
-//! 命令行的可判据部分（参数解析、用法文本、版本、打开/保存/导出、输出格式、退出码）
-//! **完全不需要**界面。把它们关在这一个模块里带来三件实测到的好事：
-//!
-//! 1. 本机可以 `rustc --edition 2024 --test -D warnings` **真跑**全部判据
-//!    （`yeban-app` 含 Slint ⇒ `run-gates.sh crate yeban-app` 本机 SKIP，见
-//!    `docs/ledger/app-cli-notes.md` §4）；
-//! 2. `main.rs` 只剩"分发 + 开窗口"，事件循环那一侧没有一份会漂移的第二实现；
-//! 3. 界面路径与批处理路径**共用同一份报告实现**（[`project_report`] / [`view_report`]），
-//!    因此 `--open x --headless` 打印的数字与 GUI 里那份投影必然同源 ——
-//!    这是 D28「注入实现只能有一份」在**输出**上的对应物。
-//!
-//! ## 数据流
-//!
-//! ```text
-//! argv --(parse)--> Options --(load_project)--> Loaded{archive, source}
-//!                                                   |
-//!                          project_report ----------+---------- project_view --> ViewState
-//!                                                                            |
-//!                                                     view_report / ElementRegistry::dump_lines
-//! ```
-//!
-//! ## 诚实的输出（不是"好看"的输出）
-//!
-//! 每一条报告行都对应一次**真的发生过的**动作或一次**真的读到的**数字：
-//! `opened:` 是实际读入的字节数（不是 `metadata` 声明值），`saved:` 是实际落盘的字节数
-//! 与用过的临时文件名，"没有 `--open` 就用演示工程"这件事用 `from=sample=…` **明写**出来。
-//! 失败一律 `Err`（退出码见 [`CliError::exit_code`]），**绝不**"打开成空工程"。
-//!
-//! ## 本模块**不**打印
-//!
-//! [`run_batch`] 返回它"应该打印"的每一行；打印由 [`emit`] / [`finish`] 做
-//! （`main.rs` 调用）。这样判据可以直接断言**输出内容**，而不必去抓自己的 stdout。
-//!
-//! ## 与 `main.rs` 的分工（边界）
-//!
-//! 本模块不构造 Slint 对象、不碰事件循环。GUI 路径（`host::build_main_window` +
-//! `ComponentHandle::run`）住在 `main.rs`，它用本模块的 [`load_project`] /
-//! [`project_report`] / [`project_view`] 拿到工程与视图。
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -73,10 +32,6 @@ use crate::open::{
 };
 use crate::save::{SaveError, SaveReport, save_archive_file, write_file_atomically};
 
-// ---------------------------------------------------------------------------
-// 退出码：**契约**，不是实现细节（`--help` 里逐条写出来给用户看）
-// ---------------------------------------------------------------------------
-
 /// 成功（含 `--help` / `--version` / 无头自检完成）。
 pub const EXIT_OK: u8 = 0;
 /// 界面路径失败（无法创建窗口 / 事件循环异常 / 工程无法投影成界面）。
@@ -88,77 +43,38 @@ pub const EXIT_OPEN: u8 = 3;
 /// `--save-as` 失败（I/O 或容器写出被拒）。
 pub const EXIT_SAVE: u8 = 4;
 /// `--export-elements` / `--export-midi` / `--export-als` 失败（I/O、编码被拒、
-/// 工程无 MIDI 内容、PPQ 漂移）。
-///
-/// **不发明新码**（ADR-0001 D25 的口径）：导出失败复用同一档。
 pub const EXIT_EXPORT: u8 = 5;
 
 /// CI 的握手行：它出现 = 进程真的没构造窗口、没进阻塞事件循环。
-///
-/// 它必须**恰好**是这个字面值（`docs/ledger/ui-shell-notes.md` 与既有判据脚本只认它）。
 pub const HEADLESS_HANDSHAKE: &str = "headless ok";
 
 /// 无头路径的边界声明行（**不许**让 `headless ok` 看着像"UI 已验证"）。
 const HEADLESS_BOUNDARY: &str = "headless: 未构造 MainWindow, 未初始化 Slint 后端, 未渲染任何像素 —— 控件树断言需要 crates/yeban-ui-test-port 的 testing backend";
 
 /// `--headless-idle` 的握手行 —— 与 [`HEADLESS_HANDSHAKE`] **刻意不同**。
-///
-/// 为什么不复用 `headless ok`：那一行是**契约**，它出现 = "这个进程一个 Slint 对象都没构造"
-/// （见它自己的文档）。`--headless-idle` **真的**构造了 `MainWindow` 并逐行光栅化过一帧，
-/// 让它打同一行就是一句假话 —— 而 CI 脚本只认那个字面值，会把差别吃掉。
 pub const HEADLESS_IDLE_HANDSHAKE: &str = "headless-idle ok";
 
 /// `--headless-idle` 的边界声明行（说清它**做**了什么、**没做**什么）。
-///
-/// 做：装自研软件平台（`MinimalSoftwareWindow` + `SoftwareRenderer`）、构造真 `MainWindow`、
-/// 逐行光栅化一帧当见证、空闲 N 秒。
-/// 没做：**没有 OS 窗口**（因而也不需要显示器）、没进阻塞事件循环、没连声卡 / 没建引擎、
-/// 没做运行时控件树遍历（那需要 `crates/yeban-ui-test-port` 的 testing backend）。
 pub const HEADLESS_IDLE_BOUNDARY: &str = "headless-idle: 已构造真 MainWindow + 逐行光栅化一帧; 未创建 OS 窗口 \
 (平台 = MinimalSoftwareWindow/SoftwareRenderer)、未进阻塞事件循环、未连声卡/未建引擎; \
 运行时控件树遍历仍属 yeban-ui-test-port 的 testing backend";
 
 /// `--idle-seconds` 的上限（秒）。
-///
-/// 它是**护栏**而不是能力上限：`crates/yeban-app/tests/cli_contract.rs` 的 `RUN_TIMEOUT`
-/// 是 120 秒，这里取 60 秒 —— 于是"有人把秒数敲成 3600"会变成一条**用法错误**，
-/// 而不是一次"CI 卡住几十分钟"。
 pub const MAX_IDLE_SECONDS: u32 = 60;
 
 /// `--enable-mcp-http` 的字面值（`[ROAD-M4-001]` 的**运行期**开关）。
-///
-/// 权威定义在 `yeban-mcp` 的 `transport::ENABLE_HTTP_FLAG`（形态 A 与形态 B 说的是
-/// 同一个词）。这里保留一份的理由是**编译期**的：`--no-default-features` 构建里
-/// `yeban-mcp` 不在依赖图上（`in-process-mcp` 自 2026-11-12 起默认开，可整组关），
-/// 而用法文本与错误信息在那种构建里也要打得出来。
-/// 两边**逐字节相同**这件事由判据钉住 —— `crates/yeban-app/tests/in_process_mcp.rs`
-/// 断言它等于 `yeban_mcp::transport::ENABLE_HTTP_FLAG`。
 pub const MCP_HTTP_SWITCH: &str = "--enable-mcp-http";
 
 /// `YEBAN_MCP_HTTP` 的字面值（运行期开关的**环境变量**形态；判定见 `src/mcp_mount.rs`）。
-///
-/// 与 [`MCP_HTTP_SWITCH`] 同一个理由：用法文本在默认构建里也要能提到它。
 pub const MCP_HTTP_ENV: &str = "YEBAN_MCP_HTTP";
 
 /// `--enable-ui-mcp-http` 的字面值（**UI 控制面**的环回入口，`[ARCH-UI-004]` / `[MUST-GATE-009]`）。
-///
-/// 与 [`MCP_HTTP_SWITCH`] 是**两条**开关而不是一条：领域 MCP 与 UI 控制面是两个方法命名空间
-/// （`yeban_*` vs `ui/*`）、两个端点路径（`/mcp` vs `/ui-mcp`），它们的可用进程形态也不同
-/// —— 详见 `src/ui_mcp_serve.rs` 的模块文档。
 pub const UI_MCP_HTTP_SWITCH: &str = "--enable-ui-mcp-http";
 
 /// 让 `--enable-ui-mcp-http` 真的可执行的那个**非默认** feature 名。
-///
-/// 默认构建里既没有 `yeban-ui-mcp` 也没有 UI 控制面的执行面 —— 它是
-/// `[MUST-GATE-009]` 的第一道开关（`AGENTS.md` §2 红线 6）。用法错误必须**点名**它。
 pub const UI_MCP_HTTP_FEATURE: &str = "ui-mcp-http";
 
 /// `--enable-ui-mcp-http` 在**本次构建**里的编译状态，供 `--help` 直接打印。
-///
-/// `[MUST-GATE-009]` 的红线是"默认构建不把危险能力编进去"，所以默认/nightly 产物
-/// 里这个开关**必然**不可用；但那不等于帮助文本可以把状态留给用户去猜。默认档
-/// 打 `--help` 时必须看到 `[未编译]`，带 `--features ui-mcp-http` 的 QA 构建打
-/// `[已编译]`。`ParseError::UiMcpHttpNotCompiled` 仍然是运行时的响亮拒绝。
 #[cfg(feature = "ui-mcp-http")]
 pub const UI_MCP_HTTP_BUILD_STATUS: &str = "已编译";
 /// 默认 / nightly 构建：UI 控制面没有编译进来（`--help` 必须直说）。
@@ -166,235 +82,97 @@ pub const UI_MCP_HTTP_BUILD_STATUS: &str = "已编译";
 pub const UI_MCP_HTTP_BUILD_STATUS: &str = "未编译";
 
 /// UI 控制面的端点路径（权威定义在 `yeban-ui-mcp` 的 `transport::UI_MCP_PATH`）。
-///
-/// 与 [`MCP_HTTP_SWITCH`] 保留副本**同一个理由**：默认构建里 `yeban-ui-mcp` 只是
-/// dev-dependency（`[dependencies]` 里的那条是 optional 且默认关），而用法文本在默认
-/// 构建里也要打得出来。两边**逐字节相同**这件事由判据钉住 ——
-/// `crates/yeban-app/tests/live_ui_mcp.rs` 断言它等于 `yeban_ui_mcp::transport::UI_MCP_PATH`
-/// （它必须与领域 MCP 的 `/mcp` 不同：接错端口要能一眼看出来）。
 pub const UI_MCP_PATH: &str = "/ui-mcp";
 
 /// `--export-als` 的字面值（实验性 `.als` 导出的默认构建 CLI 出口，ADR-0001 **D47**；
-/// 带 `experimental-als-export` 构建时文件菜单另有 GUI 导出入口）。
-///
-/// 与 [`MCP_HTTP_SWITCH`] 同一个理由：用法文本与"本次构建没编译它"的错误信息在
-/// **默认构建**里也要打得出来，因此字面值住在这里，而不住在会被 `cfg` 掉的模块里。
 pub const ALS_EXPORT_SWITCH: &str = "--export-als";
 
 /// 让 `--export-als` 真的可执行的那个**非默认** feature 名。
-///
-/// 用法错误必须**点名**它（`ParseError::AlsNotCompiled`）：说"不支持导出"没用，
-/// 用户需要知道重编译时要加哪个开关。它同时是 `scripts/guards/policy_check.py` 的
-/// `FORBIDDEN_DEFAULT_FEATURES` 成员 —— 默认构建里它必须关着。
 pub const ALS_EXPORT_FEATURE: &str = "experimental-als-export";
 
 /// `--export-song-overview` 的字面值（整曲总览图的**批处理**出口）。
-///
-/// 与 [`ALS_EXPORT_SWITCH`] 同一个理由：默认构建的用法文本与"没编译它"的错误信息都要打
-/// 得出来，因此字面值住在这里，而不住在会被 `cfg` 掉的 [`crate::song_overview_export`] 里。
 pub const SONG_OVERVIEW_SWITCH: &str = "--export-song-overview";
 
 /// `--export-song-overview-html` 的字面值（整曲总览图的 **HTML 报告**批处理出口）。
-///
-/// 与 [`SONG_OVERVIEW_SWITCH`] 同一个理由住在这里；产物是同一份总览经
-/// `yeban-mcp` 的转置 + `yeban-dsp` 唯一渲染器生成的单文件自包含 HTML
-/// （与 JSON 开关同一份数，可同给）。
 pub const SONG_OVERVIEW_HTML_SWITCH: &str = "--export-song-overview-html";
 
 /// `--export-lyrics` 的字面值（歌词时间轴的**批处理**出口）。
-///
-/// 与 [`SONG_OVERVIEW_SWITCH`] 的不同：本出口的产物是纯模型数据（`YebanProjectV1::lyrics` ⇒
-/// LRC 文本），不经过 MCP，因此不需要 `in-process-mcp` 这一道门；与 [`ALS_EXPORT_SWITCH`]
-/// 同一个理由住在这里：默认构建的用法文本与错误信息都要打得出来。
 pub const LYRICS_SWITCH: &str = "--export-lyrics";
 
 /// 让 [`SONG_OVERVIEW_SWITCH`] 真的可执行的那个 feature 名。
-///
-/// 就是形态 A 的那条 **既有** 依赖边（`yeban-mcp`）：本出口的产物必须与
-/// `tools/call get_song_overview` 的 `data` 逐字节相同，因此 §8.2 的 structs 与取整函数
-/// 只能来自那里。⛔ 本仓不新增第七条 feature —— 一条出口、一个开关。
 pub const SONG_OVERVIEW_FEATURE: &str = "in-process-mcp";
 
 /// `--apply-ops` 的字面值（批量编辑 ops 的**批处理**出口，B 级缺口）。
-///
-/// 与 [`SONG_OVERVIEW_SWITCH`] 同一个理由：默认构建的用法文本与"没编译它"的
-/// 错误信息都要打得出来，因此字面值住在这里，而不住在会被 `cfg` 掉的
-/// [`crate::apply_ops`] 里。文件格式就是 `yeban_edit_notes` 的实参对象
-/// （`{"trackId"?, "clipId"?, "ops": [...]}`）。
 pub const APPLY_OPS_SWITCH: &str = "--apply-ops";
 
 /// `--export-stems` 的字面值（分轨导出的**批处理**出口，B 级缺口）。
-///
-/// 与 [`SONG_OVERVIEW_SWITCH`] 同一个理由：默认构建的用法文本与"没编译它"的
-/// 错误信息都要打得出来，因此字面值住在这里，而不住在会被 `cfg` 掉的
-/// [`crate::export_stems`] 里。值是输出目录（不存在时写盘时创建）。
 pub const EXPORT_STEMS_SWITCH: &str = "--export-stems";
 
 /// `--stems-track-ids` 的字面值（`--export-stems` 的**修饰**开关：按 `trackIds` 选轨）。
-///
-/// 与 `--slice-cuts` / `--sample-edit-layers` 同款：取值是逗号分隔清单，一次给完。
-/// 它本身不选路径 ⇒ 不进 `ACTION_SWITCHES`；单独给（没有 `--export-stems`）⇒ 用法错误。
 pub const STEMS_TRACK_IDS_SWITCH: &str = "--stems-track-ids";
 
 /// `--dry-run` 的字面值（只修饰 [`APPLY_OPS_SWITCH`] 的布尔开关：模拟，不写盘）。
-///
-/// 与 `--overview-score-only` 同一个定位：修饰器，不是动作；它本身不在
-/// `ACTION_SWITCHES` 里。没有 `--apply-ops` 时它无处落地 ⇒ 用法错误。
 pub const DRY_RUN_SWITCH: &str = "--dry-run";
 
 /// 让 [`APPLY_OPS_SWITCH`] 真的可执行的那个 feature 名。
-///
-/// 就是 [`SONG_OVERVIEW_FEATURE`] 的那条**既有**依赖边（`yeban-mcp`）：执行管线
-/// （`parse_ops` / `compile` / `UndoPort` 提交）全住在那里。⛔ 本仓不新增
-/// 第七条 feature —— 一条出口、一个开关。
 pub const APPLY_OPS_FEATURE: &str = "in-process-mcp";
 
 /// 让 [`EXPORT_STEMS_SWITCH`] 真的可执行的那个 feature 名。
-///
-/// 就是 [`SONG_OVERVIEW_FEATURE`] 的那条**既有**依赖边（`yeban-mcp`）：渲染与
-/// 落盘（`stems::export` / `stems::write`）全住在那里。⛔ 本仓不新增第七条
-/// feature —— 一条出口、一个开关。
 pub const EXPORT_STEMS_FEATURE: &str = "in-process-mcp";
 /// `--edit-samples` 的字面值（采样库编辑的**批处理**出口）。
-///
-/// 与 [`SONG_OVERVIEW_SWITCH`] 同一个理由：用法文本与用法错误都要打得出来，
-/// 因此字面值住在这里，而不住在 [`crate::sample_editor`] 里。
 pub const SAMPLE_EDIT_SWITCH: &str = "--edit-samples";
 /// `--slice-audio` 的字面值（音频切片的**批处理**出口）。
-///
-/// 与 [`SONG_OVERVIEW_SWITCH`] 同一个理由：默认构建的用法文本与错误信息都要打
-/// 得出来，因此字面值住在这里，而不住在会被 `cfg` 掉的 [`crate::audio_slicer`] 里。
 pub const SLICE_AUDIO_SWITCH: &str = "--slice-audio";
 
 /// `--export-logic` 的字面值（实验性 Logic Pro `.logicx` bundle 导出的默认构建 CLI 出口；
-/// 带 `experimental-logic-export` 构建时文件菜单另有 GUI 导出入口）。
-///
-/// 同 [`ALS_EXPORT_SWITCH`] 的理由：默认构建的用法文本与"没编译它"的错误信息都要打得出来。
 pub const LOGIC_EXPORT_SWITCH: &str = "--export-logic";
 
 /// `--loudness-target` 的字面值（`--export-wav` 的响度归一化目标，单位 LUFS）。
-///
-/// 修饰开关，不是动作开关：它只改 `--export-wav` 的产物（渲染后施加增益达到目标响度），
-/// 因此 ⛔ 不进 `ACTION_SWITCHES`。取值范围与 MCP `render_master.targetLufs` 的
-/// `TARGET_LUFS_RANGE`（`[-70, 0]`）同口径。
 pub const LOUDNESS_TARGET_SWITCH: &str = "--loudness-target";
 
 /// `--true-peak-ceiling` 的字面值（`--export-wav` 的真峰值上限，单位 dBTP）。
-///
-/// 与 [`LOUDNESS_TARGET_SWITCH`] 同档：只改 `--export-wav` 的产物（上限赢时减小增益），
-/// ⛔ 不进 `ACTION_SWITCHES`。取值必须 ≤ 0 dBTP（上限高于满量程没有语义）。
 pub const TRUE_PEAK_CEILING_SWITCH: &str = "--true-peak-ceiling";
 
 /// `--mastering-clipper` 的字面值（`--export-wav` 的母带削波段参数）。
-///
-/// 与 [`LOUDNESS_TARGET_SWITCH`] 同档：只改 `--export-wav` 的产物，⛔ 不进
-/// `ACTION_SWITCHES`。子键与 MCP `render_master.masteringClipper` **完全同口径**
-/// （同名、同缺省、同范围、同校验 —— 见 `parse_mastering_clipper`）；此前 CLI
-/// 传不了这个开关，削波段只能经 MCP 挂上，本开关补齐 CLI 出口。
 pub const MASTERING_CLIPPER_SWITCH: &str = "--mastering-clipper";
 
 /// 让 `--export-logic` 真的可执行的那个**非默认** feature 名。
-///
-/// 同 [`ALS_EXPORT_FEATURE`] 的理由：用法错误必须**点名**它，而且它同时是
-/// `scripts/guards/policy_check.py` 的 `FORBIDDEN_DEFAULT_FEATURES` 成员。
 pub const LOGIC_EXPORT_FEATURE: &str = "experimental-logic-export";
 
 /// `--inspect-logic` 的字面值（Logic Pro `.logicx` bundle 的**只读探针**，`#143`）。
-///
-/// ⚠ 它**不是导入器**：不写工程、不写 demo、不产出 `.yeban` 文档。它只在
-/// [`LOGIC_INSPECT_FEATURE`] 打开的构建里存在；默认构建给它 = 一次点名 feature 的
-/// 用法错误（[`ParseError::InspectLogicNotCompiled`]）。
 pub const LOGIC_INSPECT_SWITCH: &str = "--inspect-logic";
 
 /// 让 `--inspect-logic` 真的可执行的那个**非默认** feature 名。
-///
-/// 与 [`LOGIC_EXPORT_FEATURE`] 同族：默认构建里 `yeban-render` 的 `logic_read`
-/// 模块不存在，用法错误必须**点名**它。⚠ 集成者待办：它也要进
-/// `scripts/guards/policy_check.py` 的 `FORBIDDEN_DEFAULT_FEATURES`。
 pub const LOGIC_INSPECT_FEATURE: &str = "experimental-logic-import";
 
 /// `--import-logic` 的字面值（**真导入** Logic Pro `.logicx`，任务单 `#149` / 刀 2）。
-///
-/// 它与 [`LOGIC_INSPECT_SWITCH`] 是两条命令：探针只打印读数、一个文件都不写；
-/// 本开关把读数建成本仓工程并**必须**配 `--save-as <out.yeban>`（⛔ 不猜落点）。
-/// 默认构建里给它 = 一次点名 feature 的用法错误
-/// （[`ParseError::ImportLogicNotCompiled`]，退出码 2）。
 pub const IMPORT_LOGIC_SWITCH: &str = "--import-logic";
 
 /// 让 `--import-logic` 真的可执行的那个**非默认** feature 名。
-///
-/// 与 [`LOGIC_INSPECT_FEATURE`] 是**同一个** feature：`yeban-render` 的只读读取器
-/// （`logic_read`）只在它打开时存在。本开关额外还要 app 侧的 [`crate::import_logic`]
-/// 模块 —— 两者都在这个 `cfg` 后面。
 pub const IMPORT_LOGIC_FEATURE: &str = "experimental-logic-import";
 
 /// `--migrate-groove` 的字面值（旧 `.groove` ⇒ 新 `.yeban` 的**唯一**用户出口，任务单 `#146`）。
-///
-/// 它是**独立**的批处理命令：只读旧文件、只写 `--save-as` 指定的新容器，
-/// 因此 [`parse_migrate_groove`] 在 [`parse`] **之前**分流，也不进 [`Options`]
-/// （它不需要当前工程，也不该让别的开关与它组合后被静默丢掉）。
 pub const MIGRATE_GROOVE_SWITCH: &str = "--migrate-groove";
 
 /// ⭐ 任务单 `#211`：`--probe-instruments` 的字面值（"哪些能装"的**只读**读数）。
-///
-/// 它把库内 `manifest.json × 库根` 的每一条 SFZ 都跑一遍**字节探针**
-/// （`bridge::probe_instrument_samples` —— 与点击装乐器**同一条**判据，⛔ 不是
-/// `probe` 的内存正弦），逐条打印"可装 / 缺样本（N 个文件）/ SFZ 读不出来"，
-/// 最后一行给 `installable/total` 读数。
-///
-/// ⚠ **慢**：真库全量一次约 10 分钟（`#210` 实测 597,530 ms）。它是给人**偶尔**核对的
-/// 只读探针，⛔ 不进启动路径、⛔ 不进投影。
-///
-/// 与 `--inspect-logic` / `--migrate-groove` 同一条形状：**独立**命令，
-/// 在 [`parse`] **之前**分流，也不进 [`Options`]（它不需要工程，也不该让别的开关
-/// 与它组合后被静默丢掉）。
 pub const PROBE_INSTRUMENTS_SWITCH: &str = "--probe-instruments";
 
 /// `--theme` 的字面值（运行期调色板切换的**唯一**用户出口）。
 pub const THEME_SWITCH: &str = "--theme";
 
 /// `--lang` 的字面值（界面语言的**启动选择**；运行期切换在主菜单
-/// 「设置 → 语言」）。
-///
-/// 九语 i18n（line/ui-i18n，设计见 `docs/app-i18n-notes.md`）：语言对
-/// zh-CN（默认、也是词表源语言）＋ en-US 等八个 bundled translation。
-/// 与 `--theme` 同款：未知取值报 [`ParseError::UnknownLanguage`]，
-/// **绝不静默回退**。
 pub const LANG_SWITCH: &str = "--lang";
 /// `--texture` 的字面值（运行期**质感**切换的唯一开关出口；`line/ui-skeuo-theme` 一期）。
-///
-/// 与 `--theme` 正交：`--theme` 选**配色**（色相从哪来），`--texture` 选**质感**
-/// （`flat` 扁平 / `physical` 实体）。默认值必须是 `flat` —— 默认外观一位不动，
-/// 耦合由 `tests/texture_selection.rs` 钉住。
 pub const TEXTURE_SWITCH: &str = "--texture";
 
 /// `--print-theme` 的字面值（把"请求的主题 / 本二进制实际编译进来的风格"如实打出来）。
-///
-/// 与 `--print-shortcuts` 同族：一条**只读**的自述命令，让人与 CI 能核对
-/// "我说要 material，这个二进制到底编的是不是 material"。
 pub const PRINT_THEME_SWITCH: &str = "--print-theme";
 
 /// ⭐ 任务单 `#287`：`--sampler-track` 单独给时的**逐字**用法错误。
-///
-/// 它同时是 [`ParseError::SamplerTrackWithoutTrackSampler`] 与 [`run_batch`] 第二道
-/// 守卫的文案（一处定义 ⇒ 两条入口不会漂移）。
 pub const SAMPLER_TRACK_PAIRING_ERROR: &str =
     "`--sampler-track` 必须与 `--track-sampler` 一起给 (它只选目标轨; 单独给会被静默忽略)";
 
 /// ⭐ 任务单 `#331`：一次 `--track-sampler` 装的**一份**乐器（路径 ＋ 可选目标轨）。
-///
-/// # 为什么要有这个类型（而不是两个平行 `Vec`）
-///
-/// `#287` 起"目标轨"是**独立开关**（`--sampler-track`，理由是路径里允许 `:`，见
-/// [`Options::sampler_track`] 的文档）。一旦两个开关都可以重复，就只剩一种不需要
-/// 猜的配对口径：**按出现位置一一配对**（第 i 个 `--sampler-track` 配第 i 个
-/// `--track-sampler`）。把配对**一次算完**再交给应用层，⛔ 不让应用层自己
-/// `zip` 两个向量 —— 那样"长度不等怎么办"会在两个调用点各答一次（本仓
-/// "同一口径只有一个实现"的纪律）。
-///
-/// ⚠ 配对**不看**路径、⛔ 不排序：`--track-sampler a.sfz --track-sampler b.sfz`
-/// 配 `--sampler-track X --sampler-track Y` ⇒ `a.sfz→X`、`b.sfz→Y`。交换其中任意
-/// 一对的顺序就是换配对 —— 这是位置配对唯一可预期的行为。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SamplerInstall {
     /// 这份 SFZ 的路径（原样，未规范化）。
@@ -404,11 +182,6 @@ pub struct SamplerInstall {
 }
 
 /// ⭐ 任务单 `#331`：`--track-sampler` 与 `--sampler-track` **数量对不上**时的
-/// **逐字**用法错误（`{samplers}` / `{tracks}` 是两边的条数）。
-///
-/// 为什么这是用法错误而不是"多余的忽略掉"：两份乐器装到同一条轨 ⇒ 后者覆盖前者，
-/// 前一份**静默不生效**（用户以为装了两份，实际只有一份）。本仓对"看起来成功、
-/// 其实没生效"一律响亮拒绝（与 [`resolve_sampler_track`] 拒绝主总线同一条纪律）。
 #[must_use]
 pub fn sampler_pairing_count_error(samplers: usize, tracks: usize) -> String {
     format!(
@@ -419,35 +192,15 @@ pub fn sampler_pairing_count_error(samplers: usize, tracks: usize) -> String {
 }
 
 /// `SLINT_STYLE` 的字面值 —— Slint **自己**的编译期风格选择入口（本仓库不改它的语义）。
-///
-/// 为什么要在用法文本里写它：Slint 1.18.1 的**风格**只能在编译期选，而 `--theme` 只能在
-/// 运行期换调色板。两者是不同层次的东西，用户必须能从一个地方读到这个区别
-/// （另一处是 `--print-theme` 的输出）。
 pub const SLINT_STYLE_ENV: &str = "SLINT_STYLE";
 
 /// 这个二进制**实际**编译进来的 Slint 风格名。
-///
-/// 取值由 `build.rs` 用 `cargo:rustc-env=YEBAN_SLINT_STYLE=…` 注入 —— 它必须与
-/// `slint_build::CompilerConfiguration::with_style` 收到的是**同一个**字符串，否则
-/// `--print-theme` 会开始说假话。
-///
-/// `option_env!` 而不是 `env!`：本文件同时被"零 Slint 探针"（`rustc --test` 直接编译
-/// `cli.rs`，见 `docs/ledger/app-cli-notes.md` §4.1）使用，那时没有 build script 注入。
-/// 缺省值取 `"fluent"` —— 它**就是** Slint 在没给风格时的默认
-/// （`i-slint-compiler` 的 `typeloader.rs:957`），因此探针路径不会凭空发明一个风格。
 #[must_use]
 pub fn compiled_slint_style() -> &'static str {
     option_env!("YEBAN_SLINT_STYLE").unwrap_or("fluent")
 }
 
-// ---------------------------------------------------------------------------
-// 用法与版本
-// ---------------------------------------------------------------------------
-
 /// 命令行用法（`--help` / `-h` 的原样输出；用法错误时也会把它打到 stderr）。
-///
-/// 纪律：**这里出现的每一条命令都真的能跑**。写进去之前必须在真二进制上跑过一遍
-/// （见 `docs/ledger/app-cli-notes.md` §3 的 Quick Start 可引用清单）。
 #[must_use]
 pub fn usage_text() -> String {
     format!(
@@ -1137,10 +890,7 @@ pub fn usage_text() -> String {
         print_theme = PRINT_THEME_SWITCH,
         slint_style_env = SLINT_STYLE_ENV,
         theme_switch = THEME_SWITCH,
-        // 合法取值集合**机械地**来自 `Theme::ALL`（唯一事实源，别名也在同一份推导里）：
-        // 用法文本与 `ParseError::UnknownTheme` 的可用列表因此不可能各说各话。
         themes = Theme::accepted_names().join("|"),
-        // 语言的合法取值集合同样机械地来自 `Language::ALL`（唯一事实源）。
         langs = Language::accepted_names().join("|"),
         textures = Texture::accepted_names().join("|"),
         ok = EXIT_OK,
@@ -1153,53 +903,20 @@ pub fn usage_text() -> String {
 }
 
 /// 版本行（`--version` / `-V` 的原样输出）。
-///
-/// 取值来自 `yeban-model` 的 [`yeban_model::project::DEFAULT_WRITER_VERSION`]：
-/// workspace 语义版本 + 本次构建的 build metadata（如 `0.0.1+g<短 SHA>`）。
-/// 它由 `yeban-model/build.rs` 从根清单版本与 git HEAD 生成，既不会与清单漂移，
-/// 也能区分不同构建 —— 工程里的 `writer_version` 与 `--version` 显示**同一个**值。
-/// 判据 `version_matches_the_workspace_manifest` 会去读根清单对账。
-///
-/// 注：本机零 Slint 探针用 `rustc` 直接编译本文件，因此探针脚本显式导出
-/// `CARGO_PKG_VERSION`（从根 `Cargo.toml` 读出）—— 生产构建由 Cargo 注入，见 notes §4。
 #[must_use]
 pub fn version_text() -> String {
     format!("yeban-app {}", yeban_model::project::DEFAULT_WRITER_VERSION)
 }
 
-// ---------------------------------------------------------------------------
-// 参数
-// ---------------------------------------------------------------------------
-
 /// `--project-sample` 可选的内置工程样本。
-///
-/// 这里的样本给 CLI 和主窗口提供启动底座。启动选择器的演示分类由官方卡片
-/// 和 `YEBAN_DEMOS_DIR` 下的本地工程组成（见 [`crate::startup_chooser`]）。
-///
-/// 三个样本走的是**同一条**投影 + 注入路径（`bridge::from_project` → `host::apply_view`），
-/// 区别只在"哪个 `YebanProjectV1`"。这就是本工作线的验收形态：换工程 ⇒ 换像素，
-/// 中间没有任何"演示数据分支"。
-///
-/// `empty` 存在的理由（`BASELINE-002`）：规范的判据句是"**空**工程空闲常驻内存 ≤ 35 MB"，
-/// 而 `default` 是 6 轨演示夹具、`filled` 更重 —— 两者都**不是**规范所指的那个对象。
-/// 没有 `empty` 时，`scripts/gates/measure_rss.py` 量不到规范的对象；有了它，
-/// 集成者可以在**同一条命令**上分别打 `default` / `empty` 两个标签读数（见
-/// `docs/ledger/baseline-memory-notes.md`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sample {
     /// 启动底座夹具（`bridge::demo_project()`，6 条普通轨 + 主总线；
-    /// 不列入启动选择器的“演示工程”分类）。
     #[default]
     Default,
     /// `yeban-model` 的规范级丰富样本（`samples::filled_project()`）。
     Filled,
     /// `yeban-model` 的规范级**空**工程样本（`samples::default_project()`）。
-    ///
-    /// 逐项事实（由判据 `empty_sample_is_a_zero_audio_track_project_with_witness` 钉住）：
-    /// **0 条非主总线轨 ＋ 恰 1 条 `TrackKind::Master`**、`master_bus_track_id` 指向它、
-    /// `routing_graph.nodes` 里恰好有它；无片段 / 场景 / 段落 / 资产 / `history.dag`。
-    /// 它在模型侧**合法且可读**（`YebanProjectV1::validate()` 接受"只有主总线"的工程），
-    /// 因此 app 侧不需要任何"空工程特例" —— 停用某个样本就等于没量到这个对象。
     Empty,
 }
 
@@ -1215,12 +932,6 @@ impl Sample {
     }
 
     /// 报告行里对"这是哪种内置工程"的措辞。
-    ///
-    /// `empty` **不**沿用 `default` 那句"内置演示工程"：它是**没有音轨**的空工程
-    /// （`#161` 起出厂自带 1 条主总线），输出里不能出现与事实相反的描述
-    /// （本仓库的第一条纪律是不写假话）。
-    /// `default` / `filled` 的措辞保持**逐字不变** —— 改它们要同步
-    /// `tests/cli_contract.rs` 与其它工作线的账本，超出本线范围。
     #[must_use]
     pub const fn origin_label(self) -> &'static str {
         match self {
@@ -1240,16 +951,6 @@ impl Sample {
     }
 
     /// 构造样本自带的**会话资产池字节**（任务单 `#142`）。
-    ///
-    /// 为什么需要这一层：`ClipContent::Audio` 在工程模型里只有 `AssetHash`，PCM 住在
-    /// `ProjectArchive.assets`（会话资产池）。内置样本此前把这一层**如实置空** ⇒
-    /// 样本里那条音频片段引用一份谁也没有的字节，`EngineHost` 第 1.3 步（`#136`）
-    /// 只能把它记成"跳过" ⇒ **演示工程出厂即静音**。
-    ///
-    /// 现在字节由 `yeban-model` 在**运行期合成**（⛔ 不入库二进制，⛔ 不加依赖），
-    /// 且哈希与 `Sample::project()` 的引用**同源**：两者都调用同一个合成器。
-    ///
-    /// `empty` 没有片段 ⇒ 空池（如实置空，⛔ 不是丢失）。
     #[must_use]
     pub fn assets(self) -> Vec<(yeban_model::AssetHash, Vec<u8>)> {
         match self {
@@ -1261,16 +962,6 @@ impl Sample {
 }
 
 /// 界面语言（双语 i18n，line/ui-i18n；设计见 `docs/app-i18n-notes.md`）。
-///
-/// 与 [`Theme`] 同款的「CLI 取值 ↔ 枚举」结构：规范名 + 别名 + `accepted_names`
-/// 唯一推导，用法文本与 [`ParseError::UnknownLanguage`] 共用一份，绝不漂移。
-///
-/// 语言对只有两支：`ZhCn` 是**源语言**（.slint 里的 `@tr("中文")` 原文即界面文案，
-/// bundled 词表索引 0），`EnUs` 是唯一的 bundled translation
-/// （`crates/yeban-app/translations/en-US/LC_MESSAGES/yeban-app.po`）。
-/// 生效入口是 [`crate::host::apply_language`]（唯一写入口，与 `apply_theme` 同款）：
-/// 它调 `slint::select_bundled_translation` 并回写 `MainWindow.language-code` /
-/// `language-name` 属性（主菜单「设置 → 语言」的当前态勾选读它）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Language {
     /// 简体中文（默认；词表源语言，`select_bundled_translation("")` 回到这一支）。
@@ -1309,7 +1000,6 @@ impl Language {
     ];
 
     /// 命令行**规范名**（`--lang <name>`），同时也是 bundled 词表的目录名
-    /// （`ZhCn` 例外：它是源语言，没有词表目录，规范名只用于 CLI 对称）。
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -1342,8 +1032,6 @@ impl Language {
     }
 
     /// 别名（解析到同一支语言）：`zh` / `en` / `fr` / `es` / `pt` / `ja` /
-    /// `ko` / `ru` / `de` 是 locale 的语言段简写，用户在命令行里最容易
-    /// 顺手打错的就是漏掉地区段，故收。
     #[must_use]
     pub const fn aliases(self) -> &'static [&'static str] {
         match self {
@@ -1377,8 +1065,6 @@ impl Language {
     }
 
     /// 传给 `slint::select_bundled_translation` 的参数：八个目标语言各是
-    /// 词表目录名，中文是空串（Slint 约定：空串 = 源语言/默认语言，见
-    /// i-slint-core 的 `select_bundled_translation` 文档）。
     #[must_use]
     pub const fn bundled_selector(self) -> &'static str {
         match self {
@@ -1396,85 +1082,16 @@ impl Language {
 }
 
 /// `--theme` 可选的主题（运行期调色板选择）。
-///
-/// ## 它到底能改什么（实测，不是期望）
-///
-/// 本仓的界面 **100% 自绘**：13 个 `.slint` 里 `Rectangle` 出现 74 次，而 Slint 内建控件
-/// （`StandardButton` / `LineEdit` / `ScrollView` / `ListView` / `ComboBox` / `Slider` /
-/// `TabWidget` …）出现 **0 次**。所以"换一个 Slint 内建风格"本身**改不动我们的像素** ——
-/// 它只改 Slint 自己的控件与 `Palette` 全局。
-///
-/// 能让我们的像素跟着走的，是 [`crate::host::apply_theme`] 把
-/// `ui/tokens.slint` 的 `ThemeState.theme` 写成下面的值：`Yeban` 走**负责人下发的
-/// yeban 字面量**（2026-10-07 起是**默认主题**，CLI 字面值 `default`，`yeban` 是它的
-/// 别名），`Brand` 走**本仓品牌深色的那一串十六进制字面量**（CLI 字面值 `brand`；
-/// 2026-10-07 之前它是默认主题、CLI 名字叫 `default`），`InkMoor` / `Plume` 各走
-/// **负责人下发的另一串十六进制字面量**（`.slint` 侧写作 `brand` / `yeban` / `inkmoor` /
-/// `plume`；Slint 的 Rust 生成器只把每段首字母大写，所以 `inkmoor` **生成出来**是
-/// `YebanTheme::Inkmoor`，与本枚举的 **CLI 变体名** `Theme::InkMoor` 差一个大写 ——
-/// 两个名字各属于一层，别混用），剩下四个走 Slint 设计系统的 `Palette.*` 角色。
-///
-/// 于是八支主题分成两族：**四支自绘**（`Brand` / `Yeban` / `InkMoor` / `Plume` —— 都是
-/// 本枚举的变体名；它们在 `YebanTheme` 里对应 `Brand` / `Yeban` / `Inkmoor` / `Plume`，
-/// [`Self::uses_design_system`] 为假、[`Self::requested_slint_style`] 为 `None`）与
-/// **四个设计系统名字**（`Material` / `Fluent` / `Cupertino` / `Native`）。
-/// **命令行取值比主题多一个**：`yeban` 是 `Yeban` 的别名（见 [`Self::aliases`]），
-/// 因此 `--theme` 的可接受集合 = [`Self::accepted_names`] 的 9 个名字 / 8 支调色板。
-///
-/// ## 为什么四个内建名字在**同一个二进制**里长得一样
-///
-/// Slint 1.18.1 **没有运行时选风格的 API**（`slint::select_built_in_style` 在该版本的
-/// slint / i-slint-core / i-slint-backend-selector / i-slint-compiler 全文检索里不存在），
-/// 风格是**编译期**定死的（`build.rs` 的 `SLINT_STYLE` → `with_style`）。`Palette` 也只有
-/// 编译进来的那一个。于是 `--theme material` 与 `--theme fluent` 在不重新编译时共享同一套
-/// `Palette` 值 —— 这不是缺陷而是本版本的上限；[`theme_lines`] / [`PRINT_THEME_SWITCH`]
-/// 把这件事**如实**打给用户，而不是假装四个主题各不相同。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Theme {
     /// 本仓品牌深色（`assets/brand/`，从母版 SVG 提取）—— **2026-10-07 之前的默认外观**。
-    ///
-    /// 在 `.slint` 侧它的枚举名是 `YebanTheme.brand`（Slint 里 `default` 是保留字），
-    /// 对用户的字面值是 `--theme brand`：负责人把默认主题改成 `yeban` 那一套之后，
-    /// `default` 这个名字让给了 yeban 调色板；品牌调色板自身**一位未改**，仍然可选。
     Brand,
     /// 水墨 + 颜料（2026-10-06 负责人批准的第二个**自绘**调色板）——
-    /// **2026-10-07 起是默认主题**（`#[default]`，CLI 字面值 `default`，`yeban` 为别名）。
-    ///
-    /// 在 `.slint` 侧它的枚举名是 `YebanTheme.yeban`；对用户的字面值是 `default`，
-    /// 而 `yeban` 解析到**同一支**调色板（[`Self::aliases`]），旧脚本不用改。
-    /// 它与 [`Self::Brand`] 一样**不经过** `Palette`：那是一串自己的十六进制字面量。
-    /// **2026-10-07 起取值不再由我们推导**：负责人把一份具名的完整调色板（HTML mock）
-    /// 作为权威设计输入交下来（墨阶六级 + 两级发丝线 + 三级文字 + 枫桥夜泊颜料槽），
-    /// 逐条映射写在 `ui/tokens.slint` §6b，判据是
-    /// `tests/theme_selection.rs` 的 `the_effective_palette_follows_the_selection` 与
-    /// `the_theme_palette_literals_in_the_source_are_the_measured_ones`。
-    /// 2026-10-06 那版「按 8% 饱和度从品牌色采样推导」的取值**全部作废**。
-    ///
-    /// 与 `Brand` 的**结构**差别（这才是它存在的理由）：
-    /// 背景/面板/分隔线全部落在负责人给的墨阶上，颜色只留在内容上，而
-    /// [`Self::palette_source`] 里那支 `accent` 在整份界面里**只出现一次**。
     #[default]
     Yeban,
     /// 墨泊 InkMoor（2026-10-07 负责人下发的**第三支自绘调色板**，第一支成对皮肤）。
-    ///
-    /// 在 `.slint` 侧它的枚举名是 `YebanTheme.inkmoor`，对用户的字面值也就是 `inkmoor`。
-    /// 取值**不是**我们推导的：负责人设计稿（HTML mock）的 `body.inkmoor` CSS 变量块
-    /// 与同一份稿子的 `export global InkMoor { … }` 是权威输入，逐条映射写在
-    /// `ui/tokens.slint` §6e。它与 [`Self::Yeban`] **不经过** `Palette`，也与 `yeban`
-    /// 一样是一条自己的十六进制字面量链。
-    ///
-    /// 与 [`Self::Yeban`] 的关系**如实登记**：两者都出自"枫桥夜泊"同一套意象，但数字
-    /// **逐条不同**（例：渔火 `yeban #c6a47c` vs `inkmoor #c9a26b`），是同一套语言的
-    /// 两版修订。**已裁决 `HD-53`：两支都留**（两版都能选，没有谁取代谁；`Theme::ALL`
-    /// 因此是 8 支）。
     InkMoor,
     /// 孤烟 Plume（2026-10-07 负责人下发的**第四支自绘调色板**，与 [`Self::InkMoor`] 成对）。
-    ///
-    /// 在 `.slint` 侧它的枚举名是 `YebanTheme.plume`，对用户的字面值也就是 `plume`。
-    /// 取值来自同一份设计稿的 `body.plume` 变量块与 `export global Plume { … }`，
-    /// 逐条映射写在 `ui/tokens.slint` §6e。它与 [`Self::InkMoor`] 是同一系统的两种性格
-    /// （冷墨/圆润 ↔ 暖沙/锐利），但**本切片只换颜色**：圆角、指针形态、录音光环、
-    /// 长河一线、标题栏主题标签等几何/动画/结构差异**没有**实现（见 §6f）。
     Plume,
     /// Material Design（<https://m3.material.io>）对应的 `Palette` 角色。
     Material,
@@ -1483,15 +1100,11 @@ pub enum Theme {
     /// macOS 观感（Cupertino）对应的 `Palette` 角色。
     Cupertino,
     /// 平台原生风格别名：macOS → `cupertino`，Windows → `fluent`，Android → `material`，
-    /// Linux/BSD → 有 Qt 则 `qt` 否则 `fluent`（`i-slint-common` 的 `get_native_style`）。
     Native,
 }
 
 impl Theme {
     /// 全部主题（每支一个；别名不在这里，见 [`Self::aliases`]）。
-    ///
-    /// 顺序 = **默认主题在前**，其余按"自绘调色板 → 设计系统名字"排；用法文本与错误信息
-    /// 共用**这一份**顺序，所以两处的枚举解释不会各说各话。
     pub const ALL: [Self; 8] = [
         Self::Yeban,
         Self::Brand,
@@ -1504,16 +1117,6 @@ impl Theme {
     ];
 
     /// 命令行**规范名**（`--theme <name>`；每支主题恰好一个）。
-    ///
-    /// `Yeban` 的规范名是 `default` —— 2026-10-07 负责人把默认主题改成 yeban 那一套之后，
-    /// "默认"这个名字就归它；`yeban` 作为**别名**保留（见 [`Self::aliases`]），旧脚本不用改。
-    ///
-    /// `Brand` 的规范名是 `brand`：它内部就叫品牌色（`.slint` 侧是 `YebanTheme.brand`），
-    /// 2026-10-07 之前对用户的字面值才是 `default`。
-    ///
-    /// `InkMoor` / `Plume` 的字面值**就是文档里的名字**（`inkmoor` / `plume`）：
-    /// 负责人设计稿用 `ThemeKind.InkMoor` / `.Plume` 与 `theme-name` 的拼音/英文名，
-    /// 命令行取小写的同一串字母，不做任何再命名。
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -1529,14 +1132,6 @@ impl Theme {
     }
 
     /// 这一支主题的**别名**（解析到同一支调色板；规范名见 [`Self::name`]）。
-    ///
-    /// 为什么 `Yeban` 要留一个别名：2026-10-06 起 `--theme yeban` 就已经是公开取值，
-    /// 负责人 2026-10-07 只是把**默认**换成它、并要求品牌色改名。删掉 `yeban` 会把所有
-    /// 已经写着 `--theme yeban` 的脚本打断，而保留它的成本是零 —— 两支名字解析到同一支
-    /// 调色板，别名不会产生第二套像素。**没有**任何理由不留，故留。
-    ///
-    /// 别再给别的主题加别名：`--print-theme` 的 `requested=` 打的是**规范名**，别名越多，
-    /// "我请求的名字"与报告里那一行就越容易对不上。
     #[must_use]
     pub const fn aliases(self) -> &'static [&'static str] {
         match self {
@@ -1546,10 +1141,6 @@ impl Theme {
     }
 
     /// **全部可接受的命令行取值**（规范名 + 别名，顺序 = [`Self::ALL`] 的顺序）。
-    ///
-    /// 这是用法文本、`ParseError::UnknownTheme` 的可用列表与判据**共用**的唯一推导：
-    /// 三者都从 `Theme::ALL` 机械地长出来，所以"帮助里写了什么"与"解析器真的接受什么"
-    /// 不可能漂移。别在别处再手写一遍主题名字列表。
     #[must_use]
     pub fn accepted_names() -> Vec<&'static str> {
         Self::ALL
@@ -1567,11 +1158,6 @@ impl Theme {
     }
 
     /// 是否请求"走设计系统"（而不是自绘的十六进制字面量）。
-    ///
-    /// `false` 对 [`Self::Brand`] / [`Self::Yeban`] / [`Self::InkMoor`] / [`Self::Plume`]
-    /// 成立 —— 这四支都自带一串十六进制字面量，都不读 `Palette`。它同时是判据里
-    /// "哪些主题会被 `SLINT_STYLE` 影响"的入口（默认主题 `Yeban` 在其中，因此默认外观
-    /// **不**随编译进来的风格变）。
     #[must_use]
     pub const fn uses_design_system(self) -> bool {
         !matches!(
@@ -1581,16 +1167,6 @@ impl Theme {
     }
 
     /// 这一支主题的颜色**从哪来**（`--print-theme` 如实打出来的那个词）。
-    ///
-    /// 三分法而不是布尔：`yeban` 既不是品牌字面量、也不是设计系统角色，用一个
-    /// `bool` 表达它必然要么说假话、要么被并进"brand"里 —— 两种都是本仓库忌讳的
-    /// 假绿。判据 `every_valid_theme_value_is_accepted_and_reported` 用**同一个**
-    /// 方法算期望值，所以报告与实现不会各说各话。
-    ///
-    /// `yeban-measured-literals` 是一个**历史键名**（2026-10-06 那版取值确实是我们
-    /// 自己测量推导的；2026-10-07 换成负责人下发的调色板后键名没动，以免改动 CLI
-    /// 契约）。2026-10-07 新增的两支**不再沿用那个会误导的键名**：`inkmoor` / `plume`
-    /// 的取值从第一天起就是负责人下发的，所以键名直接写 `owner-literals`。
     #[must_use]
     pub const fn palette_source(self) -> &'static str {
         match self {
@@ -1615,12 +1191,6 @@ impl Theme {
     }
 
     /// 这一支自绘调色板的**设计出处**（`--print-theme` 的 `theme-source:` 行）。
-    ///
-    /// 四支自绘调色板各自有一份权威设计输入：`brand` 是本仓品牌色（`assets/brand/`），
-    /// 另三支是负责人下发的 HTML mock。把出处打成一行，是为了让"这个 hex 从哪来"
-    /// 在**命令输出**里可核对，而不是只活在我们的报告里。
-    ///
-    /// 走设计系统的四支没有这一行 ⇒ `None`（它们没有"负责人下发的具体色值"这回事）。
     #[must_use]
     pub const fn design_source(self) -> Option<&'static str> {
         match self {
@@ -1642,24 +1212,12 @@ impl Theme {
 }
 
 /// 界面**质感**（`line/ui-skeuo-theme` 一期，2026-11-16）：与 [`Theme`]（配色）
-/// **正交**的第二维 —— 配色决定色相，质感决定光与材质。
-///
-/// 在 `.slint` 侧它对应 `ui/tokens.slint` 的 `TextureMode` 枚举与
-/// `Tokens.texture` 开关属性；唯一的写者是 [`crate::host::apply_texture`]
-/// （与 `apply_theme` 同款单向注入）。
-///
-/// ⚠ 生效范围如实登记：`physical` 只在深色自绘配色（[`Theme::Brand`] /
-/// [`Theme::Yeban`]）下生效，其余配色下控件自动回落 `flat` 渲染 —— 材质
-/// 参数只为深色金属体系标定过（判据见 `Tokens.texture-physical` 与
-/// `tests/texture_selection.rs`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Texture {
     /// 扁平：现行观感。**默认**（`#[default]`）—— 不给 `--texture` 时
-    /// 界面与本线之前逐像素相同。
     #[default]
     Flat,
     /// 实体：精密仪器质感（单一左上光源；面板磨砂金属 / 旋钮阳极氧化铝 /
-    /// 屏面玻璃 / 按键软触；参数表在 `ui/tokens.slint` §10）。
     Physical,
 }
 
@@ -1677,7 +1235,6 @@ impl Texture {
     }
 
     /// **全部可接受的命令行取值**（顺序 = [`Self::ALL`]）。与 [`Theme::accepted_names`]
-    /// 同款纪律：用法文本、错误信息与判据共用这一份推导，⛔ 别在别处手写第二份。
     #[must_use]
     pub fn accepted_names() -> Vec<&'static str> {
         Self::ALL.into_iter().map(Self::name).collect()
@@ -1693,9 +1250,6 @@ impl Texture {
 }
 
 /// 解析后的命令行选项。
-///
-/// 字段全公开是为了让判据能直接构造组合（例如只给 `save_as` 而不给 `open`），
-/// 而不是靠解析字符串去间接构造。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Options {
     /// `--help` / `-h`：短路命令。
@@ -1711,376 +1265,102 @@ pub struct Options {
     /// `--export-elements <path>`：元素注册表原子写到文件。
     pub export_elements: Option<PathBuf>,
     /// `--import-midi <path>`：把一段标准 MIDI 文件（SMF）里的音符**导入**目标：
-    /// 当前选中的 MIDI 片段，否则第一条带 MIDI 摆放的非主轨及其第一个 MIDI 摆放
-    /// （音频摆放跳过）；目标轨无摆放时先建空 MIDI 片段与摆放，只有没有任何非主轨
-    /// 的空工程才新建 MIDI 轨；非主轨都有摆放却无 MIDI 时响亮拒绝。
-    /// 每个音符的来源标记是 `OpOrigin::MidiInput`
-    /// （⛔ 不是 `UserUi` —— 来源是一等公民元数据）。
-    ///
-    /// **执行顺序**：导入是**编辑**，所以在导出与 `--save-as` **之前**执行
-    /// ⇒ 同一命令里的 `--export-midi` / `--export-wav` / `--save-as` 都能看到导入的音符。
-    /// 解析与映射全部完成后**才**发出一次提交 ⇒ 非法输入不会改坏工程。
     pub import_midi: Option<PathBuf>,
     /// `--import-musicxml <path>`：把一份 MusicXML / `.mxl` 文件里的音符**导入**当前工程的
-    /// 第一条非 master 音轨，每个音符的来源标记是 `OpOrigin::Import`
-    /// （⛔ 不是 `MidiInput` —— 这是格式导入，不是 MIDI 输入）。
-    ///
-    /// **执行顺序**：与 `--import-midi` 同一条契约（导入是**编辑**，在导出与 `--save-as`
-    /// **之前**执行）⇒ 同一命令里的 `--export-musicxml` / `--export-midi` / `--save-as`
-    /// 都能看到导入的音符。解析与映射全部完成后**才**发出一次提交 ⇒ 非法输入不会改坏工程。
-    /// 速度/拍号随文件落进工程；部件不分轨（全部音符合成单轨落缺省目标）。
     pub import_musicxml: Option<PathBuf>,
     /// `--import-audio <path>`：把一份音频文件**导入**当前工程的 `clip_pool`（音频片段），
-    /// 来源标记是 `OpOrigin::Import`（⛔ 不是 `UserUi` —— 来源是一等公民元数据）。
-    ///
-    /// **执行顺序**：与 `--import-midi` 同一条契约（导入是**编辑**，在导出与 `--save-as`
-    /// **之前**执行）⇒ 同一命令里的 `--save-as` 保存的是**导入后**的工程。
-    /// 解码与派生全部完成后**才**发出一次提交 ⇒ 非音频输入不会改坏工程。
-    ///
-    /// ⚠ 两条**如实登记**的边界（见 `crate::import_audio` 的模块文档）：
-    /// ① 格式面 = `yeban_render::wav::read_plain_wav` 能读的 **PCM／float WAV**
-    /// （16/24-bit 整数、32-bit 浮点）；MCP 的 `yeban_import_audio` 走 `yeban-decode`
-    /// 还能吃 FLAC／OGG，那需要一条本切片**没有加**的依赖边；
-    /// ② 只登记 `clip_pool`、**不摆放**（`Op::AddClipPlacement` 留作下一片）。
-    ///
-    /// ⚠ 第 3 条边界（**路径**）：本开关只在**无窗口（批处理）路径**上执行，而那条路径由
-    /// `--save-as` / `--export-elements` / `--export-midi` / `--headless` 等开关选中。
-    /// 只给 `--import-audio`（一个批处理开关都不给）⇒ `Options::batch()` 为假 ⇒ 进程进
-    /// GUI 路径（`run_gui` **不消费**本字段）⇒ **导入不会发生**。这是 `--import-midi` 早就
-    /// 存在的**同一条口径**（两者都没有"静默忽略"守卫），本切片**如实登记**它、⛔ 不假装
-    /// 它不存在，也⛔ 不在这里单独发明一条只约束本开关的守卫（那会让两条导入的语义分叉）。
-    ///
-    /// ⚠ 字节落在 `--save-as` 容器的 `assets/{sha256}`；没给 `--save-as` 时编辑只存在于
-    /// 内存（同一命令里的 `--export-*` 看得见它）。
     pub import_audio: Option<PathBuf>,
     /// `--record-wav <path>`：录一段**测试音**并落成 24-bit WAV（`[ARCH-REC-001]` 三段：
-    /// 构造期建环 ⇒ 生产端逐帧推 ⇒ 消费端抽干落盘）。
-    ///
-    /// ⚠ 本切片**不碰声卡**（cpal 输入流不在本轮）⇒ 数据来源是一条**内存正弦测试音**
-    /// （报告行 `source=in-memory-sine(440Hz)`）；`--record-seconds` 给秒数（默认 2.0）。
-    /// 环满 ⇒ 丢弃并计数（输出行 `dropped=`），⛔ 不阻塞、⛔ 不 panic。
     pub record_wav: Option<PathBuf>,
     /// `--record-seconds <n>`：`--record-wav` 的录制秒数。不给时与 `--export-wav`
-    /// 共用工程可闻末端推导（T-FIX-360）；仅空工程退到 2.0 的最小默认。
     pub record_seconds: Option<f32>,
     /// `--record-source <project|tone>`：录什么（默认 **project** = 工程离线渲染的声音；
-    /// `tone` = 内存正弦测试音）。⭐ `project` **已接 `--sfz`**：同时给了 `--sfz` ⇒ 录的就是
-    /// 那份 SFZ 的乐器（`run_batch` 里 `record_project` 的调用会收到 `loaded_sfz`），
-    /// 与 `--export-wav` 同一条渲染核心。
     pub record_source: Option<String>,
     /// `--sfz <path>`：**装载**一份 SFZ 乐器并报告区域数与一次音符探测读数。
-    ///
-    /// ⭐ **已接线**：与 `--export-wav` 或 `--record-wav` 同时给 ⇒ 音源链就用这份 SFZ
-    /// （报告行 `wired_to_export=yes`；接线见 `run_batch` 里 `report.wired_to_export` 的赋值与
-    /// `export_wav_with_sfz_file_and_assets` 的调用，GUI 侧见 `host.rs` 的 `on_export_wav`）。
-    /// 样本数据**真读** SFZ 里 `sample=` 指到的 PCM WAV（`sfz_load::read_sample_file`）；
-    /// 读不到才**如实回退**到内存正弦并把原因写进报告行。
-    /// 本开关**只读**（不建会话、不改工程）⇒ 与导出/保存可以任意组合。
     pub sfz: Option<PathBuf>,
     /// ⭐ 任务单 `#210`：`--track-sampler <path>`：把一份 SFZ **装到一条轨**
-    /// （`TrackV3::sampler`），走**既有**的 `Op::SetTrackSampler`。
-    ///
-    /// 它是 GUI"点一下换乐器"的**命令行等价路径**：
-    /// 1. 目标轨 = [`Self::sampler_track`] 给的身份（`#287`），缺省 =
-    ///    [`crate::bridge::device_rack_track`]（身份序第一条非主总线轨；
-    ///    GUI 用"选中轨 or 兜底"——CLI 没有选中态，取同一个兜底）；
-    /// 2. `Op` 由 [`crate::bridge::instrument_install_ops_on`] 构造 ⇒ **同一条**
-    ///    样本字节谓词（缺样本 ⇒ 响亮拒绝，⛔ 不把有声轨装成静音）；
-    /// 3. 经 [`crate::undo::UndoPort`] **一次提交**（进提交史、可撤销），
-    ///    并把结果落回归档 ⇒ 同一命令里的 `--export-wav` / `--save-as` 看得见它。
-    ///
-    /// **执行顺序**：与 `--import-midi` 同一条契约（编辑 ⇒ 在导出与保存**之前**）。
-    /// 只给本开关（没有别的批处理开关）也走 `run_batch`（[`ACTION_SWITCHES`] 里是
-    /// `Batch`）：它会真的改内存里的工程并打印一行读数，然后退出。
-    ///
-    /// ⭐ 任务单 `#287`：目标轨可以用 [`Self::sampler_track`] **显式指定**；不给时
-    /// 仍是上面第 1 条的老规则（逐字节不变）。
-    ///
-    /// ⭐⭐ **追加修订段（任务单 `#331`）—— 被修订的是本字段的**类型**（`Option<PathBuf>`
-    /// ⇒ `Vec<PathBuf>`；上面四段原文一字未删，语义全部**仍然成立**）：
-    /// 本开关现在**可重复**，一次命令可以装**多份**乐器（每份一条轨）。
-    ///
-    /// * 重复次数 = 要装的乐器份数，**按出现位置**与 [`Self::sampler_track`] 一一配对
-    ///   （见 [`SamplerInstall`]）；
-    /// * **只给 1 份** ⇒ 与 `#210`/`#287` **逐字节相同**（包括报告行、包括缺省目标轨）；
-    /// * 每份乐器都是**同一次提交**里的一条 `Op::SetTrackSampler` ⇒ 一次撤销把这一批
-    ///   全部撤回（⛔ 不是 N 次独立提交：那会让撤销栈只剩最后一份）；
-    /// * 报告行仍是**每份一行** `track-sampler: track=… path=… ops=…`（1 份 ⇒ 与接线前逐字节相同）；
-    /// * 同一份目标轨被指定两次 / 条数对不上 ⇒ **用法错误**（⛔ 不静默丢前者），见
-    ///   [`sampler_pairing_count_error`]。
     pub track_sampler: Vec<PathBuf>,
     /// ⭐ 任务单 `#287`：`--sampler-track <trackId>`：`--track-sampler` 装到**哪条**轨。
-    ///
-    /// 取值是工程里的**音轨身份**（26 字符 ULID，大小写不敏感）—— 即 `project.json`
-    /// `tracks` 的键 / `yeban_query_project` 的 `tracks[].id`。
-    ///
-    /// * 缺省 ⇒ 旧行为：身份序第一条非主总线轨（[`crate::bridge::device_rack_track`]）；
-    /// * 给了 ⇒ **只**装到那一条：身份形状不对 / 查不到 / 是主总线 ⇒ **响亮报错**
-    ///   （⛔ 静默回落到第一条）；
-    /// * **必须**与 `--track-sampler` 一起给（单独给 = 用法错误，见
-    ///   [`SAMPLER_TRACK_PAIRING_ERROR`]）。
-    ///
-    /// 为什么是**独立开关**，而不是把身份塞进 `--track-sampler <id>:<path>`：路径里
-    /// 允许出现 `:`（POSIX 文件名的合法字符；Windows 盘符是第二个例子）⇒ 那种形状
-    /// 会把一个**合法**的旧调用重新解释成 `id:path`，破坏"旧用法逐字节不变"。独立
-    /// 开关也与既有的 `--midi-in-track`（同样是独立的目标选择器）同形。
-    ///
-    /// ⭐⭐ **追加修订段（任务单 `#331`）—— 被修订的是本字段的**类型**（`Option<String>`
-    /// ⇒ `Vec<String>`；上面原文一字未删）：本开关现在**可重复**，第 i 个取值是第 i 份
-    /// `--track-sampler` 的目标轨。条数必须相等（或者一个都不给，且只有 1 份乐器）。
     pub sampler_track: Vec<String>,
     /// `--midi-in <端口>`：⭐ **打开一个物理 MIDI 输入端口并采集**（⭐ 本仓第一条
-    /// **用户可触发**的硬件 MIDI 入口）。
-    ///
-    /// ⭐ 取值接受**端口序号**（全十进制）或**端口名子串**（⭐ 大小写敏感）⇒
-    /// ⭐ 命中 0 个 ⇒ 结构化错误**列出可用端口**；⭐ 命中 >1 个 ⇒ 结构化错误**列出候选**
-    /// （⛔ 不猜）。默认构建启用 `midi-input`。明确关闭该特性的构建返回结构化错误，
-    /// 点名 feature 并提示如何重新启用。
     pub midi_in: Option<String>,
     /// `--midi-in-seconds <n>`：`--midi-in` 的采集时长（秒；默认 [`crate::midi_in::DEFAULT_SECONDS`]）。
-    ///
-    /// ⭐ **到点必然退出**（⛔ 永不无限阻塞）＋ ⭐ 上限
-    /// [`crate::midi_in::MAX_SECONDS`]（⭐ 防止误敲一个巨大的数让命令卡住）。
     pub midi_in_seconds: Option<f32>,
     /// `--midi-in-write-notes`：⭐ 把这次采到的音符**写进工程**（谱面有反应）。
-    ///
-    /// 走**既有**的 `Op::AddNote` ＋ 一次带 [`yeban_model::OpOrigin::MidiInput`] 的提交
-    /// （与 `--import-midi` 同一条）⇒ 可以撤销、进提交史，并且同一命令里的
-    /// 导出 / `--save-as` 都能看到这些音符。
     pub midi_in_write_notes: bool,
     /// `--midi-in-render <path.wav>`：⭐ 把同一批事件推进 `EngineEvent` 环并**离线渲染**成
-    /// 24-bit WAV（声音有反应）。可单独给；与 [`Self::midi_in_write_notes`] 同给时，
-    /// **先经环渲染，再把音符写进工程**。
-    ///
-    /// ⛔ 不新建第二条音频路径：走的就是 `--export-wav` 那条
-    /// （`SynthEngine::arm_from_snapshot` + `render_track` ＋ 同一个量化实现）。
-    ///
-    /// ⚠ 顺序是**声音先、谱面后**：若先把音符写进工程，同一批 `NoteOn` 会被环与快照
-    /// 各触发一次（双触发）；先渲染未写这批音符的工程 ⇒ 每条音符只触发一次。
     pub midi_in_render: Option<PathBuf>,
     /// `--midi-in-track <序号|名字子串>`：显式选择要写音符 / 要渲染的音轨。
-    ///
-    /// ⭐ 规则与 `--midi-in` 的端口选择**同一套**：全十进制 ⇒ 按**序号**（非 master 音轨的
-    /// 身份序）；否则按**名字子串**（大小写敏感）；命中 0 个 ⇒ 列出可用音轨；
-    /// 命中 >1 个 ⇒ 列出候选（⛔ 不猜）。
-    ///
-    /// ⚠ 两条腿的缺省不同：写音符走 `crate::import_midi::destination`，缺省是**第一条带
-    /// MIDI 片段摆放的非 master 音轨**，没有这种轨道 ⇒ 响亮拒绝（不自动建轨/建片段）；
-    /// 仅渲染走 `crate::midi_notes::default_track`，缺省是**第一条非 master 音轨**，不要求 MIDI 片段。
     pub midi_in_track: Option<String>,
     /// `--export-midi <path>`：当前工程导出成标准 MIDI 文件（SMF 1）[ADR-0001 **D47**]。
     pub export_midi: Option<PathBuf>,
     /// `--export-musicxml <path>`：当前工程导出成 MusicXML 文本（`.musicxml`）。
-    /// 每条可闻且实际有音符的 MIDI 轨一个部件；速度/拍号落在 tick 0，
-    /// `tempo_map` / `time_signature_map` 逐 tick 输出；静音摆放、音频轨、主总线轨
-    /// 跳过并计数；循环摆放不展开（只导出第一遍）。
     pub export_musicxml: Option<PathBuf>,
     /// `--export-song-overview <path.json>`：把当前工程的**整曲总览图**算出来落成 JSON。
-    ///
-    /// 内容 = `tools/call get_song_overview` 响应里的 `data`（§8.2 的 structs），
-    /// 只多一个 `renderMode` 字段（`full` / `score-only`，只有这条出口有这一档）。
-    /// 意义见 [`crate::song_overview_export`] 的模块文档 —— 一句话：**没有显示器的机器
-    /// 也能批量算总览**，不必起 GUI ＋ 挂 `xvfb` ＋ 连 MCP。
-    ///
-    /// 只在 `in-process-mcp` 构建里可执行（§8.2 的 structs 与取整函数住在 `yeban-mcp`）。
     pub export_song_overview: Option<PathBuf>,
     /// `--export-song-overview-html`：与 `--export-song-overview` 同一份总览的
-    /// HTML 报告出口（单文件自包含，可与 JSON 开关同给；口径修饰
-    /// `--overview-score-only` 同样适用）。
     pub export_song_overview_html: Option<PathBuf>,
     /// `--overview-score-only`：`--export-song-overview` 与
-    /// `--export-song-overview-html` 的**修饰** —— 跳过整曲渲染，
-    /// 只出谱面分析（`render=score-only`）。
-    ///
-    /// 为什么是显式开关而不是"渲染失败就自动回退"：GUI 面板总得画点什么，所以它回退；
-    /// 批处理产出的是一份**交付物**，"因为渲染失败所以全是哨兵值"的文件若与正常文件长得
-    /// 一样，就是假的。单独给（没有 `--export-song-overview`）⇒ 用法错误。
     pub overview_score_only: bool,
     /// `--apply-ops <ops.json>`：按 ops JSON 文件对当前工程做一次**批量编辑**。
-    ///
-    /// 文件格式就是 `yeban_edit_notes` 的实参对象（`{"trackId"?, "clipId"?, "ops": [...]}`），
-    /// 执行管线与它同一条（`parse_ops` → `compile` → 一次 `Op::Batch` 提交）。
-    /// 真执行必须配 `--save-as`（⛔ 不猜落点、不原地改 `--open` 的文件）；
-    /// `--dry-run` 时模拟、不写盘、不要求 `--save-as`。
-    ///
-    /// 只在 `in-process-mcp` 构建里可执行（执行管线住在 `yeban-mcp`）。
     pub apply_ops: Option<PathBuf>,
     /// `--export-stems <dir>`：把当前工程的每条非 master 源节点轨各弹成一个 32-bit
-    /// Float WAV，落到指定目录。
-    ///
-    /// 后端与 `yeban_export_stems` 同一份（`stems::export` / `stems::write`）：
-    /// 文件名 `{序号}.{清洗后的轨名}.wav`，主总线与非源节点轨不出文件但点名。
-    /// 目录不存在时写盘时创建，目标文件已存在时整批拒绝。
-    ///
-    /// 只在 `in-process-mcp` 构建里可执行（渲染与落盘住在 `yeban-mcp`）。
     pub export_stems: Option<PathBuf>,
     /// `--stems-track-ids <ULID,ULID,...>`：`--export-stems` 的**修饰** —— 只导这些轨。
-    ///
-    /// 取值是逗号分隔的 26 字符 ULID 清单（与 MCP `yeban_export_stems` 的
-    /// `trackIds` 同义，顺序无关、重复由后端去重）。缺省（不给）= 全部非 master
-    /// 源节点轨。空清单 / 空条目 ⇒ 解析期用法错误；非法 ULID 与工程中不存在的
-    /// 身份由后端 `stems::validate` / `export` 响亮拒绝（`INVALID_PARAMETER_RANGE` /
-    /// `TRACK_NOT_FOUND`，⛔ 不静默忽略）。单独给 ⇒ 用法错误。
     pub export_stems_track_ids: Option<Vec<String>>,
     /// `--dry-run`：`--apply-ops` 的**修饰** —— 模拟，不写盘。
-    ///
-    /// 解析与编译照旧跑，提交改成在克隆上模拟施加 + 校验；前置不满足时模拟照样
-    /// 失败（⛔ 不伪造成功）。单独给（没有 `--apply-ops`）⇒ 用法错误；与
-    /// `--save-as` 同给 ⇒ 用法错误（保存的会是没改过的工程）。
     pub dry_run: bool,
     /// `--edit-samples <input>`：采样库编辑的批处理出口（缺口报告 C-1）。
-    ///
-    /// 输入是采样目录（递归取 `.wav` / `.wave` / `.flac` / `.ogg`）或 `.sfz` 文件
-    /// （解析出 region 的 `sample` 与 `pitch_keycenter`）；每采样测基频 → 校正到
-    /// ±0.5 cent → 用 >2.2 kHz 分量合成 mf/f 力度层 → 全部输出按目标 RMS 归一。
-    /// 意义见 [`crate::sample_editor`] 的模块文档 —— 一句话：**284 个采样手工不可能**，
-    /// 批量编辑不必再手写脚本。单独给（没有 `--sample-edit-out`）⇒ 用法错误。
     pub edit_samples: Option<PathBuf>,
     /// `--sample-edit-out <dir>`：`--edit-samples` 的**输出目录**（报告与编辑后样本
-    /// 的落点；不存在即创建）。单独给（没有 `--edit-samples`）⇒ 用法错误。
     pub sample_edit_out: Option<PathBuf>,
     /// `--sample-edit-rms <dbfs>`：`--edit-samples` 的**修饰** —— 目标 RMS（dBFS，
-    /// 缺省 −18）。取值域 −60..=0；域外 ⇒ 用法错误。单独给 ⇒ 用法错误。
     pub sample_edit_rms_dbfs: Option<f32>,
     /// `--sample-edit-layers <list>`：`--edit-samples` 的**修饰** —— 合成哪些伪造
-    /// 力度层（`none` / `mf` / `f` / `mf,f`，缺省 `mf,f`）。单独给 ⇒ 用法错误。
     pub sample_edit_layers: Option<String>,
     /// `--sample-edit-no-tune`：`--edit-samples` 的**修饰** —— 跳过音准校正（只做层
-    /// 合成与归一）。单独给 ⇒ 用法错误。
     pub sample_edit_no_tune: bool,
     /// `--sample-edit-report-only`：`--edit-samples` 的**修饰** —— 只测算、只写报告，
-    /// 不写音频（预览口径）。单独给 ⇒ 用法错误。
     pub sample_edit_report_only: bool,
     /// `--slice-audio <input.wav>`：把一段音频切成采样器 region（SFZ ＋ 每片一段 WAV）。
-    ///
-    /// 与 `--export-song-overview` 同族（批处理出口，跑完就退出、不碰 GUI 路径），
-    /// 但不依赖工程：输入只是一段 WAV，产物是一组采样器 region。
-    /// 意义见 [`crate::audio_slicer`] 的模块文档 —— 一句话：替代原来靠手写脚本
-    /// （`chop.py`）切字的路子。
     pub slice_audio: Option<PathBuf>,
     /// `--slice-out <dir>`：`--slice-audio` 的输出目录（必填，会创建含父目录）。
-    /// 单独给（没有 `--slice-audio`）⇒ 用法错误。
     pub slice_out: Option<PathBuf>,
     /// `--slice-transform <spec>`：`--slice-audio` 的变形（缺省 `none`）。
-    /// 单独给 ⇒ 用法错误。
     pub slice_transform: Option<crate::audio_slicer::SliceTransform>,
     /// `--slice-base-key <0..127>`：`--slice-audio` 的第 0 片根音（缺省 60）。
-    /// 单独给 ⇒ 用法错误。
     pub slice_base_key: Option<u8>,
     /// `--slice-cuts <csv秒>`：`--slice-audio` 的显式切点（秒）；给定时覆盖 onset 检测。
-    /// 单独给 ⇒ 用法错误。
     pub slice_cuts: Option<Vec<f64>>,
     /// `--slice-min-gap-ms <ms>`：`--slice-audio` 的 onset 检测最小切点间隔（缺省 80）。
-    /// 单独给 ⇒ 用法错误。
     pub slice_min_gap_ms: Option<f32>,
     /// `--slice-threshold-db <db>`：`--slice-audio` 的 onset 检测绝对底线（缺省 −50）。
-    /// 单独给 ⇒ 用法错误。
     pub slice_threshold_db: Option<f32>,
     /// `--export-lyrics <path.lrc>`：把当前工程的歌词时间轴导出成 LRC。
-    ///
-    /// 意义见 [`crate::lyrics_export`] 的模块文档 —— 一句话：**没有显示器的机器
-    /// 也能批量导出 LRC**，不必再比对 ASR 音频 + 编曲事件硬算。
-    ///
-    /// 与 `--export-song-overview` 的不同：产物是纯模型数据（`YebanProjectV1::lyrics` ⇒
-    /// LRC 文本），不经过 MCP，**任何**构建里都可执行，不需要 feature 门。
     pub export_lyrics: Option<PathBuf>,
     /// `--export-wav <path>`：把当前工程**离线渲染**成一段 WAV（导出族）。
-    ///
-    /// 与 `--export-midi` 同族：不给 `--open` 时导出**演示工程**并在输出里明说；
-    /// 渲染与量化全部在内存里完成，**最后一步**才落盘（拒绝时不留半成品）。
-    ///
-    /// 位深 / 采样率 / 时长 / 精确帧数由下面四个开关选（不给 ⇒ 保持旧行为，见各自文档）。
     pub export_wav: Option<PathBuf>,
     /// `--wav-bit-depth <16|24|32f>`：`--export-wav` 的位深。
-    ///
-    /// 缺省 = **24**（与旧行为逐字一致）。16 / 24 走 TPDF 抖动（`yeban-render` 的
-    /// 唯一量化实现），`32f` 是**浮点透传**（⛔ 不做抖动：抖动的定义域是"降位深"）。
-    /// ⛔ 写 `32` 是用法错误 —— 本仓只有 32 位**浮点**一种 32 位容器，`32` 歧义。
-    ///
-    /// 只在给了 `--export-wav` 时才有意义：单独给 ⇒ 用法错误（[`run_batch`] 的组合检查，
-    /// ⛔ 不静默忽略）。
     pub wav_bit_depth: Option<BitDepth>,
     /// `--wav-sample-rate <Hz>`：`--export-wav` 的输出采样率。
-    ///
-    /// 缺省（不给）= **跟随工程** `audio_config.sample_rate`（`[MODEL-AST-002]` 的唯一来源；
-    /// 工程缺省 48 kHz）。⚠ 这与"固定 48000"不同，属**行为变更**，但内置三份夹具工程都是
-    /// 48 kHz ⇒ 默认产物与旧行为**逐字节相同**；要旧口径请显式 `--wav-sample-rate 48000`。
-    ///
-    /// 取值必须是规范枚举之一（44.1/48/88.2/96/192 kHz），⛔ 不接受任意 Hz。
     pub wav_sample_rate: Option<SampleRate>,
     /// `--wav-seconds <秒>`：`--export-wav` 的**时长**（帧数 = `round(秒 × 采样率)`）。
-    ///
-    /// 缺省（不给）= 按**工程可闻末端**推导（`content_end_tick` + tempo，与 GUI / MCP
-    /// 同款）；只有空工程 / 末端为 0 才退到 [`crate::export_wav::DEFAULT_WAV_SECONDS`]。
-    /// 要旧口径就显式给 `8`。来源在回执的 `secondsSource=` / `projectEndSeconds=` 里可见。
     pub wav_seconds: Option<f32>,
     /// `--wav-frames <n>`：`--export-wav` 的**精确帧数**（与 MCP `render_master.frames`
-    /// 同一量纲，用来让两侧的产物长度逐字节对齐）。
-    ///
-    /// 给了它就原样用，⛔ 不再做"秒 × 采样率"的取整换算；与 `--wav-seconds` **互斥**
-    /// （同时给 ⇒ [`ParseError::WavFramesConflict`]，⛔ 不靠"谁优先"发明语义）。
-    /// 取值必须是正的十进制整数（`0` 是**空产物**，按用法错误拒绝）。
     pub wav_frames: Option<u64>,
     /// `--limiter`：`--export-wav` 是否在**主总线推子之后**跑母线限制器
-    /// （任务单 `#302`；默认 **关** ⇒ 与旧导出逐字节相同）。
-    ///
-    /// 这是**每次调用**的开关（⛔ 工程字段、⛔ `project.schema.json`）。
-    /// 开启时限制器带 33 帧前瞻延迟，导出路径会**补偿**这 33 帧 ⇒ 输出长度与
-    /// 时间轴不变，只有压限本身改变样本。
     pub wav_limiter: bool,
     /// `--render-threads <n>`：`--export-wav` 的显式渲染线程数（审评 2026-10-31，P1-1）。
-    ///
-    /// 缺省（`None`）= 多线程默认路径（可用并行度；Nightfall v1），与今天逐字节相同。给了就透传给渲染器；
-    /// 输出与线程数无关（固定顺序汇聚）。取值必须是正的十进制整数（`0` /
-    /// 非整数 ⇒ [`ParseError::RenderThreadsInvalid`]，⛔ 不静默钳制）。
-    /// 与 MCP `render_master.threads` 同量纲。
     pub wav_threads: Option<usize>,
     /// `--loudness-target <lufs>`：`--export-wav` 的响度归一化目标（LUFS）。
-    ///
-    /// 缺省（`None`）= 不归一化，与今天逐字节相同（`suggestedTrimDb` 照旧只报建议）。
-    /// 给了 ⇒ 渲染后对整条立体声母带施加 [`ExportPreset::apply`]（16× 真峰值口径），
-    /// 增益写进样本再落盘；施加后偏离目标超过
-    /// [`yeban_render::mastering::LOUDNESS_TARGET_TOLERANCE_LU`]（`0.5 LU`）⇒
-    /// 响亮失败（[`crate::export_wav::WavExportError::Loudness`]），⛔ 不悄悄交付偏离目标的文件。
-    /// 取值必须是 `[-70, 0]` 内的有限数（与 MCP `render_master.targetLufs` 的
-    /// `TARGET_LUFS_RANGE` 同口径；范围外 ⇒ [`ParseError::LoudnessTargetInvalid`]）。
     pub loudness_target: Option<f32>,
     /// `--true-peak-ceiling <dbtp>`：`--export-wav` 的真峰值上限（dBTP）。
-    ///
-    /// 缺省（`None`）= 不设上限。给了 ⇒ 与 [`Self::loudness_target`] 同一条预设：
-    /// 上限赢时减小增益（目标没达到是**预期**，如实报告、不失败）；只给上限不给目标
-    /// 时只做上限（超了就衰减，不抬响度）。取值必须是 ≤ 0 的有限数
-    /// （范围外 ⇒ [`ParseError::TruePeakCeilingInvalid`]）。
     pub true_peak_ceiling: Option<f32>,
     /// `--mastering-clipper <spec>`：`--export-wav` 的母带削波段参数。
-    ///
-    /// 取值是逗号分隔的 `子键=数值` 对（`driveDb` / `ceilingDb` / `kneeDb` /
-    /// `mix` / `oversample`），与 MCP `render_master.masteringClipper`
-    /// **完全同口径**（同名、同缺省、同范围、同校验，见
-    /// `parse_mastering_clipper`）；缺省的子键取 [`ClipperParams::DEFAULT`]。
-    /// 与 [`Self::loudness_target`] 同一条预设：削波段排在响度增益**之前**
-    /// （[`ExportPreset::with_clipper`]）。⛔ 必须与 `--loudness-target` 同给
-    /// （与 MCP 同口径：没有响度目标就没有母带预设可挂），单独给 ⇒ 用法错误；
-    /// 子键非法 ⇒ [`ParseError::MasteringClipperInvalid`]。
     pub mastering_clipper: Option<ClipperParams>,
     /// `--export-als <path>`：当前工程导出成实验性 Ableton `.als`（Gzip XML）
-    /// `[ARCH-FMT-002]` / `[ROAD-M4-007]`，与 `--export-midi` 并列同属 `D47` 的 CLI 出口。
-    ///
-    /// **只在** [`ALS_EXPORT_FEATURE`] 打开的构建里可执行；默认构建给它 =
-    /// [`ParseError::AlsNotCompiled`]（退出码 [`EXIT_USAGE`]）—— 与
-    /// [`Self::enable_mcp_http`] 同款，绝不静默忽略。它**不需要**界面投影
-    /// （只依赖 `YebanProjectV1`，与 `--export-midi` / `--save-as` 同族）。
     pub export_als: Option<PathBuf>,
     /// `--export-logic <dir>`：当前工程导出成实验性 Logic Pro 工程 bundle（`.logicx`，一个**目录**）
-    /// `[ARCH-FMT-002]` / `[ROAD-M4-007]`，与 `--export-als` 并列同属 `D47` 的 CLI 出口。
-    ///
-    /// **只在** [`LOGIC_EXPORT_FEATURE`] 打开的构建里可执行；默认构建给它 =
-    /// [`ParseError::LogicNotCompiled`]（退出码 [`EXIT_USAGE`]）—— 与 [`Self::export_als`] 同款。
-    /// 取值是目录而不是文件：bundle 会被**创建**（含父目录）。它**不需要**界面投影。
-    ///
-    /// ⭐ `#200`：这里的值是**用户在命令行里写的字面值**（`parse()` 不补后缀）；真正落盘的
-    /// 目录**必然**以 `.logicx` 结尾 —— 补全发生在导出侧
-    /// （[`crate::export_logic::logic_bundle_directory`]），回执的 `path=` 打印实际路径。
     pub export_logic: Option<PathBuf>,
     /// `--open <path>`：当前工程来自这个文件（否则来自 [`Self::sample`]）。
     pub open: Option<PathBuf>,
@@ -2091,145 +1371,39 @@ pub struct Options {
     /// `--project-sample <default|filled|empty>`。
     pub sample: Sample,
     /// `--headless-idle`：无窗口模式下**真的构造 Slint 控件树**并空闲 N 秒。
-    ///
-    /// 与 [`Self::headless`] 的关系：两者都是无窗口路径，但 `--headless` 走
-    /// [`run_batch`]（**零 Slint 对象**），而本开关走 `crate::headless_idle::run`
-    /// （真 `MainWindow` + 自研软件平台 + 逐行光栅化一帧）。同时给两者 ⇒ 只走后者
-    /// （它是**更强**的形态：报告行完全一样，只是握手行换成
-    /// [`HEADLESS_IDLE_HANDSHAKE`]）。
     pub headless_idle: bool,
     /// `--idle-seconds <N>`：`--headless-idle` 的空闲秒数（整数 `1..=`[`MAX_IDLE_SECONDS`]）。
-    ///
-    /// 与 `--headless-idle` **必须成对**：只给一个 = 用法错误。这条不是形式主义 ——
-    /// 少了它就无法区分"空闲 0 秒"与"参数没生效"，而 `BASELINE-002` 的读数正建立在
-    /// "空闲了多少秒"这件事上（判据 ③ 要证空闲期间读数不再攀升）。
     pub idle_seconds: Option<u32>,
     /// `--enable-mcp-http`：把**领域 MCP 的环回 HTTP 控制面**挂进本进程（`[ROAD-M4-001]`）。
-    ///
-    /// 这是**运行期**那道开关（编译期那道是 `--features in-process-mcp`，见
-    /// `crates/yeban-app/Cargo.toml` 与 `src/mcp_mount.rs`）。默认 `false`；
-    /// 环境变量 `YEBAN_MCP_HTTP=1` 是等价入口（判定在 `crate::mcp_mount::switch_requested`，
-    /// 但那个模块只在 feature 打开时存在，因此这里只存命令行那一路的事实）。
-    ///
-    /// 为什么它**不**让进程离开 GUI 路径：控制面要挂在**正在跑的 app 进程**里
-    /// （形态 A 的定义），而不是把进程变成一个无头服务器。
     pub enable_mcp_http: bool,
     /// `--enable-ui-mcp-http`：把 **UI 控制面**（14 条 `ui/*` 方法）挂成一个真的能 `curl` 的
-    /// **环回**入口（`[ARCH-UI-004]` / `[MUST-GATE-009]`；实现在 `src/ui_mcp_serve.rs`）。
-    ///
-    /// 编译期那道开关是**非默认** feature [`UI_MCP_HTTP_FEATURE`]（默认构建里这个开关 =
-    /// [`ParseError::UiMcpHttpNotCompiled`]，退出码 2，绝不静默忽略）。
-    ///
-    /// ## 为什么它**自己**就是一条无窗口路径
-    ///
-    /// `ui/*` 的执行面是 `LivePort<MainWindow>` —— Tier-1 **软件**光栅化
-    /// （`MinimalSoftwareWindow` + `SoftwareRenderer`，`[MUST-GATE-015]` 允许的唯一像素路径）
-    /// 加上 `i-slint-backend-testing` 的运行时控件树。而 `Tier1Window::install` 调用的
-    /// `slint::platform::set_platform` 是**线程局部且每线程一次**，并且**必须在构造任何
-    /// Slint 组件之前**完成。GUI 路径（`run_gui`）先 `MainWindow::new()` 把 winit 后端装上了，
-    /// 因此那里**再也装不下** Tier-1 平台（`set_platform` 会返回 `Err`）。
-    /// 结论：这个开关承载的进程形态是"**软件平台上的活控件树**"，也就是与
-    /// `--headless-idle` 同族的那一档 —— 它不创建 OS 窗口、不进阻塞事件循环，
-    /// 但**真的**有一棵被布局、被光栅化的控件树，事件注入真的落进窗口。
-    ///
-    /// `--idle-seconds` 可选：给了就服务到点自动停机（并释放监听口），
-    /// 不给就一直服务到进程被终止（Ctrl-C / `kill`）。
     pub ui_mcp_http: bool,
     /// `--ui-test-mode`：把 UI 控制面从**生产模式**切成**测试模式**，从而打开
-    /// `ui/dispatch_pointer_*` / `ui/dispatch_key_press` 这一族**事件注入**。
-    ///
-    /// [PATCH ui-test-mode] 为什么需要它：上游把 UI 控制面**硬编码**成
-    /// `RunMode::Production`（见 `src/ui_mcp_serve.rs` 的安全边界第 5 条），于是任何
-    /// "像人一样点界面"的自动化——人机共创评测、可用性回归、逐控件点击热区核验——
-    /// 在**产品二进制**上直接 403，只能改源码重编。本开关把这条能力做成**两把锁**：
-    /// ① 显式给 `--ui-test-mode`；② 环境变量 `YEBAN_ALLOW_UI_INJECT=1`。
-    /// 两把锁缺一 ⇒ 用法错误（退出码 2），绝不静默降级。其余安全边界（只绑环回、
-    /// 端口 0、Bearer 令牌、令牌 `0600`）一条都不放松。
     pub ui_test_mode: bool,
     /// `--theme <default|yeban|brand|inkmoor|plume|material|fluent|cupertino|native>`：
-    /// 运行期调色板选择（`yeban` 是 `default` 的别名，见 [`Theme::accepted_names`]）。
-    ///
-    /// 默认 [`Theme::Yeban`]（= CLI `default`）= **负责人下发的 yeban 调色板**，
-    /// 也就是 2026-10-07 起的外观。默认外观**因此与之前不同** ⇒ 5 张 Linux 基准要按
-    /// 手动档 `gates-manual.yml gate=goldens` 重录 + 人工复核（`HD-56` 把"基准冻结"
-    /// 降为条件；`--theme brand` 才是原来那一屏）。
-    ///
-    /// 生效范围（如实登记）：**只有真的构造窗口的路径**才会调用
-    /// [`crate::host::apply_theme`] —— 也就是 GUI 与 `--headless-idle` 两档。
-    /// `--headless` 是"一个 Slint 对象都不构造"的路径（见 `main.rs` 的模块文档），
-    /// 那里**没有**可写的 `ThemeState`，所以它接受这个开关但不生效。
     pub theme: Theme,
     /// `--theme` 是否在命令行里显式给过（与 `theme` 配对；解析时由
-    /// `--theme` 分支置位，默认 `false`）。启动优先级用它区分
-    /// “CLI 临时覆盖”与“只是默认值”，后者不得压过已存设置。
     pub theme_given: bool,
     /// 界面语言（`--lang <语言>`，取值见 [`Language::accepted_names`]：
-    /// 九语规范名与语言段简写）。
-    ///
-    /// 默认 [`Language::ZhCn`]。生效范围与 `theme` 同款：只有真的构造窗口
-    /// 的路径才调用 [`crate::host::apply_language`]（GUI 与 `--headless-idle`
-    /// 两档）；运行期切换走主菜单「设置 → 语言」，
-    /// **不**回写这个字段（它只是启动选择）。
-    ///
-    /// 启动优先级（2026-11-17 定案，见 [`crate::settings`])：`--lang` 显式
-    /// 给过（[`Self::lang_given`]）才是第一档；没给过时这个默认值不压过
-    /// 已存选择与系统检测。
     pub lang: Language,
     /// `--lang` 是否在命令行里显式给过（与 `lang` 配对；解析时由
-    /// `--lang` 分支置位，默认 `false`）。
     pub lang_given: bool,
     /// `--texture <flat|physical>`：界面质感（与 [`Options::theme`] 正交，见 [`Texture`]）。
-    ///
-    /// 默认 [`Texture::Flat`] = 现行观感 —— 默认外观一位不动是本字段的硬约束。
-    /// 生效范围与 [`Options::theme`] 相同：只有真的构造窗口的路径（GUI 与
-    /// `--headless-idle`）才调用 [`crate::host::apply_texture`]。
     pub texture: Texture,
     /// `--print-theme`：把请求的主题与"本二进制实际编译进来的 Slint 风格"打到 stdout。
-    ///
-    /// 为什么它必须存在（而不是只写在我的报告里）：`--theme material` 在一个用
-    /// `SLINT_STYLE=fluent` 编译出来的二进制里**拿不到** Material 的调色板 —— 因为
-    /// Slint 1.18.1 没有运行时选风格 API。用户需要一个**命令**能读到这件事，
-    /// 否则"我选了 material"与"我看到的是 fluent"之间就没有任何可核对的地方。
     pub print_theme: bool,
     /// `--debug`：调试输出开关（T-FIX-70）。**修饰开关**（与 `--lang` /
-    /// `--theme` 同族，⛔ 不进 [`ACTION_SWITCHES`]、不选路径）：开启后
-    /// 启动与运行期多输出一批 `[debug]` 前缀的诊断行 —— 全部输出/输入
-    /// 设备枚举、设备协商的每一步与最终结果、引擎宿主打开结果、工程
-    /// 装载逐项明细、导出/渲染回执明细（组装与放行见 [`crate::debug_out`]）。
-    ///
-    /// 与另外两个入口是**同一个开关**：主菜单「设置 → 调试输出」的已存
-    /// 值、[`Self::log_file`] 是否给出，三者任一开启即生效
-    /// （[`crate::settings::resolve_debug_output`]，`main` 定案）。
-    /// 关闭（三个入口都没开）时输出与行为与旧版**逐字一致**。
     pub debug: bool,
     /// `--log-file <path>`：把调试行**另写一份**到该文件（便于用户把
-    /// 诊断回传）。给出本开关即视为开启调试输出 —— 否则没有行可写、
-    /// 文件恒空，只会误导收文件的人。文件在启动时创建/截断；打不开是
-    /// **响亮的启动错误**（`main` 以用法错误退出），⛔ 不静默继续。
-    /// 只给一次（重复 = 目标不明确，与 `--open` 同款 `set_once`）。
     pub log_file: Option<PathBuf>,
 }
 
 /// 一个动作开关在**进程形态**上的归属。
-///
-/// 本类型是"哪些开关自己就把进程推离 GUI 路径"的**唯一事实源**的一半
-/// （另一半是 [`ACTION_SWITCHES`]）：[`Options::batch()`] 与 [`Options::wants_gui()`]
-/// 都从那张表派生，判据也遍历它 —— ⛔ 不再手抄第二张会漂移的清单
-/// （本仓已经漂移过两张：`batch()` 曾漏掉 `--export-wav` 等六个动作开关，
-/// 于是它们"文档写着跑过、真二进制上却开窗口什么都不做"）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SwitchPath {
     /// 给出这个开关 ⇒ 进程走**无窗口（批处理）路径**。
     Batch,
     /// 给出这个开关**自己**不选路径（进程仍走 GUI ⇒ 它的动作不会发生），
-    /// 但动作只能在**无窗口路径**上执行 —— 由别的批处理开关（如 `--save-as`）带进去。
-    ///
-    /// ⭐ 今天**恰好**是两条导入（`--import-midi` / `--import-audio`），而这是**有意的
-    /// 既存口径**：它**已经**写在 `--help`（`--import-audio` 那条"⚠ 只在**无窗口路径**
-    /// 上执行"）里，并被单元判据
-    /// `a_lone_import_audio_flag_selects_the_gui_path_so_the_import_never_runs` 钉住
-    /// （`src/cli.rs` 判据区）。本枚举把这条例外**点名**在代码里，于是判据可以断言
-    /// "例外就是这两条、且只有这两条"，而不是让它**静默缺席**在表外。
     WindowlessOnly,
 }
 
@@ -2237,17 +1411,10 @@ pub enum SwitchPath {
 #[derive(Debug, Clone, Copy)]
 pub struct ActionSwitch {
     /// 开关字面值（含前导 `--`），必须与 `--help` 里印的**逐字**相同
-    /// （判据 B 用它去认示例行里"点了名"的动作开关）。
     pub name: &'static str,
     /// 这个开关在 [`Options`] 里"给了"吗。
-    ///
-    /// 用谓词而不是字段名，是因为两类字段的判法不同（`bool` 看真假、
-    /// `Option` 看 `is_some`）—— 表只暴露一个统一形状。
     pub present: fn(&Options) -> bool,
     /// 判据用它把开关**设到**一份 `Options` 上：这样才能绕过 `parse()` 里的
-    /// **编译期门禁**（`--export-als` / `--export-logic` / `--enable-ui-mcp-http`
-    /// 在默认构建里解析不成），单独验证它们的**路由**归属。
-    /// ⛔ 生产代码不用它：`parse()` 仍是唯一的用户入口。
     pub grant: fn(&mut Options),
     /// 给出这个开关时进程的路径归属。
     pub path: SwitchPath,
@@ -2262,15 +1429,6 @@ impl ActionSwitch {
 }
 
 /// **动作开关**的唯一直表（名字 / 在场谓词 / 设置器 / 路径归属）。
-///
-/// 动作开关 = "给出它就点了一次名"的开关 ⇒ 它**自己**决定（或对两条导入明确
-/// **不**决定）进程形态。修饰性开关（`--record-seconds` / `--record-source` /
-/// `--midi-in-seconds` / `--midi-in-track` / `--project-sample` / `--theme` /
-/// `--idle-seconds` / `--open`）不在表里：它们不点名动作，只给表里的动作补参数。
-/// `--enable-mcp-http` 也**不在**表里：它要求**正在跑的 GUI 事件循环**（形态 A），
-/// 与"选无窗口路径"是相反的一档。
-///
-/// ⛔ 加一个"自己决定进程形态"的开关 = 加一行这里。[`Options::batch()`] 只认这张表。
 pub const ACTION_SWITCHES: &[ActionSwitch] = &[
     ActionSwitch {
         name: "--help",
@@ -2320,70 +1478,54 @@ pub const ACTION_SWITCHES: &[ActionSwitch] = &[
         grant: |options| options.export_midi = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ T-FIX-2005996：与 `--export-midi` 同族（写一份文件、跑完就退出）。
     ActionSwitch {
         name: "--export-musicxml",
         present: |options| options.export_musicxml.is_some(),
         grant: |options| options.export_musicxml = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ `--export-song-overview`：与 `--export-midi` 同族（写一份文件、跑完就退出）。
-    // 它**自己**就把进程推离 GUI 路径 —— 这正是它的价值（无显示器也能算总览）。
     ActionSwitch {
         name: SONG_OVERVIEW_SWITCH,
         present: |options| options.export_song_overview.is_some(),
         grant: |options| options.export_song_overview = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ `--export-song-overview-html`：与 `--export-song-overview` 同族（写一份文件、跑完就退出）。
     ActionSwitch {
         name: SONG_OVERVIEW_HTML_SWITCH,
         present: |options| options.export_song_overview_html.is_some(),
         grant: |options| options.export_song_overview_html = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ `--apply-ops`：与 `--export-song-overview` 同族（无窗口、跑完就退出）。
-    // 它**自己**就把进程推离 GUI 路径 —— 这正是它的价值（无显示器也能批量改工程）。
     ActionSwitch {
         name: APPLY_OPS_SWITCH,
         present: |options| options.apply_ops.is_some(),
         grant: |options| options.apply_ops = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ `--export-stems`：与 `--export-wav` 同族（写一堆文件、跑完就退出）。
-    // 它**自己**就把进程推离 GUI 路径 —— 这正是它的价值（无显示器也能取分轨）。
     ActionSwitch {
         name: EXPORT_STEMS_SWITCH,
         present: |options| options.export_stems.is_some(),
         grant: |options| options.export_stems = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ `--edit-samples`：与 `--export-song-overview` 同族（批量编辑、跑完就退出）。
-    // 它**自己**就把进程推离 GUI 路径 —— 采样库编辑不需要窗口。
     ActionSwitch {
         name: SAMPLE_EDIT_SWITCH,
         present: |options| options.edit_samples.is_some(),
         grant: |options| options.edit_samples = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ `--slice-audio`：与 `--export-song-overview` 同族（写一组文件、跑完就退出）。
-    // 它**自己**就把进程推离 GUI 路径 —— 这正是它的价值（无显示器也能批量切）。
     ActionSwitch {
         name: SLICE_AUDIO_SWITCH,
         present: |options| options.slice_audio.is_some(),
         grant: |options| options.slice_audio = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ `--export-lyrics`：与 `--export-midi` 同族（写一份文件、跑完就退出）。
-    // 它**自己**就把进程推离 GUI 路径 —— 这正是它的价值（无显示器也能导出 LRC）。
     ActionSwitch {
         name: LYRICS_SWITCH,
         present: |options| options.export_lyrics.is_some(),
         grant: |options| options.export_lyrics = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // `--export-wav` 与 `--export-midi` **同族**（`--help` 的 `--export-wav` 一条逐字
-    // 写着"与 --export-midi 同族"）：它当然自己就能把进程推离 GUI 路径。
     ActionSwitch {
         name: "--export-wav",
         present: |options| options.export_wav.is_some(),
@@ -2408,10 +1550,6 @@ pub const ACTION_SWITCHES: &[ActionSwitch] = &[
         grant: |options| options.save_as = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // 下面这些（`--record-wav` / `--sfz` / `--midi-in*`）的动作与守卫都住在
-    // [`run_batch`] 里（`--midi-in*` 的"必须与 `--midi-in` 一起给"四条守卫见
-    // `run_batch` 的组合性检查块）⇒ 它们单独给时**必须**走到 `run_batch`，
-    // 否则那些守卫在 GUI 路径上根本不存在。
     ActionSwitch {
         name: "--record-wav",
         present: |options| options.record_wav.is_some(),
@@ -2424,8 +1562,6 @@ pub const ACTION_SWITCHES: &[ActionSwitch] = &[
         grant: |options| options.sfz = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
-    // ⭐ 任务单 `#210`：装乐器是**编辑**（不是只读装载）⇒ 自己就把进程推离 GUI 路径。
-    // ⭐ 任务单 `#331`：可重复 ⇒ 判据是"至少一份"（⛔ `is_some` 已不成立）。
     ActionSwitch {
         name: "--track-sampler",
         present: |options| !options.track_sampler.is_empty(),
@@ -2462,16 +1598,12 @@ pub const ACTION_SWITCHES: &[ActionSwitch] = &[
         grant: |options| options.ui_mcp_http = true,
         path: SwitchPath::Batch,
     },
-    // ⭐ **点名**的例外（`SwitchPath::WindowlessOnly`）：给出它们**自己**不选路径，
-    // 但动作只在无窗口路径上执行。这条口径已经在 `--help` 与既有判据里。
     ActionSwitch {
         name: "--import-midi",
         present: |options| options.import_midi.is_some(),
         grant: |options| options.import_midi = Some(PathBuf::from("probe")),
         path: SwitchPath::WindowlessOnly,
     },
-    // ⭐ T-FIX-2005996：与 `--import-midi` 同档（`WindowlessOnly`）：给出它自己不选路径，
-    // 但动作只在无窗口路径上执行。
     ActionSwitch {
         name: "--import-musicxml",
         present: |options| options.import_musicxml.is_some(),
@@ -2488,29 +1620,12 @@ pub const ACTION_SWITCHES: &[ActionSwitch] = &[
 
 impl Options {
     /// 动作开关的唯一直表（见 [`ACTION_SWITCHES`] / [`ActionSwitch`]）。
-    ///
-    /// [`Self::batch()`] 与判据都遍历它；⛔ 不要再手抄第二份会漂移的清单。
     #[must_use]
     pub const fn action_switches() -> &'static [ActionSwitch] {
         ACTION_SWITCHES
     }
 
     /// 是否是**无窗口**路径（不创建 OS 窗口、不进事件循环）。
-    ///
-    /// **唯一事实源**是 [`ACTION_SWITCHES`]（见 [`Self::action_switches()`]）：
-    /// 本函数 = "表里有没有一项 `path == Batch` 且**在场**"。
-    /// ⛔ 这里**不再**手抄任何开关名 —— 手抄的那一份曾经漏掉 `--export-wav` /
-    /// `--record-wav` / `--sfz` / `--midi-in` / `--midi-in-render` /
-    /// `--midi-in-write-notes` 六个动作开关（它们的动作与守卫都住在 [`run_batch`] 里，
-    /// 于是"单独给 = 开窗口什么都不做"）。加开关只改那张表。
-    ///
-    /// 两条导入（`--import-midi` / `--import-audio`）在表里被**点名**为
-    /// [`SwitchPath::WindowlessOnly`]：它们**自己**不选路径（这是 `--help` 与既有判据
-    /// 钉住的既存口径），必须由别的批处理开关（如 `--save-as`）带进无窗口路径。
-    ///
-    /// `--headless-idle` **也**在这一档里（它确实不建 OS 窗口），但它是**唯一**
-    /// 会构造 Slint 对象的无窗口开关 ⇒ `main.rs` 必须在 `wants_gui()` 之前先看它，
-    /// 而 [`run_batch`] 见到它会明确报错而不是静默降级（见那里的守卫）。
     #[must_use]
     pub fn batch(&self) -> bool {
         Self::action_switches()
@@ -2519,23 +1634,12 @@ impl Options {
     }
 
     /// 是否要真的开窗口。
-    ///
-    /// 取反而不是另列一张表：两张表迟早会漂移（"哪些开关算无头"必须只有一个事实源）。
     #[must_use]
     pub fn wants_gui(&self) -> bool {
         !self.batch()
     }
 
     /// 启动路由（line/startup-chooser）：开窗口且**没有**给
-    /// `--open` ⇒ 先出启动工程选择器（学 Logic「Choose a
-    /// Project」：不是直接打开工程时先让用户选）；给了
-    /// `--open <path>` ⇒ 直进那个工程，⛔ 不出选择器。
-    ///
-    /// 判定只看 `open` 与路径形态：批处理 / 无头路径在
-    /// `main.rs` 里先于 GUI 分流，永远到不了选择器；本函数对
-    /// 它们一律回 [`StartupRoute::Direct`]（防御性口径，判据
-    /// 钉死）。选择器的后续装配（占位工程、选定后换入）住在
-    /// `main.rs` 的 `run_gui` 与 `host::wire_startup_chooser`。
     #[must_use]
     pub fn startup_route(&self) -> StartupRoute {
         if self.wants_gui() && self.open.is_none() {
@@ -2546,14 +1650,6 @@ impl Options {
     }
 
     /// 是否需要把工程**投影成界面状态**。
-    ///
-    /// `--save-as` **不**需要投影：保存只依赖 `YebanProjectV1`。
-    /// 于是"工程能存下来、但投影成界面会失败"这种情况会**如实保存并只在需要投影的
-    /// 命令上失败**，而不是让保存被一个与它无关的理由（画不出来）挡住。
-    ///
-    /// `--headless-idle` 需要投影：它的见证行里带 `view-counts` 的 `elements=`
-    /// （复用既有的无头内省），而且它**必须**真的建树 —— 一个不投影的"空闲模式"
-    /// 只会量到一个空进程。
     #[must_use]
     pub fn needs_projection(&self) -> bool {
         self.headless
@@ -2564,26 +1660,6 @@ impl Options {
     }
 
     /// ⭐ 任务单 `#331`：把两个可重复开关**配成**一份安装清单（**唯一**配对实现）。
-    ///
-    /// # 规则（顺序即判据，⛔ 没有"猜"也没有"回落"）
-    ///
-    /// | `--track-sampler` | `--sampler-track` | 结果 |
-    /// | ---: | ---: | :--- |
-    /// | 0 | 0 | `Ok(空)` —— 没请求装乐器（⛔ 不是错误） |
-    /// | 0 | ≥1 | `Err`（[`SAMPLER_TRACK_PAIRING_ERROR`]；`#287` 的原文案逐字不变） |
-    /// | 1 | 0 | `Ok([{path, track: None}])` —— **`#287` 的旧口径逐字节不变** |
-    /// | 1 | 1 | `Ok([{path, track: Some(id)}])` |
-    /// | N | 0（N ≥ 2） | `Err`（[`sampler_pairing_count_error`]：多份乐器不给目标轨 ⇒ 全部装同一条轨，只有最后一份生效） |
-    /// | N | M ≠ N | `Err`（[`sampler_pairing_count_error`]） |
-    /// | N | N | `Ok`（位置配对） |
-    ///
-    /// 外加一条**独立**判据：同一份目标轨被指定两次 ⇒ `Err`（后者会静默覆盖前者）。
-    /// 判据只用**规范化后的身份文本**比较（大小写不敏感 ⇒ 先 `to_ascii_uppercase`）——
-    /// ⛔ 这里不查"身份是否存在"（那是 [`resolve_sampler_track`] 的活，应用期才知道
-    /// 工程长什么样）。
-    ///
-    /// # Errors
-    /// 返回**人可读**的逐字原因（调用方负责包成 [`ParseError`] 或 [`CliError::Usage`]）。
     pub fn sampler_installs(&self) -> Result<Vec<SamplerInstall>, String> {
         let samplers = self.track_sampler.len();
         let tracks = self.sampler_track.len();
@@ -2642,150 +1718,60 @@ pub enum ParseError {
     /// 只能给一次的开关给了两次。
     DuplicateOption(&'static str),
     /// T-FIX-2002193：`--export-midi` 与 `--save-as` 指向同一文件。
-    ///
-    /// 导出先于保存跑，若二者同路径，MIDI 字节会被随后的工程保存静默互覆 ——
-    /// 响亮拒绝，⛔ 不静默接受（两种格式不可能共存于一个文件）。
     MidiExportSavePathConflict(PathBuf),
     /// `--project-sample` 的取值不在允许集合里。
     UnknownSample(String),
     /// `--theme` 的取值不在允许集合里。
-    ///
-    /// 与 [`Self::UnknownSample`] 同款：**绝不静默回退到默认主题** —— 那会让
-    /// "我选了 material"与"其实渲染的是 `default`(yeban 调色板)"长得一模一样，而本仓库最忌讳
-    /// 的就是这一类"以为生效了"的假绿。
     UnknownTheme(String),
     /// `--lang` 的取值不在允许集合里。
-    ///
-    /// 与 [`Self::UnknownTheme`] 同款：**绝不静默回退到默认语言** —— 那会让
-    /// "我选了英文"与"其实显示中文"长得一模一样。
     UnknownLanguage(String),
     /// `--texture` 的取值不在允许集合里。与 [`Self::UnknownTheme`] 同款：
-    /// **绝不静默回退** —— 静默回退会让"我选了 physical"与"其实是 flat"
-    /// 长得一模一样。
     UnknownTexture(String),
     /// `--midi-in-seconds` 的取值不是十进制数。
     MidiInSecondsInvalid(String),
     /// `--headless-idle` 没配 `--idle-seconds`。
-    ///
-    /// 为什么是错误而不是"默认空闲 1 秒"：默认值会让"参数没生效"与"空闲 0 秒"长得一样，
-    /// 而 `BASELINE-002` 的判据 ③（空闲期间读数不攀升）正是靠"空闲了多久"来定阈值的。
     IdleSecondsMissing,
     /// `--idle-seconds` 给了，但没有 `--headless-idle`（它只对这一档有意义）。
     IdleSecondsWithoutHeadlessIdle,
     /// `--idle-seconds` 的取值不是 `1..=`[`MAX_IDLE_SECONDS`] 的整数。
     IdleSecondsInvalid(String),
     /// `--headless-idle` 与一个会写盘 / 导出的开关同时给。
-    ///
-    /// 语义上不是"不能做"，而是**不能静默丢掉**：本模式的输出契约只有一条
-    /// （建树 + 空闲 + 读数），如果接受这些组合，`--save-as` / `--export-*` 就会被
-    /// 悄悄忽略 —— 那正是本仓库最忌讳的一类假绿。要保存就先跑一次不带本开关的命令。
     IdleConflict(&'static str),
     /// 给了 `--enable-mcp-http`，但这次构建**没有**编译 `in-process-mcp`
-    /// （`[ROAD-M4-001]` / `[MUST-GATE-009]` 的第一道开关）。
-    ///
-    /// 不静默忽略是本仓库的通则：用户要开一个网络控制面，而二进制里根本没有那段代码 ——
-    /// 那必须是一次**响亮的**用法错误，而不是"以为开了其实没开"。
     McpHttpNotCompiled,
     /// `--enable-mcp-http` 与一个**无窗口**开关同时给。
-    ///
-    /// 控制面要挂在**正在跑的 app 进程**里（形态 A 的定义）；批处理路径跑完就退出，
-    /// 挂上去等于刚一绑好就拆掉。接受这个组合只会让人以为"服务起来了"。
     McpHttpNeedsGui(&'static str),
     /// 给了 `--enable-ui-mcp-http`，但这次构建**没有**编译 [`UI_MCP_HTTP_FEATURE`]。
-    ///
-    /// 与 [`Self::McpHttpNotCompiled`] 逐字同一条纪律（也是同一个红线的第一道开关）：
-    /// 用户要开一个能 `curl` 的 UI 控制面，而二进制里根本没有那段监听代码 ——
-    /// 那必须是一次**响亮的**用法错误，而不是"以为开了其实没开"。
     UiMcpHttpNotCompiled,
     /// `--enable-ui-mcp-http` 与一个它承载不了的开关同时给。
-    ///
-    /// 两类：① 会写盘 / 导出的批处理开关（会被静默丢掉，与 [`Self::IdleConflict`] 同款）；
-    /// ② `--enable-mcp-http`（领域 MCP 要求**正在跑的 GUI 事件循环**，而 UI 控制面的
-    /// 执行面只能装在软件光栅化平台上 —— 两者不在同一个进程形态里；见 `src/ui_mcp_serve.rs`）。
     UiMcpHttpConflict(&'static str),
     /// [PATCH ui-test-mode] 给了 `--ui-test-mode` 却没有给 `--enable-ui-mcp-http`。
-    ///
-    /// 注入是控制面的一条能力，不是进程的一条能力：没有控制面 ⇒ 这个开关无处落地。
-    /// 按本仓纪律（"静默忽略是最坏的一种成功"）判成用法错误，退出码 2。
     UiTestModeNeedsUiMcp,
     /// 给了 `--export-als`，但这次构建**没有**编译 [`ALS_EXPORT_FEATURE`]
-    /// （`[ARCH-FMT-002]` / `[ROAD-M4-007]`）。
-    ///
-    /// 与 [`Self::McpHttpNotCompiled`] 同一条纪律：默认构建里那段导出代码与 `flate2`
-    /// 都**不在依赖图上**，用户要的是一个 `.als` 文件而二进制里根本没有那个出口 ——
-    /// 那必须是一次**点名 feature 的**用法错误，而不是"以为写了其实没写"。
     AlsNotCompiled,
     /// 给了 `--export-logic`，但这次构建**没有**编译 [`LOGIC_EXPORT_FEATURE`]
-    /// （`[ARCH-FMT-002]` / `[ROAD-M4-007]`）。
-    ///
-    /// 与 [`Self::AlsNotCompiled`] 同一条纪律：默认构建里 `yeban-render` 的 `logic` 模块
-    /// 不存在，用户要的是一个 `.logicx` bundle 而二进制里根本没有那个出口 ——
-    /// 那必须是一次**点名 feature 的**用法错误。
     LogicNotCompiled,
     /// 给了 `--export-song-overview`，但这次构建**没有**编译 `in-process-mcp`。
-    ///
-    /// 为什么一个批处理出口也要这道门：它的产物**就是** `get_song_overview` 的 `data`
-    /// （§8.2 的 structs 与取整函数 `rounded` 都住在 `yeban-mcp`），默认构建里那条依赖边
-    /// **不在** ⇒ 不可能产出"与工具逐字节相同"的 JSON。与其在 app 侧手写一份"看起来像"
-    /// 的映射（两份迟早漂移），不如点名 feature（退出码 [`EXIT_USAGE`]）。
     SongOverviewNotCompiled,
     /// 给了 `--overview-score-only`，但没给 `--export-song-overview`。
-    ///
-    /// 它只是那一份产物的**口径修饰**（跳过渲染、只出谱面），单独给没有任何东西可修饰 ——
-    /// 与 `--wav-*` 只修饰 `--export-wav` 同一条纪律：静默忽略 = 用户以为"纯谱面那一份
-    /// 已经写出来了"。
     OverviewScoreOnlyWithoutExport,
     /// 给了 `--apply-ops`，但这次构建**没有**编译 `in-process-mcp`。
-    ///
-    /// 与 [`Self::SongOverviewNotCompiled`] 同一条纪律：执行管线（`parse_ops` /
-    /// `compile` / `UndoPort` 提交）全住在 `yeban-mcp`，默认构建里那条依赖边
-    /// **不在** ⇒ 不可能"与 MCP 执行同一条语义"。与其在 app 侧手写一份"看起来像"
-    /// 的 ops 执行（两份迟早漂移），不如点名 feature（退出码 [`EXIT_USAGE`]）。
     ApplyOpsNotCompiled,
     /// 给了 `--export-stems`，但这次构建**没有**编译 `in-process-mcp`。
-    ///
-    /// 与 [`Self::SongOverviewNotCompiled`] 同一条纪律：渲染与落盘
-    /// （`stems::export` / `stems::write`）全住在 `yeban-mcp`，默认构建里那条依赖边
-    /// **不在** ⇒ 不可能产出"与工具同一份"的分轨。点名 feature（退出码 [`EXIT_USAGE`]）。
     ExportStemsNotCompiled,
     /// `--stems-track-ids` 的取值非法（空清单或含空条目）。
-    ///
-    /// payload 是原始取值。非法 ULID 与不存在的身份不在解析期判 —— 那是后端
-    /// `stems::validate` / `export` 的响亮拒绝（`INVALID_PARAMETER_RANGE` /
-    /// `TRACK_NOT_FOUND`），解析期只判「清单形状」这一层。
     StemsTrackIdsInvalid(String),
     /// 给了 `--stems-track-ids`，但没给 `--export-stems`。
-    ///
-    /// 它只是分轨导出的**选轨修饰**，单独给没有任何东西可修饰 —— 与
-    /// [`Self::OverviewScoreOnlyWithoutExport`] 同一条纪律：静默忽略 = 用户
-    /// 以为「只导了那几条」而其实什么都没导。
     StemsTrackIdsWithoutExport,
     /// 给了 `--dry-run`，但没给 `--apply-ops`。
-    ///
-    /// 它只是那一次编辑的**口径修饰**（模拟、不写盘），单独给没有任何东西可修饰 ——
-    /// 与 `--overview-score-only` 只修饰 `--export-song-overview` 同一条纪律：
-    /// 静默忽略 = 用户以为"已经干跑过那批 ops 了"。
     DryRunWithoutApplyOps,
     /// 给了 `--apply-ops`（真执行），但没给 `--save-as`。
-    ///
-    /// 编辑发生在内存里，不给落点就等于改完即丢 —— 与 `--import-logic` 必须配
-    /// `--save-as` 同一条纪律（⛔ 不猜落点、不原地改 `--open` 的文件）。干跑
-    /// （`--dry-run`）不走这条：它本来就不写盘。
     ApplyOpsNeedsSaveAs,
     /// `--dry-run` 与 `--save-as` 同给。
-    ///
-    /// 干跑不写盘，保存的会是**没改过**的工程 —— 静默的假交付。两个口径互相矛盾，
-    /// 必须在解析时拒绝，⛔ 不猜"用户到底想要哪一个"。
     DryRunWithSaveAs,
     /// `--export-midi` 与 `--save-as` 指向同一个输出（ISS-MX3391V3-E96320）。
-    ///
-    /// 批处理顺序是 **先 MIDI、后保存工程**：同路径时后者会把 `.mid` 换成
-    /// `.yeban` 容器（扩展名还骗人地留在 `.mid`），用户只拿到一份被覆盖的文件。
-    /// 这不是"哪一个优先"的口径问题，而是两个输出必须在**参数校验阶段**就不同。
     ExportMidiSaveAsSamePath,
     /// `--export-musicxml` 与 `--save-as` 指向同一个输出（与
-    /// `ExportMidiSaveAsSamePath` 同一条纪律：批处理先写 MusicXML、后写工程，
-    /// 后者会把 `.musicxml` 换成 `.yeban` 容器）。
     ExportMusicxmlSaveAsSamePath,
     /// WAV and another output in this batch share the same destination.
     ExportWavOutputSamePath {
@@ -2793,81 +1779,30 @@ pub enum ParseError {
         other: &'static str,
     },
     /// 给了 `--inspect-logic`，但这次构建**没有**编译 [`LOGIC_INSPECT_FEATURE`]（`#143`）。
-    ///
-    /// 与 [`Self::LogicNotCompiled`] 同一条纪律：默认构建里 `yeban-render` 的
-    /// `logic_read` 模块不存在，用户要读的是 demo 字节而二进制里根本没有那个读取器 ——
-    /// 那必须是一次**点名 feature 的**用法错误（退出码 [`EXIT_USAGE`]），⛔ 不静默忽略。
     InspectLogicNotCompiled,
     /// `--inspect-logic` 与别的参数组合了（`#143`）。
-    ///
-    /// 它是**独立的只读探针**：不需要工程，也不执行任何其它动作。接受组合只会把
-    /// 被组合的那个开关**静默丢掉**（例如 `--save-as` 什么都没保存却退出 0）——
-    /// 那正是本仓库最忌讳的假绿。payload 是第一个多余的参数。
     InspectLogicConflict(String),
     /// 给了 `--import-logic`，但这次构建**没有**编译 [`IMPORT_LOGIC_FEATURE`]（`#149`）。
-    ///
-    /// 与 [`Self::InspectLogicNotCompiled`] 同一条纪律：默认构建里 `yeban-render` 的
-    /// `logic_read` 与 app 的 [`crate::import_logic`] 都不存在，用户要的是一个 `.yeban`
-    /// 文件而二进制里根本没有那个导入器 —— 那必须是一次**点名 feature 的**用法错误
-    /// （退出码 [`EXIT_USAGE`]），⛔ 不静默忽略。
     ImportLogicNotCompiled,
     /// `--import-logic` 与别的参数组合了（`#149`）。
-    ///
-    /// 它是一条**独立**命令：读一个 demo、写 `--save-as` 指定的容器，不打开当前工程、
-    /// 不导出任何别的东西。接受组合只会把被组合的开关**静默丢掉**。payload 是第一个
-    /// 多余的参数。唯一允许共存的开关是 `--headless`（本命令本来就不建窗口）。
     ImportLogicConflict(String),
     /// `--import-logic` 没配 `--save-as <out.yeban>`（`#149`）。
-    ///
-    /// 导入的产出**只能**是 `--save-as` 那一个路径：不给它就没有"导到哪里"，
-    /// 而"默认写到 demo 旁边"会让一条只读 demo 的命令突然变成写 demo 目录 ——
-    /// 本仓库不猜落点（与 [`Self::MigrateGrooveOutputMissing`] 同一条）。
     ImportLogicOutputMissing,
     /// `--migrate-groove` 没配 `--save-as <new.yeban>`（`#146`）。
-    ///
-    /// 迁移器的产出**只能**是 `--save-as` 那一个路径：不给它就没有"迁移到哪里"，
-    /// 而"默认写回旧文件旁"会让一条只读命令突然变成写命令 —— 本仓库不猜落点。
     MigrateGrooveOutputMissing,
     /// `--migrate-groove` 与别的参数组合了（`#146`）。
-    ///
-    /// 它是一条**独立**的批处理命令：读旧文件、写新容器，不打开当前工程、不导出任何
-    /// 别的东西。接受组合只会把被组合的那个开关**静默丢掉**（例如
-    /// `--migrate-groove a.groove --save-as b.yeban --export-midi x.mid` 里 `.mid`
-    /// 根本不会写）。payload 是第一个多余的参数。
     MigrateGrooveConflict(String),
     /// `--migrate-groove` 的输入与 `--save-as` 输出是同一个路径（`#146`）。
-    ///
-    /// 旧文件是**只读**输入：原地改写会在迁移失败时同时失去旧工程与新工程。
-    /// 因此这在解析阶段就是用法错误，⛔ 不等到写盘时才判。
     MigrateGrooveSamePath,
     /// ⭐ 任务单 `#211`：`--probe-instruments` 与别的参数组合了。
-    ///
-    /// 它是一条**独立**的只读读数：不打开工程、不进 GUI、不写任何文件。接受组合只会把
-    /// 被组合的开关**静默丢掉**（例如 `--probe-instruments --save-as x` 里 `x` 根本不会写）
-    /// —— 那正是本仓库最忌讳的假绿。payload 是第一个多余的参数。
     ProbeInstrumentsConflict(String),
     /// `--wav-bit-depth` 的取值不是 `16` / `24` / `32f`。
-    ///
-    /// ⛔ 不接受 `32`：本仓只有 32-bit **浮点**一种 32 位容器，而 `32` 这个写法在
-    /// "32 位整数"与"32 位浮点"之间是**歧义**的 —— 猜一个就是发明语义。
     WavBitDepthInvalid(String),
     /// `--wav-sample-rate` 的取值不在规范枚举 `{44100,48000,88200,96000,192000}` 里
-    /// （`[MODEL-AST-002]`）。
-    ///
-    /// ⛔ 不静默接受任意 Hz：`yeban-model` 的采样率是**枚举**（工程的唯一权威来源），
-    /// 放行一个枚举外的速率会产生"工程写不回这一份配置"的产物。
     WavSampleRateInvalid(String),
     /// `--edit-samples` 没配 `--sample-edit-out <dir>`。
-    ///
-    /// 编辑的产出**只能**是 `--sample-edit-out` 那个目录：不给它就没有"编到哪里"，
-    /// 而"默认写到输入旁边"会让一条批量命令突然写输入目录 —— 本仓库不猜落点。
     SampleEditOutMissing,
     /// `--edit-samples` 的修饰开关（`--sample-edit-out` / `--sample-edit-rms` /
-    /// `--sample-edit-layers` / `--sample-edit-no-tune` / `--sample-edit-report-only`）
-    /// 单独给（没有 `--edit-samples`）。payload 是那个开关名。
-    ///
-    /// 与 [`Self::OverviewScoreOnlyWithoutExport`] 同一条纪律：修饰开关单独给 =
-    /// 用法错误，⛔ 不静默忽略。
     SampleEditModifierWithoutEdit(String),
     /// `--sample-edit-rms` 的取值不是 −60..=0 内的有限 dBFS 数。
     SampleEditRmsInvalid(String),
@@ -2876,53 +1811,26 @@ pub enum ParseError {
     /// `--wav-seconds` 的取值不是**正的有限**十进制秒数。
     WavSecondsInvalid(String),
     /// `--wav-frames` 的取值不是**正的**十进制整数帧数。
-    ///
-    /// ⛔ 不接受 `0`：零帧是**空产物**，按用法错误拒绝比写一个只有头的 WAV 更诚实。
     WavFramesInvalid(String),
     /// `--render-threads` 的取值不是**正的**十进制整数线程数（审评 2026-10-31，P1-1）。
-    ///
-    /// ⛔ 不接受 `0`：零线程没有语义；⛔ 不静默钳制到 1（那会把用法错误藏成默认行为）。
     RenderThreadsInvalid(String),
     /// `--loudness-target` 的取值不是 `[-70, 0]` 内的有限 LUFS 数。
-    ///
-    /// ⛔ 不静默钳制到范围里（那会把用法错误藏成默认行为）；⛔ 不接受 `NaN` / `inf`。
     LoudnessTargetInvalid(String),
     /// `--true-peak-ceiling` 的取值不是 ≤ 0 的有限 dBTP 数。
-    ///
-    /// ⛔ 不接受正数（上限高于满量程没有语义）；⛔ 不接受 `NaN` / `inf`。
     TruePeakCeilingInvalid(String),
     /// `--mastering-clipper` 的取值非法（未知子键 / 非数值 / 范围外 / 重复子键）。
-    ///
-    /// payload 是原取值加逐字原因（点名子键）。⛔ 不静默钳制、不忽略未知子键
-    /// （与 MCP `masteringClipper` 同口径：同名、同取值、同校验）。
     MasteringClipperInvalid(String),
     /// `--wav-frames` 与 `--wav-seconds` 同时给了。
-    ///
-    /// 一个给**精确帧数**、一个给**秒数换算**，同时给必然有一个被静默丢掉 ——
-    /// 本仓不接受这种组合（⛔ 不靠"谁优先"发明语义）。
     WavFramesConflict,
     /// `--slice-*` 修饰开关的取值非法（变形规格串 / 根音 / 切点 / 间隔 / 底线）。
-    ///
-    /// payload 是开关名与原因（`SliceTransform::parse` 的原因原样带出）。
     SliceValueInvalid(&'static str, String),
     /// `--slice-out` 或任一 `--slice-*` 修饰开关单独给了（没有 `--slice-audio`）。
-    ///
-    /// payload 是那个开关名。
     SliceOptionWithoutAudio(&'static str),
     /// `--slice-audio` 给了但没给 `--slice-out`（输出目录必填）。
     SliceOutMissing,
     /// ⭐ 任务单 `#287`：`--sampler-track` 单独给（没配 `--track-sampler`）。
-    ///
-    /// 它只是 `--track-sampler` 的**目标选择器**，没有主语时什么也不选。⛔ 不接受
-    /// "独立给"：`--sampler-track` 自己不选无窗口路径 ⇒ 静默进 GUI 路径、彻底
-    /// 什么也不做（本仓最忌讳的假绿）。文本见 [`SAMPLER_TRACK_PAIRING_ERROR`]。
     SamplerTrackWithoutTrackSampler,
     /// ⭐ 任务单 `#331`：`--track-sampler` 与 `--sampler-track` 的**条数对不上**，
-    /// 或者同一个目标轨被指定了两次（承载逐字原因，见
-    /// [`Options::sampler_installs`]）。
-    ///
-    /// ⛔ 不静默丢多余的那几份：两份乐器装到同一条轨 ⇒ 后者覆盖前者 ⇒ 前一份
-    /// "看起来装上了、其实不生效"，本仓对这种形态一律响亮拒绝。
     SamplerInstallMismatch(String),
 }
 
@@ -3231,7 +2139,6 @@ impl fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 /// macOS 文件关联入口：裸 `.yeban` 路径（双击工程文件时由 LaunchServices 传入）
-/// 折叠成 `--open`。只认已存在的工程文件；未知开关与非工程裸参数仍由 parse 报错。
 fn is_launchable_project_path(raw: &str) -> bool {
     !raw.starts_with('-')
         && raw.to_ascii_lowercase().ends_with(".yeban")
@@ -3239,10 +2146,6 @@ fn is_launchable_project_path(raw: &str) -> bool {
 }
 
 /// 把路径变成绝对、消掉 `.` / `..` 的**词法**形式（不解析符号链接）。
-///
-/// 输出目标通常还不存在，不能只靠 `canonicalize`；这一步保证
-/// `out.mid`、`./out.mid`、`/abs/./out.mid` 这类同一目标的常见写法在参数
-/// 校验阶段就相等。
 fn absolute_lexical(path: &Path) -> PathBuf {
     let joined = if path.is_absolute() {
         path.to_path_buf()
@@ -3255,17 +2158,13 @@ fn absolute_lexical(path: &Path) -> PathBuf {
     for component in joined.components() {
         match component {
             Component::CurDir => {}
-            Component::ParentDir => {
-                // 只消掉上一个**真实目录名**；`..` 本身不能再被消成上一层。
-                // 已经在根上时 `..` 仍是根；相对路径的 `..` 保留。
-                match normalized.components().next_back() {
-                    Some(Component::Normal(name)) if name != std::ffi::OsStr::new("..") => {
-                        normalized.pop();
-                    }
-                    _ if normalized.has_root() => {}
-                    _ => normalized.push(".."),
+            Component::ParentDir => match normalized.components().next_back() {
+                Some(Component::Normal(name)) if name != std::ffi::OsStr::new("..") => {
+                    normalized.pop();
                 }
-            }
+                _ if normalized.has_root() => {}
+                _ => normalized.push(".."),
+            },
             Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
                 normalized.push(component.as_os_str());
             }
@@ -3275,7 +2174,6 @@ fn absolute_lexical(path: &Path) -> PathBuf {
 }
 
 /// 输出路径的**已存在部分**的真实身份：优先 `canonicalize(path)`；
-/// 目标还没写出来时，退而 `canonicalize(parent) + file_name`。
 fn canonical_output_target(path: &Path) -> Option<PathBuf> {
     if let Ok(canonical) = std::fs::canonicalize(path) {
         return Some(canonical);
@@ -3306,24 +2204,6 @@ fn same_output_target(left: &Path, right: &Path) -> bool {
 }
 
 /// 解析 argv（**不含** `argv[0]`）。
-///
-/// 规则（每条都有判据）：
-/// - `--help` / `-h` 与 `--version` / `-V` **短路**：只要出现就立刻返回，其余参数
-///   （含未知参数）不再检查 —— 与 GNU 惯例一致，也是"帮助永远打得开"的前提；
-/// - 带取值的开关同时支持 `--opt value` 与 `--opt=value` 两种写法；
-///   `--opt --other` 会被判为**缺取值**（而不是把 `--other` 当成路径 —— 那是会静默
-///   把工程写到奇怪地方的一类 bug）；
-/// - 位置参数（不以 `-` 开头）与未知开关一律 [`ParseError::UnknownArgument`]；
-///   唯一例外：以 `.yeban` 结尾且文件存在的裸位置参数（Finder 双击工程文件时
-///   LaunchServices 的传参形态）折算为 `--open`，其余仍照此报错；
-/// - `--open` / `--save-as` / `--export-elements` 各只能给一次（重复 = 目标不明确）；
-/// - `--project-sample` 重复给以最后一个为准（沿用旧行为）；
-/// - `--headless-idle` 与 `--idle-seconds` 必须**成对**，且不得与会写盘 / 导出的开关
-///   同给（那会把后者静默丢掉，见 [`ParseError::IdleConflict`]）。
-///
-/// # Errors
-///
-/// 见 [`ParseError`]（退出码一律 [`EXIT_USAGE`]）。
 pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     if args
         .iter()
@@ -3368,8 +2248,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.print_shortcuts = true;
                 cursor += 1;
             }
-            // `--debug` / `--log-file`（T-FIX-70）：修饰开关，不选路径 ——
-            // 与 `--lang` 同族。生效定案在 `main`（与已存菜单开关合并）。
             "--debug" => {
                 reject_inline("--debug", inline)?;
                 options.debug = true;
@@ -3379,8 +2257,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 let value = take_value("--log-file", inline, args, &mut cursor)?;
                 set_once(&mut options.log_file, "--log-file", PathBuf::from(value))?;
             }
-            // `--print-theme`: 只读自述命令 (与 `--print-shortcuts` 同族)。
-            // 它是**无窗口**路径: 不构造控件树, 只把"请求的主题 vs 编进来的风格"打出来。
             PRINT_THEME_SWITCH => {
                 reject_inline(PRINT_THEME_SWITCH, inline)?;
                 options.print_theme = true;
@@ -3438,14 +2314,10 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             "--track-sampler" => {
                 let value = take_value("--track-sampler", inline, args, &mut cursor)?;
-                // ⭐ 任务单 `#331`：**可重复**（一次装多份乐器，按出现位置与
-                //    `--sampler-track` 配对）⇒ 不再是 `set_once`。⚠ 重复本身不是错误：
-                //    条数／重复目标轨的判据在 [`Options::sampler_installs`]（一处实现）。
                 options.track_sampler.push(PathBuf::from(value));
             }
             "--sampler-track" => {
                 let value = take_value("--sampler-track", inline, args, &mut cursor)?;
-                // ⭐ 任务单 `#331`：与 `--track-sampler` 同款**可重复**（位置配对）。
                 options.sampler_track.push(value);
             }
             "--midi-in" => {
@@ -3548,8 +2420,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                     PathBuf::from(value),
                 )?;
             }
-            // `--overview-score-only`：**修饰**开关（只改 `--export-song-overview` 的产物口径，
-            // ⛔ 自己不选路径 ⇒ 与 `--wav-*` 同档，不进 `ACTION_SWITCHES`）。
             "--overview-score-only" => {
                 if inline.is_some() {
                     return Err(ParseError::UnexpectedValue("--overview-score-only"));
@@ -3572,9 +2442,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                     PathBuf::from(value),
                 )?;
             }
-            // `--stems-track-ids`：**修饰**开关（只改 `--export-stems` 的选轨，
-            // ⛔ 自己不选路径 ⇒ 与 `--slice-cuts` 同档，不进 `ACTION_SWITCHES`）。
-            // 清单形状在解析期判：空清单 / 空条目（`,,`、首尾逗号）⇒ 用法错误。
             "--stems-track-ids" => {
                 let value = take_value(STEMS_TRACK_IDS_SWITCH, inline, args, &mut cursor)?;
                 if options.export_stems_track_ids.is_some() {
@@ -3593,8 +2460,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 }
                 options.export_stems_track_ids = Some(ids);
             }
-            // `--dry-run`：**修饰**开关（只改 `--apply-ops` 的口径：模拟、不写盘，
-            // ⛔ 自己不选路径 ⇒ 与 `--overview-score-only` 同档，不进 `ACTION_SWITCHES`）。
             "--dry-run" => {
                 if inline.is_some() {
                     return Err(ParseError::UnexpectedValue("--dry-run"));
@@ -3605,11 +2470,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.dry_run = true;
                 cursor += 1;
             }
-            // `--edit-samples`：采样库编辑的批处理出口（缺口报告 C-1）。
-            // 它**自己**选路径 ⇒ 进 `ACTION_SWITCHES`（见上）；修饰开关
-            // （`--sample-edit-out` / `--sample-edit-rms` / `--sample-edit-layers` /
-            // `--sample-edit-no-tune` / `--sample-edit-report-only`）只改它的产物口径，
-            // ⛔ 自己不选路径 ⇒ 不进 `ACTION_SWITCHES`。
             "--edit-samples" => {
                 let value = take_value("--edit-samples", inline, args, &mut cursor)?;
                 set_once(
@@ -3633,8 +2493,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                     .ok()
                     .filter(|db| db.is_finite() && (-60.0..=0.0).contains(db))
                     .ok_or_else(|| ParseError::SampleEditRmsInvalid(value.clone()))?;
-                // `set_once` 只接 `PathBuf`（见其定义）：f32 的重复检查手写同一条
-                // 三行（与 `set_once` / `set_once_string` 同款）。
                 if options.sample_edit_rms_dbfs.is_some() {
                     return Err(ParseError::DuplicateOption("--sample-edit-rms"));
                 }
@@ -3642,8 +2500,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             "--sample-edit-layers" => {
                 let value = take_value("--sample-edit-layers", inline, args, &mut cursor)?;
-                // 取值域在解析期就钉死（与 `LayerSet::parse` 的域一致）：
-                // ⛔ 不放行拼写错误的层名（那会产出"以为合了 mf 层、实际没合"的产物）。
                 if crate::sample_editor::LayerSet::parse(&value).is_err() {
                     return Err(ParseError::SampleEditLayersInvalid(value));
                 }
@@ -3673,8 +2529,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.sample_edit_report_only = true;
                 cursor += 1;
             }
-            // `--slice-audio`：音频切片的批处理出口（与 `--export-song-overview` 同族，
-            // 写一组文件、跑完就退出）。
             "--slice-audio" => {
                 let value = take_value("--slice-audio", inline, args, &mut cursor)?;
                 set_once(
@@ -3687,8 +2541,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 let value = take_value("--slice-out", inline, args, &mut cursor)?;
                 set_once(&mut options.slice_out, "--slice-out", PathBuf::from(value))?;
             }
-            // `--slice-transform`：**修饰**开关（只改 `--slice-audio` 的产物口径，
-            // ⛔ 自己不选路径 ⇒ 与 `--overview-score-only` 同档，不进 `ACTION_SWITCHES`）。
             "--slice-transform" => {
                 let value = take_value("--slice-transform", inline, args, &mut cursor)?;
                 if options.slice_transform.is_some() {
@@ -3765,13 +2617,8 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 }
                 options.slice_threshold_db = Some(db);
             }
-            // `--wav-*`：只改 `--export-wav` 的产物形状，⛔ 不选路径
-            // （与 `--midi-in-seconds` / `--idle-seconds` 同档的**修饰**开关，
-            //  因此 ⛔ 不进 `ACTION_SWITCHES`）。
             "--wav-bit-depth" => {
                 let value = take_value("--wav-bit-depth", inline, args, &mut cursor)?;
-                // 唯一解析处（与 GUI 共用）：⛔ `32` 不静默当成 `32f` —— 那是
-                // "32 位整数 vs 浮点"的歧义，猜一个就是发明语义。
                 let depth = parse_wav_bit_depth_token(&value)
                     .ok_or_else(|| ParseError::WavBitDepthInvalid(value.clone()))?;
                 if options.wav_bit_depth.is_some() {
@@ -3781,8 +2628,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             "--wav-sample-rate" => {
                 let value = take_value("--wav-sample-rate", inline, args, &mut cursor)?;
-                // 取值域 = `yeban-model` 的采样率**枚举**（[MODEL-AST-002]）：
-                // ⛔ 不放行枚举外的 Hz（那会产出工程侧写不回的配置）。
                 let rate = value
                     .parse::<u32>()
                     .ok()
@@ -3826,7 +2671,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.wav_frames = Some(frames);
             }
             "--render-threads" => {
-                // ⭐ 审评 2026-10-31（P1-1）：与 `--wav-frames` 同款解析（正整数；0 拒绝）。
                 let value = take_value("--render-threads", inline, args, &mut cursor)?;
                 let threads = value
                     .parse::<usize>()
@@ -3840,10 +2684,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.wav_threads = Some(threads);
             }
             "--loudness-target" => {
-                // 与 `--wav-seconds` 同款解析（先取值、再校验、重复给 ⇒ 明确报错）。
-                // 取值范围与 MCP `render_master.targetLufs` 的 `TARGET_LUFS_RANGE`
-                //（`[-70, 0]`）同口径；`NaN` / `inf` 是 `f32::parse` 能认的字面值，
-                // 必须由 `is_finite` 再拦一次。
                 let value = take_value(LOUDNESS_TARGET_SWITCH, inline, args, &mut cursor)?;
                 let target = value
                     .parse::<f32>()
@@ -3857,8 +2697,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.loudness_target = Some(target);
             }
             "--true-peak-ceiling" => {
-                // 与 `--loudness-target` 同款解析；取值必须 ≤ 0 dBTP（上限高于满量程
-                // 没有语义），下限不限（严格的上限是合法请求）。
                 let value = take_value(TRUE_PEAK_CEILING_SWITCH, inline, args, &mut cursor)?;
                 let ceiling = value
                     .parse::<f32>()
@@ -3872,8 +2710,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.true_peak_ceiling = Some(ceiling);
             }
             "--mastering-clipper" => {
-                // 与 MCP `masteringClipper` 完全同口径的子键解析（见
-                // `parse_mastering_clipper`）：未知子键/范围外一律响亮拒绝。
                 let value = take_value(MASTERING_CLIPPER_SWITCH, inline, args, &mut cursor)?;
                 let params = parse_mastering_clipper(&value)?;
                 if options.mastering_clipper.is_some() {
@@ -3882,8 +2718,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 options.mastering_clipper = Some(params);
             }
             "--limiter" => {
-                // 布尔修饰开关：⛔ 不吃值（与 `--wav-*` 同档，只改 `--export-wav`
-                // 的产物形状）。重复给 ⇒ 明确报错，⛔ 不静默。
                 if options.wav_limiter {
                     return Err(ParseError::DuplicateOption("--limiter"));
                 }
@@ -3913,7 +2747,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             "--idle-seconds" => {
                 let value = take_value("--idle-seconds", inline, args, &mut cursor)?;
-                // 重复给以最后一个为准（与 `--project-sample` 同款）。
                 options.idle_seconds = Some(parse_idle_seconds(&value)?);
             }
             "--enable-mcp-http" => {
@@ -3940,11 +2773,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                     other => return Err(ParseError::UnknownSample(other.to_owned())),
                 };
             }
-            // `--theme`: 重复给以最后一个为准（与 `--project-sample` 同款）。
-            // 未知取值 ⇒ **点名**用法错误, 绝不静默回退（那会把"选了 material"变成
-            // "其实渲染的是 `default` 的 yeban 调色板"而用户看不出来）。
-            // 别名也在这里解析（`Theme::from_name` 同时认规范名与 [`Theme::aliases`]），
-            // 因此 `--theme yeban` 与 `--theme default` 落在**同一个**枚举值上。
             THEME_SWITCH => {
                 let value = take_value(THEME_SWITCH, inline, args, &mut cursor)?;
                 options.theme = Theme::from_name(&value)
@@ -3957,16 +2785,11 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                     .ok_or_else(|| ParseError::UnknownLanguage(value.clone()))?;
                 options.lang_given = true;
             }
-            // `--texture`: 与 `--theme` 同款（重复给以最后一个为准; 未知取值
-            // ⇒ 点名用法错误, ⛔ 不静默回退到 flat)。
             TEXTURE_SWITCH => {
                 let value = take_value(TEXTURE_SWITCH, inline, args, &mut cursor)?;
                 options.texture = Texture::from_name(&value)
                     .ok_or_else(|| ParseError::UnknownTexture(value.clone()))?;
             }
-            // macOS 文件关联：Finder 双击 .yeban 时 LaunchServices 以**裸路径**启动。
-            // 只接受"以 .yeban 结尾且文件确实存在"的裸参数并折算为 --open；
-            // 未知开关与非工程裸参数仍报 UnknownArgument（不静默放行）。
             other if is_launchable_project_path(other) => {
                 if options.open.is_some() {
                     return Err(ParseError::UnexpectedValue("--open"));
@@ -3977,12 +2800,8 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             other => return Err(ParseError::UnknownArgument(other.to_owned())),
         }
     }
-    // 成对性与组合性在这里**一次**判完（解析循环里判会让"后给的开关覆盖前者"这类
-    // 顺序问题变成第二个事实源）。
     match (options.headless_idle, options.idle_seconds) {
         (true, None) => return Err(ParseError::IdleSecondsMissing),
-        // `--enable-ui-mcp-http` 是**另一档**同样"真的建树"的无窗口形态，
-        // 它也吃 `--idle-seconds`（给了就服务到点自动停机）。
         (false, Some(_)) if !options.ui_mcp_http => {
             return Err(ParseError::IdleSecondsWithoutHeadlessIdle);
         }
@@ -4019,18 +2838,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
         }
     }
-    // ⚠ 本块必须排在 `--enable-mcp-http` 那块**之前**：`--enable-ui-mcp-http` 在默认构建里
-    // 是一次"点名 feature 的用法错误"。排在后面的话，`--enable-ui-mcp-http --enable-mcp-http`
-    // 会被领域那块以 `McpHttpNotCompiled` 拒掉 —— 而在"只编了 in-process-mcp"的构建里
-    // 领域那块会**通过**（它不认 UI 开关），于是这个开关就被**静默忽略**了。
-    // 顺序在这里是契约：先判"这个开关在这个构建里存不存在"，再判"能不能与别的开关组合"。
-    // `--enable-ui-mcp-http` 的两条前置（与 `--enable-mcp-http` 同款，逐条理由见
-    // `src/ui_mcp_serve.rs` 的模块文档）：
-    //   ① 编译期那道开关（非默认 feature `ui-mcp-http`）；
-    //   ② 组合面 —— 会写盘 / 导出的开关会被**静默丢掉**，而 `--enable-mcp-http`
-    //      与它不在同一个进程形态里（领域 MCP 要 GUI 事件循环，UI 控制面要软件平台）。
-    // [PATCH ui-test-mode] `--ui-test-mode` 只是 `--enable-ui-mcp-http` 的修饰符：
-    // 单给等于"要求了注入但没有任何控制面能接收它"，那是一次用法错误，不是静默无效。
     if options.ui_test_mode && !options.ui_mcp_http {
         return Err(ParseError::UiTestModeNeedsUiMcp);
     }
@@ -4070,9 +2877,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
         }
     }
-    // `--enable-mcp-http` 的两条前置（`[ROAD-M4-001]`）：编译期那道开关，以及"只能在
-    // GUI 路径上开"。两条都是**用法错误**而不是静默忽略 —— 前者让人以为网络控制面开了，
-    // 后者让人以为服务在跑（批处理路径跑完就退出）。
     if options.enable_mcp_http {
         if !cfg!(feature = "in-process-mcp") {
             return Err(ParseError::McpHttpNotCompiled);
@@ -4109,75 +2913,46 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
         }
     }
-    // `--export-als` 的**编译期**那道开关（`[ARCH-FMT-002]` / `[ROAD-M4-007]`）：
-    // 默认构建里 `yeban-render` 的 `als` 模块与可选的 `flate2` 都不在依赖图上，
-    // 因此这个开关必须是一次**点名 feature** 的用法错误 —— 与 `--enable-mcp-http`
-    // 同款，绝不静默忽略（静默忽略只会让人以为 `.als` 写了）。
     if options.export_als.is_some() && !cfg!(feature = "experimental-als-export") {
         return Err(ParseError::AlsNotCompiled);
     }
-    // `--export-logic` 的**编译期**那道开关（同族）：默认构建里 `yeban-render` 的 `logic`
-    // 模块不存在，因此同样必须是一次**点名 feature** 的用法错误。
     if options.export_logic.is_some() && !cfg!(feature = "experimental-logic-export") {
         return Err(ParseError::LogicNotCompiled);
     }
-    // ⭐ `--export-song-overview` 与 `--export-song-overview-html` 的编译期那道开关
-    // （同族，但理由不同）：它要的不是"某段可选代码"，而是 `yeban-mcp` 的那
-    // **一套 §8.2 structs 与取整函数** —— 产物必须与 `tools/call get_song_overview`
-    // 逐字节相同，手抄一份"看起来像"的映射就是第二个真相源。因此默认构建给任一开关
-    // = 点名 feature 的用法错误。
     if (options.export_song_overview.is_some() || options.export_song_overview_html.is_some())
         && !cfg!(feature = "in-process-mcp")
     {
         return Err(ParseError::SongOverviewNotCompiled);
     }
-    // `--overview-score-only` 只修饰 `--export-song-overview` 与
-    // `--export-song-overview-html`（与 `--wav-*` 只修饰 `--export-wav` 同一条纪律）：
-    // 单独给 = 用法错误，⛔ 不静默忽略。
     if options.overview_score_only
         && options.export_song_overview.is_none()
         && options.export_song_overview_html.is_none()
     {
         return Err(ParseError::OverviewScoreOnlyWithoutExport);
     }
-    // ⭐ `--apply-ops` / `--export-stems` 的编译期那道开关（与 `--export-song-overview` 同族）：
-    // 执行管线与分轨后端全住在 `yeban-mcp`，默认构建里那条依赖边不在 ⇒
-    // 点名 feature 的用法错误（顺序在配对检查之前：开关在本次构建里根本不存在时，
-    // "它该配什么"是无意义的问题）。
     if options.apply_ops.is_some() && !cfg!(feature = "in-process-mcp") {
         return Err(ParseError::ApplyOpsNotCompiled);
     }
     if options.export_stems.is_some() && !cfg!(feature = "in-process-mcp") {
         return Err(ParseError::ExportStemsNotCompiled);
     }
-    // `--stems-track-ids` 只修饰 `--export-stems`（与 `--overview-score-only`
-    // 只修饰总览导出同一条纪律）：单独给 = 用法错误，⛔ 不静默忽略。
     if options.export_stems_track_ids.is_some() && options.export_stems.is_none() {
         return Err(ParseError::StemsTrackIdsWithoutExport);
     }
-    // `--dry-run` 只修饰 `--apply-ops`（与 `--overview-score-only` 只修饰
-    // `--export-song-overview` 同一条纪律）：单独给 = 用法错误，⛔ 不静默忽略。
     if options.dry_run && options.apply_ops.is_none() {
         return Err(ParseError::DryRunWithoutApplyOps);
     }
-    // `--apply-ops`（真执行）必须配 `--save-as`（与 `--import-logic` 同一条纪律）：
-    // 编辑发生在内存里，不给落点就等于改完即丢。干跑不写盘，不走这条。
     if options.apply_ops.is_some() && !options.dry_run && options.save_as.is_none() {
         return Err(ParseError::ApplyOpsNeedsSaveAs);
     }
-    // `--dry-run` 与 `--save-as` 同给：保存的会是**没改过**的工程 —— 静默的假交付。
     if options.dry_run && options.save_as.is_some() {
         return Err(ParseError::DryRunWithSaveAs);
     }
-    // `--export-midi` 与 `--save-as` 指向同一输出：批处理先写 MIDI、后写工程，
-    // 后写者会把 `.mid` 覆盖成 `.yeban` 容器（扩展名还留在 `.mid`）。两个输出
-    // 必须在**参数校验阶段**就不同，⛔ 不等到落盘后才发现（ISS-MX3391V3-E96320）。
     if let (Some(midi), Some(save_as)) = (&options.export_midi, &options.save_as)
         && same_output_target(midi, save_as)
     {
         return Err(ParseError::ExportMidiSaveAsSamePath);
     }
-    // T-FIX-2005996：`--export-musicxml` 与 `--save-as` 同路径 ⇒ 同一条纪律（ISS-MX3391V3-E96320）。
     if let (Some(musicxml), Some(save_as)) = (&options.export_musicxml, &options.save_as)
         && same_output_target(musicxml, save_as)
     {
@@ -4196,8 +2971,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
         }
     }
-    // `--edit-samples` 的配对检查（与 `--overview-score-only` 同一条纪律）：
-    // 输出目录必须给；修饰开关单独给 = 用法错误，⛔ 不静默忽略。
     if options.edit_samples.is_some() && options.sample_edit_out.is_none() {
         return Err(ParseError::SampleEditOutMissing);
     }
@@ -4228,9 +3001,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             ));
         }
     }
-    // `--slice-audio` 的配对纪律（与 `--overview-score-only` 同一条）：
-    // 修饰开关与 `--slice-out` 单独给 = 用法错误，⛔ 不静默忽略；`--slice-audio`
-    // 给了但没给 `--slice-out`（输出目录必填）同样是用法错误。
     if options.slice_audio.is_none() {
         for (given, name) in [
             (options.slice_out.is_some(), "--slice-out"),
@@ -4247,16 +3017,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     } else if options.slice_out.is_none() {
         return Err(ParseError::SliceOutMissing);
     }
-    // ⭐ 任务单 `#287`：`--sampler-track` 只是 `--track-sampler` 的**目标选择器**。
-    // 单独给 ⇒ 用法错误。这道检查放在**解析期**（而不是 `run_batch` 里）：后者只在
-    // 无窗口路径上跑，而 `--sampler-track` 自己不选路径 —— 放在那里会让"单独给"
-    // 悄悄进 GUI 路径、什么也不做（本仓最忌讳的假绿）。`run_batch` 仍留第二道守卫
-    // （`Options` 的字段是公开的，判据可以直接构造组合）。
-    //
-    // ⭐ 任务单 `#331`：两个开关都可重复 ⇒ 这里改判**配对结果**（唯一实现
-    // [`Options::sampler_installs`]）：它同时覆盖"单独给选择器"（`#287` 原文案逐字不变）、
-    // "条数对不上"、"同一目标轨指定两次"三种情形。`ParseError::SamplerTrackWithoutTrackSampler`
-    // 仍是"单独给"那一档的**专用**变体（文案与退出码都不变）；另外两种走通用用法错误。
     match options.sampler_installs() {
         Ok(_) => {}
         Err(reason) if reason == SAMPLER_TRACK_PAIRING_ERROR => {
@@ -4268,16 +3028,6 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
 }
 
 /// 解析**独立**的 `--inspect-logic <dir>`（`#143`）。
-///
-/// 返回：
-/// - `None`：argv 里没有这个开关（照常走 [`parse`]）；
-/// - `Some(Err(_))`：开关在但用法不对 / 本次构建没有编译它；
-/// - `Some(Ok(dir))`：可以执行只读探针。
-///
-/// 为什么独立于 [`Options`]：探针不需要工程，也不执行任何其它动作。它**只接受**
-/// 这一个开关（连同它的取值）—— 与别的参数组合 = 用法错误，⛔ 不静默丢掉它们
-/// （否则 `--inspect-logic ... --save-as x` 会"成功"却什么都没保存）。
-/// `--help` / `--version` 是短路命令：出现时返回 `None`，让 [`parse`] 按既有契约先打印。
 #[must_use]
 pub fn parse_inspect_logic(args: &[String]) -> Option<Result<PathBuf, ParseError>> {
     if args
@@ -4335,16 +3085,6 @@ pub fn parse_inspect_logic(args: &[String]) -> Option<Result<PathBuf, ParseError
 }
 
 /// 解析**独立**的 `--import-logic <demo> --save-as <out.yeban>`（`#149` / 刀 2）。
-///
-/// 返回：
-/// - `None`：argv 里没有这个开关（照常走 [`parse`]）；
-/// - `Some(Err(_))`：开关在但用法不对 / 本次构建没有编译它；
-/// - `Some(Ok((input, output)))`：可以执行真导入。
-///
-/// 为什么独立于 [`Options`]：导入器不需要当前工程，也不该与任何其它动作组合 ——
-/// 组合只会把另一个开关**静默丢掉**。唯一允许共存的开关是 `--headless`
-/// （它描述"不建窗口"，而本命令本来就不建窗口；接受它不是忽略，而是它的语义已经成立）。
-/// 与 `--migrate-groove` 同一形状：输入只读、输出只写 `--save-as`。
 #[must_use]
 pub fn parse_import_logic(args: &[String]) -> Option<Result<(PathBuf, PathBuf), ParseError>> {
     if args
@@ -4433,15 +3173,6 @@ pub fn parse_import_logic(args: &[String]) -> Option<Result<(PathBuf, PathBuf), 
 }
 
 /// 解析**独立**的 `--migrate-groove <old.groove> --save-as <new.yeban>`（`#146`）。
-///
-/// 返回：
-/// - `None`：argv 里没有这个开关（照常走 [`parse`]）；
-/// - `Some(Err(_))`：开关在但用法不对；
-/// - `Some(Ok((input, output)))`：可以执行迁移。
-///
-/// 为什么独立于 [`Options`]：迁移器不需要当前工程，也不该与任何其它动作组合 ——
-/// 组合只会把另一个开关**静默丢掉**。唯一允许共存的开关是 `--headless`
-/// （它描述"不建窗口"，而本命令本来就不建窗口；接受它不是忽略，而是它的语义已经成立）。
 #[must_use]
 pub fn parse_migrate_groove(args: &[String]) -> Option<Result<(PathBuf, PathBuf), ParseError>> {
     if args
@@ -4532,15 +3263,6 @@ pub fn parse_migrate_groove(args: &[String]) -> Option<Result<(PathBuf, PathBuf)
 }
 
 /// 解析**独立**的 `--probe-instruments`（⭐ 任务单 `#211`）。
-///
-/// 返回：
-/// - `None`：argv 里没有这个开关（照常走 [`parse`]）；
-/// - `Some(Err(_))`：开关在但与别的参数组合了（⛔ 不静默丢掉别的开关）；
-/// - `Some(Ok(()))`：可以执行只读探针。
-///
-/// 为什么独立于 [`Options`]：探针不需要工程、不建窗口、不写文件，也不该与任何动作组合
-/// —— 与 `--inspect-logic` / `--migrate-groove` 同一条纪律。
-/// `--help` / `--version` 是短路命令：出现时返回 `None`，让 [`parse`] 按既有契约先打印。
 #[must_use]
 pub fn parse_probe_instruments(args: &[String]) -> Option<Result<(), ParseError>> {
     if args
@@ -4559,7 +3281,6 @@ pub fn parse_probe_instruments(args: &[String]) -> Option<Result<(), ParseError>
                 .map(|_| (index, true))
         }
     })?;
-    // 这个开关**不接受取值**：`--probe-instruments=1` 是用法错误。
     if inline {
         return Some(Err(ParseError::UnexpectedValue(PROBE_INSTRUMENTS_SWITCH)));
     }
@@ -4576,9 +3297,6 @@ pub fn parse_probe_instruments(args: &[String]) -> Option<Result<(), ParseError>
 }
 
 /// `--idle-seconds` 的取值：`1..=`[`MAX_IDLE_SECONDS`] 的**整数**秒。
-///
-/// 明确拒绝小数（`1.5`）：空闲时长的判据是"两次读数是否相等"，秒级整数足够，
-/// 而多一种数值形态就多一处"看起来生效其实被截断"的余地。
 fn parse_idle_seconds(value: &str) -> Result<u32, ParseError> {
     let seconds: u32 = value
         .parse()
@@ -4623,15 +3341,6 @@ fn set_once_seconds(
 }
 
 /// 解析 `--mastering-clipper` 的取值：逗号分隔的 `子键=数值` 对。
-///
-/// 子键与 MCP `render_master.masteringClipper` **完全同口径**（MCP 侧解析在
-/// `yeban-mcp` 的 `domain/render.rs::parse_mastering_clipper`）：
-/// `driveDb`（0..=24）/ `ceilingDb`（-6..=0）/ `kneeDb`（0..=6）/ `mix`（0..=1）/
-/// `oversample`（只准 1/2/4/8）。缺省的子键取 [`ClipperParams::DEFAULT`]
-/// （与 MCP 只给部分子键时的缺省**同一份**）。
-///
-/// ⛔ 不静默：未知子键、非数值、范围外、同一子键给两次、空段，一律
-/// [`ParseError::MasteringClipperInvalid`] 并点名子键/原因 —— 不钳制、不忽略。
 fn parse_mastering_clipper(value: &str) -> Result<ClipperParams, ParseError> {
     let invalid =
         |reason: String| ParseError::MasteringClipperInvalid(format!("{value}（{reason}）"));
@@ -4726,8 +3435,6 @@ fn take_value(
     }
     let value = some_or_return!(args.get(*cursor + 1), Err(ParseError::MissingValue(name)));
     if value.starts_with("--") {
-        // 下一步会把它当成另一个开关处理 —— 如果这里接受它, `--open --headless`
-        // 就会把 `--headless` 当成路径, 从而**静默**丢掉无头语义。
         return Err(ParseError::MissingValue(name));
     }
     *cursor += 2;
@@ -4746,10 +3453,6 @@ fn set_once(
     *slot = Some(value);
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// 当前工程
-// ---------------------------------------------------------------------------
 
 /// 启动路由（line/startup-chooser，见 [`Options::startup_route`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4776,15 +3479,6 @@ pub enum ProjectSource {
 
 impl ProjectSource {
     /// 第一行报告：文件形态给 `opened: …`，样本形态给 `project-source: …`。
-    ///
-    /// `format=` 只有一个取值（[`DOCUMENT_FORMAT`]）：容器是唯一工程格式，报告里
-    /// 不再有"我按哪种格式读的"这种歧义。
-    ///
-    /// 样本那一行**必须**明写"未读任何文件"：`--save-as` 不带 `--open` 时，
-    /// 用户最容易误以为"它保存的是某个默认工程文件"。
-    ///
-    /// "哪种内置工程"的措辞由 [`Sample::origin_label`] 给（`empty` = 0 轨空工程，
-    /// 不是演示工程）。
     #[must_use]
     pub fn report_line(&self) -> String {
         match self {
@@ -4818,12 +3512,6 @@ impl ProjectSource {
     }
 
     /// 界面上的"保存"该写回哪个文件（`ROAD-M4-008` 选项 (a) 的保存 UI 入口）。
-    ///
-    /// **为什么样本形态是 `None` 而不是猜一个文件名**：`--project-sample` / 不带 `--open`
-    /// 的会话**没有磁盘对应物**（[`Self::report_line`] 已经如实写了"未读任何文件"）。
-    /// 那时"保存"唯一诚实的行为是报"未配置保存路径"，而不是在用户的当前目录里凭空造出
-    /// 一个 `untitled.yeban` —— 那是"界面上多了一个文件"这种查不出的现象。
-    /// 想把样本落盘的路径今天就存在：`--save-as <path>`（本函数不改变那条路）。
     #[must_use]
     pub fn save_target(&self) -> Option<PathBuf> {
         match self {
@@ -4844,12 +3532,6 @@ pub struct Loaded {
 
 impl Loaded {
     /// ⭐ **相对 SFZ 路径的工程目录根**（任务单 `#168`）：`--open` 那个文件的父目录。
-    ///
-    /// 工程不是从文件打开的（`--project-sample` / 不带 `--open`）⇒ `None` ⇒ 解析从
-    /// **仓库根**开始，再到 cwd（`#164`／`#165` 的旧口径）。
-    ///
-    /// ⚠ ⛔ 这不是"工程里的一个字段"：模型只存路径字符串，目录是**读文件这一侧**的知识
-    /// （工程必须可迁移，⛔ 不把绝对路径写进工程）。
     #[must_use]
     pub fn project_dir(&self) -> Option<PathBuf> {
         match &self.source {
@@ -4859,11 +3541,6 @@ impl Loaded {
     }
 
     /// 撤销会话的**来源标签**（进 `history.dag` 的提交出处，也是那句"谁的 `history.dag`
-    /// 无法恢复"里的那个名字）。
-    ///
-    /// 放在这里而不是各装配点自己 `match`：生产 GUI（`src/main.rs`）与 UI 控制面
-    /// （`src/ui_mcp_serve.rs`）必须给同一份配方同一个标签，否则两条装配出来的会话
-    /// 在工程里留下两种来源写法。
     #[must_use]
     pub fn undo_source(&self) -> String {
         match &self.source {
@@ -4889,10 +3566,6 @@ pub enum CliError {
         source: BridgeError,
     },
     /// 界面路径失败：无法创建窗口 / 事件循环异常。
-    ///
-    /// 为什么要有**独立**一档而不是复用 [`Self::Projection`]：这两件事的失败原因完全不同
-    /// （"工程画不出来" vs "这个环境没有显示器"），把后者塞进前者会打印一条**假的**原因
-    /// —— 那正是本模块最忌讳的失败模式。
     Ui {
         /// 精确原因（原样带着 Slint 的错误文本）。
         detail: String,
@@ -4905,13 +3578,6 @@ pub enum CliError {
         source: SaveError,
     },
     /// `--save-as` **已提交**但目录项未确认持久化（T-FIX-324）。
-    ///
-    /// 与 [`Self::Save`] 的本质区别：`rename` 已经成功，目标文件**已经是新字节**，
-    /// 旧文件已经不存在 —— 只差"目录项刷下去"这一层确认。所以这一档：
-    /// stdout 仍照常打批处理行（含 `saved:` 行与 `committed=true durability=warning`
-    /// 警告行，见 [`Self::lines`]），退出码非零（[`EXIT_SAVE`]）；
-    /// ⛔ 不与真正未写盘的"保存失败"共用一句文案（[`finish`] 会把本变体的行
-    /// 照常上 stdout 而不是只往 stderr 丢一行）。
     SaveCommittedNotDurable {
         /// 目标路径。
         path: PathBuf,
@@ -4921,15 +3587,8 @@ pub enum CliError {
         detail: String,
     },
     /// 任一**导出**已提交但目录项未确认持久化（T-FIX-691）。
-    ///
-    /// 与 [`Self::SaveCommittedNotDurable`] 同一口径，差别只在"这是一次导出"：
-    /// stdout 仍照常打全部批处理行（含各导出的回执行与 `committed=true durability=warning`
-    /// 警告行），退出码非零（[`EXIT_EXPORT`]）；⛔ 不与真正未写盘的导出失败共用一句
-    /// "导出失败"。`detail` 是第一条警告的文案，其余警告都在 `lines` 里（`--save-as`
-    /// 自己的警告会先行以 [`Self::SaveCommittedNotDurable`] 返回，到这里的只剩导出的警告）。
     ExportCommittedNotDurable {
         /// 第一条带警告的导出的目标路径（`.mid` / `.als` / `.logicx` 目录 /
-        /// 元素清单 / 切片目录 / 分轨目录）。
         path: PathBuf,
         /// 要上 stdout 的全部行（已算好的批处理行 + 各导出的回执行 + 警告行）。
         lines: Vec<String>,
@@ -4949,7 +3608,6 @@ pub enum CliError {
         source: crate::midi_in::MidiInError,
     },
     /// `--midi-in-write-notes` / `--midi-in-render` 失败（没有音符 / 没有目标音轨 /
-    /// 提交被拒 / 引擎重建失败 / WAV 写出失败）。
     MidiNotes {
         /// `midi_notes` 层的原样裁决。
         source: crate::midi_notes::MidiNoteError,
@@ -4971,13 +3629,6 @@ pub enum CliError {
         source: crate::sfz_load::SfzLoadError,
     },
     /// ⭐ 任务单 `#210`：`--track-sampler` 失败（没有展示轨 / 路径不是 UTF-8 /
-    /// 样本字节缺失 / 提交被拒）。
-    ///
-    /// ⭐ 任务单 `#287`：`--sampler-track` 的目标轨解析失败也走这一档（身份形状不对 /
-    /// 工程里没有该身份 / 该身份是主总线），`reason` 逐字带可用身份清单。
-    ///
-    /// `reason` **逐字**来自 [`crate::bridge::instrument_install_ops_on`] 的拒绝原因
-    /// （或 [`resolve_sampler_track`] 的裁决，或提交层的裁决）—— ⛔ 不换成一句通用错误。
     TrackSampler {
         /// 调用方给的 SFZ 路径。
         path: PathBuf,
@@ -5027,11 +3678,6 @@ pub enum CliError {
         source: crate::export_wav::WavExportError,
     },
     /// `--export-song-overview` 失败（采样器读不到 / 渲染失败 / 落盘失败）。
-    ///
-    /// 为什么带一个 `code` 字段而不是只有人话：provider 的失败里有**几类完全不同**的
-    /// 原因（`RENDER_FAILED` 里还分 `samplerUnreadable` / `renderFailed`，以及 `IO_ERROR`
-    /// 的落盘失败），脚本与 CI 要能分辨。`code` 来自 provider 的 `Fault`
-    /// （或落盘层的 `IO_ERROR`），⛔ 不是从文案里正则抠出来的。
     SongOverviewExport {
         /// 目标路径。
         path: PathBuf,
@@ -5041,24 +3687,15 @@ pub enum CliError {
         reason: String,
     },
     /// `--edit-samples` 失败（输入读不到 / 没有可用采样 / 写入失败 / SFZ 解析失败）。
-    ///
-    /// 为什么带一个 `code` 字段而不是只有人话：与
-    /// [`Self::SongOverviewExport`] 同一条理由 —— 脚本与 CI 要能分辨
-    /// "输入不存在"与"落盘失败"，⛔ 不是从文案里正则抠出来的。
     SampleEdit {
         /// 输入路径（目录或 `.sfz` 文件）。
         path: PathBuf,
         /// 稳定错误码（`INPUT_UNREADABLE` / `NO_SAMPLES` / `OUTPUT_FAILED` /
-        /// `SFZ_PARSE_FAILED`）。
         code: &'static str,
         /// 人话原因（逐字带出去）。
         reason: String,
     },
     /// `--slice-audio` 失败（输入不是音频 / 超门 / 切点非法 / 变形失败 / 落盘失败）。
-    ///
-    /// 为什么带一个 `code` 字段：`AudioSlicerError` 的变体是稳定的失败类
-    /// （`NOT_A_FILE` / `TOO_LARGE` / `DECODE` / `EMPTY` / `INVALID_CUT` /
-    /// `BASE_KEY_OVERFLOW` / `TRANSFORM` / `IO_ERROR`），脚本据此分辨。
     SliceAudio {
         /// 输入路径。
         path: PathBuf,
@@ -5089,9 +3726,6 @@ pub enum CliError {
         source: LogicExportError,
     },
     /// `--inspect-logic` 失败（读目录 / 读 demo / 解析 demo，`#143`）。
-    ///
-    /// 只读探针的失败只有一种语义：**读不动或读不懂**。目录不存在是 **skip**
-    /// （由 `run_inspect_logic` 正常返回一行"无 demo、跳过"），⛔ 不走这一档。
     InspectLogic {
         /// 被扫的 demo 目录。
         path: PathBuf,
@@ -5099,35 +3733,16 @@ pub enum CliError {
         source: String,
     },
     /// `--export-als` 被送进了**没有**编译 `experimental-als-export` 的 [`run_batch`]。
-    ///
-    /// 防假绿的第二道（第一道在 `parse()`）：那段导出代码在默认构建里根本不存在，
-    /// 静默跳过只会让人以为 `.als` 写了。`Options` 的字段是公开的，判据可以直接
-    /// 构造这个组合，因此这一档必须存在。
     AlsNotCompiled,
     /// `--export-logic` 被送进了**没有**编译 `experimental-logic-export` 的 [`run_batch`]。
-    ///
-    /// 与 [`Self::AlsNotCompiled`] 同款的第二道防假绿。
     LogicNotCompiled,
     /// `--export-song-overview` 被送进了**没有**编译 `in-process-mcp` 的 [`run_batch`]。
-    ///
-    /// 与 [`Self::AlsNotCompiled`] 同款的第二道防假绿（第一道在 `parse()`）：
-    /// 那段产物需要 `yeban-mcp` 的 §8.2 structs，默认构建里那条依赖边不存在。
     SongOverviewNotCompiled,
     /// `--apply-ops` 被送进了**没有**编译 `in-process-mcp` 的 [`run_batch`]。
-    ///
-    /// 与 [`Self::SongOverviewNotCompiled`] 同款的第二道防假绿（第一道在 `parse()`）：
-    /// 那段执行管线需要 `yeban-mcp` 的 `parse_ops` / `compile` / `UndoPort` 提交，
-    /// 默认构建里那条依赖边不存在。
     ApplyOpsNotCompiled,
     /// `--export-stems` 被送进了**没有**编译 `in-process-mcp` 的 [`run_batch`]。
-    ///
-    /// 与 [`Self::SongOverviewNotCompiled`] 同款的第二道防假绿：那段分轨后端需要
-    /// `yeban-mcp` 的 `stems::export` / `stems::write`，默认构建里那条依赖边不存在。
     ExportStemsNotCompiled,
     /// `--apply-ops` 失败（读文件 / 解析 / 编译 / 提交被拒）。
-    ///
-    /// 它是一次**编辑**（像 `--import-midi`，不像导出）：退出码是 [`EXIT_OPEN`]。
-    /// `code` 来自领域的 `Fault`（或读文件层的 `IO_ERROR`），⛔ 不是从文案里正则抠出来的。
     ApplyOps {
         /// ops 文件路径。
         path: PathBuf,
@@ -5137,10 +3752,6 @@ pub enum CliError {
         reason: String,
     },
     /// `--export-stems` 失败（路径不是目录 / 目标已存在 / 渲染失败 / 落盘失败）。
-    ///
-    /// 它是一次**导出**（像 `--export-wav`）：退出码是 [`EXIT_EXPORT`]。
-    /// 落盘失败时 `code` 是 `IO_ERROR`，`reason` 里带 D5 的部分成功回执
-    /// （已完成的分轨 / 失败的轨 / 续跑起点）。
     ExportStems {
         /// 输出目录。
         path: PathBuf,
@@ -5150,24 +3761,10 @@ pub enum CliError {
         reason: String,
     },
     /// `--headless-idle` 被送进了**零 Slint 依赖**的 [`run_batch`]。
-    ///
-    /// 这一档存在的唯一理由是**防假绿**：该开关的语义是"**真的**构造 Slint 控件树"，
-    /// 而 [`run_batch`] 一个 Slint 对象都不构造。若它在这里被静默执行，
-    /// `BASELINE-002` 就会拿到一个"看着成功、其实没建树"的读数 ——
-    /// 那正是本工作线要消灭的那种绿。正确入口是 `crate::headless_idle::run`。
     HeadlessIdleNotBatch,
     /// `--enable-mcp-http` 被送进了 [`run_batch`]（`[ROAD-M4-001]`）。
-    ///
-    /// 同款防假绿：控制面要挂在**正在跑的** GUI 进程里；批处理路径跑完就退出，
-    /// 在它里面挂控制面等于刚一绑好就拆掉。`parse()` 已经拒了这条组合，
-    /// 这里是 `Options` 被直接构造时的第二道。
     McpHttpNotBatch,
     /// `--enable-ui-mcp-http` 被送进了 [`run_batch`]。
-    ///
-    /// 同款防假绿，**而且更硬**：UI 控制面的执行面是"软件平台上的活控件树"
-    /// （`ui/*` 的 `ui/tree` / `ui/screenshot` 都要它），而 [`run_batch`] 一个 Slint
-    /// 对象都不构造。放它过去 ⇒ 服务会绑上，但每条 `ui/*` 都会诚实地失败 ——
-    /// 那不是"服务起来了"，只是"端口开着"。正确入口是 `crate::ui_mcp_serve::run`。
     UiMcpHttpNotBatch,
 }
 
@@ -5195,8 +3792,6 @@ impl CliError {
             | Self::TrackSampler { .. }
             | Self::ApplyOps { .. }
             | Self::MidiIn { .. } => EXIT_OPEN,
-            // ⭐ `--midi-in-*` 的写音符 / 渲染：退出码由 `MidiNoteError` 自己按变体给
-            //（WAV 落盘失败 ⇒ `EXIT_EXPORT`，其余 ⇒ `EXIT_OPEN`）⇒ ⛔ 不在这里再写第二张表。
             Self::MidiNotes { source } => source.exit_code(),
             Self::Usage(_) => EXIT_USAGE,
             Self::Save { .. } | Self::SaveCommittedNotDurable { .. } => EXIT_SAVE,
@@ -5450,40 +4045,17 @@ impl std::error::Error for CliError {
 }
 
 /// 取出当前工程：`--open` 的文件，或 `--project-sample` 选中的内置样本。
-///
-/// 内置样本的 `history.dag` 为**空**（样本本来就没有这一层；
-/// `[MODEL-ISO-001]` 的三层状态里它是第二层）—— 这是如实置空，不是丢失。
-///
-/// ⭐ 资产池**不再**一律置空（任务单 `#142`）：`default` / `filled` 两个样本自带
-/// 运行期合成的音频字节，走 [`Sample::assets`] 进同一份归档；`empty` 没有片段 ⇒
-/// 仍是空池。
-///
-/// ⭐ `#215`：样本分支没有磁盘对应物 ⇒ 这一份工程是**此刻**创建出来的，因此创建时刻
-/// 由 [`load_project_with_clock`] 取**一次**写进 `metadata.created_at_unix_ms`。
-/// `--open` 分支⛔ 一次都不取时钟：文件里的创建时刻是既有事实，打开不改写它。
-///
-/// # Errors
-///
-/// [`CliError::Open`]：读文件失败 / 超过上限 / 不是 `.yeban` 容器 / 容器拒绝。
 pub fn load_project(options: &Options) -> Result<Loaded, CliError> {
     load_project_with_clock(options, yeban_model::project::now_unix_ms)
 }
 
 /// [`load_project`] 的**可注入时钟**形态（判据用）：样本分支把 `clock` 读**恰好一次**，
-/// `--open` 分支一次都不读 —— 两个读数都可以被数出来。
-///
-/// # Errors
-///
-/// 同 [`load_project`]。
 pub fn load_project_with_clock(
     options: &Options,
     clock: impl FnOnce() -> u64,
 ) -> Result<Loaded, CliError> {
     match options.open.as_ref() {
         Some(path) => {
-            // T-FIX-399：CLI `--open` 与生产 GUI 同口径。缺资产的工程在这里就
-            // 返回 `OpenError::MissingAsset`（首个哈希 + track/placement/clip 定位），
-            // 不再先“成功打开”一个时间轴有片段、资产池却缺字节的工程。
             let opened: OpenedProject = open_project_document_file(
                 path,
                 &ProjectOpenOptions {
@@ -5523,17 +4095,9 @@ pub fn load_project_with_clock(
 }
 
 /// 把工程投影成界面状态（**唯一**的投影入口，界面路径与判据共用）。
-///
-/// # Errors
-///
-/// [`CliError::Projection`]：`bridge` 的裁决（越界 tick / 像素溢出 / 零缩放 …）。
 pub fn project_view(project: &YebanProjectV1) -> Result<ViewState, CliError> {
     ViewState::from_project(project).map_err(|source| CliError::Projection { source })
 }
-
-// ---------------------------------------------------------------------------
-// 报告（诚实输出）
-// ---------------------------------------------------------------------------
 
 /// 工程侧的只读事实（**从模型结构直接数出来的**，不经过界面投影）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5559,9 +4123,6 @@ pub struct ProjectCounts {
 }
 
 /// 数出工程侧的只读事实（见 [`ProjectCounts`]）。
-///
-/// 音符去重口径与 `bridge::from_project` 一致（同一音符身份出现在两个片段里只算一次）：
-/// 两份口径不一致的话，报告里的 `midi-notes` 与 `view-counts: notes` 会互相打脸。
 #[must_use]
 pub fn project_counts(loaded: &Loaded) -> ProjectCounts {
     let project = &loaded.archive.project;
@@ -5586,26 +4147,12 @@ pub fn project_counts(loaded: &Loaded) -> ProjectCounts {
 }
 
 /// 当前工程的报告行（第一行说来源，后面两行说事实）。
-///
-/// 格式是 `key=value` 的空格分隔串（稳定、可被脚本与 AI 直接消费）；
-/// **两个**自由文本字段都是**引号包裹**的（最小转义：`\\` `\"` `\n` `\r` `\t`，
-/// 其余控制字符写作 `\u{…}`）：行内的 `title="…"`，以及 ⭐ 与它**并列**的 `author="…"`
-/// （署名此前没有任何展示通路，见 `project_report` 里那段说明）。
 #[must_use]
 pub fn project_report(loaded: &Loaded) -> Vec<String> {
     let counts = project_counts(loaded);
     let project = &loaded.archive.project;
     vec![
         loaded.source.report_line(),
-        // ⭐ `author` 与 `title` **并列**（同一条通路）：署名是自由文本注记，空串是
-        // "未署名"的确定编码（`YebanProjectV1::author` 的 `#[serde(default)]` 文档）。
-        //
-        // ⚠ **为什么落在这里**：`author` 此前**没有任何展示或导出通路**（UI 零命中、
-        // `export_logic` 不写它、`als.rs:482` 逐字写着 "author 不写入本子集"、
-        // `yeban-midi` 零命中）⇒ 用户改了署名**在任何界面、任何导出物里都看不到**，
-        // 而它**可写**（`setAuthor` 已在工具面）⇒ "写进去了但不可见"比"不能写"更误导。
-        // ⭐ 本行是**既有**的报告通路（与 `title` 同一个消费面），⛔ 不新造展示面、
-        // ⛔ 不动像素、⛔ 不需要新控件。
         format!(
             "project: id={} bpm={:.2} ts={}/{} title={} author={}",
             project.id.to_canonical_string(),
@@ -5632,8 +4179,6 @@ pub fn project_report(loaded: &Loaded) -> Vec<String> {
 }
 
 /// `--debug` 时的装载逐项明细（[`project_report`] 的细节档位，T-FIX-70）：
-/// 工程音频配置一行 + 逐轨一行（身份/名/类型/音量/声相/静默独奏/采样器）。
-/// 只在调试开启时组装与输出；关闭时报告与旧版逐字一致（调用点把关）。
 #[must_use]
 pub fn project_debug_report(loaded: &Loaded) -> Vec<String> {
     let project = &loaded.archive.project;
@@ -5664,9 +4209,6 @@ pub fn project_debug_report(loaded: &Loaded) -> Vec<String> {
 }
 
 /// 界面投影侧的读数（`view-counts:` 一行）。
-///
-/// 这一行的意义：证明"工程**真的**能被投影成界面状态"（而不是只被反序列化过）。
-/// 元素数 / 动态区域数来自 [`ElementRegistry`] —— 与 `--dump-elements` 打的是同一份注册表。
 #[must_use]
 pub fn view_report(view: &ViewState) -> Vec<String> {
     let registry = ElementRegistry::from_view(view);
@@ -5685,18 +4227,6 @@ pub fn view_report(view: &ViewState) -> Vec<String> {
 }
 
 /// `--headless-idle` 的**见证读数**（由 Slint 侧测出，格式留在这里 —— 与其它报告行同源）。
-///
-/// 为什么要有这个结构：`BASELINE-002` 的判据不能只是"进程跑完了"。它必须能回答
-/// "**真的**建了控件树吗、建的是哪个尺寸的窗口、有没有真的光栅化出像素"。
-/// 这里的每个字段都是**当场量出来的**事实：
-///
-/// - `windows_created`：平台 `create_window_adapter` 被调用了几次（由平台自己数，
-///   不是猜的）。0 ⇒ Slint 根本没要窗口，也就没有控件树；
-/// - `rendered` + `lines` + `non_black_pixels`：逐行光栅化的结果。**像素是伪造不了的**：
-///   只有真的存在一棵被布局过的控件树，`SoftwareRenderer` 才吐得出非零行数与非黑像素；
-/// - `elements`：复用 [`view_report`] 的**同一份**注册表读数（`--headless` 也有这一行），
-///   因此这个"元素数"在同一命令的两个模式之间**可比**；
-/// - `width` / `height`：窗口物理尺寸，来自 `DemoScene` 的视口（与 GUI / Tier-1 端口同源）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IdleWitness {
     /// 平台被要求创建窗口适配器的次数（应当恰好 1）。
@@ -5719,8 +4249,6 @@ pub struct IdleWitness {
 
 impl IdleWitness {
     /// 是否是**非平凡**的见证：窗口恰好一个、尺寸非零、真的光栅化出非黑像素。
-    ///
-    /// 这条方法就是"防空转"的机械判据 —— 真二进制判据与 CI 都问它，而不是各自写一套阈值。
     #[must_use]
     pub fn is_non_trivial(&self) -> bool {
         self.windows_created == 1
@@ -5761,9 +4289,6 @@ pub fn idle_witness_line(witness: &IdleWitness) -> String {
 }
 
 /// `--headless-idle` 的空闲读数（`headless-idle-idle:` 一行）。
-///
-/// `elapsed-ms` 是**实测**墙钟时间（不是 `seconds × 1000`）—— 判据 ③ 要比较"空闲 N 秒"
-/// 与"空闲 M 秒"两档，若把请求值原样回显，这一行就只是把输入抄了一遍，什么也没证明。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IdleReport {
     /// 请求的空闲秒数。
@@ -5805,24 +4330,10 @@ pub fn quoted(text: &str) -> String {
     out
 }
 
-// ---------------------------------------------------------------------------
-// 快捷键表（`--print-shortcuts`）
-// ---------------------------------------------------------------------------
-
 /// 快捷键表里"这一行还没有可作用的实现"的标记。
-///
-/// 它出现在 [`shortcut_lines`] 的**规范写法**一列。存在的理由只有一条：表里写着某个键,
-/// 用户就会去按; 而 `host::apply_action` 对没有落地的动作返回 `false`（`reject`）。
-/// 没有这个标记, 表就是一份**假承诺** —— 用户按了没反应, 只能自己猜是键坏了还是功能没做。
 pub const UNIMPLEMENTED_MARKER: &str = "(未实现)";
 
 /// T-FIX-983：缩放键位的**唯一写法来源**。三处（Help 快捷键表、编排区缩放胶囊
-/// 无障碍标签、状态栏提示）逐字复用这几把键；裸 `=` / `-` 与 `Cmd/Ctrl+` 组合
-/// 都在 `input.rs` 里解析为 `ZoomIn` / `ZoomOut`（`Shift+Z` = `ZoomToFit`），
-/// 故两档都必须写出来，不能再只写 `Cmd/Ctrl+=` 让裸键用户以为按了没用。
-///
-/// 用 `Cmd/Ctrl+`（而非只写 `Ctrl+`）是为了让
-/// [`shortcut_label_for_platform`] 按平台折叠成 `Cmd+` / `Ctrl+`。
 pub const ZOOM_IN_KEYS: &str = "= / Cmd/Ctrl+=";
 /// 缩小键（与 [`ZOOM_IN_KEYS`] 同口径）。
 pub const ZOOM_OUT_KEYS: &str = "- / Cmd/Ctrl+-";
@@ -5830,13 +4341,6 @@ pub const ZOOM_OUT_KEYS: &str = "- / Cmd/Ctrl+-";
 pub const ZOOM_FIT_KEYS: &str = "Shift+Z";
 
 /// 快捷键表的一行：规范写法 + 领域动作 + 物理键 + 修饰位 + **本版本是否已有落地**。
-///
-/// `implemented` 是**写下来的主张**, 不是从这里推出来的事实：本模块是**零 Slint 依赖**
-/// 的命令行面（见 `cli.rs` 的模块文档）, 不能引用 `crate::host`（那个模块依赖 Slint,
-/// 引用它会把 Slint 拉进命令行的零依赖探针）。主张与事实的对账住在
-/// `tests/cli_contract.rs` 的 `shortcut_table_status_matches_the_resolution_and_host_pipeline`：
-/// 它把 `implemented` 与 [`InputContext::resolve`] 的解析结果、`host::action_has_implementation`
-/// （宿主自己的陈述）逐行比对 —— 任一侧分叉即变红。
 pub struct ShortcutRow {
     /// 规范 §7.1 表格里的写法（**不含** [`UNIMPLEMENTED_MARKER`]）。
     pub label: &'static str,
@@ -5851,10 +4355,6 @@ pub struct ShortcutRow {
 }
 
 /// 规范 §7.1 的核心快捷键表, 用于 `--print-shortcuts`。
-///
-/// 每一项把**规范写法**、**动作**、**键位**与**落地状态**放在一起。这张表的**意义**是
-/// 让策略表的判定结果可被人与 CI 直接阅读 —— 尤其是 `[UI-A11Y-002]` 的 IME 分支,
-/// 以及"规范点名了、本版本还没做"的那一列（见 [`UNIMPLEMENTED_MARKER`]）。
 const SHORTCUTS: [ShortcutRow; 86] = [
     ShortcutRow {
         label: "Space → 播放/暂停",
@@ -5877,9 +4377,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // ⭐ ADR-0074 R1：这 5 个键自 R1 起由解析表**唯一执行**（界面层不再重复），
-    // 此前只靠 --print-shortcuts 的「界面直达键」段列出、主表缺行 ⇒ 收敛后补进
-    // 主表，用户照表能看到（标签与底部页签权威名一致）。
     ShortcutRow {
         label: "Cmd/Ctrl+T → 在播放头处切分选中的片段",
         action: Action::SplitAtPlayhead,
@@ -5922,7 +4419,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // 补全：这些解析表能触发但主表此前缺行（用户照 --print-shortcuts 学不全）。
     ShortcutRow {
         label: "Enter → 回到起点",
         action: Action::GoToBeginning,
@@ -5930,11 +4426,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // ⭐ **Escape**（T-FIX-2003219）：解析器第 6 步的裸 `Escape` 本就解析成
-    // `Cancel`，但主表一直没登记 —— 此前用户只能从 `app.slint` 的 `key-pressed`
-    // 臂（先关浮层）反推它存在。补上这一行后：`--print-shortcuts` 与
-    // `help-shortcuts` 的覆盖判据（`tests/shortcut_coverage.rs`）开始把
-    // `Escape` 纳入 \"解析器说出的每一个动作都有表上的一行\"。
     ShortcutRow {
         label: "Escape → 取消",
         action: Action::Cancel,
@@ -5949,9 +4440,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_shift(),
         implemented: true,
     },
-    // T-FIX-2005011：裸 `Cmd/Ctrl+A` = 卷帘全选（`input.rs` 第 3 步已实现，
-    // 此前只靠解析、主表缺行 ⇒ 用户照表学不到）。`Shift` / `Alt` 两格分别是
-    // 自动化与 AI 抽屉，本格不覆盖它们；修饰用 `ctrl()` 与同族两行同口径。
     ShortcutRow {
         label: "Cmd/Ctrl+A → 全选当前卷帘作用域里的音符",
         action: Action::SelectAllNotes,
@@ -6001,10 +4489,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // ⭐ **Alt+1 / Alt+2**（T-FIX-2003219）：解析器第 4 步（`input.rs`）早已把
-    // `Alt+1` → `ShowView(Session)`、`Alt+2` → `ShowView(Arrangement)`，但主表
-    // 只登记了裸 `F5 / F6` 这一组 —— 用 Alt 切视图的用户在速查里找不到自己的
-    // 键位。补上这两行后，F5 / Alt+1 与 F6 / Alt+2 各自成对。
     ShortcutRow {
         label: "Alt+1 → Session 视图",
         action: Action::ShowView(View::Session),
@@ -6019,8 +4503,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::alt(),
         implemented: true,
     },
-    // T-FIX-1481：轨道头的纯键盘入口。F2 与右键菜单共用同一个内联编辑态；
-    // Shift+F10 是 Windows 标准上下文菜单键，菜单条目复用既有 track-context 表。
     ShortcutRow {
         label: "F2 → 重命名当前轨道",
         action: Action::BeginTrackRename,
@@ -6035,13 +4517,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::shift(),
         implemented: true,
     },
-    // ⭐ 控制台标签直达（**界面决定**，⛔ 规范未点名）：`F3`/`F7`/`F8`/`F9` 与上面
-    // `F5`/`F6` 是**同一个键族**（功能键直达某个界面位置），但**分层不同** ——
-    // `F5`/`F6` 是规范 §2.2 点名的「全局无冲突备选」（连合成态都放行），
-    // 这四条走无修饰单键这一档，文本域 / IME 策略仍然优先（`Action::SelectConsoleTab` 文档）。
-    //
-    // `implemented: true` 的主张范围 = "宿主有这条臂、按下会改 `console-tab`"；
-    // 它改的是**视图态**（⛔ 不进撤销栈、⛔ 不进 `.yeban`），与 `ShowView` 同一条口径。
     ShortcutRow {
         label: "F3 → 控制台「设备堆叠」",
         action: Action::SelectConsoleTab { index: 3 },
@@ -6049,8 +4524,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // T-FIX-2005011：`Alt+S` 与 F3 同动作（`input.rs` 第 4 步已实现；
-    // T-FIX-356 债：下层叠放标签提示「设备堆叠 [Alt+S]」，此前主表缺行）。
     ShortcutRow {
         label: "Alt+S → 控制台「设备堆叠」",
         action: Action::SelectConsoleTab { index: 3 },
@@ -6079,9 +4552,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // T-FIX-2005011：`Shift+Tab` 与 F9 同动作（`input.rs` 第 5 步已实现，
-    // Backtab 文本 + Shift 位一路解析到设备机架；T-FIX-356 债：面板文案
-    // 「切换底栏：设备机架」承诺这一键，此前主表缺行）。
     ShortcutRow {
         label: "Shift+Tab → 控制台「设备机架」",
         action: Action::SelectConsoleTab { index: 2 },
@@ -6117,7 +4587,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_shift(),
         implemented: true,
     },
-    // T-FIX-1164 / T-FIX-2002032：工具栏印了 Ctrl+K，键位此前一直没接。
     ShortcutRow {
         label: "Cmd/Ctrl+K → 打开命令面板",
         action: Action::OpenCommandPalette,
@@ -6146,9 +4615,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // ⭐ D-UI-18（**界面决定**，⛔ 规范未点名某个键去聚焦某个控件）：把键盘焦点交给左栏
-    // 搜索框。补的是"`Tab` 在画布上是视图切换 ⇒ 纯键盘用户进不到任何文本框"这一格
-    // （实测登记 `docs/ledger/app-zimmer-ui-notes.md` §31）。
     ShortcutRow {
         label: "Cmd/Ctrl+F → 聚焦左栏搜索框",
         action: Action::FocusSidebarSearch,
@@ -6177,15 +4643,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_alt(),
         implemented: true,
     },
-    // ⭐ 节拍器族（`[ARCH-RT-001]`）：两条**加性**键，⛔ 不动既有键语义。
-    // ⚠ `implemented: true` 是**如实**的：两条都在 `apply_action` 里接了臂。
-    // ⭐ `D-UI-29` 之后两条的**前提相同**：都要**撤销端口**（两者都提交
-    // `Op::SetTransportConfig`，都靠既有的 60 Hz 发布腿换快照发声 ⇒ ⛔ 都不换引擎）。
-    // 端口不在场的那一刻不消费（`live_surface` 的无会话装配正是这一形，判据 ⑨ 钉着）。
-    // （修前 `N` 那一支要的是"引擎上下文"，而那份工程是装配期冻结的 ⇒ 拨一次开关会把
-    // 播放侧退回旧文档；见 `docs/ledger/app-zimmer-ui-notes.md` §50。）
-    // T-FIX-1482 / T-FIX-2002043：`Cmd/Ctrl+N` = 新建空白工程（与文件菜单一致），
-    // 新建 MIDI 轨同族移到 `Cmd/Ctrl+Shift+N`。
     ShortcutRow {
         label: "Cmd/Ctrl+N → 新建空白工程",
         action: Action::NewProject,
@@ -6221,9 +4678,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // T-FIX-2005011：数字键 2–5 与 1 同机（`Tool::from_digit` 已实现，
-    // 判据 `digits_one_to_five_select_the_five_tools` 钉住五格；此前主表只
-    // 有 1 一行 ⇒ 用户照表学不到其余四格）。
     ShortcutRow {
         label: "2 → 铅笔工具",
         action: Action::SelectTool(Tool::Pencil),
@@ -6252,12 +4706,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // `[UI-NOTE-005]` §3.5 项 1–2 的八条方向键绑定（2026-10-13 接线；四个修饰组合 × 两个方向）。
-    //
-    // 为什么进这张表：`--print-shortcuts` 就是**用户可见的键位声明**，而本仓库的规矩是
-    // "表 / 解析 / 宿主逐行对账"（判据 B11b）—— 新键不写进表就等于让 `--print-shortcuts`
-    // 少报一个已经能用的键。用**物理码**行表达（`PhysicalKey::LeftArrow` 等）而不是只标逻辑键，
-    // 是为了让 `InputContext::resolve` 那条入口也在判据里被逐行对账。
     ShortcutRow {
         label: "← → 选区左移一个网格",
         action: Action::NudgeSelection {
@@ -6338,10 +4786,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::shift(),
         implemented: true,
     },
-    // `[UI-NOTE-005]` §3 项 3：`Shift+←/→` = 时值缩短 / 延长一个吸附网格
-    //（有音符选区 ⇒ `Op::SetNoteTiming`；选区为空 ⇒ `Op::SetClipPlacementDuration`，
-    // `D-UI-17`）。⚠ 标签以 `Shift+` 开头 ⇒ 与无修饰 `← / →` 那两条的
-    // `starts_with` 对账不会互相误配。
     ShortcutRow {
         label: "Shift+← → 时值缩短一个网格（选区音符，选区空则选中片段）",
         action: Action::ResizeSelectionDuration { direction: -1 },
@@ -6356,20 +4800,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::shift(),
         implemented: true,
     },
-    // ⭐ **键盘微调选中轨的混音参数**（四条 = 两格 × 两方向）。
-    //
-    // 与上面八条音符微调的区别是**作用域**：那八条动 `selected-ulids`（音符身份集合），
-    // 这四条动 `selected-track-id`（一个轨道身份）的 `volume_db` / `pan`。⚠ **规范没有点名
-    // 这一动作**（`[UI-NOTE-005]` §3.5 四条项只讲音符）⇒ 这是**界面决定**，登记在
-    // `docs/ledger/app-mixer-notes.md` §7 第 10 行。为什么占 `Cmd/Ctrl+Alt+方向` 这一格，
-    // 理由逐条写在 `Action::NudgeMixerChannel` 的文档里（六个已被 §3.5 点名的方向键组合、
-    // 以及被判据如实钉成放行的 `Cmd/Ctrl+←/→`，都不能占 ⇒ 只剩这一格是空的；
-    // ⚠ `Alt+↑/↓` 2026-10-31 起已绑定为**选轨键**，不在这份"放行"清单里了）。
-    //
-    // `implemented: true` 的**主张范围**要说清：它陈述的是"宿主有这条臂、按下会发生什么"，
-    // 不是"这一键在**任何**装配下都会改工程"。没有选中轨时 `apply_action` 返回 `false`
-    // （不消费），这与 `Undo` 在没有撤销端口的装配下返回 `false` 同一条口径 ——
-    // 逐行对账的是"表 / 解析 / 宿主有没有落点"这三面（判据 B11b）。
     ShortcutRow {
         label: "Cmd/Ctrl+Alt+↑ → 选中轨音量 +1.0 dB",
         action: Action::NudgeMixerChannel {
@@ -6410,12 +4840,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_alt(),
         implemented: true,
     },
-    // ⭐ **键盘拨动**选中轨的静音 / 独奏（两条 = 两个开关）。
-    //
-    // 与上面四条的分工是"**连续量 vs 布尔量**"：微调有"一格"，拨动只有"当前值取反"。
-    // 同样**不是**规范点名（登记在 `docs/ledger/app-mixer-notes.md` §7 第 10 行的 ② 那半句）；
-    // 裸 `m` / `s` 此前都落到 `PassThrough`（`Cmd/Ctrl+Alt+M` 是控制台最大化，另一格），
-    // 因此加进表里不动任何既有绑定。逐条理由见 `Action::ToggleTrackMute` 的文档。
     ShortcutRow {
         label: "M → 选中轨静音开/关",
         action: Action::ToggleTrackMute,
@@ -6430,12 +4854,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：标准 DAW 的**剪辑**静音键 `Cmd/Ctrl+M`。
-    //
-    // 与上面两条的分工是**作用域**：轨静音 / 独奏动 `selected-track-id`，本键动
-    // `selected-clip-ulid`（唯一写者 `host::wire_clip_scope`）。三格互不相干：裸 `m` 是轨静音、
-    // `Cmd/Ctrl+Alt+M` 是控制台最大化（上面第 3 步那条既有绑定），`Cmd/Ctrl+Shift+M` 仍放行。
-    // 逐条理由见 `Action::ToggleClipMute` 的文档。
     ShortcutRow {
         label: "Cmd/Ctrl+M → 选中片段静音开/关",
         action: Action::ToggleClipMute,
@@ -6443,14 +4861,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::meta(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：标准 DAW 的保存键 `Cmd/Ctrl+S`。
-    //
-    // 与上面两条的关系：裸 `S` 是独奏 ⇒ 保存**必须带** `Cmd/Ctrl`；这一格此前落到
-    // `PassThrough`（`command()` 分支里 `s` 一条都没有），因此加它不动任何既有绑定。
-    // `Cmd/Ctrl+Shift+S` 自 2026-10-31 起是**另存为**（下一条），`Cmd/Ctrl+Alt+S` 仍放行。
-    // 落点是**既有**的 `save-project` 回调（`host::wire_save` → `save_action::dispatch_save`），
-    // 与 transport 的「保存」按钮、与「换工程前先保存」是同一个入口。逐条理由见
-    // `Action::SaveProject` 的文档；登记在 `docs/ledger/app-cli-notes.md` §5.4。
     ShortcutRow {
         label: "Cmd/Ctrl+S → 保存工程",
         action: Action::SaveProject,
@@ -6458,13 +4868,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::meta(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：标准 DAW 的另存为键 `Cmd/Ctrl+Shift+S`。
-    //
-    // 三条事实：裸 `S` 是独奏、`Cmd/Ctrl+S` 是保存（都已在表里）⇒ 另存为只能占
-    // `Shift` 变体；该格此前落到 `PassThrough`（判据如实钉着）；`Cmd/Ctrl+Alt+S`
-    // 仍放行。落点是 `host::wire_save` 注册的 `save-project-as` 回调 —— 问一次对话框，
-    // 把选中的路径记成当前目标，再进**同一条** `dispatch_save`。逐条理由见
-    // `Action::SaveProjectAs` 的文档；登记在 `docs/ledger/app-cli-notes.md` §5.4。
     ShortcutRow {
         label: "Cmd/Ctrl+Shift+S → 另存为",
         action: Action::SaveProjectAs,
@@ -6472,12 +4875,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_shift(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：标准 DAW 的打开键 `Cmd/Ctrl+O`。
-    //
-    // `o` 在 `command()` 分支里此前一格都没有、裸 `o` 也从未绑定 ⇒ 加它不动任何既有
-    // 绑定；`Cmd/Ctrl+Shift+O` / `Cmd/Ctrl+Alt+O` 仍放行。落点是**既有**的
-    // `open-project` 回调（`host::wire_open_project`），与控制台「打开工程」按钮同一条链。
-    // 逐条理由见 `Action::OpenProject` 的文档；登记在 `docs/ledger/app-cli-notes.md` §5.4。
     ShortcutRow {
         label: "Cmd/Ctrl+O → 打开工程",
         action: Action::OpenProject,
@@ -6485,12 +4882,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::meta(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：走带「录音」按钮的键盘入口，裸 `R`。
-    //
-    // 裸 `r` 此前在策略表任何一步里都不存在 ⇒ 加它不动任何既有绑定；`Cmd/Ctrl+R` /
-    // `Shift+R` / `Alt+R` 仍放行。落点是**既有**的 `toggle-record` 回调
-    // （`wire_transport` → `wire_record_at`），与走带「录音」按钮同一条链。
-    // 逐条理由见 `Action::ToggleRecord` 的文档；登记在 `docs/ledger/app-cli-notes.md` §5.4。
     ShortcutRow {
         label: "R → 录制开/关",
         action: Action::ToggleRecord,
@@ -6498,13 +4889,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：走带 AI 抽屉按钮的键盘入口 `Cmd/Ctrl+Alt+A`。
-    //
-    // 该组合此前落在 `command()` 分支的 `_ => PassThrough`（当时只有 `b` / `m` / `n` /
-    // `d` / 方向键），裸 `a` 与 `Alt+A` 也从未绑定 ⇒ 加它不动任何既有绑定；
-    // `Cmd/Ctrl+Alt+Shift+A` 仍放行。落点是**既有**的 `toggle-ai-drawer` 回调
-    // （`wire_view_callbacks`），与走带 `transport-ai-drawer-button` 同一条链。
-    // 逐条理由见 `Action::ToggleAiDrawer` 的文档；登记在 `docs/ledger/ui-modules-notes.md`。
     ShortcutRow {
         label: "Cmd/Ctrl+Alt+A → AI 抽屉开/关",
         action: Action::ToggleAiDrawer,
@@ -6512,13 +4896,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_alt(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：键盘-only 用户的**选轨**入口，`Alt+↑` / `Alt+↓`。
-    //
-    // 该组合此前落在第 4 步的 `_ => PassThrough`（当时只有 `1` / `2` / `←` / `→`）；
-    // 裸 `↑/↓`（网格 / 半音微调）、`Shift+↑/↓`（八度）与 `Cmd/Ctrl+Alt+↑/↓`（音量微调）
-    // 一格不动。落点是**既有**的 `track-select` 回调（`host::wire_track_select`），
-    // 与鼠标点轨道行同一条链。逐条理由见 `Action::SelectTrackBy` 的文档；
-    // 登记在 `docs/ledger/app-cli-notes.md` §5.4。
     ShortcutRow {
         label: "Alt+↑ → 选上一条轨",
         action: Action::SelectTrackBy(-1),
@@ -6533,14 +4910,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::alt(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：**移轨**入口，`Cmd/Ctrl+Shift+↑` / `↓`。
-    //
-    // 该组合此前落在第 3 步的 `_ => PassThrough`；裸 `↑/↓`（网格 / 半音微调）、
-    // `Shift+↑/↓`（八度）、`Alt+↑/↓`（选轨）与 `Cmd/Ctrl+Alt+↑/↓`（音量微调）一格不动。
-    // 落点是 `host::apply_action` 的 `MoveSelectedTrackBy` 臂 ⇒ 提交一条
-    // `Op::MoveTrack`（可撤销）。⚠ 键位**未经 Logic Pro 官方证实**（官方快捷键表里
-    // 没有 Move Track 条目，只见于第三方教程）⇒ 逐条理由见
-    // `Action::MoveSelectedTrackBy` 的文档；登记在 `docs/ledger/app-cli-notes.md` §5.4。
     ShortcutRow {
         label: "Cmd/Ctrl+Shift+↑ → 选中轨上移一格",
         action: Action::MoveSelectedTrackBy(-1),
@@ -6555,15 +4924,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_shift(),
         implemented: true,
     },
-    // ⭐ **界面决定**（⛔ 不是规范点名）：手动相位对齐第一层的**片段毫秒微移**，
-    // `Cmd/Ctrl+Shift+←/→`（±1 ms）/ `Cmd/Ctrl+Shift+Alt+←/→`（±0.1 ms）。
-    //
-    // 该两格此前落在第 3 步的 `_ => PassThrough`；`Cmd/Ctrl+←/→`（无 Shift）仍放行
-    // （规范判据钉死的 caret 语义）、`Cmd/Ctrl+Shift+↑/↓` 仍是移轨（上一组），一格不动。
-    // 落点是 `host::apply_action` 的 `NudgeClipMs` 臂 ⇒ 提交一条
-    // `Op::SetClipPlacementOffset`（可撤销；只动**音频**片段，MIDI 片段不消费）。
-    // 毫秒→采样按工程采样率换算并四舍五入（与 MCP `SetTrackDelay` 的 `delayMs` 同一条口径）。
-    // 登记在 `.work/DESIGN.md` §7b（UI 键）。
     ShortcutRow {
         label: "Cmd/Ctrl+Shift+← → 选中音频片段左移 1 ms",
         action: Action::NudgeClipMs {
@@ -6604,34 +4964,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         modifiers: Modifiers::ctrl_shift_alt(),
         implemented: true,
     },
-    // 本版本已无未实现条目（`implemented` 全为 `true`；T-FIX-259 盲听接线落地后为零；
-    // `tests/cli_contract.rs` 的判据 B11f（`the_audition_keys_are_wired_and_declared_implemented`）
-    // 机械断言未实现条目为空 —— 谁把某一行改回 `false` 即变红）。
-    //
-    // ⭐ **两个数字都不在这里手抄**（此前这一行写着"表共 26 条"，而表的**总数**其实是 28 ——
-    // 26 是 `implemented: true` 的条数，被当成了总数 ⇒ 读的人按它对账会**差 2**）。
-    // ⭐ 事实源是**类型标注**与**判据**，逐条复算：
-    //   - 表有多大 ⇒ 本数组的**类型标注**（编译期）＋ 判据
-    //     `shortcut_table_status_matches_the_resolution_and_host_pipeline` 的 `rows.len()` 断言；
-    //   - 有几条未实现 ⇒ 判据 B11f（见上）＋ `printed_marks`。
-    // ⇒ ⭐ 注释只负责**指路**，⛔ 不再复述数字（复述过的数字会陈旧，上一版这一行就是实例）。
-    //
-    // `implemented` 是"宿主会不会消费这一键"的主张，事实源是 `host::action_has_implementation`
-    // （逐行对账见本文件 `ShortcutRow` 的文档与 `tests/cli_contract.rs` 的判据 B11b）。
-    // 曾列在这里的最后一条（`[` 试听主线）已于 T-FIX-259（2026-11-28）**移出**本名单：
-    // 盲听接线落地（按键臂 → `invoke_audition_toggle()` → `wire_audition_toggle` →
-    // `EngineHost::toggle_audition`），`[ARCH-RT-005]` 已登记进引擎 `IMPLEMENTED_SPEC_IDS`。
-    // ⭐ 而 `Shift+Enter`（采纳 AI 建议）于 2026-10-31 **移出**本名单：抽屉现在既有
-    //   看得见提案的数据面（`host::wire_proposal_drawer` 从唯一可变权威注入那九个属性），
-    //   也有**写入口**（`HostAction` 的 `MergeProposal` / `RejectProposal` 两臂，复用工具面
-    //   `yeban_merge_proposal` 所调的**同一个** `merge_plan`），而"选中哪一条"是窗口属性
-    //   `musical-pr-selected-id`（值从权威的 `ProposalRow::id` 来，⛔ 界面不自造身份）。
-    //   ⚠ 本列说"有落点"，运行时仍然会**如实不消费**：`host::apply_action` 的那一条要求
-    //   抽屉开着 ∧ `musical-pr-resolve-available`（= 有提案来源 ∧ 点选了当前清单里的一行）
-    //   ⇒ 没挂控制面的装配按 `Shift+Enter` 一位都不动，与 `DeleteSelection` /
-    //   `ZoomToSelection` / `Duplicate` 空前置条件时的取向一致。
-    // 逐条证据（`grep` 字面命中与 `file:line`）见 `host.rs` 的 `action_has_implementation` 文档；
-    // "未实现条目为零"由 `tests/cli_contract.rs` 的判据 B11f 机械钉住（谁改回 `false` 即变红）。
     ShortcutRow {
         label: "Shift+Enter → 采纳 AI 建议",
         action: Action::AcceptAiSuggestion,
@@ -6644,10 +4976,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         action: Action::AuditionMain,
         key: PhysicalKey::BracketLeft,
         modifiers: Modifiers::none(),
-        // ⭐ T-FIX-259（2026-11-28）：盲听接线落地（按键臂 → `invoke_audition_toggle()`
-        // → [`crate::host::wire_audition_toggle`] → `EngineHost::toggle_audition`），
-        // 随 `host::action_has_implementation` 一同翻成 `true` —— 判据 B11b/B11f
-        // （`tests/cli_contract.rs`）同步改为"未实现条目为零"。
         implemented: true,
     },
     ShortcutRow {
@@ -6655,8 +4983,6 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         action: Action::AuditionProposal,
         key: PhysicalKey::BracketRight,
         modifiers: Modifiers::none(),
-        // 与 `[` 同一条接线（同一个回调、同一个引擎口）—— `input.rs` 的策略表
-        // 早就把 `]` 解析成 `Action::AuditionProposal`，这一行只是把表补齐。
         implemented: true,
     },
     ShortcutRow {
@@ -6683,35 +5009,12 @@ const SHORTCUTS: [ShortcutRow; 86] = [
 ];
 
 /// [`SHORTCUTS`] 的只读视图。
-///
-/// 给判据用：`--print-shortcuts` 的文本是这张表渲染出来的，判据要能把**渲染结果**与
-/// `input` 的解析、`host` 的接受/拒绝逐行对账（见 `tests/cli_contract.rs`）。
 #[must_use]
 pub fn shortcut_rows() -> &'static [ShortcutRow] {
     &SHORTCUTS
 }
 
-// ---------------------------------------------------------------------------
-// 快捷键覆盖面（T-FIX-2003219 / ISS-MX3HCYHY-EF4D24）
-// ---------------------------------------------------------------------------
-//
-// 病灶：`--print-shortcuts` 与「帮助 → 快捷键速查」只由 [`SHORTCUTS`] 一张表驱动，
-// 而解析器（`input.rs::resolve_logical`）与界面层（`ui/app.slint` 的 `key-pressed`）
-// 各自能触发的键**远多于**表里那几行。于是有两类静默漂移：
-//   ① 解析器加了新键、宿主也接了，表却没有行 —— 用户照表学不全（`Cmd+C` 就是这样）；
-//   ② 界面层加了新分支，帮助里没有人知道（`I` / `T` / `D` / `F4` 就是这样）。
-// 下面三样东西是给这两类漂移配的机器口径：
-//   * [`SHORTCUT_ROW_ALIASES`] —— 一个行字段装不下、但**同一行标签里已经写了**的键位；
-//   * [`UI_SHORTCUTS`] —— 解析表**看不见**（`PassThrough`）的界面层直达键；
-//   * [`parser_census`] —— 真的跑一遍解析器，把「每一格能解析出什么动作」列出来。
-
 /// 一处「同一行覆盖、但不单列」的键位。
-///
-/// 只在一种情况下成立：那一行的**标签本身就写了**这个键的写法（例如
-/// `Delete/Backspace → 删除` 一行覆盖两键，而 [`ShortcutRow::key`] 只能装一个）。
-/// 判据要求三件事同时为真，否则这条豁免作废（见 `tests/shortcut_coverage.rs`）：
-/// ① 被指的那一行真的存在且动作相同；② 那一行的标签里真的出现 `spelling`；
-/// ③ 解析器**现在**仍然把这一格解析成这个动作（豁免不陈旧）。
 pub struct ShortcutAlias {
     /// 键位（行的 `key` 字段装不下的那一个）。
     pub key: PhysicalKey,
@@ -6732,7 +5035,6 @@ const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 3] = [
         modifiers: Modifiers::none(),
         action: Action::ZoomIn,
         spelling: "=",
-        // T-FIX-983 的"唯一写法来源"把裸键与命令键写在同一行：`= / Cmd/Ctrl+=`。
         covered_by: "= / Cmd/Ctrl+= → 时间轴水平放大",
     },
     ShortcutAlias {
@@ -6746,7 +5048,6 @@ const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 3] = [
         key: PhysicalKey::Backspace,
         modifiers: Modifiers::none(),
         action: Action::DeleteSelection,
-        // 规范把 `Delete` / `Backspace` 写在同一格，本表照抄；行字段只能存一个键。
         spelling: "Backspace",
         covered_by: "Delete/Backspace → 删除",
     },
@@ -6759,16 +5060,6 @@ pub fn shortcut_aliases() -> &'static [ShortcutAlias] {
 }
 
 /// 解析器**既有**的修饰位口径：同一格多吃掉一个 `Shift`。
-///
-/// `input.rs` 第 4 步（`Alt` 组合）只对 `↑`/`↓` 判了 `!modifiers.shift`；`s` / `1` / `2` /
-/// `←` / `→` 五格没有这道守卫 ⇒ `Alt+Shift+S` 今天也会打开「设备堆叠」，与小节注释里
-/// "`Shift` 变体未被点名 ⇒ 如实放行"的口径**不一致**。这是 T-FIX-2003219 普查时发现的
-/// 既有偏差，**不是**本单的修复对象：
-/// * 改解析口径是**行为变更**，而 `input.rs` 正与在途的快捷键单（T-FIX-2003162、
-///   双路消费）同改一个文件 —— 本单只做覆盖面目，不夹带语义变更；
-/// * 登记在这里的真实作用有两个：① 普查不把已知偏差当"新漏行"误报；
-///   ② 一旦有人收窄 `Alt` 分支，这条登记立刻**陈旧**（判据 2 红），逼他回来删掉 ——
-///   ⛔ 它不是给人放行的后门。
 pub struct ParserModifierLeak {
     /// 键位。
     pub key: PhysicalKey,
@@ -6844,19 +5135,10 @@ pub fn parser_modifier_leaks() -> &'static [ParserModifierLeak] {
 }
 
 /// **界面层直达键**的一行：解析表放行、`ui/app.slint` 的 `key-pressed` 分支执行。
-///
-/// 与 [`ShortcutRow`] 分开是因为字段**诚实地不同**：这些键在解析器里根本解析不出
-/// `Action`（`resolve_logical` 返回 `PassThrough`），硬塞进 `ShortcutRow` 就得给
-/// `action` 编一个假值 —— 那正是本单要消灭的那类谎。两张表用**同一个渲染器**
-/// 印进同一份 `--print-shortcuts` 输出、进同一份帮助速查，用户看到的是**一张表**。
 pub struct UiShortcutRow {
     /// 与 [`ShortcutRow::label`] 同款的规范写法：`键 → 效果（上下文）`。
     pub label: &'static str,
     /// 界面层分支实际比较的那个 `KeyEvent.text` 取值（`app.slint` 里就是按它分支的）。
-    ///
-    /// 判据用它做两件事：① 证明 `app.slint` 里真的有这条分支；② 证明解析表对这一格
-    /// **放行**（`LogicalKey::from_text` 认得 ⇒ 必须解析成 `PassThrough`；
-    /// 认不得（如 `F4`）⇒ 宿主连键名都拿不到，同样不会被解析表消费）。
     pub text: &'static str,
     /// 修饰位：`app.slint` 的每一条界面层臂都先排除 Ctrl / Alt / Cmd ⇒ 一律裸键。
     pub modifiers: Modifiers,
@@ -6870,7 +5152,6 @@ const UI_SHORTCUTS: [UiShortcutRow; 6] = [
         modifiers: Modifiers::none(),
     },
     UiShortcutRow {
-        // 双向：卷帘页签里先被"打开人性化"接住，卷帘外仍是架构热区透视的总开关。
         label: "H → 显隐架构热区透视；钢琴卷帘页签内打开人性化（界面层直达）",
         text: "h",
         modifiers: Modifiers::none(),
@@ -6891,8 +5172,6 @@ const UI_SHORTCUTS: [UiShortcutRow; 6] = [
         modifiers: Modifiers::none(),
     },
     UiShortcutRow {
-        // `F4` 在 `LogicalKey` 里**没有**变体（`from_text` 返回 `None`）⇒ 解析表连键名
-        // 都拿不到，纯界面层。Slint 的 `Key.F4` = `\u{f707}`。
         label: "F4 → 显隐监听控制室与响度计（界面层直达）",
         text: "\u{f707}",
         modifiers: Modifiers::none(),
@@ -6906,10 +5185,6 @@ pub fn ui_shortcut_rows() -> &'static [UiShortcutRow] {
 }
 
 /// 把修饰位折算成**跨平台规范形**：`Cmd` 与 `Ctrl` 合成同一个"命令键"位。
-///
-/// 表里三种写法都有（`meta()` / `ctrl()` / `ctrl_shift()`），解析器问的是
-/// `Modifiers::command()` = `ctrl || meta` ⇒ 对账必须先折算，否则
-/// `Cmd/Ctrl+Shift+Z` 与 `Ctrl+Shift+Z` 会被当成两格。
 #[must_use]
 pub fn canonical_modifiers(modifiers: Modifiers) -> (bool, bool, bool) {
     (
@@ -6920,8 +5195,6 @@ pub fn canonical_modifiers(modifiers: Modifiers) -> (bool, bool, bool) {
 }
 
 /// 打开 `cmd` 位的全部修饰组合（`cmd` × `shift` × `alt`，共 8 格）。
-///
-/// `cmd` 位用 `meta` 代表（macOS 的 Cmd）；Windows 的 `Ctrl` 由判据单独证明等价。
 #[must_use]
 pub fn modifier_combinations() -> [Modifiers; 8] {
     let mut out = [Modifiers::none(); 8];
@@ -6949,12 +5222,6 @@ pub fn modifier_combinations() -> [Modifiers; 8] {
 }
 
 /// **解析表的键位普查**：把每一种「键 × 修饰位 × 焦点 × 合成态」都真的过一遍
-/// [`InputContext::resolve`]，返回去重后的 `(物理键, 修饰位, 解析结果)` 清单
-/// —— 只收解析出 `Action` 的格子（`PassThrough` / `ConsumedByIme` 不是绑定）。
-///
-/// 这是覆盖面的**唯一机器口径**：判据要求普查里的每一格都能在 [`SHORTCUTS`] 里找到
-/// 同一 `(键, 修饰位)` 的行，或命中 [`SHORTCUT_ROW_ALIASES`]。⛔ 不从源码 grep
-/// `Resolution::Action(...)` —— 那只能看到写下来的分支，看不到某一格到底会不会命中。
 #[must_use]
 pub fn parser_census() -> Vec<(PhysicalKey, Modifiers, Resolution)> {
     let mut out: Vec<(PhysicalKey, Modifiers, Resolution)> = Vec::new();
@@ -6992,10 +5259,6 @@ pub fn parser_census() -> Vec<(PhysicalKey, Modifiers, Resolution)> {
 }
 
 /// 把规范写法里的 `Cmd/Ctrl+` 按**当前平台**折叠成单写（控件体检 §2.5 / §8 P1、
-/// 细节实测 §5.11：Windows 用户看到 `Cmd` 会先愣一下，两套修饰键写在一个字符串
-/// 里可读性也差）。数据表 [`SHORTCUTS`] 保留 `Cmd/Ctrl+` 的跨平台语义（判据与
-/// 文档逐字依赖它），只有 `--print-shortcuts` 面向人阅读的渲染这一层做平台化：
-/// macOS → `Cmd+`，其余平台 → `Ctrl+`。
 fn shortcut_label_for_platform(label: &str) -> String {
     let single = if cfg!(target_os = "macos") {
         "Cmd+"
@@ -7006,13 +5269,6 @@ fn shortcut_label_for_platform(label: &str) -> String {
 }
 
 /// 打印 `[UI-A11Y-001]` / `[UI-A11Y-002]` 策略表在本版本下的判定结果。
-///
-/// 同时给出**画布聚焦**与**IME 合成态**两列 —— 这两列必须不同, 而且差异必须是
-/// "合成态什么都收不到"。这个输出本身就是给 CI 与人看的一份活文档。
-///
-/// 规范写法一列还带**落地状态**：宿主还没有可作用实现的键会被标上
-/// [`UNIMPLEMENTED_MARKER`]（键**已绑定**、解析得出动作、但 `host::apply_action` 会
-/// `reject`）。表与宿主的一致性由 `tests/cli_contract.rs` 的判据逐行对账，不再靠人记得同步。
 #[must_use]
 pub fn shortcut_lines() -> Vec<String> {
     let mut lines = vec![
@@ -7049,8 +5305,6 @@ pub fn shortcut_lines() -> Vec<String> {
         ));
     }
 
-    // 「同格写法」：一个行字段装不下的键位（同一行标签里已经逐字写了它）。
-    // ⭐ 打印出来而不是留在注释里 —— 用户与 CI 都要能看见"这两格不是漏行"。
     if !SHORTCUT_ROW_ALIASES.is_empty() {
         lines.push(String::new());
         lines.push("# 同格写法（同一行覆盖，⛔ 不是漏行）".to_owned());
@@ -7064,8 +5318,6 @@ pub fn shortcut_lines() -> Vec<String> {
         }
     }
 
-    // 既有口径（⛔ 不是上表登记的绑定）：`Alt` 分支多吃一个 `Shift` 的五格。
-    // 照样打印 —— 用户按 `Alt+Shift+S` 会真的打开设备堆叠，"表里没这行"不该等于"不会发生"。
     if !PARSER_MODIFIER_LEAKS.is_empty() {
         lines.push(String::new());
         lines.push(
@@ -7080,15 +5332,6 @@ pub fn shortcut_lines() -> Vec<String> {
         }
     }
 
-    // 界面直达键（Slint `key-pressed` 分支）不经过上面的策略表：解析器对这些键放行
-    // （`PassThrough`），真正执行的是 `ui/app.slint`。
-    //
-    // ⭐ T-FIX-2003219：这一段此前是**九个手写字符串**，没有任何判据盯着 —— 界面层加了
-    // 分支、帮助里静默缺失。现在它由 [`UI_SHORTCUTS`] 渲染，与主表同一套列、同一份
-    // 数据源，判据双向对账（`tests/shortcut_coverage.rs`）。
-    // ⛔ X / E / P / C / Tab / Ctrl+T / Ctrl+Alt+M 自 ADR-0074 R1 起由解析表唯一执行，
-    // 因此**不在**这张界面层表里；F3 / F7 / F8 / F9 / Escape 同理（主表已有行，
-    // 界面层的同款分支只是同一落点的第二个入口）。
     lines.push(format!(
         "# 界面直达键（ui/app.slint 的 key-pressed 分支执行；解析表对这一格放行 = {:?}）",
         Resolution::PassThrough
@@ -7119,9 +5362,6 @@ pub fn shortcut_lines() -> Vec<String> {
 }
 
 /// 键位 + 修饰位的可读写法（`Alt+Shift+S`）—— 只给"既有口径"那几行注释用。
-///
-/// ⛔ 不是第二份键位表：它渲染的是 [`ParserModifierLeak`] 里的实参，没有任何键位常量
-/// 抄在这里；只有在 [`ShortcutRow::label`] 那种必须逐字写死的场合才另写文字。
 #[must_use]
 pub fn chord_label(key: PhysicalKey, modifiers: Modifiers) -> String {
     let mut out = String::new();
@@ -7147,11 +5387,6 @@ pub fn chord_label(key: PhysicalKey, modifiers: Modifiers) -> String {
 }
 
 /// 界面层直达键在**解析表**里的两面判定（画布聚焦 / 文本输入 + IME 合成态）。
-///
-/// 诚实的口径：解析表对这些键一律 [`Resolution::PassThrough`] —— 它们由
-/// `ui/app.slint` 的 `key-pressed` 分支执行。`LogicalKey::from_text` 认不得的键
-/// （如 `F4`：`LogicalKey` 里没有这个变体）连键名都进不了解析器，同样按放行处理，
-/// 而不是假装解析表"认识但没用"。
 #[must_use]
 pub fn ui_shortcut_verdict(row: &UiShortcutRow) -> (Resolution, Resolution) {
     let mut canvas = InputContext::new();
@@ -7169,24 +5404,6 @@ pub fn ui_shortcut_verdict(row: &UiShortcutRow) -> (Resolution, Resolution) {
 }
 
 /// `--print-theme` 的行（`--theme` 的**自述**报告）。
-///
-/// 每一行都对应一次**真的读到**的事实，而不是把输入抄一遍：
-/// - `requested=` 是解析出来的主题的**规范名**（[`Theme::name`]）：别名 `yeban` 解析到
-///   `default`，所以两种写法打出来的这一行**逐字相同**（别名不产生第二支调色板）；
-///   不给 `--theme` 时也是 `default`（默认主题）；
-/// - `palette=` 是这次请求**实际**会让 `ui/tokens.slint` 走的调色板来源
-///   （`brand` = 本仓品牌深色那一串十六进制字面量 / `yeban-measured-literals` = 第二串
-///   十六进制字面量
-///   —— 这个键名是 2026-10-06 的**历史标识**, 现在那串值的来源是负责人下发的调色板,
-///   键名保持不变以免改动 CLI 契约 / `inkmoor-owner-literals` / `plume-owner-literals`
-///   = 2026-10-07 新增的两支负责人下发的字面量（键名不再沿用那个会误导的
-///   `measured`）/ `design-system-palette` = Slint 的 `Palette.*` 角色）；
-/// - `compiled-style=` 是 `build.rs` 注入的**编译期**事实（`cargo:rustc-env`），
-///   不是从命令行推出来的；
-/// - `style-switch=` 是那个**必须**说出来的区别：Slint 1.18.1 换风格只能在编译期，
-///   所以四个内建名字共享这一个二进制里编进来的风格；
-/// - `theme-source:` 是**这一支的字面量从哪来**（四支自绘调色板各有权威设计输入；
-///   走设计系统的四支没有这一行 —— 绝不写一句假出处）。
 #[must_use]
 pub fn theme_lines(theme: Theme) -> Vec<String> {
     let requested = theme.name();
@@ -7223,8 +5440,6 @@ pub fn theme_lines(theme: Theme) -> Vec<String> {
             }
         )),
     }
-    // 出处行: 这一支的 hex 从哪来。四支自绘调色板各有权威设计输入, 走设计系统的
-    // 四支没有 ⇒ 没有这一行 (绝不写一句"出处"骗人)。
     if let Some(source) = theme.design_source() {
         lines.push(format!("theme-source: {source}"));
     }
@@ -7235,25 +5450,7 @@ pub fn theme_lines(theme: Theme) -> Vec<String> {
     lines
 }
 
-// ---------------------------------------------------------------------------
-// 执行
-// ---------------------------------------------------------------------------
 /// `--inspect-logic <dir>` 的执行（`#143`）：**只读**，不装载工程、不写任何文件。
-///
-/// 输出契约（与判据共用，见 `yeban-render` 的 `tests/logic_inspect.rs`）：
-/// * 每台 demo 一行 [`LogicInspection::report_line`]（`logic-demo:` 前缀）；
-/// * 最后一行 [`LogicTotals::report_line`]（`logic-total:` 前缀）；
-/// * 目录不存在 ⇒ **只**返回一行 `logic-inspect: 无 demo（… 不存在），跳过（0 台）`
-///   并成功退出（路径门控：CI/其它机器没有 Apple demo 时 ⛔ 不变红）；
-/// * 目录在但解析失败 ⇒ `Err(CliError::InspectLogic)`（退出码 [`EXIT_OPEN`]）——
-///   ⛔ 不静默跳过。
-///
-/// # Errors
-///
-/// [`CliError::InspectLogic`]：目录存在但读不动、没有 `.logicx`、或任意一台解析失败。
-///
-/// ⚠ 本函数只在 `experimental-logic-import` 下编译：默认构建里
-/// `yeban_render::logic_read` 根本不存在。
 #[cfg(feature = "experimental-logic-import")]
 pub fn run_inspect_logic(dir: &std::path::Path) -> Result<Vec<String>, CliError> {
     let inspections =
@@ -7277,22 +5474,6 @@ pub fn run_inspect_logic(dir: &std::path::Path) -> Result<Vec<String>, CliError>
 }
 
 /// ⭐ 任务单 `#211`：`--probe-instruments` 的**执行** —— 逐条跑字节探针并**立即**交出一行。
-///
-/// 为什么用回调而不是返回 `Vec<String>`：真库全量一次约 **10 分钟**（`#210` 实测
-/// 597,530 ms）。把 28 行全部攒到结束再打印，终端会安静 10 分钟 —— 那看起来正好像
-/// "卡死"。回调让每一行**算完就出去**，人能看见进度。
-///
-/// 输出契约（判据逐字断言）：
-/// * `lib: <库根>` —— 先声明这次读的是哪个库；
-/// * `instrument-ok: <名字> | <路径> | decoded=<n>` —— 可装；
-/// * `instrument-fail: <名字> | <路径> | <逐字原因>` —— 不可装（原因与界面**同一份核心
-///   措辞**，来自 [`crate::bridge::instrument_probe_failure_reason`]；终端里没有"右侧按钮"，
-///   因此界面那一层多加的"点右侧…"指引**不**出现在这里）；
-/// * `instrument-total: total=<n> installable=<n> missing=<n> unreadable=<n>` —— 最后一行。
-///
-/// 返回四元组 `(total, installable, missing, unreadable)`，判据不必解析文本。
-///
-/// ⚠ 只读：不写库根、不写工程、不开窗口。
 pub fn run_probe_instruments(mut emit: impl FnMut(String)) -> (usize, usize, usize, usize) {
     emit(format!("lib: {}", crate::samples::library_root().display()));
     let (mut installable, mut missing, mut unreadable) = (0_usize, 0_usize, 0_usize);
@@ -7335,19 +5516,6 @@ pub fn run_probe_instruments(mut emit: impl FnMut(String)) -> (usize, usize, usi
 }
 
 /// ⭐ 任务单 `#287`：`--sampler-track <trackId>` 的目标轨解析（**唯一**实现）。
-///
-/// 规则（顺序即优先级，**没有"猜"也没有"回落"**）：
-/// 1. 取值必须是**音轨身份**（26 字符 ULID，大小写不敏感；`EntityId::from_str` 负责
-///    规范化）。形状不对 ⇒ 错误 —— ⛔ 不把它当名字 / 序号去匹配（那正是"选错轨"的
-///    来源：同一串文本在别的选择器里可能有别的含义）；
-/// 2. 该身份必须**在** `project.tracks` 里 ⇒ 否则错误，并列出可用 `id=名字`；
-/// 3. 该身份**不是**主总线 ⇒ 否则错误。
-///
-/// 为什么主总线要**响亮拒绝**（而不是"装了也算成功"）：主总线是整份工程的唯一混音
-/// 出口，不是乐器轨 —— `render_core` 的 `renderable` 逐字把它排除在外
-/// （`filter(|id| *id != project.master_bus_track_id && …)`）⇒ 主总线的
-/// `TrackV3.sampler` **没有任何消费点**，装上去只会静默无效。⛔ 不接受一个
-/// "看起来成功、其实永远不发声"的目标。
 fn resolve_sampler_track<'a>(
     project: &'a YebanProjectV1,
     wanted: &str,
@@ -7375,9 +5543,6 @@ fn resolve_sampler_track<'a>(
 }
 
 /// ⭐ 任务单 `#287`：可用（= **非主总线**）音轨身份的**人可读**清单。
-///
-/// 空清单也要**明说**（⛔ 不留空白）：错误报文里"可用: "后面必须有东西，否则
-/// 用户会以为选择器坏了。
 fn selectable_track_list(project: &YebanProjectV1) -> String {
     let list: Vec<String> = project
         .tracks
@@ -7393,60 +5558,10 @@ fn selectable_track_list(project: &YebanProjectV1) -> String {
 }
 
 /// ⭐ 任务单 `#210`／`#239`：`--track-sampler` 的**唯一**应用实现。
-///
-/// 一次装 ＝ **恰好一次** `Op::SetTrackSampler` ＋ 一次提交（已经装有这份乐器 ⇒ 0 次提交）。
-/// 返回**应用之后的工程**与**回执行**；由调用方决定把它落到哪里。
-///
-/// ## 目标轨（⭐ 任务单 `#287`）
-///
-/// `track_id` 为 `None` ⇒ **旧行为**：展示轨 = [`crate::bridge::device_rack_track`]
-/// （身份序第一条非主总线轨），逐字节不变；为 `Some` ⇒ 只认
-/// [`resolve_sampler_track`] 解析出的那一条（形状不对 / 查不到 / 主总线 ⇒ 响亮报错，
-/// ⛔ 不回落）。两条都只影响"装到谁"，⛔ 不碰渲染语义（`F6`／`#240` 已修好）。
-///
-/// ## 为什么返回值里带工程（`#239`）
-///
-/// `--record-wav` 读的是**工程快照**，而绑定原先排在录音块之后（`#222` 实测：录制在旧
-/// `cli.rs:3986`、绑定在 `4138`）⇒ `--record-wav --track-sampler X` 录到的是**绑定前**的
-/// 音源。录音块因此在**副本**上先跑一次本函数（`run_batch` 的 `recorded_bound_project`），
-/// 真身仍在导入之后的原位置应用 ⇒ 其它组合的次序与字节不变。
-/// ⭐ 任务单 `#210`／`#239`／`#331`：`--track-sampler` 的**唯一**应用实现（**批量**）。
-///
-/// 一次调用装 **N 份**乐器 ＝ **恰好一次提交**（`commit_ops` 一次收全部
-/// `Op::SetTrackSampler`）⇒ 一次撤销把这一批**全部**撤回。⛔ 不是 N 次独立提交：
-/// 那会让撤销栈只剩最后一份（用户按一次撤销只撤掉一件乐器，前面那些留在原地）。
-/// 已经装有这份乐器的那些轨 ⇒ **不带 op**（⛔ 不制造"什么也没改"的提交）；全批都
-/// 不带 op ⇒ **一次都不提交**，工程按引用原样返回。
-///
-/// 返回**应用之后的工程**与**每份一条**的报告行（顺序 ＝ [`SamplerInstall`] 的顺序）；
-/// 由调用方决定把它落到哪里。
-///
-/// ## 目标轨（⭐ 任务单 `#287`）
-///
-/// [`SamplerInstall::track`] 为 `None` ⇒ **旧行为**：展示轨 = [`crate::bridge::device_rack_track`]
-/// （身份序第一条非主总线轨），逐字节不变；为 `Some` ⇒ 只认
-/// [`resolve_sampler_track`] 解析出的那一条（形状不对 / 查不到 / 主总线 ⇒ 响亮报错，
-/// ⛔ 不回落）。配对规则（条数、重复目标轨）**不在这里**判 —— 唯一实现在
-/// [`Options::sampler_installs`]，本函数只吃已经配好的清单。
-///
-/// ## 为什么返回值里带工程（`#239`）
-///
-/// `--record-wav` 读的是**工程快照**，而绑定原先排在录音块之后（`#222` 实测：录制在旧
-/// `cli.rs:3986`、绑定在 `4138`）⇒ `--record-wav --track-sampler X` 录到的是**绑定前**的
-/// 音源。录音块因此在**副本**上先跑一次本函数（`run_batch` 的 `recorded_bound_project`），
-/// 真身仍在导入之后的原位置应用 ⇒ 其它组合的次序与字节不变。
-///
-/// ## 报告行（`#331` 起是 N 行）
-///
-/// 每份一行，格式与 `#210` **逐字相同**（`track=` / `path=` / `ops=` / `commit_count=` /
-/// `undoable=`）⇒ **只装 1 份时输出与接线前逐字节相同**。`commit_count` / `undoable`
-/// 是**会话级**读数，N 行里重复出现（每行都能独立读出"这一批提交进了史、可撤销"）。
 fn apply_track_samplers(
     project: &Rc<RefCell<YebanProjectV1>>,
     installs: &[SamplerInstall],
 ) -> Result<(YebanProjectV1, Vec<String>), CliError> {
-    // 每份的**已解析**计划：行里要的两个标签 ＋ 待提交的 ops。
-    // ⚠ 先全部解析、再一次性提交：任何一份失败都在**提交之前**返回 ⇒ 不会留下半批。
     struct Planned {
         track_label: String,
         sfz_text: String,
@@ -7455,7 +5570,6 @@ fn apply_track_samplers(
     }
     let mut planned: Vec<Planned> = Vec::with_capacity(installs.len());
     {
-        // 规划只读工程：借用活在这一段，提交之前放下（⛔ 不与提交的 `borrow_mut()` 撞车）。
         let borrowed = project.borrow();
         for install in installs {
             let path = &install.path;
@@ -7463,8 +5577,6 @@ fn apply_track_samplers(
                 path: path.to_path_buf(),
                 reason: "路径不是 UTF-8，无法逐字写进 `TrackV3::sampler.path`".to_owned(),
             })?;
-            // 目标轨：显式身份（`#287`）或展示轨（身份序第一条非主总线轨；CLI 没有选中态
-            // ⇒ 与 GUI 的兜底同一档）。显式身份**没有**第二条解析路径。
             let track = match install.track.as_deref() {
                 Some(wanted) => Some(
                     resolve_sampler_track(&borrowed, wanted)
@@ -7495,8 +5607,6 @@ fn apply_track_samplers(
     }
     let pending: usize = planned.iter().map(|plan| plan.ops.len()).sum();
     if pending == 0 {
-        // 每一份都已经是这份乐器：⛔ 不提交（不制造"什么也没改"的提交）。
-        // 工程原样搬回给调用方，⛔ 不克隆。
         return Ok((
             std::mem::take(&mut *project.borrow_mut()),
             planned
@@ -7552,55 +5662,16 @@ fn apply_track_samplers(
             )
         })
         .collect();
-    // 会话是权威 ⇒ 交给调用方落回归档：同一命令里的 `--export-wav` / `--save-as` /
-    // `--record-wav` 看的是这一份。工程直接从共享句柄里搬出来，⛔ 不克隆
-    // （`port.project()` 会复制整份工程）；端口已用完，随即 drop。
     drop(port);
     Ok((std::mem::take(&mut *project.borrow_mut()), lines))
 }
 
 /// T-FIX-2002193：路径比较用的轻量规范化 —— 能 canonicalize 就用（消掉 `./`/`..`/
-/// 符号链接），不存在或失败时退回原路径。同路径冲突检查只需"相等即拒"，这是最小实现。
 fn canonical_or_self(path: &std::path::Path) -> std::path::PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// 无窗口路径的执行：返回**它应当打印的每一行**（打印由 [`emit`] / [`finish`] 做）。
-///
-/// 顺序是契约的一部分（本表与代码逐块对齐，⛔ 不写代码里没有的顺序）：
-/// 1. `--help` / `--version` 短路；
-/// 2. 第二道守卫（`--headless-idle` / `--enable-mcp-http` / `--enable-ui-mcp-http` /
-///    `--export-als` / `--export-logic` 的 feature 门 —— `Options` 直接构造时 `parse()` 的
-///    守卫不在场）；
-/// 3. `--dump-elements` 的元素行（先于握手行 —— 沿用旧行为）；
-/// 4. `--print-shortcuts` 的策略表 / `--print-theme` 的主题行；
-/// 5. 握手行 [`HEADLESS_HANDSHAKE`]（无窗口路径**一定**打印它）；
-/// 6. 来源行 / `project:` / `project-counts:`；`automation-engine:` 只在
-///    `--debug` / `--log-file` / 调试汇点开启时出现（T-FIX-1882），默认档若有
-///    `unapplied>0` 只给一句 `automation:` 用户提示；需要投影时再加 `view-counts:`；
-/// 7. 边界声明行（`headless:` 开头，说清这一版无头**没有**验证什么）；
-/// 8. `--record-wav` 的 `recorded:`（`--track-sampler` 同给时在**副本**上先应用一次，
-///    只喂给录音 —— 真身仍在第 11 步落点）；
-/// 9. `--midi-in` 的采集报告 + 写音符 / 离线渲染（谱面 → 声音）；
-///    ⚠ **导入与编辑先于一切导出与保存**：`--import-midi` / `--import-audio` 的
-///    `imported-midi:` / `imported-audio:` 报告行、`--track-sampler` 的安装行与
-///    `--apply-ops` 的 `applied-ops:` 行都落在这里（顺序契约 —— 同一命令里的
-///    `--export-*` 与 `--save-as` 看到的必须是**导入与编辑后**的工程）；
-/// 10. `--export-elements` 的 `exported:`（失败 ⇒ 直接 `Err`，**不**继续保存）；
-/// 11. `--export-midi` 的 `exported-midi:`（失败 ⇒ 直接 `Err`，**不**继续保存）；
-/// 12. `--export-song-overview` 的 `exported-song-overview:`（失败 ⇒ 直接 `Err`，
-///     **不**继续保存；静音时多打一行诊断）；
-/// 13. `--export-wav` 的 `exported-wav:`（失败 ⇒ 直接 `Err`，**不**继续保存；
-///     削波时多打一行）；
-/// 14. `--export-stems` 的 `exported-stems:` + 每条 `stem:` / `stem-skipped:`
-///     （失败 ⇒ 直接 `Err`，**不**继续保存）；
-/// 15. `--export-als` 的 `exported-als:` + 损失表行（同样失败即止）；
-/// 16. `--export-logic` 的 `exported-logic:` + 损失表行（同样失败即止）；
-/// 17. `--save-as` 的 `saved:`。
-///
-/// # Errors
-///
-/// [`CliError`]：打开 / 投影 / 保存 / 导出失败（退出码见 [`CliError::exit_code`]）。
 pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     if options.help {
         return Ok(usage_text().lines().map(str::to_owned).collect());
@@ -7608,63 +5679,35 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     if options.version {
         return Ok(vec![version_text()]);
     }
-    // T-FIX-1882：`--midi-in` 的**真实根因**优先于任何参数组合校验。
-    // 未编译 `midi-input` 的构建里，即使调整 `--record-seconds`/`--midi-in-*` 也仍然
-    // 跑不起来。若让后面的 `--record-seconds` 配对检查先报用法错，用户会先改
-    // 错方向。这里在进入所有组合守卫之前直接给结构化 `FeatureDisabled`，特性编进来
-    // 时这条 `cfg` 不存在，原参数校验顺序与文案完全不变。
     #[cfg(not(feature = "midi-input"))]
     if options.midi_in.is_some() {
         return Err(CliError::MidiIn {
             source: crate::midi_in::MidiInError::FeatureDisabled,
         });
     }
-    // ⭐ 任务单 `#287`：`--sampler-track` 的第二道守卫（`parse()` 已拒；这里兜住
-    // 直接构造的 [`Options`] —— 字段是公开的，判据可以绕过解析器）。
-    // ⭐ 任务单 `#331`：判据改走**唯一配对实现**（`#287` 的"单独给"原文案逐字不变）。
     let sampler_installs = options.sampler_installs().map_err(CliError::Usage)?;
-    // `--stems-track-ids` 的第二道守卫（同 `#287` 理由：直接构造的 [`Options`]
-    // 绕过 `parse()` 时，单独给选轨修饰不得被静默忽略）。
     if options.export_stems_track_ids.is_some() && options.export_stems.is_none() {
         return Err(CliError::Usage(
             ParseError::StemsTrackIdsWithoutExport.to_string(),
         ));
     }
     if options.headless_idle {
-        // 防假绿守卫，**不是**形式主义：本函数的模块文档第一句就是"零 Slint 依赖"，
-        // 而 `--headless-idle` 的全部价值在于"真的建了控件树"。放它过去 ⇒
-        // `BASELINE-002` 会拿到一个"命令成功、但一个 Slint 对象都没构造"的读数。
         return Err(CliError::HeadlessIdleNotBatch);
     }
     if options.enable_mcp_http {
-        // 同款防假绿：`--enable-mcp-http` 的语义是"把控制面挂在**正在跑的** GUI 进程里"。
-        // 批处理路径是一次性命令（跑完就退出），在这里挂上去等于刚一绑好就拆掉 ——
-        // 静默接受只会让人以为服务起来了。`parse()` 已经拒了这条组合，这里是第二道
-        // （`Options` 的字段是公开的，判据可以直接构造组合）。
         return Err(CliError::McpHttpNotBatch);
     }
     if options.ui_mcp_http {
-        // 同款防假绿（更硬的那种，见 `CliError::UiMcpHttpNotBatch` 的文档）：
-        // 端口会绑上，而每一条 ui/* 都会因为"没有控件树"而失败。
         return Err(CliError::UiMcpHttpNotBatch);
     }
-    // `--export-als` 的防假绿第二道（与 `parse()` 同一条纪律）：默认构建里那条导出
-    // 路径根本不存在（`yeban-render` 的 `als` 模块与 `flate2` 都不在依赖图上）。
-    // 静默跳过 = 用户以为 `.als` 写了而磁盘上什么都没有。
     #[cfg(not(feature = "experimental-als-export"))]
     if options.export_als.is_some() {
         return Err(CliError::AlsNotCompiled);
     }
-    // `--export-logic` 的防假绿第二道（同款）：默认构建里 `yeban-render` 的 `logic`
-    // 模块根本不存在，静默跳过 = 用户以为 bundle 写了而磁盘上什么都没有。
     #[cfg(not(feature = "experimental-logic-export"))]
     if options.export_logic.is_some() {
         return Err(CliError::LogicNotCompiled);
     }
-    // T-FIX-2002193：`--export-midi` 与 `--save-as` 同路径 ⇒ 响亮拒绝。
-    // 二者都写同一个文件：导出先跑（写 MIDI 字节），保存后跑（写 `.yeban` 容器），
-    // 静默接受等于用户的 MIDI 导出被工程保存互覆而不自知。按 canonical 化比较
-    // 路径（不存在时用原路径），避免 `./x.mid` 与 `x.mid` 绕过检查。
     if let (Some(midi), Some(save)) = (options.export_midi.as_ref(), options.save_as.as_ref()) {
         let a = canonical_or_self(midi);
         let b = canonical_or_self(save);
@@ -7677,16 +5720,8 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
 
     let mut loaded = load_project(options)?;
     let mut lines: Vec<String> = Vec::new();
-    // T-FIX-691：各导出收集到的持久化警告（目标路径 + 文案）。警告行随各导出的回执行
-    // 立刻打进 `lines`；全部导出跑完、返回 `Ok` 之前，若有警告就以
-    // [`CliError::ExportCommittedNotDurable`] 非零退出（[`EXIT_EXPORT`]）—— 与
-    // `--save-as` 的 [`CliError::SaveCommittedNotDurable`]（[`EXIT_SAVE`]）同一口径：
-    // 文件已经是新字节，只差"目录项刷下去"这一层确认。⛔ 不回滚、⛔ 不说"导出失败"。
-    // 顺序：`--save-as` 在导出之后，它自己的警告会先行返回（`lines` 里已含各导出的
-    // 警告行，一并上 stdout，不丢）。
     let mut durability_warnings: Vec<(PathBuf, String)> = Vec::new();
 
-    // 需要投影的命令先投影：投影失败要**在**任何写盘动作之前失败。
     let view = if options.needs_projection() {
         Some(project_view(&loaded.archive.project)?)
     } else {
@@ -7706,27 +5741,13 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
 
     lines.push(HEADLESS_HANDSHAKE.to_owned());
     lines.extend(project_report(&loaded));
-    // 调试明细（T-FIX-70）：设备枚举 + 装载逐项明细，只在调试开启时进
-    // 报告 —— 开关定案与 GUI 路径同源（`--debug` / `--log-file` / 汇点
-    // 已由 `main` 按已存菜单开关初始化）。关闭时报告逐字不变。
     let debug_detail = options.debug || options.log_file.is_some() || crate::debug_out::enabled();
     if debug_detail {
         let mut debug_lines = crate::debug_out::device_enumeration_lines();
         debug_lines.extend(project_debug_report(&loaded));
-        // 本段随报告经 `cli::emit` 打到控制台；`--log-file` 的文件副本
-        // 由汇点补齐（`debug_out::append_to_log`），否则回传文件缺明细。
         crate::debug_out::append_to_log(&debug_lines);
         lines.extend(debug_lines);
     }
-    // ⭐ `#259`：**自动化泳道的落地读数**。这一行说的是"监听里哪几条泳道不会生效"，
-    // 不是工程统计里多一格：`SendGain` 画得出来、MCP 写得进去，而实时引擎没有发送量
-    // 槽位 ⇒ 用户会以为它生效。数出来的口径与 `EngineHost::publish_automation` **同一条**
-    // 函数（`unapplied_automation_lanes`），⛔ 不另数一份。
-    //
-    // T-FIX-1882：`automation-engine:` 是**内部诊断**（200+ 字术语），默认正常路径
-    // 不再刷屏；只有 `--debug` / `--log-file` / 汇点开启时才输出原行，字段口径不变。
-    // 默认档若有缺口，只给一句用户能读的提示（不含 key=value 明细）；缺口为 0 时
-    // 这一行完全消失，`--save-as` 的成功输出回到简洁形态。
     let unapplied = crate::engine_host::unapplied_automation_lanes(&loaded.archive.project);
     if debug_detail {
         lines.push(crate::engine_host::automation_unapplied_line(unapplied));
@@ -7741,10 +5762,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
     lines.push(HEADLESS_BOUNDARY.to_owned());
 
-    // 录音：把一段测试音录成 WAV（三段见 `record_wav.rs`）。它只写**目标文件**，不改工程。
-    // SFZ 装载 ＋ 音符探测：**只读**（不改工程、不写文件），所以它只影响输出行。
-    // ⭐ 与 `--export-wav`（或 `--record-wav`）同时给 ⇒ 音源就是这份 SFZ（见下面的导出/录音块）。
-    // 样本数据：`sample=` 指到的 PCM WAV 会被**真读**；读不到才回退内存正弦（原因进报告行）。
     let mut loaded_sfz: Option<(
         std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
         std::path::PathBuf,
@@ -7759,40 +5776,20 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             path: path.clone(),
             source,
         })?;
-        // 导出**或录音**真的会用到它，才报 `wired_to_export=yes`（⛔ 不夸大）。
         report.wired_to_export = options.export_wav.is_some() || options.record_wav.is_some();
         lines.push(report.summary());
-        // ⭐ `#206`：被跳过的 `#include` **逐条**打印（`loaded-sfz` 汇总行里只有条数）。
         for issue in &report.include_issues {
             lines.push(format!("sfz-include-issue: {issue}"));
         }
-        // ⭐ 记法适配结论**必须出在可见输出**（问题文件 drum-octave-issue
-        //    第 3 节）：(a)/(b)/(c) 任一层生效或疑似未命中时逐行打出；
-        //    普通对齐乐器零新增行。
         lines.extend(report.notation_lines());
         loaded_sfz = Some((std::sync::Arc::new(instrument), path.clone()));
     }
 
-    // ⭐ 任务单 `#239`（缺陷 F3）：`--record-wav` 与 `--track-sampler` **同一调用**时，录音块
-    // 原先排在绑定之前（`#222` 实测：录制在旧 `cli.rs:3986`、绑定在 `4138`）⇒ 用户写
-    // `--record-wav … --track-sampler X` 却录到**绑定前**的音源（默认音源）。
-    // 录音读的是**工程快照**，所以这里先在**副本**上把本次绑定应用一次，只喂给录音；真身仍在
-    // 原位置（导入之后）应用到归档 ⇒ 单独 `--record-wav`、`--export-wav` ＋绑定、导入次序
-    // **逐字节不变**（§1.2／§2.3–§2.5 的判据）。
-    //
-    // ⚠ 两条**不做**预应用（录音根本不读工程绑定，预应用只会挪动失败位次）：
-    //   * `--record-source tone` ⇒ 录的是内存正弦，⛔ 不读工程；
-    //   * 给了 `--sfz` ⇒ 录音走 SFZ 旁路（`record_project_under` 的 `sfz` 参数），
-    //     `TrackV3.sampler` 不参与该次渲染。
     let recorded_bound_project: Option<YebanProjectV1> =
         match (options.record_wav.as_ref(), sampler_installs.is_empty()) {
             (Some(_), false)
                 if options.record_source.as_deref() != Some("tone") && options.sfz.is_none() =>
             {
-                // ⭐ `#331`：批量走同一条应用实现（1 份时与 `#239` 逐字节相同）。
-                // ⭐ T-FIX-461：录音读的是**工程快照** —— 绑定先在**副本**上应用一次，只喂给录音。
-                // 这份副本是录音路径**有意**要的快照（⛔ 不是残留克隆）：这里显式复制一次，
-                // 之后 `apply_track_samplers` 不再复制；真身仍在原位置应用到归档。
                 let snapshot = Rc::new(RefCell::new(loaded.archive.project.clone()));
                 Some(apply_track_samplers(&snapshot, &sampler_installs)?.0)
             }
@@ -7801,8 +5798,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
 
     if let Some(path) = options.record_wav.as_ref() {
         let mut record_options = crate::record_wav::RecordOptions::default();
-        // ⭐ T-FIX-360：与 `--export-wav` 共用同一套工程末端推导；显式 `--record-seconds`
-        // 优先，空工程 ⇒ 沿用 RecordOptions 的 2 秒最小默认并标 `secondsSource=fallback`。
         let record_project = recorded_bound_project
             .as_ref()
             .unwrap_or(&loaded.archive.project);
@@ -7818,15 +5813,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         } else {
             crate::export_wav::WavDurationSource::Fallback
         };
-        // 默认录**工程**（与 `--export-wav` 同一条渲染核心 ＋ 同一种子 ⇒ 逐位一致，判据断言）；
-        // `--record-source tone` 才录内存正弦测试音。⭐ 给了 `--sfz` ⇒ 把乐器（＋SFZ 文件路径）
-        // 一并交给 `record_project_under`（下面那两行）⇒ `sample=` 指向的 WAV 会被真读。
-        //
-        // ⭐ 任务单 `#170`：`--open` 那个文件所在目录 = 相对 SFZ 路径的第一个候选根
-        //    （与 `--export-wav` **同一个** `Loaded::project_dir()`）⇒ "样本放在工程旁边"
-        //    在**任意 cwd** 下对录制也成立。样本形态（没有 `--open`）给 `None` ⇒ 旧口径
-        //    （仓库根 ⇒ cwd），⛔ 不假装有一个工程目录。
-        // ⭐ 任务单 `#239`：工程参数取 `recorded_bound_project`（本次绑定已应用）优先。
         let project_dir = loaded.project_dir();
         let report = if options.record_source.as_deref() == Some("tone") {
             crate::record_wav::record_test_tone(path, &record_options)
@@ -7847,7 +5833,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             path: path.clone(),
             source,
         })?;
-        // T-FIX-360：录制回执同样报出时长来源（与 `exported-wav:` 同款字段）。
         let project_end =
             project_end_seconds.map_or_else(|| "0".to_owned(), |seconds| format!("{seconds:.3}"));
         lines.push(format!(
@@ -7856,7 +5841,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             duration_source.as_str(),
             project_end,
         ));
-        // ⭐ T-FIX-1883：录制结束也给跳过片段的汇总（条数＋原因），零跳过不出行。
         if let Some(summary) = report.audio_clip_skip_summary() {
             lines.push(format!("audio-clips-skipped: {summary}"));
         }
@@ -7866,8 +5850,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             "`--record-seconds` 必须与 `--record-wav` 一起给".to_owned(),
         ));
     }
-    // ⭐ 与 MCP `masteringClipper` 同口径：削波段挂在响度预设上，没有响度目标
-    // 就没有预设可挂 ⇒ 必须与 `--loudness-target` 同给，⛔ 不静默忽略。
     if options.mastering_clipper.is_some() && options.loudness_target.is_none() {
         return Err(CliError::Usage(
             "`--mastering-clipper` 必须与 `--loudness-target` 一起给（削波段挂在响度预设上，\
@@ -7875,23 +5857,18 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 .to_owned(),
         ));
     }
-    // `--wav-*` 是 `--export-wav` 的**修饰**开关（⛔ 不选进程形态）⇒ 单独给就是
-    // 一次"以为改了产物形状、其实一个字节都没动"的假绿。与 `--record-seconds` 同款。
     for (given, name) in [
         (options.wav_bit_depth.is_some(), "--wav-bit-depth"),
         (options.wav_sample_rate.is_some(), "--wav-sample-rate"),
         (options.wav_seconds.is_some(), "--wav-seconds"),
         (options.wav_frames.is_some(), "--wav-frames"),
         (options.wav_limiter, "--limiter"),
-        // ⭐ 审评 2026-10-31（P1-1）：`--render-threads` 同属 `--export-wav` 的修饰开关。
         (options.wav_threads.is_some(), "--render-threads"),
-        // ⭐ 响度归一化两开关同属 `--export-wav` 的修饰开关（只改产物，不选进程形态）。
         (options.loudness_target.is_some(), LOUDNESS_TARGET_SWITCH),
         (
             options.true_peak_ceiling.is_some(),
             TRUE_PEAK_CEILING_SWITCH,
         ),
-        // ⭐ 母带削波段同属 `--export-wav` 的修饰开关（只改产物，不选进程形态）。
         (
             options.mastering_clipper.is_some(),
             MASTERING_CLIPPER_SWITCH,
@@ -7904,8 +5881,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         }
     }
 
-    // ⚠ 组合性/用法检查**先于**任何工作：未编译 MIDI 输入时 `capture_messages()` 会返回
-    // `FeatureDisabled`，若把用法错误放在它之后，用户永远看不到那条用法提示。
     for (given, name) in [
         (options.midi_in_seconds.is_some(), "--midi-in-seconds"),
         (options.midi_in_write_notes, "--midi-in-write-notes"),
@@ -7919,25 +5894,17 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         }
     }
 
-    // ⭐ `--midi-in`：⭐ 采集**一次**，然后按开关走两条落地路径（⭐ 顺序 = 谱面 → 声音）。
     if let Some(wanted) = options.midi_in.as_ref() {
         let seconds = options
             .midi_in_seconds
             .unwrap_or(crate::midi_in::DEFAULT_SECONDS);
-        // ⭐ **同一次**采集既喂报告、也喂音符路径（⛔ 不采两遍、⛔ 不用两份解析）。
         let captured = crate::midi_in::capture_messages(wanted, seconds)
             .map_err(|source| CliError::MidiIn { source })?;
         lines.push(captured.report().summary());
         apply_captured_midi(&mut loaded, options, &captured, &mut lines)?;
     }
 
-    // 顺序契约（`--help` 的组合语义一节）：**导入 → 导出 → 保存工程**。
-    // 导入是编辑，所以它先发生，同一命令里的导出与保存都能看到导入的音符。
     if let Some(path) = options.import_midi.as_ref() {
-        // ⭐ T-FIX-461：工程从归档里**搬**进共享句柄（`std::mem::take`），会话与归档读同一份，
-        // ⛔ 不再 `archive.project.clone()`。注意这里**不用** `open_undo_session`：那条会恢复
-        // `history.dag`，而这条路历来是新会话（图谱从根提交开始）—— 语义一位不动。
-        // 规划读的工程由导入函数自己从端口借（`with_project`），借用在提交前放下。
         let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-midi>",
@@ -7960,17 +5927,12 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             path: path.clone(),
             source,
         })?;
-        // 会话是权威 ⇒ 把导入后的工程落回归档，后续导出/保存看的是这一份。
-        // 工程直接从共享句柄里搬出来，⛔ 不克隆（`port.project()` 会复制整份工程）；端口已用完，随即 drop。
         drop(port);
         loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
         lines.push(report.summary());
     }
 
-    // `--import-audio`：与 `--import-midi` **同一条**位置与失败语义（导入是编辑 ⇒ 先于
-    // 导出与保存；失败 ⇒ 直接 `Err`，⛔ 不继续保存）。
     if let Some(path) = options.import_audio.as_ref() {
-        // ⭐ T-FIX-461：与 `--import-midi` 同一条搬法（见上）：工程搬进共享句柄，⛔ 不克隆。
         let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-audio>",
@@ -7993,21 +5955,13 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             path: path.clone(),
             source,
         })?;
-        // 会话是权威 ⇒ 把导入后的工程落回归档，后续保存看的是这一份。
-        // 工程直接从共享句柄里搬出来，⛔ 不克隆；端口已用完，随即 drop。
         drop(port);
         loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
-        // ⚠ CAS 字节**不是** `Op` 的载荷（模型的 `Op` 全集没有资产变体）⇒ 由**这里**
-        // 登记进归档的资产池，`--save-as` 才会把它写成 `assets/{sha256}`。
         register_audio_asset(&mut loaded.archive, &report);
         lines.push(report.summary());
     }
 
-    // T-FIX-2005996：`--import-musicxml` —— 与 `--import-midi` **同一条**位置与失败语义
-    // （导入是编辑 ⇒ 先于导出与保存；失败 ⇒ 直接 `Err`，⛔ 不继续保存）。
-    // 来源标记是 `OpOrigin::Import`（⛔ 不是 `MidiInput` —— 这是格式导入，不是 MIDI 输入）。
     if let Some(path) = options.import_musicxml.as_ref() {
-        // ⭐ T-FIX-461：与 `--import-midi` 同一条搬法（见上）：工程搬进共享句柄，⛔ 不克隆。
         let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-musicxml>",
@@ -8028,33 +5982,18 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                     path: path.clone(),
                     source,
                 })?;
-        // 会话是权威 ⇒ 把导入后的工程落回归档，后续导出/保存看的是这一份。
-        // 工程直接从共享句柄里搬出来，⛔ 不克隆；端口已用完，随即 drop。
         drop(port);
         loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
         lines.push(crate::import_musicxml::imported_musicxml_line(&report));
     }
 
-    // ⭐ 任务单 `#210`：`--track-sampler` —— **装乐器**是编辑 ⇒ 与两条导入同一位次
-    // （导出与保存都能看到它）。一次装 ＝ **恰好一次** `Op::SetTrackSampler` ＋ 一次提交。
-    // ⭐ 任务单 `#239`：应用逻辑唯一实现在 [`apply_track_samplers`] —— 录音块在**副本**上先用
-    // 同一份实现（`recorded_bound_project`），这里仍是**真身**的落点（导入之后）。
-    // ⭐ 任务单 `#331`：`--track-sampler` 可重复 ⇒ 这里是**批量**落点（N 份一次提交，
-    //    每份一行报告行；1 份时输出与接线前逐字节相同）。
     if !sampler_installs.is_empty() {
-        // ⭐ T-FIX-461：工程从归档里**搬**进共享句柄（`std::mem::take`），会话与归档读同一份，
-        // ⛔ 不克隆；应用完工程从句柄里搬回原字段（同样不克隆）。
         let shared = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
         let (project, install_lines) = apply_track_samplers(&shared, &sampler_installs)?;
-        // 会话是权威 ⇒ 落回归档：同一命令里的 `--export-wav` / `--save-as` 看的是这一份。
         loaded.archive.project = project;
         lines.extend(install_lines);
     }
 
-    // ⭐ `--apply-ops` —— **批量编辑**是编辑 ⇒ 与 `--track-sampler` 同一位次
-    // （导入之后、一切导出与保存之前）。真执行是一次 `Op::Batch` 提交（来源
-    // `OpOrigin::Import`，一条提交 = 一步撤销）；`--dry-run` 只模拟、不改 `loaded`、
-    // 不写盘。失败 ⇒ 直接 `Err`，⛔ 不继续导出与保存（半批不交付）。
     #[cfg(feature = "in-process-mcp")]
     if let Some(path) = options.apply_ops.as_ref() {
         if options.dry_run {
@@ -8068,7 +6007,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 })?;
             lines.push(report.line());
         } else {
-            // ⭐ T-FIX-461：与 `--track-sampler` 同一条搬法（见上）：工程搬进共享句柄，⛔ 不克隆。
             let shared = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
             let (project, report) =
                 crate::apply_ops::apply_ops(&shared, path).map_err(|error| CliError::ApplyOps {
@@ -8076,17 +6014,14 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                     code: error.code(),
                     reason: error.reason(),
                 })?;
-            // 会话是权威 ⇒ 落回归档：同一命令里的 `--export-*` / `--save-as` 看的是这一份。
             loaded.archive.project = project;
             lines.push(report.line());
         }
     }
-    // 默认构建的第二道防假绿（`Options` 的字段是公开的 ⇒ 判据可以绕过 `parse`）。
     #[cfg(not(feature = "in-process-mcp"))]
     if options.apply_ops.is_some() {
         return Err(CliError::ApplyOpsNotCompiled);
     }
-    // `--dry-run` 的第二道（同上）：它没有 `--apply-ops` 就没有落点。
     if options.dry_run && options.apply_ops.is_none() {
         return Err(CliError::Usage(
             "`--dry-run` 只修饰 `--apply-ops` —— \
@@ -8110,7 +6045,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             report.bytes,
             report.temp_name,
         ));
-        // T-FIX-691：元素清单的持久化警告同样进回执（此前 `report.durability` 被丢弃）。
         if let Some(warning) = report.durability.warning() {
             lines.push(format!("committed=true durability=warning {warning}"));
             durability_warnings.push((path.clone(), warning.to_owned()));
@@ -8118,23 +6052,18 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.export_midi.as_ref() {
-        // T-FIX-2002193：CLI 用拒绝覆盖策略（与 `--export-stems` / `save_new_archive_file`
-        // 同一条"不静默替换"纪律）；要覆盖必须先移除目标或走显式覆盖入口。
         let report = export_project_to_file_with_policy(&loaded.archive.project, path, false)
             .map_err(|source| CliError::ExportMidi {
                 path: path.clone(),
                 source,
             })?;
         lines.push(exported_midi_line(&report, &loaded));
-        // T-FIX-691：MIDI 导出的持久化警告进回执（修前回执里没有它）。
         if let Some(warning) = report.durability_warning.as_deref() {
             lines.push(format!("committed=true durability=warning {warning}"));
             durability_warnings.push((path.clone(), warning.to_owned()));
         }
     }
 
-    // T-FIX-2005996：`--export-musicxml` —— 与 `--export-midi` 同位置、同一条失败语义
-    // （失败 ⇒ 直接 `Err`，⛔ 不继续保存）与同一条拒绝覆盖策略（T-FIX-2002193）。
     if let Some(path) = options.export_musicxml.as_ref() {
         let report = crate::export_musicxml::write_project_musicxml_with_policy(
             &loaded.archive.project,
@@ -8146,21 +6075,12 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             source,
         })?;
         lines.push(crate::export_musicxml::exported_musicxml_line(&report));
-        // T-FIX-691：MusicXML 导出的持久化警告进回执（与 MIDI 导出同一条纪律）。
         if let Some(warning) = report.durability_warning.as_deref() {
             lines.push(format!("committed=true durability=warning {warning}"));
             durability_warnings.push((path.clone(), warning.to_owned()));
         }
     }
 
-    // ⭐ `--export-song-overview`：总览图的**批处理**出口（与 `--export-midi` 同位置、
-    // 同一条失败语义：失败 ⇒ 直接 `Err`，⛔ 不继续保存）。
-    //
-    // 它与 `--export-wav` / `--export-midi` 的**本质区别**：那两条的产物是"这首曲子的
-    // 另一种格式"，本条的产物是**分析读数**（§8.2 的 JSON）—— 所以它要的是
-    // `provider` ＋ 采样器武装，不是渲染器的输出格式参数。
-    // 线 H：JSON 与 HTML 两出口共用一份总览会话（同一工程只算一次；
-    // 先算的出口回执 `cacheHit=false`，后出的命中共享计算为 `true`）。
     #[cfg(feature = "in-process-mcp")]
     let mut overview_session = (options.export_song_overview.is_some()
         || options.export_song_overview_html.is_some())
@@ -8187,8 +6107,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         )
         .map_err(|error| match error {
             crate::song_overview_export::OverviewExportError::Render(fault) => {
-                // provider 的稳定码原样带出去（`RENDER_FAILED` 等）：
-                // 脚本据此分辨"采样器读不到"与"落盘失败"，⛔ 不从文案里正则抠。
                 let (code, reason) = match fault.as_ref() {
                     yeban_mcp::domain::error::Fault::Domain { code, message, .. } => {
                         (code.as_str(), message.clone())
@@ -8212,15 +6130,10 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             }
         })?;
         lines.push(report.line());
-        // ⭐ 静音**不是**失败（空工程 / 无音源 / 全休止都合法），但"成功的退出码 ＋
-        // 一份数字全是哨兵的 JSON"是最坏的一种沉默 ⇒ 多打一行可 grep 的诊断。
-        // ⛔ 不静音时一行都不多（与 `--export-wav` 只在削波时多打一行同款）。
         if let Some(note) = report.silent_note() {
             lines.push(note);
         }
     }
-    // ⭐ `--export-song-overview-html`：总览图的 **HTML 报告**批处理出口（与 JSON 块
-    // 紧邻、同一份失败语义：失败 ⇒ 直接 `Err`，⛔ 不继续保存）。
     #[cfg(feature = "in-process-mcp")]
     if let Some(path) = options.export_song_overview_html.as_ref() {
         let mode = if options.overview_score_only {
@@ -8238,7 +6151,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         )
         .map_err(|error| match error {
             crate::song_overview_export::OverviewExportError::Render(fault) => {
-                // provider 的稳定码原样带出去（与 JSON 块同款，见上）。
                 let (code, reason) = match fault.as_ref() {
                     yeban_mcp::domain::error::Fault::Domain { code, message, .. } => {
                         (code.as_str(), message.clone())
@@ -8262,22 +6174,18 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             }
         })?;
         lines.push(report.line());
-        // 静音不是失败（与 JSON 块同款诊断行）。
         if let Some(note) = report.silent_note() {
             lines.push(note);
         }
     }
-    // 默认构建的第二道防假绿（`Options` 的字段是公开的 ⇒ 判据可以绕过 `parse`）。
     #[cfg(not(feature = "in-process-mcp"))]
     if options.export_song_overview.is_some() {
         return Err(CliError::SongOverviewNotCompiled);
     }
-    // 同上（HTML 出口）。
     #[cfg(not(feature = "in-process-mcp"))]
     if options.export_song_overview_html.is_some() {
         return Err(CliError::SongOverviewNotCompiled);
     }
-    // `--overview-score-only` 的第二道（同上）：它没有两个导出开关就没有落点。
     if options.overview_score_only
         && options.export_song_overview.is_none()
         && options.export_song_overview_html.is_none()
@@ -8290,23 +6198,12 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         ));
     }
 
-    // `--edit-samples` 没配 `--sample-edit-out` 的第二道（与 `--overview-score-only`
-    // 同款）：`Options` 的字段是公开的 ⇒ 判据可以绕过 `parse` 直接构造组合。
-    // 这道守卫必须在分发**之前** —— 否则下面那个 `expect` 会在直接构造的组合上 panic。
     if options.edit_samples.is_some() && options.sample_edit_out.is_none() {
         return Err(CliError::Usage(
             "`--edit-samples` 必须配 `--sample-edit-out <dir>` 指定编辑后样本的落点".to_owned(),
         ));
     }
 
-    // ⭐ `--edit-samples`：采样库编辑的**批处理**出口（缺口报告 C-1，与
-    // `--export-song-overview` 同位置、同一条失败语义：失败 ⇒ 直接 `Err`，
-    // ⛔ 不继续保存）。
-    //
-    // 它与 `--export-wav` / `--export-midi` 的**本质区别**：那两条导出的是"这首曲子
-    // 的另一种格式"，本条编辑的是**采样库本身** —— 它不读工程（`loaded` 只用来
-    // 走到这里），不碰当前工程的任何一字节；输入是目录或 `.sfz`，产物是编辑后的
-    // 样本 + `report.json`（+ `.sfz` 输入时多一份扁平重发出的 `.sfz`）。
     if let Some(input) = options.edit_samples.as_ref() {
         let out_dir = options
             .sample_edit_out
@@ -8338,9 +6235,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             }
         })?;
         lines.push(report.line());
-        // ⭐ 跳过的采样**不是**失败（测不到基频 / 偏离超八度都合法），但"成功的退出码
-        // ＋ 一份报告里全是 skip"是最坏的一种沉默 ⇒ 跳过数 > 0 时多打一行可 grep 的
-        // 诊断（与总览图的 `silent_note` 同款）。
         if report.skipped > 0 {
             lines.push(format!(
                 "sample-edit-skipped: {} of {} samples skipped (see report.json rows with status=skipped)",
@@ -8348,8 +6242,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             ));
         }
     }
-    // `--edit-samples` 的修饰开关第二道（与 `--overview-score-only` 同款）：
-    // `Options` 的字段是公开的 ⇒ 判据可以直接构造组合，绕过 `parse`。
     if options.edit_samples.is_none()
         && (options.sample_edit_out.is_some()
             || options.sample_edit_rms_dbfs.is_some()
@@ -8363,12 +6255,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 .to_owned(),
         ));
     }
-    // `--slice-audio`：音频切片的**批处理**出口（与 `--export-song-overview` 同位置、
-    // 同一条失败语义：失败 ⇒ 直接 `Err`，⛔ 不继续保存）。
-    //
-    // 它与 `--export-song-overview` 的**本质区别**：那条的产物是"这首曲子的分析读数"
-    // （要工程），本条的产物是"一段音频的采样器 region"（不要工程）—— 所以它
-    // 不读 `loaded`，只读输入 WAV。
     if let Some(input) = options.slice_audio.as_ref() {
         let out_dir = options.slice_out.as_ref().expect(
             "`parse` 保证 `--slice-audio` 配 `--slice-out`；直接构造 `Options` 的第二道守卫在下面",
@@ -8408,17 +6294,11 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 }
             })?;
         lines.push(report.line());
-        // T-FIX-691：切片 SFZ 的持久化警告进回执（修前回执里没有它；切片 WAV 走
-        // `write_plain_wav`，其警告是 T-FIX-690 的落点，不在这里）。
         if let Some(warning) = report.durability_warning.as_deref() {
             lines.push(format!("committed=true durability=warning {warning}"));
-            // 路径取被警告的文件本身（SFZ 文本），不是输入 WAV。
             durability_warnings.push((report.sfz_path.clone(), warning.to_owned()));
         }
     }
-    // 第二道守卫（`Options` 的字段是公开的 ⇒ 判据可以绕过 `parse`）：
-    // `--slice-out` 与修饰开关没有 `--slice-audio` 就没有落点；`--slice-audio`
-    // 没有 `--slice-out` 就没有输出目录。
     if options.slice_audio.is_none() {
         for (given, name) in [
             (options.slice_out.is_some(), "--slice-out"),
@@ -8439,8 +6319,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             "`--slice-audio` 须配 `--slice-out <dir>`（输出目录必填）".to_owned(),
         ));
     }
-    // `--export-lyrics`：与 `--export-midi` 同一位置与同一失败语义（失败 ⇒ 直接 `Err`, ⛔ 不继续保存）。
-    // 无词不是失败：空工程导出头标签 + `lines=0` 的回执（与总览图的静音自报同款纪律）。
     if let Some(path) = options.export_lyrics.as_ref() {
         let report = crate::lyrics_export::export_lyrics(&loaded.archive.project, path).map_err(
             |error| CliError::LyricsExport {
@@ -8451,14 +6329,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         lines.push(report.line());
     }
 
-    // `--export-wav`：与 `--export-midi` 同一位置与同一失败语义（失败 ⇒ 直接 `Err`, ⛔ 不继续保存）。
     if let Some(path) = options.export_wav.as_ref() {
-        // ⭐ `&loaded.archive.assets` 是**归档资产池**（`--open` 读进来的 `assets/{sha256}`）：
-        // 没有它，工程里摆放的 `ClipContent::Audio` 会静音 —— 引擎快照把音频片段当静音，
-        // 见 `crate::audio_clip` 的模块文档。
-        // ⭐ T-FIX-360：两个时长开关都没给时，和 GUI / MCP 一样按工程可闻末端推导；
-        // 给了任意一个就用用户值（解析层已保证两者互斥）。空工程 → 明确的最小默认
-        // （沿用 `DEFAULT_WAV_SECONDS`）并在回执里标 `secondsSource=fallback`。
         let project_end_seconds =
             crate::export_wav::project_audible_end_seconds(&loaded.archive.project);
         let (wav_seconds, wav_frames, duration_source) =
@@ -8485,7 +6356,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                     crate::export_wav::WavDurationSource::Explicit,
                 ),
             };
-        // ⭐ 位深／采样率／时长／精确帧数在这里解析出**唯一一份**可执行选项。
         let mut wav_options = crate::export_wav::WavExportOptions::resolve(
             &loaded.archive.project,
             options.wav_sample_rate,
@@ -8493,24 +6363,14 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             wav_seconds,
             wav_frames,
         );
-        // ⭐ 任务单 `#302`：per-call 限制器开关；默认关 ⇒ 旧导出逐字节不变。
         wav_options.limiter = options.wav_limiter;
-        // ⭐ 审评 2026-10-31（P1-1）：显式线程数透传；缺省 `None` ⇒ 多线程默认路径（Nightfall v1）。
         wav_options.threads = options.wav_threads;
-        // ⭐ 响度归一化预设：两个开关都不给 ⇒ `None` ⇒ 旧导出逐字节不变；
-        // 给了任一个 ⇒ 拼成一份预设（没给的那一项是 `None` = 不约束那一侧）。
-        // ⭐ 削波段（`--mastering-clipper`）挂同一份预设（`with_clipper`）：
-        // 校验段已保证它必与 `--loudness-target` 同给 ⇒ 这里 `target` 必为
-        // `Some`；不给削波段 ⇒ 预设与旧行为逐字相同。
         wav_options.loudness = match (options.loudness_target, options.true_peak_ceiling) {
             (None, None) => None,
             (target, ceiling) => {
                 Some(ExportPreset::new(target, ceiling).with_clipper(options.mastering_clipper))
             }
         };
-        // ⭐ 任务单 `#168`：`--open` 那个文件所在目录 = 相对 SFZ 路径的第一个候选根
-        //    ⇒ "样本放在工程旁边"在**任意 cwd** 下都读得到。样本形态（没有 `--open`）
-        //    给 `None`，解析从仓库根开始（旧口径）。
         let project_dir = loaded.project_dir();
         let report = crate::export_wav::export_wav_with_sfz_file_and_assets_to_target(
             &loaded.archive.project,
@@ -8535,8 +6395,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 project_end_seconds,
             },
         ));
-        // 调试明细（T-FIX-70）：导出回执的细节档位 —— 帧数/摘要/削波/
-        // 真峰值/限制器读数逐格摊开，只在调试开启时产行。
         if options.debug || options.log_file.is_some() || crate::debug_out::enabled() {
             let detail = format!(
                 "[debug] 导出明细: path={} frames={} rate={} Hz ch={} bits={} bytes={} \
@@ -8558,47 +6416,24 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 report.headroom_db,
                 report.limiter_reductions,
             );
-            // 同装载明细：控制台随报告出，文件副本经汇点补齐。
             crate::debug_out::append_to_log(std::slice::from_ref(&detail));
             lines.push(detail);
         }
-        // ⭐ 记法适配结论 + 未命中告警（⛔ 不许只躺在报告结构里）：逐份解码
-        //    报告把响亮行打出来 —— (a)/(b)/(c) 任一层生效、疑似未命中、
-        //    或有工程音符打不中任何 region 时才产行；普通对齐乐器零新增行
-        //    ⇒ 既有 stdout 逐字不变。在此之前 CLI 用户对 SSO 式八度错位
-        //    只能看到一行 `sfz(tracks=1 regions=10 …)` 的正常读数、导出
-        //    全程静音而无任何提示（问题文件 drum-octave-issue 第 3 节）。
         for (_track, decode_report) in &report.sfz_decoded {
             lines.extend(decode_report.notation_lines());
             if let Some(line) = decode_report.unmatched_notes_line() {
                 lines.push(line);
             }
         }
-        // ⭐ 任务单 `#226`：削波时**多打一行**（含 `clippedSamples` / `suggestedTrimDb`）。
-        //    ⛔ 不削波时**一行都不多** ⇒ `--export-wav` 的既有 stdout 逐字不变。
         if let Some(note) = report.clipping_note() {
             lines.push(note);
         }
-        // ⭐ 响度归一化时**多打一行**（目标／实测／增益／谁赢了）。⛔ 没给开关时
-        // **一行都不多** ⇒ `--export-wav` 的既有 stdout 逐字不变。
         if let Some(note) = report.loudness_note() {
             lines.push(note);
         }
-        // ⭐ `T-FIX-504`：插件执行情况（哪台跑了、哪台没跑、为什么）**必须**出现在
-        //    CLI 回执里。此前 `plugin_note()` 只被 `summary()` 调用，而 `summary()`
-        //    的 production 调用点都在引擎诊断/录音报告，`--export-wav` 的 stdout 里
-        //    只有 `plugins(executed=N not-executed=M)` 这个计数。⛔ 两张表都空时不产行
-        //    ⇒ 无插件工程的既有 stdout 逐字不变（与削波／响度两行同一范式）。
         if let Some(note) = report.plugin_note() {
             lines.push(note);
         }
-        // ⭐ 音频片段被跳过时**逐条多打一行**（原文照印：轨/摆放 ID、片段名、资产哈希、
-        //    逐字原因都在 `audio_clips_skipped` 的自由文本里）。此前该明细只进报告结构、
-        //    CLI 从不读 ⇒ 生成后被丢弃，用户只看得到 `skipped=N` 的计数。
-        //    ⛔ 一条跳过都没有时**一行都不多** ⇒ `--export-wav` 的既有 stdout 逐字不变
-        //    （与上面削波／响度两行同一范式；不加新开关）。
-        // ⭐ T-FIX-1883：先给**一行汇总**（条数 ＋ 原因），再逐条保留原文明细；
-        //    用户不必在 stdout 的散行里自己数。无跳过 ⇒ 两段都不出（旧输出逐字不变）。
         if let Some(summary) = report.audio_clip_skip_summary() {
             lines.push(format!("audio-clips-skipped: {summary}"));
         }
@@ -8607,9 +6442,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         }
     }
 
-    // ⭐ `--export-stems` —— 分轨导出是**导出** ⇒ 在 `--export-wav` 之后（同是音频渲染，
-    // 母带先出、分轨后出）、`--export-als` 之前。失败 ⇒ 直接 `Err`，⛔ 不继续保存。
-    // 工程路径：`--open` 时是那个文件；样本工程时是当前工作目录（SFZ 相对路径的解析根）。
     #[cfg(feature = "in-process-mcp")]
     if let Some(dir) = options.export_stems.as_ref() {
         let project_path = match &loaded.source {
@@ -8631,25 +6463,17 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             reason: error.reason(),
         })?;
         lines.extend(report.lines());
-        // T-FIX-691：分轨的持久化警告行已由 `ExportStemsReport::lines()` 打进 `lines`，
-        // 这里只登记（供文末统一非零退出）；无警告时什么都不加。
         for warning in &report.durability_warnings {
             durability_warnings.push((dir.clone(), warning.clone()));
         }
     }
-    // 默认构建的第二道防假绿（`Options` 的字段是公开的 ⇒ 判据可以绕过 `parse`）。
     #[cfg(not(feature = "in-process-mcp"))]
     if options.export_stems.is_some() {
         return Err(CliError::ExportStemsNotCompiled);
     }
 
-    // 顺序契约（`--help` 的"组合语义"一节）：元素 → MIDI → .als → .logicx → 保存工程。
-    // 与 `--export-midi` 一样, 导出失败 ⇒ 直接 `Err`, **不**继续保存。
     #[cfg(feature = "experimental-als-export")]
     if let Some(path) = options.export_als.as_ref() {
-        // T-FIX-2005091：原生合成器在 Live 侧没有等价物，唯一等价映射是音频冻结。
-        // 先真的烘出 sidecar WAV（与分轨同一条渲染链），再把真实路径注入 `.als`；
-        // 烘焙失败 ⇒ 响亮失败，⛔ 不带着 `bounced_to_audio=true` 冒充。
         let bakes = als_bake_sidecars(
             &loaded.archive.project,
             &loaded.archive.assets,
@@ -8666,7 +6490,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             source,
         })?;
         lines.push(exported_als_line(&report, &loaded));
-        // T-FIX-691：ALS 导出的持久化警告进回执（修前回执里没有它）。
         if let Some(warning) = report.durability_warning.as_deref() {
             lines.push(format!("committed=true durability=warning {warning}"));
             durability_warnings.push((path.clone(), warning.to_owned()));
@@ -8676,14 +6499,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
 
     #[cfg(feature = "experimental-logic-export")]
     if let Some(path) = options.export_logic.as_ref() {
-        // ⭐ `#200`：目标目录**强制**以 `.logicx` 结尾。原因是 macOS 的 `open -a`
-        //    （LaunchServices）靠**扩展名**认 bundle —— 负责人跑 `--export-logic hello`
-        //    导出成功、紧接着 `open -a "Logic Pro" hello` 却报错。用户不该为这个后缀踩坑，
-        //    所以缺后缀时**自动补**（已有则不加，`foo.logicx` ⛔ 不变 `foo.logicx.logicx`），
-        //    回执的 `path=` 打印**实际**路径（见 `exported_logic_line`）。
-        //    ⚠ 补全点刻意放在**导出侧**而不是 `parse()`：`Options::export_logic` 保持用户在
-        //    命令行里写的字面值（`parse()` 的既有契约，判据在 `parse_export_logic` 一族里），
-        //    而错误文案用的是**补全后**的实际目标 —— 那才是用户需要去看的路径。
         let path = crate::export_logic::logic_bundle_directory(path);
         let report = crate::export_logic::export_project_to_bundle(&loaded.archive.project, &path)
             .map_err(|source| CliError::ExportLogic {
@@ -8691,7 +6506,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 source,
             })?;
         lines.push(exported_logic_line(&report, &loaded));
-        // T-FIX-691：Logic 导出的持久化警告进回执（修前回执里没有它）。
         for warning in &report.durability_warnings {
             lines.push(format!("committed=true durability=warning {warning}"));
             durability_warnings.push((path.clone(), warning.clone()));
@@ -8705,10 +6519,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             source,
         })?;
         lines.push(saved_line(&report, &loaded));
-        // ⭐ T-FIX-324：rename 成功但目录项未确认持久化 ⇒ **不是保存失败**。
-        // stdout 仍要拿到全部批处理行（含 `saved:` 行）+ 一行明确的
-        // `committed=true durability=warning`；退出码非零（[`EXIT_SAVE`]）。
-        // ⛔ 不与真正未写盘的 [`CliError::Save`] 共用一句"保存失败"。
         if let Some(warning) = report.durability.warning() {
             lines.push(format!("committed=true durability=warning {warning}"));
             return Err(CliError::SaveCommittedNotDurable {
@@ -8719,8 +6529,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         }
     }
 
-    // T-FIX-691：任一导出带持久化警告 ⇒ 全部批处理行照常上 stdout，退出码非零
-    // （[`EXIT_EXPORT`]）。`detail` 只取第一条警告的文案，其余警告都在 `lines` 里。
     if let Some((path, detail)) = durability_warnings.into_iter().next() {
         return Err(CliError::ExportCommittedNotDurable {
             path,
@@ -8733,20 +6541,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
 }
 
 /// ⭐ **采集之后的落地步骤**（谱面 → 声音）。
-///
-/// ⚠ ⭐ **为什么这一步要单独存在**：真 MIDI 端口只在本机／真设备上存在
-/// （`capture_messages()` 必须 `midir` 真的连上端口）⇒ ⭐ 若把"写音符 / 离线渲染"写死在
-/// 采集调用之后，⭐ 判据就**永远只能断言采集本身**。把它拆出来之后，判据可以喂一批
-/// **注入**的消息（与 `yeban-midi-io` 的模拟回调体 `MidiEventSender::handle_message`
-/// 同手法）走**同一条**落地路径 —— 这正是"真设备那层不可覆盖、但可判的那层做干净"的落点。
-///
-/// 顺序（`--help` 的"组合语义"一节）：**先谱面（写工程）→ 再声音（离线渲染）**。
-/// ⛔ 两个开关都不给时本函数**什么都不做**（`--midi-in` 单独给仍然是只读诊断）。
-///
-/// # Errors
-///
-/// [`CliError::MidiNotes`]：一条音符都没有 / 没有目标音轨 / 提交被拒 / 引擎重建失败 /
-/// WAV 落盘失败（退出码见 [`crate::midi_notes::MidiNoteError::exit_code`]）。
 pub fn apply_captured_midi(
     loaded: &mut Loaded,
     options: &Options,
@@ -8760,7 +6554,6 @@ pub fn apply_captured_midi(
         &captured.messages,
         captured.origin_us,
         crate::midi_notes::UNCLOSED_TAIL_TICKS,
-        // ⭐ 工程当前速度（含变速映射，审计 #17）—— ⛔ 不再写死 60 BPM。
         &loaded.archive.project.tempo(),
     );
     lines.push(pairing.summary());
@@ -8773,16 +6566,6 @@ pub fn apply_captured_midi(
         None => None,
     };
 
-    // ---- ② 声音：**同一批事件 ⇒ `EngineEvent` 环 ⇒ 离线渲染**（引擎已接线 `eca718ab`）----
-    //
-    // ⭐ 这条是"弹一下 ⇒ 有声音"的**实质**：事件进**既有**的 UI→引擎 SPSC
-    // （`EngineHost::send_engine_events`），由**与设备回调同一个** `process_quantum` 渲染
-    // ⇒ 产物里是**事件真的作用到合成器**的声音（报告行的 `poly-notes-triggered=` 是见证）。
-    //
-    // ⚠ **顺序**：声音在**谱面之前**做。原因不是偏好：⭐ 若先把音符写进工程，⚠ 同一批音符会
-    // 被**两条路**各触发一次 —— 环里的 `NoteOn` **与** 快照排程（`render_track`）
-    // ⇒ 双触发（更响/相位差）。先渲染（基于**未写**这批音符的工程）⇒ 每条音符只触发一次，
-    // 而工程**原有**的内容照旧由快照排程发声 ✓。
     if let Some(path) = options.midi_in_render.as_ref() {
         let track_id = match selected {
             Some(explicit) => explicit,
@@ -8791,7 +6574,6 @@ pub fn apply_captured_midi(
         };
         let defaults = crate::export_wav::WavExportOptions::default();
         let mut host = crate::engine_host::EngineHost::new();
-        // ⭐ 任务单 `#168`：与 `--export-wav` 同一个工程目录根（`--open` 的父目录）。
         host.set_project_dir(loaded.project_dir());
         host.reload(&loaded.archive.project, 0)
             .map_err(|error| CliError::MidiNotes {
@@ -8812,11 +6594,7 @@ pub fn apply_captured_midi(
         lines.push(report.summary(Some(path)));
     }
 
-    // ---- ① 谱面：把音符写进工程（走既有 Op + 一次带来源的提交）----
     if options.midi_in_write_notes {
-        // ⭐ T-FIX-461：与两条导入同一条搬法：工程从归档里搬进共享句柄，⛔ 不克隆。
-        // 注意本块之前读 `loaded.archive.project` 的几处（速度、选轨、渲染）都在搬之前，
-        // 读的是同一份工程，顺序一位不动。
         let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:midi-in>",
@@ -8831,8 +6609,6 @@ pub fn apply_captured_midi(
         let report =
             crate::midi_notes::write_notes(&port, &pairing, selected, crate::host::now_ms())
                 .map_err(|source| CliError::MidiNotes { source })?;
-        // 会话是权威 ⇒ 落回归档，后续 `--save-as` / 导出看到的是**带音符的那一份**。
-        // 工程直接从共享句柄里搬出来，⛔ 不克隆；端口已用完，随即 drop。
         drop(port);
         loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
         lines.push(report.summary());
@@ -8842,9 +6618,6 @@ pub fn apply_captured_midi(
 }
 
 /// `--export-elements` 的字节内容：与 `--dump-elements` 打到 stdout 的**同一份**行。
-///
-/// 末尾补一个换行: 让文件以 `\n` 结尾（POSIX 文本文件），因此 `lines()` 数与
-/// 打印出的行数一致。
 fn element_dump_text(view: &ViewState) -> String {
     let mut text = ElementRegistry::from_view(view).dump_lines().join("\n");
     text.push('\n');
@@ -8873,12 +6646,6 @@ struct WavDurationInfo {
 }
 
 /// `exported-midi:` 行（说清落点、字节数、**写进 `MThd` 的 PPQ 与格式**、轨道 / 音符数、
-/// 用过的临时文件与来源）。
-///
-/// `ppq=` 是**从导出结果读回来的**事实（不是本文件里第二个 960 字面量）：
-/// 判据把这一行与文件头的大端字段逐字段对账。
-/// T-FIX-1880：WAV 落盘的持久化警告在 CLI 行里只有一个引号字段；
-/// `None` ⇒ 空串（干净路径逐字不变）。
 fn exported_wav_durability_suffix(warning: Option<&str>) -> String {
     warning.map_or_else(String::new, |value| {
         format!(" durability_warning=\"{}\"", value.replace('"', "\\\""))
@@ -8890,8 +6657,6 @@ fn exported_wav_line(
     loaded: &Loaded,
     duration: &WavDurationInfo,
 ) -> String {
-    // ⭐ 模型 SFZ 链条的解码读数（任务单 `#79`）：有内容才追加 ⇒ ⛔ 缺样本不静默
-    //    （`sfz(... missing=[...] silent=N)`；没有模型 `sampler` 时本段为空，行不变）。
     let sfz = if report.sfz_decoded.is_empty() {
         String::new()
     } else {
@@ -8910,29 +6675,21 @@ fn exported_wav_line(
             .iter()
             .map(|(_, entry)| entry.silent_region_count)
             .sum();
-        // ⭐ T-FIX-2003193：`missing` 每条是 `sample=原样:region 段头行`（可直接跳行）。
         let missing: Vec<&str> = report
             .sfz_decoded
             .iter()
             .flat_map(|(_, entry)| entry.missing_sample_paths.iter().map(String::as_str))
             .collect();
-        // ⭐ 第五份报告 A-2：`not_loaded` 与 `missing` 同形拆分（本路恒空，
-        // 为与渲染侧 label 逐字同形而设）。
         let not_loaded: Vec<&str> = report
             .sfz_decoded
             .iter()
             .flat_map(|(_, entry)| entry.not_loaded_sample_paths.iter().map(String::as_str))
             .collect();
-        // ⭐ T-FIX-1137：`escaped` 与 `missing` 同形拆分（沙箱拒绝的 `sample=`
-        // 原样字符串），与渲染侧 label 逐字同形。
         let escaped: Vec<&str> = report
             .sfz_decoded
             .iter()
             .flat_map(|(_, entry)| entry.escaped_sample_paths.iter().map(String::as_str))
             .collect();
-        // ⭐ `#83`：读失败的**可判别**计数（not_found / unsupported / other）。
-        //    ⇒ FLAC／OGG 这类"格式不受支持"⛔ 不再与"文件不存在"混成同一个数。
-        //    ⭐ T-FIX-1137 起加 `escape`：逃逸 ⛔ 不再只落 `other`。
         let not_found: usize = report
             .sfz_decoded
             .iter()
@@ -8960,25 +6717,16 @@ fn exported_wav_line(
             report.sfz_decoded.len()
         )
     };
-    // T-FIX-721：空导出必须在机器可读行里也响亮（⛔ 不只在 stderr 的 `render-empty:`）。
     let silent = if report.render_empty {
         " silent=true"
     } else {
         ""
     };
-    // ⭐ T-FIX-2003195：`--sfz` 旁路的**回退正弦**必须在回执里明说。
-    //    修前这条路上只有 stderr 的 `sample-missing:`（开发者盯着终端才看得到），
-    //    管道/GUI 读 `exported-wav:` 的人只会看到 `source=sfz(file(…))`，
-    //    完全不知道有一部分区域在播 440 Hz 正弦。
-    //    ⚠ 与摊平表那条腿对称：那里写 `sfz(… silent=N missing=[…])`（引擎静音），
-    //    这里写 `fallback=sine(missing=N)`（控制侧出声）—— 同一批缺文件，两种行为，
-    //    两个读数都在回执里。空 ⇒ 这一段**一个字都不加**（健康工程逐字不变）。
     let fallback = if report.sfz_fallback_sine.is_empty() {
         String::new()
     } else {
         format!(" fallback=sine(missing={})", report.sfz_fallback_sine.len())
     };
-    // T-FIX-360：时长来源可见，⛔ 不只在调试档打印（静默截断的缺陷正是看不见造成的）。
     let project_end = duration
         .project_end_seconds
         .map_or_else(|| "0".to_owned(), |seconds| format!("{seconds:.3}"));
@@ -9021,9 +6769,7 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
         report.channels_reused,
         report.max_tracks_per_channel,
         report.temp_name,
-        // T-FIX-2002193：回执如实报是否替换了已存在文件（拒绝策略下恒 false）。
         report.overwritten,
-        // ⭐ T-FIX-2003159：CC 实际条数 / 按控制器号分布 / 跳过条数及原因（默认不能静默）。
         report.control_changes,
         cc_distribution_text(&report.control_changes_by_controller),
         report.control_changes_skipped,
@@ -9034,32 +6780,14 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
 }
 
 /// `--export-als` 打到 stdout 的损失条目**上限**（超过就截断并明写还剩几条）。
-///
-/// 为什么要有上限：损失表随工程规模增长，一个大工程能吐出上千条 —— 全打到 stdout
-/// 会把真正的诊断淹掉。**截断不等于隐藏**：完整的表同时写进了文件的
-/// `<!-- yeban-loss … -->` 注释（导出器保证两者同源），而截断行会写明还剩多少条。
-///
-/// 公开它是为了让真二进制判据能算"应该显示几条"，而不是在判据里抄一个魔数。
 #[cfg(feature = "experimental-als-export")]
 pub const MAX_ALS_LOSS_LINES: usize = 20;
 
 /// `exported-als:` 行（说清落点、字节数、映射计数、**损失条数**、用过的临时文件与来源）。
-///
-/// `losses=` 是导出器**返回的**条数（不是本文件里第二个数字）：判据把它与随后打印的
-/// `als-loss:` 行数对账。
 #[cfg(feature = "experimental-als-export")]
 /// T-FIX-2005091：把含原生合成器（无 Live 原生等价物）的音轨烘成 sidecar WAV。
-///
-/// * 烘焙落点 = `<als 文件名>.baked/`（与 `.als` 同目录；⛔ 不污染用户其它目录）；
-/// * 渲染走 `export_stems` 的**同一条**链（32-bit Float、工程采样率、逐轨文件），
-///   因此"烘焙音频与分轨一致"可逐字节比较；
-/// * 只有真的写出文件的轨进 `baked`；烘焙失败 ⇒ 返回错误（由调用层响亮失败）。
-///
 #[cfg(feature = "experimental-als-export")]
 /// T-FIX-2005472 F-05：烘焙助手对 CLI 与 GUI 同一份（⛔ 不另造第二条烘焙）。
-///
-/// 参数从 `ProjectArchive` 收窄为 `(project, assets)`，GUI 侧由 `UndoPort`
-/// 的资产池直接喂入，CLI 侧由解包出的 archive 喂入 —— 两侧共用本函数。
 #[cfg(feature = "experimental-als-export")]
 pub(crate) fn als_bake_sidecars(
     project: &yeban_model::YebanProjectV1,
@@ -9077,11 +6805,6 @@ pub(crate) fn als_bake_sidecars(
     if track_ids.is_empty() {
         return Ok(Vec::new());
     }
-    // 落点与 `.als` 文件名**解耦**：同一工程导到 song.als 与 song-again.als 必须
-    // 引用同一批 sidecar，`.als` 才能逐字节相同。目录名取工程名 slug 的隐藏目录，
-    // 且每次导出**替换**（烘焙是派生产物，不参与"拒绝覆盖"的用户文件保护）。
-    // 输出目录不存在时⛔ 不替用户建目录：让写盘失败按原有 EXIT_EXPORT 报出来，
-    // 否则"写不出去"的判据会被烘焙步骤的 create_dir_all 弄成"其实写得出去"。
     let parent_exists = als_path.parent().is_none_or(Path::exists);
     if !parent_exists {
         return Ok(Vec::new());
@@ -9195,18 +6918,6 @@ fn exported_als_line(report: &crate::export_als::AlsExportReport, loaded: &Loade
 }
 
 /// 把 `--export-als` 的映射损失表变成**给用户看的行**（`D47` 的价值就在这里）。
-///
-/// 形状（与既有报告行同一套 `key=value` / `quoted()` 转义）：
-///
-/// ```text
-/// als-losses: count=<总条数>
-/// als-loss: entity=<稳定寻址> bounced-to-audio=<true|false> reason="<转义后的人话>"
-/// …（最多 [`MAX_ALS_LOSS_LINES`] 条）
-/// als-losses-truncated: ... and <N> more (完整表也在文件的 `<!-- yeban-loss ... -->` 注释里)
-/// ```
-///
-/// 顺序与导出器返回的**完全一致**（导出器按 `BTreeMap` 键序产出），因此输出可复现；
-/// 本函数只做"取前 N 条 + 报剩余数"，绝不重排、绝不丢字段。
 #[cfg(feature = "experimental-als-export")]
 fn als_loss_lines(losses: &[yeban_render::als::AlsLoss]) -> Vec<String> {
     let mut lines = vec![format!("als-losses: count={}", losses.len())];
@@ -9229,9 +6940,6 @@ fn als_loss_lines(losses: &[yeban_render::als::AlsLoss]) -> Vec<String> {
 }
 
 /// `--export-logic` 打到 stdout 的损失条目**上限**（与 `.als` 同一条纪律）。
-///
-/// 完整的表同时写进了 bundle 的 `Alternatives/<NNN>/MetaData.plist`
-/// （`YebanMappingLosses` 键，导出器保证两者同源），而截断行会写明还剩多少条。
 #[cfg(feature = "experimental-logic-export")]
 pub const MAX_LOGIC_LOSS_LINES: usize = 20;
 
@@ -9252,15 +6960,6 @@ fn exported_logic_line(report: &crate::export_logic::LogicExportReport, loaded: 
 }
 
 /// 把 `--export-logic` 的映射损失表变成**给用户看的行**。
-///
-/// 形状（与 `als-loss` 同款，去掉 `.als` 特有的 `bounced-to-audio`）：
-///
-/// ```text
-/// logic-losses: count=<总条数>
-/// logic-loss: entity=<稳定寻址> reason="<转义后的人话>"
-/// …（最多 [`MAX_LOGIC_LOSS_LINES`] 条）
-/// logic-losses-truncated: ... and <N> more (完整表也在 MetaData.plist 的 YebanMappingLosses)
-/// ```
 #[cfg(feature = "experimental-logic-export")]
 fn logic_loss_lines(losses: &[yeban_render::logic::LogicLoss]) -> Vec<String> {
     let mut lines = vec![format!("logic-losses: count={}", losses.len())];
@@ -9283,28 +6982,6 @@ fn logic_loss_lines(losses: &[yeban_render::logic::LogicLoss]) -> Vec<String> {
 }
 
 /// 把 `--import-audio` 得到的**容器字节**登记进归档：**CAS 资产池**
-/// （`assets/{sha256}`）与工程的**资产索引**（`project.assets`）两层都写。
-///
-/// 为什么由 CLI 这一层做（而不是 `crate::import_audio`）：CAS 池的字节**不是** `Op` 的
-/// 载荷（模型的 `Op` 全集没有资产变体），导入层只负责"解码 ＋ 登记片段 ＋ 把字节交回来"
-/// —— 字节落在**哪一个归档**上，是持有归档的调用方的事（这里是 `loaded.archive`）。
-///
-/// ⭐ **两层缺一不可**（T-FIX-384）：T-FIX-329 给 `save_archive_file` 加了写出前的跨层
-/// 核对 —— 每个 `ClipContent::Audio` 的哈希必须**同时**在 `project.assets` 索引与本次写出的
-/// CAS 字节池里，缺一边就 `SaveError::MissingAsset` 且**一个字节都不写**。此前本函数只登记
-/// 字节池，于是"`--import-audio` ＋ `--save-as`"这条产品命令会被自己刚加的核对拒掉
-/// （红字：`Save { source: MissingAsset { .. } }`）。
-///
-/// 两层各自幂等、互不牵连：
-/// - 池按哈希去重（内容寻址 ⇒ 同键必同值），已存在就不重复登记；
-/// - 索引是 `BTreeMap`，用 `entry().or_insert_with()` ⇒ 同键**不覆盖**已有元数据，
-///   第二次导入同一份字节时保留首次登记的 `original_path` / `license` 口径。
-///
-/// ⚠ 池的写入「已存在就早退」**不能**连带跳过索引：两者是独立的两层，池命中而索引缺项
-/// 正是本单要修的那种半登记状态。
-///
-/// [`ProjectArchive::assets`] 的文档要求"按哈希升序"，因此池用**二分插入**而不是 `push`
-/// （`save_archive_file` 内部按 BTreeMap 语义借用去重，但归档自身的形态要守住它声明的不变式）。
 fn register_audio_asset(
     archive: &mut ProjectArchive,
     report: &crate::import_audio::AudioImportReport,
@@ -9353,19 +7030,12 @@ pub fn emit(lines: &[String]) {
 }
 
 /// 收尾：成功 ⇒ 打印并退出 [`EXIT_OK`]；失败 ⇒ stderr 一行原因 + 对应退出码。
-///
-/// 失败信息**只**打一行（`yeban-app: <原因>`）：原因的 `Display` 里已经带上了路径与
-/// 容器的原始描述，再叠一层用法文本只会把真正的诊断淹掉（用法错误那条另说 ——
-/// 它由 `main.rs` 在有用法文本可给时才补）。
 pub fn finish(result: Result<Vec<String>, CliError>) -> ExitCode {
     match result {
         Ok(lines) => {
             emit(&lines);
             ExitCode::from(EXIT_OK)
         }
-        // ⭐ T-FIX-324 / T-FIX-691：已提交但目录项未确认持久化 ⇒ 批处理行（含回执行
-        // 与 `committed=true durability=warning` 行）照常上 **stdout**，退出码非零 ——
-        // 与真正未写盘（只有 stderr 一行）走两条不同的路，脚本两侧都能靠 stdout 判读。
         Err(
             ref error @ (CliError::SaveCommittedNotDurable { ref lines, .. }
             | CliError::ExportCommittedNotDurable { ref lines, .. }),

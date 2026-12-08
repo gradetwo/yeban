@@ -1,19 +1,6 @@
 //! 测试夹具构造器：**用代码生成最小 WAV / FLAC 字节**，仓库里不放任何真实音频文件。
-//!
-//! 为什么不用真实样本（AGENTS.md §2 红线 9 + 多线纪律）：
-//! 1. 二进制样本要进 `assets/manifest.json` 登记许可与 SHA-256，成本远大于收益；
-//! 2. 真实样本的字节是"黑盒"，判据只能断言"能解出来"；而构造的字节让判据能断言
-//!    **每一个采样点的期望值**、每一位深、每一种声道布局。
-//!
-//! 本模块同样**零第三方依赖**，因此可以用 `rustc --edition 2024 --test` 单独编译执行，
-//! 从而在本机就把"夹具本身是否合法"钉住（见 `docs/ledger/decode-core-notes.md` §7）。
-//! 这一点很重要：如果夹具是错的，CI 上的解码失败会被误读成"解码器坏了"。
 
 #![allow(dead_code)]
-
-// ---------------------------------------------------------------------------
-// WAV (RIFF) 夹具
-// ---------------------------------------------------------------------------
 
 /// WAV 采样格式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,24 +39,15 @@ impl WavSpec {
 }
 
 /// 把小端字节序的原始 PCM 数据装进一个标准 44 字节头的 RIFF/WAVE 文件。
-///
-/// `declared_data_len` 允许故意与 `data.len()` 不一致 —— 用来构造"声明与真实长度不符"
-/// 的畸形输入。
 #[must_use]
 pub fn wav_with_declared_len(spec: &WavSpec, data: &[u8], declared_data_len: u32) -> Vec<u8> {
     let format_tag: u16 = match spec.format {
         WavFormat::Integer => 1, // WAVE_FORMAT_PCM
         WavFormat::Float => 3,   // WAVE_FORMAT_IEEE_FLOAT
     };
-    // RIFF 的块体必须按偶字节对齐: 长度为奇数的块后面要跟一个**不计入块长度**的填充字节。
-    // 这不是可选的装饰 —— symphonia 的 `ChunksReader::next` 在 `consumed & 1 == 1` 时
-    // 会真的去读那一个字节 (源码 `symphonia-format-riff-0.6.1/src/common.rs:75-79`),
-    // 少了它就会在文件末尾吃一个 UnexpectedEof。8-bit 与 24-bit 的样本数很容易触发奇数长度,
-    // 所以这里按**声明的**长度算填充。
     let pad = usize::from((declared_data_len % 2) as u8);
     let mut out = Vec::with_capacity(44 + data.len() + pad);
     out.extend_from_slice(b"RIFF");
-    // RIFF 尺寸 = 4 ("WAVE") + 8 + 16 (fmt) + 8 + data + pad
     let riff_len = (4u64 + 8 + 16 + 8 + u64::from(declared_data_len) + pad as u64)
         .min(u64::from(u32::MAX)) as u32;
     out.extend_from_slice(&riff_len.to_le_bytes());
@@ -97,16 +75,6 @@ pub fn wav(spec: &WavSpec, data: &[u8]) -> Vec<u8> {
 }
 
 /// 在 `fmt ` **之前**插入任意个未知块，再写标准的 `fmt ` + `data`。
-///
-/// 存在的理由：`crate::decode` 的 RIFF 预检是一台**块网格**走查器，它的前进量一旦算错，
-/// 就只在"`fmt ` 恰好是第一个块"这一种布局下还看得见 `fmt `。真实 WAV 在 `fmt ` 之前
-/// 常有 `JUNK` / `LIST` / `bext` 这些块，所以"只有最小 44 字节头"的夹具**测不出**那类
-/// 错位。本构造器因此允许把块放在 `fmt ` 之前，并且：
-/// - 块体长度为奇数时补 1 个 RIFF 约定的填充字节（与 `wav_with_declared_len` 同规则）；
-/// - RIFF 尺寸按**最终真实长度**回填（`文件长度 - 8`），因此当 `fmt ` 合法时，
-///   生成的文件是上游能正常解析的合法文件（"闸门不得误拒"那一侧的对照物）。
-///
-/// `junk` 是 `(块标签, 块体)` 序列。`data` 是 `data` 块的块体。
 #[must_use]
 pub fn wav_with_chunks_before_fmt(
     spec: &WavSpec,
@@ -157,9 +125,6 @@ pub fn wav_with_chunks_before_fmt(
 }
 
 /// `fmt ` 块**块体**在 [`wav_with_chunks_before_fmt`] 产物里的偏移。
-///
-/// 判据要靠它去改写 `num_channels`（"32769 声道"这种畸形声明不能在构造期写进
-/// [`WavSpec`] —— 那会让夹具自己先溢出）。返回 `None` 表示前 12 字节不是 RIFF/WAVE。
 #[must_use]
 pub fn fmt_body_offset(bytes: &[u8]) -> Option<usize> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
@@ -185,26 +150,11 @@ pub fn fmt_body_offset(bytes: &[u8]) -> Option<usize> {
 }
 
 /// WAV IMA ADPCM（`wFormatTag = 0x0011`）单声道块：最小合法块是 5 字节、3 帧。
-///
-/// 布局（上游 `symphonia-format-riff-0.6.1` `wave/chunks.rs` `read_adpcm_fmt` 与
-/// `symphonia-codec-adpcm-0.6.1` `codec_ima_wav.rs` `decode_mono` 实测出来的约束，
-/// 不是可选的）：
-/// - `fmt ` 块体 20 字节：16 字节标准字段 + `cbSize = 2` + `samples_per_block`；
-///   `bits_per_sample` 必须为 4，否则上游在 `fmt ` 解析时就报错；
-/// - `block_align = 5` 是单声道最小值：`frames_per_block =
-///   (8 * (block_align - 4 * channels)) / (4 * channels) + 1 = 3`；
-/// - 块体：`predictor`（i16 小端）+ `step_index`（u8，必须 ≤ 88）+ 保留字节 +
-///   1 个 nibble 字节（低 nibble 先解、高 nibble 后解），共 3 帧；
-/// - `data` 块必须是整块的倍数，否则上游 `next_packet` 丢掉尾块、声明帧数与实解
-///   帧数对不上（本 crate 的时长对账容差是 0）。
-///   `fact` 块不需要：上游只在它存在时才读，声明帧数一律由 `data` 长度推导。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WavAdpcmImaMonoBlock {
     /// 块首预测值（i16）；解出后第 0 帧就是它（归一化为 `predictor / 32768.0`）。
     pub predictor: i16,
     /// IMA 步进索引（0..=88）；> 88 时上游解码该包失败
-    /// （`decode_error("adpcm (ima): invalid step index")`），本 crate 随即把该包
-    /// 当 idle 跳过。
     pub step_index: u8,
     /// 2 个 nibble：低 4 位是第 1 帧、高 4 位是第 2 帧（第 0 帧是 `predictor` 本身）。
     pub nibbles: u8,
@@ -217,10 +167,6 @@ pub const WAV_ADPCM_IMA_MONO_FRAMES_PER_BLOCK: u64 = 3;
 pub const WAV_ADPCM_IMA_MONO_BLOCK_ALIGN: u16 = 5;
 
 /// 生成一个单声道 WAV IMA ADPCM 的 RIFF/WAVE 文件：`fmt `（8 + 20）+ `data`
-/// （8 + `blocks.len() * 5`）；RIFF 尺寸按最终真实长度回填。
-///
-/// `sample_rate` 只进 `fmt ` 声明（解码路径不依赖它）；`blocks` 为空时 `data` 块
-/// 长度为 0 —— 那是空流夹具，不是合法 ADPCM 流，判据不得拿它断言"能解出"。
 #[must_use]
 pub fn wav_adpcm_ima_mono(sample_rate: u32, blocks: &[WavAdpcmImaMonoBlock]) -> Vec<u8> {
     let mut data = Vec::with_capacity(blocks.len() * usize::from(WAV_ADPCM_IMA_MONO_BLOCK_ALIGN));
@@ -262,11 +208,6 @@ pub fn wav_adpcm_ima_mono(sample_rate: u32, blocks: &[WavAdpcmImaMonoBlock]) -> 
 }
 
 /// `WAVE_FORMAT_EXTENSIBLE`（tag `0xFFFE`）WAV 的参数：40 字节 `fmt ` 块体。
-///
-/// 存在的理由：上游 `read_ext_fmt` 之后调用 `fix_wave_channel_mask`，其中
-/// `1u32 << channel_diff` 在 `channel_diff >= 32` 时移位溢出。这与 [`WavSpec`] 的 tag 1
-/// 路径是**两处**不同的未检查算术，因此夹具必须能单独构造这条形状 —— 而
-/// `num_channels = 33` 之类的声明不能写进 [`WavSpec`]（那会让 `block_align` 先回绕）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WavExtensibleSpec {
     /// 声道数（`wFormatTag` 之后的第一个 `u16`）。
@@ -284,27 +225,18 @@ pub struct WavExtensibleSpec {
 }
 
 /// 生成一个 `WAVE_FORMAT_EXTENSIBLE` 的 RIFF/WAVE 文件：`fmt ` 声明 **40** 字节。
-///
-/// 结构：12 字节 RIFF 头 + `fmt ` (8 + 40) + `data` (8 + `data.len()`)；RIFF 尺寸按最终
-/// 真实长度回填，`data` 长度为奇数时补 1 个填充字节（与 [`wav_with_declared_len`] 同规则）。
-/// 生成的文件在"上游能解析"的形状下是合法 WAV：判据
-/// `decode::tests::a_legal_extensible_wav_still_decodes` 用它做"闸门不得误拒"的对照物。
 #[must_use]
 pub fn wav_extensible(spec: &WavExtensibleSpec, data: &[u8]) -> Vec<u8> {
     wav_extensible_with_junk(spec, &[], data)
 }
 
 /// [`wav_extensible`] 的完整版：允许在 `fmt ` **之前**插入任意个未知块。
-///
-/// 为什么需要块网格上的第二个位置：本 crate 的 RIFF 预检是一台块网格走查器，`fmt ` 在
-/// 别的块之后时它必须仍然看得见这块 `fmt `（否则第二处未检查移位会重新暴露）。
 pub fn wav_extensible_with_junk(
     spec: &WavExtensibleSpec,
     junk: &[([u8; 4], &[u8])],
     data: &[u8],
 ) -> Vec<u8> {
     let bytes_per_sample = u32::from(spec.bits / 8);
-    // 这两个字段上游只用于日志/推算，畸形形状下可以饱和；夹具**不**据此判任何东西。
     let block_align =
         u16::try_from(u32::from(spec.channels) * bytes_per_sample).unwrap_or(u16::MAX);
     let byte_rate =
@@ -361,9 +293,6 @@ pub fn encode_int_samples(bits: u16, values: &[i32]) -> Vec<u8> {
             8 => out.push(u8::try_from(v + 128).expect("8-bit sample in -128..=127")),
             16 => out.extend_from_slice(&i16::try_from(v).expect("fits i16").to_le_bytes()),
             24 => {
-                // 24 位是**有符号**的 3 字节：越界值必须在这里就炸，不能靠"取低 3 字节"
-                // 静默截断 —— 那会让判据拿到一份**悄悄错了**的夹具，而失败点出现在别处
-                // （与 8/16 位同一条约定，见 `integer_fixture_range_is_pinned_…`）。
                 assert!(
                     (-8_388_608..=8_388_607).contains(&v),
                     "24-bit sample in -8388608..=8388607, got {v}"
@@ -388,15 +317,7 @@ pub fn encode_f32_samples(values: &[f32]) -> Vec<u8> {
     out
 }
 
-// ---------------------------------------------------------------------------
-// Ogg Vorbis 夹具
-// ---------------------------------------------------------------------------
-
 /// 最小合法 Ogg Vorbis 夹具**解出的帧数**。
-///
-/// 它同时是最后一个 Ogg 页的 `granule position`：本 crate 的对账容差是 0
-/// （[`crate::limits::DURATION_TOLERANCE_FRAMES`]），而 Ogg/Vorbis 读端把最后那个 granule
-/// 当作"容器声明的总帧数"。两者不等就会被 `duration::reconcile` 拒绝。
 pub const OGG_FIXTURE_FRAMES: u64 = 128;
 
 /// Vorbis 的位打包是 **LSB-first**（symphonia 用 `BitReaderRtl`）。
@@ -438,17 +359,6 @@ impl LsbBits {
 }
 
 /// **R177**：数表必须**按变体名定位**（⛔ 不按位置对齐）。
-///
-/// `pairs` 是（表里**声明的**名字，该值自己的 `Debug` 呈现）。断言两件事：
-/// ① 第 `i` 行声明的名字 == 第 `i` 个值**自己的**变体名（`Debug` 的前缀，去掉尾部空格）；
-/// ② 名字互不重复。
-///
-/// 调用方**另外**断言行数（`cases.len() == N`）⇒ 合起来是**双向**的：
-/// 表必须覆盖每个变体，且每一行都必须靠**名字**对上号，而不是靠顺序。
-///
-/// # Panics
-///
-/// 名字与变体名不符、或出现重复名字时 panic。
 pub(crate) fn assert_rows_are_name_located(pairs: &[(&str, String)]) {
     let mut seen = std::collections::BTreeSet::new();
     for (index, (declared, debug)) in pairs.iter().enumerate() {
@@ -491,15 +401,6 @@ pub fn ogg_crc32(data: &[u8]) -> u32 {
 }
 
 /// 一个 Ogg 页：27 字节页头 ＋ 段表 ＋ 体。
-///
-/// **包按 Ogg 的 lacing 规则切段**：每个包写成 `len / 255` 个 `255` 段，再写一个
-/// `len % 255` 的收尾段（`len` 恰为 255 的倍数时收尾段是 `0`）。一个包因此**可以超过
-/// 255 字节** —— 这是必需的：`residue` 的一个 partition 要读 `partition_size / dimensions`
-/// 个码字，很容易上百字节。
-///
-/// # Panics
-///
-/// 整页的段数超过 255 时 panic（Ogg 的 `page_segments` 是 1 字节）。
 #[must_use]
 pub fn ogg_page(
     header_type: u8,
@@ -587,18 +488,6 @@ pub fn ogg_vorbis_comment_with_tags(tags: &[(&str, &str)]) -> Vec<u8> {
 }
 
 /// 最小 Vorbis setup 头。逐字段取值与理由：
-///
-/// - **每个计数字段都是"读出的值 ＋ 1"**（`codebook_count` 是 8 位＋1，`time`/`floor`/
-///   `residue`/`mapping`/`mode` 的 count 都是 6 位＋1，`floor0_number_of_books` 是 4 位＋1，
-///   `residue_partition_size` 是 24 位＋1，`residue_classifications` 是 6 位＋1）
-///   ⇒ **floor/residue/mapping/mode 各至少 1 个**，写 `0` 表示"1 个"。
-/// - 码本：`ordered = 0`（无序）之后还有 1 位 **`is_sparse`**；`code_len` 存的是
-///   **长度 − 1**；`lookup_type = 0`（无 VQ lookup）。
-/// - floor0：`order = 0`、`amplitude_bits = 0` ⇒ 音频包里的 `amplitude` 必为 0
-///   ⇒ 全部声道 `do_not_decode` ⇒ **静音**（本夹具要的就是静音）。
-///   `order` 必须为 0：一旦 > 0 就要走 `codebook.read_vq()`，而 `lookup_type = 0` 的码本
-///   在那一步返回 `vorbis: not a vq codebook`。
-/// - residue：`begin = end = 0` ⇒ 空区间，一个样本都不读；`is_used = 0` ⇒ 不读书号。
 #[must_use]
 pub fn ogg_vorbis_setup() -> Vec<u8> {
     let mut bits = LsbBits::new();
@@ -652,22 +541,6 @@ pub fn ogg_vorbis_setup() -> Vec<u8> {
 }
 
 /// 一个**可解码**的最小 Ogg Vorbis 流（1 声道、44.1 kHz、静音）。
-///
-/// 页序：BOS(识别头) → 注释头 → setup 头 → `packets` 个数据页（最后一个带 EOS 与
-/// `granule = `[`OGG_FIXTURE_FRAMES`]）。
-///
-/// 两条实测约束（都不是可选的）：
-/// 1. **至少 2 个数据页**：`AudioDecoderOptions::default().gapless == true`，而 gapless
-///    会把"解码器重置后的第一个包"静音（`buf.clear()`）。
-/// 2. EOS 页的 **granule 必须等于解出的帧数**（本 crate 的对账容差是 0）。
-///
-/// 音频包取 `0x12`：位序（LSB-first）为 `[0 = 音频包][amplitude = 1][floor_book_idx = 0]
-/// …`；`amplitude_bits = 0` 时这个位不会被读，因此包内容对静音夹具不敏感 ——
-/// 这也是为什么夹具只用它来占位。
-///
-/// # Panics
-///
-/// `packets < 2` 时 panic：少于两个数据页解不出帧（见上）。
 #[must_use]
 pub fn ogg_vorbis_silence(packets: u32) -> Vec<u8> {
     assert!(
@@ -714,21 +587,6 @@ pub fn ogg_vorbis_silence_with_tags(tags: &[(&str, &str)], packets: u32) -> Vec<
 }
 
 /// `lookup_type = 1` 的 VQ 码本 ＋ **被使用**的 floor0（`order = 1`）。
-///
-/// 与 [`ogg_vorbis_setup`] 的差别（逐条都是实测出来的）：
-/// - 码本带 VQ lookup（`lookup_type = 1`）：`minimum_value = 0`、`delta_value` 由 `zero_coefficients`
-///   决定、`value_bits = 1`、`sequence_p = 0`，`lookup_values` **不是读出来的**，而是
-///   `lookup1_values(entries = 1, dimensions = 1) = 1`，因此只读 1 个 1 位的 multiplicand（写 1）。
-/// - `delta_value = 1.0` 的 Vorbis 位型是 **`0x62A0_0000`**（`float32_unpack`：`mantissa = 1 << 21`、
-///   `exponent = 788`）；写 0 时 VQ 向量全零。
-/// - floor0 的 `order = 1` ⇒ 音频包里要读一个码字，`coeffs` 来自 VQ 向量。
-///
-/// **`amplitude_bits = 8` 与 `= 1` 不同**（实测）：`amplitude_bits = 1` 时本夹具仍解不出帧，
-/// `= 8` 时解出 128 帧。因此调用方要"被使用的 floor"就传 8。
-///
-/// 零系数（`zero_coefficients = true`）会让 `Floor0::synthesis` 走到
-/// `if p + q == 0.0 { decode_error("vorbis: invalid floor0 coefficients") }`
-/// （`symphonia-codec-vorbis/src/floor.rs:326`），也就是说那个包被拒 ⇒ 整份资产解码失败。
 #[must_use]
 pub fn ogg_vorbis_vq_setup(amplitude_bits: u64, zero_coefficients: bool) -> Vec<u8> {
     let mut bits = LsbBits::new();
@@ -787,9 +645,6 @@ pub fn ogg_vorbis_vq_setup(amplitude_bits: u64, zero_coefficients: bool) -> Vec<
 }
 
 /// 用 [`ogg_vorbis_vq_setup`] 组装的流（`serial` 可指定，便于串联）。
-///
-/// 数据页里的音频包是 `0x12`：位序（LSB-first）`[0 = 音频][amplitude = 1][floor_book_idx = 0]
-/// [码字 = 0][framing = 1]`。
 #[must_use]
 pub fn ogg_vorbis_vq_stream(
     serial: u32,
@@ -827,11 +682,6 @@ pub fn ogg_vorbis_vq_stream(
 }
 
 /// **两条物理流串联**的 Ogg：第二条用不同的 `serial`（并可选不同声道数）。
-///
-/// 实测：读端对"中途出现新的逻辑流"一律报
-/// `stream requires a decoder reset mid-decode (chained stream)`（[`crate::DecodeError::ResetRequired`]），
-/// **与第二条流的声道数是否相同无关**。⇒ 本 crate 的 `decode_source` 循环里那条
-/// "中途换布局"的分支（`locked_channels != channels`）**不能**由串联 Ogg 到达。
 #[must_use]
 pub fn ogg_vorbis_chained(packets_each: u32, second_channels: u8) -> Vec<u8> {
     let mut out = ogg_vorbis_vq_stream(7, 1, 8, false, packets_each);
@@ -846,14 +696,6 @@ pub fn ogg_vorbis_chained(packets_each: u32, second_channels: u8) -> Vec<u8> {
 }
 
 /// Vorbis 的 `float32` 位型里 `delta_value = 1.0` 的正确编码。
-///
-/// `float32_unpack(x)` 的口径是 `mantissa × 2^(exponent − 788)`，其中
-/// `mantissa = x & 0x1FFFFF`、`exponent = (x & 0x7FE00000) >> 21`。因此 `1.0` 要的是
-/// **`mantissa = 1`、`exponent = 788`**：`0x6280_0001`。
-///
-/// ⚠ **登记一次算错**：第八/九/十批我一直用 `0x62A0_0000`，它的 `mantissa` 是 **0**
-/// （`0x62A0_0000 & 0x1FFFFF == 0`）⇒ 它编码的是 **0.0**，不是 1.0。后果是 floor 的 VQ 向量
-/// 全零（见 [`ogg_vorbis_nonzero_setup`] 的说明）。
 pub const OGG_VORBIS_DELTA_ONE: u64 = 0x6280_0001;
 
 /// 逐字段构造 setup 的位写入器（`amplitude_bits` 与 `delta` 可配）。
@@ -864,7 +706,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
         bits.put(u64::from(*byte), 8);
     }
     bits.put(2, 8); // codebook_count - 1 = 2 ⇒ 3 本码本
-    // 码本 0：floor 的 VQ 书（entries = 1，lookup_type = 1）
     bits.put(0x56_43_42, 24);
     bits.put(1, 16);
     bits.put(1, 24);
@@ -877,7 +718,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
     bits.put(0, 4); // value_bits - 1
     bits.put(0, 1); // sequence_p
     bits.put(1, 1); // multiplicand[0]（lookup_values = lookup1_values(1, 1) = 1）
-    // 码本 1：residue 的 classbook（entries = 1，无 VQ lookup）
     bits.put(0x56_43_42, 24);
     bits.put(1, 16);
     bits.put(1, 24);
@@ -885,7 +725,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
     bits.put(0, 1);
     bits.put(0, 5);
     bits.put(0, 4);
-    // 码本 2：residue 的 VQ 书（entries = 2，lookup_values = lookup1_values(2, 1) = 2）
     bits.put(0x56_43_42, 24);
     bits.put(1, 16);
     bits.put(2, 24);
@@ -902,7 +741,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
     bits.put(1, 1);
     bits.put(0, 6); // time count - 1
     bits.put(0, 16);
-    // floor：1 个，type 0，order = 1（要读一个 VQ 码字）
     bits.put(0, 6);
     bits.put(0, 16);
     bits.put(1, 8); // floor0_order
@@ -912,7 +750,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
     bits.put(0, 8);
     bits.put(0, 4); // number_of_books - 1
     bits.put(0, 8); // book_list[0] = 0（用码本 0）
-    // residue：1 个，type 0；区间 [0, 128)、partition_size = 128 ⇒ **恰好 1 个 partition**
     bits.put(0, 6);
     bits.put(0, 16);
     bits.put(0, 24); // begin
@@ -923,7 +760,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
     bits.put(1, 3); // low_bits = 1 ⇒ is_used = 1（只用到 j = 0）
     bits.put(0, 1); // high_bits 标志 = 0
     bits.put(2, 8); // j = 0 的 VQ 书 = 2
-    // mapping：1 个，type 0
     bits.put(0, 6);
     bits.put(0, 16);
     bits.put(0, 1);
@@ -932,7 +768,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
     bits.put(0, 8);
     bits.put(0, 8);
     bits.put(0, 8);
-    // mode：1 个
     bits.put(0, 6);
     bits.put(0, 1);
     bits.put(0, 16);
@@ -943,30 +778,6 @@ fn nonzero_setup_bits(amplitude_bits: u64, delta: u64) -> LsbBits {
 }
 
 /// **非零谱**的 setup：3 本码本 ＋ 一个可用的 residue partition。
-///
-/// 构造过程（每一段的来源）：
-/// 1. **码本 0**（floor 的 VQ 书）：`entries = 1`、`lookup_type = 1`、`delta_value` = `delta`、
-///    一个 `multiplicand = 1`。`lookup_values` **不是读出来的**，是
-///    `lookup1_values(entries, dimensions)` 算出来的（本处 = 1）。
-/// 2. **码本 1**（classbook）：`entries = 1`、无 VQ lookup。每个 partition 的"分类号"从它读。
-/// 3. **码本 2**（residue 的 VQ 书）：`entries = 2`、`lookup_values = lookup1_values(2, 1) = 2`，
-///    两个 `multiplicand` 都写 1 ⇒ 任何码字的 VQ 向量都是 `1 × delta + 0`。
-/// 4. **residue**：`begin = 0`、`end = 128`、`partition_size = 128` ⇒
-///    `parts_to_read = 128 / 128 = 1`；`classifications = 1`、`classbook = 1`、
-///    分类 0 的 `is_used = 1`（`low_bits = 1`）且 `j = 0` 用书 2。
-/// 5. **音频包**（见 [`ogg_vorbis_nonzero_stream`]）：`[0 音频][amplitude（amplitude_bits 位）]
-///    [floor_book_idx 1 位][floor 的 VQ 码字 1 位][classbook 码字 1 位]
-///    [128 个 residue 码字 ×1 位][framing 1 位]`。
-///    `read_residue_partition_format0` 的 `step = partition_size / dimensions = 128`，
-///    因此它**恰好读 128 个码字**，每个给 `out[i]` 加 `delta`。
-///
-/// ⇒ 谱非零 ⇒ `floor × residue ≠ 0` ⇒ **输出样本非全零**（实测 128/128 非零）。
-///
-/// **`delta = 0`（`zero_coefficients`）为什么会被拒**（机械解释，回答了两轮"读到但构造不出"）：
-/// VQ 向量全零 ⇒ `coeffs[0] = 2·cos(0) = 2`；floor0 合成时
-/// `p + q == 0` 当且仅当 `sin²ω == 0` **且** `(coeffs[0] − 2cos ω)² == 0`，也就是
-/// `ω ≡ 0 (mod 2π)` —— 那只发生在 bark 映射里出现 **0** 的位置上。命中即
-/// `vorbis: invalid floor0 coefficients`（`symphonia-codec-vorbis/src/floor.rs:326`）。
 #[must_use]
 pub fn ogg_vorbis_nonzero_setup(amplitude_bits: u64, zero_coefficients: bool) -> Vec<u8> {
     let delta = if zero_coefficients {
@@ -1026,10 +837,6 @@ pub fn ogg_vorbis_nonzero_stream(packets: u32, zero_coefficients: bool) -> Vec<u
     out
 }
 
-// ---------------------------------------------------------------------------
-// FLAC 夹具
-// ---------------------------------------------------------------------------
-
 /// FLAC 夹具参数（只覆盖 CONSTANT 子帧的最小合法子集）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FlacSpec {
@@ -1058,39 +865,18 @@ impl Default for FlacSpec {
 }
 
 /// 生成一个只含 CONSTANT 子帧的合法 FLAC 流。
-///
-/// 结构：`fLaC` + 最后一个 STREAMINFO 元数据块 + `frames` 个固定块大小帧。
-/// 每个声道写 CONSTANT 子帧（值 `constant`），因此音频是直流 —— 对"位深/声道/长度"
-/// 这些判据而言足够，而且字节量最小、最容易核对。
-///
-/// 帧号写成 FLAC 规范的 **UTF-8 编码数**（见 [`push_utf8_number`]），因此帧数**没有**
-/// "≤ 127"这个上界；真正的上界是 `STREAMINFO.total_samples` 的 36 位字段。
-///
-/// # Panics
-///
-/// 参数超出本夹具支持的最小合法子集时 panic（夹具错误必须在测试里立刻可见，
-/// 不能悄悄生成一个非法文件让 CI 去猜）。
 #[must_use]
 pub fn flac_constant(spec: &FlacSpec, frames: u16, constant: i32) -> Vec<u8> {
     flac_constant_with_frame_spans(spec, frames, constant).0
 }
 
 /// [`flac_constant`] 的完整版：同时返回每个帧在字节串里的 `(起点, 长度)`。
-///
-/// 存在理由：判据 `the_idle_guard_trips_on_1025_consecutive_bad_packets` 必须**逐帧**
-/// 破坏 CRC-16（让解封装器照常产出包、而每个包都解码失败），因此它需要帧边界。
-/// 把边界从夹具里交出来，胜过在判据里按 UTF-8 帧号长度重算一遍帧长 —— 那是同一件事
-/// 写在两个地方，任何一处改动都会让另一处静默失效。
 #[must_use]
 pub fn flac_constant_with_frame_spans(
     spec: &FlacSpec,
     frames: u16,
     constant: i32,
 ) -> (Vec<u8>, Vec<(usize, usize)>) {
-    // FLAC 的声道域是 **1..=8**，由两处字段各自钉死：`STREAMINFO` 的声道字段是 3 位
-    // （存 `channels - 1`，因此 1..=8），帧头的声道赋值是 4 位（`0b0000..=0b0111` 表示
-    // 1..=8 个**独立**声道；`0b1000..=0b1010` 是三种立体声去相关，仍是 2 声道）。
-    // 因此本夹具能构造 1..=8，**构造不出** 9 声道 —— 这不是夹具的取舍，是容器的上界。
     assert!(
         (1..=8).contains(&spec.channels),
         "FLAC's channel domain is 1..=8 (3-bit STREAMINFO field / 4-bit frame field)"
@@ -1114,7 +900,6 @@ pub fn flac_constant_with_frame_spans(
         .total_samples_override
         .unwrap_or(u64::from(frames) * u64::from(spec.block_frames));
 
-    // 先构造全部帧，才能填 STREAMINFO 里的 min/max framesize。
     let mut encoded_frames: Vec<Vec<u8>> = Vec::new();
     for index in 0..frames {
         encoded_frames.push(flac_frame(spec, index, constant));
@@ -1124,7 +909,6 @@ pub fn flac_constant_with_frame_spans(
 
     let mut out = Vec::new();
     out.extend_from_slice(b"fLaC");
-    // METADATA_BLOCK_HEADER: last-block flag (1) + type 0 (STREAMINFO), 24-bit length = 34.
     out.push(0x80);
     out.extend_from_slice(&[0x00, 0x00, 34]);
     out.extend_from_slice(&stream_info(spec, total_samples, min_frame, max_frame));
@@ -1137,19 +921,6 @@ pub fn flac_constant_with_frame_spans(
 }
 
 /// 与 [`flac_constant`] 相同，但把**每一个**帧的 CRC-16 都写成不可能匹配的值。
-///
-/// 破坏方式是把原 CRC 按位取反：取反值必然与原值不同，而原值就是正确的那个，
-/// 因此校验必然失败（不需要假设"某个具体值不会被撞上"）。
-///
-/// ⚠ **它产出不了"到达解码器的坏包"**（2026-10-10 实测）：symphonia 的 FLAC **读端**
-/// 自己会校验帧尾 CRC-16，不符时**跳过整个帧**、一个包都不产出。因此
-/// `flac_constant_with_broken_frame_crc(spec, 1025, _)` 的读数是 `EmptyStream`
-/// （`bump_idle` 一次都没跑），而不是"1025 次不推进"。
-///
-/// 本函数因此只用于**反向对照**：判据
-/// `crate::decode::tests::the_idle_guard_trips_on_1025_consecutive_bad_packets` 用它钉住
-/// "破坏 CRC 走不到解码器"这件事。要构造"读端收下、解码器拒收"的包，请用
-/// [`flac_constant_with_reserved_subframes`]。
 #[must_use]
 pub fn flac_constant_with_broken_frame_crc(spec: &FlacSpec, frames: u16, constant: i32) -> Vec<u8> {
     let (mut bytes, spans) = flac_constant_with_frame_spans(spec, frames, constant);
@@ -1162,19 +933,6 @@ pub fn flac_constant_with_broken_frame_crc(spec: &FlacSpec, frames: u16, constan
 }
 
 /// 与 [`flac_constant`] 相同，但把**每一个**帧的子帧类型都改成 FLAC 规范里的**保留**值，
-/// 并用**正确的** CRC-16 覆盖帧尾。
-///
-/// 存在的理由：这是"解封装器照常产出包、而解码器逐个失败"的**唯一**可达形状，也就是
-/// `crate::decode` 循环里 `Err(SymphoniaError::DecodeError(_))` 那条容忍分支的唯一入口。
-/// 乍看之下"破坏帧尾 CRC-16"更直接，但实测（2026-10-10）读端自己会校验帧尾 CRC 并跳过
-/// 整个帧 ⇒ 一个包都不产出。因此必须让帧**结构自洽**（帧头 CRC-8 与帧尾 CRC-16 都正确），
-/// 只让**子帧语义**非法：读端不解析子帧，解码器才解析。
-///
-/// 子帧类型字节是 8 位 `[零填充 1][类型 6][浪费位标志 1]`，本函数写 `0b0_001101_0`
-/// （类型 `001101` 在规范里是保留值）。
-///
-/// 判据 `crate::decode::tests::the_idle_guard_trips_on_1025_consecutive_bad_packets`
-/// 用它把 [`crate::limits::MAX_IDLE_PACKETS`] 的**端到端**行为钉住。
 #[must_use]
 pub fn flac_constant_with_reserved_subframes(
     spec: &FlacSpec,
@@ -1183,12 +941,9 @@ pub fn flac_constant_with_reserved_subframes(
 ) -> Vec<u8> {
     let (mut bytes, spans) = flac_constant_with_frame_spans(spec, frames, constant);
     for (start, len) in spans {
-        // 帧长 = 11 + 帧号字节数 ⇒ 子帧起点 = `start + len - 5`
-        // （4 字节帧头 + 帧号 + 1 字节块大小 + 1 字节 CRC-8）。
         let subframe_at = start + len - 5;
         let crc_at = start + len - 2;
         bytes[subframe_at] = 0b0001_1010;
-        // 改完子帧必须重算 CRC-16，否则读端会把整帧丢掉（见上）。
         let crc = crc16(&bytes[start..crc_at]);
         bytes[crc_at..crc_at + 2].copy_from_slice(&crc.to_be_bytes());
     }
@@ -1196,25 +951,8 @@ pub fn flac_constant_with_reserved_subframes(
 }
 
 /// 把 FLAC 的 **UTF-8 编码数**推进位写入器。
-///
-/// FLAC 复用 UTF-8 的**位型**来编码最长 36 位的无符号数（帧号或样本号）。编码规则：
-/// 1 字节承载 7 位，2 字节承载 11 位，3 字节 16 位，4 字节 21 位，5 字节 26 位，6 字节
-/// 31 位；续字节一律 `10xxxxxx`。
-///
-/// 存在理由：本夹具此前只写单字节帧号，于是"帧数 ≤ 127"成了**夹具**的硬上界。判据
-/// `crate::decode::tests::the_idle_guard_trips_on_1025_consecutive_bad_packets` 需要
-/// 1025 个包（逐个来自 1025 个帧），因此必须按规范编码多字节帧号。
-///
-/// 自检：本函数由 `testfix` 自己的判据
-/// `flac_frame_numbers_use_the_spec_utf8_encoding` 在 127/128 与 2047/2048 两个边界上
-/// 逐字节钉住（与 UTF-8 自身的编码结果相同）。
-///
-/// # Panics
-///
-/// 值超出 31 位时 panic：那超出本夹具支持的最小合法子集。
 fn push_utf8_number(w: &mut BitWriter, value: u64) {
     let bits = 64 - value.leading_zeros();
-    // (总字节数, 首字节前缀, 首字节载荷位数)
     let (len, prefix, first_bits) = match bits {
         0..=7 => (1u32, 0x00u8, 7u32),
         8..=11 => (2, 0xC0, 5),
@@ -1280,7 +1018,6 @@ fn stream_info(spec: &FlacSpec, total_samples: u64, min_frame: usize, max_frame:
     w.push_bits(u64::from(spec.bits - 1), 5);
     w.push_bits(total_samples, 36);
     w.align();
-    // 全零 MD5 = "未计算"（FLAC 规范的合法取值）。
     for _ in 0..16 {
         w.push_bits(0, 8);
     }

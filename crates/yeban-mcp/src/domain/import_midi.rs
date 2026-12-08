@@ -1,17 +1,4 @@
 //! `yeban_import_midi` 的实现 —— 把标准 MIDI 文件 (.mid) 从磁盘导入进空的 MIDI 片段。
-//!
-//! ## 需求规范 ID
-//!
-//! - `[MCP-TOOL-EXT-IMPORT-MIDI]`：MIDI 导入 MCP 扩展工具契约。
-//! - `[ARCH-EXT-002]`：外部 DAW 与标准 MIDI 文件互操作规范。
-//! - `[MODEL-AST-001]`：960 PPQ 整数时钟契约。
-//! - `[MODEL-AST-005]`：`MidiNote` 核心实体与属性映射。
-//!
-//! ## 架构设计
-//!
-//! 纯映射复用 `yeban-midi` 的共享实现 [`yeban_midi::import::plan_midi_import`]。
-//! 目标片段必须存在且为空；导入产生的所有音符与元数据变更在同一次提交中原子落盘，
-//! 保证一次撤销即可完全还原。
 
 use std::path::{Path, PathBuf};
 
@@ -192,21 +179,6 @@ where
         )));
     }
 
-    // ⭐ T-FIX-41：目标轨**一条摆放都没有**（新轨的常态）时自建落点。
-    //
-    // 旧行为是 `destination` 直接报 `NoDestination("音轨 x 没有任何摆放")`，于是
-    // "往新轨导 MIDI"这条最自然的用法永远走不通 —— 必须先手工造一个**带音符**的
-    // 片段当落点，而那个片段又必须是空的才能导入（自相矛盾）。
-    //
-    // ⭐ T-FIX-364：默认目标是**非空** MIDI 片段时同样自建落点 —— 默认种子工程
-    // 只有一条 1 小节种子片段（4 颗种子音），直接导入必然 CONFLICT，调用方被迫
-    // 先手工建空片段（还得猜 `durationTicks`，否则 `durationNotDerivable`）。
-    // 显式给 `clipId` 时不触发：调用方点名的非空片段仍是 CONFLICT（⛔ 不静默
-    // 改写目标）；默认目标本身是空片段时也不触发，走原路径。
-    //
-    // 这里先在工程副本里插入一条**空 MIDI 片段**并把它的身份显式交给 `destination`，
-    // 摆放本身等读完文件、知道内容长度之后再补（时值必须覆盖整段，短了会裁剪音符）。
-    // 两条 op 都前置到本批 ⇒ 与音符同一次原子提交、一次撤销。
     let resolved_track = match track_id_opt {
         Some(explicit) => Some(explicit),
         None => project
@@ -229,8 +201,6 @@ where
     {
         Some(track)
     } else {
-        // 默认目标已定但不可用（非空 MIDI 片段）⇒ 在该目标所在的轨上自建落点。
-        // `destination` 是纯函数：这里只读它决定的目标，不产生任何副作用。
         destination(
             project,
             &MidiImportOptions {
@@ -248,10 +218,6 @@ where
         .map(|(default_track, _)| default_track)
     };
     if let Some(auto_track) = auto_track {
-        // 自建片段的身份必须与池里已有的身份不撞：同一文件两次导入默认目标时，
-        // 第二次的默认目标是第一次自建的片段（已非空）⇒ 仍会触发自建；若沿用
-        // 同一个派生身份，`AddClip` 会与池里已有的片段撞身份 —— 后缀递增，
-        // 仍是确定性的（⛔ 不取墙钟/随机数）。
         let mut clip_id = deterministic_id(&format!(
             "{}:{}:{}",
             cfg.clip_id_prefix,
@@ -296,9 +262,6 @@ where
     let (track_id, clip_id) = destination(
         project_view,
         &MidiImportOptions {
-            // 自建落点时目标轨就是自建的那条轨（⛔ 不让 `destination` 按"第一条
-            // 带 MIDI 摆放的轨"另选一条 —— 那会让回执的 `trackId` 与摆放真正
-            // 所在的轨错开，`audibleNotes` 也会按错的轨去算）。
             track_id: track_id_opt.or(auto_track),
             clip_id: clip_id_opt.or(auto_clip_id),
             split_tracks,
@@ -330,7 +293,6 @@ where
 
     let (parsed, extra) = parse(&path, &bytes)?;
 
-    // 自建摆放的时值必须覆盖整段内容：短了渲染会按摆放裁剪导入的音符。
     let mut auto_placement_value: Option<yeban_model::ClipPlacement> = None;
     if let Some((auto_track, auto_clip, placement_id)) = auto_placement {
         let span_ticks = parsed
@@ -358,13 +320,6 @@ where
         auto_placement_value = Some(placement);
     }
 
-    // ⭐ T-FIX-364：回执的可听读数必须按"导入后生效"的摆放算 —— 自建摆放是
-    // 本次提交的一部分，`plan_midi_import` 必须在"已经有这条摆放"的工程视图
-    // 上算 `audibleNotes`，否则自建落点永远报 `audibleNotes: 0 /
-    // clippedNotes: N`（旧实现只把摆放塞进 `auto_ops`，规划时视图里还没有
-    // 它）。这里只克隆视图供规划用，真正的落点仍由 `auto_ops` 里的
-    // `AddClipPlacement` 一次提交创建；非自建路径视图不变，逐字同旧行为。
-    // （与 GUI 的 T-FIX-720 同一做法：先补摆放再重规划。）
     let plan_view_owned: Option<YebanProjectV1> =
         match (auto_placement, auto_placement_value.as_ref()) {
             (Some((auto_track, _, _)), Some(placement)) => {
@@ -391,7 +346,6 @@ where
     )
     .map_err(|err| map_import_error_for(cfg.format_label, err))?;
 
-    // 自建的落点必须排在音符之前：`AddNote` 依赖片段已经在池子里。
     if !auto_ops.is_empty() {
         auto_ops.append(&mut plan.ops);
         plan.ops = auto_ops;
@@ -466,9 +420,6 @@ where
             project.time_signature.denominator,
         ));
     }
-    // ⭐ [ARCH-EXT-002]：调号的采纳门槛是"目标工程无内容"（同 tempo / 拍号）。
-    // ops 里没有 `SetKeySignature` 时（文件唯一 tick 0 调号与工程现值相同 ⇒ 不发空操作）
-    // 回退读工程现值；非空工程会把整类记为 `dropped`，故 `dropped == 0` 已隐含目标为空。
     let target_empty = import_target_is_empty(project);
     if adopted_key_signature.is_none()
         && target_empty
@@ -482,9 +433,6 @@ where
             .key_signature
             .map(|ks| (ks.sharps_flats, ks.is_minor));
     }
-    // ⭐ [ARCH-EXT-002]：变速映射点的采纳门槛同调号（目标为空 + 整类零丢失）。
-    // ops 里没有 `SetTempoPoint`（文件全部变速都落在 tick 0 ⇒ 只写 `project.bpm`）时，
-    // 若文件读入多于一条变速且零丢失，回退读工程现值 `tempo_map`。
     if adopted_tempo_map.is_empty()
         && target_empty
         && !project.tempo_map.is_empty()
@@ -521,11 +469,6 @@ where
     {
         adopted_track_name = Some(track.name.clone());
     }
-    // ⚠ 标题 / 署名**没有**"回退读工程现值"这一步：两者的采纳门槛都要求工程字段**为空**
-    // （不覆盖作者已写好的值），所以每次真采纳都会发 `SetTitle` / `SetAuthor`，
-    // ⛔ 不存在"值相同 ⇒ 不发操作"的情形。旧版对标题按 `TrackName` 类的 `dropped == 0`
-    // 回退读 `project.title` —— 那条在"目标工程已有标题、文件只有一条轨名"时会**谎报**
-    // 采纳（工具契约：未采纳一律 `null`）。
 
     let mut created_tracks = Vec::new();
     let mut pending_track: Option<(EntityId, String)> = None;
@@ -599,15 +542,10 @@ pub fn describe(import: &MidiImport) -> Value {
         "trackId": import.track_id.to_canonical_string(),
         "clipId": import.clip_id.to_canonical_string(),
         "noteCount": import.note_count,
-        // ⭐ T-FIX-354：`noteCount` 单独不再是"导入成功"的证据 —— 这四个读数
-        // 与 GUI/CLI 回执同一份 `MidiImportPlan`（⛔ 不重算）；扩展 op 在 `ops`
-        // 里与音符同一批次提交（`applied` 为 true 时已含它）。
         "audibleNotes": import.audible_notes,
         "clippedNotes": import.clipped_notes,
         "targetDurationTicks": import.target_duration_ticks,
         "requiredDurationTicks": import.required_duration_ticks,
-        // 与 `MidiLyricCounts` 同口径的五桶：`read == attached + dropped`；
-        // `nonUtf8` / `empty` 是**连候选都不是**的两桶（⛔ 猜文本），必须让调用方看见。
         "lyricCounts": {
             "attached": import.lyric_counts.attached,
             "orphan": import.lyric_counts.dropped,

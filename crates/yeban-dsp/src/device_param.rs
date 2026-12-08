@@ -1,35 +1,4 @@
 //! 设备参数落点表（任务单 `#267` / `#293` / `#304`；本模块由 `yeban-render` 下移）。
-//!
-//! ## 为什么住在 `yeban-dsp`
-//!
-//! 依赖方向是 `render → engine → dsp`：离线渲染链（`yeban-render`）与实时插入链
-//! （`yeban-engine`）都要读**同一组**"哪个名字有落点、落点字段怎么钳制"的规则，
-//! 而它们唯一共同的下游是 `yeban-dsp`。这张表放在任何一侧都会让另一侧要么复制一份、
-//! 要么反向依赖 ⇒ 只能下移到这里。
-//!
-//! ## 表的内容
-//!
-//! 每个**器件族**各一张字段表 ＋ 一张把各族合起来的落点枚举：
-//!
-//! | 类型 | 内容 |
-//! | :--- | :--- |
-//! | [`StripField`] | 通道条 35 个可自动化字段（`67` 个拼写） |
-//! | [`TapeField`] | 磁带饱和与 wow/flutter 的 10 个标量字段（`20` 个拼写） |
-//! | [`ReverbField`] | Freeverb 的 6 个字段（`9` 个拼写；含类型档位与混响时间） |
-//! | [`ConvolutionField`] | 卷积混响的 4 个标量字段（`8` 个拼写；IR 形状不落点） |
-//! | [`DelayField`] | 乒乓延迟的 9 个字段（`15` 个拼写；音符同步四字段只在投影期换算） |
-//! | [`LimiterField`] | 插入式限制器的 5 个字段（`5` 个拼写） |
-//! | [`ClipperField`] | 软削波器的 5 个字段（`5` 个拼写） |
-//! | [`TransientField`] | 瞬态塑形的 2 个字段（`2` 个拼写；D3 接线） |
-//! | [`CrusherField`] | 比特碾碎的 3 个字段（`3` 个拼写；D4 接线） |
-//! | [`NoiseField`] | 噪声源的 5 个字段（`5` 个拼写；D5 新器件） |
-//! | [`DeviceParamField`] / [`DeviceParamFamily`] | 十族的合流枚举与器件族标签 |
-//!
-//! ⛔ **本模块不含**任何 I/O、模型类型或 GUI：每个 `sanitise` 都与器件内部**同一次**
-//! 钳制对齐（[`ChannelStripParams::sanitised`] / [`crate::reverb::Reverb::set_params`] /
-//! [`crate::convolution_reverb::ConvolutionReverb::set_params`]），`read`/`store` 只读写这三个参数结构。
-//! 名字表的消费方（静态投影 `strip_of` / `tape_of` / `reverb_of` / `convolution_of`、离线施加、
-//! 实时块边界落点）都在 `yeban-render` 与 `yeban-engine`，它们⛔ 不得再造第二张表。
 
 use crate::channel_strip::ChannelStripParams;
 use crate::clipper::ClipperParams;
@@ -45,50 +14,17 @@ use crate::shaping::{CrushParams, TransientParams};
 use crate::tape::TapeParams;
 
 /// 通道条**实际会用的**输出增益值（`dB`）—— 与器件内部同一次钳制
-/// （[`ChannelStripParams::sanitised`]，非有限值归 `0 dB`）。
-///
-/// 设备参数自动化的恒等判定必须比这个值，而不是比原始参数：`-100 dB` 与
-/// `-60 dB` 交给器件是**同一个值**，把它们当"不同"会让恒等快路径漏掉一次
-/// 不必要的器件实例化。
-/// 任务单 `#267` 起它只是 [`StripField::sanitise`] 的一个特例（⛔ 不是第二套钳制）。
 #[must_use]
 pub fn sanitised_output_gain_db(value: f32) -> f32 {
     StripField::OutputGainDb.sanitise(value)
 }
 
 /// 通道条上**可被设备参数自动化落点**的字段（任务单 `#267`；`#304` 扩压缩）。
-///
-/// 与 `yeban_render::inserts::StripProjection::apply` 的**通道条分支一一对应**：同一组名字、同一个别名表、
-/// 同一个目标字段。⛔ 刻意**不含**：
-///
-/// - **混响 / 卷积**（`reverb_*` / `conv_*`）：它们不是**通道条**字段，而是
-///   [`ReverbField`] / [`ConvolutionField`] 的落点（`#293`）。其中卷积的 IR 形状
-///   （`conv_ir_decay*` / `conv_ir_seed` / `conv_ir_stereo`）是构造期烘焙、不可自动化；其余标量由对应
-///   器件的 `set_params` 在块边界改（⛔ 不是 `ChannelStrip::set_params`）；
-/// - 未知旋钮。
-///
-/// ⭐ **压缩 8 字段自 `#304` 起在本表里**（14 个拼写：`compressor_enabled`、
-/// `threshold_db` / `threshold`、`ratio`、`knee_db` / `knee`、`detector_s` /
-/// `detector`、`attack_s` / `attack`、`release_s` / `release`、`makeup_db` /
-/// `makeup`）。它们与增益 / EQ / 滤波共用**同一台** `ChannelStrip`：块边界写进
-/// `ChannelStripParams`，`ChannelStrip::set_params` 转给 `Compressor::set_params`
-/// （⚠ 该函数**不清弹道状态**）。`compressor_enabled` 是这一级的开关字段；
-/// 静态关闭时，其它压缩字段的泳道仍会报 applied 但**听不出**（与 `eq_enabled: 0`
-/// ＋ EQ 参数泳道同款，`#304` 明确登记）。
-///
-/// ## 单位（原生绝对值，⛔ 不归一化）
-///
-/// 字段名自带单位：`_db` = dB、`_hz` = Hz、`_s` = 秒、`resonance` / `drive` /
-/// `mid_q` / `ratio` = 旋钮原值。
-/// 开关字段（[`Self::EqEnabled`] / [`Self::FilterEnabled`] /
-/// [`Self::CompressorEnabled`]）的自动化值是 `0.0` = 假、其它 = 真（与 `yeban_render::inserts::flag` 的
-/// "非零即真"同式）—— 读数与写入都用这个口径。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StripField {
     /// 输入增益（trim，dB）。`input_gain_db` / `input_gain` / `trim_db`。
     InputGainDb,
     /// 输出增益（通道条末级，非界面推子；界面无读数，仅自动化/MCP 可写，dB）。
-    /// `output_gain_db` / `output_gain` / `fader_db`。
     OutputGainDb,
     /// EQ 级开关。`eq_enabled`。
     EqEnabled,
@@ -149,16 +85,8 @@ pub enum StripField {
     /// 动态 EQ 的压缩比。`deq_ratio` / `dyn_eq_ratio`（钳 `1.0..=20.0`，缺省 `4.0`）。
     DynEqRatio,
     /// 立体声宽度（M/S 缩放，`1` = 原样）。`strip_width` / `channel_width`。
-    ///
-    /// ⛔ **不叫 `width`**：Freeverb 自己有一个 `width`（`ReverbField::Width`），
-    /// 两条拼写撞车会让 `from_name` 把混响的宽度解析成通道条的宽度 —— 实测
-    /// 那会让返回总线整体相位错乱（全曲相关度 0.81 → 0.00）。
     Width,
     /// mono-maker 的转折频率（Hz，`0` = 旁通）。`mono_below_hz` / `mono_maker_hz`。
-    ///
-    /// `#344`：把这一频率以下的 side 整段丢掉（`0 = 旁通`），让 120 Hz 以下钉在中间。
-    /// ⛔ **不叫 `width` / `mono`**：`mono` 太泛（会被误当成"整条单声道开关"，
-    /// 那是 `strip_width = 0`），而 `width` 已经归 [`Self::Width`]。
     MonoBelowHz,
     /// M/S 中频增益（dB，`0` = 旁通）。`ms_mid_gain_db` / `ms_mid_gain`。
     MsMidGainDb,
@@ -207,12 +135,6 @@ impl StripField {
     ];
 
     /// **全部拼写** → 字段（`67` 条；这是"哪个名字能落点"的**唯一**名字表）。
-    ///
-    /// 与 `yeban_render::inserts::StripProjection::apply` 的通道条分支逐字同集：7 个参数各有 2 个拼写，
-    /// 两个增益各有 3 个，两个开关与 `cutoff_hz` 各 1 个；⭐ `#304` 起压缩的 8 个
-    /// 字段共 14 个拼写也在这里（⛔ 不再有第二张 `STRIP_COMPRESSOR_SPELLINGS`）。
-    /// `yeban_render::automation::APPLIED_DEVICE_PARAM_NAMES` 必须与本表**完全一致**
-    /// （由 `the_applied_names_and_the_field_table_agree` 双向钉住）。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
         ("input_gain_db", Self::InputGainDb),
         ("input_gain", Self::InputGainDb),
@@ -247,7 +169,6 @@ impl StripField {
         ("filter_resonance", Self::Resonance),
         ("drive", Self::Drive),
         ("filter_drive", Self::Drive),
-        // ⭐ `#304`：压缩 8 字段 / 14 拼写（与 `StripProjection::apply` 同集）。
         ("compressor_enabled", Self::CompressorEnabled),
         ("threshold_db", Self::ThresholdDb),
         ("threshold", Self::ThresholdDb),
@@ -272,11 +193,8 @@ impl StripField {
         ("dyn_eq_cut_db", Self::DynEqMaxCutDb),
         ("strip_width", Self::Width),
         ("channel_width", Self::Width),
-        // `#344` mono-maker：一个字段两个拼写（`mono_below_hz` 是规范名）。
         ("mono_below_hz", Self::MonoBelowHz),
         ("mono_maker_hz", Self::MonoBelowHz),
-        // ⭐ nightfall v14 落地：0001 的四字段各两拼写（与两路投影的 `apply` 臂同集，
-        // 否则引擎拼写判据报单侧漂移）。DynEq 两字段的规范名沿 `deq_*` 短式。
         ("deq_q", Self::DynEqQ),
         ("dyn_eq_q", Self::DynEqQ),
         ("deq_ratio", Self::DynEqRatio),
@@ -288,10 +206,6 @@ impl StripField {
     ];
 
     /// 名字 → 字段（**大小写不敏感**，别名表与 `yeban_render::inserts::StripProjection::apply` 逐字同集）。
-    ///
-    /// `None` = 本字段集不认这个名字（混响 / 卷积 / 未知旋钮）。⚠ 本函数是
-    /// "哪个名字能落点"的唯一判定处：`yeban_render::automation::APPLIED_DEVICE_PARAM_NAMES`
-    /// 是它的**可读清单**，两者由 `the_applied_names_and_the_field_table_agree` 钉住。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         Self::SPELLINGS
@@ -352,9 +266,6 @@ impl StripField {
     }
 
     /// 从**已 sanitised 的**通道条参数里读这个字段（开关读成 `1.0` / `0.0`）。
-    ///
-    /// 与 [`Self::store`] 是同一张字段表的两个方向：`store` 之后 `read` 必得
-    /// （钳制后的）存入值。
     #[must_use]
     pub fn read(self, params: &ChannelStripParams) -> f32 {
         match self {
@@ -397,10 +308,6 @@ impl StripField {
     }
 
     /// 把**原生绝对值**写进参数（开关：非零即真，与 `yeban_render::inserts::flag` 同式）。
-    ///
-    /// ⚠ 不在这里钳制：钳制是器件自己的纪律（`ChannelStrip::set_params` 内部调
-    /// [`ChannelStripParams::sanitised`]）。[`Self::sanitise`] 只是把**同一次**钳制
-    /// 提前算给恒等判定看。
     pub fn store(self, params: &mut ChannelStripParams, value: f32) {
         match self {
             Self::InputGainDb => params.input_gain_db = value,
@@ -442,9 +349,6 @@ impl StripField {
     }
 
     /// 与器件内部**同一次**钳制：把值写进一份 `DEFAULT` 参数、`sanitised()`、再读回来。
-    ///
-    /// ⛔ 不复制上下界：`ChannelStripParams::sanitised` 是唯一一份钳制规则（包括
-    /// `cutoff_hz` 的非有限值归**上界**这条不对称裁决）。把它抄到这里必然漂移。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = ChannelStripParams::DEFAULT;
@@ -454,16 +358,6 @@ impl StripField {
 }
 
 /// Freeverb 上**可被 `DeviceParam` 自动化落点**的字段。
-///
-/// 与 `reverb_of` 的静态投影**同一张拼写表**（[`Self::SPELLINGS`]）：静态投影与
-/// 块边界自动化读的是同一组名字，⛔ 不写第二份。刻意**不含** `reverb_mix` /
-/// `reverb_width`（与引擎 `ReverbProjection::apply` 同口径，那两个名字**不认**）。
-///
-/// 六个字段都是器件 `Reverb::set_params` 的入参；该函数文档承诺**零分配、可逐块**
-/// ⇒ 块边界自动化不需要重新分配延迟线（`set_sample_rate` 才是分配入口）。
-/// [`Self::Kind`] 是离散档位（以数值承载，见 [`ReverbKind::index`]）：
-/// 自动化落到它上面时，值在块边界被量化到最近档 —— 与延迟的同步分频
-/// 数字段（`SyncNum` / `SyncDen`）同款口径。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReverbField {
     /// 衰减长度（0..1）。`reverb_size`。
@@ -540,10 +434,6 @@ impl ReverbField {
     }
 
     /// 把**原生绝对值**写进投影参数（⛔ 不在这里钳制：钳制在器件的 `set_params`）。
-    ///
-    /// ⚠ [`Self::Kind`] 例外：它的载体是枚举，没有「未钳制的中间值」可存，
-    /// 写入即按 [`ReverbKind::from_f32`] 量化（四舍五入＋钳档＋非有限回落
-    /// 缺省档）。这与器件侧的读数恒等：`set_params` 存的就是枚举本身。
     pub fn store(self, params: &mut ReverbParams, value: f32) {
         match self {
             Self::Size => params.size = value,
@@ -556,10 +446,6 @@ impl ReverbField {
     }
 
     /// 与 `Reverb::set_params` **同一次**钳制/回落（只给恒等判定用）。
-    ///
-    /// 非有限值：`size` / `damp` / `mix` 回落到 [`ReverbParams::default`] 的对应值，
-    /// `predelay` / `decay_s` 回落到 `0.0`，`kind` 回落到缺省档（与器件逐字一致）。
-    /// 由真实器件的网格判据钉住。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let fallback = ReverbParams::default();
@@ -578,13 +464,6 @@ impl ReverbField {
 }
 
 /// 卷积混响上**可被 `DeviceParam` 自动化落点**的**标量**字段。
-///
-/// 刻意**不含** IR 形状（`conv_ir_decay_s` / `conv_ir_decay` / `conv_ir_seed` / `conv_ir_stereo`）：
-/// 那四个是**构造期烘焙**，换值要重新合成 IR 并走 `set_impulse_response`
-/// （`yeban-dsp` 文档逐字“分配入口之一”）⇒ 不是块边界能改的标量。
-///
-/// 四个字段都是 `ConvolutionReverb::set_params` 的入参；该函数文档承诺**零分配、
-/// 可以逐块调用** ⇒ 块边界自动化不需要重烘 IR。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ConvolutionField {
     /// 湿路预延迟（秒，0..0.1）。`conv_predelay*`。
@@ -655,9 +534,6 @@ impl ConvolutionField {
     }
 
     /// 与 `ConvolutionReverb::set_params` **同一次**钳制/回落（只给恒等判定用）。
-    ///
-    /// 上下界直接引用 `yeban-dsp` 的 `pub` 常量（`MAX_PRE_DELAY_SECONDS` /
-    /// `MIN_IR_GAIN_DB` / `MAX_IR_GAIN_DB`），⛔ 不手抄数字。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let fallback = ConvolutionReverbParams::default();
@@ -676,15 +552,6 @@ impl ConvolutionField {
 }
 
 /// 乒乓延迟的**投影期参数**：器件的 5 个标量字段 ＋ 音符同步的 4 个输入字段。
-///
-/// 为什么不直接用 [`DelayParams`]：同步四字段是**投影期输入**（按工程 `bpm` 换算成
-/// `time_s`），不是器件的运行参数；`delay.rs` 本单零改动 ⇒ 器件结构不能扩。
-/// 投影层（`yeban-render` / `yeban-engine` 各自的 `delay_of`）先把设备参数读进
-/// 这一份，再经 [`delay_params_from_stage`] 换算成器件参数。
-///
-/// 舞台缺省遵设计 §3.3（与器件缺省**在两处不同**：`mix = 0` ⇒ 级缺省关闭，
-/// `ping_pong = true` ⇒ 功能缺省即乒乓；其余与 [`DelayParams::new`] 同值）；
-/// 同步字段的缺省按设计 §3.3（关、3、8、附点）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DelayStageParams {
     /// 延迟时间（秒，写值；同步开时被换算值覆盖）。
@@ -724,12 +591,6 @@ impl Default for DelayStageParams {
 }
 
 /// 乒乓延迟上**可被 `DeviceParam` 自动化落点**的字段。
-///
-/// 与静态投影（`delay_projection` / 引擎 `delay_of`）**同一张拼写表**
-///（[`Self::SPELLINGS`]）：静态投影与块边界自动化读的是同一组名字，⛔ 不写第二份。
-///
-/// 同步四字段只在投影期换算：块边界写同步字段只改投影结构里的输入值，
-/// 不重算 `time_s`（块边界没有 `bpm`）；同步泳道的"应用"口径见 ADR-0061。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DelayField {
     /// 延迟时间（秒）。`delay_time_s` / `delay_time`。
@@ -833,7 +694,6 @@ impl DelayField {
     }
 
     /// 把**原生绝对值**写进投影参数（⛔ 不在这里钳制：钳制在器件的 `process`
-    /// 与 [`Self::sanitise`] 的恒等判定里）。
     pub fn store(self, params: &mut DelayStageParams, value: f32) {
         match self {
             Self::TimeS => params.time_s = value,
@@ -849,10 +709,6 @@ impl DelayField {
     }
 
     /// 与器件**同一次**钳制/回落（只给恒等判定与运行态的建级门用）。
-    ///
-    /// 器件字段沿 `Delay::process` 的入口钳制（`time` 钳到 `0.001..MAX_DELAY_SECONDS`、
-    /// `feedback` 钳到 `0..0.95`、`mix` / `damp` 钳到 `0..1`，非有限值回落到下界）；
-    /// 同步分子/分母钳到 `1..16`（非有限值回落到缺省 3 / 8）；开关读作 `1.0` / `0.0`。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         match self {
@@ -899,15 +755,9 @@ impl DelayField {
 }
 
 /// 采样延迟上**可被 `DeviceParam` 自动化落点**的字段。
-///
-/// 手动相位对齐第一层。与 [`DelayField`] 同一款拆分：静态投影（`sample_delay_of` /
-/// 引擎 `sample_delay_of`）与块边界自动化读的是同一组名字（[`Self::SPELLINGS`]），
-/// ⛔ 不写第二份。**没有** `sample_delay_ms` 拼写：投影只拿到 `bpm`，没有采样率，
-/// 毫秒换算不在这一层（毫秒是表现层单位，见 [`crate::sample_delay::millis_to_samples`]）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SampleDelayField {
     /// 延迟量（整数采样，`0..=MAX_SAMPLE_DELAY_SAMPLES`）。`sample_delay_samples` /
-    /// `sample_delay`。
     Samples,
     /// 极性反转开关。`sample_delay_invert` / `sample_delay_polarity_invert`。
     Invert,
@@ -959,8 +809,6 @@ impl SampleDelayField {
     }
 
     /// 把**原生绝对值**写进投影参数（⛔ 不在这里钳制到器件域：钳制在器件的 `process`
-    /// 入口；但 `usize` 字段没有\"原样存 f32\"的形态 ⇒ 小数**四舍五入**到最近整数，
-    /// 非有限值**保留现值**、不编一个数）。
     pub fn store(self, params: &mut SampleDelayParams, value: f32) {
         match self {
             Self::Samples => {
@@ -974,9 +822,6 @@ impl SampleDelayField {
     }
 
     /// 与器件**同一次**钳制/回落（只给恒等判定与运行态的建级门用）。
-    ///
-    /// 采样数钳到 `0..=MAX_SAMPLE_DELAY_SAMPLES`（非有限值回落到 `0`）；开关读作
-    /// `1.0` / `0.0`。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         match self {
@@ -993,9 +838,6 @@ impl SampleDelayField {
 }
 
 /// 音符同步换算（投影期、控制线程做）：`time_s = 60/bpm × 4 × num/den × (附点 ? 1.5 : 1)`。
-///
-/// `num` / `den` 先钳到 `1..16` 再取整（拍数是整数）；结果钳到器件域
-/// `0.001..MAX_DELAY_SECONDS`（84 BPM 附点二分 2.1429 s ⇒ 钳到 2.0 s）。
 #[must_use]
 pub fn delay_sync_time_s(bpm: f64, num: f32, den: f32, dotted: bool) -> f32 {
     let num = num.clamp(1.0, 16.0).round();
@@ -1005,10 +847,6 @@ pub fn delay_sync_time_s(bpm: f64, num: f32, den: f32, dotted: bool) -> f32 {
 }
 
 /// 投影期参数 → 器件参数：同步开且 `bpm` 有效时 `time_s` 被换算值覆盖，
-/// 否则保留写值（器件 `process` 入口再钳制一次）。
-///
-/// `bpm` 无效（非有限或 ≤ 0）时同步**不换算**（退回写值，不静默编一个速度）；
-/// 该回落口径见 ADR-0061。
 #[must_use]
 pub fn delay_params_from_stage(stage: &DelayStageParams, bpm: f64) -> DelayParams {
     let mut params = DelayParams {
@@ -1026,15 +864,6 @@ pub fn delay_params_from_stage(stage: &DelayStageParams, bpm: f64) -> DelayParam
 }
 
 /// 磁带饱和上**可被 `DeviceParam` 自动化落点**的字段。
-///
-/// 与 `tape_of` 的静态投影**同一张拼写表**（[`Self::SPELLINGS`]）：静态投影与
-/// 块边界自动化读的是同一组名字，⛔ 不写第二份。
-///
-/// 十个字段都是 `TapeSaturation::set_params` 的入参；该函数文档承诺**零分配、
-/// 可以逐块调用** ⇒ 块边界自动化不需要重建过采样器（`configure` 才是状态初始化入口）。
-/// wow/flutter 五字段（鼓机缺口 P7）同理：深度/速率/种子在块边界改，
-/// 调制相位是 `(seed, 帧号)` 的纯函数 ⇒ 改 seed 等价于重播种（与
-/// [`NoiseField::Seed`] 同口径），改深度不复位帧计数、不切断延迟线。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TapeField {
     /// 饱和驱动（0..1）。`tape_drive` / `saturation_drive`。
@@ -1046,15 +875,10 @@ pub enum TapeField {
     /// 湿路低通截止频率（Hz，2000..20000）。`tape_hf_hz` / `saturation_hf_hz`。
     HfHz,
     /// ⭐ 曲线不对称量（0..0.5；`0` ＝ 对称 ⇒ 纯奇次）。`tape_asym` / `saturation_asym`。
-    ///
-    /// 它产生**偶次**谐波（磁带"暖"的来源）—— `pade_tanh` 是奇函数，只出奇次。
-    /// 见 `crate::tape` 模块文档的「⭐ 偶次谐波」一节。
     Asym,
     /// wow 速率（Hz，0.05..2）。`tape_wow_rate_hz` / `saturation_wow_rate_hz`。
     WowRateHz,
     /// ⭐ wow 深度（ms，0..8；`0` ＝ 无 wow）。`tape_wow_depth_ms` / `saturation_wow_depth_ms`。
-    ///
-    /// 延迟线长度的慢速峰值偏离；见 `crate::tape` 模块文档的「wow / flutter」节。
     WowDepthMs,
     /// flutter 速率（Hz，2..15）。`tape_flutter_rate_hz` / `saturation_flutter_rate_hz`。
     FlutterRateHz,
@@ -1163,8 +987,6 @@ impl TapeField {
     }
 
     /// 与器件内部**同一次**钳制：把值写进一份 `DEFAULT` 参数、`sanitised()`、再读回来。
-    ///
-    /// ⛔ 不复制上下界：[`TapeParams::sanitised`] 是唯一一份钳制规则。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = TapeParams::DEFAULT;
@@ -1174,16 +996,6 @@ impl TapeField {
 }
 
 /// 插入式限制器上**可被 `DeviceParam` 自动化落点**的字段。
-///
-/// 与 `limiter_of` 的静态投影**同一张拼写表**（[`Self::SPELLINGS`]）。
-///
-/// 五个字段全部是 `Limiter::configure` 的入参；`configure` 不分配、不动状态
-/// ⇒ 块边界自动化可以逐块调用（与 `TapeSaturation::set_params` 同一纪律）。
-///
-/// ⚠ `Lookahead` 是唯一一个**改了会动延迟**的字段：`configure` 允许改，
-/// 但渲染侧的上报延迟（`DeviceDefinition::latency_samples`）只在建立渲染计划时读一次，
-/// 播放途中改前瞻会让补偿量与真实延迟脱钩。判据见 `inserts.rs` 的
-/// `limiter_latency_is_reported_from_the_projection`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LimiterField {
     /// 阈值（dBFS，−30..0）。`limiter_threshold_db`。
@@ -1209,10 +1021,6 @@ impl LimiterField {
     ];
 
     /// **全部拼写** → 字段（`5` 条 = `5` 个字段）。
-    ///
-    /// ⛔ 不提供 `threshold_db` / `ceiling_db` 这类裸名：它们与压缩器的
-    /// `threshold_db` 同名，`recognise()` 只认第一个命中者 —— 裸名会让"限制器的阈值"
-    /// 悄悄写进压缩器。这也与 `tape_` / `delay_` / `conv_` 的前缀惯例一致。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
         ("limiter_threshold_db", Self::ThresholdDb),
         ("limiter_ceiling_db", Self::CeilingDb),
@@ -1272,8 +1080,6 @@ impl LimiterField {
     }
 
     /// 与器件**同一次**钳制：把值写进一份 `DEFAULT`、`sanitised()`、再读回来。
-    ///
-    /// ⛔ 不复制上下界：[`crate::limiter::LimiterParams::sanitised`] 是唯一一份规则。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = crate::limiter::LimiterParams::DEFAULT;
@@ -1283,9 +1089,6 @@ impl LimiterField {
 }
 
 /// 软削波器上**可被 `DeviceParam` 自动化落点**的字段（第五份报告 C-1）。
-///
-/// 与 `clipper_of` 的静态投影**同一张拼写表**（[`Self::SPELLINGS`]），
-/// 全部带 `clipper_` 前缀（⛔ 不提供裸 `drive` / `mix`：会撞通道条与磁带）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ClipperField {
     /// 输入驱动（dB，0..24）。`clipper_drive_db`。
@@ -1379,14 +1182,6 @@ impl ClipperField {
 }
 
 /// 瞬态塑形上**可被 `DeviceParam` 自动化落点**的字段（鼓机缺口 D3 接线）。
-///
-/// 与 `transient_of` 的静态投影**同一张拼写表**（[`Self::SPELLINGS`]），
-/// 全部带 `transient_` 前缀（⛔ 不提供裸 `attack` / `sustain`：`attack`
-/// 已是通道条压缩起振时间的别名，裸名会把塑形量悄悄写进压缩器）。
-///
-/// 器件（`TransientShaper`）不持有参数：参数按块传入 `process`，因此块边界
-/// 自动化只需改运行态保存的那一份 [`TransientParams`]，无 `set_params` 往返
-/// （与乒乓延迟的运行口径同款）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TransientField {
     /// 起音瞬态强度（−1..1；`+` 抬起音、 `-` 压起音）。`transient_attack`。
@@ -1447,8 +1242,6 @@ impl TransientField {
     }
 
     /// 与器件**同一次**钳制：把值写进一份 `DEFAULT`、`sanitised()`、再读回来。
-    ///
-    /// ⛔ 不复制上下界：[`TransientParams::sanitised`] 是唯一一份规则。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = TransientParams::DEFAULT;
@@ -1458,13 +1251,6 @@ impl TransientField {
 }
 
 /// 比特碾碎上**可被 `DeviceParam` 自动化落点**的字段（鼓机缺口 D4 接线）。
-///
-/// 与 `crusher_of` 的静态投影**同一张拼写表**（[`Self::SPELLINGS`]），
-/// 全部带 `crush_` 前缀（⛔ 不提供裸 `bits` / `down` / `aa`：过泛的裸名
-/// 会与未来器件撞名，与 `limiter_` / `clipper_` 的前缀惯例一致）。
-///
-/// 器件（`BitCrusher`）不持有参数：参数按块传入 `process`，块边界自动化
-/// 只改运行态保存的那一份 [`CrushParams`]（与 [`TransientField`] 同款）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CrusherField {
     /// 量化位数（4..16）。`crush_bits`。
@@ -1531,8 +1317,6 @@ impl CrusherField {
     }
 
     /// 与器件**同一次**钳制：把值写进一份 `DEFAULT`、`sanitised()`、再读回来。
-    ///
-    /// ⛔ 不复制上下界：[`CrushParams::sanitised`] 是唯一一份规则。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = CrushParams::DEFAULT;
@@ -1542,14 +1326,6 @@ impl CrusherField {
 }
 
 /// 噪声源上**可被 `DeviceParam` 自动化落点**的字段（鼓机缺口 D5 新器件）。
-///
-/// 与 `noise_of` 的静态投影**同一张拼写表**（[`Self::SPELLINGS`]），全部带
-/// `noise_` 前缀（⛔ 不提供裸 `level` / `seed`：过泛的裸名会与未来器件
-/// 撞名，与 `limiter_` / `clipper_` / `crush_` 的前缀惯例一致）。
-///
-/// 器件（`NoiseSource`）按块读参数：块边界自动化改运行态保存的那一份
-/// [`NoiseParams`]，`process_in_place` 下一块自然读到；`seed` 在块头与
-/// 当前种子不同 ⇒ 重播种（见 `noise_source` 模块文档的确定性口径）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NoiseField {
     /// 连续底噪电平（0..1）。`noise_level`。
@@ -1634,8 +1410,6 @@ impl NoiseField {
     }
 
     /// 与器件**同一次**钳制：把值写进一份 `DEFAULT`、`sanitised()`、再读回来。
-    ///
-    /// ⛔ 不复制上下界：[`NoiseParams::sanitised`] 是唯一一份规则。
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = NoiseParams::DEFAULT;
@@ -1645,9 +1419,6 @@ impl NoiseField {
 }
 
 /// 一条 `DeviceParam` 泳道在离线插入链上的**落点**：器件族 ＋ 字段。
-///
-/// [`Self::from_name`] 是“哪个名字有落点”的**唯一**判定处：静态投影
-/// （`strip_of` / `tape_of` / `reverb_of` / `convolution_of`）与块边界自动化都从这张表出发。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DeviceParamField {
     /// 通道条字段。
@@ -1707,8 +1478,6 @@ pub enum DeviceParamFamily {
 
 impl DeviceParamField {
     /// 名字 → 落点（大小写不敏感）。顺序：通道条 → 饱和 → 混响 → 卷积 → 延迟
-    /// → 限制器 → 削波器 → 瞬态塑形 → 比特碾碎 → 噪声源 → 采样延迟（各族拼写互不重叠，
-    /// 顺序只定撞名时的优先级）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         StripField::from_name(name)
@@ -1786,16 +1555,7 @@ impl DeviceParamField {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 调制效果（合唱 / 镶边 / 颤音）
-// ---------------------------------------------------------------------------
-
 /// 调制效果的一个参数落点（`T-FIX-2012500`）。
-///
-/// 名字分三族：`chorus_*` / `flanger_*` / `vibrato_*`；每族共享同一组
-/// 后缀（`rate_hz`/`rate`、`depth_ms`/`depth`、`delay_ms`/`delay`、
-/// `feedback`/`fb`、`mix`/`wet`、`stereo_phase`/`phase`）。本表是
-/// `yeban_mix::modulation_of` 的**唯一拼写源**，⛔ 投影侧不再写第二份。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ModulationField {
     /// LFO 速率（Hz）。
@@ -1838,7 +1598,6 @@ impl ModulationField {
     }
 
     /// 把绝对值写进参数结构；非有限/越界由 `ModulationParams::sanitised` 统一收口。
-    /// 规范名（带族前缀）。
     #[must_use]
     pub const fn canonical_name(self, kind: ModulationKind) -> &'static str {
         match (kind, self) {

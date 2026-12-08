@@ -1,28 +1,4 @@
 //! UI 测试端口的**调用面与三级权限** —— `[UI-MCP-001]` / `[UI-TEST-002]`。
-//!
-//! 规范来源 (Normative)：
-//! - `[UI-MCP-001]` UI/UX §12.3「UI MCP 三级权限分层安全模型」的三级：
-//!   `ReadOnly`（默认）仅控件树检索、响应式属性读取、无头 Framebuffer 截图，
-//!   **严禁**状态写操作与事件模拟；`Interactive` 再增加模拟指针/键盘分发；
-//!   `Administrative` 再增加切换工作区主视图、强制保存、重载音频引擎。
-//! - `[UI-TEST-002]` §12.4「交互事件模拟注入」：`dispatch_pointer_down(element_id, x_offset,
-//!   y_offset, button)` / `dispatch_pointer_move(x, y)` / `dispatch_pointer_up(button)` /
-//!   `dispatch_key_press(key_code)`。
-//!
-//! ## 本模块**不是** `yeban-ui-mcp`
-//!
-//! 绑 `127.0.0.1` 的 HTTP / JSON-RPC 服务、会话 Token、`~/.yeban/session.token` 的 `0600`
-//! 权限，全部属于 `crates/yeban-ui-mcp`（`[ARCH-UI-004]`）。本模块只定义**进程内的调用面**
-//! 与**权限判定**，因此它零网络、零 Slint 依赖，可以在本机把判据全部跑完。
-//!
-//! ## 权限闸门为什么写成 trait 的默认方法
-//!
-//! 如果把 `if permission >= Interactive` 留给每个实现者自己写，那么"某个实现忘了检查"
-//! 就会变成一条静默的越权路径。这里反过来：**实现者只能实现 `*_impl`**，
-//! 带权限的公开方法是 trait 的默认方法，闸门只有一处 —— [`authorize`] 这个纯函数。
-//! 于是：
-//! - 越权判据可以用一个假的端口（[`tests::FakePort`]）穷举三级 × 8 个操作；
-//! - 把 [`authorize`] 改成"永远放行"，判据立刻变红（注入验证 (b)，见 notes）。
 
 use crate::tree::ControlTree;
 
@@ -73,7 +49,6 @@ impl core::fmt::Display for Permission {
 }
 
 /// 端口能执行的操作。新增操作时必须同时给出它要求的最低权限（[`Operation::required_permission`]），
-/// 否则 [`Operation::ALL`] 的穷举判据会失败。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Operation {
     /// 取控件树（`ReadOnly`）。
@@ -93,28 +68,12 @@ pub enum Operation {
     /// 重载音频引擎（`Administrative`）。
     ReloadEngine,
     /// 设置一条轨道的行高（`Interactive`）—— `ADR-0004` S1 的纵向入口在控制面上的孪生。
-    ///
-    /// 它落在 `Interactive` 层（与事件注入同层）而不是 `Administrative`：改的是**视图态**
-    /// （`track-height-*` 属性，零 schema、重启即失），不动工程、不落盘、不过引擎。
     SetTrackHeight,
     /// 在**正在运行的**执行面上换一份当前工程（`Administrative`）—— CLI `--open` 的
-    /// 控制面孪生。
-    ///
-    /// 它落在 `Administrative` 层而不是 [`Self::SetTrackHeight`] 那一层：换的是**工程整体**
-    /// （轨道集合 / 走带 / 路由图），随后要换注册表、作废旧电平、重建引擎。
-    /// 权限层级与 `ui/switch_main_view` / `ui/force_save` / `ui/reload_engine` 相同。
     OpenProject,
     /// 注入一次**带修饰键的组合**（`Interactive`）—— [`Self::DispatchKey`] 的 chord 孪生。
-    ///
-    /// 它与 [`Self::DispatchKey`] **同一层级**（改的是同一件事：往活窗口送一次按键），
-    /// 因此生产模式下的硬禁、`ui:inject` 的 scope 都自动跟着走同一套。
     DispatchKeyChord,
     /// 注入一次**滚轮**（`Interactive`）—— 上游 `WindowEvent::PointerScrolled`。
-    ///
-    /// 与 [`Self::DispatchPointer`] **同一层级**：它同样是往活窗口送一次指针事件，
-    /// 只是 payload 换成 (delta_x, delta_y)。存在的原因是判据过去各自直接
-    /// `window().dispatch(PointerScrolled)`，绕过端口的 Permission/Operation 闸门，
-    /// 且 delta 符号约定每处自写（T-FIX-1512）。公开 API 收口坐标与符号口径。
     DispatchWheel,
 }
 
@@ -204,9 +163,6 @@ impl PointerButton {
 }
 
 /// §12.4 的 `key_code`。
-///
-/// 规范点名的热键都在这里：`Tab`（视图切换）、`Shift+Enter`（采纳 AI 提案）、`Esc`（放弃草稿）。
-/// `ShiftEnter` 是**一个 chord**，实现侧要按顺序分发 Shift 按下 + Return 按下（见 `render.rs`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyCode {
     /// Tab：视图/焦点切换。
@@ -251,9 +207,6 @@ pub enum KeyCode {
 
 impl KeyCode {
     /// 解析规范里的字面写法（大小写不敏感；`Esc`/`Escape`、`Enter`/`Return` 都接受）。
-    ///
-    /// 解析失败返回 [`PortError::UnknownKey`] 而不是静默当成 `Character('?')`：
-    /// 一个拼错的键名会让"热键没生效"变成"测试没生效"。
     pub fn parse(raw: &str) -> Result<Self, PortError> {
         let normalized = raw.trim();
         let lower = normalized.to_ascii_lowercase();
@@ -319,7 +272,6 @@ impl KeyCode {
 }
 
 /// `ui/dispatch_key_chord` 的**修饰位**（顺序与 `.slint` 的
-/// `key_action(text, shift, ctrl, alt, meta)` 逐位一致）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct KeyChordModifiers {
     /// `Shift`。
@@ -373,20 +325,6 @@ impl KeyChordModifiers {
 }
 
 /// `ui/dispatch_key_chord` 的**键名**词表（chord 的那一半）。
-///
-/// ## 为什么不是复用 [`KeyCode`]
-///
-/// `KeyCode` 是 §12.4 `dispatch_key_press(key_code)` 的形状，它的实现走的是**平台事件**
-/// 那一格（`render.rs` 的 `window.key_press` / `type_char`）。而
-/// `slint::platform::WindowEvent::KeyPressed` **没有修饰位字段**
-/// （`i-slint-core-1.18.1/api.rs`，只有 `text`）⇒ 平台事件这条路**表达不了** `Shift+Z`。
-/// chord 唯一的落点是 `.slint` 已经用来派发快捷键的那一个回调
-/// （`MainWindow::invoke_key_action(text, shift, ctrl, alt, meta)`，见
-/// `crates/yeban-app/src/host.rs` 的 `wire_keys`），它的输入是**一个字符 + 四个修饰位**。
-/// 因此这里要的是"`KeyEvent.text` 的取值表"，而不是"平台按键名"：
-/// [`ChordKey::text`] 与 `crates/yeban-app/src/input.rs` 的
-/// `LogicalKey::from_text`（**唯一**的解析点）同码位、互为正反，
-/// 往返由 `yeban-app` 那条判据钉住（词表漂移会立刻红在那条判据上，而不是红在"按了没反应"）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChordKey {
     /// 空格（`" "`）。
@@ -444,7 +382,6 @@ impl ChordKey {
     ];
 
     /// 解析键名（大小写不敏感；`Esc`/`Escape`、`Enter`/`Return` 都接受；
-    /// `Right` 与其余三个方向键同形）。
     pub fn parse(raw: &str) -> Result<Self, PortError> {
         let normalized = raw.trim();
         let parsed = match normalized.to_ascii_lowercase().as_str() {
@@ -627,9 +564,6 @@ impl core::fmt::Display for PortError {
 impl core::error::Error for PortError {}
 
 /// **权限判定的唯一实现**（纯函数：同输入恒同输出，不读环境、不读时钟、无副作用）。
-///
-/// §12.3 的三级模型在代码里就是这一处比较。CI 的越权判据与 `yeban-ui-mcp` 的 HTTP 层
-/// 都应当调用它，而不是各写一遍。
 pub fn authorize(actual: Permission, operation: Operation) -> Result<(), PortError> {
     let required = operation.required_permission();
     if actual.at_least(required) {
@@ -644,9 +578,6 @@ pub fn authorize(actual: Permission, operation: Operation) -> Result<(), PortErr
 }
 
 /// UI 测试端口的调用面。
-///
-/// 实现者只实现 `*_impl`（真正的动作）+ 三个只读方法；带权限的公开方法是默认方法，
-/// 闸门不可绕过。
 pub trait UiTestPort {
     /// 当前权限。
     fn permission(&self) -> Permission;
@@ -676,21 +607,9 @@ pub trait UiTestPort {
     fn dispatch_pointer_up_impl(&mut self, button: PointerButton) -> Result<(), PortError>;
 
     /// 注入指针**取消**（`Interactive`）。对应上游 `WindowEvent::PointerExited`
-    /// ⇒ `PointerEventKind::Cancel`（`i-slint-core-1.18.1/api.rs:709-714`）：指针离开窗口 /
-    /// 控件被禁用时，Slint 用它与 `up` 一样收尾，但**这一拖不算数**。
-    ///
-    /// ⚠ 它**没有坐标也没有按键**：`PointerExited` 变体本身不带二者
-    /// （`i-slint-core-1.18.1/platform.rs:395-399`，`pub enum WindowEvent` 的该分支无字段）。
-    /// 因此这里**不**照抄 `dispatch_pointer_up_impl(button)` 的形参 —— 一个被静默忽略的
-    /// `button` 会假称"取消与哪个键有关"，而它无关（仓库口径：⛔ 不静默忽略实参）。
     fn dispatch_pointer_cancel_impl(&mut self) -> Result<(), PortError>;
 
     /// 注入一次滚轮（`Interactive`）。坐标为窗口逻辑坐标（`dispatch_pointer_move` 同口径），
-    /// `delta_x` / `delta_y` 直接透传给上游 `WindowEvent::PointerScrolled` —— **不取反**，
-    /// 符号约定在公开 API 一处定死（T-FIX-1512）。
-    ///
-    /// 默认实现如实报"没有载体"（`PortError::Rejected` ⇒ `-32005 NOT_IMPLEMENTED`，
-    /// D25：不发明新错误码）—— ⛔ 绝不静默成功。真实载体是 `LivePort`（见 `render.rs`）。
     fn dispatch_wheel_impl(
         &self,
         x: f64,
@@ -710,12 +629,6 @@ pub trait UiTestPort {
     fn dispatch_key_press_impl(&mut self, key: KeyCode) -> Result<(), PortError>;
 
     /// 注入键盘释放（`Interactive`）。修饰键的按下会保持修饰态，释放必须显式发；
-    /// 普通键（方向键 / Delete / Tab 等）同样走这里补一条 `KeyReleased`，覆盖
-    /// "按住移动 / 按下再松"这类编辑器路径。字符与 chord（`Shift+Enter` / `Shift+F10`）
-    /// 没有单一键码，如实拒绝。
-    ///
-    /// 默认实现如实报"没有载体"（与 [`Self::dispatch_key_chord_impl`] 同一族）：
-    /// 泛型执行面不知道哪个键有修饰态可放。真实载体是 `LivePort`（见 `render.rs`）。
     fn dispatch_key_release_impl(&mut self, key: KeyCode) -> Result<(), PortError> {
         let _ = key;
         Err(PortError::Rejected {
@@ -726,16 +639,6 @@ pub trait UiTestPort {
     }
 
     /// 输入一串文本（`Interactive`）：逐字符走窗口的 `type_char`（`render.rs` 的
-    /// `Window::type_char` —— 上游 `WindowEvent::KeyPressed { text }`，一次一个字符）。
-    ///
-    /// 它与 [`Self::dispatch_key_press_impl`] **不是**同一条路：`dispatch_key_press` 表达的是
-    /// \"按下某一个键\"（键名进 `KeyCode::parse` 的词表），而这里表达的是\"往焦点处打一串字\"
-    /// （`text` 不进键名词表、不限长度；空串由调用方在到达这里之前拒绝）。
-    /// 字符与 chord 的释放仍走 [`Self::dispatch_key_release_impl`]（字符没有可释放的键码，
-    /// 那里如实拒绝）；合成态（IME）下的处置与单键相同，见控制面 `ui/type_char` 的说明。
-    ///
-    /// 默认实现如实报"没有载体"（与 [`Self::dispatch_wheel_impl`] 同一族）：
-    /// 泛型执行面不知道窗口在哪里。真实载体是 `LivePort`（见 `render.rs`）。
     fn type_char_impl(&mut self, text: &str) -> Result<(), PortError> {
         let _ = text;
         Err(PortError::Rejected {
@@ -746,17 +649,6 @@ pub trait UiTestPort {
     }
 
     /// 注入一次**带修饰键的组合**（`Interactive`）。返回**界面有没有消费**这一键
-    /// （`invoke_key_action` 的返回值口径，见 `crates/yeban-app/src/host.rs` 的 `wire_keys`）。
-    ///
-    /// ## 为什么这一条**有**默认实现（与 `dispatch_key_press_impl` 不同）
-    ///
-    /// 单键走的是**平台事件**那一格（`WindowEvent::KeyPressed`），本 crate 能自己发；
-    /// chord 走的是 `.slint` 的 `key_action` 回调那一格 —— 那个回调住在**具体的**
-    /// `MainWindow` 上，而本 crate 的执行面是**泛型**的（`LivePort<T: ComponentHandle>`），
-    /// 依赖方向不允许它认识 `yeban-app`。因此默认体**如实报"没有载体"**
-    /// （`PortError::Rejected` ⇒ 既有的 `-32005 NOT_IMPLEMENTED`，D25：不发明新错误码），
-    /// 与 [`Self::set_track_height_impl`] / [`Self::open_project_impl`] 同一族。
-    /// 真实载体是 `yeban-app/src/live_surface.rs` 的 `LiveAdminSurface`。
     fn dispatch_key_chord_impl(&mut self, chord: &KeyChord) -> Result<bool, PortError> {
         let _ = chord;
         Err(PortError::Rejected {
@@ -776,18 +668,6 @@ pub trait UiTestPort {
     fn reload_engine_impl(&mut self) -> Result<(), PortError>;
 
     /// 设置一条轨道的行高（`Interactive`；`element_id` 是 §12.2 的 `track-{i}-header`，
-    /// `height_px == 0` 表示取消这条覆盖）。
-    ///
-    /// ## 为什么这一条**有默认实现**（其余 `*_impl` 都没有）
-    ///
-    /// 行高是 `yeban-app` 的**视图态**（`ADR-0004` S1 的 `track-height-*` 属性）。本 crate 的
-    /// `LivePort<T>` 是**泛型**的（`T: ComponentHandle`），既不认识那些属性、也**不该**认识 ——
-    /// 依赖方向不允许本 crate 依赖 `yeban-app`（红线 3 的精神：底层不认识上层）。
-    ///
-    /// 默认体因此**如实报"没有载体"**（`PortError::Rejected`）：服务层把它映射成既有的
-    /// `-32005 NOT_IMPLEMENTED`（**不新增 JSON-RPC 错误码**，D25），而不是假装成功。
-    /// 真实载体是 `yeban-app/src/live_surface.rs` 的 `LiveAdminSurface`（它覆写的是
-    /// [`crate::UiSurface`] 的 `set_track_height`，并在这里先过一遍权限闸门）。
     fn set_track_height_impl(&mut self, element_id: &str, height_px: u32) -> Result<(), PortError> {
         let _ = (element_id, height_px);
         Err(PortError::Rejected {
@@ -797,15 +677,6 @@ pub trait UiTestPort {
     }
 
     /// 在**正在运行的**执行面上换一份当前工程（`Administrative`）；`save_first` 为真时
-    /// 先把当前工程落盘到它自己的路径（见下面的实现说明），为假时直接丢弃它。
-    ///
-    /// ## 为什么这一条也有默认实现
-    ///
-    /// 与 [`Self::set_track_height_impl`] 同因：本 crate 的 `LivePort<T>` 是**泛型**的，
-    /// 既不认识"当前工程"这个概念，也不该把 `yeban-app` 的打开路径引进来（依赖方向是
-    /// 底层不认识上层）。因此默认体**如实报"没有载体"**（`PortError::Rejected` ⇒
-    /// 既有的 `-32005 NOT_IMPLEMENTED`，D25：不新增 JSON-RPC 错误码），而不是假装成功。
-    /// 真实载体是 `yeban-app/src/live_surface.rs` 的 `LiveAdminSurface`。
     fn open_project_impl(&mut self, path: &str, save_first: bool) -> Result<(), PortError> {
         let _ = (path, save_first);
         Err(PortError::Rejected {
@@ -844,22 +715,12 @@ pub trait UiTestPort {
     }
 
     /// 注入指针**取消**（`PointerEventKind.cancel`）。与 [`Self::dispatch_pointer_up`]
-    /// **同一道端口侧权限闸门**（[`Operation::DispatchPointer`]，`Interactive`）：
-    /// 先判权限，再落到实现 —— ⛔ 取消不是"可以少判一层"的捷径。
-    ///
-    /// ⚠ 规范 §12.4 点名的四条注入里**没有** cancel；名字与形状是本仓的工程裁决，
-    /// 因此控制面上那条方法的 `signature` 如实写明"规范里没有它"。
     fn dispatch_pointer_cancel(&mut self) -> Result<(), PortError> {
         self.authorize_here(Operation::DispatchPointer)?;
         self.dispatch_pointer_cancel_impl()
     }
 
     /// 注入一次滚轮（`WindowEvent::PointerScrolled`，`Interactive`）。
-    ///
-    /// 闸门与 [`Self::dispatch_pointer_down`] **同级**（`Operation::DispatchWheel` /
-    /// `Interactive`）：先判权限，再落到实现 —— ⛔ 不是"滚轮可以少判一层"的旁路。
-    /// 坐标是窗口逻辑坐标（与 [`Self::dispatch_pointer_move`] 同口径）；`delta_x` /
-    /// `delta_y` 原样透传，**不取反**（上游 Flickable 自己处理符号，判据按其口径写）。
     fn dispatch_wheel(&self, x: f64, y: f64, delta_x: f64, delta_y: f64) -> Result<(), PortError> {
         self.authorize_here(Operation::DispatchWheel)?;
         self.dispatch_wheel_impl(x, y, delta_x, delta_y)
@@ -872,29 +733,18 @@ pub trait UiTestPort {
     }
 
     /// 注入键盘释放。闸门与 [`Self::dispatch_key_press`] **同级**（`Interactive`）⇒
-    /// 释放不是"可以少判一层"的旁路。
     fn dispatch_key_release(&mut self, key: KeyCode) -> Result<(), PortError> {
         self.authorize_here(Operation::DispatchKey)?;
         self.dispatch_key_release_impl(key)
     }
 
     /// 输入一串文本。闸门与 [`Self::dispatch_key_press`] **同级**（`Operation::DispatchKey` /
-    /// `Interactive`）：先判权限，再落到实现 —— ⛔ 文本输入不是"可以少判一层"的旁路。
-    ///
-    /// ⚠ 规范 §12.4 点名的四条注入里**没有** `type_char`；名字与形状是本仓的工程裁决
-    /// （`dispatch_key_press(key_code)` 只能表达\"按下某一个键\"，表达不了\"往焦点处打一串字\"），
-    /// 因此控制面上那条方法的 `signature` 如实写明"规范里没有它"。
-    /// 空串由控制面在到达这里之前拒绝（`-32602`）；这里不重复判空，免得两处口径漂移。
     fn type_char(&mut self, text: &str) -> Result<(), PortError> {
         self.authorize_here(Operation::DispatchKey)?;
         self.type_char_impl(text)
     }
 
     /// 注入一次带修饰键的组合。闸门与 [`Self::dispatch_key_press`] **同级**
-    /// （`Interactive`）⇒ chord 不是"可以少判一层"的旁路。
-    ///
-    /// ⚠ 规范 §12.4 点名的四条注入里**没有** chord（`dispatch_key_press(key_code)` 表达不了
-    /// 修饰位）；名字与形状是本仓的工程裁决，理由写在控制面那条方法的 `signature` 里。
     fn dispatch_key_chord(&mut self, chord: &KeyChord) -> Result<bool, PortError> {
         self.authorize_here(Operation::DispatchKeyChord)?;
         self.dispatch_key_chord_impl(chord)
@@ -925,7 +775,6 @@ pub trait UiTestPort {
     }
 
     /// 在**正在运行的**执行面上换一份当前工程（`Administrative`）。闸门不可绕过：
-    /// 先判权限，再落到实现。
     fn open_project(&mut self, path: &str, save_first: bool) -> Result<(), PortError> {
         self.authorize_here(Operation::OpenProject)?;
         self.open_project_impl(path, save_first)

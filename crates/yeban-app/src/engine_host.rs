@@ -1,115 +1,4 @@
 //! **引擎宿主**：把 `YebanProjectV1` 变成一个真的在跑的 `EngineRuntime` + 一条新的电平队列
-//! （`ui/reload_engine` 的落地；`[ARCH-RT-002]` / `[ROAD-M2-002]` / `[ARCH-UI-002]`）。
-//!
-//! ## 规范来源 (Normative)
-//!
-//! - `[ARCH-RT-002]` / `[ROAD-M2-002]`：`EngineSnapshot` 投影 + `SnapshotSlot` 原子交换 +
-//!   退役回收队列（旧快照由**非实时线程**释放）。
-//! - `[ARCH-UI-002]`：电平经独立 SPSC 解耦 —— 本模块建队列、把**消费端**交给 UI 线程
-//!   （[`crate::meters::MeterRuntime`]），生产端留在引擎运行时里。
-//! - `[ARCH-TOP-002]`：线程拓扑。**实时线程**跑 `EngineRuntime::process_quantum`；
-//!   本模块的 `reload` 是**控制面/测试线程**的动作（允许分配、允许建队列）。
-//! - ADR-0001 **D19**：本文件只用 `yeban-engine` 的公开面，**一个 `cpal::*` 都不出现**
-//!   （`snapshot` / `rt` / `ring` / `meter` / **`device`**）；声卡宿主本身仍是引擎侧的事
-//!   —— 本 crate 不写一行 cpal 调用，只调 [`yeban_engine::device::open_output`]。
-//!
-//! ## 为什么这不是"假装重建"
-//!
-//! `reload` 做的是**真的**四件事，每一步都有可观测的后果：
-//!
-//! 1. `EngineSnapshot::from_project(project, revision)` —— 真的把工程投影成引擎快照
-//!    （失败就**报错**，例如工程没有主总线 ⇒ `SnapshotError::NoMasterBus`）；
-//! 2. `SnapshotSlot::new(snapshot)` + `retire_channel` + `event_channel` + `meter_channel`
-//!    —— 四样东西全是**新**的，旧的一代整体丢弃（不是"改改参数继续用"）；
-//! 3. `EngineRuntime::new(...)` 后**真的推 `quanta` 个量子**：
-//!    `meter_bulk_publishes == quanta`、`meter_frames == quanta × (非母线轨数 + 1)`
-//!    （这两个数是引擎侧的结构性契约，见 `docs/ledger/engine-meters-notes.md` §2）；
-//! 4. 新队列的**消费端**交还给 UI 线程 ⇒ 电平面板被清空后重新收到引擎发布的新帧
-//!    （界面上的可观测副作用：混音台电平条回到下限）。
-//!
-//! ## 诚实边界（不要误读）
-//!
-//! - **引擎在合成**（2026-10-08 就地改正）：轨道渲染**不再**是占位静音 ——
-//!   `project_schedules` 真的按摆放生成调度表、`synth.render_track` 真的渲染，
-//!   因此 `process_quantum` 发布的电平**不是**恒为静音。
-//!   实测（**CI 作业 `rust (yeban-app)` 的 `test` 步，run `38037793136`**；判据
-//!   `production_meter_leg::production_loop_start_adopts_the_engine_meter_consumer` 按**生产形态**
-//!   传工程 ⇒ **自动化生效**）：0 号轨峰值
-//!   `-17.3 / -7.1 / -6.8 / -7.4 / -7.7 / -7.9 / -8.4 / -8.6` dBFS，
-//!   主总线 `-20.4 / -13.1 / -9.8 / -10.0 / -10.7 / -10.9 / -11.2 / -11.6` dBFS。
-//!   ⚠ 这 8 对数值**取代**了 R68 之前的 `-17.3 / -7.1 / -6.8 / -7.3 / -7.6 / -7.9 / -8.3 / -8.5`
-//!   与 `-20.4 / -13.1 / -9.8 / -10.0 / -10.6 / -10.9 / -11.1 / -11.5`：后者测于判据把
-//!   **工程参数传成 `None`** 时 ⇒ 那一跳 `publish_automation` 整段不跑（自动化泳道被静默丢弃）。
-//!   这是**施加曲线**这个语义本身（裁决 R55/R68），⛔ 不是漂移；前 3 跳未动是因为平滑器
-//!   （τ ≈ 5 ms）在这几跳里还没走起来。
-//!   出处 = `cargo test -p yeban-app --test production_meter_leg production_loop_start -- --nocapture`
-//!   的 `[meter-leg] tick #0‥#7` 行（测试写 stderr ⇒ libtest 不吞 ⇒ CI 日志里读得到）。
-//!   同 crate 的判据 `production_loop_start_adopts_the_engine_meter_consumer` 正是断言
-//!   "至少一条轨的读数必须离开显示下限"。
-//!   ⚠ 本行原文写「**引擎仍然不发声**：轨道渲染是占位静音，因此引擎实际发布的电平恒为静音
-//!   （`docs/ledger/engine-meters-notes.md` §0.1）」—— 那句话与上面那条判据**矛盾**，
-//!   也与这份实测矛盾，因此**就地改正**。残留（本票不许碰其它 `docs/**`）：
-//!   `docs/ledger/engine-meters-notes.md` §0.1 至今仍写同一条旧结论，需要它自己的所有者更正。
-//!   "重建是真的"仍然指快照/队列/量子驱动是真的 —— 这一半没有变。
-//! - **开声卡了（2026-10-08 就地改正）**：本切片现在调用 `yeban_engine::device`
-//!   （[`EngineHost::open_device`] 走 `device::open_output` + `play()`）。原文写
-//!   「本切片不调用 `yeban_engine::device`（红线 6 与 D19 都要求设备 I/O 单独裁决）」
-//!   —— 复核两条裁决的**原文**后，这个理由是**不成立**的：
-//!   `AGENTS.md` §2 红线 6（裁决前原文）是「**发行特性安全红线**：官方默认 release 构建中严禁默认开启
-//!   `mcp-http`、`ui-mcp`、`asio`、`experimental-vst3`、`experimental-als-export` 或
-//!   `experimental-logic-export`」；ADR-0001 **D19** 是「实时引擎与离线渲染**共用 PDC 算法**，
-//!   但离线侧不得被迫拖入 cpal」（裁决 = cpal 走 `yeban-engine` 的 `device` feature、
-//!   `yeban-render` 用 `default-features = false`）。**两条都没有禁止开声卡**：
-//!   红线 6 管的是"哪些 feature 不能默认开"，D19 管的是"离线渲染器不许被迫编译 cpal"。
-//!   事实上 `yeban-engine` 的 `default = ["device"]` ⇒ `cpal 0.18.2` **早就在**
-//!   `cargo tree -p yeban-app -e normal --locked` 的默认依赖图里，本票**没有**改任何
-//!   feature、没有加任何依赖。D19 的字面要求（app 里不出现 `cpal::*`）继续成立：
-//!   本文件只用 [`yeban_engine::device`] 的具名类型，裸 `cpal` 一个字都没有。
-//! - **今天怎么驱动**：三种形态，同一时刻只有一种（[`EngineHost::open_device`] 成功之后
-//!   控制面**不再**推进量子 —— `pump` / `drive_audio` 返回 0）：
-//!
-//!   | 形态 | 谁推进 `process_quantum` | 位置前进的驱动 |
-//!   | :--- | :--- | :--- |
-//!   | **设备腿**（有声卡） | cpal 回调线程（`device::open_output` 的闭包 → `device::render_callback`） | **真实时钟**（设备缓冲节拍） |
-//!   | **控制驱动**（无声卡 / `open_device` 失败） | 控制面显式 `pump(n)` / `drive_audio(n)` ＋ 生产 16 ms 定时器墙钟泵送 | 播放时按真实时间泵送（`sample_rate / 128` 量子/秒，无声）；走带动作另推 **1** 个量子 |
-//!   | 无引擎（快照投影失败） | 没有 | 没有 |
-//!
-//!   ⚠ **两处仍然存在的缺口**（如实登记，本票**不实现**）：
-//!   ① `[ROAD-M2-001]` **实时线程优先级未实现** —— cpal 0.18 的 `realtime` feature 只覆盖
-//!   WASAPI / AAudio / PipeWire / JACK，macOS CoreAudio 与 Linux-ALSA 没有任何开关；
-//!   自实现要 `pthread_setschedparam`（= 新的 `libc` 依赖）⇒ **依赖图裁决**，不由本工作线
-//!   单独决定（`crates/yeban-engine/src/device.rs` 的模块文档与
-//!   `docs/ledger/engine-rt-notes.md` §4 同一条）。
-//!   ② **独占模式**：cpal 0.18 没有 WASAPI Exclusive 的 API ⇒
-//!   `ShareMode::PreferExclusive` 静默降级为共享、`ShareMode::RequireExclusive` 返回
-//!   `DeviceError::ExclusiveModeUnsupported`（宁可明确失败也不假装独占成功）。
-//!   ⚠ 还有一处**本票引入的新边界**：设备腿活跃时 `EngineRuntime` 归 cpal 回调线程所有
-//!   ⇒ [`EngineHost::engine_stats`] 返回 `None`（引擎累计统计不再可读）。走带读数仍可读
-//!   （`TransportMirror` 是 `Arc`），电平仍可读（独立 SPSC），快照槽计数仍可读
-//!   （`snapshot_counts`）。需要一个"跨线程只读的 `EngineStats` 镜像"才能补上 ——
-//!   **本票不做**（登记为 needs，不发明第二份统计来源）。
-//!
-//! ## 编辑 ⇒ 发声：增量发布 ＋ 退役回收心跳
-//!
-//! `reload` **整体换代**（新槽 / 新队列 / 新 `EngineRuntime`，并推 `quanta` 个量子），
-//! 因此它只适合 `ui/reload_engine` 那种"重建"动作：工程**改了一个参数**之后要换的只是
-//! **快照**，用 `reload` 会连带改掉 `quanta` 契约。编辑路径因此走另一条：
-//!
-//! | 动作 | 谁做 | 何时 | 线程 |
-//! | :--- | :--- | :--- | :--- |
-//! | 增量发布（[`EngineHost::publish_project`]） | 控制线程 | 工程改动的那一跳（[`EditMark`] 变了） | UI / 主线程 |
-//! | 写者侧回收（`SnapshotSlot::prune`） | [`EngineHost::heartbeat`] | 每跳（60Hz） | UI / 主线程 |
-//! | 退役队列排空（`RetireQueue::drain`） | [`EngineHost::heartbeat`] | 每跳（60Hz） | UI / 主线程 |
-//!
-//! 生产接线是 `src/main.rs` 的 `run_gui`：一个 `slint::Timer`（`TimerMode::Repeated`，
-//! 16 ms ⇒ 62.5 Hz）在**创建该槽的那一个线程**上跑"按需发布 + 回收"。窗口关闭 ⇒
-//! `run_gui` 返回 ⇒ 定时器被 drop（停止）；控制面会话被关掉 ⇒ 权威工程读不到 ⇒
-//! 发布自然停止，回收心跳继续跑到窗口关闭为止。
-//!
-//! ⚠ **没有留下"只发布、不回收"的路径**：发布（[`EngineHost::publish_project`]）与回收
-//! （[`EngineHost::heartbeat`]）是**同一个调用序列**里的相邻两步，并且两者都在
-//! **非实时线程**上 —— 音频回调那条读路径（`SnapshotReader::begin_block`）一位没动
-//! [ARCH-RT-001 / MUST-GATE-001]。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -152,9 +41,6 @@ use yeban_model::EntityId;
 use yeban_model::project::YebanProjectV1;
 use yeban_model::{AssetHash, ClipContent};
 use yeban_model::{LaunchQuantization, TimeSignature};
-// ⭐ S1 第一片：`output_gain_db` 的**离线落点表**（拼写与钳制都由 render 那份定义）。
-// 控制侧读它 ⇒ 监听与导出的"这个名字能不能落"不可能各答一套（`StripField::SPELLINGS`
-// 是唯一一张名字表，`sanitised_output_gain_db` 走的是器件同一次钳制）。
 use yeban_render::inserts::{StripField, sanitised_output_gain_db};
 
 use crate::arm_worker::{ArmJob, ArmJobKey, ArmOutcome, ArmWorker, AudioOutcomeMap};
@@ -166,66 +52,30 @@ use crate::sfz_cache::{SfzCacheReadings, SfzPlanCache};
 use crate::sfz_load::SfzLoadError;
 
 /// 走带命令等待设备回调确认的上界。
-///
-/// 设备腿活跃时命令只能**在下一个回调的块边界**生效（`render_block` 第 1 步出队）。
-/// 控制面因此要等引擎自己的读数确认（`TransportReading::commands_applied` 前进），
-/// 否则走带按钮会把**命令之前**的状态画回界面 —— 那是 UI 的假读数。
-/// 一台正常的声卡回调周期是 3–10 ms，250 ms 是 25–80 倍余量；超时**不**换来源，
-/// 只如实返回引擎此刻的读数（`quanta_pumped == 0`）。
 const DEVICE_COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// 设备腿轮询确认的间隔（控制线程；不是实时路径）。
 const DEVICE_COMMAND_POLL: std::time::Duration = std::time::Duration::from_millis(1);
 
 /// **GUI 走带派发的乐观确认窗口**（L-01 / T-FIX-2012208）。
-///
-/// 点击 Play / Stop / Seek 时命令只投进 SPSC 就返回；界面先按后置条件画“乐观态”，
-/// 由 60 Hz 心跳读设备镜面校正。超过这个窗口仍没做到后置条件 ⇒ 回弹到镜面真实读数
-/// 并在状态栏告警。1 s 与 [`PENDING_TRANSPORT_TIMEOUT`] 同一量级：正常声卡回调
-/// 3–10 ms，60 跳 ≈ 1 s 足够覆盖一次换设备/重载造成的停顿。
 const GUI_TRANSPORT_CONFIRM_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1_000);
 
 /// ⭐ `T-FIX-240`：环满时留在宿主 pending 队列里的走带事件**上限**（条）。
-///
-/// 走带批次本身只有几条命令；64 条已是"用户在满环上连按几十下"的极端。超过的部分
-/// 才记为**真丢**（`transport_dropped_total`）—— ⛔ 不让控制线程为一个按不动的环
-/// 无限攒内存。
 const PENDING_TRANSPORT_CAP: usize = 64;
 
 /// ⭐ `T-FIX-240`：pending 队列的补写期限。
-///
-/// 控制腿每次 `pump` 都会补写；这个期限只兜"环被别的写者长期占满"的极端 ——
-/// 过了它就如实记 `transport_dropped_total` 并清空，界面才有可报的"没生效"。
-/// 1 s ≈ 60 Hz 发布腿的 60 跳 / 数百个运行时量子，远长于一次正常腾挪。
 const PENDING_TRANSPORT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1_000);
 
 /// ⭐ `T-FIX-240`：控制腿就地为一次发送**腾挪 + 补写**的最大量子数。
-///
-/// 与 [`PENDING_TRANSPORT_TIMEOUT`] 不同，它是**同步**重试：每次 `pump(1)` 让读者
-/// 出队一个量子的旧事件，随后补写尾巴。8 ≈ 一个回调周期的余量，超过就交给
-/// pending 队列的异步补写（⛔ 不在 UI 线程里自旋到卡帧）。
 const CONTROL_TRANSPORT_RETRY_PUMPS: u64 = 8;
 
 /// 退役队列容量（条）。
-///
-/// `reload` 同一次内最多发生一次快照交换；增量发布每一跳**至多**一次（[`EditMark`]
-/// 变了才发），而心跳每一跳都会排空队列 ⇒ 32 条是 32 倍余量。真的排不上时读者会走
-/// `stash`（寄存）并记 `stash_events`，**不会**在音频线程释放任何东西 [ARCH-RT-002]。
 const RETIRE_CAPACITY: usize = 32;
 
 /// UI → 引擎事件通道容量（条）。通道必须**在打开设备之前**建立
-/// （`EngineRuntime::new` 的文档要求），所以它在这里就位。
-///
-/// 走带命令经这条通道进引擎（[`EngineHost::send_transport`]）：它是**既有的**
-/// 无锁 SPSC 批量通道（`[ARCH-RT-001]` / `[ROAD-M2-007]`），不是为走带新造的第二条。
-/// 容量 256 远超实际（一次走带动作只发 1–2 条），所以通道**永不成为瓶颈**。
 const EVENT_CAPACITY: usize = 256;
 
 /// 墙钟泵送每跳上限（量子数）。
-///
-/// 生产 16 ms 定时器正常每跳约 6.25 量子（16 ms @ 48 kHz）⇒ 32 是约 5 倍余量。
-/// 定时器偶尔卡顿（窗口失焦 / 系统繁忙）时不一次性渲染几百个量子堵住 UI 线程；
-/// 欠的帧留在余帧里，后面几跳追上（追赶有界，不丢时间）。
 const WALL_CLOCK_PUMP_MAX_QUANTA_PER_TICK: u64 = 32;
 
 /// 引擎重建失败的原因。
@@ -236,21 +86,8 @@ pub enum EngineHostError {
     /// 还没有一代引擎（`reload` 从未成功过）⇒ 没有槽可以发布。
     NoEngine,
     /// **设备腿**打开失败（[`EngineHost::open_device`]）：设备不存在 / 采样率不支持 /
-    /// 格式不是 `f32` / 要求独占模式 / 后端错误。
-    ///
-    /// 变体直接承载引擎侧的 [`DeviceError`]（**不**翻译、**不**吞掉）—— 引擎是设备
-    /// 错误码的**唯一**权威（与 D25 同一条纪律：不发明第二套错误码）。
-    /// 打开失败时**既有引擎一位不动**（控制驱动形态可继续用）。
     Device(DeviceError),
     /// ⭐ **SFZ 摊平失败**（任务单 `#80`）：某条待摊平项的 SFZ 文件读不到 / 文本非法 /
-    /// 区域表摊不平。
-    ///
-    /// ⚠ 它让 [`EngineHost::reload`] / [`EngineHost::publish_project`] **明确失败**
-    /// （⛔ 不静默回退到复音合成器）：模型说"这条轨用这份文件"，而文件读不到时仍出一版
-    /// **不是它**的声音，是用户听不出、报告里也看不见的内容错 —— 与 `#79` 的离线路径
-    /// （`WavExportError::Sfz`）同一条裁决。
-    ///
-    /// 失败时**既有的一代引擎一位不动**（发布点在这一步之前没有动过任何状态）。
     Sfz(SfzLoadError),
     /// ⭐ T-FIX-2005304：GUI CLAP 插件装载/激活失败（坏插件**可见**报错）。
     ExternalPlugin(String),
@@ -293,33 +130,15 @@ impl From<SfzLoadError> for EngineHostError {
 }
 
 /// ⭐ **一跳增量发布的结局**（P0-7：解码离开 UI 线程之后的两种结局）。
-///
-/// `publish_project` 不再为了等一份大音源的解码而冻结心跳：缓存未命中的 SFZ 摊平 /
-/// 音频解码被交给后台线程（[`crate::arm_worker`]），本跳以 [`Self::Deferred`] 收尾。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PublishOutcome {
     /// 快照已发布到槽里；值 = 新快照的修订号（与旧签名前 `Ok(u64)` 的值相同）。
     Published(u64),
     /// 本跳**没有**发布：至少一项解码还在后台线程上。当前快照一位不动，
-    /// `EngineHost::last_mark` 不推进 ⇒ `should_publish(mark)` 仍为 `true`，
-    /// 调用方（60 Hz 心跳）下一跳直接再调 `publish_project` 即可，
-    /// **不需要**任何额外的就绪通知通道。就绪后那一跳返回
-    /// [`Self::Published`]；解码失败则那一跳返回既有的 `Err`（响亮，不静默）。
     Deferred,
 }
 
 /// 工程改动的**轻量标记**：这一跳要不要重新发布快照。
-///
-/// 它取自撤销端口的**显示态**（[`crate::undo::UndoPort::display`] 的模型读数），只保留两个
-/// 会随编辑变化的字段：
-///
-/// | 编辑 | 变化 |
-/// | :--- | :--- |
-/// | 一次提交（推子松手 / 静音 / 加音符 / 删音符 / AI 的工具调用） | `head` 换成新提交身份 |
-/// | 一次撤销 / 重做 | `undone` 变，而 `head` **不变** |
-///
-/// 为什么不逐跳算 `UndoPort::fingerprint`：那是整份容器字节的 SHA-256，逐跳算它是浪费。
-/// 标记只用来回答"要不要重新投影"，**不是**工程指纹 —— 指纹的唯一用途仍是判据的逐字节证据。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EditMark {
     /// 活跃分支头（一次提交 ⇒ 新身份）。
@@ -329,9 +148,6 @@ pub struct EditMark {
 }
 
 /// 一次冻结烘焙装载的读数（T-FIX-2005088，冻结 S2）。
-///
-/// 与 [`AudioClipReport`](crate::audio_inject::AudioClipReport) 同一条形状：
-/// 一行摘要 + 逐轨注入 + 逐轨跳过原因。没有冻结轨 / 还没装载过 ⇒ 空报告。
 #[derive(Clone, Debug, Default)]
 pub struct FrozenBakeReport {
     /// 本次装载的快照版本号。
@@ -401,17 +217,6 @@ impl EditMark {
 }
 
 /// 一次心跳（[`EngineHost::heartbeat`]）的**字面读数**。
-///
-/// 单位：`published` / `pruned` 是**累计条数**（快照数，单调不减），`pending_len` /
-/// `released` / `retired` / `retire_pending` 是**条数**（`released` / `retired` 是**本次**
-/// 释放 / 排空的条数，其余是**此刻**的长度）。它们全部来自
-/// `yeban-engine` 的快照槽与退役队列，不是从工程推算的。
-///
-/// 退役排空的三条新读数（T-FIX-2007163 返工，审计 T-AUDIT-20261206-418 O-05）：
-/// `retire_drain_interval_quanta` / `retire_quanta_since_drain` /
-/// `retire_reconciliation` 只在心跳内计算，量子以 [`EngineStats::quanta`]（音频时钟）
-/// 为准 —— `retired` 是**本次**排空的条数，而"量子差"量的是两次**非空**排空之间
-/// 音频时钟走过的量子数，不是墙钟、不是心跳跳数。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeartbeatReadings {
     /// 累计发布次数（`SnapshotSlot::published()`）。
@@ -429,36 +234,14 @@ pub struct HeartbeatReadings {
     /// **本次**监听退役队列排空真的 `Drop` 掉的旧接收端条数（T-FIX-2005449）。
     pub monitor_retired: usize,
     /// **本次**非空排空与**上一次**非空排空之间的量子差（`EngineStats::quanta` 之差）。
-    ///
-    /// 本次无排空 ⇒ `None`；首个非空排空没有前驱 ⇒ `None`；其后才是
-    /// `Some(本次量子 − 上次排空量子)`。换代（`reload` / `open_device_on`）后
-    /// 前驱清零 ⇒ 首个非空排空重新回到 `None`。
     pub retire_drain_interval_quanta: Option<u64>,
     /// 自最近一次非空排空以来走过的量子数。
-    ///
-    /// 排空后那一跳是 `Some(0)`，之后随音频时钟推进；从未排空过 ⇒ `None`。
-    /// 本跳无排空时它照常推进（不是"本次无排空就 `None`"——那是
-    /// `retire_drain_interval_quanta` 的口径）。
     pub retire_quanta_since_drain: Option<u64>,
     /// 静止点上的退役对账（宿主读数 vs [`EngineStats`] 退役字段）。
-    ///
-    /// 只在**本跳无新排空、队列为空、且排空后已跨过一个量子**时才给
-    /// `Some`；其余跳（包括刚排空的那一跳）都是 `None`。`None` ≠ 不一致，
-    /// 只是"还没到可以下结论的静止点"。
     pub retire_reconciliation: Option<RetireReconciliation>,
 }
 
 /// 静止点上的一次退役对账：宿主侧读数 vs 引擎侧 [`EngineStats`] 退役字段。
-///
-/// 两边数的都是**同一条退役回收**的两面 —— 宿主在心跳里亲眼排空的累计条数
-/// （`EngineHost::retire_drained_observed`，私有字段），与引擎统计面累计真正出队并
-/// `Drop` 的条数（`EngineStats::retire_drained`，即 `RetireQueue::dropped()`）；
-/// 以及宿主精确读到的队列余量（`RetireQueue::pending()`）与引擎镜像的余量
-/// （`EngineStats::retire_pending`，静止点上与精确读恒等，见 `rt.rs` 的字段文档）。
-///
-/// 只有两对数**同时**相等才算对上。任一对不等 ⇒ [`Self::assert_matched`] 响亮失败
-/// （panic，带两对数）—— 对账是判据，不是摆设；生产路径的心跳本身**不**在这里
-/// panic（`heartbeat` 只如实报告 `matched == false`，由调用方 / 判据决定怎么响）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RetireReconciliation {
     /// 宿主侧累计已排空的旧快照条数（心跳 + `drain_retired` 一并计数）。
@@ -479,9 +262,6 @@ impl RetireReconciliation {
     }
 
     /// 对不上就响亮失败（panic，带两对数与"哪一对不等"）。
-    ///
-    /// 判据用它证明"不一致会被抓住"（`#[should_panic]`）；生产路径不调它，
-    /// 心跳只把 `matched == false` 的读数原样交出去。
     pub fn assert_matched(self) {
         assert!(
             self.matched(),
@@ -515,12 +295,6 @@ pub struct SnapshotCounts {
 }
 
 /// 一次引擎重建的**读数**（判据与 `ui/reload_engine` 的回执都用它）。
-///
-/// 每个数字都来自 `EngineRuntime::stats()` 或快照本身，**没有一个是从工程里推算出来的**
-/// ——"报告的数字"与"引擎实际做的事"必须是同一份事实。
-///
-/// 刻意**不** derive `Clone` / `PartialEq`：它是"一次动作的读数"，不是可以随便复制比较的值
-/// 对象，而且它携带的 [`MeterCollector`] 是**所有权**（消费端只能被采纳一次）。
 #[derive(Debug)]
 pub struct EngineRebuild {
     /// 第几代引擎（1 起，单调递增）。
@@ -538,9 +312,6 @@ pub struct EngineRebuild {
     /// 容量耗尽导致未计量/被淘汰的次数（应为 0）。
     pub meter_capacity_drops: u64,
     /// 重建之后引擎上报的**走带读数**。
-    ///
-    /// `reload` **不改变**走带状态（见它的第 5 步说明）：新引擎沿用"自由跑"默认值
-    /// ⇒ 这里通常是 `Playing` / tick 0。"加载即停住"由控制面显式调 [`EngineHost::stop`]。
     pub transport: TransportReading,
     /// 新引擎的电平队列**消费端** —— UI 线程必须采纳它（[`crate::meters::MeterRuntime::adopt`]）。
     pub collector: MeterCollector,
@@ -555,15 +326,6 @@ impl EngineRebuild {
 }
 
 /// 一次**设备腿打开**的读数（[`EngineHost::open_device`]）。
-///
-/// 每个数字都来自**引擎侧**：设备名来自 `device::OutputStreamHandle::device_name()`，
-/// 采样率 / 通道数 / 块长接受与否来自 `device::NegotiatedConfig`，`carryover_quanta`
-/// 来自新运行时自己的 `EngineStats::quanta`（不是"推算"的）。
-///
-/// 刻意**不**携带任何 `cpal::*` 类型（D19）：`sample_format` 恒为 `f32`（协商不成就返回
-/// `DeviceError::UnsupportedSampleFormat`），因此这里不重复登记它；`buffer_size` 的
-/// 原始形态（`BufferSize::Fixed/Default`）由 `fixed_block_accepted` + `block_frames`
-/// 两个**纯量**表达。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceOpening {
     /// 设备的显示名（`device::OutputStreamHandle::device_name()` 直读）。
@@ -573,8 +335,6 @@ pub struct DeviceOpening {
     /// 采样率（Hz，协商结果）：**设备流**真正跑的率。
     pub sample_rate: u32,
     /// ⭐ **工程采样率**（Hz）（T-FIX-72）：与 `sample_rate` 不同 ⇒ 实时通路
-    /// 正在做采样率转换，设备行必须如实写明（见 [`DeviceOpening::status_line`]），
-    /// ⛔ 不许静默转换。
     pub source_rate: u32,
     /// **实际**共享模式：当前实现恒为 [`ShareMode::Shared`]（独占不可用，见模块文档缺口 ②）。
     pub share_mode: ShareMode,
@@ -589,15 +349,11 @@ pub struct DeviceOpening {
     /// 交接时引擎上报的走带状态（`Playing` ⇒ 已入队一条 `Play`，由设备回调生效）。
     pub carryover_state: TransportState,
     /// 本次打开的协商 trace（`device::negotiate_traced` 的逐步记录，
-    /// T-FIX-70）：调试输出的数据源；调试关闭时调用方不打印，行为零差异。
     pub negotiation_trace: Vec<String>,
 }
 
 impl DeviceOpening {
     /// 设备腿接通后打给终端的一行（装配点与运行期换工程共用同一份格式）。
-    ///
-    /// 单独收成方法的原因：换工程现在已经会重开设备腿，同一条读数会打印**两次**；
-    /// 字段顺序与单位若在两处各写一份，迟早漂移。
     #[must_use]
     pub fn status_line(&self) -> String {
         format!(
@@ -605,8 +361,6 @@ impl DeviceOpening {
              共享模式 {:?} · 交接量子 {} @ tick {} ({:?}) · **真实时钟驱动音频线程**",
             self.device_name,
             self.sample_rate,
-            // ⭐ T-FIX-72：转换中就把两侧数值写进设备行（响亮报告）；
-            // 等率时为空串，现行文一字不变。
             if self.source_rate != self.sample_rate {
                 format!(
                     " · 采样率转换: 工程 {} Hz → 设备 {} Hz",
@@ -627,34 +381,18 @@ impl DeviceOpening {
 }
 
 /// **一代引擎的四个端点 + 渲染驱动**（[`EngineHost::reload`] 与
-/// [`EngineHost::open_device`] 用**同一份**构造）。
-///
-/// 抽出来是为了让"设备腿"能先造一个**全新**的运行时，只有在
-/// `device::open_output` **和** `play()` 都成功之后才换掉手里那一代 ——
-/// 这样"打开设备失败"绝不会把正在用的引擎弄丢（优雅降级的结构性保证）。
 struct FreshRuntime {
     /// ⭐ **装箱**：`size_of::<EngineRuntime>()` 本机 = `180144 B`（⭐ `#107` 后；前 `180000 B`）。按值持有 ⇒ `fresh_runtime`
-    /// 自己的帧里要留一份返回值位，而这条路会**多层**叠在 GUI 链上（`#72`／台账 R725）。
-    /// 装箱后本结构的值尺寸与 `EngineRuntime` 无关，搬动恒为常数级。
     runtime: Box<EngineRuntime>,
     retire: RetireQueue,
     events: EventSender,
     mirror: std::sync::Arc<TransportMirror>,
     /// ⭐ **stage 25**：`EngineStats` 的跨线程只读镜像（与运行时里那一份是**同一个**
-    /// `Arc`）。设备腿把运行时 move 进 cpal 回调之后，控制面只剩这一份能读。
     stats_mirror: std::sync::Arc<EngineStatsMirror>,
     collector: MeterCollector,
 }
 
 /// 声部池的轨道槽数：`YEBAN_TRACK_SLOTS` 覆盖默认值。
-///
-/// 默认 [`yeban_engine::synth::DEFAULT_TRACK_SLOTS`] = **1024**。超界不报错——
-/// [`EngineRuntime::new_boxed_with_track_slots`] 会把它钳进
-/// `[MIN_TRACK_SLOTS, MAX_TRACK_SLOTS]`，并在引擎侧留下
-/// `requested_track_slots` 与 `track_slots` 的差可查。
-///
-/// ⚠ 解析失败**不静默**：打一行 stderr 再退回默认。这一行只在造引擎时出现一次
-/// （不在音频线程上），但它决定了"为什么我的 300 轨工程只响了 16 条"能不能被查出来。
 fn track_slots_from_env() -> usize {
     let fallback = yeban_engine::synth::DEFAULT_TRACK_SLOTS;
     let raw = ok_or_return!(std::env::var("YEBAN_TRACK_SLOTS"), fallback);
@@ -673,9 +411,6 @@ fn track_slots_from_env() -> usize {
 }
 
 /// 用**当前快照槽**造一套全新端点（[`EngineRuntime::new_boxed`] 要求全部通道在开设备之前建立）。
-///
-/// ⚠ 构造入口是 [`EngineRuntime::new_boxed`]（⛔ 不是按值返回的 `new`）：在堆上就地构造，
-/// 栈上只有一个 `Box` 指针 —— 这条链在 Windows 主线程默认栈（≈ 1 MiB）下才装得下。
 fn fresh_runtime(slot: &std::sync::Arc<SnapshotSlot>) -> FreshRuntime {
     let (retire_producer, retire) = retire_channel(RETIRE_CAPACITY);
     let (events, event_receiver) = event_channel(EVENT_CAPACITY);
@@ -688,7 +423,6 @@ fn fresh_runtime(slot: &std::sync::Arc<SnapshotSlot>) -> FreshRuntime {
         track_slots_from_env(),
     );
     let mirror = std::sync::Arc::clone(runtime.transport_mirror());
-    // `stats_mirror()` 本身就返回 `Arc` 的一份克隆（不分配）。
     let stats_mirror = runtime.stats_mirror();
     FreshRuntime {
         runtime,
@@ -701,9 +435,6 @@ fn fresh_runtime(slot: &std::sync::Arc<SnapshotSlot>) -> FreshRuntime {
 }
 
 /// ⭐ **stage 25**：[`EngineHost::performance_ledger`] 返回的那一行读数。
-///
-/// 全部字段来自引擎（`EngineStats` ＋ 快照自己的 `PdcPlan`），⛔ 没有一个由 app
-/// 推算或缓存旧值 —— 与"不发明第二份统计来源"同一条纪律。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PerformanceLedger {
     /// 这一代引擎处理过的量子数（"有没有真的跑起来"的唯一见证）。
@@ -721,10 +452,6 @@ pub struct PerformanceLedger {
     /// 补偿量 **> 0** 的节点数。
     pub pdc_compensated_nodes: usize,
     /// ⭐ **stage 26**：**逐边**补偿里最大的一个补偿量（帧）。
-    ///
-    /// 与 [`Self::pdc_chain_compensation_max`] 是两个口径：后者是"节点式"（一个节点
-    /// 一条线），这里是"一条边一条线"。两者可以不同 —— 上游求和点不同的两条边本来
-    /// 就该吃不同的补偿量。
     pub pdc_edge_compensation_max: u32,
     /// 这份读数从哪来（设备腿只能读镜像）。
     pub source: LedgerSource,
@@ -740,12 +467,6 @@ pub enum LedgerSource {
 }
 
 /// 一次走带动作的**记录**（走带接线判据的注入点）。
-///
-/// 它存在的唯一理由是"控件树里有这个元素"**不能**当作"回调接线了"的证据
-/// （`docs/ledger/feature-alignment.md` 错位 7 登记过这个误判）。记录里每一个字段
-/// 都来自**引擎**：命令本身、命令应用之后的状态与位置、为了让它生效推了几个量子。
-///
-/// 它是控制线程的私有缓冲（允许分配），不进实时路径。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransportActionRecord {
     /// 发出的命令（`Stop`/`Pause` 会展开成一条记录；`stop_and_rewind` 是两条）。
@@ -759,75 +480,15 @@ pub struct TransportActionRecord {
 }
 
 /// **实时引擎不执行的自动化泳道**（按目标分类的读数；任务单 `#259`）。
-///
-/// `SendGain` 泳道**画得出来、写得进去**（`crate::automation` 的
-/// `track-{i}-automation-send-{edge_id}-lane` 与 MCP 的 `yeban_edit_automation`），
-/// 但实时引擎**没有发送量槽位**：`yeban_engine::param` 只有
-/// `TRACK_GAIN_SLOT` / `MASTER_GAIN_SLOT` / `TRACK_PAN_LEFT_SLOT` /
-/// `TRACK_PAN_RIGHT_SLOT`，`4..=65535` 一律 `Unmapped` ⇒ 监听时它**一条都不执行**，
-/// 而离线导出（`--export-wav`）与 MCP 渲染走
-/// `yeban_render::automation::SendGainAutomation` ⇒ **只在导出里生效**。
-/// ⇒ 这种"沉默"必须变成**读数**，⛔ 不能只在代码里静默跳过。
-///
-/// 只数 `read_enabled == true` 的泳道：关掉的泳道**本来就不该生效**，把它算成缺口
-/// 只会制造假读数。`TrackVolume` / `TrackPan` **不**计入 —— 它们已经被
-/// [`EngineHost::publish_automation`] 真的落到引擎里了。
-///
-/// ⚠ ⭐ **T-FIX-537 对上面这段的修订**：上面写"`TrackPan` 已经被 `publish_automation`
-/// 真的落到引擎里了"这句话**对母线当时是假的** —— 母线声相被声相分支跳过
-/// （`track.id != master_bus_track_id`），而本分类又对 `TrackPan` 直接放行不计
-/// ⇒ 母线声相泳道"监听听不到、导出有变化、读数也不计"。现在母线声相经
-/// `MASTER_PAN_LEFT/RIGHT_SLOT` 真的落到引擎里了 ⇒ 这句话**重新为真**，本分类
-/// 的放行口径一位不动（⛔ 不新增"主总线声相"一列：落点已补，数它就是假读数）。
-///
-/// `DeviceParam` / `Macro` 与 `SendGain` **不是**同一类：实时引擎没有槽位。
-/// ⚠ ⭐ **任务单 `#266` 修订了这段话的"连离线也没有落点"那一半，`#267`/`#293`/`#304` 再扩**：
-/// `DeviceParam` 里**插入链能改的标量字段**（`yeban_render::automation::
-/// APPLIED_DEVICE_PARAM_NAMES`，143 个拼写 / 86 个字段：通道条 35 ＋ 磁带饱和 10
-/// ＋ Freeverb 6 ＋ 卷积标量 4 ＋ 延迟 9 ＋ 限制器 5 ＋ 软削波 5 ＋ 瞬态塑形 2 ＋ 比特碾碎 3
-/// ＋ 噪声源 5 ＋ 采样延迟 2）现在有离线落点（`yeban_render` 的
-/// `DeviceParamAutomation` → `InsertRuntime::apply_device_params`，只在导出/MCP 渲染里）；
-/// **卷积 IR 形状**（`conv_ir_decay*` / `conv_ir_seed`）/ 未知名字与 `Macro`
-/// **仍然**没有落点。⇒ 读数里**分开列**，⛔ 不混进 `send-gain`。
-///
-/// ⚠ **这是一个 gauge（每跳重采的当前值），不是累计计数器**：它与
-/// [`EngineHost::automation_counts`] 的两个数（累计事件条数）形状不同 ——
-/// "没落地的泳道"是工程的状态，60 Hz 累加会每秒 +60，读不出"有几条"。
-///
-/// ⚠ ⭐ **任务单 `#261` 对上面这段的修订（⭐ 只改 `send_gain` 那一列的口径）**：
-/// 上面写"实时引擎**没有发送量槽位**"这句话**当时是真的**，现在**不再是** ——
-/// `yeban_engine::param::SEND_GAIN_SLOT = 4` 已存在，`crate::rt` 有一条逐**边**的
-/// 发送量平滑表（容量 `SEND_SLOTS = 64`），[`EngineHost::publish_automation`] 也会为
-/// 有落点的边下发 `(edge_id, 4, db_to_gain(dB))`。⇒ `send_gain` 这一列现在数的是
-/// **边在实时侧没有落点**的那些 `SendGain` 泳道（`RoutingGraph` 里查不到 / 侧链 /
-/// 源是母线 / 源不是可渲染音轨）；有落点的泳道**不再计入**（它们真的落地了）。
-/// ⛔ 原文保留（不删、不弱化）；这份读数的"不静默"职责不变。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnappliedAutomationLanes {
     /// 开着的 `SendGain` 泳道数**且它的边在实时侧没有落点**。
-    ///
-    /// `#261` 之后有落点的 `SendGain` 泳道**真的**在监听里生效（逐边槽位）
-    /// ⇒ 它们不计入本列；本列只剩"边根本不在可搬运音频的图里"的那一类
-    /// （离线导出 / MCP 渲染按边求值，但对这类边同样没有落点）。
     pub send_gain: u64,
     /// 开着的 `DeviceParam` 泳道数**且它在实时侧没有落点**。
-    ///
-    /// ⭐ **S1 第一片之后这一列的口径变了**：`output_gain_db`（拼写 `output_gain` /
-    /// `fader_db` 同）在**有通道条来源的那台设备**上已经真落到实时引擎的通道条
-    /// （槽位 [`STRIP_OUTPUT_GAIN_SLOT`]）⇒ 它们**不计入**本列。剩下的仍是没落点的：
-    /// 其余通道条字段（EQ／滤波／压缩，`#267` / `#304`）、Freeverb（`#293`）、
-    /// 卷积标量（`#293`）—— 这些离线有落点（见任务单 `#266` / `#267` / `#293` / `#304`）、
-    /// 实时没有；以及"`slot_index` 指的不是该轨的通道条来源"与"该轨没有通道条来源"
-    /// （离线会强制实例化恒等通道条，实时不会 —— 谓词见 [`strip_output_gain_lands`]）。
     pub device_param: u64,
     /// 开着的 `Macro` 泳道数（实时与离线**都**没有落点）。
     pub macro_lanes: u64,
     /// ⭐ `#341`：开着的 `MidiCc` 泳道数。
-    ///
-    /// **实时**没有落点：监听里的 CC 只来自用户操作／外部 MIDI
-    /// （`EngineEvent::ControlChange`），不是从泳道采样下发的；
-    /// **离线**有落点：`EngineTrackSource::with_cc` 把泳道求值成探针，
-    /// 逐块喂给 `render_track_with_cc`。
     pub midi_cc: u64,
 }
 
@@ -849,15 +510,6 @@ impl UnappliedAutomationLanes {
 }
 
 /// 一条 `SendGain` 泳道的边在**实时侧有没有落点**（任务单 `#261`）。
-///
-/// 判据是 [`edge_carries_audio`]（引擎 `RoutingPlan::compile` 用的**同一份**过滤条件）：
-/// 只有能搬运音频的出边才会进实时侧的**逐边发送量武装表** ⇒ 只有那些边的
-/// `SendGain` 自动化才可能生效。
-///
-/// ⛔ 容量（[`SEND_SLOTS`]）**不在**本谓词里：表满时是"保留静态边增益 + 计数"，
-/// 由引擎的 `send_capacity_drops` 如实报告（⛔ 控制侧不复制一份"能装几条"的算术）。
-///
-/// 成本：一次 `BTreeMap` 查找 ＋ 一个 3 行的谓词 —— 控制面纯函数，⛔ 不碰音频线程。
 fn send_gain_lands(project: &YebanProjectV1, edge_id: EntityId) -> bool {
     project
         .routing_graph
@@ -871,25 +523,6 @@ fn send_gain_lands(project: &YebanProjectV1, edge_id: EntityId) -> bool {
 }
 
 /// ⭐ **`output_gain_db` 在实时侧有没有落点**（S1 第一片的谓词，采样与 gauge 共用）。
-///
-/// 两个条件**都要**成立（缺一就不发、也不落地 ⇒ 由 [`unapplied_automation_lanes`]
-/// 计数，⛔ 不静默）：
-///
-/// 1. **这个名字能被落点**：`StripField::from_name`（离线渲染用的**同一张**拼写表，
-///    `output_gain_db` / `output_gain` / `fader_db` 三个拼写）解析到
-///    `OutputGainDb` —— 本单**只接这一组**，其余通道条字段（EQ／滤波／压缩）与
-///    混响／卷积标量仍然只在导出里有落点（那是 S2 以后的事，读数照旧）；
-/// 2. **这台设备就是该轨通道条的来源**：`slot_index ==` [`strip_source_index`]
-///    （引擎 `InsertParams::from_devices` 的规则 1＋3，同一个函数）⇒ 否则实时侧改的是
-///    **别的**器件的输出增益，那是"落错了地方"比"没落"更坏的结果。
-///
-/// ⚠ 本谓词**不**回答"引擎的通道条武装表里此刻有没有这条轨的槽位"：
-/// 那要读 RT 状态，超出控制侧的边界。打不到 ⇒ 事件原样交给 `ParamTable`
-/// 判 `Unmapped` 并计数（引擎侧读数 `param_unmapped_events`），⛔ 不是静默。
-///
-/// ⚠ **已知残留（如实登记）**：离线渲染在"本轨没有通道条来源器件"时会强制实例化一条
-/// 恒等通道条把值落下去（`yeban_render::inserts::forced_identity_strip`），实时侧
-/// ⛔ 不做 ⇒ 那类泳道计入 [`unapplied_automation_lanes`] 的 `device_param`。
 #[must_use]
 fn strip_output_gain_lands(
     project: &YebanProjectV1,
@@ -909,20 +542,10 @@ fn strip_output_gain_lands(
             .map(|param| param.name.as_str()),
         false
     );
-    // `from_name` 自身**大小写不敏感** ⇒ ⛔ 不再复制一份 `to_ascii_lowercase`。
     StripField::from_name(name) == Some(StripField::OutputGainDb)
 }
 
 /// 目标在 `tick` 处的**实时有效值**：本泳道（若有）＋ 宏级联偏移（T-FIX-2012325）。
-///
-/// 与离线 `composed_*_at` 同一条公式（`TrackGainAutomation` / `TrackPanAutomation` /
-/// `DeviceParamAutomation`）：有可求值泳道 ⇒ 基值 = 泳道值；无泳道但有级联 ⇒
-/// 基值 = 静态值；两者皆无 ⇒ `None`（调用方走静态快路径、不发事件）。
-/// 级联偏移与"是否有级联"由 [`yeban_render::automation::macro_cascade_offset_at`]
-/// 一次扫描给出 —— 实时侧不复制第二份映射表。
-///
-/// 返回 `(值, 是否有宏级联)`：声相节用后者决定是否钳到 `-1.0..=1.0`
-/// （离线 `composed_pan_at` 只在有级联时钳）。
 fn realtime_composed_value_at(
     project: &YebanProjectV1,
     target: &AutomationTarget,
@@ -946,13 +569,6 @@ fn realtime_composed_value_at(
 }
 
 /// 一条 `Macro` 泳道的值是否在实时路径里落地（T-FIX-2012325）。
-///
-/// 宏本身不是音频参数：它的值只通过映射到达目标。只要有一条 `depth != 0` 的
-/// 映射指到实时路径采样的目标（`TrackVolume` / `TrackPan` 恒采样；
-/// `SendGain` / `DeviceParam` 按各自的落点谓词），且本泳道可求值
-/// （`read_enabled` —— 调用方已在入口处保证 —— 且有点），它的值就进实时引擎。
-/// 物化进目标泳道的映射不走级联、走目标泳道本身，同样落地，⛔ 不在这里排除
-/// （与 `MacroCascade` 的"不叠加"是两个问题：那边防双计，这边问"值到没到引擎"）。
 fn macro_lane_lands_in_realtime(
     project: &YebanProjectV1,
     lane: &AutomationLane,
@@ -982,14 +598,6 @@ fn macro_lane_lands_in_realtime(
 }
 
 /// 单条自动化泳道是否计入未落地读数（T-FIX-529：`unapplied_automation_lanes` 的逐条谓词）。
-///
-/// 这是**唯一**的落点判断：[`unapplied_automation_lanes`]（计数）与自动化角标
-/// （`automation::AutomationLaneView::unapplied`，GUI 标记）**都**调它 ⇒ 角标数与
-/// breakdown 不可能各答一套（关掉的泳道不计也不标；`TrackVolume` / `TrackPan`
-/// 真的落地了，不计也不标）。
-///
-/// 落点口径与 [`EngineHost::publish_automation`] 的采样共用同一批谓词
-/// （[`send_gain_lands`] / [`strip_output_gain_lands`]）。
 #[must_use]
 pub fn automation_lane_is_unapplied(project: &YebanProjectV1, lane: &AutomationLane) -> bool {
     if !lane.read_enabled {
@@ -1002,8 +610,6 @@ pub fn automation_lane_is_unapplied(project: &YebanProjectV1, lane: &AutomationL
             slot_index,
             param_index,
         } => !strip_output_gain_lands(project, track_id, slot_index, param_index),
-        // ⭐ T-FIX-2012325：`Macro` 泳道在映射到有实时落点的目标时**落地**
-        // （值经级联进实时引擎）⇒ 不计未落地；无落地映射时仍计（仅导出）。
         AutomationTarget::Macro {
             track_id,
             macro_index,
@@ -1014,24 +620,6 @@ pub fn automation_lane_is_unapplied(project: &YebanProjectV1, lane: &AutomationL
 }
 
 /// 扫描工程里的自动化泳道，数出**实时引擎没有执行落点**的那些（任务单 `#259`）。
-///
-/// 这是**唯一**的分类处：[`EngineHost::publish_automation`] 每跳调用它更新读数，
-/// CLI 的 `automation-engine:` 行（[`automation_unapplied_line`]）也调用它
-/// ⇒ 两处不可能各数一套。
-///
-/// ⚠ ⭐ **`#261` 之后 `send_gain` 的口径变了**：`SendGain` 现在**真的**落到实时引擎
-/// （逐边发送量槽位）⇒ 只有"边在实时侧**没有落点**"的泳道才计入本读数
-/// （谓词：[`send_gain_lands`]）。以前这里无条件计数 —— 那在当时是实话，
-/// 现在会变成假读数。⛔ 不是"删掉一个计数"：落点判断与 [`Self::publish_automation`]
-/// 的采样用的是**同一个**谓词。
-///
-/// ⚠ ⭐ **T-FIX-529**：逐条的落点判断抽到 [`automation_lane_is_unapplied`]（角标与计数
-/// 共用）；本函数只剩"按目标分类累加"。`TrackVolume` / `TrackPan` 两臂永远走不到
-/// （谓词对它们恒 false），留着是为了让"分类"与目标枚举的穷举一一对应、改目标时
-/// 编译器逼着两处一起改。
-///
-/// 成本：O(轨道数 × 每条轨的泳道数)，**无分配**；与 `publish_automation` 自己的
-/// 采样循环同阶。⚠ 它是控制面 / UI 线程的纯函数，⛔ 不碰音频线程。
 #[must_use]
 pub fn unapplied_automation_lanes(project: &YebanProjectV1) -> UnappliedAutomationLanes {
     let mut lanes = UnappliedAutomationLanes::default();
@@ -1061,15 +649,6 @@ pub fn unapplied_automation_lanes(project: &YebanProjectV1) -> UnappliedAutomati
 }
 
 /// `automation-engine:` 诊断行（CLI 的 `--headless` 报告；任务单 `#259`）。
-///
-/// 它**逐字**说出缺口：有几条泳道在监听里没落地、其中哪些只在导出里生效、
-/// 哪些在任何渲染器里都没有落点。⛔ 不是"加个计数就完了"。
-///
-/// ⚠ ⭐ **`#261` 之后 `send-gain` 那一列的措辞改了**：有落点的 `SendGain` 已经
-/// 在监听里生效 ⇒ 这一列只剩"**边在实时侧没有落点**"的泳道，所以后半句从
-/// "SendGain 只在离线导出/MCP 渲染里生效"改成"SendGain 的边在监听里没有落点"。
-/// ⛔ 字段名与行形状（`unapplied-lanes=` 打头、四个 `key=value`）一字未动
-/// （既有 CLI 判据按 `field(...)` 读，不按整行位置读）。
 #[must_use]
 pub fn automation_unapplied_line(lanes: UnappliedAutomationLanes) -> String {
     format!(
@@ -1091,11 +670,6 @@ pub fn automation_unapplied_line(lanes: UnappliedAutomationLanes) -> String {
 }
 
 /// ⭐ 任务单 `#283`：产品路径的一次**场景启动请求**（Session View 的场景按钮 → 引擎）。
-///
-/// 字段与 [`yeban_engine::rt::EngineRuntime::queue_scene_launch`] 的入参一一对应
-/// （⛔ 不在这里另算生效帧：那是引擎在**量子边界**用
-/// [`yeban_engine::transport`] 的同一套整数算术算的，见
-/// `yeban_engine::rt::scene_launch_switch_frame`）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SceneLaunchRequest {
     /// 目标场景身份（引擎只作读数）。
@@ -1109,13 +683,6 @@ pub struct SceneLaunchRequest {
 }
 
 /// ⭐ 任务单 `#283`：请求**真的落到哪条腿上** —— 如实报告，⛔ 不假装成功。
-///
-/// 两种驱动形态（见本文件的"驱动形态表"）各自有唯一通路：
-///
-/// | 形态 | 通路 | 变体 |
-/// | :--- | :--- | :--- |
-/// | 控制驱动（没有声卡 / 开设备失败） | 直接 `&mut EngineRuntime::queue_scene_launch` | [`Self::Direct`] |
-/// | 设备腿（`EngineRuntime` 在 cpal 回调线程上） | 既有的事件环 `EngineEvent::SceneLaunch` | [`Self::QueuedToDevice`] |
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SceneLaunchDisposition {
     /// 控制驱动：请求已武装在实时运行时上（下一次量子边界开始倒计时）。
@@ -1137,7 +704,6 @@ impl SceneLaunchDisposition {
 }
 
 /// ⭐ **一次逐格片段激发请求的落点**（与 [`SceneLaunchDisposition`] 分开：
-/// 格子激发多出"槽位不存在 / 空槽 / 分支忙 / 时值为空"四种产品侧的响亮拒绝）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipLaunchDisposition {
     /// 控制驱动：已在实时运行时上武装。
@@ -1169,9 +735,6 @@ impl ClipLaunchDisposition {
 }
 
 /// ⭐ 逐格激发**过滤投影**的判据读数：只含目标摆放，其他轨一条不剩。
-///
-/// 这是给测试/审计看的探针，⛔ 不是第二份播放事实源；UI 的选中/播放仍读
-/// `TransportMirror::clip_launch_active`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClipLaunchProbe {
     /// 目标轨。
@@ -1183,16 +746,6 @@ pub struct ClipLaunchProbe {
 }
 
 /// ⭐ 任务单 `T-FIX-271`：一批走带命令的**如实落点**（"写进环几条 / 是否真落地"）。
-///
-/// 为什么需要它：设备腿的回执曾经只等 `TransportReading::commands_applied` 这个**全局累计
-/// 计数**前进到"当前 + 本批条数"。计数没有批次身份 ⇒ 环里残留的旧 `Stop`/`Seek` 被应用时
-/// 也会 +1，把被丢弃的 `Play` 伪装成"已生效"。本结构把三件事分开如实报告：
-///
-/// | 字段 | 含义 |
-/// | :--- | :--- |
-/// | `channel` | 命令通道在不在（⛔ `false` = 根本没有引擎，冷读不是"丢了命令"） |
-/// | `requested` / `written` | 本批想写几条 / `publish` 真正写进环几条（满环只写前缀） |
-/// | `confirmed` | 本批**后置条件**在读数上成立（见 [`TransportExpectation`]），⛔ 不是计数 |
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TransportDispatch {
     /// 命令通道是否存在（有引擎才有）。
@@ -1202,7 +755,6 @@ pub struct TransportDispatch {
     /// 真正写进事件环的条数（`EventSender::publish` 的真实返回值）。
     pub written: usize,
     /// ⭐ `T-FIX-240`：因环满而**留在宿主 pending 队列**、等后续 `pump` /
-    /// `heartbeat` 补写的条数（`written + pending < requested` 才是真丢）。
     pub pending: usize,
     /// 本批的后置条件是否在引擎读数上成立。
     pub confirmed: bool,
@@ -1216,27 +768,18 @@ impl TransportDispatch {
     }
 
     /// 本批是否**还没有全部写进环**（通道在场但没全写进去）。
-    ///
-    /// ⚠ `T-FIX-240`：`true` **不一定**等于"丢了"——一部分可能还在
-    /// [`EngineHost`] 的 pending 队列里等补写；判"真丢"用 [`Self::is_hard_dropped`]。
     #[must_use]
     pub const fn is_dropped(&self) -> bool {
         self.channel && self.written < self.requested
     }
 
     /// ⭐ `T-FIX-240`：本批是否有命令**彻底没进环**（既没写进去、也不在 pending）。
-    ///
-    /// 只有它才该向用户报"没生效"：pending 中的命令仍会在后续量子/心跳里补写。
     #[must_use]
     pub const fn is_hard_dropped(&self) -> bool {
         self.channel && self.written + self.pending < self.requested
     }
 
     /// ⭐ L-01：命令是否**已被接收**（通道在，且没有任何一条彻底丢在环外）。
-    ///
-    /// 非阻塞 GUI 路径的 `confirmed` 在设备腿还没走完回调时必然为 `false`；
-    /// 起录 / 预备拍这类只关心“命令有没有送出去”的生产路径应看这一格，
-    /// 而不是 `is_success()`（后者要求后置条件已成立，会拒绝正常的乐观派发）。
     #[must_use]
     pub const fn is_accepted(&self) -> bool {
         self.channel && self.written + self.pending >= self.requested
@@ -1244,14 +787,6 @@ impl TransportDispatch {
 }
 
 /// ⭐ 任务单 `T-FIX-271`：一批走带命令的**后置条件**（⛔ 不是计数器）。
-///
-/// 只回答一个事实：这些命令按序执行完之后，读数**应该**长什么样。
-/// - `Play` ⇒ 状态 `Playing`（位置由时钟推进，⛔ 不钉）；
-/// - `Stop` / `Pause` ⇒ 状态 `Stopped`（位置保留，⛔ 不钉）；
-/// - `SeekTicks(t)` ⇒ 位置 `t`（状态不变）。
-///
-/// 最后一条命令说了算（同一批里 `[Stop, SeekTicks(0)]` 就是"停住并回起点"）；
-/// 若批里最后落到 `Playing`，位置钉不住（时钟会立刻推进）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct TransportExpectation {
     state: Option<TransportState>,
@@ -1268,12 +803,9 @@ impl TransportExpectation {
                     expectation.state = Some(TransportState::Stopped);
                 }
                 TransportCommand::SeekTicks(tick) => expectation.position_ticks = Some(*tick),
-                // `HandoffToTimeline` 不改状态/位置 ⇒ 无后置条件可钉（只要求写进环，
-                // 由 `written == requested` 兜住；生效与否读引擎的 `playback_owner`）。
                 TransportCommand::HandoffToTimeline { .. } => {}
             }
         }
-        // 播放中位置每量子都在走 ⇒ 只钉状态。
         if expectation.state == Some(TransportState::Playing) {
             expectation.position_ticks = None;
         }
@@ -1282,9 +814,6 @@ impl TransportExpectation {
 
     fn satisfied_by(&self, reading: &TransportReading) -> bool {
         let state_ok = self.state.is_none_or(|state| reading.state == state);
-        // ⚠ 位置只在**停住**的读数上钉得住：播放中时钟每量子都在推进，
-        // `SeekTicks(t)` 落地之后位置立刻越过 `t` —— 那时"位置 == t"会永远不成立。
-        // 播放中丢掉的定位由"写进环几条"兜住（`written < requested` ⇒ 不确认）。
         let position_ok = self.position_ticks.is_none_or(|tick| {
             reading.state != TransportState::Playing && reading.position_ticks == tick
         });
@@ -1292,9 +821,6 @@ impl TransportExpectation {
     }
 
     /// 把镜面真实读数投影成“命令已生效”的乐观读数（只改可观察的状态/位置）。
-    ///
-    /// ⚠ 保留原读数的计数器与帧位置：这里**不是**伪造引擎事实，只是界面在命令
-    /// 送达前的临时显示；心跳要么用真实镜面替换它，要么在 1 s 后回弹并告警。
     fn optimistic_reading(self, actual: TransportReading) -> TransportReading {
         let state = self.state.unwrap_or(actual.state);
         let position = if state == TransportState::Playing {
@@ -1311,10 +837,6 @@ impl TransportExpectation {
 }
 
 /// **GUI 走带派发的待确认槽**（L-01 / T-FIX-2012208）。
-///
-/// 与 `pending_transport_expectation` 区分：后者是“环满没写进去的尾巴”的补写期望，
-/// 本结构是“已经写进环、但设备回调还没做出后置条件”的 GUI 乐观态。二者可以同时
-/// 存在（先环满、补写后再等回调），但确认判定互不影响。
 #[derive(Clone, Copy, Debug)]
 struct PendingTransportExpectation {
     expectation: TransportExpectation,
@@ -1340,9 +862,6 @@ pub struct GuiTransportFrame {
 }
 
 /// 频段独奏（Songmap follow-ons (a)）：独奏请求**真的落到哪条腿上** —— 如实报告，不假装成功。
-///
-/// 与 [`SceneLaunchDisposition`] 同一张表：控制驱动直接调
-/// `EngineRuntime::set_band_solo`，设备腿走既有的事件环 `EngineEvent::BandSolo`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BandSoloDisposition {
     /// 控制驱动：独奏已武装在实时运行时上（下一个量子即滤）。
@@ -1364,16 +883,6 @@ impl BandSoloDisposition {
 }
 
 /// ⭐ **T-FIX-2005315**：走带循环计划（`cycle-enabled` 与 `cycle-start/end-ticks` 的
-/// 宿主侧事实源）。
-///
-/// 界面那三个属性只是**镜面**：它们本身不进引擎。生产 60Hz 心跳每跳用
-/// [`crate::host::current_loop_plan`] 现读界面、调 [`EngineHost::set_loop_plan`] 写到这里，
-/// 再由 [`EngineHost::enforce_loop`] 在播放越过 `end_tick` 时发**真的** `SeekTicks`
-/// 回卷到起点 —— 即"循环开关与范围有真实命令通路"，⛔ 不是只有界面状态。
-///
-/// 合法性口径与 [`crate::host::loop_range_is_valid`] 同一把尺子：`end > start` 才算
-/// 有区间；`end == start`（零长）与 `end < start`（脏值）都当**没开**，保持旧的
-/// "到工程结尾自动停"行为，⛔ 不画一个假的循环。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoopPlan {
     /// 循环开关（镜像界面 `cycle-enabled`，关闭 ⇒ 不拦不卷）。
@@ -1386,8 +895,6 @@ pub struct LoopPlan {
 
 impl LoopPlan {
     /// 这一份计划**能不能真的卷**：开关开着**且**区间严格正长。
-    ///
-    /// 纯函数；判据直接调它，⛔ 不需要窗口。
     #[must_use]
     pub const fn is_active(&self) -> bool {
         self.enabled && self.end_tick > self.start_tick
@@ -1395,11 +902,6 @@ impl LoopPlan {
 }
 
 /// 设备腿的**后台端点探针**：把 `OutputStreamHandle::poll_endpoint` 从 UI 心跳线程
-/// 搬到专用看护线程。UI 侧只读最近一次判决（`try_read`，永不等待设备枚举）。
-///
-/// 生命周期跟 `EngineHost` 的 `device_health` 字段绑定：`close_device`/宿主 drop 置
-/// `stop`，线程在下一次醒来时退出。线程可能仍在 `poll_endpoint` 里等后端回执，
-/// 但这里不 join ⇒ 关设备绝不阻塞 UI。
 struct DeviceHealthWatch {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     latest: std::sync::Arc<std::sync::RwLock<Option<EndpointHealth>>>,
@@ -1407,14 +909,11 @@ struct DeviceHealthWatch {
 
 impl DeviceHealthWatch {
     /// 起线程并**立即在后台种第一帧**：`open_device_on` 本身一次设备枚举都不做，
-    /// 第一跳 `watch_device` 读到 `Unknown` 也不会重建（Unknown 要连续 3 拍才行动，
-    /// 后台线程在这之前已把真实判决写进来）。
     fn start(probe: EndpointProbe) -> Self {
         Self::start_with(move || probe.poll_endpoint())
     }
 
     /// `start` 的注入版：`poll` 是后台线程唯一会阻塞的动作。判据用它模拟
-    /// "设备枚举 300 ms"，验证 UI 侧 `read()` 不被拖住。
     fn start_with<F>(poll: F) -> Self
     where
         F: Fn() -> EndpointHealth + Send + 'static,
@@ -1431,8 +930,6 @@ impl DeviceHealthWatch {
                     if let Ok(mut slot) = thread_latest.write() {
                         *slot = Some(health);
                     }
-                    // 1 Hz 与 `DEVICE_WATCH_PERIOD` 同拍；按 100 ms 片睡，drop 置位后
-                    // 最多 100 ms 退出（关设备不 join，不阻塞 UI）。
                     for _ in 0..10 {
                         if thread_stop.load(std::sync::atomic::Ordering::Acquire) {
                             return;
@@ -1445,7 +942,6 @@ impl DeviceHealthWatch {
     }
 
     /// **non-blocking**：worker 正在写时返回 `None`（调用方按 Unknown 处理），
-    /// ⛔ 不在 UI 线程等 `RwLock`，更不在这里调 `poll_endpoint`。
     fn read(&self) -> Option<EndpointHealth> {
         self.latest.try_read().ok().and_then(|slot| slot.clone())
     }
@@ -1458,9 +954,6 @@ impl Drop for DeviceHealthWatch {
 }
 
 /// 引擎宿主：持有"当前这一代"的全部引擎侧对象。
-///
-/// 字段全部私有 + 只有 [`EngineHost::reload`] 能换掉它们 —— "换引擎"这条路径只有一条，
-/// 不存在"改了快照但没换队列"这类半更新的形态。
 #[derive(Default)]
 pub struct EngineHost {
     generation: u64,
@@ -1474,298 +967,109 @@ pub struct EngineHost {
     /// VST3 故障上一次已投递的状态（避免每跳重复弹同一条）。
     vst3_notice_seen: crate::vst3_live::Vst3LiveStatus,
     /// **快照版本号**（`EngineSnapshot::revision` 的唯一来源）：每次
-    /// [`EngineHost::reload`] 或 [`EngineHost::publish_project`] `+1`。
-    ///
-    /// 它与 `generation`（换代计数）**不是**同一个量：增量发布不换代，因此版本号会比
-    /// 代数跑得快。既有判据只约束"连续两次 `reload` 的 `revision` 是 1、2"，在没有发布的
-    /// 情况下两者逐步相等。
     snapshot_revision: u64,
     slot: Option<std::sync::Arc<SnapshotSlot>>,
     /// ⭐ **装箱**：`EngineHost` **按值**活在调用者栈上（`ProductionLoop::start` 里先建它、
-    /// 再搬进 `Rc<RefCell<..>>`），按值持有 `EngineRuntime` 会让 `size_of::<EngineHost>()`
-    /// 跟着 `180144 B` 走 ⇒ GUI 链每一层都多背一份（台账 R725 逐帧实测）。
     runtime: Option<Box<EngineRuntime>>,
     retire: Option<RetireQueue>,
     /// ⭐ **最近一次非空排空发生的引擎量子**（T-FIX-2007163 返工）。
-    ///
-    /// 量子以 [`EngineStats::quanta`]（音频时钟）为准。`reload` /
-    /// `open_device_on` 换代时重置为 `None`（新一代的引擎统计从 0 起，前驱不得
-    /// 跨代沿用）；心跳在非空排空的那一跳把它记成当时的量子。
     last_retire_drain_quanta: Option<u64>,
     /// ⭐ **宿主侧累计已排空的旧快照条数**（T-FIX-2007163 返工）。
-    ///
-    /// 心跳（[`EngineHost::heartbeat`]）与 [`EngineHost::drain_retired`]
-    ///（`pump` / `reload` 尾巴）**共用同一条计数**：两条路排的都是同一条
-    /// `RetireQueue`，只数心跳那一条会把 `pump` 的合法排空误判成"对账不一致"。
-    /// 换代时与 `last_retire_drain_quanta` 一起清零（新一代的
-    /// `EngineStats::retire_drained` 也是从 0 起）。静止点上拿它与
-    /// `EngineStats::retire_drained` 对账，见 [`RetireReconciliation`]。
     retire_drained_observed: u64,
     /// ⭐ **A/B 盲听的分支句柄**（T-FIX-259，`[ARCH-RT-005]`）：
-    /// [`crate::audition::project_branch`] 产物里的槽数组 + 提案快照句柄。
-    ///
-    /// ## 生命周期（为什么它住在这里）
-    ///
-    /// `attach_audition_branch` 的契约是「**只在音频线程启动前**」；控制驱动形态
-    /// （`self.runtime` 在手）没有音频线程，attach 在任何控制时刻都安全；设备腿
-    /// 形态（`open_device` 之后 `self.runtime` 是 `None`）拿不到 `&mut runtime`
-    /// ⇒ 盲听如实不可用（[`EngineHostOutcome::Unavailable`]）。
-    ///
-    /// * `attach` **每代至多一次**：`self.audition_branch` 记住挂上的那份槽数组；
-    ///   之后换提案走 `SnapshotSlot::publish` + 换句柄，⛔ 不重复 attach
-    ///   （attach 会覆盖引擎手里那份分支，旧 `RetireProducer` 会被丢，契约没有背书这一步）。
-    /// * `reload` / `open_device` 换代 / 交出运行时时必须清空（旧分支跟着旧运行时走）。
-    /// * 引擎侧 `end_audition` 只关 `audition_active` 不拆分支 ⇒ 「结束再开始」
-    ///   复用同一分支，换提案才 publish。
     audition_branch: Option<AuditionBranch>,
     /// ⭐ 逐格激发用的**最近一版完整工程**（`reload` / `publish_project` 的唯一写者）。
-    /// 片段激发要按目标摆放过滤工程，而宿主回调不必再拿一份 `Rc<工程>`；这里存的是
-    /// 已经发布到引擎的那一版，⛔ 不是 UI 线程的第二份事实源。
     last_project: Option<YebanProjectV1>,
     /// 最近一次逐格激发的过滤投影探针（`None` ＝ 还没成功过滤过）。
     last_clip_launch_probe: Option<ClipLaunchProbe>,
     /// 最近一次发布所依据的工程标记（[`EngineHost::should_publish`] 的比较基准）。
-    ///
-    /// `None` = 还没有发布过（或刚 `reload` 过 ⇒ 由调用方用
-    /// [`EngineHost::mark_applied`] 记下"当前快照已经反映哪个标记"）。
     last_mark: Option<EditMark>,
     /// UI → 引擎的**唯一**命令生产端（既有无锁 SPSC）。
-    ///
-    /// 它是 `Option` 只因为 `EngineHost::default()` 必须先存在（还没有引擎时没有通道）；
-    /// 一旦 [`EngineHost::reload`] 成功，它就一定在（"有引擎必有通道"）。
     events: Option<EventSender>,
     /// RT → UI 的走带读数镜面（与 `EngineRuntime` 里那一份是**同一个** `Arc`）。
     transport_mirror: Option<std::sync::Arc<TransportMirror>>,
     /// ⭐ **控制室监听开关（T-FIX-190）**：DIM / MONO / SIDE 的跨线程共享态
-    /// （与 `EngineRuntime` 里那一份是**同一个** `Arc`，在 `fresh_runtime` 里
-    /// 克隆出来、**在运行时被 move 走之前**，与 `transport_mirror` 同一条镜面纪律）。
-    ///
-    /// 方向与走带镜面**相反**：这里是 UI → 引擎（控制线程写、实时线程读）。
-    /// 设备腿（`open_device` 成功）之后 `runtime` 是 `None` ⇒ 开关只能走这份
-    /// `Arc`（原子，⛔ 不需要 `&mut EngineRuntime`）。
-    /// `reload` / `open_device` 换代时把旧值拷进新运行时的那一份（见
-    /// [`Self::sync_monitor_controls`]），⛔ 不静默归零。
     monitor_controls: std::sync::Arc<MonitorControls>,
     /// ⭐ **输入监听开关（T-FIX-2005372）**：开／武装／增益／设备丢失的跨线程共享态
-    /// （与 `EngineRuntime` 里那一份是**同一个** `Arc`，与 [`Self::monitor_controls`]
-    /// 同一条镜面纪律：`reload` / `open_device` 换代时把旧值拷进新运行时的那一份，
-    /// 见 [`Self::sync_input_monitor_controls`]，⛔ 不静默归零）。
-    ///
-    /// 方向是 UI → 引擎（控制线程写、实时线程读）。设备腿（`open_device` 成功）之后
-    /// `runtime` 是 `None` ⇒ 开关只能走这份 `Arc`（原子，⛔ 不需要 `&mut EngineRuntime`）。
-    /// 默认全关 ⇒ 未开启时与“没有这个字段”**逐位相同**。
-    ///
-    /// ⚠ 本字段只镜像**开关**：监听抽头的生产端／接收端由
-    /// [`Self::input_monitor_tap`]（T-FIX-2005449，接在下面）交接 ——
-    /// `record_device` 每次打开／重建输入流时新建生产端／接收端对，
-    /// 生产端进捕获闭包、接收端经交接面送进运行时（T-FIX-2005372 的已知缺口，
-    /// 本单按管理侧裁决的"第二条 owned receiver 交接通道"机制接上）。
     input_monitor_controls: std::sync::Arc<InputMonitorControls>,
     /// ⭐ **输入监听交接的抽头**（T-FIX-2005449）：录制端生产者跨流开关的交接点。
-    ///
-    /// 宿主在 [`EngineHost::new`] 里建好（连同交接通道的生产端），经
-    /// [`EngineHost::input_monitor_tap`] 交给录音接线（`host.rs` 的默认接线）；
-    /// `None` = 经 `Default` 直接构造的宿主（判据用）⇒ 录音接线走旧工厂，
-    /// 行为与修前逐位相同。抽头里的开关 Arc 由
-    /// [`Self::sync_input_monitor_controls`] 在换代时跟进（⛔ 不许留旧 Arc）。
     input_monitor_tap: Option<std::sync::Arc<InputMonitorTap>>,
     /// ⭐ **输入监听交接的运行侧**（T-FIX-2005449）：交接环的消费端。
-    ///
-    /// 在 [`EngineHost::carry_input_monitor_handover`] 里装进每一代新运行时；
-    /// 换代时从旧运行时取回（连同暂存的新／旧接收端）再装进新运行时。
-    /// `None` = 还没建过交接面（`Default` 直接构造的宿主）。
     input_monitor_handover_consumer: Option<InputMonitorHandoverConsumer>,
     /// ⭐ **输入监听退役的生产端**（T-FIX-2005449）：与交接消费端成对出现
-    /// （⛔ 不拆开），在 [`EngineHost::carry_input_monitor_handover`] 里
-    /// 一起装进每一代新运行时；旧接收端经它回退役环。
     input_monitor_retire_producer: Option<InputMonitorRetireProducer>,
     /// ⭐ **输入监听退役的队列**（T-FIX-2005449）：宿主在 [`EngineHost::heartbeat`]
-    /// 里每跳排空（60 Hz）—— 旧接收端在**控制线程**上释放，⛔ 不在音频线程上。
     input_monitor_retire_queue: Option<InputMonitorRetireQueue>,
     /// ⭐ **MIDI CC 会话表（T-FIX-2003135）**：设备/运行时换代的交接镜面。
-    ///
-    /// CC 是挥发性会话态（⛔ 不进快照），但**换代不静默归零**：宿主在这里记住
-    /// 已经真的写进事件环的 CC 值；`reload` / `open_device_on` 造好新运行时后、在
-    /// 它被 move 走之前用 [`EngineRuntime::restore_control_change`] 恢复。外部控制器
-    /// 只在参数变化时发 CC，不补发时音量 / 声相不会跳回默认。
-    /// ⚠ 只记**写进环**（`publish` 成功前缀）的条目 —— 环满丢掉的条目不进镜面。
     control_change: ControlChangeState,
     /// ⭐ **频段独奏的 desired 值**（Songmap follow-ons (a)；T-FIX-2003136）：
-    /// 与 [`Self::monitor_controls`] 同一条交接纪律，方向同样是 UI → 引擎。
-    ///
-    /// `set_band_solo` 只有在请求**真的送达**（`Direct` / `QueuedToDevice`）时才更新
-    /// 这里；`NoEngine` / `EventQueueFull` 不假装成功。`reload` 与 `open_device_on`
-    /// 造好新运行时后把这里重新 apply，避免"滤波器回到未激活、UI 仍显示独奏"。
     desired_band_solo: Option<u8>,
     /// ⭐ **stage 25**：`EngineStats` 的跨线程只读镜像（与运行时里那一份是**同一个**
-    /// `Arc`，在 `fresh_runtime` 里克隆出来、**在运行时被 move 走之前**）。
-    ///
-    /// 为什么必须留着它：设备腿（`open_device` 成功）之后 `runtime` 是 `None`
-    /// ⇒ 旧实现下 [`Self::engine_stats`] 恒为 `None`，控制面（界面 / 诊断包 / MCP）
-    /// **看不到**引擎健康读数。本字段就是"不发明第二份统计来源"的那条搬运。
     stats_mirror: Option<std::sync::Arc<EngineStatsMirror>>,
     /// **R55 自动化下发的读数**：累计写进 SPSC 的 `SetParam` 条数。
     automation_published: u64,
     /// **R55 自动化下发的读数**：因"装不下"（SPSC 满 / 批次上限）而没有写进去的条数。
-    ///
-    /// ⛔ 不许静默丢：没有写进去的值会在**下一跳**重算并重发（采样是幂等的：同一个
-    /// `position_ticks` 给出同一批值），同时这里逐条计数 —— 控制面能看出"最近有没有丢"。
     automation_dropped: u64,
     /// **R55 去重缓存**：最近一次**真的写进 SPSC** 的 `(参数地址, 值)`。
-    ///
-    /// 60 Hz 心跳每跳都重采自动化（[`Self::publish_automation`]），而采样是位置的
-    /// 纯函数 ⇒ 停住时每一跳给出的都是同一批值。原样重发会把 256 条的环在约 1 s 内
-    /// 灌满，之后 `send_transport` 的走带命令一条都写不进去（`publish` 返回 0，而
-    /// 调用方不检查），控制面驱动（无声卡）下走带**永久**失灵（实测：两次点击
-    /// `written=0`，`rt_applied` 每泵 +128 条陈旧 `SetParam`）。因此只发与上次
-    /// 成功写入不同的值；写失败（环满）的条目不进缓存，下一跳重发（与
-    /// `automation_dropped`"下一跳重算并重发"同一口径）。新运行时（`reload` /
-    /// `open_device`）与新工程缓存（`Some(project)`）都要清掉它，否则新
-    /// `ParamTable`（默认值）永远等不到第一批值。
     automation_last_values: Vec<(ParamAddress, f32)>,
     /// ⭐ **T-FIX-2005315**：当前循环计划（[`LoopPlan`]）。界面每跳经
-    /// [`EngineHost::set_loop_plan`] 同步到这里；[`EngineHost::enforce_loop`] 以它为唯一判据。
     loop_plan: LoopPlan,
     /// 回卷去重：上一次**已经发过**回卷命令时的位置（`position_ticks`）。
-    ///
-    /// 命令从队列到实时侧生效要跨一个量子边界（控制驱动档还要等下一跳 `pump`）⇒
-    /// 期间心跳读到的位置仍是旧值。没有这个门就会每一跳都补发一条 `SeekTicks`
-    /// （环被灌满 ⇒ 走带失灵，与 `automation_last_values` 同一类事故）。位置一旦
-    /// 落到 `end_tick` 之下（命令生效了）就清空，下一次越界再卷。
     loop_wrap_from: Option<u64>,
     /// **墙钟泵送锚点**：控制面模式（无音频设备）下上一次泵送的墙钟时点。
-    ///
-    /// 生产 16 ms 定时器（`src/main.rs` 的心跳闭包）每跳调
-    /// [`Self::pump_wall_clock`]；锚点立在"播放中"的第一跳。停住 / 无引擎 /
-    /// 设备腿时清掉 ⇒ 暂停期间不欠量，恢复播放不补泵（门在
-    /// [`Self::pump_wall_clock_for`]）。
     wall_clock_pump_last: Option<std::time::Instant>,
     /// **墙钟泵送余帧**：不足一个量子的零头帧数（漂移校正的进位）。
-    ///
-    /// 每跳 `余帧 += 经过秒数 × 采样率`，够一个量子（128 帧）就泵、余帧减掉已泵
-    /// 的帧数 ⇒ 长期平均速率与墙钟一致（⛔ 不许固定每跳泵 N 个而越走越偏）。
     wall_clock_pump_debt_frames: f64,
     /// **`#259` 的读数**：最近一跳"**实时引擎不执行**"的自动化泳道（gauge，不是累计）。
-    ///
-    /// 由 [`unapplied_automation_lanes`] 在 [`Self::publish_automation`] 的每一跳重采；
-    /// 读口见 [`Self::automation_unapplied`] / [`Self::automation_unapplied_breakdown`]。
     automation_unapplied: UnappliedAutomationLanes,
     /// **最近一份工程**（R68 修的缓存）：自动化采样在"标记没变"的那些跳也要进行。
-    ///
-    /// 生产路径（`src/main.rs` 的 16 ms 定时器）只在**标记变了**的那一跳才
-    /// `try_project()`（那一跳的成本契约是"没改就不克隆工程"），其余各跳传给
-    /// [`Self::publish_automation`] 的是 `None`。因此采样不能挂在入参上 ——
-    /// 否则自动化**只在工程改动的那一跳生效**（静默丢失）。这里保留最近一份克隆，
-    /// 克隆次数与既有成本契约**完全相同**（还是只在那一跳）。
     automation_project: Option<YebanProjectV1>,
     /// **设备腿**：已经交给真实声卡的那条流（[`EngineHost::open_device`]）。
-    ///
-    /// `Some` ⇒ `runtime` 是 `None`（`EngineRuntime` 已经 **move 进** cpal 的回调闭包，
-    /// 它必须在**音频线程**上活着）；同一时刻只有一种驱动形态，见模块文档。
-    /// 丢掉这个句柄 = cpal 的 `Drop` 停流 ⇒ 引擎回到"没有运行时"的形态。
     device: Option<OutputStreamHandle>,
     /// 设备腿的端点看护线程（`Some` 只在 `device` 也 `Some` 时成立）。
-    /// UI 的 `device_health` 只读它的最近判决，⛔ 不再在 60 Hz 心跳里等设备枚举。
     device_health: Option<DeviceHealthWatch>,
     /// 走带动作日志（控制线程私有；判据的注入点，见 [`TransportActionRecord`]）。
     journal: Vec<TransportActionRecord>,
     /// ⭐ `T-FIX-271`：上一次 [`EngineHost::send_transport`] 批次的**如实落点**
-    /// （写进环几条 / 后置条件是否成立）。⛔ 不是计数器：旧事件的 `commands_applied`
-    /// 推过目标也不构成"本批已生效"。
     last_transport_dispatch: TransportDispatch,
     /// ⭐ L-01：GUI 走带派发的**非阻塞待确认槽**（已经写进环、等设备镜面做后置条件）。
-    /// `None` = 没有待确认的 GUI 命令；写者只有非阻塞派发/心跳确认。
     pending_expectation: Option<PendingTransportExpectation>,
     /// ⭐ `T-FIX-240`：环满时**没能写进事件环**的走带事件（命令原文，⛔ 不是索引）。
-    ///
-    /// 写者只有 [`EngineHost::dispatch_transport`]（环满时入队），读者只有
-    /// [`EngineHost::flush_pending_transport`]（`pump` / `heartbeat` 里补写）。
-    /// 它存在的原因：`publish` 只能写前缀，满环时尾巴被丢 ⇒ "按了 Play 却没播"
-    /// 若只报 dropped 而不补写，用户就得再按一次。这里把尾巴留下，等下一次
-    /// 量子/心跳腾出空间后补写，后置条件仍由 [`TransportExpectation`] 判。
-    ///
-    /// 上限 [`PENDING_TRANSPORT_CAP`]：超过的部分才真正算丢（计数在
-    /// `transport_dropped_total`），⛔ 不让一批命令无限期占着控制线程内存。
     pending_transport: Vec<EngineEvent>,
     /// pending 队列要满足的后置条件（`None` = 队列空）。
     pending_transport_expectation: Option<TransportExpectation>,
     /// pending 队列的**补写期限**：过了这一刻还没补写完 ⇒ 记为真丢并清空。
     pending_transport_deadline: Option<std::time::Instant>,
     /// ⭐ `T-FIX-240`：被彻底丢掉的走带命令**累计条数**（pending 超时 / 超上限）。
-    /// 判据与界面回执读它；`0` = 至今没真丢过。
     transport_dropped_total: u64,
     /// ⭐ ⭐ **路径 ⇒ 已摊平 SFZ 的控制侧缓存**（任务单 `#80`）。
-    ///
-    /// 为什么住在这里（⛔ 不是全局）：生命周期就是"这一代宿主"、写者只有 `reload` /
-    /// `publish_project` 两条（都是 `&mut self` ⇒ 不需要 `Mutex`）、判据可隔离。
-    /// 完整的设计与三条失效条件见 [`crate::sfz_cache`] 的模块文档。
     sfz_cache: SfzPlanCache,
     /// ⭐ ⭐ **工程文件所在目录**（任务单 `#168`）：相对 SFZ 路径的**第一个**候选根。
-    ///
-    /// 为什么住在这里（⛔ 不放进 `EngineSnapshot`）：快照是**实时侧**读的不可变投影，
-    /// 而"工程从哪个文件打开"是**控制侧**的装配知识（引擎册 `#78` 的快照只带路径字符串）。
-    /// 装配方在**打开工程 / 另存为**时经 [`Self::set_project_dir`] 写下它；`reload` /
-    /// `publish_project` 用它调 [`crate::sfz_load::resolve_sampler_path`]。
-    ///
-    /// `None` = 工程不是从文件打开的（内置样本 / 判据装配）⇒ 解析从**仓库根**开始，
-    /// 与 `#164`／`#165` 的旧口径一致。
     project_dir: Option<PathBuf>,
     /// ⭐ **当前工程文件路径**（T-FIX-422）：真实磁盘落点（`None` = 未保存工程）。
-    ///
-    /// `project_dir` 只够相对 SFZ 解析；导出护栏（`guard_output_path`）还必须知道
-    /// **真实工程文件名**（例如 `Song.yeban`，⛔ 不是合成名 `project.yeban`）。
-    /// 装配方在打开 / 另存为时和 `project_dir` 一起写下；点击导出时现读。
     project_path: Option<PathBuf>,
     /// ⭐ ⭐ **音频片段字节的只读来源**（任务单 `#136`）：`AssetHash ⇒ 会话 CAS 池里的字节`。
-    ///
-    /// 为什么住在这里：`reload` / `publish_project` 只拿得到 `&YebanProjectV1`，而 **PCM
-    /// 不在工程模型里**（模型只有 `AssetHash`）⇒ 字节必须由装配方交进来。产品把它接成
-    /// 会话池（`UndoPort::asset_bytes`，⛔ 不复制第二份事实源）；判据接自己的夹具表。
-    ///
-    /// ⚠ 只在**控制线程**、且**缓存未命中**时被调用（读字节/解码都允许分配）。
     audio_asset_source: Option<AudioAssetSource>,
     /// ⭐ **按 `AssetHash` 键控的解码缓存**（任务单 `#136`）：PCM 不在工程模型里 ⇒ 每个
-    /// 修订都要重新注入 ⇒ 没有它就会每修订重解码。失效/上限见 [`crate::audio_inject`]。
     audio_cache: AudioPcmCache,
     /// ⭐ **最近一次注入的读数**（注入几个素材 / 每个的 `frames` / 跳过原因）。
     audio_report: AudioClipReport,
     /// ⭐ **最近一次冻结烘焙的读数**（T-FIX-2005088，冻结 S2）。
     frozen_bake_report: FrozenBakeReport,
     /// ⭐ **冻结烘焙缓存**（T-FIX-2005088）：轨 ⇒（工程字节摘要，烘焙 PCM）。
-    ///
-    /// 冻结轨内容不可编辑（模型层守卫），烘焙输入 = 整份工程 ⇒ 同一份工程
-    /// 字节必得同一份烘焙（`render::build` 确定性）⇒ 命中时直接复用，不重渲
-    /// （否则每次心跳发布都会为每条冻结轨做两次全量离线渲染）。键的算法见
-    /// [`crate::freeze_bake::bake_cache_key`]。只在 `in-process-mcp` 下存在
-    /// （没有烘焙器就没有缓存可写）。
     #[cfg(feature = "in-process-mcp")]
     frozen_bake_cache: BTreeMap<EntityId, (String, FrozenAudio)>,
     /// ⭐ ⭐ **发布装载的后台线程**（CODE_AUDIT_REPORT P0-7）：`publish_project`
-    /// 缓存未命中的 SFZ 摊平 / 音频解码派给它，本跳延后、下一跳收结果。
-    ///
-    /// 为什么住在这里（与 `sfz_cache` 同一条所有权裁决）：生命周期＝这一代
-    /// 宿主、写者只有控制线程（`&mut self`）、判据可隔离。线程懒启动；
-    /// 设计见 [`crate::arm_worker`] 的模块文档。
     arm_worker: ArmWorker,
     /// ⭐ **SFZ 后台解码的失败记录**（P0-7）：`(轨, 缓存键, 采样率位型) ⇒ 错误`。
-    ///
-    /// 后台解码失败后，后续每一跳发布都从这里**直接**以 `EngineHostError::Sfz`
-    /// 响亮失败（⛔ 不重复解码、不静默回退到复音合成器），与同步路径"文件坏了
-    /// 就每跳报错"的语义一致。`reload` 开始时清掉（显式重建 = 重新给机会）；
-    /// 条目离开待摊平集合时由发布预检顺手裁掉。
     sfz_arm_failures: BTreeMap<(EntityId, String, u32), SfzLoadError>,
     /// ⭐ **音频后台解码的已就绪结果**（P0-7）：`(素材, 目标率) ⇒ 结果`。
-    ///
-    /// 发布预检回收 worker 结果后暂存于此，注入时由
-    /// `AudioPcmCache::lookup_or_outcome` 按 (哈希, 目标率) 取走入缓存；
-    /// 不再被工程引用 / 目标率已变的条目由预检裁掉（⛔ 只涨不落不许）。
     audio_arm_outcomes: AudioOutcomeMap,
     /// **诊断静默**：`true` 时不写 stdout/stderr（TUI 等独占终端的消费者接管后必须置位）。
     quiet_diagnostics: bool,
 }
 
 /// 手写 `Debug`：`EngineRuntime` / `SnapshotSlot` 刻意没有 `Debug`（它们持有裸指针与
-/// 互斥量，打印它们只会误导），因此这里只报告"第几代、活没活着"。
 impl core::fmt::Debug for EngineHost {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         formatter
@@ -1777,7 +1081,6 @@ impl core::fmt::Debug for EngineHost {
 }
 
 /// [`EngineHost::toggle_audition`] 一次按键的**结构化结果**（按键臂照它出人话，
-/// ⛔ 不解析字符串、不猜语义）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AuditionOutcome {
     /// 准入成功：盲听进行中（渲染侧按引擎的等功率瞬切与预滚计划走）。
@@ -1797,11 +1100,6 @@ impl EngineHost {
     #[must_use]
     pub fn new() -> Self {
         let mut host = Self::default();
-        // ⭐ T-FIX-2005449：建输入监听交接面（控制面投递新 `RecordReceiver` 的无锁通道
-        // ＋ 运行侧交回旧接收端的退役通道）。生产端进抽头，消费端／退役生产端／
-        // 退役队列由宿主持有、在换代时装进每一代运行时。抽头拿的必须是宿主当时
-        // 那份开关 Arc（⛔ 不是另建一份 —— 开关写入只认宿主那一份；换代时由
-        // `sync_input_monitor_controls` 跟进新 Arc）。
         let (handover_producer, handover_consumer) =
             input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
         let (retire_producer, retire_queue) =
@@ -1823,32 +1121,18 @@ impl EngineHost {
     }
 
     /// 是否有一代活的引擎。
-    ///
-    /// **两种驱动形态都算"活着"**：控制驱动（`runtime` 在手里）与设备腿
-    /// （`runtime` 在 cpal 回调线程上，见 [`EngineHost::open_device`]）。
     #[must_use]
     pub const fn has_engine(&self) -> bool {
         self.runtime.is_some() || self.device.is_some()
     }
 
     /// ⭐ **写下工程文件所在目录**（任务单 `#168`）：相对 SFZ 路径的第一个候选根。
-    ///
-    /// 装配方在**打开工程**（`--open` / 运行期打开）之后、下一次 `reload` 之前调用。
-    /// 传相对目录时按**进程 cwd** 先转绝对（`std::path::absolute`）—— 否则"之后改 cwd"
-    /// 会把同一个工程目录解释成另一个目录。
-    ///
-    /// `None` = 工程不是从文件打开的 ⇒ 解析从仓库根开始（`#164`／`#165` 的旧口径）。
     pub fn set_project_dir(&mut self, project_dir: Option<PathBuf>) {
         self.project_dir =
             project_dir.map(|dir| std::path::absolute(&dir).unwrap_or_else(|_| dir.clone()));
     }
 
     /// ⭐ **写下当前工程文件的真实磁盘路径**（T-FIX-422）。
-    ///
-    /// 与 [`Self::set_project_dir`] 的分工：目录只服务 SFZ 解析；导出护栏还要区分
-    /// 「输出路径是不是工程文件本身 / 工程锁文件」，因此必须有真实文件名。
-    /// 传 `None` = 新建未保存 / 内置样本：目录与文件路径一起清掉，避免上一次工程的
-    /// 真实文件名残留到下一个会话。
     pub fn set_project_path(&mut self, project_path: Option<PathBuf>) {
         let path =
             project_path.map(|path| std::path::absolute(&path).unwrap_or_else(|_| path.clone()));
@@ -1883,10 +1167,6 @@ impl EngineHost {
     }
 
     /// 设备腿的**两侧采样率** `(工程采样率, 设备采样率)`（Hz）；没有设备腿 ⇒ `None`。
-    ///
-    /// 两个数都来自协商结果（[`DeviceOpening::source_rate`] / [`DeviceOpening::sample_rate`]
-    /// 的同一个来源 `NegotiatedConfig`），⛔ 不从工程推算：设备行报告"工程 → 设备"
-    /// 的前提是这两个数**真的**是引擎此刻跑的那对值。
     #[must_use]
     pub fn device_rates(&self) -> Option<(u32, u32)> {
         self.device.as_ref().map(|handle| {
@@ -1896,127 +1176,59 @@ impl EngineHost {
     }
 
     /// 设备腿的**后端错误计数**（cpal 错误回调只做一次原子自增 [红线 7]；
-    /// 没有设备腿 ⇒ `None`）。它由 `OutputStreamHandle::backend_errors()` 直读。
     #[must_use]
     pub fn device_backend_errors(&self) -> Option<u64> {
         self.device.as_ref().map(OutputStreamHandle::backend_errors)
     }
 
     /// 设备腿的**完整协商结果**（T-FIX-71，「设置 → 音频」面板的状态行读它：
-    /// 实际采样率/通道数/缓冲模式都出自这一份，⛔ 不从工程或枚举另拼）；
-    /// 没有设备腿 ⇒ `None`。
     #[must_use]
     pub fn device_negotiated(&self) -> Option<yeban_engine::device::NegotiatedConfig> {
         self.device.as_ref().map(|handle| *handle.negotiated())
     }
 
     /// 关掉设备腿（停流并丢掉那一代运行时）。返回"之前是否活跃"。
-    ///
-    /// 调用点：① [`EngineHost::reload`] 的开头（换代必然换驱动形态，同一时刻只允许
-    /// 一个驱动）；② 窗口关闭时宿主整体 `Drop`（`OutputStreamHandle` 的 `Drop` 停流）。
     pub fn close_device(&mut self) -> bool {
-        // 先停看护（drop 只置位，不 join）：后台线程下一次醒来就退出。
         self.device_health = None;
         self.device.take().is_some()
     }
 
     /// 设备腿的**端点健康**（T-FIX-225 / `ISS-MWTUUMJU-8BB641`）。
-    ///
-    /// `None` = 还没有设备腿（控制驱动形态）—— 那种形态没有端点可谈，调用方
-    /// 不该据此做任何事。有设备腿 ⇒ 读 [`DeviceHealthWatch`] 的最近判决：
-    /// 流自报失效 / 系统默认端点换了 / 点名设备不在场，三者任一都会让本函数返回
-    /// `needs_rebuild() == true` 的值。
-    ///
-    /// ⚠ **绝不阻塞 UI**：真正的设备枚举由 `yeban-device-health` 线程按 1 Hz 调
-    /// [`OutputStreamHandle::poll_endpoint`]；本函数只 `try_read` 最近一帧，
-    /// worker 恰好在写 ⇒ 返回 `Unknown`（⛔ 不等锁、⛔ 不在 60 Hz 心跳里枚举）。
     #[must_use]
     pub fn device_health(&self) -> Option<EndpointHealth> {
         let Some(watch) = self.device_health.as_ref() else {
-            // 兼容直接塞 `device` 的判据夹具 / 旧构造：仍能读到真实端点，但这条路径
-            // 不在产品心跳上（产品在 `open_device_on` 里一定建 watch）。
             return self.device.as_ref().map(OutputStreamHandle::poll_endpoint);
         };
         Some(watch.read().unwrap_or(EndpointHealth::Unknown))
     }
 
     /// 输出回调线程的实时优先级快照（T-FIX-2014087；控制面读，原子量）。
-    ///
-    /// `None` = 还没有设备腿；`Pending` = 回调还没跑第一帧；失败由控制面
-    /// 按 [`yeban_engine::rt_priority::RtPriorityReport::machine_line`] 响亮记录。
     #[must_use]
     pub fn device_rt_priority(&self) -> Option<yeban_engine::rt_priority::RtPriorityReport> {
         self.device.as_ref().map(OutputStreamHandle::rt_priority)
     }
 
     /// ⭐ ⭐ **把快照里的待摊平表 arm 成摊平表**（任务单 `#80`：`#79` 登记的
-    /// "实时／GUI 播放未接线"那半边）。
-    ///
-    /// ## 它补的是哪一跳
-    ///
-    /// `#78` 让 `TrackV3.sampler` 在快照里只留一个**路径**（`PendingSfz`，引擎⛔ 不读盘）；
-    /// `#79` 把"路径 ⇒ 摊平表"的六步接到了**导出／录音**的构造期。实时／GUI 那条路走的是
-    /// [`EngineHost::reload`] 与 [`EngineHost::publish_project`] —— 本函数就是那两处的**同一个**
-    /// 注入点（⛔ 不新建第三条引擎入口、⛔ 不另写一份解码）。
-    ///
-    /// ## 三步（每一步都复用 `#79` 的既有形状）
-    ///
-    /// ```text
-    /// ① 待摊平项 ← EngineSnapshot::sfz_pending()          // 键升序 ⇒ 确定性 [MODEL-AST-003]
-    /// ② 路径 ⇒ 摊平表 ← SfzPlanCache::get_or_prepare(…)    // ⭐ 本单的缓存；未命中才读盘
-    ///        build = crate::sfz_load::decode_sfz_plan(path, engine_hz)   // #79 的同一条管线
-    /// ③ 注入 ← crate::sfz_load::arm_pending_sfz(snapshot, hz, prebuilt, roots)  // #79 的同一条入口
-    ///    （`roots` = 本宿主的 `project_dir` ⇒ 仓库根 ⇒ cwd，任务单 `#168`）
-    /// ```
-    ///
-    /// ## 缓存（本单的核心设计点）
-    ///
-    /// 采样率取**快照自己的** `sample_rate()`（⛔ 不是界面/选项里的另一份声明）：
-    /// 摊平表里的播放速率是相对**这个**采样率算的 ⇒ 它变了就必须重建（[`crate::sfz_cache`] ②）。
-    ///
-    /// ## 失败口径（⛔ 不静默）
-    ///
-    /// SFZ 文件读不到 / 文本非法 ⇒ [`EngineHostError::Sfz`] 原样透出；两个调用点都在
-    /// "还没有动过任何状态"的位置调它 ⇒ **既有的一代引擎一位不动**。
-    ///
-    /// ## 红线 7（[MUST-GATE-001]）
-    ///
-    /// 读盘、解析、PCM 解码与 `SfzPlan` 的 clone **全部**在这里（控制线程）发生；
-    /// 音频线程只读快照里已摊平的表。⛔ 本函数不在任何回调路径上。
-    ///
-    /// ⭐ P0-7 注：`publish_project` 走到本函数时，待摊平项必已全部命中缓存
-    /// （预检把未命中的解码派去了后台线程并延后本跳）⇒ 发布路径上本函数的
-    /// `build` 分支不再触发；`reload`（显式重建、不在心跳上）仍可在此同步解码。
     fn arm_pending_sfz_into_snapshot(
         &mut self,
         snapshot: EngineSnapshot,
     ) -> Result<EngineSnapshot, EngineHostError> {
         let engine_hz = snapshot.sample_rate() as f32;
-        // ⭐ `#168`：相对路径的候选根（工程目录 ⇒ 仓库根 ⇒ cwd）。`project_dir` 先拷出来，
-        //    否则下面 `self.sfz_cache` 的可变借用会与 `self.project_dir` 的不可变借用冲突。
         let project_dir = self.project_dir.clone();
         let roots = match project_dir.as_deref() {
             Some(dir) => crate::sfz_load::SfzRoots::under_project(dir),
             None => crate::sfz_load::SfzRoots::none(),
         };
-        // ① 待摊平项（`BTreeMap` ⇒ 键升序；`Vec` 收集是因为 `with_sfz` 需要 `&mut self`）。
-        //    阶段 2：八度覆盖随项收集（摊平必须按覆盖适配，见 `sfz_load` 阶段 2）。
         let pending: Vec<(EntityId, String, Option<i32>)> = snapshot
             .sfz_pending()
             .iter()
             .map(|(track, entry)| (*track, entry.path().to_owned(), entry.octave_override()))
             .collect();
-        // ⭐ 缓存只保留"此刻还有 SFZ 绑定的轨"：sampler 被清回 `None` 的轨在这里回收条目
-        //    （失效条件 ③；⛔ 不回收的话旧摊平表会只涨不落）。即使 `pending` 为空也要做。
         let live: BTreeSet<EntityId> = pending.iter().map(|(track, _, _)| *track).collect();
         self.sfz_cache.retain_tracks(&live);
         if pending.is_empty() {
             return Ok(snapshot);
         }
-        // ② 路径 ⇒ 绝对路径（⭐ `#168` 的唯一解析）⇒ 摊平表（命中复用；未命中走 `#79` 管线）。
-        //
-        // ⚠ 缓存键用**解析后**的路径：同一条模型路径在不同 cwd/工程目录下可能指向不同文件，
-        //    键必须是"真的读了哪一份"，否则失效条件 ① 会被一个稳定但错误的字符串骗过。
         let mut prebuilt: BTreeMap<EntityId, SfzPlan> = BTreeMap::new();
         for (track, path, octave_override) in pending {
             let resolved =
@@ -2027,8 +1239,6 @@ impl EngineHost {
                         None,
                     )
                 })?;
-            // ⭐ 阶段 2：缓存键必须含八度覆盖 —— 同一路径改了覆盖是**另一份摊平表**，
-            //    只按路径命中会把旧移位的表喂给新绑定（分隔符用 \u{1f}，路径里不会出现）。
             let key = match octave_override {
                 Some(shift) => {
                     format!(
@@ -2045,36 +1255,14 @@ impl EngineHost {
                         .map(|(plan, _report)| plan)
                         .map_err(|error| crate::sfz_load::with_track_context(error, track, None))
                 })?;
-            // ⭐ `#279`：`PreparedSample.pcm` 已是 `Arc<Vec<f32>>` ⇒ 注入的 `SfzPlan::clone`
-            //    只复制**区域表/路径**（控制侧的小对象），PCM 用 `Arc::clone` 共享 —— 缓存与
-            //    快照是**同一份**样本字节，⛔ 不再 memcpy PCM（`sfz-cache-needs-1` 记的那次
-            //    PCM 拷贝不再发生；台账状态由集成者登记）。
             prebuilt.insert(track, (*plan).clone());
         }
-        // ③ 复用 `#79` 的注入入口：它先注入 `prebuilt`（并**取代**待摊平项），再解码剩余
-        //    待摊平项（这里已经没有剩余 —— 全部由缓存供给 ⇒ ⛔ 不会重复读盘）。
         let (snapshot, _reports) =
             crate::sfz_load::arm_pending_sfz(snapshot, engine_hz, prebuilt, roots)?;
         Ok(snapshot)
     }
 
-    // -----------------------------------------------------------------------
-    // 音频片段的 PCM 注入（任务单 `#136`）
-    // -----------------------------------------------------------------------
-
     /// ⭐ **接上资产字节的只读来源**（`AssetHash ⇒ 会话 CAS 池里的字节`；控制线程）。
-    ///
-    /// 为什么需要它：`ClipContent::Audio` 在工程模型里**只有 `AssetHash`**（PCM 不在模型里）
-    /// ⇒ [`Self::reload`] / [`Self::publish_project`] 拿不到字节。产品把会话池
-    /// （`UndoPort::asset_bytes`）接进来；判据接自己的夹具表。⛔ 引擎侧一个字不改：
-    /// 注入走既有的 `EngineSnapshot::with_audio_asset`（任务单 `#135`）。
-    ///
-    /// 来源只在**缓存未命中**时被调用；返回 `None` 表示"池里没有这份字节"，会进
-    /// [`AudioClipReport::skipped`]（⛔ 不静默）。
-    ///
-    /// ⚠ 接上之后**已经存在的快照**不会自动补 PCM —— 下一次
-    /// [`Self::reload`] / [`Self::publish_project`] 才注入（"每修订重注入"是契约，
-    /// ⛔ 不是增量补丁）。
     pub fn set_audio_asset_source(&mut self, source: AudioAssetSource) {
         self.audio_asset_source = Some(source);
     }
@@ -2086,25 +1274,18 @@ impl EngineHost {
     }
 
     /// ⭐ **最近一次注入的读数**（任务单 `#136` 的判据入口）。
-    ///
-    /// 没有音频片段 / 还没注入过 ⇒ 一份空报告（`revision = 0`、两个列表都空）。
     #[must_use]
     pub const fn audio_clip_report(&self) -> &AudioClipReport {
         &self.audio_report
     }
 
     /// ⭐ **最近一次冻结烘焙的读数**（T-FIX-2005088 的判据入口）。
-    ///
-    /// 没有冻结轨 / 还没装载过 ⇒ 一份空报告（`revision = 0`、两个列表都空）。
     #[must_use]
     pub const fn frozen_bake_report(&self) -> &FrozenBakeReport {
         &self.frozen_bake_report
     }
 
     /// 打开/关闭诊断输出（默认关闭静默，保持既有 CLI 行为）。
-    ///
-    /// ⚠ TUI/GUI 这类**独占终端或窗口**的消费者：置 `true`，改由自己的日志行展示
-    /// [`Self::audio_clip_report`]，否则 `eprintln!` 会直接撕碎整屏。
     pub fn set_quiet_diagnostics(&mut self, quiet: bool) {
         self.quiet_diagnostics = quiet;
     }
@@ -2116,25 +1297,6 @@ impl EngineHost {
     }
 
     /// ⭐ ⭐ **第 1.3 步：枚举 `clip_pool` 的音频素材 ⇒ 注入快照**（任务单 `#136`／`#138`）。
-    ///
-    /// 口径（逐条与交付线一致）：
-    ///
-    /// 1. **枚举**：当前工程 `clip_pool` 里**所有** `ClipContent::Audio { asset, .. }` 的
-    ///    `AssetHash`（`BTreeSet` ⇒ 键升序，确定性 [MODEL-AST-003]）；
-    /// 2. **缓存失效**：先按这份集合调 [`AudioPcmCache::retain_live`] ⇒ 不再被引用的素材
-    ///    在这一修订掉出缓存（快照自己持有的 `Arc` 由引擎退役队列回收）；
-    /// 3. **取 PCM**：命中缓存 ⇒ `Arc` 克隆；未命中 ⇒ 向 [`AudioAssetSource`] 要字节 ⇒
-    ///    **同一个** `crate::audio_clip::decode_asset_bytes`（`#134` 的解码器）⇒
-    ///    **素材率 ≠ 快照率时**用唯一那份 `yeban_decode::resample_interleaved`（`#138`）
-    ///    转到快照率（控制线程；输出帧数 = `ceil(原帧数 × 快照率 / 素材率)`）；
-    /// 4. **注入**：`snapshot.with_audio_asset(&asset, pcm)`。传进去的 PCM **已经是快照率**
-    ///    ⇒ 引擎的 `SampleRateMismatch` 不再触发；引擎仍保留那道拒绝（⛔ 不在 app 侧重写它）；
-    /// 5. **报告**：每个素材的 `frames` / `channels` / `sample_rate`（注入后）＋
-    ///    `source_sample_rate` / `source_frames` / `resampled`（重采样前），以及每个跳过的
-    ///    **逐字原因**；非空时打到 stderr（`[yeban-app] …`）。
-    ///
-    /// ⚠ 这个方法**不返回 `Result`**：注入失败是"某一份素材不发声"，不是"整代引擎失败" ——
-    /// 与投影失败（`reload` 必须返回 `Err`）是两种不同性质的事。⛔ 但失败一律**可见**。
     #[must_use]
     fn arm_audio_clips_into_snapshot(
         &mut self,
@@ -2151,7 +1313,6 @@ impl EngineHost {
             .collect();
         self.audio_cache.begin_revision();
         self.audio_cache.retain_live(&live);
-        // 目标采样率 = 快照自己的率（`project.audio_config.sample_rate` 的投影，唯一来源）。
         let target_rate = snapshot.sample_rate();
         let mut report = AudioClipReport {
             revision: snapshot.revision(),
@@ -2160,8 +1321,6 @@ impl EngineHost {
         let mut snapshot = snapshot;
         for asset in &live {
             let attached_before = snapshot.audio_pcm_spans();
-            // ⭐ P0-7：先吃后台解码结果（`publish_project` 预检回收的），没有
-            //    再走同步 `lookup`（`reload` 路径与"字节拿不到"的情形）。
             match self.audio_cache.lookup_or_outcome(
                 asset,
                 self.audio_asset_source.as_ref(),
@@ -2176,11 +1335,6 @@ impl EngineHost {
                     let source_frames = lookup.source_frames;
                     let resampled = lookup.resampled;
                     let from_cache = lookup.from_cache;
-                    // ⚠ `with_audio_asset` 消费快照，而它唯一的 `Err`（采样率不符）必须
-                    //    让**已经接上的素材**保留 ⇒ 在副本上调用、成功才替换。
-                    //    代价 = 每份音频素材一次 `EngineSnapshot` 深拷贝（控制线程；音频素材
-                    //    通常个位数，且只在"工程改了"的那一跳发生）—— 换来的是引擎仍是
-                    //    **唯一**的采样率判据（⛔ 不在 app 侧重写采样率比较与错误文本）。
                     match snapshot.clone().with_audio_asset(asset, lookup.pcm) {
                         Ok(next) => {
                             let attached = next.audio_pcm_spans().saturating_sub(attached_before);
@@ -2216,7 +1370,6 @@ impl EngineHost {
         }
         report.cache = self.audio_cache.readings();
         if !report.is_empty() && !self.quiet_diagnostics {
-            // ⛔ 不静默：一行摘要 ＋ 逐素材读数 ＋ 逐跳过原因（逐字文本）。
             eprintln!("[yeban-app] {}", report.summary());
             for line in report.asset_lines() {
                 eprintln!("[yeban-app] {line}");
@@ -2232,16 +1385,7 @@ impl EngineHost {
         snapshot
     }
 
-    // -----------------------------------------------------------------------
-    // 冻结烘焙的 PCM 注入（T-FIX-2005088，冻结 S2）
-    // -----------------------------------------------------------------------
-
     /// 烘焙渲染的工程路径（`render::build` 的 `project_path` 实参）。
-    ///
-    /// 已保存工程 ⇒ 真实路径；未保存（`None`）⇒ 以进程 cwd 为根的合成路径
-    /// `untitled.yeban` —— 与 `arm_pending_sfz_into_snapshot` 的
-    /// `SfzRoots::none()` 同一条“无工程目录”口径：采样器相对路径按
-    /// cwd / 库 / 仓库根解析。`build` 不落盘，路径只过护栏与相对采样器解析。
     #[cfg(feature = "in-process-mcp")]
     fn bake_project_path(&self) -> PathBuf {
         if let Some(path) = &self.project_path {
@@ -2253,7 +1397,6 @@ impl EngineHost {
     }
 
     /// 烘焙要的原始资产字节表（`ClipContent::Audio` 的哈希 ⇒ 会话 CAS 池字
-    /// 节；没有接来源时为空表 —— 与分轨同一条口径：缺资产的摆放登记 + 静音）。
     #[cfg(feature = "in-process-mcp")]
     fn bake_asset_map(&self, project: &YebanProjectV1) -> BTreeMap<AssetHash, Vec<u8>> {
         let source = some_or_return!(self.audio_asset_source.as_ref(), BTreeMap::new());
@@ -2271,21 +1414,6 @@ impl EngineHost {
     }
 
     /// ⭐ ⭐ **第 1.4 步：枚举已冻结轨 ⇒ 烘焙 ⇒ 注入快照**（T-FIX-2005088）。
-    ///
-    /// 口径（逐条与交付线一致）：
-    ///
-    /// 1. **枚举**：当前工程里全部已冻结的轨（`BTreeMap` 序 ⇒ 确定性）；
-    /// 2. **缓存**：工程字节摘要命中 ⇒ 直接复用上次的烘焙 PCM（同一份工程字
-    ///    节必得同一份烘焙，见 [`crate::freeze_bake::bake_cache_key`]）；
-    ///    未命中 ⇒ 调 [`crate::freeze_bake::bake_frozen_track`] 烘焙；
-    /// 3. **注入**：`snapshot.clone().with_frozen_audio(track, audio)` ——
-    ///    失败时已注入的轨保留（与音频片段 `with_audio_asset` 同一条纪律）；
-    /// 4. **报告**：每条轨的帧数 / 摘要 / 是否命中缓存，以及每个跳过的
-    ///    **逐字原因**；非空时打到 stderr（`[yeban-app] …`）。
-    ///
-    /// ⚠ 这个方法**不返回 `Result`**：烘焙失败是“某轨无烘焙、实时回退 live
-    /// 源”，不是“整代引擎失败” —— 与音频片段注入同一条口径。⛔ 但失败一律
-    /// **可见**（跳过原因逐字打到 stderr + 进读数）。
     #[cfg(feature = "in-process-mcp")]
     fn arm_frozen_tracks_into_snapshot(
         &mut self,
@@ -2297,7 +1425,6 @@ impl EngineHost {
             revision: snapshot.revision(),
             ..FrozenBakeReport::default()
         };
-        // 缓存裁剪：不再冻结的轨掉出缓存（与 `sfz_cache.retain_tracks` 同一条纪律）。
         self.frozen_bake_cache
             .retain(|track, _| frozen.contains(track));
         if frozen.is_empty() {
@@ -2312,9 +1439,7 @@ impl EngineHost {
         let assets = self.bake_asset_map(project);
         let mut snapshot = snapshot;
         for track in &frozen {
-            // 按轨粒度缓存键：编辑其他无关轨不再失效本冻结轨的已烘焙缓存。
             let cache_key = crate::freeze_bake::bake_cache_key_for_track(project, *track);
-            // 缓存命中 ⇒ 直接复用。
             if let Some(key) = &cache_key
                 && let Some((cached_key, audio)) = self.frozen_bake_cache.get(track)
                 && cached_key == key
@@ -2376,7 +1501,6 @@ impl EngineHost {
             }
         }
         if !report.is_empty() && !self.quiet_diagnostics {
-            // ⛔ 不静默：一行摘要 ＋ 逐跳过原因（逐字文本）。
             eprintln!("[yeban-app] {}", report.summary());
             for skip in &report.skipped {
                 eprintln!(
@@ -2391,7 +1515,6 @@ impl EngineHost {
     }
 
     /// 未编译进程内 MCP 的构建没有烘焙器：冻结轨回退 live 声源（与烘焙失败
-    /// 同一条路；实时侧 `frozen_audio` 为空即走原声源，见 `rt.rs`）。
     #[cfg(not(feature = "in-process-mcp"))]
     fn arm_frozen_tracks_into_snapshot(
         &mut self,
@@ -2402,77 +1525,35 @@ impl EngineHost {
     }
 
     /// **重建引擎**：投影新快照 → 建新队列 → 推 `quanta` 个量子 → 交还消费端。
-    ///
-    /// `quanta = 0` 是合法的（只重建、不推进）；但**失败必须被上报**：快照投影失败时
-    /// 旧的一代**原样保留**（不做半更新），调用方拿到 `Err` 后界面上的引擎仍是上一代 ——
-    /// 这比"清空成空引擎"诚实得多。
-    ///
-    /// ⚠ **换代必然先关掉设备腿**（同一时刻只有一个驱动形态）：新的一代是**控制驱动**的
-    /// 一代，要重新交回设备请再调一次 [`EngineHost::open_device`]。关闭发生在投影**之前**
-    /// 还是之后有区别吗？发生在**成功投影之后、装机之前**没有意义（失败要保留旧的一代，
-    /// 而旧的一代可能就是设备腿）—— 因此关设备腿放在**投影成功之后**。
-    ///
-    /// # Errors
-    ///
-    /// [`EngineHostError::Snapshot`]：工程没有主总线 / 路由图成环 / 模型校验失败。
     pub fn reload(
         &mut self,
         project: &YebanProjectV1,
         quanta: u64,
     ) -> Result<EngineRebuild, EngineHostError> {
-        // ⭐ P0-7：先回收后台结果（就绪的摊平表进缓存、本次 reload 直接复用），
-        //    再清掉 SFZ 失败记录 —— `reload` 是显式重建动作，等于给失败的音源
-        //    一次重新装载的机会（发布路径则靠记录直接报错，⛔ 不重复解码）。
-        //    ⚠ `reload` 本身仍是**同步**装载：它不在 60 Hz 心跳路径上（打开
-        //    工程/显式重建时才走），P0-7 的冻结面是心跳的增量发布，见
-        //    `publish_project`。
         self.drain_arm_outcomes();
         self.sfz_arm_failures.clear();
         let generation = self.generation.saturating_add(1);
         let revision = self.snapshot_revision.saturating_add(1);
-        // 第 1 步：真的投影快照（失败在这里就返回，旧的一代不动 —— 包括设备腿）。
         let snapshot = EngineSnapshot::from_project(project, revision)?;
-        // ⭐ ⭐ 第 1.2 步（任务单 `#80`）：待摊平表 ⇒ 摊平表（缓存 ⇒ 控制侧解码 ⇒ `with_sfz`）。
-        //    它在关设备腿**之前**、动任何状态**之前**：失败 ⇒ 旧的一代一位不动
-        //    （与投影失败同一条口径）。读盘/分配都发生在**控制线程**上 [红线 7]。
         let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
-        // ⭐ ⭐ 第 1.3 步（任务单 `#136`）：`ClipContent::Audio` 的 PCM 注入（缓存 ⇒ 解码 ⇒
-        //    `with_audio_asset`）。位置与第 1.2 步**同一条纪律**：投影/摊平之后、关设备腿
-        //    之前；失败**不**换代（某份素材跳过 ＋ 报告，见 `arm_audio_clips_into_snapshot`）。
-        //    ⚠ 没有接字节来源 / 没有音频片段 ⇒ 这一步是**空操作**，输出与接线前逐位相同。
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
-        // ⭐ T-FIX-2005304：GUI 的 CLAP 首台效果器在**控制线程**装载/激活；坏插件在这里
-        // 响亮失败（⛔ 不静默跳过），旧一代引擎保持不动。
         let (snapshot, clap_live) =
             crate::clap_live::arm_first_clap_effect(project, snapshot, None)
                 .map_err(EngineHostError::ExternalPlugin)?;
-        // ⭐ T-FIX-2012319：VST3 首台效果器同样在控制线程启动隔离子进程。
         let (snapshot, vst3_live) =
             crate::vst3_live::arm_first_vst3_effect(project, snapshot, None)
                 .map_err(EngineHostError::ExternalPlugin)?;
-        // ⭐ ⭐ 第 1.4 步（T-FIX-2005088，冻结 S2）：已冻结轨的烘焙 PCM 注入
-        //    （离线渲染 ⇒ `with_frozen_audio`）。位置与第 1.3 步**同一条纪律**：
-        //    投影/摊平/音频注入之后、关设备腿之前；失败**不**换代（某轨无烘焙 ＋
-        //    报告，实时回退 live 源，见 `arm_frozen_tracks_into_snapshot`）。
-        //    ⚠ 没有冻结轨 ⇒ 这一步是**空操作**，输出与接线前逐位相同。
         let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
         let tracks = snapshot.tracks().len();
         let channels = snapshot.channels().max(1);
 
-        // 第 1.5 步：投影已经成功 ⇒ 现在可以安全地放下旧驱动（旧设备腿在这里停流）。
         self.close_device();
 
-        // 第 2 步：四样东西全是新的（与设备腿走**同一份**构造 [`fresh_runtime`]）。
-        // 事件**生产端**保留下来（走带命令从这里进引擎）。
-        // ⭐ `ADR-0077` D8：把"有 `<effect>` 的轨"记下来，运行时一建好就在**控制线程**
-        // 预热总线（`BusBank` ＝ ≤4 台混响 ＋ 8 条缓冲）。没有这一句，第一次渲染块会
-        // 在兜底路径上分配一次。计划按引用取出、随后 `snapshot` 移进槽里。
         let sfz_warm: Vec<(yeban_model::EntityId, SfzPlan)> = snapshot
             .sfz()
             .iter()
             .map(|(track, plan)| (*track, plan.clone()))
             .collect();
-        // ⭐ `ADR-0077` D8：轨号与采样率也抄一份（槽预占要用；`snapshot` 马上移进槽）。
         let track_ids: Vec<yeban_model::EntityId> = snapshot.tracks().keys().copied().collect();
         let sample_rate = snapshot.sample_rate();
         let slot = SnapshotSlot::new(snapshot);
@@ -2484,11 +1565,7 @@ impl EngineHost {
             stats_mirror,
             collector,
         } = fresh_runtime(&slot);
-        // T-FIX-2003135：先把宿主持有的 CC 会话表搬进新一代运行时（再推量子 /
-        // move 给设备回调），外部控制器不补发时音量/声相也不回默认。
         runtime.restore_control_change_state(self.control_change);
-        // ① 先在控制线程**预占**每条轨的槽（`TrackSlot::empty` 零分配，但落在快照
-        //    边界就晚了）；② 再预热总线 ⇒ 音频回调里"建槽"与"建总线"都不再发生。
         for track in &track_ids {
             runtime.reserve_sfx_slot(sample_rate, *track);
         }
@@ -2496,53 +1573,26 @@ impl EngineHost {
             runtime.warm_sfz_buses(*track, plan.prepared(), DEFAULT_BLOCK_FRAMES);
         }
 
-        // 第 3 步：真的推量子。
-        //
-        // ⚠ **输出缓冲必须恰好一个"运行时量子"**（`[ARCH-DET-001]` 的 `DEFAULT_BLOCK_FRAMES`
-        // = 128 帧 × 声道数）。`EngineRuntime::process_quantum` 会把**任意长度**的缓冲按
-        // `DEFAULT_BLOCK_FRAMES` 切片，每片一个量子（每片一次批量发布）——
-        // 而快照里 `ProjectAudioConfig::block_size` 是**模型层的声明值**（演示工程 = 256），
-        // 两者是两个概念。第一版按"快照声明的块长"分配缓冲 ⇒ 一次调用推进了 **2** 个量子
-        // （实测 `meter_bulk_publishes = 2 × quanta`），本机探针当场抓到。
-        // 详见 `docs/ledger/app-mixer-notes.md` §6 的实测记录与 needs。
         let mut output = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];
         for _ in 0..quanta {
             runtime.process_quantum(&mut output, channels);
         }
         let stats = runtime.stats();
 
-        // ⭐ T-FIX-190：换代之前把监听开关拷进新运行时（之后它就归控制线程 /
-        // 设备回调所有，宿主再也拿不到 `&mut`）。
         self.sync_monitor_controls(&runtime);
-        // ⭐ T-FIX-2005372：同一位置把输入监听开关拷进新运行时（同一条镜面纪律）。
         self.sync_input_monitor_controls(&runtime);
-        // ⭐ T-FIX-2005449：同一位置把输入监听交接面装进新运行时（旧一代的交接件
-        // 与已装接收端先取回、再重投，见 `carry_input_monitor_handover`）。
-        // ⚠ 必须在 `runtime` 被装机（第 4 步）之前调 —— 装机之后宿主再也拿不到 `&mut`。
-        // （借用纪律：`carry` 要 `&mut self.runtime` 读旧运行时，而 `runtime` 是
-        // 局部的 `FreshRuntime` 产物 ⇒ 两者不冲突；但 `carry` 之后 `runtime` 才被
-        // move 进 `self.runtime`，顺序不能反。）
         self.carry_input_monitor_handover(&mut runtime);
         self.restore_band_solo(&mut runtime);
 
-        // 第 4 步：装机（旧的一代在这里整体被替换；它持有的快照由 `SnapshotReader`
-        // 的退役队列回收 —— 本线程内不会有积压，因此 `drain` 一次即可）。
-        // ⭐ T-FIX-259：旧一代的盲听分支跟着旧运行时一起走（新运行时手里没有分支，
-        // 需要时由下一次 [`Self::toggle_audition`] 重新 attach）。
         self.audition_branch = None;
         self.slot = Some(slot);
         self.runtime = Some(runtime);
         self.retire = Some(retire);
-        // ⭐ T-FIX-2007163 返工：换代重置退役排空 bookkeeping（新一代的引擎统计从 0
-        // 起，排空前驱与宿主累计不得跨代沿用；尾巴的 `drain_retired()` 排的是新
-        // 队列，本来就是 0，重置放它前面才干净）。
         self.last_retire_drain_quanta = None;
         self.retire_drained_observed = 0;
         self.events = Some(events);
         self.transport_mirror = Some(mirror);
         self.stats_mirror = Some(stats_mirror);
-        // L-01：换代后旧的待确认槽属于上一代镜面，必须清掉（⛔ 不让旧 Play/Stop 的
-        // 乐观态跨代回弹到新引擎上）。
         self.pending_expectation = None;
         self.generation = generation;
         self.clap_live = clap_live;
@@ -2550,26 +1600,12 @@ impl EngineHost {
         self.vst3_notice_seen = crate::vst3_live::Vst3LiveStatus::Healthy;
         self.snapshot_revision = revision;
         self.last_project = Some(project.clone());
-        // 新运行时 ⇒ 新 `ParamTable`（默认值）⇒ 去重缓存清掉，下一跳全量重发。
         self.automation_last_values.clear();
-        // 新运行时 ⇒ 墙钟泵送的锚点与余帧一起清掉（旧一代的时间线不带到新一代）。
         self.wall_clock_pump_last = None;
         self.wall_clock_pump_debt_frames = 0.0;
-        // 新快照**就是** `project` 的投影 ⇒ "已经反映的标记"未知，由调用方用
-        // [`EngineHost::mark_applied`] 记下（生产路径与判据都这么做）；在此之前
-        // [`EngineHost::should_publish`] 恒为 `true`（宁多发一次，不漏发）。
         self.last_mark = None;
         self.drain_retired();
 
-        // ⚠ 第 5 步**刻意不做**：`reload` 不碰走带状态。
-        //
-        // 为什么不在这里顺手发一条 `Stop`（本线第一版就是这么做的，被既有判据打红）：
-        // `ui/reload_engine` 的契约是"推 `engine_quanta` 个量子"，而让命令在量子边界
-        // 生效必须**再推一个量子**（命令是在 `render_block` 第 1 步出队的）——
-        // 那会让报告里的 `quanta` 比调用方要的多 1（实测红在
-        // `crates/yeban-app/tests/live_ui_mcp.rs` 的 `admin_reload_engine_...`）。
-        // 因此"加载即停住"是**控制面的显式动作**：GUI 路径在 `reload` 之后调
-        // [`EngineHost::stop`]，读回引擎读数再注入界面（见 `src/main.rs`）。
         let transport = self.transport();
 
         let rebuild = EngineRebuild {
@@ -2590,39 +1626,7 @@ impl EngineHost {
         Ok(rebuild)
     }
 
-    // -----------------------------------------------------------------------
-    // 设备腿：把这一代引擎交给真实声卡（真实时钟驱动音频线程）
-    // -----------------------------------------------------------------------
-
     /// **把这一代引擎交给真实声卡**（`yeban_engine::device`；`ROAD-M2-001` 的接线那一半）。
-    ///
-    /// 顺序是契约 —— 每一步失败都留下一个**仍然可用**的产品：
-    ///
-    /// 1. **先造一套新端点**（[`fresh_runtime`]）：手里那一代（可能是控制驱动，也可能是
-    ///    已经在跑的设备腿）**一位不动**；
-    /// 2. **把新运行时带到当前走带位置**：往**新**事件通道发 `Stop` + `SeekTicks(位置)`，
-    ///    再在新运行时上推**一个**量子让命令在块边界生效。少了这一步，新运行时是
-    ///    "自由跑在 tick 0"的默认值 ⇒ 开设备会把播放位置重置成 0 —— 那等于**另造一条
-    ///    未初始化的音频路径**，本票不许有。交接时在播放的话再补一条 `Play`：
-    ///    它由**设备回调**在下一个块边界生效，因此**不丢帧**；
-    /// 3. `device::open_output(&config, 新运行时)`：失败 ⇒ 丢掉新端点、返回
-    ///    [`EngineHostError::Device`]，手里那一代继续按**控制驱动**形态工作；
-    /// 4. `handle.play()`：失败 ⇒ 流被 `Drop`（停流），**仍然**不动手里那一代；
-    /// 5. 只有 1–4 全成功才装机：换掉 `events` / `transport_mirror` / `retire` /
-    ///    `collector`，`runtime` 置 `None`（它已经 **move 进** cpal 的回调闭包，必须在
-    ///    音频线程上活着），`device = Some(handle)`。
-    ///
-    /// 返回 `(读数, 电平消费端)`：消费端**必须**被 UI 线程采纳（与
-    /// [`EngineRebuild::collector`] 同一条纪律），否则设备腿发布的电平没有人抽。
-    ///
-    /// ⚠ 已经有一个活跃设备腿时调用它：旧腿在**装机那一步**才停（`close_device`）。
-    /// ⚠ 之后 [`EngineHost::engine_stats`] 返回 `None`（运行时在音频线程上，见模块文档）。
-    ///
-    /// # Errors
-    ///
-    /// - [`EngineHostError::NoEngine`]：还没有一代引擎（没有快照槽可挂）；
-    /// - [`EngineHostError::Device`]：设备不存在 / 采样率不支持 / 格式不是 `f32` /
-    ///   要求独占模式 / 后端错误 —— **全部是返回值，绝不 panic**（`device.rs` 硬要求 #1）。
     pub fn open_device(
         &mut self,
         config: EngineConfig,
@@ -2631,21 +1635,11 @@ impl EngineHost {
     }
 
     /// ⭐ **按名开设备腿**（T-FIX-71）：与 [`Self::open_device`] 的唯一差别是
-    /// 选设备那一步 —— `device_name` 是用户在「设置 → 音频」里选定的输出
-    /// 设备显示名，经 [`yeban_engine::device::open_output_boxed_named`]
-    /// 精确命中；不在场 ⇒ [`EngineHostError::Device`] 里的
-    /// `NamedOutputDeviceUnavailable`（点名，⛔ 不静默回退默认设备）。
-    /// `None` = 系统默认设备（与 [`Self::open_device`] 逐字同行为）。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Self::open_device`]，另加指定设备不在场的点名错误。
     pub fn open_device_on(
         &mut self,
         config: EngineConfig,
         device_name: Option<&str>,
     ) -> Result<(DeviceOpening, MeterCollector), EngineHostError> {
-        // 1) 新端点（旧的一代一位不动；为候选 runtime 建独立 SnapshotSlot，避免与 live slot 冲突）。
         let current_snapshot = some_or_return!(
             self.slot.as_ref().map(|slot| slot.current()),
             Err(EngineHostError::NoEngine)
@@ -2662,10 +1656,8 @@ impl EngineHost {
             stats_mirror,
             collector,
         } = fresh_runtime(&new_slot);
-        // T-FIX-2003135：CC 表随新一代运行时一起交接（在 move 进设备回调之前）。
         runtime.restore_control_change_state(self.control_change);
 
-        // 2) 交接走带状态（只在**新**运行时上推量子）。
         let mut scratch = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * usize::from(channels)];
         let carryover = [
             EngineEvent::Transport {
@@ -2687,37 +1679,22 @@ impl EngineHost {
             debug_assert_eq!(written, 1, "交接的 Play 必须被通道接受");
         }
 
-        // ⭐ T-FIX-190：交给设备回调之前把监听开关拷进新运行时（之后宿主再也
-        // 拿不到 `&mut EngineRuntime`，开关只能走这份 `Arc`）。
         self.sync_monitor_controls(&runtime);
-        // ⭐ T-FIX-2005372：同一位置把输入监听开关拷进新运行时（同一条镜面纪律）。
         self.sync_input_monitor_controls(&runtime);
-        // ⭐ T-FIX-2005449：同一位置把输入监听交接面装进新运行时（旧一代的交接件
-        // 与已装接收端先取回、再重投，见 `carry_input_monitor_handover`）。
-        // ⚠ 必须在 `runtime` 被 move 进设备回调（第 3 步）之前调。
-        // （`open_device_on` 里旧运行时仍在 `self.runtime` —— `self.runtime = None`
-        // 是第 5 步才做的事；设备腿换代时第 1 步取不到旧运行时，见函数文档。）
         self.carry_input_monitor_handover(&mut runtime);
         self.restore_band_solo(&mut runtime);
 
-        // ⭐ 逐格片段激发：设备腿的第二次 attach 只能发生在这里（运行时马上
-        // move 进回调，之后没有 `&mut` 可 attach）。分支槽先放当前快照，
-        // 第一次点格子时宿主再 publish 只含目标片段的那一份。
         let (clip_branch, clip_retire) = audition::branch_from_snapshots(
             std::sync::Arc::clone(&clip_main_snapshot),
             clip_main_snapshot,
         );
         runtime.attach_audition_branch(&clip_branch.proposal_slot, clip_retire);
 
-        // 3) 开设备（失败 ⇒ 手里那一代一位不动）：把已装箱的运行时直接移入回调，
-        // 避免在调用栈上按值搬运整份 EngineRuntime。
-        // ⭐ T-FIX-71：选设备的名字在这一步进引擎（`None` = 默认设备，现行为）。
         let handle =
             match yeban_engine::device::open_output_boxed_named(&config, runtime, device_name) {
                 Ok(handle) => handle,
                 Err(error) => return Err(EngineHostError::Device(error)),
             };
-        // 4) 启流（失败 ⇒ 流被 Drop、手里那一代一位不动）。
         if let Err(error) = handle.play() {
             return Err(EngineHostError::Device(error));
         }
@@ -2725,32 +1702,21 @@ impl EngineHost {
         let device_name = handle.device_name().to_owned();
         let negotiation_trace = handle.negotiation_trace().to_vec();
 
-        // 5) 装机（只有到这里，旧的一代才被替换）。
         self.close_device();
-        // ⭐ T-FIX-259：运行时已 move 进回调线程，旧的分支句柄已失效；
-        // 逐格激发分支是刚刚 attach 的那一根，句柄要留给设备腿 publish 用。
         self.audition_branch = Some(clip_branch);
         self.runtime = None;
         self.slot = Some(new_slot);
         self.events = Some(events);
         self.transport_mirror = Some(mirror);
-        // L-01：新设备腿 = 新镜面；旧待确认槽不得跨代。
         self.pending_expectation = None;
-        // ⭐ **stage 25**：运行时已经 move 进回调 ⇒ 统计只剩这份镜像可读。
         self.stats_mirror = Some(stats_mirror);
         self.retire = Some(retire);
-        // ⭐ T-FIX-2007163 返工：换代重置退役排空 bookkeeping（与 `reload` 同一条
-        // 口径：新一代的引擎统计从 0 起，前驱与宿主累计不得跨代沿用）。
         self.last_retire_drain_quanta = None;
         self.retire_drained_observed = 0;
         let endpoint_probe = handle.endpoint_probe();
         self.device = Some(handle);
-        // 端点枚举移出 UI：专用线程立即在后台轮询，`device_health` 只读槽。
         self.device_health = Some(DeviceHealthWatch::start(endpoint_probe));
-        // 新运行时 ⇒ 新 `ParamTable`（默认值）⇒ 去重缓存清掉，下一跳全量重发。
         self.automation_last_values.clear();
-        // 设备腿接管了时钟 ⇒ 墙钟泵送的锚点与余帧清掉（本函数之后 `runtime` 是
-        // `None`，泵送门本来就会关；这里是换设备时的干净收尾）。
         self.wall_clock_pump_last = None;
         self.wall_clock_pump_debt_frames = 0.0;
         Ok((
@@ -2771,91 +1737,31 @@ impl EngineHost {
         ))
     }
 
-    // -----------------------------------------------------------------------
-    // 编辑 ⇒ 发声（增量发布 + 退役回收心跳）
-    // -----------------------------------------------------------------------
-
     /// **增量发布**：把 `project` 投影成一份新快照，经 `SnapshotSlot::publish_arc`
-    /// 原子换掉当前快照。
-    ///
-    /// ⭐ **P0-7（异步装载）**：SFZ 摊平与音频解码**不在本函数里同步做** —— 缓存未命中
-    /// 的项交给 [`crate::arm_worker`] 的后台线程，本跳返回
-    /// [`PublishOutcome::Deferred`]（当前快照一位不动、`last_mark` 不推进 ⇒ 调用方的
-    /// 60 Hz 心跳下一跳自动重试，解码就绪后那一跳完成发布）。解码失败在就绪的那一跳
-    /// 以**既有**的 `Err` 形态响亮返回（SFZ ⇒ [`EngineHostError::Sfz`]；音频 ⇒ 进
-    /// [`AudioClipReport::skipped`]），⛔ 不静默吞掉。`reload` 是显式重建动作，
-    /// 不走这条心跳路径，仍同步装载（见 `reload` 的文档）。
-    ///
-    /// 这是"编辑 ⇒ 发声"链路的发布点。它与 [`EngineHost::reload`] 的分工是刻意的：
-    ///
-    /// | | `reload` | `publish_project` |
-    /// | :--- | :--- | :--- |
-    /// | 槽 / 队列 / `EngineRuntime` | **全部重建** | 一位不动 |
-    /// | 推进量子 | 推 `quanta` 个 | 不推 |
-    /// | `quanta` / `meter_*` 契约 | 由它定义（`ui/reload_engine` 的判据钉住） | **不影响** |
-    /// | 走带状态 | 不动（见 `reload` 第 5 步） | 不动 |
-    ///
-    /// 音频线程在**下一个块边界**（`SnapshotReader::begin_block`）就会看到新快照；
-    /// 本函数自己跑在**控制线程**上（写者路径允许 `Mutex`，见 `snapshot.rs` 的
-    /// `publish_arc` 文档），因此不触碰实时红线 [ARCH-RT-001 / MUST-GATE-001]。
-    ///
-    /// 旧快照进入写者侧待回收清单 ⇒ 调用方**必须**紧接着跑 [`EngineHost::heartbeat`]
-    /// （60Hz），否则清单只涨不回收。
-    ///
-    /// # Errors
-    ///
-    /// [`EngineHostError::NoEngine`]（还没 `reload` 过）、
-    /// [`EngineHostError::Snapshot`]（投影失败 ⇒ **当前快照一位不动**）或
-    /// [`EngineHostError::Sfz`]（路径解析失败 —— 与同步路径同形态、同步发生；
-    /// 或一份已记录的后台解码失败 —— 在它就绪的那一跳返回）。
     pub fn publish_project(
         &mut self,
         project: &YebanProjectV1,
         mark: EditMark,
     ) -> Result<PublishOutcome, EngineHostError> {
-        // ⚠ 先把槽的 `Arc` 拷出来（而不是借 `self.slot`）：本函数下面要 `&mut self`
-        //    走 SFZ 缓存 ⇒ 不能同时持有对 `self` 的不可变借用。
         let slot = some_or_return!(
             self.slot.as_ref().map(std::sync::Arc::clone),
             Err(EngineHostError::NoEngine)
         );
-        // ⭐ P0-7 第 0 步：回收后台装载结果（摊平表入缓存、解码失败入记录、
-        //    音频结果入暂存表）—— 必须在预检之前，预检看的才是最新状态。
         self.drain_arm_outcomes();
         let revision = self.snapshot_revision.saturating_add(1);
         let snapshot = EngineSnapshot::from_project(project, revision)?;
-        // ⭐ P0-7 预检：有缓存未命中的解码还没就绪 ⇒ 本跳**延后**（快照不发布、
-        //    `last_mark` 不推进 ⇒ 下一跳心跳自动重试）；预检命中的已记录解码
-        //    失败在此以 `EngineHostError::Sfz` 响亮返回（与同步路径同形态）。
         if self.arm_precheck(&snapshot, project)? {
             return Ok(PublishOutcome::Deferred);
         }
-        // ⭐ ⭐ 任务单 `#80` 的**第二个**接线点：与 `reload` 走**同一个**注入函数
-        //    （缓存 ＋ `#79` 的 `arm_pending_sfz`），因此"编辑 ⇒ 发声"这条生产路径
-        //    （GUI 16 ms 一跳）只在**首次**读盘。失败 ⇒ 槽里当前快照一位不动。
-        //    ⭐ P0-7 起：走到这里时全部待摊平项必已命中缓存（预检保证），
-        //    本函数在发布路径上**不再同步解码**。
         let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
-        // ⭐ ⭐ 任务单 `#136` 的**第二个**接线点：与 `reload` 走**同一个**
-        //    `arm_audio_clips_into_snapshot` ⇒ 编辑（加音符 / 再录一次）发布的新快照
-        //    **仍然带 PCM**（PCM 不在工程模型里 ⇒ 每个修订都要重注入）。缓存保证同一素材
-        //    只解码一次（`audio_cache_readings().decodes` 是判据读数）。
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
-        // ⭐ T-FIX-2005304：增量发布复用已激活的 CLAP 实例；首次装载失败则响亮返回。
         let (snapshot, clap_live) =
             crate::clap_live::arm_first_clap_effect(project, snapshot, self.clap_live.as_ref())
                 .map_err(EngineHostError::ExternalPlugin)?;
-        // ⭐ T-FIX-2012319：发布路径复用已激活的 VST3 子进程；首次启动失败响亮返回。
         let (snapshot, vst3_live) =
             crate::vst3_live::arm_first_vst3_effect(project, snapshot, self.vst3_live.as_ref())
                 .map_err(EngineHostError::ExternalPlugin)?;
-        // ⭐ ⭐ T-FIX-2005088（冻结 S2）的**第二个**接线点：与 `reload` 走**同一个**
-        //    `arm_frozen_tracks_into_snapshot` ⇒ 冻结 / 解冻 / 撤销 / 重做发布的新快照
-        //    **仍然带烘焙**（PCM 不在工程模型里 ⇒ 每个修订都要重注入；缓存保证同一份
-        //    工程字节只渲染一次）。失败 ⇒ 该轨无烘焙、实时回退 live 源（响亮报告）。
         let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
-        // 复用槽自己的写者路径（`publish` 就是本函数的包装）；直接共享同一份 `Arc<EngineSnapshot>`，
-        // 避免仅在无头测试 `runtime.is_some()` 时才用的 `SfzPlan` 克隆与两份 `Vec` 分配。
         let published = std::sync::Arc::new(snapshot);
         slot.publish_arc(std::sync::Arc::clone(&published));
         if let Some(runtime) = self.runtime.as_deref_mut() {
@@ -2876,19 +1782,6 @@ impl EngineHost {
     }
 
     /// ⭐ T-FIX-748：**瞬态节拍器计划覆盖**（只为预备拍发声）。
-    ///
-    /// 把当前快照原样克隆、只把 `metronome` 一格换成给定的计划（`None` ⇒ 回到
-    /// 文档值：关），并把修订号 +1（实时侧武装段以修订号为门，不换号就看不到这次
-    /// 改动），经 `SnapshotSlot::publish_arc` 发布。⛔ 不碰文档、不写
-    /// `UndoPort`、不改 `last_mark`（不是一次编辑）、不重算 SFZ/音频武装
-    /// （克隆的那份已经带着）。
-    ///
-    /// 调用方（`host::RecordControl` 的预备拍会话）在预备拍开始时发 `Some(plan)`、
-    /// 结束时发 `None` 恢复。失败（没引擎）⇒ 当前快照一位不动，调用方响亮处理。
-    ///
-    /// # Errors
-    ///
-    /// - [`EngineHostError::NoEngine`]：还没有一代引擎（没有快照槽可挂）。
     pub fn publish_metronome_override(
         &mut self,
         plan: Option<MetronomePlan>,
@@ -2898,9 +1791,6 @@ impl EngineHost {
             Err(EngineHostError::NoEngine)
         );
         let current = some_or_return!(self.current_snapshot(), Err(EngineHostError::NoEngine));
-        // ⭐ 修订号必须一起换：实时侧的武装段以快照 `revision` 为门（`armed_revision
-        // != Some(revision)` 才重武装）⇒ 只换计划不换修订号，读者切了快照也整段跳过
-        // （T-FIX-748 实测）。修订号的唯一来源仍是宿主的 `snapshot_revision` 计数器。
         let revision = self.snapshot_revision.saturating_add(1);
         let snapshot = (*current)
             .clone()
@@ -2912,10 +1802,6 @@ impl EngineHost {
     }
 
     /// ⭐ **回收后台装载结果**（P0-7）：摊平表 ⇒ 入 [`SfzPlanCache`]；SFZ 解码
-    /// 失败 ⇒ 入失败记录；音频结果 ⇒ 入暂存表（注入时再入解码缓存）。
-    ///
-    /// 只在 `publish_project` 开头调（控制线程、非阻塞）：worker 还在解码的
-    /// 工作留在在飞集合里，预检据此判延后。
     fn drain_arm_outcomes(&mut self) {
         for outcome in self.arm_worker.drain() {
             match outcome {
@@ -2925,8 +1811,6 @@ impl EngineHost {
                     hz_bits,
                     result,
                 } => {
-                    // ⭐ L-03：代际已前进的旧请求（`Cancelled`）⛔ 不是失败 —— 它已被
-                    //    更新的请求取代，新请求会送来真正的摊平表；不记入失败记录。
                     if matches!(&result, Err(SfzLoadError::Cancelled(_))) {
                         continue;
                     }
@@ -2956,30 +1840,12 @@ impl EngineHost {
     }
 
     /// ⭐ **发布预检**（P0-7）：这一跳要用的解码是否全部就绪。
-    ///
-    /// 返回 `true` = 有至少一项解码未就绪（已派发或在飞）⇒ 本跳延后。
-    /// 逐项口径：
-    ///
-    /// * **SFZ**：待摊平项逐项算缓存键（路径解析与同步 arm **同一个**函数；
-    ///   解析失败、或文件根本不存在 ⇒ 在此同步以 `Sfz` 错误返回，与改动前
-    ///   同形态同文本）；缓存命中 ⇒ 过；有失败记录 ⇒ 以记录的错误响亮返回；
-    ///   否则派发后台解码（或已在飞）⇒ 延后。
-    /// * **音频**：缓存能服务（命中/已拒绝）⇒ 过；后台结果已在暂存表 ⇒ 过
-    ///   （注入时吸收）；否则**在控制线程取字节**（资产来源不是 `Send`）后
-    ///   派发后台解码 ⇒ 延后；拿不到字节（无来源/池里没有）⇒ **不延后** ——
-    ///   同步注入会把逐字跳过原因记进报告（与改动前同语义，⛔ 不许为了等一份
-    ///   永远不会来的字节把发布挂死）。
-    ///
-    /// # Errors
-    ///
-    /// SFZ 路径解析失败或已记录的后台解码失败 ⇒ [`EngineHostError::Sfz`]。
     fn arm_precheck(
         &mut self,
         snapshot: &EngineSnapshot,
         project: &YebanProjectV1,
     ) -> Result<bool, EngineHostError> {
         let mut blocked = false;
-        // ---- SFZ 半边 ----
         let engine_hz = snapshot.sample_rate() as f32;
         let hz_bits = engine_hz.to_bits();
         let project_dir = self.project_dir.clone();
@@ -2987,8 +1853,6 @@ impl EngineHost {
             Some(dir) => crate::sfz_load::SfzRoots::under_project(dir),
             None => crate::sfz_load::SfzRoots::none(),
         };
-        // 先把全部待摊平项的键算齐（解析失败在此返回），再裁失败记录：
-        // 只保留"此刻仍在待摊平集合里"的记录（绑定改了 ⇒ 旧失败不再相关）。
         let mut items: Vec<(EntityId, String, std::path::PathBuf, Option<i32>)> = Vec::new();
         for (track, entry) in snapshot.sfz_pending() {
             let track_name = project.track(track).ok().map(|t| t.name.as_str());
@@ -3000,10 +1864,6 @@ impl EngineHost {
                         track_name,
                     )
                 })?;
-            // ⭐ 文件根本不存在 ⇒ 在此同步响亮失败（一次 `metadata` 统计）：
-            //    路径写错是最常见的失败，同步路径的旧口径就是当场以同一文本
-            //    报错（`sfz_realtime_cache` 判据六钉住），⛔ 不为它等一轮后台
-            //    解码再报。存在但内容非法的文件仍走后台解码＋失败记录。
             match std::fs::metadata(&resolved) {
                 Ok(meta) if meta.is_file() => {}
                 Ok(_) => {
@@ -3052,7 +1912,6 @@ impl EngineHost {
                 hz_bits,
             };
             if !self.arm_worker.in_flight(&job_key) {
-                // ⭐ L-03：派发即取新代际（计数器 +1 ⇒ 该轨旧请求被取消）。
                 let generation = self.arm_worker.next_sfz_generation(track);
                 self.arm_worker.dispatch(ArmJob::Sfz {
                     track,
@@ -3066,7 +1925,6 @@ impl EngineHost {
             }
             blocked = true;
         }
-        // ---- 音频半边 ----
         let target_rate = snapshot.sample_rate();
         let live: BTreeSet<AssetHash> = project
             .clip_pool
@@ -3076,7 +1934,6 @@ impl EngineHost {
                 _ => None,
             })
             .collect();
-        // 暂存表只留"仍被引用且目标率未变"的结果（⛔ 只涨不落不许）。
         self.audio_arm_outcomes
             .retain(|(hash, rate), _| live.contains(hash) && *rate == target_rate);
         for asset in &live {
@@ -3097,8 +1954,6 @@ impl EngineHost {
                 blocked = true;
                 continue;
             }
-            // 字节只能在控制线程取（来源不是 `Send`）；拿不到 ⇒ 不延后，
-            // 同步注入会记逐字跳过原因（见本函数文档）。
             let bytes = self
                 .audio_asset_source
                 .as_ref()
@@ -3116,18 +1971,12 @@ impl EngineHost {
     }
 
     /// ⭐ **SFZ 摊平缓存的读数**（任务单 `#80` 的缓存判据；单位见 [`SfzCacheReadings`]）。
-    ///
-    /// 它与 `yeban_app::sfz_load::read_probe` 的读盘计数是**两个互补的观测量**：
-    /// 前者是"缓存自己怎么看"（命中/未命中/回收），后者是"磁盘真的被碰了几次"。
-    /// ⛔ 两者都不进实时线程。
     #[must_use]
     pub fn sfz_cache_readings(&self) -> SfzCacheReadings {
         self.sfz_cache.readings()
     }
 
     /// 这一跳要不要发布：`true` = 标记与"当前快照已经反映的"不同。
-    ///
-    /// `reload` 之后到第一次 `publish_project` / [`EngineHost::mark_applied`] 之前恒为 `true`。
     #[must_use]
     pub fn should_publish(&self, mark: EditMark) -> bool {
         self.last_mark != Some(mark)
@@ -3139,65 +1988,21 @@ impl EngineHost {
     }
 
     /// **心跳**（控制线程 / 主线程，60Hz）：释放写者侧待回收清单，并排空退役队列。
-    ///
-    /// 两条回收路径都必须在这里有着落，否则"队列空了"可能只是"写者侧清单在涨"
-    /// （`snapshot.rs` 的 `pruned` 文档原话）：
-    ///
-    /// 1. `SnapshotSlot::prune()` —— 释放"被 `ptr` 淘汰、且读者已确认不再引用"的写者侧强引用；
-    /// 2. `RetireQueue::drain(RETIRE_CAPACITY)` —— 出队并 **Drop** 读者持有的旧快照。
-    ///
-    /// 两者都在**非实时线程**上做真正的 `dealloc`：音频线程只 `push`，从不 `drop`
-    /// [ARCH-RT-002 / MUST-GATE-012]。没有引擎时返回全 0（不 panic）。
-    /// ⭐ **判据用**：当前这一代的 `EngineRuntime` 可变借用（⭐ 只给判据，⛔ 不给产品）。
-    ///
-    /// ⚠ **为什么必须有它**：`[ARCH-RT-005]` 的试听准入（`attach_audition_branch` /
-    /// `begin_audition`）住在 `EngineRuntime` 上，而宿主⛔ 不公开它的 runtime
-    /// （那是"换引擎只有一条路"的纪律）。判据要证"**产品的那一个** runtime 上真的能准入"
-    /// ⇒ 需要一个**显式标注为判据用**的借用点；⛔ 产品代码不得借它绕过本宿主的 API。
-    ///
-    /// ⚠ 没装引擎（`reload` 之前 / 失败之后）⇒ `None`（⛔ 不 panic）。
     pub fn runtime_for_criteria(&mut self) -> Option<&mut yeban_engine::rt::EngineRuntime> {
         self.runtime.as_deref_mut()
     }
 
     /// ⭐ **A/B 盲听开关**（T-FIX-259，`[ARCH-RT-005]` 的宿主产品口）：
-    /// 在跑 ⇒ 结束回主线；不在跑 ⇒ 用 `main`（活跃工程）与 `proposal`（提案分支的
-    /// 干跑形态）开始盲听。
-    ///
-    /// ## 为什么宿主要开口子（而不是借用 `runtime_for_criteria`）
-    ///
-    /// [`Self::runtime_for_criteria`] 只给判据；`[ARCH-RT-005]` 的**产品**路径
-    /// （按键臂的回调）也要动引擎的盲听状态 ⇒ 宿主在这里提供**唯一**的产品口，
-    /// 沿用"换引擎只有一条路"的纪律：attach / begin / end 全部经本方法落到
-    /// [`crate::audition`] 与 `EngineRuntime`，⛔ 不给调用方 `&mut EngineRuntime`。
-    ///
-    /// ## 口径（与按键臂文档一字对应）
-    ///
-    /// * `Started`：准入成功，盲听进行中（渲染侧走引擎的等功率瞬切与预滚计划）；
-    /// * `Stopped`：原本在跑，这次按键 = 结束回主线（幂等）；
-    /// * `Refused(mismatch)`：拓扑比对拒绝（逐值短名见 [`AuditionMismatch::as_str`]）；
-    /// * `ProjectionError(reason)`：两份工程投影失败（人话原因原样透出）；
-    /// * `Unavailable`：设备腿接管中（`open_device` 之后 `&mut EngineRuntime`
-    ///   已 move 进回调线程）或还没有引擎 —— 盲听如实不可用，⛔ 不假装开始过。
-    ///
-    /// ## 分支的生命周期
-    ///
-    /// `attach` **每代至多一次**（契约"只在音频线程启动前"）：第一次开始时
-    /// `project_branch` + `attach` 并把句柄留在 [`EngineHost::audition_branch`]；
-    /// 之后"结束再开始"复用同一分支，**换提案**才 `SnapshotSlot::publish` +
-    /// 换快照句柄。`reload` / `open_device` 换代时句柄随旧运行时清空。
     pub fn toggle_audition(
         &mut self,
         main: &YebanProjectV1,
         proposal: &YebanProjectV1,
     ) -> AuditionOutcome {
         let runtime = some_or_return!(self.runtime.as_deref_mut(), AuditionOutcome::Unavailable);
-        // 在跑 ⇒ 这次按键 = 结束回主线（引擎 `end_audition` 幂等；分支保留供复用）。
         if audition::is_running(runtime) {
             audition::stop(runtime);
             return AuditionOutcome::Stopped;
         }
-        // 不在跑：分支没挂过就 attach（每代一次）；换提案才 publish 新快照。
         if self.audition_branch.is_none() {
             let (branch, retire) = match audition::project_branch(main, proposal) {
                 Ok(pair) => pair,
@@ -3206,7 +2011,6 @@ impl EngineHost {
             runtime.attach_audition_branch(&branch.proposal_slot, retire);
             self.audition_branch = Some(branch);
         } else if let Some(branch) = self.audition_branch.as_mut() {
-            // 换提案：槽内容与句柄一起换（渲染侧读槽，比对读句柄，两者必须同源）。
             let proposal_snapshot = match EngineSnapshot::from_project(proposal, 2) {
                 Ok(snapshot) => std::sync::Arc::new(snapshot),
                 Err(error) => {
@@ -3216,7 +2020,6 @@ impl EngineHost {
             branch.proposal_slot.publish((*proposal_snapshot).clone());
             branch.proposal_snapshot = proposal_snapshot;
         }
-        // 准入判定：拓扑不一致就响亮拒绝（引擎侧 end_audition 已把半个分支清干净）。
         let branch = self.audition_branch.as_ref().expect("上一步刚建/复用");
         let main_targets = audition::automation_targets_for(main);
         let proposal_targets = audition::automation_targets_for(proposal);
@@ -3236,10 +2039,6 @@ impl EngineHost {
     }
 
     /// ⭐ **T-FIX-2005315**：写下循环计划（幂等；值没变就是一次比较）。
-    ///
-    /// 唯一写者是生产心跳与无头执行面（都从界面 `cycle-*` 现读）。换工程 / 换代
-    /// **不清空**：循环区间是会话态，与 `T-FIX-2003154` 的录音中跳过同一口径——
-    /// 清空会让"刚设好的循环在保存/打开后悄悄失效"。
     pub fn set_loop_plan(&mut self, plan: LoopPlan) {
         if plan != self.loop_plan {
             self.loop_plan = plan;
@@ -3258,15 +2057,6 @@ impl EngineHost {
     }
 
     /// ⭐ **T-FIX-2005315：越界即回卷**。在每次心跳里跑（设备腿与控制驱动档共用）。
-    ///
-    /// 判据全部取**引擎时钟** `TransportReading::position_ticks`（⛔ 墙钟、⛔ 界面属性）：
-    /// 播放中、计划有效、位置 >= `end_tick` ⇒ 按
-    /// `start + (position - end) % (end - start)` 精确卷到区间内（保留越界的那一点
-    /// 相位，不是粗暴回 `start`），走的是既有 `SeekTicks` 命令 —— 因此实时侧照旧
-    /// 经 `TransportEffect::Seeked` 对齐`synth`，音画不脱节。
-    ///
-    /// 停住时**不卷**（停止是暂停语义，位置保留，见 `TransportCommand::Stop`）；
-    /// 计划失效（关开关 / 区间非法）时只清去重门、⛔ 不卷。
     fn enforce_loop(&mut self) {
         if !self.loop_plan.is_active() {
             self.loop_wrap_from = None;
@@ -3288,14 +2078,8 @@ impl EngineHost {
     }
 
     /// 心跳：把**写者侧**要做的事做完（电平读数 ＋ 快照退役回收 ＋ 循环回卷判定）。
-    ///
-    /// ⚠ **只在 UI / 主线程上调用**（它读通道、回收快照，都允许分配）。
     pub fn heartbeat(&mut self) -> HeartbeatReadings {
-        // ⭐ `T-FIX-240`：设备腿没有 `pump`（推进归真实时钟），pending 的走带尾巴
-        // 只能在这里补写 —— 只写环，⛔ 不推量子。
         self.flush_pending_transport();
-        // ⭐ `T-FIX-2005315`：回卷判定放在补写之后、本跳其余读数之前 ——
-        // 光凭"越界了"就回卷，卷的命令走同一条 `flush_pending_transport` 通道。
         self.enforce_loop();
         let slot = some_or_return!(
             self.slot.as_ref(),
@@ -3317,9 +2101,6 @@ impl EngineHost {
             .retire
             .as_mut()
             .map_or(0, |queue| queue.drain(RETIRE_CAPACITY));
-        // ⭐ T-FIX-2005449：监听退役队列也在同一跳排空（旧接收端在控制线程上释放）；
-        // 抽头里暂存的接收端也在这里重试一次（没在录音 ⇒ `next_block` 不跑，
-        // 光靠它重试不到；`retry_pending` 空时是快路径空操作）。
         let monitor_retired = self
             .input_monitor_retire_queue
             .as_mut()
@@ -3328,14 +2109,9 @@ impl EngineHost {
             tap.retry_pending();
         }
         let retire_pending = self.retire.as_ref().map_or(0, RetireQueue::pending);
-        // ⭐ 借用顺序：`slot` 借的是 `self.slot`，而下面的两步要 `&mut self` ——
-        // 先把槽的三个读数取到局部变量里，再做可变借用（否则 E0502）。
         let published = slot.published();
         let pending_len = slot.pending_len();
         let pruned = slot.pruned();
-        // ⭐ T-FIX-2007163 返工：退役排空的三条读数都在心跳内算（见
-        // `retire_drain_readings` 的口径）。没有引擎统计（`engine_stats()` 是
-        // `None`）时三条全是 `None` —— 不编造量子数。
         self.note_retire_drain(retired);
         let (retire_drain_interval_quanta, retire_quanta_since_drain, retire_reconciliation) =
             match self.engine_stats() {
@@ -3357,27 +2133,11 @@ impl EngineHost {
     }
 
     /// 宿主侧排空计数：心跳与 [`Self::drain_retired`] 共用的唯一记账点。
-    ///
-    /// 两条路排的都是同一条 `RetireQueue`，只数其中一条会把另一条的合法排空
-    /// 误判成对账不一致（`pump` / `reload` 尾巴的排空是生产路径的一部分）。
-    /// 饱和加法：累计量只增不减，溢出时钉在 `u64::MAX` 而不是回绕。
     fn note_retire_drain(&mut self, drained: usize) {
         self.retire_drained_observed = self.retire_drained_observed.saturating_add(drained as u64);
     }
 
     /// 心跳内算退役排空的三条读数（T-FIX-2007163 返工；量子 = 音频时钟）。
-    ///
-    /// 口径（简报原文，逐条兑现）：
-    /// * 本跳有非空排空 ⇒ `interval` 是本次量子 − 上次排空量子（首个非空排空
-    ///   无前驱 ⇒ `None`），`since_drain` 是 `Some(0)`，并把本次量子记成新的
-    ///   前驱；对账是 `None`（刚排空不是静止点）。
-    /// * 本跳无排空 ⇒ `interval` 是 `None`；`since_drain` 是当前量子 − 上次
-    ///   排空量子（从未排空 ⇒ `None`），随量子推进；**静止点**（队列为空、且
-    ///   排空后已跨过一个量子，即 `since_drain >= 1`）才给 `Some` 对账 ——
-    ///   跨过一个量子的等待是给设备腿的统计镜像留出追赶时间（镜像每量子发布一次，
-    ///   静止点上它与精确读恒等，见 `EngineStats::retire_pending` 的字段文档）。
-    /// * 对账比较宿主累计排空（[`Self::retire_drained_observed`]）与
-    ///   `EngineStats::retire_drained`、宿主精确余量与镜像余量；只报告，不 panic。
     fn retire_drain_readings(
         &mut self,
         retired: usize,
@@ -3408,9 +2168,6 @@ impl EngineHost {
     }
 
     /// ⭐ T-FIX-2012319：取一次**新**的 VST3 故障状态（同一条只返回一次）。
-    ///
-    /// 音频线程只写原子；本方法在 UI 心跳里读，并把状态转成响亮文案。
-    /// `None` = 健康，或这条故障已经投递过。
     pub fn take_new_vst3_fault(&mut self) -> Option<&'static str> {
         let status = self.vst3_live.as_ref().map_or(
             crate::vst3_live::Vst3LiveStatus::Healthy,
@@ -3430,158 +2187,27 @@ impl EngineHost {
     }
 
     /// **R55：把已开启的 `TrackVolume` 自动化泳道采样成 `SetParam` 并下发**。
-    ///
-    /// 返回**实际写进 SPSC 的条数**。设计口径（裁决 R55 / R61，逐条都有机械依据）：
-    ///
-    /// 1. **采样时点 = 音频时钟**：`self.transport().position_ticks`，也就是
-    ///    [`TransportMirror`] 的读数（RT → UI 的原子 seqlock）⇒ ⛔ 一行墙钟都不用；
-    /// 2. **每一跳（60 Hz）至多一批**：`≤ PARAM_SLOTS` 条装进定长数组、**一次**
-    ///    `publish`。机械理由：渲染量子长度固定（[`DEFAULT_BLOCK_FRAMES`] = 128 帧 @
-    ///    48 kHz ⇒ 375 量子/秒），而采样时点由 `position_ticks` **唯一确定** ⇒
-    ///    同一条泳道在同一跳里只可能有一个值；
-    /// 3. **不绕过平滑**：音频线程照旧走既有的 `yeban_engine::param` 目标表
-    ///    （τ ≈ 5 ms 单极点）⇒ 本函数**不碰**引擎侧任何产线代码；
-    /// 4. **换域**（槽位收的是**线性乘子**，见 `EngineEvent::SetParam` 的契约）：
-    ///    `db_to_gain(自动化 dB) / db_to_gain(静态 dB)` —— 绝对值 ÷ 当前静态值。
-    ///    `static_db` 非有限 ⇒ 静态增益为 0 ⇒ **直接取自动化绝对值**（R61-1）；
-    ///    ⛔ 本函数绝不产出 `NaN`/`inf`（非有限或负的乘子一律**计数丢弃**）；
-    /// 5. **不许静默丢**：`publish` 返回实际写入数，差额计进 `automation_dropped`，
-    ///    并在下一跳自然重发（采样幂等）。读数见 [`Self::automation_counts`]。
-    ///
-    /// **为什么 60 Hz 够**（⚠ 改采样点的人先读这一段）：平滑时间常数 τ = 5 ms
-    /// （`yeban_dsp::smoothing::DEFAULT_TIME_CONSTANT_S`），心跳 16.67 ms = **3.33 τ**
-    /// ⇒ 每个新目标在下一跳之前收敛 `1 − e^(−3.33) ≈ 96.4 %` ⇒ 渲染参数以
-    /// **≈5 ms 滞后 / 16.7 ms 阶梯**跟随曲线。60 Hz 的 Nyquist 是 30 Hz，而 5 ms
-    /// 单极点拐点 ≈ 32 Hz ⇒ **保真上限 ≈ 10–15 Hz**：够推子曲线与渐强，
-    /// **不够**音频速率调制（要更快就得移动采样点，那是另一条裁决）。
-    ///
-    /// 只处理 [`AutomationTarget::TrackVolume`]（音轨与主总线两个槽位）；
-    /// `TrackPan` 由 P4 单独裁决（另票），这里**不**碰。
-    ///
-    /// ⚠ ⭐ **任务单 `#257` 对上面这条登记的修订（⭐ 只针对 `TrackPan` 那一支）**：
-    /// ⭐ 原文**保留**（第 278 条：不删原文、不弱化原判据），但它已与代码**漂移** ——
-    /// [`Self::publish_automation`] 的声相分支（`#250` 勘察点名的 `TrackPan` 采样段）
-    /// **已经把 `TrackPan` 发布进引擎**：逐轨左/右**两条绝对增益**事件，值由同一个
-    /// `centered_pan_gains` 与 `PanLaw::from_model(工程)` 算好（超越函数不进音频线程）。
-    /// ⇒ “这里**不**碰 `TrackPan`”**不再成立**；`TrackVolume` 那一支没有改动。
-    /// ⛔ 离线导出侧的声相自动化是**另一条**执行路径（`#257`，
-    /// `yeban_render::automation::TrackPanAutomation`），两者共用同一条曲线、
-    /// ⛔ 不共用执行。⚠ 母线仍被排除（引擎的声相表不含它）⇒ 原文的“主总线两个槽位”
-    /// 只适用于 `TrackVolume`。
-    ///
-    /// ⚠ ⭐ **T-FIX-537 对上面这条登记的修订（⭐ 只改"母线声相"这一支）**：
-    /// ⭐ “母线仍被排除”**不再成立**：声相分支现在也给母线下发两条**绝对**增益事件
-    /// （槽位 `MASTER_PAN_LEFT/RIGHT_SLOT` = 6/7，实体 = 母线），引擎侧由
-    /// `armed_master_pan_l/r` 平滑后施加在 3a'⁰（与静态主总线声相同一位置，推子之前）。
-    /// 值仍由同一个 `centered_pan_gains` 算 ⇒ 同一 tick 的左右增益与离线
-    /// `TrackPanAutomation` 的 `apply_pan_block` **逐位相同**。`TrackVolume` 那一支
-    /// 没有改动；`unapplied_automation_lanes` 的 `TrackPan` 放行口径也因此从
-    /// "声称已落地"变成了**真的已落地**（母线是最后一块）。
-    ///
-    /// ⚠ ⭐ **任务单 `#260` 对上面两条登记的修订（⭐ 只改"采样结构"，不改值）**：
-    /// ⭐ `#257` 把 `TrackPan` 发布进了引擎，但它被**嵌在** `TrackVolume` 分支的
-    /// `if let` **里面**（音量泳道缺失 ⇒ `continue` 把声相段一起跳过）⇒
-    /// **只有声相泳道、没有音量泳道**的轨（demo 的贝斯轨就是）声相自动化**一条都不下发**。
-    /// 本单把两块改成**并列的两个 `if let`**（见函数体注释 1 / 2）：
-    /// * 声相不再依赖音量泳道，也不依赖"音量这一条有效"（无效音量只丢它自己）；
-    /// * 两条都有泳道的轨：事件**条数、顺序、值**逐位不变（正对照）；
-    /// * 每轨仍是**至多 3 条**（音量 1 ＋ 声相 2）⇒ [`Self::automation_batch_capacity`]
-    ///   的 `PARAM_SLOTS * 3` = **48** 不需要变（48 = 16 条引擎槽位 × 3）；
-    /// * ⛔ **没有第二份采样**：每条泳道仍然只调一次 `automation_value_at`，仍然只有
-    ///   一个 `for track`、一次 `publish`、一份 `automation_project` 缓存；
-    /// * `automation_unapplied`（`#259` 的 gauge）**一位不动**：它数的是"实时不执行"的
-    ///   那几类目标，声相本来就不在其中。
-    ///
-    /// ⚠ ⭐ **任务单 `#261` 对上面三条登记的修订（⭐ 只加"第三块并列采样"）**：
-    /// ⭐ `SendGain` 泳道**不再只在导出里生效** —— 实时引擎有了**逐边发送量槽位**
-    /// （`yeban_engine::param::SEND_GAIN_SLOT = 4`，容量 `SEND_SLOTS = 64`）。
-    /// 本函数为**每一对 (轨, 边)** 下发至多一条事件，地址的 `entity` 是**边身份**
-    /// （⛔ 不是轨身份）⇒ 同一条轨的发送边与直连边各自独立。
-    /// * 换域是**绝对值**（裁决 2）：`db_to_gain(自动化 dB)`，⛔ 不除以静态边增益
-    ///   （与声相两条绝对增益同一条口径；音量那一支的"÷ 静态值"是针对**乘子**语义的）；
-    /// * `read_enabled:false` ⇒ 不发（裁决 4）；
-    /// * 边在实时侧没有落点（不存在 / 侧链 / 源是母线 / 源不是可渲染音轨）⇒ 不发，
-    ///   由 [`unapplied_automation_lanes`] 计数（与声相跳过母线同一条先例）。
-    ///
-    /// 一跳最多下发的自动化事件数：**每条轨 3 条 ＋ 每条可寻址的 `SendGain` 边 1 条
-    /// ＋ 每条轨的 `output_gain_db` 落点 1 条**（⭐ S1 第一片）。
-    ///
-    /// ⛔ 不用 [`PARAM_SLOTS`] 当上限：那个数是**引擎参数表的槽位数**（每条轨一个增益槽位）。
-    /// 声相与发送量走引擎里**另外两条独立通路**（`rt.rs` 的逐轨声相平滑对 ／ 逐边发送量
-    /// 武装表），不占参数表的槽位 ⇒ 批次可以更大。**每跳仍然只有一次 `publish`
-    /// （一条批）**，这条纪律不变。
-    ///
-    /// 容量 = `PARAM_SLOTS × 3 ＋ SEND_SLOTS ＋ PARAM_SLOTS` = **128**：
-    /// 前半是"音量 1 ＋ 声相 2"（每条引擎轨），中半是**引擎发送量表的行数上限**
-    /// （`SendGain` 事件最多只对表里的边有落点），后 `PARAM_SLOTS` 是**通道条落点**
-    /// （一条轨只有一个通道条来源 ⇒ 每轨至多一条）。⚠ 同一台设备上用**多个拼写**
-    /// 各开一条泳道（`output_gain_db` 与 `fader_db` 并存）这类畸形工程会超出上限
-    /// ⇒ 超过的部分逐条计进 `automation_dropped`（⛔ 不静默），与发送量那半条同口径。
     const fn automation_batch_capacity() -> usize {
         PARAM_SLOTS * 3 + SEND_SLOTS + PARAM_SLOTS
     }
 
     /// **把工程里的自动化泳道采样成 `SetParam` 事件并下发**（裁决 R55／R68／P4=(b)）。
-    ///
-    /// * **采样时点** = [`Self::transport`] 的 `position_ticks`（RT→UI 镜面 = **音频时钟**）
-    ///   ⇒ 没有任何墙钟输入，同一个时点给出同一批值（幂等）；
-    /// * **工程缓存**：`Some(project)` 更新缓存，`None` 跳用缓存 —— 生产的 16 ms 定时器
-    ///   只在"标记变了"的那一跳才 `try_project()`（成本契约），⛔ 采样**不得**挂在入参上；
-    /// * 一条轨最多 **3** 条事件：音量 1 条 + 声相 2 条（左/右**绝对**增益，语义是**替换**）；
-    ///   ⭐ **`#261`**：另外每一条**有实时落点**的 `SendGain` 边再加 1 条（见下第三块）；
-    ///   ⭐ **S1 第一片**：再加**至多 1 条** `output_gain_db`（见下第四块，谓词与
-    ///   [`unapplied_automation_lanes`] 共用 ⇒ 没有落点的一条都不发）；
-    /// * ⭐ **`#260`**：音量与声相是**两块并列的采样**（各自独立的 `if let`）⇒
-    ///   只有声相泳道（或只有音量泳道）的轨也各自下发；⛔ 声相**不**因音量泳道缺失 /
-    ///   关闭 / 这一跳没有值 / 值非法而被跳过（修前正是那样，`continue` 跳过了整段）；
-    /// * 声相值由引擎公开的 [`centered_pan_gains`] 与 [`PanLaw::from_model`] 在**控制侧**
-    ///   算好（超越函数⛔ 不进音频线程），并 `max(0.0)` 钳位（硬右的左增益实测是负的）；
-    /// * 返回**实际写入**的事件条数（没写进去的记进 [`Self::automation_counts`] 的第二个数）。
-    ///   ⛔ **不加 `#[must_use]`**：生产调用点（`host.rs` 的 `tick`）刻意忽略返回值，
-    ///   加了会在 `-D warnings` 下把整条腿弄红。
-    /// * ⭐ **`#259`**：每跳还重采一次**实时引擎不执行**的泳道数（本单只点名 `SendGain`，
-    ///   顺带按目标分开数 `DeviceParam` / `Macro`），存进 [`Self::automation_unapplied`]；
-    ///   它**不产生任何事件**、⛔ 不改一个音频字节。
     pub fn publish_automation(&mut self, project: Option<&YebanProjectV1>) -> usize {
-        // **工程缓存（R68 修的那一处）**：生产路径只在"标记变了"的那一跳才 `try_project()`
-        // ⇒ 其余各跳传的是 `None`。若采样直接挂在入参上，自动化就**只在工程改动的那一跳
-        // 生效** —— 那不是"没采集"，是**静默丢失**。因此：`Some(..)` 时更新缓存，
-        // 之后每一跳都用缓存里的那一份采样（克隆仍只发生在本来就克隆的那一跳）。
         if let Some(project) = project {
             self.automation_project = Some(project.clone());
-            // 工程可能改了 ⇒ 上次写进去的值可能已过期，下一批全量重发（去重缓存清掉）。
             self.automation_last_values.clear();
         }
         let Some(project) = self.automation_project.as_ref() else {
-            // 没有工程缓存 ⇒ 没有泳道可数（把读数归零，⛔ 不留下上一份工程的旧值）。
             self.automation_unapplied = UnappliedAutomationLanes::default();
             return 0;
         };
-        // ⭐ `#259`：先数"这一份工程里实时引擎**不执行**的泳道"（gauge，每跳重采）。
-        // 它与下面的采样循环是两个问题：采样循环只发**落地了的**两条目标；
-        // 这里数的是**没有落点**的那几条 —— 数出来才有读数，⛔ 不是静默跳过。
         self.automation_unapplied = unapplied_automation_lanes(project);
         let tick = self.transport().position_ticks;
         let batch_capacity = Self::automation_batch_capacity();
-        // ⚠ `vec!` 而不是定长栈数组：`PARAM_SLOTS` 随声部槽一起从 16 提到 1024
-        // ⇒ 容量 4160 项，栈上放不下（也不该放：本函数跑在 UI 定时器上，
-        // ⛔ 不是音频线程 [MUST-GATE-001]）。分配一次，与批的生命周期同长。
         let mut batch = vec![EngineEvent::Idle; batch_capacity];
         let mut len = 0usize;
         let mut dropped = 0u64;
         for track in project.tracks.values() {
-            // ---- 1. 音量（`TrackVolume`，每条轨**至多 1 条**事件）----
-            //
-            // ⚠ ⭐ **`#260`：这是两个并列的块，不是一个嵌套的块。**
-            // 修前声相段（下一段）写在这个块**里面**（在 `let Some(lane) = … else { continue }`
-            // 之后）⇒ "只有声相泳道、没有音量泳道"的轨被 `continue` 整段跳过
-            // ⇒ 声相自动化**一条都不下发**。两块现在各自独立 `if let`：互不依赖。
-            // ⛔ 也**不**用 `continue` 表达"这一条无效"（那会顺带跳过声相）：
-            // 音量这一条只丢它自己，声相照旧采样。每轨最多仍是 **3** 条
-            // （音量 1 ＋ 声相 2）⇒ [`Self::automation_batch_capacity`] 的 48 不变。
-            // ⭐ T-FIX-2012325：音量取**合成值**（本泳道＋宏级联偏移；无泳道但有级联
-            // 时基值 = 静态推子）—— 与离线 `TrackGainAutomation::composed_db_at`
-            // 同一条公式 ⇒ 含宏自动化的工程监听与导出同一值。
             let volume_target = AutomationTarget::TrackVolume { track_id: track.id };
             if let (Some(automated_db), _) =
                 realtime_composed_value_at(project, &volume_target, tick)
@@ -3590,11 +2216,8 @@ impl EngineHost {
                 let gain = if static_gain.is_finite() && static_gain > 0.0 {
                     db_to_gain(automated_db) / static_gain
                 } else {
-                    // R61-1：静态不可闻（非有限 / 0）⇒ 直接用自动化的绝对值。
                     db_to_gain(automated_db)
                 };
-                // 无效值（非有限 / 负）与"批满了"都只丢这一条 ⇒ 合成一个条件
-                // （⛔ 两个相同的分支会被 `clippy::if_same_then_else` 判红）。
                 if !gain.is_finite() || gain < 0.0 || len == batch_capacity {
                     dropped += 1;
                 } else {
@@ -3611,24 +2234,6 @@ impl EngineHost {
                 }
             }
 
-            // ---- 2. 声相（裁决 P4=(b)）：一条轨**两条**事件（左 / 右**绝对**增益）----
-            //
-            // 语义是**替换**：泳道给的是声相位置，这里的 `centered_pan_gains` 就是引擎在
-            // 快照边界用的同一个公开函数（同一个衰减律，`PanLaw::from_model(工程)`
-            // ⇒ `pan == 0` 逐位 `(1, 1)`，`pan != 0` 走曲线）⇒ 值域与引擎内部一致，
-            // ⛔ 不做任何分量相除。
-            // ⭐ `#300`：修前这里用**裸** `pan_gains` ⇒ 自动化经过 `pan == 0` 时发
-            // `0.707/0.707`，而源侧静态已是 `(1, 1)` / 离线自动化也是 `(1, 1)`
-            // ⇒ "自动化过中心"仍差 3 dB。现在两条腿共用同一条落点规则。
-            // ⭐ T-FIX-537：母线**也**进声相（修前这里跳过它 ⇒ 实时监听静默丢声相，
-            // 而离线导出经 `TrackPanAutomation` 有落点）。母线用**自己的一对槽位**
-            // （`MASTER_PAN_LEFT/RIGHT_SLOT` = 6/7）：引擎的逐轨声相表
-            // （`armed_pan_gains`）明确排除母线，母线声相是**母线级**的一级，
-            // 落点在 3a'⁰（与静态主总线声相同一位置，推子之前）；两条事件的**值**
-            // 与逐轨声相同一个公式（`centered_pan_gains`，`pan == 0 ⇒ (1, 1)`）
-            // ⇒ 同一 tick 的左右增益与离线 `apply_pan_block` 逐位相同。
-            // 槽位号与实体**不通用**（单一归属：串用一律未映射）：逐轨走 2/3，母线走 6/7。
-            // ⭐ `#260`：这一段**不再**嵌在音量块里（见上）—— 没有音量泳道也照样采样。
             let (left_slot, right_slot) = if track.id == project.master_bus_track_id {
                 (MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT)
             } else {
@@ -3639,8 +2244,6 @@ impl EngineHost {
                 if let (Some(pan), has_cascade) =
                     realtime_composed_value_at(project, &pan_target, tick)
                 {
-                    // ⭐ T-FIX-2012325：有宏级联时把声相钳到 `-1.0..=1.0`（与离线
-                    // `composed_pan_at` 同一条钳制；无级联时不碰既有泳道的值）。
                     let pan = if has_cascade {
                         pan.clamp(-1.0, 1.0)
                     } else {
@@ -3648,9 +2251,6 @@ impl EngineHost {
                     };
                     let (left, right) =
                         centered_pan_gains(pan, PanLaw::from_model(project.audio_config.pan_law));
-                    // ⚠ **必须 clamp 到 `>= 0`**：硬右时曲线左增益实测是
-                    // `-4.371139e-8`（f32 的 `π/2` 不精确，见 `mixer` 的端点判据）⇒
-                    // 不 clamp 会被引擎"有限且非负"的值规则拒掉（静默丢失）。
                     for (slot, value) in [(left_slot, left.max(0.0)), (right_slot, right.max(0.0))]
                     {
                         if !value.is_finite() || len == batch_capacity {
@@ -3666,23 +2266,6 @@ impl EngineHost {
                 }
             }
 
-            // ---- 3. ⭐ 发送量（`SendGain`，任务单 `#261`）：**每对 (轨, 边) 一条** ----
-            //
-            // 地址的 `entity` 是**边身份**（⛔ 不是轨身份）—— 实时侧的武装表按边开槽，
-            // 所以"同一条轨的发送边与直连边"是两条独立的自动化通路（`#258` 的否决判据）。
-            //
-            // **换域**（与音量那一支**不同**）：本槽位收的是**线性绝对增益**
-            // ⇒ 直接 `db_to_gain(自动化 dB)`，⛔ **不除以**静态边增益。
-            // 理由：静态边增益在实时侧是"武装时的吸附点"（`snap_to`），
-            // 而 `SendGain` 泳道表达的就是"这条发送量应该是多少"（绝对值）
-            // —— 与声相两条绝对增益同一条口径（裁决 2）。
-            //
-            // `read_enabled:false` ⇒ **不发**（等于没有这条泳道 ⇒ 引擎保持静态边增益，裁决 4）。
-            //
-            // ⚠ 与声相跳过母线**同一条先例**：边在实时侧没有落点（不存在 / 侧链 /
-            // 源是母线 / 源不是可渲染音轨）时**不发** —— 否则每一跳都会产生一条被判
-            // `Unmapped` 的事件（读数上像缺陷）。这类泳道由
-            // [`unapplied_automation_lanes`] 的 `send_gain` 计数（**不静默**）。
             for lane in track.automation_lanes.values() {
                 let AutomationTarget::SendGain { edge_id, .. } = lane.target else {
                     continue;
@@ -3690,10 +2273,8 @@ impl EngineHost {
                 if !lane.read_enabled || !send_gain_lands(project, edge_id) {
                     continue;
                 }
-                // ⭐ T-FIX-2012325：发送量取合成值（本泳道＋宏级联偏移）。
                 let automated_db =
                     some_or_continue!(realtime_composed_value_at(project, &lane.target, tick).0);
-                // **绝对值**（裁决 2）：音频线程只乘、无除法。
                 let value = db_to_gain(automated_db);
                 if !value.is_finite() || value < 0.0 || len == batch_capacity {
                     dropped += 1;
@@ -3706,26 +2287,6 @@ impl EngineHost {
                 len += 1;
             }
 
-            // ---- 4. ⭐ 设备参数 `output_gain_db`（S1 第一片）：**每轨至多一条** ----
-            //
-            // 地址的 `entity` 是**轨身份**（与音量／声相同；实时侧的通道条武装表
-            // `armed_strips` 正是按轨查的），槽位 [`STRIP_OUTPUT_GAIN_SLOT`] = 5。
-            //
-            // **换域 = 绝对值**（与发送量 `#261` 同一条口径，⛔ 不是音量的"÷ 静态值"）：
-            // `value = db_to_gain(sanitised_output_gain_db(自动化 dB))`。
-            // 先钳制再换算，用的正是**离线渲染那一次**钳制
-            // （`StripField::sanitise` → `ChannelStripParams::sanitised`）与**同一个**
-            // `db_to_gain`（引擎转发的那份就是 `yeban_dsp::math::db_to_gain`，
-            // 由 `the_forwarded_db_to_gain_is_literally_the_dsp_function` 钉住）
-            // ⇒ 监听的 `10^(db/20)` 与导出的 `10^(db/20)` **逐位相同**。
-            // ⚠ 换算与钳制都发生在**控制侧**：超越函数⛔ 不进音频线程
-            // （[ADR-0001 D32]，与声相 `(左, 右)` 增益同一条纪律）。
-            //
-            // 落点条件（谓词与 [`unapplied_automation_lanes`] **同一个函数**）：
-            // 名字被离线的拼写表认成 `OutputGainDb` ＋ `slot_index` 指的就是该轨
-            // **通道条来源**那台设备 ⇒ 不满足就**不发**（不发＝没有落点＝计数，
-            // ⛔ 不是发一条让引擎判 `Unmapped` 的假事件）。
-            // `read_enabled:false` ⇒ 不发（与音量／声相／发送量同一条裁决 4）。
             for lane in track.automation_lanes.values() {
                 let AutomationTarget::DeviceParam {
                     track_id: lane_track,
@@ -3740,15 +2301,10 @@ impl EngineHost {
                 {
                     continue;
                 }
-                // ⭐ T-FIX-2012325：设备参数取合成值（本泳道＋宏级联偏移）。
                 let automated_db =
                     some_or_continue!(realtime_composed_value_at(project, &lane.target, tick).0);
-                // **先钳制后换算**（与离线同一次 `sanitised()`）⇒ 非有限 / 越界的值
-                // 归到器件的合法域，永远不会把一个 `NaN` 送进音频线程。
                 let value = db_to_gain(sanitised_output_gain_db(automated_db));
                 if !value.is_finite() || value < 0.0 || len == batch_capacity {
-                    // 前两个条件在钳制后**不该**成立（`db_to_gain` 有限域内产出正值）
-                    // ⇒ 留作值规则的最后一道，与发送量逐字同形；第三个是批满。
                     dropped += 1;
                     continue;
                 }
@@ -3759,14 +2315,7 @@ impl EngineHost {
                 len += 1;
             }
         }
-        // ---- 5. ⭐ 宏级联独占目标（T-FIX-2012325）：没有自己泳道的 `SendGain` /
-        // `DeviceParam` 目标 —— 离线按静态值＋级联偏移求值，实时也要下发同一值。
-        // 有自己泳道的目标已在上面 3/4 节里处理（⛔ 不重发）；`TrackVolume` /
-        // `TrackPan` 的独占目标已在 1/2 节里处理（那两节按轨走，合成值 helper
-        // 已含"无泳道但有级联"一支）。本节只枚举映射表（`BTreeSet` 一次分配，
-        // 与本函数已有的 `vec!` 批同在 UI 定时器上，⛔ 不进音频线程）。
         for target in yeban_render::automation::macro_mapped_targets(project) {
-            // 有本泳道 ⇒ 1–4 节已处理；无本泳道才走这里。
             if project.automation_lane(&target).is_some() {
                 continue;
             }
@@ -3777,7 +2326,6 @@ impl EngineHost {
                     }
                     let automated_db =
                         some_or_continue!(realtime_composed_value_at(project, &target, tick).0);
-                    // **绝对值**（与第 3 节同一口径）：音频线程只乘、无除法。
                     let value = db_to_gain(automated_db);
                     if !value.is_finite() || value < 0.0 || len == batch_capacity {
                         dropped += 1;
@@ -3799,7 +2347,6 @@ impl EngineHost {
                     }
                     let automated_db =
                         some_or_continue!(realtime_composed_value_at(project, &target, tick).0);
-                    // **先钳制后换算**（与第 4 节同一口径）。
                     let value = db_to_gain(sanitised_output_gain_db(automated_db));
                     if !value.is_finite() || value < 0.0 || len == batch_capacity {
                         dropped += 1;
@@ -3811,15 +2358,9 @@ impl EngineHost {
                     };
                     len += 1;
                 }
-                // `TrackVolume` / `TrackPan` 的独占目标已在 1/2 节处理；
-                // `Macro` / `MidiCc` 目标在实时侧没有落点。
                 _ => {}
             }
         }
-        // ⭐ 去重：采样是位置的纯函数 ⇒ 停住时每一跳都是同一批值。原样重发会把 256 条
-        // 的环在约 1 s 内灌满，之后走带命令一条都写不进去（控制面驱动下走带永久失灵，
-        // 实测见 `automation_lanes_are_sampled_from_the_audio_clock_and_published`）。
-        // 只留与上次成功写入不同的条目；写失败的条目不进缓存，下一跳重发。
         let mut kept = 0usize;
         for i in 0..len {
             let keep = match batch[i] {
@@ -3842,8 +2383,6 @@ impl EngineHost {
                 .as_mut()
                 .map_or(0, |sender| sender.publish(&batch[..len]))
         };
-        // 只把**真的写进去**的前 `written` 条记进缓存（`publish` 写的是前缀；没写进去
-        // 的下一跳重发 —— 与 `automation_dropped` 同一口径）。
         for event in &batch[..written] {
             if let EngineEvent::SetParam { target, value } = event {
                 match self
@@ -3870,23 +2409,12 @@ impl EngineHost {
     }
 
     /// 最近一份工程缓存（`automation_project` 字段）的**只读**句柄。
-    ///
-    /// 谁在读：`host::ProductionLoop::tick` —— 走带推进的那一跳要把自动化泳道的
-    /// 「当前值」标签跟到播放头，而那一跳拿不到工程（生产路径只在标记变了的那一跳
-    /// `try_project()`）。⛔ 这不是第二份缓存：读的就是 [`Self::publish_automation`]
-    /// 留下的那一份，克隆次数与既有成本契约一位不变。
     #[must_use]
     pub fn automation_project(&self) -> Option<&YebanProjectV1> {
         self.automation_project.as_ref()
     }
 
     /// ⭐ **`#259` 的读数**：最近一跳**实时引擎不执行**的自动化泳道**总数**（gauge）。
-    ///
-    /// ⚠ 与 [`Self::automation_counts`] 的**形状不同**：那两个是**累计事件条数**
-    /// （写进 SPSC / 丢弃），这个是**当前工程里没落地的泳道条数** —— 每跳重采、
-    /// ⛔ 不累加。理由见 [`UnappliedAutomationLanes`]：60 Hz 的累计计数读不出"有几条"。
-    ///
-    /// 没有工程缓存（还没有调用过 `publish_automation(Some(..))`）时是 `0`。
     #[must_use]
     pub const fn automation_unapplied(&self) -> u64 {
         self.automation_unapplied.total()
@@ -3913,25 +2441,12 @@ impl EngineHost {
     }
 
     /// 当前快照的一份 `Arc`（**控制线程**读：`SnapshotSlot::current()` 会在写者锁上短暂等待）。
-    ///
-    /// 判据与诊断的读口。音频线程走的仍然是
-    /// [`yeban_engine::snapshot::SnapshotReader::begin_block`] —— 本函数不参与那条路径。
     #[must_use]
     pub fn current_snapshot(&self) -> Option<std::sync::Arc<EngineSnapshot>> {
         self.slot.as_ref().map(|slot| slot.current())
     }
 
     /// 引擎累计统计（没有引擎时 `None`）。
-    ///
-    /// `EngineStats::snapshot_switches` 是"音频读路径真的换了快照"的见证
-    /// （它是 `SnapshotReader::begin_block` 里计的数）。
-    ///
-    /// ⭐ **stage 25 起设备腿也读得到**：控制驱动（`runtime` 在手里）读同线程的
-    /// [`EngineRuntime::stats`]；设备腿（运行时在 cpal 回调线程上）读
-    /// [`yeban_engine::stats_mirror::EngineStatsMirror`] —— 那一份**不是**第二份统计，
-    /// 就是引擎每量子 `publish` 出来的同一批读数（见 `stats_mirror` 模块文档）。
-    ///
-    /// ⛔ 没有引擎时仍然是 `None`（不编造冷值）。
     #[must_use]
     pub fn engine_stats(&self) -> Option<EngineStats> {
         if let Some(runtime) = self.runtime.as_deref() {
@@ -3940,21 +2455,7 @@ impl EngineHost {
         self.stats_mirror.as_ref().map(|mirror| mirror.read())
     }
 
-    // -----------------------------------------------------------------------
-    // 走带（`line/transport-engine`）
-    // -----------------------------------------------------------------------
-
     /// ⭐ **stage 25**：**app 侧性能台账的一行**（引擎健康读数的唯一消费口径）。
-    ///
-    /// 为什么要有它（⛔ 不是"再数一遍"）：引擎侧 `EngineStats` 的字段已经很多，
-    /// 而界面 / 诊断包 / 外部工具真正关心的是**这七个数**：量子数、分声道渲染帧数、
-    /// 总线插入链帧数、通道条插入链帧数、PDC 对齐帧数、PDC 链补偿峰值与吃到补偿的节点数。
-    /// 这里做的是**同一份读数的搬运**（`engine_stats()` ＋ 快照里的 `PdcPlan`），
-    /// 一个数都不由 app 自己推算。
-    ///
-    /// 三条 newer 读数（`stereo_track_frames` / `bus_insert_frames` /
-    /// `pdc_chain_compensation_max`）在 stage 18／20／21 才进引擎、在 stage 25 才
-    /// **接到 app**：之前它们只在引擎内部数着，控制面（含设备腿）完全看不见。
     #[must_use]
     pub fn performance_ledger(&self) -> Option<PerformanceLedger> {
         let (stats, source) = match self.runtime.as_deref() {
@@ -3966,7 +2467,6 @@ impl EngineHost {
             .map_or(0, |snapshot| snapshot.pdc().max_edge_compensation());
         let (pdc_chain_compensation_max, pdc_compensated_nodes) =
             self.current_snapshot().map_or((0, 0), |snapshot| {
-                // `chain_compensations()` 是 `(节点, 补偿量)` 的迭代器（不是 `&BTreeMap`）。
                 let mut peak = 0u32;
                 let mut nodes = 0usize;
                 for (_node, shift) in snapshot.pdc().chain_compensations() {
@@ -3991,9 +2491,6 @@ impl EngineHost {
     }
 
     /// 当前走带读数（**来自引擎**；还没有引擎时是中性冷值）。
-    ///
-    /// 它读的是 [`TransportMirror`]（原子 seqlock），不是界面自己的状态 ——
-    /// "播放中"这个显示值只有一个事实源。
     #[must_use]
     pub fn transport(&self) -> TransportReading {
         self.transport_mirror
@@ -4008,19 +2505,12 @@ impl EngineHost {
     }
 
     /// 控制室监听开关的共享句柄（T-FIX-190；与 `EngineRuntime` 里那一份是
-    /// **同一个** `Arc`）。
-    ///
-    /// 控制线程经它写开关（原子）；实时线程经运行时里那一份读。设备腿上运行时
-    /// 归 cpal 回调线程所有时，这份句柄仍可写。
     #[must_use]
     pub fn monitor_controls(&self) -> std::sync::Arc<MonitorControls> {
         std::sync::Arc::clone(&self.monitor_controls)
     }
 
     /// 当前这一代运行时里的 MIDI CC 会话表快照（控制驱动腿可读；设备腿为 `None`）。
-    ///
-    /// 只服务诊断与判据：读的是**引擎真的持有的表**，⛔ 不是宿主镜面 —— 换代交接
-    /// 丢了就能看见 `None`（T-FIX-2003135）。
     #[must_use]
     pub fn engine_control_change(&self) -> Option<ControlChangeState> {
         self.runtime
@@ -4029,7 +2519,6 @@ impl EngineHost {
     }
 
     /// DIM 开关写进引擎（控制室回调的落点；`&self` 即可 —— 原子，⛔ 不需要
-    /// 运行时在控制线程手里）。
     pub fn set_monitor_dim(&self, dim: bool) {
         self.monitor_controls.set_dim(dim);
     }
@@ -4045,7 +2534,6 @@ impl EngineHost {
     }
 
     /// 监听总线选择写进引擎（MON A/B 回调的落点；`&self` 即可 —— 原子，⛔ 不需要
-    /// 运行时在控制线程手里；设备腿上也生效）。
     pub fn set_monitor_bus(&self, bus: MonitorBus) {
         self.monitor_controls.set_bus(bus);
     }
@@ -4057,7 +2545,6 @@ impl EngineHost {
     }
 
     /// 某路监听总线的增益 trim 写进引擎（校准口；当前 UI 未暴露，由判据与后续
-    /// 校准面调用；非法值由 `MonitorControls` 钳到安全值）。
     pub fn set_monitor_bus_gain(&self, bus: MonitorBus, gain: f32) {
         self.monitor_controls.set_bus_gain(bus, gain);
     }
@@ -4080,45 +2567,19 @@ impl EngineHost {
     }
 
     /// 输入监听开关的共享句柄（T-FIX-2005372；与 `EngineRuntime` 里那一份是
-    /// **同一个** `Arc`）。
-    ///
-    /// 控制线程经它写开关（原子）；实时线程经运行时里那一份读。设备腿上运行时
-    /// 归 cpal 回调线程所有时，这份句柄仍可写。
     #[must_use]
     pub fn input_monitor_controls(&self) -> std::sync::Arc<InputMonitorControls> {
         std::sync::Arc::clone(&self.input_monitor_controls)
     }
 
     /// 输入监听交接的抽头（T-FIX-2005449；录音接线读它，见 `host.rs` 的默认接线）。
-    ///
-    /// `None` = 经 `Default` 直接构造的宿主（判据用）⇒ 录音接线走旧工厂。
     #[must_use]
     pub fn input_monitor_tap(&self) -> Option<std::sync::Arc<InputMonitorTap>> {
         self.input_monitor_tap.as_ref().map(std::sync::Arc::clone)
     }
 
     /// 把输入监听交接面装进新一代运行时（T-FIX-2005449）。
-    ///
-    /// 在 `reload` / `open_device_on` 里、`sync_input_monitor_controls` 之后、
-    /// 运行时被 move 走（装机 / 交给设备回调）之前调。顺序：
-    ///
-    /// 1. 旧运行时在手（控制驱动换代）⇒ 把它的交接件取回来（消费端 + 退役生产端
-    ///    + 暂存的新／旧接收端），再把**已装的**接收端也取回来；
-    /// 2. 已装的先重投（它最旧），暂存的后重投（它最新 ⇒ 安装时"最新者胜"），
-    ///    投不进去（交接环满）⇒ 抽头暂存它，`next_block` 与心跳里重试 ——
-    ///    重投失败**不**让换代失败；
-    /// 3. 旧运行时的暂存退役接收端 ⇒ 在控制线程上直接释放（合法 —— 那就是
-    ///    退役队列的本职；只在它真的出现时打一行 `eprintln`，因为它意味着
-    ///    换代那一刻退役环是满的）；
-    /// 4. 把（取回的或宿主持有的）消费端 + 退役生产端装进新运行时。
-    ///
-    /// 设备腿换代（`self.runtime` 是 `None`）⇒ 第 1 步取不到旧运行时：旧设备腿
-    /// 的接收端随 `close_device()` 在**后端线程**上释放（合法，⛔ 不是 RT 线程），
-    /// 监听在下一次流打开／重建时经抽头重新投递 —— 生产端自己的
-    /// `dropped_frames` 计数是响亮的信号（环的消费端没了 ⇒ 推入失败计数涨）。
     fn carry_input_monitor_handover(&mut self, runtime: &mut EngineRuntime) {
-        // 1. 旧运行时在手（控制驱动换代）⇒ 取回交接件 + 已装的接收端。
-        //    （`take_input_monitor_handover` 返回 `None` ⇒ 旧运行时没装过交接面。）
         let (mut handover, installed) = match self.runtime.as_mut() {
             Some(old) => (
                 old.take_input_monitor_handover(),
@@ -4126,9 +2587,6 @@ impl EngineHost {
             ),
             None => (None, None),
         };
-        // 2. 已装的先重投，暂存的后重投（最新者胜）。
-        //    （没有抽头 ⇒ 取回的接收端在这里被丢 —— 控制线程，合法；产品里
-        //    没抽头就不会有人装过接收端，这条路只在判据的直接 attach 下出现。）
         if let Some(tap) = self.input_monitor_tap.as_ref() {
             if let Some(receiver) = installed {
                 tap.offer(receiver);
@@ -4137,7 +2595,6 @@ impl EngineHost {
                 tap.offer(staged);
             }
         }
-        // 3. 旧运行时的暂存退役接收端 ⇒ 控制线程上直接释放（只在出现时打一行）。
         if let Some(pending) = handover
             .as_mut()
             .and_then(|carry| carry.pending_retire.take())
@@ -4147,9 +2604,6 @@ impl EngineHost {
             );
             drop(pending);
         }
-        // 4. 把（取回的或宿主持有的）交接件装进新运行时。
-        //    （宿主字段在这里被 `take()` 消费 —— 它们现在活在新运行时里；
-        //    下一次换代从那一代运行时取回。）
         let (consumer, retire) = match handover {
             Some(carry) => (Some(carry.consumer), Some(carry.retire)),
             None => (
@@ -4163,7 +2617,6 @@ impl EngineHost {
     }
 
     /// 输入监听总开关写进引擎（监听面板回调的落点；`&self` 即可 —— 原子，⛔ 不需要
-    /// 运行时在控制线程手里；设备腿上也生效）。关 ⇒ 监听不出声（判据 IM2）。
     pub fn set_input_monitor_enabled(&self, enabled: bool) {
         self.input_monitor_controls.set_enabled(enabled);
     }
@@ -4174,50 +2627,32 @@ impl EngineHost {
     }
 
     /// 输入监听增益写进引擎（监听面板回调的落点；非法值由 `InputMonitorControls`
-    /// 钳到安全值；判据 IM6）。
     pub fn set_input_monitor_gain(&self, gain: f32) {
         self.input_monitor_controls.set_gain(gain);
     }
 
     /// 输入设备丢失标志写进引擎（输入侧端点看护的落点；置位 ⇒ 监听静默 ＋ 状态
-    /// `DeviceLost`，判据 IM5；恢复由拆分 A 的恢复面清掉）。
     pub fn set_input_monitor_device_lost(&self, lost: bool) {
         self.input_monitor_controls.set_device_lost(lost);
     }
 
     /// 输入监听的状态（控制面读口；开关态的镜像）。
-    ///
-    /// ⚠ 这是**开关态**的读口：`Active` 只表示“开关开 ＋ 已武装 ＋ 未丢设备”，
-    /// 不保证真有声 —— 接收端未装时运行时里的状态是 `Idle`（判据 IM7；运行时的
-    /// [`EngineRuntime::input_monitor_status`] 才是含接收端的权威读口）。
     #[must_use]
     pub fn input_monitor_status(&self) -> InputMonitorStatus {
         self.input_monitor_controls.status()
     }
 
     /// 把宿主记住的监听开关拷进新运行时的那一份，并把宿主的句柄换成新运行时的
-    /// 那一份（T-FIX-2005372；与 [`Self::sync_monitor_controls`] 同一条镜面纪律）。
-    ///
-    /// 必须在运行时被 move 走（装机 / 交给设备回调）**之前**调：之后控制面就再也
-    /// 拿不到 `&mut EngineRuntime` 了。换代不静默归零：用户开着监听换工程 / 换
-    /// 设备，监听仍是开的（与界面属性一致）。
     fn sync_input_monitor_controls(&mut self, runtime: &EngineRuntime) {
         let controls = std::sync::Arc::clone(runtime.input_monitor_controls());
         controls.copy_from(&self.input_monitor_controls);
         self.input_monitor_controls = controls;
-        // ⭐ T-FIX-2005449：抽头跟上新 Arc —— 之后建的监听抽头对用新 Arc 的
-        // 开关值（旧 Arc 上的写入再也到不了引擎）。
         if let Some(tap) = self.input_monitor_tap.as_ref() {
             tap.set_controls(std::sync::Arc::clone(&self.input_monitor_controls));
         }
     }
 
     /// 把宿主记住的监听开关拷进新运行时的那一份，并把宿主的句柄换成新运行时的
-    /// 那一份（T-FIX-190；与 `transport_mirror` 的"构造期克隆"同一条镜面纪律）。
-    ///
-    /// 必须在运行时被 move 走（装机 / 交给设备回调）**之前**调：之后控制面就再也
-    /// 拿不到 `&mut EngineRuntime` 了。换代不静默归零：用户开着 DIM 换工程 / 换
-    /// 设备，DIM 仍是开的（与界面属性一致）。
     fn sync_monitor_controls(&mut self, runtime: &EngineRuntime) {
         let controls = std::sync::Arc::clone(runtime.monitor_controls());
         controls.copy_from(&self.monitor_controls);
@@ -4225,42 +2660,17 @@ impl EngineHost {
     }
 
     /// 把宿主记住的频段独奏 desired 值重新 apply 到新运行时（T-FIX-2003136）。
-    ///
-    /// 必须在运行时被 move 走之前调：`reload` 与 `open_device_on` 都会造一份新的
-    /// `EngineRuntime`，它的 `band_solo` 构造期未激活；不在这里交接，滤波器会被
-    /// 静默清空而界面仍显示独奏。与 `monitor_controls` 同一条"换代不静默归零"纪律。
     fn restore_band_solo(&self, runtime: &mut EngineRuntime) {
         runtime.set_band_solo(self.desired_band_solo);
     }
 
     /// 是否有一代活着的引擎（走带命令只有在这种情况下才发得出去）。
-    ///
-    /// ⚠ 设备腿活跃时 `runtime` 是 `None`（它在 cpal 回调线程上），因此这里的判据
-    /// **不能**只看 `runtime` —— 否则"接了声卡"会让走带整体失能。
     #[must_use]
     pub fn transport_ready(&self) -> bool {
         self.has_engine() && self.events.is_some()
     }
 
     /// 发一批走带命令，返回**命令应用之后**的读数。
-    ///
-    /// 为什么"发完还要让边界到来"：命令是在**量子边界**由实时侧出队应用的
-    /// （`EngineRuntime::render_block` 第 1 步）。没有设备回调时，唯一让边界到来的
-    /// 方式就是控制面显式推量子。
-    ///
-    /// 两种驱动形态在这里**分开**（本票新增；见模块文档的形态表）：
-    ///
-    /// | 形态 | 让命令生效的方式 | `quanta_pumped` |
-    /// | :--- | :--- | :--- |
-    /// | 控制驱动（无声卡 / 开设备失败） | 控制面 `pump(1)`（既有形态，一位没变） | `1` |
-    /// | 设备腿（有声卡） | **设备回调**在下一个块边界出队（等 `commands_applied` 前进） | `0` |
-    ///
-    /// 设备腿那一支**必须等确认**：不等就会把"命令之前"的状态画回界面（UI 的假读数）。
-    /// 等待是**有界的**（[`DEVICE_COMMAND_TIMEOUT`]，250 ms ≈ 回调周期的 25–80 倍），
-    /// 超时**不换来源**，如实返回引擎此刻的读数。
-    ///
-    /// 控制驱动的**已知代价**：走带位置会因此前进一个运行时量子（128 帧）—— 那是
-    /// "没有声卡"形态的代价，不是走带的语义。设备腿形态没有这个代价（推进由真实时钟给出）。
     pub fn send_transport(&mut self, commands: &[TransportCommand]) -> TransportReading {
         let (dispatch, reading) = self.dispatch_transport(commands);
         self.last_transport_dispatch = dispatch;
@@ -4268,12 +2678,6 @@ impl EngineHost {
     }
 
     /// ⭐ L-01：**GUI 专用**非阻塞走带派发。
-    ///
-    /// 只把命令写进 SPSC（环满时进 pending 队列）就返回，⛔ 不再在看不见的
-    /// `instant` 上 `sleep` 等设备回调。返回的是**乐观读数**（按命令后置条件投影），
-    /// 由 [`Self::gui_transport_frame`] 在 60 Hz 心跳里用镜面校正；1 s 未确认则回弹。
-    ///
-    /// 判据契约：设备镜面不推进时本函数也必须 `< 1 ms` 返回（不读时钟等确认）。
     pub fn send_transport_nonblocking(
         &mut self,
         commands: &[TransportCommand],
@@ -4284,34 +2688,12 @@ impl EngineHost {
     }
 
     /// ⭐ `T-FIX-271`：上一次走带批次的如实落点。
-    ///
-    /// 判据与将来的界面都用它区分三种"没有生效"：没有通道（冷读）、环满丢命令
-    /// （[`TransportDispatch::is_dropped`]）、写进去了但后置条件没在读数上成立。
     #[must_use]
     pub const fn last_transport_dispatch(&self) -> TransportDispatch {
         self.last_transport_dispatch
     }
 
     /// 发一批走带命令，**同时**交回"这批到底落没落地"。
-    ///
-    /// ## 回执口径（`T-FIX-271` 的全部内容）
-    ///
-    /// 旧实现两条腿都只等 `TransportReading::commands_applied` 这个**全局累计计数**
-    /// 到 `当前 + 本批条数`，且把 `publish` 的返回值与等待结果都丢掉。计数没有批次身份：
-    /// 环里残留的旧 `Stop`/`Seek` 被应用时也会 +1 ⇒ 本该失败的一次 `Play`（环满，
-    /// 一条都没写进去）会被旧事件"补票"成成功（`_confirmed = true`），界面拿到的是
-    /// 旧/新混合读数，看起来"播放已开始"而引擎其实停着。
-    ///
-    /// 现在三条如实分开：
-    ///
-    /// 1. **写进去几条**：`EventSender::publish` 返回实际写入条数（满环只写前缀），
-    ///    ⛔ 不再丢弃；没全写进去 ⇒ 本批不可能"已落地"，直接报告
-    ///    [`TransportDispatch::is_dropped`]，⛔ 不再等任何计数；
-    /// 2. **后置条件**：等的是"命令执行完之后读数该长什么样"
-    ///    （[`TransportExpectation`]：`Play` ⇒ `Playing`、`Stop` ⇒ `Stopped`、
-    ///    `SeekTicks(t)` ⇒ 位置 `t`），⛔ 不是计数；
-    /// 3. **控制腿**：命令由本线程 `pump(1)` 出队应用 ⇒ 判据读的是应用后的读数；
-    ///    环满时先泵一次腾空间再补写剩余（设备腿⛔ 不许推量子，如实报告丢弃）。
     fn dispatch_transport(
         &mut self,
         commands: &[TransportCommand],
@@ -4335,7 +2717,6 @@ impl EngineHost {
     ) -> (TransportDispatch, TransportReading) {
         let requested = commands.len();
         if self.events.is_none() {
-            // 没有通道 ⇒ 任何旧的待确认乐观态都没有镜面可校正，必须清掉。
             self.pending_expectation = None;
             return (
                 TransportDispatch {
@@ -4352,7 +2733,6 @@ impl EngineHost {
             .iter()
             .map(|command| EngineEvent::Transport { command: *command })
             .collect();
-        // ⚠ 借 `events` 的段落只包住 publish：下面要用 `&mut self` 推量子 / 轮询。
         let mut written = match self.events.as_mut() {
             Some(sender) => sender.publish(&events),
             None => 0,
@@ -4360,8 +2740,6 @@ impl EngineHost {
         let control = self.runtime.is_some();
         let mut pumped = 0u64;
         if control {
-            // 控制腿：环满时**先泵再补写**，有界（[`CONTROL_TRANSPORT_RETRY_PUMPS`]）。
-            // 每次 `pump(1)` 让读者出队一个量子的旧事件，腾出空间后立刻补写尾巴。
             let mut attempts = 0u64;
             while written < requested && attempts < CONTROL_TRANSPORT_RETRY_PUMPS {
                 self.pump(1);
@@ -4371,16 +2749,10 @@ impl EngineHost {
                     written += sender.publish(&events[written..]);
                 }
             }
-            // 收尾推一个量子（既有形态）：让本次已写进去的命令在返回前应用。
             self.pump(1);
             pumped += 1;
-            // ⭐ `ISS-MX3GKUZ7-72E1F2`：命令已在本线程落地 ⇒ 墙钟基准在此重建。
-            // 落在**推量子之后**：本量子已经推过，锚点若取在推之前会把这一段算两次。
             self.reanchor_wall_clock_after_transport();
         }
-        // ⭐ `T-FIX-240`：**仍未进环的尾巴**交给 pending 队列，等后续 `pump`（控制腿）
-        // 或 `heartbeat`（设备腿，⛔ 不推量子）腾出空间后补写；超过上限的部分或
-        // 超期未补写的部分才记为真丢。
         let mut pending = 0usize;
         if written < requested {
             let room = PENDING_TRANSPORT_CAP.saturating_sub(self.pending_transport.len());
@@ -4390,7 +2762,6 @@ impl EngineHost {
             }
             self.transport_dropped_total += (requested - written - enqueue) as u64;
             if self.pending_transport_expectation.is_none() {
-                // 后置条件按**整批**算（队列里的尾巴排在已写命令之后执行）。
                 self.pending_transport_expectation = Some(TransportExpectation::of(commands));
                 self.pending_transport_deadline =
                     Some(std::time::Instant::now() + PENDING_TRANSPORT_TIMEOUT);
@@ -4401,16 +2772,12 @@ impl EngineHost {
         let mut actual_after_dispatch = self.transport();
         let confirmed = if written == requested {
             if control {
-                // 控制腿：命令已经在本线程的量子边界应用 ⇒ 直接读读数。
                 expectation.satisfied_by(&actual_after_dispatch)
             } else if wait {
-                // 兼容路径（无头 CLI / 判据）：等回调把后置条件做出来（有界）。
                 let confirmed = self.await_device_commands(&expectation);
-                // 等待期间镜面可能已经前进 ⇒ 回执/动作日志必须用等待后的真实读数。
                 actual_after_dispatch = self.transport();
                 confirmed
             } else {
-                // GUI 路径：先看镜面有没有已经做出后置条件；没有就交给心跳。
                 expectation.satisfied_by(&actual_after_dispatch)
             }
         } else {
@@ -4418,7 +2785,6 @@ impl EngineHost {
         };
         let mut reading = actual_after_dispatch;
         if confirmed {
-            // 任何一次真实确认都让旧的乐观槽退场（避免旧 Play 的乐观态压住新 Stop）。
             self.pending_expectation = None;
         } else if !control && !wait && written + pending >= requested && requested > 0 {
             let now = std::time::Instant::now();
@@ -4431,10 +2797,8 @@ impl EngineHost {
             });
             reading = optimistic;
         } else if !control && !wait {
-            // 一条都没接收（硬丢）⇒ 旧的乐观槽已不代表本批，清掉让界面看真实读数。
             self.pending_expectation = None;
         }
-        // 动作日志只记**真实镜面**读数（乐观态是界面显示，⛔ 不是引擎事实）。
         for command in commands {
             self.journal.push(TransportActionRecord {
                 command: *command,
@@ -4456,22 +2820,12 @@ impl EngineHost {
     }
 
     /// ⭐ `T-FIX-240`：把 pending 队列里没进环的走带事件补写进去。
-    ///
-    /// 三条口径：
-    ///
-    /// 1. **只在 W 有空间时补写**（`publish` 自己只写前缀 ⇒ 这里的返回值照收）；
-    /// 2. 队列空了**且后置条件成立** ⇒ 清掉期望与期限（本批真的落地了）；
-    /// 3. 队列空了但后置条件**迟迟不成立**、或过了期限还有剩余 ⇒ 记为真丢
-    ///    （`transport_dropped_total`）并清空 —— 界面才有"没生效"可报。
-    ///
-    /// ⚠ 设备腿也走这里（`heartbeat` 调用）：只 `publish`，⛔ 不推量子。
     fn flush_pending_transport(&mut self) {
         if self.pending_transport.is_empty() {
             self.pending_transport_expectation = None;
             self.pending_transport_deadline = None;
             return;
         }
-        // 过了期限还有剩余 ⇒ 记为真丢并清空（界面据此报"没生效"）。
         if self
             .pending_transport_deadline
             .is_some_and(|deadline| std::time::Instant::now() >= deadline)
@@ -4490,8 +2844,6 @@ impl EngineHost {
             self.pending_transport.drain(..pushed);
         }
         if self.pending_transport.is_empty() {
-            // 尾巴全部进了环 ⇒ 本批"送达"完成；**执行**由引擎自己的量子边界负责，
-            // ⛔ 不在控制线程里假装已生效（`confirmed` 仍只看 `dispatch` 当时的读数）。
             self.pending_transport_expectation = None;
             self.pending_transport_deadline = None;
         }
@@ -4520,12 +2872,6 @@ impl EngineHost {
     }
 
     /// ⭐ L-01：60 Hz 心跳取一帧 GUI 走带读数。
-    ///
-    /// - 没有待确认槽 ⇒ 返回镜面真实读数；
-    /// - 镜面已做出后置条件 ⇒ 清槽，返回真实读数；
-    /// - 超过 [`GUI_TRANSPORT_CONFIRM_TIMEOUT`] ⇒ 清槽，返回真实读数且 `timed_out=true`
-    ///   （调用方据此写状态栏告警，⛔ 不再让乐观态压住真实状态）；
-    /// - 否则返回乐观读数（`pending=true`），让界面在声音真正出来前就有响应。
     pub fn gui_transport_frame(&mut self) -> GuiTransportFrame {
         self.gui_transport_frame_at(std::time::Instant::now())
     }
@@ -4570,10 +2916,6 @@ impl EngineHost {
     }
 
     /// ⭐ `T-FIX-240` 的判据缝：给**没有运行时**的宿主装一条事件环，并把读者交出去。
-    ///
-    /// 只给判据用（`#[doc(hidden)]`）：生产路径的环由 `reload` / `open_device` 建，
-    /// ⛔ 不在这里再造第二条。它让"设备腿形态（不推量子）＋ 环满"在无声卡机器上可造，
-    /// 从而证明 pending 队列与超期丢弃的整条回执链。
     #[doc(hidden)]
     pub fn install_event_channel_for_criteria(
         &mut self,
@@ -4585,21 +2927,6 @@ impl EngineHost {
     }
 
     /// ⭐ 任务单 `#283`：**产品路径的场景启动**（Session View 的场景按钮 → 引擎）。
-    ///
-    /// 两种驱动形态各走**唯一**通路，⛔ 不新造第二条：
-    ///
-    /// * 控制驱动（`runtime` 在手里）⇒ 直接
-    ///   [`yeban_engine::rt::EngineRuntime::queue_scene_launch`]：生效帧由引擎算，
-    ///   本函数**不**推量子（与 [`Self::send_engine_events`] 一样只负责"送到"）；
-    /// * 设备腿（`runtime == None`，它在 cpal 回调线程上）⇒ 把
-    ///   [`EngineEvent::SceneLaunch`] 写进**既有**的事件环 —— 那是
-    ///   [ARCH-RT-001] 允许的唯一跨线程通路，也是"接了声卡的机器上用户按一下真的会生效"
-    ///   的关键（给按钮接一个只有控制驱动才工作的回调等于假接线）。
-    ///
-    /// 返回值如实报告落点（[`SceneLaunchDisposition`]）：没有引擎 / 环满都**不假装成功**。
-    ///
-    /// ⚠ 本函数不阻塞、**不**等命令生效（那要等下一次量子边界）；判据要观察"真的生效"
-    /// 时自己推量子（控制驱动）或等设备回调（设备腿）。
     pub fn queue_scene_launch(&mut self, request: SceneLaunchRequest) -> SceneLaunchDisposition {
         let SceneLaunchRequest {
             scene_id,
@@ -4626,18 +2953,6 @@ impl EngineHost {
     }
 
     /// ⭐ **产品路径的逐格片段激发**（Session View 的格子 → 引擎）。
-    ///
-    /// 只把**目标摆放**留在这条轨上、其余轨的摆放全部拿掉，投影成一份快照；
-    /// 再把该摆放的时间轴起点平移到 `switch_tick`（量化边界）。第二分支在
-    /// 同一根既有渲染管道上等功率切入 ⇒ 播放的只有这一格片段；片段时值走完
-    /// 后由实时侧自动关回主线（见 `EngineRuntime::begin_clip_launch`）。
-    ///
-    /// 返回 [`ClipLaunchDisposition`]；没有引擎、槽位不存在、分支忙、时值为零、
-    /// 环满、投影失败全部如实报告，⛔ 不静默报成功。
-    ///
-    /// # Errors
-    ///
-    /// 本函数不返回 `Result`；失败原因在返回值的变体里。
     pub fn queue_clip_launch(
         &mut self,
         track_id: EntityId,
@@ -4682,8 +2997,6 @@ impl EngineHost {
         if switch_tick == u64::MAX {
             return ClipLaunchDisposition::ProjectionError;
         }
-        // 停住态点击：量化点只是**起播时刻**，走带从当前停住位置开始跑；
-        // 片段必须摆在这个停住位置（通常是 0），否则起播后还要空等一个量化档才响。
         let clip_start_tick = if start_transport {
             reading.position_ticks
         } else {
@@ -4695,7 +3008,6 @@ impl EngineHost {
             switch_tick.saturating_add(duration_ticks)
         };
 
-        // 只留目标摆放：其余轨清空；目标摆放起点平移到量化边界（停住态是 0）。
         let mut filtered = project.clone();
         for target in filtered.tracks.values_mut() {
             target.clips.clear();
@@ -4707,7 +3019,6 @@ impl EngineHost {
         let mut launched = placement;
         launched.start_tick = clip_start_tick;
         target_track.clips.insert(placement_id, launched);
-        // take 组引用的是原摆放；过滤后的工程只剩这一条，分组描述不再参与发声。
         filtered.take_groups.clear();
         self.last_clip_launch_probe = Some(ClipLaunchProbe {
             track_id,
@@ -4731,7 +3042,6 @@ impl EngineHost {
             std::sync::Arc::new(self.arm_audio_clips_into_snapshot(&filtered, (*snapshot).clone()));
 
         if let Some(runtime) = self.runtime.as_deref_mut() {
-            // 盲听 A/B 正占着第二分支 ⇒ 响亮拒绝，⛔ 不发布过滤快照污染它。
             if runtime.is_auditioning() || runtime.is_clip_launching() {
                 return ClipLaunchDisposition::Busy;
             }
@@ -4768,7 +3078,6 @@ impl EngineHost {
             };
         }
 
-        // 设备腿：运行时不在本线程，只能读镜面；已在响就响亮拒绝。
         if self.is_clip_launching() == Some(true) {
             return ClipLaunchDisposition::Busy;
         }
@@ -4793,12 +3102,6 @@ impl EngineHost {
     }
 
     /// 频段独奏（Songmap follow-ons (a)）：设定监听总线的独奏频段。
-    ///
-    /// 与 [`Self::queue_scene_launch`] 同一条双腿口径：运行时还在本线程时直接调
-    /// `EngineRuntime::set_band_solo`，设备腿（运行时已 move 进 cpal 回调）时写进
-    /// 既有的事件环 `EngineEvent::BandSolo`。`Some(band)`（0..8，Sub → Air）独奏
-    /// 该频段，`None` 关闭（直通）。返回值如实报告落点（[`BandSoloDisposition`]）：
-    /// 没有引擎 / 环满都不假装成功。调用方（总览面板）只在送达时才翻 UI 的独奏态。
     pub fn set_band_solo(&mut self, band: Option<u8>) -> BandSoloDisposition {
         let disposition = if let Some(runtime) = self.runtime.as_deref_mut() {
             runtime.set_band_solo(band);
@@ -4813,7 +3116,6 @@ impl EngineHost {
         } else {
             BandSoloDisposition::NoEngine
         };
-        // 只有真的送达才记住 desired：环满/无引擎时 UI 也不会翻独奏态，二者同真值。
         if disposition.is_delivered() {
             self.desired_band_solo = band;
         }
@@ -4821,20 +3123,12 @@ impl EngineHost {
     }
 
     /// 频段独奏（Songmap follow-ons (a)）：引擎侧当前独奏的频段。
-    ///
-    /// 外层 `None` = 没有引擎可问（设备腿活跃时也是 `None`：那一代的
-    /// `EngineRuntime` 在 cpal 回调线程上，与 [`Self::has_pending_scene_launch`]
-    /// 同一条已知限制，不是本函数新造的）。控制面显示独奏态以
-    /// `MainWindow.song-overview-band-solo` 为准，不拿这个读口当 UI 事实源。
     #[must_use]
     pub fn band_solo(&self) -> Option<Option<u8>> {
         self.runtime.as_deref().map(EngineRuntime::band_solo)
     }
 
     /// ⭐ 任务单 `#283`：引擎侧**有没有**排队的场景启动（判据读口）。
-    ///
-    /// ⚠ **设备腿活跃时返回 `None`**：那一代的 `EngineRuntime` 在 cpal 回调线程上
-    /// （与 [`Self::engine_stats`] 同一条已知限制，⛔ 不是本函数新造的）。
     #[must_use]
     pub fn has_pending_scene_launch(&self) -> Option<bool> {
         self.runtime
@@ -4843,8 +3137,6 @@ impl EngineHost {
     }
 
     /// ⭐ 任务单 `#283`：引擎累计**真的生效**过的场景启动次数（判据读口）。
-    ///
-    /// ⚠ 设备腿活跃时返回 `None`（同 [`Self::engine_stats`]）。
     #[must_use]
     pub fn scene_launches_applied(&self) -> Option<u64> {
         self.runtime
@@ -4859,9 +3151,6 @@ impl EngineHost {
     }
 
     /// ⭐ 逐格片段激发是否**真的在响**（设备腿也读得到，因为读数走
-    /// `TransportMirror` 的原子指示而不是 `&mut EngineRuntime`）。
-    ///
-    /// `None` = 还没有引擎；`Some(false)` = 引擎在、当前没有片段在响。
     #[must_use]
     pub fn is_clip_launching(&self) -> Option<bool> {
         self.transport_mirror
@@ -4870,10 +3159,6 @@ impl EngineHost {
     }
 
     /// 等设备回调把**至少** `expected` 条命令应用掉（控制线程，有界轮询）。
-    ///
-    /// 判据是引擎自己的读数（[`TransportReading::commands_applied`]）前进，不是猜意图：
-    /// 每条命令（含幂等的 `Play`/`Stop`）都会让那个计数器 `+1`（`Transport::apply`）。
-    /// 返回"是否在超时之前确认"。超时不是错误：调用方仍会读到引擎此刻的**真实**读数。
     fn await_device_commands(&self, expectation: &TransportExpectation) -> bool {
         let mirror = some_or_return!(self.transport_mirror.as_ref(), false);
         let deadline = std::time::Instant::now() + DEVICE_COMMAND_TIMEOUT;
@@ -4889,15 +3174,7 @@ impl EngineHost {
     }
 
     /// 推 `quanta` 个运行时量子（每个量子 [`DEFAULT_BLOCK_FRAMES`] 帧），返回实际推进数。
-    ///
-    /// 它是"走带路径的控制线程推量子"：推完顺带 `drain` 一次退役队列（历史形态，见
-    /// [`Self::drive_audio`]）。没有引擎时返回 0（不 panic、不假装推进过）。
-    ///
-    /// ⚠ **设备腿活跃时恒返回 0**：那一代的 `EngineRuntime` 在 cpal 回调线程上，
-    /// 控制面推不了、也**不许**推（推了就是第二条音频路径）。推进由真实时钟负责。
     pub fn pump(&mut self, quanta: u64) -> u64 {
-        // ⭐ `T-FIX-240`：先补写 pending 的走带尾巴，再推量子 —— 补写进去的事件
-        // 因此能在**本次**量子里被执行，满环上的 Play 不会拖到下一跳才生效。
         self.flush_pending_transport();
         let driven = self.drive_audio(quanta);
         self.drain_retired();
@@ -4905,14 +3182,6 @@ impl EngineHost {
     }
 
     /// 只推量子、**不**排空退役队列（返回实际推进数；没有引擎时 0）。
-    ///
-    /// 它模拟的是**设备回调**：回调在每个块边界只做"读者无锁换快照 + 把旧快照
-    /// `push` 进退役队列"（[`crate::engine_host`] 模块文档的接线图），**释放是心跳的事**
-    /// （[`Self::heartbeat`]）。生产 GUI 里音频侧由设备时钟驱动、控制线程不再调
-    /// `pump`，因此"读者换了快照、但还没人回收"这个窗口是真实存在的 —— 判据用本函数
-    /// 把它造出来，用来证明心跳的 `drain` 腿有牙。
-    ///
-    /// ⚠ 设备腿活跃时返回 0（运行时不在控制线程手里）。
     pub fn drive_audio(&mut self, quanta: u64) -> u64 {
         let runtime = some_or_return!(self.runtime.as_mut(), 0);
         let channels = self
@@ -4927,28 +3196,8 @@ impl EngineHost {
     }
 
     /// 墙钟泵送：控制面模式下按真实时间推进量子（无声）。
-    ///
-    /// 只在**控制驱动**（`runtime` 在手里）且走带**播放中**时泵送；设备腿
-    /// （`runtime == None`）恒返回 0 —— 推进由音频时钟负责，**绝不双泵**。
-    /// 停住 / 无引擎时清掉锚点与余帧，下一次播放从零开始计（暂停期间不欠量）。
-    ///
-    /// 速率：每量子 [`DEFAULT_BLOCK_FRAMES`] 帧，采样率取**快照自己的**
-    /// `sample_rate()` ⇒ 每秒量子数 = `sample_rate / 128`（48 kHz ⇒ 375 量子/秒）。
-    /// 余帧进位（见 `wall_clock_pump_debt_frames` 字段）⇒ 长期平均速率与墙钟一致。
-    ///
-    /// 每跳上限 [`WALL_CLOCK_PUMP_MAX_QUANTA_PER_TICK`] 个量子（卡顿追赶有界）。
-    /// 返回实际推进的量子数。
-    ///
-    /// ⚠ 本函数**不**由 [`crate::host::ProductionLoop::tick`] 调 —— tick 是确定性的
-    /// （只由显式泵送推进，既有判据据此钉"没有推量子 ⇒ 位置不变"）；墙钟泵送只挂在
-    /// 生产 16 ms 定时器上（`src/main.rs` 的心跳闭包），⛔ 不进任何判据路径。
-    /// 本函数**不新建线程、不新建定时器**：复用既有的 16 ms 心跳节拍。
     pub fn pump_wall_clock(&mut self) -> u64 {
         let now = std::time::Instant::now();
-        // ⭐ `ISS-MX3GKUZ7-72E1F2`：**门要在立锚之前**。旧实现先 `replace(now)` 立锚、
-        // 再在 [`Self::pump_wall_clock_for`] 的门里清锚点 ⇒"启动后第一个停止心跳"
-        // 会留下一个锚点（第二次才被清）；若 Play 落在这两跳之间，第一个播放心跳
-        // 会把**停止期间**的墙钟算进播放，位置凭空前进。
         if !self.wall_clock_is_pumpable() {
             self.reset_wall_clock_anchor();
             return 0; // 停住 / 设备腿：不立锚、不泵（暂停期间不欠量）。
@@ -4960,11 +3209,6 @@ impl EngineHost {
     }
 
     /// 墙钟泵送的前提：**控制驱动**（`runtime` 在手里）且走带**播放中**。
-    ///
-    /// 抽成一处是为了让 [`Self::pump_wall_clock`] 的立锚前门、
-    /// [`Self::pump_wall_clock_for`] 的门、以及
-    /// [`Self::reanchor_wall_clock_after_transport`] 的判定**共用同一条口径**：
-    /// ⛔ 不许任何一处另写一套"算不算在跑"的判断。
     fn wall_clock_is_pumpable(&self) -> bool {
         self.runtime.is_some() && self.transport().state.is_running()
     }
@@ -4976,24 +3220,6 @@ impl EngineHost {
     }
 
     /// ⭐ `ISS-MX3GKUZ7-72E1F2`：**一批走带命令之后重建墙钟基准**。
-    ///
-    /// ## 为什么必须在命令落地点上做
-    ///
-    /// 控制驱动里一条命令改变了"位置 ⇄ 墙钟"的对应关系：`SeekTicks` 把位置直接搬到
-    /// 目标、`pump(1)` 又在同一量子内推进 128 帧（[`Self::send_transport`] 文档登记的
-    /// 已知代价）。旧锚点是**命令之前**的时刻、旧余帧是命令之前的零头 —— 两者都已
-    /// 失去意义。不重建，下一跳 [`Self::pump_wall_clock`] 会按"旧锚点 → 现在"的完整
-    /// elapsed 再泵一遍，把命令之前那段墙钟**二次计入**：
-    ///
-    /// * 播放中 Seek 到 0（锚点后 8 ms 发令、16 ms 心跳）：应得 384 帧，实得 896 帧
-    ///   ⇒ 超出 512 帧 ≈ 10.7 ms（65 BPM ≈ 11.1 tick，120 BPM ≈ 20.5 tick）；
-    /// * 4 ms 快速暂停再恢复：暂停区间被补进恢复后的第一次泵送 ⇒ 多 192 帧。
-    ///
-    /// ## 口径
-    ///
-    /// * 播放中：锚点 = **现在**、余帧清零 ⇒ 从命令落地点开始计，长期速率不变；
-    /// * 停住 / 设备腿：清空锚点（"暂停期间不欠量"），下一次 Play 由
-    ///   [`Self::pump_wall_clock`] 重新立锚。
     fn reanchor_wall_clock_after_transport(&mut self) {
         self.wall_clock_pump_debt_frames = 0.0;
         if self.wall_clock_is_pumpable() {
@@ -5004,9 +3230,6 @@ impl EngineHost {
     }
 
     /// 可注入时长的泵送核（判据入口；生产只走 [`Self::pump_wall_clock`]）。
-    ///
-    /// 门：控制驱动 + 播放中才泵；其余形态清掉锚点与余帧、返回 0（暂停期间不欠量）。
-    /// 采样率取快照自己的 `sample_rate()`；没有快照 ⇒ 0（⛔ 不猜采样率）。
     fn pump_wall_clock_for(&mut self, elapsed: std::time::Duration) -> u64 {
         if !self.wall_clock_is_pumpable() {
             self.reset_wall_clock_anchor();
@@ -5035,19 +3258,6 @@ impl EngineHost {
     }
 
     /// ⭐ 把**任意引擎事件**（音符开/关、参数、走带）写进**既有的** UI→引擎通道。
-    ///
-    /// ⛔ 本函数**不新建通道**、⛔ 不新造第二条路径：[`Self::send_transport`] 用的就是这一条
-    /// SPSC（[`ARCH-RT-001`] 的"UI/模型线程 → 音频线程"唯一通路）。音符走同一个环 ⇒
-    /// "弹一下键盘"与"按一下播放"在引擎侧是**同一种东西**。
-    ///
-    /// ⭐ 引擎侧自 `eca718ab` 起**真的消费** `NoteOn` / `NoteOff`
-    /// （`rt.rs` 的两条分支 + `SynthEngine::note_on/note_off`）⇒ 写进去就会**作用到合成**。
-    ///
-    /// 已向引擎事件通道发起的批量写调用数(结构性读数)。
-    ///
-    /// ⚠ `send_engine_events` 的返回值是"本次真正写进环形缓冲的条数", 队列满时可为 0;
-    /// 但 `EventSender::publish` 对**每次调用**都记账 ⇒ 判据用本读数证明"试听回调
-    /// 真的走到了引擎事件通道", ⛔ 不依赖队列此刻是否有空位。
     #[must_use]
     pub fn event_bulk_push_calls(&self) -> u64 {
         self.events
@@ -5056,15 +3266,11 @@ impl EngineHost {
     }
 
     /// 把音符/参数事件推给实时引擎(与 `--midi-in` 的"弹一下就响"同一条通道)。
-    ///
-    /// 返回**真正写进环**的条数（环满时少写 ⇒ 调用方能看出"没全进去"，⛔ 不假装成功）。
     pub fn send_engine_events(&mut self, events: &[EngineEvent]) -> usize {
         let written = match self.events.as_mut() {
             Some(sender) => sender.publish(events),
             None => 0,
         };
-        // T-FIX-2003135：只把**真的写进环**的 CC 记进换代镜面（环满丢掉的尾巴
-        // 不算"已送达"）；返回值仍是 `publish` 的实际条数。
         for event in events.get(..written).unwrap_or_default() {
             if let EngineEvent::ControlChange { controller, value } = event {
                 self.control_change.apply(*controller, *value);
@@ -5074,26 +3280,12 @@ impl EngineHost {
     }
 
     /// ⭐ **离线渲染**：把 `quanta` 个量子推进运行时，并把**真实输出**取回来。
-    ///
-    /// 与 [`Self::drive_audio`] 的关系：那一个把输出**丢掉**（它只回答"推了多少步"）；
-    /// 本函数把输出交回调用方 ⇒ 控制侧（离线导出 / 判据）能听见引擎**真的**发出了什么。
-    /// 两者走**同一个** `EngineRuntime::process_quantum`，⛔ 不存在第二条渲染路径。
-    ///
-    /// `out` 按交错 `channels` 声道解释；实际推进的量子数取
-    /// `min(quanta, out.len() / (channels * DEFAULT_BLOCK_FRAMES))` ⇒ 缓冲不足时**少推**，
-    /// ⛔ 不 panic、⛔ 不越界。
-    ///
-    /// ⚠ 只允许**控制侧**（离线导出 / 判据）调用；⛔ 设备腿活跃时恒返回 0
-    /// （那一代的运行时在 cpal 回调线程手里，控制面推不了、也不许推）。
     pub fn render_into(&mut self, out: &mut [f32], channels: u16, quanta: u64) -> u64 {
         let channels = channels.max(1);
         let block = DEFAULT_BLOCK_FRAMES * usize::from(channels);
         let capacity = u64::try_from(out.len() / block).unwrap_or(0);
         let quanta = quanta.min(capacity);
         let runtime = some_or_return!(self.runtime.as_mut(), 0);
-        // ⭐ T-FIX-190：离线渲染旁通监听级 —— DIM/MONO/SIDE 是"听到的"那条路的
-        // 开关，⛔ 不许进导出文件（`--midi-in-render` 也经这里落盘）。设备腿活跃时
-        // 本函数恒返回 0（运行时不在手里）⇒ 置位/复位与渲染在同一线程，⛔ 无竞态。
         let bypass = runtime.monitor_bypass();
         runtime.set_monitor_bypass(true);
         for index in 0..quanta {
@@ -5106,8 +3298,6 @@ impl EngineHost {
     }
 
     /// 离线渲染时一个量子对应的**帧数**（`DEFAULT_BLOCK_FRAMES`）。
-    ///
-    /// 交给调用方（[`crate::midi_notes`]）用**同一把尺子**算"第几个量子"，⛔ 不让它猜常量。
     #[must_use]
     pub const fn quantum_frames() -> usize {
         DEFAULT_BLOCK_FRAMES
@@ -5124,7 +3314,6 @@ impl EngineHost {
     }
 
     /// 停止并回到 tick 0：**一条批量里的两条命令**（`Stop` + `SeekTicks(0)`），
-    /// 因此它们在**同一个量子边界**按 FIFO 一起生效 —— 不存在"停住了但还在半路"的中间态。
     pub fn stop_and_rewind(&mut self) -> TransportReading {
         self.send_transport(&[TransportCommand::Stop, TransportCommand::SeekTicks(0)])
     }
@@ -5135,9 +3324,6 @@ impl EngineHost {
     }
 
     /// ⭐ T-FIX-2004162：**从起点重新起播**（结尾态按一次 `Space` 的落点）。
-    ///
-    /// `SeekTicks(0)` 与 `Play` 放进**同一条批量**（同一个量子边界按 FIFO 生效）——
-    /// ⛔ 不发两条命令，否则存在"先 Play 到结尾、下一跳再 Seek"的自停中间态。
     pub fn restart_from_start(&mut self) -> TransportReading {
         self.send_transport(&[TransportCommand::SeekTicks(0), TransportCommand::Play])
     }
@@ -5148,9 +3334,6 @@ impl EngineHost {
     }
 
     /// 播放 / 停住的切换（界面 `toggle-play` 的落点）。
-    ///
-    /// 判断依据是**引擎读数**（不是界面属性）：
-    /// 读数说 Playing ⇒ 发 `Stop`；否则发 `Play`。
     pub fn toggle_play(&mut self) -> TransportReading {
         if self.transport().state.is_running() {
             self.stop()
@@ -5179,13 +3362,6 @@ impl EngineHost {
     }
 
     /// 主线程腿：把退役队列里的旧快照真正 **Drop** 掉（[`RetireQueue::drain`]）。
-    ///
-    /// 返回本次释放的条数。生产路径的正规调用点是 60Hz 心跳（[`Self::heartbeat`]）；
-    /// 保留本函数是因为 [`Self::pump`]（走带路径）与 [`Self::reload`] 末尾也要它。
-    ///
-    /// ⭐ T-FIX-2007163 返工：这里排空的条数同样计进宿主侧累计（与心跳共用
-    /// [`Self::note_retire_drain`]）—— 否则 `pump` 的合法排空会在静止点对账里
-    /// 被误判成"宿主少记了"。它**不**碰排空的量子前驱（间隔只在心跳内算）。
     pub fn drain_retired(&mut self) -> usize {
         let drained = self
             .retire

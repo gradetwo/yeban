@@ -1,39 +1,4 @@
 //! 离线验证驱动：take + 粗起点 TSV → 精修 → timemap → 单实例 warped WAV。
-//!
-//! 用法：
-//! ```text
-//! cargo run -p yeban-dsp --release --example vocal_align -- \
-//!   --take lead_take0.wav --notes notes.tsv \
-//!   --out-wav warped.wav --report report.tsv \
-//!   --out-end 4.05 --tail-in-end 4.30 [--config preset] [--align-drop N]
-//!   [--chunked]
-//! ```
-//!
-//! `--chunked`（默认关闭）：对 take 做静音感知分块规划，分块经同一
-//! 移调路径（P1-1 `PitchShifter`，固定 +50 音分，voiced 标志由同一
-//! RMS 曲线推导）渲染，并与整行单实例渲染逐位对照；切块计划（刀数、
-//! 切点秒、chunk 长度、静音段）与对照差异数写进报告 TSV 的 `# chunked_*`
-//! 行。关闭时行为与旧版逐位相同（不改 warped 输出与既有报告行）。
-//!
-//! `--chunked-carry`（默认关闭）：与 `--chunked` 同一路诊断，但分块
-//! 渲染用漂移携带（`render_chunked_with_drift_carry`），对照差异写进
-//! 报告 TSV 的 `# chunked_carry_*` 行；漂移携带开启时切块与整行输出
-//! 逐位相同（outside_diff=0、inside_diff=0）。与 `--chunked` 不可同开。
-//!
-//! 输入 TSV（无表头，制表符分隔）：
-//! `idx score_vop_s score_end_s coarse_s prev_bound_s next_bound_s`
-//!
-//! * `score_vop_s`：目标 VOP（行相对秒；全曲模式为曲相对秒）。
-//! * `score_end_s`：乐谱行尾音结束（仅行尾音用于门检跨度；其余行可填 0）。
-//! * `coarse_s`：回执粗起点（take 内秒）。
-//! * `prev_bound_s` / `next_bound_s`：前后音节边界（take 内秒）。
-//!
-//! 输出 TSV（制表符分隔）：先是 `#` 注释行（门检 verdict、钳制事件、
-//! 渲染报告、未锚定音节），后是每音节一行：
-//! `idx anchored pre_s vop_s off_s confidence f0_median_hz hnr_db
-//! target_vop_s core_required_rate core_clamped_rate`。
-//!
-//! 本驱动只做离线验证，不进入任何实时路径。
 
 use std::env;
 use std::fs::File;
@@ -124,7 +89,6 @@ fn parse_args() -> Result<Args, String> {
         }
         i += 1;
     }
-    // adlib 模式只须 --take + --adlib-start/end，其余参数可省。
     if chunked && chunked_carry {
         return Err("--chunked and --chunked-carry are mutually exclusive".to_owned());
     }
@@ -242,12 +206,6 @@ fn write_wav(path: &str, samples: &[f32], sample_rate: u32) -> Result<(), String
 }
 
 /// `--chunked` 诊断：对 take 做静音感知分块规划，分块经同一移调路径
-/// （P1-1 `PitchShifter`，固定 +50 音分，voiced 标志由同一 RMS 曲线
-/// 推导）渲染，并与整行单实例渲染逐位对照；返回写进报告 TSV 的
-/// `# chunked_*` 行（刀数、切点秒、chunk 长度、静音段、对照差异数）。
-/// `carry` 为真时分块渲染用漂移携带（`render_chunked_with_drift_carry`），
-/// 行名前缀改为 `# chunked_carry_*`；为假时与 P1-2 的 `--chunked` 诊断
-/// 逐行相同（不改既有行）。
 fn chunked_diagnostic(take: &[f32], sample_rate: u32, carry: bool) -> Result<Vec<String>, String> {
     let plan = plan_chunks(take, sample_rate, ChunkPlanConfig::default());
     let config = PitchShiftConfig {
@@ -297,8 +255,6 @@ fn chunked_diagnostic(take: &[f32], sample_rate: u32, carry: bool) -> Result<Vec
             }
         }
     }
-    // 携带开关只改行名前缀；为假时以下各行与 P1-2 的 `--chunked` 诊断
-    // 逐行相同。
     let p = if carry { "carry_" } else { "" };
     let mut lines = vec![format!(
         "# chunked_{p}cuts={} chunks={} silences={}",
@@ -371,7 +327,6 @@ fn main() -> ExitCode {
 fn run(args: &Args) -> Result<(), String> {
     let (take, sample_rate) = read_wav(&args.take)?;
     if let (Some(start), Some(end)) = (args.adlib_start, args.adlib_end) {
-        // adlib 检出模式：间奏窗内持续 >200 ms 且自相关 >0.75 的有调段。
         let spans = detect_adlib(&take, sample_rate, &[(start, end)]);
         for span in &spans {
             println!(
@@ -422,10 +377,6 @@ fn run(args: &Args) -> Result<(), String> {
         );
         refined.push((row, note));
     }
-    // 同事件碰撞：两锚定 VOP 相距 < 10 ms（一个 hop）必是同一
-    // 起音事件被两音节认领（行 5 注 41/42 实测相距 3.3 ms），留
-    // |VOP−coarse| 小者（粗起点近者为真主），另一者弃锚。21 ms 级
-    // 的爬坡尾帧不是同事件（行 13 缝/隙），不在此列。
     let mut collision_dropped: Vec<usize> = Vec::new();
     let mut last_anchored_pos: Option<usize> = None;
     for pos in 0..refined.len() {
@@ -455,12 +406,6 @@ fn run(args: &Args) -> Result<(), String> {
         }
         last_anchored_pos = Some(pos);
     }
-    // 第二遍：只重精修首遍扩展窗匹配的音节（|VOP−coarse| > 80 ms；
-    // 首窗匹配必在 ±80 ms 内，否则首窗早已命中，故该判据等价于
-    // “扩展窗匹配”)，搜索下限取前方最近保留锚定 VOP + 65 ms
-    // （两锚定起音不可能更近；未锚定行不重置该界）。严格界无果时
-    // 以 TSV 宽松界重试（前一 VOP 本身可能错认）；两遍皆无果则弃锚
-    // （首遍扩展 VOP 未被界内证据确认，不可信）。
     let mut bound_relaxed: Vec<usize> = Vec::new();
     let mut pass2_dropped: Vec<usize> = Vec::new();
     let mut prev_kept_vop: Option<f64> = None;
@@ -502,12 +447,6 @@ fn run(args: &Args) -> Result<(), String> {
     if anchored_refined.is_empty() {
         return Err("no anchored notes".to_owned());
     }
-    // 平铺：非末音节 off 不越过下一锚定音节 pre − 10 ms；末音节 off 不
-    // 越过行尾输入终点。连唱浊辅音延续时 off 常越界，不钳制则映射回跳。
-    // 平铺后仍容不下 65 ms（35 ms 锁窗 + 30 ms 收音尾）的音节直接弃锚：
-    // 喂给构建器会产生零长核（门检里按 1.0 计入，虚增通过率），不如让其
-    // 音频以 1.0 ride 在间隙里、下一锚定音节的锁窗仍钉住其 VOP。
-    // 单遍正向处理：被弃音节的 pre 仍作前一音节的钳制上限（更紧但安全）。
     let anchored_count = anchored_refined.len();
     let mut dropped: Vec<usize> = Vec::new();
     let mut syllables: Vec<SyllableIn> = Vec::new();
@@ -557,8 +496,6 @@ fn run(args: &Args) -> Result<(), String> {
     let first = anchored.first().expect("non-empty");
     let last_row = anchored.last().expect("non-empty");
     let last_syllable = syllables.last().expect("non-empty");
-    // 行比来源：首末音节均（平铺后仍）锚定时用锚定跨度（精确）；否则
-    // 用段跨度（首 coarse → 末 next_bound，含尾部静音/换气，近似并标记）。
     let first_refined = &refined.first().expect("non-empty").1;
     let last_refined = &refined.last().expect("non-empty").1;
     let first_final =
@@ -572,9 +509,6 @@ fn run(args: &Args) -> Result<(), String> {
     } else {
         let first_row = &refined.first().expect("non-empty").0;
         let last_row_all = &refined.last().expect("non-empty").0;
-        // 段尾：末行已锚定时用其实测 off（段界常含尾部静音/间奏，用
-        // next_bound 会把行比拖垮：行 13 得 0.681、行 14 得 0.231）；
-        // 末行未锚定时才退回段界。
         let sung_end = if last_final {
             last_syllable.off_s
         } else {
@@ -585,8 +519,6 @@ fn run(args: &Args) -> Result<(), String> {
         (score_span / sung_span, "segment")
     };
     let verdict = gate_verdict(line_ratio, &core_rates);
-    // 渲染钳制本身即门检失败（Q13 钳制界 [0.60, 1.65] 内的需求才可忠实
-    // 渲染；超限核的空缺间隙只能喂静音，输出已偏离目标网格，必须重抽）。
     let gate_pass_reported = verdict.pass && build.clamps.is_empty();
     let gaps: Vec<(f64, f64)> = syllables
         .windows(2)
@@ -717,8 +649,6 @@ fn run(args: &Args) -> Result<(), String> {
         } else {
             (0.0, 0.0)
         };
-        // 报告列出的 off 是平铺钳制后的实际使用值（与精修原值可能不同）；
-        // anchored 列是平铺后最终状态（被弃音节记 0）。
         let used_off = if final_anchored {
             let off = syllables[anchored_pos].off_s;
             anchored_pos += 1;

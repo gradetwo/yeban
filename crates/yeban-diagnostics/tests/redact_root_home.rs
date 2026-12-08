@@ -1,9 +1,4 @@
 //! 回归：`HOME=/`（容器里以 root 跑、未设家目录的常见形态）不得把诊断包里
-//! 每一个 `/` 都改写成 `$HOME`。根目录不是身份信息，把它当脱敏针只会毁掉包内
-//! 的 JSON、日志与路径的可读性。
-//!
-//! 红对照（base `495f9102`）：本文件单独运行，`redact` 会把 `/tmp/...` 改成
-//! `$HOME tmp...`，断言失败。
 
 #[test]
 fn root_home_is_not_used_as_a_redaction_needle() {

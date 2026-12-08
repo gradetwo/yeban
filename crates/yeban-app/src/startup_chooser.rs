@@ -1,77 +1,4 @@
 //! 启动工程选择器 —— 学 Logic Pro「Choose a Project」的内容与思想
-//! （Wang 2026-11-17 令），布局按夜半自己的设计语言（对话框组件与
-//! 主题令牌），⛔ 不照搬 Logic 外观。
-//!
-//! ## 它解决什么
-//!
-//! 此前无 `--open` 启动 = 直接拿内置样本工程进主窗口，用户没有
-//! 「这次要开哪个工程」的选择点。本模块是选择器的**纯逻辑层**
-//! （无 Slint、无对话框）：分类、行模型、数据汇集、新建工程构造、
-//! Tap Tempo 测速都在这里，界面接线住在
-//! [`crate::host::wire_startup_chooser`]，路由判定住在
-//! [`crate::cli::startup_route`]。
-//!
-//! ## 五个分类（Logic 侧栏去掉 Live Loops，其余都要）
-//!
-//! | 分类 | 内容来源 | 打开语义 |
-//! | :--- | :--- | :--- |
-//! | 新建工程 | 空工程 + Details（真实字段） | 未命名新工程 |
-//! | 最近 | 设置里的最近清单（[`crate::settings`]） | 按路径打开原文件 |
-//! | 演示工程 | 文件型 demo（见下；内置样本已按 Wang 2026-11-23 裁决移出清单） | 未命名副本 |
-//! | 工程模板 | 工厂模板目录（[`crate::templates`]） | 未命名副本，永不回写 |
-//! | 我的模板 | 用户模板目录（[`crate::templates`]） | 未命名副本，永不回写 |
-//!
-//! ## 文件型 demo（实验，`YEBAN_DEMOS_DIR`）
-//!
-//! 环境变量 [`DEMOS_DIR_ENV`] 指向一个目录时，`gather` 扫描其中的
-//! `*.yeban` 文件，将本地演示与官方卡片合并。每个本地 demo 的
-//! 标题、BPM 与跨度从容器真实读取（清单阶段只流式读 `project.json`，见
-//! [`read_demo_project`]），读不出来的文件**响亮报错并跳过**（⛔ 不编造标题）；封面是与工程
-//! 同名的 `.png` / `.jpg`，或同名加 `-cover` 后缀的 `.png` / `.jpg`。
-//! 曲风等专辑页字段容器里没有，由同名旁挂 `<stem>.meta.json`
-//! 提供（`genre` / `released` / `description` / `credits` /
-//! `copyright` / `license` / `website`，全可选，缺失即不列该行，
-//! ⛔ 不编造）。
-//!
-//! ### 官方 demo 的独立口径（T-FIX-641）
-//!
-//! [`crate::demo_download::DEMOS`] 是官方 8 首 demo 的**固定清单**
-//! （名字 / 工程文件名 / 封面文件名）。下载落地目录里的 `.yeban`
-//! 文件名命中固定清单 ⇒ 这条是**官方 demo**：卡片从固定清单取标题、
-//! 从同名旁挂 `<stem>.meta.json` 取作者 / 轨道数 / BPM / 小节 /
-//! 时长 / 曲风等展示字段，**⛔ 不读整包**，也不受
-//! [`DEMO_METADATA_MAX_BYTES`] 约束（官方 demo 40–269 MB，清单阶段
-//! 只读 `project.json`，见 [`read_demo_project`]）。
-//! 不在固定清单里的 `.yeban` 是用户手工放入的文件：同样只流式读
-//! `project.json`，`project.json` 条目超过 [`DEMO_METADATA_MAX_BYTES`]
-//! 才进 [`ChooserData::blocked_demos`] 并写明原因（置灰行对用户可见，
-//! 可从「打开工程」直接打开）。
-//! 官方 demo 的旁挂元数据缺失 ⇒ 对应字段留空/为 0，⛔ 不猜。
-//! 未设置额外目录时，演示分类显示官方清单及每条的下载状态。
-//! 文件型 demo 打开时
-//! 从磁盘真实加载归档，同样走未命名副本口径（不记最近、不回写源
-//! 文件）。
-//!
-//! ## Details 只放真实字段（普查结论）
-//!
-//! 工程模型 [`YebanProjectV1`] 里真实存在且落盘的字段：`bpm`
-//! （20.0..=999.0）、`time_signature`（分子 1..=32、分母
-//! ∈ {1,2,4,8,16,32}）、`key_signature`（升降号 −7..=7 + 大/小调）、
-//! `audio_config.sample_rate`（五档枚举）。**输入/输出设备不在
-//! 工程模型里**（设备是运行时由 `yeban_engine::device` 协商的），
-//! ⛔ 不摆假字段。默认值取规范空工程 `samples::default_project()`
-//! 自身的字段值 —— 不改 Details 建出来的工程与既有空工程逐字段
-//! 一致（除创建时间）。
-//!
-//! ## 宿主写入的闭集标签（九语）
-//!
-//! 行模型里有几处宿主生成的常驻显示文本（最近条目的相对时间与
-//! 「文件已不存在」、演示条目「详情」里的轨道数/小节数/时长、调号
-//! 名）：与模板来源分组
-//! 标题（`templates::TemplateSource::group_label_for`）同一口径 ——
-//! 按当前语言从九语闭集取名，本模块内单测看守。其余文字（分类名、
-//! 字段名、按钮）都在 .slint 侧走 `@tr` 词表。用户内容（文件名、
-//! 模板分类名、工程标题）原样显示、不翻译。
 
 use std::path::{Path, PathBuf};
 
@@ -84,14 +11,6 @@ use crate::settings::{RecentProject, Settings};
 use crate::templates::{TemplateEntry, TemplateRoots, TemplateSource, list_templates};
 
 /// 选择器行族在 [`crate::elements`] 注册表里登记的**代表窗口**（`startup-row-{0..N}` 等）。
-///
-/// T-FIX-293 起行模型**无界**：宿主把全部行写进模型，界面用 `Flickable` 纵向滚动
-/// 到达任意一行，`hidden_rows` 恒为 0（⛔ 不再按此截断）。这个常数不再限制行数，
-/// 只给注册表一个枚举窗口 —— 覆盖判据按 `.slint` 的 `"startup-row-" + row-index`
-/// 等模板匹配，与窗口大小无关；运行时第 65 行起与前 64 行共享同一模板、同一 `kind`
-/// 与同一 `accessible-action-default` 落点。⛔ 残留缺口（登记在 T-FIX-293 回执）：
-/// 若将来有判据对打开的、超过 64 行的选择器做运行时 `coverage_against` 断言，
-/// 第 65 行起会报 `unknown_at_runtime` —— 今天没有这样的判据。
 pub const CHOOSER_MAX_ROWS: usize = 64;
 
 /// 最近清单灌进选择器时一并算出的条目（存在性在汇集那一刻查）。
@@ -111,8 +30,6 @@ pub struct RecentEntry {
 pub const DEMOS_DIR_ENV: &str = "YEBAN_DEMOS_DIR";
 
 /// 一条演示工程。
-///
-/// 每条卡片携带本地归档路径或下载目标路径。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DemoEntry {
     /// 工程文件路径（打开时从磁盘真实加载归档）。
@@ -122,18 +39,12 @@ pub struct DemoEntry {
     /// 非主总线轨道数（只进卡片「详情」，不上卡片主面）。
     pub track_count: usize,
     /// 作者（容器 `author` 字段实读，经 [`author_name`] 切出作者
-    /// 名；空 ⇒ `None`，详情不列作者行）。
     pub author: Option<String>,
     /// 曲风/风格（文件型 demo 读同名旁挂 `<stem>.meta.json` 的
-    /// `genre`；容器本身没有曲风字段，缺失即 `None`，卡片不编造）。
     pub genre: Option<String>,
     /// 旁挂 meta（专辑页字段：发布日期 / 简介 / 制作名单 / 版权 /
-    /// 许可 / 作者网站；只有文件型 demo 有旁挂文件，无旁挂时恒
-    /// 全缺失。曲风也在旁挂里，与 `genre` 字段同源）。
     pub meta: DemoMeta,
     /// 旁挂 meta 的读取/解析错误（`Some` ⇒ 卡片「详情」里有一行
-    /// "meta 读失败：原因"）。文件**不存在**时是 `None` —— 那是"没写
-    /// meta"，不是失败，⛔ 不把两者混成一种状态。
     pub meta_error: Option<String>,
     /// 工程速度（样本工程 / 容器自带 `bpm`，实读）。
     pub bpm: f64,
@@ -142,10 +53,6 @@ pub struct DemoEntry {
     /// 全曲时长（秒，按片段末端 tick 与 bpm 实算，只进「详情」）。
     pub duration_secs: f64,
     /// 工程文件体积（字节，只读文件元数据、不读整包）。
-    ///
-    /// 本地文件在列清单时由 `fs::metadata` 取得；已下载的官方 demo 在
-    /// 下载落地后由文件元数据补齐；未下载且清单/旁挂都没有体积时为
-    /// `None`，界面不显示假数（T-FIX-953）。
     pub size_bytes: Option<u64>,
     /// 封面三态（文件型 demo 的同名图片；T-FIX-541）。
     pub cover: DemoCover,
@@ -154,10 +61,6 @@ pub struct DemoEntry {
 }
 
 /// ⭐ T-FIX-2004182：双击演示条目时的三岔门（纯函数，判据与宿主共用）。
-///
-/// Wang 2026-12-01 裁决后只剩下载条右侧一个入口：未下载 / 失败（含"标着已下载
-/// 但文件不在"的残态）⇒ 先弹「是否下载」确认；正在下载 ⇒ 不重复起下载、只报
-/// 当前状态；其余（已下载且文件在盘 / 本地文件型 demo / 内置样本）⇒ 直接打开。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DemoOpenGate {
     /// 直接打开（已下载就位，或本地文件型 / 内置样本没有下载这一步）。
@@ -169,21 +72,17 @@ pub enum DemoOpenGate {
 }
 
 /// 双击演示条目的判定。`local_file` = 条目有磁盘落点且清单里没有下载态
-/// （本地文件型 demo 没有下载态，恒 Open）。
 #[must_use]
 pub fn demo_open_gate(
     download: Option<&DemoDownloadState>,
     local_file_present: bool,
 ) -> DemoOpenGate {
     match download {
-        // 本地文件型 demo / 内置样本：没有下载概念，按既有打开路径走
-        // （文件缺失由打开腿响亮报错，⛔ 不在这里假装能下）。
         None => {
             let _ = local_file_present;
             DemoOpenGate::Open
         }
         Some(DemoDownloadState::Downloading { .. }) => DemoOpenGate::Downloading,
-        // 已下载但落点不在（被手删 / 残留）：按未下载处理，先问再下。
         Some(DemoDownloadState::Downloaded) if local_file_present => DemoOpenGate::Open,
         Some(DemoDownloadState::NotDownloaded | DemoDownloadState::Failed(_)) => {
             DemoOpenGate::ConfirmDownload
@@ -193,17 +92,12 @@ pub fn demo_open_gate(
 }
 
 /// ⭐ T-FIX-2004182：下载终态是否该自动打开工程（纯函数）。
-///
-/// 只有「本次下载确实是由确认面板 / 下载按钮起的那一条（pending 命中）且成功」
-/// 才打开；失败 / 取消 / 别的条目的进度事件一律不打开（⛔ 半成品不入工程）。
 #[must_use]
 pub fn download_settles_open(pending: Option<usize>, index: usize, ok: bool) -> bool {
     ok && pending == Some(index)
 }
 
 /// 官方 demo 的下载态（T-FIX-951）：只有命中
-/// [`crate::demo_download::DEMOS`] 固定清单的条目才有值；用户自己放进
-/// `YEBAN_DEMOS_DIR` 的普通 demo 恒为 `None`（它们是本地文件，没有下载这一步）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DemoDownloadState {
     /// 未下载：可点「下载」。
@@ -237,7 +131,6 @@ pub fn human_bytes(value: u64) -> String {
 
 impl DemoDownloadState {
     /// .slint 侧整数编码：0 = 无下载概念，1 = 可下载，2 = 下载中，
-    /// 3 = 失败（可重试），4 = 已下载。
     #[must_use]
     pub fn code(&self) -> i32 {
         match self {
@@ -257,7 +150,6 @@ impl DemoDownloadState {
                 None => format!("{} / 总量未知", human_bytes(*received)),
             },
             Self::Failed(message) => message.clone(),
-            // ⭐ T-FIX-1097：下载条选中即要给出可读状态（⛔ 不能是一片空白）。
             Self::NotDownloaded => "未下载".to_owned(),
             Self::Downloaded => "已下载".to_owned(),
         }
@@ -265,9 +157,6 @@ impl DemoDownloadState {
 }
 
 /// ⭐ T-FIX-2003006：一键试听的推荐条目。
-///
-/// 优先级：用户已选中且有效 ⇒ 第一首官方 demo（`download.is_some()`）⇒ 第一首本地 demo。
-/// 纯函数，宿主与判据共用同一份选择口径。
 #[must_use]
 pub fn recommended_demo_index(entries: &[DemoEntry], requested: Option<usize>) -> Option<usize> {
     if let Some(index) = requested
@@ -282,9 +171,6 @@ pub fn recommended_demo_index(entries: &[DemoEntry], requested: Option<usize>) -
 }
 
 /// 演示封面的三态（T-FIX-541）：没有封面文件 / 有且解码成功 / 有但解码失败。
-///
-/// 两态（`Option<PathBuf>`）只能表达"有没有文件"，不能表达"解没解开" ——
-/// 坏图与"本来没封面"在界面上长得一模一样。失败态带原因，详情里必须看得见。
 #[derive(Debug, Clone, PartialEq)]
 pub enum DemoCover {
     /// 没有同名图片。
@@ -321,25 +207,9 @@ impl DemoCover {
 }
 
 /// 清单阶段**只读**的 `project.json` 条目上限（字节）。
-///
-/// 列清单只需要标题 / BPM / 轨道数 / 跨度，⛔ 不该为它把整包读进内存：
-/// 清单阶段只从 ZIP 的 central directory 定位 `project.json`、流式读这
-/// 一个条目（不碰音频资产），见 [`read_demo_project`]。真正的边界放在
-/// **这个条目**上：超过本上限（= 工程 JSON 本身异常大）才拒绝，理由写明
-/// 上限数字；坏文件同样进 [`ChooserData::blocked_demos`]，在选择器里显示
-/// 成一条置灰行（用户仍可从「打开工程」按路径直接打开它）。
-///
-/// T-FIX-641：**官方 demo**（文件名命中 [`crate::demo_download::DEMOS`]
-/// 固定清单）走固定清单 + 旁挂元数据，清单阶段同样不读整包。
-/// T-FIX-666：不再有"整包 ≤ 8 MiB 才进清单"的闸 —— 真实 demo 是
-/// 228–257 MB，旧闸把它们全部挡成 `blocked_demos`。
 pub const DEMO_METADATA_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 /// 清单阶段愿意读的 central directory 上限（字节）。
-///
-/// 它是"条目数量 × 约 46 字节 + 文件名"的元数据区，不是载荷；正常工程容器
-/// 只有几条（project.json / history.dag / proposals.json / 若干资产），远低于
-/// 此值。超过 ⇒ 拒绝并写明原因（⛔ 不把无界的一整段读进内存）。
 const DEMO_CENTRAL_DIRECTORY_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
 /// ZIP 本地文件头签名（APPNOTE 4.3.7，`PK\x03\x04`）。
@@ -350,13 +220,6 @@ const ZIP_CENTRAL_SIGNATURE: [u8; 4] = [0x50, 0x4B, 0x01, 0x02];
 const ZIP_EOCD_SIGNATURE: [u8; 4] = [0x50, 0x4B, 0x05, 0x06];
 
 /// 官方 demo 的固定清单（见 [`crate::demo_download::DEMOS`]）：按文件名
-/// 认领，大小写敏感、只认 `.yeban` 的文件名本身（不认目录层级）。
-///
-/// 为什么按文件名而不是内容哈希：清单阶段不许读整包（官方 demo 最大
-/// 269 MB），而下载落地时文件名就是 [`crate::demo_download::DemoSpec::file`]
-/// （下载执行器用同一份固定清单拼目标路径），所以文件名是清单阶段唯一
-/// 不需要读内容就能拿到的身份。用户把手放同名文件也只是得到"官方卡片"
-/// 这一条外观，打开时仍走真实归档解析、坏容器照旧响亮报错。
 fn official_demo_spec(path: &Path) -> Option<&'static crate::demo_download::DemoSpec> {
     if path.extension().is_none_or(|ext| ext != "yeban") {
         return None;
@@ -368,11 +231,6 @@ fn official_demo_spec(path: &Path) -> Option<&'static crate::demo_download::Demo
 }
 
 /// 官方 demo 的封面解析（T-FIX-2003114）：先找下载缓存里的同名封面，再找
-/// **随应用预置**的 `assets/demo-covers/<歌名.png|jpg>`。
-///
-/// 预置路径是选择页打开即可见的兜底：未下载的官方 demo 也拿得到真实封面，
-/// ⛔ 不再回落到“彩色圆盘 + 汉字”占位。预置图缺失时返回 [`DemoCover::Failed`]
-/// 并带路径原因，由详情区和卡片徽标响亮显示，⛔ 不静默当“本来没封面”。
 fn official_demo_cover(path: &Path, spec: &crate::demo_download::DemoSpec) -> DemoCover {
     official_demo_cover_with_bundle(
         path,
@@ -422,63 +280,41 @@ fn same_stem_cover(path: &Path) -> Option<PathBuf> {
 }
 
 /// 一条没能进演示清单的条目（路径 + 显示名 + 原因）。
-///
-/// 存在理由：旧行为是 `eprintln!` 后 `continue` —— 用户只看得到"演示工程为空"
-/// 或条目凭空消失，分不清是文件坏了、目录没权限，还是本来就没有 demo。这里把
-/// 每条失败都留在结构化结果里，选择器用它渲染置灰行（`enabled = false`，
-/// 点不动），⛔ 不再只写 stderr。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockedDemo {
     /// 出问题的路径（文件或目录）。
     pub path: PathBuf,
     /// 置灰行的主文字：文件名（目录级失败时是目录名）。
-    /// ⚠ 不是从容器读出的标题 —— 读不到元数据时只能显示文件名，行副文字
-    /// 会同时写明原因，⛔ 不把它当成工程标题冒充。
     pub label: String,
     /// 为什么没进清单（读不了 / 超过列表上限 / 不是可读容器 / 目录不可读）。
     pub reason: String,
 }
 
 /// 选择器开屏时汇集的全部数据（汇集一次，分类切换只读不重扫 ——
-/// 与模板选择器「两跳之间清单只存一份」同一条纪律，防下标漂移）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChooserData {
     /// 最近清单（最近在前）。
     pub recent: Vec<RecentEntry>,
     /// 演示工程（只有 [`DEMOS_DIR_ENV`] 扫描出的文件型 demo；
-    /// 环境变量未设时为空。内置样本已按 Wang 2026-11-23 裁决
-    /// 移出本清单）。
     pub demos: Vec<DemoEntry>,
     /// 没能进演示清单的条目（每条带路径与原因，选择器渲染成置灰行）。
-    /// ⛔ 不是"静默跳过"的等价物：这些行对用户可见、可读原因。
     pub blocked_demos: Vec<BlockedDemo>,
     /// 演示清单是否**还在后台扫**：`true` ⇒ 演示分类末尾多一条置灰的
-    /// "正在扫描演示…"行（先出骨架、后回填），扫完由宿主翻回 `false`。
     pub demos_loading: bool,
     /// 全部模板（工厂在前，与 [`list_templates`] 同序）。
     pub templates: Vec<TemplateEntry>,
     /// 模板扫描被跳过的路径 / 原因（T-ISS-MWXZ1PQZ）。
-    ///
-    /// 非空 ⇒ 启动选择器的模板分类必须把它们渲染成置灰警告行，不能只取
-    /// `templates` 把诊断丢掉。
     pub template_diagnostics: Vec<String>,
     /// 旁挂 meta 解析失败等非阻塞警告（T-FIX-2004679：原 T-FIX-290 的警告半边）。
-    ///
-    /// 条目照旧进清单（meta 只影响曲风 / 专辑页字段，缺失即缺省），警告进这里 ⇒
-    /// 选择器在演示分类顶部给出可见横幅，⛔ 不再只写 stderr。
     pub warnings: Vec<String>,
 }
 
 /// 汇集选择器数据：最近清单来自设置（存在性当场查），演示来自
-/// 文件型 demo 目录的当场扫描，模板来自两个模板根目录的当场扫描。
 #[must_use]
 pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
     let recent = settings
         .recent_projects
         .iter()
-        // ⭐ ISS-MX334H5B-5CD4FB：失效条目**保留**为 exists=false 的行，
-        // 让 UI 的置灰分支、原因文案与点击移除可达（⛔ 不再静默消失）。
-        // 写盘 prune 仍由设置层负责；这里只如实报存在性。
         .map(|entry: &RecentProject| RecentEntry {
             name: entry
                 .path
@@ -491,7 +327,6 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
             opened_at_unix_ms: entry.opened_at_unix_ms,
         })
         .collect();
-    // 本地归档由额外的 demo 目录提供。
     let mut demos: Vec<DemoEntry> = Vec::new();
     let mut blocked_demos: Vec<BlockedDemo> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
@@ -503,10 +338,6 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
         blocked_demos.extend(scan.blocked);
         warnings.extend(scan.warnings);
     }
-    // ⭐ T-FIX-951：官方 8 首 demo 常驻清单 —— 即使 `YEBAN_DEMOS_DIR` 没设、
-    // 本地一首都没有，演示分类也显示这 8 条带下载入口的卡片，⛔ 不再是
-    // "还没有演示工程。" 的空态。已下载的走官方元数据卡片（不读整包），
-    // 没下载的走固定清单占位卡片；两条路的 `source` 都指向下载落地路径。
     demos.extend(official_demo_entries(&demos, &mut warnings));
     let templates = list_templates(roots);
     ChooserData {
@@ -521,19 +352,11 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
 }
 
 /// 官方 8 首 demo 的卡片（T-FIX-951）：不读整包，只按下载态出卡片。
-///
-/// `scanned` 是已经进清单的文件型 demo，用来按 `gather` 同口径去重：
-/// 下载落地路径已在清单里，或 demos 目录里已有同名官方文件（扫描已按
-/// 官方元数据入清单）⇒ 不再补一条目录占位，⛔ 同一首出现两次。
-/// `gather` 传扫描结果，`gather_static` 传空片（还没扫），
-/// [`apply_scanned_demos`] 传后台回填的扫描结果。
 fn official_demo_entries(scanned: &[DemoEntry], warnings: &mut Vec<String>) -> Vec<DemoEntry> {
     let demo_root = crate::demo_download::cache_root();
     let mut entries = Vec::new();
     for spec in crate::demo_download::DEMOS {
         let path = crate::demo_download::cached_project(&demo_root, &spec);
-        // 去重：下载落地路径已在清单里，或 demos 目录里已有同名官方文件
-        // （扫描已按官方元数据入清单）⇒ 不再补一条目录占位，⛔ 同一首出现两次。
         if scanned.iter().any(|entry| {
             entry.path == path
                 || official_demo_spec(&entry.path).is_some_and(|found| found.file == spec.file)
@@ -550,12 +373,6 @@ fn official_demo_entries(scanned: &[DemoEntry], warnings: &mut Vec<String>) -> V
 }
 
 /// 启动选择器的**轻壳**：最近清单 + 官方演示卡片 + 演示在飞标志，
-/// 模板清单留空（由 [`crate::templates::spawn_template_scan`] 在后台线程
-/// 扫描后回填）。
-///
-/// 存在理由（T-FIX-553）：模板扫描逐份读容器 EOCD，目录很大或落在网络盘
-/// 时会占住 UI 线程。接线期改用本函数"先出骨架"，同时把模板扫描丢给
-/// [`crate::templates::spawn_template_scan`]；扫完在 UI 线程上把结果写回。
 #[must_use]
 pub fn gather_static_shell(settings: &Settings) -> ChooserData {
     let mut warnings = Vec::new();
@@ -586,20 +403,12 @@ pub fn gather_static_shell(settings: &Settings) -> ChooserData {
 }
 
 /// 只汇**轻**的两份（最近清单 + 模板清单 + 官方卡片），演示留空并标
-/// [`ChooserData::demos_loading`]。
-///
-/// 存在理由（T-FIX-510）：演示扫描要读盘 ＋ 解容器，⛔ 不能跑在选择器接线
-/// 的 UI 线程上。宿主用本函数"先出骨架"，同时把演示扫描丢给
-/// [`spawn_demo_scan`]；扫完在 UI 线程上把结果写回这份数据。
 #[must_use]
 pub fn gather_static(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
     let mut warnings = Vec::new();
     let recent = settings
         .recent_projects
         .iter()
-        // ⭐ ISS-MX334H5B-5CD4FB：失效条目**保留**为 exists=false 的行，
-        // 让 UI 的置灰分支、原因文案与点击移除可达（⛔ 不再静默消失）。
-        // 写盘 prune 仍由设置层负责；这里只如实报存在性。
         .map(|entry: &RecentProject| RecentEntry {
             name: entry
                 .path
@@ -631,17 +440,11 @@ pub fn scan_demos(dir: &Path) -> DemoScan {
 }
 
 /// 把演示扫描丢到后台线程，完成后用 `deliver` 回传结果。
-///
-/// `deliver` 在**工作线程**上被调用 ⇒ 生产调用方必须自己把结果搬回 UI
-/// 线程才能碰界面（见 `host::wire_startup_chooser`）。返回前⛔ 不做任何读盘 ——
-/// 这正是"接线回调返回时不读盘"那条判据的观测面（见本模块判据
-/// `demo_scan_is_dispatched_before_any_read`）。
 pub fn spawn_demo_scan(dir: PathBuf, deliver: impl FnOnce(DemoScan) + Send + 'static) {
     spawn_demo_scan_with(deliver, move |dir: &Path| scan_file_demos(dir), dir)
 }
 
 /// [`spawn_demo_scan`] 的注入版：`scan` 由判据替换成计数/睡眠的假扫描器，
-/// 用来证明"返回时还没有发生读盘"。
 pub fn spawn_demo_scan_with<F, G>(deliver: G, scan: F, dir: PathBuf)
 where
     F: FnOnce(&Path) -> DemoScan + Send + 'static,
@@ -667,8 +470,6 @@ where
 }
 
 /// 把后台扫描结果并回清单（T-FIX-510）：官方卡片保留在后，扫描到的文件型
-/// demo 在前（与 `gather` 同序）；官方卡片按 `gather` 同口径去重，⛔ 同一首
-/// 不出现两次；`demos_loading` 翻回 `false`。
 pub fn apply_scanned_demos(data: &mut ChooserData, scan: DemoScan) {
     let mut demos = scan.entries;
     let mut warnings = scan.warnings;
@@ -691,14 +492,6 @@ pub struct DemoScan {
 }
 
 /// 扫描文件型 demo 目录（实验）：每个 `*.yeban` 文件一条，标题与
-/// 轨道数从容器真实读取；读不出的文件**响亮报错并进 `blocked`**（⛔ 不
-/// 编造、⛔ 不只写 stderr）；与工程同名的 `.png` / `.jpg` 是封面。条目按
-/// 路径排序，⛔ 不依赖 `read_dir` 的文件系统顺序。
-///
-/// 两处**不读整包**的闸：目录读不了 ⇒ 一条目录级 `BlockedDemo`；单文件
-/// 的 `project.json` 读不出（不是 ZIP / 缺条目 / 条目超过
-/// [`DEMO_METADATA_MAX_BYTES`]）⇒ 只留一条写明原因的 `BlockedDemo`
-/// （读整包的时机是用户点选打开，不是列清单）。
 fn scan_file_demos(dir: &Path) -> DemoScan {
     let mut blocked: Vec<BlockedDemo> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
@@ -756,8 +549,6 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
     paths.sort();
     let mut entries = Vec::new();
     for path in paths {
-        // T-FIX-641：官方 demo 先按固定清单认领 —— 命中就不进整包读盘，
-        // 也不受体积闸约束（见 [`official_demo_spec`]）。
         if let Some(spec) = official_demo_spec(&path) {
             entries.push(load_official_demo_entry(&path, spec, &mut warnings));
             continue;
@@ -786,16 +577,11 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
 }
 
 /// 从磁盘真实读取一条文件型 demo 的标题与轨道数（只流式读 `project.json`，
-/// 见 [`read_demo_project`]）。读不出 ⇒ `Err` 写明原因，调用方把它转成
-/// [`BlockedDemo`]（置灰行）而不是静默跳过。⛔ 不 `fs::read` 整包 ——
-/// 归档整体多大都不影响清单。
 fn load_demo_entry(path: &Path, warnings: &mut Vec<String>) -> Result<DemoEntry, String> {
-    // 只量体积（文件元数据，不读内容）；体积只用来展示，⛔ 不再是进清单的闸。
     let len = std::fs::metadata(path)
         .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?
         .len();
     let project = read_demo_project(path)?;
-    // 封面候选（先到先得）：同名图、同名 + `-cover` 后缀图。
     let cover = same_stem_cover(path);
     let (bars, duration_secs) = demo_span(&project);
     let stem = path
@@ -834,14 +620,6 @@ fn load_demo_entry(path: &Path, warnings: &mut Vec<String>) -> Result<DemoEntry,
 }
 
 /// 从磁盘**流式**读 `project.json` 并解析成工程文档（T-FIX-666）。
-///
-/// 只碰三小段：文件末尾的 EOCD、central directory、`project.json` 那一个
-/// 条目的数据。⛔ 不 `fs::read` 整包，也⛔ 不读任何资产字节 —— 228–257 MB
-/// 的真实 demo 与 1 KB 的空工程走同一份代码、同一份耗时量级。
-///
-/// ZIP 解析刻意只覆盖本仓写出的子集（stored、单卷、无 ZIP64），并像
-/// 完整读取器一样核对 central directory 与本地文件头的名字 / 尺寸一致：
-/// 两处不一致就拒绝，⛔ 不挑一个"信"。
 fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
     use std::io::{Read, Seek, SeekFrom};
 
@@ -851,7 +629,6 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
         .metadata()
         .map_err(|error| format!("`{}` 读不了属性: {error}", path.display()))?
         .len();
-    // EOCD 定长 22 字节 + 最多 64 KiB 注释。
     const EOCD_SEARCH_BYTES: u64 = 22 + 65_535;
     if len < 22 {
         return Err(container_error(path, "文件太小，不足 ZIP 结尾记录"));
@@ -942,7 +719,6 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
             entry.uncompressed_size
         ));
     }
-    // 本地文件头：与 central directory 逐字段核对（与本仓完整读取器同一纪律）。
     file.seek(SeekFrom::Start(entry.local_offset))
         .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
     let mut local = [0u8; 30];
@@ -1007,7 +783,6 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
 }
 
 /// 拼一条与既有打开路径同款前缀的错误（`不是可读的工程容器`），
-/// 让置灰行原因在日志与界面上保持一致的读法。
 fn container_error(path: &Path, detail: &str) -> String {
     format!("`{}` 不是可读的工程容器: {detail}", path.display())
 }
@@ -1023,7 +798,6 @@ struct Eocd {
 }
 
 /// 在 ZIP 末尾的 tail 里找 EOCD，要求注释长度**恰好**顶到文件末尾
-/// （否则尾部还有杂字节，central directory 的绝对偏移就不可信）。
 fn find_eocd(tail: &[u8]) -> Option<(usize, Eocd)> {
     if tail.len() < 22 {
         return None;
@@ -1121,12 +895,6 @@ fn parse_central_entry(central: &[u8], at: usize) -> Option<CentralEntry> {
 }
 
 /// 官方 demo 的清单条目（T-FIX-641）：**不读工程包**，卡片字段全部来自
-/// 固定清单（标题 / 封面文件名）与同名旁挂 `<stem>.meta.json`
-/// （作者 / 轨道数 / BPM / 小节 / 时长 / 曲风 / 专辑页字段）。
-///
-/// 与 [`load_demo_entry`] 的差别只有"元数据从哪来"：官方 demo 是
-/// 40–269 MB 的整包，清单阶段不读整包（见 [`DEMO_METADATA_MAX_BYTES`] 的
-/// 文档）。旁挂缺字段 ⇒ 留空/0，⛔ 不从文件名或封面猜内容。
 fn load_official_demo_entry(
     path: &Path,
     spec: &crate::demo_download::DemoSpec,
@@ -1147,7 +915,6 @@ fn load_official_demo_entry(
         ));
     }
     let cover = official_demo_cover(path, spec);
-    // 只读文件元数据，不读整包；元数据拿不到时退回旁挂清单的体积。
     let size_bytes = std::fs::metadata(path)
         .ok()
         .map(|metadata| metadata.len())
@@ -1170,10 +937,6 @@ fn load_official_demo_entry(
 }
 
 /// 还没下载的官方 demo 卡片（T-FIX-951）：只来自固定清单，**不读包**。
-///
-/// `path` 指向下载落地后的正式路径，因此下载成功回调把 `download` 改成
-/// `Downloaded` 之后，现有的「打开」臂无需改动就能直接打开播放；未下载时
-/// 卡片带 `NotDownloaded`，界面给出下载入口而不是一个点了就报错的路径。
 fn pending_official_demo_entry(
     spec: &crate::demo_download::DemoSpec,
     warnings: &mut Vec<String>,
@@ -1183,7 +946,6 @@ fn pending_official_demo_entry(
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
-    // 还没下载时整包不可读；只有同名旁挂清单能提供字段与体积，缺就留空。
     let (meta, meta_error) = match read_sidecar_meta(&path, stem) {
         Ok(meta) => (meta, None),
         Err(message) => (DemoMeta::default(), Some(message)),
@@ -1220,7 +982,6 @@ fn pending_official_demo_entry(
 }
 
 /// 全曲跨度实算：取全部轨道片段末端 tick 的最大值，按拍号换
-/// 小节、按 bpm 换秒。无片段 ⇒ (0, 0.0)，「详情」里不列这两项。
 fn demo_span(project: &YebanProjectV1) -> (usize, f64) {
     let end_tick = project
         .tracks
@@ -1229,8 +990,6 @@ fn demo_span(project: &YebanProjectV1) -> (usize, f64) {
         .map(|clip| clip.start_tick.saturating_add(clip.duration_ticks))
         .max()
         .unwrap_or(0);
-    // T-FIX-168：每小节 tick = PPQ × 4 × 分子 ÷ 分母。分母不是固定 4 —— 6/8 的一小节
-    // 是 6 个八分音符（3 拍 × 2），按旧式「只乘分子」会算成 6 个四分音符 ⇒ 小节数减半。
     let numerator = u64::from(project.time_signature.numerator.max(1));
     let denominator = u64::from(project.time_signature.denominator.max(1));
     let ticks_per_bar = yeban_model::ids::PPQ
@@ -1251,10 +1010,6 @@ fn demo_span(project: &YebanProjectV1) -> (usize, f64) {
 }
 
 /// 作者名切法：容器 `author` 是自由文本注记，常把作者名与风格 /
-/// 版本注记写在同一段里（《雨声太吵》实测为
-/// `雨窗 · Rain-window Grunge-Pop（4:24 版）`）。专辑页的「作者」
-/// 只取首个 `·` 之前的段并去两端空白；整段为空 ⇒ `None`
-/// （详情不列作者行），⛔ 不从注记段里猜作者。
 fn author_name(author: &str) -> Option<String> {
     author
         .split('·')
@@ -1265,11 +1020,6 @@ fn author_name(author: &str) -> Option<String> {
 }
 
 /// 旁挂 meta（实验）：容器没有的专辑页字段由工程同目录的
-/// `<stem>.meta.json` 提供（`genre` / `released` / `description` /
-/// `credits` / `copyright` / `license` / `website`，全部可选）。
-/// 文件缺失 ⇒ 全 `None`（对应详情行不出现）；文件在但解析失败
-/// ⇒ **响亮**报错并按全缺失处理，⛔ 不编造。字段不是非空字符串
-/// ⇒ 按缺失处理。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DemoMeta {
     /// 曲风/风格（同时是卡片主面的曲风行来源）。
@@ -1302,7 +1052,6 @@ pub struct DemoMeta {
 
 fn read_sidecar_meta(path: &Path, stem: &str) -> Result<DemoMeta, String> {
     let meta_path = path.with_file_name(format!("{stem}.meta.json"));
-    // 文件**不存在** ⇒ 空 meta（"没写"不是失败）；存在但读不了 → Err。
     let text = match std::fs::read_to_string(&meta_path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -1365,11 +1114,6 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> Result<DemoMeta, String> {
 }
 
 /// 从磁盘真实加载一份文件型 demo 的完整归档（打开语义用）。
-///
-/// # Errors
-///
-/// 文件读不了或容器不合法时返回写明原因的错误，调用方走既有
-/// fail 回执路径响亮报错。
 pub fn load_file_demo_archive(
     path: &Path,
 ) -> Result<yeban_model::container::ProjectArchive, String> {
@@ -1379,12 +1123,7 @@ pub fn load_file_demo_archive(
         .map_err(|error| format!("`{}` 不是可读的工程容器: {error}", path.display()))
 }
 
-// ---------------------------------------------------------------------------
-// 行模型（分组列表形态，与模板选择器同款：标题行与条目行同列）
-// ---------------------------------------------------------------------------
-
 /// 选择器内容区的一行种类。`code()` 是 .slint 侧的整数编码
-/// （`StartupChooserRow.kind`），两处必须同值，判据对账。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChooserRowKind {
     /// 一级分组标题（模板的曲风）。
@@ -1408,7 +1147,6 @@ impl ChooserRowKind {
 }
 
 /// 演示卡片「详情」展开区里的一行：标签（弱化显示）+ 值。
-/// 只由 [`demo_detail_rows`] 产出（专辑页顺序、有数据才有行）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DemoDetailRow {
     /// 字段标签（九语闭集，见 [`detail_field_label`]）。
@@ -1433,18 +1171,14 @@ pub struct ChooserRow {
     /// 体积行（如 `12.3 MB`；体积未知时为空串，⛔ 不显示假数）。
     pub size_label: String,
     /// 「详情」展开文本（`details` 行的纯文本拼法，供无障碍标签；
-    /// 只演示条目有，其余行为空串）。
     pub details: String,
     /// 「详情」展开区的带标签行（专辑页构成，只演示条目有）。
     pub detail_rows: Vec<DemoDetailRow>,
     /// 展开区高度估算（px，界面层据此把卡片长高；非演示行 0）。
     pub details_height_px: u32,
     /// 同一展开区在唱片架紧凑卡里的高度估算（px；值列窄、折行多，
-    /// 故大于 details_height_px；非演示行 0）。堆叠信息块不用它。
     pub details_height_compact_px: u32,
     /// 「详情」入口是否可用。待下载官方 demo 尚未读包，没有任何可展示
-    /// 的字段；置 false 让界面禁用入口，⛔ 不用 0 占位冒充详情。其余
-    /// 条目保持既有语义（含已下载/文件 demo）。
     pub details_available: bool,
     /// 条目行指向其分类数据表的下标；标题行为 `None`。
     pub entry_index: Option<usize>,
@@ -1453,7 +1187,6 @@ pub struct ChooserRow {
     /// 封面图路径（只有文件型 demo 条目有；其余行一律 `None`）。
     pub cover: Option<PathBuf>,
     /// 封面加载失败的可读原因（卡片上的徽标用；成功 / 无封面时 `None`）。
-    /// T-FIX-2003114：预置封面缺失 / 坏图必须在上层看得见，⛔ 不静默占位。
     pub cover_error: Option<String>,
     /// 官方 demo 的下载态（T-FIX-951），随行灌给 Slint 卡片/面板；其余行 `None`。
     pub download: Option<DemoDownloadState>,
@@ -1488,14 +1221,12 @@ fn query_matches(haystack: &str, query: &str) -> bool {
 }
 
 /// 「最近」分类的行模型：一条一工程，副文字 = 路径 + 相对时间；
-/// 文件已不存在的条目副文字换成「文件已不存在」，且不可点。
 #[must_use]
 pub fn recent_rows(entries: &[RecentEntry], lang: Language, now_ms: u64) -> Vec<ChooserRow> {
     recent_rows_matching(entries, lang, now_ms, "")
 }
 
 /// [`recent_rows`] 的带搜索过滤版（T-FIX-293）：只放名字或路径命中 `query` 的条目；
-/// `entry_index` 仍是**全量最近清单**的下标（宿主按它打开文件），⛔ 不因过滤重排。
 #[must_use]
 pub fn recent_rows_matching(
     entries: &[RecentEntry],
@@ -1540,24 +1271,18 @@ pub fn recent_rows_matching(
 }
 
 /// 「演示工程」分类的行模型（唱片架卡片口径，Wang 2026-11-23
-/// 定）：主面只留标题、曲风与弱化的 BPM；专辑页字段只进「详情」
-/// 展开区（带标签行，见 [`demo_detail_rows`]），⛔ 不上主面。
 #[must_use]
 pub fn demo_rows(entries: &[DemoEntry], lang: Language) -> Vec<ChooserRow> {
     demo_rows_matching(entries, lang, "")
 }
 
 /// [`demo_rows`] 的带搜索过滤版（T-FIX-293）：只放标题或曲风命中 `query` 的条目；
-/// `entry_index` 仍是**全量演示清单**的下标（宿主按它打开文件），⛔ 不因过滤重排。
 #[must_use]
 pub fn demo_rows_matching(entries: &[DemoEntry], lang: Language, query: &str) -> Vec<ChooserRow> {
     demo_rows_matching_with_blocked(entries, &[], false, lang, query)
 }
 
 /// [`demo_rows_matching`] 的带"未进清单条目"版：正常条目之后追加每条
-/// [`BlockedDemo`] 的置灰行（`enabled = false` ⇒ 界面层点不动、不给打开
-/// 回调），副文字写原因，`entry_index = None`（没有可打开的下标）。
-/// 搜索同样过滤这些行（按显示名 + 原因），⛔ 不让坏条目从搜索里消失。
 #[must_use]
 pub fn demo_rows_matching_with_blocked(
     entries: &[DemoEntry],
@@ -1593,8 +1318,6 @@ pub fn demo_rows_matching_with_blocked(
             download: None,
         });
     }
-    // 后台扫描未完成 ⇒ 末尾一条置灰的"正在扫描演示…"（先出骨架、后回填）。
-    // ⛔ 不把它做成可点条目，也不冒充一条真 demo；`entry_index = None`。
     if loading {
         rows.push(ChooserRow {
             kind: ChooserRowKind::Entry,
@@ -1713,8 +1436,6 @@ enum DetailField {
 }
 
 /// 详情字段标签（九语闭集；时长 / 小节 / 轨道的词根与
-/// [`duration_label`] / [`bars_label`] / [`tracks_label`] 同源）。
-/// ⚠ 非中文译文按既有词汇拼成，未经专业复核（实验口径）。
 fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
     use DetailField as F;
     use Language as L;
@@ -1840,11 +1561,6 @@ fn detail_field_label(lang: Language, field: DetailField) -> &'static str {
 }
 
 /// 卡片「详情」展开区的带标签行（专辑详情页口径，Wang
-/// 2026-11-23 定）：按 作者 / 曲风 / 发布日期 / 时长 / 小节数 /
-/// 轨道数 / 简介 / 制作名单 / 版权声明 / 许可协议 / 作者网站 的
-/// 顺序排列，**有数据才出现该行**，无数据整行不出现、不留空
-/// 占位。数据来源：作者与时长 / 小节数 / 轨道数是容器实读实算；
-/// 其余字段容器没有，统一走旁挂 meta（见 [`DemoMeta`]）。
 #[must_use]
 pub fn demo_detail_rows(lang: Language, entry: &DemoEntry) -> Vec<DemoDetailRow> {
     let mut rows: Vec<DemoDetailRow> = Vec::new();
@@ -1875,7 +1591,6 @@ pub fn demo_detail_rows(lang: Language, entry: &DemoEntry) -> Vec<DemoDetailRow>
     push(DetailField::Copyright, entry.meta.copyright.clone());
     push(DetailField::License, entry.meta.license.clone());
     push(DetailField::Website, entry.meta.website.clone());
-    // ⭐ T-FIX-541：封面解码失败必须在详情里看得见（⛔ 只写默认关闭的 module 回执）。
     push(
         DetailField::CoverError,
         entry.cover.failure().map(str::to_owned),
@@ -1920,13 +1635,6 @@ fn demo_scanning_label(lang: Language) -> &'static str {
 }
 
 /// 展开区高度估算（px，界面层据此把卡片长高、本行架板与下方
-/// 专辑下移）：与 .slint 侧展开区的版式常数对账——分界线 1 +
-/// 线后间距 4 + 每行（估算行数 × 18）+ 行间距 4 × (n − 1) +
-/// 底部留白 10。值列可用宽决定每行容纳的窄字单位数：
-/// 248 宽的卡 / 堆叠信息块是 248 − 标签列 72 − 间距 8 = 168px、
-/// 每行约 28 个窄字单位；唱片架紧凑卡是 122 − 72 − 8 = 42px、
-/// 每行约 7 个窄字单位。12px 字体的字宽估算：宽字（CJK 等）
-/// 12px、窄字 6px。估算偏大只多留白、偏小会裁字，宁可略偏大。
 fn detail_rows_height_px(rows: &[DemoDetailRow], units_per_line: u32) -> u32 {
     if rows.is_empty() {
         return 0;
@@ -1960,7 +1668,6 @@ fn is_wide_char(c: char) -> bool {
 }
 
 /// 时长时钟写法（`4:32`，语言中立；带标签的整句见
-/// [`duration_label`]）。
 #[must_use]
 pub fn duration_clock(secs: f64) -> String {
     let total = secs.round() as u64;
@@ -2001,19 +1708,12 @@ pub fn duration_label(lang: Language, secs: f64) -> String {
 }
 
 /// 模板分类（工厂 / 我的）的行模型：只取该来源的条目，按
-/// 曲风 → 子曲风 分组；`entry_index` 是**全量模板清单**的下标
-/// （与 [`crate::templates::build_chooser_rows`] 同口径，宿主持
-/// 有的那一份清单就是全量清单）。
 #[must_use]
 pub fn template_rows(entries: &[TemplateEntry], source: TemplateSource) -> Vec<ChooserRow> {
-    // 空串不过滤，`lang` 不会被查（见 `entry_matches_query` 的短路）。
     template_rows_matching(entries, source, Language::ZhCn, "")
 }
 
 /// [`template_rows`] 的带搜索过滤版（T-FIX-293）：只放来源 / 曲风 / 子曲风 / 模板名
-/// 命中 `query` 的条目（匹配口径与模板选择器同款，见
-/// [`crate::templates::entry_matches_query`]）；分组标题只在它名下出现第一条
-/// 命中条目时才出现；`entry_index` 仍是**全量模板清单**的下标，⛔ 不因过滤重排。
 #[must_use]
 pub fn template_rows_matching(
     entries: &[TemplateEntry],
@@ -2066,9 +1766,6 @@ pub fn template_rows_matching(
 }
 
 /// [`template_rows_matching`] ＋ 模板扫描诊断行（T-ISS-MWXZ1PQZ）。
-///
-/// 诊断行是置灰的普通条目行：`entry_index = None`（不可打开），`detail`
-/// 原样写扫描器给的路径 / 原因。正常条目仍按原序在前。
 #[must_use]
 pub fn template_rows_matching_with_diagnostics(
     entries: &[TemplateEntry],
@@ -2116,10 +1813,6 @@ fn template_scan_warning_label(lang: Language) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 新建工程（Empty Project + Details）
-// ---------------------------------------------------------------------------
-
 /// 新建工程的 Details（全部是工程模型里的真实字段，见模块文档）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NewProjectDetails {
@@ -2135,7 +1828,6 @@ pub struct NewProjectDetails {
 
 impl NewProjectDetails {
     /// 从一份工程读出 Details 初值（生产装配喂规范空工程，于是
-    /// 「不改 Details」与既有空工程逐字段一致）。
     #[must_use]
     pub fn from_project(project: &YebanProjectV1) -> Self {
         Self {
@@ -2147,7 +1839,6 @@ impl NewProjectDetails {
     }
 
     /// 把字段钳回模型合法域（界面输入是自由文本/步进，越界值在
-    /// 这里收口，⛔ 不把非法值写进工程）。
     #[must_use]
     pub fn sanitized(self) -> Self {
         let mut out = self;
@@ -2167,15 +1858,6 @@ impl NewProjectDetails {
     }
 
     /// 检查 Details 是否在模型合法域内；越界时**响亮**返回原因，
-    /// 交给启动选择器留在 Details 页显示，而不是静默钳值。
-    ///
-    /// 与 [`Self::sanitized`] 的分工：`sanitized` 仍是防御性收口（供
-    /// 程序内部兜底），用户输入的路径必须先过这里。
-    ///
-    /// # Errors
-    ///
-    /// 速度非有限 / 越出 20–999、拍号越界或分母不在 `1/2/4/8/16/32`、
-    /// 调号升降号越出 −7..=7。
     pub fn validate(&self) -> Result<Self, String> {
         if !self.bpm.is_finite() {
             return Err(format!(
@@ -2213,8 +1895,6 @@ impl NewProjectDetails {
     }
 
     /// 按 Details 构造一份新工程：以规范空工程为底（0 轨 + 主
-    /// 总线），覆盖四个字段，记下创建时间。其余字段与空工程
-    /// 逐一相同（标题、种子、元数据口径都不另发明）。
     #[must_use]
     pub fn build_project(&self, now_ms: u64) -> YebanProjectV1 {
         let details = self.sanitized();
@@ -2232,7 +1912,6 @@ impl NewProjectDetails {
 pub const KEY_CHOICE_COUNT: i32 = 31;
 
 /// 调号步进下标 → 调号：0 = 无调号；1..=15 = 大调（升降号
-/// −7..=7）；16..=30 = 小调（升降号 −7..=7）。界外落回 `None`。
 #[must_use]
 pub fn key_choice(index: i32) -> Option<KeySignature> {
     match index {
@@ -2259,7 +1938,6 @@ pub fn key_choice_index(key: Option<KeySignature>) -> i32 {
 }
 
 /// 下一格调号：`key_choice` 步进表的下一项（越过末格回绕）。界面点击只回送这一格
-/// 的稳定身份，⛔ 不再由界面写死“C Minor → D Dorian → F Major”三连候选。
 #[must_use]
 pub fn next_key_choice(key: Option<KeySignature>) -> Option<KeySignature> {
     key_choice((key_choice_index(key) + 1).rem_euclid(KEY_CHOICE_COUNT))
@@ -2275,8 +1953,6 @@ const MINOR_ROOTS: [&str; 15] = [
 ];
 
 /// 调号的显示名（九语闭集）：无调号显示「—」；有调号显示
-/// 「根音 + 大调/小调词」。根音名是记谱符号（各语言同形），只有
-/// 大/小调词随语言变。
 #[must_use]
 pub fn key_signature_label(key: Option<KeySignature>, lang: Language) -> String {
     let key = some_or_return!(key, "—".to_owned());
@@ -2317,18 +1993,10 @@ fn minor_word(lang: Language) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Tap Tempo（点按测速，Logic 的做法）
-// ---------------------------------------------------------------------------
-
 /// 两次点按间隔超过这个值（毫秒）视为新一轮测速（旧样本作废）。
 pub const TAP_TEMPO_RESET_MS: u64 = 2000;
 
 /// 由一串点按时刻（Unix 毫秒，升序）算 BPM：先按
-/// [`TAP_TEMPO_RESET_MS`] 切出最后一轮连续点按，轮内不足两次
-/// ⇒ `None`（还测不出）；否则按轮内平均间隔换算并钳回
-/// 20..=999。纯函数：宿主持有点按时刻表，点击时追加、算完
-/// 把结果写回速度字段。
 #[must_use]
 pub fn tap_tempo_bpm(taps_ms: &[u64]) -> Option<f64> {
     let mut run_start = 0usize;
@@ -2348,10 +2016,6 @@ pub fn tap_tempo_bpm(taps_ms: &[u64]) -> Option<f64> {
     let mean_interval = span as f64 / (run.len() - 1) as f64;
     Some((60_000.0 / mean_interval).clamp(20.0, 999.0))
 }
-
-// ---------------------------------------------------------------------------
-// 宿主闭集显示标签（九语）
-// ---------------------------------------------------------------------------
 
 /// 「文件已不存在」（最近条目置灰时的副文字后缀，九语闭集）。
 #[must_use]
@@ -2386,8 +2050,6 @@ pub fn tracks_label(lang: Language, count: usize) -> String {
 }
 
 /// 最近打开时间的相对说法（九语闭集）：刚刚 / N 分钟前 /
-/// N 小时前 / N 天前。相对说法不需要时区，⛔ 不拿 UTC 冒充
-/// 本地时间。`opened_ms` 晚于 `now_ms`（时钟回拨）按「刚刚」。
 #[must_use]
 pub fn relative_time_label(lang: Language, now_ms: u64, opened_ms: u64) -> String {
     let diff = now_ms.saturating_sub(opened_ms);

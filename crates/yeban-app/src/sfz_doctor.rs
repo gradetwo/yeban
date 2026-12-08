@@ -1,31 +1,4 @@
 //! ⭐ SFZ Doctor —— **非官方音源**的体检 + 自动修复（用户确认后才跑）。
-//!
-//! ## 为什么有这一层
-//!
-//! 音源管理里没有包标记（[`crate::sound_library::PACK_MARKER_FILE`]）的用户库，
-//! 是用户从别处下载 / 拷进来的第三方 SFZ 库。这类库按老 SFZ 生态的习惯写成，
-//! 常见三类与夜半引擎口径不一致的毛病（2026-11 全量审计实测，见仓外报告
-//! `sfz-octave-audit` / `load-fix-report`）：
-//!
-//! 1. **采样路径大小写对不上**（库在大小写不敏感的系统上写成）：引擎按原样
-//!    找文件 ⇒ 整件乐器无声。本层给「只差大小写」的那一段建符号链接，
-//!    ⛔ 不改 SFZ 文本、不动采样本体。
-//! 2. **操作码超出引擎合法区间**（`fil_veltrack=10000`、`tune=-109`、
-//!    `amp_keycenter` 写音名等）：引擎的取舍是**硬拒绝整件乐器**。本层把
-//!    越界值钳回区间边界（差几音分，听感无损），或把音名换算成 IPN 数字。
-//! 3. 上两类之外的解析失败：把引擎自己的报错**原样**报给用户，⛔ 不猜、不硬修。
-//!
-//! ## 触发口径（⛔ 不许静默自动改用户的库）
-//!
-//! - 官方库（内置 / 带包标记）**永不**进本层；
-//! - 非官方库第一次被扫描到时，界面在那一行给出提示，用户点「开始检查」
-//!   才跑 [`run`]；点「不用了」写一份 declined 记录，之后不再提示；
-//! - 每次 [`run`] 的全部改动（建了哪些链接、改了哪些值、还有哪些修不了）
-//!   都写进库目录里的记录文件 [`DOCTOR_RECORD_FILE`]，并由
-//!   [`format_doctor_readout`] 换算成一行人话显示在界面状态行。
-//!
-//! 八度类问题（采样元数据虚标等）**不在**本层处理：修法是绑定时的
-//! `noteOctaveOverride`，属于工程层，不动库文件。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -53,20 +26,12 @@ pub enum DoctorState {
 }
 
 /// 这件库现在是什么状态。判据只看两样东西：包标记与体检记录，⛔ 不读 SFZ 内容。
-/// 记录文件存在但读不出/解析失败时返回 [`DoctorState::Corrupt`]（不是 Needed：
-/// 调用方要先给一次可见警告，并把坏记录隔离备份）。
 #[must_use]
 pub fn doctor_state(library: &InstalledLibrary) -> DoctorState {
     doctor_state_at(&library.id, &library.location)
 }
 
 /// 只按「稳定 id + 库目录」判状态（[`doctor_state`] 与执行层守卫共用同一口径）。
-///
-/// 官方身份有两条来源，任一条命中即 [`DoctorState::Official`]：
-/// ① id 不以 [`USER_ID_PREFIX`] 开头（内置 `builtin:<目录名>`）；② 库目录里有
-/// [`PACK_MARKER_FILE`]。另外，仓库内置采样根 [`BUILTIN_SAMPLES_REL`] 下的路径
-/// 也按官方处理 —— 陈旧快照可能把 `builtin:` 身份丢了，只留下路径，不能让
-/// 这种调用点绕过去。
 fn doctor_state_at(id: &str, location: &Path) -> DoctorState {
     if !id.starts_with(USER_ID_PREFIX) || is_builtin_samples_path(location) {
         return DoctorState::Official;
@@ -77,8 +42,6 @@ fn doctor_state_at(id: &str, location: &Path) -> DoctorState {
     match read_record(location) {
         RecordRead::Ok(record) => match record.get("outcome").and_then(|v| v.as_str()) {
             Some("declined") => DoctorState::Declined,
-            // T-FIX-628：上次取消的记录（outcome "cancelled"）不是"已检查" ——
-            // 仍是 Needed，下次继续提示、可重跑补完（记录里的计数只作审计）。
             Some("cancelled") => DoctorState::Needed,
             _ => DoctorState::Done,
         },
@@ -120,10 +83,6 @@ impl DoctorRefusal {
 }
 
 /// 行级持久结果徽标文案（九语，随当前语言取）。
-///
-/// 只有 `Done`（体检完成）与 `Declined`（用户跳过）有可回看的持久结果；
-/// `Official` / `Needed` / `Corrupt` 一律空串，让界面据此**不画徽标** ——
-/// 不能把"待检 / 记录损坏"混写成"已检查"（T-FIX-1046）。
 #[must_use]
 pub fn doctor_result_label_in(state: DoctorState, lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -151,10 +110,6 @@ pub fn doctor_result_label_in(state: DoctorState, lang: Language) -> &'static st
 }
 
 /// 执行层硬守卫：只有 `Needed` / `Corrupt` 才允许进入修复。
-///
-/// 官方库（内置 / 带包标记）**永不**修复；已检查过（`Done`）或用户拒绝过
-/// （`Declined`）的库也不得被非 UI 调用点重新跑一遍。拒绝是返回值，⛔ 不
-/// 静默跳过：调用方必须把 [`DoctorRefusal`] 显示出来。
 pub(crate) fn guard(library_id: &str, root: &Path) -> Result<(), DoctorRefusal> {
     match doctor_state_at(library_id, root) {
         DoctorState::Needed | DoctorState::Corrupt => Ok(()),
@@ -163,9 +118,6 @@ pub(crate) fn guard(library_id: &str, root: &Path) -> Result<(), DoctorRefusal> 
 }
 
 /// 用户点了「不用了」：落一份 declined 记录，之后 [`doctor_state`] 不再提示。
-///
-/// 落盘失败会返回 `Err` —— 调用方必须按失败写状态（不得显示"不再提示"），
-/// 否则下次启动读不到记录又会重新提示（T-FIX-306：`let _ =` 吞掉的假成功）。
 pub fn mark_declined(dir: &Path) -> std::io::Result<()> {
     let record = serde_json::json!({
         "version": 1,
@@ -203,10 +155,8 @@ pub struct DoctorReport {
     /// 修完仍装不上的文件 + 引擎原样报错（截断到一行）。
     pub still_failing: Vec<(PathBuf, String)>,
     /// 体检记录落盘失败时的错误（`None` = 记录已写好）。体检本身可能全绿，
-    /// 但记录没存住 ⇒ 下次启动仍会提示，调用方必须把这条报出来（T-FIX-306）。
     pub record_error: Option<String>,
     /// 本次体检是否被取消（T-FIX-628）。取消时报告只含取消前已做的改动，
-    /// 记录落的是 outcome "cancelled"（不是 "checked"），状态仍是 Needed。
     pub cancelled: bool,
 }
 
@@ -266,9 +216,6 @@ fn is_cancelled(cancel: &std::sync::atomic::AtomicBool) -> bool {
 }
 
 /// 取消收尾（T-FIX-628）：报告标 `cancelled`，取消记录落盘
-/// （outcome "cancelled" + 已做计数）；记录写失败同样进 `record_error`。
-/// 取消绝不把状态推成 Done —— 记录口径在 [`doctor_state_at`] 里把
-/// "cancelled" 判回 Needed，下次继续提示、可重跑补完。
 fn finish_cancelled(mut report: DoctorReport, root: &Path) -> DoctorReport {
     report.cancelled = true;
     if let Err(err) = write_record(root, &report, "cancelled") {
@@ -295,17 +242,6 @@ fn write_record(root: &Path, report: &DoctorReport, outcome: &str) -> std::io::R
 }
 
 /// 对一个库目录跑完整体检 + 修复，并把结果写进记录文件。
-///
-/// **执行层硬守卫**：入口先按 `library_id + root` 重判 [`doctor_state_at`]，
-/// 只有 `Needed` / `Corrupt` 才继续；官方库、已检查（`Done`）、已拒绝
-/// （`Declined`）一律返回 [`DoctorRefusal`]，且**一个字节都不写** —— 不建链接、
-/// 不改操作码、不写记录。⛔ 这不是 UI 层约束：任何调用点（含陈旧快照/直接调用）
-/// 都在这里被拦住。
-///
-/// 三趟：大小写链接 → 已知钳值 → 引擎探针回路（拿引擎报错里给的区间
-/// 通用钳值，最多 6 轮）。全程只动**这个目录之内**的文件。
-///
-/// 本函数是 [`run_with`] 的无进度、永不取消的版本（历史调用点不动）。
 pub fn run(library_id: &str, root: &Path) -> Result<DoctorReport, DoctorRefusal> {
     run_with(
         library_id,
@@ -316,12 +252,6 @@ pub fn run(library_id: &str, root: &Path) -> Result<DoctorReport, DoctorRefusal>
 }
 
 /// 带进度与取消的体检（T-FIX-628）。
-///
-/// `progress` 在每趟起始与每件文件处理完后各报一次（阶段、已处理/总数、
-/// 当前文件）；`cancel` 只在**检查点**读 —— 每件文件处理前、每次建链接前、
-/// 探针每轮钳值前。取消绝不在一次写盘中途生效（在飞的文件写完才停），
-/// 取消前已做的改动如实留在返回的 [`DoctorReport`] 里；取消记录落盘
-/// （outcome "cancelled"），状态仍是 Needed。
 pub fn run_with<F: FnMut(&DoctorProgress)>(
     library_id: &str,
     root: &Path,
@@ -332,7 +262,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
     let mut report = DoctorReport::default();
     let tops = top_level_sfzs(root);
 
-    // ---- 第一趟：采样路径大小写 -------------------------------------------
     progress(&DoctorProgress {
         phase: DoctorPhase::CaseLinks,
         processed: 0,
@@ -371,7 +300,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         });
     }
     for (link, target) in &links {
-        // 取消只在建链接前判 —— 在飞的符号链接建完才停，不留半截。
         if is_cancelled(cancel) {
             return Ok(finish_cancelled(report, root));
         }
@@ -386,8 +314,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         }
         #[cfg(windows)]
         {
-            // Windows 分文件与目录两种符号链接；目标已在盘上，is_dir 可判。
-            // 建不上（无权限等）不假报：探针回路会把装不上的文件记进 still_failing。
             let created = if Path::new(target.as_str()).is_dir() {
                 std::os::windows::fs::symlink_dir(target, link)
             } else {
@@ -399,7 +325,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         }
     }
 
-    // ---- 第二趟：已知钳值（全树 .sfz/.txt） --------------------------------
     let clamp_files = walk_files(root, &["sfz", "txt"]);
     progress(&DoctorProgress {
         phase: DoctorPhase::KnownClamps,
@@ -408,7 +333,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         current_file: None,
     });
     for (i, path) in clamp_files.iter().enumerate() {
-        // 取消只在处理下一件前判 —— 在飞的文件写完才停。
         if is_cancelled(cancel) {
             return Ok(finish_cancelled(report, root));
         }
@@ -421,7 +345,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         });
     }
 
-    // ---- 第三趟：引擎探针回路 ---------------------------------------------
     progress(&DoctorProgress {
         phase: DoctorPhase::Probe,
         processed: 0,
@@ -435,7 +358,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         let mut verdict = probe(file);
         let mut rounds = 0;
         while let Err(message) = &verdict {
-            // 取消只在每轮钳值前判 —— 在飞的钳值 + 重探写完才停。
             if is_cancelled(cancel) {
                 return Ok(finish_cancelled(report, root));
             }
@@ -470,7 +392,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
                 .collect();
             report.still_failing.push((file.clone(), one_line));
         }
-        // 只有整件探完才计已查 —— 中途取消的那件不计（它没出 verdict）。
         report.files_checked += 1;
         progress(&DoctorProgress {
             phase: DoctorPhase::Probe,
@@ -480,9 +401,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
         });
     }
 
-    // ---- 记录落盘 ----------------------------------------------------------
-    // T-FIX-306：落盘失败不再 `let _ =` 吞掉 —— 体检本身可能全绿，但记录没
-    // 存住 ⇒ 下次启动仍会提示。失败记进 `record_error`，由调用方报给用户。
     if let Err(err) = write_record(root, &report, "checked") {
         report.record_error = Some(one_line_io_error(&err));
     }
@@ -490,21 +408,6 @@ pub fn run_with<F: FnMut(&DoctorProgress)>(
 }
 
 /// 把一次体检结果换算成一行人话（界面状态行口径，与下载读数同一条纪律：
-/// 换算只在产生数据的地方做一次）。
-///
-/// 记录落盘失败时读数尾巴带一句"检查完成，但记录未能保存，下次可能再次提示"，
-/// 调用方应当把它当错误状态显示（T-FIX-306）。
-///
-/// T-FIX-454：旧实现拼了三条硬编码中文模板，英文态下状态行照样显示中文。
-/// 文案是常驻 UI 显示（体检结局经跨线程槽排空进状态行），按
-/// `docs/app-i18n-notes.md` §4 收尾补记（2026-11-17 裁定）须译；形态与
-/// T-FIX-432 的设置警告同款——模板按当前语言渲染
-/// （[`format_doctor_readout_in`]），九语模板表住在本文件，由单测逐语看守；
-/// 不走 Slint 的 `@tr`/`.po`（`@tr` 是 Slint 编译期宏，Rust 代码调不了；
-/// `.po` 里加一条没有 `@tr` 调用点的词条会被 `i18n_coverage` 的词表精确
-/// 相等判据当孤儿条打红）。库名与引擎报错原文按 §4 口径不译，原样进占位。
-/// 本函数在体检工人线程里调用，[`crate::host::current_language`] 读原子
-/// 变量，线程安全。
 #[must_use]
 pub fn format_doctor_readout(name: &str, report: &DoctorReport) -> String {
     format_doctor_readout_in(name, report, crate::host::current_language())
@@ -546,15 +449,10 @@ pub fn phase_name_in(phase: DoctorPhase, lang: Language) -> &'static str {
 }
 
 /// 把一次进度采样换算成一行状态行读数（T-FIX-628；与
-/// [`format_doctor_readout_in`] 同一条九语纪律：模板按当前语言渲染，
-/// 库名与当前文件名不译，原样进占位）。本函数在体检工人线程里调用，
-/// [`crate::host::current_language`] 读原子变量，线程安全。
 #[must_use]
 pub fn format_doctor_progress_in(name: &str, progress: &DoctorProgress, lang: Language) -> String {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let phase = phase_name_in(progress.phase, lang);
-    // T-FIX-1043：状态行必须带跨阶段位置；否则阶段切换后 processed 从 0 重来
-    // 会被读成"进度倒退"。阶段序号单调增，计数仍是本阶段真实读数。
     let stage = format!("{}/{}", progress.phase.ordinal(), DoctorPhase::COUNT);
     let stage_word = match lang {
         ZhCn => "阶段",
@@ -613,9 +511,6 @@ pub fn format_doctor_progress_in(name: &str, progress: &DoctorProgress, lang: La
 }
 
 /// 在 `lang` 下的完整展示读数。中文态与旧实现逐字相同（单测钉死）；库名与
-/// 引擎报错原文不译，原样进占位。
-///
-/// T-FIX-628：取消的报告先走取消模板（已检查件数 + 已做计数），不冒充"已完成"。
 #[must_use]
 pub fn format_doctor_readout_in(name: &str, report: &DoctorReport, lang: Language) -> String {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -842,11 +737,7 @@ fn one_line_io_error(err: &std::io::Error) -> String {
     err.to_string().chars().take(160).collect()
 }
 
-// ---------------------------------------------------------------- 记录
-
 /// 读体检记录的三种结局：T-FIX-306 之前读失败与"没有记录"都坍缩成 `None`，
-/// 于是坏记录与从未表态无法区分（`doctor_state` 一律回 Needed，静默重提示）。
-/// 现在区分开：`Missing`（文件不存在）与 `Corrupt`（文件存在但读不出/解析失败）。
 enum RecordRead {
     /// 记录文件不存在。
     Missing,
@@ -869,10 +760,6 @@ fn read_record(dir: &Path) -> RecordRead {
 }
 
 /// 把一件坏记录隔离备份：改名成 `.sfz-doctor.json.corrupt-<纳秒>`，返回备份路径。
-///
-/// 只有 `doctor_state` 判定为 `Corrupt` 时才调。成功后该目录回到 Needed（下次
-/// 提示体检），坏记录本身留着备查，不删除。改名失败返回 `None`（调用方不报
-/// 告、不反复警告；行内仍提示体检）。
 #[must_use]
 pub fn quarantine_corrupt_record(dir: &Path) -> Option<PathBuf> {
     if !matches!(read_record(dir), RecordRead::Corrupt) {
@@ -904,8 +791,6 @@ fn epoch_s() -> u64 {
         .unwrap_or(0)
 }
 
-// ---------------------------------------------------------------- 探针
-
 /// 用应用自己的装载口径探一件 SFZ（与轨道装载同一条路径，裁决一致）。
 fn probe(path: &Path) -> Result<(), String> {
     crate::sfz_load::load_sfz(path, None, 48_000.0)
@@ -928,8 +813,6 @@ fn parse_range_error(message: &str) -> Option<(String, i64, i64)> {
     let hi: f64 = hi_s.trim().parse().ok()?;
     Some((opcode, lo as i64, hi as i64))
 }
-
-// ---------------------------------------------------------------- 文件行走
 
 fn walk_files(root: &Path, exts: &[&str]) -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -955,7 +838,6 @@ fn walk_files(root: &Path, exts: &[&str]) -> Vec<PathBuf> {
 }
 
 /// 顶层 SFZ = 不在 `includes/` 组件目录里的 .sfz（那些是被包含的部件，
-/// 不是独立乐器，与全量审计同一口径）。
 fn top_level_sfzs(root: &Path) -> Vec<PathBuf> {
     walk_files(root, &["sfz"])
         .into_iter()
@@ -967,10 +849,7 @@ fn top_level_sfzs(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-// ---------------------------------------------------------------- 钳值
-
 /// 在一段文本里找 `opcode=`（前面不能是 `[a-z0-9_]`，防匹配到更长的名字），
-/// 对每个值调用 `f`，`f` 返回 `Some(新值)` 表示要改。返回改后的文本。
 fn rewrite_opcode_values(
     text: &str,
     opcode: &str,
@@ -1058,7 +937,6 @@ fn clamp_opcode_in_file(
 }
 
 /// 从前后文本里对出改了哪些操作码（记录用；逐个 needle 数差异即可——
-/// 记录只需 (file, opcode, old, new)，从两版里按操作码各扫一遍配对）。
 fn record_edits(path: &Path, before: &str, after: &str, edits: &mut Vec<DoctorEdit>) {
     for opcode in ["fil_veltrack", "tune", "amp_keycenter"] {
         let olds = opcode_values(before, opcode);
@@ -1119,8 +997,6 @@ fn ipn(name: &str) -> Option<i64> {
     Some(semi + acc + (octave + 1) * 12)
 }
 
-// ---------------------------------------------------------------- 大小写通道
-
 /// 把路径逐段解析：第一段「只差大小写」处返回 (链接应建的位置, 实际名字)。
 fn first_diff_link(path: &Path) -> Option<(PathBuf, String)> {
     let mut cur = PathBuf::from("/");
@@ -1180,8 +1056,6 @@ fn normalize_join(base: &Path, default_path: &str, sample: &str) -> PathBuf {
     out
 }
 
-// ---------------------------------------------------------------- SFZ 解析（只为大小写通道取 sample/default_path）
-
 struct Region {
     sample: Option<String>,
     default_path: String,
@@ -1213,7 +1087,6 @@ fn expand(path: &Path, depth: usize, seen: &mut HashSet<PathBuf>, out: &mut Vec<
 }
 
 /// 空格宽容的操作码切分：值一直取到下一个 `name=` 之前，
-/// 采样路径里的空格不会被截断（审计实测的老坑）。
 fn ops_in(text: &str) -> Vec<(String, String)> {
     let bytes = text.as_bytes();
     let mut starts: Vec<(usize, usize, String)> = Vec::new();
@@ -1253,7 +1126,6 @@ fn parse_regions(path: &Path) -> Vec<Region> {
     let mut state: HashMap<String, String> = HashMap::new();
     let mut cur: Option<usize> = None;
     for line in &lines {
-        // 按 <...> 头切分（头本身单独成 token）。
         let mut tokens: Vec<&str> = Vec::new();
         let mut last = 0;
         let bytes = line.as_bytes();

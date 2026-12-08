@@ -1,6 +1,4 @@
 //! One-off probe (drum-fx-layer line): parse the factory Virtuosity basic kit
-//! and print the reduced key range / pitch keycenter of its regions, to pin
-//! down why rendered drums play ~2 octaves low.
 
 use std::collections::BTreeMap;
 

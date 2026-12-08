@@ -1,48 +1,4 @@
 //! UI 控制面的 **JSON-RPC 方法集**：名字、参数、所需 scope 与规范出处。
-//!
-//! ## 方法名是怎么推导出来的（规范里没有给 JSON-RPC 方法名）
-//!
-//! 四份规范点名的只有**能力**与**签名**，没有一条给出 JSON-RPC 的方法名：
-//!
-//! | 出处 | 原文说了什么 |
-//! | :--- | :--- |
-//! | UI/UX §12.2 `[UI-TEST-001]` | 语义元素 ID 寻址（`track-{i}-fader` 等四个族） |
-//! | UI/UX §12.3 `[UI-MCP-001]` | 三级权限：只读层的三件事 = 控件树结构检索 / 响应式属性读取 / Framebuffer 截图 |
-//! | UI/UX §12.4 `[UI-TEST-002]` | `dispatch_pointer_down(element_id, x_offset, y_offset, button)`、`dispatch_pointer_move(x, y)`、`dispatch_pointer_up(button)`、`dispatch_key_press(key_code)` |
-//! | UI/UX §12.5 `[UI-MCP-002]` | 比对前按**元素树元数据**取高频刷新组件的矩形包围盒并置黑 |
-//! | 架构 §1.3 `[ARCH-UI-004]` | "AI Agent 可通过 JSON-RPC 查询控件树，提取坐标、尺寸、可见性及自定义绑定状态" |
-//! | 架构 §7.3 `[MCP-DUAL-001]` | 双 MCP：领域 MCP 与 UI 测试适配层是两个 JSON-RPC 端点 |
-//!
-//! 因此本线采用的名字**是工程裁决**，规则只有三条，逐条可复核：
-//!
-//! 1. **前缀 `ui/`**：与 §12.3 的 scope 命名空间 `ui:*` 一致；`yeban-mcp` 用的是 `tools/*`
-//!    （MCP 的标准方法名），两个端点因此不会撞名；
-//! 2. **`ui/` 之后是 §12.4 / §12.2 点名的能力名**：`tree` / `property` / `screenshot` /
-//!    `dynamic_regions`，事件注入**逐字采用 §12.4 的函数名**
-//!    （`dispatch_pointer_down` / `dispatch_pointer_move` / `dispatch_pointer_up` /
-//!    `dispatch_key_press`）—— 这样"规范里写了什么"与"线上叫什么"可以逐字对账。
-//!    ⚠ **一条例外（本切片新增）**：`ui/set_track_height`。规范**没有**给它名字与签名 ——
-//!    它是 `ADR-0004` S1（轨道高度）的纵向入口在控制面上的工程裁决；命名与参数沿用本节的
-//!    三条规则，但"逐字来自 §12.4"这句话对它不成立（原文写在该条的
-//!    [`MethodSpec::signature`] 里）；
-//! 3. **参数用 camelCase**（`elementId` / `xOffset` / `keyCode`），与领域契约
-//!    `schemas/mcp-tools.schema.json` 的既有风格一致（`idempotencyKey` / `sectionName`）。
-//!    规范 §12.4 写的是 Rust 侧形参名 `element_id`，两者的对应关系写在每条方法的
-//!    [`MethodSpec::signature`] 里，**不是**两份名字各自漂移。
-//!
-//! ## scope 与三级权限（[UI-MCP-001]）的关系
-//!
-//! §12.3 的 `ReadOnly` / `Interactive` / `Administrative` 住在
-//! `yeban_ui_test_port::port::Permission`（进程内调用面），而**网络**上的授权粒度是
-//! `yeban_mcp::security::Scope` 的六级（`ARCH-SEC-002`）。两者不是同一层，因此每条方法
-//! 同时声明：
-//!
-//! - [`MethodSpec::scope`]：**网络层**要求的作用域（本线判定的对象）；
-//! - [`MethodSpec::port_operation`]：对应的**进程内**操作（由 `yeban-ui-test-port` 再判一次）。
-//!
-//! 于是"用 `read` 的 scope 调注入"与"用 `Administrative` 的权限实现一个 `ui:read` 方法"
-//! 都会在**两层中的某一层**被拒 —— 这是纵深防御，不是冗余。判据
-//! `port_operation_tier_matches_scope` 钉住两张表不许漂移。
 
 use serde_json::{Map, Value};
 
@@ -73,23 +29,12 @@ pub const METHOD_DISPATCH_POINTER_MOVE: &str = "ui/dispatch_pointer_move";
 /// 方法名：§12.4 的 `dispatch_pointer_up`。
 pub const METHOD_DISPATCH_POINTER_UP: &str = "ui/dispatch_pointer_up";
 /// 方法名：`PointerEventKind.cancel` 的注入入口（`ui/dispatch_pointer_up` 的**取消孪生**）。
-///
-/// ⚠ 规范 §12.4 点名的四条注入里**没有** cancel —— 名字与形状是本仓的工程裁决
-/// （理由写在方法表的 `signature` 里），与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
 pub const METHOD_DISPATCH_POINTER_CANCEL: &str = "ui/dispatch_pointer_cancel";
 /// 方法名：滚轮注入（`WindowEvent::PointerScrolled`）的入口。
-///
-/// ⚠ 规范 §12.4 点名的四条注入里**没有** wheel —— `dispatch_pointer_*` 只覆盖按/移/放，
-/// 滚轮是另一条上游事件。名字与形状是本仓的工程裁决（理由写在方法表的 `signature` 里），
-/// 与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
 pub const METHOD_DISPATCH_WHEEL: &str = "ui/dispatch_wheel";
 /// 方法名：§12.4 的 `dispatch_key_press`。
 pub const METHOD_DISPATCH_KEY_PRESS: &str = "ui/dispatch_key_press";
 /// 方法名：键盘释放（`WindowEvent::KeyReleased`）的注入入口。
-///
-/// ⚠ 规范 §12.4 点名的四条注入里**没有** release —— `dispatch_key_press` 只覆盖"按下"，
-/// 修饰键按住不放会泄漏修饰态，普通键的按住移动也需要一条显式释放。名字与形状是本仓的
-/// 工程裁决（理由写在方法表的 `signature` 里），与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
 pub const METHOD_DISPATCH_KEY_RELEASE: &str = "ui/dispatch_key_release";
 /// 方法名：§12.3 `Administrative` 的"切换工作区主视图"。
 pub const METHOD_SWITCH_MAIN_VIEW: &str = "ui/switch_main_view";
@@ -98,34 +43,16 @@ pub const METHOD_FORCE_SAVE: &str = "ui/force_save";
 /// 方法名：§12.3 `Administrative` 的"重载音频引擎"。
 pub const METHOD_RELOAD_ENGINE: &str = "ui/reload_engine";
 /// 方法名：`§12.4` `dispatch_key_press` 表达不了的**修饰键组合**（chord）的注入入口。
-///
-/// ⚠ 规范 §12.4 的四条注入里**没有**它（`dispatch_key_press(key_code)` 只有一个键名、
-/// 没有修饰位）。名字与形状是本仓的工程裁决，理由逐字写在下面方法表的 `signature` 里；
-/// 人类裁决登记为 `docs/adr/ADR-0064-ui-dispatch-key-chord.md`（`Proposed`）。
 pub const METHOD_DISPATCH_KEY_CHORD: &str = "ui/dispatch_key_chord";
 /// 方法名：往焦点处输入一串文本（窗口的 `type_char`）的入口。
-///
-/// ⚠ 规范 §12.4 点名的四条注入里**没有** `type_char` —— `dispatch_key_press(key_code)`
-/// 只能表达"按下某一个键"，表达不了"往焦点处打一串字"（文本不进键名词表、不限长度）。
-/// 名字与形状是本仓的工程裁决（理由写在方法表的 `signature` 里），
-/// 与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。
 pub const METHOD_TYPE_CHAR: &str = "ui/type_char";
 /// 方法名：`ADR-0004` S1 的**纵向入口**（轨道头拖拽手势）在控制面上的孪生。
-///
-/// 规范里**没有**这个方法名与签名 —— 它是工程裁决（理由与口径写在方法表的 `signature` 里）。
 pub const METHOD_SET_TRACK_HEIGHT: &str = "ui/set_track_height";
 
 /// 方法名：CLI `--open` 在控制面上的孪生 —— **在正在运行的执行面上换一份当前工程**。
-///
-/// 规范里**没有**这个方法名与签名 —— 它是工程裁决（理由与口径写在方法表的 `signature` 里），
-/// 与 [`METHOD_SET_TRACK_HEIGHT`] 同一族。它补的缺口是：产品/控制面**在进程已经跑起来之后**
-/// 无法换工程（`grep -rn "ui/open_project" crates/` 在本切片之前 0 命中）。
 pub const METHOD_OPEN_PROJECT: &str = "ui/open_project";
 
 /// 「未知参数一律拒绝」的例外前缀（MCP 保留键），与 `yeban-mcp` 的口径一致。
-///
-/// 静默忽略一个拼错的参数会让调用方以为自己的意图生效了 —— 那是最坏的一种"成功"
-/// （`docs/ledger/mcp-core-notes.md` §2 M9）。
 pub const RESERVED_PARAM_PREFIX: char = '_';
 
 /// 一个参数声明。
@@ -285,11 +212,6 @@ const TEXT: ParamSpec = ParamSpec {
     description: "要输入的文本（逐字符走窗口的 `type_char`；空串报 `-32602`）",
 };
 /// `ui/dispatch_key_chord` 的键名（chord 的"哪个键"那一半）。
-///
-/// 与 [`KEY_CODE`] **不**合并成一个参数：那一半走的是平台事件（`WindowEvent::KeyPressed`
-/// 只有 `text`、没有修饰位），这一半走的是 `.slint` 的 `key_action(text, shift, ctrl, alt, meta)`
-/// 回调 —— 两条路的表达能力不同，混在一个参数名里就会伪装成"它们能互相替代"。
-/// 取值不是白名单：解析口径在执行面（`ChordKey::parse`），拼错键名报 `-32602`。
 const KEY_NAME: ParamSpec = ParamSpec {
     name: "keyName",
     json_type: "string",
@@ -300,10 +222,6 @@ const KEY_NAME: ParamSpec = ParamSpec {
                   解析口径 = `yeban_ui_test_port::port::ChordKey::parse`）",
 };
 /// chord 的四个修饰位（各自一个可选布尔，默认 `false`；⛔ 不合并成一个字符串）。
-///
-/// 为什么不设计成 `"modifiers": "Cmd+Shift"` 一个字符串：那会造出**第二套**修饰位语法
-/// （顺序、别名、大小写都要重新判），而 `.slint` 的回调本来就是四个 `bool`
-/// ⇒ 一一对应之后，控制面的实参与界面的实参**同一形状**，没有翻译层可以漂移。
 const CHORD_SHIFT: ParamSpec = ParamSpec {
     name: "shift",
     json_type: "boolean",
@@ -345,18 +263,10 @@ const VIEW: ParamSpec = ParamSpec {
     name: "view",
     json_type: "string",
     required: true,
-    // 白名单 = 两条主视图（`app.slint` 的 `arrangement-view` 是一个 `bool`，只有两个取值）。
-    // 非法值由**参数校验**拒绝 ⇒ `-32602 INVALID_PARAMS`，而不是执行面的
-    // `-32005 NOT_IMPLEMENTED`（那是"能力没接线"）。两者混在一起会让调用方以为
-    // 控制面没实现主视图切换 —— 而它已经实现了（`crates/yeban-app/src/live_surface.rs`）。
     allowed: Some(&["arrangement", "session"]),
     description: "目标主视图名（`arrangement` = 线性编曲 / `session` = 触发矩阵）",
 };
 /// `ui/open_project` 的目标路径（`path`，必填）。
-///
-/// 取值不是白名单：它是一个**文件系统路径**，合法性只能由执行面自己判
-/// （`crates/yeban-app/src/open.rs` 的 `open_project_file`：读失败 / 超上限 / 容器拒绝）。
-/// 与 `yeban_open_project` 的 `path` 同名同义（`crates/yeban-mcp/src/domain/mod.rs:1620`）。
 const PATH: ParamSpec = ParamSpec {
     name: "path",
     json_type: "string",
@@ -366,12 +276,6 @@ const PATH: ParamSpec = ParamSpec {
                   当前工程**一位不动**",
 };
 /// `ui/open_project` 的 `saveFirst`（可选布尔，**默认 true**）。
-///
-/// 默认值与语义都取自既有工具 `yeban_close_project`（`crates/yeban-mcp/src/domain/mod.rs:1813`
-/// 的 `arg_bool(call, "saveFirst", true)`）：**先保存当前工程，再放开它**。
-/// 这里同理：换工程会丢弃内存里那一份，因此默认先把旧工程落盘到它自己的路径。
-/// 没有落点时（样本形态 / 从没保存过）**必须显式给 `false`** —— 否则拒绝，
-/// 不会静默丢弃用户的未保存改动。
 const SAVE_FIRST: ParamSpec = ParamSpec {
     name: "saveFirst",
     json_type: "boolean",
@@ -381,14 +285,6 @@ const SAVE_FIRST: ParamSpec = ParamSpec {
                   的 `saveFirst` 同义）；当前工程没有落点时必须显式给 false（拒绝静默丢弃）",
 };
 /// **`dryRun`（先问后做）** 的参数声明 —— ADR-0001 **D48**。
-///
-/// 名字取自 [`DRY_RUN_PARAM`]，而它是 `yeban_mcp::tools::DRY_RUN_PARAM` 的**再导出**
-/// （`crates/yeban-mcp/src/tools.rs:37`）⇒ "同一个词"由编译器保证，不是靠注释约定。
-/// 默认 `false`，与领域侧逐字一致（判据 [crate::dry_run] 的
-/// `dry_run_defaults_to_false_exactly_like_the_domain`）。
-///
-/// **只出现在会改状态的方法上**（`mutating == true` 的 14 条）：只读方法收到它会被
-/// 未知参数规则**响亮拒绝**（`-32602`），而不是静默忽略 —— 理由见 [crate::dry_run] 的模块头。
 const DRY_RUN: ParamSpec = ParamSpec {
     name: DRY_RUN_PARAM,
     json_type: "boolean",
@@ -509,11 +405,7 @@ pub const METHODS: [MethodSpec; 21] = [
         name: METHOD_DISPATCH_POINTER_CANCEL,
         spec_ids: &["UI-TEST-002", "UI-MCP-001"],
         scope: Scope::UiInject,
-        // 与 `dispatch_pointer_up` **同一道**端口操作（`Interactive`）：取消是收尾，
-        // 不是"少判一层"的旁路（端口侧 `UiTestPort::dispatch_pointer_cancel` 也再判一次）。
         port_operation: Some(Operation::DispatchPointer),
-        // `cancel` 没有坐标也没有按键：上游是 `WindowEvent::PointerExited`
-        // （`i-slint-core-1.18.1/platform.rs:395-399` 该分支无字段）⇒ 参数只有公共的 `dryRun`。
         params: &[DRY_RUN],
         signature: "规范里没有这个方法名与签名 —— 它是 §12.4 `dispatch_pointer_up(button)` 的\
                     **取消孪生**在控制面上的工程裁决：驱动 `.slint` 的 `PointerEventKind.cancel`\
@@ -527,9 +419,6 @@ pub const METHODS: [MethodSpec; 21] = [
         name: METHOD_DISPATCH_WHEEL,
         spec_ids: &["UI-TEST-002", "UI-MCP-001"],
         scope: Scope::UiInject,
-        // 与 `dispatch_pointer_move` **同一道**端口操作族（`Interactive`）：滚轮是定位，
-        // 不是"少判一层"的旁路（端口侧 `UiTestPort::dispatch_wheel` 也再判一次）。
-        // `delta_x` / `delta_y` 原样透传，**不取反**（上游 Flickable 自己处理符号）。
         port_operation: Some(Operation::DispatchWheel),
         params: &[X_ABS, Y_ABS, DELTA_X, DELTA_Y, DRY_RUN],
         signature: "规范里没有这个方法名与签名 —— 它是 §12.4 `dispatch_pointer_*` 覆盖不了的\
@@ -555,9 +444,6 @@ pub const METHODS: [MethodSpec; 21] = [
         name: METHOD_DISPATCH_KEY_RELEASE,
         spec_ids: &["UI-TEST-002", "UI-MCP-001", "UI-A11Y-002"],
         scope: Scope::UiInject,
-        // 与 `ui/dispatch_key_press` **同一道**端口操作（`Operation::DispatchKey` /
-        // `Interactive`）：释放是按下的收尾，不是"少判一层"的旁路（端口侧
-        // `UiTestPort::dispatch_key_release` 也再判一次）。
         port_operation: Some(Operation::DispatchKey),
         params: &[KEY_CODE, DRY_RUN],
         signature: "规范里没有这个方法名与签名 —— 它是 §12.4 `dispatch_key_press(key_code)` 的\
@@ -573,8 +459,6 @@ pub const METHODS: [MethodSpec; 21] = [
         name: METHOD_DISPATCH_KEY_CHORD,
         spec_ids: &["UI-MCP-001", "UI-TEST-002", "UI-NOTE-005"],
         scope: Scope::UiInject,
-        // 与 `ui/dispatch_key_press` **同一层级**（`Interactive` ⇒ 生产模式硬禁、
-        // `ui:inject` 的 scope 逐字相同）：chord 只是"多带四个修饰位"，不是更低一等的入口。
         port_operation: Some(Operation::DispatchKeyChord),
         params: &[
             KEY_NAME,
@@ -602,9 +486,6 @@ pub const METHODS: [MethodSpec; 21] = [
         name: METHOD_TYPE_CHAR,
         spec_ids: &["UI-TEST-002", "UI-MCP-001", "UI-A11Y-002"],
         scope: Scope::UiInject,
-        // 与 `ui/dispatch_key_press` **同一道**端口操作（`Operation::DispatchKey` /
-        // `Interactive`）：文本输入是往焦点处打字，不是"少判一层"的旁路（端口侧
-        // `UiTestPort::type_char` 也再判一次）。
         port_operation: Some(Operation::DispatchKey),
         params: &[TEXT, DRY_RUN],
         signature: "规范里没有这个方法名与签名 —— §12.4 的 `dispatch_key_press(key_code)` 只有\
@@ -640,9 +521,6 @@ pub const METHODS: [MethodSpec; 21] = [
     MethodSpec {
         name: METHOD_SET_TRACK_HEIGHT,
         spec_ids: &["UI-MCP-001", "UI-TEST-001", "ARCH-UI-004"],
-        // `Interactive` 层（`ui:inject`）：它改的是**视图态**（行高），与事件注入同层；
-        // 生产模式下 `ui:inject` 族被硬禁（与 `ui/dispatch_*` 逐字相同），因此这条入口
-        // 只在测试 / 交互层可用 —— 产品窗口里的用户入口是**拖拽手势**本身。
         scope: Scope::UiInject,
         port_operation: Some(Operation::SetTrackHeight),
         params: &[ELEMENT_ID, HEIGHT_PX, DRY_RUN],
@@ -665,13 +543,6 @@ pub const METHODS: [MethodSpec; 21] = [
     MethodSpec {
         name: METHOD_OPEN_PROJECT,
         spec_ids: &["UI-MCP-001", "ARCH-SEC-002", "ARCH-UI-004"],
-        // `Administrative` 层：换的是**工程整体**（轨道集合 / 走带 / 路由图），
-        // 随后要换注册表、作废旧电平、重建引擎。与只改视图态的 `ui/set_track_height`
-        // 不是一个量级，因此不落在 `ui:inject`。
-        //
-        // 六级 scope 里**没有**"换工程"这一级（`ADR-0001` **D29** 已把"没有界面状态写这一级"
-        // 登记为待人类裁决），因此按 D29 的既有口径把管理类动作挂在 `app:admin` 上
-        // （与 `ui/switch_main_view` 同一个 scope）。
         scope: Scope::AppAdmin,
         port_operation: Some(Operation::OpenProject),
         params: &[PATH, SAVE_FIRST, DRY_RUN],
@@ -693,12 +564,6 @@ pub const METHOD_COUNT: usize = METHODS.len();
 
 impl MethodSpec {
     /// 本方法是否声明了 **`dryRun`**（ADR-0001 **D48**）。
-    ///
-    /// **从参数表派生**（`params` 里有 [`DRY_RUN_PARAM`] 就是有），不另建一张"哪些方法支持
-    /// dryRun"的表 —— 两张表必然会漂移，而漂移的方向恰好是"`ui/methods` 说有、执行分支说没有"。
-    ///
-    /// 判据 `every_mutating_method_declares_dry_run_and_no_read_only_method_does` 钉住
-    /// `supports_dry_run() == mutating`。
     #[must_use]
     pub fn supports_dry_run(&self) -> bool {
         self.params.iter().any(|param| param.name == DRY_RUN_PARAM)
@@ -726,17 +591,6 @@ pub struct ParamError {
 }
 
 /// 校验并归一化参数。
-///
-/// 规则（每条都有判据）：
-///
-/// 1. `params` 缺省 = 空对象；**数组形式一律拒绝**（MCP 的位置参数在 UI 控制面上没有意义，
-///    而且静默接受会让"传错了形状"变成一次成功的调用）；
-/// 2. **未知参数一律拒绝**，`_` 前缀的 MCP 保留键除外（M9 口径）；
-/// 3. 必填缺失 / 类型不符 / 不在白名单 ⇒ 拒绝，且说明里点名是哪一个。
-///
-/// # Errors
-///
-/// 上述任一条成立。
 pub fn validate_params(
     spec: &'static MethodSpec,
     params: Option<&Value>,
@@ -823,9 +677,6 @@ fn legal_params(spec: &MethodSpec) -> String {
 }
 
 /// `true` 表示 `value` 满足声明的 JSON 类型。
-///
-/// `integer` 接受任何整数值的 `Number`（`1.0` 也算 —— JSON 里没有整数/浮点的类型区分，
-/// 只有"这个数的值是不是整数"）；`number` 接受任何 `Number`。
 #[must_use]
 pub fn json_type_matches(json_type: &str, value: &Value) -> bool {
     match json_type {
@@ -854,11 +705,6 @@ pub fn type_name(value: &Value) -> &'static str {
 }
 
 /// `ui/methods` 的返回载荷：方法注册表的机器可读快照。
-///
-/// 顶层**没有** `name` / `arguments` / `status`（那是 `schemas/mcp-tools.schema.json`
-/// 的契约实例判别键）—— 本对象是**文档/清单**，不是领域契约实例。因此样本导出时它必须
-/// 叫 `*.meta.json`（`.meta.` 约定，见 [`crate::samples`] 与
-/// `docs/ledger/mcp-core-notes.md` §2 M12/M13）。
 #[must_use]
 pub fn catalogue() -> Value {
     let methods = METHODS
@@ -876,9 +722,6 @@ pub fn catalogue() -> Value {
                 Value::from(spec.port_operation.map_or("<none>", Operation::as_str)),
             );
             tool.insert("mutating".to_owned(), Value::from(spec.mutating));
-            // 能力发现（ADR-0001 D48 的可发现性要求）：调用方**不用读文档**就能知道
-            // 哪些方法支持"先问后做"。字段名与领域侧 `tools/list` 的
-            // `annotations.dryRunSupported` **逐字相同**（`crates/yeban-mcp/src/tools.rs:636`）。
             tool.insert(
                 "dryRunSupported".to_owned(),
                 Value::from(spec.supports_dry_run()),
@@ -920,9 +763,7 @@ pub fn catalogue() -> Value {
         "reservedParamPrefix".to_owned(),
         Value::from(RESERVED_PARAM_PREFIX.to_string()),
     );
-    // 与领域侧注册表样本的 `dryRunParam` 同名同义（`crates/yeban-mcp/src/samples.rs:138`）。
     root.insert("dryRunParam".to_owned(), Value::from(DRY_RUN_PARAM));
-    // `[UI-A11Y-002]` 的 IME 合成态（`ui/property` 的虚拟属性名）。
     root.insert("imeProperty".to_owned(), Value::from(IME_FIELD));
     root.insert("methods".to_owned(), Value::Array(methods));
     Value::Object(root)

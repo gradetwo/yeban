@@ -1,22 +1,4 @@
 //! `[BASELINE-004]` 的**单步撤销时延**测量（目标 p99 ≤ 0.2 ms）。
-//!
-//! 规范（`docs/YEBAN_INDUSTRY_BENCHMARK_AND_OPEN_SOURCE_STUDY.md`）：
-//! 「单步撤销时延 | 模型层逆操作应用耗时 | 测量 `Op` 逆向应用至状态树的 p99 耗时 | **≤ 0.2 毫秒** | Phase 1」。
-//!
-//! 在此之前本仓库**没有任何打点**：`yeban-model` 的逆操作判据只证明"正确"，不证明"够快"。
-//!
-//! # 为什么这条能在本机跑、而 `BASELINE-001` 不能
-//!
-//! 逆操作是**纯计算**：`yeban-model` 零重依赖（serde/ulid/sha2/libm/rand_xoshiro），
-//! 所以这条读数**本机就有意义**（不像渲染吞吐那样必须用 `--release` 独占机器）。
-//! 但仍有两条纪律：① 必须 `--release`；② **托管 runner 的绝对值只能给数量级** ——
-//! 规范点名的"p99 ≤ 0.2 ms"要在指定参考硬件上复跑同一命令才算达标。
-//!
-//! 用法：
-//! ```text
-//! cargo run --release -p yeban-model --example bench_undo            # 默认 20,000 次
-//! cargo run --release -p yeban-model --example bench_undo -- 100000  # 自定义次数
-//! ```
 
 use std::time::Instant;
 
@@ -30,15 +12,8 @@ fn micros(duration: std::time::Duration) -> f64 {
 }
 
 /// 取一个**真实存在**的参数寻址目标**以及它当前的数值**。
-///
-/// 为什么要连当前值一起取：`SetParam` 的前置条件要求 `old_val` 与文档此刻的值一致
-/// （否则返回 `OpStateMismatch`）—— 我第一次就是硬编码 0.25 而夹具里其实是 1200.0，
-/// 于是判据在"apply"那一步就炸了。**逆操作测量必须建立在一个真的能施加的操作上。**
 fn first_param_target(project: &yeban_model::project::YebanProjectV1) -> (AutomationTarget, f32) {
     for (track_id, track) in &project.tracks {
-        // let-chain（edition 2024）：`clippy::collapsible_if` 要求把嵌套 if-let 合并。
-        // 这个 lint 是**在 Windows 腿上第一次暴露的** —— 不是因为 Windows 特殊，
-        // 而是因为这个文件的那一轮 run 被下一次推送取消了（见账本 L23）：**没跑过的判据不算判据**。
         if let Some(device) = track.devices.first()
             && let Some(param) = device.params.first()
         {
@@ -56,14 +31,11 @@ fn first_param_target(project: &yeban_model::project::YebanProjectV1) -> (Automa
 }
 
 /// 对给定的操作做 `iterations` 次"施加 → 计时逆操作"的采样，返回已排序的样本。
-///
-/// 注意：**只计逆操作本身**（`apply_inverse` = `invert` + `apply`），这正是"单步撤销"的语义。
 fn sample_undo(
     doc: &mut yeban_model::project::YebanProjectV1,
     op: &Op,
     iterations: usize,
 ) -> Vec<std::time::Duration> {
-    // 预热：让分配器/分支预测稳定（否则前几次噪声污染 p50）。
     for _ in 0..1_000.min(iterations) {
         op.apply(doc).expect("apply");
         op.apply_inverse(doc).expect("undo");
@@ -117,7 +89,6 @@ fn main() {
         0.75
     };
 
-    // ① 最轻的标量操作（参数写入）。
     let set_param = Op::SetParam {
         target,
         old_val: current,
@@ -128,7 +99,6 @@ fn main() {
         &sample_undo(&mut doc, &set_param, iterations),
     );
 
-    // ② 宏写入（会级联到映射的参数 —— 比 ① 重）。
     let macro_target = doc
         .tracks
         .iter()
@@ -152,7 +122,6 @@ fn main() {
         );
     }
 
-    // ③ 摆放平移（会改 BTreeMap 里的条目 —— 比标量重）。
     let placement = doc
         .tracks
         .iter()
@@ -176,7 +145,6 @@ fn main() {
         );
     }
 
-    // ④ `Batch`：规范里"AI 提案一键撤销"的形态（多步合成一次撤销）。
     let batch = Op::Batch {
         ops: vec![
             set_param,

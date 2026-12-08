@@ -1,18 +1,4 @@
 //! L-08：以 `main.rs` 的 16 ms 主心跳为唯一基准时钟的 UI 帧分频调度器。
-//!
-//! 背景：宿主过去为每条低频轮询各建一个 `slint::Timer`（25/50/250/300/500 ms…）。
-//! 这些定时器各自按墙钟起跳，常常在同一帧撞在一起；一次撞车会把本应分散到
-//! 多帧的工作压进同一帧，直接抬高输入到响应的 p95/p99。
-//!
-//! 本模块不再新增系统定时器：所有宿主 UI 轮询都注册到同一张按**帧计数**推进的
-//! 表里，由 `main.rs` 的 16 ms 心跳每跳调用 [`pump`]。同一个周期的任务在注册时
-//! 按序号错开相位（`next_frame = now + period - phase`），因此同一周期的多个
-//! 轮询不会永远落在同一帧。
-//!
-//! 约束：
-//! - 所有 `UiTimer` 回调都在 Slint 事件循环线程执行（`pump` 由主心跳调用）；
-//! - `UiTimer` 的 `Drop` 会停掉自己的槽，不留下野回调；
-//! - 本模块只改“什么时候跑”，不改任何轮询函数内部的语义。
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -63,8 +49,6 @@ pub fn frames_for(duration: Duration) -> u64 {
 }
 
 /// 推进一帧并执行所有到期任务。
-///
-/// 只由 `main.rs` 的 16 ms 心跳调用；测试可以直接调用以确定性地驱动。
 pub fn pump() {
     let (frame, jobs) = SCHEDULER.with(|scheduler| {
         let mut scheduler = scheduler.borrow_mut();
@@ -88,8 +72,6 @@ pub fn pump() {
                     job.active = false;
                 }
                 _ => {
-                    // Slint 的 TimerMode 是 non-exhaustive；未知模式按单次处理，绝不
-                    // 留在表里按错误频率反复触发。
                     job.active = false;
                 }
             }
@@ -117,12 +99,6 @@ pub fn current_frame() -> u64 {
 }
 
 /// `slint::Timer` 的帧分频替身：API 形状保持一致，内部不建系统定时器。
-///
-/// 典型用法与原来的 `slint::Timer` 完全相同：
-/// ```ignore
-/// let timer = UiTimer::default();
-/// timer.start(slint::TimerMode::Repeated, Duration::from_millis(50), move || {});
-/// ```
 pub struct UiTimer {
     job: Rc<RefCell<Job>>,
     registered: Cell<bool>,
@@ -139,8 +115,6 @@ impl Default for UiTimer {
 
 impl UiTimer {
     /// 启动（或重启动）计时器。语义与 `slint::Timer::start` 对齐：
-    /// - `Repeated`：首次在错峰后的帧触发，之后每 `period_frames` 帧一次；
-    /// - `SingleShot`：只触发一次。
     pub fn start(
         &self,
         mode: slint::TimerMode,
@@ -154,7 +128,6 @@ impl UiTimer {
             let scheduler = scheduler.borrow();
             (scheduler.frame, scheduler.jobs.len() as u64)
         });
-        // 错峰：同周期的任务按注册序号分到不同相位；相位 0 也不会晚于一个周期。
         let phase = phase % period_frames;
         let delay = period_frames.saturating_sub(phase).max(1);
 

@@ -1,129 +1,4 @@
 //! Logic Pro (`.logicx`) bundle 的**只读探针** [ARCH-FMT-002] / #143。
-//!
-//! 本模块只在**非默认** feature `experimental-logic-import` 下存在
-//! （见 `crates/yeban-render/Cargo.toml` 的 `[features]`）。AGENTS.md §2 红线 6 要求
-//! 实验性互操作能力不得进默认 release 构建，因此 `default` 保持为空。
-//!
-//! ## ⛔ 本模块不写工程
-//!
-//! 本模块**不写**工程、**不**产出 `.yeban` 文档、**不**创建片段、**不**触碰任何
-//! demo 文件。它只读 Apple 演示工程的字节：`inspect_*` 把实测读数
-//! （[`LogicInspection`]）交给判据，[`import_bundle`] 把"要建工程的那些字节"
-//! （区域摆放 + 音符）交给**导入器**。真正的导入器住在 `yeban-app` 的
-//! `import_logic`（建 `YebanProjectV1` + 原子落盘）—— 本模块不认识模型 crate。
-//!
-//! ## 读的是什么（8/8 Apple demo 实测，见 `#139`）
-//!
-//! | 文件 | 读取口径 |
-//! | :--- | :--- |
-//! | `Resources/ProjectInformation.plist` | bplist00 字典的 `ActiveVariant`（int）⇒ 目录是 `Alternatives/{:03}`，⛔ **不硬编码 `000`**；该键缺失时（`#194` 实测：负责人的 `track3.logicx` 没有它）**只在 `Alternatives/` 下恰好一个三位目录时**按目录唯一性取那个目录，0 个/多个仍报错 |
-//! | `Alternatives/<NNN>/MetaData.plist` | bplist00 字典的**七个必需键**：`NumberOfTracks` / `BeatsPerMinute` / `SampleRate` / `SongSignatureNumerator` / `SongSignatureDenominator` / `SongKey` / `Version` |
-//! | `Alternatives/<NNN>/ProjectData` | 自研分块二进制：根头 0x18 字节、单条记录头 0x24 字节（载荷长 `u32` 小端 @+0x1c），**按载荷长度走到 EOF**；⛔ 不用魔数/EOF 猜切分（魔数在文件里出现 2–3 次） |
-//!
-//! 计数口径（每条都是**实测**钉住的，判据在 `tests/logic_inspect.rs`）：
-//!
-//! * **轨道**：落盘 tag `karT`（可读名 `Trak`）且对象号 `0x0004_0000` 的记录里，
-//!   `payload[0] == 1` 的条数。`payload[0] == 0` 的条**不是轨道**（不过滤会让
-//!   Colors 从 135 变成 138）；`payload[0] == 3` 恰一条 master（也**不计入**）。
-//! * **区域**：落盘 tag `qeSM`（可读名 `MSeq`）的记录。名字在载荷 `+0x10` 是
-//!   `u16` 小端**字节数**、`+0x12` 起是 UTF-8。**内部区域**（以字面 `*Automation`
-//!   结尾，或名字恰为 `RBA Sequence`）不计入 [`LogicInspection::regions`]，
-//!   只计入 [`LogicInspection::internal_regions`]。⚠ 名字恰为 `Automation` 的条
-//!   **不是**内部区域（8 台 demo 里有 6 台各有一条；把它过滤掉会让 1074 变成 1068）。
-//! * **音符**：所有 `qSvE`（可读名 `EvSq`）载荷交给
-//!   [`crate::logic::decode_note_lines`] —— **复用**仓内既有的事件行模型，⛔ 不复制。
-//!   只有状态高半字节是 `0x9`（`0x90..=0x9F`，低 4 位是 MIDI 通道）的事件行会被算成
-//!   音符，因此拍号/速度的 `qSvE`（载荷 96 / 48 字节）不会污染计数。⚠ `#289` 前只认
-//!   **恰好 `0x90`**，把通道 ≠ 0 的 region（如 3 轨供体 `down:` 的 `0x91`，388 条）整轨丢掉。
-//! * **`AuRg`**：落盘 tag `gRuA` 的记录条数；`#152` 起同时逐条解出**名字**
-//!   （载荷 `+0x4a`）、**长度帧**（`+0x16`）与**文件对象号**（记录头 `+0x08`，
-//!   与 `lFuA` 同号）。⚠ 起点**不在** `AuRg` 载荷里：它在音频摆放事件 `+0x04`。
-//!
-//! ## 区域摆放：起点 `rest+0xe0`、长度 `rest+0x3c`（`#148` 实测，8/8）
-//!
-//! `qeSM` 载荷里除名字之外的字段落在名字之后的定长结构 `rest`（起点
-//! [`region_rest_start`]）上。把它按偏移逐项扫过（`#148`），**只有一对**字段同时
-//! 满足「起点、长度、单位」三条约束：
-//!
-//! | 字段 | 偏移 | 类型 | 单位 | 实测依据 |
-//! | :--- | ---: | :--- | :--- | :--- |
-//! | **起点** | `rest + 0xe0` | `u32` 小端 | **960 PPQ tick** | 等于编排 `qSvE` 摆放事件 `+0x04 − 34560`：Swing! 的 **17/17** 个非零摆放逐条相等 |
-//! | **长度** | `rest + 0x3c` | `u32` 小端 | **960 PPQ tick** | `起点 + 长度` 与同轨下一条区域的起点连续：Swing! **17/17 对**成立（逐条 `start+length == next.start`）；有音符区域的上界比 8/8 台为 0.5517…1.0571 |
-//!
-//! 这两处正是 MIT 参考实现 §8.5 的**记录内** `+0x11c` / `+0x78` 的 `rest` 相对形式：
-//! `记录内 = 0x24 + rest 起点 + rest 偏移`；供体 `down:` 的 rest 起点是 `0x18`
-//! ⇒ `0x18 + 0x24 + 0xe0 = 0x11c`、`0x18 + 0x24 + 0x3c = 0x78`。
-//!
-//! ⚠ 读数口径（8 台 demo，逐条见 `tests/logic_inspect.rs`）：
-//!
-//! * **空区域**的长度是哨兵 [`LOGIC_REGION_EMPTY_LENGTH`] = **7,680,000**
-//!   （= 8000 拍 = 2000 小节），且起点恒 0、音符恒 0 ⇒ 它不是真实长度，
-//!   ⛔ 不得拿它算上界。
-//! * 非空区域的长度有**有效范围** [`LOGIC_REGION_LENGTH_MIN`]..=[`LOGIC_REGION_LENGTH_MAX`]
-//!   （60…2,196,480 tick；倍数的依据写在那两个常量的文档里）。8 台实测 **17 条**
-//!   越界：**11 条**同一字面量 1,073,626,623（≈ 10.7 亿 tick ≈ 559,000 拍）＋ **6 条**
-//!   4 tick ⇒ 导入时逐条打印 `kind=length-out-of-range` 并挡在工程之外（`#150`）。
-//! * 记录流顺序是**对象创建顺序**，不是时间顺序 ⇒ 全局「区域起点非递减」**不成立**
-//!   （8 台按 bundle 名排序的下降数：**95 / 76 / 77 / 105 / 104 / 45 / 6 / 149**；
-//!   ⛔ 不要把它当判据）。把编排摆放事件按**轨道**分组后才是 0（Swing! 可解析的 170 组、0 处）。
-//! * 有音符的区域里，`起点+长度` 对 `起点+最后音符结束` 的比值在 8/8 台是
-//!   **0.5517…1.0571**（不是 1.0 整：Logic 的区域长度允许比内容短/长）。
-//!
-//! ## 轨道归属：摆放事件 `+0x14`（`#151` 实测；**不是** `qeSM` 字段）
-//!
-//! `qeSM` 载荷里**没有**轨道号字段：`rest + 0x00..0x100` 的 `u8` / `u16` / `u32`
-//! 逐偏移扫过 8/8 台，**没有任何一个**同时满足「值落在 `1..=轨数`」与「每台 ≥ 2 个
-//! 不同值」（`#151` 报告列出了被排除的候选：`rest+0xd8` 的小值以 `4`/`8`/`0xc` 为主
-//! —— 最大到 12,472，落在 `1..=轨数` 的只有 4/116…157/200，不是 8/8；`rest+0xec` 只有
-//! `0` 与 `0x10000`/`0x7fff_0000` 这类值，8/8 台的合法数都是 **0** —— 两者都不是轨道号）。
-//! 轨道号只在**摆放事件**里：`qSvE` 载荷中定长 80 字节、`+0x00 == 0x20`（MIDI）的事件，
-//!
-//! | 字段 | 偏移 | 类型 | 实测读数（8/8 台） |
-//! | :--- | ---: | :--- | :--- |
-//! | 位置 | `+0x04` | `u32` 小端 | `34560 + 区域起点 tick`；与绑定区域的 `rest+0xe0` **逐条相等** |
-//! | 链接 id | `+0x10` | `u32` 小端 | demo 实测 `80 / 88 / 92 / …`（步长 4） |
-//! | **轨道号** | `+0x14` | **单字节** | **1 起**；绑定命中里 `1 ≤ 轨道号 ≤ 轨数` **651/651** |
-//! | 区域槽 | `+0x20` | `u32` 小端 | = `qeSM` 记录头 `+0x08` 的对象号 `>> 16`；位置也与 `rest+0xe0` 相等 |
-//!
-//! 还有三个逐事件恒定字（8/8 台每一个 MIDI 摆放事件都相同，用于把别的 `qSvE`
-//! 事件行排除掉）：`+0x17 == 0x89`、`+0x1c == 0x3fff_ffff`、`+0x24 == 0x8800_0000`。
-//! `+0x24 == 0x8800_0000` 同时是 **MIDI 与音频摆放的区分**：音频事件是 `0xbc00_0000`。
-//!
-//! 绑定规则（可伪证、⛔ 不猜）：事件与区域**同时**满足 `+0x20` 槽相等、位置相等、
-//! `1 ≤ 轨道号 ≤ 轨数` 才绑定；同一槽位出现互相矛盾的读数 ⇒ **不绑定**。
-//!
-//! ⚠ **不是每条可导入区域都有摆放事件**（8 台实测，`#151`）：
-//!
-//! | demo | 可导入区域 | 绑定到实测轨道 | 余下（无摆放事件） |
-//! | :--- | ---: | ---: | ---: |
-//! | Colors | 155 | 89 | 66 |
-//! | MONTERO | 41 | 37 | 4 |
-//! | MONTERO - Spatial Audio | 41 | 37 | 4 |
-//! | Manzana | 113 | 107 | 6 |
-//! | Manzana - Spatial Audio | 113 | 107 | 6 |
-//! | Spatial Audio Demo Grid | 106 | 5 | 101 |
-//! | Swing! | 174 | 164 | 10 |
-//! | ocean eyes | 121 | 105 | 16 |
-//! | **合计** | **864** | **651** | **213** |
-//!
-//! 余下的 213 条**没有任何摆放事件**（它们的起点与**另一条**已摆放区域相同；
-//! 8 台里「名字与别的区域重复」的条数 / 余下条数 = **65/66、3/4、3/4、2/6、2/6、
-//! 24/101、8/10、15/16** ⇒ 形态与"同一位置的多个 take／Track Alternatives"一致；
-//! 本条**只登记**，⛔ 不发明它们属于哪条轨道）。因此导入器对它们保留轮转并逐条计数
-//! （`#151` 的损失表行）。
-//!
-//! ## 版权（⛔ 不许提交 demo 或解析结果）
-//!
-//! Apple 演示工程有版权。本模块**只读** `/Library/Application Support/Logic/Logic Pro X
-//! Demosongs/`（或调用方给的目录），判据在目录不存在时打印"无 demo、跳过"并返回，
-//! **不红**；目录存在但解析失败 ⇒ **必须红**（⛔ 不静默跳过）。
-//!
-//! ## bplist00 读取子集
-//!
-//! 仓内只有**编码器**（`crate::logic` 的 `encode_binary_plist`）；读侧是本模块新写的
-//! 最小实现，覆盖 dict / array / ASCII string / UTF-16 string / int / real / bool /
-//! data。它按 trailer 的 `offset_int_size` / `object_ref_size` / 偏移表走对象，
-//! 不依赖编码器的对象布局。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -141,31 +16,18 @@ use crate::logic::{
 };
 
 /// Apple 演示工程在 macOS 上的**只读**默认位置（`#139` 实测，8/8）。
-///
-/// ⚠ 这是 Apple 的版权材料：本模块只读它，⛔ 不复制、不提交、不写回。
 pub const DEFAULT_DEMOS_DIR: &str = "/Library/Application Support/Logic/Logic Pro X Demosongs";
 
 /// `ProjectData` 里可读名为 `AuRg` 的音频区域记录（落盘字节是反序的 `gRuA`）。
-///
-/// `#152` 起逐条解析：名字 `+0x4a`、长度帧 `+0x16`、文件槽位 = 记录头对象号。
 const AUDIO_REGION_TAG: [u8; 4] = *b"gRuA";
 
 /// `AuRg` 音频区域载荷里名字字段的偏移：`u16` **小端字节数** @ **+0x4a**，
-/// UTF-8 名字 @ **+0x4c**（`#152` 实测，8/8 台 **4,104/4,104** 条一致）。
 pub const AUDIO_REGION_NAME_PAYLOAD_OFFSET: usize = 0x4A;
 
 /// `AuRg` 音频区域载荷里**长度**的偏移：`u32` 小端，单位 = **音频帧**（不是 tick）。
-///
-/// `#152` 实测依据：① 源文件头声明的帧数 ≥ 该值（8/8 台、全部可解文件 0 例外）；
-/// ② 用**素材自身采样率**换成 tick（`frames × 960 × bpm / (60 × rate)`）后，
-/// Swing! **32/181**、Manzana **14/24** 条恰好落在 960 tick 的整数倍上（手算对照见报告）。
 pub const AUDIO_REGION_LENGTH_FRAMES_OFFSET: usize = 0x16;
 
 /// 音频摆放事件（`qSvE` 载荷里 `+0x00 == 0x24` 的 80 字节事件）里**区域槽**的偏移：
-/// `u32` 小端 = `AuRg` 记录头 `+0x08` 的对象号 `>> 16`（`#152`）。
-///
-/// ⚠ MIDI 摆放事件的槽位在 `+0x20`，音频在 **`+0x2c`**（`+0x20` 在音频事件里不是槽位；
-/// 实测它常是 `0xffff_ffff` 或一个与 `AuRg` 对象号无关的计数）。
 pub const AUDIO_PLACEMENT_LINK_OFFSET: usize = 0x2C;
 
 /// 音频摆放事件的类型标记（`qSvE` 载荷 `+0x00`）。
@@ -181,71 +43,25 @@ const AUTOMATION_NAME_SUFFIX: &str = "*Automation";
 const RBA_SEQUENCE_NAME: &str = "RBA Sequence";
 
 /// `qeSM` 载荷里**区域起点**的偏移（相对名字之后的 `rest` 起点）：
-/// `u32` 小端，单位 = **960 PPQ tick**。
-///
-/// `#148` 实测依据（三条）：① 与编排 `qSvE` 摆放事件的 `+0x04 − 34560` 逐条相等
-/// （Swing! 17/17 非零）；② 有音符区域的 `起点+长度` 上界比 8/8 台为 0.5517…1.0571；
-/// ③ 换算成记录内偏移 `0x24 + 0x18 + 0xe0 = 0x11c`，正是 MIT 参考实现 §8.5 的起点字段。
 pub const LOGIC_REGION_START_FROM_REST: usize = 0xE0;
 
 /// **空区域**的长度哨兵：7,680,000 tick = 8000 拍 = 2000 小节（4/4）。
-///
-/// 8 台 demo 里 114…486 条/台的空 `qeSM`（起点 0、音符 0，绝大多数是
-/// `*Automation`）都用这个值；它**不是**真实长度，⛔ 不得参与上界计算。
 pub const LOGIC_REGION_EMPTY_LENGTH: u32 = 7_680_000;
 
 /// 一条**非空**区域长度的**下界**：60 tick = 1/64 拍（960 PPQ 下 960 / 16 = 60）。
-///
-/// `#150` 实测依据（8 台 demo，881 条"非内部、非空哨兵、非零"区域，逐条读数见
-/// `tests/logic_inspect.rs`）：
-///
-/// * 8 台里有 **6 台**各带一条**逐字相同**的垃圾区域 `("", start=0, length=4, notes=0)`
-///   （Swing! / MONTERO / MONTERO - Spatial Audio / Spatial Audio Demo Grid / Manzana /
-///   Manzana - Spatial Audio）。4 tick = 1/240 拍，比 960 PPQ 能被记谱的最小音符
-///   （1/64 拍 = 60 tick）还小 **15 倍** ⇒ 它装不下任何音符，不是真实长度。
-/// * 8 台里**最小的一条正常区域**是 **432** tick（MONTERO 的 `post hum`，2 条），
-///   是下界的 **7.2 倍**；第二小是 **732** tick（Colors 的 `MIDI Region`，3 条）。
-///
-/// ⇒ 下界取"能被记谱的最小音符（1/64 拍）"，**不是**"刚好挡住 4"：任何 ≥ 1/64 拍的
-/// 真实区域（8/8 台实测最小 432）都保留，只有比最小音符还短的 4 tick 被挡。
 pub const LOGIC_REGION_LENGTH_MIN: u32 = 60;
 
 /// 一条**非空**区域长度的**上界**：2,196,480 tick = 2288 拍 = 572 小节（4/4）。
-///
-/// 依据是 **4 × 实测最大的正常长度**（8 台 demo 的 881 条候选逐条排序，去掉 11 条
-/// 10.7 亿的垃圾后 = **870 条**）：
-///
-/// | 读数（`start+length`，tick） | 值 | 依据 |
-/// | :--- | ---: | :--- |
-/// | p50 | 192,000 | 870 条正常值 |
-/// | p90 | 384,960 | 同上 |
-/// | p99 | 491,520 | 同上 |
-/// | p999 | 545,280 | 同上 |
-/// | **最大正常值** | **549,120** = 572 拍 | MONTERO 的 `post hum`（同一值也是最大正常**长度**） |
-/// | 垃圾值 | 1,073,626,623 = 1,118,361 拍 | 6/8 台共 **11 条**（`TRASH` 与名字恰为 `Automation` 的条），逐字相同的 `u32` |
-///
-/// ⇒ 上界 = **4 × 549,120 = 2,196,480**：比实测最大正常值留 **4.0 倍**余量
-/// （2288 拍 ≈ 572 小节，比任何真实歌曲都长），而垃圾值比上界还大 **488.8 倍**
-/// ⇒ 这道判据有预测力（⛔ 不是"刚好让 8 台通过"）。
-///
-/// ⚠ 只挡**已观测到**的量级（10.7 亿 tick）；别的垃圾形态仍可能漏 —— 见 `#150` 报告。
 pub const LOGIC_REGION_LENGTH_MAX: u32 = 2_196_480;
 
 /// 一条区域长度是否落在 [`LOGIC_REGION_LENGTH_MIN`]..=[`LOGIC_REGION_LENGTH_MAX`]。
-///
-/// ⚠ 空哨兵 [`LOGIC_REGION_EMPTY_LENGTH`] 与长度 0 由调用方**先行**排除
-/// （它们各有一张自己的损失表条目），本函数只判"非空区域"的取值范围。
 #[must_use]
 pub const fn is_region_length_in_range(length_ticks: u32) -> bool {
-    // 写成 `wrapping_sub <= 跨度`（等价于 `MIN <= x <= MAX`，更小的值会回绕成巨大值）：
-    // `const fn` 里 `RangeInclusive::contains` 还不能用，这样也避开 `manual_range_contains`。
     length_ticks.wrapping_sub(LOGIC_REGION_LENGTH_MIN)
         <= LOGIC_REGION_LENGTH_MAX - LOGIC_REGION_LENGTH_MIN
 }
 
 /// 一条 `qeSM` 区域的**摆放读数**（起点 + 长度 + 该区域自己的音符跨度）。
-///
-/// 只读、纯字节：全部来自 `ProjectData` 的 `qeSM` 载荷与其后配对的 `qSvE`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegionPlacement {
     /// 区域名（载荷 `+0x10` 的 `u16` 字节数 + `+0x12` 起的 UTF-8）。
@@ -253,7 +69,6 @@ pub struct RegionPlacement {
     /// 区域起点（`rest + 0xe0`，960 PPQ tick）。
     pub start_tick: u32,
     /// 区域长度（`rest + 0x3c`，960 PPQ tick）；空区域是
-    /// [`LOGIC_REGION_EMPTY_LENGTH`]。
     pub length_ticks: u32,
     /// 该区域的音符条数（其后 `qSvE` 里 [`decode_note_lines`] 的条数）。
     pub notes: usize,
@@ -265,7 +80,6 @@ pub struct RegionPlacement {
 
 impl RegionPlacement {
     /// `起点 + 长度`（tick）。空区域的哨兵长度也会被算进去，调用方须先排除
-    /// [`Self::is_empty`]。
     #[must_use]
     pub fn end_tick(&self) -> u64 {
         u64::from(self.start_tick) + u64::from(self.length_ticks)
@@ -294,9 +108,6 @@ const BPLIST_TRAILER_LEN: usize = 32;
 const BPLIST_MAX_DEPTH: usize = 64;
 
 /// 一台 demo 的**只读**读数。
-///
-/// 所有字段都来自字节本身：plist 七键来自 `MetaData.plist`，计数来自 `ProjectData`
-/// 的记录流。`#[derive(PartialEq)]` 让判据可以逐台整结构对照。
 #[derive(Debug, Clone, PartialEq)]
 pub struct LogicInspection {
     /// bundle 目录名（去掉 `.logicx` 后缀），如 `Colors`。
@@ -312,8 +123,6 @@ pub struct LogicInspection {
     /// `payload[0] == 1` 的 `karT` 记录条数（本模块的**实测**轨道数）。
     pub tracks: usize,
     /// 若**不**过滤 `payload[0] == 0` 的非轨道条，会得到的条数。
-    ///
-    /// 只为"过滤有牙"的判据保留：Colors 的 135 vs 138 就是这一对读数。
     pub tracks_including_zero_rows: usize,
     /// `payload[0] == 3` 的 `karT` 记录条数（应恰为 1，master）。
     pub master_tracks: usize,
@@ -419,13 +228,6 @@ impl LogicTotals {
 }
 
 /// 读一台 bundle 的 `ActiveVariant` 与对应的 `Alternatives/<NNN>` 目录。
-///
-/// **`ActiveVariant` 缺失时的回退（`#194` 实测新增）**：负责人的 `track3.logicx`
-/// （Logic Pro 12.2，`2026-10-18`，`HasProjectFolder = false`）的
-/// `Resources/ProjectInformation.plist` **没有** `ActiveVariant` 键，只有
-/// `VariantNames = {"0" = "track3"}`，而 `Alternatives/` 下**恰好一个**三位目录 `000`。
-/// 这种情况下按**目录唯一性**取那一个目录 —— 仍然**不硬编码 `000`**：
-/// 0 个或多于 1 个三位目录都**仍然报错**（错误串点名缺的键与实际目录数）。
 fn active_alternative(bundle: &Path) -> Result<(String, PathBuf), String> {
     let project_information =
         read_plist(&bundle.join("Resources").join("ProjectInformation.plist"))?;
@@ -445,9 +247,6 @@ fn active_alternative(bundle: &Path) -> Result<(String, PathBuf), String> {
 }
 
 /// `ActiveVariant` 缺失时：`Alternatives/` 下**恰好一个**三位数字目录 ⇒ 用它。
-///
-/// 这是 [`active_alternative`] 的回退；它把"哪个 alternative 是活动的"从"plist 声明"
-/// 降级成"目录唯一性"，因此**只在唯一时才成立**，并且错误串会点名缺的键与目录读数。
 fn single_alternative_dir(bundle: &Path) -> Result<String, String> {
     let alternatives = bundle.join("Alternatives");
     let mut found: Vec<String> = Vec::new();
@@ -476,9 +275,6 @@ fn single_alternative_dir(bundle: &Path) -> Result<String, String> {
 }
 
 /// 一台 bundle 的**元数据**（`ProjectInformation.plist` + `MetaData.plist` 的七键）。
-///
-/// [`inspect_bundle`] 与 [`import_bundle`] 共用这一份读取 —— ⛔ 不写第二份
-/// "`ActiveVariant` ⇒ 目录 ⇒ 七键"的实现（两处一旦漂移，读数与导入就会对不上）。
 struct BundleMeta {
     /// `ActiveVariant` 对应的三位目录名。
     alternative: String,
@@ -556,7 +352,6 @@ fn bundle_meta(bundle: &Path) -> Result<BundleMeta, String> {
 }
 
 /// 一条正在累积音符的 `qeSM` 区域（`qeSM` 与下一个 `qeSM` 之间配对的 `qSvE`
-/// 都算这条区域的音符）。
 struct PendingRegion {
     /// 区域起点（`rest + 0xe0`）。
     start_tick: u32,
@@ -600,11 +395,6 @@ struct RegionSummary {
 }
 
 /// 读一台 `.logicx` bundle（目录）并数出读数。
-///
-/// # Errors
-///
-/// 目录/文件缺失、bplist00 结构不合法、`ProjectData` 记录头与长度不自洽、
-/// 区域名不是合法 UTF-8、或七个必需键缺失 —— 全部是**错误**，⛔ 不静默跳过。
 pub fn inspect_bundle(bundle: &Path) -> Result<LogicInspection, String> {
     let bundle_name = bundle
         .file_name()
@@ -707,14 +497,6 @@ pub fn inspect_bundle(bundle: &Path) -> Result<LogicInspection, String> {
 }
 
 /// 扫描一个目录下所有 `*.logicx` bundle。
-///
-/// **路径门控**：`dir` 不存在 ⇒ `Ok(None)`（调用方打印"无 demo、跳过"并返回，
-/// ⛔ 不红）。目录存在但读不动、里面没有 `.logicx`、或任意一台解析失败 ⇒ `Err`
-/// （⛔ 不静默跳过 —— 那会把"demo 在但解析坏了"伪装成"demo 不在"）。
-///
-/// # Errors
-///
-/// 目录存在但不可读 / 没有 `.logicx` / 任意 bundle 的解析失败。
 pub fn inspect_demos(dir: &Path) -> Result<Option<Vec<LogicInspection>>, String> {
     if !dir.exists() {
         return Ok(None);
@@ -750,15 +532,6 @@ pub fn inspect_demos(dir: &Path) -> Result<Option<Vec<LogicInspection>>, String>
 }
 
 /// 读一台 `.logicx` bundle 的**区域摆放**：每条 `qeSM` 一条 [`RegionPlacement`]。
-///
-/// 这是 `#148` 的测量入口 —— **仍然只读**：不写工程、不造 `.yeban`、不改 demo。
-/// 每条区域的起点/长度来自 [`region_timing`]，音符跨度来自它后面、下一个 `qeSM`
-/// 之前的那条 `qSvE`（与 [`decode_note_lines`] 同一口径）。
-///
-/// # Errors
-///
-/// 与 [`inspect_bundle`] 同：文件缺失、bplist00/记录流不合法、区域名不是 UTF-8、
-/// 或 `rest + 0xe0` / `rest + 0x3c` 越过载荷。
 pub fn region_placements(bundle: &Path) -> Result<Vec<RegionPlacement>, String> {
     let (_, alternative_dir) = active_alternative(bundle)?;
     let project_data_path = alternative_dir.join("ProjectData");
@@ -801,13 +574,6 @@ pub fn region_placements(bundle: &Path) -> Result<Vec<RegionPlacement>, String> 
 }
 
 /// 一台 `.logicx` bundle 的**摆放事件**（只读探针，`#151`）。
-///
-/// 返回记录流顺序里**所有**满足 MIDI 摆放签名的 80 字节事件；绑定规则由调用方施加
-/// （见 [`ImportRegion::track_1based`] 与 [`import_bundle`]）。
-///
-/// # Errors
-///
-/// 与 [`inspect_bundle`] 同。
 pub fn placement_events(bundle: &Path) -> Result<Vec<PlacementEvent>, String> {
     let (_, alternative_dir) = active_alternative(bundle)?;
     let project_data_path = alternative_dir.join("ProjectData");
@@ -829,12 +595,6 @@ fn le_u32(payload: &[u8], at: usize) -> u32 {
 }
 
 /// 从记录流里扫出**全部 MIDI 摆放事件**（`#151`）。
-///
-/// 判据是**逐偏移的字节常量**（8/8 台实测），不是"按 80 字节网格切"：
-/// 真实的编排 `qSvE` 里 MIDI（`0x20`）与音频（`0x24`）事件混排，音频事件后面还跟着
-/// 自己的载荷，网格会立刻错位（`#151` 报告里有错位的逐字节读数）。因此这里只认
-/// 四个常量都对的偏移：`+0x00 == 0x20`、`+0x17 == 0x89`、`+0x1c == 0x3fff_ffff`、
-/// `+0x24 == 0x8800_0000`，并要求 `+0x04 ≥ 34560`（区域原点）。
 fn placement_events_in(records: &[RecordView<'_>]) -> Vec<PlacementEvent> {
     let origin = u32::try_from(LOGIC_REGION_ORIGIN_TICKS).unwrap_or(u32::MAX);
     let marker = LOGIC_ARRANGE_MIDI_MARKER.to_le_bytes();
@@ -876,7 +636,6 @@ fn placement_events_in(records: &[RecordView<'_>]) -> Vec<PlacementEvent> {
 }
 
 /// 槽位 → `(轨道号, 位置)` 的实测绑定表；同一槽位出现**互相矛盾**的读数 ⇒ 记进
-/// 第二个返回值（歧义集合），调用方据此**不绑定**（⛔ 不挑一个猜）。
 fn measured_bindings(records: &[RecordView<'_>]) -> (BTreeMap<u32, (u32, u32)>, BTreeSet<u32>) {
     let mut by_slot: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
     let mut ambiguous: BTreeSet<u32> = BTreeSet::new();
@@ -896,8 +655,6 @@ fn measured_bindings(records: &[RecordView<'_>]) -> (BTreeMap<u32, (u32, u32)>, 
 }
 
 /// `GenM`（可读名 `GenM`；落盘四个字节反过来是 `MneG`）—— 通道状态记录的 tag。
-///
-/// 导入器**不消费**它：本切片只计数并写进损失表（通道状态 / 混音器状态的含义未勘察）。
 const CHANNEL_STATE_TAG: [u8; 4] = *b"MneG";
 
 /// 一条可导入音符 —— [`decode_note_lines`] 的 `(起始, 时值, 音高, 力度)` 四元组。
@@ -914,10 +671,6 @@ pub struct ImportNote {
 }
 
 /// 一条**摆放事件**（`qSvE` 载荷里定长 80 字节的 `20 00 00 00` 事件）的实测读数。
-///
-/// `#151`：这是"区域 → 轨道"唯一的实测来源。`qeSM` 载荷里**没有**轨道号字段
-/// （`rest + 0x00..0x100` 的 `u8`/`u16`/`u32` 全扫过，8/8 台无一满足
-/// 「1 ≤ 值 ≤ 轨数」且「每台 ≥ 2 个不同值」）；轨道号只在事件的 `+0x14`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlacementEvent {
     /// 事件 `+0x10` 的链接 id（`u32` 小端；demo 实测 `80 / 88 / 92 / …`，步长 4）。
@@ -927,7 +680,6 @@ pub struct PlacementEvent {
     /// 事件 `+0x04` 的位置（`u32` 小端 = `34560 + 区域起点 tick`）。
     pub position_tick: u32,
     /// 事件 `+0x20` 指向的**区域槽**（`u32` 小端 = `qeSM` 记录头 `+0x08` 的
-    /// 对象号 `>> 16`）。
     pub region_slot: u32,
 }
 
@@ -941,11 +693,6 @@ const PLACEMENT_EVENT_CONST_24_MIDI: u32 = 0x8800_0000;
 const PLACEMENT_EVENT_CONST_24_AUDIO: u32 = 0xbc00_0000;
 
 /// 一条 `AuRg` 音频区域记录（只读读数）。
-///
-/// `#152` 实测：**起点不在 `AuRg` 载荷里**（8 台 4,104 条逐条扫过 `+0x00..+0x4a` 的
-/// `u8`/`u16`/`u32`，没有任何偏移等于摆放事件的 `+0x04 − 34560`）。起点只在**音频摆放
-/// 事件** [`ImportAudioPlacement`] 的 `+0x04`；本记录只提供**长度**（帧）与**文件槽位**
-/// （记录头 `+0x08` 的对象号，与 `lFuA` 的对象号相同）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportAudioRegion {
     /// 区域显示名（载荷 `+0x4a` 的 `u16` 字节数 + `+0x4c` 起的 UTF-8）。
@@ -994,10 +741,6 @@ pub struct ImportRegion {
     /// 该区域的音符（`decode_note_lines` 原样；区域**相对** tick）。
     pub notes: Vec<ImportNote>,
     /// **实测**轨道号（1 起），来自与之槽位/位置都相等的摆放事件 `+0x14`。
-    ///
-    /// `None` = 这条区域**没有**可用的摆放事件（8 台共 213/864 条；形态与同一
-    /// 位置的 take／Track Alternatives 一致）⇒ 调用方对它保留 provisional 轮转，
-    /// ⛔ 不猜。绑定判据见 [`ImportRegion::is_bound_to_measured_track`]。
     pub track_1based: Option<u32>,
 }
 
@@ -1012,9 +755,6 @@ impl ImportRegion {
 }
 
 /// 一台 `.logicx` 的**导入读取**（仍然是纯字节、只读）。
-///
-/// 与 [`LogicInspection`] 的区别只有一条：本结构**带上音符与可导入区域的字节读数**，
-/// 供导入器建工程；它⛔ 不写工程、⛔ 不写 demo、⛔ 不产出 `.yeban`。
 #[derive(Debug, Clone, PartialEq)]
 pub struct LogicImport {
     /// bundle 目录名（去掉 `.logicx` 后缀）。
@@ -1060,19 +800,12 @@ pub struct LogicImport {
     /// `GenM`（落盘 `MneG`）记录条数（只计数）。
     pub channel_states: usize,
     /// 可导入区域（非内部、长度 ≠ 空区域哨兵、长度 ≠ 0、长度落在
-    /// [`LOGIC_REGION_LENGTH_MIN`]..=[`LOGIC_REGION_LENGTH_MAX`]；**记录流顺序**）。
     pub imported_regions: Vec<ImportRegion>,
     /// 因空区域哨兵（[`LOGIC_REGION_EMPTY_LENGTH`]）被跳过的条数。
     pub skipped_empty_regions: usize,
     /// 因长度为 0 被跳过的条数（模型要求摆放时值非零）。
     pub skipped_zero_length_regions: usize,
     /// 因长度**越界**（不在 [`LOGIC_REGION_LENGTH_MIN`]..=[`LOGIC_REGION_LENGTH_MAX`]）
-    /// 被跳过的区域，**逐条**保留（记录流顺序）。
-    ///
-    /// `#150` 实测：8 台里有 17 条 —— 11 条长度 1,073,626,623（≈ 10.7 亿 tick；
-    /// 960 PPQ 下 ≈ 1,118,361 拍）与 6 条长度 4 tick。它们⛔ 不进工程，也⛔ 不静默：
-    /// 导入器的损失表逐条打印
-    /// `level=boundary kind=length-out-of-range start=… length=…`。
     pub out_of_range_regions: Vec<ImportRegion>,
     /// 落在任何 `qeSM` 之外（或 `qeSM` 之前）的音符条数。
     pub unpaired_notes: usize,
@@ -1147,15 +880,6 @@ pub struct UnsupportedTempoMeter {
 }
 
 /// 从 `ProjectData` 的 `qSvE` 记录里解出 tempo / meter 变化点。
-///
-/// 形状来自 `docs/research/logic-pro-projectdata-format.md` §4/§5：
-/// * 速度载荷 = 32 字节事件×N + 16 字节尾；事件 `+0x04` 是 `38400 + tick`，
-///   `+0x10` 是 `round(bpm×10000)`；
-/// * 拍号载荷 = 80 字节头 + 48 字节变化×N + 16 字节尾；变化 `+0x04` 是
-///   `38400 + tick`，`+0x0b` 是分母指数、`+0x0c` 是分子。
-///
-/// 只映射模型能接受的 tick/值；长度不合、位置倒挂、重复 tick、越界值一律进
-/// [`UnsupportedTempoMeter`]，⛔ 不静默丢。
 fn decode_tempo_meter_maps(
     records: &[RecordView<'_>],
     initial_bpm: f64,
@@ -1270,7 +994,6 @@ fn decode_tempo_record(
             continue;
         }
         if tick == 0 {
-            // 起点速度由 MetaData 顶层 `bpm` 承担；事件与顶层不一致必须响亮。
             if (bpm - initial_bpm).abs() > 0.000_05 {
                 unsupported.push(UnsupportedTempoMeter {
                     kind: "tempo".to_owned(),
@@ -1382,21 +1105,6 @@ fn decode_meter_record(
 }
 
 /// 读一台 `.logicx` 的**可导入**字节（只读）。
-///
-/// 口径与 [`inspect_bundle`] / [`region_placements`] 完全一致：同一套记录行走、同一套
-/// 区域名/摆放字段、同一个 [`decode_note_lines`]。新增的只有"把音符与区域一起交出来"。
-///
-/// **跳过**：内部区域（`*Automation` / `RBA Sequence`）、空区域哨兵
-/// （`length == LOGIC_REGION_EMPTY_LENGTH`）、长度为 0 的区域、长度**越界**的区域
-/// （不在 [`LOGIC_REGION_LENGTH_MIN`]..=[`LOGIC_REGION_LENGTH_MAX`]，`#150`）。
-/// 内部区域 / 空哨兵 / 零长度各有自己的计数；越界的那类**逐条**留在
-/// [`LogicImport::out_of_range_regions`]（⛔ 不静默丢弃）。其余**全部**保留，
-/// 包括没有音符的区域 —— 它们是编排里真实存在的区域。
-///
-/// # Errors
-///
-/// 与 [`inspect_bundle`] 同：文件缺失、bplist00/记录流不合法、区域名不是 UTF-8、
-/// 或 `rest + 0xe0` / `rest + 0x3c` 越过载荷。
 pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
     let bundle_name = bundle
         .file_name()
@@ -1411,8 +1119,6 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
     let records = walk_records(&bytes)
         .map_err(|error| format!("{} 的记录流不合法: {error}", project_data_path.display()))?;
 
-    // `#151`：轨道号只来自摆放事件的 `+0x14`（`qeSM` 载荷里没有这个字段）。
-    // 绑定表与歧义槽位先算出来，再逐区域施加"槽位 + 位置 + 轨道号合法"三条判据。
     let (placement_by_slot, ambiguous_slots) = measured_bindings(&records);
     let tracks = records
         .iter()
@@ -1508,7 +1214,6 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
             continue;
         }
         if !is_region_length_in_range(region.length_ticks) {
-            // ⛔ 不静默：样本原样留在读数里，导入器逐条打印。
             out_of_range_regions.push(region);
             continue;
         }
@@ -1521,7 +1226,6 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
         imported_regions.push(region);
     }
 
-    // 落在任何区域之外的音符：按"总数 − 各区域之和"算，⛔ 不猜它们属于谁。
     let unpaired_notes = notes.saturating_sub(paired_all);
     let audio_placements = audio_placement_events_in(&records);
 
@@ -1634,9 +1338,6 @@ fn audio_file_record(record: &RecordView<'_>, path: &Path) -> Result<ImportAudio
 }
 
 /// 扫出全部**音频摆放事件**（`qSvE` 载荷里 `+0x00 == 0x24` 的 80 字节事件）。
-///
-/// 判据与 MIDI 摆放同一族（`#151`/`#152`）：`+0x17 == 0x89`、`+0x1c == 0x3fff_ffff`、
-/// `+0x24 == 0xbc00_0000`，并要求 `+0x04 ≥ 34560`。槽位在 `+0x2c`（**不是** `+0x20`）。
 fn audio_placement_events_in(records: &[RecordView<'_>]) -> Vec<ImportAudioPlacement> {
     let origin = u32::try_from(LOGIC_REGION_ORIGIN_TICKS).unwrap_or(u32::MAX);
     let marker = AUDIO_PLACEMENT_MARKER.to_le_bytes();
@@ -1711,11 +1412,6 @@ fn region_name<'a>(payload: &'a [u8], path: &Path) -> Result<&'a str, String> {
 }
 
 /// 从 `qeSM` 载荷读出**摆放**两个字段：`(起点, 长度)`，单位都是 960 PPQ tick。
-///
-/// 偏移相对名字之后的 `rest` 起点（[`region_rest_start`]）：
-/// 起点 `rest + 0xe0`（[`LOGIC_REGION_START_FROM_REST`]）、
-/// 长度 `rest + 0x3c`（[`LOGIC_REGION_LENGTH_FROM_REST`]，与 `logic.rs` 里
-/// 供体实测同一常量）。
 fn region_timing(payload: &[u8], path: &Path) -> Result<(u32, u32), String> {
     let name = region_name(payload, path)?;
     let rest = region_rest_start(name.len());
@@ -1762,9 +1458,6 @@ struct RecordView<'a> {
 }
 
 /// 按载荷长度走完 `ProjectData` 的记录流，要求**恰好到 EOF**。
-///
-/// 行走只由记录头 +0x1c 的 `u32` 小端载荷长度驱动 —— 魔数在文件里会出现 2–3 次，
-/// 用它/EOF 猜切分会把记录切错。
 fn walk_records(bytes: &[u8]) -> Result<Vec<RecordView<'_>>, String> {
     if bytes.len() < LOGIC_ROOT_HEADER {
         return Err(format!("短于根头 {} 字节", LOGIC_ROOT_HEADER));
@@ -1827,10 +1520,6 @@ fn walk_records(bytes: &[u8]) -> Result<Vec<RecordView<'_>>, String> {
     }
     Ok(records)
 }
-
-// ---------------------------------------------------------------------------
-// 最小 bplist00 读取子集（读侧；仓内原先只有编码器）
-// ---------------------------------------------------------------------------
 
 /// 本模块用到的 plist 取值子集。
 #[derive(Debug, Clone, PartialEq)]
@@ -1977,10 +1666,6 @@ impl<'a> BinaryPlist<'a> {
     }
 
     /// 解析一个对象；`depth` 是递归深度护栏。
-    ///
-    /// `chunks_exact(2)` 是 UTF-16 两字节单元的既有写法；clippy 1.99 的新
-    /// `chunks_exact_to_as_chunks` 纯风格提示在这里显式放行，⛔ 不为一个提示
-    /// 改读侧的字节解析。
     #[allow(clippy::chunks_exact_to_as_chunks)]
     fn object_at(&self, index: usize, depth: usize) -> Result<PlistValue, String> {
         if depth > BPLIST_MAX_DEPTH {
@@ -2021,8 +1706,6 @@ impl<'a> BinaryPlist<'a> {
                     other => Err(format!("实数宽度 {other} 字节不受支持")),
                 }
             }
-            // 日期（`0x3*`）：本探针不读日期，但把 8 字节原样当 real 返回，
-            // 这样遇到带日期的 plist 也不会假装"格式非法"。
             0x3 => {
                 let size = 1usize << (marker & 0x0f);
                 if size != 8 {

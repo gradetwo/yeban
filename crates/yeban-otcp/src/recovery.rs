@@ -1,24 +1,4 @@
 //! 模态框恢复（设计稿 §4.2）：`busy.modalOpen == true` 是失败态。
-//!
-//! 循环（每次写操作前、每次报错后都跑）：
-//! 1. `ui.getState` → `busy.modalOpen`、`dialogs[{kind, trackId, closeCommits}]`
-//!    （从底到顶）与 `onboarding.showing`；
-//! 2. 无对话框、无 onboarding 遮罩 → 继续；
-//! 3. 全部 `closeCommits: false` → `ui.dismiss {target: "dialogs"}` →
-//!    校验 `sideEffects.dialogClosed.dialogs` 列出它们；重查直到
-//!    `modalOpen` 为假；
-//! 4. 任一对话框 `closeCommits: true` → 普通解散会报
-//!    `INVALID_ARGUMENT(dialog_commits_on_close)`，驱动**停住**并报
-//!    `otcpDialogCommits` —— ⛔ 永不自行设 `confirm: true`
-//!    （那是最终用户的同意，只能由 MCP 调用方显式传回）；
-//! 5. 首跑 onboarding 遮罩（`onboarding.showing: true`）：新鲜服务端
-//!    （每任务一个 `OPENTUNE_DATA_DIR`）启动即有；解散对话框时服务端
-//!    常随之关掉它，若仍在 → `ui.dismiss {target: "onboarding"}`
-//!    （需 `ui.onboardingClose` 能力；缺失 ⇒ `otcpModalBlocked`）。
-//!    解散只改本次任务临时数据目录里的 `onboardingShown` 偏好，
-//!    关机即删目录，用户侧无残留。
-//!
-//! 唯一允许在模态框打开时发的写操作就是 `ui.dismiss`。
 
 use serde_json::{Value, json};
 
@@ -105,12 +85,6 @@ pub fn get_ui_state(client: &mut OtcpClient, job_id: &str) -> Result<UiState, Ot
 }
 
 /// 模态框恢复循环。
-///
-/// * 干净（无模态框、无对话框、无 onboarding 遮罩）⇒ `Ok(())` 立即返回；
-/// * 全部对话框 `closeCommits: false` ⇒ 解散对话框、再解散残留的
-///   onboarding 遮罩，重查直到干净（最多 `max_rounds` 轮，
-///   超轮 ⇒ `otcpModalBlocked`）；
-/// * 任一对话框 `closeCommits: true` ⇒ `otcpDialogCommits`，⛔ 不解散。
 pub fn recover_modal(
     client: &mut OtcpClient,
     job_id: &str,
@@ -140,20 +114,16 @@ pub fn recover_modal(
                 }),
             ));
         }
-        // 全部 closeCommits: false：先解散对话框。
         if !state.dialogs.is_empty() {
             let dismissed = client.call("ui.dismiss", json!({"target": "dialogs"}), job_id)?;
             let closed = count_closed_dialogs(&dismissed);
             if closed < state.dialogs.len() {
-                // 服务端没列全已关闭的对话框：重查一次为准。
                 let rechecked = get_ui_state(client, job_id)?;
                 if rechecked.is_clear() {
                     return Ok(());
                 }
             }
         }
-        // 残留的 onboarding 遮罩：单独解散（解散对话框时服务端常随之
-        // 关掉它；只在仍显示时才发这一次调用）。
         let rechecked = get_ui_state(client, job_id)?;
         if rechecked.is_clear() {
             return Ok(());
@@ -162,7 +132,6 @@ pub fn recover_modal(
             client.call("ui.dismiss", json!({"target": "onboarding"}), job_id)?;
         }
     }
-    // 多轮仍未清：最后再查一次。
     let state = get_ui_state(client, job_id)?;
     if state.is_clear() {
         Ok(())
@@ -185,10 +154,6 @@ pub fn recover_modal(
 }
 
 /// 数 `ui.dismiss` 结果里列出的已关闭对话框数。
-///
-/// 真服务端形状（`ui.dismiss.schema.json`）：`sideEffects.dialogClosed`
-/// 是对象 `{dialogs: [{kind, trackId}], revert: null}`；旧 mock 曾写
-/// 字符串数组，两形都认。
 fn count_closed_dialogs(result: &Value) -> usize {
     let closed = result
         .get("sideEffects")

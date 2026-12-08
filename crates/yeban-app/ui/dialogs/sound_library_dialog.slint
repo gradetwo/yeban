@@ -1,50 +1,15 @@
-// 夜半 (Yeban) — 音源管理对话框
-//
-// 规范来源：Wang 2026-11-17 令（学 Logic Pro Sound Library 管理器的
-// 思想：已安装与可下载分开管、下载校验后才装；布局按夜半自己的设计）。
-// 主菜单「设置 → 音源管理...」打开（命令 `open-sound-library`，宿主接线
-// `host::wire_sound_library_dialog`）。与人性化对话框同结构：弹窗默认
-// **关着**（`MainWindow.sound-library-open = false`），因此默认帧与
-// golden 基准一位不变；打开后是整帧遮罩（与导出对话框同款）。
-//
-// ## 数据契约（⛔ 本文件不做任何实事）
-//
-// - 列表数据全部由宿主以**平行数组**写入（与 Musical PR 抽屉同款形态）：
-//   已安装 = ids / names / locations / sizes / deletable 五条等长数组；
-//   可下载 = ids / names / versions / sizes / descriptions / installed
-//   六条等长数组。名字、位置、大小都是**数据**（用户内容与宿主读数），
-//   不是界面文案，⛔ 不走 `@tr`；本文件的静态标签才走 `@tr`。
-// - 目录三态由 `catalog-state` 表达：`0` 拉取中 / `1` 已拿到（包数组
-//   可以为空 —— 空是真实状态，显示「暂无可下载音源」）/ `2` 拿不到
-//   （离线或目录不可用，只显示已安装部分 + 明确提示 + 重试钮）。
-// - 下载、删除、校验、解包全在宿主与 `crate::sound_library` 里做；
-//   本文件只发回调（`download-pack(id)` / `delete-library(id)` /
-//   `refresh-catalog()` / `close()`）并显示宿主写回的进度与状态行。
-//
-// ## 删除确认（两步，⛔ 不用系统确认框）
-//
-// 点「删除」只把该行切到确认态（`confirm-delete-id` 记下行 id，行尾
-// 展开「确认删除 / 取消」），再点「确认删除」才发 `delete-library`；
-// 点「取消」或关窗（`if` 块重建）即复位。内置库那一行没有删除钮，
-// 只显示「内置」标记（宿主与逻辑层还会再挡一次，双保险）。
 
 import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
 
 export component SoundLibraryDialog inherits Rectangle {
-    // ---- 已安装（宿主写，平行数组）--------------------------------------
     in property <[string]> installed-ids;
     in property <[string]> installed-names;
     in property <[string]> installed-locations;
     in property <[string]> installed-sizes;
     in property <[bool]> installed-scan-failed;
     in property <[bool]> installed-deletable;
-    // ---- SFZ Doctor 待检（宿主写：非官方库且未表态的那几行，与 installed-* 平行）----
     in property <[bool]> installed-doctor-needed;
-    // ---- SFZ Doctor 行级持久结果（宿主写，与 installed-* 平行）：
-    //      Done → 已检查 / Declined → 已跳过；其余为空 ⇒ 不画徽标。
-    //      T-FIX-1046：结果留在行上，关面板再开仍可回看（不再只靠底部状态行）。
     in property <[string]> installed-doctor-result;
-    // ---- 可下载（宿主写，平行数组 + 三态）--------------------------------
     in property <int> catalog-state: 0;
     in property <[string]> pack-ids;
     in property <[string]> pack-names;
@@ -52,65 +17,40 @@ export component SoundLibraryDialog inherits Rectangle {
     in property <[string]> pack-sizes;
     in property <[string]> pack-descriptions;
     in property <[bool]> pack-installed;
-    // ---- 下载进度（宿主写：正在下的包 id + 百分比，-1 = 没在下）-----------
     in property <string> downloading-id: "";
     in property <int> download-progress: -1;
-    // T-FIX-106：当前这次下载是否停在暂停态（状态区据此把「暂停」换成「继续」）
     in property <bool> download-paused: false;
-    // T-FIX-106：逐行下载状态（与 pack-ids 同序同长，宿主投影好再灌进来）
-    // 标签形如 `下载中 42%` / `已暂停 · 已下 12.1 / 67.1 MiB` / `可续传 · 已下 12.1 MiB`
     in property <[string]> row-labels;
     in property <[int]> row-percents;
-    // 0 = 无下载活动，1 = 下载中，2 = 已暂停，3 = 可续传
     in property <[int]> row-kinds;
-    // ---- 状态行（宿主写：最近一次操作的真实结果）--------------------------
     in property <string> status: "";
     in property <bool> status-is-error: false;
-    /// ⭐ T-FIX-626：已安装扫描是否在飞（为真时状态行右侧出现「取消」）。
     in property <bool> scanning: false;
-    // ---- 失败后可重试的那一件（宿主写：下载失败时填包 id，成功/开始新下载清空）----
-    // 用户口径："也不知道下载成功与否" —— 失败必须能**一键重来**，不能只留一行红字。
     in property <string> retry-pack-id: "";
-    // ---- 「用到当前轨」的目标（宿主写：混音台当前那条轨的名字；空 = 没有目标）----
     in property <string> target-track-name: "";
-    // ---- 删除确认态（本文件自有：正在确认删除的行 id，空 = 无）-------------
     in-out property <string> confirm-delete-id: "";
-    // ---- SFZ Doctor 确认态（本文件自有：正在确认体检的行 id，空 = 无）----
     in-out property <string> doctor-confirm-id: "";
-    // ---- 正在体检的那一件（宿主写：库 id，空 = 没有体检在跑；该行出「取消检查」钮）----
     in property <string> doctor-checking-id: "";
-    // ---- T-FIX-1044：取消请求已接收的等待态（宿主只在首次取消置位）----
-    // 置位后该行按钮改文案「正在取消…」并关闭所有入口 ⇒ 重复点击无副作用。
     in property <bool> doctor-cancelling: false;
-    // ---- 搜索原文（本文件自有；过滤由宿主按这份原文重播平行数组）-------------
     in-out property <string> search-text: "";
 
     callback close();
     callback refresh-catalog();
-    /// ⭐ T-FIX-626：取消正在跑的已安装扫描（宿主只置令牌，工作线程在下一件库边界收尾）。
     callback cancel-scan();
     callback download-pack(string);
     callback delete-library(string);
-    /// 对这一件非官方音源跑 SFZ Doctor 体检 + 自动修复（宿主在后台线程跑）。
     callback doctor-check(string);
-    /// 拒绝这一件的体检（宿主落 declined 记录，之后不再提示）。
     callback doctor-decline(string);
-    /// 取消这一件正在跑的 SFZ Doctor 体检（只在下一个检查点停下，见宿主）。
     callback doctor-cancel(string);
     callback filter-changed(string);
     callback download-all();
-    /// `T-FIX-554`：取消当前单包 / 一键下载（由宿主置位取消把手）。
     callback cancel-download();
-    // T-FIX-106：暂停留断点、取消清断点、继续从断点续传
     callback pause-download();
     callback resume-download(string);
     callback cancel-pack-download(string);
-    /// 把这一件**装好的**音源用到混音台当前那条轨上（一次点击）。
     callback use-pack(string);
 
-    /// 列表可用宽度（面板宽减去左右留白）。
     property <length> list-w: Math.min(820px, root.width - 32px) - 48px;
-    /// 只在这一行同时满足"有错误"和"知道是哪一件"时才出「再试一次」。
     property <bool> retry-shown: root.status-is-error && root.retry-pack-id != "";
 
     background: Tokens.mask-black.with-alpha(0.65);
@@ -120,8 +60,6 @@ export component SoundLibraryDialog inherits Rectangle {
     accessible-id: "sound-library-dialog";
     accessible-label: @tr("音源管理");
 
-    // 遮罩吞掉鼠标（与人性化对话框同款）：点遮罩不关面板，关面板只有
-    // ✕ 与 Esc。刻意没有任何回调，唯一职责是把这一击吃掉。
     TouchArea {
         x: 0;
         y: 0;
@@ -129,16 +67,6 @@ export component SoundLibraryDialog inherits Rectangle {
         height: parent.height;
     }
 
-    // 键盘（D-UI-19 / T-FIX-182 / T-FIX-217）：Esc 关闭（模态持有 Esc）；
-    // `Tab` / `Shift+Tab` 在槽位表里闭环 —— 但陷阱只在两端包办：正向到末格
-    // （✕，700）再进 ⇒ 回首格（搜索框，0）；反向到首格再退 ⇒ 去末格。其余
-    // 一律 `reject`，交给原生 Tab 遍历（行按钮的 FocusScope 按树序排布，
-    // 与槽位表同序 —— 动态行没法从循环外按下标取焦，只能让原生遍历带过去，
-    // 见焦点一节）。`Ctrl/Alt/Meta+Tab` 一律放行（不劫持系统手势）。
-    // 读数 `-1`（焦点在对话框内却不在任何已登记控件上 —— 正常流程不会出现，
-    // 是兜底）也由陷阱接住：正向 ⇒ 回搜索框，反向 ⇒ 去 ✕。注意：已销毁的行
-    // 按钮上的 Tab 到不了陷阱（焦点死了，冒泡链就断了），所以真正的防死焦点
-    // 靠各按钮动作里先挪焦点，见焦点一节。
     sound-library-trap := FocusScope {
         x: 0;
         y: 0;
@@ -175,9 +103,6 @@ export component SoundLibraryDialog inherits Rectangle {
 
         panel := Rectangle {
             x: (root.width - Math.min(820px, root.width - 32px)) / 2;
-            // 面板能吃多高就吃多高（上限 720px）：两张列表（内置 28 件 / 可下载
-            // 几十件）在 600px 固定高时各自只剩 3 行，"列表有更多"这件事被藏住了。
-            // 只留 24px 上下呼吸边，最小窗口 700 高 ⇒ 面板 676。
             y: (root.height - Math.min(720px, root.height - 24px)) / 2;
             width: Math.min(820px, root.width - 32px);
             height: Math.min(720px, root.height - 24px);
@@ -201,7 +126,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 font-size: Tokens.font-size-xl;
             }
 
-            // 「用到当前轨」指向哪条轨（空 = 混音台没有可用的目标轨）
             UiText {
                 x: 180px;
                 y: Tokens.space-4 + 4px;
@@ -216,7 +140,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 overflow: elide;
             }
 
-            // -------------------------------------------------------- 已安装
             UiText {
                 x: Tokens.space-6;
                 y: 52px;
@@ -227,8 +150,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 font-size: Tokens.font-size-md;
             }
 
-            // 条目计数（列表高 = 4.6 行，内置就有 28 件）——没有这句，用户会以为
-            // "装好的只有这三四个"，而不知道下面还能滚。数字直接取自同一份模型。
             UiText {
                 x: Tokens.space-6 + 76px;
                 y: 52px;
@@ -241,9 +162,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 overflow: elide;
             }
 
-            // 搜索框（按名字 / 分类 / 许可做子串匹配；空串 = 全部显示）
-            // 树位在已安装列表之前：Tab 序首格必须是搜索框（槽位 0），视觉
-            // 位置不变（y: 300px 仍在「可下载」区，与「全部下载」并排）。
             Rectangle {
                 x: Tokens.space-6 + 84px;
                 y: 300px;
@@ -272,7 +190,6 @@ export component SoundLibraryDialog inherits Rectangle {
                     edited => { root.filter-changed(self.text); }
                 }
 
-                // 占位提示（只在空串时出现，不挡输入）
                 if root.search-text == "" : UiText {
                     x: 10px;
                     y: 0;
@@ -322,8 +239,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         overflow: elide;
                     }
 
-                    // 扫描失败：大小列上下两行（未知 + 红字扫描失败），不占用
-                    // 右侧 -186px 的 Doctor 状态槽（T-FIX-1046 可能同时有徽标/按钮）。
                     if root.installed-scan-failed[i] : UiText {
                         x: root.list-w - 262px;
                         y: 1px;
@@ -359,7 +274,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         overflow: elide;
                     }
 
-                    // 内置标记（不可删的那一条）
                     if !root.installed-deletable[i] : UiText {
                         x: root.list-w - 104px;
                         y: 0;
@@ -371,7 +285,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         horizontal-alignment: center;
                     }
 
-                    // 删除钮（可删且不在确认态时）
                     if root.installed-deletable[i] && root.confirm-delete-id != root.installed-ids[i] : Rectangle {
                         x: root.list-w - 104px;
                         y: 8px;
@@ -397,9 +310,6 @@ export component SoundLibraryDialog inherits Rectangle {
                             focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 0) { root.focused-row-slot = -1; } }
                             key-pressed(event) => {
                                 if (event.text == Key.Return || event.text == Key.Space) {
-                                    // 本钮随武装马上销毁：先把焦点挪到搜索框，再武装。
-                                    // （同行新出现的确认钮没法直接点名：Slint 不允许跨
-                                    // `if` 分支访问 id；焦点留在将死元素上会死掉。）
                                     root.focus-first-control();
                                     root.confirm-delete-id = root.installed-ids[i];
                                     accept
@@ -428,7 +338,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // 确认态：行尾展开确认 / 取消（覆盖在行上，不发回调直到确认）
                     if root.installed-deletable[i] && root.confirm-delete-id == root.installed-ids[i] : Rectangle {
                         x: root.list-w - 216px;
                         y: 0;
@@ -460,7 +369,6 @@ export component SoundLibraryDialog inherits Rectangle {
                                 focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 1) { root.focused-row-slot = -1; } }
                                 key-pressed(event) => {
                                     if (event.text == Key.Return || event.text == Key.Space) {
-                                        // 本钮随确认马上销毁：先把焦点挪到搜索框，再删。
                                         root.focus-first-control();
                                         root.delete-library(root.installed-ids[i]);
                                         root.confirm-delete-id = "";
@@ -479,7 +387,6 @@ export component SoundLibraryDialog inherits Rectangle {
                                 text: @tr("确认删除");
                                 color: Tokens.record-red;
                                 font-size: Tokens.font-size-xs;
-                                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                                 wrap: word-wrap;
                                 horizontal-alignment: center;
                             }
@@ -516,7 +423,6 @@ export component SoundLibraryDialog inherits Rectangle {
                                 focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 2) { root.focused-row-slot = -1; } }
                                 key-pressed(event) => {
                                     if (event.text == Key.Return || event.text == Key.Space) {
-                                        // 本钮随取消马上销毁：先把焦点挪到搜索框，再取消。
                                         root.focus-first-control();
                                         root.confirm-delete-id = "";
                                         accept
@@ -546,9 +452,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // SFZ Doctor 行级持久结果徽标（T-FIX-1046）：
-                    // 体检完 / 跳过的那一行常驻显示上次结果，关面板再开仍可回看。
-                    // 占「体检」钮同一格（那两种状态下 doctor-needed 为 false，槽位空闲）。
                     if root.installed-doctor-result[i] != "" && root.doctor-confirm-id != root.installed-ids[i] && root.confirm-delete-id != root.installed-ids[i] && root.doctor-checking-id != root.installed-ids[i] : Rectangle {
                         x: root.list-w - 186px;
                         y: 8px;
@@ -575,7 +478,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // SFZ Doctor 钮（非官方未检、且不在任何确认态、且本行没在跑检查时；与删除钮同款两步式）
                     if root.installed-doctor-needed[i] && root.doctor-confirm-id != root.installed-ids[i] && root.confirm-delete-id != root.installed-ids[i] && root.doctor-checking-id != root.installed-ids[i] : Rectangle {
                         x: root.list-w - 186px;
                         y: 8px;
@@ -600,7 +502,6 @@ export component SoundLibraryDialog inherits Rectangle {
                             focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 3) { root.focused-row-slot = -1; } }
                             key-pressed(event) => {
                                 if (event.text == Key.Return || event.text == Key.Space) {
-                                    // 本钮随武装马上销毁：先把焦点挪到搜索框，再武装。
                                     root.focus-first-control();
                                     root.doctor-confirm-id = root.installed-ids[i];
                                     accept
@@ -629,9 +530,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // SFZ Doctor 取消钮（本行正在检查时，替掉「体检」钮、占同一格；
-                    // 单飞：同一时刻只有一行在跑，id 不用加行后缀。点下只置取消
-                    // 标志，工作线程在下一个检查点停下 —— 绝不杀线程、不打断写盘。）
                     if root.doctor-checking-id == root.installed-ids[i] : Rectangle {
                         x: root.list-w - 186px;
                         y: 8px;
@@ -692,7 +590,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // SFZ Doctor 确认态：行尾展开说明 + 开始检查 / 不用了（覆盖在行上，不发回调直到表态）
                     if root.installed-doctor-needed[i] && root.doctor-confirm-id == root.installed-ids[i] : Rectangle {
                         x: root.list-w - 472px;
                         y: 0;
@@ -708,8 +605,6 @@ export component SoundLibraryDialog inherits Rectangle {
                             text: @tr("非官方音源：用 SFZ Doctor 检查并自动修复？");
                             color: Tokens.ink-2;
                             font-size: Tokens.font-size-xs;
-                            // T-FIX-1498: ru 429px/fr 385px 在 224px 内不再省略号截半句；
-                            // 52px 高的展开行两行呈现完整问句。
                             wrap: word-wrap;
                         }
 
@@ -737,7 +632,6 @@ export component SoundLibraryDialog inherits Rectangle {
                                 focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 4) { root.focused-row-slot = -1; } }
                                 key-pressed(event) => {
                                     if (event.text == Key.Return || event.text == Key.Space) {
-                                        // 本钮随开始检查马上销毁：先把焦点挪到搜索框。
                                         root.focus-first-control();
                                         root.doctor-check(root.installed-ids[i]);
                                         root.doctor-confirm-id = "";
@@ -791,7 +685,6 @@ export component SoundLibraryDialog inherits Rectangle {
                                 focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 5) { root.focused-row-slot = -1; } }
                                 key-pressed(event) => {
                                     if (event.text == Key.Return || event.text == Key.Space) {
-                                        // 本钮随表态马上销毁：先把焦点挪到搜索框。
                                         root.focus-first-control();
                                         root.doctor-decline(root.installed-ids[i]);
                                         root.doctor-confirm-id = "";
@@ -824,7 +717,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 }
             }
 
-            // 分界线
             Rectangle {
                 x: Tokens.space-6;
                 y: 294px;
@@ -833,7 +725,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 background: Tokens.gold-deep.with-alpha(0.5);
             }
 
-            // -------------------------------------------------------- 可下载
             UiText {
                 x: Tokens.space-6;
                 y: 306px;
@@ -842,12 +733,9 @@ export component SoundLibraryDialog inherits Rectangle {
                 text: @tr("可下载");
                 color: Tokens.ink-1;
                 font-size: Tokens.font-size-md;
-                // T-FIX-947: 西文译文（fr 29 / es 26 / pt 25 / en 22 显示宽度）远超 80px，
-                // UiText 默认硬裁会从字形中间截断；elide 收成省略号。中文原文仍完整显示。
                 overflow: elide;
             }
 
-            // 一键下载全部（清单里还没装的，按顺序逐个下）
             if root.catalog-state == 1 : Rectangle {
                 x: Tokens.space-6 + root.list-w - 300px;
                 y: 300px;
@@ -900,7 +788,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 }
             }
 
-            // 拉不到时的重试钮（目录区右上角）
             if root.catalog-state == 2 : Rectangle {
                 x: Tokens.space-6 + root.list-w - 92px;
                 y: 300px;
@@ -952,7 +839,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 }
             }
 
-            // 三态文案（居中显示在包列表区）
             if root.catalog-state == 0 : UiText {
                 x: Tokens.space-6;
                 y: 384px;
@@ -969,8 +855,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 y: 384px;
                 width: root.list-w;
                 height: 20px;
-                // ⚠ 不要用一句笼统的"检查网络"：原因就在 `status` 里（哪一步、哪条路径）。
-                // 用户按这句"检查网络"去排查，往往根本不是网络问题。
                 text: root.status == "" ? @tr("无法获取下载目录，请检查网络后重试") : root.status;
                 color: Tokens.warn-amber;
                 font-size: Tokens.font-size-sm;
@@ -1048,7 +932,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         overflow: elide;
                     }
 
-                    // 已装上的包：给一个「用到当前轨」——装好了却不知道怎么用，等于没装
                     if root.pack-installed[i] : Rectangle {
                         x: root.list-w - 104px;
                         y: 12px;
@@ -1090,7 +973,6 @@ export component SoundLibraryDialog inherits Rectangle {
                             text: @tr("用到当前轨");
                             color: Tokens.ink-1;
                             font-size: Tokens.font-size-xs;
-                            // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                             wrap: word-wrap;
                             horizontal-alignment: center;
                         }
@@ -1103,9 +985,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // 下载状态区（T-FIX-106）：下载中 / 已暂停 / 可续传 三种行都走这里。
-                    // 标签与百分比由宿主投影（`sound_library::project_row_state`）后灌入，
-                    // ⛔ 界面不自己算状态，否则两处口径迟早打架。
                     if !root.pack-installed[i] && root.row-kinds[i] != 0 : Rectangle {
                         x: root.list-w - 182px;
                         y: 0;
@@ -1113,7 +992,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         height: parent.height;
                         background: transparent;
 
-                        // 本件进度条（百分比未知时只留底槽，不拿 0 冒充）
                         Rectangle {
                             x: 0;
                             y: 6px;
@@ -1145,7 +1023,6 @@ export component SoundLibraryDialog inherits Rectangle {
                             overflow: elide;
                         }
 
-                        // 「暂停」：只在正在下的时候出现（下载中 → 暂停，断点保留）
                         if root.row-kinds[i] == 1 : Rectangle {
                             x: 0;
                             y: 29px;
@@ -1180,7 +1057,6 @@ export component SoundLibraryDialog inherits Rectangle {
                             }
                         }
 
-                        // 「继续」：已暂停 / 可续传时出现（从 `.part` 的断点接着下）
                         if root.row-kinds[i] == 2 || root.row-kinds[i] == 3 : Rectangle {
                             x: 0;
                             y: 29px;
@@ -1215,7 +1091,6 @@ export component SoundLibraryDialog inherits Rectangle {
                             }
                         }
 
-                        // 取消：暂停留断点、取消**清**断点 —— 两个动作必须分开摆
                         Rectangle {
                             x: 102px;
                             y: 29px;
@@ -1251,7 +1126,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // 下载钮（这一行没有下载活动时才出现）
                     if !root.pack-installed[i] && root.row-kinds[i] == 0 : Rectangle {
                         x: root.list-w - 104px;
                         y: 12px;
@@ -1306,7 +1180,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 }
             }
 
-            // -------------------------------------------------------- 状态行
             Rectangle {
                 x: Tokens.space-6;
                 y: panel.height - 40px;
@@ -1330,8 +1203,6 @@ export component SoundLibraryDialog inherits Rectangle {
                     overflow: elide;
                 }
 
-                // ⭐ `T-FIX-626`：扫描在飞时同一行右侧给「取消」—— 长扫描不再只能干等。
-                // 与「再试一次」/「取消下载」同槽位；下载与失败重试优先（scanning 期间不会同时出现）。
                 if root.scanning && !root.retry-shown && root.downloading-id == "" : Rectangle {
                     x: parent.width - 96px;
                     y: -4px;
@@ -1385,8 +1256,6 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
                 }
 
-                // `T-FIX-554`：下载中同一行右侧给取消入口（单包与一键下载共用）。
-                // ⛔ 不在 92px 的进度条里塞按钮：进度条要显示百分比，取消要是可点目标。
                 if root.downloading-id != "" : Rectangle {
                     x: parent.width - 96px;
                     y: -4px;
@@ -1440,7 +1309,6 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
                 }
 
-                // 「再试一次」：失败时同一行右侧，点一下重走**同一条**下载路（不是新逻辑）。
                 if root.retry-shown : Rectangle {
                     x: parent.width - 96px;
                     y: -4px;
@@ -1494,8 +1362,6 @@ export component SoundLibraryDialog inherits Rectangle {
                 }
             }
 
-            // 关闭（Tab 序末格：槽位 700 —— 放在面板子树的末尾，见焦点一节。
-            // 视觉位置不变：x/y 仍是面板右上角。取焦时 2px 金边是可见指示。）
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -1547,38 +1413,17 @@ export component SoundLibraryDialog inherits Rectangle {
         }
     }
 
-    // ---- 焦点读数与轮转（D-UI-19 / T-FIX-182 / T-FIX-217）-------------------
-    /// 行槽位：最近一次取焦的行按钮写进来的槽位。`focus-gained` 写，
-    /// `focus-lost` 只在值仍是自己时清掉 —— 先失后得 / 先得后失两种顺序都
-    /// 安全；`-1` = 焦点不在任何行按钮上。
     in-out property <int> focused-row-slot: -1;
-    // 注意：行按钮销毁时不发 `focus-lost` —— 武装 / 取消 / 确认翻转状态会重建
-    // 该行按钮，焦点不能留在将死元素上（槽位会 stale，下一次 Tab 会从死焦点
-    // 出发乱走）。解法不在这里：每个会销毁本钮的动作在翻转前先把焦点挪到搜索
-    // 框（静态锚点），见各按钮的 `key-pressed` / `clicked`。
-    /// 槽位表（与树序 = Tab 序一致；行按钮的槽位见各行 `focus-gained`）：
-    /// `0` 搜索框 / `100+i*10+{0..6}` 已安装行（删除 / 确认删除 / 取消 /
-    /// 体检 / 开始检查 / 不用了 / 取消检查）/ `300` 全部下载 / `301` 重试目录 /
-    /// `400+i*10+{0,1}` 可下载行（用到当前轨 / 下载）/ `600` 再试一次 /
-    /// `700` ✕ 关闭 / `-1` 不在模态内。
-    /// 静态锚点（0 / 700）由 `focus-control` 直达；行槽位只能由原生 Tab
-    /// 遍历到达 —— Slint 无法从 `for` 循环外按下标取焦重复元素（本文件没有
-    /// `focus-next-control` / `focus-previous-control`：它们唯一的调用方是
-    /// 陷阱，陷阱现在只在两端包办、中间交给原生遍历）。
     out property <int> focused-control:
         root.focused-row-slot >= 0 ? root.focused-row-slot
         : sound-library-search-input.has-focus ? 0
         : sound-library-close-focus.has-focus ? 700
         : -1;
 
-    /// 打开时由宿主调用：焦点落搜索框（首个可聚焦控件）。
     public function focus-first-control() {
         sound-library-search-input.focus();
     }
 
-    /// 静态锚点的**唯一**一张表：`0` 搜索框 / `700` ✕。行槽位（100–600）
-    /// 不在这里 —— 它们只能由原生 Tab 遍历到达，调这里会被静默忽略
-    /// （⛔ 不是漏网：见上面 `focused-control` 的注释）。
     public function focus-control(index: int) {
         if (index == 0) {
             sound-library-search-input.focus();
@@ -1587,8 +1432,6 @@ export component SoundLibraryDialog inherits Rectangle {
         }
     }
 
-    /// 关窗时由 `MainWindow` 的 `close` 回调调用：`visible:` 门控下组件不重建，
-    /// 确认态不会自己复位（`if` 门控时代是重建带来的）⇒ 这里显式清掉。
     public function reset-confirm-state() {
         root.confirm-delete-id = "";
         root.doctor-confirm-id = "";

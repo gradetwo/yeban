@@ -1,93 +1,7 @@
 //! 本机零重依赖验证脚手架 —— `yeban_propose_section` 的**真**骨架生成器 [MCP-TOOL-005]。
-//!
-//! 它**不是** cargo 目标（不在 `tests/` 下）：`yeban-mcp` 一旦依赖
-//! `yeban-render` / `yeban-decode`（rayon/hound/midly/symphonia/rubato）就无法在本机编译
-//! （`AGENTS.md` §5 的本机纪律），而"骨架长什么样、声部连到哪、逆操作能不能逐字节回退"
-//! 这几件事只依赖 `yeban-model` + `serde_json`。
-//!
-//! ```text
-//! bash scripts/dev/cargo-local.sh build -p yeban-model
-//! bash scripts/dev/cargo-local.sh build -p yeban-theory   # `line/theory-wiring` 新增的依赖边
-//! DEPS=target/debug/deps
-//! YM=$(ls $DEPS/libyeban_model-*.rlib | head -1)
-//! JS=$(ls $DEPS/libserde_json-*.rlib | head -1)
-//! YT=$(ls $DEPS/libyeban_theory-*.rlib | head -1)
-//! rustc --edition 2024 --test -D warnings crates/yeban-mcp/verify/section_pure.rs \
-//!   --extern yeban_model=$YM --extern serde_json=$JS --extern yeban_theory=$YT \
-//!   -L dependency=$DEPS -o /tmp/section_pure
-//! /tmp/section_pure
-//! ```
-//!
-//! `--extern yeban_theory=…` 不是可选项：本文件用 `#[path]` 引入的
-//! `src/domain/section_build.rs` 现在就 `use yeban_theory::…`（`ADR-0001` D49 的接线），
-//! 少这一个 `--extern` 连编译都过不去 —— 这也是判据 ⑥「依赖边真的存在」的**编译级**证据。
-//!
-//! 关键点：本文件用 `#[path]` 引入**真实源文件**（`src/domain/section_build.rs` 与
-//! `src/domain/ids.rs`），不是抄一份会漂移的副本 —— 本机跑过的就是 CI 跑的那一份代码。
-//! `section_build.rs` 自带的 `#[cfg(test)] mod tests` 会随 `--test` 一起编译执行，
-//! 因此 ①–⑧ 的主体判据在本机**真的**跑；本文件在此之上加三条**独立口径**的对抗性判据：
-//!
-//! - `routing_edges_are_never_cyclic`：生成的连接图必须是 DAG（自环/回边直接红）；
-//! - `skeleton_ids_are_never_nil_and_are_distinct`：任何新身份都不得是 nil、
-//!   同一批里不得撞车、派生音符身份不得复用源材料身份（"凭空造 id" 最危险的形态
-//!   就是造出 nil、撞车或与既有实体同名）；
-//! - `missing_material_reports_the_typed_fault`：缺材料必须是**类型化**的领域失败。
-//!
-//! `ADR-0001` **D49**（`line/theory-wiring`）之后再加三条**独立口径**的接线判据 ——
-//! 它们全部**直接问 theory**（`GenreLibrary` / `ScaleKind` / `ChordSpan`），不读本模块的
-//! 中间量，因此"把 theory 的查询换成硬编码常量"这类注入会在这里变红：
-//!
-//! - `dorian_and_minor_differ_exactly_by_the_sixth`：`D dorian` / `D minor` 的逐音输出
-//!   （写死期望值）；
-//! - `every_theory_genre_maps_to_a_voice_count_from_its_own_chords`：182 条流派逐条比对
-//!   "声部数 = theory 给的和弦构成音数"；
-//! - `the_preset_catalogue_is_the_theory_library`：候选清单**就是** `GenreLibrary::ids()`。
-//!
-//! `ADR-0016`（`materialSource: "theory"`）再加三条判据：
-//!
-//! - `theory_is_explicitly_opt_in_and_project_path_is_unchanged`：缺省仍是 `'project'`
-//!   （空池 ⇒ `CLIP_NOT_FOUND`），显式 `'project'` 逐字节等于缺省路径；
-//! - `theory_generates_a_deterministic_skeleton_on_an_empty_pool`：空池上生成 3/4 声部，
-//!   起点/时值对齐 theory 自己展开的 `ChordSpan`、力度固定 96、重复调用逐字节相同、
-//!   声部连接是 DAG；
-//! - `theory_honours_custom_progression_and_scale`：`progression` / `scale` 真的进展开
-//!   （时值与身份写死断言），非法走向映射成 `INVALID_PARAMETER_RANGE`（拒绝载荷 =
-//!   `romanError` / `symbolError` —— 走向解析先试罗马数字，再回退和弦符号，
-//!   两条都失败才拒；`tests/section_chord_symbols.rs` 钉同一契约）。
-//!
-//! `ADR-0017`（`includeDrums` / `includeMelody`）再加四条判据：
-//!
-//! - `drums_are_gm_mapped_and_route_to_master_in_a_dag`：鼓点逐击对齐 theory 的
-//!   `DrumPattern`（GM 键 / 起点 / 力度 / 时值），且直连主总线、整图 DAG；
-//! - `melody_stays_on_the_genre_grid_and_in_range_in_a_dag`：旋律起点/时值逐 onset
-//!   对齐 `rhythm_grid`、音高在默认音域与目标音阶内、力度按 `chord_tone` 分级；
-//! - `drums_and_melody_are_opt_in_and_legacy_plans_are_byte_identical`：缺省 / 显式
-//!   `false` 逐字节等于既有行为，`true` 只追加两条声部；
-//! - `project_source_allows_drums_and_melody_needs_an_explicit_scale`：审计 `N1`
-//!   之后鼓组在 `'project'` 上也生成（鼓不读和声材料）；旋律也生成，但音阶没有
-//!   可判出的来源 ⇒ 缺显式 `scale` 时 `INVALID_PARAMETER_RANGE`（`hint` 指出补
-//!   `scale`；`tests/section_project_generation.rs` 的
-//!   `melody_generates_over_project_material_with_explicit_scale` 钉同一契约）。
-//!
-//! `ADR-0028`（`drumDensity` / 3 声部低音区）再加四条判据：
-//!
-//! - `drum_density_normal_is_byte_identical_to_absent`：显式 `"normal"` 逐字节等于键缺席；
-//! - `sparse_drums_are_exactly_the_accented_hits`：`sparse` 逐击等于 theory 鼓组型里
-//!   登记为重音的子集（theory 侧独立重算），计数严格更小、身份是 normal 的真子集；
-//! - `drum_density_requires_include_drums_and_rejects_unknown_values`：脱离
-//!   `includeDrums:true` 拒绝；未知取值拒绝并列出 `accepted`；
-//! - `three_voice_bass_sits_in_the_low_register`：最低声部全部落在 C2–C3，声部按音区成梯次。
 
-// 本文件是 `rustc --test` 的 **crate root**, 不是库; 被包含模块的公开 API 在这里
-// 没有"外部消费者", 因此 `dead_code` 会误报。真实判定由 CI 的
-// `cargo clippy -p yeban-mcp --all-targets -- -D warnings` 在 lib crate 上执行。
 #![allow(dead_code)]
 
-// `src/lib.rs` 的同名守卫宏的本地副本：本文件是独立 crate root（`rustc --test`
-// 直编与 `tests/section_pure_scaffold.rs` 的 `#[path]` 引入都走这里），lib crate
-// 的 `macro_rules!` 文本作用域到不了这里。须与 `src/lib.rs` 的定义逐字同步；
-// 只补 `section_build.rs` 实际用到的两支，`ok_or_return!` / `some_or_continue!`
-// 若将来被引入，照此法同处补齐。
 macro_rules! some_or_return {
     ($opt:expr) => {
         match $opt {
@@ -140,9 +54,6 @@ fn applied(
 }
 
 /// 空 `clip_pool` 的工程夹具（`ADR-0016` 的从零创作场景）。
-///
-/// 只清 `clip_pool` 会留下悬空摆放（`validate()` 以 `ClipNotFound` 拒绝），
-/// 因此音轨上的摆放必须一起清掉。
 fn empty_pool_project() -> yeban_model::YebanProjectV1 {
     let mut project = filled_project();
     project.clip_pool.clear();
@@ -159,7 +70,6 @@ fn routing_edges_are_never_cyclic() {
     let plan = plan(&project, "Chorus", "synthwave", 4, Some("C minor")).expect("规划");
     let after = applied(&project, &plan);
 
-    // 声部连接不得引入任何环（判据独立于 section_build 内部的 DFS 实现）。
     for (index, edge_id) in plan.routing_edge_ids.iter().enumerate() {
         let edge = after
             .routing_graph
@@ -189,7 +99,6 @@ fn routing_edges_are_never_cyclic() {
 fn skeleton_ids_are_never_nil_and_are_distinct() {
     let project = filled_project();
     let plan = plan(&project, "Chorus", "orchestral_film_score", 2, None).expect("规划");
-    // **新建实体**的身份：段落 / 片段池条目 / 摆放 / 音轨 / 路由边。
     let mut minted: Vec<EntityId> = vec![plan.section_id];
     minted.extend(plan.part_track_ids.iter().copied());
     minted.extend(plan.part_clip_ids.iter().copied());
@@ -204,8 +113,6 @@ fn skeleton_ids_are_never_nil_and_are_distinct() {
             "同一批里的身份必须互不相同: {id}"
         );
     }
-    // 路由节点表里的身份**必须**是声部音轨本身（+ 可能的主总线）——
-    // 不得凭空造出第三类节点身份。
     let bus = project.master_bus_track_id;
     for node in &plan.added_routing_nodes {
         assert!(
@@ -220,7 +127,6 @@ fn skeleton_ids_are_never_nil_and_are_distinct() {
         );
     }
 
-    // 生成出来的**音符**身份也不得与材料里的音符撞车（逐片段独立）。
     let after = applied(&project, &plan);
     let source_ids: Vec<EntityId> = project
         .clip_pool
@@ -253,10 +159,8 @@ fn missing_material_reports_the_typed_fault() {
 }
 
 /// 判据 ①（独立口径）：调式语义真的进了输出，且 `D dorian` / `D minor` 的差异**恰好**
-/// 是第六级 —— 期望值写死，不由 `section_build` 的任何函数算出来。
 #[test]
 fn dorian_and_minor_differ_exactly_by_the_sixth() {
-    // 材料: D4(62) / Bb4(70) / B4(71) / F4(65) / D5(74)，最低音音级 = 2 ⇒ 目标 D 时移调 = 0。
     let mut project = filled_project();
     let material_id = project
         .clip_pool
@@ -297,7 +201,6 @@ fn dorian_and_minor_differ_exactly_by_the_sixth() {
 }
 
 /// 判据 ②（独立口径）：182 条 theory 流派逐条比对 —— 声部数必须等于
-/// **theory 自己展开的**和弦构成音数。把 `preset_parts` 换成硬编码常量即红。
 #[test]
 fn every_theory_genre_maps_to_a_voice_count_from_its_own_chords() {
     use yeban_theory::genre::GenreLibrary;
@@ -344,10 +247,6 @@ fn the_preset_catalogue_is_the_theory_library() {
 }
 
 /// `ADR-0016` D2：`'theory'` 是**显式** opt-in。
-///
-/// - 缺省路径（`materialSource` 缺省）在空池上仍然报 `CLIP_NOT_FOUND`；
-/// - 显式 `'project'` 忽略 `progression`，且逐字节等于缺省路径；
-/// - 未知来源是契约内错误，并回显已接受取值。
 #[test]
 fn theory_is_explicitly_opt_in_and_project_path_is_unchanged() {
     let empty = empty_pool_project();
@@ -434,9 +333,6 @@ fn theory_is_explicitly_opt_in_and_project_path_is_unchanged() {
 }
 
 /// `ADR-0016` D2/D3/D4（独立口径）：空 `clip_pool` 上 `'theory'` 真的生成
-/// 3/4 声部骨架。期望的和弦跨度由 theory **自己**展开（写死 4/4 + 4 小节），
-/// 逐音断言起点/时值/力度与和弦音归属；同一请求逐字节可重复，
-/// 且生成结果与 `clip_pool` 内容无关（理论路径不读材料池）。
 #[test]
 fn theory_generates_a_deterministic_skeleton_on_an_empty_pool() {
     use yeban_theory::genre::GenreLibrary;
@@ -486,8 +382,6 @@ fn theory_generates_a_deterministic_skeleton_on_an_empty_pool() {
             planned.unwired
         );
 
-        // 确定性：同一请求重复调用逐字节相同；空池与满池产出同一份 op 序列
-        // （理论路径**不得**读取 `clip_pool`）。
         let repeated =
             plan_with_options(&empty, "Chorus", style, 4, None, options).expect("重复调用");
         assert_eq!(planned, repeated, "{style}: 同一请求必须产出同一份规划");
@@ -498,7 +392,6 @@ fn theory_generates_a_deterministic_skeleton_on_an_empty_pool() {
             "{style}: 理论路径不得读取 clip_pool"
         );
 
-        // 独立口径：期望的 `ChordSpan` 由 theory 展开（C 调、4/4、4 小节）。
         let rule = GenreLibrary::get(style).expect("theory 流派");
         let scale = rule.primary_scale(PitchClass::C).expect("theory 音阶");
         let spans = Progression::parse(rule.progression_at(0).expect("首选走向"))
@@ -563,7 +456,6 @@ fn theory_generates_a_deterministic_skeleton_on_an_empty_pool() {
             assert_eq!(track.kind, TrackKind::Midi);
             assert!(track.name.starts_with("Chorus · "), "{}", track.name);
         }
-        // D3：派生音符身份不得是 nil，也不得撞车。
         for (index, id) in minted_notes.iter().enumerate() {
             assert!(!id.is_nil(), "{style}: 理论音符身份不得是 nil");
             assert!(
@@ -572,7 +464,6 @@ fn theory_generates_a_deterministic_skeleton_on_an_empty_pool() {
             );
         }
 
-        // D4：每个声部一条 `声部 → 主总线` 的边，整图必须是 DAG。
         let bus = empty.master_bus_track_id;
         let mut added_edges: BTreeMap<EntityId, yeban_model::RoutingEdge> = BTreeMap::new();
         for (index, edge_id) in planned.routing_edge_ids.iter().enumerate() {
@@ -600,10 +491,6 @@ fn theory_generates_a_deterministic_skeleton_on_an_empty_pool() {
 }
 
 /// `ADR-0016` D1/D3：`progression` 覆盖与 `scale` 都真的进 theory 展开。
-///
-/// 4/4 + 4 小节的自定义走向 ⇒ 每个和弦恰好一小节（3840 tick），起点写死；
-/// `A minor` 的 `i` 级必须给出 A/C/E 三个音级。非法走向映射成契约内错误，
-/// `data.theoryStep` 指出失败发生在 theory 的哪一步。
 #[test]
 fn theory_honours_custom_progression_and_scale() {
     let empty = empty_pool_project();
@@ -657,8 +544,6 @@ fn theory_honours_custom_progression_and_scale() {
         );
     }
 
-    // 流派首选走向（synthwave 的 `i-VI-III-VII`）是另一份规划：
-    // 走向必须真的进身份种子，而不是仅仅算一遍丢掉。
     let default = plan_with_options(
         &empty,
         "Chorus",
@@ -731,9 +616,6 @@ fn theory_honours_custom_progression_and_scale() {
     let BuildFault::Domain { data, .. } = fault else {
         panic!("必须是领域失败");
     };
-    // 走向解析先试罗马数字、再回退和弦符号（`theory_spans`）⇒ 两条都失败时载荷
-    // 同时带两个原因，⛔ 单一 `theoryStep`（CI 侧 `tests/section_chord_symbols.rs`
-    // 钉同一契约）。
     assert!(
         data["romanError"].is_string(),
         "载荷必须带 romanError: {data}"
@@ -749,10 +631,6 @@ fn theory_honours_custom_progression_and_scale() {
 }
 
 /// `ADR-0017` D1：鼓组声部是标准 GM 打击乐映射。
-///
-/// 期望击点由 **theory 自己**生成（`GenreRule::drum_pattern`），逐击比对
-/// `(tick, GM 键, 力度, 时值)`，因此"换一个鼓件表/换一个时值"会立刻变红。
-/// 同时验证该声部直连主总线且整图仍是 DAG。
 #[test]
 fn drums_are_gm_mapped_and_route_to_master_in_a_dag() {
     use yeban_theory::genre::GenreLibrary;
@@ -846,7 +724,6 @@ fn drums_are_gm_mapped_and_route_to_master_in_a_dag() {
         );
     }
 
-    // 每个声部（含 Drums）都直连主总线 ⇒ 整图 DAG。
     let bus = empty.master_bus_track_id;
     assert_eq!(planned.routing_edge_ids.len(), planned.part_track_ids.len());
     let mut added = BTreeMap::new();
@@ -871,17 +748,12 @@ fn drums_are_gm_mapped_and_route_to_master_in_a_dag() {
         detect_cycle(&graph)
     );
 
-    // 同一请求 ⇒ 同一份规划（身份与时值都由 `section_id` 确定性派生）。
     let repeated =
         plan_with_options(&empty, "Chorus", "synthwave", 4, None, options).expect("重复调用");
     assert_eq!(planned, repeated);
 }
 
 /// `ADR-0017` D1/D3：旋律落在流派节奏网格与既有和弦跨度上。
-///
-/// 起点/时值逐 onset 对齐 theory 的 `rhythm_grid`；音高在
-/// `MelodyConstraints::DEFAULT` 音域内且属于目标音阶；力度按 `chord_tone`
-/// 分 112/96。同样验证 DAG。
 #[test]
 fn melody_stays_on_the_genre_grid_and_in_range_in_a_dag() {
     use yeban_theory::genre::GenreLibrary;
@@ -955,7 +827,6 @@ fn melody_stays_on_the_genre_grid_and_in_range_in_a_dag() {
         .collect();
     actual.sort_unstable();
 
-    // 独立口径：网格与和弦跨度都由 theory 重新算一遍。
     let rule = GenreLibrary::get("synthwave").expect("theory 流派");
     let grid = rule.rhythm_grid(4, 16).expect("节奏网格");
     let hits = grid.hits();
@@ -1073,7 +944,6 @@ fn melody_stays_on_the_genre_grid_and_in_range_in_a_dag() {
 }
 
 /// `ADR-0017` D2：两项缺省/`false` 时逐字节等于既有行为；两项同时为 `true`
-/// 只追加两条声部，不改变既有声部的身份。
 #[test]
 fn drums_and_melody_are_opt_in_and_legacy_plans_are_byte_identical() {
     let empty = empty_pool_project();
@@ -1190,7 +1060,6 @@ fn drums_and_melody_are_opt_in_and_legacy_plans_are_byte_identical() {
     );
     assert_ne!(baseline.ops, full.ops, "追加声部必须真的出现在 op 序列里");
 
-    // `'project'` 路径同样逐字节不变。
     let project = filled_project();
     let default = plan(&project, "Chorus", "synthwave", 4, None).expect("缺省路径");
     let explicit_false = plan_with_options(
@@ -1229,7 +1098,6 @@ fn drums_and_melody_are_opt_in_and_legacy_plans_are_byte_identical() {
 }
 
 /// `ADR-0017` D2：`'project'` 路径上给 `includeDrums` / `includeMelody` 是
-/// 契约内错误，并带指出修复方式的 `hint`。
 #[test]
 fn project_source_allows_drums_and_melody_needs_an_explicit_scale() {
     let project = filled_project();
@@ -1270,7 +1138,6 @@ fn project_source_allows_drums_and_melody_needs_an_explicit_scale() {
             .any(|clip| clip.name.ends_with(&format!(" · {part}")))
     };
     for source in [None, Some("project")] {
-        // 审计 `N1`：鼓组不读和声材料 ⇒ 两条材料源都放行。
         let drums_only = plan_with_options(
             &project,
             "Chorus",
@@ -1285,7 +1152,6 @@ fn project_source_allows_drums_and_melody_needs_an_explicit_scale() {
             "source={source:?} 必须真的产出鼓组声部"
         );
 
-        // 旋律在 `'project'` 上也生成，但音阶没有可判出的来源 ⇒ 缺显式 `scale` 必须拒。
         let fault = plan_with_options(
             &project,
             "Chorus",
@@ -1310,7 +1176,6 @@ fn project_source_allows_drums_and_melody_needs_an_explicit_scale() {
             "hint 必须指出补 scale: {data}"
         );
 
-        // 补上显式 `scale` ⇒ 旋律放行。
         let melody_ok = plan_with_options(
             &project,
             "Chorus",
@@ -1399,8 +1264,6 @@ fn drum_density_normal_is_byte_identical_to_absent() {
 }
 
 /// `ADR-0028` D2：`sparse` 击点**逐击**等于 theory 鼓组型里登记为重音的子集 ——
-/// 期望值由 theory 侧独立重算（`drum_pattern` 过滤 `accent`），⛔ 不读本模块中间量；
-/// 另要求计数**严格更小**（若某流派全为重音，该判据变红并提示，而不是静默通过）。
 #[test]
 fn sparse_drums_are_exactly_the_accented_hits() {
     use yeban_theory::genre::GenreLibrary;
@@ -1471,7 +1334,6 @@ fn sparse_drums_are_exactly_the_accented_hits() {
     )
     .expect("sparse 鼓");
 
-    // 鼓轨/片段身份不变 —— 密度档只改音符集合。
     assert_eq!(
         normal.part_track_ids, sparse.part_track_ids,
         "鼓轨身份不得随密度档改变"
@@ -1534,7 +1396,6 @@ fn sparse_drums_are_exactly_the_accented_hits() {
 }
 
 /// `ADR-0028` D2：`drumDensity` 只有鼓轨在场时才有意义；未知取值必须列出
-/// `accepted` 清单（不静默回退 `normal`）。
 #[test]
 fn drum_density_requires_include_drums_and_rejects_unknown_values() {
     let empty = empty_pool_project();
@@ -1625,7 +1486,6 @@ fn drum_density_requires_include_drums_and_rejects_unknown_values() {
 }
 
 /// `ADR-0028` D1：3 声部理论段的最低声部必须坐在 C2–C3（单位：MIDI 音高值
-/// 36–48，实测落点 47–48），且声部按音区成梯次 —— 修正前该声部实测 67–72。
 #[test]
 fn three_voice_bass_sits_in_the_low_register() {
     let empty = empty_pool_project();
@@ -1694,25 +1554,6 @@ fn three_voice_bass_sits_in_the_low_register() {
 }
 
 /// ⭐ **常驻判据（钉住"当前状态"，⛔ 不是愿望）**：`yeban_propose_section` 生成的每一条
-/// 声部音轨都**带着音符**，且**恰好带一台发声音源设备**（T-FIX-654 补齐了 s26 登记的缺口）。
-///
-/// 历史：本判据此前叫 `proposed_part_tracks_carry_notes_but_zero_devices`，断言
-/// `TrackV3::devices` 长度 == 0 —— 那时 `section_build.rs` 全文里 `device`／`Device`／
-/// `InternalInstrument`／`insertDevice`／`osc1_wave` 各 0 次（`docs/DEVELOPMENT_LEDGER.md`
-/// §22.5）。T-FIX-654 起，每条新声部音轨在 4b' 阶段得一台设备（与 `AddTrack` 同一批，
-/// 单次撤销随整批回退）：旋律声部 = 内置合成器（`yeban_model::builtin_instrument`，
-/// 与 `yeban-app` 的 `builtin_instrument_device()` 同一张表）；鼓声部 = 鼓机
-/// （`yeban_model::drums::default_drum_device`，五键齐全、键位即 GM 打击乐键位，
-/// 不带合成器识别键 ⇒ 引擎认鼓机，不认普通合成器）。判据按旧注释里的约定**显式改写**
-/// （旧名退役），§22.5 的登记同步更新，⛔ 不许让它静默失效或删掉了事。
-///
-/// ⚠ 本段注释此前写的是"这些音符在 `render_master` 里**发不出声**" —— ⛔ **那是假话**，
-/// 已由现读推翻（2026-10-31）：`crates/yeban-mcp/src/domain/render.rs:3826-3838` 的源种类判定里，
-/// `(未绑采样器, 有音符, 无音频片段)` 给出的 `kind` 是 `SOURCE_KIND` = `"engine-instrument"`，
-/// 而 `render.rs:601-604` 注明自 `ADR-0011`（`#268`）起 MIDI 音源已换成 `yeban-engine` 的
-/// `SynthEngine`（与界面／CLI **同一个**音色）；`SILENT_SOURCE_KIND` = `"silent"` 只留给
-/// "**既没有音符也没有可渲染音频片段**"的源（`render.rs:612`）。
-/// ⇒ **零设备 ≠ 静音**；真实缺口只是"没有逐声部的音色选择"那一半 —— T-FIX-654 补的正是这一半。
 #[test]
 fn proposed_part_tracks_carry_notes_and_one_sound_source_each() {
     let project = filled_project();
@@ -1755,7 +1596,6 @@ fn proposed_part_tracks_carry_notes_and_one_sound_source_each() {
         planned.part_track_ids.len(),
         "每条声部音轨都带音符（单位：条）—— 否则本判据在空转"
     );
-    // 响应名单与声部音轨一一对应，且 kind 全是 default-instrument。
     assert_eq!(
         planned.sound_sources.len(),
         planned.part_track_ids.len(),
@@ -1778,7 +1618,6 @@ fn proposed_part_tracks_carry_notes_and_one_sound_source_each() {
         );
     }
 
-    // 鼓声部：theory 材料源 + includeDrums —— 同一批里鼓轨是鼓机，其余是内置合成器。
     let drum_planned = plan_with_options(
         &project,
         "Verse",
@@ -1838,7 +1677,6 @@ fn proposed_part_tracks_carry_notes_and_one_sound_source_each() {
 }
 
 /// 旋律声部设备的形状：`InternalInstrument`，名与参数逐字等于 model 侧的内置合成器表
-///（不许 MCP 另抄一份会漂移的表）。
 fn assert_default_instrument(device: &yeban_model::DeviceDefinition) {
     assert_eq!(
         device.kind,
@@ -1869,7 +1707,6 @@ fn assert_default_instrument(device: &yeban_model::DeviceDefinition) {
 }
 
 /// 鼓声部设备的形状：`InternalInstrument`，五键映射完整、键位即 GM 打击乐键位、
-/// 不带合成器识别键 ⇒ 引擎认鼓机，不认普通合成器。
 fn assert_drum_machine(device: &yeban_model::DeviceDefinition) {
     assert_eq!(
         device.kind,

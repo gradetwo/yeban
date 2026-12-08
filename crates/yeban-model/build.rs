@@ -1,14 +1,4 @@
 //! 把**本次构建**的身份注入 `yeban-model`（T-FIX-2002211）。
-//!
-//! `writer_version` 之前只是 `env!("CARGO_PKG_VERSION")`，而工作区包版本恒为
-//! `0.0.1` ⇒ 所有构建写出的工程字节完全相同，无法诊断“这份工程是哪个版本写的”。
-//! 本脚本按以下顺序取一个 semver build metadata 令牌：
-//!
-//! 1. `YEBAN_BUILD_ID`（CI 可显式钉住，便于复现构建）；
-//! 2. 仓库 `.git` 里的 HEAD 短 SHA（普通克隆与 linked worktree 都支持）；
-//! 3. `unknown`（源码包没有 `.git` 时的诚实回退）。
-//!
-//! 只读取文件，不调用 `git`：构建环境可能没有 git，且读 HEAD 足够拿到提交身份。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -74,7 +64,6 @@ fn read_ref(git_dir: &Path, common_dir: Option<&Path>, reference: &str) -> Optio
             }
         }
     }
-    // 已打包的 refs（`git gc` 之后常见）。
     for dir in std::iter::once(git_dir).chain(common_dir) {
         let packed = dir.join("packed-refs");
         if !packed.exists() {

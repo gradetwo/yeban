@@ -1,21 +1,9 @@
 //! **「另存为」路径解析**（T-FIX-1120）：把用户粘进文件名框的完整路径拆成
-//! 「目录 ＋ 文件名」，并把 Windows 的两种分隔符归一。
-//!
-//! 为什么需要单独一层：Windows 原生保存对话框把文件名框里的 `C:/Users/...`
-//! 当成一个**文件名**（`:`、`/` 都是非法文件名字符），于是先弹「文件名无效」，
-//! 根本走不到保存逻辑。产品侧在对话框返回后用本模块把完整路径解析成真实落点，
-//! 并在文件名本身非法时给出**点名原因 ＋ 改法**的错误，而不是静默取消。
-//!
-//! 本模块是**纯字符串**解析：不查盘、不建目录、不判存在性。这样判据能覆盖
-//! Windows 盘符、UNC、混用 `/` 与 `\`、重复分隔符，而不依赖当前平台。
 
 use std::fmt;
 use std::path::PathBuf;
 
 /// 一条解析后的保存落点。
-///
-/// `normalized` 统一使用 `\`（Windows 路径的书写口径）；`directory` 是最后一段
-/// 分隔符之前的部分（裸文件名时为 `None`），`file_name` 是最后一段。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavePath {
     normalized: String,
@@ -43,7 +31,6 @@ impl SavePath {
     }
 
     /// 变成平台路径。Windows 上保留盘符/UNC；其它平台把 `\` 映射成当前主分隔符，
-    /// 仅用于跨平台编译与测试，产品落盘只在 Windows 分支调用。
     #[must_use]
     pub fn into_path_buf(self) -> PathBuf {
         #[cfg(windows)]
@@ -58,9 +45,6 @@ impl SavePath {
 }
 
 /// 路径/文件名不能作为保存落点时的**可读原因**。
-///
-/// `Display` 的每一条都同时给出「哪里错」与「怎么改」——这是本单的验收点：
-/// 用户不能只看到「文件名无效」而不知道下一步。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SavePathError {
     /// 输入为空。
@@ -146,12 +130,6 @@ impl fmt::Display for SavePathError {
 impl std::error::Error for SavePathError {}
 
 /// 解析用户输入：接受裸文件名、盘符绝对路径、UNC，以及混用/重复的 `/` 与 `\`。
-///
-/// 规则：
-/// * `C:/Users//Administrator//Work//x.yeban` ⇒ `C:\Users\Administrator\Work\x.yeban`；
-/// * 盘符后必须跟 `\`；`C:foo` 是盘符相对路径，点名要求改成 `C:\foo`；
-/// * `\Users\x` 有根无盘符，点名要求补盘符（或只填文件名）；
-/// * 文件名（最后一段）才做非法字符/保留名/结尾点空格检查。
 pub fn parse_save_path(input: &str) -> Result<SavePath, SavePathError> {
     let input = input.trim_matches(|c| c == '\r' || c == '\n');
     if input.trim().is_empty() {
@@ -161,8 +139,6 @@ pub fn parse_save_path(input: &str) -> Result<SavePath, SavePathError> {
         return Err(SavePathError::Nul);
     }
 
-    // 从「复制为路径」来的字符串有时带一对引号；只剥外层成对引号，
-    // 不把引号当文件名的一部分（Windows 文件名本身也不允许 `"`）。
     let input = if input.len() >= 2 && input.starts_with('"') && input.ends_with('"') {
         &input[1..input.len() - 1]
     } else {
@@ -177,11 +153,9 @@ pub fn parse_save_path(input: &str) -> Result<SavePath, SavePathError> {
         return Err(SavePathError::Empty);
     }
     if normalized.ends_with('\\') {
-        // 末尾分隔符意味着最后一段是空 —— 不管前面多完整，都没有文件名。
         return Err(SavePathError::MissingFileName(input.to_owned()));
     }
 
-    // UNC：`\\server\share\...`。至少要有 server + share + 文件名。
     if let Some(unc_tail) = normalized.strip_prefix("\\\\") {
         let parts = non_empty_parts(unc_tail);
         return finish_parts(normalized.clone(), parts, "\\\\", input);
@@ -210,8 +184,6 @@ pub fn parse_save_path(input: &str) -> Result<SavePath, SavePathError> {
 }
 
 /// 把已拆出的路径段装成 [`SavePath`]，并校验最后一段。
-///
-/// `prefix` 是 drive/UNC 的固定前缀，例如 `C:\` 或 `\\server\share` 之前的 `\\`。
 fn finish_parts(
     normalized: String,
     parts: Vec<&str>,
@@ -225,14 +197,11 @@ fn finish_parts(
         return Err(SavePathError::MissingFileName(input.to_owned()));
     }
     if prefix == "\\\\" && parts.len() < 3 {
-        // `\\server\share` 是共享根，不是「server 下的 share 文件」；
-        // 至少要有 `\\server\share\文件名` 三段。
         return Err(SavePathError::MissingFileName(input.to_owned()));
     }
     validate_file_name(file_name)?;
 
     let directory = match prefix {
-        // 盘符根：`C:\x.yeban` 的目录是 `C:\`。
         p if p.ends_with(":\\") => {
             let drive = p.trim_end_matches('\\');
             if parts.len() == 1 {
@@ -241,7 +210,6 @@ fn finish_parts(
                 Some(format!("{drive}\\{}", parts[..parts.len() - 1].join("\\")))
             }
         }
-        // UNC：`\\server\share\x.yeban` 的目录是 `\\server\share`。
         "\\\\" => {
             let mut directory = format!("\\\\{}", parts[0]);
             if parts.len() >= 2 {
@@ -254,7 +222,6 @@ fn finish_parts(
             }
             Some(directory)
         }
-        // 相对路径：首段之前没有分隔符时 directory = None。
         "" => {
             if parts.len() == 1 {
                 None
@@ -293,7 +260,6 @@ fn collapse_separators(input: &str) -> String {
             last_sep = false;
         }
     }
-    // `\\server` collapse 后只剩一个 `\`；把 UNC 的第二个前缀补回来。
     if input.starts_with("\\\\") && !out.starts_with("\\\\") {
         out.insert(0, '\\');
     }

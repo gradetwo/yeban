@@ -1,23 +1,4 @@
 //! JSON-RPC 2.0 的最小实现（手写枚举 + 手写 `Serialize`）[MCP-TOOL-001..010 的传输外壳]。
-//!
-//! 为什么手写而不是引入 `jsonrpc-core` 之类的 crate（`docs/adr/ADR-0001` D20/D21）：
-//!
-//! 1. **形状是规范**。MCP 客户端对 `jsonrpc` 字段的字面值、`id` 的**回显**、
-//!    以及"`result` 与 `error` 恰好出现一个"都有硬要求。手写 `Serialize` 能把这些
-//!    不变量钉在类型上，而不是依赖第三方 crate 的默认行为（它可能多写一个
-//!    `"error": null`，也可能把 `id` 丢掉）。
-//! 2. **零新增依赖**。本 crate 只需要 `serde_json` 的 `Value`。
-//!
-//! 覆盖范围（刻意最小）：
-//!
-//! | 能力 | 状态 |
-//! | :--- | :--- |
-//! | 单个请求 / 响应 | 支持 |
-//! | `id` 回显（number / string / null） | 支持 |
-//! | 错误对象 `code` / `message` / `data` | 支持 |
-//! | notification（**没有** `id` 键） | 支持（**不产生响应**，符合规范） |
-//! | 批处理（顶层 JSON 数组） | **不支持**，明确返回 `-32600` |
-//! | 位置参数（`params` 是数组） | 解析放行、由 [`crate::dispatch`] 判 `-32602` |
 
 use std::fmt;
 
@@ -47,9 +28,6 @@ pub const TOOL_NOT_FOUND: i64 = -32004;
 pub const NOT_IMPLEMENTED: i64 = -32005;
 
 /// JSON-RPC 请求 / 响应标识。
-///
-/// 规范只允许 string / number / null 三种。这里手写 `Serialize` / `Deserialize`，
-/// 把"回显"这件事变成类型行为。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Id {
     /// 整数标识。
@@ -214,8 +192,6 @@ impl fmt::Display for ErrorObject {
 }
 
 /// 一个已解析的 JSON-RPC 2.0 请求。
-///
-/// `id == None` 表示这是 **notification**：规范要求在 notification 上**不产生任何响应**。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
     /// `id`；`None` 表示 notification。
@@ -228,11 +204,6 @@ pub struct Request {
 
 impl Request {
     /// 解析一行 / 一帧 JSON 文本。
-    ///
-    /// # Errors
-    ///
-    /// 文本不是合法 JSON ⇒ [`ErrorObject::parse_error`]；是 JSON 但不是合法请求
-    /// ⇒ [`ErrorObject::invalid_request`]。
     pub fn parse(text: &str) -> Result<Self, ErrorObject> {
         let value: Value = serde_json::from_str(text)
             .map_err(|error| ErrorObject::parse_error(error.to_string()))?;
@@ -240,10 +211,6 @@ impl Request {
     }
 
     /// 由 JSON 值解析（严格校验 `jsonrpc` 字面值、`method` 与 `id` 的类型）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`Request::parse`]。
     pub fn from_value(value: Value) -> Result<Self, ErrorObject> {
         if value.is_array() {
             return Err(ErrorObject::invalid_request(
@@ -371,11 +338,6 @@ impl Response {
     }
 
     /// 序列化成规范 JSON 文本。
-    ///
-    /// # Panics
-    ///
-    /// `serde_json` 序列化 `Value` 不会失败；失败只可能来自我们自己的 `Serialize`
-    /// 实现（本类型内不可能）。这里用 `expect` 而不是静默吐一个错误串。
     #[must_use]
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("Response 的 Serialize 不会失败")
@@ -401,7 +363,6 @@ impl serde::Serialize for Response {
         }
         match &self.result {
             Some(result) => map.serialize_entry("result", result)?,
-            // 不变量兜底: 既没有 result 也没有 error 时, 显式写 null 而不是悄悄少一个键。
             None if self.error.is_none() => map.serialize_entry("result", &Value::Null)?,
             None => {}
         }

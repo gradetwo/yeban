@@ -1,11 +1,4 @@
 //! 内置乐器的**默认音色**：一台可以直接发声的内置乐器设备（T-FIX-654 下移）。
-//!
-//! 原先只住在 `yeban-app/src/bridge.rs`（`builtin_instrument_device`，缺陷 D-UI-4，
-//! ADR-0065）；`yeban-mcp` 的 `propose_section` 也要给新生成的段落音轨装同一台
-//! 默认乐器，而 MCP ⛔ 依赖 app（`scripts/gates/check_mcp_dependency_direction.py`）。
-//! 取向与 T-FIX-846 同款：共享件**下移到轻量 crate**，app 只剩一个薄转发。
-//! 参数表从此**只有这一份**：九个参数的数值、单位与识别键口径都在这里，
-//! app / MCP 两边都不再手抄。
 
 use crate::ids::EntityId;
 use crate::project::{DeviceDefinition, DeviceKind, ParameterValue};
@@ -14,16 +7,6 @@ use crate::project::{DeviceDefinition, DeviceKind, ParameterValue};
 pub const BUILTIN_INSTRUMENT_NAME: &str = "内置合成器";
 
 /// 内置乐器的**默认音色**（九个引擎识别键，值取自引擎文档里那份投影示例）。
-///
-/// 形状的唯一来源 = `crates/yeban-engine/src/synth.rs` 的 `ToneParams` 文档块
-/// （它把"设备链里一台音源长什么样"写成九键示例）；参数名必须逐字是引擎认下的键
-/// （权威判据 `yeban_engine::synth::is_consumed_instrument_param`）。⚠ **不能**只写
-/// `resonance` / `drive`：`DeviceTone::is_source` 只把 `cutoff_hz` 与六个振荡器键算
-/// 音源，其余 ⇒ 装上去是一台**哑设备**（工程改了，听不见）。
-///
-/// 单位只在共享契约里**已有**该键时逐字照抄（`cutoff_hz` = `Hz`，见
-/// `yeban-mcp/src/effect_params.rs` 的 `filter` 分组）；契约没有的键（振荡器电平 /
-/// 失谐）⛔ 不发明单位字符串。
 pub const BUILTIN_INSTRUMENT_PARAMS: [(&str, f32, Option<&str>); 9] = [
     ("cutoff_hz", 1200.0, Some("Hz")),
     ("resonance", 0.2, None),
@@ -37,14 +20,6 @@ pub const BUILTIN_INSTRUMENT_PARAMS: [(&str, f32, Option<&str>); 9] = [
 ];
 
 /// `DeviceTone::is_source`（`crates/yeban-engine/src/synth.rs:476`）认下的
-/// **音源识别键**：`cutoff_hz` / `cutoff` 与六个振荡器键。
-///
-/// 只有写了其中至少一个键的设备才是音源；只写包络 / LFO 键的设备仍不构成音源
-/// （`ToneParams::bypass`）。这张名单是 `is_source` 那条规则的**名字面**形状 ——
-/// 引擎侧是字段级投影、这里是名字级判定，两边的等价性由本模块的判据
-/// `source_param_names_cover_builtin_table` 与引擎侧
-/// `is_consumed_instrument_param` 共同钉住；MCP ⛔ 依赖引擎，只能读这一份。
-/// 名字先 `to_ascii_lowercase` 再比对，与引擎投影同一口径。
 pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 8] = [
     "cutoff_hz",
     "cutoff",
@@ -57,10 +32,6 @@ pub const SYNTH_SOURCE_PARAM_NAMES: [&str; 8] = [
 ];
 
 /// 引擎合成器路径**真实求值**的参数名（镜像 `yeban-engine::synth` 的
-/// `CONSUMED_INSTRUMENT_PARAMS`；引擎侧判据逐条钉住"在名单里 ⇒ 投影必须变"）。
-///
-/// MCP 的乐器参数警告只认鼓机词表时会把这些键误报成"引擎不认"（T-FIX-654
-/// 的默认乐器因此每轨刷 9 条假警告并撑爆回执预算）；警告面读这一份名单跳过。
 pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 24] = [
     "cutoff_hz",
     "cutoff",
@@ -92,9 +63,6 @@ pub const CONSUMED_SYNTH_PARAM_NAMES: [&str; 24] = [
 pub const BUILTIN_MODAL_NAME: &str = "模态共振器";
 
 /// 模态乐器的默认参数：`modal_model` 是**识别键**（0 弦 / 1 梁 / 2 膜 / 3 板）。
-///
-/// 其余 12 个旋钮都用 `yeban-dsp::modal::ModalParams` 的默认值；`modal_excitation`
-/// 默认 1（mallet），0 是噪声 burst。
 pub const BUILTIN_MODAL_PARAMS: [(&str, f32, Option<&str>); 13] = [
     ("modal_model", 0.0, None),
     ("modal_excitation", 1.0, None),
@@ -115,7 +83,6 @@ pub const BUILTIN_MODAL_PARAMS: [(&str, f32, Option<&str>); 13] = [
 pub const MODAL_SOURCE_PARAM_NAMES: [&str; 1] = ["modal_model"];
 
 /// 模态路径**真实求值**的参数名（镜像 `yeban-engine::synth::CONSUMED_INSTRUMENT_PARAMS`
-/// 里的 `modal_*` 段）。
 pub const CONSUMED_MODAL_PARAM_NAMES: [&str; 13] = [
     "modal_model",
     "modal_excitation",
@@ -194,9 +161,6 @@ pub fn is_synth_source_param(name: &str) -> bool {
 }
 
 /// 一台**可以直接发声**的内置乐器（参数 = [`BUILTIN_INSTRUMENT_PARAMS`]）。
-///
-/// `latency_samples` 写 `0`：与 `builtin_effect_device` 同一条纪律 —— 没有公布的
-/// 延迟就报零，⛔ 不编一个数字。
 #[must_use]
 pub fn builtin_instrument_device(id: EntityId) -> DeviceDefinition {
     DeviceDefinition {
@@ -218,16 +182,6 @@ pub fn builtin_instrument_device(id: EntityId) -> DeviceDefinition {
 }
 
 /// 这台设备是不是新建 MIDI 轨自带的默认合成器（[`builtin_instrument_device`] 的逐字形状）？
-///
-/// 判定只认**形状**：种类 `InternalInstrument`、名逐字是 [`BUILTIN_INSTRUMENT_NAME`]、
-/// 参数逐项等于 [`BUILTIN_INSTRUMENT_PARAMS`]（名 / 值 / 单位逐项比对）。
-/// 身份、延迟、旁通不参与判定 —— 旁通的默认合成器仍然是"没人选过的占位"，
-/// 鼓机生成同样可以把它换掉；用户改过名或改过任一参数值 ⇒ 不是默认合成器
-/// （用户动过手的东西不得被生成静默替换）。
-///
-/// 调用方：鼓机生成（app `bridge::drum_gen_ops` 与 MCP
-/// `yeban_generate_drum_pattern`，同一配方）—— 目标轨只有默认合成器时，
-/// 鼓组必须装上、默认合成器必须移走，否则鼓型音符会经复音合成器出声。
 #[must_use]
 pub fn is_default_instrument_device(device: &DeviceDefinition) -> bool {
     device.kind == DeviceKind::InternalInstrument
@@ -243,11 +197,6 @@ pub fn is_default_instrument_device(device: &DeviceDefinition) -> bool {
 }
 
 /// 这条轨是不是"只有默认合成器"的新建 MIDI 轨：无采样器绑定，且设备链恰好
-/// 一台默认合成器。返回该设备的槽位下标（有且仅一台时恒为 0）。
-///
-/// 采样器绑定恒算用户音源（[`is_default_instrument_device`] 不覆盖它）；
-/// 两台以上设备 ⇒ 不再是"刚建出来的轨"，默认合成器之外的东西可能是用户
-/// 的效果 / 乐器，不得按"新建轨"处理。
 #[must_use]
 pub fn default_synth_slot(track: &crate::project::TrackV3) -> Option<usize> {
     if track.sampler.is_some() || track.devices.len() != 1 {

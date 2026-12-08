@@ -1,14 +1,4 @@
 //! `[D56]` **按需诊断包**：把调试信息与相关文件采集进一个 `.zip`，供人工取回复现与排查。
-//!
-//! 负责人指令：「UI和MCP都要有采集调试信息及相关文件然后压缩包导出的功能，在遇到特殊问题时候，手工调用后采集信息回来复现和排查」。
-//!
-//! **为什么住在 `yeban-engine`**：UI（`yeban-app`）与 MCP（`yeban-mcp`）**都已**依赖引擎，而 D56 的判据要求两条入口
-//! 调**同一个**函数。引擎也是唯一能满足红线 3（引擎层无 GUI 依赖）的共享位置 —— 本模块只用 `std` / `zip` / `sha2`。
-//!
-//! **依赖是预留的**：`zip 8.6.0`、`flate2 1.1.10`、`sha2 0.11.0` 在根清单里**早已声明**（本模块零新增依赖）。
-//!
-//! **隐私默认**：工程文件默认**不含**（`BundleInputs::project` 为空即不含）。写入前对所有条目做一次**脱敏**：
-//! 把 `$HOME` 的绝对路径替换为字面量 `$HOME`。
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -89,11 +79,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// 脱敏：把 `$HOME` 的绝对路径替换为字面量 `$HOME`。
-///
-/// `HOME` 为空或是根目录（`/`、`\`、`C:\`）时不拿它当针：否则包内所有路径
-/// 分隔符都会被改写，诊断包不可读；根目录本身也不含用户身份。
-///
-/// 判据要求它**机械可验证**（对包内每个文件扫描，断言不出现真实 `$HOME` 字符串）。
 #[must_use]
 pub fn redact(bytes: &[u8]) -> Vec<u8> {
     redact_with(
@@ -104,10 +89,6 @@ pub fn redact(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// `home` 是否是**可用的脱敏针**。
-///
-/// 根目录（`/`、`\`、`C:\`）不能当针：`replace("/", "$HOME")` 会把包内所有
-/// 路径分隔符都改写，JSON 与日志因此不可读。根目录本身也不携带用户身份信息，
-/// 跳过它不损失隐私，反而保住诊断包的可复现价值。
 fn is_redactable_home(home: &str) -> bool {
     if home.is_empty() || home == "/" || home == "\\" {
         return false;
@@ -149,14 +130,11 @@ fn env_txt() -> Vec<u8> {
         env!("CARGO_PKG_VERSION")
     ));
     s.push_str(&format!("profile={profile}\n"));
-    // **故意不写** features: 运行时无法内省启用的 cargo features,
-    // 而 `cfg!(feature = "default")` 会触发 `unexpected_cfgs`（-D warnings 下即失败）。
     s.push_str("features=<not introspectable at runtime>\n");
     s.into_bytes()
 }
 
 fn git_txt() -> Vec<u8> {
-    // 优先运行期 `git`；分发二进制不在仓库目录或无 `git` 时回退到编译期 `YEBAN_GIT_HEAD`。
     fn run(args: &[&str]) -> Option<String> {
         let out = std::process::Command::new("git").args(args).output().ok()?;
         if !out.status.success() {
@@ -192,7 +170,6 @@ fn now_stamp() -> u64 {
 }
 
 /// `MANIFEST.txt` 由**同一份条目列表**生成 —— 即"实际写进 zip 的那份"，
-/// 所以 sha256 判据比对的是真实产物，而不是第二份单独拼的清单。
 fn manifest_txt(entries: &[BundleEntry]) -> Vec<u8> {
     let mut s = format!(
         "# yeban diagnostic bundle\nschema=1\ngenerated_unix={}\nentries={}\n",
@@ -220,9 +197,6 @@ fn sanitize_bundle_entry_name(name: &str) -> Result<&str, DiagError> {
 }
 
 /// 采集并打包。返回落盘路径、字节数与包内清单。
-///
-/// # Errors
-/// 输出目录不存在、条目名非法、写盘失败或打包失败时返回 [`DiagError`]。
 pub fn export_diagnostics(
     out_dir: &Path,
     inputs: BundleInputs<'_>,
@@ -231,7 +205,6 @@ pub fn export_diagnostics(
         return Err(DiagError::MissingOutDir(out_dir.to_path_buf()));
     }
 
-    // 1) 收集内容条目（先脱敏，再哈希 —— 哈希必须对应"实际写出的字节"）。
     let mut items: Vec<(String, Vec<u8>)> =
         vec![("env.txt".into(), env_txt()), ("git.txt".into(), git_txt())];
     if let Some(s) = inputs.state_json {
@@ -254,7 +227,6 @@ pub fn export_diagnostics(
     }
     let items: Vec<(String, Vec<u8>)> = items.into_iter().map(|(n, b)| (n, redact(&b))).collect();
 
-    // 2) 逐条哈希。
     let mut entries: Vec<BundleEntry> = items
         .iter()
         .map(|(name, bytes)| BundleEntry {
@@ -264,7 +236,6 @@ pub fn export_diagnostics(
         })
         .collect();
 
-    // 3) MANIFEST 由上面那份列表生成，然后它自己也成为一个条目。
     let manifest = manifest_txt(&entries);
     entries.push(BundleEntry {
         name: "MANIFEST.txt".into(),
@@ -272,12 +243,6 @@ pub fn export_diagnostics(
         sha256: sha256_hex(&manifest),
     });
 
-    // 4) 写 zip（依赖是根清单预留的 `zip 8.6`）。
-    // 压缩法必须显式钉死 `Stored`：容器读取器（`yeban_model::container`）按设计只
-    // 接受 stored（不引入 flate2）；而 `SimpleFileOptions::default()` 的压缩法是
-    // feature 门控的 —— 工作区内任一成员启用 `zip/deflate`（`yeban-app` 为解音源
-    // 包而开）就会经 feature unification 把全工作区的默认翻成 `Deflated`，包写出
-    // 后读不回（CI run 44218024936：`UnsupportedCompression { index: 0, method: 8 }`）。
     let mut buf = std::io::Cursor::new(Vec::new());
     {
         let mut zw = zip::ZipWriter::new(&mut buf);
@@ -297,7 +262,6 @@ pub fn export_diagnostics(
     }
     let zip_bytes = buf.into_inner();
 
-    // 5) 原子落盘：同目录临时文件写入 + fsync + rename，防半截诊断包。
     let digest = sha256_hex(&zip_bytes);
     let short = &digest[..7];
     let file_name = format!("yeban-diagnostics-{}-{short}.zip", now_stamp());
@@ -329,9 +293,6 @@ pub fn export_diagnostics(
 }
 
 /// 本版本**没有**把配置层暴露给采集器时使用的诚实标记。
-///
-/// D56 判据要求 `config.json` **在场**；写"不可用"是在场且诚实，省略或留空都不是。
-/// 两个入口（UI 动作与 MCP 工具）都调用本函数 —— 这就是"同一实现"的一部分，而不是各写一遍字符串。
 #[must_use]
 pub fn unavailable_config_json() -> String {
     unavailable_config_json_with_reason("config file not found or not readable on this host")
@@ -481,7 +442,6 @@ fn collect_recent_files_from_dir(
             .unwrap_or(std::time::UNIX_EPOCH);
         candidates.push((mtime, file_name.to_owned(), path));
     }
-    // 最新修改优先，同时间戳按文件名降序，确保确定性。
     candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     let mut out = Vec::new();
     for (_, name, path) in candidates.into_iter().take(MAX_COLLECTED_FILES) {
@@ -493,9 +453,6 @@ fn collect_recent_files_from_dir(
 }
 
 /// 从指定路径采集配置、近期日志与崩溃/异常退出标记（纯路径版，供单测/集成测试隔离调用）。
-///
-/// 任何一类来源确实不可用时写入显式 `unavailable` 记录，不静默留空；所有文本内容均经
-/// [`redact`] 脱敏。
 #[must_use]
 pub fn collect_bundle_from(
     settings_path: Option<&Path>,
@@ -504,7 +461,6 @@ pub fn collect_bundle_from(
     extra_logs: Vec<(String, Vec<u8>)>,
     extra_crashes: Vec<(String, Vec<u8>)>,
 ) -> CollectedDiagnostics {
-    // 1) 本机配置（脱敏后进 config.json；缺失/不可读则写明 unavailable）
     let config_json = match settings_path {
         Some(path) if path.is_file() => match read_tail_capped(path, MAX_COLLECTED_FILE_BYTES) {
             Ok(bytes) => match String::from_utf8(redact(&bytes)) {
@@ -520,7 +476,6 @@ pub fn collect_bundle_from(
         None => unavailable_config_json_with_reason("platform config directory is unavailable"),
     };
 
-    // 2) 近期日志（调用方传入 + 磁盘日志目录；若均为空则写明 unavailable.txt）
     let mut logs: Vec<(String, Vec<u8>)> = Vec::new();
     let mut seen_log_names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for (name, bytes) in extra_logs {
@@ -546,7 +501,6 @@ pub fn collect_bundle_from(
         ));
     }
 
-    // 3) 崩溃 / 异常退出标记（调用方传入 + crash_dir + 配置目录下 settings.json.corrupt-*）
     let mut crashes: Vec<(String, Vec<u8>)> = Vec::new();
     let mut seen_crash_names: std::collections::BTreeSet<String> =
         std::collections::BTreeSet::new();

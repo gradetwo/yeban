@@ -1,12 +1,4 @@
 //! T-FIX-2012350：音频导入的后台执行腿。
-//!
-//! UI 线程只做三件事：立即写「导入中」回执（含文件名）、把工程**克隆**交给工作线程、
-//! 起一个 50 ms 轮询的 Slint `Timer` 读进度。文件读取、WAV 解码、哈希与 `Op` 规划都在
-//! [`spawn_audio_import`] 的工作线程里跑；成功结果才回到 UI 线程提交。
-//!
-//! ⛔ 不建第二套解码器：工作线程仍调用 [`crate::import_audio::plan_audio_import_controlled`]，
-//! 后者与同步入口 [`crate::import_audio::plan_audio_import`] 共用同一段组合。
-//! ⛔ 工作线程拿不到 `UndoPort`（`Rc`/`RefCell` 不是 `Send`）；提交仍由 UI 线程做。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -84,13 +76,6 @@ impl std::fmt::Display for AudioImportSpawnError {
 impl std::error::Error for AudioImportSpawnError {}
 
 /// **立即返回**的后台导入入口。
-///
-/// 返回时工作线程已经创建，但读盘／解码尚未开始；`on_done` 在工作线程结束时调用一次。
-/// 线程创建失败同步返回 `Err`，⛔ 不静默改走 UI 线程同步解码。
-///
-/// # Errors
-///
-/// 仅工作线程创建失败；文件本身的错误走 [`AudioImportOutcome::Failed`]。
 pub fn spawn_audio_import(
     path: PathBuf,
     project: YebanProjectV1,
@@ -123,8 +108,6 @@ pub fn spawn_audio_import(
 }
 
 /// 进度的一条人话短句（纯函数；判据也读它）。
-///
-/// 只保留文件名、阶段和百分比；⛔ 不在这里拼路径（回执已有完整路径）。
 #[must_use]
 pub fn progress_label(name: &str, progress: &AudioImportProgress) -> String {
     match progress.stage() {

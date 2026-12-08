@@ -1,96 +1,4 @@
 //! Standard MIDI File (`.mid`) 的**导入映射**：把一段 SMF 里的音符与元数据映射成
-//! 模型的操作序列（`Op`），与 [`crate::export`] 对称。
-//!
-//! ## 需求规范 ID
-//!
-//! - `[ARCH-EXT-002]`：外部 DAW 与标准 MIDI 文件互操作规范，支持 SMF 0 / SMF 1 导入。
-//! - `[MODEL-AST-001]`：960 PPQ 整数时钟契约，SMF 时间分度换算到模型的 960 PPQ。
-//! - `[MODEL-AST-003]`：确定性状态与 BTreeMap 拓扑，事件排序与丢失统计的一致性。
-//! - `[MODEL-AST-005]`：MidiNote 核心实体与属性映射（音高、力度、时值、歌词 syllable）。
-//!
-//! ## 物理架构解耦与零依赖边
-//!
-//! 本模块位于 `yeban-midi` crate，只依赖 `yeban-model` 与 `midly`，零 GUI 依赖、
-//! 零音频/系统库依赖。纯映射函数 [`plan_midi_import`] 产出结构化的 [`MidiImportPlan`]，
-//! 不触碰撤销栈、不直接修改工程、不碰文件系统。
-//! `yeban-app` 与 `yeban-mcp` 可直接复用本模块的纯映射。
-//!
-//! ## 数据流（纯映射层）
-//!
-//! ```text
-//! bytes ──▶ yeban_midi::midi::parse_smf（既有解析器）
-//!       ──▶ ParsedNote ⇒ MidiNote（PPQ 换算到模型的 960；绝对 tick 口径与铅笔一致）
-//!       ──▶ Op::AddNote{track_id, clip_id, note} ＋ 导体元数据 Op
-//!       ──▶ MidiImportPlan { ops, losses, lyrics, .. }
-//! ```
-//!
-//! ## 口径（⭐ 本导入**只**消费什么、**不**消费什么）
-//!
-//! 1. **音符映射消费** [`ParsedMidi::notes`] / [`ParsedMidi::lyrics`] / [`ParsedMidi::ppq`]；
-//!    ⭐ `#342` 起**另有四类元数据有落点**：`parsed.tempos`（只取
-//!    `microseconds_per_quarter` / `numerator` / `denominator_pow2` 字段）·
-//!    `parsed.track_names` · `parsed.markers` · `parsed.end_tick`。其余读数仍只读
-//!    `format` / `tracks` / `aux_events`（⛔ 不参与映射）。
-//! 2. **tempo 与拍号的采纳门槛不同**（⭐ `#342` 门槛；⭐ `#349` 起落点扩到 map）：
-//!    tick 0 的生效值写标量 `project.bpm` / `project.time_signature`，tick > 0 的写
-//!    `project.tempo_map` / `project.time_signature_map`（`Op::SetTempoPoint` /
-//!    `Op::SetTimeSignaturePoint`）；同一 tick 后出现者胜出，首条在 tick > 0 时 tick 0
-//!    记 SMF 隐含的 120 BPM / 4/4。⛔ **拍号**只在 [`import_target_is_empty`]
-//!    （无段落 / 无 MIDI 音符 / 无音频片段 / 无自动化点；落点片段与摆放**不算内容**）
-//!    为真时采纳；工程已有内容时整类 `dropped`。⚠ **tempo 例外**：`adopt_tempo`
-//!    不检查空工程，非空工程也会写 `bpm` / `tempo_map` 并删除文件里没有的旧点
-//!    （判据 `a_non_empty_project_adopts_tempo_but_keeps_meter...` 钉住此行为）；
-//!    已有音符绝对 tick 不变，但听感时长随新速度改变。mpqn=0 与超出模型范围的值
-//!    仍整类报丢。
-//!    音符的**绝对 tick** 仍按 `ppq` 换算后**原样**落到工程上，⛔ 不做与速度有关的换算。
-//! 3. **不量化**：[`scale_ticks`] 是**纯比例**换算（`tick × MODEL_PPQ ÷ ppq`），
-//!    ⛔ 不吸附到工程网格；`ppq` 除不尽时按整数除法**截断**。
-//! 4. **默认按文件轨道拆分；单 MTrk 跨通道时按通道拆**：[`MidiImportOptions::split_tracks`]
-//!    缺省 `true`——多 MTrk 文件从第二条含音符的 MTrk 起各新建音轨、空 MIDI 片段、摆放与
-//!    到 master 的路由，仅首条 MTrk 使用目标片段；⚠ T-FIX-2005387 起，**只有 1 条 MTrk 且
-//!    音符跨多个通道**时改为按通道拆，轨名带 ` · Channel N`（1 基）。目标片段由
-//!    [`MidiImportOptions`] 决定（`None` 时取第一条非 master 音轨、该轨的第一个摆放）。
-//!    `split_tracks=false` 时全部音符仍进同一个目标片段，通道值逐音符保留。GUI / CLI 都用
-//!    缺省值且无关闭开关，只有 MCP 能显式传 `splitTracks=false`。
-//! 5. **歌词只做"唯一才归属"**（⭐ `#317`）：按**文件 tick** 看，恰 1 颗**起点**音符
-//!    ∧ 恰 1 条非空严格 UTF-8 歌词 ⇒ 写进那颗音符的 `syllable`；其余逐条计入
-//!    [`MidiLyricCounts::dropped`]。⛔ 按文件序猜和弦、⛔ 一颗词复制给多颗、
-//!    ⛔ 认"正在发声"的音符。空 `FF 05` 与非 UTF-8 分别计入 `empty` / `non_utf8`。
-//! 6. **支持的输入范围**：⛔ 本文件不复述"支持哪些格式" —— 那是
-//!    [`crate::midi::parse_smf`] 及其错误变体的事（⭐ 指路，⛔ 不手抄）。
-//! 7. **元数据有落点**（⭐ `#342` 起四类、⭐ 今天共十类 —— 权威清单见
-//!    [`STORABLE_KINDS`]，⛔ 不在此手抄；⛔ 全是"无歧义才落"）：
-//!    - `FF 06` marker → [`yeban_model::SectionV3`]：相邻 marker 之间一个 tick 区间，
-//!      最后一个到 [`ParsedMidi::end_tick`]。同一 tick 的后一条顶掉前一条（被顶掉的
-//!      逐条计入 `dropped`）；末尾与 `end_tick` 重合（**零长度**）落不下去、也计入
-//!      `dropped`；非 UTF-8 文本仍是**边界**（前一段在它那里结束），只丢名字。
-//!      ⚠ **段落是追加的**：工程里**已有**的段落一个字不动，本导入**不**清空、也
-//!      **不**检查它们 —— 不重叠只对**本次导入产生的那一组**成立（模型
-//!      `SectionV3::validate` 与 `YebanProjectV1::validate` 都不查重叠）。
-//!    - `FF 03` 轨名 → 目标音轨的 `TrackV3::name`：去重后**恰一个**非空、严格 UTF-8
-//!      名字才落（多个 `MTrk` 同名是同一个名字）；多个不同名字 / 空名 / 非 UTF-8
-//!      一律不落（⛔ 挑一个）。
-//!    - `FF 51` tempo → `project.bpm`（tick 0 的生效值）＋ `project.tempo_map`
-//!      （tick > 0 的生效值）：**同样只在目标工程没有内容时**采纳，否则一字不动并把
-//!      每个值与 tick 作为**整类损失**报出（见第 2 条）。
-//!    - `FF 58` 拍号 → `project.time_signature`（tick 0）＋
-//!      `project.time_signature_map`（tick > 0）：同一条内容门槛与同一套报损口径。
-//!    - `FF 02` 版权 → `project.author`（⭐ [ARCH-EXT-002]）：目标工程**无内容**且
-//!      `author` 为空、conductor 轨（第 0 轨，轨上无事件时看全部轨）上**恰一个**有效
-//!      文本才落；采纳的那条记入 attached（不进 dropped），其余情形逐条 dropped。
-//!    - `FF 03` 导体轨名（⛔ 默认名 "Yeban Conductor"）/ 回退 `FF 01` 文本 →
-//!      `project.title`（⭐ [ARCH-EXT-002]）：同样要求"工程无内容 ∧ title 为空 ∧
-//!      唯一有效文本"；它**不改**任何 aux 类别的 read/dropped 口径。
-//! 8. **其余 14 类只报读数、⛔ 不新增支持**（`#318`）：[`ParsedMidi::aux_events`] 把
-//!    24 类具名事件逐一计数，本文件逐类给出 `read` / `dropped`；无落点的类
-//!    `dropped == read`。报告字段：`format=` / `file-tracks=` /
-//!    `track-partitions-dropped=` / `channels=`（上下文，总是打印）＋ 每类
-//!    `<kind>-read=N <kind>-dropped=N`（仅 `read>0`）＋ 有损失时的
-//!    `<kind>-reason="<精确原因，含具体值>"` ＋ `note-channel-*` /
-//!    `note-off-velocity-*`（按音符计）。
-//!    ⚠ **"值一样"不等于"没丢"**：判据是"有没有被写进工程"。`dropped` 是**事件
-//!    条数**里没有落进工程的条数；同一 tick 被顶掉的事件只在**从未生效**时算落地
-//!    （见第 7 条的 marker 规则）。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -108,11 +16,6 @@ use yeban_model::{
 pub const MODEL_PPQ: u64 = 960;
 
 /// ⭐ `#342` / `#350`：今天**有落点**的十类 aux 事件（弯音自 ADR-0014 D2 起有落点；
-/// 控制器自 ADR-0015 D2 起 CC 7 / CC 10 有落点、**D4 起全部控制器有落点**；
-/// 版权自 [ARCH-EXT-002] 起可进
-/// `project.author`；乐器名 / 程序名自 ADR-0013 D3 起可作拆分新轨的名字）。
-///
-/// 其余 14 类由 [`MidiImportLosses::is_total_loss`] 钉住"仍全损"。
 pub const STORABLE_KINDS: [MidiAuxEventKind; 10] = [
     MidiAuxEventKind::Tempo,
     MidiAuxEventKind::TimeSignature,
@@ -147,11 +50,6 @@ pub const CC_CHANNEL_VOLUME: u8 = 7;
 pub const CC_PAN: u8 = 10;
 
 /// ⭐ ADR-0015 D2：CC 7（GM 音量）⇒ 分贝。
-///
-/// GM 标准的音量增益是 `(v / 127)²` ⇒ 分贝 = `20 × log10(v/127)²` = `40 × log10(v/127)`。
-/// `v = 0` 单独走 `-60.0`（`log10(0)` 是 `-inf`，落不进 `f32` 的有限值判据）；
-/// `v = 127` ⇒ `0.0` dB；`v = 100`（MIDI 默认音量）⇒ 约 `-4.15` dB。
-/// 结果钳在音量泳道的固有值域 `[-60.0, 12.0]` 内。
 #[must_use]
 pub fn cc7_to_decibels(value: u8) -> f32 {
     if value == 0 {
@@ -161,9 +59,6 @@ pub fn cc7_to_decibels(value: u8) -> f32 {
 }
 
 /// ⭐ ADR-0015 D2：CC 10（声相）⇒ 双极 `-1.0..=1.0`。
-///
-/// 中点是 64（极左 `0` / 居中 `64` / 极右 `127`）。左右**各用自身的段宽**做分母
-/// （左 64 格、右 63 格）⇒ 两端恰好落在 `-1.0` 与 `+1.0`，中点不偏。
 #[must_use]
 pub fn cc10_to_pan(value: u8) -> f32 {
     let v = f32::from(value);
@@ -175,10 +70,6 @@ pub fn cc10_to_pan(value: u8) -> f32 {
 }
 
 /// 拆轨分区：普通文件按 MTrk；单 MTrk 多通道文件按通道。
-///
-/// `channel: None` 表示按文件轨拆分（MTrk 粒度），`Some(ch)` 表示同一 MTrk 内
-/// 的通道粒度。两种分区不混用：只有「格式 0/单 MTrk ∧ 音符跨多个通道」才按通道，
-/// 其余输入逐字保持原按轨行为。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct ImportPartition {
     track: usize,
@@ -193,12 +84,6 @@ pub struct MidiImportOptions {
     /// 目标片段；`None` = 目标音轨的**第一个**摆放（`placement`）。
     pub clip_id: Option<EntityId>,
     /// 是否拆分（默认 true）。多 MTrk 文件按文件轨拆；单 MTrk 且音符跨多个
-    /// 通道的文件按通道拆（T-FIX-2005387），新轨名带 ` · Channel N`。含音符的
-    /// 后续分区自动创建新音轨/片段/摆放/路由；false 时所有音符塞入目标片段。
-    ///
-    /// ⭐ 自动连 master：每个新建音轨都会在路由图里连一条到 master 的边
-    /// （`ConnectRouting`，`TrackToBus`，单位增益），导入的音符无需手动接线即可出声；
-    /// 第 0 轨走缺省目标音轨（它假定已在路由图里），不另发接线。
     pub split_tracks: bool,
 }
 
@@ -213,13 +98,6 @@ impl Default for MidiImportOptions {
 }
 
 /// ⭐ `#317`：一次导入的歌词读数（**唯一**计算点在 [`plan_midi_import`]/[`attach_lyrics`])。
-///
-/// 分桶互不重叠，且恒有 **`read == attached + dropped`**：
-/// - `read`：非空、严格 UTF-8 解码成功的 `FF 05` 条数（可归属的候选）；
-/// - `attached`：唯一归属到一颗音符的条数（该 tick **恰 1 颗起点音符** ∧ 恰 1 条候选歌词）；
-/// - `dropped`：没有归属的候选条数（和弦 / 一 tick 多词 / 无音符）；
-/// - `non_utf8`：负载不是合法 UTF-8 的 `FF 05` 条数（⛔ lossy、⛔ 猜）；
-/// - `empty`：负载为空的 `FF 05` 条数（没有音节可写）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MidiLyricCounts {
     /// 可归属的候选条数（非空 + 严格 UTF-8）。
@@ -242,13 +120,6 @@ impl MidiLyricCounts {
     }
 
     /// ⭐ `#320`：可见行只列**非零的歌词丢失桶**（`dropped` / `non_utf8` / `empty`）。
-    ///
-    /// 全零 ⇒ 空串（可见行不凭空多出"歌词…0"）。`read` / `attached` 是正向上下文，
-    /// 留在 [`core::fmt::Display`] 的完整五字段里（CLI 行与 GUI `lyrics_detail`）。
-    ///
-    /// 只有 `dropped` 时用最清楚的一版（`歌词未归属 1`）；一旦 `non_utf8` / `empty`
-    /// 也非零，改用斜杠紧凑版（`歌词未归属1/非UTF8 1/空2`）—— 实测后者在不带
-    /// `通道/力度` 时 `spare=14`，带则溢出 264px（见 [`MidiImportLosses::loss_summary`]）。
     #[must_use]
     pub fn loss_fragment(self) -> String {
         if self.dropped == 0 && self.non_utf8 == 0 && self.empty == 0 {
@@ -273,8 +144,6 @@ impl MidiLyricCounts {
 
 impl core::fmt::Display for MidiLyricCounts {
     /// ⭐ `#320`：`lyrics= attached= dropped= non-utf8= empty=` 五字段的唯一格式化。
-    ///
-    /// 逐字与 `#317`／`#318` 起的 CLI 行相同（`imported-midi:` 行里的这一段）。
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             formatter,
@@ -285,15 +154,6 @@ impl core::fmt::Display for MidiLyricCounts {
 }
 
 /// ⭐ `#318`：一类丢失的**两列读数**。
-///
-/// `read` 是文件里读到的条数（判据另按字节独立数一遍做控制臂）；
-/// `dropped` 是导入路径**没有**落进工程的条数。
-///
-/// ⭐ `#342` 起有落点的**十类**（tempo / 拍号 / 轨名 / marker / 调号 / 弯音 / 控制器 /
-/// 版权 / 乐器名 / 程序名，见 [`STORABLE_KINDS`]）**可能** `dropped < read`；其余 14 类与音符通道 / 释放力度
-/// 仍是 `dropped == read`。
-///
-/// ⚠ **"值一样"不等于"没丢"**：判据是"**有没有被写进工程**"，⛔ 不是"数值一不一样"。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MidiLossCount {
     /// 文件里读到的条数。
@@ -310,9 +170,6 @@ impl MidiLossCount {
     }
 
     /// 读到多少就丢多少（某一类**完全没有**落点时的读数）。
-    ///
-    /// ⚠ 这是一条**会过期**的判据：某一类从"无落点"变成"有落点"时，它必须变成
-    /// `false`，相应断言要**改掉**；⛔ 不许把判据删掉 —— 它过期时应当自己说出来。
     #[must_use]
     pub const fn is_total_loss(self) -> bool {
         self.dropped == self.read
@@ -320,31 +177,6 @@ impl MidiLossCount {
 }
 
 /// ⭐ `#318`：一次导入的**其余丢失读数**（音符 / 歌词以外）。
-///
-/// ## 每一类今天**有没有**落点（`#342` 重新核对；⛔ 不是"值一样就算没丢"）
-///
-/// - `tempo`：tick 0 写 `bpm`，tick > 0 写 `tempo_map` 的 `Op::SetTempoPoint`
-///   （非空工程也采纳，见 `adopt_tempo`）；拍号：tick 0 写 `time_signature`，
-///   tick > 0 的空工程写 `SetTimeSignaturePoint`，非空工程整类 `dropped`，
-///   原因在 [`Self::aux_reasons`] 里逐值点名。
-/// - `FF 03` 轨名：落点是目标音轨的 `TrackV3::name`；去重后恰一个非空、严格
-///   UTF-8 名字才落。
-/// - `FF 06` marker：落点是 `YebanProjectV1::sections` 的 `SectionV3` 区间；
-///   零长度 / 非 UTF-8 的逐条 `dropped`。
-/// - `E0` 弯音：落点是**唯一发声音符**的 `MidiNote::pitch_bend_curve`
-///   （ADR-0014 D2，与歌词同一条"唯一才归属"原则）；0 颗或多颗发声的条 `dropped`。
-/// - `B0` 控制器：落点是自动化泳道（CC 7 → 音量、CC 10 → 声相，其余 → 各自的
-///   `MidiCc` 泳道；ADR-0015 D2/D4）⇒ 今天**一条不丢**。
-/// - `FF 59` 调号 / 触后 / Program Change / SysEx / Escape / 其余 meta：
-///   模型或导入映射没有落点 ⇒ **全丢**（原因见 [`Self::aux_reasons`]）。
-///   （调号单条 tick 0 可进 `project.key_signature`，见 [`adopt_key_signature`]。）
-/// - 轨分区：`split_tracks=true`（缺省）时按 MTrk 建新轨/片段/摆放，`track_partitions_dropped=0`；
-///   仅 `split_tracks=false` 时全部音符进目标片段，`track_partitions_dropped = N-1`。
-/// - 音符通道：[`MidiNote`] 的 channel 字段保存每颗音符的通道值（`#348` [MODEL-AST-005]）。
-/// - 释放力度：`NoteOff` 的 velocity 被解析器忽略 ⇒ 每颗被关闭音符都丢。
-///
-/// `format` / `file_tracks` / `distinct_channels` 是**上下文读数**（⛔ 损失），
-/// 但报告**总是**打印它们（值为 0 也不是"没有这个读数"）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MidiImportLosses {
     /// 文件格式（读数；`format 2` / SMPTE 在解析层已**响亮拒绝**）。
@@ -360,22 +192,13 @@ pub struct MidiImportLosses {
     /// 每颗被关闭音符的释放力度（read = 音符数）。
     pub note_off_velocity_values: MidiLossCount,
     /// 24 类 aux 事件，逐类 read/dropped。
-    ///
-    /// ⭐ `#342` / ADR-0014 / ADR-0015 / [ARCH-EXT-002] / ADR-0013：有落点的**十类**（tempo / 拍号 /
-    /// 轨名 / marker / 调号 / 弯音 / 控制器 / 版权 / 乐器名 / 程序名）**可能** `dropped < read`
-    /// （部分内容真的进了工程）；其余 14 类仍是全损。
     pub aux_events: BTreeMap<MidiAuxEventKind, MidiLossCount>,
     /// ⭐ `#342`：`dropped > 0` 的类别的**精确原因**（键 = 与报告字段同一个稳定键
-    /// [`MidiAuxEventKind::key`]，⛔ 不翻译；值是含**具体数值**的一句话）。
-    ///
-    /// 这是**结构化数据**（`String`），不是排版：MCP 可以把键与值原样放进响应；
-    /// GUI/CLI 只在 `loss_detail` 里打印它（**不进** 264px 的可见摘要行）。
     pub aux_reasons: BTreeMap<MidiAuxEventKind, String>,
 }
 
 impl MidiImportLosses {
     /// 自检：每条 `dropped <= read`；`track_partitions_dropped <= file_tracks - 1`；
-    /// 原因表只给 `dropped > 0` 的类别（⛔ 不许给"没丢"的类别编故事）。
     #[must_use]
     pub fn is_consistent(&self) -> bool {
         self.file_tracks >= 1
@@ -393,13 +216,6 @@ impl MidiImportLosses {
     }
 
     /// ⭐ `#342`：**仍然没有落点**的类别一律全损 ⇒ 这条判据为真。
-    ///
-    /// 十类有落点的事件（[`STORABLE_KINDS`]）以及已有落点的音符通道（当
-    /// [`channel_is_stored_on_note()`] 为真）**不参与**：它们可能部分或完全落地。
-    /// 释放力度今天仍是全损。
-    ///
-    /// ⚠ 这仍是一条**会过期**的判据：若某类从"有落点"退回"全损"、或反过来，
-    /// 它应该红 —— ⛔ 不是把它删掉。
     #[must_use]
     pub fn is_total_loss(&self) -> bool {
         (channel_is_stored_on_note() || self.note_channel_values.is_total_loss())
@@ -469,19 +285,6 @@ impl MidiImportLosses {
     }
 
     /// 24 类 aux 事件的逐类字段串（`<kind>-read=N <kind>-dropped=N …`）。
-    ///
-    /// ⭐ `#319`：这是**唯一**的逐类格式化处 —— `MidiImportReport::summary`（CLI）
-    /// 与 GUI 的 `loss_detail="…"` 字段**共用**它 ⇒ ⛔ 不是第二份格式化。
-    ///
-    /// 只有 `read > 0` 的类才打印（`#318` 起的 CLI 口径）；每类前带一个空格 ⇒
-    /// 空表返回空串，非空表可直接拼在上一字段之后。字段里的 `=` / 空格在 GUI 回执里
-    /// 整体落在**引号内**，不参与回执语法（同 `clipping_note` 先例）。
-    ///
-    /// ⭐ `#342`：`dropped > 0` 的类别追加 `<kind>-reason=<精确原因>`（含具体数值）。
-    /// 原因原样存在于 [`Self::aux_reasons`]（结构化数据）；打印前经 [`receipt_safe`]
-    /// 处理 —— 回执的 `loss_detail="…"` 是**引号定界**且解析器不认转义 ⇒
-    /// ⛔ 原因里不能再出现 `"`（连**包住原因的引号**也不行：那会提前闭合
-    /// `loss_detail`），换行/制表也换成空格。
     #[must_use]
     pub fn aux_fields(&self) -> String {
         let mut out = String::new();
@@ -504,10 +307,6 @@ impl MidiImportLosses {
     }
 
     /// 明细字段的完整值（GUI 回执的 `loss_detail="…"`）：4 项上下文 ＋ 按音符 4 项
-    /// ＋ [`Self::aux_fields`] 的 24 类逐类读数。
-    ///
-    /// ⭐ `#319`：CLI 的 `imported-midi:` 行尾部也**直接拼这一串**
-    /// （`MidiImportReport::summary`）⇒ 两个出口的明细来自**同一个格式化函数**。
     #[must_use]
     pub fn loss_detail(&self) -> String {
         format!(
@@ -527,19 +326,6 @@ impl MidiImportLosses {
     }
 
     /// 损失摘要的**可见短句**（GUI 专用行的文本；唯一写者是
-    /// `host::apply_module_receipt_with_alerts`）。
-    ///
-    /// 单位逐项命名：`类` = `dropped > 0` 的 aux 事件类数；`条` = 24 类的 `dropped` 之和；
-    /// `通道` / `力度` = 按音符计的 `dropped`；`歌词…` = [`MidiLyricCounts`] 的
-    /// **非零丢失桶**（`dropped` / `non_utf8` / `empty`；全零 ⇒ 这一截省略）。
-    /// 无 aux 丢失时省略"0 类 / 0 条"那一截，只留按音符与歌词的读数（仍然如实说）。
-    ///
-    /// ⭐ `#320` 版面（**实测**，⛔ 推算）：`#319` 原文右沿 1881 / 行右沿 1912
-    /// （余 31px）；原文＋歌词 ⇒ `spare=1`（1px，过不了 `#319` 自己的 **3px** 门）。
-    /// 压缩后可放：最紧 4px、推荐 7–11px、换前缀 17px。本行取
-    /// `⚠ 导入丢失：24 类/29 条；歌词未归属 1；通道/力度5/5`（`spare=7`）——
-    /// 保既有六项语义（导入丢失 / 类数 / 事件数 / 歌词未归属 / 通道 / 释放力度），
-    /// 只压缩空格与标签词，⛔ 不丢桶（丢通道/力度那一版已否）。`3px` 门是硬约束。
     #[must_use]
     pub fn loss_summary(&self, lyrics: MidiLyricCounts) -> String {
         let classes = self
@@ -552,7 +338,6 @@ impl MidiImportLosses {
         let channels = self.note_channel_values.dropped;
         let velocities = self.note_off_velocity_values.dropped;
         if lyric_loss.is_empty() {
-            // ⚠ 无歌词丢失 ⇒ **逐字保持 `#319` 的旧文本**（不凭空多出"歌词…0"）。
             if events == 0 {
                 format!("⚠ 导入丢失：通道值 {channels}、释放力度 {velocities}")
             } else {
@@ -561,9 +346,6 @@ impl MidiImportLosses {
                 )
             }
         } else if lyrics.non_utf8 > 0 || lyrics.empty > 0 {
-            // ⚠ 非 UTF-8 / 空桶也非零 ⇒ 歌词丢失优先占可见位：这一版已是 264px
-            // 内的上限（`spare=14`），再加 `通道/力度` 会溢出 ⇒ 后两项留在
-            // `loss_detail="…"`（⛔ 不是从数据通道里删除）。
             if events == 0 {
                 format!("⚠ 导入丢失：{lyric_loss}")
             } else {
@@ -599,10 +381,8 @@ pub struct MidiImportPlan {
     /// ⭐ T-FIX-354：目标摆放导入**前**的时长（tick）。
     pub target_duration_ticks: u64,
     /// ⭐ T-FIX-354：目标摆放容纳全部内容所需的**最小**时长（tick）
-    /// = max(目标片段现有内容末端，落进目标片段的导入音符末端)。
     pub required_duration_ticks: u64,
     /// ⭐ T-FIX-354：导入后**实际可听**的音符条数（`notes` 的子集；按导入后
-    /// 生效的摆放窗口 ＋ 循环展开计，与渲染/引擎同一口径）。
     pub audible_notes: usize,
     /// ⭐ T-FIX-354：导入后**一遍都排不出来**的音符条数（`notes - audible_notes`）。
     pub clipped_notes: usize,
@@ -659,14 +439,9 @@ pub fn scale_ticks(tick: u64, ppq: u16) -> u64 {
 }
 
 /// 一颗解析音符在模型时钟里的 `[start, end)`（⭐ 与下面 `Op::AddNote` 的构造
-/// **同一公式**，两处共用 ⇒ 换算改了不可能一处改一处忘）。
-///
-/// `end` 是 `start + duration`（时值至少 1 tick），不是文件 `end_tick` 的直接换算。
 #[must_use]
 fn model_note_span(note: &ParsedNote, ppq: u16) -> (u64, u64) {
     let start = scale_ticks(note.start_tick, ppq);
-    // M1-D11②：`start_tick + 1` 在 `u64::MAX` 处溢出（debug panic / release 回绕）——
-    // 饱和加，末端音符仍保证至少 1 tick。
     let end = scale_ticks(note.end_tick.max(note.start_tick.saturating_add(1)), ppq);
     (
         start,
@@ -675,20 +450,6 @@ fn model_note_span(note: &ParsedNote, ppq: u16) -> (u64, u64) {
 }
 
 /// ⭐ T-FIX-354：目标摆放的扩展需求（纯函数）。
-///
-/// 返回 `(目标摆放导入前时长, 所需最小时长, 扩展操作)`：
-/// - 所需最小时长 = max(目标片段现有内容末端，落进目标片段的导入音符末端)；
-/// - 所需 ≤ 现有时长 ⇒ 不发操作（⛔ 不发空操作）；
-/// - 所需 > 现有时长 ⇒ 一条 [`Op::SetClipPlacementDuration`]（复用既有变体：
-///   `old_*`/`new_*` 可逆载荷，与音符同一批次提交、一次撤销；⛔ 不另发明机制）。
-///   `insert_note` 只写片段内容、⛔ 不碰 `placement.duration_ticks`，而播放/渲染
-///   按摆放窗口裁剪音符（引擎快照把音符时值裁到 `[start_tick, start_tick +
-///   duration_ticks)`）⇒ 不撑长就等于静默裁掉，这条就是补上那块缺口的。
-/// - 目标摆放不在工程里时（`destination` 已保证它在，防御分支）⇒ 不扩展。
-///
-/// T-FIX-358（T-FIX-599 重贴）：`dest_*_end` 是"落进该摆放的音符末端"，不限 MIDI 导入 ——
-/// 钢琴卷帘拖动/缩放/nudge 后也用它算同一条扩展 op，故提升为 `pub` 共享原语，
-/// 让导入路径与卷帘编辑路径共用同一份"摆放该多长"的规则（⛔ 不另立第二套）。
 #[must_use]
 pub fn placement_extension(
     project: &YebanProjectV1,
@@ -727,12 +488,6 @@ pub fn placement_extension(
 }
 
 /// 循环窗右端随导入内容一起延长。
-///
-/// `LoopConfig::end_tick` 是**摆放相对**区间的右端（开区间）：`0..2880` 的循环
-/// 对 `start == 2880` 的音符一遍都不展开。`placement_extension` 只改
-/// `duration_ticks`，⛔ 不碰 `loop_config`，所以旧路径会把"音符在片段里、但循环
-/// 窗已经结束"的情况报成成功。这里只在**循环已启用**且右端短于内容末端时发一条
-/// `SetClipPlacementLoop`；⛔ 不改 `start_tick`、⛔ 不关循环、⛔ 不碰未启用的配置。
 fn loop_window_extension(
     project: &YebanProjectV1,
     dest_track_id: EntityId,
@@ -766,10 +521,6 @@ fn extended_loop_config(old: LoopConfig, required_duration_ticks: u64) -> Option
 }
 
 /// 回执里**安全**的一串。
-///
-/// GUI 的 `loss_detail="…"` 是**引号定界**，而回执解析器（`host::module_receipt`）
-/// 不认转义 ⇒ 原因里的 `"` 与换行若原样进串会把回执截断。数据本身仍原样留在
-/// [`MidiImportLosses::aux_reasons`]；这里只改**打印**形态。
 fn receipt_safe(text: &str) -> String {
     text.chars()
         .map(|ch| match ch {
@@ -813,20 +564,6 @@ impl ScalarAdoption {
 }
 
 /// 导入目标是否**没有内容**（`#342` 修订：决定 bpm / 拍号能不能被采纳）。
-///
-/// ## 精确口径
-///
-/// "没有内容" = **没有任何会因 bpm/拍号改变而被重新计时或重新划小节的东西**：
-///
-/// 1. `project.sections` 为空（段落是 tick 区间）；
-/// 2. `clip_pool` 里**没有**带音符的 MIDI 片段；
-/// 3. `clip_pool` 里**没有**音频片段（`ClipContent::Audio`）；
-/// 4. 任何音轨的自动化泳道**没有点**（自动化点是 tick 坐标）。
-///
-/// ⚠ **落点片段 / 摆放不算内容**：`destination()` 要求导入有一个落点（CLI 与 GUI
-/// 都走 `MidiImportOptions::default()`），空 MIDI 片段 + 摆放只是"槽位"。
-/// ⇒ 字面上的"任何音轨上都没有摆放"在本导入路径里**不可达**；把零摆放当条件会
-/// 让"采纳"分支永远进不去。
 #[must_use]
 pub fn import_target_is_empty(project: &YebanProjectV1) -> bool {
     project.sections.is_empty()
@@ -846,7 +583,6 @@ pub fn import_target_is_empty(project: &YebanProjectV1) -> bool {
 }
 
 /// 测试夹具与基线：一个**没有内容**的工程（演示工程去掉段落 / 音符 / 音频片段 /
-/// 自动化点，保留音轨、空 MIDI 片段与落点 ⇒ 导入有落点且 bpm/拍号可被采纳）。
 #[must_use]
 pub fn content_free_project() -> YebanProjectV1 {
     let mut project = yeban_model::samples::demo_project();
@@ -877,8 +613,6 @@ pub fn content_free_project() -> YebanProjectV1 {
 }
 
 /// 音符实体是否存储 MIDI 通道号。
-///
-/// 契约说明：`#348` [MODEL-AST-005] [ARCH-EXT-002] 为 `MidiNote` 增加了 `channel: Option<u8>` 字段，导入时保留音符通道。
 #[inline]
 const fn channel_is_stored_on_note() -> bool {
     true
@@ -901,13 +635,6 @@ fn tempo_adoption_op(
 }
 
 /// `FF 51` tempo → `project.bpm` 与 `project.tempo_map`。
-///
-/// tick 0 的生效值写进 `project.bpm`（若与现值不同），tick > 0 的生效值写进 `project.tempo_map`。
-/// 同一 tick 的多条按文件顺序后出现者胜出（MIDI 的生效语义）⇒ 生效 map 用 `BTreeMap`。
-///
-/// ⚠ 实际行为（与 `#342` 初稿不同）：本函数**不检查** [`import_target_is_empty`] ——
-/// 非空工程也写 `bpm` / `tempo_map` 并删除文件没有的旧点。只有 `adopt_time_signature`
-/// 守空工程门槛。判据 `a_non_empty_project_adopts_tempo_but_keeps_meter...` 钉住本行为。
 pub fn adopt_tempo(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -1016,8 +743,6 @@ pub fn adopt_tempo(
                 });
             }
         } else {
-            // ⭐ T-FIX-1010：old_bpm 必须取自工程现有映射（⛔ 不写 None）——
-            // ops.rs 的前置校验要求它与文档现值逐位一致，否则整批导入事务失败。
             ops.push(Op::SetTempoPoint {
                 tick: *tick,
                 old_bpm: project.tempo_map.get(tick).copied(),
@@ -1025,8 +750,6 @@ pub fn adopt_tempo(
             });
         }
     }
-    // ⭐ T-FIX-1010：文件里没有、工程里残留的旧映射点要显式删除（同一事务），
-    // 否则新旧点混排会把导入内容重新计时。
     for (&tick, &old_bpm) in &project.tempo_map {
         if tick > 0 && !effective.contains_key(&tick) {
             ops.push(Op::SetTempoPoint {
@@ -1065,12 +788,6 @@ fn time_signature_adoption_op(
 }
 
 /// `FF 58` 拍号 → `project.time_signature` 与 `project.time_signature_map`。
-///
-/// tick 0 的生效值写进 `project.time_signature`（若与现值不同），tick > 0 的生效值写进 `project.time_signature_map`。
-/// 同一 tick 的多条按文件顺序后出现者胜出（MIDI 的生效语义）⇒ 生效 map 用 `BTreeMap`。
-///
-/// ⚠ `#342` 修订：只有目标工程没有内容（[`import_target_is_empty`]）时才写工程；
-/// 否则 `time_signature` / `time_signature_map` 一字不动，并把所有值作为**响亮的损失**报出。
 pub fn adopt_time_signature(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -1206,7 +923,6 @@ pub fn adopt_time_signature(
                 });
             }
         } else {
-            // ⭐ T-FIX-1010：old_time_signature 取自工程现有映射（⛔ 不写 None）。
             ops.push(Op::SetTimeSignaturePoint {
                 tick: *tick,
                 old_time_signature: project.time_signature_map.get(tick).copied(),
@@ -1214,7 +930,6 @@ pub fn adopt_time_signature(
             });
         }
     }
-    // ⭐ T-FIX-1010：清理工程里残留、文件里没有的旧拍号映射点。
     for (&tick, &old) in &project.time_signature_map {
         if tick > 0 && !effective.contains_key(&tick) {
             ops.push(Op::SetTimeSignaturePoint {
@@ -1244,21 +959,12 @@ fn key_signature_adoption_op(
 }
 
 /// `FF 59` 调号 → `project.key_signature`（**单标量**）。
-///
-/// 只有"唯一条生效调号且在 tick 0"能落。
-/// 门槛：与 tempo / 拍号同一条内容门槛（[`import_target_is_empty`]）——
-/// 目标工程没有内容（无段落 / 无音符 / 无音频片段 / 无自动化点）时才采纳；
-/// 否则不修改工程，作为丢失原因报出。
 pub fn adopt_key_signature(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
     target_empty: bool,
 ) -> ScalarAdoption {
     let read = parsed.aux_events.count(MidiAuxEventKind::KeySignature);
-    // M1-D11①（之二）：去重按（**模型 tick**，值）三元组 —— PPQ ≠ 960 时两个文件
-    // tick 可能落在同一个模型 tick（如 PPQ 1920 的 tick 0/1 都落 0）：同值合并采纳，
-    // 不同值仍算两条（不得静默取后者）；旧写法用未缩放 tick 做键，误判成"两条
-    // 不同位置"而不采纳。
     let mut effective: BTreeSet<(u64, i8, bool)> = BTreeSet::new();
     for record in &parsed.key_signatures {
         effective.insert((
@@ -1342,12 +1048,6 @@ fn track_name_adoption_op(
 }
 
 /// `FF 03` 轨名 → `TrackV3::name`（导入的**唯一**落点音轨）。
-///
-/// **采纳规则**：只看来源轨（首轨，即 `track_names` 里最小编号的轨）的 `FF 03`
-///（同 [`adopt_track_name_for_track`]）：来源轨上**恰一个**非空、严格 UTF-8
-/// 名字时采用它（来源轨上多条同名事件 = 同一个名字，不算冲突）；其它轨的
-/// 名字不参与采纳。来源轨上多个不同名字 / 只有空名 / 只有非 UTF-8 一律**不挑**。
-/// **不做截断**：模型的 `name` 是 `String`，没有长度上限 ⇒ 字节原样保留。
 pub fn adopt_track_name(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -1363,11 +1063,6 @@ pub fn adopt_track_name(
 }
 
 /// ⭐ T-FIX-2005325：只采纳**首轨**（`source_track`）的 `FF 03`。
-///
-/// 导入把全部音符落进同一条模型音轨 ⇒ 文件里第 2、3 轨的轨名不是这条音轨的
-/// 名字；旧实现要求"整份文件恰一个不同名字"，多轨文件里首个音轨的名字因此被
-/// 丢弃。这里只看首轨：首轨有且仅有一个非空严格 UTF-8 名字 ⇒ 采纳；其它轨的
-/// 名字按事件条数计入 `dropped`，原因里点名它们（⛔ 不静默）。
 pub fn adopt_track_name_for_track(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -1504,14 +1199,9 @@ pub fn adopt_track_name_for_track(
 }
 
 /// ⭐ [ARCH-EXT-002]：导出器给 conductor 轨的**默认名**（`MidiExport::title` 未给时
-/// 由编码器写入）。它是"这条轨是 conductor"的结构性记号，⛔ 不是作者起过的标题 ⇒
-/// 导入采纳 `project.title` 时把它排除在外。
 pub const DEFAULT_CONDUCTOR_NAME: &str = "Yeban Conductor";
 
 /// 第 0 轨（conductor）上"去重后恰一个非空、严格 UTF-8、且不等于 `reject`"的文本；
-/// 轨 0 上没有事件时回退到**全部轨**（conductor 轨元数据机制的回退口径，
-/// 由本函数实现、供 `adopt_title` / `adopt_copyright` 共用；ADR-0013 未规定此回退）。
-/// 多个互不相同的候选 ⇒ 歧义，`None`（⛔ 不挑第一条）。
 fn unique_conductor_text(events: &[ParsedTrackName], reject: Option<&str>) -> Option<String> {
     let on_conductor: Vec<&ParsedTrackName> =
         events.iter().filter(|event| event.track == 0).collect();
@@ -1534,16 +1224,6 @@ fn unique_conductor_text(events: &[ParsedTrackName], reject: Option<&str>) -> Op
 }
 
 /// `FF 03` / `FF 01` → `project.title`（⭐ [ARCH-EXT-002]，**单标量**）。
-///
-/// 采纳门槛（三条全满足，缺一不写）：
-/// 1. 导入目标是**空工程**（[`import_target_is_empty`]，与 tempo / 拍号同一条门槛）；
-/// 2. 工程当前的 `title` 为空 —— ⛔ 不覆盖作者已写好的标题；
-/// 3. conductor 轨（第 0 轨）上有**恰一个**有效名字：非空、严格 UTF-8、且 ⛔ 不是
-///    导出默认名 [`DEFAULT_CONDUCTOR_NAME`]；conductor 轨无有效轨名时回退到
-///    `FF 01` Text（同一条"唯一才采纳"规则）。
-///
-/// ⚠ 本采纳**不改任何 aux 计数**：轨名 / 文本的 read/dropped 口径照旧由各自的
-/// 类别上报（标题落进 `project.title` 是**新增**落点，不是从它们的丢失里扣）。
 pub fn adopt_title(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -1568,16 +1248,6 @@ pub fn adopt_title(
 }
 
 /// `FF 02` → `project.author`（⭐ [ARCH-EXT-002]：版权声明携带**署名**）。
-///
-/// 采纳门槛（与 [`adopt_title`] 同族）：
-/// 1. 导入目标是**空工程**；
-/// 2. 工程当前的 `author` 为空；
-/// 3. conductor 轨（第 0 轨，轨上没有时回退全部轨）上有**恰一个**有效版权文本
-///    （非空、严格 UTF-8）。
-///
-/// 采纳时该条记入 attached（`dropped = read - 1`）；未采纳时整类 `dropped == read`，
-/// 原因**点名**是哪条门槛拦下的（⛔ 不再沿用"author 不是版权载体"的旧口径 ——
-/// 本切片经人类裁决把它改成载体）。
 pub fn adopt_copyright(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -1645,20 +1315,6 @@ struct PlannedSection {
 }
 
 /// `FF 06` marker → `SectionV3` 区间（**纯函数**）。
-///
-/// ## 区间规则（⛔ 不重叠是**构造保证**，不是事后检查）
-///
-/// 1. marker 按 tick **稳定**排序（同 tick 保持文件顺序）；
-/// 2. 同一 tick 的多条只留**最后一条**（MIDI 的生效语义），更早的逐条计入 dropped；
-/// 3. 相邻两个边界之间是一个段落；最后一个边界到 [`ParsedMidi::end_tick`]；
-/// 4. `end <= start`（零长度：末尾 marker 与文件结束重合，或低 PPQ 缩放后塌陷）
-///    ⇒ 该段落**落不下去**，逐条计入 dropped 并写明 tick；
-/// 5. 非 UTF-8 的 marker **仍是边界**（前一段在它的 tick 结束），只丢名字；
-/// 6. 因此产出的区间**两两不重叠**、且按 tick 升序 —— `SectionV3::validate`
-///    只拒绝 `end <= start`，**不查重叠**，重叠只能靠这里的构造保证。
-///
-/// ⚠ marker 的 tick **不可能 < 0**（SMF 的 delta 是无符号数），也**不可能 >
-/// `end_tick`**（`end_tick` 是全部事件 tick 的最大值）⇒ 边界检查就是第 4 条。
 fn plan_sections(
     markers: &[ParsedMarker],
     end_tick: u64,
@@ -1669,7 +1325,6 @@ fn plan_sections(
     }
     let mut sorted: Vec<&ParsedMarker> = markers.iter().collect();
     sorted.sort_by_key(|marker| marker.tick);
-    // (tick, 该 tick 的全部 marker（文件顺序）)；组内最后一条是生效的边界。
     let mut groups: Vec<(u64, Vec<&ParsedMarker>)> = Vec::new();
     for marker in &sorted {
         match groups.last_mut() {
@@ -1741,33 +1396,6 @@ fn plan_sections(
 }
 
 /// ⭐ ADR-0015 D2/D4：CC ⇒ 音轨自动化泳道（`Op::SetAutomationLane`）。
-///
-/// ## 归属与换算
-///
-/// - **音轨归属**与音符走**同一条** `track_destinations` 规则（拆分开启时按 `MTrk`；
-///   单 MTrk 多通道时按 `(MTrk, 通道)`，否则统一进目标轨）⇒ CC 与它所在那条轨的
-///   音符落在同一个 `track_id` 上；
-/// - **数值换算**：CC 7 / CC 10 走 D2 的声学换算（见 [`cc7_to_decibels`] /
-///   [`cc10_to_pan`]）；**其余控制器（D4）不换算**，原始 7 位值 `0..=127` 原样进
-///   `AutomationTarget::MidiCc` 泳道 —— 渲染侧的 `CcProbe` 与 SFZ 的 `*_onccN` /
-///   `loccN`/`hiccN` 本来就以原始值为域，归一化只会引入舍入；tick 走 [`scale_ticks`]
-///   （与音符同一个纯比例换算，⛔ 不量化）；
-/// - **同一 tick 后到者覆盖**：`BTreeMap<tick, value>` 天然给出"文件序最后一条生效"，
-///   点位此之后按 tick 递增，⛔ 一条泳道里同一 tick 不留两个点。
-///
-/// ## 工程里已有同目标泳道时
-///
-/// 导入**不清空**作者已有的曲线：把新点插进原泳道，只在 tick **重合**处覆盖那一个点
-/// （被覆盖的旧点随 `old_lane` 一起进操作，撤销可原样恢复）。
-///
-/// ## 为什么一条泳道一个 `SetAutomationLane`
-///
-/// `Op::SetAutomationPoint` 每次只落一个点，且它建出来的是**隐式形状**的泳道；一条
-/// 映射出的曲线要的是"一次写入、一次可撤销"的整体 ⇒ 用 `SetAutomationLane`（ADR-0015 D2）。
-///
-/// 返回 `(ops, attached)`：`attached` = **被映射的事件条数**（全部控制器，覆盖也算），
-/// 供损失分桶用 `read - attached` 报未映射的控制器（⚠ 不是"点的条数"：同 tick 覆盖会
-/// 让点数少于事件数，而守恒判据数的是**事件**）。
 fn plan_cc_lanes(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -1775,11 +1403,7 @@ fn plan_cc_lanes(
     dest_track_id: EntityId,
     split_by_channel: bool,
 ) -> (Vec<Op>, usize) {
-    // ① 折成 (目标 → tick → 值)：`BTreeMap` 的键序给出确定顺序，后到者覆盖同 tick。
     let mut curves: BTreeMap<AutomationTarget, BTreeMap<u64, f32>> = BTreeMap::new();
-    // T-FIX-924：内部 `AutomationLane` 没有通道字段；同一目标（同轨同控制器）
-    // 出现多个通道时，明确定义“首通道胜出”，其余通道的事件不落泳道，交给
-    // `read - attached` 的损失分桶披露。⛔ 不再静默合并、⛔ 不再报 0 丢失。
     let mut lane_channels: BTreeMap<AutomationTarget, u8> = BTreeMap::new();
     let mut attached = 0usize;
     for cc in &parsed.control_changes {
@@ -1805,9 +1429,6 @@ fn plan_cc_lanes(
                 AutomationTarget::TrackPan { track_id },
                 cc10_to_pan(cc.value),
             ),
-            // ⭐ ADR-0015 D4：其余控制器原样进各自的 `MidiCc` 泳道（原始 7 位值，
-            // ⛔ 不换算、不归一化）。CC 1 调制、CC 11 表情、CC 64 踏板都在这里 ——
-            // 控制器号即泳道身份，一号一条泳道。
             controller => (
                 AutomationTarget::MidiCc {
                     track_id,
@@ -1831,7 +1452,6 @@ fn plan_cc_lanes(
         attached += 1;
     }
 
-    // ② 每条泳道一个 op。
     let mut ops = Vec::with_capacity(curves.len());
     for (target, points) in curves {
         let existing = project
@@ -1845,7 +1465,6 @@ fn plan_cc_lanes(
             write_mode: AutomationWriteMode::Off,
             domain: None,
         });
-        // 同 tick 的旧点被本次导入的那一个顶掉（其余点一个字不动）。
         lane.points
             .retain(|_, point| !points.contains_key(&point.tick));
         for (tick, value) in points {
@@ -1870,13 +1489,8 @@ fn plan_cc_lanes(
 }
 
 /// 无落点的类别**为什么**落不下去（稳定的一句话；MCP 可逐字引用）。
-///
-/// ⚠ 这与 [`MidiAuxEventKind`] 的变体文档是**同一个事实的两处表达**：变体文档给
-/// 人读，这里给报告/MCP 读。改一边必须改另一边（`aux_reasons` 的值来自这里）。
 fn static_loss_reason(kind: MidiAuxEventKind) -> &'static str {
     match kind {
-        // 十类有落点：它们的动态原因由 helper 给；这里的文本只是兜底。
-        // （弯音的兜底即 D2 的真实原因：非唯一发声的条数落不下去。）
         MidiAuxEventKind::Tempo => "tempo not adopted into project",
         MidiAuxEventKind::TimeSignature => "time signature not adopted into project",
         MidiAuxEventKind::TrackName => "track names cannot all land in one TrackV3::name",
@@ -1884,10 +1498,6 @@ fn static_loss_reason(kind: MidiAuxEventKind) -> &'static str {
         MidiAuxEventKind::KeySignature => {
             "key-signature map has no home: project.key_signature is a single scalar"
         }
-        // ⭐ ADR-0015 D4：全部控制器有落点（CC 7 / CC 10 走音量/声相泳道，其余走
-        // `MidiCc` 泳道）；这里的文本只是"仍有事件落不下去"时的兜底 —— 今天
-        // `plan_cc_lanes` 不再产生这类丢失（`dropped` 恒为 0），兜底只防未来
-        // 某个控制器号再度失去目标。
         MidiAuxEventKind::ControlChange => {
             "a control change has no automation target to map onto (ADR-0015 D4: every \
              controller lands in a lane — CC 7 / CC 10 in volume/pan lanes, the rest in \
@@ -1910,8 +1520,6 @@ fn static_loss_reason(kind: MidiAuxEventKind) -> &'static str {
         // 恒由 adopt_copyright 点名（未采纳 / 部分采纳都给出）⇒ 这条兜底文本不可达，
         // 措辞与其余有落点类同族。
         MidiAuxEventKind::Copyright => "copyright not adopted into project.author",
-        // ⭐ ADR-0013 D3：乐器名 / 程序名只能在拆分多轨时落成新建音轨的 `TrackV3::name`
-        // （`FF 03` → `FF 04` → `FF 08` 回退链）；未被采纳的条目逐条报丢。
         MidiAuxEventKind::InstrumentName => {
             "instrument name not adopted as a split track's name (ADR-0013 D3: only a new \
              track's unique valid FF 04 name lands in TrackV3::name)"
@@ -1964,16 +1572,6 @@ fn attach_lyrics(parsed: &ParsedMidi) -> (BTreeMap<u64, &str>, MidiLyricCounts) 
 }
 
 /// ⭐ ADR-0014 D2：弯音归属计算 —— 与歌词（`#317`）同一条**唯一才归属**原则。
-///
-/// 对每条 `ParsedPitchBend`，在**同轨同通道**上找发声区间
-/// （`start_tick <= tick < end_tick`）覆盖它的音符：
-///
-/// - **恰一颗**（单音旋律线）⇒ 归属该音符，局部坐标
-///   `rel_tick = scale_ticks(bend.tick) - scale_ticks(note.start_tick)`（ADR-0012
-///   的音符局部 tick）；同 tick 后来者覆盖，序列保持 tick 严格升序；
-/// - 0 颗（空档）或 >1 颗（复音共用通道）⇒ 不归属（记入丢失，⛔ 不猜）。
-///
-/// 返回与 `parsed.notes` **下标对齐**的逐音符弯音序列，以及归属成功的事件条数。
 fn attach_pitch_bends(parsed: &ParsedMidi) -> (Vec<Vec<(u64, i16)>>, usize) {
     let mut curves: Vec<Vec<(u64, i16)>> = vec![Vec::new(); parsed.notes.len()];
     let mut attached = 0usize;
@@ -2030,7 +1628,6 @@ fn count_losses(
         (MidiAuxEventKind::Tempo, tempo),
         (MidiAuxEventKind::TimeSignature, time_signature),
         (MidiAuxEventKind::KeySignature, key_signature),
-        // ⭐ [ARCH-EXT-002]：采纳进 `project.author` 的那条记入 attached（不进 dropped）。
         (MidiAuxEventKind::Copyright, copyright),
     ];
     for kind in MidiAuxEventKind::ALL {
@@ -2038,27 +1635,14 @@ fn count_losses(
         let (dropped, reason) = if kind == MidiAuxEventKind::Marker {
             (marker_dropped, marker_reason.clone())
         } else if kind == MidiAuxEventKind::PitchBend {
-            // ⭐ ADR-0014 D2：唯一发声归属的弯音进了音符，其余报丢（read == attached + dropped）。
             (read.saturating_sub(pitch_bends_attached), None)
         } else if kind == MidiAuxEventKind::ControlChange {
-            // ⭐ ADR-0015 D4：全部控制器进了自动化泳道（CC 7 / CC 10 进音量/声相，
-            // 其余进 `MidiCc`）⇒ `dropped` 恒为 0（read == attached + dropped）。
             (read.saturating_sub(cc_attached), None)
         } else if kind == MidiAuxEventKind::InstrumentName {
-            // ⭐ ADR-0013 D3：被拆出新轨采纳为 `TrackV3::name` 的乐器名记入 attached，
-            // 其余（首轨 / 被更高优先级覆盖 / 歧义 / 非 UTF-8）逐条报丢。
             (read.saturating_sub(instrument_names_attached), None)
         } else if kind == MidiAuxEventKind::ProgramName {
-            // ⭐ ADR-0013 D3：同乐器名，只有被拆出新轨采纳的条目记入 attached。
             (read.saturating_sub(program_names_attached), None)
         } else if kind == MidiAuxEventKind::TrackName {
-            // ⭐ ADR-0013 D3：被拆出新轨采纳为 `TrackV3::name` 的轨名记入 attached。
-            // ⚠ 不得与指挥采纳重复记账：指挥采纳（唯一名字时）已把**全部同名事件**
-            // 记为落地（`dropped = read - landed`，不分轨）；分轨对同一名字的采纳
-            // 是同一批事件。只有指挥采纳互斥全丢时（`dropped == read`），分轨采纳
-            // 才额外记 attached（M1-D11①；非拆分模式 attached = 0，读数不变）。
-            // 首轨名可能已经由 target 采纳（dropped < read），分轨仍可能把其余
-            // 轨名各自落进新轨；两者是**不同的**事件集合，所以 attached 总是要减。
             (
                 track_name.dropped.saturating_sub(track_names_attached),
                 track_name.reason.clone(),
@@ -2092,7 +1676,6 @@ fn count_losses(
         file_tracks: parsed.tracks,
         track_partitions_dropped,
         distinct_channels,
-        // `MidiNote::channel` 已逐音符保存通道值 ⇒ 通道不丢，dropped = 0。
         note_channel_values: MidiLossCount {
             read: notes,
             dropped: if channel_is_stored_on_note() {
@@ -2101,7 +1684,6 @@ fn count_losses(
                 notes
             },
         },
-        // 每颗音符都有一条关闭事件，它的释放力度被解析器忽略 ⇒ 全丢。
         note_off_velocity_values: MidiLossCount {
             read: notes,
             dropped: notes,
@@ -2112,14 +1694,6 @@ fn count_losses(
 }
 
 /// ADR-0013 D1/D2：多轨拆分新建音轨的命名回退链。
-///
-/// 优先级：`FF 03` 轨名 → `FF 04` 乐器名 → `FF 08` 程序名 → 机器名
-/// `Track {n}`。每一类内：该 `MTrk` 上**去重后恰一个**非空、严格 UTF-8 的名字
-/// 才算有效；出现多个互不相同的同类名字 ⇒ 判为歧义，⛔ 不随意挑选，
-/// 回退到下一个优先级（D2）。
-///
-/// 返回 `(名字, 采纳来源)`：来源为 `Some(kind)` 时，该 `MTrk` 上文本等于该名字的
-/// 事件即"已落地"（ADR-0013 D3 的 attached 记账）；机器兜底名 ⇒ `None`。
 fn split_track_name(parsed: &ParsedMidi, track_index: usize) -> (String, Option<MidiAuxEventKind>) {
     for (kind, events) in [
         (MidiAuxEventKind::TrackName, &parsed.track_names),
@@ -2153,8 +1727,6 @@ fn channel_labeled_name(base: &str, channel: u8) -> String {
 }
 
 /// ADR-0013 D3：某个 `MTrk` 上文本等于已采纳名字的事件条数（这些条目已落地）。
-///
-/// 去重后只有一个候选值时，该轨所有有效条目的文本都等于它 ⇒ 全部算 attached。
 fn adopted_name_events(events: &[ParsedTrackName], track_index: usize, name: &str) -> usize {
     events
         .iter()
@@ -2163,23 +1735,11 @@ fn adopted_name_events(events: &[ParsedTrackName], track_index: usize, name: &st
 }
 
 /// **纯映射**：`ParsedMidi` ⇒ 一批 `Op`（⛔ 不改工程、⛔ 不提交、⛔ 不碰文件系统）。
-///
-/// 产物是**结构化**的：`ops`（音符 + `SetTempo` / `SetTimeSignature` /
-/// `SetTrackName` / `SetSection`）与 [`MidiImportLosses`]（含逐类
-/// [`MidiImportLosses::aux_reasons`]）。⛔ 不打印、⛔ 不读路径 ——
-/// `yeban_import_midi` 工具可以直接序列化它。
-///
-/// # Errors
-///
-/// [`MidiImportError::Empty`]（文件里没有音符）、[`MidiImportError::NoDestination`]（没有目标）。
 pub fn plan_midi_import(
     project: &YebanProjectV1,
     parsed: &ParsedMidi,
     options: &MidiImportOptions,
 ) -> Result<MidiImportPlan, MidiImportError> {
-    // ⭐ T-FIX-2003160：纯 CC 文件（只有 CC 事件、无音符）此前被这里直接 `Empty` 拒绝
-    //   ⇒ 控制轨/踏板轨的 CC 完全进不了工程。修法：只有"既无音符、又无 CC"才拒绝；
-    //   纯 CC 文件的 CC 由下方 `plan_cc_lanes` 落进目标轨的自动化泳道（⛔ 不静默丢）。
     if parsed.notes.is_empty() && parsed.control_changes.is_empty() {
         return Err(MidiImportError::Empty(
             "解析出的音符与 CC 事件数均为 0".to_owned(),
@@ -2188,12 +1748,8 @@ pub fn plan_midi_import(
     let (dest_track_id, dest_clip_id) = destination(project, options)?;
 
     let (attachable, lyrics) = attach_lyrics(parsed);
-    // ⭐ ADR-0014 D2：弯音的逐音符归属（唯一发声才归属）。
     let (bend_curves, bends_attached) = attach_pitch_bends(parsed);
 
-    // ⭐ T-FIX-2005387：单 MTrk 多通道文件按通道拆轨。只有「文件只有 1 条轨 ∧
-    //   音符跨多个通道」才切到通道粒度；多轨文件仍按 MTrk，单通道文件仍不拆，
-    //   旧行为逐字不变。`split_tracks=false` 是显式不拆，通道粒度也不启用。
     let split_by_channel = options.split_tracks
         && parsed.tracks == 1
         && parsed
@@ -2218,9 +1774,6 @@ pub fn plan_midi_import(
     let mut ops: Vec<Op> = Vec::with_capacity(parsed.notes.len() + note_partitions.len() * 5);
 
     let mut track_destinations: BTreeMap<ImportPartition, (EntityId, EntityId)> = BTreeMap::new();
-    // ⭐ T-FIX-2003160：纯 CC 文件 `note_partitions` 为空 —— 用 CC 事件里最小的 MTrk 下标
-    //   当首轨（⛔ 不再 `[0]` 越界 panic）。它只为 `dest_imported_end` 的过滤与
-    //   `track_destinations` 的缺省条目服务；纯 CC 时前者为空集、后者让 CC 落目标轨。
     let first_partition = note_partitions
         .first()
         .copied()
@@ -2236,10 +1789,6 @@ pub fn plan_midi_import(
     let first_track = first_partition.track;
     track_destinations.insert(first_partition, (dest_track_id, dest_clip_id));
 
-    // ⭐ T-FIX-354：先算目标摆放要不要撑长（⛔ 不是事后补救：扩展 op 必须与音符
-    // 在**同一批次**里，否则中途失败会留下一个"音符已进、摆放仍短"的半成品）。
-    // 落进目标片段的导入音符末端 —— 拆分开时只算首轨（其余轨各建新摆放，见下），
-    // 不拆分时全部音符都落目标片段。
     let dest_imported_end = parsed
         .notes
         .iter()
@@ -2252,10 +1801,6 @@ pub fn plan_midi_import(
     if let Some(op) = extension_op {
         ops.push(op);
     }
-    // ⭐ T-FIX-2005325：循环窗和摆放时值是两条独立的模型字段。只延长
-    // `duration_ticks` 不延长 `loop_config.end_tick` 时，`0..2880` 的循环仍会把
-    // tick 2880 起的内容当成区间外的事件（`note_copies_limited` 的右端开区间）
-    // ⇒ 音符"进了片段"却一声不响。扩展 op 与音符同批提交，失败不会留下半个状态。
     if let Some(op) = loop_window_extension(
         project,
         dest_track_id,
@@ -2264,19 +1809,13 @@ pub fn plan_midi_import(
     ) {
         ops.push(op);
     }
-    // ⭐ T-FIX-354：拆分新轨的摆放时值（`track_duration`，已按该轨音符末端取），
-    // 供下面数"实际可听"时当生效窗口用。
     let mut split_placement_durations: BTreeMap<EntityId, u64> = BTreeMap::new();
 
-    // ⭐ ADR-0013 D3：拆分新轨采纳的乐器名 / 程序名条数（首轨不参与，见 D4）。
     let mut instrument_names_attached = 0usize;
     let mut program_names_attached = 0usize;
     let mut track_names_attached = 0usize;
 
     if options.split_tracks {
-        // ⭐ T-FIX-1010：主总线节点**只发一次**。旧写法在轨道循环里按未变更的
-        // routing_graph.nodes 判断 ⇒ 第二轨再发一次 AddRoutingNode(master_bus)
-        // 触发 DuplicateEntityId，整批导入事务失败。
         if note_partitions.len() > 1
             && !project
                 .routing_graph
@@ -2287,8 +1826,6 @@ pub fn plan_midi_import(
                 node: project.master_bus_track_id,
             });
         }
-        // ⭐ T-FIX-2003160：纯 CC 文件分区为空 ⇒ `[1..]` 会越界 panic；
-        //   `iter().skip(1)` 对空切片安全（零次迭代），有音符轨时行为逐字不变。
         for &partition in note_partitions.iter().skip(1) {
             let track_index = partition.track;
             let new_track_id = derive_note_id();
@@ -2296,18 +1833,13 @@ pub fn plan_midi_import(
             let placement_id = derive_note_id();
             let edge_id = derive_note_id();
 
-            // ⭐ ADR-0013：D1/D2 回退链（FF 03 → FF 04 → FF 08 → 机器名）。
             let (base_name, adopted_kind) = split_track_name(parsed, track_index);
             let track_name = partition.channel.map_or_else(
                 || base_name.clone(),
                 |channel| channel_labeled_name(&base_name, channel),
             );
-            // ⭐ ADR-0013 D3：只有真正被采纳为轨名的那一类才记 attached。
             match adopted_kind {
                 Some(MidiAuxEventKind::TrackName) => {
-                    // M1-D11①：分轨采纳的 FF 03 轨名同样记 attached（此前漏记，
-                    // 损失表把已落地的轨名也报丢）。通道拆轨的最终名带通道后缀，
-                    // 记账仍按**源名**，避免把已采纳的 FF 03 误报成丢失。
                     track_names_attached +=
                         adopted_name_events(&parsed.track_names, track_index, &base_name);
                 }
@@ -2330,8 +1862,6 @@ pub fn plan_midi_import(
                 .max()
                 .unwrap_or(MODEL_PPQ)
                 .max(1);
-            // ⭐ T-FIX-354：新摆放的时值已按该轨音符末端取 ⇒ 该轨音符全在窗口里
-            // （拆分路径不受目标扩展影响，也不需要再补扩展 op）。
             split_placement_durations.insert(new_clip_id, track_duration);
 
             let clip_name = track_name.clone();
@@ -2341,11 +1871,6 @@ pub fn plan_midi_import(
                     id: new_track_id,
                     name: track_name,
                     kind: TrackKind::Midi,
-                    // ⭐ T-FIX-750：拆分新建轨承载的是用户刚导入的内容。若工程里
-                    // 另有轨道开着 solo，只靠自动连 master 仍会被 T-FIX-506 的
-                    // 可闻门整条排除（导入报成功但新轨一声不响）。导入新轨不是
-                    // “被 solo 压住的既有轨”，故显式 solo_safe，让导入物在 solo
-                    // 工程里也可闻；既有轨的 solo 语义与可闻门本身均不改。
                     solo_safe: true,
                     ..TrackV3::default()
                 },
@@ -2371,8 +1896,6 @@ pub fn plan_midi_import(
                     ..ClipPlacement::default()
                 },
             });
-            // ⭐ 自动连 master：新建音轨发一条 `TrackToBus` 边到 master（单位增益），
-            // 导入的音符无需手动接线即可出声；第 0 轨走缺省目标音轨，不经这条路。
             ops.push(Op::ConnectRouting {
                 edge: RoutingEdge {
                     id: edge_id,
@@ -2418,8 +1941,6 @@ pub fn plan_midi_import(
     }));
     let notes = parsed.notes.len();
 
-    // ⭐ ADR-0015 D2/D4：CC ⇒ 自动化泳道。排在**新建轨 ops 之后**（拆分开启时
-    // `SetAutomationLane` 的 `old_lane` 前置检查要求目标音轨已存在），⛔ 不新建音轨。
     let (lane_ops, cc_attached) = plan_cc_lanes(
         parsed,
         project,
@@ -2429,21 +1950,16 @@ pub fn plan_midi_import(
     );
     ops.extend(lane_ops);
 
-    // 分桶自检：既不重叠也不漏（`read == attached + dropped`）。
     debug_assert!(
         lyrics.is_consistent(),
         "歌词分桶必须满足 read == attached + dropped: {lyrics:?}"
     );
 
-    // ⭐ `#342`：四类有落点的元数据各走一个**纯** helper（只读 `parsed` + `project`）；
-    // 音符 ops 先入队，元数据 ops 后入队。
     let target_empty = import_target_is_empty(project);
     let mut tempo = tempo_adoption_op(parsed, project, target_empty);
     let mut time_signature = time_signature_adoption_op(parsed, project, target_empty);
     let mut track_name = track_name_adoption_op(parsed, project, dest_track_id, first_track);
     if split_by_channel {
-        // 首通道落在调用方目标轨上：同样把通道号写进轨名。若文件有唯一轨名，
-        // 以它为基名；否则沿用目标轨现名（⛔ 不静默改名成空串）。
         let channel = first_partition
             .channel
             .expect("按通道拆分时首分区必有通道号");
@@ -2464,7 +1980,6 @@ pub fn plan_midi_import(
         });
     }
     let mut key_signature = key_signature_adoption_op(parsed, project, target_empty);
-    // ⭐ [ARCH-EXT-002]：导体轨名 / `FF 01` 文本 ⇒ `project.title`；`FF 02` ⇒ `project.author`。
     let mut title = adopt_title(parsed, project, target_empty);
     let mut copyright = adopt_copyright(parsed, project, target_empty);
     let (sections, marker_dropped, marker_reason) =
@@ -2525,22 +2040,12 @@ pub fn plan_midi_import(
         "无落点的类别必须仍全损（有落点的十类不受这条约束；⛔ 别删判据）: {losses:?}"
     );
 
-    // ⭐ T-FIX-354：回执读数必须与**实际可听**一致 —— `notes` 单独不再是"导入
-    // 成功"的证据。逐颗音符按导入后生效的摆放窗口 ＋ 循环展开数"有没有至少一遍
-    // 落在窗口里"：目标摆放取扩展后长度（`max(target, required)`）、循环配置
-    // 原样保留；拆分新轨取该轨的 `track_duration`（循环缺省关闭）。
-    // 口径与渲染/引擎**同一函数**（`ClipPlacement::note_copies_limited`，最多物化
-    // 1 份 ⇒ 不信任工程时长也不会爆内存）：无循环时一遍就是原样，起音 `< 长度`
-    // 才可听；有循环时起音落在 `[loop_start, loop_end)` 才有副本，区间之外一律
-    // 零遍（循环本身遮住的音符也如实计入 `clipped_notes`，⛔ 不谎报可听）。
     let effective_dest_placement = project
         .tracks
         .get(&dest_track_id)
         .and_then(|track| track.clips.values().find(|p| p.clip_id == dest_clip_id))
         .map(|placement| ClipPlacement {
             duration_ticks: target_duration_ticks.max(required_duration_ticks),
-            // ⭐ T-FIX-2005325：可听性必须按**扩展后**的循环窗算，否则工程实际
-            // 已经可听、回执却仍报 clipped（两套口径各说各话）。
             loop_config: extended_loop_config(placement.loop_config, required_duration_ticks)
                 .unwrap_or(placement.loop_config),
             ..*placement
@@ -2585,16 +2090,10 @@ pub fn plan_midi_import(
 }
 
 /// 选目标：第一条非 master 的音轨 ＋ 它的第一个摆放。
-///
-/// ⚠ `pub`：`yeban-app::midi_notes` 的 `--midi-in` 写音符与 MCP 导入音轨走**同一条**规则
-/// （⛔ 不许两处各写一份"第一条非 master 音轨"）。
 pub fn destination(
     project: &YebanProjectV1,
     options: &MidiImportOptions,
 ) -> Result<(EntityId, EntityId), MidiImportError> {
-    // ⭐ T-FIX-355：缺省目标必须**只落在 MIDI 片段上**。
-    // 旧实现取「第一条非 master 音轨」+「该轨第一个摆放」，不看轨类型/片段内容
-    // ⇒ 首轨第一个摆放是音频时，MIDI 音符会被计划写进音频片段（可达路径）。
     let track_id = match options.track_id {
         Some(explicit) => explicit,
         None => project
@@ -2617,11 +2116,6 @@ pub fn destination(
     })?;
     let clip_id = match options.clip_id {
         Some(explicit) => {
-            // 显式片段必须是**该轨**上的 MIDI 片段；否则响亮拒绝，⛔ 不静默改写目标。
-            // 例外（T-FIX-405）：池里已有、但全工程尚未摆放的 MIDI 片段 —— T-FIX-41
-            // 自建落点先把空片段放进池、摆放随后才补；它还不是任何轨上的摆放，
-            // 在这里拒绝它等于堵死"往新轨导 MIDI"。只放行"未摆放"的新片段：
-            // 已摆在别的音轨上的片段、不在池里的身份、音频片段仍响亮拒绝。
             if let Some(placement) = track
                 .clips
                 .values()
@@ -2729,7 +2223,6 @@ pub mod tests {
     }
 
     /// 造一份**只差 tempo** 的最小 SMF：1 条轨、960 PPQ、一个 C4 音符、⭐ 指定的
-    /// `(tick, µs/四分音符)` 序列（tick 是全轨绝对 tick）。
     pub fn smf_with_tempos(tempos: &[(u32, u32)]) -> Vec<u8> {
         fn vlq(mut value: u32) -> Vec<u8> {
             let mut out = vec![u8::try_from(value & 0x7F).expect("7 bit")];
@@ -2752,7 +2245,6 @@ pub mod tests {
         for &(tick, micros) in tempos {
             track.extend(vlq(tick - cursor));
             cursor = tick;
-            // `FF 51 03 <3 字节大端 µs/四分音符>`
             track.extend_from_slice(&[0xFF, 0x51, 0x03]);
             track.extend_from_slice(&micros.to_be_bytes()[1..]);
         }
@@ -2768,10 +2260,6 @@ pub mod tests {
     }
 
     /// 造一份**每个音符力度不同**的最小 SMF（格式 0、960 PPQ）：`(key, velocity)` 依次
-    /// 首尾相接，每个音符 480 tick 长。
-    ///
-    /// 用于**走真字节**地核力度保留（⛔ 不用构造的 `ParsedMidi`：那样只测映射层，
-    /// 解析层把 `vel` 钳位或丢弃也照样绿）。
     pub fn smf_with_velocities(notes: &[(u8, u8)]) -> Vec<u8> {
         let mut bytes: Vec<u8> = Vec::new();
         bytes.extend_from_slice(b"MThd");
@@ -2882,11 +2370,9 @@ pub mod tests {
     }
 
     /// 判据 a（映射）：`ParsedNote ⇒ Op::AddNote`，PPQ 换算、音高/力度/时值逐项一致，
-    /// 且目标是**第一条非 master 音轨的第一个摆放**。
     #[test]
     fn the_mapping_scales_ticks_and_keeps_pitch_velocity_and_duration() {
         let project = yeban_model::samples::filled_project();
-        // 480 PPQ 的文件 ⇒ 模型 960 PPQ ⇒ 每个 tick 乘 2。
         let plan = plan_midi_import(
             &project,
             &parsed(480, vec![note(60, 100, 480, 960), note(64, 64, 0, 240)]),
@@ -2925,9 +2411,6 @@ pub mod tests {
     }
 
     /// 判据（T-FIX-2003924）：**导入逐值保留力度**，含两端 **1** 与 **127**。
-    ///
-    /// 走真字节（`parse_smf` → `plan_midi_import`），⛔ 不喂构造的 `ParsedMidi` ——
-    /// 只测映射层时，解析层把 `vel` 钳位或丢弃也照样绿。
     #[test]
     fn import_preserves_boundary_velocities_one_and_one_hundred_twenty_seven() {
         let project = yeban_model::samples::filled_project();
@@ -3022,7 +2505,6 @@ pub mod tests {
     }
 
     /// ⭐ `#317` 判据 a（`filled` 形状）：一 tick 一颗音符、一条词 ⇒ **4/4 全部归属**，
-    /// `syllable` 逐颗落到**同一 tick** 的那颗音符上（按 `do/re/mi/fa` 的文件 tick）。
     #[test]
     fn lyrics_attach_when_each_tick_has_exactly_one_note_and_one_lyric() {
         let project = yeban_model::samples::filled_project();
@@ -3073,8 +2555,6 @@ pub mod tests {
     }
 
     /// ⭐ `#317` 判据 b（和弦正对照，`#316` 实测的形状）：**同一 tick 4 颗起点音符 ＋
-    /// 4 条词** ⇒ 一条都不归属（⛔ 按文件序一一配对 —— 文本序与音高序不同，4/4 会全错），
-    /// 4 条**逐条**计入 `dropped`；⛔ 零错配、⛔ 零膨胀。
     #[test]
     fn a_chord_with_four_lyrics_attaches_none_and_reports_all_four_as_dropped() {
         let project = yeban_model::samples::filled_project();
@@ -3123,7 +2603,6 @@ pub mod tests {
     }
 
     /// ⭐ `#317` 判据 c（单颗带词的和弦）：4 颗起点音符只有 1 条词 ⇒ **也不归属**
-    /// （那个 tick 有 4 颗音符 ⇒ 唯一性不成立），`dropped` 报 **1**；⛔ 复制给四颗。
     #[test]
     fn one_lyric_on_a_four_note_chord_is_dropped_instead_of_copied() {
         let project = yeban_model::samples::filled_project();
@@ -3166,7 +2645,6 @@ pub mod tests {
     }
 
     /// ⭐ `#317` 语义边界（`#316`）：**只认起点 == tick 的音符、⛔ 不认正在发声的音符**。
-    /// 一颗从 0 响到 960 的音符跨过了 tick 480，但 480 上没有任何音符**起点** ⇒ dropped=1。
     #[test]
     fn a_note_that_only_spans_the_lyric_tick_is_not_its_owner() {
         let project = yeban_model::samples::filled_project();
@@ -3194,7 +2672,6 @@ pub mod tests {
     }
 
     /// ⭐ `#317` 分桶自检：`read == attached + dropped` 恒成立；空／非 UTF-8 的计数
-    /// **原样**从解析层传进报告（⛔ 被并进 dropped、⛔ 静默丢）。
     #[test]
     fn the_lyric_buckets_are_disjoint_and_read_equals_attached_plus_dropped() {
         let project = yeban_model::samples::filled_project();
@@ -3320,7 +2797,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0015 D2 判据 a（CC 10 ⇒ **新建**声相泳道）：目标轨原本没有 `TrackPan`
-    /// 泳道 ⇒ `old_lane = None`、三点落进同一条泳道、`read == attached` 一条不丢。
     #[test]
     fn a_cc10_event_becomes_a_new_track_pan_lane() {
         let project = yeban_model::samples::filled_project();
@@ -3382,9 +2858,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0015 D2 判据 b（CC 7 ⇒ **并入**作者已有的音量泳道）：`filled_project` 的
-    /// 首轨本来就带一条 `TrackVolume` 泳道（tick 0 = `-6.0`、tick 3840 = `0.0` / SCurve）。
-    /// 导入只顶掉 tick **重合**的那一个点，其余连曲线形状一起保留，且 `old_lane` 必须
-    /// 带出改动前的整条泳道（撤销要能原样恢复）。
     #[test]
     fn a_cc7_event_merges_into_the_authored_volume_lane() {
         let project = yeban_model::samples::filled_project();
@@ -3451,8 +2924,6 @@ pub mod tests {
             }
         );
 
-        // 模型侧闭环：`SetAutomationLane` 的三条前置条件（目标一致 / 非隐式 /
-        // `old_lane` 与文档现状相等）必须由 `apply` 真的接受。
         let mut doc = project.clone();
         for op in plan
             .ops
@@ -3477,7 +2948,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0015 D2 判据 c（同 tick 后到者覆盖）：同一 tick 两条 CC 10 ⇒ 只留**文件序**
-    /// 最后那条的值。⚠ `attached` 数的是**事件**（2），点数是 1 ⇒ 守恒式仍成立。
     #[test]
     fn a_later_control_change_on_the_same_tick_overrides_the_earlier_one() {
         let project = yeban_model::samples::filled_project();
@@ -3511,10 +2981,6 @@ pub mod tests {
     }
 
     /// T-FIX-2003178：同一控制器号在两个通道上必须是**两条**泳道。
-    ///
-    /// 旧模型的目标只有 `(track, controller)`，`curves` 的 BTreeMap 会把第二个
-    /// 通道的同号 CC 折进第一条泳道（首通道胜出），导出时再统一套首音符通道 ⇒
-    /// 多通道 SMF 的踏板/表情静默作用到错误通道。这里只数泳道条数：两个通道 ⇒ 2。
     #[test]
     fn the_same_controller_on_distinct_channels_gets_distinct_lanes() {
         let project = yeban_model::samples::filled_project();
@@ -3553,7 +3019,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0015 D4 判据 d（其余控制器进 `MidiCc` 泳道）：CC 1（调制）与 CC 64
-    /// （延音踏板）各落进自己控制器号的泳道，值取**原始 7 位值**、一条不丢。
     #[test]
     fn other_control_changes_land_in_midi_cc_lanes() {
         let project = yeban_model::samples::filled_project();
@@ -3606,7 +3071,6 @@ pub mod tests {
             "没丢的类别不许编原因"
         );
 
-        // 模型侧闭环：两条 `SetAutomationLane` 必须由 `apply` 真的接受。
         let mut doc = project.clone();
         for op in plan
             .ops
@@ -3630,7 +3094,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0015 D4 判据 d2（混合）：CC 7、CC 1、CC 64 同批导入 ⇒ 三条泳道 op
-    /// （音量 / MidiCc{1} / MidiCc{64}），CC 7 仍走 D2 的分贝换算，其余走原始值。
     #[test]
     fn mixed_control_changes_land_in_their_own_lanes() {
         let project = yeban_model::samples::filled_project();
@@ -3678,7 +3141,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0015 D4 判据 d3（拆分归属）：`split_tracks = true` 时第二条 `MTrk` 的
-    /// CC 64 必须落进**那条轨新建出来的**音轨的 `MidiCc{64}` 泳道（与判据 e 同口径）。
     #[test]
     fn a_cc64_on_a_split_track_lands_on_the_new_tracks_midi_cc_lane() {
         let project = yeban_model::samples::filled_project();
@@ -3734,7 +3196,6 @@ pub mod tests {
     }
 
     /// CC 64 在通道 2 上导入 ⇒ 落进 `MidiCc{64, channel:Some(2)}` 泳道
-    /// （T-FIX-2014075：导入半边；保持半边由 yeban-engine 的 P8 钉住）。
     #[test]
     fn a_cc64_on_channel_two_lands_on_a_channel_specific_midi_cc_lane() {
         let project = yeban_model::samples::filled_project();
@@ -3773,8 +3234,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0015 D2 判据 e（拆分归属）：`split_tracks = true` 时第二条 `MTrk` 的 CC
-    /// 必须落进**那条轨新建出来的**音轨，且泳道 op 排在它的 `AddTrack` **之后**
-    /// （前置条件要求目标音轨此刻存在）。
     #[test]
     fn a_cc_on_a_split_track_lands_on_the_new_tracks_lane() {
         let project = yeban_model::samples::filled_project();
@@ -3857,8 +3316,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0014 D2 判据 a（单音归属）：同轨同通道**不重叠**的音符序列，每条弯音
-    /// 恰好落进一颗音符 ⇒ `rel_tick = scale_ticks(bend) - scale_ticks(note.start)`
-    /// 逐点挂进 `pitch_bend_curve`（480 PPQ ⇒ tick 全部乘 2），`dropped == 0`。
     #[test]
     fn a_pitch_bend_over_a_unique_sounding_note_attaches_with_note_local_ticks() {
         let project = yeban_model::samples::filled_project();
@@ -3899,7 +3356,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0014 D2 判据 b（空档不归属）：弯音 tick 不在任何发声区间 ⇒ 不归属，
-    /// 逐条计入 `dropped`，原因用静态兜底文案。
     #[test]
     fn a_pitch_bend_in_a_gap_between_notes_is_dropped() {
         let project = yeban_model::samples::filled_project();
@@ -3929,7 +3385,6 @@ pub mod tests {
     }
 
     /// ⭐ ADR-0014 D2 判据 c（复音不归属）：同通道同时发声 **2** 颗 ⇒ 弯音命中多颗
-    /// ⇒ ⛔ 不复制给两颗、⛔ 不挑一颗，整条计入 `dropped`。
     #[test]
     fn a_pitch_bend_over_several_sounding_notes_is_dropped_not_copied() {
         let project = yeban_model::samples::filled_project();
@@ -3955,10 +3410,8 @@ pub mod tests {
     }
 
     /// ⭐ `#342`：报告把**每一类** aux 事件成对报出（read/dropped），有落点的四类
-    /// 用**实际落地**的读数，没有落点的类仍 `dropped == read` 并给出精确原因。
     #[test]
     fn the_loss_report_pairs_read_and_dropped_for_every_aux_kind() {
-        // 只有"没有内容"的工程才允许采纳单值 tempo/拍号 ⇒ 本夹具测那条分支。
         let project = content_free_project();
         let mut parsed = parsed(
             960,
@@ -4060,7 +3513,6 @@ pub mod tests {
             "24 类一个不缺（即使 read=0 也在表里）"
         );
 
-        // ---- 四类有落点：读到的条数 vs 真正落地的条数 ----
         assert_eq!(
             losses.aux_events[&MidiAuxEventKind::Tempo],
             MidiLossCount {
@@ -4126,9 +3578,6 @@ pub mod tests {
             losses.aux_reasons[&MidiAuxEventKind::Marker]
         );
 
-        // ---- 本夹具里没有落点的三类：仍全损，且每类都有一条稳定原因（MCP 可逐字引用）----
-        // ⚠ 弯音与控制器**可以**有落点（ADR-0014 / ADR-0015），但这份夹具只记了 aux
-        // 读数、⛔ 没带 `pitch_bends` / `control_changes` 载荷 ⇒ 逐条仍是 `dropped`。
         for kind in [
             MidiAuxEventKind::ControlChange,
             MidiAuxEventKind::PitchBend,
@@ -4162,7 +3611,6 @@ pub mod tests {
             "落地的是首轨名 (1)、tempo map (2) 与 3/4 (1)；丢的是第二轨名 (1)、marker (1) 与无落点三类 (3)"
         );
 
-        // ---- 后果：段落真的进了 ops（tick 已换算；非 UTF-8 只结束前一段） ----
         let sections: Vec<(&str, u64, u64)> = plan
             .ops
             .iter()
@@ -4255,8 +3703,6 @@ pub mod tests {
     }
 
     /// ⭐ `#320`：可见摘要保**既有六项语义**（导入丢失 / 类数 / 事件数 / 歌词未归属 /
-    /// 通道 / 释放力度），并按需列出 `non_utf8` / `empty` 这两个丢失桶（⛔ 沉默）。
-    /// 歌词全零时**逐字保持 `#319` 的旧文本**。
     #[test]
     fn the_visible_loss_summary_keeps_the_six_items_and_adds_nonzero_lyric_losses() {
         let losses = all_kinds_losses();
@@ -4349,10 +3795,6 @@ pub mod tests {
     }
 
     /// 判据（T-FIX-355 改写）：缺省目标是**第一条带 MIDI 片段的非 master 音轨**上
-    /// 的**第一个 MIDI 摆放**——音频片段既不会被选中，也不允许成为目标。
-    ///
-    /// 旧行为（取首条非主轨的**第一个任意摆放**、不筛类型）已在同一条判据里被替换：
-    /// 那条规则会把 MIDI 音符计划写进音频片段，是把"类型检查"推给调用方的漏洞。
     #[test]
     fn destination_skips_audio_placements_and_never_targets_them() {
         let project = yeban_model::samples::demo_project();
@@ -4373,7 +3815,6 @@ pub mod tests {
             (first_track, first_midi)
         );
 
-        // 把首轨的摆放全换成**音频**片段：缺省目标必须绕开它，落到下一条有 MIDI 的音轨。
         let audio_clip = project
             .clip_pool
             .values()
@@ -4402,13 +3843,10 @@ pub mod tests {
                     "缺省目标必须是 MIDI 片段，实际拿到 {clip:?}"
                 );
             }
-            Err(MidiImportError::NoDestination(_)) => {
-                // 工程里再没有别的 MIDI 摆放时，结构化拒绝也是合法结果。
-            }
+            Err(MidiImportError::NoDestination(_)) => {}
             Err(other) => panic!("不应出现的错误变体: {other:?}"),
         }
 
-        // 显式点名**音频片段**当目标 ⇒ 结构化拒绝（不许把 MIDI 写进音频）。
         let explicit_audio = MidiImportOptions {
             track_id: Some(first_track),
             clip_id: Some(audio_clip),
@@ -4431,8 +3869,6 @@ pub mod tests {
         let project = yeban_model::samples::demo_project();
         let master = project.master_bus_track_id;
 
-        // 演示工程里带 MIDI 摆放的音轨可能不是"第二条非 master 轨"（有的轨只有音频），
-        // 显式目标这一档只关心"身份被原样采纳"，所以取**任意**一条含 MIDI 的音轨。
         let (second_track, second_clip) = project
             .tracks
             .iter()
@@ -4494,9 +3930,6 @@ pub mod tests {
     }
 
     /// 判据（T-FIX-405）：显式点名池里已有、但全工程尚未摆放的 **MIDI** 片段 ⇒ 接受。
-    /// 这正是 T-FIX-41 自建落点的形状：空片段先进池、摆放随后才补。f95f0c11
-    /// 把显式分支收紧成"必须是本轨摆放"后，这条路被误杀成 TRACK_NOT_FOUND。
-    /// 但三条拒绝必须原样保留：摆在别的音轨上、音频片段、不在池里的身份。
     #[test]
     fn destination_accepts_unplaced_midi_clip_but_rejects_others() {
         let project = yeban_model::samples::demo_project();
@@ -4507,7 +3940,6 @@ pub mod tests {
             .find(|id| **id != master)
             .expect("演示工程有非 master 音轨");
 
-        // 一个池里有、但哪条轨都没摆放的空 MIDI 片段。
         let fresh = EntityId::new();
         let mut with_fresh = project.clone();
         with_fresh.clip_pool.insert(
@@ -4533,7 +3965,6 @@ pub mod tests {
             (track_id, fresh)
         );
 
-        // 同一个片段摆到**别的**非 master 音轨上 ⇒ 仍拒绝，点名"不是本轨摆放"。
         let other_track = *project
             .tracks
             .keys()
@@ -4568,7 +3999,6 @@ pub mod tests {
             "实际: {error:?}"
         );
 
-        // 不在池里的身份 ⇒ 拒绝，文案与旧版一致（"不是音轨 … 上的摆放"）。
         let missing = EntityId::new();
         let error = destination(
             &project,
@@ -4584,7 +4014,6 @@ pub mod tests {
             "实际: {error:?}"
         );
 
-        // 池里有、但未摆放的**音频**片段 ⇒ 拒绝，点名"不是 MIDI 片段"。
         let audio_clip = project
             .clip_pool
             .values()
@@ -4614,8 +4043,6 @@ pub mod tests {
     }
 
     /// T-FIX-924：同一轨同一控制器出现多个 MIDI 通道时，内部泳道没有通道字段；
-    /// 口径是“首通道胜出”，其余通道的事件必须计入 `ControlChange` 丢失，
-    /// ⛔ 不能静默合并后仍报 0 丢失。
     #[test]
     fn same_controller_on_two_channels_is_reported_as_channel_loss() {
         let mut parsed = parsed(
@@ -4685,7 +4112,6 @@ pub mod tests {
         );
     }
     /// T-FIX-2005387 主判据：单 MTrk、两个通道 ⇒ 按通道拆成两条模型轨；
-    /// 新轨名带 1 基通道号；目标轨也带首通道号；音符按通道各归其轨。
     #[test]
     fn a_single_mtrk_with_multiple_channels_splits_by_channel() {
         let mut ch0_a = note(60, 100, 0, 480);
@@ -4745,7 +4171,6 @@ pub mod tests {
     }
 
     fn dest_rename_target(plan: &MidiImportPlan) -> EntityId {
-        // `SetTrackName` 的目标就是导入目标轨；用它避开报告字段（报告只给 clip）。
         plan.ops
             .iter()
             .find_map(|op| match op {
@@ -4756,7 +4181,6 @@ pub mod tests {
     }
 
     /// T-FIX-2005387 负对照：同一个单 MTrk 只有通道 0 ⇒ 不拆轨、不重命名，
-    /// 所有音符仍进调用方目标片段。
     #[test]
     fn a_single_channel_mtrk_keeps_the_existing_single_track_behavior() {
         let project = yeban_model::samples::filled_project();
@@ -4888,7 +4312,6 @@ pub mod metadata_adoption_tests {
     }
 
     fn text_meta(track: usize, tick: u64, text: Option<&str>) -> ParsedTrackName {
-        // ADR-0013：`FF 04` / `FF 08` 与 `FF 03` 同形状（`ParsedTrackName`），复用夹具。
         track_name(track, tick, text)
     }
 
@@ -4948,7 +4371,6 @@ pub mod metadata_adoption_tests {
         );
         assert!(plan.losses.aux_reasons.is_empty(), "没有损失就没有原因");
 
-        // 等值：现值已经是文件值 ⇒ 不发 SetTempo / SetTimeSignature（⛔ 空操作）。
         let mut same = project.clone();
         same.bpm = 100.0;
         same.time_signature = TimeSignature {
@@ -4967,9 +4389,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据（T-FIX-2005325 修订）：**非空工程**也采纳文件里的 tempo（含 tick 0
-    /// 与 map）；拍号仍是原来的内容门槛，作为**响亮损失**报出。理由：用户导入
-    /// 一段带 3 个 tempo 变化的文件时，工程里已有的音符仍按 tick 保存，tempo map
-    /// 不采纳会让回执看起来"成功"但整段速度信息消失。
     #[test]
     fn a_non_empty_project_adopts_tempo_but_keeps_meter_and_names_the_meter_it_did_not_adopt() {
         let mut project = yeban_model::samples::filled_project();
@@ -5039,9 +4458,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据（⭐ [ARCH-EXT-002] 导入侧）：空工程 + `author`/`title` 都为空时，
-    /// conductor 轨上**唯一条**有效版权文本 / 轨名分别落进 `project.author` /
-    /// `project.title`。⚠ 控制臂：同一次计划里音符必须真的进来了（⛔ 否则"标题写了"
-    /// 可能只是整个导入都没跑）。
     #[test]
     fn a_unique_conductor_copyright_and_name_fill_an_empty_author_and_title() {
         let mut project = content_free_project();
@@ -5083,11 +4499,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据（**往返可逆性**）：工程 ⇒ 导出字节 ⇒ 解析 ⇒ 导入规划 ⇒ 逐音符回到工程。
-    ///
-    /// 导出映射与导入映射**各自**都有判据，但"同一工程走完两跳仍回到自己"没有判据
-    /// 看着 —— 若导出把时值写短一 tick、导入再原样读回，两侧单测可以各自为绿。
-    /// ⚠ 控制臂：同一次规划里标题与署名也必须被采纳（证明元数据面也往返了，
-    /// ⛔ 只是"音符恰好对上"）。
     #[test]
     fn a_project_survives_export_and_reimport_with_every_note_intact() {
         let project = yeban_model::samples::demo_project();
@@ -5097,7 +4508,6 @@ pub mod metadata_adoption_tests {
             .expect("编码");
         let parsed = crate::midi::parse_smf(&bytes).expect("回读");
 
-        // 独立口径：直接从工程侧数出 (起始 tick, 音高, 时值, 力度)，不经过导出器。
         let mut expected: Vec<(u64, u8, u64, u8)> = Vec::new();
         for track in project.tracks.values() {
             if track.id == project.master_bus_track_id {
@@ -5146,7 +4556,6 @@ pub mod metadata_adoption_tests {
             "往返后逐音符（起始 tick／音高／时值／力度）必须与工程完全一致"
         );
 
-        // ⚠ 控制臂：标题与署名同样往返（导出写 conductor 元数据、导入再采纳回来）。
         assert!(
             plan.ops.iter().any(|op| matches!(
                 op,
@@ -5166,10 +4575,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据（**往返可逆性，逐字节**）：工程 ⇒ 导出 ⇒ 导入 ⇒ 再导出 ⇒ 字节**完全相同**。
-    ///
-    /// 覆盖的音符面：两颗音符（同音高／不同力度／不同时值）＋ 调号 ＋ tick > 0 的速度与
-    /// 拍号映射点 ＋ 标题 ＋ 署名。⚠ 边界（**已知不覆盖**）：自动化泳道（CC 7／10 的
-    /// 7 位量化本就有损，`ADR-0015` D3）与段落／marker —— 这两面 ⛔ 在本判据力内。
     #[test]
     fn export_import_export_is_byte_identical_with_notes_and_metadata() {
         let mut source = content_free_project();
@@ -5234,8 +4639,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据：`project.title` 的采纳**只认真正的名字** —— 导出默认名被排除、两个不同名
-    /// 歧义时不猜；⭐ 对照组：同名重复（去重后一个）仍采纳；conductor 轨没有轨名时回退
-    /// `FF 01` 文本。⛔ 对照组是防"这三条其实都没跑"的恒真绿。
     #[test]
     fn title_never_takes_the_export_default_and_never_guesses_between_names() {
         let mut project = content_free_project();
@@ -5299,16 +4702,12 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据：`project.author` 的采纳门槛**逐条有牙** —— 非空工程 / 已有作者 / 多条歧义
-    /// 都 ⛔ 不写工程；⭐ 对照组：空工程 + 空作者时同一份文件**确实**会写。
-    /// ⭐ 另两条：重复的同一条有效文本 → 采纳一条、另一条如实计入 `dropped`；
-    /// conductor 轨有文本时，其它轨的文本**不进**候选池。
     #[test]
     fn copyright_is_never_written_over_content_or_an_existing_author_and_never_guessed() {
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::Copyright, 1);
         parsed.copyrights = vec![track_name(0, 0, Some("(c) 2026 A"))];
 
-        // ① 非空工程。
         let mut filled = yeban_model::samples::filled_project();
         filled.author = String::new();
         let plan =
@@ -5331,7 +4730,6 @@ pub mod metadata_adoption_tests {
             "原因必须点名内容门槛: {reason}"
         );
 
-        // ② 工程已有作者（空工程也算）。
         let mut existing = content_free_project();
         existing.author = "Existing Author".to_owned();
         let plan =
@@ -5347,7 +4745,6 @@ pub mod metadata_adoption_tests {
             "原因必须点名\"已有作者\": {reason}"
         );
 
-        // ③ 对照组：空工程 + 空作者 ⇒ 同一份文件**确实**会写。
         let mut empty = content_free_project();
         empty.title = String::new();
         empty.author = String::new();
@@ -5362,7 +4759,6 @@ pub mod metadata_adoption_tests {
             plan.ops
         );
 
-        // ④ 多条互不相同的文本 ⇒ 歧义，⛔ 不猜。
         let mut ambiguous = recording(two_notes(960), MidiAuxEventKind::Copyright, 2);
         ambiguous.copyrights = vec![
             track_name(0, 0, Some("(c) 2026 A")),
@@ -5378,7 +4774,6 @@ pub mod metadata_adoption_tests {
         let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Copyright];
         assert!(reason.contains("ambiguous"), "原因必须点名歧义: {reason}");
 
-        // ⑤ 重复的同一条有效文本：采纳一条 + 另一条计入 dropped（原因写明"部分采纳"）。
         let mut duplicate = recording(two_notes(960), MidiAuxEventKind::Copyright, 2);
         duplicate.copyrights = vec![
             track_name(0, 0, Some("(c) 2026 A")),
@@ -5405,7 +4800,6 @@ pub mod metadata_adoption_tests {
             "部分采纳原因必须点名采纳值与条数: {reason}"
         );
 
-        // ⑥ conductor 轨有文本 ⇒ 其它轨的文本不进候选池（第 0 轨优先）。
         let mut mixed = recording(two_notes(960), MidiAuxEventKind::Copyright, 2);
         mixed.copyrights = vec![
             track_name(0, 0, Some("(c) Conductor")),
@@ -5423,7 +4817,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据：`import_target_is_empty` 的**定义有牙** —— 四个维度各自都能把
-    /// "没有内容"翻成"有内容"（否则内容门槛可能只在一种情况下生效）。
     #[test]
     fn the_content_free_definition_has_teeth() {
         assert!(
@@ -5435,7 +4828,6 @@ pub mod metadata_adoption_tests {
             "filled 工程有音符 ⇒ 不是'没有内容'"
         );
 
-        // ① 一条 MIDI 音符。
         let mut notes = content_free_project();
         let clip_id = *notes.clip_pool.keys().next().expect("有一个片段");
         if let ClipContent::Midi { notes: map } =
@@ -5446,7 +4838,6 @@ pub mod metadata_adoption_tests {
         }
         assert!(!import_target_is_empty(&notes), "一条音符就算内容");
 
-        // ② 一个音频片段。
         let mut audio = content_free_project();
         let audio_id = EntityId::new();
         audio.clip_pool.insert(
@@ -5464,7 +4855,6 @@ pub mod metadata_adoption_tests {
         );
         assert!(!import_target_is_empty(&audio), "音频片段就算内容");
 
-        // ③ 一个段落。
         let mut sections = content_free_project();
         let section_id = EntityId::new();
         sections.sections.insert(
@@ -5479,7 +4869,6 @@ pub mod metadata_adoption_tests {
         );
         assert!(!import_target_is_empty(&sections), "段落就算内容");
 
-        // ④ 一个自动化点。
         let mut automation = content_free_project();
         let track_id = *automation
             .tracks
@@ -5511,8 +4900,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据（T-FIX-2005325 修订）：**非空工程**也要把两条 tempo 变化全部采纳进
-    /// `project.bpm` / `project.tempo_map`；拍号仍守内容门槛，两条都响亮报丢并
-    /// 列出两个值。首条 tempo 在 tick > 0 时同样建立隐含 120 BPM 的 map 点。
     #[test]
     fn two_tempo_changes_are_adopted_on_a_non_empty_project_but_meter_stays_a_loud_loss() {
         let mut project = yeban_model::samples::filled_project();
@@ -5586,8 +4973,6 @@ pub mod metadata_adoption_tests {
             "拍号原因必须同时点名两个值与 tick，并说明工程已有内容: {meter_reason}"
         );
 
-        // 首条 tempo 在 tick > 0：SMF 隐含 120 BPM 也要建点；150 BPM @960 同样落地。
-        // 拍号仍按原门槛报丢（隐含 4/4 + 3/4 两个值）。
         let mut late = two_notes(960);
         late = recording(late, MidiAuxEventKind::Tempo, 1);
         late = recording(late, MidiAuxEventKind::TimeSignature, 1);
@@ -5624,8 +5009,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据：在没有内容的工程中，多条 tempo 与多条拍号如实落地进
-    /// `project.bpm`/`tempo_map` 与 `project.time_signature`/`time_signature_map`，
-    /// 损失为 0。首条在 tick > 0 时如实采用 SMF 默认值并在 tick > 0 建立点。
     #[test]
     fn multi_tempo_and_meter_changes_are_adopted_into_maps_with_zero_loss() {
         let mut project = content_free_project();
@@ -5711,7 +5094,6 @@ pub mod metadata_adoption_tests {
                 .contains_key(&MidiAuxEventKind::TimeSignature)
         );
 
-        // 首条在 tick > 0：SMF 隐含 tick 0 为 120 BPM / 4/4。
         let mut late = two_notes(960);
         late = recording(late, MidiAuxEventKind::Tempo, 1);
         late = recording(late, MidiAuxEventKind::TimeSignature, 1);
@@ -5748,7 +5130,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据：marker → `SectionV3` 区间，**逐 tick 逐名字**；区间两两不重叠
-    /// （`SectionV3::validate` **不查重叠**，这里靠构造保证并断言）。
     #[test]
     fn markers_become_sections_with_exact_ticks_names_and_no_overlap() {
         let project = yeban_model::samples::filled_project();
@@ -5797,12 +5178,10 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据：零长度（末尾 marker 与 `end_tick` 重合）与同 tick 顶替都必须**响亮**
-    /// 报丢，⛔ 不许生成 `end <= start` 的 `SectionV3`（那会被模型拒绝）。
     #[test]
     fn zero_length_and_superseded_markers_are_loud_losses() {
         let project = yeban_model::samples::filled_project();
 
-        // ① 末尾 marker @960 == end_tick ⇒ 零长度。
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::Marker, 2);
         parsed.markers = vec![marker(0, Some("A")), marker(960, Some("B"))];
@@ -5823,7 +5202,6 @@ pub mod metadata_adoption_tests {
             "零长度必须点名 tick 与名字: {reason}"
         );
 
-        // ② 同一 tick 两条 ⇒ 后一条胜出，前一条逐条报"顶替"。
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::Marker, 3);
         parsed.markers = vec![
@@ -5852,7 +5230,6 @@ pub mod metadata_adoption_tests {
             "顶替必须点名: {reason}"
         );
 
-        // ③ 低 PPQ 缩放把 1 tick 的区间塌成 0 长度 ⇒ 同样响亮报丢。
         let mut parsed = two_notes(1920);
         parsed = recording(parsed, MidiAuxEventKind::Marker, 2);
         parsed.markers = vec![marker(0, Some("A")), marker(1, Some("B"))];
@@ -5895,7 +5272,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// 判据（T-FIX-2005325 修订）：**首轨**的 `FF 03` 优先采纳；同名的其它轨
-    /// 事件不算丢（目标名一致），不同名 / 空名 / 非 UTF-8 逐条报丢。
     #[test]
     fn the_first_track_name_is_adopted_and_other_names_are_loud_losses() {
         let mut project = yeban_model::samples::filled_project();
@@ -5911,7 +5287,6 @@ pub mod metadata_adoption_tests {
             ..Default::default()
         };
 
-        // ① 两个 MTrk 同名 ⇒ 去重成一个名字，落地（不算损失）。
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::TrackName, 2);
         parsed.track_names = vec![
@@ -5937,7 +5312,6 @@ pub mod metadata_adoption_tests {
             "同名去重 = 两条都落地"
         );
 
-        // ② 首轨 Lead、第二轨 Bass ⇒ 首轨名必须落地，Bass 逐条报丢。
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::TrackName, 2);
         parsed.track_names = vec![
@@ -5966,7 +5340,6 @@ pub mod metadata_adoption_tests {
             "原因必须点名被丢的第二轨名: {reason}"
         );
 
-        // ③ 一个合法名字 + 空名 + 非 UTF-8 ⇒ 采用合法的那个，另两条报丢。
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::TrackName, 3);
         parsed.track_names = vec![
@@ -6052,7 +5425,6 @@ pub mod metadata_adoption_tests {
         let plan = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
             .expect("多轨导入规划成功");
 
-        // 验证产物：新轨、新片段、新摆放、新路由
         let mut new_track_id = None;
         let mut new_clip_id = None;
         let mut has_routing = false;
@@ -6095,7 +5467,6 @@ pub mod metadata_adoption_tests {
         assert!(new_clip_id.is_some(), "必须发射 Op::AddClip");
         assert!(has_routing, "必须发射 Op::ConnectRouting");
 
-        // 验证音符映射：第一轨落到目标片段，第二轨落到新创建片段
         let lead_note_op = plan
             .ops
             .iter()
@@ -6184,7 +5555,6 @@ pub mod metadata_adoption_tests {
         };
         let plan = plan_midi_import(&project, &parsed, &options).expect("多轨导入规划成功");
 
-        // 验证没有发射新建轨/片段/摆放/路由
         assert!(
             !plan.ops.iter().any(|op| matches!(
                 op,
@@ -6196,7 +5566,6 @@ pub mod metadata_adoption_tests {
             "split_tracks = false 时不得发射新建轨操作"
         );
 
-        // 两个音符都落入同一个目标片段
         for op in &plan.ops {
             if let Op::AddNote {
                 track_id, clip_id, ..
@@ -6266,11 +5635,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// ⭐ ADR-0013 D1/D2：拆分新建音轨的命名回退链
-    /// `FF 03` → `FF 04` → `FF 08` → 机器名，以及"同类多个不同名字 = 歧义 ⇒ 下一级"。
-    ///
-    /// 控制臂：六个拆分轨各命中回退链的一个不同分支（乐器名次选 / 程序名末选 /
-    /// 轨名首选 / 同类歧义降级 / 空与非 UTF-8 不参与 / 三级全歧义兜底），
-    /// 实现若退化成"总取第一类"或"同类总取第一条"就会红。
     #[test]
     fn split_track_naming_follows_the_adr_0013_fallback_chain() {
         let project = yeban_model::samples::filled_project();
@@ -6282,7 +5646,6 @@ pub mod metadata_adoption_tests {
             start_tick: 0,
             end_tick: 480,
         };
-        // aux 读数如实记录（dropped ≤ read 不变式）：3 条 FF 03 / 7 条 FF 04 / 4 条 FF 08。
         let mut aux_events = crate::midi::MidiAuxEventCounts::default();
         for (kind, count) in [
             (MidiAuxEventKind::TrackName, 3),
@@ -6354,7 +5717,6 @@ pub mod metadata_adoption_tests {
             "拆分新轨命名必须按 D1/D2 逐 MTrk 下标 1..6 发射"
         );
 
-        // ⭐ ADR-0013 D3：只有真正被采纳为拆分新轨名的条目记入 attached，其余如实报丢。
         assert_eq!(
             plan.losses.aux_events[&MidiAuxEventKind::InstrumentName],
             MidiLossCount {
@@ -6428,7 +5790,6 @@ pub mod metadata_adoption_tests {
         );
         assert!(plan.losses.aux_reasons.is_empty(), "没有损失就没有原因");
 
-        // 等值：现值已经是文件值 ⇒ 不发 SetKeySignature（空操作）。
         let mut same = project.clone();
         same.key_signature = Some(KeySignature {
             sharps_flats: 2,
@@ -6446,8 +5807,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// M1-D11①（之二）：调号去重按**模型 tick**算，不是 SMF 原始 tick —— PPQ 1920 的
-    /// 文件里 tick 0 与 tick 1 的同值调号都落在模型 tick 0，应合并采纳；旧写法用
-    /// 未缩放 tick 做去重键，误判成"两条不同位置"而不采纳。
     #[test]
     fn key_signatures_collapsing_to_the_same_model_tick_are_adopted() {
         let mut project = content_free_project();
@@ -6490,7 +5849,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// M1-D11①（之二的反面）：同一模型 tick 上两个**不同值**的调号仍是冲突，
-    /// 不得静默取后者 —— 必须全丢并报原因。
     #[test]
     fn conflicting_key_signatures_at_the_same_model_tick_are_still_refused() {
         let mut project = content_free_project();
@@ -6574,7 +5932,6 @@ pub mod metadata_adoption_tests {
     fn key_signature_map_and_out_of_range_are_loud_losses() {
         let project = content_free_project();
 
-        // 1. 调号 map（两条不同调号）
         let mut parsed_map = two_notes(960);
         parsed_map = recording(parsed_map, MidiAuxEventKind::KeySignature, 2);
         parsed_map.key_signatures = vec![
@@ -6612,7 +5969,6 @@ pub mod metadata_adoption_tests {
             "map 原因必须列出全部调号事件: {reason}"
         );
 
-        // 2. 超界调号（sharps_flats = 8）
         let mut parsed_oor = two_notes(960);
         parsed_oor = recording(parsed_oor, MidiAuxEventKind::KeySignature, 1);
         parsed_oor.key_signatures = vec![ParsedKeySignature {
@@ -6637,7 +5993,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// ⭐ T-FIX-354 验收（主判据）：8 小节摆放 ＋ 16 小节 MIDI ⇒ 目标摆放必须
-    /// 被撑到 16 小节，全部音符可听；扩展 op 与音符在同一批次里。
     #[test]
     fn a_sixteen_bar_midi_extends_an_eight_bar_placement() {
         const EIGHT_BARS: u64 = 8 * 3840;
@@ -6645,7 +6000,6 @@ pub mod metadata_adoption_tests {
         let mut project = yeban_model::samples::filled_project();
         let (track_id, clip_id) =
             destination(&project, &MidiImportOptions::default()).expect("必须有目标");
-        // 8 小节摆放（循环关掉：循环区间是另一回事，本票只量"摆放长度够不够装"）。
         let placement = project
             .tracks
             .get_mut(&track_id)
@@ -6657,7 +6011,6 @@ pub mod metadata_adoption_tests {
         placement.duration_ticks = EIGHT_BARS;
         placement.loop_config = yeban_model::LoopConfig::default();
 
-        // 一颗 16 小节长音（0..61440），960 PPQ。
         let mut parsed = two_notes(960);
         parsed.notes = vec![ParsedNote {
             track: 0,
@@ -6715,7 +6068,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// ⭐ T-FIX-354：短 MIDI 不改变原摆放时长（`required` 以现有内容末端为准，
-    /// 仍短于摆放 ⇒ ⛔ 不发空操作）。
     #[test]
     fn a_short_midi_leaves_the_placement_duration_untouched() {
         let project = yeban_model::samples::filled_project();
@@ -6738,7 +6090,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// ⭐ T-FIX-354：拆分路径不受影响 —— 第 0 轨短音落目标片段，第 1 轨 16 小节
-    /// 长音走新建摆放（时值已按该轨音符末端取），谁都不用扩展。
     #[test]
     fn split_tracks_are_sized_by_their_own_notes_not_by_the_destination() {
         let mut parsed = two_notes(960);
@@ -6795,11 +6146,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// ⭐ T-FIX-2005325：导入时循环窗右端必须随 `requiredDurationTicks` 一起延长。
-    ///
-    /// 旧路径只改 `duration_ticks`：摆放 3840、循环 `0..1920`、音符起于 2000 时，
-    /// 音符虽然进了片段（`start < duration`），但循环区间 `0..1920` 一遍都不展开，
-    /// 回执仍报 `clipped` 且没有声音。修复后 `loop_config.end_tick` 从 1920 延到
-    /// 3360，音符至少有一遍落在窗里；`start_tick` 保持 0，循环仍启用。
     #[test]
     fn importing_past_the_loop_end_extends_the_loop_window_to_the_required_duration() {
         let mut project = yeban_model::samples::filled_project();
@@ -6819,7 +6165,6 @@ pub mod metadata_adoption_tests {
             start_tick: 0,
             end_tick: 1920,
         };
-        // 一颗起在 2000、止于 2960 的音符（在摆放窗口里，但在旧循环区间之外）。
         let mut parsed = two_notes(960);
         parsed.notes = vec![ParsedNote {
             track: 0,
@@ -6867,8 +6212,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// ⭐ T-FIX-2005325（Windows 实机复现的精确形状）：循环窗 `0..2880`、音符起于
-    /// 2880。右端开区间 ⇒ 旧路径一遍都排不出来；修复后摆放时值与循环右端一起
-    /// 延到 3360，音符可听。
     #[test]
     fn a_note_starting_at_the_old_loop_end_is_audible_after_import() {
         let mut project = yeban_model::samples::filled_project();
@@ -6931,7 +6274,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// T-FIX-1010：tick > 0 的速度/拍号映射点必须带**真实** old_*（取自工程现有映射），
-    /// 且工程里残留、文件里没有的旧点要在同一批 op 里删除。
     #[test]
     fn tempo_and_meter_points_carry_real_old_values_and_drop_stale_points() {
         let mut project = content_free_project();
@@ -7007,7 +6349,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// T-FIX-1010：多轨拆分时主总线节点**只发一次**（旧写法在循环里按未变更的
-    /// routing_graph.nodes 判断 ⇒ 第二轨再发一次会触发 DuplicateEntityId）。
     #[test]
     fn split_import_emits_the_master_routing_node_once() {
         let mut parsed = two_notes(960);
@@ -7057,8 +6398,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// M1-D11①：分轨采纳的 `FF 03` 轨名不得再计入 TrackName 损失 ——
-    /// 指挥采纳 3 个不同名字互斥（全丢），但分轨 1、2 各自采纳了自己的名字；
-    /// 旧写法只减乐器名/程序名，不减轨名，损失表虚报 3 条丢。
     #[test]
     fn split_track_names_are_not_counted_as_lost() {
         let mut parsed = two_notes(960);
@@ -7083,7 +6422,6 @@ pub mod metadata_adoption_tests {
         let project = content_free_project();
         let plan =
             plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
-        // 分轨 1、2 的新轨名确实是 Beta/Gamma（采纳真的发生了）。
         let new_names: Vec<&str> = plan
             .ops
             .iter()
@@ -7107,7 +6445,6 @@ pub mod metadata_adoption_tests {
     }
 
     /// M1-D11①（之三）：`model_note_span` 在 `start_tick == u64::MAX` 时不得溢出 ——
-    /// 旧写法 `start_tick + 1` 在 debug 下 panic、release 下回绕成 0。
     #[test]
     fn model_note_span_saturates_at_u64_max() {
         let note = ParsedNote {

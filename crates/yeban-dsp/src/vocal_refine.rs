@@ -1,20 +1,4 @@
 //! 本地声学边界精修器（夜半导入侧，离线限定）。
-//!
-//! 从回执粗起点出发，在 ±80 ms 窗内精修每音节的声学边界（ADR-0067）：
-//!
-//! * `consonant_start_s`：能量上升沿回溯（RMS 曲线上最后一个低于
-//!   1/4 峰值的帧之后一帧）。
-//! * `vowel_start_s`（VOP）：300 Hz–3 kHz 谐波带能量上升沿 + 浊音帧
-//!   （自相关峰值 > 0.5）的首个交汇帧；不是能量通量峰。
-//! * `voiced_end_s`：周期性跌破 + 带能量跌落 14 dB 持续 30 ms 后的
-//!   最后一个浊音帧。
-//! * `f0_median_hz`：浊音核内自相关 F0 的中位数。
-//! * `hnr_db`：自相关峰值估计器 `10·log10(r/(1−r))`（估计值，非临床 HNR）。
-//! * `align_confidence`：起音跳变强度 × F0 一致性；< 0.65 只标记人工复核。
-//!
-//! 全部时间为 take 内秒（与 [`crate::vocal_timemap`] 同一基准）。
-//! 帧网格：窗 2048（42.7 ms）、跳 480（10 ms）、帧时间取窗中心。
-//! F0 自相关用 FFT 法（功率谱 → 逆变换），非逐滞后直算。
 
 use std::sync::{Arc, OnceLock};
 
@@ -31,11 +15,6 @@ pub const VOP_RISE_RATIO: f32 = 4.0;
 pub const VOICED_PEAK: f32 = 0.35;
 
 /// 浊音带能量下限（FFT 功率和单位）。归一化自相关峰对近零信号同样
-/// 敏感：数字静音帧（带能量 ≤5）常以峰值 0.8–0.98 被判浊音，导致 off
-/// 越过静音桥接到下一段有调内容（行 13 隙字尾实测：53.82 后 90 ms 静音
-/// 被判浊音，off 从 53.82 拖到 54.28）。50 = 静音上限 10 倍，远低于实测
-/// 最弱元音起音帧（≥1000）；比 folk-v3 安静 20 dB 以上的 take 可能出现
-/// 软元音漏判（报告里以未锚定可见），届时再按 take 校准。
 pub const VOICED_BAND_FLOOR: f64 = 50.0;
 /// 收音判定：带能量跌落分贝。
 pub const OFF_DROP_DB: f32 = 14.0;
@@ -70,7 +49,6 @@ struct Frame {
     /// 归一化自相关峰值。
     peak: f32,
     /// 是否浊音（`peak > VOICED_PEAK` 且 F0 落在范围内，且带能量 ≥
-    /// `VOICED_BAND_FLOOR`）。
     voiced: bool,
 }
 
@@ -283,13 +261,6 @@ fn median(mut values: Vec<f64>) -> f64 {
 }
 
 /// VOP 候选判定：浊音帧、显著性（带能量 ≥1% 窗内最大，排除数值噪声）、
-/// 上升证据三选一（从本底下方越过 4 倍本底线，或单帧比 ≥1.5，或 3 帧
-/// 比 ≥2.0）、持续性（后 3 帧带能量中位 ≥ 本帧一半）。本底规则必须是
-/// “越过”而非“高于”：窗在上一元音内打开时，窗内所有帧都高于本底线，
-/// 无越过则不判（行 13 隙字实测：粗起点早 164 ms，窗开在缝字元音尾内，
-/// 无越过规则会把缝尾帧误作隙起音）。持续性区分噪声毛刺与真实起音：
-/// 毛刺下一帧即回落，真实起音后带能量持续走高。窗内 10% 分位门已删除：
-/// 扩展窗含响亮元音时分位被抬高，会把真实起音推迟约 35 ms（流字实测）。
 fn vop_qualifies(frames: &[Frame], idx: usize, floor: f32, window_max: f32) -> bool {
     let frame = &frames[idx];
     if !frame.voiced {
@@ -322,10 +293,6 @@ fn vop_qualifies(frames: &[Frame], idx: usize, floor: f32, window_max: f32) -> b
 }
 
 /// 在窗内找 VOP，返回帧下标。`closest_to` 为空时取首个合格帧（±80 ms
-/// 窗）；非空时取离该时间最近的合格帧（±300 ms 扩展窗：插值粗起点误差
-/// 可达 100 ms 以上，首帧可能是上一音节起音）。旧“窗内首个浊音帧”
-/// 规则在连唱中误取窗起点，“窗内最低点后首帧”规则误取噪声毛刺，
-/// 均已删除。
 fn find_vop(
     frames: &[Frame],
     start: f64,
@@ -372,10 +339,6 @@ fn find_vop(
 }
 
 /// 精修一个音节。
-///
-/// * `coarse_s`：回执粗起点（take 内秒）。
-/// * `prev_bound_s`：前一音节 off（pre 的下限钳制）。
-/// * `next_bound_s`：下一音节 pre（off 的上限钳制）。
 pub fn refine_note(
     source: &[f32],
     sample_rate: u32,
@@ -385,10 +348,6 @@ pub fn refine_note(
 ) -> RefinedNote {
     let search_start = coarse_s - REFINE_HALF_WINDOW_S;
     let search_end = coarse_s + REFINE_HALF_WINDOW_S;
-    // 行首音节的粗起点常是段起点（辅音/静音起点），真 VOP 可晚 100 ms 以上；
-    // 插值粗起点误差也可超 100 ms：±80 ms 内找不到时，向两侧扩展到 ±300 ms
-    // 再找一次，取离粗起点最近的合格帧（首帧可能是上一音节起音）。
-    // 扩展候选仍须 < next_bound_s（否则是下一音）且 > prev_bound_s。
     let search_end_expanded = coarse_s + 0.300;
     let search_start_expanded = coarse_s - 0.300;
     let floor_start = coarse_s - 0.300;
@@ -445,10 +404,6 @@ pub fn refine_note(
     };
     let vop = frames[vop_idx];
     let vop_s = vop.time_s;
-    // pre：谐波带能量后向 walk。从 VOP 帧起，先跳过元音帧（带 ≥0.5× 元音
-    // 水平），再跳过辅音帧（带 <0.5× 元音水平），停在上一元音帧；pre =
-    // 该帧时间 + 10 ms。偏早是安全的（锁窗含一段前元音尾/静音仍按 1.0），
-    // 偏晚会丢辅音，故取早界；走到窗起点仍在辅音里时 pre = 窗起点。
     let vowel_band = {
         let mut bands: Vec<f32> = frames
             .iter()
@@ -462,13 +417,6 @@ pub fn refine_note(
             bands[bands.len() / 2].max(1e-12)
         }
     };
-    // pre：谐波带回溯。先跳过元音帧（≥ 0.5× 元音带能量），再跳过辅音
-    // 帧（< 阈值但 ≥ 能量下限）；遇上一元音（≥ 阈值）或静音（< 下限）即
-    // 停，pre = 该帧 + 10 ms（辅音起点）。静音必须停：否则回溯穿过
-    // 静音直达窗起点，把 150 ms 静音谎报成辅音，锁窗白白吃掉输出预算
-    // （行 13 缝字实测：pre 落窗起点，核被压到 0.67×）。静音里停不丢辅
-    // 音：辅音若在静音前，自在间隙里以换气 1.0 保留；塞音闭塞段本身是
-    // 静音，本就不需锁窗保护。
     let pre_window_start = vop_s - 0.150;
     let threshold = 0.5 * vowel_band;
     let mut j = vop_idx;
@@ -489,7 +437,6 @@ pub fn refine_note(
             pre_window_start
         };
     pre_s = pre_s.clamp(prev_bound_s, vop_s);
-    // off：从 VOP 起，带能量跌落 14 dB 且失浊持续 3 帧后的最后浊音帧。
     let peak_band = frames
         .iter()
         .filter(|frame| frame.time_s >= vop_s && frame.time_s <= (vop_s + 0.500).min(next_bound_s))
@@ -521,10 +468,7 @@ pub fn refine_note(
         off_s = last_voiced;
     }
     off_s = off_s.clamp(vop_s, next_bound_s);
-    // 零长/极短核无法容纳 35 ms 锁窗 + 30 ms 收音尾：记为未锚定，
-    // 调用方做区间合并（其音频以 1.0  ride 在间隙里），不伪造边界。
     let anchored = off_s - vop_s >= 0.065;
-    // 核内 F0 中位数与 HNR 估计。
     let core_frames: Vec<&Frame> = frames
         .iter()
         .filter(|frame| {
@@ -550,9 +494,6 @@ pub fn refine_note(
         .collect();
     let peak_median = median(peak_values).clamp(0.01, 0.99);
     let hnr_db = 10.0 * libm::log10(peak_median / (1.0 - peak_median));
-    // 置信度：起音跳变强度 × F0 一致性。跳变本底取 [coarse−300 ms,
-    // coarse+80 ms] 内最低 3 帧带能量的中位数（连唱时即辅音水平，不是
-    // 上一元音水平）；一致性容差 ±100 音分（颤音容忍，仍拒八度错）。
     let mut context_bands: Vec<f32> = frames
         .iter()
         .filter(|frame| frame.time_s >= floor_start && frame.time_s <= search_end)
@@ -661,7 +602,6 @@ fn span_with_rms(rms: &[(f64, f32)], start_s: f64, end_s: f64, kind: GapKind) ->
 }
 
 /// 在休止窗内检出有调派生段：浊音帧 + 自相关峰值 > 0.75 持续 > 200 ms。
-/// 返回段按时间递增；相邻段间隔 < 50 ms 时合并。
 pub fn detect_adlib(
     source: &[f32],
     sample_rate: u32,
@@ -693,7 +633,6 @@ pub fn detect_adlib(
         }
         flush(&mut run, &mut spans);
     }
-    // 合并间隔 < 50 ms 的相邻段。
     let mut merged: Vec<AdlibSpan> = Vec::new();
     for span in spans {
         if let Some(last) = merged.last_mut()
@@ -737,7 +676,6 @@ mod tests {
             state ^= state << 17;
             (state as f32 / u64::MAX as f32) * 2.0 - 1.0
         };
-        // 辅音：0.5–0.6 s 白噪声 0.3。
         for sample in signal
             .iter_mut()
             .skip(sr_usize / 2)
@@ -745,7 +683,6 @@ mod tests {
         {
             *sample = next_noise() * 0.3;
         }
-        // 元音：0.6–1.4 s，基频 150 Hz 谐波（20 ms 起音）。
         for (i, sample) in signal
             .iter_mut()
             .enumerate()
@@ -799,9 +736,6 @@ mod tests {
 
     #[test]
     fn refine_legato_fallback_finds_second_vowel() {
-        // 连唱：元音 1（150 Hz，0.2–0.6 s）→ 0.2 倍弱谷（0.6–0.65 s）→
-        // 元音 2（200 Hz，0.65–1.2 s）。窗前本底是元音 1（主规则失效），
-        // 备用上升规则须在 0.65 s 附近找到 VOP，而不是窗起点。
         let sr = 48_000;
         let sr_usize = sr as usize;
         let mut signal = vec![0.0_f32; sr_usize * 2];
@@ -852,9 +786,6 @@ mod tests {
 
     #[test]
     fn refine_tiny_periodic_signal_not_voiced() {
-        // 极小幅值纯音：归一化自相关峰 ≈1.0（无能量门会被判浊音），但带
-        // 能量远低于 VOICED_BAND_FLOOR，必须未锚定。钉住行 13 隙字尾与
-        // 行 5 呼吸段的静音误判修复（带能量 ≤5 的近零帧成批判浊音）。
         let sr = 48_000;
         let signal: Vec<f32> = (0..sr * 2)
             .map(|i| {

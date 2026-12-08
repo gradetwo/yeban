@@ -1,40 +1,4 @@
 //! 自动相位对齐：互相关测轨间延时（手动相位对齐第二层）。
-//!
-//! 手动层（[`crate::sample_delay::SampleDelay`] + `TrackV3::delay_samples`）
-//! 只给“把一条轨推后 N 采样”的执行机构，不回答“该推多少”。本模块回答后者：
-//! 给定两条单声道信号（基准轨与目标轨的 solo 渲染混音），用归一化互相关
-//! 量出目标轨相对基准轨的到达时差，并判断极性是否反转。
-//!
-//! ## 设计来源
-//!
-//! Logic Pro **没有**自动互相关对齐功能（只有轨延时与 Sample Delay 插件，
-//! 手动层已照抄），因此本模块的设计不抄 Logic，抄常见自动对齐插件的做法
-//! （Sound Radix Auto-Align 式）：归一化互相关 + 峰值搜索 + 抛物线插值。
-//! 补偿侧（只延时先到的轨、正延时、±4800 采样窗）抄 Logic 的轨延时语义。
-//!
-//! ## 符号约定
-//!
-//! `lag_samples > 0` = 目标轨比基准轨**晚到** `lag_samples` 采样
-//! （`target[n] ≈ reference[n - lag]`）。补偿时延时**先到的那条轨**：
-//! `lag > 0` 延基准轨 `+lag`，`lag < 0` 延目标轨 `|lag|` —— 只用正延时，
-//! 不需要前瞻（lookahead）。
-//!
-//! ## 算法
-//!
-//! 1. 取两信号公共长度的前段；过短（< [`MIN_SIGNAL_FRAMES`]）拒绝。
-//! 2. 在最响的 [`ANALYSIS_WINDOW_FRAMES`] 帧窗口里量（整曲太长时只量最响
-//!    的 5 秒：成本有界，且静音段不贡献相关性）；两轨都静音（RMS <
-//!    [`SILENCE_RMS`]）时拒绝，不返回“lag = 0”的假答案。
-//! 3. 粗筛：8 倍抽取（块均值）后算原始互相关，峰值定粗 lag；精修：在粗 lag
-//!    附近 ±[`REFINE_RADIUS`] 采样内按**逐 lag 归一化**相关系数重算，取
-//!    绝对值最大的极值（正峰或负峰）；抛物线插值给亚采样 lag。
-//! 4. 负峰胜出 ⇒ [`DelayMeasurement::polarity_inverted`] 为真（两轨极性相反）。
-//!
-//! ## 确定性 [ARCH-DET-001]
-//!
-//! 纯函数：同一对输入、同一 `max_lag_samples` ⇒ 逐位相同的输出。无随机源、
-//! 无时间、无线程。并列峰（例如周期信号）按“`|lag|` 最小、其次取正”
-//! 的固定顺序裁决，不依赖迭代器或哈希顺序。
 
 /// 测量所需的最短公共长度（帧）。短于此的信号连一个相关峰都撑不起来。
 pub const MIN_SIGNAL_FRAMES: usize = 1_024;
@@ -227,12 +191,6 @@ fn lags_by_abs_asc(max_lag: i32) -> Vec<i32> {
 }
 
 /// 基于基 2 FFT 的全 lag 原始互相关（粗筛用，O(N log N)）：
-/// 对任意 `|lag| <= max_lag`，`result[lag]` 等价于 `Σ x[i]·y[i+lag]`。
-/// 复数谱乘法 `conj(FFT(ref)) * FFT(target)` 经 IFFT 后：
-/// - `lag >= 0` 落在 `out[lag]`；
-/// - `lag < 0`（令 `k = -lag`）落在 `out[n_fft - k]`。
-///
-/// 全程走 `crate::math::fft`（纯 `libm`，`ARCH-DET-001` 确定性）。
 fn coarse_cross_correlation_fft(reference: &[f32], target: &[f32]) -> Vec<f64> {
     use realfft::RealFftPlanner;
     use realfft::num_complex::Complex;
@@ -262,7 +220,6 @@ fn coarse_cross_correlation_fft(reference: &[f32], target: &[f32]) -> Vec<f64> {
     r2c.process_with_scratch(&mut buf, &mut tgt_spec, &mut scratch)
         .expect("realfft forward length matches plan");
 
-    // Z[k] = conj(X[k]) * Y[k]
     for (x, y) in ref_spec.iter_mut().zip(tgt_spec.iter()) {
         *x = x.conj() * *y;
     }
@@ -281,7 +238,6 @@ fn coarse_cross_correlation_fft(reference: &[f32], target: &[f32]) -> Vec<f64> {
 }
 
 /// 信号平方前缀和（`prefix[i] = Σ_{0..i} signal[j]^2`，f64 累加），
-/// 使任意重叠区间的能量查询降为 O(1)。
 fn energy_prefix(signal: &[f32]) -> Vec<f64> {
     let mut prefix = Vec::with_capacity(signal.len() + 1);
     prefix.push(0.0_f64);
@@ -295,7 +251,6 @@ fn energy_prefix(signal: &[f32]) -> Vec<f64> {
 }
 
 /// 逐 lag 归一化相关系数（f64 累加，精修用）：分子是重叠区的互相关，
-/// 分母由平方前缀和在 O(1) 内给出（与逐采样累加能量数学等价）。
 fn normalized_correlation_with_prefix(
     reference: &[f32],
     target: &[f32],
@@ -348,9 +303,6 @@ fn normalized_correlation_with_prefix(
 }
 
 /// 按“|lag| 最小、其次取正”的顺序枚举闭区间 `[low, high]` 内的 lag。
-///
-/// 精修步必须用它：`lags_by_abs_asc(high)` 再过滤在 `high < 0` 时是空的
-/// （`1..=负数` 为空区间），负 lag 区的精修会直接丢峰（实测：-120 测成 0）。
 fn lags_in_range_asc(low: i32, high: i32) -> Vec<i32> {
     let mut lags = Vec::with_capacity((high - low + 1).max(0) as usize);
     if low <= 0 && 0 <= high {
@@ -370,7 +322,6 @@ fn lags_in_range_asc(low: i32, high: i32) -> Vec<i32> {
 }
 
 /// 抛物线插值：三点相关系数（`center` 处取极值）顶点相对 `center` 的偏移，
-/// 钳到 [-1, 1]（边界上无三点时调用方不插值）。
 fn parabolic_offset(before: f32, center: f32, after: f32) -> f64 {
     let denominator = f64::from(before) - 2.0 * f64::from(center) + f64::from(after);
     if denominator == 0.0 {
@@ -381,13 +332,6 @@ fn parabolic_offset(before: f32, center: f32, after: f32) -> f64 {
 }
 
 /// 测两条单声道信号的到达时差（归一化互相关，见模块文档）。
-///
-/// `reference` / `target` 是同一采样率的单声道信号（调用方负责混音与对齐
-/// 长度：只用公共长度）；`max_lag_samples` 是搜索窗（±，采样）。
-///
-/// # Errors
-///
-/// - 信号太短 / 任一轨静音 / `max_lag_samples == 0` → [`MeasureDelayError`]。
 #[must_use = "测量失败必须由调用方处理，静默丢弃会产出假 lag"]
 pub fn measure_delay(
     reference: &[f32],
@@ -413,7 +357,6 @@ pub fn measure_delay(
     let reference = remove_mean(ref_window);
     let target = remove_mean(target_window);
 
-    // 粗筛：8 倍抽取后用 FFT 一次算出全部 lag 的原始互相关，峰值（绝对值最大）定粗 lag。
     let max_lag = max_lag_samples as i32;
     let coarse_max = max_lag / DECIMATION as i32;
     let ref_coarse = decimate(&reference);
@@ -440,16 +383,12 @@ pub fn measure_delay(
                 0.0
             }
         };
-        // 相对容差内的“并列”按最小 |lag| 裁决：周期信号的正峰与反相 trough
-        // 在实数算术里严格相等，只差累加舍入噪声。
-        // 容差 1e-4 远小于真实相邻峰差（≥ 2e-4 量级），只吞舍入噪声。
         if value > best_coarse_abs * (1.0 + 1e-4) {
             best_coarse_abs = value;
             best_coarse_lag = lag;
         }
     }
 
-    // 精修：粗 lag 附近 ±16 采样内逐 lag 归一化，取绝对值最大的极值。
     let refine_low = (best_coarse_lag * DECIMATION as i32 - REFINE_RADIUS as i32).max(-max_lag);
     let refine_high = (best_coarse_lag * DECIMATION as i32 + REFINE_RADIUS as i32).min(max_lag);
     let ref_prefix = energy_prefix(&reference);
@@ -477,8 +416,6 @@ pub fn measure_delay(
     let mut rho_by_lag = std::collections::BTreeMap::new();
     for (lag, rho) in refine_rhos {
         rho_by_lag.insert(lag, rho);
-        // 与粗筛同一条并列裁决（容差按 f64 累加的舍入取 1e-6；抛物线插值
-        // 会把 1 采样内的取舍误差抹平，终值仍落在真峰附近）。
         if rho.abs() > best_abs * (1.0 + 1e-6) {
             best_abs = rho.abs();
             best_rho = rho;
@@ -486,7 +423,6 @@ pub fn measure_delay(
         }
     }
 
-    // 抛物线插值（边界上无三点时不插值，lag 即整数峰）。
     let mut lag = f64::from(best_lag);
     if best_lag > refine_low
         && best_lag < refine_high
@@ -520,7 +456,6 @@ mod tests {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;
-            // [-1, 1) 均匀噪声。
             out.push((state >> 11) as f32 / (1u64 << 53) as f32 * 2.0 - 1.0);
         }
         out
@@ -567,7 +502,6 @@ mod tests {
 
     #[test]
     fn negative_lag_is_recovered() {
-        // 目标轨比基准轨早到 120 采样：基准 = 目标延迟 120 后的版本。
         let target = noise(0xdead_beef_cafe_f00d, 48_000);
         let reference = delayed(&target, 120);
         let measurement = measure_delay(&reference, &target, 2_400).expect("可测");
@@ -580,13 +514,8 @@ mod tests {
         let reference = noise(0x1111_2222_3333_4444, 96_000);
         let target = delayed_fractional(&reference, 240.4);
         let measurement = measure_delay(&reference, &target, 2_400).expect("可测");
-        // 抛物线拟合三角峰顶有系统性偏差（真值 240.4 时拟合值约 240.25）：
-        // 线性插值的相关峰是三角形，抛物线低估偏移量，最大偏差约 0.15。
-        // 施加只用整数值（240），浮点值只作显示，容差取 0.3。
         assert!((measurement.lag_samples - 240.4).abs() < 0.3);
         assert_eq!(measurement.lag_samples_rounded, 240);
-        // 线性插值把能量分到相邻两采样（0.6/0.4）：理论峰值 = 0.6 / √(0.6²+0.4²)
-        // ≈ 0.83，不是 1.0；0.9 的门是错的，0.8 才是对的门。
         assert!(measurement.correlation > 0.8);
     }
 
@@ -643,7 +572,6 @@ mod tests {
 
     #[test]
     fn periodic_signal_prefers_smallest_lag() {
-        // 周期 480 采样的正弦：lag 120 与 lag 600 的相关峰相同，裁决取 |lag| 最小。
         let mut reference = Vec::with_capacity(48_000);
         for index in 0..48_000 {
             reference.push((2.0 * core::f32::consts::PI * index as f32 / 480.0).sin());
@@ -656,7 +584,6 @@ mod tests {
 
     #[test]
     fn window_picks_loudest_region() {
-        // 前 40 秒静音、后 8 秒有声：窗口必须落在有声段。
         let mut reference = vec![0.0_f32; 48_000 * 48];
         let burst = noise(0x1234_9876_5432_10fe, 48_000 * 8);
         reference[48_000 * 40..].copy_from_slice(&burst);

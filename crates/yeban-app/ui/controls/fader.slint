@@ -1,62 +1,27 @@
-// 夜半 (Yeban) — 共享控件 · 推子 (`line/ui-skeuo-theme` 一期, 2026-11-16)
-//
-// 两个变体:
-//   - `Fader`  垂直推子 (混音台通道条 / 主控条)。根 = **手势面几何**
-//     (调用方给的 x/y/width/height 与旧内联 `TouchArea` 逐位相同), 内部
-//     导轨 / 推子帽的相对坐标由 `rail-x` / `cap-x` 注入 (通道条与主控条
-//     两组旧值不同, ⛔ 不在本文件里擅自统一)。
-//   - `HFader` 水平滑块 (设备架 EQ 增益 / 发送增益)。根 = 旧内联里
-//     「语义节点 + 导轨 + 滑块头 + 手势面」四件套的外包围盒; 四者的相对
-//     几何全部以入参注入, 三处旧调用点 (展示轨 EQ / 主总线 EQ / 发送)
-//     的算式逐位保留 (见各入参注释)。
-//
-// 交互契约与旧内联**逐字对齐**: 回调只报手势原始量 (垂直 = 手势面内的
-// `mouse-y` 长度; 水平 = 归一化 `mouse-x / width`), 值域换算仍在宿主,
-// ⛔ 本文件不做任何值域算术 (除 `fraction` 的显示位置)。
-//
-// 质感: flat 时全部绘制与旧内联逐像素相同 (导轨 `bg-void` / 推子帽
-// `bg-raised` + 1px 强调边 / 滑块头 `gold-deep`); physical 时走
-// `Tokens` §10 的材质令牌 (凹槽内影、帽体渐变 + 落影 + 中央指示线)。
-// 光源恒左上 (投影右下、高光在上), 见 tokens.slint §10 的纪律。
 
 import { Tokens, UiText } from "../tokens.slint";
 
 export component Fader inherits Rectangle {
-    /// 推子帽位置的唯一来源 (0.0–1.0, 投影注入; 本控件不钳制 —— 旧内联
-    /// 也不钳制, 位置算式与旧式逐位相同)。
     in property <float> fraction: 0.0;
-    /// 导轨左沿 (相对手势面): 通道条与主控条同为 16px (旧内联原值:
-    /// 两处导轨绝对 x 分别为 38 / 40, 手势面 x 分别为 22 / 24)。
     in property <length> rail-x: 16px;
-    /// 推子帽左沿 (相对手势面): 两处同为 8px (帽绝对 x 分别为 30 / 32)。
     in property <length> cap-x: 8px;
-    /// 推子帽描边色 (flat): 通道条 `gold-deep` / 主控条 `gold` (旧内联原值)。
     in property <color> cap-accent: Tokens.gold-deep;
-    // 无障碍转发: 语义节点 = 推子帽 (与旧内联的节点形状一致)。
     in property <string> a11y-id: "";
     in property <string> a11y-label: "";
     in property <string> a11y-value: "";
     in property <float> a11y-min: 0.0;
     in property <float> a11y-max: 0.0;
     in property <float> a11y-step: 0.1;
-    /// 按下 (参数 = 手势面内 `mouse-y`, 与旧回调逐字相同)。
     callback grabbed(length);
-    /// 拖动 (同上)。
     callback dragged(length);
-    /// 收尾 (`up` 与 `cancel` 都走这里, 与旧内联同款)。
     callback released();
-    /// 双击 (旧内联 = 回 unity / 回中央, 落点由调用方接)。
     callback reset-requested();
 
-    // 无障碍语义: 整个推子根 = Slider (⛔ 不再只让会动的推子帽承载语义 —
-    // 帽子的 `y` 随值动, UIA 读到的 bounds 会跟着漂; 根的 bounds 是稳定的命中面)。
     callback a11y-step-requested(int);
     callback a11y-set-value-requested(float);
 
     background: transparent;
 
-    // T-FIX-1121：拖拽中 / 悬停时的实时 dB 读数（文字由 a11y-value 同一份
-    // 提供，⛔ 不另造第二份格式化）。读数贴在推子帽上方，不遮挡帽面。
     in-out property <bool> readout-active: false;
     property <length> gesture-start-y: 0px;
     property <float> fine-factor: 0.1;
@@ -78,8 +43,6 @@ export component Fader inherits Rectangle {
         }
     }
 
-    // 键盘焦点: 方向键 = 1 格 (0.1 dB 由宿主落), PageUp/PageDown = 10 格。
-    // 零尺寸 (与 Slint 内置 SliderBase 同形): 只承载焦点与键事件, 不画像素。
     fader_focus := FocusScope {
         width: 0;
         height: 0;
@@ -102,18 +65,14 @@ export component Fader inherits Rectangle {
         }
     }
 
-    // 导轨: 旧几何 6×104 @ (rail-x, 6)。
     Rectangle {
         x: root.rail-x;
         y: 6px;
         width: 6px;
         height: 104px;
-        // `void-brush` 在 flat 时恒等于 `bg-void` 纯色 (令牌层的不变式),
-        // 因此这里无条件绑 brush, 不写模式三元。
         background: Tokens.void-brush;
         border-radius: Tokens.radius-sm;
 
-        // physical: 凹槽内影近似 (上沿深线 = 槽内背光, 下沿淡线 = 槽底反光)。
         Rectangle {
             x: 0;
             y: 0;
@@ -131,7 +90,6 @@ export component Fader inherits Rectangle {
         }
     }
 
-    // 推子帽: 旧几何 22×16, y = 6 + 88 × (1 − fraction) (行程 88px)。
     Rectangle {
         x: root.cap-x;
         y: 6px + 88px * (1.0 - root.fraction);
@@ -146,7 +104,6 @@ export component Fader inherits Rectangle {
         drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
         drop-shadow-blur: Tokens.shadow-ctl-blur;
 
-        // physical: 上沿受光线 (斜面亮边)。
         Rectangle {
             x: 1px;
             y: 0;
@@ -155,7 +112,6 @@ export component Fader inherits Rectangle {
             background: Tokens.bevel-light;
         }
 
-        // physical: 中央指示线 —— 它是**读数对齐线** (信息), 不是装饰。
         Rectangle {
             x: 2px;
             y: parent.height / 2;
@@ -164,7 +120,6 @@ export component Fader inherits Rectangle {
             background: Tokens.skin-text-strong.with-alpha(Tokens.texture-physical ? 0.28 : 0.0);
         }
 
-        // physical: 下沿背光线 (斜面暗边)。
         Rectangle {
             x: 1px;
             y: parent.height - 1px;
@@ -174,7 +129,6 @@ export component Fader inherits Rectangle {
         }
     }
 
-    // T-FIX-1121：实时 dB 读数（拖拽中或悬停时出现；与 a11y-value 同源）。
     if root.readout-active || gesture.has-hover : UiText {
         x: root.cap-x;
         y: 6px + 88px * (1.0 - root.fraction) - 18px;
@@ -187,7 +141,6 @@ export component Fader inherits Rectangle {
         overflow: elide;
     }
 
-    // 手势面: 覆盖整个根 (与旧内联的手势面逐位相同: 静态、不随数值动)。
     gesture := TouchArea {
         mouse-cursor: MouseCursor.grab;
         width: parent.width;
@@ -202,9 +155,6 @@ export component Fader inherits Rectangle {
                 fader_focus.focus();
                 root.grabbed(self.mouse-y);
             } else if (event.kind == PointerEventKind.move) {
-                // Logic Pro 同款：按住 Shift 把指针位移缩成 1/10 再上报。
-                // 用按下点的 y 作锚，换算后的“虚拟指针 y”交给宿主既有的
-                // `dragged_fader_db`（起点重算口径不变，⛔ 不另改宿主签名）。
                 if (event.modifiers.shift) {
                     root.dragged(root.gesture-start-y
                         + (self.mouse-y - root.gesture-start-y) * root.fine-factor);
@@ -220,55 +170,34 @@ export component Fader inherits Rectangle {
 }
 
 export component HFader inherits Rectangle {
-    /// 滑块头位置 (0.0–1.0; 调用方注入已钳制的归一化位置, 与旧内联的
-    /// `*-fraction-clamped` 逐位相同 —— 钳制仍在调用方, ⛔ 本文件不重复)。
     in property <float> fraction: 0.0;
-    /// 导轨上沿 (相对根): 展示轨 EQ 10px / 主总线 EQ 7px / 发送 6px。
     in property <length> rail-y: 10px;
-    /// 滑块头上沿 (相对根): 4px / 1px / 2px (同上顺序)。
     in property <length> thumb-y: 4px;
-    /// 滑块头尺寸: EQ 两处 12×16 / 发送 12×12。
     in property <length> thumb-width: 12px;
     in property <length> thumb-height: 16px;
-    /// 滑块头位置算式的行程扣减: `(根宽 − 本值) × fraction`。
-    /// EQ 两处与发送都是 12 (头宽); 主总线 EQ 是 40 (旧式原值, 逐位保留)。
     in property <length> thumb-travel-inset: 12px;
-    /// 语义节点高度: 展示轨 EQ 24px / 主总线 EQ 18px / 发送 16px。
     in property <length> node-height: 24px;
-    /// 0 dB 刻度 (值域跨 0 时由调用方打开; 位置算式见 `zero-tick-inset`)。
     in property <bool> show-zero-tick: false;
-    /// 刻度左沿 = `(根宽 − 本值) / 2`: 展示轨 EQ 0 / 主总线 EQ 28px (旧式原值)。
     in property <length> zero-tick-inset: 0px;
-    /// 滑块头在不可用时的落色 (flat): 展示轨 EQ 不可用 = `line`, 其余恒 `gold-deep`。
     in property <color> thumb-color: Tokens.gold-deep;
     in property <bool> thumb-visible: true;
     in property <bool> node-visible: true;
     in property <bool> touch-visible: true;
-    /// 绘制件 (导轨 / 刻度 / 滑块头) 的总可见性: 主总线 EQ 在不可用时
-    /// 连导轨一起隐藏 (旧内联里它们是语义节点的子件, 随节点同隐);
-    /// 展示轨 EQ 与发送恒 true (导轨在不可用时仍画)。
     in property <bool> parts-visible: true;
-    /// 手势面尺寸: 0 = 取根尺寸 (默认); 展示轨 EQ 传固定 300×24 (旧内联
-    /// 原值: 即使语义节点在窄面板下收窄, 手势面仍是 300 —— 逐位保留)。
     in property <length> hit-width: 0px;
     in property <length> hit-height: 0px;
-    // 无障碍转发: 语义节点是根内部的一块透明矩形 (旧内联同形状)。
     in property <string> a11y-id: "";
     in property <string> a11y-label: "";
     in property <string> a11y-value: "";
     in property <float> a11y-min: 0.0;
     in property <float> a11y-max: 0.0;
     in property <float> a11y-step: 0.1;
-    /// 按下 (参数 = 手势面内的归一化位置, 与旧回调逐字相同)。
     callback grabbed(float);
-    /// 拖动 (同上)。
     callback dragged(float);
-    /// 收尾 (同上)。
     callback released();
 
     background: transparent;
 
-    // 语义节点 (透明; 只承载无障碍语义, 不画像素 —— 旧内联同款)。
     Rectangle {
         x: 0;
         y: 0;
@@ -286,7 +215,6 @@ export component HFader inherits Rectangle {
         accessible-value: root.a11y-value;
     }
 
-    // 导轨: 高 4px, 满宽 (旧内联原值)。
     Rectangle {
         x: 0;
         y: root.rail-y;
@@ -297,7 +225,6 @@ export component HFader inherits Rectangle {
         visible: root.parts-visible;
     }
 
-    // 0 dB 刻度: 1×12 (旧内联原值; 上沿 = 导轨上沿 − 4)。
     Rectangle {
         x: (parent.width - root.zero-tick-inset) / 2;
         y: root.rail-y - 4px;
@@ -307,14 +234,11 @@ export component HFader inherits Rectangle {
         visible: root.parts-visible && root.show-zero-tick;
     }
 
-    // 滑块头。
     Rectangle {
         x: (parent.width - root.thumb-travel-inset) * root.fraction;
         y: root.thumb-y;
         width: root.thumb-width;
         height: root.thumb-height;
-        // flat 时 `accent-brush` 恒等于 `gold-deep` —— 但不可用态的落色
-        // (`thumb-color` = `line`) 不是它, 故 flat 分支走同色双停渐变。
         background: Tokens.texture-physical
             ? Tokens.accent-brush
             : @linear-gradient(180deg, root.thumb-color, root.thumb-color);
@@ -325,7 +249,6 @@ export component HFader inherits Rectangle {
         drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
         drop-shadow-blur: Tokens.shadow-ctl-blur;
 
-        // physical: 头体上沿受光线。
         Rectangle {
             x: 1px;
             y: 0;
@@ -335,7 +258,6 @@ export component HFader inherits Rectangle {
         }
     }
 
-    // 手势面: 静态 (不随数值动), 读归一化位置 —— 与旧内联逐字相同。
     TouchArea {
         mouse-cursor: MouseCursor.grab;
         x: 0;

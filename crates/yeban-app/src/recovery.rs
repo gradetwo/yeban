@@ -1,29 +1,4 @@
 //! 旧版旁挂恢复文件（`.recover`）的**只读器**（T-FIX-739 起；T-FIX-2003155 退役写盘器）。
-//!
-//! ## 现状（T-FIX-2003155：统一自动保存）
-//!
-//! 20 s `.recover` 写盘器已退役：唯一的自动保存是 60 s `.yeban.autosave` 草稿
-//! （`crate::autosave` 纯逻辑层 + `host::wire_autosave_and_recovery` 的定时器，
-//! ARCH-SYS-001 的「每 60 秒」）。本模块只剩**读**旧版旁挂文件的函数，供启动
-//! 扫描迁移用：[`detect`]（四态检测）、[`startup_notice`]（可读提示）、
-//! [`discard`]（清理）。旧版留下的 `.recover` 文件仍是合法容器，启动扫描把它
-//! 列进同一恢复面板（`host::publish_recovery_scan`），不再另立写盘器与入口。
-//!
-//! ## 三条硬约束（读侧仍有效）
-//!
-//! 1. **不新造第二套工程序列化**：旁挂内容与用户按「保存」走的是同一条
-//!    `write_project_container_*` / 原子写实现。
-//! 2. **默认不误报**：只在旁挂文件确实存在时才提示；正常保存会 [`discard`]。
-//! 3. **失效不冒充可用**：主文件比旁挂文件新，或旁挂文件不是 ZIP 头，都返回
-//!    `None` / `Invalid`，绝不把坏文件当成"可恢复"。
-//!
-//! ## 边界（如实）
-//!
-//! * 旁挂文件与主文件同目录，名字是 `<主文件>.recover`；主文件不存在（未命名工程）
-//!   时没有旁挂位置。
-//! * 恢复入口是 GUI 恢复面板（启动扫描列出的旧版旁挂项）；`yeban-app --open <recover>`
-//!   也仍可用 —— 它就是一个合法的 `.yeban` 容器，打开后另存为原文件即可。
-//! * 自动保存间隔内（默认 60 s）的编辑仍可能丢；本单不承诺零丢失。
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -49,8 +24,6 @@ pub enum RecoveryState {
         reason: String,
     },
     /// 主文件已更新，旁挂文件已过期；清理失败时保留现场并报告“过期且清理失败”。
-    ///
-    /// 这一档**绝不**给 `--open` 恢复入口：它不是可恢复副本，只是没删掉的旧快照。
     Stale {
         /// 已过期但未删掉的旁挂文件。
         sidecar: PathBuf,
@@ -68,12 +41,6 @@ pub fn sidecar_path(target: &Path) -> PathBuf {
 }
 
 /// 检查主文件旁是否有可用的恢复副本。
-///
-/// 规则：
-/// * 旁挂文件不存在 ⇒ [`RecoveryState::None`]；
-/// * 旁挂文件为空 / 不是 ZIP 头 ⇒ [`RecoveryState::Invalid`]（保留现场）；
-/// * 主文件存在且不旧于旁挂文件 ⇒ 旁挂文件已失效，删除并返回 `None`；
-/// * 其余 ⇒ [`RecoveryState::Available`]。
 #[must_use]
 pub fn detect(target: &Path) -> RecoveryState {
     let sidecar = sidecar_path(target);
@@ -105,9 +72,6 @@ pub fn detect(target: &Path) -> RecoveryState {
         && let (Ok(main_time), Ok(sidecar_time)) = (main.modified(), metadata.modified())
         && main_time >= sidecar_time
     {
-        // 主文件不比旁挂旧 ⇒ 正常保存/外部替换已经发生，旁挂失效。
-        // 删除失败不能吞成 None：那会留下一个下次启动还要处理的旧快照，
-        // 而且用户完全不知道它为什么还在。这里显式返回 Stale，提示里不给恢复入口。
         return match std::fs::remove_file(&sidecar) {
             Ok(()) => RecoveryState::None,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => RecoveryState::None,
@@ -121,10 +85,6 @@ pub fn detect(target: &Path) -> RecoveryState {
 }
 
 /// 启动时可读的恢复提示；没有旁挂文件时返回 `None`。
-///
-/// `Available` 给**恢复入口**（`--open <recover>`）与"原文件未被改写"这一事实；
-/// `Invalid` / `Stale` 只报告现场与原因，⛔ 不给恢复入口，避免把坏文件或过期快照
-/// 说成可恢复。
 #[must_use]
 pub fn startup_notice(target: &Path) -> Option<String> {
     match detect(target) {
@@ -146,13 +106,6 @@ pub fn startup_notice(target: &Path) -> Option<String> {
 }
 
 /// 删除旧版旁挂文件（正常保存/正常退出；T-FIX-2003155 之后只清旧版残留）。
-///
-/// 不存在不算错。
-///
-/// # Errors
-///
-/// 删除失败返回给用户看的原因；调用方必须把它写进可见区（保存后的提示条）或在
-/// 下次启动由 [`detect`] 的 [`RecoveryState::Stale`] 继续报告。⛔ 不能吞成 stderr。
 pub fn discard(target: &Path) -> Result<(), String> {
     let sidecar = sidecar_path(target);
     match std::fs::remove_file(&sidecar) {

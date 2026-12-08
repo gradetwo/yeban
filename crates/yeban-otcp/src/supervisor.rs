@@ -1,22 +1,4 @@
 //! 服务端监管：启动、健康检查、关闭。
-//!
-//! 生命周期（设计稿 §2.1）：
-//! * 任务临时目录在控制根下，子目录先建好并校验 0700；
-//! * 启动：`OpenTune --control-api --control-api-dir=<dir>`
-//!   `--control-api-ready-file=<dir>/ready.json`
-//!   `--control-api-launch-nonce=<nonce>`，`OPENTUNE_DATA_DIR` 指向任务临时目录；
-//! * 等 `ready.json` ≤ 30 s → 读 `<pid>.json` → 校验 nonce / pid 存活 /
-//!   启动时间（陈旧即不连、可删）；
-//! * TCP 连字面量 `127.0.0.1:<port>` → 2000 ms 内发 `session.hello`，
-//!   校验 `instanceId` / `serverProof` / `pid` 与发现文件一致；
-//! * `session.info` 门：必需能力与构建提交号，否则闭合失败
-//!   `otcpUnsupportedBuild` 并点名实测提交号；
-//! * 关闭（每条路径都走）：取消未终态任务 → 等终态 → `ui.getState` +
-//!   解散模态框 → `app.quit` → 等退出 ≤ 10 s → SIGTERM → 等 ≤ 5 s →
-//!   SIGKILL → 回收 → 删任务临时目录。
-//!
-//! ⛔ std-only：没有 `libc` 依赖，SIGTERM 走 `/bin/kill -TERM <pid>`
-//! （best-effort；失败时直接 SIGKILL），SIGKILL 用 `Child::kill()`。
 
 use std::fs;
 use std::io::Write;
@@ -35,7 +17,6 @@ use crate::discovery::{
 use crate::error::OtcpError;
 
 /// `session.info` 要求的能力（设计稿 §2.1；`prefs.write` 只在请求
-/// prefs 操作时才要求，v1 只改 `tuningHz`，故不在启动门里）。
 pub const REQUIRED_CAPABILITIES: &[&str] = &[
     "session.v1",
     "read.v1",
@@ -63,7 +44,6 @@ pub struct ServerSession {
     /// 子进程所在进程组（Unix 上启动时自建；Windows 无此概念）。
     child_process_group: Option<u32>,
     /// 本会话上启动过的服务端任务 id（`j:<短id>:<序号>` 形，供关机取消；
-    /// ⛔ 不是 yeban 任务 id——`job.cancel` 只认服务端派发的形）。
     pub otcp_jobs: Vec<String>,
     /// 任务临时目录（Drop 时删除）。
     job_temp_dir: PathBuf,
@@ -87,7 +67,6 @@ impl ServerSession {
 
 impl Drop for ServerSession {
     fn drop(&mut self) {
-        // 兜底：子进程还在就 SIGKILL，临时目录删除。
         if let Some(mut child) = self.child.take() {
             if let Some(pgid) = self.child_process_group {
                 signal_process_group(pgid, "KILL");
@@ -101,8 +80,6 @@ impl Drop for ServerSession {
 }
 
 /// 启动一个服务端会话（一个任务一个服务端，⛔ 不共享）。
-///
-/// `job_id` 是 yeban 任务 id（同时作 `import.start` 的 `idempotencyKey`）。
 pub fn start_server(config: &OtcpConfig, job_id: &str) -> Result<ServerSession, OtcpError> {
     crate::discovery::validate_job_id(job_id)?;
     let bin = &config.opentune_bin;
@@ -157,13 +134,7 @@ pub fn start_server(config: &OtcpConfig, job_id: &str) -> Result<ServerSession, 
         .arg(format!("--control-api-ready-file={}", ready_file.display()))
         .arg(format!("--control-api-launch-nonce={nonce}"));
     apply_display(config, &mut command);
-    // xvfb-run 会替换 program/args，进程组必须在 wrap 之后设：否则设在外层
-    // Command 上的 process_group 会随整表替换丢失，强杀时只剩包装进程。
     put_child_in_own_process_group(&mut command);
-    // ⚠ 审计 #18：env 与 stdio 必须在 apply_display 之后才设。Xvfb 路径的
-    // wrap_xvfb 会整表替换 Command（只搬 program/args/env，stdio 无从读回），
-    // 先设的 stdio 会被静默丢掉——子进程继承 MCP 的 stdio 会直接破坏
-    // JSON-RPC 流；env 的顺序同理以此为准（wrap 侧已修为搬运 env 兜底）。
     command
         .env("OPENTUNE_DATA_DIR", &job_temp_dir)
         .stdin(Stdio::null())
@@ -192,7 +163,6 @@ pub fn start_server(config: &OtcpConfig, job_id: &str) -> Result<ServerSession, 
             return Err(error);
         }
     };
-    // 内层已接管子进程的 Drop 兜底：把句柄交给会话。
     let mut session = session;
     #[cfg(unix)]
     let child_process_group = Some(child.id());
@@ -211,8 +181,6 @@ fn start_server_inner(
     nonce: &str,
 ) -> Result<ServerSession, OtcpError> {
     let ready = wait_ready_file(control_dir, Duration::from_secs(config.timeouts.ready_secs))?;
-    // ready 文件只含 {pid, instanceId}（PROTOCOL §5.5）；发现文件即
-    // <control_dir>/<pid>.json，端口在发现文件里，不在 ready 文件里。
     let discovery_path = control_dir.join(format!("{}.json", ready.pid));
     let discovery = read_discovery_file(&discovery_path, nonce)?;
     if discovery.instance_id != ready.instance_id {
@@ -228,7 +196,6 @@ fn start_server_inner(
         discovery.port,
         Duration::from_millis(config.timeouts.hello_ms * 5),
     )?;
-    // session.hello：连接后 2000 ms 内必须发出（spec 固定值）。
     let hello = client.call(
         "session.hello",
         json!({
@@ -287,9 +254,6 @@ fn verify_hello(hello: &Value, discovery: &DiscoveryFile) -> Result<(), OtcpErro
 }
 
 /// `session.info` 门：必需能力齐全；构建提交号非空。
-///
-/// 返回 `(build_commit, processing, editing_scheme)`。
-/// 能力缺失 ⇒ `otcpUnsupportedBuild` 并点名实测提交号。
 fn gate_session_info(info: &Value, job_id: &str) -> Result<(String, Value, String), OtcpError> {
     let build_commit = info
         .get("build")
@@ -339,11 +303,6 @@ fn gate_session_info(info: &Value, job_id: &str) -> Result<(String, Value, Strin
 }
 
 /// 显示配置落到启动命令上。
-///
-/// * `Inherit`：`DISPLAY` 已设时原样继承；未设时包 `xvfb-run`（须实测，
-///   见设计稿 §9 开放问题 1——Xvfb 下 `ui.getState` 须可用）；
-/// * `Explicit(display)`：设 `DISPLAY=<display>`；
-/// * `Xvfb`：包 `xvfb-run`。
 fn apply_display(config: &OtcpConfig, command: &mut Command) {
     match &config.display {
         DisplayConfig::Inherit => {
@@ -359,11 +318,6 @@ fn apply_display(config: &OtcpConfig, command: &mut Command) {
 }
 
 /// 把命令包进 `xvfb-run -a`（原命令变 `xvfb-run` 的参数）。
-///
-/// ⚠ 审计 #18：整表替换 Command 只搬 program+args 会静默丢掉调用方已设的
-/// env（如 `OPENTUNE_DATA_DIR`）——env 必须一并搬运（含 `env_remove` 标记）。
-/// stdio 无法从 Command 读回，调用方必须在 `apply_display` 之后再设 stdio
-/// （见 `start_server` 的顺序）。
 fn wrap_xvfb(command: &mut Command) {
     let program = command.get_program().to_owned();
     let mut args: Vec<std::ffi::OsString> = vec!["-a".into()];
@@ -388,10 +342,6 @@ fn wrap_xvfb(command: &mut Command) {
 }
 
 /// 关闭会话（每条路径都走）：取消未终态任务 → 等终态 →
-/// `ui.getState` + 解散模态框 → `app.quit` → 等退出 ≤ 10 s →
-/// SIGTERM → 等 ≤ 5 s → SIGKILL → 回收 → 删任务临时目录。
-///
-/// `dismiss_modal` 由调用方传入（recovery 模块的闭包），以免循环依赖。
 pub fn shutdown_server(
     session: &mut ServerSession,
     config: &OtcpConfig,
@@ -399,13 +349,11 @@ pub fn shutdown_server(
     dismiss_modal: &dyn Fn(&mut OtcpClient, &str) -> Result<(), OtcpError>,
 ) {
     let job_id = job_ids.first().cloned().unwrap_or_default();
-    // 1. 取消未终态任务（best-effort）。
     for id in job_ids {
         let _ = session
             .client
             .call("job.cancel", json!({"jobId": id}), &job_id);
     }
-    // 2. 等任务终态（最多 5 秒，best-effort）。
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         let mut all_terminal = true;
@@ -429,16 +377,10 @@ pub fn shutdown_server(
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    // 3. 解散模态框（best-effort：失败也不拦住退出）。
     let _ = dismiss_modal(&mut session.client, &job_id);
-    // 4. app.quit。
     let quit = session
         .client
         .call("app.quit", json!({"discardUnsaved": true}), &job_id);
-    // 5. 等进程退出 ≤ 10 s。
-    //
-    // 优先 `try_wait`：子进程已退出但未被 wait 时会变僵尸，`pid_alive`
-    // 仍会判活（/proc/<pid> 存在），旧实现因此在两轮循环里空等满 10+5 s。
     let mut child = session.child.take();
     let quit_deadline = Instant::now() + Duration::from_secs(config.timeouts.quit_wait_secs);
     let mut exited = false;
@@ -451,7 +393,6 @@ pub fn shutdown_server(
             std::thread::sleep(Duration::from_millis(200));
         }
     }
-    // 6. SIGTERM（best-effort）→ 等 ≤ 5 s → 7. SIGKILL。
     if !exited {
         if let Some(pgid) = session.child_process_group {
             signal_process_group(pgid, "TERM");
@@ -475,23 +416,17 @@ pub fn shutdown_server(
             let _ = child.kill();
         }
     }
-    // 包装进程可能先退出而把孙进程留在组里（xvfb-run/OpenTune/Xvfb）；
-    // 无论直接子进程是否已回收，关会话时都必须清空这个组。
     if let Some(pgid) = session.child_process_group {
         signal_process_group(pgid, "KILL");
     }
     if let Some(mut child) = child {
         let _ = child.wait();
     }
-    // 8. 删任务临时目录与控制目录。
     let _ = fs::remove_dir_all(&session.job_temp_dir);
     let _ = fs::remove_dir_all(&session.control_dir);
 }
 
 /// 子进程是否已退出并已被回收。
-///
-/// `try_wait` 命中 `Some` 时同时完成 wait：僵尸态在这一步被收走，
-/// 不会让后续 `/proc/<pid>` 判活继续误判。
 fn reap_child_if_exited(child: &mut Option<Child>) -> bool {
     let Some(child) = child.as_mut() else {
         return true;
@@ -500,7 +435,6 @@ fn reap_child_if_exited(child: &mut Option<Child>) -> bool {
 }
 
 /// 让子进程自建进程组（pgid = 子进程 pid），以便连同 xvfb-run 的
-/// OpenTune/Xvfb 孙进程一起终止。
 #[cfg(unix)]
 fn put_child_in_own_process_group(command: &mut Command) {
     use std::os::unix::process::CommandExt as _;
@@ -536,8 +470,6 @@ fn send_sigterm(pid: u32) {
 }
 
 /// 写一行脱敏日志（token / serverProof 已打码）。
-///
-/// 本 crate 的日志只走这个函数；⛔ 不直接 `eprintln!` 原始 JSON。
 pub fn log_redacted(event: &str, value: &Value) {
     let redacted = crate::client::redact(value);
     eprintln!("[yeban-otcp] {event}: {redacted}");

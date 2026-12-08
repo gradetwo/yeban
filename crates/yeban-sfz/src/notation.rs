@@ -1,27 +1,4 @@
 //! ⭐ **装载侧记法适配的判定**（阶段 2，设计见 `docs/ledger/sfz-core-notes.md` §14.4）。
-//!
-//! 本模块只有**纯函数**：输入是逐 region 的证据（有效根音 + 拼写出处 + 采样嵌入
-//! 根音），输出是结构化结论。⛔ 无 I/O、无随机、无墙钟 ⇒ 同输入同结论
-//! （`ARCH-DET-001`）；取证据（读 WAV `smpl` 头）与施加移位（解析入参）都在
-//! 调用方，两条装载路径（app `sfz_load` 与 engine 摊平的调用方）共用本判定，
-//! ⛔ 不许各写一份。
-//!
-//! ## 判定规则（§14.4 钉死，逐条可判）
-//!
-//! 记 `delta_i = root_i − keycenter_written_i`，证据集 E ＝「根音以**音名拼写**
-//! 写出 **且** 嵌入根音可读」的 region：
-//!
-//! 1. `|E| ≥ 5`，且 E 占「带采样 region 总数」`≥ 60%`；
-//! 2. 候选移位只认 `+12` / `−12`（八度级差才是记法冲突的形状）；
-//! 3. `#{delta = S} ≥ 90% × |E|` 且 `#{delta = −S} = 0` 才命中 S；
-//! 4. 任一不满足 ⇒ **不移位**（结论带未命中原因与证据计数，报告不许静默）。
-//! 5. **零证据独立结论**：E = ∅ 但音名拼写 region ≥ 1 条时，未命中原因记
-//!    [`NotationMissReason::NoEvidence`] 而非 `TooFewEvidence` —— 这类文件
-//!    （SSO 式老采样库：音名键位 + 采样无 `smpl` 嵌入根音）必须在报告里
-//!    被单独点名，⛔ 不许混进「数字键位文件本来就无可检测」的静默多数。
-//!
-//! 数字拼写与缺省根音的 region **不进 E**：数字写法的作者说的就是数字，
-//! 不存在记法可猜（§14.4 的证据资格）。
 
 use std::collections::BTreeMap;
 
@@ -31,12 +8,10 @@ use crate::instrument::{KeycenterSpelling, Region};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NotationEvidence {
     /// 归约后的有效 `pitch_keycenter`（显式优先、否则 `key` 推导；
-    /// **含**文件自带 (a) —— (a) 已把记法对齐时 delta 自然为 0，见 §14.4）。
     pub keycenter_written: i32,
     /// 该根音的拼写出处（只有 [`KeycenterSpelling::NoteName`] 进证据集）。
     pub spelling: KeycenterSpelling,
     /// 采样文件的嵌入根音（WAV `smpl` 头 `dwMIDIUnityNote`，MIDI 号）；
-    /// `None` ＝ 读不到（非 WAV、无 `smpl`、字段越界）⇒ 不进证据集。
     pub root: Option<i32>,
 }
 
@@ -56,10 +31,6 @@ impl NotationEvidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotationMissReason {
     /// ⭐ **零证据**：文件确实用音名写键位（音名拼写 region ≥ 1 条），但
-    /// **没有任何一条**的采样带可读嵌入根音 ⇒ E = ∅。这是 SSO 式老采样库
-    /// 的形态（采样无 `smpl` 块），与「文件本来就是数字键位」是两回事：
-    /// 报告必须给它**独立结论**并响亮透出（问题文件 drum-octave-issue-2
-    /// 修复建议第 1 条），⛔ 不许与不移位的静默多数混在一起。
     NoEvidence,
     /// 证据集太小（`0 < |E| < 5`）：音名拼写且根音可读的 region 不足五条。
     TooFewEvidence,
@@ -99,16 +70,12 @@ pub struct NotationDetection {
     /// 命中的外部移位（半音，`+12` 或 `−12`）；未命中 ⇒ `None`（不移位）。
     pub applied_shift: Option<i32>,
     /// 未命中但证据呈「同一八度方向占多数」时的**疑似**移位（只进提示行，
-    /// ⛔ 不施加）：给用户在乐器面板手动设八度覆盖的指引。
     pub suspected_shift: Option<i32>,
     /// 未命中原因；命中时为 `None`。
     pub miss_reason: Option<NotationMissReason>,
     /// 证据集大小 `|E|`（音名拼写且根音可读的 region 数）。
     pub evidence_count: usize,
     /// **音名拼写**的 region 数（不论根音是否可读）。它与
-    /// [`Self::evidence_count`] 的差就是「写了音名、但采样给不出根音」的
-    /// 条数 —— 零证据形态（[`NotationMissReason::NoEvidence`]）靠它与
-    /// 纯数字键位文件区分开。
     pub named_key_region_count: usize,
     /// 带采样 region 总数（占比规则的分母，由输入切片长度给出）。
     pub sampled_region_count: usize,
@@ -152,9 +119,6 @@ pub const MIN_AGREEMENT_NUM: usize = 90;
 pub const MIN_AGREEMENT_DEN: usize = 100;
 
 /// 按 §14.4 的规则判定一份乐器的记法移位。
-///
-/// `evidence` 必须**逐条对应带采样 region**（一条 region 一条，含数字拼写与
-/// 根音不可读的 —— 它们计入分母、不进证据集）。纯函数、确定性。
 #[must_use]
 pub fn detect_notation_shift(evidence: &[NotationEvidence]) -> NotationDetection {
     let sampled_region_count = evidence.len();
@@ -167,7 +131,6 @@ pub fn detect_notation_shift(evidence: &[NotationEvidence]) -> NotationDetection
         if item.spelling == KeycenterSpelling::NoteName {
             named_key_region_count += 1;
         }
-        // 证据资格（§14.4）：音名拼写 **且** 嵌入根音可读。
         if item.spelling != KeycenterSpelling::NoteName {
             continue;
         }
@@ -185,7 +148,6 @@ pub fn detect_notation_shift(evidence: &[NotationEvidence]) -> NotationDetection
             *delta_counts.entry(delta).or_insert(0) += 1;
         }
     }
-    // 出现最多的非零 delta（BTreeMap 升序 + 严格大于 ⇒ 并列取最小 delta）。
     let mut dominant_delta = None;
     let mut dominant_delta_count = 0usize;
     for (delta, count) in &delta_counts {
@@ -208,9 +170,6 @@ pub fn detect_notation_shift(evidence: &[NotationEvidence]) -> NotationDetection
         dominant_delta_count,
     };
 
-    // 规则 1a：证据集下限。零证据且文件确实用音名写键位 ⇒ 独立结论
-    // `NoEvidence`（SSO 形态）；零证据且全是数字/缺省拼写 ⇒ 仍是
-    // `TooFewEvidence`（数字文件本来就没有记法可猜，不许给它加噪音）。
     if evidence_count < MIN_EVIDENCE_REGIONS {
         detection.miss_reason = Some(if evidence_count == 0 && named_key_region_count > 0 {
             NotationMissReason::NoEvidence
@@ -219,12 +178,10 @@ pub fn detect_notation_shift(evidence: &[NotationEvidence]) -> NotationDetection
         });
         return with_suspicion(detection);
     }
-    // 规则 1b：证据占比（整数比，⛔ 不用浮点）。
     if evidence_count * MIN_EVIDENCE_SHARE_DEN < sampled_region_count * MIN_EVIDENCE_SHARE_NUM {
         detection.miss_reason = Some(NotationMissReason::EvidenceShareTooLow);
         return with_suspicion(detection);
     }
-    // 规则 2＋3：候选只有 ±12；命中要求该方向 ≥90% 且对向严格为 0。
     for (shift, matching, opposing) in [
         (12, plus_twelve_count, minus_twelve_count),
         (-12, minus_twelve_count, plus_twelve_count),
@@ -239,7 +196,6 @@ pub fn detect_notation_shift(evidence: &[NotationEvidence]) -> NotationDetection
 }
 
 /// 给未命中结论补「疑似」读数：主导 delta 是八度方向（±12）且占 E 的**严格
-/// 多数** ⇒ 疑似该方向（只提示、⛔ 不施加，见 [`NotationDetection::suspected_shift`]）。
 fn with_suspicion(mut detection: NotationDetection) -> NotationDetection {
     if detection.evidence_count > 0
         && let Some(delta) = detection.dominant_delta

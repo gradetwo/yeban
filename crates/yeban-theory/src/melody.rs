@@ -1,54 +1,4 @@
 //! 旋律生成 (melody line)：把**和声骨架 + 节奏网格**落成一条确定性的单声部旋律。
-//!
-//! ## 为什么需要这个模块
-//!
-//! `docs/ledger/theory-core-notes.md` 的 `pending 4` 记着：本 crate
-//! "只产出和声与声部连接，没有 `melody()`"。消费者一侧也把这件事留在本工作线：
-//! `crates/yeban-mcp/src/domain/section_build.rs:51` 写着"真正的'写旋律'在
-//! `line/theory-core` 一侧"（同一句话见 `docs/ledger/theory-wiring-notes.md:99`）。
-//! 本模块补上这条线：给定音阶、和声区段、节奏网格与一个种子，
-//! 产出**每个 onset 一个音**的单声部旋律。
-//!
-//! ## 本模块**不**做什么（边界声明）
-//!
-//! 1. **不新增任何登记数据**。全部音高都来自既有的 [`Scale`] 与 [`ChordSpan`]，
-//!    时值来自既有的 [`MetricGrid`]。本模块没有流派表、没有旋律型表。
-//! 2. **不做"好听"的判定**。旋律型 (motif)、句法、终止式一律不做：那需要
-//!    登记数据或人类审美裁决，本 crate 无权发明。
-//! 3. **不产出和弦外的音**（见下面第 3 条语义）：音高集合是
-//!    `音阶音级 ∩ 窗口`（强拍再与和弦构成音相交）⇒ 换一个音阶就换一条旋律。
-//!
-//! ## 语义（全部是整数运算）
-//!
-//! 1. **时值**：旋律的 onset 序列**就是**输入网格的 onset 序列（一格一音，
-//!    不增不减、不量化）。第 `i` 个音的时长 = 第 `i + 1` 个 onset 的 tick − 本
-//!    onset 的 tick；最后一个音接到 `bars × ticks_per_bar` 为止。因此
-//!    `Σ duration_ticks == grid.total_ticks()`、相邻音首尾相接、无重叠无空隙。
-//! 2. **音高窗口**：候选音高恒在 [`MelodyConstraints::lower`]`..=`
-//!    [`MelodyConstraints::upper`] 之内，且其音级必须属于 [`Scale`]。
-//! 3. **强拍优先取和弦音**：onset 的度量重量 ≥ [`CHORD_TONE_WEIGHT_FLOOR`] 时，
-//!    候选集先取"属于音阶的**和弦构成音**"这一档。这一档里没有**可行**候选
-//!    （窗口里没有和弦音，或它们的跳进都超界）时，退回"属于音阶的音"这一档。
-//!    退路是**显式登记**的：`MelodyNote::chord_tone` 如实回报该音到底是不是
-//!    该 onset 所在和声区段的构成音，因此调用方能看到退路发生过。
-//! 4. **跳进上界**：相邻两音的半音距离恒 ≤ [`MelodyConstraints::max_leap`]
-//!    （默认 12，与 [`crate::voice_leading`] 的单声部硬约束同口径）。
-//!    只要窗口里有**一个**音阶音，这条上界就总能满足（最坏情况是同音反复）。
-//!    窗口里一个音阶音都没有时返回 [`TheoryError::NoFeasibleVoicing`]，
-//!    **不**静默放宽上界、也不产出窗口外的音。
-//! 5. **确定性 [ARCH-DET-001]**：唯一的选择动作用
-//!    [`crate::derive_index`]（SplitMix64，纯 64 位整数）完成，
-//!    种子是调用方入参。同输入同输出、跨进程跨平台逐位一致；
-//!    本模块没有浮点、没有时钟、没有全局可变状态。
-//!
-//! ## 边界（音频红线）
-//!
-//! - **构造期分配，逐样本零分配**：构造函数为 `bars × onsets_per_bar` 个音
-//!   分配一个 `Vec`，因此**不得**在音频线程上调用。读侧（[`Melody::notes`]、
-//!   [`Melody::notes_in_bar`]）只返回切片：不分配、不加锁、不做阻塞 I/O、不打日志。
-//! - 候选集的枚举用**栈上定长数组**（`[u8; 128]` = MIDI 音高全域），因此逐 onset
-//!   不产生任何堆分配；堆分配只发生在结果 `Vec` 上。
-//! - 本模块不含 `HashMap` / `HashSet` [MODEL-AST-003 / AGENTS.md 红线 4]。
 
 use crate::derive_index;
 use crate::error::TheoryError;
@@ -68,18 +18,9 @@ pub const MELODY_UPPER_BOUND: u8 = 84;
 pub const MELODY_MAX_LEAP: u8 = 12;
 
 /// 强拍的度量重量门槛：重量 ≥ 本值的 onset 优先取和弦构成音。
-///
-/// 取 1 的依据：[`crate::rhythm::metric_weight_in`] 里重量 ≥ 1 的格点，
-/// 在**每拍格位数为偶数**的拍号上恰好是**偶数格点**（4/4 的八分音符位置
-/// 及更强；6/8 的六个八分位置），重量 0 是十六分反拍位置。
-/// 因此"强拍取和弦音、弱位可取音阶任意音"这条口径落到 4/4 上就是
-/// "八分及以上的位置取和弦音"。
 pub const CHORD_TONE_WEIGHT_FLOOR: u8 = 1;
 
 /// 音高选择动作的领域分隔盐（ASCII `MELODY`）。
-///
-/// 每个 onset 用 `MELODY_PITCH_SALT + index` 作为盐，因此不同 onset 的选择
-/// 互相独立（SplitMix64 就是为"种子 + 递增计数器"设计的）。
 const MELODY_PITCH_SALT: u64 = 0x4D45_4C4F_4459;
 
 /// 旋律的音域与跳进约束。
@@ -95,7 +36,6 @@ pub struct MelodyConstraints {
 
 impl MelodyConstraints {
     /// 默认约束：[`MELODY_LOWER_BOUND`]`..=`[`MELODY_UPPER_BOUND`]、
-    /// 跳进上界 [`MELODY_MAX_LEAP`]。
     pub const DEFAULT: Self = Self {
         lower: MELODY_LOWER_BOUND,
         upper: MELODY_UPPER_BOUND,
@@ -103,10 +43,6 @@ impl MelodyConstraints {
     };
 
     /// 构造并校验一组约束。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`MelodyConstraints::validate`]。
     pub const fn new(lower: u8, upper: u8, max_leap: u8) -> Result<Self, TheoryError> {
         if lower > upper {
             return Err(TheoryError::VoiceRangeInvalid { lower, upper });
@@ -122,14 +58,6 @@ impl MelodyConstraints {
     }
 
     /// 校验音域区间：`lower > upper` ⇒ [`TheoryError::VoiceRangeInvalid`]；
-    /// `upper > 127` ⇒ [`TheoryError::VoiceRangeOutOfMidi`]。
-    ///
-    /// `max_leap` 不在这里校验：`0` 是合法语义（同音反复），
-    /// 不可行的组合由 [`melody_over_chords`] 返回 [`TheoryError::NoFeasibleVoicing`]。
-    ///
-    /// # Errors
-    ///
-    /// 同上两条。
     pub const fn validate(self) -> Result<(), TheoryError> {
         if self.lower > self.upper {
             return Err(TheoryError::VoiceRangeInvalid {
@@ -172,8 +100,6 @@ impl MelodyNote {
 }
 
 /// 一条单声部旋律线。
-///
-/// 由 [`melody_over_chords`] / [`genre_melody`] / [`genre_melody_with`] 构造。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Melody {
     key: Scale,
@@ -254,8 +180,6 @@ impl Melody {
     }
 
     /// 第 `bar` 小节的音切片；`bar >= bars` 时返回空切片。
-    ///
-    /// 不分配、不加锁、不做 I/O。
     #[must_use]
     pub fn notes_in_bar(&self, bar: u32) -> &[MelodyNote] {
         if bar >= self.bars {
@@ -268,19 +192,6 @@ impl Melody {
 }
 
 /// 在既有和声骨架上、按既有网格生成一条确定性旋律。
-///
-/// 音高的选择规则见模块文档：候选 = `[lower, upper]` 内属于 `key` 的音级。
-/// onset 的度量重量 ≥ [`CHORD_TONE_WEIGHT_FLOOR`] 时先试"和弦构成音 ∩ 音阶"
-/// 那一档；该档没有满足跳进上界的候选时退回音阶档（`chord_tone` 如实回报）。
-/// 选择动作用 [`derive_index`] 在**可行候选**（满足跳进上界的那些）中确定性地取一个。
-///
-/// # Errors
-///
-/// - 约束非法（`lower > upper`、`upper > 127`）⇒ [`TheoryError::VoiceRangeInvalid`] /
-///   [`TheoryError::VoiceRangeOutOfMidi`]；
-/// - `spans` 为空 ⇒ [`TheoryError::EmptyProgression`]（"没有和声骨架"是输入错误）；
-/// - 窗口 `[lower, upper]` 里没有任何满足跳进上界的音阶音 ⇒
-///   [`TheoryError::NoFeasibleVoicing`]（第一个 onset 就会报）。
 pub fn melody_over_chords(
     key: &Scale,
     spans: &[ChordSpan],
@@ -293,7 +204,6 @@ pub fn melody_over_chords(
         return Err(TheoryError::EmptyProgression);
     }
 
-    // 音阶音级掩码：12 位布尔表（不是 HashSet）。
     let mut scale_mask = [false; 12];
     for pc in key.pitch_classes() {
         scale_mask[pc.semitones() as usize] = true;
@@ -305,8 +215,6 @@ pub fn melody_over_chords(
     let mut previous: Option<u8> = None;
 
     for (index, hit) in hits.iter().enumerate() {
-        // 该 onset 所在的和声区段：按切片顺序取**第一个**包含它的区段。
-        // 用线性查找而不是游标，是为了对任意顺序的 `spans` 都安全（不 panic、不跳过）。
         let chord_mask = spans
             .iter()
             .find(|span| span.start_tick <= hit.tick && hit.tick < span.end_tick())
@@ -314,7 +222,6 @@ pub fn melody_over_chords(
                 let mut mask = [false; 12];
                 for pc in span.chord.pitch_classes() {
                     let slot = pc.semitones() as usize;
-                    // 只在音阶内的和弦音进候选，因此"每个音都属于音阶"是硬不变量。
                     if scale_mask[slot] {
                         mask[slot] = true;
                     }
@@ -322,8 +229,6 @@ pub fn melody_over_chords(
                 mask
             });
 
-        // 候选枚举在栈上完成（MIDI 全域 128 个音高），逐 onset 零堆分配。
-        // 两档：音阶档（恒有）+ 和弦档（强拍上属于和弦构成音的那些）。
         let mut scale_candidates = [0u8; 128];
         let mut scale_count = 0usize;
         let mut chord_candidates = [0u8; 128];
@@ -342,7 +247,6 @@ pub fn melody_over_chords(
         }
 
         let salt = MELODY_PITCH_SALT.wrapping_add(index as u64);
-        // 优先级：强拍的和弦档 → 音阶档。两档都过不了跳进上界才报错。
         let pitch = pick_within_leap(
             &chord_candidates[..chord_count],
             previous,
@@ -385,9 +289,6 @@ pub fn melody_over_chords(
 }
 
 /// 在候选里过滤出满足跳进上界的那些，再用 [`derive_index`] 确定性地取一个。
-///
-/// 返回 `None` 表示一个可行候选都没有（调用方据此换下一档或报错）。
-/// 过滤缓冲在栈上（MIDI 全域 128 个音高），不产生堆分配。
 fn pick_within_leap(
     candidates: &[u8],
     previous: Option<u8>,
@@ -411,13 +312,6 @@ fn pick_within_leap(
 }
 
 /// 用该流派**登记的**音阶、走向、拍号与摇摆比例生成一条旋律。
-///
-/// 等价于 `genre_melody_with(genre, tonic, bars, onsets_per_bar,
-/// MelodyConstraints::DEFAULT, seed)`。
-///
-/// # Errors
-///
-/// 见 [`genre_melody_with`]。
 pub fn genre_melody(
     genre: &GenreRule,
     tonic: PitchClass,
@@ -436,19 +330,6 @@ pub fn genre_melody(
 }
 
 /// 同 [`genre_melody`]，但由调用方给出音域与跳进约束。
-///
-/// 和声骨架来自 [`GenreRule::sketch`]（该流派第一条典型走向 + 它自己的拍号），
-/// onset 网格来自 [`GenreRule::rhythm_grid`]（该流派的拍号与摇摆比例），
-/// 音阶来自 [`GenreRule::primary_scale`]。三者的小节数与拍号同源，
-/// 因此 `spans` 的 tick 域恰好覆盖网格的 tick 域。
-///
-/// # Errors
-///
-/// - `bars == 0` 或拍号非法 ⇒ [`TheoryError::ZeroBars`]；
-/// - `onsets_per_bar` 超过小节内的 16 分格位数 ⇒ [`TheoryError::ProgressionTooDense`]；
-/// - 登记的摇摆比例折算后越界 ⇒ [`TheoryError::SwingOutOfRange`]；
-/// - 约束非法、没有典型走向/音阶 ⇒ 见 [`melody_over_chords`] 与
-///   [`GenreRule::sketch`]。
 pub fn genre_melody_with(
     genre: &GenreRule,
     tonic: PitchClass,
@@ -464,13 +345,6 @@ pub fn genre_melody_with(
 }
 
 /// 同 [`genre_melody`]，但按种子在**该流派登记的音阶与走向**里选一版。
-///
-/// 等价于 `genre_melody_for_with(genre, tonic, bars, onsets_per_bar,
-/// MelodyConstraints::DEFAULT, seed)`。
-///
-/// # Errors
-///
-/// 见 [`genre_melody_for_with`]。
 pub fn genre_melody_for(
     genre: &GenreRule,
     tonic: PitchClass,
@@ -489,26 +363,6 @@ pub fn genre_melody_for(
 }
 
 /// 同 [`genre_melody_with`]，但和声与音阶由 `seed` 从该流派**已登记的**数据里选。
-///
-/// 与 [`genre_melody_with`] 的唯一差别是"读哪一条登记数据"：
-///
-/// | 输入 | [`genre_melody_with`] | 本函数 |
-/// | :--- | :--- | :--- |
-/// | 音阶 | [`GenreRule::primary_scale`]（第 0 个） | [`GenreRule::scale_for`]（种子选） |
-/// | 和声 | [`GenreRule::sketch`]（第 0 条走向） | [`GenreRule::sketch_for`]（种子选） |
-/// | onset 网格 | [`GenreRule::rhythm_grid`] | 同左（不随种子变） |
-///
-/// 于是"同一个流派、同一个种子"完全决定一条旋律，而**换种子**同时换走向、
-/// 换音阶、换音高选择 —— 全部只在登记数据之内，不发明新走向/新音阶
-/// [ARCH-DET-001]。种子若恰好选中第 0 条走向与第 0 个音阶，本函数与
-/// [`genre_melody_with`] **逐位相同**。
-///
-/// 展开和声用的音阶**就是**本次选中的音阶，因此每个和弦的根音都属于旋律的
-/// 调（判据 `every_seeded_melody_note_is_in_its_own_key`）。
-///
-/// # Errors
-///
-/// 与 [`genre_melody_with`] 逐条相同，顺序也相同（先音阶、后和声、再网格）。
 pub fn genre_melody_for_with(
     genre: &GenreRule,
     tonic: PitchClass,

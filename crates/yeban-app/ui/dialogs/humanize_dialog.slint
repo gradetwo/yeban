@@ -1,52 +1,16 @@
-// 夜半 (Yeban) — 人性化 / 量化对话框
-//
-// 规范来源 (Normative):
-//   - 钢琴卷帘右键菜单「人性化… / 量化…」的**选项面**（`ui/console/piano_roll.slint`
-//     的上下文菜单）。与导出 WAV 对话框（`dialogs/export_wav_dialog.slint`）同一结构：
-//     弹窗默认**关着**（`MainWindow.humanize-open = false`），因此默认帧与
-//     `tests/golden/linux/` 的 5 张基准一位不变。打开后是整帧遮罩（与导出对话框同款）。
-//   - 引擎 `humanizeClip` / `quantizeClip`（`yeban-mcp` 的 `yeban_edit_notes`）的 UI 入口；
-//     纯计算住在 `yeban-model::clip_ops`（唯一实现），本文件**不解析**任何数值：
-//     五个输入框的文本原样交给宿主（`host::wire_humanize_dialog`），由它按 MCP 的
-//     同一口径解析（种子 u64 必填、时值抖动 u64、力度抖动 0..=127、网格非零 u64、
-//     强度 0..=100%）；解析失败时宿主把原因写进 `error`，**弹窗不关**、不提交半成品。
-//
-// ## 命名口径（Wang 2026-11-11 13:00 / 13:01）
-//
-// - 只标**幅度**：时值抖动量（tick）、力度抖动量（±n）—— ⛔ 不写死分布假设
-//   （均匀 / 高斯之类）。真人误差是有偏、有记忆、有结构的随机过程，引擎 v2
-//   会按层升级分布与记忆；参数透传保持通用，让 v2 直接接上。
-// - 种子只标**基础种子**：UI 只透传一个基础种子（缺省 = 工程 `rng_seed`，可显式改）。
-//   ⛔ 不加每轨种子输入，⛔ 不在 UI 侧按轨派生 —— 每轨的有效种子派生
-//   （基础种子 ⊕ 轨标识）在引擎侧做（v2 线）。v1 里同一基础种子在不同剪辑上
-//   产出相同的抖动序列，下面那行注记如实写明，不假装已派生。
-//
-// ## 键盘（D-UI-19：`[UI-A11Y-003]` §7.3 第 1 条 —— 模态对话框内焦点闭环）
-//
-// 与导出对话框同一机制：`humanize-trap` 是九格（五框 + 三应用钮 + ✕）的**祖先**
-// `FocusScope`；`Tab` / `Shift+Tab` 做九格闭环轮转并 `accept`；`Return` 落在
-// 文本框内 ⇒ 该框的 `accepted` 调对应区段的 `apply-*`（与按钮同一条回调）；
-// `Return` / `Space` 落在按钮上 ⇒ 该按钮自己的 `FocusScope.key-pressed`；
-// `Esc` 调既有的 `close` 回调；其它裸键 `reject` ⇒ 快捷键层收不到（模态持有键盘）。
-// 打开时焦点落点由宿主写的 `focus-section` 定：`0` = 人性化首格（时值抖动量），
-// `1` = 量化首格（网格）。
 
 import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
 
 export component HumanizeDialog inherits Rectangle {
-    // ---- 五格可编辑文本（唯一写者 = 宿主打开时播种；此后用户输入）------------
     in-out property <string> time-jitter: "";
     in-out property <string> velocity-jitter: "";
     in-out property <string> seed: "";
-    // T-FIX-579：音乐单位选择（0..6 = 1/1..1/64；修饰 0 直 / 1 附点 / 2 三连音）
-    // + 摇摆百分比。缺省 1/16 · 直 · 0% ⇒ 仍是 240 tick 的旧行为。
     in-out property <int> grid-note-index: 4;
     in-out property <int> grid-mode-index: 0;
     in-out property <string> swing: "0";
     in property <[string]> grid-note-labels: ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"];
     in property <[string]> grid-mode-labels: [@tr("均分"), @tr("附点"), @tr("三连音")];
     in-out property <string> strength: "";
-    /// 哪一个网格清单正展开：0 = 无 / 1 = 音符值。纯视图态。
     property <int> grid-expanded: 0;
     out property <string> grid-label:
         root.grid-note-index >= 0 && root.grid-note-index < root.grid-note-labels.length
@@ -54,15 +18,9 @@ export component HumanizeDialog inherits Rectangle {
                 + (root.grid-mode-index > 0 && root.grid-mode-index < root.grid-mode-labels.length
                     ? " · " + root.grid-mode-labels[root.grid-mode-index] : "")
             : "";
-    // ---- 宿主写的失败行（空串 = 无失败；失败时弹窗不关）----------------------
     in-out property <string> error: "";
-    // ---- 应用进行中（T-FIX-1128）：宿主在两只应用回调里置位/复位；为真时
-    // 两枚应用按钮禁用（视觉变暗 + 点击/键盘/无障碍动作全被门拦住），防重复提交。
     in property <bool> applying: false;
-    // ---- 打开时焦点落哪个区段：0 = 人性化，1 = 量化（宿主在打开前写）--------
     in-out property <int> focus-section: 0;
-    // ---- 作用范围（宿主在打开前写）：0 = 整片段，N > 0 = 选区 N 颗音符 ---------
-    // ⛔ 无 accessible-id ⇒ 运行时寻址面不变（与两只区段标题同款）。
     in-out property <int> scope-count: 0;
 
     callback apply-humanize();
@@ -79,11 +37,6 @@ export component HumanizeDialog inherits Rectangle {
     accessible-id: "humanize-dialog";
     accessible-label: @tr("人性化与量化");
 
-    // ⭐ `D-UI-21`：遮罩**真的**吞掉鼠标（与导出对话框同款：`Rectangle` 对鼠标
-    // 返回 `EventIgnored`，只有 `TouchArea` 会拦）。这一枚刻意⛔ 没有任何回调：
-    // 点遮罩不关面板（关面板只有 ✕ 与 `Esc`），唯一职责是把这一击**吃掉**。
-    // 声明在 `humanize-trap` 与面板**之前** ⇒ 面板里的控件仍然在上面。
-    // ⛔ 无 `accessible-id` ⇒ 运行时寻址面也不变。
     TouchArea {
         x: 0;
         y: 0;
@@ -91,7 +44,6 @@ export component HumanizeDialog inherits Rectangle {
         height: parent.height;
     }
 
-    // ------------------------------------------------- 键盘（D-UI-19）：焦点陷阱
     humanize-trap := FocusScope {
         x: 0;
         y: 0;
@@ -119,7 +71,6 @@ export component HumanizeDialog inherits Rectangle {
         }
 
         Rectangle {
-            // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(460px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -144,7 +95,6 @@ export component HumanizeDialog inherits Rectangle {
                 font-size: Tokens.font-size-xl;
             }
 
-            // 关闭
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -192,9 +142,6 @@ export component HumanizeDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 作用范围
-            // T-FIX-206：对话框打开时宿主按卷帘选区写 `scope-count`；有选区时
-            // 三只应用只动选区内的音符，空选区时保持整片段口径。
             UiText {
                 x: Tokens.space-6;
                 y: 48px;
@@ -205,7 +152,6 @@ export component HumanizeDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            // ------------------------------------------------------------ 人性化
             UiText {
                 x: Tokens.space-6;
                 y: 68px;
@@ -224,7 +170,6 @@ export component HumanizeDialog inherits Rectangle {
                 text: @tr("时值抖动量（tick）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: pt 译文 38 > 160px/10px 容量；elide 只改绘制，不改 text/label/value。
                 overflow: elide;
             }
 
@@ -255,7 +200,6 @@ export component HumanizeDialog inherits Rectangle {
                 text: @tr("力度抖动量（±n）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: pt 译文 39 > 160px/10px 容量；elide 只改绘制，不改 text/label/value。
                 overflow: elide;
             }
 
@@ -280,15 +224,12 @@ export component HumanizeDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 352px;
-                // T-FIX-1498: 标题高度 16->20px 容纳两行（与 y112 输入框相接不重叠）。
                 y: 92px;
                 width: 160px;
                 height: 20px;
                 text: @tr("基础种子（缺省工程种子）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-1498: es/fr/ru 长译文在 160px 内两行呈现；
-                // 高度 16->20px 仍与 y112 的输入框相接不重叠。
                 wrap: word-wrap;
             }
 
@@ -334,8 +275,6 @@ export component HumanizeDialog inherits Rectangle {
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold;
-                // T-FIX-1128：应用进行中时变暗 + 禁用（⛔ 不是只改颜色：三条触发
-                // 路径——点击 / 键盘 / 无障碍动作——全被 `applying` 门拦住）。
                 opacity: root.applying ? 0.55 : 1.0;
                 accessible-role: button;
                 accessible-id: "humanize-apply-button";
@@ -377,7 +316,6 @@ export component HumanizeDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 量化
             UiText {
                 x: Tokens.space-6;
                 y: 216px;
@@ -456,7 +394,6 @@ export component HumanizeDialog inherits Rectangle {
                 text: @tr("网格修饰");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: es 译文 19 > 84px/10px 容量；elide 只改绘制，不改 text/label/value。
                 overflow: elide;
             }
 
@@ -503,7 +440,6 @@ export component HumanizeDialog inherits Rectangle {
                 text: @tr("摇摆（0–100%）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: de 译文 15 > 76px/10px 容量；elide 只改绘制，不改 text/label/value。
                 overflow: elide;
             }
 
@@ -534,7 +470,6 @@ export component HumanizeDialog inherits Rectangle {
                 text: @tr("强度（0–100%）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: pt 译文 20 > 100px/10px 容量；elide 只改绘制，不改 text/label/value。
                 overflow: elide;
             }
 
@@ -566,7 +501,6 @@ export component HumanizeDialog inherits Rectangle {
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold;
-                // T-FIX-1128：应用进行中时变暗 + 禁用（与「应用人性化」同一扇门）。
                 opacity: root.applying ? 0.55 : 1.0;
                 accessible-role: button;
                 accessible-id: "quantize-apply-button";
@@ -608,7 +542,6 @@ export component HumanizeDialog inherits Rectangle {
                 }
             }
 
-            // 网格音符值清单（展开时；与音频设置选择器同款手绘清单）。
             if root.grid-expanded == 1 : Rectangle {
                 x: Tokens.space-6;
                 y: 284px;
@@ -658,13 +591,6 @@ export component HumanizeDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 清除微时值
-            // T-FIX-675：人性化写入的微时值在卷帘不可见、量化不还原、抖动量 0 也不清，
-            // 且无任何清除入口 —— 这里给一个显式动作。作用范围与上面两只应用同一口径
-            // （对话框打开时宿主按卷帘选区写的 `scope-count`：有选区 ⇒ 只清选区内，
-            // 空选区 ⇒ 整片段）；一次提交 ⇒ 一步撤销；作用范围内没有带微时值的音符
-            // ⇒ 宿主写失败行、弹窗不关、⛔ 不提交。⛔ 不改变「抖动量 0 = 原样不动」
-            // 的既有语义（那是「应用人性化」那条的口径）。
             Rectangle {
                 x: Tokens.space-6 + 176px;
                 y: 300px;
@@ -714,7 +640,6 @@ export component HumanizeDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 失败行
             Rectangle {
                 x: Tokens.space-6;
                 y: 424px;
@@ -740,9 +665,6 @@ export component HumanizeDialog inherits Rectangle {
         }
     }
 
-    // ---- 焦点读数（D-UI-19 / D-UI-20）---------------------------------------
-    /// 哪一格**文本输入**正持有键盘：`0` 时值 / `1` 力度 / `2` 基础种子 /
-    /// `3` 摇摆 / `4` 强度 / `-1` 不在任何文本框内。
     out property <int> focused-field:
         humanize-time-input.has-focus ? 0
         : humanize-velocity-input.has-focus ? 1
@@ -751,9 +673,6 @@ export component HumanizeDialog inherits Rectangle {
         : quantize-strength-input.has-focus ? 4
         : -1;
 
-    /// 轮转**全集**的读数 —— 十格。`0..2` 人性化文本框，`3` 网格音符值 /
-    /// `4` 摇摆 / `5` 强度 / `6` 应用人性化 / `7` 应用量化 / `8` 清除微时值 /
-    /// `9` ✕ 关闭 / `-1` 不在模态内。
     out property <int> focused-control:
         humanize-time-input.has-focus ? 0
         : humanize-velocity-input.has-focus ? 1
@@ -767,7 +686,6 @@ export component HumanizeDialog inherits Rectangle {
         : humanize-close-focus.has-focus ? 9
         : -1;
 
-    /// 打开时由宿主调用：焦点进 `focus-section` 指定的首格。
     public function focus-first-field() {
         if (root.focus-section == 1) {
             quantize-grid-focus.focus();
@@ -776,7 +694,6 @@ export component HumanizeDialog inherits Rectangle {
         }
     }
 
-    /// 十格的**唯一**一张「序号 → 控件」表。
     public function focus-control(index: int) {
         if (index == 0) {
             humanize-time-input.focus();
@@ -801,10 +718,6 @@ export component HumanizeDialog inherits Rectangle {
         }
     }
 
-    /// `Tab`：时值 → 力度 → 基础种子 → 网格音符值 → 摇摆 → 强度 →
-    /// 应用人性化 → 应用量化 → ✕ → 回第一格。
-    /// `Tab`：时值 → 力度 → 基础种子 → 网格 → 强度 → 应用人性化 →
-    /// 应用量化 → 清除微时值 → ✕ → 回第一格。两端都闭合；`-1` ⇒ 落回 `focus-section` 的首格。
     public function focus-next-control() {
         if (root.focused-control == 0) {
             root.focus-control(1);
@@ -831,7 +744,6 @@ export component HumanizeDialog inherits Rectangle {
         }
     }
 
-    /// `Shift+Tab`：反向；第一格再退 ⇒ 末格（`-1` 同样退到末格）。
     public function focus-previous-control() {
         if (root.focused-control == 1) {
             root.focus-control(0);

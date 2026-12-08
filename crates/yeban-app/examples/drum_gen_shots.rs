@@ -1,28 +1,4 @@
 //! 鼓机生成证据图（`line/drum-machine-p1` 的取证工具，**不是**产品路径）。
-//!
-//! 用法：
-//! `cargo run -p yeban-app --example drum_gen_shots -- [输出目录]`
-//! （缺省输出到 `~/workspace/drum-gen-shots`）。
-//!
-//! 两帧：
-//! 1. `drum-gen-dialog.png` —— 走**真实接线**：`host::build_main_window` +
-//!    `host::wire_drum_gen_dialog` + `invoke_open_drum_gen()`（= 主菜单
-//!    「编辑 → 鼓机生成 (Drums)...」的宿主落点），对话框带着 10 行出厂
-//!    风格与播种好的五格缺省打开。同一窗口上继续按产品顺序驱动
-//!    `invoke_drum_gen_style_picked(0)` 与 `invoke_apply_drum_gen()`：
-//!    本工具没有撤销会话，apply 必须停在「没有撤销会话」错误行 ——
-//!    证明点击链真的到达宿主提交口（提交本身的落盘由 bridge 判据与
-//!    MCP 端到端判据覆盖）。
-//! 2. `drum-gen-result.png` —— 把宿主将提交的同一批 `Op`
-//!    （`bridge::drum_gen_ops`，新轨路径）经模型自己的 `Op::apply`
-//!    落到夹具工程上，再走产品投影（`cli::project_view` +
-//!    `host::build_main_window`）渲染：编曲区出现「Trap Drums」轨与
-//!    4 小节片段。
-//!
-//! 点击计数口径（验收「新建工程起 ≤5 次点击、60 秒出 loop」）：
-//! ① 点「编辑」菜单 ② 点「鼓机生成 (Drums)...」③ 点风格行
-//! ④ 点「生成」—— 共 4 次点击；生成是本地纯计算（毫秒级），片段
-//! 落轨即可播放，远在 60 秒内。本工具驱动的正是 ②③④ 三个回调。
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -98,7 +74,6 @@ fn main() {
     let (width, height) = (1600u32, 900u32);
     let window = install_platform(width, height);
 
-    // ---- 帧 1：对话框（真实接线）------------------------------------------
     let project = yeban_model::samples::filled_project();
     let view = cli::project_view(&project).expect("投影 filled 工程");
     let scene = DemoScene::from_view(&view);
@@ -115,7 +90,6 @@ fn main() {
     assert_eq!(ui.get_drum_gen_complexity().as_str(), "50");
     assert_eq!(ui.get_drum_gen_intensity().as_str(), "80");
     assert_eq!(ui.get_drum_gen_bars().as_str(), "4");
-    // 选风格（点击 ③ 的回调）：摇摆重播为 trap 定值 515。
     ui.invoke_drum_gen_style_picked(0);
     assert_eq!(
         ui.get_drum_gen_swing().as_str(),
@@ -139,7 +113,6 @@ fn main() {
         non_black_pixels(&frame),
     );
 
-    // 点击 ④ 的回调：无撤销会话 ⇒ 必须停在错误行、弹窗不关、不提交。
     ui.invoke_apply_drum_gen();
     assert!(ui.get_drum_gen_open(), "失败时弹窗不关");
     assert!(
@@ -151,7 +124,6 @@ fn main() {
     assert!(!ui.get_drum_gen_open(), "关闭后 open 必须为假");
     drop(ui);
 
-    // ---- 帧 2：生成结果（同一批 Op 落到工程后的产品投影）------------------
     let mut project = yeban_model::samples::filled_project();
     let preset = yeban_theory::factory_drum_style("trap")
         .expect("预置解析")
@@ -213,10 +185,6 @@ fn main() {
 
     println!("drum-shot OK");
 }
-
-// ---------------------------------------------------------------------------
-// 最小 PNG 写出（存储式 deflate；与 examples/sound_library_shots.rs 同款）
-// ---------------------------------------------------------------------------
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut table = [0u32; 256];

@@ -1,87 +1,6 @@
 //! `yeban_*` 意图工具的注册表 [MCP-TOOL-001..010 + `ADR-0001` D45/D46 及后续的九条扩展, ROAD-M4-003]。
-//!
-//! ## 权威契约
-//!
-//! - **工具名集合 / `dryRun` / `idempotencyKey`**：`schemas/mcp-tools.schema.json`
-//!   的 `definitions.ToolCall`；
-//! - **每个工具的参数概要、领域语义、错误码**：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §7.2
-//!   的 `MCP-TOOL-001..010` 表格。
-//!
-//! 这两份契约在"错误码"上**不一致**（见 [`ErrorCode`] 的说明），本模块的处置是
-//! "两份都实现、把差异钉成常量、让判据把它暴露出来"，而不是悄悄选一边。
-//!
-//! ## 工具总数 = [`DOCUMENTED_TOOL_COUNT`] + [`EXTENSION_TOOL_COUNT`]（= [`TOOL_COUNT`]）
-//!
-//! 计数以三个常量的现读为准（本文件底部有判据把它们与 `TOOL_COUNT`、schema 的
-//! `name.enum` 对齐）；⛔ 不在此处手抄数字 —— 工具数历史上多次手抄后漂移。
-//!
-//! 扩展段的**唯一清单**是 [`EXTENSION_NAMES`]（各项分类见下表）：D45 的撤销 / 重做、D46 的三类能力、
-//! D56 的诊断包、SMF 导出 / 导入、SFZ 装载与音色导出、录音导出、物理 MIDI 输入探针、未合并提案清单
-//! （`#176`）、场景启动（`#290`）、分轨导出（`ADR-0030`）、会话乐器清单（审计 `N13`）、插件扫描 +
-//! 装载（`ADR-0069`）、ARA 绑定 / 查询 / 渲染、伶人 SVS、原生预制、整曲总览（设计稿 §8，Phase 1）、
-//! OTCP 音高校正、移轨、快照对比（设计稿 §8.3，Phase 2）等，条数以 [`EXTENSION_TOOL_COUNT`] 为准。
-//!
-//! `ADR-0001` **D46** 明文："十工具是**起点不是上限**；扩充时必须同步
-//! `schemas/mcp-tools.schema.json`（契约是唯一权威定义）"。**D45** 则要求撤销入口
-//! "UI+MCP 两侧同接，共用同一实现"。下表列出的是扩展的一部分（全表见 [`EXTENSION_NAMES`]）：
-//!
-//! | 工具 | 作用 | 规范 ID |
-//! | :--- | :--- | :--- |
-//! | `yeban_undo` | 撤销最近 N 步（默认 1），走 [`crate::undo_session`] 的**唯一**实现 | `MCP-TOOL-EXT-UNDO` |
-//! | `yeban_redo` | 重做最近 N 步（默认 1），同一个实现 | `MCP-TOOL-EXT-REDO` |
-//! | `yeban_edit_automation` | 自动化泳道读（唯一求值入口）+ 写一个点 | `MCP-TOOL-EXT-AUTOMATION` |
-//! | `yeban_query_engine_state` | 设备链 + 引擎/会话读数（只读） | `MCP-TOOL-EXT-ENGINE-STATE` |
-//! | `yeban_import_audio` | 音频素材登记成 `clip_pool` 条目（`yeban-decode`） | `MCP-TOOL-EXT-IMPORT-AUDIO` |
-//! | `yeban_export_diagnostics` | 诊断包采集（zip） | `MCP-TOOL-EXT-DIAGNOSTICS` |
-//! | `yeban_export_midi` | 共享 SMF 映射导出（base64 内联 / 可选 `path` 落盘） | `MCP-TOOL-EXT-EXPORT-MIDI` |
-//! | `yeban_export_musicxml` | 共享 MusicXML 映射导出（UTF-8 文本内联 / 可选 `path` 落盘） | `MCP-TOOL-EXT-EXPORT-MUSICXML` |
-//! | `yeban_import_midi` | 导入 SMF 文件到空 MIDI 音轨/片段并上报损失 | `MCP-TOOL-EXT-IMPORT-MIDI` |
-//! | `yeban_import_musicxml` | 导入 MusicXML / .mxl 文件到空 MIDI 片段并上报损失 | `MCP-TOOL-EXT-IMPORT-MUSICXML` |
-//! | `yeban_load_sfz` | 装载 SFZ 乐器进会话 registry（读盘 + 解析 + 区域摘要） | `MCP-TOOL-EXT-SFZ-LOAD` |
-//! | `yeban_render_sfz_wav` | 用已装载的 SFZ 区域把活跃工程的 MIDI 音符导出成 24-bit WAV | `MCP-TOOL-EXT-SFZ-WAV` |
-//! | `yeban_record_wav` | `ARCH-REC-001` 三段（无锁环 + 后台抽干）录一段测试音成 24-bit WAV | `MCP-TOOL-EXT-RECORD-WAV` |
-//! | `yeban_midi_input_probe` | 物理 MIDI 输入端口的一段事件窗口（`ADR-0006`，feature `midi-input`：app 默认开、独立 mcp 默认关） | `MCP-TOOL-EXT-MIDI-INPUT` |
-//! | `yeban_list_proposals` | **未合并**的提案清单（只读；`#176`，`#174` 坑②的发现面） | `MCP-TOOL-EXT-LIST-PROPOSALS` |
-//! | `yeban_launch_scene` | 把一次**量化场景启动**交给宿主（`#290`；引擎由形态 A 的 app 经 attach 口接上） | `MCP-TOOL-EXT-SCENE-LAUNCH` |
-//! | `yeban_export_stems` | 一次调用把每条轨弹成**一个 32-bit float WAV 分轨**（`ADR-0030`；`N + 1` 次渲染，母带 24-bit 路径逐字节不变） | `MCP-TOOL-EXT-EXPORT-STEMS` |
-//! | `yeban_export_logic` | 把活跃工程写成 `.logicx` bundle（`T-FIX-1145`；共享 `yeban-render::logic` 映射，逐文件原子落盘；需 `experimental-logic-export`） | `MCP-TOOL-EXT-EXPORT-LOGIC` |
-//! | `yeban_export_als` | 把活跃工程写成 Gzip `.als` 文件（`T-FIX-1145`；共享 `yeban-render::als` 映射，原子落盘；需 `experimental-als-export`） | `MCP-TOOL-EXT-EXPORT-ALS` |
-//! | `yeban_list_instruments` | 会话 SFZ registry 的只读枚举（审计 `N13`） | `MCP-TOOL-EXT-LIST-INSTRUMENTS` |
-//! | `yeban_ara_bind` | 音频 wav 绑定到 ARA 插件进会话 registry（plan 解码、apply 打开会话） | `MCP-TOOL-EXT-ARA-BIND` |
-//! | `yeban_ara_query` | ARA 会话的分析状态与内容查询（只读；内容不可用时报状态不报错） | `MCP-TOOL-EXT-ARA-QUERY` |
-//! | `yeban_ara_render` | 已绑定 ARA 会话离线渲染成 WAV（原子落盘 + 文档 blob 哈希回传） | `MCP-TOOL-EXT-ARA-RENDER` |
-//! | `yeban_ara_unbind` | 解绑并释放一个 ARA 会话（回收会话名额，只动会话态） | `MCP-TOOL-EXT-ARA-UNBIND` |
-//!
-//! | `get_song_overview` | 整曲多层总览图：小节级列式 JSON + 自动异常诊断摘要（设计稿 §8，Phase 1；只读；分析由宿主注入的 provider 提供） | `MCP-TOOL-EXT-SONG-OVERVIEW` |
-//! | `yeban_correct_pitch` | 把一个音频片段提交给用户自备的 OpenTune 做离线调性 snap（`ADR-0070`；后台线程跑，立即回 `job_id`） | `MCP-TOOL-EXT-OTCP-CORRECT` |
-//! | `yeban_correct_pitch_job` | 查校正任务状态；成功后经提案换资产（默认只出提案，`autoMerge` 时当场合并） | `MCP-TOOL-EXT-OTCP-JOB` |
-//! | `yeban_correct_pitch_notes` | 读某片段最近一次校正的检测音符表（只读；无任务时报 `otcpNotesUnavailable`） | `MCP-TOOL-EXT-OTCP-NOTES` |
-//! | `compare_song_snapshots` | 两版 Songmap 快照的 A/B Diff：逐小节差值 + 新增/删除小节 + 异常与重复增减（设计稿 §8.3，Phase 2；只读；入参的纯函数，不要求活跃工程） | `MCP-TOOL-EXT-COMPARE-SNAPSHOT` |
-//! | `yeban_auto_align_tracks` | 自动相位对齐（手动层第二层）：互相关测两轨延时，补偿经提案路径写延时/极性（`apply: false` 只测量） | `MCP-TOOL-EXT-PHASE-ALIGN-AUTO` |
 
 //! ### 为什么它们的 `specId` 不是 `MCP-TOOL-011/012`
-//!
-//! `AGENTS.md` §4.1 立过先例（`MODEL-AST-006` 在规范里缺号 ⇒ **不得凭空发明编号**）：
-//! 四份规范里 `MCP-TOOL-` 族**只有** `001..010`，而本线**无权**改 `docs/YEBAN_*.md`。
-//! 因此扩展工具带一个**形态上就不是编号**的 ID（`MCP-TOOL-EXT-*`，没有三位数字后缀），
-//! 并在判据里钉住"规范族恰好是 001..010、扩展 ID 不得伪装成编号"。
-//!
-//! ## 为什么注册表是 `const` 数组而不是 `HashMap`
-//!
-//! 红线 4（`MODEL-AST-003` 的确定性精神）：工具集是**契约**，不是运行时数据。
-//! `const` 数组的顺序即规范顺序（`MCP-TOOL-001` … `MCP-TOOL-010`，扩展追加在后），
-//! `tools/list` 的输出因此逐字节稳定，跨进程、跨重启可对账。
-//!
-//! ## 与契约逐条对账的判据
-//!
-//! [`crate::tools`] 自带的单元判据 + `tests/contract.rs` 里的跨语言判据一共断言：
-//!
-//! - 工具名集合与 `definitions.ToolCall.properties.name.enum` **完全相等**（双向包含 + 计数）；
-//! - 每个工具都声明 `dryRun` 与 `idempotencyKey`；
-//! - 契约里的错误码全部被 [`ErrorCode`] 覆盖；
-//! - `MCP-TOOL-001..010` 顺序与规范表格一致，扩展追在其后。
-//!
-//! 新增或漏掉一个工具，上述判据立刻变红。
 
 use std::fmt;
 
@@ -97,32 +16,9 @@ pub const DRY_RUN_PARAM: &str = "dryRun";
 pub const IDEMPOTENCY_KEY_PARAM: &str = "idempotencyKey";
 
 /// 三个提案类工具（`yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro`）
-/// 的可选实参：是否在响应里回传**完整 op 载荷** `[BASELINE-006]`。
-///
-/// - 缺省 `false` ⇒ 响应只带**结构化字段**（`willCreate` + 提案摘要的
-///   `opCount` / `opKinds`），完整 `Op` 载荷留在隔离分支与 op 日志里；
-/// - 给 `true` ⇒ 响应额外回传逐条 `ops`（审查用途），代价是载荷变大。
-///
-/// 为什么缺省是 `false`：规范 `[BASELINE-006]` 对"生成 16 小节段落的完整 MCP
-/// 工具往返载荷"的判据是**序列化 JSON 载荷 ≤ 4 KB** 且**结构化字段传输**。
-/// 本 crate 实测（`tests/payload_budget.rs`）：
-///
-/// | 16 小节 `yeban_propose_section` 往返 | 请求 | 响应 | 合计 |
-/// | :--- | ---: | ---: | ---: |
-/// | 回传完整 op 载荷（旧默认） | 214 | 9,456 | **9,670** |
-/// | 只回结构化字段（现默认） | 196 | 2,747 | **2,943** |
-///
-/// 这条实参的缺省值**改变**了本 crate 早先的默认响应形状（那时
-/// `data.proposal.ops` 恒在）。判定依据是上面那条规范判据，不是偏好；
-/// 完整记账见 `src/payload.rs` 的文件头与 `tests/payload_budget.rs`。
 pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 
 /// **成功回执**里的自述键：这次调用属于哪一种提交模型（`ADR-0032` **D1**）。
-///
-/// 取值恰好四个（`proposal` / `proposalAutoMerged` / `direct` / `none`），由
-/// `domain::commit_model_of` 从 `Plan` 推导、在 `apply_inner` 的
-/// 成功出口统一注入 —— ⛔ 任何 `apply_*` 里都不许手写这个键（那会把"易错"从
-/// 调用方的记忆里搬进生产代码）。
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
@@ -132,54 +28,12 @@ pub const TOOL_COUNT: usize = 55;
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 
 /// 扩展工具数（`MCP-TOOL-EXT-*`）：D45 的撤销入口 2 条 + D46 的三类能力 3 条
-/// + D56 的诊断包 1 条 + SMF 导出 1 条 + SMF 导入 1 条 + SFZ 装载 / SFZ 音色导出 2 条
-/// + **MusicXML 导出 / 导入 2 条**（T-FIX-2005996：`yeban_export_musicxml` /
-///   `yeban_import_musicxml`，映射复用 `yeban-midi` 的共享 MusicXML 实现）。
-/// + 录音导出 1 条 + **物理 MIDI 输入探针 1 条**（`ADR-0006`，`midi-input` 默认关）
-/// + **未合并提案清单 1 条**（`#176`，`#174` 坑②）+ **场景启动 1 条**（`#290`）
-/// + **分轨导出 1 条**（`ADR-0030`，一次调用弹完 N 条轨）
-/// + **会话乐器清单 1 条**（审计 `N13`，会话 SFZ registry 的只读枚举）
-/// + **插件扫描 1 条**（`ADR-0069`，VST3 发现与验证的只读枚举）
-/// + **插件装载 1 条**（`ADR-0069`，验证加载后经提案路径挂外部乐器设备）。
-/// + **ARA 绑定 1 条**（ARA2 宿主原型：音频 wav 绑定到 ARA 插件进会话 registry）
-/// + **ARA 查询 1 条**（ARA2 宿主原型：会话分析状态与内容查询，只读）
-/// + **ARA 渲染 1 条**（ARA2 宿主原型：已绑定会话离线渲染成 WAV，写盘）。
-/// + **伶人 SVS 2 条**（`synthesize_singing` 提交 + `svs_job` 查询/取回，Phase 2）。
-/// + **原生预制 4 条**（`yeban_list_presets` / `yeban_apply_preset` /
-///   `yeban_save_preset` / `yeban_preset_bypass`，夜半原生预制机制一期，MCP-only）。
-/// + **整曲总览 1 条**（设计稿 §8，Phase 1：`get_song_overview`，小节级列式 JSON + 自动异常诊断摘要）。
-/// + **OTCP 音高校正 3 条**（`ADR-0070`：`yeban_correct_pitch` 提交 +
-///   `yeban_correct_pitch_job` 查询/交付 + `yeban_correct_pitch_notes` 读谱，
-///   子进程驱动用户自备的 OpenTune API 分支构建，单 clip 调性 snap）。
-/// + **移轨 1 条**（`yeban_move_track`，`Op::MoveTrack` 的 MCP 出口：显示顺序里的绝对位置，主总线不参与）。
-/// + **快照对比 1 条**（设计稿 §8.3，Phase 2：`compare_song_snapshots`，两版快照的 A/B Diff）。
-/// + **自动相位对齐 1 条**（手动层第二层：`yeban_auto_align_tracks`，互相关测两轨延时
-///   + 经提案路径写延时/极性补偿；测量住在 `yeban-dsp`，宿主注入 provider）。
-/// + **鼓机生成 1 条**（鼓机一期：`yeban_generate_drum_pattern`，风格预置 + 三旋钮
-///   + 种子经 `yeban-theory` 生成鼓型，落成目标轨上的 MIDI 片段；轨无音源时
-///     按风格族装默认鼓组——原声 SFZ / 电子合成）。
-/// + **ARA 解绑 1 条**（审计 `#24.5`：`yeban_ara_unbind`，解绑并释放会话，
-///   给有界会话 registry 一个显式的回收出口）。
-/// + **Logic 导出 1 条**（T-FIX-1145：`yeban_export_logic`，`.logicx` bundle，
-///   映射复用 `yeban-render::logic`；需 `experimental-logic-export`）。
-/// + **ALS 导出 1 条**（T-FIX-1145：`yeban_export_als`，`.als` 文件，
-///   映射复用 `yeban-render::als`；需 `experimental-als-export`）。
-/// + **异步母带渲染 2 条**（T-FIX-2004726：`yeban_render_master_start` 启动
-///   后台渲染并立即返回 `renderId` + `yeban_render_master_status` 按 id 续查，
-///   与同步 `yeban_render_master` 同一条渲染路径）。
 pub const EXTENSION_TOOL_COUNT: usize = 45;
 
 /// 扩展工具的规范 ID 前缀。
-///
-/// 刻意**不带**三位数字后缀：`MCP-TOOL-011` 会**伪装成**规范编号，而四份规范里
-/// `MCP-TOOL-` 族只有 `001..010`（`AGENTS.md` §4.1 的 `MODEL-AST-006` 先例：
-/// 不得凭空发明编号）。
 pub const EXTENSION_SPEC_ID_PREFIX: &str = "MCP-TOOL-EXT-";
 
 /// 扩展工具名，**注册顺序**（D45 的撤销入口在前，D46 的三类能力在后）。
-///
-/// 这是扩展段的**唯一清单**：判据、契约对账与样本导出都从它派生，
-/// 因此"注册表里多了一条但清单没跟上"会立刻变红。
 pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_undo",
     "yeban_redo",
@@ -232,50 +86,14 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
 pub const SPEC_ID_PREFIX: &str = "MCP-TOOL-";
 
 /// stdio 活跃工程的会话作用域说明（T-FIX-1101）。
-///
-/// 独立 `yeban-mcp --stdio` 二进制的活跃工程是**每进程独立持有**的运行态，
-/// 不跨进程共享：会话 A `open_project` 成功后，新起的会话 B 直接调用依赖工程的
-/// 工具会 `NO_ACTIVE_PROJECT`。追加到依赖活跃工程的工具描述，让客户端在
-/// `tools/list` 阶段就能读到这条前置条件，而不是撞到错误才知道。
-/// 语义不变（不改会话实现），只补可发现性。
 pub const STDIO_SESSION_SCOPE_NOTE: &str = "stdio 活跃工程每进程独立; 新会话先 yeban_open_project";
 
 /// `yeban_midi_input_probe` 的**构建前提标注**（T-FIX-1980）。
-///
-/// `midi-input` 默认关（ADR-0006 D5 既有裁决，本单不推翻）⇒ 工具仍在注册表里，
-/// 但未编译时**执行**会报结构化不可用。把这条前提写进 `tools/list` 描述，让客户端
-/// **在调用前**就知道当前构建未必可用，而不是撞到错误才发现、进而误判成硬件冲突
-/// 反复重试。语义不变（不改默认关裁决），只补可发现性。
-///
-/// 与 [`STDIO_SESSION_SCOPE_NOTE`] 同范式：判据以本常量为唯一事实源，防止
-/// tools.rs 的 summary 与 `schemas/mcp-tools.schema.json` 的 description 漂移。
 pub const MIDI_INPUT_BUILD_FEATURE_NOTE: &str = "buildFeatureRequired: midi-input —— 未编译该 feature 的构建调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突；官方默认档已含";
 
 /// 契约里的错误码 [MCP-TOOL-001..010]。
-///
-/// # 契约缺口与它的裁决（ADR-0001 D25）
-///
-/// 本线第一轮测出来的事实是：schema 的 `ToolResponse.error.code` 只列了 **7** 个值，
-/// 而架构 §7.2 的表格逐工具列出的并集是 **16** 个，交集只有 3 个
-/// （`PROJECT_LOCKED` / `IO_ERROR` / `PROPOSAL_NOT_FOUND`）—— 也就是 **13 个领域错误码
-/// 没有家**，任何一个真实的领域失败都会产出被本 schema 判为非法的 `ToolResponse`。
-///
-/// 集成者按 **ADR-0001 D25** 把契约修成**联集 20 值**（原有 7 个一个不删，
-/// 规范并集一个不缺），缺口因此关闭。本模块随之把 [`ErrorCode::SCHEMA_CONTRACT`]
-/// 对齐成那 20 个，判据从"钉住缺口"升级成"实现集合 **==** 契约集合"。
-/// 历史缺口清单保留在 `docs/ledger/mcp-core-notes.md` §3.1（作为方法论留痕）。
-///
-/// 联集里 schema 原有而规范表格未列的 4 个（[`ErrorCode::SCHEMA_ONLY`]）：
-/// `ROUTING_CYCLE_DETECTED` / `ENTITY_NOT_FOUND` / `INVALID_PARAMETER_RANGE` /
-/// `PERMISSION_DENIED`。其中 `PERMISSION_DENIED` 是 scope 强制的必需码
-/// （[`crate::security::Denial`] 的语义），不是冗余。
-///
-/// [`ErrorCode::NotImplemented`] 是**实现级**错误码，不在任何契约 enum 里：
-/// [`crate::dispatch`] 对"尚未接线"这类状况走 JSON-RPC `-32005`，
-/// 绝不伪造一个契约里没有的 `ToolResponse.error.code`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ErrorCode {
-    // ---- 架构 §7.2 的 16 个领域错误码（规范顺序） ----
     /// `PROJECT_LOCKED`：`.yeban.lock` 已被其他进程独占。
     ProjectLocked,
     /// `FILE_NOT_FOUND`：目标工程文件不存在。
@@ -308,7 +126,6 @@ pub enum ErrorCode {
     ProposalNotFound,
     /// `CONFLICT`：合并冲突。
     Conflict,
-    // ---- 4 个 schema 原有、架构 §7.2 表格未列的错误码（ADR-0001 D25 裁决保留） ----
     /// `ROUTING_CYCLE_DETECTED`：schema 里对 `CYCLE_DETECTED` 的另一种写法（同名异形）。
     RoutingCycleDetected,
     /// `ENTITY_NOT_FOUND`：schema 的通用"实体不存在"。
@@ -317,7 +134,6 @@ pub enum ErrorCode {
     InvalidParameterRange,
     /// `PERMISSION_DENIED`：schema 的通用"权限不足"（运行期权限，不是 token/scope）。
     PermissionDenied,
-    // ---- 实现级（**不在任何契约 enum 里**） ----
     /// `NOT_IMPLEMENTED`：分发链路已就绪，领域实现尚未接线。
     NotImplemented,
 }
@@ -349,10 +165,6 @@ impl ErrorCode {
     ];
 
     /// `schemas/mcp-tools.schema.json` 的 `ToolResponse.error.code` enum
-    /// （**联集 20 值**，按 schema 里的字母序；ADR-0001 D25）。
-    ///
-    /// 判据 `tests/contract.rs::implementation_error_codes_equal_the_contract_enum_exactly`
-    /// 要求本常量与契约文件里的 enum **集合完全相等**（双向包含 + 计数）。
     pub const SCHEMA_CONTRACT: [Self; 20] = [
         Self::Busy,
         Self::ClipNotFound,
@@ -377,7 +189,6 @@ impl ErrorCode {
     ];
 
     /// 契约里的 20 个减去规范表格的 16 个 = **4 个 schema 原有码**
-    /// （架构 §7.2 表格未列，但 ADR-0001 D25 裁决保留）。
     pub const SCHEMA_ONLY: [Self; 4] = [
         Self::RoutingCycleDetected,
         Self::EntityNotFound,
@@ -460,13 +271,10 @@ pub enum SideEffect {
     /// 改变内存中的权威工程状态（Ops Log / 提案分支 / 宏）。
     ProjectState,
     /// ⭐ T-FIX-2003007：改变**会话态** registry（SFZ 乐器 / ARA 绑定），
-    /// 不改工程、不落盘、不进提交图谱，但确实是状态变更 ⇒ `dryRun` 必须短路。
-    /// 此前把这类工具标成 ReadOnly 会让 `dryRun` 误以为真调用与预览等价。
     SessionState,
     /// 写盘：工程文件、CAS 资产或渲染产物。
     Disk,
     /// 外部副作用：不改工程、不落盘，但在外部服务侧产生状态
-    /// （`synthesize_singing` 在 SVS 服务侧建任务）。`dryRun` 必须短路它。
     External,
 }
 
@@ -504,26 +312,12 @@ pub struct ParamSpec {
     /// `maxLength`（**Unicode 码点**计数，JSON Schema 语义）；`None` = 不约束。
     pub max_len: Option<usize>,
     /// `array` 参数的 item schema 构造器；`None` = 不广播 `items`。
-    ///
-    /// 用函数指针而不是 `Value`：`ParamSpec` 必须保持 `Copy` + `const`
-    /// （注册表是 `const TOOLS`），而 `serde_json::Value` 不能 const 构造。
-    /// 目前只有 `yeban_edit_notes` 的 `ops` 用它（[`crate::op_schema::ops_items`]）。
     pub items: Option<fn() -> Value>,
     /// `string` 参数的合法值枚举构造器；`None` = 不广播 `enum`。
-    ///
-    /// 同样用函数指针（不是 `Value`）以保持 `ParamSpec: Copy + const`；
-    /// 清单在调用时从单一真相生成，⛔ 不在注册表里手抄。
     pub enum_values: Option<fn() -> Vec<String>>,
     /// 额外的 JSON Schema 广播构造器（object 的 `properties`/`required`、array 的
-    /// `items`/`maxItems` 等）；`None` = 不广播。
-    ///
-    /// 同样用函数指针（不是 `Value`）以保持 `ParamSpec: Copy + const`；
-    /// 约束在调用时由单一真相生成，⛔ 不在注册表里手抄。
     pub extra_schema: Option<fn() -> Value>,
     /// 可接受的**兼容别名**（JSON 属性名）；空 = 无别名。
-    ///
-    /// 别名在解析后会规范成 [`Self::name`]，领域层只读规范名；
-    /// `tools/list` 会把别名作为兼容属性广播出去，静态契约同步。
     pub aliases: &'static [&'static str],
     /// 规范语义。
     pub doc: &'static str,
@@ -540,7 +334,6 @@ impl ParamSpec {
             "number" => value.is_number(),
             "array" => value.is_array(),
             "object" => value.is_object(),
-            // T-FIX-1732：写侧同时接受 `"N/D"` 文本与 query 回读的对象形状。
             "string|object" => value.is_string() || value.is_object(),
             _ => false,
         }
@@ -565,9 +358,6 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         name: IDEMPOTENCY_KEY_PARAM,
         json_type: "string",
         required: false,
-        // D46 收口（实现侧）：契约 `schemas/mcp-tools.schema.json` 写着
-        // `maxLength: 256` ⇒ 工具面**必须真的拒**，否则"契约说有界、实现无界"
-        // 就是 R142 的"静默永不生效"。以 Unicode 码点计数（JSON Schema 语义）。
         min_len: None,
         max_len: Some(256),
         items: None,
@@ -586,7 +376,6 @@ pub struct ToolSpec {
     /// 工具名（`yeban_*`）。
     pub name: &'static str,
     /// 分发延迟类别（T-FIX-2006632：查询类 / 编辑类 / 长任务类），
-    /// 决定分位预算；只用于计时台账，不进 `tools/list` 响应。
     pub category: ToolCategory,
     /// 领域语义一句话。
     pub summary: &'static str,
@@ -623,17 +412,6 @@ impl ToolSpec {
     }
 
     /// 校验实参（**纯函数**，`dryRun` 与真调用共用同一条校验）。
-    ///
-    /// 规则：
-    ///
-    /// 1. 必填参数必须存在且类型正确；
-    /// 2. 可选参数若存在，类型必须正确；
-    /// 3. 未知参数被拒绝（`_` 前缀的 MCP 保留键除外）—— 静默忽略拼错的参数
-    ///    会让 Agent 以为自己的意图生效了。
-    ///
-    /// # Errors
-    ///
-    /// 违反上述任一条。
     pub fn validate_arguments(&self, arguments: &Map<String, Value>) -> Result<(), ToolCallError> {
         let specs = self.all_params();
         for spec in &specs {
@@ -645,7 +423,6 @@ impl ToolSpec {
                             expected: spec.json_type,
                         });
                     }
-                    // D46：长度约束必须**真的执行**（契约里写着就必须成立）。
                     if spec.json_type == "string"
                         && let Some(text) = value.as_str()
                     {
@@ -662,8 +439,6 @@ impl ToolSpec {
                     }
                 }
                 None if spec.required => {
-                    // T-FIX-709: `placement.add` 自带的 `trackId` 与顶层同权 ——
-                    // 只有它给了目标轨时，顶层 `trackId` 才可以省略。
                     if spec.name == "trackId" && placement_carries_its_own_track(arguments) {
                         continue;
                     }
@@ -687,9 +462,6 @@ impl ToolSpec {
 }
 
 /// `arguments` 的 `placement.add` 是否自带目标轨（T-FIX-709）。
-///
-/// 只有 `kind` 缺省或等于 `add`、且 `placement.trackId` 在场时才成立：`move` /
-/// `remove` 的 `trackId` 属于本形态不适用，不能拿来豁免顶层实参。
 fn placement_carries_its_own_track(arguments: &Map<String, Value>) -> bool {
     arguments
         .get("placement")
@@ -722,10 +494,6 @@ const fn param(
 }
 
 /// 带**长度约束**的参数（`minLength` / `maxLength`，Unicode 码点计数）。
-///
-/// 为什么需要它：契约（`schemas/mcp-tools.schema.json`）是唯一权威定义，
-/// 但它自己**不会**执行任何东西 —— 实现侧不照着做，约束就是 R142 说的
-/// "静默永不生效"（第五批实测：schema 改完，64 KiB 的幂等键**照样**被接受）。
 const fn bounded_param(
     name: &'static str,
     json_type: &'static str,
@@ -749,12 +517,6 @@ const fn bounded_param(
 }
 
 /// `array` 参数，带一个**广播给 `tools/list` 的 item schema**。
-///
-/// 为什么需要它（#156）：`yeban_edit_notes` 的 `ops` 此前只声明
-/// `{"type": "array"}` ⇒ 外部 Agent 只能靠一段长 description 猜 op 形状与
-/// 效果器参数名。item schema 由 [`crate::op_schema::ops_items`] 生成
-/// （每个 kind 一个 `oneOf` 分支，`insertDevice.device.params.items` 里是
-/// 效果器参数契约）。
 const fn array_param(
     name: &'static str,
     required: bool,
@@ -776,10 +538,6 @@ const fn array_param(
 }
 
 /// `array` 参数，带 item schema 与数组级约束广播（如 `minItems`）。
-///
-/// 与 `array_param` 同款函数指针做法，保持 `ParamSpec: Copy + const`。
-/// 数组级约束不能走 `min_len`（那条只映射 `minLength`，是字符串语义）；
-/// 它们走 [`ParamSpec::extra_schema`]，由 `input_schema()` 原样并入广播。
 const fn array_param_extra(
     name: &'static str,
     required: bool,
@@ -802,9 +560,6 @@ const fn array_param_extra(
 }
 
 /// `string` 参数：合法值由单一真相在调用时生成，广播成 JSON Schema 的 `enum`。
-///
-/// 这里**只**加 schema 广播，⛔ 不动 `validate_arguments`：未知值仍由领域层
-/// 给出 `STYLE_NOT_FOUND`（含完整清单），"合法值生成路径逐字节不变"。
 const fn enum_param(
     name: &'static str,
     required: bool,
@@ -826,10 +581,6 @@ const fn enum_param(
 }
 
 /// 带**长度上界**且有合法值枚举的 `string` 参数（`enum_param` + `max_len`）。
-///
-/// T-FIX-2003068：`stylePreset` 既走单一真相的 `enum` 广播，也在长度维有界 ——
-/// 枚举约束由领域层 `STYLE_NOT_FOUND` 判定，长度上界由 [`ParamSpec::max_len`]
-/// 在契约层（`validate_arguments`）判定，两者互不覆盖。
 const fn enum_bounded_param(
     name: &'static str,
     required: bool,
@@ -853,7 +604,6 @@ const fn enum_bounded_param(
 }
 
 /// 带额外 JSON Schema 广播的参数（object 嵌套约束 / array items+maxItems）。
-/// 与 `array_param` / `enum_param` 同款函数指针做法，保持 `ParamSpec: Copy + const`。
 const fn schema_param(
     name: &'static str,
     json_type: &'static str,
@@ -897,7 +647,6 @@ const fn aliased_param(
 }
 
 /// `stylePreset` 的完整合法值集合 —— **直接**由 theory 的 `GenreLibrary::ids`
-/// 生成，与 `STYLE_NOT_FOUND` 的 `data.availablePresets` 同源同一条。
 #[must_use]
 pub fn style_preset_enum() -> Vec<String> {
     yeban_theory::genre::GenreLibrary::ids()
@@ -907,8 +656,6 @@ pub fn style_preset_enum() -> Vec<String> {
 }
 
 /// `yeban_render_master.format` 的完整合法值集合 —— **直接**取自
-/// `domain::render::FORMATS`（领域层唯一事实源），供 `tools/list` 的 `enum`
-/// 与缺参 `nextStep` 的首个合法值共用。
 #[must_use]
 pub fn render_master_formats() -> Vec<String> {
     crate::domain::render::FORMATS
@@ -918,15 +665,6 @@ pub fn render_master_formats() -> Vec<String> {
 }
 
 /// `yeban_list_proposals.kind` 的完整合法值集合 —— **直接**取自
-/// `domain::proposal::PROPOSAL_KINDS`（提案类别的唯一事实源：恢复白名单、
-/// 清单筛选与生产者常量都查它），供 `tools/list` 的 `enum` 与契约
-/// `schemas/mcp-tools.schema.json` 的 `enum` 共用。
-///
-/// T-FIX-2005430：此前契约手抄了 `section` / `notes` / `macro` 三个值，而实现侧
-/// 已有 8 类（`plugin` / `preset` / `move_track` / `generate_drum_pattern` /
-/// `otcp-correct` 只写在领域层）⇒ 外部 agent 按契约写 `kind:"preset"` 会被契约
-/// 判非法、按实现写又读不到广播。现在两侧同源，判据见
-/// `tests/contract.rs::list_proposals_kind_enum_equals_the_implementation_table`。
 #[must_use]
 pub fn proposal_kind_enum() -> Vec<String> {
     crate::domain::proposal::PROPOSAL_KINDS
@@ -936,9 +674,6 @@ pub fn proposal_kind_enum() -> Vec<String> {
 }
 
 /// `get_song_overview.resolution` 的完整合法值集合 —— **直接**由
-/// `domain::song_overview::Resolution::ALL` 生成（与 `plan_song_overview` 的
-/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约
-/// `schemas/mcp-tools.schema.json` 的 `enum` 共用（T-FIX-2005431）。
 #[must_use]
 pub fn song_overview_resolutions() -> Vec<String> {
     crate::domain::song_overview::Resolution::ALL
@@ -948,8 +683,6 @@ pub fn song_overview_resolutions() -> Vec<String> {
 }
 
 /// `get_song_overview.profile` 的完整合法值集合 —— **直接**由
-/// `domain::song_overview::Profile::ALL` 生成（与 `Profile::from_name` 的
-/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
 #[must_use]
 pub fn song_overview_profiles() -> Vec<String> {
     crate::domain::song_overview::Profile::ALL
@@ -959,8 +692,6 @@ pub fn song_overview_profiles() -> Vec<String> {
 }
 
 /// `get_song_overview.format` 的完整合法值集合 —— **直接**由
-/// `domain::song_overview::OverviewFormat::ALL` 生成（与 `plan_song_overview` 的
-/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
 #[must_use]
 pub fn song_overview_formats() -> Vec<String> {
     crate::domain::song_overview::OverviewFormat::ALL
@@ -970,8 +701,6 @@ pub fn song_overview_formats() -> Vec<String> {
 }
 
 /// `yeban_correct_pitch.scale` 的完整合法值集合 —— **直接**由
-/// `yeban_otcp::VALID_SCALES` 生成（与 `domain::otcp::validate_scale` 的
-/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
 #[must_use]
 pub fn correct_pitch_scales() -> Vec<String> {
     yeban_otcp::VALID_SCALES
@@ -981,8 +710,6 @@ pub fn correct_pitch_scales() -> Vec<String> {
 }
 
 /// `yeban_correct_pitch.mode` 的完整合法值集合 —— **直接**由
-/// `domain::otcp::CORRECT_PITCH_MODES` 生成（与 `validate_mode` 的
-/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
 #[must_use]
 pub fn correct_pitch_modes() -> Vec<String> {
     crate::domain::otcp::CORRECT_PITCH_MODES
@@ -992,9 +719,6 @@ pub fn correct_pitch_modes() -> Vec<String> {
 }
 
 /// `yeban_record_wav.sampleRate` 的完整合法值集合（整数 enum）—— **直接**由
-/// `yeban_model::SampleRate::ALL` 生成（与 `domain::record_wav` 的校验同一张表），
-/// 供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
-/// 整数 enum 走 `extra_schema` 广播（`enum_values` 只支持 string）。
 #[must_use]
 pub fn sample_rate_enum_schema() -> Value {
     serde_json::json!({
@@ -1006,43 +730,30 @@ pub fn sample_rate_enum_schema() -> Value {
 }
 
 /// `beatGrouping` 的 item schema（`ADR-0046` D5）：逐项 = 该组的拍数，正整数。
-///
-/// ⛔ 写 `maximum`、⛔ 写数组级 `maxItems`：两者的上界都是**该拍号的拍数**
-/// （`felt_beats_per_bar(meter)`），写死会对窄拍号报出"契约说能、本层拒"的矛盾。
 #[must_use]
 pub fn beat_grouping_items() -> Value {
     serde_json::json!({ "type": "integer", "minimum": 1 })
 }
 
 /// `beatGrouping` 的数组级约束广播（`ADR-0046` D5）：空表在任何拍号上都
-/// 不合法 ⇒ `minItems: 1` 必须由注册表发出，与契约两面同源（审计 340 A30）。
-///
-/// ⛔ 写数组级 `maxItems`：组数的上界是该拍号的拍数，写死会对窄拍号报出
-/// "契约说能、本层拒"的矛盾（与 `items` 的 `maximum` 同一条纪律）。
 #[must_use]
 pub fn beat_grouping_extra_schema() -> Value {
     serde_json::json!({ "minItems": 1 })
 }
 
 /// `materialClipIds`/`partTracks` 这类**身份数组**的 item schema
-/// （审计 `N2`/`N9`）：逐项 = 实体身份（26 字符 ULID 字符串）。
-/// ⛔ 写数组级 `minItems`/`maxItems` —— 合法长度是**该流派的声部数**
-/// （3 或 4），写死会对另一档声部数报出"契约说能、本层拒"的矛盾
-/// （与 `beatGrouping` 的纪律同一条）。
 #[must_use]
 pub fn entity_id_items() -> Value {
     serde_json::json!({ "type": "string" })
 }
 
 /// `paths` 这类**自由字符串数组**的 item schema：逐项 = 一条文件系统路径
-/// （⛔ 不是实体身份，别复用 `entity_id_items` —— 那名字会让人以为逐项是 ULID）。
 #[must_use]
 pub fn string_items() -> Value {
     serde_json::json!({ "type": "string" })
 }
 
 /// `yeban_render_master` 与 `yeban_render_master_start` 共用的参数表（同一份声明，
-/// 两条工具的参数语义不可能漂移；`sampleRate` 可选、缺省 = 工程采样率）。
 const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
     enum_param(
         "format",
@@ -1171,16 +882,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "打开内置样本为**可写副本**: `default` (6 轨演示夹具), `filled` (丰富样本), `empty` (空工程 + 主总线); `demo` 是 `default` 的别名。与 `path` 同给 ⇒ 物化到该新路径; 不给 `path` ⇒ 物化到临时目录的唯一新文件 (回执 `path` 报明实际路径), 该临时副本在 `yeban_close_project` 时自动回收; 要保留请用 `yeban_save_project` 另存。未知名字 ⇒ `INVALID_PARAMETER_RANGE` 并回传 `available` 列表; 目标已存在 ⇒ `CONFLICT`, 绝不覆盖",
             ),
-            // `create` 与它的三个伙伴是本线新增的**可选**实参（缺省 = 逐字节等于旧行为）。
-            //
-            // 为什么扩 `yeban_open_project` 而不新增工具：建工程需要的三样东西
-            // （路径、`.yeban.lock` 协议、"打开后成为活跃工程"）这个工具已经全有；
-            // 新增工具会动 `TOOL_COUNT`、契约的 `name.enum` 与台账的计数
-            // （`ADR-0001` D46：先扩参数，确实不合适才新增）。
-            //
-            // 主总线身份**不是**任何 `Op` 的载荷（模型 `Op` 全集没有写
-            // `master_bus_track_id` 的变体，见 `domain/project_create.rs` 模块头的逐条证据），
-            // 因此模板文档由本工具定型，内容改动仍走 `Op`。
             param(
                 "create",
                 "boolean",
@@ -1201,15 +902,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "`create:true` 时的速度 (BPM, 模型区间 20..=999; 缺省 120)",
             ),
-            // `timeSignature` 是**可选**实参（缺省 = 模型默认 `4/4` = 逐字节等于旧行为）。
-            //
-            // 为什么必须有一条通路：`YebanProjectV1::time_signature` 是模型层一等字段，
-            // 且已经被四个地方消费 —— 本 crate 的 `section_build::ticks_per_bar`
-            // (配器段落长度)、`export_midi` (SMF 的拍号元事件)、`engine_state` (会话读数)、
-            // 以及宿主的 小节/时间码 投影。但模型 `Op` 全集里**没有**写它的变体，
-            // 因此模板层 (本工具) 是唯一的落点：接线之前，工具面建出来的工程恒为 `4/4`,
-            // 也就是说 `propose_section` 的 `bars`、SMF 的拍号与界面时间码都按一个
-            // 谁也设不了的值走。
             schema_param(
                 "timeSignature",
                 "string|object",
@@ -1224,8 +916,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "`create:true` 内容不是随机种子; `melodySeed`/`harmonySeed`: `{trackCount: 0..=8, clipName: string, notes: [{pitch: 0..=127, durationTicks: >=1}]}`。`trackCount: 0` 只建 Master 轨与路由节点（空工程；不建种子轨、Motif 片段与摆放；`renderReady=false`）；`trackCount: 0` 时给 `sampler` 响亮拒绝（无种子轨可绑）。`trackCount: N` 给每条新建 MIDI 轨各配独立种子片段+摆放（显式 `notes: []` 时只建轨道，`data.seed.seedClips` 为空数组）；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = MIDI 轨 `Track 1`（−12 dB）+ 四音 `Motif` + 一小节摆放（立即可渲染）。计数：`trackCount` 只数非 Master 轨；query 的 `project` 保留原始 `tracks` 并另给 `nonMasterTrackCount`",
             ),
         ],
-        // `CONFLICT` 是 `ADR-0001` D25 的 20 值联集与 §7.2 表格里都有的既有码,
-        // 用于"目标路径已存在, 拒绝新建覆盖"。**没有**发明新错误码。
         errors: &[
             ErrorCode::ProjectLocked,
             ErrorCode::FileNotFound,
@@ -1286,10 +976,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         params: &[
             param("limit", "integer", false, "分页大小"),
             param("offset", "integer", false, "分页偏移"),
-            // `#177` 坑⑩：`fields` 此前只声明 `{"type":"array"}` ⇒ 合法字段名**无从
-            // 得知**（只能靠猜，猜错一律 `INVALID_FIELD_SELECTOR`）。`items` 的 `enum`
-            // 直接引用解析器的白名单 `crate::domain::view::SELECTORS`（⛔ 不手抄第二份
-            // 清单），因此"白名单增删了而广播没跟上"在结构上不可能发生。
             array_param(
                 "fields",
                 false,
@@ -1513,17 +1199,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "操作列表 (NoteOp 数组): 逐 `kind` 的形状、必填键与封闭性见本参数 `items` 的 `oneOf` 分支; `insertDevice` 的效果器参数名/单位/值域见该分支的 `device.params.items`。封闭形态上多余的键一律 `INVALID_PARAMETER_RANGE` (⛔ 静默丢弃)。顶层 `clipId` 只在读它的形态上必需 (见 `clipId` 参数)。批量加音: `addChord` 一次写一个和弦 (`notes` 各音共享起点，起点不齐 ⇒ `chordStartTickMismatch`，`data.opIndex` 点名第几组)，`addNotes` 一次写一批音符 (各音起点独立); 两者都展开成 per-note 的 `add`，折算 tick 在回执 `data.addedNotes` 回显。最小示例: `[{\"kind\":\"add\",\"note\":{\"startTick\":0,\"pitch\":60,\"durationTicks\":480}}]` ⭐ 身份口径：`sceneId` 仍由调用方给出；`clipId`（`create:true` 省略时）与 `deviceId`（`insertDevice` 省略时）可由服务端派生，派生值分别经 `willCreate.clipPoolEntries[].id` 与 `insertedDeviceIds` 回传。",
                 crate::op_schema::ops_items,
             ),
-            // `create` / `clipName` 是**可选**实参（缺省 = 逐字节等于旧行为），
-            // 与 `yeban_open_project` 的 `create` 同词同义（ADR-0001 D48）。
-            //
-            // 为什么扩本工具而不新增工具：`ADR-0001` D46 的扩张原则是"先扩既有工具的
-            // 参数，只有确实不合适才新增工具"；新增工具要同步 `schemas/mcp-tools.schema.json`
-            // 的 `name.enum` + `ExtensionToolArguments.$defs` + `allOf` 三处（本线禁改
-            // `schemas/**`）。§7.2 的参数表因此**一字未动**；`clipId` 在 `#177` 之前是
-            // 无条件必填，`#177` 把它改成**按 `ops[].kind` 条件必需**（见下面那条
-            // `clipId` 的 `required: false` 与 `crate::domain::notes::ENVELOPE_CLIP_KINDS`）：
-            // 只有**读**它的音符形态（清单 = `ENVELOPE_CLIP_KINDS` 去掉 `removeClip`）/ 池级
-            // `removeClip` / `placement` / `create:true` 读它。
             param(
                 "create",
                 "boolean",
@@ -1538,7 +1213,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 None,
                 Some(200),
             ),
-            // ⭐ T-FIX-563：信封轨也可按名/按序号寻址（与 `trackId` 三选一或并存）。
             bounded_param(
                 "trackName",
                 "string",
@@ -1553,16 +1227,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
             ),
-            // `placement` 是**可选**实参（缺省 = 不摆放 = 逐字节等于旧行为）。
-            // 它关闭 `docs/ledger/mcp-tools-expansion-notes.md` §6 的 needs-6：
-            // 渲染器只遍历 `track.clips`，池子里没被摆放的片段一帧都不出声，
-            // 而此前**没有任何工具**能把已有片段摆到音轨上（`create:true` 建出来的
-            // MIDI 材料正是这种"在池子里但发不出声"的状态）。
-            //
-            // `kind`（缺省 `add`）让同一参数承载三种摆放编辑：`add` 之后，
-            // `move` / `remove` 分别编译成 `Op::MoveClipPlacement` /
-            // `Op::RemoveClipPlacement` —— 那两个模型变体与渲染器的出片路径
-            // 早已存在，此前工具面够不着。
             schema_param(
                 "placement",
                 "object",
@@ -1570,10 +1234,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "摆放编辑，`kind` 缺省 `add`：`add` 把 `clipId` 摆到 `trackId`（`placement.trackId?` 与顶层不一致 ⇒ `INVALID_PARAMETER_RANGE`/`placementTrackIdMismatch`；省略用顶层）。键：`startTick?`(0)、`durationTicks?`(缺省片段长度，推不出必填)、`placementId?`(确定性派生)、`muted?`/`loopEnabled?`(false)、`loopStartTick?`/`loopEndTick?`、`fadeInTicks?`/`fadeOutTicks?`(仅音频，MIDI 拒绝，和≤`durationTicks`)。`move`={kind,placementId,startTick}；`remove`={kind,placementId}；`sourceStart`={kind,placementId,sourceStartSamples} 只改音频素材内起点；`resize`={kind,placementId,durationTicks} 改时长（0/淡化越界/不存在⇒拒绝且不变）。多余键⇒`INVALID_PARAMETER_RANGE`；move/remove 的 `clipId` 须等于引用片段（`placementClipMismatch`）；轨上无摆放⇒`ENTITY_NOT_FOUND`；与 `create:true` 同给只能 `add`。",
                 crate::op_schema::placement_schema,
             ),
-            // 第八批实测：这一条**遮蔽**了公共那份（`ParamSpec` 同名两份、界不同：
-            // 公共 `(None, Some(256))` vs 本条 `(None, None)`）⇒ `input_schema()` 合并前
-            // 会**丢掉约束**。同名参数在不同工具里的界须逐值相同（该规则的旧机械
-            // 判据已随 f7a4d9584 剪枝，规则本身仍有效）。这里补上与契约**逐值相同**的界。
             bounded_param(
                 "idempotencyKey",
                 "string",
@@ -1603,10 +1263,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 Some(2000),
             ),
         ],
-        // `CONFLICT` 是 §7.2 表格 16 个里的既有码（`MCP-TOOL-001` 的 `create` 同款语义：
-        // "目标已存在就响亮拒绝"，见 `domain/project_create.rs`）。`INVALID_PARAMETER_RANGE`
-        // 是本工具**本来就**在产的 schema 独有码（`parse_ops` 的缺字段 / 未知 `kind`），
-        // 按既有口径不列进文档工具的错误码表（那条表只收 §7.2 的 16 个）。
         errors: &[
             ErrorCode::ClipNotFound,
             ErrorCode::OutOfRange,
@@ -1691,20 +1347,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: RENDER_MASTER_PARAMS,
-        // 这里声明的仍然是**规范表格那一行**的错误码。实现还会真实产出
-        // `NO_ACTIVE_PROJECT` / `INVALID_PARAMETER_RANGE`（参数与路径护栏）/
-        // `IO_ERROR`（落盘失败）—— 它们全在 ADR-0001 D25 的 20 值联集内,
-        // 由 `docs/ledger/tools-domain-notes.md` 的 boundary-7 与本线台账登记,
-        // 不塞进这一列（这一列的口径是"表格里列了什么"）。
-        //
-        // 本线新增的 `targetLufs` **没有**改变这一列：它产生的两条出口里,
-        // `RENDER_FAILED`（未达标 / 测不出）本来就在列内；另一条
-        // `INVALID_PARAMETER_RANGE`（目标越出 [−70, 0] 或非有限数）**必须**留在列外
-        // —— 判据 `tools::tests::documented_tools_error_codes_cover_the_table_exactly`
-        // 明文要求文档十工具声明的每一个码都属于架构 §7.2 的表格并集, 往这一列塞
-        // 一个表格外的码会**当场变红**（本线第一版就是这么红的）。
-        // ⇒ 口径与上面那段注释一致：**这一列是"表格里列了什么"，不是"实现能产出什么"**。
-        // `BUSY` 仍不可达（领域状态单线程同步），见 `domain/render.rs` 模块头。
         errors: &[ErrorCode::RenderFailed, ErrorCode::Busy],
     },
     ToolSpec {
@@ -1761,7 +1403,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         ],
         errors: &[ErrorCode::NoActiveProject, ErrorCode::ProposalNotFound],
     },
-    // ---- ADR-0001 D45/D46 的两条扩展（规范表格里没有，契约 enum 里有） ----
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-UNDO",
         name: "yeban_undo",
@@ -1775,9 +1416,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             false,
             "撤销步数 (默认 1; 一次提交算一步)",
         )],
-        // `INDEX_OUT_OF_BOUNDS` 承担"没有可撤销的历史"（ADR-0001 D25 的联集里没有
-        // 专门的 `NO_HISTORY`，且**不许发明新码**；语义就是"请求的步数超出可回退深度"）。
-        // `NO_ACTIVE_PROJECT` 是没有活跃工程时的领域失败。
         errors: &[ErrorCode::IndexOutOfBounds, ErrorCode::NoActiveProject],
     },
     ToolSpec {
@@ -1790,19 +1428,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         params: &[param("steps", "integer", false, "重做步数 (默认 1)")],
         errors: &[ErrorCode::IndexOutOfBounds, ErrorCode::NoActiveProject],
     },
-    // ---- ADR-0001 D46 的三类扩展能力（每类一个工具，全部**真做事**） ----
-    //
-    // 三个工具的错误码都落在 **D25 的 20 值联集**里（判据
-    // `crates/yeban-mcp/src/tools.rs::extension_tools_only_declare_codes_inside_the_d25_union`）：
-    // 既有十工具的"表格 16 码"口径**没有**被放宽 —— 这一列的口径是"本工具真的会产出哪些码"。
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-AUTOMATION",
         name: "yeban_edit_automation",
         category: ToolCategory::Edit,
         summary: "读某条自动化泳道的点与值（唯一求值入口）并写入一个点（Op，可逆）。给 `point` 时**本调用直接提交**到当前文档（`OpOrigin::McpEdit`）：⛔ 不创建提案、没有 `proposalId`、不需要 `yeban_merge_proposal`；成功响应 `data.applied` 为 `true`。遮蔽：有自动化值时用自动化值，静态值被遮蔽（不叠加）；无自动化值时退回静态值。工程文件里泳道 `points` 是「点 id → 点对象」的对象映射（⛔ 不是数组）；本工具的读响应把点报成 `lane.points[]` 数组。",
         scope: Scope::AppAdmin,
-        // 按**最坏情况**声明：给了 `point` 就改工程状态。只读调用在响应里如实标
-        // `readOnly: true`（不给 `point` 时一位都不改）。
         side_effect: SideEffect::ProjectState,
         params: &[
             param(
@@ -1904,10 +1535,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "要展开设备链的音轨 EntityId; 缺省只报引擎与会话读数",
             ),
-            // 读数游标（`docs/ledger/open-questions.md` 问题 2 选 (a)）：本次传输的既有形态是
-            // **一请求一响应**（无 keep-alive / 无 chunked），因此"服务端主动推"表达不了；
-            // 这里给的是最小的诚实替代 —— 客户端带上次的 `engine.readingsRevision`，
-            // 就只取没见过的读数。缺省（不带）时响应形状与从前逐字段相同。
             param(
                 "since",
                 "integer",
@@ -1925,8 +1552,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
-            // D46 收口（实现侧）：契约写着 `minLength: 1` ⇒ 空名字必须被拒
-            // （第五批实测：空串会**真的落进** `clip_pool`）。
             bounded_param(
                 "name",
                 "string",
@@ -1949,10 +1574,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 None,
                 Some(1024),
             ),
-            // `MUST-GATE-014` 要求资产许可**逐条可查**，而
-            // `yeban_decode::asset_index` 的契约明文写着"本 crate 不会凭空编一个许可
-            // 字符串" ⇒ 这条值只能由调用方给 ⇒ **必填**且非空。
-            // ⛔ 本工具**不发明**默认许可（那会让每条导入都留一个假许可）。
             bounded_param(
                 "license",
                 "string",
@@ -2010,8 +1631,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::InvalidParameterRange,
             ErrorCode::RenderFailed,
             ErrorCode::Conflict,
-            // 摆放新增的一条出口：目标音轨不存在。它本来就是 D25 联集里的既有码
-            // （`yeban_edit_automation` 已声明同一个码），**不是**新码。
             ErrorCode::TrackNotFound,
         ],
     },
@@ -2021,7 +1640,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "把调试信息与相关文件采集并导出成 zip 诊断包 (人工触发, 供复现排查)",
         scope: Scope::AppAdmin,
-        // ⭐ T-FIX-2003007：明确会写盘（zip 诊断包落盘）⇒ Disk，此前误标 ReadOnly。
         side_effect: SideEffect::Disk,
         params: &[
             bounded_param(
@@ -2047,11 +1665,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "把活跃工程经 yeban-midi 的共享 SMF 映射导出成字节。不给 `path` 时以 base64 内联回传（readOnly，不落盘，调用方自行解码写盘）；给 `path` 时复用同一份 SMF 字节原子落盘并回执 `path`/`bytes`/`sha256`。`note.syllable`（非空）写成 `FF 05` 歌词元事件，条数是响应里的 `data.lyrics`；`phonemes` 没有 SMF 载体 ⇒ 只在工程真带 phonemes 时进 `data.unsupported`。",
         scope: Scope::AppAdmin,
-        // 按最坏情况声明：给了 `path` 就会写盘 ⇒ Disk（D47 修订后不再是纯只读）。
-        // 副作用分类取最坏情况，`dryRun` 据此短路落盘；不给 `path` 的实际调用仍不落盘。
         side_effect: SideEffect::Disk,
-        // 映射本身没有可调参数：SMF 字节只由工程内容决定（ARCH-DET-* 的确定性口径）。
-        // 唯一新增的 `path` 只决定"字节落到哪里"，不影响字节内容，也不新增第二份编码实现。
         params: &[bounded_param(
             "path",
             "string",
@@ -2060,11 +1674,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             None,
             Some(1024),
         )],
-        // 错误码全部取自 `ADR-0001` D25 的 20 值联集（判据
-        // `crates/yeban-mcp/src/tools.rs::extension_tools_only_declare_codes_inside_the_d25_union`）：
-        // 没有可导出内容 / 编码器拒绝 → RENDER_FAILED；悬空片段 → CLIP_NOT_FOUND；
-        // 拍号或 PPQ 装不进 SMF → INVALID_PARAMETER_RANGE；PPQ 漂移 → CONFLICT；
-        // 落盘 IO 失败 / 受保护路径 → IO_ERROR / INVALID_PARAMETER_RANGE。
         errors: &[
             ErrorCode::NoActiveProject,
             ErrorCode::ClipNotFound,
@@ -2179,34 +1788,14 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::Conflict,
         ],
     },
-    // ---- 本线的 SFZ 两条扩展（`crates/yeban-mcp/src/domain/sfz.rs`） ----
-    //
-    // 缺口是**实测**出来的，不是从词面推的（`AGENTS.md` §6.3）：`grep` 全仓
-    // `yeban-mcp` 当时的全部工具 ⇒ `yeban_load_sfz` / `yeban_render_sfz_wav` 一个都不存在，
-    // 而当时 `yeban_render_master` 的 `unsupported` 里**明写**采样器绑定这个键
-    // （`domain/render.rs` 模块头："本模型版本（`DeviceKind`）里没有 SFZ 设备变体"）。
-    // 那个键已在 `#221` **退役**（采样器现在真的被渲染）：现行全集以
-    // `domain/render.rs` 的 `KNOWN_UNSUPPORTED_KEYS` 为**唯一事实源**，里面没有它。
-    // 因此"用 SFZ 音色导出 WAV"在工具面**没有通路** —— 这两条补的就是它。
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SFZ-LOAD",
         name: "yeban_load_sfz",
         category: ToolCategory::Edit,
         summary: "装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音）。样本读不到时 status 仍是 success，但 `warnings[]` 点名 `sfzSamplesUnreadable`（采样器轨没有正弦回退，绑轨即整轨静音）。解析器非致命降级逐条进 `warnings[]`；CC 门控普查非 0 时点名 `sfzCcGatedSilence`；样本被预算跳过时 `data.sampleTruncation` 记账。23 个 `fil_type` 全部可装载且全部有 DSP 实现（`unsupportedFilterTypes[]` 恒为空）。",
         scope: Scope::AppAdmin,
-        // ⭐ T-FIX-2003007：装载改变会话态 registry（SFZ 乐器登记），不是纯只读。
-        // 不改工程、不落盘、不进提交图谱，但 `dryRun` 必须短路这次登记 ⇒ SessionState。
         side_effect: SideEffect::SessionState,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_load_sfz` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
-            // `path` 的长度界**必须**与注册表里其他工具的 `path` 一致（都是无界）：
-            // 同名参数在不同工具里的界须**逐值相同**（该规则的旧机械判据已随 f7a4d9584
-            // 剪枝，规则本身仍有效），而既有的
-            // `yeban_open_project` / `yeban_render_master` / `yeban_import_audio` 都声明
-            // `BoundStatus::Unbounded`。空串由**领域层**拒绝（`domain/sfz.rs` 的
-            // `parse_load_arguments`），这条拒绝不体现在 `ParamSpec` 上。
             bounded_param(
                 "path",
                 "string",
@@ -2240,14 +1829,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "用户初始 CC (控制器号 → 值, 如 `{\"1\": 64}`): 与文件 `<control> set_ccN` 并入同一张 CC 种子表 (用户值覆盖文件值), 装载时播种。控制器号与值合法域均为 0..=127, 越界响亮拒绝、⛔ 不钳位。给了它时 `data.ccGateCensus` 按生效种子算, 响应回显 `data.initialCc`",
             ),
         ],
-        errors: &[
-            // `IO_ERROR` 承担"读文件失败 / 路径是目录"；`INVALID_PARAMETER_RANGE` 承担
-            // 空串、非有限采样率、以及"这个路径根本不是音频样本"以外的形状错误。
-            // SFZ 文本非法 ⇒ 同样是 `INVALID_PARAMETER_RANGE`（联集里没有 `PARSE_ERROR`，
-            // 不许发明），并在 `data.reason = "sfzParseFailed"` 里如实说明来源。
-            ErrorCode::IoError,
-            ErrorCode::InvalidParameterRange,
-        ],
+        errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SFZ-WAV",
@@ -2287,8 +1869,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "内存正弦样本的频率 (Hz); 缺省 440。样本数据来自它（仅当区域没有可用采样文件时才走这条内存正弦回退；调用方给了 samples 时按 SFZ 的 sample= 读文件）",
             ),
-            // 同 `yeban_load_sfz` 的 `path`：界必须与既有工具逐值相同（无界）。
-            // 空串与"撞工程/锁文件"由领域层拒绝（`sfz::validate` + `store::guard_file_output`）。
             bounded_param(
                 "path",
                 "string",
@@ -2319,7 +1899,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
-            // 与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_record_wav` 逐字段一致。
             bounded_param(
                 "path",
                 "string",
@@ -2367,8 +1946,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ),
         ],
         errors: &[
-            // 路径护栏 / 参数越界 ⇒ `INVALID_PARAMETER_RANGE`；抽干 I/O ⇒ `IO_ERROR`；
-            // 容器编码被拒 ⇒ `RENDER_FAILED`。全部取自 D25 的 20 值联集, ⛔ 不发明新码。
             ErrorCode::InvalidParameterRange,
             ErrorCode::IoError,
             ErrorCode::RenderFailed,
@@ -2380,11 +1957,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "打开一个物理 MIDI 输入端口并收一段事件窗口（只读；官方 nightly/release 默认档已含 `midi-input`；未启用或无端口时如实报结构化不可用；独立构建需 `--features midi-input`）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。",
         scope: Scope::AppAdmin,
-        // ⭐ T-FIX-2003007：边界补明 —— 端口是窗口内临时资源, 返回前关闭, 不构成
-        // 会话态 registry 变更/写盘 ⇒ 仍为 ReadOnly。若将来改为常驻订阅须升级分类。
         side_effect: SideEffect::ReadOnly,
         params: &[
-            // 与 `schemas/mcp-tools.schema.json` 的 name enum 同名登记一致（契约只冻结工具名）。
             bounded_param(
                 "port",
                 "string",
@@ -2400,12 +1974,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "收取窗口秒数 (0 < seconds <= 60); 缺省 3。本工具在请求线程上**真的等**这段窗口",
             ),
         ],
-        errors: &[
-            // 不可用 (feature 未启用 / 零端口 / 宿主不可用 / 连接失败) ⇒ `CONFLICT`;
-            // 端口选择与 `seconds` 越界 ⇒ `INVALID_PARAMETER_RANGE`。全部取自 D25 的 20 值联集。
-            ErrorCode::Conflict,
-            ErrorCode::InvalidParameterRange,
-        ],
+        errors: &[ErrorCode::Conflict, ErrorCode::InvalidParameterRange],
     },
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-LIST-PROPOSALS",
@@ -2413,11 +1982,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "列出当前**未合并**的提案（只读）：每条给 `proposalId` / `branch` / `kind` / `title` / `status` / `opCount` / `opKinds` 等（键全集见 outputSchema）。没有未合并的提案 ⇒ `proposals: []` + 一句 `note`（⛔ 不报错）。未合并提案随工程容器落盘：保存后重开工程（或进程重启后重新打开）会恢复它们，`proposalId` 不变、可继续 merge / reject。",
         scope: Scope::AppAdmin,
-        // 只读：读 `domain.proposals`，不改工程、不落盘（`Plan::ListProposals` 的 `apply` 原样回传）。
         side_effect: SideEffect::ReadOnly,
-        // T-FIX-2005430：类别词表由 `PROPOSAL_KINDS`（领域层唯一事实源）在调用时
-        // 生成并广播成 `enum`，⛔ 不再在注册表里手抄一份 —— 手抄正是本次缺陷的
-        // 入口（契约只写了 3 个值，实现已有 8 类）。
         params: &[enum_param(
             "kind",
             false,
@@ -2432,7 +1997,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "对指定**未合并**提案做 dryRun 试听：在提案分支的克隆体上（proposal_project_after）跑与 yeban_render_master 同一条渲染路径，回传 base64 WAV、sha256、时长、实测 truePeakDbtp 与 loudness。**不改提交图谱、不改提案记录、不落盘**；听到的就是将来 merge 会得到的同一分支。只渲染前 `seconds` 秒（缺省 10，1..=30），避免长工程把回包撑爆。",
         scope: Scope::AppAdmin,
-        // 只读：plan 只拿 `&Domain`，渲染产物只在内存里回传。
         side_effect: SideEffect::ReadOnly,
         params: &[
             param(
@@ -2462,9 +2026,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::LongTask,
         summary: "把一次**量化场景启动**交给宿主: `sceneId` 必须是当前工程里的场景; 成功响应的 `data.queued` 只代表**已交给宿主** (宿主在量化点调用引擎), ⛔ 不代表已生效; `data.applied` 恒为 `false`。生效读数用 `yeban_query_engine_state` 的 `engine.sceneLaunchesApplied`。形态 B（独立 stdio 进程）不托管引擎 ⇒ 响亮报 `CONFLICT` (`reason:\"engineUnavailable\"`), ⛔ 不静默成功",
         scope: Scope::AppAdmin,
-        // 最坏情况声明：它不改工程文档（`Plan::mutates_project = false`），但会改
-        // 会话/引擎运行态 ⇒ `dryRun` 必须短路。标成 `ProjectState` 与
-        // `yeban_edit_automation`（同一条纪律）一致。
         side_effect: SideEffect::ProjectState,
         params: &[param(
             "sceneId",
@@ -2525,12 +2086,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "列出本会话已装载的 SFZ 乐器（会话运行态不落盘，空时返回空数组 + `note`）。装乐器用 `yeban_load_sfz`，绑轨用 `yeban_edit_notes` 的 `insertDevice`。传 `directory` 时改扫磁盘目录（不查会话、不装载；目录不存在 ⇒ `IO_ERROR`）；传 `includeEffectParams:true` 或 `effectGroup` 可同时返回内置效果器参数注册表。",
         scope: Scope::AppAdmin,
-        // 只读：枚举 `domain.sfz_instruments` 或扫磁盘目录，不改工程、不装载、不落盘。
         side_effect: SideEffect::ReadOnly,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_list_instruments` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             bounded_param(
                 "directory",
                 "string",
@@ -2552,8 +2109,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "可选: 只返回某个器件分组的参数（id 逐字取自 effect_params 模块的 EFFECT_GROUPS 常量，如 reverb / eq / channelStrip）；未知分组 ⇒ INVALID_PARAMETER_RANGE（unknownEffectGroup，带 availableGroups）。给出时隐含 includeEffectParams:true",
             ),
         ],
-        // 会话模式没有业务失败面（空 registry 是合法状态）；目录模式的
-        // 路径失败走 `IO_ERROR`、空串走 `InvalidParameterRange`。
         errors: &[ErrorCode::InvalidParameterRange, ErrorCode::IoError],
     },
     ToolSpec {
@@ -2562,23 +2117,13 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不扫描、不加载。原只读枚举语义：扫描 `YEBAN_VST3_PATHS` 与平台标准路径 + `paths` 额外目录，逐个打开枚举实例化探针，失败记原因不中断；扫描只证明能打开实例化通过验证激活，不证明真实工程里出声。",
         scope: Scope::AppAdmin,
-        // ⭐ T-FIX-2003007：边界补明 —— 实例化是探针用临时资源, 返回前释放, 不进
-        // 会话 registry、不写工程、不落盘 ⇒ 仍为 ReadOnly。若改为常驻实例须升级分类。
         side_effect: SideEffect::ReadOnly,
-        params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_scan_plugins` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
-            array_param(
-                "paths",
-                false,
-                "额外扫描目录（数组，逐项为路径字符串）；不给则只扫环境变量与平台标准路径；不存在的目录静默跳过，不报错",
-                crate::tools::string_items,
-            ),
-        ],
-        // 扫描本身没有业务失败面（坏插件是数据，不是错误）；仍声明
-        // `InvalidParameterRange`：契约的实参形状校验（多余键等）走这个码
-        // —— 判据要求每个工具至少声明一个 D25 联集内的码，⛔ 留空。
+        params: &[array_param(
+            "paths",
+            false,
+            "额外扫描目录（数组，逐项为路径字符串）；不给则只扫环境变量与平台标准路径；不存在的目录静默跳过，不报错",
+            crate::tools::string_items,
+        )],
         errors: &[ErrorCode::InvalidParameterRange],
     },
     ToolSpec {
@@ -2587,12 +2132,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不加载插件。原装载语义：验证加载一个 VST3 插件并经提案路径挂到指定轨道（`kind` 缺省 `instrument`）；测试桩 `stub:sine`/`stub:gain` 可用（仅测试夹具）。",
         scope: Scope::AppAdmin,
-        // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_load_plugin` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             param(
                 "trackId",
                 "string",
@@ -2648,13 +2189,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "把一段音频 wav 绑定到 ARA 插件（ARA2 宿主原型）：plan 只做实参校验 + wav 解码，apply 打开 ARA 会话并以 sessionId 登记进会话 registry。绑定不改工程、不落盘（会话运行态；打开/关闭工程整体重置）；sessionId 只在本会话有效。pluginId 不给则取首个 ARA 类；MIDI 轨不能挂 ARA（须先渲染成音频）。",
         scope: Scope::AppAdmin,
-        // ⭐ T-FIX-2003007：绑定改变会话态 registry（ARA 实例登记）⇒ SessionState。
-        // 不改工程、不落盘，但 `dryRun` 必须短路这次登记。
         side_effect: SideEffect::SessionState,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_bind` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             bounded_param(
                 "pluginPath",
                 "string",
@@ -2706,19 +2242,15 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "ARA 会话的分析状态与内容查询（只读）：回 sessionId、factory 名与版本、analysisAvailable、regionCount、head/tail 秒数、notes（可用时）与 notesError（不可用时）。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`；内容不可用时不报错（状态查询工具报状态，不把未完成当失败）。",
         scope: Scope::AppAdmin,
-        // 纯只读：读会话 registry 与插件内容查询，不写任何状态。
         side_effect: SideEffect::ReadOnly,
-        params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_query` 逐字段一致。
-            bounded_param(
-                "sessionId",
-                "string",
-                true,
-                "会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`",
-                None,
-                Some(200),
-            ),
-        ],
+        params: &[bounded_param(
+            "sessionId",
+            "string",
+            true,
+            "会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`",
+            None,
+            Some(200),
+        )],
         errors: &[ErrorCode::InvalidParameterRange],
     },
     ToolSpec {
@@ -2727,10 +2259,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "把已绑定 ARA 会话离线渲染成 WAV（ARA2 宿主原型）：按块调处理器渲染整段，编成 32-bit float WAV 后原子落盘。回帧数、峰值、非零帧数、字节数与文档 blob 的字节数与 SHA-256。渲染仅支持 44100Hz 片段，非 44100 片段响亮失败、不静默变调或截断。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`。",
         scope: Scope::AppAdmin,
-        // 写盘（渲染 WAV）；不改工程文档。
         side_effect: SideEffect::Disk,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_render` 逐字段一致。
             bounded_param(
                 "sessionId",
                 "string",
@@ -2762,20 +2292,15 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "解绑并释放一个已绑定的 ARA 会话: 从会话 registry 移除该 sessionId, 插件实例的资源随之释放。只动会话态, 不改工程、不落盘; 解绑后该 id 立即失效。会话数达上限时用本工具回收旧会话即可继续绑定。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`",
         scope: Scope::AppAdmin,
-        // ⭐ T-FIX-2003007：解绑改变会话态 registry（释放 ARA 实例）⇒ SessionState。
-        // 不改工程、不落盘，但 `dryRun` 必须短路这次释放。
         side_effect: SideEffect::SessionState,
-        params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_ara_unbind` 逐字段一致。
-            bounded_param(
-                "sessionId",
-                "string",
-                true,
-                "要解绑的会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`",
-                None,
-                Some(200),
-            ),
-        ],
+        params: &[bounded_param(
+            "sessionId",
+            "string",
+            true,
+            "要解绑的会话 id（`yeban_ara_bind` 的响应）；不存在 ⇒ `INVALID_PARAMETER_RANGE`",
+            None,
+            Some(200),
+        )],
         errors: &[ErrorCode::InvalidParameterRange],
     },
     ToolSpec {
@@ -2784,7 +2309,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::LongTask,
         summary: "把乐谱提交到伶人 SVS 服务（只提交、不含推理）：`parts` 每项 `{label, score, voice_id, model?, variant?, takes?, seeds?, options?}`；`score = {bpm, language?, notes: [{lyric, midi, start_s, dur_s, tie?, phoneme?}]}`，`lyric` 为 `''` 或 `'<SP>'` 表示休止；`takes` 缺省 1（1..=8）。返回 `{jobId, status, partsTotal, takesTotal, serviceUrl}`；提交失败直接报 `IO_ERROR`。服务地址：`service_url` > `YEBAN_SVS_URL` > `http://127.0.0.1:8000`；API key 只从 `YEBAN_SVS_API_KEY` 读；只支持 http；`dryRun` 只校验不提交。",
         scope: Scope::AppAdmin,
-        // 外部副作用（服务端建任务）：不改工程、不落盘，但 `dryRun` 必须短路它。
         side_effect: SideEffect::External,
         params: &[
             param(
@@ -2808,7 +2332,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "查 SVS 任务状态、取音频与回执（`want` 缺省 `status`）。`audio` 按 `part` + `take` 取单份 wav（不混音；失败或未完成 ⇒ `IO_ERROR`），给 `trackId` 时按 `yeban_import_audio` 落轨（`license` 必填且须在白名单），否则只返暂存路径。SoulX 按乐谱时钟贴轨（偏差 >100 ms 记入 `deviationWarnings`），VocalRender 按实测起点贴。",
         scope: Scope::AppAdmin,
-        // 按最坏情况：`want=audio` + `trackId` 时改工程（与 `yeban_edit_automation` 同款口径）。
         side_effect: SideEffect::ProjectState,
         params: &[
             param(
@@ -2987,9 +2510,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "来源音轨 EntityId（26 字符 ULID）",
             ),
-            // D46 收口（实现侧）：与 `yeban_import_audio` 的 `name` 同一条纪律 ——
-            // 契约 `minLength: 1`，空名字必须在参数层被拒（`build_save_preset` 在
-            // plan 层同样拒空名；两道口径一致）。
             bounded_param(
                 "name",
                 "string",
@@ -3074,13 +2594,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "只读返回整曲总览列式 JSON（或 `format:\"html\"` 单文件报告）与异常诊断摘要，字段见 outputSchema。`resolution` 缺省 `\"bar\"`（可选 `\"beat\"`），同会话同参数走缓存；需活跃工程与 provider（未注入 ⇒ `CONFLICT` + `providerUnavailable`），`scoreOnly:true` 仅分析谱面、不要求 provider。工具名不带 `yeban_` 前缀。",
         scope: Scope::AppAdmin,
-        // 只读：取 provider 已算好的总览做映射，不改工程、不落盘。
         side_effect: SideEffect::ReadOnly,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的
-            // `definitions.ExtensionToolArguments.$defs.get_song_overview` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             enum_param(
                 "resolution",
                 false,
@@ -3130,13 +2645,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::LongTask,
         summary: "提交单声道音频片段到 OpenTune 做离线调性 snap（仅改音高），立即返回 `running` 任务并用 `yeban_correct_pitch_job` 轮询。立体声 ⇒ `otcpStereoUnsupported`，已挂外部 OpenTune 绑定 ⇒ `otcpDoubleCorrection`；`mode` 仅支持 `snapNotes`；`autoMerge` 缺省 false（仅提案），`predictOnly:true` 只返预测音符不交付；失败 ⇒ `RENDER_FAILED` 不落盘。",
         scope: Scope::AppAdmin,
-        // 外部副作用（启动 OpenTune 子进程建任务）：不改工程、不落盘，但 `dryRun` 必须短路它。
         side_effect: SideEffect::External,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的
-            // `definitions.ExtensionToolArguments.$defs.yeban_correct_pitch` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             param("trackId", "string", true, "目标音轨 id（26 字符 ULID）"),
             param(
                 "clipId",
@@ -3199,7 +2709,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "按 `job_id`（别名 `jobId`）查询音高校正任务状态（进程重启后仍可查）。`succeeded` 时返回音符表与测量读数并按提交时的 `autoMerge` 生成/合并换资产提案；`failed` 时原样返回 `error` 且不改动源片段。响应字段见 outputSchema。",
         scope: Scope::AppAdmin,
-        // 按最坏情况：成功后交付走提案路径改工程（与 `svs_job` 同款口径）。
         side_effect: SideEffect::ProjectState,
         params: &[aliased_param(
             "job_id",
@@ -3223,7 +2732,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "读某片段最近一次校正的检测音符表（只读）。给 `trackId` + `clipId` 取该片段最近一次校正任务的音符表；给 `contentId` 取该 OpenTune 内容的任务音符表。返回 `{contentId, tuningHz, totalCount, notes:[…]}`。这是 OpenTune **检测到**的音符，不是夜半乐谱（探针会过分割，含短碎片）；无任务时报 `otcpNotesUnavailable`，⛔ 不返回空表。v1 不现算音符（须已有任务收据）。",
         scope: Scope::AppAdmin,
-        // 只读：读任务收据里的音符表，不改工程、不落盘、不启动服务端。
         side_effect: SideEffect::ReadOnly,
         params: &[
             param(
@@ -3320,13 +2828,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Query,
         summary: "返回两版 Songmap 快照的 A/B Diff: 逐小节差值 (Δ = B − A, 小数口径与 `get_song_overview` 同) + 新增/删除小节 + 异常与重复条目的增减 + 结构摘要变化。快照 = `get_song_overview` 的 `data` 原样: 先取修改前快照 A, 改谱后再取当前版 B, 两份原样传进来。只比小节级: 任一快照含拍级行 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"snapshotMismatch\"`); 两版 `schema_version`/`band_definitions_hz` 不等 ⇒ 同码; 两版 `project_id` 不等或任一缺失 ⇒ 同码 (`field:\"project_id\"`, 无法证明同一工程时一律拒绝); 快照形状非法 ⇒ 同码 (`reason:\"invalidSnapshot\"`)。只读: 纯函数, 不要求活跃工程、不改工程、不落盘。",
         scope: Scope::AppAdmin,
-        // 只读：对两份入参快照做纯算术，不改工程、不落盘。
         side_effect: SideEffect::ReadOnly,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的
-            // `definitions.ExtensionToolArguments.$defs.compare_song_snapshots` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             param(
                 "snapshot_a",
                 "object",
@@ -3348,12 +2851,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "自动相位对齐：对两轨 solo 渲染做归一化互相关，测延时 `lagSamples` 并经提案路径给先到轨施加正延时（反相时翻目标轨极性）。`apply` 缺省 true（false 只测不写），`autoMerge` 缺省 false；|ρ| < 0.3 ⇒ `lowCorrelation`，超 ±4800 采样 ⇒ `compensationOutOfRange`；未注入 provider ⇒ `CONFLICT` + `providerUnavailable`。",
         scope: Scope::AppAdmin,
-        // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_auto_align_tracks` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             param(
                 "referenceTrackId",
                 "string",
@@ -3413,12 +2912,8 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         category: ToolCategory::Edit,
         summary: "按 26 种内置风格与乐句角色生成鼓型并落成 MIDI 片段（提案路径，`autoMerge` 可直接落 main），同参数同 `seed` 逐字节复现。`trackId` 缺省时新建鼓轨，目标轨无音源时按风格族装默认鼓组；未知风格 ⇒ `STYLE_NOT_FOUND`（附 `availableStyles`）；响应字段见 outputSchema。",
         scope: Scope::AppAdmin,
-        // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
         params: &[
-            // 必须与 `schemas/mcp-tools.schema.json` 的 `$defs.yeban_generate_drum_pattern` 逐字段一致
-            // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
-            // 双向核对属性集合 / 类型 / 必填集合）。
             param(
                 "style",
                 "string",
@@ -3702,20 +3197,12 @@ pub fn tools_declaring(error: ErrorCode) -> Vec<&'static str> {
 }
 
 /// `tools/list` 显式分页时的默认页大小（T-FIX-832 / T-FIX-1738）。
-///
-/// 为什么是 5：实测——`yeban_edit_notes` 一个描述符就 141,496 字节，占整表
-/// 310,171 字节的 46%，且它在表里排第 6（下标 5）；于是 10 条一页的首响应仍有
-/// 215,689 字节，5 条一页的首响应只有 32,179 字节（`yeban_open_project` …
-/// `yeban_propose_section`）。T-FIX-1738 起**缺省不再分页**：一次返回全集，
-/// 这个 5 只在客户端显式给 `cursor`（未给 `pageSize`）时作为续页大小。
 pub const TOOLS_LIST_PAGE_SIZE: usize = 5;
 
 /// `tools/list` 分页游标的前缀（不透明串：客户端只应原样回传，不得解析）。
 const TOOLS_LIST_CURSOR_PREFIX: &str = "tools-list:";
 
 /// 工具级描述的字符上限（T-FIX-2006324）：最长的几条 summary 把历史实现细节
-/// 也塞进了 `tools/list`，每条要随 54 个工具全量发送。这里只截工具级摘要，
-/// 参数/输出 schema 的详细约束仍保留；带判据逐字关键词的摘要原样不截。
 const TOOL_DESCRIPTION_MAX_CHARS: usize = 140;
 
 /// 工具级摘要的逐字保留标记：命中任一标记就跳过截断（判据按这些句子钉契约）。
@@ -3747,12 +3234,6 @@ fn compact_tool_description(text: &str) -> String {
 }
 
 /// MCP `tools/list` 的结果：`{"tools":[…]}`（顺序 = 规范顺序，逐字节稳定）。
-///
-/// 结果缓存（[`OnceLock`]）：`TOOLS` 是编译期常量，描述符逐字节稳定，
-/// 每次重建只是重复分配。调用方只把返回值当作只读响应体使用，不修改。
-///
-/// 预算瘦身：仅压缩 `description` 文案，不改键、类型、必填与分支结构。
-/// 逐字判据依赖的关键词所在说明原样保留，其余超过 125 字符的说明截断。
 fn compact_catalog_descriptions(value: &mut Value) {
     const KEEP: [&str; 6] = [
         "顶层 `clipId`",
@@ -3801,12 +3282,6 @@ pub fn catalog() -> Value {
                             compact_catalog_descriptions(schema);
                         }
                     }
-                    // `yeban_edit_notes` 的 `ops` 是钉住的机器可读契约，不参与截断：
-                    // effect_contract 要求发布出去的 `ops.items` 与
-                    // `op_schema::ops_items()` 逐字相同（`op_schema_is_the_same_object_the_catalog_publishes`），
-                    // 且参数分支描述必须保留“值域”（`the_published_effect_contract_carries_name_range_unit_and_default`）。
-                    // 截断会改写描述、丢值域，所以这里把 `ops.items` 恢复为未经截断的直接构造结果；
-                    // 其余工具与本工具的其余 schema 仍按预算截断。
                     if tool.get("name").and_then(Value::as_str) == Some("yeban_edit_notes")
                         && let Some(items) = tool
                             .get_mut("inputSchema")
@@ -3824,22 +3299,6 @@ pub fn catalog() -> Value {
 }
 
 /// `tools/list` 的缺省全集、显式分页与按名拉取（T-FIX-832 / T-FIX-1738）。
-///
-/// `params` 缺省、`{}`、`{"cursor": null}` ⇒ **一次返回全部工具**（MCP 标准客户端
-/// 不翻页也不应静默丢工具）。显式 `{"pageSize": N}` ⇒ 第一页；显式
-/// `{"cursor": "<nextCursor>"}` ⇒ 续页（未给 `pageSize` 时续页大小仍取
-/// [`TOOLS_LIST_PAGE_SIZE`]）。`{"name": "<工具名>"}` ⇒ 只要该工具的完整描述符
-///（与 [`catalog()`] 里那一条逐字节相同——按名拉取就是从整表里切片，不另造
-/// schema）。`name` 与 `cursor` / `pageSize` 不可同给；未知键、非法 `cursor`、
-/// 非法 `pageSize`、未知工具名均响亮拒绝（`Err` 的文本由分发层按 `-32602` 回）。
-///
-/// 形状：
-/// - 全集：`{"tools": […], "total": TOOL_COUNT}`（不带 `nextCursor`）；
-/// - 显式分页：`{"tools": […], "total": TOOL_COUNT, "nextCursor": "…"}`（最后一页
-///   不带 `nextCursor`）；
-/// - 按名：`{"tools": [描述符]}`（不带 `nextCursor`/`total`）。
-///
-/// 工具顺序恒等于 [`catalog()`]。
 pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
     let mut name: Option<&str> = None;
     let mut cursor: Option<&str> = None;
@@ -3857,7 +3316,6 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
                     name = Some(text);
                 }
                 "cursor" => {
-                    // 显式 null 按缺省处理（JSON-RPC 惯例：null = 未提供）。
                     if value.is_null() {
                         continue;
                     }
@@ -3867,7 +3325,6 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
                     cursor = Some(text);
                 }
                 "pageSize" => {
-                    // 显式 null 同样按缺省处理。
                     if value.is_null() {
                         continue;
                     }
@@ -3916,7 +3373,6 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
         None => 0,
         Some(text) => parse_tools_list_cursor(text, page_size)?,
     };
-    // 无 cursor、无显式 pageSize：一次回全集；分页只由显式参数触发。
     let end = if explicit_page {
         (offset + page_size).min(TOOL_COUNT)
     } else {
@@ -3938,7 +3394,6 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
 }
 
 /// 解析 `tools/list` 的分页游标（T-FIX-832）：只接受服务端发出的 `nextCursor`
-///（`tools-list:<页边界偏移>`）；其余一律响亮拒绝。
 fn parse_tools_list_cursor(cursor: &str, page_size: usize) -> Result<usize, String> {
     let Some(rest) = cursor.strip_prefix(TOOLS_LIST_CURSOR_PREFIX) else {
         return Err(format!(
@@ -3962,9 +3417,6 @@ impl ToolSpec {
     pub fn descriptor(&self) -> Value {
         let mut map = Map::new();
         map.insert("name".to_owned(), Value::from(self.name));
-        // T-FIX-1980：构建前提类工具在 tools/list 阶段就广播前置条件，客户端调用前
-        // 即可知道当前构建未必可用（⛔ 不等撞到错误才发现、误判成硬件冲突反复重试）。
-        // 事实源是常量，判据按常量核对，summary 与 schema description 两处同步。
         let build_note = if self.spec_id == "MCP-TOOL-EXT-MIDI-INPUT" {
             format!("\n\n{}", MIDI_INPUT_BUILD_FEATURE_NOTE)
         } else {
@@ -3977,8 +3429,6 @@ impl ToolSpec {
         );
         map.insert("description".to_owned(), Value::from(description));
         map.insert("inputSchema".to_owned(), self.input_schema());
-        // #176（#174 坑⑥）：成功响应的 `data` 形状由 `crate::output_schema`
-        // 派生。没声明形状的工具**不广播**这个键（⛔ 不拿空对象冒充）。
         if let Some(schema) = crate::output_schema::for_tool(self.name) {
             map.insert("outputSchema".to_owned(), schema);
         }
@@ -4009,7 +3459,6 @@ impl ToolSpec {
     }
 
     /// T-FIX-956：`point` 的嵌套 schema。上界 = `u64::MAX`，与运行时
-    /// `parse_point` 的 `as_u64()` 同一口径（没有业务上限，⛔ 不另造一套）。
     #[must_use]
     pub fn automation_point_schema() -> Value {
         serde_json::json!({
@@ -4030,11 +3479,6 @@ impl ToolSpec {
     }
 
     /// T-FIX-1732：`yeban_open_project` 的 `timeSignature` 值 schema
-    /// （两形 `anyOf`：`"N/D"` 文本 / `{numerator, denominator}` 对象）。
-    ///
-    /// 对象形就是 `yeban_query_project` 的回读形状 ⇒ 客户端可把回读值原样写回；
-    /// 文本形保留乐手写法与既有客户端兼容。`type` 必须是两形并集
-    /// （`["string","object"]`），否则读 schema 的客户端会把对象当非法。
     #[must_use]
     pub fn time_signature_schema() -> Value {
         serde_json::json!({
@@ -4070,7 +3514,6 @@ impl ToolSpec {
     }
 
     /// T-FIX-956：`ticks` 的 items 约束与条数护栏。上界同 `point.tick`；
-    /// `maxItems` 直接取运行时常量 `MAX_READ_TICKS`，⛔ 不手抄 256。
     #[must_use]
     pub fn automation_ticks_schema() -> Value {
         serde_json::json!({
@@ -4084,21 +3527,12 @@ impl ToolSpec {
     }
 
     /// 由注册表**派生**的 JSON Schema（`type: object` + `properties` + `required`）。
-    ///
-    /// 契约里的 `definitions.ToolCall.properties.arguments` 只声明了 `dryRun` /
-    /// `idempotencyKey` 两个公共键；各工具的真实参数在架构 §7.2 的表格里。
-    /// 这里把两处合成一份 schema，作为 `tools/list` 的 `inputSchema` ——
-    /// **注册表即契约的唯一实现**，不存在第二份手写 schema 会漂移。
     #[must_use]
     pub fn input_schema(&self) -> Value {
         let mut properties = Map::new();
         let mut required: Vec<Value> = Vec::new();
         let mut any_of: Vec<Value> = Vec::new();
         for spec in self.all_params() {
-            // 有的工具（如 `yeban_edit_notes`）**自己**又声明了一份 `idempotencyKey`
-            // （描述文本与公共那份不同）⇒ `properties.insert` 会**覆盖**掉公共那份，
-            // 于是公共参数的 `maxLength` 在广播面上**消失**（而校验面仍然生效 ⇒ 两边不一致）。
-            // 处置：**合并** —— 描述文本取后者，长度约束**谁有取谁**。
             let mut property = properties
                 .get(spec.name)
                 .and_then(Value::as_object)
@@ -4111,31 +3545,21 @@ impl ToolSpec {
             }
             property.insert("type".to_owned(), Value::from(spec.json_type));
             property.insert("description".to_owned(), Value::from(spec.doc));
-            // D46：注册表即契约的唯一实现 ⇒ 约束也要广播出去（否则 schema 与
-            // `tools/list` 各说各话）。
             if let Some(min) = spec.min_len {
                 property.insert("minLength".to_owned(), Value::from(min as u64));
             }
             if let Some(max) = spec.max_len {
                 property.insert("maxLength".to_owned(), Value::from(max as u64));
             }
-            // #156：`array` 参数的 item schema（每个 op 的形状 + 效果器参数契约）。
-            // 这是"外部 agent 能发现怎么写 EQ / 混响 / 发送"的那一半 —— 只挂在
-            // `params` 的声明上还不够，形状必须能**逐字段读到**。
             if let Some(items) = spec.items {
                 property.insert("items".to_owned(), items());
             }
-            // T-FIX-655：string 参数的合法值机器可读地广播出去。
-            // 枚举由单一真相函数在调用时生成（此处不缓存、不手抄），
-            // 与领域层 STYLE_NOT_FOUND 的 availablePresets 同源。
             if let Some(values) = spec.enum_values {
                 property.insert(
                     "enum".to_owned(),
                     Value::Array(values().into_iter().map(Value::from).collect()),
                 );
             }
-            // T-FIX-956：object 嵌套 schema / array 的 items+maxItems 广播。
-            // 约束由单一真相函数在调用时生成，与运行时校验共用同一常量。
             if let Some(extra) = spec.extra_schema
                 && let Value::Object(map) = extra()
             {
@@ -4190,13 +3614,6 @@ impl ToolSpec {
     }
 
     /// 把兼容别名规范成规范名。
-    ///
-    /// 规则：
-    /// - 只给别名 ⇒ 插入规范名；
-    /// - 规范名与别名同给且值相同 ⇒ 删别名，保留规范名；
-    /// - 值不同 ⇒ [`ToolCallError::ConflictingParamAlias`] 响亮拒绝（⛔ 不悄悄挑一个）。
-    ///
-    /// 归一化发生在 [`Self::validate_arguments`] 之前 ⇒ 类型/必填/长度校验都只跑规范名一份。
     fn normalize_aliases(&self, arguments: &mut Map<String, Value>) -> Result<(), ToolCallError> {
         for spec in self.all_params() {
             for alias in spec.aliases {
@@ -4293,10 +3710,6 @@ pub struct ToolCall {
 
 impl ToolCall {
     /// 由 `tools/call` 的 `params` 解析并**校验**。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`ToolCallError`]。
     pub fn from_params(params: Option<&Value>) -> Result<Self, ToolCallError> {
         let Some(Value::Object(object)) = params else {
             return Err(ToolCallError::ParamsNotAnObject);
@@ -4375,14 +3788,6 @@ impl ToolResponse {
     }
 
     /// 往成功回执的 `data` 里写入 [`COMMIT_MODEL_KEY`]（`ADR-0032` **D2** 的唯一注入点）。
-    ///
-    /// 三条口径：
-    /// 1. **只作用于 `Success`** —— 失败回执没有"这次属于哪种提交模型"可说（它一位都没施加），
-    ///    原样返回；
-    /// 2. `data` 不是对象时**不强行造对象**（契约要求成功 `data` 恒为 object，那是别的判据
-    ///    守着的事；本函数⛔ 不为了让一个键存在而篡改形状）；
-    /// 3. **覆盖式写入** —— 生产代码里⛔ 任何人都不该手写这个键，真出现覆盖就是漂移，
-    ///    由 `tests/commit_model.rs` 的取值判据把它抓出来。
     #[must_use]
     pub fn with_commit_model(self, model: &'static str) -> Self {
         match self {

@@ -1,16 +1,4 @@
 //! 插件与 ARA 面板的**纯 Rust 侧**（GUI 补齐批 2，T-FIX-83）。
-//!
-//! 本模块只做三件事：
-//!
-//! 1. 把 `yeban_plugin_host` 的扫描 / 验证加载 / ARA 会话包成 GUI 可消费的
-//!    结果行 —— 扫描失败是**行上的数据**，不是把整个面板打断；
-//! 2. 把 MCP 工具现有的**校验口径与错误原文**原样接过来（路径准入门、
-//!    `kind` 词表、`tempoBpm` / `loopIterations` / `blockFrames` 值域），
-//!    ⛔ 不另造第二套规则；
-//! 3. 保存 ARA 会话 registry（最多 64 条，与 MCP 同一个上限）。
-//!
-//! 界面侧只读本模块产出的行文本；Slint 写属性全在 [`crate::host::wire_plugin_panel`]。
-//! 本模块不碰 Slint、不碰工程文件；插件装载的 `Op::InsertDevice` 由宿主提交。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -29,14 +17,9 @@ use crate::settings::{self, PluginStatusEntry};
 pub const MAX_ARA_SESSIONS: usize = 64;
 
 /// 小于这个长度的 wav 在 UI 线程绑定（测试夹具与短素材，毫秒级）；
-/// 超过则走后台线程，⛔ 不让长音频冻结窗口。
 pub const ARA_ASYNC_MIN_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// UI 线程侧的预算先行检查（与工作线程内 `decode_wav_to_pcm` 同一函数）。
-///
-/// # Errors
-///
-/// 文件读不了或超 ARA 专属预算时返回给用户的完整原因。
 pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String> {
     let len = std::fs::metadata(path)
         .map_err(|error| format!("音频文件 `{}` 读不了: {error}", path.display()))?
@@ -45,12 +28,6 @@ pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String>
 }
 
 /// 插件装载的执行口径（T-FIX-338，T-FIX-2005304 修订）。
-///
-/// CLAP 效果器每轨首台由 GUI 在控制线程装载/激活，经引擎的
-/// [`yeban_engine::external::ExternalEffect`] 在实时播放里按块执行；
-/// VST3 仍是“仅登记”，实时播放不执行。离线导出与整曲预览执行已装载的插件链
-/// （每轨一台乐器 + 全部效果器）。本常量是面板提示的**唯一**来源：
-/// 打开面板时与装载成功后都显示它，⛔ 不在 Slint 里另写一份（两份迟早漂移）。
 pub const PLUGIN_REGISTRATION_NOTE: &str = "CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）。";
 
 /// 在 `lang` 下的插件登记说明。中文态直接返回常量；其余八语不得残留中文。
@@ -87,11 +64,6 @@ pub fn plugin_registration_note_in(lang: Language) -> &'static str {
 }
 
 /// 插件崩溃隔离风险声明（T-FIX-339）：用户可见提示的**唯一**文本来源。
-///
-/// 扫描 / 验证已放进子进程（探针），坏插件在此时崩溃不带走应用；但渲染期
-/// `process` / `process_audio` 仍在调用线程直接调插件虚表，未验证的第三方插件
-/// 仍可能卡死音频线程或使应用崩溃（phase 2 进程外实例 + watchdog 未落地）。
-/// ⛔ 不在 Slint 里另写一份（两份迟早漂移）。
 pub const PLUGIN_CRASH_RISK_NOTE: &str =
     "扫描/验证已在独立进程隔离；渲染期插件仍进程内执行，未验证的第三方插件可能导致应用崩溃。";
 
@@ -150,7 +122,6 @@ pub struct PluginRow {
     /// 模块是否带 ARA factory。
     pub ara: bool,
     /// T-FIX-2002209：用户在设置里禁用/忽略本插件（模块级或类级）。
-    /// 禁用行是合成的保留行，可重新启用；不计入可用或失败。
     pub disabled: bool,
 }
 
@@ -183,7 +154,6 @@ impl PluginRow {
         if !self.vendor.is_empty() {
             parts.push(self.vendor.clone());
         }
-        // T-FIX-819：控制器／兼容类单列一类（九语闭表，与 instrument/effect 同制式）。
         let kind_key = if self.skipped {
             "skipped"
         } else {
@@ -275,7 +245,6 @@ impl PluginRow {
             }
             .to_owned();
         }
-        // T-FIX-819：控制器／兼容类不是失败，状态前缀本地化为“跳过”。
         if self.skipped {
             let reason = self.error.as_deref().unwrap_or(match lang {
                 ZhCn => "控制器／兼容类（VST3 正常现象）",
@@ -343,13 +312,11 @@ pub struct ScanReport {
     /// 扫描覆盖范围（T-FIX-817）：0 行时用它给出“扫了哪里”的响亮提示。
     pub scope: ScanScope,
     /// GUI 额外目录里**不存在**的路径（T-FIX-2003169）：即使默认路径解析出插件，
-    /// 也必须在状态行里逐条点名，不能让拼错的目录被静默吞掉。
     pub missing_roots: Vec<std::path::PathBuf>,
 }
 
 impl ScanReport {
     /// 从逐类行生成汇总；`failed` 只算真正不能实例化的处理器，
-    /// 控制器／兼容类单列 [`Self::skipped`]（T-FIX-819）。
     #[must_use]
     pub fn from_rows(rows: Vec<PluginRow>, scope: ScanScope) -> Self {
         let usable = rows
@@ -374,7 +341,6 @@ impl ScanReport {
     }
 
     /// 面板扫描状态行：总数、可用、失败与跳过口径一句话说清；
-    /// 任何不存在的额外扫描路径都逐条点名（默认不能静默）。
     #[must_use]
     pub fn status_text(&self) -> String {
         let base = if self.disabled > 0 {
@@ -419,43 +385,18 @@ impl ScanReport {
     }
 }
 
-// ── T-FIX-2002208：classId 去重 + 失败台账持久化 ──────────────────────────
-
 /// T-FIX-2004126：把失败行稳定置顶，保证损坏插件的失败行在扫描结束后第一屏可见。
-///
-/// 失败口径与 [`ScanReport::from_rows`] 一致：`!usable && !skipped`。只调整顺序，
-/// 不改行内容与计数；`sort_by_key` 是稳定排序，失败行之间、非失败行之间都保持
-/// 扫描原顺序（界面不跳位）。
-///
-/// T-FIX-2002209：已禁用行不参与失败置顶 —— 它们是用户状态行，留在最后
-/// （原补丁的“禁用行放在最后”）；否则每次扫描都会把禁用行顶到第一屏。
 pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
     rows.sort_by_key(|row| row.usable || row.skipped || row.disabled);
 }
 
 /// 同一 `class_id` 的多行按此规则塌成一行（纯函数，红对照可先红）。
-///
-/// 背景（T-FIX-2002141 审计）：同一个 classId 常因**多路径 / 符号链接**在扫描里
-/// 出现多行 ⇒ 面板重复、且坏插件的一行被好插件的同 id 行掩盖。规则：
-/// * `class_id` 为空（模块级失败，没有身份）⇒ 先按 VST3 bundle 收敛：同一个
-///   `Xxx.vst3` 的内外层条目塌成一行（外层的 `Unknown type` 失败行只是目录级
-///   幽灵，见 [`vst3_bundle_key`]）；同一 bundle 里另有可用 class 时，外层失败行
-///   直接丢掉 —— 失败行只留给真正装不上的插件（T-FIX-2005546）；
-/// * 不认识的路径（取不出 `.vst3` 分量）⇒ 每行按 `path` 各自保留，⛔ 不去重
-///   （不同坏文件不能互相吞掉）；
-/// * 同 id 且**有可用行** ⇒ 只留第一条可用行（可用的那个才是真相；其余路径是同一类）；
-/// * 同 id 全失败 ⇒ 只留第一条，但把 `crash_count`（同类失败出现次数）累加进
-///   `error` 文本（⛔ 不静默丢"坏了几次"这个读数）；
-/// * 保留首次出现的顺序（稳定去重，界面行不跳位）。
 #[must_use]
 pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
     use std::collections::{HashMap, HashSet};
     let mut out: Vec<PluginRow> = Vec::new();
-    // class_id → (out 下标, 该类累计失败行数)
     let mut seen: HashMap<String, (usize, usize)> = HashMap::new();
-    // VST3 bundle → (out 下标, 该 bundle 空 classId 失败行累计数)
     let mut bundle_failures: HashMap<String, (usize, usize)> = HashMap::new();
-    // 出现过可用行的 bundle ⇒ 外层的「Unknown type」失败行是幽灵行
     let mut usable_bundles: HashSet<String> = HashSet::new();
     for row in rows {
         if row.usable {
@@ -466,9 +407,7 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
                 out.push(row);
                 continue;
             }
-            // 模块级失败没有 classId；但同一 bundle 的内外层条目先按 bundle 收敛。
             let Some(key) = vst3_bundle_key(&row.path) else {
-                // 不是 VST3 bundle 路径 ⇒ 各自保留（按 path 区分）。
                 out.push(row);
                 continue;
             };
@@ -487,20 +426,15 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
             continue;
         }
         if row.disabled {
-            // T-FIX-2002209：合成的“已禁用”行不是扫描产物，不能塌进失败行
-            // （否则同 classId 的失败行会把它吞掉、重新启用入口就没了）。
             out.push(row);
             continue;
         }
         if let Some(&(index, failures)) = seen.get(&row.class_id) {
             if row.usable && !out[index].usable {
-                // 后来出现了可用副本 ⇒ 用可用的替换原失败行（可用是真相）。
-                // class_id 先取出来（row 随后被 move），failures 不重置：曾经失败过几次是事实。
                 let id = row.class_id.clone();
                 out[index] = row;
                 seen.insert(id, (index, failures));
             } else if !row.usable {
-                // 同 id 又失败一次 ⇒ 累加计数，并写进行状态（⛔ 不静默）。
                 let next = failures.saturating_add(1);
                 seen.insert(row.class_id.clone(), (index, next));
                 let base = out[index]
@@ -509,14 +443,12 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
                     .unwrap_or_else(|| "未知失败".to_owned());
                 out[index].error = Some(format!("{base}（同类失败累计 {next} 次）"));
             }
-            // 后来是可用行、当前也已可用 ⇒ 完全重复，丢弃。
             continue;
         }
         let failures = usize::from(!row.usable);
         seen.insert(row.class_id.clone(), (out.len(), failures));
         out.push(row);
     }
-    // 同一 bundle 已有可用 class ⇒ 外层失败行只是目录级幽灵，丢掉。
     let mut drop: HashSet<usize> = HashSet::new();
     for (key, (index, _)) in &bundle_failures {
         if usable_bundles.contains(key) {
@@ -535,14 +467,6 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
 }
 
 /// 从插件路径取 **VST3 bundle 根**，用于识别「同一 bundle 的内外层条目」。
-///
-/// Windows 的 VST3 扫描会同时枚举 `<Name>.vst3` 目录与
-/// `<Name>.vst3/Contents/<arch>/<Name>.vst3` 二进制：外层目录拿不到 classId
-/// （面板显示 `Unknown type` 的失败行），内层二进制才有可实例化的 class。
-/// 判 bundle 只看路径里**第一个**以 `.vst3` 结尾的分量（大小写与 `\`/`/`
-/// 分隔符都不敏感），这样内外层落到同一个键。
-///
-/// 取不出 `.vst3` 分量（例如 `.dll` 或普通路径）⇒ `None`：不认识就不猜。
 #[must_use]
 fn vst3_bundle_key(path: &str) -> Option<String> {
     let normalized = path.replace('\\', "/").to_ascii_lowercase();
@@ -567,10 +491,6 @@ pub struct PluginFailureRecord {
 }
 
 /// 插件失败台账：按 classId 记 `last_result` / `crash_count`，落盘 JSON。
-///
-/// 面板关闭后不再丢失败记录：下一次扫描仍是全量 dlopen（崩溃隔离的子进程里，
-/// ⛔ 不在本单改扫描策略），但**结果**进台账并可查，重复 classId 由
-/// [`dedup_rows_by_class_id`] 收敛成一行。
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PluginFailureLedger {
     /// classId（十六进制）→ 失败记录。
@@ -587,9 +507,6 @@ impl PluginFailureLedger {
     }
 
     /// 把台账原子写回 JSON 文件（复用唯一落盘实现）。
-    ///
-    /// # Errors
-    /// 序列化 / 落盘失败原样返回。
     pub fn save(&self, path: &Path) -> Result<(), crate::save::SaveError> {
         let text =
             serde_json::to_string_pretty(self).map_err(|error| crate::save::SaveError::Io {
@@ -601,11 +518,6 @@ impl PluginFailureLedger {
     }
 
     /// 用一次扫描结果更新台账：失败 `crash_count+1`，成功归零。
-    /// 返回更新后的台账（不可变风格，便于判据直接比对）。
-    ///
-    /// T-FIX-2002209：合成的“已禁用”行不是扫描结果 —— 它没有被探针过，
-    /// 不能记成失败（否则用户一禁用，台账里该类的 crash_count 就每扫一次
-    /// 涨一次）。禁用行跳过，台账只记真实探针结果。
     #[must_use]
     pub fn updated_from(mut self, rows: &[PluginRow]) -> Self {
         for row in rows {
@@ -635,23 +547,15 @@ impl PluginFailureLedger {
 }
 
 /// 插件失败台账路径：`settings.json` 同目录的 `plugin-failures.json`。
-/// 独立于设置文件本身 ⇒ 台账读写失败不污染语言 / 设备等设置。
 #[must_use]
 pub fn failure_ledger_path() -> PathBuf {
     crate::settings::settings_path().with_file_name("plugin-failures.json")
 }
 
 /// 扫描本机插件；`extra_paths` 是 GUI 的“额外目录”文本，多个用 `;` 分隔。
-///
-/// 不存在的目录被底层扫描器跳过，但**不再静默**：额外目录里的缺失路径进
-/// [`ScanReport::missing_roots`]，并在状态行逐条点名（T-FIX-2003169）。
-///
-/// T-FIX-2002208：产出先按 classId 去重，再把失败结果写入台账（best-effort：
-/// 台账落盘失败只写控制面日志，⛔ 不影响扫描结果本身）。
 #[must_use]
 pub fn scan(extra_paths: &str) -> ScanReport {
     let mut paths = Host::default_search_paths();
-    // T-FIX-2005304：CLAP 是 GUI 第二格式；标准 CLAP 根与额外目录一视同仁。
     paths.extend(Host::default_clap_search_paths());
     let mut extra_roots: Vec<PathBuf> = Vec::new();
     for piece in extra_paths.split(';') {
@@ -664,40 +568,28 @@ pub fn scan(extra_paths: &str) -> ScanReport {
     }
     let blacklist = settings::plugin_status();
     let report = scan_paths_with_blacklist(&paths, &blacklist);
-    // T-FIX-2003169：只点名 GUI 额外目录里不存在的路径（默认路径中的空目录
-    // 是平台常态，不为它们刷屏）；即使默认路径已解析出插件也要报。
     let missing_roots: Vec<PathBuf> = extra_roots
         .into_iter()
         .filter(|root| !root.is_dir())
         .collect();
-    // T-FIX-2002208：先按 classId 去重（重复路径/符号链接塌成一行），
-    // 再把失败结果写进台账（best-effort：落盘失败只记日志，不影响扫描结果）。
     let deduped_rows = dedup_rows_by_class_id(report.rows.clone());
     let ledger_path = failure_ledger_path();
     let updated = PluginFailureLedger::load(&ledger_path).updated_from(&deduped_rows);
     if let Err(error) = updated.save(&ledger_path) {
         eprintln!("PLUGIN-FAILURE-LEDGER state=save-failed error={error}");
     }
-    // 计数必须从去重后的行重算（⛔ 不沿用 scan_paths 的旧计数，否则重复项
-    // 塌掉后 status_text 仍报旧总数 —— 那是"报告与界面不一致"的假绿）。
     let mut result = ScanReport::from_rows(deduped_rows, report.scope);
-    // 必须在 from_rows **之后**写：它会新建 ScanReport（missing_roots 默认空）。
     result.missing_roots = missing_roots;
     result
 }
 
 /// 扫描**给定路径集合**，不叠加 [`Host::default_search_paths`]。
-///
-/// 生产入口 [`scan`] 负责合并默认搜索路径与 GUI 的额外目录；单元测试用本函数
-/// 只扫临时目录，避免开发机默认路径下的真插件把行数断言污染成偶发失败。
 #[cfg(test)]
 fn scan_paths(paths: &[PathBuf]) -> ScanReport {
     scan_paths_with_blacklist(paths, &[])
 }
 
 /// 某条类级记录是否命中一个具体类（T-FIX-2002209；纯函数）。
-///
-/// 模块级记录（`class_id` 为空）不在这里匹配：它走 Host 的路径跳过。
 fn class_is_disabled(blacklist: &[PluginStatusEntry], path: &str, class_id: &str) -> bool {
     blacklist.iter().any(|entry| {
         entry.disabled
@@ -715,15 +607,6 @@ fn any_class_disabled_on_path(blacklist: &[PluginStatusEntry], path: &str) -> bo
 }
 
 /// 扫描给定路径并应用插件禁用表（T-FIX-2002209）。
-///
-/// 规则：
-/// - `class_id` 为空的条目是**模块级禁用**：把路径交给
-///   [`Host::scan_with_scope_skipping`]，在候选 dlopen/探针前剔除；
-/// - `class_id` 非空的条目是**类级禁用**：模块仍要加载才能知道类，但该类
-///   行从结果中过滤，最后补一条合成“已禁用”行供重新启用。
-///
-/// 合成的禁用行不依赖本次扫描成功：即使插件包已删除/路径已失效，用户仍能看到
-/// 自己禁用过什么并取消禁用。
 fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry]) -> ScanReport {
     let skip_paths: Vec<String> = blacklist
         .iter()
@@ -731,13 +614,10 @@ fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry])
         .map(|entry| entry.path.clone())
         .collect();
     let (mut descriptors, scope) = Host::scan_with_scope_skipping(paths, &skip_paths);
-    // T-FIX-2005304：CLAP 扫描与 VST3 结果并表；失败行同样进面板（可见错误）。
     descriptors.extend(Host::scan_clap_skipping(paths, &skip_paths));
     let mut rows = Vec::new();
     for descriptor in descriptors {
         if descriptor.classes.is_empty() {
-            // 模块级失败行也不能绕过类级过滤：同路径只要有一条类级禁用，
-            // 保留模块失败行反而会让用户以为仍会重扫失败。
             let class_level_disabled = any_class_disabled_on_path(blacklist, &descriptor.path);
             if class_level_disabled {
                 continue;
@@ -781,7 +661,6 @@ fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry])
             });
         }
     }
-    // 禁用行放在最后：它们不是本次扫描产物，但必须是可操作、可恢复的。
     for entry in blacklist.iter().filter(|entry| entry.disabled) {
         rows.push(PluginRow {
             path: entry.path.clone(),
@@ -800,11 +679,6 @@ fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry])
 }
 
 /// 插件路径准入门：与 MCP `guard_plugin_path` 同一条 [`Host::validate_plugin_path`]。
-///
-/// # Errors
-///
-/// 形态不对、路径不存在或不在任何插件根内；返回的字符串以
-/// `插件路径校验失败，拒绝加载:` 开头（与 MCP 原文一致）。
 pub fn guard_plugin_path(path: &str) -> Result<(), String> {
     Host::validate_plugin_path(path)
         .map(|_| ())
@@ -812,15 +686,6 @@ pub fn guard_plugin_path(path: &str) -> Result<(), String> {
 }
 
 /// CLAP 选择入口的路径门：保留扩展名、存在性、文件类型与规范化检查，
-/// 但**不**要求落在 VST3 插件根内。
-///
-/// CLAP 走 GUI 进程内实例，扫描入口本来就接受用户显式给出的目录
-/// （见 [`scan_paths`]）；装载必须与扫描同一口径，否则扫描能列出、装载却被
-/// VST3 的根 containment 挡回。⛔ 不把这个放宽用于 `.vst3`／平台动态库。
-///
-/// # Errors
-///
-/// 为空、后缀不是 `.clap`、不存在、不是文件或规范化失败时返回可读错误。
 fn guard_clap_path(path: &str) -> Result<(), String> {
     if path.trim().is_empty() {
         return Err("CLAP 插件路径为空：请选择一个 .clap 文件".to_owned());
@@ -842,13 +707,6 @@ fn guard_clap_path(path: &str) -> Result<(), String> {
 }
 
 /// JSFX 选择入口的路径门（GUI 专用；MCP 不接 VST3，见 T-FIX-362 的关单裁决）。
-///
-/// 规则：必须存在、必须是文件、后缀必须是 `.jsfx`（大小写不敏感）；通过后返回
-/// **规范化绝对路径**（ysfx 的 `path` 属性要求完整路径）。
-///
-/// # Errors
-///
-/// 不存在 / 不是文件 / 后缀不对 / 规范化失败 ⇒ 带原文的响亮错误。
 pub fn guard_jsfx_path(path: &str) -> Result<String, String> {
     if path.trim().is_empty() {
         return Err("JSFX 路径为空：请选择一个 .jsfx 文件".to_owned());
@@ -879,8 +737,6 @@ fn vt_write_string(out: &mut Vec<u8>, text: &str) {
 }
 
 /// JUCE `OutputStream::writeCompressedInt`（非负值；7 字节上限内）。
-///
-/// 低字节在前，首字节是字节数（负数会置 0x80；本处只写非负值）。
 fn vt_write_compressed_int(out: &mut Vec<u8>, value: i32) {
     let mut un = value.unsigned_abs();
     let mut data = [0u8; 5];
@@ -906,7 +762,6 @@ fn vt_write_var_int(out: &mut Vec<u8>, value: i32) {
 }
 
 /// JUCE `var` 的字符串编码：压缩长度 = UTF-8 字节数 + 2（含 NUL 与 marker），
-/// marker 5，随后 UTF-8 与 NUL。
 fn vt_write_var_string(out: &mut Vec<u8>, text: &str) {
     let len = text.len() + 1;
     vt_write_compressed_int(out, i32::try_from(len + 1).unwrap_or(i32::MAX));
@@ -915,9 +770,6 @@ fn vt_write_var_string(out: &mut Vec<u8>, text: &str) {
 }
 
 /// 构造 ysfx 的最小 VST3 状态：`ValueTree("ysfx")` 只带 `version=1` 与 `path`。
-///
-/// 这正是 ysfx `setStateInformation` 认的格式（`plugin/processor.cpp`）：
-/// 没有 `state` 子节点时按路径重新加载 JSFX 本体，滑块取默认值。
 #[must_use]
 pub fn ysfx_state_blob(jsfx_path: &str) -> Vec<u8> {
     let mut out = Vec::new();
@@ -932,22 +784,12 @@ pub fn ysfx_state_blob(jsfx_path: &str) -> Vec<u8> {
 }
 
 /// 装载 ysfx 并把所选 JSFX 以 VST3 `setState` 注入，返回**规范状态**的设备定义。
-///
-/// 只有 GUI 侧会调用；MCP 的 `yeban_load_plugin` 保持 `state: Vec::new()` 不动
-/// （T-FIX-362 已关单，MCP 不接 VST3）。注入后立刻 `save_state`，把插件自己写回的
-/// 状态（而不是我们手搓的 blob）落进 [`PluginBinding::state`]，保证重载一致。
-///
-/// # Errors
-///
-/// 路径门失败、所选插件不是 ysfx、`setState`/`getState` 失败；⛔ 不静默回退到空宿主。
 pub fn load_device_with_jsfx(
     path: &str,
     class: Option<&str>,
     kind: &str,
     jsfx_path: &str,
 ) -> Result<DeviceDefinition, String> {
-    // T-FIX-2005304 验收：CLAP 与扫描同口径（见 `guard_clap_path`）；
-    // `.vst3`／平台动态库继续走 VST3 根 containment。
     let is_clap = std::path::Path::new(path)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
@@ -956,11 +798,6 @@ pub fn load_device_with_jsfx(
     } else {
         guard_plugin_path(path)?;
     }
-    // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
-    // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
-    // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
-    // CLAP 只走 GUI 进程内实例（本单边界），没有 VST3 的进程外隔离探针；
-    // ⛔ 不能拿 VST3 预检把 CLAP 挡在门外，也不能把 CLAP 冒充成隔离子进程。
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()
             .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
@@ -1015,29 +852,11 @@ pub fn load_device_with_jsfx(
 }
 
 /// 验证加载一个插件并返回将落进工程的设备定义。
-///
-/// `kind` 只能是 `instrument` / `effect`；其它值在路径门之后响亮拒绝，
-/// 错误原文与 MCP `yeban_load_plugin` 的 `kind` 校验一致。
-///
-/// # 执行口径（T-FIX-338）
-///
-/// 本函数只做**验证加载**：实例在返回前被丢弃，落进工程的只有设备定义
-/// （名、延迟、插件绑定与装载时刻的状态快照）。实时播放不执行该插件
-/// （见 [`PLUGIN_REGISTRATION_NOTE`]）；离线导出与整曲预览执行已装载的插件链
-/// （每轨一台乐器 + 全部效果器）。
-///
-/// # Errors
-///
-/// 路径门失败、`kind` 非法、宿主验证加载失败、`save_state` 抓取失败；加载失败返回
-/// `插件验证加载失败: {HostError}` 或 `插件状态抓取失败…`，⛔ 不回退到任何默认插件，
-/// ⛔ 也不把空状态写进工程（T-FIX-2003168）。
 pub fn load_device(
     path: &str,
     class: Option<&str>,
     kind: &str,
 ) -> Result<DeviceDefinition, String> {
-    // T-FIX-2005304 验收：CLAP 与扫描同口径（见 `guard_clap_path`）；
-    // `.vst3`／平台动态库继续走 VST3 根 containment。
     let is_clap = std::path::Path::new(path)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
@@ -1046,11 +865,6 @@ pub fn load_device(
     } else {
         guard_plugin_path(path)?;
     }
-    // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
-    // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
-    // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
-    // CLAP 只走 GUI 进程内实例（本单边界），没有 VST3 的进程外隔离探针；
-    // ⛔ 不能拿 VST3 预检把 CLAP 挡在门外，也不能把 CLAP 冒充成隔离子进程。
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()
             .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
@@ -1071,12 +885,6 @@ pub fn load_device(
         }
     };
     let instance_name = instance.name().to_owned();
-    // ⭐ T-FIX-345：装载即抓一次插件自己的状态（处理器 + 控制器 blob），随设备
-    // 绑定一起进工程。当前 GUI 还没有常驻插件编辑器 ⇒ 这里抓到的是**装载时刻**
-    // 的状态；将来编辑器持有活实例后，保存工程前应再调用同一个 `save_state`。
-    // ⭐ T-FIX-2003168：抓取失败**拒绝装载**，不把 `Vec::new()` 的空状态写进工程。
-    // stderr 在 GUI 里看不见；失败必须沿 `Result` 回到 `on_plugin_load` 的错误条，
-    // 否则用户会看到"已装载"、重开工程却回默认。
     let state = instance
         .save_state()
         .map_err(|error| {
@@ -1104,7 +912,6 @@ pub fn load_device(
 pub struct AraRegistry {
     sessions: BTreeMap<String, AraSession>,
     /// T-FIX-352：每个会话解码前的保守驻留估计（跨 take/restore 保留，
-    /// 渲染期间会话仍驻留内存），用于总量闸门。
     bytes: BTreeMap<String, u64>,
     next_id: u64,
 }
@@ -1117,7 +924,6 @@ impl Default for AraRegistry {
 
 impl AraRegistry {
     /// 以指定起始序号建表（GUI 异步绑定在工作线程预备会话时用，
-    /// 回到 UI 线程再按同一 id 登记，⛔ 不撞号）。
     #[must_use]
     pub fn with_next_id(next_id: u64) -> Self {
         Self {
@@ -1170,7 +976,6 @@ impl AraRegistry {
     }
 
     /// ⭐ 清空全部会话（T-FIX-349 的工程边界；与 MCP 的 `ara_sessions.clear()` 同义）。
-    /// 旧 sessionId 从此不再存在 ⇒ 查询/渲染都会明确失败，⛔ 不跨工程复用。
     pub fn clear(&mut self) {
         self.sessions.clear();
         self.bytes.clear();
@@ -1188,10 +993,6 @@ impl AraRegistry {
     }
 
     /// 绑定一段音频 wav 到 ARA 插件；返回新会话摘要。
-    ///
-    /// # Errors
-    ///
-    /// 会话上限、路径门、wav 解码、速度 / 循环值域或插件 ARA 会话打开失败。
     #[allow(clippy::too_many_arguments)]
     pub fn bind(
         &mut self,
@@ -1257,10 +1058,6 @@ impl AraRegistry {
     }
 
     /// 查询会话分析与内容状态；会话不存在时错误原文与 MCP 一致（带已登记 id）。
-    ///
-    /// # Errors
-    ///
-    /// 会话不存在，或插件分析状态读取失败。
     pub fn query(&self, id: &str) -> Result<String, String> {
         let session = self.sessions.get(id).ok_or_else(|| self.not_found(id))?;
         let available = session
@@ -1345,10 +1142,6 @@ pub struct AraRenderSummary {
 }
 
 /// 校验 `blockFrames` 文本：缺省 1024，范围 1..=4096；错误原文与 MCP 一致。
-///
-/// # Errors
-///
-/// 不是整数、为 0 或超过 4096。
 pub fn parse_block_frames(text: &str) -> Result<usize, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -1364,10 +1157,6 @@ pub fn parse_block_frames(text: &str) -> Result<usize, String> {
 }
 
 /// 解析 ARA 速度文本：缺省 120，须为有限正数；错误原文与 MCP 一致。
-///
-/// # Errors
-///
-/// 不是数字、非有限或 ≤ 0。
 pub fn parse_tempo(text: &str) -> Result<f64, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -1381,10 +1170,6 @@ pub fn parse_tempo(text: &str) -> Result<f64, String> {
 }
 
 /// 解析 ARA 循环次数文本：缺省 1，须 ≥ 1；错误原文与 MCP 一致。
-///
-/// # Errors
-///
-/// 不是整数、为 0 或超出 `usize`。
 pub fn parse_loop_iterations(text: &str) -> Result<usize, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -1397,8 +1182,6 @@ pub fn parse_loop_iterations(text: &str) -> Result<usize, String> {
         return Err("`loopIterations` 须 ≥ 1".to_owned());
     }
     let value = usize::try_from(value).map_err(|_| "`loopIterations` 超出范围".to_owned())?;
-    // ⭐ T-FIX-351：与 MCP / 宿主共用同一个上限常量（`yeban_plugin_host::ara::MAX_LOOP_ITERATIONS`）。
-    // 超限在这里就报错（状态栏可见），⛔ 不要放进后台再让宿主 OOM。
     if value > yeban_plugin_host::ara::MAX_LOOP_ITERATIONS {
         return Err(format!(
             "`loopIterations` 须 ≤ {}（收到 {value}）",
@@ -1409,14 +1192,6 @@ pub fn parse_loop_iterations(text: &str) -> Result<usize, String> {
 }
 
 /// 渲染一个已绑定会话到 f32 立体声 WAV（原子落盘），返回摘要。
-///
-/// 会话必须已在 registry 中；本函数不移动会话（GUI 的异步腿先 `take` 再在
-/// 后台线程调用 [`render_taken`]）。
-///
-/// # Errors
-///
-/// 会话不存在、`blockFrames` 越界、渲染 / 编码 / 落盘失败；错误原文前缀
-/// 与 MCP `yeban_ara_render` 的 `ARA 操作失败:` 一致。
 pub fn render(
     registry: &mut AraRegistry,
     id: &str,
@@ -1434,10 +1209,6 @@ pub fn render(
 }
 
 /// 后台渲染腿：会话已被 [`AraRegistry::take`] 取出，渲染后由调用方放回。
-///
-/// # Errors
-///
-/// 与 [`render`] 相同。
 pub fn render_taken(
     session: &mut AraSession,
     id: &str,
@@ -1536,7 +1307,6 @@ fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<AraDecoded, Strin
     let file_bytes = std::fs::metadata(path)
         .map_err(|error| format!("音频文件 `{}` 读不了: {error}", path.display()))?
         .len();
-    // T-FIX-352：在解码分配之前过 ARA 专属预算，⛔ 不静默截断。
     let estimated_bytes = ara_preflight(file_bytes, active_bytes)
         .map_err(|error| format!("{error}: {}", path.display()))?;
     let options = DecodeOptions {
@@ -1573,6 +1343,5 @@ fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<AraDecoded, Strin
 }
 
 fn tuid_hex(id: &yeban_plugin_host::types::Tuid) -> String {
-    // `Tuid` 是 `[u8; 16]`；类标识按 MCP 的同一十六进制口径展示。
     id.iter().map(|byte| format!("{byte:02x}")).collect()
 }

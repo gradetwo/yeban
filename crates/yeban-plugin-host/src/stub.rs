@@ -1,7 +1,4 @@
 //! 进程内测试桩（`stub:sine` 乐器／`stub:gain` 效果器）。
-//!
-//! 用途：无真实 VST3 插件时证明整条链路（MCP 工具 → 渲染源 → 宿主 → 音频）。
-//! ⛔ 桩不走 VST3 ABI；VST3 ABI 本身由 `tests/vst3_loader.rs` 的现场编译夹具证明。
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -19,7 +16,6 @@ pub const STUB_GAIN_ID: &str = "stub:gain";
 pub const STUB_SLOW_ID: &str = "stub:slow";
 
 /// `stub:slow` 装载时睡多久：约 2 秒，慢到能被后台装载判据观测到，又短到
-/// 判据不用等太久。睡在 `Host::load_stub` 的分发处（桩不走验证激活循环）。
 pub const STUB_SLOW_ACTIVATE_DELAY: Duration = Duration::from_secs(2);
 
 /// 增益参数标识（桩乐器与桩效果器共用：两桩各只有一个参数，标识均为 0）。
@@ -82,9 +78,6 @@ impl Default for StubInstrument {
 }
 
 /// 增益桩效果器（`stub:gain`）：立体声输入 × 增益 → 立体声输出，单 `Gain` 参数。
-///
-/// 缺省增益 1.0（＝直通）：缺省状态下的效果器不改声音，测试里显式设增益才生效。
-/// 状态的全部内容就是增益 f32（与桩乐器同款 4 字节布局，但类型不同、互不通用）。
 pub struct StubEffect {
     /// 增益（参数 0 的值，也是状态的全部内容）。
     gain: f32,
@@ -164,7 +157,6 @@ impl PluginInstance for StubEffect {
     }
 
     fn set_parameter(&mut self, id: u32, value: f64) -> Result<(), HostError> {
-        // ⛔ 仅停用态直设（与 `PluginInstance` 契约一致：激活态改走参数变化通道）。
         if self.active {
             return Err(HostError::SetParameterWhileActive);
         }
@@ -285,7 +277,6 @@ impl PluginInstance for StubInstrument {
     }
 
     fn set_parameter(&mut self, id: u32, value: f64) -> Result<(), HostError> {
-        // ⛔ 仅停用态直设（与 `PluginInstance` 契约一致：激活态改走参数变化通道）。
         if self.active {
             return Err(HostError::SetParameterWhileActive);
         }
@@ -341,8 +332,6 @@ impl PluginInstance for StubInstrument {
                 out_r.len()
             )));
         }
-        // 单遍渲染：每个采样点先应用该偏移的事件（偏移 0 的事件在采样 0 之前生效），
-        // 再混出该采样；越界事件（偏移 ≥ frames）丢弃。
         let mut ordered: Vec<&MidiEvent> = events.iter().collect();
         ordered.sort_by_key(|event| event.sample_offset);
         let mut next = 0_usize;
@@ -368,7 +357,6 @@ impl PluginInstance for StubInstrument {
                     MidiEventKind::NoteOff { note_id, .. } => {
                         self.voices.remove(&note_id);
                     }
-                    // 桩无弯音合成：弯音事件忽略（弯音的通道投递由夹具与真插件测试覆盖）。
                     MidiEventKind::PitchBend { .. } => {}
                 }
                 next += 1;
@@ -390,7 +378,6 @@ impl PluginInstance for StubInstrument {
 }
 
 /// 慢速桩乐器（`stub:slow`，T-FIX-340）：与 `stub:sine` 同款正弦乐器；
-/// 慢在 `Host::load_stub` 的分发处，仅用于观测后台装载。
 pub struct StubSlowInstrument {
     inner: StubInstrument,
 }

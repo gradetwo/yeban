@@ -1,25 +1,9 @@
 //! CRC-32 (IEEE 802.3 / PKZIP) 的手写实现 —— 零第三方依赖、无 `unsafe`。
-//!
-//! # 为什么自己写
-//!
-//! `.yeban` 容器的解包路径是**不可信输入**的解析边界，而引入 `crc32fast` 会让
-//! `yeban-model` 多出一个第三方依赖（见本线裁决：不引入 `zip` / `flate2`，
-//! 也不为 CRC 单独引依赖）。24 行查表算法换来的是：这条线的全部判据可以在本机
-//! `bash scripts/gates/run-gates.sh crate yeban-model` 真跑（而不是被判定为"重依赖"交给 CI）。
-//!
-//! # 算法与标准
-//!
-//! PKZIP APPNOTE 4.4.5 规定 ZIP 条目校验使用 CRC-32/ISO-HDLC（IEEE 802.3）：
-//! 反射多项式 `0x04C11DB7` 的位反转形式 `0xEDB88320`、初始值 `0xFFFF_FFFF`、
-//! 输入/输出均反射、结果异或 `0xFFFF_FFFF`。标准测试向量在文件末的单元测试里逐条钉住。
 
 /// 反射多项式：`0x04C11DB7` 的位反转形式。
 const POLY: u32 = 0xEDB8_8320;
 
 /// 编译期生成 256 项查表。
-///
-/// 用 `const fn` 而不是 `OnceLock` / `lazy_static`：编译期求值 ⇒ 运行期零初始化、
-/// 零分配、零锁，也不需要在解析路径上关心"表是否已初始化"。
 const fn build_table() -> [u32; 256] {
     let mut table = [0u32; 256];
     let mut i = 0usize;
@@ -44,8 +28,6 @@ const fn build_table() -> [u32; 256] {
 static TABLE: [u32; 256] = build_table();
 
 /// 生成 slice-by-8 的第 `n` 张辅助表：`TABLEn[i]` 是把字节 `i`
-/// 推入寄存器后再推 `n` 个零字节（`crc = (crc >> 8) ^ TABLE[crc & 0xFF]`）
-/// 得到的寄存器值。用 `const fn` 求值 ⇒ 运行期零初始化、零锁。
 const fn build_table_n(n: usize) -> [u32; 256] {
     let mut table = [0u32; 256];
     let mut i = 0usize;
@@ -71,16 +53,8 @@ static TABLE6: [u32; 256] = build_table_n(6);
 static TABLE7: [u32; 256] = build_table_n(7);
 
 /// 计算 `bytes` 的 CRC-32/ISO-HDLC 摘要。
-///
-/// 纯函数、无分配、无 `unsafe`、可跨平台位级一致（无浮点、无端序依赖）。
-/// 主循环用 slice-by-8 一次推进 8 字节，尾部不足 8 字节的部分走原逐字节循环。
 pub(crate) fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
-    // workspace MSRV 是 1.92，`slice::as_chunks` 太新不可用；`chunks_exact(8)`
-    // 的等价写法，故此处按仓库惯例局部放行该 lint（见 music.rs 的同类 allow）。
-    // ⚠ `unknown_lints` 是必须的：该 lint 名在部分 clippy 版本上已不存在，
-    // 只写 `clippy::chunks_exact_to_as_chunks` 会在那些版本上变成 "unknown lint"
-    // 错误（`-D warnings` 下直接 red）。
     #[allow(unknown_lints, clippy::chunks_exact_to_as_chunks)]
     let mut chunks = bytes.chunks_exact(8);
     for chunk in &mut chunks {

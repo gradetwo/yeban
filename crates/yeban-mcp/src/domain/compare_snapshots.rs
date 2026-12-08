@@ -1,58 +1,4 @@
 //! `compare_song_snapshots` —— Songmap A/B 快照 Diff（设计稿 §8.3，Phase 2）。
-//!
-//! ## 快照是什么
-//!
-//! 快照 = `get_song_overview` 的 `data`（[`crate::output_schema::SongOverview`]，
-//! schema 1.1）原样。调用方先取修改前的快照 A，改谱后再取当前版快照 B，
-//! 把两份 JSON 原样传进本工具，拿回逐小节 Diff。Diff 是逐点相减
-//! （Δ = B − A）：曲线列逐小节减、异常与重复按条目集合比对、结构摘要比
-//! 高潮小节与动态范围（设计稿 §8.3）。
-//!
-//! ## 为什么 Diff 住在 `yeban-mcp`（而不是 `yeban-dsp`）
-//!
-//! `scripts/gates/check_mcp_dependency_direction.py` 的 `FORBIDDEN` 逐字含
-//! `"yeban-dsp"`，`yeban-mcp` **禁**直接依赖它（见 `domain::song_overview`
-//! 模块头）。Diff 不是分析（STFT / LUFS / 情绪公式都不在这里），只是对两份
-//! 已算好的总览做算术 —— 它只能住在 MCP 侧的形状
-//! （[`crate::output_schema::SongOverview`]）上。本模块不复制任何检测算法，
-//! 异常与重复条目只做集合比对（设计稿 §8.3 的"数值逐点相减"）。
-//!
-//! ## 本工具的取舍（设计稿没写死的部分，由本轮定）
-//!
-//! - **只比小节级**：设计稿 §11 定 Diff 返回"小节级 Diff JSON"。任一快照含
-//!   拍级行（`beat` 键）⇒ `snapshotMismatch`（`field: "resolution"`），
-//!   ⛔ 不静默按小节折叠（折叠会丢拍信息还假装没丢）。
-//! - **不要求活跃工程**：Diff 是入参的纯函数，不读工程、不调 provider。
-//!   （`get_song_overview` 需要活跃工程是因为它要现场分析；本工具不需要。）
-//! - **两版 `schema_version` 必须相等**：不等 ⇒ `snapshotMismatch`
-//!   （`field: "schema_version"`）。1.0 快照缺 `repetition` 字段，
-//!   解析那一步就以 `invalidSnapshot` 拒绝，不会走到这里。
-//! - **`band_definitions_hz` 必须相等**：不等 ⇒ `snapshotMismatch`
-//!   （频段定义不同时 8 列的含义不同，差值无意义）。
-//! - **行键重复 / 小节号为 0** ⇒ `invalidSnapshot`（`get_song_overview`
-//!   永远不产出这种形状，收到就是调用方拼错了）。
-//! - **空快照**（`bar_series` 为空）与任一分辨率兼容：它没有行，也就没有
-//!   粒度；与非空快照比时，非空那边的行全进 `bars_added` / `bars_removed`。
-//! - **`changed` 的定义**：任一差值取整后非 0，或段落改名。不设阈值 ——
-//!   入参已按 §8.2 取整（归一化 2 位小数、dB 1 位小数），取整后非 0 的差值
-//!   就是报告精度下的真实变化。
-//! - **取整**：差值先减后取整，口径与 §8.2 相同（归一化 2 位小数、dB 1 位
-//!   小数），复用 `domain::song_overview` 的 `round1` / `round2` ——
-//!   取整只有一份事实源（⛔ 不在本模块另写一份看起来一样的取整）。
-//! - **时间坐标列不参与差值**：`bar` 与 `time_sec` 是行的坐标，不是量测；
-//!   速度变化由 `meta_changes.base_bpm` 覆盖（中途变速致 `time_sec` 平移而
-//!   `base_bpm` 不变时，Diff 不显式报这一项 —— 小节级 Diff 的既定范围）。
-//!
-//! ## 参数与失败语义
-//!
-//! - `snapshot_a` / `snapshot_b`（必填，`object`）：两份快照。非对象 ⇒
-//!   协议层 `-32602`（注册表类型校验先于领域层，与 `expected_levels` 同款）；
-//!   缺失 ⇒ 同码（`MissingParam`）。对象但不是合法 `SongOverview` 形状 ⇒
-//!   `INVALID_PARAMETER_RANGE`（`reason: "invalidSnapshot"`）。
-//! - 上面"取舍"里的三类跨快照不一致 ⇒ `INVALID_PARAMETER_RANGE`
-//!   （`reason: "snapshotMismatch"`，`field` 点名哪一项）。
-//! - 只读：不改工程、不落盘、不进提交图谱（`Plan::CompareSongSnapshots` 的
-//!   `commit_delta` 为 0，`commitModel` 为 `"none"`）。
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -112,9 +58,6 @@ fn validate_snapshot(overview: &SongOverview, name: &str) -> Result<(), Fault> {
 
 /// 两版快照的可比性检查：版本相等、频段定义相等、均为小节级。
 fn check_compatible(a: &SongOverview, b: &SongOverview) -> Result<(), Fault> {
-    // 工程身份先行（T-FIX-525）：Diff 的语义是"同一首歌的两个保存点"。
-    // 两份都有且相等才继续；不等 ⇒ 跨工程；任一份缺 ⇒ 旧快照，无法证明
-    // 同一工程 —— 两种都拒绝，⛔ 不因为"其他字段都一样"就静默误比。
     match (&a.project_id, &b.project_id) {
         (Some(a_id), Some(b_id)) if a_id == b_id => {}
         (Some(a_id), Some(b_id)) => {
@@ -177,9 +120,6 @@ fn change_if_diff<T: PartialEq>(from: T, to: T) -> Option<Change<T>> {
 }
 
 /// 集合三分：`(只在 B 里的， 只在 A 里的， 两版都有的)`。
-///
-/// 按 `key` 排序后双指针归并；`key` 须与整值一一对应（键相等 ⟺ 值相等），
-/// 否则"改了描述的同一条异常"会被误判为未变。输出三组各自按键升序。
 fn partition_by<T: Clone, K: Ord>(
     a: &[T],
     b: &[T],
@@ -259,8 +199,6 @@ fn diff_row(a: &BarRow, b: &BarRow) -> BarDiff {
         || score_dyn_delta != 0.0
         || envelope_lo_delta.is_some_and(|delta| delta != 0.0)
         || envelope_hi_delta.is_some_and(|delta| delta != 0.0)
-        // 期望带的存在性变化必须计入：A 无等级 / B 设了等级且张力在带内时，
-        // 两侧 delta 都是 None/0.0，只有 is_some 不同——漏掉就等于报“没变”。
         || a.envelope_lo.is_some() != b.envelope_lo.is_some()
         || a.envelope_hi.is_some() != b.envelope_hi.is_some()
         || target_deviation_delta != 0.0
@@ -296,9 +234,6 @@ fn diff_row(a: &BarRow, b: &BarRow) -> BarDiff {
 }
 
 /// 两版快照的 Diff（纯函数：调用前须先过 `validate_snapshot` +
-/// `check_compatible`；直接调本函数时假定入参已合法。行键重复时
-/// `BTreeMap` 的收集会静默丢行 —— 调用方必须先校验唯一性，本函数不补查；
-/// 分工写在模块头）。
 #[must_use]
 pub fn diff_overviews(a: &SongOverview, b: &SongOverview) -> SongOverviewDiff {
     let meta_changes = MetaChanges {
@@ -419,11 +354,6 @@ pub fn diff_overviews(a: &SongOverview, b: &SongOverview) -> SongOverviewDiff {
 }
 
 /// 校验两份快照并按同一口径求 Diff（GUI 与 `compare_song_snapshots` 共用）。
-///
-/// # Errors
-///
-/// 与 [`plan_compare_song_snapshots`] 的前三步逐字一致：行键非法
-/// （`invalidSnapshot`）、两版不可比（`snapshotMismatch`）。
 pub fn compare_snapshots(a: &SongOverview, b: &SongOverview) -> Result<SongOverviewDiff, Fault> {
     validate_snapshot(a, "snapshot_a")?;
     validate_snapshot(b, "snapshot_b")?;
@@ -432,12 +362,6 @@ pub fn compare_snapshots(a: &SongOverview, b: &SongOverview) -> Result<SongOverv
 }
 
 /// `compare_song_snapshots` 的只读规划（不要求活跃工程、不调 provider）。
-///
-/// # Errors
-///
-/// 快照缺失 / 形状非法（`INVALID_PARAMETER_RANGE` + `invalidSnapshot`）、
-/// 两版不可比（同码 + `snapshotMismatch`），或 Diff 序列化失败（`IO_ERROR`，
-/// 实现级状况，不应发生）。
 pub fn plan_compare_song_snapshots(call: &ToolCall) -> Result<Plan, Fault> {
     let a = arg_snapshot(call, "snapshot_a")?;
     let b = arg_snapshot(call, "snapshot_b")?;

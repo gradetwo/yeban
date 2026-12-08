@@ -1,11 +1,4 @@
 //! Mock 服务端集成测试：驱动对假 OpenTune 跑完整流水线。
-//!
-//! 假服务端是 `tests/mock_opentune.py`（Python 标准库，无 OpenTune 代码）。
-//! 每测一个独立控制根 + 一个场景（`mock-scenario.json`），互不干扰。
-//!
-//! 对应设计稿 §8 的 T1 / T2 形 / T4 / T5 / T6 / T7 / T8 / T9：
-//! 真实二进制的 T1–T13 见 `tests/real_binary.rs`（`#[ignore]`，须
-//! `YEBAN_OTCP_TEST_BIN` 指向 API 分支构建）。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,10 +20,6 @@ fn mock_script() -> PathBuf {
 }
 
 /// 返回可被 `Command::new` 直接启动的 mock 程序。
-///
-/// Unix 直接用 shebang 执行 `.py`；Windows 不认 `.py`（`os error 193`），
-/// 因此在临时目录生成一个 `.cmd` 包装，用 `python` 解释器启动脚本。
-/// `YEBAN_OTCP_PYTHON` 可覆盖解释器（默认 `python`）。
 #[cfg(windows)]
 fn mock_program(dir: &Path) -> PathBuf {
     let script = mock_script();
@@ -150,14 +139,11 @@ fn happy_path_corrects_clip_end_to_end() {
     assert!(Path::new(&export_path).exists());
     assert_eq!(receipt.server["build"], "mock-build-001");
     assert_eq!(receipt.server["self_test"]["unvoiced_gap"], "pass");
-    // ⭐ 收据必须带子进程 pid（发现文件来源），📌 偏差 7 的孤儿手工回收靠它；
-    // ⛔ 不能是 null / 0 / 缺字段。
     let receipt_pid = receipt.server["pid"]
         .as_u64()
         .expect("server.pid 必须是 u64（发现文件 pid）");
     assert_ne!(receipt_pid, 0, "server.pid 不能是 0");
     assert_eq!(receipt.editing_scheme, "openDyne");
-    // 收据落盘且可重读；服务端已退出（app.quit 在轨迹里）。
     let reread = driver.read_receipt("happy-1").expect("收据可重读");
     assert_eq!(reread.status, "succeeded");
     assert_eq!(
@@ -180,14 +166,12 @@ fn render_failure_fails_loud_and_writes_nothing() {
         .correct_clip(request("render-fail-1", &source, false))
         .expect_err("渲染失败应大声失败");
     assert_eq!(error.reason, "otcpRenderFailed");
-    // §6.2 结构化上报：失败块 + 音符间隙 + 构建 + 自测记录。
     assert_eq!(error.data["block"]["startSample"], 128000);
     assert_eq!(error.data["block"]["expectedSamples"], 27136);
     assert_eq!(error.data["block"]["actualSamples"], 0);
     assert_eq!(error.data["note_gap"]["prev_note_end_sec"], 2.0);
     assert_eq!(error.data["otcp_build"], "mock-build-001");
     assert_eq!(error.data["self_test"]["unvoiced_gap"], "fail");
-    // 什么都没写：导出文件不存在，收据为 failed。
     let receipt = driver.read_receipt("render-fail-1").expect("收据在");
     assert_eq!(receipt.status, "failed");
     assert_eq!(
@@ -196,7 +180,6 @@ fn render_failure_fails_loud_and_writes_nothing() {
     );
     assert!(receipt.export_path.is_none());
     assert!(!config.job_dir("render-fail-1").join("export.wav").exists());
-    // 模态框已解散、服务端已退出。
     let methods = trace_methods(&config, "render-fail-1");
     assert!(methods.contains(&"ui.dismiss".to_owned()));
     assert!(methods.contains(&"app.quit".to_owned()));
@@ -235,9 +218,6 @@ fn dialog_that_commits_stops_without_confirm() {
         .correct_clip(request("dialog-1", &source, false))
         .expect_err("提交型对话框应停住");
     assert_eq!(error.reason, "otcpDialogCommits");
-    // 驱动⛔ 没有自行确认：提交型对话框出现（首个 content.autoTune）
-    // 之后，ui.dismiss 一次也没发。启动期解散首跑 onboarding 遮罩
-    //（closeCommits: false 的 confirm 框）是合法的，在它之前。
     let methods = trace_methods(&config, "dialog-1");
     let first_autotune = methods
         .iter()
@@ -309,7 +289,6 @@ fn dry_run_returns_prediction_without_export() {
     assert!(receipt.export_path.is_none());
     assert!(receipt.measurement.is_none());
     let methods = trace_methods(&config, "dryrun-1");
-    // 自测仍会导出一次夹具（自测门需要导出结果）；任务本身不导出。
     assert_eq!(
         methods
             .iter()
@@ -335,7 +314,6 @@ fn measure_gate_catches_off_pitch_export() {
     assert!(median > 50.0, "median={median}");
     let receipt = driver.read_receipt("offpitch-1").expect("收据在");
     assert_eq!(receipt.status, "failed");
-    // 导出文件留在任务目录作证据，但收据 failed ⇒ MCP 层不交付。
     assert!(config.job_dir("offpitch-1").join("export.wav").exists());
 }
 
@@ -351,7 +329,6 @@ fn receipt_contains_no_secrets() {
     let text = fs::read_to_string(config.receipt_path("secrets-1")).expect("读收据");
     assert!(!text.contains("mock-token-xyz"), "收据含 token");
     assert!(!text.contains("mock-proof-xyz"), "收据含 serverProof");
-    // 自测记录同样不含秘密。
     let self_test = fs::read_to_string(config.self_test_path()).expect("读自测记录");
     assert!(!self_test.contains("mock-token-xyz"));
     assert!(!self_test.contains("mock-proof-xyz"));

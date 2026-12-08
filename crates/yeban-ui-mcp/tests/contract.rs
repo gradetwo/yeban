@@ -1,14 +1,4 @@
 //! 跨 crate 的**承重**判据（集成测试）：契约、样本对账、manifest 安全开关、指纹对账。
-//!
-//! 与模块内的单元判据分工：
-//!
-//! | 侧 | 跑在哪 | 覆盖什么 |
-//! | :--- | :--- | :--- |
-//! | 模块内 `#[cfg(test)]` | 本机（`rustc --test`）+ CI | 管线 / 投影 / 遮罩 / 参数 / 安全矩阵 |
-//! | 本文件 | **只有 CI**（它一引用 `yeban_ui_test_port::render` 就拖进 Slint） | manifest 开关、与 Tier-1 渲染器的指纹对账、跨语言样本对账 |
-//!
-//! 这样切分的理由：本机纪律禁止编译 Slint，而"零 Slint 的那一半"必须能在本机真跑；
-//! 需要 Slint 的那几条就**只**放在这里，不做成"本机跑不动的单元判据"。
 
 use std::path::PathBuf;
 
@@ -23,11 +13,6 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 /// 判据: 本 crate 的 `Cargo.toml` **不得**把 `ui-mcp-http` / `mcp-http` 放进 `default`
-/// [AGENTS.md §2 红线 6 / MUST-GATE-009]。
-///
-/// 这不是重复 `policy_check.py` 的 G05：G05 只看**声明**，而这条同时钉住
-/// "dev-dependency 打开 `mcp-http`"这件事**没有**顺手污染默认特性集
-/// （那是本 crate 为了让 http 模块在 CI 里被编译而做的取舍，见 `Cargo.toml` 的注释）。
 #[test]
 fn manifest_default_features_do_not_enable_ui_mcp_http() {
     let manifest =
@@ -54,7 +39,6 @@ fn manifest_default_features_do_not_enable_ui_mcp_http() {
         "危险 feature 不得进 default: {default_line}"
     );
 
-    // 两道开关的名字必须是常量里写的那两个（防止改名后文档与代码漂移）。
     assert!(manifest.contains("ui-mcp-http = [\"yeban-mcp/mcp-http\"]"));
     assert_eq!(
         yeban_ui_mcp::HTTP_FEATURE_NAME,
@@ -65,10 +49,6 @@ fn manifest_default_features_do_not_enable_ui_mcp_http() {
 }
 
 /// 判据: 本 crate 的 FNV-1a 指纹与 **Tier-1 渲染器** 的逐位相同。
-///
-/// 本 crate 为了保持零 Slint 而自带一份 [`yeban_ui_mcp::surface::fnv1a64`]
-/// （`render.rs` 依赖 Slint，引用它会让整块逻辑无法在本机跑）。这条判据是
-/// "两份实现不许漂移"的对账 —— 它**必须**在能编译 Slint 的地方跑。
 #[test]
 fn fingerprint_matches_the_tier1_renderer() {
     for bytes in [
@@ -84,7 +64,6 @@ fn fingerprint_matches_the_tier1_renderer() {
             bytes.len()
         );
     }
-    // PNG 魔数的指纹是稳定的短标识（不是安全摘要，只是文件指纹）。
     assert_eq!(
         yeban_ui_mcp::surface::fnv1a64(&yeban_ui_test_port::png::PNG_SIGNATURE),
         yeban_ui_test_port::render::fnv1a64(&yeban_ui_test_port::png::PNG_SIGNATURE)
@@ -92,10 +71,6 @@ fn fingerprint_matches_the_tier1_renderer() {
 }
 
 /// 判据（**承重**）: 本线样本 + 领域 MCP 的真实例放进同一目录时，
-/// `validate_schemas.py --samples-dir` 必须通过；混进违法实例必须变红。
-///
-/// 缺 `jsonschema` / `python3` 时**响亮 SKIP**（`eprintln!` 一行大写的 SKIP），
-/// 绝不静默通过 —— 与 `yeban-mcp` 的 `contract_rejects_a_deliberately_invalid_sample` 同口径。
 #[test]
 fn samples_reconcile_with_the_domain_contract() {
     let dir = temp_dir("reconcile");
@@ -120,7 +95,6 @@ fn samples_reconcile_with_the_domain_contract() {
         }
     }
 
-    // 负向对照：故意违法的实例必须让对账变红（证明判据承重）。
     if !matches!(verdict, yeban_ui_mcp::samples::Reconcile::Skipped { .. }) {
         let bogus = dir.join("mcp-tools.ui-bogus.json");
         std::fs::write(&bogus, "{\"anything\":[1,2,3]}\n").expect("写违法样本");
@@ -137,8 +111,6 @@ fn samples_reconcile_with_the_domain_contract() {
 }
 
 /// 判据: 只导出本线样本会让 `mcp-tools` 前缀只剩 `.meta.` —— 脚本必须**响亮地**红。
-///
-/// 这条把"必须与 `export_mcp_samples` 一起对账"变成可执行的依赖，而不是口头约定。
 #[test]
 fn ui_samples_alone_are_meta_only_and_the_prefix_guard_says_so() {
     let dir = temp_dir("meta-only");
@@ -163,17 +135,11 @@ fn ui_samples_alone_are_meta_only_and_the_prefix_guard_says_so() {
 }
 
 /// 判据: 端到端的 stdio 一帧 —— 真实二进制形状的入口（`handle_line`）在
-/// 未鉴权时给 401、在生产模式下硬拒注入。
-///
-/// 这条与 `src/transport/stdio.rs` 的单元判据互补：它走的是**公开 API**，
-/// 因此"集成者按文档接线"时不会遇到只在 crate 内部成立的行为。
 #[test]
 fn public_entry_point_behaves_like_the_documented_contract() {
     use yeban_mcp::security::{BearerToken, Channel, RunMode, ScopeSet};
     use yeban_ui_mcp::{CAPTURE_FAILED, ELEMENT_NOT_FOUND, GEOMETRY_UNAVAILABLE, UiService};
 
-    // 一个"什么都没有"的执行面：`ui/tree` 返回空树 —— 用来证明服务**不需要**
-    // 任何真实窗口就能完成鉴权/授权判定。
     let surface = EmptySurface {
         tree: yeban_ui_test_port::tree::ControlTree::new(),
     };
@@ -185,11 +151,9 @@ fn public_entry_point_behaves_like_the_documented_contract() {
         Box::new(surface),
     );
 
-    // 未鉴权 ⇒ 401 且不解析。
     let outcome = ui.handle_line(Channel::Http, None, "{不是 JSON");
     assert_eq!(outcome.http_status, 401);
 
-    // 生产模式 + 合法 token + 注入 ⇒ 403（硬禁在 token 之后仍然生效）。
     let header = format!("Bearer {}", token.expose());
     let outcome = ui.handle_line(
         Channel::Http,
@@ -207,7 +171,6 @@ fn public_entry_point_behaves_like_the_documented_contract() {
         yeban_mcp::jsonrpc::FORBIDDEN
     );
 
-    // 只读方法 ⇒ 200，空树也是合法结果。
     let outcome = ui.handle_line(
         Channel::Http,
         Some(&header),
@@ -218,7 +181,6 @@ fn public_entry_point_behaves_like_the_documented_contract() {
     assert_eq!(result["tree"]["count"], 0);
     assert_eq!(result["tree"]["source"], "runtime");
 
-    // 新错误码对外可见且稳定（契约面）。
     assert_eq!(ELEMENT_NOT_FOUND, -32006);
     assert_eq!(CAPTURE_FAILED, -32008);
     assert_eq!(GEOMETRY_UNAVAILABLE, -32009);

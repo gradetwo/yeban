@@ -1,77 +1,4 @@
 //! 撤销会话 —— **UI 与 MCP 共用的唯一实现** [ADR-0001 **D45**, `ARCH-OPS-001/002`, `MODEL-ISO-001`]。
-//!
-//! ## 为什么是一个文件被两侧同时编译
-//!
-//! D45 的原文是"撤销入口 **UI+MCP 两侧同接，共用同一实现**"，并且明确
-//! "**不允许** UI 与 MCP 各写一份撤销逻辑（那会立刻产生第二份语义）"。
-//! 本仓库里"同一份实现被两个 crate 用"的既有手法是 `#[path]` 引入**同一份源码**
-//! （先例：`crates/yeban-render/verify/pure_modules.rs`、`crates/yeban-mcp/verify/section_pure.rs`、
-//! `crates/yeban-app/tests/real_ui_tier1.rs`）。本文件沿用同一手法：
-//!
-//! | 侧 | 引入方式 | 落点 |
-//! | :--- | :--- | :--- |
-//! | MCP | `crates/yeban-mcp/src/lib.rs` 的 `pub mod undo_session;` | `domain::plan/apply` 的 `yeban_undo` / `yeban_redo` |
-//! | UI | `crates/yeban-app/src/undo.rs` 的 `#[path = "../../yeban-mcp/src/undo_session.rs"]` | `main.rs` 的 Cmd+Z / 时光机按钮 |
-//!
-//! 于是"只有一份撤销实现"是**文件级事实**，不是纪律：两处 `grep` 到的是同一个文件、
-//! 同一个函数、同一串字节。判据 [`tests::no_second_undo_implementation_exists_in_the_workspace`]
-//! 把这件事机械钉住（它扫描生产源码，任何自写的反向应用循环都变红）。
-//!
-//! ## 依赖面刻意只有 `std` + `yeban_model`
-//!
-//! 两侧都**直接**依赖 `yeban-model`（MCP 的 `Cargo.toml` 与 app 的 `Cargo.toml` 都写了它），
-//! 因此本文件不需要任何新依赖边、不动根 `Cargo.toml` / `Cargo.lock`（零新增依赖）。
-//! 这也是它**不**碰 `serde_json` 的原因：`yeban-app` 没有 `serde_json` 依赖，
-//! 所以"工程字节"的取法只能是模型自己的确定性容器写出
-//! （[`canonical_project_bytes`]，固定 DOS 时间戳 ⇒ 逐字节稳定）。
-//!
-//! ## 撤销的**唯一**执行者仍然是模型
-//!
-//! 本文件**不构造**任何逆操作，也**不写**任何反向应用循环：
-//!
-//! - 撤销：[`CommitGraph::undo_with`]（模型内 `op.apply_inverse(doc)`）；
-//! - 重做：把 op 按**正向** [Op::apply] 再打一次（模型自己的正向应用，不是第二份撤销）。
-//!
-//! 本文件只负责**会话语义**——三件事，且三件事都在模型之外无法表达：
-//!
-//! 1. **游标**（[`UndoCursor`]）：`Cmd+Z` 一次撤一步、连按继续往前。游标由调用方保存
-//!    （模型 `undo_with` 的签名就是这么定的）；
-//! 2. **活跃分支**：撤销之后继续编辑时，按模型既有的 [`CommitGraph::fork_anonymous`]
-//!    在**撤销位置**派生匿名分支 —— 原分支头作为只读孤岛保全，被撤销的那几条 op
-//!    因此**不可能**被再撤一次（模型文档：`ARCH-OPS-002` 的"撤销后继续编辑"）；
-//! 3. **拒绝**：没有历史可撤 / 没有步骤可重做 / 撤销位置不在提交边界上 ⇒ 明确拒绝，
-//!    并且**一个字节都不改**。
-//!
-//! ## 会话运行态绝不落盘 [MODEL-ISO-001]
-//!
-//! [`UndoCursor`] 刻意**不实现** `Serialize`/`Deserialize`（模型的设计），
-//! [`UndoState`] 因此也不可能被写进 `YebanProjectV1` 或 `project.json`。
-//! 可机械验证的推论有两条（判据钉住）：
-//!
-//! - 撤销前后 `history.dag` 的**字节完全相同**（撤销不动图谱，只动文档与游标）；
-//! - 撤销后的 `project.json` 里既没有"游标"，也没有任何新键 ——
-//!   它的键集合与"历史上的那一版工程"逐键相同。
-//!
-//! ## 一次提交 = 一条 op = **一步**撤销
-//!
-//! [`commit`] 把一批 op 包成一个 [`Op::Batch`]，整个批**原子**地施加（模型 `Op::Batch::commit`
-//! 在克隆体上试跑），并且只产生一条 [`StampedOp`] ⇒ `yeban_propose_section` 产出的那批
-//! （章节 + 摆放 + 声部连接）算**一步**，不是 N 步。
-//!
-//! ## 多父合并提交：[`commit_merge`]
-//!
-//! [`commit_merge`] 与 [`commit`] 是**同一个实现体**（私有 [`commit_with`]），只差一个
-//! "额外父集合"参数。它把 `yeban-model` 的 [`CommitGraph::append_merge`] 用于
-//! "提案分支 → 主分支"的合并，因此**合并这件事写进图谱**，而不是只写在调用方的记录里。
-//! 主干的形状不变：`append_merge` 的第一父恒为当前分支头，
-//! [`CommitGraph::ancestry`] 与跨提交撤销仍然只走主干。
-//!
-//! ## 判据怎么用本文件
-//!
-//! 本文件的 `#[cfg(test)]` 会**在两个 crate 里各跑一遍**（这正是"同一份实现"的证据）。
-//! 两侧入口各自的端到端判据住在：
-//! `crates/yeban-mcp/tests/undo_wiring.rs`（工具面）与 `crates/yeban-app/src/undo.rs` 的判据
-//! + `crates/yeban-app/tests/undo_wiring_ui.rs`（界面面）。
 
 use std::cell::{OnceCell, Ref, RefCell};
 use std::fmt;
@@ -89,25 +16,12 @@ use yeban_model::{
 pub const MAIN_BRANCH: &str = "main";
 
 /// **无分支**的响亮显示值（T-FIX-2005299）。
-///
-/// 图谱里没有活跃分支时（全新会话、尚未 `genesis`），顶栏与工具响应必须显示它，
-/// ⛔ 不许拿 [`MAIN_BRANCH`] 冒充 —— 那会让用户以为自己在 `main` 上提交。
-/// 机器侧用 [`UndoDisplay::branch_present`] 区分（`false` ⇒ `branch` 只是被请求的
-/// 名字，不是真实存在的分支）。
 pub const NO_BRANCH_LABEL: &str = "无分支";
 
 /// 撤销类操作最多一次撤多少步（防止 `steps: u32::MAX` 把会话拖死）。
 pub const MAX_STEPS: usize = 10_000;
 
-// ---------------------------------------------------------------------------
-// 拒绝
-// ---------------------------------------------------------------------------
-
 /// 一次撤销 / 重做 / 提交**被拒绝**的原因。
-///
-/// 刻意**不**在这里写 "错误码"：错误码是 MCP 契约（`schemas/mcp-tools.schema.json`
-/// 的 `ToolResponse.error.code`，ADR-0001 **D25** 的联集 20 值）的词汇，映射住在
-/// [`crate::domain`]（契约侧）。界面侧只需要一句人话（[`fmt::Display`]）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UndoRefusal {
     /// 活跃分支在提交图谱里不存在（图谱未初始化 / 被外部改坏）。
@@ -123,7 +37,6 @@ pub enum UndoRefusal {
     /// 没有可重做的步骤（游标已经在头上）。
     NoRedo,
     /// 撤销位置**不在**提交边界上 —— 本实现保证每次提交恰好一条 op，因此这是
-    /// 内部不变量被破坏（图谱不是本会话写出来的），按拒绝处理而不是造一个错的提交。
     NotAtCommitBoundary {
         /// 已撤销的步数（= 撤销位置）。
         undone: usize,
@@ -134,10 +47,6 @@ pub enum UndoRefusal {
         detail: String,
     },
     /// T-FIX-2002224：多步撤销 / 重做在第 `failed_at` 步失败 ⇒ **整批回滚**。
-    ///
-    /// 旧实现逐步施加、中途失败即返回，前面的步骤已经生效，工程停在"半撤销"状态。
-    /// 现在一批只有在全部步骤都能成功时才提交；失败时工程与游标恢复到批前，
-    /// 并如实报告"已回滚 `applied` 步、败在第 `failed_at` 步"。工程与游标都不动。
     RolledBack {
         /// `撤销` / `重做`（用于人话）。
         action: &'static str,
@@ -149,9 +58,6 @@ pub enum UndoRefusal {
         detail: String,
     },
     /// T-FIX-865：重做栈与当前工程**不一致**（典型：保存已撤销的工程后重开，
-    /// 游标推导把某个 setter 误判成"已应用" ⇒ 下一步重做打在错误的文档位置上）。
-    /// ⛔ 不把这种会话级不一致伪装成模型 `CONFLICT`：调用方需要知道"重做不可用"
-    /// 以及下一步该做什么。工程与游标都不动。
     StateMismatch {
         /// 不一致的 op 变体名。
         op: String,
@@ -164,7 +70,6 @@ pub enum UndoRefusal {
         detail: String,
     },
     /// 一次提交的子 op 数超过 [`MAX_COMMIT_OPS`]（T-FIX-2003171）：响亮拒绝，
-    /// ⛔ 不复制整批 op、不复制整份工程，也不静默截断。
     BatchTooLarge {
         /// 调用方给的子 op 数。
         ops: usize,
@@ -211,15 +116,7 @@ impl fmt::Display for UndoRefusal {
 
 impl std::error::Error for UndoRefusal {}
 
-// ---------------------------------------------------------------------------
-// 会话态
-// ---------------------------------------------------------------------------
-
 /// 撤销会话的**运行态**：一条游标 + 一个活跃分支名 [MODEL-ISO-001]。
-///
-/// 两者都**不进** `.yeban`：游标是模型刻意不实现 `Serialize` 的 [`UndoCursor`]，
-/// 分支名在图谱里（`history.dag` 的 `branches`）本来就有一份权威记录 ——
-/// 本结构记的只是"**当前活跃**的是哪一条"。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UndoState {
     cursor: UndoCursor,
@@ -263,10 +160,6 @@ impl UndoState {
     }
 
     /// 活跃分支头。**模型读数**：查的是提交图谱的分支表。
-    ///
-    /// # Errors
-    ///
-    /// 分支不存在 → [`UndoRefusal::NoBranch`]。
     pub fn head(&self, graph: &CommitGraph) -> Result<EntityId, UndoRefusal> {
         graph
             .branch_head(&self.branch)
@@ -277,24 +170,6 @@ impl UndoState {
     }
 
     /// 从（**文档**, **图谱**）**推导**游标：头上已经有几步是"没被应用"的。
-    ///
-    /// ## 为什么需要它（而不是把游标写进工程）
-    ///
-    /// 游标是会话运行态，**不许**落盘 [MODEL-ISO-001]。但"撤销 → 保存 → 退出 →
-    /// 重开"是真实用法：文档停在被撤销后的状态，而 `history.dag` 里那条提交还在。
-    /// 不处理的话，重开之后按 `Cmd+Z` 会去撤销一条**本来就没应用**的 op ——
-    /// 模型会如实拒绝（`OpStateMismatch`），用户看到的是"撤销坏了"。
-    ///
-    /// 处置不是把游标序列化，而是**推导**：从头上逐条试
-    /// [`Op::invert`]（只读：构造逆操作 + 校验它在当前文档上前置条件成立），
-    /// 第一个"已应用"的 op 之前就是被撤销的部分。这也顺带证明了一件事：
-    /// 游标**可恢复**并不需要被持久化 —— 它是 (`文档`, `图谱`) 的纯函数。
-    ///
-    /// 返回推导出的已撤销步数。
-    ///
-    /// # Errors
-    ///
-    /// 分支不存在或图谱损坏 → 对应的 [`UndoRefusal`]。
     pub fn align_with(
         &mut self,
         graph: &CommitGraph,
@@ -312,10 +187,6 @@ impl UndoState {
             guard -= 1;
             let commit = graph.commit(&id).map_err(model_refusal)?;
             for stamped in commit.ops.iter().rev() {
-                // ⭐ `T-FIX-2013503`：相对位移（`MoveNote`）的 `invert().is_ok()`
-                // 撤销前后都合法，不能当"已应用"证据。与 `redo` 同一条口径：
-                // 不可判定 ⇒ 不参与启发式判定（这里按"未应用"计一步，
-                // 让撤销→保存→重开后的游标仍能继续 redo）。
                 if !op_applied_state_is_indeterminate(&stamped.op)
                     && op_is_applied(&stamped.op, project)
                 {
@@ -330,21 +201,11 @@ impl UndoState {
     }
 
     /// 活跃分支上**全部**可回退的 op 数（模型读数：沿 `first_parent` 走到根）。
-    ///
-    /// 这是"撤销栈深度"的分母；分子是 [`Self::undone`]。
-    ///
-    /// # Errors
-    ///
-    /// 分支不存在或图谱损坏 → 对应的 [`UndoRefusal`]。
     pub fn reachable_ops(&self, graph: &CommitGraph) -> Result<usize, UndoRefusal> {
         Ok(scan_first_parent(graph, self.head(graph)?, &self.branch)?.ops)
     }
 
     /// 还能撤销多少步（**模型读数**减去已撤销步数）。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Self::reachable_ops`]。
     pub fn undoable(&self, graph: &CommitGraph) -> Result<usize, UndoRefusal> {
         Ok(self.reachable_ops(graph)?.saturating_sub(self.cursor.skip))
     }
@@ -380,7 +241,6 @@ impl UndoState {
         let undoable = chain.ops.saturating_sub(self.cursor.skip);
         UndoDisplay {
             branch: self.branch.clone(),
-            // `head` 为 `None` ⇔ `branch_head` 报错 ⇔ 图谱里没有这条分支。
             branch_present: head.is_some(),
             head,
             commit_count: stats.commits,
@@ -510,9 +370,6 @@ pub struct UndoDisplay {
     /// 活跃分支名（会话请求的活跃分支；图谱里有没有它见 [`Self::branch_present`]）。
     pub branch: String,
     /// 活跃分支是否**真的在图谱里**。
-    ///
-    /// `false` = 图谱为空或该分支不存在 ⇒ `branch` 只是被请求的名字，⛔ 不是真实分支；
-    /// 顶栏与工具响应此时必须用 [`Self::branch_label`]（响亮的"无分支"），不许直接显示 `branch`。
     pub branch_present: bool,
     /// 活跃分支头（图谱未初始化时为 `None`）。
     pub head: Option<EntityId>,
@@ -533,7 +390,6 @@ pub struct UndoDisplay {
     /// 历史里全部提交的 op 总数（模型读数；诊断用）。
     pub history_ops: usize,
     /// 历史的内存浅层估计（字节；只计图谱自身结构与字符串，不含引用到的
-    /// 实体数据，诊断用 —— 见 [`yeban_model::HistoryStats`]）。
     pub history_estimated_bytes: usize,
     /// 历史上限（提交数；`0` = 不设上限；诊断用）。
     pub history_max_commits: usize,
@@ -543,8 +399,6 @@ pub struct UndoDisplay {
 
 impl UndoDisplay {
     /// 顶栏 / 工具响应里要显示的分支名（T-FIX-2005299）。
-    ///
-    /// 分支真实存在 ⇒ 真名；不存在 ⇒ 响亮的 [`NO_BRANCH_LABEL`]，⛔ 不返回占位 `main`。
     #[must_use]
     pub fn branch_label(&self) -> &str {
         if self.branch_present {
@@ -595,13 +449,6 @@ fn model_refusal(error: yeban_model::ModelError) -> UndoRefusal {
 }
 
 /// 这条 op **是否已经作用在** `doc` 上（只读判定）。
-///
-/// 判据就是模型自己的口径：逆操作的**前置条件**成立 ⇔ 本操作已经生效
-/// （见 [`Op::invert`] 的文档："`doc` 用于校验'本操作确实已经作用在这份文档上'"）。
-///
-/// ⚠ `Op::Batch` 必须**递归到子 op**：模型对批次刻意跳过了逆操作的前置条件检查
-/// （批次整体施加是原子的，因此单看批次永远"可逆"）。不递归的话，
-/// 撤销位置推导会把"整批被撤掉"误判成"整批已应用"。
 fn op_is_applied(op: &Op, doc: &YebanProjectV1) -> bool {
     match op {
         Op::Batch { ops, .. } => ops.iter().all(|inner| op_is_applied(inner, doc)),
@@ -610,30 +457,15 @@ fn op_is_applied(op: &Op, doc: &YebanProjectV1) -> bool {
 }
 
 /// ⭐ T-FIX-969：`invert(doc).is_ok()` 对**相对位移**op 不能判"是否已经应用"——
-/// `Op::MoveNote` 的逆只用当前音符位置检查"再移回去是否合法"，撤销前后都为真，
-/// 于是 `op_is_applied` 恒 true，正常重做被 `StateMismatch` 误拒（Ctrl+Z 能回退、
-/// Ctrl+Shift+Z / 菜单 Redo 却什么都不做）。这类 op 的"已应用"不可由文档单值判定，
-/// 重做时直接走 `Op::apply`（它自带前置条件，失败仍会升级为类型化拒绝），
-/// ⛔ 不让启发式尺子冒充判决。
 fn op_applied_state_is_indeterminate(op: &Op) -> bool {
     match op {
-        // 一次提交 = 一条 `Op::Batch`；只要批内有不可判定的相对 op，整批就不参与
-        // "已应用"启发式判定（否则批外层仍会被 `invert().is_ok()` 误判为已应用）。
         Op::Batch { ops, .. } => ops.iter().any(op_applied_state_is_indeterminate),
         Op::MoveNote { .. } => true,
         _ => false,
     }
 }
 
-// ---------------------------------------------------------------------------
-// 会话动作：提交 / 撤销 / 重做
-// ---------------------------------------------------------------------------
-
 /// 用一条根提交**开启**一个会话（图谱必须为空）。
-///
-/// # Errors
-///
-/// 图谱非空、或模型拒绝这次根提交。
 pub fn genesis(
     graph: &mut CommitGraph,
     state: &mut UndoState,
@@ -654,20 +486,6 @@ pub fn genesis(
 }
 
 /// 提交一批 op：**一次提交 = 一条 `StampedOp`（`Op::Batch`）= 一步撤销**。
-///
-/// 顺序是刻意的，目的是让"工程里有 op、日志里没有"这种最危险的状态**不可能**出现：
-///
-/// 1. 先在**克隆体**上施加整批（`Op::Batch` 自己也是原子试跑）⇒ 失败时原工程一位不变，
-///    而且本函数**不需要**回滚 ⇒ 全仓库的反向应用只剩 `yeban_model` 那一处；
-/// 2. 再写提交（可能按 [`CommitGraph::fork_anonymous`] 派生匿名分支）；
-/// 3. 写提交成功之后，才把克隆体换成权威工程。
-///
-/// 若当前有已撤销的步骤，则在**撤销位置**派生匿名分支
-/// （原分支头保留为只读孤岛）⇒ 被撤销的 op 不可能被再撤一次。
-///
-/// # Errors
-///
-/// 分支不存在、撤销位置不在提交边界上、op 前置条件不成立、图谱写入失败。
 pub fn commit(
     graph: &mut CommitGraph,
     project: &mut YebanProjectV1,
@@ -678,27 +496,6 @@ pub fn commit(
 }
 
 /// 同 [`commit`]，但把这次提交写成**多父合并提交**（`merge_parents` 是额外的父提交）。
-///
-/// [`CommitGraph::append_merge`] 的语义照搬过来，一字不改：父集合 =
-/// `[当前分支头] ++ merge_parents`，**第一父恒为当前分支头**。因此：
-///
-/// - `CommitGraph::ancestry` 与跨提交撤销走的仍是同一条主干（被合并那一侧的提交
-///   **不**出现在主干的祖先链上）⇒ "一次 `Cmd+Z` 回退整套被合并的 op"不变；
-/// - 合并关系由**图谱本身**承担，而不是只写在调用方（MCP 的 `Proposal` 记录）里。
-///
-/// ## `merge_parents` 什么时候**不**生效
-///
-/// 当前有已撤销的步骤时（`state.cursor.skip > 0`），提交必须落在**撤销位置**上并派生
-/// 匿名分支（见 [`commit`] 的第 2 步）—— 那是 [`CommitGraph::fork_anonymous`]，它没有
-/// "额外父"这个参数。此时 `merge_parents` 被**忽略**，写出的提交是**单父**的。
-///
-/// 这一点是刻意**不**静默的：调用方必须从图谱里**读回**这条提交的真实父集合再上报，
-/// 而不是把自己请求的父集合当成事实（`crate::domain` 的 `yeban_merge_proposal` 就是这么做的）。
-///
-/// # Errors
-///
-/// 与 [`commit`] 相同，外加 [`CommitGraph::append_merge`] 的拒绝（父集合内有重复、
-/// 某个父不是已知提交）。
 pub fn commit_merge(
     graph: &mut CommitGraph,
     project: &mut YebanProjectV1,
@@ -710,25 +507,9 @@ pub fn commit_merge(
 }
 
 /// 一次提交允许携带的**子 op 数上限**（T-FIX-2003171）。
-///
-/// 与 [`MAX_STEPS`] 是两件事：`MAX_STEPS` 限制一次撤销/重做**撤多少步**，这里限制
-/// 一批里有多少条子 op。`Op::Batch::ops` 本身没有长度字段，而 MIDI 导入、大选区删除/
-/// 复制、量化/人性化都能一次产出与音符数成正比的 op 数（`crates/yeban-midi/src/import.rs`
-/// 就是按音符数 `with_capacity`）—— 没有这道闸门时，一次提交的内存代价能随工程规模翻倍。
-///
-/// 取值 250_000：16 轨、每轨约 1 万音符的 MIDI 导入（≈ 10 万条 op）仍可**一次性**提交，
-/// 同时把单批内存钉在 `ops × 单条载荷` 的量级（实测见交付回执与
-/// `examples/batch_scale.rs`）。
 pub const MAX_COMMIT_OPS: usize = 250_000;
 
 /// 单批容量守卫：超限**响亮拒绝**，绝不静默截断。
-///
-/// 静默截断会改变用户语义（一次手势必须正好一步撤销），因此超限时只给出可行动的
-/// 拒绝：调用方拿到 `ops` 与 `max`，可以按语义安全的方式自行分批，每批仍是一步撤销。
-///
-/// # Errors
-///
-/// 超过 [`MAX_COMMIT_OPS`] 时返回 [`UndoRefusal::BatchTooLarge`]。
 pub fn check_batch_size(ops: usize) -> Result<(), UndoRefusal> {
     if ops > MAX_COMMIT_OPS {
         return Err(UndoRefusal::BatchTooLarge {
@@ -747,19 +528,12 @@ fn commit_with(
     request: CommitRequest,
     merge_parents: &[EntityId],
 ) -> Result<EntityId, UndoRefusal> {
-    // 0) 容量护栏必须在**任何** clone 之前：超大批次不该先复制整批 op，更不该复制整份工程。
     check_batch_size(request.ops.len())?;
     let batch = Op::Batch {
         ops: request.ops,
         description: request.message.clone(),
     };
-    // 1) 原子性不再靠整份工程深拷贝（T-FIX-2003171）：先取这批 op 的**结构化逆操作**，
-    //    再就地施加。逆批次只复制这批 op，拷贝量与 `ops` 数成正比、不随工程规模整份复制；
-    //    模型层的 `Op::Batch` 提交路径同样逐条记录结构化逆操作并在失败时回滚
-    //    （见 `crates/yeban-model/src/ops.rs` 的 `Batch` 分支注释）。
     let rollback = batch.invert(project).map_err(model_refusal)?;
-    // 2) 写提交（可能派生匿名分支）所需的**只读**前置判断先做完，让"施加之后"没有
-    //    会早退的 `?` —— 早退会把已施加的批次留在工程里。
     let fork_from = if state.cursor.skip > 0 {
         match fork_point(graph, state)? {
             Some(from) => Some(from),
@@ -782,12 +556,6 @@ fn commit_with(
     )
     .with_created_at(request.now_ms)
     .with_ops(stamped);
-    // `fork_anonymous` 会用 `anon-<新提交 ULID>` 命名分支并**忽略**草稿里的分支名，
-    // 因此这里把几种写法的返回值归一成"（可选的新分支名, 提交身份）"。
-    //
-    // ⚠ 分支顺序即语义：有已撤销的步骤时 `fork_from` 恒为 `Some`，此时多父合并**写不出来**
-    // （`fork_anonymous` 没有额外父参数）⇒ `merge_parents` 被忽略，写出的是单父提交。
-    // 调用方必须从图谱读回真实父集合，见 [`commit_merge`] 的文档。
     let written = match fork_from {
         Some(from) => graph
             .fork_anonymous(&from, draft)
@@ -798,11 +566,9 @@ fn commit_with(
             .map(|id| (None, id)),
         None => graph.append(draft).map(|id| (None, id)),
     };
-    // 3) 提交写成之后工程才算落定；写失败必须把工程**逐位**回到提交前。
     let (new_branch, id) = match written {
         Ok(pair) => pair,
         Err(error) => {
-            // 就地回滚：按结构化逆操作重放，不换入另一份副本。
             rollback
                 .apply(project)
                 .map_err(|rollback_error| UndoRefusal::Serialization {
@@ -821,10 +587,6 @@ fn commit_with(
 }
 
 /// 计算"这次撤销会撤哪些 op"：游标定位 + 步数夹取，真做与预览共用。
-///
-/// 与旧实现每次 `state.undoable(graph)` 从分支头重扫整条链不同，这里直接用
-/// [`CommitGraph::ops_backwards_with_cursor`]：游标命中位置缓存时只读当前提交，
-/// 连续单步撤销的总代价是 O(K) 而不是 O(K²)。
 fn plan_undo_ops(
     graph: &CommitGraph,
     state: &UndoState,
@@ -856,10 +618,6 @@ fn plan_redo(
 }
 
 /// 将要被撤销的 op 变体名（**只读**；顺序 = 处理顺序）。
-///
-/// # Errors
-///
-/// 没有可撤销的历史 ⇒ [`UndoRefusal::NoHistory`]。
 pub fn undo_op_kinds(
     graph: &CommitGraph,
     state: &UndoState,
@@ -870,10 +628,6 @@ pub fn undo_op_kinds(
 }
 
 /// 将要被重做的 op 变体名（**只读**；顺序 = 处理顺序）。
-///
-/// # Errors
-///
-/// 没有可重做的步骤 ⇒ [`UndoRefusal::NoRedo`]。
 pub fn redo_op_kinds(
     graph: &CommitGraph,
     state: &UndoState,
@@ -895,13 +649,6 @@ pub fn redo_op_kinds(
 }
 
 /// `dryRun` 预览：在**克隆体**上算出"撤销 `steps` 步之后的工程"（真状态一位不动）。
-///
-/// 它调用的就是 [`undo`] 本身（同一个函数、同一串字节），因此"预览说的"与"真做的"
-/// 不可能漂移 —— 判据 `dry_run_preview_matches_the_real_undo_byte_for_byte` 钉住这一点。
-///
-/// # Errors
-///
-/// 同 [`undo`]。
 pub fn simulate_undo(
     graph: &CommitGraph,
     project: &YebanProjectV1,
@@ -915,10 +662,6 @@ pub fn simulate_undo(
 }
 
 /// `dryRun` 预览：在**克隆体**上算出"重做 `steps` 步之后的工程"。
-///
-/// # Errors
-///
-/// 同 [`redo`]。
 pub fn simulate_redo(
     graph: &CommitGraph,
     project: &YebanProjectV1,
@@ -932,14 +675,6 @@ pub fn simulate_redo(
 }
 
 /// 撤销 `steps` 步（一次 `Cmd+Z` 传 1）。
-///
-/// - 步数超过可撤销深度 ⇒ 撤到底并如实返回**实际**步数；
-/// - 一步都撤不动 ⇒ [`UndoRefusal::NoHistory`]，**工程与游标都不动**；
-/// - 逆操作由模型 [`CommitGraph::undo_with`] 施加，本函数不自己构造逆操作。
-///
-/// # Errors
-///
-/// 见 [`UndoRefusal`]。
 pub fn undo(
     graph: &CommitGraph,
     project: &mut YebanProjectV1,
@@ -949,10 +684,6 @@ pub fn undo(
     let (head, preview) = plan_undo_ops(graph, state, steps)?;
     let op_kinds: Vec<&'static str> = preview.iter().map(|stamped| stamped.op.name()).collect();
     let planned = preview.len();
-    // T-FIX-2002224：一批撤销必须**全成或全不成**。多步时先留一份批前快照；
-    // `undo_with` 逐步施加，中途失败时前面的步骤已经生效 —— 没有快照就会停在
-    // "半撤销"。单步失败不会先改变工程（只有那一步），但仍恢复游标缓存，保证
-    // 拒绝后会话态逐字段等于批前。
     let snapshot_project = (planned > 1).then(|| project.clone());
     let snapshot_state = state.clone();
     match graph.undo_with(project, &head, &mut state.cursor, planned) {
@@ -968,8 +699,6 @@ pub fn undo(
             if let Some(snapshot) = snapshot_project {
                 *project = snapshot;
             }
-            // 单步撤销没有"半撤销"可言，保持原有的模型拒绝语义（调用方按老方式处理）；
-            // 只有整批事务才改成可定位的 `RolledBack`。
             if !rolled_back {
                 return Err(model_refusal(error));
             }
@@ -984,16 +713,6 @@ pub fn undo(
 }
 
 /// 重做 `steps` 步（一次 `Cmd+Shift+Z` 传 1）。
-///
-/// 重做 = 把**刚刚被撤销的那条 op** 按**正向** [`Op::apply`] 再打一次 ——
-/// 正向应用是模型自己的入口，本函数依然不写逆操作。
-///
-/// 与 [`undo`] 同一条批语义（T-FIX-2002224）：多步重做整批成功才留下结果，
-/// 中途失败则工程与游标回滚到批前，并响亮报告败在第几步。
-///
-/// # Errors
-///
-/// 没有可重做的步骤 ⇒ [`UndoRefusal::NoRedo`]；中途失败 ⇒ [`UndoRefusal::RolledBack`]。
 pub fn redo(
     graph: &CommitGraph,
     project: &mut YebanProjectV1,
@@ -1012,10 +731,6 @@ pub fn redo(
                 .map_err(model_refusal)?;
             match found.first() {
                 Some(stamped) => {
-                    // T-FIX-865：保存已撤销的工程再打开时，游标是从 (文档, 图谱)
-                    // 推导的；setter 的前置条件可能只查"实体在不在"，导致推导偏一步，
-                    // 于是重做会把已经生效的 op 再打一次（裸模型 CONFLICT）。
-                    // 施加前用同一把 `op_is_applied` 尺子校验：已应用 ⇒ 类型化拒绝。
                     if !op_applied_state_is_indeterminate(&stamped.op)
                         && op_is_applied(&stamped.op, project)
                     {
@@ -1026,9 +741,6 @@ pub fn redo(
                                 .to_owned(),
                         });
                     }
-                    // 即使前置条件尺子没抓到，施加失败也要如实升级为**类型化**拒绝：
-                    // 重开后的游标是从 (文档, 图谱) 推导的，setter 的弱前置条件会让它偏一步。
-                    // ⛔ 不把这种会话级不一致伪装成裸模型 CONFLICT（调用方无从下手）。
                     stamped
                         .op
                         .apply(project)
@@ -1044,9 +756,6 @@ pub fn redo(
             }
             state.cursor.skip -= 1;
         }
-        // 重做把 `skip` 减小；位置缓存里的 `skip` 仍是重做前的值，虽然当前
-        // 失效判据能挡住它，但"恰好相等"的旧位置在逻辑上仍不可用。显式丢弃，
-        // 下一次撤销从新头按 `skip` 重新定位，不依赖隐式条件。
         state.cursor.forget_position();
         Ok(())
     })();
@@ -1057,7 +766,6 @@ pub fn redo(
         if let Some(snapshot) = snapshot_project {
             *project = snapshot;
         }
-        // 单步重做沿用原有的类型化拒绝；只有整批事务才报 `RolledBack`。
         if !rolled_back {
             return Err(error);
         }
@@ -1076,14 +784,6 @@ pub fn redo(
 }
 
 /// 撤销位置对应的**提交**（`None` = 位置落在某条提交内部）。
-///
-/// 记 `k = cursor.skip`（已撤销的步数）、`newer(c)` = **比 `c` 新**的提交携带的 op 总数。
-/// 撤销 `k` 步之后，文档状态 = "所有 op 减去最新的 `k` 条" ⇒ 只有当 `newer(c) == k`
-/// 时，文档状态才恰好等于"提交 `c` 的状态"（`c` 及其祖先的 op 全在、更新的全不在）。
-/// 因此上溯时**先判后加**：命中 `newer == k` 的提交就是派生点。
-///
-/// 本实现保证每次提交恰好一条 op，因此正常路径上**必然**命中
-/// （撤销到底时会命中那条 0 op 的根提交）。
 fn fork_point(graph: &CommitGraph, state: &UndoState) -> Result<Option<EntityId>, UndoRefusal> {
     let target = state.cursor.skip;
     if target == 0 {
@@ -1112,25 +812,7 @@ fn fork_point(graph: &CommitGraph, state: &UndoState) -> Result<Option<EntityId>
     Ok(None)
 }
 
-// ---------------------------------------------------------------------------
-// 会话（拥有工程 + 图谱 + 会话态）
-// ---------------------------------------------------------------------------
-
 /// **界面侧**用的完整会话：工程 + 提交图谱 + 会话态 + 打开来源。
-///
-/// MCP 侧的 `Domain` 不持有它（工程住在 `Active` 里、图谱住在 `Domain` 上，
-/// 两者与锁/资产池的生命周期绑在一起），而是直接调用本模块的**自由函数**
-/// （[`genesis`] / [`commit`] / [`undo`] / [`redo`]）——
-/// 因此会话语义仍然只有一份，不存在"Domain 那一套"与"Session 那一套"。
-///
-/// ## 工程是共享的（`Rc<RefCell<…>>`，T-ISS-MWW4H8J6）
-///
-/// 会话**不拥有**工程文档的独一份：`project` 是与打开者共享的同一份
-/// `Rc<RefCell<YebanProjectV1>>` —— 打开时从归档里**搬**进来（`std::mem::take`），
-/// ⛔ 不再 `archive.project.clone()`（T-FIX-428 回执 §5 遗留的整工程克隆）。
-/// `Clone` 一个会话于是共享同一份工程（`Rc` 计数 +1，⛔ 不复制文档）——
-/// 会话的"拥有"只在图谱与会话态上，工程永远只有一份。调用方若需要一份
-/// 独立的工程文档，必须显式 `(*session.project()).clone()`。
 #[derive(Clone, Debug)]
 pub struct UndoSession {
     project: Rc<RefCell<YebanProjectV1>>,
@@ -1141,10 +823,6 @@ pub struct UndoSession {
 
 impl UndoSession {
     /// 打开一个工程（**新会话**：撤销不跨越打开边界）。图谱从一条根提交开始。
-    ///
-    /// # Errors
-    ///
-    /// 根提交被模型拒绝。
     pub fn open(
         label: impl Into<String>,
         author: &str,
@@ -1155,14 +833,6 @@ impl UndoSession {
     }
 
     /// 打开一个工程，但**共享调用方已经持有的那一份工程文档**（⛔ 不复制）。
-    ///
-    /// 与 [`Self::open`] 的唯一区别是工程的来源：这里不接手一份值、
-    /// 而是接手一份 `Rc` 句柄 —— 调用方（`yeban_app::undo::open_undo_session`）
-    /// 把归档里的工程**搬**进这份句柄之后，会话与打开者读到的是同一份文档。
-    ///
-    /// # Errors
-    ///
-    /// 根提交被模型拒绝。
     pub fn open_from_shared(
         label: impl Into<String>,
         author: &str,
@@ -1182,16 +852,6 @@ impl UndoSession {
     }
 
     /// 打开一个工程并**采用**容器里恢复出来的提交图谱（`history.dag`）。
-    ///
-    /// 空图谱等价于 [`Self::open`]。图谱必须带 `main` 分支，否则拒绝
-    /// （宁可承认"读不懂"，也不假装有一条可撤销的历史）。
-    ///
-    /// 游标按 [`UndoState::align_with`] 从（文档, 图谱）**推导**：
-    /// "撤销 → 保存 → 重开"之后，重做栈因此仍然是对的，而游标一个字节都没落盘。
-    ///
-    /// # Errors
-    ///
-    /// 图谱非空却没有 `main` 分支。
     pub fn open_with_graph(
         label: impl Into<String>,
         author: &str,
@@ -1209,11 +869,6 @@ impl UndoSession {
     }
 
     /// 与 [`Self::open_with_graph`] 相同，但**共享调用方已经持有的那一份工程文档**
-    /// （⛔ 不复制）—— 见 [`Self::open_from_shared`]。
-    ///
-    /// # Errors
-    ///
-    /// 图谱非空却没有 `main` 分支。
     pub fn open_with_graph_from_shared(
         label: impl Into<String>,
         author: &str,
@@ -1230,9 +885,6 @@ impl UndoSession {
             state: UndoState::new(author),
             label: label.into(),
         };
-        // T-FIX-1484：会话按**保存时的活跃分支**初始化。撤销后继续提交会派生
-        // 匿名分支，若这里无条件回到 main，工程内容与游标就对不上（undo 报
-        // NoHistory、redo 报 StateMismatch）。旧文件没有该字段 ⇒ None ⇒ 仍是 main。
         if let Some(branch) = session.graph.active_branch.clone()
             && session.graph.branches.contains_key(&branch)
         {
@@ -1245,11 +897,6 @@ impl UndoSession {
     }
 
     /// 权威工程（只读借用）。
-    ///
-    /// ⚠ 返回的是**借用**（`Ref`），不是 `&YebanProjectV1`：工程住在共享的
-    /// `Rc<RefCell<…>>` 里，调用方在借用期间不能再 `borrow_mut()` 它
-    /// （`RefCell already borrowed` 会 panic —— 借用期只做读数）。
-    /// 需要 `&YebanProjectV1` 时写 `&session.project()`。
     #[must_use]
     pub fn project(&self) -> Ref<'_, YebanProjectV1> {
         self.project.borrow()
@@ -1292,10 +939,6 @@ impl UndoSession {
     }
 
     /// 提交一批 op（见自由函数 [`commit`]）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`commit`]。
     pub fn commit(&mut self, request: CommitRequest) -> Result<EntityId, UndoRefusal> {
         check_batch_size(request.ops.len())?;
         commit(
@@ -1307,10 +950,6 @@ impl UndoSession {
     }
 
     /// 撤销（见自由函数 [`undo`]）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`undo`]。
     pub fn undo_steps(&mut self, steps: usize) -> Result<UndoOutcome, UndoRefusal> {
         undo(
             &self.graph,
@@ -1321,10 +960,6 @@ impl UndoSession {
     }
 
     /// 重做（见自由函数 [`redo`]）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`redo`]。
     pub fn redo_steps(&mut self, steps: usize) -> Result<UndoOutcome, UndoRefusal> {
         redo(
             &self.graph,
@@ -1335,27 +970,16 @@ impl UndoSession {
     }
 
     /// 工程内容的**确定性容器字节**（判据的逐字节指纹）。
-    ///
-    /// # Errors
-    ///
-    /// 容器写出失败。
     pub fn project_bytes(&self) -> Result<Vec<u8>, UndoRefusal> {
         canonical_project_bytes(&self.project.borrow())
     }
 
     /// 工程内容的 SHA-256（十六进制小写）——比整段字节更好放进日志与断言。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Self::project_bytes`]。
     pub fn fingerprint(&self) -> Result<String, UndoRefusal> {
         Ok(AssetHash::of_bytes(&self.project_bytes()?).to_string())
     }
 
     /// **判据专用**的可变工程入口：模拟"有人绕开 Ops Log 直接改了工程"，
-    /// 用来证明逆操作前置条件不成立时撤销会**拒绝**并且不动工程。
-    ///
-    /// 只在测试构建里存在（`#[cfg(test)]`），生产二进制里没有这个口子。
     #[cfg(test)]
     pub fn project_mut_for_tests(&mut self) -> std::cell::RefMut<'_, YebanProjectV1> {
         self.project.borrow_mut()
@@ -1363,14 +987,6 @@ impl UndoSession {
 }
 
 /// 工程 → **确定性**容器字节（`project.json` + 空 `history.dag` + 空资产池）。
-///
-/// 为什么用它当"逐字节"的标尺：容器写出用**固定 DOS 时间戳**（`1980-01-01`），
-/// 因此同一份工程两次写出的字节完全相同 —— 它是 `serde_json::to_vec(工程)` 的一个
-/// 确定性外壳，而且**不需要** `yeban-app` 引入 `serde_json`。
-///
-/// # Errors
-///
-/// 容器写出失败。
 pub fn canonical_project_bytes(project: &YebanProjectV1) -> Result<Vec<u8>, UndoRefusal> {
     container::write_project_container(project, &[], &std::collections::BTreeMap::new()).map_err(
         |error| UndoRefusal::Serialization {
@@ -1380,24 +996,11 @@ pub fn canonical_project_bytes(project: &YebanProjectV1) -> Result<Vec<u8>, Undo
 }
 
 /// 工程内容的 SHA-256（十六进制小写）。
-///
-/// # Errors
-///
-/// 同 [`canonical_project_bytes`]。
 pub fn project_fingerprint(project: &YebanProjectV1) -> Result<String, UndoRefusal> {
     Ok(AssetHash::of_bytes(&canonical_project_bytes(project)?).to_string())
 }
 
-// ---------------------------------------------------------------------------
-// 判据夹具：两侧共用的**确定性编辑脚本**
-// ---------------------------------------------------------------------------
-
 /// 一次"改一个音符力度"的确定性编辑脚本（两侧接线判据共用）。
-///
-/// 为什么它住在**生产文件**里而不是某个 `tests/` 里：UI 路径与 MCP 路径必须撤
-/// **同一串 op**，否则"两侧逐字节相同"就退化成"两个夹具恰好一致"。
-/// 夹具放一处（本文件），MCP 侧用它构造 `yeban_edit_notes` 的实参，
-/// 界面侧用它构造同一批 `Op` —— 于是两侧的起点、编辑、终点都同源。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WiringFixture {
     /// 承载该片段的音轨。
@@ -1430,8 +1033,6 @@ impl WiringFixture {
 }
 
 /// 从一份工程里挑出"有一个 MIDI 音符的音轨 / 片段 / 音符"，构造编辑脚本。
-///
-/// 选法完全确定（`BTreeMap` 迭代序 + 取第一个有音符的片段），因此两侧拿到同一组身份。
 #[must_use]
 pub fn wiring_fixture(project: &YebanProjectV1) -> Option<WiringFixture> {
     for track in project.tracks.values() {
@@ -1457,37 +1058,13 @@ pub fn wiring_fixture(project: &YebanProjectV1) -> Option<WiringFixture> {
     None
 }
 
-// ---------------------------------------------------------------------------
-// "只有一个撤销实现"的机械守卫
-// ---------------------------------------------------------------------------
-
 /// 一份待扫描的源码（路径 + 内容）。
 pub type SourceFile = (String, String);
 
 /// 这个路径是不是**本共享实现自己**（两个 crate、两个平台下都成立）。
-///
-/// ## 为什么必须平台无关（CI 抓出来的两个真红点）
-///
-/// Windows 的 `Path::display()` 用 `\` 作分隔符，Linux/macOS 用 `/`。任何
-/// `path.ends_with("src/undo_session.rs")` 形态的判断在 Windows 上都会**漏判自己**：
-/// 守卫于是把自己的两处生产命中（只读推导用的 `invert(`、唯一执行者 `.undo_with(`）
-/// 当成"第二份撤销实现"（CI run 37268427827 的 windows 腿）。
-///
-/// ## 为什么只此一处口径
-///
-/// "这是不是共享实现"这个判断有三个调用点：扫描器自己、共享实现的判据、以及
-/// `crates/yeban-mcp/tests/undo_wiring.rs` 的源码级判据。**三处都调本函数** ——
-/// 第一版把它们各写了一遍，于是修好了一处、漏了另一处
-/// （CI run 37268901708 的 windows 腿又红在同一条判据上）。
-///
-/// 判据：分隔符归一化之后，路径尾部恰好是 `crates/yeban-mcp/src/undo_session.rs`
-/// （两个 crate 反推出来的路径都落在这一个尾部上），并且带一条**反向**回归 ——
-/// 别的 crate 下的同名文件**不得**被当成自己（否则守卫会空转）。
 #[must_use]
 pub fn is_the_shared_session(path: &str) -> bool {
     let normalized = path.replace('\\', "/");
-    // 归一化后仍可能是 `…/crates/yeban-mcp/../../crates/yeban-mcp/src/undo_session.rs`
-    // （`production_source_roots` 会拼出 `../..`），`ends_with` 对此天然成立。
     normalized.ends_with("crates/yeban-mcp/src/undo_session.rs")
         || std::path::Path::new(path).ends_with(
             std::path::Path::new("crates")
@@ -1498,17 +1075,6 @@ pub fn is_the_shared_session(path: &str) -> bool {
 }
 
 /// 取一份源码的**生产区**（`#[cfg(test)]` 属性**行**之前的全部内容）。
-///
-/// 判据必须只看生产代码：本仓库的判据都写在文件尾部的 `#[cfg(test)] mod tests` 里，
-/// 而为了对账在测试里调一次 `apply_inverse` 是正当的。
-/// ⚠ 用"整行以 `#[cfg(test)]` 开头"而不是 `find("#[cfg(test)]")`：后者会把**文档注释里
-/// 提到这个词**的地方当成测试区起点（本文件与 `domain/mod.rs` 的文档都提到过）。
-///
-/// `pub`：`domain::automation_audit` / `domain::extension_audit` 各有一份**同口径**的
-/// 拷贝（那两份要能被**裸 `rustc` 独立跑**，因此不能依赖 crate 内任何东西）；集成判据
-/// `tests/extension_tools.rs::production_region_agrees_across_the_three_copies`
-/// 断言三份实现在真实源码上逐字节相同 —— 于是"三份拷贝"不会变成三种口径。
-/// （与 [`read_rust_sources`] / [`production_source_roots`] 一样，为判据而公开。）
 pub fn production_region(text: &str) -> String {
     text.lines()
         .take_while(|line| !line.trim_start().starts_with("#[cfg(test)]"))
@@ -1517,16 +1083,6 @@ pub fn production_region(text: &str) -> String {
 }
 
 /// 扫描生产源码里是否出现**第二份撤销实现**（纯函数，返回违规清单，空 = 干净）。
-///
-/// 判据是 grep 级 + 结构级：
-///
-/// 1. 除本文件外，任何**生产**代码里出现 `apply_inverse` / `structural_inverse` /
-///    `invert(` ⇒ 有人在自写反向应用（那就是第二份撤销语义）；
-/// 2. 除本文件外，任何生产代码里出现 `.undo_with(` / `.undo(` ⇒ 绕开共享实现直接调模型
-///    （撤销的会话语义会分叉）。
-///
-/// `#[cfg(test)]` 之后的区域**不算生产代码**（本仓库的判据都写在文件尾部），
-/// 因此测试里为了对账而调用 `apply_inverse` 不会被误伤。
 #[must_use]
 pub fn scan_second_undo_implementations(sources: &[SourceFile]) -> Vec<String> {
     let mut violations = Vec::new();
@@ -1562,9 +1118,6 @@ pub fn scan_second_undo_implementations(sources: &[SourceFile]) -> Vec<String> {
 }
 
 /// 本仓库里"生产源码"的根（两个 crate 的 `src/`）。
-///
-/// 由 `CARGO_MANIFEST_DIR` 反推：本文件被 `crates/yeban-mcp` 与 `crates/yeban-app`
-/// 两侧编译，两者的清单目录都在 `crates/<name>` ⇒ `../..` 恒为仓库根。
 #[must_use]
 pub fn production_source_roots() -> Vec<PathBuf> {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1602,10 +1155,6 @@ pub fn read_rust_sources(roots: &[PathBuf]) -> Vec<SourceFile> {
     }
     files
 }
-
-// ---------------------------------------------------------------------------
-// 判据
-// ---------------------------------------------------------------------------
 
 fn record_first_parent_scan() {
     #[cfg(test)]

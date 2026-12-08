@@ -1,15 +1,4 @@
 //! 夜半原生预制（`track.preset`）的数据层：预制文件格式 v1、轨上预制状态、
-//! 工厂预制登记（§3 的 6 件）与用户预制库位置。
-//!
-//! 口径（设计稿 `~/workspace/yeban-preset-design.md`，基线 `b6ddba02`）：
-//! 预制是小 JSON 文本，`format = 1`；结构变化升 major，只改调优参数升 minor；
-//! 旧版读到 major 更新的预制**响亮拒绝**，不静默降级；单份上限 64 KiB，超了拒绝保存。
-//! 系统预制标识 `sys:<乐器 slug>:<预制名>`，用户预制标识 `user:<ulid>`。
-//! 用户预制库默认放用户主目录下预制库，抄 Logic：`~/Music/Audio Music Apps/Patches/`。
-//! 整轨快照不含 `volume_db` 与 `pan`（§7 已定夺，抄 Logic 官方定义）。
-//!
-//! 本模块是**纯数据**：不读盘、不解码采样、不进 RT 回调。预制加载成本只是解析
-//! JSON 加投影（构造期纯函数），应用时不触发采样解码。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -86,7 +75,6 @@ pub enum PresetScope {
 }
 
 /// 发送所用的混响器件：名字与引擎插入器件同源（`freeverb` / `convolution`），
-/// 只作记录、不建设备；拼错名字由 serde 的 unknown variant 错误**响亮拒绝**。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PresetSendEffect {
@@ -110,15 +98,6 @@ pub struct PresetSend {
 }
 
 /// 预制混响段：**键名就是引擎参数名**（`crates/yeban-engine/src/insert.rs` §8.1），
-/// 不再靠"短键 + 前缀"二次投影，预制与设备因此共用同一份词表。
-///
-/// 引擎认的名字：`reverb_size` / `reverb_damp` / `reverb_wet`（`reverb_wet_mix` 是
-/// 别名，预制一律写 `reverb_wet`）/ `reverb_predelay_s`。
-///
-/// ⛔ 不收旧键 `mix` / `width` / `predelay`：`mix` 投影出来是 `reverb_mix`，引擎
-/// **刻意不认**（那名字在既有判据里表示"弄不懂的效果器"）；`width` 在单声道插入点
-/// 没有作用面，引擎也不认 `reverb_width`。带这些旧键的预制解析即报 `unknown field`，
-/// 不静默丢键。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresetReverb {
@@ -153,10 +132,6 @@ impl PresetReverb {
     }
 
     /// 从轨上 `Preset: Reverb` 设备的引擎参数名反向收段（另存预制的路径）。
-    ///
-    /// # Errors
-    ///
-    /// 出现引擎不认的键（含旧键 `reverb_mix` / `reverb_width`）、缺字段、非数。
     pub fn from_engine_params(params: &serde_json::Map<String, Value>) -> Result<Self, String> {
         let mut reverb_size: Option<f32> = None;
         let mut reverb_damp: Option<f32> = None;
@@ -195,9 +170,6 @@ impl PresetReverb {
 }
 
 /// 预制卷积混响段：键名就是引擎参数名（`crates/yeban-engine/src/insert.rs` §9.3）。
-///
-/// ⛔ 不收旧键 `pre_delay_s` / `ir_gain_db`：那是"缺 `conv_` 前缀"的短名，
-/// 只留给既有工程数据的别名路径，预制文件一律写 `conv_predelay_s` / `conv_ir_gain_db`。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresetConvolution {
@@ -240,10 +212,6 @@ impl PresetConvolution {
     }
 
     /// 从轨上 `Preset: Convolution` 设备的引擎参数名反向收段（另存预制的路径）。
-    ///
-    /// # Errors
-    ///
-    /// 出现引擎不认的键、缺必填字段、非数。
     pub fn from_engine_params(params: &serde_json::Map<String, Value>) -> Result<Self, String> {
         let mut conv_predelay_s: Option<f32> = None;
         let mut conv_dry: Option<f32> = None;
@@ -286,10 +254,6 @@ impl PresetConvolution {
 }
 
 /// 预制文件 v1（JSON）。
-///
-/// `strip` 写完整 `ChannelStripParams` 形状（嵌套对象，与
-/// `crates/yeban-dsp/src/channel_strip.rs` 的字段名一致）；其余四件各写完整参数
-/// 对象；`sends` 写 `SendToAux` 边表；`aux` / `mix` 只在整轨快照里出现。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Preset {
     /// 格式版本，现行值 1。
@@ -323,11 +287,9 @@ pub struct Preset {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saturation: Option<Value>,
     /// 混响参数（完整对象；无则 `None`）。字段名与引擎 `reverb_*` 同源，
-    /// 未知键解析即报错（见 [`PresetReverb`]）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reverb: Option<PresetReverb>,
     /// 卷积混响参数（完整对象；无则 `None`）。字段名与引擎 `conv_*` 同源，
-    /// 未知键解析即报错（见 [`PresetConvolution`]）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub convolution: Option<PresetConvolution>,
     /// 延迟参数（完整对象；无则 `None`）。
@@ -340,41 +302,20 @@ pub struct Preset {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aux: Option<Value>,
     /// 混音（`mute` / `solo` / 路由增益；只在整轨快照里出现；**不含
-    /// `volume_db` 与 `pan`**，见 §7 已定夺）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<Value>,
     /// 宏数组（绑定到通道条或发送参数）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macros: Vec<MacroParameter>,
     /// 乐器初始 CC（控制器号 → 值，键与值均须在 MIDI CC 域 `0..=127` 内）：
-    /// 应用本预制时并入该乐器的 CC 种子表（与文件 `<control> set_ccN` 同一张
-    /// 表，用户值覆盖文件值），与 `yeban_load_sfz` 的 `initialCc` 参数同语义、
-    /// 共用同一份域校验（[`validate_initial_cc`]）与合并实现
-    /// （`yeban_sfz::instrument::merged_cc_defaults`）。空表 = 不播种用户值，
-    /// 序列化时整段省略 ⇒ 旧预制文件与不带本段的预制逐字不变（不升 format）。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cc: BTreeMap<u8, u8>,
     /// 整轨快照捕获的**非预制设备链**（EQ、压缩器等手工插入的设备），按原
-    /// 顺序保存；空表时整段省略 ⇒ 不含这类设备的预制（含全部工厂预制）
-    /// 序列化字节逐字不变（不升 format，与 `cc` / `sends` 同一口径）。
-    ///
-    /// 只在 `scope: track` 且轨上确有非 `Preset:` 前缀设备时写入。应用时按
-    /// `(预制, 目标轨, 序号)` 重新派生确定性设备身份，并先拆掉上一次留下的
-    /// 捕获链，因此同一份预制应用到任意轨都不会撞设备 id。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<crate::DeviceDefinition>,
 }
 
 /// 一份「用户初始 CC」的域校验（控制器号与值均须落在 MIDI CC 域 `0..=127`）。
-///
-/// 这是初始 CC 的**唯一**域校验实现：[`Preset::validate`] 调它，
-/// `yeban_load_sfz.initialCc` 的解析层（MCP 形状层先挡住装不进 `u8` 的
-/// 键/值）也调它。越界 ⇒ 响亮拒绝（⛔ 不钳位），与 `MidiCc` 自动化写入口
-/// 的模型层口径一致（形状层管「装不装得进」，模型层管「在不在域内」）。
-///
-/// # Errors
-///
-/// 任一控制器号或值 `> 127` ⇒ [`PresetError::InvalidField`]（`field = "cc"`）。
 pub fn validate_initial_cc(cc: &BTreeMap<u8, u8>) -> Result<(), PresetError> {
     for (controller, value) in cc {
         if *controller > 127 {
@@ -403,10 +344,6 @@ fn is_false(value: &bool) -> bool {
 
 impl Preset {
     /// 校验一份预制字节（64 KiB 上限 → JSON → format → 标识 → 必填字段）。
-    ///
-    /// # Errors
-    ///
-    /// 超限、非法 JSON、缺 `format`、major 更新、标识非法、必填字段非法。
     pub fn parse(bytes: &[u8]) -> Result<Self, PresetError> {
         if bytes.len() > PRESET_MAX_BYTES {
             return Err(PresetError::TooLarge {
@@ -443,10 +380,6 @@ impl Preset {
     }
 
     /// 校验已解析的预制（标识规则与必填字段）。
-    ///
-    /// # Errors
-    ///
-    /// 标识非法、必填字段非法。
     pub fn validate(&self) -> Result<(), PresetError> {
         validate_preset_id(&self.id)?;
         if self.name.trim().is_empty() {
@@ -461,10 +394,6 @@ impl Preset {
                 detail: "适用乐器不得为空".to_owned(),
             });
         }
-        // ⭐ T-FIX-390/414：整轨快照可以没有采样器 —— 内置合成器轨、音频轨、
-        // 绑了非工厂登记文件的轨都记 `instrument = "internal"`、`instrument_sfz`
-        // 为空，应用时不重绑采样器。`validate` 必须承认这一档，否则保存腿
-        // 不校验、读取腿（`Preset::parse`）校验 ⇒ 存下来的预制**列不出、应用不了**。
         if self.instrument_sfz.trim().is_empty()
             && !(self.scope == PresetScope::Track && self.instrument == "internal")
         {
@@ -496,8 +425,6 @@ impl Preset {
                 });
             }
         }
-        // 四件里的两件（混响 / 卷积）已是结构体：键集合由 `deny_unknown_fields`
-        // 把住，这里再兜"非有限值"一条，保证落到 `preset_device` 前是干净的数。
         for (field, pairs) in [
             ("reverb", self.reverb.map(|reverb| reverb.param_pairs())),
             (
@@ -526,10 +453,6 @@ impl Preset {
 }
 
 /// 校验预制标识：`sys:<slug>:<name>` 或 `user:<ulid>`。
-///
-/// # Errors
-///
-/// 标识非法。
 pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
     let ok = if let Some(rest) = id.strip_prefix("sys:") {
         let mut parts = rest.split(':');
@@ -581,7 +504,6 @@ pub fn default_preset_id_for_instrument(slug: &str) -> Option<&'static str> {
 }
 
 /// 乐器 slug → 该乐器的 SFZ 路径（库根相对形式，按
-/// `assets/samples/manifest.json` 的实际条目解析；`relative_root` + `sfz`）。
 #[must_use]
 pub fn instrument_sfz_path(slug: &str) -> Option<&'static str> {
     match slug {
@@ -622,14 +544,6 @@ pub fn slug_for_sfz_path(path: &str) -> Option<&'static str> {
 }
 
 /// 用户主目录：Unix 读 `HOME`；Windows 优先读 `USERPROFILE`，其次
-/// `HOME`（兼容 Git Bash/MSYS），再其次 `HOMEDRIVE` + `HOMEPATH`。
-///
-/// 两边都没有可用的绝对路径 ⇒ 响亮拒绝，⛔ 不用空字符串退化成相对当前目录
-/// （否则模板/预制会悄悄落到 cwd，用户找不到）。
-///
-/// # Errors
-///
-/// 未设置主目录，或设置的值不是绝对路径（消息给用户看）。
 pub fn user_home_dir() -> Result<PathBuf, String> {
     let home = non_empty_env("HOME");
     let userprofile = non_empty_env("USERPROFILE");
@@ -655,7 +569,6 @@ fn non_empty_env(name: &str) -> Option<String> {
 }
 
 /// 环境变量读取的纯函数部分：平台裁决与绝对路径校验都在这里，
-/// 测试可注入变量而不触碰进程环境。
 fn resolve_home_dir(
     platform: HomePlatform,
     home: Option<&str>,
@@ -703,7 +616,6 @@ enum HomePlatform {
 }
 
 /// 用户库目录的平台口径（ISS-MX1ZU9N5-0E7A7E）：macOS 保留 Logic 布局；
-/// Linux 走 XDG 数据目录；Windows 走平台惯例（APPDATA）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)] // 三平台变体在 cfg 分支与单测中各自使用
 enum LibraryPlatform {
@@ -722,25 +634,11 @@ fn library_platform() -> LibraryPlatform {
 }
 
 /// 按**目标平台**判断路径是否绝对，而非宿主 `Path` 语义。
-///
-/// `resolve_library_root` 接收的是模拟平台的路径（单测注入、跨平台工程）：
-/// 宿主 `Path::is_absolute()` 按编译宿主的规则判断 —— Windows 宿主上
-/// `/mnt/xdg` 没有盘符、`is_absolute()` 为假，于是 Linux 分支的绝对 XDG
-/// 被误拒并回落默认路径（CI run 47652310816 windows 腿红，见
-/// `library_root_is_platform_specific`）。
-///
-/// 目标平台规则：Linux/macOS 看前导 `/`；Windows 看盘符（`C:\…` 或
-/// `C:/…`）、UNC（`\\server\share\…`）与根目录形态（`/…` 或 `\…`）。
-/// 根目录形态也算绝对：它有根、永不退化为当前目录，符合本函数「只采信
-/// 绝对路径、拒绝相对路径」的安全意图；测试的模拟 APPDATA 用前导斜杠书写，
-/// 任一宿主上都应被采信。盘符相对写法（`C:foo`）、裸盘符（`C:`）、相对
-/// 路径与空串一律拒绝。
 fn is_absolute_for_platform(platform: LibraryPlatform, value: &str) -> bool {
     match platform {
         LibraryPlatform::MacOs | LibraryPlatform::Linux => value.starts_with('/'),
         LibraryPlatform::Windows => {
             let bytes = value.as_bytes();
-            // 盘符绝对路径：`C:\…` 或 `C:/…`；`C:foo` 是盘符相对写法，不算。
             if bytes.len() >= 3
                 && bytes[0].is_ascii_alphabetic()
                 && bytes[1] == b':'
@@ -748,17 +646,12 @@ fn is_absolute_for_platform(platform: LibraryPlatform, value: &str) -> bool {
             {
                 return true;
             }
-            // UNC（`\\server\share\…` 或 `//server/share/…`）与根目录形态
-            // （`/…` 或 `\…`）：首字符是斜杠即有根。
             bytes.first() == Some(&b'\\') || bytes.first() == Some(&b'/')
         }
     }
 }
 
 /// 纯函数：按平台解析用户库**根**（不读进程环境，三平台判据可直接注入）。
-/// XDG_DATA_HOME / APPDATA 只有绝对路径才采信，否则回落到主目录下的规范位置。
-/// 绝对性按目标平台规则判断（见 [`is_absolute_for_platform`]），不用宿主
-/// `Path::is_absolute()` —— 宿主语义会把模拟平台的绝对路径误判为相对。
 fn resolve_library_root(
     platform: LibraryPlatform,
     home: &Path,
@@ -807,38 +700,16 @@ fn library_subdir(platform: LibraryPlatform, presets: bool) -> &'static str {
 }
 
 /// 用户预制库默认位置（ISS-MX1ZU9N5-0E7A7E）：macOS 保留 Logic
-/// `~/Music/Audio Music Apps/Patches/`；Linux 用 XDG（缺省
-/// `~/.local/share/yeban/presets`）；Windows 用 `%APPDATA%/yeban/presets`。
-///
-/// # Errors
-///
-/// 主目录不可解析（见 [`user_home_dir`]）。
 pub fn user_preset_library_dir() -> Result<PathBuf, String> {
     Ok(user_library_root()?.join(library_subdir(library_platform(), true)))
 }
 
 /// 用户工程模板库默认位置：与 [`user_preset_library_dir`] **同源同规则**
-/// （macOS 的 `Project Templates`，Linux/Windows 的 `templates`）。
-///
-/// 模板不是新格式：存进这个目录的 `.yeban` 工程文件就是模板；目录内部按
-/// 「曲风 / 子曲风 / 模板名」三级组织（Wang 2026-11-17 定案）。目录的创建与
-/// 扫描住在 `yeban-app::templates`，本函数只给**位置**（与预制库同一条
-/// 主目录口径，见 [`user_home_dir`]）。
-///
-/// # Errors
-///
-/// 主目录不可解析（见 [`user_home_dir`]）。
 pub fn user_template_library_dir() -> Result<PathBuf, String> {
     Ok(user_library_root()?.join(library_subdir(library_platform(), false)))
 }
 
 /// 兼容口径：旧版本在**所有平台**都把用户预制放进 Logic 布局的
-/// `~/Music/Audio Music Apps/Patches/`。升级后仍须能列出这些旧预制
-/// （双读，见 `yeban_mcp::domain::preset::user_library_presets`），⛔ 不得静默消失。
-///
-/// # Errors
-///
-/// 主目录不可解析（见 [`user_home_dir`]）。
 pub fn legacy_user_preset_library_dir() -> Result<PathBuf, String> {
     Ok(user_home_dir()?
         .join("Music")
@@ -871,17 +742,12 @@ pub fn preset_id_from_embedded_entry(name: &str) -> Option<String> {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TrackPresetSnapshot {
     /// 应用前那条轨的**采样器绑定**（T-FIX-409）。
-    ///
-    /// 旁通要真的回到"应用前"，就必须连乐器一起回。`None` = 应用前没绑采样器
-    /// （内置合成器 / 音频轨），旁通时据此把绑定清掉；`skip_serializing_if` 让
-    /// 旧工程与"没有绑定"的快照逐字节不变。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sampler: Option<crate::SamplerBinding>,
     /// 应用前那条轨的通道条设备参数（扁平 `name → value` 对象）。
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub strip: serde_json::Map<String, Value>,
     /// 应用前其余四件的设备参数（按 `saturation` / `reverb` / `convolution` /
-    /// `delay` 分组，各为扁平对象；无则空对象）。
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub effects: serde_json::Map<String, Value>,
     /// 应用前的发送边表。
@@ -893,8 +759,6 @@ pub struct TrackPresetSnapshot {
 }
 
 /// 音轨上的预制状态（`track.preset`，设计稿 §2.6）。
-///
-/// 字段为 `None` 时不落盘，旧工程逐字节不变（与 `sampler` 字段同一口径）。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TrackPresetState {
     /// 当前预制标识；为空等于无预制。
@@ -921,11 +785,6 @@ fn is_true(value: &bool) -> bool {
 
 impl TrackPresetState {
     /// 校验：标识合法、快照里的宏合法。
-    ///
-    /// # Errors
-    ///
-    /// 标识非法或宏非法 → 对应模型错误由调用方映射（本函数只返回描述串，
-    /// 模型 `validate()` 的错误类型不新增变体）。
     pub fn check(&self) -> Result<(), String> {
         if let Some(id) = &self.preset_id {
             validate_preset_id(id).map_err(|error| error.to_string())?;
@@ -942,9 +801,6 @@ impl TrackPresetState {
 }
 
 /// 把嵌套的 `ChannelStripParams` 形状扁平成 `insert.rs` 认得的设备参数名
-/// （`eq_low_gain`、`cutoff_hz`、`threshold_db`、`strip_width` 等）。
-/// 只认数值；开关写成 `1.0` / `0.0`。未知键静默跳过（预制文件里的扩展字段
-/// 不得让投影失败）。
 #[must_use]
 pub fn strip_param_pairs(strip: &Value) -> Vec<(String, f32)> {
     let mut pairs: Vec<(String, f32)> = Vec::new();
@@ -958,7 +814,6 @@ pub fn strip_param_pairs(strip: &Value) -> Vec<(String, f32)> {
     num("input_gain_db", &mut pairs);
     num("output_gain_db", &mut pairs);
     num("width", &mut pairs);
-    // `width` 在 insert.rs 里认的名字是 `strip_width`，不是 `width`。
     if let Some(last) = pairs.last_mut()
         && last.0 == "width"
     {
@@ -1051,9 +906,6 @@ fn flatten_group(
 }
 
 /// 把四件其余效果（`saturation` / `reverb` / `convolution` / `delay`）的
-/// 参数对象扁平成设备参数名：`reverb.size` → `reverb_size` 等（与
-/// `insert.rs` §8/§9 登记的名字一致；饱和与延迟沿用同一 `组_字段` 拼法，
-/// 未登记的名字由引擎侧忽略，不静默改声）。
 #[must_use]
 pub fn effect_param_pairs(kind: &str, params: &Value) -> Vec<(String, f32)> {
     let mut pairs: Vec<(String, f32)> = Vec::new();

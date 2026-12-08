@@ -1,49 +1,4 @@
 //! 规范样本导出（跨语言契约对账的**非测试**入口）[MUST-GATE-010, TEST-SPEC-005]。
-//!
-//! `scripts/gates/validate_schemas.py --samples-dir <dir>` 会把本模块导出的样本
-//! 交给 **Python jsonschema** 逐份对账，而样本本身由 **Rust serde** 写出 ——
-//! 两个独立实现互相钉住：serde 写的字节必须被契约接受，契约漂移或实现漂移任意一边都会变红。
-//!
-//! ## 为什么要有这个模块，而不是"测试的副作用"
-//!
-//! 样本曾只能靠 `#[test]` 的副作用产生。那让"导出失败"看起来像"测试通过"，
-//! 也让 CI 必须靠跑测试来生成对账输入。现在 **同一份实现** 有两个入口：
-//!
-//! - `crates/yeban-model/examples/export_schema_samples.rs`（可执行，`--out <dir>`）；
-//! - `crates/yeban-model/src/project.rs` 的 `export_schema_samples_to_target` 测试（本机门禁用）。
-//!
-//! 两者都调用 [`export_all`]，因此不存在"测试里那套"和"CI 里那套"两份实现。
-//!
-//! ## 命名的契约
-//!
-//! 文件名的前缀决定用哪份 schema（`scripts/gates/validate_schemas.py` 的 `SAMPLE_SCHEMA_MAP`）：
-//!
-//! | 文件 | schema |
-//! | :--- | :--- |
-//! | `project.default.json` / `project.filled.json` | `schemas/project.schema.json` |
-//! | `project.phase-align.json` | `schemas/project.schema.json` |
-//! | `ops.default.json` / `ops.filled.json` / `ops.mcp-edit.json` | `schemas/ops.schema.json` |
-//!
-//! 样本里刻意使用**确定性 ULID**（`fixture_id`）而不是 `EntityId::new()`：
-//! 样本因此逐字节稳定，可以被 diff、被缓存、被 CI 断言"两次导出完全一致"。
-//!
-//! ## ⚠ 改本文件的样例内容 ⇒ 必须一并重钉下游引脚
-//!
-//! 本模块的样例字节是**下游引脚判据的输入**。改动 `filled_project()` / `demo_project()`
-//! 的任何字段（尤其音频片段的 `asset` 哈希、`project.assets` 索引、`byte_len`）都会改变
-//! `yeban-render` 导出的字节流 ⇒ 引脚判据必须**一并重钉**：
-//!
-//! - `als::tests::the_filled_project_als_byte_stream_is_pinned` —— 逐字节引脚
-//!   （`ALS_FILLED_BYTES` ＋ `ALS_FILLED_SHA256`）：样例内容一变**就红**，这是**有意**的；
-//! - `logic::tests::filled_project_bundle_is_byte_deterministic` 是**自比**（同一工程
-//!   导出两遍），不会因样例内容变化而红 —— 但任何**新增**的 Logic 引脚常量同样要重钉。
-//!
-//! 重钉口径 = 第 298 条三件套：① 判据自报实测新值；② 常量改成该值；③ 常量旁写
-//! "前→后 ＋ 原因"。⛔ 不许只改期望值而不写原因、⛔ 不许删判据、⛔ 不许把判据宽松成
-//! "只比长度"或"只比自比"。
-//!
-//! 先例: `#142` 给 `filled_project()` 补了合成音频字节 ⇒ `#145` 把 `.als` 引脚从
-//! 2909 字节 / `9219c074…` 重钉成 2908 字节 / `09e37ea6…`（见 `als.rs` 常量旁的"前→后"）。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -74,13 +29,6 @@ pub const PROJECT_DEFAULT_FILE: &str = "project.default.json";
 pub const PROJECT_FILLED_FILE: &str = "project.filled.json";
 
 /// `project` 样本：相位对齐与逐件链字段齐全的工程 + 显式 `"channel": null`。
-///
-/// 由 [`filled_project`] 派生（不改动 `filled_project` 本身的冻结字节），只改：首条
-/// MIDI 轨的 `delay_samples` / `invert_polarity` / `tune_offset_cents`、一条
-/// `lane_chains`、一条摆放的 `offset_samples`，以及首个音符的 `channel` 显式写 `null`
-/// （`MidiNote::channel` 是 `Option<u8>`，写入器在 `None` 时省略本键，因此本文件的
-/// `null` 由 [`phase_align_project_json`] 在 JSON 层注入——`serde` 读回时与缺省
-/// 同义，但 schema 必须同样接受它 [T-FIX-2004534]）。
 pub const PROJECT_PHASE_ALIGN_FILE: &str = "project.phase-align.json";
 
 /// `ops` 样本：最小 `StampedOp` 信封。
@@ -90,21 +38,12 @@ pub const OPS_DEFAULT_FILE: &str = "ops.default.json";
 pub const OPS_FILLED_FILE: &str = "ops.filled.json";
 
 /// `ops` 样本：`McpEdit` 来源（MCP 直接编辑、**无提案身份**）。
-///
-/// 契约 `origin.oneOf[2]` 的独立承载样本；`ops.filled.json` 只覆盖
-/// `McpProposal` 分支，Python 侧此前吃不到 `McpEdit` 字节。
 pub const OPS_MCP_EDIT_FILE: &str = "ops.mcp-edit.json";
 
 /// 样本里统一使用的时间戳（2025-10-05T00:00:00Z 附近的一个整数毫秒值）。
 pub const SAMPLE_TIMESTAMP: u64 = 1_760_000_000_000;
 
 /// 规范样本使用**稳定的包版本**，不跟随构建标识。
-///
-/// `project.default.json` / `project.filled.json` 的逐字节 SHA 被
-/// `model_isolation` 冻结；若样本也写 `DEFAULT_WRITER_VERSION`，每换一个提交
-/// （构建短 SHA 变）都会把冻结哈希打红。样本是 schema 夹具，不是“本次构建写出的
-/// 工程”，因此这里保留 semver 基本形态；真实新建/导入工程仍用
-/// [`crate::project::DEFAULT_WRITER_VERSION`]。
 const SAMPLE_WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 样本导出失败。
@@ -135,8 +74,6 @@ pub enum SampleExportError {
 }
 
 /// 构造确定性的规范 ULID 文本（前 6 位固定，余下 20 位十进制序号）。
-///
-/// 用固定 ULID 而非 `EntityId::new()`，样本因此逐字节可复现。
 pub(crate) fn fixture_id(index: u128) -> EntityId {
     use std::str::FromStr as _;
     EntityId::from_str(&format!("01J8ZQ{index:020}")).expect("canonical fixture ulid")
@@ -171,21 +108,6 @@ pub(crate) fn midi_clip(id: EntityId) -> ClipPoolEntry {
 }
 
 /// 默认工程样本（合法、可读、**0 条音轨 ＋ 恰 1 条主总线**）。
-///
-/// ⭐ `#161`：`default_project()` 是"新建工程"（GUI 与 CLI 的 `--project-sample empty`）
-/// 的**唯一来源**。它此前直接取 [`YebanProjectV1::default()`]（0 轨 ＋
-/// `master_bus_track_id = nil`），而 `Op` 全集**没有**能写 `master_bus_track_id` 的变体
-/// ⇒ 在新建出来的工程上建第一条音轨时，`bridge::track_create_ops` 只能依据
-/// `TRACK_CREATE_NO_MASTER_REASON` 响亮拒绝 ⇒ 用户从空工程开不了头。
-///
-/// 修法（本单裁决的 B 方案）：让样本自带主总线 —— 与 `filled_project()` 的主总线
-/// **同一个确定性身份** [`fixture_id`]`(1)`，因此 `model_isolation` 的递归键路径集合
-/// **不新增**路径（那一份 union 已经包含 `tracks.<master-ulid>.*`），只有逐字节 JSON 变。
-/// ⛔ 不新增 `Op`、⛔ 不改 `schemas/`：主总线是**工程出厂时就有**的骨架，不是一次可撤销编辑。
-///
-/// 留在 [`YebanProjectV1::default()`] 的 0 轨／nil 主总线形态**仍然合法**（`validate()`
-/// 的 0 轨分支要求主总线身份为 nil），并被 `bridge` 的"没有主总线 ⇒ 响亮拒绝"判据用作
-/// 反例夹具。
 #[must_use]
 pub fn default_project() -> YebanProjectV1 {
     let master_id = fixture_id(1);
@@ -197,7 +119,6 @@ pub fn default_project() -> YebanProjectV1 {
     };
     project.tracks.insert(master_id, master_track(master_id));
     project.master_bus_track_id = master_id;
-    // 主总线必须够得着（`validate()` 要求它出现在 `routing_graph.nodes` 里）。
     project.routing_graph.nodes.push(master_id);
     project
 }
@@ -230,8 +151,6 @@ pub fn filled_project() -> YebanProjectV1 {
                 unit: Some("%".to_owned()),
             },
         ],
-        // 非零延迟: 让 ARCH-PDC-001 的字段在规范样本里被真正覆盖 (0 表示"未上报")。
-        // 32 采样点 = 内部合成器的块处理延迟, 会被关键路径分析用于插入延迟线。
         latency_samples: 32,
         plugin: None,
     }];
@@ -271,10 +190,6 @@ pub fn filled_project() -> YebanProjectV1 {
                     },
                 ),
             ]),
-            // 规范样本刻意**显式**给出三个字段：它们都是"自动化泳道"规范形状的一部分
-            // （读开关 / 写模式 / 取值域）。ADR-0001 D43 之后 `read_enabled` / `write_mode`
-            // / `points` 是**必需**的（缺键即 `missing field`），只有 `domain` 是
-            // `Option<T>` 语义默认。严格性判据见 `tests/no_compat.rs`。
             read_enabled: true,
             write_mode: AutomationWriteMode::Touch,
             domain: Some(AutomationValueDomain::new(-60.0, 12.0).expect("音量取值域端点必然有限")),
@@ -302,9 +217,6 @@ pub fn filled_project() -> YebanProjectV1 {
         }
     }
 
-    // ⭐ 任务单 `#142`：音频片段必须引用**真实存在的字节**。字节在运行期合成
-    // （⛔ 不入库二进制），哈希由 `AssetHash::of_bytes(&bytes)` 现算 ⇒
-    // clip 的引用、`project.assets` 的键／内嵌哈希三者同源，不可能互相漂移。
     let kick_bytes = filled_kick_wav();
     let asset_hash = AssetHash::of_bytes(&kick_bytes);
     let asset_byte_len = u64::try_from(kick_bytes.len()).expect("WAV 字节数必然放得进 u64");
@@ -316,12 +228,6 @@ pub fn filled_project() -> YebanProjectV1 {
         content: ClipContent::Audio {
             asset: asset_hash.clone(),
             gain_db: -1.5,
-            // ⚠ 刻意填非恒等值（1.25× 变速、+200 音分移调；均在值域内）：
-            // `stretch_ratio` / `pitch_shift_cents` 在恒等值时 `skip_serializing_if`
-            // 不落盘；若夹具里两键一次都不出现，schema_ratchet 方向 B′
-            //（`reader_required_paths_are_frozen_debt_in_the_contract`）就无法判决
-            // 这两条契约属性而报盲区红。另一处 Audio 夹具（demo_project 的 "909 鼓组"）
-            // 保持恒等值，覆盖旧工程逐字节不变的情形。
             stretch_ratio: 1.25,
             pitch_shift_cents: 200.0,
         },
@@ -356,9 +262,6 @@ pub fn filled_project() -> YebanProjectV1 {
         pan: 0.0,
         mute: false,
         solo: false,
-        // 官方 filled 样本用于试听「第一轨 S」：Bass 不得预置 solo_safe，
-        // 否则 UI 没有写入口（ADR-0049）时，用户点 Lead 的 S 仍能听见 Bass，
-        // 看起来就像第一轨的 S 按钮失效。需要覆盖 solo_safe 的判据请另建夹具。
         solo_safe: false,
         folder_id: None,
         color: Some("#3366FF".to_owned()),
@@ -429,13 +332,6 @@ pub fn filled_project() -> YebanProjectV1 {
         );
     }
 
-    // 侧链边（逐件＋侧链期 4 的 lane 端点）：lead 的 35 号 lane 组键控
-    // bass 的 36 号 lane 组。契约把 source_lane / dest_lane 声明为可选
-    // 属性，规范夹具必须真实落盘一处，否则 schema_ratchet 方向 B′ 在
-    // 这两条路径上空转（该判据给出的修法一）。边身份取 64：60–62 为
-    // 既有三边，63 已被 op 样本的 ConnectRouting 占用。方向取 lead→
-    // bass：bridge 判据把首个非主总线轨（即 lead）钉为「初始无侧链」，
-    // 键控 bass 不触碰该前提。
     edges.insert(
         fixture_id(64),
         RoutingEdge {
@@ -529,12 +425,6 @@ pub fn filled_project() -> YebanProjectV1 {
         take_groups: BTreeMap::new(),
         master_bus_track_id: master_id,
         routing_graph: RoutingGraph {
-            // `nodes` 必须按身份升序：op 层的 `AddRoutingNode` 按字典序
-            // 插入（ops.rs 的不变量「nodes 恒有序 ⇒ 增删互为逆且无需
-            // 载荷」）。此前这里是 [lead, bass, aux, master]（master 最
-            // 小却排末位），RemoveRoutingNode 的逆操作只能靠 partition_
-            // point 在未分区序列上的落点巧合才逐字节还原；夹具新增侧链
-            // 边改变了 MCP 判据的选点后即暴露。规范夹具带头守不变量。
             nodes: vec![master_id, lead_id, bass_id, aux_id],
             edges,
         },
@@ -554,8 +444,6 @@ pub fn filled_project() -> YebanProjectV1 {
             AssetMetadata {
                 hash: asset_hash,
                 original_path: "samples/kick.wav".to_owned(),
-                // ⭐ 与运行期合成的字节长度**同一个读数**（`#142`）；不再写一个
-                // 没有字节支撑的手抄值。
                 byte_len: asset_byte_len,
                 media_kind: MediaKind::Audio,
                 license: "CC0-1.0".to_owned(),
@@ -565,18 +453,12 @@ pub fn filled_project() -> YebanProjectV1 {
             },
         )]),
         embedded_samples: BTreeMap::new(),
-        // ⭐ 夹具**刻意不落盘**歌词时间轴（与 `track_order` 同一条纪律）：
-        // 填进夹具会改变 `project.filled.json` 的冻结 sha256 与顶层键集。
-        // 歌词时间轴的落盘形态由 `tests/lyrics.rs` 另行钉住。
         lyrics: Vec::new(),
         unknown_fields: BTreeMap::new(),
     }
 }
 
 /// `ops` 样本：最小信封 —— `UserUi` 来源 + 一个自足的 `SetSection`。
-///
-/// 该 `Op` **可以**直接作用在 [`default_project`] 上（新建一个段落），
-/// 因此"默认样本"这一对是自洽的，有测试钉住。
 #[must_use]
 pub fn default_stamped_op() -> StampedOp {
     let section_id = fixture_id(70);
@@ -598,9 +480,6 @@ pub fn default_stamped_op() -> StampedOp {
 }
 
 /// `ops` 样本：最丰富信封 —— `McpProposal` 来源 + 原子 `Batch`（AI 提案一键撤销的形状）。
-///
-/// 子操作**全部**可以按顺序作用在 [`filled_project`] 上，因此"填充样本"这一对也是自洽的：
-/// 它同时演示了"外部标签对象形式的 origin"（ADR-0001 D13）与"批量的逆是一个批量"。
 #[must_use]
 pub fn filled_stamped_op() -> StampedOp {
     let lead_id = fixture_id(2);
@@ -650,7 +529,6 @@ pub fn filled_stamped_op() -> StampedOp {
                 },
                 Op::ConnectRouting {
                     edge: RoutingEdge {
-                        // 60/61/62 已被 `filled_project` 占用，这里必须用新的边身份。
                         id: fixture_id(63),
                         source_node: lead_id,
                         destination_node: aux_id,
@@ -667,9 +545,6 @@ pub fn filled_stamped_op() -> StampedOp {
 }
 
 /// 默认样本目录：`<repo>/target/schema-samples`。
-///
-/// 遵循 Cargo 的 `CARGO_TARGET_DIR`（若设置），否则用
-/// `<crate>/../../target`（即工作区 target）。
 #[must_use]
 pub fn default_out_dir() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -704,13 +579,6 @@ pub fn mcp_edit_stamped_op() -> StampedOp {
 }
 
 /// 把六份规范样本写到 `out_dir`，返回实际写出的文件路径（顺序固定）。
-///
-/// 写之前先做 **Rust 侧结构校验**（工程样本 `validate()` + `check_readable()`，
-/// op 样本检查"恰好一个变体键"），因此磁盘上永远不会出现一份连自己都不合法的样本。
-///
-/// # Errors
-///
-/// 目录创建/写入失败、序列化失败，或任一样本未通过结构校验。
 pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
     std::fs::create_dir_all(out_dir)?;
     let written = vec![
@@ -729,18 +597,11 @@ pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
 }
 
 /// 把六份规范样本写到 [`default_out_dir`]。
-///
-/// # Errors
-///
-/// 同 [`export_all`]。
 pub fn export_to_default_dir() -> Result<Vec<PathBuf>, SampleExportError> {
     export_all(&default_out_dir())
 }
 
 /// 校验并写出一个 JSON 形态的工程样本（`phase_align_project_json` 这类"含显式 null" 的样本）。
-///
-/// 与 [`write_project`] 同一条校验口径：读回 `YebanProjectV1`（`check_readable()` +
-/// `validate()`），因此磁盘上永远不会出现一份连自己都不合法的样本。
 fn write_project_json(
     out_dir: &Path,
     file: &str,
@@ -797,14 +658,6 @@ fn write_stamped_op(
 }
 
 /// 检查 `StampedOp` 的 `op` 是"恰好一个变体键"的外部标签对象。
-///
-/// `schemas/ops.schema.json` 的 `op.oneOf` 要求**恰好匹配一个**分支；
-/// 由于每个分支都 `required` 一个互不相同的键，这在 JSON 层面等价于
-/// "`op` 对象恰好有 1 个键，且键名就是变体名"。这里把这条语义落成 Rust 侧判据。
-///
-/// # Errors
-///
-/// 返回人话解释的错误描述。
 pub fn check_op_envelope(stamped: &StampedOp) -> Result<(), String> {
     let value = serde_json::to_value(&stamped.op).map_err(|error| error.to_string())?;
     let object = value
@@ -850,16 +703,9 @@ fn write_json<T: Serialize>(
 }
 
 /// `[BASELINE-003]` 造一个含 `note_count` 个音符的工程，供 10 万音符帧率场景使用。
-///
-/// **确定性**：音符 id 走 [`EntityId::new`]（Ulid 单调），所以两次调用的规范化 JSON 不一定逐字节相同 ——
-/// 判据因此只断言"同一进程内音符数恰好为 `note_count`"与"两次调用的音符数一致"，
-/// 而**不**谎称逐字节可复现（id 是本机生成的）。这条口径写在测试里，免得后来者误判。
 #[must_use]
 pub fn project_with_notes(note_count: usize) -> YebanProjectV1 {
     let mut project = filled_project();
-    // 找一个带 MIDI 音符的 clip（`filled_project` 里 lead 轨必有）。
-    // 用显式循环而不是 `find`：`Iterator::find` 会把 `&mut` 再套一层引用，
-    // `entry.content.notes_mut()` 因此借不到可变（实测 E0596）。
     let mut target: Option<&mut crate::project::ClipPoolEntry> = None;
     for entry in project.clip_pool.values_mut() {
         if entry.content.notes().is_some() {
@@ -872,11 +718,6 @@ pub fn project_with_notes(note_count: usize) -> YebanProjectV1 {
     notes.clear();
     for i in 0..note_count {
         let id = EntityId::new();
-        // 铺开在 4 小节网格上, 音高在 36..=84 之间循环, 力度交替。
-        // 铺开在**长时轴**上：每 240 tick 一个音符 ⇒ 10 万音符跨 2400 万 tick。
-        // 为什么必须这样（第 184 轮的发现）：早先写成 `(i % 3840) * 4`，10 万音符全挤在 3840 tick 内,
-        // 在 120 tpp 下只有约 128 px 宽 ⇒ **视口裁剪一个都裁不掉**, 而"帧率"量到的是挤成一团的病态场景。
-        // 真实滚动场景必须让音符在时间轴上铺开, 裁剪才有意义。
         let start_tick = i as u64 * 240;
         let pitch = 36 + (i % 49) as u8;
         notes.insert(id, crate::music::MidiNote::new(id, start_tick, pitch, 240));
@@ -885,15 +726,6 @@ pub fn project_with_notes(note_count: usize) -> YebanProjectV1 {
 }
 
 /// 相位对齐与逐件链字段齐全的工程（`project.phase-align.json` 的类型化来源）[T-FIX-2004534]。
-///
-/// 由 [`filled_project`] 派生（**不改动** `filled_project` 本身的冻结字节）：首条
-/// MIDI 轨（Lead）补上 `delay_samples = +120`、`invert_polarity = true`、
-/// `tune_offset_cents = -31.8`（模型文档里的实测锚点）、一条 `lane_chains`
-/// （GM 键 36/38、组名 `hats`、`pan = -0.25`、`gain_db = -6.0`），其首条摆放补上
-/// `offset_samples = -240`。取值全部落在模型 `validate()` 的区间内。
-///
-/// `MidiNote::channel` 的显式 `null` 不在这里落盘（`None` 时写入器省略本键）——
-/// 见 [`phase_align_project_json`]。
 #[must_use]
 pub fn phase_align_project() -> YebanProjectV1 {
     let mut project = filled_project();
@@ -921,12 +753,6 @@ pub fn phase_align_project() -> YebanProjectV1 {
 }
 
 /// `project.phase-align.json` 的 JSON 形态（`phase_align_project()` + 显式 `"channel": null`）。
-///
-/// 先由类型化工程序列化，再把**首个** Midi 音符的 `channel` 显式写成 `null`，最后
-/// 读回 `YebanProjectV1` 自证可读——导出的文件因此同时满足：serde 读回合法、
-/// Python jsonschema 对 `schemas/project.schema.json` 校验通过（`export_all` 的
-/// 对账口径）。显式 `null` 与缺省同义（`MidiNote::channel` 是 `Option<u8>`），
-/// 但 schema 必须同样接受它，否则一份手写含 `null` 的合法工程会被门禁误杀。
 #[must_use]
 pub fn phase_align_project_json() -> serde_json::Value {
     let mut json =
@@ -949,7 +775,6 @@ pub fn phase_align_project_json() -> serde_json::Value {
         .as_object_mut()
         .expect("音符必须是对象")
         .insert("channel".to_owned(), serde_json::Value::Null);
-    // 读回自证：显式 null 与缺省同义，读取器必须接受。
     let round_tripped: YebanProjectV1 =
         serde_json::from_value(json.clone()).expect("含 channel:null 的样本必须可读");
     round_tripped
@@ -959,12 +784,6 @@ pub fn phase_align_project_json() -> serde_json::Value {
 }
 
 /// **演示工程的夹具**：`src/scene.rs` 里原先那组硬编码常量的模型化形态。
-///
-/// 它与 `scene::TRACK_NAMES` / `NOTE_ULIDS` / `CLIP_ULIDS` / `SECTION_NAMES` /
-/// `SCENE_NAMES` / `FADER_DB_LABELS` **逐字对应**，并有判据钉住
-/// （`demo_projection_reproduces_the_scene_constants`）。这样"演示数据"就不再是
-/// 界面里的常量，而是**一个真正的 `YebanProjectV1`** —— 换成
-/// [`crate::samples::filled_project`] 时走的是**同一条**代码路径。
 #[must_use]
 pub fn demo_project() -> YebanProjectV1 {
     use std::collections::BTreeMap;
@@ -982,9 +801,7 @@ pub fn demo_project() -> YebanProjectV1 {
         demo_id("T5"),
         demo_id("T6"),
     ];
-    // 与 `scene::TRACK_NAMES` 逐字一致；顺序 = 身份升序（`BTreeMap` 迭代序）。
     let track_names = ["鼓", "贝斯", "铺底", "主音", "弦乐", "打击"];
-    // 与 `scene::FADER_DB_LABELS` 逐字一致（模型是权威，界面标签由投影生成）。
     let track_volumes = [-3.2_f32, -6.0, -8.4, -4.8, -12.0, -10.6];
     let track_kinds = [
         TrackKind::Midi,
@@ -1006,15 +823,10 @@ pub fn demo_project() -> YebanProjectV1 {
     let midi_clip_id = demo_id("K1");
     let audio_clip_id = demo_id("K2");
 
-    // ⭐ 任务单 `#142`：演示工程（`--project-sample default`）的音频片段引用
-    // **运行期合成的真实字节**（⛔ 不入库二进制）。此前这里写的是
-    // `AssetHash::of_bytes(b"yeban-demo-kick")` —— 一个 15 字节 ASCII 标签的
-    // 摘要，全仓没有任何文件与之对应 ⇒ 出厂即静音（`#136` 的跳过行是正确报错）。
     let kick_bytes = demo_kick_wav();
     let kick_hash = AssetHash::of_bytes(&kick_bytes);
     let kick_byte_len = u64::try_from(kick_bytes.len()).expect("WAV 字节数必然放得进 u64");
 
-    // 六个音符的身份与 `scene::NOTE_ULIDS` 逐字一致。
     let note_ids: [EntityId; 6] = [
         "01J8Z5Q0R7K3M9X2V4B6N8P1A2",
         "01J8Z5Q0R7K3M9X2V4B6N8P1A3",
@@ -1043,9 +855,6 @@ pub fn demo_project() -> YebanProjectV1 {
                 kind: track_kinds[slot],
                 volume_db: track_volumes[slot],
                 pan: 0.0,
-                // ⭐ T-FIX-1883：出厂演示工程**默认完整可听**（Wang 2026-11-18 口径：
-                // 打开即成品听感）。solo/mute 门控会静音 909 鼓组所在轨 ⇒ 默认 export
-                // 丢片段；需要门控行为的判据改用自建夹具，⛔ 不再把门控写进出厂样本。
                 mute: false,
                 solo: false,
                 solo_safe: false,
@@ -1068,7 +877,6 @@ pub fn demo_project() -> YebanProjectV1 {
         );
     }
 
-    // 三个剪辑摆放：身份与 `scene::CLIP_ULIDS` 逐字一致；一个 MIDI、两个音频。
     let placements: [(EntityId, EntityId, usize, u64, u64); 3] = [
         (
             EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P1F9").expect("剪辑 ULID 必须合法"),
@@ -1112,7 +920,6 @@ pub fn demo_project() -> YebanProjectV1 {
         }
     }
 
-    // 四个段落 / 四个场景，与 `scene::SECTION_NAMES` / `scene::SCENE_NAMES` 逐字一致。
     let mut sections: BTreeMap<EntityId, SectionV3> = BTreeMap::new();
     for (slot, name) in ["Intro", "Verse", "Chorus", "Outro"]
         .into_iter()
@@ -1127,8 +934,6 @@ pub fn demo_project() -> YebanProjectV1 {
                 name: name.to_owned(),
                 start_tick: start,
                 end_tick: start + 7680,
-                // `if` 而不是 `bool::then(..)`：后者会被 `clippy::unnecessary_lazy_evaluations`
-                // 盯上（本仓库在 test_port_adapter.rs 里已踩过一次同类）。
                 color: if slot == 0 {
                     Some("#22AA88".to_owned())
                 } else {
@@ -1152,7 +957,6 @@ pub fn demo_project() -> YebanProjectV1 {
         );
     }
 
-    // 路由：每条轨道 → 主总线（`RoutingGraph` 是声学连接的唯一真理源，红线见 MODEL-AST-004）。
     let mut edges: BTreeMap<EntityId, RoutingEdge> = BTreeMap::new();
     for (slot, track_id) in track_ids.into_iter().enumerate() {
         let edge_id = demo_id(["R1", "R2", "R3", "R4", "R5", "R6"][slot]);
@@ -1209,8 +1013,6 @@ pub fn demo_project() -> YebanProjectV1 {
         sections,
         scenes,
         clip_pool,
-        // ⭐ `#142`：素材索引与簇字节**同时**存在，且键／内嵌哈希都来自同一份字节
-        // （`project.validate()` 的 `AssetKeyMismatch` 之外，判据再钉一次哈希自洽）。
         assets: BTreeMap::from([(
             kick_hash.clone(),
             AssetMetadata {
@@ -1228,31 +1030,13 @@ pub fn demo_project() -> YebanProjectV1 {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 内置样例的音频字节（任务单 `#142`）：运行期合成，⛔ 不入库二进制
-// ---------------------------------------------------------------------------
-
 /// 演示工程（`--project-sample default`）那一脚 909 kick 的源帧数。
-///
-/// 0.5 s @ 48 kHz = 120 BPM 的 1 拍 ⇒ 第一个音频摆放（960 tick）恰好被覆盖。
 pub const DEMO_KICK_FRAMES: u32 = 24_000;
 
 /// `filled_project()` 音频片段的源帧数：产物**恰好 44_100 字节**。
-///
-/// 计算：44 字节 RIFF 头 + 11_014 帧 × 2 声道 × 2 字节 = 44_100 字节 ——
-/// 与 `filled_project()` 既有元数据里的 `byte_len` 同一口径（本单把它从手抄值
-/// 换成从真实字节量出来的读数）。
 pub const FILLED_KICK_FRAMES: u32 = 11_014;
 
 /// `default` 演示工程（[`demo_project`]）的**会话资产池字节**。
-///
-/// 返回 `(AssetHash, WAV 字节)`；哈希由 [`AssetHash::of_bytes`] 从**同一份字节**
-/// 现算 ⇒ 与 [`demo_project`] 的 `ClipContent::Audio { asset }` 和
-/// `project.assets` 的键／内嵌哈希**同源**，不可能互相漂移。
-///
-/// ⛔ **不入库二进制**：每次调用现场合成（见 [`synthesized_kick_wav`] 的整数口径）。
-/// 产品把这份返回值放进 `ProjectArchive.assets`（`crate::cli::Sample::assets()`）
-/// ⇒ `UndoPort::replace_assets` / `--export-wav` 都拿到同一份字节。
 #[must_use]
 pub fn demo_project_assets() -> Vec<(AssetHash, Vec<u8>)> {
     let bytes = demo_kick_wav();
@@ -1261,8 +1045,6 @@ pub fn demo_project_assets() -> Vec<(AssetHash, Vec<u8>)> {
 }
 
 /// `filled` 样本（[`filled_project`]）的**会话资产池字节**。
-///
-/// 口径与 [`demo_project_assets`] 逐条相同，只是字节长度取 [`FILLED_KICK_FRAMES`]。
 #[must_use]
 pub fn filled_project_assets() -> Vec<(AssetHash, Vec<u8>)> {
     let bytes = filled_kick_wav();
@@ -1281,23 +1063,6 @@ fn filled_kick_wav() -> Vec<u8> {
 }
 
 /// 合成一脚 909 kick 的**真实 WAV 字节**（48 kHz / 16-bit / 立体声，RIFF-PCM）。
-///
-/// ## 为什么在 `yeban-model` 里手写一个最小 WAV 写入器
-///
-/// 1. 本仓的 WAV 能力（`yeban_app::record_wav::record_frames`、
-///    `yeban_render::wav::write_plain_wav`）都在**依赖本 crate 的上层** ——
-///    依赖方向不允许本 crate 调它们；
-/// 2. 硬边界要求**零新依赖**（`Cargo.lock` 不变）⇒ 不能为 96 KB 的夹具引入编码器；
-/// 3. 硬边界禁止**入库二进制** ⇒ 只能在构造样例时现场生成。
-///
-/// ## 确定性（跨平台逐字节一致）
-///
-/// 全程只用整数：64 点正弦表（Q15）＋ 16.16 定点频率 ＋ 二次衰减包络。
-/// 刻意**不用** `f32::sin` —— 它的末位会随平台 libm 漂移，而 `AssetHash` 会把
-/// 那个漂移写进工程 JSON。
-///
-/// 音色：150 Hz → 42 Hz 的线性下滑 ＋ 二次衰减（0.5 s 版本听感接近 909 kick；
-/// 短版本是同一合成器的 11_014 帧裁剪，仍非静音）。
 fn synthesized_kick_wav(frames: u32) -> Vec<u8> {
     const SAMPLE_RATE: u32 = 48_000;
     const CHANNELS: u16 = 2;
@@ -1331,17 +1096,14 @@ fn synthesized_kick_wav(frames: u32) -> Vec<u8> {
     wav.extend_from_slice(&data_bytes.to_le_bytes());
 
     let total = u64::from(frames.max(1));
-    // 从四分之一周期起步 ⇒ 第一帧就是峰值（kick 的起音，不是从 0 爬升）。
     let mut phase: u32 = 1 << 30;
     for index in 0..frames {
         let elapsed = u64::from(index);
-        // 16.16 定点：150 Hz 线性落到 42 Hz。
         let frequency_q16 = 150 * 65_536 - ((150 - 42) * 65_536) * elapsed / total;
         let increment = frequency_q16 * (1_u64 << 32) / (65_536 * u64::from(SAMPLE_RATE));
         phase = phase.wrapping_add(u32::try_from(increment).unwrap_or(u32::MAX));
         let table_index = usize::try_from((phase >> 26) & 63).unwrap_or(0);
         let sine_q15 = i64::from(SINE_Q15[table_index]);
-        // 二次衰减包络（Q15）：尾帧自然归零，不留截断爆音。
         let remaining = total - elapsed;
         let envelope_q15 = remaining * remaining * 32_767 / (total * total);
         let mixed_q15 = (sine_q15 * envelope_q15 as i64) >> 15;
@@ -1354,13 +1116,6 @@ fn synthesized_kick_wav(frames: u32) -> Vec<u8> {
 }
 
 /// 演示工程的实体身份：`01J8Z5Q0R7K3M9X2V4B6N8P0` + 2 字符尾段。
-///
-/// 前缀与 `scene.rs` 里的演示 ULID 常量同族（`…N8Pxx`），尾段用另一段命名空间
-/// （前导 `0`）以免与音符 / 剪辑常量相撞。
-///
-/// # Panics
-///
-/// 尾段不是合法 Crockford Base32 时 panic（常量错误属编程错误）。
 #[must_use]
 pub fn demo_id(tail: &str) -> EntityId {
     use std::str::FromStr as _;
@@ -1388,10 +1143,6 @@ pub fn demo_point(
 }
 
 /// 演示夹具的**设备链**：只有轨道 0（`鼓`）挂一个内部合成器。
-///
-/// 它存在的理由是**一条泳道的值域**：`AutomationTarget::DeviceParam` 是模型里唯一
-/// "固有取值域不可知"（`nominal_domain() == None`）的目标，因此只有它能让"按曲线最值
-/// 自适应纵轴"这条路径被真正执行到（见 `crate::automation` 的模块文档与判据 ③）。
 #[must_use]
 pub fn demo_track_devices(slot: usize) -> Vec<crate::project::DeviceDefinition> {
     if slot != 0 {
@@ -1413,17 +1164,6 @@ pub fn demo_track_devices(slot: usize) -> Vec<crate::project::DeviceDefinition> 
 }
 
 /// 演示夹具的**自动化泳道**（`line/app-automation-ui` 补的那一格）。
-///
-/// 三条泳道刻意覆盖三种不同的目标形状，让"人工看一下"也能分辨它们：
-///
-/// | 轨道 | 目标 | 单位 | 取值域 | 读 / 写 | 覆盖的口径 |
-/// | :--- | :--- | :--- | :--- | :--- | :--- |
-/// | 0（`鼓`） | `TrackVolume` | `dB` | **固有** `[-60, 12]` | 读开 / `Touch` | 轴来自目标、录制臂角标 |
-/// | 0（`鼓`） | `DeviceParam(0, 0)` | `Native` | **自适应** `[200, 4000]` | **读关** / `Off` | 值域自适应 + 读关闭可区分 + 同轨多泳道等分 |
-/// | 1（`贝斯`） | `TrackPan` | `Bipolar` | 固有 `[-1, 1]` | 读开 / `Write` | 双极单位、另一条轨道 |
-///
-/// 它们**不是**界面常量：`YebanProjectV1` 是唯一事实源，界面只读投影
-/// （`demo_projection_reproduces_the_scene_constants` 钉住这一点）。
 #[must_use]
 pub fn demo_automation_lanes(
     slot: usize,

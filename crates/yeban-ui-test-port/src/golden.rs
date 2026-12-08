@@ -1,19 +1,4 @@
 //! Golden 图目录约定与**分平台严禁混用**检查 —— `[UI-MCP-003]`。
-//!
-//! 规范原文（UI/UX §12.5 第 3 条）：Linux (FreeType)、macOS (CoreText) 与
-//! Windows (DirectWrite) 的底层字体光栅化与亚像素抗锯齿存在微弱差异，
-//! CI 视觉回归测试**严禁跨平台混用同一张 Golden 图**，必须按操作系统独立维护基准图集。
-//!
-//! 因此本模块把"约定"变成两件**机械可判定**的东西：
-//! 1. 路径形状：`tests/golden/<platform>/<name>.png`；
-//! 2. 校验函数 [`check_platform_tag`]：把"这张基准图属于哪个平台"与"当前跑在哪个平台"
-//!    对上，不一致就**报错**（而不是"差不多也能过"）。
-//!
-//! ## 诚实边界
-//!
-//! 本模块只做**命名与归属**的检查，不做像素比对本身（那是 `ssim.rs` + `mask.rs` 的事）。
-//! 它证明不了"基准图内容是对的" —— 那需要有人真的在对应平台上生成并提交基准图，
-//! 属于 needs（见 `docs/ledger/ui-test-port-notes.md`）。
 
 use std::path::{Component, Path, PathBuf};
 
@@ -21,10 +6,6 @@ use std::path::{Component, Path, PathBuf};
 pub const GOLDEN_ROOT: &str = "tests/golden";
 
 /// Golden 图所属平台。取值即目录名。
-///
-/// 只登记三个有规范依据的平台（§12.5 逐字点名 Linux / macOS / Windows）。
-/// `target_os` 的其它取值（如 `freebsd`）会落到 [`PlatformTag::Other`]，
-/// 它**没有**独立目录 —— 在这种平台上跑视觉回归必须显式失败，而不是借用别的平台的图。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PlatformTag {
     /// Linux：字体走 FreeType/fontconfig。
@@ -140,9 +121,6 @@ impl core::fmt::Display for GoldenError {
 impl core::error::Error for GoldenError {}
 
 /// 组装某个 Golden 图的**仓库相对路径**：`tests/golden/<platform>/<name>.png`。
-///
-/// `platform` 通常传 [`PlatformTag::current`]；显式传入是为了让"故意要另一平台"的场景
-/// 只能走显式调用，而不是靠默认值漂移。
 pub fn golden_path(platform: PlatformTag, name: &str) -> Result<PathBuf, GoldenError> {
     validate_name(name)?;
     Ok(Path::new(GOLDEN_ROOT)
@@ -159,7 +137,6 @@ pub fn platform_of(path: &Path) -> Result<PlatformTag, GoldenError> {
             _ => None,
         })
         .collect();
-    // 期望结尾是 [..., "golden", "<platform>", "<name>.png"]
     if components.len() < 3 {
         return Err(GoldenError::NotAPlatformScopedPath {
             path: display(path),
@@ -186,9 +163,6 @@ pub fn platform_of(path: &Path) -> Result<PlatformTag, GoldenError> {
 }
 
 /// `[UI-MCP-003]` 的核心判据：基准图的平台标签必须等于当前平台。
-///
-/// 当前平台没有基准图集时（[`PlatformTag::Other`]）也返回错误：
-/// "这个平台不跑视觉回归"必须是**显式**的失败，而不是静默通过。
 pub fn check_platform_tag(path: &Path) -> Result<PlatformTag, GoldenError> {
     let current = PlatformTag::current();
     if !current.has_reference_library() {

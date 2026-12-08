@@ -1,9 +1,4 @@
 //! CLAP 宿主：扫描、实例化、状态/延迟扩展与 process 调用。
-//!
-//! ABI 手写（零新增依赖），来源 `free-audio/clap` 的 entry/plugin/factory/
-//! process/audio-buffer/events/audio-ports/state/latency 头文件；字段顺序逐项
-//! 对齐。一期边界：只接 GUI；`process` 的事件表在调用前构造，不是零分配 RT
-//! 路径（本单只证明实例能按块执行，不冒充 VST3 的实时零分配保证）。
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
@@ -264,7 +259,6 @@ fn cstr(ptr: *const c_char) -> String {
         .into_owned()
 }
 fn id_tuid(id: &str) -> Tuid {
-    // 128 位 FNV-1a，只作宿主行/类标识，⛔ 不是密码学摘要。
     let mut out = [0_u8; 16];
     for (lane, seed) in [0x6c62_272e_07bb_0142_u64, 0x9e37_79b9_7f4a_7c15_u64]
         .into_iter()
@@ -661,7 +655,6 @@ impl ClapInstance {
             size: Some(events_size),
             get: Some(events_get),
         };
-        // ⚠ 原地入口（`in_place`）⛔ 不能清零：同一对缓冲既是输入也是输出。
         if !in_place {
             out_l.fill(0.0);
             out_r.fill(0.0);
@@ -675,7 +668,6 @@ impl ClapInstance {
             constant_mask: 0,
         };
         let (in_ptrs, in_buf, input_count) = match input {
-            // 原地效果器：输入与输出是同一对缓冲。CLAP 允许 in-place（`data32` 指针相同）。
             Some(_) if in_place => {
                 let ptrs: [*mut f32; 2] = [out_l.as_mut_ptr(), out_r.as_mut_ptr()];
                 (
@@ -753,9 +745,6 @@ impl ClapInstance {
     }
 
     /// ⭐ T-FIX-2005304：**原地实时立体声入口**（GUI 插入效果器）。
-    ///
-    /// 输入与输出是同一对缓冲（CLAP in-place）；事件表为空、空 `Vec` 不分配 ⇒
-    /// 可在音频回调里按块调用。⛔ 不加锁、不打印、不读盘。
     pub fn process_audio_in_place(
         &mut self,
         out_l: &mut [f32],

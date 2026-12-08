@@ -1,19 +1,4 @@
 //! 夜半原生预制（设计稿 §1/§2/§5）的 MCP 领域面：工厂预制登记、
-//! 列出 / 解析 / 应用 / 旁通 / 另存、导出内嵌与打开校验。
-//!
-//! 口径：
-//! - 预制应用与保存走**提案路径**（与 `yeban_edit_notes` 同一条路）：
-//!   本模块只产 `Op`，由调用方经 `propose_draft` 建提案（`autoMerge` 可当场落盘）。
-//! - 预制应用是控制侧操作，不进 RT 回调；加载本身不触发采样解码。
-//! - 设备投影复用 `insert.rs` 认得的参数名（见 `yeban_model::preset` 的
-//!   `strip_param_pairs` / `effect_param_pairs`）：预制里的通道条与四件
-//!   落成名为 `Preset: …` 的内置效果器设备，引擎侧按既有投影读它们。
-//! - 宏只能调**已有的**宏位（`Op::SetMacro` 要求下标在界内）；预制里超出
-//!   现有宏位数的宏本次跳过并在响应里点名（`macrosSkipped`），不静默丢弃。
-//!   （补一条 `AddMacro` Op 是后续项，见本模块末尾的登记。）
-//! - 发送只改**已有**边的增益（乐器调优的 §2.5 口径）；目标 Aux 不存在时
-//!   本次跳过并在响应里点名（`sendsSkipped`），不增边、不删边、不建 Aux。
-//!   整轨快照的 Aux 创建同样是后续项。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -36,20 +21,12 @@ use super::error::{Fault, from_model};
 use super::ids::deterministic_id;
 
 /// 预制管理的设备名前缀：预制写进设备链的设备一律以此前缀开头，
-///
-/// 快照与重应用时凭此前缀认出“哪些设备是预制管的”。
 pub const PRESET_DEVICE_PREFIX: &str = "Preset: ";
 
 /// 五类应用开关（设计稿 §2.5）：`instrument` / `strip` / `effects` / `sends` / `macros`。
 pub const PRESET_CATEGORIES: [&str; 5] = ["instrument", "strip", "effects", "sends", "macros"];
 
 /// 工厂预制已声明的样本路径索引（由 `declared_sample_paths` 对仓库内
-/// 六份 SFZ 的完整解析结果生成，键 = `instrument_sfz`）。
-///
-/// 这是一份**只读派生快照**，不是第二套 SFZ 解析器：它只去掉每次
-/// `yeban_list_presets` 重复解析六份 SFZ（鼓组一份就要解析 4466 个
-/// region）的固定成本，路径解析、存在性判断与缺样本口径仍走原实现。
-/// 生成/对账判据见本模块 `embedded_declared_samples_match_factory_presets`。
 const DECLARED_PRESET_SAMPLES_JSON: &str = include_str!("../../data/declared-preset-samples.json");
 
 static DECLARED_PRESET_SAMPLES: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
@@ -115,12 +92,6 @@ fn preset_fault(message: String) -> Fault {
 }
 
 /// 按标识解析一份预制：系统预制查发行表，用户预制先查工程内嵌副本，
-///
-/// 再查用户预制库。查不到 ⇒ `ENTITY_NOT_FOUND`（响亮报错，不静默回干声）。
-///
-/// # Errors
-///
-/// 未知标识、内嵌/库文件损坏、标识非法。
 pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<Preset, Fault> {
     validate_preset_id(id).map_err(|error| preset_fault(error.to_string()))?;
     if id.starts_with("sys:") {
@@ -147,15 +118,6 @@ pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<P
 }
 
 /// 预制自动加载（设计稿 §2.6）：本批给某条轨换了采样器（`Op::SetTrackSampler`）
-/// 且该轨 `track.preset.autoLoad` 缺省 `true`、尚未应用同一预制时，把该乐器的
-/// 默认预制应用追加进**同一批** `compiled`。`SetTrackSampler` 本身不动设备链 /
-/// 宏 / `preset` 字段，因此追加的 `Op` 的旧值（`previous` 快照）从当前工程
-/// 读就是对的；追加的规划里排除 `instrument` 类（绑定已由本批那条 op 负责，
-/// 再写一次会在模拟里撞 `OpStateMismatch`）。
-///
-/// 调用方：`plan_edit_notes`（提案路径）与 `plan_create`（创建路径）共用。
-/// 返回 `(轨, 预制标识)`，调用方负责写进描述；`compiled` 里追加的 op
-/// 由调用方落盘/应用。
 #[must_use]
 pub fn auto_load_default_presets(
     embedded: &BTreeMap<String, Preset>,
@@ -201,17 +163,12 @@ pub fn auto_load_default_presets(
 }
 
 /// 用户预制标识 → 用户库里的文件路径。
-///
-/// # Errors
-///
-/// 用户主目录不可解析（不得退化成 cwd 相对路径）。
 pub fn user_preset_path(id: &str) -> Result<PathBuf, Fault> {
     let file = id.strip_prefix("user:").unwrap_or(id);
     let name = format!("{file}.json");
     let current = user_preset_library_dir()
         .map(|dir| dir.join(&name))
         .map_err(Fault::io_msg)?;
-    // 兼容：旧版本把用户预制写在 Logic 布局目录；存在时仍按 id 可读。
     if current.exists() {
         return Ok(current);
     }
@@ -225,7 +182,6 @@ pub fn user_preset_path(id: &str) -> Result<PathBuf, Fault> {
 }
 
 /// 读用户预制库里的全部预制（解析失败的逐条记进 `skipped`，不让一条坏文件
-/// 拦住整个列表；列表本身不是写操作）。
 #[must_use]
 pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
     let mut dirs = Vec::new();
@@ -233,8 +189,6 @@ pub fn user_library_presets() -> (Vec<(Preset, PathBuf)>, Vec<String>) {
         Ok(dir) => dirs.push(dir),
         Err(message) => return (Vec::new(), vec![message]),
     }
-    // 兼容口径：旧 Logic 布局目录若存在也一并列出；两处同 id 时以新目录优先，
-    // ⛔ 不让升级后旧预制静默消失（ISS-MX1ZU9N5-0E7A7E）。
     if let Ok(legacy) = legacy_user_preset_library_dir()
         && legacy.exists()
         && !dirs.contains(&legacy)
@@ -286,15 +240,12 @@ fn collect_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
 pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE: &str = "9.4 GiB";
 
 /// 采样库体积的精确字节数（`assets/samples/manifest.json` 的
-/// `counts.bytes_upstream`；9.4 GiB 是展示口径，这里是机器口径）。
 pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES: u64 = 10_061_836_870;
 
 /// 采样库下载在桌面 App 里的入口标识（MCP/UI 共用的机器可读名）。
 pub const SAMPLE_LIBRARY_DOWNLOAD_ENTRY: &str = "sound-library";
 
 /// 预制采样库缺失时的结构化下载信息：入口、体积、脚本口径一次说清。
-///
-/// ⛔ 不写成一句散文：MCP 客户端拿它去渲染按钮/提示，机器可读字段优于文案。
 #[must_use]
 pub fn sample_library_download_info() -> Value {
     serde_json::json!({
@@ -311,15 +262,6 @@ pub fn sample_library_download_info() -> Value {
 }
 
 /// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
-///
-/// 口径与 `yeban_list_instruments` 的目录条目完全同源：声明样本按
-/// `sample_path()`（含 `default_path=`）解析后去重，内建静音/空 `sample=` 不计；
-/// `presentSampleCount` 是磁盘上真实存在的普通文件数，`missingSampleCount` 是差额。
-/// 解析失败时三个计数为 `null`，`parseError` 点明原因（⛔ 不静默当成“齐全”）。
-/// T-FIX-661 / T-FIX-2003839：与渲染/装载侧 [`super::render::resolve_sampler_path`]
-/// 同口径地把预制 SFZ 路径定位到真实文件（无工程上下文，相对路径依次试
-/// 「采样库根 ⇒ 仓库根 ⇒ 进程 cwd」，采样库根先剥 `assets/samples/` 前缀；
-/// 绝对路径只试它自己；都不存在时回落原样路径，由调用方如实报 `FileNotFound`）。
 pub(super) fn resolved_sfz_path(instrument_sfz: &str) -> Option<PathBuf> {
     if instrument_sfz.trim().is_empty() {
         return None;
@@ -334,7 +276,6 @@ pub(super) fn resolved_sfz_path(instrument_sfz: &str) -> Option<PathBuf> {
         return Some(library_candidate);
     }
     if !super::sample_roots::library_root_is_explicit() {
-        // 显式库根是权威（T-FIX-2004885）：⛔ 不拿仓库自带 SFZ 冒充“库已装好”。
         let repo_candidate = super::sample_roots::repo_root().join(declared);
         if repo_candidate.is_file() {
             return Some(repo_candidate);
@@ -344,13 +285,6 @@ pub(super) fn resolved_sfz_path(instrument_sfz: &str) -> Option<PathBuf> {
 }
 
 /// T-FIX-661：套用期检查 SFZ `off_by`/`group` 独占组是否被 lane 分区拆开。
-///
-/// 判据与渲染期 `engine_source::{adopt_unchained_choke_keys,
-/// check_choke_groups_not_split}` **同两步**：先把只被一条链认领的独占组余键
-/// 并入该链（无歧义合并，保留 choke），再判任一触发/受害键对是否落在不同
-/// 分区。不同分区就点名返回，调用方据此拒绝 apply_preset、工程保持原样；
-/// 解析/路径失败返回 `None`，由渲染期守卫兜底（内建预制路径必然可读）。
-/// `chains` 为空 ⇒ 无逐件分区，天然不冲突（返回 `None`）。
 #[must_use]
 pub(super) fn choke_lane_conflict(instrument_sfz: &str, chains: &[LaneChainDef]) -> Option<String> {
     if chains.is_empty() {
@@ -362,7 +296,6 @@ pub(super) fn choke_lane_conflict(instrument_sfz: &str, chains: &[LaneChainDef])
         return None;
     }
 
-    // 第一步：单链认领的独占组，其余键并入该链（与 `adopt_unchained_choke_keys` 同口径）。
     let mut effective = chains.to_vec();
     for (_off_by, trigger, victim) in &groups {
         let mut group_keys: Vec<u8> = trigger.iter().chain(victim.iter()).copied().collect();
@@ -385,7 +318,6 @@ pub(super) fn choke_lane_conflict(instrument_sfz: &str, chains: &[LaneChainDef])
         }
     }
 
-    // 第二步：任一触发/受害键对跨不同 lane 分区即冲突（与 `check_choke_groups_not_split` 同判据）。
     for (off_by, trigger, victim) in &groups {
         for trigger_key in trigger {
             for victim_key in victim {
@@ -409,12 +341,6 @@ pub(super) fn choke_lane_conflict(instrument_sfz: &str, chains: &[LaneChainDef])
 }
 
 /// 缺失样本示例路径的显示形式（T-FIX-2004197）。
-///
-/// 仓库根下的候选一律写**仓库相对**路径（`assets/samples/…`），⛔ 不把 checkout
-/// 的绝对根写进响应：绝对根随 checkout 位置变长，会让 `yeban_list_presets`
-/// 响应字节数跟着变（长 worktree 下「套预制」字节预算 19_250 被 6 预制 × 5 条
-/// 示例 × 根长差顶破），而相对路径在任何 checkout 下字节数都相同。
-/// 根外的候选（如用户样本库）保持绝对——它本来就不随 checkout 变。
 fn display_sample_path(candidate: &Path, repo_root: Option<&Path>) -> String {
     match repo_root {
         Some(root) => match candidate.strip_prefix(root) {
@@ -441,12 +367,6 @@ fn normalize_dot_components(path: &Path) -> PathBuf {
 }
 
 /// Resolve a declared sample path for the **read-only status check** without
-/// canonicalising every one of the 4466 drum samples individually.
-///
-/// `base` and `root` are canonicalised once per SFZ by the caller. The returned
-/// path is lexical and already checked to stay under the SFZ library root;
-/// `present_files`/`is_file` still do the actual existence check. Invalid paths
-/// (absolute, `..` escape, NUL) keep the old behaviour: they are skipped.
 fn status_candidate_with_base(base: &Path, root: &Path, sample: &str) -> Option<PathBuf> {
     if sample.is_empty() || sample.contains('\0') {
         return None;
@@ -467,24 +387,10 @@ fn status_candidate_with_base(base: &Path, root: &Path, sample: &str) -> Option<
 }
 
 /// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
-///
-/// 口径与 `yeban_list_instruments` 的目录条目完全同源：声明样本按
-/// `sample_path()`（含 `default_path=`）解析后去重，内建静音/空 `sample=` 不计；
-/// `presentSampleCount` 是磁盘上真实存在的普通文件数，`missingSampleCount` 是差额。
-/// 解析失败时三个计数为 `null`，`parseError` 点明原因（⛔ 不静默当成“齐全”）。
-///
-/// `missingSampleExamples` 只写**仓库相对**路径（见 [`display_sample_path`]）：
-/// 绝对 checkout 根随 worktree 位置变长，会让响应字节数跟着变；响应本身
-/// 与路径长度无关才是确定性的。
 #[must_use]
 pub(super) fn sample_status(instrument_sfz: &str) -> Value {
-    // T-FIX-2003839：与 `resolved_sfz_path` / 渲染装载侧共用同一套解析口径
-    // （采样库根 ⇒ 仓库根 ⇒ cwd；绝对路径只试自身），⛔ 不把路径错误伪装成缺样本或齐全。
     let resolved = some_or_return!(resolved_sfz_path(instrument_sfz), Value::Null);
     let library_root = super::sample_roots::library_root();
-    // T-FIX-2004885（重做 T-FIX-1924）：SFZ 文件本身不存在 ⇒ `sfzPresent:false`
-    // （夜半安装包不带 9.4 GiB 样本库），不是“这个预制缺几个 wav”。
-    // 顶层 `list_presets_json` 据此把六个系统预制汇总成一条结构化缺失状态。
     if !resolved.is_file() {
         return serde_json::json!({
             "sfzPath": instrument_sfz,
@@ -500,12 +406,6 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     }
     let mut declared_samples: std::collections::BTreeSet<PathBuf> =
         std::collections::BTreeSet::new();
-    // 内置声明索引只对仓库内那份 SFZ 有效：快照由 `declared_sample_paths`
-    // 对仓库内六份 SFZ 的完整解析生成（键 = `instrument_sfz`），而 `resolved`
-    // 可能指向库根下的另一份同名 SFZ（夹具/用户样本库）。只有解析出来的
-    // 确实是仓库那份文件时才用快照，否则解析实际文件
-    // （T-FIX-2014457：夹具根的 2 样本 SFZ 曾被套上仓库鼓组的 4466 条声明，
-    // 存在性核对全落在夹具根上 ⇒ 4466/0/4466）。
     let embedded = {
         let repo_file = super::sample_roots::repo_root().join(instrument_sfz);
         let same_file = resolved == repo_file
@@ -540,8 +440,6 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
         None
     };
     let samples = embedded.or(parsed_samples.as_deref()).unwrap_or_default();
-    // 样本根与 SFZ 父目录各 canonicalize 一次；逐样本只做词法路径归一，
-    // 不重复 canonicalize（鼓组 4466 个样本 × 10 余次 readlinkat 的主要成本）。
     let canonical_base = resolved.parent().and_then(|path| path.canonicalize().ok());
     let canonical_root = yeban_sfz::instrument::library_root_for_sfz(&resolved)
         .canonicalize()
@@ -553,9 +451,6 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
             declared_samples.insert(candidate);
         }
     }
-    // ⛔ 不逐条 `is_file()`：鼓组一件就声明 8016 个样本，在 FUSE 上 8016 次 stat
-    // 会把列表拖到一分钟。样本根通常就是乐器目录（`.../Programs/xx.sfz` 的祖父）；
-    // 一次递归扫出真实文件集，声明路径在集合里即 present，超出根的才回退 stat。
     let sample_root = resolved
         .parent()
         .filter(|parent| parent.file_name().is_some_and(|name| name == "Programs"))
@@ -566,7 +461,6 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     collect_files(sample_root, &mut present_files);
     let mut present = 0usize;
     let mut missing: Vec<String> = Vec::new();
-    // 响应里示例路径的归一化根：与上面 SFZ 解析用的是同一仓库根。
     let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
@@ -601,10 +495,6 @@ pub(super) fn requires_sample_pack(status: &Value) -> bool {
 }
 
 /// 六个工厂预制**全部连 SFZ 都找不到**时，汇总成一个结构化缺失状态。
-///
-/// 判据刻意用 `sfzPresent == false` 而不是 `requiresSamplePack`：开发树里
-/// SFZ 在、wav 不在是正常的“样本未下载”，列表仍应给出六条；夜半安装包
-/// 连 `assets/samples/` 都不带，六个 SFZ 全缺才是 `sampleLibraryMissing`。
 fn sample_library_missing_state(factory_rows: &[Value]) -> Option<Value> {
     if factory_rows.is_empty()
         || !factory_rows
@@ -669,8 +559,6 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
             rows.push(row);
         }
     }
-    // T-FIX-2004885：整库缺失时不再把六个 `parseError: FileNotFound` 的条目
-    // 当“可用预制”逐条吐给客户端；只保留真正的用户预制，缺失状态由顶层一项说明。
     let sample_library_missing = sample_library_missing_state(&factory_rows);
     if sample_library_missing.is_some() {
         rows.retain(|row| row["kind"].as_str() != Some("system"));
@@ -729,11 +617,6 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
 }
 
 /// 打开工程时校验全部轨引用：系统预制必须在发行表里，用户预制必须在
-/// 内嵌副本或用户库里。查不到 ⇒ 响亮报错，不静默回干声（设计稿 §5）。
-///
-/// # Errors
-///
-/// 任一引用查不到。
 pub fn validate_preset_references(
     project: &YebanProjectV1,
     embedded: &BTreeMap<String, Preset>,
@@ -747,10 +630,6 @@ pub fn validate_preset_references(
 }
 
 /// 解析 `categories` 实参：缺省 = 全部五类；未知类名 ⇒ 响亮拒绝。
-///
-/// # Errors
-///
-/// 类别值不是字符串数组，或含未知类名。
 pub fn parse_categories(raw: Option<&Value>) -> Result<Vec<&'static str>, Fault> {
     let raw = some_or_return!(raw, Ok(PRESET_CATEGORIES.to_vec()));
     let items = some_or_return!(
@@ -795,12 +674,6 @@ pub struct ApplyPlan {
 }
 
 /// 给一条轨拍一张**应用前**快照：处理参数（通道条 / 四件 / 发送 / 宏）＋
-/// **采样器绑定**（T-FIX-409：旁通要连乐器一起回，所以绑定必须进快照；
-/// `None` 本身就是有意义的值 —— 应用前没绑采样器）。
-///
-/// # Errors
-///
-/// 音轨不存在。
 pub fn snapshot_track(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -891,23 +764,12 @@ fn preset_device(
 }
 
 /// 捕获链设备的确定性身份。
-///
-/// ⚠ **与预制标识无关**：同一轨上任何一份预制留下的捕获链都派生出同一组
-/// 身份 ⇒ 换一份预制再应用时能按身份把旧链整体拆掉，不会叠两条 EQ。
 fn captured_chain_id(track_id: &EntityId, index: usize) -> EntityId {
     deterministic_id(&format!("preset-capture:{track_id}:{index}"))
 }
 
 /// 按槽位扫出**捕获链**设备的槽位（升序）。
-///
-/// 判据是身份而不是名字：捕获的设备名保持原样（`EQ` 就是 `EQ`），
-/// 名字不构成可辨认的标记。
-/// 捕获链身份是 `(轨, 插入当时的序号)` 的哈希；用户之后若在链前手工插入
-/// 设备，原设备的**当前下标**会变，但身份不变 ⇒ 必须按「身份集合」匹配，
-/// ⛔ 不能拿当前下标去重算身份（那会漏拆旧链、叠出两台 EQ）。
 fn captured_chain_slots(track: &TrackV3, track_id: &EntityId) -> Vec<usize> {
-    // 捕获链的身份使用过 `0..当前设备数` 里的某个序号；设备只增不减时这个
-    // 范围一定覆盖历史序号。
     let known: std::collections::BTreeSet<EntityId> = (0..track.devices.len())
         .map(|index| captured_chain_id(track_id, index))
         .collect();
@@ -921,15 +783,6 @@ fn captured_chain_slots(track: &TrackV3, track_id: &EntityId) -> Vec<usize> {
 }
 
 /// 把一份预制应用到一条轨的 `Op` 规划（提案路径；不直接改工程）。
-///
-/// 顺序：先拆旧预制设备（下标降序），再追加新设备，最后写发送增益、
-/// 宏、乐器绑定与 `track.preset`。`previous` 快照取自应用前的轨状态
-/// （含采样器绑定，见 [`snapshot_track`]）。
-///
-/// # Errors
-///
-/// 音轨不存在、类别非法、AuxReturn/Master 轨收到 instrument 类预制时**报错**；
-/// 乐器调优的发送目标不存在时不报错（跳过并报告）。
 pub fn build_apply_ops(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -939,9 +792,6 @@ pub fn build_apply_ops(
     let track = project
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
-    // T-FIX-1050：`instrument` 类别要写 `SetTrackSampler`，它只对 MIDI/乐器轨
-    // 有意义。AuxReturn / Master 轨收到 instrument 类预制时必须响亮
-    // 拒绝，⛔ 不能 success+autoMerged 然后把采样器绑到一条总线轨。
     if categories.contains(&"instrument")
         && !preset.instrument_sfz.is_empty()
         && matches!(
@@ -962,7 +812,6 @@ pub fn build_apply_ops(
     let mut applied: Vec<String> = Vec::new();
     let mut device_len = track.devices.len();
 
-    // ① 拆旧预制设备（下标降序：前面的下标不受影响）。
     let mut slots = preset_device_slots(track);
     slots.sort_unstable_by(|a, b| b.cmp(a));
     for slot in slots {
@@ -973,8 +822,6 @@ pub fn build_apply_ops(
         });
         device_len -= 1;
     }
-    // ①b 拆上一条预制留下的**捕获设备链**（按身份扫，与预制标识无关），
-    //    再按本次预制里的顺序整链重建 ⇒ 换预制/重复应用都不会叠设备。
     if categories.contains(&"strip") {
         let mut captured = captured_chain_slots(track, track_id);
         captured.sort_unstable_by(|a, b| b.cmp(a));
@@ -997,7 +844,6 @@ pub fn build_apply_ops(
             device_len += 1;
         }
     }
-    // ② 通道条（strip 类）。
     if categories.contains(&"strip") {
         let params = strip_param_pairs(&preset.strip);
         if !params.is_empty() {
@@ -1010,9 +856,6 @@ pub fn build_apply_ops(
         }
         applied.push("strip".to_owned());
     }
-    // ③ 其余四件（effects 类）。混响 / 卷积的参数对由各自的结构体给出 ——
-    // 字段名已与引擎规范名对齐（`reverb_wet`、`conv_predelay_s` 等），不再走
-    // 「对象键原样加前缀」的通用投影，避免 `mix` 变成引擎不认的 `reverb_mix`。
     if categories.contains(&"effects") {
         for (label, pairs) in [
             (
@@ -1057,7 +900,6 @@ pub fn build_apply_ops(
         }
         applied.push("effects".to_owned());
     }
-    // ④ 发送：只改已有边的增益（§2.5：不增边、不删边、不建 Aux）。
     if categories.contains(&"sends") {
         for send in &preset.sends {
             let edge = project.routing_graph.edges.values().find(|edge| {
@@ -1078,7 +920,6 @@ pub fn build_apply_ops(
         }
         applied.push("sends".to_owned());
     }
-    // ⑤ 宏：只调已有的宏位。
     if categories.contains(&"macros") {
         for (index, macro_parameter) in preset.macros.iter().enumerate() {
             if index < track.macros.len() {
@@ -1094,10 +935,6 @@ pub fn build_apply_ops(
         }
         applied.push("macros".to_owned());
     }
-    // ⑥ 乐器绑定（instrument 类）：只在绑定变化时写。
-    // ⭐ T-FIX-390：整轨快照（`instrument_sfz` 为空 / `instrument == "internal"`）
-    // 不携带乐器身份 ⇒ **不重绑**采样器（否则会把内置合成器轨绑到一个空路径）。
-    // 乐器调优仍按原路径写。
     if categories.contains(&"instrument") && !preset.instrument_sfz.is_empty() {
         let new_sampler = Some(yeban_model::SamplerBinding {
             note_octave_override: None,
@@ -1112,7 +949,6 @@ pub fn build_apply_ops(
         }
         applied.push("instrument".to_owned());
     }
-    // ⑦ 轨预制状态（`previous` = 应用前快照，只保留一份）。
     let auto_load = old_state.as_ref().is_none_or(|state| state.auto_load);
     ops.push(Op::SetTrackPreset {
         track_id: *track_id,
@@ -1133,15 +969,6 @@ pub fn build_apply_ops(
 }
 
 /// 旁通开关的 `Op` 规划。
-///
-/// - `bypassed = true`：恢复 `previous` 快照（通道条、四件、发送、宏），
-///   乐器绑定不变；没有快照 ⇒ 响亮拒绝。
-/// - `bypassed = false`：按当前 `preset_id` 重新应用该预制（`previous`
-///   换成旁通前那一刻的状态）。
-///
-/// # Errors
-///
-/// 音轨不存在、无预制、无快照（旁通时）、预制查不到（取消旁通时）。
 pub fn build_bypass_ops(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -1188,7 +1015,6 @@ pub fn build_bypass_ops(
         });
         device_len -= 1;
     }
-    // 旁通同样要把预制带入的捕获设备链拆掉（否则「旁通」了 EQ 还在）。
     let mut captured = captured_chain_slots(track, track_id);
     captured.sort_unstable_by(|a, b| b.cmp(a));
     for slot in captured {
@@ -1199,7 +1025,6 @@ pub fn build_bypass_ops(
         });
         device_len -= 1;
     }
-    // 快照里的通道条与四件按快照原样装回去（设备名与应用时同一套）。
     if !previous.strip.is_empty() {
         let params: Vec<(String, f32)> = previous
             .strip
@@ -1244,10 +1069,6 @@ pub fn build_bypass_ops(
         });
         device_len += 1;
     }
-    // ⭐ T-FIX-409：旁通要真的回到"应用前"，**乐器一起回**。
-    // 应用时有乐器绑定的预制写过 `SetTrackSampler`；这里按快照把绑定恢复成
-    // 「应用前那一个」——`None` 也要发出（把预制带来的绑定清掉），否则内置
-    // 合成器轨旁通后仍响预制钢琴（A/B 听到的不是原轨）。
     if track.sampler != previous.sampler {
         ops.push(Op::SetTrackSampler {
             track_id: *track_id,
@@ -1255,7 +1076,6 @@ pub fn build_bypass_ops(
             new_sampler: previous.sampler.clone(),
         });
     }
-    // 发送恢复到快照里的增益（边不存在则跳过并报告）。
     for send in &previous.sends {
         let edge = project.routing_graph.edges.values().find(|edge| {
             edge.kind == RoutingKind::SendToAux
@@ -1273,7 +1093,6 @@ pub fn build_bypass_ops(
             None => sends_skipped.push(send.aux.clone()),
         }
     }
-    // 宏恢复到快照里的位置（只调已有的宏位）。
     for (index, macro_parameter) in previous.macros.iter().enumerate() {
         if index < track.macros.len() {
             ops.push(Op::SetMacro {
@@ -1332,7 +1151,6 @@ pub fn nest_strip(pairs: &[(String, f32)]) -> Value {
             strip.insert(out_key.to_owned(), Value::from(value));
         }
     }
-    // `strip_width` 是投影名，嵌回时写回 `width`。
     if let Some(value) = get("strip_width") {
         strip.insert("width".to_owned(), Value::from(value));
     }
@@ -1401,13 +1219,11 @@ pub fn nest_effect(kind: &str, pairs: &[(String, f32)]) -> Value {
     };
     for (name, value) in pairs {
         if let Some(field) = name.strip_prefix(prefix) {
-            // `reverb_wet` / `reverb_wet_mix` 都是 mix；`conv_pre_delay_s` / `conv_predelay_s` 都是 pre_delay_s。
             let field = match field {
                 "wet_mix" => "mix",
                 "pre_delay_s" | "predelay" | "predelay_s" => "pre_delay_s",
                 other => other,
             };
-            // 延迟的 ping_pong 是布尔值：f32 参数里 1.0/0.0 记成布尔。
             if kind == "delay" && field == "ping_pong" {
                 map.insert(field.to_owned(), Value::from(*value != 0.0));
             } else {
@@ -1419,13 +1235,6 @@ pub fn nest_effect(kind: &str, pairs: &[(String, f32)]) -> Value {
 }
 
 /// 从当前轨状态另存一份用户预制（**纯构造，不写盘**：写盘是 `apply` 的事，
-/// 因此 `dryRun` 拿到的预览与真调用是同一份已校验的预制）。
-///
-/// 名重复时响亮拒绝（`overwrite: true` 才覆盖同一标识的文件）。
-///
-/// # Errors
-///
-/// 音轨不存在、轨未绑定已知乐器、名重复且未显式覆盖、序列化超 64 KiB。
 pub fn build_save_preset(
     project: &YebanProjectV1,
     track_id: &EntityId,
@@ -1439,10 +1248,6 @@ pub fn build_save_preset(
     if name.trim().is_empty() {
         return Err(preset_fault("`name` 不得为空".to_owned()));
     }
-    // ⭐ T-FIX-390：`scope:"track"` 是**整轨快照**（设备链 + 发送 + 推子/声相/
-    // mute/solo + 宏），不依赖乐器绑定 ⇒ 内置合成器轨、音频轨都能存。
-    // `scope:"instrument"` 仍然要求"已知乐器"，但错误必须说清是**哪一档**缺什么：
-    // 旧文案把"没有采样器"一律说成"无法确定适用乐器"，对音频轨是误导。
     let (instrument_slug, instrument_sfz) = match (&track.sampler, scope) {
         (Some(sampler), _) => match slug_for_sfz_path(&sampler.path) {
             Some(slug) => (
@@ -1450,8 +1255,6 @@ pub fn build_save_preset(
                 instrument_sfz_path(slug).unwrap_or("").to_owned(),
             ),
             None => {
-                // 绑了非工厂登记的文件：整轨快照仍可存（乐器记 `internal`，
-                // 应用时不重绑）；乐器调优没有可移植的乐器身份 ⇒ 拒绝。
                 if scope == PresetScope::Track {
                     ("internal".to_owned(), String::new())
                 } else {
@@ -1489,8 +1292,6 @@ pub fn build_save_preset(
             (id.clone(), user_preset_path(&id)?, false)
         }
     };
-    // T-FIX-1023：`yeban_save_preset` 也写文件；用户库路径虽由标识派生，仍走
-    // 同一准入门，防止目录目标或伪装成 `.json` 的 `.yeban` 落点被覆写。
     super::store::guard_file_output(&path, None, "json")?;
     let snapshot = snapshot_track(project, track_id)?;
     let strip_pairs: Vec<(String, f32)> = snapshot
@@ -1498,9 +1299,6 @@ pub fn build_save_preset(
         .iter()
         .filter_map(|(name, value)| value.as_f64().map(|number| (name.clone(), number as f32)))
         .collect();
-    // 未经预制的轨没有 `Preset:` 设备：快照是空的 ⇒ 通道条取“当前设备链里
-    // 认得的通道条参数”——这里只认预制设备；空快照另存为平坦通道条（显式写出，
-    // 不猜设备链里其它设备的用途）。
     let strip = if strip_pairs.is_empty() {
         nest_strip(&[])
     } else {
@@ -1529,14 +1327,7 @@ pub fn build_save_preset(
             None
         },
         macros: track.macros.clone(),
-        // 初始 CC 不在轨状态里：由 `plan_save_preset` 在构造后按会话登记
-        // 捕获（轨绑定文件的内容摘要 → registry 里那份装载的 `initial_cc`），
-        // 这里先给空表（序列化时整段省略，与改前逐字一致）。
         cc: BTreeMap::new(),
-        // ⭐ T-FIX-390/414：整轨快照捕获**非预制设备链**（手工插入的 EQ、压缩器
-        // 等）。名字不带 `Preset: ` 前缀的设备原先被直接跳过 ⇒ 「存一套 EQ/发送/
-        // 推子，复用到另一条轨」这条核心工作流在 EQ 上是断的。
-        // 只在 `track` 作用域捕获；乐器调优不碰设备链。空表序列化省略。
         devices: if scope == PresetScope::Track {
             track
                 .devices
@@ -1561,9 +1352,6 @@ pub fn build_save_preset(
             *slot = Some(nest_effect(kind, &pairs));
         }
     }
-    // 混响 / 卷积：从设备参数名反向收成结构体（键集合与引擎规范名同源）。
-    // 设备上若还挂着引擎不认的旧键（`reverb_mix` / `reverb_width` 等），
-    // 这里**响亮拒绝**并点名，不写出一份投影后仍是假话的预制。
     if let Some(params) = snapshot.effects.get("reverb").and_then(Value::as_object) {
         preset.reverb = Some(
             PresetReverb::from_engine_params(params)
@@ -1592,10 +1380,6 @@ pub fn build_save_preset(
 }
 
 /// 把一份已校验的用户预制写进用户库（`yeban_save_preset` 的 `apply`）。
-///
-/// # Errors
-///
-/// 序列化超 64 KiB、建库目录失败、写盘失败。
 pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result<(), Fault> {
     super::store::guard_file_output(path, None, "json")?;
     let bytes = serde_json::to_string_pretty(preset)
@@ -1637,16 +1421,6 @@ pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result
 }
 
 /// 删除用户库里的一份 `user:` 预制（T-FIX-2005388）。
-///
-/// 只认用户库文件：`sys:` 工厂预制是编译期内嵌的发行表，**不是**可删文件；
-/// 文件不存在 ⇒ `ENTITY_NOT_FOUND`（⛔ 不把“已经没了”静默成成功）。
-///
-/// 目录安全：路径只由 `user_preset_path` 从标识派生，标识先过
-/// [`validate_preset_id`]（用户标识不得含 `:` / `/`），因此不会越出用户库。
-///
-/// # Errors
-///
-/// 标识不是 `user:`、文件不存在、删除失败。
 pub fn delete_user_preset(id: &str) -> Result<PathBuf, Fault> {
     if !id.starts_with("user:") {
         return Err(Fault::invalid_param_msg(format!(
@@ -1669,15 +1443,6 @@ pub fn delete_user_preset(id: &str) -> Result<PathBuf, Fault> {
 }
 
 /// 重命名用户库里的一份 `user:` 预制（T-FIX-2005388）。
-///
-/// 只改显示名，**不换标识、不换文件**（标识由 `user:` + ULID 派生，引用它的
-/// 工程与内嵌副本继续有效）。新名为空 / 与库里其它预制重名 ⇒ 响亮拒绝；
-/// 原名不存在 ⇒ `ENTITY_NOT_FOUND`。写盘复用 [`write_user_preset_file`] 的
-/// 同目录临时文件 + fsync + rename，失败时旧文件不受影响。
-///
-/// # Errors
-///
-/// 非用户标识、文件不存在、新名为空、重名、读写盘失败、序列化超限。
 pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf), Fault> {
     if !id.starts_with("user:") {
         return Err(Fault::invalid_param_msg(format!(
@@ -1716,12 +1481,6 @@ pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf),
 }
 
 /// 保存时要内嵌进工程包的用户预制（设计稿 §5）：轨引用的每个 `user:` 预制
-/// 先查会话内嵌副本，再查用户库；`include = false` 时一个都不带（接收方
-/// 打开缺预制会响亮报错）；查不到 ⇒ 响亮拒绝保存，不静默写出缺件工程。
-///
-/// # Errors
-///
-/// 任一引用的用户预制查不到，或内嵌字节超 64 KiB。
 pub fn collect_embedded_presets(
     embedded: &BTreeMap<String, Preset>,
     project: &YebanProjectV1,
@@ -1764,10 +1523,6 @@ pub fn collect_embedded_presets(
 }
 
 /// 解析并校验容器里的内嵌用户预制条目（名 → 标识，字节 → 预制）。
-///
-/// # Errors
-///
-/// 条目名非法、预制解析失败、条目里的标识与条目名不符。
 pub fn parse_embedded_presets(
     entries: &[(String, Vec<u8>)],
 ) -> Result<BTreeMap<String, Preset>, Fault> {

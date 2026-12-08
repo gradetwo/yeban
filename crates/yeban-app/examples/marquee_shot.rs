@@ -1,11 +1,4 @@
 //! 框选目视取帧（line/blank-drag-selection）：在活窗口里真实拖一次橡皮筋，
-//! 把「拖拽中（矩形可见）/ 松手后（选中边框）」两帧连同 3x 裁切落盘 PNG，
-//! 供 1:1 与 3x 目视验收。数字只作诊断，验收靠眼睛（见判据
-//! `tests/clip_marquee_selection.rs` 的语义断言）。
-//!
-//! 用法：`cargo run -p yeban-app --example marquee_shot -- <输出目录>`
-//! 产物：`marquee-before.png` / `marquee-drag.png` / `marquee-drag-3x.png` /
-//! `marquee-after.png`，并在 stdout 打印拖拽的内容帧矩形与松手后的选区集。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,9 +16,6 @@ use yeban_ui_test_port::{
 const NOW_MS: u64 = 1_700_000_000_000;
 const WINDOW: Size = Size::new(1440, 900);
 const FLICKABLE: &str = "arr-lanes-flickable";
-// 车道区左缘在 Flickable 局部帧的偏移 = `headers-width` + 5（实窗里
-// `headers-width` 绑根属性 `track-headers-width` = 240px，⛔ 不是组件
-// 默认值 216px）⇒ 主流程里从窗口现读。
 
 fn save(image: &Rgb8Image, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write(path, encode_rgb8(image))?;
@@ -90,7 +80,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let origin_x = f64::from(port.ui().get_track_headers_width()) + 5.0;
     let visible_tx_max = bounds.width as f32 - origin_x as f32 - 24.0;
 
-    // 与判据同款的几何复算：块 = (x.max(0), track_ys+4, w.max(12), max(52, h-8))。
     let ys = view.track_ys();
     let heights = view.track_heights();
     let block = |clip: &yeban_app::bridge::ClipView| {
@@ -101,9 +90,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (heights[clip.track_index] - 8.0).max(52.0),
         )
     };
-    // 空白按下点：第一条轨道行内第一处 ≥40px 空档中点（连同所在轨号返回，
-    // 目标必须取**异轨**片段 —— 同轨目标会让矩形高度塌成 0，只剩一条线，
-    // 目视等于没画：第一版实帧就是这样被诊断出来的）。
     let (mut sx, mut sy, mut start_track) = (0.0_f32, 0.0_f32, usize::MAX);
     'scan: for track in 0..view.tracks.len() {
         let mut intervals: Vec<(f32, f32)> = view
@@ -133,7 +119,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             break 'scan;
         }
     }
-    // 目标：异轨可见片段的中心（与判据 `clip_marquee_selection` 同款选法）。
     let target = view
         .clips
         .iter()
@@ -166,7 +151,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let drag_frame = port.window().capture()?;
     save(&drag_frame, &out.join("marquee-drag.png"))?;
-    // 3x 裁切中心 = 矩形窗口帧中心。
     let ccx = (f64::from(bounds.x) + origin_x + f64::from(sx + ex) / 2.0) as u32;
     let ccy = (f64::from(bounds.y) + f64::from(sy + ey) / 2.0) as u32;
     save(

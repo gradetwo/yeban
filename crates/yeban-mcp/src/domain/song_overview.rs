@@ -1,101 +1,4 @@
 //! `get_song_overview` —— 整曲多层可视化总览图的 MCP 工具
-//! （设计稿 `~/workspace/yeban-songmap-design.md` §8，Phase 1）。
-//!
-//! ## 架构落点：`SongOverviewProvider` trait + 宿主注入
-//!
-//! 证据（先查再定，不凭假设）：
-//!
-//! 1. `cargo tree -p yeban-mcp -e normal` 里 **`yeban-dsp` 只出现在
-//!    `yeban-render` 的传递依赖里**（`yeban-mcp → yeban-render → yeban-dsp`），
-//!    `yeban-mcp/Cargo.toml` 的 `[dependencies]` 里**没有**它；
-//! 2. `scripts/gates/check_mcp_dependency_direction.py` 的 `FORBIDDEN` 逐字含
-//!    `"yeban-dsp"`（音频栈）、`"yeban-render"`、`"yeban-engine"`，且
-//!    `yeban-render` 那条边只是**已登记例外**（`EXCEPTIONS` 里
-//!    `(yeban-mcp, yeban-render)` 一条）—— 再加一条 `yeban-dsp`
-//!    **直接**依赖边就是第二条未登记违规，守卫会红；
-//! 3. `crates/yeban-app/src/mcp_mount.rs` 的既有口径是**宿主注入镜像**
-//!    （`Domain::set_engine_readings` + `EngineReadingsHandle`）：
-//!    宿主在挂载后把读数交给正在服务的那个 `Domain`，工具只读镜像。
-//!
-//! 因此分析（STFT / LUFS / 情绪公式 / 异常检测）**不住**在 `yeban-mcp` 里：
-//! 本模块只定义
-//!
-//! - 输出形状（[`crate::output_schema::SongOverview`]，§8.2），
-//! - [`SongOverviewProvider`] trait（方法返回那份形状），
-//! - [`plan_song_overview`]（参数校验 + 取 provider + 按 §8.2 量化取整 + 组装）。
-//!
-//! 真实现住在本 crate 的 [`crate::song_overview_provider`]（经
-//! `yeban-render` 的再导出取得 dsp 分析入口，⛔ 不新建 `yeban-dsp` 直接
-//! 依赖边）：形态 A 由 `yeban-app` 在挂载时经
-//! [`super::Domain::set_song_overview_provider`] 注入固定上下文的那份，
-//! 形态 B 由独立二进制在启动时经
-//! [`super::Domain::install_real_providers`] 装上 —— 两种形态的测量
-//! 语义同一份实现。
-//!
-//! ## provider 怎么拿到工程（round 2 的接线口径）
-//!
-//! [`SongOverviewProvider::overview`] 的第一个参数就是 [`Domain`] 当前的活跃工程
-//! —— `plan_song_overview` 里 `require_active` 取到的那一份**原样传进**，
-//! provider 不自己缓存工程快照。三个被否掉的方案：① provider 在构造时领一份
-//! 快照 ⇒ 工具改过工程后它看到的还是旧谱面（过期）；② provider 持共享 cell、
-//! 宿主在修订号前进时刷新 ⇒ 工具调用与刷新之间有竞态窗口；③ provider 回头读
-//! `Domain` ⇒ 调用时正持着分发器的锁，重入即死锁。当前方案三者都没有：
-//! 每一次调用都拿到调用那一刻的活跃工程。
-//!
-//! ## 共享计算与 `cacheHit`（线 H）
-//!
-//! 总览的各层（能量 / 频率 / 密度 / 张力 / 重复 / 打架）全部派生自 provider
-//! 的**一次**分析。此前同一会话里重复调用 `get_song_overview` 时，handler
-//! 每次都重新调 provider：stub 与宿主自备的 provider 没有缓存、每次重算；
-//! 真实 provider 虽有整曲哈希缓存，命中标志却在 handler 处被丢弃，响应里
-//! 没有任何字段能证明"这一次没有重算"。
-//!
-//! 线 H 在 handler 与 provider 之间加**一层共享缓存**（[`SharedOverviewCache`]，
-//! 住在 [`Domain`] 的会话运行态里，`MODEL-ISO-001` 第 2 层）：
-//!
-//! - 键 = 整曲指纹（`yeban-render` 的 `song_overview_hash`，构成见 [`overview_cache_key`]）+ 分辨率 + provider 名，与真实 provider 的渲染缓存同一把指纹；工程任一位变化 ⇒ 指纹变 ⇒ 未命中、重算（失效不需要显式清缓存），换 provider / 换分辨率同理。
-//! - 命中时 provider **一次都不调**：JSON 与 HTML 两种呈现共用同一份
-//!   已缓存总览（`format` 与 `include_png_path` 是呈现开关，不进键）。
-//! - JSON 响应带 `cacheHit`（camelCase，与既有 `provider` / `pngPath`
-//!   等 handler 追加字段同一风格）：命中共享缓存为 `true`，首次计算
-//!   为 `false`。HTML 响应的 `data` 是报告字符串本身、没有字段槽位，
-//!   只共享计算、不带该字段。
-//! - provider 失败 ⇒ 不计数、不留条目（与真实 provider 的缓存口径一致：
-//!   失败不毒化缓存，修好后同一会话必须能算）。
-//!
-//! ## `diagnostics` 的归属
-//!
-//! 异常检测逻辑（`low_mid_buildup`、`compression_squash` 等）由 dsp 线实现并由
-//! 两边共用；本 handler **只消费 provider 已算好的序列与异常条目做映射**，
-//! ⛔ 不在 MCP 里复制一份检测算法（阈值扫描、频段超量判定都不出现在这里）。
-//! 下面的 stub 只在测试里用：它的异常条目是**手算的固定夹具值**（算术写在注释里），
-//! 不是一套检测算法 —— 换真实 provider 时整段 stub 被替掉，handler 一位不动。
-//!
-//! ## 参数与失败语义
-//!
-//! - `resolution`：`"bar"`（缺省）或 `"beat"`；其它值 ⇒ `INVALID_PARAMETER_RANGE`
-//!   （`reason: "unknownResolution"`）。
-//! - `profile`（Phase 2，设计稿 §3.6）：`"default"`（缺省）/ `"orchestral"` /
-//!   `"electronic"`；其它值 ⇒ `INVALID_PARAMETER_RANGE`（`reason: "unknownProfile"`）。
-//! - `expected_levels`（Phase 2，设计稿 §3.5）：段落名 → 期望张力等级（1–5 级）
-//!   的对象，如 `{"Chorus": 5}`；**非对象** ⇒ 协议层 `-32602`（注册表类型
-//!   校验先于领域层）；对象内非整数值、越界等级 ⇒
-//!   `INVALID_PARAMETER_RANGE`（`reason: "invalidExpectedLevels"`）。空对象
-//!   `{}` 合法 = 无标注。等级只活在本次分析请求里，不写工程。
-//! - `include_png_path`：缺省 `false`。Phase 1 **只接受参数、不产 PNG**：
-//!   给 `true` 时响应带 `pngPath: null` + 一句 `pngNote`（Phase 2 再接 Slint
-//!   离屏渲染，设计稿 §8.1），⛔ 不声称已实现未实现的功能。
-//! - `format`：`"json"`（缺省，现有行为一字不动）或 `"html"`（返回完整 HTML 报告
-//!   字符串，见 [`overview_html_report`]）；其它值 ⇒ `INVALID_PARAMETER_RANGE`
-//!   （`reason: "unknownFormat"`）。`format: "html"` 与 `include_png_path: true`
-//!   同给 ⇒ 同码（`reason: "includePngPathRequiresJson"`）：HTML 报告没有
-//!   `pngPath` 槽位，⛔ 不静默忽略。
-//! - 没有活跃工程 ⇒ `NO_ACTIVE_PROJECT`（与其它只读工具同一口径）。
-//! - 宿主没有注入 provider ⇒ `CONFLICT` + `reason: "providerUnavailable"`
-//!   （与 `yeban_launch_scene` 的 `engineUnavailable` 同一款"响亮拒绝"，
-//!   ⛔ 不返回空总览冒充成功）。
-//! - 只读：不改工程、不落盘、不进提交图谱（`Plan::SongOverview` 的
-//!   `commit_delta` 为 0，`commitModel` 为 `"none"`）。
 
 use serde_json::Value;
 
@@ -127,11 +30,6 @@ use super::{Domain, arg_bool, arg_str, require_active};
 pub const PROVIDER_UNAVAILABLE_REASON: &str = "providerUnavailable";
 
 /// 曲风预设档（Phase 2，设计稿 §3.6；MCP 侧的档名表）。
-///
-/// 权重本身住在 `yeban-dsp` 的 `TensionProfile::weights`（唯一事实源）；
-/// 这里只定档名与解析（MCP crate 禁依赖 dsp，见模块头）。真实 provider
-/// （`yeban-app`）把本档名映射成 dsp 档；stub 用同一组数字手算夹具张力
-/// （见下面的 `profile_weights`，与 dsp 逐位一致）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Profile {
     /// 均衡流行摇滚（默认）。
@@ -170,7 +68,6 @@ impl Profile {
 }
 
 /// 时间分辨率（设计稿 §8.2：`resolution` 参数，`bar` | `beat`，缺省 `bar`）。
-/// `Ord` 供 [`OverviewCacheKey`] 用（共享缓存键的一部分）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Resolution {
     /// 小节级（缺省）：`bar_series` 一小节一行。
@@ -194,8 +91,6 @@ impl Resolution {
 }
 
 /// 传给 provider 的请求（分辨率 + Phase 2 的曲风档与期望等级表；
-/// `include_png_path` 是 handler 层的呈现开关，不进 provider —— provider
-/// 只算数，不产图）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SongOverviewRequest {
     /// 时间分辨率。
@@ -219,23 +114,11 @@ impl SongOverviewRequest {
 }
 
 /// 整曲总览分析的**唯一**入口。
-///
-/// 实现方（`yeban-dsp` 侧的真实分析，或测试里的 stub）只做一件事：对当前活跃
-/// 工程算出 §8.2 形状的 [`SongOverview`]。`Debug` 是 trait 约束的一部分 ——
-/// [`Domain`] 派生 `Debug`，provider 以 `Arc<dyn SongOverviewProvider>` 住在
-/// 会话运行态里，`Arc` 的 `Debug` 要求 trait 本身是 `Debug`。
 pub trait SongOverviewProvider: std::fmt::Debug + Send + Sync {
     /// 自述名（进响应 `data.provider`，供调用方与判据区分 stub 与真实实现）。
     fn name(&self) -> &'static str;
 
     /// 对给定的活跃工程做一次总览分析。
-    ///
-    /// `project` 是 [`Domain`] 当前的活跃工程（调用那一刻的版本，见模块头的
-    /// 接线口径）—— provider 不缓存它、不回头读它。
-    ///
-    /// # Errors
-    ///
-    /// 分析不可用（无渲染音频、无谱面）时响亮失败，⛔ 不返回空总览。
     fn overview(
         &self,
         _project: &YebanProjectV1,
@@ -244,12 +127,6 @@ pub trait SongOverviewProvider: std::fmt::Debug + Send + Sync {
 }
 
 /// 共享总览缓存的键（线 H）：整曲指纹 + provider 名 + 分辨率。
-///
-/// 指纹与真实 provider 的渲染缓存同一把（`song_overview_hash`：工程确定性
-/// JSON + 采样率 + 种子 + 曲风档 + 期望等级表）⇒ "工程变了"在两层缓存里
-/// 是同一个判定，不会出现一层失效、另一层还端着旧结果的漂移。分辨率
-/// 单独进键：同一份 dsp 分析在小节级与拍级是两份不同的 §8.2 行集。
-/// provider 名进键：换一个 provider（stub ↔ real）不得命中前一个的结果。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct OverviewCacheKey {
     /// 整曲指纹（SHA-256，`song_overview_hash`）。
@@ -261,8 +138,6 @@ struct OverviewCacheKey {
 }
 
 /// 由（工程，请求，provider 名）算共享缓存键。曲风档的映射与真实 provider
-/// `overview` 里的映射逐项同义（档名同名同义，见
-/// `song_overview_provider` 的 `AnalysisOptions` 构造）。
 fn overview_cache_key(
     project: &YebanProjectV1,
     request: &SongOverviewRequest,
@@ -285,14 +160,6 @@ fn overview_cache_key(
 }
 
 /// 线 H 的**共享计算层**：`get_song_overview` 的会话级总览缓存。
-///
-/// 住在 [`Domain`] 的会话运行态里（`Mutex` 保护：`plan_song_overview`
-/// 只拿到 `&Domain`，与真实 provider 内部的 `Mutex` 缓存同一条先例）。
-/// 条目是 provider 的**未取整**总览：§8.2 取整仍由 handler 在每次响应前
-/// 用 [`rounded`] 做（命中与现算走同一条取整，逐位一致）。命中 / 未命中
-/// 计数是"重复调用不重算"的可测证据（经
-/// [`Domain::song_overview_cache_stats`](super::Domain::song_overview_cache_stats)
-/// 读回）。
 #[derive(Debug, Default)]
 pub struct SharedOverviewCache {
     /// 键 → 未取整总览（`BTreeMap`：确定性迭代序，红线 4 的精神）。
@@ -335,11 +202,6 @@ impl SharedOverviewCache {
     }
 
     /// 查缓存：命中返回克隆结果（`hit = true`，`compute` 一次都不调）；
-    /// 未命中跑 `compute`，成功后存入再返回（`hit = false`）。
-    ///
-    /// # Errors
-    ///
-    /// `compute` 失败时原样透出，且**不计数、不留条目**（失败不毒化缓存）。
     fn get_or_compute(
         &mut self,
         key: &OverviewCacheKey,
@@ -357,32 +219,22 @@ impl SharedOverviewCache {
 }
 
 /// 保留 2 位小数（归一化指标，§8.2）。
-/// `pub(crate)`：`compare_snapshots` 的差值取整复用同一份事实源（⛔ 不另写一份）。
 pub(crate) fn round2(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
 /// 保留 1 位小数（响度与频段能量 dB，§8.2）。
-/// `pub(crate)`：`compare_snapshots` 的差值取整复用同一份事实源（⛔ 不另写一份）。
 pub(crate) fn round1(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
 /// 对 provider 返回的总览按 §8.2 的量化口径取整（handler 的唯一数值动作）。
-///
-/// ⭐ 公开的理由（`--export-song-overview`）：批处理出口要与 `tools/call get_song_overview`
-/// 的 `data` **逐字节**可比 —— 那意味着取整必须走**同一个**函数，⛔ 不是在 app 侧再写一份
-/// "看起来一样"的 `round1`/`round2`（两份取整迟早会漂移，而漂移表现为"同一份工程，
-/// CLI 的文件与工具的回包差 0.1"）。
-///
-/// 调用它的**唯一**义务：`provider.overview()` 之后、序列化之前。
 pub fn rounded(mut overview: SongOverview) -> SongOverview {
     overview.song_meta.duration_sec = round1(overview.song_meta.duration_sec);
     overview.song_meta.base_bpm = round1(overview.song_meta.base_bpm);
     overview.structural_summary.climax_tension = round2(overview.structural_summary.climax_tension);
     overview.structural_summary.dynamic_range_lu =
         round1(overview.structural_summary.dynamic_range_lu);
-    // schema 1.1 的 `repetition`：归一化指标保留 2 位小数（§8.2 同口径）。
     for best in &mut overview.repetition.best_matches {
         best.similarity = round2(best.similarity);
     }
@@ -390,8 +242,6 @@ pub fn rounded(mut overview: SongOverview) -> SongOverview {
     for passage in &mut overview.repetition.repeated_passages {
         passage.mean_similarity = round2(passage.mean_similarity);
     }
-    // schema 1.2 的 `frequency_clash`：重叠度 2 位小数、差距 1 位小数（dB）；
-    // 严重度是分档字符串，不取整（§8.2 同口径）。
     overview.frequency_clash.overall_overlap = round2(overview.frequency_clash.overall_overlap);
     for bar in &mut overview.frequency_clash.bar_overlaps {
         bar.overlap = round2(bar.overlap);
@@ -451,36 +301,14 @@ fn to_u32(value: u64) -> u32 {
 }
 
 /// 把已取整的 §8.2 总览（行式）转置成 dsp 列式并渲染成单文件 HTML 报告（通用标题口径）。
-///
-/// 唯一 HTML 实现住在 `yeban-dsp` 的 `song_overview_report`（经 `yeban-render` 的
-/// 再导出调用，见本文件头的依赖说明）；这里只做机械转置，⛔ 不另写 HTML。
-/// CLI 的 `--export-song-overview-html` 调同一函数 ⇒ 两边逐字节一致。
-/// 标题口径见 [`overview_html_report_with_title`]：两边都传当前工程的
-/// `project.title`，同一工程 ⇒ 同一标题 ⇒ 逐字节一致仍成立。
-///
-/// 转置口径：
-/// - 数值已由 handler 按 §8.2 取整（归一化 2 位、dB 1 位），HTML 显示的正是 JSON 的数；
-/// - `envelope_lo` / `envelope_hi` 的 `None`（无等级）→ dsp 哨兵 [`NO_ENVELOPE`]；
-/// - `resolution: "beat"` 的拍行按小节去重（取每小节首行；拍行值继承所属小节，
-///   逐位相同，去重不丢信息），报告恒为小节级；
-/// - `effective_weights` 不在 §8.2 形状里：填所选曲风档的档位权重（[`profile_weights`]），
-///   报告不展示该字段（只为凑齐 dsp 结构）；自适应权重只活在 dsp 侧，不经 MCP 形状回传；
-/// - `schema_version` 恒为 [`SCHEMA_VERSION`]：§8.2 形状只携带这一版；
-/// - 未知异常类型（§8.2 契约外的值）→ `LowMidBuildup` 兜底：类型名不在契约值域里时
-///   描述文本仍原样保留在报告里（信息不丢）；两条 in-tree provider 只产出契约内的 4 种，
-///   该臂不可达（对照见 `tests/song_overview.rs` 的 `html_report_keeps_unknown_anomaly_text`）。
 #[must_use]
 pub fn overview_html_report(overview: &SongOverview) -> String {
     overview_html_report_with_title(overview, DEFAULT_REPORT_TITLE)
 }
 
 /// 带标题的转置 + 渲染：标题取当前活跃工程的 `project.title`
-/// （`YebanProjectV1.title`，顶层唯一权威；调用点见 `plan_song_overview` 的
-/// HTML 分支，`project` 就是 `require_active` 取到的活跃工程）。
-/// 空标题时渲染器回退到通用标题。
 #[must_use]
 pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> String {
-    // 拍级行按小节去重（取每小节首行）。
     let mut seen = BTreeSet::new();
     let mut rows: Vec<&BarRow> = Vec::new();
     for row in &overview.bar_series {
@@ -551,8 +379,6 @@ pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> 
                 })
                 .collect(),
         },
-        // schema 1.2：分轨频率打架摘要反向搬运（f64 → f32；严重度字符串 → 枚举，
-        // 与 `song_overview_provider` 的正向映射逐项对仗；未知分档落 `"mild"`）。
         frequency_clash: DspFrequencyClashSummary {
             total_groups: overview.frequency_clash.total_groups as usize,
             overall_overlap: overview.frequency_clash.overall_overlap as f32,
@@ -636,9 +462,6 @@ pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> 
 }
 
 /// T-FIX-1132：score-only 的 HTML 报告在通用报告顶部加一条醒目声明。
-///
-/// 不另写一套 HTML 生成代码（与 `render_html_report_with_title` 同源）；只是
-/// 明确告诉读者"本模式没有做音频分析"，⛔ 不把哨兵读成静音或动态为零。
 #[must_use]
 pub fn overview_html_report_score_only_with_title(overview: &SongOverview, title: &str) -> String {
     let mut html = overview_html_report_with_title(overview, title);
@@ -654,7 +477,6 @@ pub fn overview_html_report_score_only_with_title(overview: &SongOverview, title
 }
 
 /// 读 `expected_levels` 实参：缺席 ⇒ 空表；对象 ⇒ 逐项校验（值须为 1–5 级
-/// 的整数）；其它形状 ⇒ `INVALID_PARAMETER_RANGE`（`reason: "invalidExpectedLevels"`）。
 fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
     let Some(value) = call.arguments.get("expected_levels") else {
         return Ok(BTreeMap::new());
@@ -679,12 +501,6 @@ fn arg_expected_levels(call: &ToolCall) -> Result<BTreeMap<String, u8>, Fault> {
 }
 
 /// T-FIX-1132：score-only 下把**音频派生字段**从对外 JSON 里拿掉。
-///
-/// 谱面模式不跑音频分析，DSP 仍按同一映射填了哨兵（频段 −120 dB、响度 −70 LUFS、
-/// 动态范围 0.0）。这些数在 JSON 里冒充"测量值"会被调用方读成"全静音 / 动态为零"。
-/// 内部哨兵保留（DSP 契约不变），只在 MCP 边界**省略**这些字段，并给顶层
-/// `audioUnavailable: true` 显式标明音频面不可用。谱面派生字段（张力 / 密度 /
-/// 重复 / 打架 / 段落 / 谱面动态）一位不动。
 const SCORE_ONLY_AUDIO_BAR_FIELDS: &[&str] =
     &["lufs_short", "lufs_momentary_max", "bands_tilted_db"];
 const SCORE_ONLY_AUDIO_SUMMARY_FIELDS: &[&str] = &["dynamic_range_lu"];
@@ -711,15 +527,6 @@ fn strip_audio_fields_for_score_only(object: &mut serde_json::Map<String, Value>
 }
 
 /// `get_song_overview` 的只读规划（`plan` / `apply` 分工见 `domain/mod.rs` 模块头）。
-///
-/// # Errors
-///
-/// 无活跃工程（`NO_ACTIVE_PROJECT`）、`resolution` 非法
-/// （`INVALID_PARAMETER_RANGE`）、`profile` 非法（同码 +
-/// `reason: "unknownProfile"`）、`expected_levels` 非法（同码 +
-/// `reason: "invalidExpectedLevels"`）、全量模式下宿主未注入 provider
-/// （`CONFLICT` + `providerUnavailable`；`scoreOnly: true` 时不要求
-/// provider），或 provider 自身响亮失败（原样转发）。
 pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Plan, Fault> {
     let project = require_active(domain)?;
     let resolution = match arg_str(call, "resolution") {
@@ -753,21 +560,12 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     };
     let expected_levels = arg_expected_levels(call)?;
     let include_png_path = arg_bool(call, "include_png_path", false);
-    // ⭐ T-FIX-62 / P2-C：`scoreOnly` 开关（与 app CLI 的
-    // `--overview-score-only` 同一个模式）：只要谱面那一份总览，跳过整曲
-    // 渲染与音频面分析 —— 大工程的总览不再被音频面数据撑大，也不再要求
-    // 宿主注入 provider。`profile` / `expected_levels` 是全量模式的分析
-    // 参数，在本模式下不参与计算（纯函数用缺省分析选项，与 app 批处理
-    // 的 ScoreOnly 同一条口径）；它们仍在上面被解析校验，非法值照样响亮拒绝。
     let score_only = arg_bool(call, "scoreOnly", false);
     if format == OverviewFormat::Html && include_png_path {
         return Err(
             fault_json!(invalid_param, "`include_png_path` 只对 `format: \"json\"` 生效：HTML 报告没有 `pngPath` 槽位", "reason": "includePngPathRequiresJson",),
         );
     }
-    // 两种模式共用下游的取整与成形：全量模式走 provider + 共享缓存；
-    // `scoreOnly` 走纯函数（不查缓存 —— 缓存键没有模式维度，把谱面结果
-    // 放进去会毒化全量模式的条目），`provider` 字段如实报 `score-only`。
     let (overview, provider_label, cache_hit) = if score_only {
         let overview = crate::song_overview_provider::score_only_overview_with_resolution(
             project, resolution,
@@ -789,10 +587,6 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
             profile,
             expected_levels,
         };
-        // 线 H 的共享计算层：同一 (工程指纹, provider, 分辨率) 的重复调用直接
-        // 命中 `Domain` 的共享缓存，provider 一次都不调（见模块头）。持锁期间
-        // 调 provider 是安全的：provider 的契约就是不回头读 `Domain`（见模块头
-        // "provider 怎么拿到工程"），不存在重入死锁。
         let key = overview_cache_key(project, &request, provider.name());
         let (overview, cache_hit) = {
             let mut cache = domain
@@ -805,13 +599,6 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     };
     let overview = rounded(overview);
     if format == OverviewFormat::Html {
-        // HTML 形态：`data` 就是报告字符串本身（不是对象；`commitModel` 只注入对象，
-        // 见 `ToolResponse::with_commit_model` 的第二条口径）。它与 JSON 共用上面
-        // 那一次共享计算（命中时同样不重算），但字符串没有字段槽位 ⇒ 不带
-        // `cacheHit`（线 H，见模块头）。
-        // 标题取当前活跃工程的 `project.title`：`project` 是本函数开头
-        // `require_active(domain)` 取到的那一份，即 `domain.active_project()`；
-        // 没有活跃工程时上面那一步已 `NO_ACTIVE_PROJECT` 报错，不必另设回退。
         let html = if score_only {
             overview_html_report_score_only_with_title(&overview, &project.title)
         } else {
@@ -827,19 +614,12 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     let object = data.as_object_mut().expect("SongOverview 序列化后是对象");
     object.insert("provider".to_owned(), Value::from(provider_label));
     object.insert("resolution".to_owned(), Value::from(resolution.as_str()));
-    // ⭐ T-FIX-62 / P2-C：模式如实出现在响应里（缺省全量模式不加这个键，
-    // 与 `provider: "score-only"` 互相印证；调用方据此知道音频面没算）。
     if score_only {
         object.insert("scoreOnly".to_owned(), Value::from(true));
         strip_audio_fields_for_score_only(object);
     }
-    // 线 H：本次响应是否命中共享缓存（首次计算 `false`、重复调用 `true`；
-    // 工程 / 请求 / provider 任一变化后回到 `false`）。与 `provider` /
-    // `pngPath` 同款的 handler 追加字段，⛔ 不进 §8.2 的 struct 本体。
     object.insert("cacheHit".to_owned(), Value::from(cache_hit));
     if include_png_path {
-        // Phase 1 只接受参数、不产 PNG（设计稿 §8.1 的 PNG 是 Phase 2 的 Slint
-        // 离屏渲染）：`pngPath: null` + 一句如实说明，⛔ 不编造路径。
         object.insert("pngPath".to_owned(), Value::Null);
         object.insert(
             "pngNote".to_owned(),
@@ -849,22 +629,7 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
     Ok(super::Plan::SongOverview { data })
 }
 
-// ===========================================================================
-// 测试替身：StubSongOverviewProvider
-//
-// 8 小节、120 BPM、4/4、D minor 的固定夹具。张力按设计稿 §3.2 的公式从每小节
-// 的分量算出（不是手抄的"看起来对"的数），异常条目是手算的固定值。
-// 独立重算的对照在 `crates/yeban-mcp/tests/song_overview.rs` 里：
-// 那里的重算函数与这里的公式是**两份独立实现**，同一组分量必须逐位一致。
-// ===========================================================================
-
 /// 一小节的 stub 分量（§3.2 的五个张力分量 + §8.2 的行字段）。
-///
-/// 字段顺序 = 下面 `FIXTURE_BARS` 逐行的顺序：
-/// `lufs_short` / `lufs_momentary_max` / `score_dyn` /
-/// `density_pitched_onsets_per_beat` / `density_pitched_duty` /
-/// `density_perc_onsets_per_beat` / `pitch_center_midi` / `harmony` /
-/// `active_tracks` / `octave_bandwidth` / `valence_hue` / `density` / `section`。
 #[derive(Clone, Copy, Debug)]
 struct FixtureBar {
     lufs_short: f64,
@@ -879,9 +644,6 @@ struct FixtureBar {
     octave_bandwidth: f64,
     valence_hue: f64,
     /// 预计算归一化密度 `D̂ = clamp(ln(1+d)/ln(17))`（`d` = 每秒等效触发数，
-    /// 设计稿 §3.2；6 位小数，与现场算的 2 位小数取整逐位相同）。
-    /// 夹具数据固定 ⇒ 密度是常量，直接写死；生产区不得调用超越函数
-    /// （`probe_authenticity` R56：`.ln()` 等会让位级硬断言变成跨平台假设）。
     density: f64,
     section: &'static str,
 }
@@ -1011,9 +773,6 @@ const FIXTURE_BARS: [FixtureBar; 8] = [
 ];
 
 /// 8 小节夹具的 8 频段倾斜能量（dB，§4.3；列序 = [`BAND_DEFINITIONS_HZ`]）。
-///
-/// 第 5、6 小节的 Band 3（250–500 Hz）为 −6.8 dB，其余小节约 −12.0 dB ⇒
-/// 超量 **+5.2 dB**（异常条目 `low_mid_buildup` 的算术，见 [`fixture_anomalies`]）。
 const FIXTURE_BANDS: [[f64; 8]; 8] = [
     [-18.2, -14.5, -12.0, -11.4, -15.0, -19.2, -24.0, -31.5],
     [-17.0, -13.8, -12.1, -11.0, -14.6, -18.8, -23.5, -31.0],
@@ -1026,20 +785,9 @@ const FIXTURE_BANDS: [[f64; 8]; 8] = [
 ];
 
 /// 夹具的异常条目（**手算固定值**，不是检测算法；算术逐条写明）：
-///
-/// - `low_mid_buildup` [5, 6]：Band 3 在这两小节为 −6.8 dB，其余小节约
-///   −12.0 dB ⇒ 超量 **+5.2 dB**；
-/// - `compression_squash` [7, 8]：谱面力度从第 6 小节 0.40 涨到第 7 小节
-///   0.54（**+35.0%**），而渲染 LUFS 只从 −14.0 变到 −13.6（**+0.4 LU**）。
-///
-/// 偏离告警阈值（Phase 2）：实际张力超出期望带边界超过 0.15 即告警。
-/// 与 dsp 的 `ENVELOPE_DEVIATION_ALERT` 同值（dsp 是唯一事实源；stub 侧
-/// 的复制值由 mcp 测试钉死，见 `envelope_deviation_anomaly_appears`）。
 pub const ENVELOPE_DEVIATION_ALERT: f64 = 0.15;
 
 /// 期望带偏离异常（Phase 2）：把连续超阈的小节合并成一条
-/// `envelope_deviation` 异常（`bars: [起, 止]`，含端点；描述带最大偏离量）。
-/// 输入是小节级 `(bar, section, deviation)`，须按小节升序。
 fn envelope_anomalies(deviations: &[(u64, String, f64)]) -> Vec<DetectedAnomaly> {
     let mut anomalies = Vec::new();
     let mut run: Option<(u64, u64, String, f64)> = None;
@@ -1090,24 +838,6 @@ fn fixture_anomalies() -> Vec<DetectedAnomaly> {
 }
 
 /// §3.2 的张力公式（固定心理声学锚点，⛔ 不用全曲 Min-Max）。
-///
-/// `T = w_L·L̂ + w_D·D̂ + w_P·P̂ + w_H·Ĥ + w_O·Ô`，其中
-/// `L̂ = clamp((LUFS + 36) / 28)`（锚点 −36 / −8 LUFS）、
-/// `D̂ = clamp(ln(1 + d) / ln(17))`（每秒 16 音符满分）、
-/// `P̂ = clamp((p − 36) / 48)`（锚点 C2 / C6）、
-/// `Ô = 0.5·min(N/8, 1) + 0.5·min(B/5, 1)`。
-/// 密度项 `D̂ = clamp(ln(1+d)/ln(1+16))` 里 `d` 是**每秒等效触发数**
-/// （设计稿 §3.2：速度是密度计算的时基乘数）。stub 的夹具只有"每拍触发数"，
-/// 故 `d = (旋律起音/拍 + 打击起音/拍) × 拍/秒`（120 BPM ⇒ 2 拍/秒）。
-/// ⚠ 两处与真实 provider 的差别（stub 口径，如实写明）：
-/// ① 真实 provider 用 dsp 的聚类后 Onset 数（同拍 30 ms 内柱式和弦记 1 次），
-/// stub 没有逐音时序、聚不了类，用未聚类的两组之和（聚类数的上界）；
-/// ② 占空比 `density_pitched_duty` 不进密度公式（只作行字段回传，与 dsp 同口径）。
-/// 权重按请求的曲风档取（Phase 2）：唯一事实源是 dsp 的
-/// `TensionProfile::weights`，这里的表与之逐位一致（见 `profile_weights`）。
-/// 密度项 `D̂` 直接读 `FixtureBar::density` 预计算值（现场算含 `ln`，
-/// 生产区调用超越函数会红 `probe_authenticity`（R56）；夹具数据固定，
-/// 预计算值与公式的 2 位小数取整逐位相同）。
 fn tension_of(bar: &FixtureBar, weights: [f64; 5]) -> f64 {
     let loudness = ((bar.lufs_short + 36.0) / 28.0).clamp(0.0, 1.0);
     let pitch = ((bar.pitch_center_midi - 36.0) / 48.0).clamp(0.0, 1.0);
@@ -1121,10 +851,6 @@ fn tension_of(bar: &FixtureBar, weights: [f64; 5]) -> f64 {
 }
 
 /// 曲风档权重（Phase 2）：与 dsp `TensionProfile::weights` 逐位一致。
-/// Default [0.30, 0.20, 0.20, 0.15, 0.15]；Orchestral [0.25, 0.15, 0.30, 0.20, 0.10]；
-/// Electronic [0.35, 0.30, 0.10, 0.10, 0.15]。
-/// ⚠ 方差自适应**不在** stub 里：夹具是 8 行固定值、无逐拍分量，算不出 σ；
-/// stub 只证“档位换权重 ⇒ 张力跟着换”这一层，自适应由 dsp 专测钉死。
 fn profile_weights(profile: Profile) -> [f64; 5] {
     match profile {
         Profile::Default => [0.30, 0.20, 0.20, 0.15, 0.15],
@@ -1134,15 +860,12 @@ fn profile_weights(profile: Profile) -> [f64; 5] {
 }
 
 /// 期望等级 → 期望带（Phase 2，dsp `envelope_band` 的 f64 复算）：
-/// 中心 `0.1 + 0.2 × (L − 1)`，半宽 0.15，夹到 [0, 1]。
 fn envelope_band_f64(level: u8) -> (f64, f64) {
     let center = 0.1 + 0.2 * f64::from(level - 1);
     ((center - 0.15).max(0.0), (center + 0.15).min(1.0))
 }
 
 /// 测试替身 provider：对夹具工程返回上面那组固定序列。
-///
-/// ⚠ 只供测试与本地开发用：真实 provider 由 dsp 线提供（见模块头）。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StubSongOverviewProvider;
 
@@ -1158,14 +881,11 @@ impl SongOverviewProvider for StubSongOverviewProvider {
     ) -> Result<SongOverview, Fault> {
         let weights = profile_weights(request.profile);
         let mut bar_series: Vec<BarRow> = Vec::new();
-        // 小节级偏离（拍级展开前收集：异常按小节合并，与 dsp 同口径）。
         let mut envelope_deviations: Vec<(u64, String, f64)> = Vec::new();
         for (index, bar) in FIXTURE_BARS.iter().enumerate() {
             let bar_no = index as u64 + 1;
             let bar_start_sec = index as f64 * 2.0;
             let tension = tension_of(bar, weights);
-            // 期望带（Phase 2）：按段落名查期望等级表；有等级时填带与偏离量，
-            // 无等级时两端为 None、偏离为 0.0（与 dsp 的 −1 哨兵对应，见 app 映射）。
             let (envelope_lo, envelope_hi, target_deviation) =
                 match request.expected_levels.get(bar.section) {
                     Some(&level) => {
@@ -1204,10 +924,6 @@ impl SongOverviewProvider for StubSongOverviewProvider {
             };
             match request.resolution {
                 Resolution::Bar => bar_series.push(row),
-                // stub 的拍级展开（文档化的替身行为）：4/4 拍，一小节 4 拍，
-                // 每拍 0.5 s，值沿用所属小节。真实 provider 在 Phase 1 也走同一条
-                // 继承口径：dsp 只输出小节级序列，逐拍重算需要 dsp 的拍级输出，
-                // 那是 Phase 2 的事（见 `yeban-app` 的 `song_overview_provider`）。
                 Resolution::Beat => {
                     for beat in 1..=4u64 {
                         let mut beat_row = row.clone();
@@ -1253,15 +969,11 @@ impl SongOverviewProvider for StubSongOverviewProvider {
                 dynamic_range_lu: loudest - quietest,
                 detected_anomalies,
             },
-            // stub 不算重复检测（检测在 dsp；见模块头"diagnostics 的归属"）：
-            // 8 行夹具不声称重复与否，字段只保形状完整，值为空摘要。
             repetition: RepetitionSummary {
                 best_matches: Vec::new(),
                 mechanical_index: 0.0,
                 repeated_passages: Vec::new(),
             },
-            // stub 不算打架检测（检测在 dsp；见模块头"diagnostics 的归属"）：
-            // 夹具不声称重叠与否，字段只保形状完整，值为空摘要。
             frequency_clash: FrequencyClashSummary {
                 total_groups: 0,
                 overall_overlap: 0.0,

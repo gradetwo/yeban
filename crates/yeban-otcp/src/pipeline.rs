@@ -1,30 +1,4 @@
 //! 校正流水线：导入 → F0 → 读谱 → snap → 验谱 → 导出 → 验导出 → 量测 → 交付。
-//!
-//! 步骤（设计稿 §3.1）：
-//! 1. MCP 层已把源音频写成任务目录下的 WAV（48 kHz 工程采样率，单声道）；
-//! 2. `import.start`（`idempotencyKey` = yeban 任务 id）→ 轮询 `job.get` 至终态；
-//! 3. `project.get` → 取**最后**一个 content（应用自动打开的 demo 工程在下，
-//!    导入落在上层）；记 `contentId` 与 placement 列表；
-//! 4. 等 F0：轮询 `content.getDetails` 直到 `analysis.f0State == "ready"` ——
-//!    只认 `f0State`；冷启动后首次轮询可花 ~60 s；`f0_failed` / `f0_empty`
-//!    为终态；`NOT_READY` 继续轮询（遵守 `retryAfterMs`）；
-//! 5. `content.getNotes`（游标分页；游标绑定 content 修订 + 音高移位），
-//!    记 index / startContentSec / endContentSec / detectedMidi / targetMidi /
-//!    offsetCents / corrected + 音符参数；修订令牌取最新 `asOf.contents[]`；
-//! 6. `content.autoTune {mode: "snapNotes", expectedRevision（必填）, key}`；
-//!    `REVISION_CONFLICT` → 重读令牌重试一次，再失败；
-//! 7. 重读音符：每个被改的音符须 `corrected: true` 且 `targetMidi` 落在调性音阶上；
-//! 8. `export.start {kind: "clip", target: {placementId}, allowDry: false}` →
-//!    轮询 120 s；`export_wait_timeout` → 只重导一次；
-//! 9. 验导出结果：44100 Hz / 1 通道 / float32 / contents 修订与第 7 步一致 /
-//!    **`dryContents: []`**（非空 = 整次导出失败）；记 `processing`；
-//! 10. 量测导出文件（`measure` 模块），过门才交付。
-//!
-//! 失败语义（设计稿 §4.1 / §6.2）：`RENDER_FAILED` 大声失败、
-//! 什么都不写、⛔ 不重试、不回落干声；模态框先走 `recovery` 循环再上报。
-//!
-//! ⚠ `Key` / `Note` / `JobReceipt` 的形状是本 crate 与 `yeban-mcp`
-//! 适配层的契约；改动须同步 `crates/yeban-mcp/src/domain/otcp.rs`。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -210,7 +184,6 @@ pub struct JobReceipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<Value>,
     /// 服务端块 `{build, instanceId, pid, self_test}`。pid 来自发现文件，
-    /// 用于 MCP 进程死亡后按收据手工回收孤儿子进程。
     #[serde(default)]
     pub server: Value,
     /// `session.info` 的 `processing` 块（原样）。
@@ -321,9 +294,6 @@ impl OtcpDriver {
     }
 
     /// 整 clip 校正（阻塞当前线程；MCP 层在后台线程调用）。
-    ///
-    /// 成功 ⇒ `Ok(收据)`（`status == "succeeded"`）；失败 ⇒ `Err`
-    /// 且收据已写 `failed`（MCP 层读收据拿结构化错误）。
     pub fn correct_clip(&self, request: CorrectionRequest) -> Result<JobReceipt, OtcpError> {
         request.key.validate()?;
         if request.mode != "snapNotes" {
@@ -376,24 +346,15 @@ impl OtcpDriver {
         receipt.server = json!({
             "build": session.build_commit,
             "instanceId": session.instance_id(),
-            // 来源：发现文件 `<pid>.json` 的 pid（`ServerSession::discovery`）。
-            // 收据落盘后即便 MCP 进程死亡，也能凭这个 pid 手工回收孤儿。
             "pid": session.discovery.pid,
         });
         receipt.processing = session.processing.clone();
         receipt.editing_scheme = session.editing_scheme.clone();
         write_receipt(config, receipt);
 
-        // 启动即验 `ui.getState` 并清首跑 onboarding（设计稿 §1.4）：
-        // 新鲜服务端（每任务一个 OPENTUNE_DATA_DIR）启动即有
-        // confirm 对话框 + onboarding 遮罩，不清则首个写调用必报
-        // BUSY(modal_open)。写调用前 `write_call` 还会再跑恢复循环。
         recover_modal(&mut session.client, job_id, 3)?;
 
         let outcome = self.run_with_session(&mut session, request, receipt, deadline);
-        // 关闭（每条路径都走）：先解模态框再退出。取消只对服务端派发
-        // 的任务 id（`session.otcp_jobs`，`j:…` 形）做 best-effort；
-        // 服务端退出本身（quit/kill）已保证无残留进程。
         let otcp_jobs = session.otcp_jobs.clone();
         shutdown_server(&mut session, config, &otcp_jobs, &|client, id| {
             recover_modal(client, id, 3)
@@ -411,15 +372,12 @@ impl OtcpDriver {
         let config = &self.config;
         let job_id = &request.job_id;
 
-        // 自测门（设计稿 §6.3）：该构建无记录时先跑一次再接任务；
-        // fail 只注解错误，⛔ 不拦任务。
         let self_test = ensure_self_test(config, session, job_id)?;
         receipt.server["self_test"] = serde_json::to_value(&self_test).unwrap_or(Value::Null);
         write_receipt(config, receipt);
 
         let client = &mut session.client;
 
-        // 2. 导入。
         let import_job = write_call(
             client,
             job_id,
@@ -438,12 +396,10 @@ impl OtcpDriver {
         session.otcp_jobs.push(import_job_id.clone());
         wait_job_terminal(client, job_id, &import_job_id, deadline)?;
 
-        // 3. 取最后的 content。
         let (content_id, _placements) = last_content_id(client, job_id)?;
         receipt.content_id = Some(content_id.clone());
         write_receipt(config, receipt);
 
-        // 4. 等 F0。
         let placement_id = wait_f0_ready(
             client,
             job_id,
@@ -452,24 +408,20 @@ impl OtcpDriver {
             deadline,
         )?;
 
-        // 5. 读谱（校正前）。
         let (notes_before, revision) = read_notes(client, job_id, &content_id)?;
         receipt.notes_before = notes_before.clone();
         write_receipt(config, receipt);
         let mut revision =
             revision.ok_or_else(|| OtcpError::protocol("getNotes 未返回修订令牌"))?;
 
-        // 6. snap。
         revision = snap_notes(client, job_id, &content_id, &revision, &request.key)?;
 
-        // 7. 重读并验谱。
         let (notes_after, fresh_revision) = read_notes(client, job_id, &content_id)?;
         verify_notes(&notes_before, &notes_after, &request.key)?;
         revision = fresh_revision.unwrap_or(revision);
         receipt.notes_after = notes_after.clone();
         write_receipt(config, receipt);
 
-        // 7b. 可选 noteOps（editNotes；干跑时 dryRun: true 只预测）。
         if !request.note_ops.is_empty() {
             let new_revision = apply_note_ops(
                 client,
@@ -488,12 +440,10 @@ impl OtcpDriver {
             write_receipt(config, receipt);
         }
 
-        // 干跑：不导出、不交付；预测值已在收据里。
         if request.dry_run {
             return Ok(());
         }
 
-        // 8. 导出（超时只重导一次）。
         let export_path = config.job_dir(job_id).join("export.wav");
         let export = export_clip(
             client,
@@ -516,7 +466,6 @@ impl OtcpDriver {
             )
         })?;
 
-        // 9. 验导出结果。
         let (hybrid_mode, backend) = verify_export(
             &export,
             &content_id,
@@ -524,7 +473,6 @@ impl OtcpDriver {
             request.source_duration_secs,
         )?;
 
-        // 10. 量测导出文件。
         let wav = read_wav(&export_path)?;
         let measurement = measure_export(
             &wav,
@@ -543,12 +491,6 @@ impl OtcpDriver {
 }
 
 /// 自测门：该构建无记录时跑一次（同一服务端上），记录后返回。
-///
-/// 自测夹具是合成信号（两段 440 Hz 正弦 + 0.5 s 无声间隙），测的是
-/// 「无声间隙起始的渲染块」这一机制，不是原版 Shiguang 人声切片——
-/// 真实切片只作 `T2` 真实二进制验收（见 `tests/real_binary.rs`），
-/// 驱动⛔ 不把真实人声录音当运行时资产打包。
-/// `fail` 只注解错误，⛔ 不拦任务；自测本身跑不起来 ⇒ 返回 `Err`。
 fn ensure_self_test(
     config: &OtcpConfig,
     session: &mut ServerSession,
@@ -676,7 +618,6 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 }
 
 /// 轮询 `job.get` 至终态；`failed` ⇒ 按服务端错误映射后返回 `Err`。
-/// 返回终态任务的 `result`。
 fn wait_job_terminal(
     client: &mut OtcpClient,
     job_id: &str,
@@ -714,7 +655,6 @@ fn wait_job_terminal(
                 let reason = error.get("reason").and_then(Value::as_str).unwrap_or("");
                 let detail = error.get("detail").and_then(Value::as_str).unwrap_or("");
                 let mut driver_error = OtcpError::from_otcp(kind, reason, detail, job_id);
-                // 失败块等结构化上下文原样透传进 data（供 §6.2 上报）。
                 if let Value::Object(map) = &mut driver_error.data {
                     for (key, value) in error.as_object().map(|o| o.iter()).into_iter().flatten() {
                         if !matches!(key.as_str(), "kind" | "reason" | "detail") {
@@ -767,7 +707,6 @@ fn last_content_id(
 }
 
 /// 等 F0 就绪：轮询 `content.getDetails` 直到 `analysis.f0State == "ready"`。
-/// 返回 `viaPlacementId`（导出用）。
 fn wait_f0_ready(
     client: &mut OtcpClient,
     job_id: &str,
@@ -890,8 +829,6 @@ fn revision_for(content_id: &str, value: &Value) -> Option<String> {
 }
 
 /// `content.autoTune`（snapNotes）：`REVISION_CONFLICT` → 重读令牌重试一次；
-/// 模态恢复由 `write_call` 在每次写前做。
-/// 返回新的修订令牌。
 fn snap_notes(
     client: &mut OtcpClient,
     job_id: &str,
@@ -949,11 +886,6 @@ fn verify_notes(before: &[Note], after: &[Note], key: &Key) -> Result<(), OtcpEr
 }
 
 /// 从 `import.start` / `export.start` 的回值里取服务端派发的任务 id。
-///
-/// 真形状（probe 日志 `otcp_log2.jsonl`，`j:<短id>:<序号>` 形）：
-/// `result.job.jobId`。顶层 `jobId` 不存在——取空串再传给 `job.get`
-/// 会报 `INVALID_ARGUMENT(jobId does not have the form of a job id)`；
-/// 缺失即大声报协议错，⛔ 不静默用空串。
 fn server_job_id(result: &Value) -> Result<String, OtcpError> {
     let nested = result
         .get("job")
@@ -969,9 +901,6 @@ fn server_job_id(result: &Value) -> Result<String, OtcpError> {
     }
 }
 /// 写调用（设计稿 §4.2）：每次写操作前先跑模态恢复循环；
-/// 写调用本身报 `BUSY(modal_open)` 时再恢复一次并重试一次。
-/// 读调用（`project.get`/`getDetails`/`getNotes`/`job.get`）不受
-/// 模态框拒绝，⛔ 不走这里。
 fn write_call(
     client: &mut OtcpClient,
     job_id: &str,
@@ -990,7 +919,6 @@ fn write_call(
 }
 
 /// `content.editNotes`（noteOps 透传；干跑时 `dryRun: true` 只预测）。
-/// 返回新的修订令牌。
 fn apply_note_ops(
     client: &mut OtcpClient,
     job_id: &str,
@@ -1014,7 +942,6 @@ fn apply_note_ops(
 }
 
 /// 导出 clip（`export.start` + 轮询）；`export_wait_timeout` → 只重导一次。
-/// 返回导出任务的 `result`。启动的服务端任务 id 记进 `otcp_jobs`（供关机取消）。
 fn export_clip(
     client: &mut OtcpClient,
     job_id: &str,
@@ -1046,7 +973,6 @@ fn export_clip(
         match wait_job_terminal(client, job_id, &export_job_id, export_deadline) {
             Ok(result) => return Ok(result),
             Err(error) if error.reason == "otcpNotReady" && attempt == 1 => {
-                // 导出等待超时（预算内未终态）：重导一次。
                 continue;
             }
             Err(error) => return Err(error),
@@ -1055,7 +981,6 @@ fn export_clip(
 }
 
 /// `RENDER_FAILED` 的结构化上报（设计稿 §6.2）：失败块 + 音符间隙 +
-/// 构建提交 + 自测记录 + 提示。⛔ 不写任何文件、不重试。
 fn enrich_render_failed(
     error: OtcpError,
     notes_after: &[Note],
@@ -1131,7 +1056,6 @@ fn gap_around(notes: &[Note], sec: f64) -> Value {
 }
 
 /// 验导出结果（设计稿 §3.1 第 9 步）。
-/// 返回 `(hybrid_mode, backend)`（上报值，原样进收据）。
 fn verify_export(
     export: &Value,
     content_id: &str,
@@ -1230,12 +1154,6 @@ pub fn write_receipt(config: &OtcpConfig, receipt: &JobReceipt) {
 }
 
 /// 写初始 `running` 收据（MCP 提交侧在派生后台线程**之前**落盘，⛔ 不等 worker；
-/// 这样提交响应里的 `receipt_path` 立即可读，轮询不会在最初几毫秒撞上
-/// `otcpJobNotFound`）。写失败 ⇒ `Err`（提交侧响亮拒绝，不派生线程）。
-///
-/// # Errors
-///
-/// 任务目录建不出 / 收据写不出 ⇒ `otcpServerGone`（本地 IO 失败）。
 pub fn write_initial_receipt(
     config: &OtcpConfig,
     request: &CorrectionRequest,
@@ -1245,10 +1163,6 @@ pub fn write_initial_receipt(
     fs::create_dir_all(&dir)
         .map_err(|error| OtcpError::io(format!("建任务目录 {} 失败: {error}", dir.display())))?;
     let final_path = dir.join("receipt.json");
-    // 先看已有收据：已经有 running / succeeded / failed / cancelled 时一律不覆盖。
-    // 尤其是 worker 的快速失败终态：旧实现“先 spawn 再补写 initial”会让这里的
-    // running 覆盖 failed，轮询便永久停在 running。现在 spawn 前写 initial，且本函数
-    // 也拒绝覆盖任何已存在且可解析的收据（坏收据则响亮报错，不静默覆盖）。
     match fs::read_to_string(&final_path) {
         Ok(existing) => {
             if serde_json::from_str::<JobReceipt>(&existing).is_ok() {
@@ -1282,10 +1196,6 @@ pub fn write_initial_receipt(
 }
 
 /// 给收据记交付（`delivered_proposal_id`；重复轮询凭它认出"已交付"，⛔ 不重复建提案）。
-///
-/// # Errors
-///
-/// 收据不存在 / 读不出 / 写不出 ⇒ 对应 `OtcpError`。
 pub fn mark_delivered(
     config: &OtcpConfig,
     job_id: &str,

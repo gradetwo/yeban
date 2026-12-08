@@ -1,7 +1,4 @@
 //! 呈现层：ratatui 平铺布局（顶栏 / 左轨道 / 中片段网格 / 右检查器 / 底栏）。
-//!
-//! 本模块只读 `App` 状态画图（外加网格横向窗口跟随播放头/光标这一处视图态调整），
-//! 不改工程、不碰引擎。颜色全部来自 [`crate::theme`]（GUI tokens 取样）。
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -36,14 +33,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
     ])
     .split(root[1]);
     draw_tracks(frame, body[0], app);
-    // 主视图切换（T-FIX-76 第 3 项）：Session 画场景 × 轨道矩阵，
-    // Arrangement 画线性片段网格 —— 同一枚举 `yeban_app::input::View`。
     match app.view {
         View::Arrangement => draw_grid(frame, body[1], app),
         View::Session => draw_session(frame, body[1], app),
     }
     draw_inspector(frame, body[2], app);
-    // `:log` / `:messages`：多行日志覆盖主体区；底栏（最后一条日志 + 状态行）保持。
     if app.log_view.is_some() {
         draw_log_view(frame, root[1], app);
     }
@@ -88,8 +82,6 @@ fn draw_top_bar(frame: &mut Frame<'_>, area: Rect, app: &App) {
             format!("{bar:03}.{beat}.{tick:03} / {} 小节", app.total_bars()),
             Style::default().fg(theme::GOLD_BRIGHT),
         ),
-        // T-FIX-2005222：三开关的当前状态常驻顶栏，拨动后下一帧即变；
-        // 数据源只读既有字段，⛔ 不在 UI 侧另存一份开关。
         Span::styled(
             format!("  {}", app.transport_switch_badges()),
             Style::default().fg(theme::INK1),
@@ -173,8 +165,6 @@ fn draw_tracks(frame: &mut Frame<'_>, area: Rect, app: &App) {
         let cursor = if selected { "▸" } else { " " };
         let mute = if track.mute { "M" } else { "·" };
         let solo = if track.solo { "S" } else { "·" };
-        // 通道电平（T-FIX-81 第 2 项）：同一份 SPSC 链抽干出的逐轨峰值，
-        // 4 格条 + 保持衰减（`App::tick` 每跳衰减一次，与主总线同一个系数）。
         let meter = meter_bar(app.track_peak(id));
         let name = pad_to(&truncate_to(&track.name, 10), 10);
         let text = format!(
@@ -191,8 +181,6 @@ fn draw_tracks(frame: &mut Frame<'_>, area: Rect, app: &App) {
         if selected {
             style = style.bg(theme::BG_RAISED).add_modifier(Modifier::BOLD);
         }
-        // 轨道高度（T-FIX-76 第 2 项）：一行轨占 `track_rows` 个终端行；
-        // 续行只画一条纵向连接符，⛔ 不重复读数（避免"看起来像多了一条轨"）。
         let rows = app.track_rows(id);
         let mut lines: Vec<Line<'static>> = Vec::with_capacity(usize::from(rows));
         lines.push(Line::from(Span::styled(text, style)));
@@ -214,7 +202,6 @@ fn draw_tracks(frame: &mut Frame<'_>, area: Rect, app: &App) {
 
 fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
     let focused = app.focus == Pane::Grid;
-    // 三期：列表视图（音符 / 片段池）是本窗格的内容变体，标题随视图变。
     let title = match app.list_view {
         Some(ListView::Notes { .. }) => "片段 · 音符",
         Some(ListView::Pool { .. }) => "片段 · 池",
@@ -265,7 +252,6 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
     }
     let total = app.total_bars();
     let play_bar = app.playhead_bar_index();
-    // 横向窗口跟随：播放时跟播放头，平时跟光标。
     let anchor = if app.is_playing() {
         play_bar
     } else {
@@ -280,7 +266,6 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
     let bar_ticks = app.bar_ticks().max(1);
 
     let mut lines: Vec<Line<'_>> = Vec::with_capacity(app.track_ids.len() + 1);
-    // 标尺行：小节号 + 播放头 ▼ + 光标下划线。
     let mut ruler: Vec<Span<'_>> = Vec::new();
     for i in 0..visible {
         let bar = offset + i;
@@ -358,8 +343,6 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
             };
             spans.push(Span::styled(cell, cell_style));
         }
-        // 轨道高度（T-FIX-76 第 2 项）：一条轨按 `track_rows` 个终端行重复画，
-        // 于是"整体放大一档"在网格里也看得见（同一份有效像素读数）。
         for _ in 0..app.track_rows(id) {
             lines.push(Line::from(spans.clone()));
         }
@@ -379,7 +362,6 @@ fn pitch_name(pitch: u8) -> String {
 }
 
 /// 音符列表视图（三期）：对象片段的音符按 (起点, 音高) 排序逐行列出，
-/// 位置是片段内相对 tick 换算的小节.拍+余数。
 fn draw_notes_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let Some(ListView::Notes {
         clip_id, anchor, ..
@@ -448,7 +430,6 @@ fn draw_notes_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 /// 片段池列表视图（三期）：每行一个池条目（名 / 内容 / 引用数）。
-/// 引用数 > 0 的条目删除会被模型拒绝（`ClipInUse`），行内先把数亮出来。
 fn draw_pool_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let Some(ListView::Pool { selected }) = app.list_view else {
         return;
@@ -487,9 +468,6 @@ fn draw_pool_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 /// 统一浏览器列表（T-FIX-2002052）：音色 / 设备 / 效果三区合在一张单列清单里。
-///
-/// 行文本只读 `browser_rows()` 的快照；`Enter` 应用、`Delete` 删设备的行为
-/// 在 `App` 侧（见 `browser_apply_selected` / `delete_selected_browser_device`）。
 fn draw_browser_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let Some(ListView::Browser { selected }) = app.list_view else {
         return;
@@ -577,11 +555,6 @@ fn draw_browser_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 /// Session 视图（T-FIX-76 第 3 项）：场景（行）× 轨道（列）矩阵。
-///
-/// 数据只取工程：场景来自 `project.scenes`（与 GUI 投影同序 —— `BTreeMap` 身份
-/// 升序，见 `bridge::project_view`），轨迹来自 `display_track_ids()`（主总线不进
-/// 矩阵，与移轨 / 显示顺序同一口径）。插槽内容在模型里**没有**表达
-/// （GUI `session_view.slint` 同样只画空槽），因此这里不编造"哪个槽装了片段"。
 fn draw_session(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let focused = app.focus == Pane::Grid;
     let block = pane_block("Session", focused);
@@ -640,9 +613,6 @@ fn draw_session(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 name_w.saturating_sub(2)
             )
         );
-        // T-FIX-1022：矩阵格由**真实轨道状态**生成，不再无条件写死「·」。
-        // 模型没有「场景→片段」归属字段（SceneV3 只有 id/name/tempo/color），
-        // ⛔ 不伪造片段关系；这里只画已经存在的混音开关（静音/独奏/独奏安全）。
         for track in tracks.iter().take(shown) {
             let cell = if track.mute {
                 "M"
@@ -658,7 +628,6 @@ fn draw_session(frame: &mut Frame<'_>, area: Rect, app: &App) {
         if let Some(tempo) = scene.tempo {
             row.push_str(&format!(" {tempo:.0} BPM"));
         }
-        // T-FIX-1022：当前 / 排队场景按真实启动读数区分显示（换工程后作废）。
         if app.current_scene().is_some_and(|r| r.id == scene.id) {
             row.push_str(" [当前]");
         }
@@ -694,11 +663,6 @@ fn tick_label(app: &App, tick: u64) -> String {
 }
 
 /// 自动化泳道视图（T-FIX-76 第 4 项）：光标读数 + 采样点列表。
-///
-/// 读数走 `App::automation_readout`（`YebanProjectV1::automation_value_at`
-/// 是唯一求值入口）；列表顺序是模型的 `points_in_tick_order`（`(tick, 身份)`），
-/// 这里不重新排序。曲线名用模型枚举的 `Debug` 名（`Linear` / `SCurve` …），
-/// 与 `yeban_edit_automation` 回执里的 `curve` 同名。
 fn draw_automation_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let Some(ListView::Automation {
         target, selected, ..
@@ -706,7 +670,6 @@ fn draw_automation_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
     else {
         return;
     };
-    // 泳道名与 GUI 同一口径（设备参数显示参数名、宏显示宏名）。
     let kind = app.automation_lane_name();
     let unit = target.nominal_unit().symbol();
     let domain = app.automation_domain().map_or_else(
@@ -899,8 +862,6 @@ fn text_bar(fraction: f32, width: usize) -> String {
 }
 
 /// 4 格通道电平条：线性峰值 → dB → 与推子同一值域的比例。
-///
-/// 值域用 GUI 的 `FADER_MIN_DB` / `FADER_MAX_DB`（同一个常量），⛔ 不另造刻度。
 fn meter_bar(peak: f32) -> String {
     let fraction = if peak <= 0.0 {
         0.0
@@ -993,10 +954,6 @@ fn draw_log_view(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 /// 音源库 / 缺音源引导列表（T-FIX-1531）。
-///
-/// 两段：顶部状态行（含后台下载进度、失败原文、待确认卸载），下面是行列表。
-/// 行顺序由 [`crate::sound::SoundPanel::rows`] 决定：缺音源 → 已装/内置 → 可下载；
-/// 每行都带来源短名，避免“看起来像同一种音源”。
 fn draw_sound_list(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
     let panel = app.sound_panel();
     let rows = panel.rows();
@@ -1088,13 +1045,11 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
         Constraint::Length(1),
     ])
     .split(area);
-    // 第一行：引擎状态（`yeban_query_engine_state` 的 TUI 面）。
     frame.render_widget(
         Paragraph::new(engine_line(app))
             .style(Style::default().fg(theme::INK1).bg(theme::BG_PANEL)),
         rows[0],
     );
-    // 第二行：Canvas 盲文库点阵 —— 位置进度 + 主总线电平。
     let total = app.project_len_ticks().max(1) as f64;
     let position = app.transport().position_ticks as f64;
     let peak = app.master_peak.clamp(0.0, 1.0);
@@ -1103,7 +1058,6 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
         .x_bounds([0.0, total])
         .y_bounds([0.0, 4.0])
         .paint(move |ctx| {
-            // 轨道线（全长，y=1）。
             ctx.draw(&CanvasLine {
                 x1: 0.0,
                 y1: 1.0,
@@ -1111,7 +1065,6 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 y2: 1.0,
                 color: theme::LINE_STRONG,
             });
-            // 已播部分（金）。
             if position > 0.0 {
                 ctx.draw(&CanvasLine {
                     x1: 0.0,
@@ -1121,7 +1074,6 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                     color: theme::GOLD_BRIGHT,
                 });
             }
-            // 播放头竖线。
             ctx.draw(&CanvasLine {
                 x1: position,
                 y1: 0.0,
@@ -1129,7 +1081,6 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 y2: 4.0,
                 color: theme::GOLD_BRIGHT,
             });
-            // 主总线电平（右端竖条，高度 ∝ 峰值）。
             if peak > 0.01 {
                 let x = total * 0.995;
                 let mut points = Vec::new();
@@ -1144,13 +1095,11 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
             }
         });
     frame.render_widget(canvas, rows[1]);
-    // 第二行：日志（最后一条）。
     let log_text = app.log.last().cloned().unwrap_or_default();
     frame.render_widget(
         Paragraph::new(log_text).style(Style::default().fg(theme::INK1).bg(theme::BG_PANEL)),
         rows[2],
     );
-    // 第四行：命令行 / 状态行。
     let status = match app.mode {
         Mode::Command => Line::from(vec![
             Span::styled(":", Style::default().fg(theme::GOLD_BRIGHT)),
@@ -1169,8 +1118,6 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 .vi_count()
                 .map(|count| format!(" 计数 {count}"))
                 .unwrap_or_default();
-            // T-FIX-2002200：选中轨有包含式重叠时，底栏常驻显示"无 XF"计数 ——
-            // 不要求用户先跑命令才发现内层结束处是硬切。
             let containment = app.clip_fade_containment_notices();
             let no_xf = if containment.is_empty() {
                 String::new()

@@ -1,13 +1,4 @@
 //! 集成判据共用的**夹具与渲染驱动**（`line/engine-sound`）。
-//!
-//! 刻意自建工程而不是复用 `yeban_model::samples::filled_project()`：
-//! `filled_project` 的编排是"给契约覆盖用的"（`probability`/`ratchet`/`micro_timing`
-//! 各出现一次、`loop_config` 打开但区间等于摆放），它的**时间栅格不便于**判据
-//! 精确断言"第几个样本起音"。本模块的夹具给出的是**可手算的栅格**：
-//! 120 BPM / 48 kHz / 960 PPQ ⇒ **1 tick = 25 样本**。
-//!
-//! 所有夹具都通过 `EngineSnapshot::from_project` 走**产品路径**（不做任何测试专用
-//! 捷径），因此判据测的是真实的模型 → 快照 → 实时链路。
 
 #![allow(dead_code)]
 
@@ -64,10 +55,6 @@ impl NoteSpec {
 }
 
 /// 夹具的**混音参数**（`line/engine-mix` 新增：声相与音色之前，夹具没有这两项）。
-///
-/// 默认值刻意取"与 `line/engine-sound` 的夹具完全一致"（音量 0 dB、声相居中、
-/// 无设备链 ⇒ 音色旁通），这样既有的 9 条 `synth_render` 判据的**输入**没有被改动，
-/// 只有输出因为声相定律/限制器而改变（见台账 §3 的口径变化表）。
 #[derive(Clone, Copy, Debug)]
 pub struct MixSpec {
     /// 音量 (dB)。
@@ -164,11 +151,6 @@ pub fn note_project(notes: &[NoteSpec]) -> Fixture {
 }
 
 /// 同 [`note_project`]，但轨道带上混音参数（音量 / 声相 / 内置乐器音色）。
-///
-/// 音色走的是**引擎侧临时形状**：`InternalInstrument` 设备的 `params` 里出现
-/// `cutoff_hz` / `resonance` 即被 [`yeban_engine::synth::ToneParams::from_devices`] 采纳
-/// （见该类型与台账 §5 的 needs）。模型的 `DeviceKind` 里没有"合成器"这一档，
-/// 因此夹具用"内置乐器 + 约定参数名"表达，而不是去改模型。
 #[must_use]
 pub fn tuned_project(notes: &[NoteSpec], mix: MixSpec) -> Fixture {
     let mut fixture = note_project(notes);
@@ -207,25 +189,18 @@ pub fn tuned_project(notes: &[NoteSpec], mix: MixSpec) -> Fixture {
 }
 
 /// 音频片段夹具用的**素材哈希**（`audio_clip_project` 的 `ClipContent::Audio` 引用的那个）。
-///
-/// 判据注入 PCM 时按它匹配；写成一个常量 ⇒ 夹具与注入侧不可能各写一个哈希。
 #[must_use]
 pub fn audio_clip_asset() -> yeban_model::AssetHash {
     yeban_model::AssetHash::of_bytes(b"engine-sound-fixture")
 }
 
 /// 主总线 + 一条**音频**轨 + 一个 `ClipContent::Audio` 摆放（起点 tick 0、时值 960）。
-///
-/// ⚠ `from_project` 只把摆放投影成"带素材哈希、**没有** PCM"的 span ⇒ 不注入 PCM 时
-/// 仍然**静音**（判据 J6 钉住的就是这一条："有摆放 ≠ 有声音"）。
 #[must_use]
 pub fn audio_clip_project() -> Fixture {
     audio_clip_project_at(0, 960, 0.0)
 }
 
 /// 同 [`audio_clip_project`]，但显式给出摆放的**起点 tick / 时值 / 片段增益 (dB)**。
-///
-/// 任务单 `#135` 的游标判据需要"起点 tick ≠ 0"的夹具（音频必须恰好在那一 tick 起声）。
 #[must_use]
 pub fn audio_clip_project_at(start_tick: u64, duration_ticks: u64, gain_db: f32) -> Fixture {
     let master = EntityId::new();
@@ -413,10 +388,6 @@ pub fn build(notes: &[NoteSpec], kind: TrackKind, without_clip: bool) -> Fixture
 }
 
 /// 主总线 + **两条** MIDI 轨（各自的片段与音符）+ 两条 `TrackToBus` 边。
-///
-/// `line/engine-wiring-2` 新增：插入链的判据需要**同一次渲染里两条轨挂不同器件**
-/// （一条只有动态级、一条是完整通道条）⇒ 一次测量窗口就覆盖两条逐样本路径。
-/// 与 [`note_project`] 同一个形状（同样的时间栅格、同样的产品路径），只是轨道数 = 2。
 #[must_use]
 pub fn two_track_project(
     first_notes: &[NoteSpec],
@@ -517,37 +488,15 @@ pub fn two_track_project(
 }
 
 /// PDC 槽位重绑夹具里**长支路**的设备链上报延迟（采样点）。
-///
-/// 400 = 16 tick（1 tick = 25 样本）⇒ 落在夹具栅格上。它同时是两条短支路的补偿量
-/// `D(v)`（`L_max = 400`），也就是"槽位换主人时环里留多少历史"的帧数。
 pub const PDC_REBIND_LATENCY: u32 = 400;
 
 /// PDC 槽位重绑夹具的**音符时值**（tick）：960 = 一个四分音符 = 24 000 帧。
 pub const PDC_REBIND_NOTE_TICKS: u64 = 960;
 
 /// PDC 槽位重绑夹具的**力度**。
-///
-/// 刻意压到母线限制器阈值之下：限制器一旦真的压限，它的增益弹道会带上远超
-/// `BUS_LIMITER_LATENCY_FRAMES` 的记忆 ⇒"切换之后跳过那 33 帧就是逐位静音"
-/// 这条窗口口径不再成立（不是缺陷，是夹具没设计好）。
 const PDC_REBIND_VELOCITY: u8 = 40;
 
 /// **PDC 槽位重绑**夹具的角色（`line/engine-20` 新增）。
-///
-/// 四个身份按 **ULID 升序**分配成固定角色。为什么必须排序：`CompensationBank::rearm`
-/// 是**按 `PdcPlan::compensation` 的键序下标**逐槽绑定的（那是一个 `BTreeMap`，
-/// 迭代顺序 = 身份升序）⇒"谁在哪个槽"完全由身份大小决定。判据要能预测"删掉一条轨
-/// 之后谁挪进了谁的槽"，就只能自己把顺序钉住，否则测到的只是运气。
-///
-/// | 角色 | 键序 | 设备链上报延迟 | 音符 | 满计划 `D` | 剪枝后 `D` |
-/// | :--- | :--- | :--- | :--- | :--- | :--- |
-/// | [`removed`](Self::removed) | 1 | 0 | **有**（唯一出声的轨） | 400 | 不存在 |
-/// | [`keeper`](Self::keeper) | 2 | 0 | 无 | 400 | 400 |
-/// | [`slow`](Self::slow) | 3 | [`PDC_REBIND_LATENCY`] | 无 | 0 | 0 |
-/// | [`master`](Self::master) | 4 | 0 | — | 0 | 0 |
-///
-/// 因此 `pruned` 一发布，`keeper` 就**下移进第 1 槽** —— 而那一槽的环里留着
-/// `removed` 的 400 帧历史。
 #[derive(Clone, Debug)]
 pub struct PdcRebindFixture {
     /// 满计划：`removed` / `keeper` / `slow` / `master` 四条节点都在。
@@ -565,10 +514,6 @@ pub struct PdcRebindFixture {
 }
 
 /// 构造 [`PdcRebindFixture`]。
-///
-/// ⚠ `[EntityId::new(); 4]` 只会调**一次** `new()` 再把那个值复制四份
-/// （`EntityId` 是 `Copy`）⇒ 四个身份全相同、路由图会拼出自环。必须用
-/// `core::array::from_fn`。
 #[must_use]
 pub fn pdc_rebind_fixture() -> PdcRebindFixture {
     let mut ids: [EntityId; 4] = core::array::from_fn(|_| EntityId::new());
@@ -599,7 +544,6 @@ fn rebind_silent_track(id: EntityId, name: &str) -> TrackV3 {
 }
 
 /// 一条有一个 960 tick 长音符的 MIDI 轨（`t = 0` 起音，力度见
-/// [`PDC_REBIND_VELOCITY`]）。
 fn rebind_sounding_track(id: EntityId) -> (TrackV3, ClipPoolEntry) {
     let clip = EntityId::new();
     let placement = EntityId::new();
@@ -652,8 +596,6 @@ fn rebind_project(
     }
     tracks.insert(keeper, rebind_silent_track(keeper, "Keeper"));
 
-    // `slow`：唯一带设备链上报延迟的轨。它不出声，只把 `L_max` 钉在
-    // `PDC_REBIND_LATENCY` 上 ⇒ 两条短支路的 `D(v)` 恒等于它。
     let mut slow_track = rebind_silent_track(slow, "Slow");
     slow_track.devices = vec![DeviceDefinition {
         id: EntityId::new(),
@@ -745,8 +687,6 @@ impl Render {
     }
 
     /// 指纹：对**全部样本的位模式**做 FNV-1a 64（含左右两声道）。
-    ///
-    /// 用它做"逐位相同"的证据：打印一行十六进制就能在日志里人眼比对。
     #[must_use]
     pub fn fingerprint(&self) -> u64 {
         let mut hash = 0xcbf2_9ce4_8422_2325u64;
@@ -767,18 +707,12 @@ impl Render {
 }
 
 /// 从工程渲染 `quanta` 个量子（每个量子 128 帧）。
-///
-/// 刻意走**产品路径**：`EngineSnapshot::from_project` → `SnapshotSlot` →
-/// `EngineRuntime::process_quantum`。没有任何测试专用捷径。
 #[must_use]
 pub fn render(project: &YebanProjectV1, quanta: usize) -> Render {
     render_with(project, quanta, 1, |_, _| {})
 }
 
 /// 同 [`render`]，但**显式打开母线限制器**（`limiter_enabled = true`）。
-///
-/// 任务单 `#302` 起生产默认是**关**（监听与导出在样本层对齐），因此"限制器真的
-/// 压了/真的后移 33 帧"这一类判据必须显式 opt-in，而不是依赖默认档。
 #[must_use]
 pub fn render_with_limiter(project: &YebanProjectV1, quanta: usize) -> Render {
     render_with_limiter_and(project, quanta, |_, _| {})
@@ -805,10 +739,6 @@ where
 }
 
 /// 同 [`render`]，但快照由调用方先构造好。
-///
-/// 用途：比较**同一条链的两条投影路径**（例如 `from_project` 与
-/// `from_project_with_latencies`）产生的渲染是否逐位相同 —— 那需要两份不同的快照，
-/// 而 [`render`] 只会自己调 `from_project`。
 pub fn render_snapshot(snapshot: EngineSnapshot, quanta: usize) -> Render {
     render_snapshot_with(snapshot, quanta, |_, _| {})
 }
@@ -894,19 +824,7 @@ pub fn zero_crossings(samples: &[f32]) -> usize {
         .count()
 }
 
-// ---------------------------------------------------------------------------
-// `line/engine-mix` 新增：声部级夹具（不经过模型 → 快照的投影）
-// ---------------------------------------------------------------------------
-
 /// 直接驱动 [`yeban_engine::synth::SynthEngine`] 的最小夹具。
-///
-/// 用途：声部窃取淡出、声部滤波器这些**声部级**行为在端到端路径上很难构造
-/// （要撞复音上限、要挂设备链），而它们又是本线的核心判据。这里给出一个
-/// **不经过模型投影**的入口：调度表由调用方手搓，音色由 `tones` 给。
-///
-/// 仍然走产品路径的**合成**部分：`begin_snapshot` → `render_track` →
-/// 逐样本（整数相位 + ADSR + 可选滤波器）。只有"tick → 样本"这一步是手写的，
-/// 因为那一部分的判据已经由 `synth_render.rs`（J3/J9）覆盖。
 pub struct SynthRig {
     /// 被测合成器。
     pub engine: yeban_engine::synth::SynthEngine,
@@ -994,16 +912,7 @@ pub fn max_step_in(samples: &[f32], from: usize, to: usize) -> f32 {
     max_step(&samples[from..to])
 }
 
-// ---------------------------------------------------------------------------
-// `line/transport-engine` 新增：走带判据用的装配
-// ---------------------------------------------------------------------------
-
 /// 走带判据的装配：**保留事件生产端**，因此可以在量子之间真的发走带命令。
-///
-/// 与 [`Runtime`] 的区别只有一处：`Runtime` 刻意丢掉生产端（它不需要发命令），
-/// 而走带判据必须能发 —— 走带命令走的是**产品路径**（`EngineEvent::Transport`
-/// → 实时侧在量子边界出队应用），不是"直接调状态机"。两条路径都有判据：
-/// 状态机本身在 `yeban_engine::transport` 的单元判据里，这里测的是**接线**。
 pub struct TransportRig {
     /// 快照槽（控制线程侧）。
     pub slot: std::sync::Arc<SnapshotSlot>,

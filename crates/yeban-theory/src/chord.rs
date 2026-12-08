@@ -1,23 +1,4 @@
 //! 和弦构造、符号解析与转位 [ROAD-M4-003]。
-//!
-//! ## 符号语法
-//!
-//! [`Chord::from_symbol`] 吃的是**爵士/流行和弦符号**，而不是完整记谱法：
-//!
-//! ```text
-//! <根音><后缀>[/<低音>]
-//! ```
-//!
-//! - 根音：`A`..`G`，可带 `#` / `b` / `##` / `bb`，大小写不敏感（`bb13` = `Bb13`）。
-//! - 后缀：见 [`ChordKind`]；同时接受爵士简写（`C-7` = `Cm7`、`CΔ7` = `Cmaj7`）
-//!   与符号写法（`C°7` = `Cdim7`、`Cø7` = `Cm7b5`）。
-//! - 可选斜杠低音：`C/E`、`G/B`。
-//!
-//! ## 音名拼写
-//!
-//! 一个 [`PitchClass`] 对应多个音名。和弦自带 [`Tonality`]，用来决定 `symbol()`
-//! 输出 `Bb13` 还是 `A#13`。默认调性由根音自身的写法推断：`Bb…` → 降号侧，
-//! `F#…` → 升号侧，`C…` → 无升降。
 
 use core::fmt;
 use core::str::FromStr;
@@ -27,9 +8,6 @@ use crate::pitch::{NoteName, Pitch, PitchClass, parse_pitch_class};
 use crate::scale::{Scale, ScaleKind};
 
 /// 和弦种类。
-///
-/// 每一种都对应一条固定的半音叠置公式（见 [`ChordKind::intervals`]）。
-/// 本 crate **不做** `C7#11b13` 这类任意叠加的通用引擎，符号解析只认这张表。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ChordKind {
     /// 大三和弦 (1 3 5)。
@@ -241,13 +219,6 @@ impl ChordKind {
     }
 
     /// 从后缀文本解析和弦种类。
-    ///
-    /// 后缀比较**大小写敏感**：`m7` 是小七、`M7` 是大七，这是爵士记谱的既有约定。
-    ///
-    /// # Errors
-    ///
-    /// 后缀不在任何 [`ChordKind::accepted_suffixes`] 中时返回
-    /// [`TheoryError::ChordQualityUnknown`]。
     pub fn from_suffix(suffix: &str) -> Result<Self, TheoryError> {
         let all = [
             Self::SixNine,
@@ -309,26 +280,8 @@ impl Tonality {
     }
 
     /// 依据根音文本的写法推断调性：`Bb…` → 降号侧，`F#…` → 升号侧。
-    ///
-    /// ## 口径（裁决 R42：文档是规范）
-    ///
-    /// **根音字母**与**它之后的变音记号**必须分开：先取根音字母，再看字母**之后**
-    /// 的记号。因此：
-    ///
-    /// - `B` / `b` / `B#` / `B##` / `B♯` ⇒ [`Tonality::SharpMajor`]
-    ///   （字母 `B` 本身**不是**降号记号）；
-    /// - `Bb` / `bb` / `Bbb` / `Cb` / `C♭` ⇒ [`Tonality::FlatMajor`]。
-    ///
-    /// 变音记号集合与 [`crate::pitch::parse_pitch_class`] **完全一致**
-    /// （降号 = `b` / `B` / `♭`，升号 = `#` / `♯`）：两个函数吃的是
-    /// [`Chord::from_symbol`] 切出来的**同一段根音文本**，口径必须相同。
-    ///
-    /// 旧口径先 `to_ascii_lowercase()` 再 `contains('b')`，于是大小写字母 `B`/`b`
-    /// 被当成了降号记号，且 Unicode `♭` 完全没被认出来（判据
-    /// `infer_from_root_text_separates_the_letter_from_the_accidental` 钉住修复后的表）。
     #[must_use]
     pub fn infer_from_root_text(text: &str) -> Self {
-        // 首字符是根音字母，其余字符是变音记号（与 `parse_pitch_class` 同一切法）。
         let mut chars = text.chars();
         chars.next();
         let accidental = chars.as_str();
@@ -380,24 +333,13 @@ impl Chord {
     }
 
     /// 解析和弦符号。
-    ///
-    /// # Errors
-    ///
-    /// 根音缺失/非法返回 [`TheoryError::ChordRootUnknown`]；后缀非法返回
-    /// [`TheoryError::ChordQualityUnknown`]；斜杠低音非法返回
-    /// [`TheoryError::NoteNameUnknown`]。
     pub fn from_symbol(text: &str) -> Result<Self, TheoryError> {
         let trimmed = text.trim();
         if trimmed.is_empty() {
             return Err(TheoryError::ChordRootUnknown);
         }
-        // 根音 = 首个字母 + 紧随的变音记号（`#` / `b`，大小写不敏感）。
         let mut split_at = 0usize;
         let mut seen_letter = false;
-        // M1-D7：按**字符**扫（不是字节）—— `F♯m7` 的 `♯` 占 3 字节，旧写法
-        // `.bytes()` 只认 ASCII `#`/`b`/`B`，`♯` 的首字节 `0xE2` 直接触发
-        // `break`，根音切成 `F`、后缀剩 `♯m7` 而报错；与 `parse_pitch_class`
-        // 接受 `♯`/`♭` 的口径一致。
         for (index, ch) in trimmed.char_indices() {
             match ch {
                 'A'..='G' | 'a'..='g' if !seen_letter => {
@@ -416,10 +358,6 @@ impl Chord {
         let root_text = &trimmed[..split_at];
         let root = parse_pitch_class(root_text).map_err(|_| TheoryError::ChordRootUnknown)?;
 
-        // 后缀与可选斜杠低音。
-        //
-        // **顺序很关键**：`C6/9` 里的 `/` 属于后缀本身（六九和弦），而不是
-        // 斜杠低音。因此必须先在**后缀的开头**剥掉 `6/9`，再处理剩下的 `/`。
         let rest = &trimmed[split_at..];
         let (suffix, bass_text) = if let Some(after) = rest.strip_prefix("6/9") {
             ("6/9", after.strip_prefix('/'))
@@ -442,8 +380,6 @@ impl Chord {
     }
 
     /// 规范符号输出：`symbol()` → `from_symbol()` 恒等（含斜杠低音）。
-    ///
-    /// 根音拼写跟随 [`Chord::tonality`]：`Bb13` 不会输出成 `A#13`。
     #[must_use]
     pub fn symbol(&self) -> String {
         let root_name = self.root_name();
@@ -466,7 +402,6 @@ impl Chord {
     /// 任意音级在本和弦调性下的规范音名。
     #[must_use]
     pub fn pitch_class_name(&self, pc: PitchClass) -> NoteName {
-        // 用 C 大调 / a 小调的字母序列拼写：它覆盖全部七个字母。
         let scale = Scale::new(
             match self.tonality {
                 Tonality::Minor => PitchClass::A,
@@ -499,10 +434,6 @@ impl Chord {
     }
 
     /// 构成音的 MIDI 音高：根音落在 `root_octave` 八度，九/十三音自动上移八度。
-    ///
-    /// # Errors
-    ///
-    /// 结果超出 `0..=127` 时返回 [`TheoryError::PitchOutOfRange`]。
     pub fn pitches(&self, root_octave: i8) -> Result<Vec<Pitch>, TheoryError> {
         let base = (i32::from(root_octave) + 1) * 12 + i32::from(self.root.semitones());
         self.kind
@@ -519,10 +450,6 @@ impl Chord {
     }
 
     /// 设置斜杠低音。低音必须属于和弦构成音。
-    ///
-    /// # Errors
-    ///
-    /// `bass` 不是本和弦构成音时返回 [`TheoryError::ChordQualityUnknown`]。
     pub fn with_bass(self, bass: PitchClass) -> Result<Self, TheoryError> {
         if self.pitch_classes().contains(&bass) {
             Ok(Self {
@@ -535,8 +462,6 @@ impl Chord {
     }
 
     /// 第 `inversion` 转位：0 = 原位，1 = 第一转位，以此类推（对构成音数取模）。
-    ///
-    /// 返回的 `Chord` 会带上对应的斜杠低音，因此 `symbol()` 会输出 `C/E` 这样的写法。
     #[must_use]
     pub fn inversion(&self, inversion: u8) -> Self {
         let tones = self.pitch_classes();
@@ -559,18 +484,11 @@ impl Chord {
     }
 
     /// 声位：把构成音放到指定八度、并保持音高升序。
-    ///
-    /// # Errors
-    ///
-    /// 结果超出 `0..=127` 时返回 [`TheoryError::PitchOutOfRange`]。
     pub fn voicing(&self, root_octave: i8) -> Result<Vec<Pitch>, TheoryError> {
         self.pitches(root_octave)
     }
 
     /// 从一组实际音高反查和弦。
-    ///
-    /// 取音高的八度等价音级集合，尝试全部根音（集合内元素）× 全部
-    /// [`ChordKind`]，要求构成音集合**完全相等**。找不到时返回 `None`。
     #[must_use]
     pub fn from_voicing(pitches: &[Pitch]) -> Option<Self> {
         if pitches.len() < 3 {
@@ -602,7 +520,6 @@ impl Chord {
             ChordKind::Add9,
             ChordKind::SixNine,
         ];
-        // 低音视为斜杠低音候选。
         let lowest = pitches.iter().map(|p| p.value()).min()?;
         let bass = Pitch::new(i32::from(lowest)).ok().map(|p| p.pitch_class());
         for &root in &classes {

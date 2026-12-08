@@ -3,12 +3,6 @@ import { Theme, CommandPaletteItem, Tokens } from "tokens.slint";
 export component CommandPaletteModal inherits Rectangle {
     in-out property <bool> is-open: false;
     in-out property <string> filter-text: "";
-    // ⚠ T-FIX-2003220：persona 这四条的 `shortcut` 曾是裸数字 `1`..`4`，那是**假承诺** ——
-    // 解析表里裸数字是 `SelectTool`（`input.rs` 第 6 步的 `Character('1'..='5')`），
-    // 而 persona 切换根本没有键盘入口（只有点这一行 / 点走带栏的四个 persona 按钮）。
-    // 空串 = "本命令没有快捷键"，渲染侧对空串不画键徽标 ⇒ 面板不再许诺按不出来的键。
-    // ⛔ 不要为了填空而发明 `Alt+1..4`：`Alt+1`/`Alt+2` 已是 `ShowView(Session/Arrangement)`
-    // 的既有语义（`[UI-NOTE-005]` 点名的备选视图切换），复用它会把两件事说成一件事。
     in-out property <[CommandPaletteItem]> commands: [
         { id: "file-new", title: @tr("新建空白工程"), category: "File", shortcut: Tokens.is-macos ? "Cmd+N" : "Ctrl+N" },
         { id: "track-add-midi", title: @tr("新建 MIDI 轨"), category: "Track", shortcut: Tokens.is-macos ? "Cmd+Shift+N" : "Ctrl+Shift+N" },
@@ -43,9 +37,6 @@ export component CommandPaletteModal inherits Rectangle {
                 alignment: center;
 
                 Rectangle {
-                    // 高 DPI（T-FIX-2003214）：设计尺寸是上限。本外壳由两层
-                    // `alignment: center` 的布局居中，比父级小时自然居中，
-                    // 因此只需收缩、不需要夹 x/y。
                     width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
                     height: Math.max(Tokens.modal-inset, Math.min(400px, root.height - Tokens.modal-inset * 2));
                     background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel-alt;
@@ -58,7 +49,6 @@ export component CommandPaletteModal inherits Rectangle {
                         padding: 0px;
                         spacing: 0px;
 
-                        // Header with input
                         Rectangle {
                             height: 48px;
                             background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt;
@@ -172,8 +162,6 @@ export component CommandPaletteModal inherits Rectangle {
                                                     }
                                                 }
                                             }
-                                            // T-FIX-2003220：空 `shortcut` = 本命令没有快捷键，
-                                            // 此时不画键徽标（否则会留一个空胶囊，"空白"看起来像坏数据）。
                                             if (cmd.shortcut != "") : Rectangle {
                                                 background: Theme.accent.with-alpha(0.18);
                                                 border-radius: 3px;
@@ -221,7 +209,6 @@ export component HotspotOverlay inherits Rectangle {
             padding: 24px;
             alignment: space-between;
 
-            // Top Header
             Rectangle {
                 height: 44px;
                 border-color: Theme.track-drum.with-alpha(0.40);
@@ -280,12 +267,10 @@ export component HotspotOverlay inherits Rectangle {
                 }
             }
 
-            // 3 Architectural Highlight Cards
             HorizontalLayout {
                 spacing: 16px;
                 alignment: center;
 
-                // Card 1
                 Rectangle {
                     width: 350px;
                     height: 190px;
@@ -315,7 +300,6 @@ export component HotspotOverlay inherits Rectangle {
                     }
                 }
 
-                // Card 2
                 Rectangle {
                     width: 350px;
                     height: 190px;
@@ -345,7 +329,6 @@ export component HotspotOverlay inherits Rectangle {
                     }
                 }
 
-                // Card 3
                 Rectangle {
                     width: 350px;
                     height: 190px;
@@ -376,7 +359,6 @@ export component HotspotOverlay inherits Rectangle {
                 }
             }
 
-            // Bottom tip
             Rectangle {
                 height: 24px;
                 Text {
@@ -430,9 +412,6 @@ export component ToastBanner inherits Rectangle {
                     font-weight: 600;
                     color: Tokens.skin-text-strong;
                     vertical-alignment: center;
-                    // report-3 §7 #10：控制室 toast 含 4 个字段，单行只能显示成
-                    // 「· ...」。允许按词换行（两行 10px 字仍在 34px 气泡内），
-                    // elide 仅作超出两行后的兜底。默认帧无 toast ⇒ 不动 golden。
                     wrap: word-wrap;
                     overflow: elide;
                 }

@@ -1,15 +1,4 @@
 //! 插件与 ARA 面板证据图（T-FIX-83，取证工具，**不是**产品路径）。
-//!
-//! 用法：
-//! `cargo run -p yeban-app --example plugin_panel_shots -- [输出目录]`
-//!
-//! 三帧：
-//! 1. `plugin-entry-1x.png` —— 下坞「插件」入口（关闭面板时的 1:1）；
-//! 2. `plugin-panel-1x.png` —— 面板打开后的 1:1，左右两栏同时可见；
-//! 3. `plugin-panel-3x.png` —— 面板中段最近邻 3x 裁切，供逐字目视。
-//!
-//! 面板里的数据行是本工具直接写模型（视觉取证），不是扫描结果；扫描 /
-//! 装载 / ARA 的真实语义由 `plugin_panel` 的单元测试与宿主编排覆盖。
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -125,7 +114,6 @@ fn main() {
     ui.show().expect("show 主窗口");
     let _ = render_frame(&window, width, height);
 
-    // 帧 1：关闭面板，下坞「插件」入口 1:1。
     let (frame, elapsed) = render_frame(&window, width, height).expect("entry 帧必须重绘");
     write_png(
         &format!("{out_dir}/plugin-entry-1x.png"),
@@ -139,7 +127,6 @@ fn main() {
         non_black_pixels(&frame),
     );
 
-    // 帧 2：开面板，视觉数据行（两列同时可见）。
     ui.invoke_open_plugin_panel();
     assert!(ui.get_plugin_panel_open(), "插件面板必须打开");
     ui.set_plugin_target_label(SharedString::from("Track 2 · Pad（示例目标轨）"));
@@ -232,7 +219,6 @@ fn main() {
         non_black_pixels(&frame),
     );
 
-    // 帧 3：面板中段 3x 裁切（中心 800,450；源 480×320 → 1440×960）。
     let cropped = crop3x(&frame, width, height, 800, 450, 1440, 960);
     write_png(
         &format!("{out_dir}/plugin-panel-3x.png"),
@@ -246,10 +232,6 @@ fn main() {
     assert!(!ui.get_plugin_panel_open(), "关闭后 open 必须为假");
     println!("plugin-shot OK");
 }
-
-// ---------------------------------------------------------------------------
-// 最小 PNG 写出（存储式 deflate；与 examples/drum_gen_shots.rs 同款）
-// ---------------------------------------------------------------------------
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut table = [0u32; 256];

@@ -1,19 +1,4 @@
 //! TUI 音源库管理面（T-FIX-1531）：列内置/已装/可下载音源、缺音源引导、
-//! 在线安装（后台线程 + 进度）、确认后卸载。
-//!
-//! 本模块只做**状态与动作**，不画图；所有磁盘/下载动作都复用
-//! `yeban_app::sound_library` 的既有实现（`scan_installed` / `fetch_catalog` /
-//! `download_pack` / `install_pack_archive` / `delete_library`），缺音源识别复用
-//! `yeban_app::missing_sounds::collect`。⛔ 不另造下载、解压、扫描或“音源缺不缺”
-//! 的第二套判断。
-//!
-//! 安装走后台线程：`download_pack` 的进度回调把 `(已下, 总量)` 发回主线程，
-//! [`SoundPanel::tick`] 每跳抽干，界面因此能持续显示“下什么/多大/进度”，
-//! 而不是在阻塞调用里黑屏。失败由 `download_pack` 自己清理 `.part` / `.zip` /
-//! 解包临时区；本模块只把错误原文写进 `status`，不静默吞掉。
-//!
-//! 卸载必须先 [`SoundPanel::request_delete`] 再 [`SoundPanel::confirm_delete`]
-//! （对应界面里的 `y` 确认）；删除目标只认 `user:` 前缀，内置音源一律拒绝。
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -236,9 +221,6 @@ impl SoundPanel {
     }
 
     /// 行清单：缺音源（若有）→ 已装/内置 → 未安装的目录包。
-    ///
-    /// 排序口径与 `scan_installed` 一致（内置/用户各自按目录名）；目录按
-    /// `name` + `id` 排，防止上游目录顺序抖动导致界面行跳动。
     #[must_use]
     pub fn rows(&self) -> Vec<SoundRow> {
         let mut rows = Vec::new();
@@ -283,9 +265,6 @@ impl SoundPanel {
     }
 
     /// 打开音源库：扫描已装 + 识别缺音源；`online` 为真时再拉在线目录。
-    ///
-    /// 在线目录失败不清空已装列表，而是把错误原文放进 `status`；这正是
-    /// `CatalogError::message` 的显示口径，⛔ 不拿缓存或示例包充数。
     pub fn open(
         &mut self,
         project: &yeban_model::YebanProjectV1,
@@ -442,9 +421,6 @@ impl SoundPanel {
     }
 
     /// `:sound install-file <id> <path>`：装一个已下载到本地的归档（离线/审计）。
-    ///
-    /// 与在线安装后半段**同一条** `install_pack_archive`（验证、解包、落位、标记），
-    /// 因此失败同样由它清理临时区，不留半成品。
     pub fn install_archive(
         &mut self,
         id: &str,

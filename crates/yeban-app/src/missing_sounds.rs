@@ -1,16 +1,4 @@
 //! ⭐ **打开工程时的"音源缺失"引导**（设计原则见 `docs/UX-错误与提醒设计原则.md`）。
-//!
-//! ## 它解决的是哪一个体验缺口
-//!
-//! 工程里某条轨绑着一份 SFZ，而那件音源没装在本地时，引擎起不来。此前这件事
-//! **只在终端里**喊一句 `SFZ 摊平失败: 读 SFZ 失败: SFZ 路径 …` —— 界面照常打开，
-//! 用户按播放没声，既不知道原因，也不知道该做什么。
-//!
-//! 本模块把"哪条轨、缺哪件、能不能一键装回来"**在进界面之前**算清楚，交给宿主
-//! 播给界面：能对上内置清单的 ⇒ 直接筛出可下载项；对不上的 ⇒ 如实说"清单里没有"，
-//! 并把轨道名留给用户自己挑。
-//!
-//! ⚠ 本模块**只读**：不写工程、不下载、不碰撤销树。所有动作由用户点一下触发。
 
 use std::path::Path;
 
@@ -28,9 +16,6 @@ pub struct MissingSound {
     /// 模型里写下的那条路径原文。
     pub path: String,
     /// SFZ 解得开、但其中 `sample=` 指向的样本读不到（逐条原文 ＋ 路径 ＋ 理由）。
-    ///
-    /// ⚠ 空只表示"这一层没有缺口"：SFZ 解析失败时这里会放一条诊断，
-    /// ⛔ 不允许静默当成"已装"（那样用户按播放仍然没声，却什么都看不到）。
     pub missing_samples: Vec<MissingSample>,
     /// 能对上内置清单时：包 id（= 安装后的目录名，也是搜索框直接能筛到的词）。
     pub pack_id: Option<String>,
@@ -43,9 +28,6 @@ pub struct MissingSound {
 }
 
 /// 乐器大类 —— 只用来**挑相近的替代品**，不参与任何音频判定。
-///
-/// 取值刻意与内置清单的 `category` 字段同名（`Acoustic Piano` / `Bass` …），
-/// 这样"推荐"就是一次按分类筛选，而不是再造一份映射表。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// 钢琴 / 电钢 / 拇指琴这类键盘音。
@@ -214,14 +196,9 @@ pub struct Suggestion {
 }
 
 /// 按轨名 + 路径猜乐器大类。
-///
-/// 顺序即优先级：**轨名**比路径更可信（用户改过名的轨叫「贝斯 DI」就是贝斯，
-/// 哪怕它绑的是一条随便找来的 sfz）。中英文关键词都认，因为两类都能见到。
 #[must_use]
 pub fn infer_kind(track_name: &str, path: &str) -> Kind {
     let probe = format!("{track_name} {}", file_stem(path)).to_lowercase();
-    // ⚠ 先判"贝斯"，再判"吉他"：`贝斯`里没有 `吉他`，但英文 `bass guitar` 两词都在，
-    // 而它确实是贝斯 —— 顺序在这里是语义，不是随手排的。
     const RULES: &[(Kind, &[&str])] = &[
         (Kind::Bass, &["bass", "贝斯", "贝司", "低音吉他"]),
         (
@@ -289,11 +266,6 @@ fn file_stem(path: &str) -> String {
 }
 
 /// 按"同类优先、已装优先、体积轻优先"挑至多 `limit` 件候选。
-///
-/// 三条排序理由都是用户侧的真实取舍：
-/// 1. **同类**：换一件萨克斯去顶贝斯轨，声音就已经不是这首歌了；
-/// 2. **已装**：用户此刻要的是"马上能响"，不是"再等 700 MB 下载"；
-/// 3. **轻**：非要下载时，先下小的（同分类里有 1.1 GB 的也有 6 MB 的）。
 #[must_use]
 pub fn suggest(
     sounds: &[BuiltinSound],
@@ -309,7 +281,6 @@ pub fn suggest(
         .iter()
         .filter(|sound| match kind.category() {
             Some(category) => sound.category == category,
-            // 认不出乐器 ⇒ 不假装懂行，全清单参与（后面按体积从轻到重）。
             None => true,
         })
         .filter_map(|sound| {
@@ -341,11 +312,6 @@ pub fn suggest(
 }
 
 /// SFZ 解得开**还不够**：里面 `sample=` 引用的字节也得在盘上。
-///
-/// 与 [`collect`] 的 [`missing_samples_in`] 同源（`default_path`、相对 SFZ 目录、
-/// 内建 `*silence` 跳过都在 `sfz_load` 里判定），⛔ 不另写一套"文件在不在"。
-/// 失败（解析不了 / 缺样本）都返回 `false`，并响亮登记首条原因；调用方据此
-/// 给建议标 `installed = false`，`installed_path` 也不会返回一条装不全的路径。
 fn sfz_bytes_complete(path: &Path) -> bool {
     if !path.is_file() {
         return false;
@@ -365,12 +331,6 @@ fn sfz_bytes_complete(path: &Path) -> bool {
 }
 
 /// 一件清单条目在**本机**能解析到的路径（`None` = 连解析都过不了，不能推荐）。
-///
-/// 两步：先按"安装后应有的样子"拼（`assets/samples/<id>/<sfz>`）再验；验不过就
-/// 扫库根下**目录名与 id 近似**的那一份（`virtuosity-drums-basic` 装成
-/// `virtuosity-drums` 这种历史差异，⛔ 不该让推荐整条消失）。
-/// `installed = true` 只在 SFZ **与其 `sample=` 字节都齐**时给出；只有元数据
-/// 不算装好。
 fn candidate_path(
     sound: &BuiltinSound,
     library_root: &std::path::Path,
@@ -387,7 +347,6 @@ fn candidate_path(
     if let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&expected, roots) {
         return Some((expected, sfz_bytes_complete(&resolved)));
     }
-    // 目录名与 id 不完全一致时：扫两个根，找最像的那一个目录。
     let key = squashed(&sound.id);
     let builtin_root = crate::sfz_load::repo_root().join("assets/samples");
     for root in [library_root.to_path_buf(), builtin_root] {
@@ -403,16 +362,10 @@ fn candidate_path(
             }
         }
     }
-    // 没装：仍把"装上之后会在哪儿"作为候选路径给出（点了先下载）。
     Some((expected, false))
 }
 
 /// 某个清单包**此刻**在本机能解析到的 `.sfz` 路径（`None` = 还没装 / 装得不完整）。
-///
-/// 用途只有一处：用户在救援面板点了「下载」，装完那一刻要**立刻**把这条轨换上
-/// （见 `host::rescue_after_pack_installed`）。⛔ 它不猜"装了以后会在哪儿" ——
-/// 只有 `resolve_sampler_path` 解得开**且** SFZ 内部 `sample=` 字节齐全才算装好，
-/// 否则宁可不换也不给一条装不全/死路径。
 #[must_use]
 pub fn installed_path(pack_id: &str, roots: SfzRoots<'_>) -> Option<String> {
     let sounds = load_builtin_sounds().ok()?;
@@ -438,15 +391,6 @@ pub fn installed_path(pack_id: &str, roots: SfzRoots<'_>) -> Option<String> {
 pub const SUGGESTION_LIMIT: usize = 3;
 
 /// 一份**解得开的** SFZ 里读不到的样本（逐条 `sample=` 原文 ＋ 路径 ＋ 理由）。
-///
-/// 与 `--sfz` / 报告行**同一条口径**：交给 [`crate::sfz_load::build_region_samples`]
-/// 的 `missing_reasons` —— `default_path` 前缀、相对 SFZ 所在目录的解析、以及
-/// `not_found / unsupported / escape / other` 分类都在 `sfz_load` 里完成，
-/// 本处⛔ 不另写一份、⛔ 不用笼统计数替代逐条原因。内建伪样本 `sample=*silence`
-/// 按既有裁决不算缺。
-///
-/// 解析失败**不**返回空：那是"文件在但读不懂"，静默当成"已装"正是本单要修的
-/// 体验缺口，响亮返回一条诊断给用户看。
 fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
     let Ok((_, instrument)) = crate::sfz_load::load_sfz_with_instrument(sfz_path, None, 48_000.0)
     else {
@@ -469,8 +413,6 @@ fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
         }
     };
     let mut samples = table.missing_reasons;
-    // ⚠ 防御性补齐：正常构建两者逐条同源；若某个上游只给了名字没给理由，
-    //   这里补一条 `other + 未知原因` —— ⛔ 不静默丢掉那条缺样本。
     for (sample, reason) in table.missing {
         if !samples.iter().any(|detail| detail.sample == sample) {
             samples.push(MissingSample {
@@ -485,14 +427,6 @@ fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
 }
 
 /// 收集"绑了 SFZ 但本地解析不到"的轨道。
-///
-/// 判据与渲染**同一条**：都走 [`crate::sfz_load::resolve_sampler_path`]（工程目录 ⇒
-/// 库根 ⇒ 仓库根 ⇒ cwd）。⛔ 这里不另写一份"文件在不在"的判断 —— 否则会出现
-/// "界面说缺、引擎能读"这种自相矛盾。
-///
-/// ⭐ SFZ 解得开**不等于**样本齐全：`collect` 会继续用 [`missing_samples_in`] 查这份
-/// SFZ 内部引用的 wav，缺的逐条带出来（救援行与报告行同源）。SFZ 本身不在与样本
-/// 齐全这两类既有行为不变：前者照旧报一条、后者照旧不报。
 #[must_use]
 pub fn collect(
     project: &yeban_model::YebanProjectV1,
@@ -502,32 +436,20 @@ pub fn collect(
         Some(dir) => SfzRoots::under_project(dir),
         None => SfzRoots::none(),
     };
-    // 清单只读一次（8.7 MB）；挂在这个调用里，⛔ 不逐轨重读。
     let catalog: Option<Vec<BuiltinSound>> = load_builtin_sounds().ok();
     let mut missing = Vec::new();
-    // ⚠ `track_index` 必须与界面**同一套顺序**：`ViewState::tracks` 的行下标来自
-    // `YebanProjectV1::display_track_ids()`（主总线不进 `tracks`，也不占行）。
-    // 早先这里遍历 `project.tracks.values()`（`BTreeMap` 身份升序、且含主总线）⇒
-    // 主总线的身份一旦排在展示轨前面，救援行就会指到**下一条**轨上：用户点「换成 X」
-    // 改的是别的轨（或在末行直接改不动）。`tests/missing_sounds_rescue_flow.rs` 用
-    // "换完读回权威工程"抓的就是这一格。
     for (index, id) in project.display_track_ids().iter().enumerate() {
         let track = some_or_continue!(project.tracks.get(id));
         let binding = some_or_continue!(track.sampler.as_ref());
         if binding.path.trim().is_empty() {
             continue;
         }
-        // SFZ 这一层：解得开 ≠ 可用。先解析出真实路径，再看内部样本。
         let resolved = crate::sfz_load::resolve_sampler_path(&binding.path, roots);
         let missing_samples = match &resolved {
-            // ⚠ 绝对路径那条规则只做原样返回、不验存在 ⇒ 这里补一次 `is_file`。
             Ok(sfz_path) if sfz_path.is_file() => missing_samples_in(sfz_path),
-            // SFZ 本身不在：样本层无从谈起，既有行为是照旧报一条（空样本清单）。
             Ok(_) | Err(_) => Vec::new(),
         };
         match &resolved {
-            // SFZ 在场且样本齐全 ⇒ 这条轨没缺口，既有行为是不报。
-            // SFZ 本身不在（`Ok` 只是绝对路径原样返回）⇒ 照旧报一条。
             Ok(sfz_path) if sfz_path.is_file() && missing_samples.is_empty() => continue,
             _ => {}
         }
@@ -537,8 +459,6 @@ pub fn collect(
             .map_or((None, None), |sound| {
                 (Some(sound.id.clone()), Some(sound.name.clone()))
             });
-        // ⭐ 不在清单里 ⇒ **按乐器大类推荐**（用户口径：不在常见清单里也得能"点一下
-        // 换个类似的"，⛔ 不是丢一句"清单里没有"就把人卡住）。
         let kind = infer_kind(&track.name, &binding.path);
         let suggestions = catalog.as_ref().map_or_else(Vec::new, |sounds| {
             suggest(sounds, kind, roots, SUGGESTION_LIMIT)
@@ -558,10 +478,6 @@ pub fn collect(
 }
 
 /// 路径 ⇒ 清单条目。
-///
-/// 两档匹配，先精确后宽松：
-/// 1. 路径里出现 `assets/samples/<id>/`（或库根下 `<id>/`）⇒ 取 `<id>` 精确比对；
-/// 2. 都不中 ⇒ 拿路径最后一段（去掉 `.sfz`）与条目的 `id`/`name` 做包含匹配。
 #[must_use]
 pub fn match_by_path<'a>(sounds: &'a [BuiltinSound], path: &str) -> Option<&'a BuiltinSound> {
     let normalized = path.replace('\\', "/");
@@ -569,19 +485,14 @@ pub fn match_by_path<'a>(sounds: &'a [BuiltinSound], path: &str) -> Option<&'a B
         .strip_prefix("assets/samples/")
         .unwrap_or(&normalized);
     let first = trimmed.split('/').next().unwrap_or_default();
-    // ① 相对仓库根的写法：`assets/samples/<id>/…` ⇒ 第一段就是 id。
     if let Some(found) = sounds.iter().find(|sound| sound.id == first) {
         return Some(found);
     }
-    // ② 绝对路径（用户自己挑过文件 / 工程挪到别的机器）：逐段比对 id ——
-    //    `…\samples\aliexpress-erhu\Programs\02.sfz` 里只有 `aliexpress-erhu` 这一段是 id。
     for segment in normalized.split('/') {
         if let Some(found) = sounds.iter().find(|sound| sound.id == segment) {
             return Some(found);
         }
     }
-    // ③ 兜底：拿文件名主干与条目的 id / 显示名做**忽略分隔符**的比对
-    //    （`SalamanderGrandPiano.sfz` ↔ `salamander-grand-piano` 这种写法差）。
     let stem = Path::new(&normalized)
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -598,7 +509,6 @@ pub fn match_by_path<'a>(sounds: &'a [BuiltinSound], path: &str) -> Option<&'a B
 }
 
 /// 只留字母数字并转小写：`SalamanderGrandPiano` ⇒ `salamandergrandpiano`，
-/// `salamander-grand-piano` ⇒ 同一个键 —— 用来吃掉横线/下划线/空格造成的写法差。
 fn squashed(value: &str) -> String {
     value
         .chars()

@@ -1,42 +1,8 @@
 //! 确定性噪声源与 xorshift RNG。[ARCH-DET-001] [ARCH-RT-001]
-//!
-//! Ported from synth-core (MIT, Copyright (c) 2026 GROOVE SYNTH GS-1 contributors)
-//! `src/dsp/noise.rs`（噪声颜色）+ `src/dsp/util.rs` 的 `Rng`（确定性随机源）。
-//!
-//! 白噪声按赫兹是平坦的；粉噪声每倍频程降 3 dB、棕噪声降 6 dB，这正是它们听感
-//! 更"柔"的原因，也是每台模拟合成器都有它们的原因。两者都是"白噪声过一阶滤波"，
-//! 因此每个振荡器只需要很少的状态。
-//!
-//! 噪声滤波器的转折频率**按采样率缩放**：固定 Hz 的转折点会让音色随设备采样率
-//! 改变，那是不可接受的（同一工程在不同声卡上必须同色）[ARCH-DET-001]。
-//!
-//! ## 与来源的差异
-//!
-//! - `Rng` 从 `util.rs` 移到这里，并且**只保留显式播种**这一种构造方式：
-//!   夜半不允许隐式全局熵源，跨运行/跨机器必须同序 [ARCH-DET-001]。
-//! - [`NoiseGen::process`] 仍由调用方提供白噪声样本，RNG 的所有权留在调用方，
-//!   因此"噪声"与"随机数发生器"可以各自独立测试。
-//!
-//! ## 非有限输入样本（本轮补齐）
-//!
-//! [`NoiseGen::process`] 的 `white` 实参是**调用方给的样本**，而粉/棕两条颜色的
-//! 状态是**递归**的：`pink[k] = a·pink[k] + b·white`、`brown = (brown + 0.05·white)·leak`。
-//! 一个 `NaN`／`±∞` 会被原样留在状态里（`NaN · 0.99765 = NaN`），此后每一次输出
-//! 都非有限，**输入恢复干净也回不来** —— [`NoiseGen::reset`] 是唯一出路。
-//! 实时路径上无法报错，只能在入口回落。
-//!
-//! ⇒ [`NoiseGen::process`] 在滤波之前过 `math::finite_or_zero`：`NaN` 与 `±∞`
-//! 归 `0.0`，**有限样本逐位不变**（既有判据一个比特都不改）。白噪声档是纯直通，
-//! 归零后输出 `+0.0`，与"把那个样本换成 `0.0`"的对照运行逐位相同。
-//!
-//! ⚠ 守卫**不**覆盖"有限但极大"的输入（`3e38` 仍可能溢出成 `∞`）；那条归调用方
-//! 的噪声幅度口径管（同 `math::finite_or_zero` 的文档）。
 
 use crate::math::finite_or_zero;
 
 /// xorshift32 —— 无分配、跨运行确定。
-///
-/// 周期 2³²−1，全零状态是唯一的不动点，因此构造时把 0 替换成非零常数。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rng {
     state: u32,
@@ -100,7 +66,6 @@ pub enum NoiseColour {
 pub struct NoiseGen {
     colour: NoiseColour,
     /// 粉噪声：Paul Kellet 三极点近似，10 Hz–20 kHz 内跟踪 −3 dB/倍频程
-    /// 误差约 0.05 dB。
     pink: [f32; 3],
     /// 棕噪声：白噪声的漏积分器。
     brown: f32,
@@ -116,9 +81,6 @@ impl NoiseGen {
             colour: NoiseColour::White,
             pink: [0.0; 3],
             brown: 0.0,
-            // 5 Hz：泄漏只是为了防止随机游走漂到直流。一阶转折放在 20 Hz 时
-            // −6 dB 斜率到 250 Hz 还没成型（实测 −4.2 dB/倍频程）；把它压低
-            // 才能让渐近斜率覆盖整个可听频段。
             corner_hz: 5.0,
         }
     }
@@ -148,18 +110,12 @@ impl NoiseGen {
     }
 
     /// 输出当前颜色的一个样本。
-    ///
-    /// `white` 是调用方提供的 −1..1 白噪声源，因此 RNG 留在它自己的位置上；
-    /// `sample_rate` 显式传入，用来把转折频率换算成系数。
     #[inline]
     pub fn process(&mut self, white: f32, sample_rate: f32) -> f32 {
-        // 入口守卫：非有限样本会被粉/棕的递归状态永久留下（见模块文档）。
-        // 有限样本逐位不变。
         let white = finite_or_zero(white);
         match self.colour {
             NoiseColour::White => white,
             NoiseColour::Pink => {
-                // Paul Kellet 的改进法：三个转折频率铺开在频段上的单极点；清零次正规数避免静音衰减尾退化。
                 let p0 = 0.997_65 * self.pink[0] + white * 0.099_046;
                 let p1 = 0.963 * self.pink[1] + white * 0.296_516;
                 let p2 = 0.57 * self.pink[2] + white * 1.052_691;
@@ -181,8 +137,6 @@ impl NoiseGen {
                 (self.pink[0] + self.pink[1] + self.pink[2] + white * 0.184_8) * 0.28
             }
             NoiseColour::Brown => {
-                // 漏积分：泄漏阻止随机游走漂到直流，并按采样率缩放，
-                // 因此颜色不随设备采样率改变。
                 let sr = crate::math::sanitise_sample_rate(sample_rate);
                 let leak = 1.0 - (core::f32::consts::TAU * self.corner_hz / sr);
                 let b = (self.brown + white * 0.05) * leak.clamp(0.9, 0.999_9);

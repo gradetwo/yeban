@@ -1,26 +1,4 @@
 //! T-FIX-2006633：延迟治理第一期五场景基准采集器（**只测量，不改产品行为**）。
-//!
-//! 本 example 由 `scripts/latency_bench_runner.py` 按场景逐次拉起；每次进程只跑一个
-//! 场景，保证波形缓存等会话级派生量处于冷启动。场景工程全部由本文件生成（⛔ 不手改
-//! 生成物），固定操作脚本只调用产品既有入口：
-//!
-//! | 操作 | 产品入口 |
-//! | :--- | :--- |
-//! | 打开 | `yeban_app::open::open_project_archive_file` |
-//! | 播放（播放头投影） | `yeban_app::bridge::ViewState::from_project_with_zoom_cursor` |
-//! | 拖动片段 | 改模型摆放起点后同一投影入口 |
-//! | 缩放 | 同一投影入口，只换 `ticks_per_pixel` |
-//! | 保存 | `yeban_app::save::save_archive_file` |
-//! | 导出 | `yeban_app::export_wav::export_wav_with_sfz_file_and_assets` |
-//!
-//! 另外两组脚本：
-//! - **取消**：给导出传 `AtomicBool`，在渲染中途置位；断言返回 `Cancelled`、正式文件
-//!   逐字节不变、目录里没有半成品；
-//! - **失败注入**：读盘（截断容器）、写盘（不存在父目录）、下载中断（本地服务端发完
-//!   `Content-Length` 后立刻断流），逐项记录失败浮出耗时并断言 < 100 ms。
-//!
-//! 输出 JSON 的 `samples_us` 与延迟台账的 `samples_ms` 同源（只差单位换算），由
-//! `scripts/latency_bench_runner.py` 聚合为 `p50/p95/p99/max`。
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
@@ -87,7 +65,6 @@ fn main() {
     let workdir = workdir.unwrap_or_else(|| fail("缺 --workdir"));
     let out = out.unwrap_or_else(|| fail("缺 --out"));
     if iterations < 5 {
-        // 台账口径：n < 5 只能标“指示性”，不能冒充统计分位。基准至少 5 次。
         fail("--iterations 至少为 5（n<5 不构成统计分位）");
     }
     if let Err(error) = run(&scenario, &workdir, &out, iterations) {
@@ -117,8 +94,6 @@ fn run(scenario: &str, workdir: &Path, out: &Path, iterations: usize) -> Result<
     let mut samples: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     let mut notes: BTreeMap<String, String> = BTreeMap::new();
 
-    // 打开：真实容器读盘 + 解码 + 工程返回。
-    // 先做一次不计入样本的预热，避免把页缓存/首次分配算进稳态分位。
     open_project_archive_file(&project_path, &ProjectOpenOptions::default())
         .map_err(|e| format!("打开预热失败: {e}"))?;
     for _ in 0..iterations {
@@ -136,7 +111,6 @@ fn run(scenario: &str, workdir: &Path, out: &Path, iterations: usize) -> Result<
         "同步打开入口；无中间进度回调，首次反馈=完成返回".to_owned(),
     );
 
-    // 播放：产品投影层按播放头 tick 重算视图（与 UI 心跳同一条入口）。
     ViewState::from_project_with_zoom_and_cursor(&fixture.project, 30, 0)
         .map_err(|e| format!("播放头投影预热失败: {e}"))?;
     for frame in 0..30 {
@@ -155,7 +129,6 @@ fn run(scenario: &str, workdir: &Path, out: &Path, iterations: usize) -> Result<
         "播放头单帧投影；同步测量，无异步进度通道".to_owned(),
     );
 
-    // 拖动片段：移动第一条摆放的起点，再走同一投影入口。
     ViewState::from_project(&fixture.project).map_err(|e| format!("拖动预热失败: {e}"))?;
     for step in 0..iterations {
         let mut dragged = fixture.project.clone();
@@ -173,8 +146,6 @@ fn run(scenario: &str, workdir: &Path, out: &Path, iterations: usize) -> Result<
         let view = if moved {
             ViewState::from_project(&dragged).map_err(|e| format!("拖动后投影失败: {e}"))?
         } else {
-            // 空工程没有片段可拖：固定脚本退化为“拖播放头”，仍是同一条产品投影入口，
-            // 并在 operation_notes 里如实写明；⛔ 不伪造一个片段来冒充拖动。
             ViewState::from_project_with_zoom_and_cursor(&dragged, 30, step as u64 * 480)
                 .map_err(|e| format!("空工程拖动（播放头）投影失败: {e}"))?
         };
@@ -198,7 +169,6 @@ fn run(scenario: &str, workdir: &Path, out: &Path, iterations: usize) -> Result<
         },
     );
 
-    // 缩放：同一投影入口，逐档换 ticks-per-pixel。
     ViewState::from_project_with_zoom(&fixture.project, 30)
         .map_err(|e| format!("缩放预热失败: {e}"))?;
     for zoom in [8_u64, 16, 30, 60, 120] {
@@ -213,7 +183,6 @@ fn run(scenario: &str, workdir: &Path, out: &Path, iterations: usize) -> Result<
     }
     notes.insert("zoom".to_owned(), "5 档缩放各一次；同步测量".to_owned());
 
-    // 保存：全保真归档原子写。
     save_archive_file(&archive, workdir.join("saved-warmup.yeban"))
         .map_err(|e| format!("保存预热失败: {e}"))?;
     for _ in 0..iterations {
@@ -227,7 +196,6 @@ fn run(scenario: &str, workdir: &Path, out: &Path, iterations: usize) -> Result<
         "同步原子保存；首次反馈=完成返回".to_owned(),
     );
 
-    // 导出：产品离线导出入口，1 秒母带（短到可多次重复，仍走完整渲染/量化/落盘）。
     export_wav_with_sfz_file_and_assets(
         &fixture.project,
         &workdir.join("export-warmup.wav"),
@@ -605,7 +573,6 @@ fn project_with_large_sfz(
             path: sfz_path.to_string_lossy().into_owned(),
             note_octave_override: None,
         });
-        // 多铺 64 个音符，导出时按区域选样。
         let target_clip = lead
             .clips
             .values()
@@ -826,7 +793,6 @@ fn failure_script(
     workdir: &Path,
     out: &Path,
 ) -> Result<serde_json::Value, String> {
-    // 1) 读盘失败：截断的 ZIP 容器。
     let broken = workdir.join("broken.yeban");
     std::fs::write(&broken, b"PK\x03\x04truncated").map_err(|e| format!("写坏文件失败: {e}"))?;
     let t0 = Instant::now();
@@ -836,10 +802,6 @@ fn failure_script(
     };
     let read_us = micros(t0);
 
-    // 2) 写盘失败：父目录不存在（不会静默创建）。
-    //    用**最小探针工程**把“写边界失败浮出”与夹具序列化耗时隔离：大夹具的
-    //    序列化本身可达 1s（100k 音符 / 23MB 长音频），把它算进“失败显示”会测成
-    //    另一个对象。失败注入本身与场景无关，每场景都跑同一套探针。
     let probe = default_project();
     let archive = archive_for(&probe, &[]);
     let bad_target = workdir.join("missing-parent").join("cannot-write.yeban");
@@ -850,7 +812,6 @@ fn failure_script(
     };
     let write_us = micros(t0);
 
-    // 3) 下载中断：本地服务端声明大 Content-Length，只发几字节就断流。
     let (url, server) = partial_http_server()?;
     let target = workdir.join("interrupted-download.yeban");
     let cancel = CancelFlag::new();
@@ -899,7 +860,6 @@ fn failure_script(
         }
     }
 
-    // 失败事件也进统一延迟日志（与产品延迟台账同一 schema），⛔ 不静默。
     let sink = out.with_extension("failures.jsonl");
     let records = [
         ("open", read_us, "read-failure", read_error.clone()),
@@ -973,7 +933,6 @@ fn partial_http_server() -> Result<(String, std::thread::JoinHandle<()>), String
         if let Ok((mut stream, _)) = listener.accept() {
             let mut request = [0_u8; 512];
             let _ = stream.read(&mut request);
-            // 声明 100000 字节，只发 3 字节就关闭 ⇒ 读循环必然报“连接中断”。
             let _ = stream.write_all(
                 b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 100000\r\nConnection: close\r\n\r\nPK\x03\x04",
             );

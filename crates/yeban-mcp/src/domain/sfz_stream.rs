@@ -1,98 +1,4 @@
 //! P3 磁盘流式引擎：后台读盘线程＋逐声部无锁环＋起音预载＋样本回收＋声部池。
-//!
-//! 位置：P1（`sfz::load_with` 按需装载）解决的是**离线渲染导出**——
-//! 无实时约束，按需整文件读就够，正确完整第一。本模块解决的是
-//! **预览播放与实时演奏**那一侧：起播要快、音频线程绝不能碰磁盘。
-//!
-//! ## 架构（四件套，P2 三件＋P3 两件）
-//!
-//! - **磁盘线程**（[`StreamEngine`] 内一条）：唯一碰文件系统的地方。
-//!   P3 起按**后缀分腿**喂环（⛔ 不再一律整文件解码）：WAV 走
-//!   [`PagedWav`](yeban_render::wav::PagedWav) 按需读（见下），FLAC/OGG
-//!   走 [`StreamingDecoder`](yeban_decode::StreamingDecoder) 流式解码，
-//!   按需读腿拒收的格式（32 位整数、ADPCM 等）回落 P1 整文件腿。
-//!   一次只抱一个文件在途（单线程顺序喂 ⇒ 在途解码内存恒为一个文件）。
-//! - **逐声部无锁环**（[`SampleRing`]）：每个声部一个。生产者（磁盘线程）
-//!   写、消费者（音频线程）读，只用原子操作交接：**无锁、无分配、无 IO**。
-//!   消费者路径（[`StreamVoice::read_block`]）只有原子读写与切片拷贝，
-//!   满足实时音频回调"不分配、不加锁、不阻塞 IO"那条红线。
-//!   环里存**交错样本**（一帧 = 声道数个样本相邻）：声道数由磁盘线程打开
-//!   源后发布，环按"帧容量 × 声道数"个槽在首块喂入前建好（见
-//!   [`VoiceState::open_ring`]）⇒ 帧容量口径与单声道时代相同、单声道声部的
-//!   环内存也相同（台账 §15.8 缺口二，2026-11-19 关闭）。
-//! - **起音预载**：声部触发后，磁盘线程先把前 `preload_frames` 帧喂进环
-//!   并打上 `preloaded` 闩，[`StreamVoice::ready`] 才为真 ⇒ 调用方在
-//!   `ready()` 为真后再开播，起音一到就有声，不用等整文件解码。
-//! - **样本回收**（[`SourceCache`]，P3）：磁盘线程内的按需读句柄缓存。
-//!   同一文件被多声部触发时只开一次句柄；久未用的句柄按闲置超时与
-//!   数量上限淘汰（策略见 [`StreamCacheConfig`]）。
-//! - **声部池**（[`StreamingVoicePool`]，P3）：`VoicePool`（分配／窃取／
-//!   退役淡出）＋ `StreamEngine`（流式声部）＋立体声求和。离线渲染
-//!   仍走 P1 的 `load_with`；本池是预览／实时播放器的声部源。
-//!
-//! ## 预载范围（场景三分的落法）
-//!
-//! - **预览**（[`preview_sources`]）：只预载**已用区域**的起音。
-//!   判定与 P1 的 `load_with(wanted)` **同一套**（`DemandLoadFilter::wants`），
-//!   ⇒ 预载文件数 / 帧数与 P1 的收据（`skippedRegions`、文件数、帧数）一致。
-//! - **实时**（[`realtime_sources`]）：预载**整件乐器**的起音
-//!   （实时演奏一般只涉及一个音源、无谱子可算）。
-//!   含 `key=-1` 的一次性区域：整件乐器的起音就该全含，触发与否是播放侧的事。
-//!
-//! ## P3 的 WAV 腿为什么是"按需读"而不是 `mmap`
-//!
-//! 原定 `mmap`：锁文件里唯一的映射库 `memmap2 0.9.11` 在 0.9 里把全部
-//! 文件映射构造都改成了 `unsafe fn`，而 `yeban-render`
-//! `#![forbid(unsafe_code)]`；新立允许 `unsafe` 的小 crate 又要改根清单
-//! （集成者专属）。因此 WAV 腿改用纯 `std` 的 `Seek + Read` 按需读
-//! （[`PagedWav`](yeban_render::wav::PagedWav)）：目标不变（无整文件拷贝、
-//! 有界常驻、页缓存），机制换一条；接口与原定映射腿同形，将来若集成者
-//! 授权映射隔离可直换。详见 `yeban-render` 的 `PagedWav` 文档。
-//!
-//! ## 内存故事（与 P1 对比）
-//!
-//! P1 的离线渲染把**全部已用文件**解码后抱在 `SampleStore` 里直到渲染结束。
-//! P3 的稳态内存 = 每声部一个有界环（默认 16384 帧）＋ 磁盘线程在途的一个文件
-//! ＋ 样本缓存（上限 256 句柄，每句柄一个打开文件与一个复用窗口缓冲）。
-//! 文件数越多，P3 相对 P1 省得越多；代价是声部读到环空时出零（欠载计数见
-//! [`VoiceStats::underrun_frames`]），⛔ 不是阻塞等盘。
-//!
-//! ## 本期边界（如实登记，⛔ 不多认）
-//!
-//! - WAV 按需读腿**不**执行 P1 的单文件 256 MiB 上限（那条上限管的是"解码拷贝
-//!   常驻内存"，按需读不拷贝）；离线 P1 路径的上限不动。回落整文件腿时
-//!   256 MiB 护栏照常生效。
-//! - 流式解码腿（FLAC/OGG）**不**做整段资产级校验：声明时长对账与 0 帧拒绝
-//!   是整段入口的语义，流式只播"解出来的东西"；中途硬错后已播出的部分
-//!   不再收回（声部转恒静音＋已播完）。
-//! - 样本缓存只缓存**位置无关**的按需读句柄（WAV）：流式解码器有位置状态，
-//!   ⛔ 不进缓存、随声部丢弃即是其回收。缓存条目用文件长度＋修改时间做
-//!   失效判定（同长同 mtime 的改写在同一 mtime 刻度内是残留口子；闲置超时
-//!   把它 bound 在 300 秒内）；缓存是会话期快照，⛔ 不是文件监听。
-//! - 声部池**不**做变速／音高／包络／循环：那是引擎 `PreparedSfz` 的职责，
-//!   未来播放器再组合。池只做分配／窃取／退役淡出／电平求和。
-//! - 流式通路**保声道**（台账 §15.8 缺口二，2026-11-19 关闭）：三腿
-//!   （WAV 按需读／整文件回落／流式解码）都交错喂环，池按立体声求和
-//!   （单声道声部同值入两声道 = 引擎中心声像 `(1, 1)` 口径，§15.4）。
-//!   声道数 >2 在喂环层**响亮拒绝**：WAV 腿打开后即拒（不入缓存）、
-//!   整文件腿由 `read_sample_file` 拒、流式解码腿首包后拒 —— 三腿结局
-//!   同为声部 `failed`＋已播完（`stats().failed` 可读），⛔ 不折声道、
-//!   不下混（§15.5）。池**不**做声像（pan／width／position 是引擎声部
-//!   渲染链的职责，§15.3），只按声道原样求和。
-//! - 池的淡入曲线是 P3 的决定（`VoicePool` 只给计数器，不给增益函数）：
-//!   退役淡出用 [`StealFade::gain_at`](yeban_sfz::voice_pool::StealFade::gain_at)
-//!   的已走采样数；窃取淡入用**同一函数**的剩余采样数（时间镜像：
-//!   剩余 N ⇒ 增益 0，剩余 0 ⇒ 增益 1，与退役淡出同一指数形状）。
-//!   淡出／淡入增益按**样本**算（块内逐样本推进），⛔ 不按块取常数 ——
-//!   3 ms 的淡出若按块取常数，块边界上就是一次增益台阶（可闻咔哒）。
-//! - 循环窗口**不展开**（与 P1 层同口径）：声部播完一遍即结束，
-//!   `is_finished` 为真后继续读只出零。
-//! - 预算（`SampleLimits`）**不在本层执行**：预算仍由装载层（P1）管；
-//!   本层只报数（预载文件数、帧数），调用方拿去对预算。
-//! - 本模块**零新依赖**（只用 `std` ＋ 既有 `yeban-render`／`yeban-decode`／
-//!   `yeban-sfz` 边）：`Cargo.toml` 是集成者专属文件，执行员不动；无锁环用
-//!   `AtomicU32` 存 `f32` 位模式，⛔ 不写 `unsafe`
-//!   （本 crate 已 `#![forbid(unsafe_code)]`）。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -117,34 +23,9 @@ const DEFAULT_RING_FRAMES: usize = 16384;
 /// 起音预载缺省值（帧；约 85 ms @ 48 kHz）。
 const DEFAULT_PRELOAD_FRAMES: usize = 4096;
 /// 环空时磁盘线程的退让间隔：只发生在"环满且消费侧停读"时，
-///
-/// 配合 `cancelled` / `shutdown` 检查 ⇒ 引擎 `Drop` 的 `join` 永不挂住。
 const RING_FULL_BACKOFF: Duration = Duration::from_millis(1);
 
-// ---------------------------------------------------------------------------
-// ① 单生产者／单消费者无锁环
-// ---------------------------------------------------------------------------
-
 /// 单生产者／单消费者无锁环：样本以 `f32` 位模式存在 `AtomicU32` 槽里。
-///
-/// ⚠ 本环的单位是**样本槽**，不是帧：立体声一帧占 2 个槽。帧↔样本的换算
-/// 由调用方按声道数做（环容量 = 帧容量 × 声道数，见 [`VoiceState::open_ring`]）；
-/// 生产者与消费者都只按整帧进出 ⇒ 游标恒落在帧边界上，交错不串位。
-///
-/// 协议（SPSC 的标准原子交接，⛔ 不写 `unsafe` 也能成立）：
-///
-/// - 生产者只写下标在 `[read_pos, read_pos + capacity)` 里的槽
-///   （写之前用 `Acquire` 读 `read_pos` 算空闲 ⇒ 绝不覆盖未消费的槽）；
-/// - 生产者先写槽、再用 `Release` 推 `write_pos` ⇒ 槽写入对消费者可见；
-/// - 消费者只读下标 `< write_pos` 的槽（`Acquire` 读 `write_pos` 后再读槽）；
-/// - 消费者读完后用 `Release` 推 `read_pos` ⇒ 生产者能安全复用这些槽。
-///
-/// 每样本一个原子 `u32` ⇒ 不存在撕裂读；`f32` 经 `to_bits`／`from_bits`
-/// 逐位往返（含 `-0.0`、次正规数在内都逐位相同）。
-///
-/// ⚠ **一环一生产者、一环一消费者**：两个生产者或两个消费者同时碰
-/// 同一个环会破坏游标归属（`write_pos`／`read_pos` 各只有一方能写）。
-/// 本模块里生产者恒为磁盘线程、消费者恒为持有声部的那一方。
 #[derive(Debug)]
 pub struct SampleRing {
     slots: Box<[AtomicU32]>,
@@ -192,9 +73,6 @@ impl SampleRing {
     }
 
     /// 生产者写：写 `min(samples.len(), free())` 个样本，返回实际写下的样本数。
-    ///
-    /// 写不下时返回部分数（⛔ 不阻塞、不覆盖未消费数据）；调用方以后再写。
-    /// ⚠ 调用方须保证单次写入不把一帧拆开（见本类型文档的帧边界不变量）。
     pub fn write(&self, samples: &[f32]) -> usize {
         let read = self.read_pos.load(Ordering::Acquire);
         let write = self.write_pos.load(Ordering::Relaxed);
@@ -205,14 +83,11 @@ impl SampleRing {
             let index = (write as usize + i) & self.mask;
             self.slots[index].store(sample.to_bits(), Ordering::Relaxed);
         }
-        // `Release` 发布：槽写入先于 `write_pos` 可见。
         self.write_pos.store(write + n as u64, Ordering::Release);
         n
     }
 
     /// 消费者读：读 `min(out.len(), available())` 个样本，剩余位置零，返回实读样本数。
-    ///
-    /// 环空时返回 0 且 `out` 全零（⛔ 不阻塞、不等盘）——欠载就是零，由调用方计数。
     pub fn read(&self, out: &mut [f32]) -> usize {
         let write = self.write_pos.load(Ordering::Acquire);
         let read = self.read_pos.load(Ordering::Relaxed);
@@ -225,15 +100,10 @@ impl SampleRing {
         for slot in &mut out[n..] {
             *slot = 0.0;
         }
-        // `Release` 发布：读完的位置可供生产者复用。
         self.read_pos.store(read + n as u64, Ordering::Release);
         n
     }
 }
-
-// ---------------------------------------------------------------------------
-// ② 声部流
-// ---------------------------------------------------------------------------
 
 /// 一次 `read_block` 的读数。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -265,7 +135,6 @@ pub struct VoiceStats {
 #[derive(Debug)]
 struct VoiceState {
     /// 交错样本环：磁盘线程知道声道数后才建（见 [`VoiceState::open_ring`]）；
-    /// 建好之前消费侧一律读零（与环空同结局）。
     ring: OnceLock<SampleRing>,
     /// 环的帧容量（触发时定；实际槽数 = 本值 × 声道数）。
     ring_frames: usize,
@@ -286,19 +155,12 @@ struct VoiceState {
 
 impl VoiceState {
     /// 磁盘线程发布声道数并建环（喂第一块之前调；重复调无副作用——
-    /// `OnceLock::set` 与同值 `store` 都是幂等的）。
-    ///
-    /// 顺序：先发布声道数、再建环。消费侧两样任缺其一都按"还没声"处理
-    /// （声道数 0 ⇒ 按单声道计且全零；环未建 ⇒ 读零），⇒ 两种中间态都安全。
-    /// 环槽数 = `ring_frames × channels` ⇒ 帧容量不因声道数打折，
-    /// 单声道声部的环与单声道时代逐槽相同。
     fn open_ring(&self, channels: usize) {
         self.channels.store(channels, Ordering::Release);
         let _ = self.ring.set(SampleRing::new(self.ring_frames * channels));
     }
 
     /// 把声部标成"读盘失败＋已播完"（本层的响亮结局：`stats().failed`
-    /// 可读、声部恒静音、立即 `is_finished`）。
     fn fail(&self) {
         self.failed.store(true, Ordering::Release);
         self.eof.store(true, Ordering::Release);
@@ -306,10 +168,6 @@ impl VoiceState {
 }
 
 /// 一条声部流：磁盘线程在后台喂环，消费侧用 [`Self::read_block`] 取声。
-///
-/// ⚠ **一流一消费者**：`read_block` 的游标归属是单消费者的，⛔ 不要克隆
-/// 本类型后两方同时读（本类型故意不实现 `Clone`）。
-/// 消费侧只做原子读写与切片拷贝：`read_block` 永不阻塞、永不碰盘、永不分配。
 #[derive(Debug)]
 pub struct StreamVoice {
     state: Arc<VoiceState>,
@@ -317,19 +175,12 @@ pub struct StreamVoice {
 
 impl StreamVoice {
     /// 起音是否已就位：磁盘线程已发布够 `preload_frames` 帧，或文件已播完。
-    ///
-    /// 调用方应在 `ready()` 为真后再开播 ⇒ 起音一到就有声。
-    /// `preload_frames == 0` 的声部触发时即就绪。
     #[must_use]
     pub fn ready(&self) -> bool {
         self.state.preloaded.load(Ordering::Acquire)
     }
 
     /// 本声部的声道数（1 或 2）：磁盘线程打开源后发布；打开前为 0。
-    ///
-    /// `ready()` 为真时必 ≥ 1（起音已喂 ⇒ 源已打开）；读盘失败的声部恒为 0
-    /// （恒静音，无声道可言）。消费侧按本值给 `read_block` 的 `out` 定长
-    /// （帧数 × 声道数）。
     #[must_use]
     pub fn channels(&self) -> usize {
         self.state.channels.load(Ordering::Acquire)
@@ -344,12 +195,6 @@ impl StreamVoice {
     }
 
     /// 读一块：从环里取声、环空处补零，返回本次读数（按**帧**计）。
-    ///
-    /// `out` 是**交错**缓冲，长度应为 帧数 × [`Self::channels`]（声道数
-    /// 未发布时按 1 计：此时环里还没有样本，整块必全零）。`out` 长度不是
-    /// 声道数整数倍时，不足一帧的尾样本只清零、不计帧。
-    /// ⛔ 永不阻塞：环里有多少就给多少，缺的补零并计入欠载；本次消费的
-    /// 帧数（实声＋补零之和）与调用方的块长恒一致。
     pub fn read_block(&self, out: &mut [f32]) -> VoiceRead {
         let channels = self.state.channels.load(Ordering::Acquire).max(1);
         let frames_out = out.len() / channels;
@@ -366,7 +211,6 @@ impl StreamVoice {
         for slot in &mut out[usable..] {
             *slot = 0.0;
         }
-        // 生产者只按整帧写 ⇒ from_samples 恒为声道数的整数倍（帧边界不变量）。
         let from_ring = from_samples / channels;
         let underrun = frames_out - from_ring;
         self.state
@@ -399,14 +243,9 @@ impl StreamVoice {
 
 impl Drop for StreamVoice {
     fn drop(&mut self) {
-        // 声部丢弃 ⇒ 磁盘线程放弃本作业（否则环满时它会一直等消费侧读）。
         self.state.cancelled.store(true, Ordering::Release);
     }
 }
-
-// ---------------------------------------------------------------------------
-// ②.5 样本回收缓存（P3，只活在磁盘线程里）
-// ---------------------------------------------------------------------------
 
 /// 样本回收缓存的配置（P3 策略，见模块文档）。
 #[derive(Clone, Copy, Debug)]
@@ -420,9 +259,7 @@ pub struct StreamCacheConfig {
 impl Default for StreamCacheConfig {
     fn default() -> Self {
         Self {
-            // 界定句柄表（覆盖 realistic 套件；重开句柄只是微秒级 `open`＋读头）。
             max_entries: 256,
-            // 长于乐句间隙、短于会话：演奏中途换音色不至于刚换就丢。
             idle_timeout_secs: 300,
         }
     }
@@ -472,22 +309,6 @@ struct CacheEntry {
 }
 
 /// P3 样本回收缓存：只活在磁盘线程里（⛔ 不跨线程、不加锁）。
-///
-/// 缓存对象是**位置无关**的按需读句柄（[`PagedWav`]）：同一句柄可供同一文件
-/// 的全部声部共享（磁盘线程串行喂环，共享不需要锁）。流式解码器有位置状态，
-/// ⛔ 不进缓存、随声部丢弃即是其回收；回落整文件腿的格式（按需读腿拒收者）
-/// 同样不进缓存（每次触发重读，与 P2 同成本）。
-///
-/// 淘汰策略（两条，缺一不可）：
-/// - **闲置超时**：每次作业开始时扫一遍，清掉 `now - last_used > idle_timeout`
-///   的条目（长于乐句间隙、短于会话）；
-/// - **数量上限**：`insert` 时若已满，按 `last_used` 最旧淘汰到上限内
-///   （新条目恒为最新，⛔ 不会被自己的这次插入淘汰）。
-///
-/// 失效判定：命中时先 `stat` 一次（长度＋修改时间），与 `open` 时的快照不符
-/// ⇒ 视为失效：删条目、按未命中处理（调用方重开句柄）。同长同 `mtime` 的
-/// 改写在同一 `mtime` 刻度内是残留口子；闲置超时把它 bound 在超时内。
-/// 文件被删时 `stat` 失败 ⇒ 同样视为失效（调用方重开失败后走回落腿）。
 struct SourceCache {
     entries: BTreeMap<PathBuf, CacheEntry>,
     config: StreamCacheConfig,
@@ -502,9 +323,7 @@ impl SourceCache {
     }
 
     /// 命中：`stat` 校验通过 ⇒ 刷新 `last_used` 并交出句柄；
-    /// 校验失败（改过／删了）⇒ 删条目、返回 `None`（调用方按未命中重开）。
     fn get_mut(&mut self, path: &Path, stats: &CacheStatsInner) -> Option<&mut PagedWav> {
-        // 先拷快照（`len`／`modified` 皆 `Copy`），借用随即结束，后面才能删条目。
         let entry = self.entries.get(path)?;
         let (len, modified) = (entry.len, entry.modified);
         let fresh = std::fs::metadata(path).ok().is_some_and(|metadata| {
@@ -532,8 +351,6 @@ impl SourceCache {
         let modified = std::fs::metadata(&path)
             .ok()
             .and_then(|metadata| metadata.modified().ok());
-        // `len` 取不到（喂完后文件被删）时用 0 占位：下次命中 `stat` 必不符 ⇒
-        // 立刻失效重开，⛔ 不会把已删文件的句柄当成有效缓存。
         let entry = CacheEntry {
             wav,
             len: len.unwrap_or(0),
@@ -571,10 +388,6 @@ impl SourceCache {
     }
 }
 
-// ---------------------------------------------------------------------------
-// ③ 磁盘线程引擎
-// ---------------------------------------------------------------------------
-
 /// 触发声部时的选项（全部是帧数）。
 #[derive(Clone, Copy, Debug)]
 pub struct StreamOptions {
@@ -604,17 +417,6 @@ struct StreamJob {
 }
 
 /// 磁盘流式引擎：一条后台读盘线程，服务全部声部。
-///
-/// 线程模型：单磁盘线程＋`mpsc` 作业队列 ⇒ 作业顺序喂、在途解码恒为一个文件。
-/// `Drop` 时先立 `shutdown` 旗、再丢发送端、再 `join` 线程：
-///
-/// - 线程在 `recv` 里 ⇒ 发送端一丢就退出；
-/// - 线程在喂环里 ⇒ 每块都查 `cancelled`／`shutdown`，环满时只退让 1 ms
-///   就重查 ⇒ `join` 永不挂住（在途的那次整文件解码本身是有界的：
-///   单文件 256 MiB 护栏在 `read_sample_file` 里）。
-///
-/// ⚠ 正常用法是**先丢声部、再丢引擎**；即使声部比引擎活得久，引擎 `Drop`
-/// 后声部也只是读零＋记欠载（⛔ 不挂、不崩），因为喂环停了、环空了。
 #[derive(Debug)]
 pub struct StreamEngine {
     sender: Option<mpsc::Sender<StreamJob>>,
@@ -663,9 +465,6 @@ impl StreamEngine {
     }
 
     /// 触发一个声部：磁盘线程在后台读 `path`、按块喂环。
-    ///
-    /// 返回的声部在 `ready()` 为真后可开播；`read_block` 永不阻塞。
-    /// `path` 读不到时声部恒静音（`stats().failed` 为真、立即 `is_finished`）。
     #[must_use]
     pub fn trigger(&self, path: &Path, options: StreamOptions) -> StreamVoice {
         let state = Arc::new(VoiceState {
@@ -706,7 +505,6 @@ impl Default for StreamEngine {
 impl Drop for StreamEngine {
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::Release);
-        // 发送端一丢，`recv` 里的线程即退出；喂环中的线程每块都查旗。
         self.sender.take();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -715,7 +513,6 @@ impl Drop for StreamEngine {
 }
 
 /// 磁盘线程主循环：顺序喂作业，发送端丢了（引擎已 `Drop`）即退出。
-/// 样本回收缓存归本线程所有（⛔ 不跨线程）。
 fn disk_main(
     receiver: mpsc::Receiver<StreamJob>,
     shutdown: Arc<AtomicBool>,
@@ -735,7 +532,6 @@ fn disk_main(
 const MAX_STREAM_CHANNELS: usize = 2;
 
 /// 喂环的块源：每次产出一块**交错**帧进 `out`（至多 `max_frames` 帧），
-/// 返回帧数；`None` ＝ 播完。⛔ 永不返回 `Some(0)`（0 帧即播完，调用方不自旋）。
 trait ChunkSource {
     fn next_chunk(
         &mut self,
@@ -743,7 +539,6 @@ trait ChunkSource {
         max_frames: usize,
     ) -> Result<Option<usize>, DecodeError>;
     /// 声道数（块源构造时已知为 >0；流式解码腿首包解出前为 0，
-    /// 第一块产出后必 >0——`feed_loop` 据此发布声道数并建环）。
     fn channels(&self) -> usize;
     /// 播完时的总帧数（喂环结束时写进声部状态；流式腿到 EOF 才知道）。
     fn final_total(&self) -> u64;
@@ -789,7 +584,6 @@ impl ChunkSource for WholeFileSource<'_> {
 }
 
 /// 按需读腿的块源：[`PagedWav`] 的帧窗口（位置无关，⛔ 不持有文件外状态）。
-/// 保声道读（[`PagedWav::read_frames`]）⇒ 交错原样喂环。
 struct PagedSource<'a> {
     wav: &'a mut PagedWav,
     offset: u64,
@@ -821,13 +615,6 @@ impl ChunkSource for PagedSource<'_> {
 }
 
 /// 流式解码腿的块源：[`StreamingDecoder`] 的交错输出**原样**通过
-/// （⛔ 不再折声道 0 —— 那是 R315 单声道口径，§15.8 缺口二关闭）。
-///
-/// 交错缓冲按需增长：`fill` 在缓冲装不下一帧时返回 0 且未播完（⛔ 不是 EOF），
-/// 此时把缓冲翻倍再调 —— 声道数 ≤ 65535（`u16`）⇒ 缓冲上界 65536 样本，
-/// 恒能推进；`fill` 的硬错原样上报（调用方把声部标失败＋已播完）。
-/// 声道数在首包解出后才知道：>2 声道在此**响亮拒绝**（回 `Err` ⇒
-/// 声部 `failed`，§15.5），⛔ 不折不混。
 struct StreamedSource<'s> {
     decoder: StreamingDecoder<'s>,
     inter: Vec<f32>,
@@ -879,7 +666,6 @@ impl ChunkSource for StreamedSource<'_> {
                 if self.decoder.is_finished() {
                     return Ok(None);
                 }
-                // 缓冲装不下一帧（声道数未知时也可能）⇒ 翻倍再调。
                 self.inter.resize(self.inter.len() * 2, 0.0);
             }
         }
@@ -906,15 +692,6 @@ impl ChunkSource for StreamedSource<'_> {
 }
 
 /// 喂环循环的公共骨架：取消／关停检查、环满退让、预载闩、EOF 旗全部共用；
-/// 三腿只差块源。`initial_total` 已知时先写进声部状态（WAV／整文件腿），
-/// 播完时再以 `final_total` 为准写一次（流式腿到 EOF 才知道总数）。
-///
-/// 声道发布：块源声道数一已知（WAV／整文件腿构造时、流式腿第一块后），
-/// 先 [`VoiceState::open_ring`] 再喂第一块 ⇒ 消费侧见到声道数时环必已建。
-/// 写环只按**整帧**进出（单次写入 ≤ 环空闲的整帧数）⇒ 游标恒落帧边界，
-/// 交错声道不串位（环的帧边界不变量）。
-///
-/// 块源硬错时返回 `Err`：调用方把声部标失败＋已播完（已喂进环的帧照常播出）。
 fn feed_loop(
     job: &StreamJob,
     shutdown: &AtomicBool,
@@ -928,7 +705,6 @@ fn feed_loop(
     if source.channels() > 0 {
         state.open_ring(source.channels());
     }
-    // 暂存块按最大声道数定长：一块至多 `chunk_frames` 帧 × 2 声道。
     let mut scratch = vec![0.0_f32; job.chunk_frames * MAX_STREAM_CHANNELS];
     let mut published = 0u64;
     loop {
@@ -954,7 +730,6 @@ fn feed_loop(
             }
             let free_frames = ring.free() / channels;
             if free_frames == 0 {
-                // 环满且消费侧停读：只退让、不覆盖、不阻塞。
                 thread::sleep(RING_FULL_BACKOFF);
                 continue;
             }
@@ -974,20 +749,12 @@ fn feed_loop(
     state
         .total_frames
         .store(source.final_total(), Ordering::Release);
-    // 文件短于预载时：播完即就绪（剩下的帧消费侧读零，但 `ready` 不该永假）。
     state.preloaded.store(true, Ordering::Release);
     state.eof.store(true, Ordering::Release);
     Ok(())
 }
 
 /// 把一个文件喂进一个声部的环：按后缀分腿（P3），失败时声部恒静音。
-///
-/// - WAV（`is_plain_wav_suffix`，与 `read_sample_file` 同一条规则，⛔ 不另立
-///   第二份）：缓存命中直接喂；未命中则 `PagedWav::open`，成功入库再喂，
-///   失败回落整文件腿（与 P2 同行为：整文件腿再失败才标失败）。
-/// - 非 WAV：`StreamingDecoder::open_path`，打开失败即失败＋已播完
-///   （与现行读失败结局相同，不做冗余重读）。
-/// - 每次作业开始时先扫缓存（清闲置超时条目）。
 fn feed_job(
     job: &StreamJob,
     shutdown: &AtomicBool,
@@ -1000,7 +767,6 @@ fn feed_job(
         if let Some(wav) = cache.get_mut(&job.path, stats) {
             stats.hits.fetch_add(1, Ordering::Relaxed);
             if wav.channels() > MAX_STREAM_CHANNELS {
-                // 缓存里不该有 >2 声道句柄（插入前已拒）；万一有，同样响亮拒绝。
                 state.fail();
                 return;
             }
@@ -1013,9 +779,6 @@ fn feed_job(
         match PagedWav::open(&job.path) {
             Ok(mut wav) => {
                 if wav.channels() > MAX_STREAM_CHANNELS {
-                    // ⭐ §15.5：>2 声道**响亮拒绝**（声部 failed＋已播完），
-                    // ⛔ 不入缓存、不折声道 0 —— 按需读腿此前是全通路唯一
-                    // 还在静默折声道的多声道入口（§15.8 缺口二的一半）。
                     state.fail();
                     return;
                 }
@@ -1035,8 +798,6 @@ fn feed_job(
         Ok(decoder) => {
             let mut source = StreamedSource::new(decoder);
             if feed_loop(job, shutdown, None, &mut source).is_err() {
-                // 流式中途硬错（含 >2 声道拒绝）：已喂的帧照常播出，
-                // 声部转恒静音＋已播完。
                 state.fail();
             }
         }
@@ -1052,17 +813,11 @@ fn feed_whole(job: &StreamJob, shutdown: &AtomicBool) {
     let reading = match read_sample_file(&job.path) {
         Ok(reading) => reading,
         Err(_) => {
-            // 读不到 ⇒ 声部恒静音（原因由调用方重读文件自查，本层不另记字符串，
-            // 以免消费侧读它时要锁）。>2 声道文件也在这里被 `read_sample_file`
-            // 响亮拒绝（同一结局：`failed` 为真），与 §15.5 对齐。
             state.fail();
             return;
         }
     };
     let total = reading.frames;
-    // ⭐ 流式通路已保声道（台账 §15.8 缺口二关闭）：`read_sample_file` 交出的
-    // 交错 PCM **原样**喂环，声道数随行。⛔ 不再折声道 0（那是 R315 口径）；
-    // 也⛔ 不把多声道当单声道误读（`WholeFileSource` 按声道数切帧）。
     let mut source = WholeFileSource {
         pcm: &reading.pcm,
         channels: usize::from(reading.channels),
@@ -1071,20 +826,7 @@ fn feed_whole(job: &StreamJob, shutdown: &AtomicBool) {
     let _ = feed_loop(job, shutdown, Some(total), &mut source);
 }
 
-// ---------------------------------------------------------------------------
-// ④ 预载范围：预览（已用区域）与实时（整件乐器）
-// ---------------------------------------------------------------------------
-
 /// 收集预载源文件：去重（同一文件多区域只列一次）、按路径排序（确定性）。
-///
-/// - `wanted == Some(filter)` ⇒ 预览：只收 `filter.wants(region)` 的区域
-///   （与 P1 的 `load_with(wanted)` 同一套判定 ⇒ 文件数／帧数与 P1 收据一致）；
-/// - `wanted == None` ⇒ 实时：收全部声明了样本文件的区域（含 `key=-1` 的
-///   一次性区域——整件乐器的起音就该全含）。
-///
-/// 两路都跳过：内建静音（`*silence`，无文件可读）与空 `sample=`。
-/// 路径解析与 `load_with` 同一条：`sample_path()`（含 `default_path=` 前缀）
-/// 再相对 SFZ 所在目录解。
 fn collect_sources(
     sfz_path: &Path,
     instrument: &Instrument<'_>,
@@ -1107,7 +849,6 @@ fn collect_sources(
         }
         let resolved = match resolve_sample_path(sfz_path, &sample) {
             Ok(resolved) => resolved,
-            // 沙箱拒绝的样本不是可预载源；装载路径会把拒绝原因写进报告。
             Err(_) => continue,
         };
         if seen.insert(resolved.clone()) {
@@ -1118,19 +859,12 @@ fn collect_sources(
 }
 
 /// 预览预载源：本谱子会用到的区域的样本文件（去重、路径排序）。
-///
-/// 调用方先用 `DemandLoadFilter::from_project_track` 建判定器，再用
-/// `SfzLoad::with_instrument` 拿到解析后的乐器调本函数。
-/// 返回的文件数与 P1 对同一谱子的收据（文件数、帧数）一致——判据见
-/// `tests/sfz_stream.rs` 的稀疏／全谱两案。
 #[must_use]
 pub fn preview_sources(
     sfz_path: &Path,
     instrument: &Instrument<'_>,
     filter: &DemandLoadFilter,
 ) -> Vec<PathBuf> {
-    // ⭐ set_ccN 离线播种（路线 a）：与 `load_with_resolved` 同一条并集 ——
-    // 预览预载集必须与 P1 装载的命中集同口径（种子 ∪ 泳道，泳道赢）。
     let filter = filter.with_cc_seeds(instrument.cc_defaults());
     collect_sources(sfz_path, instrument, Some(&filter))
 }
@@ -1141,15 +875,7 @@ pub fn realtime_sources(sfz_path: &Path, instrument: &Instrument<'_>) -> Vec<Pat
     collect_sources(sfz_path, instrument, None)
 }
 
-// ---------------------------------------------------------------------------
-// ⑤ 流式声部池（P3）
-// ---------------------------------------------------------------------------
-
 /// dB 转线性增益（与 `yeban-dsp` 的 `db_to_gain` **同一条公式**，
-///
-/// `exp2(db / 6.0206)`，`-120 dB` 以下为 0；`db_to_gain(0) = 1.0` 精确成立）。
-/// mcp 不直接依赖 `yeban-dsp`（那条边不存在），因此公式在此复写并注明出处，
-/// ⛔ 不另发明口径。
 fn db_to_gain(db: f32) -> f32 {
     if db <= -120.0 {
         0.0
@@ -1166,29 +892,6 @@ struct PoolVoice {
 }
 
 /// P3 流式声部池：`VoicePool`（分配／窃取／退役淡出）＋ [`StreamEngine`]
-/// （流式声部）＋立体声求和。
-///
-/// 位置：预览／实时播放器的声部源。离线渲染仍走 P1 的 `load_with`。
-///
-/// 渲染口径（`render_block`）：
-/// - `out` 是**立体声交错**求和缓冲（帧 × 2 声道）；本函数先清零再求和
-///   （调用方不必预清零）。长度为奇数时，尾部多出的一个样本只清零、不成帧。
-/// - 声部按自身声道数入和：立体声声部左右各入各声道；单声道声部同值入
-///   两声道（居中——与引擎中心声像增益 `(1, 1)` 同口径，台账 §15.4；
-///   本池不做 pan／width／position，那是引擎声部渲染链的职责，§15.3）。
-///   声道数未发布的声部（源未打开／已失败）环里尚无样本，跳过读取；
-///   失败声部靠 `is_finished` 在块尾被回收。
-/// - 每槽增益 = `db_to_gain(level_db)` × 包络增益（逐**帧**算，两声道同值）：
-///   退役槽用 `StealFade::gain_at(已走采样数)`，窃取淡入槽用同一函数的
-///   剩余采样数（时间镜像，见模块文档）；其余槽包络增益恒 1。
-/// - 每块结束时调 `pool.process(frames)` 推进淡出计时并回收槽位；
-///   被回收的槽位其 `StreamVoice` 随 `Drop` 取消磁盘作业。
-/// - 播完（文件播完且环读尽）且未退役的槽位由本池 `finish` 并清槽
-///   （文件播完的声部不应继续占槽位；退役槽位仍由 `process` 回收，
-///   ⛔ 不提前截断淡出）。
-/// - 电平为 0 的槽位仍照常 `read_block`（消费环、推进播完判定），只是
-///   不做加法 —— ⛔ 不读会让磁盘线程卡在环满退让里。
-/// - `out` 长于内部读缓冲时按缓冲分块处理（⛔ 不要求调用方块长 ≤ 缓冲）。
 #[derive(Debug)]
 pub struct StreamingVoicePool {
     pool: VoicePool,
@@ -1199,8 +902,6 @@ pub struct StreamingVoicePool {
 
 impl StreamingVoicePool {
     /// 建池：`capacity` 个槽位、`sample_rate` 定 3 ms 淡出长度、
-    /// `scratch_frames` 为内部读缓冲的**帧**长上限（缓冲实占
-    /// `scratch_frames × 2` 个样本——最宽声部的交错块，分块处理时可小于 `out`）。
     pub fn new(capacity: usize, sample_rate: f32, scratch_frames: usize) -> Result<Self, SfzError> {
         Self::with_cache_config(
             capacity,
@@ -1246,10 +947,6 @@ impl StreamingVoicePool {
     }
 
     /// 触发一个声部：池分配槽位（满时窃取并丢弃被窃者的流），
-    /// 磁盘线程在后台读 `path`、按块喂环。
-    ///
-    /// 返回 `VoicePool` 的判决（`Started`／`Stolen`，含被窃者句柄）。
-    /// 被窃者的 `StreamVoice` 在此立即丢弃（`Drop` 取消其磁盘作业）。
     #[must_use]
     pub fn trigger(
         &mut self,
@@ -1283,7 +980,6 @@ impl StreamingVoicePool {
     }
 
     /// note-off：进 Release 阶段并开始 3 ms 退役淡出（`retire`）。
-    /// 句柄已失效时返回 `Err`（`StaleVoiceHandle`），⛔ 不静默。
     pub fn note_off(&mut self, handle: VoiceHandle) -> Result<(), SfzError> {
         self.pool.note_off(handle)?;
         self.pool.retire(handle)?;
@@ -1304,7 +1000,6 @@ impl StreamingVoicePool {
             }
             let frames = chunk.len() / MAX_STREAM_CHANNELS;
             if frames == 0 {
-                // 尾部奇数样本：已清零，不成帧（`process` 不推进）。
                 break;
             }
             let fade = self.pool.steal_fade();
@@ -1321,8 +1016,6 @@ impl StreamingVoicePool {
                 }
                 let channels = pool_voice.voice.channels();
                 if channels == 0 {
-                    // 源未打开（声道未发布）：环里尚无样本，无可读；
-                    // 失败声部的回收走块尾的 `reap_finished`。
                     continue;
                 }
                 let read = pool_voice
@@ -1361,7 +1054,6 @@ impl StreamingVoicePool {
     }
 
     /// 回收扫描（每块结束时）：被 `process` 回收的槽位清流；
-    /// 播完且未退役的槽位 `finish` 并清流（退役槽位仍由 `process` 回收）。
     fn reap_finished(&mut self) {
         for index in 0..self.voices.len() {
             let (handle, finished) = match &self.voices[index] {
@@ -1370,15 +1062,12 @@ impl StreamingVoicePool {
             };
             match self.pool.voice_at(index) {
                 None => {
-                    // 槽位不存在（防御性：voices 长度恒等于容量，不应发生）。
                     self.voices[index].take();
                 }
                 Some(info) if !info.active => {
-                    // 已被 `process` 回收：清流（句柄已失效，不再 `finish`）。
                     self.voices[index].take();
                 }
                 Some(info) if finished && !info.retiring => {
-                    // 播完且未退役：`finish` 并清流（句柄有效，失败不可能，忽略结果）。
                     let _ = self.pool.finish(handle);
                     self.voices[index].take();
                 }

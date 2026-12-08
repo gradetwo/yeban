@@ -1,30 +1,5 @@
 //! # 本机零依赖验证脚手架（**不是** cargo 目标）
-//!
-//! `yeban-render` 含 `rayon`（重依赖），因此 `scripts/gates/run-gates.sh crate yeban-render`
-//! 在本机自动 **SKIP**（用户硬性纪律：M2 上不跑高耗 CPU 任务），渲染只能在 CI 上跑。
-//! 但**收据的序列化 / 解析 / 判决判定是纯逻辑**，零第三方依赖 —— 因此它可以在本机真跑：
-//!
-//! ```text
-//! rustc --edition 2024 --test -D warnings -W missing_docs \
-//!   crates/yeban-render/examples/support/l1_receipt_tests.rs -o /tmp/l1-receipt-tests
-//! /tmp/l1-receipt-tests
-//! ```
-//!
-//! ## 覆盖范围（如实声明）
-//!
-//! - ✅ 覆盖：收据格式的往返与确定性、严格解析（缺字段/坏值不 panic）、
-//!   **三种判决**（`L1-bit-exact` / `L2-within-budget` / `FAIL`）与两条反向判据
-//!   （IEEE 类零容差、D32 ulp 预算）、指纹不可比、PDC 自洽、防抽样假绿。
-//! - ❌ **不覆盖**：任何真正调用 `RenderPlan::execute` 的东西（需要 `rayon`）。
-//!   "线程数变化不改变 digest"、"真实渲染两次收据逐字节相同"、"`longest_path_frames`
-//!   等于注入的 PDC `L_max`" 这三条在 `tests/l1_digest_contract.rs` 里，**只由 CI 判定**。
-//!
-//! 本文件不被 `cargo` 自动发现（`examples/support/` 下没有 `main.rs`），
-//! 因此不会给 CI 增加任何编译目标 —— 这是刻意的（已用 `cargo metadata` 实测）。
 
-// 本文件是 `rustc --test` 的 **crate root**, 不是库；被包含模块的公开 API 在这里没有
-// "外部消费者", 因此 `dead_code` 会误报。真实判定由 CI 的
-// `cargo clippy -p yeban-render --all-targets -- -D warnings` 执行。
 #![allow(dead_code)]
 
 #[path = "l1_receipt.rs"]
@@ -35,9 +10,6 @@ use l1_receipt::{
     ULP_LIMIT, Verdict, judge, parse, probes_all, report, stats_of, to_text,
 };
 
-// ---------------------------------------------------------------------------
-// 脚手架夹具
-// ---------------------------------------------------------------------------
 
 /// 参考工程形状的"测试收据"构造器：只填判决真正读到的字段。
 fn receipt_with(
@@ -71,8 +43,6 @@ fn receipt_with(
             target_triple: triple.to_owned(),
             rustc_version: "rustc test (脚手架)".to_owned(),
         },
-        // 真 digest 由 `RenderOutput::digest_of`（SHA-256 over 位型）给出, 需要 `sha2`;
-        // 本脚手架只需要一个"样本不同 ⇒ digest 不同"的**替身**, 用 FNV-1a 足够。
         digest: fake_digest(samples),
         longest_path_frames: 0,
         pdc_expected_frames: 0,
@@ -133,9 +103,6 @@ fn plus_ulp(value: f32, ulps: u32) -> f32 {
     f32::from_bits(value.to_bits() + ulps)
 }
 
-// ---------------------------------------------------------------------------
-// 判据
-// ---------------------------------------------------------------------------
 
 /// 判据 1a：序列化 → 解析 → 再次序列化 = 逐字节相同（往返无损）。
 #[test]
@@ -154,8 +121,6 @@ fn round_trip_is_byte_exact() {
 }
 
 /// 判据 1b：极端位型也必须精确往返（`-0.0`、最小次正规、最大规格化、±1、1e±30）。
-///
-/// 这正是"用位型而不是数值"的理由：`-0.0` 与 `+0.0` 数值相等但位型不同。
 #[test]
 fn extreme_bit_patterns_round_trip() {
     let samples = [
@@ -470,7 +435,6 @@ fn sampled_or_truncated_receipts_are_refused() {
     let truncated = text.replace(&line, "sample 0 E 3f000000\n");
     let error = parse(&truncated).expect_err("抽样必须被拒");
     assert!(error.message.contains("样本表不完整"), "{error}");
-    // sample_count 与实际样本数不符
     let miscounted = text.replace("sample_count 4", "sample_count 5");
     assert!(parse(&miscounted).is_err());
 }
@@ -532,11 +496,9 @@ fn digest_sample_contradiction_is_incomparable() {
         Threads::Auto,
         "aarch64-apple-darwin",
     );
-    // digest 相同、样本不同
     let mut same_digest = a.clone();
     same_digest.probes[0].bits = plus_ulp(IEEE_SAMPLES[0], 1).to_bits();
     assert!(judge(&a, &same_digest).is_err());
-    // 样本相同、digest 不同
     let mut other_digest = a.clone();
     other_digest.digest[0] ^= 0xFF;
     assert!(judge(&a, &other_digest).is_err());
@@ -586,7 +548,6 @@ fn report_is_machine_readable_and_names_offenders() {
         "offender index=1 class=E",
         "longest_path_frames_a=0",
         "pdc_expected_frames_a=0",
-        // `1e-6` 的 f64 最近值略小于 1e-6；报告如实打印 17 位有效数字。
         "limit_abs=9.99999999999999955e-7",
     ] {
         assert!(text.contains(needle), "报告缺少 `{needle}`:\n{text}");

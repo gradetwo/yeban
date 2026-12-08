@@ -1,28 +1,4 @@
 //! 异步母带渲染的**任务身份与可续查状态**（`yeban_render_master_start` /
-//! `yeban_render_master_status`）。
-//!
-//! 这不是第二套渲染：后台线程执行的就是 `render::build` ＋ `track_contributions`
-//! ＋ 同一次 [`crate::domain::store::write_project_atomic`]。这里只保存**进度与结果**，
-//! 因此 `done.result` 与同步 `yeban_render_master` 的 `data` 同形（同路径、同
-//! `sha256`、同 `masterDigest`）。
-//!
-//! ## 为什么存在
-//!
-//! `contributions:true` 的成本是 `1 + 未静音轨数` 次额外整曲渲染。大型工程会
-//! 超过客户端 120 s 超时，而同步工具在超时后**无法判定**服务端仍在跑、已完成
-//! 或失败。任务身份让调用方在超时后继续查，而不是整段重渲。
-//!
-//! ## 状态口径
-//!
-//! - `state`：`rendering` / `done` / `failed`（任务生命周期）。
-//! - `phase`：`master` / `contributions` / `writing` / `done` / `failed`（当前阶段）。
-//! - `phaseHistory`：每次阶段切换追加一条 `{phase, atMs}`，因此即使任务很快完成，
-//!   调用方仍能看到它经过了哪些阶段。
-//! - `contributions.extraRenders`：本次开启了逐轨贡献时**额外**的渲染次数
-//!   （1 次基线 ＋ 每条未静音非 master 轨 1 次）；`masterOnly` 时为 0。
-//! - `result`：只在该任务 `done` 时出现，与同步 `yeban_render_master` 的 `data` 同形。
-//! - `reason`：只在该任务 `failed` 时出现，带 `code` / `message` / `data` /
-//!   `correctiveHint`。失败任务**不会**被静默当成成功。
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -86,7 +62,6 @@ impl ContributionsPlan {
             .filter(|(track_id, track)| **track_id != master && !track.mute)
             .count();
         let extra_renders = if request.contributions {
-            // 1 次基线（所有轨、未静音任意轨都不动）＋ 每条未静音非 master 轨 1 次。
             1 + unmuted
         } else {
             0
@@ -154,10 +129,6 @@ struct PhaseStep {
 }
 
 /// 一个渲染任务的**可查询状态**。
-///
-/// 只在后台线程写入；控制面通过 [`TaskRegistry`] 读取快照。`Mutex` 中毒时
-/// [`lock`] 取回内部值（状态字段都是 `Clone` 的普通数据，没有必须放弃的不变量），
-/// 不让一次 panic 把任务永久锁死。
 #[derive(Debug)]
 pub struct TaskState {
     render_id: String,
@@ -283,10 +254,6 @@ impl TaskState {
 }
 
 /// 会话内的渲染任务表（键 = `renderId`）。
-///
-/// 这是**会话运行态**（不是工程文档）：不进 `project.json` / `history.dag`。
-/// 打开 / 关闭工程**不清空**它 —— 后台任务可能仍在写盘，清掉会让调用方永远
-/// 查不到自己的任务；终态记录保留给超时后的续查。
 #[derive(Debug, Default)]
 pub struct TaskRegistry {
     tasks: BTreeMap<String, Arc<Mutex<TaskState>>>,

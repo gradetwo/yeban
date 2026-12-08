@@ -1,55 +1,4 @@
 //! `--edit-samples <input>` —— 采样库编辑的**批处理出口**。
-//!
-//! ## 它补的是哪一格（这是本模块存在的全部理由）
-//!
-//! Wang 2026-11-10 缺口报告 C-1：`build_erhu2.py` 逐采样 FFT 取基频 → 音准校正到
-//! ±0.5 cent，用 `sus` 的 >2.2 kHz 分量伪造 mf/f 力度层，再 RMS 归一；284 个采样，
-//! 手工不可能。yeban 有 SFZ 解析与播放，没有采样编辑器 —— 这就是"二胡难听"折腾
-//! 三轮的真正原因。本模块把这三件事接到批处理路径上：一次
-//! `yeban-app --edit-samples <采样目录或 .sfz> --sample-edit-out <目录>`，不开窗口、
-//! 不建 MCP 会话、不碰工程。
-//!
-//! ## 三件工具（DSP 件住在 `yeban_dsp::sample_edit`，本模块只做编排与落盘）
-//!
-//! * **音准校正**：每采样测基频 → 与目标（SFZ `pitch_keycenter`；目录模式取最近半音）
-//!   的偏差 → PSOLA 移调（保时长，循环点与时值不变）；|偏差| ≤ 0.5 音分不动样本；
-//!   |偏差| > 1200 音分（±一个八度）**拒绝改这个采样** —— 那不是跑调，是 SFZ 映射错了
-//!   （例如文件名八度与 `pitch_keycenter` 差两个八度），记为 skip，不静默硬改。
-//! * **力度层合成**：调好音的样本过 2200 Hz 四阶高通，取高频分量作 mf/f 层，再按
-//!   同一目标 RMS 归一。层是音色素材：响度区分由 SFZ 力度映射给，不是把增益烤进文件。
-//! * **RMS 归一**：全部输出缩放到目标 RMS（缺省 −18 dBFS）；峰值顶过 1.0 时报告里
-//!   写出来，⛔ 不静默削波。
-//!
-//! ## 输入两种形态
-//!
-//! * **采样目录**：递归取 `.wav` / `.wave` / `.flac` / `.ogg`（排序确定）；目标音高
-//!   = 测得基频的最近半音（目录里没有 keycenter，这是唯一诚实的默认 —— 报告里
-//!   每采样都写明测得值与目标值）。
-//! * **`.sfz` 文件**：`yeban-sfz` 解析（含 `#include` 沙箱）→ 每个 region 的
-//!   `sample`（`\` 先归一化为 `/` 再拼 SFZ 所在目录）与 `pitch_keycenter` 作目标；
-//!   同一文件被多个 region 引用只处理一次。另出一份扁平重发的
-//!   `<stem>_edited.sfz`（见下）。
-//!
-//! ## 扁平重发的 SFZ（只在 SFZ 模式）
-//!
-//! `<out>/<stem>_edited.sfz` 是**扁平重发**，不是原文改写：原文件的 `#include`
-//! 结构、注释与本工具不认识的 opcode（包络、滤波、颤音控制等）**没有**带入 ——
-//! 带入需要全量 opcode 重发，那是另一项工作。文件头注释把这一点写明。每个 region
-//! 发一条调好音的 region（`sample`/`lokey`/`hikey`/`pitch_keycenter`/`lovel`/
-//! `hivel`，循环 region 另带 `loop_mode`/`loop_start`/`loop_end`），再按力度
-//! 三等分发 mf/f 层 region（`lovel`/`hivel` 三等分；范围窄到分不出三段时不发层）。
-//!
-//! ## 失败语义（与 `--export-song-overview` 同款）
-//!
-//! * 输入读不到 / 一个采样都没有 / 输出目录建不起来 ⇒ **响亮失败**（退出码 5），
-//!   ⛔ 不产出一份半残的报告冒充成功；
-//! * 单个采样失败（解码失败、测不出基频、移调超限、静音）⇒ 记为 skip、stderr
-//!   一行 `sample-edit-skipped:`、报告里留 `reason`，其余采样继续；**零个**采样
-//!   成功才算整体失败；
-//! * 落盘走原子实现（WAV：同目录临时文件 → rename；JSON/SFZ：
-//!   [`crate::save::write_file_atomically`]），失败不留半成品；
-//! * 重复跑同一输入 ⇒ 同一份报告、同一批输出字节（DSP 件确定性判据钉住；
-//!   报告里不写绝对时间戳，只写输入与输出路径）。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -72,8 +21,6 @@ pub const RECEIPT_PREFIX: &str = "edited-samples:";
 pub const SAMPLE_EDIT_SWITCH: &str = "--edit-samples";
 
 /// 缺省目标 RMS（dBFS）：−18 dBFS 是本人的选择（脚本已佚，无从考证其目标值），
-///
-/// 不是脚本的原值 —— 报告与 `--help` 都写明这一点。
 pub const DEFAULT_TARGET_RMS_DBFS: f32 = -18.0;
 
 /// 要合成的伪造力度层（`--sample-edit-layers` 的取值）。
@@ -109,10 +56,6 @@ impl LayerSet {
     }
 
     /// 解析 `--sample-edit-layers` 的取值（`none` / `mf` / `f` / `mf,f`）。
-    ///
-    /// # Errors
-    ///
-    /// 取值不在白名单里时返回原文（调用方转用法错误）。
     pub fn parse(value: &str) -> Result<Self, String> {
         match value {
             "none" => Ok(Self::none()),
@@ -171,8 +114,6 @@ pub struct SampleRow {
 }
 
 /// SFZ 解析期警告摘要（T-FIX-2002427）：目录输入没有解析阶段 ⇒ `None`。
-///
-/// 数字与首条名字/行号都来自 `Instrument::warnings()` 的实测，不重新解析文本。
 #[derive(Debug)]
 pub struct SfzWarningSummary {
     /// 解析期警告总条数（含未知 opcode 之外的告警）。
@@ -324,9 +265,6 @@ struct OutputFormat {
 }
 
 /// 解出一个采样文件：WAV 走 `hound` 腿，其余走 `yeban-decode` 腿。
-///
-/// 两条腿**同一口径**：单声道取声道 0；整数分母是 `2^(bits-1)`（与
-/// `yeban_render::wav` 的 `mono_f32_from_plain` 同一条，#254）。
 fn decode_sample(path: &Path) -> Result<(Vec<f32>, u32, OutputFormat), String> {
     let extension = path
         .extension()
@@ -337,7 +275,6 @@ fn decode_sample(path: &Path) -> Result<(Vec<f32>, u32, OutputFormat), String> {
         let (format, buffer) =
             read_plain_wav(path).map_err(|error| format!("WAV 读失败: {error}"))?;
         let channels = usize::from(format.channels.max(1));
-        // ⚠ 分母是 `2^(bits-1)`，⛔ 不是 `2^(bits-1) - 1`（见 wav.rs #254）。
         let scale = match &buffer {
             PcmBuffer::Int16(_) => 1.0_f32 / 32768.0,
             PcmBuffer::Int24(_) => 1.0_f32 / 8_388_608.0,
@@ -589,8 +526,6 @@ struct SfzRegion {
 impl SfzPlan {
     /// 解析一份 SFZ（含 `#include` 沙箱），返回 region 清单。
     fn load(path: &Path) -> Result<Self, String> {
-        // 先探可读性：读不到就给一句干净的"读 SFZ 失败"，而不是等解析器从 include
-        // 沙箱里报出来。真正解析的是 `resolver` 读出的 `sources`。
         std::fs::read_to_string(path).map_err(|error| format!("读 SFZ 失败: {error}"))?;
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
         let limits = yeban_sfz::ParseLimits::default();
@@ -610,18 +545,11 @@ impl SfzPlan {
         let mut escape_count = 0_usize;
         let mut escapes: Vec<String> = Vec::new();
         for region in instrument.regions() {
-            // ⭐ T-FIX-126：`sample=` ⛔ 不是"归一化分隔符再拼目录"那么简单 —— 同一份
-            //     文本里的 `..`、`C:x`、指向根外的符号链接都会把后续的**读盘**（乃至
-            //     回写循环点时对目标文件的操作）带到 SFZ 根之外。统一交 yeban-sfz 的
-            //     `resolve_sample_under_root`（根内 canonicalize 判定），失败即**响亮**
-            //     收集，⛔ 不静默跳过（静默跳过会让用户以为"这份 SFZ 里没有这条 region"）。
             let raw = region.sample_path();
             let sample_path =
                 match yeban_sfz::instrument::resolve_sample_under_root(parent, raw.as_ref()) {
                     Ok(resolved) => resolved,
                     Err(error) => {
-                        // FIX 3：只有逃逸类错误是 fatal；缺文件（SampleInvalidPath）仍把
-                        // 路径记进计划，由下游读取步骤报告 NotFound，不能让整份 SFZ 打不开。
                         if matches!(
                             error,
                             yeban_sfz::SfzError::SampleEscape { .. }
@@ -684,8 +612,6 @@ fn emit_edited_sfz(plan: &SfzPlan, rows: &[SampleRow], out_path: &Path) -> Resul
     text.push_str("// 由 yeban-app --edit-samples 生成的扁平化重发：只含本工具改写过的 region。\n");
     text.push_str("// 原文件的 #include 结构、注释与本工具不认识的 opcode（包络、滤波、颤音控制等）没有带入。\n");
     text.push_str(&format!("// 来源：{}\n", plan.source.display()));
-    // 按源 region 顺序发；`rows` 与 `plan.regions` 的对应关系由"去重后的采样顺序"保证：
-    // 同一采样被多个 region 引用时，第一个 region 的行即该采样的行。
     let mut row_by_source: BTreeMap<&str, &SampleRow> = BTreeMap::new();
     for row in rows {
         row_by_source.entry(row.source.as_str()).or_insert(row);
@@ -734,7 +660,6 @@ fn emit_edited_sfz(plan: &SfzPlan, rows: &[SampleRow], out_path: &Path) -> Resul
                 emit(&format!("{stem}_{kind}.wav"), lo, hi);
             }
         } else {
-            // 范围窄到分不出三段：层文件已落盘，但 region 不发（范围重叠会触发歧义）。
             emit(tuned, region.lovel, region.hivel);
         }
     }
@@ -744,11 +669,6 @@ fn emit_edited_sfz(plan: &SfzPlan, rows: &[SampleRow], out_path: &Path) -> Resul
 }
 
 /// 一行报告转 JSON（手写映射，不用 `serde` derive：yeban-app 不直接依赖 `serde`，
-/// 只有 `serde_json` —— 字段名出现在这里，判据按这些键名钉住，改名两边一起改）。
-///
-/// 非有限浮点（−∞ 之类）在这里没有落点：`SampleRow` 的数值字段要么是实测有限值，
-/// 要么是 `None`（→ `null`）—— `serde_json` 对非有限数会整个序列化失败，
-/// 一个 skip 行不能拖垮整份报告。
 fn row_json(row: &SampleRow) -> serde_json::Value {
     serde_json::json!({
         "source": row.source,
@@ -767,13 +687,6 @@ fn row_json(row: &SampleRow) -> serde_json::Value {
 }
 
 /// 执行一次采样库编辑（批处理入口）。
-///
-/// # Errors
-///
-/// [`SampleEditError::InputUnreadable`]（输入读不到）、
-/// [`SampleEditError::NoSamples`]（零个采样成功）、
-/// [`SampleEditError::Output`]（输出目录 / 报告落不下去）、
-/// [`SampleEditError::Sfz`]（SFZ 解析失败）。
 pub fn edit_samples(options: &SampleEditCliOptions) -> Result<SampleEditReport, SampleEditError> {
     std::fs::create_dir_all(&options.out_dir).map_err(|error| SampleEditError::Output {
         path: options.out_dir.clone(),
@@ -785,7 +698,6 @@ pub fn edit_samples(options: &SampleEditCliOptions) -> Result<SampleEditReport, 
             path: options.input.clone(),
         });
     }
-    // 输出词干去重（扁平输出目录里同名会互相覆盖）：按输入顺序，后者加 `_2` / `_3`…。
     let mut claimed: BTreeSet<String> = BTreeSet::new();
     for job in jobs.iter_mut() {
         let mut stem = job.stem.clone();
@@ -819,7 +731,6 @@ pub fn edit_samples(options: &SampleEditCliOptions) -> Result<SampleEditReport, 
             path: options.input.clone(),
         });
     }
-    // T-FIX-2002427：SFZ 解析期警告不再丢弃；未知 opcode 至少给出计数与首条名字/行号。
     let sfz_warnings = plan
         .as_ref()
         .map(|plan| summarize_sfz_warnings(&plan.warnings));
@@ -884,8 +795,6 @@ pub fn edit_samples(options: &SampleEditCliOptions) -> Result<SampleEditReport, 
 /// 处理一个采样：解码 → 测基频 → 校正 → 层合成 → 归一 → 落盘。
 fn process_one(job: &mut SampleJob, options: &SampleEditCliOptions, target_rms: f32) -> SampleRow {
     let source = job.source.display().to_string();
-    // skip 行里测得的值照实留着（`None` = 没测出来，不是"测了个 0"）——
-    // 报告的读数永远是实测，不是入参。
     let fail = |measured_hz: Option<f64>, cents_before: Option<f32>, reason: String| SampleRow {
         source: source.clone(),
         out_tuned: None,
@@ -921,7 +830,6 @@ fn process_one(job: &mut SampleJob, options: &SampleEditCliOptions, target_rms: 
     let measured_hz = measured.map(|m| m.hz);
     let target_hz = match job.target_hz {
         Some(target) => Some(target),
-        // 目录模式：目标 = 测得基频的最近半音。
         None => measured.map(|m| {
             let midi = (69.0 + 12.0 * (m.hz / 440.0).log2()).round();
             f64::from(note_to_hz(midi as f32))
@@ -931,8 +839,6 @@ fn process_one(job: &mut SampleJob, options: &SampleEditCliOptions, target_rms: 
         (Some(measured), Some(target)) => Some(cents_between(measured, target)),
         _ => None,
     };
-    // 测不出基频就没法校正（也校无可校）⇒ skip，⛔ 不把"没调过的样本"当 ok 交出去。
-    // `--sample-edit-no-tune` 例外：用户明说不要校正，测不测得到都无关。
     if !options.no_tune && cents_before.is_none() {
         return fail(measured_hz, None, "测不出基频".to_owned());
     }
@@ -954,7 +860,6 @@ fn process_one(job: &mut SampleJob, options: &SampleEditCliOptions, target_rms: 
             Err(error) => return fail(measured_hz, cents_before, format!("{error}")),
         }
     }
-    // 层合成：调好音的样本过高通，再按同一目标 RMS 归一。
     let mut layer_files: Vec<(String, Vec<f32>)> = Vec::new();
     if options.layers.mf || options.layers.f {
         match synthesize_layer(&tuned, sample_rate as f32) {
@@ -973,8 +878,6 @@ fn process_one(job: &mut SampleJob, options: &SampleEditCliOptions, target_rms: 
         Ok(pair) => pair,
         Err(error) => return fail(measured_hz, cents_before, format!("{error}")),
     };
-    // 归一后 RMS 写**实测值**，不是目标值 —— 报告的读数永远是实测（量化会让实测
-    // 与目标差一点点，差多少由读数自己说，不由入参背书）。
     let rms_after = rms(&tuned_norm);
     let rms_after_dbfs = if rms_after > 0.0 {
         Some(20.0 * rms_after.log10())
@@ -1000,7 +903,6 @@ fn process_one(job: &mut SampleJob, options: &SampleEditCliOptions, target_rms: 
             layer_rows.push(name.clone());
         }
     } else {
-        // 报告模式：层文件名仍记进报告（"会产出什么"，不写盘）。
         for (name, _) in &layer_files {
             layer_rows.push(name.clone());
         }

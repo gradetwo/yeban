@@ -1,26 +1,9 @@
 //! Minimal MIDI learn binding surface (T-FIX-2012511, gap MIO-G04).
-//!
-//! A binding maps one CC controller number to one *kind* of target — the
-//! volume or pan of the currently selected track. The target is a kind, not
-//! a concrete [`AutomationTarget`] with a track id, so bindings stay valid
-//! across projects (they live in machine-local [`Settings`]) and never go
-//! stale. Driving resolves the selected track at drive time and commits
-//! [`Op::SetParam`] with origin [`OpOrigin::MidiInput`].
-//!
-//! This module is pure: no UI, no engine, no feature gate, so
-//! `settings.rs` can own the persistence shape and `midi_settings.rs` can
-//! own the capture/drive wiring.
-//!
-//! [`AutomationTarget`]: yeban_model::project::AutomationTarget
-//! [`Settings`]: crate::settings::Settings
-//! [`Op::SetParam`]: yeban_model::Op::SetParam
-//! [`OpOrigin::MidiInput`]: yeban_model::OpOrigin::MidiInput
 
 use serde::{Deserialize, Serialize};
 use yeban_midi::import::{cc7_to_decibels, cc10_to_pan};
 
 /// Maximum bindings kept in one settings file (dedupe + cap, same
-/// discipline as `PLUGIN_STATUS_MAX` in `settings.rs`).
 pub const MAX_BINDINGS: usize = 64;
 
 /// A learnable parameter kind. Resolved to the selected track at drive time.
@@ -64,8 +47,6 @@ impl LearnTarget {
 }
 
 /// One binding: controller number → target kind. Channel-agnostic, matching
-/// the engine's channel-less CC state and the pump's channel-dropping map:
-/// a CC on any channel triggers the binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MidiLearnBinding {
     /// CC controller number (0..=127).
@@ -104,7 +85,6 @@ impl MidiLearnTable {
     }
 
     /// Build a table from stored bindings (dedupe + cap re-applied, so a
-    /// hand-edited settings file cannot smuggle duplicates in).
     #[must_use]
     pub fn from_bindings(bindings: Vec<MidiLearnBinding>) -> Self {
         let mut table = Self::new();
@@ -136,8 +116,6 @@ impl MidiLearnTable {
     }
 
     /// Bind a controller to a target. A controller bound to a *different*
-    /// target is a [`BindOutcome::Conflict`] and is **not** overwritten — the
-    /// caller reports it loudly and lets the user turn another knob.
     pub fn bind(&mut self, controller: u8, target: LearnTarget) -> BindOutcome {
         if let Some(existing) = self.lookup(controller) {
             return if existing == target {
@@ -162,7 +140,6 @@ impl MidiLearnTable {
     }
 
     /// Display strings for the settings dialog binding list, e.g.
-    /// `CC 7 → 选中轨音量`.
     #[must_use]
     pub fn display_strings(&self) -> Vec<String> {
         self.bindings
@@ -173,7 +150,6 @@ impl MidiLearnTable {
 }
 
 /// Map a raw CC value (0..=127) to the parameter value for a target,
-/// reusing the ADR-0015 import conventions (D2): CC 7 → dB, CC 10 → pan.
 #[must_use]
 pub fn cc_value_to_param(value: u8, target: LearnTarget) -> f32 {
     match target {
@@ -183,10 +159,6 @@ pub fn cc_value_to_param(value: u8, target: LearnTarget) -> f32 {
 }
 
 /// Parse the `midi_learn_bindings` key from a settings JSON value.
-/// Per-item tolerance (same discipline as `parse_plugin_status` in
-/// `settings.rs`): a missing key → empty; a malformed entry is skipped,
-/// never nuking the table; duplicate controllers keep the first; the table
-/// is capped at [`MAX_BINDINGS`].
 #[must_use]
 pub fn parse_bindings(root: &serde_json::Value) -> Vec<MidiLearnBinding> {
     let items = some_or_return!(

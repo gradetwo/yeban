@@ -1,34 +1,4 @@
 //! CPU 浮点环境开关：FTZ (Flush-To-Zero) 与 DAZ (Denormals-Are-Zero)。
-//! [ARCH-RT-003, ROAD-M2-003]
-//!
-//! ## 为什么必须做
-//!
-//! 非正规数（subnormal / denormal，绝对值约 `< 1.18e-38`）在多数 x86 与 ARM 核上会触发
-//! **微码辅助路径**，单条浮点指令的周期数可以暴涨两个数量级。混响尾巴、包络释放段
-//! 与滤波器状态变量最容易落进这个区间，表现为"某个音符结束后 CPU 突然飙升"。
-//! 规范把它列为强制项：x86 设置 MXCSR 的 bit 15 (FTZ) 与 bit 6 (DAZ)，
-//! ARM64 设置 FPCR 的 FZ 位 [ARCH-RT-003]。
-//!
-//! ## 本模块是 `unsafe` 的**白名单**地点之一
-//!
-//! [AGENTS.md §2 红线 8] 要求 `unsafe` 必须带 `// SAFETY:` 证明。本模块只有两类操作：
-//! 读写 CPU 控制寄存器（x86 用 `stmxcsr`/`ldmxcsr`，aarch64 用 `mrs`/`msr`，都是内联汇编；
-//! 不用 `core::arch::_mm_getcsr/_mm_setcsr` —— 它们自 Rust 1.75 起已 deprecated）。
-//! 两者都**不触碰内存**、不产生别名、不改变栈，唯一的副作用是当前线程的浮点舍入行为
-//! ——这正是本模块的语义。控制寄存器是**线程局部**状态（POSIX 规定新线程继承创建者
-//! 的浮点环境），因此必须在音频回调**线程内部**调用，而不是在打开设备的主线程上调用。
-//!
-//! ## 平台覆盖
-//!
-//! | 目标 | 实现 | 说明 |
-//! | :--- | :--- | :--- |
-//! | `x86_64` | 内联汇编 `stmxcsr` / `ldmxcsr` | SSE 是 x86-64 架构基线，无需运行期探测 |
-//! | `x86` | 同上 + `is_x86_feature_detected!("sse")` | 无 SSE 时执行会 `SIGILL`，故先探测 |
-//! | `aarch64` | `mrs fpcr` / `msr fpcr` | AArch64 的浮点/AdvSIMD 是 ABI 强制项 |
-//! | 其它 | **安全空实现** | 返回 [`FtzDazOutcome::Unsupported`]，绝不 panic、不动寄存器 |
-//!
-//! [ARCH-DET-001] 的 L1 确定性也依赖这里：FTZ/DAZ 的开关状态影响最低有效位，
-//! 因此实时引擎与离线渲染器必须在**同一状态**下工作（离线侧同样调用本函数即可）。
 
 /// [`enable_ftz_daz`] 的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,48 +10,26 @@ pub enum FtzDazOutcome {
 }
 
 /// `true` 表示当前编译目标在**架构层面**保证有 FTZ/DAZ 控制位。
-///
-/// 只对 `x86_64` 与 `aarch64` 返回 `true`。32 位 `x86` 的 SSE（进而是 MXCSR）是运行期
-/// 探测出来的，因此这里保守地返回 `false`；那种平台上 [`enable_ftz_daz`] 仍可能返回
-/// [`FtzDazOutcome::Applied`]。
 #[must_use]
 pub const fn supports_ftz_daz() -> bool {
     cfg!(any(target_arch = "x86_64", target_arch = "aarch64"))
 }
 
 /// 在本线程上开启 FTZ + DAZ [ARCH-RT-003]。
-///
-/// 幂等：重复调用只是重复写同一个值。实时回调可以在开头配合一个普通 `bool` 标志
-/// 做到"每线程一次"，不必依赖 `Once`——`Once` 在竞争路径上会阻塞等待，
-/// 属于红线 7 禁止的"锁等待"。
 pub fn enable_ftz_daz() -> FtzDazOutcome {
     imp::enable()
 }
 
 /// 关闭 FTZ + DAZ（清位），返回调用前是否处于开启状态。
-///
-/// **不在实时路径上使用**：规范只要求"开启"。本函数用于给测试提供可逆性证据
-/// （证明置位是真实的，而不是别处遗留的状态），以及给需要逐位复现非正规数行为的
-/// 离线数值对账留一个开关。
 pub fn disable_ftz_daz() -> bool {
     imp::disable()
 }
 
 /// 读取当前线程的 FTZ/DAZ 状态。
-///
-/// - `Some(true)`：x86 的 FTZ+DAZ 两位（或 aarch64 的 FZ 位）都已置位；
-/// - `Some(false)`：可读取，但未开启；
-/// - `None`：当前平台没有等价控制位。
 #[must_use]
 pub fn ftz_daz_enabled() -> Option<bool> {
     imp::enabled()
 }
-
-// ---------------------------------------------------------------------------
-// 平台实现: 每个 cfg 分支一个独立模块, 避免"永远不可达"的代码路径
-// (如果用 cfg 块 + 尾部 fallback, 在 x86_64 上会触发 unreachable_code 警告,
-//  而 DoD 要求 clippy -D warnings 零告警)。
-// ---------------------------------------------------------------------------
 
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use self::imp_x86 as imp;
@@ -102,7 +50,6 @@ mod imp_x86 {
     pub(super) const DAZ: u32 = 1 << 6;
 
     /// 32 位 x86 上 SSE 可选：无 SSE 就没有 MXCSR，执行 `stmxcsr` 会触发非法指令异常。
-    /// x86_64 上 SSE 是架构基线，恒为 `true`。
     #[cfg(target_arch = "x86")]
     fn mxcsr_available() -> bool {
         std::arch::is_x86_feature_detected!("sse")
@@ -114,10 +61,6 @@ mod imp_x86 {
     }
 
     /// 读 MXCSR（`stmxcsr`）。
-    ///
-    /// 用内联汇编而不是 `core::arch::x86_64::_mm_getcsr`：后者自 Rust 1.75 起被标记为
-    /// **deprecated**（"use inline assembly instead"），而本仓库把 `-D warnings` 作为
-    /// DoD，因此必须走汇编。这也正是官方推荐的替代做法。
     fn read_mxcsr() -> u32 {
         let mut csr: u32 = 0;
         // SAFETY: `stmxcsr [mem]` 把 32 位 MXCSR 写入给定地址。
@@ -161,7 +104,6 @@ mod imp_x86 {
         if !mxcsr_available() {
             return FtzDazOutcome::Unsupported;
         }
-        // 只做按位或置位 FTZ/DAZ，保留调用方已有的舍入模式与异常屏蔽位。
         write_mxcsr(read_mxcsr() | FTZ | DAZ);
         FtzDazOutcome::Applied
     }

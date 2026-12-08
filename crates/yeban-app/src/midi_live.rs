@@ -1,91 +1,13 @@
 //! ⭐ **连续性**：把**已经解析好的** MIDI 事件在**到达的那一刻**泵进引擎的音符路径。
-//!
-//! ## 为什么要有这个模块（⭐ 缺的是"连续性"，⛔ 不是"MIDI 输入"）
-//!
-//! "采到的消息 ⇒ 音乐"两条路已经落地：音符进工程（`Op::AddNote`，见
-//! [`crate::midi_notes::write_notes`]）与声音进引擎（`EngineEvent` 环 ＋ 离线渲染，见
-//! [`crate::midi_notes::render_notes_to_wav`]）。⚠ 但那两条都是**批次**的 ——
-//! [`crate::midi_in::capture_messages`] 采集 `seconds` 秒、**到点才返回**，而它建的会话
-//! （`yeban_midi_io::MidiInputSession`）在采集窗口结束时就**被丢弃**
-//! （`crates/yeban-app/src/midi_in.rs:444-452`）⇒ 一次按键先被**缓冲**到窗口结束才被处理。
-//!
-//! ⭐ **本模块补的正是那一段**：一个**控制侧**的泵 ——
-//! [`MidiEventReceiver`] ⇒（逐条映射）⇒ 既有的 UI→引擎 SPSC
-//! （[`EngineHost::send_engine_events`]）⇒ 合成器。
-//! ⛔ 它**不**新建第二条通路、⛔ 不新造 `Op`、⛔ 不碰 `schemas/**`：声音本来就是经
-//! **既有的**事件环到合成器的，而那个环**从不接触模型**（"音符要不要落进工程"是产品的
-//! 另一件事，仍由 [`crate::midi_notes::write_notes`] 负责）。
-//!
-//! ## 映射表（⭐ 逐条写死；与 [`crate::midi_notes::pair_notes`] 的判定**同一套**）
-//!
-//! | 状态字节 | 判定 | 产物 |
-//! | :--- | :--- | :--- |
-//! | `status & 0xF0 == 0x90` 且**力度 > 0**（`data2 & 0x7F`） | NoteOn | [`EngineEvent::NoteOn`]（`pitch = data1 & 0x7F`） |
-//! | `status & 0xF0 == 0x90` 且**力度 == 0** | **NoteOff**（⭐ running status 的常见写法 ⇒ 这是**经典 bug 点**） | [`EngineEvent::NoteOff`] |
-//! | `status & 0xF0 == 0x80` | NoteOff | [`EngineEvent::NoteOff`] |
-//! | ⭐ `status & 0xF0 == 0xB0` | ⭐ **控制改变（CC）**（任务单 `#107`） | ⭐ [`EngineEvent::ControlChange`]（`controller = data1 & 0x7F`、`value = data2 & 0x7F`） |
-//! | ⭐ `status & 0xF0 == 0xE0` | ⭐ **弯音轮**（任务单 `#136`） | ⭐ [`EngineEvent::PitchBend`]（`wheel = value14 >> 7`） |
-//! | 其余（`0xA0`/`0xC0`/`0xD0`/系统消息） | **不是音符、也不是 CC/弯音** | ⭐ **计数**（[`LivePumpReport::ignored`]），⛔ **不静默丢** |
-//!
-//! ⭐ **`#107` 修订（被修订的是"非音符 ⇒ 一律计数忽略"这一支）**：CC 从"计数丢弃"
-//! 改成"**推进引擎的 CC 状态**"——它经**既有的** UI→引擎 SPSC 进
-//! [`yeban_engine::rt::EngineRuntime`] 的会话运行态表
-//! （`yeban_engine::cc_state::ControlChangeState`），随后被实时 SFZ 通路当探针读到
-//! （`yeban_engine::sfz_instrument` 的模块头有那条追加修订段）。
-//! ⛔ 其余非音符（触后 `0xA0`/`0xD0`、程序改变 `0xC0`、实时/系统字节）
-//! **仍然是"计数忽略"** —— 引擎里没有它们的承载面（⛔ 不发明）。弯音轮 `0xE0`
-//! 在本单（`#136`）有了承载面（[`EngineEvent::PitchBend`]）。
-//! ⚠ 批采路（[`crate::midi_in::capture_messages`]）与音符配对路
-//! （[`crate::midi_notes::pair_notes`]）**一个字都没改**：CC 仍不进谱面
-//! （它与 `Op::AddNote` / tick 无关），本条只说"实时那条车道"。
-//!
-//! ⭐ **顺序**：弹出顺序 ＝ [`MidiEventReceiver`] 的 FIFO 顺序（`rtrb` 整事件原子，⛔ 看不到
-//! 半条）⇒ 一批里的 `EngineEvent` **按到达顺序**排列 ⇒ 同一块内 `NoteOff` 不会越过它前面的
-//! `NoteOn`（引擎侧 `drain_with` 也是 FIFO，见 `crates/yeban-engine/src/ring.rs:246`）。
-//!
-//! ## 实时安全（红线 7）：⭐ 本模块**整个在控制侧**，音频侧一位不动
-//!
-//! * ⭐ **本泵不分配、不加锁、不做 I/O**：两个临时缓冲都是**定长栈数组**
-//!   （`[MidiEvent; PUMP_CHUNK]` / `[EngineEvent; PUMP_CHUNK]`）⇒ 搬运一轮零堆操作；
-//! * ⭐ **发布走既有的批量 API**：[`EngineHost::send_engine_events`] ⇒ `EventSender::publish`
-//!   ⇒ **恰好一次** `push_partial_slice`（`crates/yeban-engine/src/ring.rs:193`）；
-//!   ⭐ 一条消息**一次**发布是**结构性错误** ⇒ 读数 [`LivePumpReport::publishes`] 把它钉住
-//!   （`publishes` = 批量发布**调用次数**，⛔ 不是事件条数）；
-//! * ⭐ **音频侧是 pop-only**：它每个量子**恰好一次**批量出队
-//!   （`crates/yeban-engine/src/rt.rs:1960` 的 `event_bulk_pops`）—— 本模块**没有**给音频
-//!   线程加任何东西（判据读 `EngineStats::event_bulk_pops` 的增量 ＝ 量子数）。
-//!
-//! ## 时间口径（⚠ 引擎事件的**既有**边界，⛔ 本模块不发明时间）
-//!
-//! [`EngineEvent`] **不带时间戳** ⇒ 泵进去的事件在**下一个块边界**生效
-//! （`DEFAULT_BLOCK_FRAMES` = 128 帧 ≈ 2.7 ms @48 kHz）。⭐ "实时"因此是**一个量子**的
-//! 粒度 —— 与设备回调、与 [`crate::midi_notes::render_engine_offline`] **同一个**粒度。
-//! [`MidiEvent::timestamp_us`] 在泵里**不被读**：它在配对路（[`crate::midi_notes`]）里换成
-//! tick，而音符路（环）从来只认"哪一块"。
-//!
-//! ## ⚠ 登记的断点（⛔ 不假装整条通）
-//!
-//! ⭐ 本模块提供的是**能力**（"把环里的事件泵进引擎"）；把它**周期性调用**的那个会话循环
-//! （真端口 ⇒ 边采边泵）**只能在有 MIDI 硬件的机器上验** —— `midir` 的真回调线程在本机与
-//! CI 都跑不到（与 `crates/yeban-midi-io/src/lib.rs` 记的断点同一条）。⭐ 本机可判的那层是
-//! **"已解析的事件 ⇒ 引擎的音符路径"**，判据用**模拟回调体**
-//! `MidiEventSender::handle_message`（＝真回调的**内核**，见
-//! `crates/yeban-midi-io/src/input.rs:170`）喂真接收侧 ⇒ 泵 ⇒ 真引擎。
 
 use yeban_engine::ring::EngineEvent;
 use yeban_model::EntityId;
 
 use crate::engine_host::EngineHost;
 
-// ⭐ 这几个类型**不是**本模块新造的：它们就是 `yeban-midi-io` 的**既有**事件环
-// （`crates/yeban-midi-io/src/input.rs`，`ADR-0006` D3）⇒ re-export 只是让调用方
-// （含判据）从**一处**取它们，⛔ 不是第二条通路、⛔ 不是第二个环。
 pub use yeban_midi_io::{MidiEvent, MidiEventReceiver, MidiEventSender, event_channel};
 
 /// ⭐ 一次泵最多搬运的条数（环 ⇒ 环）。
-///
-/// ⭐ 它是**有界**的，因为泵是**连续**调的：一个灌进来的事件洪峰不该让一次调用无限搬运
-/// （⛔ 不阻塞控制侧、⛔ 不让栈缓冲无界）。缓冲是栈上的定长数组 ⇒ 零分配。
 pub const PUMP_CHUNK: usize = 128;
 
 /// 临时缓冲的填充值（⚠ 只有在"环里没有事件"时留在缓冲里，⛔ 永不被当作一条事件读）。
@@ -97,7 +19,6 @@ const EMPTY_MIDI_EVENT: MidiEvent = MidiEvent {
 };
 
 /// ⭐ 一条 MIDI 事件在**音符路径**上的身份（[`crate::midi_notes::pair_notes`] 的判定，
-/// 这里是逐条版：⛔ 不配对、⛔ 不缓冲、⛔ 不算 tick）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteAction {
     /// 音符开（`0x9n` 且力度 > 0）。
@@ -113,9 +34,6 @@ pub enum NoteAction {
         pitch: u8,
     },
     /// ⭐ **控制改变（`0xBn`）**（任务单 `#107`）：`data1` = 控制器号、`data2` = 值。
-    ///
-    /// 它是**会话运行态**事件（不是音符、不进谱面）：产物是
-    /// [`EngineEvent::ControlChange`] ⇒ 推进引擎的 CC 表。
     ControlChange {
         /// MIDI 控制器号（`data1 & 0x7F`）。
         controller: u8,
@@ -123,40 +41,26 @@ pub enum NoteAction {
         value: u8,
     },
     /// ⭐ **弯音轮（`0xEn`，任务单 `#136`）**：`data1` = LSB、`data2` = MSB（各 7 位）。
-    ///
-    /// 产物是 [`EngineEvent::PitchBend`]（7 位轮值）⇒ 推进引擎的会话弯音状态。
     PitchBend {
         /// 14 位原始值（`data2 << 7 | data1`，0..=16383）。
         value14: u16,
     },
     /// ⭐ **不是**音符、也不是 CC / 弯音（触后 / 程序改变 / 实时 / 系统）——
-    /// 调用方**计数**，⛔ 不静默丢。
     NotANote,
 }
 
 /// ⭐ **一条已解析的 MIDI 事件 ⇒ 它在音符路径上的身份**（纯函数：零 I/O、零状态）。
-///
-/// ⭐ 数据字节先按 `& 0x7F` 取真值，**判定与载荷用同一个值** ⇒ "力度 0" 这条规则只有
-/// **一处**（`0x90` 分支上的 `velocity > 0`），⛔ 不会出现"判定说 NoteOn、载荷却是 0"。
-///
-/// ⚠ `midir` 保证数据字节 ≤ 127（`MidiEvent::from_message` 只做长度校验）；这里的掩码是
-/// 为了**不**让一个越界字节变成幻觉音符（`data2 = 0x80` ⇒ 掩码后 0 ⇒ NoteOff）。
 #[must_use]
 pub fn note_action(event: MidiEvent) -> NoteAction {
     let pitch = event.data1 & 0x7F;
     let velocity = event.data2 & 0x7F;
     match event.status & 0xF0 {
         0x90 if velocity > 0 => NoteAction::On { pitch, velocity },
-        // ⭐ `0x80`（NoteOff）**与** `0x90` 且力度 0（running status）是同一条分支。
         0x90 | 0x80 => NoteAction::Off { pitch },
-        // ⭐ 任务单 `#107`：CC（`0xBn`）从"非音符"里**分出来** —— 它有自己的承载面
-        // （引擎的会话运行态表）。`data1` 是控制器号、`data2` 是值（同一对掩码）。
         0xB0 => NoteAction::ControlChange {
             controller: pitch,
             value: velocity,
         },
-        // ⭐ 任务单 `#136`：弯音轮（`0xEn`）从"非音符"里**分出来** —— 它有自己的
-        // 承载面（引擎的会话弯音状态）。`data1` = LSB、`data2` = MSB。
         0xE0 => NoteAction::PitchBend {
             value14: (u16::from(velocity) << 7) | u16::from(pitch),
         },
@@ -165,7 +69,6 @@ pub fn note_action(event: MidiEvent) -> NoteAction {
 }
 
 /// ⭐ **一条 MIDI 事件 ⇒ 引擎事件**（`None` ＝ 不是音符也不是 CC ⇒ 调用方**计数**，
-/// ⛔ 不静默丢）。
 #[must_use]
 pub fn engine_event_for(event: MidiEvent, track: EntityId) -> Option<EngineEvent> {
     match note_action(event) {
@@ -175,13 +78,9 @@ pub fn engine_event_for(event: MidiEvent, track: EntityId) -> Option<EngineEvent
             velocity,
         }),
         NoteAction::Off { pitch } => Some(EngineEvent::NoteOff { track, pitch }),
-        // ⭐ 任务单 `#107`：CC ⛔ **不**携带 `track`（探针形状 `Fn(u8) -> u8` 没有轨道维度；
-        // 引擎里也没有通道 → 轨路由 —— 见 `EngineEvent::ControlChange` 的文档）。
         NoteAction::ControlChange { controller, value } => {
             Some(EngineEvent::ControlChange { controller, value })
         }
-        // ⭐ 任务单 `#136`：弯音轮与 NoteOn 走**同一条**轨道路由（app 把输入映射到
-        // 被选中的轨）；接收侧的 7 位归约在 `PitchWheel::set_from_14bit` 一处。
         NoteAction::PitchBend { value14 } => {
             let wheel = ((value14 & 0x3FFF) >> 7) as u8;
             Some(EngineEvent::PitchBend { track, wheel })
@@ -194,47 +93,31 @@ pub fn engine_event_for(event: MidiEvent, track: EntityId) -> Option<EngineEvent
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LivePumpReport {
     /// 从 [`MidiEventReceiver`] 弹出并**分类过**的 MIDI 事件条数
-    /// （`= note_ons + note_offs + ignored`）。
     pub drained: usize,
     /// 映射成 [`EngineEvent::NoteOn`] 的条数。
     pub note_ons: usize,
     /// 映射成 [`EngineEvent::NoteOff`] 的条数（⭐ **含**力度 0 的 `0x9n`）。
     pub note_offs: usize,
     /// ⭐ 映射成 [`EngineEvent::ControlChange`] 的条数（任务单 `#107`）。
-    ///
-    /// ⚠ 它与 [`Self::note_ons`]／[`Self::note_offs`] **并列**：CC 也是"映射出来的事件"
-    /// ⇒ 计入 [`Self::mapped`] 与 [`Self::published`]（⛔ 不再计入 [`Self::ignored`]）。
     pub control_changes: usize,
     /// ⭐ 映射成 [`EngineEvent::PitchBend`] 的条数（任务单 `#136`）。
     pub pitch_bends: usize,
     /// ⭐ **非音符、也非 CC / 弯音** 的消息条数（弯音 / 触后 / 程序改变 / 实时 / 系统）
-    /// —— **计数**，⛔ 不静默丢。
-    ///
-    /// ⚠ `#107` 修订：`0xB0`（CC）**不再**落进这里（它有自己的产物），
-    /// 因此本字段的**分母口径**从"所有非音符"收窄为"引擎里没有承载面的那些消息"。
     pub ignored: usize,
     /// 真的写进引擎环的事件条数（⛔ 不是"打算写"的条数）。
     pub published: usize,
     /// ⭐ 批量发布**调用次数**（⛔ 不是事件条数）。
-    ///
-    /// ⚠ 口径：一个非空批 ⇒ +1；⭐ 空批（整批都是非音符消息）**不发布** ⇒ 也 +0。
-    /// 结构性判据用它钉住"**批量**发布"（`ring.rs` 的 `bulk_push_calls` 契约）。
     pub publishes: usize,
     /// ⭐ 映射出来却**没写进环**的条数（环满 ⇒ `publish` 返回的条数 < 批长度）。
-    ///
-    /// ⚠ 这些事件**确实丢了**（已经离开 MIDI 环，回不去）⇒ 因此必须**如实计数**，
-    /// ⛔ 不静默丢。
     pub refused: usize,
     /// ⭐ **MIDI 环自己丢的**条数（环满 ⇒ `yeban-midi-io` 侧的共享计数，累计值）。
     pub midi_dropped: u64,
     /// ⭐ **本仓不承载的**消息条数（系统专用 / 可变长 —— 它们在 `yeban-midi-io` 侧就没进环，
-    /// 累计值）。⛔ 也不静默丢。
     pub unsupported: u64,
 }
 
 impl LivePumpReport {
     /// 映射出来的**引擎事件**总数（音符开 ＋ 音符关 ＋ CC；＝ `published + refused`
-    /// 的**应然**值）。
     #[must_use]
     pub const fn mapped(&self) -> usize {
         self.note_ons
@@ -244,9 +127,6 @@ impl LivePumpReport {
     }
 
     /// ⭐ 把另一次泵的读数**并进来**（连续泵的分段读数合账）。
-    ///
-    /// ⚠ 口径：前缀各计数**相加**；`midi_dropped` / `unsupported` 是**累计读数** ⇒
-    /// 取**后一次的**（⛔ 不相加，否则重复计）。
     pub fn merge(&mut self, step: &Self) {
         self.drained = self.drained.saturating_add(step.drained);
         self.note_ons = self.note_ons.saturating_add(step.note_ons);
@@ -284,14 +164,6 @@ impl LivePumpReport {
 }
 
 /// ⭐ **可泵的事件源**：泵只要求"能逐条弹出 + 两边的丢都读得到"。
-///
-/// ⭐ **为什么要这个缝**：产品的会话是**真硬件**会话（`MidiInputSession`，只有 `midir` 真的
-/// 连上端口才构造得出来）⇒ ⛔ 本机与 CI 都造不出它。把泵对源的要求收成这个 trait 之后，
-/// ⭐ **判据喂一个桩源**就能驱动**产品用的那一个**会话循环（[`crate::midi_in::monitor_session`]），
-/// 于是"到达即泵"这件事**不需要 MIDI 硬件也能判**。
-///
-/// 诊断会话通过 [`MidiEventReceiver`] 取出事件，Settings 路由由持有会话的
-/// [`yeban_midi_io::input::MidiInputSession`] 读取同一种有界事件环。
 pub trait LiveEventSource {
     /// ⭐ 弹出**此刻**已到达的下一条事件（`None` ＝ 现在没有）。
     fn pop(&mut self) -> Option<MidiEvent>;
@@ -316,23 +188,12 @@ impl LiveEventSource for MidiEventReceiver {
 }
 
 /// ⭐ 泵的**核心**：从 `source` 搬运**一批**（至多 [`PUMP_CHUNK`] 条）并按到达顺序交给
-/// `publish`。
-///
-/// ⭐ 为什么核心是**泛型**的：泵的产物是"一串**按到达顺序**的事件"，把它交给谁（真的
-/// 引擎环 / 判据的记账闭包）是**调用方**的事 ⇒ 判据因此能**逐条读回**顺序与批边界。
-/// ⭐ 产品路径只有一条：[`pump_once`] 把它绑到 [`EngineHost::send_engine_events`]。
-///
-/// `publish` 的返回值 ＝ **真的收下的条数**（环满 ⇒ 少于批长度 ⇒ 记进
-/// [`LivePumpReport::refused`]，⛔ 不假装成功）。
-///
-/// ⭐ 本函数**零堆分配**（两个定长栈缓冲）、⛔ 不加锁、⛔ 不做 I/O。
 #[must_use]
 pub fn pump_once_with<S, F>(source: &mut S, track: EntityId, mut publish: F) -> LivePumpReport
 where
     S: LiveEventSource + ?Sized,
     F: FnMut(&[EngineEvent]) -> usize,
 {
-    // ---- ① 弹出至多 PUMP_CHUNK 条（FIFO ⇒ 顺序就是到达顺序）----
     let mut incoming = [EMPTY_MIDI_EVENT; PUMP_CHUNK];
     let mut popped = 0_usize;
     while popped < PUMP_CHUNK {
@@ -345,7 +206,6 @@ where
         }
     }
 
-    // ---- ② 逐条映射（⭐ 1 条 MIDI ⇒ 至多 1 条引擎事件 ⇒ 缓冲不会溢出）----
     let mut report = LivePumpReport {
         drained: popped,
         ..LivePumpReport::default()
@@ -368,9 +228,6 @@ where
                 mapped = mapped.saturating_add(1);
                 report.note_offs = report.note_offs.saturating_add(1);
             }
-            // ⭐ **CC**（任务单 `#107`）：与音符**同一条环、同一次批量发布**，
-            // 产物是 [`EngineEvent::ControlChange`] ⇒ 引擎侧推进 CC 表（会话运行态）。
-            // ⛔ 不静默、⛔ 不新造通路：本分支只多一条 `EngineEvent` 与一个计数器。
             NoteAction::ControlChange { controller, value } => {
                 outgoing[mapped] = EngineEvent::ControlChange { controller, value };
                 mapped = mapped.saturating_add(1);
@@ -382,13 +239,10 @@ where
                 mapped = mapped.saturating_add(1);
                 report.pitch_bends = report.pitch_bends.saturating_add(1);
             }
-            // ⭐ **其余非音符**（弯音 / 触后 / 程序改变 / 实时 / 系统）：**计数**，
-            // ⛔ 不静默丢，⛔ 也不进环（引擎里没有它们的承载面 —— 发明一条映射才是错的）。
             NoteAction::NotANote => report.ignored = report.ignored.saturating_add(1),
         }
     }
 
-    // ---- ③ 一次批量发布（⛔ 不是一条一次）----
     if mapped > 0 {
         let published = publish(&outgoing[..mapped]);
         report.published = published.min(mapped);
@@ -396,17 +250,12 @@ where
         report.publishes = 1;
     }
 
-    // ---- ④ 两侧的"丢"都**如实读数**（累计值，⛔ 不静默）----
     report.midi_dropped = source.dropped_events();
     report.unsupported = source.unsupported_messages();
     report
 }
 
 /// ⭐ **产品绑定**：一次泵 ⇒ 既有的 [`EngineHost::send_engine_events`]（UI→引擎 SPSC）。
-///
-/// ⭐ 连续运行的应用应当**每个量子 / 每个 UI tick 调一次**（每次至多 [`PUMP_CHUNK`] 条
-/// ⇒ 控制侧不会被事件洪峰拖住）；⛔ 不要写成"等采集窗口结束再一次性处理" —— 那正是本模块
-/// 要补掉的形状。
 #[must_use]
 pub fn pump_once<S: LiveEventSource>(
     source: &mut S,
@@ -417,10 +266,6 @@ pub fn pump_once<S: LiveEventSource>(
 }
 
 /// ⭐ **连续泵到（当下）环空**：反复 [`pump_once`] 直到一次都没弹出。
-///
-/// ⚠ **终止条件**：环**空**为止 ⇒ 生产者**持续**灌入时本函数**不返回**。因此
-/// ⛔ 持续运行的应用用 [`pump_once`]；本函数是"把**现在**积压的处理干净"的入口
-/// （判据 / 关停前收尾）。
 #[must_use]
 pub fn pump_available(
     receiver: &mut MidiEventReceiver,

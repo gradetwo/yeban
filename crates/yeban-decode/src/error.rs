@@ -1,12 +1,4 @@
 //! 统一解码错误类型。
-//!
-//! **不可信输入边界零 panic** [AGENTS.md §2 红线 7 的离线侧对应约束]：畸形文件、
-//! 截断流、未知编码、声明与实际不符、超预算的尺寸，全部走 `Result`。
-//! 本 crate 里**没有** `unwrap` / `expect` / `panic!` / 索引越界可能出现在输入驱动的
-//! 路径上（夹具与判据里的 `expect` 属于测试代码，不算）。
-//!
-//! 规范来源 (Normative): `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §5.3
-//! [ARCH-SEC-003]（解压炸弹/畸形归档的防御必须"拒绝并报错"）。
 
 use thiserror::Error;
 
@@ -14,9 +6,6 @@ use crate::duration::Mismatch;
 use crate::limits::{LenContractViolation, LimitViolation};
 
 /// `yeban-decode` 的统一错误类型。
-///
-/// 不派生 `PartialEq`：`Io` 变体携带 [`std::io::Error`]，它不实现 `PartialEq`。
-/// 判据用 `matches!` 匹配变体，而不是比较整个错误值。
 #[derive(Debug, Error)]
 pub enum DecodeError {
     /// 底层 I/O 失败（文件打不开、读过程中断、seek 失败）。
@@ -47,9 +36,6 @@ pub enum DecodeError {
     MissingSampleRate,
 
     /// 流中途要求重建解码器（`ResetRequired`，例如串联 Ogg 物理流）。
-    ///
-    /// 本 crate 明确拒绝而不是"重启一次试试"：重启会让资产内容依赖流的内部结构，
-    /// 破坏 [ARCH-DET-001] 的"同输入 → 同输出"。
     #[error("stream requires a decoder reset mid-decode (chained stream)")]
     ResetRequired,
 
@@ -72,12 +58,6 @@ pub enum DecodeError {
     },
 
     /// 流式解码腿的声道数超过流式通路的结构上限。
-    ///
-    /// 台账 §15.5：流式通路只建模单声道与立体声，>2 声道**响亮拒绝** ——
-    /// ⛔ 不折到声道 0，也不再借 [`InconsistentLayout`](Self::InconsistentLayout)
-    /// （那是「流在解码过程中改变了形状」，语义不符）。
-    /// 与 [`Budget`](Self::Budget) 里的 `TooManyChannels` 区分：那是整文件腿的
-    /// **可调预算**闸门；本变体是流式腿的**结构上限**，与预算无关。
     #[error("streaming leg takes only 1/{limit} channels (ledger §15.5), got {channels} channels")]
     TooManyStreamChannels {
         /// 本流的声道数。
@@ -87,9 +67,6 @@ pub enum DecodeError {
     },
 
     /// 流没有解出任何采样（空资产）。
-    ///
-    /// 口径：夜半不导入零长资产 —— 一个 0 帧的剪辑在时间线上没有意义，却会一路
-    /// 传递到渲染与 UI 层。宁可在这里明确拒绝。
     #[error("stream decoded to zero audio frames")]
     EmptyStream,
 
@@ -118,9 +95,6 @@ pub enum DecodeError {
 
 impl DecodeError {
     /// 把 symphonia 的错误映射为本 crate 的错误。
-    ///
-    /// 单独抽出来是为了让"哪个上游错误落到哪个变体"这条映射能被逐条审阅，
-    /// 而不是散落在解码循环里。
     #[must_use]
     pub(crate) fn from_symphonia(err: &symphonia::core::errors::Error) -> Self {
         use symphonia::core::errors::Error as S;
@@ -139,8 +113,6 @@ impl DecodeError {
                 detail: format!("seek failed: {kind:?}"),
             },
             S::ResetRequired => Self::ResetRequired,
-            // `symphonia::core::errors::Error` 是 `#[non_exhaustive]`：上游新增变体时
-            // 我们保守地归到"畸形流"，而不是悄悄当成成功。
             other => Self::Malformed {
                 detail: format!("{other:?}"),
             },

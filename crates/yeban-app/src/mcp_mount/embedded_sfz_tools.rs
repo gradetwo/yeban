@@ -1,47 +1,4 @@
 //! ⭐ 任务单 `#219`：**内嵌装配**的 `mcp_mount::session_dispatcher` 真的驱动
-//! `yeban_load_sfz` / `yeban_render_sfz_wav`（⛔ 不是"结构共享"，⛔ 不是测试里再复制一份装配）。
-//!
-//! ## 量什么（对象 ＋ 单位，先说再跑）
-//!
-//! | 量 | 来源 | 单位 |
-//! | :--- | :--- | :--- |
-//! | `regions` | `data.regions`（`yeban_load_sfz`） | 区域数 |
-//! | `silentRegionCount` | 同上 | **引擎摊平口径**的静音区域数（缺样本 ＋ 内建静音），与 `yeban_render_master` 的 `sampler.silentRegionCount` 同义（`#G4`） |
-//! | `builtinSilentRegionCount` | 同上 | 其中 `sample=*silence` 的区域数（上一行的子集） |
-//! | `sampleFilesReadCount` | 同上 | 真的读盘解出 PCM 的样本份数 |
-//! | `instrumentId` / `reused` | 同上 | 会话内乐器身份 / 是否内容寻址复用 |
-//! | `notesUsingBuiltinSilence` | `data.notesUsingBuiltinSilence`（`yeban_render_sfz_wav`） | 落在内建静音上的音符数 |
-//! | `notesUsingFileSample` | 同上 | 落在真文件样本上的音符数（正对照） |
-//! | `peak` | 同上（渲染器给出的 `max abs(x)`） | 归一化浮点（1.0 = 满刻度） |
-//! | `sha256` / `bytes` | 同上（导出 WAV 的字节摘要 / 长度） | 十六进制 / 字节 |
-//!
-//! ## 装配（这一条是整单的重点）
-//!
-//! 这里的 `Dispatcher` **只**来自 [`super::session_dispatcher`] —— 生产路径
-//! [`super::InProcessMcp::start_for_project`] 调用的**同一个函数**（见 `src/mcp_mount.rs`
-//! 的 `start_for_project` 与 `fn session_dispatcher`）。测试**不**自己 `Dispatcher::new`：
-//! 一旦复制装配，"结构共享"就又回来了，而本单的存在理由正是把它升级成"真驱动"。
-//!
-//! 一条子模块（同文件树的 `mcp_mount/embedded_sfz_tools.rs`）因此能直接调用父模块的
-//! 私有（`pub(crate)`）函数：可见性不扩大，调用点是同一个符号。
-//!
-//! ## 两条装配的差集（`#218` 给的）
-//!
-//! | 维度 | stdio 装配（`yeban-mcp.rs`） | 内嵌装配（本模块） |
-//! | :--- | :--- | :--- |
-//! | `Dispatcher` | `Dispatcher::new(token, AppAdmin, Production)` | `Dispatcher::new(token, all, Production)` |
-//! | 时钟 | `domain.set_now_ms(now_ms())` | **不注入**（默认 `0`） |
-//! | 会话 | 经 `yeban_open_project` 工具打开 | `open_in_memory(path, project, read_only)` |
-//! | 通道 | `Channel::Stdio`（`LocalProcess`） | `Channel::Http` ＋ Bearer |
-//!
-//! 差别只有这三项；`read_only` 只闸落盘（`plan_save`），时钟只进 `yeban_render_master`
-//! 的报文（`renderedAtUnixMs`）—— 两条都不参与 SFZ 的装载 / 渲染。本判据把这句话
-//! 变成读数，而不是再抄一遍注释。
-//!
-//! ## 它**不**证什么
-//!
-//! ⛔ 没人耳听过；⛔ 不证用户机器上的真 SFZ 库（夹具全部写在 `std::env::temp_dir()`
-//! 下，`Drop` 删除）。⛔ 不证 socket 层（那在 `tests/in_process_mcp.rs`）。
 
 use std::path::{Path, PathBuf};
 
@@ -128,10 +85,6 @@ pub(super) fn write_constant_wav(path: &Path, value: f64, frames: usize, sample_
 }
 
 /// 判据夹具的工程：`filled_project()`，但把全部音符的概率触发清掉。
-///
-/// ⚠ 与 `#218` 同一条理由：`filled_project()` 的第 4 个音符（`pitch=72`）带
-/// `probability=Some(0.75)` ⇒ 固定 `rng_seed` 下会挑一个随机结果；清掉之后
-/// `pitch=72` 必然触发，正对照才不会红在"没有音符被排程"。
 pub(super) fn project_without_note_probability() -> YebanProjectV1 {
     let mut project = filled_project();
     for clip in project.clip_pool.values_mut() {
@@ -150,12 +103,6 @@ fn fixture_sfz(scratch: &Scratch) -> PathBuf {
 }
 
 /// ⭐ **内嵌装配本体**：只调 [`session_dispatcher`]（生产路径的同一个符号）。
-///
-/// 池必须带 [`filled_project_assets`]，⛔ 不能是空池：`filled_project()` 的
-/// `clip_pool` 音频片段引用 kick 哈希、`project.assets` 里也有它的元数据，
-/// 只有会话 CAS 池里**没有**对应字节 ⇒ 存盘审计（T-FIX-500/665 的
-/// `missing_audio_assets`）会把写会话的 `yeban_save_project` 当悬空资产拒绝。
-/// 字节与 `filled_project()` 同源（`#142` 的出厂判据已钉），不可能漂移。
 pub(super) fn embedded(scratch: &Scratch, read_only: bool) -> Dispatcher {
     session_dispatcher(
         &project_without_note_probability(),
@@ -167,9 +114,6 @@ pub(super) fn embedded(scratch: &Scratch, read_only: bool) -> Dispatcher {
 }
 
 /// **stdio 装配的镜像**（`crates/yeban-mcp/src/bin/yeban-mcp.rs` 的三行 ＋ 会话注入）。
-///
-/// 只出现在**对照**里：判据 5 要证明两套装配给出同一批读数。⚠ 它不是被测对象 ——
-/// 被测对象永远是 [`embedded`]。
 pub(super) fn stdio_shaped(scratch: &Scratch, now_ms: u64, read_only: bool) -> Dispatcher {
     let mut dispatcher = Dispatcher::new(
         BearerToken::generate().token,
@@ -223,7 +167,6 @@ fn the_embedded_session_dispatcher_drives_both_sfz_tools() {
     let sfz = fixture_sfz(&scratch);
     let mut dispatcher = embedded(&scratch, false);
 
-    // 判据 ①：这个 Dispatcher 的形状就是 `session_dispatcher` 造出来的那一份。
     assert_eq!(dispatcher.mode(), RunMode::Production);
     assert_eq!(
         dispatcher.domain().now_ms(),
@@ -269,7 +212,6 @@ fn the_embedded_session_dispatcher_drives_both_sfz_tools() {
         "内嵌装配给的是全量作用域（与 stdio 的 AppAdmin 不同，但都覆盖 app:admin）"
     );
 
-    // 判据 ②：`note: 60` ⇒ 只落在内建静音区域（峰值是抖动底）。
     let silence_path = scratch.join("silence-only.wav");
     let silent = call_tool(
         &mut dispatcher,
@@ -313,7 +255,6 @@ fn the_embedded_session_dispatcher_drives_both_sfz_tools() {
         "报文摘要必须来自真的落盘字节"
     );
 
-    // 正对照：`note: 72` ⇒ 真样本区域必须出声（否则上面的 0 可能是"夹具全不匹配"）。
     let tone_path = scratch.join("tone-only.wav");
     let tone = call_tool(
         &mut dispatcher,
@@ -346,9 +287,6 @@ fn the_embedded_session_dispatcher_drives_both_sfz_tools() {
 }
 
 /// 判据 ③：`read_only` **只闸落盘**，⛔ 不闸这两个工具。
-///
-/// 有牙的一侧：同一条内嵌装配上 `yeban_save_project` 在 `read_only = true` 时必须被
-/// `IO_ERROR` 拒绝（⇒ 这条判据能证明 `read_only` 真被传进去了，而不是恒 `false`）。
 #[test]
 fn read_only_gates_saving_but_not_the_two_sfz_tools() {
     let scratch = Scratch::new("read-only");
@@ -399,7 +337,6 @@ fn read_only_gates_saving_but_not_the_two_sfz_tools() {
         );
         readings.push((loaded["data"].clone(), rendered["data"].clone()));
 
-        // 反向对照：`read_only` 不是被吞掉的参数 —— 落盘必须真的被拒 / 放行。
         let saved = call_tool(
             &mut dispatcher,
             Channel::Http,
@@ -442,14 +379,11 @@ fn read_only_gates_saving_but_not_the_two_sfz_tools() {
 fn the_embedded_dispatcher_matches_the_stdio_assembly_field_by_field() {
     let scratch = Scratch::new("compare");
     let sfz = fixture_sfz(&scratch);
-    // ⚠ 两条装配用**同一个**输出路径：`path` 也是报文的一部分，换路径会让
-    // "只差装配"的对照变成"差在路径上"。
     let wav = scratch.join("compare.wav");
 
     let mut embedded = embedded(&scratch, false);
     let mut stdio = stdio_shaped(&scratch, INJECTED_NOW_MS, false);
 
-    // 时钟确实不同：内嵌 = 0（从未注入），stdio = 注入值。
     assert_eq!(embedded.domain().now_ms(), 0);
     assert_eq!(stdio.domain().now_ms(), INJECTED_NOW_MS);
 
@@ -539,7 +473,6 @@ fn the_embedded_dispatcher_matches_the_stdio_assembly_field_by_field() {
         embedded_render["data"], stdio_render["data"],
         "两条装配的 `yeban_render_sfz_wav` 报文必须逐项相同"
     );
-    // 报文相同 ⇒ 墙钟（只有 stdio 注入）在这两个工具的报文里**没有**任何字段。
     assert!(
         embedded_render["data"].get("renderedAtUnixMs").is_none(),
         "SFZ 导出不写墙钟: {}",

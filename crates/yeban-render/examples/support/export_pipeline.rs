@@ -1,34 +1,14 @@
 //! # 收据导出的**共用管线**（`export_l1_receipt` 与 `tests/l1_digest_contract` 同源）
-//!
-//! 为什么单独一个文件：判据要求"渲染 → 收据 → 判决"这条链上的**每一个**环节都被真的
-//! 验证过。如果 example 与 CI 判据各写一份装配代码，那么"判据绿"与"导出器绿"就是两件事 ——
-//! 本仓库已经吃过"两套实现漂移"的教训（见 `docs/ledger/render-master-notes.md` 的
-//! PDC needs 与 `docs/adr/ADR-0001` D32 的 1-ULP 发现）。
-//!
-//! 本文件把 `l1_receipt.rs`（纯格式/判决）与 `reference_project_a.rs`（参考工程 A 夹具）
-//! 作为**子模块**引入，于是它自成一个闭环：拿到夹具参数 → 真的渲染 → 真的装配收据。
-//! 上面那条 `#[path]` 嵌套解析已实测（`#[path]` 相对于声明它的文件所在目录解析）。
-//!
-//! ## 渲染路径（与基准同源）
-//!
-//! `RenderPlan::compile_with_latencies` / `execute` / `RenderOutput::digest` —— 只有这一条。
-//!
-//! ## 收据里没有时间戳
-//!
-//! 判据 ① 要求"同一台机器两次导出 ⇒ 收据逐字节相同"，因此这里没有任何
-//! 时间/耗时/主机名/进程信息；唯一的机器相关信息是 `rustc -vV` 的 host 与 `cfg!` 的
-//! 编译期事实（同一台机器上稳定）。
 
+#[allow(dead_code)]
+#[path = "l1_digest_record.rs"]
+pub mod l1_digest_record;
 #[allow(dead_code)]
 #[path = "l1_receipt.rs"]
 pub mod l1_receipt;
 #[allow(dead_code)]
 #[path = "reference_project_a.rs"]
 pub mod reference_project_a;
-// L1 摘要记录（`MUST-GATE-002` 的载体）。零第三方依赖 ⇒ 也可被 `rustc --test` 单独跑。
-#[allow(dead_code)]
-#[path = "l1_digest_record.rs"]
-pub mod l1_digest_record;
 
 use std::collections::BTreeMap;
 use std::process::Command;
@@ -42,10 +22,6 @@ use self::l1_receipt::{
 use self::reference_project_a::{reference_project, tone_sources};
 
 /// 收据默认渲染长度（帧）：约 171 ms @48 kHz 立体声。
-///
-/// 见 `l1_receipt.rs` 的"为什么不做抽样"：收据携带**全部**样本位型，
-/// 30 秒立体声的文本约 37 MB，因此默认取一个既能上 CI artifact、又足够让 32 轨
-/// 路径跑出多样运算组合的长度。两台机器必须用同一组参数。
 pub const DEFAULT_FRAMES: u64 = 8192;
 /// 收据夹具的采样率。
 pub const SAMPLE_RATE: u32 = 48_000;
@@ -115,11 +91,6 @@ pub struct Reading {
 }
 
 /// 跑一次参考工程 A → 产出一份收据。
-///
-/// # Errors
-///
-/// 渲染计划编译失败 / 渲染失败 / 收据自洽性检查失败（含 `longest_path_frames` 与
-/// 导出侧复算的 PDC 读数不一致 —— 判据 ⑧）。
 pub fn build_receipt(options: &FixtureOptions) -> Result<Reading, String> {
     let gain_db = match options.gain {
         EdgeGain::Identity => None,
@@ -143,17 +114,9 @@ pub fn build_receipt(options: &FixtureOptions) -> Result<Reading, String> {
 
     let mut plan = RenderPlan::compile_with_latencies(&graph, master, plan_options, &latencies)
         .map_err(|error| format!("渲染计划编译失败: {error}"))?;
-    // 收据记录**渲染计划真正用的**选项，而不是我们以为传进去的参数。
     let used = plan.options();
     let longest_path_frames = plan.longest_path_frames();
 
-    // 导出侧**独立复算** `L_max`（判据 ⑧）。
-    //
-    // 本夹具是星形图（每条轨道 → Master，无中间总线），因此关键路径就是
-    // "某条轨道自己的累计延迟"：`pdc::plan` 的 `arrival[master]` 取各入边
-    // `output_latency` 的最大值，而 Master 自身没有延迟（必需字段，值就是 0）。这与
-    // `RenderPlan::longest_path_frames()` 是**两个独立实现**，必须给出同一个数；
-    // 不等时 `Receipt::validate` 会拒绝这份收据。
     let pdc_expected_frames = source_nodes
         .iter()
         .filter_map(|node| latencies.get(node).copied())
@@ -194,7 +157,6 @@ pub fn build_receipt(options: &FixtureOptions) -> Result<Reading, String> {
         ops: path_ops(options.gain, options.latency),
         probes: probes_all(&output.samples, sample_class(options.gain)),
     };
-    // 自洽性检查先行：宁可在导出端失败，也不要产出一份无法对账的收据。
     receipt
         .validate()
         .map_err(|message| format!("收据自洽性检查失败: {message}"))?;
@@ -233,7 +195,6 @@ pub fn path_ops(gain: EdgeGain, latency: LatencyMode) -> Vec<PathOp> {
         ieee("add@master-serial-reduction"),
     ];
     if let LatencyMode::Staircase = latency {
-        // 延迟线是环形缓冲的拷贝，仍属 IEEE 精确类。
         ops.push(ieee("copy@pdc-delay-line"));
     }
     if matches!(gain, EdgeGain::Db(_)) {
@@ -246,8 +207,6 @@ pub fn path_ops(gain: EdgeGain, latency: LatencyMode) -> Vec<PathOp> {
 }
 
 /// 工具链身份：`cfg!` 的编译期事实 + `rustc -vV` 的 host/release。
-///
-/// 取不到 `rustc` 时 `target_triple` 由 arch/os 合成（仍然**非空**，判据 ② 要求非空）。
 #[must_use]
 pub fn toolchain_identity() -> Toolchain {
     let (host, version) = rustc_identity();
@@ -310,14 +269,7 @@ pub fn rustc_identity() -> (Option<String>, Option<String>) {
     (host, version)
 }
 
-// ---------------------------------------------------------------------------
-// L1 摘要记录（`MUST-GATE-002`）的共享装配器
-// ---------------------------------------------------------------------------
-
 /// 摘要记录里"与机器有关"的元数据（**仅记录**字段的取值来源）。
-///
-/// 为什么要显式传进来：`host_name` / `generated_at_utc` 这类字段在判据里必须**可注入**，
-/// 否则"改了非参与字段仍然绿"这条判据就只能靠改文件来做（那就不是判据了）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DigestMetadata {
     /// 基准指令集记号（如 `baseline` / `baseline+neon,aes`）。
@@ -333,15 +285,6 @@ pub struct DigestMetadata {
 }
 
 /// 把一次真实渲染读数装配成 [`DigestRecord`]（`export_l1_digest` 与
-/// `tests/l1_digest_parity.rs` **共用这一份** —— 判据与生成器不许各写一份）。
-///
-/// 它同时完成"无损自证"：编码出的 WAV 的 `data` 载荷必须逐字节等于样本位型串接，
-/// 且三段哈希（位型 / 载荷 / 从容器里取回的载荷）必须全同。做不到就返回 `Err`，
-/// 绝不产出一份口径可疑的摘要。
-///
-/// # Errors
-///
-/// 声道数超出 `u16`、容器载荷与位型不一致、任一哈希不自洽时返回说明。
 pub fn digest_record_from_reading(
     reading: &Reading,
     scope: l1_digest_record::DigestScope,
@@ -381,11 +324,8 @@ pub fn digest_record_from_reading(
     for (node, frames) in &fingerprint.latency {
         latency.insert(node.clone(), *frames);
     }
-    // ⚠ `rustc -vV` 只跑**一次**：三次调用不仅慢，还可能在不同时刻拿到不同结果。
     let (host, version) = rustc_identity();
     let host = host.unwrap_or_default();
-    // `rustc_identity` 的第二个返回值形如 `"1.99.0 (b940084d7 2026-09-28)"`；
-    // 锁定工具链的钥匙是它开头的**发布号**，构建元数据只做记录。
     let (release, commit, commit_date) = l1_digest_record::split_rustc_version(version.as_deref());
 
     let record = DigestRecord {
@@ -409,7 +349,6 @@ pub fn digest_record_from_reading(
             target_endian: receipt.toolchain.target_endian.clone(),
             target_pointer_width: receipt.toolchain.target_pointer_width.clone(),
             target_triple: receipt.toolchain.target_triple.clone(),
-            // 锁定工具链的钥匙：解析后的**发布号**（不是 `rustc -vV` 的全文行）。
             rustc_release: release,
             rustc_host: host,
             rustc_commit: commit,

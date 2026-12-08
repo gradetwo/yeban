@@ -1,87 +1,4 @@
 //! 真导入 `.logicx`：把 Logic Pro 工程 bundle 的**区域摆放 + 音符 + 音频区域**映射成
-//! `YebanProjectV1`，并原子落成一个可 `--headless --open` 的 `.yeban` 容器
-//! （任务单 `#149`，刀 2；`#152` 补音频；`[ARCH-FMT-002]` / `[ROAD-M4-007]`）。
-//!
-//! ## 这不是探针
-//!
-//! `#143` / `#148` 的 `yeban_render::logic_read` 是**只读探针**；本模块是它的
-//! **消费者**：调用 [`yeban_render::logic_read::import_bundle`]（同一套记录行走、
-//! 同一套 `rest+0xe0` / `rest+0x3c`、同一个 `decode_note_lines`）后，把读数建成本仓
-//! 唯一的工程模型 `YebanProjectV1`，再用 [`crate::save::save_project_file`]
-//! 原子落盘。⛔ 本模块不写第二份 `ProjectData` 解析器、⛔ 不写第二份音符解码器。
-//!
-//! ## 映射（逐项，⛔ 不发明字段）
-//!
-//! | Logic 侧（8 台 Apple demo 实测） | 本仓侧 |
-//! | :--- | :--- |
-//! | `karT` 且对象号 `0x0004_0000` 且 `payload[0] == 1` 的条数 | 轨道条数（外加一条 `Master`） |
-//! | `qeSM` 非内部、长度 ≠ 7,680,000、长度 ≠ 0、长度 ∈ [60, 2,196,480]（`#150`） | 一个 `ClipPoolEntry` + 一个 `ClipPlacement` |
-//! | 区域起点 `rest + 0xe0`（960 PPQ tick） | `ClipPlacement::start_tick`（**原值**，⛔ 不对齐到拍） |
-//! | 区域长度 `rest + 0x3c`（960 PPQ tick） | `ClipPlacement::duration_ticks`（**原值**，⛔ 不扩展到音符） |
-//! | 配对 `qSvE` 的 `decode_note_lines` | `MidiNote`（`start_tick` 是**区域相对** tick，与模型的 `placement.start + note.start` 口径一致） |
-//! | 摆放事件 `+0x14`（1 起轨道号；槽位 `+0x20` 与位置 `+0x04` 都与区域相等） | `ClipPlacement` 落到对应轨（**实测**；`#151`） |
-//! | `MetaData.plist` 的 `BeatsPerMinute` / 拍号 / `SampleRate` | 顶层 `bpm` / `time_signature` / `audio_config.sample_rate` |
-//! | `ProjectData` 速度序列（`qSvE` + `0x60`；32N+16）的 `tick > 0` 事件 | `project.tempo_map[tick] = bpm`（顶层 `bpm` 是 tick 0 起点） |
-//! | `ProjectData` 拍号序列（`qSvE` + `0x30`；80+48N+16）的 `tick > 0` 事件 | `project.time_signature_map[tick] = numerator/denominator` |
-//! | 无法安全映射的 tempo/meter 事件（长度不合 / 位置倒挂 / 重复 tick / 值越界） | 导入损失表逐条 `kind=tempo`/`kind=meter`，带 `tick`、`raw`、`reason`（⛔ 不静默） |
-//!
-//! ## 轨道归属：实测（`#151`）＋ 余下 N 条仍 provisional
-//!
-//! **能绑定的都绑定到实测轨道。** 轨道号**不在** `qeSM` 载荷里（`rest + 0x00..0x100`
-//! 的 `u8`/`u16`/`u32` 全扫过 8/8 台，没有字段同时满足「1 ≤ 值 ≤ 轨数」与「每台 ≥ 2
-//! 个不同值」）；它只在**摆放事件** `+0x14`：`qSvE` 载荷里 80 字节、`+0x00 == 0x20`
-//! 的事件，`+0x04 = 34560 + 区域起点`、`+0x20` = 区域槽（`qeSM` 记录头 `+0x08` 的对象号
-//! `>> 16`）。绑定判据是三条**同时**成立：槽位相等、位置相等、`1 ≤ 轨道号 ≤ 轨数`；
-//! 同一槽位出现矛盾读数 ⇒ 不绑定（⛔ 不猜）。8 台实测 **651/864** 条可导入区域有
-//! 可用的摆放事件（逐台读数见 `yeban_render::logic_read` 的模块头表格）。
-//!
-//! ⚠ **余下 213 条没有摆放事件**（形态与同一位置的 take／Track Alternatives 一致）
-//! ⇒ 这 213 条**仍按 provisional 轮转**：第 `i` 条可导入区域（按 `qeSM` 记录流顺序，
-//! 0 起）落到第 `i % 轨道数` 条非 master 轨。损失表逐条计数，⛔ 不静默、⛔ 不假装
-//! 它们也是实测的。
-//!
-//! ## 两条摆放裁决（照 `#149` 的成文裁决，⛔ 不另问）
-//!
-//! 1. **loop/RBA 邻接的 1 tick 偏差**（如 `193919 = 193920 − 1`）⇒ **按原值使用**，
-//!    ⛔ 不对齐到拍（对齐会改数据）。
-//! 2. **区域长度短于音符内容**（如 `Bell` 30720 vs 46915）⇒ **按长度裁剪**：
-//!    `ClipPlacement::duration_ticks = 区域长度`，⛔ **不**把长度扩展到音符末端。
-//!    ⚠ 实现口径：音符内容**原样保留**（`MidiNote` 一条不删；总数因此与 `#148` 的
-//!    `notes` 逐项相等），播放被摆放窗口裁掉的那部分由引擎的
-//!    `placement_start + note.start_tick` 口径承担。`notes_outside_region` 是这条
-//!    裁切的**读数**（Swing! = 168 条），逐条打在报告行里，⛔ 不静默。
-//!
-//! ## 损失表（四级 + 两条边界读数，逐条打印）
-//!
-//! 每一条都是 `logic-import-loss:` 一行；**至少**这四条逐字出现：
-//! `AuRg` / `GenM` / `自动化` / `轨道归属`（后者写明实测绑定数与余下的 provisional 数）。
-//!
-//! | 级别 | 种类 | 处理 |
-//! | :--- | :--- | :--- |
-//! | region | `AuRg` 音频区域（`#152`） | take 0 ⇒ `lFuA` 文件 ⇒ 源字节进 `assets/{sha256}` + `ClipContent::Audio`；起点来自音频摆放事件 `+0x04`，长度是 `+0x16` 的**帧数**换算成 tick |
-//! | channel | `GenM` 通道状态 | 只计数，⛔ 不导入（混音器状态） |
-//! | control | 自动化曲线 / `RBA Sequence` | 内部区域，⛔ 不导入 |
-//! | binding | **轨道归属（实测 + 余下 provisional）** | 651/864 条按摆放事件 `+0x14` 落轨；余下 213 条轮转（`#151`） |
-//! | region | 空区域哨兵（7,680,000） | 跳过（起点恒 0、音符恒 0） |
-//! | region | **区域长度越界**（`#150`） | 长度不在 `[60, 2,196,480]` tick ⇒ ⛔ 不进工程，**逐条**打印 |
-//! | boundary | 长度短于音符内容 | 摆放按长度；音符原样保留（读数） |
-//!
-//! `#150` 实测：8 台 demo 共 **17 条**越界 —— **11 条**长度 1,073,626,623
-//! （≈ 10.7 亿 tick ≈ 559,000 拍）＋ **6 条**长度 4 tick。两者都逐条打印成
-//! `level=boundary kind=length-out-of-range start=… length=…`，⛔ 不进工程、⛔ 不静默。
-//!
-//! ## 版权与只读
-//!
-//! 输入是 Apple 演示工程（有版权）：本模块**只读**输入，产物只写到调用方给的
-//! `--save-as`；⛔ 不复制 demo、⛔ 不把 demo 或解析结果入库。输入路径不存在 ⇒
-//! 打印"无 demo、跳过"并成功返回（路径门控，⛔ 不红）；路径在但解析失败 ⇒ **红**。
-//!
-//! ## 确定性（同一台导入两次 ⇒ 容器逐字节相同）
-//!
-//! `EntityId` **不用** `EntityId::new()`（ULID 含时间与随机位）：本模块用一个
-//! **序号分配器**（`01J8ZQ` + 20 位十进制）按固定顺序发号；工程时间戳是一个固定常量
-//! （⛔ 不声称是真实创作时间，只为可复现）；`BTreeMap` 与容器写出本身已是确定性的
-//! （`write_project_container` 的既有契约）。因此同一份输入两次导入得到**同字节**容器。
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -105,11 +22,6 @@ use yeban_render::logic_read::{
 use crate::save::{SaveError, SaveReport};
 
 /// 导入产物的固定时间戳（Unix 毫秒）。
-///
-/// ⚠ 它**不是**"这个工程创建于 2025-10-05"的事实主张：Logic bundle 的元数据里没有
-/// 这一层可移植语义，而确定性判据（同一台两次导入 ⇒ 容器同字节）要求一个**常量**。
-/// 用 `0` 会与"1970 年创建"不可区分（`ProjectMetadata` 的字段文档明确反对），
-/// 因此取一个显式的、带注释的占位常量。
 pub const IMPORTED_AT_UNIX_MS: u64 = 1_760_000_000_000;
 
 /// 报告里逐条打印的前 N 条摆放（`(start_tick, duration_ticks)` 的对照供人与判据读）。
@@ -121,10 +33,6 @@ pub struct ImportOptions {
     /// 是否导入 `AuRg` 音频区域（默认 `true`；关掉只影响音频，MIDI 口径不变）。
     pub import_audio: bool,
     /// 容器里最多放多少**字节**的音频资产（默认 64 MiB）。
-    ///
-    /// 为什么有上限：Apple demo 的 `Media/Audio Files/` 是 131–538 MB/台，全量搬进
-    /// 一个 `.yeban` 会把"导入一台 demo"变成几百 MB 的容器。超限的那些**逐条**记损失，
-    /// ⛔ 不静默截断、⛔ 不假装导入成功。
     pub max_audio_asset_bytes: u64,
 }
 
@@ -298,9 +206,6 @@ impl ImportLogicError {
     }
 
     /// 进程退出码（与 [`crate::cli::CliError`] 同一张码表，⛔ 不发明新码）。
-    ///
-    /// * 落盘失败 ⇒ [`crate::cli::EXIT_SAVE`]（4）；
-    /// * 其余（读 demo / 路径 / 采样率 / 无轨道 / 模型校验）⇒ [`crate::cli::EXIT_OPEN`]（3）。
     #[must_use]
     pub fn exit_code(&self) -> u8 {
         match self {
@@ -316,10 +221,6 @@ impl ImportLogicError {
 }
 
 /// 确定性 `EntityId` 发号器（`01J8ZQ` + 20 位十进制序号）。
-///
-/// 为什么不用 `EntityId::new()`：ULID 的低位含随机数、高位是当前毫秒 —— 同一台
-/// 导入两次会得到**不同**的工程字节（判据 4 会红）。序号分配器让"第几个实体"
-/// 与身份一一对应，且升序与创建顺序同序（`BTreeMap` 迭代顺序因此稳定）。
 struct IdAllocator {
     next: u128,
 }
@@ -371,8 +272,6 @@ impl ImportReport {
             crate::cli::quoted(&self.bundle.display().to_string()),
             data.alternative,
         ));
-        // 与 `#148` 的 `logic-demo:` 行同一组读数（轨 / 区域 / 音符 / AuRg），
-        // 判据因此可以逐项对照，而不用在两套口径之间换算。
         lines.push(format!(
             "logic-import: bundle={} alternative={} sample_rate={} bpm={} tracks={} \
              regions={} non_internal={} notes={} au_rg={}",
@@ -456,7 +355,6 @@ impl ImportReport {
     }
 
     /// 损失表条数（与 [`Self::losses`] 逐条对应；⛔ 不写死数字，
-    /// 否则加了条目就会与 `losses()` 漂移）。
     fn loss_count(&self) -> usize {
         self.losses().len()
     }
@@ -537,7 +435,6 @@ impl ImportReport {
                 data.unsupported_tempo_meter.len()
             ),
         ];
-        // tempo/meter 不支持事件**逐条**列出（tick / 原值 / 原因）。
         for event in &data.unsupported_tempo_meter {
             losses.push(format!(
                 "level=control kind={} tick={} raw={} reason={}",
@@ -549,9 +446,7 @@ impl ImportReport {
                 crate::cli::quoted(&event.reason),
             ));
         }
-        // `#152`：音频文件 / 解码 / 上限 / 轨道不合格**逐条**列出。
         losses.extend(self.audio.losses.iter().cloned());
-        // `#150`：越界样本**逐条**列出（⛔ 不静默、⛔ 不只报总数）。
         for sample in &data.out_of_range_regions {
             losses.push(format!(
                 "level=boundary kind=length-out-of-range start={} length={} name={} notes={} \
@@ -569,35 +464,17 @@ impl ImportReport {
 }
 
 /// 执行一次真导入：读 bundle ⇒ 建 `YebanProjectV1` ⇒ 原子写成 `.yeban` ⇒ 返回报告行。
-///
-/// 输入可以是：
-/// * 一台 `.logicx` bundle（目录里有 `Resources/ProjectInformation.plist`）；
-/// * 一个**包含** `.logicx` 的目录（取字典序第一台，确定性；报告里打 `input=` 与
-///   `bundle=` 两个路径，⛔ 不让人误以为导入了整个目录）。
-///
-/// **路径门控**：输入路径不存在 ⇒ 打印一行"无 demo、跳过"并成功返回（⛔ 不红），
-/// **不写**输出文件。路径在但读不懂 ⇒ [`ImportLogicError`]（红）。
-///
-/// # Errors
-///
-/// 见 [`ImportLogicError`]：路径类型 / 无 bundle / 读 demo / 采样率 / 无轨道 /
-/// 模型校验 / 落盘任一档失败都响亮上报。
 pub fn run(input: &Path, output: &Path) -> Result<Vec<String>, ImportLogicError> {
     run_with_options(input, output, &ImportOptions::default())
 }
 
 /// 同 [`run`]，但显式给导入选项（`#152`：音频开关与资产字节上限）。
-///
-/// # Errors
-///
-/// 同 [`run`]。
 pub fn run_with_options(
     input: &Path,
     output: &Path,
     options: &ImportOptions,
 ) -> Result<Vec<String>, ImportLogicError> {
     if !input.exists() {
-        // 路径门控：CI / 其它机器没有 Apple demo ⇒ 这不是失败。
         return Ok(vec![format!(
             "logic-import: 无 demo（{} 不存在），跳过（0 台，不红）",
             input.display()
@@ -771,10 +648,6 @@ fn build_project(
         Vec::with_capacity(data.imported_regions.len());
     let mut placements = 0usize;
     let mut project_notes = 0usize;
-    // ⚠ `data.imported_regions` 已由 `import_bundle` 的**逐条**长度判据
-    // （`#150`，`[LOGIC_REGION_LENGTH_MIN, LOGIC_REGION_LENGTH_MAX]`）过滤过；
-    // 本模块⛔ 不再写第二份判据（会与读取侧漂移），越界样本由读取侧的
-    // `out_of_range_regions` 交给损失表逐条打印。
     for (index, region) in data.imported_regions.iter().enumerate() {
         let clip_id = ids.next_id();
         let placement_id = ids.next_id();
@@ -800,10 +673,6 @@ fn build_project(
             },
         );
 
-        // `#151`：优先用**实测**轨道号（摆放事件 `+0x14`，与区域槽位/位置都相等）。
-        // 落点索引 = 轨道号 − 1（轨道号 1 起，`track_ids` 0 起）。
-        // 余下的区域（没有摆放事件 / 读数矛盾 / 轨道号越界）**仍 provisional**：
-        // 第 i 条可导入区域落到第 `i % 轨道数` 条非 master 轨（公开规则，⛔ 不猜）。
         let measured_index = region
             .track_1based
             .and_then(|track| usize::try_from(track).ok())
@@ -838,9 +707,6 @@ fn build_project(
         ));
     }
 
-    // ------------------------------------------------------------------
-    // `#152`：`AuRg` 音频区域 ⇒ 容器资产 + 音频 clip + 摆放
-    // ------------------------------------------------------------------
     let mut audio = AudioImportStats::default();
     let mut sink = AudioAssetSink {
         assets: BTreeMap::new(),
@@ -856,7 +722,6 @@ fn build_project(
                 resolve_audio_slot(data, bundle, slot, options, &mut sink, &mut audio)
             });
             let Ok(resolved_slot) = resolved_slot else {
-                // 解析失败的原因已经逐条写进 `audio.losses`（每个槽只写一次）。
                 continue;
             };
             let Some(track_index) = usize::try_from(placement.track_1based)
@@ -914,7 +779,6 @@ fn build_project(
         }
     }
 
-    // 未被采纳的 `AuRg` 条数（take / 没有摆放事件）—— 逐槽统计，⛔ 不静默。
     let placed_slots: std::collections::BTreeSet<u32> = data
         .audio_placements
         .iter()
@@ -1067,8 +931,6 @@ fn build_project(
 }
 
 /// 解析一个音频槽位：`AuRg` take 0 ⇒ `lFuA` 文件名 ⇒ 源文件字节 ⇒ 容器资产。
-///
-/// 失败原因写进 `audio.losses`（每个槽只写一次，⛔ 不按摆放事件重复刷屏）。
 fn resolve_audio_slot(
     data: &LogicImport,
     bundle: &Path,
@@ -1174,9 +1036,6 @@ fn resolve_audio_slot(
             );
         }
     };
-    // Logic 导入的目标工程在下方固定 `tempo_map: BTreeMap::new()`（本模块尚不解析
-    // Logic 的变速事件），因此这里用常量 `TempoMap` 走与旧 `#152` 完全相同的
-    // `Round` 分支；换成真正带映射的 `TempoMap` 时无需再改这一处。
     let ticks = TempoMap::constant(data.bpm)
         .ticks_for_frames_from(
             0,
@@ -1188,7 +1047,6 @@ fn resolve_audio_slot(
         .unwrap_or(1)
         .max(1);
     sink.used_bytes = sink.used_bytes.saturating_add(metadata.len());
-    // 内容寻址：同一份字节（可能被两个槽位引用）在容器里只有一条。
     if sink.assets.insert(hash.clone(), bytes).is_none() {
         audio.assets += 1;
         audio.asset_bytes = audio.asset_bytes.saturating_add(metadata.len());

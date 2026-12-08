@@ -1,46 +1,4 @@
 //! 旧 `.groove`（Groove Web 的 **JSON** 工程包）⇒ 新 `.yeban` 容器的**最小迁移器**
-//! （任务单 `#146`；⚠ `HD-64` **仍未决**——本迁移器的存在不是 `HD-64` 的裁决：
-//! `HD-64` 的建议 A 是"本阶段有意不做、保留路径预留、⛔ 不建模块、⛔ 不注册任何迁移步骤"，
-//! D1/D2 的方向裁决留待人类，⛔ 不做历史清理）。
-//!
-//! ## 输入是什么（实测，不是猜测）
-//!
-//! 旧 `.groove` **只是 JSON**，没有任何二进制容器包装。仓库外唯一的真旧工程
-//! `/Users/crow/Downloads/假如时光能够倒流.groove`（19,111 字节）的顶层是
-//! `{"format":"groove-project","version":1,"exportedAt":…,"appVersion":"2.34.0","project":{…}}`。
-//! 另外 5 个同名扩展名的文件 `format = "groove-package"` —— 那是一种**旧实现里没有读取器**
-//! 的形状（`groove/src/**` 对 `groove-package` 命中 0），因此本迁移器**响亮拒绝**它，
-//! ⛔ 不猜格式、⛔ 不产半成品。
-//!
-//! ## 映射（有损的地方逐条登记，⛔ 不假装无损）
-//!
-//! | 旧 (`groove-project`) | 新 (`YebanProjectV1`) |
-//! | :-- | :-- |
-//! | `project.name` / `bpm` / `timeSignature` | 顶层 `title` / `bpm` / `time_signature`（唯一权威） |
-//! | `project.patterns.{A,B}.tracks[*]` | 每个 `track_id` **一条** `TrackV3`（A/B 合并） |
-//! | `steps[i] != 0` | 一个 `MidiNote`（`start_tick = i × 每步 tick`，时值 = 每步 tick） |
-//! | `pitch[i]`（可空数组） | 音符音高；缺省时按鼓件表映射（`closed_hat` → 42 …） |
-//! | `velocity[i]`（可空数组） | 音符力度；缺省 [`DEFAULT_VELOCITY`] |
-//! | 每个 `(track_id, A/B)` | 一个 `clip_pool` 里的 MIDI 片段 |
-//! | `sections[*].slot/bars/label/mute` | `SectionV3` ＋ 每轨一个 `ClipPlacement`（mute 落到摆放） |
-//! | 旧工程没有主总线概念 | 迁移器**补**一条 `TrackKind::Master` ＋ 每轨一条 `TrackToBus` 路由 |
-//!
-//! **有损项**（逐条打到 stdout 的 `migrated-groove-loss:` 行，⛔ 不静默丢弃）：
-//! `effectsRack` / `masterSettings` / `swing` / `genreId` / `genreName` / `drumKit` /
-//! `loopRange` / `activeSlot` / `songMode` / `isFavorite` / `color` / `snapshotSummary` /
-//! `extraClips` / `arrangement` / 段落 `overrides` 与 `velocityScale`。
-//!
-//! ## 旧文件**只读**
-//!
-//! [`run`] 先 `fs::read` 旧文件，迁移与保存全部完成后**再读一次**并逐字节比较；
-//! 不一致 ⇒ [`MigrateError::InputMutated`]。输入与输出是同一个路径 ⇒ 解析阶段就拒绝
-//! （[`crate::cli::ParseError::MigrateGrooveSamePath`]），所以本命令**不可能**原地改写旧文件。
-//!
-//! ## 为什么不用 `serde` 派生
-//!
-//! 本 crate 的直接依赖里没有 `serde`（只有 `serde_json`），而旧格式的字段有一半我们
-//! 不消费。用 [`serde_json::Value`] 手读的好处是**每条错误都能点名完整路径**
-//! （`project.patterns.A.tracks[3].steps`），这正好对上 `HD-64` 那句"坏文件要响亮"。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -155,7 +113,6 @@ pub enum MigrateError {
 
 impl MigrateError {
     /// 这一档失败的退出码：读/解析/校验 ⇒ [`crate::cli::EXIT_OPEN`]；
-    /// 写容器 ⇒ [`crate::cli::EXIT_SAVE`]。
     #[must_use]
     pub const fn exit_code(&self) -> u8 {
         match self {
@@ -269,12 +226,6 @@ impl std::error::Error for MigrateError {
 }
 
 /// 执行一次迁移：读旧 `.groove` ⇒ 建 `YebanProjectV1` ⇒ 原子写成 `.yeban` 容器 ⇒
-/// 返回**应当打印的每一行**（打印由 `main.rs` 的 [`crate::cli::emit`] 做）。
-///
-/// # Errors
-///
-/// 见 [`MigrateError`]：读 / JSON / 字段 / 模型校验 / 保存任一档失败都响亮上报，
-/// 且**旧文件一个字节都不写**。
 pub fn run(input: &Path, output: &Path) -> Result<Vec<String>, MigrateError> {
     let before = std::fs::read(input).map_err(|source| MigrateError::Read {
         path: input.to_path_buf(),
@@ -1199,10 +1150,6 @@ impl Reader<'_> {
 }
 
 /// 确定性的 fixture ULID 生成器（`01J8ZQ` + 20 位十进制序号）。
-///
-/// 为什么不 `EntityId::new()`：迁移同一份旧工程两次应当得到**同一条** ID 序列，
-/// 判据才能逐字节比较；而 `ulid` 不是本 crate 的直接依赖，所以这里用
-/// `EntityId::from_str` 构造固定文本（与 `yeban-model` 的规范样本同一个手法）。
 struct IdGen {
     counter: u64,
 }
@@ -1261,11 +1208,6 @@ fn parse_time_signature(value: &str, path: &Path) -> Result<TimeSignature, Migra
 }
 
 /// 旧工程的音量是 **0..1 的线性增益**，新模型是 dB。
-///
-/// ⭐ `#234`：`log10` 走纯 Rust `libm::log10f`（⛔ 不是宿主 `f32::log10`）。它虽
-/// **不进音频字节**，但迁移结果会**落盘成 `.yeban` 容器** ⇒ 同一份旧工程必须在每个
-/// 平台迁移出同一串字节（[ARCH-DET-001]）；`libm` 已因最后两条音频路径成为本 crate
-/// 的依赖 ⇒ 顺手收口，不留第二套口径。
 fn volume_to_db(volume: f32) -> f32 {
     if volume <= 0.0 {
         -60.0

@@ -1,18 +1,4 @@
 //! 教学系统：课程数据格式 + 完成判定。
-//!
-//! # 数据格式
-//!
-//! 一节课 = [`Lesson`]（id / 标题 / 简介 / 步列表）；一步 = [`LessonStep`]
-//! （id / 标题 / 正文 / 判定 [`LessonCheck`]）。格式是纯 serde 数据：
-//! 内置课程以 JSON 字面量写在本文件里、经同一条反序列化路径加载，
-//! 后续从文件或服务端下发课程不需要改判定代码。
-//!
-//! # 完成判定（本线的硬约束）
-//!
-//! 判定**只读真实工程状态**（`YebanProjectV1`），而且是**相对开课基准**的：
-//! 开课时把当时已有的轨道 id 集合记进 `help_state::ActiveLesson`，
-//! 判定只认基准之外的新轨道与新轨道上的音符。这样演示工程自带的音符
-//! 不会让任何一步假通过；点「下一步」本身永远不推进，只有判定通过才推进。
 
 use std::collections::BTreeSet;
 
@@ -52,7 +38,6 @@ pub struct LessonStep {
 }
 
 /// 完成判定的种类。新增判定种类在这里加变体 + 在 [`evaluate`] 里加一条臂，
-/// UI 与持久化都不需要改。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LessonCheck {
@@ -65,10 +50,8 @@ pub enum LessonCheck {
         require_drum_kit: bool,
     },
     /// 基准之外的新 MIDI 轨上至少有一个 MIDI 片段（课程先让用户建片段，
-    /// 再让他选中片段打开卷帘；判定按同一动作推进）。
     ClipOnNewTrack,
     /// 基准之外的新 MIDI 轨上写够了音符（数量 / 不同音高数 / 时间跨度，
-    /// 可选音高范围——鼓课用它把判定限制在 GM 鼓音高区）。
     NotesOnNewTrack {
         /// 最少音符数（落在音高范围内的才计）。
         min_notes: u32,
@@ -118,7 +101,6 @@ impl RequiredTrackKind {
 }
 
 /// 一次判定的结论：过没过 + 给用户看的实测进度（数字全部来自工程实测，
-/// 不是写死的文案）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckVerdict {
     /// 是否通过。
@@ -208,7 +190,6 @@ pub fn evaluate(
                         progress: "可用鼓组 0/1（请给目标 MIDI 轨装鼓组）".to_owned(),
                     };
                 }
-                // 鼓课必须落在**同一条**装了鼓组的新轨上：⛔ 不跨轨拼凑 36/38/42。
                 let mut best: Option<(usize, NoteStats)> = None;
                 for track in &kits {
                     let stats = track_note_stats(project, track, *pitch_low, *pitch_high);
@@ -283,10 +264,6 @@ fn new_tracks<'p>(
 }
 
 /// 这条轨是否装了**可用鼓组**：内置鼓机的五键映射完整，或采样器 / 预置
-/// 明确指向鼓组。
-///
-/// 内置设备走引擎同一条识别（[`yeban_engine::drums::DrumsParams::from_devices`]）：
-/// 只看非旁通、键位映射完整的鼓机，普通复音合成器不会被识别成鼓组。
 fn track_has_usable_drum_kit(track: &TrackV3) -> bool {
     if yeban_engine::drums::DrumsParams::from_devices(&track.devices).is_some() {
         return true;
@@ -465,7 +442,6 @@ const CATALOG_JSON: &str = r#"[
 ]"#;
 
 /// 全部内置课程。解析失败是编程错误（字面量写错），响亮 panic，
-/// 判据在 CI 里会先一步抓到。
 #[must_use]
 pub fn catalog() -> Vec<Lesson> {
     serde_json::from_str(CATALOG_JSON).expect("内置课程表 JSON 必须合法")

@@ -1,77 +1,4 @@
 //! ⭐ **录音落点**：把停录后**已经落盘**的那段 WAV 变成工程里的**真实编辑**
-//! （`Op::AddClip` ＋ `Op::AddClipPlacement`）＋ 容器资产池里的**字节**
-//! （`assets/{sha256}`）。
-//!
-//! 任务单 `#132`（L2＋L3：进池）与 `#134`（L5：摆到轨道上、能响）；
-//! 依据 `#130` 的分层分析。L1／L4 不归本模块（L4 已由 `#133` 接力）。
-//!
-//! ## 它补的是哪一格（三条缺口，一条数据流）
-//!
-//! `#130` 之后，"按录音键 ⇒ 真设备的样本逐码落盘"已经成立
-//! （`crate::record_device` ＋ `crate::record_wav` 的判据）。但那段 WAV 到此为止
-//! **什么都不是**：工程的 `clip_pool` 里没有它，容器的 `assets/{sha256}` 里也没有它，
-//! 更不在任何轨道上 ⇒ 人录完音，工程**一位没变**、播放**没有声音**。本模块把这几跳
-//! 接上：
-//!
-//! ```text
-//! 停录成功（frames > 0）＋ 磁盘上那段 WAV
-//!   ──▶ plan_recording（**纯函数**：读字节 ＋ 解码校验 ＋ 内容哈希 ＋ 派生 `Op::AddClip`）
-//!   ──▶ land_recording_at（薄：读工程 → 规划 → 算摆放 → **一次**提交 → 登记资产池）
-//!         ├─ 目标轨 = 选中的／待录的音频轨（T-FIX-239：⛔ 不再默认第一条音频轨）
-//!         ├─ 起点   = 起录时捕获的 tick（`RecordReport::start_tick`，⛔ 不是停录播放头）
-//!         └─ 长度   = frames_to_ticks_ceil(frames, PPQ, bpm, facts.sample_rate)
-//!   ──▶ UndoPort 的 CAS 池（`assets/{sha256}` 的字节）
-//!   ──▶ host::wire_save 把池写进容器（`ProjectArchive.assets`）
-//! ```
-//!
-//! ## 为什么把"WAV 路径 → 资产 ＋ clip"抽成纯函数
-//!
-//! 这是 `#132` 的**设计要点**（与 `#129` 的 `new_project_archive` 同款）：判据要能在
-//! **无桌面会话**下判 ① 资产哈希是不是字节的 SHA-256、② clip 指向的资产对不对得上 ——
-//! 那两句话都不需要窗口、不需要设备、不需要工程会话。于是"从 WAV 到 `(资产, clip)`"
-//! 的唯一实现是 [`plan_recording`]（只读文件、⛔ 不碰会话、⛔ 不写盘），
-//! 而"把它变成一次提交"是 [`land_recording_at`]（薄到只剩端口调用）。
-//! ⭐ 摆放的算术（帧 → tick）在**模型层** [`yeban_model::time_math::frames_to_ticks_ceil`]，
-//! 这里只决定"哪条轨、哪个起点"。
-//!
-//! ## 三条**如实登记**（⛔ 不假装）
-//!
-//! 1. ⭐ **L4（素材池面板）**：`#132` 时 `.slint` 对 `clip_pool` 的投影是 0 处；
-//!    该格已由 `#133` 落地（`ViewState::asset_pool` → `asset-pool-*` 三个数组）。
-//!    本模块**仍然不碰** `.slint`／`apply_view`（绘制预算一位不动）。
-//! 2. ⭐ **L5（frames → tick 摆放）已落地（任务单 `#134`）**：本模块除了 `Op::AddClip`
-//!    ＋ 资产，还在**同一次提交**里写一条 `Op::AddClipPlacement` ⇒ 那段音频真的落在
-//!    **选中的／待录的音频轨**的**起录 tick** 上（T-FIX-239：起点是起录时捕获的
-//!    `RecordReport::start_tick`，⛔ 不是停录时播放头在哪；目标轨是起录时解析的
-//!    [`RecordTarget`]，⛔ 不再默认第一条音频轨）。帧 → tick 的换算已下移到
-//!    [`yeban_model::time_math::frames_to_ticks_ceil`]（模型层纯函数，app 直接调用，
-//!    ⛔ 不再"够不着 mcp"）；`yeban-mcp` 那份既有实现**保留**并登记为重复实现
-//!    （见模型层模块文档：那条文件被裸 `rustc` 验证脚手架 `#[path]` 引入，
-//!    改成跨 crate 调用会断掉本机零依赖验证路径）。
-//! 3. **撤销不回收资产池里的字节**：资产字节不是 `Op` 的载荷（模型的 `Op` 全集没有
-//!    资产变体）⇒ `AddClip` 的逆只移除 `clip_pool` 里的条目，⛔ 不会删掉容器的
-//!    `assets/{sha256}`。与 `crate::import_audio` 模块文档第 3 条**逐字同款**。
-//!
-//! ⚠ **听得到的边界（如实）**：实时引擎快照**不消费** `ClipContent::Audio`
-//! （`yeban-engine/src/snapshot.rs` 的 `project_schedules` 第 5 条：音频不产生声音）⇒
-//! 走带（`EngineHost`）**听不到**这段录音。**离线渲染**入口
-//! （`crate::render_core::render_project_f32_with_assets`，`--export-wav` 与录音侧共用）
-//! 会真的把它混进母带 ⇒ 本单的"能响"判据走那条真实渲染路径。实时那半属引擎层，本单
-//! ⛔ 不改 `crates/yeban-engine/**`。
-//!
-//! ## 与"音频导入"的关系（⛔ 没有第二份解码／哈希／幂等实现）
-//!
-//! 规划一律经过 `crate::import_audio::plan_audio_import`：同一份 WAV 读取器
-//! （`yeban_render::wav::read_plain_wav`）、同一个内容哈希（`AssetHash::of_bytes`）、
-//! 同一条幂等规则（`clip_pool` 里已有同内容且增益为 `0.0` 的音频条目 ⇒ 复用、⛔ 不发提交）。
-//! 本模块**只**负责"录音"这一侧的两件不同的事：
-//!
-//! - **来源标记**：录音用 [`OpOrigin::UserUi`]（人按了录音键），⛔ 不是
-//!   [`OpOrigin::Import`]（"外部工程／格式导入"描述的不是这件事）。
-//!   `OpOrigin` 的变体全集在 `yeban-model` 且被 `schemas/ops.schema.json` 的
-//!   `origin.oneOf` 钉住 ⇒ ⛔ 本单**不新增**变体（`AutomationRecord` 只描述自动化录制）。
-//! - **资产池**：录音的字节进 [`crate::undo::UndoPort`] 的会话 CAS 池
-//!   （导入那边由**调用方**——CLI 的 `register_audio_asset`／MCP 的响应 `notes`——负责）。
 
 use std::path::{Path, PathBuf};
 
@@ -87,9 +14,6 @@ use crate::import_audio::{
 };
 
 /// 一次"停录产物 → 资产 ＋ clip"的规划（[`plan_recording`] 的全部产物）。
-///
-/// 它是**纯数据**：拿它不需要工程会话，因此判据可以只喂一个 WAV 路径就把
-/// ① `asset` 与 ② `clip` 两件事都读出来（无桌面会话）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordingPlan {
     /// 停录落盘的那段 WAV（事实来源；字节是从**这个路径**读回来的）。
@@ -114,9 +38,6 @@ impl RecordingPlan {
     }
 
     /// 一行可读摘要（产品路径用它打 `stderr`；键值对以空白分隔）。
-    ///
-    /// ⚠ 与 `imported-audio:` 同一条口径：值**不加引号**（路径／名字里有空白时这一行
-    /// 不再可机械切分 —— 需要精确读数的调用方走结构化的字段，⛔ 不解析这一行）。
     #[must_use]
     pub fn summary(&self) -> String {
         format!(
@@ -138,18 +59,6 @@ impl RecordingPlan {
 }
 
 /// ⭐⭐ **纯函数**：`WAV 路径 → (资产, clip)`（⛔ 不碰会话、⛔ 不写盘）。
-///
-/// 只读 `path` 的字节，然后：
-///
-/// 1. 用**既有**的导入规划器解码校验一遍（⛔ 不登记一个渲染时才发现是坏的资产）；
-/// 2. 内容哈希由**字节**算出（`AssetHash::of_bytes`）；
-/// 3. 按同一条幂等规则派生 `Op::AddClip`（同内容条目已在 `clip_pool` ⇒ 空 `ops`）。
-///
-/// `project` 只用于第 3 步的幂等判断（⛔ 不被本函数修改）。
-///
-/// # Errors
-///
-/// 透传 [`AudioImportError`]：读失败／不是普通文件／超上限／推不出名字／解码失败。
 pub fn plan_recording(
     path: &Path,
     project: &YebanProjectV1,
@@ -166,16 +75,11 @@ pub fn plan_recording(
 }
 
 /// 一条已经摆到轨道上的录音（[`land_recording_at`] 的产物，任务单 `#134`）。
-///
-/// 它逐字携带**那次提交**里的 `Op::AddClipPlacement` 载荷 ⇒ 判据能直接读出
-/// 轨道 id ／ 起点 tick ／ 长度 tick ／ 摆放 id 与 clip id 的对应关系。
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedRecording {
     /// 目标音轨（T-FIX-239：起录时解析的 [`RecordTarget`]——选中的／待录的
-    /// 音频轨；工程只有一条音频轨时就是它）。
     pub track_id: EntityId,
     /// 提交进 `TrackV3::clips` 的那条摆放（`id`／`clip_id`／`start_tick`／
-    /// `duration_ticks`／`loop_config`／`muted` 逐字段可读）。
     pub placement: ClipPlacement,
 }
 
@@ -195,10 +99,8 @@ pub struct RecordedClip {
     /// 解码事实。
     pub facts: AudioImportFacts,
     /// 本次的摆放（`None` = 工程里**没有**音频轨，无处可摆；如实登记，⛔ 不假装）。
-    /// 多轨同步时这是**第一条**摆放；全部摆放见 [`Self::placements`]。
     pub placement: Option<PlacedRecording>,
     /// ⭐ T-FIX-2005295：本次落地的全部摆放（单轨时长度 1；多轨同步时按目标轨顺序）。
-    /// 它们共享同一 `clip_id` 与同一 `start_tick`。
     pub placements: Vec<PlacedRecording>,
     /// `true` = 本次真的提交了操作（`AddClip` 和／或摆放）；`false` = 一位都没改。
     pub committed: bool,
@@ -246,10 +148,6 @@ impl RecordedClip {
 }
 
 /// 录音落点失败的原因（⛔ 不吞、⛔ 不猜）。
-///
-/// 为什么**不**派生 `PartialEq` / `Clone`：载荷里的 `AudioImportError` 带
-/// `std::io::Error`（既不可比较也不可克隆）⇒ 比较／复制错误值没有意义；
-/// 判据读的是 `Display` 文本与工程读数（`clip_pool` / 资产池）。
 #[derive(Debug)]
 pub enum RecordLandingError {
     /// 端口里此刻没有工程（控制面可以关掉工程）。
@@ -257,20 +155,11 @@ pub enum RecordLandingError {
     /// 读不到／解不开那段 WAV。
     Plan(AudioImportError),
     /// 停录产物**一帧都没有** ⇒ 既不登记片段、也不摆放（任务单 `#134` 的 §4 第 5 条）。
-    ///
-    /// 产品路径（`host::wire_record`）在调用本模块**之前**就按 `report.frames > 0`
-    /// 挡了一层；本错误把同一条边界钉在落点函数**自己**身上 —— 任何直接调用
-    /// `land_recording_at` 的路径（判据／未来的其它入口）都不会把 0 帧写成一条
-    /// "播放时什么都没有"的摆放。
     EmptyRecording {
         /// 那段 0 帧 WAV 的路径。
         path: PathBuf,
     },
     /// 帧 → tick 换算没有答案（工程 BPM 非有限／≤ 0，或素材采样率为 0）。
-    ///
-    /// 模型层 [`frames_to_ticks_ceil`] 对病态输入返回 `None`（⛔ 没有哨兵值：
-    /// 0 会被 `ClipPlacement::validate` 拒绝）⇒ 这里必须在**提交之前**明确拒绝，
-    /// ⛔ 不许写一条时长错误的摆放。
     Ticks {
         /// 工程速度。
         bpm: f64,
@@ -282,7 +171,6 @@ pub enum RecordLandingError {
     /// 提交被会话拒绝（工程与游标一位不动）。
     Refused(String),
     /// ⭐ 多条音频轨，但没有一条被选中／待录（T-FIX-239）⇒ **响亮地拒绝**，
-    /// ⛔ 不静默落到第一条音频轨。WAV 已落盘（⛔ 不丢），报告会说清原因。
     NoTargetTrack,
     /// ⭐ 指定的目标轨不存在、不是音频轨、或就是主总线（T-FIX-239）。
     TargetTrack {
@@ -290,9 +178,6 @@ pub enum RecordLandingError {
         track: EntityId,
     },
     /// ⭐ T-FIX-839 / ISS-MWXSGWJN-E4FE32：目标轨在该时间区间已有会发声的摆放。
-    ///
-    /// ⛔ 不再静默新增一条同时段摆放（两条素材一起响）；拒绝落地并列出冲突身份，
-    /// WAV 仍在磁盘上，工程一位不动。
     OverlappingPlacements {
         /// 目标音轨。
         track: EntityId,
@@ -304,7 +189,6 @@ pub enum RecordLandingError {
         conflicts: Vec<EntityId>,
     },
     /// ⭐ 工程里没有音频轨 —— 录音已经落盘，但**没有地方可摆**（T-FIX-331）。
-    /// 这是落点方的响亮拒绝（⛔ 不是“成功但 placement=None”）。
     NoAudioTrack,
     /// ⭐ T-FIX-840：punch 区间本身非法（落盘数据里 `out <= in`）。
     PunchInvalidRange {
@@ -325,7 +209,6 @@ pub enum RecordLandingError {
         record_end: u64,
     },
     /// ⭐ T-FIX-840：punch 区间只与旧摆放**部分**重叠 ⇒ 现有 Op 无法裁剪其头部，
-    /// 响亮拒绝并列出冲突身份（整条落在区间内的旧摆放由同一批次移除，一步撤销）。
     PunchPartialOverlap {
         /// 只部分重叠、无法裁剪的旧摆放身份。
         conflicts: Vec<EntityId>,
@@ -429,21 +312,10 @@ impl std::fmt::Display for RecordLandingError {
 impl std::error::Error for RecordLandingError {}
 
 /// ⭐ T-FIX-2013915：重叠拒绝的**用户可见回执前缀**。
-///
-/// 落盘失败的统一格式是「录音已落盘但没有进工程：{原因}。WAV：{路径}」。
-/// 重叠这一类改用**独立前缀**，后面直接跟 [`RecordLandingError::overlap_user_detail`]
-/// 给出的具体细节（目标轨／tick 区间／冲突个数与身份）；`host::record_failure_human`
-/// 按这个前缀把细节原样带到提示条，⛔ 不再折叠成「没能放进这个工程」一句泛化话。
 pub const OVERLAP_REPORT_PREFIX: &str = "录音已落盘但没有进工程（与已有片段重叠）：";
 
 impl RecordLandingError {
     /// 重叠拒绝的用户可见细节（⛔ 不含 WAV 路径、⛔ 不含「没有进工程」前缀）。
-    ///
-    /// 仅 [`Self::OverlappingPlacements`] 返回 `Some`；文案形如
-    /// `目标音频轨「Bass」在 [3840, 7680) tick 与已有片段重叠（2 个：01…、01…）`。
-    ///
-    /// `track_label` 由调用方从活工程借读轨名（⛔ 不 clone 工程）；取不到 ⇒ 退回轨 id。
-    /// 冲突身份最多列 3 个，其余以「等」收尾（提示条有长度上限，数量仍逐字给出）。
     #[must_use]
     pub fn overlap_user_detail(&self, track_label: Option<&str>) -> Option<String> {
         let Self::OverlappingPlacements {
@@ -485,29 +357,19 @@ impl From<AudioImportError> for RecordLandingError {
 }
 
 /// ⭐ **录音落到哪条轨**（T-FIX-239）：起录时由调用方解析一次、停录时原样用。
-///
-/// ⛔ **不再**有"默认第一条音频轨"：多条音频轨时没有选择 ⇒ 响亮地拒绝
-/// （[`RecordLandingError::NoTargetTrack`]），⛔ 不猜。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordTarget {
     /// 落到这条音频轨。
     Track(EntityId),
     /// ⭐ T-FIX-2005295：多条音频轨同时待录 ⇒ **一条 take 同起点落到全部这些轨**。
-    ///
-    /// 这些轨的摆放共享同一份素材（同一个 `clip_id`）与同一个 `start_tick`；
-    /// 任何一条轨的校验/重叠检查失败 ⇒ 整次落地拒绝，⛔ 不做半批提交。
     Tracks(Vec<EntityId>),
     /// 工程里**没有**音频轨 ⇒ 落点方在提交前响亮拒绝
-    /// （[`RecordLandingError::NoAudioTrack`]，见 [`plan_placements`]）。
     NoAudioTrack,
     /// 工程里有多条音频轨，但没有一条被选中／待录 ⇒ 响亮地拒绝。
     NoSelection,
 }
 
 /// 工程里全部音频轨的身份（`BTreeMap` 键序 ⇒ 身份升序，跨进程确定）。
-///
-/// 主总线按构造是 `TrackKind::Master`，不会被选中；这里仍显式排除一次，避免未来
-/// 有工程把主总线误标成 Audio 时把素材摆到唯一的声学出口上。
 #[must_use]
 pub fn audio_track_ids(project: &YebanProjectV1) -> Vec<EntityId> {
     project
@@ -519,19 +381,6 @@ pub fn audio_track_ids(project: &YebanProjectV1) -> Vec<EntityId> {
 }
 
 /// ⭐ **纯函数**：从"待录的轨 ＋ 选中的轨"解析出本次录音的目标轨（T-FIX-239）。
-///
-/// 优先级（**第一条**命中的胜出）：
-/// 1. **待录**的音频轨（`armed` 与工程音频轨的交集，按工程 `BTreeMap` 键序）：
-///    - 多条待录 ⇒ [`RecordTarget::Tracks`]：同一 take 同起点落到全部待录轨
-///      （T-FIX-2005295；⛔ 不再用选中轨消歧，也不按界面行序猜）；
-///    - 恰好一条 ⇒ [`RecordTarget::Track`]；
-/// 2. **选中**的音频轨（`selected`）；
-/// 3. 工程里**恰好只有一条**音频轨 ⇒ 就是它（没得选 ⇒ 不是“静默猜”）；
-/// 4. 否则 [`RecordTarget::NoSelection`]（响亮地拒绝，⛔ 不落到第一条）。
-///
-/// ⛔ **非音频轨（MIDI／Aux／Master）与不存在的 id 一律跳过**：把音频片段摆到
-/// MIDI 轨上渲染时仍然是静音（`clip_pool` 里那条是 `ClipContent::Audio`），
-/// 那是"看起来摆了、其实听不见"的假成功。
 #[must_use]
 pub fn resolve_record_target(
     project: &YebanProjectV1,
@@ -542,8 +391,6 @@ pub fn resolve_record_target(
     if audio.is_empty() {
         return RecordTarget::NoAudioTrack;
     }
-    // ⭐ T-FIX-2005295：多条音频轨同时待录 ⇒ 全部落录（不再用选中轨消歧）。
-    // 去重按 `audio` 的 BTreeMap 顺序，保证跨进程/跨次录音的批次顺序稳定。
     let armed_audio: Vec<EntityId> = audio
         .iter()
         .filter(|id| armed.contains(id))
@@ -565,15 +412,6 @@ pub fn resolve_record_target(
 }
 
 /// ⭐ T-FIX-2005295：把**输入延迟**从起录 tick 里减掉，返回
-/// `(补偿后的落点 tick, 实际应用的延迟 tick)`。
-///
-/// `latency_samples == None` ⇒ 未测量：原样返回 `(raw_tick, 0)`，由调用方
-/// **响亮**提示"未补偿"；`Some(n)` ⇒ 按当前速度把 `n` 帧换成 tick 并向前移。
-/// 起录点在工程开头、延迟大于播放头时，落点饱和到 0，`applied_ticks` 如实
-/// 只记真正减掉的部分（⛔ 不假装整段都补偿了）。
-///
-/// 速度病态（`bpm <= 0` / 采样率 0）⇒ `None`；调用方必须响亮拒绝，⛔ 不静默
-/// 把延迟当成 0。
 #[must_use]
 pub fn compensated_start_tick(
     project: &YebanProjectV1,
@@ -595,16 +433,6 @@ pub fn compensated_start_tick(
 }
 
 /// ⭐ **停录成功之后的落地函数**（播放头取 0、无目标轨的兼容形态）。
-///
-/// 它转调 [`land_recording_at`]，起点 tick 取 `0`、目标轨取
-/// [`RecordTarget::NoAudioTrack`] ⇒ 没有音频轨时响亮拒绝
-/// （[`RecordLandingError::NoAudioTrack`]，⛔ 不是“成功但不摆放”）。
-/// 产品路径走后者；保留本函数是为了**不打断**既有调用方与判据的签名。
-/// （本函数今天没有调用方；见 T-FIX-239 的收据。）
-///
-/// # Errors
-///
-/// 与 [`land_recording_at`] 相同。
 pub fn land_recording(
     port: &crate::undo::UndoPort,
     path: &Path,
@@ -614,11 +442,6 @@ pub fn land_recording(
 }
 
 /// ⭐ T-FIX-840：把 punch 区间应用到这次落地的摆放。
-///
-/// 区间外音频**不落摆放**：用 `ClipPlacement::source_start_samples` 从素材里跳过
-/// `punch_in − 起录 tick` 对应的帧，摆放起点/时值改为 punch 区间本身。
-/// 区间内**整条**旧摆放由同一批次 `Op::RemoveClipPlacement` 移除 ⇒ 一步撤销可恢复；
-/// 只部分重叠的旧摆放无法用现有 Op 裁剪头部，响亮拒绝并列出身份。
 fn apply_punch_interval(
     project: &yeban_model::YebanProjectV1,
     plan: &RecordingPlan,
@@ -626,7 +449,6 @@ fn apply_punch_interval(
 ) -> Result<Vec<Op>, RecordLandingError> {
     let transport = &project.transport;
     let Some(out_tick) = transport.punch_out_tick else {
-        // An IN marker alone does not define a replacement interval.
         return Ok(Vec::new());
     };
     let in_tick = transport
@@ -694,36 +516,6 @@ fn apply_punch_interval(
 }
 
 /// ⭐⭐ **停录成功之后的唯一落地函数**（任务单 `#132` 的 L2＋L3，`#134` 补上 L5）。
-///
-/// 顺序是承重的：
-///
-/// 1. **先**规划（读字节 ＋ 解码校验 ＋ 哈希）；
-/// 2. **再**算摆放（起录时解析的 [`RecordTarget`] ＋ `start_tick` 起点 ＋ 帧 → tick 长度）；
-/// 3. **一次**提交 `Op::AddClip`（若片段是新的）＋ `Op::AddClipPlacement`；
-/// 4. **最后**才登记资产池 —— 提交被拒时池里不会留下"没有任何片段引用"的孤儿字节。
-///
-/// ⚠ 两条操作在**同一个** `Vec<Op>` 里 ⇒ 同一次提交、同一份撤销单元：`AddClip`
-/// 的片段**先**进池、`AddClipPlacement` 的摆放**后**引用它（顺序即施加顺序）。
-///
-/// `start_tick` 是摆放起点（T-FIX-239：调用方在起录时捕获的
-/// `起录播放头 + 预备拍 tick`，见 [`RecordReport::start_tick`]；
-/// ⛔ **不再**是停录时播放头在哪）。`target` 是起录时解析的目标轨
-/// （[`resolve_record_target`]）；多条音频轨且没有选择 ⇒
-/// [`RecordLandingError::NoTargetTrack`]（响亮地拒绝，⛔ 不静默落到第一条）。
-/// 没有音频轨 ⇒ [`RecordLandingError::NoAudioTrack`]（响亮地拒绝，
-/// ⛔ 不登记片段、不写资产池）。
-/// **0 帧** ⇒ [`RecordLandingError::EmptyRecording`]，工程一位不动（⛔ 不 AddClip、
-/// ⛔ 不摆放）。
-///
-/// `now_ms` 是提交时间戳（调用方给；判据给固定值 ⇒ 可复现）。
-///
-/// # Errors
-///
-/// [`RecordLandingError::NoProject`] / [`RecordLandingError::Plan`] /
-/// [`RecordLandingError::EmptyRecording`] / [`RecordLandingError::Ticks`] /
-/// [`RecordLandingError::NoTargetTrack`] / [`RecordLandingError::TargetTrack`] /
-/// [`RecordLandingError::NoAudioTrack`] / [`RecordLandingError::Refused`]。
-/// 任何一种都意味着**工程一位没动**（或只有池没变）。
 pub fn land_recording_at(
     port: &crate::undo::UndoPort,
     path: &Path,
@@ -736,12 +528,9 @@ pub fn land_recording_at(
     if plan.facts.frames == 0 {
         return Err(RecordLandingError::EmptyRecording { path: plan.path });
     }
-    // ⭐ T-FIX-331：没有音频轨 ⇒ 响亮地拒绝（提交前；⛔ 不登记片段、不写资产池）。
     if target == RecordTarget::NoAudioTrack {
         return Err(RecordLandingError::NoAudioTrack);
     }
-    // punch 区间会先移除旧 take ⇒ 有 punch 时不能先按原工程查重叠；
-    // 无 punch 时直接走带重叠检查的普通入口（保留 T-FIX-839 的既有错误形态）。
     let punch_active = project.transport.punch_out_tick.is_some();
     let mut placements = if punch_active {
         plan_placements_without_overlap_check(&project, &plan, start_tick, target)?
@@ -752,8 +541,6 @@ pub fn land_recording_at(
     for placed in &mut placements {
         punch_removals.extend(apply_punch_interval(&project, &plan, placed)?);
     }
-    // punch 区间内整条旧摆放会在同一次提交里被移除 ⇒ 重叠检查必须把它们排除，
-    // 否则“punch 替换旧 take”会被误判成新增重叠（T-FIX-840 的既有行为）。
     let removed: std::collections::BTreeSet<EntityId> = punch_removals
         .iter()
         .filter_map(|op| match op {
@@ -763,22 +550,7 @@ pub fn land_recording_at(
         .collect();
     ensure_no_overlap(&project, &placements, &removed)?;
     let mut ops = plan.ops;
-    // 整条落在 punch 区间内的旧摆放：与 AddClip 同一次提交 ⇒ 一步撤销恢复。
     ops.extend(punch_removals);
-    // ⭐ T-FIX-468：录音落地与 CAS 池**双登记**。
-    //
-    // `UndoPort::insert_asset`（本函数末尾那次）只写会话池 —— 那是保存时落进
-    // 容器 `assets/{sha256}` 的**字节**。`project.assets` 是 `project.json` 里的
-    // **索引**，两者不是同一件事：只写池不写索引 ⇒ T-FIX-329 的保存跨层核对
-    // 一旦生效，「录一段就保存」会被判 `MissingAsset` 而不是"能存"。
-    //
-    // 索引是工程文档的一部分 ⇒ 走 `Op::SetAsset`（`old_asset: None` 编码"创建"，
-    // 见该变体的文档），与 `AddClip` 同一次提交、同一个撤销单元。放在 `ops`
-    // **最前**：声明先于引用，撤销时逆序先撤片段、再撤声明。
-    //
-    // 幂等：索引里已有同哈希 ⇒ 不产 op（重复调用 `land_recording_at` 不重复声明）；
-    // 但池里已有索引里没有（旧工程的历史形态）时**仍补一次声明**，这正是一次
-    // 编辑，`committed` 如实为 `true`。
     if !project.assets.contains_key(&plan.asset) {
         ops.insert(
             0,
@@ -787,17 +559,12 @@ pub fn land_recording_at(
                 old_asset: None,
                 new_asset: AssetMetadata {
                     hash: plan.asset.clone(),
-                    // 与 CLI 导入侧（`cli::register_audio_asset`）同一条口径：
-                    // `original_path` 只留痕、不参与寻址 ⇒ 只取源文件**名**，
-                    // ⛔ 不把录音机的临时目录钉进 `.yeban`（否则同一段录音在两台
-                    // 机器上产出的工程不再逐字节相同）。
                     original_path: plan.path.file_name().map_or_else(
                         || "Media/Audio Files".to_owned(),
                         |name| name.to_string_lossy().into_owned(),
                     ),
                     byte_len: u64::try_from(plan.bytes.len()).unwrap_or(u64::MAX),
                     media_kind: MediaKind::Audio,
-                    // 录音不是"导入"：来源如实标 `user-recorded`，与 `user-imported` 区分。
                     license: "user-recorded".to_owned(),
 
                     frames: None,
@@ -815,13 +582,11 @@ pub fn land_recording_at(
     let commit = if ops.is_empty() {
         None
     } else {
-        // 来源 = `UserUi`：这是"人按了录音键"的直接结果（见模块文档的登记）。
         Some(
             port.commit_ops_with_origin(now_ms, OpOrigin::UserUi, "record audio clip", ops)
                 .map_err(|refusal| RecordLandingError::Refused(refusal.to_string()))?,
         )
     };
-    // 资产池登记（幂等；同键不重复）。放在提交**之后**，理由见函数头。
     port.insert_asset(plan.asset.clone(), plan.bytes.clone());
     let placement = placements.first().cloned();
     Ok(RecordedClip {
@@ -839,33 +604,6 @@ pub fn land_recording_at(
 }
 
 /// ⭐ **T-FIX-2005294：把一段循环录制的额外遍挂到已落地的摆放上当 take**。
-///
-/// 与 [`land_recording_at`] 的区别：**不新建摆放**（⛔ 不走 `plan_placement` 的
-/// 重叠检查 —— 这一遍与主 take 本来就是同一时段），只做三件事：
-/// 1. `plan_recording`：WAV ⇒ 资产 ＋ clip（与主 take 同一条规划器）；
-/// 2. `Op::AddClip`（幂等命中时为空）＋ `Op::SetAsset`（资产未登记时）；
-/// 3. `Op::SetClipTakes`：把新 clip 追加进摆放现有的 take 组（没有组 ⇒ 新建
-///    `TakeGroup { takes: [主 clip, 新 clip], active_take: 0 }`；激活 take
-///    **恒为第 1 遍**，⛔ 不改摆放自己的 `clip_id`）。
-///
-/// ## 语义与边界
-///
-/// - 幂等：新 clip 已在组里（两遍录到逐字节相同，如两圈静音）⇒ 返回
-///   `committed: false` 的 [`RecordedClip`]，**不报错**、一位不动（调用方按
-///   `committed` 如实报"内容相同，未重复加入"）。
-/// - 0 帧 ⇒ [`RecordLandingError::EmptyRecording`]（与主 take 同一条边界）。
-/// - 摆放不存在（主 take 没落地／已被撤销）⇒
-///   [`RecordLandingError::PlacementNotFound`]，⛔ 不新建摆放。
-/// - 各遍只按**同一摆放跨度**读：循环中途起录时首遍是局部跨度，后遍是整圈
-///   （见 `RecordGate` 文档），后遍超出摆放时长的部分渲染时不读 ——
-///   循环起点起录时各遍严格对齐；中途起录时后遍存在相位差（已知局限，见 REPORT）。
-/// - 每次调用只挂一遍；多遍**顺序**调用（每次重读工程现组 ⇒ `old_group`
-///   永远对得上，⛔ 不批量拼 op）。
-///
-/// # Errors
-///
-/// [`RecordLandingError::NoProject`] / `Plan` / `EmptyRecording` /
-/// `PlacementNotFound` / `TargetTrack`（轨不存在／不是音频轨）/ `Refused`。
 pub fn land_recording_as_take(
     port: &crate::undo::UndoPort,
     path: &Path,
@@ -893,17 +631,11 @@ pub fn land_recording_as_take(
                 track: track_id,
                 placement: placement_id,
             })?;
-    // ⭐ T-FIX-2005294：这遍挂到的摆放（主 take 的那条）；`RecordedClip` 的
-    // `placement`/`placements` 如实指它（T-FIX-2005295 给 `RecordedClip`
-    // 加了 `placements` 字段；单轨时长度 1）。
     let placed = PlacedRecording {
         track_id,
-        // ⭐ `ClipPlacement` 是 `Copy` ⇒ 直接取值（复制类型不用 `.clone()`）。
         placement: *placement,
     };
     let old_group = project.take_groups.get(&placement_id).cloned();
-    // ⭐ 幂等：这一遍的内容已是组员 ⇒ 不报错、不重复加（返回 committed=false，
-    // 调用方按它如实报"内容相同，未重复加入"）。
     if old_group
         .as_ref()
         .is_some_and(|group| group.takes.contains(&plan.clip.id))
@@ -928,15 +660,12 @@ pub fn land_recording_as_take(
     let new_group = TakeGroup {
         id: placement_id,
         takes,
-        // ⭐ 激活 take 恒为第 1 遍（⛔ 不改摆放自己的 clip_id ⇒ undo/redo 与
-        // 渲染读到的仍是主 take）。
         active_take: 0,
         comp_regions: old_group
             .as_ref()
             .map_or_else(Vec::new, |group| group.comp_regions.clone()),
     };
     let mut ops = plan.ops;
-    // ⭐ T-FIX-468 同款双登记：索引先于引用（与 `land_recording_at` 同一顺序）。
     if !project.assets.contains_key(&plan.asset) {
         ops.insert(
             0,
@@ -962,7 +691,6 @@ pub fn land_recording_as_take(
         track_id,
         placement_id,
         old_clip_id: placement.clip_id,
-        // ⭐ 激活 take 是第 1 遍 ⇒ 摆放自己的 clip_id 不变。
         new_clip_id: placement.clip_id,
         old_group,
         new_group: Some(new_group),
@@ -987,28 +715,6 @@ pub fn land_recording_as_take(
 }
 
 /// 摆放的**目的地策略**（任务单 `#134`；T-FIX-239 重写了"哪条轨"与"起点"）。
-///
-/// - **哪条轨**：调用方起录时解析的 [`RecordTarget`]（见 [`resolve_record_target`]）。
-///   `Track(id)` ⇒ 校验它存在＋是音频轨＋不是主总线，否则
-///   [`RecordLandingError::TargetTrack`]；`NoAudioTrack` ⇒
-///   [`RecordLandingError::NoAudioTrack`]（工程里没有音频轨 ⇒ 响亮地拒绝，
-///   ⛔ 不登记片段、⛔ 不硬塞到别的轨）；
-///   `NoSelection` ⇒ [`RecordLandingError::NoTargetTrack`]（响亮地拒绝，
-///   ⛔ 不静默落到第一条音频轨）。
-///   ⛔ 不挑 MIDI／Aux／Master：把音频片段摆到 MIDI 轨上渲染时仍然是静音
-///   （`clip_pool` 里那条是 `ClipContent::Audio`），那是"看起来摆了、
-///   其实听不见"的假成功。
-/// - **起点**：调用方给的 `start_tick`（T-FIX-239：起录时捕获的
-///   `起录播放头 + 预备拍 tick`；⛔ 不是停录时播放头在哪）。
-/// - **长度**：`project.tempo().ticks_for_frames_from(start_tick, frames, PPQ, sample_rate, Ceil)`。
-///   用**素材自己的**采样率（`facts.sample_rate`）—— `frames` 是它数出来的帧；
-///   产品路径上它与工程采样率同为 48 kHz（`RecordOptions::default().sample_rate`，
-///   工程缺省 48 kHz）。⚠ 票面写"用工程采样率"：两者同值时读数逐字相同；
-///   若未来两者不同，用工程率会把时长算成另一个秒数（同一口径见 MCP 的
-///   `import_audio.rs`，它同样传 `facts.sample_rate`）。
-///
-/// **没有音频轨** ⇒ [`RecordLandingError::NoAudioTrack`]：工程里无处可摆，
-/// 响亮地拒绝（⛔ 不登记片段、⛔ 不硬塞到别的轨）。
 fn plan_placements_without_overlap_check(
     project: &YebanProjectV1,
     plan: &RecordingPlan,
@@ -1017,7 +723,6 @@ fn plan_placements_without_overlap_check(
 ) -> Result<Vec<PlacedRecording>, RecordLandingError> {
     let track_ids = match target {
         RecordTarget::Track(id) => vec![id],
-        // 空集合不能静默成功；多轨集合必须逐条校验，任何一条坏 ⇒ 整批拒绝。
         RecordTarget::Tracks(ids) if ids.is_empty() => {
             return Err(RecordLandingError::NoTargetTrack);
         }
@@ -1082,14 +787,6 @@ fn plan_placements(
 }
 
 /// ⭐ T-FIX-839：落地前查目标轨的**时间重叠**。
-///
-/// 区间按半开 `[start, start+duration)` 比较；静音摆放不发声，不算冲突。
-/// 现有模型 Op 只能整条移除 / 改长度 / 平移起点，无法把“旧 take 的头部”按任意
-/// tick 从素材里裁掉（`SetClipPlacementOffset` 只给 ±100ms 相位偏移，不是内容裁剪）
-/// ⇒ **响亮拒绝并列出冲突 id**，⛔ 不静默新增同时段摆放。
-///
-/// `ignored` 是本批次会先移除的旧摆放（punch 区间内整条覆盖的 take）；
-/// 它们不算冲突，否则 punch 替换会被误拒。
 fn ensure_no_overlap(
     project: &YebanProjectV1,
     placements: &[PlacedRecording],

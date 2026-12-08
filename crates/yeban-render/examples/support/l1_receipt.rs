@@ -1,93 +1,4 @@
 //! # 跨架构 L1/L2 读数收据（`MUST-GATE-002` / `MUST-GATE-003` 的载体）
-//!
-//! 本文件是 `examples/export_l1_receipt.rs`（导出）与 `examples/compare_l1_receipts.rs`
-//! （比较）**共享的纯逻辑**：收据的数据模型、确定性文本序列化、严格解析、以及判决。
-//!
-//! ## 为什么需要一份"收据"
-//!
-//! `MUST-GATE-003`（跨架构 L2 一致性 `< 1e-6`）长期 `PENDING`，理由始终是"没有第二个架构"。
-//! GitHub 现在提供 `ubuntu-24.04-arm` runner，所以缺的**不是硬件，而是产物**：
-//! 一份**规范化的、可跨机比较的读数**。本文件定义那个产物，并让
-//! "x86_64 跑一次 + ARM 跑一次 → 比对"变成两条命令。
-//!
-//! ## 格式（`yeban-l1-receipt v1`，行式文本，UTF-8）
-//!
-//! ```text
-//! yeban-l1-receipt v1                       # 必须是第一个非注释行
-//! fixture reference-a                       # 夹具名
-//! tracks 32
-//! frames 8192
-//! channels 2
-//! sample_rate 48000
-//! block_size 128                           # ADR-0001 D32 / ARCH-DET-001 的 128 帧块
-//! threads auto                             # auto | <N>   —— 见下方"线程数为什么不算指纹"
-//! seed 24301
-//! gain_db none                             # none | <f32>  —— 夹具的边增益设置
-//! latency 00000000000000000000000001 0     # <ULID> <帧>, 每个注入延迟的节点一行, 按键升序
-//! target_arch aarch64
-//! target_os macos
-//! target_env -                             # 空值写 `-`（不写空值, 避免行尾空白）
-//! target_endian little
-//! target_pointer_width 64
-//! target_triple aarch64-apple-darwin       # 来自 `rustc -vV` 的 host
-//! rustc_version rustc 1.99.0 (b940084d7 2026-09-28)
-//! digest <64 位小写十六进制>                # RenderOutput::digest（每个 f32 取位型做 SHA-256）
-//! longest_path_frames 0
-//! pdc_expected_frames 0                    # 导出侧**独立复算**的 L_max（见下）
-//! sample_count 16384
-//! abs_max 4.99999999999999978e-1
-//! sum_squares 1.2e3
-//! class E ieee-exact                       # 两个类别都必须声明
-//! class T transcendental
-//! op E add@master-serial-reduction         # 路径上的每一个运算, 带所在位置
-//! op E mul@edge-gain-apply
-//! op E div@tone-noise-normalize
-//! op T libm::powf@db-to-linear             # 只有 gain_db != none 时才会出现
-//! sample 0 E 3f000000,3f000000,...
-//! ```
-//!
-//! 规则（解析器**严格**执行，未知字段/坏值一律报错而不是 panic）：
-//!
-//! - 空行与 `#` 开头的行被忽略；其余每行是 `<键><空格><值>`；
-//! - 除 `rustc_version` 外，值的记号内**不允许空格**；`target_env` 的空值写 `-`；
-//! - 数值一律十进制；统计量用 `{:.17e}`（17 位有效数字 ⇒ 可精确往返，且与机器无关）；
-//! - 样本行是 `sample <起始下标> <类别码> <8 位小写十六进制位型>[,<...>]*`，
-//!   一行最多 [`SAMPLES_PER_LINE`] 个样本，行内样本**必须同类**，行间下标**严格递增**；
-//! - 收据必须覆盖 `0..sample_count` 的**全部**样本（不允许抽样 —— 见下方"为什么不做抽样"）。
-//!
-//! ## 为什么不做抽样（这是判据的完整性，不是性能问题）
-//!
-//! `MUST-GATE-003` 要判的是"**最大**样本绝对误差 `< 1e-6`"。抽样会把"某个没被抽到的
-//! 样本差了 1e-3"变成绿 —— 那正是本仓库反复警惕的"假绿"（`docs/ledger/gate-status.md`
-//! 的元判据、`L12/D25` 的空转教训）。因此收据携带**固定长度渲染的全部样本位型**，
-//! 长度由夹具的 `frames` 决定（默认短到可以上 CI artifact，见 `export_l1_receipt.rs`）。
-//!
-//! ## ADR-0001 D32 如何体现
-//!
-//! D32 的裁决是**按运算类别分策**：
-//!
-//! 1. **IEEE 精确类**（`add`/`sub`/`mul`/`div`/`sqrt`/`abs`/`min`/`max`/钳位/整数→`f32` 转换）：
-//!    跨架构**零容差** ⇒ 任何一个这类样本位型不同，判决直接 `FAIL`；
-//! 2. **超越函数类**（`log`/`exp`/`powf`/`sin`/…）：给预算（D32 取 **4096 ulp**），
-//!    且 `MUST-GATE-003` 另有一条**绝对**预算（`< 1e-6`，即 -120 dBFS）。
-//!
-//! 于是每一条样本都带一个**类别码**：`E` = 只由 IEEE 精确类运算决定；
-//! `T` = 路径上有超越函数**参与**（哪怕最终那一步乘法本身是精确的 —— 这是 D32
-//! "按类别分策"的核心：**污染会沿数据流传播，而预算只对受污染的量生效**）。
-//! 判决顺序见 [`judge`]。
-//!
-//! ## 线程数为什么**不算**指纹
-//!
-//! `[ARCH-DET-002]` 的实测结论是"线程数不改变母带字节"。因此比较器**允许**两份收据的
-//! `threads` 不同（并如实报告 `threads_differ=true`）—— 否则"1 线程 vs 4 线程 digest 相同"
-//! 这条判据就无法用同一个比较器表达。其余指纹字段必须逐字段相同，否则两份收据
-//! **不可比**（返回 [`JudgeError`]，退出码 2，而不是假装判了个结论）。
-//!
-//! ## 本模块零第三方依赖
-//!
-//! 只用 `core`/`std`（`BTreeMap` 而不是 `HashMap`：`crates/**` 的 G01 守卫禁止后者，
-//! 而且确定性本来就要求有序容器）。因此它可以脱离 `rayon`/`hound`/`midly` 用
-//! `rustc --edition 2024 --test` 在本机真跑：见 `examples/support/l1_receipt_tests.rs`。
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -125,10 +36,6 @@ macro_rules! emit {
         write!($out, $($arg)*).expect("写入 String 不会失败")
     }};
 }
-
-// ---------------------------------------------------------------------------
-// 类别
-// ---------------------------------------------------------------------------
 
 /// 一条样本的**运算类别**（ADR-0001 D32 的两分法）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,10 +77,6 @@ impl SampleClass {
 }
 
 /// 夹具的**边增益**设置。
-///
-/// 刻意用具名枚举而不是 `Option<f32>`：`None`（不调 `powf`）与 `Some(0.0)`（调 `powf`
-/// 但结果恰为 1.0）在收据里必须是**可区分**的，否则"路径上有没有超越函数"这件事
-/// 就被抹掉了 —— 而那正是 D32 分策的依据。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EdgeGain {
     /// 参考工程 A 的字面形态：`RoutingEdge::gain_db == None`（路径上无超越函数）。
@@ -212,10 +115,6 @@ impl Threads {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// 数据模型
-// ---------------------------------------------------------------------------
 
 /// 参与渲染的**工程/选项指纹**。除 `threads` 外，两份收据的指纹必须逐字段相同才可比。
 #[derive(Clone, Debug, PartialEq)]
@@ -322,12 +221,6 @@ impl Receipt {
     }
 
     /// **逐字段自洽性检查**（不是"格式对不对"，那是解析器的事）。
-    ///
-    /// 这是"收据不能自相矛盾"的硬判据：任何一条不成立，收据就不可用于对账。
-    ///
-    /// # Errors
-    ///
-    /// 返回人读的说明（调用方包成 [`ParseError`] 或直接打印）。
     pub fn validate(&self) -> Result<(), String> {
         let fingerprint = &self.fingerprint;
         if fingerprint.fixture.is_empty() {
@@ -454,10 +347,6 @@ pub fn probes_all(samples: &[f32], class: SampleClass) -> Vec<Probe> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// 序列化
-// ---------------------------------------------------------------------------
-
 /// 把收据渲染成**逐字节确定**的文本（不含时间戳：同一个输入两次导出必须完全相同）。
 #[must_use]
 pub fn to_text(receipt: &Receipt) -> String {
@@ -493,7 +382,6 @@ pub fn to_text(receipt: &Receipt) -> String {
     emitln!(out, "sample_count {}", receipt.sample_count);
     emitln!(out, "abs_max {:.17e}", receipt.abs_max);
     emitln!(out, "sum_squares {:.17e}", receipt.sum_squares);
-    // 类别声明：**无条件**两条都写 —— "本路径没有超越函数"本身就是一个必须显式声明的结论。
     for class in [SampleClass::IeeeExact, SampleClass::Transcendental] {
         emitln!(out, "class {} {}", class.code(), class.name());
     }
@@ -534,10 +422,6 @@ fn empty_as_dash(value: &str) -> &str {
     if value.is_empty() { "-" } else { value }
 }
 
-// ---------------------------------------------------------------------------
-// 解析
-// ---------------------------------------------------------------------------
-
 /// 解析失败：`line == 0` 表示"整份收据"层面的问题（缺字段、自洽性失败）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
@@ -569,10 +453,6 @@ impl core::fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 /// 严格解析一份收据文本。**不 panic**：任何坏输入都变成 [`ParseError`]。
-///
-/// # Errors
-///
-/// 见 [`ParseError`]。
 #[allow(clippy::too_many_lines)]
 pub fn parse(text: &str) -> Result<Receipt, ParseError> {
     let mut parser = Parser::default();
@@ -982,10 +862,6 @@ fn is_ulid(text: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'A'..=b'H' | b'J' | b'K' | b'M' | b'N' | b'P'..=b'T' | b'V'..=b'Z'))
 }
 
-// ---------------------------------------------------------------------------
-// 判决
-// ---------------------------------------------------------------------------
-
 /// 判决结论。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -1110,19 +986,6 @@ impl JudgeError {
 }
 
 /// 比较两份收据并给出结构化判决。
-///
-/// 判决顺序（每一步都对应一条规范）：
-///
-/// 1. `digest` 与逐样本位型**都**相同 ⇒ [`Verdict::L1BitExact`]；
-/// 2. 两者不一致（digest 同但样本异 / 反之）⇒ 收据自相矛盾 ⇒ [`JudgeError`]；
-/// 3. 任何 **`E`（IEEE 精确类）** 样本不同 ⇒ [`Verdict::Fail`]（D32：这类跨架构零容差）；
-/// 4. 最大绝对误差 `>= 1e-6` ⇒ [`Verdict::Fail`]（`MUST-GATE-003` 的预算）；
-/// 5. 最大 ulp 距离 `> 4096` ⇒ [`Verdict::Fail`]（D32 的 ulp 预算）；
-/// 6. 否则 ⇒ [`Verdict::L2WithinBudget`]。
-///
-/// # Errors
-///
-/// 见 [`JudgeError`]（此时**没有**判决可言，调用方应以退出码 2 处理）。
 #[allow(clippy::too_many_lines)]
 pub fn judge(a: &Receipt, b: &Receipt) -> Result<Judgement, JudgeError> {
     a.validate()
@@ -1267,15 +1130,10 @@ fn compare_fingerprints(a: &Fingerprint, b: &Fingerprint) -> Result<(), JudgeErr
             "注入的延迟表不同 —— PDC 补偿不同, 样本本就应当不同",
         ));
     }
-    // 刻意**不**比较 threads: [ARCH-DET-002] 的实测结论就是"线程数不改变母带字节",
-    // 比较器必须能表达"1 线程 vs 4 线程"这件事。
     Ok(())
 }
 
 /// IEEE-754 `f32` 之间的 ulp 距离（把位型映射成单调的整数序）。
-///
-/// `+0.0` 与 `-0.0` 的映射值相同（距离 0）—— 它们数值相等但位型不同，
-/// 那种情况由**位级**比较负责，不由 ulp 负责。
 fn ulp_distance(a: f32, b: f32) -> u64 {
     fn key(value: f32) -> i64 {
         let bits = value.to_bits() as i32;
@@ -1288,10 +1146,6 @@ fn ulp_distance(a: f32, b: f32) -> u64 {
     let (left, right) = (key(a), key(b));
     left.abs_diff(right)
 }
-
-// ---------------------------------------------------------------------------
-// 报告
-// ---------------------------------------------------------------------------
 
 /// 把判决渲染成 `key=value` 文本（首行 `VERDICT <判决>`，便于 CI 直接 grep）。
 #[must_use]

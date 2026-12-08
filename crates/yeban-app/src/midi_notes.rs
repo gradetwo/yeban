@@ -1,77 +1,4 @@
 //! ⭐ `--midi-in` 采到的消息 ⇒ **音乐**：谱面（工程音符）＋ 声音（离线渲染）。
-//!
-//! ## 路径（⭐ 每一环都是**既有**机制，⛔ 没有新造）
-//!
-//! ```text
-//! 采到的原始消息 ──pair_notes──▶ CapturedNote[]
-//!                                  │
-//!        ┌─────────────────────────┴──────────────────────────┐
-//!        ▼ ① 谱面（本模块）                                    ▼ ② 声音（CLI 调用既有导出器）
-//!   Op::AddNote + UndoPort 提交                        export_wav::export_wav(工程)
-//!   （来源 = OpOrigin::MidiInput，一次提交）            ＝ SynthEngine::arm_from_snapshot
-//!        │                                                  + render_track（排程驱动）
-//!        ▼                                                  │
-//!   工程里**真的**多出音符（判据读回）                        ▼
-//!                                                     24-bit WAV（判据听非静音 + 比字节）
-//! ```
-//!
-//! ⚠ ⭐ 声音那一半**必须**经工程：引擎今天唯一有消费者的音符入口是
-//! `SynthEngine::render_track(track, schedule, …)`（**排程驱动**，`--export-wav` 走的就是它）。
-//!
-//! ## ⭐ 声音那一半走**环**（引擎已接线，`eca718ab`）
-//!
-//! 采集来的事件推 [`yeban_engine::ring::EngineEvent::NoteOn`] / `NoteOff` 进**既有**的
-//! UI→引擎 SPSC（[`crate::engine_host::EngineHost::send_engine_events`]），再离线渲染
-//! （[`render_engine_offline`] → [`crate::engine_host::EngineHost::render_into`]，
-//! 与设备回调**同一个** `EngineRuntime::process_quantum`）⇒ 产物是**事件真的作用到合成器**
-//! 的声音（判据用 [`yeban_engine::rt::EngineStats::poly_notes_triggered`] 作见证）。
-//!
-//! ⚠ **历史（这条登记的价值就在这里）**：`eca718ab` 之前，`EngineEvent::NoteOn` / `NoteOff`
-//! 在引擎里**没有消费者**（出队闭包只认 `SetParam` / `Transport`；`SynthEngine` 连
-//! `note_on`/`note_off` 都没有）⇒ 当时把事件推进环**只会得到全静音**（实测 4/4 事件进环、
-//! 非零样本 0）。那时本模块的登记判据把这件事**钉在源码文本上**，并在引擎接线的那一刻
-//! **变红提醒**（实测：`eca718ab` 落地后该判据 panic 在 `src/midi_notes.rs:625`）。
-//! 现在它翻成"**已接线**"的形态（[`tests::the_engine_event_note_path_is_wired_to_the_synth`]），
-//! 继续钉住**当前事实**：引擎确有那两条分支 ＋ app 侧**走的是它**。
-//!
-//! ### ⚠ 离线渲染必须先**预热一个量子**（本机实测的引擎行为，已登记）
-//!
-//! `EngineRuntime::render_block` 的步骤顺序是「**① 出队并应用事件 → ② `snapshot.begin_block()`
-//! 武装快照/槽位**」⇒ 在**第一个**块里事件到达时槽位**还没武装** ⇒ `SynthEngine::note_on`
-//! 早退返回 `false` ⇒ ⭐ **tick 0 的环音符会被丢掉**（实测：`C4@tick0` 单独渲染 ⇒
-//! `poly_notes_triggered=0`、`nonzero=0`、它的 `NoteOff` 被记成 `orphan_note_offs=1`；
-//! 同一条音符放在 tick 960 就正常发声）。
-//!
-//! [`render_engine_offline`] 因此**先推一个空量子**（输出丢弃）把快照武装好再开始记账
-//! ⇒ 加了之后 `C4@tick0` 与 `E4@tick960` 两条都发声（`poly_notes_triggered=2`、
-//! `nonzero_samples=62032`）。
-//!
-//! ⚠ 这是**绕行**：缺陷本体在引擎的步骤顺序（真机现场不受影响 —— 用户弹第一个音之前引擎
-//! 早已跑过许多块），受影响的是"离线渲染从第 0 帧就推事件"这条用法。已在回报里作为
-//! **跨线发现**登记给引擎线，⛔ 本切片不改 `yeban-engine`。
-//!
-//! ## 两条路并存（开关区分，⛔ 不是二选一）
-//!
-//! | 路 | 开关 | 产物 / 性质 |
-//! | :--- | :--- | :--- |
-//! | **谱面** | `--midi-in-write-notes` | 音符经 `Op::AddNote` 进工程（可撤销、进提交史、可 `--save-as` / 导出） |
-//! | **声音** | `--midi-in-render <path>` | 同一批事件 ⇒ `EngineEvent` 环 ⇒ 离线渲染 24-bit WAV（**不需要**先写工程） |
-//!
-//! ⭐ 声音**不必**经工程：音符落不落进模型是**产品的另一件事**（可编辑性），而"弹一下有没有
-//! 声音"由环负责。两者可以同给（报告行分别说明各自的结果）。
-//!
-//! ## 时间口径
-//!
-//! 采集来的时间戳是**微秒**，按 `[MODEL-AST-001]` 的 960 PPQ 与**工程当前
-//! 速度**（[`TempoMap`]，含变速映射）换算成 tick（复用
-//! [`crate::midi_in::ticks_from_gap_us`] 的**同一个**换算；`midi_in.rs` 有一条判据
-//! 钉住它在恒定速度下与 `yeban_midi_io::ticks_from_origin_us` 逐值相等）。
-//!
-//! ⚠ 审计 #17：换算曾经写死 60 BPM，非 60 BPM 工程的录音落点整体缩放出错；
-//! 现在速度由调用方从工程取（`YebanProjectV1::tempo()`），⛔ 本模块不自备速度。
-//!
-//! ⛔ **精度不发明**：本模块只做"消息 ⇒ 音符"的映射，音符的时间就是 MIDI 自己的时间戳
-//! 换算来的 tick；quantize / 吸附仍归模型层（本模块不碰）。
 
 use std::collections::BTreeMap;
 
@@ -88,12 +15,6 @@ use crate::undo::UndoPort;
 pub const MODEL_PPQ: u64 = crate::import_midi::MODEL_PPQ;
 
 /// ⭐ 一条**未闭合**音符（收了 NoteOn、没收到 NoteOff）的收尾时长（tick）。
-///
-/// ⚠ 起算点是**采集末尾**（最后一条消息的 tick），⛔ 不是那条音符自己的起点 ——
-/// 它一直按着，尾巴买的是"采集结束时它还没松开"这件事。
-///
-/// 120 tick = 一个十六分音符（960 PPQ 下 4 分音符 = 960）⇒ 这是**可听的**最短收尾，
-/// 而不是"丢进队列等下次再说"。条数会如实记进 [`PairingReport::unclosed`]（⛔ 不静默）。
 pub const UNCLOSED_TAIL_TICKS: u64 = 120;
 
 /// ⭐ 一条采到的音符（时间是 960 PPQ 的 **tick**，⛔ 不是微秒）。
@@ -113,8 +34,6 @@ pub struct CapturedNote {
 
 impl CapturedNote {
     /// 时长（tick，至少 1）。
-    ///
-    /// ⚠ 不是 `const fn`：`u64::max` 目前还不是常量 trait 方法（`E0658`，实测踩到）。
     #[must_use]
     pub fn duration_ticks(&self) -> u64 {
         self.end_tick.saturating_sub(self.start_tick).max(1)
@@ -152,21 +71,6 @@ impl PairingReport {
 }
 
 /// ⭐ **原始消息 ⇒ 成对音符**（纯函数：零 I/O、零硬件、零时间依赖 ⇒ 无声卡也判）。
-///
-/// ## 消息判定（逐条写死，⛔ 不猜）
-///
-/// | 字节 | 判定 |
-/// | :--- | :--- |
-/// | `status & 0xF0 == 0x90` 且 `data2 > 0` | NoteOn（`pitch = data1 & 0x7F`，`velocity = data2`） |
-/// | `status & 0xF0 == 0x90` 且 `data2 == 0` | NoteOff（**running status 的常见写法**） |
-/// | `status & 0xF0 == 0x80` | NoteOff |
-/// | 其余（`0xA0`/`0xB0`/`0xC0`/`0xD0`/`0xE0`/系统消息） | 忽略 **但计数**（[`PairingReport::ignored`]） |
-///
-/// ## 时间
-///
-/// `tick = crate::midi_in::ticks_from_gap_us(timestamp_us - origin_us, tempo)` ——
-/// `tempo` 是**工程当前速度**（含变速映射，审计 #17）；恒定速度时与
-/// `yeban_midi_io::ticks_from_origin_us` **同一个算式**（`midi_in.rs` 有一条判据钉住两者相等）。
 #[must_use]
 pub fn pair_notes(
     messages: &[(u64, u8, u8, u8)],
@@ -187,7 +91,6 @@ pub fn pair_notes(
             0x90 if *data2 > 0 => {
                 if let Some((start_tick, velocity)) = open.insert((pitch, channel), (tick, *data2))
                 {
-                    // ⭐ 重触发：前一条在**新起点**收尾（时长至少 1 tick）。
                     report.restarted += 1;
                     report.notes.push(CapturedNote {
                         pitch,
@@ -212,7 +115,6 @@ pub fn pair_notes(
         }
     }
 
-    // ⭐ 未闭合的音符按 `last_tick + tail` 收尾（⛔ 不丢弃、⛔ 不留 0 时长）。
     let tail = last_tick.saturating_add(unclosed_tail_ticks);
     report.unclosed = open.len();
     for ((pitch, channel), (start_tick, velocity)) in open {
@@ -231,17 +133,6 @@ pub fn pair_notes(
 }
 
 /// ⭐ **增量**配对器（[`pair_notes`] 的流式对偶）。
-///
-/// ⭐ 为什么需要它：`pair_notes` 吃的是**全量消息表**，因此只有在采集窗口结束后
-/// 才能产出音符（这正是"批次"的时间形状）。真实录音要的是**到达即配对**：
-/// 一条 `NoteOff` 一到，那条音符就**当刻**可以落进谱面。
-///
-/// ⭐ **口径与 [`pair_notes`] 逐条一致**：本类型只是把同一个配对规则搬进"一条一条喂"
-/// 的形状，⛔ 不另立一套规则（判据
-/// `incremental_pairing_matches_the_batch_path_message_by_message` 逐条比对两者）。
-///
-/// ⚠ `open` 是 `BTreeMap<u8, (u64, u8)>`（与批次版同型）—— 按 pitch 唯一，
-/// 因此"同一 pitch 重触发"与批次版同判（前一条在新起点收尾）。
 #[derive(Debug, Clone)]
 pub struct IncrementalNoteRecorder {
     /// 已闭合（或重触发收尾）的音符，**按收尾顺序**追加。
@@ -257,22 +148,13 @@ pub struct IncrementalNoteRecorder {
     /// 重触发条数（同一 pitch 还没松开又按下）。
     restarted: u64,
     /// ⭐ **会话起点**（`midir` 时间戳的零点参照）—— ⚠ 与 [`pair_notes`] 的 `origin_us` 同义。
-    ///
-    /// ⚠ **必须有**：`midir` 的时间戳是**单调时钟**（零点是开机，不是会话开始）⇒
-    /// 直接拿它换算会得到巨大的 tick。批次版做的是 `timestamp_us - origin_us`。
     origin_us: u64,
     /// ⭐ **工程当前速度**（会话开始时由调用方从工程取的快照，审计 #17）。
-    ///
-    /// ⚠ 与 `origin_us` 同为**会话参数**：开录那一刻定死，会话中途工程改速
-    /// 不影响已开始的会话（否则同一条音符的前后半段会落在两把尺子上）。
     tempo: TempoMap,
 }
 
 impl IncrementalNoteRecorder {
     /// ⭐ 空记录器：`origin_us` 是会话起点（`midir` 时间戳的零点参照），
-    /// `tempo` 是工程当前速度的快照（审计 #17）。
-    ///
-    /// ⛔ 不启动任何线程、⛔ 不读时钟（起点由调用方给，与 CLI 的 `--midi-in` 同源）。
     #[must_use]
     pub fn new(origin_us: u64, tempo: TempoMap) -> Self {
         Self {
@@ -288,12 +170,6 @@ impl IncrementalNoteRecorder {
     }
 
     /// ⭐ **喂一条**原始 MIDI 消息 ⇒ 返回**当刻闭合**的音符（通常 0 或 1 条）。
-    ///
-    /// 口径与 [`pair_notes`] 的循环体**逐条相同**：
-    /// * `0x9n` 且 `data2 > 0` ⇒ 开一条；同一 pitch 已有开着的 ⇒ 前一条在**新起点**收尾
-    ///   （时长至少 1 tick）并计入 `restarted`；
-    /// * `0x8n` **或** `0x9n` 且 `data2 == 0` ⇒ 闭合；
-    /// * 其它 ⇒ 计入 `ignored`。
     pub fn consume(
         &mut self,
         timestamp_us: u64,
@@ -301,7 +177,6 @@ impl IncrementalNoteRecorder {
         data1: u8,
         data2: u8,
     ) -> Option<CapturedNote> {
-        // ⚠ 与批次版同一句：先减会话起点，再按会话速度换算（见 `origin_us` 的文档）。
         let tick = crate::midi_in::ticks_from_gap_us(
             timestamp_us.saturating_sub(self.origin_us),
             &self.tempo,
@@ -314,7 +189,6 @@ impl IncrementalNoteRecorder {
                 if let Some((start_tick, velocity)) =
                     self.open.insert((pitch, channel), (tick, data2))
                 {
-                    // ⭐ 重触发：前一条在**新起点**收尾（与批次版同一条注释与口径）。
                     self.restarted = self.restarted.saturating_add(1);
                     let note = CapturedNote {
                         pitch,
@@ -352,8 +226,6 @@ impl IncrementalNoteRecorder {
     }
 
     /// ⭐ **收尾**：把还开着的音符按 `last_tick + tail` 闭合（⛔ 不丢弃、⛔ 不留 0 时长）。
-    ///
-    /// 返回这一次收尾产出的音符条数（＝收尾前的开音符数）。
     pub fn finish(&mut self, unclosed_tail_ticks: u64) -> usize {
         let tail = self.last_tick.saturating_add(unclosed_tail_ticks);
         let open = core::mem::take(&mut self.open);
@@ -405,8 +277,6 @@ impl IncrementalNoteRecorder {
     }
 
     /// ⭐ 转成批次版的读数形状（`unclosed` ＝ 收尾时还开着的条数）。
-    ///
-    /// ⚠ 必须在 [`Self::finish`] **之后**调用才有意义（否则 `unclosed` 记的是"此刻还开着"）。
     #[must_use]
     pub fn report(&self, unclosed: usize) -> PairingReport {
         PairingReport {
@@ -460,26 +330,6 @@ fn origin_short_name(origin: OpOrigin) -> &'static str {
 }
 
 /// ⭐ 把采到的音符写进工程：`Op::AddNote` × N ⇒ **一次**带来源的提交。
-///
-/// 目标选择与 `--import-midi` **共用**同一条规则（[`crate::import_midi`] 的 `destination`）：
-/// `track = None` ⇒ 第一条**带 MIDI 片段**的非 master 音轨 ＋ 它的第一个 MIDI 摆放；
-/// 没有这样的音轨 ⇒ 响亮拒绝，⛔ 不退化成"第一条非 master 音轨"。
-/// `track = Some(_)` ⇒ 指定的那条音轨，但它同样必须有一个 MIDI 摆放。
-///
-/// ⛔ 本函数**不**自己造 `MidiNote` 的规则、⛔ 不绕过 `UndoPort` 直接改工程：
-/// 编辑必须经过撤销图（否则"弹出来的音符"就不能撤销，也不能进提交史）。
-///
-/// 目标读的工程**就是端口里那一份**：`port.with_project` 现借现算，⛔ 不克隆 ——
-/// 调用方再也不必先 `project.clone()` 一份快照进来（T-FIX-461）。借用只活在选目标这一段，
-/// 提交之前已经放下，⛔ 不会在提交的 `borrow_mut()` 上撞车。权威后端没有共享句柄时
-/// `with_project` 给一份快照（与调用方原来 `try_project()` 那一次克隆同一口径）；
-/// 端口此刻没有活跃工程 ⇒ 响亮拒绝（`Refused`），⛔ 不静默按空工程选目标。
-///
-/// # Errors
-///
-/// [`MidiNoteError::NoNotes`]（一条音符都没有）、[`MidiNoteError::Destination`]
-/// （没有带 MIDI 片段的非 master 音轨 / 指定音轨没有 MIDI 摆放）、
-/// [`MidiNoteError::Refused`]（撤销端口拒绝这次提交 / 端口没有活跃工程）。
 pub fn write_notes(
     port: &UndoPort,
     pairing: &PairingReport,
@@ -539,22 +389,6 @@ pub fn write_notes(
 }
 
 /// ⭐ 实时腿的缺省落点：**第一条带 MIDI 片段的非 master 音轨**，取它的第一个 MIDI 摆放
-/// （`BTreeMap` 键序 = 身份序 ⇒ 跨进程确定性）。
-///
-/// 与 `--import-midi` 的缺省目标**同一条规则**（复用 `import_midi::destination` 的判定）；
-/// 没有带 MIDI 片段的非 master 音轨时**响亮拒绝**，⛔ 不回退到只带音频摆放的音轨。
-///
-/// ⭐ **实时腿的落点**：与 [`write_notes`] 的 `track = None` **同一条**规则
-/// （[`crate::import_midi::destination`]）⇒ 听到的音与落谱的音在**同一条轨、同一个片段**上。
-///
-/// ⚠ 与 [`default_track`] 的差别：它只给试听渲染的音轨，不要求该轨有 MIDI 摆放；
-/// 而**提交一条音符**需要 `(track_id, clip_id)` 且 clip 必须是 MIDI 片段
-/// （`Op::AddNote` 的载荷要 `clip_id`）。两条规则用途不同，⛔ 不要互相替代。
-///
-/// # Errors
-///
-/// [`MidiNoteError::Destination`]（没有带 MIDI 片段的非 master 音轨，
-/// 或指定音轨没有 MIDI 摆放）。
 pub fn live_destination(
     project: &YebanProjectV1,
     track_hint: Option<EntityId>,
@@ -571,13 +405,6 @@ pub fn live_destination(
 }
 
 /// 试听渲染的缺省音轨：**第一条非 master 音轨**（`BTreeMap` 键序 = 身份序 ⇒ 跨进程确定性）。
-///
-/// ⚠ 这**不是** `--import-midi` 的落点规则：后者还要求该轨有 MIDI 摆放；
-/// 本函数只给 `--midi-in-render` 在未指定轨道时选一个渲染目标，因此不要求 MIDI 片段。
-///
-/// # Errors
-///
-/// [`MidiNoteError::Destination`]：工程里没有非 master 音轨。
 pub fn default_track(project: &YebanProjectV1) -> Result<EntityId, MidiNoteError> {
     project
         .tracks
@@ -588,17 +415,6 @@ pub fn default_track(project: &YebanProjectV1) -> Result<EntityId, MidiNoteError
 }
 
 /// 帧 ⇒ tick（**整数向下取整**；只用于离线渲染的**块边界**，⛔ 不是摆放时值）。
-///
-/// ⚠ ⭐ `#248`：tick → 帧的换算已**不在本模块**（唯一实现是
-/// [`yeban_model::time_math::ticks_to_frames`]，四舍五入 + IEEE-754 固定求值顺序）。
-/// 本函数保留整数算式，因为它的作用对象是 [`render_engine_offline`] 的**块尾**：
-/// `block_end_frame = (i+1) × quantum`，只用它回答"这一块结束时是否已经越过某条
-/// 事件的 tick"。这条判定不产出音频样本，也不落盘；保留整数 floor 让块边界与
-/// 既有调度读数**逐字不变**（⛔ 不借收口之名改事件送达时刻）。
-///
-/// 摆放时值（录音落点、音频导入的 `durationTicks`）走的是模型层的
-/// [`yeban_model::time_math::frames_to_ticks_ceil`]（**向上**取整），两者**语义不同**：
-/// 那里 `ceil` 保证素材尾部不被切掉，这里 `floor` 只保证块边界不越过事件。
 #[must_use]
 pub fn frames_to_ticks(frame: u64, sample_rate: u32, bpm_millis: u32) -> u64 {
     let bpm_millis = u64::from(if bpm_millis == 0 { 120_000 } else { bpm_millis });
@@ -610,10 +426,6 @@ pub fn frames_to_ticks(frame: u64, sample_rate: u32, bpm_millis: u32) -> u64 {
 }
 
 /// ⭐ 把速度折算成**千分之一 BPM 的整数**（与 `bridge` 的 `bpm_millis` 同口径）。
-///
-/// 它是 bridge／离线渲染共用的**整数速度单位**，⛔ 不是 tick↔帧的换算实现：
-/// 那条换算在模型层 [`yeban_model::time_math`]（`f64` ＋ IEEE-754 固定顺序，
-/// 跨平台逐位可复现，见该模块文档「为什么跨平台可复现」）。
 #[must_use]
 pub fn bpm_millis(bpm: f64) -> u32 {
     let millis = (bpm * 1000.0).round();
@@ -628,9 +440,6 @@ pub fn bpm_millis(bpm: f64) -> u32 {
 }
 
 /// ⭐ 音符 ⇒ **引擎事件调度表**（按 tick 升序；⛔ `EngineEvent` 本身不带时间戳）。
-///
-/// 同一 tick 上 **NoteOff 先于 NoteOn**（`kind` 0 < 1）：重触发时先关旧声部再开新的，
-/// ⛔ 不会让两个声部在同一 tick 上打架。
 #[must_use]
 pub fn engine_schedule(notes: &[CapturedNote], track: EntityId) -> Vec<(u64, EngineEvent)> {
     let mut schedule: Vec<(u64, u8, EngineEvent)> = Vec::with_capacity(notes.len() * 2);
@@ -661,8 +470,6 @@ pub fn engine_schedule(notes: &[CapturedNote], track: EntityId) -> Vec<(u64, Eng
 }
 
 /// ⭐ 离线渲染的读数（每个数字都来自**真的**跑过的那一次）。
-///
-/// ⚠ 不是 `Eq`：`peak: f32`（浮点没有全序，⛔ 不假装有）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct OfflineRenderReport {
     /// 渲染的帧数。
@@ -680,20 +487,12 @@ pub struct OfflineRenderReport {
     /// 峰值绝对值（`0.0` = 全静音）。
     pub peak: f32,
     /// ⭐ 本次渲染里**现场的**音符条数（＝这次弹的音符；⛔ 不含工程自己排程里的）。
-    ///
-    /// ⚠ 它是"谱面"与"声音"两条路**在报告里可区分**的一半：⭐ `midi-notes:` 行说的是
-    /// "**写进工程**了几条"（可撤销 / 进提交史），本字段说的是"**这次声音里有几条现场音符**"
-    /// —— 两者可以一有一无（只渲染不写谱面 / 只写谱面不渲染）⇒ ⛔ 报告必须说清。
     pub notes: usize,
     /// **合成器器件侧**累计触发的音符数（`EngineStats::poly_notes_triggered` 的**增量**）。
-    ///
-    /// ⚠ 它是"事件**真的**到了合成器"的见证：⛔ 不拿它单独举证发声（发声由
-    /// `nonzero_samples`/`peak` 举证），但**两者一起**才排除"有声音但不是这些事件造成的"。
     pub poly_notes_triggered: u64,
     /// 落盘字节数（`None` = 只渲染没落盘）。
     pub bytes: Option<u64>,
     /// 持久化警告（T-FIX-2008422）：落盘时 rename 成功、目录项刷盘失败的文案；
-    /// `None` = 完全落盘或没落盘。调用方（CLI）必须把它带进回执行，⛔ 不得静默丢弃。
     pub durability_warning: Option<String>,
 }
 
@@ -728,15 +527,6 @@ impl OfflineRenderReport {
 }
 
 /// ⭐ **离线渲染**调度表：把事件按量子边界推进引擎环，并把真实输出取回（交错 `f32`）。
-///
-/// ⚠ 定时精度 = **一个量子**（`DEFAULT_BLOCK_FRAMES` = 128 帧 ≈ 2.7 ms @48 kHz）：
-/// 第 `q` 个量子渲染**之前**，把 tick 落在该量子**末尾之前**的事件整批写进环
-/// ⇒ 事件在块边界生效。`EngineEvent` 本来就不带时间戳，这是引擎事件模型的既有边界。
-///
-/// # Errors
-///
-/// [`MidiNoteError::Empty`]（`frames == 0`）、[`MidiNoteError::NoNotes`]（调度表为空 ⇒
-/// 必然静音 ⇒ 如实拒绝，⛔ 不写一个空 WAV 冒充成功）。
 pub fn render_engine_offline(
     host: &mut EngineHost,
     schedule: &[(u64, EngineEvent)],
@@ -763,22 +553,11 @@ pub fn render_engine_offline(
     .unwrap_or(0);
     let mut samples = vec![0.0_f32; capacity];
 
-    // ⭐ **预热一个量子**（本机实测的必要步骤，⛔ 不是保险）：`EngineRuntime::render_block`
-    // 的步骤顺序是「**① 出队并应用事件 → ② `snapshot.begin_block()` 武装快照/槽位」⇒
-    // 在**第一个**块里，事件到达时槽位**还没武装** ⇒ `SynthEngine::note_on` 早退返回 false
-    // ⇒ ⭐ **tick 0 的环音符会被丢掉**（实测：C4@tick0 不发声、它的 NoteOff 被记成
-    // `orphan_note_offs`；E4@tick960 正常发声）。因为本函数是**离线**渲染 ⇒
-    // 先推一个**空量子**（输出丢弃）把快照武装好，再开始记账 ⇒ tick 0 的音符也能发声。
-    //
-    // ⚠ 这是**绕行**，缺陷本体在引擎的步骤顺序（已作为发现登记在回报里）：
-    // 真机（设备回调）里引擎在用户弹第一个音之前早就跑过许多块，因此现场不受影响；
-    // 受影响的是"离线渲染从第 0 帧开始就推事件"这条用法。
     if !schedule.is_empty() {
         let mut warmup = vec![0.0_f32; block * usize::from(channels)];
         host.render_into(&mut warmup, channels, 1);
     }
 
-    // ⭐ 见证的**基线**：读数取"推事件之前"的器件计数 ⇒ 报告的增量只归因于**本次推的事件**。
     let before = host
         .engine_stats()
         .map_or(0, |stats| stats.poly_notes_triggered);
@@ -843,13 +622,6 @@ pub fn render_engine_offline(
 }
 
 /// ⭐ **离线渲染并落盘**：渲染 ⇒ 量化（与 `--export-wav` **同一条**）⇒ 一次写成 WAV。
-///
-/// 量化与落盘走 [`crate::export_wav::write_interleaved_wav`]（`--export-wav` 的唯一实现），
-/// 因此"同一个渲染结果"在两个导出器里是**同一串字节**。
-///
-/// # Errors
-///
-/// 见 [`render_engine_offline`]；外加 [`MidiNoteError::Wav`]（量化/落盘被拒，⛔ 不留半成品）。
 #[allow(clippy::too_many_arguments)]
 pub fn render_to_wav(
     host: &mut EngineHost,
@@ -869,8 +641,6 @@ pub fn render_to_wav(
         channels.max(1),
         sample_rate,
         seed,
-        // ⚠ `--midi-in-render` 的位深**不在本切片的选择面里**（它没有 `--wav-*` 参数）：
-        // 这里钉住 24-bit 整数 ⇒ 它的产物仍与 `--export-wav` 的缺省（24-bit）逐字节可比。
         BitDepth::Int24,
     )
     .map_err(MidiNoteError::Wav)?;
@@ -880,14 +650,6 @@ pub fn render_to_wav(
 }
 
 /// ⭐ **音符 ⇒ 环 ⇒ WAV**（"声音"那一半的一次做完的入口；CLI 的 `--midi-in-render` 走它）。
-///
-/// ⭐ 为什么要有 notes 级的入口（而不是让调用方自己拼 `engine_schedule` + `render_to_wav`）：
-/// 报告必须能说清"**这次声音里有几条现场音符**"（[`OfflineRenderReport::notes`]）——
-/// 那是"谱面"与"声音"两条路在输出里**可区分**的一半（两者可以一有一无）。
-///
-/// # Errors
-///
-/// 见 [`render_engine_offline`] 与 [`render_to_wav`]。
 #[allow(clippy::too_many_arguments)]
 pub fn render_notes_to_wav(
     host: &mut EngineHost,
@@ -916,17 +678,6 @@ pub fn render_notes_to_wav(
 }
 
 /// ⭐ `--midi-in-track` 的选择器 ⇒ 音轨身份。
-///
-/// ## 规则（与 `--midi-in` 的**端口**选择同一套 ⇒ 用户只学一次）
-///
-/// 1. 取值**全是十进制数字** ⇒ 按**序号**（非 master 音轨的身份序，`0` 起）；
-/// 2. 否则按音轨**名字子串**（⭐ **大小写敏感**，与端口规则一致）；
-/// 3. 命中 **0** 个 ⇒ [`MidiNoteError::NoSuchTrack`]（**列出可用音轨**）；
-/// 4. 命中 **>1** 个 ⇒ [`MidiNoteError::AmbiguousTrack`]（**列出候选**、⛔ 不取第一条）。
-///
-/// # Errors
-///
-/// 见上 3 / 4。
 pub fn resolve_track(project: &YebanProjectV1, selector: &str) -> Result<EntityId, MidiNoteError> {
     let ids: Vec<EntityId> = project
         .tracks
@@ -1024,7 +775,6 @@ impl MidiNoteError {
     #[must_use]
     pub const fn exit_code(&self) -> u8 {
         match self {
-            // ⭐ 落盘类 ⇒ 与 `--export-wav` 同一档；其余 ⇒ 与 `--midi-in` / `--import-midi` 同一桶。
             Self::Wav(_) => crate::cli::EXIT_EXPORT,
             _ => crate::cli::EXIT_OPEN,
         }

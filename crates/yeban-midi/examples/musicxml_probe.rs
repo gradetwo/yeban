@@ -1,33 +1,4 @@
 //! MusicXML 只读导入的**本机探针**（不是判据：判据在 `tests/musicxml_contract.rs`）。
-//!
-//! 用法：
-//!
-//! ```text
-//! cargo run -p yeban-midi --example musicxml_probe -- /tmp/musicxml
-//! cargo run -p yeban-midi --example musicxml_probe -- a.musicxml b.mxl
-//! ```
-//!
-//! 每个路径可以是文件或目录；目录会被**排序**后逐个处理（顺序确定）。
-//!
-//! `.mxl`（ZIP 容器）走 `yeban_midi::mxl::parse_mxl`，纯文本走
-//! `yeban_midi::musicxml::parse_musicxml`；判据是首 4 字节是不是 `PK\x03\x04`。
-//! 因此输出里的 `container=` 字段是**实测**读数（`text` / `mxl`）。
-//!
-//! 打印的读数（单位写明）：
-//!
-//! - `bytes`：文件字节数（`stat` 的 `st_size`，不是磁盘占用）；
-//! - `divisions`：文件声明的每四分音符单位数（缺省 1）；
-//! - `parts`：`id/名称/音符数`；
-//! - `notes`：音符**条目数**（不是行数）；tie 合并后的音符；
-//! - `ticks`：全部音符的最小起始 tick 与最大结束 tick（单位：**tick**，960 PPQ）；
-//! - `digest`：FNV-1a 64 位摘要，输入是**按输出顺序**的 `(key, start_tick, duration_ticks)`
-//!   —— 用来和另一份独立实现（本票的 Python 参考模型）对比；
-//! - `ignored` / `unsupported`：登记的**元素名条目数**；
-//! - `skipped`：导入回执的短句（元素名 × 次数 + 影响小节），见
-//!   `parse_musicxml_with_report` / `parse_mxl_with_report`。
-//!
-//! 另外对每个文件的字节做**截断 / 翻转 / 插入**探针，最后一行报告
-//! `fuzz runs=<n> panics=0`。⚠️ 这是探针，不是穷尽证明：它只说明"这些变形没 panic"。
 
 use std::path::{Path, PathBuf};
 
@@ -82,8 +53,6 @@ fn main() {
                 continue;
             }
         };
-        // `.mxl` 是 ZIP 容器（`PK\x03\x04`）⇒ 走容器层；其余按纯文本走文本层。
-        // 两条路都只读，且都不 panic（见各自的模块文档）。
         let is_zip = bytes.starts_with(b"PK\x03\x04");
         let parsed: Result<(MusicXmlScore, MusicXmlImportReport), String> = if is_zip {
             parse_mxl_with_report(&bytes).map_err(|error| error.to_string())
@@ -134,8 +103,6 @@ fn label(path: &Path) -> String {
 }
 
 /// 对一份字节做确定性的变形（截断 / 翻转 / 插入），每次变形跑一遍 parser。
-///
-/// 返回跑的次数。任何 panic 都会终止进程 —— 因此"正常跑完"就是"零 panic"的证据。
 fn fuzz(path: &Path, bytes: &[u8]) -> usize {
     let mut runs = 0usize;
     let label = label(path);

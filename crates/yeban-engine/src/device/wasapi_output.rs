@@ -1,59 +1,4 @@
 //! **自研 WASAPI 输出后端**（T-FIX-409；T-FIX-225/251 链的裁决 A）。
-//!
-//! ## 为什么必须自己写这一条腿
-//!
-//! cpal 0.18.2 的 WASAPI 后端把 `IMMDeviceEnumerator` 放进**进程级** `OnceLock`
-//! （`cpal-0.18.2/src/host/wasapi/device.rs:1145`，`get_enumerator()` 只有
-//! `get_or_init`，**没有**失效/重建入口）。于是只要有一条活着的 `IAudioClient`
-//! 跨过了 `audiosrv` 重启，这个进程里的 `IMMDevice` / `IAudioClient` 就再也
-//! `Activate` 不出来 —— 实测恒报 `RPC_E_CHANGED_MODE`（`0x80010106`），只有
-//! **新进程**能恢复（251 的四组对照实验：旧流活着跨重启 ✗、先丢旧流 ✗、
-//! 全新 MTA 线程 ✗、新进程 ✓）。
-//!
-//! 本模块把输出腿整个换成自己的实现，**枚举器不缓存**：每次枚举、每次打开、
-//! 每次重建都 `CoCreateInstance` 一个**新的** `IMMDeviceEnumerator`，用完即弃。
-//! 于是"重建"就是把旧的丢掉、新建一个再来一遍。
-//!
-//! ## 实测边界（本机 Windows 真机，2026-11-25；⛔ 别把没测到的说成测到了）
-//!
-//! **测到的**：
-//!
-//! - cpal 腿在**同一天、同一台机器**上仍然是坏的：开一条流并让它活到 `audiosrv`
-//!   重启之后，同进程里后续 6 次 `build_output_stream` **全部**报
-//!   `RPC_E_CHANGED_MODE`（`0x80010106`），另起一条线程连
-//!   `default_output_device()` 都拿不到。⇒ 本票的前提（#4109）成立。
-//! - 本模块的腿在同样场景下**自己回来了**：从 `Stop-Service` 起算约 1.8 s 稳定
-//!   出帧（含端点重新发布与 1 s 稳定窗口），设备列表重启前后逐台一致，
-//!   端点在公开句柄上回到 `Ok`。
-//!
-//! **没测到的（⛔ 不写进结论）**：把 [`create_enumerator`] 改成缓存
-//! （`thread_local`，cpal 进程级 `OnceLock` 的同构做法）之后，判据 B **仍然绿**
-//! —— 也就是说本机实测**不能**证明"必须每次新建枚举器"。因此这里只声称
-//! 「这条腿能恢复」，⛔ 不声称「缓存枚举器是唯一病因」。真要钉死病因，得把
-//! `IMMDevice` / `IAudioClient` / 枚举器三层拆开逐个复用去测，超出本票范围。
-//! 之所以仍然每次新建：它是安全的（枚举器很便宜），也是本票裁决 A 的形态。
-//!
-//! ## 与 cpal 腿的分工
-//!
-//! | 腿 | 谁做 | 为什么 |
-//! | --- | --- | --- |
-//! | 输出（Windows） | **本模块** | 需要可重建的枚举器 |
-//! | 输入 | cpal（[`super::open_input`]） | 不涉及本票的失效形态；保持一致 |
-//! | 输出（非 Windows） | cpal | 本票只针对 WASAPI |
-//!
-//! ## 线程与公寓
-//!
-//! 每条输出流有自己的渲染线程（`yeban-wasapi-render-*`）：它先
-//! [`super::apartment::Apartment::bind`] 把公寓定成 MTA，再建流、填缓冲。
-//! 枚举/查询类调用仍在 [`super::backend`] 的那条 MTA 线程上 —— 两条线程同属
-//! 一个进程的 MTA，接口指针可以直接跨线程用（这与 251 的"单线程"约束不冲突：
-//! 251 约束的成因是 cpal 的进程级枚举器，本模块根本没有那份缓存）。
-//!
-//! ## 实时约束
-//!
-//! 填缓冲的路径（[`pump`]）零分配、零锁、零阻塞 I/O、零日志：暂存缓冲、
-//! 事件句柄、设备格式都在建流/重建时准备好；重建发生在检测到失效之后
-//! （控制路径），不在稳态回调里。
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -79,10 +24,6 @@ use super::{
 };
 
 /// `MMDeviceEnumerator` 的类 ID 由 windows crate 给（`MMDeviceEnumerator`）；这里只需
-/// 属性键：`PKEY_Device_FriendlyName`（`{a45c254e-df1c-4efd-8020-67d146a850e0}, 14`）。
-///
-/// ⚠ 不引 `Win32_Devices_FunctionDiscovery` / `Win32_Devices_Properties` 两个 feature
-/// 只为拿这个常量：它是一个**稳定**的 Windows 属性键，写在本地即可（值与 SDK 一致）。
 const PKEY_DEVICE_FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
     fmtid: windows::core::GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
     pid: 14,
@@ -107,7 +48,6 @@ const ERROR_NOT_FOUND: u32 = 0x8007_0490;
 const AUDCLNT_E_UNSUPPORTED_FORMAT: u32 = 0x8889_0008;
 
 /// 首次建流失败后的等待上限：超过它就认为这次打开失败（与 cpal 腿的
-/// [`super::STREAM_OPEN_TIMEOUT`] 同量级，避免界面在设备被独占时无限等）。
 const OPEN_BUDGET: Duration = Duration::from_secs(5);
 /// 重建时的退避起点。
 const RETRY_FIRST: Duration = Duration::from_millis(120);
@@ -123,9 +63,6 @@ const BUFFER_DURATION: i64 = 200_000;
 const IDLE_TICK: Duration = Duration::from_millis(2);
 
 /// 一条 WASAPI 报错（HRESULT + 可读消息）。
-///
-/// ⚠ 不用 `cpal::Error` 直接贯穿：它拿不到 HRESULT 数值，而"这个 HRESULT 要不要
-/// 重建枚举器"正是本模块的判决输入。
 #[derive(Clone, Debug)]
 struct WasapiError {
     code: u32,
@@ -165,10 +102,6 @@ impl std::fmt::Display for WasapiError {
 }
 
 /// HRESULT ⇒ `cpal::ErrorKind`（读数与端点看护共用一份分类）。
-///
-/// 映射口径：**会让这条流失去意义**的三类（设备变了 / 设备没了 / 流被作废）必须
-/// 落在 `2|3|9` 上，否则 [`BackendErrorLog::endpoint_losses`] 读不到失效、界面侧
-/// 的 1 Hz 看护就不会换流。
 fn error_kind(code: u32) -> cpal::ErrorKind {
     match code {
         RPC_E_CHANGED_MODE => cpal::ErrorKind::DeviceChanged,
@@ -221,14 +154,9 @@ enum DeviceFormat {
 
 impl DeviceFormat {
     /// 从 `WAVEFORMATEX`（可能是 `WAVEFORMATEXTENSIBLE`）读出格式。
-    ///
-    /// 不认识的组合 ⇒ `None`（调用方报 [`DeviceError::UnsupportedSampleFormat`]：
-    /// 响亮拒绝，⛔ 不静默按 f32 写 —— 那会把 16 位设备喂成噪音）。
     fn from_wave(format: &WAVEFORMATEX) -> Option<Self> {
-        // WAVE_FORMAT_EXTENSIBLE：真正的格式在 SubFormat 里。
         const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
         const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
-        // KSDATAFORMAT_SUBTYPE_*（稳定 GUID，写在本地免得引两个只为常量的 feature）。
         const SUBTYPE_PCM: u128 = 0x0000_0001_0000_0010_8000_00aa_0038_9b71;
         const SUBTYPE_IEEE_FLOAT: u128 = 0x0000_0003_0000_0010_8000_00aa_0038_9b71;
 
@@ -311,10 +239,6 @@ pub(super) struct Target {
 }
 
 /// 一条共享模式流的**可协商范围**：只有设备当前的混音格式这一条。
-///
-/// 为什么只有一条：共享模式下 `Initialize` 只接受混音格式（换格式要独占模式），
-/// 所以"设备支持什么"的诚实答案就是这一个点。缓冲区间报 `Unknown` ——
-/// 块长由 WASAPI 的周期决定，我们**不**声称能按请求的帧数切。
 fn supported_range(mix: &MixFormat) -> SupportedStreamConfigRange {
     SupportedStreamConfigRange::new(
         mix.channels,
@@ -326,7 +250,6 @@ fn supported_range(mix: &MixFormat) -> SupportedStreamConfigRange {
 }
 
 /// 把一个设备读成 `(显示名, id, 混音格式结果)`。混音格式读不到 ⇒ `Err`；
-/// 枚举侧据此保留设备行并写 `degraded`，⛔ 不再把设备从清单里丢掉。
 fn describe_device(device: &IMMDevice) -> (String, Option<String>, Result<MixFormat, WasapiError>) {
     let id = device_id(device).map(|id| format!("wasapi:{id}"));
     let name = friendly_name(device).unwrap_or_else(|| id.clone().unwrap_or_default());
@@ -352,8 +275,6 @@ fn mix_format_of(client: &IAudioClient) -> Result<MixFormat, WasapiError> {
     }
     // SAFETY: 非空且指向一块有效的 `WAVEFORMATEX`（Win32 契约）。
     let wave = unsafe { &*raw };
-    // 先把要用的数字拷出来：`CoTaskMemFree` 之后**不能**再碰 `wave`，而错误文案
-    // 恰恰要用这几个数（`GetMixFormat` 的缓冲归调用方，这是最容易写错的一处）。
     let channels = wave.nChannels;
     let sample_rate = wave.nSamplesPerSec;
     let block_align = wave.nBlockAlign;
@@ -438,7 +359,6 @@ fn endpoints(enumerator: &IMMDeviceEnumerator) -> Result<Vec<IMMDevice>, WasapiE
         // SAFETY: `index < GetCount()`，这是集合契约要求的合法下标。
         match unsafe { collection.Item(index) } {
             Ok(device) => out.push(device),
-            // 单台设备读不出来不该让整次枚举失败（与 cpal 腿"单设备失败跳过"同口径）。
             Err(_) => continue,
         }
     }
@@ -461,8 +381,6 @@ pub(super) fn enumerate_outputs() -> Result<Vec<DeviceInfo>, DeviceError> {
     for device in &devices {
         let (name, id, mix) = describe_device(device);
         let is_default = id.is_some() && id == default_id;
-        // ⭐ T-FIX-2002226：默认配置（这里的共享模式混音格式）读失败仍保留设备行；
-        // name/id 可进面板，`degraded` 让状态行/调试输出点名原因，⛔ 不静默 continue。
         let (channels, sample_rate, supported, degraded) = match mix {
             Ok(mix) => (
                 mix.channels,
@@ -485,7 +403,6 @@ pub(super) fn enumerate_outputs() -> Result<Vec<DeviceInfo>, DeviceError> {
             id: id.unwrap_or_default(),
             channels,
             sample_rate,
-            // 引擎侧恒按 f32 渲染；设备侧的落点见 `DeviceFormat`（T-FIX-409）。
             sample_format: SampleFormat::F32,
             supported,
             degraded,
@@ -515,7 +432,6 @@ pub(super) fn probe(want_name: Option<&str>) -> Result<Target, DeviceError> {
                 .iter()
                 .map(|device| describe_device(device).0)
                 .collect();
-            // 选择政策与 cpal 腿**同一份**（`pick_named_device_index`：精确相等、取首个）。
             let index = pick_named_device_index(&names, want).ok_or_else(|| {
                 DeviceError::NamedOutputDeviceUnavailable {
                     name: want.to_owned(),
@@ -542,7 +458,6 @@ pub(super) fn probe(want_name: Option<&str>) -> Result<Target, DeviceError> {
 }
 
 /// [`super::trace_output_negotiation`] 的 Windows 本体：与打开路径同一个 `probe`，
-/// 所以 trace 里写的设备与真正会被打开的设备**必然**一致。
 pub(super) fn trace_output(want: &EngineConfig) -> Vec<String> {
     let mut lines = vec!["trace-output: backend wasapi (self-built, T-FIX-409)".to_owned()];
     let target = match probe(None) {
@@ -565,7 +480,6 @@ pub(super) fn trace_output(want: &EngineConfig) -> Vec<String> {
 }
 
 /// 端点健康判决的 Windows 本体：与 cpal 腿同一个纯判决函数（[`super::classify_endpoint`]），
-/// 只有"此刻的读数"来源换成了自己的枚举器。
 pub(super) fn poll_endpoint(opened_id: Option<&str>, opened_default: bool) -> EndpointHealth {
     let Ok(enumerator) = create_enumerator() else {
         return EndpointHealth::Unknown;
@@ -582,7 +496,6 @@ pub(super) fn poll_endpoint(opened_id: Option<&str>, opened_default: bool) -> En
                     .filter_map(|device| device_id(device).map(|id| format!("wasapi:{id}")))
                     .any(|id| id == want)
             })
-            // 枚举被拒 ⇒ 读不出来，按"仍在"处理（与 cpal 腿 `.unwrap_or(true)` 同口径）。
             .unwrap_or(true),
         None => true,
     };
@@ -595,8 +508,6 @@ fn backend(error: WasapiError) -> DeviceError {
 }
 
 /// 一条**活着的**流：`IAudioClient` + 渲染客户端 + 设备格式与暂存。
-///
-/// ⚠ 只在渲染线程上创建/使用/析构（COM 对象不跨线程搬运）。
 struct Active {
     client: IAudioClient,
     render: IAudioRenderClient,
@@ -629,7 +540,6 @@ impl Active {
                 .map_err(|error| WasapiError::from_windows("GetDefaultAudioEndpoint", &error))?,
         };
         let client = act(&device)?;
-        // 重建时混音格式可能变（用户把设备切到别的率）：如实报告差异，别硬按旧格式建。
         let mix = mix_format_of(&client)?;
         if mix != target.mix {
             return Err(WasapiError::new(
@@ -680,8 +590,6 @@ impl Active {
     }
 
     /// 填一次缓冲。返回本次写出的**帧**数（0 = 此刻没有空位）。
-    ///
-    /// 实时路径：零分配、零锁、零 I/O、零日志。
     fn pump(
         &mut self,
         fill: &mut dyn FnMut(&mut [f32], u16, u64),
@@ -732,9 +640,6 @@ impl Active {
 }
 
 /// 按 [`MixFormat`] 造一个 `WAVEFORMATEXTENSIBLE`（`Initialize` 的入参形态）。
-///
-/// 共享模式下用 `WAVEFORMATEXTENSIBLE` 最稳：设备报回来的混音格式本来就是它，
-/// 直接按同样的形态递回去，`Initialize` 不需要做"最接近格式"的替换。
 fn extensible_for(mix: &MixFormat) -> WAVEFORMATEXTENSIBLE {
     const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
     const SUBTYPE_PCM: u128 = 0x0000_0001_0000_0010_8000_00aa_0038_9b71;
@@ -744,9 +649,7 @@ fn extensible_for(mix: &MixFormat) -> WAVEFORMATEXTENSIBLE {
     let bits = bytes * 8;
     let valid_bits = match mix.format {
         DeviceFormat::Float32 | DeviceFormat::Pcm32 => bits,
-        // 32 位容器里的 24 位：容器 32、有效位 24。
         DeviceFormat::Pcm24In32 => 24,
-        // 紧排的 24 位：容器就是 24。
         DeviceFormat::Pcm24Packed => 24,
         DeviceFormat::Pcm16 => 16,
     };
@@ -775,8 +678,6 @@ fn extensible_for(mix: &MixFormat) -> WAVEFORMATEXTENSIBLE {
 }
 
 /// 把 f32 交错样本写成设备格式（含钳位）。
-///
-/// 这是"引擎恒 f32、设备可能是 16/24/32 位"的唯一换算点：⛔ 别在别处再写一份。
 fn write_frames(samples: &[f32], dst: *mut u8, format: DeviceFormat) {
     #[inline]
     fn clamp(value: f32) -> f32 {
@@ -832,10 +733,6 @@ fn write_frames(samples: &[f32], dst: *mut u8, format: DeviceFormat) {
 }
 
 /// 回调间隔的观测器（等价的"上一次填充时刻"）。
-///
-/// 为什么不用 [`super::CallbackGapObserver`]：那个观测器吃 `cpal::StreamInstant`，
-/// 而自研后端没有 cpal 的时间戳对象可造。跳跃的**口径**仍走同一个纯函数
-/// （[`super::callback_gap_frames_for`]），这里只补"从墙上时钟取间隔"这一跳。
 struct GapClock {
     last: Option<Instant>,
     sample_rate: u32,
@@ -875,8 +772,6 @@ enum Command {
 }
 
 /// 一条输出流在调用方手里的形态：命令通道 + 渲染线程句柄。
-///
-/// `Send`：句柄只有通道与 `JoinHandle`，COM 对象全在渲染线程上。
 pub(super) struct StreamHandle {
     commands: Sender<Command>,
     worker: Option<std::thread::JoinHandle<()>>,
@@ -912,7 +807,6 @@ impl StreamHandle {
 impl Drop for StreamHandle {
     fn drop(&mut self) {
         let _ = self.commands.send(Command::Shutdown);
-        // 渲染线程的阻塞点最长是一次 `WAIT_SLICE`（或重建退避），join 有界。
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
@@ -923,9 +817,6 @@ impl Drop for StreamHandle {
 pub(super) type Fill = Box<dyn FnMut(&mut [f32], u16, u64) + Send>;
 
 /// 打开一条共享模式输出流（Windows 输出腿的唯一入口）。
-///
-/// 首次建流在**渲染线程**上完成：失败时把错误原样回执给调用方（⛔ 不返回一个
-/// "看起来打开了、其实没声"的句柄）。
 pub(super) fn open(
     target: Target,
     fill: Fill,
@@ -989,7 +880,6 @@ fn run(
         stopping: false,
         errors,
     };
-    // 首次建流：等待上限 5 s（与 cpal 腿的 `STREAM_OPEN_TIMEOUT` 同量级）。
     match thread.open_with_retry(Some(Instant::now() + OPEN_BUDGET), &commands) {
         Ok(()) => {
             let _ = ready.send(Ok(()));
@@ -1013,10 +903,6 @@ struct StreamThread {
     active: Option<Active>,
     started: bool,
     /// 收到 `Shutdown`（或命令通道断了）⇒ 主循环必须退出。
-    ///
-    /// ⚠ 这个字段存在的唯一原因：`Shutdown` 可能落在**重建的退避循环里**被消费掉
-    /// （那时主循环还没轮到 `drain_commands`）。没有它，`StreamHandle::drop` 的
-    /// `join` 会一直等到端点回来为止 —— 实测就是这么挂住 60 s 以上的。
     stopping: bool,
     errors: Arc<BackendErrorLog>,
 }
@@ -1035,7 +921,6 @@ impl StreamThread {
                 Control::Stop => break,
             }
             if !self.started || self.active.is_none() {
-                // 未启流 / 正在等端点回来：把 CPU 让出去，命令的响应上限 = IDLE_TICK。
                 match commands.recv_timeout(IDLE_TICK) {
                     Ok(command) => {
                         if let Control::Stop = self.handle_command(command) {
@@ -1051,7 +936,6 @@ impl StreamThread {
             let wait = unsafe { WaitForSingleObject(self.event, WAIT_SLICE.as_millis() as u32) };
             if wait == WAIT_TIMEOUT {
                 if last_fill.elapsed() >= STALL_LIMIT {
-                    // 事件不再来了：设备被拔 / 服务停了 / 流被作废。
                     self.on_lost(commands, "音频事件长时间不来（设备失效）");
                     if self.stopping {
                         break;
@@ -1119,7 +1003,6 @@ impl StreamThread {
                 self.errors.begin_run();
                 let result = match self.active.as_ref() {
                     Some(active) => active.start().map_err(backend),
-                    // 正在重建：意图已记下，重建成功那一刻会自动 `Start`。
                     None => Ok(()),
                 };
                 let _ = ack.send(result);
@@ -1148,14 +1031,11 @@ impl StreamThread {
             active.stop().ok();
         }
         self.active = None;
-        // 失效这一条按"流被作废"记账：界面侧 1 Hz 看护据此知道这条流出过事。
         self.errors
             .record(&WasapiError::new(AUDCLNT_E_DEVICE_INVALIDATED, reason.to_owned()).to_cpal());
         if !self.started {
-            // 没在播就没什么可重建的：下次 `play` 时再看端点。
             return;
         }
-        // 重建：无预算上限（等到端点回来为止），但可被 `Shutdown` 打断。
         if let Err(error) = self.open_with_retry(None, commands) {
             self.started = false;
             if !self.stopping {
@@ -1178,8 +1058,6 @@ impl StreamThread {
                         active.start()?;
                     }
                     self.active = Some(active);
-                    // 这条流已经被证明能在这台端点上出声 ⇒ 之前记的"失效"读数过期，
-                    // 清掉它，否则界面侧 1 Hz 看护会把这条活流当成死的、每秒重建一次。
                     self.errors.clear_endpoint_loss();
                     return Ok(());
                 }
@@ -1191,7 +1069,6 @@ impl StreamThread {
                     if budget.is_some_and(|deadline| Instant::now() >= deadline) {
                         return Err(error);
                     }
-                    // 退避期间也要能收到 `Shutdown`/`Pause`，并把它们执行掉。
                     let until = Instant::now() + pause;
                     while Instant::now() < until {
                         match commands.try_recv() {
@@ -1236,16 +1113,6 @@ enum Control {
 }
 
 /// **测试用**：停再启 `audiosrv`，返回这次重启本身花了多久。
-///
-/// 为什么由判据自己动手：这一票的判据是"**服务重启**之后流能不能自己回来"，
-/// 重启时刻必须与被观察的流在同一个进程/同一条时间线上，否则"多久恢复"这个数
-/// 就没有分母。251 的实验夹具靠人手 `touch` 标记文件，那种方式在
-/// `cargo test -- --ignored` 里没法自动重跑；这里改成判据自己执行
-/// （真机判据本来就是 `#[ignore]`，需要管理员权限这一点写在文档注释里）。
-///
-/// `Stop-Service -Force` 会顺带停掉依赖它的东西；`audiosrv` 的依赖方向是
-/// `Audiosrv → AudioEndpointBuilder`，停它**不**会带走别的服务。等它真到
-/// `Stopped` 再启（`Start-Service` 在"还在停"时会直接失败，这是最常见的坑）。
 #[cfg(test)]
 pub(super) fn restart_audio_service_for_tests() -> Result<Duration, String> {
     const SCRIPT: &str = "Stop-Service audiosrv -Force -ErrorAction Stop; \

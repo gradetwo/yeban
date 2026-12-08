@@ -1,46 +1,9 @@
 //! # yeban-model — 夜半权威工程数据模型
-//!
-//! 本 crate 是夜半 (Yeban) 的**唯一权威状态源**：960 PPQ 整数时钟、`EntityId` 身份体系、
-//! 全部 `BTreeMap` 确定性集合的持久化 AST、领域操作日志 (Ops Log) 与 Commit DAG。
-//!
-//! ## 规范来源 (Normative sources of truth)
-//!
-//! - `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §2 (核心数据模型 `MODEL-*`)、§6 (Ops Log / Commit DAG)
-//! - `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §5 (`.yeban` 容器, 原子保存, `.yeban.lock`)
-//! - `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` ROAD-M1-001 … ROAD-M1-006
-//! - `AGENTS.md` §2 红线 3/4/8、§3 DoD
-//!
-//! ## 硬性约束 (Hard constraints, 违反即一票否决)
-//!
-//! 1. **零 GUI 依赖** [ARCH-TOP-003]: 本 crate 及其下游 `yeban-dsp` / `yeban-theory` /
-//!    `yeban-render` / `yeban-engine` / `yeban-sfz` / `yeban-decode` 永不引入
-//!    slint / winit / OpenGL / Qt 依赖。由 `scripts/guards/policy_check.py` 机械校验。
-//! 2. **确定性状态** [MODEL-AST-003]: 持久化 AST 实体集合严禁 `HashMap` / `HashSet`，
-//!    一律 `BTreeMap`，以保障跨进程、跨重启的迭代顺序一致。
-//! 3. **内存安全** [AGENTS.md §2 红线 8]: 本 crate `#![forbid(unsafe_code)]`。
-//! 4. **三层状态物理隔离** [MODEL-ISO-001]: 持久化文档
-//!    ([`project::YebanProjectV1`])、会话运行态 ([`session::SessionRuntimeState`])、
-//!    本机配置 ([`local_config::LocalMachineConfig`]) 三者**必须**放在三个模块里、
-//!    永不互相嵌套。会话态刻意**不实现** `Serialize`（"严禁持久化存入 Commit"是
-//!    类型层事实，不是注释）；本机配置落在工程之外（`~/.yeban/config.json`，`0600`），
-//!    凭据只以 [`local_config::SecretRef`] 指针形式出现。常驻判据见
-//!    `crates/yeban-model/tests/model_isolation.rs`。
-//!
-//! ## 版本
-//!
-//! 文案档 schema 版本从 `1` 开始：原 Groove v3 编号体系已在
-//! `docs/adr/ADR-0001-workspace-topology-and-version-pinning.md` 中重基设为
-//! `v0.0.1` 起步 / `v1.0.0` 首发，且历史上从未发布过任何 `schema_version = 2|3` 文档。
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 /// 「一小时母带」上限（秒）：GUI 导出时长格播种、MCP 渲染帧数闸门与录制
-/// 秒数闸门共用的唯一定义（T-FIX-512）。
-///
-/// 帧数上限由本常量按 48 kHz 派生（`48_000 × MAX_MASTER_SECONDS`），既有
-/// 数值与语义逐字不变：3600 秒 / 172_800_000 帧 @48 kHz。⛔ 不在下游
-/// crate 再写第二份常量。
 pub const MAX_MASTER_SECONDS: f64 = 3_600.0;
 
 #[allow(unused_macros)]

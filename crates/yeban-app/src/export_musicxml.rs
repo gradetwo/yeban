@@ -1,19 +1,4 @@
 //! ISS 系：MusicXML **导出**的应用侧接线（工程 → 分数 → `.musicxml` 文本）。
-//!
-//! 写出器住在 `yeban-midi`（[`yeban_midi::musicxml_export::export_musicxml`]）；
-//! 本模块只做"模型音符 → 写出侧分数"的一段，⛔ 不复制写出逻辑。
-//!
-//! ## 口径
-//!
-//! - 只导出**音符轨**：`TrackKind::Midi` 的 MIDI 摆放逐音符摊到同一部件；
-//!   音频轨 / 音频摆放在报告里计数跳过（⛔ 不静默）。
-//! - 音符时间 = `摆放.start_tick + 音符.start_tick`（960 PPQ，与内部时钟一致）。
-//! - 循环摆放**不展开**：只导出第一遍，按 `loop-not-unrolled` 计数。
-//! - 静音摆放跳过并计数；主总线轨跳过并计数。
-//! - 表现力字段（概率 / 连击 / 微时值 / 滑音 / 弯音 / 歌词）进报告计数
-//!   （MusicXML 第一期不表达这些）。
-//! - 速度：`bpm` 落在 tick 0，`tempo_map` 逐 tick 输出；拍号：`time_signature` 落在 tick 0，
-//!   `time_signature_map` 逐 tick 输出。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -22,10 +7,6 @@ use yeban_midi::musicxml_export::{MusicXmlExport, export_musicxml};
 use yeban_model::YebanProjectV1;
 
 /// 工程 → MusicXML 文本（含报告）。
-///
-/// # Errors
-///
-/// 结构与拍号参数非法时返回可读原因（见 [`yeban_midi::musicxml_export::MusicXmlExportError`]）。
 pub fn export_project_musicxml(project: &YebanProjectV1) -> Result<MusicXmlExport, String> {
     let (score, skipped) = yeban_midi::musicxml_export::project_to_export_score(project);
     let mut export =
@@ -37,10 +18,6 @@ pub fn export_project_musicxml(project: &YebanProjectV1) -> Result<MusicXmlExpor
 }
 
 /// 工程 → `.musicxml` 文件（UTF-8）。
-///
-/// # Errors
-///
-/// 写出失败 / 落盘失败时返回可读原因；⛔ 不静默降级成空文件。
 pub fn write_project_musicxml(
     project: &YebanProjectV1,
     path: &Path,
@@ -52,7 +29,6 @@ pub fn write_project_musicxml(
 }
 
 /// T-FIX-2005996：MusicXML 导出的文件落点报告（与 `MidiExportReport`
-/// 同形状；`bytes` 是 `write_file_atomically` 的容器字节数）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MusicXmlExportFileReport {
     /// 最终落点。
@@ -131,15 +107,6 @@ impl std::fmt::Display for MusicXmlExportError {
 impl std::error::Error for MusicXmlExportError {}
 
 /// T-FIX-2005996：工程 → `.musicxml` 文件（带 T-FIX-2002193
-/// 拒绝策略 + T-FIX-691 原子写盘 + 持久化警告）。
-///
-/// 与 `export_midi::export_project_to_file_with_policy` 同口径：
-/// `overwrite=false` 且目标已存在 ⇒ 返回 [`MusicXmlExportError::TargetExists`]，
-/// 一个字节都不写；否则原子写盘（同目录临时文件 + 重命名）。
-///
-/// # Errors
-///
-/// 目标已存在 / 写出失败 / 落盘失败时返回可读原因。
 pub fn write_project_musicxml_with_policy(
     project: &YebanProjectV1,
     path: &Path,

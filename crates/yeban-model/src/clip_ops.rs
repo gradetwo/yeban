@@ -1,53 +1,14 @@
 //! 片段级人性化 / 量化的**纯计算** —— MCP 与 GUI 的唯一实现。
-//!
-//! `yeban_edit_notes` 的 `humanizeClip` / `quantizeClip` 与钢琴卷帘菜单的
-//! 「人性化 / 量化」调的是同一份计算：
-//!
-//! - MCP 侧：`yeban-mcp` 的 `expand_clip_level_op` 两臂先调这里算值，
-//!   再包成 `NoteOp`，由 `compile` 走批投影编译成模型 `Op`；
-//! - GUI 侧：宿主（`yeban-app`）直接调这里算值，就地包成模型 `Op` 提交。
-//!
-//! 为什么计算住在这里（而不是 MCP 里）：默认构建没有 `yeban-mcp` 依赖边
-//! （`MUST-GATE-009`：发行物默认关），宿主调不到 `notes::compile`；
-//! 而把展开逻辑在宿主侧再写一份是平行实现 —— 同一种子在两处产出不同
-//! 抖动是 seed 绑定的直接违背，且引擎 v2（分布替换 / 自回归记忆 /
-//! 按轨派生）改展开时两份必然分叉。因此纯计算只有这一份，两侧只做
-//! 各自的 `Op` 包装（那一步是机械的字段抄写，各自由自家测试钉死）。
-//!
-//! ## 命名口径（Wang 2026-11-11 13:00）
-//!
-//! 这里只标**幅度**（`time_jitter_ticks` 是 tick 数，`velocity_jitter` 是
-//! ±n），⛔ 不写死分布假设：真人误差是有偏、有记忆、有结构的随机过程，
-//! v2 会按层升级分布与记忆；参数透传保持通用，让 v2 直接接上。
-//!
-//! ## 种子口径（Wang 2026-11-11 12:44 / 13:01）
-//!
-//! `seed` 是调用方给的**有效种子**：同一 seed 对同一批音符永远给出
-//! 同一份结果；⛔ 不用未播种的随机源。UI 只透传一个**基础种子**（缺省
-//! 工程 `rng_seed`，可显式改）；每轨的有效种子派生（基础种子 ⊕ 轨标识）
-//! 在引擎侧做 —— v2 线的落点也是这里（调用方在传参前派生，函数本身
-//! 只认传进来的有效种子）。
 
 use crate::EntityId;
 use crate::music::{MICRO_TIMING_MAX_ABS, MIDI_VELOCITY_MAX, MidiNote};
 
 /// 把 `start` 吸到最近的 `grid` 整数倍；`strength_permille` < 1000 时
-/// 只走强度比例的那段距离（线性内插，tick 分辨率取整）。
-///
-/// `grid <= 1` ⇒ 原值（1 tick 的网格吸了等于没吸）；半格向上取整。
-///
-/// 大值口径：`start + grid / 2` 用饱和加法；若它超过 `u64::MAX`，先饱和到
-/// `u64::MAX`，再取 `≤ u64::MAX` 的**最大 `grid` 倍数**。该结果可能小于
-/// `start`（`start` 之上已没有可表示的网格线）——这是“最近网格不可表示”时
-/// 唯一不 panic、不回绕的确定落点；调用方若要严格单调，应在传入前拒绝
-/// 接近 `u64::MAX` 的 tick。
 #[must_use]
 pub fn quantize_tick(start: u64, grid: u64, strength_permille: u16) -> u64 {
     let snapped = if grid <= 1 {
         start
     } else {
-        // 最近整数倍 = round(start / grid) * grid（半格向上）。
-        // 饱和后再除，乘法不会溢出（商 × 网格 ≤ 饱和值）。
         let rounded = start.saturating_add(grid / 2);
         (rounded / grid) * grid
     };
@@ -57,15 +18,6 @@ pub fn quantize_tick(start: u64, grid: u64, strength_permille: u16) -> u64 {
 }
 
 /// 量化按强度把微时值拉回 0 —— 与 [`quantize_tick`] 同一条线性内插口径。
-///
-/// `strength_permille` = 1000 时微时值清零；`p` 时按 `(1000 - p) / 1000` 缩放；
-/// `0` 时一位不动。取整与 `quantize_tick` 一致：整数除法向零截断（`i32` 除法语义，
-/// 如 `-31 * 500 / 1000 = -15`）。返回值是**规范形态**：`None` 表示\"无微时值\"
-/// （模型既有口径：`MidiNote::default` 的 `micro_timing_ticks` 就是 `None`，且播放
-/// 侧把 `None` 与 `Some(0)` 同等当成 0 偏移），所以缩放结果为 0 时返回 `None`
-/// 而不是 `Some(0)` —— 100% 量化后音符的微时值是**清除**（`None`），不是\"写了个 0\"。
-/// 调用方（MCP `quantizeClip` 展开与宿主 `quantize_clip_ops_for`）都调这里，
-/// ⛔ 不另写一份缩放算式。
 #[must_use]
 pub fn quantize_micro_timing(micro: Option<i16>, strength_permille: u16) -> Option<i16> {
     let current = micro?;
@@ -75,18 +27,11 @@ pub fn quantize_micro_timing(micro: Option<i16>, strength_permille: u16) -> Opti
     if scaled == 0 {
         None
     } else {
-        // `|current| <= 240` 且 `remaining <= 1000` ⇒ 结果仍在 ±240 内，截断安全。
         Some(scaled as i16)
     }
 }
 
 /// 按轨派生有效种子（Wang 2026-11-11 13:01 定：每轨种子必须不一致）。
-///
-/// `effective_seed = splitmix64(base_seed ⊕ 轨盐)`，轨盐 = 轨 ULID 高低
-/// 64 位的嵌套 splitmix64 折叠（与 `music::trigger_hash` 同型；轨用身份、不用
-/// 下标：轨重排不改变抖动）。**唯一实现**：MCP 侧
-/// `yeban-mcp::domain::humanize::derive_track_seed` 与宿主都调这里，⛔ 不另写一份。
-/// 调用方在传参前派生（见模块头种子口径），`humanize_note` 本身只认有效种子。
 #[must_use]
 pub fn derive_track_seed(base_seed: u64, track_id: &EntityId) -> u64 {
     let raw: u128 = track_id.as_ulid().0;
@@ -100,17 +45,6 @@ pub fn derive_track_seed(base_seed: u64, track_id: &EntityId) -> u64 {
 }
 
 /// 人性化一个音符，返回 `(新微时值 tick, 新力度)`。
-///
-/// - `seed`：调用方给的有效种子（见模块头种子口径）。
-/// - `index`：该音符在片段音符集合（`BTreeMap` 键序 = 身份序）迭代中的下标
-///   —— 与 MCP 展开同一口径，顺序变了抖动就变了。
-/// - `time_jitter_ticks`：微时值抖动幅度（tick，±n；结果裁进 ±240）。
-///   `0` ⇒ 微时值原样不动。
-/// - `velocity_jitter`：力度抖动幅度（±n；结果裁进 1..=127）。
-///   `0` ⇒ 力度原样不动。
-///
-/// 派生是确定性的 splitmix64 式位混合（`seed ⊕ index ⊕ 通道`），
-/// 同一输入永远同一输出，跨进程 / 重放稳定。
 #[must_use]
 pub fn humanize_note(
     note: &MidiNote,
@@ -119,8 +53,6 @@ pub fn humanize_note(
     time_jitter_ticks: u64,
     velocity_jitter: u8,
 ) -> (i16, u8) {
-    // 确定性抖动：splitmix64(seed ⊕ index ⊕ 通道) —— 同一
-    // `seed` 永远给出同一份结果，跨进程/重放稳定。
     let base_seed = seed;
     let jitter = |channel: u64| -> i64 {
         let mut x = base_seed
@@ -132,7 +64,6 @@ pub fn humanize_note(
         x ^= x >> 27;
         x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
         x ^= x >> 31;
-        // 取高 33 位，对 (2n+1) 取模后平移进 [-n, n]。
         (x >> 33) as i64
     };
     let micro = if time_jitter_ticks == 0 {
@@ -210,8 +141,6 @@ impl Default for VelocityShapeParams {
 
 impl VelocityShapeParams {
     /// 带顺序校验：`1 ≤ ghost_min ≤ ghost_max ≤ comfort_min ≤ comfort_max
-    /// < accent_min ≤ 127`，强度 0..=1000，抖动 0..=[`MAX_SHAPE_JITTER`]。
-    /// 调用方（MCP 解析期）须先判，非法 ⇒ `INVALID_PARAMETER_RANGE`。
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.ghost_min < 1
             || self.ghost_min > self.ghost_max
@@ -245,7 +174,6 @@ pub enum StaggerDirection {
 
 impl StaggerDirection {
     /// 解析 `direction` 字段值（小写；未知值返回 `None`，由调用方报
-    /// `INVALID_PARAMETER_RANGE`）。
     #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         match value {
@@ -281,8 +209,6 @@ impl ChordStaggerParams {
 }
 
 /// 双参 splitmix64 混合（与 `yeban-mcp` 的 `humanize::splitmix64_mix` /
-/// `yeban-theory` 的 `splitmix64(seed, salt)` 同一公式：终结器
-/// `seed + salt·GAMMA + GAMMA`）。
 #[must_use]
 fn splitmix64_mix(seed: u64, salt: u64) -> u64 {
     crate::music::splitmix64(
@@ -292,8 +218,6 @@ fn splitmix64_mix(seed: u64, salt: u64) -> u64 {
 }
 
 /// seed 驱动的单点偏差：`[-amplitude, +amplitude]` 内的确定性整数。
-///
-/// `amplitude == 0` ⇒ 0（不耗熵，输出仍确定）。
 fn seeded_deviation(seed: u64, salt: u64, amplitude: u64) -> i64 {
     if amplitude == 0 {
         return 0;
@@ -303,7 +227,6 @@ fn seeded_deviation(seed: u64, salt: u64, amplitude: u64) -> i64 {
 }
 
 /// 阻尼抖动序列：逐点 seed 偏差，再按相邻步 `≤ max(1, 幅度 / 4)` 限摆
-/// （细粒度阻尼，Wang 2026-11-11 定；首点以前一值 0 为参考，不从远处起跳）。
 fn damped_deviations(seed: u64, salt_base: u64, count: usize, amplitude: u64) -> Vec<i64> {
     let slew = (amplitude / 4).max(1) as i64;
     let mut prev = 0i64;
@@ -320,7 +243,6 @@ fn damped_deviations(seed: u64, salt_base: u64, count: usize, amplitude: u64) ->
 }
 
 /// 线性映射：把 `value` 从 `[src_lo, src_hi]` 保序映到 `[dst_lo, dst_hi]`
-///（`value` 先钳进源区间；源区间退化 ⇒ `dst_lo`）。
 fn linear_map(value: u8, src_lo: u8, src_hi: u8, dst_lo: u8, dst_hi: u8) -> u8 {
     if src_hi <= src_lo {
         return dst_lo;
@@ -332,7 +254,6 @@ fn linear_map(value: u8, src_lo: u8, src_hi: u8, dst_lo: u8, dst_hi: u8) -> u8 {
 }
 
 /// 和弦内的声部（按同 `start_tick` 分组内的音高排位定：最低 = bass、
-/// 最高 = melody、中间 = accompaniment；单音组 = melody）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Voice {
     Melody,
@@ -341,28 +262,6 @@ enum Voice {
 }
 
 /// 批量力度塑形：把每个音符的力度映进它所属声部/角色的目标带。
-///
-/// - `notes`：**必须**按 `(start_tick, pitch, id)` 排好序（MCP 展开侧排；
-///   同 `start_tick` 的连续段即一个和弦组，组内已按音高升序）。
-/// - `seed`：调用方给的**有效种子**（MCP 侧已按轨派生；同（seed，轨）同结果）。
-/// - 返回与 `notes` 一一对应的新力度（1..=127）。
-///
-/// 角色判定（确定性，不耗 seed）：
-/// - 幽灵音：原力度 ≤ `ghost_max` ⇒ 映进 `[ghost_min, ghost_max]`；
-/// - 重音：原力度 ≥ `accent_min`，或旋律音落在拍点（`start_tick % 960 == 0`）
-///   ⇒ 映进 `[accent_min, 127]`；
-/// - 其余按声部：melody ⇒ `[comfort_min+10, comfort_max]`、bass ⇒
-///   `[comfort_min, comfort_min+15]`、accompaniment ⇒ `[comfort_min,
-///   comfort_max-10]`（带端钳进舒适区内，不越界）。
-///   带内保序：原力度在源区间 `[ghost_max+1, 127]`（幽灵音 `[1, ghost_max]`、
-///   重音 `[accent_min, 127]`）内的相对位置线性映进目标带。
-///   之后按 `strength_permille` 在原力度与目标间内插，再加 seed 驱动的带内
-///   抖动（±`jitter`，沿 tick 序阻尼，相邻步 ≤ `max(1, jitter / 4)`）。
-///
-/// # Panics
-///
-/// 参数未通过 [`VelocityShapeParams::validate`] 时 debug 断言失败
-/// （MCP 解析期已判；GUI 调用方同样须先判）。
 #[must_use]
 pub fn shape_velocities(notes: &[&MidiNote], seed: u64, params: &VelocityShapeParams) -> Vec<u8> {
     debug_assert!(params.validate().is_ok());
@@ -387,7 +286,6 @@ pub fn shape_velocities(notes: &[&MidiNote], seed: u64, params: &VelocityShapePa
             ),
         }
     };
-    // 抖动盐域 `0x7…`：与错开的盐域（`0x5…` / `0x6…`）互不重叠。
     let jitter = damped_deviations(
         seed,
         0x7000_0000_0000_0000,
@@ -402,7 +300,6 @@ pub fn shape_velocities(notes: &[&MidiNote], seed: u64, params: &VelocityShapePa
         while end < notes.len() && notes[end].start_tick == start {
             end += 1;
         }
-        // 组内已按音高升序：首 = bass、尾 = melody、中间 = accompaniment。
         for position in index..end {
             let note = notes[position];
             let voice = if end - index == 1 {
@@ -458,22 +355,6 @@ pub fn shape_velocities(notes: &[&MidiNote], seed: u64, params: &VelocityShapePa
 }
 
 /// 和弦错开：同 `start_tick` 的和弦组内，各音按方向依次延迟，返回每音的新
-/// 微时值（`micro_timing_ticks`，±240 钳制）。
-///
-/// - `notes`：**必须**按 `(start_tick, pitch, id)` 排好序（与 [`shape_velocities`] 同口径）。
-/// - `seed`：调用方给的**有效种子**（MCP 侧已按轨派生）。
-/// - 返回与 `notes` 一一对应的新微时值（原微时值 + 延迟；单音组不动）。
-///
-/// 保证（`humanizeClip` 的偶然错开做不到的两点）：
-/// - **单调**：组内总微时值严格递增（首音锚定原微时值，之后每音至少比前一音晚 1 tick）；
-/// - **seed 绑定**：每和弦实际步长 = `stagger_ticks` ±25%（seed 决定，不同
-///   和弦步长不同，像真人琶音）；附加抖动（`jitter_ticks`，缺省 0）同样
-///   seed 驱动、组内阻尼（相邻步 ≤ `max(1, jitter / 4)`），再经单调钳制。
-///
-/// # Panics
-///
-/// 参数未通过 [`ChordStaggerParams::validate`] 时 debug 断言失败
-/// （MCP 解析期已判；GUI 调用方同样须先判）。
 #[must_use]
 pub fn stagger_micro_offsets(
     notes: &[&MidiNote],
@@ -495,7 +376,6 @@ pub fn stagger_micro_offsets(
             end += 1;
         }
         if end - index >= 2 {
-            // 步长盐域 `0x5…`：每和弦实际步长 = 标称 ±25%（seed 决定）。
             let quarter = (params.stagger_ticks / 4) as i64;
             let step_delta = seeded_deviation(
                 seed,
@@ -503,7 +383,6 @@ pub fn stagger_micro_offsets(
                 quarter as u64,
             );
             let step = (params.stagger_ticks as i64 + step_delta).clamp(1, cap);
-            // 抖动盐域 `0x6…`：组内逐音，阻尼后仍经单调钳制。
             let group_len = end - index;
             let jitter = damped_deviations(
                 seed,
@@ -511,7 +390,6 @@ pub fn stagger_micro_offsets(
                 group_len,
                 params.jitter_ticks,
             );
-            // 组内顺序：Up = 音高升序（切片序），Down = 反序。
             let mut order: Vec<usize> = (index..end).collect();
             if params.direction == StaggerDirection::Down {
                 order.reverse();
@@ -519,8 +397,6 @@ pub fn stagger_micro_offsets(
             let mut prev_total = 0i64;
             for (position, note_index) in order.iter().enumerate() {
                 let base = i64::from(notes[*note_index].micro_timing_ticks.unwrap_or(0));
-                // 单调以**总微时值**计（原微时值 + 错开量）：原微时值已错开的和弦
-                // 不会被"延迟严格递增"再反向——首音锚定原值，其余至少比前一音晚 1 tick。
                 let total = if position == 0 {
                     base
                 } else {

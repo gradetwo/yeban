@@ -1,30 +1,4 @@
 //! `midir` 真实接线（输出侧）：端口枚举 → 定长消息 → 发送 → 计数 [`ADR-0006`]。
-//!
-//! # 本模块的语义来源
-//!
-//! ⭐ **与输入侧（[`input`]）同口径**：
-//!
-//! 1. ⭐ **定长三字节** —— 输出消息与 [`input::MidiEvent`] 同形（`status`／
-//!    `data1`／`data2`），状态字节 ⇒ 数据字节数的表以输入侧那张为底
-//!    （[`input::MidiEvent::data_bytes_expected`]，输入侧单测已钉
-//!    80／32／6／10），**再加四条系统共同**（`0xF1`／`0xF2`／`0xF3`／`0xF6`，
-//!    走带控制要发）；
-//! 2. ⭐ **发送路径零分配** —— 消息在**栈上**组装（`[u8; 3]`），`send` 只做
-//!    一次 sink 调用，⭐ **不**在发送路径上分配；
-//! 3. ⭐ **响亮报错** —— 非法值（通道 ＞15、数据字节 ≥0x80、SysEx／多条／
-//!    未定义实时）**返回 `Err`／`None`**，⭐ ⛔ 不静默钳制、不静默丢弃；
-//! 4. ⭐ **无硬件可判** —— 发送字节流的判据走 [`LoopbackSink`]（回环），
-//!    与真端口的接线只差一层 [`MidiOutputSink`]；
-//! 5. ⭐ **按名建连** —— 热插拔后下标会漂移（输入侧 T-FIX-1016 的教训），
-//!    新代码请用 [`open_output_by_name`]；下标入口保留给既有调用方。
-//!
-//! ⚠ ⭐ **已登记的断点（与输入侧同款）**：⭐ `midir` 的 `MidiOutput::connect → send`
-//! 在**本机与 CI 都无法覆盖**（⭐ CI 容器无 MIDI 硬件）⇒ ⭐ 判据覆盖的是
-//! **发送路径的内核**（消息组装 ＋ 单条校验 ＋ 计数），⭐ 真端口发送与它
-//! **走同一段代码**，⭐ 但"⭐ OS 真的把字节送出去"这一层**只能在有声卡的机器上验**。
-//! 真机验证需求见回执（T-FIX-2012328）。
-//!
-//! [`ADR-0006`]: ../../docs/adr/ADR-0006-hardware-midi-input-via-midir.md
 
 use super::input::MidiEvent;
 
@@ -32,12 +6,6 @@ use super::input::MidiEvent;
 use super::input::{MidiPortInfo, PortPresence, locate_port_by_name, probe_port};
 
 /// ⭐ **定长**的 MIDI 输出消息（⭐ `Copy` ⇒ 发送路径没有所有权、⭐ 无 `Drop`）。
-///
-/// ⚠ ⭐ 与 [`input::MidiEvent`] 同形：`status`／`data1`／`data2` 是**逐字节**的
-/// 定长三字节；系统实时（`0xF8 | 0xFA..=0xFC | 0xFE | 0xFF`）单字节消息按
-/// "`data1 = data2 = 0`"承载；⭐ **系统专用（`0xF0`）与其它多字节／可变长消息
-/// 不进本结构** —— 由 [`MidiOutputSession::send_raw`] 报
-/// [`MidiOutputError::InvalidMessage`]，⛔ **不静默丢弃**。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MidiOutputMessage {
     /// 状态字节（⭐ 含通道号的低 4 位）。
@@ -50,7 +18,6 @@ pub struct MidiOutputMessage {
 
 impl MidiOutputMessage {
     /// ⭐ 通道消息的公共构造：通道 ＞15 或任一数据字节 ≥0x80 ⇒ `None`
-    /// （⭐ 响亮，⛔ 不钳制）。
     fn channel(status_base: u8, channel: u8, data1: u8, data2: u8) -> Option<Self> {
         if channel > 15 || data1 >= 0x80 || data2 >= 0x80 {
             return None;
@@ -153,7 +120,6 @@ impl MidiOutputMessage {
     }
 
     /// ⭐ 组装成**栈上**字节（⭐ 零分配）：返回 `(长度, [u8; 3])`，
-    /// 长度由状态字节决定（1／2／3）。
     #[must_use]
     pub fn to_bytes(&self) -> (usize, [u8; 3]) {
         let len = output_data_bytes_expected(self.status).map_or(0, |n| n + 1);
@@ -162,12 +128,6 @@ impl MidiOutputMessage {
 }
 
 /// ⭐ 输出侧的状态字节 ⇒ 数据字节数（⭐ 输入侧那张表**再加系统共同**）。
-///
-/// ⭐ 输入侧 [`MidiEvent::data_bytes_expected`] 刻意不承载系统共同消息
-/// （`0xF1`／`0xF2`／`0xF3`／`0xF6`）；输出侧要发走带控制（歌曲位置指针等），
-/// 必须承载它们 ⇒ 本函数 = 输入表 ＋ 四条系统共同（`0xF1` → 1、`0xF2` → 2、
-/// `0xF3` → 1、`0xF6` → 0）。⭐ **输入侧那张表本身一字不动**（它的单测已钉
-/// 80／32／6／10）。
 #[must_use]
 pub fn output_data_bytes_expected(status: u8) -> Option<usize> {
     match status {
@@ -179,7 +139,6 @@ pub fn output_data_bytes_expected(status: u8) -> Option<usize> {
 }
 
 /// ⭐ 输出侧的失败面（⭐ ⛔ 不 panic：⭐ 无声卡／无端口 ⇒ 空 `Vec`，⭐ 见
-/// [`enumerate_output_ports`]；非法消息 ⇒ [`MidiOutputError::InvalidMessage`]）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MidiOutputError {
     /// ⭐ `midir` 自身初始化失败（⭐ 例：⭐ 宿主不可用）。
@@ -211,7 +170,6 @@ pub enum MidiOutputError {
     /// ⭐ 发送失败（⭐ `midir` 的原因；会话本身仍可继续用）。
     SendFailed(String),
     /// ⭐ 消息本身不合法（⭐ SysEx／多条／长度与状态字节不符／数据字节 ≥0x80
-    /// ／未定义实时 ⇒ ⭐ 本模块不承载，响亮报错）。
     InvalidMessage(String),
 }
 
@@ -238,25 +196,12 @@ impl core::fmt::Display for MidiOutputError {
 impl std::error::Error for MidiOutputError {}
 
 /// ⭐ **发送端**：一次 `send` 就是一条消息落到端口（或回环记录）。
-///
-/// ⭐ **产品路径**是 [`MidirOutputSink`]（包 `midir::MidiOutputConnection`）；
-/// ⭐ **验证路径**是 [`LoopbackSink`]（只记字节，⭐ 不碰硬件）。
-/// 实现者须保证：`send` 在发送路径上**不分配**（回环的 `Vec` 增长只在
-/// 验证缝里，不在产品路径上）。
 pub trait MidiOutputSink {
     /// ⭐ 发送一条已校验的字节消息。
-    ///
-    /// # Errors
-    ///
-    /// 端口已关／宿主拒绝 ⇒ [`MidiOutputError::SendFailed`]。
     fn send(&mut self, bytes: &[u8]) -> Result<(), MidiOutputError>;
 }
 
 /// ⭐ **回环**：把发出的字节**原样记下来**，⭐ 不碰硬件。
-///
-/// ⭐ **无硬件验证缝**：验收"发送字节流正确"就拿它判（`recorded()` 与预期
-/// 逐字节比对）。⚠ ⭐ 它内部用 `Vec` —— **会分配**，⭐ 因此只用于
-/// 测试／验证，⭐ **不走产品发送路径**（产品路径是 [`MidirOutputSink`]）。
 #[derive(Debug, Default)]
 pub struct LoopbackSink {
     recorded: Vec<u8>,
@@ -304,7 +249,6 @@ impl MidiOutputSink for LoopbackSink {
 }
 
 /// ⭐ **真端口发送端**（⭐ feature `midi-output` 之下）：包
-/// `midir::MidiOutputConnection`，`send` 直传。
 #[cfg(feature = "midi-output")]
 pub struct MidirOutputSink {
     connection: midir::MidiOutputConnection,
@@ -320,11 +264,6 @@ impl MidiOutputSink for MidirOutputSink {
 }
 
 /// ⭐ 一次**已连接**的输出会话（⭐ 持有发送端 ⇒ 掉线即关闭端口）。
-///
-/// ⚠ ⭐ **生命周期断点**：⭐ `midir` 的 `connect → send` 在**本机与 CI 都无法覆盖**
-/// （⭐ CI 容器无 MIDI 硬件）⇒ ⭐ 本结构只在**有声卡的机器**上才会真正把字节
-/// 送出去；本机判据覆盖的是**同一段发送代码**（消息组装 ＋ 单条校验 ＋ 计数），
-/// 只是发送端换成了 [`LoopbackSink`]。
 pub struct MidiOutputSession {
     /// ⭐ 建连时的端口名（⭐ 稳定身份；重连／探测都按它匹配）。
     port_name: String,
@@ -342,7 +281,6 @@ pub struct MidiOutputSession {
 
 impl MidiOutputSession {
     /// ⭐ 用**给定发送端**建会话（⭐ 测试／验证缝：产品请走 [`open_output`]／
-    /// [`open_output_by_name`]，它们接真端口）。
     #[must_use]
     pub fn with_sink(
         port_name: String,
@@ -384,35 +322,18 @@ impl MidiOutputSession {
     }
 
     /// ⭐ 发送失败的次数（⭐ 与 `sent_messages` **同一个口径的两面**：
-    /// 失败的那次**不计入**已发送）。
     #[must_use]
     pub const fn send_errors(&self) -> u64 {
         self.send_errors
     }
 
     /// ⭐ **发送一条消息**（⭐ 栈上组装 ⇒ 零分配；失败 ⇒ 计数 +1 并返回 `Err`）。
-    ///
-    /// # Errors
-    ///
-    /// 发送端拒绝 ⇒ [`MidiOutputError::SendFailed`]（失败不计入已发送）。
     pub fn send(&mut self, message: MidiOutputMessage) -> Result<(), MidiOutputError> {
         let (len, bytes) = message.to_bytes();
         self.send_validated(&bytes[..len])
     }
 
     /// ⭐ **发送一条原始字节消息**（⭐ 先校验、再发送；校验不过 ⇒
-    /// [`MidiOutputError::InvalidMessage`]，⭐ 字节**不进**发送端）。
-    ///
-    /// ⭐ 校验规则（以 [`output_data_bytes_expected`] 为准，输入侧
-    /// [`MidiEvent::from_message`] 的同源规则再加系统共同）：非空；状态字节
-    /// 必须承载；长度必须恰好等于状态字节期望的数据字节数 +1；数据字节
-    /// 必须 ＜0x80。⭐ SysEx（`0xF0`）／多条合包／未定义实时（`0xF9`／`0xFD`）
-    /// ⇒ 一律 `InvalidMessage`。
-    ///
-    /// # Errors
-    ///
-    /// 消息不合法 ⇒ [`MidiOutputError::InvalidMessage`]；发送端拒绝 ⇒
-    /// [`MidiOutputError::SendFailed`]。
     pub fn send_raw(&mut self, bytes: &[u8]) -> Result<(), MidiOutputError> {
         let Some(&status) = bytes.first() else {
             return Err(MidiOutputError::InvalidMessage(
@@ -455,8 +376,6 @@ impl MidiOutputSession {
     }
 
     /// ⭐ 探测同名端口当前是否还在（⭐ 控制侧调用，允许分配）。
-    ///
-    /// ⛔ 不在发送路径内调用：本函数会重新枚举端口（I/O + 分配）。
     #[cfg(feature = "midi-output")]
     #[must_use]
     pub fn presence(&self) -> PortPresence {
@@ -465,13 +384,6 @@ impl MidiOutputSession {
     }
 
     /// ⭐ 按**端口名**重连（⭐ 控制侧调用）。
-    ///
-    /// 重新枚举并按名匹配：找不到 ⇒ PortNotFound；同名多端口 ⇒ AmbiguousPort
-    /// （⛔ 不猜）；成功 ⇒ 用新会话替换旧会话（计数清零，⭐ 如实重新开始）。
-    ///
-    /// # Errors
-    ///
-    /// 见 MidiOutputError：HostUnavailable / PortNotFound / AmbiguousPort / ConnectFailed。
     #[cfg(feature = "midi-output")]
     pub fn reconnect(&mut self) -> Result<(), MidiOutputError> {
         let session = open_output_by_name(&self.port_name)?;
@@ -481,18 +393,10 @@ impl MidiOutputSession {
 }
 
 /// ⭐ **枚举输出端口**（⭐ 非实时路径 ⇒ 允许分配）。
-///
-/// ⚠ ⭐ **零端口（⭐ 无声卡／无 MIDI 设备）⇒ 返回空 `Vec`、⭐ ⛔ 不 panic、⛔ 不阻塞**
-/// （⭐ 照输入侧 `enumerate_input_ports` 的惯例）。
-///
-/// # Errors
-///
-/// ⭐ 只在 `midir` 宿主**自身**不可用时返回 [`MidiOutputError::HostUnavailable`]。
 #[cfg(feature = "midi-output")]
 pub fn enumerate_output_ports() -> Result<Vec<MidiPortInfo>, MidiOutputError> {
     let host = midir::MidiOutput::new("yeban-midi-io")
         .map_err(|error| MidiOutputError::HostUnavailable(error.to_string()))?;
-    // ⭐ 零端口 ⇒ 空 Vec（⛔ 不报错、⛔ 不 panic）。
     Ok(host
         .ports()
         .iter()
@@ -507,17 +411,8 @@ pub fn enumerate_output_ports() -> Result<Vec<MidiPortInfo>, MidiOutputError> {
 }
 
 /// ⭐ **连接一个输出端口**（⭐ feature `midi-output` 之下）。
-///
-/// # Errors
-///
-/// ⭐ 宿主不可用 ⇒ [`MidiOutputError::HostUnavailable`]；
-/// ⭐ 端口下标越界 ⇒ [`MidiOutputError::NoSuchPort`]；
-/// ⭐ `connect` 失败 ⇒ [`MidiOutputError::ConnectFailed`]。
 #[cfg(feature = "midi-output")]
 pub fn open_output(index: usize) -> Result<MidiOutputSession, MidiOutputError> {
-    // ⚠ 下标是**枚举那一刻**的快照，热插拔后会漂移（旧下标可能连到
-    // 另一台设备）。新代码请用 open_output_by_name；本入口保留给既有调用方，
-    // 并在建连时把端口名一并记进会话（重连按名字，不按下标）。
     let host = midir::MidiOutput::new("yeban-midi-io")
         .map_err(|error| MidiOutputError::HostUnavailable(error.to_string()))?;
     let ports = host.ports();
@@ -532,14 +427,6 @@ pub fn open_output(index: usize) -> Result<MidiOutputSession, MidiOutputError> {
 }
 
 /// ⭐ **按端口名**建连（⭐ 稳定身份；热插拔后下标漂移也不受影响）。
-///
-/// 建连时重新枚举并**按名字精确匹配**：
-/// ⭐ 一个都没有 ⇒ MidiOutputError::PortNotFound；
-/// ⭐ 同名多于一个 ⇒ MidiOutputError::AmbiguousPort（⛔ 不猜）。
-///
-/// # Errors
-///
-/// 宿主不可用 ⇒ HostUnavailable；端口缺失 / 重名 ⇒ PortNotFound / AmbiguousPort；connect 失败 ⇒ ConnectFailed。
 #[cfg(feature = "midi-output")]
 pub fn open_output_by_name(name: &str) -> Result<MidiOutputSession, MidiOutputError> {
     let host = midir::MidiOutput::new("yeban-midi-io")

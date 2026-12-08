@@ -1,32 +1,8 @@
 //! 整曲总览图的单文件自包含 HTML 报告（渲染器，**唯一** HTML 实现）。
-//!
-//! 输入是 [`SongOverview`]（`yeban-dsp` 的列式总览，见 [`crate::song_overview`]）。
-//! 本模块**只渲染、不新增分析、不改任何数值**：
-//!
-//! - 数值按设计稿 §8.2 的量化口径显示（归一化指标 2 位小数，响度与频段能量 1 位小数），
-//!   与 JSON 总览的取整口径一致；
-//! - 哨兵值原样显示（LUFS −70、频段 −120 dB、期望带缺失时显示 `—`），并在表下注明含义，
-//!   ⛔ 不把哨兵值伪装成测量值；
-//! - 输出是确定性的：无时间戳、无随机 id，同一份输入恒产出同一份 HTML ——
-//!   MCP 的 `format: "html"` 与 CLI 的 `--export-song-overview-html` 才能逐字节一致。
-//!
-//! 形态（借 `director-desk` 联系表的“单文件自包含 HTML”，不抄业务内容）：
-//! 内联 CSS + 内联 SVG，零外部资源、零 CDN、不写 `<script>`（不要任何 JS），可打印。
-//! 来自数据的**一切**字符串（段落名、调号、曲风档、异常描述等）进 HTML 前都过
-//! [`escape_html`]；转义表与联系表的 `contactEscape` 同款（`& < > " '`）。
-//!
-//! 调用方：MCP 的 `get_song_overview`（`format: "html"`）与 CLI 的
-//! `--export-song-overview-html` 都调这里 —— 两边共享行→列转置后调
-//! [`render_html_report_with_title`]，⛔ 不各写一份 HTML 生成代码（转置住在 `yeban-mcp` 的
-//! `domain::song_overview`，渲染只住在这里）。标题取工程的 `title`
-//! （`YebanProjectV1.title`，顶层唯一权威）；无标题时调 [`render_html_report`]，
-//! 它委托给带标题入口并用通用标题。
 
 use crate::song_overview::{BAND_DB_FLOOR, NO_ENVELOPE, NO_LOUDNESS_READING_LUFS, SongOverview};
 
 /// HTML 转义（与联系表 `contactEscape` 同款）：`& < > " '` → 实体。
-///
-/// 顺序重要：`&` 必须最先转，否则后转出的实体里的 `&` 会被二次转义。
 #[must_use]
 pub fn escape_html(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -146,7 +122,6 @@ const CHART_PAD_TOP: f32 = 10.0;
 const CHART_PAD_BOTTOM: f32 = 26.0;
 
 /// 一条折线（`svg_chart` 的输入）：图例名 + 每小节一个值 + 颜色；
-/// `area` 为真时在折线下铺半透明面积（只给每层的主线，避免多线叠色）。
 struct ChartLine<'a> {
     label: &'a str,
     values: &'a [f32],
@@ -156,12 +131,6 @@ struct ChartLine<'a> {
 }
 
 /// 折线图（内联 SVG）：`lines` 各画一条折线，`extra` 是画在折线**之下**的附加 SVG
-/// 片段（如期望带的多边形），`unit` 是纵轴单位（画在右上角）。
-///
-/// 空序列 / 全空序列 ⇒ 一段“无数据”文字，不画空图。纵轴范围由调用方给
-/// （各层自己的量纲）；范围退化（上下相等）时向两边各扩 0.5 防除零。
-/// 非有限值断开折线（该点不画、不连线），⛔ 不把坏值画成 0。
-/// 图带 5 档横向网格线 + 纵轴刻度、至多 8 个 x 轴小节刻度。
 fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &str) -> String {
     let mut point_count = 0usize;
     for line in lines {
@@ -194,7 +163,6 @@ fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &st
     svg.push_str(&format!(
         "<svg viewBox=\"0 0 {CHART_WIDTH:.0} {CHART_HEIGHT:.0}\" role=\"img\" aria-label=\"折线图\">"
     ));
-    // 横向网格线（5 档）+ 纵轴刻度。
     for step in 0..=4 {
         let value = lo + (hi - lo) * step as f32 / 4.0;
         let y = y_of(value);
@@ -209,7 +177,6 @@ fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &st
             y + 4.0
         ));
     }
-    // x 轴小节刻度（至多 8 个，1-based 小节号）+ 纵向浅网格。
     let max_count = lines
         .iter()
         .map(|line| line.values.len())
@@ -231,7 +198,6 @@ fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &st
             ));
             index += step;
         }
-        // 末小节号（步进未必落在末点时补一个）。
         if (max_count - 1) % step != 0 {
             let x = x_of(max_count - 1, max_count);
             svg.push_str(&format!(
@@ -240,7 +206,6 @@ fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &st
             ));
         }
     }
-    // 纵轴单位（右上角）。
     svg.push_str(&format!(
         "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" font-size=\"11\" fill=\"#9aa3b2\">{}</text>",
         CHART_WIDTH - CHART_PAD_RIGHT,
@@ -249,7 +214,6 @@ fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &st
     ));
     svg.push_str(extra);
     for line in lines {
-        // 连续有限值成段画；断点处另起一段，单点画圆；主线铺面积。
         let mut segment: Vec<(f32, f32)> = Vec::new();
         let flush = |segment: &mut Vec<(f32, f32)>, svg: &mut String| {
             if segment.len() == 1 {
@@ -301,7 +265,6 @@ fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &st
         flush(&mut segment, &mut svg);
     }
     svg.push_str("</svg>");
-    // 图例（颜色块 + 名）。
     let mut legend = String::from("<p class=\"legend\">");
     for (index, line) in lines.iter().enumerate() {
         if index > 0 {
@@ -317,8 +280,6 @@ fn svg_chart(lines: &[ChartLine<'_>], min: f32, max: f32, unit: &str, extra: &st
 }
 
 /// 逐小节柱状图（分轨频率重叠节）：`values` 每小节一个重叠度（0–1），
-/// `labels` 为小节号；柱按 `max_overlap` 的严重度着色（>0.5 重 / 0.25–0.5 中 / 其余轻）。
-/// 空序列 ⇒ “无数据”文字。纵轴恒为 [0, 1]。
 fn svg_bar_chart(values: &[f32], max_values: &[f32], labels: &[u32]) -> String {
     if values.is_empty() {
         return "<p class=\"nodata\">无数据</p>".to_owned();
@@ -362,7 +323,6 @@ fn svg_bar_chart(values: &[f32], max_values: &[f32], labels: &[u32]) -> String {
         svg.push_str(&format!(
             "<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{bar_w:.1}\" height=\"{height:.1}\" fill=\"{color}\" fill-opacity=\"0.85\"/>"
         ));
-        // x 轴小节号（至多 12 个）。
         let step = count.div_ceil(11).max(1);
         if index % step == 0 || index == count - 1 {
             let cx = CHART_PAD_LEFT + slot * index as f32 + slot / 2.0;
@@ -418,7 +378,6 @@ fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
 }
 
 /// 期望带多边形（情绪层折线图之下）：有期望等级的小节连成一段半透明带，
-/// 无等级的小节断开（不跨无等级小节连带）。
 fn envelope_band_polygons(series: &crate::song_overview::BarSeries) -> String {
     let plot_w = CHART_WIDTH - CHART_PAD_LEFT - CHART_PAD_RIGHT;
     let plot_h = CHART_HEIGHT - CHART_PAD_TOP - CHART_PAD_BOTTOM;
@@ -433,7 +392,6 @@ fn envelope_band_polygons(series: &crate::song_overview::BarSeries) -> String {
             CHART_PAD_LEFT + plot_w * index as f32 / (count - 1) as f32
         }
     };
-    // 张力域恒为 [0, 1]，与 svg_chart 的情绪层纵轴同域。
     let y_of = |value: f32| -> f32 { CHART_PAD_TOP + plot_h * (1.0 - value.clamp(0.0, 1.0)) };
     let mut out = String::new();
     let mut run: Vec<usize> = Vec::new();
@@ -537,16 +495,12 @@ fn band_heat_bar(label: &str, mean_db: f32, color: &str) -> String {
 pub const DEFAULT_REPORT_TITLE: &str = "整曲总览报告";
 
 /// 把 [`SongOverview`] 渲染成单文件自包含 HTML 报告字符串（通用标题口径）。
-///
-/// 只渲染、不分析、不改数值；数值显示口径见模块文档。输出确定性：
-/// 同一份输入恒产出同一份 HTML（无时间戳、无随机 id）。
 #[must_use]
 pub fn render_html_report(overview: &SongOverview) -> String {
     render_html_report_with_title(overview, DEFAULT_REPORT_TITLE)
 }
 
 /// 带标题的渲染入口：报告头 `<h1>` 与 `<title>` 都用传入的标题（[`escape_html`] 后）；
-/// 空标题（或全空白）回退到通用标题 [`DEFAULT_REPORT_TITLE`]，不得输出空 `<h1>`。
 #[must_use]
 pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> String {
     let title = if title.trim().is_empty() {
@@ -573,7 +527,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
         escape_html(&meta.profile),
     ));
 
-    // ---- 封面标题带 ----
     html.push_str("<header class=\"cover\"><h1>");
     html.push_str(&title);
     html.push_str("</h1>");
@@ -589,8 +542,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     html.push_str(&format!(
         "<div class=\"chips\"><span class=\"chip\">调号 <b>{key}</b></span><span class=\"chip\">曲风 <b>{profile}</b></span><span class=\"chip\"><b>{total_bars}</b> 小节</span><span class=\"chip\">时长 <b>{duration} 秒</b></span><span class=\"chip\">速度 <b>{bpm} BPM</b></span><span class=\"chip\">schema <b>{schema}</b></span></div>",
     ));
-    // KPI 卡行（无数据不显该卡、不编造：无小节时高潮/张力/动态范围显 —；
-    // 总体重叠只在参评组数 > 0 时显）。
     html.push_str("<div class=\"kpi-row\">");
     let (climax_bar, climax_tension, dynamic_range) = if bars == 0 {
         ("—".to_owned(), "—".to_owned(), "—".to_owned())
@@ -629,12 +580,10 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
          单文件自包含，无外部资源，无脚本，可打印。</p></header>",
     );
 
-    // ---- 页内目录（纯 CSS 锚点，无 JS） ----
     html.push_str(
         "<nav class=\"toc\" aria-label=\"目录\"><a href=\"#overview\">总览</a><a href=\"#energy\">能量层</a><a href=\"#frequency\">频率层</a><a href=\"#density\">疏密层</a><a href=\"#emotion\">情绪层</a><a href=\"#clash\">分轨频率重叠</a><a href=\"#anomalies\">异常诊断</a><a href=\"#repetition\">自相似度</a></nav>",
     );
 
-    // ---- 总览摘要 ----
     html.push_str("<section id=\"overview\"><h2>总览</h2>");
     let summary_rows = vec![vec![
         summary.climax_bar.to_string(),
@@ -646,7 +595,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
         &["高潮小节", "最高张力", "动态范围 (LU)", "异常条数"],
         &summary_rows,
     ));
-    // 方差自适应后的实际权重 [响度, 密度, 音区, 和声, 配器]（和恒为 1.0）。
     html.push_str("<h3>分析权重</h3>");
     const WEIGHT_LABELS: [&str; 5] = ["响度", "密度", "音区", "和声", "配器"];
     for (index, label) in WEIGHT_LABELS.iter().enumerate() {
@@ -655,7 +603,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     html.push_str("<p class=\"note\">权重为方差自适应后的实际权重（和为 1.0）；有死特征时按设计稿 §3.6 衰减并重分配。</p>");
     html.push_str("</section>");
 
-    // ---- 能量层 ----
     html.push_str("<section id=\"energy\"><h2>能量层（LUFS）</h2>");
     html.push_str(&svg_chart(
         &[
@@ -697,7 +644,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     html.push_str("<p class=\"note\">−70.0 LUFS 为无有效读数哨兵（窗口未满 / 静音 / 无音频），不是测量值。</p>");
     html.push_str("</section>");
 
-    // ---- 频率层 ----
     html.push_str("<section id=\"frequency\"><h2>频率层（8 频段，dB）</h2>");
     const BAND_COLORS: [&str; 8] = [
         "#1f77b4", "#2ca02c", "#d62728", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f",
@@ -724,7 +670,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
         })
         .collect();
     html.push_str(&svg_chart(&band_lines, BAND_DB_FLOOR, 0.0, "dB", ""));
-    // 频段全曲均值能量热力条（均值 = 该频段各小节能量算术均值）。
     if bars > 0 {
         html.push_str("<h3>频段均值能量</h3>");
         for band in 0..8 {
@@ -761,7 +706,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     html.push_str("<p class=\"note\">频段能量为倾斜补偿后能量（+4.5 dB/oct 粉红倾斜补偿）；−120.0 dB 为频段能量下限（该频段无可测能量）。</p>");
     html.push_str("</section>");
 
-    // ---- 疏密层 ----
     html.push_str("<section id=\"density\"><h2>疏密层（触发率）</h2>");
     html.push_str(&svg_chart(
         &[
@@ -810,7 +754,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     ));
     html.push_str("</section>");
 
-    // ---- 情绪层 ----
     html.push_str("<section id=\"emotion\"><h2>情绪层（张力 / 效价）</h2>");
     let band_polygons = envelope_band_polygons(series);
     html.push_str(&svg_chart(
@@ -867,7 +810,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     html.push_str("<p class=\"note\">期望带缺失的小节显示 —（该段落未标注期望张力等级）；偏离超过 0.15 的小节进异常诊断。</p>");
     html.push_str("</section>");
 
-    // ---- 分轨频率重叠（schema 1.2；此前报告未渲染本节数据） ----
     html.push_str("<section id=\"clash\"><h2>分轨频率重叠</h2>");
     if clash.entries.is_empty() {
         html.push_str("<p>未检出分轨频率重叠（无参评轨对）。</p>");
@@ -878,7 +820,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
             clash.total_groups,
             clash.entries.len(),
         ));
-        // 逐小节总体重叠度柱状图（柱按该小节最大重叠度的严重度着色）。
         if !clash.bar_overlaps.is_empty() {
             let overlaps: Vec<f32> = clash.bar_overlaps.iter().map(|bar| bar.overlap).collect();
             let max_overlaps: Vec<f32> = clash
@@ -936,7 +877,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     }
     html.push_str("</section>");
 
-    // ---- 异常诊断 ----
     html.push_str("<section id=\"anomalies\"><h2>异常诊断</h2>");
     if summary.detected_anomalies.is_empty() {
         html.push_str("<p>未检出异常。</p>");
@@ -959,7 +899,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     }
     html.push_str("</section>");
 
-    // ---- 自相似度 ----
     html.push_str("<section id=\"repetition\"><h2>自相似度（repetition）</h2>");
     html.push_str(&format!(
         "<p>机械指数：{}（最佳非邻匹配 ≥ 0.95 的小节占比）</p>",
@@ -1006,7 +945,6 @@ pub fn render_html_report_with_title(overview: &SongOverview, title: &str) -> St
     }
     html.push_str("</section>");
 
-    // ---- 页脚 ----
     html.push_str(&format!(
         "<footer><p>schema 版本 {} · 整曲总览 HTML 报告（yeban-dsp 渲染器）</p></footer></div></body></html>",
         escape_html(overview.schema_version),

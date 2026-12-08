@@ -1,102 +1,4 @@
 //! `yeban_load_sfz` 与 `yeban_render_sfz_wav` 的实现：**SFZ 音色真的出声**。
-//!
-//! ## 为什么有这一条（缺口的实测证据，不是从词面推的）
-//!
-//! `AGENTS.md` §6.3 要求先 `grep` 交付形态再下结论。本线开工时实测：
-//!
-//! ```text
-//! grep -rn "sfz" crates/yeban-mcp/src/            ⇒ 当时只有 render.rs 的一个 unsupported 键
-//! grep -rn "yeban_load_sfz\|yeban_render_sfz_wav" crates/ ⇒ 0 命中
-//! ```
-//!
-//! 上面那个键就是**采样器绑定**，已在 `#221` **退役**（采样器现在真的被渲染）——
-//! 现行 `unsupported` 全集以 `domain/render.rs` 的 `KNOWN_UNSUPPORTED_KEYS` 为
-//! **唯一事实源**，里面没有它。
-//!
-//! `yeban_render_master` **能**导 WAV（真走 `yeban-render`，见 `render.rs` 的模块头），
-//! 但当时它的 `unsupported` 里**明写**"本模型版本（`DeviceKind`）里**没有** SFZ 设备
-//! 变体"⇒ 工具面**没有**任何通路让 SFZ 音色参与导出。本模块补的就是这一条。
-//!
-//! ## 数据流（每一段都复用既有设施，⛔ 无旁路）
-//!
-//! ```text
-//! yeban_load_sfz
-//!   读文件 ⇒ sha256(bytes)
-//!          ⇒ yeban_sfz::IncludeResolver::resolve_text_lossy(根文本, 基准目录)
-//!               ├─ 读到 ⇒ parse_sources(片段序列)
-//!               └─ 缺失 ⇒ 记一条 include_issue（⛔ 不失败；循环/超深仍是错误）
-//!          ⇒ 区域数 + 逐区域摘要 (键/力度范围 + sample 路径)
-//!          ⇒ 会话内 registry.insert(id, text + 片段序列 + 摘要 + 路径)
-//!               [MODEL-ISO-001 第 2 层]
-//!
-//! yeban_render_sfz_wav
-//!   活跃工程的 MIDI 片段 ⇒ 每个音符 (start_frame, frames, pitch, velocity)
-//!                        [与 render.rs 的连击/微时值格点**同一份**公式]
-//!                        力度可被 `velocity` 实参整段覆盖（不给 ⇒ 逐音符用自己的）
-//!          ⇒ 逐音符: 区域选择 Region::matches_key/matches_velocity ＋ 事件门控
-//!                    (Trigger::responds_to(NoteOn)：本工具只渲染 note-on ⇒
-//!                     `trigger=release` / `release_key` 的区域⛔ 不被选中)
-//!                    播放速率 Region::playback_rate
-//!                    总增益   Region::playback_spec(..).total_gain()
-//!          ⇒ 交织成立体声（音轨音量 × 等功率声相）
-//!          ⇒ render::write_master_container(.., with_bext = false)
-//!               ← 与 yeban_render_master **同一份**编码器：TPDF 抖动 → 24-bit PCM
-//!                 → RIFF 容器。⛔ 本模块不自写 RIFF 头。
-//!                 `false` = 不写 bext ⇒ 无时间戳 ⇒ 同一请求逐字节可复现。
-//!          ⇒ store::write_project_atomic(临时文件) ⇒ rename  [ARCH-SEC-004]
-//! ```
-//!
-//! ## 六条诚实登记（⛔ 不假装）
-//!
-//! 1. **采样文件会被真读**：`Region::sample_path()`（含 `<control> default_path=` 前缀的
-//!    **有效路径**）指向的样本由 [`read_sample_file`] 解码（`#223` 起与 app 的
-//!    `sfz_load::read_sample_file` **同一条分派**：`.wav`/`.wave` 走 hound **保声道**腿
-//!    `yeban_render::wav::read_plain_wav_f32`，其余走 `yeban_decode::decode_path`
-//!    ＝ symphonia 解码、交错样本原样保留；⭐ 立体声样本通路的 MCP 侧接线
-//!    （台账 §15.8）：样本连同声道数进 [`SampleFileReading`]，引擎摊平据此走
-//!    立体声通路；声道数 >2 与 app 同一条响亮拒绝），经 [`SampleCache`] 去重并受三条上限约束；
-//!    响应里的 `sampleSource` / `sampleFilesRead` 逐字反映读了哪些文件。
-//!    ⚠ 读不到（或没有区域声明 `sample=`）时，**只有 `yeban_render_sfz_wav` 这条
-//!    试听导出路径**会如实回退到 [`InMemorySfzSample::sine`]（内存正弦）并把原因写进
-//!    该工具的 `sampleSource`；装载回执里的 `sampleSource` 同样点名这条回退，
-//!    但**加上了适用范围**（它不描述绑轨后的母带路径）。
-//!    ⭐ `#275`：**何时非 0** 只有两条 —— ① 命中的区域不是 `sample=*silence`；
-//!    ② 它的 `sample=` 为空 / 路径读不到 / 解码失败。`notesUsingSineFallback` 就是
-//!    这两种情形下的音符数；`*silence` 与未命中区域**都不计**。
-//!    ⚠ 采样器轨（`yeban_render_master` 的 `TrackV3.sampler`）**没有**这条回退：
-//!    它走引擎 SFZ 支路，缺样本 ⇒ 静音 ＋ `notesWithoutSample`（`#274`/`#275`）。
-//!    装载回执的 `silentRegionCount` 因此按**引擎摊平口径**（缺样本 ＋ 内建静音）计数，
-//!    与 `yeban_render_master` 的 `sampler.silentRegionCount` 同一个含义（`#G4`）。
-//!    ⛔ 内建静音伪样本**不走这条路**（它没有文件可读，见第 6 条）。
-//! 2. **工具面没有设备链**：`DeviceKind` 没有 SFZ 变体，本模块**不**往
-//!    `TrackV3::devices` 里塞任何东西（塞一个就是发明规范）。SFZ 音色只在这一条
-//!    **显式**导出路径上取代 MIDI 合成源。
-//! 3. **没有循环**：SFZ 的 `loop_mode` / `loop_start` / `loop_end` 没有被求值
-//!    （`PlaybackSpec::loops()` 为真时**登记**，⛔ 不静默当一个长音）。
-//! 4. **只走 `yeban-sfz` 的公开口径**：区域选择用 `matches_key` / `matches_velocity`
-//!    ＋ 事件门控 `Trigger::responds_to(TriggerEvent::NoteOn)`（与引擎摊平门控
-//!    `non_cc_gates_open` **同一条谓词**；本工具只渲染 note-on，`trigger=release` /
-//!    `release_key` 的区域⛔ 不能在"按下"时被选中），速率用 `playback_rate`，增益用 `playback_spec(..).total_gain()` —— 本层
-//!    ⛔ 不重写这些规则（也没有把 `yeban-engine` 拖进 MCP：见
-//!    `crates/yeban-mcp/Cargo.toml` 的"轻量 crate"注释）。
-//! 5. ⭐ **`#include` 在装载期展开**（任务单 `#208`）：走 `yeban-sfz` 的
-//!    `IncludeResolver` + `parse_sources`（与 `yeban-engine` 的
-//!    `SfzInstrument::load_with_includes` **同一份**实现，⛔ 不是 MCP 侧第二套展开器）。
-//!    缺失的 include 只记进 [`SfzLoad::include_issues`]（⛔ 不让装载失败）；循环 / 超深 /
-//!    沙箱逃逸仍是错误。展开后的片段序列随 [`SfzLoad::sources`] 一起登记，因此
-//!    `yeban_render_sfz_wav` 的 `with_instrument` 重放的是**同一份**片段（⛔ 不是拿根文本
-//!    再 `parse_text` 把 include 悄悄丢掉）。
-//! 6. ⭐ **只认 `*silence`**（任务单 `#218`）：`sample=*silence` 是 SFZ 的**内建静音伪样本**
-//!    （⛔ 不是文件）。判据**只有一份**：`yeban-sfz` 的 [`Region::is_builtin_silence()`]
-//!    （判 `sample=` **原值**，⛔ 不判拼过 `default_path` 的 `sample_path()`；也⛔ 不判
-//!    `*Silence` 这类大小写变体）。装载期：**⛔ 不读盘**、⛔ 不进 `sampleFailures`、
-//!    计入 [`SfzLoad::silent_regions`] / [`SfzLoad::builtin_silent_regions`]、
-//!    区域状态逐字 [`BUILTIN_SILENCE_SOURCE`]；
-//!    渲染期：该区域**真的写零**（⛔ 不回退内存正弦）。其它 ARIA 内建波形
-//!    （`*sine` / `*saw` / `*square` / …）**未实现** —— 仍按普通样本路径处理。
-//!
-//! 本模块是**离线/控制侧**代码：`parse_text` / `parse_sources` 会分配 ⇒ ⛔ 不得在音频
-//! 回调里调用（红线 7 / `MUST-GATE-001`）。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -141,113 +43,28 @@ pub const DEFAULT_TONE_HZ: f32 = 440.0;
 pub const SAMPLE_SOURCE: &str = "in-memory-sine";
 
 /// 正弦回退的**适用范围**文案（报告缺口 `G4`）。
-///
-/// 装载/枚举回执里的 `sampleSource` 会带它：正弦回退只存在于 `yeban_render_sfz_wav`
-/// 试听导出路径；绑到采样器轨后 `yeban_render_master` 缺样本即整轨静音 —— 不带这句话
-/// 时，`yeban_load_sfz` 的回执会被读成"母带也有声"（Zimmer 2026-10-31 报告的实测：
-/// 同一乐器载入回执称回退正弦、渲染音频 −144.53 dBFS）。
 pub const SINE_FALLBACK_SCOPE: &str =
     "仅 yeban_render_sfz_wav 试听路径; 采样器轨不回退, 缺样本即整轨静音";
 
 /// ⭐ 内建静音伪样本的来源/状态文案（任务单 `#218`）。
-///
-/// 与 `yeban-app::sfz_load::BUILTIN_SILENCE_SOURCE` **逐字相同**（本 crate 不依赖 app，
-/// 因此这里是同一个显示字面量；**判定逻辑**仍只有 `yeban-sfz` 一份）。
-/// 它描述的区域状态是 `builtin-silence(*silence)` —— ⛔ 不是 `unreadable(...)`。
 pub const BUILTIN_SILENCE_SOURCE: &str = "builtin-silence(*silence)";
 
 /// 每个音符末尾的淡出帧数（去咔哒；与渲染侧振幅包络同族的最小实现——包络走引擎的 `release_s`）。
 const NOTE_FADE_FRAMES: u64 = 64;
 
 /// ⭐ `trigger=release` / `release_key` 的**离线尾巴长度**（秒）。
-///
-/// 离线没有 note-off 事件流，音符的结束帧就是 note-off；释放采样从那个帧开始播，
-/// 播到样本自己结束或到这条尾巴上限（引擎按声部播到样本尾，这里只是内存上限）。
 const RELEASE_TAIL_SECONDS: f32 = 2.0;
 
 /// 单个样本文件的**读取上限**（字节）。
-///
-/// `read_plain_wav` 会把整份 PCM 读进内存 ⇒ 一个 10 分钟的立体声文件就是几百 MB。
-/// 因此先看 `metadata.len()`：**超过上限就拒绝读取**，并把原因写进来源文案 ——
-/// ⛔ **绝不静默截断**（截断会让"听到的"与"文件里的"不是同一段音频，且没人知道）。
-///
-/// ⭐ **256 MiB**（2026-11-18 对齐）：此前本门是 64 MiB，而导入侧
-/// （`yeban-app` 的 `MAX_AUDIO_FILE_BYTES`）已按同一条理由升到 256 MiB
-/// —— 整曲级素材（伴奏、现场录音）常态超过 64 MiB，同一份文件在导入侧
-/// 读得进、在 SFZ 装载侧被挡住是口径分裂。两门现同为 256 MiB，但仍是
-/// **两个独立常量**：本门之外还有帧数/文件数预算（见下），导入侧没有。
-/// ⚠ 本门只管**单文件字节数**，另有帧数总量门（[`MAX_SAMPLE_FRAMES_TOTAL`]）；
-/// 该门已于 2026-11-18 升到 2^27 帧，等于本门以帧数最密的格式（16-bit
-/// 单声道）计的帧数 ⇒ **任何过本门的文件必过帧数门**（256 MiB 的 16-bit
-/// 立体声约 6 711 万帧、16-bit 单声道约 13 421 万帧，均 ≤ 2^27），帧数门
-/// 只约束同轨多文件合计。
 pub const MAX_SAMPLE_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
 /// 一次装载 / 一次渲染的**缺省**文件数上界（去重后**不同**文件数）。
-///
-/// ⚠ 1024 而不是 32／128／512：真实大库的**一件**乐器就会有上百份不同样本 ——
-/// `GM-StylePerc`（220 区域 / 184 份 wav）、`freepats-spanish-classical-guitar`
-/// （48 区域在 32 时只读到 26）；而 `Salamander Grand` 一件就要 **641 份**样本文件，
-/// 旧缺省 512 下必然截断 ⇒ 一批音区**静默缺席**（外部实测，2026-11-15）。
-/// 截断是**响亮报告**的（`sampleReadsTruncated` ＋ `sampleTruncation` 结构化记账
-/// ＋ `sfzSampleBudgetTruncated` 警告），但"读不全"会让大乐器的**力度层 / 音区层
-/// 静默缺席** ⇒ 默认值必须容得下真实乐器。1024 按"已知最重真实乐器 641 份
-/// × 约 1.6 余量"取（Wang 2026-11-15 裁决：512 → 1024）。
-/// 这一条只放行**文件数**，内存的真实上界仍是 [`MAX_SAMPLE_FRAMES_TOTAL`]。
-///
-/// ⭐ 运行期可用 `yeban_load_sfz.maxSampleFiles` / `yeban_render_master.maxSampleFiles`
-/// 覆盖（见 [`SampleLimits`]），⛔ 不必改常量重编。
 pub const MAX_SAMPLE_FILES_READ: usize = 1024;
 
 /// 一次装载 / 一次渲染的**缺省**帧数上界（所有文件**合计**，按**解码后**的规模算）。
-///
-/// ⚠ 为什么是 64,000,000 而不是 8,000,000：**八百万帧只够 181 s 单声道**，而真实乐器
-/// 一件就要 4–37 M 帧。VSCO-2-CE 的实测解码量（本仓库自带库，逐文件 WAV 头求和）：
-///
-/// | 乐器 | 帧数 | ≈ 内存 |
-/// | :--- | ---: | ---: |
-/// | `CelloEnsSpic` | 4.36 M | 17 MB |
-/// | `ViolinEnsSusVib` | 11.49 M | 46 MB |
-/// | `ContrabassSusVB` / `NV` | 11.99 / 13.20 M | 48 / 53 MB |
-/// | `FHornSus` | 12.66 M | 51 MB |
-/// | `TromboneSus` | 15.03 M | 60 MB |
-/// | `SViolinVib` | 18.59 M | 74 MB |
-/// | `GM-StylePerc` | **36.82 M** | 147 MB |
-///
-/// 旧默认值下装载 `FHornSus` 的读数是 `regions=29 samples=17 silent=12` —— **12 个音区
-/// 被预算砍掉，而采样器轨没有正弦回退**，那些音就是数字静音。旧值不是保护，是缺陷：
-/// 它等于"稍大一点的乐器就用不了力度分层"。
-///
-/// 新默认值按"一件最重的真实乐器 × 1.7 余量"取：64 M 帧 ＝ 256 MB 单声道 f32／轨。
-///
-/// ⭐ **2026-11-18 再升（Wang 裁决：总量门挡住过单文件门的文件就放开）**：
-/// 单文件门升到 256 MiB 后，256 MiB 的 16-bit 立体声约 6 711 万帧 > 6 400 万
-/// ⇒ 过字节门的文件被帧数门挡住，两门口径分裂。缺省总量升到 **2^27
-/// （134,217,728）帧**：等于 256 MiB 以帧数最密的格式（16-bit 单声道）计的
-/// 帧数 ⇒ 任何格式下、任何过单文件门的文件必过本门；本门从此只约束**同轨
-/// 多文件合计**。内存口径：2^27 帧 ＝ 512 MB 单声道 f32／轨（立体声存储
-/// 按声道数倍增）；逐轨记账与跨轨共享口径不变（见下）。
-/// ⚠ 记账口径是**逐轨**（[`TrackSampleCache`]），一次渲染里已解码的 PCM 由
-/// [`SampleStore`] 跨轨共享 ⇒ 峰值内存 ≈ 全部**不同**样本之和（实测本曲 12 件
-/// 乐器合计 157.7 M 帧 ≈ 630 MB），⛔ 不是"轨数 × 上界"。
-///
-/// ⭐ 运行期可用 `maxSampleFrames` 覆盖（见 [`SampleLimits`]）；`0` ＝ 不限。
 pub const MAX_SAMPLE_FRAMES_TOTAL: u64 = 134_217_728;
 
 /// 一次装载 / 一次渲染的**样本读取预算**（运行期可配置，⛔ 不是编译期常量）。
-///
-/// 三条上界里，单文件字节数是**格式护栏**（[`MAX_SAMPLE_FILE_BYTES`]，与预算无关），
-/// 其余两条由本类型承载：不同文件数、文件数之外的累计解码帧数。
-///
-/// ## 优先级
-///
-/// `resolve(调用方给的文件数, 调用方给的帧数)`：
-/// ① 调用方显式给值（`yeban_load_sfz` / `yeban_render_master` 的 `maxSampleFiles` /
-///   `maxSampleFrames`）→ ② [`MAX_SAMPLE_FILES_READ`] / [`MAX_SAMPLE_FRAMES_TOTAL`]。
-///
-/// ⚠ **`0` ＝ 不限**（两条都如此）—— 给"我知道这库有多大，别拦我"留一条正门；
-/// 截断仍然是响亮报告的（`sampleReadsTruncated` ＋ [`SampleTruncation`]
-/// 结构化记账 ＋ 逐条 `sampleFailures`），⛔ 从来不会静默丢弃。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SampleLimits {
     /// 不同样本文件数上界（`0` ＝ 不限）。
@@ -307,18 +124,12 @@ impl SampleLimits {
 }
 
 /// 样本失败文案里**文件数上限命中**的识别标记（构造点在 [`cache_get`]）。
-///
-/// 三个标记是失败文案与 [`classify_sample_failure`] 之间的**唯一**契约：
-/// ⛔ 不许在别处另写一份近似措辞 —— 文案漂移会让分类静默失效（单测
-/// `the_truncation_classifier_reads_all_three_limit_reasons` 钉住三条真实
-/// 文案都含各自标记）。
 pub const FILE_LIMIT_REASON_MARK: &str = "达到本次调用的上限";
 
 /// 样本失败文案里**帧数上限命中**的识别标记（构造点在 [`cache_get`]）。
 pub const FRAME_LIMIT_REASON_MARK: &str = "会超过本次调用的上限";
 
 /// 样本失败文案里**单文件字节上限命中**的识别标记（构造点在
-/// [`read_sample_file`] 与 `decode_sample_bytes`）。
 pub const SIZE_LIMIT_REASON_MARK: &str = "超过单文件上限";
 
 /// 一条样本失败命中的是哪条上限（分类不出 ⇒ 不是上限问题，是文件本身读不到）。
@@ -333,7 +144,6 @@ pub enum TruncationCause {
 }
 
 /// 把一条样本失败原因分类：命中上限 ⇒ `Some(cause)`；其余（文件不存在 /
-/// 解码失败 / 是目录…）⇒ `None`。
 #[must_use]
 pub fn classify_sample_failure(reason: &str) -> Option<TruncationCause> {
     if reason.contains(FILE_LIMIT_REASON_MARK) {
@@ -348,10 +158,6 @@ pub fn classify_sample_failure(reason: &str) -> Option<TruncationCause> {
 }
 
 /// 一次装载 / 渲染里**因上限被跳过**的结构化记账（按上限分计，⛔ 不是把
-/// `sampleFailures` 字符串再数一遍：文件数 / 帧数两条在 [`cache_get`] 的
-/// 命中点直接记账；单文件字节一条在同一命中点按 [`classify_sample_failure`]
-/// 分类 —— 三条缓存（[`SampleCache`] / [`TrackSampleCache`] /
-/// `EmbeddedSampleCache`）共用这一份口径）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SampleTruncation {
     /// 因**文件数上限**没读的**不同**文件数。
@@ -387,7 +193,6 @@ impl SampleTruncation {
     }
 
     /// 响应里的结构化形态：总跳过数 ＋ 逐条命中的上限（**名 ＋ 本次生效值
-    /// ＋ 跳过数 ＋ 改法**）；⛔ 只列真的命中的那几条（没命中的不假装）。
     #[must_use]
     pub fn to_value(&self, limits: SampleLimits) -> serde_json::Value {
         let mut hits = Vec::new();
@@ -444,30 +249,6 @@ pub struct SampleFileReading {
 }
 
 /// 读一份样本文件（先过**单文件字节上限**，再交给共享读取器）。
-///
-/// ## 格式面（⭐ `#223`：与 `yeban-app` 的 `sfz_load::read_sample_file` **同一条**）
-///
-/// | 后缀 | 解码腿 | 依据 |
-/// | :--- | :--- | :--- |
-/// | `wav` / `wave`（大小写不敏感） | [`yeban_render::wav::read_plain_wav_f32`]（hound） | ⭐ **保声道**：与单声道腿同一份换算本体（声道 0 逐位相同），交错 PCM 原样读出 |
-/// | **其余**（含 `.flac` / `.ogg` / 无后缀） | [`yeban_decode::decode_path`]（symphonia） | ⭐ **保声道**：交错样本原样（与 app 的非 WAV 腿同一口径） |
-///
-/// ⚠ **为什么按后缀而不是按内容嗅探**：与 app 的 `decode_sample_classified` 逐字同一条
-/// 理由 —— 内容嗅探会给 `.wav` 增加一次探测，并让"哪个读取器先认领"变成隐含规则；
-/// 按后缀分派让"WAV 走老腿、读数逐字不变"这条**可判据的**承诺成立。
-///
-/// ⚠ **归一化不在本函数里**：WAV 腿的归一化在 `yeban-render`，非 WAV 腿的归一化在
-/// `yeban-decode`（symphonia）；两条腿都 ⛔ 不折声道，`describe` 同形
-/// （`file(<path> frames=<每声道帧数> channels=<声道数> rate=<采样率>)`，与 app 两腿同形）。
-/// 声道数 >2 ⇒ [`unsupported_channel_count`] 响亮拒绝（与 app 同一条、同一句文案）。
-///
-/// 本函数只多做两件属于 MCP 侧的事：
-/// ① **先看 `metadata.len()`** 再决定读不读（两条腿都会把整份 PCM 读进内存）；
-/// ② 把读数包成 [`SampleFileReading`]（`Arc` 让同一份样本被多个音符共享）。
-///
-/// # Errors
-///
-/// 返回**人话原因**（⛔ 不是 `Fault`）：调用方按"如实回退"处理，而不是让整次调用失败。
 pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
     let metadata = std::fs::metadata(path)
         .map_err(|error| format!("{} ({})", path.display(), error.kind()))?;
@@ -493,13 +274,8 @@ pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
         }
         (pcm, channels, sample_rate, describe)
     } else {
-        // ⭐ 立体声接线（台账 §15.8）：FLAC／OGG 等由 `yeban-decode` 按**内容**探测
-        // 容器，交错样本**原样**交出（⛔ 不再 `step_by` 折声道 0 —— 那是 R315
-        // 单声道口径，已被立体声样本通路取代；与 app 的 `decode_with_yeban_decode`
-        // 逐条同形：声道数随 PCM 一起交出、`describe` 同形、帧数按每声道计）。
         let asset = yeban_decode::decode_path(path, &yeban_decode::DecodeOptions::default())
             .map_err(|error| format!("{}: {error}", path.display()))?;
-        // `decode_path` 保证 `channels >= 1`（0 声道的布局在闸门处就被拒）。
         let channels = asset.channels();
         if channels > 2 {
             return Err(unsupported_channel_count(
@@ -528,8 +304,6 @@ pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
 }
 
 /// 声道数 >2 的**响亮拒绝**文案（与 app 的 `sfz_load::unsupported_channel_count`
-/// 同一条、同一句：引擎只支持单声道与立体声样本，多声道文件如实报失败、
-/// ⛔ 不静默丢声道）。
 fn unsupported_channel_count(display: &str, channels: u16) -> String {
     format!(
         "`{display}`: unsupported channel count {channels} (only mono and stereo sample files are supported)"
@@ -537,9 +311,6 @@ fn unsupported_channel_count(display: &str, channels: u16) -> String {
 }
 
 /// 后缀是不是**既有 hound WAV 腿**的那一族（`wav` / `wave`，大小写不敏感）。
-///
-/// ⚠ 只决定**走哪条腿**，⛔ 不决定成功与否（与 app 的 `is_wav_suffix` 逐字同一条判据）。
-/// ⛔ 不用内容嗅探：那会给 `.wav` 多一次读盘/探测，见 [`read_sample_file`] 的文档。
 #[must_use]
 pub(crate) fn is_plain_wav_suffix(path: &Path) -> bool {
     path.extension()
@@ -550,22 +321,15 @@ pub(crate) fn is_plain_wav_suffix(path: &Path) -> bool {
 }
 
 /// ⭐ 第五份报告 A-2：一个被引用样本的**处置**（互斥五档，按 `sample=` 有效
-/// 路径登记在 [`SfzLoad::sample_dispositions`]）。
-///
-/// 修前引擎摊平的 `missing_sample_paths` 把三件不同的事混成一桶：文件根本
-/// 不存在、文件在但没读（按需装载未触达／预算拒绝）、文件在但读不动。
-/// 报告与 `missing` 口径自此只认 [`Self::NotFound`]；其余各归各档。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SampleDisposition {
     /// 真的读到并解码成功（进了提供表）。
     Loaded,
     /// **没读**：按需装载判定本区域不会发声而跳过，或读盘预算拒绝再读。
-    /// 文件在不在、能不能读，本次都没有验证。
     NotLoaded,
     /// 读了，但**文件不存在**（内嵌腿 = 映射表无此键 / CAS 池无此资产）。
     NotFound,
     /// 文件在，但**格式不受支持**（容器认不出 / 编解码器未启用 / 位深不支持 /
-    /// `.wav` 后缀装着非 WAV 内容）。
     Unsupported,
     /// 文件在、格式也认得，但**读不动**（内容损坏、超单文件字节门等）。
     Other,
@@ -575,7 +339,6 @@ pub enum SampleDisposition {
 
 impl SampleDisposition {
     /// 合并优先级（同一路径被多个区域引用时取**信息量最高**的那次结果）：
-    /// 真读结果（`Loaded` 与三档失败）覆盖 `NotLoaded`；同级取先到者。
     fn rank(self) -> u8 {
         match self {
             Self::Loaded => 3,
@@ -600,9 +363,6 @@ fn record_sample_disposition(
 }
 
 /// 文件头是不是 WAV 家族（`RIFF`/`RF64` ＋ `WAVE`；与 app 的
-/// `sfz_load::looks_like_wav_family` 同一条判定）。
-///
-/// 只读前 12 字节；读不到 ⇒ 不是 WAV 家族。
 fn looks_like_wav_family(path: &Path) -> bool {
     use std::io::Read as _;
     let mut file = ok_or_return!(std::fs::File::open(path), false);
@@ -614,15 +374,6 @@ fn looks_like_wav_family(path: &Path) -> bool {
 }
 
 /// ⭐ 第五份报告 A-2：把一次**读失败**归档（⛔ 不返回 `Loaded`）。
-///
-/// 判定顺序（与 app 的 `classify_sample_failure` / `classify_decode_failure`
-/// 同一口径在本侧字符串接口上的落点）：
-/// 1. 预算拒绝（`cache_get` 的两条固定文案）⇒ 根本没读 ⇒ `NotLoaded`；
-/// 2. 内嵌腿的缺失文案（映射表无键 / CAS 无资产）⇒ `NotFound`；
-/// 3. 解码器自己的"不支持"文案（`yeban-decode` 的容器/编解码器两条、
-///    WAV 腿的位深、hound 失败且文件头不是 WAV 家族）⇒ `Unsupported`；
-/// 4. 解析后路径在盘上不存在 ⇒ `NotFound`；
-/// 5. 其余 ⇒ `Other`。
 fn classify_failed_read(resolved: &Path, reason: &str) -> SampleDisposition {
     if reason.contains("不再读盘") || reason.contains("拒绝再读") {
         return SampleDisposition::NotLoaded;
@@ -647,17 +398,7 @@ fn classify_failed_read(resolved: &Path, reason: &str) -> SampleDisposition {
 }
 
 /// `sample=` 的路径解析：先做词法沙箱检查，再相对 SFZ 文件所在目录解析，最后
-/// 对**已存在的最深祖先** canonicalize 并断言仍在 SFZ 根目录内（防符号链接逃逸）。
-///
-/// 绝对路径与 `..` 一律返回 [`yeban_sfz::SfzError`]，不再原样放行。
-///
-/// # Errors
-///
-/// [`yeban_sfz::SfzError::SampleAbsolutePath`] / `SampleEscape` / `SampleInvalidPath`。
 pub fn resolve_sample_path(sfz_path: &Path, sample: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
-    // ⭐ T-FIX-444：标准库布局 `Programs/../Samples` 是合法库内相对路径；
-    // 沙箱根由 `library_root_for_sfz` 提升到库根，仍由
-    // `resolve_sample_under_roots` 在 canonicalize 后复核是否越出库根。
     let base = sfz_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -668,9 +409,6 @@ pub fn resolve_sample_path(sfz_path: &Path, sample: &str) -> Result<PathBuf, yeb
 }
 
 /// 把 SFZ 样本路径里的 Windows 分隔符 `\` 归一成 `/`（与 app 的
-/// `sfz_load::normalize_sample_path` **同一份语义**、**同一份实现**）。
-///
-/// **零分配**地借用原字符串；只有真的含 `\` 时才分配一份归一后的副本。
 #[must_use]
 fn normalize_sample_path(sample: &str) -> std::borrow::Cow<'_, str> {
     if sample.contains('\\') {
@@ -681,8 +419,6 @@ fn normalize_sample_path(sample: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// 归一之后，`C:/…` 形式（盘符 ＋ 分隔符）算**绝对路径** —— 即使宿主是 Unix。
-///
-/// 只认 `字母:` 后紧跟 `/` 的形式（`C:foo` 是盘符相对路径，不在此列）。
 #[must_use]
 fn is_windows_drive_absolute(sample: &Path) -> bool {
     sample.to_str().is_some_and(|text| {
@@ -695,10 +431,6 @@ fn is_windows_drive_absolute(sample: &Path) -> bool {
 type SampleEntries = BTreeMap<PathBuf, Result<SampleFileReading, String>>;
 
 /// 一次调用里的**样本文件缓存**（去重 + 上界 + 逐条如实记账）。
-///
-/// 上界三条（任一命中就**停止再读**并如实标注，⛔ 不静默丢弃）：
-/// ① 单个文件字节数 > [`MAX_SAMPLE_FILE_BYTES`]；② 不同文件数 > `limits.max_files`；
-/// ③ 累计解码帧数 > `limits.max_frames`。②③ 由 [`SampleLimits`] 运行期给出。
 #[derive(Debug, Default)]
 pub struct SampleCache {
     entries: SampleEntries,
@@ -725,10 +457,6 @@ impl SampleCache {
     }
 
     /// 取一份样本（命中缓存则**不**重复读盘）。
-    ///
-    /// # Errors
-    ///
-    /// 返回**人话原因**：读盘失败、上界命中（含"已截断"）。
     pub fn get(&mut self, path: &Path) -> Result<SampleFileReading, String> {
         let Self {
             entries,
@@ -799,12 +527,6 @@ impl SampleCache {
 }
 
 /// 读一份样本时的**共同记账**（[`SampleCache`] 与 [`TrackSampleCache`] 共用同一份实现）。
-///
-/// 记账口径逐条不变：命中 ⇒ 直接返回（**不**计帧、**不**计文件数）；上界命中 ⇒
-/// 记一条 `Err` 到本次调用的表里并置 `truncated`，同时在 `truncation` 里按
-/// 上限分计一笔；读成功 ⇒ 累加帧数。读取本身报的失败里只有**单文件字节
-/// 上限**一条属于上限命中（按 [`classify_sample_failure`] 分类记账并同样置
-/// `truncated` —— 修前这条不置位，`sampleReadsTruncated` 对它恒 `false`）。
 #[allow(clippy::too_many_arguments)]
 fn cache_get(
     path: &Path,
@@ -849,8 +571,6 @@ fn cache_get(
             }
         }
         Err(reason) => {
-            // 单文件字节上限的拒绝由读取腿自己报（文案含
-            // [`SIZE_LIMIT_REASON_MARK`]）⇒ 它同样是上限命中：记账 + 置截断位。
             if let Some(cause) = classify_sample_failure(&reason) {
                 *truncated = true;
                 truncation.record(cause);
@@ -863,30 +583,10 @@ fn cache_get(
 }
 
 /// [`load_with`] 的**只读样本视图**：让"装载"既能用一次性缓存（[`SampleCache`]），
-/// 也能用一次渲染内的共享池（[`TrackSampleCache`]），而记账口径只有一份。
 pub trait SampleReads {
     /// 取一份样本（命中 ⇒ **不**重复读盘）。
-    ///
-    /// # Errors
-    ///
-    /// 返回**人话原因**：读盘失败、上界命中（含"已截断"）。
     fn get(&mut self, path: &Path) -> Result<SampleFileReading, String>;
     /// 把一条 `sample=` 解析成交给 [`SampleReads::get`] 的路径。
-    ///
-    /// 盘上腿（默认实现）：宿主文件系统沙箱 [`resolve_sample_path`] ——
-    /// 词法检查＋`canonicalize` 后复核仍在库根内，⛔ 不动。
-    ///
-    /// 内嵌腿（[`EmbeddedSampleCache`] 覆盖）：容器相对口径的**词法**拼接
-    /// （与保存侧 [`embedded_sample_key`] 同一条语义），⛔ 不碰文件系统、
-    /// 不套用宿主沙箱 —— 内嵌样本只可能来自 CAS 映射表，折叠后的键到不了
-    /// 宿主磁盘；容器路径与宿主路径的区分就落在这一个方法上（⛔ 不是
-    /// "宿主上不存在就放行"）。
-    ///
-    /// # Errors
-    ///
-    /// 盘上腿：[`yeban_sfz::SfzError`]（绝对路径／逃逸／无效路径）；
-    /// 内嵌腿：仅 NUL（[`yeban_sfz::SfzError::SampleInvalidPath`]），
-    /// 其余键查不到时由 [`SampleReads::get`] 按缺样本响亮登记。
     fn resolve_sample(&self, sfz_path: &Path, raw: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
         resolve_sample_path(sfz_path, raw)
     }
@@ -929,14 +629,6 @@ impl SampleReads for SampleCache {
 }
 
 /// ⭐ `#276`：**一次渲染调用内**已解码样本的共享池。
-///
-/// 同一份样本被**多条轨**引用 ⇒ 只解码一次（`read_sample_file` 只在池里没有时调用）。
-/// ⚠ 预算（文件数 / 帧数 / 截断）**不**在池上记账 —— 它由每条轨自己的
-/// [`TrackSampleCache`] 按与 [`SampleCache`] **逐条相同**的口径记账，因此
-/// `SfzLoad` 的 `sampleSources` / `sampleFailures` / `sampleFramesLoaded` /
-/// `sampleReadsTruncated` 与"每条轨各读一遍"时**逐字相同**。
-///
-/// 生命周期＝一次 `build`（渲染）；渲染结束随作用域释放，⛔ 不跨调用留存。
 #[derive(Debug, Default)]
 pub struct SampleStore {
     decoded: SampleEntries,
@@ -967,9 +659,6 @@ impl SampleStore {
 }
 
 /// 一条轨在共享池上的**预算视图**（记账口径与 [`SampleCache`] 逐条相同）。
-///
-/// 存在理由：池负责"同一文件只解码一次"，本类型负责"每条轨仍按自己的上限记账"——
-/// 两者分开，才能既省解码、又让每条轨的读数（含截断）与修前**逐字相同**。
 #[derive(Debug)]
 pub struct TrackSampleCache<'a> {
     store: &'a mut SampleStore,
@@ -1048,10 +737,6 @@ const CODE_IO: ErrorCode = ErrorCode::IoError;
 const CODE_RANGE: ErrorCode = ErrorCode::InvalidParameterRange;
 const CODE_RENDER: ErrorCode = ErrorCode::RenderFailed;
 
-// ---------------------------------------------------------------------------
-// ① yeban_load_sfz
-// ---------------------------------------------------------------------------
-
 /// 一条区域的只读摘要。
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionSummary {
@@ -1070,39 +755,24 @@ pub struct RegionSummary {
     /// 根音（`pitch_keycenter`）。
     pub pitch_keycenter: i32,
     /// ⭐ 滤波类型（`fil_type` 的规范名，见 [`FilterType::name`]；缺省
-    /// `lpf_2p`）。规范内 23 个值都能解析且全部有 DSP 实现
-    /// （`filterImplemented` 恒为 `true`；能力报告见 [`SfzLoad::unsupported_filter_types`]）。
     pub filter_type: FilterType,
     /// ⭐ 滤波增益（`fil_gain`，dB，原样；缺省 0）。
-    ///
-    /// 只被 `lsh` / `hsh` / `peq` 消费；其它类型原样回显、不生效。
     pub filter_gain_db: f32,
     /// 是否由音符触发（`key=-1` 时为 `false`）。
     pub trigger_by_note: bool,
     /// 该区域是否要求循环（`loop_mode` 命中且窗口有效）——本实现**不**展开循环。
     pub loops: bool,
     /// ⭐ `sample=` 是**内建静音伪样本** `*silence`（任务单 `#218`）。
-    ///
-    /// 判定来自 [`Region::is_builtin_silence()`]（与引擎/app **同一份**）；为真时该区域
-    /// 不读盘、不计入 `sampleFailures`、渲染时写零。
     pub builtin_silence: bool,
     /// `sample=` 指向的文件的**读取真相**：`file(<path> frames=N rate=R)`（读到了）
-    /// 或 `unreadable(<path>): <原因>`（没读到 ⇒ ⚠ 只有 `yeban_render_sfz_wav` 试听
-    /// 路径回退内存正弦；绑到采样器轨（`yeban_render_master`）则该轨整轨静音）；
-    /// ⭐ 内建静音则是 [`BUILTIN_SILENCE_SOURCE`]（没有文件可读）。
     pub sample_file_state: String,
     /// ⭐ CC 门控（`loccN` / `hiccN` 归约后的闭区间，解析产物 [`Region::cc_gates`]
-    /// 的原样抄录）。乐器初值状态（`set_ccN` 种子，未声明的 CC = 0）下初值落在
-    /// 区间外的区域不会发声，见 [`CcGateCensus`]。
     pub cc_gates: Vec<CcGate>,
     /// ⭐ CC 触发门（`on_loccN` / `on_hiccN` 归约后的闭区间，解析产物
-    /// [`Region::cc_triggers`] 的原样抄录；与 [`RegionSummary::cc_gates`]
-    /// 同形，判定口径见解析层字段文档）。
     pub cc_triggers: Vec<CcGate>,
     /// ⭐ `amplitude` 基值（线性百分比，缺省 [`AMPLITUDE_DEFAULT_PERCENT`] = 100）。
     pub amplitude: f32,
     /// ⭐ `amplitude` 族的 CC 调制项（[`Region::cc_modulations`] 里
-    /// `target == ModTarget::Amplitude` 的子集，原样抄录）。
     pub amplitude_cc_mods: Vec<CcMod>,
 }
 
@@ -1142,25 +812,6 @@ impl RegionSummary {
 }
 
 /// ⭐ **乐器初值状态下的门控普查**（装载期一次算清，⛔ 不是渲染期判定）。
-///
-/// 口径：每路控制器取乐器初值 —— 文件 `<control>` 里 `set_ccN` 声明了的取
-/// 种子值，没声明的取 MIDI 缺省值 `0`。这正是离线渲染探针的种子层
-/// （`CcProbe`，路线 a）与 [`DemandLoadFilter::wants`] 并入种子后的可达集
-/// 在「无泳道」时的同一份状态：普查说静音的区域，就是离线渲染里（无泳道
-/// 干预时）真的不会发声的区域。没有 `set_ccN` 的乐器初值全 `0`，普查结果
-/// 与旧「全 0」口径逐条相同。回执键名 `silentAtDefaultCc` 是既有 wire 形状，
-/// 沿用不改（其语义自路线 a 起是「乐器初值」）。
-/// 一条区域在初值状态下**不可发声**，当且仅当下面两条之一成立：
-///
-/// - **门控（gate）**：某个 `loccN` / `hiccN` 区间不含该控制器的初值
-///   （初值 `< lo` 或 `> hi`）；
-/// - **振幅（amplitude）**：`amplitude` 基值 ＋ 各 `amplitude_*ccN` 调制项在
-///   初值处的值（`delta × curve(初值 / 127)`，曲线解析不到的项不贡献 —— 求值走
-///   `Instrument::amplitude_value_with_cc`）恰为 `0` ⇒ 有效增益 `value / 100 == 0`。
-///
-/// ⚠ 只写 `amplitude_ccN=100` 而基值缺省 100 的区域**不算**静音：曲线 0 在
-/// `x = 0` 处为 `0` ⇒ 有效值仍是 `100`、增益恰 `1.0`（`modulation.rs` §5 的裁决）。
-/// ⚠ 交叉淡化（`xfin_*` / `xfout_*`）不在本普查内：那是逐块增益，不是区域门控。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CcGateCensus {
     /// 乐器初值下不可发声的区域总数（门控与振幅的**并集**，同一区域只计一次）。
@@ -1187,7 +838,6 @@ impl CcGateCensus {
 }
 
 /// `initialCc` 的回执形态：控制器号 → 值（JSON 对象键 = 十进制字符串；
-/// `BTreeMap` 迭代序 = 控制器号升序，两次回执逐字一致）。
 pub fn initial_cc_value(initial_cc: &BTreeMap<u8, u8>) -> serde_json::Value {
     serde_json::Value::Object(
         initial_cc
@@ -1198,27 +848,12 @@ pub fn initial_cc_value(initial_cc: &BTreeMap<u8, u8>) -> serde_json::Value {
 }
 
 /// 对一整件乐器做 [`CcGateCensus`] 普查（纯函数：只读解析产物，⛔ 不碰文件系统）。
-///
-/// 探针 = 文件 `<control> set_ccN` 种子（未声明者 MIDI 缺省 `0`）：种子值在解析期
-/// 已被限定在 `0..=127`（越界是解析错误，见 `yeban-sfz` 的 `set_cc_declaration`），
-/// 因此本读数与引擎摊平的 `CcSeedTable` 逐值相同。带用户 `initialCc` 时走
-/// [`cc_gate_census_seeded`]（用户值覆于文件种子之上）。
-///
-/// 振幅求值属主是 `yeban-sfz` 的 [`Instrument::amplitude_value_with_cc`]：
-/// 公式、曲线解析与「解析不到的项不贡献」都在那一处，本普查只给探针，
-/// ⛔ 不在这里自己求值曲线。
 #[must_use]
 pub fn cc_gate_census(instrument: &Instrument<'_>) -> CcGateCensus {
     cc_gate_census_seeded(instrument, &BTreeMap::new())
 }
 
 /// ⭐ **带用户初始 CC 的门控普查**：探针 = 生效种子值（用户初始值 ?? 文件
-/// `set_ccN` 初值 ?? `0`，即 [`yeban_sfz::instrument::merged_cc_defaults`]
-/// 的逐项读法）。
-///
-/// 装载带 `initialCc` 时，回执普查必须按**将要播种**的值算：否则会出现
-/// 「摘要说静音、实际已播种发声」的矛盾。`initial_cc` 为空时**不得**走本
-/// 函数（调用方走 [`cc_gate_census`]，与改前逐字一致）。
 #[must_use]
 pub fn cc_gate_census_seeded(
     instrument: &Instrument<'_>,
@@ -1235,12 +870,6 @@ pub fn cc_gate_census_seeded(
 }
 
 /// 在给定 CC 探针下对一整件乐器做 [`CcGateCensus`] 普查（纯函数：只读解析
-/// 产物，⛔ 不碰文件系统）。
-///
-/// 门控口径：探针值落在某门控的 `[lo, hi]` 之外 ⇒ 该门控关着 ⇒ 区域计门控
-/// 静音、该门控的 CC 进 `cc_numbers`。探针全 `0` 时「`0` 不在 `[lo, hi]`
-/// 内」与 `lo > 0` 等价 ⇒ 与 [`cc_gate_census`] 的历史口径逐项一致；
-/// 振幅口径同理（探针全 `0` 即在 CC = 0 处求值）。
 fn cc_gate_census_with_probe(
     instrument: &Instrument<'_>,
     probe: &dyn Fn(u8) -> u8,
@@ -1294,40 +923,20 @@ pub struct SfzLoad {
     /// SFZ 原文（根文件；会话 registry 的载荷之一）。
     pub text: String,
     /// ⭐ 已展开 `#include` 的片段序列（`Some` ⇒ `parse_sources`；`None` ⇒ 纯文本
-    /// `parse_text`，即根路径没有可用的 UTF-8 文件名时的既有行为）。
     pub sources: Option<Arc<[SfzSource]>>,
     /// ⭐ 容错展开时被跳过的 include（空 ⇒ 全部目标都读到了）。
     pub include_issues: Vec<IncludeIssue>,
     /// ⭐ T-FIX-2005425：成功命中的 include（含实际落盘路径与入口/Programs 基准）。
     pub include_hits: Vec<IncludeHit>,
     /// ⭐ 解析器的非致命降级 / 钳位告警（未知 opcode、越界值钳位、丢弃的段等）。
-    ///
-    /// `yeban-sfz` 已经把「默认不能静默」落在自己的装载报告里；这一层**原样**
-    /// 带出，避免 MCP 调用方只看到 `loaded:true` 而不知道文件被降级处理过。
     pub parser_warnings: Vec<Warning>,
     /// 区域摘要（顺序 = 文件里的顺序）。
     pub regions: Vec<RegionSummary>,
     /// ⭐ **引擎摊平口径**的静音区域数（缺样本 ＋ 内建静音；任务单 `#218` 起计数、
-    /// 报告缺口 `G4` 起与渲染侧对齐）。
-    ///
-    /// 口径与 app 的 `sfz_load::silent_region_count`、引擎 `PreparedSfz::silent_region_count`
-    /// **逐条相同**：一条区域只要**不会产生采样输出**（`sample=*silence`、没声明 `sample=`、
-    /// 或声明的文件读不到 / 解码失败）就计入。因此 `yeban_load_sfz` / `yeban_list_instruments`
-    /// 的 `silentRegionCount` 与 `yeban_render_master` 的 `sampler.silentRegionCount`
-    /// **可以直接比**（报告缺口 `G4` 修前：前者只数内建静音、后者是摊平 ⇒ 同一乐器
-    /// 一个报 0、另一个报 360，正是被报告点名的矛盾）。
-    ///
-    /// ⚠ 正弦回退**不**改变这个计数：它只存在于 `yeban_render_sfz_wav` 试听导出路径，
-    /// 采样器轨（`yeban_render_master`）缺样本就是静音（模块头第 1 条）。
     pub silent_regions: usize,
     /// ⭐ 内建静音（`sample=*silence`）的**子集**（任务单 `#218`）。
-    ///
-    /// 与 app 的 `builtin_silent_region_count` 同口径；`silent_regions` 已包含它。
     pub builtin_silent_regions: usize,
     /// ⭐ P1 按需装载：本次渲染因判定为不会发声而跳过解码的区域数。
-    ///
-    /// ⛔ 不计入 `silent_regions`：它们不是缺样本，是渲染步按本轨音符/CC 主动不读；
-    /// 逐条摘要的 `sample_file_state` 登记为 `skippedDemandLoad`。
     pub skipped_regions: usize,
     /// 是否复用了已装载的同一份内容（内容寻址 ⇒ 同文本同一个 instrumentId）。
     pub reused: bool,
@@ -1338,57 +947,27 @@ pub struct SfzLoad {
     /// 读失败的样本文件（`unreadable(...)` 摘要，升序）。
     pub sample_failures: Vec<String>,
     /// ⭐ 第五份报告 A-2：每个被引用样本的**处置**（键 = `sample=` 有效路径
-    /// 原样字符串，与引擎摊平的去重键同一句；`BTreeMap` ⇒ 顺序确定）。
-    ///
-    /// 与 [`Self::sample_failures`] 在**同一次**区域遍历里产出：前者是给人看的
-    /// 原因串，后者是给程序判的互斥五档（见 [`SampleDisposition`]）。
-    /// `missing` 口径自此只收 [`SampleDisposition::NotFound`]。
     pub sample_dispositions: BTreeMap<String, SampleDisposition>,
     /// 是否命中过读盘上界（文件数 / 累计帧数 / 单文件字节数）。
     pub sample_reads_truncated: bool,
     /// 累计解码帧数（所有读成功的文件之和）。
     pub sample_frames_loaded: u64,
     /// ⭐ 因上限被跳过的**结构化**记账（按上限分计；全 0 ＝ 没命中过上限）。
-    ///
-    /// `sample_reads_truncated` 只说"截没截"，本字段说"被哪条上限、截了几个"，
-    /// 回执里与 [`Self::limits`] 一起读才是完整的四要素（名＋值＋计数＋改法，
-    /// 改法在 `sfzSampleBudgetTruncated` 警告与逐条 `sampleFailures` 里）。
     pub sample_truncation: SampleTruncation,
     /// ⭐ 因上限命中而静音的区域数（[`Self::silent_regions`] 中可归因于预算
-    /// 的那部分；区域回路按失败原因分类计，⛔ 不含真缺文件 / 解码失败的静音）。
     pub budget_silent_regions: usize,
     /// ⭐ 本次装载**用的**预算（回显；`sampleReadsTruncated` 是不是"被这条预算"截的，
-    /// 只有把它一起报出来才能判）。
     pub limits: SampleLimits,
     /// ⭐ 生效种子状态下的门控普查（[`cc_gate_census`]，装载期与摘要同一次解析算出）。
-    ///
-    /// 缺省普查按文件 `<control> set_ccN` 种子算（未声明者 0）；本次装载带
-    /// [`Self::initial_cc`] 时，普查改走 [`cc_gate_census_seeded`]（按用户覆盖后
-    /// 的生效值算），字段语义随之为「初始 CC 生效后仍不可发声的区域数」——
-    /// 不得出现摘要说静音、实际已播种的矛盾。
     pub cc_census: CcGateCensus,
     /// ⭐ 用户显式初始 CC（`yeban_load_sfz.initialCc` / 预制 `cc` 段；空表 =
-    /// 未给）。域校验与预制段共用 `yeban_model::preset::validate_initial_cc`。
     pub initial_cc: BTreeMap<u8, u8>,
     /// ⭐ **生效 CC 种子缺省表** = 文件 `<control> set_ccN` ⊕ 用户初始 CC
-    /// （用户覆盖文件），由全仓唯一的合并实现
-    /// [`yeban_sfz::instrument::merged_cc_defaults`] 在装载期算出；这正是
-    /// 引擎种子表（`CcSeedTable::from_cc_defaults`）的入参形态 —— 消费侧
-    /// （实时快照边界播种）读它，用户值与文件值进同一张表。
-    /// `initial_cc` 为空时与文件 `cc_defaults()` 逐项相等。
     pub cc_seed_defaults: BTreeMap<u16, u8>,
 }
 
 impl SfzLoad {
     /// 装载的样本来源**汇总文案**（如实：读到就点名文件，读不到就说原因）。
-    ///
-    /// - 读到了至少一个文件 ⇒ `file(<第一个来源>)`（其余进 `sampleSources` 数组）；
-    /// - 一个都没读到 ⇒ [`SAMPLE_SOURCE`]（内存正弦）＋**回退原因**（若有区域声明了 `sample=`）；
-    ///   ⭐ **回退带适用范围**：正弦只属于 `yeban_render_sfz_wav` 试听导出路径，
-    ///   绑到采样器轨后 `yeban_render_master` **不回退**（报告缺口 `G4`：不带范围时，
-    ///   "in-memory-sine (回退: ...)" 会被读成"母带也有声"，而实测是整轨数字静音）；
-    /// - ⭐ 只有内建静音区域、既无文件也无失败 ⇒ [`BUILTIN_SILENCE_SOURCE`]
-    ///   （⛔ 不说成 `in-memory-sine` —— 那会把"按设计静音"说成"缺文件回退"）。
     #[must_use]
     pub fn sample_source(&self) -> String {
         let silence_note = if self.builtin_silent_regions > 0 {
@@ -1397,7 +976,6 @@ impl SfzLoad {
             String::new()
         };
         match (self.sample_sources.first(), self.sample_failures.first()) {
-            // `describe` 自己就以 `file(` 开头 ⇒ ⛔ 不再包一层 `file(...)`。
             (Some(first), _) => format!(
                 "{first}{}{silence_note}",
                 if self.sample_sources.len() > 1 {
@@ -1415,23 +993,18 @@ impl SfzLoad {
     }
 
     /// ⭐ 第五份报告 A-2：处置 = [`SampleDisposition::NotFound`] 的样本路径
-    /// （升序，去重 —— `sample_dispositions` 的键序即字典序）。
-    ///
-    /// 这是 `missing` 的**唯一**新口径：只有"文件不存在"进 `missing`。
     #[must_use]
     pub fn not_found_sample_paths(&self) -> Vec<String> {
         self.paths_with_disposition(SampleDisposition::NotFound)
     }
 
     /// ⭐ 第五份报告 A-2：处置 = [`SampleDisposition::NotLoaded`] 的样本路径
-    /// （升序，去重）：文件在不在本次没有验证 —— 按需装载未触达或预算拒绝。
     #[must_use]
     pub fn not_loaded_sample_paths(&self) -> Vec<String> {
         self.paths_with_disposition(SampleDisposition::NotLoaded)
     }
 
     /// ⭐ T-FIX-1137：处置 = [`SampleDisposition::Escape`] 的样本路径
-    /// （升序，去重）：`sample=` 原样字符串，沙箱拒绝 ⛔ 不再只落 `other`。
     #[must_use]
     pub fn escaped_sample_paths(&self) -> Vec<String> {
         self.paths_with_disposition(SampleDisposition::Escape)
@@ -1471,14 +1044,6 @@ impl SfzLoad {
     }
 
     /// **只读**地把原文（或已展开的片段序列）交给 `yeban-sfz` 的解析器
-    /// （`plan` 与 `apply` 共用一份口径）。
-    ///
-    /// ⭐ `sources` 为 `Some` 时重放**同一份**片段序列 —— 否则渲染路径会把装载时
-    /// 展开过的 include 悄悄丢掉（区域数变 0，音符无处可去）。
-    ///
-    /// # Errors
-    ///
-    /// 文本非法 ⇒ `INVALID_PARAMETER_RANGE` + `data.reason = "sfzParseFailed"`。
     pub fn with_instrument<R>(&self, f: impl FnOnce(&Instrument<'_>) -> R) -> Result<R, Fault> {
         parse_expanded(&self.text, self.sources.as_deref()).map(|instrument| f(&instrument))
     }
@@ -1490,9 +1055,6 @@ impl SfzLoad {
     }
 
     /// ⭐ T-FIX-2005425：成功命中的 `#include` 的 JSON 形态。
-    ///
-    /// 每条带 `from` / `line` / `path` / `resolved`（实际落盘路径）/ `base`
-    /// （`entry` 或 `Programs`），装载回执据此写明“实际命中路径”。
     #[must_use]
     pub fn include_hits_value(&self) -> serde_json::Value {
         include_hits_value(&self.include_hits)
@@ -1508,19 +1070,6 @@ impl SfzLoad {
     }
 
     /// ⭐ G4（`[MCP-TOOL-EXT-SFZ-LOAD]`）：样本读不到时的**非阻塞警告**。
-    ///
-    /// `loaded: true` 说的是"SFZ 文本解析成功、registry 注册成功"，**不**蕴含
-    /// "有声音"：仓库采样是登记式（`assets/samples/manifest.json` 的 `policy`，
-    /// 9.371 GiB 不随包分发），按 `instruments[].repo` + `pin` 外取后才会读到文件。
-    /// 一个样本文件都读不到时，`status` 仍是 `success` —— 若没有这条警告，
-    /// 调用方就只能从 `sampleFailures` 数组里自己数出"整轨绝对静音"。
-    /// 因此口径与 `domain/render.rs` 的 `silent_sources_warning` 同型：
-    /// 点名数量、给例子、说清后果（采样器轨**没有**正弦回退，见模块头第 1 条 ⚠）、
-    /// ⛔ 不自动修、⛔ 不阻断。
-    ///
-    /// ⚠ **只数非预算失败**：因上限被跳过的文件不在这条里数 —— 它们在盘上、
-    /// 不是缺失，本条的 hint（照 manifest 外取）对它们是**误导**；那一类由
-    /// [`Self::budget_truncation_warning`] 单独点名（改法是抬预算，不是补文件）。
     #[must_use]
     pub fn samples_warning(&self) -> Option<serde_json::Value> {
         let failures: Vec<&String> = self
@@ -1554,13 +1103,6 @@ impl SfzLoad {
     }
 
     /// ⭐ 样本被**预算上限**跳过时的**非阻塞警告**（与 [`Self::samples_warning`] 同型）。
-    ///
-    /// 与 `sfzSamplesUnreadable` 的分工：那条管"文件不在 / 读不出"，这条管
-    /// "文件在盘上、但本次预算装不下"。四要素必须齐：**命中哪个上限**
-    /// （逐条 `hits`：名 ＋ 本次生效值）、**被跳过的文件数**（按上限分计）、
-    /// **因此静音的区域数**（`silentRegions`）、**改法**（`maxSampleFiles` /
-    /// `maxSampleFrames` 提高或 0=不限；单文件上限是格式护栏，须切小/转码）。
-    /// ⛔ 不阻断、⛔ 不自动改预算。
     #[must_use]
     pub fn budget_truncation_warning(&self) -> Option<serde_json::Value> {
         if !self.sample_truncation.any() {
@@ -1611,12 +1153,6 @@ impl SfzLoad {
     }
 
     /// ⭐ 乐器初值下有区域不发声时的**非阻塞警告**（与 [`Self::samples_warning`] 同型）。
-    ///
-    /// `loaded: true` 只说解析与注册成功；分层选奏法的库（`loccN` 分层）在初值层
-    /// 之外的区域**本来就不发声** —— 这不是错误，但调用方若不知道，就会把
-    /// "没声"误诊成装载失败。因此普查非 0 时点名：数量、原因分计、涉及的 CC 号，
-    /// 以及怎么让它发声（注入 `MidiCc` 泳道；泳道值覆于 `set_ccN` 种子之上）。
-    /// ⛔ 不阻断、⛔ 不自动改。
     #[must_use]
     pub fn cc_gate_warning(&self) -> Option<serde_json::Value> {
         if self.cc_census.silent_regions == 0 {
@@ -1644,9 +1180,6 @@ impl SfzLoad {
     }
 
     /// 解析器逐条降级 / 钳位告警的 JSON 形态（`sfzParserWarning`）。
-    ///
-    /// `display` 是 `yeban-sfz` 的逐字诊断；`detail` 是调试形态（含行号与
-    /// 结构化字段），两者都不改写、不吞掉任何一条。
     #[must_use]
     pub fn parser_warnings_value(&self) -> Vec<serde_json::Value> {
         self.parser_warnings
@@ -1681,15 +1214,6 @@ impl SfzLoad {
     }
 
     /// ⭐ **能力报告**（T-FIX-278）：规范内但本仓**未实现**的 `fil_type`。
-    ///
-    /// 逐类型聚合（类型名 → 区域下标，BTreeMap ⇒ 名字升序、下标升序；下标即
-    /// `regionDetails[].index`）。空 ⇒ 全部类型都有 DSP 实现（T-FIX-2006225
-    /// 起 23 个全部实现，本函数恒为空；机制保留供未来新增类型复用）。
-    ///
-    /// ⚠ **这些区域照样装载**（解析成功、采样/包络照旧），只有滤波器**直通**
-    /// —— 本函数的作用是让调用方知道"这个类型没生效"，⛔ 不是第二条失败通道。
-    /// 修前这 12 个规范值直接 `InvalidOption` ⇒ **整份乐器无法装载**（ISS
-    /// ISS-MWU4GFOJ-47EAFF 的病根）：合法 SFZ 文件不该因为用了规范类型而全盘拒绝。
     #[must_use]
     pub fn unsupported_filter_types(&self) -> Vec<serde_json::Value> {
         let mut by_type: std::collections::BTreeMap<&'static str, Vec<usize>> =
@@ -1753,15 +1277,10 @@ impl SfzLoad {
             "contentAddressed": true,
             "reused": self.reused,
         });
-        // ⭐ T-FIX-278：规范内未实现的 fil_type 在这里**显式点名**（只在命中时
-        // 出现，免得给普通回执添噪声）；T-FIX-2006225 起 23 个全部实现、恒为空，
-        // 机制保留供未来新增类型复用。
         let unsupported = self.unsupported_filter_types();
         if !unsupported.is_empty() {
             data["unsupportedFilterTypes"] = serde_json::Value::Array(unsupported);
         }
-        // ⭐ 用户初始 CC 只在非空时回显（不带参装载的回执与改前逐字一致）；
-        // 复用登记时回报的是**登记时**的那份（与 `path` / `sampleHz` 同口径）。
         if !self.initial_cc.is_empty() {
             data["initialCc"] = initial_cc_value(&self.initial_cc);
         }
@@ -1816,25 +1335,11 @@ impl SfzLoad {
 }
 
 /// 解析 SFZ 文本（**纯文本模式**：`#include` 被忽略，既有行为）。
-///
-/// 装载路径用 `parse_expanded`（带已展开的片段序列）；本函数只保留给
-/// "手里只有文本"的调用方，⛔ 不要在装载路径上用它（那会把 include 悄悄丢掉）。
-///
-/// # Errors
-///
-/// 文本非法 ⇒ `INVALID_PARAMETER_RANGE` + `data.reason = "sfzParseFailed"`。
 pub fn parse(text: &str) -> Result<Instrument<'_>, Fault> {
     parse_expanded(text, None)
 }
 
 /// 只解析 SFZ（含 `#include` 展开）并取出**声明样本路径**，⛔ 不读样本字节。
-///
-/// 给 `yeban_list_presets` 的样本可用状态用：这里只要“声明了哪些文件”，
-/// 再由调用方 stat；⛔ 不走 [`load`]（那会把整包样本解码一遍，列表不该付这个成本）。
-///
-/// # Errors
-///
-/// SFZ 读不到 / 非 UTF-8 / 语法错 / include 循环等 ⇒ [`Fault`]。
 pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Fault> {
     let bytes = super::store::read_bounded(sfz_path, 16 * 1024 * 1024, "SFZ 文件")
         .map_err(|error| Fault::io_msg(format!("读取 SFZ 文件: {error:?}")))?;
@@ -1865,21 +1370,6 @@ pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Faul
 }
 
 /// T-FIX-661：从 SFZ（**含 `#include` 展开**）提取独占组关系，返回
-/// `(off_by, 触发键集, 受害键集)`。
-///
-/// 与 `yeban-engine` 的 `SfzInstrument::load_with_includes` 同源：
-/// `IncludeResolver` 展开 `#include` 后 `parse_sources` 解析片段序列 —— 独占组
-/// 往往写在被包含文件里（如 karoryfer 鼓组的 `mappings/hihat_14_map.sfz` 用
-/// `$htclstkey`=42 / `off_by=10`，受害键 56 在另一被包含文件），纯文本
-/// `parse_text` 会忽略 `#include` ⇒ 漏报。
-///
-/// 返回 owned 键集，避开 `SfzSource` 的借用生命周期。`keys_of` 口径与渲染期
-/// `check_choke_groups_not_split` 的 `lokey..=hikey` / key mask 一致。
-///
-/// # Errors
-///
-/// 读盘失败 / 非 UTF-8 / include 循环 / 解析失败 ⇒ [`Fault`]（由调用方决定
-/// 是响亮拒绝还是交给渲染期守卫兜底）。
 pub(crate) fn choke_group_keys(sfz_path: &Path) -> Result<Vec<ChokeGroupKeys>, Fault> {
     let bytes = super::store::read_bounded(sfz_path, 16 * 1024 * 1024, "SFZ 文件")
         .map_err(|error| Fault::io_msg(format!("读取 SFZ 文件: {error:?}")))?;
@@ -1919,14 +1409,6 @@ pub(crate) fn choke_group_keys(sfz_path: &Path) -> Result<Vec<ChokeGroupKeys>, F
 }
 
 /// 解析根文本或**已展开的片段序列**（本模块唯一的解析入口）。
-///
-/// `Some(sources)` ⇒ `parse_sources`（跨片段状态延续，`#include` 真的进来了）；
-/// `None` ⇒ `parse_text`（纯文本，既有行为）。
-///
-/// # Errors
-///
-/// 解析器拒绝（语法 / 行超长 / 警告上限等）⇒ `INVALID_PARAMETER_RANGE`
-/// + `data.reason = "sfzParseFailed"`。
 fn parse_expanded<'a>(
     text: &'a str,
     sources: Option<&'a [SfzSource]>,
@@ -1940,36 +1422,18 @@ fn parse_expanded<'a>(
 }
 
 /// 把 `yeban-sfz` 的错误映射成 MCP 的领域错误（码取自 D25 联集，⛔ 不发明新码）。
-///
-/// 循环 include 也走这条：`error` 的 `Display` 是
-/// `include cycle detected at ...` ⇒ 调用方拿得到逐字原因。
 fn sfz_fault(error: &yeban_sfz::SfzError) -> Fault {
     fault_json!(domain_with_data, CODE_RANGE, format!("SFZ 文本被解析器拒绝: {error}"), "reason": "sfzParseFailed",
             "parser": format!("{error:?}"),)
 }
 
 /// 一次 include 展开的结果：片段序列 ＋ 被跳过的 include ＋ 实际命中记录
-/// （`None` ⇒ 纯文本模式）。
 type ResolvedIncludeSources = (Vec<SfzSource>, Vec<IncludeIssue>, Vec<IncludeHit>);
 
 /// T-FIX-661：一个 SFZ 独占组 `(off_by, 触发键集, 受害键集)`。
 type ChokeGroupKeys = (u32, Vec<u8>, Vec<u8>);
 
 /// ⭐ 在**装载期**展开 `#include`（任务单 `#208`）。
-///
-/// 与 `yeban-engine` 的 `SfzInstrument::load_with_includes` 走**同一份** `yeban-sfz`
-/// 实现：`IncludeResolver` 做沙箱 + 环检测 + 容错展开，`parse_sources` 解析片段序列。
-/// 本函数只补两件 MCP 侧的事：
-/// ① 由**根文件路径**推出基准目录与 entry（`path.parent()` / `path.file_name()`）；
-/// ② 把错误映射成 [`Fault`]。
-///
-/// 返回 `None` ⇒ 路径没有可用的 UTF-8 文件名（例如以 `..` 结尾的怪路径）⇒ 调用方
-/// 退回纯文本模式（`parse_text` 的既有行为），⛔ 不因为一个无法定位的文件名让装载失败。
-///
-/// # Errors
-///
-/// 循环 / 超深 / 超文件数 / 沙箱逃逸 / 被包含文件非 UTF-8 ⇒ [`Fault`]
-/// （`INVALID_PARAMETER_RANGE` + `sfzParseFailed`）。**缺失的目标不是错误**。
 fn resolve_include_sources(
     text: &str,
     path: &Path,
@@ -2037,15 +1501,6 @@ fn include_issues_value(issues: &[IncludeIssue]) -> serde_json::Value {
 }
 
 /// 解析 `maxSampleFiles` / `maxSampleFrames` 两个预算实参（两个工具共用同一份口径）。
-///
-/// 形状规则（与工具面其余整数实参同一条纪律）：
-/// - 缺键 / `null` ⇒ `None` ⇒ 用[`SampleLimits::default`]；
-/// - 整数 `>= 0`（`0` ＝ **不限**）⇒ 覆盖；
-/// - 负数 / 非整数 / 布尔 / 字符串 ⇒ `INVALID_PARAMETER_RANGE`（⛔ 不静默钳制）。
-///
-/// # Errors
-///
-/// 两个键任一不是非负整数 ⇒ `INVALID_PARAMETER_RANGE`（带 `field` 与 `received`）。
 pub fn parse_sample_limits(
     arguments: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<SampleLimits, Fault> {
@@ -2058,36 +1513,13 @@ pub fn parse_sample_limits(
             Some(other) => Err(fault_json!(domain_with_data, CODE_RANGE, format!("`{field}` 必须是非负整数 (0 = 不限), 实际收到 {other}"), "field": field, "received": other.to_string())),
         }
     };
-    let max_files = read("maxSampleFiles")?.map(|value| {
-        // `usize` 在 32 位宿主上比 u64 窄 ⇒ 用 try_from 而不是 as（⛔ 不静默截断）。
-        usize::try_from(value).unwrap_or(usize::MAX)
-    });
+    let max_files =
+        read("maxSampleFiles")?.map(|value| usize::try_from(value).unwrap_or(usize::MAX));
     let max_frames = read("maxSampleFrames")?;
     Ok(SampleLimits::resolve(max_files, max_frames))
 }
 
 /// 解析 `yeban_load_sfz` 的实参（**只做形状校验**，读文件在 [`load`] 里）。
-///
-/// # 相对路径（⭐ 补丁 `P1`）
-///
-/// `path` 为**相对路径**时，按 [`super::render::resolve_sampler_path`] 的**四档**解析
-/// （工程目录 ⇒ 采样库根 ⇒ 仓库根 ⇒ cwd），与 `yeban_render_master` 说同一句话。
-/// 修前这里只 `PathBuf::from(path)`，随后直接 `fs::metadata` —— 于是"哪条路径算数"
-/// 在工具面有**两套**答案：装载要绝对、渲染要相对；而
-/// `docs/SFZ_SAMPLE_ACQUISITION.md` 教的正是在工程里存 `assets/samples/<乐器>/…`
-/// 这种相对形态。
-///
-/// 三条纪律：
-///
-/// - **绝对路径⛔ 不过四档**：原样返回，前序调用逐字节不变（严格扩张）；
-/// - **四档都不中⛔ 不报错**：仍返回原样路径，由 [`load`] / [`plan_load_sfz`] 以既有
-///   的 `sfzReadFailed` 报告 —— 错误码与 `data.reason` 的形状不变，只是 `path`
-///   现在可能已被解析成绝对路径；
-/// - `project_dir` 为 `None`（没打开工程）⇒ 少掉"工程目录"一档，其余三档照试。
-///
-/// # Errors
-///
-/// 缺 `path` / 空 `path` / `sampleHz` 非有限正数 ⇒ `INVALID_PARAMETER_RANGE`。
 pub fn parse_load_arguments(
     arguments: &serde_json::Map<String, serde_json::Value>,
     project_dir: Option<&std::path::Path>,
@@ -2121,21 +1553,6 @@ pub fn parse_load_arguments(
 }
 
 /// 解析 `yeban_load_sfz` 的可选 `initialCc`（用户初始 CC：控制器号 → 值）。
-///
-/// 校验分工照 `MidiCc` 自动化写入口的先例（形状层 / 模型层两段）：
-/// - **形状层（本函数）**：必须是 JSON 对象；键必须是十进制整数字符串，
-///   值必须是整数；键或值装不进 `u8`（负数 / 非整数 / `> 255`）⇒ 在这里
-///   响亮拒绝，`data` 带 `{field, controller, value}` 便于定位；
-/// - **域层（共享实现）**：键/值落在 `128..=255`（装得进 `u8`、不在 MIDI
-///   CC 域 `0..=127` 内）⇒ 交全仓唯一的域校验
-///   `yeban_model::preset::validate_initial_cc` 拒绝（与预制 `cc` 段同一份），
-///   ⛔ 不在这里再写一份、⛔ 不钳位。
-///
-/// 未给 / `null` ⇒ 空表（不播种任何用户值，行为与改前逐字一致）。
-///
-/// # Errors
-///
-/// 非对象、键非十进制整数、值非整数或装不进 `u8`、键/值越出 CC 域。
 pub fn parse_initial_cc(
     arguments: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<BTreeMap<u8, u8>, Fault> {
@@ -2176,7 +1593,6 @@ pub fn parse_initial_cc(
         }
         out.insert(controller as u8, number as u8);
     }
-    // 域层：与预制 `cc` 段共用同一份校验（128..=255 在这里响亮拒绝）。
     yeban_model::preset::validate_initial_cc(&out).map_err(|error| {
         fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 域校验失败：{error}"), "field": "initialCc")
     })?;
@@ -2184,15 +1600,7 @@ pub fn parse_initial_cc(
 }
 
 /// `path` → **真的存在**的那份文件；解析不出（四档都不中）⇒ 原样返回。
-///
-/// 与 [`super::render::resolve_sampler_path`] 是**同一个函数**（⛔ 不复制候选表）：
-/// 后者在绝对路径 / 四档都不中时返回 `Fault`，这里把它翻成"原样"，因为装载失败
-/// 的报告职责在 [`load`]，本函数只管"能不能先换成一份找得到的路径"。
 fn resolve_load_path(raw: &str, project_dir: Option<&std::path::Path>) -> PathBuf {
-    // ⚠ `resolve_sampler_path` 收的是**工程文件**的路径、内部取 `parent()` 当"工程目录"。
-    // 所以这里要**补一个文件名**再交过去 —— 直接传目录会再被削一层（实测：传
-    // `/x/projects` ⇒ 候选变成 `/x/assets/samples/…`，工程目录那一档整个失效）。
-    // 没有活跃工程时给一个不存在的相对名 ⇒ `parent()` 为空 ⇒ 跳过该档。
     let anchor = match project_dir {
         Some(dir) => dir.join("__active_project__.yeban"),
         None => PathBuf::from("__no_project__"),
@@ -2204,15 +1612,6 @@ fn resolve_load_path(raw: &str, project_dir: Option<&std::path::Path>) -> PathBu
 }
 
 /// 装载一份 SFZ：读文件 ⇒ SHA-256 ⇒ 解析 ⇒ 区域摘要。
-///
-/// **只读**：不写盘、不改工程。`assign_id` 由调用方（`Domain`）按已有的 registry 决定。
-/// `limits` 是这一次装载的样本读取预算（[`SampleLimits`]；实参
-/// `maxSampleFiles` / `maxSampleFrames` 由调用方解析后传进来）。
-///
-/// # Errors
-///
-/// - `IO_ERROR`：文件不存在 / 是目录 / 读失败；
-/// - `INVALID_PARAMETER_RANGE`：非 UTF-8 文本，或 SFZ 文本被解析器拒绝。
 pub fn load(
     path: &Path,
     sample_hz: f32,
@@ -2229,11 +1628,6 @@ pub fn load(
 }
 
 /// 绑定预检的轻量探针：只读 SFZ 文本、样本路径与文件头，不解码样本帧。
-///
-/// 这是 [`load`] 的**只看头**兄弟：SFZ 读取/`#include` 展开/区域解析走同一套设施，
-/// 但逐区域只拒绝"路径解析失败、文件不存在/不是文件、格式不支持、文件头读不动"，
-/// 不调用 [`read_sample_file`]，因此不产生 PCM、不占 [`SampleLimits`] 的帧/文件预算。
-/// 被预算截断或未触达的情形在这里不存在，也就不会把"没读"误报成"没有"。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SfzProbe {
     /// 读不到的样本，按 `sample=` 原样字符串去重。
@@ -2275,13 +1669,6 @@ impl ProbeIssueReason {
 }
 
 /// 只读文件头地预检一份 SFZ 的全部有效样本路径。
-///
-/// 无需求过滤器：绑定动作没有"本次会不会发声"的信息，必须覆盖所有区域；
-/// 但仍不进入帧解码。`*silence` 与空 `sample=` 照旧跳过。
-///
-/// # Errors
-///
-/// SFZ 本身读不到、不是 UTF-8、`#include` 循环/越界或解析失败 —— 与 [`load`] 同。
 pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
     let document = read_sfz_document(path)?;
     let instrument = match document.resolution.as_ref() {
@@ -2324,10 +1711,6 @@ pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
 }
 
 /// 单个样本文件的文件头探针。
-///
-/// WAV 后缀走 [`probe_plain_wav`]（与 [`read_sample_file`] 的 WAV 腿同源）；
-/// 其余走 [`yeban_decode::probe_path`]（与 [`read_sample_file`] 的 symphonia 腿同源）。
-/// 两者都不读样本帧。无法判定格式一律落 `Unreadable`，⛔ 不静默当可用。
 fn probe_sample_header(path: &Path) -> Result<(), (ProbeIssueReason, String)> {
     let metadata = std::fs::metadata(path).map_err(|error| {
         let reason = if error.kind() == std::io::ErrorKind::NotFound {
@@ -2365,8 +1748,6 @@ fn probe_sample_header(path: &Path) -> Result<(), (ProbeIssueReason, String)> {
                 format!("不支持的 WAV 位深 {bits}"),
             )),
             Err(error) => {
-                // 与 [`classify_failed_read`] 同一条分流：`.wav` 头不是 RIFF/WAVE
-                // ⇒ 格式不支持；RIFF/WAVE 头但内容锁死 ⇒ 文件不可读。
                 if looks_like_wav_family(path) {
                     Err((ProbeIssueReason::Unreadable, error.to_string()))
                 } else {
@@ -2397,54 +1778,12 @@ fn probe_sample_header(path: &Path) -> Result<(), (ProbeIssueReason, String)> {
 }
 
 /// 提供表的一行：`sample=` 的**原样字符串** ＋ 该文件的读取结果（读不到 ⇒ `Err`）。
-///
-/// ⭐ `#276`：这张表由 [`load_with`] 在同一次解析里产出，供引擎摊平使用。
 pub type SampledProviderEntry = (String, Result<SampleFileReading, String>);
 
 /// 引擎摊平用的**提供表**（按区域首见顺序、按 `sample=` 原样字符串去重）。
 pub type SampledProviderTable = Vec<SampledProviderEntry>;
 
 /// [`load`] 的**共享样本池 ＋ 提供表**版本（⭐ `#276`）。
-///
-/// ⭐ P1 按需装载：渲染步的命中区域判定器。
-///
-/// 只供渲染路径（[`load_with`] 的 `wanted` 参数）使用：按本轨的音符与 CC 状态，
-/// 判断一条 SFZ 区域在本次离线渲染里会不会发声。判定**逐条复刻引擎自己的选择语义**
-/// （`SfzVoicePool::trigger_note` ＋ `flatten_regions` 的摊平门控），⛔ 不是按音高估算：
-///
-/// - **通道**：采样器路径不传通道，摊平固定通道 `1` ⇒ 区域必须含通道 `1`。
-/// - **键位切换**（摊平期 `last=None`、`down≡false` 时的 `keyswitch_ok`）：`sw_down` ⇒ 永假；
-///   `sw_last` 有值且与 `sw_default` 不等（含无缺省）⇒ 假；`sw_up` 不挡；无门控 ⇒ 过。
-/// - **CC 门控**：离线探针来自本轨 `MidiCc` 泳道 ＋ 宏级联 ＋ 本乐器自带的 `set_ccN`
-///   种子（`CcProbe` 的种子层，路线 a —— 推翻 `#112` 的「种子只进实时会话」旧口径，
-///   Wang 2026-11-14 裁决）。种子在本构造器之外并入（[`Self::with_cc_seeds`]，
-///   装载点拿到解析产物时调用；本构造器不读文件），优先级与探针组表一致：
-///   **有有效泳道／级联的控制器以泳道可达集为准，种子不并入；没有泳道的控制器
-///   以种子值 `(v, v)` 为可达集；两者都没有的控制器恒 `(0, 0)`**。
-///   **没有条目不等于控制器不可达**：MIDI CC 的缺省值是 `0`，所以无条目时每一路
-///   控制器都按 `(0, 0)` 参与门控判定 —— 含 `0` 的区间（例如 `hicc105=63`、
-///   `locc1=0 hicc1=127`）照常发声，不含 `0` 的区间（例如 `locc105=64`）在没有
-///   种子与泳道时不发声。有泳道的控制器取值落在「曲线值域 ＋ 宏偏移值域」内
-///   （`value_at` 首末保持、段内插值 ⇒ 值恒在点值域内；宏偏移 ＝ 各路
-///   `depth × 宏曲线值` 之和）。CC 门控一控制器一门 ⇒ 逐门区间交集判定是精确的
-///   （各控制器取值独立选取）。
-///
-///   ⚠ 修前这一条写的是「无有效探针 ⇒ 门控区域一律不发声」。实测后果：`locc/hicc`
-///   分层选奏法的库（`cithara-barbarica` 的 `locc105=64`/`hicc105=63`、
-///   `aliexpress-erhu`、`ixox-flute` 的 `locc$F1_ART=0 hicc$F1_ART=42`）在没有 CC 泳道
-///   的工程里被**整件判死** —— 渲染回执是 `samples=0`、`silent=全部区域`、
-///   `missing=[全部样本]`，而同一个 sfz 走 `yeban_load_sfz` 却逐条 `file(... frames=…)`。
-///   这就是「编辑器里能试听、渲染出来整轨没声」的根因。
-/// - **音符匹配**：键/力度范围（`trigger_by_note == false` 即 `key=-1` ⇒ 永不命中）＋ trigger 族。
-///   `Attack`/`First`/`Legato` 走 note-on 掩码；`First` 要求 `held == 0`（轨内首个音符起音时
-///   恒成立 ⇒ 只要有匹配音符就计入，多算安全）；`Legato` 要求 `held > 0`（至少两个音符
-///   才可能 ⇒ 音符总数 `< 2` 时排除，多算安全）；`Release`/`ReleaseKey` 族当前引擎无
-///   note-off 样本触发入口，但按任务要求保守计入（匹配音符即命中，多算安全）。
-/// - **超集安全**：静音摆放、概率音符、循环重复、超 `MAX_NOTES_PER_TRACK` 丢弃的音符
-///   一律照常计入 —— 它们至多让过滤器多读文件，⛔ 绝不会让可发声区域被漏掉。
-///   轮询变体（`seq_*`）不在区域判定里：同一音高的全部变体按同一音符命中 ⇒ 全计入。
-///
-/// 构造只读工程模型（音符、泳道、宏映射），⛔ 不碰文件系统、不解码。
 #[derive(Clone)]
 pub struct DemandLoadFilter {
     /// 本轨全部 MIDI 音符的 `(pitch, velocity)`（含静音摆放的音符，见超集安全）。
@@ -2452,8 +1791,6 @@ pub struct DemandLoadFilter {
     /// 本轨音符总数（`Legato` 门控用）。
     total_notes: usize,
     /// 每路控制器的离线探针可达整数区间 `[lo, hi]`（已 clamp 到 `0..=127`）。
-    /// 无条目的控制器恒 `0`（与「没有探针」同一条缺省，见 `wants` 的 CC 分支）。
-    /// 经 [`Self::with_cc_seeds`] 并入种子后，无泳道控制器的条目是种子值 `(v, v)`。
     cc_reachable: BTreeMap<u8, (u8, u8)>,
 }
 
@@ -2474,11 +1811,8 @@ impl DemandLoadFilter {
             }
         }
         let total_notes = notes.len();
-        // 本轨 MidiCc 泳道的曲线值域（`read_enabled` 且有点 ⇒ 有效；否则不算曲线）。
         let mut curve_range: BTreeMap<u8, (f32, f32)> = BTreeMap::new();
-        // 宏级联到本轨 MidiCc 目标的偏移值域（`depth × 宏曲线值` 之和；逐控制器累加）。
         let mut cascade_range: BTreeMap<u8, (f32, f32)> = BTreeMap::new();
-        // 宏级联是否非零（`CcProbe::is_zero` 口径：全部点都 `0.0` ⇒ 级联为零）。
         let mut cascade_nonzero: BTreeSet<u8> = BTreeSet::new();
         if let Some(track_v3) = project.tracks.get(&track) {
             for (target, lane) in &track_v3.automation_lanes {
@@ -2502,8 +1836,6 @@ impl DemandLoadFilter {
                 }
             }
         }
-        // 宏级联扫描与 `MacroCascade::for_target` 同口径：全部音轨的 `Macro` 泳道
-        // （`read_enabled` 且有点）→ 所属宏参数的映射 → 目标是本轨 MidiCc 且 `depth != 0`。
         for track_v3 in project.tracks.values() {
             for (lane_target, lane) in &track_v3.automation_lanes {
                 let AutomationTarget::Macro {
@@ -2558,8 +1890,6 @@ impl DemandLoadFilter {
         for controller in controllers {
             let has_curve = curve_range.contains_key(&controller);
             let has_cascade = cascade_nonzero.contains(&controller);
-            // `CcProbe::new` 的取舍：曲线 present 或级联非零 ⇒ 该控制器进探针；
-            // 否则该控制器不在探针里（探针存在时恒 `0`，见 `wants` 的缺省分支）。
             if !has_curve && !has_cascade {
                 continue;
             }
@@ -2585,19 +1915,10 @@ impl DemandLoadFilter {
     }
 
     /// 并入一份乐器自带的 `set_ccN` 种子表（`Instrument::cc_defaults()`），返回新判定器。
-    ///
-    /// 并集口径与 `CcProbe` 的组表**逐条一致**（泳道赢）：`cc_reachable` 已有条目
-    /// （＝该控制器有有效泳道／宏级联）的控制器**不动**；没有条目的控制器若有
-    /// 种子 `(cc, v)`（`cc ≤ 127`；域外声明不进 CC 域，与 `CcSeedTable` 同口径），
-    /// 插入 `(v, v)` —— 探针在该控制器上恒读种子值，可达集就是单点。
-    /// 空种子表 ⇒ 返回的判定器与 `self` 逐字段相同（无 `set_ccN` 的工程装载
-    /// 行为与接线前一致）。
     #[must_use]
     pub fn with_cc_seeds(&self, defaults: &BTreeMap<u16, u8>) -> Self {
         let mut next = self.clone();
         for (cc, value) in defaults {
-            // CC 域只有 0..=127：域外声明（`set_cc200` 等）不进可达集，
-            // 与引擎侧 `CcSeedTable` 的「只计数、不进表」同口径。
             if *cc <= 127 {
                 let cc = u8::try_from(*cc).expect("≤127 必能进 u8");
                 next.cc_reachable.entry(cc).or_insert((*value, *value));
@@ -2609,11 +1930,9 @@ impl DemandLoadFilter {
     /// 该区域在本次离线渲染里会不会发声（见结构体文档的语义逐条）。
     #[must_use]
     pub fn wants(&self, region: &Region<'_>) -> bool {
-        // 通道：摊平固定通道 1。
         if region.lochan > 1 || region.hichan < 1 {
             return false;
         }
-        // 键位切换摊平规则（`keyswitch_ok(None, |_| false)`）。
         if region.sw_down.is_some() {
             return false;
         }
@@ -2622,18 +1941,12 @@ impl DemandLoadFilter {
         {
             return false;
         }
-        // CC 门控。⚠ 无条目（无泳道、无种子）时**不是**"一律不发声"：MIDI CC 的缺省值是 0，
-        // `locc/hicc` 的常见写法正是「0..63 一层、64..127 另一层」，缺省 0 落在第一层。
-        // 修前这里 `if !probe_exists { return false }` 把整件库判死（见结构体文档）。
-        // ⭐ `on_loccN`/`on_hiccN` 触发门与 CC 门控同一条可达集判定：
-        // 可达区间与触发区间不交 ⇒ 该区域在本轨永不触发，不装其样本。
         for gate in region.cc_gates.iter().chain(&region.cc_triggers) {
             let (lo, hi) = self.cc_reachable.get(&gate.cc).copied().unwrap_or((0, 0));
             if hi < gate.lo || lo > gate.hi {
                 return false;
             }
         }
-        // `key=-1` 的区域不被任何音符触发。
         if !region.trigger_by_note {
             return false;
         }
@@ -2648,7 +1961,6 @@ impl DemandLoadFilter {
         }
         match region.trigger {
             Trigger::Attack | Trigger::First | Trigger::Release | Trigger::ReleaseKey => true,
-            // `Legato` 要求起音时已有别的音符按住 ⇒ 至少两个音符才可能。
             Trigger::Legato => self.total_notes >= 2,
         }
     }
@@ -2680,15 +1992,12 @@ fn read_sfz_document(path: &Path) -> Result<SfzDocument, Fault> {
                 "path": path.display().to_string(),
                 "ioError": error.kind().to_string(),)
     })?;
-    // ⚠ `String::from_utf8` 而不是 `from_utf8_lossy`：把非法字节**静默**换成 U+FFFD
-    // 之后解析器会看到一份"看起来合法"的文本，区域数可能凭空变多 —— 那是发明输入。
     let text = String::from_utf8(bytes.clone()).map_err(|error| {
         fault_json!(domain_with_data, CODE_RANGE, format!("SFZ 文件不是合法 UTF-8 文本: {}", path.display()), "reason": "sfzNotUtf8",
                 "path": path.display().to_string(),
                 "validUpTo": error.utf8_error().valid_up_to(),)
     })?;
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
-    // ⭐ `#208`：先把 `#include` 展开（缺失只记一条、循环/超深报错），再解析片段序列。
     let resolution = resolve_include_sources(&text, path)?;
     Ok(SfzDocument {
         text,
@@ -2699,18 +2008,6 @@ fn read_sfz_document(path: &Path) -> Result<SfzDocument, Fault> {
 }
 
 /// 与 [`load`] 在**同一次解析**里多产出一件东西：引擎摊平要的那张
-/// `(sample= 的**原样字符串**, 读取结果)` 表 —— 按区域首见顺序、按原样字符串去重，
-/// 跳过内建静音（`*silence`）与空 `sample=`。于是渲染路径
-/// ⛔ 不必为了这张表再解析一遍（修前 `prepare_sampler_track` 会再开一次
-/// `with_instrument`），也 ⛔ 不必再解码一遍（修前每次渲染自建一个 [`SampleCache`]）。
-///
-/// 读盘与预算仍由 `cache`（[`SampleReads`]）记账：传 [`SampleCache`] ⇒ 与 [`load`]
-/// **完全同一条**；传 [`TrackSampleCache`] ⇒ 多轨共享已解码 PCM，而每条轨的记账
-/// （文件数 / 帧数 / 截断）逐条不变。
-///
-/// # Errors
-///
-/// 与 [`load`] 相同。
 pub fn load_with(
     path: &Path,
     sample_hz: f32,
@@ -2737,15 +2034,6 @@ pub fn load_with(
 }
 
 /// [`load_with`] 与 [`load_with_embedded`] 共用的装载体：SFZ 文本已在手里，
-/// 只差 `#include` 展开结果与样本来源（盘上缓存 / 内嵌 CAS 缓存）。
-///
-/// `sfz_path` 的双重身份：① `#include` 基准目录与 `sample=` 解析的锚点
-/// （盘上腿 = 磁盘路径，解析走宿主沙箱 [`resolve_sample_path`]；内嵌腿 =
-/// 绑定路径原样，解析走容器相对口径 [`resolve_embedded_sample_path`] ——
-/// 拼出的就是内嵌映射表的键，⛔ 不得对绑定路径套用宿主文件系统的
-/// `canonicalize` 逃逸判定，见 T-FIX-2005350）；② `SfzLoad.path` 的回显值。
-/// 内嵌腿调用方必须保证 `resolution` 是 `None`（无 `#include`，见
-/// [`load_with_embedded`]），⛔ 不能把绑定路径交给磁盘解析器去找 include 文件。
 #[allow(clippy::too_many_arguments)]
 fn load_with_resolved(
     text: String,
@@ -2760,12 +2048,6 @@ fn load_with_resolved(
     wanted: Option<&DemandLoadFilter>,
     initial_cc: &BTreeMap<u8, u8>,
 ) -> Result<(SfzLoad, SampledProviderTable), Fault> {
-    // ---- 逐区域**真读** `sample=<path>`（有界；读不到如实回退，⛔ 不让装载失败）----
-    // ⭐ `#218`：`sample=*silence` **⛔ 不读盘**（它不是文件）—— 区域状态记内建静音，
-    // ⛔ 不进 `sampleFailures`。判定只有一份：`yeban-sfz` 的 `Region::is_builtin_silence()`。
-    // ⭐ 报告缺口 `G4`：静音计数按**引擎摊平口径**（缺样本 ＋ 内建静音），与
-    // `yeban_render_master` 的 `sampler.silentRegionCount` 同一个含义 —— 修前这里只数
-    // 内建静音，同一份"40 个样本全读不到"的乐器会被报成 0，而渲染侧报 360。
     let (
         regions,
         silent_regions,
@@ -2788,9 +2070,6 @@ fn load_with_resolved(
             None => parse_expanded(&text, None),
         }?;
         let parser_warnings = instrument.warnings().to_vec();
-        // ⭐ set_ccN 离线播种（路线 a）：需求过滤器的 CC 可达集在这里并入本乐器的
-        // 种子表 —— 与探针的种子层同一次解析、同一个来源（`cc_defaults()`），
-        // 装载侧与渲染侧自此读同一份初值（泳道赢的优先级在 `with_cc_seeds` 里）。
         let wanted_owned;
         let wanted = match wanted {
             Some(filter) => {
@@ -2799,44 +2078,29 @@ fn load_with_resolved(
             }
             None => None,
         };
-        // ⭐ CC 门控普查与摘要在**同一次解析**里算（⛔ 不为普查再解析一遍）。
-        // 带用户初始 CC 时普查按**生效种子**算（[`cc_gate_census_seeded`]），
-        // 不带时走缺省口径 —— 与改前逐字一致。
         let cc_census = if initial_cc.is_empty() {
             cc_gate_census(&instrument)
         } else {
             cc_gate_census_seeded(&instrument, initial_cc)
         };
-        // ⭐ 生效种子表在同一次解析里算出（唯一合并实现，用户覆盖文件）。
         let cc_seed_defaults =
             yeban_sfz::instrument::merged_cc_defaults(instrument.cc_defaults(), initial_cc);
         let mut regions: Vec<RegionSummary> = Vec::new();
-        // ⭐ `#276`：提供表在**同一次**区域遍历里产出（⛔ 第二遍解析的替代品）。
         let mut provider: SampledProviderTable = Vec::new();
         let mut provider_seen: BTreeSet<String> = BTreeSet::new();
-        // ⭐ 第五份报告 A-2：样本处置表与区域遍历同一次产出（见
-        // [`SampleDisposition`]）；键 = `sample_path()` 有效路径原样字符串。
         let mut dispositions: BTreeMap<String, SampleDisposition> = BTreeMap::new();
         let mut rejected_sample_failures: Vec<String> = Vec::new();
         let mut silent_regions = 0usize;
         let mut builtin_silent_regions = 0usize;
         let mut skipped_regions = 0usize;
-        // ⭐ 因上限命中而静音的区域数（失败原因按
-        // [`classify_sample_failure`] 分类；真缺文件不计）。
         let mut budget_silent_regions = 0usize;
         for (index, region) in instrument.regions().iter().enumerate() {
             let mut summary = summarize(index, region);
-            // ⭐ P1 按需装载：判定器说本区域在本次渲染里不会发声 ⇒ 跳过解码。
-            // 不进提供表（引擎摊平按路径查表 ⇒ 缺项即 `NO_SAMPLE`，即静音）、
-            // 不占预算、不计静音（它不是缺样本，是主动不读）。
             if let Some(filter) = wanted
                 && !filter.wants(region)
             {
                 summary.sample_file_state = "skippedDemandLoad".to_owned();
                 skipped_regions += 1;
-                // ⭐ 第五份报告 A-2：被跳过的样本记 `NotLoaded`（与"文件不存在"
-                // 分开；同一路径若在别的区域真读过，合并时以真读结果为准）。
-                // 内建静音不是文件 ⇒ 不记。
                 if !summary.builtin_silence {
                     let path = region.sample_path();
                     if !path.trim().is_empty() {
@@ -2850,28 +2114,19 @@ fn load_with_resolved(
                 regions.push(summary);
                 continue;
             }
-            // 本条区域会不会产生采样输出（引擎摊平口径）：内建静音 / 没声明 `sample=` /
-            // 声明的文件读不到 ⇒ 静音；读到了 ⇒ 有声。
             let silent = if summary.builtin_silence {
                 builtin_silent_regions += 1;
                 summary.sample_file_state = BUILTIN_SILENCE_SOURCE.to_owned();
                 true
             } else {
-                // ⚠ 读盘用**有效路径**（`sample_path()` 会拼 `default_path=`）；
-                // 内建静音的判定用**原值**（上面 `builtin_silence`，`#217` 的裁决）。
                 let sample = region.sample_path();
                 if sample.trim().is_empty() {
                     summary.sample_file_state = "noSampleOpcode".to_owned();
                     true
                 } else {
                     let raw_path = sample.into_owned();
-                    // ⭐ T-FIX-2005350：解析口径由缓存类型决定 —— 盘上腿走宿主沙箱，
-                    // 内嵌腿走容器相对口径（`SampleReads::resolve_sample`），⛔ 不再
-                    // 对内嵌绑定路径套用宿主文件系统的 `canonicalize` 逃逸判定。
                     match cache.resolve_sample(sfz_path, &raw_path) {
                         Err(error) => {
-                            // 沙箱拒绝不是「文件不存在」：它在**读盘之前**就被拦下，
-                            // 必须同时进区域状态与 `sampleFailures`，不能静默回退。
                             summary.sample_file_state =
                                 format!("rejected(samplePathOutsideRoot): {error}");
                             rejected_sample_failures.push(format!("rejected({raw_path}): {error}"));
@@ -2890,15 +2145,12 @@ fn load_with_resolved(
                         }
                         Ok(resolved) => {
                             let outcome = cache.get(&resolved);
-                            // ⭐ 提供表的键是 `sample_path()` 的**原样字符串**（含 `default_path=`
-                            // 前缀、⛔ 不规范化）—— 与引擎摊平的去重键同一句。
                             if provider_seen.insert(raw_path.clone()) {
                                 provider.push((raw_path.clone(), outcome.clone()));
                             }
                             match outcome {
                                 Ok(reading) => {
                                     summary.sample_file_state = reading.describe;
-                                    // ⭐ 第五份报告 A-2：处置记账（键与提供表同一句）。
                                     record_sample_disposition(
                                         &mut dispositions,
                                         raw_path.clone(),
@@ -2912,8 +2164,6 @@ fn load_with_resolved(
                                     }
                                     summary.sample_file_state =
                                         format!("unreadable({}): {reason}", resolved.display());
-                                    // ⭐ 第五份报告 A-2：失败按可判别理由归档
-                                    // （不存在 / 格式不支持 / 读不动 / 预算未读）。
                                     record_sample_disposition(
                                         &mut dispositions,
                                         raw_path.clone(),
@@ -2967,7 +2217,6 @@ fn load_with_resolved(
             parser_warnings,
         )
     };
-    // 片段序列随装载一起登记：渲染路径的 `with_instrument` 必须重放**同一份**展开结果。
     let (sources, include_issues, include_hits) = match resolution {
         Some((sources, issues, hits)) => (Some(Arc::from(sources)), issues, hits),
         None => (None, Vec::new(), Vec::new()),
@@ -2995,7 +2244,6 @@ fn load_with_resolved(
             sample_frames_loaded,
             sample_truncation,
             budget_silent_regions,
-            // ⭐ 预算随装载一起登记：读数的"截没截"必须能对回是哪一条预算判的。
             limits: cache.limits(),
             cc_census,
             parser_warnings,
@@ -3006,22 +2254,7 @@ fn load_with_resolved(
     ))
 }
 
-// ---------------------------------------------------------------------------
-// ③ 采样内嵌（`embedded_samples`）：CAS 字节装载与逐音触发集
-// ---------------------------------------------------------------------------
-
 /// 内嵌映射表的样本键：绑定目录 + `sample=` 原串的词法拼接。
-///
-/// 与 [`resolve_sample_path`] 的**同一条解析语义**（`sample_path()` 原串、
-/// `\\` 先归一成 `/`、相对路径相对 SFZ 所在目录），只差两点：
-/// ① 锚点是**绑定路径**（渲染根相对）而不是磁盘路径 —— 根被约掉之后，
-/// 保存侧与渲染侧算出同一个键；② 结果再经 [`collapse_embedded_path`] 词法折叠
-/// （`.`/`..` 消解），因为渲染侧 `resolve_sample_path` 拼出的路径**不**折叠，
-/// 而映射表里只存折叠后的那一份（缓存入口处统一折叠，见
-/// [`EmbeddedSampleCache::get`]）。
-///
-/// 绝对路径（POSIX `/…` 或 Windows 盘符 `C:/…`）没有渲染根相对形态 ——
-/// 原样（折叠后）作键：键只需在保存/渲染两侧算出同一个字符串，不必非是相对路径。
 #[must_use]
 pub(crate) fn embedded_sample_key(binding_path: &str, raw_sample: &str) -> String {
     let raw = raw_sample.replace('\\', "/");
@@ -3041,19 +2274,6 @@ pub(crate) fn embedded_sample_key(binding_path: &str, raw_sample: &str) -> Strin
 }
 
 /// 内嵌腿的 `sample=` 解析：绑定路径（渲染根相对）＋原串的词法拼接。
-///
-/// 与保存侧 [`embedded_sample_key`] **同一条语义**：绝对路径原样折叠、相对路径
-/// 相对绑定目录、`..` 词法折叠；NUL 仍响亮拒绝
-/// （[`yeban_sfz::SfzError::SampleInvalidPath`]）。
-///
-/// ⛔ 不做 `canonicalize`、不判逃逸：内嵌腿只查 CAS 映射表，折叠后的键
-/// 只能命中保存时登记过的容器内资产，**到不了宿主文件系统** ——
-/// 即使 `sample=` 里写了 `../../../etc/passwd`，折叠后也只是映射表里
-/// 查不到的键，按缺样本响亮进 `sampleFailures`，不会读盘。
-///
-/// # Errors
-///
-/// `sample` 含 NUL。
 pub(crate) fn resolve_embedded_sample_path(
     sfz_path: &Path,
     raw: &str,
@@ -3070,13 +2290,6 @@ pub(crate) fn resolve_embedded_sample_path(
 }
 
 /// 词法折叠一条 `/` 分隔路径：`.` 丢弃、`..` 弹一格（到顶为止）、空段丢弃；
-/// 绝对路径（`/` 开头）保留前导 `/`。⛔ 不碰文件系统（无 symlink 解析），
-/// 因此保存侧与渲染侧算出**同一个**字符串。
-///
-/// ⭐ Windows 分隔符先归一成 `/`：渲染侧的输入来自 `PathBuf::to_string_lossy()`
-///（Windows 上是 `\`），而保存侧的键是字符串拼出的 `/` 形式 —— 归一必须
-/// 发生在这里（两侧的唯一交汇点），否则 Windows 上查表永远失配
-///（`assets/samples/kit\low.wav` 查不到 `assets/samples/kit/low.wav`）。
 #[must_use]
 fn collapse_embedded_path(path: &str) -> String {
     let normalized = path.replace('\\', "/");
@@ -3100,15 +2313,6 @@ fn collapse_embedded_path(path: &str) -> String {
 }
 
 /// 从 CAS 字节解码一份样本（与 [`read_sample_file`] 同一条格式口径，⛔ 不另写一份）。
-///
-/// * WAV（`wav` / `wave` 后缀）⇒ [`read_plain_wav_f32_from_bytes`]
-///   （hound **保声道**腿，与盘上腿**逐位相同**）；
-/// * 其余 ⇒ `yeban-decode` 按内容探测（与盘上非 WAV 腿同一条），交错样本原样
-///   （⛔ 不再折声道 0；声道数 >2 与盘上腿同一条响亮拒绝）。
-///
-/// 单文件字节上限与盘上腿同一条（[`MAX_SAMPLE_FILE_BYTES`]，⛔ 不截断）；
-/// 描述串用调用方给的 `display`（渲染根相对键，跨机稳定）。
-/// 读不到 ⇒ 返回**人话原因**（调用方按"缺样本 ⇒ 静音 ＋ 计数"处理，⛔ 不让装载失败）。
 pub(crate) fn decode_sample_bytes(
     bytes: &[u8],
     display: &str,
@@ -3153,8 +2357,6 @@ pub(crate) fn decode_sample_bytes(
 }
 
 /// 从会话 CAS 池读一份内嵌样本（`key` → 哈希 → 字节 → 解码）。
-///
-/// 键不在表里 / 哈希非法 / 资产不在池里 ⇒ 人话原因（调用方按缺样本处理）。
 fn read_embedded_sample(
     map: &BTreeMap<String, String>,
     assets: &dyn super::render::AssetStore,
@@ -3172,13 +2374,6 @@ fn read_embedded_sample(
 }
 
 /// 内嵌样本缓存：[`SampleReads`] 的 CAS 实现。
-///
-/// 查表键是 [`load_with_resolved`] 经 [`SampleReads::resolve_sample`] 拼出的
-/// 渲染根相对路径（`load_with_embedded` 传绑定路径当锚点，解析走
-/// [`resolve_embedded_sample_path`]）—— 入口处先经
-/// [`collapse_embedded_path`] 折叠，与保存侧 [`embedded_sample_key`] 的输出
-/// **逐字相同**。记账（文件数 / 帧数 / 截断）与 [`SampleCache`] 共用
-/// [`cache_get`]，⛔ 不另写一份。
 pub(crate) struct EmbeddedSampleCache<'a> {
     map: &'a BTreeMap<String, String>,
     assets: &'a dyn super::render::AssetStore,
@@ -3215,12 +2410,8 @@ impl SampleReads for EmbeddedSampleCache<'_> {
     }
 
     fn get(&mut self, path: &Path) -> Result<SampleFileReading, String> {
-        // ⚠ 折叠必须发生在这里（而不是调用方）：`load_with_resolved` 拼出的路径
-        // 不折叠 `..`，而映射表的键是折叠后的 —— 两侧的唯一交汇点就是这一行。
         let key = collapse_embedded_path(&path.to_string_lossy());
         let key_path = PathBuf::from(&key);
-        // 共享引用是 `Copy` ⇒ 先拷出，再把 `&mut` 借给 `cache_get`（⛔ 不解构：
-        // 解构 `&mut self` 会让 `map` / `assets` 变成 `&mut &…`，闭包里要再解一次）。
         let map = self.map;
         let assets = self.assets;
         cache_get(
@@ -3256,23 +2447,6 @@ impl SampleReads for EmbeddedSampleCache<'_> {
 }
 
 /// 内嵌腿装载：SFZ 文本与样本字节**全部来自会话 CAS 池**，⛔ 不读盘。
-///
-/// `binding_path` 是工程里登记的绑定路径原样（渲染根相对）；`map` 是工程的
-/// `embedded_samples` 表；`assets` 是会话 CAS 池。SFZ 文本由调用方
-/// （`prepare_sampler_track`）按 `map[binding_path]` 从池里取出；`digest` 是
-/// 该文本的 SHA-256（即表里的值）。
-///
-/// * `#include`：内嵌文本含 `#include` 时**响亮失败**（`samplerUnreadable` ——
-///   保存侧从不内嵌这类 SFZ，因此它只可能来自手工拼的容器；展开需要磁盘解析器，
-///   在无采样库的机器上没有可信的基准目录）。
-/// * 缺样本：与盘上腿同一口径 —— 不进提供表 ⇒ 引擎按缺样本静音 ＋ 计数
-///   （`missing_sample_paths`），⛔ 不发明替代内容；但**映射表本身悬空**
-///   （键在表里、资产不在池里）是容器不一致 ⇒ `read_embedded_sample` 的失败
-///   同样进 `sampleFailures`，由调用方按既有口径登记。
-///
-/// # Errors
-///
-/// 文本不是合法 UTF-8 / 含 `#include` / 文本非法 ⇒ [`Fault`]（消息含绑定路径）。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_with_embedded(
     text: String,
@@ -3301,8 +2475,6 @@ pub(crate) fn load_with_embedded(
     }
     let byte_len = u64::try_from(text.len()).unwrap_or(u64::MAX);
     let mut cache = EmbeddedSampleCache::with_limits(map, assets, limits);
-    // 内嵌渲染路没有用户初始 CC 入口（容器里的定义按文件自身 `set_ccN`
-    // 播种）⇒ 传空表，普查与种子表与改前逐字一致。
     load_with_resolved(
         text,
         byte_len,
@@ -3319,15 +2491,6 @@ pub(crate) fn load_with_embedded(
 }
 
 /// 探测一段 SFZ 文本是否含 `#include`：把文本写进一个**空**临时目录再走真实的
-/// [`resolve_include_sources`] —— 有 include ⇒ 至少一条目标在空目录里找不到 ⇒
-/// `issues` 非空（或 `sources` 多于根文件本身）；无 include ⇒ 两者皆空。
-///
-/// 判据：`sources.len() == 1 && issues.is_empty()` ⟺ 无 include（`sources[0]`
-/// 是根文件；`resolve_inner` 的文件数"含入口本身"）。
-///
-/// # Errors
-///
-/// 临时目录建不出 / 文本写不出 / 解析器报结构性错误（成环 / 超深 / 沙箱逃逸）⇒ [`Fault`]。
 fn embedded_text_has_include(text: &str, file_name: &str) -> Result<bool, Fault> {
     let dir = std::env::temp_dir().join(format!(
         "yeban-embed-include-probe-{}-{}",
@@ -3350,34 +2513,13 @@ fn embedded_text_has_include(text: &str, file_name: &str) -> Result<bool, Fault>
 }
 
 /// 本轨谱子实际触发的 `(sample= 原串, 内嵌键)` 去重排序集。
-///
-/// 复用引擎既有区域匹配逻辑：[`DemandLoadFilter::from_project_track`] 逐音算 ＋
-/// [`DemandLoadFilter::wants`] 逐区域判定（⛔ 不另写一套匹配；力度缺省值
-/// —— 音符力度取模型值、新音符缺省 `DEFAULT_VELOCITY = 100` —— 键位切换、CC 门控
-/// 全部与渲染的按需装载同一口径；CC 触发的区域（`trigger_by_note == false`）
-/// 不在本次范围，见 `wants` 的同一条判定）。
-///
-/// `sfz_disk_path = Some(disk)` ⇒ 磁盘 SFZ：`#include` 走真实展开；含 include
-/// 时返回 `Ok(None)`（调用方跳过该轨的内嵌 —— 展开后的片段无法用单文件键索引，
-/// 且保存时静默改写 SFZ 文本是禁区）。
-/// `sfz_disk_path = None` ⇒ 已内嵌文本：含 include 时同样返回 `Ok(None)`。
-///
-/// 内建静音 `sample=*silence` 不是文件、⛔ 不进集；`sample=` 为空的区域同理。
-///
-/// # Errors
-///
-/// SFZ 文本非法 ⇒ `sfzParseFailed`（与 [`load_with`] 同一条）。
 pub(crate) fn triggered_sample_keys(
     text: &str,
     sfz_disk_path: Option<&Path>,
     binding_path: &str,
     filter: &DemandLoadFilter,
 ) -> Result<Option<BTreeSet<(String, String)>>, Fault> {
-    // ⚠ `resolution` 只活在 `Some` 分支里 —— `Instrument` 借它，因此触发集
-    // 必须在**同一分支内**算完（⛔ 不能把 `instrument` 带出 match）。
     let triggered = |instrument: &Instrument<'_>| {
-        // ⭐ set_ccN 离线播种（路线 a）：与 `load_with_resolved` 同一条并集 ——
-        // 保存路径收集的样本集必须与渲染装载的命中集同口径（种子 ∪ 泳道，泳道赢）。
         let filter = filter.with_cc_seeds(instrument.cc_defaults());
         let mut out: BTreeSet<(String, String)> = BTreeSet::new();
         for region in instrument.regions().iter() {
@@ -3429,9 +2571,6 @@ pub(crate) fn triggered_sample_keys(
 fn summarize(index: usize, region: &Region<'_>) -> RegionSummary {
     RegionSummary {
         index,
-        // ⚠ 读 `Region::sample`（`sample=` 的**原值**），⛔ 不读 `sample_path()`：
-        // 后者拼了 `<control> default_path=` 前缀，而本字段的契约是"原样登记"。
-        // 内建静音的判定同理判原值（`#217` 的裁决）。
         sample: region.sample.as_ref().to_owned(),
         key_low: region.lokey,
         key_high: region.hikey,
@@ -3449,10 +2588,7 @@ fn summarize(index: usize, region: &Region<'_>) -> RegionSummary {
             )
             .loops(),
         builtin_silence: region.is_builtin_silence(),
-        // 由 `load` 的读盘那一步填（`summarize` 只做纯解析摘要，⛔ 不碰文件系统）。
         sample_file_state: "notProbed".to_owned(),
-        // ⭐ CC 门控与 amplitude 族调制：解析产物的原样抄录（普查在
-        // [`cc_gate_census`] 里按整件乐器算，本摘要只携带逐区域原料）。
         cc_gates: region.cc_gates.clone(),
         cc_triggers: region.cc_triggers.clone(),
         amplitude: region.amplitude,
@@ -3466,14 +2602,9 @@ fn summarize(index: usize, region: &Region<'_>) -> RegionSummary {
 }
 
 /// `pitch_keycenter` 是 `i32`（规范允许 `key=-1` 这类极端写法），摘要只需要一个
-/// 可用的音符号 ⇒ 夹到 `0..=127`。
 fn index_to_u8(value: i32) -> u8 {
     u8::try_from(value.clamp(0, 127)).unwrap_or(60)
 }
-
-// ---------------------------------------------------------------------------
-// ② yeban_render_sfz_wav
-// ---------------------------------------------------------------------------
 
 /// 一次已校验的 SFZ 导出请求（**还没有渲染**）。
 #[derive(Clone, Debug, PartialEq)]
@@ -3487,10 +2618,6 @@ pub struct SfzWavRequest {
     /// 输出采样率（Hz）。
     pub sample_rate: u32,
     /// 整段统一的力度覆盖（0..=127）；`None` = 每个音符用工程里自己的力度。
-    ///
-    /// ⚠ 2026-10-28 前这里是 `u8`（缺省 100）但**从未到达渲染器**：`collect_notes`
-    /// 不读它，于是响应回显一个数字、音频里却毫无变化（R142"静默永不生效"）。
-    /// 现在它真的覆盖每个音符的力度 ⇒ 区域选择（`matches_velocity`）与增益都随之改变。
     pub velocity: Option<u8>,
     /// 内存正弦样本的频率（Hz）。
     pub tone_hz: f32,
@@ -3517,11 +2644,6 @@ impl SfzWavRequest {
 }
 
 /// 解析并**校验** `yeban_render_sfz_wav` 的实参。
-///
-/// # Errors
-///
-/// 缺必填 / 类型不对 / 越界 / 帧数超上限 / 输出路径撞工程或锁文件
-/// ⇒ 一律 `INVALID_PARAMETER_RANGE`（联集里的既有码，⛔ 不发明新码）。
 pub fn validate(
     arguments: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<SfzWavRequest, Fault> {
@@ -3617,9 +2739,6 @@ pub fn validate(
             value
                 .as_u64()
                 .and_then(|note| u8::try_from(note).ok())
-                // ⚠ `u8::try_from` 只挡住 0..=255：`note: 200` 会**通过**它然后
-                // 安静地不命中任何区域（"看起来成功、其实什么都没渲染"）。
-                // MIDI 音高的上界是 127（与 `velocity` 同一条口径）。
                 .filter(|note| *note <= 127)
                 .ok_or_else(|| {
                     Fault::domain(
@@ -3648,7 +2767,6 @@ pub struct SfzWavArtifact {
     /// 输出路径（与 `request.path` 相同；单独存一份便于 `apply` 直接用）。
     pub path: PathBuf,
     /// 24-bit WAV 字节（由 `render::write_master_container` 编码 ⇒ 与
-    /// `yeban_render_master` **同一份**实现，唯一差别是这里 `with_bext = false`）。
     pub bytes: Vec<u8>,
     /// 容器头字节数（编码器的读数）。
     pub header_bytes: usize,
@@ -3669,8 +2787,6 @@ pub struct SfzWavArtifact {
     /// 是否有音符落在要求的循环区域上（本实现**不**展开循环 ⇒ 该音符只响一遍）。
     pub notes_looping: u64,
     /// ⭐ 落在**内建静音**区域（`sample=*silence`）上的音符数（任务单 `#218`）。
-    ///
-    /// 这些音符**不读盘**、⛔ 不计入 [`Self::notes_using_sine_fallback`]，写零帧。
     pub notes_using_builtin_silence: u64,
     /// 用**文件样本**发声的音符数。
     pub notes_using_file_sample: u64,
@@ -3686,11 +2802,6 @@ pub struct SfzWavArtifact {
     pub sample_truncation: SampleTruncation,
     /// 累计解码帧数。
     pub sample_frames_loaded: u64,
-    // ⭐ `#223`：四类**已知但不生效**的区域参数。⚠ **只有本工具**
-    // （`yeban_render_sfz_wav`）的音源走 [`note_wave`] ⇒ 只有它不应用它们；
-    // `yeban_render_master` 自 `#274` 起只经 [`survey_sampler`]（⛔ 不渲染）取读数，
-    // 发声由引擎的 SFZ 支路完成 ⇒ 那边 `sfzSampleSpan` / `sfzRegionLayering` **已退役**。
-    // 键名与 `render::KNOWN_UNSUPPORTED_KEYS` 的同一族逐字相同；这里按**音符数**计。
     /// 命中区域声明了 `amplitude` 一族的音符数。
     pub notes_with_amplitude: u64,
     /// 命中区域声明了 `tune` 的 CC 调制的音符数。
@@ -3704,14 +2815,8 @@ pub struct SfzWavArtifact {
     /// ⭐ 本轮：带**非中性 `pan`** 的音符数（`> 0` ⇒ 登记 `sfzPan`）。
     pub notes_with_pan: u64,
     /// ⭐ 活跃工程 MIDI 片段里的**原始音符数**（⛔ 未过 `note` 音高过滤、未过概率门）。
-    ///
-    /// 只在 [`Self::notes_scheduled`] 为 0 时才有诊断价值：它区分"工程里根本没有 MIDI"
-    /// 与"有 MIDI 但没有这个音高"（见 [`Self::empty_schedule_reason`]）。
     pub notes_in_project: u64,
     /// ⭐ 排程里**真的落在输出窗口内**（`start_frame < frames`）的音符数。
-    ///
-    /// 窗口外音符不发声：`notesScheduled` 很大而 `peak` 恰为 0.0 的唯一常见原因就是
-    /// 全部音符都从窗口之后开始（例如工程第一句在 32 s，而 `frames` 只给了 2 s）。
     pub notes_in_window: u64,
     /// ⭐ 输出窗口内**一个发声音符都没有**时的结构化原因（`None` = 窗口内有音符）。
     pub empty_schedule_reason: Option<&'static str>,
@@ -3721,27 +2826,13 @@ impl SfzWavArtifact {
     /// 本次渲染**明确没做**的键（⛔ 不报已经做到的键）。
     #[must_use]
     pub fn unsupported_keys(&self) -> Vec<&'static str> {
-        // ⭐ `0006` 起 `sfzLoopExpansion` / `sfzRegionLayering` 都撤出：循环窗口真的展开
-        // （`loop_expanded_pcm`）、每条命中区域都真的叠加（[`note_wave_at`] 遍历全部候选）。
-        // 剩下两条是**真正的**缺口：设备链 DSP 与自动化车道不由 SFZ 渲染承担。
         let mut keys = vec!["deviceChainDsp", "automationLanes"];
-        // 只有**一个音符都没用上**文件样本时，才登记"样本文件解码没做"。
         if self.notes_using_file_sample == 0 {
             keys.insert(0, "samplerFileDecode");
         }
-        // ⭐ `#223`：四条与 `yeban_render_master` **同名**的已知不支持项。
-        // 只在真的命中时登记（与那个工具的动态口径同一条纪律：⛔ 不无条件报）。
         if self.notes_with_amplitude > 0 {
             keys.push("sfzAmplitude");
         }
-        // ⭐ `sfzSampleSpan` 已撤：`offset` / `end` 现在真的切片（见 [`note_wave`] 的
-        // `sample_span_bounds`），与引擎 `reduce_span` 同一口径。
-        // ⭐ `#273`：有多于一条区域命中同一音符 ⇒ 本工具只取第一条、引擎叠加全部。
-        // ⭐ `0006`：多条区域现在**真的叠加** ⇒ 不再登记 gap；`notes_with_multiple_regions`
-        // 仍是读数（"这个音符有几层"），不是缺口。
-        // ⭐ 本轮：`pan` 这一层**真的**按等功率定律分左右，而引擎摊平表不携带 `pan`
-        // ⇒ 只有库里**真的**用了非中性声相时才登记，把"离线比监听更完整"这件事
-        // 说成一条读数，⛔ 不静默，也⛔ 不无条件报（居中库照旧不出现）。
         if self.notes_with_pan > 0 {
             keys.push("sfzPan");
         }
@@ -3773,7 +2864,6 @@ impl SfzWavArtifact {
             (None, Some(reason)) => {
                 format!("{SAMPLE_SOURCE} (回退: {reason}){silence_note}")
             }
-            // ⭐ 只有内建静音（⛔ 不说成 `in-memory-sine`：没有回退，是设计如此）。
             (None, None) if self.notes_using_builtin_silence > 0 => {
                 BUILTIN_SILENCE_SOURCE.to_owned()
             }
@@ -3855,14 +2945,8 @@ impl SfzWavArtifact {
             "bext": "none (本工具不写 bext/时间戳 ⇒ 同一请求逐字节可复现)",
             "atomic": true,
             "strategy": "同目录 .tmp-{ulid} + File::sync_all + rename (ARCH-SEC-004)",
-            // ⚠ `samplerFileDecode` **只在真的没有音符用上文件样本时**才登记 ——
-            // 报一个已经做到的键就是假话（与 `render.rs` 撤掉 `noteProbability` 同一条纪律）。
             "unsupported": self.unsupported_keys(),
         });
-        // ⭐ 一个音符都没排程 ⇒ 输出必然是合法的全静音 WAV。以前 `peak: 0.0` +
-        // `notesScheduled: 0` 看不出"为什么"（工程里没 MIDI？音高不在这份库里？
-        // 概率门全关？），调用方只能去猜。这里只在**真的空排程**时登记，
-        // 有音符的正常路径一个键都不加（逐字节与加这个补丁之前相同）。
         if self.notes_in_window == 0 {
             let reason = self.empty_schedule_reason.unwrap_or("noNotesInWindow");
             if let Some(obj) = data.as_object_mut() {
@@ -3886,32 +2970,6 @@ impl SfzWavArtifact {
                 );
             }
         }
-        // ⭐ T-FIX-1086：排程音符全无声 ⇒ 成功回执仍报 `rendered: true`，但必须显式标记。
-        // 以前只有 `peak: 0.0` + 计数能看出"没声"（`notesScheduled: 1` +
-        // `notesUsingFileSample: 0` 看不出"为什么"：是落在 `*silence` 区域上、还是根本
-        // 没有区域命中），调用方只能去猜。这里只在**真的全静音**时登记（与 `notesEmpty`
-        // 同一条纪律：有音符出声的正常路径一个键都不加，逐字节与加这个补丁之前相同）。
-        //
-        // 条件（与 `6611c454` 的拒绝判据同一组计数，⛔ 不重复算）：
-        // * `notes_scheduled > 0` —— 空排程由 `notesEmpty` 管；
-        // * `notes_in_window > 0` —— 全在窗口外由 `notesEmpty` 的
-        //   `allScheduledNotesOutsideWindow` 管；
-        // * `notes_using_file_sample == 0 && notes_using_sine_fallback == 0` ——
-        //   任一音符用文件样本或正弦回退发声 ⇒ 不是全静音。
-        //
-        // ⚠ 边界（逐条是有意的）：
-        // * 纯 `sample=*silence` 乐器（用户明确要静音）**也会**贴标记：标记陈述的是
-        //   "本次渲染没有声音"这一事实，不是"静音是错的"；`6611c454` 的拒绝
-        //   （要求确有样本失败）仍不触发 —— 两者不冲突；
-        // * 静音轨（`track.mute` / 音量 0）上的文件样本音符仍计 `notesUsingFileSample`
-        //   ⇒ 不贴标记：标记只看**样本来源**，不看轨增益（静音轨的静音是用户的显式
-        //   动作，工程里可见，不由本工具再断言）；
-        // * `preview()`（dryRun）⛔ 不跟进 —— 与 `notesEmpty` 同一条口径：预览是另一份
-        //   形状，只报"会写什么"，诊断只在真调用的回执里。
-        // * `reason` 只有两值：`fault_vocabulary` 的扫描器只认两分支 `if/else`
-        //   字面量绑定 ⇒ 三值会掉进动态盲区登记表；第三种情形（全无命中 / 混合）
-        //   由 `hint` 的三段文案区分，`notesUsingBuiltinSilence` / `notesUnmatched`
-        //   两个计数也在同一对象里。
         if self.notes_scheduled > 0
             && self.notes_in_window > 0
             && self.notes_using_file_sample == 0
@@ -3971,9 +3029,6 @@ pub struct SfzNote {
 }
 
 /// ⭐ 活跃工程 MIDI 片段里的**原始音符数**（⛔ 不过 `note` 音高过滤、⛔ 不掷概率门）。
-///
-/// 只用于诊断口径：`yeban_render_sfz_wav` 的 `note` 是**过滤器**而非单音试听器，
-/// 工程里没有 MIDI（或没有该音高）时输出必然是全静音，扣在 `notesEmpty` 里说清原因。
 #[must_use]
 pub fn count_project_midi_notes(project: &YebanProjectV1) -> u64 {
     let mut total = 0u64;
@@ -3990,16 +3045,6 @@ pub fn count_project_midi_notes(project: &YebanProjectV1) -> u64 {
 }
 
 /// 从活跃工程收集 MIDI 音符（**与 `render_master` 同一份格点公式**）。
-///
-/// - 概率触发走模型层 `MidiNote::triggers`（本层不掷骰子、不引入熵源）；
-/// - 连击按整数除法等分成 `ratchet` 个脉冲、余数不补（与实时引擎同一裁决）；
-/// - 微时值偏移按 `render_math::note_frame_span` 换算；
-/// - `only_note` 给了就只收那一个音高；
-/// - `velocity` 给了就**覆盖每个音符的力度**（⛔ 默认值：不给 = 每个音符自己的力度），
-///   于是区域选择与增益都按这个力度算 —— 这是 `yeban_render_sfz_wav.velocity` 的消费点；
-/// - 被曲目 mute / solo 门控掉的音轨 ⇒ 增益 0（它**仍**在排程里，读数因此看得见）。
-///
-/// 返回 `(音符列表, 被概率判为不触发的音符数)`。
 #[must_use]
 pub fn collect_notes(
     project: &YebanProjectV1,
@@ -4010,7 +3055,6 @@ pub fn collect_notes(
     let mut notes: Vec<SfzNote> = Vec::new();
     let mut silenced = 0u64;
     let any_solo = project.any_solo_excluding_master();
-    // `#339`：排程的 tick → 帧换算读工程的速度点（空表 = 恒定 BPM，逐位不变）。
     let tempo = project.tempo();
     for track in project.tracks.values() {
         let audible = !track.mute && (!any_solo || track.solo || track.solo_safe);
@@ -4030,9 +3074,6 @@ pub fn collect_notes(
                 continue;
             }
             let Some(clip) = project.clip_pool.get(&placement.clip_id) else {
-                // 悬空引用由 `render_master` 响亮拒绝（`RENDER_FAILED`）。本工具在
-                // **收集**阶段跳过它：响应里的 `notesScheduled` 会如实体现差异，
-                // ⛔ 不为导出路径再造第二条错误出口。
                 continue;
             };
             let ClipContent::Midi { notes: content } = &clip.content else {
@@ -4075,7 +3116,6 @@ pub fn collect_notes(
             }
         }
     }
-    // 浮点求和不满足结合律 [ARCH-DET-002]：排程必须是**全序**且与输入顺序无关。
     notes.sort_by(|a, b| {
         a.start_frame
             .cmp(&b.start_frame)
@@ -4099,19 +3139,11 @@ pub struct InMemorySfzSample {
 
 impl InMemorySfzSample {
     /// 极短正弦：`frames` 个采样点 @ `sample_hz`。
-    ///
-    /// 相位由**绝对采样点下标**算出（与引擎音源同一条口径：
-    /// 不累加相位 ⇒ 与块边界无关、逐位可复现）。
     #[must_use]
     pub fn sine(freq_hz: f32, sample_hz: f32, frames: usize) -> Self {
         let pcm = (0..frames)
             .map(|index| {
                 let phase = core::f32::consts::TAU * freq_hz * (index as f32) / sample_hz;
-                // ⚠ `libm::sinf` 而不是 `phase.sin()`：`ARCH-DET-001` 要求
-                // "统一启用纯 Rust libm"，禁止落到宿主 libm —— 否则同一份工程
-                // 导出的母带会随平台差 LSB。本 crate 的判据
-                // `probe_authenticity::the_crates_own_transcendental_call_sites_are_the_registered_list`
-                // 会**当场**把 std 的 `.sin()` 抓出来（本线第一版就是这么红的）。
                 libm::sinf(phase) * 0.5
             })
             .collect();
@@ -4137,13 +3169,10 @@ pub struct SfzRenderOutcome {
     /// 落在**要求循环**的区域上的音符数（本实现不展开循环 ⇒ 只响一遍）。
     pub notes_looping: u64,
     /// ⭐ 落在**内建静音**区域（`sample=*silence`）上的音符数（任务单 `#218`）。
-    ///
-    /// 这些音符 ⛔ 不读盘、⛔ 不回退内存正弦，写入的样本恒为 0。
     pub notes_using_builtin_silence: u64,
     /// 用**文件样本**发声的音符数。
     pub notes_using_file_sample: u64,
     /// 回退到**内存正弦**的音符数（何时非 0 见
-    /// [`SfzWavArtifact::notes_using_sine_fallback`] 的逐条定义）。
     pub notes_using_sine_fallback: u64,
     /// 本次渲染**真的读到**的样本文件来源（升序去重）。
     pub sample_sources: Vec<String>,
@@ -4164,25 +3193,12 @@ pub struct SfzRenderOutcome {
     /// ⭐ `#223`：命中区域声明了 `offset` / `end` 播放区间的音符数（不按 span 切片）。
     pub notes_with_sample_span: u64,
     /// ⭐ `#273`：**多于一条区域命中**同一音符的音符数（本渲染器只取第一条，引擎叠加全部）。
-    ///
-    /// 只数**真的发声**的音符（[`note_wave`] 选出了区域）；`> 0` ⇒
-    /// `yeban_render_sfz_wav` 登记 `sfzRegionLayering`。计数本身⛔ 不改变区域选择。
     pub notes_with_multiple_regions: u64,
     /// ⭐ 本轮：带**非中性 `pan`** 的音符数。
-    ///
-    /// 这一层**真的**按引擎的等功率定律把左右分开（[`region_pan_gains`]），
-    /// 而引擎的摊平表（`PreparedRegion`）**不携带** `pan` ⇒ 监听/母带那条路仍是居中。
-    /// `> 0` ⇒ `yeban_render_sfz_wav` 登记 `sfzPan`（把这条差异说成读数，⛔ 不假装对齐）。
     pub notes_with_pan: u64,
 }
 
 /// 是否必须拒绝一次“全静音且没有任何真实/正弦声源”的 SFZ 试听渲染。
-///
-/// 纯 `sample=*silence` 的乐器可以合法地静音（用户明确要静音）；但**声明了
-/// `sample=` 文件、实际一条也没读到，命中区域又全是内建静音**时，成功回执
-/// 会误导调用方以为“已经出声”。这条判据只在有排程音符、零文件样本、零正弦
-/// 回退、确有样本失败、且命中内建静音时成立；⛔ 不误伤纯 `*silence` 夹具，
-/// 也不误伤明确走内存正弦回退的试听路径。
 const fn all_silent_render_without_sources(
     notes_scheduled: u64,
     notes_using_builtin_silence: u64,
@@ -4199,9 +3215,6 @@ const fn all_silent_render_without_sources(
 }
 
 /// 全静音假成功的**响亮拒绝**（试听导出与 `plan_render_sfz_wav` 共用同一条判据）。
-///
-/// `loaded_sample_failure_count` 由调用方按 **装载报告** 传：`yeban_load_sfz` 的
-/// `sample_sources` 为空时，`sampleFailures` 的条数；> 0 ⇒ 这份乐器一条样本也没读到。
 pub(crate) fn no_source_render_fault(
     outcome: &SfzRenderOutcome,
     loaded_sample_failure_count: usize,
@@ -4231,18 +3244,6 @@ pub(crate) fn no_source_render_fault(
 }
 
 /// 把工程里的音符经一份**已解析**的 SFZ 渲染成交织立体声浮点母带。
-///
-/// 语义（每条都刻意可判据化）：
-///
-/// - **每个音符整段一次**：区域选择 / 速率 / 增益都只算一次，然后在目标帧区间上写一遍；
-/// - **块无关**：样本波形由绝对采样点下标算出 ⇒ 同一输入逐位相同；
-/// - **首尾淡出**：末尾 [`NOTE_FADE_FRAMES`] 帧线性淡出（去咔哒），淡入不做
-///   （SFZ 的起音包络不在本切片内，如实登记）；
-/// - 越出输出长度的部分**截断**（不写、不报错；`frames` 是调用方要的时长）。
-///
-/// # Errors
-///
-/// `sample_rate == 0` ⇒ `RENDER_FAILED`（除零在这里是明确拒绝，不是钳位）。
 pub fn render(
     instrument: &Instrument<'_>,
     notes: &[SfzNote],
@@ -4261,37 +3262,24 @@ pub fn render(
         .saturating_mul(channels);
     let mut samples = vec![0.0_f32; total];
     let engine_hz = sample_rate as f32;
-    // 这对采样率只服务**两个**用途：① 区域选择后的 gate / 增益 / 循环
-    // （`total_gain()` 与 `loops()` 都不吃 `sample_hz`）；② **内存正弦回退** ——
-    // 下面的 `InMemorySfzSample::sine(tone_hz, engine_hz, ..)` 就是在 `engine_hz`
-    // 上生成的，所以它的步进比恰好是 `pitch_ratio * engine_hz / engine_hz`。
-    // ⛔ **文件样本不走这对**：它有自己的采样率（`SampleFileReading::sample_hz`），
-    // 见 [`note_wave`] 里的 `file_rate` —— 拿 `engine_hz` 当 `sample_hz` 会让
-    // 44.1 kHz 样本在 48 kHz 输出上快 48/44.1 ≈ 8.8%（≈ +1.47 半音）并提前耗尽。
     let mut regions_used: BTreeSet<usize> = BTreeSet::new();
     let mut notes_unmatched = 0u64;
     let mut notes_looping = 0u64;
     let mut notes_using_builtin_silence = 0u64;
     let mut notes_using_file_sample = 0u64;
     let mut notes_using_sine_fallback = 0u64;
-    // ⭐ `#223`：区域参数读数（`prepare_sampler` 已退休；判据函数与
-    //    `render::survey_sampler` **同一份**，`yeban_render_sfz_wav` 仍用本函数）。
     let mut notes_with_amplitude = 0u64;
     let mut notes_with_tune_cc = 0u64;
     let mut notes_with_volume_cc = 0u64;
     let mut notes_with_sample_span = 0u64;
-    // ⭐ `#273`：多于一条区域命中同一音符的音符数（区域选择仍是"第一条"）。
     let mut notes_with_multiple_regions = 0u64;
     let mut notes_with_pan = 0u64;
-    // ⭐ 只在库真的声明了 `trigger=release` / `release_key` 时才跑第二遍（否则零开销）。
     let release_regions = instrument.regions().iter().any(|region| {
         region
             .trigger
             .responds_to(TriggerEvent::NoteOff { pedal_down: false })
     });
     let mut cache = SampleCache::new();
-    // ⭐ 触发上下文与独占组/复音限制的结束帧都先在排程上算定：关断会改写**更早**
-    // 音符的音尾，必须发生在任何样本被写进输出之前。
     let context = note_trigger_context(notes);
     let cuts = voice_end_frames(instrument, notes, &context, initial_cc, engine_hz);
     for (index, note) in notes.iter().enumerate() {
@@ -4302,10 +3290,6 @@ pub fn render(
             .min(cuts[index].end.saturating_sub(note.start_frame))
             .max(1);
         let cut_fade = cuts[index].fade;
-        // ⭐ `#221`：区域选择 / 速率 / 增益 / 样本来源**只有一份实现**（[`note_wave`]）。
-        // ⚠ 走这条路**发声**的只有 `yeban_render_sfz_wav`；`yeban_render_master` 自
-        // `#274` 起不经这里发声（它只调 [`survey_sampler`] 取读数，音频由引擎的
-        // SFZ 支路渲染，钉住这条的判据是 `tests/sampler_source_single_path.rs`）。
         let Some(wave) = note_wave_at_with_cuts(
             instrument,
             &note,
@@ -4324,19 +3308,13 @@ pub fn render(
             continue;
         };
         regions_used.insert(wave.region_index);
-        // ⭐ `#273`：这个音符被**多于一条**区域命中 ⇒ 引擎会叠加全部，本渲染器只取第一条。
-        // 只数发声的音符；`wave.layered` 由 [`note_wave`] 在**同一次**选择里顺手算出。
         if wave.layered {
             notes_with_multiple_regions = notes_with_multiple_regions.saturating_add(1);
         }
         if wave.panned_layers > 0 {
             notes_with_pan = notes_with_pan.saturating_add(1);
         }
-        // ⭐ `#223`：四类已知但不生效的区域参数，逐音符数出来（键进 `unsupported`）。
         if let Some(region) = instrument.regions().get(wave.region_index) {
-            // ⭐ 静态 `amplitude` 与 `amplitude_onccN` **现在都真的应用了**
-            // （见 [`note_wave`] 的最外层乘子）⇒ 只有"曲线解不出"（`unresolved > 0`）
-            // 才登记 `sfzAmplitude`，否则这个键就是假话。
             if wave.amplitude_unresolved > 0 {
                 notes_with_amplitude = notes_with_amplitude.saturating_add(1);
             }
@@ -4373,17 +3351,12 @@ pub fn render(
         }
         let limit = span.min(written);
         let fade_frames = cut_fade.max(NOTE_FADE_FRAMES);
-        // ⭐ 声相：区域 `pan` 已经把左右分开累进 `mono` / `mono_r`；没有声相的层
-        // `mono_r == None` ⇒ 右声道复用左声道（⛔ 不是"右声道静音"）。
         let right_channel: &[f32] = wave.mono_r.as_deref().unwrap_or(mono);
         for (offset, sample) in mono.iter().enumerate().take(limit) {
             let frame = start + offset;
             if frame >= frames as usize {
                 break;
             }
-            // 末尾线性淡出（只在音符自己的时值内，不影响别的音符）。
-            // ⭐ 被关断的音符按 `off_mode=time` 的 `off_time` 秒数淡出（引擎 `#331`
-            // 同一条口径：长度 = `off_time × 采样率`）；其余沿用 64 帧去咔哒。
             let remaining = limit.saturating_sub(offset) as u64;
             let envelope = if remaining <= fade_frames {
                 remaining as f32 / fade_frames as f32
@@ -4396,9 +3369,6 @@ pub fn render(
             samples[base] += value * note.gain_l;
             samples[base + 1] += right_value * note.gain_r;
         }
-        // ⭐ `trigger=release` / `release_key`：音符的结束帧当作 note-off，从这里开始
-        // 播释放采样。离线没有踏板状态 ⇒ 用 `NoteOff { pedal_down: false }`（规范里
-        // `release` 与 `release_key` 在这一档都发声）。`rt_decay` 按**按住时长**衰减。
         if release_regions {
             let tail = (RELEASE_TAIL_SECONDS * engine_hz) as u64;
             let note_off = note.start_frame.saturating_add(note.frames);
@@ -4510,20 +3480,6 @@ pub(super) enum NoteSampleKind {
 }
 
 /// 一个音符经采样器算出的**最终单声道波形**（已含区域增益）。
-///
-/// ⛔ 不含轨增益 / 声相 / 末尾淡出 —— 那三样是**调用方**的口径
-/// （`yeban_render_sfz_wav` 乘音符自己的 `gain_l`/`gain_r` 并加淡出；
-/// `yeban_render_master` 乘轨增益 `mute/solo × volume_db`）。
-/// 区域 `pan`（**百分比**，`-100..=100`）→ 左右增益。
-///
-/// 与引擎**同一条**口径（`yeban-engine/src/mixer.rs` 的 `centered_pan_gains` ＋
-/// `PanLaw::ConstantPowerMinus3dB`）：
-///
-/// * `pan == 0`（或非有限）⇒ `(1.0, 1.0)` —— **中心恒等**，⛔ 不许把居中内容无端压低 3 dB；
-/// * 否则按等功率曲线 `(cos θ, sin θ)`，`θ = (p + 1) / 2 × π/2`。
-///
-/// ⚠ 引擎那条规则的 3.01 dB 台阶（`pan = 0` 与 `pan = ±ε` 之间）**照样继承**：
-/// 两个实现必须逐位同款，否则离线导出与引擎监听会在中性声相上分叉。
 #[must_use]
 fn region_pan_gains(pan_percent: f32) -> (f32, f32) {
     if !pan_percent.is_finite() || pan_percent == 0.0 {
@@ -4531,22 +3487,11 @@ fn region_pan_gains(pan_percent: f32) -> (f32, f32) {
     }
     let p = (pan_percent / 100.0).clamp(-1.0, 1.0);
     let angle = (p + 1.0) * 0.5 * std::f32::consts::FRAC_PI_2;
-    // ⚠ `libm::cosf` / `libm::sinf` 而不是 `angle.cos()` / `angle.sin()`：
-    // `ARCH-DET-001` 要求"统一启用纯 Rust libm"，禁止落到宿主 libm —— 否则同
-    // 一份工程导出的母带会随平台差 LSB。本 crate 的判据
-    // `probe_authenticity::the_crates_own_transcendental_call_sites_are_the_registered_list`
-    // 会当场把 std 的 `.cos()` / `.sin()` 抓出来（v13 第一版就是这么红的；
-    // 与本文件 `InMemorySfzSample::sine` 的 `libm::sinf` 同款修法）。纯 Rust
-    // libm 在各平台逐位相同，且引擎侧 `mixer::pan_gains` 用的就是同一份
-    // `libm::cosf` / `libm::sinf` ⇒ 两侧增益仍逐位同款，行为零变化。
     (libm::cosf(angle).max(0.0), libm::sinf(angle).max(0.0))
 }
 
 pub(super) struct NoteWave {
     /// 左声道波形（长度 = 该音符的时值帧；`written` 之后是 0）。
-    ///
-    /// ⚠ 名仍叫 `mono`（历史名）：**没有**任何区域带声相时它就是"两个声道共用的一份"，
-    /// `mono_r == None` 即此意；一旦有层带声相，`mono_r` 才是右声道。
     pub mono: Vec<f32>,
     /// ⭐ 右声道（只有**至少一层**带非中性 `pan` 时才存在）。
     pub mono_r: Option<Vec<f32>>,
@@ -4563,20 +3508,10 @@ pub(super) struct NoteWave {
     /// 样本来源裁决。
     pub kind: NoteSampleKind,
     /// ⭐ `amplitude` 族里**曲线解不出**的调制项个数（0 = 已完整应用）。
-    ///
-    /// 只有 `> 0` 时 `sfzAmplitude` 才进 `unsupported`：静态值与能解出曲线的 CC
-    /// 调制项现在都真的乘进了增益（见 [`note_wave`] 的 `amplitude_value_with_cc`）。
     pub amplitude_unresolved: usize,
 }
 
 /// ⭐ 离线侧的 `ampeg_*` 包络：**与引擎 [`yeban_engine`] 的 `AmpegRun` 同一形状**
-/// （延迟 → 起音 → 保持 → 衰减 → 保持电平 → 末段释放），但只保留逐样本要用的量。
-///
-/// 为什么这里再写一份而不是直接引用引擎那个类型：`yeban-mcp` 的清单规则是
-/// "轻量 crate：不拖音频栈进 MCP"（见 `Cargo.toml` 里 `yeban-midi` 那一段的注释），
-/// 而 `AmpegRun` 定义在 `yeban-engine`。形状口径逐条抄自
-/// `yeban-engine/src/sfz_instrument.rs` 的 `AmpegRun::level_at` 与 `release_scale`：
-/// 段内**线性**、`sustain` 是**百分比 ÷ 100** 的线性电平、释放段乘 `(R − k) / R`。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct AmpegCurve {
     delay_end: u32,
@@ -4633,7 +3568,6 @@ fn seconds_to_frames(seconds: f32, engine_hz: f32) -> u32 {
 }
 
 /// ⭐ 把一个区域的 `ampeg_*`（**逐参数**过 CC 探针求值，含 `ampeg_*onccN`）归约成
-/// [`AmpegCurve`]；七个参数都在透明缺省 ⇒ `None`（＝ 一个浮点运算都不加，逐位不变）。
 fn offline_ampeg(
     instrument: &Instrument<'_>,
     region: &Region<'_>,
@@ -4648,7 +3582,6 @@ fn offline_ampeg(
     let (release, _) = instrument.ampeg_value_with_cc(region, AmpegParam::Release, probe_some);
     let (delay, _) = instrument.ampeg_value_with_cc(region, AmpegParam::Delay, probe_some);
     let (start, _) = instrument.ampeg_value_with_cc(region, AmpegParam::Start, probe_some);
-    // 透明缺省：各段 0 秒、sustain 100 %、delay 0、start 0 %。
     if attack == 0.0
         && hold == 0.0
         && decay == 0.0
@@ -4664,7 +3597,6 @@ fn offline_ampeg(
     let hold_frames = seconds_to_frames(hold, engine_hz);
     let decay_frames = seconds_to_frames(decay, engine_hz);
     let release_frames = seconds_to_frames(release, engine_hz);
-    // 段边界饱和到 `u32::MAX` 不会 panic（`saturating_add`），与引擎同一形态。
     let attack_end = delay_frames.saturating_add(attack_frames);
     let hold_end = attack_end.saturating_add(hold_frames);
     let decay_end = hold_end.saturating_add(decay_frames);
@@ -4680,10 +3612,8 @@ fn offline_ampeg(
 }
 
 /// 源采样区间 `[offset, end)` 的**归约**（与引擎 `reduce_span` 同一口径：
-/// 半开区间、终点 `min(end, pcm 长度)`、起点越界 ⇒ 空区间）。
 fn sample_span_bounds(region: &Region<'_>, pcm_len: usize, rand: f32) -> (usize, usize) {
     let Some(span) = region.playback_span_with_rand(rand) else {
-        // `end=-1`（`SampleEnd::Silent`）：区域**仍被触发**，但不产出采样。
         return (0, 0);
     };
     let total = pcm_len as u64;
@@ -4693,19 +3623,6 @@ fn sample_span_bounds(region: &Region<'_>, pcm_len: usize, rand: f32) -> (usize,
 }
 
 /// **唯一的**"一个音符怎么响"实现：区域选择 → 播放速率 → 总增益 → 样本来源。
-///
-/// 返回 `None` 的唯一情形是"这个音符在这份 SFZ 里不发声"：没有区域匹配它的
-/// 键/力度，或区域的播放速率/增益不可用（沿用既有的那一条守卫）。
-///
-/// 为什么抽出来（`#221`）：`yeban_render_master` 现在**真的消费**
-/// `TrackV3.sampler`，而它必须与 `yeban_render_sfz_wav` 用的是**同一条**音源路径。
-/// 如果各自写一遍区域选择，两条路会在"哪个样本、多快、多响"上漂移 —— 那正是
-/// "监听/导出的不是同一个作品"那一族缺陷。
-/// ⭐ **本轮（0006）**：这个函数不再"只取第一条命中区域"——
-/// 遍历**全部**命中区域，逐条渲染后叠加（＝引擎 `render_note_into` 的多声部），
-/// 逐条过 `lorand` / `hirand` 随机门与 `seq_*` 轮替，逐条按自己的 `loop_start/loop_end`
-/// **展开循环**。任一条不发声（随机门关、轮替没选中、速率不可用、增益 0）只跳过它自己，
-/// ⛔ 不连坐整个音符。`occurrence` 缺省取 `0`（＝第一条轮替变体）。
 #[cfg(test)]
 pub(super) fn note_wave(
     instrument: &Instrument<'_>,
@@ -4732,7 +3649,6 @@ pub(super) fn note_wave(
 }
 
 /// [`note_wave`] 的**带触发序号**版本：`occurrence` 是该音高的第几次 note-on（从 0 起），
-/// 与引擎 `seq_occurrence[note]` 同一条语义，用来选 `seq_*` 轮替变体。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn note_wave_at(
     instrument: &Instrument<'_>,
@@ -4764,8 +3680,6 @@ pub(super) fn note_wave_at(
 }
 
 /// [`note_wave_at`] ＋**逐层关断表**（`(区域下标, 结束帧, 淡出帧数)`）：
-/// 被 `off_by` / `note_polyphony` 掐掉的**那一层**在这里被截断并淡出，
-/// 同一个音符的其它层不受影响（＝引擎逐声部退休）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn note_wave_at_with_cuts(
     instrument: &Instrument<'_>,
@@ -4783,12 +3697,9 @@ pub(super) fn note_wave_at_with_cuts(
 ) -> Option<NoteWave> {
     let rates = RenderRates::new(engine_hz, engine_hz);
     let cc_probe = |cc: u8| -> u8 { initial_cc.get(&cc).copied().unwrap_or(0) };
-    // 同一次触发的**一个**随机数：`lorand` / `hirand` / `amp_random` / `offset_random`
-    // 共用它（规范对四族都写 "computed when the note is triggered"）。
     let rand = trigger_rand(note.start_frame, note.pitch, 1);
     let span = usize::try_from(note.frames.max(1)).unwrap_or(0);
     let mut mono = vec![0.0_f32; span];
-    // ⭐ 右声道只有"至少一层带声相"时才分配（否则 `mono_r == None` ⇒ 两声道共用 `mono`）。
     let mut mono_r: Option<Vec<f32>> = None;
     let mut panned_layers = 0usize;
     let mut written = 0usize;
@@ -4829,7 +3740,6 @@ pub(super) fn note_wave_at_with_cuts(
         let tune_ratio = tune_ratio_with_baked(&baked, Some(&cc_probe));
         let ampeg = offline_ampeg(instrument, region, &cc_probe, engine_hz);
         let random_gain = amp_random_gain(region.amp_random, rand);
-        // ⭐ `rt_decay`（dB/秒，只作用于 `trigger=release` 一族）：按住越久，释放采样越轻。
         let rt_decay = if matches!(event, TriggerEvent::NoteOff { .. }) {
             rt_decay_gain(region.rt_decay, held_seconds)
         } else {
@@ -4841,7 +3751,6 @@ pub(super) fn note_wave_at_with_cuts(
             * random_gain
             * rt_decay;
         let rate = region.playback_rate(note.pitch, rates) * tune_ratio;
-        // 单条区域不可用（速率/增益）⇒ 只跳过它自己（引擎也是逐声部退休）。
         if !(rate.is_finite() && rate > 0.0) || gain == 0.0 {
             continue;
         }
@@ -4868,11 +3777,6 @@ pub(super) fn note_wave_at_with_cuts(
             let file_rate = region
                 .playback_rate(note.pitch, RenderRates::new(reading.sample_hz, engine_hz))
                 * tune_ratio;
-            // ⭐ 本渲染器（`yeban_render_sfz_wav` 试听／读数路）的层模型是
-            // **单声道波形＋区域声像** ⇒ 多声道样本在这里**显式取声道 0**
-            // （与改前折声道 0 的读数逐位一致）。⛔ 不是静默折叠：装载读数的
-            // `describe` 如实带 `channels=<n>`；真立体声走 `yeban_render_master`
-            // 的引擎支路（保声道提供表 ⇒ 引擎立体声通路，台账 §15.8）。
             let mono_storage: Vec<f32>;
             let sample_pcm: &[f32] = if reading.channels > 1 {
                 mono_storage = reading
@@ -4886,8 +3790,6 @@ pub(super) fn note_wave_at_with_cuts(
                 &reading.pcm
             };
             let (from, to) = sample_span_bounds(region, sample_pcm.len(), rand);
-            // ⭐ 循环展开：引擎把 `loop_mode` 区域按 `[loop_start, loop_end)` 反复读到
-            // 音符结束；离线此前只响一遍 ⇒ 长音在第一个循环长度处就断。
             let source: Vec<f32> = if spec.loops() {
                 loop_expanded_pcm(
                     &sample_pcm[from..to],
@@ -4920,15 +3822,12 @@ pub(super) fn note_wave_at_with_cuts(
                 NoteSampleKind::SineFallback,
             )
         };
-        // ⭐ 包络**逐层**施加（叠加之后再乘会张冠李戴）。
         if let Some(curve) = ampeg {
             let len = layer_written as u32;
             for (sample_index, value) in layer.iter_mut().enumerate().take(layer_written) {
                 *value *= curve.level(sample_index as u32, len);
             }
         }
-        // ⭐ **逐层关断**：这一层被 `off_by` / `note_polyphony` 掐掉 ⇒ 只截这一层并淡出，
-        // 同音符的其它层继续响（引擎关的是声部，⛔ 不是整个音符）。
         if let Some(&(_, end, fade)) = layer_cuts.iter().find(|(region, _, _)| *region == index) {
             let relative =
                 usize::try_from(end.saturating_sub(note.start_frame)).unwrap_or(usize::MAX);
@@ -4956,8 +3855,6 @@ pub(super) fn note_wave_at_with_cuts(
             }
         } else {
             panned_layers += 1;
-            // 第一次需要右声道时，把"此前那些中性层"已累加的内容整份复制过去
-            // （它们本来就该在两个声道同值）。
             let right = mono_r.get_or_insert_with(|| mono.clone());
             for (sample_index, value) in layer.iter().enumerate().take(layer_written) {
                 mono[sample_index] += value * pan_l;
@@ -4991,13 +3888,6 @@ pub(super) fn note_wave_at_with_cuts(
 }
 
 /// ⭐ **循环窗口展开**：把 `[loop_start, loop_end)` 反复接到音头之后，够这个音符用完。
-///
-/// * `slice` 是**已按 `offset` / `end` 裁过**的源采样；`from` 是那段的起点（源采样点），
-///   用来把窗口的绝对坐标换算成切片内坐标。
-/// * `need` 由 `span × rate`（这个音符在**源帧**上要用到的长度）推出，多留 2 帧给线性插值的右邻。
-/// * 窗口解不出（越界 / 空 / 单帧）⇒ **原样返回切片**（＝ 不展开，与引擎"窗口无效 ⇒
-///   不循环"同一条），⛔ 不造死循环。
-/// * 长度上限 `8_000_000` 源帧（与正弦回退的上限同一口径）⇒ 病态窗口不会吃爆内存。
 #[must_use]
 fn loop_expanded_pcm(
     slice: &[f32],
@@ -5026,19 +3916,6 @@ fn loop_expanded_pcm(
 }
 
 /// 一条采样器轨的**只读读数**（⭐ `#274`：发声改由引擎的 SFZ 支路负责，
-/// 本层**不再**逐音符烘 PCM ⇒ `prepare_sampler`／`PreparedSampler` 已退休）。
-///
-/// 为什么还留这一组读数：`data.sources[].sampler` 的字段是响应契约的一部分
-/// （既有判据逐条读它们），而且"这条轨命中了什么"与"引擎会怎么响"是**同一份**
-/// 已解析区域表上的两个投影 —— 读数从区域表来，⛔ 不是第二份音源。
-///
-/// ⚠ 与引擎口径的**差别如实登记**：区域选择用 `matches_key && matches_velocity`
-/// ＋ **事件门控** `Trigger::responds_to(NoteOn)`（与 `#221` 的 `note_wave` 和引擎摊平门控
-/// 同一条），仍**不含**通道 / keyswitch / CC 门控
-/// —— 那些由引擎在摊平期烧进掩码。因此"读数说命中、引擎不出声"的情形只可能出现在
-/// 那些门控上；`sfzAmplitude` 只在**曲线解不出**时登记。`sfzTuneCcModulation` /
-/// `sfzVolumeCcModulation` 两个键已撤：`volume` / `tune` 族的 CC 调制现在真的乘进
-/// 增益与播放速率（与引擎 `render_note_into_with_cc` 同一处施加点、同一份求值）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct SamplerSurvey {
     /// 排程音符数（含没匹配到区域的）。
@@ -5052,32 +3929,20 @@ pub(super) struct SamplerSurvey {
     /// 命中区域**只有**内建静音（`*silence`）的音符数。
     pub notes_using_builtin_silence: u64,
     /// 有命中区域、但**没有任何已解码样本**的音符数
-    /// （引擎按"缺样本 ⇒ 静音 ＋ 计数"处理，⛔ 不回退正弦）。
     pub notes_without_sample: u64,
     /// 命中区域里**声明了 `ampeg_*`**（非缺省）的个数（引擎**应用**它，读数仍如实给出）。
     pub regions_with_envelope: u64,
     /// 命中区域里声明了 **`amplitude_oncc*`**（CC 调制）的个数。
-    ///
-    /// ⭐ `#274`：静态 `amplitude` 已由引擎应用 ⇒ **不再**计入这个键；只有 CC 那一半
-    /// （本层没有 CC 状态）仍登记 `sfzAmplitude`。
     pub notes_with_amplitude_cc: u64,
     /// 命中区域里声明了 **`tune` 的 CC 调制**的个数（读数保留；渲染已由
-    /// `with_cc(project)` 真的消费，⛔ 不再登记 `sfzTuneCcModulation`）。
     pub notes_with_tune_cc: u64,
     /// 命中区域里声明了 **`volume` 的 CC 调制**的个数（读数保留；渲染已由
-    /// `with_cc(project)` 真的消费，⛔ 不再登记 `sfzVolumeCcModulation`）。
     pub notes_with_volume_cc: u64,
     /// **多于一条**区域命中同一音符的音符数（引擎叠加全部 —— ⭐ `#274` 起不再是
-    /// "已知分叉"，只是读数）。
     pub notes_with_multiple_regions: u64,
 }
 
 /// 在**已解析**的区域表上投影出 [`SamplerSurvey`]（`#274`；⛔ 不渲染、⛔ 不读盘）。
-///
-/// `decoded` 是本轨**真的解码成功**的 `sample=` 原样字符串集合
-/// （由 `render.rs` 的 provider 从同一份区域表 + `SampleCache` 得到）。
-///
-/// `notes` 是 `(起始帧, 时值帧, 音高, 力度)`；只有后两项参与读数。
 pub(super) fn survey_sampler(
     instrument: &Instrument<'_>,
     notes: &[(u64, u64, u8, u8)],
@@ -5088,9 +3953,6 @@ pub(super) fn survey_sampler(
         ..SamplerSurvey::default()
     };
     for &(_start, _frames, pitch, velocity) in notes {
-        // ⭐ 事件门控与 `note_wave` **同一条**（本片）：读数是"引擎会怎么响"的投影，
-        // 而引擎的摊平门控按 note-on 事件清零 release 族的键掩码 ⇒ 这里⛔ 不能把
-        // `trigger=release` 区域算成"这个 note-on 命中"。
         let mut matching = instrument.regions().iter().filter(|region| {
             region.matches_key(pitch)
                 && region.matches_velocity(velocity)
@@ -5113,8 +3975,6 @@ pub(super) fn survey_sampler(
         let amplitude_cc = region_declares_cc_target(first, ModTarget::Amplitude);
         let tune_cc = region_declares_cc_target(first, ModTarget::Tune);
         let volume_cc = region_declares_cc_target(first, ModTarget::Volume);
-        // 其余命中的区域只参与"有没有文件样本 / 内建静音 / 循环"这四条读数：
-        // 引擎会把**每一条**命中区域都建成声部 ⇒ 判定必须看全集（⛔ 只看第一条）。
         for region in matching {
             layered = true;
             looping |= region
@@ -5123,8 +3983,6 @@ pub(super) fn survey_sampler(
             let raw = region.sample_path();
             has_file_sample |= !region.is_builtin_silence() && decoded.contains(raw.as_ref());
             has_builtin_silence |= region.is_builtin_silence();
-            // ⚠ 包络 / CC 三条仍按**第一条**数（与 `#221` 的读数口径**逐位不变**）；
-            //    它们不是"引擎会不会响"的判据，而是"作者写了什么"的逐音符计数。
         }
         if layered {
             survey.notes_with_multiple_regions =
@@ -5158,9 +4016,6 @@ pub(super) fn survey_sampler(
 }
 
 /// 该区域是否**声明了** SFZ 的幅度包络（`ampeg_*` 非缺省值）。
-///
-/// 缺省值由 `yeban-sfz` 的 `AMPEG_*` 常量钉住：attack/hold/decay/release 全 `0`、
-/// sustain `100`（= 全程保持）⇒ 那是"没有包络"，⛔ 不算声明。
 #[must_use]
 fn region_declares_envelope(region: &Region<'_>) -> bool {
     region.ampeg_attack > 0.0
@@ -5171,30 +4026,18 @@ fn region_declares_envelope(region: &Region<'_>) -> bool {
 }
 
 /// 该区域是否声明了**某个目标**的 CC 调制项（`ccN` / `_ccN` / `_onccN` / `_curveccN`）。
-///
-/// ⚠ 只数"声明"，⛔ 不按 `delta == 0` 过滤：本渲染器没有 CC 状态，任何一条声明都
-/// 无法求值；而"作者写了 `delta=0`"与"作者没写"是两件事（与 `off_time` 的
-/// `None` / `Some(0.0)` 同一条区分口径）。
 #[must_use]
 fn region_declares_cc_target(region: &Region<'_>, target: ModTarget) -> bool {
     region.cc_mods.iter().any(|item| item.target == target)
 }
 
 /// 该区域是否声明了 **`offset` / `end`**（播放区间会被归约，而本渲染器不切片）。
-///
-/// 缺省是 `offset = 0` ＋ `end = unspecified`（播到样本末尾）—— 那恰好是本渲染器的
-/// 行为，因此**只有**偏离这对缺省值才算"声明了区间"。
 #[must_use]
 fn region_declares_sample_span(region: &Region<'_>) -> bool {
     region.offset != 0 || !matches!(region.end, SampleEnd::Unspecified)
 }
 
 /// 把**一个**区域渲染进 `out`（`+=` 叠加），返回实际写入的帧数。
-///
-/// 与 `yeban-engine` 的 `SfzInstrument::render_note_into` 同一条语义（区域由调用方
-/// 选好；线性插值；读到样本末尾就停）。为什么不直接调引擎那一个：那会把
-/// `yeban-engine`（默认带 `cpal`）拖进本 crate，而 `yeban-mcp` 的清单注释明文写着
-/// "轻量 crate：不拖音频栈进 MCP"。本函数只依赖 `yeban-sfz` 的公开读数。
 fn render_pcm_into(pcm: &[f32], rate: f32, gain: f32, out: &mut [f32]) -> usize {
     if pcm.is_empty() {
         return 0;
@@ -5227,9 +4070,6 @@ fn db_to_linear(db: f32) -> f32 {
 }
 
 /// 一条音符在本次触发下**真正命中**的区域下标（含 `seq_*` 兜底）。
-///
-/// 与 [`note_wave_at`] 用**同一份**谓词：叠加/轮替/门控与独占组/复音限制必须看到
-/// 同一组候选区域，否则两条结论会互相打架。
 pub(super) fn select_regions(
     instrument: &Instrument<'_>,
     note: &SfzNote,
@@ -5309,10 +4149,6 @@ pub(super) struct VoiceCut {
     /// 末尾淡出帧数（`off_mode=time` ⇒ `off_time` 秒 × 采样率；其余沿用 64 帧去咔哒）。
     pub fade: u64,
     /// ⭐ **逐声部**的关断：`(区域下标, 结束帧, 淡出帧数)`。
-    ///
-    /// 引擎关断的是**声部**（一条区域在一次触发里的一份发声），⛔ 不是整个音符：
-    /// 同一个音符的多层里被掐掉一层，其余层照样响。这里如实记下每一层的死期，
-    /// 由渲染端按层截断（`end` 只在**所有层**都被掐掉时才提前）。
     pub layers: Vec<(usize, u64, u64)>,
 }
 
@@ -5332,7 +4168,6 @@ struct ActiveVoice {
 }
 
 /// 独占组（`group` / `off_by`）与同键复音限制（`note_polyphony` / `note_selfmask`）
-/// 的离线排程：返回每个音符的**实际结束帧**（被关掉的音符提前收尾）。
 pub(super) fn voice_end_frames(
     instrument: &Instrument<'_>,
     notes: &[SfzNote],
@@ -5370,9 +4205,6 @@ pub(super) fn voice_end_frames(
         let note = &notes[index];
         let start = note.start_frame;
         active.retain(|voice| voice.end > start);
-        // ⭐ **触发者不自掐**（引擎 `trigger_note` 的口径）：只有**本次触发之前**就活着的
-        // 声部才是候选 victim —— 同一个音符的多条区域互相之间不许 `off_by` 掐掉自己，
-        // 否则 `group=1` ＋ `off_by=1` 的标准写法会被自己立刻打断（发不出声）。
         let existing = active.len();
         for &region_index in &selected[index] {
             let region = some_or_continue!(instrument.regions().get(region_index));
@@ -5381,7 +4213,6 @@ pub(super) fn voice_end_frames(
                 for voice in active.iter_mut().take(existing) {
                     if voice.off_by == group {
                         voice.end = start;
-                        // ⭐ 掐的是**这一层**，不是整个音符。
                         record_layer_cut(
                             &mut cuts[voice.note],
                             voice.region,
@@ -5449,7 +4280,6 @@ pub(super) fn voice_end_frames(
             order = order.saturating_add(1);
         }
     }
-    // 只有**这个音符的所有层**都被掐掉，音符本身才提前收尾；否则存活层会自然响到底。
     for (index, cut) in cuts.iter_mut().enumerate() {
         if cut.layers.is_empty() || cut.layers.len() < selected[index].len() {
             continue;

@@ -1,22 +1,4 @@
 //! ⭐ T-FIX-1545（phase 2）：渲染期插件进程外隔离。
-//!
-//! `Host::load_isolated` / `load_effect_isolated` 返回一个 [`IsolatedInstance`]：
-//! 真正的 VST3 实例活在子进程里，音频缓冲经共享内存交换，控制命令走 stdin/stdout
-//! 文本协议；父进程的音频线程只做"写 shm → 发一行命令 → 带超时收一行响应 → 读 shm"。
-//!
-//! ## 不静默纪律
-//! - 子进程崩溃 / 超时 ⇒ 看门狗 kill 并返回 [`HostError::IsolationChildFailed`]，
-//!   ⛔ 不回退进程内虚表调用；
-//! - 平台不支持 shm / 探针二进制缺失 ⇒ [`HostError::IsolationUnavailable`]，
-//!   ⛔ 不静默降级。
-//!
-//! ## 协议（每行一条，`\t` 分隔；`%XX` 转义）
-//! `LOAD <kind> <path> <class>` / `ACT <rate> <max>` / `DEACT` / `LAT` /
-//! `PARAM` / `PVAL <id>` / `PSET <id> <v>` / `SAVE` / `RESTORE <hex>` /
-//! `PROC <frames>` / `PAUDIO <frames>` / `QUIT`；响应 `OK…` / `E\t<msg>`。
-//! `PARAM` 的 `OK` 载荷为 `<count>\t<id>,<step>,<flags>,<default>,<title>,<short>,<units>;…`
-//! （字符串字段经 `%XX` 转义；条数不符或字段截断 ⇒ 父进程响亮失败）。
-//! 音频 shm 布局固定为四片等长 f32：`in_l | in_r | out_l | out_r`。
 
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::PathBuf;
@@ -56,8 +38,6 @@ fn probe_path() -> Result<PathBuf, HostError> {
     }
     let exe = std::env::current_exe()
         .map_err(|e| HostError::IsolationUnavailable(format!("取当前 exe 路径失败: {e}")))?;
-    // 安装场景：探针与当前 exe 同目录；测试场景：集成测试二进制在 target/debug/deps，
-    // 探针在同级的 target/debug ⇒ 再向上一级找（⛔ 不是静默降级，仍是同一探针二进制）。
     let mut candidates = Vec::new();
     if let Some(parent) = exe.parent() {
         candidates.push(parent.join(PROBE_BIN_NAME));
@@ -108,7 +88,6 @@ fn unesc(s: &str) -> String {
 }
 
 /// 事件表的紧凑文本编码（协议无第三方依赖，不用 serde）：
-/// `<offset>:<o|f|b>,<a>,<b>,<c>` 以 `;` 分隔；含义见 `decode_events`。
 fn encode_events(events: &[MidiEvent]) -> String {
     let mut out = String::new();
     for (i, event) in events.iter().enumerate() {
@@ -164,7 +143,6 @@ fn from_hex(s: &str) -> Result<Vec<u8>, HostError> {
         .collect()
 }
 
-// ── 共享内存（Unix：临时目录文件 + mmap(MAP_SHARED)；零新增依赖）────────────────
 #[cfg(unix)]
 mod shm {
     use super::*;
@@ -351,8 +329,6 @@ mod shm {
 }
 
 /// 共享音频缓冲的字节数：四片等长 f32（`in_l | in_r | out_l | out_r`）。
-///
-/// 帧数卡在 `1..=1<<20`（16 MiB 上限），越界**响亮拒绝**，⛔ 不静默取整。
 fn shm_bytes(frames: usize) -> Result<usize, HostError> {
     if frames == 0 || frames > (1 << 20) {
         return Err(HostError::IsolationUnavailable(format!(
@@ -364,17 +340,6 @@ fn shm_bytes(frames: usize) -> Result<usize, HostError> {
         .ok_or_else(|| HostError::IsolationUnavailable("shm 长度溢出".to_owned()))
 }
 
-// ── 共享内存（Windows：会话内命名节 + MapViewOfFile；零新增依赖）───────────────
-//
-// 与 Unix 版**同语义**：父进程 `create` 建一片具名节并映射，子进程按同名 `open`
-// 映射同一片内存；布局仍是 `in_l | in_r | out_l | out_r` 四片等长 f32。
-//
-// 名字加 `Local\` 前缀 = 只在当前登录会话内可见（跨会话/服务看不到同名节），
-// 再带父进程 pid 与自增序号 ⇒ 同一会话内多实例互不串。节不落盘，由分页文件托底
-// （`CreateFileMappingW` 第一参数 `INVALID_HANDLE_VALUE`）。
-//
-// 任一 Win32 调用失败 ⇒ `HostError::IsolationUnavailable` 带 Win32 错误码，
-// ⛔ 不回退进程内。
 #[cfg(windows)]
 mod shm {
     use super::*;
@@ -390,7 +355,6 @@ mod shm {
     /// `FILE_MAP_READ`：映射视图可读。
     const FILE_MAP_READ: u32 = 0x0004;
 
-    // kernel32 由 std 默认链接；这里只声明，不引第三方 crate。
     unsafe extern "system" {
         fn CreateFileMappingW(
             file: *mut c_void,
@@ -614,15 +578,6 @@ pub const ISOLATION_UNSUPPORTED_MESSAGE: &str =
     "当前平台未实现进程外隔离共享内存（仅 Unix / Windows 落地）；⛔ 不回退进程内";
 
 /// 隔离能力预检：**GUI 装载与离线导出共用同一句错误**。
-///
-/// 平台未落地（既非 Unix 也非 Windows）或探针二进制定位不到 ⇒ 立刻返回
-/// [`HostError::IsolationUnavailable`]，调用方在**登记成功之前**把它交回界面 /
-/// 导出错误条；⛔ 不回退进程内。平台支持时只做静态检查（不建 shm），真正建节/
-/// 映射失败仍由 [`IsolatedInstance::spawn`] 响亮上抛。
-///
-/// # Errors
-///
-/// 平台无共享内存后端，或 `YEBAN_PLUGIN_PROBE*` 指向的探针 / 同目录探针不存在。
 pub fn isolation_preflight() -> Result<(), HostError> {
     #[cfg(any(unix, windows))]
     {
@@ -655,7 +610,6 @@ impl IsolatedInstance {
     /// 在子进程加载并验证激活一个乐器 / 效果器实例。
     pub fn spawn(path: &str, class: Option<&str>, kind: PluginKind) -> Result<Self, HostError> {
         let probe = probe_path()?;
-        // 先给 shm 一个保守上限；实际块大小在 ACT 时由渲染源按需要重建（本切片固定 4096）。
         const MAX_FRAMES: usize = 4096;
         let shm = SharedAudio::create(MAX_FRAMES)?;
         let mut child = Command::new(probe)
@@ -699,7 +653,6 @@ impl IsolatedInstance {
             active: false,
             latency_samples: 0,
         };
-        // LOAD 的验证激活在子进程内完成（且带看门狗）；失败 ⇒ 响亮上抛。
         let reply = inst.request(&format!("LOAD\t{}", esc(class.unwrap_or(""))))?;
         if reply != "OK" {
             return Err(HostError::IsolationChildFailed(format!(
@@ -792,8 +745,6 @@ impl PluginInstance for IsolatedInstance {
 
     fn activate(&mut self, sample_rate: f64, max_block: usize) -> Result<(), HostError> {
         self.expect_ok(&format!("ACT\t{sample_rate}\t{max_block}"))?;
-        // 延迟只在激活后才有意义（`getLatencySamples` 契约）；每次激活都重读，
-        // 采样率／块大小变化导致的新读数随后由调用方取走并重算 PDC。
         let reply = self.request("LAT")?;
         self.latency_samples = reply.trim().parse::<u32>().map_err(|_| {
             HostError::IsolationChildFailed(format!("隔离子进程 LAT 回读不是 u32: `{reply}`"))
@@ -807,7 +758,6 @@ impl PluginInstance for IsolatedInstance {
             let _ = self.expect_ok("DEACT");
             self.active = false;
         }
-        // 未激活时延迟归零（与 `PluginInstance::latency_samples` 契约一致）。
         self.latency_samples = 0;
     }
 
@@ -877,7 +827,6 @@ impl PluginInstance for IsolatedInstance {
 }
 
 /// 参数表协议载荷：`<id>,<step_count>,<flags>,<default>,<title>,<short>,<units>`，
-/// 记录以 `;` 分隔；字符串经 `esc` 转义。父进程与探针共用一个编码/解码实现。
 pub fn encode_parameter_reply(params: &[ParamInfo]) -> String {
     let records = params
         .iter()

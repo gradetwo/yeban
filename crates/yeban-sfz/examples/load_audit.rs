@@ -1,19 +1,4 @@
 //! 全库装载审计（`line/drum-fx-layer`）：对清单登记的每款 SFZ 乐器做
-//! **纯解析**转储，逐 region 扫四类异常，产出 Markdown 清单。
-//!
-//! - 类 1：键区间为单键 K 但 `pitch_keycenter != K`；
-//! - 类 2：`pitch_keycenter` 拼写出处为 `Default`（没写也没推导出来）
-//!   且键区间宽度 < 12；
-//! - 类 3：记法检测（§14.4 同款配方，证据根音读 WAV `smpl` 头；样本
-//!   不可读时如实记「证据不足」）给出非零移位；
-//! - 类 4（补充，鼓机怪音色的实际落点）：`<control>` 的浮点 `set_ccN`
-//!   声明被解析器丢弃（[`yeban_sfz::Warning::MalformedSetCc`]），且有
-//!   region 以双极曲线（curve 1）消费同一 CC 的 `tune` 调制 —— 种子
-//!   丢失会让该 CC 在装载时落 0，调音被整段拉偏。
-//!
-//! 用法：`load_audit <targets.tsv> <report.md>`
-//! TSV 每行：`id \t root_dir \t sfz_relpath`（root_dir 是乐器根目录，
-//! sfz_relpath 是入口 SFZ 相对 root_dir 的路径）。
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -23,7 +8,6 @@ use yeban_sfz::modulation::ModTarget;
 use yeban_sfz::{IncludeResolver, KeycenterSpelling, NotationEvidence, ParseLimits, Warning};
 
 /// 读 WAV 文件的 `smpl` 头 `dwMIDIUnityNote`（字节偏移 12，u32 LE）。
-/// 非 WAV / 无 smpl / 越界 ⇒ None。
 fn wav_unity_note(path: &Path) -> Option<i32> {
     let bytes = std::fs::read(path).ok()?;
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
@@ -123,7 +107,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let regions = instrument.regions();
         let _ = writeln!(report, "- region 总数：{}", regions.len());
 
-        // 类 4 的丢弃声明（opcode → 原始值），来自解析告警。
         let mut discarded: Vec<(u16, String)> = Vec::new();
         for warning in instrument.warnings() {
             if let Warning::MalformedSetCc { opcode, value, .. } = warning
@@ -144,8 +127,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut evidence: Vec<NotationEvidence> = Vec::with_capacity(regions.len());
         let mut notename_regions = 0usize;
         for region in regions {
-            // lokey < 0 的 region 是 CC 触发（如踏板噪声），不由音符发声，
-            // 不进类 1 / 类 2（它们的「键」是哨兵，不是音高）。
             if region.trigger_by_note && region.lokey >= 0 {
                 if region.lokey == region.hikey && region.pitch_keycenter != region.lokey {
                     *class1_deltas
@@ -178,7 +159,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if region.pitch_keycenter_spelling == KeycenterSpelling::NoteName {
                 notename_regions += 1;
             }
-            // 类 4：双极曲线 tune 调制消费了被丢弃种子的 CC。
             for m in region.cc_modulations() {
                 if m.target == ModTarget::Tune
                     && m.curve == 1
@@ -191,7 +171,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     break;
                 }
             }
-            // 类 3 证据：样本嵌入根音（仅 WAV smpl 可读）。
             let sample_rel = region.sample_path().replace('\\', "/");
             let root_note = wav_unity_note(&base_dir.join(&sample_rel));
             evidence.push(NotationEvidence::from_region(region, root_note));

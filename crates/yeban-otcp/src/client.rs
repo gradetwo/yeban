@@ -1,13 +1,4 @@
 //! OTCP JSON-RPC 2.0 客户端：`TcpStream` + 换行帧 + id 匹配。
-//!
-//! 协议要点（spec `PROTOCOL.md` §3–§4）：
-//! * 连接后 2000 ms 内必须发 `session.hello`；
-//! * 每个请求 `{jsonrpc: "2.0", id, method, params}`，一行一个 JSON；
-//! * 服务端回 `{jsonrpc: "2.0", id, result}` 或 `{id, error: {code, message, data}}`；
-//! * `id` 从 1 递增，响应必须回显同一 `id`；
-//! * ⛔ 连接只打字面量 `127.0.0.1:<port>`，⛔ 不解析 `localhost`；
-//! * ⛔ token / serverProof 只出现在 `session.hello` 的参数里，
-//!   永不进日志、错误详情与收据（见 [`redact`] 的单元测试）。
 
 use std::io::{BufRead, BufReader, Read as _, Write};
 use std::net::TcpStream;
@@ -18,16 +9,9 @@ use serde_json::{Value, json};
 use crate::error::{OtcpError, OtcpRpcError};
 
 /// 单条 JSON-RPC 响应行的硬上限（1 MiB）。
-///
-/// 本仓没有现成的 OTCP 响应体上限常量；RFC 8259 没有长度上限，而 OTCP 响应
-/// （音符表 / 收据）在实践中远小于 1 MiB。这里把它作为**传输层防线**：
-/// 超过就响亮拒绝，绝不把对端发来的无界字节灌进 `String`。
 pub const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
 /// 对日志与错误文本做脱敏：`token` / `serverProof` 字段值一律打码。
-///
-/// 口径：任何含这两个键的 JSON 对象，值换成 `"[REDACTED]"`；
-/// 其它键原样保留。单元测试（T9）钉死：脱敏后文本里不含原值。
 #[must_use]
 pub fn redact(value: &Value) -> Value {
     match value {
@@ -79,9 +63,6 @@ impl OtcpClient {
     }
 
     /// 发一个请求并等响应；返回 `result`。
-    ///
-    /// 服务端返回 `error` 时按 [`OtcpError::from_otcp`] 映射后返回 `Err`。
-    /// `job_id` 只用于错误上下文（可为空串）。
     pub fn call(&mut self, method: &str, params: Value, job_id: &str) -> Result<Value, OtcpError> {
         let id = self.next_id;
         self.next_id += 1;

@@ -1,45 +1,4 @@
 //! 工程模板机制 —— 照 Logic Pro 的做法（Wang 2026-11-17 定案）。
-//!
-//! ## 模板不是新格式
-//!
-//! Logic 的工程模板就是**工程文件本身**：把一个工程存进专用的模板文件夹，
-//! 它就是模板；从模板新建时打开的是**未命名副本**，编辑与保存都落到新工程，
-//! **永不回写**模板文件。夜半照此实现，本模块**不发明任何模板格式**：
-//! 模板文件就是 `.yeban` 工程容器（[`yeban_model::container::ProjectArchive`]，
-//! 经唯一的归档写入口 [`crate::save::save_archive_file`] 落盘、经唯一的读入口
-//! [`crate::open::open_project_document_file`] 读回，与普通工程同一条路）。
-//!
-//! ## 模板快照（T-FIX-295）
-//!
-//! 「另存为模板」写的是**模板快照**，不是会话备份：撤销历史（`history.dag`）、
-//! 未合并提案与装载留痕都不进模板；资产池与 `project.assets` 索引只保留当前
-//! 工程引用到的资产（片段池里的音频 + `embedded_samples`）；轨引用的 `user:`
-//! 预制以**自包含副本**进模板（T-FIX-809），不再剥掉内嵌表却留下悬空引用。
-//! 于是从模板新建后撤销栈从空开始，模板体积也不随来源会话的素材池 / 撤销
-//! 历史增长；片段内容本身不剥离（照 Logic 的产品边界）。收敛逻辑集中在
-//! [`template_snapshot`]，所有落盘调用方都绕不过它。
-//!
-//! ## 两个模板目录
-//!
-//! | 目录 | 位置 | 选址理由 |
-//! | :--- | :--- | :--- |
-//! | 工厂模板 | 安装资源根下的 `assets/templates/`（[`factory_template_root`]） | 随应用分发的资源住在安装包的资源目录：macOS `.app` 为 `Contents/Resources/assets/`，Linux `.deb` 为 `/usr/share/yeban/assets/`；源码树直接运行时回退到仓根 `assets/`（[`crate::sfz_load::repo_root`]，与 SFZ 内置资产同源）。目录可不存在 / 为空 ⇒ 列表如实为空组。 |
-//! | 用户模板 | `~/Music/Audio Music Apps/Project Templates/`（[`yeban_model::preset::user_template_library_dir`]） | 与用户预制库 `~/Music/Audio Music Apps/Patches/` **同源同父**（Logic 自家就是把 `Project Templates` 与 `Patches` 并列放在 `Audio Music Apps` 下）；⛔ 不新造一套路径规则。目录不存在时由 [`ensure_user_template_root`] 自动创建。 |
-//!
-//! ## 三级分类（Wang 2026-11-17 追加定案）
-//!
-//! 两个根目录之下都按 **曲风 / 子曲风 / 模板名** 三级落盘：
-//! `<根>/<曲风>/<子曲风>/<模板名>.yeban`。模板名一级是工程文件本体。
-//! 同名判定以**三级路径**为准：不同子曲风下可以有同名模板；只有三级路径
-//! 完全相同时才是「同名已存在」。
-//!
-//! ## 本模块的边界
-//!
-//! 本模块是**纯函数层**（无 Slint、无对话框）：给它两个根目录，它还你一份
-//! 排序确定的模板清单与选择器行模型；给它三级名字与一份归档，它落盘或如实
-//! 报「已存在」。界面接线（菜单 / 对话框 / 换会话）住在
-//! [`crate::host::wire_project_templates`]；「从模板新建」的副本语义（打开后
-//! 保存落点为空）由装配方注入的 `after` 决定，⛔ 不在本模块。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -52,18 +11,9 @@ use yeban_model::project::ClipContent;
 pub const TEMPLATE_FILE_EXTENSION: &str = "yeban";
 
 /// 选择器行族在 [`crate::elements`] 注册表里登记的**代表窗口**（`template-row-{0..N}`）。
-///
-/// T-FIX-293 起行模型**无界**：宿主把全部行写进模型，界面用 `Flickable` 纵向滚动
-/// 到达任意一行，`hidden_rows` 恒为 0（⛔ 不再按此截断）。这个常数不再限制行数，
-/// 只给注册表一个枚举窗口 —— 覆盖判据按 `.slint` 的 `"template-row-" + row-index`
-/// 模板匹配，与窗口大小无关；运行时第 65 行起与前 64 行共享同一模板、同一 `kind`
-/// 与同一 `accessible-action-default` 落点。⛔ 残留缺口（登记在 T-FIX-293 回执）：
-/// 若将来有判据对打开的、超过 64 行的选择器做运行时 `coverage_against` 断言，
-/// 第 65 行起会报 `unknown_at_runtime` —— 今天没有这样的判据。
 pub const TEMPLATE_CHOOSER_MAX_ROWS: usize = 64;
 
 /// 一份模板清单的两个根目录。生产装配用 [`TemplateRoots::production`]；
-/// 判据注入临时目录。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateRoots {
     /// 工厂模板根（随应用分发，只读语义：本模块从不往这里写）。
@@ -74,11 +24,6 @@ pub struct TemplateRoots {
 
 impl TemplateRoots {
     /// 生产装配的两个根：工厂 = 仓根 `assets/templates`，用户 = 与预制库
-    /// 同源的 `~/Music/Audio Music Apps/Project Templates`。
-    ///
-    /// # Errors
-    ///
-    /// 用户主目录不可解析时响亮拒绝，⛔ 不退化成 cwd 相对路径。
     pub fn production() -> Result<Self, String> {
         Ok(Self {
             factory: factory_template_root(),
@@ -88,27 +33,12 @@ impl TemplateRoots {
 }
 
 /// 工厂模板目录：安装资源根下的 `assets/templates`。
-///
-/// 解析顺序（只影响工厂模板，⛔ 不改 [`crate::sfz_load::repo_root`] 的 SFZ 语义）：
-///
-/// 1. macOS `.app`：`<Contents>/Resources/assets/templates`（可执行文件在
-///    `Contents/MacOS/`）；
-/// 2. 安装目录旁：`<可执行文件目录>/assets/templates`（Linux 若把资源装在
-///    `/usr/lib/yeban/assets` 也走这一条）；
-/// 3. Linux 共享资源：`<prefix>/share/yeban/assets/templates`（可执行文件在
-///    `<prefix>/lib/yeban/` 时，`<prefix>` 为 `/usr` 等）；
-/// 4. 源码树 / 找不到安装资源：仓根 `assets/templates`（见
-///    [`crate::sfz_load::repo_root`]）—— `cargo run` / `target/release` 仍可用。
-///
-/// 目录存在但为空时，调用方（[`crate::templates::list_templates`]）如实返回
-/// 空工厂组，⛔ 不伪造模板。
 #[must_use]
 pub fn factory_template_root() -> PathBuf {
     assets_root().join("templates")
 }
 
 /// 安装资源根（`.../assets`）：与 [`factory_template_root`] 同一套解析顺序，
-/// 供其它随包资源（例如 `assets/demo-covers`）共用，⛔ 不各自复制一份路径猜测。
 #[must_use]
 pub(crate) fn assets_root() -> PathBuf {
     match std::env::current_exe() {
@@ -126,14 +56,9 @@ fn factory_template_root_for_exe(exe: &Path) -> PathBuf {
 }
 
 /// 从可执行文件位置推断安装资源根（`.../assets`）；源码树返回 `None`。
-///
-/// 判据只看目录是否存在：安装包若把 `assets/templates` 漏装，目录不存在
-/// ⇒ 退回源码树根；打包脚本的自验必须把“目录存在”钉住，不能让运行时
-/// 用编译期路径掩盖漏装。
 fn bundled_assets_root_for_exe(exe: &Path) -> Option<PathBuf> {
     let exe_dir = exe.parent()?;
 
-    // 1. macOS `.app`：<Contents>/MacOS/yeban → <Contents>/Resources/assets
     if let Some(contents) = exe_dir.parent() {
         let mac_assets = contents.join("Resources").join("assets");
         if mac_assets.is_dir() {
@@ -141,13 +66,11 @@ fn bundled_assets_root_for_exe(exe: &Path) -> Option<PathBuf> {
         }
     }
 
-    // 2. 应用私有安装目录：<exe_dir>/assets（Linux 若装 /usr/lib/yeban/assets）
     let local_assets = exe_dir.join("assets");
     if local_assets.is_dir() {
         return Some(local_assets);
     }
 
-    // 3. Linux 共享资源：<prefix>/lib/yeban/yeban-app → <prefix>/share/yeban/assets
     if let Some(prefix) = exe_dir.parent().and_then(Path::parent) {
         let shared_assets = prefix.join("share").join("yeban").join("assets");
         if shared_assets.is_dir() {
@@ -164,11 +87,6 @@ fn source_tree_assets_root() -> PathBuf {
 }
 
 /// 用户模板目录：[`yeban_model::preset::user_template_library_dir`] 的转发
-/// （位置的唯一定义在模型层，与用户预制库同源）。
-///
-/// # Errors
-///
-/// 用户主目录不可解析。
 pub fn user_template_root() -> Result<PathBuf, String> {
     yeban_model::preset::user_template_library_dir()
 }
@@ -193,11 +111,6 @@ fn validate_user_template_root(root: &Path) -> Result<(), String> {
 }
 
 /// 确保用户模板根存在（不存在则连同父目录一并创建）。
-///
-/// # Errors
-///
-/// 根不是绝对路径、不在用户主目录下，或创建失败时回给用户看的完整原因
-/// （**非空**）。
 pub fn ensure_user_template_root(root: &Path) -> Result<(), String> {
     validate_user_template_root(root)?;
     std::fs::create_dir_all(root)
@@ -224,12 +137,6 @@ impl TemplateSource {
     }
 
     /// 选择器里的分组标题（当前界面语言下的显示名，九语闭集）。
-    ///
-    /// 这是宿主写入行模型的闭集常驻显示标签（与总览档名
-    /// `song_overview::profile_display_name_for`、状态栏选区格同一口径）：
-    /// 写点 [`build_chooser_rows`] 按调用方给的语言取名。行模型在打开
-    /// 选择器那一刻按当时的界面语言构建，语言切换后重新打开即是新语言
-    /// （选择器是模态弹窗，不在 `host::apply_language` 的常驻重标面内）。
     #[must_use]
     pub fn group_label_for(self, lang: crate::cli::Language) -> &'static str {
         use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -256,11 +163,6 @@ impl TemplateSource {
 }
 
 /// 一条模板 = 三级分类 + 落盘路径。`name` 是**不带后缀**的模板名
-/// （文件名是 `{name}.yeban`）。
-///
-/// `valid` 是扫描阶段对工程容器做的轻量预检结果（T-FIX-296）：
-/// `false` 时 `invalid_reason` 必为**非空**原因，选择器把该行置灰不可点；
-/// `true` 时 `invalid_reason` 恒为 `None`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateEntry {
     /// 来自哪个根目录。
@@ -280,21 +182,11 @@ pub struct TemplateEntry {
 }
 
 /// 扫描两个根目录，返回全部模板。
-///
-/// 顺序是**确定**的：先工厂后用户；同一来源内按曲风、子曲风、模板名的
-/// 字符串序。只认恰好三级深度的 `.yeban` 文件：根下直放的文件、二级深度
-/// 的文件、四级及更深的文件、非 `.yeban` 文件、非目录的一二级条目都被
-/// 跳过（它们不是按三级分类存放的模板）。根目录不存在 ⇒ 该来源为空，
-/// 但会在 [`TemplateListing::diagnostics`] 留下「根不存在」诊断，不再与
-/// 「根存在且确实没有模板」共用同一个空结果（T-FIX-296）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TemplateListing {
     /// 成功识别的模板条目（顺序确定，同 [`list_templates`]）。
     pub entries: Vec<TemplateEntry>,
     /// 扫描时被跳过、无法安全进入清单的路径 / 原因（T-FIX-811）。
-    ///
-    /// 非空 ⇒ 调用方必须把它送进可见诊断（module-status / 选择器警告），
-    /// 不能把 `entries` 当完整清单静默打开。
     pub diagnostics: Vec<String>,
 }
 
@@ -307,9 +199,6 @@ impl std::ops::Deref for TemplateListing {
 }
 
 /// 对单个 `.yeban` 做预检：走容器的 EOCD / 中央目录 / 条目结构校验并解出
-/// `project.json` 的文档版本头，但**不把资产池 materialize、不解码资产内容**。
-/// 因此它回答的是「这个文件是不是可读的工程容器」，不是「完整解码会不会
-/// 成功」；整包解码的性能问题仍属 T-FIX-290（T-FIX-296）。
 fn inspect_template_container(path: &Path) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|error| format!("读取工程容器失败：{error}"))?;
     read_project_document_header(&bytes, &ContainerLimits::default())
@@ -318,10 +207,6 @@ fn inspect_template_container(path: &Path) -> Result<(), String> {
 }
 
 /// 把模板扫描丢到后台线程，完成后用 `deliver` 回传结果。
-///
-/// `deliver` 在**工作线程**上被调用 ⇒ 生产调用方必须自己把结果搬回 UI
-/// 线程才能碰界面（见 `host::wire_startup_chooser_async`）。返回前⛔ 不做
-/// 任何读盘 —— 启动选择器接线时 UI 线程不等模板目录的 EOCD 预检。
 pub fn spawn_template_scan(
     roots: TemplateRoots,
     deliver: impl FnOnce(TemplateListing) + Send + 'static,
@@ -330,7 +215,6 @@ pub fn spawn_template_scan(
 }
 
 /// [`spawn_template_scan`] 的注入版：`scan` 由判据替换成计数/闸门扫描器，
-/// 用来证明"派发返回时还没有发生读盘"。
 pub fn spawn_template_scan_with<F, G>(deliver: G, scan: F, roots: TemplateRoots)
 where
     F: FnOnce(&TemplateRoots) -> TemplateListing + Send + 'static,
@@ -527,8 +411,6 @@ fn list_templates_in(
 }
 
 /// 选择器行模型的行种类。`code()` 是它在 `.slint` 侧的整数编码
-/// （`TemplateChooserRow.kind`），两处必须同值 —— 判据在
-/// `tests/project_templates.rs` 里对账。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChooserRowKind {
     /// 来源分组标题（工厂模板 / 我的模板）。
@@ -564,22 +446,14 @@ pub struct ChooserRow {
     /// 条目行指向 [`TemplateListing::entries`] 的下标；标题行为 `None`。
     pub entry_index: Option<usize>,
     /// 这一行是否可点。标题行恒为 `false`；无效模板行也是 `false`
-    /// （T-FIX-296：损坏 / 伪造 / 版本过新的 `.yeban` 置灰，不等点进去才报错）。
     pub enabled: bool,
     /// 不可点原因（`enabled == false` 且是模板条目行时非空；标题行为空）。
     pub invalid_reason: String,
     /// 这一行是否可在选择器里管理（改名 / 删除）。只有**用户模板**条目为 `true`：
-    /// 工厂模板随应用分发、只读，⛔ 不给管理入口（T-FIX-2005644 / 审计 198 F3）。
     pub manageable: bool,
 }
 
 /// 把模板清单摊平成选择器的**分组列表**行模型。
-///
-/// 入参必须是 [`list_templates`] 的输出（已按来源 / 曲风 / 子曲风 / 模板名
-/// 排序）：分组标题在它的第一个成员之前出现一次。空组不出现（某来源一个
-/// 模板都没有 ⇒ 它的分组标题也不画，选择器画整体空态）。来源分组标题是
-/// 闭集标签，按 `lang` 取名（[`TemplateSource::group_label_for`]）；曲风 /
-/// 子曲风 / 模板名是用户内容，原样显示、不翻译。
 #[must_use]
 pub fn build_chooser_rows(
     entries: &[TemplateEntry],
@@ -589,9 +463,6 @@ pub fn build_chooser_rows(
 }
 
 /// 一条模板是否命中搜索串（T-FIX-293：选择器按来源 / 曲风 / 子曲风 / 模板名过滤）。
-///
-/// 空串命中全部。非空时不区分大小写、子串匹配「来源标签 曲风 子曲风 模板名」
-/// 拼成的整句（各字段本身也是它的子串；多词查询如「流行 摇滚」按整句拼法命中）。
 #[must_use]
 pub fn entry_matches_query(entry: &TemplateEntry, lang: crate::cli::Language, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -609,10 +480,6 @@ pub fn entry_matches_query(entry: &TemplateEntry, lang: crate::cli::Language, qu
 }
 
 /// 把模板清单摊平成选择器的分组列表行模型（带搜索过滤；T-FIX-293）。
-///
-/// 与 [`build_chooser_rows`] 同一条分组逻辑，区别是只放命中 `query` 的条目：
-/// 分组标题只在它名下出现第一条命中条目时才出现；`entry_index` 仍是
-/// **全量清单**的下标（宿主按它打开文件），⛔ 不因过滤重排。
 #[must_use]
 pub fn build_chooser_rows_matching(
     entries: &[TemplateEntry],
@@ -620,7 +487,6 @@ pub fn build_chooser_rows_matching(
     query: &str,
 ) -> Vec<ChooserRow> {
     let mut rows = Vec::new();
-    // 三级分组键都带上来源：两个来源可以有同名曲风 / 子曲风，各自成组。
     let mut current_source: Option<TemplateSource> = None;
     let mut current_style: Option<(TemplateSource, &str)> = None;
     let mut current_substyle: Option<(TemplateSource, &str, &str)> = None;
@@ -677,9 +543,6 @@ pub fn build_chooser_rows_matching(
 }
 
 /// 把一条**用户模板**条目解析成可安全改动的绝对路径。
-///
-/// 只接受 [`TemplateSource::User`]；路径必须落在 `user_root` 之下、扩展名是
-/// `.yeban`。工厂模板只读，调用方即便传进来也在这里被响亮拒绝，⛔ 不碰工厂根。
 fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result<PathBuf, String> {
     if entry.source != TemplateSource::User {
         return Err(format!(
@@ -708,13 +571,6 @@ fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result
 }
 
 /// 删除一份**用户模板**（审计 198 F3）。
-///
-/// 只删 `user_root` 之下的 `.yeban`；工厂模板、根外路径、非 yeban 后缀全部
-/// 拒绝并回完整原因。删除确认由界面负责（选择器里两次点击），本函数只执行。
-///
-/// # Errors
-///
-/// 来源不是用户模板、路径越界、文件缺失或删除失败。
 pub fn delete_user_template(user_root: &Path, entry: &TemplateEntry) -> Result<(), String> {
     let path = resolve_user_template_path(user_root, entry)?;
     std::fs::remove_file(&path)
@@ -722,13 +578,6 @@ pub fn delete_user_template(user_root: &Path, entry: &TemplateEntry) -> Result<(
 }
 
 /// 把一份**用户模板**改名（同一「曲风 / 子曲风」目录内换文件名，审计 198 F3）。
-///
-/// 新名走 [`validate_template_name`]；目标已存在时响亮拒绝，⛔ 不静默覆盖。
-/// 返回新文件路径；分类目录不变。
-///
-/// # Errors
-///
-/// 来源不是用户模板、路径越界、新名非法、目标已存在或改名失败。
 pub fn rename_user_template(
     user_root: &Path,
     entry: &TemplateEntry,
@@ -752,8 +601,6 @@ pub fn rename_user_template(
 }
 
 /// 「另存为模板」对话框的分类提示：用户模板里已有的「曲风 / 子曲风」组合
-/// （排序、去重）。用户照着填就是复用已有分类，填新的就是新建分类 ——
-/// 两种都不需要额外的「新建分类」动作（落盘时目录自动创建）。
 #[must_use]
 pub fn user_category_hint(entries: &[TemplateEntry]) -> Vec<String> {
     let mut pairs: Vec<String> = entries
@@ -767,16 +614,6 @@ pub fn user_category_hint(entries: &[TemplateEntry]) -> Vec<String> {
 }
 
 /// 校验一级名字段（曲风 / 子曲风 / 模板名共用同一条规则）：它将成为路径的
-/// **一段**，因此绝不能含有路径分隔符或点段 —— 否则模板会落到模板根之外。
-///
-/// 规则：首尾空白先裁掉；空 ⇒ 拒绝；含 `/` 或 `\` ⇒ 拒绝；等于 `.` / `..`
-/// 或以 `.` 开头（隐藏目录）⇒ 拒绝；含控制字符 ⇒ 拒绝。模板名额外剥掉
-/// 一个尾随的 `.yeban`（用户顺手带了后缀时，落盘不产生双后缀，列表读回
-/// 的名字与输入一致）。
-///
-/// # Errors
-///
-/// 给用户看的完整原因（**非空**），调用方原样写进对话框的失败行。
 pub fn validate_template_segment(field: &str, raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -795,10 +632,6 @@ pub fn validate_template_segment(field: &str, raw: &str) -> Result<String, Strin
 }
 
 /// 模板名校验：在 [`validate_template_segment`] 之上剥掉一个尾随 `.yeban`。
-///
-/// # Errors
-///
-/// 同 [`validate_template_segment`]。
 pub fn validate_template_name(raw: &str) -> Result<String, String> {
     let name = validate_template_segment("模板名", raw)?;
     let stripped = name
@@ -820,12 +653,9 @@ pub fn template_target_path(user_root: &Path, style: &str, substyle: &str, name:
 }
 
 /// [`save_template_archive`] 的失败分类：宿主对「已存在」的处置（留在对话框
-/// 里问覆盖）与其余失败（响亮报回执）不同，因此必须在类型上分开。
 #[derive(Debug)]
 pub enum SaveTemplateError {
     /// 三级路径上已有同名模板且调用方没说覆盖。载荷是那个已有文件的路径。
-    /// 同目标的另一场保存正在持锁写出时同样报它（T-FIX-777：败者不覆盖
-    /// 胜者的字节，锁占用细节不泄漏为错误类别）。
     Exists(PathBuf),
     /// 字段校验失败（消息给用户看）。
     Invalid(String),
@@ -853,11 +683,6 @@ impl std::fmt::Display for SaveTemplateError {
 impl std::error::Error for SaveTemplateError {}
 
 /// 一次成功「另存为模板」的读数。
-///
-/// `bytes` 来自唯一归档写入口的 [`crate::save::SaveReport::bytes`]（不是事后量文件），
-/// `assets` / `presets` / `undo_entries` 描述**真正写进模板的那份快照**：模板
-/// 剥离撤销历史（`history.dag`）与未合并提案，只保留当前工程引用到的资产和
-/// 被轨引用的 `user:` 内嵌预制。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateSaveReport {
     /// 模板落盘的三级路径。
@@ -873,20 +698,6 @@ pub struct TemplateSaveReport {
 }
 
 /// 把一份**当前工程归档**收敛成模板快照。
-///
-/// 模板不是会话备份：从模板新建后必须是一份干净的起点，撤销栈从空开始。
-/// 因此本函数做四件事，并把取舍钉在类型边界上（任何调用方都绕不过）：
-///
-/// 1. `history_dag` ⇒ 空字节（模板不携带来源会话的撤销/重做历史）；
-/// 2. `proposals` ⇒ `None`；`embedded_presets` ⇒ 只保留轨上**实际引用**的
-///    `user:` 预制（自包含，T-FIX-809）；缺副本则拒绝保存，不写悬空引用；
-/// 3. 资产池只保留**当前工程**引用到的哈希：`clip_pool` 的 `ClipContent::Audio`
-///    与 `project.embedded_samples` 的值（SFZ / 样本内嵌索引）。被删片段留在
-///    会话池里的未引用字节、以及只在历史里出现的旧资产，都不进模板；
-/// 4. `project.assets` 索引同步裁到同一组哈希，避免“模板里有元数据、没有字节”
-///    的半截索引。
-///
-/// `load_notes` 也清空：它是装载留痕，不是工程内容；新模板应当从干净状态开始。
 pub fn template_snapshot(
     archive: &yeban_model::container::ProjectArchive,
 ) -> Result<yeban_model::container::ProjectArchive, SaveTemplateError> {
@@ -897,8 +708,6 @@ pub fn template_snapshot(
         }
     }
     for hash in archive.project.embedded_samples.values() {
-        // `embedded_samples` 的值按模型契约是 64 位小写十六进制；解析失败的值
-        // 不属于任何可寻址资产，不能因此把整池字节带进模板。
         if let Ok(hash) = AssetHash::parse(hash.clone()) {
             referenced.insert(hash);
         }
@@ -926,9 +735,6 @@ pub fn template_snapshot(
 }
 
 /// 模板快照要保留的 `user:` 预制条目（T-FIX-809）。
-///
-/// 默认构建复用 MCP 的 `parse_embedded_presets` + `collect_embedded_presets`，
-/// 与工程保存同一条收集口径；缺副本 / 用户库没有 / 超 64 KiB 时拒绝。
 fn referenced_user_preset_ids(project: &yeban_model::YebanProjectV1) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for track in project.tracks.values() {
@@ -1051,26 +857,6 @@ fn referenced_embedded_presets(
 }
 
 /// 把一份归档存成用户模板（三级路径自动建目录）。
-///
-/// 落盘走**唯一**的归档写入口 [`crate::save::save_archive_file`]（与「保存
-/// 工程」/「新建工程」同一条原子写 + 同一把 `.yeban.lock`）⇒ 模板文件与
-/// 工程文件逐字节同构，⛔ 没有第二份容器写入。
-///
-/// **写出的不是调用方给的归档原样**：函数先经 [`template_snapshot`] 收敛成
-/// 模板快照 —— 剥离撤销历史 / 未合并提案 / 内嵌用户预制，只保留当前工程
-/// 引用到的资产；从模板新建后撤销栈从空开始。片段内容本身不剥离（照 Logic：
-/// 不自动剥离片段内容），这是模板与“只留配置”的产品边界。
-///
-/// `overwrite = false` 且三级路径已有文件 ⇒ [`SaveTemplateError::Exists`]
-/// （一个字节都不动）。同目标的另一场保存正在持锁写出时，`overwrite = false`
-/// 的败者同样得 `Exists`（T-FIX-777：锁占用细节不泄漏为错误类别；判定在
-/// 锁内重查，见 [`crate::save::save_new_archive_file`]）。
-/// `overwrite = true` ⇒ 原子替换。
-///
-/// # Errors
-///
-/// 见 [`SaveTemplateError`]。成功时返回 [`TemplateSaveReport`] —— 字节数来自
-/// 写入口的回执，资产数 / 撤销条目数来自**真正写出的快照**，不是入参。
 pub fn save_template_archive(
     user_root: &Path,
     style: &str,
@@ -1097,14 +883,6 @@ pub fn save_template_archive(
         })?;
     }
     let snapshot = template_snapshot(archive)?;
-    // ⭐ T-FIX-777：`overwrite = false` 时走 T-FIX-308 的新建专用入口
-    // [`crate::save::save_new_archive_file`] —— 拿锁之后在锁内重查存在性，
-    // 已存在 ⇒ [`crate::save::SaveError::TargetExists`]；锁被另一场同目标
-    // 保存占用时（[`crate::save::SaveError::Locked`]，非阻塞 `try_lock` 的
-    // `WouldBlock`）同样报 [`SaveTemplateError::Exists`]：同名模板正在被
-    // 另一场保存写出，败者不得把锁占用细节（锁文件路径 / 持有者元数据）泄漏
-    // 为错误类别，也不得覆盖胜者的字节。`overwrite = true` 仍走
-    // `save_archive_file`（原子替换），锁占用仍按原样报 `Io`。
     let report = if overwrite {
         crate::save::save_archive_file(&snapshot, &target)
             .map_err(|error| SaveTemplateError::Io(format!("模板落盘失败: {error}")))

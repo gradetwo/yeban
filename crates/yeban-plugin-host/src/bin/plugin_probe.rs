@@ -1,12 +1,4 @@
 //! `yeban-plugin-probe`：插件崩溃隔离的**子进程探测器**（T-FIX-339 / T-FIX-1545）。
-//!
-//! 两种模式：
-//! - `scan <path>`：一次性扫描（T-FIX-339，加载 / 枚举 / 验证在子进程）；
-//! - `instance <kind> <path> <class> <shm> <frames>`：phase 2 的**常驻渲染实例**
-//!   （T-FIX-1545）：真插件在本子进程内，父进程只经 shm + 文本协议驱动。
-//!
-//! 坏插件 `abort()` / SIGSEGV / 挂起只影响本子进程；父进程的看门狗 kill 后响亮报错，
-//! ⛔ 不回退进程内虚表调用。
 
 use std::io::{self, BufRead, Write};
 
@@ -186,7 +178,6 @@ fn run_instance(kind: &str, path: &str, class: &str, shm_name: &str, frames: usi
             return;
         }
     };
-    // ⚠ 不在此处额外回 OK：父进程以 LOAD 作为唯一握手，多一条 OK 会让响应队列错位。
 
     let stdin = io::stdin();
     for line in stdin.lock().lines() {
@@ -199,7 +190,6 @@ fn run_instance(kind: &str, path: &str, class: &str, shm_name: &str, frames: usi
         let a = parts.next().unwrap_or("");
         let b = parts.next().unwrap_or("");
         match cmd {
-            // 加载 / 验证激活已在子进程启动时完成；父进程的 LOAD 只是确认握手。
             "LOAD" => reply(&mut out, "OK"),
             "ACT" => {
                 let rate: f64 = a.parse().unwrap_or(0.0);
@@ -234,8 +224,6 @@ fn run_instance(kind: &str, path: &str, class: &str, shm_name: &str, frames: usi
                 }
             }
             "PROC" => {
-                // 仅供看门狗判据注入的测试钩：让本子进程在 PROC 上挂死。
-                // 生产部署不会设置该变量；设置后挂死只杀本子进程，父进程看门狗 kill。
                 if std::env::var_os("YEBAN_PLUGIN_TEST_HANG_PROC").is_some() {
                     std::thread::sleep(std::time::Duration::from_secs(30));
                 }

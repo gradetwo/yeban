@@ -1,61 +1,4 @@
 //! 音频文件**导入**：把磁盘上的一份音频变成工程里的**真实编辑操作**（`Op::AddClip`），
-//! 并把那份字节交给调用方落进容器的 CAS 资产池（`assets/{sha256}`）。
-//!
-//! 这是 **MCP 侧 `yeban_import_audio` 的人类入口**：那条工具已实现且有端到端判据
-//! （`crates/yeban-mcp/src/tools.rs:984`），但 `docs/ledger/feature-alignment.md:105`
-//! 记着 UI 侧「无…状态：待接线」⇒ 一个人此前**没有任何**办法把音频弄进工程。
-//!
-//! ## 为什么落在这里（⛔ 零新增依赖边）
-//!
-//! 解码用的是 `yeban-render` 的 **WAV 读取器**（[`yeban_render::wav::read_plain_wav`]），
-//! 而 `yeban-app` **已经**依赖 `yeban-render`（`--sfz` / `--export-wav` 都在用）。
-//! 那份读取器不是本模块新写的第二份解码器：
-//!
-//! - `docs/ledger/feature-alignment.md:146` 逐字记它是「归一化的**唯一一份实现**」，
-//!   集成者的裁决是「`app` 与 `mcp` **都**依赖它 ⇒ 不需要新 crate、不需要第二份实现」；
-//! - `crates/yeban-mcp/src/domain/sfz.rs:151`（MCP 侧）与
-//!   `crates/yeban-app/src/sfz_load.rs:206`（app 侧，**生产路径**）已经在用它。
-//!
-//! ⇒ 本切片**不改任何 `Cargo.toml`**。
-//!
-//! ## 数据流（每一步都复用既有设施，⛔ 无旁路）
-//!
-//! ```text
-//! 文件 ──▶ metadata.len() 闸门（[`MAX_AUDIO_FILE_BYTES`]）
-//!      ──▶ yeban_render::wav::read_plain_wav（既有读取器）⇒ 实测事实（帧数／采样率／声道／位深）
-//!      ──▶ AssetHash::of_bytes（模型的内容寻址键，⛔ 不接受调用方声明）
-//!      ──▶ Op::AddClip{ ClipContent::Audio{ asset, gain_db: 0.0 } }（可逆：AddClip ⇄ RemoveClip）
-//!      ──▶ **一次** UndoPort::commit_ops_with_origin(now_ms, OpOrigin::Import, …, ops)
-//!      ──▶ 字节**交回调用方**（[`AudioImportReport::bytes`]）落进容器资产池
-//! ```
-//!
-//! ## ⚠ 三条诚实登记（⛔ 不假装）
-//!
-//! 1. **格式面比 MCP 那条窄**：本路径只吃 `read_plain_wav` 能读的 **PCM／float WAV**
-//!    （16/24-bit 整数、32-bit 浮点）。MCP 的 `yeban_import_audio` 走 `yeban-decode`
-//!    （symphonia：wav／ogg／flac／vorbis／adpcm）并过 `PcmBudget` 五道上限 ⇒
-//!    **FLAC／OGG 这类文件在本入口会被明确拒绝**（[`AudioImportError::Decode`]）。
-//!    要让两个入口的格式面与预算口径完全对齐，需要一条 `yeban-app → yeban-decode`
-//!    依赖边 —— 按本仓纪律（根级/依赖图改动归集成者）**本切片没有加**，留作独立裁决。
-//! 2. **不摆放**：本片只在 `clip_pool` 登记片段，⛔ 不写 `Op::AddClipPlacement`。
-//!    这正是台账已登记的 UI 计划（`docs/ledger/feature-alignment.md:105` 逐字：
-//!    「UI 接一条导入动作（同一个 `Op::AddClip` + 同一份 CAS 池）」）。摆放需要一个
-//!    **目的地策略**，以及"帧 → tick（向上取整）"的换算 —— 后者的**唯一实现**自
-//!    `#247` 起在模型层 [`yeban_model::time_math::frames_to_ticks_ceil`]（`#248`
-//!    删掉了 MCP 的那份副本；app 已依赖 `yeban-model`，`record_landing` 就在用）。
-//!    因此摆放留作下一片。
-//! 3. **撤销不回收资产池里的字节**：会话 CAS 池的字节**不是** `Op` 的载荷（模型的 `Op`
-//!    全集没有资产变体）⇒ `AddClip` 的逆只移除池里的条目，⛔ 不会删掉容器的
-//!    `assets/{sha256}`。登记进 CAS 的是**容器字节**（内容寻址，重复导入同一份字节
-//!    因此在池里只有一条）。这条边界与 MCP 的 `yeban_import_audio` **同款**，那里也如实
-//!    写在响应的 `notes` 里。
-//!
-//! ## 幂等（按内容，不靠幂等键）
-//!
-//! 池里已有**同一份字节**（`ClipContent::Audio { asset: 同一 sha256, gain_db: 0.0 }`）
-//! ⇒ 复用那条片段、**不发** `Op::AddClip`（`created: false`），因此重复导入同一份文件
-//! 不会往 `clip_pool` 里堆第二条同内容的记录。⛔ 但本函数**不**按名字判等 —— 两个不同
-//! 文件取了同一个名字就是两条片段（`EntityId` 才是键，`name` 不是）。
 
 use std::path::{Path, PathBuf};
 
@@ -65,23 +8,6 @@ use yeban_render::wav::read_plain_wav;
 use crate::undo::UndoPort;
 
 /// 单个音频文件的**读取上限**（字节）。
-///
-/// `read_plain_wav` 会把整份 PCM 读进内存 ⇒ 先看 `metadata.len()` 再决定读不读；
-/// **超过上限就拒绝**，⛔ 绝不静默截断（截断会让"工程里那份"与"文件里那份"不是同一段
-/// 音频，且没人知道）。
-///
-/// ⭐ 第五份报告 B-2：上限从 64 MiB 抬到 **256 MiB**。选型理由：
-/// - 字节门是"解码前先看 `metadata`"的**内存守门**，不是格式限制 —— 它的职责
-///   是给"整份读进内存"设一个可预期的上界，⛔ 不承担"文件合不合法"的判定；
-/// - 64 MiB 只够约 6 分钟 48 kHz 立体声 float32（或 12 分钟 16 位），整首歌
-///   的伴奏/现场录音 WAV 常态超过它 ⇒ 正常素材被硬门挡在外面；
-/// - 256 MiB ≈ 24 分钟 48 kHz 立体声 float32（16 位约 48 分钟），覆盖整曲
-///   级素材；解码后内存与文件字节同量级（float32 交错缓冲 ≈ 文件大小），
-///   上界仍可预期。按帧数设限需要逐格式解析文件头才能知道帧数，守门点
-///   （`metadata` 预读）拿不到 ⇒ 不采用。
-/// - SFZ 样本的单文件门（`yeban-mcp` 的 `MAX_SAMPLE_FILE_BYTES`）是
-///   另一个独立常量（样本按需装载、另有自己的帧数/文件数预算）；它已于
-///   2026-11-18 按同一条理由对齐到 256 MiB，两门同值但互不引用。
 pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
 /// 导入选项。
@@ -150,10 +76,6 @@ pub struct AudioImportReport {
 
 impl AudioImportReport {
     /// 一行可读摘要（CLI 打印它；键值对以空白分隔）。
-    ///
-    /// ⚠ 与 `imported-midi:` 同一条口径：值**不加引号**（路径／名字里有空白时这一行
-    /// 不再可机械切分 —— 需要精确解析的调用方走结构化的 [`AudioImportReport`]，
-    /// ⛔ 不解析这一行）。
     #[must_use]
     pub fn summary(&self) -> String {
         let origin = origin_short_name(&self.origin);
@@ -286,10 +208,6 @@ impl AudioImportError {
 }
 
 /// 规划一次导入（**只读**：读文件 ＋ 解码 ＋ 派生操作；⛔ 不碰会话、⛔ 不写盘）。
-///
-/// # Errors
-///
-/// 见 [`AudioImportError`]：读失败 / 不是普通文件 / 超上限 / 推不出名字 / 解码失败。
 pub fn plan_audio_import(
     path: &Path,
     project: &YebanProjectV1,
@@ -337,9 +255,6 @@ impl AudioImportStage {
 }
 
 /// 后台导入的**无锁进度槽**：工作线程写，UI 线程读。
-///
-/// `bytes_read` 只在 [`AudioImportStage::Reading`] 单调增长；阶段切换后读数保留，
-/// UI 用它给"已读字节 / 总字节"作分母。⛔ 不在这里放任何字符串或日志。
 #[derive(Debug)]
 pub struct AudioImportProgress {
     stage: std::sync::atomic::AtomicU8,
@@ -396,14 +311,6 @@ impl AudioImportProgress {
 const IMPORT_READ_CHUNK: usize = 1024 * 1024;
 
 /// **可取消、可报进度**的规划入口（后台线程用）。
-///
-/// 返回 `Ok(None)` = 用户取消：⛔ 不是错误，调用方不得提交、不得改工程。
-/// 检查点在每个读块之后与每次阶段切换之后；`read_plain_wav` 内部整段不可中断，
-/// 因此"取消"在解码段尾生效（UI 早已自由，只是结果被丢弃）。
-///
-/// # Errors
-///
-/// 与 [`plan_audio_import`] 逐字相同。
 pub fn plan_audio_import_controlled(
     path: &Path,
     project: &YebanProjectV1,
@@ -412,8 +319,6 @@ pub fn plan_audio_import_controlled(
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> Result<Option<AudioImportPlan>, AudioImportError> {
     progress.begin(AudioImportStage::Reading);
-    // ① 闸门：先看 `metadata.len()`，**再**决定读不读（`read_plain_wav` 会把整份 PCM
-    //    读进内存）。⛔ 不截断。
     let metadata = std::fs::metadata(path).map_err(|source| AudioImportError::Read {
         path: path.to_path_buf(),
         source,
@@ -449,8 +354,6 @@ pub fn plan_audio_import_controlled(
         }
     };
 
-    // ② **真解码**：拿事实（并在"这不是本仓能读的音频"时明确拒绝 —— ⛔ 不登记一个
-    //    渲染时才发现是坏的资产）。
     progress.begin(AudioImportStage::Decoding);
     if is_cancelled(cancelled) {
         progress.begin(AudioImportStage::Done);
@@ -477,11 +380,9 @@ pub fn plan_audio_import_controlled(
 
     let name = import_name(path, options)?;
 
-    // ③ 内容寻址：哈希由**字节**算出，⛔ 不接受调用方声明。
     progress.begin(AudioImportStage::Planning);
     let asset = AssetHash::of_bytes(&bytes);
 
-    // ④ 幂等：池里已有**同内容**（同一 sha256 ＋ 单位增益）的音频条目 ⇒ 复用它。
     let existing = project.clip_pool.values().find(|entry| {
         matches!(
             &entry.content,
@@ -505,7 +406,6 @@ pub fn plan_audio_import_controlled(
             true,
         ),
     };
-    // 名字以**实际落进池子**的那条为准（幂等命中时是既有条目的名字）。
     let name = clip.name.clone();
     let ops = if clip_is_new {
         vec![Op::AddClip { clip: clip.clone() }]
@@ -560,7 +460,6 @@ fn read_file_with_progress(
         if read == 0 {
             break;
         }
-        // `read` ≤ IMPORT_READ_CHUNK，转换不会失败；仍不用 unwrap 以避免 panic 面。
         let read_u64 = u64::try_from(read).unwrap_or(u64::MAX);
         bytes.extend_from_slice(&chunk[..read]);
         progress.add_read(read_u64);
@@ -573,25 +472,6 @@ fn is_cancelled(cancelled: &std::sync::atomic::AtomicBool) -> bool {
 }
 
 /// 从**文件**导入（CLI／GUI 路径）：规划 ⇒ **一次**带来源的提交。
-///
-/// 提交的来源恒为 [`OpOrigin::Import`]（"外部工程/格式导入"，⛔ 不是 `UserUi`）——
-/// 这一段编辑是"把一个外部格式读进活跃工程"，来源标签要如实。幂等命中（池里已有同内容
-/// 条目）时**不发**提交，[`AudioImportReport::commit`] 为 `None`。
-///
-/// ⚠ 调用方**必须**把 [`AudioImportReport::bytes`] 登记进容器的资产池
-/// （`ProjectArchive.assets` ⇒ `assets/{sha256}`），否则工程文档指向的字节不在容器里。
-/// 本函数刻意不碰归档：CAS 池不是 `Op` 的载荷（见模块文档第 3 条）。
-///
-/// 规划读的工程**就是端口里那一份**：`port.with_project` 现借现算，⛔ 不克隆 ——
-/// 调用方再也不必先 `project.clone()` 一份快照进来（T-FIX-461）。借用只活在规划这一段，
-/// 提交之前已经放下，⛔ 不会在提交的 `borrow_mut()` 上撞车。权威后端没有共享句柄时
-/// `with_project` 给一份快照（与调用方原来 `try_project()` 那一次克隆同一口径）；
-/// 端口此刻没有活跃工程 ⇒ 响亮拒绝（`Refused`），⛔ 不静默按空工程规划。
-///
-/// # Errors
-///
-/// [`AudioImportError`]：规划的每一种失败 ＋ 提交被拒（[`AudioImportError::Refused`]）
-/// ＋ 端口没有活跃工程。
 pub fn import_audio_file(
     port: &UndoPort,
     path: &Path,
@@ -610,13 +490,6 @@ pub fn import_audio_file(
 }
 
 /// 把**已在后台算好**的规划提交到 UI 线程的端口（后台导入的落点）。
-///
-/// 与 [`import_audio_file`] 共用同一次提交与同一份报告形状；区别是规划已经完成，
-/// 本函数只做 `commit_ops_with_origin`，⛔ 不读盘、⛔ 不解码。
-///
-/// # Errors
-///
-/// 与 [`import_audio_file`] 的提交段相同（端口拒绝或没有活跃工程）。
 pub fn commit_audio_plan(
     port: &UndoPort,
     path: &Path,

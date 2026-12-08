@@ -1,33 +1,4 @@
 //! **鼓机生成层**（一期）：风格预置 + 三旋钮 + 种子 ⇒ 确定性音符列。
-//!
-//! 生成 = 模板库（[`crate::drum_preset::DrumStylePreset`]）+ 规则变换：
-//!
-//! - **复杂度**（0..=100）选 tier 层：`<34` 只取核心层（tier 0），
-//!   `34..=66` 取核心 + 标准层，`>=67` 全层，且军鼓道按种子哈希补
-//!   **鬼音**（邻格有主击的空格、低力度），密度随复杂度增长。
-//! - **强度**（0..=100）缩放力度：系数 `0.55 + 0.45 * 强度/100`，
-//!   强度 100 = 预置原力度，强度 0 = 压到 55%。
-//! - **摇摆**（千分比 500..=1000，缺省取预置定值）按 [`crate::swing`]
-//!   的对切分口径推迟每个奇数 16 分格。
-//! - **ratchet**（含 hat roll）在事件层展开：一格等分为 ratchet 个
-//!   子音，子音力度系数 `0.85 + 0.15 * k / ratchet`（见预置格式
-//!   `drum_styles/FORMAT.md` 的约定）。
-//! - **分层音色**（P6）：一道可带叠层键，与主道同格同刻触发；逐层
-//!   带电平（dB，振幅口径缩放写力度）与力度窗（对**写力度**判定）。
-//!   叠层跟随该格的 tier 门与 ratchet 展开；鬼音只作用于主道。
-//!   无叠层的道生成结果与引入本功能前逐位一致。
-//! - **fill**：请求且预置带 fill 且总小节 ≥ 2 时，最后一小节整段换成
-//!   fill 道表（fill 里没有的道在该小节休止）。
-//! - **旋律道**（T-DRUM-15）：步进可选第 4 元带逐拍音高（半音偏移，
-//!   只许牛铃 / 808 道，解析期钉死）；生成原样搬运到
-//!   [`GeneratedDrumNote::pitch_semitones`]，ratchet 子音同值、
-//!   叠层与鬼音恒不带音高。无音高步的生成结果与引入本功能前
-//!   逐项一致（偏移恒 0）。
-//!
-//! 确定性契约：同预置 + 同参数 ⇒ 输出逐项一致（逐字节可复现的判据
-//! 在 MCP 层以片段字节对账）。唯一的随机源是鬼音判定，它是
-//! `(seed, gm_key, 全局步)` 的纯哈希，不依赖迭代顺序与全局状态。
-//! 本模块不读时钟、不做 I/O。
 
 use thiserror::Error;
 
@@ -86,9 +57,6 @@ pub struct GeneratedDrumNote {
     /// 时值（tick）。
     pub duration_ticks: u64,
     /// 逐拍音高：相对 `gm_key` 的半音偏移（来自步进的第 4 元）；
-    /// 0 = 不带音高。落片段时由调用方换算成音符的恒定弯音曲线
-    /// （`pitch_bend_curve`，半音 × 100 音分），引擎触发牛铃 /
-    /// 808 时按此缩放基频；本层只搬运、不解释。
     pub pitch_semitones: i8,
 }
 
@@ -141,13 +109,6 @@ fn ghost_hash(seed: u64, gm_key: u8, global_step: u64) -> u64 {
 }
 
 /// 生成音符列。输出按 `(tick, gm_key)` 升序、同 tick 同键至多一项
-/// （ratchet 子音 tick 互不相同；跨道同键在预置层已合并，叠层键与
-/// 全表发声键的唯一性在预置解析期钉死）。
-///
-/// # Errors
-///
-/// 旋钮越界返回 [`DrumGenError::KnobOutOfRange`]；摇摆越界返回
-/// [`DrumGenError::Swing`]。
 pub fn generate_drum_pattern(
     preset: &DrumStylePreset,
     params: &DrumGenParams,
@@ -156,10 +117,6 @@ pub fn generate_drum_pattern(
 }
 
 /// 生成指定乐句，按目标长度循环。选中过门时直接播放它的道表。
-///
-/// # Errors
-///
-/// 旋钮或预置无效时返回 [DrumGenError]。
 pub fn generate_drum_pattern_for_role(
     preset: &DrumStylePreset,
     params: &DrumGenParams,
@@ -185,7 +142,6 @@ pub fn generate_drum_pattern_for_role(
     }
     let swing = params.swing_permille.unwrap_or(preset.swing_permille);
     crate::swing::validate_swing_permille(swing)?;
-    // 一对 16 分（480 tick）内后半的推迟量；平直时为 0。
     let odd_delay = swung_onset_offset(STEP_TICKS * 2, swing)?.max(0) as u64;
 
     let tier_cap = max_tier(params.complexity);
@@ -239,10 +195,6 @@ pub fn generate_drum_pattern_for_role(
                     velocity_factor,
                     step.pitch.unwrap_or(0),
                 );
-                // 叠层（P6）：同格同刻触发；力度窗对写力度判定，
-                // 电平按 dB 缩放写力度后走同一条 emit 变换（含
-                // ratchet 展开与时值口径，时值按叠层键取）。叠层
-                // 是另一件鼓件，⛔ 不跟随主道的逐拍音高（恒 0）。
                 for layer in &lane.layers {
                     if layer.fires_on(step.velocity) {
                         let gain = 10f64.powf(f64::from(layer.level_db) / 20.0);
@@ -262,7 +214,6 @@ pub fn generate_drum_pattern_for_role(
                 && lane.gm_key == 38
                 && has_hit_neighbor(lane, global_step, source_steps)
             {
-                // 鬼音：军鼓空格、邻格有主击时按哈希补一击。
                 let h = ghost_hash(params.seed, lane.gm_key, global_step as u64);
                 if h % 100 < u64::from(params.complexity - 66) {
                     let velocity = 24 + (h / 100 % 16) as u8;
@@ -292,10 +243,6 @@ fn has_hit_neighbor(lane: &DrumLanePreset, global_step: usize, source_steps: usi
 }
 
 /// 把一格展开为 1..=ratchet 个子音并套力度变换。`velocity` 是变换
-/// 前的力度（主道 = 写力度；叠层 = 写力度 × 电平增益，仍是浮点，
-/// 只在最终落点舍入一次——主键路径与整数力度时代逐位一致）。
-/// `pitch_semitones` 是该格的逐拍音高，ratchet 子音全员同值
-/// （与力度 shaping 同口径：一格一个音高）。
 fn emit_step(
     notes: &mut Vec<GeneratedDrumNote>,
     tick: u64,

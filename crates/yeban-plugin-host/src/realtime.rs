@@ -1,45 +1,13 @@
 //! ⭐ T-FIX-2005374（T-FIX-2005292 拆分 B）：VST3 **实时**隔离宿主。
-//!
-//! 离线路径 [`crate::isolated`] 的 `PAUDIO` 协议是同步请求/响应：音频线程要等
-//! 子进程回 `OK`，还会分配事件字符串并锁 stdout。那条路径只能用于导出／整曲
-//! 预览，⛔ 不能进实时回调。本模块给出另一条**实时**通道：
-//!
-//! - 真插件在 `yeban-plugin-probe rt` 子进程里；`process_audio` 只在子进程执行。
-//! - 音频块经一块固定布局的共享内存环交换（`in_l | in_r | out_l | out_r` 四片），
-//!   父进程回调只做：读原子完成序号 → 拷贝上一块输出 → 把本块输入写进空槽 →
-//!   发布请求序号。**不分配、不加锁、不做 I/O、不 sleep**。
-//! - 子进程轮询请求序号；插件执行与任何等待都在子进程/看门狗线程。
-//! - 看门狗在线程外 `try_wait` / 比较请求与完成序号：插件崩溃或超时 ⇒ kill
-//!   子进程、置 FAULT、计数；音频回调下一次只读原子状态并返回故障码，宿主进程
-//!   不受影响。
-//! - 延迟：`latency()` 同时给出插件自报延迟、传输（一块）延迟与总和。
-//!
-//! ## 延迟契约
-//!
-//! 实时回调**不能**在同一块里同步等插件（那就是阻塞）。本实现固定一块传输
-//! 延迟：第 N 次调用把第 N 块送进子进程，同时取回已经完成的第 N-1 块。
-//! 前一块未完成 ⇒ 输出静音并记 underrun；`latency()` 的总延迟 =
-//! `plugin_latency + block_frames`，调用方（PDC）必须据此补偿。
-//!
-//! ## 平台边界
-//!
-//! 当前实时共享内存后端只在 Unix 落地；其他平台 [`RealtimeHost::spawn`] 响亮返回
-//! [`HostError::IsolationUnavailable`]，⛔ 不静默回退进程内，也不冒充支持。
-//!
-//! 子系统协议为二进制共享内存 + 原子序号，不再走每块一行文本；控制命令
-//! （LOAD/ACT/LAT/PARAM/STATE）只在启动/非回调阶段走原有文本通道。
 
 #![allow(unsafe_code)]
 
-// T-FIX-2005459：这批导入只被 `#[cfg(unix)]` 的隔离子进程 / shm 路径用到；
-// Windows 腿上不门控会被 `-D warnings` 判为 unused import。
 #[cfg(unix)]
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::ChildStdin;
 #[cfg(unix)]
 use std::process::{Child, Command, Stdio};
-// `RealtimeHost::_stdin` 在所有平台都声明（见下），故 `ChildStdin` 不门控。
-use std::process::ChildStdin;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 #[cfg(unix)]
 use std::sync::mpsc;
@@ -75,7 +43,6 @@ const FAULT_TIMEOUT: u32 = 2;
 const FAULT_WORKER: u32 = 3;
 const FAULT_PROTOCOL: u32 = 4;
 
-// 头布局（全部 8 字节对齐；`HEADER_BYTES` 内）：
 const OFF_MAGIC: usize = 0;
 const OFF_STATE: usize = 4;
 const OFF_FAULT: usize = 8;
@@ -150,7 +117,6 @@ pub struct RealtimeCounters {
 /// 共享内存映射的拥有者；clone 只共享同一片映射与生命周期。
 struct Mapping {
     ptr: *mut u8,
-    // T-FIX-2005459：只在 Unix 的 `munmap` 里读；Windows 上保留字段会触发 dead_code。
     #[cfg(unix)]
     bytes: usize,
     path: PathBuf,
@@ -241,10 +207,6 @@ fn map_file(path: &Path, bytes: usize) -> Result<*mut u8, HostError> {
 
 impl SharedRealtime {
     /// 父进程新建一片实时环。
-    ///
-    /// # Errors
-    ///
-    /// 帧数/槽数越界、临时文件或 mmap 失败 ⇒ [`HostError::IsolationUnavailable`]。
     pub fn create(frames: usize, slots: usize) -> Result<Self, HostError> {
         validate_shape(frames, slots)?;
         let slot_bytes = SLOT_HEADER_BYTES
@@ -291,10 +253,6 @@ impl SharedRealtime {
     }
 
     /// 子进程按父进程给的名字打开同一片环。
-    ///
-    /// # Errors
-    ///
-    /// 参数与父进程不一致、文件不存在或 mmap 失败 ⇒ [`HostError::IsolationUnavailable`]。
     pub fn open(name: &str, frames: usize, slots: usize) -> Result<Self, HostError> {
         validate_shape(frames, slots)?;
         let path = shm_dir().join(name);
@@ -380,14 +338,6 @@ impl SharedRealtime {
     }
 
     /// 子进程：拿一个已 FILLED 槽的四个可变片。
-    ///
-    /// # Safety
-    ///
-    /// 调用点必须已观察到该槽 `SLOT_FILLED`，并在置 `SLOT_DONE` 前独占写
-    /// `out_l/out_r`；父进程不会在 FILLED 状态下读该槽。
-    ///
-    /// clippy 的 `mut_from_ref` 看不见槽状态机的独占协议：返回的可变片只允许
-    /// 在 FILLED 槽上由子进程写，父进程只在 DONE 槽读；两者由原子状态串行化。
     #[allow(clippy::mut_from_ref)]
     pub unsafe fn filled_planes(
         &self,
@@ -621,11 +571,6 @@ pub struct RealtimeHost {
 
 impl RealtimeHost {
     /// 启动一个真实 VST3 的实时隔离子进程。
-    ///
-    /// # Errors
-    ///
-    /// 平台无实时共享内存后端、探针缺失、子进程加载/激活/握手失败 ⇒
-    /// [`HostError`]；⛔ 不回退进程内。
     pub fn spawn(
         path: &str,
         class: Option<&str>,
@@ -637,13 +582,6 @@ impl RealtimeHost {
     }
 
     /// 启动真实 VST3，并在子进程 `LOAD` 后、`ACT` 前恢复工程里保存的插件状态。
-    ///
-    /// 没有状态时与 [`Self::spawn`] 逐字相同；`state` 走既有 `RESTORE` 文本通道，
-    /// 只在控制线程执行，⛔ 不进入音频回调。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Self::spawn`]；状态恢复失败 ⇒ [`HostError::IsolationChildFailed`]。
     pub fn spawn_with_state(
         path: &str,
         class: Option<&str>,
@@ -661,14 +599,6 @@ impl RealtimeHost {
     }
 
     /// 启动一个**测试/诊断**桩子进程（真进程、真 shm、真看门狗，不加载 VST3）。
-    ///
-    /// `scenario`：`gain` / `latency` / `crash` / `sleep`；仅用于判据注入，
-    /// 生产路径请用 [`Self::spawn`]。`sleep` 通过子进程环境变量触发，父进程回调
-    /// 仍不阻塞。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Self::spawn`]；未知 scenario 响亮拒绝。
     pub fn spawn_stub(scenario: &str, frames: usize, slots: usize) -> Result<Self, HostError> {
         if !matches!(scenario, "gain" | "latency" | "crash" | "sleep") {
             return Err(HostError::IsolationUnavailable(format!(
@@ -686,8 +616,6 @@ impl RealtimeHost {
     ) -> Result<Self, HostError> {
         #[cfg(not(unix))]
         {
-            // 非 Unix：探测参数无处可读，显式消费各字段（行为不变，仍报不支持），
-            // 否则 `ProbeMode` 字段在 Windows 下成死代码；末尾表达式作函数返回值。
             match mode {
                 ProbeMode::Plugin { path, class, kind } => {
                     let _ = (path, class, kind, frames, slots, state);
@@ -828,13 +756,6 @@ impl RealtimeHost {
     }
 
     /// 回调外：确认激活参数。⛔ 不重建子进程，也不改采样率。
-    ///
-    /// [`Self::spawn`] 在子进程里固定 `48 kHz` 与块上限；改变任一参数必须丢弃
-    /// 本实例重新 `spawn`。本方法只接受原参数并置 `active`，不静默截断。
-    ///
-    /// # Errors
-    ///
-    /// 采样率不是 `48 kHz`、块上限与创建时不同、子进程已故障 ⇒ [`HostError`]。
     pub fn activate(&mut self, sample_rate: f64, max_block: usize) -> Result<(), HostError> {
         if (sample_rate - 48_000.0).abs() > f64::EPSILON {
             return Err(HostError::IsolationUnavailable(format!(
@@ -867,12 +788,6 @@ impl RealtimeHost {
     }
 
     /// ⭐ 实时音频回调入口：**不分配、不加锁、不做 I/O、不等待**。
-    ///
-    /// 调用契约：
-    /// - `frames == in_l.len() == in_r.len() == out_l.len() == out_r.len()`，
-    ///   且不超过创建时的块上限；
-    /// - 返回值 `Ok` 时输出为**上一块**的已完成结果；首块返回 `Underrun` 且静音；
-    /// - 子进程故障 ⇒ `Fault(..)`，本回调立即返回静音，宿主进程继续。
     pub fn process_audio(
         &self,
         in_l: &[f32],
@@ -901,14 +816,9 @@ impl RealtimeHost {
             out_r.fill(0.0);
             return RealtimeBlock::Fault(RealtimeFault::Protocol);
         }
-        // 先取回上一块完成结果（永远不取刚送出的这一块 ⇒ 固定一块延迟）。
-        // `done` 是持久序号：取回后必须记 `consumed`，否则后续回调会把同一槽
-        // 反复当“新完成”并因已置 FREE 而永久 underrun。
         let done = self.shm.atomic_u64(OFF_DONE).load(Ordering::Acquire);
         let consumed = self.consumed.load(Ordering::Acquire);
         let mut produced = false;
-        // 若回调慢于子进程，`done` 可能一次跳多块；必须把中间槽也置 FREE，
-        // 否则 DONE 槽永久滞留、环最终写满。只把最新完成块拷给本回调。
         for seq in (consumed + 1)..=done {
             let slot = (seq as usize) % self.shm.slots;
             if self.shm.slot_state(slot) != SLOT_DONE {
@@ -1118,9 +1028,6 @@ fn spawn_watchdog(
 }
 
 /// 子进程实时执行循环（`yeban-plugin-probe rt/rtstub` 调用）。
-///
-/// 只在子进程运行；轮询请求序号并逐槽 `process_audio`。父进程回调不等待。
-/// 超时/崩溃由父进程看门狗处理，本循环不 sleep 在父进程音频线程。
 pub fn run_realtime_worker(
     shm: &SharedRealtime,
     plugin: &mut dyn PluginInstance,
@@ -1144,7 +1051,6 @@ pub fn run_realtime_worker(
             }
             let frames = shm.slot_frames(slot).min(max_frames).min(shm.frames());
             if std::env::var_os("YEBAN_RT_TEST_CRASH").is_some() {
-                // 非零退出模拟插件进程死亡；不用 SIGABRT 以免 core dump 拖延退出。
                 std::process::exit(134);
             }
             if let Some(ms) = std::env::var("YEBAN_RT_TEST_SLEEP_MS")

@@ -1,9 +1,3 @@
-// 夜半 — 自动相位对齐对话框（Hub #711）。
-//
-// 入口：菜单「轨道 → 自动相位对齐...」。语义复用 MCP 的
-// `yeban_auto_align_tracks`：基准轨 / 目标轨 / maxLagMs / apply 四个参数原样透传，
-// 轨解析先按 ULID、再按轨名（大小写不敏感精确匹配）；同轨拒绝、非数字原文报错。
-// 测量值（lagSamples / lagMs / 相关系数 / 置信度 / 已补偿延迟与极性）只显示后端原文。
 
 import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
 
@@ -65,7 +59,6 @@ export component PhaseAlignDialog inherits Rectangle {
     in-out property <string> max-lag-ms: "";
     in-out property <bool> apply: true;
     in-out property <string> status: "";
-    // T-FIX-2014082：测量进行中（MainWindow 的 phase-align-running 单向传入）。
     in property <bool> running: false;
 
     callback close();
@@ -102,7 +95,6 @@ export component PhaseAlignDialog inherits Rectangle {
         }
 
         panel := Rectangle {
-            // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(330px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -154,8 +146,6 @@ export component PhaseAlignDialog inherits Rectangle {
                         text: @tr("基准轨");
                         width: 54px;
                         font-size: Tokens.font-size-sm;
-                        // T-FIX-950: es 译文 19 > 54px/11px 容量；elide 只改绘制，不改 text/label/value。
-                        // T-FIX-1498: ru/fr/de 译文在 54px 内两行呈现，不再省略号截断。
                         wrap: word-wrap;
                         color: Tokens.ink-1;
                     }
@@ -181,8 +171,6 @@ export component PhaseAlignDialog inherits Rectangle {
                         text: @tr("目标轨");
                         width: 54px;
                         font-size: Tokens.font-size-sm;
-                        // T-FIX-950: ru 译文 15 > 54px/11px 容量；elide 只改绘制，不改 text/label/value。
-                        // T-FIX-1498: ru/fr/de 译文在 54px 内两行呈现，不再省略号截断。
                         wrap: word-wrap;
                         color: Tokens.ink-1;
                     }
@@ -240,8 +228,6 @@ export component PhaseAlignDialog inherits Rectangle {
                             vertical-alignment: center;
                         }
                         TouchArea {
-                            // T-FIX-934: 与 elements.rs 的 ElementKind::Switch 对齐 ——
-                            // 注册表角色词表无 checkbox，此处是布尔开关语义，改源不改词表。
                             accessible-role: switch;
                             accessible-id: "phase-align-apply-checkbox";
                             accessible-label: @tr("apply");
@@ -261,10 +247,8 @@ export component PhaseAlignDialog inherits Rectangle {
                         text: root.apply ? @tr("测量并应用") : @tr("只测量");
                         accent: root.apply;
                         a11y-id: "phase-align-run-button";
-                        // T-FIX-2014082：运行期禁用（Slint 层守卫；Rust 层单飞位为后备）。
                         clicked => { if (!root.running) { root.run(); } }
                     }
-                    // T-FIX-2014082：仅运行期可见的取消按钮。
                     if root.running : PhaseButton {
                         text: @tr("取消");
                         a11y-id: "phase-align-cancel-button";

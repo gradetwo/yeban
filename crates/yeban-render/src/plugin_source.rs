@@ -1,27 +1,4 @@
 //! 插件轨音源（`PluginTrackSource`）：轨 MIDI → 宿主乐器 → 音频。
-//!
-//! 一期范围（ADR-0069 D5／D7／D10）：
-//! - 音源优先级由调用方（MCP 渲染装配）裁决：本源只负责“插件已选定”后的渲染。
-//! - 事件：只发音符 on／off（帧精确，`note_id`＝调度下标；同块同偏移先 off 后 on）。
-//!   CC／弯音／滑音一期不发（VST3 无通用 CC 输入事件；`ScheduledNote` 也不带通道）。
-//! - 声相与音量：插件立体声 × `schedule.track_gain()`（静态推子，与引擎路径同一口径）
-//!   → 声相增益逐声道；居中 `(1.0, 1.0)` 时声相不改值；单声道导出 `(L+R)*0.5`
-//!   （声相无意义）；＞2 声道时 L／R 进前两声道、其余 0。
-//! - 推进契约与引擎源同款：`first_frame` 必须等于本源播放头，否则响亮失败；
-//!   每块恰好推进一次；调度表为 `None` 的轨也推进（但不调插件，直接静音——
-//!   无音符的轨不应让自振荡插件出声）。
-//!
-//! 事件发射的游标设计（⛔ 不用 `first_sounding_index`）：
-//! 调度表按 `start_sample` 排序，但 `end_sample` 不单调（长音符的终点晚于
-//! 后续短音符），`first_sounding_index` 的 `partition_point` 前提（`end` 单调）
-//! 在此不成立，用它会漏掉关音 ⇒ 粘音。因此本源用双游标：
-//! - `cursor`：下一个待发 on 的调度下标（按 `start` 单调推进，块连续时不回退）；
-//! - `active`：已发 on、待发 off 的 `(end_sample, note_id)` 表（每块筛一次）。
-//!
-//! 块总是从第 0 帧起连续渲染（渲染计划的契约），故每个音符的 on／off 各发恰好一次。
-//!
-//! ⚠ 本文件不含 `unsafe`（本 crate `#![forbid(unsafe_code)]`）：插件交互只走
-//! `PluginInstance` 的安全 trait；`Send + Sync` 由 trait 约束保证（见 trait 文档）。
 
 use yeban_engine::synth::NoteSchedule;
 use yeban_model::EntityId;
@@ -44,7 +21,6 @@ pub struct PluginTrackSource {
     /// 下一个待发 on 的调度下标。
     cursor: usize,
     /// 待发 off 的音符（`(end_sample, note_id, pitch)`；关音带原音高，
-    /// 插件按 `note_id` 匹配声部，音高是辅助信息）。
     active: Vec<(u64, i32, u8)>,
     /// 左声道暂存（插件输出）。
     left: Vec<f32>,
@@ -56,14 +32,6 @@ pub struct PluginTrackSource {
 
 impl PluginTrackSource {
     /// 构造并激活插件源。
-    ///
-    /// `max_block` 是插件 `setupProcessing` 的块上限：必须 ≥ 渲染计划的块大小
-    /// （调用方保证；超限时 `process` 响亮失败，不静默截断）。
-    /// 激活失败 ⇒ [`RenderError::Source`]（响亮失败，见 ADR-0069 D6）。
-    ///
-    /// # Errors
-    ///
-    /// 插件激活失败 ⇒ [`RenderError::Source`]。
     pub fn new(
         mut plugin: Box<dyn PluginInstance>,
         track: EntityId,
@@ -122,8 +90,6 @@ impl PluginTrackSource {
         self.events.clear();
         let schedule = some_or_return!(&self.schedule);
         let notes = schedule.notes();
-        // 关音：`active` 里终点落在本窗口的（终点早于窗口起点的防御分支：
-        // 块连续时不存在，万一出现也发在偏移 0，⛔ 不丢关音粘住插件）。
         let mut kept: Vec<(u64, i32, u8)> = Vec::with_capacity(self.active.len());
         for (end, note_id, pitch) in self.active.drain(..) {
             if end < window_end {
@@ -142,7 +108,6 @@ impl PluginTrackSource {
             }
         }
         self.active = kept;
-        // 开音：`cursor` 起、起点落在本窗口的（起点早于窗口起点的防御分支同上）。
         while self.cursor < notes.len() {
             let note = &notes[self.cursor];
             if note.start_sample() >= window_end {
@@ -162,9 +127,6 @@ impl PluginTrackSource {
             self.active.push((note.end_sample(), note_id, note.pitch()));
             self.cursor += 1;
         }
-        // 同块同偏移先 off 后 on（ADR-0069 D7）；稳定排序保同组内调度顺序。
-        // 弯音排在开音之后：宿主把弯音拆进参数变化通道（与音符事件无关），
-        // 此顺序只影响桩路径，插件侧的弯音生效点只看参数点的采样偏移。
         self.events.sort_by_key(|event| {
             (
                 event.sample_offset,
@@ -180,16 +142,12 @@ impl PluginTrackSource {
 
 impl AudioSource for PluginTrackSource {
     /// ⭐ 第五份报告 B-1：冷启动定位 —— 播放头跳到目标帧，调度游标
-    /// 跳过起点前的音符（不向插件发它们的开音），已激活表清空
-    /// （起点前开始的音符不追补，也不发无源的关音）。
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
         self.position = frame;
         self.active.clear();
         self.events.clear();
         if let Some(schedule) = &self.schedule {
             let notes = schedule.notes();
-            // ⚠ 游标必须**从头**重扫：只增不减的游标在向后 seek 时会停在旧位置，
-            // 把 `(frame, old_position)` 之间的音符整段跳过（丢音）。
             self.cursor = 0;
             while self.cursor < notes.len() && notes[self.cursor].start_sample() < frame {
                 self.cursor += 1;
@@ -217,8 +175,6 @@ impl AudioSource for PluginTrackSource {
             self.left.resize(frames, 0.0);
             self.right.resize(frames, 0.0);
         }
-        // 调度表为 `None`：不调插件、直接静音，但仍推进（见模块文档）。
-        // （增益先按值取出：`emit_events` 要 `&mut self`，不能与调度表借用共存。）
         let gain = match &self.schedule {
             None => {
                 out.fill(0.0);

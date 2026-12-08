@@ -1,21 +1,4 @@
 //! 逐小节拍号网格 [MODEL-AST-001/002]。
-//!
-//! 顶层拍号只在 tick 0 生效；`time_signature_map` 的每个键是**一条新的小节线**
-//! （tick > 0，模型校验已保证拍号合法）。本模块把两者合成为一条分段线性网格：
-//!
-//! ```text
-//! 4/4 起、tick 3840 切 3/4：
-//!   bar 0 = [0, 3840)        4/4, 3840 tick / bar, 960 tick / beat
-//!   bar 1 = [3840, 6720)     3/4, 2880 tick / bar, 960 tick / beat
-//!   bar 2 = [6720, 9600)     3/4 ...
-//! ```
-//!
-//! 变化点按**小节线**解释（与 DAW 的拍号轨道一致）：变化点所在的那一拍起就是
-//! 新小节的第 1 拍；变化点与前一节拍号小节不整除时，前一节被截短，不再补满。
-//! 全部算术是整数；构造期一次分配，查询期零分配。
-//!
-//! 消费方（时间码、标尺网格、节拍器、场景量化、段落小节号）必须共用本模块，
-//! ⛔ 不各写一套 `tick / 固定 bar_length` 的算法。
 
 use std::collections::BTreeMap;
 
@@ -59,15 +42,11 @@ pub struct BarGrid {
 
 impl BarGrid {
     /// 从顶层拍号 + 拍号变化映射构造。
-    ///
-    /// 任一拍号非法（[`SessionRuntimeState::ticks_per_bar`] 返回 `None`）⇒ `None`；
-    /// 调用方必须如实退回（时间码写 tick 文本、节拍器不发明栅格），⛔ 不按 4/4 编造。
     #[must_use]
     pub fn new(base: TimeSignature, changes: &BTreeMap<u64, TimeSignature>) -> Option<Self> {
         let mut segments = Vec::with_capacity(changes.len() + 1);
         let mut segment = segment_at(0, 0, base)?;
         for (&tick, &signature) in changes {
-            // 模型只接受 tick > 0；这里仍防御非法输入，避免 `start_bar` 倒退。
             if tick <= segment.start_tick {
                 return None;
             }
@@ -88,9 +67,6 @@ impl BarGrid {
     }
 
     /// tick 所在小节（0 基）、小节内 offset 与本小节拍号。
-    ///
-    /// 网格由合法段构成 ⇒ 恒有结果；tick 超过最后一段的覆盖范围时按最后一段
-    /// 继续外推（标尺可以画到工程长度之外）。
     #[must_use]
     pub fn position_at(&self, tick: u64) -> BarPosition {
         let segment = self.segment_at_tick(tick);
@@ -260,18 +236,12 @@ fn segment_at(start_tick: u64, start_bar: u64, signature: TimeSignature) -> Opti
 }
 
 /// 一小节的 tick 数（`4·PPQ·分子/分母`，模型层唯一权威）。
-///
-/// 直接复用 [`SessionRuntimeState::ticks_per_bar`]：`PPQ` 不能整除分母的畸形拍号返回
-/// `None`（⛔ 不取整、不假定 4/4）。
 #[must_use]
 pub const fn bar_length_ticks(time_signature: TimeSignature) -> Option<u64> {
     SessionRuntimeState::ticks_per_bar(time_signature.numerator, time_signature.denominator)
 }
 
 /// tick `t` 处生效的拍号：`time_signature_map` 中键 `≤ t` 的最大项，否则用顶层拍号。
-///
-/// `map` 的键按定义都 `> 0`，因此 `t = 0` 恒返回 `default`。变化点落在小节中间时，
-/// 从该 tick 起生效（边界序列的下一条线据此重算）。
 #[must_use]
 pub fn time_signature_at_tick(
     default: TimeSignature,
@@ -342,9 +312,6 @@ pub fn next_bar_tick_in_map(
 }
 
 /// 吸附到最近的小节边界（平局向更晚的一条，与 `bridge::snap_tick` 同口径）。
-///
-/// `boundaries` 升序（由 [`bar_boundaries`] 保证）；空序列原样返回。tick 在序列之外时
-/// 夹到最近端（⛔ 不外推一个画面上没有的边界）。
 #[must_use]
 pub fn snap_to_bar(boundaries: &[u64], tick: u64) -> u64 {
     if boundaries.is_empty() {

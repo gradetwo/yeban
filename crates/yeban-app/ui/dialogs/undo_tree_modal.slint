@@ -1,73 +1,12 @@
-// 夜半 (Yeban) — 全屏可视化 DAG 编曲时光机弹窗 (Undo Tree Modal)
-//
-// 规范来源 (Normative):
-//   - 规范 §10: 编曲时光机 (Arrangement Time Machine) —— 全屏撤销历史。
-//     ⚠ 今日只有**线性撤销**（Undo/Redo/点击历史节点）；提交、回滚到版本、分支切换
-//     均未接线，且 MCP 的 `commitModel` 为 `none`。本弹窗必须如实呈现这个范围。
-//   - [UI-A11Y-001] §7.1: `Cmd/Ctrl + Shift + H` 呼出
-//   - [UI-A11Y-003] §7.3: 模态对话框的**焦点闭环 (Focus Trap)** 与关闭时焦点复位。
-//     陷阱就是本文件里的 `undo_tree_trap := FocusScope`（打开 ⇒ 宿主调 `focus-trap()`，
-//     关闭 ⇒ 宿主 `apply_undo` 调 `focus-shortcut-layer()` 复位到唯一键盘事件源
-//     `key-handler`；`Tab` 在模态内被吞掉）。可读读数是
-//     `undo-tree-focus-trapped` / `shortcut-layer-focused`，判据见
-//     `crates/yeban-app/tests/undo_tree_focus_trap.rs`。
-//   - [UI-TEST-001] §12.2: 语义 Element ID (`undo-tree-node-{i}` / `undo-tree-undo-button`)
-//   - ADR-0001 **D45**: 弹窗里的动作**真的执行撤销** —— 走 `crate::undo_session`
-//     （与 MCP 的 `yeban_undo` 是**同一份实现**），不再是一个只会打 stderr 的回调。
-//
-// ## 显示态全部来自**模型读数**（不是界面自己算的）
-//
-// `can-undo` / `undo-depth` / `undone-depth` / `commit-count` / `branch-name` 由宿主
-// `host::apply_undo` 从 `undo_session::UndoDisplay`（`CommitGraph` + `UndoCursor` 的读数）
-// 写入。界面**不推断**"能不能撤销"，也不知道撤销栈有多深 —— 它只显示。
-//
-// `node-labels` / `node-count` / `node-hidden` 同样由 `host::apply_undo` 写入，来源是
-// **权威提交图谱**（`UndoPort::graph()` → `CommitGraph::ancestry(head)` → 每个 `Commit`
-// 的 `message`）。界面**不自带任何节点**：默认是空数组 ⇒ 没有宿主写者时画的是空态
-// （见下面的 `undo-tree-empty-state`），而不是一排编造的版本名。
-//
-// ⚠ 本文件曾经把 6 个**编造的**历史节点（`"c0 初始"` … `"c5 AI 提案"`）写成
-// `node-labels` 的**属性默认值**、把 `node-count: 6` 写成常量，而**没有任何宿主写者**
-// （`git grep` 只命中注册表与测试）⇒ 用户打开时光机看到的是六个不存在的版本。
-// 现在三层都是真读数；判据见 `crates/yeban-app/tests/undo_tree_honesty.rs` 与
-// `tests/live_ui_mcp.rs` 的 `the_undo_tree_shows_the_real_commit_chain`。
-//
-// ## 仍然是骨架的部分（如实登记，不假装）
-//
-// **线性撤销历史**（固定 108px 间距的单行、没有真实分叉/合并的边）不是版本 DAG：
-// 提交、回滚到 Commit、分支切换都未接线（`commitModel: none`）；画布只放得下
-// `UNDO_TREE_MAX_NODES`（= 6）个节点 ⇒ 更早的记录由 `node-hidden` **如实报数**，
-// 不静默截断。真正接线的是：
-//   * "撤销一步"按钮 → `undo-step` → 宿主 → `UndoCursor` 真的前移（判据断言工程真的回退）；
-//   * **点击任一版本节点** → `node-selected(index)` → 宿主 → `UndoMany` / `RedoMany`
-//     ⇒ 工程回到那一版（判据 `tests/undo_tree_navigation.rs`）；选中态由游标
-//     `undone-depth` 驱动，不是装饰；
-//   * 顶部状态行 → 模型读数（可撤销 N 步 / 已撤销 N 步 / 历史 N 条）；
-//   * 节点标签 + 节点数 → 真实撤销历史链（`Commit::message`，最新在前）。
-//   * 分支名仍由宿主注入（`branch-name`），但**不呈现**为可切换的分支能力。
 
 import { Tokens, UiText, UiMonoText, UiTitleText } from "../tokens.slint";
 
 export component UndoTreeModal inherits Rectangle {
-    // ---- 图谱节点（**真实提交链的投影**；宿主是唯一写者）------------------------
-    // 默认**全空**：`0` 个节点 + 空数组。这里刻意**不**放演示节点名。
-    // 唯一写者本应是宿主 Rust（`src/host.rs` 的 `apply_undo`）；它从
-    // `UndoPort::graph()` 读**权威** `CommitGraph`，沿 `ancestry(head)` 取每个
-    // `Commit::message`（最新在前，下标 0 = 活跃分支头）。
-    // ⚠ 本文件改动前这里写的是 6 个编造的版本名与 `node-count: 6`，而没有任何宿主
-    // 写者 ⇒ 那 6 个节点就是用户看到的东西。判据 `DEMO_UNDO_TREE_LITERALS` 钉死它们。
     in property <int> node-count: 0;
     in property <[string]> node-labels: [];
-    // 真实提交链上**比画布画得下的更多**的版本数（宿主读 `ancestry` 的长度后减去
-    // `node-count`）。它不是估计值：画布只放得下 `UNDO_TREE_MAX_NODES` 个节点，
-    // 更早的版本必须**如实报数**，不许静默截断。
     in property <int> node-hidden: 0;
 
-    // ---- 模型读数（宿主注入；界面不自己算）------------------------------------
     in property <bool> can-undo: false;
-    // ⭐ [PATCH UI-REDO-01]（2026-11-09）：与 `can-undo` 对称的「能否重做」读数。
-    // 宿主 `apply_undo` 每帧写 `undo-can-redo`，此前却是**死写属性**（全 `ui/` 无读者）；
-    // 现在经 `app.slint` 转到这里，只驱动按钮置灰与步数读数 —— 界面不自己判断能否重做。
     in property <bool> can-redo: false;
     in property <int> undo-depth: 0;
     in property <int> undone-depth: 0;
@@ -75,29 +14,16 @@ export component UndoTreeModal inherits Rectangle {
     in property <string> branch-name: "main";
 
     callback close();
-    // D45: 这个回调**真的**执行撤销（宿主 → `UndoPort::perform(UiAction::Undo)`）。
     callback undo-step();
-    // ⭐ [PATCH UI-REDO-01]（2026-11-09）：与 `undo-step` 对称的「重做一步」入口。
-    // 落点全在宿主（`host::wire_undo` → `UndoPort::perform(UiAction::Redo)`，
-    // 与键盘重做同一个落点）；界面只报"用户点了重做"，不复制第二份重做逻辑。
     callback redo-step();
-    // 点击某个版本节点 = 回到那个版本。参数 = 节点下标（0 = 活跃分支头，
-    // 与 `CommitGraph::ancestry(head)` 的顺序一致）。落点全在宿主
-    // （`host::wire_undo` → `UndoPort::perform(UiAction::UndoMany | RedoMany)`）：
-    // 界面只报"点了第几个"。
     callback node-selected(int);
 
-    /// 打开时由宿主调用：焦点进陷阱（`undo-tree-trap`）。
     public function focus-trap() {
         undo-tree-trap.focus();
     }
 
-    /// 陷阱是否持有键盘（`app.slint` 的 `undo-tree-focus-trapped` 从这里推导）。
-    /// 读的是陷阱自己的 `has-focus`：本模态的按钮不是 `FocusScope`，焦点只能落在
-    /// 陷阱本身上 ⇒ 与导出弹窗"陷阱 `has-focus` 恒 false"那条警告不冲突。
     out property <bool> focus-trapped: undo-tree-trap.has-focus;
 
-    // 遮罩层色 —— [UI-MCP-002] 里被"置黑"的正是这个颜色, 两者同源。
     background: Tokens.mask-black.with-alpha(0.65);
     clip: true;
 
@@ -105,12 +31,6 @@ export component UndoTreeModal inherits Rectangle {
     accessible-id: "undo-tree-modal";
     accessible-label: @tr("编曲线性撤销历史（提交、回滚、分支切换均未接线）");
 
-    // ⭐ `D-UI-21`：遮罩**真的**吞掉鼠标 —— 与 `dialogs/export_wav_dialog.slint` 同一条修复。
-    // 组件根本身是 `Rectangle`，而 `Rectangle` 对鼠标事件返回 `EventIgnored`：Slint 里只有
-    // `TouchArea` 会拦（`i-slint-core-1.18.1` 的 `items/input_items.rs`，`Pressed` 那一支
-    // 返回 `GrabMouse`，与有没有写 `clicked` 无关）⇒ 修前"时光机开着还能点穿到卷帘/调音台"
-    // 是遮罩只挡眼睛不挡手。这一枚刻意⛔ 没有任何回调（关面板今天只有 ✕ 与 `Esc` 两条），
-    // 声明在面板**之前** ⇒ 面板内的 ✕、节点、"撤销一步"仍在最上层，鼠标路径一位不变。
     TouchArea {
         x: 0;
         y: 0;
@@ -118,20 +38,12 @@ export component UndoTreeModal inherits Rectangle {
         height: parent.height;
     }
 
-    // ------------------------------------------------- 键盘（D-UI-19 口径）：焦点陷阱
-    // 模态的按钮不是 `FocusScope`（只有 `TouchArea`）⇒ 焦点只能落在陷阱本身上，
-    // 闭环 = 焦点停在模态这一个作用域上。`Tab` 只被吞掉（不轮转到任何控件、
-    // 也不冒到快捷键层）；`Esc` 调既有的 `close` 回调；其余键 `reject` ⇒ 模态持键盘
-    // 时 DAW 收不到键（与导出 / 人性化 / 鼓机 / 音频设置四只模态同一契约）。
-    // ⛔ 不设 `accessible-id`：陷阱不是可寻址控件（寻址面一位不改）。
     undo-tree-trap := FocusScope {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
-        // 点遮罩 ⛔ 不动焦点：焦点的入口只有宿主打开时那一次。
         focus-on-click: false;
-        // ⛔ 不参与全局轮转：Slint 内建的 `Tab` 遍历按"可见"筛，焦点会跳出模态。
         focus-on-tab-navigation: false;
         key-pressed(event) => {
             if (event.text == "\u{9}" || event.text == "\u{19}") {
@@ -144,9 +56,7 @@ export component UndoTreeModal inherits Rectangle {
             }
         }
 
-        // ---------------------------------------------------------------- 弹窗面板
         Rectangle {
-            // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(720px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(360px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -171,7 +81,6 @@ export component UndoTreeModal inherits Rectangle {
                 font-size: Tokens.font-size-xl;
             }
 
-            // 状态行: **模型读数**（活跃分支 / 可撤销步数 / 已撤销步数）。
             UiMonoText {
                 x: Tokens.space-6;
                 y: 34px;
@@ -182,8 +91,6 @@ export component UndoTreeModal inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            // 诚实登记：这三件事今天**没有**能力，必须落在用户看得见的文案上，
-            // 而不是只写在源码注释里。`commitModel: none` 与 MCP 契约逐字一致。
             Rectangle {
                 x: Tokens.space-6;
                 y: 54px;
@@ -204,7 +111,6 @@ export component UndoTreeModal inherits Rectangle {
                 }
             }
 
-            // 关闭（§7.3 的焦点复位在宿主 `apply_undo` 里：关 ⇒ `focus-shortcut-layer()`）
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -215,7 +121,6 @@ export component UndoTreeModal inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "undo-tree-close-button";
                 accessible-label: @tr("关闭时光机");
-                // `[UI-A11Y-003]` §7.3：无障碍动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
                 accessible-action-default => { root.close(); }
 
                 UiText {
@@ -237,15 +142,6 @@ export component UndoTreeModal inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ DAG 节点
-            // 规模由**数据**决定（不再是固定的 `for … in 6`）：链为空 ⇒ 这一族在树里一个
-            // 节点都没有。顺序 = 宿主给的顺序 = `CommitGraph::ancestry(head)` 的顺序
-            // （**最新的在前**）：下标 0 就是活跃分支头（`UndoDisplay::head`）。
-            //
-            // 选中态 = **当前文档停在哪一版**：`undone-depth` 是游标已撤销的步数，而
-            // `undo_session::commit` 的约定是"一次提交 = 一条 `Op::Batch` = 一步撤销"
-            // ⇒ 已撤销 N 步就恰好等于"文档 = 链上下标 N 的那一版"。点击节点由宿主换算成
-            // `UndoMany` / `RedoMany`（界面⛔不自己算步数）。
             for node_label[node_index] in root.node-labels : Rectangle {
                 x: Tokens.space-6 + 108px * node_index;
                 y: 100px + 44px * node_index.mod(2);
@@ -263,7 +159,6 @@ export component UndoTreeModal inherits Rectangle {
                 accessible-item-count: root.node-count;
                 accessible-item-selectable: true;
                 accessible-item-selected: node_index == root.undone-depth;
-                // `[UI-A11Y-003]` §7.3：无障碍动作与下面 `TouchArea.clicked` **逐字同一落点**。
                 accessible-action-default => { root.node-selected(node_index); }
 
                 UiText {
@@ -286,10 +181,6 @@ export component UndoTreeModal inherits Rectangle {
                 }
             }
 
-            // 节点之间的边 (DAG 的 E 只用直线段示意; 真实分叉/合并要等 Ops Log 图谱)。
-            // `6` 是**布局常量**（画布 `720px` 宽、节点间距 `108px` ⇒ 放得下 6 个节点，
-            // 与 `src/host.rs` 的 `UNDO_TREE_MAX_NODES` 同值）；真正画几条由 `node-count`
-            // 决定 ⇒ 只有真实相邻的节点之间才有边（0 或 1 个节点时一条都没有）。
             for edge_index in 6 : Rectangle {
                 visible: edge_index < root.node-count - 1;
                 x: Tokens.space-6 + 100px + 108px * edge_index;
@@ -299,10 +190,6 @@ export component UndoTreeModal inherits Rectangle {
                 background: Tokens.line-strong;
             }
 
-            // ---------------------------------------------------------------- 空态
-            // 提交链上一版都没有 ⇒ 界面**说真话**。源码里的自陈用户看不见，所以诚实必须
-            // 落在图元上（与 `ui/dialogs/musical_pr_drawer.slint` 的 `musical-pr-empty-state`
-            // 同款做法）。
             if root.node-count == 0 : Rectangle {
                 x: Tokens.space-6;
                 y: 100px;
@@ -330,9 +217,6 @@ export component UndoTreeModal inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------ 截断的**如实报数**
-            // 真实链条比画布长时，必须说出"没画出来"多少（数字来自 `ancestry` 的长度，
-            // 不是估计）。静默只画前 6 个会让用户以为历史只有 6 版。
             if root.node-hidden > 0 : Rectangle {
                 x: Tokens.space-6;
                 y: 190px;
@@ -356,10 +240,6 @@ export component UndoTreeModal inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------- 撤销一步（D45）
-            // 与 `Cmd+Z` **同一个落点**（`UndoPort::perform(UiAction::Undo)`）：
-            // 界面动作 → 会话 → `CommitGraph::undo_with`。没有历史可撤时按钮置灰，
-            // 但**仍然**会把动作记进动作日志（判据因此能断言"拒绝也留痕"）。
             Rectangle {
                 x: Tokens.space-6;
                 y: parent.height - 76px;
@@ -372,8 +252,6 @@ export component UndoTreeModal inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "undo-tree-undo-button";
                 accessible-label: @tr("撤销一步 (Cmd/Ctrl+Z)");
-                // `[UI-A11Y-003]` §7.3：无障碍动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同
-                // （同一格 `UndoPort::perform`，与 `Cmd+Z` 同源）。
                 accessible-action-default => { root.undo-step(); }
 
                 UiText {
@@ -384,7 +262,6 @@ export component UndoTreeModal inherits Rectangle {
                     text: root.can-undo ? @tr("撤销一步 ({} 步可撤)", root.undo-depth) : @tr("无历史可撤");
                     color: root.can-undo ? Tokens.gold-bright : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
-                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                     wrap: word-wrap;
                     horizontal-alignment: center;
                 }
@@ -397,12 +274,6 @@ export component UndoTreeModal inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------- 重做一步
-            // ⭐ [PATCH UI-REDO-01]（2026-11-09）：与左侧「撤销一步」对称的入口。
-            // 底层 `UiAction::Redo` 早已存在（键盘可达），宿主 `undo-can-redo` 也每帧写，
-            // 缺的从来只是**界面消费端**。这里不写任何快捷键字面量（避免新增一条用户
-            // 可见承诺），也不重复造重做逻辑：两格都只把"点了"上报给宿主。
-            // 步数读数 = `undone-depth`（已撤销步数 = 可重做步数），与左侧 `undo-depth` 同源。
             Rectangle {
                 x: Tokens.space-6 + 180px + Tokens.space-3;
                 y: parent.height - 76px;
@@ -425,7 +296,6 @@ export component UndoTreeModal inherits Rectangle {
                     text: root.can-redo ? @tr("重做一步 ({} 步可重做)", root.undone-depth) : @tr("无历史可重做");
                     color: root.can-redo ? Tokens.gold-bright : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
-                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                     wrap: word-wrap;
                     horizontal-alignment: center;
                 }

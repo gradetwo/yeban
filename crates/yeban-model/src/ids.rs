@@ -1,15 +1,4 @@
 //! 身份标识与时间基准 [MODEL-AST-001]。
-//!
-//! 本模块定义全项目唯一的身份体系与 tick 时钟基准：
-//!
-//! - [`PPQ`] — 960 PPQ 整数时钟（每四分音符 960 tick）。
-//! - [`EntityId`] — 基于 ULID 的稳定实体身份，**文本形式为 26 字符 Crockford Base32**。
-//! - [`AssetHash`] — 原始资产的不可变 SHA-256（内容寻址存储 CAS 的键）。
-//! - [`ContentHash`] — 提交快照树的 SHA-256。
-//!
-//! 规范要求 `EntityId` 的序列化必须是 26 字符 Crockford Base32 且**大小写不敏感**。
-//! `ulid` 3.0.0 不再提供 `serde` feature，因此这里手写 `Serialize` / `Deserialize`，
-//! 把规范要求固定在类型上，而不是依赖第三方 crate 的实现细节。
 
 use std::fmt;
 use std::str::FromStr;
@@ -20,9 +9,6 @@ use sha2::{Digest, Sha256};
 use crate::error::ModelError;
 
 /// 每四分音符的 tick 数 [MODEL-AST-001]。
-///
-/// 960 = 2^6 × 3 × 5，可被 2、3、4、5、6、8、12、16、24、32、64 整除，
-/// 因此二分/三连音/五连音网格都能用整数表示，永不产生浮点累计误差。
 pub const PPQ: u64 = 960;
 
 /// ULID 的 Crockford Base32 规范文本长度（26 字符）。
@@ -32,23 +18,11 @@ pub const ULID_TEXT_LEN: usize = 26;
 pub const SHA256_HEX_LEN: usize = 64;
 
 /// 全项目实体的稳定身份 [MODEL-AST-001]。
-///
-/// - 序列化形式：26 字符 Crockford Base32（大写），`#[serde(transparent)]` 语义。
-/// - 反序列化：接受大小写混写，规范化后一律大写输出。
-/// - 排序：ULID 高位为 48-bit 毫秒时间戳，因此 `Ord` 与创建时间同序，
-///   满足 [MODEL-AST-003] 对跨进程迭代顺序一致性的要求。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntityId(pub ulid::Ulid);
 
 impl EntityId {
     /// 生成一个新的随机 `EntityId`。
-    ///
-    /// # 规范漂移记录
-    ///
-    /// 规范正文写的是 `ulid::Ulid::new()`，那是 `ulid` 1.x 的 API。本工作区钉死
-    /// `ulid` 3.0.0，其等价函数为 `Ulid::generate()`（当前时间 + 随机低位）。
-    /// 漂移被限制在此处一行，对外 API 仍是 `EntityId::new()`，调用方无感。
-    /// 详见 `docs/adr/ADR-0001-workspace-topology-and-version-pinning.md`。
     #[must_use]
     pub fn new() -> Self {
         Self(ulid::Ulid::generate())
@@ -118,8 +92,6 @@ impl<'de> Deserialize<'de> for EntityId {
 }
 
 /// 原始资产内容的 SHA-256 摘要 [MODEL-AST-007]。
-///
-/// 用作内容寻址存储 (CAS) 的键：`.yeban` 归档内资产路径即 `assets/{sha256}`。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AssetHash(
     /// 64 字符小写十六进制 SHA-256 摘要。
@@ -134,10 +106,6 @@ impl AssetHash {
     }
 
     /// 把已有摘要文本解析为 [`AssetHash`]，拒绝非规范形式。
-    ///
-    /// # Errors
-    ///
-    /// 当文本不是 64 位小写十六进制时返回 [`ModelError::InvalidHash`]。
     pub fn parse(value: impl Into<String>) -> Result<Self, ModelError> {
         let value = value.into();
         if is_lower_hex_256(&value) {
@@ -174,36 +142,6 @@ impl<'de> Deserialize<'de> for AssetHash {
 }
 
 /// [`AssetHash`] 的**增量（流式）**计算器 [MODEL-AST-007]。
-///
-/// ## 为什么模型层要有它
-///
-/// [`AssetHash::of_bytes`] 要求**完整字节**同时在内存里。`crates/yeban-decode` 的
-/// `import_path` 因此只能把整份输入文件读进内存，`DecodedAsset::pcm_hash` 还会为此
-/// 再分配一整份样本缓冲。该线把这一点登记成 needs，原文（`docs/ledger/decode-limits-notes.md` §8）：
-///
-/// > **增量 / 流式 SHA-256** | `AssetHash::of_bytes` 要求完整字节……
-/// > 建议在 `yeban-model` 侧提供 `AssetHasher`（`update`/`finalize`），本 crate 就能把两条路径都压到 O(块)。
-///
-/// 障碍不是"没人想到流式"，而是**状态机没有归属**：`crates/yeban-decode` 依赖表里
-/// **没有 `sha2`**（`crates/yeban-decode/Cargo.toml`），自己维护一份摘要状态机等于新增依赖。
-/// 把状态机放进模型层（`sha2` 已是本 crate 的既有依赖）后，消费者可以按块喂入。
-///
-/// ## 契约
-///
-/// 对**任意**分块方式，逐块 `update` 之后 `finalize` 的结果恒等于
-/// [`AssetHash::of_bytes`] 对同一字节串的结果。判据：
-/// `ids::tests::streaming_hash_equals_of_bytes_for_every_chunking`（单元）与
-/// `tests/hash_streaming.rs`（属性测试，随机切点）。
-///
-/// ## 用法
-///
-/// ```
-/// # use yeban_model::{AssetHash, AssetHasher};
-/// let mut hasher = AssetHasher::new();
-/// hasher.update(b"ye");
-/// hasher.update(b"ban");
-/// assert_eq!(hasher.finalize(), AssetHash::of_bytes(b"yeban"));
-/// ```
 #[derive(Clone, Debug)]
 pub struct AssetHasher {
     /// 底层的 `sha2` 摘要状态机（唯一持有者，不进任何持久化结构）。
@@ -267,25 +205,16 @@ pub fn to_ulid_text(value: u128) -> String {
         *slot = CROCKFORD[(rest & 0x1f) as usize];
         rest >>= 5;
     }
-    // 安全: 26 个字节全部来自 ASCII 字母表。
     String::from_utf8(out.to_vec()).expect("Crockford 字母表是 ASCII")
 }
 
 /// 由标签派生一个确定性 [`EntityId`]。
-///
-/// # Panics
-///
-/// 不会 panic：编码器与 [`EntityId::from_str`] 的口径由单元判据钉住。
 #[must_use]
 pub fn deterministic_id(label: &str) -> EntityId {
     EntityId::from_str(&to_ulid_text(digest128(label))).expect("编码器产出合法 ULID")
 }
 
 /// `yeban_set_macro` 物化级联点的**单一身份公式**。
-///
-/// 物化点身份是 `macro-cascade:{track}:{macro}:{mapping_index}:{step}` 的确定性
-/// 派生；写入侧（`yeban-mcp`）与渲染侧（`yeban-render`）必须用同一个函数，
-/// 否则渲染侧无法可靠地识别“这条映射已经有物化点”，双计就会回来。
 #[must_use]
 pub fn macro_cascade_point_id(
     track_id: EntityId,
@@ -299,10 +228,6 @@ pub fn macro_cascade_point_id(
 }
 
 /// 提交快照树的 SHA-256 摘要 [ARCH-OPS-002]。
-///
-/// 与 [`AssetHash`] 同为内容寻址键，但语义不同：`ContentHash` 标识一次
-/// 提交的全量工程快照树，`AssetHash` 标识一份不可变的原始媒体资产。
-/// 两者有意做成**不同类型**，避免在 API 边界上互换。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ContentHash(
     /// 64 字符小写十六进制 SHA-256 摘要。
@@ -317,10 +242,6 @@ impl ContentHash {
     }
 
     /// 把已有摘要文本解析为 [`ContentHash`]，拒绝非规范形式。
-    ///
-    /// # Errors
-    ///
-    /// 当文本不是 64 位小写十六进制时返回 [`ModelError::InvalidHash`]。
     pub fn parse(value: impl Into<String>) -> Result<Self, ModelError> {
         let value = value.into();
         if is_lower_hex_256(&value) {

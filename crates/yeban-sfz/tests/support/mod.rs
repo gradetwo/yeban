@@ -1,8 +1,4 @@
 //! 测试支持代码（std-only）。
-//!
-//! 刻意**不**使用 `tempfile`：本 crate 的依赖预算只允许 `thiserror`
-//! （见 `docs/ledger/sfz-core-notes.md`「依赖纪律」）。这里用
-//! `std::env::temp_dir()` + 进程号 + 原子计数器保证唯一性，并在 `Drop` 里清理。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -40,13 +36,6 @@ impl Drop for TempDir {
 }
 
 /// SHA-256（纯 Rust、**无浮点**、无依赖）—— 用于把「两次运行相同」升级成**字面摘要契约**。
-///
-/// 为什么自己写：本 crate 的依赖预算只允许 `thiserror`，而 R70② 要求把
-/// 「A == B 是自比」换成「`sha256(A) == 字面常量`」。全程只用整数运算
-/// （`+`／`^`／`&`／`rotate_right`／比较），因此**不引入任何超越函数**（R77）。
-///
-/// `support` 被**多个**测试目标各自编译一次，而只有  用到本函数
-/// ⇒ 其余目标需要 `allow(dead_code)`（用 `expect` 反而会在用到的目标里失败）。
 #[allow(dead_code)]
 pub fn sha256_hex(bytes: &[u8]) -> String {
     const K: [u32; 64] = [
@@ -74,8 +63,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     }
     message.extend_from_slice(&bit_len.to_be_bytes());
 
-    // 刻意不用 `chunks_exact`：`clippy::chunks-exact-to-as-chunks` 在 `-D warnings`
-    // 下会把它顶回来（`as_chunks` 尚未稳定到我们愿意依赖）。显式切片一样清楚。
     for block in 0..message.len() / 64 {
         let chunk = &message[block * 64..block * 64 + 64];
         let mut w = [0u32; 64];
@@ -135,12 +122,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// **R84 的文档契约形态**：按**描述**定位到那一行，再从**那一行**取 64 位十六进制摘要。
-///
-/// 为什么不用 `doc.contains(常量)`：那只证明「这个串在文件里出现过」——
-/// **两行对调**、或某一行的描述名被改掉，`contains` 都照样通过（按构造可证：
-/// `contains` 只问「出现过没有」，对调不改变出现集合）。
-///
-/// 实现：先筛出**含该描述**的行，再取该行里**恰好 64 位十六进制**的那个反引号单元格。
 #[allow(dead_code)]
 pub fn documented_digest(doc: &str, row_label: &str) -> Option<String> {
     doc.lines()

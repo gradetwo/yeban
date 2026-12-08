@@ -1,20 +1,4 @@
 //! 规范样本导出入口（**非测试**）[MUST-GATE-010, TEST-SPEC-005]。
-//!
-//! 用法:
-//!
-//! ```text
-//! cargo run -p yeban-model --example export_schema_samples -- [--out <dir>]
-//! ```
-//!
-//! 默认目录是 `<repo>/target/schema-samples`（见
-//! [`yeban_model::samples::default_out_dir`]）。导出后由
-//! `python3 scripts/gates/validate_schemas.py --samples-dir <dir>` 交给
-//! **Python jsonschema** 逐份对账 —— 与写出样本的 **Rust serde** 互为独立实现。
-//!
-//! 为什么要有这个可执行入口：样本曾经只能靠 `#[test]` 的副作用产生，那会让
-//! "导出失败"看起来像"测试通过"，也让 CI 必须靠跑测试来生成对账输入。
-//! 现在测试与 CI 走的是同一个库函数
-//! [`yeban_model::samples::export_all`]，只是**入口不同**。
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -66,12 +50,6 @@ fn main() -> ExitCode {
 }
 
 /// 解析命令行参数（只用标准库：这个入口不值得引入 clap）。
-///
-/// 支持 `--out <dir>` / `--out=<dir>` / `-o <dir>` / `--help` / `-h`。
-///
-/// # Errors
-///
-/// 未知参数或 `--out` 缺少取值时返回人话错误。
 fn parse_args(args: impl Iterator<Item = String>) -> Result<Invocation, String> {
     let mut out: Option<PathBuf> = None;
     let mut args = args.peekable();

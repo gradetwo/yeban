@@ -1,27 +1,4 @@
 //! 音源管理证据图（`line/sound-library-manager` 的取证工具，**不是**产品路径）。
-//!
-//! 用法：
-//! `cargo run -p yeban-app --example sound_library_shots -- [输出目录]`
-//! （缺省输出到 `~/workspace/sound-manager-shots`）。
-//!
-//! 走**真实接线**：`host::build_main_window` + `host::wire_sound_library_dialog`
-//! + `invoke_open_sound_library()`（= 主菜单「设置 → 音源管理...」的宿主
-//!   落点），不绕过任何一层。夹具只有两件，且都走产品自己的注入口：
-//! 1. 用户音源库根经 `YEBAN_SAMPLE_LIBRARY` 指到临时目录，里面放一个带
-//!    `.yeban-pack.json` 标记的夹具包（已安装态的数据来源）；
-//! 2. 下载目录经 `YEBAN_SOUND_CATALOG_FILE` 指到本地文件（产品的判据 /
-//!    离线注入口），先后给「空目录」与「一个包的目录」两份。
-//!
-//! 两帧：
-//! 1. `manager-installed.png` —— 空目录：已安装列出内置库 + 夹具包，
-//!    可下载区如实显示「暂无可下载音源」；
-//! 2. `manager-downloadable.png` —— 目录里有一个未安装的包：包行带
-//!    版本、大小与「下载」按钮。
-//!
-//! 排空方式：本工具的软件平台没有事件循环代理，工作线程的
-//! `upgrade_in_event_loop` 会返回 Err、结局留在槽里（与 Tier-1 平台
-//! 同一口径），故这里直接调 `sound-library-drain-requested` 排空；
-//! 等待用有界轮询 —— 这是人工取证工具，不是 CI 判据。
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -97,7 +74,6 @@ fn main() {
     });
     std::fs::create_dir_all(&out_dir).expect("创建输出目录");
 
-    // ---- 夹具：临时用户音源库根 + 一个已装夹具包 + 两份目录文件 --------
     let fixture_root = std::env::temp_dir().join("yeban-sound-shots-fixture");
     let _ = std::fs::remove_dir_all(&fixture_root);
     let library_root = fixture_root.join("library");
@@ -113,10 +89,7 @@ fn main() {
         "<region> sample=keys/*.wav\n",
     )
     .expect("写夹具 SFZ");
-    // 一块有体积的负载，让「占用大小」列显示非零读数。
     std::fs::write(pack_dir.join("payload.bin"), vec![7u8; 12_345]).expect("写夹具负载");
-    // 非官方夹具库：无包标记、无体检记录 ⇒ SFZ Doctor 待检，第一帧那一行
-    // 应当出「体检」钮（帧 1 有断言钉住）。
     let external_dir = library_root.join("fixture-external");
     std::fs::create_dir_all(&external_dir).expect("创建非官方夹具库目录");
     std::fs::write(
@@ -162,7 +135,6 @@ fn main() {
     let ui = host::build_main_window(&view, &scene).expect("构造主窗口");
     host::apply_theme(&ui, Theme::Yeban);
     host::apply_language(&ui, Language::ZhCn);
-    // 与 main.rs 同一条接线（产品进程在装配点显式调用）。
     host::wire_sound_library_dialog(&ui);
     ui.show().expect("show 主窗口");
     let _ = render_frame(&window, width, height);
@@ -181,7 +153,6 @@ fn main() {
         );
     };
 
-    // ---- 帧 1：空目录（已安装态 + 暂无可下载）------------------------------
     ui.invoke_open_sound_library();
     wait_for_catalog(&ui);
     assert_eq!(ui.get_sound_catalog_state(), 1, "空目录必须拉取成功");
@@ -216,10 +187,6 @@ fn main() {
 
     println!("sound-shot OK");
 }
-
-// ---------------------------------------------------------------------------
-// 最小 PNG 写出（存储式 deflate；与 examples/i18n_shots.rs 同款，无新依赖）
-// ---------------------------------------------------------------------------
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut table = [0u32; 256];

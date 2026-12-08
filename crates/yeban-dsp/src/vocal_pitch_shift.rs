@@ -1,90 +1,4 @@
 //! 周期重采样移调器：逐样本类 PSOLA 修音（P1-1，vocaledit Phase 2 第一项）。
-//!
-//! 本模块实现 Phase 2 渲染链的 DSP 移调腿（跟进清单 P1-1、开发计划 §5）：
-//!
-//! * **逐样本周期重采样**：输出指针每采样前进 `ratio` 个输入采样；当输入
-//!   指针越过一个整周期边界时，插入（重复）或删除（跳过）一个整周期，
-//!   使输出时长与输入逐位相同、音高按 `ratio` 移动。跳变量恒为一个整
-//!   周期，故跳变前后相位推进不变（输出仍是同频率的周期信号）。
-//! * **约 5 采样前视**：周期边界的重复跳变不在越过瞬间执行，而是经
-//!   [`PitchShiftConfig::lookahead_samples`] 个输出采样确认后再执行；
-//!   删除跳变在边界处立即执行（删的是已判定无用的材料，延迟只会多发
-//!   已判死刑的采样）。
-//! * **无硬复位**：读指针 [`PitchShifter::in_pos`] 是跨 `process` 调用、
-//!   跨浊音／清音边界连续的状态，永不 snap 回写指针。清音段内读指针
-//!   以 1.0 推进（地址连续），浊音段恢复时从当前地址续读。
-//! * **snap 与检测器 valid 是独立开关**：
-//!   [`PitchShiftConfig::snap_to_semitone`] 把移调量吸附到最近半音；
-//!   检测器 valid 以每 chunk 的 `voiced` 标志传入，决定该 chunk 走
-//!   移调还是直通。两者互不干涉。
-//! * **收据**：每次 [`PitchShifter::process`] 返回
-//!   [`PitchShiftReceipt`]，每 chunk 标记路由、施加的音分、浊音标志、
-//!   所用周期、插／删周期数与过渡淡入淡出。
-//!
-//! # 离线限定
-//!
-//! 本模块只用于离线渲染，绝不进入实时回调（与 `vocal_timemap` 同款
-//! 离线限定）：`process` 分配输出与收据；周期估计按 chunk 做自相关，
-//! 不是逐采样定长预算。
-//!
-//! # 命名（ADR-0067 §1 教训）
-//!
-//! 移调量以**音分**（`shift_cents`）为唯一输入口径，内部比率
-//! `ratio = 2^(cents/1200)` 由 [`pitch_ratio_from_cents`] 换算；
-//! 共振峰保持只用 factor 语义（[`PitchShiftConfig::formant_factor`]），
-//! 且本模块不做共振峰修正——只接受 `1.0`，其余值在构造时拒绝。
-//! `formant_base` 式调用永不恢复。
-//!
-//! # Clean-room
-//!
-//! 本模块只按跟进清单 P1-1 的算法描述重写（逐样本周期重采样、5 采样
-//! 前视、无硬复位、snap／valid 开关、收据），未打开、未对照、未粘贴
-//! 任何 OpenTune 代码。OpenTune 本体 AGPL-3.0，禁入 MIT 仓库。
-//!
-//! # 周期估计
-//!
-//! 每 chunk 用归一化自相关估计周期（F0 范围 50–1000 Hz，与
-//! `vocal_refine` 同口径），峰值取抛物线插值亚采样精度。已有上一周期
-//! 时先在 −25%/+33% 窄窗内跟踪，跟踪失败再全窗重搜。估计值只在与当前网格
-//! 周期相对偏差超过 [`PitchShiftConfig::reanchor_relative_change`]
-//! 时才重锚网格（累计偏差口径，非单 chunk 增量），避免抖动。
-//!
-//! # 局限
-//!
-//! * 周期估计假设 chunk 内近似稳态周期信号；滑音／颤音每 chunk 重锚，
-//!   平均音高仍对，但瞬时相位有约一个周期的量化。
-//! * 浊音／清音边界用 [`PitchShiftConfig::transition_fade_s`] 线性
-//!   淡入淡出衔接（默认 5 ms）； abrupt 起音＋无淡入淡出时，边界处
-//!   仍可能出现约一个周期的相位台阶（见测试
-//!   `boundary_no_click_gradual_without_fade` 的对照说明）。
-//! * 共振峰不修正（factor 恒 1.0）：大移调量下音色会随音高漂移，
-//!   与 P0-1 路由的 ≥75 音分走神经腿的设定一致（大偏差不走本腿）。
-//!
-//! # 漂移携带（drift carry）
-//!
-//! 切块渲染时，每 chunk 用新实例会丢失读指针漂移：整行实例带着漂移
-//! （读指针减已处理输出采样数，界约为一个周期）进浊音恢复，新实例
-//! 从零起步，两路输出差一个恒定时移（见 `vocal_chunk` 的等价性实测，
-//! 根因见 `~/workspace/vocaledit-phase2/REPORT-p1-2.md` §9 与
-//! `REPORT-adjudication.md` §1.3(a)）。
-//! [`DriftState`] 是 `process` 结束时影响后续输出的全部可恢复状态；
-//! 上一 chunk 结束时 [`PitchShifter::drift_state`] 捕获它，下一 chunk
-//! 的新实例在渲染前 [`PitchShifter::restore_drift`] 装入它，滞后归零，
-//! 切块输出与整行输出逐位相同。
-//!
-//! **读指针按绝对坐标存**：[`PitchShifter::in_pos`] 与周期网格
-//! （`period_start`／`next_boundary`）一律是相对整行输入起点的绝对
-//! 坐标（`input_origin` 是本实例输入在整行中的起点，`process` 只在
-//! 索引 slice 时减它）。这样两路实例做的 f64 运算逐位相同——
-//! 相对坐标会在不同量级累加 `ratio`，插值权重末位不同，输出差 1 个
-//! f32 ulp（实测最大 5.96e-08，与 P1-2 记的 lead-in／硬切浮点舍入
-//! 同量级）。恢复时读指针按 `output_pos` 与新渲染起点的差回退：
-//! lead-in 段是纯静音直通，读指针在段内按 1.0 推进，回退精确；
-//! 因此同一快照对硬切（起点＝切点）与 lead-in 交叠（起点＝切点减
-//! lead_in）都正确。
-//!
-//! 计数收据（累计插入／删除周期数）是纯诊断计数，不影响音频，不携带：
-//! 每 chunk 实例的收据计数从 0 起，与现行 fresh-instance 语义一致。
 
 use libm::pow;
 
@@ -112,7 +26,6 @@ pub const MIN_F0_HZ: f32 = 50.0;
 pub const MAX_F0_HZ: f32 = 1000.0;
 
 /// 音分换算为移调比率：`ratio = 2^(cents/1200)`。
-/// `cents > 0` 表示升高（比率大于 1）。
 pub fn pitch_ratio_from_cents(cents: f32) -> f64 {
     pow(2.0, f64::from(cents) / 1200.0)
 }
@@ -123,10 +36,8 @@ pub struct PitchShiftConfig {
     /// 移调量（音分）。正值升高，负值降低。默认 `0.0`。
     pub shift_cents: f32,
     /// snap 模式：为真时移调量吸附到最近的半音（100 音分整数倍）。
-    /// 默认 `false`。
     pub snap_to_semitone: bool,
     /// 共振峰保持因子。**只接受 `1.0`（不做共振峰修正）**，
-    /// 其余值在构造时拒绝。默认 `1.0`。
     pub formant_factor: f32,
     /// 前视（输出采样数）：周期边界重复跳变的确认延迟。默认 `5`。
     pub lookahead_samples: usize,
@@ -139,7 +50,6 @@ pub struct PitchShiftConfig {
     /// 重锚阈值（相对偏差）。默认 `0.02`。
     pub reanchor_relative_change: f32,
     /// 浊音／清音过渡淡入淡出时长（秒）。`0.0` 表示无淡入淡出。
-    /// 默认 `0.005`。
     pub transition_fade_s: f32,
 }
 
@@ -170,13 +80,6 @@ impl PitchShiftConfig {
     }
 
     /// 校验全部字段。不合法时 panic（构造期错误，不应进入渲染）。
-    ///
-    /// # Panics
-    ///
-    /// `|shift_cents| > 1200`、`formant_factor != 1.0`、`lookahead_samples
-    /// > 64`、`chunk_samples == 0`、`estimation_window_samples < 512`、
-    /// `min_autocorr_peak` 不在 `(0, 1)` 内、`reanchor_relative_change`
-    /// 不在 `(0, 0.5]` 内、`transition_fade_s < 0` 时 panic。
     pub fn validate(&self) {
         assert!(
             self.shift_cents.abs() <= MAX_SHIFT_CENTS,
@@ -228,8 +131,6 @@ pub enum ChunkRoute {
     /// 本 chunk 直通（移调量为 0、清音、或周期估计失败）。
     Passthrough,
     /// 本 chunk 走了神经声码器重合成（P0-1 路由：块内任一有声帧
-    /// |偏差| ≥ 路由阈值）。移调器自身永不产生本路由，只由
-    /// `HybridPitchRouter` 标记（该模块仅测试编译，见 T-FIX-258）。
     NeuralVocoder,
 }
 
@@ -243,9 +144,6 @@ pub struct ChunkReceipt {
     /// 本 chunk 实际施加的移调量（音分，snap 后）。
     pub cents_applied: f32,
     /// 本 chunk 的最大 |偏差|（音分）：移调器直用时等于
-    /// `|cents_applied|`；P0-1 路由层覆写为块内有声帧实测的最大
-    /// |偏差|（路由决策的依据，见
-    /// `chunk_needs_vocoder`；该模块仅测试编译，见 T-FIX-258）。
     pub max_abs_deviation_cents: f32,
     /// 检测器 valid 标志（调用方传入的浊音判定）。
     pub voiced: bool,
@@ -284,18 +182,11 @@ pub struct DriftFade {
 }
 
 /// 移调器漂移状态：一次 [`PitchShifter::process`] 调用结束时，影响
-/// 后续输出的全部可恢复状态（见模块文档「漂移携带」）。全部位置量
-/// 都是输入绝对坐标（相对整行输入起点），与
-/// [`PitchShifter::restore_drift`] 的 `input_start` 配合换算。
-///
-/// 快照不含累计插入／删除周期数：那是纯诊断计数，不影响音频；
-/// 每 chunk 实例的收据计数从 0 起。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DriftState {
     /// 读指针（输入绝对坐标）：整行实例在捕获时刻的读指针位置。
     pub read_pos: f64,
     /// 捕获时刻的输出位置（输入绝对坐标）：`input_origin + 已处理输出采样数`。
-    /// 恢复时读指针按它与新渲染起点的差回退（见 [`PitchShifter::restore_drift`]）。
     pub output_pos: usize,
     /// 读指针漂移（采样数，诊断用）：`read_pos - output_pos`，界约为一个周期。
     pub drift: f64,
@@ -335,7 +226,6 @@ fn autocorr_at(samples: &[f32], energy: f32, lag: usize) -> f32 {
 }
 
 /// 抛物线插值：`y1` 为峰值点，`y0`/`y2` 为左右邻点，返回峰值偏移
-/// （采样数，钳制到 `[-1, 1]`）。
 fn parabolic_peak(y0: f32, y1: f32, y2: f32) -> f32 {
     let denom = y0 - 2.0 * y1 + y2;
     if denom.abs() <= f32::EPSILON {
@@ -345,9 +235,6 @@ fn parabolic_peak(y0: f32, y1: f32, y2: f32) -> f32 {
 }
 
 /// 在已算好的自相关值上选周期：`values[i]` 对应滞后 `min_lag + i`。
-/// 取全局最大值；若其 90% 以上另有更小滞后的局部峰，取最小的那个
-/// （避免取到周期的整数倍，即倍频程错误）；抛物线插值给亚采样精度。
-/// 峰值低于 `min_peak` 时返回 `None`。
 fn pick_period(values: &[f32], min_lag: usize, min_peak: f32) -> Option<f32> {
     if values.is_empty() {
         return None;
@@ -395,20 +282,11 @@ fn pick_period(values: &[f32], min_lag: usize, min_peak: f32) -> Option<f32> {
 }
 
 /// 估计窗内信号的周期（采样数，亚采样精度），失败返回 `None`。
-/// 窗短于 [`MIN_ESTIMATION_WINDOW_SAMPLES`]、能量为零、或峰值低于
-/// `min_peak` 时失败。
-/// `prev` 给出上一周期时，先在 `±20%` 窄窗内跟踪，跟踪失败再全窗重搜。
-/// 本函数是公开的测量辅助（供测试与后续 P0-1 路由复用），不是生产
-/// F0 检测器；生产测量用 FCPE（见跟进清单 §3）。
 pub fn estimate_period(samples: &[f32], sample_rate: f32) -> Option<f32> {
     estimate_period_tracked(samples, sample_rate, DEFAULT_MIN_AUTOCORR_PEAK, None)
 }
 
 /// 基于 `realfft`（纯 `f64` 确定性实数 FFT）批量计算 `lo..=hi` 滞后的归一化自相关。
-///
-/// 依据 Wiener-Khinchin 定理：零填充至 `fft_len >= 2 * n` 后，
-/// `IRFFT(|RFFT(x)|²)[lag] / fft_len == Σ x[i]·x[i+lag]`，与 [`autocorr_at`]
-/// 在 `f64` 下误差 < `1e-13`（转 `f32` 基本逐位一致），复杂度从 `O(N × Lags)` 降至 `O(N log N)`。
 fn autocorr_range_fft(samples: &[f32], energy: f32, lo: usize, hi: usize) -> Vec<f32> {
     use realfft::RealFftPlanner;
     use std::cell::RefCell;
@@ -515,10 +393,6 @@ struct FadeState {
 }
 
 /// 周期重采样移调器（有状态，离线限定）。
-///
-/// 状态（读指针、周期网格、误差扩散进位、待执行的重复跳变、上一
-/// chunk 的浊音模式）跨 `process` 调用保持，流式处理时不要在中途
-/// 另建实例；重头开始用 [`PitchShifter::reset`]。
 pub struct PitchShifter {
     sample_rate: f32,
     config: PitchShiftConfig,
@@ -529,8 +403,6 @@ pub struct PitchShifter {
     /// 过渡淡入淡出长度（采样数，由 `transition_fade_s` 换算）。
     fade_samples: usize,
     /// 本实例输入在整行中的绝对起点（采样下标）；`new` 构造时为 0，
-    /// [`PitchShifter::restore_drift`] 按新 chunk 的渲染起点设置。
-    /// 读指针与周期网格一律存绝对坐标，`process` 只在索引 slice 时减它。
     input_origin: usize,
     /// 读指针（输入绝对坐标，连续状态，永不 snap 回写指针）。
     in_pos: f64,
@@ -557,18 +429,11 @@ pub struct PitchShifter {
     /// 累计删除（跳过）的周期数。
     deleted_total: u32,
     /// 自构造（或上次 [`PitchShifter::reset`]／[`PitchShifter::restore_drift`]）
-    /// 以来已处理（输出）的采样总数；供 [`PitchShifter::drift_state`]
-    /// 算漂移（`in_pos - processed`）。只记数，不分配。
     processed: usize,
 }
 
 impl PitchShifter {
     /// 构造移调器。`sample_rate` 须 ≥ [`crate::MIN_SAMPLE_RATE`]。
-    ///
-    /// # Panics
-    ///
-    /// 配置不合法（见 [`PitchShiftConfig::validate`]）或采样率低于
-    /// 下限时 panic。
     pub fn new(sample_rate: f32, config: PitchShiftConfig) -> Self {
         config.validate();
         assert!(
@@ -608,17 +473,6 @@ impl PitchShifter {
     }
 
     /// 改移调量（音分）：只改缓存的施加量与比率，流式状态（读指针、
-    /// 周期网格、误差扩散进位、淡入淡出）不动。P0-1 路由用它在
-    /// [`PitchShifter::process_with_shift_schedule`] 里按 chunk 换量；
-    /// 比率变化立即作用于逐采样推进，周期发射计划在下一个周期边界
-    /// 处按新比率重算（本周期内沿用旧计划，`carry` 吸收分数误差）。
-    /// 移调量只改音高、不改时长：读指针连续，chunk 边界处只有速率
-    /// 变化、没有位置跳变。
-    ///
-    /// # Panics
-    ///
-    /// `|cents| > 1200` 时 panic（与 [`PitchShiftConfig::validate`]
-    /// 同口径）。
     pub fn set_shift_cents(&mut self, cents: f32) {
         assert!(
             cents.abs() <= MAX_SHIFT_CENTS,
@@ -630,9 +484,6 @@ impl PitchShifter {
     }
 
     /// 重置全部流式状态（读指针、周期网格、进位、淡入淡出），
-    /// 配置与采样率不变。
-    /// 重置全部流式状态（读指针、周期网格、进位、淡入淡出），
-    /// 配置与采样率不变。
     pub fn reset(&mut self) {
         self.input_origin = 0;
         self.in_pos = 0.0;
@@ -651,10 +502,6 @@ impl PitchShifter {
     }
 
     /// 捕获漂移状态（见模块文档「漂移携带」）。
-    ///
-    /// 调用方须保证本实例自构造（或上次
-    /// [`PitchShifter::restore_drift`]）以来只处理过同一段连续输入
-    /// （分块渲染里每实例恰调一次 `process`，天然满足）。
     pub fn drift_state(&self) -> DriftState {
         let output_pos = self.input_origin + self.processed;
         DriftState {
@@ -678,18 +525,6 @@ impl PitchShifter {
     }
 
     /// 恢复漂移状态：把 `state`（由另一实例在另一 chunk 结束时捕获）
-    /// 装入本实例，使本实例从 `input_start`（本实例将要处理的输入在
-    /// 整行中的绝对起点）起的行为，与整行实例在同一位置的行为逐位相同。
-    ///
-    /// 读指针按 `state.output_pos` 与 `input_start` 的差回退：硬切时
-    /// 两者相等，读指针原样装入；lead-in 交叠时 `input_start` 在
-    /// `output_pos` 之前，回退量恰是 lead_in 段长——该段是纯静音直通，
-    /// 读指针按 1.0 推进，回退精确。网格坐标是绝对的，不动。
-    /// `input_start` 不得大于 `state.output_pos`（不能向未来恢复）。
-    ///
-    /// 须在 fresh 实例（或 [`PitchShifter::reset`] 之后）的第一次
-    /// `process` 调用前调用；已处理过输入后调用时 panic。恢复后累计
-    /// 插入／删除计数从 0 起（见 [`DriftState`]）。
     pub fn restore_drift(&mut self, state: &DriftState, input_start: usize) {
         assert!(
             self.processed == 0,
@@ -721,27 +556,11 @@ impl PitchShifter {
     }
 
     /// 移调一整段单声道音频。
-    ///
-    /// * `input`：输入采样（`f32`，单声道）。
-    /// * `voiced`：每 chunk 的检测器 valid 标志（浊音为真）；长度
-    ///   应为 `ceil(input.len() / chunk_samples)`，不足按清音计，
-    ///   多余忽略。
-    ///
-    /// 返回 `(输出采样, 收据)`。输出长度恒等于输入长度（时长逐位
-    /// 不变）；移调量为 0 时输出与输入逐位相同（快速路径）。
-    /// 本函数只用于离线渲染（见模块文档）。
     pub fn process(&mut self, input: &[f32], voiced: &[bool]) -> (Vec<f32>, PitchShiftReceipt) {
         self.process_inner(input, voiced, None)
     }
 
     /// 按 chunk 移调表移调一整段单声道音频（P0-1 路由用）。
-    ///
-    /// 与 [`PitchShifter::process`] 相同，但每个 chunk 的移调量取自
-    /// `shift_cents_per_chunk[c]`（不足按 `0.0` 计，多余忽略），
-    /// 调用期间用 [`PitchShifter::set_shift_cents`] 在 chunk 边界处换量；
-    /// 返回前恢复调用前的移调量配置。全部 chunk 移调量均为 0 时走
-    /// 与 `process` 相同的快速路径（输出与输入逐位相同）。
-    /// 本函数只用于离线渲染（见模块文档）。
     pub fn process_with_shift_schedule(
         &mut self,
         input: &[f32],
@@ -811,7 +630,6 @@ impl PitchShifter {
             }
             let ins_before = self.inserted_total;
             let del_before = self.deleted_total;
-            // 读指针是绝对坐标，估计窗按相对坐标索引当前 slice。
             let rel_pos = self.in_pos - self.input_origin as f64;
             let win_start = (rel_pos.floor() as usize).min(n.saturating_sub(1));
             let win_end = (win_start + self.config.estimation_window_samples).min(n);
@@ -908,7 +726,6 @@ impl PitchShifter {
     }
 
     /// 在当前读指针处读一个采样（线性插值；整数位置精确返回原值；
-    /// 越过尾端时保持最后一个采样）。
     fn read_at(input: &[f32], pos: f64) -> f32 {
         if input.is_empty() {
             return 0.0;
@@ -928,7 +745,6 @@ impl PitchShifter {
     }
 
     /// 按当前模式产生一个移调采样：读指针前进 `ratio`，越过周期边界
-    /// 时按计划重复或跳过一个整周期。重复跳变经前视确认后执行。
     fn shifted_sample(&mut self, input: &[f32]) -> f32 {
         if self.period.is_none() {
             let out = Self::read_at(input, self.in_pos - self.input_origin as f64);
@@ -966,7 +782,6 @@ impl PitchShifter {
     }
 
     /// 误差扩散：为下一个周期计划发射次数（`ratio` 的整数部分＋
-    /// 进位），小数部分累计进 `carry`，长期平均恰为 `ratio`。
     fn plan_next_period(&mut self) {
         let target = self.ratio + self.carry;
         let planned = target.floor().max(0.0) as u32;
@@ -975,7 +790,6 @@ impl PitchShifter {
     }
 
     /// 网格前进一个周期：计划下一周期；计划为 0 的周期立即跳过
-    /// （删除），直至下一周期计划 ≥ 1。
     fn advance_period(&mut self) {
         let Some(p) = self.period else {
             return;
@@ -1005,8 +819,6 @@ impl PitchShifter {
     }
 
     /// 在当前读指针处重锚周期网格（新周期、模式恢复、或偏差超阈）。
-    /// 网格起点即当前读指针（边界与当前相位对齐）；计划为 0 的首个
-    /// 周期立即跳过。
     fn reanchor(&mut self, period: f32) {
         self.period = Some(period);
         self.period_start = self.in_pos;

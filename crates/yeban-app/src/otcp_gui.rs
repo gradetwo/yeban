@@ -1,13 +1,4 @@
 //! OTCP 音高校正 GUI（Hub #711）——提交 / 轮询 / 音符表 / 交付四个面。
-//!
-//! 入口：菜单「编辑 → 音高校正 (OTCP)...」（`app.slint` 的 `open-otcp` 回调）。
-//! 语义与 MCP `yeban_correct_pitch` / `yeban_correct_pitch_job` /
-//! `yeban_correct_pitch_notes` 共用 `yeban_mcp::domain::otcp` 的同一组函数：
-//! 参数值域、错误原文、收据投影都在那边，本模块只做 Slint 属性与文本拼装。
-//!
-//! 交付走**直接提交**（`UndoPort::commit_ops`）而不是 MCP 提案：GUI 没有提案审阅
-//! 面，用户按下「交付到当前工程」就是明确同意；收据的 `delivered_proposal_id`
-//! 记 `gui-direct` 哨兵，后续轮询显示 `alreadyDelivered`（见 RECEIPT 的差异登记）。
 
 use std::rc::Rc;
 use std::str::FromStr as _;
@@ -279,9 +270,6 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 scale,
                 mode,
                 tuning_hz,
-                // GUI 没有提案审阅面：`交付` 是直接提交（见文件头差异登记）。
-                // MCP 的 `autoMerge` 只控制“提案是否当场合并”，在这里恒等价于
-                // “并入”，所以不再给一个按了也不改变行为的复选框。
                 true,
                 false,
                 Vec::new(),
@@ -395,9 +383,6 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 title,
                 ..
             } = parts;
-            // MCP 的 `apply_deliver` 先 `put_asset` 再施加 op；GUI 直接提交也必须
-            // 先把字节进撤销端口的 CAS 池，否则 `SetAsset` 指向的哈希在保存 / 重投影
-            // 时没有字节（工程会引用一个空资产）。
             let inserted = port.insert_asset(AssetHash::of_bytes(&asset_bytes), asset_bytes);
             let _ = inserted;
             match port.commit_ops(host::now_ms(), &title, ops) {

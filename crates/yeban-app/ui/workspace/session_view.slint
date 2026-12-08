@@ -1,95 +1,38 @@
-// 夜半 (Yeban) — Session View: 垂直剪辑矩阵 + 场景一键激发
-//
-// 规范来源 (Normative):
-//   - 规范 §2.3: 垂直轨道列 (Vertical Track Columns) + Scene Launch 列 + 量化触发
-//   - 规范 §2.2: Back to Arrangement 按钮在 Session 模式下浮现, 点击让播放权平滑回归时间轴
-//   - [UI-GRID-002] §1.2: 断点折叠时主工作区占最高展示优先级
-//   - [UI-TEST-001] §12.2: 语义 Element ID。本文件用 `slot-…` / `scene-launch-…`,
-//     `clip-{ulid}-header` 归 arrangement_view.slint (那里才是片段包头所在的层)
-//   - [MODEL-AST-002]: 轨道名与场景名**来自工程**，由 `src/host.rs` 单向注入
-//
-// 仍未实现: `EngineSnapshot` 绑定、量化触发状态机、拖拽装载。触发/量化/Back-to-Arrangement
-// 的引擎侧语义等 `yeban-engine` 落地。
-//
-// ⚠ 口径（2026-12-01，T-FIX-2003630）：本文件的「→ 编曲」按钮**只切视图** ——
-// `on_back_to_arrangement`（`src/host.rs:11152`）体内只有 `set_arrangement_view(true)`；
-// 播放权仍归场景矩阵，没有「播放权平滑回归时间轴」这一步（`SessionRuntimeState` 仅 6 字段，
-// 无 `playback_owner`；`TransportCommand` 无回编曲命令）。场景按钮是真的接线了：
-// `host::wire_scene_launch`（`src/host.rs:1215`）→ 引擎 `EngineRuntime::queue_scene_launch`。
-// 语义与子单见 `docs/design/session-quantize-and-back-to-arrangement.md`。
-//
-// 本线的变更: `tracks` / `scenes` 的默认值改为**空数组**（不再内联演示数据），
-// 循环规模由数组长度决定，Scene Launch 列的 x 也由 `root.tracks.length` 算出
-// （上一版写死 `128px * 6`，轨道数一变就错位）。
 
 import { Tokens, UiText, UiMonoText, UiMediumText } from "../tokens.slint";
 
 export component SessionView inherits Rectangle {
-    // 由 src/host.rs 注入: 轨道名 / 场景名 (默认空 = 没有内联演示数据)
     in property <[string]> scenes: [];
     in property <[string]> tracks: [];
-    // ⭐ 场景色标（`SceneV3::color` 的消费形态）：颜色由投影解析 / 回退，
-    // 规范化文本同时进色标的 `accessible-label` ⇒ 控件树里读得到工程色标。
     in property <[color]> scene-colors: [];
     in property <[string]> scene-color-labels: [];
 
-    // ⭐ 任务单 `#190`：画布装得下的轨道列数 —— **算出来**，⛔ 不写死。
-    //
-    // 场景列左沿 = `8 + 128 × 列数`、宽 `104` ⇒ 一列轨道加场景列共 `128 × N + 112`
-    // 必须 ≤ 画布宽。1920 档画布 1400 ⇒ 10 列（6 轨全装得下，几何与 `#189` 逐像素一致）；
-    // 1440 档画布 920 ⇒ 6 列（**第 7 轨起**必须报数）；1024 展开态画布 504 ⇒ 3 列。
-    // ⛔ 超出这个数的列不画（`visible` 摘掉）—— 但由下面的截断报数**说出还有几轨**。
     property <int> visible-track-count: min(
         root.tracks.length,
         max(0, floor((root.width - 112px) / 1px / 128)),
     );
 
-    // ⭐ T-FIX-226：**纵向自适应**（与上面的 `visible-track-count` 同一思路）。
-    //
-    // 1024×700 的画布只有 272px 高，而底带（→ 编曲键 / 场景启动回执 / 截断报数）
-    // 原来按 `32 + 68 × 场景数` 固定下移 ⇒ 4 场景时落在相对 y ≥ 312，被根 `clip`
-    // 整块裁掉（不在运行时树里）：最小窗口下没有可见的返回入口，两条响亮登记也看不见。
-    //
-    // ⛔ 不用纵向 Flickable：那会让"底带可达"依赖滚动位置，而本轮判据要的是
-    //   "打开即在树里、可点"；且既有 `#190` 的轨道截断就是同一套"只画装得下的"口径。
-    //
-    // 预算：首行 32px + 每场景 68px + 底带 86px（返回键 28 + 间隔 8 + 报数 16 ＋
-    // 回执 16 与余量）⇒ `floor((height − 118) / 68)`，至少留 1 行。
     property <int> visible-scene-count: min(
         root.scenes.length,
         max(1, floor((root.height - 118px) / 1px / 68)),
     );
 
     callback back-to-arrangement();
-    // ⭐ 任务单 `#283`：场景按钮**真的**激发（下标由导航循环给出）。
-    // 宿主落点：`host::wire_scene_launch` → `EngineHost::queue_scene_launch`
-    // → 引擎在量化点 `transport.retune(场景 tempo)`。
     callback scene-launch(int);
-    // ⭐ **逐格片段激发**：宿主落点 `host::wire_clip_launch` →
-    // `EngineHost::queue_clip_launch`；空槽位也回调（宿主必须响亮回执，不许假装）。
     callback clip-launch(int, int);
 
-    // ⭐ 逐格投影（宿主从 `SceneV3::slots` 注入；轨优先顺序）。
     in property <[string]> slot-labels: [];
     in property <[bool]> slot-occupied: [];
     in property <string> clip-launch-status: "";
-    // 正在播放的格（-1 = 没有；宿主按引擎 `is_clip_launching` 写）。
     in property <int> playing-track-index: -1;
     in property <int> playing-scene-index: -1;
-    // 已武装但还没到量化点 / 已结束前的"当前格"（选中态，≠ 正在响）。
     in property <int> selected-track-index: -1;
     in property <int> selected-scene-index: -1;
 
-    // ⭐ 任务单 `#283`：**当前场景**读数（宿主唯一写者 `host::apply_current_scene`）。
-    // `-1` / `""` = 本会话还没有启动过场景（投影一律清空 ⇒ 换工程不会带着旧场景）。
     in property <int> current-scene-index: -1;
     in property <string> current-scene-name: "";
-    // 启动请求的**如实**回执（没有引擎 / 事件环满时非空）；默认空串 = 不占视觉空间。
     in property <string> scene-launch-status: "";
 
-    // 编辑面回平 (负责人 2026-11-17 拟物重点口径): Session 矩阵本体
-    // (根底/包头/插槽列/插槽格/激发列头) 两套主题同为平色, 质感只留
-    // 给场景激发行与返回钮等按钮面 (下方 raised-brush 三元)。
     background: Tokens.bg-void;
     clip: true;
 
@@ -97,13 +40,11 @@ export component SessionView inherits Rectangle {
     accessible-id: "workspace-session-canvas";
     accessible-label: @tr("Session 触发矩阵");
 
-    // ------------------------------------------------------------ 轨道包头行
     for track_name[track_index] in root.tracks : Rectangle {
         x: 8px + 128px * track_index;
         y: 0;
         width: 120px;
         height: 28px;
-        // ⭐ `#190`：装不下的列不画（⛔ 不再是"画出去被画布 clip 掉、用户看不见"）。
         visible: track_index < root.visible-track-count;
         background: Tokens.bg-panel-alt;
         border-radius: Tokens.radius-sm;
@@ -126,27 +67,20 @@ export component SessionView inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------------------ 剪辑插槽矩阵
-    // `for _[i] in <model>` 必须带声明标识符（`_` 即可）—— 见 arrangement_view.slint 的注释。
     for _[track_index] in root.tracks : Rectangle {
         x: 8px + 128px * track_index;
         y: 32px;
         width: 120px;
-        // 列背景只铺到**实际画出的**场景行（`T-FIX-226` 纵向自适应）。
         height: 68px * root.visible-scene-count;
         background: Tokens.bg-shell;
         border-radius: Tokens.radius-sm;
-        // ⭐ `#190`：与包头行同一批列（包头不画的列，插槽也不画）。
         visible: track_index < root.visible-track-count;
 
-        // 纵向轨道列: 每条轨道一个插槽行对应一个场景
         for scene_name[scene_index] in root.scenes : Rectangle {
             x: 0;
             y: 68px * scene_index;
             width: parent.width;
             height: 64px;
-            // ⭐ 逐格激发落地：底色 / 文字 / 选中 / 播放指示全部只绑投影。
-            // 投影下标与循环同序（轨优先）：`track_index * scenes.length + scene_index`。
             private property <int> flat_index: track_index * root.scenes.length + scene_index;
             private property <bool> occupied: flat_index < root.slot-occupied.length && root.slot-occupied[flat_index];
             private property <bool> playing: root.playing-track-index == track_index && root.playing-scene-index == scene_index;
@@ -158,7 +92,6 @@ export component SessionView inherits Rectangle {
             border-width: playing || selected ? 2px : 1px;
             border-color: playing ? Tokens.gold-bright : (selected ? Tokens.gold : (occupied ? Tokens.gold-deep : Tokens.line));
             clip: true;
-            // ⭐ `T-FIX-226`：装不下的场景行不画（与轨道列同一口径）。
             visible: scene_index < root.visible-scene-count;
             accessible-role: button;
             accessible-id: "slot-" + track_index + "-" + scene_index + "-cell";
@@ -199,7 +132,6 @@ export component SessionView inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------------------ Scene Launch 列
     Rectangle {
         x: 8px + 128px * root.visible-track-count;
         y: 0;
@@ -210,9 +142,6 @@ export component SessionView inherits Rectangle {
         accessible-role: text;
         accessible-id: "scene-launch-column-header";
         accessible-label: @tr("场景一键激发列");
-        // ⭐ [PATCH UI-A11Y-004]：列头在有当前场景时会**逐字说出场景名**（`#283`），
-        // 静态名字念不出这段内容 ⇒ 无障碍值绑与可见 `text` **同一个表达式**
-        // （⛔ 不是第二份真相源）。零可见像素、零新控件、零 golden。
         accessible-value: root.current-scene-name == "" ? @tr("场景") : @tr("场景 · {}", root.current-scene-name);
 
         UiText {
@@ -220,8 +149,6 @@ export component SessionView inherits Rectangle {
             y: 0;
             width: parent.width - 8px;
             height: parent.height;
-            // ⭐ `#283`：有"当前场景"时**逐字说出它**（名字来自宿主注入，
-            // 与高亮读的是同一个 `current-scene-index` ⇒ 不会指两个场景）。
             text: root.current-scene-name == "" ? @tr("场景") : @tr("场景 · {}", root.current-scene-name);
             color: Tokens.gold;
             font-size: Tokens.font-size-sm;
@@ -234,10 +161,7 @@ export component SessionView inherits Rectangle {
         y: 32px + 68px * scene_index;
         width: 104px;
         height: 64px;
-        // ⭐ `T-FIX-226`：纵向自适应 —— 装不下的场景不画（底带因此回到画布内）。
         visible: scene_index < root.visible-scene-count;
-        // ⭐ `#283`：**当前场景**高亮（读宿主的 `current-scene-index`；默认 `-1`
-        // ⇒ 基准帧与接线前逐像素相同）。
         background: Tokens.texture-physical ? ((scene_touch.pressed || scene_touch.has-hover || root.current-scene-index == scene_index) ? Tokens.raised-brush : Tokens.panel-alt-brush) : ((scene_touch.pressed || scene_touch.has-hover || root.current-scene-index == scene_index) ? Tokens.bg-raised : Tokens.bg-panel-alt);
         border-radius: Tokens.radius-md;
         border-width: root.current-scene-index == scene_index ? 2px : 1px;
@@ -250,12 +174,8 @@ export component SessionView inherits Rectangle {
         accessible-item-count: root.scenes.length;
         accessible-item-selectable: true;
         accessible-item-selected: root.current-scene-index == scene_index;
-        // `[UI-A11Y-003]` §7.3：无障碍动作与 `TouchArea.clicked` **逐字同一落点**。
         accessible-action-default => { root.scene-launch(scene_index); }
 
-        // 场景色标 —— `SceneV3::color` 经投影解析后的颜色（非法 / 缺失已回退）。
-        // 与轨道色标同款：`accessible-label` 携带规范化 `#RRGGBB`，
-        // 标记 `scene-{i}-color-swatch` 因此能在控件树里与投影字段逐字对账。
         Rectangle {
             x: 6px;
             y: 6px;
@@ -286,8 +206,6 @@ export component SessionView inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------------------ Back to Arrangement
-    // 规范 §2.2: 仅在 Session 即兴触发后浮现。骨架里先常驻 (状态机等引擎)。
     Rectangle {
         x: 8px + 128px * root.visible-track-count;
         y: 32px + 68px * root.visible-scene-count + 8px;
@@ -300,7 +218,6 @@ export component SessionView inherits Rectangle {
         accessible-role: button;
         accessible-id: "session-back-to-arrangement-button";
         accessible-label: @tr("返回编曲 (Back to Arrangement)");
-        // `[UI-A11Y-003]` §7.3：无障碍动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
         accessible-action-default => { root.back-to-arrangement(); }
 
         UiText {
@@ -321,14 +238,6 @@ export component SessionView inherits Rectangle {
         }
     }
 
-    // -------------------------------------------------- 场景启动的**如实回执**（⭐ `#283`）
-    // 没有引擎 / 事件环满 ⇒ 宿主写一句逐字原因（默认空串，⛔ 不占视觉空间）。
-    // 位置：返回键（28px）之下再让 34px，⛔ 不压返回键、也不压截断报数那一行。
-    // ⭐ `T-FIX-260`：原来 `x` 跟着场景列左沿、`width` 固定 320px ⇒ 回执框从
-    //   104px 宽的场景列向右伸出 216px，三档都被根 `clip` 裁到约 112px，
-    //   `overflow: elide` 再把长原因截成十来个字符。现在改成矩阵左下方整行宽：
-    //   `x: 8px`、`width: root.width - 16px`，右沿恒为根右沿 - 8px；`elide` 只留作
-    //   极端窄画布的兜底，⛔ 不靠它藏掉“没有引擎 / 事件环满”的如实原因。
     Rectangle {
         x: 8px;
         y: 32px + 68px * root.visible-scene-count + 62px;
@@ -337,9 +246,6 @@ export component SessionView inherits Rectangle {
         accessible-role: text;
         accessible-id: "session-scene-launch-status";
         accessible-label: @tr("场景启动状态");
-        // ⭐ [PATCH UI-A11Y-004]：宿主 `host::wire_scene_launch` 写的**如实回执**
-        // （没有引擎 / 事件环满时逐字说明原因）。静态名字念不出回执内容 ⇒
-        // 无障碍值绑**同一条属性**（⛔ 不是第二份真相源）。零可见像素、零 golden。
         accessible-value: root.scene-launch-status;
 
         UiText {
@@ -354,7 +260,6 @@ export component SessionView inherits Rectangle {
         }
     }
 
-    // ----------------------------------- 逐格激发的**如实回执**（新通路）
     Rectangle {
         x: 8px;
         y: 32px + 68px * root.visible-scene-count + 80px;
@@ -377,13 +282,6 @@ export component SessionView inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------------ 截断的**如实报数**（⭐ `#190`）
-    // 缺口②：场景列左沿原来由 `tracks.length` 算 ⇒ 1440 档第 7 轨起、1024 展开态第 4 轨起
-    // 被推出画布、被 `clip` 吃掉，用户看不到。现在只画装得下的列，并**说出还有几轨**
-    // （数字来自 `tracks.length − visible-track-count`，不是估计）。⛔ 不静默截断。
-    // 位置：插槽矩阵与「→ 编曲」键**下方**（`+44px` 让开 28px 的返回键），⛔ 不压任何控件。
-    // ⭐ `T-FIX-226`：截断报数现在同时覆盖**纵向**（场景行装不下）—— 两者共用同一条
-    //   文本（`⛔ 不静默截断` 对两个轴同一条纪律）。只有一种截断时措辞逐字不变。
     if root.tracks.length > root.visible-track-count || root.scenes.length > root.visible-scene-count : Rectangle {
         x: 8px;
         y: 32px + 68px * root.visible-scene-count + 44px;

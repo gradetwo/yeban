@@ -1,20 +1,9 @@
 //! SFZ 装载详情面板的数据面（T-FIX-2005131）。
-//!
-//! 输入只有**已有的结构化 `module-status` 回执**（`module:action=load-sfz:...`），
-//! 输出是面板要显示的行。⛔ 不重读 SFZ、⛔ 不重新探测、⛔ 不另造一份装载报告：
-//! 每一行都直接来自回执里装载器/宿主已经写下的字段。
-//!
-//! 诚实规则：
-//! * 回执里没有的字段 ⇒ 明写「未提供（回执无 … 字段）」，⛔ 不留空；
-//! * 装载中 / 装载失败 AREA 里的字段本来就不会出现 ⇒ 明写「装载中…」/「不可用」；
-//! * 样本从未核对（`samples_checked=no`）⇒ 明写「未核对」，不报 0；
-//! * 未知/无法解析的 probe 形态 ⇒ 明写「无法解析」，不猜帧数与能量。
 
 /// 面板里的一行：`label` 固定，`value` 来自回执，`warn` 决定警示色。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DetailRow {
     /// 检查项名（regions 数量 / 样本来源 / 缺失样本 / #include / probe；
-    /// 失败时首行另加「失败原因」）。
     pub label: &'static str,
     /// 回执里的值，或明确的「未提供 / 不可用 / 未核对 / 无法解析」。
     pub value: String,
@@ -32,9 +21,6 @@ pub struct Details {
 }
 
 /// 回执是否是 `load-sfz`；是则返回展开详情，不是则 `None`。
-///
-/// 只认 `module:action=load-sfz:` 前缀的动作；其它模块动作（导出、导入、
-/// 录音…）一律 `None`，面板不显示，⛔ 不把别的回执当 SFZ 报告。
 #[must_use]
 pub fn from_receipt(receipt: &str) -> Option<Details> {
     let action = field(receipt, "action")?;
@@ -102,9 +88,6 @@ pub fn from_receipt(receipt: &str) -> Option<Details> {
             warn: probe.1,
         },
     ];
-    // T-FIX-2005478：失败时首行写清**原因**（回执 `message` 字段原文）。
-    // 此前失败态五行全是「不可用（装载未成功）」，解析错误原文从不进面板 ——
-    // 验证单 T-WIN-VAL-20261204-130 的 P2 正是「空窗 60 秒无解析报错」。
     if failed {
         let reason = field(receipt, "message")
             .filter(|value| !value.is_empty())
@@ -134,11 +117,6 @@ fn missing_samples(
     if field(receipt, "samples_checked").as_deref() == Some("no") {
         return ("未核对（samples_checked=no）".to_owned(), true);
     }
-    // 成功回执用 samples_missing + samples_missing_first；
-    // 失败回执只有 missing_samples + missing_sample_files。
-    // T-FIX-2005478：失败回执另带 missing_sample_reasons（每条缺样本的诊断行，
-    // 含失败分类与读取器原文，如 `No such file or directory (os error 2)`）——
-    // 有它时行里展示原因，不只列文件名（验证单 P3：原因文本须含 os error）。
     let count = field(receipt, "samples_missing")
         .or_else(|| field(receipt, "missing_samples"))
         .and_then(|value| value.parse::<usize>().ok());
@@ -270,9 +248,6 @@ fn probe_reading(
 }
 
 /// 读取一个普通字段（引号值取到闭合引号；非引号值取到下一个 `:`）。
-///
-/// 字段必须位于 `module:` 之后、前一个字段的 `:` 边界上，⛔ 不用裸 `find`
-/// 以免 `samples_missing` 命中 `missing_samples` 之类的尾部子串。
 fn field(receipt: &str, key: &str) -> Option<String> {
     let rest = receipt.strip_prefix("module:")?;
     let needle = format!("{key}=");
@@ -293,7 +268,6 @@ fn field(receipt: &str, key: &str) -> Option<String> {
 }
 
 /// 读取一个自身可能含 `:` 的字段（当前只有 `probe=note:velocity:frames:energy`）。
-/// 结束边界是下一个已知字段的 `:` 起点。
 fn raw_field(receipt: &str, key: &str, following: &[&str]) -> Option<String> {
     let rest = receipt.strip_prefix("module:")?;
     let needle = format!("{key}=");

@@ -1,89 +1,4 @@
 //! `get_song_overview` 的**真实 provider**（设计稿 `yeban-songmap-design.md`
-//! §8，Phase 1）：把 B 线管线（`yeban_render::song_overview::cached_overview`：
-//! 谱面映射 → 离线渲染 → dsp 四层分析 → 整曲哈希缓存）的输出映射成
-//! MCP 的 §8.2 JSON structs。
-//!
-//! ## 为什么住在这里（`yeban-mcp`，两种形态共用同一份实现）
-//!
-//! 本模块原住 `yeban-app`，于是只有形态 A（进程内控制面）能注入它，
-//! 形态 B（独立 stdio 二进制）里 `get_song_overview` 恒回
-//! `providerUnavailable`（清单 `05_yeban.md` #3 / #4）。迁入 `yeban-mcp`
-//! 后果：两个形态构造的是**同一个** provider，测量语义只有一份。
-//!
-//! 迁入时依赖方向逐条对过守卫
-//! `scripts/gates/check_mcp_dependency_direction.py`（`FORBIDDEN` 逐字含
-//! `yeban-dsp` / `yeban-engine` 的**直接**边）：
-//!
-//! - 分析类型与入口（`AnalysisOptions` / `TensionProfile` /
-//!   `analyze_song_overview_with_options`）经 `yeban-render` 的**再导出**
-//!   取得 —— `yeban-mcp → yeban-render` 是已登记例外那条边，再导出不新增
-//!   依赖边（`yeban_render::song_overview` 模块头有同款先例）；
-//! - SFZ 武装不再走 `yeban-engine` 的 `SfzInstrument` + app 私有的
-//!   `sfz_load`，改走 [`crate::domain::sfz`] 的装载实现
-//!   （[`load_with`](crate::domain::sfz::load_with) /
-//!   [`load_with_embedded`](crate::domain::sfz::load_with_embedded)）——
-//!   与 `yeban_render_master` 的 `prepare_sampler_track` **同一份**装载：
-//!   同一条路径解析（[`crate::domain::render::resolve_sampler_path`]：
-//!   工程目录 ⇒ 采样库根 ⇒ 仓库根 ⇒ cwd）、同一份 `#include` 展开、
-//!   同一条样本解码分派（WAV 走 hound 腿、其余走 `yeban-decode`）。
-//!   两处与渲染路径的**刻意**差别：⛔ 不带需求过滤（`wanted: None` ——
-//!   总览/测量要的是整份乐器的提供表，与旧 app provider 的 `arm_all`
-//!   全集口径一致），⛔ 不带样本预算上限（预算是 `yeban_render_master`
-//!   的实参语义，不是分析的语义）。
-//!
-//! ## 上下文（工程目录 + CAS 池）从哪来：[`ProviderContext`]
-//!
-//! provider 的磁盘腿要工程目录、内嵌腿要会话 CAS 池 —— 两者都是
-//! **会话状态**，不是构造期常量。宿主两种接法：
-//!
-//! - **固定快照**：形态 A 挂载时按当次工程构造一份
-//!   [`ProviderContext::shared`] 交进来（会话与工程一对一，快照不会过期）；
-//!   `--export-song-overview` 批处理同款（一次性进程）；
-//! - **Domain 托管**：形态 B 在启动时调
-//!   [`crate::domain::Domain::install_real_providers`]，provider 读的是
-//!   `Domain` 的那份共享单元；`Domain` 在每次工具取 provider 时按**当前
-//!   活跃工程**同步它（路径 + 资产键集变化才真换池），因此 stdio 会话里
-//!   开/换工程不需要重装 provider。
-//!
-//! ## 预检为什么必须在 `cached_overview` 之前
-//!
-//! `EngineTimbre::from_project_armed` 的契约是"**provider 是可靠的**"：
-//! 它不返回 `Result`，失败由调用方**在调用之前**用自己的错误类型响亮报出。
-//! `cached_overview` 会把算出的结果**存进缓存** —— 若先让它渲染、事后再发现
-//! 某份 SFZ 读不到而报错，缓存里已经躺着一份用空采样表算出的静音总览，
-//! 下一次调用直接命中缓存、静默返回错误数据。因此预检先行：
-//! 每一份待摊平的 SFZ 都在渲染之前解析 + 解码，任一失败 ⇒ 整个调用
-//! `RENDER_FAILED` 响亮失败，缓存里什么都不留。
-//!
-//! 预检的枚举与武装步**同一份集合**：待摊平项 = `track.sampler.is_some()`
-//! 的轨（`EngineSnapshot::from_project` 原样抄进 `sfz_pending` 的规则），
-//! 因此"预检过了、武装时又冒出一轨"不可能发生。
-//!
-//! ## SFZ 两条腿（与 MCP `prepare_sampler_track` 同口径）
-//!
-//! - **磁盘腿**：[`crate::domain::render::resolve_sampler_path`] 解析绑定
-//!   路径 → [`crate::domain::sfz::load_with`] 一次解析同时产出装载读数与
-//!   提供表 → 读不到的样本不进提供表（引擎标 `NO_SAMPLE`），SFZ 文件
-//!   本身读不到 / 文本非法 ⇒ 响亮失败（`samplerUnreadable`）。
-//! - **内嵌腿**：绑定登记在 `project.embedded_samples` 里 ⇒ SFZ 文本与
-//!   样本都从会话 CAS 池取（[`crate::domain::sfz::load_with_embedded`]）；
-//!   含 `#include` 的内嵌文本响亮拒绝（保存侧从不内嵌这类 SFZ，
-//!   静默忽略会改区域表）。
-//!
-//! **缺样本不是错误**（两条腿一致）：某份 `sample=` 读不到 ⇒ 不进提供表，
-//! 引擎把该区域标 `NO_SAMPLE`（触发时不建声部）＋计数。
-//!
-//! ## 无音频（纯谱面）
-//!
-//! 渲染失败与无音频是两回事：工程能渲染但某轨没出声、或整曲无音频时，
-//! dsp 按约定出哨兵值（LUFS −70、频段 −120 dB），调用正常返回。
-//! 只有**渲染本身**失败（缺 SFZ、无内容、采样率不一致）才响亮报错。
-//!
-//! ## 拍级展开（Phase 1 的诚实口径，Phase 2 未变）
-//!
-//! dsp 只输出**小节级**序列。`resolution: "beat"` 时每行继承所属小节的值，
-//! `time_sec` 按 `60 / base_bpm` 步进。逐拍重算需要 dsp 的拍级输出，
-//! 不在 Phase 2 核心三项内 —— 这里不假装算过。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -119,12 +34,6 @@ use crate::output_schema::{
 pub const PROVIDER_NAME: &str = "real";
 
 /// provider 的会话上下文：磁盘腿的工程目录 + 内嵌腿的会话 CAS 池。
-///
-/// 它是**会话运行态**（`MODEL-ISO-001` 第 2 层）：不进 `project.json`、
-/// 不进 `history.dag`。宿主经 [`ProviderContext::shared`] 造一份共享单元
-/// 交给 provider；`Domain` 托管形态下（见模块文档）由 `Domain` 在每次取
-/// provider 时调 [`ProviderContext::sync_from`] 按活跃工程刷新 ——
-/// 刷新按（工程路径、资产键集）判定，键没变就不动池（⛔ 不逐调用深拷 CAS）。
 #[derive(Debug)]
 pub struct ProviderContext {
     /// 磁盘腿 SFZ 解析的工程目录（`None` = 内存会话 / 无磁盘对应物）。
@@ -132,7 +41,6 @@ pub struct ProviderContext {
     /// 会话 CAS 池（内嵌腿的 SFZ 文本与样本由此取；没有内嵌绑定时一次都不读）。
     assets: Arc<BTreeMap<AssetHash, Vec<u8>>>,
     /// 上一次 [`ProviderContext::sync_from`] 记下的同步键
-    /// （活跃工程路径 + 资产键集）；固定快照形态下恒为 `None`（从不步）。
     synced_key: Option<(Option<PathBuf>, Vec<AssetHash>)>,
 }
 
@@ -166,10 +74,6 @@ impl ProviderContext {
     }
 
     /// 按**当前活跃工程**同步（`Domain` 托管形态专用）：工程路径或资产
-    /// 键集变了才真换目录与池；没变就原样返回（⛔ 不深拷）。
-    ///
-    /// 工程目录的推导与形态 A 挂载时同一条：工程文件路径的父目录，
-    /// 空父目录（纯文件名）视为没有目录。
     pub(crate) fn sync_from(
         &mut self,
         active_path: Option<&Path>,
@@ -194,18 +98,12 @@ impl ProviderContext {
 }
 
 /// 武装时的样本预算：不限（`0` = 不限，见 [`SampleLimits`] 的字段口径）。
-///
-/// 总览/测量的武装与 `yeban_render_master` 不同：渲染的预算是**调用方
-/// 实参**，分析没有这个实参，旧 app provider 的 `arm_all` 也从不带预算 ——
-/// 迁入后保持同一口径，⛔ 不在这里发明一个上限。
 const UNLIMITED_SAMPLE_LIMITS: SampleLimits = SampleLimits {
     max_files: 0,
     max_frames: 0,
 };
 
 /// 整曲总览图的真实 provider：B 线管线 + §8.2 映射 + 整曲哈希缓存。
-///
-/// `Debug` 是 trait 约束的一部分（`Domain` 派生 `Debug`）。
 #[derive(Debug)]
 pub struct RealSongOverviewProvider {
     /// 整曲哈希缓存（`cached_overview` 的那一份；命中时不渲染、不解码）。
@@ -255,20 +153,12 @@ impl RealSongOverviewProvider {
     }
 
     /// 预检：把工程里全部待摊平的 SFZ 武装成 `ArmedSfzInput`。
-    ///
-    /// # Errors
-    ///
-    /// 任一 SFZ 文件读不到 / 文本非法 / 内嵌资产缺失 ⇒ `RENDER_FAILED`
-    ///（`reason: "samplerUnreadable"`，含绑定路径与试过的根）。
-    /// 缺**样本**不是错误（见模块文档：不进提供表，引擎标 `NO_SAMPLE`）。
     pub(crate) fn arm_all(
         &self,
         project: &YebanProjectV1,
         engine_hz: f32,
     ) -> Result<BTreeMap<EntityId, ArmedSfzInput>, Fault> {
         let (project_dir, assets) = self.context_snapshot();
-        // 一次武装共享一个 SampleStore：同一份样本被多条轨引用时只解码一次
-        // （与 `yeban_render_master` 的渲染期口径相同）。
         let mut store = SampleStore::new();
         let mut armed = BTreeMap::new();
         for (track, binding) in project
@@ -314,16 +204,10 @@ impl RealSongOverviewProvider {
         store: &mut SampleStore,
         project_dir: Option<&Path>,
     ) -> Result<ArmedSfzInput, Fault> {
-        // `resolve_sampler_path` 收的是**工程文件**路径、内部取 `parent()`
-        // 当工程目录 ⇒ 这里按 `domain::sfz::resolve_load_path` 同一条补锚点：
-        // 有目录时补一个文件名；没有时给不存在的相对名（`parent()` 为空
-        // ⇒ 工程目录档整档跳过）。
         let anchor = match project_dir {
             Some(dir) => dir.join("__active_project__.yeban"),
             None => PathBuf::from("__no_project__"),
         };
-        // 解析失败的 Fault 本身就是 `RENDER_FAILED` + `samplerUnreadable`
-        // + `tried` 全集（`domain::render` 的唯一实现），原样透出。
         let resolved = resolve_sampler_path(raw, &anchor)?;
         let mut cache = TrackSampleCache::with_limits(store, UNLIMITED_SAMPLE_LIMITS);
         let (load, table) = load_with(
@@ -378,9 +262,6 @@ impl RealSongOverviewProvider {
                 None,
             )
         })?;
-        // `load_with_embedded` 同样会拒绝 `#include`（它走真实的 include
-        // 探测）；这里先按行扫一遍，是为了给出与旧 app provider 逐字相同的
-        // 报文（保存侧从不内嵌这类 SFZ，静默忽略会改区域表）。
         if text
             .lines()
             .any(|line| line.trim_start().starts_with("#include"))
@@ -429,8 +310,6 @@ impl SongOverviewProvider for RealSongOverviewProvider {
     ) -> Result<McpSongOverview, Fault> {
         let sample_rate_hz = project.audio_config.sample_rate.hz();
         let settings = RenderSettings::new(sample_rate_hz, 0);
-        // Phase 2（设计稿 §3.5 / §3.6）：请求里的曲风档与期望等级表进分析
-        // 选项；档名是 MCP 侧的词，这里映射成 dsp 的档（两档同名同义）。
         let options = AnalysisOptions {
             profile: match request.profile {
                 McpProfile::Default => TensionProfile::Default,
@@ -439,11 +318,6 @@ impl SongOverviewProvider for RealSongOverviewProvider {
             },
             expected_levels: request.expected_levels.clone(),
         };
-        // 缓存命中时不预检、不渲染、不解码（预检的 I/O 只在未命中时付一次）。
-        // 注意：`SongOverviewCache::get` 不计命中数（见 render 侧文档），命中
-        // 计数只能走 `cached_overview`；所以这里只做一次不计数的预判，真正的
-        // 取值与计数都交给下面那次 `cached_overview` 调用（命中时它不调闭包、
-        // 不渲染，直接计一次命中返回克隆结果）。
         let hash = song_overview_hash(project, &settings, &options);
         let peek_hit = self
             .cache
@@ -451,9 +325,6 @@ impl SongOverviewProvider for RealSongOverviewProvider {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .get(&hash)
             .is_some();
-        // 预检先行（见模块文档）：任一 SFZ 失败 ⇒ 响亮失败，缓存里不留脏结果。
-        // 命中预判为真时跳过预检；`cached_overview` 命中时不调闭包，`armed`
-        // 为空也不影响结果。
         let armed = if peek_hit {
             None
         } else {
@@ -497,34 +368,11 @@ impl SongOverviewProvider for RealSongOverviewProvider {
 }
 
 /// **纯谱面**总览：不渲染、不解码、不读盘 —— 只有谱面分析与它产生的哨兵。
-///
-/// ## 谁需要它
-///
-/// `--export-song-overview --overview-score-only`（批处理）要一份"只有谱面"的总览，
-/// 且要它在 JSON 上与全量那一份**同构**（同一套字段、同一套取整）。GUI 面板的回退分支
-/// （`yeban-app` 的 `song_overview::refresh_song_overview` 的 `Err(_)` 一支）算的也是
-/// 同一件事 —— 但那一支住在 UI 侧（它要画图），批处理够不着，因此这里给它一个
-/// **纯函数**出口。
-///
-/// ⛔ 它不是"渲染失败时偷偷用一下"的兜底：调用方必须**显式**要它
-/// （见 `yeban-app` 的 `song_overview_export` 模块文档"失败语义"）。
-///
-/// # Errors
-///
-/// 当前实现不会失败（纯内存计算）；返回 `Result` 是为了与 provider 的口径一致，
-/// 将来真的接上"谱面读不出来"时不必改签名。
 pub fn score_only_overview(project: &YebanProjectV1) -> Result<McpSongOverview, Fault> {
     score_only_overview_with_resolution(project, Resolution::Bar)
 }
 
 /// [`score_only_overview`] 的分辨率形：谱面分析本身是小节级的，拍级行由
-/// [`map_song_overview`] 按 `beats_per_bar` 展开（与真实 provider 同一条
-/// 映射）⇒ `get_song_overview` 的 `scoreOnly` 开关（T-FIX-62 / P2-C）能
-/// 如实按调用方给的 `resolution` 出行，而不是偷偷回小节级。
-///
-/// # Errors
-///
-/// 同 [`score_only_overview`]：当前实现不会失败。
 pub fn score_only_overview_with_resolution(
     project: &YebanProjectV1,
     resolution: Resolution,
@@ -547,7 +395,6 @@ pub fn score_only_overview_with_resolution(
 }
 
 /// 采样器失败的结构化错误（`RENDER_FAILED` + `reason: "samplerUnreadable"`，
-/// 与 MCP `prepare_sampler_track` 的同一枚 reason）。
 fn sampler_fault(raw: &str, detail: String, resolved: Option<String>) -> Fault {
     let mut data = json!({
         "reason": "samplerUnreadable",
@@ -562,8 +409,6 @@ fn sampler_fault(raw: &str, detail: String, resolved: Option<String>) -> Fault {
 }
 
 /// 一份 [`Fault`] 的人话信息（领域失败取 `message`；实现级状况取错误对象
-/// 的 `message`）—— 只用于把装载层的失败**转述**进 [`sampler_fault`] 的
-/// detail，⛔ 不改变失败的码与 reason（那由 `sampler_fault` 统一给）。
 fn fault_message(fault: &Fault) -> String {
     match fault {
         Fault::Domain { message, .. } => message.clone(),
@@ -572,10 +417,7 @@ fn fault_message(fault: &Fault) -> String {
 }
 
 /// 提供表 → 引擎武装样本：读到的进表（`Arc` 共享同一份 PCM），读不到的
-/// 跳过（缺样本不是错误，见模块文档：引擎标 `NO_SAMPLE` ＋ 计数）。
 fn samples_from_table(table: SampledProviderTable) -> Vec<ArmedSfzSample> {
-    // ⭐ 声道数取读数本身：MCP 侧解码（`domain::sfz`）已保声道（台账 §15.8
-    // 接线）⇒ 交错 PCM 与真实声道数一起交出；单声道样本填 1、与改前一致。
     table
         .into_iter()
         .filter_map(|(raw_path, outcome)| {
@@ -594,11 +436,6 @@ fn samples_from_table(table: SampledProviderTable) -> Vec<ArmedSfzSample> {
 }
 
 /// dsp 列式总览 → MCP 行式 §8.2 structs。
-///
-/// 取整**不在**这里做：`domain::song_overview` 的 handler 在序列化前按 §8.2
-/// 的口径取整（归一化 2 位、dB 1 位），stub 与真实 provider 共用那一条。
-/// `beats_per_bar` 只用于拍级展开（`resolution: "beat"` 时每行继承所属小节的值，
-/// `time_sec` 按 `60 / base_bpm` 步进；见模块文档）。
 #[must_use]
 pub fn map_song_overview(
     overview: &DspSongOverview,
@@ -608,8 +445,6 @@ pub fn map_song_overview(
 ) -> McpSongOverview {
     let total_bars = overview.song_meta.total_bars as usize;
     let series = &overview.bar_series;
-    // dsp 保证各列长度恒等于总小节数；不一致是实现级错误，响亮 panic，
-    // ⛔ 不静默截断到最短列。
     debug_assert_eq!(series.bar.len(), total_bars, "dsp bar 列长度");
     debug_assert_eq!(series.time_sec.len(), total_bars, "dsp time_sec 列长度");
     debug_assert_eq!(series.section.len(), total_bars, "dsp section 列长度");
@@ -660,8 +495,6 @@ pub fn map_song_overview(
 
     let mut bar_series: Vec<BarRow> = Vec::with_capacity(total_bars);
     for index in 0..total_bars {
-        // 期望带（Phase 2）：dsp 的哨兵 −1（`NO_ENVELOPE`）= 无等级 ⇒
-        // MCP 侧为 `None`（不序列化）；有等级时两端按 f32 原值转 f64。
         let envelope_lo = f64::from(series.envelope_lo[index]);
         let envelope_hi = f64::from(series.envelope_hi[index]);
         bar_series.push(BarRow {
@@ -726,8 +559,6 @@ pub fn map_song_overview(
                 })
                 .collect(),
         },
-        // schema 1.1：段内自相似度摘要原样搬运（只做 f32 → f64；取整不在这里，
-        // 见 `domain::song_overview::rounded`）。
         repetition: RepetitionSummary {
             best_matches: overview
                 .repetition
@@ -754,8 +585,6 @@ pub fn map_song_overview(
                 })
                 .collect(),
         },
-        // schema 1.2：分轨频率打架摘要原样搬运（只做 f32 → f64；取整不在这里，
-        // 见 `domain::song_overview::rounded`；严重度分档枚举 → 字符串）。
         frequency_clash: FrequencyClashSummary {
             total_groups: overview.frequency_clash.total_groups as u64,
             overall_overlap: f64::from(overview.frequency_clash.overall_overlap),
@@ -801,7 +630,6 @@ pub fn map_song_overview(
 }
 
 /// 小节行 → 拍行：每小节展开成 `beats_per_bar` 行，值继承所属小节，
-/// `time_sec` 按每拍 `60 / base_bpm` 秒步进。
 fn expand_to_beats(bar_series: Vec<BarRow>, beats_per_bar: u32, base_bpm: f64) -> Vec<BarRow> {
     let beats = beats_per_bar.max(1);
     let beat_sec = if base_bpm > 0.0 && base_bpm.is_finite() {
@@ -820,8 +648,3 @@ fn expand_to_beats(bar_series: Vec<BarRow>, beats_per_bar: u32, base_bpm: f64) -
     }
     beat_series
 }
-
-// ===========================================================================
-// 单元判据（与 `tests/song_overview.rs` 的 stub 判据同款：期望值走本文件内
-// 的手算夹具，不读被测的映射代码）
-// ===========================================================================

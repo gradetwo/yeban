@@ -1,151 +1,29 @@
 import { SendDestinationPicker } from "send_destination_picker.slint";
-// 夜半 (Yeban) — 设备效果链与 4 段 EQ (底部控制台 Tab 3)
-//
-// 规范来源 (Normative):
-//   - 规范 §5.1: 交互式 4 段参数均衡器 (Interactive 4-Band Parametric EQ)
-//   - 规范 §5.3 [v2.0.0]: 商业插件卡片与原生视窗呼出 —— **未实现**, 本版本不做插件宿主 UI
-//   - [UI-NOTE-004]: 编曲辅助 (视觉反馈) —— 频响曲线属视觉反馈层
-//   - [UI-MCP-002] §12.5: 频响曲线会随参数每帧变化 → 无头截图比对时必须遮罩
-//
-// 频响曲线 (G-E1 & G-E2)：由 `yeban-dsp` 的 Biquad 传递函数真实计算幅频响应，
-// 经 `bridge::eq_curve_projection` 映射生成 SVG `Path` 路径命令并在此渲染。
-// 曲线交互面支持按频段（低架 / 中峰 / 高架）在曲线上直接拖拽调节增益与频率。
-//
-// ⚠ **诚实性审计登记（2026-10-08，本次未修，如实登记不假装）**：
-// `device-names`（`:29`）与 `band-gains`（`:32`）是**声称有数据**的属性，而它们
-// **没有任何宿主写者**（`git grep -n 'set_device_names\|set_band_gains' crates/yeban-app/src`
-// 命中 0）：三条编造的设备名声称装着三台设备，四个编造的浮点数声称四条增益读数 ——
-// 两批都是编造的。（⚠ 本段修订于任务单 `#157`：为满足"判据对本文件 grep 两个旧设备名必须
-// 0 命中"，此处**不再重抄**那七个字面量；它们的**逐字值**与删除登记在 `src/scene.rs` 的
-// `#157` 删除登记，与 `tests/device_rack_projection.rs` 的反向腿里。）
-// 严重度**低于** `status_bar.slint` 与 AI 徽章：`DeviceRack` 只在
-// `crates/yeban-app/ui/console/console_tabs.slint:273` 被实例化一处，且 `visible` 绑在
-// `root.active-tab == 2`（`console_tabs.slint:278`）上，而 `active-tab` 的默认值是 `0`，
-// 且 `crates/yeban-app/src/**` 里**没有**任何把该 tab 设为 `2` 的宿主写者
-// （按函数名 `set_active_tab` 搜 `crates/**/*.rs` 得 0 个定义、0 个调用）
-// ⇒ 默认帧不渲染它、它也不在默认的运行时控件树里。
-// **就地更正（2026-10-08）**：本段此前写「`DeviceRack` 在 `ui/**` 里**没有被任何组件实例化**」，
-// 并引 `grep -n 'DeviceRack' crates/yeban-app/ui/*.slint` 命中 0 为证 —— 那句是**假的**：
-// 该 grep 只扫 `ui/` 顶层、不含 `ui/console/` 子目录，所以扫不到上面那处实例化。
-// 递归的 `grep -rn 'DeviceRack' crates/yeban-app/ui/` 会回 `console_tabs.slint:16` 的 import
-// 与 `:273` 的实例化。结论（"不是用户此刻看得到的东西"）未变，依据换成 `visible` 条件。
-// 处置建议（下一票）：`band-names` / `band-labels` 是**频段词汇表**（合法常量，保留）；
-// `device-names` / `band-gains` 是**数据面**，应该清空并画空态 —— 而"设备链"今天在界面侧
-// 根本没有模型实体（`docs/ledger/feature-alignment.md` 的 `MODEL-ISO-001` 行写着
-// "还没有对应的模型实体（设备链）"）。
-//
-// ⭐ ⭐ **追加修订段（任务单 `#157`，2026-10-17）** —— 上面那份审计的**处置**，逐条：
-//
-// ① ⭐ **假数据已删除**：`device-names` 的三个编造名字与 `band-gains` 的四个编造读数
-//    **一个不剩**。循环从写死的三格改成 `for device_name[device_index] in root.device-names`
-//    ⇒ 条目数随投影变，空链显示空态。
-//    读数（改动后实测）：对本文件 grep 两个旧设备名 ⇒ **0 命中**（字面量不在此重抄 ——
-//    判据自己会扫）。⚠ `set_device_names` 的写者**从 0 变成 1**（唯一写者
-//    `host::apply_view`，即投影注入）；`set_band_gains` 仍是 **0**（该属性已删除，
-//    ⛔ 没有人再写它）。本段之前那句"命中 0"是**改动前**的历史读数（第 278 条：原文保留）。
-// ② ⚠ **四个静态 EQ 旋钮也删了**（这一条**超出**原审计的"处置建议"，故显式登记）：它们的
-//    读数 `"0.0 dB"` 与指示线位置**同样没有数据源**（只被 `band-gains` 驱动，而它没有
-//    写者）⇒ 留着就是第二处"看起来能调、拧了没反应"。本单把它们换成**一格真的可编辑**的
-//    `eq_low_gain` 滑块（`device-eq-low-gain-slider`）：值域**只**来自 `yeban-mcp` 的效果器
-//    契约（`crate::effect_params`，见 `src/lib.rs` 的 `#[path]` 注释），⛔ 本文件不写任何
-//    范围字面量。规范 §5.1 的 4 段可交互 EQ **仍未实现** —— 登记，⛔ 不假装。
-// ③ `band-names` / `band-labels` 两个词汇表随之删除：它们唯一的消费者是那四个静态旋钮。
-// ④ ⭐ **新增的显示值全部来自 `ViewState` 的真实投影**（`device-track-label` /
-//    `device-names` / `device-bypassed` / `device-recognised` / `device-unrecognised` /
-//    `device-eq-*`）：唯一写者是 `host::apply_view`；两个手势的唯一落点是
-//    `host::wire_device_rack`（`#163` 起是四个手势，见文末的追加修订段；
-//    一次手势 = 恰好一次 `commit_ops`）。
-// ⑤ ⚠ **展示的是哪条轨**：界面**没有**"选中轨"这一状态（`grep -rn
-//    'selected_track\|active-track\|current_track' crates/yeban-app` 命中 0；台账第 236 轮
-//    裁决 "the current track does not exist"）⇒ 投影用**唯一**规则（身份序第一条非主总线轨）
-//    并把结果显示在 `track-label` 上（`"轨 鼓 · 设备链"`），⛔ 不写"当前选中轨"。
-//
-// ⭐ ⭐ **追加修订段（任务单 `#163`，2026-10-18）**：
-//
-// ① ⭐ **新增四个手势**（全部只报"按了哪个按钮 / 哪台设备"，⛔ 不拼身份、⛔ 不写参数值）：
-//    `device-insert-eq()` / `device-insert-reverb()` / `device-remove(device-id)` /
-//    `clip-create()`。唯一落点：装 / 删在 `host::wire_device_rack`，建片段在
-//    `host::wire_clip_create` —— 每点一次 = **恰好一次** `commit_ops`。
-// ② ⭐ **删除按身份寻址**：每张卡一个 ✕，携带 `device-ids[device_index]`（与 `device-names`
-//    同索引集），⛔ 不是行下标 —— 下标会随设备链增删漂移，身份不会。
-// ③ ⚠ **空态文案更新**：旧句"无设备（用 MCP 或后续版本添加）"在界面已经能装置之后是**假的**
-//    ⇒ 改为 `"无设备（点上方「装 EQ」或「装混响」）"`。文案仍是投影侧逐字固定的字符串
-//    （`elements.rs` 与 `tests/device_rack_projection.rs` 同一条断言）。
-// ④ ⚠ **布局**：卡片链 / 空态 / 插件占位整体下移 40px（操作行 22px ＋ 原因行 14px ＋ 4px
-//    间隔），彼此**相对**几何一位未变；右侧「发送 / 轨路由」面板不动。
-//
-// ⭐ ⭐ **追加修订段（任务单 `#182`，2026-10-18）**：
-//
-// ① ⭐ **两条旁通腿改按身份寻址**：展示轨的 `device-bypass-toggle` 与主总线的
-//    `master-device-bypass-toggle` 都从 `int`（行下标）改成 `string`（设备身份），落点是
-//    同一个 `device-ids[device_index]` / `master-device-ids[master_device_index]`
-//    —— 与删除按钮同一条纪律。窗口（"投影之后、点击之前链被增删 ⇒ 同一个下标指向
-//    另一台"）因此在宿主侧关掉：宿主按身份在权威链里查，查不到就**拒绝**（Δ0）。
-// ② ⭐ **两条 EQ 腿也按身份寻址**：`device-eq-grab` / `master-device-eq-grab` 的第一个
-//    参数是新增的 `eq-device-id` / `master-device-eq-device-id`（投影那一格的
-//    `DeviceDefinition::id`）。`drag` / `release` 不变（拖动期只写视图态）。
-// ③ ⚠ **几何一位未动**：本单只改回调参数类型与落点表达式，控件树的 `bounds` 与
-//    无障碍 id（仍带 `device_index`，那是**显示顺序**不是寻址单位）都没有变。
-//
-// ⭐ ⭐ **追加修订段（任务单 `#192`，2026-10-18）—— 只修订"没有选中轨"这一句**：
-//
-// 上面 §157 的 ⑤ 是**历史状态**，原文保留。`#192` 起界面有了编辑器级的**选中轨**
-// （窗口属性 `selected-track-id`，⛔ 不进工程 / ⛔ 不进摘要 / ⛔ 不进撤销栈）⇒ 本面板
-// 第一段的主语由 `bridge::display_track` **唯一**解析：
-//   选中轨仍在工程里且不是主总线 ⇒ 选中那条；否则回落到身份序第一条非主总线轨
-//   （= `#157` 的旧行为）。
-// 因此 `track-label` / `device-names` / 发送条 / 轨路由的删除目标全部跟着**选中轨**换，
-// 而第二段（主总线）**固定**是 `master_bus_track_id`，一位不变。
-// ⛔ 本文件没有新增可见控件、文案或样式：默认帧（`selected-track-id = ""`）逐像素不变。
 
 import { Tokens, UiText, UiMonoText } from "../tokens.slint";
 import { HFader } from "../controls/fader.slint";
 import { ToggleSwitch } from "../controls/toggle_switch.slint";
 
 export component DeviceRack inherits Rectangle {
-    // ---------------------------------------------------------------- 只读投影
-    /// 展示的是哪条轨（`"轨 鼓 · 设备链"` / `"没有可显示的音轨"`）—— 逐字来自投影。
     in property <string> track-label: "";
-    /// 设备链的显示名（与下面四个数组**同索引集**）。
     in property <[string]> device-names: [];
-    /// 每台的**设备身份**（26 字符文本）—— 删除按钮只报它，⛔ 不报行下标
-    /// （下标会随设备链增删漂移，身份不会；⭐ 任务单 `#163`）。
     in property <[string]> device-ids: [];
-    /// 每台的旁通位（`DeviceDefinition::bypassed`，⛔ 不是界面状态）。
     in property <[bool]> device-bypassed: [];
-    /// 每台的**已识别**参数文案（人话标签＋值；T-FIX-2002019：⛔ 不拼原始参数名；
-    /// 空串 = 这一台没有）。
     in property <[string]> device-recognised: [];
-    /// 每台的**未生效**参数文案（只报名字；空串 = 全部都被引擎认）。
     in property <[string]> device-unrecognised: [];
-    /// ⭐ T-FIX-2005134：每台外置插件的**延迟读数**（`"延迟 N 采样"`；空串 = 内建设备）。
-    /// 值来自工程里的 `latency_samples`（装载时插件自报），⛔ 本文件不重算。
     in property <[string]> device-latencies: [];
-    /// 本轨有没有可编辑的 `eq_low_gain`。
     in property <bool> eq-available: false;
-    /// 当前值 (dB)。
     in property <float> eq-gain-db: 0.0;
-    /// 值域下界 (dB) —— 来自效果器契约，⛔ 本文件不造。
     in property <float> eq-min-db: 0.0;
-    /// 值域上界 (dB) —— 同上。
     in property <float> eq-max-db: 0.0;
-    /// ⭐ 任务单 `#182`：可编辑那一格的**设备身份**（`DeviceDefinition::id`，`""` = 没有
-    /// 目标）。EQ 手势只报它（⛔ 不报行下标）—— 宿主按身份在权威链里现查槽位。
     in property <string> eq-device-id: "";
 
-    // ---------------------------------------------------------------- 频响曲线真绘制 (G-E1 & G-E2)
-    /// 频响曲线的 SVG Path 指令（如 `"M 0 50 L 10 50 ... L 420 50"`）。
     in property <string> eq-curve-svg: "M 0 50 L 420 50";
-    /// 频响曲线下方面积的 SVG Path 指令。
     in property <string> eq-curve-fill-svg: "";
-    /// 频响曲线各频段参数读数。
     in property <string> eq-curve-info: @tr("平坦响应 (0 dB · 20 Hz – 20 kHz)");
-    /// 频响曲线拖动手势回调：归一化坐标 `(norm_x, norm_y)`。
     callback eq-curve-drag(float, float);
-    /// 频响曲线手势松开。
     callback eq-curve-release();
 
-    // ---------------------------------------------------------------- 动态与侧链扩展 (G-S1, G-D4, G-D5, G-D6)
     in property <string> sidechain-key-label: @tr("侧链键源： 无 (点击切换)");
     in property <bool> sidechain-available: false;
     in property <string> compressor-info: @tr("压缩器： 阈值 -18.0 dB · 比率 4∶1 · GR 0.0 dB");
@@ -154,212 +32,100 @@ export component DeviceRack inherits Rectangle {
     in property <bool> limiter-available: false;
     in property <string> shaper-info: @tr("瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)");
     in property <bool> shaper-available: false;
-    /// 循环切换展示轨侧链键源
     callback sidechain-cycle();
-    /// 循环切换压缩器比率
     callback compressor-cycle-ratio();
 
-    // ---------------------------------------- 主总线设备链（⭐ 任务单 `#180`，第二段）
-    /// 主总线设备链那一栏的标题（`"主总线 Master · 设备链"`；没有主总线时是逐字原因）。
     in property <string> master-device-label: "";
-    /// 主总线设备链的显示名（与下面三个数组**同索引集**）—— 逐条来自投影。
     in property <[string]> master-device-names: [];
-    /// 每台的**设备身份**（26 字符文本）—— 删除按钮只报它，⛔ 不报行下标
-    /// （这台设备链自己也能增删，下标会漂移；身份不会）。
     in property <[string]> master-device-ids: [];
-    /// 每台的**已识别**参数文案（人话标签＋值；T-FIX-2002019：⛔ 不拼原始参数名；
-    /// 空串 = 这一台没有）。
     in property <[string]> master-device-recognised: [];
-    /// 每台的**未生效**参数文案（只报名字；空串 = 全部都被引擎认）。
     in property <[string]> master-device-unrecognised: [];
-    /// "给主总线装 EQ / 装混响"此刻能不能用（工程里得有一条主总线）。
     in property <bool> master-device-insert-available: false;
-    /// 不能装时**逐字**写出的原因（可用时是空串）—— ⛔ 不静默禁用。
     in property <string> master-device-insert-reason: "";
-    // ------------------------------------- 主总线设备的旁通 ＋ EQ（⭐ 任务单 `#181`）
-    /// 主总线每台的旁通位（`DeviceDefinition::bypassed`，⛔ 不是界面状态；与
-    /// `master-device-names` **同索引集**）。
     in property <[bool]> master-device-bypassed: [];
-    /// 主总线上有没有可编辑的 `eq_low_gain`（没有 ⇒ 滑块**不出现**，只显示逐字原因）。
     in property <bool> master-device-eq-available: false;
-    /// 主总线 EQ 滑块的当前值 (dB)。
     in property <float> master-device-eq-gain-db: 0.0;
-    /// 值域下界 (dB) —— 来自效果器契约，⛔ 本文件不造。
     in property <float> master-device-eq-min-db: 0.0;
-    /// 值域上界 (dB) —— 同上。
     in property <float> master-device-eq-max-db: 0.0;
-    /// 不可用时的**逐字**原因（可用时是空串）—— ⛔ 不静默隐藏滑块。
     in property <string> master-device-eq-reason: "";
-    /// ⭐ 任务单 `#182`：主总线可编辑那一格的**设备身份**（`""` = 没有目标）。
-    /// EQ 手势只报它（⛔ 不报行下标）。
     in property <string> master-device-eq-device-id: "";
 
-    // ---------------------------------------------------------------- 设备增删 ＋ 建片段（⭐ 任务单 `#163`）
-    /// "装 EQ / 装混响"此刻能不能用（工程里得有一条展示轨）。
     in property <bool> device-insert-available: false;
-    /// 不能装设备时**逐字**写出的原因（可用时是空串）—— ⛔ 不静默禁用。
     in property <string> device-insert-reason: "";
-    /// "建空的 MIDI 片段"此刻能不能用（工程里得有一条展示轨）。
     in property <bool> clip-create-available: false;
-    /// 不能建片段时**逐字**写出的原因（可用时是空串）—— ⛔ 不静默禁用。
     in property <string> clip-create-reason: "";
 
-    // ---------------------------------------------------------------- 一键装乐器（⭐ 任务单 `#164`）
-    /// 展示轨当前乐器的显示文本（`"乐器：<sfz 路径>"` / `"未装乐器"`）—— 逐字来自投影。
     in property <string> instrument-label: @tr("未装乐器");
-    /// 界面一键可装的 SFZ 乐器**显示名**（按钮行按它生成；路径不在这里）。
     in property <[string]> instrument-names: [];
-    /// "装乐器"此刻能不能用（工程里得有一条展示轨）。
     in property <bool> instrument-install-available: false;
-    /// 不能装乐器时**逐字**写出的原因（可用时是空串）—— ⛔ 不静默禁用。
     in property <string> instrument-install-reason: "";
-    /// ⭐ 任务单 `#211`：**点击之后的运行期回执** —— "检查中…：X" / "已装上：X" /
-    /// "装不了：缺样本（N 个文件）…"。默认空串 ⇒ 初始帧不画它（⛔ 不动 1920 基准帧）。
-    ///
-    /// ⛔ 这不是投影：`apply_view` 不写它（属性写入点预算 93 一位不动）；唯一写者是
-    /// 宿主 `host::wire_device_rack` 的点击 / 排空回调。
     in property <string> instrument-install-status: "";
-    /// ⭐ 任务单 `#210`：按钮行的**页号**（每页 `instrument-per-page` 条）。
-    ///
-    /// 纯界面运行态：不进工程、不进投影 ⇒ ⛔ 不占 `host::apply_view` 的写点
-    /// （预算 93/49 因此不变）。库内清单有 20+ 条，一条 84px 的行放不下全部。
     property <int> instrument-page: 0;
-    /// ⭐ 每页几条 = **2**：按钮行住在第一段**左列**（宽 428px），`244 + 88×2 = 420`
-    /// 已是那条列能放下的全部 —— 再多就压住右列（`#185` 的发送条 ／ 轨路由键）。
     property <int> instrument-per-page: 2;
-    // ⭐ 采样库（任务单 `#196`）：投影的四个标量 ＋ 运行期下载状态，只透传。
     in property <bool> sample-library-installed: false;
-    /// 未安装时逐字 `"采样库未安装，点此下载（9.4 GiB）"`；已安装时是空串。
     in property <string> sample-library-notice: "";
-    /// 下载按钮此刻是否在场（可装清单为空时那一格才是空的）。
     in property <bool> sample-library-download-visible: false;
-    /// 预设库根（程序给的路径，逐字来自 Rust；⛔ 界面不拼平台路径）。
     in property <string> sample-library-root: "";
-    /// 运行期下载状态；非空时**优先于** `sample-library-notice` 显示。
     in property <string> sample-library-status: "";
-    /// `T-FIX-554`：采样库下载在飞；按钮此时变「取消下载」。
     in property <bool> sample-library-downloading: false;
 
-    // ---------------------------------------------------------------- 发送条（⭐ 任务单 `#159`）
-    /// 展示轨的发送边身份（`RoutingEdge::id` 的 26 字符文本；与下面三个数组**同索引集**）。
-    /// 三个滑块回调只报它，⛔ 不报行下标 —— 行下标会随投影漂移，身份不会。
     in property <[string]> send-edge-ids: [];
-    /// 每条发送的目的地显示名（来自 `RoutingEdge::destination_node` 指向的 `TrackV3::name`）。
     in property <[string]> send-destination-names: [];
-    /// 每条发送的增益显示文本（`"−12 dB"` / `"单位增益"`）—— 逐字来自投影。
     in property <[string]> send-gain-labels: [];
-    /// 每条发送的滑块位置 (dB)。`None`（单位增益）在投影里落到 0 dB。
     in property <[float]> send-gain-dbs: [];
-    /// 发送增益值域下界 (dB) —— **模型给的**（`NOMINAL_GAIN_MIN_DB`），⛔ 本文件不造。
     in property <float> send-gain-min-db: 0.0;
-    /// 发送增益值域上界 (dB) —— 同上。
     in property <float> send-gain-max-db: 0.0;
-    // ⭐ T-FIX-2003388: 新建发送目的地选择器（身份 / 名字平行数组 + 当前下标）。
     in property <[string]> send-aux-ids: [];
     in property <[string]> send-aux-names: [];
     in property <int> send-aux-index: 0;
-    /// "新建发送"此刻能不能用（工程里得有 `AuxReturn` 轨 ＋ 一条展示轨）。
     in property <bool> send-create-available: false;
-    /// 不能新建时**逐字**写出的原因（可用时是空串）—— ⛔ 不静默禁用。
     in property <string> send-create-reason: "";
 
-    // ---------------------------------------------------------------- 宏（右侧宏面板）
-    /// 展示轨的宏名（与下面两个数组**同索引集**；下标 = 模型 `macro_index`）。
-    /// 本组件只用来画「宏 (N)」按钮上的条数 —— 行本身住在 `dialogs/macro_panel.slint`。
     in property <[string]> macro-names: [];
-    /// 每个宏的位置 0.0..=1.0（只透传；本文件不画、不写）。
     in property <[float]> macro-values: [];
-    /// 每个宏的位置显示文本（只透传）。
     in property <[string]> macro-value-labels: [];
 
-    // ---------------------------------------------------------------- 轨 / 路由（⭐ 任务单 `#160`）
-    /// 工程轨数（**含主总线**）的显示文本（`"共 7 条轨"`）—— 逐字来自投影。
     in property <string> routing-count-label: "";
-    /// 建轨此刻能不能用（工程里得有一条主总线）—— 三个 `+ …` 按钮共用这一格。
     in property <bool> routing-create-available: false;
-    /// 主总线说明（`"主总线：Master（不可删除）"`）；没有主总线时它**就是**
-    /// [`track_count_label`] 旁边那句逐字原因 —— 逐字来自投影，⛔ 本文件不编造。
     in property <string> routing-master-label: "";
-    /// "删除展示轨"此刻能不能用（工程里得有一条非主总线轨）。
     in property <bool> routing-delete-available: false;
-    /// 不能删除时**逐字**写出的原因（可用时是空串）—— 主总线不可删。
     in property <string> routing-delete-reason: "";
 
-    // ---------------------------------------------------------------- 写入面
-    /// 点击某台的旁通开关（参数 = **设备身份**，⛔ 不是设备链下标）。
     callback device-bypass-toggle(string);
-    /// EQ 低架增益按下（参数 = **设备身份** + 滑块面内的归一化位置）。
     callback device-eq-grab(string, float);
-    /// EQ 低架增益拖动。
     callback device-eq-drag(float);
-    /// EQ 低架增益收尾。
     callback device-eq-release();
-    /// 装一台内置 EQ（参数取契约缺省值；身份 / 追加位置由宿主从权威工程求）。
     callback device-insert-eq();
-    /// 装一台内置混响（同上）。
     callback device-insert-reverb();
-    /// 删除某一台设备（参数 = 设备身份，⛔ 不是行下标）。
     callback device-remove(string);
-    /// 重排设备链（参数 = 设备身份 + 方向 `-1` 上移 / `+1` 下移）。
     callback device-move(string, int);
-    /// 重排主总线设备链（同上）。
     callback master-device-move(string, int);
-    /// ⭐ 给**主总线**装一台内置 EQ（参数取契约缺省值；身份 / 追加位置由宿主从权威工程求）。
     callback master-device-insert-eq();
-    /// ⭐ 给**主总线**装一台内置混响（同上）。
     callback master-device-insert-reverb();
-    /// ⭐ 删除**主总线**上的某一台设备（参数 = 设备身份，⛔ 不是行下标）。
     callback master-device-remove(string);
-    /// ⭐ 点击**主总线**某台的旁通开关（参数 = **设备身份**，⛔ 不是设备链下标）。
     callback master-device-bypass-toggle(string);
-    /// ⭐ 主总线 EQ 低架增益按下（参数 = **设备身份** + 滑块面内的归一化位置）。
     callback master-device-eq-grab(string, float);
-    /// ⭐ 主总线 EQ 低架增益拖动。
     callback master-device-eq-drag(float);
-    /// ⭐ 主总线 EQ 低架增益收尾。
     callback master-device-eq-release();
-    /// 建一个空的 MIDI 片段并摆到展示轨的 tick 0（身份 / 名称 / 时长由宿主求）。
     callback clip-create();
-    /// 装第 `i` 份内置 SFZ 乐器（参数 = 内置清单下标；路径 / Op / 提交由宿主求）。
     callback instrument-install(int);
-    /// ⭐ 下载采样库到预设库根（任务单 `#196`；体积约 9.4 GiB，只在用户点击时发生）。
     callback sample-library-download();
-    /// `T-FIX-554`：取消在飞的采样库下载。
     callback sample-library-cancel();
-    /// 内部：工作线程完成 ⇒ 请求 UI 线程排空结果。
     callback sample-library-download-drain-requested();
-    /// 发送增益按下（参数 = 路由边身份 + 滑块面内的归一化位置）。
     callback send-gain-grab(string, float);
-    /// 发送增益拖动。
     callback send-gain-drag(string, float);
-    /// 发送增益收尾。
     callback send-gain-release(string);
-    /// 新建发送（目的地 / 新边身份都由宿主从权威工程求）。
     callback send-create();
     callback send-aux-select(string);
-    /// 当前目的地显示名（下标越界 ⇒ 第一条 / 空串，⛔ 不让界面下标炸掉渲染）。
-    // ⭐ T-FIX-2003388：循环切换目的地——纯界面态，只改下标；宿主按权威身份寻址。
-    // 逻辑内联进下方选择器的 accessible-action-default / TouchArea.clicked（逐字同一落点），
-    // ⛔ 不用 callback：本仓 Slint 版本不接受 `callback x => {}` 声明即实现语法。
-    /// 删除某一条发送（参数 = 路由边身份，⛔ 不是行下标）。
     callback send-remove(string);
-    /// 新建 MIDI 轨（轨身份 / 名称 / 路由边全部由宿主从权威工程求）。
     callback track-create-midi();
-    /// 新建音频轨。
     callback track-create-audio();
-    /// 新建辅助返回轨（`AuxReturn`）。
     callback track-create-aux();
-    /// 删除展示轨（主总线不是目标：不可用时禁用并逐字给原因）。
     callback track-delete();
-    /// 打开右侧宏面板（面板本体在 `MainWindow`，本组件只发这一个事件）。
     callback open-macro-panel();
 
-    // 「宏 (N)」按钮的在场条件：第一段窄到 720 以下时它**不出现**
-    // （那时「N 台设备」计数标签会顶到第一段右沿，再放一个键就压上去了）。
     property <bool> macro-open-visible: root.first-rack-width >= 720px;
 
-    // 旋钮位置（0.0–1.0）：值域退化（min == max）或不可用时给 0.5（居中），
-    // 绝不除以零。**这是显示几何**，不是第二份范围表 —— 两个端点都是注入值。
     property <float> eq-fraction: root.eq-available && root.eq-max-db > root.eq-min-db
         ? (root.eq-gain-db - root.eq-min-db) / (root.eq-max-db - root.eq-min-db)
         : 0.5;
@@ -367,7 +133,6 @@ export component DeviceRack inherits Rectangle {
         ? 0.0
         : (root.eq-fraction > 1.0 ? 1.0 : root.eq-fraction);
 
-    // ⭐ 主总线 EQ 的旋钮位置（与上面两格**同一段**算术，只是主语不同；值域同样来自注入）。
     property <float> master-eq-fraction: root.master-device-eq-available
         && root.master-device-eq-max-db > root.master-device-eq-min-db
         ? (root.master-device-eq-gain-db - root.master-device-eq-min-db)
@@ -384,74 +149,27 @@ export component DeviceRack inherits Rectangle {
     accessible-id: "device-rack";
     accessible-label: @tr("设备机架");
 
-    // ------------------------------------ 两段的水平分离（⭐ 任务单 `#184`）
-    //
-    // `#183` 收掉了"第二段越出面板右沿"，留下两条边界，这一块是它们的落点：
-    //
-    // ① 第一段的内容右沿原来还是常量 `824`（= 右列 `x: 444` ＋ `width: 380`）
-    //    ⇒ 面板窄于 `848` 时**第一段自己**越界（`#183` 实测）；
-    // ② 第二段有 `320` 下限 ⇒ 面板窄于 `1168` 时它左移，压住第一段右侧
-    //    （1024 档实测 `696..1016` 压住 `696..824`）。
-    //
-    // ⭐ 裁决（`#184`）：**第一段让位** —— 不做上下堆叠，因为堆叠要求控制台高度
-    // 可纵向滚动（那是另一个单）。第一段的右列（EQ 低架面板 ＋ 发送条）从 380 起
-    // 按第二段左沿收窄，**收到 236（1024 档的实测最小值）以下就整列撤下**，
-    // ⛔ 不画 8–60px 的碎片（那既不可读、又会让"不重叠"变成靠 `clip` 掩盖）。
-    //
-    // | 面板宽 | `master-rack-x` | 第一段宽 | 右列宽 | 读数 |
-    // | :--- | :--- | :--- | :--- | :--- |
-    // | 1920 / 1440 / 1280 / 1168 | 840 | 824 | 380 | 与 `#183`／`#180` **逐格相同** |
-    // | 1024 | 696 | 680 | 236 | 右沿 `680 = 696 − 16` ⇒ ⛔ 不相交 |
-    // | 848 | 520 | 504 | —（撤下） | 第一段右沿 496（计数标签），第二段 `520..840` |
-    // | 800 | 472 | 456 | —（撤下） | 第一段右沿 448，第二段 `472..792` |
-    //
-    // ⚠ 两个量**只由面板宽算出**（`root.width` → `master-rack-x`）；宽面板上它们
-    // 恒等于 `#183` 的常量，所以 1920/1440 的几何与像素一位不动。
     property <length> first-rack-width: max(
         0px,
         min(824px, root.master-rack-x - Tokens.space-6),
     );
-    /// 第一段右列（`device-eq-low-gain-panel` / `send-strip`）的宽度：默认 380。
     property <length> first-side-width: max(0px, root.first-rack-width - 444px);
-    /// 右列的最小可读宽度 = **236**（1024 档实测：四键各 52px ＋ 3×4px 间距 ＋ 两侧 8px）。
-    /// 小于它就整列撤下 —— ⛔ 不留"看起来还在、其实只剩一条边"的碎片。
     property <bool> first-side-visible: root.first-side-width >= 236px;
-    /// 轨 / 路由那四个按钮的宽度：380 宽时恒 88（`#159` 的原值），窄面板上均分。
     property <length> routing-button-width: min(88px, (root.first-side-width - 28px) / 4);
-    /// 发送段标题「发送」的宽度（默认 220）。
     property <length> send-label-width: max(0px, min(220px, root.first-side-width - 152px));
-    /// 「N 条发送」的左沿 / 宽度（默认 240 / 128）—— 两者一起收，⛔ 不互相压。
     property <length> send-count-x: root.send-label-width + 20px;
     property <length> send-count-width: max(0px, root.first-side-width - root.send-count-x - 12px);
-    /// ⭐ 任务单 `#185`：**「新建发送」按钮的上沿**。
-    ///
-    /// 有发送时逐位等于 `#159` 的原式 `82px + 40px × n`（⛔ 一格不动）；
-    /// 空态（`n == 0`）时整体再下移 **22px** —— 空态文案 `send-empty` 住 `80..100`
-    /// （20px 高），按钮住 `104..126`，两者之间留 4px。
-    /// ⚠ `#159` 的原式在 `n == 0` 时把按钮放在 `82..104`，正好压在 `send-empty` 的
-    /// `80..100` 上（`#184` 实测 `(452,711,220,20)` vs `(452,713,160,22)`）——
-    /// 那是本单修掉的那一处。
     property <length> send-create-y: 82px + 40px * root.send-destination-names.length
         + (root.send-destination-names.length == 0 ? 22px : 0px);
-    /// ⭐ 任务单 `#196`：采样库那一格的**整串文本**（运行期状态优先于"未安装"提示）。
-    ///
-    /// 抽成属性而不是在 `accessible-label` 里写三元：无障碍名称不得出现空字面量
-    /// （`elements::tests::no_accessible_name_may_be_the_empty_literal`），而本属性
-    /// 的两支都**非空**（未安装提示 / 运行期状态）。
     property <string> sample-library-message: root.sample-library-status != ""
         ? root.sample-library-status
         : root.sample-library-notice;
 
-    /// ⭐ 任务单 `#187`：插件宿主占位卡片的上沿（见下面「插件宿主卡片」那段）。
-    /// 空设备链时让到 `240`（空态文案 `216..236` ＋ 4px）；有设备时仍是 `#163` 的
-    /// `216 + 46n + 4`（逐位不动）。
     property <length> placeholder-y: 216px + 46px * root.device-names.length
         + (root.device-names.length == 0 ? 24px : 4px);
-    /// ⭐ 动态与侧链控制扩展面板上沿（紧接在发送条 send-strip 正下方）。
     property <length> dynamics-panel-y: 136px + 126px + 40px * root.send-destination-names.length
         + (root.send-destination-names.length == 0 ? 22px : 0px) + 8px;
 
-    // ---------------------------------------------------------------- 标题
     UiText {
         x: Tokens.space-4;
         y: Tokens.space-3;
@@ -466,8 +184,6 @@ export component DeviceRack inherits Rectangle {
     }
 
     UiMonoText {
-        // ⭐ `#184`：默认仍 436（`#157` 的原值）；第一段窄于 644 时右沿钉在
-        // `第一段宽 − 8`，⛔ 不让这一格伸出第一段（它是最右的那条标签）。
         x: min(436px, max(Tokens.space-4, root.first-rack-width - 208px));
         y: Tokens.space-3;
         width: 200px;
@@ -480,10 +196,6 @@ export component DeviceRack inherits Rectangle {
         accessible-label: @tr("{} 台设备", root.device-names.length);
     }
 
-    // ---------------------------------------------------------------- 宏入口（⭐ 右侧宏面板）
-    // 标题行的第三条：`8..428` 是轨标签，`436..636` 是「N 台设备」，`644..720` 空着 ——
-    // 按钮就落在那一格（第一段窄于 720 时让位，见 `macro-open-visible`）。
-    // 一次点击只发一个事件；面板的开 / 关住在 `MainWindow`（本文件没有抽屉）。
     Rectangle {
         x: 644px;
         y: 6px;
@@ -523,10 +235,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- 频响曲线区 (G-E1 & G-E2)
-    // (一期起 physical 走「玻璃屏」处理: `glass-brush` 深底 + 曲线辉光底层 +
-    // 一道斜向反光 + 斜面边; flat 时 `glass-brush` 恒等于 `bg-shell`, 其余
-    //  physical 件的 alpha 恒 0 ⇒ 逐像素不变。见 tokens.slint §10。)
     Rectangle {
         x: Tokens.space-4;
         y: 28px;
@@ -541,7 +249,6 @@ export component DeviceRack inherits Rectangle {
         accessible-id: "device-rack-eq-curve";
         accessible-label: @tr("4 段 EQ 频响曲线");
 
-        // physical: 斜面亮边 (上) —— 玻璃的上沿受光。
         Rectangle {
             x: 0;
             y: 0;
@@ -550,9 +257,6 @@ export component DeviceRack inherits Rectangle {
             background: Tokens.bevel-light;
         }
 
-        // physical: 一道斜向反光 (全屏只许这一道; alpha 3.5%, 靠 clip 裁边)。
-        // 斜带用 Path 多边形画 (Slint 1.18.1 的 Rectangle 没有旋转属性):
-        // 带身自上沿向左下斜出 —— 与左上光源同向。
         Path {
             x: 0;
             y: 0;
@@ -590,7 +294,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 频响网格
         for eq_grid_index in 8 : Rectangle {
             x: 52px * eq_grid_index;
             y: 0;
@@ -606,7 +309,6 @@ export component DeviceRack inherits Rectangle {
             background: Tokens.line;
         }
 
-        // 0 dB 基准线
         Rectangle {
             x: 0;
             y: 48px;
@@ -615,7 +317,6 @@ export component DeviceRack inherits Rectangle {
             background: Tokens.gold-deep;
         }
 
-        // 频响填充（实色：金色以 0.125 等效合成于曲线区底 bg-shell，去透明）
         Path {
             x: 0;
             y: 0;
@@ -631,8 +332,6 @@ export component DeviceRack inherits Rectangle {
             stroke-width: 0px;
         }
 
-        // physical: 曲线辉光底层 (同色 18% alpha、宽笔垫底 —— 曲线是**信息**,
-        // 它的发光在许可内; flat 时 alpha 恒 0 ⇒ 不画任何像素)。
         Path {
             x: 0;
             y: 0;
@@ -649,7 +348,6 @@ export component DeviceRack inherits Rectangle {
             fill: transparent;
         }
 
-        // 真实频响曲线 Path (G-E1)
         Path {
             x: 0;
             y: 0;
@@ -666,7 +364,6 @@ export component DeviceRack inherits Rectangle {
             fill: transparent;
         }
 
-        // 频段信息读数 (G-E2)
         UiMonoText {
             x: Tokens.space-3;
             y: Tokens.space-2;
@@ -678,7 +375,6 @@ export component DeviceRack inherits Rectangle {
             overflow: elide;
         }
 
-        // 曲线交互拖拽面 (G-E2: 直接拖动低/中/高频段)
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -694,10 +390,8 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- EQ 低架增益（唯一可编辑的设备参数）
     Rectangle {
         x: 444px;
-        // ⭐ `#184`：默认 380（= 824 − 444，`#181` 的原值）；窄面板让给第二段。
         width: root.first-side-width;
         visible: root.first-side-visible;
         y: 28px;
@@ -735,11 +429,6 @@ export component DeviceRack inherits Rectangle {
             accessible-label: root.eq-available ? root.eq-gain-db + " dB" : @tr("本轨没有可编辑的 eq_low_gain");
         }
 
-        // 滑块 (语义节点 + 导轨 + 0 dB 刻度 + 滑块头 + 手势面):
-        // 一期起收进共享控件 `HFader` —— 五件的相对几何与算式逐位保留:
-        // 节点宽 `min(300, 面板宽 − space-6)` (`#184`)、手势面恒 300×24、
-        // 刻度条件 = 值域跨 0、头落色不可用时 = `line`。
-        // ⭐ 任务单 `#182`：按下携带**设备身份**（`eq-device-id`），⛔ 不是行下标。
         HFader {
             x: Tokens.space-4;
             y: 40px;
@@ -787,21 +476,11 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ------------------------------------------- 发送条 ＋ 轨 / 路由（⭐ `#159` / `#160`）
-    // ⚠ 两段**同住**这一块面板：上半段是轨 / 路由（`#160`），下半段是发送（`#159`）。
-    // 之所以不新开面板：控制台高度在默认窗口里只有约 300 逻辑像素，右侧列已经排满
-    // （EQ 旋钮 28–128、发送条从 136 起）⇒ 新开一块会把它挤出裁剪区。发送段整体
-    // 下移 52px（轨 / 路由段占 0–58，发送段从 60 起），行 / 按钮 / 原因的**相对**
-    // 几何一位未变。
     Rectangle {
         x: 444px;
         y: 136px;
-        // ⭐ `#184`：默认 380；窄面板让位（与 EQ 低架面板同一列、同一可见性）。
         width: root.first-side-width;
         visible: root.first-side-visible;
-        // ⭐ `#185`：空态时这一块也要多 22px —— 按钮下移 22px（`send-create-y`）后，
-        // 逐字原因那一行 (`send-create-y + 26`) 仍必须留在裁剪区里（`clip: true`）。
-        // 有发送时逐位等于 `#159` 的 `126px + 40px × n`（⛔ 一格不动）。
         height: 126px + 40px * root.send-destination-names.length
             + (root.send-destination-names.length == 0 ? 22px : 0px);
         background: Tokens.panel-brush;
@@ -813,10 +492,6 @@ export component DeviceRack inherits Rectangle {
         accessible-id: "send-strip";
         accessible-label: @tr("发送与轨路由");
 
-        // ------------------------------------------------------------ 轨 / 路由段（⭐ `#160`）
-        //
-        // 三个建轨按钮 ＋ 一个删除按钮。身份 / 名称 / 路由边 / 批次全部由宿主
-        // （`host::wire_track_strip`）从权威工程求；⛔ 本文件不拼任何身份、不提交。
         Rectangle {
             x: 0;
             y: 0;
@@ -831,8 +506,6 @@ export component DeviceRack inherits Rectangle {
         UiText {
             x: Tokens.space-4;
             y: 2px;
-            // T-FIX-1498: 52px+elide 会把 ru/de/fr/en 译文的「路由」半段删掉；
-            // 给到 88px 并两行呈现，y 上移 4px、height 20px（按钮仍在 y22 起）。
             width: 88px;
             height: 20px;
             text: @tr("轨 / 路由");
@@ -841,7 +514,6 @@ export component DeviceRack inherits Rectangle {
             wrap: word-wrap;
         }
 
-        // 轨数（含主总线）—— 逐字来自投影；建轨 / 删轨之后它会变。
         UiMonoText {
             x: 96px;
             y: 6px;
@@ -855,8 +527,6 @@ export component DeviceRack inherits Rectangle {
             accessible-label: root.routing-count-label;
         }
 
-        // 主总线说明（"主总线：Master（不可删除）"）；没有主总线时这一格**就是**
-        // 建轨不可用的逐字原因（同一个投影字段，⛔ 不是界面拼的第二份文案）。
         UiMonoText {
             x: 172px;
             y: 6px;
@@ -871,9 +541,7 @@ export component DeviceRack inherits Rectangle {
             accessible-label: root.routing-master-label;
         }
 
-        // ---- 三个建轨按钮（可用性由 `routing-create-available` 单一决定）----
         Rectangle {
-            // ⭐ `#184`：380 宽时 `8 / 100 / 192 / 284` 与 `#159` 逐格相同。
             x: Tokens.space-4;
             y: 22px;
             width: root.routing-button-width;
@@ -981,7 +649,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // ---- 删除展示轨（目标只认展示轨；主总线不是目标）----
         Rectangle {
             x: Tokens.space-4 + (root.routing-button-width + Tokens.space-2) * 3;
             y: 22px;
@@ -1018,7 +685,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 不可用时的**逐字**原因（只剩主总线 / 空工程）。
         UiText {
             x: Tokens.space-4;
             y: 44px;
@@ -1034,7 +700,6 @@ export component DeviceRack inherits Rectangle {
             accessible-label: root.routing-delete-reason;
         }
 
-        // 两段之间的分隔线。
         Rectangle {
             x: Tokens.space-4;
             y: 57px;
@@ -1043,11 +708,9 @@ export component DeviceRack inherits Rectangle {
             background: Tokens.line;
         }
 
-        // ------------------------------------------------------------ 发送段（⭐ `#159`）
         UiText {
             x: Tokens.space-4;
             y: 60px;
-            // ⭐ `#184`：380 宽时仍是 220（`#159` 的原值）；窄面板与计数一起均分。
             width: root.send-label-width;
             height: 16px;
             text: @tr("发送");
@@ -1070,9 +733,6 @@ export component DeviceRack inherits Rectangle {
             accessible-label: @tr("{} 条发送", root.send-destination-names.length);
         }
 
-        // 空态：无发送时**不画**任何行，只写这一句（逐字，判据按它断言）。
-        // ⭐ `#185`：它住 `80..100`，而「新建发送」在空态被 `send-create-y` 让到
-        // `104..126` ⇒ 两者**上下分开**，⛔ 不再压在同一格（`#184` 的旧账）。
         UiText {
             x: Tokens.space-4;
             y: 80px;
@@ -1087,7 +747,6 @@ export component DeviceRack inherits Rectangle {
             accessible-label: @tr("无发送");
         }
 
-        // ⭐ 条目数**就是**投影的发送数 —— 空数组 ⇒ 一行都不画。
         for send_destination[send_index] in root.send-destination-names : Rectangle {
             x: Tokens.space-4;
             y: 82px + 40px * send_index;
@@ -1100,16 +759,12 @@ export component DeviceRack inherits Rectangle {
             accessible-item-index: send_index;
             accessible-item-count: root.send-destination-names.length;
 
-            // 滑块位置（0.0–1.0）：值域退化（min == max）时给 0.5，绝不除以零。
-            // **这是显示几何**，不是第二份范围表 —— 两个端点都是注入值。
             property <float> gain-fraction: root.send-gain-max-db > root.send-gain-min-db
                 ? (root.send-gain-dbs[send_index] - root.send-gain-min-db) / (root.send-gain-max-db - root.send-gain-min-db)
                 : 0.5;
             property <float> gain-fraction-clamped: self.gain-fraction < 0.0
                 ? 0.0
                 : (self.gain-fraction > 1.0 ? 1.0 : self.gain-fraction);
-            // ⭐ `#184`：行宽 364 时仍是 300（`#159` 的原值）；窄面板收到 `行宽 − 44`
-            //（= 删除键 20 ＋ 间距 16 ＋ 右沿 8），⛔ 不压住删除键。
             property <length> slider-width: max(0px, min(300px, self.width - 44px));
 
             UiText {
@@ -1137,10 +792,6 @@ export component DeviceRack inherits Rectangle {
                 accessible-label: root.send-gain-labels[send_index];
             }
 
-            // 滑块 (语义节点 + 导轨 + 滑块头 + 手势面): 一期起收进共享控件
-            // `HFader` —— 相对几何逐位保留 (节点 16 高、手势面 20 高、
-            // 头 12×12、行程扣减 12)。三条回调都在此包一层**路由边身份**
-            // (`send-edge-ids[send_index]`, ⛔ 不是行下标)。
             HFader {
                 x: 0;
                 y: 20px;
@@ -1171,8 +822,6 @@ export component DeviceRack inherits Rectangle {
                 }
             }
 
-            // ⭐ 删除这一条发送（任务单 `#160`）：携带**路由边身份**，⛔ 不是行下标。
-            // 一次点击 = 恰好一次 `commit_ops`（一个 `Op::DisconnectRouting`）。
             Rectangle {
                 x: parent.width - 24px;
                 y: 20px;
@@ -1211,11 +860,8 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 新建发送按所选辅助返回轨的身份建立边。
-        // 没有 aux 轨时 `enabled: false` ＋ 下方逐字原因（⛔ 不静默）。
         Rectangle {
             x: Tokens.space-4;
-            // ⭐ `#185`：有发送时 `82 + 40n`（`#159` 原式），空态再下移 22px。
             y: root.send-create-y;
             width: 160px;
             height: 22px;
@@ -1226,9 +872,6 @@ export component DeviceRack inherits Rectangle {
             accessible-role: button;
             accessible-id: "send-create-button";
             accessible-label: @tr("新建发送");
-            // `[UI-A11Y-003]` §7.3：无障碍动作与下面 `TouchArea.clicked` **逐字同一落点**。
-            // 不可用时由 `TouchArea.enabled` 拦住指针；无障碍动作与点击落到**同一个**
-            // `root.send-create()` —— 宿主对"没有 aux 轨"有自己的拒绝与逐字原因（⑤）。
             accessible-action-default => { root.send-create(); }
 
             UiText {
@@ -1264,11 +907,8 @@ export component DeviceRack inherits Rectangle {
             select(destination) => { root.send-aux-select(destination); }
         }
 
-        // 不可用时的**逐字**原因（可用时 `visible: false`，文本是空串）。
         UiText {
             x: Tokens.space-4;
-            // ⭐ `#185`：跟着按钮走 —— 有发送时仍是 `108 + 40n`（`#159` 原式），
-            // 空态 `send-create-y = 104` ⇒ `130..144`，仍在 `height` 之内（⛔ 不被裁掉）。
             y: root.send-create-y + 26px;
             width: parent.width - 16px;
             height: 14px;
@@ -1283,7 +923,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- 动态与侧链控制扩展面板 (G-S1, G-D4, G-D5, G-D6)
     Rectangle {
         x: 444px;
         y: root.dynamics-panel-y;
@@ -1296,7 +935,6 @@ export component DeviceRack inherits Rectangle {
         border-color: Tokens.line;
         clip: true;
 
-        // 标题行
         UiText {
             x: Tokens.space-4;
             y: 6px;
@@ -1308,7 +946,6 @@ export component DeviceRack inherits Rectangle {
             overflow: elide;
         }
 
-        // 行 1: 侧链键源切换 (G-S1)
         Rectangle {
             x: Tokens.space-4;
             y: 24px;
@@ -1340,7 +977,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 行 2: 压缩器与比率切换 (G-D6)
         Rectangle {
             x: Tokens.space-4;
             y: 48px;
@@ -1372,7 +1008,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 行 3: 限制器与 True-Peak (G-D5)
         Rectangle {
             x: Tokens.space-4;
             y: 72px;
@@ -1396,7 +1031,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 行 4: 瞬态塑形 (G-D4)
         Rectangle {
             x: Tokens.space-4;
             y: 96px;
@@ -1421,14 +1055,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ---------------------------------------- 一键装乐器（⭐ 任务单 `#164`）
-    // 两格读数：当前乐器（`乐器：<路径>` / `未装乐器`）＋ 一页"装 <名字>"按钮。
-    // 按钮只上报**下标**：路径 / `Op` / `commit_ops` 全在宿主（`host::wire_device_rack`）。
-    // ⭐ 任务单 `#210`：清单从"2 份硬编码候选"变成**库内全部**乐器（今天 20+ 条）
-    // ⇒ 同一行改成**分页**（每页 4~6 条 ＋ 两个翻页键），页面是**界面运行态**，
-    // ⛔ 不进工程、⛔ 不占 `apply_view` 的写点。
-    // ⚠ 这一行把下面整块（设备增删 / 建片段 / 设备卡片链 / 空态 / 插件占位）整体下移
-    //    40px（当前乐器行 20px ＋ 逐字原因行 14px ＋ 6px 间隔）—— 彼此的**相对**几何一位未变。
     UiText {
         x: Tokens.space-4;
         y: 136px;
@@ -1444,7 +1070,6 @@ export component DeviceRack inherits Rectangle {
     }
 
     for instrument_name[index] in root.instrument-names : Rectangle {
-        // ⭐ `#210`：只有当前页那几条在场（`index` 仍是**全清单**下标 ⇒ 上报不漂移）。
         visible: index >= root.instrument-page * root.instrument-per-page
             && index < root.instrument-page * root.instrument-per-page + root.instrument-per-page;
         x: 244px + 88px * (index - root.instrument-page * root.instrument-per-page);
@@ -1483,8 +1108,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ⭐ `#210`：翻页键（只在真的还有上一页 / 下一页时在场）。位置紧接最后一格按钮：
-    // `244 + 88×每页条数`，两个 24px 键 ⇒ 宽档右沿 824 ＝ 第一段右沿（⛔ 不越界）。
     if root.instrument-page > 0 : Rectangle {
         x: 188px;
         y: 136px;
@@ -1570,9 +1193,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ⭐ 下载采样库（任务单 `#196`）：落在"装乐器"按钮行右侧那一格。
-    // 可装清单为空时那一格才是空的（投影的 `sample-library-download-visible` 说了算）；
-    // 点击只上抛，取回脚本 / 落点 / 校验 / 安装戳全在宿主（`host::wire_device_rack`）。
     Rectangle {
         x: 244px;
         y: 136px;
@@ -1624,9 +1244,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // 不可用时的**逐字**原因（可用时 `visible: false`，文本是空串）。⛔ 不静默禁用。
-    // ⚠ 采样库未安装时这一格让给下面那条"未安装"提示（同一位置，互斥可见）——
-    //    "仓内清单为空"与"采样库没下载"是两句话，⛔ 不合并成一句假话。
     UiText {
         x: Tokens.space-4;
         y: 158px;
@@ -1645,11 +1262,6 @@ export component DeviceRack inherits Rectangle {
         accessible-label: root.instrument-install-reason;
     }
 
-    // ⭐ 任务单 `#211`：**点击之后**的回执行（"检查中…：X" / "已装上：X" /
-    // "装不了：缺样本（N 个文件）…"）。它**复用** `#196` 那一行 14px 的槽位，
-    // 优先级最高：有回执时，另外两句（可用性原因 / 采样库回执）让位。
-    // ⚠ 默认空串 + `visible: false` ⇒ 初始帧这一格一个像素都不画（⛔ 不动 1920 基准帧）；
-    //   也⛔ 不占布局（三个 `UiText` 都是绝对坐标，不是 `VerticalLayout` 的成员）。
     UiText {
         x: Tokens.space-4;
         y: 158px;
@@ -1665,8 +1277,6 @@ export component DeviceRack inherits Rectangle {
         accessible-label: root.instrument-install-status;
     }
 
-    // ⭐ 采样库读数（任务单 `#196`）：未安装 ⇒ 逐字 `"采样库未安装，点此下载（9.4 GiB）"`；
-    // 下载中 / 完成后 ⇒ 运行期状态（"下载中…" / "下载完成：下载 N｜校验通过 N/M｜失败 0"）。
     UiText {
         x: Tokens.space-4;
         y: 158px;
@@ -1682,10 +1292,6 @@ export component DeviceRack inherits Rectangle {
         accessible-label: root.sample-library-message;
     }
 
-    // ---------------------------------------- 设备增删 ＋ 建片段（⭐ 任务单 `#163`）
-    // 三个按钮共用**同一**可用性口径：工程里得有一条展示轨（片段也要摆在它上面）。
-    // 身份 / 参数缺省值 / 片段时长全部由宿主从权威工程与共享契约求；⛔ 本文件不拼身份、
-    // ⛔ 不写任何 tick / 参数值，也⛔ 不提交。
     Rectangle {
         x: Tokens.space-4;
         y: 176px;
@@ -1755,7 +1361,6 @@ export component DeviceRack inherits Rectangle {
             text: @tr("装混响");
             color: root.device-insert-available ? Tokens.bg-void : Tokens.ink-2;
             font-size: Tokens.font-size-xs;
-            // T-FIX-1498: fr/ru 译文在 84px 内两行呈现，不再硬裁。
             wrap: word-wrap;
             horizontal-alignment: center;
         }
@@ -1807,7 +1412,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // 不可用时的**逐字**原因（可用时 `visible: false`，文本是空串）。⛔ 不静默禁用。
     UiText {
         x: Tokens.space-4;
         y: 198px;
@@ -1838,10 +1442,6 @@ export component DeviceRack inherits Rectangle {
         accessible-label: root.clip-create-reason;
     }
 
-    // ---------------------------------------------------------------- 设备卡片链
-    // ⭐ `for … [i] in <model>`：条目数**就是**投影的设备数 —— 空链 ⇒ 一块卡片都不画。
-    // ⚠ 从 `136px` 下移到 `176px`：上面新增了 22px 的操作行 ＋ 14px 的不可用原因行
-    // （任务单 `#163`）⇒ 卡片 / 空态 / 插件占位整体下移 40px，彼此相对几何一位未变。
     for device_name[device_index] in root.device-names : Rectangle {
         x: Tokens.space-4;
         y: 216px + 46px * device_index;
@@ -1870,7 +1470,6 @@ export component DeviceRack inherits Rectangle {
             overflow: elide;
         }
 
-        // 已识别参数（人话标签 + 值 + 单位；来自契约；T-FIX-2002019：⛔ 不拼原始参数名）
         UiMonoText {
             x: Tokens.space-4;
             y: 18px;
@@ -1885,7 +1484,6 @@ export component DeviceRack inherits Rectangle {
             accessible-id: "device-" + device_index + "-recognised";
         }
 
-        // 未生效参数（引擎不认 ⇒ 写进设备也不会生效；只报名字）
         UiMonoText {
             x: Tokens.space-4;
             y: 30px;
@@ -1900,9 +1498,6 @@ export component DeviceRack inherits Rectangle {
             accessible-id: "device-" + device_index + "-unrecognised";
         }
 
-        // ⭐ T-FIX-2005134：外置插件的**延迟读数**（"延迟 N 采样"）。
-        // 外置插件设备的 `params` 为空 ⇒ 上面那条「已识别」恒为空串，这一行就是卡片上
-        // 唯一的读数（与手册截图口径「只显示插件名/延迟」一致）。内建设备是空串 ⇒ 不画。
         UiMonoText {
             x: Tokens.space-4;
             y: 18px;
@@ -1917,11 +1512,6 @@ export component DeviceRack inherits Rectangle {
             accessible-id: "device-" + device_index + "-latency";
         }
 
-        // 旁通开关：`accessible-checked` 现在**有真实状态**（`TrackV3::devices[i].bypassed`），
-        // 点击 = 一次 `commit_ops`（`host::wire_device_rack`）。
-        // (一期起走共享控件 `ToggleSwitch`: 几何 / 语义 / 落点逐位相同,
-        // flat 外观不变; physical 走软触 pill。)
-        // ⭐ 任务单 `#182`：落点报**设备身份**（`device-ids[device_index]`，⛔ 不是下标）。
         ToggleSwitch {
             x: parent.width - 116px;
             y: 4px;
@@ -1935,8 +1525,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 重排这台（上移 / 下移）：携带**设备身份** + 方向，宿主现查槽位生成一条
-        // `Op::MoveDevice`。端点变灰但可点（宿主可见拒绝、工程 Δ0）；键盘走 a11y 默认动作。
         Rectangle {
             x: parent.width - 116px;
             y: 24px;
@@ -1992,8 +1580,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // ⭐ 删除这一台（任务单 `#163`）：携带**设备身份**，⛔ 不是行下标。
-        // 一次点击 = 恰好一次 `commit_ops`（一个 `Op::RemoveDevice`）。
         Rectangle {
             x: parent.width - 28px;
             y: 4px;
@@ -2032,8 +1618,6 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- 空态
-    // ⚠ 逐字文案固定（判据按这一句断言）：没有设备时**不画**任何卡片。
     UiText {
         x: Tokens.space-4;
         y: 216px;
@@ -2042,7 +1626,6 @@ export component DeviceRack inherits Rectangle {
         text: @tr("无设备（点上方「装 EQ」或「装混响」）");
         color: Tokens.ink-2;
         font-size: Tokens.font-size-sm;
-        // T-FIX-950: fr 译文 89 显示宽度 > 420px/11px 容量；elide 只改绘制，不改 text/label/value。
         overflow: elide;
         visible: root.device-names.length == 0;
         accessible-role: text;
@@ -2050,17 +1633,6 @@ export component DeviceRack inherits Rectangle {
         accessible-label: @tr("无设备（点上方「装 EQ」或「装混响」）");
     }
 
-    // 插件宿主卡片 [v2.0.0] —— 明确未实现, 只登记占位卡片与 ID
-    //
-    // ⭐ 任务单 `#187`（同文件扩段，两处几何修）：
-    //   ① **空设备链**（`n == 0`）时，空态文案 `device-rack-empty` 住 `216..236`，
-    //      而 `#163` 的原式把这张卡放在 `216 + 4 = 220..242` ⇒ **压住文案 16px**
-    //      （1024 档实测 `(8,711,420,20)` ⟂ `(8,715,420,22)`）。空链时整体让到
-    //      `240`（与文案留 4px）；有设备时仍是 `216 + 46n + 4`，一位不动。
-    //   ② **卡片底沿不许越过第一段裁剪区**：1024 档 `device-rack` 高 281，
-    //      `n == 1` 时原式落在 `266..288` ⇒ 底部 7px 被 `clip: true` 吃掉＝半张卡。
-    //      放不下就整张撤下（与 `#184`「⛔ 不留碎片」同一条纪律）；1440/1920 上
-    //      `288 ≤ 367/393` ⇒ 照旧在场、几何一位不动。
     Rectangle {
         x: Tokens.space-4;
         y: root.placeholder-y;
@@ -2088,74 +1660,24 @@ export component DeviceRack inherits Rectangle {
         }
     }
 
-    // ------------------------------------ 第二段的水平贴合（⭐ 任务单 `#183`）
-    //
-    // ⚠ 原来这里是**两条常量**（`x: 840px; width: 544px` ⇒ 右沿 1384）。窗口宽于 1392 时
-    // 整栏可见，**窄于 1392 就被父级 `clip` 裁掉** —— 那正是 `#180`／`#181` 逐字登记的
-    // 已知边界。现在两个值由面板宽度算出：
-    //
-    // | 面板宽 | 左沿 | 宽 | 右沿 | 读数 |
-    // | :--- | :--- | :--- | :--- | :--- |
-    // | 1920 | 840 | 544 | 1384 | 与 `#180` **逐像素一致**（面板 ≥ 1392 时公式恒等于常量） |
-    // | 1440 | 840 | 544 | 1384 | 同上（1440 ≥ 1392） |
-    // | 1280 | 840 | 432 | 1272 | 宽度让给面板右沿，⛔ 不越界、⛔ 不与第一段重叠（第一段止于 824） |
-    // | 1024 | 696 | 320 | 1016 | 触到 320 下限后左沿才开始左移 —— ⭐ `#184` 起第一段同时收窄到 680，⛔ 不再重叠 |
-    //
-    // ⛔ 本文件仍然只有一套绝对坐标；这里只是把两段里**唯一越界的那两个常量**换成
-    // "宽面板恒等于常量"的算式 —— 所以 1920/1440 两档的几何与像素一位不动。
-    // ⭐ `#184`：第一段那一侧由上面的 `first-rack-width` / `first-side-width` 负责，
-    // 两段的间隔恒为 `Tokens.space-6`（16px）。
     property <length> master-rack-width: max(320px, min(544px, root.width - 848px));
     property <length> master-rack-x: min(
         840px,
         max(Tokens.space-4, root.width - self.master-rack-width - Tokens.space-4),
     );
-    /// 第二段里 EQ 那一格（`master-device-eq-panel`）的宽度：宽面板 328（`#181` 的原值），
-    /// 窄面板让到"插设备按钮（止于 192）之后、右沿留 16"。**唯一**算这一格的地方。
     property <length> master-eq-panel-width: min(328px, root.master-rack-width - 208px);
-    /// 第二段里 EQ 面板的**左沿**（相对本段）：`段宽 − 面板宽 − 16`。
-    ///
-    /// ⭐ 任务单 `#189`：它同时是"装设备不可用原因行"宽度的唯一依据 —— 那一行原来写
-    /// `parent.width - 16px`（整段宽），右边 328px 钻到**不透明**的面板底下被盖住
-    /// （1920 档实测 `(848,743,528,14) ⟂ (1040,713,328,48)`）。两处都从这一格算 ⇒
-    /// 面板与原因行不可能再各自漂移。
     property <length> master-eq-panel-x: root.master-rack-width - root.master-eq-panel-width - 16px;
 
-    // ------------------------ 主总线段高 / 卡片容量（⭐ 任务单 `#190`，缺口①）
-    //
-    // 缺口①：段高**上限** 260px、卡片 `y = 72 + 46n`（高 44 ＋ 2px 间隙）⇒ 第 5 张卡
-    // `256..300` 越过段底 `260`，被段的 `clip` 吃掉 —— 用户看不到第 5 台及以后。
-    //
-    // 处置（产品裁决：截断 ＋ 显式报数，⛔ 不做滚动）：
-    //   - 段高与下面容器**共用同一个算式**（⛔ 不复制第二个 `260`）；
-    //   - 容量 `N = floor((段高 − 72) / 46)` —— **算出来**，⛔ 不写死（1920 档 260 ⇒ 4）；
-    //   - 只画前 N 张卡，第 N+1 台起不画；腾出的**标题行右侧计数格**改画截断报数
-    //     （见下面 `master-device-truncation-note`）⇒ 几何一位不动、⛔ 不与卡片相交。
     property <length> master-segment-height: min(260px, root.height - 28px);
     property <int> master-visible-card-count: max(
         0,
         floor((root.master-segment-height - 72px) / 1px / 46),
     );
 
-    // ---------------------------------------- 主总线设备链（⭐ 任务单 `#180`）
-    //
-    // ⭐ **第二段、第二个目标**：主总线（`master_bus_track_id`）上的设备可以在这里
-    // 增 / 删。它**不是**第一段的另一种画法 —— 两段的寻址单位不同：
-    // 第一段的装 / 删落在展示轨（`device_rack_track`），这一段的装 / 删落在主总线
-    // （`master_device_track`）。⛔ 本文件不拼身份、⛔ 不写参数值、⛔ 不提交；
-    // 每台的身份来自 `master-device-ids[master_device_index]`，Op 与值域由宿主求。
-    //
-    // ⚠ 几何：它住在面板右侧（宽面板上第一段止于 824px），左沿 / 宽度由上面的
-    // `master-rack-x` / `master-rack-width` 按面板宽度算 —— 宽面板上仍是 `840/544`
-    // （`#180` 的原值），窄面板上右沿贴到 `面板宽 − 8`，⛔ 不再被父级 `clip` 裁掉。
-    // ⭐ `#184`：窄面板上第一段先收窄（`first-side-width`），两者之间**恒留 16px**。
     Rectangle {
         x: root.master-rack-x;
         y: 28px;
         width: root.master-rack-width;
-        // 面板矮于 288px 时先收自己的高度（`#180` 的 260 是**上限**，不是下限）——
-        // 否则容器底边会被面板的 `clip` 切掉 7px（1280×800 档实测）。
-        // ⭐ `#190`：与 `master-segment-height` **同一个值**（容量 `N` 从它算出）。
         height: root.master-segment-height;
         background: Tokens.bg-panel;
         border-radius: Tokens.radius-md;
@@ -2166,11 +1688,9 @@ export component DeviceRack inherits Rectangle {
         accessible-id: "master-device-rack";
         accessible-label: @tr("主总线设备链");
 
-        // 标题 —— 逐字来自投影（没有主总线时**就是**不能装的逐字原因）。
         UiText {
             x: Tokens.space-4;
             y: Tokens.space-2;
-            // 右沿留出计数那一格（144 ＋ 16 间距）⇒ 544 宽时仍是 360（`#180` 的原值）。
             width: parent.width - 184px;
             height: 16px;
             text: root.master-device-label;
@@ -2183,12 +1703,10 @@ export component DeviceRack inherits Rectangle {
         }
 
         UiMonoText {
-            // 右沿钉在 `宽度 − 16`（544 宽时 = 384，`#180` 的原值）。
             x: parent.width - 160px;
             y: Tokens.space-2;
             width: 144px;
             height: 16px;
-            // ⭐ `#190`：装不下时这一格让给下面的截断报数（两者**互斥**，几何同一格）。
             visible: root.master-device-names.length <= root.master-visible-card-count;
             text: @tr("{} 台设备", root.master-device-names.length);
             color: Tokens.ink-2;
@@ -2198,10 +1716,6 @@ export component DeviceRack inherits Rectangle {
             accessible-label: @tr("{} 台设备", root.master-device-names.length);
         }
 
-        // ---- 截断的**如实报数**（⭐ 任务单 `#190`，缺口①）----
-        // 卡片只画前 `master-visible-card-count` 张（第 N+1 张起本来会被段底 `clip` 吃掉）；
-        // 没画出来多少台必须**说出来**（数字来自 `names.length − 容量`，不是估计）。
-        // 与计数格互斥占同一格 ⇒ ⛔ 不新增几何、⛔ 不压卡片。
         if root.master-device-names.length > root.master-visible-card-count : UiMonoText {
             x: parent.width - 160px;
             y: Tokens.space-2;
@@ -2210,14 +1724,12 @@ export component DeviceRack inherits Rectangle {
             text: @tr("还有 {} 台设备未显示", root.master-device-names.length - root.master-visible-card-count);
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
-            // T-FIX-950: de 译文 33 > 144px/10px 容量；elide 只改绘制，不改 text/label/value。
             overflow: elide;
             accessible-role: text;
             accessible-id: "master-device-truncation-note";
             accessible-label: @tr("还有 {} 台设备未显示", root.master-device-names.length - root.master-visible-card-count);
         }
 
-        // ---- 两个装设备按钮：可用性由 `master-device-insert-available` 单一决定 ----
         Rectangle {
             x: Tokens.space-4;
             y: 28px;
@@ -2276,7 +1788,6 @@ export component DeviceRack inherits Rectangle {
                 text: @tr("装混响");
                 color: root.master-device-insert-available ? Tokens.bg-void : Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-1498: fr/ru 译文在 84px 内两行呈现，不再硬裁。
                 wrap: word-wrap;
                 horizontal-alignment: center;
             }
@@ -2292,13 +1803,9 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 不可用时的**逐字**原因（可用时 `visible: false`，文本是空串）。⛔ 不静默禁用。
         UiText {
             x: Tokens.space-4;
             y: 52px;
-            // ⭐ 任务单 `#189`：右沿**收在面板左沿之前**（留 `space-4` 间隙）。
-            // 原来这里是 `parent.width - 16px` —— 面板不透明且后绘制，原因行右侧
-            // 328px 被它盖住（三档实测均相交）。完整文案仍挂在 `accessible-label`。
             width: max(96px, root.master-eq-panel-x - Tokens.space-4 - Tokens.space-4);
             height: 14px;
             text: root.master-device-insert-reason;
@@ -2311,17 +1818,7 @@ export component DeviceRack inherits Rectangle {
             accessible-label: root.master-device-insert-reason;
         }
 
-        // ⭐ 主总线 EQ 低架增益（任务单 `#181`）：与展示轨那一格**同一副**滑块
-        // （当前值 / 值域 / 归一化位置全部是**注入**值，⛔ 本文件不造范围表）。
-        //
-        // 几何：住在标题行右侧此前**空白**的区域（x=200..528，相对本段）⇒ 绝对
-        // x=1040..1368，右沿 1368 ≤ 1384（本段的右沿）—— ⛔ 没有把第二段往右扩。
-        // ⚠ **`#189` 更正**：这里曾经写着"与装设备原因行在 x 上重叠，但两者互斥"。
-        // 那句是错的：互斥的只是面板**里面的** value / slider，**面板自己**（`groupbox`）
-        // 无条件画。没有主总线时原因行（y=52..66）右侧 328px 就钻到这块不透明面板底下
-        // 被盖住（三档实测均相交）。现在原因行的宽度从 `master-eq-panel-x` 算 ⇒ 互不相交。
         Rectangle {
-            // 右沿钉在 `本段宽度 − 16`（544 宽时 x=200 / 宽 328 ⇒ `#181` 的原值）。
             x: root.master-eq-panel-x;
             y: 22px;
             width: root.master-eq-panel-width;
@@ -2346,7 +1843,6 @@ export component DeviceRack inherits Rectangle {
                 overflow: elide;
             }
 
-            // 当前值（可用时）—— 逐字来自投影。
             UiMonoText {
                 x: 8px;
                 y: 14px;
@@ -2362,7 +1858,6 @@ export component DeviceRack inherits Rectangle {
                 accessible-label: root.master-device-eq-gain-db + " dB";
             }
 
-            // 不可用时的**逐字**原因（同一个槽位；⛔ 不静默隐藏滑块）。
             UiText {
                 x: 8px;
                 y: 14px;
@@ -2378,12 +1873,6 @@ export component DeviceRack inherits Rectangle {
                 accessible-label: root.master-device-eq-reason;
             }
 
-            // 滑块 (语义节点 + 导轨 + 0 dB 刻度 + 滑块头 + 手势面):
-            // 一期起收进共享控件 `HFader` —— 与展示轨那一格同一副滑块,
-            // 相对几何逐位保留 (轨宽 = 本格宽 − 28、刻度扣减 28、行程扣减 40);
-            // 不可用时整副隐藏 (`parts-visible` / `node-visible` / `touch-visible`
-            // 同落 `master-device-eq-available`, 与旧内联「子件随节点同隐」一致)。
-            // ⭐ 任务单 `#182`：按下携带**设备身份**（`master-device-eq-device-id`）。
             HFader {
                 x: 8px;
                 y: 28px;
@@ -2418,9 +1907,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // ---- 设备卡片链：条目数**就是**投影的主总线设备数（空链 ⇒ 一块都不画）----
-        // ⭐ `#190`：只画前 `master-visible-card-count` 张（第 N+1 张起越过段底、会被
-        // `clip` 吃掉）—— 少画的台数由上面的截断报数**逐字说出**，⛔ 不静默消失。
         for master_device_name[master_device_index] in root.master-device-names : Rectangle {
             x: Tokens.space-2;
             y: 72px + 46px * master_device_index;
@@ -2456,7 +1942,6 @@ export component DeviceRack inherits Rectangle {
                 overflow: elide;
             }
 
-            // 已识别参数（与展示轨那一段**同一份** `effect_params::recognise` 分档）
             UiMonoText {
                 x: Tokens.space-3;
                 y: 18px;
@@ -2471,7 +1956,6 @@ export component DeviceRack inherits Rectangle {
                 accessible-id: "master-device-" + master_device_index + "-recognised";
             }
 
-            // 未识别参数（引擎不认 ⇒ 写进主总线也不会生效）
             UiMonoText {
                 x: Tokens.space-3;
                 y: 30px;
@@ -2486,12 +1970,6 @@ export component DeviceRack inherits Rectangle {
                 accessible-id: "master-device-" + master_device_index + "-unrecognised";
             }
 
-            // ⭐ 旁通开关（任务单 `#181`）：与展示轨那一段**同一副**开关（`accessible-checked`
-            // 有真实状态，点击 = 一次 `commit_ops`），只是目标轨是主总线 —— 宿主用
-            // `DeviceTarget::Master` **显式**寻址。⛔ 不在这里判断"有没有主总线"：
-            // 卡片本身只按主总线的设备数生成 ⇒ 0 台时这个开关**不出现**。
-            // (一期起走共享控件 `ToggleSwitch`, 与展示轨那一段同一副。)
-            // ⭐ 任务单 `#182`：落点报**设备身份**（⛔ 不是下标）。
             ToggleSwitch {
                 x: parent.width - 116px;
                 y: 4px;
@@ -2507,8 +1985,6 @@ export component DeviceRack inherits Rectangle {
                 }
             }
 
-            // ⭐ 删除这一台：携带**设备身份**（⛔ 不是行下标）。
-            // 一次点击 = 恰好一次 `commit_ops`（一个 `Op::RemoveDevice`，目标主总线）。
             Rectangle {
                 x: parent.width - 28px;
                 y: 4px;
@@ -2547,7 +2023,6 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // 空态：没有设备时**不画**任何卡片。
         UiText {
             x: Tokens.space-3;
             y: 72px;

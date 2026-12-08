@@ -1,28 +1,4 @@
 //! ⭐ T-FIX-339（插件崩溃隔离）：子进程探测器。
-//!
-//! 一期宿主是**进程内** VST3 宿主：坏插件在 `dlopen` / 工厂枚举 / 验证激活时
-//! `abort()` 或无限挂起会带走整个应用与音频线程。`catch_unwind` 抓不住 `abort()` /
-//! SIGSEGV，唯一可靠的隔离边界是**进程**。
-//!
-//! 本模块提供两半：
-//! - [`run_probe_scan`]：在**子进程**里执行「加载模块 → 枚举类 → 验证激活」，把结果
-//!   编码成紧凑文本协议写到 stdout；任何 panic / abort 都只杀子进程。
-//! - [`spawn_scan`]：父进程用 [`std::process::Command`] 启动探针子进程，带**超时**
-//!   （`try_wait` 轮询 + `kill`），崩溃 / 超时 / 非零退出 ⇒ 一条 `error` 描述符，
-//!   父进程存活、继续扫下一个候选。
-//!
-//! 探针可执行文件定位：环境变量 `YEBAN_PLUGIN_PROBE_BIN`（部署 / 测试注入）；未设置时
-//! 回退到与当前 exe 同目录的 `yeban-plugin-probe`（[`probe_binary_path`]）。
-//! ⚠ 部署约定：应用分发必须携带该探针二进制；缺失时 [`spawn_scan`] 返回 `None`，
-//! 由调用方显式登记「未隔离」缺口而不是静默降级（不把 phase 2 当成已解决）。
-//!
-//! 协议（stdout，每行一条，`\t` 分隔；`%` 后是转义后的字节）：
-//! ```text
-//! V\t<vendor>
-//! C\t<tuid-hex>\t<name>\t<category>\t<kind: i|e|u>\t<error|->
-//! E\t<error>
-//! OK
-//! ```
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -87,9 +63,6 @@ fn unesc(s: &str) -> String {
 }
 
 /// 在子进程内执行扫描探测，把结果写到 stdout（供父进程按协议解析）。
-///
-/// 本函数**不返回 Result**：任何失败都编码成 `E\t...` 行（子进程随后正常退出）；
-/// 只有 `abort()` / SIGSEGV 才会让子进程异常退出 —— 那正是父进程要检测的崩溃信号。
 pub fn run_probe_scan(path: &str) {
     let mut stdout = std::io::stdout().lock();
     match crate::vst3::Vst3Module::load(path) {
@@ -122,7 +95,6 @@ pub fn run_probe_scan(path: &str) {
                     }
                 }
             }
-            // ARA 探针同样在子进程内跑：它也可能触发坏插件崩溃。全字段编码成一行。
             if let Some(ara) = crate::ara::inspect_ara_factory(&module) {
                 let types: Vec<String> = ara
                     .analyzeable_content_types
@@ -198,7 +170,6 @@ fn decode(output: &str) -> ProbeScanResult {
                 };
                 let err = parts.next().map(unesc).filter(|s| s != "-");
                 let id = crate::types::tuid_from_hex(id_hex);
-                // T-FIX-819：探针子进程按 category 重算 non_component（wire 协议不变）。
                 let non_component = crate::vst3::is_non_component_class(&category);
                 classes.push(PluginClass {
                     id,
@@ -246,7 +217,6 @@ fn decode(output: &str) -> ProbeScanResult {
 }
 
 /// 在子进程里探测一个模块；返回 `None` 表示探针不可用（未部署 / 无法启动），
-/// 由调用方决定是否降级。崩溃 / 超时 / 非零退出返回一条 `error` 结果，父进程存活。
 #[must_use]
 pub fn spawn_scan(path: &Path, timeout: Duration) -> Option<ProbeScanResult> {
     let bin = probe_binary_path()?;

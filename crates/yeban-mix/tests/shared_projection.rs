@@ -1,9 +1,4 @@
 //! `T-FIX-1546`：共享投影的**直接判据**。
-//!
-//! 这里直接断言 `yeban_mix::InsertProjection::from_devices` 这一份唯一实现，
-//! 覆盖任务要求的六类器件（通道条/饱和/混响/卷积/延迟/采样延迟）投影行为，
-//! 以及卷积 IR 的位级摘要（PDC 与离线导出的前提）。engine 与 render 的行为
-//! 判据保持原位；本文件证明它们调用的那一份本身被钉住。
 
 use yeban_mix::{
     DelayField, InsertProjection, StripField, convolution_ir_frames, synthesise_impulse_response,
@@ -69,7 +64,6 @@ fn saturation_reverb_and_delay_collect_every_source_in_chain_order() {
         SR,
         BPM,
     );
-    // [T-FIX-2006378] 每族按链顺序取全部来源设备，逐台串联执行；旧口径“只取首个”已废止。
     assert_eq!(p.saturation.len(), 2);
     assert_eq!(p.saturation[0].drive, 0.3);
     assert_eq!(p.saturation[1].mix, 0.5);
@@ -88,7 +82,6 @@ fn convolution_plan_carries_a_bit_exact_ir_and_runtime_helpers() {
     assert_eq!(plan.ir().len(), convolution_ir_frames(SR));
     assert_eq!(plan.params().wet, 1.0);
     assert_eq!(plan.ir_r(), None, "缺省双单声道");
-    // 同一组旋钮两次合成逐位相同（PDC/离线摘要不回归的前提）。
     let a = synthesise_impulse_response(plan.ir_frames(), 0.35, SR, 7);
     let b = synthesise_impulse_response(plan.ir_frames(), 0.35, SR, 7);
     assert_eq!(a, b, "IR 合成必须逐位确定");
@@ -122,7 +115,6 @@ fn bypassed_and_unknown_devices_do_not_produce_any_insert() {
 
 #[test]
 fn whitelist_is_read_from_the_shared_spelling_tables() {
-    // 直接遍历共享实现的拼写表：每个 strip / delay 拼写都必须被投影认下。
     for &(name, _) in StripField::SPELLINGS {
         assert!(
             !project(&[(name, 0.5)]).strip.is_empty(),

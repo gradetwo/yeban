@@ -1,226 +1,4 @@
 //! `[MUST-GATE-001]` 的**运行期**断言：实时回调路径 **零分配 / 零释放 / 零锁等待 / 零阻塞 I/O**。
-//!
-//! 规范原文（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` §5.1 第 1 条）：
-//!
-//! > **音频线程零安全违规 (Zero Glitch / Zero Alloc)**：实时音频回调函数内严禁出现任何堆内存分配
-//! > （`malloc`）、堆释放（`free`/`drop`）、文件/网络 I/O 或互斥锁争用，
-//! > **CI 运行时通过内存分配 Hook 进行严格断言**。
-//!
-//! # 这条判据的四个分量（本文件逐分量都要证）
-//!
-//! | 分量 | 仪器 | 判据 |
-//! | :--- | :--- | :--- |
-//! | 堆分配 | 计数型全局分配器（**按线程**武装） | 窗口内 `allocations == 0` |
-//! | 堆释放 | 同一个分配器的 `dealloc`/`realloc` | 窗口内 `deallocations == 0` |
-//! | 锁争用 | [`yeban_engine::rt_probe::RtLockProbe`]（**见证型**：每量子做一次非阻塞试探） | 窗口内 `lock_blocking == 0 && lock_waits == 0` |
-//! | 阻塞 I/O | [`yeban_engine::rt_probe::diag`]（实时路径上**唯一**的诊断/I-O 边界） | 窗口内 `io_requests == 0 && io_ops == 0` |
-//!
-//! 前两个分量自 `rt_zero_alloc` 的第一版起就有（10 000 量子 + 63 次快照交换）；
-//! **本版补的是后两个**，并把场景从 2 个扩到 6 个（每个场景都断言**四元组全 0**）。
-//!
-//! # 为什么"没写锁"不等于"运行期零锁"（见证的必要性）
-//!
-//! `crates/yeban-engine/src/rt.rs` 的实时路径里本来就没有 `Mutex::lock`。但
-//! "grep 不到锁"只是**源码形状**的证据，它无法回答"**这条路径运行起来到底碰没碰到锁**"——
-//! 一个永远读 0 的计数器与"没有计数器"在读数上完全一样。因此探针必须**有牙**：
-//!
-//! 1. **位置见证**：`EngineRuntime::render_block` 每个量子调用一次
-//!    [`rt_probe::quantum_enter`]，窗口内 `quanta_visits` **必须等于**本窗口处理的量子数
-//!    （本文件每个场景都断言这条）⇒ 探针位置确实在**被执行到**的代码里；
-//! 2. **能力见证**：同一次 `quantum_enter` 会对 `rt_probe::rt_path_lock()` 做一次
-//!    `try_lock`（**不等待**），成功次数记进 `lock_try_successes` ⇒ 断言
-//!    `lock_try_successes == quanta_visits` 即证明"这条路径**真的能操作那把锁**，
-//!    因此在同一个窗口里 `lock_blocking == 0` 是**测出来的 0**；
-//! 3. **正对照**：判据 ⑦ 在**非 RT 路径**上让同一个探针非 0（含"已被别的线程持有"的
-//!    争用对照，观察到 `lock_waits == 1`），证明读数有判别力；
-//! 4. **注入**：④ 组注入（见模块文档末尾）各自把判据打红后**逐字节还原**。
-//!
-//! # 十七个场景（在既有 `harness = false` 风格上扩展；㉓ 由 `line/engine-drums` 追加；
-//! ⑲d 由 `line/engine-12` 追加在同一窗口里；㉙ 由 `#66` 的步 2 追加）
-//!
-//! | # | 场景 | 覆盖的实时路径 |
-//! | :-: | :--- | :--- |
-//! | ① | 纯渲染 10 000 量子（`filled_project`） | 事件批量出队 → 快照边界 → 逐轨合成/电平 → 母线限制器 → 两路 SPSC 发布 |
-//! | ② | 快照交换 63 次逐步 + 1 000 次高频 | `SnapshotReader::begin_block` 的原子切换 + 旧快照入退役队列 |
-//! | ③ | 走带 200 轮命令 + 2 000 量子播放 + 500 量子停住 | `EngineEvent::Transport` 出队应用、整数 tick 推进、`SeekTicks` 的声部释放、停住分支 |
-//! | ④ | 电平计量 10 000 量子 + UI 侧 60Hz 抽干 | 每轨/母线电平状态机 + **每量子恰好一次**批量发布 |
-//! | ⑤ | 自动化求值 2 000 量子（每量子一批 `SetParam`：**逐轨增益 ＋ 主总线增益 ＋ 声相左/右**四个槽位；⑤f 是声相那条**逐样本平滑**路径的覆盖度见证） | 控制侧 `automation_value_at` → 控制侧换域（`db_to_gain`）→ SPSC → 实时侧**参数目标表**（`crate::param`：事件边界建槽位/更新目标 + 逐样本平滑乘法）＋ 主总线槽位的逐样本立体声乘法（`ParamTable::apply_master`） |
-//! | ⑥ | 限制器/混音链 2 000 量子（滤波器 + 声相 + **主总线推子** + 前瞻限制 + 声部窃取） | `BusLimiter::process_stereo`、声相增益乘加、`scale_bus` 的主总线逐样本乘、声部窃取路径 |
-//! | ⑬ | 回调缓冲长度边界：1/2/3/127/128/129/1024/1025 帧 × 25 轮 + 非帧对齐缓冲 | `process_quantum` 的**任意长度**切块与逐帧交错拷贝、尾部残余样本契约 |
-//! | ⑭ | 采样率 × 项目声明 `block_size` 全组合切换（2 000 量子） | `render_block` 的**重新武装**分支：`MeterBank::set_quanta_per_second`、`SynthEngine::begin_snapshot`、`Transport::arm` |
-//! | ⑮ | 播放中「`Op` 层编辑 / 撤销 → 重新发布快照」2 000 轮 + 主线程排空 | `Op::apply`/`apply_inverse` 的模型改写 → 快照重建 → 原子发布 → 切换 + 旧快照入退役队列 |
-//! | ⑯ | 满批事件洪峰 128 条/量子 × 500 量子（参数 + 音符 + 走带混排） | `EventReceiver::drain_with` 的**满块**边界（`[EngineEvent; SCRATCH_EVENTS]`） |
-//! | ⑰ | PDC 补偿延迟线：2 000 量子稳态 + 1 000 量子跨快照**重新武装**（32 → 96 帧） | `CompensationBank::rearm` 的 `set_delay` 分支 + 逐样本环形延迟读写（`ROAD-M2-004` 接线之后新增；行为判据在 `tests/pdc_mix_path.rs`） |
-//! | ⑱ | 退役队列欠容（容量 1 + 控制面**故意**不排空）64 轮 | `SnapshotReader::retire_or_stash` 的 `PushError::Full` 分支 ⇒ `note_suppressed(SnapshotRetireStash)`（`N6` 选项 A） |
-//! | ⑲ | 电平容量不足（轨道数 `SCRATCH_METERS + 44` = 300）100 量子 | `render_block` 的"轨道数 > 暂存槽 − 1"分支 ⇒ `note_suppressed(MeterCapacityDrop)`（`N6` 选项 A）；**⑲d**（`line/engine-12`）在同一窗口里追加"SPSC 环满的丢帧读数"`EngineStats::meter_dropped_frames`：`写入 + 丢弃 == 量子数 × SCRATCH_METERS`（等号）且丢弃 > 0 |
-//! | ⑲e | 电平容量**边界**（轨道数**恰好** `SCRATCH_METERS − 1` = 255）64 量子 | 同一条判定的**另一侧**：`metered_tracks > track_budget` 是**严格大于** ⇒ 恰好等于时零丢弃、零被抑制诊断，但仍然每量子发满一批（`line/engine-26` 注入 R17 的处置：把 `>` 改成 `>=` 时只有本场景变红） |
-//! | ⑳ | 设备回调体 2 000 次（`yeban_engine::device::render_callback`） | cpal 建流的闭包、`NullBackend::render` 与判据调用的**同一个**函数 ⇒ "回调里多做了事"（分配/锁/I-O/日志）在这里变红；**feature `device` 门控**（`--no-default-features` 下本场景不跑） |
-//! | ㊻ | 异率设备回调体 2 000 次（`yeban_engine::device::render_callback_converted`，48000 工程 → 44100 设备，T-FIX-72） | `open_output` 异率分支的闭包与判据调用的**同一个**函数 ⇒ 采样率转换层里多做事（分配/锁/I-O/日志）在这里变红；记账见证为量子/输入帧/输出帧三方对账；**feature `device` 门控** |
-//! | ㉑ | 节拍器 2 000 量子全程打拍（`transport.metronome_enabled = true`；关闭侧另 200 量子） | `render_block` 的 3a'（`metronome::render_quantum`）：每拍帧位置反算（`Transport::frames_until_tick` 的整数 `div_ceil`）、强弱拍增益选择、逐样本"比对 + 一次乘 + 两次加"、**跨量子延续**的游标；关闭侧覆盖"整段跳过"分支。行为判据在 `tests/metronome_render.rs` |
-//! | ㉒ | 每轨插入**混响** 10 000 量子（两条轨）＋ 31 次同采样率重新武装 ＋ **1 次换采样率**（48 → 44.1 kHz） | `render_block` 的 3a'''（`Reverb::process`：环形缓冲读写 + 单声道取中值）与快照边界的 `Reverb::set_params`；换采样率那一段覆盖**守卫**（延迟线不在音频线程重建）。这是本文件里**唯一**一个"武装需要堆"的器件 ⇒ 分配必须全部发生在构造期。行为判据在 `tests/reverb_insert.rs` |
-//! | ㉓ | 每轨**鼓机音源** 10 000 量子（两条轨：一条鼓机、一条复音）＋ 31 次同采样率重新武装 ＋ **1 次换采样率**（48 → 44.1 kHz）＋ **1 次换回复音合成器** | `SynthEngine::render_track` 的鼓机分支（`DrumNoteMap::voice_for` → `DrumMachine::trigger` → `DrumMachine::render`）与快照边界的 `DrumMachine::set_params` / `set_sample_rate`。⚠ 与 ㉒ **相反**：鼓机没有延迟线 ⇒ 换采样率**照常武装**（不分配），因此本场景是「换采样率也必须零分配」的唯一判据。行为判据在 `tests/drums_instrument.rs` |
-//! | ㉔ | 环音符**窃取淡出窗口**：16 条 `NoteOn` **先走一个量子**灌满池（⚠ 触发量子与窃取量子必须错开，否则被窃取者电平 ≈ 0 ⇒ 3 ms release 立刻 Idle、`pending` 被回收丢掉）＋ 第 17 条**软窃取** ＋ **窗口内**推新音符自己的 `NoteOff`（3 个窗口：窃取量子 / 松键量子 / 64 量子回收），全部走 `note_project(&[])`（**零**已调度音符 ⇒ 声音只可能来自环音符） | `rt.rs::render_block` 的 `EngineEvent::NoteOn` 分支（灌满 + 软窃取，`pending` 挂起）＋ `EngineEvent::NoteOff` 分支 ＋ ⭐ `polysynth.rs::PolySynth::note_off` 的**挂起匹配**支路（`pending.is_some() && pending_freq_hz == freq_hz` ⇒ `pending_released = true`）与提升点的 `Adsr::gate_off()`。⚠ ⭐ 本行曾写"既有场景没有一条走到这条支路"—— **注入实测证否**：在挂起支路注入一次 `Vec::with_capacity(1)` 时 ⑯ 也红（`alloc=15`）⇒ ⑯ **偶然**覆盖 15 次，但⛔ 不断言、⛔ 不确定、且池里混着已调度音符 ⇒ ㉔ 把它做成**确定性 + 带断言**的覆盖。行为判据在 `rt.rs` 的 `a_release_for_the_stolen_note_works_inside_the_fade_window_and_after_promotion` 与 `tests/two_path_gain.rs` |
-//! | ㉙ | 每轨 **SFZ 音源** 10 000 量子（一条轨、两条区域覆盖两个音高）＋ **1 次换采样率**（48 → 44.1 kHz）＋ ⭐ **1 000 量子 CC 探针腿**（`#107`：先发一条 `ControlChange`，之后逐块读数的探针恒为 `Some`） | `SynthEngine::render_track_with_cc` 的 **SFZ 分支**（`SfzVoicePool::trigger_note` 的区域扫描 → `SfzVoicePool::render_into_with_cc` 的逐声部线性插值＋增益乘加＋`ampeg_run_with_cc_and_velocity(probe = Some)` 的 CC 求值分支）与快照边界（`begin_snapshot` 的器件重武装；⛔ **不**重建摊平表 —— 那是控制侧、窗口外）＋ `rt.rs::render_block` 的 `EngineEvent::ControlChange` 分支（写 `ControlChangeState`：一次表写 ＋ 一次位或）。⚠ 与 ㉓ 的**结构差别**：鼓机是"触发一次、器件内部推进"，SFZ 是"**多声部**（每条匹配区域一个）＋**跨量子延续的源位置**" ⇒ 池的扫描与逐声部循环都要落在零分配量程内。覆盖度见证＝窗口内总能量 > 0（③ 腿另有 `control_change(1) == Some(64)` 与 `events_applied` ＋1 两条）。行为判据在 `tests/sfz_instrument.rs` 的 S63／S64（起音帧数逐帧等于规范公式） |
-//! | ㊷ | **实时音频片段**（`ClipContent::Audio`，任务单 `#135`）1 000 量子：单声道 `0.5` 常量 PCM（`Arc<[f32]>`，48 kHz，5 s ⇒ 覆盖**整段**摆放）＋ 摆放起点 tick 0 / 时值 9 600 tick（240 000 帧） | `rt.rs::render_branch` 的 ⭐ 音频片段累加分支（`audio_clip::mix_into`：绝对帧 → 素材帧 → 交织下标 → 一次乘加）＋ 快照构造期的摆放投影（`project_audio_clips` 的 tick→帧换算、增益门、全序排序；这些在**窗口之外**，但窗口里读到的区间与 PCM 只来自它们）。⚠ **没有**逐样本游标可覆盖：位置由走带绝对帧导出 ⇒ `EngineRuntime` **＋0 B**。覆盖度见证＝窗口**最后一个**量子 256 个样本全非零且峰值 ≈ `0.5 × 1/√2`。行为判据在 `tests/audio_clip_render.rs` |
-//! | ㊸ | **发送/总线路由** 2 000 量子（任务单 `#154`：轨 A `SendToAux` → aux 总线暂存 → `BusToMaster` → master；⭐ `#299` 起 aux 还挂**非恒等**的 pan 与一条 `mute=true` 的 aux，主总线也挂非恒等 pan） | `rt.rs::render_branch` 的按边搬运（`render_panned_into` → `route_panned`）、逐轨循环之后的总线转发阶段，以及 3a⁗ 的 `BusOutputStage`（gate×pan）与 3a'⁰ 的主总线 pan；全部只用**构造期预分配**的总线暂存池（`Box<[_; 16]>`）与快照标量 ⇒ 四元组全 0。覆盖度见证＝`uses_buses == true`、窗口内总能量 > 0、且 `㊸d` 断言三条非恒等分支都武装。行为判据在 `tests/bus_routing.rs` 与 `tests/bus_pan_mute_solo.rs` |
-//! | ㊹ | **总线插入链** 2 000 量子（任务单 `#158`：轨 A `SendToAux` → **挂湿混响**的 aux → `BusToMaster` → master） | `rt.rs::render_branch` 的"处理型总线"判定（三次定长武装表扫描 ＋ `RoutingPlan::has_incoming_audio`）＋ 3a⁗ 的"下混 → `process_insert_chain`（通道条/混响/卷积）→ 复制两路 → 计量"；所有缓冲都在构造期预分配（混响延迟线在 `EngineRuntime::new`）⇒ 四元组全 0。覆盖度见证＝`uses_buses == true`、窗口内总能量 > 0、且 `insert_reverb_frames` 在窗口内**恰好**增加 `2 000 × 128`（每量子每节点一次；路径没跑到时它是 0，逐轨＋转发各跑一次时是 2×）。行为判据在 `tests/bus_insert.rs` |
-//! | ㊺ | **主总线插入链** 2 000 量子（任务单 `#173`：主总线轨挂 EQ ＋ 湿混响 ＋ 卷积混响三台设备，轨 A 直连 master） | `rt.rs::render_branch` 的 3a⁗⁗（`has_armed_insert_devices(master)` → 下混 `(L+R)·0.5` → `process_insert_chain`（通道条/混响/卷积）→ 复制两路 → `master_insert_frames += frames`）；主总线的槽位是**构造期**预分配的 `INSERT_SLOTS = 17` 那一格（混响延迟线/IR 频谱在 `EngineRuntime::new` 建好）⇒ 四元组全 0。覆盖度见证＝`master_insert_frames` 与三个 `insert_*_frames` 在窗口内**都恰好**增加 `2 000 × 128`（路径没跑到时它们是 0；每量子跑两遍时是 2×）。行为判据在 `tests/master_insert.rs`（M1~M5） |
-//!
-//! # 覆盖范围的**边界登记**（本判据没有覆盖什么，必须和"全 0"一起读）
-//!
-//! | 路径 | 状态 | 事实 |
-//! | :--- | :--- | :--- |
-//! | cpal **回调体**（`device::render_callback`） | **已覆盖（⑳）** | 回调体是具名函数，本判据对它直接武装计数器（2 000 次调用 ⇒ 四元组全 0 + 量子记账 == 2 001） |
-//! | cpal 真回调线程 / 设备开流关流（`build_output_stream` → `play()`） | **未覆盖** | 需要 `device` feature（cpal）与一台有声卡的机器；本机按纪律不编译重依赖，托管 runner 无音频设备 ⇒ 登记为 needs。⑳ 覆盖的是**回调体**，不是"流真的被驱动"——**不用** `NullBackend` 冒充 |
-//! | 插件（VST3/CLAP）路径 | **不存在** | `yeban-plugin-host` / `yeban-vst` 是**故意空的**骨架（v2.0.0 阶段，见 `AGENTS.md` 附录 C.4）⇒ 没有路径可覆盖，不是缺口 |
-//! | 采样器磁盘流式读 | **不存在** | `yeban-sfz` 尚未接入 `synth`（`synth` 目前是内置波表） |
-//! | **退役队列欠容 / 电平容量溢出** | **已覆盖（纯计数）** | `N6` 裁决 = **选项 A** 已落地：这两条溢出分支（`SnapshotReader::retire_or_stash` 的 `PushError::Full` 与 `EngineRuntime::render_block` 的电平容量不足）**只调** `rt_probe::note_suppressed` —— 一个**不读** `SINK` 的纯计数出口（`crates/yeban-engine/src/rt_probe.rs`）。本文件新增两条场景把它们纳入覆盖集：⑱ 退役队列容量 1 + 控制面不排空；⑲ 轨道数 `SCRATCH_METERS + 44`。两条都断言**四元组全 0**（含 `io_requests == 0 && io_ops == 0`，而 witness sink 是**真的装着**的）**且** `suppressed_diag_events > 0`（那条出口真的被走到 ⇒ "零 I/O"是**跑出来的**，不是"没跑到"）。历史（选项 A 之前，**实测**）：这两条路径走的是 `diag`，在装了 sink 的判据二进制里实测 `io_requests == io_ops`（退役欠容 `400`、电平容量 `10000`）⇒ 当时它们**不在**本判据的覆盖集内，且"实时路径上从不产生诊断事件"**不成立** |
-//!
-//! # 为什么必须 `harness = false`（实测教训 L22）
-//!
-//! 计数工具是**进程全局**的，而 `#[global_allocator]` 每个二进制只能定义一次 ——
-//! 第一版用 `#[test]` 写，CI 实测 `allocations=9 deallocations=3`：那不是实时路径在分配，
-//! 而是 **libtest 自己在起线程/收结果**。那种假红比没有判据更坏。因此本目标关掉 libtest：
-//! 进程里只有本判据自己的线程，数字无歧义。代价是它不出现在 libtest 汇总里 ——
-//! 但 `cargo test --all-targets` **仍会构建并运行**它，并以**退出码**判定。
-//!
-//! 本版把分配计数器也改成**按线程**武装（`thread_local!` + `const` 初始化）：
-//! 判据 ⑪ 要求"实时窗口**跨**一个外线程"的同时读数仍然无歧义，而全局武装会让
-//! 外线程的分配被算进实时窗口（又一次"判据测错对象"）。
-//!
-//! 判据 ⑫（`line/engine-stats` 新增）把同一套仪器对准**控制面的读取路径**：
-//! `EngineStats` 现在带着退役队列的原子量（`pending`/`drained`/释放线程归属），
-//! 控制面要在 60Hz 循环里每帧读它 ⇒ 必须证明"读它也**不**引入分配/锁/I-O"，
-//! 否则"控制面能看见"就要拿渲染路径来换。⑫b 同时实测**注入口径**：
-//! `Vec::new()` 不分配（无效注入），`Vec::with_capacity(1)` 才分配（有效注入）。
-//!
-//! # 本判据怎么变红（注入表；I1~I10 的实测记录见 `docs/ledger/gate-rt-zero-alloc-notes.md` §4 与 §12，
-//! I11 见上表，I12/I13 见各自的 ticket，I14 见下节与 `line/engine-12` 的交付报告）
-//!
-//! | # | 注入点（`crates/yeban-engine/src/`） | 变红的判据 |
-//! | :-: | :--- | :--- |
-//! | I1 | `rt.rs::render_block` 里加 `drop(rt_probe::rt_path_lock().lock());` | ①~⑥ 的**锁**分量 + ⑦ 的对照 |
-//! | I2 | `rt.rs::render_block` 里加 `rt_probe::diag(RtDiagEvent::NoSnapshot);` | ①~⑥ 的 **I/O** 分量（`io_requests`/`io_ops`） |
-//! | I3 | `rt.rs::render_block` 里加 `Vec::<u8>::with_capacity(1)` | ①~⑥ 的**分配/释放**分量 |
-//! | I4 | 删掉 `render_block` 开头的 `rt_probe::quantum_enter()` | **位置见证**（`quanta_visits != 0` 那条）—— 探针被摘掉就"空转"，判据必须发现 |
-//! | I5 | `process_quantum` 的 `frames < DEFAULT_BLOCK_FRAMES` 分支加一次 `Vec::with_capacity(1)` | **仅** ⑬（非整量子长度分支） |
-//! | I6 | `render_block` 的重新武装分支里按 `sample_rate != 48_000` 加一次分配 | **仅** ⑭（采样率切换） |
-//! | I7 | 同上的分支里按"有轨 `volume_db > 0`"（= 编辑已生效）加一次分配 | **仅** ⑮（播放中的编辑/撤销） |
-//! | I8 | `events.drain_with` 的闭包里按 `applied == SCRATCH_EVENTS` 加一次分配 | **仅** ⑯（满批出队边界） |
-//! | I9 | `rt.rs::render_block` 的电平容量不足分支把 `note_suppressed` **换回** `rt_probe::diag` | **仅** ⑲（溢出路径的 I/O 分量） |
-//! | I10 | `device.rs::render_callback` 里加一次 `Vec::<u8>::with_capacity(1)`（或 `Mutex::lock` / `println!`） | **仅** ⑳（设备回调体）—— ①~⑲ 全部不动（它们不执行那个函数） |
-//! | I11 | `rt.rs::render_block` 的 3a' 节拍器分支里加一次 `Vec::<u8>::with_capacity(1)` | **仅** ㉑（节拍器开启侧）—— ㉑b（关闭侧）与其它场景不动（跳过分支里没有那句）；实测红行：`㉑ FAIL … 四元组[alloc=2000 dealloc=2000 …]` 且汇总 `41 / 42 通过`，还原后 `42 / 42`（记录在本票的交付报告里；`gate-rt-zero-alloc-notes.md` 是**带日期的历史读数**、不属本票、一字未改） |
-//! | I12 | 删掉 `rt.rs::render_block` 的混响采样率守卫（`if current.sample_rate() == *armed_reverb_sample_rate`）**并**把"同轨同槽只 `set_params`"的快路径也去掉（⇒ 每次重新武装都调 `Reverb::set_sample_rate`） | **仅** ㉒（换采样率那一段）的**分配/释放**分量；实测红行：`reverb rate-mismatch re-arm + quantum: allocations=48 deallocations=48` ⇒ `㉒ FAIL … 实时路径分配了 48 次`，汇总 `43 / 44`；⚠ **只删守卫、保留快路径的注入不会变红**（同轨同槽不调 `set_sample_rate` ⇒ 零分配）—— 那条半注入的实测红行是 `㉒c FAIL … 换采样率之后混响必须整段不武装`，见本票报告 |
-//! | I13 | `synth.rs::render_track` 的**鼓机触发分支**里加一次 `Vec::<u8>::with_capacity(1)` | **仅** ㉓（鼓机音源侧）的**分配/释放**分量；实测红行：`㉓ FAIL … 四元组[alloc=216 dealloc=216 lock_blocking=0 lock_waits=0 io_requests=0 io_ops=0]` ⇒ 汇总 `45 / 46`。同一个注入也打红 `synth_rt_zero_alloc` 的 J11（`drum instrument 10_000 quanta: allocations=213 deallocations=213`；213 = 那个窗口的鼓击数）；还原后 `46 / 46` 与 J11 全窗 `allocations=0 deallocations=0` |
-//! | I14 | `rt.rs::stats()` 的 `meter_dropped_frames` 写死 `0`（`line/engine-12`） | **仅** ⑲d（新读数的精确分解）的**行为**分量（不是四元组）；同族判据同时红：`meter_rt_contract` 的 S8、`synth_rt_zero_alloc` 的 J19、`rt` 库单测；见下节 |
-//! | I15 | `rt.rs::render_block` 的 `metered_tracks > track_budget` 改成 `>=`（`line/engine-26`） | **仅** ⑲e（新判据）。⑲ 的夹具（300 条轨）两种写法同解 ⇒ 在本判据补上之前，这条注入让**全部**既有目标绿（本票注入 R17 实测） |
-//! | I16 | `audio_clip.rs::mix_into` 的 span 循环里加一次 `Vec::<u8>::with_capacity(1)`（任务单 `#135` 的注入 R1） | **仅** ㊷ 的分配/释放分量（音频片段是唯一跑到那条循环的场景）；实测红行见下节 |
-//! | I17 | `rt.rs::render_branch` 里把 `mix_into` 的 `block_start_frame` 实参写成 `0`（任务单 `#135` 的注入 R2：`block_end` 变成 128 ⇒ 起点 tick ≠ 0 的摆放整段被跳过） | **仅** `tests/audio_clip_render.rs` 的 A3／A4（行为分量；本文件的四元组全部不动 —— 分配/锁/I-O 与位置正确性无关） |
-//! | I18 | `rt.rs::process_insert_chain` 的混响级里加一次 `Vec::<u8>::with_capacity(1)`（任务单 `#158` 的注入 A） | ㊹ 的**分配/释放**分量（若只在本文件跑，㉒ 与 ㊹ 同时红——两者都会走到这条链；㊹ 是**新的**总线调用点） |
-//! | I19 | `rt.rs::render_branch` 的逐轨插入段删掉 `!process_bus_inserts`（任务单 `#158` 的注入 B：处理型总线在逐轨与转发各跑一次） | ㊹ 的**覆盖度见证**（`insert_reverb_frames` 变成 `2 × 2 000 × 128`；四元组仍全 0 —— 这不是分配违规，是"每量子每节点恰好一次"被破坏） |
-//! | I20 | `rt.rs::render_branch` 的 3a⁗⁗（主总线插入）里加一次 `Vec::<u8>::with_capacity(1)`（任务单 `#173` 的注入 A） | **仅** ㊺ 的**分配/释放**分量 —— ㉒/㊹ 的夹具里主总线没有设备 ⇒ 走不到 3a⁗⁗ ⇒ 它们**不动**（这就是新场景的必要性） |
-//! | I21 | `rt.rs` 的三个插入武装循环恢复 `*id == master ⇒ continue`（任务单 `#173` 的注入 B：主总线设备不被武装，= `#173` 之前的行为） | ㊺ 的**覆盖度见证**（`master_insert_frames` 与三个 `insert_*_frames` 全为 0）；同族的 `tests/master_insert.rs` M1~M3 同时红，`tests/insert_chain.rs` 的 6a（离线）也红 |
-//!
-//! # I14 的实测记录（`line/engine-12`：电平 SPSC 丢帧读数）
-//!
-//! **注入**（`crates/yeban-engine/src/rt.rs` 的 `stats()` 里把
-//! `meter_dropped_frames: self.meters.dropped(),` 改成 `meter_dropped_frames: 0,`）后逐字重跑：
-//!
-//! ```text
-//! [MUST-GATE-001] 判据 ⑲d FAIL [ARCH-UI-002] SPSC 环满的丢帧可读且精确：写入 + 丢弃 == 本应发布帧数（四元组同一窗口）
-//! [MUST-GATE-001] 判据汇总: 48 / 49 通过
-//! [MUST-GATE-001] FAIL 判据 ⑲d …: 电平帧：写入=3840 丢弃=0 合计=3840 本应发布=25600（256×100）is_meter_lagging=false 增量判定=false；…
-//! ```
-//!
-//! 同一次注入在另外三个判据上的红行（各自逐字）：
-//!
-//! ```text
-//! （rt 库单测）panicked at crates/yeban-engine/src/rt.rs: 容量 1 + 不抽干必须丢帧，实际 0
-//! [ARCH-UI-002] FAIL: S8 容量 1 + 不抽干必须丢帧, 实际 0
-//! [ARCH-UI-002] FAIL: S8 本应发布的帧数 = 写进队列 + 丢掉: 1 + 0 ≠ 基线 256
-//! [engine-sound/J5] FAIL: 容量 1 + 不抽干的窗口里 `meter_dropped_frames` 仍是 0 —— 覆盖度不足（假绿）
-//! [engine-sound/J5] FAIL: 本应发布的帧数必须等于 写入 + 丢弃：1 + 0 ≠ 4002
-//! ```
-//!
-//! **没红的注入（如实登记）**：在 `render_block` 里（`rt_probe::quantum_enter()` 之后）
-//! 加一次"纯读 `self.meters.dropped()` 并 `black_box` 掉"—— 四元组判据 **49 / 49 照旧全绿**。
-//! 理由：那是一次 `u64` 字段读，没有分配、没有锁、没有 I/O；分配器与两个探针**按定义**
-//! 看不见它。这条不是判据的漏洞：它说明"多读一次已有计数器"落在四元组的量程之外
-//! （要抓这类改动只能靠代码审查或基准，`gate-rt-zero-alloc-notes.md` §4.3 的盲区登记同族）。
-//!
-//! **还原**：把注入前的副本 `cp` 回来之后 `cmp` 逐字节无差异，`shasum -a 256` 六个文件
-//! 全部与注入前**逐一相同**（哈希见本票交付报告）；重跑本判据 ⇒ **49 / 49 通过**。
-//!
-//! # I16 / I17 的实测记录（任务单 `#135`：实时音频片段的两条牙齿）
-//!
-//! **注入 R1**（`crates/yeban-engine/src/audio_clip.rs::mix_into` 的**有 PCM 的** span 里
-//! 加 `let _ = Vec::<u8>::with_capacity(1);`）后逐字重跑本判据：
-//!
-//! ```text
-//! [MUST-GATE-001] 判据 ㊷ FAIL [MUST-GATE-001] 实时音频片段 1 000 量子（Arc<[f32]> 读 + 逐帧乘加）：四元组全 0: ㊷音频片段；四元组[alloc=1000 dealloc=1000 lock_blocking=0 lock_waits=0 io_requests=0 io_ops=0]；子窗口=1 探针经过=1000（期望 1000）试探成功=1000 试探失败=0；纯计数诊断=0；PCM 单声道 0.5 @ 48000 Hz；最后量子的非零样本=256/256 峰值=0.353553385
-//! [MUST-GATE-001] 判据汇总: 76 / 77 通过
-//! ```
-//!
-//! ⚠ **第一版注入（如实登记）**：把分配放在 `let Some(pcm) = … else { continue }`
-//! **之前** ⇒ 全部"有音频摆放但没注入 PCM"的工程也每个量子分配一次 ⇒ 实测
-//! **17 条判据红**（`① alloc=10000`、`㊷ alloc=1000`、`㉑ alloc=2000` …，汇总
-//! `60 / 77`）。那不是判据的牙齿，是注入点放错了；⭐ 它反过来证明
-//! `filled_project` 里本来就有一条音频摆放（默认 `pcm == None` ⇒ 静音）。
-//! 把分配挪到取到 PCM **之后** ⇒ **只** ㊷ 红。
-//!
-//! **注入 R2**（`crates/yeban-engine/src/rt.rs::render_branch` 把 `mix_into` 的
-//! `block_start_frame` 实参写成 `0`）后重跑 `tests/audio_clip_render.rs`：
-//!
-//! ```text
-//! test the_play_cursor_is_derived_from_the_transport_position ... FAILED
-//! thread 'the_play_cursor_is_derived_from_the_transport_position' panicked at crates/yeban-engine/tests/audio_clip_render.rs:273:5:
-//! assertion `left == right` failed: 音频必须恰好在摆放起点（＋全链路固定 33 帧）开始
-//!   left: None
-//!  right: Some(12033)
-//! test a_short_asset_leaves_a_silent_tail ... FAILED
-//! assertion `left == right` failed: 素材区间内必须每一帧都出声
-//!   left: 0
-//!  right: 5000
-//! test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out
-//! ```
-//!
-//! **还原**：`cp` 回 `/tmp` 的两份备份之后 `cmp` 逐字节无差异，`shasum -a 256`
-//! 与注入前**逐一相同**：
-//! `audio_clip.rs = 4104e53d606ab726f7ed42c2f9f57f4d1354f3191f8583b818f91f09616ec671`、
-//! `rt.rs = 1ad214f8f60d8948292aeeb5b20ceac05425c5e3e16bc9b5b2ff2ffb528894a4`。
-//!
-//! # I9 的实测记录（`N6` 选项 A 的验收证据；本节只在本文件里留档，账本由集成者补记）
-//!
-//! **注入**（`crates/yeban-engine/src/rt.rs` 电平容量不足分支加回一行
-//! `rt_probe::diag(RtDiagEvent::MeterCapacityDrop);`）后逐字重跑本判据：
-//!
-//! ```text
-//! [MUST-GATE-001] 判据 ⑲ FAIL [MUST-GATE-001] 电平容量不足走纯计数：四元组全 0（含 io_requests/io_ops）
-//!              ⑲电平容量不足；四元组[alloc=0 dealloc=0 lock_blocking=0 lock_waits=0 io_requests=100 io_ops=100]；子窗口=1 探针经过=100（期望 100）试探成功=100 试探失败=0；纯计数诊断=100；…
-//! [MUST-GATE-001] 判据汇总: 37 / 38 通过
-//! [MUST-GATE-001] FAIL: 1 条判据未通过
-//! ```
-//!
-//! 三条要点：① 变红的**只有** ⑲（溢出路径的 I/O 分量），⑲c 与其它 36 条不动；
-//! ② `io_requests == io_ops == 100` = 100 个量子各一次真实写（sink 装着）；
-//! ③ `alloc=0 dealloc=0` ⇒ 归因**干净**：红的原因是 I/O，不是分配。
-//!
-//! **还原**：`cp` 回注入前的副本后
-//! `cmp crates/yeban-engine/src/rt.rs <备份>` ⇒ 无差异（exit 0），
-//! `shasum -a 256` 两侧同为 `ad8b283b0feb87891205ccb02a8004824e19cb97ea748455ef9f99f0595f5358`；
-//! 重跑本判据 ⇒ **38 / 38 通过**（退出码 0）。
-//!
-//! # 覆盖范围的诚实边界（**必须和读数一起读**）
-//!
-//! 探针**不是**系统调用级拦截（`docs/ledger/gate-rt-zero-alloc-notes.md` §5 有完整表）：
-//!
-//! - 锁探针只看得见走 [`RtLockProbe`] 的加锁。实时路径里**裸**写 `std::sync::Mutex::lock()`
-//!   看不见（无争用时它只是原子 CAS，不进内核）；
-//! - I/O 探针只看得见走 `rt_probe::diag` 的诊断。**裸** `println!`/`eprintln!`/`std::fs::*`
-//!   看不见。本文件的"盲区证据 G1"会**实测**这一点（注入裸 `eprintln!` ⇒ 判据**不变红**），
-//!   它是已知盲区，不是判据的牙；
-//! - 不在覆盖内的还有：cpal/系统库内部的日志、OS 缺页与 `mmap`、`rtrb` 队列本身的原子操作
-//!   （那是无锁 SPSC，不是锁）、以及尚未实现的采样器磁盘流式读。
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -261,10 +39,6 @@ mod support;
 use support::{
     MixSpec, NoteSpec, audio_clip_asset, audio_clip_project_at, note_project, tuned_project,
 };
-
-// ---------------------------------------------------------------------------
-// 判据规模（改动这些常量就是改动判据强度，必须同步 notes）
-// ---------------------------------------------------------------------------
 
 /// ① 纯渲染窗口的量子数（沿用第一版 `[MUST-GATE-001]` 的规模）。
 const PURE_QUANTA: u64 = 10_000;
@@ -307,7 +81,6 @@ const HANDSHAKE_LIMIT: Duration = Duration::from_secs(5);
 /// 每量子 128 帧 @ 120 BPM / 960 PPQ / 48 kHz ⇒ 1 tick = 25 样本。
 const SAMPLES_PER_TICK: u64 = 25;
 /// ⑬ 回调缓冲的**边界长度**（帧）：真实 `cpal` 回调拿到的长度不保证是
-/// `DEFAULT_BLOCK_FRAMES` 的倍数（设备协商结果可以是 1~几 k 帧）。
 const CALLBACK_FRAME_EDGES: [usize; 8] = [1, 2, 3, 127, 128, 129, 1024, 1025];
 /// ⑬ 非帧对齐的缓冲**样本**数：129 = 64 帧 + 1 个不属于任何完整帧的残余样本。
 const CALLBACK_ODD_TAIL_SAMPLES: usize = 129;
@@ -318,7 +91,6 @@ const SAMPLE_RATE_QUANTA: u64 = 40;
 /// ⑮ 播放中的"编辑 / 撤销 → 重新发布快照"轮数（= 发布次数 = 窗口数）。
 const UNDO_CHURN_QUANTA: u64 = 2_000;
 /// ⑮ 主线程排空退役队列的节拍（量子）：128 帧 @48 kHz ⇒ 5 量子 ≈ 13.3 ms ≈ 75 Hz，
-/// 与规范要求的 60 Hz 同量级（且比它更密）。
 const UNDO_CHURN_DRAIN_EVERY: u64 = 5;
 /// ⑯ 洪峰持续量子数。
 const FLOOD_QUANTA: u64 = 500;
@@ -327,20 +99,12 @@ const PDC_QUANTA: u64 = 2_000;
 /// ⑰ PDC **跨快照重新武装**窗口的量子数（覆盖 `rearm` 的 `set_delay` 分支）。
 const PDC_REARM_QUANTA: u64 = 1_000;
 /// ⑰d PDC **槽位重绑**窗口的量子数（覆盖 `rearm` 里"换主人就清线"那一支）。
-///
-/// 取 64 而不是 1_000：这一支是**每个修订一次**的（一次 `fill`），窗口只需覆盖
-/// "换快照的那一个量子 + 若干稳态量子"；取大了只会让判据变慢。
 const PDC_REBIND_QUANTA: u64 = 64;
 /// ⑱ 故意不足的**退役队列容量**（条）：生产装配是 64（`Rig::new`）。
-///
-/// 取 1 是**实测过的**语义（`rt.rs::stats_flag_snapshot_lagging_when_the_reader_cannot_keep_up`）：
-/// 容量 1 + 控制面不排空 ⇒ 恰好发生**一次**寄存，之后读者**停止切换**快照
-/// （`begin_block` 见到 `stash.is_some()` 就直接用旧快照）。
 const STASH_RETIRE_CAPACITY: usize = 1;
 /// ⑱ 的快照交换轮数（每轮：窗口外发布 + 窗口内 1 个量子）。
 const STASH_ROUNDS: u64 = 64;
 /// ⑲ 的轨道数：**故意超过**电平暂存容量（`SCRATCH_METERS`）—— 母线要占一个槽，
-/// 因此真正的预算只有 `SCRATCH_METERS - 1`。多出的 44 条是"每条量子被丢一次"的量。
 const OVERSIZE_TRACKS: usize = SCRATCH_METERS + 44;
 /// ⑲ 的量子数（每个量子都会在 `render_block` 的电平容量分支产生**一次**纯计数诊断）。
 const METER_OVERFLOW_QUANTA: u64 = 100;
@@ -349,16 +113,11 @@ const METRONOME_QUANTA: u64 = 2_000;
 /// ㉑ 节拍器**关闭**侧的量子数（覆盖"整段跳过"的分支）。
 const METRONOME_OFF_QUANTA: u64 = 200;
 /// ㉑ 夹具的一拍帧数：`filled_project` = 128 BPM / 48 kHz / 4-4
-/// ⇒ 960 tick = `60 × 48000 / 128 = 22 500` 帧。
 const METRONOME_FRAMES_PER_BEAT: u64 = 22_500;
 /// ㉒ 每轨插入混响：逐样本窗口的量子数（两条轨 ⇒ 2 × 10 000 × 128 帧）。
 const REVERB_QUANTA: u64 = 10_000;
 /// ㉒ 同采样率的重新武装轮数（每轮：窗口外发布 + 窗口内 1 个量子）。
 const REVERB_REARM_ROUNDS: u64 = 31;
-
-// ---------------------------------------------------------------------------
-// 计数型全局分配器（**按线程**武装：判据 ⑪ 要在窗口里跑别的线程）
-// ---------------------------------------------------------------------------
 
 /// 包住 [`System`] 的计数型分配器。
 struct CountingAllocator;
@@ -396,7 +155,6 @@ unsafe impl GlobalAlloc for CountingAllocator {
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         if alloc_armed_here() {
-            // 重新分配在实时路径上同样禁止（可能搬迁并复制），因此也计入分配。
             let _ = ALLOCATIONS.try_with(|count| count.set(count.get().saturating_add(1)));
         }
         // SAFETY: 由调用方保证 `ptr`/`layout` 合法且 `new_size > 0`。
@@ -406,10 +164,6 @@ unsafe impl GlobalAlloc for CountingAllocator {
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
-
-// ---------------------------------------------------------------------------
-// 四元组读数与观测窗口
-// ---------------------------------------------------------------------------
 
 /// `[MUST-GATE-001]` 的四元组（锁与 I/O 各带两个分量：尝试/等待、请求/实际发生）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -475,16 +229,10 @@ struct Reading {
     /// 窗口内探针试探失败的次数（正常情况下 0：实时路径上无人持有那把锁）。
     try_failures: u64,
     /// 窗口内走 `rt_probe::note_suppressed`（**纯计数**的实时诊断出口）的次数。
-    ///
-    /// 它不是违规（那条出口到不了 sink），而是**见证**：溢出场景靠它区分
-    /// "溢出分支真的被走到、而且没有 I/O"与"根本没跑到溢出分支"。
     suppressed: u64,
 }
 
 /// 在"必须四元组全 0"的窗口内执行 `body`。
-///
-/// 分配计数与探针窗口都是**线程局部**的：本线程之外的活动（判据 ⑪ 的外线程）
-/// 物理上不可能被算进这个窗口。
 fn window<F: FnOnce()>(body: F) -> Reading {
     let _ = ALLOCATIONS.try_with(|count| count.set(0));
     let _ = DEALLOCATIONS.try_with(|count| count.set(0));
@@ -512,10 +260,6 @@ fn window<F: FnOnce()>(body: F) -> Reading {
         suppressed: probe.suppressed_diag_events,
     }
 }
-
-// ---------------------------------------------------------------------------
-// 场景累加器与判据表
-// ---------------------------------------------------------------------------
 
 /// 一个场景的累计读数（由若干子窗口合成）+ 见证自检。
 #[derive(Default)]
@@ -626,9 +370,6 @@ impl Report {
     }
 
     /// 普通场景共用的判定：四元组全 0 **且** 见证成立 **且** 连"纯计数诊断"都为 0。
-    ///
-    /// 最后那一条是 `N6` 选项 A 之后**收紧**的：普通场景里没有溢出 ⇒ 那条纯计数出口
-    /// 根本不该被走到。溢出场景**不用**本方法（它们要求 `suppressed > 0`，见 ⑱/⑲）。
     fn scenario(&mut self, id: &'static str, title: &'static str, scenario: &Scenario) {
         let ok = scenario.quad.is_zero() && scenario.witness_ok() && scenario.suppressed == 0;
         self.assert(id, title, ok, scenario.detail());
@@ -677,15 +418,7 @@ impl Report {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 见证型 I/O 后端（**真的**写文件 + 打印；计数用）
-// ---------------------------------------------------------------------------
-
 /// 见证型诊断后端：每次 [`rt_probe::diag`] 都会**真的**写一个临时文件并打印一行。
-///
-/// 它存在的唯一理由：证明 `rt_probe::diag` 这个边界**有牙**（不是空转的计数器）。
-/// 刻意**不分配**（`&File: Write` ⇒ 不需要锁；`stderr()` 的锁是 std 内部的），
-/// 因此注入 I2 变红时"分配分量仍是 0"⇒ 变红**只能**归因于 I/O（归因干净）。
 struct WitnessSink {
     file: std::fs::File,
     path: std::path::PathBuf,
@@ -708,10 +441,8 @@ impl RtDiagSink for WitnessSink {
         use std::io::Write;
 
         let line = event.as_str().as_bytes();
-        // ① 真实文件写（阻塞式 `write` 系统调用）：`&File` 也是 `Write` ⇒ 不需要锁。
         let _ = (&self.file).write_all(line);
         let _ = (&self.file).write_all(b"\n");
-        // ② 真实控制台打印（stderr 的阻塞式写）。
         let mut stderr = std::io::stderr().lock();
         let _ = stderr.write_all(line);
         let _ = stderr.write_all(b"\n");
@@ -724,21 +455,6 @@ impl RtDiagSink for WitnessSink {
 }
 
 /// 安装见证 sink（整个进程一次）；返回句柄供判据读计数。
-///
-/// 安装后立刻**真实地走一遍边界**（一次自检写）：这既是"边界通不通"的自检，
-/// 也把首次加锁 / 首次写控制台的一次性开销挤到**任何窗口之外**
-/// （macOS 上每个 `std::sync::Mutex` 实例的首次加锁会分配 64 字节，见 `rt_probe` 模块文档）。
-///
-/// # 见证文件名的进程唯一性（判据 ⑦c 的隔离前提，实测补上）
-///
-/// 文件名里带 `std::process::id()`。理由是本判据**读到过**一次假红：见证路径原先
-/// 只有固定名 `yeban-rt-zero-alloc-witness.log`，而 `std::env::temp_dir()` 在同一台
-/// 机器上对**所有进程**是同一个目录 ⇒ 另一个同时在跑的 `rt_zero_alloc` 进程
-/// （本机实测是同一 workspace 的另一个 worktree）在自己的 `main` 末尾
-/// `remove_file` 掉这个名字，于是本进程的文件描述符还有效、路径却已不存在：
-/// `write_all` 全部返回 `Ok`、fd 的 `metadata().len()` 从 24 涨到 128，
-/// 而 `count_lines(路径)` 得到 `NotFound` ⇒ `lines_after - lines_before == 0` ⇒ ⑦c 假红。
-/// 进程唯一名把这条耦合切断（两个并发实例各自读写自己的文件）。
 fn install_witness_sink() -> Arc<WitnessSink> {
     let path = std::env::temp_dir().join(format!(
         "yeban-rt-zero-alloc-witness-{}.log",
@@ -758,10 +474,6 @@ fn install_witness_sink() -> Arc<WitnessSink> {
     rt_probe::diag(RtDiagEvent::NoSnapshot);
     witness
 }
-
-// ---------------------------------------------------------------------------
-// 夹具装配
-// ---------------------------------------------------------------------------
 
 /// 判据用的引擎装配（快照槽 + 退役队列 + 事件生产端 + 电平消费者 + 渲染驱动）。
 struct Rig {
@@ -786,10 +498,6 @@ impl Rig {
     }
 
     /// 显式给出**全部四个**通道容量。
-    ///
-    /// 为什么需要它：⑯ 要把事件通道压到"每量子一整批（`SCRATCH_EVENTS`）"的边界，
-    /// 而 [`Self::new`] 的 64 格装不下一批 128 条 —— 用默认容量测"满批出队"会
-    /// 悄悄只写进去一半，判据却仍然全绿（那种绿什么也没证明）。
     fn with_capacities(
         project: &YebanProjectV1,
         revision: u64,
@@ -803,7 +511,6 @@ impl Rig {
     }
 
     /// 用**已经构造好的快照**装配（⑲ 需要"轨道数超过电平暂存容量"的快照，
-    /// 那不是任何真实工程投影得出来的 —— 走 [`EngineSnapshot::from_parts`] 直接造）。
     fn from_snapshot(
         snapshot: EngineSnapshot,
         meter_capacity: usize,
@@ -833,7 +540,6 @@ impl Rig {
     }
 
     /// 推一次**任意帧数**的回调缓冲（交错、2 声道）——
-    /// 这是真实 `cpal` 回调的形态，长度由设备协商决定 [ARCH-TOP-002]。
     fn callback_frames(&mut self, frames: usize) {
         let samples = frames * 2;
         let Self {
@@ -843,7 +549,6 @@ impl Rig {
     }
 
     /// 推一次**非帧对齐**的缓冲：`samples` 个样本里最后 1 个不属于任何完整帧
-    /// （`process_quantum` 的契约是"保持它的原值"，见该函数的文档）。
     fn callback_samples(&mut self, samples: usize) {
         let Self {
             runtime, output, ..
@@ -890,10 +595,6 @@ fn saturated_notes() -> Vec<NoteSpec> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ① 纯渲染
-// ---------------------------------------------------------------------------
-
 fn scenario_pure_render(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
@@ -912,7 +613,6 @@ fn scenario_pure_render(report: &mut Report) {
         &scenario,
     );
 
-    // 覆盖度自检：窗口里必须真的跑了那么多量子（防"窗口里什么都没跑"的假绿）。
     report.assert(
         "①c",
         "覆盖度：10 000 量子确实被处理",
@@ -924,10 +624,6 @@ fn scenario_pure_render(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ② 快照交换（逐步 + 高频）
-// ---------------------------------------------------------------------------
-
 fn scenario_snapshot_swap(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
@@ -936,7 +632,6 @@ fn scenario_snapshot_swap(report: &mut Report) {
     let mut scenario = Scenario::new("②快照交换");
     let mut released_on_main = 0u64;
 
-    // 逐步：每次发布在窗口**之外**（控制线程允许分配），窗口里只处理 1 个量子。
     for revision in 2..=(SWAP_STEPWISE + 1) {
         let next = EngineSnapshot::from_project(&project, revision).expect("快照必须能编译");
         rig.slot.publish(next);
@@ -944,7 +639,6 @@ fn scenario_snapshot_swap(report: &mut Report) {
         released_on_main += rig.queue.drain(64) as u64;
     }
 
-    // 高频：每量子一发一换（1 000 次），主线程按 8 次交换的节拍排空退役队列。
     for offset in 0..SWAP_BURST {
         let revision = SWAP_STEPWISE + 2 + offset;
         let next = EngineSnapshot::from_project(&project, revision).expect("快照必须能编译");
@@ -980,10 +674,6 @@ fn scenario_snapshot_swap(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ③ 走带（Play / Stop / Seek）
-// ---------------------------------------------------------------------------
-
 fn scenario_transport(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
@@ -991,7 +681,6 @@ fn scenario_transport(report: &mut Report) {
 
     let mut scenario = Scenario::new("③走带");
 
-    // 命令在窗口**之外**发布，窗口里只包含"出队应用 + 渲染量子"。
     for round in 0..TRANSPORT_ROUNDS {
         let command = match round % 4 {
             0 => TransportCommand::Stop,
@@ -1003,11 +692,6 @@ fn scenario_transport(report: &mut Report) {
         scenario.absorb(1, &rig.pump(1));
     }
 
-    // ⭐ **量化场景启动的生效路径也必须被本见证覆盖**（这是"放 RT 层"裁决的前提）：
-    // ⚠ 排队在窗口**之外**（控制面允许分配），生效发生在下面的 `pump` 窗口**之内**
-    // ⇒ 那一段实时路径上的任何分配都会被本场景的分配计数器抓到。
-    // ⚠ 用 `Bar` 档：位置在此处距下一个小节线不到 100 量子（远小于 2 000）⇒ 生效是
-    // **确定发生**的，`rig.stats().scene_launches_applied` 就是覆盖度证据。
     let scene_bpm = rig.runtime.transport().bpm() + 17.0;
     rig.runtime.queue_scene_launch(
         None,
@@ -1023,11 +707,9 @@ fn scenario_transport(report: &mut Report) {
         "覆盖度前提：排队必须成立（否则下面的生效读数恒 0）"
     );
 
-    // 稳定播放 2 000 量子（走带推进 + 声部合成 + 读数镜面）。
     rig.send_transport(TransportCommand::Play);
     scenario.absorb(TRANSPORT_PLAY_QUANTA, &rig.pump(TRANSPORT_PLAY_QUANTA));
 
-    // 停住：应用 `Stop` 的那个量子也纳入窗口（它走的是同一条实时路径）。
     rig.send_transport(TransportCommand::Stop);
     scenario.absorb(1, &rig.pump(1));
     let frozen_before = rig.runtime.position_ticks();
@@ -1072,10 +754,6 @@ fn scenario_transport(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ④ 电平计量（每 5 个量子一次 UI 抽干）
-// ---------------------------------------------------------------------------
-
 fn scenario_metering(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
@@ -1089,7 +767,6 @@ fn scenario_metering(report: &mut Report) {
 
     for _ in 0..(METER_QUANTA / METER_TICK_QUANTA) {
         scenario.absorb(METER_TICK_QUANTA, &rig.pump(METER_TICK_QUANTA));
-        // UI 抽干在窗口**之外**（它不是实时线程的工作）。
         let popped = rig.collector.tick(&mut scratch);
         for frame in &scratch[..popped] {
             if !frame.is_sane() {
@@ -1100,7 +777,6 @@ fn scenario_metering(report: &mut Report) {
         ui_ticks += 1;
     }
 
-    // UI 抽干本身也要零分配（单独一个窗口；它不是实时路径，但同属"UI 线程不得拖累"）。
     let drain_reading = window(|| {
         for _ in 0..METER_DRAIN_ROUNDS {
             let popped = rig.collector.tick(&mut scratch);
@@ -1141,12 +817,7 @@ fn scenario_metering(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑤ 自动化求值（控制侧求值 → SPSC → 实时侧出队）
-// ---------------------------------------------------------------------------
-
 fn scenario_automation(report: &mut Report) {
-    // 夹具：一条 MIDI 轨 + 一条**音量自动化泳道**（三点 ⇒ 线性插值真的在动）。
     let mut fixture = note_project(&[NoteSpec::at(0, 4_800, 60, 100)]);
     let track = fixture.track;
     let target = AutomationTarget::TrackVolume { track_id: track };
@@ -1177,11 +848,6 @@ fn scenario_automation(report: &mut Report) {
         .automation_lanes
         .insert(target, lane);
 
-    // `line/engine-9` 追加：**主总线**上也放一条同类泳道 ⇒ 这个场景同时覆盖
-    // **两个**逐样本入口（逐轨 `apply` 与主总线 `apply_master`）在同一个四元组窗口里。
-    // 主总线是 `master_bus_track_id` 指的那条 `TrackKind::Master` 轨（它在 `tracks` 里
-    // 有 `TrackV3` 条目，因此"主总线音量自动化"在模型层就是
-    // `AutomationTarget::TrackVolume { track_id: master }`）。
     let master = fixture.master;
     let master_target = AutomationTarget::TrackVolume { track_id: master };
     let mut master_lane = AutomationLane {
@@ -1215,7 +881,6 @@ fn scenario_automation(report: &mut Report) {
     rig.preheat();
     let frames_before = rig.stats().param_gain_frames;
     let master_frames_before = rig.stats().param_master_gain_frames;
-    // 声相（裁决 P4=(b)）的覆盖度见证基线：本窗口内被**平滑**声相乘过的帧数。
     let pan_frames_before = rig.runtime.pan_automation_frames();
 
     let mut scenario = Scenario::new("⑤自动化求值");
@@ -1226,7 +891,6 @@ fn scenario_automation(report: &mut Report) {
     let mut published = 0u64;
 
     for quantum in 0..AUTOMATION_QUANTA {
-        // 控制侧：**模型层的唯一求值入口**，一量子一次（tick 由样本位置换算）。
         let tick = (quantum * DEFAULT_BLOCK_FRAMES as u64) / SAMPLES_PER_TICK;
         let value = fixture
             .project
@@ -1236,16 +900,8 @@ fn scenario_automation(report: &mut Report) {
         lowest = lowest.min(value);
         highest = highest.max(value);
 
-        // 控制侧**换域**（`line/engine-6`）：模型把 `AutomationTarget::TrackVolume`
-        // 的取值定义成**分贝**，而音频线程的槽位 `TRACK_GAIN_SLOT` 收的是**线性乘子**
-        // （`crate::ring` 的契约原话是"已是目标域值，由模型层负责换域"）。
-        // ⚠ 本夹具那条轨的静态音量是 `0 dB` ⇒ 绝对增益与"相对静态值的乘子"同值；
-        // 一般工程里这一步是"绝对值 ÷ 当前静态值"（登记为 `crate::param` 的 needs P1）。
         let value = yeban_dsp::math::db_to_gain(value);
 
-        // 主总线槽位同一条口径（`MASTER_GAIN_SLOT`，`line/engine-9`）：主总线轨的
-        // 静态音量也是 `0 dB` ⇒ 同一个换域公式；换算成它相对静态值的乘子那一步
-        // 同样是 needs P1（对两个槽位是同一件事）。
         let master_value = fixture
             .project
             .automation_value_at(&master_target, tick)
@@ -1255,7 +911,6 @@ fn scenario_automation(report: &mut Report) {
         master_highest = master_highest.max(master_value);
         let master_value = yeban_dsp::math::db_to_gain(master_value);
 
-        // 窗口**之外**发布（控制线程允许分配）。
         let batch = [
             EngineEvent::SetParam {
                 target: ParamAddress::new(track, TRACK_GAIN_SLOT),
@@ -1265,8 +920,6 @@ fn scenario_automation(report: &mut Report) {
                 target: ParamAddress::new(master, MASTER_GAIN_SLOT),
                 value: master_value,
             },
-            // 声相两条槽位（裁决 P4=(b)，槽位 2/3）：值在 0.3..0.9 之间来回走
-            // （三角波，⛔ 不用超越函数），**每一量子都发** ⇒ 逐样本平滑路径每帧都被走到。
             EngineEvent::SetParam {
                 target: ParamAddress::new(track, TRACK_PAN_LEFT_SLOT),
                 value: 0.3 + 0.6 * ((quantum % 40) as f32 / 39.0),
@@ -1303,12 +956,6 @@ fn scenario_automation(report: &mut Report) {
         ),
     );
 
-    // ⑤d（`line/engine-6` 新增）：**自动化真的改变了声音** —— 这是
-    // `docs/ledger/gate-rt-zero-alloc-notes.md` 的 needs N1 要求补上的那条断言
-    // （原文："届时 ⑤ 的判据可加'输出随自动化变化'的断言"）。
-    // 口径：本槽位的取值域是线性乘子；控制侧每量子发布的分贝值经 `db_to_gain`
-    // 换域后**全部**落在域内（本夹具的值域是 −12 … +3 dB ⇒ 0.2512 … 1.4125）
-    // ⇒ 每一个量子都必须走 `ParamTable::apply` 的乘法。
     let gain_frames = stats.param_gain_frames.saturating_sub(frames_before);
     report.assert(
         "⑤d",
@@ -1324,10 +971,6 @@ fn scenario_automation(report: &mut Report) {
         ),
     );
 
-    // ⑤f（本票新增，裁决 P4=(b)）：**声相**槽位也走**逐样本平滑**路径，
-    // 且它**不占** `ParamTable` 的槽位（因此 ⑤d/⑤e 的读数不受它影响 —— 两份见证互补）。
-    // ⭐ **R93 非真空**：断言的是"窗口内**每一帧**都被平滑声相乘过"（= 量子数 × 128），
-    // 不是"大于 0" —— 后者在路径被跳过时也会通过。
     let pan_frames = rig
         .runtime
         .pan_automation_frames()
@@ -1344,9 +987,6 @@ fn scenario_automation(report: &mut Report) {
         ),
     );
 
-    // ⑤e（`line/engine-9` 新增）：同一条断言的**第二份见证** —— 主总线槽位
-    // （`MASTER_GAIN_SLOT`）。两份读数分开记账 ⇒ "只自动化了主总线"与"只自动化了
-    // 一条轨"在这里必须表现为不同的两个数（否则本判据没有区分力）。
     let master_gain_frames = stats
         .param_master_gain_frames
         .saturating_sub(master_frames_before);
@@ -1366,13 +1006,7 @@ fn scenario_automation(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑥ 限制器 / 混音链
-// ---------------------------------------------------------------------------
-
 fn scenario_mix_chain(report: &mut Report) {
-    // 夹具逐项对应一个器件：+6 dB ⇒ 真的驱动限制器；pan = -1 ⇒ 右声道逐位静音；
-    // cutoff 2 kHz ⇒ 声部低通真的被调用；40 个同时起音的长音符 ⇒ 逼出声部窃取。
     let mut notes = saturated_notes();
     notes.extend((0..40u64).map(|index| NoteSpec::at(0, 96_000, 48 + (index % 12) as u8, 100)));
     let mut fixture = tuned_project(
@@ -1384,10 +1018,6 @@ fn scenario_mix_chain(report: &mut Report) {
             resonance: 0.4,
         },
     );
-    // **主总线推子**也要在窗口内被走到：母线 +6 dB ⇒ `rt::scale_bus` 的逐样本乘
-    // 真的执行（否则这条 `[MUST-GATE-001]` 判据对新增的那一次乘是**零覆盖**）。
-    // 取 +6 dB（而不是 −6 dB）是因为推子在限制器**之前**：抬高只会让限制器压得更多，
-    // 因此 ⑥c 的 `limiter_gain_reductions > 0` 这条覆盖度断言仍然确定成立。
     fixture
         .project
         .tracks
@@ -1448,72 +1078,14 @@ fn scenario_mix_chain(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㉔ 环音符的窃取淡出窗口（`(β)` 之后新增：三条实时分支同窗覆盖）
-// ---------------------------------------------------------------------------
-
 /// ㉔：**环音符**（`EngineEvent::NoteOn` / `NoteOff`）把复音池灌满 ⇒ 第 17 条触发
-/// **软窃取**（新音符挂起）⇒ 在 3 ms 淡出窗口**内**推**新音符自己的** `NoteOff`
-/// ⇒ 提升点补 `Adsr::gate_off()`。
-///
-/// # 为什么需要它（本场景存在的唯一理由）
-///
-/// `(β)` 把一个声部改成"记两个频率"之后，实时侧多了一条**分支**：
-/// `polysynth.rs::PolySynth::note_off` 的**挂起匹配**支路
-/// （`pending.is_some() && pending_freq_hz == freq_hz` ⇒ `pending_released = true`）。
-///
-/// ⚠ ⭐ **本条曾写"既有场景里没有一条走到它"—— 被本场景的注入实测证否**：
-/// 在挂起支路里注入一次 `Vec::<u8>::with_capacity(1)` 之后，⭐ **⑯ 也红了**
-/// （实测 `alloc=15 dealloc=15`）⇒ ⭐ ⑯ 的满批事件流**偶然**走到了这条支路 **15** 次。
-/// 机理：⑯ 的 `NoteOn`/`NoteOff` 混排、且 `NoteOff` 的音高取自**它自己那个槽**的
-/// `slot % 12`（与刚发的 `NoteOn` 不同高）⇒ 一部分 `NoteOff` 找不到声部、声部逐量子
-/// 累积 ⇒ 池满窃取 ⇒ 此后再来的同高 `NoteOff` 落进挂起支路。
-///
-/// ⭐ 但"⑯ 偶然覆盖 15 次"**不是**这条契约的判据：
-/// * ⑯ **不**断言"窗口内的释放被挂起音符接住"（⛔ 它不看 `orphan_note_offs`）；
-/// * ⑯ 的次数取决于事件流巧合，⭐ ⛔ 不是确定性的覆盖（读数是 15，不是"必然 ≥ 1"）；
-/// * ⑯ 的池是**混着已调度音符**灌满的（它用 `note_project(&saturated_notes())`），
-///   ⛔ 分不清"环音符自己灌满的池"。
-///
-/// ㉔ 因此把三件事做成**确定性**的：⭐ 零已调度音符的夹具（`note_project(&[])`）、
-/// ⭐ 16 条环音符**自己**灌满池、⭐ 一条**指名的**窗口内释放，⭐ 并用 `orphan_note_offs == 0`
-/// 与 `poly_active_voices == 15` **断言**这条支路真的被走到。
-///
-/// 本场景把三条分支框进分配计数（**触发量子与窃取量子必须错开**，见下）：
-///
-/// | 窗口 | 窗口内执行的分支 |
-/// | :--- | :--- |
-/// | 预热量子（**窗口之外**） | `rt.rs` 的 `EngineEvent::NoteOn` 分支 ×16 ⇒ 空槽路径 ×16（让 16 条走到 Attack 中段，电平 ≈ 0.53） |
-/// | A（1 量子） | `rt.rs` 的 `EngineEvent::NoteOn` 分支 ×1 ⇒ **软窃取**（`pending` 被挂起），并走完 128/144 帧淡出 |
-/// | B（1 量子） | `rt.rs` 的 `EngineEvent::NoteOff` 分支 ×1 ⇒ ⭐ `polysynth::note_off` 的**挂起匹配**支路（`pending_released = true`）＋ 提升点的 `gate_off()` |
-/// | C（64 量子） | release 走完 ⇒ `render` 在包络 `Idle` 时回收声部（器件路径） |
-///
-/// ⚠ ⭐ **为什么触发与窃取不能同量子**（本判据第一版实测红）：⭐ 同量子的话被窃取者
-/// 刚 `gate_on`、⭐ 包络电平 ≈ 0，⭐ `start_steal_fade` 覆盖出来的 3 ms release
-/// **立刻**掉到 `Idle` ⇒ ⭐ `render` 的淡出分支当场 `*voice = PolyVoice::IDLE`
-/// ⇒ ⭐ `pending` 被丢掉、⭐ 挂起匹配支路**永远走不到**。
-/// ⭐ 先让灌池的 16 条走一个量子（Attack 128/240 帧、⭐ 电平 ≈ 0.53）⇒ ⭐ 3 ms release
-/// 要 ~213 帧才到 `Idle`，⭐ 因此 144 帧的淡出窗口里 `pending` 活着。
-///
-/// # 怎么变红（⭐ 实测）
-///
-/// 在 `polysynth.rs::note_off` 的挂起匹配支路里加一次 `Vec::<u8>::with_capacity(1)`：
-/// * ⭐ **㉔ 变红**：`㉔ FAIL … 四元组[alloc=1 dealloc=1 …]` ⇒ 汇总 `55 / 57`；
-/// * ⭐ **⑯ 也变红**：`alloc=15 dealloc=15`（⭐ 见上：它偶然走到这条支路 15 次）；
-/// * 其余场景不动（它们不进这条支路）。
-///
-/// ⭐ 还原之后：`57 / 57`。㉔c 同时钉住"这条支路**真的被走到**"
-/// （`orphan_note_offs == 0`：窗口内的释放被挂起音符接住了；
-/// ⛔ 旧行为下它是 1，且被窃取的槽会一直响 ⇒ `poly_active_voices` 停在 16）。
 fn scenario_ring_note_steal_fade(report: &mut Report) {
-    // ⭐ 夹具：一条 MIDI 轨 + **零**已调度音符 ⇒ ⭐ 窗口内的声音**只可能**来自环音符。
     let fixture = note_project(&[]);
     let track = fixture.track;
     let project = fixture.project;
     let mut rig = Rig::new(&project, 1, 8192);
     rig.preheat();
 
-    // ⭐ 控制侧（窗口之外）先推满池（16 条，pitch 互不相同）。
     for step in 0..16u8 {
         assert_eq!(
             rig.sender.publish(&[EngineEvent::NoteOn {
@@ -1525,11 +1097,6 @@ fn scenario_ring_note_steal_fade(report: &mut Report) {
             "灌池的每一条 NoteOn 都必须被通道接受"
         );
     }
-    // ⚠ ⭐ **关键时序**：灌池与窃取必须在**不同**量子 —— 同量子的话被窃取者刚起音
-    // （包络电平 ≈ 0），`start_steal_fade` 的 release 会**立刻**掉到 `Idle`，
-    // 器件在淡出分支里当场回收声部、把 `pending` 丢掉 ⇒ ⛔ 走不到挂起匹配支路
-    //（本判据第一版就是这样测出 `声部=15` 的）。⭐ 先让 16 条走到 Attack 中段
-    //（128/240 帧 ⇒ 电平 ≈ 0.53），⭐ 再窃取。
     rig.step();
     assert_eq!(
         rig.stats().poly_active_voices,
@@ -1537,7 +1104,6 @@ fn scenario_ring_note_steal_fade(report: &mut Report) {
         "⭐ 前置：16 条环音符必须先真的占满池"
     );
 
-    // ⭐ 第 17 条 ⇒ ⭐ 池满 ⇒ ⭐ 在窗口 A 里软窃取。
     assert_eq!(
         rig.sender.publish(&[EngineEvent::NoteOn {
             track,
@@ -1549,20 +1115,15 @@ fn scenario_ring_note_steal_fade(report: &mut Report) {
 
     let mut scenario = Scenario::new("㉔环音符窃取淡出窗口");
 
-    // ---- 窗口 A：出队第 17 条 NoteOn ⇒ 软窃取（pending 挂起），并走完 128/144 帧淡出 ----
     scenario.absorb(1, &rig.pump(1));
     let after_steal = rig.stats();
 
-    // ⭐ 窗口之外：推**新音符自己的** NoteOff —— 此刻淡出还剩 144 − 128 = 16 帧 > 0
-    // ⇒ ⭐ 这一条在量子**开头**被应用，⭐ 时间上**先于**提升点（提升发生在渲染循环里）。
     assert_eq!(
         rig.sender
             .publish(&[EngineEvent::NoteOff { track, pitch: 80 }]),
         1
     );
-    // ---- 窗口 B：出队 NoteOff ⇒ ⭐ 走 polysynth::note_off 的**挂起匹配**支路；⭐ 渲染到第 16 帧提升 ----
     scenario.absorb(1, &rig.pump(1));
-    // ---- 窗口 C：release(50 ms = 2400 帧) 走完 ⇒ 回收 ----
     scenario.absorb(64, &rig.pump(64));
 
     let stats = rig.stats();
@@ -1601,30 +1162,15 @@ fn scenario_ring_note_steal_fade(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑬ 回调缓冲长度边界（cpal 协商出来的长度不保证是 128 的倍数）
-// ---------------------------------------------------------------------------
-
 /// 非帧对齐缓冲的哨兵值。
-///
-/// 用 `NaN` 而不是一个普通数值：本文件的判据 ⑥ 已实测**输出无 NaN**，
-/// 因此"没有被写过的残余样本"与"引擎写出的样本"不可能混淆
-/// （任取一个普通数都有与真实样本碰撞的可能）。
 const TAIL_SENTINEL: f32 = f32::NAN;
 
 /// ⑬：把**回调缓冲长度**当成被测变量。
-///
-/// 为什么这条路径可能分配：`EngineRuntime::process_quantum` 是唯一把"设备给的任意
-/// 长度交错缓冲"切成整量子的地方（`while offset < total_frames` + 逐帧交错拷贝）。
-/// 一个自然的实现会在那里 `to_vec()`/`resize()`，或为尾部残块新建缓冲。
-/// 既有六个场景**全部**用 `DEFAULT_BLOCK_FRAMES * 2` 个样本（恰好 1 个量子）
-/// ⇒ 这条切块路径从未被覆盖过。
 fn scenario_callback_buffer_edges(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
     rig.preheat();
     rig.send_transport(TransportCommand::Play);
-    // 最大缓冲与非对齐缓冲先备好 ⇒ 本场景里的分配全在窗口之外。
     let largest = *CALLBACK_FRAME_EDGES.last().unwrap_or(&1);
     rig.reserve_output(largest * 2);
     rig.reserve_output(CALLBACK_ODD_TAIL_SAMPLES);
@@ -1643,13 +1189,11 @@ fn scenario_callback_buffer_edges(report: &mut Report) {
                 frames_served += frames as u64;
                 rig.output.fill(TAIL_SENTINEL);
                 rig.callback_frames(frames);
-                // 帧对齐的缓冲里**每一个**样本都必须被写过 ⇒ 不该残留哨兵。
                 aligned_sentinel_leaks += rig.output[..frames * 2]
                     .iter()
                     .filter(|sample| sample.is_nan())
                     .count() as u64;
             }
-            // 非帧对齐：129 个样本 = 64 帧 + 1 个残余样本。
             let frames = CALLBACK_ODD_TAIL_SAMPLES / 2;
             expected_blocks += frames.div_ceil(DEFAULT_BLOCK_FRAMES) as u64;
             odd_tail_expected += 1;
@@ -1672,8 +1216,6 @@ fn scenario_callback_buffer_edges(report: &mut Report) {
         &scenario,
     );
 
-    // 单次 1 025 帧的调用必须真的被切成 9 个量子（"多量子路径被动到"的定点证据，
-    // 而不是靠总量推算）。
     rig.output.fill(TAIL_SENTINEL);
     let split = window(|| rig.callback_frames(largest));
     report.assert(
@@ -1691,21 +1233,7 @@ fn scenario_callback_buffer_edges(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑭ 采样率 / 项目声明缓冲长度切换（离线工程 → 换声卡）
-// ---------------------------------------------------------------------------
-
 /// ⑭：渲染途中切换**采样率**与项目声明的 `block_size`（每条都是一次快照修订）。
-///
-/// 为什么这条路径可能分配：新修订会在 `render_block` 内部走**重新武装**分支 ——
-/// `MeterBank::set_quanta_per_second`、`SynthEngine::begin_snapshot`（按新采样率
-/// 重算每条轨的相位/频率）、`Transport::arm`（新的 samples-per-tick）。
-/// 一个自然的实现会在那里重建 `Vec`/`BTreeMap`。既有场景②只改 `revision`
-/// （内容完全相同）⇒ **重新武装分支的"内容变了"那一半从未被覆盖**。
-///
-/// 顺带钉住一条**历史 bug**：弹道系数必须按**处理量子**（`sample_rate / 128`）折算，
-/// 而不是按项目声明的 `block_size`（例如 256）—— 后者会让峰值保持按 10 dB/s 衰减。
-/// 因此这里让 `block_size` 遍历全部合法取值，并断言武装值**只随采样率变**。
 fn scenario_declared_audio_config_switch(report: &mut Report) {
     let fixture = note_project(&saturated_notes());
     let mut project = fixture.project;
@@ -1729,7 +1257,6 @@ fn scenario_declared_audio_config_switch(report: &mut Report) {
                 rig.slot.publish(next);
                 revision += 1;
                 scenario.absorb(SAMPLE_RATE_QUANTA, &rig.pump(SAMPLE_RATE_QUANTA));
-                // 读数在**窗口之外**（`observed`/`expected` 的 push 允许分配）。
                 observed.push(rig.stats().quanta_per_second.unwrap_or(f32::NAN));
                 expected.push(rate.hz() as f32 / DEFAULT_BLOCK_FRAMES as f32);
             }
@@ -1778,22 +1305,7 @@ fn scenario_declared_audio_config_switch(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑮ 播放中"编辑 / 撤销" + 快照高频交换（撤销交互实际碰到的路径）
-// ---------------------------------------------------------------------------
-
 /// ⑮：**播放中**每量子做一次「走 `Op` 层的编辑或它的逆操作（撤销）→ 重新发布快照」，
-/// 并按 60 Hz 量级在主线程排空退役队列。
-///
-/// 为什么这条路径可能分配：一次撤销 = 控制线程上的模型改写 + 一次完整的
-/// `EngineSnapshot::from_project`（新调度表 `BTreeMap`、新声相增益表、新 PDC 计划）+
-/// 一次原子发布；实时侧则走"检测到新修订 ⇒ 重新武装 + 旧快照入退役队列"。
-/// 既有场景②只发布**等价**快照（内容不变），场景③不做发布 ⇒
-/// "一边出声一边被编辑/撤销"这一组合从未被覆盖。
-///
-/// **诚实边界**：这里的"播放中"是主线程按量子节拍驱动
-/// `process_quantum`（判据声明的实时线程），**不是** cpal 的真回调线程；
-/// 模型改写与快照构造本身在**窗口之外**（控制线程允许分配）。
 fn scenario_undo_churn_while_playing(report: &mut Report) {
     let fixture = note_project(&saturated_notes());
     let track = fixture.track;
@@ -1802,7 +1314,6 @@ fn scenario_undo_churn_while_playing(report: &mut Report) {
     rig.send_transport(TransportCommand::Play);
     rig.preheat();
 
-    // 真正的 `Op` 层（不是直接改字段）：一次编辑 + 它的逆操作 = 撤销交互的那一对。
     let base = project
         .tracks
         .get(&track)
@@ -1823,7 +1334,6 @@ fn scenario_undo_churn_while_playing(report: &mut Report) {
     let mut undos = 0u64;
 
     for index in 0..UNDO_CHURN_QUANTA {
-        // 控制线程：编辑 / 撤销（窗口之外，允许分配）。
         if index % 2 == 0 {
             edit.apply(&mut project)
                 .expect("SetParam 必须能应用到夹具工程");
@@ -1835,9 +1345,7 @@ fn scenario_undo_churn_while_playing(report: &mut Report) {
         }
         let next = EngineSnapshot::from_project(&project, index + 2).expect("快照必须能编译");
         rig.slot.publish(next);
-        // 窗口里恰好一个量子：快照切换 + 重新武装 + 合成 + 电平 + 走带。
         scenario.absorb(1, &rig.pump(1));
-        // 主线程排空退役队列（窗口之外；这是规范指定的释放位置 [ARCH-RT-002]）。
         if index % UNDO_CHURN_DRAIN_EVERY == 0 {
             released_on_main += rig.queue.drain(64) as u64;
         }
@@ -1885,30 +1393,11 @@ fn scenario_undo_churn_while_playing(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑯ 满批事件洪峰（`SCRATCH_EVENTS` 条/量子的出队块边界）
-// ---------------------------------------------------------------------------
-
 /// ⑯：每量子发布**一整批** `SCRATCH_EVENTS` = 128 条事件（参数 + 音符 + 走带混排），
-/// 把实时侧的批量出队压到栈上临时缓冲的**满块边界**。
-///
-/// 为什么这条路径可能分配：`EventReceiver::drain_with` 要把整批 128 条搬进
-/// `[EngineEvent; SCRATCH_EVENTS]` 栈数组并逐条回调。一个自然的实现会
-/// `Vec::from_iter`/`extend`，或在"批比缓冲大"时分配溢出缓冲。
-/// 既有场景⑤每量子只发 **1** 条 ⇒ 满块边界从未被覆盖。
-///
-/// **诚实边界（⭐ 2026-10-12 更正：⭐ 本条曾写"NoteOn/NoteOff 没有作用于 DSP"）**：
-/// 环音符接线落地之后，`EngineEvent::NoteOn` / `NoteOff` **确实**会经
-/// `SynthEngine::note_on` / `note_off` 作用于复音器件（`rt.rs::render_block` 的
-/// 音符分支）；`SetParam` 作用于参数目标表；`Transport` 作用于走带状态机。
-/// 因此本场景证明的是"满批出队 + 这些应用路径零分配"。
-/// ⚠ 它仍**不**证明"128 个参数变化都影响了声音"（那是行为判据的事），
-/// 也**不**覆盖窃取淡出窗口里那条**挂起匹配**支路 —— 那条由 ㉔ 专门覆盖。
 fn scenario_event_flood(report: &mut Report) {
     let fixture = note_project(&saturated_notes());
     let track = fixture.track;
     let project = fixture.project;
-    // 事件通道必须装得下一整批，否则"满批"会悄悄退化成"半批"。
     let mut rig = Rig::with_capacities(&project, 1, 4096, 64, DEFAULT_EVENT_CAPACITY);
     rig.send_transport(TransportCommand::Play);
     rig.preheat();
@@ -1938,7 +1427,6 @@ fn scenario_event_flood(report: &mut Report) {
                 },
             };
         }
-        // 发布在窗口之外；窗口里只有出队 + 渲染。
         published += rig.sender.publish(&batch) as u64;
         scenario.absorb(1, &rig.pump(1));
     }
@@ -1974,49 +1462,21 @@ fn scenario_event_flood(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑰ PDC 补偿延迟线（`ROAD-M2-004` 接线之后新增）
-// ---------------------------------------------------------------------------
-
 /// `filled_project()` 里各节点自身的延迟在**跨快照重新武装**时乘上的倍数。
-///
-/// 用一个既非 1、也非 0 的倍数，是为了让"重新武装真的改了延迟"可观测：
-/// 32 → 96 帧，两支路的 `D` 都换值，`set_delay` 分支必须真的走到。
 const PDC_REARM_FACTOR: u32 = 3;
 
 /// ⑰：**PDC 延迟线的逐样本环形读写真的在实时窗口里跑**，且四元组仍全 0。
-///
-/// 为什么必须有这一条（而不是"① 已经跑过 filled_project 了"就算覆盖）：
-/// ① 用的 `filled_project()` 确实带一个上报 32 帧延迟的设备，但**如果**装配里
-/// `PdcPlan::compensation` 全为 0、或 `apply` 没被调用，① 的四元组读数**一模一样**——
-/// "零分配"这条读数对"延迟线有没有真的处理样本"是完全盲的。因此本场景额外钉住：
-///
-/// 1. `armed_pdc_delay(v) == plan.compensation(v)`（逐节点，装配读数 vs 计划）；
-/// 2. 至少一条轨的武装延迟 **> 0**，且窗口里**真的有非零样本**流过；
-/// 3. 跨快照重新武装到另一组延迟之后，读数等于**新**计划，且 `pdc_clamped_frames` /
-///    `pdc_unarmed_nodes` 仍为 0（池装得下）。
-///
-/// 变红的注入：删掉 `render_block` 里的 `self.pdc.apply(...)` ⇒ 断言 2 的
-/// `pdc_processed_blocks` 停在预热那一次数值上（**实测**：注入后 ⑰c 红，
-/// 见 `docs/ledger/engine-rt-notes.md` 的记录口径）；把 `rearm` 改成每次
-/// `from_plan`（重新分配）⇒ 本场景的四元组分配分量红。
-///
-/// ⚠ 本场景**不能**替代行为判据：它证明的是"非零延迟的环形读写真的在零分配窗口里
-/// 跑过"，而"延迟量正确、并联支路采样级同相"由 `tests/pdc_mix_path.rs` 的 P1/P2
-/// 逐位判据负责（那里逐帧比对 `shifted[t] == reference[t - D]`）。
 fn scenario_pdc_delay_lines(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
     rig.preheat();
 
-    // ---- 装配读数 vs 计划：逐节点相等（控制线程读数，窗口之外）----
     let plan = EngineSnapshot::from_project(&project, 1).expect("快照必须能编译");
     let armed = armed_pdc(&rig, &project, plan.pdc());
     let (positive, total) = (armed.positive, armed.total);
 
     let mut scenario = Scenario::new("⑰PDC 延迟线");
 
-    // 窗口 1：稳态逐样本环形读写（2 000 量子）。
     let mut nonzero = 0u64;
     let reading = window(|| {
         for _ in 0..PDC_QUANTA {
@@ -2029,7 +1489,6 @@ fn scenario_pdc_delay_lines(report: &mut Report) {
         "武装延迟>0 的节点={positive} 延迟和={total} 帧；窗口内非零样本={nonzero}"
     ));
 
-    // 窗口 2：跨快照**重新武装**到另一组延迟（32 → 96 帧）。
     let mut latencies = LatencyTable::new();
     for (node, frames) in LatencyTable::from_project(&project).iter() {
         latencies.set(*node, frames.saturating_mul(PDC_REARM_FACTOR));
@@ -2077,28 +1536,11 @@ fn scenario_pdc_delay_lines(report: &mut Report) {
         ),
     );
 
-    // ---- ⑰d（`line/engine-20` 追加）：**节点集合变小**的重新武装（槽位重绑）----
-    //
-    // 上面两个窗口都是"同一份节点集合、只换延迟" ⇒ 槽位的主人一位没变，
-    // 于是 `rearm` 里"换主人就清线"那一支**一次都没跑** —— 四元组对那条新分支
-    // 是**盲的**（清线不分配、不加锁、不做 I/O，删掉它读数一模一样）。
-    //
-    // 本窗口发布一份**剪掉了一条轨**的快照：`PdcPlan::compensation` 的键集合变小
-    // ⇒ 它后面的每个节点各下移一格、继承上一任的延迟线环 ⇒ 清线分支真的被走到。
-    // 断言仍是四元组全 0（含 `io_requests == io_ops == 0`，witness sink 真装着），
-    // 覆盖度见证取两件事：① `EngineRuntime::pdc_rebindings()` 在窗口内**增长**；
-    // ② 幸存支路在剪枝后的武装延迟等于 `support::PDC_REBIND_LATENCY`
-    //    （证明窗口覆盖到的正是那条有历史的线）。
-    //
-    // 行为面（被继承的环真的被清成零历史、不重放上一任的音频）由
-    // `src/graph.rs` 的 `rebinding_a_slot_never_replays_the_previous_nodes_audio`
-    // 与 `tests/pdc_mix_path.rs` 的 P4 用逐位判据负责；本窗口只管实时安全。
     let mut rebind_scenario = Scenario::new("⑰dPDC 槽位重绑");
     let rebind = support::pdc_rebind_fixture();
     let rebind_base = rig.runtime.pdc_rebindings();
     let rebind_pruned =
         EngineSnapshot::from_project(&rebind.pruned, 9).expect("剪枝快照必须能编译");
-    // 发布在窗口**之外**（控制线程允许分配）。
     rig.slot.publish(rebind_pruned);
     rebind_scenario.absorb(PDC_REBIND_QUANTA, &rig.pump(PDC_REBIND_QUANTA));
     let rebind_after = rig.runtime.pdc_rebindings();
@@ -2150,39 +1592,15 @@ fn armed_pdc(rig: &Rig, project: &YebanProjectV1, plan: &PdcPlan) -> ArmedPdc {
     armed
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ⑱ / ⑲ 溢出路径（`N6` 裁决 = 选项 A：纯计数，不经 sink）
-// ---------------------------------------------------------------------------
-//
-// 这两条场景补的是本判据**历史上明确登记为"不在覆盖集内"**的两条路径
-// （见模块文档的边界表与 `docs/ledger/gate-rt-zero-alloc-notes.md` §13 的实测）：
-// 它们曾经调用 `rt_probe::diag` ⇒ 在装了 witness sink 的这个二进制里实测
-// `io_requests == io_ops == 400`（退役欠容）与 `10000`（电平容量），
-// 因此当时把它们纳入就会把判据打红 —— 而"红"的正是它们**真的做了 I/O**。
-//
-// 选项 A 之后它们走 `rt_probe::note_suppressed`（不读 `SINK`），于是这两条场景
-// 可以**同时**断言两件事：
-//   1. 四元组全 0 —— 尤其 `io_requests == 0 && io_ops == 0`（sink 是真的装着的）；
-//   2. `suppressed_diag_events > 0` —— 那条纯计数出口**真的被走到**。
-// 只断言 (1) 会有一个致命的假绿：把溢出分支删掉/绕开，读数**一模一样**。
-// 两条合起来才是"**跑到了溢出，也没有任何 I/O**"。
-
 /// ⑱：退役队列**容量不足**（容量 1 + 控制面**故意**不排空）64 轮。
-///
-/// 覆盖的实时路径：`render_block` → `SnapshotReader::begin_block` → `retire_or_stash`
-/// 的 `Err(rtrb::PushError::Full)` 分支。生产的正确处置是"控制面降速 + 排空"
-/// （见 `EngineStats::is_snapshot_lagging`）；本场景测的是**降速之前**那一刻：
-/// 溢出确实发生、诊断只记数、音频线程上一次 I/O 都没有。
 fn scenario_retire_queue_overflow(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::with_capacities(&project, 1, 4096, STASH_RETIRE_CAPACITY, 64);
     rig.preheat();
-    // 预热之后读一次基线（寄存是**粘滞**的，见 `begin_block` 的 `stash.is_none()` 前提）。
     let stash_before = rig.stats().snapshot_stash_events;
 
     let mut scenario = Scenario::new("⑱退役队列欠容");
     for revision in 2..=(STASH_ROUNDS + 1) {
-        // 发布在窗口之外（控制线程允许分配），窗口里只处理 1 个量子。
         let next = EngineSnapshot::from_project(&project, revision).expect("快照必须能编译");
         rig.slot.publish(next);
         scenario.absorb(1, &rig.pump(1));
@@ -2206,8 +1624,6 @@ fn scenario_retire_queue_overflow(report: &mut Report) {
         scenario.detail(),
     );
 
-    // 覆盖度 + **两个计数器的交叉核对**：纯计数出口的次数必须**恰好等于**那条路径
-    // 自己的领域计数（`retire_or_stash` 里两者在同一分支上各加一次）。
     report.assert(
         "⑱c",
         "覆盖度：溢出真的发生（领域计数 > 0）且纯计数出口次数与它逐次相等",
@@ -2221,15 +1637,10 @@ fn scenario_retire_queue_overflow(report: &mut Report) {
 }
 
 /// ⑲：电平计量**容量不足**（轨道数 > `SCRATCH_METERS - 1`）100 量子。
-///
-/// 快照用 [`EngineSnapshot::from_parts`] 直接造（真实的工程投影不会给出 300 条轨，
-/// 而"轨道数超过暂存槽"正是要测的那条分支）。覆盖的实时路径：
-/// `render_block` 的"轨道数 > 预算 ⇒ 记 `meter_capacity_drops` + 纯计数诊断"分支。
 fn scenario_meter_capacity_overflow(report: &mut Report) {
     let mut rig = Rig::from_snapshot(oversized_meter_snapshot(1), 4096, 64, 64);
     rig.preheat();
 
-    // 每量子被丢掉的节点数 = 轨道数 − (暂存槽 − 1 个母线槽)。
     let drops_per_quantum = (OVERSIZE_TRACKS - (SCRATCH_METERS - 1)) as u64;
     let before = rig.stats();
 
@@ -2244,14 +1655,9 @@ fn scenario_meter_capacity_overflow(report: &mut Report) {
         .meter_bulk_publishes
         .saturating_sub(before.meter_bulk_publishes);
     let frames = stats.meter_frames.saturating_sub(before.meter_frames);
-    // `line/engine-12` 追加：**SPSC 环满而丢掉的帧数**（新读数 `meter_dropped_frames`）。
-    // 它与 `meter_capacity_drops`（节点次）是两个失败面；本场景同时经历两者，
-    // 因此这一条等式把"发布批次**放得下**、但环满了"那一半也钉住。
     let dropped_frames = stats
         .meter_dropped_frames
         .saturating_sub(before.meter_dropped_frames);
-    // 本量子的**发布批次条数**恒为 `SCRATCH_METERS`（255 条普通轨 + 1 条母线）
-    // ⇒ 本应发布的帧数 = 量子数 × `SCRATCH_METERS`，与环容量无关。
     let offered_frames = SCRATCH_METERS as u64 * METER_OVERFLOW_QUANTA;
     scenario.note(format!(
         "轨道数={OVERSIZE_TRACKS}（母线 + {} 条普通轨；暂存槽={SCRATCH_METERS}，母线占 1）\
@@ -2287,14 +1693,6 @@ fn scenario_meter_capacity_overflow(report: &mut Report) {
         ),
     );
 
-    // `line/engine-12` 追加：**SPSC 环满的丢帧读数**（同一条四元组窗口）。
-    //
-    // 为什么加在这里而不是新开场景：本场景的环（容量 4096）在 16 个满批之后必然满，
-    // 而且它的判据本来就逐项记账 ⇒ 新读数只需要一条**等号**就位；
-    // 同时它给出的证据是最强的那一档（四元组 + 锁探针见证 + 纯计数出口见证）。
-    //
-    // 判据：`写入 + 丢弃 == 本应发布帧数`（等号，无容差），并且丢弃必须**真的**发生
-    // （否则"读数恒为 0"也能让等号成立 —— 那是假绿）。
     report.assert(
         "⑲d",
         "[ARCH-UI-002] SPSC 环满的丢帧可读且精确：写入 + 丢弃 == 本应发布帧数（四元组同一窗口）",
@@ -2314,30 +1712,10 @@ fn scenario_meter_capacity_overflow(report: &mut Report) {
 }
 
 /// ⑲e：电平容量不足的判定是**严格大于**（`line/engine-26` 注入 R17 的处置）。
-///
-/// ## 契约与它此前为什么没有判据
-///
-/// `render_block` 的边界是 `metered_tracks > track_budget`
-/// （`track_budget = SCRATCH_METERS - 1`，给母线留一个发布槽位）。这条判定同时决定
-/// 两件事：把超出部分记进 `meter_capacity_drops`，以及走**纯计数**诊断出口
-/// `rt_probe::note_suppressed(MeterCapacityDrop)`。
-///
-/// 把 `>` 改成 `>=` 之后，**恰好等于**预算的工程会走那条分支：丢弃数加上
-/// `metered_tracks - track_budget = 0`（读数**看不出来**），但每个量子会多发一条
-/// "容量不足"的被抑制诊断 —— 一条**假警报**。
-///
-/// 既有判据为什么看不见它：⑲ 的夹具是 `SCRATCH_METERS + 44` 条轨（远超预算），
-/// 两种写法的分支结果完全一样 ⇒ 本票注入 R17 实测**全绿**。本场景把夹具压到边界上。
-///
-/// ## 覆盖度自检（防假绿）
-///
-/// "没有诊断"这件事在"夹具其实没计量满一批"时也会成立 ⇒ 同时断言每量子**恰好一次**
-/// 批量发布、且本应发布的帧数 = 量子数 × `SCRATCH_METERS`（写入 + 丢弃）。
 fn scenario_meter_capacity_boundary(report: &mut Report) {
     /// 边界场景的量子数（每个量子都在判定边界上走一次）。
     const BOUNDARY_QUANTA: u64 = 64;
 
-    // 恰好 `SCRATCH_METERS - 1` 条普通轨 ⇒ `metered_tracks == track_budget`。
     let budget = SCRATCH_METERS - 1;
     let mut rig = Rig::from_snapshot(
         meter_snapshot_with_tracks(1, budget),
@@ -2385,30 +1763,8 @@ fn scenario_meter_capacity_boundary(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㉑ 节拍器（咔哒声）
-// ---------------------------------------------------------------------------
-
 /// ㉑：节拍器**开启**（2 000 量子全程打拍）+ **关闭**（200 量子，整段跳过）。
-///
-/// ## 这条场景覆盖什么
-///
-/// `render_block` 的步骤 3a'（[`yeban_engine::metronome::render_quantum`]）：
-///
-/// - 每拍的**帧位置反算**（`Transport::frames_until_tick` 的整数 `div_ceil`；
-///   本量子里没有拍点时走"只比较、不触发"的分支）；
-/// - 逐样本的"整数比对 + 一次乘 + 两次加"，以及强弱拍增益选择（`tick / 每拍 tick % 拍数`）；
-/// - **跨量子延续**的游标（4 ms 的咔哒声 = 192 帧 > 128 帧的量子 ⇒ 每个拍点的
-///   咔哒声都跨量子，游标路径每个拍点都被走到一次）；
-/// - 关闭时的**整段跳过**（`armed_metronome_enabled == false` ⇒ 3a' 的 `if` 不进）。
-///
-/// ## 为什么必须有这条场景
-///
-/// 其它全部场景（①~⑥、⑬~⑳）用的夹具都是**默认关**节拍器的工程
-/// （`filled_project` 的 `metronome_enabled = false`）⇒ 3a' 整段被跳过，
-/// 那些场景对这条新路径是**零覆盖**。本场景的开/关两侧各把一条分支跑满。
 fn scenario_metronome(report: &mut Report) {
-    // ---- 开侧：128 BPM / 4-4 / 48 kHz ⇒ 一拍 22500 帧 ----
     let mut project = filled_project();
     project.transport.metronome_enabled = true;
     assert_eq!(project.bpm, 128.0, "夹具速度是判据算术的一部分");
@@ -2422,7 +1778,6 @@ fn scenario_metronome(report: &mut Report) {
     let armed = rig.runtime.armed_metronome_enabled();
     let ticks_per_beat = rig.runtime.armed_metronome_ticks_per_beat();
     let beats_per_bar = rig.runtime.armed_metronome_beats_per_bar();
-    // 预热 1 个量子 + 窗口 2 000 个量子；tick 0 的强拍落在预热里。
     let total_frames = (METRONOME_QUANTA + 1) * DEFAULT_BLOCK_FRAMES as u64;
     let expected_clicks = total_frames / METRONOME_FRAMES_PER_BEAT + 1;
     scenario.note(format!(
@@ -2451,7 +1806,6 @@ fn scenario_metronome(report: &mut Report) {
         ),
     );
 
-    // ---- 关侧：同一份夹具、`metronome_enabled = false`（默认）⇒ 3a' 整段跳过 ----
     let off_project = filled_project();
     assert!(
         !off_project.transport.metronome_enabled,
@@ -2487,36 +1841,15 @@ fn scenario_metronome(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㊷ 实时音频片段（任务单 `#135`）
-// ---------------------------------------------------------------------------
-
 /// ㊷ 的窗口量子数：1 000 量子 = 128 000 帧 < 摆放的 9 600 tick = 240 000 帧
-/// ⇒ **整窗**都落在摆放区间（与覆盖整段的 5 s PCM）内 ⇒ 最后一个量子也必须出声
-/// （覆盖度见证；素材比摆放短会留静音尾巴这个坑就是被它抓到的）。
 const AUDIO_CLIP_QUANTA: u64 = 1_000;
 /// ㊷ 的摆放时值（tick）：9 600 tick = 240 000 帧 = 5 s @120 BPM / 48 kHz。
 const AUDIO_CLIP_DURATION_TICKS: u64 = 9_600;
 
 /// ㊷：**实时音频片段**（`ClipContent::Audio`）在实时窗口内四元组全 0（任务单 `#135`）。
-///
-/// 覆盖的**新**代码：
-///
-/// 1. `rt.rs::render_branch` 的 ⭐ 音频片段累加分支（`audio_clip::mix_into`：
-///    绝对帧 → 素材帧 → 交织下标 → 一次乘加）；
-/// 2. 快照构造期的摆放投影（`project_audio_clips`：tick → 帧换算、增益门、全序排序；
-///    这些发生在**窗口之外**，但它们是"窗口里读到的 PCM/区间"的唯一来源）。
-///
-/// ⚠ **没有**逐样本游标可覆盖：播放位置由走带的**绝对帧**导出
-/// （`block_start_frame − span.start`）⇒ `EngineRuntime` **＋0 B**（判据 S9 / `rt_new_boxed`）。
-///
-/// **覆盖度见证**：窗口最后一个量子的 256 个样本**全部非零**、峰值 ≈ `0.5 × 1/√2`
-/// （单声道 0.5、居中声相、0 dB 片段增益）⇒ 不是"没跑到混合分支"的空转绿。
 fn scenario_audio_clip(report: &mut Report) {
     let fixture = audio_clip_project_at(0, AUDIO_CLIP_DURATION_TICKS, 0.0);
     let rate = fixture.project.audio_config.sample_rate.hz();
-    // PCM 必须覆盖**整段**摆放（9 600 tick = 5 s）：素材比摆放短会留静音尾巴
-    // ⇒ 最后一个量子就静音，"覆盖度见证"会（正确地）判为假绿。
     let frames = usize::try_from(rate).expect("采样率放得进 usize") * 5;
     let samples: Arc<[f32]> = Arc::from(vec![0.5f32; frames].into_boxed_slice());
     let pcm = AudioPcm::new(samples, 1, rate).expect("单声道 5 s 常量 PCM 必须合法");
@@ -2532,13 +1865,11 @@ fn scenario_audio_clip(report: &mut Report) {
     let mut scenario = Scenario::new("㊷音频片段");
     scenario.absorb(AUDIO_CLIP_QUANTA, &rig.pump(AUDIO_CLIP_QUANTA));
 
-    // 见证在**窗口之外**数（`pump` 已经关掉计数器）：`rig.output` 是**最后一个**量子。
     let nonzero = rig.output.iter().filter(|sample| **sample != 0.0).count();
     let peak = rig
         .output
         .iter()
         .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
-    // `#300`：中心声相是恒等 `(1, 1)` ⇒ 峰值 = 素材 0.5 × 1.0（修前还乘 `1/√2`）。
     let expected_peak = 0.5;
     let stats = rig.stats();
     scenario.note(format!(
@@ -2562,10 +1893,6 @@ fn scenario_audio_clip(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㉒ 每轨插入混响（`line/engine-reverb`）
-// ---------------------------------------------------------------------------
-
 /// 一张效果器设备（本场景用）。
 fn insert_effect(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
     DeviceDefinition {
@@ -2587,20 +1914,6 @@ fn insert_effect(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
 }
 
 /// ㉒：每轨插入**混响** —— 预分配 + 逐样本处理 + **换采样率守卫**，四元组全 0。
-///
-/// 为什么这条场景必须在**四元组**判据里（而不是只在 `synth_rt_zero_alloc` 里）：
-/// 混响是引擎里唯一一个"**武装一件器件需要堆**"的器件
-/// （`Reverb::set_sample_rate` 会重建延迟线：`crates/yeban-dsp/src/reverb.rs:73`）。
-/// 它满足 [MUST-GATE-001] 的方式是"**构造期**分配 + 回调内零分配"，
-/// 而 `synth_rt_zero_alloc` 只数分配/释放两个分量；这里同时把**锁**与**I/O**量出来。
-///
-/// 夹具：两条轨，一条同时带通道条与混响（同一台设备两件器件），一条只有混响；
-/// 音符铺满整个窗口（沿用 [`saturated_notes`]）。三段窗口：
-///
-/// ① 10 000 个量子 = 逐样本路径（单声道喂两路取中值 + 环形缓冲）；
-/// ② 31 次**同采样率**的重新武装（槽位重占走 `set_sample_rate` 的 `fill` 分支）；
-/// ③ **一次换采样率**（48 kHz → 44.1 kHz）= 负向守卫：引擎宁可整段不武装，
-///    也不在音频线程 `Vec` 重分配/释放延迟线。
 fn scenario_reverb_insert(report: &mut Report) {
     let notes = saturated_notes();
     let (mut project, both_track, only_track) = support::two_track_project(&notes, &notes);
@@ -2612,12 +1925,10 @@ fn scenario_reverb_insert(report: &mut Report) {
         entry.devices = vec![insert_effect(
             "Strip+Reverb",
             &[
-                // 通道条三级都开（与场景 7 同口径）：同一台设备出两件器件。
                 ("eq_low_gain", 6.0),
                 ("cutoff_hz", 6_000.0),
                 ("threshold_db", -30.0),
                 ("ratio", 8.0),
-                // 混响：全湿、最长衰减。
                 ("reverb_size", 1.0),
                 ("reverb_wet", 1.0),
                 ("reverb_predelay", 0.02),
@@ -2654,7 +1965,6 @@ fn scenario_reverb_insert(report: &mut Report) {
     let after_render = rig.stats();
     let rendered_frames = after_render.insert_reverb_frames.saturating_sub(before);
 
-    // ② 同采样率重新武装（窗口外发布 + 窗口内 1 个量子）。
     let mut revision = 2u64;
     for _ in 0..REVERB_REARM_ROUNDS {
         let next = EngineSnapshot::from_project(&project, revision).expect("快照");
@@ -2670,7 +1980,6 @@ fn scenario_reverb_insert(report: &mut Report) {
         "同采样率重新武装之后混响必须仍然武装（否则 ② 是空转）"
     );
 
-    // ③ 换采样率：44.1 kHz 的快照**不**武装混响。
     let mut shifted = project.clone();
     shifted.audio_config.sample_rate = SampleRate::Hz44100;
     let shifted_snapshot = EngineSnapshot::from_project(&shifted, revision).expect("换采样率快照");
@@ -2710,10 +2019,6 @@ fn scenario_reverb_insert(report: &mut Report) {
         ),
     );
 }
-
-// ---------------------------------------------------------------------------
-// 场景 ㉓ 每轨鼓机音源（`line/engine-drums`）
-// ---------------------------------------------------------------------------
 
 /// ㉓ 的量子数（与 ㉒ 同量级）。
 const DRUM_QUANTA: u64 = 10_000;
@@ -2756,7 +2061,6 @@ fn drum_scene_device(extra: &[(&str, f32)]) -> DeviceDefinition {
 }
 
 /// ㉓ 的鼓机音符：与 [`saturated_notes`] 同一个时间栅格（每 240 tick 起音），
-/// 但音高轮流落在 [`DRUM_SCENE_MAP`] 的五个音高上 ⇒ 每一记都命中一个鼓件。
 fn drum_scene_notes() -> Vec<NoteSpec> {
     (0..256u64)
         .map(|index| {
@@ -2771,24 +2075,6 @@ fn drum_scene_notes() -> Vec<NoteSpec> {
 }
 
 /// ㉓：每轨**鼓机音源** —— 逐样本触发/渲染 + 重新武装 + 换采样率 + 换回音源，四元组全 0。
-///
-/// 为什么这条场景必须在**四元组**判据里（而不是只在 `synth_rt_zero_alloc` 里）：
-/// 那个目标只数分配/释放两个分量；鼓机的逐样本路径（`DrumHit` 构造 + 键位映射查找 +
-/// 器件内的槽位池遍历）会不会碰锁或 I/O，只有在这里量得出来。
-///
-/// 与 ㉒ 的**结构差别**（这条场景的全部价值）：
-///
-/// * 鼓机是**音源**（触发式），不是插入链上的逐样本变换；
-/// * 鼓机**没有延迟线** ⇒ `DrumMachine::set_sample_rate` 只重算系数、不碰堆
-///   ⇒ 换采样率**照常武装**。㉒ 在同一个分支里恰恰是**拒绝**（混响要重建延迟线）
-///   ⇒ 本场景是「换采样率也必须零分配」的唯一判据。
-///
-/// 夹具：两条轨（一条鼓机、一条复音合成器），两条轨的音符都铺满整个窗口。四段窗口：
-///
-/// ① 10 000 个量子 = 触发 + 渲染（覆盖度：本窗口鼓击数 = 窗口内起音数）；
-/// ② 31 次**同采样率**重新武装（一个字段都不写 ⇒ 器件状态全保留）；
-/// ③ 1 次**换采样率**（48 → 44.1 kHz）⇒ 鼓机仍武装（对比 ㉒ 的拒绝）；
-/// ④ 1 次**换回复音合成器** ⇒ 鼓机不武装（`DrumMachine::reset`，不是释放）。
 fn scenario_drum_instrument(report: &mut Report) {
     let (mut project, drum_track, poly_track) =
         support::two_track_project(&drum_scene_notes(), &saturated_notes());
@@ -2822,8 +2108,6 @@ fn scenario_drum_instrument(report: &mut Report) {
     );
     assert!(rig.runtime.armed_drums(&drum_track).is_some());
 
-    // 覆盖度自检的**精确**期望：**本窗口内**的起音数（由夹具栅格算出，不是"大于 0"）。
-    // 窗口 = 预热之后的那 10 000 个量子 ⇒ 帧区间 `[128, (1 + 10 000) × 128)`。
     let window_start = DEFAULT_BLOCK_FRAMES as u64;
     let window_end = (DRUM_QUANTA + 1) * DEFAULT_BLOCK_FRAMES as u64;
     let expected_hits = (0..256u64)
@@ -2839,7 +2123,6 @@ fn scenario_drum_instrument(report: &mut Report) {
     let after_render = rig.stats();
     let hits = after_render.drum_hits.saturating_sub(before_hits);
 
-    // ② 同采样率重新武装（窗口外发布 + 窗口内 1 个量子）。
     let mut revision = 2u64;
     for _ in 0..DRUM_REARM_ROUNDS {
         let next = EngineSnapshot::from_project(&project, revision).expect("快照");
@@ -2850,7 +2133,6 @@ fn scenario_drum_instrument(report: &mut Report) {
     }
     let rearmed_slots = rig.runtime.armed_drum_slot_count();
 
-    // ③ 换采样率（44.1 kHz）：鼓机**照常武装**（对比 ㉒ 的混响：那里必须为 0）。
     let mut shifted = project.clone();
     shifted.audio_config.sample_rate = SampleRate::Hz44100;
     let shifted_snapshot = EngineSnapshot::from_project(&shifted, revision).expect("换采样率快照");
@@ -2859,7 +2141,6 @@ fn scenario_drum_instrument(report: &mut Report) {
     let shifted_slots = rig.runtime.armed_drum_slot_count();
     revision += 1;
 
-    // ④ 换回复音合成器：鼓机不武装。
     let mut swapped = project.clone();
     {
         let entry = swapped
@@ -2896,18 +2177,10 @@ fn scenario_drum_instrument(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㉙ 每轨 SFZ 音源（任务 `#66` 的步 2：`SfzPlan` / `SfzVoicePool` / 分派次序）
-// ---------------------------------------------------------------------------
-
 /// ㉙ 的量子数（与 ㉓ 同量级）。
 const SFZ_QUANTA: u64 = 10_000;
 
 /// ㉙ 的 SFZ 文本：两条区域各管一个音高（⛔ 不共用一条 ⇒ 每个音符都真的触发）。
-///
-/// ⭐ 任务单 `#107`：两条区域各带一条 `ampeg_attackcc1`（幅度包的 **CC 支**）
-/// ⇒ 窗口里一旦有 CC 事件（㉙ 的 ③ 腿），逐块路径就**真的**走
-/// `ampeg_run_with_cc_and_velocity(probe = Some)` 的求值分支（⛔ 不是被快速通道跳过）。
 const SFZ_SCENE_TEXT: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
                               ampeg_attack=0.0005 ampeg_attackcc1=0.0005\n\
                               <region> sample=b.wav key=64 pitch_keycenter=60 volume=-6 \
@@ -2917,7 +2190,6 @@ const SFZ_SCENE_TEXT: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
 const SFZ_CC_QUANTA: u64 = 1_000;
 
 /// ㉙ 的 SFZ 音符：与 [`drum_scene_notes`] 同一个时间栅格（每 240 tick 起音），
-/// 音高轮流落在 60/64 两个**被区域覆盖**的音高上 ⇒ 每一记都建出声部。
 fn sfz_scene_notes() -> Vec<NoteSpec> {
     (0..256u64)
         .map(|index| NoteSpec::at(index * 240, 480, if index % 2 == 0 { 60 } else { 64 }, 100))
@@ -2925,21 +2197,6 @@ fn sfz_scene_notes() -> Vec<NoteSpec> {
 }
 
 /// ㉙：每轨 **SFZ 音源** —— 触发＋逐声部渲染 ＋ **1 次换采样率**，四元组全 0。
-///
-/// 为什么要这条场景（而不是只在 `tests/sfz_instrument.rs` 里判行为）：
-///
-/// * 逐样本路径上多了**一整个声部池**（`[SfzVoice; 16]`）：触发要扫池、渲染要
-///   逐声部做线性插值与增益乘加 ⇒ "会不会碰锁或 I/O"只有四元组量得出来；
-/// * ⭐ **换采样率那一段是本场景的核心**：SFZ 的摊平表带着构造期的 `engine_hz`
-///   （`rate_per_note`），而摊平**⛔ 不在快照边界**（`arm_from_snapshot` 会分配）
-///   ⇒ 换采样率时引擎**只换器件参数、不重建摊平表**（控制侧在窗口外重新摊平并
-///   发布一份新快照）⇒ 这一段必须零分配。
-///
-/// 夹具：一条轨（两条区域覆盖两个音高），音符铺满整个窗口。三段窗口：
-///
-/// ① 10 000 个量子 = 触发 ＋ 逐声部渲染（**覆盖度**：窗口内总能量 > 0 ⇒ 真的在发声，
-///    ⛔ 不是"SFZ 没武装、静默跳过"那条空转分支）；
-/// ② 换采样率（48 → 44.1 kHz）后的 **1 个量子**（边界重新武装）。
 fn scenario_sfz_instrument(report: &mut Report) {
     use yeban_engine::sfz_instrument::{InMemorySample, SfzInstrument, SfzPlan};
 
@@ -2948,7 +2205,6 @@ fn scenario_sfz_instrument(report: &mut Report) {
     let instrument =
         SfzInstrument::load(SFZ_SCENE_TEXT.to_owned(), &Default::default()).expect("SFZ 必须成功");
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
-    // ⭐ **构造期**摊平（允许分配）—— **窗口之外**，⛔ 不在快照边界。
     let plan = SfzPlan::prepare(&instrument, &sample, 48_000.0).expect("摊平不得报错");
     let snapshot = EngineSnapshot::from_project(&fixture.project, 1)
         .expect("快照")
@@ -2959,7 +2215,6 @@ fn scenario_sfz_instrument(report: &mut Report) {
 
     let mut scenario = Scenario::new("㉙SFZ 音源");
 
-    // ① 10 000 量子（窗口内只累加一个 `f64`：⛔ 不分配、⛔ 不打印）。
     let mut energy = 0.0f64;
     let first = window(|| {
         for _ in 0..SFZ_QUANTA {
@@ -2973,7 +2228,6 @@ fn scenario_sfz_instrument(report: &mut Report) {
     });
     scenario.absorb(SFZ_QUANTA, &first);
 
-    // ② **1 次换采样率**（44.1 kHz）：窗口**之外**重新摊平 ＋ 发布（控制侧允许分配）。
     let mut shifted = fixture.project.clone();
     shifted.audio_config.sample_rate = SampleRate::Hz44100;
     let shifted_plan = SfzPlan::prepare(&instrument, &sample, 44_100.0).expect("摊平不得报错");
@@ -2983,10 +2237,6 @@ fn scenario_sfz_instrument(report: &mut Report) {
     rig.slot.publish(shifted_snapshot);
     scenario.absorb(1, &rig.pump(1));
 
-    // ③ ⭐ **CC 腿**（任务单 `#107`）：先把一条 `ControlChange` 发进环（**窗口之外** ——
-    // 控制侧的 SPSC 写入不属实时路径），随后 1 000 个量子在窗口内跑。
-    // ⚠ 事件是在**窗口内**第一个量子的出队里应用的（⇒ 实时侧真的写了一次 CC 表），
-    // 之后的逐块读数因此恒走"探针 `Some`"那条求值分支。
     let applied_before = rig.stats().events_applied;
     let written = rig.sender.publish(&[EngineEvent::ControlChange {
         controller: 1,
@@ -3028,8 +2278,6 @@ fn scenario_sfz_instrument(report: &mut Report) {
         energy > 0.0,
         format!("窗口内总能量 = {energy:.6}"),
     );
-    // ⭐ 任务单 `#107` 的两条读数：事件面真的推进了会话运行态（⇒ 探针在 ③ 腿恒为 `Some`），
-    // 且那一段窗口里 SFZ 仍在发声（⇒ 零分配读数不是在"空转分支"上量的）。
     report.assert(
         "㉙d",
         "CC 腿：`EngineEvent::ControlChange` 真的推进了会话运行态（`control_change(1) == Some(64)`）\
@@ -3049,18 +2297,11 @@ fn scenario_sfz_instrument(report: &mut Report) {
 }
 
 /// 造一份**轨道数超过电平暂存容量**的快照：母线 + [`OVERSIZE_TRACKS`] 条普通轨。
-///
-/// 走的是与真实投影**同一套**下层构造（`TrackParams::from_track` + `from_parts`），
-/// 只是绕开了"工程 → 快照"的投影（真实工程不会长成这样）。
 fn oversized_meter_snapshot(revision: u64) -> EngineSnapshot {
     meter_snapshot_with_tracks(revision, OVERSIZE_TRACKS)
 }
 
 /// 造一份**恰好 `tracks` 条普通轨**（外加母线）的快照。
-///
-/// `line/engine-26` 的 ⑲e 需要"轨道数**恰好等于**电平暂存槽 − 1"这个边界值
-/// （`SCRATCH_METERS - 1 = 255` 条普通轨）：容量不足的判定是**严格大于**，
-/// 恰好等于时既不该计入丢弃、也不该产生被抑制诊断。
 fn meter_snapshot_with_tracks(revision: u64, tracks_wanted: usize) -> EngineSnapshot {
     let master = EntityId::new();
     let mut routing = RoutingGraph {
@@ -3118,10 +2359,6 @@ fn meter_snapshot_with_tracks(revision: u64, tracks_wanted: usize) -> EngineSnap
     .expect("超量轨道快照必须能编译")
 }
 
-// ---------------------------------------------------------------------------
-// 判据 ⑳：**设备回调体**（`device::render_callback`）—— cpal 闭包调用的同一个函数
-// ---------------------------------------------------------------------------
-
 /// ⑳ 的量子数（回调体被调用的次数）。
 #[cfg(feature = "device")]
 const CALLBACK_BODY_QUANTA: u64 = 2_000;
@@ -3130,18 +2367,6 @@ const CALLBACK_BODY_QUANTA: u64 = 2_000;
 const CALLBACK_BODY_PREHEAT: u64 = 1;
 
 /// ⑳ **设备回调体**：`yeban_engine::device::render_callback`。
-///
-/// 为什么这是一个**新的**被测对象（而不是 ⑬ 的重复）：⑬ 把 `process_quantum` 当被测对象，
-/// 而"cpal 回调里到底做了什么"此前只存在于 `device.rs` 一个**匿名闭包**里 ——
-/// 往里加一次 `Vec::with_capacity(1)` 或一次 `println!`，⑬ 与 ① 一条都不会红
-/// （它们根本不会执行那个闭包）。`render_callback` 是把回调体抽成具名函数之后的
-/// 那个函数：cpal 建流的闭包、`NullBackend::render` 与本场景调用**同一个**函数，
-/// 因此"回调里多做了事"在这里会当场变红。
-///
-/// ⚠ **覆盖边界**：本场景覆盖**回调体**；cpal 的**闭包/流**（`build_output_stream`
-/// → `play()` → 真回调线程）**仍然未覆盖** —— 那需要一台有声卡的机器。
-/// 本场景**不**用 `NullBackend` 冒充设备：它测的是"回调体"这个函数，
-/// 不是"设备被打开"这件事。
 #[cfg(feature = "device")]
 fn scenario_device_callback_body(report: &mut Report) {
     let project = filled_project();
@@ -3178,7 +2403,6 @@ fn scenario_device_callback_body(report: &mut Report) {
         "[MUST-GATE-001] 设备回调体（`render_callback`，cpal 闭包调用的同一个函数）：四元组全 0",
         &scenario,
     );
-    // 记账见证：防"回调体没被跑到 ⇒ 读数全 0"的假绿。
     report.assert(
         "⑳-记账",
         "[MUST-GATE-001] 设备回调体的量子记账见证（跑到了才可能全 0）",
@@ -3190,10 +2414,6 @@ fn scenario_device_callback_body(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 判据 ㊻：**异率设备回调体**（`device::render_callback_converted`）—— T-FIX-72
-// ---------------------------------------------------------------------------
-
 /// ㊻ 的回调次数（每次 256 个**设备**帧）。
 #[cfg(feature = "device")]
 const CONVERTED_CALLBACK_CALLS: u64 = 2_000;
@@ -3202,17 +2422,6 @@ const CONVERTED_CALLBACK_CALLS: u64 = 2_000;
 const CONVERTED_CALLBACK_FRAMES: usize = 256;
 
 /// ㊻ **异率设备回调体**：`yeban_engine::device::render_callback_converted`。
-///
-/// 与 ⑳ 的分工：⑳ 钉**等率直通**的回调体；㊻ 钉**异率**的回调体 —— 引擎按
-/// 48000 Hz 渲染、流式转换器（[`yeban_engine::resample::RateConverter`]）把
-/// 流换成 44100 Hz 填设备缓冲。`open_output` 的异率分支闭包与本场景调用
-/// **同一个**函数 ⇒ 转换层里多出一次分配/锁/I-O/日志，四元组在这里变红
-/// （与 ⑳ 完全同口径，⛔ 不许放宽）。
-///
-/// 量子记账的期望值不写死：每次回调要推的工程量子数随转换相位浮动，
-/// 期望取窗口前后 `EngineStats::quanta` 的**实测增量** —— 探针 visits 与
-/// 引擎 stats 是两个独立计数器，对不上即红；外加一条三方对账断言
-/// （量子增量 × 128 == 转换器收到帧数、发出帧数 == 回调数 × 256）防假绿。
 #[cfg(feature = "device")]
 fn scenario_device_callback_body_converted(report: &mut Report) {
     let project = filled_project();
@@ -3248,7 +2457,6 @@ fn scenario_device_callback_body_converted(report: &mut Report) {
         "[MUST-GATE-001] 异率设备回调体（`render_callback_converted`，cpal 异率闭包调用的同一个函数）：四元组全 0",
         &scenario,
     );
-    // 记账见证（防假绿）：量子增量、转换器输入帧数、输出帧数三者必须咬合。
     let expected_emitted = CONVERTED_CALLBACK_CALLS * CONVERTED_CALLBACK_FRAMES as u64;
     report.assert(
         "㊻-记账",
@@ -3266,10 +2474,6 @@ fn scenario_device_callback_body_converted(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 判据 ⑦ 探针有牙（正对照：非 RT 路径上让读数非 0）
-// ---------------------------------------------------------------------------
-
 /// ⑦b 的争用对照锁（`static` ⇒ 两个线程共享同一把）。
 static CONTENTION_LOCK: RtLockProbe = RtLockProbe::new();
 /// ⑦b 的握手：持有方已取到锁。
@@ -3277,10 +2481,6 @@ static CONTENTION_HELD: AtomicBool = AtomicBool::new(false);
 /// ⑦b 的握手：持有方已放手。
 static CONTENTION_RELEASED: AtomicBool = AtomicBool::new(false);
 /// ⑦b 持有方持锁的时长：主线程要在这段时间内进窗口并阻塞加锁。
-///
-/// 刻意**不**用"主线程发信号让持有方放手"的握手 —— 那会死锁
-/// （主线程阻塞在 `lock()` 上等持有方，持有方等主线程的信号）。固定时长把等待变成
-/// 确定的：主线程先等 `CONTENTION_HELD`，再进窗口，而窗口内的 `lock()` 必然撞上持有方。
 const CONTENTION_HOLD: Duration = Duration::from_millis(250);
 /// ⑪ 的握手：外线程可以开始活动了。
 static FOREIGN_GO: AtomicBool = AtomicBool::new(false);
@@ -3302,9 +2502,6 @@ fn spin_until(flag: &AtomicBool, limit: Duration) -> bool {
 }
 
 fn probe_teeth(report: &mut Report, witness: &Arc<WitnessSink>) {
-    // ---- ⑦a：非 RT（控制侧）阻塞加锁必须被计数 ----
-    // ⚠ 先"温暖"（窗口之外碰一次）：macOS 上每个新 `Mutex` 的首次加锁会分配 64 字节
-    // （见 `rt_probe` 模块文档）—— 不温暖的话探针自己就会把分配分量打红。
     let probe = RtLockProbe::new();
     let _ = probe.try_lock_once();
     let locking = window(|| {
@@ -3327,11 +2524,6 @@ fn probe_teeth(report: &mut Report, witness: &Arc<WitnessSink>) {
         ),
     );
 
-    // ---- ⑦b：**已被别的线程持有** ⇒ 观察到"等待"（比"尝试非 0"更强）----
-    //
-    // 握手设计：持有方取锁 → 置 `HELD` → **睡固定时长**（不依赖主线程的信号，
-    // 否则会死锁：主线程阻塞在 `lock()` 上等持有方，而持有方在等主线程的信号）。
-    // 主线程在这段时长内进入窗口并阻塞加锁 ⇒ 稳定观察到 1 次等待。
     let _ = CONTENTION_LOCK.try_lock_once(); // 温暖（窗口之外）
     CONTENTION_HELD.store(false, Ordering::Release);
     CONTENTION_RELEASED.store(false, Ordering::Release);
@@ -3343,7 +2535,6 @@ fn probe_teeth(report: &mut Report, witness: &Arc<WitnessSink>) {
     });
     let held = spin_until(&CONTENTION_HELD, HANDSHAKE_LIMIT);
     let contended = window(|| {
-        // 这一句会真的**阻塞**约 `CONTENTION_HOLD`：持有方还没放手。
         drop(CONTENTION_LOCK.lock());
     });
     let joined = holder.join().is_ok();
@@ -3362,7 +2553,6 @@ fn probe_teeth(report: &mut Report, witness: &Arc<WitnessSink>) {
         ),
     );
 
-    // ---- ⑦c：I/O 边界必须真的写文件 + 打印（计数 + 字节 + 文件内容三重证据）----
     let path = witness.path.clone();
     let lines_before = count_lines(&path, RtDiagEvent::MeterCapacityDrop.as_str());
     let emits_before = witness.emits();
@@ -3397,7 +2587,6 @@ fn probe_teeth(report: &mut Report, witness: &Arc<WitnessSink>) {
         ),
     );
 
-    // ---- ⑦d：见证 sink 本身**零分配** ⇒ 注入 I2 变红只能归因于 I/O（不是分配）----
     report.assert(
         "⑦d",
         "见证 sink 零分配：同一窗口的分配分量仍为 0（注入变红的归因干净）",
@@ -3416,12 +2605,7 @@ fn count_lines(path: &std::path::Path, needle: &str) -> u64 {
         .unwrap_or(0)
 }
 
-// ---------------------------------------------------------------------------
-// 判据 ⑩ 窗口语义（窗口外不影响判据 / 窗口内有牙）
-// ---------------------------------------------------------------------------
-
 fn window_semantics(report: &mut Report) {
-    // ---- ⑩a：窗口**之外**发生分配 1 000 次 ⇒ 随后的窗口读数不受影响 ----
     let mut noise: Vec<Box<[u8; 64]>> = Vec::new();
     for _ in 0..1_000 {
         noise.push(Box::new([0u8; 64]));
@@ -3431,13 +2615,11 @@ fn window_semantics(report: &mut Report) {
     });
     let outside_ok = empty.quad.is_zero() && empty.visits == 0;
 
-    // ---- ⑩b：窗口**之内**分配 1 次 ⇒ 必须被看见（分配探针有牙）----
     let inside = window(|| {
         std::hint::black_box(Vec::<u8>::with_capacity(64));
     });
     let inside_ok = inside.quad.allocations == 1 && inside.quad.deallocations == 1;
 
-    // ---- ⑩c：未武装时的锁/I/O 操作**不进窗口**，但进程总量照样涨（对照量）----
     rt_probe::unwatch_current_thread();
     rt_probe::reset_current_thread();
     let totals_before = rt_probe::totals();
@@ -3469,20 +2651,12 @@ fn window_semantics(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 判据 ⑪ 线程归属（外线程的活动不许算进实时窗口）
-// ---------------------------------------------------------------------------
-
 fn thread_attribution(report: &mut Report, witness: &Arc<WitnessSink>) {
     let totals_before = rt_probe::totals();
     let emits_before = witness.emits();
 
-    // 温暖外线程用的那把锁（窗口之外，主线程）：macOS 上首次加锁会分配 64 字节；
-    // 否则那笔分配会落在**外线程**上（它的窗口没开 ⇒ 不会污染实时窗口，但会污染
-    // "外线程四元组"的干净读数）。见 `rt_probe` 模块文档。
     let _ = ATTRIBUTION_LOCK.try_lock_once();
 
-    // 外线程在**主线程窗口开着的时候**做 3 次阻塞加锁 + 2 次真实 I/O（写文件 + 打印）。
     let foreign = thread::spawn(|| {
         if !spin_until(&FOREIGN_GO, HANDSHAKE_LIMIT) {
             return rt_probe::window_current_thread();
@@ -3564,21 +2738,7 @@ fn thread_attribution(report: &mut Report, witness: &Arc<WitnessSink>) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 判据 ⑫ 控制面读取 EngineStats 的**读取路径**：无锁、零分配、零 I/O
-// ---------------------------------------------------------------------------
-
 /// `[MUST-GATE-001]` 的延伸：**读**引擎健康读数这件事本身不许把实时路径拖下水。
-///
-/// 背景（`needs` N2/N5 的落地）：`EngineStats` 现在多了退役队列的
-/// `pending` / `drained` / `pruned` 与"释放线程归属"（跨线程原子量）。
-/// 控制面要在 60Hz 循环里每帧读它 —— 如果读它需要加锁或分配，那么"控制面能看见"
-/// 就会以"渲染路径被 Q 读者拖慢"为代价。因此这里断言：**每量子读一次 `stats()`**
-/// 的窗口里四元组仍全 0，且探针位置见证照旧成立（`visits == quanta`）。
-///
-/// ⚠ 本判据的**注入口径**（实测，见 notes 注入 E3）：让读取路径变红的是
-/// `Vec::with_capacity(1)`（真的分配），**不是** `Vec::new()` —— 后者容量为 0、
-/// 不触碰分配器。这条实测写进 ⑫b，避免后人照着"加一次 `Vec::new()`"去做无效注入。
 fn stats_read_path(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
@@ -3590,7 +2750,6 @@ fn stats_read_path(report: &mut Report) {
     let reading = window(|| {
         for _ in 0..STATS_QUANTA {
             rig.step();
-            // 真的读一次（`black_box` 防优化掉），并断言**只读**：读数不回退。
             let stats = std::hint::black_box(rig.stats());
             assert!(
                 stats.quanta >= last.quanta,
@@ -3617,7 +2776,6 @@ fn stats_read_path(report: &mut Report) {
         &scenario,
     );
 
-    // ---- ⑫b：注入口径实测（哪种注入真的能让 ⑫ 变红）----
     let vec_new = window(|| {
         std::hint::black_box(Vec::<u8>::new());
     });
@@ -3639,12 +2797,7 @@ fn stats_read_path(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 仪器自检（"一个永远不会红的测量工具比没有测量更糟"）
-// ---------------------------------------------------------------------------
-
 fn instrument_self_check(report: &mut Report) {
-    // 分配器：窗口内分配 1 次必须被看见（⑩b 已证）；这里证明**释放**也被看见。
     let dropped = window(|| {
         let buffer = Vec::<u8>::with_capacity(128);
         std::hint::black_box(&buffer);
@@ -3660,15 +2813,6 @@ fn instrument_self_check(report: &mut Report) {
         ),
     );
 
-    // ---- 探针自身的陷阱：**新** Mutex 的首次加锁在 macOS 上会分配一次 64 字节 ----
-    //
-    // 实测（本机 `rustc -O` 独立程序，见 notes §6）：10 个新 `Mutex` 各自的首次
-    // `try_lock` 全部 `alloc=1 bytes=64`，同一实例第二次为 0。
-    // 因此"探针必须在窗口之外先温暖一次"是**必要条件**：否则探针自己就会制造
-    // 它要检测的那次分配（第一版实测 ① 窗口 `allocations=1` 的来源就是探针）。
-    //
-    // 首触开销是**平台相关**的（Linux 上可能恒为 0）⇒ 只**打印**冷读数，
-    // 断言的是"温暖之后恒为 0"这条与平台无关的不变式。
     let cold_probe = RtLockProbe::new();
     let cold = window(|| {
         let _ = std::hint::black_box(cold_probe.try_lock_once());
@@ -3688,26 +2832,14 @@ fn instrument_self_check(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// main
-// ---------------------------------------------------------------------------
-
 /// ⭐ A④ 剩余件 1：**输入回调体**（`push_input_block`）的零分配窗口。
-///
-/// ⚠ 本 target 是 `harness = false`（`Cargo.toml`）⇒ `#[test]` **惰性**、`--list` 报 **0 条**
-/// ⇒ 本场景**必须由 `main` 显式调用**（这正是本会话查出的机械指纹）。
-///
-/// 口径：建环（构造期，**窗口之外**，允许分配）⇒ 窗口之内**只**做
-/// `push_input_block`（512 帧块 × 64 次）与 `dropped_frames()` 读取 ⇒ 断言四元组全 0。
 fn scenario_input_callback_body(report: &mut Report) {
     use yeban_engine::record::{push_input_block, record_channel};
 
-    // ⭐ 构造期：建环 + 造一个 512 帧 × 2 声道的交错块（都在窗口之外）
     let (mut sender, _receiver) = record_channel(64, 2);
     let block: Vec<f32> = (0..512 * 2).map(|i| (i % 61) as f32 / 61.0).collect();
 
     let mut scenario = Scenario::new("㉔输入回调体");
-    // ⭐ 窗口之内：只做"整帧入环"与"读丢弃计数"
     let reading = window(|| {
         for _ in 0..64 {
             let accepted = push_input_block(&mut sender, &block, 2);
@@ -3730,10 +2862,6 @@ fn scenario_input_callback_body(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㉕ A/B 盲听的第二份可渲染版本（[ARCH-RT-005] 片 1：只持有）
-// ---------------------------------------------------------------------------
-
 /// ㉕ 的量子数（对照臂与已挂臂各跑这么多）。
 const AUDITION_QUANTA: u64 = 2_000;
 
@@ -3741,23 +2869,9 @@ const AUDITION_QUANTA: u64 = 2_000;
 const AUDITION_PROPOSAL_REVISION: u64 = 7;
 
 /// `[ARCH-RT-005]` 片 1：引擎能**持有**第二份可渲染版本，而**持有它不改变任何输出**。
-///
-/// 两个分量：
-/// * **㉕a 对照臂**：同一工程、同一修订号、同样 `AUDITION_QUANTA` 个量子 ⇒
-///   未挂 / 已挂两条路的交错输出**逐字节相同**（用 `to_bits()` 比，⛔ 不是 `==`）；
-/// * **㉕ 零分配**：已挂的那条路在**窗口内**再跑 `AUDITION_QUANTA` 个量子 ⇒
-///   四元组全 0 —— 第二读者在片 1 **从不 `begin_block`**。
-///
-/// ⚠ 行为侧的同一件事还有一条**库内**判据
-/// （`rt.rs::tests::attaching_an_audition_branch_changes_no_output_byte`）：那条能在
-/// `--lib` 下跑、也是注入取材处；本场景补的是**计数型分配器**这一面。
-///
-/// ㉕b 是在册见证：第二读者必须连着**第二份**槽（⛔ 不是只有一个 `bool` 可查）。
-/// 没有它的话，"两路输出相同"也可以由「第二份版本压根没接上」蒙过。
 fn scenario_audition_branch(report: &mut Report) {
     let project = filled_project();
 
-    // ---- 对照臂：完全不挂第二份版本 ----
     let mut control = Rig::new(&project, 1, 4096);
     control.preheat();
     let mut control_samples: Vec<f32> = Vec::new();
@@ -3766,7 +2880,6 @@ fn scenario_audition_branch(report: &mut Report) {
         control_samples.extend_from_slice(&control.output);
     }
 
-    // ---- 已挂臂：挂上第二份版本（`attach` 在**窗口之外**：它会取锚锁、允许分配）----
     let mut rig = Rig::new(&project, 1, 4096);
     let proposal = EngineSnapshot::from_project(&project, AUDITION_PROPOSAL_REVISION)
         .expect("第二份快照必须能建");
@@ -3781,8 +2894,6 @@ fn scenario_audition_branch(report: &mut Report) {
         armed_samples.extend_from_slice(&rig.output);
     }
 
-    // ㉕a 逐字节相同。⚠ `to_bits()`：`==` 会把 `NaN` 判成不等、把 `-0.0` 与 `0.0`
-    // 判成相等 —— 两者都不是「逐字节」该有的语义。只报**首个不同的下标**。
     let first_diff = armed_samples
         .iter()
         .zip(control_samples.iter())
@@ -3798,7 +2909,6 @@ fn scenario_audition_branch(report: &mut Report) {
         ),
     );
 
-    // ㉕b 在册见证：第二读者连着**第二份**槽。
     report.assert(
         "㉕b",
         "在册见证：第二读者持有的是**第二份**快照（修订号对得上）",
@@ -3811,7 +2921,6 @@ fn scenario_audition_branch(report: &mut Report) {
         ),
     );
 
-    // ㉕ 零分配：已挂的那条路在窗口内再跑同样的量子数。
     let mut scenario = Scenario::new("㉕ A/B 第二份版本（片 1：只持有）");
     scenario.absorb(AUDITION_QUANTA, &rig.pump(AUDITION_QUANTA));
     let stats = rig.stats();
@@ -3826,31 +2935,14 @@ fn scenario_audition_branch(report: &mut Report) {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㉖ A/B 试听的**回调路径**零分配（[ARCH-RT-005] 片 2b/2c）
-// ---------------------------------------------------------------------------
-
 /// ㉖ 的量子数。
 const AUDITION_ZERO_ALLOC_QUANTA: u64 = 2_000;
 
 /// `[ARCH-RT-005]` 片 2b/2c：**试听期的回调路径**四元组全 0。
-///
-/// ⭐ **为什么必须有这一条**：㉕ 只证明"挂了第二分支但**不试听**"时空闲路径不变；
-/// 它⛔ **不**覆盖试听路径。而试听路径上有一段**只在修订号变化时**才跑的代码 ——
-/// 第二 `SynthEngine` 的 `begin_snapshot` / `align_cursors` /
-/// `set_track_gain_scales` —— 它是**在实时回调里**执行的 ⇒ 它是否零分配
-/// 必须**实测**，⛔ 不能靠"主线那条也是零分配"类推。
-///
-/// ⚠ 本场景**真的进入试听**：`begin_audition` 被接受，且窗口内
-/// `audition_blocks_read()` 必须等于量子数（见 ㉖b）⇒ ⛔ 不是"空闲窗口里什么都没跑"。
 fn scenario_audition_zero_alloc(report: &mut Report) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
 
-    // 提案与主线**同源**（同一份工程文档）⇒ 拓扑逐字段一致 ⇒ 试听必须被接受。
-    // ⚠ 用两份独立构造的快照是有意的：它们各自带着**自己的修订号**，
-    //   而第二引擎的 `armed_revision` 从 `None` 起 ⇒ 窗口内的**第一块**
-    //   就会走到那段"修订号变化"的代码（这正是要测的东西）。
     let proposal_for_reader =
         Arc::new(EngineSnapshot::from_project(&project, 7).expect("提案快照必须能建"));
     let proposal_for_slot = EngineSnapshot::from_project(&project, 7).expect("提案快照必须能建");
@@ -3885,8 +2977,6 @@ fn scenario_audition_zero_alloc(report: &mut Report) {
         AUDITION_ZERO_ALLOC_QUANTA,
         &rig.pump(AUDITION_ZERO_ALLOC_QUANTA),
     );
-    // ⭐ **覆盖度见证**：窗口内第二分支必须**每块都被渲染** —— 否则本场景可能
-    //    只是"试听被拒绝 / 读者没拿到快照"的假绿。
     let rendered = rig.runtime.audition_blocks_read();
     scenario.note(format!(
         "第二分支渲染块数={rendered:?}（期望 Some({AUDITION_ZERO_ALLOC_QUANTA})）         switch_frame={:?}",
@@ -3903,19 +2993,10 @@ fn scenario_audition_zero_alloc(report: &mut Report) {
         rendered == Some(AUDITION_ZERO_ALLOC_QUANTA),
         format!("audition_blocks_read={rendered:?}（期望 Some({AUDITION_ZERO_ALLOC_QUANTA})）"),
     );
-    // 队列必须活到场景结束（退役通道的另一端）。
     let _ = &proposal_queue;
 }
 
-// ---------------------------------------------------------------------------
-// 场景 ㉗／㉘ [ARCH-RT-005] 片 3：**跨淡化的窗口**与**预滚顺延的窗口**
-// ---------------------------------------------------------------------------
-
 /// 建好"已挂第二分支 + 已开始试听"的 rig，返回 rig 与预滚帧数。
-///
-/// ⚠ 提案用主线的**克隆**（同一批 `EntityId`）⇒ 拓扑逐字段一致 ⇒ 试听必须被接受。
-/// ⛔ 用两次 `from_project`/`note_snapshot_*` 独立构造会被判 `DeviceChain`
-/// （那是拓扑检查**正确**的行为，不是缺陷）。
 fn rig_in_audition(report: &mut Report, id: &'static str) -> (Rig, u64, Vec<u32>) {
     let project = filled_project();
     let mut rig = Rig::new(&project, 1, 4096);
@@ -3945,7 +3026,6 @@ fn rig_in_audition(report: &mut Report, id: &'static str) -> (Rig, u64, Vec<u32>
 fn scenario_audition_crossfade_window(report: &mut Report) {
     let (mut rig, _preroll, _) = rig_in_audition(report, "㉗a");
     let mut sink = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-    // 泵到切换之前不远处（剩下的距离用**已存下的倒计时**读，⛔ 不猜拍长）。
     while rig
         .runtime
         .audition_frames_until_switch()
@@ -3983,7 +3063,6 @@ fn scenario_audition_preroll_window(report: &mut Report) {
     rig.preheat();
     let preroll = audition_preroll_frames(48_000.0) as u64;
     let mut sink = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
-    // ⭐ 泵到"距下一拍 < 预滚" ⇒ **不**顺延的话切换会早于"请求 + 预滚"。
     let mut steps = 0u64;
     while rig.runtime.frames_until_audition_switch() >= preroll {
         rig.runtime.process_quantum(&mut sink, 2);
@@ -4040,17 +3119,8 @@ fn scenario_audition_preroll_window(report: &mut Report) {
 }
 
 /// 在**显式 8 MiB 栈**的线程里跑 `main` 主体，并把它的 [`ExitCode`] 原样传出去。
-///
-/// ⚠ **为什么需要**：本目标是 `harness = false` 的**自定义 `main`** ⇒ 它的栈由**链接器**
-/// 决定（`RUST_MIN_STACK` 只作用于 `std::thread` 起的线程，⛔ 对目标自己的 `main` 无效）。
-/// Windows 上主线程栈远小于 Linux/macOS ⇒ 本判据实测 `thread 'main' has overflowed its
-/// stack`，而其分配读数**全是 0** ⇒ ⛔ 不是零分配违规，⭐ 是执行环境的栈不够。
-///
-/// ⚠ **判据语义一字未改**：只换执行环境（线程栈）；`main` 主体原样搬进来。
-/// ⚠ **退出码不丢**：`ExitCode` 由 `join()` 取回并返回 ⇒ "失败"⛔ 不会变成"成功"。
 fn run_main_with_rt_stack(body: impl FnOnce() -> ExitCode + Send + 'static) -> ExitCode {
     std::thread::Builder::new()
-        // 与 Linux/macOS 的主线程栈同量级 ⇒ 该判据在 Windows 上也获得相当栈。
         .stack_size(8 * 1024 * 1024)
         .spawn(body)
         .expect("起判据线程")
@@ -4059,12 +3129,6 @@ fn run_main_with_rt_stack(body: impl FnOnce() -> ExitCode + Send + 'static) -> E
 }
 
 /// ⭐ ㊸ **发送/总线路由**（任务单 `#154`）：一条轨 `SendToAux` 到一条 aux，
-/// aux `BusToMaster` 回主总线，2 000 个量子。
-///
-/// 为什么要这条场景：路由消费在实时侧多走两段——逐轨循环里的"按边搬运"与
-/// 循环之后的"按拓扑序转发总线累积信号"。两段都只碰**构造期预分配**的总线暂存池
-/// （`Box<[_; 16]>`）⇒ 四元组必须全 0；`energy > 0` 是"真的走到了那条路径"的覆盖度见证
-/// （否则"零分配"可能只是没跑）。
 fn scenario_bus_routing(report: &mut Report) {
     let fixture = note_project(&[NoteSpec::at(0, 960, 60, 40)]);
     let master = fixture.master;
@@ -4078,7 +3142,6 @@ fn scenario_bus_routing(report: &mut Report) {
             id: aux,
             name: "Aux".to_owned(),
             kind: TrackKind::AuxReturn,
-            // ⭐ `#299`：非恒等总线声相 —— 覆盖 3a⁗ 的 gate×pan 非恒等分支。
             pan: -0.5,
             ..TrackV3::default()
         },
@@ -4089,17 +3152,11 @@ fn scenario_bus_routing(report: &mut Report) {
             id: muted_aux,
             name: "MutedAux".to_owned(),
             kind: TrackKind::AuxReturn,
-            // ⭐ `#299`：gate == 0 的非恒等分支（整条总线静音）。
             mute: true,
             ..TrackV3::default()
         },
     );
-    project
-        .tracks
-        .get_mut(&master)
-        .expect("夹具的 master")
-        // ⭐ `#299`：主总线输出级声相 —— 覆盖 3a'⁰ 的非恒等分支。
-        .pan = 0.5;
+    project.tracks.get_mut(&master).expect("夹具的 master").pan = 0.5;
     project.routing_graph.nodes.push(aux);
     project.routing_graph.nodes.push(muted_aux);
     for destination in [aux, muted_aux] {
@@ -4130,8 +3187,6 @@ fn scenario_bus_routing(report: &mut Report) {
             },
         );
     }
-    // 构造期（窗口之外）确认：这份夹具真的启用了总线暂存池，并且三条非恒等
-    // 输出级分支（aux pan / aux mute gate / master pan）都**武装成非恒等**。
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("夹具必须能编译成快照");
     let uses_buses = snapshot.routing().uses_buses();
     let bus_pan_active = snapshot
@@ -4176,8 +3231,6 @@ fn scenario_bus_routing(report: &mut Report) {
         uses_buses && energy > 0.0,
         format!("uses_buses={uses_buses}、窗口内总能量={energy:.6}"),
     );
-    // ⭐ `#299`：非恒等的 bus pan / bus mute gate / master pan 三条分支都真在窗口里
-    // 被走到（它们只做乘法，不分配 ⇒ 四元组必须仍然全 0）。
     report.assert(
         "㊸d",
         "覆盖度：非恒等 bus pan ＋ bus mute gate ＋ master pan 三条分支都在窗口内被武装",
@@ -4190,13 +3243,6 @@ fn scenario_bus_routing(report: &mut Report) {
 }
 
 /// ⭐ ㊹ **总线插入链**（任务单 `#158`）：一条轨 `SendToAux` 到一条**挂湿混响**的 aux，
-/// aux `BusToMaster` 回主总线，2 000 个量子。
-///
-/// 为什么需要这条场景：本片在实时侧新增了两段——逐轨循环里的"处理型总线"判定与
-/// 3a⁗ 的"下混 → 插入链 → 复制两路 → 计量"。两段都只碰**构造期预分配**的定长缓冲
-/// （混响的延迟线在 `EngineRuntime::new` 建好，快照边界只 `set_params`）⇒ 四元组必须
-/// 全 0。覆盖度见证＝`insert_reverb_frames` 在窗口内**恰好**增加 `QUANTA × 128`
-/// （＝每量子每节点一次；路径没跑到时是 0，逐轨+转发各跑一次时是 2×）。
 fn scenario_bus_insert(report: &mut Report) {
     let fixture = note_project(&[NoteSpec::at(0, 960, 60, 40)]);
     let master = fixture.master;
@@ -4259,7 +3305,6 @@ fn scenario_bus_insert(report: &mut Report) {
             dest_lane: None,
         },
     );
-    // 构造期（窗口之外）确认：这份夹具真的启用了总线暂存池。
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("夹具必须能编译成快照");
     let uses_buses = snapshot.routing().uses_buses();
     drop(snapshot);
@@ -4306,18 +3351,10 @@ fn scenario_bus_insert(report: &mut Report) {
 }
 
 /// ⭐ ㊺ **主总线插入链**（任务单 `#173`）：主总线轨挂 **EQ ＋ 湿混响 ＋ 卷积混响**
-/// 三台设备，轨 A 直连 master，2 000 个量子。
-///
-/// 为什么需要这条场景：本片在实时侧新增了 3a⁗⁗（汇流之后的下混 → 插入链 → 复制两路
-/// → `master_insert_frames` 计数）。它只碰**构造期**预分配的缓冲：主总线的槽位是
-/// `INSERT_SLOTS = 17` 的最后一格，混响延迟线/IR 频谱在 `EngineRuntime::new` 里建好
-/// ⇒ 四元组必须全 0。覆盖度见证＝`master_insert_frames` 与三个 `insert_*_frames`
-/// 在窗口内**都恰好**增加 `QUANTA × 128`（路径没跑到时是 0；每量子跑两遍时是 2×）。
 fn scenario_master_insert(report: &mut Report) {
     let fixture = note_project(&[NoteSpec::at(0, 960, 60, 40)]);
     let master = fixture.master;
     let mut project = fixture.project;
-    // 三台设备同时挂在主总线上：通道条（EQ）＋ 混响（湿）＋ 卷积混响（湿）。
     project
         .tracks
         .get_mut(&master)
@@ -4377,7 +3414,6 @@ fn scenario_master_insert(report: &mut Report) {
             plugin: None,
         },
     ];
-    // 构造期（窗口之外）确认：这份夹具的投影里**真的有**主总线的链。
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("夹具必须能编译成快照");
     let master_armed = snapshot.inserts().contains_key(&master);
     drop(snapshot);
@@ -4449,7 +3485,6 @@ fn main() -> ExitCode {
 fn judgement_body() -> ExitCode {
     let mut report = Report::new();
 
-    // 主线程就是本判据的"实时线程"：声明之后，别的线程的操作落进 `foreign_*` 桶。
     rt_probe::declare_rt_thread();
     let witness = install_witness_sink();
 
@@ -4490,36 +3525,23 @@ fn judgement_body() -> ExitCode {
     prepared_sfz_callback_path_allocates_nothing();
     prepared_sfz_reverse_callback_path_allocates_nothing();
     prepared_sfz_amplitude_callback_path_allocates_nothing();
-    // ⭐⭐ 任务单 `#116`：`tune` 目标（`tune_onccN`）的回调路径。
     prepared_sfz_tune_callback_path_allocates_nothing();
-    // ⭐⭐ 任务单 `#118`：`pitch` 族（`pitch_onccN`）的回调路径。
     prepared_sfz_pitch_callback_path_allocates_nothing();
-    // ⭐⭐ 任务单 `#119`：`volume` 族（`volume_onccN`）的回调路径。
     prepared_sfz_volume_callback_path_allocates_nothing();
-    // ⭐⭐ 任务单 `#124`：`gain` 拼写（`gain_ccN` —— `volume` 的逐字 delta 行名）的回调路径。
     prepared_sfz_gain_callback_path_allocates_nothing();
     probe_teeth(&mut report, &witness);
     thread_attribution(&mut report, &witness);
     stats_read_path(&mut report);
 
-    // 见证文件是临时产物：读完就删（不留垃圾，也不进仓库）。
     let _ = std::fs::remove_file(&witness.path);
 
     report.finish()
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ SFZ 摊平后的**回调路径**零分配判据（扩展本文件既有的"计数型全局分配器"窗口口径）
-// ---------------------------------------------------------------------------
 /// ⭐ SFZ 摊平后的**回调路径**零分配场景。
-///
-/// ⚠ 本 target 是 `harness = false`（见 `Cargo.toml`）⇒ **`#[test]` 不会被调用**，
-/// 场景必须由 `main` 显式调用（本批实测：加了 `#[test]` 的版本从未运行，
-/// `--list` 报 **0 条**、`--exact` 被自定义 `main` 忽略）。
 fn prepared_sfz_callback_path_allocates_nothing() {
     use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument};
 
-    // ⭐ **构造期**（允许分配）：解析 + 摊平 —— 全部在窗口**之外**完成
     let instrument = SfzInstrument::load(
         "<region> sample=a.wav key=60 pitch_keycenter=60\n".to_owned(),
         &Default::default(),
@@ -4528,12 +3550,10 @@ fn prepared_sfz_callback_path_allocates_nothing() {
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
     let prepared = PreparedSfz::prepare(&instrument, &sample, 48_000.0).expect("摊平不得报错");
 
-    // ⭐ 回调路径（禁止分配）：窗口内只做"触发 + 渲染"
     let mut out = vec![0.0f32; DEFAULT_BLOCK_FRAMES];
     let reading = window(|| {
         for block in 0..64u32 {
             out.fill(0.0);
-            // 每 8 块触发一次（与真实回调里"某拍上触发"同形）
             if block % 8 == 0 {
                 let _ = prepared.render_block_into(60, 100, &mut out);
             }
@@ -4551,20 +3571,11 @@ fn prepared_sfz_callback_path_allocates_nothing() {
 }
 
 /// ⭐ 任务单 `#113`：**反向**（`direction=reverse`）的回调路径零分配场景。
-///
-/// 为什么要单独一条：`#113` 让 [`mix_span_into`] 在 `rate < 0` 时走**另一支**逐样本几何
-/// （镜向回绕 ＋ 下界闸门 ＋ 恒开钳位），而"反向真的生效"这件事本身**不蕴含**它零分配
-/// ⇒ 本场景把**摊平表那条路**（`render_block_into`）与**实时声部池**（`trigger_note`
-/// ＋ `render_into`）都放进窗口，四元组读数必须全 0。
-///
-/// ⚠ 反向**真的在跑**（⛔ 不是"反向夹具被静默丢掉"）：窗口里两条路各自出声，
-/// 由 `nonzero` 见证断言（⛔ 不靠"没分配就一定跑过"这种反向推理）。
 fn prepared_sfz_reverse_callback_path_allocates_nothing() {
     use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument, SfzVoicePool};
 
     const REVERSE_FIXTURE: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
                                    offset=0 end=479 direction=reverse\n";
-    // ⭐ 构造期（允许分配）：解析 + 摊平。
     let instrument = SfzInstrument::load(REVERSE_FIXTURE.to_owned(), &Default::default())
         .expect("反向夹具必须解析");
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
@@ -4575,7 +3586,6 @@ fn prepared_sfz_reverse_callback_path_allocates_nothing() {
         "⭐ 夹具必须真的带上 `direction=reverse`（否则本场景是空转）"
     );
 
-    // ⭐ 回调路径（禁止分配）：窗口内只做"触发 + 渲染"（摊平那条路 ＋ 实时池那条路）。
     let mut pool = SfzVoicePool::new(48_000.0);
     let mut flat_out = vec![0.0f32; DEFAULT_BLOCK_FRAMES];
     let mut rt_out = vec![0.0f32; DEFAULT_BLOCK_FRAMES];
@@ -4595,7 +3605,6 @@ fn prepared_sfz_reverse_callback_path_allocates_nothing() {
             );
         }
     });
-    // ⚠ 见证在**窗口外**数（数非零不分配，但为了不让它混进窗口的读数）。
     for block in 0..8u32 {
         flat_out.fill(0.0);
         let _ = prepared.render_block_into(60, 100, &mut flat_out);
@@ -4624,21 +3633,11 @@ fn prepared_sfz_reverse_callback_path_allocates_nothing() {
 }
 
 /// ⭐ 任务单 `#115`：**增益族目标（`amplitude`）**的回调路径零分配场景。
-///
-/// 为什么要单独一条：`#115` 让 [`PreparedRegion::gain_at_with_cc`] 末尾多乘一个
-/// `amplitude_gain_with_cc`，而那一支会**过一遍调制表**（目标过滤 ＋ 曲线求值）
-/// ⇒ "振幅真的生效"这件事本身**不蕴含**它零分配 ⇒ 本场景把**摊平表那条路**
-/// （`render_block_into_with_cc`）与**实时声部池**（`trigger_note` ＋
-/// `render_into_with_cc`）都放进窗口，四元组读数必须全 0。
-///
-/// ⚠ 振幅调制**真的在跑**（⛔ 不是"夹具被静默丢掉"）：摊平表必须真的带 1 条调制项，
-/// 且窗口外数到非零样本。
 fn prepared_sfz_amplitude_callback_path_allocates_nothing() {
     use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument, SfzVoicePool};
 
     const AMPLITUDE_FIXTURE: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
                                      amp_veltrack=0 amplitude=50 amplitude_oncc1=50\n";
-    // ⭐ 构造期（允许分配）：解析 + 摊平。
     let instrument = SfzInstrument::load(AMPLITUDE_FIXTURE.to_owned(), &Default::default())
         .expect("振幅夹具必须解析");
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
@@ -4649,7 +3648,6 @@ fn prepared_sfz_amplitude_callback_path_allocates_nothing() {
         "⭐ 摊平表必须真的承载那一条 `amplitude_oncc1` 调制项（否则本场景是空转）"
     );
 
-    // ⭐ 回调路径（禁止分配）：窗口内只做"触发 + 按探针渲染"。
     let mut pool = SfzVoicePool::new(48_000.0);
     let probe = |controller: u8| -> u8 { if controller == 1 { 100 } else { 0 } };
     let cc_arg: Option<&dyn Fn(u8) -> u8> = Some(&probe);
@@ -4671,7 +3669,6 @@ fn prepared_sfz_amplitude_callback_path_allocates_nothing() {
             );
         }
     });
-    // ⚠ 见证在**窗口外**数（同 `[sfz-reverse]` 的口径）。
     let mut nonzero = 0usize;
     flat_out.fill(0.0);
     let _ = prepared.render_block_into_with_cc(60, 100, cc_arg, 0.0, &mut flat_out);
@@ -4698,24 +3695,11 @@ fn prepared_sfz_amplitude_callback_path_allocates_nothing() {
 }
 
 /// ⭐⭐ 任务单 `#116`：**`tune` 目标（`tune_onccN`）**的回调路径零分配场景。
-///
-/// 为什么要单独一条：`#116` 让**逐块**路径每块多求一次
-/// [`PreparedRegion::tune_ratio_with_cc`]（一次定长切片遍历 ＋ 一次 `f32::exp2`），
-/// 结果落进**栈上**的 `SlotReadings::rate`（⛔ 不回写声部）⇒
-/// "音高真的变了"这件事本身**不蕴含**它零分配 ⇒ 本场景把**摊平表那条路**
-/// （`render_block_into_with_cc`）与**实时声部池**（`trigger_note` ＋
-/// `render_into_with_cc`）都放进窗口，四元组读数必须全 0。
-///
-/// ⚠ 音高调制**真的在跑**（⛔ 不是"夹具被静默丢掉"）：摊平表必须真的带 1 条调制项，
-/// 且窗口外数到非零样本。
 fn prepared_sfz_tune_callback_path_allocates_nothing() {
     use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument, SfzVoicePool};
 
-    // ⚠ `tune_oncc1=1200`（一个八度）与 `#116` 的摊平表判据同款：合法域的上界
-    // 是 `±9600` 音分（`pitch_onccN` 的表行）⇒ 1200 **不是**越界值。
     const TUNE_FIXTURE: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
                                 amp_veltrack=0 tune_oncc1=1200\n";
-    // ⭐ 构造期（允许分配）：解析 + 摊平。
     let instrument = SfzInstrument::load(TUNE_FIXTURE.to_owned(), &Default::default())
         .expect("音高夹具必须解析");
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
@@ -4726,7 +3710,6 @@ fn prepared_sfz_tune_callback_path_allocates_nothing() {
         "⭐ 摊平表必须真的承载那一条 `tune_oncc1` 调制项（否则本场景是空转）"
     );
 
-    // ⭐ 回调路径（禁止分配）：窗口内只做"触发 + 按探针渲染"。
     let mut pool = SfzVoicePool::new(48_000.0);
     let probe = |controller: u8| -> u8 { if controller == 1 { 127 } else { 0 } };
     let cc_arg: Option<&dyn Fn(u8) -> u8> = Some(&probe);
@@ -4748,12 +3731,10 @@ fn prepared_sfz_tune_callback_path_allocates_nothing() {
             );
         }
     });
-    // ⚠ 见证在**窗口外**数（同 `[sfz-reverse]` 的口径）。
     let mut nonzero = 0usize;
     flat_out.fill(0.0);
     let _ = prepared.render_block_into_with_cc(60, 100, cc_arg, 0.0, &mut flat_out);
     nonzero += flat_out.iter().filter(|sample| **sample != 0.0).count();
-    // ⭐ 有牙：同一个探针下乘子必须**真的不是 1.0**（否则本场景测的是一条死支）。
     let ratio = prepared.regions()[0].tune_ratio_with_cc(cc_arg);
     println!(
         "[sfz-tune] 回调窗口：allocations={} deallocations={} lock_blocking={} io_ops={}",
@@ -4784,23 +3765,11 @@ fn prepared_sfz_tune_callback_path_allocates_nothing() {
 }
 
 /// ⭐⭐ 任务单 `#118`：**`pitch` 族（`pitch_onccN`）**的回调路径零分配场景。
-///
-/// 为什么要单独一条：`#118` 让 `pitch_onccN` 归**同一个** `ModTarget::Tune`
-/// ⇒ 回调路径**没有新增任何代码**，但"这一族真的接上了"这件事**不蕴含**它零分配
-/// （⛔ 与 `#116` 的 `[sfz-tune]` 是**两条独立输入**）⇒ 本场景把**摊平表那条路**
-/// （`render_block_into_with_cc`）与**实时声部池**（`trigger_note` ＋
-/// `render_into_with_cc`）都放进窗口，四元组读数必须全 0。
-///
-/// ⚠ 音高调制**真的在跑**（⛔ 不是"夹具被静默丢掉"）：摊平表必须真的带 1 条调制项，
-/// 且窗口外数到非零样本。
 fn prepared_sfz_pitch_callback_path_allocates_nothing() {
     use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument, SfzVoicePool};
 
-    // ⚠ `pitch_oncc1=1200`（一个八度）：合法域的上界是 `±9600` 音分
-    // （`pitch_onccN` 的表行）⇒ 1200 **不是**越界值。
     const PITCH_FIXTURE: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
                                  amp_veltrack=0 pitch_oncc1=1200\n";
-    // ⭐ 构造期（允许分配）：解析 + 摊平。
     let instrument = SfzInstrument::load(PITCH_FIXTURE.to_owned(), &Default::default())
         .expect("音高夹具必须解析");
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
@@ -4811,7 +3780,6 @@ fn prepared_sfz_pitch_callback_path_allocates_nothing() {
         "⭐ 摊平表必须真的承载那一条 `pitch_oncc1` 调制项（否则本场景是空转）"
     );
 
-    // ⭐ 回调路径（禁止分配）：窗口内只做"触发 + 按探针渲染"。
     let mut pool = SfzVoicePool::new(48_000.0);
     let probe = |controller: u8| -> u8 { if controller == 1 { 127 } else { 0 } };
     let cc_arg: Option<&dyn Fn(u8) -> u8> = Some(&probe);
@@ -4833,12 +3801,10 @@ fn prepared_sfz_pitch_callback_path_allocates_nothing() {
             );
         }
     });
-    // ⚠ 见证在**窗口外**数（同 `[sfz-reverse]` 的口径）。
     let mut nonzero = 0usize;
     flat_out.fill(0.0);
     let _ = prepared.render_block_into_with_cc(60, 100, cc_arg, 0.0, &mut flat_out);
     nonzero += flat_out.iter().filter(|sample| **sample != 0.0).count();
-    // ⭐ 有牙：同一个探针下乘子必须**真的不是 1.0**（否则本场景测的是一条死支）。
     let ratio = prepared.regions()[0].tune_ratio_with_cc(cc_arg);
     println!(
         "[sfz-pitch] 回调窗口：allocations={} deallocations={} lock_blocking={} io_ops={}",
@@ -4869,23 +3835,11 @@ fn prepared_sfz_pitch_callback_path_allocates_nothing() {
 }
 
 /// ⭐⭐ 任务单 `#119`：**`volume` 族（`volume_onccN`）**的回调路径零分配场景。
-///
-/// 为什么要单独一条：`#119` 给 `SfzVoicePool` 的逐块增益通路加了一只**新的最外层
-/// 线性乘子**（`PreparedRegion::volume_ratio_with_cc`，与 `#115` 的 `amplitude_gain`
-/// 同形）⇒ "这一族真的接上了"这件事**不蕴含**它零分配（⛔ 与 `#115` 的
-/// `[sfz-amplitude]` 是**两条独立输入**）⇒ 本场景把**摊平表那条路**
-/// （`render_block_into_with_cc`）与**实时声部池**（`trigger_note` ＋
-/// `render_into_with_cc`）都放进窗口，四元组读数必须全 0。
-///
-/// ⚠ 音量调制**真的在跑**（⛔ 不是"夹具被静默丢掉"）：摊平表必须真的带 1 条调制项、
-/// 乘子必须**真的不是 `1.0`**，且窗口外数到非零样本。
 fn prepared_sfz_volume_callback_path_allocates_nothing() {
     use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument, SfzVoicePool};
 
-    // ⚠ `volume_oncc1=6`：合法域（`gain_ccN` 表行 `-144 to 48` dB）之内的值。
     const VOLUME_FIXTURE: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
                                   amp_veltrack=0 volume=0 volume_oncc1=6\n";
-    // ⭐ 构造期（允许分配）：解析 + 摊平。
     let instrument = SfzInstrument::load(VOLUME_FIXTURE.to_owned(), &Default::default())
         .expect("音量夹具必须解析");
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
@@ -4896,7 +3850,6 @@ fn prepared_sfz_volume_callback_path_allocates_nothing() {
         "⭐ 摊平表必须真的承载那一条 `volume_oncc1` 调制项（否则本场景是空转）"
     );
 
-    // ⭐ 回调路径（禁止分配）：窗口内只做"触发 + 按探针渲染"。
     let mut pool = SfzVoicePool::new(48_000.0);
     let probe = |controller: u8| -> u8 { if controller == 1 { 127 } else { 0 } };
     let cc_arg: Option<&dyn Fn(u8) -> u8> = Some(&probe);
@@ -4918,12 +3871,10 @@ fn prepared_sfz_volume_callback_path_allocates_nothing() {
             );
         }
     });
-    // ⚠ 见证在**窗口外**数（同 `[sfz-pitch]` 的口径）。
     let mut nonzero = 0usize;
     flat_out.fill(0.0);
     let _ = prepared.render_block_into_with_cc(60, 100, cc_arg, 0.0, &mut flat_out);
     nonzero += flat_out.iter().filter(|sample| **sample != 0.0).count();
-    // ⭐ 有牙：同一个探针下乘子必须**真的不是 1.0**（否则本场景测的是一条死支）。
     let ratio = prepared.regions()[0].volume_ratio_with_cc(cc_arg);
     println!(
         "[sfz-volume] 回调窗口：allocations={} deallocations={} lock_blocking={} io_ops={}",
@@ -4955,23 +3906,11 @@ fn prepared_sfz_volume_callback_path_allocates_nothing() {
 }
 
 /// ⭐⭐ 任务单 `#124`：**`gain` 拼写（`gain_ccN` —— `volume` 页 Modulation 表里逐字的
-/// delta 行名）**的回调路径零分配场景。
-///
-/// 为什么要单独一条：`#124` 只加了**一个识别支**（`gain` ＋ `_cc` ＋ 数字 ⇒
-/// `ModTarget::Volume`），求值走的是 `#119` 的**同一个** `volume_ratio_with_baked`
-/// ⇒ "名字被认得了"这件事**不蕴含**它零分配（⛔ 与 `[sfz-volume]` 是**两条独立输入**：
-/// 那一条的夹具是 `volume_oncc1`，本条的夹具是 `gain_cc1`）。
-///
-/// ⚠ 有牙：摊平表必须真的承载那一条 `gain_cc1` 调制项（若识别支没接上，本场景会因
-/// 项数 0 立刻红）、乘子必须**真的不是 `1.0`**，且窗口外数到非零样本。
 fn prepared_sfz_gain_callback_path_allocates_nothing() {
     use yeban_engine::sfz_instrument::{InMemorySample, PreparedSfz, SfzInstrument, SfzVoicePool};
 
-    // ⚠ `gain_cc1=6`：合法域（同一行 `gain_ccN` 的 `-144 to 48` dB）之内的值。
-    // ⚠ 静态 `gain=0` 与 `gain_cc1` 是**不同**的 scope 键（前者是基准、后者是调制项）。
     const GAIN_FIXTURE: &str = "<region> sample=a.wav key=60 pitch_keycenter=60 \
                                 amp_veltrack=0 gain=0 gain_cc1=6\n";
-    // ⭐ 构造期（允许分配）：解析 + 摊平。
     let instrument = SfzInstrument::load(GAIN_FIXTURE.to_owned(), &Default::default())
         .expect("`gain_ccN` 夹具必须解析");
     let sample = InMemorySample::sine(440.0, 48_000.0, 480);
@@ -4982,7 +3921,6 @@ fn prepared_sfz_gain_callback_path_allocates_nothing() {
         "⭐ 摊平表必须真的承载那一条 `gain_cc1` 调制项（否则本场景是空转）"
     );
 
-    // ⭐ 回调路径（禁止分配）：窗口内只做"触发 + 按探针渲染"。
     let mut pool = SfzVoicePool::new(48_000.0);
     let probe = |controller: u8| -> u8 { if controller == 1 { 127 } else { 0 } };
     let cc_arg: Option<&dyn Fn(u8) -> u8> = Some(&probe);
@@ -5004,12 +3942,10 @@ fn prepared_sfz_gain_callback_path_allocates_nothing() {
             );
         }
     });
-    // ⚠ 见证在**窗口外**数（同 `[sfz-volume]` 的口径）。
     let mut nonzero = 0usize;
     flat_out.fill(0.0);
     let _ = prepared.render_block_into_with_cc(60, 100, cc_arg, 0.0, &mut flat_out);
     nonzero += flat_out.iter().filter(|sample| **sample != 0.0).count();
-    // ⭐ 有牙：同一个探针下乘子必须**真的不是 1.0**（否则本场景测的是一条死支）。
     let ratio = prepared.regions()[0].volume_ratio_with_cc(cc_arg);
     println!(
         "[sfz-gain] 回调窗口：allocations={} deallocations={} lock_blocking={} io_ops={}",

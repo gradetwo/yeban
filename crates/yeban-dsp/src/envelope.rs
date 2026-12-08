@@ -1,33 +1,6 @@
 //! 声部包络：可覆盖 release 的 ADSR。[ARCH-RT-004] [ARCH-DSP-001]
-//!
-//! Ported from synth-core (MIT, Copyright (c) 2026 GROOVE SYNTH GS-1 contributors)
-//! `src/dsp/adsr.rs`。
-//!
-//! 用原生 Rust 实现（来源库当年也是这个理由）：引擎需要**每个声部一个**包络实例，
-//! 并且 release 必须能被**逐实例覆盖**（声部抢占要给它一段毫秒级的快速淡出），
-//! 这是共享参数的包装器表达不了的。算法是"线性 attack + 单极点 decay/release"，
-//! 无分配、全程单元测试覆盖。
-//!
-//! ## 与来源的差异
-//!
-//! 1. 类型改名为 [`Adsr`] / [`AdsrStage`]（来源叫 `Adsr` / `Stage`，`Stage` 太泛）；
-//! 2. 显式补上规范 ID：零 sustain 自终止与抢占淡出分别对应 [ARCH-DSP-001] 与
-//!    [ARCH-RT-004]，来源只有散文注释；
-//! 3. 新增 [`Adsr::start_steal_fade`] 与 [`STEAL_RELEASE_SECONDS`]，把规范里
-//!    "窃取瞬间施加 3ms 快速指数衰减微淡出"这一条**钉在 API 上**，而不是让
-//!    每个调用点各自记住那个数字；
-//! 4. 来源的 `set_sample_rate`/`set_params` 只接受裸值，夜半版本对退化输入
-//!    （`NaN`/负数/`0`）做了钳制，避免系数变成 `NaN` 后整条链路静默死亡。
-//!
-//! ## 来源回归测试全部保留
-//!
-//! 尤其是"零 sustain 的声部在按键仍按住时自行结束"与"release 中途重触发要重新
-//! 起 attack"——这两条是真实 bug 的化石。
 
 /// 声部抢占时的快速淡出时间常数 [ARCH-RT-004]。
-///
-/// 规范原文："窃取瞬间对被终止声部强制应用 3ms 快速指数衰减微淡出包络，
-/// 彻底杜绝爆音"。
 pub const STEAL_RELEASE_SECONDS: f32 = 0.003;
 
 /// 包络所处阶段。
@@ -46,8 +19,6 @@ pub enum AdsrStage {
 }
 
 /// 单声部 ADSR 包络。
-///
-/// 所有系数在构造期或参数变更时算好：逐样本路径上只有一次乘加或加法 [ARCH-RT-001]。
 #[derive(Clone, Copy, Debug)]
 pub struct Adsr {
     stage: AdsrStage,
@@ -61,15 +32,6 @@ pub struct Adsr {
     release_s: f32,
     sample_rate: f32,
     /// 三段系数是否**至少算过一次**。
-    ///
-    /// ⚠ 这个标志是必需的：`Adsr::new()` 的三个系数是**占位值**（`attack_inc = 1.0`、
-    /// `decay_coef = 0.0`、`release_coef = 0.0`），要等一次**真的**参数变更才由
-    /// [`Adsr::recompute`] 算出来。若去抖门限只比较"请求值 vs 已存值"，那么
-    /// **恰好等于构造器里那四个秒值**的请求会被跳过 ⇒ 实例永远停在占位系数上
-    ///（10 ms 的起振退化成 1 个样本）。因此第一次入口**无条件**重算，
-    /// 之后才走去抖。判据：`envelope::tests::the_first_parameter_request_always_recomputes_the_coefficients`
-    /// 与 `polysynth_render::p11_the_four_default_envelope_values_reach_a_new_voice`
-    ///（两条都在修复前实测为红）。
     computed: bool,
 }
 
@@ -108,9 +70,6 @@ impl Adsr {
     }
 
     /// 更新四段参数（秒 / 秒 / 0..1 / 秒）。
-    ///
-    /// 只有值真的变化时才重算系数，因此**防御性重复调用是零成本的**。
-    /// 负时间钳到 0，sustain 钳到 `0..=1`。
     pub fn set_params(&mut self, attack_s: f32, decay_s: f32, sustain: f32, release_s: f32) {
         let attack_s = if attack_s.is_finite() {
             attack_s.max(0.0)
@@ -197,8 +156,6 @@ impl Adsr {
     }
 
     /// 声部被抢占：覆盖 release 为 [STEAL_RELEASE_SECONDS] 并立即淡出 [ARCH-RT-004]。
-    ///
-    /// 调用点因此不需要知道"3ms"这个数字，也不会忘记先覆盖再 gate_off 的顺序。
     pub fn start_steal_fade(&mut self) {
         self.set_release(STEAL_RELEASE_SECONDS);
         self.gate_off();
@@ -223,9 +180,6 @@ impl Adsr {
     }
 
     /// 推进一个样本并返回新的包络值。
-    ///
-    /// 音符**只能**通过 [`Self::gate_on`] 开始：这防止零 sustain 的声部在按键
-    /// 还按着的时候自己重新起 attack（那样会变成无限重触发）。
     #[inline]
     pub fn process(&mut self, gate: bool) -> f32 {
         if !gate && self.stage != AdsrStage::Idle {
@@ -244,8 +198,6 @@ impl Adsr {
                 self.value = self.sustain + (self.value - self.sustain) * self.decay_coef;
                 if (self.value - self.sustain).abs() < 1e-4 {
                     self.value = self.sustain;
-                    // 零 sustain 的声部在 decay 结束时就完成，哪怕键还按着
-                    //（拨弦/铃声行为）。
                     self.stage = if self.sustain <= 1e-4 {
                         AdsrStage::Idle
                     } else {
@@ -275,10 +227,6 @@ impl Adsr {
 }
 
 /// 一极点系数：该段在 `time_s` 秒内走完自身跨度的约 99.8%
-///（因此"release = 0.3 s"听起来就是 0.3 s，而不是 3 s）。
-///
-/// 指数走纯 Rust `libm::expf`，**不用** `f32::exp`：后者的实现来自宿主 libm，
-/// 换架构/OS 末位可能不同，会把 L1 的逐位对账变成跨平台假红 `[ARCH-DET-001]`。
 fn time_coefficient(time_s: f32, sample_rate: f32) -> f32 {
     /// 6 个时间常数 → `1 − e⁻⁶ ≈ 99.75%`。
     const TIME_CONSTANTS: f32 = 6.0;

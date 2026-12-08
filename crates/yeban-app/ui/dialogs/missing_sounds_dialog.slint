@@ -1,48 +1,20 @@
-// 夜半 (Yeban) — 缺音源的救援面板
-//
-// 它回答的是"打开工程发现没声音"那一刻的问题：
-//   1. 是哪条轨、缺的是哪一件？
-//   2. 我能不能一键换一件**能响的相近音源**（同类乐器）？
-//   3. 如果我就想要原音源，去哪儿下载？
-//   4. 如果清单里连同类都没有，我从哪里装一件回来？
-//
-// ## 设计纪律（见 `docs/UX-错误与提醒设计原则.md`）
-// - 一屏说清，每一行**只放一轨**，行内最多 3 个候选 + 1 个"下载原音源"；
-//   没有候选的行必须给一个真的能点的「去音源管理」入口。
-// - 候选优先**已经装好的**（本地能直接响），其次才是要下载的；按钮文字如实
-//   区分「换成 X」（已装，点了就响）与「下载 X」（还没装，点了去下载）。
-// - ⛔ 不显示工程内部路径原文（那是给开发看的），只显示文件名主干与轨道名。
-//
-// ## 数据契约（本文件不做任何实事）
-// 全部数据由宿主以**平行数组**写入（与本仓其它面板同款形态）：
-// `track-names` / `details` / `hints` / `can-download` +
-// `s1-name`/`s1-path`/`s1-installed` … `s3-*`。空名 = 该格没有候选。
 
 import { Tokens, UiText, UiTitleText } from "../tokens.slint";
 
-// 一个候选音源按钮：已装 = "换成 X"（发 swap），没装 = "下载 X"（发 open-pack）。
 component CandidateButton inherits Rectangle {
     in property <int> row-index: 0;
-    // ⚠ 同一行里三枚候选语义相同但**不是同一个控件** ⇒ 语义 id 必须带行与槽下标，
-    // 否则运行时控件树直接构造失败（`DuplicateId`，用户看不见，但无障碍树/树导出全废）。
     in property <int> slot: 1;
     in property <string> name: "";
     in property <string> pack-id: "";
     in property <string> path: "";
     in property <bool> installed: true;
-    // 删行重基后的待恢复焦点槽位（对话框写）：与本钮槽位相符时把真实焦点
-    // 取回来 —— 只改读数不取焦，焦点会落在已被重建的行元素之外，Tab 轮转随之错位。
     in property <int> pending-focus-slot: -1;
 
     callback swap(int, string, string);
     callback open-pack(int, string, string);
-    // 行取焦的进出事件（T-FIX-333）：`FocusScope` 在组件内部，`root` 指不到
-    // 对话框 ⇒ 由宿主（对话框）在实例化处把槽位写进 `focused-row-slot`。
     callback cell-focus-gained(int);
     callback cell-focus-lost(int);
 
-    // 三条激活路径（键盘 Return/Space、无障碍默认动作、鼠标点击）共用同一
-    // 个函数 —— 是一条触发路径，不是三条（T-FIX-333）。
     function activate() {
         if (root.installed) {
             root.swap(root.row-index, root.path, root.name);
@@ -51,10 +23,6 @@ component CandidateButton inherits Rectangle {
         }
     }
 
-    // 候选按钮的宽度跟着名字走。此前写死 150px，长音源名（`Yeban PolySynth Lead` 之类）
-    // 被截成 `下载 Yeban PolySy…`，三个候选挤在一起时一眼分不出是哪一个 —— 而这正是
-    // 用户要"挑一个能响的"的时刻。改成"最少 150px、名字长了自己变宽、最多 200px"，
-    // 三枚并排仍能塞进 760px 的救援面板。
     min-width: 150px;
     preferred-width: max(150px, min(200px, label.preferred-width + 16px));
     height: 26px;
@@ -64,14 +32,11 @@ component CandidateButton inherits Rectangle {
     border-color: installed ? Tokens.line : Tokens.gold-deep;
 
     accessible-role: button;
-    // 契约判据按**字面段**比 ⇒ 前缀只留一段，`-{row}-{slot}` 放进属性。
     property <string> id-suffix: "-" + row-index + "-" + slot;
     accessible-id: "missing-sounds-candidate" + self.id-suffix;
     accessible-label: installed ? @tr("换成 {}", root.name) : @tr("下载 {}", root.name);
     accessible-action-default => { root.activate(); }
 
-    // 行取焦（T-FIX-333，T-FIX-217 同款）：`Tab` 沿树序走进本钮，读数写进
-    // 对话框的 `focused-row-slot`；Return/Space 与鼠标点击走同一条 `activate()`。
     candidate-focus := FocusScope {
         x: 0;
         y: 0;
@@ -96,8 +61,6 @@ component CandidateButton inherits Rectangle {
         }
     }
 
-    // 行数组重建后本钮可能是重基之后才创建的：创建时待恢复槽位已是目标值，
-    // `changed` 不会再响，创建即取焦补上这一路。
     init => {
         if (root.pending-focus-slot == 100 + root.row-index * 10 + root.slot) {
             candidate-focus.focus();
@@ -126,10 +89,8 @@ component CandidateButton inherits Rectangle {
 }
 
 export component MissingSoundsDialog inherits Rectangle {
-    // ---- 行数据（宿主写，等长平行数组）----------------------------------
     in property <[string]> track-names;
     in property <[string]> details;
-    // 逐条缺样本原因（`文件名（理由）`，与 `details` 等长；空 = 这一层没有缺样本）
     in property <[string]> reason-details;
     in property <[string]> hints;
     in property <[bool]> can-download;
@@ -145,7 +106,6 @@ export component MissingSoundsDialog inherits Rectangle {
     in property <[string]> s3-path;
     in property <[string]> s3-id;
     in property <[bool]> s3-installed;
-    // ---- 顶部摘要（宿主写：一句话说清有几件、能直接换几件）------------------
     in property <string> summary: "";
 
     callback close();
@@ -153,16 +113,10 @@ export component MissingSoundsDialog inherits Rectangle {
     callback open-pack(int, string, string);
     callback download-original(int);
     callback browse-library(int);
-    // 逐条缺样本原因复制到系统剪贴板（索引 = 救援行下标）。
     callback copy-reasons(int);
 
-    // 行数由宿主写入（⛔ 不用 `track-names.length` 推：布局期数组可能还没到，面板高度会抖）
     in property <int> row-count: 0;
     property <length> panel-w: Math.min(760px, root.width - 32px);
-    // 高度跟着行数走（2 行 ≈ 340px）：面板不留一大片空底，重量与内容对得上。
-    // ⚠ 同时**不得高于窗口**：小屏 / 分屏里 `root.height` 只有 600px 时，原先只按行数
-    // 算高度会让面板垂直溢出、底部「先不管」被窗口边裁掉（用户截图里"看不见出口"就是这一类）。
-    // 上限 `root.height - 24px`，行列表自己在 `Flickable` 里滚 ⇒ 按钮永远够得着。
     property <length> panel-h: Math.min(Math.min(520px, root.height - 24px), Math.max(240px, 84px + row-count * 102px + 56px));
 
 
@@ -180,12 +134,6 @@ export component MissingSoundsDialog inherits Rectangle {
         height: parent.height;
     }
 
-    // 键盘（D-UI-19 / T-FIX-182 / T-FIX-217 / T-FIX-333）：Esc 关闭；
-    // `Tab` / `Shift+Tab` 在槽位表里闭环 —— 但陷阱只在两端包办：正向到末格
-    // （「先不管」，1）再进 ⇒ 回首格（✕，0）；反向到首格再退 ⇒ 去末格。
-    // 其余一律 `reject`，交给原生 Tab 遍历（行按钮的 FocusScope 按树序排布，
-    // 与槽位表同序 —— 动态行没法从循环外按下标取焦，只能让原生遍历带过去，
-    // 见焦点一节）。`Ctrl/Alt/Meta+Tab` 一律放行（不劫持系统手势）。
     trap := FocusScope {
         x: 0;
         y: 0;
@@ -256,7 +204,6 @@ export component MissingSoundsDialog inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            // 关闭
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -304,7 +251,6 @@ export component MissingSoundsDialog inherits Rectangle {
                 }
             }
 
-            // 行列表（Flickable 绝对定位，与本仓其它列表同款；行高固定，重量均匀）
             row-scroll := Flickable {
                 x: Tokens.space-4;
                 y: 84px;
@@ -322,7 +268,6 @@ export component MissingSoundsDialog inherits Rectangle {
                     border-width: 1px;
                     border-color: Tokens.line;
 
-                        // 轨名 · 缺的那件（右侧留出「复制原因」按钮）
                         UiText {
                             x: Tokens.space-4;
                             y: 8px;
@@ -335,8 +280,6 @@ export component MissingSoundsDialog inherits Rectangle {
                             overflow: elide;
                         }
 
-                        // 逐条原因复制：行内每条缺样本的 path + reason + detail 都进剪贴板。
-                        // 标题行只有一行、长清单必然截断 ⇒ 这是让用户拿到**完整**原因的入口。
                         Rectangle {
                             x: parent.width - Tokens.space-4 - 76px;
                             y: 8px;
@@ -372,8 +315,6 @@ export component MissingSoundsDialog inherits Rectangle {
                             }
                         }
 
-                        // 逐条原因：每条缺样本自己的 path/reason 都从这一行露出；
-                        // 超出宽度由右侧「复制原因」带走完整原文。
                         if root.reason-details[i] != "" : UiText {
                             x: Tokens.space-4;
                             y: 25px;
@@ -396,7 +337,6 @@ export component MissingSoundsDialog inherits Rectangle {
                             overflow: elide;
                         }
 
-                        // 候选三枚 + 下载原音源（同一行的控件语言）
                         HorizontalLayout {
                             x: Tokens.space-4;
                             y: 58px;
@@ -411,9 +351,6 @@ export component MissingSoundsDialog inherits Rectangle {
                                 path: root.s1-path[i];
                                 installed: root.s1-installed[i];
                                 pending-focus-slot: root.pending-focus-slot;
-                                // 换上 ⇒ 这一行随即从列表消失（宿主删行）：焦点若还在本行
-                                // 任一格上，先挪到 ✕（静态锚点），不留死焦点（T-FIX-217 同款，
-                                // 这里按**行**守 —— 鼠标点同行另一格时焦点也在本行）。
                                 swap(r, p, n) => { if (root.focused-row-slot >= 100 + i * 10 && root.focused-row-slot < 100 + (i + 1) * 10) { root.focus-first-control(); } root.swap-suggested(r, p, n); }
                                 open-pack(r, id, n) => { root.open-pack(r, id, n); }
                                 cell-focus-gained(s) => { root.focused-row-slot = s; root.pending-focus-slot = -1; root.scroll-row-into-view(i); }
@@ -448,7 +385,6 @@ export component MissingSoundsDialog inherits Rectangle {
                                 cell-focus-lost(s) => { if (root.focused-row-slot == s) { root.focused-row-slot = -1; } }
                             }
 
-                            // 就想要原音源 ⇒ 去下载（在清单里才出现）
                             if root.can-download[i] : Rectangle {
                                 width: 104px;
                                 height: 26px;
@@ -462,8 +398,6 @@ export component MissingSoundsDialog inherits Rectangle {
                                 accessible-label: @tr("下载原音源");
                                 accessible-action-default => { root.download-original(i); }
 
-                                // 行取焦（T-FIX-333，T-FIX-217 同款）：槽位 `100+i*10+4`，
-                                // 排在三枚候选之后；下载不删行 ⇒ 动作前不用挪焦点。
                                 download-original-focus := FocusScope {
                                     x: 0;
                                     y: 0;
@@ -490,7 +424,6 @@ export component MissingSoundsDialog inherits Rectangle {
                                     text: @tr("下载原音源");
                                     color: Tokens.gold-bright;
                                     font-size: Tokens.font-size-xs;
-                                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                                     wrap: word-wrap;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
@@ -503,10 +436,6 @@ export component MissingSoundsDialog inherits Rectangle {
                                 }
                             }
 
-                            // 清单里连同类候选都没有 ⇒ 面板必须给一条真正能走的路。
-                            // 这行的「下载」按钮来自候选行；候选为空时它根本不出现，所以
-                            // 文案不能再让用户去点一个不存在的东西。这里直接开音源管理，
-                            // 用户装好一件再回来（面板关掉音源管理后会自己回来）。
                             if root.s1-name[i] == "" : Rectangle {
                                 width: 96px;
                                 height: 26px;
@@ -520,7 +449,6 @@ export component MissingSoundsDialog inherits Rectangle {
                                 accessible-label: @tr("去音源管理");
                                 accessible-action-default => { root.browse-library(i); }
 
-                                // 行取焦槽位 `100+i*10+5`：排在候选（1–3）与原音源下载（4）之后。
                                 browse-library-focus := FocusScope {
                                     x: 0;
                                     y: 0;
@@ -547,7 +475,6 @@ export component MissingSoundsDialog inherits Rectangle {
                                     text: @tr("去音源管理");
                                     color: Tokens.gold-bright;
                                     font-size: Tokens.font-size-xs;
-                                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                                     wrap: word-wrap;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
@@ -563,7 +490,6 @@ export component MissingSoundsDialog inherits Rectangle {
                     }
             }
 
-            // 底部：一句话 + 关掉
             UiText {
                 x: Tokens.space-6;
                 y: parent.height - 42px;
@@ -627,41 +553,16 @@ export component MissingSoundsDialog inherits Rectangle {
         }
     }
 
-    // ---- 焦点读数与轮转（D-UI-19 / T-FIX-182 / T-FIX-217 / T-FIX-333）---------
-    /// 行槽位：最近一次取焦的行内按钮写进来的槽位。`focus-gained` 写，
-    /// `focus-lost` 只在值仍是自己时清掉 —— 先失后得 / 先得后失两种顺序都
-    /// 安全；`-1` = 焦点不在任何行按钮上。
     in-out property <int> focused-row-slot: -1;
-    /// 删行重基后的待恢复焦点槽位：候选钮与之相符时取回真实焦点（见
-    /// `CandidateButton` 的 `changed pending-focus-slot`）；取焦成功后清回 -1。
     in-out property <int> pending-focus-slot: -1;
-    /// 槽位表（与树序 = Tab 序一致；行按钮的槽位见各行 `focus-gained`）：
-    /// `0` ✕ 关闭 / `1` 「先不管」/ `100+i*10+{1,2,3}` 行 i 的候选（槽 1–3）/
-    /// `100+i*10+4` 行 i 的「下载原音源」/ `100+i*10+5` 行 i 的「去音源管理」/
-    /// `-1` 不在模态内。
-    /// 静态锚点（0 / 1）由 `focus-control` 直达；行槽位只能由原生 Tab 遍历
-    /// 到达 —— Slint 无法从 `for` 循环外按下标取焦重复元素（与 T-FIX-217
-    /// 的音源管理同款约束；`focus-control` 调行槽位会被静默忽略，
-    /// ⛔ 不是漏网）。本文件没有 `focus-next-control` / `focus-previous-control`：
-    /// 它们唯一的调用方是陷阱，陷阱现在只在两端包办、中间交给原生遍历。
-    /// （T-FIX-333 之前：行内按钮没有 `FocusScope`，`Tab` 只在 0/1 两格闭环；
-    /// 那句旧注释（"给动态行加取焦是另一票"）随本单作废。）
     out property <int> focused-control:
         root.focused-row-slot >= 0 ? root.focused-row-slot
         : missing-sounds-close-focus.has-focus ? 0
         : missing-sounds-later-focus.has-focus ? 1
         : -1;
 
-    /// 取焦跟随读数（T-FIX-404）：`row-scroll` 的 `content-y`，向下滚为负值。
-    /// 判据读它断言焦点行已滚进可视区。
     out property <length> row-scroll-y: row-scroll.content-y;
 
-    /// 取焦跟随（T-FIX-404）：行取焦时把该行滚进可视区。行高固定 102px，
-    /// 行 i 在内容里的纵向区间是 `[i*102px+2px, i*102px+98px]`；只在行顶 /
-    /// 行底越出可视区时才动（最小滚动），已可见的行不动。只从行取焦的四处
-    /// `focus-gained` 调用；鼠标点击不取焦（`FocusScope` 的 `focus-on-click`
-    /// 为 false，点按只走 `TouchArea` → `activate()`），⇒ 鼠标行为不变。
-    /// 夹取与 `arrangement.slint` 的 `handle-arr-scroll` 同款口径。
     function scroll-row-into-view(row: int) {
         if (row * 102px + 2px < -row-scroll.content-y) {
             row-scroll.content-y = Math.max(
@@ -676,14 +577,10 @@ export component MissingSoundsDialog inherits Rectangle {
         }
     }
 
-    /// 打开时由宿主调用：焦点落 ✕ 关闭（首个可聚焦控件）。
     public function focus-first-control() {
         missing-sounds-close-focus.focus();
     }
 
-    /// 静态锚点的**唯一**一张表：`0` ✕ / `1` 「先不管」。行槽位（100+）
-    /// 不在这里 —— 它们只能由原生 Tab 遍历到达，调这里会被静默忽略
-    /// （⛔ 不是漏网：见上面 `focused-control` 的注释）。
     public function focus-control(index: int) {
         if (index == 0) {
             missing-sounds-close-focus.focus();
@@ -692,17 +589,8 @@ export component MissingSoundsDialog inherits Rectangle {
         }
     }
 
-    /// 宿主删行后按新行号重基（T-FIX-427）：直接写本对话框自己的属性。
-    /// 不走 app.slint 的属性直通 —— 直通是单向的（对话框 → 主窗口），
-    /// 宿主写直通属性到不了这里（已实测：写后读回直通值变了，`focused-control`
-    /// 仍是旧值）。
     public function rebase-focused-row-slot(slot: int) {
         root.focused-row-slot = slot;
-        // 行数组已重建、原焦点元素随之消失：只写读数会让真实焦点落在模态
-        // 之外，之后的 Tab 先在背景控件里走一圈才回行内。候选格（1–3）由
-        // 待恢复槽位取回真实焦点；下载 / 去音源管理格（4 / 5）的 FocusScope
-        // 在重复元素内、无从按槽位取焦，退到静态锚点 ✕（读数仍是重基槽位，
-        // Tab 从 ✕ 起按槽位序走行内格子，轮转不乱）。
         root.pending-focus-slot = slot;
         if (slot >= 100 && slot - 100 - ((slot - 100) / 10) * 10 >= 4) {
             root.focus-first-control();

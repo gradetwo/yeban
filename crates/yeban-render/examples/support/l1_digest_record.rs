@@ -1,87 +1,4 @@
 //! # `MUST-GATE-002` 的 **L1 摘要记录**（可存档、可跨机对照的产物）
-//!
-//! ## 为什么还需要它（根因）
-//!
-//! `MUST-GATE-003` 的收据（`examples/support/l1_receipt.rs`）证明的是"**一次进程内**的
-//! 渲染是确定的"：它携带全部样本位型，因此可以在**两份同时存在的收据**之间做逐样本比较。
-//! 但它回答不了 `MUST-GATE-002` 真正问的那个问题：
-//!
-//! > 换一台同平台机器、同一个种子，**WAV 文件的 SHA-256 是否一模一样**？
-//!
-//! 因为收据的时间尺度是"一次 `cargo test` / 一次 CI job"。**跨机器**要求的是
-//! **一条可以被记录、存档、并在另一台机器上重新比对的基准**。本模块定义那条基准 ——
-//! 它的字段、它的**归一化口径**（哪些字段参与比对、哪些只做记录）、以及判决规则。
-//!
-//! ## 摘要口径（`digest_scope` / `digest_input` / `wav_encoding`）
-//!
-//! 规范原文（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:378`）要求的是
-//! "**WAV 文件 SHA-256 哈希**"。但"WAV 文件的哈希"在容器层是不稳定的 —— `bext` 里的
-//! 起始时间戳、RIFF 块顺序、填充字节、`LIST/INFO` 里的软件名都会改变文件字节，而它们
-//! **与声学无关**。因此本模块把哈希的**输入**与**容器**分开写明，不许含糊：
-//!
-//! | 字段 | 取值 | 含义 |
-//! | :--- | :--- | :--- |
-//! | `digest_input` | `canonical-pcm-bits` | 摘要覆盖的字节流 = **交错 PCM 有效位**（见下），逐流确定 |
-//! | `digest_scope` | `pcm-payload-only` \| `whole-file` | 上面那串字节**就是** WAV 的 `data` 载荷（编码无损时）／就是整个文件 |
-//! | `sample_format` | `f32-le` | 每个样本 4 字节小端 IEEE-754 位型 |
-//! | `wav_encoding` | `pcm-f32-le` | 容器里的编码；满足"无损"条件，才允许 `pcm-payload-only` |
-//! | `wav_bytes` | 字节数 | 存档证据（可由 `digest_input` + 固定头布局复算） |
-//!
-//! **`pcm-payload-only` 是允许的，但必须自证无损**：当 `sample_format` 是 `f32-le` 且
-//! `wav_encoding` 是 `pcm-f32-le` 时，`data` 块载荷**逐字节等于**位型串接，于是
-//! "PCM 载荷的 SHA-256"与"整个无损 WAV 文件的 SHA-256"是同一个数。`null` 样本哨兵值
-//! 只可能出现在 `pcm-f32-le` 里，因此"哨兵恒不出现"不需要额外条件。
-//!
-//! 任何**有损**容器（`pcm-s16-le` / `pcm-s24-le` / `pcm-s32-le` / `float64` …）都
-//! **必须**用 `whole-file`：那时 `data` 载荷不是位型串接，用载荷哈希会静默丢掉量化信息。
-//! [`DigestRecord::validate`] 把这条规则做成硬判据（见 `validate-wav-lossless-rule`）。
-//!
-//! ## 归一化口径：哪些字段参与比对、哪些只做记录
-//!
-//! 这是本模块存在的一半理由。它是一张**显式的表**（[`FIELD_TABLE`]），不是文档里的散文，
-//! 因为判据要**注入**一个非参与字段的变化并断言"仍然绿"（`ARCH-DET-*` 的"参与/仅记录"
-//! 必须可被机器检验，而不是靠人读）。
-//!
-//! | 字段 | 参与比对 | 理由 |
-//! | :--- | :--- | :--- |
-//! | `schema` | 否 | 兼容性检查，不是读数 |
-//! | `fixture` | 是 | 换了工程就没有"同一个种子渲染"可谈 |
-//! | `seed` / `sample_rate` / `frames` / `channels` / `tracks` / `block_size` / `gain_db` / `latency` | 是 | 渲染参数：任一不同 ⇒ 两份摘要不可比 |
-//! | `target_arch` / `target_os` / `target_triple` / `target_env` / `target_endian` / `target_pointer_width` | 是 | **平台/ISA 身份**；这是"同平台"的定义所在 |
-//! | `rustc_release` | 是 | **锁定工具链**：发布号是锁的钥匙 |
-//! | `rustc_host` | 是 | 主机三元组；与 `target_triple` 一起构成"同工具链" |
-//! | `isa_features` | 是 | 基准指令集（如 `+fma`）；指令选择直接改变浮点结果 |
-//! | `digest_algorithm` / `digest_input` / `digest_scope` / `sample_format` / `wav_encoding` / `wav_bytes` | 是 | 口径本身不同 ⇒ 两个数不可比（比的是口径，不是"差不多"） |
-//! | `digest` | 是 | **被比对的读数** |
-//! | `sample_digest` | 是 | 独立交叉校验（`digest` 是它的函数） |
-//! | `rustc_version` / `rustc_commit` / `rustc_commit_date` | 否 | **仅记录**：同一发布号的构建元数据会随 runner 镜像漂移（实测：本机与 CI 的 `rustc -vV` 逐字不同），而它**不**改变本仓库渲染路径的浮点结果 |
-//! | `host_name` / `host_os_version` / `generated_at_utc` / `notes` | 否 | **仅记录**：宿主名、时间戳、路径 —— 刻意让它们可自由变化，判据 ⑥ 据此证明"真的不参与" |
-//!
-//! ## 判决：三种结论，**箭头不许含糊**
-//!
-//! | 结论 | 退出码 | 何时 |
-//! | :--- | :--- | :--- |
-//! | [`Verdict::Pass`] | `0` | 平台同 + 工具链锁同 + 全部参与字段逐字段相同 ⇒ **SHA-256 全同** |
-//! | [`Verdict::Fail`] | `1` | **平台相同（同 ISA + 同 OS）、工具链锁相同、参与字段却不同 ⇒ 硬红** |
-//! | [`Verdict::Skip`] | `2` | 平台不同（跨 ISA / 跨 OS）⇒ **不可比**，如实 SKIP 并打印原因 |
-//!
-//! **两条最容易撒谎的地方，本模块用类型把它们堵掉**：
-//!
-//! 1. **不许把"跳过"写成"通过"**：`Skip` 有自己的 `Verdict` 变体与退出码 `2`，
-//!    报告行是 `VERDICT SKIP` + `reason=…`，**不是** `VERDICT PASS`；
-//! 2. **不许把"平台不同"当成"渲染不确定"**：跨 ISA 的哈希差异是**预期**的（`MUST-GATE-003`
-//!    的场景），因此它是 SKIP 而不是 FAIL。反过来，**同平台**下的差异没有借口 ⇒ FAIL。
-//!
-//! 工具链锁不同（同平台、发布号不同）走 **SKIP**，`reason=toolchain-not-locked`：
-//! 规范要求的是"**锁定**工具链下"的确定性，未锁定的两份读数说明不了任何事 ——
-//! 但它是**与平台不匹配不同的原因码**，报告里一眼可辨（不许混为一谈）。
-//!
-//! ## 本模块零第三方依赖
-//!
-//! [`sha256`] 是本文件自带的一份实现（`sha2` 是 `yeban-render` 的依赖，但本模块刻意
-//! 不引用任何 crate），WAV 编码器也自足。因此它可以脱离 `rayon`/`hound` 用
-//! `rustc --edition 2024 --test` 在本机真跑：见 `examples/support/l1_digest_record_tests.rs`。
-//! 真实渲染侧的端到端判据在 `tests/l1_digest_parity.rs`。
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -90,16 +7,9 @@ use std::fmt::Write as _;
 pub const SCHEMA: &str = "yeban-l1-digest/1";
 
 /// **本模块认识的** schema 列表。
-///
-/// ⚠ 与 [`DigestRecord::validate`] 的分工：解析器**只认列表里的版本**（不认识的版本无法
-/// 逐字段读懂，"猜着解析"必然出错）；而自洽性检查**不**要求 schema 等于当前版本，
-/// 否则一份未来版本的记录连"不可比"这个结论都说不出口（那正是本仓库最忌讳的假红）。
 pub const SUPPORTED_SCHEMAS: &[&str] = &[SCHEMA];
 
 /// 固定的 WAV 容器字节数：`RIFF(12) + fmt (8+16) + fact(8+4) + data(8)`。
-///
-/// `data` 载荷长度 = `frames * channels * 4`（`f32-le`）。这个头布局是**规范的一部分**：
-/// 改动它就会改变 `whole-file` 口径下的 `wav_bytes`，因此必须与 schema 一起升版本。
 pub const WAV_HEADER_BYTES: u64 = 12 + 24 + 12 + 8;
 
 /// 每个 `f32` 样本在 `f32-le` 口径下占的字节数。
@@ -161,8 +71,6 @@ pub struct FieldSpec {
 }
 
 /// **归一化口径的单一事实源**：摘要有哪些字段、哪些参与比对。
-///
-/// 顺序即文档顺序（与提交进仓库的参考摘要的字段顺序一致，便于人工 diff）。
 pub const FIELD_TABLE: &[FieldSpec] = &[
     FieldSpec {
         name: "schema",
@@ -319,8 +227,6 @@ pub fn participation_of(name: &str) -> Option<Participation> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DigestScope {
     /// 只哈希 WAV 的 `data` 块载荷（`digest_input = canonical-pcm-bits`）。
-    ///
-    /// 仅当编码**无损**时可接受（见模块文档的"自证无损"）。
     PcmPayloadOnly,
     /// 哈希整个 WAV 文件（含 RIFF 头）。
     WholeFile,
@@ -463,10 +369,6 @@ pub fn recorded_only_fields() -> Vec<&'static str> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// SHA-256（自带实现：本模块零第三方依赖）
-// ---------------------------------------------------------------------------
-
 const SHA256_K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -479,10 +381,6 @@ const SHA256_K: [u32; 64] = [
 ];
 
 /// 增量 SHA-256（`std` 只，零第三方依赖）。
-///
-/// 自带实现而不是引 `sha2` 的理由：本模块必须能在**零依赖**的 `rustc --test` 脚手架里
-/// 本机真跑（见模块文档末节）。正确性由 NIST/FIPS 已知向量与"与 `render.rs` 的
-/// `sha2` 结果逐字节相同"两条判据钉住。
 #[derive(Clone, Debug)]
 pub struct Sha256 {
     state: [u32; 8],
@@ -546,7 +444,6 @@ impl Sha256 {
         while self.buffered != 56 {
             self.update(&[0x00]);
         }
-        // 长度字段本身不能让 `update` 再改变 `length` 的语义（已经被读进 `bit_length`）。
         let mut tail = [0u8; 64];
         tail[..self.buffered].copy_from_slice(&self.buffer[..self.buffered]);
         tail[56..].copy_from_slice(&bit_length.to_be_bytes());
@@ -642,25 +539,7 @@ pub fn sample_digest_of(samples: &[f32]) -> String {
     hex_lower(&hasher.finish())
 }
 
-// ---------------------------------------------------------------------------
-// WAV 容器（`pcm-f32-le`，固定头布局）
-// ---------------------------------------------------------------------------
-
 /// 把交错 `f32` 样本编成一个**固定布局**的普通 RIFF/WAVE（`WAVE_FORMAT_IEEE_FLOAT`）。
-///
-/// 布局（[`WAV_HEADER_BYTES`] = 56 字节头）刻意不含任何可变内容：
-///
-/// ```text
-/// offset  0  "RIFF" <u32 36+payload> "WAVE"
-/// offset 12  "fmt " <u32 16> <u16 3=IEEE_FLOAT> <u16 channels> <u32 sample_rate>
-///            <u32 byte_rate> <u16 block_align> <u16 32>
-/// offset 36  "fact" <u32 4> <u32 frames>
-/// offset 48  "data" <u32 payload>
-/// offset 56  <payload: frames*channels 个 f32 小端位型>
-/// ```
-///
-/// **没有** `bext`/`LIST/INFO`/时间戳 —— 那些会让"同一份音频"在不同时刻产出不同字节，
-/// 从而把 `whole-file` 口径的哈希变成一个与声学无关的随机数。
 #[must_use]
 pub fn encode_wav_f32_le(samples: &[f32], channels: u16, sample_rate: u32) -> Vec<u8> {
     let payload = samples.len() * 4;
@@ -696,10 +575,6 @@ pub fn encode_wav_f32_le(samples: &[f32], channels: u16, sample_rate: u32) -> Ve
 }
 
 /// 从整份 WAV 字节里取出 `data` 块的**载荷**（不做任何解码）。
-///
-/// # Errors
-///
-/// 找不到 `RIFF`/`WAVE`/`data`、载荷被截断、`data` 长度字段与实际不符时返回说明。
 pub fn wav_data_payload(bytes: &[u8]) -> Result<&[u8], String> {
     if bytes.len() < WAV_HEADER_BYTES as usize {
         return Err(format!(
@@ -733,7 +608,6 @@ pub fn wav_data_payload(bytes: &[u8]) -> Result<&[u8], String> {
         if fourcc == b"data" {
             return Ok(&bytes[start..end]);
         }
-        // RIFF 块按偶数字节对齐。
         cursor = end + (size % 2);
     }
     Err("容器里没有 `data` 块".to_owned())
@@ -748,10 +622,6 @@ pub fn pcm_bits_bytes(samples: &[f32]) -> Vec<u8> {
     }
     out
 }
-
-// ---------------------------------------------------------------------------
-// 校验
-// ---------------------------------------------------------------------------
 
 /// 摘要记录自相矛盾（不是"比对结果不同"，而是"这份记录本身不可用"）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -791,10 +661,6 @@ pub fn encoding_is_lossless(sample_format: &str, wav_encoding: &str) -> bool {
 
 impl DigestRecord {
     /// 逐字段自洽性检查（**不是**格式检查，那是解析器的事）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`RecordError`] 的原因码。
     pub fn validate(&self) -> Result<(), RecordError> {
         if self.schema.is_empty() {
             return Err(RecordError::new("schema-empty", "schema 不能为空"));
@@ -853,7 +719,6 @@ impl DigestRecord {
                 ),
             ));
         }
-        // 口径与字节数必须自洽。
         let samples = self
             .params
             .frames
@@ -864,8 +729,6 @@ impl DigestRecord {
             .ok_or_else(|| RecordError::new("payload-overflow", "payload 字节数溢出"))?;
         match self.envelope.scope {
             DigestScope::PcmPayloadOnly => {
-                // `wav_bytes` 永远是**整个文件**的字节数（口径不改变文件大小）；
-                // `scope` 只说明 SHA-256 覆盖了其中哪一段。两者必须自洽。
                 if self.envelope.wav_bytes != WAV_HEADER_BYTES + payload {
                     return Err(RecordError::new(
                         "wav-bytes-mismatch",
@@ -888,7 +751,6 @@ impl DigestRecord {
                         ),
                     ));
                 }
-                // 无损 ⇒ 载荷哈希与位型哈希必须**逐字节相同**。
                 if self.digest != self.sample_digest {
                     return Err(RecordError::new(
                         "payload-and-bits-digest-differ",
@@ -961,10 +823,6 @@ fn is_lower_hex_64(text: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-// ---------------------------------------------------------------------------
-// 判决
-// ---------------------------------------------------------------------------
-
 /// 比对结论。**三个变体，语义不许互相冒充**。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -975,12 +833,6 @@ pub enum Verdict {
     /// 平台不同（或工具链未锁定）⇒ **不可比**。既不是通过也不是失败。
     Skip,
     /// **显式策略**下允许跨平台比较，且被比对的读数（`digest` + `sample_digest`）
-    /// 在全同的渲染参数上**逐字节相同**。
-    ///
-    /// 它**不是** `MUST-GATE-002` 的"通过"（规范要求的是同平台），而是**比同平台更强**的一条
-    /// 观测：连 ISA 都不同的两台机器都给出同一个 WAV SHA-256。因此它的记号是
-    /// `PASS-CROSS-PLATFORM`（刻意与 `PASS` 区分），并且**只有在调用方显式选择这条策略时**才可能
-    /// 出现（见 [`judge_policy`] / [`CrossPlatform`]）—— 默认策略永远给 `Skip`。
     PassCrossPlatform,
 }
 
@@ -991,8 +843,6 @@ pub enum CrossPlatform {
     #[default]
     Skip,
     /// 更强的观测口径：平台不同时，若被比对的读数**逐字节相同** ⇒
-    /// [`Verdict::PassCrossPlatform`]；不同 ⇒ 仍然 `Skip`（**不许**判 `Fail` ——
-    /// 跨平台的差异是 `MUST-GATE-003` 的领域，判红就是假红）。
     DigestParity,
 }
 
@@ -1099,45 +949,18 @@ pub fn same_platform(a: &PlatformIdentity, b: &PlatformIdentity) -> bool {
 }
 
 /// 工具链锁：`rustc_release` + `rustc_host` 全同。
-///
-/// **刻意不用** `rustc_version` 全文：那是**仅记录**字段（同一发布号的构建元数据会随
-/// runner 镜像漂移 —— 实测：本机 `rustc -vV` 的 `rustc 1.99.0 (b940084d7 2026-09-28)`
-/// 与 CI 归档日志里的那行逐字不同）。用全文当锁会把"同工具链"变成永远不成立的判据。
 #[must_use]
 pub fn toolchain_locked(a: &PlatformIdentity, b: &PlatformIdentity) -> bool {
     a.rustc_release == b.rustc_release && a.rustc_host == b.rustc_host
 }
 
 /// 逐字段比对参考摘要与本机重算摘要。
-///
-/// 判决顺序（每一步都对应模块文档里的一条规则）：
-///
-/// 1. 两份摘要分别自洽（否则 [`JudgeError`]，调用方打印"不可用"）；
-/// 2. schema 不同 ⇒ [`JudgeError::SchemaMismatch`]；
-/// 3. **平台不同** ⇒ [`Verdict::Skip`]，`reason=cross-platform`（跨 ISA/OS 的差异是
-///    `MUST-GATE-003` 的场景，不是本门禁的失败）；
-/// 4. **工具链未锁定** ⇒ [`Verdict::Skip`]，`reason=toolchain-not-locked`；
-/// 5. 参与字段有差异（含 `digest`）⇒ [`Verdict::Fail`]，`reason=digest-mismatch`
-///    或 `reason=compared-field-mismatch`；
-/// 6. 否则 ⇒ [`Verdict::Pass`]，`reason=digest-identical`。
-///
-/// # Errors
-///
-/// 见 [`JudgeError`]。
 #[allow(clippy::too_many_lines)]
 pub fn judge(reference: &DigestRecord, local: &DigestRecord) -> Result<Judgement, JudgeError> {
     judge_policy(reference, local, CrossPlatform::Skip)
 }
 
 /// 带**显式跨平台策略**的判决（`judge` 就是它的 `CrossPlatform::Skip` 形态）。
-///
-/// 为什么要一个显式参数而不是一个布尔：跨平台比较是**另一条口径**（比同平台更强，
-/// 但不属于 `MUST-GATE-002` 的字面要求）。把它做成具名枚举 ⇒ 调用点必须写清楚自己在比什么，
-/// 且默认值永远是规范口径。
-///
-/// # Errors
-///
-/// 见 [`JudgeError`]。
 #[allow(clippy::too_many_lines)]
 pub fn judge_policy(
     reference: &DigestRecord,
@@ -1155,8 +978,6 @@ pub fn judge_policy(
         });
     }
 
-    // ⚠ 每个字段都必须出现在这张表里（顺序即 `FIELD_TABLE`），否则"字段表"就与实际
-    // 判决脱节 —— 那正是本文件开头承诺要避免的事。下面的自检把这条钉住。
     let values = |record: &DigestRecord| -> BTreeMap<&'static str, String> {
         let mut map = BTreeMap::new();
         map.insert("schema", record.schema.clone());
@@ -1204,7 +1025,6 @@ pub fn judge_policy(
     };
     let reference_values = values(reference);
     let local_values = values(local);
-    // 自检：字段表与判决读取的字段**必须完全一致**（多一个少一个都是脱节）。
     for spec in FIELD_TABLE {
         assert!(
             reference_values.contains_key(spec.name),
@@ -1242,9 +1062,7 @@ pub fn judge_policy(
     let digest_equal = reference.digest == local.digest;
     let sample_equal = reference.sample_digest == local.sample_digest;
     let (verdict, reason) = if !platform_match {
-        // 跨平台的哈希差异是**预期**的（MUST-GATE-003 的领域），默认策略下本门禁比不了。
         if policy == CrossPlatform::DigestParity && digest_equal && sample_equal {
-            // 显式策略下的**更强观测**：ISA 都不同却给出同一个 WAV SHA-256。
             (
                 Verdict::PassCrossPlatform,
                 "cross-platform-digest-identical",
@@ -1253,7 +1071,6 @@ pub fn judge_policy(
             (Verdict::Skip, "cross-platform")
         }
     } else if !locked {
-        // 规范要求的是"**锁定**工具链下"的确定性；未锁定的两份读数说明不了任何事。
         (Verdict::Skip, "toolchain-not-locked")
     } else if !digest_equal || !sample_equal {
         (Verdict::Fail, "digest-mismatch")
@@ -1493,9 +1310,6 @@ pub fn to_json(record: &DigestRecord) -> String {
 }
 
 /// 把单行 JSON **按字段顺序重排成多行**（只用于提交进仓库的参考摘要的存档形态）。
-///
-/// 它刻意不做通用 JSON 美化：解析 → 重新序列化 ⇒ 多行文本与单行文本在**数据模型**层面
-/// 相等（判据 ⑦ 的形态之一）。这样"人类可 diff 的存档"与"机器可解析"不必二选一。
 #[must_use]
 pub fn to_pretty_json(record: &DigestRecord) -> String {
     let compact = to_json(record);
@@ -1588,15 +1402,7 @@ fn empty_as_dash(value: &str) -> &str {
     if value.is_empty() { "-" } else { value }
 }
 
-// ---------------------------------------------------------------------------
-// 锁定工具链的解析（`rustc -vV` → 发布号 / commit / 日期）
-// ---------------------------------------------------------------------------
-
 /// 把 `rustc -vV` 的版本行拆成 `(发布号, commit-hash, commit-date)`。
-///
-/// 输入形如 `1.99.0 (b940084d7eb6a299eb4bfeb8e34901bc051e7ac4 2026-09-28)`。
-/// **缺任何一段就返回空串 —— 绝不编造**。发布号是"锁定工具链"的钥匙（参与比对），
-/// commit 与日期只做记录（同一发布号的构建元数据会随 runner 镜像漂移，本机与 CI 实测如此）。
 #[must_use]
 pub fn split_rustc_version(version: Option<&str>) -> (String, String, String) {
     let Some(version) = version else {
@@ -1618,16 +1424,7 @@ pub fn split_rustc_version(version: Option<&str>) -> (String, String, String) {
     (release, commit, commit_date)
 }
 
-// ---------------------------------------------------------------------------
-// 时间戳（**仅记录**字段；ISO-8601 UTC，秒精度）
-// ---------------------------------------------------------------------------
-
 /// `i64` Unix 秒 → `YYYY-MM-DDTHH:MM:SSZ`（公历投影，零依赖）。
-///
-/// 它只服务 `generated_at_utc` 这个**仅记录**字段：判据 ⑥ 靠它证明"时间戳变化不影响
-/// 摘要比对"。因此这里不需要时区数据库、不需要闰秒表 —— 需要的是**确定**。
-///
-/// 1970..=2100 的闰年规则就是"能被 4 整除"，因此不需要 100/400 年的例外分支。
 #[must_use]
 pub fn format_utc(seconds: i64) -> String {
     let days = seconds.div_euclid(86_400);
@@ -1653,10 +1450,6 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let month = u32::try_from(if mp < 10 { mp + 3 } else { mp - 9 }).unwrap_or(1);
     (if month <= 2 { year + 1 } else { year }, month, day)
 }
-
-// ---------------------------------------------------------------------------
-// 解析（严格；不 panic）
-// ---------------------------------------------------------------------------
 
 /// JSON 解析失败（行号 1 起；`0` 表示整份记录层面的问题）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1689,13 +1482,6 @@ impl core::fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 /// 严格的 JSON 解析：只接受本记录需要的 JSON 子集 + 拒绝未知字段。
-///
-/// 拒绝未知字段是刻意的：摘要记录是**判据的输入**，一个拼错的字段名会静默地让
-/// "参与比对"的字段少一个 —— 那正是本仓库最忌讳的假绿。
-///
-/// # Errors
-///
-/// 见 [`ParseError`]。
 #[allow(clippy::too_many_lines)]
 pub fn parse(text: &str) -> Result<DigestRecord, ParseError> {
     let mut parser = JsonParser::new(text);
@@ -1962,7 +1748,6 @@ impl<'a> JsonParser<'a> {
                     }
                 }
                 _ => {
-                    // 直接按 UTF-8 续进（本记录的字符串都是 ASCII/UTF-8 单字节安全）。
                     let start = self.at - 1;
                     let mut end = self.at;
                     while end < self.bytes.len() && self.bytes[end] & 0xC0 == 0x80 {

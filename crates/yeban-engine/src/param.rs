@@ -1,178 +1,4 @@
 //! 实时侧**参数目标表**：`EngineEvent::SetParam` → 逐样本平滑增益。
-//! [ARCH-DSP-001, ARCH-RT-001, ROAD-M2-007]
-//!
-//! ## 0. 本模块补的是哪一条已登记的缺口
-//!
-//! 在接入本模块之前，音频线程对 [`crate::ring::EngineEvent::SetParam`] **只计数**
-//! （`EngineStats::events_applied`），**不改任何 DSP 状态**。那条缺口由引擎自己的
-//! 台账登记为一条实现缺口（`docs/ledger/gate-rt-zero-alloc-notes.md` 的 needs N1：
-//! "实时侧的参数目标表 …… `SetParam` 目前只计数、不改 DSP ⇒ '自动化真的改变了声音'
-//! 未被覆盖"，建议处置逐字为"由后续线做'参数槽 → DSP 系数'映射；届时 ⑤ 的判据可加
-//! '输出随自动化变化'的断言"）。同一件事也写在 `docs/ledger/engine-rt-notes.md`
-//! 的边界清单里（`EngineEvent` 的 `SetParam`／`NoteOn`／`NoteOff`／`Transport`
-//! 当时"只计数，未接渲染"；其中 `Transport` 已由 `line/transport-engine` 接通）。
-//!
-//! 本模块就是那张**参数目标表**：把"参数地址"映射到一件音频线程可执行的 DSP 系数，
-//! 并让该系数按规范要求**平滑**过渡。
-//!
-//! ### 0.1 本票（`line/engine-9`）补的是同一张表的**第二个槽位**
-//!
-//! **先量（本票当场跑，命令与读数逐字）**：`grep -rn 'use yeban_dsp' crates/yeban-engine/src`
-//! 给 **32** 行（其中多数是**注释里的**引用）；把量法收窄成"语句以 `use` 或
-//! `pub use` 起首"之后是 **20** 行真实引用，覆盖 **15** 个 `yeban_dsp` 模块名。
-//! ⚠ 本票的第一次提交信息把这一条写成"13 行" —— 那个数字**没有出处**，是错的；
-//! 这里按"先量后做"补上正确的量法与读数（该提交未改写，见交付报告）。
-//!
-//! `line/engine-6` 只开了**逐轨输出增益乘子**；主总线上的同一条路径（`scale_bus`）
-//! **没有**槽位，因此落在主总线上的 `SetParam` 一律记进 `unmapped` ——
-//! 一条**被计数但不生效**的事件。规范原文要求的是"**所有**瞬变自动化事件经过单极点
-//! 低通滤波"（§1 的第一条），没有把主总线排除在外 ⇒ 那是"自动化没有完整施加"。
-//! 本票把主总线的增益槽位（[`MASTER_GAIN_SLOT`]，见 §2.3）补上；
-//! 逐轨槽位的行为、地址空间与读数**一字未改**。
-//!
-//! ## 1. 规范出处（原文引用）
-//!
-//! | 出处 | 原文 |
-//! | :--- | :--- |
-//! | `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §4.1 第 2 条 | "**参数自动化平滑滤波**：所有瞬变自动化事件经过单极点低通滤波（$y[n] = (1 - \alpha) x[n] + \alpha y[n-1]$，时间常数 $\tau \approx 5\text{ms}$），根除阶跃断崖引起的咔嗒杂音" |
-//! | `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §3.2 | "**内部 DSP 拓扑调度**" 的 1.00 ms 预算；`SetParam` 是 `[ROAD-M2-007]` 的批量无锁通道 |
-//!
-//! 公式的**唯一实现**住在 `yeban-dsp`（`yeban_dsp::smoothing::ParamSmoother`，
-//! 本 crate 之前**零消费者** —— `crate::lib` 的边界清单把它列为"无消费者"）。
-//! 本模块只把那个器件接到实时路径上，**不**定义第二份单极点低通。
-//!
-//! ## 2. 参数槽的词汇（⚠ 这是**临时形状**，与 `ToneParams` / `insert` / `drums` 同族）
-//!
-//! [`crate::ring::ParamAddress`] 只有两个字段（`entity` = 实体、`slot` = 该实体内部的
-//! 参数槽位），而"槽位"的词汇在模型层**不存在**
-//! （`DeviceDefinition::params` 是字符串键值对；这是
-//! `docs/ledger/engine-mix-notes.md` §8.2 的 **N5**）。因此本模块定义**两个**槽位：
-//!
-//! | 地址 | 含义 | 单位与值域 | 引入 |
-//! | :--- | :--- | :--- | :--- |
-//! | `entity` = 一条**音轨**（不是主总线）、`slot = ` [`TRACK_GAIN_SLOT`] | 该轨的**输出增益乘子**，作用在快照音量（构造期烧进音符增益的那一份）**之上** | 线性，`0.0 …` 有限值；默认 `1.0` = 恒等 | `line/engine-6` |
-//! | `entity` = **主总线**、`slot = ` [`MASTER_GAIN_SLOT`] | **整条母线输出**的增益乘子，作用在快照主总线推子（`EngineSnapshot::master_gain`）**之上** | 线性，`0.0 …` 有限值；默认 `1.0` = 恒等 | 本票（见 §2.3） |
-//!
-//! 槽位号**与实体**必须同时匹配：一条轨只有 [`TRACK_GAIN_SLOT`]、主总线只有
-//! [`MASTER_GAIN_SLOT`] ⇒ 两个号**不通用**（互相串用一律未映射，见下面的清单）。
-//!
-//! ⚠ ⭐ **本模块只消费上面两格**。另外六个槽位号由**同一 crate 的另一条通路**消费，
-//! 它们在这里的裁决**仍然是 `Unmapped`（并且计数）** —— 这是设计，不是遗漏：
-//!
-//! | 槽位号 | 谁消费 | 引入 |
-//! | :--- | :--- | :--- |
-//! | [`TRACK_PAN_LEFT_SLOT`]／[`TRACK_PAN_RIGHT_SLOT`]（2／3） | `crate::rt` 的**事件循环先截走**，写进逐轨声相平滑对（`armed_pan_l`／`armed_pan_r`） | 裁决 P4=(b) |
-//! | [`SEND_GAIN_SLOT`]（4） | `crate::rt` 的**事件循环先截走**，写进逐**边**发送量平滑表（`armed_send_gain`） | `#261` |
-//! | [`STRIP_OUTPUT_GAIN_SLOT`]（5） | `crate::rt` 的**事件循环先截走**，直接赋值给该轨**已武装通道条**的输出增益（`armed_strips`，⛔ 不经平滑器） | S1 第一片（`output_gain_db`） |
-//! | [`MASTER_PAN_LEFT_SLOT`]／[`MASTER_PAN_RIGHT_SLOT`]（6／7） | `crate::rt` 的**事件循环先截走**，写进主总线声相平滑对（`armed_master_pan_l`／`armed_master_pan_r`），施加在步骤 3a'⁰（与静态主总线声相同一位置） | T-FIX-537 |
-//!
-//! 两者都是"打得到那条通路 ⇒ 生效且 `param_unmapped_events` 不动；打不到 ⇒ 交回本表判
-//! `Unmapped` 并计数"（单一归属：未映射的裁决只有一处）。
-//!
-//! `1.0` 是**恒等**：既不放大也不衰减。因此"没有收到任何 `SetParam`"与
-//! "收到 `1.0`"在音频上同解（后者走恒等快路径，一位不动）。
-//!
-//! ⛔ **本模块不接受**的地址（每一个都被**计数**，不静默）：
-//!
-//! 1. 槽位号与实体**不匹配**：主总线带 [`TRACK_GAIN_SLOT`]、或一条轨带
-//!    [`MASTER_GAIN_SLOT`]。多定义几个"看起来像旋钮"的槽位而没有对应的 DSP 消费点，
-//!    就是本仓库叫的"说假话"；把已定义的两个槽位互相串用是同一类错；
-//! 2. 任何**别的**槽位号（`0` 与 `1` 之外）：本模块只定义了两个槽位；
-//! 3. 值非有限（`NaN`／`±inf`）或**负数**：增益乘子为负是"反相"，
-//!    而本槽位的语义里没有它 ⇒ **忽略该事件**（目标值保持不变）并计数。
-//!    ⛔ 刻意**不**把非法值钳成 `0.0`：那会把一个坏参数变成一次**静音**，
-//!    是"听得出、读不出"的行为反转。
-//! 4. 槽位表已满：见 §4。
-//!
-//! ### 2.1 为什么是**乘子**而不是绝对音量
-//!
-//! 静态音量（`TrackParams::volume_db`）在**构造期**就已经折进每个音符的增益
-//! （`crate::snapshot::project_schedules` 的 `track_gain`）。音频线程看到的逐轨信号
-//! 已经带着那一份增益 ⇒ 运行期**不可能**在不改变既有输出的前提下把它"换掉"。
-//! 因此本槽位的语义是**叠加在快照音量之上的乘子**：模型层负责把
-//! [`yeban_model::AutomationTarget::TrackVolume`] 的绝对值折成它相对于**当前静态值**
-//! 的比值（`crate::ring` 的既有契约原话是"已归一化 / 已是目标域值，
-//! 由模型层负责换域"）。⇒ 该比值换算登记为 **needs**（见 §7），本模块不发明它。
-//!
-//! ### 2.2 施加位置：**声源之后、插入链之前**
-//!
-//! 位置与"在构造期把该轨音量设成另一个值"**同解**：静态音量也是在插入链**之前**
-//! 起作用的（`Synthesizer`／鼓机把 `ScheduledNote::gain` 烧进声部）。
-//! 放在插入链**之后**会让压缩器看到的是**未自动化**的电平，
-//! 那是另一种（也不好听的）行为 ⇒ 本模块刻意选择前者。
-//!
-//! ### 2.3 主总线槽位（本票）：**推子之上的乘子**，位置与推子相同
-//!
-//! 主总线增益的施加点在 `crate::rt` 的步骤 3a''：逐轨汇流与节拍器**之后**、
-//! 母线限制器**之前**，由 `scale_bus` 做一次乘。本槽位与它**同一个位置**，
-//! 语义是**乘在它之上**（与逐轨槽位"乘在快照音量之上"同一条口径，见 §2.1）：
-//! `EngineSnapshot::master_gain` 仍然是"静态推子"的唯一事实源，本槽位只表达
-//! "自动化相对它的比值"。⇒ needs §7 的 **P1**（绝对值 → 乘子的换算）对两个槽位
-//! 是同一件事，由控制侧做。
-//!
-//! 为什么与推子同一个位置，而不是另开一条路径：推子是**整条母线输出**的音量
-//! （含节拍器 —— 位置说明在 `crate::rt` 的 3a'），自动化必须与它同口径，
-//! 否则"总线音量"会有两种含义。乘法的顺序也因此是**固定**的：先静态推子
-//! （`scale_bus`）、后本乘子 —— 与逐轨槽位"先构造期静态音量、后运行期乘子"一致。
-//! ⚠ 浮点乘法不满足结合律 ⇒ 顺序不是无关紧要的细节，`crate::rt` 的两个调用点
-//! 的先后就是契约。
-//!
-//! 施加形状与逐轨槽位**不同**（这是主总线的性质，不是实现偷懒）：主总线是**合成的**，
-//! 它没有声源、也不进声相表（`crate::rt` 步骤 2c 的 `*id == master` 分支跳过它）
-//! ⇒ 本槽位不参与逐轨循环，而是对整个**立体声块**每帧一次：一次单极点低通
-//! （推进一个增益值）＋ 左右两条声道**各一次**乘。⚠ 立体声联动是**强制**的：
-//! 两条声道用**同一个**增益值（`process()` 每帧只推进一次），不允许左右各自平滑 ——
-//! 那会把一个单声道参数变成两个，并让母线出现左右不同的增益轨迹。
-//!
-//! ## 3. 实时分类（[ADR-0001 D32]）
-//!
-//! - **构造期**（[`ParamTable::new`]）：建 [`PARAM_SLOTS`] 个逐轨 [`ParamSmoother`]
-//!   ＋ **一个**主总线平滑器；`ParamSmoother::new` 里的 `exp` 属**超越函数类**，
-//!   只在这里跑一次；
-//! - **快照边界**（每个修订一次，[`ParamTable::set_sample_rate`]）：采样率变化才重算
-//!   `α`（同样含 `exp`）。与音轨声相表（`cos`／`sin`）是同一条纪律；
-//! - **事件边界**（每个 `SetParam` 一次，[`ParamTable::accept`]）：整数比较、
-//!   线性搜索（至多 [`PARAM_SLOTS`] 项）、标量赋值 —— **IEEE 精确类**，零分配；
-//! - **逐样本**（[`ParamTable::apply`] 与 [`ParamTable::apply_master`]）：每个样本
-//!   一次乘加（`process`），以及一次（逐轨）或两次（主总线两条声道）乘 ——
-//!   **IEEE 精确类**，零分配、零锁、零阻塞 I/O、零日志 [MUST-GATE-001]。
-//!
-//! ## 4. 槽位表：惰性分配、只增不减、容量有读数
-//!
-//! 槽位在**第一个被接受的** `SetParam` 上按实体惰性分配（线性搜索；同一实体永远
-//! 命中同一个槽位）。容量是 [`PARAM_SLOTS`]（= 声部池的轨道上限，同一个事实源）。
-//! 表**不会**释放槽位：一条轨消失之后它的槽位留着（代价是至多 [`PARAM_SLOTS`] 个
-//! `f32` 状态），换来的是"事件永远能命中它自己那一格"这条确定性。
-//! 容量用尽时事件被**计数**（[`ParamTable::capacity_drops`]）而不是静默丢弃。
-//!
-//! ## 5. 恒等快路径（"接线不改变既有输出"的机械形式）
-//!
-//! [`ParamTable::apply`] 在"该实体没有槽位"或"该槽位已吸附到 `1.0`"时
-//! **整段跳过**（一个样本都不碰）⇒ 没有 `SetParam` 的工程与接线前**逐位相同**；
-//! [`ParamTable::apply_master`] 在"主总线槽位从未收到过被接受的目标"或
-//! "它已吸附到 `1.0`"时**整段跳过**（同一个口径）。
-//! 这不是近似：`x · 1.0` 对有限值、`±0.0` 与次正规数都逐位恒等，但跳过更强 ——
-//! 它对 `NaN` 也恒等（`NaN · 1.0` 会静默 NaN，虽然仍是 `NaN`）。
-//!
-//! ## 6. 这一层**没有**做的事（与读数一起读）
-//!
-//! - **没有**参数曲线的插值：控制侧给什么值，本表就把目标设成什么值。
-//!   [`ParamSmoother`] 只负责"从当前值平滑走到目标"，不负责"目标本身怎么随时间变"
-//!   （那是 `yeban_model` 的 `automation_value_at` 的职责，`tests/rt_zero_alloc.rs`
-//!   的场景 ⑤ 已经在控制侧调它）；
-//! - **没有**把参数写回快照或模型：参数目标表是**挥发性**的音频线程状态
-//!   （[MODEL-ISO-001] 的第二层语义）；
-//! - **没有**声道声相（`pan`）与插入器件参数的槽位：本票只把**增益**这一条路径
-//!   补到主总线（见 §7 的 P4）。
-//!
-//! ## 7. needs（交给模型线／集成者）
-//!
-//! | # | needs | 为什么 |
-//! | :-- | :--- | :--- |
-//! | P1 | **绝对值 → 乘子的换算**（`AutomationTarget::TrackVolume` 的 dB 值 → 本槽位的线性乘子）由谁做 | 本表刻意只收乘子（§2.1）；换算需要一个"当前静态值"的读点，那是模型／app 侧的事实。**两个槽位同一件事**（音轨与主总线） |
-//! | P2 | **槽位词汇的模型层规范**（`DeviceDefinition::params` 的字符串键 → 稳定索引） | 与 `engine-mix-notes.md` §8.2 的 **N5** 同一件事；它落下之后本模块的槽位表应当改为直读模型字段 |
-//! | P3 | ~~**主总线增益的自动化槽位**~~ ⇒ **已由本票关闭**（[`MASTER_GAIN_SLOT`]，见 §2.3）。**残留**：主总线的绝对值 → 乘子的换算仍是 P1 | 关闭的理由：`crate::rt` 已经有一条明确的总线增益路径（`scale_bus`），本槽位只是同位置的第二个乘子，语义不需要新裁决 |
-//! | P4 | **声相（`pan`）与插入器件参数的自动化槽位** | 本票只开了两个**增益**槽位。声相的施加点在声相表（构造期 `cos`／`sin`），把它做成逐样本需要"声相律在事件边界求值"的新裁决（超越函数类能不能在事件边界跑）；器件参数的词汇又卡在 P2。⭐ 声相这一半**已关闭**：逐轨声相（槽位 2/3，裁决 P4=(b)）与主总线声相（槽位 6/7，T-FIX-537）都已落地；插入器件参数仍在 P2 |
 
 use yeban_dsp::smoothing::{DEFAULT_TIME_CONSTANT_S, ParamSmoother};
 use yeban_model::EntityId;
@@ -180,122 +6,36 @@ use yeban_model::EntityId;
 use crate::ring::ParamAddress;
 
 /// 音轨**输出增益乘子**的槽位号。
-///
-/// 见模块文档 §2：`entity` 必须是一条音轨（不是主总线），值必须有限且非负。
 pub const TRACK_GAIN_SLOT: u16 = 0;
 
 /// **主总线输出增益乘子**的槽位号（本票新增，见模块文档 §2.3）。
-///
-/// 见模块文档 §2：`entity` 必须是**主总线**（不是一条普通音轨），值必须有限且非负。
-/// 它与 [`TRACK_GAIN_SLOT`] **不通用** —— 串用一律未映射。
 pub const MASTER_GAIN_SLOT: u16 = 1;
 
 /// **逐轨声相左增益**的槽位号（裁决 P4=(b)，自动化接线的最后一块）。
-///
-/// 语义：值是**线性增益**（不是声相位置）—— 控制侧用 [`crate::mixer::pan_gains`]
-/// 把声相位置折成 `(左, 右)`，再把这两个**绝对**增益发进来（"替换"口径；
-/// ⛔ 不做分量相除：硬左时右增益恰为 `0`，相除会出 `0/0`）。
-///
-/// ⚠ **本表（[`ParamTable`]）不消费这两个槽位**：[`ParamTable::accept`] 仍然只认
-/// [`TRACK_GAIN_SLOT`]／[`MASTER_GAIN_SLOT`]，其余一律 [`ParamOutcome::Unmapped`]。
-/// 声相事件由 `crate::rt` 的**事件循环先截走**，写进那条独立的逐轨声相平滑对
-/// （`rt.rs` 的 `armed_pan_l`／`armed_pan_r`）。这条分流有判据钉住。
 pub const TRACK_PAN_LEFT_SLOT: u16 = 2;
 
 /// **逐轨声相右增益**的槽位号（与 [`TRACK_PAN_LEFT_SLOT`] 成对，语义相同）。
 pub const TRACK_PAN_RIGHT_SLOT: u16 = 3;
 
 /// ⭐ **逐边发送量**的槽位号（任务单 `#261`）。
-///
-/// 语义：`entity` = **路由边**（`RoutingGraph::edges` 的 `EntityId`，经
-/// [`crate::routing::RouteTarget::edge`] 进入实时计划），值是**线性绝对增益**
-/// —— 与声相同一条口径（[`TRACK_PAN_LEFT_SLOT`]）：控制侧把
-/// `AutomationTarget::SendGain` 的 dB 用 `db_to_gain` 折成绝对值发进来，
-/// 音频线程**只乘、不做除法**（⛔ 不是"相对静态边增益的比率"）。
-///
-/// * 恒等值 ＝ 该边的**静态增益**（`RouteTarget::gain()`，构造期由 `gain_db` 换算）
-///   ⇒ "事件值等于静态边增益"与"不发事件"在音频上**逐位相同**（判据）；
-/// * 槽位表是 `crate::rt` 的**独立武装表**（[`SEND_SLOTS`] 行，键 = 边身份），
-///   ⚠ **本表（[`ParamTable`]）不消费它**：[`ParamTable::accept`] 仍然只认
-///   [`TRACK_GAIN_SLOT`]／[`MASTER_GAIN_SLOT`]，其余一律 [`ParamOutcome::Unmapped`]。
-///   `slot = 4` 的事件由 `crate::rt` 的**事件循环先截走**（与声相槽位 2/3 同一条
-///   先例）⇒ 打得到边就生效且 `param_unmapped_events` 不动；打不到边（不存在的边、
-///   默认直连项、超出容量）就原样交给 `ParamTable` 判 `Unmapped` 并**计数**
-///   （单一归属：未映射的裁决只有一处）。
 pub const SEND_GAIN_SLOT: u16 = 4;
 
 /// ⭐ **通道条输出增益**（设备参数 `output_gain_db`）的槽位号（S1 第一片）。
-///
-/// 语义：`entity` = **一条音轨**（或主总线 —— 母线也占通道条槽位，见 `crate::rt`
-/// 的 `master_last`），值是**线性绝对增益** —— 与发送量 [`SEND_GAIN_SLOT`] 同一条
-/// 口径（裁决 2）：控制侧把 `AutomationTarget::DeviceParam`（名字解析为
-/// `output_gain_db`）的 dB 折成**绝对**线性值发进来，音频线程**只赋值、不做换算**
-/// （`db_to_gain` 与 dB 钳制都是超越函数/控制侧的事 ⇒ 不进逐样本路径，也不进
-/// 每个量子的出队边界之外的地方）。
-///
-/// * **替换**，⛔ 不是乘子：它换掉的正是器件静态投影的那一份输出增益，所以
-///   "事件值 = 静态投影的线性值"与"不发事件"在音频上**逐位相同**；
-/// * 落点是 `crate::rt` 的**通道条武装表**（`armed_strips`，键 = 轨身份），
-///   经 [`yeban_dsp::ChannelStrip::set_output_gain`] 一次标量赋值 —— ⛔ **不走**
-///   [`crate::rt`] 里那条声相/发送量用的 `ParamSmoother`：那两级平滑器的
-///   `snap_to` 会在同量子的快照武装时抹掉目标（R76 的读数），而器件参数的
-///   权威定义住在快照投影里，平滑器没有资格替它决定初值；
-/// * ⚠ **本表（[`ParamTable`]）不消费它**：[`ParamTable::accept`] 仍然只认
-///   [`TRACK_GAIN_SLOT`]／[`MASTER_GAIN_SLOT`]，其余一律 [`ParamOutcome::Unmapped`]。
-///   `slot = 5` 的事件由 `crate::rt` 的**事件循环先截走**（与槽位 2/3/4 同一条
-///   先例）⇒ 打得到那条轨**已武装的通道条**就生效且 `param_unmapped_events` 不动；
-///   打不到（这条轨没有通道条来源、超出槽位容量）就原样交给 `ParamTable` 判
-///   `Unmapped` 并**计数**（单一归属：未映射的裁决只有一处）。
-/// * ⚠ **残留（如实登记，不静默）**：离线渲染在"本轨没有投影来源器件"时会
-///   **强制实例化**一条恒等通道条把 `output_gain_db` 落下去（`yeban_render::inserts`
-///   的 `forced_identity_strip`），实时侧**不做**这件事 ⇒ 那类泳道在控制侧由
-///   `yeban_app` 的 `unapplied_automation_lanes` 计数（谓词与采样共用，不各写一套）。
 pub const STRIP_OUTPUT_GAIN_SLOT: u16 = 5;
 
 /// ⭐ **主总线声相左增益**的槽位号（T-FIX-537）。
-///
-/// 语义：`entity` 必须是**主总线**（不是一条普通音轨），值是**线性绝对增益**
-/// —— 与逐轨声相 [`TRACK_PAN_LEFT_SLOT`] 同一条口径：控制侧用
-/// [`crate::mixer::centered_pan_gains`] 把主总线 `TrackPan` 泳道的位置折成
-/// `(左, 右)` 绝对增益发进来（"替换"口径；`pan == 0 ⇒ (1, 1)`，与离线
-/// `yeban_render::automation::TrackPanAutomation` 的 `apply_pan_block` 用的是
-/// 同一个居中规则 ⇒ 同一 tick 的左右增益逐位相同）。
-///
-/// * **替换**快照的主总线静态声相（[`crate::snapshot::EngineSnapshot::master_pan_left`]），
-///   ⛔ 不是乘在它之上：离线侧非恒等时也是把静态声相关掉、只乘自动化给的绝对增益
-///   （`render_core.rs` 的 `master_pan_automation`）⇒ 两条腿同序；
-/// * ⚠ **本表（[`ParamTable`]）不消费它**：[`ParamTable::accept`] 仍然只认
-///   [`TRACK_GAIN_SLOT`]／[`MASTER_GAIN_SLOT`]，其余一律 [`ParamOutcome::Unmapped`]。
-///   `slot = 6/7` 的事件由 `crate::rt` 的**事件循环先截走**（与槽位 2/3/4/5 同一条
-///   先例）⇒ 实体是主总线就生效且 `param_unmapped_events` 不动；实体不是主总线
-///   就原样交给 `ParamTable` 判 `Unmapped` 并**计数**（单一归属：未映射的裁决只有一处）。
 pub const MASTER_PAN_LEFT_SLOT: u16 = 6;
 
 /// **主总线声相右增益**的槽位号（与 [`MASTER_PAN_LEFT_SLOT`] 成对，语义相同）。
 pub const MASTER_PAN_RIGHT_SLOT: u16 = 7;
 
 /// 发送量槽位表的容量（`#261` 裁决 1）。///
-/// 一条边一个槽位，最多 [`SEND_SLOTS`] 条边被武装。装满之后**多出来的边**：
-/// ① 保留它的**静态**边增益（⛔ 不是静音、⛔ 不是整条发送失效）；
-/// ② 每丢一条边 `+1` 到 `EngineRuntime::send_capacity_drops`（⛔ 不 panic、⛔ 不静默）。
-///
-/// ⚠ 它**不是** `PARAM_SLOTS` 的派生量：参数表按**轨**开槽（16 = 轨道上限），
-/// 发送量表按**边**开槽（一个节点可以有多条出边）⇒ 两个上限数的是两种不同的对象。
-/// 64 是裁决给出的**固定**容量（不是"刚好够用"的推导值）；装不下那条路径由
-/// 上面第 ② 条兜底。
 pub const SEND_SLOTS: usize = 64;
 
 /// 参数目标表的**默认**槽位数：与声部池的默认轨道数**同一个事实源**。
-///
-/// ⚠ 自「轨道槽可配」之后，它⛔ 不再是"表能不能装下"的判据 —— 真正的容量是
-/// [`ParamTable::slots`] 的长度（构造期由 [`crate::synth::DEFAULT_TRACK_SLOTS`] 或
-/// 显式参数决定）。这里保留常量只是给"默认容量"一个可引用的名字。
 pub const PARAM_SLOTS: usize = crate::synth::DEFAULT_TRACK_SLOTS;
 
 /// 一条 `SetParam` 事件的裁决结果。
-///
-/// 它是"事件有没有真的作用到 DSP"的**可读归因**：调用方（`crate::rt`）按变体累加
-/// 各自的读数，于是"事件到了但什么都没发生"永远是**可见**的。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParamOutcome {
     /// 被接受：该轨的增益乘子目标已更新（值可能在平滑中）。
@@ -309,17 +49,8 @@ pub enum ParamOutcome {
 }
 
 /// 实时侧的**参数目标表**：实体 → 一个逐样本平滑的增益乘子。
-///
-/// 全部状态都是定长数组与标量（构造期一次成型），
-/// 因此 `accept` / `apply` / `apply_master` 在音频线程上
-/// **零分配、零锁、零阻塞 I/O、零日志**。
 pub struct ParamTable {
     /// 已分配的槽位：`(实体, 是否已收到过被接受的目标)`。
-    ///
-    /// 只有前 `len` 项是活的；`bool` 为假表示"槽位已建、还没有收到过目标"
-    /// （此时增益恒为 `1.0`，[`Self::apply`] 走恒等快路径）。
-    /// ⚠ `Box<[_]>` 而不是定长数组：容量是**运行期**值（可配），
-    /// 1024 项的定长数组会随 `EngineRuntime` 一起按值搬到回调栈上。
     slots: Box<[(EntityId, bool)]>,
     /// 每个槽位的平滑器。初值 `1.0`（恒等）。长度恒等于 [`Self::slots`]。
     gains: Box<[ParamSmoother]>,
@@ -345,18 +76,12 @@ pub struct ParamTable {
 
 impl ParamTable {
     /// 构造：按给定采样率建满 [`PARAM_SLOTS`] 个逐轨平滑器 ＋ 一个主总线平滑器
-    /// （**构造期**，允许 `exp`）。
-    ///
-    /// 全部槽位的初值是 `1.0`／目标 `1.0` ⇒ 本表在收到任何事件之前对音频**零影响**。
     #[must_use]
     pub fn new(sample_rate: f32) -> Self {
         Self::with_slots(sample_rate, PARAM_SLOTS)
     }
 
     /// 构造：按**指定**槽位数建满逐轨平滑器 ＋ 一个主总线平滑器（**构造期**）。
-    ///
-    /// `slots` 只影响"能记住多少条轨的增益"：装满之后多出来的轨由
-    /// [`Self::capacity_drops`] 计数（⛔ 不静默）。
     #[must_use]
     pub fn with_slots(sample_rate: f32, slots: usize) -> Self {
         let slots = slots.max(1);
@@ -383,21 +108,6 @@ impl ParamTable {
     }
 
     /// 快照边界：把采样率同步给**全部**平滑器（`α` 随之重算，含 `exp`）。
-    ///
-    /// 当前值与目标都**不动** ⇒ 换采样率不会让一个正在平滑的增益跳变。
-    ///
-    /// ⚠ **主总线那一格也必须跟随**，哪怕它还没有被武装过（判据 ⑧）。曾经的写法是
-    /// "只在 `master_armed` 时跟随"，理由是"没收到过目标时当前值与目标都恒为 `1.0`，
-    /// 没有东西会因为 `α` 变旧而漂移" —— 那条理由**只对此刻**成立：`α` 是**持久状态**，
-    /// 武装发生在**快照边界之后**的事件边界上，而 `set_sample_rate` 在采样率相同时
-    /// 直接返回 ⇒ 旧 `α` 从此再也没有被修正的入口，"先换采样率、后武装"会得到一条
-    /// 按 `旧率 ÷ 新率` 缩放过的斜坡（48 kHz → 96 kHz 时是 10 ms 而不是 5 ms）。
-    /// 逐轨槽位从来没有这个不对称：它们无条件全量转发。现在两者同款。
-    ///
-    /// 代价是每次**真的**换采样率时多一次 `exp`。它落在快照边界（每个修订至多一次），
-    /// 不在逐样本路径上，且 `ParamSmoother::set_sample_rate` 在采样率相同时直接返回
-    /// ⇒ 稳态下**一次都不跑**（[ADR-0001 D32] 的超越函数类纪律）。
-    /// 零分配、零锁、零阻塞 I/O、零日志 [MUST-GATE-001]。
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
         if sample_rate == self.sample_rate {
             return;
@@ -410,9 +120,6 @@ impl ParamTable {
     }
 
     /// 事件边界：处理一条 `SetParam`（见模块文档 §2 的裁决表）。
-    ///
-    /// `master` 是当前快照的主总线身份：`entity` 等于它 ⇒ 走**主总线**槽位
-    /// （[`MASTER_GAIN_SLOT`]），否则走**逐轨**槽位（[`TRACK_GAIN_SLOT`]）。
     pub fn accept(&mut self, address: ParamAddress, value: f32, master: EntityId) -> ParamOutcome {
         let expected_slot = if address.entity == master {
             MASTER_GAIN_SLOT
@@ -428,8 +135,6 @@ impl ParamTable {
             return ParamOutcome::Rejected;
         }
         if address.entity == master {
-            // 主总线只有**一格**，不是逐轨表里的一项 ⇒ 不占逐轨槽位、
-            // 也不受 §4 的容量约束（它永远装得下）。
             self.master_armed = true;
             self.master.set_target(value);
             return ParamOutcome::Accepted;
@@ -444,8 +149,6 @@ impl ParamTable {
                 let index = self.len;
                 self.slots[index] = (address.entity, true);
                 self.gains[index] = ParamSmoother::new(self.sample_rate, DEFAULT_TIME_CONSTANT_S);
-                // 新槽位从**恒等**起步：第一个目标值因此是一段平滑的进入，
-                // 而不是一次从 `0.0` 到目标值的淡入（那会是一次听得见的误衰减）。
                 self.gains[index].snap_to(1.0);
                 self.len += 1;
                 index
@@ -457,14 +160,6 @@ impl ParamTable {
     }
 
     /// 本实体当前是不是**恒等**（没有槽位，或增益已吸附在 `1.0`）。
-    ///
-    /// 只读、零成本（一次查找 ＋ 两个字段比较）。实时侧用它决定"这条轨能不能走
-    /// 分声道通路"：`apply` 在恒等时本来就不碰任何样本，但它的**平滑器状态**会在
-    /// 调用时推进 —— 分声道通路要对左右两条缓冲各跑一次，⛔ 不能让状态推进两次，
-    /// 所以必须先问这一句。
-    ///
-    /// ⚠ 它**不**替代 `apply` 的返回值语义：`apply` 返回"碰了几帧"，这里返回
-    /// "现在还恒不恒等"（一次判定，⛔ 不推进任何状态）。
     #[must_use]
     pub fn is_identity(&self, entity: EntityId) -> bool {
         match self.index_of(entity) {
@@ -477,13 +172,6 @@ impl ParamTable {
     }
 
     /// ⭐ stage 7：**一对声道共用同一条增益曲线**（⛔ 不让平滑器推进两次）。
-    ///
-    /// 逐轨的分声道通路（`render_branch` 的 `stereo_track`）要把同一份轨增益乘到
-    /// 左右两条缓冲上；两次 `apply` 会把 `ParamSmoother` 的状态**推进两次**（声音会错）
-    /// ⇒ 本方法是那个场景的唯一入口：**一次 `process()`，两个声道同值**。
-    ///
-    /// 与 [`Self::apply`] 的关系：槽位查找、恒等快路径、计数器口径都相同；
-    /// 返回值是**被乘过的帧数**（取两条缓冲的较短者）。
     pub fn apply_pair(&mut self, entity: EntityId, left: &mut [f32], right: &mut [f32]) -> u64 {
         let Some(index) = self.index_of(entity) else {
             return 0;
@@ -503,9 +191,6 @@ impl ParamTable {
     }
 
     /// 逐样本：把本实体的增益乘子乘进 `out`，返回**被乘过的帧数**。
-    ///
-    /// 没有槽位、或槽位已吸附到 `1.0` ⇒ 一个样本都不碰（返回 `0`），
-    /// 见模块文档 §5 的恒等快路径。
     pub fn apply(&mut self, entity: EntityId, out: &mut [f32]) -> u64 {
         let Some(index) = self.index_of(entity) else {
             return 0;
@@ -523,13 +208,6 @@ impl ParamTable {
     }
 
     /// 逐样本：把**主总线**增益乘子乘进左右两条声道，返回**被乘过的帧数**。
-    ///
-    /// 立体声联动：两条声道用**同一个**增益值（`process` 每帧只推进一次），
-    /// 见模块文档 §2.3。长度取两条切片的**较短者**（防御式；本 crate 的音频块
-    /// 两条声道恒等长）。
-    ///
-    /// 主总线槽位从未收到过被接受的目标、或它已吸附到 `1.0` ⇒ 一个样本都不碰
-    /// （返回 `0`），见模块文档 §5 的恒等快路径。
     pub fn apply_master(&mut self, left: &mut [f32], right: &mut [f32]) -> u64 {
         if !self.master_armed {
             return 0;
@@ -599,8 +277,6 @@ impl ParamTable {
     }
 
     /// 主总线槽位是否收到过**被接受的**目标（见模块文档 §2.3）。
-    ///
-    /// `false` ⇒ [`Self::apply_master`] 走恒等快路径（一个样本都不碰）。
     #[must_use]
     pub const fn master_armed(&self) -> bool {
         self.master_armed
@@ -619,9 +295,6 @@ impl ParamTable {
     }
 
     /// 累计被**主总线**增益乘子乘过的帧数（**见证**：主总线上的参数真的改变了音频）。
-    ///
-    /// 与 [`Self::gain_frames`] **分开**记账：两者回答两个不同的问题
-    /// （"有音轨被乘过吗" vs "母线被乘过吗"），合并会让判据失去区分力。
     #[must_use]
     pub const fn master_gain_frames(&self) -> u64 {
         self.master_frames

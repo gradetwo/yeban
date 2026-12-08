@@ -1,21 +1,4 @@
 //! 便捷寻址：按名 / 按序号解析音轨、片段、段落身份（T-FIX-563）。
-//!
-//! 口径（与 `yeban_edit_automation` 的 `paramName` 同款纪律，见
-//! `crates/yeban-mcp/src/tools.rs` 里 `DeviceParam` 的 `paramName` 描述）：
-//! - `trackId` / `trackName` / `trackIndex` 三选一；`clipId` / `clipName` 二选一；
-//!   `sectionId` / `sectionName` 二选一（只在 `removeSection` op 里）。
-//!   并存时必须指向同一实体，不一致响亮拒绝（`reason: "<kind>RefConflict"`），不猜；
-//! - 名字**精确匹配**（大小写敏感，空串响亮拒绝）；零命中响亮拒绝
-//!   （`reason: "<kind>NotFoundByName"`）；多命中响亮报错并给候选
-//!   （`reason: "ambiguous<Kind>Name"`，`candidates[]` 带 id＋name＋位置），不猜；
-//! - `trackIndex` 是 `display_track_ids()` 里的位置（不含主总线），与
-//!   `yeban_move_track` 的 `newIndex` 同一把尺；越界 `INDEX_OUT_OF_BOUNDS`；
-//! - ULID 直给时**不回显**（调用方已经知道它）；只有走了名字/序号才进
-//!   `resolvedIds`（`Plan::Propose.resolved_ids` / `AutomationEdit.resolved_ids`）。
-//!
-//! 名字可以重复：模型不对 `track.name` / `ClipPoolEntry.name` /
-//! `SectionV3.name` 做唯一性校验（`yeban_model` 里没有这类校验），
-//! 因此多义是**合法输入**，必须报错而不是静默取第一条。
 
 use std::str::FromStr as _;
 
@@ -25,9 +8,6 @@ use yeban_model::{EntityId, YebanProjectV1};
 use super::error::Fault;
 
 /// 一次引用解析的结果：解析出的身份 + 回显给 `resolvedIds` 的条目。
-///
-/// `echo` 是 `(键, 值)`：走了名字/序号时为 `Some(("trackId", "<ulid>"))` 这类
-/// 单键条目；ULID 直给时为 `None`（调用方已经知道它，不重复回显）。
 #[derive(Debug, Clone)]
 pub struct ResolvedRef {
     /// 解析出的身份。
@@ -49,12 +29,6 @@ impl ResolvedRef {
 }
 
 /// 解析一条音轨引用：`trackId` / `trackName` / `trackIndex`。
-///
-/// 全缺 ⇒ `Ok(None)`（调用方按既有缺参口径报错）；给了才解析。
-///
-/// # Errors
-///
-/// 引用非法 / 名字零命中 / 名字多义 / 序号越界 / 并存引用不一致。
 pub fn resolve_track(
     project: &YebanProjectV1,
     args: &Map<String, Value>,
@@ -78,10 +52,6 @@ pub fn resolve_track(
 }
 
 /// `resolve_track` 的"必填"变体：没有给任何一种引用时报缺参错误。
-///
-/// # Errors
-///
-/// 与 [`resolve_track`] 相同，另加全缺时的缺参错误。
 pub fn resolve_track_required(
     project: &YebanProjectV1,
     args: &Map<String, Value>,
@@ -90,12 +60,6 @@ pub fn resolve_track_required(
 }
 
 /// 解析一条片段引用：`clipId` / `clipName`。
-///
-/// 全缺 ⇒ `Ok(None)`（调用方按既有缺参口径报错）；给了才解析。
-///
-/// # Errors
-///
-/// 引用非法 / 名字零命中 / 名字多义 / 并存引用不一致。
 pub fn resolve_clip(
     project: &YebanProjectV1,
     args: &Map<String, Value>,
@@ -109,10 +73,6 @@ pub fn resolve_clip(
 }
 
 /// 按名解析一条段落：`sectionName`（只在 `removeSection` op 里用）。
-///
-/// # Errors
-///
-/// 名字零命中 / 名字多义。
 pub fn resolve_section_by_name(project: &YebanProjectV1, name: &str) -> Result<EntityId, Fault> {
     let matches: Vec<_> = project
         .sections
@@ -162,7 +122,6 @@ pub fn missing_clip_ref() -> Fault {
 }
 
 /// 合并同一实体的多路引用：全缺 ⇒ `None`；一路 ⇒ 它；多路一致 ⇒ 它（回显取走了
-/// 名字/序号的那一路）；多路不一致 ⇒ `reason: "<kind>RefConflict"` 响亮拒绝。
 fn combine(
     kind: &str,
     alternatives: &str,
@@ -221,7 +180,6 @@ fn id_key(kind: &str) -> String {
 }
 
 /// 读 ULID 引用：缺 ⇒ `None`；字符串 ⇒ 解析（非法响亮拒绝）；非字符串 ⇒ 响亮拒绝。
-/// 口径与 `domain::arg_id` 一致（同一句错误文案）。
 fn read_ulid(args: &Map<String, Value>, name: &str) -> Result<Option<EntityId>, Fault> {
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
@@ -253,7 +211,6 @@ fn read_name(args: &Map<String, Value>, name: &str) -> Result<Option<String>, Fa
 }
 
 /// 读序号引用：缺 ⇒ `None`；非负整数 ⇒ `Some(usize)`；其他 ⇒ 响亮拒绝。
-/// （协议层已先校验 integer 类型；这里只做宽度转换与缺省处理。）
 fn read_index(args: &Map<String, Value>, name: &str) -> Result<Option<usize>, Fault> {
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),

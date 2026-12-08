@@ -1,59 +1,4 @@
 //! `yeban_query_engine_state` 的实现 —— 设备链与引擎/会话读数
-//! （`ADR-0001` **D46** 的第 2 类能力）。
-//!
-//! ## 三份状态各有**唯一**来源，本模块一份都不复制
-//!
-//! `MODEL-ISO-001` 把状态切成三层，本工具的每个字段都锚在**已有的**那一份上：
-//!
-//! | 字段 | 唯一来源 | 为什么不能另找一处 |
-//! | :--- | :--- | :--- |
-//! | `engine.sampleRate` | `project.audio_config.sample_rate`（[`YebanProjectV1::sample_rate`]） | 顶层刻意没有 `sample_rate` 冗余副本；设备层注释也点名"采样率唯一事实源是 `audio_config.sample_rate`" |
-//! | `session.playheadTicks` / `isPlaying` | [`yeban_model::SessionRuntimeState`]（第 2 层会话运行态，**不落盘**） | 走带位置进持久化文档就会让"同一工程 ⇒ 同一文档"失效 |
-//! | `session.undoCursor` | `crate::undo_session::UndoState::display` 的 `undoable`（= 从根算起**已应用**的 op 数；⭐ `#177` 与 `yeban_undo` 响应的 `before.undoable` **同一个**数） | 两个读数必须同源：`undone`（已撤销步数）曾是这里的旧口径，与 `undo` 响应差一个"还能撤几步" ⇒ 同一会话读出 `0` / `1` 两个数（坑⑪）。⚠ `SessionRuntimeState::undo_cursor`（模型层会话态的 `UndoCursor`）仍是"已撤销步数"，它**不是**本字段的来源 |
-//! | `session.historyOps` / `historyEstimatedBytes` / `historyMaxCommits` / `historyPrunedTotal` | `yeban_model::CommitGraph::history_stats`（T-FIX-2002225） | 与 `yeban_undo` 响应的同名四键**同一个**读数（都走 `UndoState::display` / `history_stats`）；`historyEstimatedBytes` 是浅层估计，只计图谱自身结构与字符串，不含引用到的实体数据 |
-//! | `track.devices[]` | `TrackV3::devices`（工程文档） | `DeviceDefinition::latency_samples` 是 PDC 的唯一来源（`ARCH-PDC-001`） |
-//! | `engine.bufferFrames` | 宿主**注入**的 [`EngineReadings`] 镜像 | 缓冲帧数住在 `yeban-engine` 的设备协商结果里；本 crate **不依赖** `yeban-engine`（零新增依赖），因此只能读宿主交进来的**只读快照** |
-//!
-//! ## 为什么"镜像"不是"第二份状态"
-//!
-//! [`EngineReadings`] 满足三条：
-//!
-//! 1. **只读**：它是 `Copy` 的值，本 crate 没有任何工具能写它；注入口
-//!    [`super::Domain::set_engine_readings`] 只对宿主（形态 A 的 `yeban-app`）与判据开放；
-//! 2. **不含会话态**：缓冲帧数是**设备**事实，走带位置/播放状态**不在**镜子里
-//!    （它们从 `SessionRuntimeState` 读）—— 因此不存在"同一件事有两个来源"；
-//! 3. **自报家门**：它同时上报自己看到的采样率，响应里给出
-//!    `sampleRateMatchesMirror` —— 镜像与工程**不一致时看得见**，而不是悄悄二选一。
-//!
-//! 没有宿主注入时（形态 B 的 stdio 二进制、判据）缓冲读数是 `null` 且
-//! `bufferSource = "unavailable"`：**如实说明不知道**，绝不编一个 128/256。
-//!
-//! ## 响度读数怎么**越过控制面**到客户端（`docs/ledger/open-questions.md` 问题 2 选 (a)）
-//!
-//! 契约侧的五个字段（`integratedLufs` / `momentaryLufs` / `shortTermLufs` /
-//! `loudnessRangeLu` / `truePeakDbtp`）由宿主注入，与传输无关。这里补的是**交付**：
-//! 一次注入 = 一次**修订**（单调递增的 `readingsRevision`），客户端拿上一次的修订当游标
-//! （`since`），就能只取到**还没有见过**的那几条读数，而不是反复拉同一份快照。
-//!
-//! ### 为什么是"游标 + 有界尾部"而不是服务端推送（实测的传输层事实）
-//!
-//! `crate::transport::http` 的形态是**一个连接一个请求、一个响应**：没有 keep-alive、
-//! 没有 `Transfer-Encoding: chunked`、没有 HTTP/2，响应写完就 `Connection: close`
-//! （见那个文件头部的"边界（明确没做）"）。因此"服务端在同一条连接上主动写一条
-//! notification"**无法**在不发明第二套机制的前提下表达 —— 而账本问题 2 的 (c) 已经预先
-//! 拒绝过并行机制（第二套鉴权 / 第二次挂载正是 `MUST-GATE-009` 要防的漂移）。
-//!
-//! 因此选了 (a) 的最小诚实形态：**同一个方法、同一个 token、同一个 socket**，
-//! 多一个可选的 `since` 游标。它不是推送，但它让"客户端收到更新"变成**有修订号可核对**
-//! 的事实（`readingsRevision` 单调，`updates[*].revision` 严格递增），而不是"再读一遍
-//! 看有没有变化"。
-//!
-//! ### 不丢更新的口径（诚实边界）
-//!
-//! 尾部只保留最近 [`READINGS_TAIL_CAPACITY`] 条读数。客户端游标**比保留窗口更旧**时，
-//! `readingsStream.agedOut = true` 且 `updates` 为空 —— 这是**如实报告"你错过了"**，
-//! 不是静默地少给几条（ADR-0001 D23 的同一条纪律：看不见的丢失比丢失更糟）。
-//! 客户端看到它就重新同步一次（缺省调用即为当前完整读数）。
 
 use serde_json::{Map, Value};
 
@@ -66,9 +11,6 @@ use crate::effect_params;
 use crate::undo_session::UndoDisplay;
 
 /// 会话里保留多少条**最近**的引擎读数（游标窗口）。
-///
-/// 与 `yeban-engine` 的 `DEFAULT_METER_CAPACITY` 同量级：宿主按控制面节奏注入（不是按
-/// 音频量子），64 条足以覆盖一个客户端两次调用之间的突发；超出即"太旧"并被如实上报。
 pub const READINGS_TAIL_CAPACITY: usize = 64;
 
 /// 宿主注入的**引擎读数镜像**（只读快照，见模块文档的"为什么不是第二份状态"）。
@@ -89,35 +31,16 @@ pub struct EngineReadings {
     /// 真峰值（dBTP）。
     pub true_peak_dbtp: Option<f32>,
     /// ⭐ `#290`：引擎累计**真的生效**过的量化场景启动次数
-    /// （`EngineStats::scene_launches_applied` 的只读镜像）。
-    ///
-    /// `None` = 这一代引擎拿不到该读数（设备腿的运行时在 cpal 回调线程上，
-    /// `EngineHost` 没有它的 stats）⇒ 响应里 `sceneLaunchesApplied` 如实为 `null`，
-    /// ⛔ 不沿用上一代引擎的旧数字。
     pub scene_launches_applied: Option<u64>,
     /// ⭐ **stage 29**：PDC **下游求和式**补偿里最大的一个补偿量（帧）。
-    ///
-    /// 来源是宿主注入的 [`PdcReadings`]（`PerformanceLedger::pdc_chain_compensation_max`
-    /// 的只读镜像）；`None` = 这一代引擎/宿主拿不到它 ⇒ 响应里如实 `null`，
-    /// ⛔ 不编造 `0`（`0` 是一个**有意义**的读数：真的没有补偿量）。
     pub pdc_chain_compensation_max: Option<u32>,
     /// ⭐ **stage 29**：补偿量 **> 0** 的节点数（同上一字段的来源）。
     pub pdc_compensated_nodes: Option<usize>,
     /// ⭐ **stage 29**：**逐边**补偿里最大的一个补偿量（帧）。
-    ///
-    /// 与 [`Self::pdc_chain_compensation_max`] 是两个口径：后者"一个节点一条线"，
-    /// 本字段"一条边一条线"，两者本来就可以不同。
     pub pdc_edge_compensation_max: Option<u32>,
 }
 
 /// ⭐ **stage 29**：宿主读到的 **PDC 三读数**（`PerformanceLedger` 里与补偿有关的三格）。
-///
-/// 它是 [`Domain::set_pdc_readings`](super::Domain::set_pdc_readings) 的载荷，
-/// 与 [`EngineReadings`] 的完整快照分开的理由与 `scene_launches_applied` 同一条：
-/// 三格读数是**心跳每次都能刷新**的标量事实，而完整快照只在设备/响度真的换了一代
-/// 时才重新组装 ⇒ 塞进读数尾部只会制造"没有新字段"的假更新（`readingsRevision` 空转）。
-///
-/// 三个字段**各自独立**：`None` 表示这一格不知道，⛔ 不用另一格的值顶替。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PdcReadings {
     /// `PerformanceLedger::pdc_chain_compensation_max`（节点式峰值，帧）。
@@ -159,22 +82,6 @@ impl Default for EngineReadings {
 }
 
 /// 会话读数的 JSON 形态。
-///
-/// 参数里的 `session` 是**模型层**的会话运行态（唯一权威）。
-///
-/// `timecode` / `branch` / `branchPresent`（T-FIX-2005299）：与 GUI 顶栏同一口径 ——
-/// 时间码是走带位置按工程拍号网格格式化；分支名是活跃分支真名，无分支时为 `null`。
-///
-/// ⭐ `#177` 坑⑪：`undo_cursor` 现在是 **`UndoState::display().undoable`**
-/// （= 还能撤销的步数 = 从根算起已应用的 op 数），**不是**旧口径
-/// `UndoState::undone()`（已撤销步数）。它与 `yeban_undo` 响应的
-/// `before.undoable` 是**同一个**数（两处都走 `Domain::undo_display`）。
-/// ⚠ 模型层 `SessionRuntimeState::undo_cursor` 仍是 `UndoCursor`（已撤销步数）——
-/// 本字段**不**从它读，两者语义不同（这是"改名不改口径"之外的诚实边界：
-/// 工具面的 `undoCursor` 回答"现在处在历史第几步"，模型字段回答"撤了几步"）。
-///
-/// `history` 是提交图谱的规模读数（T-FIX-2002225：`CommitGraph::history_stats`），
-/// 与 `yeban_undo` 响应的同名四键同一个来源。
 #[must_use]
 pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Value {
     let SessionInputs {
@@ -187,8 +94,6 @@ pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Val
         project.time_signature.numerator,
         project.time_signature.denominator,
     );
-    // T-FIX-2005299：顶栏时间码同款 —— 走带位置按工程拍号网格格式化（非法拍号时
-    // 如实退回 `tick N`，与 `bridge::timecode_for_ticks` 同一条纪律）。
     let timecode = yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map)
         .map_or_else(
             || format!("tick {}", session.playhead_ticks()),
@@ -196,14 +101,10 @@ pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Val
         );
     serde_json::json!({
         "playheadTicks": session.playhead_ticks(),
-        // T-FIX-2005299：格式化时间码与分支名（与顶栏同一口径；无分支时 branch 为
-        // null + branchPresent false，⛔ 不拿 "main" 冒充）。
         "timecode": timecode,
         "branch": undo.branch_present.then(|| undo.branch.clone()),
         "branchPresent": undo.branch_present,
         "isPlaying": session.is_playing(),
-        // 模型 `TransportState::Recording` 是**预留**档（模型里没有任何入口能到达它），
-        // 因此这里只有两态：不假装支持录音。
         "transportState": if session.is_playing() { "playing" } else { "stopped" },
         "ticksPerBeat": SessionRuntimeState::ticks_per_beat(),
         "playheadBar": bar.map(|(bar, _)| bar),
@@ -211,11 +112,7 @@ pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Val
         "taskCount": session.tasks.len(),
         "pluginPids": session.plugin_pids().into_iter().collect::<Vec<_>>(),
         "openWindowCount": session.open_windows.len(),
-        // `#177`：口径 = 可撤销步数（= 已应用 op 数），与 `yeban_undo` 的
-        // `before.undoable` 逐值相同 —— 由 `Domain::plan_query_engine_state`
-        // 用同一个 `undo_display().undoable` 传入。
         "undoCursor": undo_cursor,
-        // T-FIX-2002225：历史规模读数（与 `yeban_undo` 响应的同名四键同源）。
         "historyOps": history.ops,
         "historyEstimatedBytes": history.estimated_bytes,
         "historyMaxCommits": history.max_commits,
@@ -240,11 +137,8 @@ pub fn engine_value(
         ),
         None => (Value::Null, Value::Null, Value::Null),
     };
-    // ⭐ `#290`：applied 计数优先取宿主**单独**注入的那一格（心跳每跳更新），
-    // 其次取完整读数镜像里的同名字段（老客户端 / 判据只注入 `EngineReadings` 时）。
     let applied = scene_launches_applied
         .or_else(|| mirror.and_then(|readings| readings.scene_launches_applied));
-    // ⭐ **stage 29**：三格 PDC 读数各自独立回落（标量注入口优先，其次完整快照）。
     let pdc_chain_compensation_max = pdc
         .and_then(|readings| readings.chain_compensation_max)
         .or_else(|| mirror.and_then(|readings| readings.pdc_chain_compensation_max));
@@ -260,18 +154,13 @@ pub fn engine_value(
         "bufferFrames": buffer_frames,
         "bufferSource": if mirror.is_some() { "hostEngineMirror" } else { "unavailable" },
         "mirrorPresent": mirror.is_some(),
-        // `[ARCH-UI-002]` 响度读数：**宿主注入**，未测量即 `null`（不编造 0 —— 账本第 327/328 轮）。
         "integratedLufs": mirror.and_then(|readings| readings.integrated_lufs),
         "momentaryLufs": mirror.and_then(|readings| readings.momentary_lufs),
         "shortTermLufs": mirror.and_then(|readings| readings.short_term_lufs),
         "loudnessRangeLu": mirror.and_then(|readings| readings.loudness_range_lu),
         "truePeakDbtp": mirror.and_then(|readings| readings.true_peak_dbtp),
-        // ⭐ `#290`：量化场景启动的累计生效次数（宿主心跳注入；`None` ⇒ `null`）。
         "sceneLaunchesApplied": applied,
         "sceneLaunchesAppliedSource": if applied.is_some() { "hostEngineMirror" } else { "unavailable" },
-        // ⭐ **stage 29**：PDC 三读数。宿主**单独**注入的那一组优先（心跳每次刷新），
-        // 其次取完整读数镜像里的同名字段（判据/老客户端只注入 `EngineReadings` 时）。
-        // 三个字段各自独立回落：⛔ 不用一格的值顶替另一格。
         "pdcChainCompensationMax": pdc_chain_compensation_max,
         "pdcCompensatedNodes": pdc_compensated_nodes,
         "pdcEdgeCompensationMax": pdc_edge_compensation_max,
@@ -282,23 +171,18 @@ pub fn engine_value(
 }
 
 /// 一条读数的 JSON 记录（游标段与当前读数**共用同一份字段拼装**，不许漂移）。
-///
-/// `revision` 是这条读数被注入时的修订号（严格递增）。
 #[must_use]
 pub fn readings_record(revision: u64, readings: EngineReadings) -> Value {
     serde_json::json!({
         "revision": revision,
         "sampleRate": readings.sample_rate,
         "bufferFrames": readings.buffer_frames,
-        // 五个响度字段与当前读数**同一个拼法**（`[ARCH-UI-002]`；未测量 = `null`）。
         "integratedLufs": readings.integrated_lufs,
         "momentaryLufs": readings.momentary_lufs,
         "shortTermLufs": readings.short_term_lufs,
         "loudnessRangeLu": readings.loudness_range_lu,
         "truePeakDbtp": readings.true_peak_dbtp,
-        // ⭐ `#290`：与当前读数同一口径；没有注入时为 `null`。
         "sceneLaunchesApplied": readings.scene_launches_applied,
-        // ⭐ **stage 29**：三格 PDC 读数与当前读数同一口径（缺席即 `null`）。
         "pdcChainCompensationMax": readings.pdc_chain_compensation_max,
         "pdcCompensatedNodes": readings.pdc_compensated_nodes,
         "pdcEdgeCompensationMax": readings.pdc_edge_compensation_max,
@@ -306,13 +190,6 @@ pub fn readings_record(revision: u64, readings: EngineReadings) -> Value {
 }
 
 /// 游标段的 JSON 形态：`since` 之后**还没有被这个客户端见过**的读数（修订号严格递增）。
-///
-/// - `since` 比窗口更旧（`since + 1 < oldest`）⇒ `agedOut: true`、`updates: []`：
-///   如实说"你错过了"，而不是假装给全了；
-/// - `since` 超前（客户端拿了一个更大的修订号）⇒ 恒为 `agedOut: false` + 空更新：
-///   服务端不为非法的游标编造读数（也不报错 —— 客户端可能只是重放过）。
-///
-/// `revision` 是会话**当前**的修订号（`engine.readingsRevision` 的同一个数）。
 #[must_use]
 pub fn readings_stream_value(
     since: Option<u64>,
@@ -320,7 +197,6 @@ pub fn readings_stream_value(
     tail: &[(u64, EngineReadings)],
 ) -> Value {
     let Some(since) = since else {
-        // 缺省调用：没有游标 ⇒ 没有增量段（只有 `engine.readingsRevision` 那一份当前读数）。
         return Value::Null;
     };
     let oldest = tail.first().map(|(revision, _)| *revision);
@@ -343,11 +219,6 @@ pub fn readings_stream_value(
 }
 
 /// 一条设备链的 JSON 形态（`slotIndex` 就是链上的位置，`ARCH-PDC-001` 的延迟逐台可见）。
-///
-/// ⭐ #156：每个参数多报三个只读键 —— `recognised` / `canonicalName` / `effect`，
-/// 并在轨对象上多一段 `inserts[]`（设备名 + 槽位 + 已识别/未识别的参数名）。
-/// 这是让 Agent **确认自己写对了**的验收面：写了 `reverb_mix` 会出现在
-/// `unrecognisedParams` 里，而不会被误认为生效。既有字段一个都不删。
 #[must_use]
 pub fn device_chain_value(track: &TrackV3) -> Value {
     let mut devices: Vec<Value> = Vec::with_capacity(track.devices.len());
@@ -356,8 +227,6 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
         let mut effects: Vec<&'static str> = Vec::new();
         let mut recognised_params: Vec<String> = Vec::new();
         let mut unrecognised_params: Vec<String> = Vec::new();
-        // T-FIX-746：乐器参数（鼓机键位/旋钮）由模型侧的识别表判，⛔ 不拿效果词表去问；
-        // 工厂预设的每个参数都会命中 ⇒ 不再被误报成 unrecognised。
         let instrument = device.kind == DeviceKind::InternalInstrument;
         let instrument_unknown = if instrument {
             yeban_model::drums::unknown_kit_param_names(device)
@@ -383,7 +252,6 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
                 None => unrecognised_params.push(param.name.clone()),
             }
         }
-        // 引擎只从**非旁通的内置效果器**上取参数（`insert.rs` 的规则 1+2）。
         let active = !device.bypassed && device.kind == DeviceKind::InternalEffect;
         let params: Vec<Value> = device
             .params
@@ -401,7 +269,6 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
                     "name": param.name.clone(),
                     "value": param.value,
                     "unit": param.unit.clone(),
-                    // ⭐ 只读验收读数（既有四个键不动）。
                     "recognised": recognised_here,
                     "canonicalName": recognised.map(|(_, canonical)| canonical.name),
                     "effect": recognised.map(|(group, _)| group.id),
@@ -414,11 +281,9 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
             "name": device.name.clone(),
             "kind": enum_name(&device.kind),
             "bypassed": device.bypassed,
-            // PDC 的唯一来源: 少报/漏报会造成汇合点的相位错位 (ARCH-PDC-001)。
             "latencySamples": device.latency_samples,
             "paramCount": device.params.len(),
             "params": params,
-            // ⭐ #156：这台设备是否真的会武装引擎内置效果器。
             "active": active,
             "effects": effects,
             "recognisedParamCount": recognised_params.len(),
@@ -436,7 +301,6 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
             "unrecognisedParams": unrecognised_params,
         }));
     }
-    // 链的总延迟 = 逐台求和（u64 饱和: 病态文档不会把读数掀翻成 panic）。
     let total_latency: u64 = track
         .devices
         .iter()
@@ -449,15 +313,11 @@ pub fn device_chain_value(track: &TrackV3) -> Value {
         "deviceCount": track.devices.len(),
         "totalLatencySamples": total_latency,
         "devices": devices,
-        // ⭐ #156：每轨 insert 摘要（设备名 + 槽位 + 已识别/未识别的参数名）。
         "inserts": inserts,
     })
 }
 
 /// 一条路由边是不是**发送**（`SendToAux`）—— 只看种类，不看增益。
-///
-/// `source` 给定时只报这条音轨发出的边；缺省 = 报工程里的全部发送边。
-/// 增益是 `Option<f32>` 的**字面**形态：`null` = 单位增益（与 `0.0` 可区分）。
 #[must_use]
 pub fn send_edges_value(project: &YebanProjectV1, source: Option<EntityId>) -> Value {
     let name_of = |id: EntityId| {
@@ -490,10 +350,6 @@ pub fn send_edges_value(project: &YebanProjectV1, source: Option<EntityId>) -> V
 }
 
 /// 读数**游标**的三样东西：当前修订号、保留窗口、以及客户端的游标。
-///
-/// 收成一个结构体而不是三个参数：`clippy::too_many_arguments` 在本仓是承重信号
-/// （见 `Domain::SessionSeed` 的同款理由），而且这三者**必须一起**给出 ——
-/// 分开传就允许"修订号与窗口不是同一次读取"这种自相矛盾的调用。
 #[derive(Clone, Copy, Debug)]
 pub struct ReadingsCursor<'a> {
     /// 会话当前的读数修订号（`0` = 从未注入）。
@@ -505,10 +361,6 @@ pub struct ReadingsCursor<'a> {
 }
 
 /// 宿主注入的读数三件：完整镜像、单独注入的场景启动计数、PDC 标量读数。
-///
-/// 收成一个结构体而不是三个参数：`clippy::too_many_arguments` 在本仓是承重信号
-/// （见 [`ReadingsCursor`] 的同款理由），而且三者同源 —— 都是宿主同一次注入
-/// 给出的读数，分开传就允许"镜像与标量读数不是同一次注入"这种自相矛盾的调用。
 #[derive(Clone, Copy, Debug)]
 pub struct HostReadings {
     /// 完整读数镜像（`None` = 宿主未注入完整快照）。
@@ -520,12 +372,6 @@ pub struct HostReadings {
 }
 
 /// 会话侧的四样输入：运行态、撤销显示态、可撤销步数、历史规模。
-///
-/// 收成一个结构体而不是四个参数：`clippy::too_many_arguments` 在本仓是承重信号
-/// （见 [`ReadingsCursor`] / [`HostReadings`] 的同款理由），而且四者**必须一起**
-/// 给出 —— 它们是 `Domain` 同一次读取的会话侧读数，分开传就允许"游标与显示态
-/// 不是同一次读取"这种自相矛盾的调用（T-FIX-2005299：`undo` 是新增的第四个
-/// 会话侧输入，加参会把 `snapshot` 推到 8 参）。
 #[derive(Clone, Copy, Debug)]
 pub struct SessionInputs<'a> {
     /// 会话运行态（走带位置 / 播放态）。
@@ -539,14 +385,6 @@ pub struct SessionInputs<'a> {
 }
 
 /// 组装一次查询的 `data`。
-///
-/// `readings` 是客户端的**读数游标**（上一个它见过的 `readingsRevision`）；缺省 ⇒
-/// 响应里没有 `readingsStream` 段（只有当前读数）。
-///
-/// # Errors
-///
-/// `track_id` 给定的音轨不存在 → `TRACK_NOT_FOUND`（复用 `YebanProjectV1::track`
-/// 的既有语义，不自己查表造一个错误）。
 pub fn snapshot(
     project: &YebanProjectV1,
     session: SessionInputs<'_>,
@@ -565,7 +403,6 @@ pub fn snapshot(
     data.insert("session".to_owned(), session_value(session, project));
     let mut engine = engine_value(project, host.mirror, host.scene_launches_applied, host.pdc);
     if let Value::Object(fields) = &mut engine {
-        // 客户端从这里取下一次调用要用的游标（`readingsRevision`）。
         fields.insert(
             "readingsRevision".to_owned(),
             Value::from(readings.revision),
@@ -580,7 +417,6 @@ pub fn snapshot(
         "track".to_owned(),
         track.map_or(Value::Null, |track| {
             let mut value = device_chain_value(track);
-            // ⭐ #156：这条音轨**发出**的发送边（目的地 + 增益 + edgeId）。
             if let Value::Object(fields) = &mut value {
                 fields.insert(
                     "sends".to_owned(),
@@ -590,13 +426,6 @@ pub fn snapshot(
             value
         }),
     );
-    // ⭐ #156：工程里的**全部**发送边（edgeId / gainDb / 目的地）。
-    //
-    // ⚠ **只在点名了一条音轨时**给出：发送边带着音轨身份与显示名（工程内容），
-    // 而缺省调用（`trackId` 不带）同时是 `yeban_export_diagnostics` 喂
-    // `engine-state.json` 的那条路径 —— 那个包承诺 `projectIncluded:false`，
-    // 它的判据（`diagnostics_bundle_content_matches_the_project_included_flag`）
-    // 逐字节扫描工程标记。缺省把工程标记写进诊断包就是**隐私读数说谎**。
     if track_id.is_some() {
         data.insert("sends".to_owned(), send_edges_value(project, None));
     }

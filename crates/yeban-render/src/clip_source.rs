@@ -1,8 +1,4 @@
 //! 音频片段渲染源（`yeban-app` 离线导出与 `yeban-mcp` 母带渲染共用唯一实现）。
-//!
-//! 将此前分别维护在 `yeban-app/src/audio_clip.rs` 与 `yeban-mcp/src/domain/render.rs`
-//! 的 `ChannelLayout`、`ClipSpan` 与 `AudioClipSource` 统一收口到 `yeban-render`，
-//! 并把区间有效边界裁剪与无淡入淡出快路径提到逐帧循环外（逐位等价，零逐帧 `Option` 分支）。
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -156,7 +152,6 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
             if span.end <= block_start {
                 continue;
             }
-            // 把素材有效范围 `[0, asset_frames)` 提到循环外求交集，避免逐帧 Option 判断。
             let valid_from = span.start.saturating_sub(span.source_offset);
             let valid_to = span
                 .start
@@ -202,7 +197,6 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
                     }
                 }
             } else {
-                // 无淡化快路径：`x * gain * 1.0 == x * gain`（IEEE 754 逐位等价），零逐帧分支。
                 let gl = span.gain_l;
                 let gr = span.gain_r;
                 match (self.layout, channels) {
@@ -274,9 +268,6 @@ impl<A: ClipPcm> AudioSource for AudioClipSource<A> {
 }
 
 /// 音源峰值探针：透传内层 [`AudioSource`] 渲染并原子记录最大绝对样本峰值位型。
-///
-/// 由 `yeban-app` 离线导出与 `yeban-mcp` 母带渲染共用，避免重复实现 `seek_to` 与
-/// `attach_lane_keys` 转发。
 pub struct PeakTap {
     inner: Box<dyn AudioSource>,
     peak_bits: Arc<AtomicU32>,

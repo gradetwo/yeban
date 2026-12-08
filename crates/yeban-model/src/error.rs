@@ -1,7 +1,4 @@
 //! 数据模型错误类型。
-//!
-//! 所有校验失败一律返回 `Result<_, ModelError>`，绝不在解析路径上 panic：
-//! 工程文件来自磁盘、MCP 代理或第三方归档，全部属于不可信输入。
 
 use thiserror::Error;
 
@@ -9,9 +6,6 @@ use crate::automation::{NOMINAL_GAIN_MAX_DB, NOMINAL_GAIN_MIN_DB};
 use crate::ids::{AssetHash, EntityId};
 
 /// 把闭合环路径渲染成可读的规范 ULID 文本链（`a -> b -> a`）。
-///
-/// `EntityId` 的 `Debug` 会展开成 `EntityId(Ulid(...))`，不适合直接进用户报文；
-/// 这里统一走 `Display`（26 字符 Crockford Base32）。
 pub(crate) fn format_cycle_path(path: &[EntityId]) -> String {
     path.iter()
         .map(EntityId::to_canonical_string)
@@ -20,9 +14,6 @@ pub(crate) fn format_cycle_path(path: &[EntityId]) -> String {
 }
 
 /// `yeban-model` 的统一错误类型。
-///
-/// 只派生 `PartialEq` 而不派生 `Eq`：`ProbabilityOutOfRange` 携带 `f32`，而 `f32`
-/// 不满足 `Eq`。这里保留 `PartialEq` 是为了让测试可以直接对错误做断言。
 #[derive(Debug, Error, PartialEq)]
 pub enum ModelError {
     /// MIDI 音高越界 (允许 0..=127)。
@@ -40,7 +31,6 @@ pub enum ModelError {
     },
 
     /// MIDI 片段的摆放带了音频 fade（T-FIX-443：MIDI 没有音频采样，fade 只能是
-    /// 静默 no-op ⇒ 在装载时响亮拒绝，⛔ 不假装生效）。
     #[error("midi placement {placement} carries audio fade ticks")]
     ClipFadeOnMidiPlacement {
         /// 出问题的摆放身份。
@@ -48,8 +38,6 @@ pub enum ModelError {
     },
 
     /// MIDI 片段的摆放带了音频素材内起点（T-FIX-636：MIDI 没有音频采样，
-    /// `source_start_samples` 只能是静默 no-op ⇒ 在 op 边界响亮拒绝，与
-    /// [`ModelError::ClipFadeOnMidiPlacement`] 同一条纪律，⛔ 不假装生效）。
     #[error("midi placement {placement} carries an audio source start offset")]
     ClipSourceStartOnMidiPlacement {
         /// 出问题的摆放身份。
@@ -64,9 +52,6 @@ pub enum ModelError {
     },
 
     /// 概率字段越界 (允许 0.0..=1.0，且必须有限)。
-    ///
-    /// 区间**不在这里写字面**：两个端点来自 [`crate::music::PROBABILITY_MIN`] /
-    /// [`crate::music::PROBABILITY_MAX`]（与校验、MCP 预判、广播 schema 同源）。
     #[error(
         "probability {value} out of range {:?}..={:?}",
         crate::music::PROBABILITY_MIN,
@@ -78,8 +63,6 @@ pub enum ModelError {
     },
 
     /// ratchet 连击数越界 (允许 1..=16)。
-    ///
-    /// 区间来自 [`crate::music::RATCHET_MIN`] / [`crate::music::RATCHET_MAX`]。
     #[error(
         "ratchet {value} out of range {}..={}",
         crate::music::RATCHET_MIN,
@@ -91,8 +74,6 @@ pub enum ModelError {
     },
 
     /// 微时值偏移越界 (允许 -240..=240 tick，即 ±1/16 音符 @960 PPQ)。
-    ///
-    /// 区间来自 [`crate::music::MICRO_TIMING_MAX_ABS`]。
     #[error(
         "micro timing {value} ticks out of range -{}..={}",
         crate::music::MICRO_TIMING_MAX_ABS,
@@ -104,8 +85,6 @@ pub enum ModelError {
     },
 
     /// 轨延时越界（允许 -4800..=4800 采样，即 48 kHz 下 ±100 ms）。
-    ///
-    /// 区间来自 [`crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES`]。
     #[error(
         "track delay {value} samples out of range -{}..={}",
         crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES,
@@ -117,9 +96,6 @@ pub enum ModelError {
     },
 
     /// 轨调律偏移越界（允许 -100..=100 音分）。
-    ///
-    /// 区间来自 [`crate::music::TRACK_TUNE_MAX_ABS_CENTS`]，与 SFZ `tune`
-    /// opcode 自己的域（`-100..=100`）对齐。
     #[error(
         "track tune {value} cents out of range -{}..={}",
         crate::music::TRACK_TUNE_MAX_ABS_CENTS,
@@ -131,8 +107,6 @@ pub enum ModelError {
     },
 
     /// 片段偏移越界（允许 -4800..=4800 采样，即 48 kHz 下 ±100 ms）。
-    ///
-    /// 区间来自 [`crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES`]。
     #[error(
         "clip offset {value} samples out of range -{}..={}",
         crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES,
@@ -144,10 +118,6 @@ pub enum ModelError {
     },
 
     /// 摆放的淡入淡出时长越界（T-FIX-374）。
-    ///
-    /// 三条判据：单个 fade 必须 `> 0`（`0` 只会让 `None` 与 `Some(0)` 两种
-    /// 拼法语义相同却逐字段不等）、不得大于 `duration_ticks`、两者之和不得
-    /// 大于 `duration_ticks`（否则淡入还没到 1 就被淡出吃掉）。
     #[error(
         "clip fade in {fade_in_ticks} / out {fade_out_ticks} ticks invalid for duration {duration_ticks}"
     )]
@@ -161,7 +131,6 @@ pub enum ModelError {
     },
 
     /// 音频片段弹性拉伸比越界（合法域见 [`crate::music::AUDIO_CLIP_STRETCH_MIN`] /
-    /// [`crate::music::AUDIO_CLIP_STRETCH_MAX`]）。
     #[error(
         "audio clip stretch ratio {value} out of range {}..={}",
         crate::music::AUDIO_CLIP_STRETCH_MIN,
@@ -173,10 +142,6 @@ pub enum ModelError {
     },
 
     /// 音频片段带非恒等弹性参数，但存在**开启循环**的摆放。
-    ///
-    /// 循环展开按 base tick 逐遍定位；弹性会让每遍长度变化，当前实现无法
-    /// 同时保证"遍与遍无缝"和"源偏移正确" ⇒ 装载时响亮拒绝，⛔ 不静默
-    /// 丢掉循环或丢掉弹性。
     #[error(
         "audio clip transform on looping placement {placement}: disable loop or reset stretch/pitch"
     )]
@@ -222,7 +187,6 @@ pub enum ModelError {
     },
 
     /// 歌词时间轴的 `start_tick` 不**严格**升序（同一 tick 两行词在 LRC 里是同一时间戳
-    /// 的两行，播放器只会显示其中一行 —— 与 [`Self::PitchBendTicksNotAscending`] 同一条理由）。
     #[error("lyric start ticks are not strictly ascending: {previous} then {start_tick}")]
     LyricStartNotAscending {
         /// 前一个（本来应当更小的）tick。
@@ -349,9 +313,6 @@ pub enum ModelError {
     },
 
     /// 推子类增益 (音轨音量 / 发送增益) 越界。
-    ///
-    /// 标称域唯一事实源是 [`crate::automation::NOMINAL_GAIN_MIN_DB`] /
-    /// [`crate::automation::NOMINAL_GAIN_MAX_DB`]；越界一律**拒绝而非钳位**。
     #[error("gain {value} dB out of range {NOMINAL_GAIN_MIN_DB}..={NOMINAL_GAIN_MAX_DB}")]
     GainOutOfRange {
         /// 实际收到的增益值 (dB)。
@@ -375,7 +336,6 @@ pub enum ModelError {
     },
 
     /// 逐件链的键组未按严格升序排列 (规范化形态要求组内升序、无重复；
-    /// 非规范化输入响亮拒绝，不静默重排)。
     #[error("lane chain `{name}` keys are not strictly ascending")]
     LaneChainKeysNotAscending {
         /// 出问题那一组的组名。
@@ -394,7 +354,6 @@ pub enum ModelError {
     LaneChainsNotOrdered,
 
     /// 逐件链里的设备带非零延迟 (逐件分支不做 PDC，延迟设备必须响亮拒绝，
-    /// 不静默忽略其延迟)。
     #[error(
         "lane chain `{name}` device `{device}` declares latency {latency} samples; lane branches do not compensate latency"
     )]
@@ -417,7 +376,6 @@ pub enum ModelError {
     },
 
     /// 逐件链增益越界 (允许 -60.0..=24.0 dB，与
-    /// `LANE_CHAIN_GAIN_DB_MIN` / `LANE_CHAIN_GAIN_DB_MAX` 同值)。
     #[error("lane chain `{name}` gain {value} dB out of range -60.0..=24.0")]
     LaneChainGainOutOfRange {
         /// 出问题那一组的组名。
@@ -427,7 +385,6 @@ pub enum ModelError {
     },
 
     /// 路由边带了逐件 lane 端点，但边的类型不是侧链（逐件＋侧链期 4：
-    /// lane 端点只对侧链边有意义，其它类型带端点响亮拒绝、不静默忽略）。
     #[error("routing edge `{edge}` carries lane endpoints but is not a sidechain edge")]
     RoutingLaneEndpointsOnNonSidechain {
         /// 出问题那条边的身份。
@@ -435,9 +392,6 @@ pub enum ModelError {
     },
 
     /// 侧链键源是总线（辅助返回 / 主总线）：**只有音轨能当键源**。
-    ///
-    /// `Op::ConnectRouting` 在落盘前就拒绝这种边；UI 候选面同样排除总线，
-    /// 渲染挂接则忽略并告警 —— 三层同口径，⛔ 不静默吞掉。
     #[error("sidechain key source `{bus}` is a bus; only audio/MIDI tracks may drive a sidechain")]
     SidechainSourceIsBus {
         /// 被当作键源的总线身份。
@@ -445,12 +399,6 @@ pub enum ModelError {
     },
 
     /// 发送源是总线（辅助返回 / 主总线）：**只有 MIDI/音频轨能建发送**。
-    ///
-    /// 与 [`Self::SidechainSourceIsBus`] 同款处置（T-FIX-2007609，审计 251 F-08）：
-    /// `Op::ConnectRouting` 在落盘前就拒绝这种边；桥侧 planner 同样先拦，
-    /// 原因逐字 `SEND_CREATE_SOURCE_KIND_REASON`。装载路径**不**拦 ——
-    /// 存量工程里已有的总线源发送边仍可打开、保留（见 `RoutingGraph::validate`
-    /// 的说明：它只校验图自洽，不校验边类型与轨类型的相容性）。
     #[error("send source `{bus}` is a bus; only audio/MIDI tracks may send to an aux return")]
     SendSourceIsBus {
         /// 被当作发送源的总线身份。
@@ -619,8 +567,6 @@ pub enum ModelError {
     },
 
     /// 路由音频子图成环。`path` 是闭合路径（首尾为同一节点）。
-    ///
-    /// ⚠ `Sidechain` 边不参与判环：它是键输入，不搬运音频。
     #[error("routing cycle detected: {}", format_cycle_path(path))]
     RoutingCycle {
         /// 闭合环路径（首尾为同一节点）。
@@ -644,7 +590,6 @@ pub enum ModelError {
     },
 
     /// 插件绑定挂在了非外部设备上（ADR-0069 D4：只有 `ExternalInstrument` /
-    /// `ExternalEffect` 可带绑定）。
     #[error("plugin binding on non-external device kind {kind:?}")]
     PluginBindingKindMismatch {
         /// 实际的设备类型。
@@ -736,15 +681,6 @@ pub enum ModelError {
     },
 
     /// 自动化泳道的目标与它在文档里的**位置**不一致。两种情形共用本变体：
-    ///
-    /// 1. `TrackV3::automation_lanes` 的**键**与该泳道内部携带的 `lane.target` 不一致
-    ///    （键 ≠ 载荷）；
-    /// 2. 泳道挂在了**别的**音轨的 `automation_lanes` 里 —— 即 `target.track_id()`
-    ///    不等于宿主音轨的 `id`（`AutomationTarget::track_id` 的文档把"泳道在文档里的
-    ///    位置"定义为该目标自己的音轨）。
-    ///
-    /// 两种情形都让同一份文档在不同消费者眼里成为两件事（唯一求值入口按目标查、
-    /// 界面投影按音轨遍历），因此一律**响亮拒绝**而不是猜一个。
     #[error("automation lane target does not match its position: {key} vs {embedded}")]
     AutomationLaneTargetMismatch {
         /// 情形 1：集合键（目标调试形式）；情形 2：宿主音轨身份（规范 ULID 文本）。
@@ -768,7 +704,6 @@ pub enum ModelError {
     },
 
     /// 片段合并的聚合不变量不成立（非相邻、重叠、时长和不等、音符多重集不等、
-    /// 旧摆放带 loop/mute/fade/offset 等当前不支持的字段）。
     #[error("clip merge rejected: {detail}")]
     MergePlacementsInvalid {
         /// 人话原因（稳定短语，便于日志与测试定位）。
@@ -790,9 +725,6 @@ pub enum ModelError {
     },
 
     /// 操作载荷与文档当前状态不一致。
-    ///
-    /// 两种触发场景：`Op::apply` 时"载荷里的旧值与文档不符"（拒绝执行），
-    /// 以及 `Op::invert` 时"该操作并未作用于给定文档"（拒绝把撤销打错文档）。
     #[error("`{op}` does not match the document state (payload / post-condition mismatch)")]
     OpStateMismatch {
         /// `Op` 的 JSON 变体名，便于日志定位。
@@ -800,10 +732,6 @@ pub enum ModelError {
     },
 
     /// 目标音轨已冻结：改动其声音内容的操作被拒绝（T-FIX-2005088，冻结 S2）。
-    ///
-    /// 冻结轨只接受混音门（`SetTrackMute`/`SetTrackSolo`）与 `SetTrackFrozen` 本身；
-    /// 其余改动（音符/片段/器件/采样器/调律/设备参数目标/触及该轨的路由）必须先解冻。
-    /// 主总线也不能被冻结（`detail` 说明）。
     #[error("track {track_id} is frozen: `{op}` is not allowed ({detail})")]
     FrozenTrack {
         /// 被冻结的音轨身份。
@@ -822,9 +750,6 @@ pub enum ModelError {
     },
 
     /// 循环展开在消费面请求物化的副本数超过安全上限。
-    ///
-    /// 这是内存防护，不是音乐语义：正常工程远低于上限；超限时调用方必须响亮
-    /// 失败（或改走流式处理），⛔ 不得静默截断。
     #[error("loop expansion materializes {copies} note copies, above the {limit}-copy limit")]
     LoopExpansionTooLarge {
         /// 本次消费面本应物化的有效副本数（含已物化与被省略部分）。

@@ -1,49 +1,4 @@
 //! SFZ / ARIA 的 **标签（label）族**：把一个可读名字挂到 keyswitch、MIDI CC 与作用域上。
-//!
-//! 规范出处（全部是 ARIA 扩展，Type = string，Default = N/A，Range 列为空）：
-//!
-//! - `sw_label`：<https://sfzformat.com/opcodes/sw_label/> —— "Label for activated
-//!   keyswitch on GUI."；同页 "Practical Considerations" 写明它的用途：
-//!   "`sw_label` causes ARIA/Sforzando to display the most recent selected keyswitch
-//!   label appear on its interface."。
-//! - `label_ccN`：<https://sfzformat.com/opcodes/label_ccN/> —— "Creates a label for
-//!   the MIDI CC."。
-//! - `group_label`：<https://sfzformat.com/opcodes/group_label/> —— "An ARIA extension
-//!   which sets what is displayed in the default info tab of Sforzando."；同页
-//!   "It can be set anywhere, not just under the `<group>` header."。
-//! - `master_label` / `global_label` / `region_label`：opcode 目录
-//!   <https://sfzformat.com/opcodes/> 把它们与 `group_label` 逐字并列登记，
-//!   四者都是同一条 "An ARIA extension which sets what is displayed in the default
-//!   info tab of Sforzando."。
-//!
-//! ## 本模块负责什么
-//!
-//! 只有两件事：**识别 `label_ccN` 的名字**（[`parse_cc_label_name`]），以及承载归约结果的
-//! [`Labels`]。作用域读取发生在 [`crate::instrument`]（`region → group → master → global`
-//! 四级链），与其它 opcode 共用同一条路径。
-//!
-//! ## 契约
-//!
-//! - **零拷贝**：[`Labels`] 的每个字段都是 [`Cow`]，无 `$VAR` 宏替换时是
-//!   [`Cow::Borrowed`]，只有发生文本替换的那一行降级为 [`Cow::Owned`]
-//!   （与 [`crate::Region::sample`] 同一条口径）。
-//! - **实时安全**：读取全是字段 / `BTreeMap` 查找，无分配、无锁、无 I/O、无日志，
-//!   可在实时路径调用（构造期的 `BTreeMap` 分配只在解析时发生）。
-//! - **逐位可复现**：只有字符串与整数，不含任何浮点运算，没有 `4096 ulp` 预算问题。
-//! - **不解释、不发明**：标签**不改变**任何 region 选择、门控或渲染结果。
-//!   本 crate 不发明「标签应该长什么样」的规则，也不翻译标签文本。
-//!
-//! ## 工程裁决（登记，不静默降级）
-//!
-//! 1. **`label_ccN` 的 `N` 上界是 [`MAX_CC_LABEL_INDEX`]**（`u16` 的容器界，65535）。
-//!    规范表该行 Range 为空，正文只说 "for the MIDI CC"；登记的 1398 个 `.sfz` 里
-//!    `label_ccN` 的最大下标是 401（`assets/samples/karoryfer-big-rusty-drums/`）。
-//!    ARIA 的扩展 CC 编号到 155 为止（<https://sfzformat.com/extensions/midi_ccs/>：
-//!    "Anything above 137 is not specified in the SFZ 2 standard and strictly
-//!    engine-dependent"）。取 `u16` 只受容器限制；**越界是明确 `Err`，不静默丢弃**。
-//! 2. **`Labels::scope_label` 的优先序是 `region → group → master → global`**，
-//!    即与 opcode 继承链同向（越具体的段头越优先）。规范没有定义「同时给出多个作用域
-//!    标签时显示哪一个」，这里选用与其它 opcode 完全一致的一条链。
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -51,19 +6,9 @@ use std::collections::BTreeMap;
 use crate::error::SfzError;
 
 /// `label_ccN` 里 `N` 的上界（[`u16`] 的容器界）。
-///
-/// 出处与理由见模块文档的「工程裁决」第 1 条：规范 Range 为空，登记语料的最大下标是
-/// 401，本常量只是容器限制。越过它的 `label_ccN` 是明确
-/// [`crate::SfzError::IntegerOutOfRange`]，不静默丢弃。
 pub const MAX_CC_LABEL_INDEX: u16 = u16::MAX;
 
 /// 一个 `<region>` 归约出的标签集合（`*_label` 头族）。
-///
-/// 缺省值全部是 [`None`] / 空表：规范表里这一族的 Default 列就是 `N/A`，
-/// 「没说」与「显式给空串」是两件事 —— 前者是 [`None`]，后者是 `Some("")`。
-///
-/// 字段全部 `pub`，因此调用方既能读 [`Cow`] 的形态（借用 / 拥有），
-/// 也能用 [`Labels::scope_label`] / [`Labels::cc_label`] 这类读取助手。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Labels<'a> {
     /// `region_label`：`<region>` 段自己的标签。
@@ -75,23 +20,13 @@ pub struct Labels<'a> {
     /// `global_label`：`<global>` 段的标签。
     pub global_label: Option<Cow<'a, str>>,
     /// `sw_label`：本 region 要求的 keyswitch（[`crate::Region::sw_last`]）的名字。
-    ///
-    /// 规范把它定义成「GUI 上显示的、当前选中的 keyswitch 名字」
-    /// （<https://sfzformat.com/opcodes/sw_label/>）。本 crate 不猜「当前选中」：
-    /// 该判定见 [`crate::Instrument::keyswitch_label`]。
     pub keyswitch_label: Option<Cow<'a, str>>,
     /// `label_ccN`：按 CC 下标升序的标签表（确定性；同一 CC 重复给出时后者覆盖前者）。
-    ///
-    /// 只含 `region → group → master → global` 四级链里的值。写在 `<control>` 段里的
-    /// `label_ccN` 是**文件级**声明，见 [`crate::Instrument::cc_labels`]。
     pub cc_labels: BTreeMap<u16, Cow<'a, str>>,
 }
 
 impl<'a> Labels<'a> {
     /// 生效的**作用域**标签：`region_label` 优先，其次 `group_label`、`master_label`、
-    /// `global_label`（工程裁决第 2 条，见模块文档）。
-    ///
-    /// 返回 [`None`] 表示四个作用域标签都没给出。
     #[must_use]
     pub fn scope_label(&self) -> Option<&str> {
         [
@@ -106,8 +41,6 @@ impl<'a> Labels<'a> {
     }
 
     /// 取某个 CC 下标的标签（[`None`] 表示该 CC 没有标签）。
-    ///
-    /// `BTreeMap` 查找，零分配。
     #[must_use]
     pub fn cc_label(&self, cc: u16) -> Option<&str> {
         self.cc_labels.get(&cc).map(Cow::as_ref)
@@ -132,13 +65,6 @@ impl<'a> Labels<'a> {
 }
 
 /// 识别 `label_ccN`，返回 `N` 的**原始数字串**。
-///
-/// 名字大小写敏感（与 [`crate::instrument`] 里其它 opcode 的读取口径一致，只有段头名
-/// 大小写不敏感）：`LABEL_CC7` 不是本族的 opcode。
-///
-/// 返回数字串而不是解析结果，是为了让调用方区分两种失败：
-/// 「名字不像 `label_ccN`」（返回 [`None`]，与未知 opcode 同口径地忽略）与
-/// 「名字像但下标越界」（调用方给出明确 `Err`）。
 #[must_use]
 pub fn parse_cc_label_name(name: &str) -> Option<&str> {
     let digits = name.strip_prefix("label_cc")?;
@@ -149,21 +75,12 @@ pub fn parse_cc_label_name(name: &str) -> Option<&str> {
 }
 
 /// 把 opcode 名解析成 `label_ccN` 的 CC 下标。
-///
-/// 三种结果，刻意不合并（调用方需要区别对待）：
-///
-/// - `Ok(None)`：名字不是 `label_ccN` ⇒ 与其它未知 opcode 同口径地忽略；
-/// - `Ok(Some(index))`：命中，`index <= MAX_CC_LABEL_INDEX`；
-/// - `Err(`[`crate::SfzError::IntegerOutOfRange`]`)`：名字是 `label_ccN` 但下标越界
-///   ⇒ **明确 `Err`**，不静默丢弃、不静默截断（见模块文档「工程裁决」第 1 条）。
 pub(crate) fn cc_label_index(name: &str, line: usize) -> Result<Option<u16>, SfzError> {
     let Some(digits) = parse_cc_label_name(name) else {
         return Ok(None);
     };
     match digits.parse::<u16>() {
         Ok(index) => Ok(Some(index)),
-        // `digits` 已保证是全 ASCII 数字，因此这里只有「超过 u16」这一种失败。
-        // 错误载荷按 i64 饱和取值（更长的数字串仍能报出行号与 opcode 名）。
         Err(_) => Err(SfzError::IntegerOutOfRange {
             line,
             opcode: name.to_string(),

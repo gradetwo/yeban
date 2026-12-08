@@ -1,7 +1,4 @@
 //! T-FIX-2004546：根元素自身的语义寻址、父指针，以及方向键 / Delete 的按下与释放。
-//!
-//! 两个判据各占一个测试线程：Slint 平台是**线程局部**的，Tier-1 与 Testing Backend
-//! 不能在同一个线程里先后安装。
 
 use slint::ComponentHandle as _;
 use yeban_ui_test_port::inspect::{find_by_accessible_id, tree_from_element_root};
@@ -10,14 +7,12 @@ use yeban_ui_test_port::{KeyCode, Permission, PointerButton, Size, UiTestPort as
 
 #[allow(clippy::all, rust_2018_idioms)]
 mod fixture {
-    // 生成的代码不保证过本仓库的 clippy 策略；与 `render.rs` 的夹具模块同一处理。
     #![allow(clippy::all, rust_2018_idioms)]
 
     slint::include_modules!();
 }
 
 /// 根元素自身也必须能被 `find_by_accessible_id` 找到；父指针沿两层容器
-/// `rooted-fixture → rooted-rack → rooted-chip` 正确闭合。
 #[test]
 fn root_accessible_id_is_findable_and_parents_form_a_chain() {
     yeban_ui_test_port::inspect::install_testing_backend();
@@ -79,7 +74,6 @@ fn arrow_and_delete_keys_press_and_release() {
             .unwrap_or_else(|err| panic!("{key:?} 释放必须成功: {err}"));
     }
 
-    // 松键不是只给修饰键用的：普通键释放后仍可继续点击，状态没有被卡住。
     port.dispatch_pointer_down("rooted-chip", 4.0, 4.0, PointerButton::Left)
         .expect("释放后的普通点击必须可用");
     port.dispatch_pointer_up(PointerButton::Left)

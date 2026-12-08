@@ -1,15 +1,8 @@
 //! `yeban-theory` 的统一错误类型。
-//!
-//! 本 crate 是不可信输入的落点：和弦符号、罗马数字级数、音名文本都可能来自
-//! MCP 代理（`yeban_propose_section` 的 `stylePreset` / `scale` 参数）或用户手打。
-//! 因此解析路径**绝不 panic**，一律返回 [`TheoryError`]。
 
 use thiserror::Error;
 
 /// `yeban-theory` 的统一错误类型。
-///
-/// 全部变体都是 `Copy` 语义（不携带 `String`），因此本类型派生 `Eq`；
-/// 需要保留原始输入文本时，由调用方在错误日志里自行拼接，避免在错误类型上分配。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum TheoryError {
     /// 音名文本无法解析（例如 `H4`、`C#`、空串）。
@@ -63,13 +56,6 @@ pub enum TheoryError {
     ZeroBars,
 
     /// 级数太密：请求的时长里放不下这么多个级数（每个级数至少要占一个 16 分音符）。
-    ///
-    /// 这里选择**显式报错**而不是静默丢级数或产出零长度区段 —— MCP 层据此回
-    /// `INVALID_PARAMS`，让调用方自己把 `bars` 调大。
-    ///
-    /// 同一个变体也承载节奏网格的同类错误：请求的 `onsets_per_bar` 超过小节内的
-    /// 16 分格位数时，[`crate::rhythm::metric_grid`] 用它报错（`degrees` 承载
-    /// 请求的 onset 数，`slots` 承载可用格位数），同样**不**静默钳制。
     #[error("progression is too dense: {degrees} degrees do not fit {slots} sixteenth-note slots")]
     ProgressionTooDense {
         /// 级数个数（节奏网格复用本变体时承载请求的 onset 数）。
@@ -135,9 +121,6 @@ pub enum TheoryError {
 
 impl TheoryError {
     /// 该错误是否属于"用户输入错误"（而不是内部一致性错误）。
-    ///
-    /// MCP 层用这个分类决定是回 `INVALID_PARAMS` 还是 `INTERNAL_ERROR`；
-    /// 本 crate 只负责分类，不做协议映射。
     #[must_use]
     pub const fn is_input_error(self) -> bool {
         matches!(

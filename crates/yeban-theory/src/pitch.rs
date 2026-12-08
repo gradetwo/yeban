@@ -1,24 +1,4 @@
 //! 音高、音名拼写与音程 [ARCH-DET-001]。
-//!
-//! 本模块把"音高"固定成**整数**语义，避免任何平台浮点行为泄漏到乐理判定里：
-//!
-//! - [`PitchClass`] — 0..12 的八度等价音级（C = 0）。
-//! - [`Pitch`] — MIDI note 0..=127（C-1 = 0，A4 = 69）。
-//! - [`Interval`] — 半音数 + 规范名称。
-//! - [`note_to_hz`] — 十二平均律频率，A4 = 440 Hz。
-//!
-//! ## 为什么频率走 `libm`
-//!
-//! `f64::powf` 在 std 里最终落到各平台的 `pow`，x86_64 与 AArch64 的
-//! 末位（ULP）可能不同。本 crate 的**判定逻辑**全部只用整数（半音、音级、
-//! 五度圈距离），浮点只出现在 `note_to_hz` 这一个输出口；即便如此也统一走
-//! `libm::pow`，与 [ARCH-DET-001] 的"统一启用纯 Rust `libm` 数学库"一致。
-//!
-//! ## 音名拼写
-//!
-//! [`NoteName`] 是"**音级 + 变音记号**"的拼写结果，而不是频率。它只用于
-//! 显示（`symbol()` / `Display`），判定永远回到 [`PitchClass`] 的整数比较。
-//! A 小调与 B♭ 大调里的同一个黑键必须显示成不同的字母，这就是拼写的全部意义。
 
 use core::fmt;
 use core::str::FromStr;
@@ -29,10 +9,6 @@ use crate::error::TheoryError;
 const MAX_NOTE_TEXT_LEN: usize = 5;
 
 /// 规范的音高名称：音级字母 + 变音记号。
-///
-/// `letter` 是 `0..7` 的音级序号（C=0, D=1, E=2, F=3, G=4, A=5, B=6），
-/// `alter` 是变音记号（`-2` 重降、`-1` 降、`0` 本位、`+1` 升、`+2` 重升）。
-/// 两者一起才能唯一决定一个 [`PitchClass`]，但一个 `PitchClass` 对应多个 `NoteName`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NoteName {
     /// 音级字母序号 (C=0 .. B=6)。
@@ -49,11 +25,6 @@ const LETTER_PITCH_CLASS: [u8; 7] = [0, 2, 4, 5, 7, 9, 11];
 
 impl NoteName {
     /// 构造一个音名。
-    ///
-    /// # Errors
-    ///
-    /// `letter` 不在 `0..7` 或 `alter` 不在 `-2..=2` 时返回
-    /// [`TheoryError::NoteNameUnknown`]。
     pub const fn new(letter: u8, alter: i8) -> Result<Self, TheoryError> {
         if letter >= 7 || alter < -2 || alter > 2 {
             return Err(TheoryError::NoteNameUnknown);
@@ -64,10 +35,7 @@ impl NoteName {
     /// 该拼写对应的音级。
     #[must_use]
     pub const fn pitch_class(self) -> PitchClass {
-        // 取模 12：Cbb(-2) = 10、B#(+1) = 0 都落在合法区间。
         let raw = LETTER_PITCH_CLASS[self.letter as usize] as i16 + self.alter as i16;
-        // `const fn` 里不能调用 `Result::expect`，但 `rem_euclid(12)` 的结果
-        // 必然落在 0..12，所以这里直接用不校验的构造器。
         PitchClass::from_raw(raw.rem_euclid(12) as u8)
     }
 
@@ -85,22 +53,11 @@ impl NoteName {
     }
 
     /// 把该拼写搬到另一个音级字母上，同时保持 [`PitchClass`] 不变。
-    ///
-    /// 变音记号是解出来的，可能落在重升/重降之外：
-    /// `B#4` 按字母 `C` 写就是 `C##`（需要 +2，合法）；
-    /// 而 `C` 按字母 `B` 写需要 -1（`Cb`），也是合法的。
-    /// 只有解出的变音记号超出 `-2..=2` 时才报错。
-    ///
-    /// # Errors
-    ///
-    /// 目标音级超出 `0..7`，或所需变音记号超出 `-2..=2` 时返回
-    /// [`TheoryError::NoteNameUnknown`]。
     pub const fn with_letter(self, letter: u8) -> Result<Self, TheoryError> {
         if letter >= 7 {
             return Err(TheoryError::NoteNameUnknown);
         }
         let pc = self.pitch_class().semitones() as i16;
-        // 口径与 [`PitchClass::name_for_letter`] 一致：rem_euclid 后归一到 -5..=6。
         let raw = (pc - LETTER_PITCH_CLASS[letter as usize] as i16).rem_euclid(12);
         let alter = if raw > 6 { raw - 12 } else { raw };
         Self::new(letter, alter as i8)
@@ -135,23 +92,14 @@ impl SpelledPitch {
     }
 
     /// 该拼写对应的 MIDI 音高。
-    ///
-    /// # Errors
-    ///
-    /// 结果不在 `0..=127` 时返回 [`TheoryError::PitchOutOfRange`]。
     pub fn to_pitch(self) -> Result<Pitch, TheoryError> {
         let value = (self.octave as i32 + 1) * 12 + self.name.pitch_class().semitones() as i32;
         Pitch::new(value)
     }
 
     /// 用给定音名拼写一个已知 MIDI 音高。
-    ///
-    /// # Errors
-    ///
-    /// `name` 与 `pitch` 不在同一八度区间时返回 [`TheoryError::PitchOutOfRange`]。
     pub fn from_pitch_with_name(pitch: Pitch, name: NoteName) -> Result<Self, TheoryError> {
         let pc = name.pitch_class().semitones() as i32;
-        // MIDI 0 = C-1，因此 octave = (midi - pc)/12 - 1。
         let diff = pitch.value() as i32 - pc;
         let octave = diff.div_euclid(12) - 1;
         if !(-1..=9).contains(&octave) {
@@ -182,14 +130,8 @@ impl FromStr for SpelledPitch {
     type Err = TheoryError;
 
     /// 解析 `C4` / `C#4` / `Db4` / `Cb-1` 这类科学音高记号写法。
-    ///
-    /// 大小写不敏感（`c#4` 合法）；变音记号接受 `#`、`b`，也接受 Unicode
-    /// `♯` / `♭`。
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let trimmed = text.trim();
-        // M1-D6：长度上限按**字符**数算，不是 UTF-8 字节数 —— `C♯-1`（4 字符 /
-        // 6 字节）与 `C♯♯4`（4 字符 / 8 字节）是合法音名；旧写法 `trimmed.len()`
-        // 数字节，把它们当超长拒绝。
         if trimmed.is_empty() || trimmed.chars().count() > MAX_NOTE_TEXT_LEN {
             return Err(TheoryError::NoteNameUnknown);
         }
@@ -207,8 +149,6 @@ impl FromStr for SpelledPitch {
         };
         let mut octave_start = trimmed.len();
         let mut alter: i8 = 0;
-        // 字母之后的所有变音记号在**同一条字符流**里消费，ASCII 与 Unicode
-        // 可以交错（`C♯#4` 是合法的双升 C4），遇到八度号才停。
         for (index, ch) in chars {
             match ch {
                 '#' | '♯' => alter = alter.saturating_add(1),
@@ -222,7 +162,6 @@ impl FromStr for SpelledPitch {
         let name = NoteName::new(letter, alter)?;
         let octave_text = &trimmed[octave_start..];
         if octave_text.is_empty() {
-            // 没有八度号：本 crate 的 `Pitch` 必须有八度，因此拒绝。
             return Err(TheoryError::NoteNameUnknown);
         }
         let octave: i8 = octave_text
@@ -238,10 +177,6 @@ pub struct PitchClass(u8);
 
 impl PitchClass {
     /// 构造一个音级。
-    ///
-    /// # Errors
-    ///
-    /// `value >= 12` 时返回 [`TheoryError::PitchOutOfRange`]。
     pub const fn new(value: u8) -> Result<Self, TheoryError> {
         if value >= 12 {
             return Err(TheoryError::PitchOutOfRange {
@@ -263,8 +198,6 @@ impl PitchClass {
     }
 
     /// 默认拼写：键盘上的自然音级用本位音，黑键一律用升号。
-    ///
-    /// 需要 `Db` 而不是 `C#` 时，调用方应使用 [`Self::spell_in_key`]。
     #[must_use]
     pub const fn default_name(self) -> NoteName {
         const SHARP_NAMES: [NoteName; 12] = [
@@ -321,21 +254,11 @@ impl PitchClass {
     }
 
     /// 在给定音阶的七个字母拼写里挑选一个字母，使拼写落在 `prefer_flat` 偏好的一侧。
-    ///
-    /// `letters` 是音阶按度数排列的七个字母序号。返回的字母会优先取
-    /// "默认拼写所需变音记号最少"的那个；平局时按 `prefer_flat` 打破。
-    ///
-    /// # Errors
-    ///
-    /// `letters` 为空或没有可行的变音记号时返回 [`TheoryError::NoteNameUnknown`]。
     pub fn spell_with_letters(
         self,
         letters: &[u8],
         prefer_flat: bool,
     ) -> Result<NoteName, TheoryError> {
-        // 代价 = 变音记号绝对值；平局时用"是否**违背**偏好"打平：
-        // 偏好降号时，带升号的候选罚 1、带降号的罚 0。取字典序更小的键，
-        // 因此 `prefer_flat` 下 Bb (1,0) 胜过 A# (1,1)。
         let mut best: Option<(u8, u8, NoteName)> = None;
         for &letter in letters {
             let Ok(candidate) = self.name_for_letter(letter) else {
@@ -359,18 +282,11 @@ impl PitchClass {
     }
 
     /// 用指定字母拼写本音级。
-    ///
-    /// # Errors
-    ///
-    /// 需要超过重升/重降的变音记号时返回 [`TheoryError::NoteNameUnknown`]。
     pub const fn name_for_letter(self, letter: u8) -> Result<NoteName, TheoryError> {
         if letter >= 7 {
             return Err(TheoryError::NoteNameUnknown);
         }
-        // 与 [`NoteName::with_letter`] 同一口径：先取最小有向差，再按八度
-        // 调整到最近的写法，只有重升/重降之外才报错。
         let raw = (self.0 as i16 - LETTER_PITCH_CLASS[letter as usize] as i16).rem_euclid(12);
-        // rem_euclid 后落在 0..11；> 6 时减去 12 得到 -5..=-1，即"最接近的写法"。
         let alter = if raw > 6 { raw - 12 } else { raw };
         if alter < -2 || alter > 2 {
             return Err(TheoryError::NoteNameUnknown);
@@ -382,10 +298,6 @@ impl PitchClass {
     }
 
     /// 向上移调 `semitones` 个半音（对 12 取模）。
-    ///
-    /// 加法在 `i32` 上做：`self` 最大 11，`semitones` 可以取 `i16::MAX`
-    /// （`11 + 32767` 已经超出 `i16`），在 `i16` 上相加会溢出
-    /// （debug 下 panic，release 下回绕后给出错的音级）。
     #[must_use]
     pub fn transpose(self, semitones: i16) -> Self {
         Self((i32::from(self.0) + i32::from(semitones)).rem_euclid(12) as u8)
@@ -451,17 +363,6 @@ impl fmt::Display for PitchClass {
 }
 
 /// 解析只含音级、不含八度号的根音文本，例如 `C`、`F#`、`Bb`、`eb`。
-///
-/// 和弦符号的根音（`Cmaj7` 的 `C`）与音阶文本（`F# harmonic_minor` 的 `F#`）
-/// 都走这里，保证两处的变音记号口径完全一致。
-///
-/// # Errors
-///
-/// 文本为空、音级字母非法，或变音记号超出重升/重降时返回
-/// [`TheoryError::NoteNameUnknown`]。
-///
-/// 变音记号在 `i32` 上累加：记号个数就是输入长度，因此本函数对**任意长度**的
-/// 输入都不 panic（见 `a_long_run_of_accidentals_is_rejected_instead_of_overflowing`）。
 pub fn parse_pitch_class(text: &str) -> Result<PitchClass, TheoryError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -478,12 +379,6 @@ pub fn parse_pitch_class(text: &str) -> Result<PitchClass, TheoryError> {
         'B' => 6,
         _ => return Err(TheoryError::NoteNameUnknown),
     };
-    // 累加在 `i32` 上做：变音记号的个数**就是输入长度**，本函数没有
-    // `SpelledPitch` 那条 `MAX_NOTE_TEXT_LEN` 上限，在 `i8` 上累加会在第 128 个
-    // 同号记号处溢出（debug 与开启溢出检查的 release 档都 panic；Cargo 默认关闭
-    // 检查的 release 档回绕 —— 回绕值可能落在 `-2..=2` 内而被当成合法音名）。
-    // 区间判定只做一次，且与 `NoteName::new` 的 `-2..=2` 同口径，因此**装得下的
-    // 输入与旧口径逐位相同**；饱和加法让任意长度的输入都不 panic。
     let mut alter: i32 = 0;
     for ch in chars {
         match ch {
@@ -514,10 +409,6 @@ pub const A4_HZ: f64 = 440.0;
 
 impl Pitch {
     /// 构造一个 MIDI 音高。
-    ///
-    /// # Errors
-    ///
-    /// 超出 `0..=127` 时返回 [`TheoryError::PitchOutOfRange`]。
     pub const fn new(value: i32) -> Result<Self, TheoryError> {
         if value < 0 || value > 127 {
             return Err(TheoryError::PitchOutOfRange {
@@ -528,9 +419,6 @@ impl Pitch {
     }
 
     /// 内部使用的不校验构造：调用方必须已经保证 `value < 128`。
-    ///
-    /// `const fn` 里不能 panic，因此越界断言只在 debug 构建生效；所有生产
-    /// 调用点都来自本模块的常量表或已经过 [`Pitch::new`] 校验的路径。
     pub(crate) const fn from_raw(value: u8) -> Self {
         Self(value & 0x7f)
     }
@@ -556,7 +444,6 @@ impl Pitch {
     /// 科学音高记号法的八度号（C4 = 60 → 4）。
     #[must_use]
     pub const fn octave(self) -> i8 {
-        // MIDI 0 = C-1。
         ((self.0 / 12) as i8) - 1
     }
 
@@ -573,10 +460,6 @@ impl Pitch {
     }
 
     /// 移调，结果越界则报错。
-    ///
-    /// # Errors
-    ///
-    /// 结果不在 `0..=127` 时返回 [`TheoryError::PitchOutOfRange`]。
     pub const fn transposed(self, semitones: i16) -> Result<Self, TheoryError> {
         Self::new(self.0 as i32 + semitones as i32)
     }
@@ -621,7 +504,6 @@ macro_rules! pitch_constants {
     };
 }
 
-// C-1 = 0，因此第 n 个八度的 C 是 12 * (n + 1)。
 pitch_constants!(12; C0, 0, CS0, 1, D0, 2, DS0, 3, E0, 4, F0, 5, FS0, 6, G0, 7, GS0, 8, A0, 9, AS0, 10, B0, 11);
 pitch_constants!(24; C1, 0, CS1, 1, D1, 2, DS1, 3, E1, 4, F1, 5, FS1, 6, G1, 7, GS1, 8, A1, 9, AS1, 10, B1, 11);
 pitch_constants!(36; C2, 0, CS2, 1, D2, 2, DS2, 3, E2, 4, F2, 5, FS2, 6, G2, 7, GS2, 8, A2, 9, AS2, 10, B2, 11);
@@ -634,9 +516,6 @@ pitch_constants!(108; C8, 0, CS8, 1, D8, 2, DS8, 3, E8, 4, F8, 5, FS8, 6, G8, 7,
 pitch_constants!(120; C9, 0, CS9, 1, D9, 2, DS9, 3, E9, 4, F9, 5, FS9, 6, G9, 7);
 
 /// 十二平均律频率：`hz = 440 * 2^((midi - 69)/12)`。
-///
-/// 使用 `libm::pow` 而非 `f64::powf`，以对齐 [ARCH-DET-001] 对
-/// "统一启用纯 Rust `libm` 数学库"的要求（跨 x86_64 / AArch64 更稳定）。
 #[must_use]
 pub fn note_to_hz(midi: u8) -> f64 {
     let exponent = (f64::from(midi) - f64::from(A4_MIDI)) / 12.0;
@@ -644,12 +523,6 @@ pub fn note_to_hz(midi: u8) -> f64 {
 }
 
 /// 与 [`note_to_hz`] 互逆：把频率换算回最近的 MIDI 音高。
-///
-/// 越界频率会被夹到 `0..=127`；非正/NaN 输入返回 `Err`。
-///
-/// # Errors
-///
-/// `hz` 不是有限正数时返回 [`TheoryError::PitchOutOfRange`]。
 pub fn hz_to_note(hz: f64) -> Result<Pitch, TheoryError> {
     if !hz.is_finite() || hz <= 0.0 {
         return Err(TheoryError::PitchOutOfRange { value: 0 });
@@ -666,9 +539,6 @@ pub fn hz_to_note(hz: f64) -> Result<Pitch, TheoryError> {
 }
 
 /// 音程：半音数（0..=12）加规范名称。
-///
-/// 名称采用**英文缩写**（`P1` `m3` `P5` `M7` `A4` …），这是和声学教材的通用写法，
-/// 不依赖任何特定语言的翻译表。`P` 完全、`M` 大、`m` 小、`A` 增、`d` 减。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Interval {
     /// 半音数 `0..=12`。
@@ -681,11 +551,6 @@ pub struct Interval {
 
 impl Interval {
     /// 构造一个音程。
-    ///
-    /// # Errors
-    ///
-    /// `semitones > 12` 时返回 [`TheoryError::PitchOutOfRange`]（本 crate 只用
-    /// 单八度内音程；复音程由调用方叠加八度表示）。
     pub const fn new(semitones: u8) -> Result<Self, TheoryError> {
         if semitones > 12 {
             return Err(TheoryError::PitchOutOfRange {

@@ -1,32 +1,4 @@
 //! ⭐ 任务单 `#221`：**内嵌装配**的 `mcp_mount::session_dispatcher` 真的走完
-//! "绑采样器 → 渲染母带 → 真的是那个音色"（验收 `#220` 的缺陷 ① ②），
-//! 并把它与 **app 的 CLI 导出腿（`render_core` → `arm_pending_sfz`）** 并排比读数。
-//!
-//! ## 这一节量什么（对象 ＋ 单位）
-//!
-//! | 量 | 来源 | 单位 |
-//! | :--- | :--- | :--- |
-//! | `data.sha256` | `yeban_render_master` | 64 位十六进制（母带文件字节） |
-//! | `data.peak.before` | 同上（抖动/量化**之前**的浮点母带峰值） | 满刻度线性幅度 |
-//! | `data.sources[].sampler.label` | 同上（本单新增的 per-track 读数） | 与 `--export-wav` 同形的 `sfz(...)` 行 |
-//! | CLI 腿峰值 | `render_core::render_project_f32_with_assets_under` 返回的 `samples` 上独立求 `max |x|` | 同上 |
-//! | CLI 腿 `sfz(...)` | 同一个返回值的 `source_label` | 同上 |
-//!
-//! ## 装配（这两条为什么都要）
-//!
-//! | 腿 | `Dispatcher` 从哪来 | 它证什么 |
-//! | :--- | :--- | :--- |
-//! | 内嵌 | [`super::session_dispatcher`]（生产路径 `InProcessMcp::start_for_project` 的**同一个符号**） | app 进程内托管的控制面能绑采样器并渲染 |
-//! | stdio 形 | [`super::embedded_sfz_tools::stdio_shaped`]（`yeban-mcp` 二进制的三行 ＋ 会话注入） | 两条装配在**同一批读数**上一致（差异只有时钟与 `read_only`） |
-//!
-//! ⚠ 两条腿的 `Dispatcher` **都不是**在测试里 `Dispatcher::new` 手搭的：一旦复制装配，
-//! "结构共享"就又回来了，而本单的存在理由正是让**生产装配**真的驱动新能力。
-//!
-//! ## 它**不**证什么
-//!
-//! ⛔ 没人耳听过（"真的是那个音色"在这里的定义是：**文件字节与峰值随绑定改变**、
-//! 且与 CLI 同一条音源给出**同一个峰值**）。⛔ 不证用户机器上的真 SFZ 库
-//! （夹具全部写在 `std::env::temp_dir()` 下，`Drop` 删除）。
 
 use std::path::Path;
 
@@ -41,7 +13,6 @@ use super::embedded_sfz_tools::{
 };
 
 /// 与 `embedded_sfz_tools::stdio_shaped` 同形，但**工程由调用方给**
-/// （并列比读数时两条腿必须拿到同一份工程）。
 fn stdio_shaped_with(
     project: &yeban_model::YebanProjectV1,
     scratch: &Scratch,
@@ -61,8 +32,6 @@ fn stdio_shaped_with(
             scratch.join("stdio-session.yeban"),
             project.clone(),
             read_only,
-            // ⭐ 与内嵌腿同一份池（T-FIX-734 的共享接线）：对照的两条腿必须在同一份
-            // `filled` 资产上读数，否则一腿放 kick、一腿静音，峰值/sha 必然漂移。
             filled_project_assets(),
         )
         .expect("注入工程");
@@ -70,18 +39,12 @@ fn stdio_shaped_with(
 }
 
 /// 一条**全覆盖**区域：`lokey=0 hikey=127` ⇒ 样本工程里任何一个音符都能落到它上面。
-///
-/// 为什么不用 `key=<某个音高>`：`filled_project` 的音符集不是本判据的被测对象，
-/// 判据要的是"绑了采样器 ⇒ 发声体换成这份 SFZ"，不是"某一条 key 映射对不对"。
 const FULL_RANGE_SFZ: &str = "<region> sample=sampler.wav lokey=0 hikey=127 pitch_keycenter=60\n";
 
 /// 注入的墙钟（与 `#219` 同值；只进报文字段，不进文件字节）。
 const INJECTED_NOW_MS: u64 = 1_760_000_000_000;
 
 /// ⭐ T-FIX-734 的共享接线钉：写会话在 `filled` 派生工程上必须能落盘。
-/// 池里缺 kick 字节时存盘审计（`missing_audio_assets`）把保存当悬空资产拒绝，
-/// 于是本断言是"池真的带进会话了"的直接探针 —— 把挂载实参改回 `Vec::new()`，
-/// 这里必红（`missingAudioAsset`），而渲染本身不会红（缺件只静音）。
 fn assert_session_carries_filled_assets(dispatcher: &mut Dispatcher, path: &Path) {
     let saved = call(
         dispatcher,
@@ -214,22 +177,16 @@ fn bound_project_of(
 }
 
 /// ⭐ 判据 5（内嵌腿）：`session_dispatcher` 造出来的会话真的能**绑采样器并把它渲染出来**。
-///
-/// 承重断言是**不相等**：绑之前与绑之后的 `sha256` 必须不同、峰值必须不同，
-/// 且 per-track 读数点名了采样器（`#220` 缺陷 ② 修复前这三条全都不成立）。
 #[test]
 fn the_embedded_dispatcher_binds_a_sampler_and_the_export_really_changes() {
     let scratch = Scratch::new("sampler-bind");
-    // 0.5 常量样本 ⇒ 峰值可独立估算（区域增益会缩小它，但比例是确定的）。
     write_constant_wav(&scratch.join("sampler.wav"), 0.5, 48_000, 48_000);
     let sfz = scratch.write_sfz("sampler.sfz", FULL_RANGE_SFZ);
     let sfz_path = sfz.display().to_string();
 
-    // ---- 腿 0：不绑采样器的同一条会话形状 ----
     let mut plain = embedded(&scratch, false);
     let (sha_plain, peak_plain, _) = render(&mut plain, Channel::Http, &scratch, "plain");
 
-    // ---- 腿 1：经 MCP 绑定，再渲染 ----
     let mut bound = embedded(&scratch, false);
     let track = midi_track_of(&mut bound, Channel::Http);
     bind_sampler(&mut bound, Channel::Http, &track, &sfz_path);
@@ -279,13 +236,6 @@ fn the_embedded_dispatcher_binds_a_sampler_and_the_export_really_changes() {
 }
 
 /// ⭐ 判据 4 ＋ 5（两条装配）：同一份工程、同一份 SFZ ⇒
-/// **MCP 导出**与 **CLI 导出腿**（`render_core` → `arm_pending_sfz`）给出同一个峰值、
-/// 同一条 `sfz(...)` 读数；两条 MCP 装配（内嵌 / stdio 形）彼此逐位一致。
-///
-/// 三条承重读数：
-/// - `peak` **相等**（同一音源路径的判据；不是"差不多"）；
-/// - CLI 的 `sfz(...)` 行与 MCP 的 per-track 行**逐字相同**；
-/// - 内嵌腿与 stdio 形腿的 `sha256` **逐字节相同**。
 #[test]
 fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
     let scratch = Scratch::new("sampler-parity");
@@ -293,10 +243,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
     let sfz = scratch.write_sfz("sampler.sfz", FULL_RANGE_SFZ);
     let sfz_path = sfz.display().to_string();
 
-    // ⭐ `#222`：本判据以前把 `bpm` 钉成 60 来回避两条口径差（CLI 的
-    // `track_notes_in_frames` 不看 `bpm`；引擎 SFZ 支路把块内起音提前到块首 ⇒
-    // 两个相邻脉冲叠加成 2.000000×）。两条都已修（见 `render_core`／`synth.rs`
-    // 的 `#222` 段），因此现在直接用夹具自己的 **120 BPM** 跑，⛔ 不再调参回避。
     let parity_project = {
         let mut project = project_without_note_probability();
         project.bpm = 120.0;
@@ -304,10 +250,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
         project
     };
 
-    // ---- 内嵌腿 ----
-    // ⭐ T-FIX-734 的共享接线：`parity_project` 源自 `filled_project()`，池必须带
-    // `filled_project_assets()`，⛔ 不能是空池 —— 空池时 Bass 轨的 kick 片段在
-    // 会话 CAS 池里查不到字节（渲染静音、`yeban_save_project` 被存盘审计拒绝）。
     let mut embedded_dispatcher = super::session_dispatcher(
         &parity_project,
         &scratch.join("parity-embedded.yeban"),
@@ -315,8 +257,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
         filled_project_assets(),
     )
     .expect("内嵌会话装配");
-    // 回归钉：池真的带进去了 —— 空池时这一步被 `missingAudioAsset` 拒绝
-    //（T-FIX-734 的红复现），改回 `Vec::new()` 本断言必红。
     assert_session_carries_filled_assets(
         &mut embedded_dispatcher,
         &scratch.join("parity-embedded.yeban"),
@@ -330,7 +270,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
         "embedded",
     );
 
-    // ---- stdio 形腿（同一个项目、同一条绑定；差异只有时钟与 read_only） ----
     let mut stdio_dispatcher = stdio_shaped_with(&parity_project, &scratch, INJECTED_NOW_MS, false);
     let stdio_track = midi_track_of(&mut stdio_dispatcher, Channel::Stdio);
     assert_eq!(stdio_track, track, "两条装配必须看到同一条轨");
@@ -343,15 +282,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
     let (sha_stdio, peak_stdio, _) =
         render(&mut stdio_dispatcher, Channel::Stdio, &scratch, "stdio");
 
-    // ---- CLI 腿：`render_core` →（`TrackV3.sampler` ⇒ `arm_pending_sfz`） ----
-    //
-    // ⭐ `#222` 的取证与修法（本判据现在钉的是**修后**的 1.000000×）：
-    // 旧实现实测 `block=468 first=59904 voices=2 starts=[0,48000,60000,95400,144000]`
-    // —— 同一 MIDI 音符（`ratchet=2`）拆出的两个脉冲里，起点 60000 的那个被
-    // `render_track` 在**块首**触发，而 `SfzVoicePool` 从块首写 `out` ⇒ 它提前 96 帧
-    // 与前一脉冲叠加，峰值 = 单声部 `0.219463661` 的**恰好 2 倍**
-    // （`0.438927323`）。修法见 `synth.rs` 的 `#222` 段：按音符起始帧**分段**触发/渲染
-    // ⇒ 每个声部从自己的帧起振，块内无中途起音时输出逐位不变。
     let mut ratios: Vec<f64> = Vec::new();
     let mut labels: Vec<(String, String)> = Vec::new();
     for (value, tag) in [(0.5_f64, "half"), (0.25_f64, "quarter")] {
@@ -368,7 +298,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
             &cli_project,
             options,
             None,
-            // ⭐ 与两条 MCP 腿同一份池：CLI 腿不带池就听不见 kick，峰值比值必漂。
             &filled_project_assets(),
             Some(scratch.dir()),
         )
@@ -377,9 +306,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
             .samples
             .iter()
             .fold(0.0f32, |acc, sample| acc.max(sample.abs()));
-        // MCP 腿用**同一份**样本重渲一次（两档各一次）。
-        // ⭐ 与 :282 同一条共享接线（T-FIX-734）：`parity_project` 源自
-        // `filled_project()`，池必须带 `filled_project_assets()`。
         let mut dispatcher = super::session_dispatcher(
             &parity_project,
             &scratch.join(&format!("parity-{tag}.yeban")),
@@ -412,21 +338,17 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
         labels.push((rendered.source_label.clone(), mcp_label));
     }
 
-    // ① 两条腿的 `sfz(...)` 读数**逐字相同**（音源路径同一份的机械证据）。
     for (cli_label, mcp_label) in &labels {
         assert!(
             cli_label.contains(mcp_label),
             "CLI 的 source_label 必须包含与 MCP 逐字相同的 sfz(...) 行: {cli_label} vs {mcp_label}"
         );
     }
-    // ② 两档样本的 CLI/MCP 峰值比必须**相等**（同一个比值，不是"差不多"）。
     assert!(
         (ratios[0] - ratios[1]).abs() < 1.0e-5,
         "两档样本的 CLI/MCP 峰值比必须相同: {:?}",
         ratios
     );
-    // ③ ⭐ `#222` 修后的目标值：**1.000000**（两档都是）。旧值 2.000000 的取证见
-    //    `synth.rs` 的 `#222` 段与报告：`voices=2`、第二个脉冲提前 96 帧叠加。
     for (index, ratio) in ratios.iter().enumerate() {
         assert!(
             (ratio - 1.0).abs() < 1.0e-5,
@@ -434,7 +356,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
             ratios
         );
     }
-    // ④ 两条 MCP 装配（内嵌 / stdio 形）逐字节一致 —— 时钟与 read_only 不进音频。
     assert_eq!(
         sha_embedded, sha_stdio,
         "两条装配的母带字节必须相同（时钟/read_only 不进音频路径）"
@@ -448,18 +369,6 @@ fn the_mcp_export_and_the_cli_leg_agree_about_the_sampler() {
 }
 
 /// ⭐ 任务单 `#255`：**同一份工程、同一个 `pan` ⇒ CLI 腿与 MCP 腿的左右比相同**。
-///
-/// 判据的载体是**一条只有一个音符的采样器轨**（Master ＋ Lead，Lead 绑 `TrackV3.sampler`）：
-/// 只有一条发声轨 ⇒ 母带左右峰值就是这条轨的左右输出，⛔ 不会被别的轨混掉。
-///
-/// 两条腿：
-/// * **MCP 腿**：`session_dispatcher` → `yeban_render_master` → 24-bit WAV 逐声道峰值；
-/// * **CLI 腿**：`render_core::render_project_f32_with_assets_under` 的 `f32` 样本逐声道峰值。
-///
-/// 读数：
-/// * `pan = -0.5` ⇒ 两条腿的 `L/R` 都等于 `tan(3π/8)`，两值之差 < 1e-6；
-/// * `pan = -1` ⇒ CLI 的右声道**逐位 0**；MCP 的右声道只剩 TPDF 抖动（≤ 1 LSB，量化前
-///   逐位 0 由 `render::tests` 的源级判据钉住）。
 #[test]
 fn the_two_sides_agree_about_a_panned_sampler_track() {
     let scratch = Scratch::new("sampler-pan-agree");
@@ -472,12 +381,6 @@ fn the_two_sides_agree_about_a_panned_sampler_track() {
     for (pan, tag) in [(-0.5_f32, "pan-minus-0.5"), (-1.0, "pan-full-left")] {
         let project = single_track_sampler_project(pan, &sfz_path);
 
-        // ---- MCP 腿 ----
-        // ⭐ 空池是**正确**的，不是 T-FIX-734 的遗留：`single_track_sampler_project`
-        // 是手搭的单轨工程，`clip_pool` 里只有一条 MIDI 片段、没有任何音频片段
-        // 引用 —— 唯一的音频（`sampler.wav`）在绑定时由 SFZ 从 scratch 目录读，
-        // 不走会话 CAS 池。传 `filled_project_assets()` 反而会往会话里塞一份
-        // 与工程无关的 kick 字节。
         let mut dispatcher = super::session_dispatcher(
             &project,
             &scratch.join(&format!("{tag}-mcp.yeban")),
@@ -492,7 +395,6 @@ fn the_two_sides_agree_about_a_panned_sampler_track() {
             "MCP 腿必须走采样器音源: {response}"
         );
 
-        // ---- CLI 腿 ----
         let options = crate::export_wav::WavExportOptions {
             frames: 48_000,
             sample_rate: 48_000,
@@ -678,22 +580,6 @@ fn channel_peaks(path: &Path) -> (f64, f64) {
 }
 
 /// ⭐ 判据 4（任务单 `#222`）：**CLI 的 tick→帧换算必须看 `bpm`**，且与 MCP 的
-/// `render_math::note_frame_span` **逐值同解**。
-///
-/// # 量什么
-///
-/// 一条只有一个音符（tick 960，时值 480 tick）的工程，在 `bpm = 60 / 90 / 120 / 174`
-/// 四个值下：
-/// * `track_notes_in_frames` 给出的 `(起始帧, 时值帧)`；
-/// * `note_frame_span(960, 480, 0, PPQ, bpm, 48000)` 给出的 `(start, end)`。
-///
-/// 两者必须**逐值相等**（单位：帧 @ 48 kHz）。
-///
-/// # 怎么变红
-///
-/// 把 `track_notes_in_frames` 里的模型调用改回 `tick * sample_rate / 960`（旧口径）⇒
-/// 四个值里只有 `bpm = 60` 仍然相等，其余三个的起始帧全部偏小
-/// （例如 `bpm = 174`：旧 48000 vs 新 16552）。
 #[test]
 fn the_cli_note_frames_follow_tempo_like_the_mcp_converter() {
     let mut project = project_without_note_probability();
@@ -754,14 +640,12 @@ fn the_cli_note_frames_follow_tempo_like_the_mcp_converter() {
         );
         readings.push((bpm, start, duration, mcp_start, mcp_duration));
     }
-    // 目标值之一（`bpm = 60`）：**旧口径**在这里恰好同解 ⇒ 修 bpm 不许破坏它。
     let (_, start, duration, _, _) = readings[0];
     assert_eq!(
         (start, duration),
         (48_000, 24_000),
         "⛔ bpm=60 时旧口径 `tick × 48000 / 960` 与 MCP 同解 ⇒ 必须逐值不变"
     );
-    // 反向对照：非 60 BPM 的读数必须**真的变**（否则上面的四个相等可能是空转）。
     assert_ne!(
         readings[1].1, start,
         "bpm=90 的起始帧必须与 bpm=60 不同（旧口径会相同）"
@@ -769,18 +653,10 @@ fn the_cli_note_frames_follow_tempo_like_the_mcp_converter() {
 }
 
 /// ⭐ 判据 5（任务单 `#222`）：`bpm == 60` 时新换算必须与**旧算式逐值相同**。
-///
-/// 旧算式（`#222` 之前）：`start = tick × sr / 960`、
-/// `duration = duration_ticks × sr / 960`（整数除法）。
-/// 新算式在 `bpm = 60` 时 `60 / (960 × 60) = 1 / 960` ⇒ 数学上同解；本判据把
-/// **整个夹具的每一个音符**逐值对一遍，证明"bpm=60 的导出字节不变"不是抽样结论。
 #[test]
 fn the_tempo_fix_is_a_no_op_at_sixty_bpm() {
     let mut project = project_without_note_probability();
     project.bpm = 60.0;
-    // 本判据量的是 **tick→帧换算**，不是排程展开。`filled_project` 自带
-    // `ratchet=2` / `micro_timing_ticks=-12`（排程展开另有判据）⇒ 先归一成
-    // "一颗音符、一遍、不偏移"，否则这里的比较对象不再是换算本身。
     for track in project.tracks.values_mut() {
         for placement in track.clips.values_mut() {
             placement.muted = false;
@@ -836,44 +712,16 @@ fn the_tempo_fix_is_a_no_op_at_sixty_bpm() {
     assert!(!new.is_empty(), "夹具必须真的带音符（否则相等是空转）");
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ 任务单 `#225`：**内嵌装配**也真的把削波预警带出来（⛔ 不自动改增益）
-// ---------------------------------------------------------------------------
-//
-// ## 这一条量什么（对象 ＋ 单位）
-//
-// | 量 | 来源 | 单位 |
-// | :--- | :--- | :--- |
-// | `data.warnings` 的条数 | 内嵌会话的 `yeban_render_master` 响应 | 条 |
-// | `data.warnings[].suggestedTrimDb` | 同上（建议的母带 trim） | dB（负值 = 减） |
-// | `data.sources[].peakDbfs` | 同上（逐源峰值） | dBFS |
-//
-// ## 它**不**证什么
-//
-// ⛔ 没人耳听；⛔ 不证"减完就好听"（预警只说明"会削波"与"减多少能不过载"）。
-// ⚠ 本判据在 `yeban-app`（含 slint / cpal 重依赖）里 ⇒ **本机不编译**，判决由 CI 给。
-// stdio 那一半在 `crates/yeban-mcp/tests/stdio_e2e.rs` 的
-// `the_stdio_binary_warns_when_the_export_clips`（本机可跑）。
-
 /// ⭐ `#225` 判据 5（内嵌腿）：`session_dispatcher` 造出来的会话在**会削波**的工程上
-/// 返回恰好一条 `exportClipping` 预警，带建议 trim 与逐源峰值。
-///
-/// 夹具：`filled_project` 的**每一条轨**（含母带轨）推子 +24 dB ⇒ 必然过载。
-/// 承重断言：`clippedSamples > 0` ＋ `exportClipping` 预警恰好一条 ＋ `suggestedTrimDb < 0`。
-/// 注：母带轨推子 +24 dB 同时触发 A-4 的 `masterFaderAboveUnity` 预警，属预期行为，
-/// 本判据只数 `exportClipping`，不断言预警总数。
 #[test]
 fn the_embedded_dispatcher_surfaces_the_clipping_warning() {
     let scratch = Scratch::new("clip-warning");
     let mut project = project_without_note_probability();
-    // 母带轨也一起推 ⇒ "母带增益在求和之后"那条路径也被推到过载。
     for track in project.tracks.values_mut() {
         track.volume_db = 24.0;
     }
     project.validate().expect("过载夹具工程必须合法");
 
-    // ⭐ 与 :282 同一条共享接线（T-FIX-734）：本工程源自 `filled_project()`，
-    // 池必须带 `filled_project_assets()`，⛔ 不能是空池。
     let mut dispatcher = super::session_dispatcher(
         &project,
         &scratch.join("clip-warning.yeban"),
@@ -927,8 +775,6 @@ fn the_embedded_dispatcher_surfaces_the_clipping_warning() {
         warning["loudestSource"]["track"].is_string(),
         "必须点名最响的源: {warning}"
     );
-    // ⛔ 不自动改增益：响应里只有读数与建议；音频字节由同一次响应的 sha256 报出，
-    // 这里断言它是 64 位十六进制（真落盘了）而不是"改过增益后的另一份"。
     assert_eq!(sha.len(), 64, "sha256 必须是 64 位十六进制: {sha}");
     let sources = data["sources"].as_array().expect("sources");
     assert!(!sources.is_empty(), "{response}");

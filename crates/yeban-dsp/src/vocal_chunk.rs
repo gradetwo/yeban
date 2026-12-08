@@ -1,57 +1,4 @@
 //! 静音感知分块：渲染 chunk 边界规划与分块渲染（P1-2，vocaledit Phase 2 第 5 项）。
-//!
-//! 本模块实现跟进清单 P1-2 与开发计划 §3 第 5 项的分块原则：长音频渲染
-//! 分块时，块边界只落在检测到的静音段内，绝不在浊音核中间切；无合规静音
-//! 时宁可不断尾（尾段单 chunk 扛到底），也不任意切浊音。
-//!
-//! * **静音分类**：与 Phase 1 `vocal_timemap` 同算法——RMS 20 ms 窗／
-//!   10 ms 跳，阈值复用 Phase 1 公开常量 [`SILENCE_DB`]，持续 ≥
-//!   [`SILENCE_MIN_S`] 的低能量段为静音，其余为换气。`rms_curve` 与
-//!   `gap_segments` 在 Phase 1 里是私有的，本模块按同一算法重写，
-//!   不改 Phase 1 文件（Phase 1 diff 为 0 行）。
-//! * **规划器**：[`plan_chunks`] 游走切分：剩余超过目标块长时，找第一
-//!   个中点落在 `[cursor + min_chunk_s, end − min_chunk_s]` 内的可切
-//!   静音段（段长 ≥ `min_cut_silence_s`），在段中点（hop 对齐）切一刀；
-//!   找不到合规静音即停。
-//! * **渲染器**：[`render_chunked`] 每 chunk 调一次调用方闭包（闭包内
-//!   每 chunk 新建渲染器实例，保证状态新鲜），拼接输出；每 chunk 输出
-//!   长度须等于输入长度，否则报 [`ChunkError`]。
-//!   [`render_chunked_with_lead_in`] 是交叠变体：每 chunk 从切点减
-//!   lead_in 起渲染，拼接时丢弃 lead_in 段输出（lead_in 取自同一静音
-//!   段内，见 [`ChunkCut::lead_in_samples`]）。
-//! * **收据**：[`ChunkPlan`] 含每刀的采样下标、每刀所落的静音段起止、
-//!   每 chunk 起止与长度、配置快照。
-//!
-//! # 离线限定
-//!
-//! 本模块只用于离线渲染，绝不进入实时回调（与 `vocal_timemap` 同款
-//! 离线限定）：规划与渲染均分配输出与收据。
-//!
-//! # Clean-room
-//!
-//! 本模块只按跟进清单 P1-2 的算法描述重写（分块目标 5 秒、最小 3 秒、
-//! 只在检测到的静音内切块、hop 对齐、无合规静音时不断尾），未打开、
-//! 未对照、未粘贴任何 OpenTune 代码。OpenTune 本体 AGPL-3.0，禁入
-//! MIT 仓库。
-//!
-//! # 等价性说明
-//!
-//! 切块渲染与整行渲染是否逐位相同，取决于渲染器状态：分块后每 chunk
-//! 用新实例渲染，实例状态在静音段内是否收敛到整行实例的状态，须实测
-//! 判定，不得先验断言。
-//!
-//! * **不带漂移携带**（[`render_chunked`]＋每 chunk 新实例）：实测否定
-//!   逐位相同——两路输出差一个恒定时移（合成信号最佳滞后 SSE 比 lag 0
-//!   小四个量级以上；pilot take 最佳滞后 146 采样）。见
-//!   `~/workspace/vocaledit-phase2/REPORT-p1-2.md`，测试
-//!   `fresh_instances_still_drift_by_time_shift` 把该形态钉死。
-//! * **带漂移携带**（[`render_chunked_with_drift_carry`]／
-//!   [`render_chunked_with_drift_carry_and_lead_in`]）：上一 chunk
-//!   结束时的漂移状态传给下一 chunk 的新实例，切块输出与整行输出逐位
-//!   相同（滞后 0，含切点静音段内的 240 采样淡出尾）；测试
-//!   `chunked_with_drift_carry_matches_whole_bit_identical` 与 take
-//!   探针（`vocal_align --chunked-carry`）实测。机制见
-//!   `vocal_pitch_shift` 模块文档「漂移携带」。
 
 use crate::vocal_pitch_shift::{DriftState, PitchShiftConfig, PitchShifter};
 use crate::vocal_timemap::{SILENCE_DB, SILENCE_MIN_S};
@@ -79,13 +26,10 @@ pub struct ChunkPlanConfig {
     /// 静音判定分贝（RMS 低于此即低能量）。默认 [`SILENCE_DB`]。
     pub silence_db: f64,
     /// 静音最短持续（秒）：短于此的低能量段按换气处理，不按静音吸收。
-    /// 默认 [`SILENCE_MIN_S`]。
     pub min_silence_s: f64,
     /// 可切静音段的最小长度（秒）：只有段长 ≥ 此值的静音段才能落刀。
-    /// 默认 `0.100`。
     pub min_cut_silence_s: f64,
     /// lead-in 交叠长度（秒）：交叠渲染时每 chunk 从切点减此值起渲染。
-    /// 默认 `0.050`。
     pub lead_in_s: f64,
 }
 
@@ -104,14 +48,6 @@ impl Default for ChunkPlanConfig {
 
 impl ChunkPlanConfig {
     /// 校验全部字段。不合法时 panic（构造期错误，不应进入渲染）。
-    ///
-    /// # Panics
-    ///
-    /// `target_chunk_s <= 0` 或非有限、`min_chunk_s <= 0` 或非有限、
-    /// `min_chunk_s > target_chunk_s`、`silence_db` 非有限或 `>= 0`、
-    /// `min_silence_s <= 0` 或非有限、`min_cut_silence_s < hop`
-    /// （0.010 s）或非有限、`lead_in_s < 0` 或非有限或
-    /// `> min_cut_silence_s` 时 panic。
     pub fn validate(&self) {
         assert!(
             self.target_chunk_s.is_finite() && self.target_chunk_s > 0.0,
@@ -197,7 +133,6 @@ pub struct ChunkCut {
     /// 切点所落静音段的终点（采样下标，左闭右开）。
     pub silence_end: usize,
     /// 交叠渲染时下一 chunk 从切点减此采样数起渲染（已钳制到
-    /// `at - silence_start` 以内，落在同一静音段内）。
     pub lead_in_samples: usize,
 }
 
@@ -264,7 +199,6 @@ fn hop_samples(sample_rate: u32) -> usize {
 }
 
 /// 输入 PCM 的 RMS 曲线（20 ms 窗、10 ms 跳），与 Phase 1
-/// `vocal_timemap::rms_curve` 同算法（该函数是私有的，此处重写）。
 fn rms_curve(source: &[f32], sample_rate: u32) -> Vec<f32> {
     let win = (sample_rate as usize * 20 / 1000).max(1);
     let hop = hop_samples(sample_rate);
@@ -285,13 +219,6 @@ fn rms_curve(source: &[f32], sample_rate: u32) -> Vec<f32> {
 }
 
 /// 由 RMS 曲线推导每 shifter chunk 的浊音标志：chunk 内 RMS 帧均值
-/// ≥ 阈值（`silence_db` 换算为线性）即浊音。
-///
-/// * `chunk_samples`：shifter 的 chunk 长度（采样数，与
-///   [`crate::vocal_pitch_shift::DEFAULT_CHUNK_SAMPLES`] 同口径时，
-///   48 kHz 下每 chunk 恰含一帧 RMS，标志与整行逐 chunk 标志逐位对齐）。
-/// * 帧起落在 chunk 内的 RMS 帧参与均值；chunk 内无帧时退回 chunk 采样
-///   直算 RMS（只在 `chunk_samples < hop` 时发生）。
 pub fn rms_voiced_flags(
     samples: &[f32],
     sample_rate: u32,
@@ -323,7 +250,6 @@ pub fn rms_voiced_flags(
         let voiced = if count > 0 {
             (sum / count as f64) as f32 >= threshold
         } else {
-            // chunk 内无 RMS 帧：直算 chunk 采样 RMS。
             let mut acc = 0.0_f64;
             for sample in &samples[start..end] {
                 let value = f64::from(*sample);
@@ -338,7 +264,6 @@ pub fn rms_voiced_flags(
 }
 
 /// 检测全部静音段（与 Phase 1 `gap_segments` 同算法：持续超过
-/// `min_silence_s` 的低能量帧串为静音，其余为换气）。
 fn find_silences(
     samples: &[f32],
     sample_rate: u32,
@@ -372,18 +297,6 @@ fn find_silences(
 }
 
 /// 规划分块：算出静音段，游走切分。
-///
-/// * 空输入 → 零刀空计划（无 chunk）。
-/// * 短于目标的输入 → 单 chunk 零刀。
-/// * 剩余超过 `target_chunk_s` 时，找第一个中点 ≥ `cursor +
-///   min_chunk_s` 且 ≤ `end − min_chunk_s` 的可切静音段（段长 ≥
-///   `min_cut_silence_s`），在该段中点（hop 对齐）切一刀；找不到
-///   合规静音则停（尾段单 chunk 扛到底，绝不在浊音核中间切）。
-///
-/// # Panics
-///
-/// 配置不合法（见 [`ChunkPlanConfig::validate`]）或采样率低于
-/// [`crate::MIN_SAMPLE_RATE`] 时 panic。
 pub fn plan_chunks(samples: &[f32], sample_rate: u32, config: ChunkPlanConfig) -> ChunkPlan {
     config.validate();
     assert!(
@@ -488,16 +401,6 @@ impl fmt::Display for ChunkError {
 impl Error for ChunkError {}
 
 /// 分块渲染（硬切）：每 chunk 调一次 `render` 闭包，拼接输出。
-///
-/// * `render(start_sample, chunk_samples)`：调用方闭包，须对收到的
-///   chunk 返回等长输出；闭包内由调用方每 chunk 新建渲染器实例，
-///   保证状态新鲜。`start_sample` 是 chunk 的绝对起始下标，便于调
-///   用方按段切 voiced 标志等伴生数组。
-/// * 每 chunk 输出长度须等于输入长度，否则返回
-///   [`ChunkError::LengthMismatch`]；输入长度与规划不符时返回
-///   [`ChunkError::InvalidInput`]。
-///
-/// 本函数只用于离线渲染（见模块文档）。
 pub fn render_chunked<F>(
     samples: &[f32],
     plan: &ChunkPlan,
@@ -510,13 +413,6 @@ where
 }
 
 /// 分块渲染（lead-in 交叠）：每 chunk 从切点减 lead_in 起渲染，拼接
-/// 时丢弃 lead_in 段输出（lead_in 取自同一静音段内，见
-/// [`ChunkCut::lead_in_samples`]；首 chunk 无 lead-in）。
-///
-/// 其余契约与 [`render_chunked`] 相同：闭包须返回等长输出（等长按
-/// 实际渲染的 slice 计，含 lead-in 段），否则返回 [`ChunkError`]。
-///
-/// 本函数只用于离线渲染（见模块文档）。
 pub fn render_chunked_with_lead_in<F>(
     samples: &[f32],
     plan: &ChunkPlan,
@@ -567,20 +463,6 @@ where
 }
 
 /// 分块移调渲染（硬切，带漂移携带）：每 chunk 新建 [`PitchShifter`] 实例，
-/// 但把上一 chunk 结束时的漂移状态（[`DriftState`]）传给下一 chunk 的新实例，
-/// 使切块输出与整行单实例输出逐位相同（滞后 0；见模块文档「等价性说明」）。
-///
-/// * `voiced`：整行逐 chunk 的检测器 valid 标志（与
-///   [`PitchShifter::process`] 的 `voiced` 同口径，长度须 ≥
-///   `ceil(samples.len() / config.chunk_samples)`，不足返回
-///   [`ChunkError::InvalidInput`]）；每 chunk 按绝对下标切片，不重算。
-/// * 每 chunk 渲染起点须按 `config.chunk_samples` 对齐（规划的切点是 hop
-///   对齐的，默认配置下 hop 与 `chunk_samples` 同为 480 采样，天然满足）；
-///   不对齐时 panic。
-/// * `sample_rate` 须与 `plan.sample_rate` 一致，否则返回
-///   [`ChunkError::InvalidInput`]。
-///
-/// 本函数只用于离线渲染（见模块文档）。
 pub fn render_chunked_with_drift_carry(
     samples: &[f32],
     plan: &ChunkPlan,
@@ -592,12 +474,6 @@ pub fn render_chunked_with_drift_carry(
 }
 
 /// 分块移调渲染（lead-in 交叠，带漂移携带）：与
-/// [`render_chunked_with_drift_carry`] 相同，但每 chunk 从切点减 lead_in 起渲染，
-/// 拼接时丢弃 lead_in 段输出。漂移状态在渲染起点（切点减 lead_in）处恢复——
-/// 读指针按 `output_pos` 与起点的差回退，同一快照对两种起点都正确
-/// （见 `vocal_pitch_shift` 模块文档「漂移携带」）。
-///
-/// 本函数只用于离线渲染（见模块文档）。
 pub fn render_chunked_with_drift_carry_and_lead_in(
     samples: &[f32],
     plan: &ChunkPlan,

@@ -1,69 +1,6 @@
 //! ⭐ **LFO 三族 + 可分配 LFO**（`amplfo_*` / `fillfo_*` / `pitchlfo_*` 与
-//! `lfoN_*` 目标系；SFZ LFO 片，审计 C21／C22）。
-//!
-//! # 规范值（2026-11-15 逐页亲核 <https://sfzformat.com>）
-//!
-//! v1 三族形状相同，只有目标与 `depth` 单位／域不同：
-//!
-//! | opcode | Type | Default | Range | Unit |
-//! | :--- | :--- | :--- | :--- | :--- |
-//! | `*_delay` | float | 0 | 0..100 | seconds |
-//! | `*_fade` | float | 0 | 0..100 | seconds |
-//! | `*_freq` | float | 0 | 0..20 | Hz |
-//! | `*_freqccN` / `*_freqchanaft` / `*_freqpolyaft` | float | 0 | -200..200 | Hz |
-//! | `amplfo_depth` (+cc/aft 伴随) | float | 0 | -10..10 | dB |
-//! | `fillfo_depth` / `pitchlfo_depth` (+cc/aft 伴随) | float | 0 | -1200..1200 | cents |
-//!
-//! 出处：<https://sfzformat.com/modulations/lfo/> 与各 opcode 页
-//! （如 `amplfo_freq`、`amplfo_depth`、`pitchlfo_depth`、`fillfo_depth`）。
-//! `*_depth_onccN` 是 `*_depthccN` 的 SFZ v2 别名（opcodes 索引页同行登记），
-//! 本片把两者归到同一个 `(cc)` 键上（与 `ccN`/`_onccN` 别名同口径）。
-//!
-//! v2 可分配 LFO（`lfoN_*`）：
-//!
-//! | opcode | Type | Default | Range | Unit |
-//! | :--- | :--- | :--- | :--- | :--- |
-//! | `lfoN_wave` | integer | 1 | （见 [`LfoWave`]） | N/A |
-//! | `lfoN_freq` | float | N/A | N/A | Hz |
-//! | `lfoN_delay` | float | 0 | N/A | seconds |
-//! | `lfoN_fade` | float | N/A | N/A | seconds |
-//! | `lfoN_phase` | float | 0 | 0..1 | cycle |
-//! | `lfoN_count` | integer | N/A | N/A | repetitions |
-//! | `lfoN_steps` / `lfoN_stepX` | int / float | N/A | stepX: -100..100 | % |
-//! | `lfoN_pitch` | — | N/A | N/A | cents（页示例 `lfo01_pitch=100` ＝ 100 音分） |
-//! | `lfoN_cutoff` / `lfoN_resonance` / `lfoN_volume` | — | N/A | N/A | N/A（见下） |
-//!
-//! # 拿不准、不发明的语义（本片裁决）
-//!
-//! * **`lfoN_cutoff` / `lfoN_resonance` / `lfoN_volume` 的单位与域，规格页
-//!   只写 N/A**。本片按同名静态 opcode 的单位类比消费：`cutoff` ＝音分偏移
-//!   （与 `cutoff_ccN` 同单位）、`resonance` ＝ dB（与 `resonance` 同单位）、
-//!   `volume` ＝ dB（与 `volume` 同单位）；解析层**不钳位**（只验有限），
-//!   因为规格没有给出域，写一个域出来就是发明语义。
-//! * **`lfoN_amplitude` 不做**：单位同样是 N/A，而 `amplitude` 静态 opcode
-//!   是线性百分比，LFO 偏移到底是「百分点」还是「dB 式」无从类比 ⇒ 留待
-//!   裁决，解析层仍按未知 opcode 忽略（与审计 C22 的其余目标分开登记）。
-//! * **v1 波形**：SFZ v1 没有波形 opcode。ARIA 文档记 SFZ1 LFO 在 ARIA 里
-//!   缺省 sine、其它播放器未测（`lfoN_wave` 页 Practical 注记）⇒ 本片 v1
-//!   取 **sine**，并在此登记这是播放器口径、不是规格明文。
-//! * **`*_chanaft` / `*_polyaft` 与 `lfoN_*_smoothccX` / `*_stepccX`**：
-//!   解析层**收下并存值**（chanaft/polyaft 存标量、cc 存调制项），但本仓
-//!   没有 aftertouch 探针、也没有 smooth/step 的 CC 平滑状态（与 D10 的
-//!   `*_smoothccN` 不识别口径不同：那是不收，本片是收下不消费）⇒ 引擎
-//!   求值只消费 `cc` 探针那一支，aft 两支是**已解析未消费**（B 类），
-//!   ⛔ 不假装已生效。`smoothcc/stepcc` 伴随**不收**（名字识别直接跳过）。
-//! * **`lfoN_freq_lfoX` / `lfoN_depth_lfoX`（LFO 调 LFO）不做**：反馈环的
-//!   求值序规格只给了 Cakewalk 的简化注记，本片不发明 ⇒ 按未知忽略。
-//! * **`lfoN_count` 走完后输出归 0**（偏移消失）：规格只说「repetitions
-//!   before the LFO stops」，停在最后电平还是归零未明 ⇒ 取归零（无偏移
-//!   ＝静止位），在此登记。
 
 /// ⭐ **可分配 LFO 的波形**（`lfoN_wave`，SFZ v2 编号）。
-///
-/// 出处 <https://sfzformat.com/opcodes/lfoN_wave/>：0 triangle、1 sine、
-/// 2 75% pulse、3 square (50%)、4 25% pulse、5 12.5% pulse、6 saw up、
-/// 7 saw down；Default = 1。⚠ ARIA 的编号整体 +1 且 1 是 random —— 本片
-/// 只认 SFZ v2 编号，ARIA 编号按未知值响亮报错处理（见解析层）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LfoWave {
     /// 0：三角波。
@@ -105,7 +42,6 @@ impl LfoWave {
     }
 
     /// 波形在相位 `phase`（周期单位，任意实数、内部取小数部分）处的
-    /// 输出（-1..=1）。脉冲波在占空比内为 +1、其余为 -1。
     #[must_use]
     pub fn sample(self, phase: f32) -> f32 {
         let p = phase.rem_euclid(1.0);
@@ -155,13 +91,9 @@ impl LfoWave {
 }
 
 /// ⭐ **一条 CC 调制项**（LFO 专用形状：`cc` 号 + `delta`）。
-///
-/// 求值公式与本仓既有 CC 调制同形：`base + Σ delta × (cc_value / 127)`，
-/// 同一 `(目标, cc)` 在作用域链上后者胜、归约后按 cc 升序（确定性求和）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LfoCcMod {
     /// MIDI CC 号（0..=127；解析层按既有调制口径接受 0..=255 的写法域
-    /// 检查，见解析层实现）。
     pub cc: u8,
     /// 调制量（单位随目标：Hz / 音分 / dB）。
     pub delta: f32,
@@ -180,9 +112,6 @@ fn modulated(base: f32, mods: &[LfoCcMod], cc: Option<&dyn Fn(u8) -> u8>) -> f32
 }
 
 /// ⭐ **v1 LFO 一族的完整定义**（`amplfo_*` / `fillfo_*` / `pitchlfo_*` 共用形状）。
-///
-/// 三族只有 `depth` 的单位／域不同（amp = dB ±10、fil/pitch = 音分 ±1200），
-/// 形状一份、解析一份（族前缀与 depth 域作参数），⛔ 不写三套。
 #[derive(Debug, Clone, PartialEq)]
 pub struct V1Lfo {
     /// `*_delay`（秒；0..=100，缺省 0）：触发后先不振荡的时长。
@@ -229,8 +158,6 @@ impl V1Lfo {
     }
 
     /// **CC 可消费意义上的透明**：有效 depth 恒为 0 的静态那一半
-    /// （基准 depth 与 depth 的 cc 项都缺席）⇒ 引擎不产出运行束。
-    /// ⚠ aft 两支不进本判定（未消费，见模块文档）。
     #[must_use]
     pub fn is_transparent(&self) -> bool {
         self.depth == 0.0 && self.depth_cc.is_empty()
@@ -243,26 +170,18 @@ impl V1Lfo {
     }
 
     /// 给定 CC 探针下的有效 freq（Hz；负值钳到 0 —— 频率不能为负，
-    /// cc 项域 -200..200 与基准相加后可为负，规格未明，取钳制并登记）。
     #[must_use]
     pub fn effective_freq(&self, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
         modulated(self.freq, &self.freq_cc, cc).max(0.0)
     }
 
     /// 在触发后 `t` 秒、给定 CC 探针下的**无量纲输出**（-1..=1 × fade 因子）。
-    ///
-    /// 语义：`t < delay` ⇒ 0；其后相位 ＝ `freq × (t − delay)`（sine 波形，
-    /// 见模块文档的 v1 波形裁决）；`fade > 0` 时再乘线性淡入因子
-    /// `min((t − delay) / fade, 1)`。消费方把本值乘上
-    /// [`Self::effective_depth`] 即得该目标的偏移量。
     #[must_use]
     pub fn value_at(&self, t: f32, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
         self.sample_at(t, self.effective_freq(cc))
     }
 
     /// ⭐ **已求值频率版**的 [`Self::value_at`]（引擎逐样本热路径用：
-    /// 频率在一个块内只按探针求一次，逐样本只调本函数；语义与
-    /// [`Self::value_at`] 逐字相同）。
     #[must_use]
     pub fn sample_at(&self, t: f32, freq: f32) -> f32 {
         let elapsed = t - self.delay;
@@ -288,11 +207,6 @@ impl Default for V1Lfo {
 }
 
 /// ⭐ **一台可分配 LFO**（`lfoN_*`；SFZ v2）。
-///
-/// 目标只收本片有消费落点的四个：`pitch`（音分）、`cutoff`（音分偏移）、
-/// `resonance`（dB）、`volume`（dB）—— 单位类比的依据与不做
-/// `amplitude` 的理由见模块文档。各目标的 `*_onccX` 调制量与目标同单位；
-/// `freq/delay/fade/phase` 的 `*_onccX` 同理。
 #[derive(Debug, Clone, PartialEq)]
 pub struct GenericLfo {
     /// LFO 编号（`lfo01` ⇒ 1、`lfo3` ⇒ 3；按编号升序归约，确定性）。
@@ -300,7 +214,6 @@ pub struct GenericLfo {
     /// `lfoN_wave`（缺省 [`LfoWave::DEFAULT`]）。
     pub wave: LfoWave,
     /// `lfoN_freq`（Hz；缺省 0 —— 规格 Default 是 N/A，0 ⇒ 不振荡，
-    /// 是唯一不改变既有输出的读法）。
     pub freq: f32,
     /// `lfoN_delay`（秒；缺省 0）。
     pub delay: f32,
@@ -311,11 +224,6 @@ pub struct GenericLfo {
     /// `lfoN_count`（重复次数；`None` ＝ 未给出 ⇒ 无限）。
     pub count: Option<u32>,
     /// `lfoN_stepX` 的电平表（百分比 -100..100；下标 ＝ X 的数值序）。
-    ///
-    /// 非空 ⇒ 本 LFO 是**阶梯 LFO**：输出取
-    /// `steps[floor(phase × len)] / 100`，⛔ 不再读 [`Self::wave`]。
-    /// `lfoN_steps` 只作声明计数、与本表长度不一致时以**实际给出的
-    /// stepX 为准**（规格未明两者的优先序，在此登记）。
     pub steps: Vec<f32>,
     /// `lfoN_pitch`（音分）。
     pub pitch: f32,
@@ -372,7 +280,6 @@ impl GenericLfo {
     }
 
     /// **可消费意义上的透明**：四个目标的基准与 oncc 项全缺席
-    /// ⇒ 引擎不产出运行束（即使它调制别的 LFO 也不在本片，见模块文档）。
     #[must_use]
     pub fn is_transparent(&self) -> bool {
         self.pitch == 0.0
@@ -421,10 +328,6 @@ impl GenericLfo {
     }
 
     /// 在触发后 `t` 秒、给定 CC 探针下的**无量纲输出**（-1..=1 × fade 因子）。
-    ///
-    /// 语义：`t < delay` ⇒ 0；相位 ＝ `phase + freq × (t − delay)`；
-    /// `count` 给出且已走满 ⇒ 0（模块文档的归零裁决）；阶梯表非空时
-    /// 按阶梯取电平、否则按 [`Self::wave`] 取波形；`fade` 同 [`V1Lfo::value_at`]。
     #[must_use]
     pub fn value_at(&self, t: f32, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
         self.sample_at(
@@ -437,8 +340,6 @@ impl GenericLfo {
     }
 
     /// ⭐ **已求值参数版**的 [`Self::value_at`]（引擎逐样本热路径用：
-    /// freq/delay/fade/phase 在一个块内只按探针求一次，逐样本只调
-    /// 本函数；语义与 [`Self::value_at`] 逐字相同）。
     #[must_use]
     pub fn sample_at(&self, t: f32, freq: f32, delay: f32, fade: f32, phase: f32) -> f32 {
         let elapsed = t - delay;

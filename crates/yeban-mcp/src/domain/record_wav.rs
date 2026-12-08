@@ -1,55 +1,10 @@
 //! `yeban_record_wav` 的实现：把 `ARCH-REC-001` 的**三段**接成一条 MCP 工具。
-//!
-//! ## 规范要求（逐字要点）
-//!
-//! `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md:756`：
-//! 「音频线程直接从声卡物理输入捕获 PCM 流并写入**预分配的无锁环形缓冲区**，
-//! 由**后台 I/O 线程**刷盘至 CAS 临时暂存」。
-//!
-//! 本模块实现前两段（与 `crates/yeban-app/src/record_wav.rs` **同一条装配**）：
-//!
-//! ```text
-//! ① 构造期（唯一分配点）: record_channel(capacity_frames, channels) -> (sender, receiver)
-//! ② 生产端（红线 7 安全）: 先问 sender.spare_frames() >= 1，再 push_frame(&frame)
-//!                          环满 ⇒ 丢弃这一帧并**自己**计数（⛔ 不阻塞、⛔ 不 panic）
-//! ③ 消费端: RecordDrain::new(receiver, SampleSink) ⇒ pump(batch)
-//!          ⇒ 量化 24-bit（TPDF，种子 1）⇒ 容器字节 ⇒ 一次原子落盘
-//! ```
-//!
-//! ## 五条诚实登记（⛔ 不假装）
-//!
-//! 1. **不碰声卡**：设备输入流不在本切片（本 crate 依赖的是**只带 `rtrb` 的**
-//!    `yeban-record`，⛔ 不是带 `cpal` 的 `yeban-engine`；见 `Cargo.toml` 的注释与
-//!    `cargo tree -p yeban-mcp -e normal | grep -c cpal == 0` 的读数）。
-//!    样本来源是一条**可控的内存测试音**
-//!    （440 Hz 正弦），响应 `source` 逐字写明 `in-memory-sine(440Hz)`。
-//!    ⭐ [G12] 名字容易让人以为在"录工程"：响应与预览因此恒带
-//!    `notProjectBounce: true` 与 `alternatives.projectBounce`（指路
-//!    `yeban_render_master`）。接工程源本身是待裁项（HD-69），不在本切片擅自接线。
-//! 2. **丢弃是**帧**级**：引擎的 `RecordSender::dropped_frames()` 是**样本**级
-//!    （它的文档写明这一点），本模块按**整帧原子**推送并自己数**帧**级丢弃 ⇒
-//!    响应里的 `dropped` 是帧级读数，⛔ 不与引擎的样本级读数混用。
-//! 3. **生产与消费交错**：与 app 侧同一个教训 —— "先全推、再抽干"会让一条 1 秒的环
-//!    在 8 秒请求下只留下 1 秒（实测 `frames=48000 / dropped=336000`）。
-//! 4. **`seconds` 是请求时长**：实际写出帧数由环与抽干决定，响应把 `framesWritten` /
-//!    `pushed` / `dropped` 三个数**分别**给出 ⇒ 调用方看得见"请求"与"实得"的差。
-//! 5. **交付形态是普通 RIFF WAV（无 `bext`）**：与 `yeban_render_sfz_wav` 同一条
-//!    容器写入器（`encode_container_without_bext`）；因此**没有** BWF 元数据，
-//!    也**没有**时间戳 ⇒ 同一请求逐字节可复现。
-//!
-//! ## 与 `yeban_import_audio` 的分工
-//!
-//! `import_audio` 把一个**已存在的**音频文件**登记**成 `clip_pool` 条目（它是"素材入库"）；
-//! 本工具**产生**一段 PCM 并落成 WAV（它是"采集"）。两者都不做对方的事。
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use yeban_model::AssetHash;
 
-// T-FIX-2005431：把 `SampleRate` 重导出，供判据
-// `tests/contract.rs::enum_broadcast_matches_the_contract_for_d3_and_d4`
-// 直接读领域层单一真相 `SampleRate::ALL`（广播与契约的对照源）。
 pub use yeban_model::SampleRate;
 use yeban_record::{RecordDrain, record_channel, record_channel_preflight};
 
@@ -80,38 +35,24 @@ pub const DEFAULT_CAPACITY_MS: u32 = 1_000;
 pub const DEFAULT_DRAIN_BATCH: u32 = 4_096;
 
 /// 单次录制的秒数上限（防呆闸门：不设它，一个 `seconds: 1e9` 会申请无界缓冲）。
-///
-/// T-FIX-512：引用共享定义，⛔ 不再另写 `3600.0` 常量。数值逐字不变。
-/// 注意：`seconds × sampleRate` 另有 [`MAX_TOTAL_FRAMES`] 总帧数闸门；在 192 kHz
-/// 下实际秒数上限是 60 秒，而不是这里的 3600 秒。
 pub const MAX_SECONDS: f64 = yeban_model::MAX_MASTER_SECONDS;
 
 /// 工程支持的最高采样率（Hz）。依据 `yeban_model::SampleRate::ALL` 的最大项
-/// （192 kHz）；`sampleRate` 只接受这五个工程采样率，⛔ 不接受任意正整数。
 pub const MAX_SAMPLE_RATE_HZ: u32 = yeban_model::SampleRate::Hz192000.hz();
 
 /// 无锁环容量上限（帧）：最高采样率下 10 秒。
-///
-/// 环是**抖动缓冲**，不是整段录音的存储；容量再大只会白占内存。默认容量是
-/// 1 秒的帧数，10 秒已留足余量。最坏分配 = 1_920_000 × 2 声道 × 4 B ≈ 15.36 MB。
 pub const MAX_CAPACITY_FRAMES: usize = MAX_SAMPLE_RATE_HZ as usize * 10;
 
 /// 单次请求派生的总帧数上限：最高采样率下 60 秒（11_520_000 帧）。
-///
-/// 本工具把全部样本攒在 `SampleSink.samples` 里再编码，总帧数必须独立封顶：
-/// 最坏常驻 ≈ 11_520_000 × 2 × 4 B ≈ 92 MB（f32 样本）＋ 69 MB（24-bit WAV），
-/// 约 161 MB；不会再让 `seconds × sampleRate` 把进程拖进无界分配。
 pub const MAX_TOTAL_FRAMES: u64 = MAX_SAMPLE_RATE_HZ as u64 * 60;
 
 /// 抽取批上限（帧/次）。批再大也一次抽不干超过环的容量（`drain_frames` 用
-/// `available / channels` 截顶），因此以环容量为上限；它本身不按批大小分配。
 pub const MAX_DRAIN_BATCH: usize = MAX_CAPACITY_FRAMES;
 
 /// 样本来源的**如实**文案（⛔ 不是声卡）。
 pub const SOURCE_LABEL: &str = "in-memory-sine(440Hz)";
 
 /// 抖动种子：录音侧用固定 `1`（录音没有"工程种子"；与
-/// `crates/yeban-app/src/record_wav.rs` 的 `DeterministicDitherRng::new(1)` **同一条口径**）。
 pub const DITHER_SEED: u32 = 1;
 
 /// 一次已校验的录制请求（**还没有录制**）。
@@ -132,15 +73,6 @@ pub struct RecordRequest {
 }
 
 /// 解析并**校验** `yeban_record_wav` 的实参（⛔ 不碰文件系统）。
-///
-/// 资源闸门（Issue ISS-MX3CEGTI-AA6DD3）：`sampleRate` 只接受工程支持的
-/// 44.1/48/88.2/96/192 kHz；`capacityFrames` ≤ [`MAX_CAPACITY_FRAMES`]；
-/// `drainBatch` ≤ [`MAX_DRAIN_BATCH`]；`seconds × sampleRate` ≤ [`MAX_TOTAL_FRAMES`]。
-/// 越界全部在参数层返回 `INVALID_PARAMETER_RANGE`，⛔ 不进入分配/渲染。
-///
-/// # Errors
-///
-/// 缺 `path` / 空串 / 非有限或越界的数 ⇒ `INVALID_PARAMETER_RANGE`。
 pub fn validate(
     arguments: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<(PathBuf, RecordRequest), Fault> {
@@ -311,7 +243,6 @@ impl RecordRequest {
 }
 
 /// **解码型 sink**：接住 `RecordDrain::pump` 写出的**小端 f32**（引擎文档的口径），
-/// 还原成交错样本 ⇒ 之后统一量化。与 app 侧 `record_wav.rs` 的 `SampleSink` 同一职责。
 #[derive(Debug, Default)]
 struct SampleSink {
     pending: Vec<u8>,
@@ -456,25 +387,15 @@ impl RecordArtifact {
 }
 
 /// 录一段**测试音**并编码成 24-bit WAV（三段式 + 一次编码；⛔ 不落盘）。
-///
-/// 调用方（`plan_record_wav`）负责路径护栏；本函数只碰内存。
-///
-/// # Errors
-///
-/// 抽干 I/O 失败 ⇒ `IO_ERROR`；容器编码失败 ⇒ `RENDER_FAILED`。
 pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
     let total_frames = request.requested_frames();
     let channels = usize::from(request.channels);
-    // ---- ① 构造期：**唯一分配点** ----
-    // 先用可失败预留预探同尺寸；rtrb 0.15 没有 try_new，真正分配仍不可失败，
-    // 但上界已把最大环压到 ~15 MB，再预探一次可把明显 OOM 变成结构化错误。
     record_channel_preflight(request.capacity_frames, request.channels).map_err(|error| {
         fault_json!(render_failed, format!("录音环容量预留失败: {error}"), "reason": "recordRingCapacityReserveFailed",
                 "capacityFrames": request.capacity_frames,
                 "channels": request.channels,)
     })?;
     let (mut sender, receiver) = record_channel(request.capacity_frames, request.channels);
-    // ---- ② 生产端 ＋ ③ 消费端**交错**（贴近真实双线程拓扑）----
     let mut drain = RecordDrain::new(receiver, SampleSink::default());
     let mut frame = vec![0.0_f32; channels];
     let mut phase = 0.0_f32;
@@ -483,16 +404,12 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
     for index in 0..total_frames {
         let value = libm::sinf(phase) * TONE_AMPLITUDE;
         frame.fill(value);
-        // ⚠ 引擎文档的契约：推之前先问"还放得下整帧吗"（`push_frame` 环满时无法回滚
-        // 已接受的样本 ⇒ 盲推会留**半帧** ⇒ 声道错位）。
         if sender.spare_frames() >= 1 {
             let _ = sender.push_frame(&frame);
         } else {
             dropped_frames += 1;
         }
         phase = (phase + step) % core::f32::consts::TAU;
-        // 每 `drain_batch` 帧抽干一次（与生产交替）。
-        // ⚠ 用**循环下标**判断：常量条件会让交错永不触发（app 侧实测踩过）。
         if (index + 1) % u64::try_from(request.drain_batch).unwrap_or(1) == 0 {
             while drain
                 .pump(request.drain_batch)
@@ -502,7 +419,6 @@ pub fn record(request: &RecordRequest) -> Result<RecordArtifact, Fault> {
         }
     }
     let pushed = sender.pushed_frames();
-    // ---- ③ 收尾抽干 ----
     loop {
         let written = drain
             .pump(request.drain_batch)
@@ -536,10 +452,6 @@ fn io_fault(error: &std::io::Error) -> Fault {
 }
 
 /// 旧入口：录音产物固定 WAV，直接转给 T-FIX-1023 的统一门。
-///
-/// # Errors
-///
-/// 扩展名不是 `.wav`、目标是工程/锁文件或目录 ⇒ `INVALID_PARAMETER_RANGE`。
 pub fn guard_output_path(output: &Path, project_path: &Path) -> Result<(), Fault> {
     store::guard_file_output(output, Some(project_path), "wav")
 }

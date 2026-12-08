@@ -1,8 +1,4 @@
 //! 用户可见英文错误文案的美式拼写门禁。
-//!
-//! 只拦「引号紧跟英式词 + 空白」这种英文文案起始形态，以及 `#[error(...)]`
-//! 属性里的英式词；`unrecognisedParams` / `unrecognisedEffectParam` 这类
-//! 已发布契约标识符不是错误文案，不在本门禁范围内。
 
 use std::path::{Path, PathBuf};
 

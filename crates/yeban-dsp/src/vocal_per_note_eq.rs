@@ -1,59 +1,4 @@
 //! 逐音符 EQ 粒度：只在指定音符区间内对一个峰值频段做增益（P2-1，vocaledit Phase 2 第 6 项）。
-//!
-//! 本模块实现 Melodyne 式"选中一个音符、只修它的音色"的最小形态：调用方给
-//! Phase 1 精修器（[`crate::vocal_refine`]）的音节结构（[`RefinedNote`]）
-//! 加一条"峰值频段增益"（中心频率／增益／Q），本模块只在该音符的
-//! `[pre_s, off_s]` 区间内施加这条 EQ，区间外输出与输入逐位相同。
-//!
-//! # 设计
-//!
-//! * **滤波器**：复用 [`crate::shaping`] 的 RBJ 峰值 biquad
-//!   （`Biquad::peaking`，转置直接 II 型），每条 EQ 一只独立实例。
-//!   滤波器**连续运转**：它对整段信号逐样本推进，状态不随区间开关而
-//!   复位（复位会在边界处制造相位台阶）；开关只由包络做。
-//! * **包络**：每条 EQ 一条升余弦包络：区间外恰好 `0.0`、区间内恰好
-//!   `1.0`，两端各一段 [`PerNoteEqConfig::fade_s`] 的升余弦过渡
-//!   （默认 5 ms，与 P1-1 的过渡淡入淡出同口径）。包络为 `0.0` 与 `1.0`
-//!   的采样点走**分支直通**（`out = dry`／`out = wet`），不经过
-//!   `dry * (1 - env) + wet * env` 的乘加 —— 浮点乘加在 `env = 0` 时
-//!   仍可能改写 `-0.0` 的符号位，故区间外逐位相同必须靠分支保证，
-//!   不能靠"乘 0"。
-//! * **无 EQ 即恒等**：EQ 表为空，或某条增益为 `0.0 dB`（构造时跳过，
-//!   记进收据），输出就是输入的逐位复制 —— `process` 里没有任何
-//!   "默认滤波"分支。
-//! * **非有限输入**：湿路入口过 [`crate::math::finite_or_zero`]
-//!   （`NaN`／`±∞` 归 `0.0`），与 `shaping` 三节点同口径 —— 递归
-//!   biquad 一旦吃进 `NaN` 就永久中毒；干路原样透传，区间外（含
-//!   `NaN`）逐位不变。过渡区内的 `NaN` 仍会随干路混入输出（干路
-//!   不消毒是逐位相同的前提）；内区（包络恰好 `1.0`）的 `NaN` 被
-//!   湿路消毒，不中毒、不扩散。
-//!
-//! # 离线限定
-//!
-//! 本模块只用于离线渲染，绝不进入实时回调（与 `vocal_timemap` 同款
-//! 离线限定）：`process` 本身零分配（全部状态在构造时建好），但离线
-//! 入口 [`apply_per_note_eq`] 在开头分配一次输出缓冲。
-//!
-//! # 命名
-//!
-//! 增益以**分贝**（`gain_db`）为唯一输入口径；中心频率以 Hz 计；Q 值
-//! 与 RBJ 定义一致（`alpha = sin(w0) / (2Q)`）。`formant_base` 式
-//! 调用永不恢复 —— 本模块不做共振峰修正。
-//!
-//! # Clean-room
-//!
-//! 本模块是按 PLAN-vocaledit-phase2.md §3 第 6 项的验收描述独立写的
-//! DSP（连续 biquad ＋ 包络混音），未打开、未对照、未粘贴任何 OpenTune
-//! 代码。OpenTune 本体 AGPL-3.0，禁入 MIT 仓库。
-//!
-//! # 局限
-//!
-//! * 只处理单声道 take（人声 take 即单声道）；立体声须逐声道各建一个实例。
-//! * 区间取自 [`RefinedNote`] 的 `pre_s..off_s`（整段音节跨度，含辅音
-//!   起音）；只对**已锚定**音符生效，未锚定音符的 EQ 条目在构造时拒绝
-//!   （调用方必须先排除未锚定音符，与 `refine_note` 的契约一致）。
-//! * 多条 EQ 串联（按表内顺序）：后一条滤前一条的混音输出；同音符多
-//!   频段即多条目。
 
 use crate::MIN_SAMPLE_RATE;
 use crate::math::finite_or_zero;
@@ -61,7 +6,6 @@ use crate::shaping::Biquad;
 use crate::vocal_refine::RefinedNote;
 
 /// 默认过渡淡入淡出时长（秒）：5 ms，与 P1-1 的过渡淡入淡出同口径，
-/// 亦落在业界常用的 5–10 ms 微淡化量级内。
 pub const DEFAULT_FADE_S: f32 = 0.005;
 /// 过渡淡入淡出时长上限（秒）：超过此值构造时拒绝。
 pub const MAX_FADE_S: f32 = 0.1;
@@ -70,7 +14,6 @@ pub const MAX_FADE_S: f32 = 0.1;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PerNoteEqConfig {
     /// 区间两端升余弦过渡时长（秒）。默认 `0.005`（5 ms）。
-    /// `0.0` 表示硬开关（边界处有咔哒风险，仅调用方明确要求时用）。
     pub fade_s: f32,
 }
 
@@ -134,7 +77,6 @@ struct Entry {
 
 impl Entry {
     /// 该采样点的包络值：区间外恰好 `0.0`、区间内恰好 `1.0`，
-    /// 两端升余弦过渡。
     fn envelope(&self, pos: u64) -> f32 {
         if pos < self.start || pos >= self.end {
             return 0.0;
@@ -144,8 +86,6 @@ impl Entry {
         if self.fade == 0 || (p >= self.fade && p < len - self.fade) {
             return 1.0;
         }
-        // 升余弦过渡只用钉死的 libm（不是宿主 libm），故 R77 分类里
-        // 本路径是可硬断言类。
         let u = if p < self.fade {
             p as f64 / self.fade as f64
         } else {
@@ -161,9 +101,6 @@ impl Entry {
 }
 
 /// 逐音符 EQ 处理器：构造时建好全部滤波器与区间，`process` 零分配。
-///
-/// 单声道。`process` 按 128 帧量子或整段调用均可；位置（[`Self::position`]）
-/// 跨调用连续推进，`reset` 后回到 0。
 pub struct PerNoteEq {
     /// 采样率（Hz）。
     sample_rate: u32,
@@ -181,14 +118,6 @@ pub struct PerNoteEq {
 
 impl PerNoteEq {
     /// 构造：校验采样率、配置与每条 EQ，建好滤波器与区间。
-    ///
-    /// # Panics
-    ///
-    /// * 采样率低于 [`MIN_SAMPLE_RATE`]；
-    /// * 配置非法（见 [`PerNoteEqConfig::validate`]）；
-    /// * `note_index` 越界、目标音符未锚定；
-    /// * `center_hz` 不在 `(0, sample_rate / 2)` 内、`q <= 0`、
-    ///   `gain_db` 非有限。
     pub fn new(
         sample_rate: u32,
         notes: &[RefinedNote],
@@ -277,9 +206,6 @@ impl PerNoteEq {
     }
 
     /// 处理一程：`input` 与 `output` 取较短长度，返回处理采样数。
-    ///
-    /// 零分配：本函数内无 `Vec`／`Box`／堆操作；全部状态在构造时建好。
-    /// 位置跨调用连续推进；输出长度不足输入时只处理前 `output.len()` 个采样。
     pub fn process(&mut self, input: &[f32], output: &mut [f32]) -> usize {
         const SUB_BLOCK: usize = 4096;
         let n = input.len().min(output.len());
@@ -292,8 +218,6 @@ impl PerNoteEq {
             self.processed_samples += n as u64;
             return n;
         }
-        // 1.0 s 有界预热：2 阶峰值 biquad 1 秒脉冲响应衰减 < 1e-11（低于 f32 精度），
-        // 既保证进入区间时无咔嗒声，又把长人声全轨 O(Samples × Bands) 降到 O(Samples × Active)。
         let preroll = u64::from(self.sample_rate);
         let mut offset = 0usize;
         while offset < n {
@@ -317,12 +241,9 @@ impl PerNoteEq {
                         if pos >= entry.end || pos.saturating_add(preroll) < entry.start {
                             continue;
                         }
-                        // 湿路入口过 finite_or_zero（干路原样透传）：递归 biquad
-                        // 一旦吃进 NaN 就永久中毒；干路的 NaN 在区间外逐位保留。
                         let wet = entry.filter.process_sample(finite_or_zero(y));
                         let env = entry.envelope(pos);
                         if env == 0.0 {
-                            // 区间外：分支直通，⛔ 不走乘加（乘 0 会改写 -0.0 的符号位）。
                         } else if env == 1.0 {
                             y = wet;
                         } else {
@@ -340,7 +261,6 @@ impl PerNoteEq {
     }
 
     /// 复位：位置归零，全部滤波器状态清零（系数保留）。
-    /// `processed_samples` 是累计口径，**不**清零。
     pub fn reset(&mut self) {
         for entry in &mut self.entries {
             entry.filter.clear_state();
@@ -370,8 +290,6 @@ impl PerNoteEq {
 }
 
 /// 离线入口：对整段 take 施加逐音符 EQ，返回处理后的全新缓冲与收据。
-///
-/// 只在开头分配一次输出缓冲；无 EQ 条目（或全为零增益）时输出与输入逐位相同。
 pub fn apply_per_note_eq(
     source: &[f32],
     sample_rate: u32,

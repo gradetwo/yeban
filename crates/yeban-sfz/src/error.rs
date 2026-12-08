@@ -1,24 +1,10 @@
 //! SFZ 解析与声部池的统一错误类型。
-//!
-//! 规范来源 (Normative): `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` ROAD-M2-005
-//! （零拷贝解析器）、`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` ARCH-RT-004（声部池）。
-//!
-//! **不可信输入边界**：`.sfz` 文件来自磁盘、下载的第三方音色库或用户工程，
-//! 全部属于不可信输入。因此本 crate 的解析路径上**绝不 panic**（无 `unwrap` /
-//! `expect` / 索引越界 / 整数溢出），一切失败都收敛成 [`SfzError`]。
-//! 这条约束是 `MUST-GATE-011`（cargo-fuzz 千万次变异零崩溃）在类型层面的第一道防线。
 
 use thiserror::Error;
 
 /// `yeban-sfz` 的统一错误类型。
-///
-/// 派生 `PartialEq` 是为了让测试可以直接对错误变体做断言（`f32` 字段使其无法派生 `Eq`）；
-/// 携带的文本都是人可读的定位信息，不参与相等性语义的判断。
 #[derive(Debug, Clone, Error, PartialEq)]
 pub enum SfzError {
-    // ------------------------------------------------------------------
-    // 来源与编码
-    // ------------------------------------------------------------------
     /// 读取 SFZ 源文件失败（路径 + 底层错误文本；不携带 `io::Error` 以保留 `PartialEq`）。
     #[error("cannot read `{path}`: {detail}")]
     Io {
@@ -46,9 +32,6 @@ pub enum SfzError {
         limit: usize,
     },
 
-    // ------------------------------------------------------------------
-    // #include 沙箱（安全红线）
-    // ------------------------------------------------------------------
     /// `#include` 的路径没有被双引号包围（规范要求 `#include "path"`）。
     #[error("line {line}: #include path must be double-quoted, got `{text}`")]
     IncludeNotQuoted {
@@ -202,9 +185,6 @@ pub enum SfzError {
         limit: usize,
     },
 
-    // ------------------------------------------------------------------
-    // 结构
-    // ------------------------------------------------------------------
     /// 段头 `<...` 没有闭合的 `>`。
     #[error("line {line}: unterminated header in `{text}`")]
     UnterminatedHeader {
@@ -248,12 +228,6 @@ pub enum SfzError {
     },
 
     /// 浮点取值越界（规范表格给出 Range 的浮点 opcode，拒绝而不静默钳位）。
-    ///
-    /// 目前只有两个来源：`amp_veltrack`（<https://sfzformat.com/opcodes/amp_veltrack/>，
-    /// Range = -100 to 100）与 `amp_velcurve_N`
-    /// （<https://sfzformat.com/opcodes/amp_velcurve_N/>，Range = 0 to 1）。
-    /// 与 [`SfzError::IntegerOutOfRange`] 的分工：那个用于整数语法（`parse_int`），
-    /// 这个用于浮点语法（`as_f32`）。
     #[error("line {line}: `{opcode}` value {value} out of range {min}..={max}")]
     FloatOutOfRange {
         /// 1-based 行号。
@@ -269,10 +243,6 @@ pub enum SfzError {
     },
 
     /// `amp_velcurve_N` 的下标 `N` 不是 `0..=127` 的十进制整数。
-    ///
-    /// 出处 <https://sfzformat.com/opcodes/amp_velcurve_N/> 正文："N can be from 0 to 127"。
-    /// 名字形如 `amp_velcurve_` 后跟**全数字**时按下标处理；数字解析溢出或大于 127 时
-    /// 报本错误（不静默丢弃该点，那样会让力度曲线无声地变错）。
     #[error("line {line}: `{opcode}` velocity index `{index}` is not in 0..=127")]
     VelocityCurveIndexOutOfRange {
         /// 1-based 行号。
@@ -306,9 +276,6 @@ pub enum SfzError {
     },
 
     /// 时长类浮点 opcode 取到负数（时长的取反没有定义，拒绝而不静默钳位）。
-    ///
-    /// 目前只有 `off_time`（<https://sfzformat.com/opcodes/off_time/>）：规范表格的
-    /// Range 为空、Default 为 0.006 秒，因此本 crate 只额外要求**非负**。
     #[error("line {line}: `{opcode}` must not be negative, got {value}")]
     InvalidDuration {
         /// 1-based 行号。
@@ -343,9 +310,6 @@ pub enum SfzError {
         allowed: &'static str,
     },
 
-    // ------------------------------------------------------------------
-    // 显式上限（防 DoS）
-    // ------------------------------------------------------------------
     /// 单行超过 [`crate::parser::ParseLimits::max_line_bytes`]。
     #[error("line {line}: line is {len} bytes, exceeding the {limit} byte line limit")]
     LineTooLong {
@@ -413,9 +377,6 @@ pub enum SfzError {
     },
 
     /// 全文登记的 `<midi>` opcode 总数超过 [`crate::parser::ParseLimits::max_midi_opcodes`]。
-    ///
-    /// 与 `<curve>` / `<effect>` 不同：`<midi>` 的 opcode 是**原样**登记的，段内条目会
-    /// 全部留到解析结束，因此需要一条**总**预算（段数 × 单段条目数会相乘）。
     #[error("more than {limit} <midi> opcodes are registered in total")]
     TooManyMidiOpcodes {
         /// 上限。
@@ -458,9 +419,6 @@ pub enum SfzError {
         limit: usize,
     },
 
-    // ------------------------------------------------------------------
-    // 声部池
-    // ------------------------------------------------------------------
     /// 请求的声部池容量为 0 或超过 [`crate::voice_pool::MAX_VOICE_CAPACITY`]。
     #[error("voice pool capacity {requested} out of range 1..={max}")]
     InvalidVoiceCapacity {
@@ -474,19 +432,7 @@ pub enum SfzError {
     #[error("voice handle is stale or does not belong to this pool")]
     StaleVoiceHandle,
 
-    // ------------------------------------------------------------------
-    // `ampeg_*` 的 CC 调制归约
-    // ------------------------------------------------------------------
     /// 归约后的 `ampeg_*` CC 调制项数超过 [`crate::modulation::AMPEG_MOD_CAP`]。
-    ///
-    /// 这不是规范域（规范对调制项**条数**没有上限），而是**摊平表定长容器**的界：
-    /// [`crate::modulation::AmpegCcMod`] 在引擎侧按 `AMPEG_MOD_CAP` 条定长承载。
-    /// 超过即明确 `Err`（⛔ 不截断、⛔ 不静默丢弃）。登记语料 1398 个 `.sfz` 的最大读数
-    /// 是 **10** 条（`blackheart_noise.sfz`）⇒ 该界覆盖全部登记语料。
-    /// ⭐ **T-FIX-2004042 修订**：`Blackheart.sfz` 的 `#include` 展开后某 region 归约出
-    /// **21** 条（四族以上 `(目标, CC)` 合计）⇒ 曾触发本错误拒载；按调制模块的裁决
-    /// （语料越界则抬高上限而非截断），`AMPEG_MOD_CAP` 已 **20 → 21**，21 条全部容纳，
-    /// 该文件恢复可装载。本错误变体保留（未来若再有越界仍走此明确 `Err`），臂号不变。
     #[error("line {line}: {count} ampeg_* CC modulations exceed the maximum of {max}")]
     TooManyAmpegModulations {
         /// 1-based 行号（`<region>` 段头所在行）。
@@ -497,7 +443,3 @@ pub enum SfzError {
         max: usize,
     },
 }
-
-// ---------------------------------------------------------------------------
-// 诊断文案（公开面：`Display`）的黄金表
-// ---------------------------------------------------------------------------

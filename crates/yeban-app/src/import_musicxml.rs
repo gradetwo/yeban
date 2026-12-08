@@ -1,26 +1,4 @@
 //! ISS-MX333F5Y-EBB0D5：MusicXML / `.mxl` → 工程音符的**最小导入接线**。
-//!
-//! 解析层住在 `yeban-midi`（`parse_musicxml` / `parse_mxl`，97 条判据已存在）；
-//! 本模块只做应用侧的"文件 → 已解析分数 → 模型音符"一段，⛔ 不复制解析逻辑。
-//!
-//! T-FIX-2005996：此前本模块只有 `read_score` / `score_to_notes` 两个
-//! 纯函数，全仓没有任何调用方（CLI / MCP / GUI 全是零接线）。
-//! 本单补上应用入口：把已解析分数经
-//! `yeban_midi::musicxml::score_to_parsed_midi` 合成一份
-//! [`ParsedMidi`]，复用 `yeban_midi::import::plan_midi_import`
-//!（与 `--import-midi` 同一条落点选择 T-FIX-355、摆放扩展
-//! T-FIX-354、可听/裁剪读数），经 [`UndoPort`] 一次提交。
-//!
-//! 落点口径（与 `--import-midi` 缺省一致）：全部音符合成**单轨**
-//!（`ParsedMidi::format = SingleTrack`，`track = 0`），落第一条带
-//! MIDI 片段的非 master 轨；无落点时沿用 T-FIX-720 的自建空落点
-//! 路径（改编自 `crate::import_midi::import_midi_bytes`）。
-//! 部件名不参与分轨（`score_to_notes` 本就是扁平化提取）；
-//! 速度/拍号沿用 `score.tempos`（与 `parse_smf` 的 R5 口径一致），
-//! 由 `plan_midi_import` 落进工程。
-//!
-//! 提交来源：[`OpOrigin::Import`]（"外部工程/格式导入"），⛔ 不是
-//! `MidiInput`（那是 `--import-midi` / 硬件 MIDI 的来源标签）。
 
 use std::path::Path;
 
@@ -38,10 +16,6 @@ use yeban_model::{
 use crate::undo::UndoPort;
 
 /// 读文件并按扩展名选 `.mxl`（zip 容器）或 `.musicxml`（纯 XML）解析。
-///
-/// # Errors
-///
-/// 读盘失败 / 解析失败时返回可读原因；⛔ 不静默降级成空谱。
 pub fn read_score(path: &Path) -> Result<MusicXmlScore, String> {
     let bytes =
         std::fs::read(path).map_err(|error| format!("读取 `{}` 失败: {error}", path.display()))?;
@@ -107,7 +81,6 @@ impl From<MidiImportError> for MusicXmlImportError {
 
 impl MusicXmlImportError {
     /// 下一步（与 `MidiImportError::next_action` 同一条人话口径；
-    /// CLI 回执 `· 下一步：…` 共用）。
     #[must_use]
     pub const fn next_action(&self) -> &'static str {
         match self {
@@ -118,11 +91,9 @@ impl MusicXmlImportError {
 }
 
 /// T-FIX-2005996：一次 MusicXML 导入的结果（与 `MidiImportReport`
-/// 同形状，来源固定为 [`OpOrigin::Import`]）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MusicXmlImportReport {
     /// 导入的文件路径（`import_musicxml_score` 不填，由
-    /// [`import_musicxml_file`] 补）。
     pub path: Option<std::path::PathBuf>,
     /// 导入的音符条数。
     pub notes: usize,
@@ -149,7 +120,6 @@ pub struct MusicXmlImportReport {
 }
 
 /// T-FIX-2005996：`imported-musicxml:` 回执行（CLI 批处理与 GUI
-/// 回执共用；与 `exported-midi:` / `imported-midi:` 同格式族）。
 #[must_use]
 pub fn imported_musicxml_line(report: &MusicXmlImportReport) -> String {
     format!(
@@ -173,12 +143,6 @@ pub fn imported_musicxml_line(report: &MusicXmlImportReport) -> String {
 }
 
 /// T-FIX-2005996：从已解析的乐谱导入（MCP `apply` 与 GUI
-/// 回执共用；文件路径由调用方另行记录）。
-///
-/// # Errors
-///
-/// 无音符（[`MidiImportError::Empty`]）＋ [`plan_midi_import`] 的
-/// 全部失败 ＋ 提交拒绝。
 pub fn import_musicxml_score(
     port: &UndoPort,
     score: &MusicXmlScore,
@@ -188,15 +152,6 @@ pub fn import_musicxml_score(
 }
 
 /// T-FIX-2005996：从已解析的乐谱导入（带调用方选项；GUI 路径）。
-///
-/// 与 [`import_musicxml_score`] 同一实现，只多一个 `options` 参数：GUI 把用户当前
-/// 选中的轨 / 片段传进来（T-FIX-355，`import-midi` 的 GUI 接线同一条规则），
-/// 而不是永远用「第一条非主轨的第一个摆放」。
-///
-/// # Errors
-///
-/// 无音符（[`MidiImportError::Empty`]）＋ [`plan_midi_import`] 的
-/// 全部失败 ＋ 提交拒绝。
 pub fn import_musicxml_score_with_options(
     port: &UndoPort,
     score: &MusicXmlScore,
@@ -238,11 +193,6 @@ pub fn import_musicxml_score_with_options(
 }
 
 /// T-FIX-2005996：从文件导入（CLI 路径）。
-///
-/// # Errors
-///
-/// 读文件/解析失败（[`MusicXmlImportError::Parse`]）＋
-/// [`import_musicxml_score`] 的全部失败。
 pub fn import_musicxml_file(
     port: &UndoPort,
     path: &Path,
@@ -252,14 +202,6 @@ pub fn import_musicxml_file(
 }
 
 /// T-FIX-2005996：从文件导入（带调用方选项；GUI 路径）。
-///
-/// 与 [`import_musicxml_file`] 同一实现，只多一个 `options` 参数（见
-/// [`import_musicxml_score_with_options`]）。
-///
-/// # Errors
-///
-/// 读文件/解析失败（[`MusicXmlImportError::Parse`]）＋
-/// [`import_musicxml_score_with_options`] 的全部失败。
 pub fn import_musicxml_file_with_options(
     port: &UndoPort,
     path: &Path,
@@ -273,20 +215,12 @@ pub fn import_musicxml_file_with_options(
 }
 
 /// T-FIX-720 的自建空落点路径（改编自
-/// `crate::import_midi::import_midi_bytes`，仅两处不同：
-/// 片段名是 `Imported MusicXML`；`split_tracks` 沿用调用方缺省）。
-///
-/// 触发条件：`plan_midi_import` 报 `NoDestination`（目标轨是空轨
-/// 或工程里没有可落的片段）。已有摆放的轨不在这里被改写。
 fn plan_with_auto_destination(
     project: &YebanProjectV1,
     parsed: &ParsedMidi,
     options: &MidiImportOptions,
     no_destination: String,
 ) -> Result<MidiImportPlan, MidiImportError> {
-    // 没有可用空轨时，只有"工程里根本没有非 master 音轨"才自建一条
-    // MIDI 轨（真正的空工程）；已有非 master 轨但每条都有摆放时，
-    // 仍按原样响亮拒绝，⛔ 不为了导入悄悄多造一条轨。
     let existing_track = auto_track_for_empty_destination(project, options);
     let (auto_track, mut created_ops) = match existing_track {
         Some(track) => (track, Vec::new()),
@@ -361,8 +295,6 @@ fn plan_with_auto_destination(
     };
     let mut patched = project.clone();
     patched.clip_pool.insert(clip_id, entry.clone());
-    // 新建轨的完整定义已经在 `created_ops` 里；这里只把影子轨塞进
-    // 纯映射的只读快照，让 `plan_midi_import` 能看见落点。
     patched.tracks.entry(auto_track).or_insert_with(|| TrackV3 {
         id: auto_track,
         name: "MIDI 1".to_owned(),
@@ -392,8 +324,6 @@ fn plan_with_auto_destination(
 }
 
 /// 空轨无落点时，找一条**可以自建落点**的轨：显式轨必须真的存在且没有任何
-/// 摆放；缺省时取第一条非 master、没有任何摆放的音轨。已有摆放的轨不在这里
-/// 被改写（正常 `destination` 已成功，根本不会走到本函数）。
 fn auto_track_for_empty_destination(
     project: &YebanProjectV1,
     options: &MidiImportOptions,

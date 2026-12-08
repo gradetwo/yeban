@@ -1,10 +1,4 @@
 //! 宿主公共类型：接口标识、事件、参数、描述符、状态容器与实例 trait。
-//!
-//! VST3 常量来源：Steinberg `vst3_pluginterfaces`（MIT）原文。
-//! IID 的 16 字节按 SDK `INLINE_UID` 的平台口径：非 Windows＝4 个 u32 大端
-//! 串联；Windows 打开 `COM_COMPATIBLE`，前 3 段（Data1/2/3）按 COM GUID
-//! 小端排、Data4 保持大端（见 [`tuid`]）。⚠ 本文件只定常量与 trait，
-//! COM 虚表布局在 [`crate::vst3`]。
 
 use crate::error::HostError;
 
@@ -12,13 +6,6 @@ use crate::error::HostError;
 pub type Tuid = [u8; 16];
 
 /// 由 4 个 u32 拼成 `Tuid`，字节序按 SDK `INLINE_UID` 的平台 ABI。
-///
-/// 非 Windows：4 个 u32 大端串联；Windows：SDK 打开 `COM_COMPATIBLE`，
-/// Data1/Data2/Data3 按 COM GUID 小端排（各自 4/2/2 字节内翻转），
-/// Data4 保持大端。❌ 若在 Windows 仍发大端 IID，真实插件会按
-/// `queryInterface`／`createInstance` 比较失败，典型返回 `E_NOINTERFACE`
-/// （T-FIX-818：MuseFX 12 个 VST3 插件全数中招；夹具在同进程用同一
-/// 错误口径时会把问题掩盖）。
 #[must_use]
 pub const fn tuid(a: u32, b: u32, c: u32, d: u32) -> Tuid {
     let mut be = [0_u8; 16];
@@ -38,7 +25,6 @@ pub const fn tuid(a: u32, b: u32, c: u32, d: u32) -> Tuid {
     be[13] = (d >> 16) as u8;
     be[14] = (d >> 8) as u8;
     be[15] = d as u8;
-    // `COM_COMPATIBLE` 仅 Windows 打开：翻转前 3 段，Data4 不动。
     if cfg!(windows) {
         [
             be[3], be[2], be[1], be[0], be[5], be[4], be[7], be[6], be[8], be[9], be[10], be[11],
@@ -62,11 +48,9 @@ pub const IAUDIO_PROCESSOR_IID: Tuid = tuid(0x4204_3F99, 0xB7DA_453C, 0xA569_E79
 pub const IEDIT_CONTROLLER_IID: Tuid = tuid(0xDCD7_BBE3, 0x7742_448D, 0xA874_AACC, 0x979C_759E);
 
 /// `Vst::IMidiMapping` 的 IID（`vst/ivsteditcontroller.h` 的 `DECLARE_CLASS_IID` 原文；
-/// GUID `DF0FF9F7-49B7-4669-B63A-B7327ADBF5E5` 按本文件 `tuid` 口径拼成 4 个 u32）。
 pub const IMIDI_MAPPING_IID: Tuid = tuid(0xDF0F_F9F7, 0x49B7_4669, 0xB63A_B732, 0x7ADB_F5E5);
 
 /// `IConnectionPoint`（`pluginterfaces/base/iconnectionpoint.h` 原文；字节取自
-/// Dexed.so 的 `Steinberg::Vst::IConnectionPoint_iid`，2026-11-03 实测）。
 pub const ICONNECTIONPOINT_IID: Tuid = tuid(0x70A4_156F, 0x6E6E_4026, 0x9891_48BF, 0xAA60_D8D1);
 
 /// `Vst::IHostApplication`（`vst/ivsthostapplication.h` 原文）。
@@ -91,7 +75,6 @@ pub const IBSTREAM_IID: Tuid = tuid(0xC3BF_6EA2, 0x3099_4752, 0x9B6B_F990, 0x1EE
 pub const RESULT_OK: i32 = 0;
 
 /// `tresult` 真（`kResultTrue`）。注意 SDK 原文：`kResultTrue == kResultOk == 0`，
-/// 与 C 布尔惯例（真＝1）相反；真插件（JUCE）实测亦如此。
 pub const RESULT_TRUE: i32 = 0;
 
 /// `tresult` 假（`kResultFalse`）。
@@ -119,7 +102,6 @@ pub fn tuid_hex(id: &Tuid) -> String {
 }
 
 /// 把 32 位十六进制串解析回 `Tuid`（[`tuid_hex`] 的逆；子进程探测协议用）。
-/// 非法长度 / 非法十六进制字符 ⇒ `TUID_INVALID`（调用方据此把该类标为不可用）。
 #[must_use]
 pub fn tuid_from_hex(hex: &str) -> Tuid {
     let mut id = TUID_INVALID;
@@ -153,9 +135,6 @@ pub struct MidiEvent {
 }
 
 /// 音符事件体。
-///
-/// ⚠ VST3 的力度是 **f32（0.0..=1.0）**，不是 MIDI 的 0..=127：渲染层在构造事件时
-/// 除以 127.0，宿主层不再换算第二遍。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MidiEventKind {
     /// 音符开：`note_id` 在一次渲染里唯一（调度下标），off 必须带同一个 `note_id`。
@@ -181,11 +160,6 @@ pub enum MidiEventKind {
         note_id: i32,
     },
     /// 弯音：不走 VST3 事件表，经每块参数变化通道送达（见 `vst3.rs` 的通道装配；
-    /// Logic Pro 口径：弯音是演奏数据，随 MIDI 流同块送达、按通道、采样点精确，
-    /// 不是自动化轨数据；note-expression 路不走，GS1 未声明该表达式类型）。
-    ///
-    /// `value` 是归一化弯音（0.0..=1.0，0.5＝中心），与力度同款约定：渲染层
-    /// 把原始 14 位弯音值除以 16383.0 换算，宿主层不再换算第二遍。
     PitchBend {
         /// MIDI 通道（0..=15）。
         channel: u8,
@@ -222,9 +196,6 @@ impl ParamInfo {
 }
 
 /// 插件类的粗分类（扫描与加载时的乐器判定用）。
-///
-/// 判定口径（ADR-0069 D12）：乐器 ⟺ 有事件输入总线且**无**音频输入总线；
-/// 效果器 ⟺ 有音频输入总线。枚举失败（实例化失败）时为 `Unknown`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginKind {
     /// 乐器（可当轨音源）。
@@ -245,7 +216,6 @@ pub struct PluginClass {
     /// 类别（`PClassInfo.category`，恒为 `"Audio Module Class"` 的插件类）。
     pub category: String,
     /// 是否是控制器／兼容类（T-FIX-819）：这类只能以 `IEditController` 或兼容
-    /// 入口使用，不能以 `IComponent` 实例化，**不是失败**；统计时单列“跳过”。
     pub non_component: bool,
     /// 粗分类（实例化探针的结论；模块级枚举失败时为 `Unknown`）。
     pub kind: PluginKind,
@@ -277,10 +247,6 @@ impl PluginDescriptor {
 }
 
 /// 插件状态容器（一期格式，见 ADR-0069 D9）。
-///
-/// 布局（全部小端）：magic `b"YBPGST01"`（8 字节）＋版本 u32（＝1）＋
-/// 处理器 blob 长度 u32＋处理器 blob＋控制器 blob 长度 u32＋控制器 blob。
-/// 控制器缺席时控制器 blob 为空（长度 0），⛔ 不是“缺字段”。
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct PluginState {
     /// 处理器状态字节（`IComponent::getState` 原样）。
@@ -309,10 +275,6 @@ impl PluginState {
     }
 
     /// 从容器字节解码（长度／magic／版本逐项校验，⛔ 不信任输入长度）。
-    ///
-    /// # Errors
-    ///
-    /// magic、版本或长度对不上 ⇒ [`HostError::StateCorrupt`]。
     pub fn decode(bytes: &[u8]) -> Result<Self, HostError> {
         let read_u32 = |at: usize| -> Result<u32, HostError> {
             bytes
@@ -354,15 +316,6 @@ impl PluginState {
 }
 
 /// 一期宿主的插件实例（格式无关的 trait；VST3 实例与测试桩都实现它）。
-///
-/// 线程规则：实例是**单主**的（同一时刻只被一个调用方持有）；`Send` 的
-/// SAFETY 论证在各实现里写（VST3 实例见 `vst3.rs`）。
-/// `Sync` 的契约（各实现必须遵守，⛔ 不是自动获得的）：
-/// 凡进插件的方法一律 `&mut self`（渲染层 `render_block` 持 `&mut` 调用，
-/// 同一实例不存在 `&` 与 `&mut` 共存）；`&self` 方法只读 Rust 侧缓存字段，
-/// ⛔ 不进插件。于是跨线程共享 `&` 时插件状态不可能被并发触碰。
-/// 渲染层 `AudioSource: Send + Sync` 要求本 trait 同为 `Send + Sync`，
-/// 否则插件源进不了渲染计划。
 pub trait PluginInstance: Send + Sync {
     /// 显示名（VST3＝类名；桩＝`stub:` 标识）。
     fn name(&self) -> &str;
@@ -371,63 +324,30 @@ pub trait PluginInstance: Send + Sync {
     fn is_active(&self) -> bool;
 
     /// 激活：`setupProcessing`＋`setActive(true)`＋`setProcessing(true)`。
-    /// 已激活时先停用再按新参数重建（采样率／块上限可变）。
-    ///
-    /// # Errors
-    ///
-    /// 插件拒绝处理配置（采样率／样本格式／总线排布）⇒ [`HostError`]。
     fn activate(&mut self, sample_rate: f64, max_block: usize) -> Result<(), HostError>;
 
     /// 停用：`setProcessing(false)`＋`setActive(false)`（未激活时为空操作）。
     fn deactivate(&mut self);
 
     /// 插件上报的处理延迟（采样点；`getLatencySamples`，激活后读）。
-    /// 未激活时为 0（一期 PDC 不消费它，见 ADR-0069 D11）。
     fn latency_samples(&self) -> u32;
 
     /// 参数表（控制器枚举；无控制器时为空）。
-    ///
-    /// # Errors
-    ///
-    /// 控制器枚举失败 ⇒ [`HostError`]。
     fn parameters(&mut self) -> Result<Vec<ParamInfo>, HostError>;
 
     /// 读一个参数的归一化值（无控制器时为 `None`；`getParamNormalized` 本身
-    /// 无错误通道，控制器存在时恒返回 `Some`——“参数不存在”不可观测）。
     fn parameter_value(&mut self, id: u32) -> Option<f64>;
 
     /// 直接设一个参数的归一化值（⛔ 仅停用态可用：激活态调用返回
-    /// [`HostError::SetParameterWhileActive`]；激活态的参数变化（弯音与自动化）
-    /// 一律走 `process` 的每块参数变化通道。收敛原因：nih-plug 等插件的
-    /// `setParamNormalized` 在处理中直接返回 Ok 而不写值，激活态直设会静默丢失）。
-    ///
-    /// # Errors
-    ///
-    /// 控制器缺席、插件拒绝、或实例已激活 ⇒ [`HostError`]。
     fn set_parameter(&mut self, id: u32, value: f64) -> Result<(), HostError>;
 
     /// 保存状态（两段 `getState`，见 ADR-0069 D9）。
-    ///
-    /// # Errors
-    ///
-    /// 插件取状态失败 ⇒ [`HostError`]。
     fn save_state(&mut self) -> Result<PluginState, HostError>;
 
     /// 恢复状态（处理器 `setState` → 控制器 `setComponentState` → 控制器 `setState`）。
-    ///
-    /// # Errors
-    ///
-    /// 插件拒状态 ⇒ [`HostError`]。
     fn restore_state(&mut self, state: &PluginState) -> Result<(), HostError>;
 
     /// 渲染一块：事件按块内偏移发给插件，输出写进左右声道片（长度必须等于 `frames`）。
-    ///
-    /// ⚠ 本方法**分配**（事件表按块重建）：只能走离线路径或实时通道的
-    /// **子进程 worker**（[`crate::realtime`]），⛔ 不得在父进程音频回调直接调用。
-    ///
-    /// # Errors
-    ///
-    /// 未激活、片长不对、插件 `process` 返回负值 ⇒ [`HostError`]。
     fn process(
         &mut self,
         events: &[MidiEvent],
@@ -437,20 +357,6 @@ pub trait PluginInstance: Send + Sync {
     ) -> Result<(), HostError>;
 
     /// 效果器渲染一块：立体声输入 → 立体声输出（长度必须等于 `frames`）。
-    ///
-    /// 缺省实现响亮失败（乐器实例不是效果器）：效果器实现必须覆盖本方法。
-    /// 输入与输出片 ⛔ 不得重叠（宿主不保证原地处理；包装层一律用分离缓冲）。
-    /// 本方法允许分配/阻塞，只能在离线路径或实时通道的**子进程 worker**
-    /// （[`crate::realtime`]）执行；⛔ 不得在父进程音频回调直接调用。
-    ///
-    /// `events`：随音频同块送达的事件；其中弯音进参数变化通道（与乐器
-    /// `process` 同款：参数 id 经 `IMidiMapping` 映射，带采样偏移），音符
-    /// 事件在效果器路径上无意义，直接忽略。渲染层目前不向效果器路由 MIDI，
-    /// 故渲染调用方传空片；通道已接通，路由落地后内容即随之送达。
-    ///
-    /// # Errors
-    ///
-    /// 未激活、不是效果器、片长不对、插件 `process` 返回负值 ⇒ [`HostError`]。
     fn process_audio(
         &mut self,
         events: &[MidiEvent],

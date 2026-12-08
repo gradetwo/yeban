@@ -1,7 +1,4 @@
 //! MCP 失败信封的恢复字段（T-FIX-561）。
-//!
-//! 保留 `code/message` 兼容形状，只往 `data` 里补：reason、定位字段、
-//! received/expected、accepted/candidates、stateChanged、retryable、nextStep。
 
 use serde_json::{Map, Value, json};
 
@@ -12,7 +9,6 @@ use crate::tools::{ToolCall, ToolCallError, ToolSpec, tool, tool_names};
 /// 候选清单上限。
 pub const MAX_CANDIDATES: usize = 5;
 /// 候选式 `accepted` 值清单上限。schema 的权威全集
-/// （`supportedFormats` / `supportedKinds`）不截断，必须原样标准化。
 pub const MAX_ACCEPTED: usize = 8;
 
 /// `tools/call` 的请求层失败 → 带恢复字段的 JSON-RPC 错误。
@@ -139,9 +135,6 @@ pub fn tool_call_error(
             let mut template = spec.map_or_else(Map::new, |spec| {
                 corrected_argument(spec, arguments, name, domain)
             });
-            // T-FIX-1112: `voiceSubdivisions`（对象）与 `voiceSubdivision`（整数）只差一个
-            // `s`，错写时不能只说"期望 object"再给 `{}` —— 那会把"想给整数 2"的意图丢掉。
-            // 这里同时给出单数整数写法与复数对象示例，并让 nextStep 可原样执行。
             if name == "voiceSubdivisions" && tool_name == Some("yeban_propose_section") {
                 let received = arguments
                     .and_then(|object| object.get(name))
@@ -236,9 +229,6 @@ pub fn tool_call_error(
                 ),
             );
             let candidates = if tool_name == Some("yeban_propose_section") && name == "seed" {
-                // `seed` 不是拼写错误，而是两种生成种子的旧名/泛称：编辑距离
-                // 找不到 `melodySeed`/`harmonySeed`（差距 > 4），但这里必须把它们
-                // 作为真正的替代项广播，否则调用方只看到 `bars`/`scale`。
                 vec!["melodySeed", "harmonySeed"]
             } else {
                 candidates
@@ -293,9 +283,6 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         .entry("data")
         .or_insert_with(|| Value::Object(Map::new()));
     let data = some_or_return!(data_value.as_object_mut(), value);
-    // T-FIX-1101：NO_ACTIVE_PROJECT 的 detail 补一句同义说明 —— 活跃工程是
-    // 每进程独立持有的运行态，换会话须先在本进程 open_project。让客户端在
-    // 错误里就能读到会话作用域，不必另查工具描述。⛔ 不改会话语义。
     let detail = if code == "NO_ACTIVE_PROJECT" {
         format!("{}。{}", message, crate::tools::STDIO_SESSION_SCOPE_NOTE)
     } else {
@@ -308,8 +295,6 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         .or_insert(Value::Bool(false));
     data.entry("retryable".to_owned())
         .or_insert(Value::Bool(false));
-    // `createAndSample` 是双参数冲突，领域层只给了 `sample` 值；补一个定位字段，
-    // 让恢复信封与其它参数错误一样可定位（也便于判据钉住坏值确实在 sample 上）。
     if data.get("reason").and_then(Value::as_str) == Some("createAndSample")
         && !data.contains_key("field")
     {
@@ -343,9 +328,6 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         data.insert("expected".to_owned(), expected);
     }
 
-    // 截断标记必须在 `accepted` 写进 `data` **之前**算出来：`accepted_source_values`
-    // 按键名顺序找完整清单，一旦 `accepted` 已入表就会先命中它自己的 8 项，
-    // 误判为“未截断”。（原补丁也是先算来源再写 accepted；本处沿用同一顺序。）
     let (accepted_all, accepted_key) = accepted_source_values(data, call, path.as_deref());
     let accepted: Vec<Value> =
         if matches!(accepted_key, Some("supportedFormats" | "supportedKinds")) {
@@ -404,9 +386,6 @@ pub fn enrich_impl_error(mut error: ErrorObject, call: &ToolCall) -> ErrorObject
 }
 
 /// 无法确定真实工具名时的唯一恢复形状：明确要求先列工具。
-///
-/// `tools/list` 是 JSON-RPC 方法，⛔ 不是 `tools/call` 的工具名；不能把它塞进
-/// `nextStep.tool` 让调用方按工具重试（那会再次得到 `unknownTool`）。
 fn list_tools_next_step() -> Value {
     json!({
         "action": "先调用 tools/list 取已注册的 yeban_* 工具名，再按真实工具名重试",
@@ -426,22 +405,7 @@ fn location(data: &mut Map<String, Value>, path: impl Into<String>) {
 }
 
 /// T-FIX-2003011：`error.data` 的统一形状出口归一化。
-///
-/// 上游核查（T-FIX-2002325）指出 error.data 的形状在多条路径上不一致：
-/// `candidates` 既有裸字符串又有 `{id,name}` 对象、`nextStep` 有一个构造点缺
-/// `action`、`location` 有单写 field/path 的出口。本函数在所有恢复信封的
-/// **出海口**把这些收敛为一种口径，⛔ 不新增/删除既有业务键（保留 153 条
-/// reason 键集语义，见 `fault_vocabulary.rs`）：
-///
-/// - `candidates[]`：裸字符串 `s` ⇒ `{"id": s, "name": s}`；对象原样保留；
-/// - `nextStep`：缺 `action` 的对象补一条通用行动说明；
-/// - `location`：只有 field/path 之一时补另一个同值；
-/// - `retryable`/`stateChanged`：已是 boolean（各出口保证），此处不改语义。
-///
-/// 所有错误通道（`tool_call_error` / `enrich_tool_value` / `enrich_impl_error`）
-/// 都在返回前调用它，故 JSON-RPC error 与带内 ToolResponse.error 的形状一致。
 pub fn normalize_error_data(data: &mut Map<String, Value>) {
-    // ① candidates 统一为对象元素。
     if let Some(Value::Array(items)) = data.get_mut("candidates") {
         for item in items.iter_mut() {
             if let Some(name) = item.as_str() {
@@ -450,7 +414,6 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
             }
         }
     }
-    // ② nextStep 统一为含 action 的对象。
     if let Some(next) = data.get_mut("nextStep").and_then(Value::as_object_mut)
         && !next.contains_key("action")
     {
@@ -459,7 +422,6 @@ pub fn normalize_error_data(data: &mut Map<String, Value>) {
             Value::from("按 error.data 的 reason/field/received/expected 修正后重试"),
         );
     }
-    // ③ location 统一：field/path 成对同值。
     match (data.get("field").cloned(), data.get("path").cloned()) {
         (Some(field), None) => {
             data.insert("path".to_owned(), field);
@@ -555,9 +517,6 @@ fn expected_for(
     path: Option<&str>,
 ) -> Option<Value> {
     if let Some(expected) = data.get("expected") {
-        // T-FIX-2005352：领域层预填的通用 expected 不得盖住已发布的 oneOf 形状。
-        // 只对**逐字命中**的两个通用文案做规范化，避免把其它字符串 expected
-        // 静默近似成枚举；清单缺失/为空时原样保留，交给上游判据响亮失败。
         if let Some(text) = expected.as_str() {
             let source = match text {
                 "one of supportedFormats" => Some("supportedFormats"),
@@ -580,9 +539,6 @@ fn expected_for(
         "STYLE_NOT_FOUND" => Some(Value::from("one of accepted stylePreset values")),
         "NO_ACTIVE_PROJECT" => Some(Value::from("an opened project")),
         "OUT_OF_RANGE" => {
-            // ⛔ 不得产出 `{min:null,max:null}`：这种"空区间"既不指明下界也不指明
-            // 上界，对调用方毫无可操作性。只有实际给出 min/max 之一时才构造区间
-            // 对象；两者都缺失时退化为可读的字符串约束描述。
             let min = data.get("min").filter(|v| !v.is_null()).cloned();
             let max = data.get("max").filter(|v| !v.is_null()).cloned();
             match (min, max) {
@@ -606,7 +562,6 @@ fn expected_for(
 
 fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str>) -> Vec<Value> {
     let (values, key) = accepted_source_values(data, call, path);
-    // supportedFormats/supportedKinds 是领域层已发布的 schema 全集：原样复制，不截断。
     if matches!(key, Some("supportedFormats" | "supportedKinds")) {
         return values;
     }
@@ -614,15 +569,11 @@ fn accepted_values(data: &Map<String, Value>, call: &ToolCall, path: Option<&str
 }
 
 /// 完整候选来源：优先用错误载荷里已有的清单，其次用工具 schema 的 enum。
-/// 返回 `(完整候选, 载荷里承载完整清单的键名)`；键名为 `None` 表示候选来自
-/// schema enum，调用方不能把 `accepted` 里截断后的 8 项冒充完整集合。
 fn accepted_source_values(
     data: &Map<String, Value>,
     call: &ToolCall,
     path: Option<&str>,
 ) -> (Vec<Value>, Option<&'static str>) {
-    // 这两组键是领域层已经发布的 schema 全集，不是最近邻候选：原样复制，
-    // 不套 `MAX_ACCEPTED`，否则 `ops.kind` 这类 62 项清单会被截成 8 项。
     for key in ["supportedFormats", "supportedKinds"] {
         if let Some(array) = data.get(key).and_then(Value::as_array) {
             return (array.clone(), Some(key));
@@ -755,11 +706,6 @@ fn entity_candidates(code: &str, data: &Map<String, Value>, domain: &Domain) -> 
 }
 
 /// 从缺字段的 `detail` 文案里取 `(字段名, 期望类型)`。
-///
-/// 领域层的 `notes::missing()` 刻意**不带 data**（`Fault` 的既有形状不能为一个
-/// 恢复提示改契约）；`enrich_tool_value` 已把同一条 message 写进 `data.detail`，
-/// 恢复层因此只读文案、不反向依赖领域层加字段。文案由 `notes::missing()`
-/// 单点生成：`缺少 `{field}`（期望 {expected}）`。
 fn missing_field_from_detail(detail: &str) -> Option<(String, String)> {
     let rest = detail.strip_prefix("缺少 `")?;
     let (field, tail) = rest.split_once("`（期望 ")?;
@@ -801,8 +747,6 @@ fn range_from_detail(detail: &str) -> Option<(f64, f64)> {
 }
 
 /// 净化 `nextStep.arguments`：绝不把刚被拒的坏值原样回带。
-///
-/// 返回覆盖后的 `action`；返回 `None` 表示本 reason 无专门净化，沿用通用文案。
 fn sanitize_next_step_arguments(
     call: &ToolCall,
     data: &Map<String, Value>,
@@ -812,7 +756,6 @@ fn sanitize_next_step_arguments(
     let detail = data.get("detail").and_then(Value::as_str).unwrap_or("");
     match reason {
         "createAndSample" => {
-            // 用户意图是新建空工程（`create:true`），冲突的 `sample` 才是坏值。
             template.remove("sample");
             Some("已移除与 create:true 冲突的 sample；按本模板新建空工程重试".to_owned())
         }
@@ -889,8 +832,6 @@ fn sanitize_next_step_arguments(
 }
 
 /// T-FIX-1103：nextStep 的 `arguments` 里只要有占位符，就必须显式标记
-/// `needsReplacement` / `placeholders`，并在 action 里写明「不可原样重放」。
-/// 执行面（`domain::plan`）随后响亮拒绝含占位符的参数。
 fn mark_placeholders(mut next: Value) -> Value {
     let obj = some_or_return!(next.as_object_mut(), next);
     let args = some_or_return!(obj.get("arguments").cloned(), next);
@@ -947,8 +888,6 @@ fn collect_placeholder_paths(prefix: &str, value: &Value, out: &mut Vec<String>)
 }
 
 /// T-FIX-1103：占位符判定的唯一事实源。保守匹配 `<replace>` / `<project path>`
-/// 以及全小写单词组成的尖括号 token（如 `<track id>`），⛔ 不把普通含尖括号的
-/// 字符串（例如歌词）误判为占位符。
 #[must_use]
 pub fn is_placeholder(value: &str) -> bool {
     placeholder_token(value).is_some()
@@ -1041,9 +980,6 @@ fn next_step_for_domain_inner(
         });
     if let Some((field, expected)) = missing {
         let template = minimal_arguments(call.tool, Some(&call.arguments), domain);
-        // 操作层缺字段的模板**不能**假装可直接执行：`minimal_arguments` 只补顶层
-        // 必填，`ops` 元素里缺的键仍原样回显。这里把「手补哪个键」写进 action，
-        // 与工具参数层 `missingParam` 的“最小合法模板可直接执行”明确分口径。
         return json!({
             "tool": call.tool.name,
             "arguments": template,
@@ -1070,9 +1006,6 @@ fn next_step_for_domain_inner(
             "action": "把 `ops` 里的未知 `kind` 换成 accepted 中的一个；模板给的是最小可执行 add，其他 kind 按 schema 补齐"
         });
     }
-    // T-FIX-1737：实体找不到时，先看是否存在**未合并提案**——新建的轨/片段只活在
-    // `ai/proposal-*` 分支，按通用"先读当前工程"重试必然再撞同一堵墙。此时 nextStep
-    // 必须直接指向 `yeban_merge_proposal`，并把 proposalId 列成可执行实参。
     if code == "ENTITY_NOT_FOUND" {
         let open = domain.open_proposals();
         if !open.is_empty() {
@@ -1179,8 +1112,6 @@ fn with_hint_action(mut step: Value, data: &Map<String, Value>) -> Value {
 }
 
 /// 请求层 nextStep：模板缺必填键时（`placeholder` 给不出可执行的值），
-/// 或被纠正的参数本身被留空时，在 action 里点名缺的键并说明原因，
-/// 而不是假装模板可直接执行。
 fn next_step_for_template(
     spec: Option<&ToolSpec>,
     tool_name: &str,
@@ -1247,15 +1178,11 @@ fn corrected_argument(
 ) -> Map<String, Value> {
     let mut template = minimal_arguments(spec, arguments, domain);
     if let Some(param) = spec.param(name) {
-        // `placeholder` 对 array 返回 `[]`；ops 必须换成可执行最小模板，
-        // 否则 corrected_argument 会把 minimal_arguments 刚补好的模板又覆写回空数组。
         if spec.name == "yeban_edit_notes" && name == "ops" {
             template.insert(name.to_owned(), minimal_ops_argument());
         } else if let Some(value) = placeholder(spec, param, domain) {
             template.insert(name.to_owned(), value);
         } else {
-            // 给不出可执行的值时宁可不填，也不要留一个必败的值；
-            // 模板缺必填键时由 `next_step_for_template` 在 action 里说明。
             template.remove(name);
         }
     }
@@ -1289,14 +1216,11 @@ fn minimal_arguments_without(
 }
 
 /// `yeban_edit_notes` 的 `ops` 最小可执行模板：一条合法的 `add` 音符操作。
-/// ⛔ 不能用空数组——领域层 `parse_ops` 对 `ops:[]` 响亮拒绝，
-/// 而 nextStep 原样重放空数组会形成「错误→按提示重试→再错误」的自愈死循环。
 fn minimal_ops_argument() -> Value {
     json!([{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}])
 }
 
 /// 「没填」与「填了但为空数组」都要视为待补：只判断 key 是否存在会把 `ops:[]`
-/// 当成已填，从而让 nextStep 携带一个原样重放必败的空数组。
 fn ops_is_unfilled(value: Option<&Value>) -> bool {
     match value {
         None => true,
@@ -1324,8 +1248,6 @@ fn minimal_arguments(
         {
             template.insert(param.name.to_owned(), value);
         }
-        // `placeholder` 返回 None（给不出可执行的值）时宁可不填；
-        // 缺的必填键由 `next_step_for_template` 在 action 里说明。
     }
     if spec.name == "yeban_edit_notes" && ops_is_unfilled(template.get("ops")) {
         template.insert("ops".to_owned(), minimal_ops_argument());
@@ -1334,11 +1256,6 @@ fn minimal_arguments(
 }
 
 /// 请求层修正模板里单个缺失/错类型参数的填充值。
-///
-/// 返回 `None` 表示**给不出可执行的值**：调用方不得填一个必败的值，模板里
-/// 留空该键，并在 `nextStep.action` 里说明（见 `next_step_for_template`）。
-/// 目前有两种 `None`：`yeban_set_macro` 的 `trackId` 且工程里没有带宏的轨；
-/// `yeban_render_master` 的 `targetLufs`（区间内任一固定值都可能因内容不可达）。
 fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain) -> Option<Value> {
     if let Some(values) = param.enum_values
         && let Some(first) = values().into_iter().next()
@@ -1349,9 +1266,6 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
         match param.name {
             "trackId" => {
                 if spec.name == "yeban_set_macro" {
-                    // `set_macro` 的前置条件是目标轨至少有一个宏；取第一条轨
-                    // （旧行为）会在 filled 之外的工程上补到无宏轨，原样重放
-                    // 报 INDEX_OUT_OF_BOUNDS。没有带宏的轨时返回 None（留空）。
                     return project
                         .tracks
                         .values()
@@ -1384,9 +1298,6 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
     {
         return Some(Value::from(proposal.id.to_canonical_string()));
     }
-    // `yeban_open_project.seed` 是**创建内容对象**，不是随机种子。空对象 `{}`
-    // 会被领域层的形状校验拒绝（`trackCount` 不在 0..=8、`notes` 不是数组），
-    // 把它写进 nextStep 等于让调用方重试一次必败。这里给一个最小合法对象。
     if param.name == "seed" && param.json_type == "object" {
         return Some(json!({
             "trackCount": 1,
@@ -1394,10 +1305,6 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
             "notes": [{"pitch": 60, "durationTicks": 480}]
         }));
     }
-    // `targetLufs`：合法区间 [-70, 0]，但区间内任一固定值都可能因内容的
-    // 实测响度/真峰值上限而不可达（-14.0 在 filled 样本上已实测够不着：
-    // 实测 -18.73 LUFS，真峰值上限只放行到 -15.98 LUFS）；给不出一定可达
-    // 的值时返回 None（留空），由 `next_step_for_template` 在 action 里说明。
     if spec.name == "yeban_render_master" && param.name == "targetLufs" {
         return None;
     }
@@ -1405,21 +1312,10 @@ fn placeholder(spec: &ToolSpec, param: &crate::tools::ParamSpec, domain: &Domain
 }
 
 /// 有真实范围/格式的参数：模板填充值必须落在领域校验内（T-FIX-1102）。
-///
-/// 旧行为按 JSON 类型一律填 `0` / `"<replace>"`，不看范围：`bars: 0`（合法
-/// 1..=`MAX_BARS`）、`limit: 0`（`limit` 必须 >= 1）原样重放必败；
-/// `scale: "<replace>"` 不是合法音阶写法。`targetLufs` 不在这里填——见
-/// `placeholder`：区间内任一固定值都可能因内容不可达，故留空并给文字指引。
-/// 范围数字本身仍以领域层常量为准（`section_build::MAX_BARS`、
-/// `view::MAX_LIMIT`），这里只定“填哪个合法值”，不另抄一份界。
-/// 未列出的参数沿用旧的按类型缺省。
 fn range_aware_default(spec: &ToolSpec, param: &crate::tools::ParamSpec) -> Value {
     match (spec.name, param.name) {
-        // `bars` 合法 1..=64：填下界 1。
         ("yeban_propose_section", "bars") => Value::from(1),
-        // `limit` 合法 1..=1000（超上界会被夹紧，下界 1 是硬拒绝）：填下界 1。
         ("yeban_query_project", "limit") => Value::from(1),
-        // `scale` 须形如 "C minor"（领域层自己的示例写法）：填该示例。
         ("yeban_propose_section", "scale") => Value::from("C minor"),
         _ => match param.json_type {
             "boolean" => Value::Bool(false),

@@ -1,5 +1,4 @@
 //! One-off probe: dump the unique sample paths an SFZ entry references.
-//! Usage: probe_samples <Programs dir> <entry file name>
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 

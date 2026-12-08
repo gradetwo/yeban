@@ -1,55 +1,4 @@
 //! **效果器参数契约**：`yeban_edit_notes` 的 `ops[].device.params[]` 认哪些名字、
-//! 什么单位、什么值域。
-//!
-//! ## 为什么这份表住在 `yeban-mcp`
-//!
-//! 唯一**执行**这些名字的地方是 `crates/yeban-engine/src/insert.rs` 的三段
-//! `match`（通道条 `:888`、混响 `:1050`、卷积 `:624`，行号以本片基线为准）。
-//! 但 `yeban-mcp` **不能依赖** `yeban-engine`/`yeban-dsp`（依赖方向门
-//! `scripts/gates/check_mcp_dependency_direction.py`）⇒ 本模块把**引擎真正认的名字**
-//! 逐字抄一份。抄写不是"第二份语义"：它只是**只读的公告牌**，不参与任何计算；
-//! 一致性由 `tests/effect_contract.rs` 机械对账（每个名字都必须以带引号字面量
-//! 出现在 `insert.rs` 里）。
-//!
-//! ## 值域是**钳制域**，不是拒绝域
-//!
-//! 引擎对越界值取 `clamp`（`EqParams` / `ReverbParams` / `ConvolutionReverbParams`
-//! 的 `sanitise`），**不报错**。因此这里的 `min`/`max` 是"有效值域"：写进 schema 的
-//! `minimum`/`maximum` 告诉调用方**该落在哪**，而超出时引擎会钳到端点。
-//!
-//! ## 与"读回"共用同一份真相
-//!
-//! `yeban_query_engine_state` 的 `tracks[].inserts[].recognisedParams` /
-//! `unrecognisedParams` 也走 [`recognise`] —— 公告牌与验收读数不会各说各话。
-//!
-//! ## #175：拼错的名字在**写入时**就响亮（⛔ 不再是"存下来、静默不生效"）
-//!
-//! 实测（#174 外部 agent 试跑）：
-//!
-//! ```text
-//! {"name": "eq_low_gian", "value": 9.0}
-//!   ⇒ status:"success"; inserts[0].recognisedParams:[]
-//!     inserts[0].unrecognisedParams:["eq_low_gian"]   ← 没有错误
-//! ```
-//!
-//! 外部 agent 于是**以为写成了**。现在 [`crate::domain::notes`] 的 `insertDevice`
-//! 解析会调用 [`similar_spellings`]：拼写与某个已识别名字的**编辑距离 ≤
-//! [`TYPO_MAX_DISTANCE`]** ⇒ `INVALID_PARAMETER_RANGE`，报文与 `data.suggestions`
-//! 逐字给出**最近邻**（`eq_low_gian` ⇒ `eq_low_gain`）。
-//!
-//! 为什么是"**够近才拒绝**"而不是"未知就拒绝"：
-//!
-//! - `#156` 的验收面刻意接受"引擎不认、但不是拼错"的名字（`reverb_mix` /
-//!   `reverb_width`），并要求它们出现在 `unrecognisedParams` 里。`reverb_mix` 与
-//!   最近的已识别拼写 `reverb_wet` 差 **3** ⇒ 它**不**触发拒绝（阈值 2），
-//!   `#156` 的判据因此逐字仍绿；
-//! - 距离 ≤ 2 时我们能**确定**调用方想写哪个名字。既然能确定，就不该猜着写下去 ——
-//!   拒绝并把可用名字逐字交还，比"成功但没生效"诚实。
-//!
-//! 证据：判据 `tests/trap_175.rs::a_misspelled_effect_param_is_refused_with_the_nearest_name`。
-//!
-//! **刻意不认**的两个名字（引擎同样不认，见 `insert.rs` 的模块文档）：
-//! `reverb_mix`、`reverb_width`。本表里也不许出现它们。
 
 use serde_json::{Value, json};
 
@@ -86,7 +35,6 @@ pub struct EffectGroup {
 }
 
 /// 通道条：增益级、三个级开关、低切（`#341`）、立体声宽度（`#343`）、
-/// mono-maker（`#344`）与 M/S 中频（`#346`）。
 const CHANNEL_STRIP: EffectGroup = EffectGroup {
     id: "channelStrip",
     title: "通道条",
@@ -784,22 +732,6 @@ const TAPE: EffectGroup = EffectGroup {
 };
 
 /// 插入式限制器：前瞻 + 峰值检测的砖墙限制器（**本组是新增器件**）。
-///
-/// 与母线那份（`BusLimiter`，阈值/天花板写死、永远在 master 末端）不同，
-/// 这一份是**可插在任意轨上的器件**，四个旋钮全部生效：
-///
-/// - **前瞻**（`limiter_lookahead`，帧）：输出相对输入后移这么多帧，同时就是
-///   上报给 PDC 的延迟（渲染侧按它补相位）；
-/// - **真峰值**（`limiter_true_peak`）：检波器在样本之间做三次插值估计，
-///   抓"样本没超但重建波形超了"的那一类峰；
-/// - **天花板**（`limiter_ceiling_db`）：软膝渐近到它 ⇒ 输出峰值**严格**不超过它；
-///   它**可以低于阈值**，此时稳态峰值上限就是它（增益按 `min(阈值, 天花板)` 压峰，
-///   阈值仍是压限的起始点）。旧实现里这一格是反的：稳态峰值被钉在阈值上、
-///   天花板只兜过冲，且净化层会静默把 ≤ 阈值的天花板抬到阈值之上（P0-1，已修）；
-/// - **释放**（`limiter_release_ms`）：增益从 0 回到 1 所需时间。
-///
-/// 攻击没有旋钮，是**一步到位**的：任何"慢攻击"都会让瞬态漏过阈值，
-/// 那正是限制器与压缩器的分界。要软一点请用动态组的压缩器。
 const LIMITER: EffectGroup = EffectGroup {
     id: "limiter",
     title: "限制器（前瞻 + 峰值检测）",
@@ -940,7 +872,6 @@ const SAMPLE_DELAY: EffectGroup = EffectGroup {
 };
 
 /// 瞬态塑形：双包络跟随差值塑形（鼓机缺口 D3 接线；本体在 `yeban-dsp`
-/// `shaping.rs`，落点表是 `TransientField`）。
 const TRANSIENT: EffectGroup = EffectGroup {
     id: "transient",
     title: "瞬态塑形",
@@ -969,7 +900,6 @@ const TRANSIENT: EffectGroup = EffectGroup {
 };
 
 /// 比特碾碎：量化 + 采样保持降采样（鼓机缺口 D4 接线；本体在 `yeban-dsp`
-/// `shaping.rs`，落点表是 `CrusherField`）。
 const CRUSHER: EffectGroup = EffectGroup {
     id: "crusher",
     title: "比特碾碎",
@@ -1007,7 +937,6 @@ const CRUSHER: EffectGroup = EffectGroup {
 };
 
 /// 噪声源：连续底噪（白 ↔ 粉红）＋爆裂声的加性源（鼓机缺口 D5 新器件；
-/// 本体在 `yeban-dsp` `noise_source.rs`，落点表是 `NoiseField`）。
 const NOISE: EffectGroup = EffectGroup {
     id: "noise",
     title: "噪声源",
@@ -1081,8 +1010,6 @@ pub const EFFECT_GROUPS: [EffectGroup; 15] = [
 ];
 
 /// 按名字（大小写不敏感）查一个参数的归属。
-///
-/// 返回 `(分组, 参数)`；`None` = 引擎不认这个拼写（写进设备也**不会**生效）。
 #[must_use]
 pub fn recognise(name: &str) -> Option<(&'static EffectGroup, &'static EffectParam)> {
     EFFECT_GROUPS.iter().find_map(|group| {
@@ -1101,10 +1028,6 @@ pub fn recognise(name: &str) -> Option<(&'static EffectGroup, &'static EffectPar
 }
 
 /// 全部被认的拼写（规范名在前、别名紧随），用于公告与判据。
-///
-/// 现下有三个公告口用它：`insertDevice.device.params.items.oneOf`（`op_schema`）、
-/// 读回的 `inserts[].recognisedParams` 口径，以及 G14 起每条
-/// `unrecognisedEffectParam` 警告里的 `knownParams` —— 同一个词表，⛔ 不允许第四份手抄。
 #[must_use]
 pub fn recognised_names() -> Vec<&'static str> {
     let mut names = Vec::new();
@@ -1118,13 +1041,6 @@ pub fn recognised_names() -> Vec<&'static str> {
 }
 
 /// 拼写"最近邻"的**编辑距离上限**（Levenshtein，⛔ 不是字符重合度）。
-///
-/// 取 **2** 是一个刻意的窄门槛，两端都有实测依据：
-///
-/// - **挡住手滑**：`eq_low_gian`（2）、`cuttof_hz`（1）、`reverb_siz`（1）都落在门槛内；
-/// - **不碰刻意不认的名字**：`reverb_mix` 与最近的已识别拼写 `reverb_wet` 差 **3**
-///   ⇒ 仍走 `#156` 的"存储 + 读回 `unrecognisedParams`"那条路（判据
-///   `tests/effect_contract.rs::eq_and_reverb_round_trip_and_sends_are_readable` 钉住）。
 pub const TYPO_MAX_DISTANCE: usize = 2;
 
 /// 一个与调用方拼写"够近"的已识别拼写（错字建议）。
@@ -1155,10 +1071,6 @@ impl SimilarSpelling {
 }
 
 /// 与 `name` 的编辑距离 ≤ [`TYPO_MAX_DISTANCE`] 的全部已识别拼写（按距离、再按拼写排序）。
-///
-/// 返回空 = "没有任何已识别拼写像它" ⇒ 该名字不是可确定的错字（可能是外部插件自己的
-/// 参数名，也可能是 `reverb_mix` 那种"引擎刻意不认"的名字）⇒ 调用方**不**拒绝它，
-/// 由提案响应的 `warnings[]` 与读回的 `unrecognisedParams` 如实报出。
 #[must_use]
 pub fn similar_spellings(name: &str) -> Vec<SimilarSpelling> {
     let mut found: Vec<SimilarSpelling> = Vec::new();
@@ -1186,9 +1098,6 @@ pub fn similar_spellings(name: &str) -> Vec<SimilarSpelling> {
 }
 
 /// 两个拼写的 **Levenshtein 编辑距离**（插入 / 删除 / 替换各记 1，⛔ 不算相邻换位）。
-///
-/// 大小写不敏感（与 [`recognise`] 同一口径：引擎把名字转小写后匹配）。
-/// 只用两行 DP，因此不会为一次错误路径分配平方级内存。
 #[must_use]
 pub fn edit_distance(left: &str, right: &str) -> usize {
     let left: Vec<char> = left.chars().map(|c| c.to_ascii_lowercase()).collect();
@@ -1209,9 +1118,6 @@ pub fn edit_distance(left: &str, right: &str) -> usize {
 }
 
 /// 一个参数在 `device.params.items` 里的 JSON Schema 分支。
-///
-/// 形状是"**名字用 `enum` 锁定、值带 `minimum`/`maximum`**"的对象：
-/// 名字 + 类型 + 范围 + 单位 + 缺省值都是机器可读的，⛔ 不靠一段散文去猜。
 fn param_schema(group: &'static EffectGroup, param: &'static EffectParam) -> Value {
     let mut names: Vec<&'static str> = vec![param.name];
     names.extend(param.aliases.iter().copied());

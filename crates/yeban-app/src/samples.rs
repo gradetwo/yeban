@@ -1,53 +1,4 @@
 //! ⭐ 任务单 `#196`：采样库的**预设路径**、**按需下载**、**完整性自证**。
-//!
-//! ## 这条线要回答的三件事
-//!
-//! 1. **库根是预设路径**（⛔ 不是仓库内目录）：`~/Library/Application Support/dev.yeban.app/Samples/`
-//!    （macOS）／`$XDG_DATA_HOME/yeban/samples/`（Linux）／`%APPDATA%\yeban\samples\`（Windows），
-//!    且**可被 [`SAMPLE_LIBRARY_ENV`] 覆盖**（判据因此指向临时目录，⛔ 不碰用户真实目录）。
-//! 2. **下载只在用户显式触发时发生**：GUI 那个按钮 → [`DownloadOptions::for_app`] →
-//!    [`run_download`] → `scripts/dev/fetch-samples.py --all --dest <库根>`。
-//!    ⛔ 启动时不联网、⛔ 判据不联网（判据用本地假清单 ＋ `file://` 假源，见 `tests/sample_library.rs`）。
-//! 3. **"装好了"是字节级的**：取回脚本逐项比对清单的 `sha256` ＋ `size_bytes`；
-//!    全部通过（退出码 `0`）才写**安装戳** [`SAMPLE_LIBRARY_STAMP`]，并把"下载 N／校验通过 N／失败 0"
-//!    如实写回界面。退出码口径与脚本一致：`0` 全通过／`1` 有字节不符／`2` 无法判定。
-//!
-//! ## 为什么**调脚本**而不是在 Rust 里重写取回（⛔ 零新依赖）
-//!
-//! `fetch-samples.py` 已经有：清单解析、`repo`＋`pin` → 上游 URL、上游剥离表、
-//! `sha256`／字节数逐项校验、`0/1/2` 退出口径。在 Rust 里重写要引入 `ureq`／`reqwest`
-//! （新依赖 ＋ 第二份校验逻辑）—— 本单因此只给脚本加 `--dest` / `--manifest` /
-//! `--source-root` 三个**落点**参数，校验逻辑仍然只有一份。
-//!
-//! ⭐ 任务单 `#201`：脚本的取回方式多了一个**归档模式**（每个 instrument 一次
-//! `…/archive/<pin>.tar.gz` ⇒ **30** 次请求，而不是逐文件的 **20 594** 次），且它是**缺省**。
-//! 本模块因此由 [`DownloadOptions::retrieval_mode_flag`] **显式**传模式：真下载带 `--archives`，
-//! 假源（`#196` 的扁平文件树）带 `--per-file` —— ⛔ 不靠缺省值，GUI 侧零行为变化。
-//!
-//! ## ⭐ 任务单 `#202`：⛔ 不许假定每个平台都有 `python3`（也不许假定它的 stdio 是 UTF-8）
-//!
-//! v1 把解释器写死成 `Command::new("python3")`。`#196` 自己登记过这条风险（逐字：
-//! "运行 GUI 下载要求 `python3` 在 PATH（macOS 自带 `/usr/bin/python3`，Windows 需另装；未做回退）"），
-//! `#202` 的 Windows 腿红把它变成了实测。现在有三层：
-//!
-//! 1. **候选表**：[`interpreter_candidates`] —— 先 `python3`，再 `py -3`（Windows 的官方启动器），
-//!    最后 `python`；**逐个探测**（[`Interpreter`] ＋ `-c` 打印 [`INTERPRETER_PROBE_MARKER`]），
-//!    只认"真的能跑 Python 3"的那一个。⛔ 不看文件存不存在，而是**跑一次**才算数
-//!    （`python3` 这个名字可能被商店别名 / 坏 shim 占住）。
-//! 2. **显式失败**：一个都探测不到 ⇒ [`DownloadError::NoInterpreter`]（逐字列出试过的名字），
-//!    ⛔ 不静默跳过、⛔ 不算通过、⛔ 不退化成"字节不符"。
-//! 3. **强制子进程 stdio 走 UTF-8**（`PYTHONUTF8=1` ＋ `PYTHONIOENCODING=utf-8`，见
-//!    [`DownloadOptions::command`]）：Windows 的管道 stdout 用 ANSI 代码页，脚本的**第一句中文
-//!    `print`** 就会抛 `UnicodeEncodeError` ⇒ 退出码 `1` ＋ stdout **空**（`#202` 的实测读数，
-//!    逐字见 `tests/sample_library.rs` 的判据 Ⓐ）。那种 `1` 不是"有字节不符"，由
-//!    [`DownloadError::NoReceipt`] 分开（脚本口径的 `1` 一定先打印汇总行）。
-//!
-//! ## ⚠ 本模块**不**做的事
-//!
-//! - ⛔ 不解析 SFZ、⛔ 不决定"哪条路径在哪找"——那是 [`crate::sfz_load::resolve_sampler_path`]
-//!   的唯一职责（库根是它的一个候选根，见 [`crate::sfz_load::SfzRoots`]）；
-//! - ⛔ 不在启动 / 导入 / 测试里自动下载；
-//! - ⛔ 不把采样字节写进仓库：下载落点永远是 [`library_root`]（仓库外的用户数据目录）。
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -61,11 +12,6 @@ pub use yeban_sfz::sample_roots::{
 };
 
 /// ⭐ 未安装时**逐字**显示在设备架"装乐器"区的提示（任务单 `#196` 的原文）。
-///
-/// ⚠ 括号里的 `9.4 GiB` 是 `fetch-samples.py --all` 的既有口径（脚本帮助与清单
-/// `policy` 都写 9.4 GiB）；清单 `counts.bytes_registered` 的精确值是
-/// `9_844_170_377` 字节（= 9.168 GiB，20 594 项）—— 两个数不是同一个量，
-/// 本常量按工单原文逐字使用，精确字节数见报告 §1。
 pub const SAMPLE_LIBRARY_NOT_INSTALLED_HINT: &str = "采样库未安装，点此下载（9.4 GiB）";
 
 /// 下载**全部成功**后写在库根下的安装戳文件名（JSON；内容见 [`run_download`]）。
@@ -78,27 +24,15 @@ pub const DOWNLOAD_SCRIPT_RELATIVE: &str = "scripts/dev/fetch-samples.py";
 pub const MANIFEST_RELATIVE: &str = "assets/samples/manifest.json";
 
 /// ⭐ `#202`：**解释器覆盖**。设置成非空即以它为唯一的解释器，⛔ 不回退、⛔ 不探测。
-///
-/// 为什么需要它（两件事都要它）：
-/// - 判据要能在一台**没有真 Python**的机器上证明"找不到解释器 ⇒ 显式失败"（指向一个不存在的名字）；
-/// - 判据要能用**假解释器**（只打印一行假回执）证明"我们真的执行了被选中的那个可执行文件"。
-///
-/// ⚠ 生产路径**不设置**它 ⇒ 走 [`interpreter_candidates`] 的探测。覆盖值不做探测，
-/// 因为假解释器当然不会打印探测标记；这是"测试钩子"与"生产探测"的**唯一**分界。
 pub const INTERPRETER_ENV: &str = "YEBAN_PYTHON";
 
 /// 探测解释器时要求它打印的这一行（"真的能跑 Python 3"的机械证据）。
 pub const INTERPRETER_PROBE_MARKER: &str = "yeban-python3-ok";
 
 /// 探测用的 `-c` 源码：只有 **Python 3** 才打印 [`INTERPRETER_PROBE_MARKER`]。
-///
-/// ⚠ 刻意**不**用 `--version`：那会把版本号写进 stdout（还得解析），而且 Python 2 也会成功。
 const INTERPRETER_PROBE: &str = "import sys;sys.stdout.write('yeban-python3-ok' if sys.version_info[0]==3 else 'yeban-python2')";
 
 /// 一个**取回脚本解释器**的可执行形态：程序名 ＋ 前置参数。
-///
-/// 为什么需要前置参数：Windows 的官方启动器是 `py -3`（两个 argv 段），而 `python3` / `python`
-/// 只有一段。用一个结构体承载两者，比在每个调用点写 `if cfg!(windows)` 干净。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interpreter {
     /// 传给 [`Command::new`] 的程序名（`python3` / `py` / `python`）。
@@ -144,23 +78,12 @@ impl Interpreter {
 }
 
 /// ⭐ `#202` 的**解释器候选表**（顺序即尝试顺序）。
-///
-/// | 平台 | 候选 | 为什么是这个顺序 |
-/// | :--- | :--- | :--- |
-/// | 全部 | `python3` | 既有口径（macOS/Linux 的常规名字）；先试它 ⇒ **行为对既有平台零变化** |
-/// | Windows | `py -3` | Windows 官方启动器（`python.org` 安装器默认装它，且**带版本选择**） |
-/// | 全部 | `python` | 最后兜底（Windows 上通常就是 Python 3；macOS 上可能是 Python 2 ⇒ 探测会拒掉） |
-///
-/// ⚠ **不看** `cfg!(windows)` 之外的任何环境：`PATH` 里有什么由探测回答，⛔ 不由本函数猜。
 #[must_use]
 pub fn interpreter_candidates() -> Vec<Interpreter> {
     interpreter_candidates_for(cfg!(windows))
 }
 
 /// 候选表的**纯函数形态**（⭐ 与 `preset_library_root(platform, …)` 同一条纪律：
-/// 平台只是参数，于是判据能在**一台机器**上读出两档，⛔ 不靠"只有 Windows 才跑"）。
-///
-/// `windows = true` ⇒ `python3` ⇒ `py -3` ⇒ `python`；`false` ⇒ `python3` ⇒ `python`。
 #[must_use]
 pub fn interpreter_candidates_for(windows: bool) -> Vec<Interpreter> {
     if windows {
@@ -175,9 +98,6 @@ pub fn interpreter_candidates_for(windows: bool) -> Vec<Interpreter> {
 }
 
 /// 按序探测，第一个通过 `works` 的候选胜出；一个都没有 ⇒ [`DownloadError::NoInterpreter`]。
-///
-/// ⚠ 探测函数是**参数**（⛔ 不写死）：判据因此能在任何平台上用**一个假的探测函数**
-/// 读出"顺序 / 回退 / 一个都没有"三档，而不用真的装/卸 Python。
 fn first_working<F>(candidates: &[Interpreter], mut works: F) -> Result<Interpreter, DownloadError>
 where
     F: FnMut(&Interpreter) -> bool,
@@ -193,10 +113,6 @@ where
 }
 
 /// 跑一次 `<程序> [前置参数] -c <探测源码>`：只认"退出码 `0` ＋ stdout 有标记"。
-///
-/// ⚠ 这是**唯一**能区分"名字存在"与"它真的能跑 Python 3"的办法：`python3` 这个名字
-/// 可能被商店别名 / 坏 shim / Python 2 占住（`#202` 的 Windows 腿就是被"名字对、行为不对"
-/// 的一类差异绊倒的）。代价是一次子进程（约几十毫秒），只在**没有覆盖值**时发生。
 fn interpreter_runs(interpreter: &Interpreter) -> bool {
     let mut command = interpreter.command();
     command.arg("-c").arg(INTERPRETER_PROBE);
@@ -210,14 +126,6 @@ fn interpreter_runs(interpreter: &Interpreter) -> bool {
 }
 
 /// ⭐ `#202`：解析出**本次要用的**解释器。
-///
-/// 优先级：
-/// 1. [`INTERPRETER_ENV`] 非空 ⇒ **只用它**（⛔ 不回退、⛔ 不探测：判据要指向假解释器）；
-/// 2. 否则按 [`interpreter_candidates`] 逐个探测。
-///
-/// # Errors
-///
-/// [`DownloadError::NoInterpreter`]：一个能跑 Python 3 的解释器都没有（`tried` 逐字列出试过的名字）。
 pub fn resolve_interpreter() -> Result<Interpreter, DownloadError> {
     if let Some(raw) = std::env::var_os(INTERPRETER_ENV)
         && !raw.is_empty()
@@ -234,21 +142,12 @@ pub fn stamp_path() -> PathBuf {
 }
 
 /// 采样器路径存入 `TrackV3::sampler` 之前的归一化（委托模型纯函数）。
-///
-/// 库根取本模块 [`library_root`]（⛔ 不在别处重算 env／平台逻辑）；
-/// 规则见 [`yeban_model::sampler_path::normalize_sampler_path_for_storage`]：
-/// 库根下绝对路径 ⇒ `assets/samples/` ＋ 库根下相对部分，其余原样。
-/// 调用点：CLI（`bridge::instrument_install_ops_on_probed`）与 UI
-///（`host::commit_sampler_binding`）—— 两处共用本包装，⛔ 不各写一份。
 #[must_use]
 pub fn normalize_sampler_path_for_storage(path: &str) -> String {
     yeban_model::sampler_path::normalize_sampler_path_for_storage(&library_root(), path)
 }
 
 /// 安装戳的**轻量指纹**（长度 ＋ 修改时间；`None` = 戳不存在）。
-///
-/// 用途：`bridge::installable_builtin_instruments` 的进程内缓存按它失效 ——
-/// 下载完成后安装戳出现，下一次投影就会重新探测（⛔ 不要求重启进程）。
 #[must_use]
 pub fn stamp_signature() -> Option<(u64, u128)> {
     let metadata = std::fs::metadata(stamp_path()).ok()?;
@@ -261,19 +160,12 @@ pub fn stamp_signature() -> Option<(u64, u128)> {
 }
 
 /// 采样库**是否已按清单校验安装**（安装戳存在 = 至少有一次**全部通过**的下载）。
-///
-/// ⚠ 它只是 UI 的"装没装"读数；"这份 SFZ 的样本在不在"仍由
-/// [`crate::bridge::sfz_samples_present`]（同一条解码路径）回答，⛔ 不用戳代替字节。
 #[must_use]
 pub fn is_library_installed() -> bool {
     stamp_path().is_file()
 }
 
 /// 下载**进行中**的逐字状态（GUI 在 spawn 工作线程**之前**同步写它）。
-///
-/// 抽在这里而不是写进 `host.rs`：`tests/mixer_toggle_labels.rs` 用"整行就是一个字符串
-/// 字面量"的形状数 `wire_mixer_switch` 的提交消息，宿主里多一条这样的字面量会被它误计
-/// （这条判据的代理指标边界见该文件 §"代理指标的局限"）。
 #[must_use]
 pub fn in_flight_status(dest: &Path) -> String {
     format!("采样库下载中⏳：{}（完成后自动逐字节校验）", dest.display())
@@ -318,13 +210,6 @@ impl DownloadOptions {
     }
 
     /// ⭐ `#201`：取回模式的**显式**选择（⛔ 不依赖脚本的缺省值）。
-    ///
-    /// `fetch-samples.py` 的缺省已是**归档模式**（每个 instrument 一个 tarball ⇒ **30** 次请求，
-    /// 而不是逐文件的 **20 594** 次）。但 `#196` 的判据桩是**扁平的假上游文件树**（不是 tarball）⇒
-    /// 有 [`Self::source_root`] 时必须显式要 `--per-file`；真下载（无假源）显式要 `--archives`。
-    ///
-    /// ⚠ 两条路径都**写明**模式：脚本日后改缺省，也不会悄悄换掉这条命令的语义
-    /// （这正是任务单要求在"默认值变了"之后**显式传参**的那一条）。
     #[must_use]
     pub const fn retrieval_mode_flag(&self) -> &'static str {
         if self.source_root.is_some() {
@@ -335,16 +220,6 @@ impl DownloadOptions {
     }
 
     /// 组装**将要执行**的命令（判据用 [`Self::command_line`] 留证，⛔ 不靠猜）。
-    ///
-    /// ⚠ 固定带 `--all`：这是"下载整个采样库"（不是 `--limit` 的有界档）。
-    ///
-    /// ⭐ `#202` 的两处硬要求：
-    /// - 解释器由 [`resolve_interpreter`] 给出（⛔ 不再写死 `python3`）；
-    /// - 子进程 stdio **强制 UTF-8**：Windows 的**管道** stdout 用 ANSI 代码页，脚本在
-    ///   **第一句中文 `print`** 上抛 `UnicodeEncodeError` ⇒ 退出码 `1` ＋ stdout 空。
-    ///   实测读数（`#202` 的 Windows 腿）：`left: 1`／`right: 0`（退出码）与 `stdout=`（空）。
-    ///   `PYTHONIOENCODING` 必须**显式**设：父进程若已导出它，`PYTHONUTF8=1` 会被它压过
-    ///   （本地 `PYTHONIOENCODING=cp1252` 的复现就是这一条）。
     #[must_use]
     pub fn command(&self, interpreter: &Interpreter) -> Command {
         let mut command = interpreter.command();
@@ -451,21 +326,11 @@ pub enum DownloadError {
     /// 取回脚本不在仓库里（安装形态不对 / 工作树缺文件）。
     ScriptMissing(PathBuf),
     /// **一个能跑 Python 3 的解释器都没找到**（⭐ `#202`）。
-    ///
-    /// ⚠ 它与 [`Self::Spawn`] 是两件事：本变体是"**这台机器上没有可用的 Python**"，
-    /// ⛔ 不是下载失败、⛔ 不是字节不符、⛔ 更不是通过。`tried` 是**逐字**试过的可执行文件
-    /// （顺序即尝试顺序），报错文本直接把它列出来 ⇒ 用户/CI 一眼看出该装什么。
     NoInterpreter {
         /// 逐字试过的解释器（`python3` / `py -3` / `python`）。
         tried: Vec<String>,
     },
     /// 子进程跑完了，但 **stdout 里没有 `fetch-samples:` 汇总行** ⇒ 它没跑到判定那一步。
-    ///
-    /// ⭐ `#202` 的实测动因：Windows 腿的脚本在**第一句中文 `print`** 上抛
-    /// `UnicodeEncodeError`（管道 stdout 是 ANSI 代码页）⇒ 退出码 `1` ＋ stdout **空**。
-    /// 脚本口径的 `1` 是"**已证实**的字节不符"，而崩溃的 `1` 是"环境判不了" ——
-    /// 把后者报成前者＝把环境问题说成数据损坏。所以这条**显式分开**，
-    /// 且**不碰**安装戳（旧戳原样保留：字节一位没动）。
     NoReceipt {
         /// 子进程退出码（崩溃时常见 `1`，与"有字节不符"同码）。
         exit_code: i32,
@@ -521,41 +386,12 @@ impl core::fmt::Display for DownloadError {
 impl std::error::Error for DownloadError {}
 
 /// ⭐ **执行一次下载并逐项校验**（唯一实现；GUI 按钮与判据走**同一段**代码）。
-///
-/// ## 步骤
-///
-/// 1. 找 [`DownloadOptions::script_path`]（不在 ⇒ [`DownloadError::ScriptMissing`]）；
-/// 2. 解析解释器 [`resolve_interpreter`]（一个都没有 ⇒ [`DownloadError::NoInterpreter`]）；
-/// 3. 跑 [`DownloadOptions::command`]（`--all --manifest … --dest … [--source-root …]`，
-///    子进程 stdio 强制 UTF-8）；
-/// 4. 从 stdout 的 `fetch-samples:` 汇总行解析 `取回 / 校验通过 / 不符 / 清单共`
-///    （**没有这一行** ⇒ [`DownloadError::NoReceipt`]：崩溃不是"字节不符"）；
-/// 5. 退出码 `0` ⇒ 写安装戳（[`SAMPLE_LIBRARY_STAMP`]，含通过数 / 总项数）；
-///    退出码 `1` ⇒ **删掉**旧戳（一次已证实的字节不符不许留下"已安装"的假读数）；
-///    退出码 `2`（无法判定）⇒ 旧戳原样保留（离线不等于字节坏了）。
-///
-/// ⚠ 判据**不联网**：`source_root = Some(file:// 假源)` 时脚本读本地字节；
-/// 命令行原文保存在 [`DownloadOutcome::command`]，可直接证明"没有走上游"。
-///
-/// # Errors
-///
-/// [`DownloadError`]：脚本缺失 / **找不到能跑 Python 3 的解释器**（`#202`）/
-/// 子进程启动失败 / 没有退出码 / **stdout 里没有汇总行**（`#202`：崩溃不是"字节不符"）。
 pub fn run_download(options: &DownloadOptions) -> Result<DownloadOutcome, DownloadError> {
-    // 兼容旧调用：无取消把手、不要进度回调 ⇒ 行为与旧版逐字相同。
     let cancel = crate::demo_download::CancelFlag::new();
     run_download_with_progress(options, &cancel, &mut |_line: String| {})
 }
 
 /// 可取消、带**流式阶段进度**的 [`run_download`]（`T-FIX-554`）。
-///
-/// 与旧版的差别只在**读取方式**：`Command::output()` 会把 stdout 缓冲到子进程退出，
-/// 期间界面只能显示一行固定文字；这里改为 `Stdio::piped()` ＋ 逐行读取，每读到一条
-/// 脚本的阶段行就回调一次；`cancel` 置位后 100 ms 内杀掉子进程并清理它可能留下的
-/// `.yeban-part` 临时文件。
-///
-/// `progress` 收到的是**人话读数**（例如 `采样库取回中⏳：音色包 3/30 · …`），
-/// 由脚本输出换算；⛔ 不在这里猜字节数（脚本没有逐字节输出）。
 pub fn run_download_with_progress(
     options: &DownloadOptions,
     cancel: &crate::demo_download::CancelFlag,
@@ -575,8 +411,6 @@ pub fn run_download_with_progress(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| match error.kind() {
-            // ⭐ `#202`：覆盖值（或探测之后仍失败的候选）找不到 ⇒ 仍是"没有解释器"，
-            // ⛔ 不冒充"下载失败"。
             std::io::ErrorKind::NotFound => DownloadError::NoInterpreter {
                 tried: vec![interpreter.display()],
             },
@@ -584,8 +418,6 @@ pub fn run_download_with_progress(
         })?;
     let stdout = child.stdout.take().ok_or(DownloadError::NoExitCode)?;
     let stderr = child.stderr.take().ok_or(DownloadError::NoExitCode)?;
-    // stdout 用独立线程阻塞读、逐行送 channel；主线程用 `recv_timeout` 才能
-    // 在子进程**长时间不输出**时仍检查取消（单线程阻塞 `read_line` 会卡死取消）。
     let (sender, receiver) = mpsc::channel::<Option<String>>();
     let stdout_reader = std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -639,8 +471,6 @@ pub fn run_download_with_progress(
     }
     let stdout = lines.join("\n");
     let exit_code = status.code().ok_or(DownloadError::NoExitCode)?;
-    // ⭐ `#202`：脚本口径的 `0/1/2` **一定**先打印汇总行（`main()` 里汇总行在退出码判定之前）。
-    // 没有汇总行 ⇒ 它崩在判定之前（第一句中文 `print` / import / 参数）⇒ 这不是判定。
     let summary = some_or_return!(
         stdout
             .lines()
@@ -666,12 +496,6 @@ pub fn run_download_with_progress(
 }
 
 /// 脚本阶段行的**最小解析器**：只认取回脚本自己打印的两种行，⛔ 不猜别的数字。
-///
-/// - `[fetch-samples] 归档模式: N 个 instrument / M 个文件 ⇒ …` ⇒ 总数 N；
-/// - `[fetch-samples] 归档: <id> ← …` / `[fetch-samples] 跳过归档: <id>（…）` ⇒ 已处理 +1。
-///
-/// 逐文件模式由脚本每 25 个文件打印一行 `[fetch-samples] 逐文件: i/N …`（见
-/// `scripts/dev/fetch-samples.py` 的 `fetch_per_file`）—— 这条也在这里认。
 #[derive(Default)]
 struct StageProgress {
     total_instruments: usize,
@@ -743,9 +567,6 @@ fn parse_fraction(text: &str) -> (usize, usize) {
 }
 
 /// 取消后清理脚本可能留下的原子落盘临时文件（`*.yeban-part`）。
-///
-/// 脚本的 `land_bytes` 先写同名 `.yeban-part` 再 `os.replace`；被 SIGKILL 时临时文件
-/// 会留下。这里只删**这个后缀**，⛔ 不碰任何已校验通过的正式文件。
 fn cleanup_partials(dest: &Path) {
     let entries = ok_or_return!(std::fs::read_dir(dest));
     for entry in entries.flatten() {
@@ -771,13 +592,6 @@ fn parse_count(line: &str, label: &str) -> usize {
 }
 
 /// 退出码 `0` ⇒ 原子写戳；`1`（字节不符）⇒ 删掉旧戳；`2`（无法判定）⇒ **原样保留**。
-///
-/// 为什么 `2` 不删：离线 / 被沙箱拦时库里的字节**一位没动**，删戳只会把一个原本完好的
-/// 安装变成"未安装"的假读数。而 `1` 是**已证实**的字节不符 —— 那一份"已安装"必须作废。
-///
-/// ⚠ `run_download` 提前返回 [`DownloadError`]（`NoInterpreter` / `NoReceipt`）时本函数
-/// **根本不会被调用** ⇒ 旧戳原样保留：判不了 ≠ 字节坏了（`#202` 的 Windows 腿曾以退出码 `1`
-/// 假装"字节不符"，那会把一份完好的安装误作废）。
 fn write_or_clear_stamp(dest: &Path, outcome: &DownloadOutcome) {
     let stamp = dest.join(SAMPLE_LIBRARY_STAMP);
     if outcome.exit_code == 1 {
@@ -799,7 +613,6 @@ fn write_or_clear_stamp(dest: &Path, outcome: &DownloadOutcome) {
     if std::fs::create_dir_all(dest).is_err() {
         return;
     }
-    // 原子落盘（`ARCH-SEC-004` 的同一条纪律：先写临时文件再 rename）。
     let temporary = dest.join(format!("{SAMPLE_LIBRARY_STAMP}.tmp-{}", std::process::id()));
     if std::fs::write(&temporary, text).is_ok() {
         let _ = std::fs::rename(&temporary, &stamp);

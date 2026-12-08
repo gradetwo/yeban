@@ -1,12 +1,4 @@
 //! T-FIX-158：demo 选择页的**远程 demo 下载**核心（无 UI 依赖）。
-//!
-//! 8 首 demo 常驻清单（名字/子目录/工程文件名/封面文件名）＋ 下载执行器：
-//! - 基址可用 `YEBAN_DEMOS_REMOTE_BASE` 覆盖（判据用本地夹具服务器，不依赖真 GitHub）；
-//! - 下载写**临时文件**，大小 + ZIP 中央目录 + SHA-256 校验通过才 `rename` 成正式名
-//!   （半成品绝不冒充已下载）；期望值随清单入仓，缺失视为清单缺陷并响亮失败；
-//! - 进度事件单调递增；可取消（取消后不留任何文件）；失败带可重试的错误文本。
-//!
-//! ⛔ 本模块不做 UI：卡片状态由调用方按事件驱动。
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -27,20 +19,14 @@ pub struct DemoSpec {
     /// 干净歌名（卡片主面显示）。
     pub title: &'static str,
     /// 曲风（卡片副行显示）。有出处的写实值；没有出处时写 "未标注"，
-    /// ⛔ 不编造流派。
     pub genre: &'static str,
     /// 上游 LFS 对象的字节数；下载完成后逐字节对账，⛔ 不能留空。
     pub size_bytes: u64,
     /// 上游 LFS 对象的 SHA-256（64 位小写十六进制）；下载完成后硬校验，
-    /// ⛔ 空值不表示“跳过”，而是清单缺陷（见 [`DemoIntegrity`]）。
     pub sha256: &'static str,
 }
 
 /// 清单里的完整性元数据：大小 + SHA-256，两项都必须有效。
-///
-/// 这里刻意**不做**“空摘要就跳过校验”的分支：官方 demo 的期望值随代码入仓，
-/// 缺失只能是维护错误。与音源包（`sound_library`）允许上游不发布摘要不同，
-/// demo 没有“无摘要”这一档，所以空值必须响亮拒绝，⛔ 不静默降级成只看魔数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DemoIntegrity {
     /// 期望字节数（必须 > 0）。
@@ -61,11 +47,6 @@ impl DemoSpec {
 }
 
 /// 8 首内置远程 demo（与 gradetwo/yeban-extras 的 demos/ 逐项对应）。
-///
-/// `size_bytes` / `sha256` 取自 yeban-extras 的 LFS 对象元数据（2026-12-01 核对：
-/// batch API 的 `oid`/`size` 与远端 `Content-Length`/`ETag` 逐项一致，其中
-/// 《雨声太吵》另做了整文件下载复算）。上游替换 demo 时必须同步更新这两个值，
-/// 否则下载会按设计响亮失败，而不是把新内容当旧内容放行。
 pub const DEMOS: [DemoSpec; 8] = [
     DemoSpec {
         dir: "雨声太吵",
@@ -142,16 +123,9 @@ pub const DEMOS: [DemoSpec; 8] = [
 ];
 
 /// demo 下载的连接超时：对齐同仓音源下载（sound_library.rs）的 30 秒口径。
-///
-/// T-FIX-1479：旧值 15 秒在弱网抖动时会直接判 `timeout: connect`；官方 demo
-/// 走 GitHub media（LFS），慢链路首包经常超过 15 秒，故按音源下载的既有口径
-/// 统一为 30 秒。
 pub const DEMO_CONNECT_TIMEOUT_SECS: u64 = 30;
 
 /// demo 下载的单次读取超时：对齐 sound_library 的 `DOWNLOAD_READ_TIMEOUT_SECS`。
-///
-/// T-FIX-1479：官方 demo 约 38 MB，慢链路（实测约 10 KB/s）需要更长的
-/// per-read 窗口；45 秒与音源下载一致，避免把“慢”误判成“断”。
 pub const DEMO_READ_TIMEOUT_SECS: u64 = 45;
 
 /// 默认远端基址（GitHub media 端点；LFS 对象必须走 media 域）。
@@ -176,9 +150,6 @@ pub fn project_url(base: &str, spec: &DemoSpec) -> String {
 }
 
 /// 路径段百分号编码（非 ASCII 与控制字符全部转义）。
-///
-/// http 1.5 的 URI 只接受 ASCII（127 以上非法）；中文目录名不编码时 ureq 在
-/// agent.get() 处就解析失败，一个字节都不会发出。
 #[must_use]
 pub fn encode_segment(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
@@ -253,8 +224,6 @@ pub enum DownloadError {
     /// 校验失败（不是合法容器）。
     Corrupt,
     /// 清单里的完整性元数据缺失/畸形（大小为零或 SHA-256 不是 64 位十六进制）。
-    ///
-    /// 这不是“跳过校验”：官方 demo 必须带可用的期望值，配置缺陷要在下载前响亮失败。
     InvalidIntegrity,
     /// 下载字节数与清单登记不一致（截断或替换）。
     SizeMismatch,
@@ -310,10 +279,6 @@ pub fn part_path(target: &Path) -> PathBuf {
 }
 
 /// 容器校验：ZIP 中央目录可解析，且含工程容器必需的
-/// `project.json` / `history.dag` 两个条目。
-///
-/// 只读中央目录，不解压资产；不再只看前 4 字节魔数，避免把
-/// `PK\x03\x04` 开头、后续截断或中央目录损坏的响应判成已下载。
 pub fn looks_like_container(path: &Path) -> bool {
     let file = ok_or_return!(std::fs::File::open(path), false);
     let mut archive = ok_or_return!(zip::ZipArchive::new(file), false);
@@ -326,9 +291,6 @@ pub fn looks_like_container(path: &Path) -> bool {
 }
 
 /// 封面校验：PNG 签名（`89 50 4E 47 0D 0A 1A 0A`）或 JPEG 起始（`FF D8 FF`）。
-///
-/// 封面清单里 PNG/JPG 混用；这里按**文件内容**认，不按扩展名猜 —— 用户拿到一个
-/// 可显示的图片，卡片就不会空白。读不出签名 ⇒ `Corrupt`。
 #[must_use]
 pub fn looks_like_cover(path: &Path) -> bool {
     const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -353,9 +315,6 @@ fn is_sha256_hex(value: &str) -> bool {
 }
 
 /// 下载前校验清单完整性：大小必须为正、摘要必须成形。
-///
-/// 返回人读缺陷说明（含歌名）；调用方把它映射成 [`DownloadError::InvalidIntegrity`]，
-/// 在发请求/建目录之前就失败。⛔ 不走“空摘要 = 跳过校验”的静默降级。
 fn invalid_integrity(spec: &DemoSpec) -> Option<String> {
     if spec.size_bytes == 0 {
         return Some(format!(
@@ -382,7 +341,6 @@ fn hex_digest(digest: &[u8]) -> String {
 }
 
 /// `.part` 半成品的生命周期守卫：从临时文件创建起接管，任何错误返回
-/// 都由 `Drop` 统一删除；成功 rename 后 `disarm`，不碰 target。
 struct PartCleanup {
     path: PathBuf,
     armed: bool,
@@ -399,7 +357,6 @@ impl PartCleanup {
     }
 
     /// 显式清理并解除守卫；清理失败只记日志，不改变调用方正在返回的
-    /// 原始下载错误。
     fn cleanup_now(&mut self) {
         if self.armed {
             self.armed = false;
@@ -430,9 +387,6 @@ impl Drop for PartCleanup {
 }
 
 /// 本次下载**新建**的缓存目录：失败/取消时只删仍然为空的那些。
-///
-/// 目录按“深 → 浅”记录，`remove_dir` 只接受空目录 ⇒ 已存在的非空缓存、
-/// 或本次期间被别人写入了内容的目录都不会被误删。成功改名后 `disarm`。
 struct CreatedDirCleanup {
     dirs: Vec<PathBuf>,
     armed: bool,
@@ -461,9 +415,6 @@ impl Drop for CreatedDirCleanup {
 }
 
 /// 记下 `parent` 这条路径上**尚不存在**的目录（深 → 浅，到第一个已存在项为止）。
-///
-/// 返回的每一项都是本次 `create_dir_all` 可能新建的；`create_dir_all` 失败时也用它
-/// 把已经建到一半的空目录撤掉。
 fn missing_parent_dirs(parent: &Path) -> Vec<PathBuf> {
     let mut missing = Vec::new();
     let mut cursor = Some(parent);
@@ -499,14 +450,6 @@ fn remove_empty_dirs(dirs: &[PathBuf]) {
 }
 
 /// 同步下载到 `target`：临时文件 → 大小/ZIP 中央目录/SHA-256 校验 → 改名。返回最终路径。
-///
-/// `spec` 提供**入仓的期望完整性**（大小 + SHA-256）；参数是必填的，调用方
-/// 没有“不校验”的入口。下载边写边算 SHA-256，落盘后先对账字节数与 ZIP
-/// 中央目录，再验摘要；任何一项不符都删除半成品并返回可重试的错误，⛔ 不静默放行。
-///
-/// `notify` 收到每一次 Progress；取消时返回 `Err(Cancelled)` 且**不留文件**；
-/// 每条失败路径在返回 `Err` 前恰好发一次 `DownloadEvent::Failed`（人读原因，
-/// 可重试）；成功路径只发一次 `Finished`，取消路径只发一次 `Cancelled`。
 pub fn download_to<F>(
     url: &str,
     spec: &DemoSpec,
@@ -517,10 +460,6 @@ pub fn download_to<F>(
 where
     F: FnMut(DownloadEvent),
 {
-    // T-FIX-640：失败终态统一收口 —— 内层只管干活（Progress/Cancelled/
-    // Finished 照旧），任何非取消的 Err 在这里恰好补一次 Failed（人读原因
-    // 即返回的错误文本），再把 Err 原样返回。单出口 ⇒ 每条失败路径恰好一次，
-    // 成功与取消路径零次。
     match download_to_inner(
         url,
         ExpectedKind::Project,
@@ -540,9 +479,6 @@ where
 }
 
 /// 按期望类型下载到 `target`：临时文件 → 按 `expected` 校验魔数 → 改名。
-///
-/// 封面走 `ExpectedKind::Cover`（按 PNG/JPEG 签名校验，不要求工程的 SHA-256 清单）；
-/// 与 [`download_to`] 共用相同的临时文件清理、超时与失败事件收口语义。
 pub fn download_to_expected<F>(
     url: &str,
     target: &Path,
@@ -569,7 +505,6 @@ fn log_raw_error(context: &str, error: &dyn std::fmt::Display) {
 }
 
 /// 把 `ureq` 的请求错误翻成人话：只给用户“哪类网络问题 + 重试/取消”，
-/// 原始 transport 串只进日志（T-FIX-1093）。
 fn request_failure(error: ureq::Error, received: u64) -> (DownloadError, String) {
     log_raw_error("请求失败", &error);
     let kind = match &error {
@@ -633,7 +568,6 @@ fn read_failure(error: std::io::Error, received: u64) -> (DownloadError, String)
 }
 
 /// `download_to` / `download_to_expected` 的内层：临时文件 → 魔数（及可选大小/SHA-256）校验 → 改名。
-/// `notify` 收到每一次 Progress；取消时发一次 `Cancelled` 并返回 `Err(Cancelled)`。
 fn download_to_inner<F>(
     url: &str,
     expected_kind: ExpectedKind,
@@ -664,7 +598,6 @@ where
                 "建目录失败：无法创建缓存目录，请检查磁盘空间与目录权限后重试。".to_owned(),
             ));
         }
-        // 失败/取消时按“深 → 浅”撤掉本次新建的空目录；成功 rename 后 disarm。
         dir_cleanup = CreatedDirCleanup::new(missing);
     }
     let part = part_path(target);
@@ -687,7 +620,6 @@ where
         .get("content-length")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok())
-        // 服务端没给长度时用清单登记值做进度分母；真正的完整性对账在落盘后。
         .or_else(|| expected_integrity.map(|expected| expected.size_bytes));
 
     let mut reader = response.into_body().into_reader();
@@ -797,9 +729,6 @@ pub fn cached_project(root: &Path, spec: &DemoSpec) -> PathBuf {
 }
 
 /// 已下载判定：正式文件存在、字节数与清单一致且是容器（半成品不算）。
-///
-/// 这里只做便宜的元数据/中央目录检查；SHA-256 在**下载时**硬校验（见
-/// [`download_to`]）。若缓存文件的字节数被改短，判据会把它当成未下载并重新下载。
 #[must_use]
 pub fn is_downloaded(root: &Path, spec: &DemoSpec) -> bool {
     let path = cached_project(root, spec);
@@ -927,13 +856,6 @@ impl DemoDownloadReceipt {
 }
 
 /// 编排一首 demo 的完整下载：先工程（含大小与 SHA-256 校验），后封面（PNG/JPEG 魔数校验）。
-///
-/// - 工程失败 ⇒ 封面 `NotAttempted`，不在没有工程的情况下单独摆一张封面；
-/// - 工程成功、封面失败 ⇒ 工程保留，回执 `project: Downloaded` / `cover: Failed`，
-///   调用方按 `degraded_to_project_only()` 显示无封面卡片并保留“重试封面”；
-/// - 两部分都成功 ⇒ `complete()` 为真。
-///
-/// 取消位一旦置位，工程失败后不会继续发封面请求。
 pub fn download_demo<F>(
     base: &str,
     root: &Path,
@@ -977,14 +899,6 @@ where
 pub const CACHE_DIR_ENV: &str = "YEBAN_DEMOS_CACHE";
 
 /// demo 缓存根的平台公式（纯函数：判据在同一台机器上读三档读数）。
-///
-/// | 平台 | 路径 |
-/// | :--- | :--- |
-/// | macOS | `<home>/Library/Application Support/dev.yeban.app/demos` |
-/// | Linux | `$XDG_DATA_HOME/yeban/demos`，缺省 `<home>/.local/share/yeban/demos` |
-/// | Windows | `%APPDATA%/yeban/demos` |
-///
-/// 不创建目录、不查存在性：只是路径公式。
 #[must_use]
 pub fn cache_root_for(
     platform: crate::samples::LibraryPlatform,
@@ -1013,9 +927,6 @@ pub fn cache_root_for(
 }
 
 /// 当前进程的 demo 缓存根：`YEBAN_DEMOS_CACHE` 非空 ⇒ 用它；
-/// 兼容旧开发口径 `YEBAN_DEMOS_DIR`；否则按平台用户数据目录惯例。
-///
-/// ⛔ 不写仓库、不写临时目录：三平台都落在各自的「用户数据目录/demos」。
 #[must_use]
 pub fn cache_root() -> PathBuf {
     for key in [CACHE_DIR_ENV, "YEBAN_DEMOS_DIR"] {

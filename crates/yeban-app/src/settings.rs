@@ -1,55 +1,4 @@
 //! 最小设置存储（2026-11-17，i18n 语言持久化，Wang 05:57 令；
-//! 同日 line/ui-window-state 扩入窗口布局，仍是同一个文件、同一个模块；
-//! 同日 line/startup-chooser 再扩入最近打开工程清单，仍是同一份文件；
-//! 同日 line/fix-onboarding-settings 再扩入帮助系统状态 —— 新手引导线
-//! 原先另立的 `~/.yeban/onboarding.json` 就此并入，全应用只此一份
-//! 设置存储，旧文件的折入见 `help_state` 模块）。
-//!
-//! 存九项用户偏好：界面语言（首次自动检测成功时落一次，之后显式选择可改）、
-//! 主题（`--theme` 与「设置 → 主题」写回，启动优先级见
-//! [`resolve_startup_theme`]）、窗口布局（退出时快照）、
-//! 最近打开工程（打开时记录，启动选择器的「最近」分类读它）、帮助系统
-//! 状态（新手引导的「不再显示 / 已完成」与教学课程进度）、调试输出
-//! 开关（T-FIX-70，主菜单「设置 → 调试输出」写回，`--debug` /
-//! `--log-file` 是同开关的命令行入口，决策见 [`resolve_debug_output`]）、
-//! 音频**输出**设备与音频**输入**设备（T-FIX-71，「设置 → 音频」面板写回，
-//! 两侧分列，存的都是引擎枚举的显示名，`None` = 该方向用系统默认设备）、
-//! 编曲视图跟随模式 `scroll_in_play`（T-FIX-157，`false` = Logic 经典
-//! Catch，`true` = Scroll in Play）。
-//! 语言的启动优先级（定案）是 `--lang` 参数（临时覆盖、不写回）＞
-//! 已存选择 ＞ 系统 locale 自动检测 ＞ zh-CN，决策函数见
-//! [`resolve_startup_language`]，单测钉死。自动检测赢下启动时由
-//! [`persist_autodetected_language`] 写一次 `language`（显式选择仍走
-//! `save_language`，`--lang` 永远不写回）。布局的恢复/写回/重置语义在
-//! `host::apply_window_layout` / `host::save_window_layout` /
-//! `host::reset_window_layout`，启动时 `main.rs` 在语言之后应用。
-//!
-//! 选址：仓内**没有**既有设置路径先例（全仓 grep `config_dir` / `settings.json`
-//! 零命中），故新建平台配置目录下 `yeban/settings.json`：
-//! Linux `$XDG_CONFIG_HOME/yeban/settings.json`（未设则 `$HOME/.config/yeban/`），
-//! macOS `$HOME/Library/Application Support/yeban/settings.json`，
-//! Windows `%APPDATA%/yeban/settings.json`。目录名全平台统一小写 `yeban`
-//!（与仓库名、CLI 二进制名一致），不随平台改大小写。
-//!
-//! 格式：`{"version": 1, "language": "fr-FR", "layout": {...}}`。
-//! `version` 仍为 1 —— 演进口径是**在 version 1 下加可选键**：读端只取
-//! 自己认识的键，未知键忽略。于是旧构建（只认 `language`）读新文件时
-//! 布局键被忽略、语言选择不丢；新构建读旧文件时 `layout` 缺失 ⇒ 没有
-//! 已存布局。`help` 键同理（见 [`parse_help_state`] 的逐字段容错，
-//! 只有它自带的 `version` 高于本构建所识时整份回默认 —— 那是旧独立
-//! 文件留下的语义）。读不到（文件不存在）⇒ 当作"什么都没存过"，不报错、
-//! 不崩溃（设置文件是偏好，不是工程数据）；读坏（读不出 / 解析失败 /
-//! 顶层不是对象）⇒ 同样回默认、不崩溃，但记一条待发警告（UI 侧展示，
-//! 见 [`take_pending_warnings`]），损坏文件先备份再丢弃（T-FIX-299）。
-//!
-//! 布局（[`WindowLayout`]）逐字段容错：单字段类型错 / 越界只让该字段
-//! 落回默认值（尺寸按 .slint 拖拽同界钳位、标签页只认闭集），不连坐
-//! 整份布局；窗口几何是例外 —— 四个数任一不合逻辑就整份丢弃（半份
-//! 几何可能把窗口丢到屏幕外）。纳入哪些真实布局量、普查后排除哪些，
-//! 见 `docs/app-i18n-notes.md` §11。
-//!
-//! 测试隔离：设置了 `YEBAN_SETTINGS_PATH` 时 load/save 走该路径（单测与
-//! example 用它指到临时目录，绝不碰真用户配置；生产路径永不设此变量）。
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -68,13 +17,9 @@ pub const SETTINGS_FILE_NAME: &str = "settings.json";
 pub const SETTINGS_PATH_ENV: &str = "YEBAN_SETTINGS_PATH";
 
 /// ⭐ T-FIX-2005295：手动输入延迟的上限（毫秒）。
-///
-/// 5 秒远大于任何真实声卡/AD 路径；更长的值只可能是填错单位，必须拒绝而不是
-/// 悄悄把整条 take 平移到一个离谱位置。
 pub const MAX_INPUT_LATENCY_MS: f32 = 5_000.0;
 
 /// ⭐ T-FIX-2005100：音频设置面板提供的缓冲档位（帧）。与走带栏循环值
-/// （64/128/512/2048）兼容，另补 256/1024 两档。
 pub const AUDIO_BUFFER_SIZE_OPTIONS: &[u32] = &[64, 128, 256, 512, 1024, 2048];
 
 /// 同一进程内的临时文件序号；跨进程的部分由 pid + 毫秒补齐。
@@ -91,7 +36,6 @@ fn settings_lock_path(path: &Path) -> PathBuf {
 }
 
 /// 在设置文件的跨进程排他锁内执行一次动作。锁覆盖完整的 load → mutate → save，
-/// 而不是只覆盖 rename 那一跳；锁文件与目标文件同目录，进程崩溃时由 OS 释放。
 fn with_settings_lock<T>(path: &Path, action: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -111,7 +55,6 @@ fn with_settings_lock<T>(path: &Path, action: impl FnOnce() -> io::Result<T>) ->
     match result {
         Ok(value) => unlock.map(|()| value),
         Err(error) => {
-            // 动作已失败时优先返回动作错误；解锁错误不覆盖它。
             let _ = unlock;
             Err(error)
         }
@@ -119,7 +62,6 @@ fn with_settings_lock<T>(path: &Path, action: impl FnOnce() -> io::Result<T>) ->
 }
 
 /// 生成唯一临时文件路径：`settings.json.tmp.<pid>.<毫秒>.<进程内序号>`。
-/// 固定名 `settings.json.tmp` 会让两个写者互相覆盖。
 fn unique_temp_path(path: &Path) -> PathBuf {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -134,24 +76,6 @@ fn unique_temp_path(path: &Path) -> PathBuf {
 }
 
 /// 一条待展示的设置警告（T-FIX-299；T-FIX-432 改为结构化记账）。
-///
-/// 设置写回失败 / 设置文件损坏时，设置模块只把失败记在这里 —— 调用方
-/// 不失败（设定已在本会话生效），UI 侧由 [`take_pending_warnings`]
-/// 取走并经 `host::report_notice` 以错误级常驻提示展示。无窗口路径
-/// （CLI / headless）下它只留在 stderr 行里（见 [`record_save_failure`]）。
-///
-/// T-FIX-432：299 只记了一条拼好的中文串，英文态下状态条照样显示中文。
-/// 警告经 `host::report_notice` 同时写进常驻模块状态条与浮动 toast；
-/// 状态条是常驻 UI 显示、不是日志，按 `docs/app-i18n-notes.md` §4
-/// 收尾补记（2026-11-17 裁定）须译。所以警告以结构化数据记账，展示时
-/// 才按当前语言渲染（[`SettingsWarning::message_in`]）——记录时还不知
-/// 道语言（启动期 `load_from` 在 `apply_language` 之前跑），记录时拼串
-/// 是错的。翻译形态照 Rust 侧闭集先例（状态栏选区/音频配置两格、总览
-/// 曲风档名、模板分组标题）：九语模板表住在本文件，由单测逐语看守；
-/// 不走 Slint 的 `@tr`/`.po`——`@tr` 是 Slint 编译期宏，Rust 代码调不了；
-/// 而 `.po` 里加一条没有 `@tr` 调用点的词条会被 `i18n_coverage` 的词表
-/// 精确相等判据当孤儿条打红。路径与 io 错误原文按 notes §4 口径不译，
-/// 原样进占位。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsWarning {
     /// 一次设置写回失败。
@@ -169,8 +93,6 @@ pub enum SettingsWarning {
         error: String,
     },
     /// 设置文件已损坏：`backup` 有值 = 已备份到该路径；`None` = 备份
-    /// 失败、原文件未动；`error` 仅 JSON 解析失败分支有值（顶层非对象
-    /// 分支的文案不带错误尾巴，与 299 原文一致）。
     CorruptFile {
         /// 设置文件路径（不译）。
         path: PathBuf,
@@ -180,7 +102,6 @@ pub enum SettingsWarning {
         error: Option<String>,
     },
     /// 设置文件加锁失败：本次读取跳过最近清单清理（`load` 的兜底分支，
-    /// 与上三处同属一类警告，T-FIX-432 一并结构化）。
     LockFailure {
         /// 设置文件路径（不译）。
         path: PathBuf,
@@ -190,7 +111,6 @@ pub enum SettingsWarning {
 }
 
 /// `record_save_failure` 的事项闭集（语言有显式选择与
-/// 首次自动检测两个入口，共用同一事项）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveFailureSubject {
     /// 界面语言（显式选择或首次自动检测）。
@@ -337,7 +257,6 @@ impl SaveFailureSubject {
 
 impl SettingsWarning {
     /// 在 `lang` 下的完整展示文案。中文态与 299 原文逐字相同（单测钉死）；
-    /// 路径与错误原文不译，原样进占位。
     #[must_use]
     pub fn message_in(&self, lang: Language) -> String {
         use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -552,7 +471,6 @@ fn record_warning(warning: SettingsWarning) {
 }
 
 /// 取走全部待发设置警告（取后台账清空）。UI 侧在每次设置写回动作之后
-/// 与启动建窗后调一次；无警告时返回空。
 #[must_use]
 pub fn take_pending_warnings() -> Vec<SettingsWarning> {
     let mut pending = PENDING_WARNINGS
@@ -562,21 +480,16 @@ pub fn take_pending_warnings() -> Vec<SettingsWarning> {
 }
 
 /// 把一次设置写回失败记进待发警告（同时保留 stderr 行：无窗口 / CLI
-/// 路径的唯一可见处）。调用方不失败 —— 设定已在本会话生效，只是下次
-/// 启动会回到旧值（T-FIX-299：此前这里只打印一行 stderr，桌面双击启动
-/// 的用户看不到终端，下次启动静默回退）。
 pub fn record_save_failure(what: SaveFailureSubject, error: &io::Error) {
     let warning = SettingsWarning::SaveFailure {
         what,
         error: error.to_string(),
     };
-    // stderr 行是日志/诊断，按 notes §1.2 不译，固定中文渲染。
     eprintln!("[yeban-app] {}", warning.message_in(Language::ZhCn));
     record_warning(warning);
 }
 
 /// 把一份已损坏的设置文件备份到同目录（`settings.json.corrupt-<毫秒>`），
-/// 返回备份路径；rename 与 copy 都失败时返回 `None`（原文件一位未动）。
 fn backup_corrupt_settings_file(path: &std::path::Path) -> Option<std::path::PathBuf> {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -586,7 +499,6 @@ fn backup_corrupt_settings_file(path: &std::path::Path) -> Option<std::path::Pat
     if std::fs::rename(path, &backup).is_ok() {
         return Some(backup);
     }
-    // rename 失败（例如同名备份已存在）：退回 copy，拷走再删原文件。
     if std::fs::copy(path, &backup).is_ok() {
         let _ = std::fs::remove_file(path);
         return Some(backup);
@@ -595,8 +507,6 @@ fn backup_corrupt_settings_file(path: &std::path::Path) -> Option<std::path::Pat
 }
 
 /// 设置内容：`language`（i18n 线）＋ `layout`（窗口布局线）＋
-/// `recent_projects`（启动选择器线）＋ `help`（新手引导线，存储并入）＋
-/// `debug_output`（T-FIX-70 调试输出线），同一份文件。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Settings {
     /// 用户显式选过的语言；`None` = 从未存过（首次启动走自动检测）。
@@ -604,73 +514,38 @@ pub struct Settings {
     /// 用户显式选过的主题；`None` = 从未存过（启动用 `Theme::default()`）。
     pub theme: Option<Theme>,
     /// 已存的窗口布局；`None` = 从未存过（启动时不恢复，界面保持
-    /// .slint 初值 —— 含 persona 派生的面板显隐初值，不被强行覆盖）。
     pub layout: Option<WindowLayout>,
     /// 最近打开过的工程（最近的在最前，上限
-    /// [`RECENT_PROJECTS_MAX`]）；空 = 从未记录过。本机配置
-    /// （MODEL-ISO-001 第三层），不进工程文件。
     pub recent_projects: Vec<RecentProject>,
     /// 帮助系统状态（新手引导与课程进度，类型与语义见
-    /// [`HelpState`]）；`HelpState::default()` = 从未存过。
     pub help: HelpState,
     /// 调试输出开关（主菜单「设置 → 调试输出」的已存值，T-FIX-70）；
-    /// `false` = 从未开过（键缺失与存 `false` 同义，写回时只在 `true`
-    /// 时落键）。启动决策见 [`resolve_debug_output`]。
     pub debug_output: bool,
     /// 用户在「设置 → 音频」里选定的**输出**设备显示名（T-FIX-71）；
-    /// `None` = 从未选过（或选回了"系统默认"），启动时用系统默认输出
-    /// 设备（现行为）。名字来自引擎枚举的 `DeviceInfo::name`，按名精确
-    /// 命中；设备不在场时引擎**响亮报错点名**，⛔ 不静默换默认（见
-    /// `yeban_engine::device::open_output_boxed_named`）。
     pub audio_output_device: Option<String>,
     /// 用户选定的**输入**设备显示名（T-FIX-71）：与输出侧同款语义，
-    /// `None` = 系统默认输入设备。
     pub audio_input_device: Option<String>,
     /// Selected physical MIDI port on this machine. None disables GUI MIDI input.
     pub midi_input_device: Option<String>,
     /// Selected physical MIDI output port on this machine (T-FIX-2012328).
-    /// None disables GUI MIDI output.
     pub midi_output_device: Option<String>,
     /// MIDI learn bindings on this machine (T-FIX-2012511, gap MIO-G04):
-    /// controller number → target kind (selected-track volume / pan).
-    /// Machine-local, never enters the project file; empty = never bound.
-    /// A target is a *kind*, not a track id, so bindings stay valid across
-    /// projects. Parse/save are per-item tolerant (see `parse_bindings`).
     pub midi_learn_bindings: Vec<crate::midi_learn::MidiLearnBinding>,
     /// T-FIX-157：编曲视图的跟随模式。`false`（默认）= Logic 经典 Catch
-    /// （播放头贴左缘、越界整页跳）；`true` = Scroll in Play（播放头钉中央、
-    /// 视图逐跳平滑滚动）。键缺失与 `false` 同义（默认行为不变）。
     pub scroll_in_play: bool,
     /// T-FIX-2005008：打开工程发现缺失音源时，是否先弹「智能下载」对话框。
-    /// `None` = 从未存过 ⇒ 默认**勾选**（见 [`resolve_smart_download`]）；
-    /// `Some(false)` = 用户取消勾选后落盘。键缺失与 `None` 同义。
     pub smart_download: Option<bool>,
     /// T-FIX-2002209：插件扫描禁用/忽略表（本机配置，不进工程）。
-    /// 键是 `path + class_id`；`class_id` 为空表示模块级（整包失败）禁用。
-    /// 扫描时模块级条目在 dlopen 前跳过；类级条目在该模块探针结果中过滤，
-    /// 但仍以合成行显示，供用户重新启用。
     pub plugin_status: Vec<PluginStatusEntry>,
     /// ⭐ T-FIX-2005295：输入延迟补偿（毫秒，本机校准值，不进工程）。
-    ///
-    /// `None` = **从未测量/填写** ⇒ 录音不做输入延迟补偿，并在起录时响亮提示。
-    /// `Some(0.0)` = 用户明确测到零延迟（仍然算"已测量"）。允许
-    /// `0..=MAX_INPUT_LATENCY_MS` 的有限值；键缺失/类型错/越界 ⇒ `None`。
     pub input_latency_ms: Option<f32>,
     /// ⭐ T-FIX-2005100：用户在「设置 → 音频」里选定的**缓冲大小**（帧，本机
-    /// 配置，不进工程）。`None` = 从未选过 ⇒ 生效值回落到工程声明的
-    /// `audio_config.block_size`（见 [`resolve_audio_buffer_frames`]）。
-    /// 只接受 [`AUDIO_BUFFER_SIZE_OPTIONS`] 里的档位；键缺失/类型错/
-    /// 不在档位表 ⇒ `None`。
     pub audio_buffer_size: Option<u32>,
     /// ⭐ T-FIX-2005424：用户在「设置 → 音频」里选定的**设备采样率覆盖**
-    /// （Hz，本机配置，不进工程）。`None` = 从未选过 ⇒ 开设备腿时用工程声明的
-    /// `audio_config.sample_rate`。只接受 `SampleRate::ALL` 里的标准率；
-    /// 键缺失/类型错/非标准率 ⇒ `None`。
     pub audio_sample_rate: Option<u32>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
-/// （新功能要让用户先看见一次），只有用户显式取消勾选才关。
 #[must_use]
 pub fn resolve_smart_download(stored: Option<bool>) -> bool {
     stored.unwrap_or(true)
@@ -680,17 +555,12 @@ pub fn resolve_smart_download(stored: Option<bool>) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentProject {
     /// 工程文件的**规范化绝对路径**（最近清单的身份键）：显示名由消费方
-    /// 从路径派生，⛔ 不在这里另存一份会漂移的名字。
     pub path: std::path::PathBuf,
     /// 最近一次打开的时刻（Unix 毫秒）。
     pub opened_at_unix_ms: u64,
 }
 
 /// 插件扫描禁用表的一条（T-FIX-2002209）。
-///
-/// `class_id` 为空 = 模块级禁用（整包路径不再 dlopen/探针）；非空 = 只禁用
-/// 该类，其它类仍可扫描。`class_name` / `vendor` / `kind` 仅供禁用行在 UI
-/// 上继续显示，不参与匹配。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PluginStatusEntry {
     /// 扫描器给出的模块路径（与 `PluginRow.path` 同源）。
@@ -712,7 +582,6 @@ pub const PLUGIN_STATUS_MAX: usize = 512;
 
 impl PluginStatusEntry {
     /// 两个条目的身份是否相同：路径逐字相等，类标识大小写不敏感
-    /// （十六进制由 `tuid_hex` 小写输出，但旧配置可能大写）。
     #[must_use]
     pub fn same_key(&self, other: &Self) -> bool {
         self.path == other.path && self.class_id.eq_ignore_ascii_case(&other.class_id)
@@ -723,12 +592,6 @@ impl PluginStatusEntry {
 pub const RECENT_PROJECTS_MAX: usize = 10;
 
 /// T-FIX-310：路径身份统一为**规范化绝对路径**。
-///
-/// 最近清单是"同一份工程只占一格"的集合 ⇒ 去重键必须先绝对化、再尽量
-/// canonicalize（消掉 `./`、`../`、符号链接与相对路径的写法差异）。
-/// 工程文件此时通常已存在；canonicalize 失败（例如条目已失效）退回
-/// `std::path::absolute`，它仍会得到绝对路径而不碰文件系统。
-/// 显示名**不**参与这里：它由消费方从 `path` 派生。
 fn recent_project_identity(path: &std::path::Path) -> std::path::PathBuf {
     std::fs::canonicalize(path)
         .or_else(|_| std::path::absolute(path))
@@ -736,7 +599,6 @@ fn recent_project_identity(path: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// 把一次打开记进最近清单（纯函数）：同路径旧记录先摘掉，新记录插到
-/// 最前，超出上限从尾部丢弃。顺序即显示顺序（最近在前）。
 #[must_use]
 pub fn touch_recent_project(
     list: &[RecentProject],
@@ -759,7 +621,6 @@ pub fn touch_recent_project(
 }
 
 /// 窗口几何（**物理像素**，与 `slint::Window::size` / `position` 的口径
-/// 一致，存取往返不经逻辑像素换算 ⇒ 与显示缩放无关）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowGeometry {
     /// 窗口左上角 x（物理像素，可为负 —— 多显示器时副屏在主屏左侧）。
@@ -767,7 +628,6 @@ pub struct WindowGeometry {
     /// 窗口左上角 y（物理像素）。
     pub y: i32,
     /// 窗口宽（物理像素）。最大化时这是最大化后的尺寸（Slint 不暴露
-    /// 还原几何），此时以 `maximized` 为准，宽高只作参考。
     pub width: u32,
     /// 窗口高（物理像素），口径同 `width`。
     pub height: u32,
@@ -776,8 +636,6 @@ pub struct WindowGeometry {
 }
 
 /// 五条面板尺寸的钳位界（逻辑像素）：与 `ui/app.slint` 拖拽处理器里的
-/// `Math.min/max` 同值 —— 拖拽改不到界外，读回的坏值也钳回界内。
-/// 两处同值由 `tests/window_layout_state.rs` 的源码对账钉住。
 pub const LEFT_PANEL_WIDTH_RANGE: (f32, f32) = (200.0, 380.0);
 /// 同 [`LEFT_PANEL_WIDTH_RANGE`]。
 pub const CLIP_MATRIX_WIDTH_RANGE: (f32, f32) = (180.0, 360.0);
@@ -789,13 +647,9 @@ pub const LOWER_DOCK_HEIGHT_RANGE: (f32, f32) = (180.0, 480.0);
 pub const TRACK_HEADERS_WIDTH_RANGE: (f32, f32) = (180.0, 320.0);
 
 /// 窗口布局快照：字段与 `ui/app.slint` 的 `MainWindow` 属性一一对应
-///（宿主的写/读在 `host::apply_window_layout` /
-/// `host::snapshot_window_layout`）。这是**本机配置**（MODEL-ISO-001
-/// 的第三层），不进工程文件、不进撤销栈。
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowLayout {
     /// 窗口几何；`None` = 没有可恢复的几何（快照恒为 `Some`，
-    /// `None` 只出现在默认值与几何被判坏丢弃时）。
     pub window: Option<WindowGeometry>,
     /// 左栏（检查器/音色库）宽，逻辑像素。
     pub left_panel_width: f32,
@@ -818,7 +672,6 @@ pub struct WindowLayout {
     /// 左栏标签页，闭集 `"inspector" | "browser"`。
     pub left_panel_tab: String,
     /// 底部控制台标签页（0 卷帘 / 1 混音 / 2 设备 / 3 堆叠，
-    /// 与 .slint 的 `console-tab` 映射一致）。
     pub console_tab: i32,
     /// 底部控制台是否最大化（占满下半区）。
     pub console_maximized: bool,
@@ -826,10 +679,6 @@ pub struct WindowLayout {
 
 impl Default for WindowLayout {
     /// .slint 初值：`ui/app.slint` 里 `MainWindow` 各属性的默认值
-    ///（显隐两项 persona 派生量取默认 persona（Yeban）的初值：
-    /// `show-clip-matrix` 与 `show-control-room` 均为 false）。
-    /// 「恢复默认布局」应用的就是这一份；与 .slint 的对账由
-    /// `tests/window_layout_state.rs` 钉住。
     fn default() -> Self {
         WindowLayout {
             window: None,
@@ -871,8 +720,6 @@ fn config_dir() -> Option<PathBuf> {
 }
 
 /// 设置文件路径：测试隔离变量优先，否则平台配置目录下
-/// `yeban/settings.json`；连 `HOME` 都读不到时落到当前目录的
-/// `.config/yeban/settings.json`（桌面应用正常启动不会走到这里）。
 #[must_use]
 pub fn settings_path() -> PathBuf {
     if let Some(overridden) = std::env::var_os(SETTINGS_PATH_ENV)
@@ -887,21 +734,14 @@ pub fn settings_path() -> PathBuf {
 }
 
 /// 从 `path` 读设置：文件不存在 ⇒ 默认设置（全 `None`），调用方按
-/// “什么都没存过”处理；文件在但读不出来 / 解析失败 / 顶层不是对象 ⇒
-/// 同样回默认、不崩溃，但记一条待发警告（UI 侧展示，见
-/// [`take_pending_warnings`]），损坏文件先备份到同目录再丢弃
-/// （T-FIX-299：此前读坏也静默回默认，下次启动用户只看到旧选择被清空）。
-/// 单字段的容错见 [`parse_layout`] 与 `language` 的九语闭集校验。
 #[must_use]
 pub fn load_from(path: &std::path::Path) -> Settings {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        // 首次启动：没有文件就是“什么都没存过”，不警告。
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Settings::default();
         }
         Err(error) => {
-            // 文件在但读不出来（权限等）：原文件一位未动，记警告。
             record_warning(SettingsWarning::UnreadableFile {
                 path: path.to_path_buf(),
                 error: error.to_string(),
@@ -922,7 +762,6 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         }
     };
     if !value.is_object() {
-        // 顶层不是对象：保存端永远写对象，见到的只能是损坏文件。
         let backup = backup_corrupt_settings_file(path);
         record_warning(SettingsWarning::CorruptFile {
             path: path.to_path_buf(),
@@ -943,28 +782,19 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         layout: parse_layout(&value),
         recent_projects: parse_recent_projects(&value),
         help: parse_help_state(&value),
-        // 键缺失 / 不是布尔 ⇒ 没开过（逐字段容错，与本文件其余键同款）。
         debug_output: value
             .get("debug_output")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false),
-        // 键缺失 / 不是字符串 / 空串 ⇒ 没选过（逐字段容错，同上）。
-        // 空串必须当没选过：空名字不可能精确命中任何设备，留着只会让
-        // 每次启动都撞一遍"指定设备不在场"的响亮错误。
         audio_output_device: parse_audio_device_name(&value, "audio_output_device"),
         audio_input_device: parse_audio_device_name(&value, "audio_input_device"),
         midi_input_device: parse_audio_device_name(&value, "midi_input_device"),
         midi_output_device: parse_audio_device_name(&value, "midi_output_device"),
-        // T-FIX-2012511：键缺失 / 不是数组 / 逐项损坏 ⇒ 空表（逐项容错，
-        // 见 `midi_learn::parse_bindings`；坏条目不连累整张表）。
         midi_learn_bindings: crate::midi_learn::parse_bindings(&value),
-        // T-FIX-157：键缺失 / 非布尔 ⇒ 默认经典 Catch（行为不变）。
         scroll_in_play: value
             .get("scroll_in_play")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false),
-        // T-FIX-2005008：键缺失 / 非布尔 ⇒ 从未存过（判决走
-        // `resolve_smart_download`，默认勾选）。逐字段容错，同上。
         smart_download: value
             .get("smart_download")
             .and_then(serde_json::Value::as_bool),
@@ -976,7 +806,6 @@ pub fn load_from(path: &std::path::Path) -> Settings {
 }
 
 /// 解析一个音频设备名键（T-FIX-71）：是字符串且非空 ⇒ `Some`；
-/// 其余（键缺失 / 类型不对 / 空串）⇒ `None`（= 用系统默认设备）。
 fn parse_audio_device_name(root: &serde_json::Value, key: &str) -> Option<String> {
     root.get(key)
         .and_then(serde_json::Value::as_str)
@@ -985,7 +814,6 @@ fn parse_audio_device_name(root: &serde_json::Value, key: &str) -> Option<String
 }
 
 /// ⭐ T-FIX-2005295：解析输入延迟（毫秒）。只接受 `0..=MAX_INPUT_LATENCY_MS`
-/// 的有限数值；键缺失、类型错、NaN/∞、负数、越界 ⇒ `None`（= 未测量）。
 fn parse_input_latency_ms(root: &serde_json::Value) -> Option<f32> {
     let value = root.get("input_latency_ms")?.as_f64()?;
     let value = value as f32;
@@ -993,8 +821,6 @@ fn parse_input_latency_ms(root: &serde_json::Value) -> Option<f32> {
 }
 
 /// ⭐ T-FIX-2005100：解析缓冲大小（帧）。只接受 `AUDIO_BUFFER_SIZE_OPTIONS`
-/// 里的档位；键缺失、类型错、非整数、不在档位表 ⇒ `None`（= 从未选过，
-/// 生效值回落到工程声明值）。
 fn parse_audio_buffer_size(root: &serde_json::Value) -> Option<u32> {
     let value = root.get("audio_buffer_size")?.as_u64()?;
     let value = u32::try_from(value).ok()?;
@@ -1002,8 +828,6 @@ fn parse_audio_buffer_size(root: &serde_json::Value) -> Option<u32> {
 }
 
 /// ⭐ T-FIX-2005424：解析设备采样率覆盖（Hz）。只接受 `SampleRate::ALL`
-/// 里的标准率（44100/48000/88200/96000/192000）；键缺失、类型错、非整数、
-/// 非标准率 ⇒ `None`（= 从未选过，开设备腿时用工程声明值）。
 fn parse_audio_sample_rate(root: &serde_json::Value) -> Option<u32> {
     let value = root.get("audio_sample_rate")?.as_u64()?;
     let value = u32::try_from(value).ok()?;
@@ -1014,8 +838,6 @@ fn parse_audio_sample_rate(root: &serde_json::Value) -> Option<u32> {
 }
 
 /// ⭐ T-FIX-2005100：本次开设备腿的生效缓冲帧数（纯函数）。已存档位优先
-/// （且必须在档位表里 —— 外部传入的野值不认）；从未选过（`None`）
-/// ⇒ 工程声明的 `block_size`。
 #[must_use]
 pub fn resolve_audio_buffer_frames(stored: Option<u32>, project_frames: u32) -> u32 {
     stored
@@ -1024,8 +846,6 @@ pub fn resolve_audio_buffer_frames(stored: Option<u32>, project_frames: u32) -> 
 }
 
 /// 解析插件禁用表（T-FIX-2002209）。逐项容错：路径为空 / 类型不对的条目丢弃；
-/// 只保留 `disabled: true` 的有效条目；同键去重并截到 [`PLUGIN_STATUS_MAX`]。
-/// 键缺失 ⇒ 空表（旧设置文件无此键是正常态，不是损坏）。
 fn parse_plugin_status(root: &serde_json::Value) -> Vec<PluginStatusEntry> {
     let mut out: Vec<PluginStatusEntry> = Vec::new();
     let items = some_or_return!(
@@ -1124,8 +944,6 @@ fn plugin_status_to_json(entry: &PluginStatusEntry) -> serde_json::Value {
 }
 
 /// 把一条最近工程记录写成 JSON：UTF-8 路径保留可读的 `path`；
-/// Unix 上另外写 `path_bytes`（`OsStrExt::as_bytes`），保证非 UTF-8 路径
-/// 可**逐字节**回读。两者同时存在时，解析器优先 `path_bytes`。
 #[cfg(unix)]
 fn recent_project_to_json(entry: &RecentProject) -> Option<serde_json::Value> {
     use std::os::unix::ffi::OsStrExt;
@@ -1156,7 +974,6 @@ fn recent_project_to_json(entry: &RecentProject) -> Option<serde_json::Value> {
 }
 
 /// 非 Unix 平台没有可移植的 `OsStr` 字节表示 ⇒ 只写 UTF-8 `path`；
-/// 非 UTF-8 路径在这些平台上本来也无法由原生 picker 产生。
 #[cfg(not(unix))]
 fn recent_project_to_json(entry: &RecentProject) -> Option<serde_json::Value> {
     let text = entry.path.to_str()?;
@@ -1167,7 +984,6 @@ fn recent_project_to_json(entry: &RecentProject) -> Option<serde_json::Value> {
 }
 
 /// 从一条最近记录里取回路径：优先 `path_bytes`（Unix 逐字节），
-/// 缺失时兼容旧的 `path` 字符串；`path_bytes` 形状坏 ⇒ 只丢这一条。
 fn recent_project_path_from_json(item: &serde_json::Value) -> Option<std::path::PathBuf> {
     #[cfg(unix)]
     if let Some(bytes) = item.get("path_bytes") {
@@ -1190,8 +1006,6 @@ fn recent_project_path_from_json(item: &serde_json::Value) -> Option<std::path::
 }
 
 /// 解析 `recent_projects` 键：键缺失 / 不是数组 ⇒ 空清单；逐条容错
-/// （单条形状坏只丢那一条，不连坐整份清单）；重复路径只留第一条
-/// （清单语义上最近在前，第一条就是最近的那次）；超出上限截断。
 fn parse_recent_projects(root: &serde_json::Value) -> Vec<RecentProject> {
     let items = some_or_return!(
         root.get("recent_projects").and_then(|v| v.as_array()),
@@ -1200,9 +1014,6 @@ fn parse_recent_projects(root: &serde_json::Value) -> Vec<RecentProject> {
     let mut out: Vec<RecentProject> = Vec::new();
     for item in items {
         let path = some_or_continue!(recent_project_path_from_json(item));
-        // 先去重键规范化再比较：Windows 上 `/music/a` 与 `C:\music\a`
-        // 原始写法不同、身份是同一个；拿规范化后的值跟已存条目比，
-        // 否则重复条目会漏过去（T-FIX-313 在 Windows 判据里暴露）。
         let path = recent_project_identity(&path);
         if out.iter().any(|entry| entry.path == path) {
             continue;
@@ -1223,9 +1034,6 @@ fn parse_recent_projects(root: &serde_json::Value) -> Vec<RecentProject> {
 }
 
 /// 解析 `help` 键：键缺失 / 不是对象 ⇒ 默认状态（从未存过）；
-/// `version` 高于本构建所识 ⇒ 整份回默认（与旧独立文件的语义一致：
-/// 新版写的状态不许被旧构建误读成半份）；其余逐字段容错 —— 坏字段
-/// 落回默认、坏课程条目只丢自己，不连坐整份状态与其它键。
 fn parse_help_state(root: &serde_json::Value) -> HelpState {
     let object = some_or_return!(
         root.get("help").and_then(|v| v.as_object()),
@@ -1262,7 +1070,6 @@ fn parse_help_state(root: &serde_json::Value) -> HelpState {
 }
 
 /// 解析 `help.active_lesson`：`lesson_id` 缺失 / 为空 ⇒ `None`
-/// （没有它整条进行中课程无从谈起）；其余字段缺失落回默认。
 fn parse_active_lesson(value: &serde_json::Value) -> Option<crate::help_state::ActiveLesson> {
     let object = value.as_object()?;
     let lesson_id = object.get("lesson_id").and_then(|v| v.as_str())?;
@@ -1316,11 +1123,6 @@ fn clamped_size(
 }
 
 /// 解析窗口几何：四个数（x / y / width / height）任一缺失、类型错或
-/// 出理智界 ⇒ 整份丢弃（半份几何可能把窗口丢到屏幕外，比不恢复更坏）。
-/// 尺寸理智界：下限 320×240（远低于 .slint 的 min 1200×700，留给
-/// 多显示器/缩放下的合法小窗），上限 16384（单边像素数的物理上限量级）。
-/// 位置界 ±10000：多显示器排列的合法范围量级，之外视为损坏数据。
-/// `maximized` 缺失/类型错只落回 false（它只是个标记，不连坐几何）。
 fn parse_window_geometry(value: &serde_json::Value) -> Option<WindowGeometry> {
     let object = value.as_object()?;
     let width = object.get("width").and_then(serde_json::Value::as_u64)?;
@@ -1343,8 +1145,6 @@ fn parse_window_geometry(value: &serde_json::Value) -> Option<WindowGeometry> {
 }
 
 /// 解析 `layout` 键：键缺失 / 不是对象 ⇒ `None`（没有已存布局）；
-/// 是对象则逐字段容错填充（坏字段落回 [`WindowLayout::default`] 的
-/// 对应值），一份布局不会因单个坏字段整份作废。
 fn parse_layout(root: &serde_json::Value) -> Option<WindowLayout> {
     let object = root.get("layout")?.as_object()?;
     let defaults = WindowLayout::default();
@@ -1390,7 +1190,6 @@ fn parse_layout(root: &serde_json::Value) -> Option<WindowLayout> {
         json_bool(object, "show_lower_dock").unwrap_or(defaults.show_lower_dock);
     layout.show_control_room =
         json_bool(object, "show_control_room").unwrap_or(defaults.show_control_room);
-    // 标签页只认闭集：认不出的值落回默认，不把坏字符串交给界面。
     if let Some(tab) = object
         .get("left_panel_tab")
         .and_then(serde_json::Value::as_str)
@@ -1398,7 +1197,6 @@ fn parse_layout(root: &serde_json::Value) -> Option<WindowLayout> {
     {
         layout.left_panel_tab = tab.to_owned();
     }
-    // 控制台标签页只认 0..=3：界外落回默认 0（钳到 3 会静默换一个标签页）。
     if let Some(tab) = object
         .get("console_tab")
         .and_then(serde_json::Value::as_i64)
@@ -1478,8 +1276,6 @@ fn layout_to_json(layout: &WindowLayout) -> serde_json::Value {
 }
 
 /// 把帮助状态序列化成 JSON 值（字段名与 [`parse_help_state`] 的读法
-/// 一一对应；`lessons` 沿 `BTreeMap` 迭代序输出，字节确定性与旧独立
-/// 文件一致）。
 fn help_to_json(state: &HelpState) -> serde_json::Value {
     let mut object = serde_json::Map::new();
     object.insert("version".to_owned(), serde_json::json!(state.version));
@@ -1524,9 +1320,6 @@ pub fn load() -> Settings {
     let path = settings_path();
     match with_settings_lock(&path, || {
         let mut settings = load_from(&path);
-        // ⭐ T-FIX-312：启动时把**已经不存在**的最近条目清掉并写回设置。
-        // `load_from` 保持纯读（判据仍可用它读原始文件）；清理只在默认路径的
-        // `load()` 发生，且只有真的变了才写盘（⛔ 不让每次读设置都制造一次写）。
         let pruned = prune_recent_projects(&settings.recent_projects);
         if pruned != settings.recent_projects {
             settings.recent_projects = pruned;
@@ -1536,7 +1329,6 @@ pub fn load() -> Settings {
     }) {
         Ok(settings) => settings,
         Err(error) => {
-            // 锁文件不可用时仍要让启动读到设置；只取消清理写回，不假装成功。
             record_warning(SettingsWarning::LockFailure {
                 path: path.clone(),
                 error: error.to_string(),
@@ -1566,7 +1358,6 @@ pub(crate) fn update(mutate: impl FnOnce(&mut Settings)) -> io::Result<Settings>
 }
 
 /// 读当前插件禁用表（T-FIX-2002209）。路径与锁口径和 `load()` 相同；
-/// 读失败时 `load()` 已自行响亮记录，这里只返回它能给出的表。
 #[must_use]
 pub fn plugin_status() -> Vec<PluginStatusEntry> {
     load().plugin_status
@@ -1583,7 +1374,6 @@ pub(crate) fn apply_plugin_status(
         return;
     }
     if entry.class_id.is_empty() {
-        // 模块级禁用覆盖整包：清掉同路径的类级条目，避免重复行。
         list.retain(|existing| existing.path != entry.path);
     } else {
         list.retain(|existing| !existing.same_key(entry));
@@ -1596,11 +1386,6 @@ pub(crate) fn apply_plugin_status(
 }
 
 /// 禁用或重新启用一条插件记录（T-FIX-2002209）。
-///
-/// `entry.class_id` 为空 = 模块级禁用：先清掉同路径所有类级条目（模块级
-/// 已覆盖全部类），再写入这一条。`disabled=false` 只按键删除，不影响其它。
-/// 写回失败按 [`SaveFailureSubject::PluginStatus`] 响亮告警；本次会话的调用方
-/// 仍应把内存表改掉（返回 `false` 表示没有落盘）。
 #[must_use]
 pub fn set_plugin_disabled(entry: &PluginStatusEntry, disabled: bool) -> bool {
     let mut entry = entry.clone();
@@ -1621,10 +1406,6 @@ pub fn set_plugin_disabled(entry: &PluginStatusEntry, disabled: bool) -> bool {
 }
 
 /// ⭐ **剔除失效的最近条目**（T-FIX-312；纯函数）。
-///
-/// 判据只有一条：`path.is_file()`。目录 / 不存在 / 无权限都算"失效" ——
-/// 启动选择器里没有可打开的文件就是死行。保留原顺序（最近在前）与上限无关：
-/// 剔除只会**腾出**槽位，新打开的自然能进来。
 #[must_use]
 pub fn prune_recent_projects(list: &[RecentProject]) -> Vec<RecentProject> {
     list.iter()
@@ -1634,8 +1415,6 @@ pub fn prune_recent_projects(list: &[RecentProject]) -> Vec<RecentProject> {
 }
 
 /// ⭐ 从最近清单**移除一条**（T-FIX-312）：读-改-写同一条默认路径，
-/// 保住 `language` / `layout` 等其它字段。路径按**规范化身份**匹配
-/// （与 [`touch_recent_project`] 的去重键同一条口径）。
 pub fn forget_recent_project(path: &std::path::Path) -> Result<(), String> {
     let path = recent_project_identity(path);
     update(|settings| {
@@ -1714,7 +1493,6 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
             serde_json::Value::String(name.clone()),
         );
     }
-    // T-FIX-2012511：空表不落键（缺键 = 从未绑过，与 `plugin_status` 同款）。
     if !settings.midi_learn_bindings.is_empty() {
         object.insert(
             "midi_learn_bindings".to_owned(),
@@ -1724,23 +1502,15 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if settings.scroll_in_play {
         object.insert("scroll_in_play".to_owned(), serde_json::json!(true));
     }
-    // T-FIX-2005008：只在用户显式关掉时落键（缺键 = 默认勾选），
-    // 与 `debug_output` 同款"只写真值"策略。
     if settings.smart_download == Some(false) {
         object.insert("smart_download".to_owned(), serde_json::json!(false));
     }
-    // ⭐ T-FIX-2005295：输入延迟是"校准值"；`None`（从未测）不落键，
-    // `Some(0.0)` 必须落键 —— 它和"没有测过"在产品告警上是两件事。
     if let Some(ms) = settings.input_latency_ms {
         object.insert("input_latency_ms".to_owned(), serde_json::json!(ms));
     }
-    // ⭐ T-FIX-2005100：缓冲档位是"显式选择"；`None`（从未选过）不落键，
-    // `Some` 必须落键 —— 它和"没有选过"在下次启动的生效值上是两件事。
     if let Some(frames) = settings.audio_buffer_size {
         object.insert("audio_buffer_size".to_owned(), serde_json::json!(frames));
     }
-    // ⭐ T-FIX-2005424：采样率覆盖是"显式选择"；`None`（从未选过）不落键，
-    // `Some` 必须落键 —— 它和"没有选过"在下次启动的生效值上是两件事。
     if let Some(rate) = settings.audio_sample_rate {
         object.insert("audio_sample_rate".to_owned(), serde_json::json!(rate));
     }
@@ -1766,14 +1536,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
         std::fs::rename(&tmp, path)
     })();
     if result.is_err() {
-        // rename 失败时只清理自己的临时文件；不碰目标文件。
         let _ = std::fs::remove_file(&tmp);
     }
     result
 }
 
 /// 把设置写到 `path`（先建父目录，锁内写唯一临时文件再 rename，不留半截文件）。
-/// `pub(crate)`：`help_state` 按显式路径做读-改-写时复用同一份写盘纪律。
 pub(crate) fn save_to(path: &Path, settings: &Settings) -> io::Result<()> {
     with_settings_lock(path, || save_to_unlocked(path, settings))
 }
@@ -1784,8 +1552,6 @@ pub fn save(settings: &Settings) -> io::Result<()> {
 }
 
 /// 存下一次显式语言选择：先读出现有设置（保住后续线加的字段），再改
-/// `language` 写回。写失败记一条待发警告（UI 侧展示）、不让调用方把
-/// 一次切换变失败（语言已应用，设置下次再存，见 [`record_save_failure`]）。
 pub fn save_language(lang: Language) {
     if let Err(error) = update(|settings| settings.language = Some(lang)) {
         record_save_failure(SaveFailureSubject::Language, &error);
@@ -1793,9 +1559,6 @@ pub fn save_language(lang: Language) {
 }
 
 /// 把一次「打开了这个工程文件」记进最近清单：先读出现有设置
-/// （保住 `language` / `layout`），再 [`touch_recent_project`] 写回。
-/// 与 [`save_language`] 同款契约：写失败记一条待发警告（UI 侧展示），
-/// 不让调用方把一次打开变失败（工程已经打开，最近清单下次再记）。
 pub fn record_recent_project(path: &std::path::Path, opened_at_unix_ms: u64) {
     if let Err(error) = update(|settings| {
         settings.recent_projects =
@@ -1806,9 +1569,6 @@ pub fn record_recent_project(path: &std::path::Path, opened_at_unix_ms: u64) {
 }
 
 /// 存下调试输出开关（主菜单「设置 → 调试输出」触发）：先读出现有设置
-/// （保住其余键），再改 `debug_output` 写回。与 [`save_language`] 同款
-/// 契约：写失败记一条待发警告（UI 侧展示），不让调用方把一次切换变失败
-/// （开关已在本会话生效，设置下次再存）。
 pub fn save_debug_output(enabled: bool) {
     if let Err(error) = update(|settings| settings.debug_output = enabled) {
         record_save_failure(SaveFailureSubject::DebugOutput, &error);
@@ -1816,10 +1576,6 @@ pub fn save_debug_output(enabled: bool) {
 }
 
 /// 存下音频设备选择（「设置 → 音频」面板触发，T-FIX-71）：先读出现有
-/// 设置（保住其余键），再改两个设备名写回。`None` = 该方向用系统默认
-/// （键不落盘）。与 [`save_debug_output`] 同款契约：写失败记一条待发
-/// 警告（UI 侧展示），不让调用方把一次选择变失败（选择已在本会话生效，
-/// 设置下次再存）。
 pub fn save_audio_devices(output: Option<&str>, input: Option<&str>) {
     if let Err(error) = update(|settings| {
         settings.audio_output_device = output.map(str::to_owned);
@@ -1830,9 +1586,6 @@ pub fn save_audio_devices(output: Option<&str>, input: Option<&str>) {
 }
 
 /// ⭐ T-FIX-2005295：保存输入延迟校准值；`None` = 清回"未测量"。
-///
-/// 写失败只记待发警告，不让一次面板编辑变成失败（本会话仍按新值录音时，
-/// 调用方应使用传入值而不是再次 `load()`）。
 pub fn save_input_latency_ms(ms: Option<f32>) {
     if let Err(error) = update(|settings| settings.input_latency_ms = ms) {
         record_save_failure(SaveFailureSubject::AudioDevices, &error);
@@ -1840,8 +1593,6 @@ pub fn save_input_latency_ms(ms: Option<f32>) {
 }
 
 /// ⭐ T-FIX-2005100：保存缓冲大小档位；`None` = 清回"从未选过"
-/// （生效值回落到工程声明值）。与 [`save_input_latency_ms`] 同款契约：
-/// 写失败只记待发警告，不让一次面板编辑变成失败。
 pub fn save_audio_buffer_size(frames: Option<u32>) {
     if let Err(error) = update(|settings| settings.audio_buffer_size = frames) {
         record_save_failure(SaveFailureSubject::AudioDevices, &error);
@@ -1849,8 +1600,6 @@ pub fn save_audio_buffer_size(frames: Option<u32>) {
 }
 
 /// ⭐ T-FIX-2005424：保存设备采样率覆盖；`None` = 清回"从未选过"
-/// （生效值回落到工程声明值）。与 [`save_audio_buffer_size`] 同款契约：
-/// 写失败只记待发警告，不让一次面板编辑变成失败。
 pub fn save_audio_sample_rate(rate: Option<u32>) {
     if let Err(error) = update(|settings| settings.audio_sample_rate = rate) {
         record_save_failure(SaveFailureSubject::AudioDevices, &error);
@@ -1858,9 +1607,6 @@ pub fn save_audio_sample_rate(rate: Option<u32>) {
 }
 
 /// 存下编曲视图跟随模式（T-FIX-157）：`true` = Scroll in Play（播放头钉中央），
-/// `false` = 经典 Catch（播放头贴左缘）。与 [`save_debug_output`] 同款契约：
-/// 先读出现有设置（保住其余键），写失败记一条待发警告（UI 侧展示），
-/// 不把一次切换变失败。
 pub fn save_scroll_in_play(enabled: bool) {
     if let Err(error) = update(|settings| settings.scroll_in_play = enabled) {
         record_save_failure(SaveFailureSubject::FollowMode, &error);
@@ -1868,8 +1614,6 @@ pub fn save_scroll_in_play(enabled: bool) {
 }
 
 /// 存下「启用智能下载」勾选状态（T-FIX-2005008）：`false` 落盘后，之后
-/// 打开缺音源工程不再弹对话框，直接进救援页；`true` 把键清掉（回到默认）。
-/// 与 [`save_scroll_in_play`] 同款契约：写失败只记一条待发警告。
 pub fn save_smart_download(enabled: bool) {
     let stored = (!enabled).then_some(false);
     if let Err(error) = update(|settings| settings.smart_download = stored) {
@@ -1878,19 +1622,12 @@ pub fn save_smart_download(enabled: bool) {
 }
 
 /// 启动调试输出决策（纯函数，单测钉死）：`--debug`、`--log-file`、
-/// 已存的菜单开关**任一开启即生效**（三者是同一个开关的三个入口，
-/// 不是三档级别）。`--log-file` 给出即算开启的理由见
-/// `cli::Options::log_file` 的字段文档：不开调试就没有行可写，文件
-/// 恒空只会误导回传诊断的人。
 #[must_use]
 pub fn resolve_debug_output(cli_debug: bool, log_file_given: bool, stored: bool) -> bool {
     cli_debug || log_file_given || stored
 }
 
 /// 存下（`Some`）或清掉（`None`，恢复默认布局用）窗口布局：先读出
-/// 现有设置（保住 `language`），再改 `layout` 写回。与 [`save_language`]
-/// 同款契约：写失败记一条待发警告（UI 侧展示），不让调用方把一次退出/
-/// 重置变失败（布局已应用或已退出，设置下次再存）。
 pub fn store_layout(layout: Option<WindowLayout>) {
     if let Err(error) = update(|settings| settings.layout = layout) {
         record_save_failure(SaveFailureSubject::WindowLayout, &error);
@@ -1898,9 +1635,6 @@ pub fn store_layout(layout: Option<WindowLayout>) {
 }
 
 /// 启动语言决策（纯函数，优先级定案，单测钉死）：
-/// `--lang`（显式给过才有值）＞ 已存选择 ＞ 系统 locale 自动检测；
-/// 自动检测本身认不出时落回 zh-CN（见 [`detect_system_language`]），
-/// 所以这里不需要第四档。
 #[must_use]
 pub fn resolve_startup_language(
     cli: Option<Language>,
@@ -1917,15 +1651,12 @@ pub fn resolve_startup_language(
 }
 
 /// 启动主题决策（纯函数，单测钉死）：
-/// `--theme`（显式给过才有值）＞ 已存选择 ＞ [`Theme::default()`]。
-/// CLI 只做临时覆盖，不写回设置（与 `--lang` 同款口径）。
 #[must_use]
 pub fn resolve_startup_theme(cli: Option<Theme>, stored: Option<Theme>) -> Theme {
     cli.or(stored).unwrap_or_default()
 }
 
 /// 存下主题选择：读出现有设置（保住其余键），再改 `theme` 写回。
-/// 写失败记一条待发警告，不让一次切换变失败（主题已在本会话生效）。
 pub fn save_theme(theme: Theme) {
     if let Err(error) = update(|settings| settings.theme = Some(theme)) {
         record_save_failure(SaveFailureSubject::Theme, &error);
@@ -1933,9 +1664,6 @@ pub fn save_theme(theme: Theme) {
 }
 
 /// 从一条 locale 字面值（如 `fr_FR.UTF-8`、`pt-BR`、`C`）映射到九语：
-/// 语言段决定归属，地区段只在葡萄牙语上有意义（本线只有 pt-BR 一支，
-/// `pt-PT` 同样落到 pt-BR，并在文档里明说）；认不出 / `C` / `POSIX` /
-/// 空串 ⇒ zh-CN（定案的最终落点）。
 #[must_use]
 pub fn detect_from_locale_string(raw: &str) -> Language {
     let base = raw.split(['.', '@']).next().unwrap_or("").trim();
@@ -1956,12 +1684,6 @@ pub fn detect_from_locale_string(raw: &str) -> Language {
 }
 
 /// 操作系统当前用户的界面语言本地名（如 `en-US` / `zh-CN`）。
-///
-/// Windows 首选 `GetUserPreferredUILanguages`（`MUI_LANGUAGE_NAME`）：这是
-/// Slint 首帧自动选择（内部 `sys-locale`）用的同一条 Windows 来源，取用户
-/// UI 语言列表的第一项；该 API 不可用时再退 `GetUserDefaultLocaleName`。
-/// 其它平台返回 `None`，由 [`detect_from_env`] 的 POSIX 变量兜底。取不到
-/// 时返回 `None`，绝不猜。
 #[cfg(windows)]
 fn windows_locale_name() -> Option<String> {
     windows_preferred_ui_language().or_else(windows_default_locale_name)
@@ -1972,7 +1694,6 @@ fn windows_locale_name() -> Option<String> {
 fn windows_preferred_ui_language() -> Option<String> {
     use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 
-    // 先传空缓冲查询所需 UTF-16 长度；API 返回 FALSE 时没有可用语言。
     let mut language_count = 0u32;
     let mut buffer_len = 0u32;
     // SAFETY: 空缓冲只查询长度，API 只写两个 out 参数；不读取未初始化内存。
@@ -2016,13 +1737,10 @@ fn windows_preferred_ui_language() -> Option<String> {
 }
 
 /// Windows 当前用户的默认 locale（`GetUserDefaultLocaleName`），仅在首选
-/// UI 语言 API 不可用时兜底；它可能受区域格式设置影响，所以不是第一来源。
 #[cfg(windows)]
 fn windows_default_locale_name() -> Option<String> {
     use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
 
-    // `GetUserDefaultLocaleName` 要求至少 LOCALE_NAME_MAX_LENGTH（85）的缓冲；
-    // 取 128 留余量。API 返回的字符数**包含**结尾 NUL。
     const BUFFER_LEN: usize = 128;
     let mut buffer = [0u16; BUFFER_LEN];
     // SAFETY: buffer 是长度 BUFFER_LEN 的可写 UTF-16 缓冲；API 只写入该缓冲，
@@ -2047,8 +1765,6 @@ fn windows_locale_name() -> Option<String> {
 }
 
 /// macOS 用户首选 UI 语言（与 Slint 首帧 sys-locale 同源）：`defaults read -g
-/// AppleLanguages` 返回形如 `(\n "zh-Hans-CN",\n "en-CN"\n)`，取第一项。
-/// 读不到时返回 None，由 POSIX 变量兜底。
 #[cfg(target_os = "macos")]
 fn macos_locale_name() -> Option<String> {
     let out = std::process::Command::new("defaults")
@@ -2072,15 +1788,6 @@ fn macos_locale_name() -> Option<String> {
 }
 
 /// 系统语言检测：Windows 先读当前用户的首选 UI 语言
-/// （`GetUserPreferredUILanguages`，与 Slint 的 `sys-locale` 同源；失败时
-/// 退 `GetUserDefaultLocaleName`），其它平台/Windows API 失败时再读进程
-/// 环境（`LC_ALL` ＞ `LC_MESSAGES` ＞ `LANG`），映射到九语；全空或认不出
-/// ⇒ zh-CN。
-///
-/// 为什么 Windows 不能只读环境变量：Explorer 启动的 GUI 进程通常没有
-/// `LANG` 类变量，旧实现会在英文系统上误落 zh-CN。Slint 的首帧自动选择
-/// 能读到系统语言，本函数必须与它同源；首帧之后仍由 `apply_language`
-/// 显式覆盖。
 #[must_use]
 pub fn detect_system_language() -> Language {
     detect_system_language_from_all(
@@ -2093,11 +1800,6 @@ pub fn detect_system_language() -> Language {
 }
 
 /// [`detect_system_language`] 的纯函数核（Windows locale 与三个 POSIX 变量
-/// 都以参数传入，单测直接喂值，不依赖真实系统）。
-///
-/// 优先级：Windows 用户 locale ＞ `LC_ALL` ＞ `LC_MESSAGES` ＞ `LANG`；
-/// Windows locale 为空/None 时才回退环境变量。这样 `LANG=ja_JP` 之类被
-/// 移植工具设置的环境变量不会压过 Windows 用户自己的系统语言。
 #[must_use]
 pub fn detect_system_language_from(
     windows_locale: Option<&str>,
@@ -2109,7 +1811,6 @@ pub fn detect_system_language_from(
 }
 
 /// 含 macOS AppleLanguages 的完整检测核：macOS 首选 UI 语言 ＞ Windows 用户 locale
-/// ＞ LC_ALL ＞ LC_MESSAGES ＞ LANG；全空或认不出落 zh-CN。
 fn detect_system_language_from_all(
     macos_locale: Option<&str>,
     windows_locale: Option<&str>,
@@ -2141,15 +1842,12 @@ pub fn detect_from_env(
 }
 
 /// 自动检测结果是否该落盘：只有“既没给 `--lang`，也没有已存选择”时才写。
-/// 这两档任一存在时检测值只是兜底，写回会覆盖用户显式选择或把临时
-/// `--lang` 固化成永久设置。
 #[must_use]
 pub fn should_persist_detected_language(cli: Option<Language>, stored: Option<Language>) -> bool {
     cli.is_none() && stored.is_none()
 }
 
 /// 把自动检测结果写到指定设置文件（测试用路径注入；生产入口见
-/// [`persist_autodetected_language`]）。返回是否真的写了。
 pub(crate) fn persist_autodetected_language_at(
     path: &Path,
     cli: Option<Language>,
@@ -2159,8 +1857,6 @@ pub(crate) fn persist_autodetected_language_at(
     if !should_persist_detected_language(cli, stored) {
         return Ok(false);
     }
-    // 判定在锁内再做一次：`load()` 与本次写回之间若有另一个实例刚写下
-    // 显式选择，不能拿启动时读到的旧 `stored` 覆盖它。
     let mut wrote = false;
     update_at(path, |settings| {
         if settings.language.is_none() {
@@ -2172,8 +1868,6 @@ pub(crate) fn persist_autodetected_language_at(
 }
 
 /// 首次启动自动检测赢下时，把检测结果写进默认设置文件，便于下一次
-/// 启动与实机取证直接读到 `language`。写失败只记待发警告（设置是偏好，
-/// 不让启动失败）；显式 `--lang` 或已有已存选择时**不写**。
 pub fn persist_autodetected_language(
     cli: Option<Language>,
     stored: Option<Language>,

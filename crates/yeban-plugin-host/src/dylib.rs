@@ -1,8 +1,4 @@
 //! 最小动态库加载器（std＋平台 `dlopen`／`LoadLibraryW`，零第三方依赖）。
-//!
-//! ⚠ 本模块的 `extern` 声明只覆盖一期用到的 4 个 Unix 符号与少量 Windows 符号；
-//! 不做通用 FFI 封装。Windows 上使用 `LoadLibraryW` 传入 UTF-16 路径，
-//! 完整支持含非 ASCII 字符的插件路径。
 
 use std::ffi::{CString, c_void};
 
@@ -19,21 +15,12 @@ unsafe impl Send for Library {}
 
 impl Library {
     /// 打开动态库（`dlopen`／`LoadLibraryW`）。
-    ///
-    /// # Errors
-    ///
-    /// 路径含 NUL ⇒ [`HostError::InvalidPluginPath`]；
-    /// 打开失败 ⇒ [`HostError::LibraryLoad`]（含系统错误文本）。
     pub fn open(path: &str) -> Result<Self, HostError> {
         let handle = platform_open(path)?;
         Ok(Self { handle })
     }
 
     /// 取导出符号的裸指针（未找到 ⇒ `SymbolMissing`）。
-    ///
-    /// # Errors
-    ///
-    /// 符号不存在 ⇒ [`HostError::SymbolMissing`]。
     pub fn symbol(&self, name: &'static str) -> Result<*mut c_void, HostError> {
         let c_name = CString::new(name).map_err(|_| HostError::SymbolMissing(name))?;
         // SAFETY: 句柄来自 dlopen；符号名来自 CString。
@@ -60,8 +47,6 @@ mod platform {
     use super::{HostError, c_void};
     use std::ffi::{CString, c_char};
 
-    // RTLD_NOW = 0x2（立即解析，加载时就暴露缺失符号，不拖到调用时）；
-    // RTLD_LOCAL = 0x0（符号不进全局表，两个插件同名符号不互相干扰）。
     const RTLD_NOW: i32 = 0x2;
 
     // SAFETY: 以下符号是 libc／libSystem 的公开接口（glibc ≥ 2.34 后 `dlopen`
@@ -114,9 +99,6 @@ mod platform {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;
 
-    // Windows loader 的系统错误框位（WinBase.h）。
-    // SEM_FAILCRITICALERRORS：加载器不再弹“坏映像 / 找不到 DLL”的硬错误框；
-    // SEM_NOOPENFILEERRORBOX：打开文件失败也不弹“找不到文件”框。
     const SEM_FAILCRITICALERRORS: u32 = 0x0001;
     const SEM_NOOPENFILEERRORBOX: u32 = 0x8000;
     const LOADER_ERROR_MODE_FLAGS: u32 = SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX;
@@ -134,10 +116,6 @@ mod platform {
     }
 
     /// 只在 `LoadLibraryW` 调用期间压住系统 loader 弹窗；离开作用域恢复原 mode。
-    ///
-    /// 优先线程级 `SetThreadErrorMode`（Win7+）：只影响当前探测线程，不干扰同进程
-    /// 其它线程。线程级调用失败时才回退进程级 `SetErrorMode`，并在 `Drop` 中恢复
-    /// 原进程 mode，避免把宿主进程永久改成静默错误。
     struct LoaderErrorModeGuard {
         restore_thread: Option<u32>,
         restore_process: Option<u32>,
@@ -183,8 +161,6 @@ mod platform {
             )));
         }
         let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
-        // T-FIX-2004126：损坏 PE 在 LoadLibraryW 内会触发 0xc000012f Bad Image
-        // 模态框并卡住扫描线程。抑制只包住这一次加载，Drop 后恢复原 error mode。
         let _error_mode = LoaderErrorModeGuard::suppress_loader_popups();
         // SAFETY: `wide` 是 NUL 结尾的 UTF-16 缓冲且在调用期间存活，`LoadLibraryW` 只读。
         let handle = unsafe { LoadLibraryW(wide.as_ptr()) };

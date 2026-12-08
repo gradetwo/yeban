@@ -1,5 +1,4 @@
 //! Settings entry for routing physical MIDI input to the selected MIDI track.
-//! The existing MIDI callback and engine SPSC rings remain the transport (ARCH-RT-001).
 
 use crate::ui::MainWindow;
 use slint::ComponentHandle as _;
@@ -63,9 +62,6 @@ mod enabled {
     const PORT_CHECK_INTERVAL: Duration = Duration::from_secs(1);
     const DISABLED: &str = "MIDI 输入已停用";
     /// Drive throttle (T-FIX-2012511): one commit per controller per 100 ms,
-    /// so one knob sweep does not spam the undo stack. The trailing value is
-    /// flushed by [`LearnRuntime::flush_pending_drives`] at the end of the
-    /// tick, so the final knob position always lands.
     const DRIVE_THROTTLE: Duration = Duration::from_millis(100);
 
     impl LiveEventSource for MidiInputSession {
@@ -116,8 +112,6 @@ mod enabled {
     type LearnSave = Box<dyn Fn(&[MidiLearnBinding]) -> std::io::Result<()>>;
 
     /// Runtime state for MIDI learn (T-FIX-2012511, gap MIO-G04). Kept in one
-    /// field so the pump closure in [`MidiInputSettings::tick`] can borrow it
-    /// disjointly from `self.active` / `self.held`.
     struct LearnRuntime {
         /// Binding table: controller → target kind.
         table: MidiLearnTable,
@@ -164,7 +158,6 @@ mod enabled {
         }
 
         /// Arm learn for a target (dialog button). Arming the same target
-        /// again cancels.
         fn arm(&mut self, ui: &MainWindow, target: LearnTarget) {
             if self.armed == Some(target) {
                 self.cancel(ui);
@@ -212,9 +205,6 @@ mod enabled {
         }
 
         /// Handle one CC from the pump (publish path) or the no-track
-        /// discard path. Returns true when a learn/drive message was put on
-        /// the status line, so callers do not overwrite it with a generic
-        /// warning in the same tick.
         fn handle_cc(
             &mut self,
             ui: &MainWindow,
@@ -242,7 +232,6 @@ mod enabled {
         }
 
         /// Bind the first CC seen while armed. A conflict stays armed so the
-        /// user can turn a different knob.
         fn capture_cc(&mut self, ui: &MainWindow, controller: u8, target: LearnTarget) -> bool {
             match self.table.bind(controller, target) {
                 BindOutcome::Bound => {
@@ -286,8 +275,6 @@ mod enabled {
         }
 
         /// Drive a bound target from a CC value. Throttled to one commit per
-        /// controller per [`DRIVE_THROTTLE`]; the trailing value is kept in
-        /// `pending_drive` and flushed at the end of the tick.
         fn drive_cc(
             &mut self,
             ui: &MainWindow,
@@ -326,11 +313,6 @@ mod enabled {
         }
 
         /// Commit one drive step: resolve the target, read the current value
-        /// for `old_val`, and submit `Op::SetParam` with origin
-        /// [`OpOrigin::MidiInput`]. Returns true when a failure message was
-        /// put on the status line.
-        ///
-        /// [`OpOrigin::MidiInput`]: yeban_model::OpOrigin::MidiInput
         fn commit_drive(
             &mut self,
             ui: &MainWindow,
@@ -388,7 +370,6 @@ mod enabled {
         }
 
         /// Flush trailing drive values whose throttle window has expired, so
-        /// the final knob position always lands after the user stops turning.
         fn flush_pending_drives(&mut self, ui: &MainWindow, port: &UndoPort) {
             if self.pending_drive.is_empty() {
                 return;
@@ -608,10 +589,6 @@ mod enabled {
             }
             let active = some_or_return!(&mut self.active);
             let Some(track) = selected else {
-                // No MIDI route: CCs still feed learn/drive (T-FIX-2012511) —
-                // binding a controller does not need a MIDI track, and driving
-                // resolves the selected track (any kind) on its own. Only
-                // non-CC events count as discarded.
                 let mut learn_reported = false;
                 let mut discarded = 0;
                 for _ in 0..PUMP_CHUNK {
@@ -653,8 +630,6 @@ mod enabled {
                 );
             }
             let report = pump_once_with(active.source.as_mut(), track, |batch| {
-                // MIDI learn observes every CC in the batch, whether or not
-                // the engine accepts it (T-FIX-2012511).
                 for event in batch {
                     if let EngineEvent::ControlChange { controller, value } = event {
                         self.learn.handle_cc(ui, port, *controller, *value);
@@ -690,7 +665,6 @@ mod enabled {
                     self.reported_loss = true;
                 }
             }
-            // Trailing drive values land here (T-FIX-2012511).
             self.learn.flush_pending_drives(ui, port);
         }
     }
@@ -747,7 +721,6 @@ mod enabled {
                 }
             }
         });
-        // MIDI learn (T-FIX-2012511): arm / cancel / delete.
         let weak = ui.as_weak();
         let learn_state = Rc::clone(&state);
         ui.on_start_midi_learn(move |index| {
@@ -768,7 +741,6 @@ mod enabled {
     }
 
     /// Wire Settings and restore the user's previously selected device and
-    /// MIDI learn bindings.
     pub fn wire(ui: &MainWindow) -> Rc<RefCell<MidiInputSettings>> {
         let stored = crate::settings::load();
         let state = wire_with(
@@ -960,8 +932,6 @@ mod enabled {
             assert!(persisted.borrow().is_none());
         }
 
-        // T-FIX-2012511：MIDI learn 最小绑定面——学习捕获、冲突、未知 CC、
-        // 驱动选中轨音量 / 声相、持久化回调。
         #[test]
         fn midi_learn_binds_and_drives_selected_track() {
             use crate::midi_learn::LearnTarget;
@@ -1044,7 +1014,6 @@ mod enabled {
             let initial_volume = volume_db();
             let initial_pan = pan();
 
-            // 学习捕获：武装音量后第一个 CC 绑定成功并持久化。
             state
                 .borrow_mut()
                 .learn
@@ -1065,9 +1034,6 @@ mod enabled {
                 ui.get_midi_input_settings_status()
             );
 
-            // 驱动：同一 CC 再次到货，驱动选中轨音量。期望值是硬编码的
-            // ADR-0015 D2 映射（40·log10(100/127) ≈ -4.15 dB），不从被测
-            // 函数现算——否则一次映射回归测不出来（阴性对照教训）。
             sender.handle_message(2, &[0xB0, 20, 100]);
             state.borrow_mut().tick(&ui, &port, &engine);
             assert!(
@@ -1082,7 +1048,6 @@ mod enabled {
                 "驱动提交必须标 MidiInput 来源"
             );
 
-            // 冲突：同一 CC 武装声相学习，到货后保持原绑定、保持武装。
             state
                 .borrow_mut()
                 .learn
@@ -1105,7 +1070,6 @@ mod enabled {
                 ui.get_midi_input_settings_status()
             );
 
-            // 未知 CC：取消武装后，未绑 CC 只报一次。
             state.borrow_mut().learn.cancel(&ui);
             sender.handle_message(2, &[0xB0, 21, 90]);
             state.borrow_mut().tick(&ui, &port, &engine);
@@ -1123,7 +1087,6 @@ mod enabled {
                 "同一未知 CC 每会话只报一次"
             );
 
-            // 声相：学习 CC 22 到声相，驱动到极右。
             state
                 .borrow_mut()
                 .learn
@@ -1143,7 +1106,6 @@ mod enabled {
             );
             assert_ne!(pan(), initial_pan);
 
-            // 删除绑定：删后该 CC 变回未知，不再驱动。
             let volume_before_delete = volume_db();
             state.borrow_mut().learn.delete_binding(&ui, 0);
             assert_eq!(state.borrow().learn.table.lookup(20), None);

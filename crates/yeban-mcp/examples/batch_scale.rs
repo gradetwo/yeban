@@ -1,12 +1,4 @@
 //! T-FIX-2003171 的**实测**夹具：把「已有 N 个音符的工程 + 一批 M 条 op 的提交」
-//! 跑一遍，输出提交耗时、峰值 RSS 增量、以及「一步撤销是否逐字节回到提交前」。
-//!
-//! 用法（同一份参数在修前 / 修后两个树上各跑一次，读数之差就是这次修掉的内存代价）：
-//!
-//! ```text
-//! cargo run -p yeban-mcp --example batch_scale -- 100000 100000
-//! cargo run -p yeban-mcp --example batch_scale -- 100000 1000
-//! ```
 
 use std::time::Instant;
 
@@ -42,7 +34,6 @@ fn main() {
     let fixture = wiring_fixture(&project).expect("规范样本工程里有 MIDI 音符");
     let mut session = UndoSession::open("<measure>", "yeban-cli", project, NOW).expect("打开会话");
 
-    // 阶段 1：把工程撑到 N 个音符（一次提交，op 数 = N）。
     let mut ids = Vec::with_capacity(notes);
     let mut add_ops = Vec::with_capacity(notes);
     for index in 0..notes {
@@ -68,7 +59,6 @@ fn main() {
         })
         .expect("撑工程");
 
-    // 阶段 2：在**这份大工程**上提交 M 条 op，量峰值 RSS 增量。
     let mut velocities = vec![100_u8; notes];
     let mut ops = Vec::with_capacity(batch);
     for index in 0..batch {

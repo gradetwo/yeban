@@ -1,13 +1,4 @@
 //! VST3 精选目录（T-FIX-1001 第二期）。
-//!
-//! 目录数据来自 gradetwo/yeban-extras 的 plugins/plugins.json（格式见同仓
-//! plugins.schema.json）；本 crate 内置一份快照，离线可用，下载始终走厂商官方地址，
-//! ⛔ 本项目不分发任何插件二进制。
-//!
-//! 口径：
-//! - 只收免费/开源；downloads 只写厂商真正提供的平台；
-//! - 安装 = 从官方 URL 下载到用户选择的目录，进度/成功/失败全部可见（响亮回执）；
-//! - 入口只在 GUI（MCP 与 TUI 不接 VST3）。
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
@@ -110,10 +101,6 @@ pub struct Catalog {
 
 impl Catalog {
     /// 解析内置快照并校验；格式错误必须响亮（Err 带字段级原因）。
-    ///
-    /// # Errors
-    ///
-    /// JSON 解析失败或校验发现问题时返回人读错误串。
     pub fn load_builtin() -> Result<Self, String> {
         let catalog: Self = serde_json::from_str(CATALOG_JSON)
             .map_err(|error| format!("VST3 目录 JSON 解析失败: {error}"))?;
@@ -126,7 +113,6 @@ impl Catalog {
     }
 
     /// 字段级校验：id 唯一且 kebab-case、类别在白名单、许可与简介非空、
-    /// 至少一个平台、URL 必须 https。
     #[must_use]
     pub fn validate(&self) -> Vec<String> {
         let mut problems = Vec::new();
@@ -185,7 +171,6 @@ impl Catalog {
     }
 
     /// 关键字检索：大小写不敏感，命中 name / developer / category / tags。
-    /// 空串返回全部（保持目录顺序 ⇒ 界面稳定）。
     #[must_use]
     pub fn search(&self, query: &str) -> Vec<&Entry> {
         let needle = query.trim().to_lowercase();
@@ -261,14 +246,9 @@ pub struct InstallFailure {
 }
 
 /// VST3 下载进度投递节流（T-FIX-2014203 / LAT-U15）：两次投递至少隔 100ms，
-/// 或进度前进 ≥1 个百分点就立刻投递。终态（成功/失败）由下载线程结束后的
-/// 另一次 `invoke_from_event_loop` 单独投递，不经过这道门。
 pub const VST3_DOWNLOAD_PROGRESS_INTERVAL_MS: u64 = 100;
 
 /// VST3 下载进度是否值得投递一次（纯函数，合成时间可测）。
-///
-/// 规则与 `sound_library::should_emit_progress` 同形：百分点变化立刻发，
-/// 否则至少隔 [`VST3_DOWNLOAD_PROGRESS_INTERVAL_MS`] 再发。
 #[must_use]
 pub fn should_emit_vst3_download_progress(
     percent: i32,
@@ -279,10 +259,6 @@ pub fn should_emit_vst3_download_progress(
 }
 
 /// 从官方地址下载安装包到 dir：.part → 成功改名，失败删除半成品并返回响亮原因。
-///
-/// # Errors
-///
-/// HTTP 非 2xx、网络错误、落盘错误都会返回带 URL 与原因的 InstallFailure。
 pub fn download_installer<F>(
     target: &InstallTarget,
     dir: &Path,

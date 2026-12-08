@@ -1,9 +1,5 @@
 import { ImeAwareTextInput, Theme, TrackData, TimelineBlockData, RulerTick, Tokens, TooltipBubble, UiMonoText, UiText } from "tokens.slint";
 
-// T-FIX-166：轨道头右键菜单的单条。`a11y-id` 必须是**调用点字面量**——仓库的
-// `slint_accessible_ids_and_registry_cover_each_other` 会逐行扫 `a11y-id:` 并和
-// `elements.rs` 注册表双向对账；写成 `for` 循环里的 `accessible-id: opt.a11y`
-// 会让静态扫描看不到成员（实测红：注册表有 8 条、ui/ 一条都找不到）。
 component TrackContextMenuItem inherits Rectangle {
     in property <string> a11y-id;
     in property <string> label;
@@ -43,14 +39,8 @@ component TrackContextMenuItem inherits Rectangle {
 
 export component ArrangementViewport inherits Rectangle {
     in-out property <[TrackData]> tracks;
-    // ⭐ D1/D2：轨道行电平柱接**引擎实时电平**（与混音台同一份 `track-meter-levels`）。
-    // 以前这里的柱高绑的是 `trk.meter_peak`（工程/演示数据里的静态值），播放时纹丝不动；
-    // 现在只要 `is-playing` 且该轨有实时值就用实时值；没有读数时回落到 0（下限），
-    // ⛔ 不再回落到 `TrackData.meter_peak` —— 那个字段已从投影里删除（生产路径恒 0）。
     in property <[float]> meter-levels: [];
     in property <bool> is-playing: false;
-    // 电平值取值：播放中且该轨有实时值 → 用实时值（钳到 0..1）；否则 0.0（下限）。
-    // 用函数而不是内联三元，是为了两处电平柱（第一份/第二份轨道行）共用同一条判据。
     pure function meter-val(i: int) -> float {
         if (root.is-playing && root.meter-levels.length > i) {
             Math.min(1.0, Math.max(0.0, root.meter-levels[i]))
@@ -66,145 +56,79 @@ export component ArrangementViewport inherits Rectangle {
     in-out property <length> playhead-px: (root.playhead-ticks / max(1, root.ticks-per-pixel)) * 1px;
     in-out property <bool> is-looping: false;
     property <length> timeline-origin-x: Theme.track-headers-on-right ? 0px : (root.headers-width + 5px);
-    // 时间线**可见宽**（已扣包头与 5px 缝）。几何只在这里算一次：宿主 ⛔ 不复制
-    // `- headers - 5` 这串算术（包头宽度可拖，缝宽改一次就会两边不同步）。
     out property <length> timeline-width: max(0px, root.width - root.headers-width - 5px);
-    /// 把上面那格几何回读给宿主（T-FIX-110 的播放跟进要判「播放头是否越出可见区」）。
-    ///
-    /// 用回调而⛔ 不用「宿主直接读本组件的 `out` 属性」：本组件在 `app.slint` 里坐在
-    /// `if !root.console-maximized` 的条件分支内，而**条件元素里的 id 无法从根作用域引用**
-    /// （Slint 的 id 只在声明处之后、同一作用域内可见）⇒ 只能自下而上报一格。
     callback timeline-width-changed(length);
     changed timeline-width => { root.timeline-width-changed(root.timeline-width); }
     out property <length> playhead-origin-x: root.timeline-origin-x;
     out property <length> playhead-screen-x: root.timeline-origin-x + root.playhead-px - root.scroll-x;
-    // [Q6] 标尺读数：可见小节数 / 小节宽 / 循环区间（全部由宿主从投影写入）。
     in-out property <[length]> bar-positions: [];
     in-out property <int> bar-start-index: 0;
     in-out property <int> bar-count: 0;
     in-out property <length> bar-width-px: 128px;
-    // L-07：标尺的可见刻度（Rust 已按 scroll/viewport/密度裁到可见窗口 + 2 小节）。
-    // 单层 for 消费；⛔ 不再 bar → beat → sub 三层 for 里塞 `visible:false` 幽灵节点。
     in property <[RulerTick]> ruler-ticks: [];
-    // T-FIX-152 曲式段落带：数据来自 ViewState.sections，宿主经 apply_view 注入
-    // section-names / section-colors / section-positions / section-widths。
     in property <[string]> section-names: [];
     in property <[color]> section-colors: [];
     in property <[length]> section-positions: [];
     in property <[length]> section-widths: [];
-    // 拍位来源：投影的拍号分子（`bridge::ViewState::time_signature_numerator`），
-    // 宿主在 `apply_view` 与小节读数同批写入。标尺拍刻度与车道拍线共用这一份
-    // 读数（Wang 2026-11-17：网格以拍为常显基本单位，每拍一刻度 / 一线）。
     in-out property <int> beats-per-bar: 4;
-    // 网格密度读数（五版自适应，Wang 2026-11-17 14:37 按 Logic Pro 实测
-    // 规格）：宿主 `grid_density` 按当前小节宽与拍号分子算出、与小节读数
-    // 同批写入。编号步长／线条单位为 2 的幂（小节）；细分份数 0／2／4。
-    // 默认值 = 本组件默认小节宽 128px、4 拍时的 `grid_density` 读数
-    // （宿主在真实装配里必然覆盖，默认值只供独立渲染时自洽）。
     in-out property <int> grid-label-stride: 1;
     in-out property <int> grid-line-unit: 1;
     in-out property <bool> grid-show-beat-ticks: true;
     in-out property <bool> grid-show-lane-beats: true;
     in-out property <int> grid-subdiv-per-beat: 4;
-    // T-FIX-2005447：编排层吸附开关与网格精度（0..6 = 1/1..1/64，缺省 4 = 1/16）。
-    // 与卷帘共用同一张音符值表；宿主 arr_snap_ticks_from_ui 是唯一换算读点，
-    // 关闭吸附时网格值为 0 ⇒ 剪辑完全自由拖动。
     in-out property <bool> arr-snap-enabled: true;
     in-out property <int> arr-grid-note: 4;
-    /// 网格精度档位循环（1/1 → 1/64 → 1/1），只能改这一格视图态。
     public function cycle-arr-grid-note() {
         root.arr-grid-note = Math.mod(root.arr-grid-note + 1, 7);
     }
     in-out property <length> cycle-start-px: 0px;
     in-out property <length> cycle-end-px: 0px;
-    // T-FIX-2006392：循环带起点/终点的拖动手势。视图只报「哪一端 + 指针绝对 x」，
-    // 像素→tick、夹紧与持久化全部在宿主（⛔ 界面不自己改 tick）。
     callback cycle-range-grab(string, length);
     callback cycle-range-move(length);
     callback cycle-range-release(length);
     callback cycle-range-cancel();
     in-out property <bool> show-chord-track: false; // 默认收缩折叠和弦轨，给予主工作区更充裕的高度空间
     in-out property <length> headers-width: 216px; // 支持拖拽调整大小 [min: 170px, max: 300px]
-    // ⭐ 轨道行几何 / 内容高 / 横向滚动：全部来自宿主投影（track-ys / track-heights /
-    // arrangement-sheet-height / roll-scroll-x），界面⛔ 不自己乘行高、⛔ 不自己算内容高。
     in-out property <[length]> track-ys: [];
     in-out property <[length]> track-heights: [];
     in-out property <length> sheet-height: 0px;
     in-out property <length> scroll-x: 0px;
-    /// 纵向滚动偏移（正数 = 内容向上滚）；Flickable 与宿主共用这一份。
     in-out property <length> scroll-y: 0px;
-    // ⭐ T-FIX-860：横向内容总长（宿主按缩放派生，⛔ 不随偏移变）。
-    // 滚动条用它与 timeline-width 的比值算滑块宽与可拖范围。
     in property <length> content-px: 0px;
-    /// 当前选中的**剪辑摆放身份**（空串 = 没有选中）—— 块边框高亮与点击回填共用。
     in-out property <string> selected-clip-ulid: "";
-    /// 框选选区（line/blank-drag-selection）：命中的片段身份集（宿主拥有，
-    /// 单击时 = [主选中]、框选时 = 命中集）；与 `timeline-block-selected` 标志
-    /// 是同一份状态的两个投影，界面只读。
     in property <[string]> selected-clip-ulids: [];
-    /// 与 `timeline-blocks` 同序同长的选中标志（宿主重算）；长度不一致时
-    /// 块高亮回落到只认主选中（投影刚换、标志未跟上的那一帧不许误亮）。
     in property <[bool]> timeline-block-selected: [];
-    /// 与 `timeline-blocks` 同序同长的**主选中**标志（宿主按
-    /// `selected-clip-ulid` 重算；界面只读）。多选时只有主选中那一条为真；
-    /// 单选时仍为真，但界面只在多选（`selected-clip-ulids.length > 1`）时
-    /// 画角标，⛔ 不让单选视觉回归。
     in property <[bool]> timeline-block-primary: [];
-    // ---- 剪辑拖动（T-FIX-234）：拖动期只写这两个草稿属性，松手才提交一次 Op ----
-    // clip-drag-ulid = 正在拖的摆放身份（空串 = 没有手势）；preview-dx = 宿主算好的
-    // 预览位移（逻辑像素，已吸附）。拖动面上的指针坐标系因此保持稳定（见 clip-…-body）。
     in-out property <string> clip-drag-ulid: "";
     in-out property <float> clip-drag-preview-dx: 0.0;
-    // ---- 片段左右缘裁剪（trim）：与拖动同一分工，草稿期只写预览，松手提交一次 ----
-    // clip-trim-ulid = 正在裁的摆放身份（空串 = 没有手势）；edge = "left" / "right"；
-    // preview-px = 宿主吸附后的裁剪量（正 = 向内裁，界面左缘右移、宽度同步缩短）。
     in-out property <string> clip-trim-ulid: "";
     in-out property <string> clip-trim-edge: "";
     in-out property <float> clip-trim-origin-x: 0.0;
     in-out property <float> clip-trim-preview-px: 0.0;
-    // T-FIX-2005389：fade 把手拖动草稿（与裁剪同分工：草稿期只预览，松手提交一次）。
     in-out property <string> clip-fade-drag-ulid: "";
     in-out property <string> clip-fade-drag-edge: "";
     in-out property <float> clip-fade-drag-origin-x: 0.0;
     in-out property <float> clip-fade-drag-preview-ticks: 0.0;
     private property <bool> fade-dragging: false;
     private property <bool> trim-dragging: false;
-    /// ⭐ T-FIX-491：按下那一刻冻结的拖动组**是否多成员**（组 = 选区集包含这一按时
-    /// 的全部成员，见 `host::snapshot_clip_drag_group`）。为 true ⇒ 组内**每一条**都读
-    /// 同一份 `clip-drag-preview-dx` —— 与松手提交的口径一致（`commit_clip_drag`：
-    /// 各成员新起点 = 各自现起点 + **同一** delta，⛔ 不逐条吸附）。为 false ⇒ 只有按下
-    /// 那条读草稿（单条拖动的旧行为，逐像素不变）。⛔ 界面不自己算组成员。
     in property <bool> clip-drag-is-group: false;
-    /// ⭐ T-FIX-491：这一块在拖动期是否读预览位移。
-    ///
-    /// 两个充分条件（与宿主冻结的组同源）：
-    /// ① 它就是按下的那条（`clip-drag-ulid`，单选拖动永远走这条）；
-    /// ② 组是多成员 **且** 它在选区标志里 —— 选区标志与 `timeline-blocks` 同序同长
-    ///    时才读（长度对不上 ⇒ 回落只认按下那条，⛔ 不让刚换投影的那一帧误动）。
     pure function drag-preview-in-group(ulid: string, index: int) -> bool {
         ulid == root.clip-drag-ulid
             || (root.clip-drag-is-group
                 && root.timeline-block-selected.length == root.timeline-blocks.length
                 && root.timeline-block-selected[index])
     }
-    /// 块是否为**主选中**：只读宿主投影，界面不比较 `selected-clip-ulid`。
-    /// 长度对不上（投影刚换、标志未跟上）⇒ 返回 false，由选区标志保证“已选中”
-    /// 不丢；主选中角标只在这一帧缺席，下一帧宿主重算即恢复。
     pure function block-is-primary(ulid: string, index: int) -> bool {
         ulid != ""
             && root.timeline-block-primary.length == root.timeline-blocks.length
             && root.timeline-block-primary[index]
     }
-    /// 块是否为**已选中**（主选中或次选中）：主选中投影优先；选区标志与块
-    /// 同序同长时才读（长度对不上 ⇒ 回落主选中，⛔ 不错位误亮）。
     pure function block-is-selected(ulid: string, index: int) -> bool {
         ulid != ""
             && (root.block-is-primary(ulid, index)
                 || (root.timeline-block-selected.length == root.timeline-blocks.length
                     && root.timeline-block-selected[index]))
     }
-    // ⭐ T-FIX-209：纵向预览 —— 目标行下标（-1 = 与起始行相同，不画线）与目标行顶沿
-    // （行空间 y，与 `track-ys` 同帧；落点金线画在该顶沿，与重排插入线同款）。
     in property <int> clip-drag-preview-track-index: -1;
     in property <float> clip-drag-preview-track-y: 0.0;
     private property <bool> clip-dragging: false;
@@ -212,23 +136,11 @@ export component ArrangementViewport inherits Rectangle {
     private property <length> clip-drag-origin-y: 0px;
     private property <bool> clip-drag-moved: false;
 
-    // ---- 轨道头手势（T-FIX-232：从死文件 `workspace/arrangement_view.slint` 搬进活视图）----
-    //
-    // 重排手势态（根 → 视图单向；`preview-index` < 0 ⇒ 不画插入线），与死文件同款口径。
-    // 宿主（`host::wire_track_reorder`）在拖动中写 `preview-index` / `preview-y`，松手提交
-    // 一次 `Op::MoveTrack`；高度手势态仍由宿主持有（`track-height-drag-active` 等在根上，
-    // 见 `app.slint`，视图不另建第二份）。
     in property <bool> track-reorder-active: false;
     in property <int> track-reorder-index: -1;
     in property <int> track-reorder-preview-index: -1;
     in property <float> track-reorder-preview-y: 0.0;
 
-    // ---- 自动化泳道（`T-FIX-227`：从死文件 `workspace/arrangement_view.slint` 搬进活视图）----
-    //
-    // 十一个平行数组全部由 `src/automation.rs` 的投影派生、`host::apply_view` 单向注入；
-    // 界面只按下标取数（位置与数值都已是逻辑像素 / 文本），⛔ 不做算术。
-    // `automation-visible` 是 `Ctrl+Shift+A` / 菜单「视图 → 自动化泳道」的**唯一**开关，
-    // 写者仍是宿主（`Action::ToggleAutomation` 与 `toggle-automation` 命令同一条落点）。
     in property <bool> automation-visible: true;
     in property <[string]> automation-lane-target-keys: [];
     in property <[int]> automation-lane-track-indexes: [];
@@ -238,40 +150,20 @@ export component ArrangementViewport inherits Rectangle {
     in property <[length]> automation-lane-band-heights: [];
     in property <[bool]> automation-lane-read-enabled: [];
     in property <[string]> automation-lane-badges: [];
-    // 写模式按钮的当前短名（`关` / `触碰`），与角标同源自 `AutomationLaneView::write_label`。
     in property <[string]> automation-lane-write-labels: [];
-    // T-FIX-529：泳道是否未落地（与 `automation-lane-badges` 同序；角标文本由下
-    // 面的 `lane-badge-text` 按它拼「未落地（仅导出）」标记）。
     in property <[bool]> automation-lane-unapplied: [];
-    // T-FIX-2014247：泳道折叠态（与其它自动化数组同序；宿主按 element_id 重算后回注）。
     in property <[bool]> automation-lane-folded: [];
     in property <[string]> automation-path-commands: [];
-    // 点击泳道 = 增/改一个自动化点（宿主 `wire_automation_lane_click`）。
-    // 坐标口径与死文件一致：x 是时间轴像素（tick 0 起，不含 scroll），
-    // y 是**行区帧**（首行顶 = 0），宿主按 `band_y − 42` 找泳道。
     callback automation-lane-click(length, length);
-    // T-FIX-2005411：片段拖动面盖住泳道带时，普通单击要先问「这里是否真在泳道带内」。
-    // 命中 ⇒ 事件归自动化编辑；未命中 ⇒ 保留片段单击选中的原行为。宿主只判带，
-    // 不写模型；返回 false 时调用方必须继续走片段路径（⛔ 不静默吞事件）。
     callback automation-lane-hit(length, length) -> bool;
-    // 每条泳道标签层的写模式按钮：按泳道序号切换 Off/Touch，宿主走
-    // `cycle_automation_write_mode_ops`（与旧测试同一入口），⛔ 界面不自己改模型。
     callback automation-lane-cycle-write-mode(int);
-    // T-FIX-2014247：单条泳道折叠开关（宿主 `wire_automation_lane_toggle_fold` 翻折叠态后重投影）。
     callback automation-lane-toggle-fold(int);
-    // T-FIX-715：Ctrl/⌘ + 单击命中既有点时循环曲线形状；无修饰键仍走增/改点。
     callback automation-lane-cycle-curve(length, length);
-    // T-FIX-1438：Shift+单击 = 明确新增（宿主 `wire_automation_lane_add_point`），
-    // 容差内也新建点，既有点值不动；普通单击命中既有点时宿主写改值回执提示。
     callback automation-lane-add-point(length, length);
-    // T-FIX-1436：Alt + 单击命中既有点时删除该点；无点/未选中响亮拒绝，不静默误删。
     callback automation-lane-delete(length, length);
-    // T-FIX-1437：既有点拖动的命中查询与松手提交（一次手势一次提交）。
     callback automation-lane-drag-hit(length, length) -> bool;
     callback automation-lane-drag-release(length, length, length, length);
 
-    // 框选草稿（界面本地瞬态，⛔ 不进宿主 / 不进撤销栈）：坐标是 **Flickable
-    // 内容帧**（与 `track-ys` 同帧）；`marquee-active` = 已越过 4px 阈值。
     property <length> marquee-x0: 0px;
     property <length> marquee-y0: 0px;
     property <length> marquee-x1: 0px;
@@ -279,14 +171,8 @@ export component ArrangementViewport inherits Rectangle {
     property <bool> marquee-pressed: false;
     property <bool> marquee-active: false;
     property <bool> marquee-additive: false;
-    // ⭐ T-FIX-858：Cmd/Ctrl（macOS = meta，Linux/Windows = control）= 差集减选。
-    // 与 Shift 的并集互斥；两者同按时宿主侧 subtractive 优先。
     property <bool> marquee-subtractive: false;
 
-    // ⭐ T-FIX-1477：框选拖到视口四边 16px 内时按帧推进视图（Logic Pro 口径）。
-    // 指针离边 / 松手 / cancel 立即停；⛔ 不在后台静默滚动。
-    // x1/y1 保持"指针所在视口帧"，推进后的 content 坐标由回调现读 scroll-x 得到，
-    // 因此框选自动延伸到新可见区域，⛔ 不把 scroll 增量再手抄一遍（会双计）。
     property <bool> marquee-edge-left: false;
     property <bool> marquee-edge-right: false;
     property <bool> marquee-edge-up: false;
@@ -304,8 +190,6 @@ export component ArrangementViewport inherits Rectangle {
         triggered => {
             let step = 24px;
             if (root.marquee-edge-left || root.marquee-edge-right) {
-                // 走宿主已有的滚动落点（与滚动条同一条 reproject），让根属性
-                // roll-scroll-x 与标尺 / 段落 / 滚动条一起更新，⛔ 不在此断开绑定。
                 let next-x = root.marquee-edge-left
                     ? Math.max(0px, root.scroll-x - step)
                     : Math.min(
@@ -333,10 +217,6 @@ export component ArrangementViewport inherits Rectangle {
         }
     }
 
-    // ⭐ 悬停时间气泡（T-FIX-982）：pointer 在标尺 / 空白车道 / 片段上移动时
-    // 把**车道局部 x**（时间轴原点起算）记在这里，纯界面派生 bar.beat 文案，
-    // ⛔ 不新增宿主回调、不进工程 / 撤销栈。文案用 locale-neutral 的 `B<bar>.<beat>`，
-    // 避免给 9 语词表新增一条只存在于本判据的硬编码中文。
     property <length> hover-lane-x: 0px;
     property <bool> hover-lane-active: false;
     property <int> hover-bar-index: root.bar-count <= 0 ? 0 : Math.min(
@@ -354,42 +234,26 @@ export component ArrangementViewport inherits Rectangle {
         : "";
 
     callback select-track(int);
-    // ⭐ T-FIX-232：包头手势的直接选轨（死文件 `workspace/arrangement_view.slint:200,713` 同款）。
-    // 0-based 下标 ⇒ 根 `track-select` ⇒ 宿主 `wire_track_select`（写字符串身份 + 1-based
-    // 下标 + `apply_view` 精准联动）。⛔ 不走 `select-track`：那条是 1-based 经 `track-selected`
-    // 再 `invoke_track_select` 的迂回路，其宿主落点 `wire_aether_actions` 在测试装配里不跑，
-    // 包头按下会选不上（实测：`selected-track-index` 变了，`selected-track-id` 仍是 ""）。
     callback track-select(int);
     callback toggle-mute(int);
     callback toggle-solo(int);
-    // T-FIX-2005645：独奏安全（solo_safe）不是独奏；单独一条回调。
     callback toggle-solo-safe(int);
     callback toggle-arm(int);
     callback add-track();
     callback audition-chord(string);
     callback ruler-seek(length);
-    // 段落卡点击 / 屏读器默认动作 → 只报段落下标；宿主 `wire_section_seek` 负责
-    // 查投影里的 `start_tick` 并走带（与标尺定位同一条 `SeekTicks` 通路）。
     callback section-seek(int);
-    // ⭐ 管理侧复验修正（T-FIX-908）：活标尺补回屏读器入口（死文件
-    // `workspace/arrangement_view.slint` 的 U-07 R2 三动作），与根回调同名转发。
     callback ruler-step(int);
     callback ruler-seek-bar(string);
     in property <string> playhead-timecode;
     callback scrub-timeline(length);
-    /// 滚轮分流：`shift` = 横向滚动、`alt` = 纵向缩放、`shift+alt` = 横向缩放。
-    /// 无修饰由界面 `reject` ⇒ 冒泡给 `Flickable` 做纵向滚动。
     callback arrangement-wheel(length, length, bool, bool, length, length, length);
     callback zoom-h-step(bool);
     callback zoom-v-step(bool);
-    // T-FIX-2007944：活编曲视图的缩放滑块。fraction 由宿主唯一写点同步，
-    // 界面只读；拖动 / 点击上报 0.0..=1.0，越界在这里与宿主两处钳位。
     in property <float> zoom-h-fraction: 0.495;
     in property <float> zoom-v-fraction: 0.231;
     callback zoom-h-slider(float);
     callback zoom-v-slider(float);
-    // ⭐ T-FIX-860：横向滚动条拖到**绝对** px（宿主 wire_arrangement_hscroll
-    // 早就注册了同名回调，此前面上没有任何发射点 ⇒ 死接线）。
     callback arrangement-scroll-to(length);
 
     changed scroll-y => {
@@ -432,23 +296,14 @@ export component ArrangementViewport inherits Rectangle {
         }
         return EventResult.reject;
     }
-    /// 点击时间线块：只报**摆放身份**（`host::wire_clip_scope` 用它把卷帘作用域切到该片段）。
     in-out property <int> local-menu-track-id: 0;
     in-out property <string> active-local-menu: ""; // "", "tracks", "instrument"
 
-    // T-FIX-166：选中轨道头的右键菜单（Logic Pro 轨道头口径）。
-    // `track-context-track-id` 是**菜单作用的轨道身份**（不是下标）；右键未选中轨时
-    // 先把该轨选中再开菜单，因此菜单条目全部走已有「作用于选中轨」的真实操作。
     property <int> track-context-track-id: 0;
     property <int> track-context-track-index: 0;
     property <bool> track-context-armed: false;
-    // T-FIX-195：轨道头内联改名态。`rename-track-index` 是当前正在编辑的行下标；
-    // 草稿由输入框双向绑定，确认/取消后关闭（不落第二份工程状态）。
     property <int> rename-track-index: -1;
     property <string> rename-draft: "";
-    // T-FIX-1481：哪一个轨道头 FocusScope 当前拥有键盘焦点（0-based；-1 = 不在轨道头）。
-    // 根 `app.slint` 经 `track-header-focus-changed` 读这一格，宿主 F2 / Shift+F10
-    // 以它为第一优先目标；纯视图态，⛔ 不进工程 / 撤销栈。
     out property <int> focused-track-header-index: -1;
     in property <int> track-rename-request-serial: 0;
     in property <int> track-rename-request-index: -1;
@@ -468,8 +323,6 @@ export component ArrangementViewport inherits Rectangle {
     changed focused-track-header-index => {
         root.track-header-focus-changed(root.focused-track-header-index);
     }
-    // 弹出位置是 **ArrangementViewport 局部坐标**（与卷帘右键菜单同款；菜单 250×368，
-    // 贴边时向内收，不得被窗口边缘裁掉）。
     property <length> track-context-menu-x: 0px;
     property <length> track-context-menu-y: 0px;
 
@@ -485,9 +338,6 @@ export component ArrangementViewport inherits Rectangle {
         track-context-popup.show();
     }
 
-    // T-FIX-195：右键菜单「重命名」→ 轨道头内联编辑。确认只走既有
-    // `track-rename` 回调（宿主 `wire_track_rename` 提交 `Op::SetTrackName`）；
-    // 空名不提交，Esc 只关闭编辑器。
     function begin-track-rename() {
         let index = root.track-context-track-index;
         if index >= 0 && index < root.tracks.length {
@@ -495,8 +345,6 @@ export component ArrangementViewport inherits Rectangle {
             root.rename-draft = root.tracks[index].name;
         }
     }
-    // T-FIX-1481：F2 的宿主落点。宿主已把目标轨选中；这里只负责把「上下文目标」
-    // 指到同一行并复用既有内联编辑态，⛔ 不另写第二份重命名逻辑。
     public function begin-track-rename-at(index: int) {
         if index >= 0 && index < root.tracks.length {
             root.track-context-track-id = root.tracks[index].id;
@@ -505,8 +353,6 @@ export component ArrangementViewport inherits Rectangle {
             root.begin-track-rename();
         }
     }
-    // T-FIX-1481：Shift+F10 的宿主落点。菜单出现在该轨包头右侧 / 左侧（随主题，
-    // `open-track-context-menu` 内部再夹到组件边界），条目与鼠标右键完全同一份。
     public function open-track-context-menu-at(index: int) {
         if index >= 0 && index < root.tracks.length {
             let local-x = Theme.track-headers-on-right
@@ -524,9 +370,6 @@ export component ArrangementViewport inherits Rectangle {
     }
     function commit-track-rename() {
         let index = root.rename-track-index;
-        // T-FIX-843：只提交给**仍在选中**的那条轨。组字中点另一轨时，选中的
-        // 身份可能先变、输入框随后才销毁；这里再挡一次，避免旧草稿静默落到
-        // 已经不再选中的轨道。
         if index >= 0 && index < root.tracks.length
             && root.tracks[index].id == root.selected-track-id
             && root.rename-draft != "" {
@@ -537,34 +380,22 @@ export component ArrangementViewport inherits Rectangle {
     function cancel-track-rename() {
         root.rename-track-index = -1;
     }
-    // T-FIX-2004668（返工 T-FIX-451）：片段右键菜单与内联改名。界面传的是摆放身份
-    // （`ClipPlacement::id`）；菜单只给一个「重命名片段」项，确认走 `clip-rename`
-    // 回调（宿主先解析出 `clip_pool` 键再提交 `Op::SetClipName`）。草稿只活在界面，
-    // 不落第二份工程状态。
     property <string> clip-context-clip-ulid: "";
     property <string> clip-context-label: "";
-    // T-FIX-2005576：片段右键菜单里的增益数值草稿（TextInput 与“应用”共用）。
     property <string> clip-gain-draft: "0.0";
     property <string> rename-clip-ulid: "";
     property <string> rename-clip-draft: "";
     property <length> clip-context-menu-x: 0px;
     property <length> clip-context-menu-y: 0px;
-    // ISS-MX9HEO4X-000901：片段右键菜单**必须画在主窗口内**。Windows 上
-    // `PopupWindow` 会另建顶层窗口：截图里不可见、UIA 从主 HWND 也枚举不到，
-    // 于是「右键片段头无菜单」在实机成立（Linux 测试后端不建原生弹窗，漏了）。
-    // 改成根内覆盖层：同一棵控件树、同一张窗口画面，两边都可见可寻址。
     property <bool> clip-context-open: false;
 
     function open-clip-context-menu(clip-ulid: string, clip-label: string, local-x: length, local-y: length) {
-        // T-FIX-636：右键按下先选中该片段，菜单动作按选中身份定位目标。
         if root.selected-clip-ulid != clip-ulid {
             root.clip-select(clip-ulid);
         }
         root.clip-context-clip-ulid = clip-ulid;
         root.clip-context-label = clip-label;
         root.clip-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        // T-FIX-2005067 / T-FIX-2005576 / T-FIX-2006644：菜单从 1 项长到 15 个控件
-        // （高 476px），夹紧必须与弹窗实际高度同源，否则底部「应用片段增益」会被顶出画布。
         root.clip-context-menu-y = Math.min(root.height - 476px, Math.max(0px, local-y));
         root.clip-context-open = true;
     }
@@ -578,8 +409,6 @@ export component ArrangementViewport inherits Rectangle {
     function commit-clip-rename() {
         let clip_id = root.rename-clip-ulid;
         if clip_id != "" {
-            // 空名照模型现状允许（`Op::SetClipName` 不查空名）；与轨道改名
-            // 「空名不提交」的取舍不同，回执里写明。
             root.clip-rename(clip_id, root.rename-clip-draft);
         }
         root.rename-clip-ulid = "";
@@ -591,10 +420,6 @@ export component ArrangementViewport inherits Rectangle {
         root.close-clip-context-menu();
         root.begin-clip-rename();
     }
-    // T-FIX-843：轨道 / 片段选中身份一变，重命名编辑态立即取消（不提交）。
-    // 这是“点另一条轨道 / 点片段”路径的兜底：轨道头 `TouchArea` 只负责选中，
-    // 原先不会把焦点从输入框拿走；靠这条变化把编辑态收掉，和 `focus-loss-action`
-    // 构成两条互补的失焦出口。`begin-track-rename` 不改选中身份，因此不会自取消。
     changed selected-track-id => {
         if (root.rename-track-index >= 0) {
             root.cancel-track-rename();
@@ -621,8 +446,6 @@ export component ArrangementViewport inherits Rectangle {
         } else if kind == "folder-move-out" {
             root.track-folder-move-out();
         } else {
-            // delete / add-midi / add-audio / add-bus 都走**既有** execute-action 表；
-            // 右键按下时已经选中目标轨 ⇒ 删轨 / 建轨的落点就是这条轨。
             root.execute-action(action);
         }
     }
@@ -631,7 +454,6 @@ export component ArrangementViewport inherits Rectangle {
     callback track-volume-change(int, float);
     callback track-rename(int, string);
     callback track-instrument-change(int, string);
-    // T-FIX-2006437：文件夹轨交互（上下文菜单 / 折叠 / 组静音与独奏）。
     callback track-folder-create();
     callback track-folder-move-in();
     callback track-folder-move-out();
@@ -648,61 +470,33 @@ export component ArrangementViewport inherits Rectangle {
     callback mixer-pan-reset(int);
     callback execute-action(string);
     callback clip-select(string);
-    /// 片段重命名：`(片段身份, 新名称)`；宿主提交 `Op::SetClipName`。
     callback clip-rename(string, string);
-    // T-FIX-2005576：片段的数值增益入口（摆放身份, dB 文本）；宿主走 Op::SetClipGain。
     callback clip-gain-apply(string, string);
-    // ⭐ ISS-MX334N2G-6D50B5：音频片段淡入/淡出手柄（单击 = 一步，复用宿主 clip_fade_ops_for_many）。
     callback clip-fade-step(string, string);
-    // ⭐ T-FIX-232：活视图的轨道头手势（从死文件 `workspace/arrangement_view.slint` 搬进活视图）。
-    // 与 `clip-drag-*` 同一条分工：界面只报**下标 + 指针坐标**，位移换算 / 夹紧 / 提交全在宿主
-    // （`host::wire_track_height_drag` / `host::wire_track_reorder`）。
-    /// 轨道头底边按下：`(轨道下标, 指针在轨道头坐标系里的 y)`。
     callback track-height-grab(int, length);
-    /// 轨道头底边拖动：同一个下标、同一个坐标系里的当前 y（位移由宿主算）。
     callback track-height-drag(int, length);
-    /// 轨道头底边收尾：松开 / 指针离开窗口（上游把离开导出成 `PointerEventKind.cancel`）。
     callback track-height-release(int);
-    /// 轨道头名称区按下：`(轨道下标, 行空间 y = track-ys[下标] + 头内 y)`。
     callback track-reorder-grab(int, length);
-    /// 轨道头名称区拖动：同一个下标、行空间里的当前 y（插入位置由宿主算）。
     callback track-reorder-drag(int, length);
-    /// 轨道头名称区收尾：松开 / 指针离开窗口。
     callback track-reorder-release(int);
-    /// 包头无障碍动作：`(轨道下标, 方向)`（-1 = 上移一格，+1 = 下移一格）⇒ 直接提交。
     callback track-reorder-step(int, int);
-    // ⭐ T-FIX-234：活视图的片段手势（拖动 / 双击 / 空白处新建）。
     callback clip-create();
     callback clip-double-click(string);
-    // ⭐ T-FIX-209：拖动回调带行空间 y（与 `track-ys` 同帧）—— 横向仍只用 x 的差值，
-    // 纵向落点行由 y 命中。`grab` 返回是否接管。
     callback clip-drag-grab(string, length, length) -> bool;
     callback clip-drag-move(string, length, length);
     callback clip-drag-release(string, length, length);
     callback clip-drag-cancel();
-    // T-FIX-2005342：空态拖放导入 —— `data-transfer` 在 Slint 里不可读，
-    // 原样上抛宿主，由宿主取 file_paths 并分派 WAV / MIDI / 响亮拒绝。
     callback drop-files(data-transfer);
-    // 片段左右缘裁剪把手：`grab` 返回是否接管；指针 x 与按下时同一坐标系，
-    // 位移换算 / 吸附 / 提交全在宿主（`host::clip_trim_ops_for`）。
     callback clip-trim-grab(string, string, length) -> bool;
     callback clip-trim-move(string, length);
     callback clip-trim-release(string, length);
     callback clip-trim-cancel();
-    // T-FIX-2005389：fade 把手拖动：grab 返回是否接管，位移换算 / 提交全在宿主。
     callback clip-fade-drag-grab(string, string, length) -> bool;
     callback clip-fade-drag-move(string, length);
     callback clip-fade-drag-release(string, length);
     callback clip-fade-drag-cancel();
-    // ⭐ T-FIX-975：自动化泳道画在片段之上（T-FIX-714 裁决），其 TouchArea 会先抢到
-    // 落在片段上的按下。宿主按内容帧 x + 行空间 y 命中片段；命中则把这一手势转交给
-    // 片段拖动，未命中仍走泳道自己的单击 / 框选（T-FIX-714/888 语义不变）。
     callback clip-ulid-at(length, length) -> string;
-    /// 框选收尾：矩形四边（x = **时间轴像素帧**，与 `blk.start_px` 同帧；
-    /// y = Flickable 内容帧，与 `track-ys` 同帧；未归一化）+ 加选标志。
-    /// 界面只做坐标帧换算，命中判定在宿主。
     callback clip-marquee-select(length, length, length, length, bool, bool);
-    // T-FIX-2005434：空白画布按下 → 请求主窗口把焦点交回 key-handler。
     callback request-focus-shortcut-layer();
 
     background: Theme.bg-canvas;
@@ -715,16 +509,9 @@ export component ArrangementViewport inherits Rectangle {
         padding: 0px;
         spacing: 0px;
 
-        // TOP HEADER ROW: Track header top box + Ruler + Chord Progression Track (Collapsible)
         Rectangle {
-            // ⭐ 管理侧复验修正（T-FIX-908）：段落带（18px）须计入顶部带高——
-            // 此前只算标尺 24 + 和弦 30，段落带把标尺顶出带外 16px，车道
-            // Flickable 盖住标尺下半、指针 seek 被抢（恢复判据实测）。
             height: (root.section-names.length > 0 ? 18px : 0px) + 24px
                 + (root.show-chord-track ? 30px : 0px) + 2px;
-            // 顶部带底色（Wang 2026-11-16：学 Logic，标尺带比轨道背景浅一档）：
-            // 取令牌阶梯里紧邻车道背景 Theme.bg-canvas 的上一档 Theme.bg-panel；
-            // 底边显式 1px 分隔线，理顺工具行/标尺与轨道区之间的横线。
             background: Theme.bg-panel;
             border-width: 1px;
             border-color: Theme.border-subtle;
@@ -732,7 +519,6 @@ export component ArrangementViewport inherits Rectangle {
             HorizontalLayout {
                 spacing: 0px;
 
-                // Left top box (if headers on left)
                 if !Theme.track-headers-on-right : Rectangle {
                     width: root.headers-width;
                     border-color: Theme.border-subtle;
@@ -744,18 +530,9 @@ export component ArrangementViewport inherits Rectangle {
                         padding-bottom: 4px;
                         alignment: space-between;
 
-                        // 工具行 (负责人 2026-11-16 四条之 1 / 2): 旧标题
-                        // 「轨道控制头 (TRACKS)」只说明区域名、不承载信息, 已删;
-                        // 「轨道菜单」置整行最前 (下拉浮层锚点 x=8px 与之对齐),
-                        // 其后依次 + 轨道、和弦展开/收起。三钮行为与回调不变。
                         HorizontalLayout {
                             alignment: space-between;
-                            // 编曲区本地视图菜单开关（Wang 2026-11-16 令：置于轨道头工具行最前）。
-                            // 用可渲染的中文标签，⛔ 不再依赖不渲染的下拉箭头字形；详见细节实测 §5.9。
                             Rectangle {
-                                // i18n 合入后（d10ab38）：文案走 @tr，长度随语种变化（9 语词表）。
-                                // 因此宽度改为「随 preferred-width 自适应，下限 72px / 上限 96px」，
-                                // 超长语种由 elide 兜底，避免把同行右侧的"和弦展开/＋轨道"挤出去。
                                 width: Math.min(96px, Math.max(72px, menu-label.preferred-width + 10px));
                                 height: 18px;
                                 background: root.active-local-menu == "tracks" ? Theme.accent : (arr-menu-touch.has-hover ? Tokens.bg-panel-alt : Tokens.bg-panel-alt);
@@ -788,9 +565,6 @@ export component ArrangementViewport inherits Rectangle {
                                     tip-offset-y: 22px;
                                 }
                             }
-                            // T-FIX-2005447：编排层吸附开关 + 网格精度。两枚都只读
-                            // / 只写本层的 arr-snap-enabled / arr-grid-note 视图态；
-                            // 剪辑拖动在宿主按这两格换算网格，关闭吸附时自由拖动。
                             Rectangle {
                                 width: 30px;
                                 height: 18px;
@@ -842,7 +616,6 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             HorizontalLayout {
                                 spacing: 4px;
-                                // Chord Track fold toggle
                                 Rectangle {
                                     background: root.show-chord-track ? Theme.accent.with-alpha(0.25) : (chord-toggle-touch.has-hover ? Tokens.skin-hover : transparent);
                                     border-radius: 2px;
@@ -854,8 +627,6 @@ export component ArrangementViewport inherits Rectangle {
                                         padding-right: 5px;
                                         Text {
                                             text: root.show-chord-track ? @tr("和弦收起") : @tr("和弦展开");
-                                            // T-FIX-680：与同行「轨道菜单」同款防相挤 —— 按父布局
-                                            // 钳位 + elide；德语/俄语长译文不得顶到右侧「＋轨道」钮。
                                             max-width: 128px;
                                             min-width: 0;
                                             overflow: elide;
@@ -899,9 +670,6 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                     add-track-top-touch := TouchArea {
                                         mouse-cursor: MouseCursor.pointer;
-                                        // T-FIX-1487：空/非空工程都可见的「+ 轨道」入口此前没有
-                                        // accessible-id ⇒ 运行时控件树不可寻址，指针注入也无法命中。
-                                        // T-FIX-2004908：在当前 main 上重做（原补丁已贴不上）。
                                         accessible-role: button;
                                         accessible-id: "arrangement-add-track-top-button";
                                         accessible-label: @tr("添加新轨道");
@@ -952,7 +720,6 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
 
-                // Splitter Divider between Left Track Header top box and Timeline Ruler
                 if !Theme.track-headers-on-right : Rectangle {
                     width: 5px;
                     background: transparent;
@@ -977,15 +744,9 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
 
-                // Center Timeline Ruler + Chord Progression Blocks
                 Rectangle {
                     horizontal-stretch: 1;
 
-                    // ⭐ T-FIX-982：标尺的“全高”命中面。标尺 Rectangle 只有 24px，
-                    // 顶部行还有 1px 上下边框，且段落带（18px）会把标尺往下顶；
-                    // 旧 TouchArea 只盖 24px，标尺下沿 / 边框会静默落空。这里在
-                    // 标尺**后方**按“段落带高 + 24px + 2px”铺兜底面；标尺内部仍由
-                    // 后声明的 `ruler-touch` 优先，下方和弦轨的按钮后声明也优先。
                     ruler-hit := TouchArea {
                         x: 0px;
                         y: root.section-names.length > 0 ? 18px : 0px;
@@ -1018,9 +779,7 @@ export component ArrangementViewport inherits Rectangle {
                     VerticalLayout {
                         spacing: 0px;
 
-                        // T-FIX-152：曲式段落带（18px）——按小节范围绘制，名字可读、色标来自工程。
                         Rectangle {
-                            // 无段落数据的工程高度为 0 ⇒ 既有布局/基准帧一位不动。
                             height: root.section-names.length > 0 ? 18px : 0px;
                             clip: true;
                             background: Tokens.bg-shell;
@@ -1036,11 +795,7 @@ export component ArrangementViewport inherits Rectangle {
                                 accessible-label: @tr("章节 {}", section-name);
                                 accessible-item-index: section-index;
                                 accessible-item-count: root.section-names.length;
-                                // 屏读器 / 自动化：默认动作直接报段落下标（不点像素）。
                                 accessible-action-default => { root.section-seek(section-index); }
-                                // 段落色标：与卡片同色的一小条，零视觉变化（同色盖同色）。
-                                // 卡片本身已是 `-card`，色标须另占一个节点（段落色标判据与
-                                // 双向对账判据共同钉住 `section-{i}-color-swatch`）。
                                 Rectangle {
                                     x: 0;
                                     y: 0;
@@ -1050,8 +805,6 @@ export component ArrangementViewport inherits Rectangle {
                                     accessible-role: image;
                                     accessible-id: "section-" + section-index + "-color-swatch";
                                 }
-                                // 点击面：零视觉，只把下标原样报给宿主；放在文字之前，
-                                // 文字只负责绘制，不抢命中。
                                 TouchArea {
                                     width: parent.width;
                                     height: parent.height;
@@ -1074,30 +827,11 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Ruler (24px) - Spans across 24 bars (High contrast WCAG AA labels)
-                        // 标尺带 (负责人 2026-11-16 四条之 4): 底比编曲区浅一档;
-                        // 小节号走 `Tokens.ruler-ink`; 底部刻度与下方网格竖线
-                        // 同 x 同源 (bar-positions / bar-width-px / scroll-x)。
-                        // 标尺带底自 2026-11-17 合入起走质感三元 (Wang 裁决
-                        // 甲, 19:58): 拟物支走令牌 `Tokens.ruler-brush`,
-                        // 扁平支用十一版定值 (见下方 background 行注释)。
                         Rectangle {
                             height: 24px;
-                            // 标尺带底 (裁决甲): 拟物支 = main 令牌形态
-                            // `Tokens.ruler-brush`; 扁平支 = 十一版定值
-                            // #1d2733 (Wang 2026-11-17 三版口径: 与车道底
-                            // 的相对亮度比 1.30:1, 旧 `Theme.bg-panel`
-                            // #0e1118 只有 1.04:1, 带与车道几乎同色;
-                            // 轨道头底色同值, 整条头部带同面)。边框色
-                            // 同理: main 形态无边框色 (透明), 扁平支
-                            // 保留十一版 Tokens.skin-hover。
                             background: Tokens.texture-physical ? Tokens.ruler-brush : Tokens.bg-shell;
                             border-color: Tokens.texture-physical ? transparent : Tokens.skin-hover;
                             clip: true;
-                            // ⭐ 管理侧复验修正（T-FIX-908）：活标尺补回无障碍身份与三动作
-                            // （U-07 R2：可调定位器 slider；增减 = 上 / 下一小节，
-                            // SetValue = 输入小节号），注册表 `arrangement-ruler` 此前
-                            // 只剩死文件里的字面量、活树无此节点。
                             accessible-role: slider;
                             accessible-id: "arrangement-ruler";
                             accessible-label: @tr("小节与拍标尺");
@@ -1106,21 +840,7 @@ export component ArrangementViewport inherits Rectangle {
                             accessible-action-decrement => { root.ruler-step(-1); }
                             accessible-action-set-value(v) => { root.ruler-seek-bar(v); }
 
-                            // [Q6] 标尺格数与间距来自投影（`host::apply_view` 的
-                            // `bar-count` / `bar-width-px`），与下方片段块共用同一个
-                            // 水平刻度（`blk.start_px = tick / ticks_per_pixel`）。
                             for i in root.bar-count : Text {
-                                // 编号步长（五版自适应）：只在步长整数倍的
-                                // 小节上标号（步长由宿主按小节宽算，间距
-                                // >= 96px；Logic 图二极端缩小时每 16 小节
-                                // 一个编号）。
-                                // 净空区（六版，Wang 15:06 终判「刻度上
-                                // 数字有点遮盖」）：编号只占标尺带上部
-                                // 9px 净空区（字形在区内垂直居中），下方
-                                // 刻度行仍是带下半 12px，编号区底与刻度
-                                // 行顶之间留 3px（24 = 9 + 3 + 12），
-                                // 任何刻度不得进入编号区。几何常量由
-                                // arrangement_grid_density 判据 ⑥ 钉住。
                                 visible: (root.bar-start-index + i).mod(max(1, root.grid-label-stride)) == 0;
                                 x: ((root.bar-start-index + i) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + i] : (root.bar-start-index + i) * root.bar-width-px) - root.scroll-x;
                                 y: 0px;
@@ -1135,35 +855,8 @@ export component ArrangementViewport inherits Rectangle {
                                 vertical-alignment: center;
                             }
 
-                            // 刻度三档 (小节 / 拍 / 拍内细分), 2026-11-18 起
-                            // **两套主题共用**这一块: 拟物先前只有一条 5px 的小节
-                            // 刻度 (刻蚀感), 扁平有三档字面色阶, 用户要求拟物也按
-                            // 扁平那样加拍内刻度 ⇒ 合并成一套几何 (1 : 1/2 : 1/4,
-                            // 12 / 6 / 3 px, 下对齐), 色值改走 `Tokens.ruler-tick-*`
-                            // (拟物各降一档, 见 tokens.slint 该组注释)。
-                            // 可见性仍走宿主密度读数 (`grid_density`): 小节刻度只在
-                            // 线条单位整数倍的小节上画; 拍刻度须每拍 >= 8px; 细分
-                            // 份数 (每拍 4/2/0) 由宿主按细分距 >= 8px 逐档退。
 
-                            // 小节刻度 + 拍刻度 + 细分刻度（五版，Wang
-                            // 2026-11-17 14:37 按 Logic Pro 实测规格定）：
-                            // Logic 图一实测——刻度全 1px 宽，长度分级：
-                            // 小节刻度满刻度行高、拍刻度约半行（下对齐）。
-                            // 本带高 24px，刻度行取带下半 12px：小节 12px、
-                            // 拍 6px、细分 3px（1 : 1/2 : 1/4，下对齐）。
-                            // 亮度门槛（扁平套，对标尺带底 #1d2733 实算）：
-                            // 小节 4.64:1（≥4.5）；拍 3.67:1（≥3）；
-                            // 细分 3.32:1（≥3 硬下限）。拟物套同门槛、各降一档。
-                            // 小节编号 Tokens.ruler-ink 对标尺带 10.17:1。
-                            // 可见性走宿主密度读数（`grid_density`）：小节
-                            // 刻度只在线条单位整数倍的小节上画；拍刻度须
-                            // 每拍 >= 8px；细分份数（每拍 4/2/0）由宿主
-                            // 按细分距 >= 8px 逐档退。
-                            // L-07：小节 / 拍 / 细分三类刻度已由 host 扁平化成 `ruler-ticks`
-                            // （只含可见窗口内的刻度；⛔ 不再为隐藏刻度实例化节点）。
                             for tick in root.ruler-ticks : Rectangle {
-                                // 一个 tick 只实例化一个 Rectangle（⛔ 不再套条件子元素）。
-                                // 可见性仍受同一份密度读数约束（小节线永远画）。
                                 visible: (tick.kind != 0 || root.grid-line-unit > 0)
                                     && (tick.kind == 0 || root.grid-show-beat-ticks)
                                     && (tick.kind != 2 || root.grid-subdiv-per-beat > 0);
@@ -1174,11 +867,6 @@ export component ArrangementViewport inherits Rectangle {
                                 background: tick.kind == 0 ? Tokens.ruler-tick-bar : (tick.kind == 1 ? Tokens.ruler-tick-beat : Tokens.ruler-tick-sub);
                             }
 
-                            // 循环指示带：区间来自视图态（`cycle-start/end-px`，由根属性
-                            // `cycle-start/end-ticks` 换算），⛔ 不再是写死的 150px/220px。
-                            // ⭐ T-FIX-569：加 Slint id 供审阅定位；无真实区间时根属性恒 0 ⇒
-                            //    两端 px 相等 ⇒ 此节点不入树。开关 (is-looping) 与区间同源：
-                            //    开关关或区间空都不画。（不挂 accessible-id：不在语义控件树注册）
                             if root.is-looping && root.cycle-end-px > root.cycle-start-px : cycle-range-band := Rectangle {
                                 x: root.cycle-start-px - root.scroll-x;
                                 y: 0px;
@@ -1195,15 +883,11 @@ export component ArrangementViewport inherits Rectangle {
                                 height: parent.height;
                                 mouse-cursor: MouseCursor.pointer;
                                 pointer-event(event) => {
-                                    // T-FIX-843：标尺也是“窗口其它区域”；按下即取消重命名，
-                                    // 再按原逻辑 seek（不提交旧草稿）。
                                     if event.kind == PointerEventKind.down
                                         && root.rename-track-index >= 0 {
                                         root.cancel-track-rename();
                                     }
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                                        // T-FIX-2005434：点在空白画布上取回键盘焦点，
-                                        // 否则后续 Ctrl+Z / Ctrl+Y 落不到 key-handler。
                                         root.request-focus-shortcut-layer();
                                         root.hover-lane-x = self.mouse-x;
                                         root.hover-lane-active = true;
@@ -1228,11 +912,6 @@ export component ArrangementViewport inherits Rectangle {
                                 tip-offset-y: 26px;
                             }
 
-                            // T-FIX-2006392：循环带两端的拖动握把。必须画在
-                            // `ruler-touch` **之后**（Slint 只把指针事件给最上层），
-                            // 否则整片标尺会吞掉按下。握把随 band 端点移动，因此把
-                            // 「元素绝对 x + 局部 mouse-x」上报：拖动期元素跟着走，
-                            // 这两个分量互补，指针坐标不会自我叠加。
                             if root.is-looping && root.cycle-end-px > root.cycle-start-px : Rectangle {
                                 x: root.cycle-start-px - root.scroll-x - 5px;
                                 y: 0px;
@@ -1298,15 +977,6 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
 
-                            // ⭐ 可见缩放控件：横向 / 纵向各一对（与滚轮、快捷键同一条宿主入口
-                            // `zoom-h-step` / `zoom-v-step`）。滚轮 / 快捷键仍可用。
-                            // ⭐ 这组控件是**浮在标尺带上**的：编号与刻度先画、它后画，
-                            // 所以底色一旦半透明，下面的小节编号（如 `4`）和刻度线就会
-                            // 从胶囊里透出来，看着像坏图（1460×900 实机实测）。
-                            // ⇒ 底色改**实底** `bg-void`（与标尺带 `bg-shell` 区分开），
-                            //    并 `clip: true`，让悬停胶囊不越出圆角。
-                            // ⇒ 上沿贴住带顶（`y: 0px`、高 22px）：编号区占带上部 12px，
-                            //    浮层若从 2px 起，编号顶端仍会有 2px 从上沿露出。
                             Rectangle {
                                 x: parent.width - 256px;
                                 y: 0px;
@@ -1315,10 +985,6 @@ export component ArrangementViewport inherits Rectangle {
                                 clip: true;
                                 background: Tokens.bg-void;
                                 border-radius: 4px;
-                                // T-FIX-976：旧 1px `skin-hairline`（alpha 0.07）在标尺带上
-                                // 几乎看不见，胶囊与底色融成一片。改用浅一档的
-                                // `ruler-ink` 半透明描边 + 轻投影，静止帧就能看出这是
-                                // 独立控件，而不是标尺的一部分；不新增入口。
                                 border-width: 2px;
                                 border-color: Tokens.ruler-ink.with-alpha(0.55);
                                 drop-shadow-blur: 4px;
@@ -1331,9 +997,6 @@ export component ArrangementViewport inherits Rectangle {
                                     spacing: 2px;
                                     alignment: space-between;
 
-                                    // T-FIX-977：全曲总览 / Fit。与 Shift+Z、View 菜单
-                                    // `zoom-to-fit` 同一条宿主 `Action::ZoomToFit`；胶囊里
-                                    // 必须有**可见**文字与快捷键提示，不再只藏在 Help 二级弹窗。
                                     Rectangle {
                                         width: 30px;
                                         height: 18px;
@@ -1366,8 +1029,6 @@ export component ArrangementViewport inherits Rectangle {
                                         accessible-label: @tr("横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）");
                                         accessible-action-default => { root.zoom-h-step(false); }
                                         background: hz-out-touch.has-hover ? Tokens.skin-chip : transparent;
-                                        // T-FIX-976：9.5px 的 `H−` 在 1460×900 实机上读不出来。
-                                        // 12px + 双向箭头（↔/↕）直接说明缩放轴，± 说明方向。
                                         Text { text: "↔−"; font-family: Tokens.font-ui; font-size: 12px; font-weight: 700; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
                                         hz-out-touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.zoom-h-step(false); } }
                                         TooltipBubble {
@@ -1393,8 +1054,6 @@ export component ArrangementViewport inherits Rectangle {
                                             tip-offset-y: 22px;
                                         }
                                     }
-                                    // T-FIX-2007944：横向缩放滑块（↔），与按钮、滚轮、
-                                    // 快捷键共用 root.zoom-h-slider → 宿主唯一写点。
                                     Rectangle {
                                         width: 44px;
                                         height: 18px;
@@ -1433,9 +1092,6 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
                                     }
-                                    // 横向缩放（↔）与纵向缩放（↕）是两组不同的手势：
-                                    // 四个按钮以 2px 间距排成一串时读起来像"四档同一种缩放"，
-                                    // 加一条 1px 竖分隔把两组分开（必须是**兄弟**节点，别落进某个按钮里）。
                                     Rectangle {
                                         width: 1px;
                                         height: 16px;
@@ -1475,7 +1131,6 @@ export component ArrangementViewport inherits Rectangle {
                                             tip-offset-y: 22px;
                                         }
                                     }
-                                    // T-FIX-2007944：纵向缩放滑块（↕），同一回调口径。
                                     Rectangle {
                                         width: 44px;
                                         height: 18px;
@@ -1518,7 +1173,6 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Chord Progression Track (30px) - Harmonized with mineral color order (Collapsible)
                         if root.show-chord-track : Rectangle {
                             height: 30px;
                             background: Tokens.skin-inset;
@@ -1530,13 +1184,6 @@ export component ArrangementViewport inherits Rectangle {
                                 Rectangle {
                                     horizontal-stretch: 1;
                                     min-width: 90px;
-                                    // 九版（Wang 16:43）：和弦块底改和弦色纯色本体
-                                    // Theme.track-synth（八版合成等效实色 = 和弦色混黑，废）。
-                                    // hover 按同色明度微调（±0.04，方向取文字仍
-                                    // >= 4.5 的一侧，本块为 -0.04）；边框为同色更深
-                                    // 一档实色（明度 -0.10 / hover -0.05），不用
-                                    // alpha。文字按底色选近白/纯白/纯黑（>= 4.5）。
-                                    // 五块同规则，数值各自按其和弦色算。
                                     background: chord-1-touch.has-hover ? Theme.track-synth.brighter(0.18) : Theme.track-synth;
                                     border-radius: Theme.radius;
                                     border-width: 1px;
@@ -1726,8 +1373,6 @@ export component ArrangementViewport inherits Rectangle {
                                             text: @tr("▶ 试听");
                                             font-family: Tokens.font-ui;
                                             font-size: 8px;
-                                            // 九版：底改和弦色纯色 Theme.track-synth，文字随块统一
-                                            // 用 Tokens.skin-text-strong（对纯色底实算 4.60:1，>= 4.5）。
                                             color: Tokens.skin-text-strong;
                                             vertical-alignment: center;
                                         }
@@ -1750,7 +1395,6 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
 
-                // Splitter Divider between Timeline Ruler and Right Track Header top box
                 if Theme.track-headers-on-right : Rectangle {
                     width: 5px;
                     background: transparent;
@@ -1775,7 +1419,6 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
 
-                // Right top box (if headers on right)
                 if Theme.track-headers-on-right : Rectangle {
                     width: root.headers-width;
                     border-color: Theme.border-subtle;
@@ -1787,8 +1430,6 @@ export component ArrangementViewport inherits Rectangle {
                         padding-bottom: 4px;
                         alignment: space-between;
 
-                        // 右置变体同左置口径 (负责人 2026-11-16 四条之 1):
-                        // 旧标题「轨道控制头 (右置)」只说明区域名, 已删。
                         HorizontalLayout {
                             alignment: end;
                             Rectangle {
@@ -1844,9 +1485,6 @@ export component ArrangementViewport inherits Rectangle {
                 }
             }
 
-            // 工具行 / 标尺与轨道区之间的横线 (负责人 2026-11-16 四条之 3):
-            // 一条 1px 线跨整个顶行 (工具盒 + 标尺同色同高), 走令牌层
-            // `Tokens.divider-row`, ⛔ 不再靠顶行 Rectangle 的 border 兼任。
             Rectangle {
                 x: 0px;
                 y: parent.height - 1px;
@@ -1855,7 +1493,6 @@ export component ArrangementViewport inherits Rectangle {
                 background: Tokens.divider-row;
             }
 
-            // 刻蚀高光 (只拟物套有值, 扁平套 alpha=0): 主线下方 1px。
             Rectangle {
                 x: 0px;
                 y: parent.height;
@@ -1865,39 +1502,17 @@ export component ArrangementViewport inherits Rectangle {
             }
         }
 
-        // TRACK LANES CONTAINER
         arr_lanes_container := Rectangle {
             vertical-stretch: 1;
             clip: true;
-            // 车道底（十一版，Wang 2026-11-17 18:51 + 18:53 亲定）：
-            // 十版把车道底抬到中性灰（相对亮度 0.0273），与全应用的
-            // 深蓝色系（轨道头 #1d2733、标尺带）差异太大 ⇒ 改回九版
-            // #090b10 的色相/饱和（HSV 222.9° / 0.4375）只抬明度：
-            // 定值 #1d2333，相对亮度实算 0.0170（目标带 0.014–0.020，
-            // 仍低于十版中性灰）。只落本容器（行与行下空置区同底），
-            // ⛔ 不动 Theme.bg-canvas 本体（窗口底与其它面共用）、
-            // 不动标尺带 Theme.bg-panel。
-            // 合入裁决甲 (Wang 2026-11-17 19:58) 补: 本容器在 main
-            // 侧原本无底色 (透出 root 的 Theme.bg-canvas), 十一版
-            // 字面底只许落扁平支 ⇒ 写成质感三元, 拟物支 transparent
-            // 逐像素复现 main 形态。
             background: Tokens.texture-physical ? transparent : Tokens.bg-lane;
 
-            // ⭐ 轨道一多（16 轨 × 56px = 896px）时，固定高度的 VerticalLayout 会把
-            // 内容撑出工作区、把下方钢琴卷帘/混音台顶出窗口。这里改成纵向 Flickable：
-            // 内容高 = 投影的 `sheet-height`，行 y / 行高 = 投影的 `track-ys` /
-            // `track-heights` ⇒ 轨道再多也只在自己的窗口里滚动，⛔ 不挤占下坞。
             arr_tracks_flickable := Flickable {
                 width: parent.width;
-                // 横向滚动条占底沿 8px 时把视口让出来（⛔ 不覆盖轨道内容）；
-                // 内容装得下（条隐藏）时恢复整高，不白占版面。
                 height: root.content-px > root.timeline-width + 1px ? parent.height - 8px : parent.height;
                 accessible-role: list;
                 accessible-id: "arr-lanes-flickable";
                 content-width: self.width;
-                // ⚠ 不再写 `max(self.height, …)`：Flickable 的高度由父槽位决定，
-                // 内容高只由轨道投影决定。两者分开，`content-height > height` 才能在
-                // 轨道装不下时成立 —— 滚轮与滚动条都靠这个判据。
                 content-height: root.sheet-height + 42px + 46px;
                 changed content-y => {
                     root.scroll-y = -self.content-y;
@@ -1914,24 +1529,7 @@ export component ArrangementViewport inherits Rectangle {
                         Math.min(root.scroll-y, root.sheet-height + 42px + 46px - self.height)
                     );
                 }
-                // ⭐ 框选优先于拖拽滚动（Wang 2026-11-18 口径）：空白车道拖拽 =
-                // 橡皮筋框选，⛔ 不做拖拽滚动；滚动只走滚轮 / Shift+滚轮 / 滚动条
-                //（滚轮与滚动条不依赖本面的拖拽手势：前者冒泡给 Flickable 自身
-                // 的 PointerScrolled，后者直接写 `content-y`）。
-                // `interactive: true` 时内容一旦高出视口（演示工程 6 轨内容
-                // 424px；b5e1b00d 加的 Songmap A/B 条把视口从 436px 压到
-                // 406px ⇒ 刚好溢出），Flickable 会把纵向拖拽认领为滚动、给车道
-                // TouchArea 发 `cancel` ⇒ 框选永远到不了宿主（ISS-MWTNA3DX）。
-                // 关掉拖拽手势后滚轮与滚动条照常工作（`arrangement_vertical_scroll`
-                // 4/4），框选在任何轨道数下都不再被抢。
                 interactive: false;
-                // ─── 轨道区背景网格（铺满整块车道区）──────────────────
-                // 2026-11-18 口径（负责人）：
-                //   ① **轨道头列是纯色面**，不许出现任何格线（横向/纵向都不许）；
-                //   ② 水平行线铺满整个车道编辑区——空轨道、轨道列表以下的
-                //      空置区、滚动出来的区域都要有线，线距沿用最后一轨的行高；
-                //   ③ 网格是背景，竖线压在水平行线之上；两套主题同一套 mark。
-                // 层级自下而上 = 底色 → 轨道头纯色列 → 行线 → 小节/拍/细分 → 行选中态。
                 Rectangle {
                     x: 0px;
                     y: 0px;
@@ -1939,7 +1537,6 @@ export component ArrangementViewport inherits Rectangle {
                     height: max(parent.height, root.sheet-height + 88px);
                     background: Tokens.bg-lane;
 
-                    // ① 轨道头列：纯色背景，不叠网格
                     Rectangle {
                         x: Theme.track-headers-on-right ? parent.width - root.headers-width : 0px;
                         y: 0px;
@@ -1948,7 +1545,6 @@ export component ArrangementViewport inherits Rectangle {
                         background: Tokens.bg-panel;
                     }
 
-                    // ② 车道容器：所有格线只在这一块里画，x 从车道原点起算
                     arr_lane_bg := Rectangle {
                         x: Theme.track-headers-on-right ? 0px : root.headers-width;
                         y: 0px;
@@ -1957,7 +1553,6 @@ export component ArrangementViewport inherits Rectangle {
                         background: Tokens.bg-lane;
                         clip: true;
 
-                        // 行线续画到整区所需的几何（末尾一行以下的空置区同样有线）
                         property <length> lane-bottom: root.track-heights.length > 0
                             ? root.track-ys[root.track-heights.length - 1] + root.track-heights[root.track-heights.length - 1]
                             : 0px;
@@ -1966,7 +1561,6 @@ export component ArrangementViewport inherits Rectangle {
                             : 32px;
                         property <int> ghost-rows: Math.max(0, Math.floor((parent.height - self.lane-bottom) / self.ghost-pitch));
 
-                        // 行底分隔线（已有轨道）
                         for _row[idx] in root.tracks : Rectangle {
                             x: 0px;
                             y: root.track-ys[idx] + root.track-heights[idx] - 1px;
@@ -1975,7 +1569,6 @@ export component ArrangementViewport inherits Rectangle {
                             background: Tokens.grid-row;
                         }
 
-                        // 行底分隔线（末轨以下续画，铺满整块编辑区）
                         for _ghost in arr_lane_bg.ghost-rows : Rectangle {
                             x: 0px;
                             y: arr_lane_bg.lane-bottom + _ghost * arr_lane_bg.ghost-pitch + arr_lane_bg.ghost-pitch - 1px;
@@ -1984,7 +1577,6 @@ export component ArrangementViewport inherits Rectangle {
                             background: Tokens.grid-row;
                         }
 
-                        // 小节线
                         for _bar in root.bar-count : Rectangle {
                             visible: (root.bar-start-index + _bar).mod(max(1, root.grid-line-unit)) == 0;
                             x: ((root.bar-start-index + _bar) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + _bar] : (root.bar-start-index + _bar) * root.bar-width-px) - root.scroll-x;
@@ -1994,7 +1586,6 @@ export component ArrangementViewport inherits Rectangle {
                             background: Tokens.grid-bar;
                         }
 
-                        // 拍线 + 拍内细分（每拍 >= 24px 画拍线；>= 48px 再画 1/4 细分）
                         for _beat_bar in root.bar-count : Rectangle {
                             x: ((root.bar-start-index + _beat_bar) < root.bar-positions.length ? root.bar-positions[root.bar-start-index + _beat_bar] : (root.bar-start-index + _beat_bar) * root.bar-width-px) - root.scroll-x;
                             y: 0px;
@@ -2021,7 +1612,6 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // 行选中态（半透明提亮，压在网格上、片段下）
                         for _sel[idx] in root.tracks : Rectangle {
                             visible: _sel.id == root.selected-track-id;
                             x: 0px;
@@ -2032,15 +1622,12 @@ export component ArrangementViewport inherits Rectangle {
                         }
                     }
                 }
-                // 背景滚轮兜底（含顶部 42px 留白与末尾空白区），保证双指横向/纵向滑动在整块区域均响应
                 TouchArea {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: arr_tracks_flickable.content-height;
                     pointer-event(event) => {
-                        // T-FIX-843：车道空白/末尾空白同样是“窗口其它区域”。
-                        // 只取消编辑态并放行（reject），滚轮与既有框选/选轨状态机不动。
                         if event.kind == PointerEventKind.down
                             && root.rename-track-index >= 0 {
                             root.cancel-track-rename();
@@ -2056,41 +1643,17 @@ export component ArrangementViewport inherits Rectangle {
                     y: root.track-ys[idx];
                     height: root.track-heights[idx];
                     width: parent.width;
-                    // T-FIX-2006437：被祖先文件夹折叠的子轨整行隐藏（投影已给出）。
                     visible: trk.visible;
-                    // 选中呈现（裁决甲，Wang 2026-11-17 19:58）：质感三元。
-                    // 扁平支 = 十一版形态（八版 Logic 式：七版纯白边框
-                    // 作废，选中只由提亮承载——车道底改回蓝调 #1d2333
-                    // 后选中行底按相对亮度比 1.80 重算为 #273146，相对
-                    // 亮度 0.0307；行边框 Tokens.skin-hover 0px 与未选中行同款；
-                    // 轨道色与 accent 双脱钩，色条仍保留轨道色）。
-                    // 拟物支 = main 形态（选中行 accent α0.08 底 +
-                    // α0.70 边 1.5px，未选中 Tokens.skin-hover 淡框）。
-                    // 行底与选中态统一由轨道区背景层绘制（网格在上面、片段再压上来）；
-                    // 行本体保持透明，避免把整幅网格挡住。
                     background: transparent;
                     border-width: 0px;
                     HorizontalLayout {
                         spacing: 0px;
 
-                        // Left Track Header (if not headers on right)
                         if !Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
-                            // T-FIX-1481：可访问角色 / 动作 / ID 挂到下面包住整块内容的
-                            // `FocusScope`（它才是可聚焦元素）；外层 Rectangle 只负责底色 / 边框。
-                            // 轨道头选中呈现 (裁决甲, Wang 2026-11-17 19:58):
-                            // 质感三元。拟物支 = main 形态 (选中 accent
-                            // α0.10 底 + α0.80 边, 未选中 track-head-brush);
-                            // 扁平支 = 十一版定值 (选中头底 #293645——八版
-                            // Logic 式: 未选中头底 #1d2733 按亮度比 1.80
-                            // 线性提亮; 边框恒 Theme.border-subtle 与未选中
-                            // 行同款, 七版 #16232b 与纯白边框同废)。
                             background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.12) : Tokens.bg-panel);
                             border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
 
-                            // T-FIX-1481：整块包头内容包在 FocusScope 里，因此 Tab /
-                            // UIA SetFocus 都能落到一个真正的可聚焦元素；可访问节点
-                            // 仍沿用 `track-N-header`，子按钮仍挂在它下面。
                             track-header-focus-left := FocusScope {
                                 width: parent.width;
                                 height: parent.height;
@@ -2120,9 +1683,6 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                 }
 
-                            // Left color strip (illuminated on focus)
-                            // 轨道色标：与混音台的 `track-{i}-mixer-color-swatch` 同源，
-                            // 但语义 ID 必须不同（两视图可同时可见，重复 ID 会让运行时控件树构建失败）。
                             Rectangle {
                                 x: 0;
                                 y: 0;
@@ -2133,13 +1693,6 @@ export component ArrangementViewport inherits Rectangle {
                                 accessible-id: "track-" + idx + "-color-swatch";
                             }
 
-                            // ⭐ T-FIX-232：轨道头手势（从死文件 `workspace/arrangement_view.slint`
-                            // 搬进活视图；手势分区与死文件逐字一致）。名称区按下 ⇒ 重排（报行空间 y）；
-                            // 底边 6px 按下 ⇒ 高度。按下即选中（一次点击 = 选中这条轨，⛔ 不提交工程）。
-                            // ⚠ 按下时的选中会走 `apply_view` 重注模型、重建包头项 ⇒ 按下那一刻的指针
-                            // 抓取随之失效，`move` / `up` 落到新建的 TouchArea（见下面两条路由注释）。
-                            // 按钮是后置子元素，命中测试先拿到点击，拖拽面只接管剩下的区域。
-                            // 零视觉：`TouchArea` 不画任何东西 ⇒ 默认帧一位不变。
                             TouchArea {
                                 width: parent.width;
                                 height: parent.height;
@@ -2162,17 +1715,11 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     } else if event.kind == PointerEventKind.move {
                                         if root.track-reorder-active {
-                                            // 重排进行中按**已抓取下标**路由（见死文件注释：按下时的选中会
-                                            // 重建包头项，`move` 可能落在另一行的 TouchArea；行空间 y 仍由
-                                            // 接收头的自身几何算，在哪一行收到都是同一个行空间点）。
                                             root.track-reorder-drag(root.track-reorder-index, root.track-ys[idx] + self.mouse-y);
                                         } else {
-                                            // 悬浮的 `move` 不会误改行高：宿主以 `track-height-drag-active`
-                                            // 为唯一读数，孤立的 move 直接 return（见 `host.rs` 注释）。
                                             root.track-height-drag(idx, self.mouse-y);
                                         }
                                     } else {
-                                        // `up` 与 `cancel` 都是收尾（拖到窗口外松手也走这条路）。
                                         if root.track-reorder-active {
                                             root.track-reorder-release(root.track-reorder-index);
                                         } else {
@@ -2195,7 +1742,6 @@ export component ArrangementViewport inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: space-between;
                                     spacing: 4px;
-                                    // T-FIX-2006437：按文件夹深度缩进；折叠箭头只出现在有子轨的文件夹行。
                                     padding-left: trk.folder_depth * 12px;
                                     if trk.has_children : Rectangle {
                                         width: 14px;
@@ -2234,27 +1780,14 @@ export component ArrangementViewport inherits Rectangle {
                                         accessible-label: @tr("轨道重命名");
                                         accessible-value: root.rename-draft;
                                         accessible-read-only: false;
-                                        // T-FIX-843：Windows 从弹出菜单切回主窗口时
-                                        // `TextInput` 会把光标重设到末尾；每次真正拿到焦点
-                                        // 都重选一遍，保证首键仍然替换旧名。
                                         select-all-on-focus: true;
-                                        // Slint IME 把 preedit 追加在光标上；首次组字先清掉已全选的旧名。
                                         clear-selection-on-composition: true;
-                                        // 焦点瞬态（菜单关闭）不取消；真失焦 120ms 后取消。
                                         cancel-on-focus-loss: true;
-                                        // T-FIX-843：进入编辑即全选旧名。Microsoft Pinyin
-                                        // 直接输入 `ceshi` 时首字替换旧名，不再拼成 `ce'shi鼓`。
-                                        // `select-all()` 是 Slint 1.18.1 `TextInput` 的公开函数
-                                        // （`builtin_elements.rs` 的 `SetSelectionOffsets`），
-                                        // 不另造选区状态。
                                         init => {
                                             self.focus();
                                             self.select-all();
                                         }
                                         accepted => { root.commit-track-rename(); }
-                                        // T-FIX-843：失焦一律取消编辑态、不提交草稿。
-                                        // 与根属性 `changed selected-track-id` 互补：点另一轨走
-                                        // 选中变化，点窗口其它区域走焦点丢失。
                                         focus-loss-action => { root.cancel-track-rename(); }
                                         key-pressed(event) => {
                                             if event.text == Key.Escape {
@@ -2280,16 +1813,10 @@ export component ArrangementViewport inherits Rectangle {
                                         border-radius: 2px;
                                         border-width: 1px;
                                         border-color: badge-left-touch.has-hover ? Theme.accent : Tokens.skin-hairline;
-                                        // 108px 在 1460 宽窗口下仍然差几个像素：`Yeban PolySynth [v]`
-                                        // 实测被省成「Yeban PolySyn…」，名字尾巴和 `[v]` 换音色入口都读不清。
-                                        // 抬到 140px，长音色名能整段显示（轨道名是 stretch + elide，不会溢出）。
                                         max-width: 140px;
                                         HorizontalLayout {
                                             padding-left: 4px;
                                             padding-right: 4px;
-                                            // 「Yeban PolySynth [v]」在 9px 等宽下约 100px，旧的 82px 上限把
-                                            // 尾巴 `[v]` 一起省成「Yeban PolySy…」，看不见"可换音色"的入口。
-                                            // 拆成两段：名字用 elide 自适应，`[v]` 单独且永远完整。
                                             Text {
                                                 text: trk.insert1 != "" ? trk.insert1 : trk.kind;
                                                 horizontal-stretch: 1;
@@ -2332,7 +1859,6 @@ export component ArrangementViewport inherits Rectangle {
                                     spacing: 4px;
                                     alignment: space-between;
 
-                                    // M S R buttons (Studio colors: Amber / Gold / Crimson)
                                     HorizontalLayout {
                                         spacing: 3px;
 
@@ -2343,9 +1869,6 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.muted ? Tokens.skin-mute : (m-btn-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.muted ? Tokens.skin-mute : Tokens.skin-hairline;
-                                            // `[UI-A11Y-003]` §7.3：按钮角色 + 动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
-                                            // T-FIX-335：包头 Rectangle 挂了 `list-item` 角色后，这处点击落入其元素块，
-                                            // 须有自己的角色块，否则 `every_clickable_…` 否决（死文件同款形态）。
                                             accessible-role: button;
                                             accessible-id: "track-" + idx + "-mute-button";
                                             accessible-label: @tr("轨道 {} 静音", trk.name);
@@ -2382,9 +1905,6 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.soloed ? Tokens.skin-mute : (s-btn-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.soloed ? Tokens.skin-mute : Tokens.skin-hairline;
-                                            // `[UI-A11Y-003]` §7.3：按钮角色 + 动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
-                                            // T-FIX-335：包头 Rectangle 挂了 `list-item` 角色后，这处点击落入其元素块，
-                                            // 须有自己的角色块，否则 `every_clickable_…` 否决（死文件同款形态）。
                                             accessible-role: button;
                                             accessible-id: "track-" + idx + "-solo-button";
                                             accessible-label: @tr("轨道 {} 独奏", trk.name);
@@ -2414,8 +1934,6 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
 
-                                        // 独奏安全（`TrackV3::solo_safe`；T-FIX-2005645 / 审计 201 F2）：
-                                        // 别的轨独奏时本轨仍发声。MIDI 导入自动置真 ⇒ 必须有可见开关。
                                         Rectangle {
                                             width: 20px;
                                             height: 20px;
@@ -2460,9 +1978,6 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.armed ? Tokens.skin-arm : (r-btn-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.armed ? Tokens.skin-arm : Tokens.skin-hairline;
-                                            // `[UI-A11Y-003]` §7.3：按钮角色 + 动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
-                                            // T-FIX-335：包头 Rectangle 挂了 `list-item` 角色后，这处点击落入其元素块，
-                                            // 须有自己的角色块，否则 `every_clickable_…` 否决（死文件同款形态）。
                                             accessible-role: button;
                                             accessible-id: "track-" + idx + "-arm-button";
                                             accessible-label: @tr("轨道 {} 录音准备", trk.name);
@@ -2493,12 +2008,10 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     }
 
-                                    // Pan widget + Volume dB + Vertical precision meter
                                     HorizontalLayout {
                                         spacing: 4px;
                                         alignment: end;
 
-                                        // Pan widget
                                         Rectangle {
                                             width: 38px;
                                             height: 20px;
@@ -2551,7 +2064,6 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
 
-                                        // Volume dB text
                                         Rectangle {
                                             width: 44px;
                                             height: 20px;
@@ -2595,13 +2107,9 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
 
-                                        // Vertical Level Meter with Peak Indicator
                                         Rectangle {
                                             width: 6px;
                                             height: 20px;
-                                            // 电平表井：条体与轨道头同色（bg-lane）时整格读成一块
-                                            // 无字灰板 —— 凹陷用 bg-void（比头暗一档）、边界用
-                                            // line（比 hairline 实），静默时也看得出这是一格表。
                                             background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
                                             border-radius: 1.5px;
                                             border-width: 1px;
@@ -2623,7 +2131,6 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Splitter Divider between Left Track Header and Timeline Lane
                         if !Theme.track-headers-on-right : Rectangle {
                             width: 5px;
                             background: transparent;
@@ -2648,23 +2155,11 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Center Timeline Lane
                         Rectangle {
                             horizontal-stretch: 1;
                             clip: true;
 
-                            // 背景选择与滚轮面必须先于片段块声明，避免遮挡 Clip 点击
-                            //
-                            // ⭐ 框选（line/blank-drag-selection）：空白车道拖拽 = 橡皮筋框选。
-                            // T-FIX-1477 起，拖到视口四边 16px 内会按帧自动滚动（Logic Pro 口径），
-                            // 使框选可延伸到视口外；滚轮 / Shift+滚轮 / 滚动条口径不变。
-                            // 手势状态机（与剪辑体拖拽同款 4px 阈值）：按下记起点（内容帧），
-                            // 越阈值才激活框选；松手未激活 ⇒ 仍是原来的单击选轨；
-                            // 激活 ⇒ 把矩形（换算到时间轴像素帧）报给宿主算命中。
-                            // 起点所在车道的 TouchArea 靠指针捕获继续收 move/up，
-                            // 因此跨车道拖拽的坐标仍在本面局部帧里，换算用本行偏移。
                             lane-blank-touch := TouchArea {
-                                // ⭐ T-FIX-234：空白车道双击 = 新建一个空 MIDI 片段（宿主 wire_clip_create）。
                                 double-clicked => { root.clip-create(); }
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
@@ -2704,14 +2199,8 @@ export component ArrangementViewport inherits Rectangle {
                                                 root.marquee-additive,
                                                 root.marquee-subtractive);
                                         } else if root.marquee-pressed {
-                                            // 未越阈值 = 单击：选中本轨，并把播放头定位到
-                                            // 指针所在时间（T-FIX-982）。框选路径不 seek。
                                             root.select-track(trk.id);
                                             root.ruler-seek(self.mouse-x);
-                                            // T-FIX-714：自动化点单击已由泳道自身 TouchArea
-                                            // 接收（含片段覆盖区），此处不再重复上报。
-                                            // 泳道隐藏时宿主侧 `automation-visible` 仍直接拒绝，
-                                            // 本段删去后片段命中/选轨行为逐字节不变。
                                         }
                                         root.clear-marquee-edges();
                                         root.marquee-pressed = false;
@@ -2732,12 +2221,6 @@ export component ArrangementViewport inherits Rectangle {
                                 tip-offset-y: 26px;
                             }
 
-                            // ⭐ T-FIX-968：本轨自动化泳道的**折线 + 手势面**。
-                            //   必须在片段循环之前声明 ⇒ 曲线画在片段**之下**（不再横穿
-                            //   片段观感），片段拖动面在命中顺序上高于本面（片段本体点击
-                            //   优先选中）；只有未被片段覆盖的泳道热区才落回自动化点编辑。
-                            //   `y` 与 `track-ys` 同帧（投影的 `band_y` 由同一份行几何算出），
-                            //   ⛔ 不减 `rows-top`（那是死文件的结构差异）。
                             for _lane[lane_index] in root.automation-lane-target-keys : Rectangle {
                                 visible: root.automation-visible
                                     && root.automation-lane-track-indexes[lane_index] == idx;
@@ -2748,27 +2231,17 @@ export component ArrangementViewport inherits Rectangle {
                                 background: transparent;
                                 clip: true;
                                 accessible-role: image;
-                                // 与 `elements.rs` 注册表 / `automation::lane_element_id` 逐字同形。
                                 accessible-id: "track-" + root.automation-lane-track-indexes[lane_index] + "-automation-" + root.automation-lane-target-keys[lane_index] + "-lane";
-                                // 标签带单位与**当前值**（跟随播放头，见 `automation_labels_follow_playhead`）。
                                 accessible-label: root.automation-lane-labels[lane_index];
-                                // T-FIX-529：角标的合成文本（读关 / 录制臂 + 未落地标记），
-                                // 与下面 `UiText` 的 `text` 同一表达式 —— D-UI-9 同款：
-                                // 人看得见 ≠ 自动化读得到，`accessible-value` 是控制面读
-                                // 角标的唯一通道（上游 `ElementHandle` 没有 `accessible_name()`）。
-                                // 未落地时恒含 @tr("未落地（仅导出）")；已落地时就是原角标。
                                 property <string> lane-badge-text: root.automation-lane-unapplied[lane_index] ? (root.automation-lane-badges[lane_index] == "" ? @tr("未落地（仅导出）") : root.automation-lane-badges[lane_index] + " · " + @tr("未落地（仅导出）")) : root.automation-lane-badges[lane_index];
                                 accessible-value: self.lane-badge-text;
 
                                 Path {
-                                    // T-FIX-2014247：折叠后只留标题行，曲线区隐藏。
                                     visible: !root.automation-lane-folded[lane_index];
                                     x: 0px;
                                     y: 0px;
                                     width: parent.width;
                                     height: parent.height;
-                                    // 顶点是绝对像素（投影的 `path_commands`）⇒ 与剪辑同格用
-                                    // `viewbox-x` 滑窗口（移元素 x 会把右半曲线裁在 bounds 外）。
                                     viewbox-x: root.scroll-x / 1px;
                                     viewbox-y: 0;
                                     viewbox-width: parent.width / 1px;
@@ -2780,23 +2253,6 @@ export component ArrangementViewport inherits Rectangle {
                                     fill: transparent;
                                 }
 
-                                // T-FIX-968：泳道自身接单击 —— 只在**未被片段覆盖**的泳道热区生效。
-                                // 片段拖动面在片段循环之后声明 ⇒ 命中顺序高于本面；片段本体点击优先选中，
-                                // 不再被这条透明命中面吞掉。泳道隐藏时 `visible:false` 不接指针。
-                                // 坐标：mouse-x 已在时间轴像素帧（宿主内部再加 scroll-x）；
-                                //       band_y 是内容帧的带顶沿，宿主按 `band_y - 42px` 还原局部 y。
-                                // T-FIX-888：泳道自身接手势 —— 单击仍是自动化点编辑，拖拽改走框选。
-                                // 按下先落到本面（命中层级在上，Slint 只把手势发给最上层那面）；
-                                // 按下即写 marquee 起点（与空白车道 TouchArea 同款坐标换算：x 同帧，
-                                // y = band_y + mouse-y），越过 4px 阈值才置 marquee-active（橡皮筋
-                                // 现身），松手时若已激活才报同一份 clip-marquee-select；未越阈值松
-                                // 手 = 单击，仍走 select-track + automation-lane-click。
-                                // 带外区域仍走原框选/选轨状态机；橡皮筋矩形（marquee-active）照常画。
-                                // ⚠ 本面判据只读**本面局部手势态**（gesture-pressed/active），不读
-                                // 共享 root.marquee-pressed：共享状态机是空白车道 TouchArea 的，
-                                // 两面都写它（本面写它只为供橡皮筋与另一面报选区）；本面自己的
-                                // 单击/拖拽判决只认本面落下的按下——不依赖另一面的写时序。
-                                // 共享 marquee-* 只写不读（供橡皮筋与另一面报选区）。
                                 lane-touch := TouchArea {
                                     x: 0px;
                                     y: 0px;
@@ -2804,25 +2260,16 @@ export component ArrangementViewport inherits Rectangle {
                                     height: parent.height;
                                     property <bool> gesture-pressed: false;
                                     property <bool> gesture-active: false;
-                                    // T-FIX-975：1 = 泳道自身手势（单击 / 框选），2 = 已转交片段拖动。
-                                    // WIN-151：4 = Alt 删点手势（按下在点上也不得转交既有点拖动）。
                                     property <int> gesture-mode: 0;
                                     property <string> drag-clip-ulid: "";
-                                    // T-FIX-1437：3 = 自动化既有点拖动，记下按下的内容帧坐标。
                                     property <length> drag-point-grab-x: 0px;
                                     property <length> drag-point-grab-y: 0px;
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                                            // 泳道画在片段之上 ⇒ 落在片段上的按下先到这里。
-                                            // 命中片段就转交拖动（T-FIX-975）；未命中仍走原泳道手势。
                                             let hit = root.clip-ulid-at(
                                                 self.mouse-x + root.scroll-x,
                                                 root.automation-lane-band-ys[lane_index] + self.mouse-y);
                                             let row-y = root.automation-lane-band-ys[lane_index] + self.mouse-y;
-                                            // WIN-151：Alt 是删点手势。直接按在点中心时
-                                            // `automation-lane-drag-hit` 也命中（8px 双容差），
-                                            // 若先转交点拖动，松手只会走 drag-release（改值不删点）。
-                                            // ⇒ Alt 按下先钉成 mode 4，整段手势只读，松手走删除。
                                             if event.modifiers.alt {
                                                 self.gesture-mode = 4;
                                                 self.gesture-pressed = true;
@@ -2835,7 +2282,6 @@ export component ArrangementViewport inherits Rectangle {
                                             } else if !event.modifiers.alt && root.automation-lane-drag-hit(
                                                 self.mouse-x,
                                                 root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y) {
-                                                // T-FIX-1437：命中既有点才转交点拖动；未命中保持原框选。
                                                 self.drag-point-grab-x = self.mouse-x;
                                                 self.drag-point-grab-y = root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y;
                                                 self.gesture-mode = 3;
@@ -2856,9 +2302,7 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         } else if event.kind == PointerEventKind.move && self.gesture-pressed {
                                             if self.gesture-mode == 4 {
-                                                // WIN-151：Alt 删点不随移动改值、也不起框选。
                                             } else if self.gesture-mode == 3 {
-                                                // T-FIX-1437：拖动期不提交、不改工程；落点留给松手一次性提交。
                                             } else if self.gesture-mode == 2 {
                                                 root.clip-drag-move(
                                                     self.drag-clip-ulid,
@@ -2882,13 +2326,11 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         } else if event.kind == PointerEventKind.up {
                                             if self.gesture-mode == 4 {
-                                                // WIN-151：Alt+单击（含点中心）⇒ 删除命中的既有点。
                                                 root.select-track(trk.id);
                                                 root.automation-lane-delete(
                                                     self.mouse-x,
                                                     root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                             } else if self.gesture-mode == 3 {
-                                                // T-FIX-1437：一次手势一条 SetAutomationPoint，撤销逐字复原。
                                                 root.automation-lane-drag-release(
                                                     self.drag-point-grab-x,
                                                     self.drag-point-grab-y,
@@ -2901,10 +2343,6 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.automation-lane-band-ys[lane_index] + self.mouse-y);
                                                 self.drag-clip-ulid = "";
                                             } else if self.gesture-pressed && self.gesture-active {
-                                                // 拖拽：按下起于本面，Slint 只把手势发给最上层那面，
-                                                // 空白车道那面收不到这组事件 —— 本面是唯一报选区的
-                                                // 那面；同一矩形再报一次是幂等的（同一命中集 ⇒
-                                                // 同一选区）。
                                                 root.clip-marquee-select(
                                                     root.marquee-x0 - root.timeline-origin-x + root.scroll-x,
                                                     root.marquee-y0,
@@ -2913,13 +2351,6 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.marquee-additive,
                                                     root.marquee-subtractive);
                                             } else if self.gesture-pressed {
-                                                // 未越阈值 = 单击：自动化点编辑（T-FIX-714 语义不变）。
-                                                // ⭐ T-FIX-715：Ctrl 单击只切曲线，不改 tick/value。
-                                                // ⭐ T-FIX-1436：Alt 单击删既有点；Alt 优先于 Ctrl，避免同时按时误切曲线。
-                                                // ⭐ T-FIX-1438：Shift+单击 = 明确新增（容差内也新建
-                                                // 点，既有点值不动）；Shift 在本面表「加」
-                                                // （marquee-additive 同款），Ctrl 已占曲线切换，
-                                                // 故不再另占修饰键；Ctrl+Shift 仍走曲线切换。
                                                 root.select-track(trk.id);
                                                 if event.modifiers.alt {
                                                     root.automation-lane-delete(
@@ -2950,7 +2381,6 @@ export component ArrangementViewport inherits Rectangle {
                                                 root.clip-drag-cancel();
                                                 self.drag-clip-ulid = "";
                                             }
-                                            // T-FIX-1437：点拖动中途取消 ⇒ 不提交。
                                             self.drag-point-grab-x = 0px;
                                             self.drag-point-grab-y = 0px;
                                             self.gesture-mode = 0;
@@ -2962,32 +2392,13 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     }
                                 }
-                                // T-FIX-1438：泳道手势常驻提示——单击改值/新增、
-                                // Shift+单击明确新增、Ctrl+单击切换曲线。悬停才现。
                                 TooltipBubble {
                                     text: @tr("单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线");
                                     is-visible: lane-touch.has-hover;
                                     tip-offset-y: 22px;
                                 }
                             }
-                            // Timeline Clips for this track
                             for blk[blk_idx] in root.timeline-blocks : Rectangle {
-                                // ⭐ 视口裁剪（2026-11-19 实测修复）：片段块宽度 = 片段真实长度，
-                                // 长工程里一个铺满全曲的片段可达 18688px。渲染器对超过 ~16K px 的
-                                // 矩形**背景填充失效**（只剩边缘几像素有底色，内部纯黑、文字与音符
-                                // 条全不见；2048/8192/16384px 均正常，18688px 复现）。这里把每个块
-                                // 裁到视口内再交给渲染器：x/width 取与 [0, root.width] 的交集，
-                                // 内容层按 (raw-x − vis-x) 补偿（恒 ≤ 0），于是文字仍停在片段的
-                                // **真实起点**（起点在视口外时被父级 clip 正常裁掉），语义不变。
-                                // ⛔ 不是"截断宽度"：截断会让块在滚动到后半段时提前消失。
-                                // ⚠ 2026-11-23 实证修复：补偿曾写成 max(0, −raw-x) 且宽度同步
-                                // 缩短 ⇒ 起点滚出左界的片段，其名字与整条波形被推向右侧并压缩
-                                // 进可见区右段（滚动越深推得越远，双指左滑时内容反而右移）；
-                                // 短片段（起点在屏内）不触发，长工程单片段（《失语》88 小节）
-                                // 一滚就错位。现行公式下起点在屏内时补偿恒 0，行为与旧版一致。
-                                // T-FIX-234：拖动期被拖的那一条加预览位移（宿主已吸附）。
-                                // T-FIX-491：整组拖动时**每条组员**都加同一份位移（组在按下
-                                // 那一刻冻结；松手按同一 delta 一次提交，预览因此与提交一致）。
                                 property <length> blk-raw-x: blk.start_px - root.scroll-x
                                     + (root.drag-preview-in-group(blk.clip_ulid, blk_idx) ? root.clip-drag-preview-dx * 1px : 0px)
                                     + (root.clip-trim-ulid == blk.clip_ulid && root.clip-trim-edge == "left" ? root.clip-trim-preview-px * 1px : 0px);
@@ -3003,23 +2414,7 @@ export component ArrangementViewport inherits Rectangle {
                                     width: Math.max(2px, blk-vis-r - blk-vis-x);
                                     height: Math.max(52px, parent.height - 8px);
                                     border-radius: 4px;
-                                    // 片段底（九版，Wang 2026-11-17 16:43 亲定，照 Logic Pro
-                                    // 区域）：轨道色纯色本体 blk.base-color（投影层
-                                    // bridge::clip_base_color 算：纯色不混黑；太浅的色按
-                                    // 统一规则只降 HSL 明度，使白色对比 >= 3.05:1——
-                                    // 十版标记虽改同色相派生浅色，其明度同量级，
-                                    // 本规则原样兜底）。
-                                    // 八版「不透明近黑底 + 轨道色 0.12 叠层 = 合成等效
-                                    // 实色」废——那是轨道色混黑，暗且脏。轨道标识色
-                                    // trk.color 本身不动，轨道头色条仍是原色。
                                     background: blk.base-color;
-                                    // 同色边框去除（九版，Wang 16:43）：未选中片段原有
-                                    // trk.color α0.55 同色边框整圈去掉（宽 0，无边框）；
-                                    // 选中片段的 2px 纯白边框保留（选中指示，非同色边框）。
-                                    // T-FIX-1056：主选中/次选中都保留 2px 纯白边框（次选中仍明确
-                                    // 是选中态）；主选中额外画左上角白色 L 角标（只在多选时出现，
-                                    // 单选视觉与旧版逐像素一致）。主选中身份只读宿主投影
-                                    // `timeline-block-primary`，界面⛔ 不比较 `selected-clip-ulid`。
                                     border-width: blk-is-selected ? 2px : 0px;
                                     border-color: Tokens.skin-text-strong;
                                     clip: true;
@@ -3028,16 +2423,10 @@ export component ArrangementViewport inherits Rectangle {
                                     accessible-label: @tr("片段 {}", blk.label);
                                     accessible-item-selectable: true;
                                     accessible-item-selected: blk-is-selected;
-                                    // 主选中可被辅助技术区分时如实暴露；次选中明确标为「次选中」。
                                     accessible-description: blk-is-primary ? @tr("主选中") : (blk-is-selected ? @tr("次选中") : "");
                                     accessible-action-default => { root.clip-select(blk.clip_ulid); }
 
                                     VerticalLayout {
-                                        // 内容层锚在片段的真实起点：块已被裁到视口内（x = vis-x），
-                                        // 内容层相对块的偏移 = raw-x − vis-x（起点在屏内时为 0，
-                                        // 在左界外时为负），宽度保持片段全长；超出可见区的内容
-                                        // 由本块的 clip 裁掉。⛔ 不得写成正偏移 + 缩短宽度——那会
-                                        // 把名字与波形压缩进可见区右段（2026-11-23 实证修复）。
                                         x: blk-raw-x - blk-vis-x;
                                         width: blk-draw-width;
                                         padding: 4px;
@@ -3083,13 +2472,10 @@ export component ArrangementViewport inherits Rectangle {
                                                 font-family: Tokens.font-ui;
                                                 font-size: 10px;
                                                 font-weight: 600;
-                                                // 九版：文字色按底色选（blk.text-color，
-                                                // 投影层保证对纯色底 >= 4.5:1）。
                                                 color: blk.text-color;
                                                 overflow: elide;
                                                 vertical-alignment: center;
                                             }
-                                            // 自动隐藏规则：宽度不足 110px 时隐藏 Gain 标签，优先完整显示标题，避免截断遮挡
                                             if blk.width_px >= 110px : Text {
                                                 text: blk.gain_label;
                                                 font-family: Tokens.font-mono;
@@ -3100,23 +2486,13 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
 
-                                        // ⭐ 真实波形（ADR-0076 B1）：`blk.waveform-peaks` 非空时按柱画
-                                        // （每柱取该段 |sample| 最大值，由 bridge::compute_waveform_peaks 算）；
-                                        // 空 = 尚未分析 ⇒ 只留 0 dB 基准线并标「示意」，
-                                        // ⛔ 绝不画常量折线冒充包络（细节实测 §3.1）。
                                         if blk.is_audio : Rectangle {
                                             height: Math.max(22px, parent.height - 26px);
                                             clip: true;
 
-                                            // ⭐ ISS-MX334N2G-6D50B5 / T-FIX-2005389：最小 fade 手柄视觉。
-                                            // 命中层移到片段拖动面之后（见下），⛔ 不再在这里接指针。
                                             Rectangle { x: 0; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
                                             Rectangle { x: parent.width - 8px; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
 
-                                            // T-FIX-2006628：淡化范围 shading——淡入/淡出覆盖区按提交值
-                                            // 着色，拖动中被拖的一侧跟随预览值；宽度 = tick 数 / 当前
-                                            // 缩放（浮点除法，24 tick 最小步进在默认缩放下仍可见）；
-                                            // 无淡化时宽 0，不画假范围。波形峰值仍是源峰值，不动。
                                             property <float> eff-fade-in-ticks: (root.clip-fade-drag-ulid == blk.clip-ulid && root.clip-fade-drag-edge == "in") ? root.clip-fade-drag-preview-ticks : blk.fade-in-ticks * 1.0;
                                             property <float> eff-fade-out-ticks: (root.clip-fade-drag-ulid == blk.clip-ulid && root.clip-fade-drag-edge == "out") ? root.clip-fade-drag-preview-ticks : blk.fade-out-ticks * 1.0;
                                             property <length> fade-in-px: Math.min(Math.max(0px, (eff-fade-in-ticks / Math.max(1, root.ticks-per-pixel)) * 1px), Math.max(0px, self.width - 16px));
@@ -3124,13 +2500,7 @@ export component ArrangementViewport inherits Rectangle {
                                             Rectangle { x: 8px; y: 0; width: parent.fade-in-px; height: parent.height; background: blk.fade-color; visible: parent.fade-in-px > 0px; }
                                             Rectangle { x: parent.width - 8px - parent.fade-out-px; y: 0; width: parent.fade-out-px; height: parent.height; background: blk.fade-color; visible: parent.fade-out-px > 0px; }
 
-                                            // 0 dB Centerline（基准线，不是编造的包络；十版：
-                                            // 色由 blk.guide-color 给——与峰值柱同出投影层
-                                            // 派生（轨道色同色相浅色版，bridge::clip_marker_color）
                                             Rectangle {
-                                                // 只画可见段：内容层已恢复片段全长，高缩放下整线
-                                                // 可达 18K px+，会重蹈块背景的填充失效（2026-11-19
-                                                // 实测）；直线只画可见段与整条被裁像素无区别。
                                                 x: Math.max(0px, blk-vis-x - blk-raw-x - 4px);
                                                 y: parent.height / 2;
                                                 width: Math.max(0px, Math.min(parent.width - self.x, blk-vis-r - blk-vis-x));
@@ -3138,22 +2508,11 @@ export component ArrangementViewport inherits Rectangle {
                                                 background: blk.guide-color;
                                             }
 
-                                            // 真实峰值柱：peaks 为空时 0 个（不画）。
                                             for peak_index in blk.waveform-peaks.length : Rectangle {
                                                 x: 4px + peak_index * ((parent.width - 8px) / blk.waveform-peaks.length);
                                                 width: Math.max(1px, (parent.width - 8px) / blk.waveform-peaks.length - 1px);
-                                                // ⚠ Slint 里 length × float 必须显式换算：先除 1px 变成数，
-                                                // 乘完再乘 1px 变回 length（否则编译期报
-                                                // 「Cannot convert float to length」）。
                                                 height: Math.max(1px, ((parent.height - 8px) / 1px) * blk.waveform-peaks[peak_index] * 1px);
                                                 y: (parent.height - self.height) / 2;
-                                                // 峰值柱十版改同色相派生色 blk.marker-color
-                                                // （Wang 2026-11-17 18:28，照 Logic 波形色）：
-                                                // 轨道色 HSV 派生（H 不变、V = 0.99、
-                                                // S × 1/3），是底色的浅色版而非纯白——
-                                                // 纯白在彩色底上引入外来色且对比过冲，
-                                                // 故刺眼（八版/九版纯白废）。逐色落码值
-                                                // 由判据 ⑧ 普查钉死。
                                                 background: blk.marker-color;
                                             }
 
@@ -3162,9 +2521,6 @@ export component ArrangementViewport inherits Rectangle {
                                                 y: 2px;
                                                 width: parent.width - 8px;
                                                 text: @tr("波形待分析 · 示意");
-                                                // 窄片段放不下整句 ⇒ 不显示被裁成「波形」的半截误导文案；
-                                                // 完整语义仍保留在代码与 accessible-label 里。
-                                                // 有真实峰值时不再显示该标注。
                                                 visible: parent.width >= 88px && blk.waveform-peaks.length == 0;
                                                 accessible-role: text;
                                                 accessible-label: @tr("波形待分析 · 示意（资产不在会话池或解码失败，当前为 0 dB 基准线占位）");
@@ -3176,16 +2532,11 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
 
-                                        // MIDI Polyphonic Score Display (driven strictly by real blk.note_count)
                                         if !blk.is_audio : Rectangle {
                                             height: Math.max(22px, parent.height - 26px);
                                             clip: true;
 
-                                            // Pitch division guideline（十版：色由
-                                            // blk.guide-color 给，口径同波形基准线——
-                                            // 同出投影层同色相派生）
                                             Rectangle {
-                                                // 只画可见段：同波形基准线（内容层全长下防填充失效）。
                                                 x: Math.max(0px, blk-vis-x - blk-raw-x - 4px);
                                                 y: parent.height / 2;
                                                 width: Math.max(0px, Math.min(parent.width - self.x, blk-vis-r - blk-vis-x));
@@ -3212,9 +2563,6 @@ export component ArrangementViewport inherits Rectangle {
                                                     horizontal-stretch: 1;
                                                     height: 4px;
                                                     border-radius: 1px;
-                                                    // 音符条十版改同色相派生色
-                                                    // blk.marker-color（口径同峰值柱）：
-                                                    // 轨道色浅色版，⛔ 不再用纯白。
                                                     background: blk.marker-color;
                                                     y: Math.mod(n_idx * 5, 14) * 1px;
                                                 }
@@ -3222,12 +2570,6 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     }
 
-                                    // T-FIX-1056：主选中左上角的白色 L 角标（只在多选时出现）。
-                                    // 角标落在 2px 边框内侧的 padding 带（x/y = 2px），不压片段名
-                                    // 与波形；单选时 `selected-clip-ulids.length == 1` ⇒ 不画 ⇒
-                                    // 现行单选 2px 纯白边逐像素不变。
-                                    // 用一条 Path 画 L（fill 不增加 `background: skin-text-strong`
-                                    // 的播放头计数；角标仍是同一纯白令牌）。
                                     if root.selected-clip-ulids.length > 1 && blk-is-primary : Path {
                                         x: 2px;
                                         y: 2px;
@@ -3237,15 +2579,7 @@ export component ArrangementViewport inherits Rectangle {
                                         fill: Tokens.skin-text-strong;
                                     }
 
-                                    // 片段面无质感叠层: 负责人 2026-11-17 拟物重点
-                                    // 口径 —— 编辑区域 (画布与片段) 保持平坦, 二期
-                                    // 加的片段顶光/底影已撤销, 片段本体就是数据色
-                                    // (轨道色 + alpha, 信息编码), 两套主题同形。
 
-                                    // ⭐ T-FIX-234：片段拖动面（语义 ID clip-<ulid>-body）。外层矩形随预览位移右移，
-                                    // 本体反向抵消 ⇒ 拖动面的**绝对几何不动**（mouse-x 的坐标系稳定，位移读数不会自我抵消）。
-                                    // ⭐ T-FIX-491：反向抵消必须与外层位移**同一条件**（组员全抵消），
-                                    // 否则组内非按下项的拖动面会被外层右移带走 ⇒ 指针坐标系漂移。
                                     Rectangle {
                                         x: root.drag-preview-in-group(blk.clip_ulid, blk_idx) ? 0px - root.clip-drag-preview-dx * 1px : 0px;
                                         y: 0px;
@@ -3262,16 +2596,12 @@ export component ArrangementViewport inherits Rectangle {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.pointer;
-                                            // T-FIX-2005411：片段盖上泳道带时，先判既有点拖动；
-                                            // 这条路径不启动片段拖动，也不在松手时选中片段。
                                             property <bool> covered-point-drag: false;
                                             property <length> covered-grab-x: 0px;
                                             property <length> covered-grab-y: 0px;
                                     
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
-                                                    // T-FIX-2004668（返工 T-FIX-451）：片段右键只开菜单，
-                                                    // 不改选中、不启动拖动；菜单动作按 clip 身份定位目标。
                                                     root.open-clip-context-menu(
                                                         blk.clip_ulid,
                                                         blk.label,
@@ -3279,7 +2609,6 @@ export component ArrangementViewport inherits Rectangle {
                                                         arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
                                                     );
                                                 } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                                                    // 覆盖区内的既有点：自动化拖动优先；不启动片段拖动。
                                                     let covered_x = blk-vis-x + self.mouse-x;
                                                     let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
                                                     if root.automation-visible
@@ -3293,8 +2622,6 @@ export component ArrangementViewport inherits Rectangle {
                                                         root.clip-drag-origin-x = self.mouse-x;
                                                         root.clip-drag-origin-y = self.mouse-y;
                                                         root.clip-drag-moved = false;
-                                                        // ⭐ T-FIX-209：行空间 y = 所在行顶沿 + 剪辑矩形在行内的 4px +
-                                                        // 指针在拖动面内的 y（与 `track-ys` 同帧；宿主据此命中落点行）。
                                                         root.clip-dragging = root.clip-drag-grab(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
                                                     }
                                                 } else if event.kind == PointerEventKind.up {
@@ -3309,10 +2636,6 @@ export component ArrangementViewport inherits Rectangle {
                                                         self.covered-grab-y = 0px;
                                                     } else if root.clip-dragging {
                                                         root.clip-dragging = false;
-                                                        // T-FIX-2005375：草稿身份是"这次拖动是否还活着"的
-                                                        // 唯一判据。Escape 取消后宿主已清空它 ⇒ 即使 UI 的
-                                                        // 待提交标志还没翻，pointer-up 也⛔不得再提交，
-                                                        // 更不许拿释放指针所在的行去换轨。
                                                         if root.clip-drag-moved && root.clip-drag-ulid == blk.clip_ulid {
                                                             root.clip-drag-release(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
                                                         } else if root.clip-drag-moved {
@@ -3323,8 +2646,6 @@ export component ArrangementViewport inherits Rectangle {
                                                             let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
                                                             if root.automation-visible
                                                                 && root.automation-lane-hit(covered_x, covered_y) {
-                                                                // T-FIX-2005411：片段盖住泳道带时，普通单击归自动化编辑；
-                                                                // 未命中才走片段选中（⛔ 不把两种路径都静默掉）。
                                                                 root.select-track(trk.id);
                                                                 if event.modifiers.alt {
                                                                     root.automation-lane-delete(covered_x, covered_y);
@@ -3337,8 +2658,6 @@ export component ArrangementViewport inherits Rectangle {
                                                                 }
                                                             } else {
                                                                 root.clip-select(blk.clip_ulid);
-                                                                // 单击片段（未越过 4px 拖动阈值）= 选中 + 定位；
-                                                                // 拖动路径保持原语义，⛔ 不在松手时抢走播放头。
                                                                 root.ruler-seek(blk-vis-x + self.mouse-x);
                                                             }
                                                         }
@@ -3346,12 +2665,9 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.clip-drag-moved = false;
                                                 } else if event.kind == PointerEventKind.move {
                                                     if self.covered-point-drag {
-                                                        // 既有点拖动只提交，不画片段预览。
                                                     } else {
                                                     root.hover-lane-x = blk-vis-x + self.mouse-x;
                                                     root.hover-lane-active = true;
-                                                    // ⭐ T-FIX-209：横向超过 4px **或**纵向超过 4px 才算拖动
-                                                    // （纯纵向拖动没有横向位移，旧口径会把它当点击放掉）。
                                                     if !root.clip-drag-moved
                                                         && ((self.mouse-x - root.clip-drag-origin-x) > 4px
                                                             || (root.clip-drag-origin-x - self.mouse-x) > 4px
@@ -3381,17 +2697,11 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                         TooltipBubble {
                                             text: root.hover-time-text;
-                                            // 拖动期不弹悬停时间气泡：预览块本身就是反馈，
-                                            // 气泡会遮住落点车道（拖动期画面差异也只应
-                                            // 落在剪辑并集区域内）。
                                             is-visible: clip-touch.has-hover && !root.clip-dragging;
                                             tip-offset-y: 26px;
                                         }
                                     }
 
-                                    // ⭐ T-FIX-2005389：fade 把手命中层（画在拖动面**之上**）。
-                                    // 旧手柄在波形里、声明早于 `clip-touch` ⇒ 被整片 body 吞掉指针；
-                                    // 这里与裁剪把手同款后置于拖动面，Slint 只把手势发给最上层。
                                     Rectangle {
                                         x: blk-raw-x - blk-vis-x;
                                         y: 26px;
@@ -3478,9 +2788,6 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
                                     }
-                                    // 片段左右缘裁剪把手（画在拖动面**之上**，优先接住边缘按下）。
-                                    // x 用内容层坐标（`blk-raw-x - blk-vis-x`），片段起点滚出
-                                    // 左界时把手随之被父级 clip 裁掉，⛔ 不伪装在视口边缘。
                                     Rectangle {
                                         x: blk-raw-x - blk-vis-x;
                                         y: 0px;
@@ -3562,10 +2869,6 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
 
-                            // ⭐ T-FIX-968：自动化泳道的**标签层**（折线/手势面已移到片段循环之前）。
-                            //   本层只承载轴标签、角标和每条泳道的写模式按钮；写模式按钮的
-                            //   TouchArea 只切换写入模式，⛔ 不吞片段 / 泳道曲线命中，也不重复
-                            //   登记泳道本身的 accessible-id。
                             for _lane[lane_index] in root.automation-lane-target-keys : Rectangle {
                                 visible: root.automation-visible
                                     && root.automation-lane-track-indexes[lane_index] == idx;
@@ -3576,12 +2879,8 @@ export component ArrangementViewport inherits Rectangle {
                                 background: transparent;
                                 clip: true;
 
-                                // T-FIX-529：与泳道元素的 `lane-badge-text` 同一表达式
-                                // —— 标签层是 T-FIX-968 拆出的独立循环，须自算；未落地时
-                                // 恒含 @tr("未落地（仅导出）")，已落地时就是原角标。
                                 property <string> lane-badge-text: root.automation-lane-unapplied[lane_index] ? (root.automation-lane-badges[lane_index] == "" ? @tr("未落地（仅导出）") : root.automation-lane-badges[lane_index] + " · " + @tr("未落地（仅导出）")) : root.automation-lane-badges[lane_index];
 
-                                // 轴标签（单位 + 量程；自适应时带「自适应」）
                                 UiMonoText {
                                     x: Tokens.space-3;
                                     y: 0px;
@@ -3593,8 +2892,6 @@ export component ArrangementViewport inherits Rectangle {
                                     overflow: elide;
                                 }
 
-                                // 角标（读关 / 录制臂 + 未落地（仅导出）标记）；文本是本层
-                                // `lane-badge-text`（与泳道元素同一表达式；未落地时恒含标记，空串时不画）。
                                 UiText {
                                     visible: parent.lane-badge-text != "";
                                     x: 168px;
@@ -3607,11 +2904,6 @@ export component ArrangementViewport inherits Rectangle {
                                     overflow: elide;
                                 }
 
-                                // T-FIX-2014247：单条泳道折叠开关（每条泳道一个按钮）。
-                                // 三角 Path 手绘（left_panel.slint:49 同款：`▾` / `▸` 在本机 UI
-                                // 字体无字形，不得用文本箭头）；展开朝下、折叠朝右。点击与无障碍
-                                // 默认动作走同一个 `root.automation-lane-toggle-fold(lane_index)`，
-                                // 宿主翻折叠态后重投影 ⇒ 界面不自己改模型。
                                 Rectangle {
                                     x: parent.width - 128px - 8px - 28px;
                                     y: 2px;
@@ -3650,10 +2942,6 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                 }
 
-                                // T-FIX-2003633：泳道写模式入口（每条泳道一个按钮）。
-                                // 状态直接显示 `关` / `触碰`；点击与无障碍默认动作走同一个
-                                // `root.automation-lane-cycle-write-mode(lane_index)`，宿主再走
-                                // `cycle_automation_write_mode_ops` ⇒ 界面不自己改模型、可撤销。
                                 Rectangle {
                                     x: parent.width - 128px;
                                     y: 2px;
@@ -3690,7 +2978,6 @@ export component ArrangementViewport inherits Rectangle {
                         }
 
 
-                        // Splitter Divider between Timeline Lane and Right Track Header
                         if Theme.track-headers-on-right : Rectangle {
                             width: 5px;
                             background: transparent;
@@ -3715,19 +3002,11 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Right Track Header (if right mode)
                         if Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
-                            // T-FIX-1481：可访问角色 / 动作 / ID 挂到包住整块内容的
-                            // `FocusScope`（左右头互斥，ID 仍只有一份实例进树）。
-                            // 选中头底与边框同左头 (裁决甲质感三元: 拟物支
-                            // main 形态, 扁平支十一版定值 #293645 / 边框
-                            // Theme.border-subtle, 七版 #16232b 与纯白边框
-                            // 同废; 解法与左头逐字一致)。
                             background: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.10) : Tokens.track-head-brush) : (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.12) : Tokens.bg-panel);
                             border-color: Tokens.texture-physical ? (trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.80) : Theme.border-subtle) : Theme.border-subtle;
 
-                            // T-FIX-1481：右头同左头，FocusScope 包住全部内容。
                             track-header-focus-right := FocusScope {
                                 width: parent.width;
                                 height: parent.height;
@@ -3765,13 +3044,6 @@ export component ArrangementViewport inherits Rectangle {
                                 background: trk.color;
                             }
 
-                            // ⭐ T-FIX-232：轨道头手势（从死文件 `workspace/arrangement_view.slint`
-                            // 搬进活视图；手势分区与死文件逐字一致）。名称区按下 ⇒ 重排（报行空间 y）；
-                            // 底边 6px 按下 ⇒ 高度。按下即选中（一次点击 = 选中这条轨，⛔ 不提交工程）。
-                            // ⚠ 按下时的选中会走 `apply_view` 重注模型、重建包头项 ⇒ 按下那一刻的指针
-                            // 抓取随之失效，`move` / `up` 落到新建的 TouchArea（见下面两条路由注释）。
-                            // 按钮是后置子元素，命中测试先拿到点击，拖拽面只接管剩下的区域。
-                            // 零视觉：`TouchArea` 不画任何东西 ⇒ 默认帧一位不变。
                             TouchArea {
                                 width: parent.width;
                                 height: parent.height;
@@ -3794,17 +3066,11 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     } else if event.kind == PointerEventKind.move {
                                         if root.track-reorder-active {
-                                            // 重排进行中按**已抓取下标**路由（见死文件注释：按下时的选中会
-                                            // 重建包头项，`move` 可能落在另一行的 TouchArea；行空间 y 仍由
-                                            // 接收头的自身几何算，在哪一行收到都是同一个行空间点）。
                                             root.track-reorder-drag(root.track-reorder-index, root.track-ys[idx] + self.mouse-y);
                                         } else {
-                                            // 悬浮的 `move` 不会误改行高：宿主以 `track-height-drag-active`
-                                            // 为唯一读数，孤立的 move 直接 return（见 `host.rs` 注释）。
                                             root.track-height-drag(idx, self.mouse-y);
                                         }
                                     } else {
-                                        // `up` 与 `cancel` 都是收尾（拖到窗口外松手也走这条路）。
                                         if root.track-reorder-active {
                                             root.track-reorder-release(root.track-reorder-index);
                                         } else {
@@ -3827,7 +3093,6 @@ export component ArrangementViewport inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: space-between;
                                     spacing: 4px;
-                                    // T-FIX-2006437：按文件夹深度缩进；折叠箭头只出现在有子轨的文件夹行。
                                     padding-left: trk.folder_depth * 12px;
                                     if trk.has_children : Rectangle {
                                         width: 14px;
@@ -3866,27 +3131,14 @@ export component ArrangementViewport inherits Rectangle {
                                         accessible-label: @tr("轨道重命名");
                                         accessible-value: root.rename-draft;
                                         accessible-read-only: false;
-                                        // T-FIX-843：Windows 从弹出菜单切回主窗口时
-                                        // `TextInput` 会把光标重设到末尾；每次真正拿到焦点
-                                        // 都重选一遍，保证首键仍然替换旧名。
                                         select-all-on-focus: true;
-                                        // Slint IME 把 preedit 追加在光标上；首次组字先清掉已全选的旧名。
                                         clear-selection-on-composition: true;
-                                        // 焦点瞬态（菜单关闭）不取消；真失焦 120ms 后取消。
                                         cancel-on-focus-loss: true;
-                                        // T-FIX-843：进入编辑即全选旧名。Microsoft Pinyin
-                                        // 直接输入 `ceshi` 时首字替换旧名，不再拼成 `ce'shi鼓`。
-                                        // `select-all()` 是 Slint 1.18.1 `TextInput` 的公开函数
-                                        // （`builtin_elements.rs` 的 `SetSelectionOffsets`），
-                                        // 不另造选区状态。
                                         init => {
                                             self.focus();
                                             self.select-all();
                                         }
                                         accepted => { root.commit-track-rename(); }
-                                        // T-FIX-843：失焦一律取消编辑态、不提交草稿。
-                                        // 与根属性 `changed selected-track-id` 互补：点另一轨走
-                                        // 选中变化，点窗口其它区域走焦点丢失。
                                         focus-loss-action => { root.cancel-track-rename(); }
                                         key-pressed(event) => {
                                             if event.text == Key.Escape {
@@ -3916,7 +3168,6 @@ export component ArrangementViewport inherits Rectangle {
                                         HorizontalLayout {
                                             padding-left: 4px;
                                             padding-right: 4px;
-                                            // 同左侧轨道头：名字 elide、`[v]` 尾巴恒定可见。
                                             Text {
                                                 text: trk.insert1 != "" ? trk.insert1 : trk.kind;
                                                 horizontal-stretch: 1;
@@ -3968,9 +3219,6 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.muted ? Tokens.skin-mute : (m-btn-r-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.muted ? Tokens.skin-mute : Tokens.skin-hairline;
-                                            // `[UI-A11Y-003]` §7.3：按钮角色 + 动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
-                                            // T-FIX-335：包头 Rectangle 挂了 `list-item` 角色后，这处点击落入其元素块，
-                                            // 须有自己的角色块，否则 `every_clickable_…` 否决（死文件同款形态）。
                                             accessible-role: button;
                                             accessible-id: "track-" + idx + "-mute-button";
                                             accessible-label: @tr("轨道 {} 静音", trk.name);
@@ -4006,9 +3254,6 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.soloed ? Tokens.skin-mute : (s-btn-r-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.soloed ? Tokens.skin-mute : Tokens.skin-hairline;
-                                            // `[UI-A11Y-003]` §7.3：按钮角色 + 动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
-                                            // T-FIX-335：包头 Rectangle 挂了 `list-item` 角色后，这处点击落入其元素块，
-                                            // 须有自己的角色块，否则 `every_clickable_…` 否决（死文件同款形态）。
                                             accessible-role: button;
                                             accessible-id: "track-" + idx + "-solo-button";
                                             accessible-label: @tr("轨道 {} 独奏", trk.name);
@@ -4038,8 +3283,6 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
 
-                                        // 独奏安全（`TrackV3::solo_safe`；T-FIX-2005645 / 审计 201 F2）：
-                                        // 别的轨独奏时本轨仍发声。MIDI 导入自动置真 ⇒ 必须有可见开关。
                                         Rectangle {
                                             width: 20px;
                                             height: 20px;
@@ -4047,10 +3290,6 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.solo_safe ? Tokens.skin-solo : (ss-btn-r-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.solo_safe ? Tokens.skin-solo : Tokens.skin-hairline;
-                                            // T-FIX-2014338：包头有左右两个布局分支（`Theme.track-headers-on-right`），
-                                            // 同一时刻只渲染一个。两个分支曾共用 `track-{i}-solo-safe-button`
-                                            // ⇒ UIA 按 id 取到非当前分支的节点（矩形错位、Toggle 落空）。
-                                            // 右分支改挂分支限定 id，注册表在 `elements.rs` 同步登记，⛔ 不留悬空引用。
                                             accessible-role: button;
                                             accessible-id: "track-" + idx + "-solo-safe-button-r";
                                             accessible-label: @tr("轨道 {} 独奏安全", trk.name);
@@ -4087,9 +3326,6 @@ export component ArrangementViewport inherits Rectangle {
                                             background: trk.armed ? Tokens.skin-arm : (r-btn-r-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
                                             border-width: 1px;
                                             border-color: trk.armed ? Tokens.skin-arm : Tokens.skin-hairline;
-                                            // `[UI-A11Y-003]` §7.3：按钮角色 + 动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同。
-                                            // T-FIX-335：包头 Rectangle 挂了 `list-item` 角色后，这处点击落入其元素块，
-                                            // 须有自己的角色块，否则 `every_clickable_…` 否决（死文件同款形态）。
                                             accessible-role: button;
                                             accessible-id: "track-" + idx + "-arm-button";
                                             accessible-label: @tr("轨道 {} 录音准备", trk.name);
@@ -4222,9 +3458,6 @@ export component ArrangementViewport inherits Rectangle {
                                         Rectangle {
                                             width: 6px;
                                             height: 20px;
-                                            // 电平表井：条体与轨道头同色（bg-lane）时整格读成一块
-                                            // 无字灰板 —— 凹陷用 bg-void（比头暗一档）、边界用
-                                            // line（比 hairline 实），静默时也看得出这是一格表。
                                             background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
                                             border-radius: 1.5px;
                                             border-width: 1px;
@@ -4248,12 +3481,6 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
 
-                // ⭐ T-FIX-232：轨道重排的插入指示线（死文件 `workspace/arrangement_view.slint` 同款）。
-                //
-                // 2px 金线，y = 宿主算好的插入行顶沿或表底（行空间坐标，与 `track-ys` 同帧），
-                // 满宽（包头列 + 车道，仿 Logic 拖动时的蓝线）。只在重排拖动越过 4px 阈值后出现
-                // （`preview-index >= 0`）；松手 / `Escape` 后宿主清零即消失。草稿期不碰工程。
-                // 只在拖动时存在 ⇒ 默认帧一位不变。
                 if root.track-reorder-preview-index >= 0 : Rectangle {
                     x: 0px;
                     y: root.track-reorder-preview-y * 1px;
@@ -4265,13 +3492,6 @@ export component ArrangementViewport inherits Rectangle {
                     accessible-label: @tr("轨道插入位置");
                 }
 
-                // ⭐ T-FIX-209：剪辑跨轨拖动的落点指示线（与重排插入线同款）。
-                //
-                // 2px 金线，y = 宿主算好的目标行顶沿（行空间坐标，与 `track-ys` 同帧），
-                // 满宽（包头列 + 车道）。只在拖动中指针命中了另一行时出现
-                // （`preview-track-index >= 0`）；松手 / `Escape` 后宿主清零即消失。
-                // 草稿期不碰工程。只在拖动时存在 ⇒ 默认帧一位不变。
-                // ⚠ 线画在目标行顶沿：剪辑松手后落在**这条线之下**的那一行。
                 if root.clip-drag-preview-track-index >= 0 : Rectangle {
                     x: 0px;
                     y: root.clip-drag-preview-track-y * 1px;
@@ -4283,7 +3503,6 @@ export component ArrangementViewport inherits Rectangle {
                     accessible-label: @tr("片段目标轨道");
                 }
 
-                // Empty Track Lane Canvas / Add Track Drop Zone (Placed strictly below sheet-height + top offset inside Flickable)
                 Rectangle {
                     y: root.sheet-height + 42px;
                     vertical-stretch: 0;
@@ -4293,7 +3512,6 @@ export component ArrangementViewport inherits Rectangle {
                     HorizontalLayout {
                         spacing: 0px;
 
-                        // Left Header Box placeholder
                         if !Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
                             border-color: Theme.border-subtle;
@@ -4320,7 +3538,6 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                     add-track-btm-touch := TouchArea {
                                         mouse-cursor: MouseCursor.pointer;
-                                        // T-FIX-1487：底部「+ 点击添加新轨道」入口同样补可寻址身份。
                                         accessible-role: button;
                                         accessible-id: "arrangement-add-track-bottom-button";
                                         accessible-label: @tr("点击添加新轨道");
@@ -4339,7 +3556,6 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Splitter Divider between Left Placeholder and Bottom Grid Area
                         if !Theme.track-headers-on-right : Rectangle {
                             width: 5px;
                             background: transparent;
@@ -4364,14 +3580,9 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Center Grid Area
                         Rectangle {
                             horizontal-stretch: 1;
 
-                            // 空态提示按**视口**居中：此前放在内容网格的同级
-                            // HorizontalLayout 里，按 bar-count × bar-width 的内容宽度
-                            // 居中，整句被推到右缘只剩半句（细节实测 §4.8）。
-                            // 显式 width = parent.width（视口）+ word-wrap ⇒ 不再被裁断。
                             Text {
                                 x: 0px;
                                 y: 0px;
@@ -4386,10 +3597,6 @@ export component ArrangementViewport inherits Rectangle {
                                 vertical-alignment: center;
                                 wrap: word-wrap;
                             }
-                            // T-FIX-2005342：兑现空态文案的「拖拽音频、MIDI 文件」半边。
-                            // can-drop 接受来源建议的动作；dropped 把不可读的 data-transfer
-                            // 原样交给宿主分派。has-drag 是 Slint 给的唯一可见拖放态，
-                            // 直接驱动高亮背景（无需第二份 hover 状态）。
                             DropArea {
                                 can-drop(event) => { event.proposed-action }
                                 dropped(event) => { root.drop-files(event.data); event.proposed-action }
@@ -4401,9 +3608,6 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             drop_zone_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
-                                // T-FIX-1487：空态入口可寻址；文案写「双击」，因此只挂
-                                // `double-clicked`，不挂 `clicked` —— 否则一次双击的两次
-                                // click 各建一条轨（旧行为实测建两条）。
                                 accessible-role: button;
                                 accessible-id: "arrangement-empty-drop-zone";
                                 accessible-label: @tr("双击以新增轨道");
@@ -4414,15 +3618,12 @@ export component ArrangementViewport inherits Rectangle {
                                 }
                             }
                             TooltipBubble {
-                                // T-FIX-1487：空态已收成「只认双击」，提示文案必须同口径
-                                //（旧文案「双击或点击」在只挂 double-clicked 后会撒谎）。
                                 text: @tr("双击以新增轨道");
                                 is-visible: drop_zone_touch.has-hover;
                                 tip-offset-y: 20px;
                             }
                         }
 
-                        // Splitter Divider between Bottom Grid Area and Right Placeholder
                         if Theme.track-headers-on-right : Rectangle {
                             width: 5px;
                             background: transparent;
@@ -4447,7 +3648,6 @@ export component ArrangementViewport inherits Rectangle {
                             }
                         }
 
-                        // Right Header Box placeholder (if right mode)
                         if Theme.track-headers-on-right : Rectangle {
                             width: root.headers-width;
                             border-color: Theme.border-subtle;
@@ -4490,10 +3690,6 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
 
-                // 框选矩形（line/blank-drag-selection）：只在草稿激活时画。
-                // 颜色用现行令牌 `Tokens.selection`：框选属半透明保留例外
-                // （Wang 口径），填充取低 alpha、边框取令牌实色；编辑面其余
-                // 部分保持实色不变。纯 Rectangle 不接指针事件，不挡命中。
                 Rectangle {
                     visible: root.marquee-active;
                     x: Math.min(root.marquee-x0, root.marquee-x1);
@@ -4508,24 +3704,10 @@ export component ArrangementViewport inherits Rectangle {
                 }
             }
 
-            // ⭐ 轨道区纵向滚动指示（UI 补丁 v6 修正版）：`arr_tracks_flickable` 早就能滚，
-            // 但界面上没有任何可见提示 —— 窄窗口实测下第 3 轨之后与末尾「＋ 点击添加新轨道」
-            // 被滚出视野，创作者只能靠"盲滚"发现下面还有内容。
-            //
-            // ⚠ 三处实测结论（2026-11-19，全窗抓帧 + 亮色定位）：
-            // ① 定位不能写 `parent.width`：`if 条件 : Rectangle { … }` 的包裹层不继承外层
-            //    尺寸，里面的 parent 是条件块自身（宽 = 滑块 4px），x 会算成 -3px 被 clip，
-            //    判据成立也一个像素都不画。改锚行区容器 id 后亮色条精确落在 x=1439..1444。
-            // ② 显隐不能只靠「content-height > flickable.height」：这条判据在实机上恒假
-            //    （flickable.height 绑 parent.height，与容器同源），滚动条因此始终不出现。
-            //    改为**用滑块自身的占比自证**：内容装得下 ⇒ 滑块占满 ⇒ 自动隐藏。
-            // ③ 比例与位移全部用容器高，不再引用 flickable.height。
-            // 纯视觉条、无文案，不影响 9 个语种词表与拟物化分支。
             arr_scroll_bar := Rectangle {
                 accessible-role: slider;
                 accessible-id: "arr-vscroll-bar";
                 visible: arr_scroll_bar.thumb-h < arr_lanes_container.height - 3px;
-                // 命中面 12px；视觉槽 6px ⇒ 1080 展开底栏时不再是一条几乎看不见的 4px 暗线。
                 x: arr_lanes_container.width - 14px;
                 y: 3px;
                 width: 12px;
@@ -4540,9 +3722,6 @@ export component ArrangementViewport inherits Rectangle {
                     background: #3a4658;
                 }
 
-                // 滑块高 = 可视高 × (可视高 / 内容高)，下限 28px；上限压到轨槽高，
-                // 内容装得下时正好等于轨槽高 ⇒ 上面 visible 判据自动为假。
-                // ⚠ 必须挂在带 id 的外层：内层 Rectangle 的 self 指自己，写 self.thumb-h 编译不过。
                 property <length> thumb-h: Math.min(
                     arr_lanes_container.height - 6px,
                     Math.max(
@@ -4551,7 +3730,6 @@ export component ArrangementViewport inherits Rectangle {
                     )
                 );
 
-                // 拖动状态：按下记起点 fraction + 起点指针 y（T-FIX-860 口径）。
                 property <float> drag-frac: 0.0;
                 property <length> drag-y: 0px;
 
@@ -4569,9 +3747,6 @@ export component ArrangementViewport inherits Rectangle {
                     background: #7285a3;
                 }
 
-                // ⭐ T-FIX-860：纯视觉条 → 可拖。命中面 12px、视觉槽 6px（向左留 6px 命中余量），
-                // fraction 口径与 handle-arr-scroll 的纵向分支同一款：
-                // content-y = -fraction × (content-height − viewport-height)，夹在 [-max, 0]。
                 TouchArea {
                     accessible-role: slider;
                     accessible-id: "arr-scroll-groove";
@@ -4596,14 +3771,6 @@ export component ArrangementViewport inherits Rectangle {
                 }
             }
 
-            // ⭐ T-FIX-860：编曲区**底部横向滚动条**（真实可拖，不是指示器）。
-            //
-            // 占行区容器底沿 8px（竖向滚动条让出 8px 右槽），Flickable 高度同步让出
-            // ⇒ ⛔ 不覆盖任何轨道内容，也不与框选手势抢指针。
-            // ⛔ 不进竖向布局：避免 width ← timeline-width ← 布局 的绑定环。
-            // 显隐 = 内容宽 > 可视宽；内容装得下时高度归零，不占位、不吃指针。
-            // 拖动 → arrangement-scroll-to(绝对 px) → 宿主 wire_arrangement_hscroll
-            // → reproject_with_scroll（与滚轮 / 快捷键同一条重投影路径）。
             arr_hscroll_bar := Rectangle {
                 accessible-role: slider;
                 accessible-id: "arr-hscroll-bar";
@@ -4614,14 +3781,12 @@ export component ArrangementViewport inherits Rectangle {
                 height: self.visible ? 8px : 0px;
                 background: #1b2230;
 
-                // 滑块宽 = 可视宽占内容宽的比例，下限 32px；内容装得下时占满 ⇒ 顶上 visible 为假。
                 property <length> thumb-w: Math.min(
                     arr_hscroll_bar.width,
                     Math.max(32px, arr_hscroll_bar.width * root.timeline-width / max(1px, root.content-px))
                 );
                 property <length> max-x: Math.max(0px, arr_hscroll_bar.width - arr_hscroll_bar.thumb-w);
                 property <length> span: Math.max(0px, root.content-px - root.timeline-width);
-                // 拖动状态：按下记起点 fraction + 起点指针 x。
                 property <float> drag-frac: 0.0;
                 property <length> drag-x: 0px;
 
@@ -4661,7 +3826,6 @@ export component ArrangementViewport inherits Rectangle {
         }
     }
 
-    // Animated Playhead Overlay (clipped strictly to Center Timeline region, spanning Ruler down through Track Lanes)
     Rectangle {
         x: root.timeline-origin-x;
         y: 0px;
@@ -4669,17 +3833,6 @@ export component ArrangementViewport inherits Rectangle {
         height: parent.height;
         clip: true;
 
-        // 播放头颜色（T-FIX-2003166，ISS-MX3D580R-E61FBB）：芯线改
-        // Tokens.playhead——深色自绘主题下它就是纯白 skin-text-strong（对最深
-        // 车道行底 #181719 实算 17.87:1，醒目度最高，Wang 定口径不回退）；
-        // 设计系统主题下它是 Palette.foreground，浅色车道底上实算 ≥3:1。
-        // 芯线外再套 1px skin-text-strong 描边：同一根线会划过卷帘的深色
-        // 行底（roll-lane-black/white，主 #272c31/#2d3238，与主题无关），
-        // 深色芯线在那里只有 1.49:1，描边实算 13.10:1 兜底——判据按
-        // max(芯线，描边) ≥ 3:1 验收。深色自绘主题下芯线与描边同为近白，
-        // 整根仍读作纯白播放头（只是宽 2px→4px）。只改编曲区这一处落点，
-        // ⛔ 不动 Theme.accent 本体（全局唯一强调色，录音键 ● 与循环带等
-        // 仍用它）；钢琴卷帘播放头在 piano_roll.slint 同笔改同一结构。
         Rectangle {
             x: root.playhead-px - root.scroll-x - 1px;
             y: 0px;
@@ -4697,7 +3850,6 @@ export component ArrangementViewport inherits Rectangle {
                 background: Tokens.playhead;
             }
 
-            // Diamond head at ruler top（描边 + 芯线同心）
             Rectangle {
                 x: -4px;
                 y: 0px;
@@ -4718,7 +3870,6 @@ export component ArrangementViewport inherits Rectangle {
         }
     }
 
-    // ─── Arrangement Local Menus Backdrop & Popovers ───────────
         if root.active-local-menu != "" : TouchArea {
             x: 0px;
             y: 0px;
@@ -4841,10 +3992,6 @@ export component ArrangementViewport inherits Rectangle {
             }
         }
 
-    // ISS-MX9HEO4X-000901：片段右键菜单改画在**主窗口画布内**，不再用
-    // `PopupWindow`。Windows 上后者另开顶层窗口，实机截图看不到、主窗口 UIA
-    // 也枚举不到 Menu/MenuItem ⇒「右键片段头无菜单、重命名入口不可达」。
-    // 覆盖层与片段菜单共用同一套坐标（根坐标），点外按下即关闭。
     if root.clip-context-open : Rectangle {
         x: 0px;
         y: 0px;
@@ -4887,8 +4034,6 @@ export component ArrangementViewport inherits Rectangle {
                     label: @tr("切分于播放头");
                     activate => { root.execute-action("clip-split-playhead"); }
                 }
-                // T-FIX-2006644（WIN-114 裁决）：与编辑菜单 / 键盘共用同一条
-                // 删除 / 复制 / 合并实现，拒绝理由逐条上 toast，不静默。
                 TrackContextMenuItem {
                     a11y-id: "arrangement-clip-context-delete";
                     label: @tr("删除片段");
@@ -4944,8 +4089,6 @@ export component ArrangementViewport inherits Rectangle {
                     label: @tr("峰值归一化（-1 dB）");
                     activate => { root.execute-action("clip-normalize-peak"); }
                 }
-                // T-FIX-2005576：片段增益数值入口。输入非法（空 / NaN / inf）时宿主
-                // 响亮拒绝，不写工程；有效值走与归一化同一条 Op::SetClipGain。
                 Rectangle {
                     height: 48px;
                     Text {
@@ -4990,8 +4133,6 @@ export component ArrangementViewport inherits Rectangle {
         }
     }
 
-    // T-FIX-166：轨道头右键菜单仍用原生 `PopupWindow`（本次缺陷只命中片段菜单；
-    // 轨道头的 Windows 实机表现不在 ISS-MX9HEO4X-000901 的证据范围内）。
     track-context-popup := PopupWindow {
         x: root.track-context-menu-x;
         y: root.track-context-menu-y;
@@ -5010,7 +4151,6 @@ export component ArrangementViewport inherits Rectangle {
                 padding: 4px;
                 spacing: 0px;
 
-                // 录音臂是**开/关**（文案随当前轨道状态切换，两条 msgid 都已在词表里）。
                 TrackContextMenuItem {
                     a11y-id: "arrangement-track-context-arm";
                     label: root.track-context-armed ? @tr("取消录音准备") : @tr("录音准备 (Arm)");

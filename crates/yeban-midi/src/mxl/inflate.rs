@@ -1,78 +1,12 @@
 //! raw DEFLATE（RFC 1951）的**只读**解码器：零依赖、有界、无 `unsafe`、不 panic。
-//!
-//! ## 规范出处
-//!
-//! RFC 1951 *DEFLATE Compressed Data Format Specification version 1.3* 是**外部**规范，
-//! ⛔ 本仓库**不含**它的正文（与 `docs/ledger/integration-rulings-notes.md` 的 R1 同口径）。
-//! 本文件按该规范的三处实现：
-//!
-//! - **§3.1.1** 位的打包顺序：字节内**低位优先**；Huffman 码按**高位在前**填入；
-//!   `LEN` / `NLEN` 这类定长字段按低位优先 ⇒ 读出来就是小端 `u16`。
-//! - **§3.2.3 / §3.2.4 / §3.2.5** 块类型（`BTYPE` 0/1/2）、固定 Huffman 表、
-//!   长度与距离的基值/额外位表。
-//! - **§3.2.7** dynamic 块的码长表头（`HLIT` / `HDIST` / `HCLEN` 与 16/17/18 重复码）。
-//!
-//! `.mxl` 的 ZIP 条目载荷是 **raw** DEFLATE（⛔ 无 zlib 头、⛔ 无 gzip 头）⇒
-//! 本模块**不**校验 Adler-32 或 gzip CRC：完整性由 ZIP 条目**自己**的 CRC-32 字段保证
-//! （见 [`super`] 的 `read_entry`）。
-//!
-//! ## 多块流（`BFINAL` 链）与其判据
-//!
-//! RFC 1951 §3.2.3 允许一条流由**多个**块组成：只有 `BFINAL=1` 的块是最后一块。
-//! [`inflate_raw`] 因此**循环**读块，并在 `stored` 块之前把比特游标对齐到字节边界
-//! （§3.1.1 的余量丢弃）。
-//!
-//! 已提交语料**碰不到**这条路径：本机 8 个 `.mxl`（2 份已提交夹具 + 6 个真文件
-//! `/tmp/musicxml/**`，**未提交**）的 **16/16** 个 DEFLATE 流都是**单块**
-//! （首块 `BFINAL=1`；单位 = **流**；量法 = 本机手写的 raw-DEFLATE 块走查）。
-//! 该形状由 `crates/yeban-midi/tests/fixtures/README.md` 第 8 节的**自造**夹具
-//! （`zlib.compressobj` + `Z_FULL_FLUSH` ⇒ 3 块，中间那块是 `stored`）与判据
-//! `mxl_multiblock_deflate_stream_is_read_to_its_last_block` 钉住。
-//!
-//! ## 为什么 `.mxl` 需要**完整**窗口
-//!
-//! 本仓库实测：6 个真 `.mxl`（本机 `/tmp/musicxml/**`，**未提交**）的 `score.xml`
-//! DEFLATE 流的最远匹配距离落在 29393..32502 ⇒ 上界 **32502 > 16384**（16 KiB）。
-//! 因此 `MAX_WINDOW` 必须是 RFC 1951 的**完整 32 KiB**，16 KiB 的捷径不够。
-//!
-//! ⚠️ **上面那段是未提交语料**，所以它不构成判据。本票之前那 4 份**已提交** `.mxl` 夹具的
-//! **8 个** DEFLATE 流的最远匹配距离只有 **1881 / 1881 / 1881 / 1187**（`score.xml`）与
-//! 4×**95**（`META-INF/container.xml`）字节（量法 = 手写 raw-DEFLATE 走查器；单位 = 字节）
-//! ⇒ 在本票之前，把 `MAX_WINDOW` 从 `32768` 降到 `2048` 也不会让任何已提交判据变红。
-//! 本票因此补了两条证据：
-//!
-//! - **集成**（独立生产者 = CPython `zlib`）：已提交夹具
-//!   `tests/fixtures/handmade_mvp_partwise_long_match.mxl` 的 `score.xml` 里有一次距离
-//!   **32506** 字节的匹配（配方见 `tests/fixtures/README.md` 第 9 节），由判据
-//!   `mxl_long_range_match_needs_the_full_32_kib_window` 钉住。
-//! - **单元**（判据自己拼流，⛔ 不依赖生产者）：下面的判据
-//!   `full_window_match_is_accepted_and_the_history_check_runs_after_it` 用一条固定 Huffman 流
-//!   钉住 RFC 1951 的**精确**最大距离 **32768**（`zlib` 的 `MAX_DIST` 只到 **32506**
-//!   = `32768 - MIN_LOOKAHEAD(262)`，所以生产者给的流到不了这个边界）。
-//!
-//! ## 有界性（⛔ 不是音频线程）
-//!
-//! 本模块**不在**音频线程上被调用（MusicXML / `.mxl` 是离线导入）。
-//! 因此这里允许分配，但分配**有界**：输出不得超过调用方给的 `max_output`
-//! （上界在**每次**写入前检查 ⇒ 一个声明小、实际膨胀大的"压缩炸弹"会在上界处 `Err`，
-//! 而不是把内存吃光）。
-//!
-//! ## 不 panic 的承诺
-//!
-//! 任意输入只产生 `Ok` 或 [`InflateError`]：没有 `unwrap` / `expect` / 索引恐慌 /
-//! 算术溢出（表查找一律用 `get`，长度与距离相加前先查上界）。
 
 /// RFC 1951 §3.2.5 允许的最大 Huffman 码长（单位：**位**）。
 const MAX_CODE_BITS: usize = 15;
 
 /// RFC 1951 的滑动窗口上界（单位：**字节**）。
-///
-/// `32768` 是规范给出的最大值；距离码 29 的基值 24577 加 13 位额外位正好到 32768。
 const MAX_WINDOW: usize = 32 * 1024;
 
 /// 解码失败的**类别**：流本身坏了，还是调用方给的上界太小？
-///
-/// 这两件事必须分开：前者是**输入**的缺陷，后者是**调用方的策略**（同一份合法流换个上界就能读）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InflateErrorKind {
     /// 流本身非法（截断 / 未定义的块类型 / 越界的距离 …）。
@@ -129,14 +63,6 @@ const CODE_LENGTH_ORDER: [usize; 19] = [
 ];
 
 /// 解码一段 **raw** DEFLATE 流（`input` 必须以块边界结束；尾随字节不读）。
-///
-/// `max_output` 是**膨胀后**字节数的上界（单位：**字节**）。超过即 `Err`，
-/// 已分配的内存随即释放。
-///
-/// # Errors
-///
-/// 任意非法输入（截断 / 未定义的块类型 / 过度订阅的 Huffman 表 / 越界的距离 /
-/// 超过 `max_output`）都返回 [`InflateError`]。任意输入都**不** panic。
 pub fn inflate_raw(input: &[u8], max_output: usize) -> Result<Vec<u8>, InflateError> {
     let mut bits = Bits::new(input);
     let mut out: Vec<u8> = Vec::new();
@@ -248,16 +174,12 @@ impl Huffman {
             }
             counts[index] += 1;
         }
-        // 全为 0 = 这张表**没有**符号。合法：dynamic 块允许"一个都不用"的距离表
-        // （RFC 1951 §3.2.7 的注），只要数据里不出现距离码。
         if usize::from(counts[0]) == lengths.len() {
             return Ok(Self {
                 counts,
                 symbols: Vec::new(),
             });
         }
-        // Kraft 不等式：`left` 是这一层还剩多少码位；为负 = 过度订阅。
-        // `left > 0`（不完整）是**合法**的：单个距离码的表天然不完整。
         let mut left: i32 = 1;
         for &count in counts.iter().take(MAX_CODE_BITS + 1).skip(1) {
             left = (left << 1) - i32::from(count);
@@ -309,8 +231,6 @@ impl Huffman {
 }
 
 /// RFC 1951 §3.2.6 的固定 Huffman 表：literal/length 288 个符号、distance 30 个符号。
-///
-/// 表本身是常量，但构造要走同一套 `build` ⇒ 出错只会返回 `Err`（⛔ 不 panic）。
 fn fixed_tables() -> (Huffman, Huffman) {
     let mut literal_lengths = [0u8; 288];
     for (symbol, length) in literal_lengths.iter_mut().enumerate() {
@@ -322,7 +242,6 @@ fn fixed_tables() -> (Huffman, Huffman) {
         };
     }
     let distance_lengths = [5u8; 30];
-    // 两张表都由上面的字面常量导出 ⇒ `build` 只可能成功；此处仍不 panic。
     let literal = Huffman::build(&literal_lengths).unwrap_or(Huffman {
         counts: [0; MAX_CODE_BITS + 1],
         symbols: Vec::new(),
@@ -357,7 +276,6 @@ fn dynamic_tables(bits: &mut Bits<'_>) -> Result<(Huffman, Huffman), InflateErro
     let literal_count = bits.take(5)? as usize + 257;
     let distance_count = bits.take(5)? as usize + 1;
     let code_length_count = bits.take(4)? as usize + 4;
-    // RFC 1951 §3.2.7：`HLIT` 的合法范围是 257..=286、`HDIST` 是 1..=30。
     if literal_count > 286 {
         return Err(bits.error("literal/length 码数超过 286"));
     }
@@ -407,7 +325,6 @@ fn dynamic_tables(bits: &mut Bits<'_>) -> Result<(Huffman, Huffman), InflateErro
             _ => return Err(bits.error("码长符号不是 0..=18")),
         }
     }
-    // 没有块结束码 ⇒ 这个块永远不会结束（RFC 1951 §3.2.3 要求码 256 存在）。
     if lengths[256] == 0 {
         return Err(bits.error("缺失块结束码 256"));
     }
@@ -464,7 +381,6 @@ fn codes(
                 if out.len() + length > max_output {
                     return Err(bits.limit("输出超过上界"));
                 }
-                // 逐字节回拷：`back` 可以小于 `length`（重叠匹配），因此不能整段 `copy`。
                 let start = out.len() - back;
                 for offset in 0..length {
                     let byte = out[start + offset];

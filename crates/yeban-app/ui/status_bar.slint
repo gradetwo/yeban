@@ -1,190 +1,22 @@
-// 夜半 (Yeban) — 底部状态与提示栏 (24px)
-//
-// 规范来源 (Normative):
-//   - [UI-GRID-001] UI/UX 规范 §1.1: STATUS & TOOLTIP BAR (24px) ——
-//     选区信息 / 实时和弦识别 / 快捷键提示 / 硬件声卡采样率与性能状态
-//   - [UI-A11Y-003] §7.3: 屏读器要能朗读"当前轨道名称、推子分贝值、BPM 与光标小节拍号"
-//   - [UI-A11Y-004] §7.4: 高对比度下仍可读 (低对比灰蓝在 AAA 预算内选值)
-//
-// 本文件是 ADR-0001 D2 为了承载 24px 状态栏而**新增**的组件 (UI/UX §8 的清单里没有它,
-// architecture §8 的 4 文件清单里也没有)。裁决留痕见 ADR-0001 D2 与 notes。
-//
-// 数据流方向: 只读。`save-status` / `save-succeeded` 由 `app.slint` 的 `MainWindow`
-// 传入（宿主 `host::apply_save_outcome` 是唯一写者）；`selection` / `device` 由
-// `MainWindow.status-selection` / `.status-device` 传入（宿主 `host::apply_view`
-// 经 `host::publish_status_bar` 是唯一写者）。见下面的 R9 关闭登记。
-//
-// ⚠ **R9 关闭登记（2026-10-08，`line/app-r9pix`）—— 本段关闭台账 R9，取代下面那段"未修"登记**。
-// 本票把 `selection` / `device` 接上真实读数，并把 `chord` 的假读数换成"无读数"。
-// 三条都改**可见文本** ⇒ 默认帧像素改变 ⇒ `crates/yeban-app/tests/golden/linux/**`
-// 的 5 张基准**确定性过期**，必须按手动档 `gates-manual.yml` 的 `gate=goldens` 重录。
-// **本票未重录基准**：本机是 macOS（`PlatformTag::current()` 走 Macos 目录），
-// 且 `AGENTS.md` §5.2 禁止在本机编 slint ⇒ 无法产出 Linux 基准。物理影响面见提交说明。
-//
-// 逐条（原文 ⇒ 改后，以及真实数据源的 `file:line`）：
-//   ① `selection`: `"选区 1.1.000 – 5.4.480"` ⇒ `"选区 无"`。
-//      写者 = `host::apply_view` → `host::publish_status_bar`（`crates/yeban-app/src/host.rs`）。
-//      数据源 = `ViewState::selection_tick_span`（`crates/yeban-app/src/bridge.rs` 的
-//      `pub fn selection_tick_span`）解析 `MainWindow.selected-ulids`；
-//      格式化 = `bridge::timecode_for_ticks`（`crates/yeban-app/src/bridge.rs` 的
-//      `pub fn timecode_for_ticks`）—— **不写第二份格式化实现**。
-//      有选区 ⇒ `选区 001.01.000 – 005.04.480`（与走带那一格**同一个**格式）；
-//      空选区 ⇒ `选区 无`。原文的 `1.1.000` 连格式都与本 app 不一致。
-//   ② `chord`: `"Cmaj7"` ⇒ `"(none)"`（**能力缺口登记，不是接线**）。
-//      `crates/yeban-app/Cargo.toml` 里没有 `yeban-theory` 依赖键 ⇒ app 侧**没有**
-//      和弦识别能力，本票**不加**这条依赖边。`chord` 因此是三条里**唯一没有宿主写者**
-//      的一条。⚠ 这一格**必须**保留 ASCII 字符（`(none)` = 6 个带墨迹的字形，
-//      不少于原文 `Cmaj7` 的 5 个），而不是空串或纯汉字 —— 那是**为了让
-//      `src/test_port_adapter.rs` 的 `[D24]`「字体非 tofu」对照样本仍然有牙**：
-//      该判据是 `cjk_ink > reference_ink` 且对照就是这一格；对照若是纯汉字，
-//      在没有 CJK 字体的 runner 上两侧一起塌到 0，判据会**变成永远绿**。
-//   ⚠ 就地加注（2026-11-17，`line/drum-machine-p1` 第三轮修复）：上面「`crates/yeban-app/Cargo.toml`
-//      里没有 `yeban-theory` 依赖键」一句已过期 —— 鼓机线自 2026-11-17 起真实调这条边，但**只供
-//      鼓机生成**（`bridge::drum_gen_ops` / 对话框 / 风格注册），不接和弦识别。`chord` 仍无写者、
-//      仍显示 `(none)`，能力缺口未变；守卫见 `tests/status_bar_honesty.rs` 判据 ④（已改写为白名单口径）。
-//   ③ `device`: `"48 kHz / 24-bit · DSP 3.2% · 目标 120 FPS"`
-//      ⇒ `"48 kHz / 32-bit float · 目标 120 FPS"`。
-//      写者 = `host::apply_view` → `host::publish_status_bar`。
-//      数据源 = `ViewState::audio_config_display`，它在 `bridge::ViewState` 的构造里由
-//      `project.audio_config.sample_rate` / `project.audio_config.bit_depth` 经
-//      `bridge::audio_config_display`（`crates/yeban-app/src/bridge.rs`）唯一一次格式化。
-//      模型默认值：`BitDepth::Float32`（`crates/yeban-model/src/project.rs` 的
-//      `enum BitDepth` 上的 `#[default]`）与 `SampleRate::default()` = `Hz48000`
-//      （同文件的 `impl Default for SampleRate`）；引擎只协商 `f32`（`DeviceOpening`
-//      的文档，`crates/yeban-app/src/engine_host.rs`）。
-//      ⇒ `24-bit` 是假的；`DSP 3.2%` 是**编造的性能读数** ⇒ **删掉那一格**：
-//      没有真实读数就不填。口径（先说单位再量）：对象 = `crates/yeban-app/src` 下全部
-//      `.rs` **去掉 `//` 注释之后**的代码文本，单位 = 命中行数，`dsp_load` / `cpu_load` /
-//      `load_percent` 合计命中 **0**。⚠ 复核要**先去掉注释**（登记与注释自身含这三个词）。
-//      `目标 120 FPS` 保留 —— 它是 `[UI-GRID-004]` 的**目标值**，文本自己写着"目标"，
-//      不是实测读数。
-//   ④ `device` 的 `accessible-label`: `"硬件声卡采样率与性能状态"` ⇒
-//      `"音频配置与性能目标"`。那两格读数来自**工程音频配置**（引擎据此向声卡协商），
-//      不是声卡**协商回来**的读数 —— 原文标签把前者说成了后者。注册表标签同步改
-//      （`crates/yeban-app/src/elements.rs`；判据 `src/test_port_adapter.rs` 断言
-//      运行时 `accessible-label` == 注册表 `label`）。
-//
-// ⚠ **仍未做（本票明文不做，如实登记）**：这三格只有 `accessible-label`、**没有**
-// `accessible-value` ⇒ 屏读器念得出"选区信息"这个名字，念不出**选区本身**；
-// 运行时的内省面（`ui/tree` 的 `value`）也因此读不到这三格的文本。
-// 于是"接线真的到了界面"这件事今天只有两条观测面：① 像素（基准逐字节）；
-// ② `tests/status_bar_honesty.rs` 的源码文本判据。补 `accessible-value` 属
-// `[UI-A11Y-003]` 的独立切片（它改无障碍树、要配套的运行时判据），不在本票改动面。
-//
-// ✅ **`[UI-A11Y-003]` 关闭登记（`[PATCH UI-A11Y-003]`）**：上面那段"仍未做"已由
-// 本次切片关闭 —— `selection` / `chord` / `shortcut-tip` / `device` 四格各补一条
-// `accessible-value`，值 = 各自的可见文本（同一个属性或同一个表达式 ⇒ ⛔ 不是
-// 第二份真相源）。屏读器与 `ui/tree` 的 `value` 因此能现读这几格的内容，
-// "接线真的到了界面"从两条观测面变成三条（像素 / 源码判据 / 无障碍读数）。
-// ⚠ 只加无障碍属性 ⇒ ⛔ 不改可见文本、⛔ 不新增可寻址节点 ⇒ 5 张金帧一位不动。
-// ⚠ `chord` 的 `accessible-label` 同步改成如实描述 —— 原名"实时和弦识别"是**假承诺**
-//   （app 侧没有 `yeban-theory` 依赖边、这一格没有宿主写者、永远显示 `(none)`）；
-//   `src/elements.rs` 的注册表标签逐字同步（判据要求运行时 label == 注册表 label）。
-// ⚠ 保留下面所有带日期的历史记录原文（本仓纪律：带日期的记录只标注、不改写）。
 
-// 下面这段是**本票之前**的登记，按纪律保留原文（带日期的历史记录不改写）：
-//
-// ⚠ **诚实性审计登记（2026-10-08，那一票未修，如实登记不假装）**：
-// 上面那句原来写的是"所有值都是**演示数据**，由 app.slint 的 MainWindow 传入" —— 那是**假的**：
-// `selection` / `chord` / `device` 三个属性
-// （基线提交 `18a8874` 里它们是 `:37` / `:38` / `:40`；本票只改注释 ⇒ 行号会漂，
-// 因此判据按**属性名**寻址，见 `tests/status_bar_honesty.rs`）
-// **没有任何宿主写者**（`git grep -n 'set_selection\|set_chord\|set_device' crates/yeban-app/src`
-// 命中 0），而 `crates/yeban-app/ui/app.slint` 的 `StatusBar { … }` 实例只传了
-// `save-status` / `save-succeeded` ⇒ **界面显示的就是这三条属性默认值**。
-// 三条里最糟的是 `device` 的 `"DSP 3.2%"`：那是一个**编造的性能读数**。
-// 而这三格在**默认帧里就可见**（与 AI 徽章同一类，且更显眼）。
-//
-// **本票（`line/app-r9`，2026-10-08）复测** —— 三条默认值**一个字符都没动**（动它必改基准），
-// 本票只把代价量清楚并登记。四条读数都是本机跑出来的，每条带出处：
-//
-//   ① 5 张 Linux 基准**没有遮罩**这三格。基准 PNG 里
-//      `status-bar-selection (8,1056,220,24)` 非黑像素 **5280/5280**、
-//      `status-bar-chord (236,1056,96,24)` **2304/2304**、
-//      `status-bar-device (1652,1056,256,24)` **6144/6144**（不同颜色 127 / 155 / 167）
-//      ⇒ 这三格**逐字节**参与比对 —— 动态区遮罩只走 MCP 预览那条路
-//      （`crates/yeban-ui-mcp/src/surface.rs:631`、`src/test_port_adapter.rs:958`），
-//      不进 `src/test_port_adapter.rs:174` 的 golden 比对。
-//      改这三条中的**任何一条** ⇒ `crates/yeban-app/tests/golden/linux/**` 的 5 张**确定性过期**。
-//   ② `selection` 连**格式**都与 app 自己的唯一时间码不一致：基准里走带那一格渲染的是
-//      `001.01.000`（`bridge.rs:615` 的 `{bar:03}.{beat:02}.{in_beat:03}`），而这里写 `1.1.000`。
-//      ⇒「接线真实数据但文本格式不变」对 `selection` **不成立**：要么改格式，要么写第二份
-//      格式化实现 —— 而 `bridge.rs:624` 明确只许一份（`timecode_for_ticks`）。
-//   ③ `24-bit` 与两处权威默认值都矛盾：模型 `ProjectAudioConfig.bit_depth` 的默认值是
-//      `BitDepth::Float32`（`crates/yeban-model/src/project.rs:137,143`），引擎只协商 `f32`
-//      （`src/engine_host.rs:307`）。`48 kHz` 那一半与默认值一致：`SampleRate::default() = Hz48000`
-//      （`crates/yeban-model/src/project.rs:216`）与 `EngineConfig::default().sample_rate = 48_000`
-//      （`crates/yeban-engine/src/device.rs:83`）。
-//   ④ `"DSP 3.2%"` 与 `"目标 120 FPS"` 今天**没有数据源**（本票实测）：`grep -rni
-//      'dsp_load|cpu_load|load_percent' crates/yeban-app/src` 命中 **0**；app 里也没有运行时
-//      FPS 读数（唯一相关的是 `src/test_port_adapter.rs:1451` 那条 `#[ignore]` 的手动档基准）。
-//
-// **逐条处置（按"能真接就真接"排序；三条都卡在同一处：改可见文本）**：
-//   ① `selection` —— 可接线面是 `bridge.rs:1800` 的 `ViewState::selection_tick_span`
-//      （`Z` 键已在用：`src/host.rs:2683`）；但如 ② 所述，接上**必然**改格式或加第二份实现。
-//   ② `chord` —— **只登记，不加依赖**：实测 `cargo tree -p yeban-app -e normal --locked` 里
-//      `yeban-theory` 命中 **0** ⇒ 能力不存在；本票**不**为它加依赖边。
-//   ③ `device` —— 真读数在 `src/engine_host.rs:312` 的 `DeviceOpening`
-//      （`sample_rate` / `channels`；生产路径 `src/main.rs:277,282` 已经拿到它），
-//      但 `24-bit` 要换成真位深、`"DSP 3.2%"` 必须删 ⇒ 同样是改可见文本。
-//   ⇒ 三条的**用户可见**处置都要一次基准重录（手动档 `gates-manual.yml` 的 `gate=goldens`，
-//     重录后由人复核）。本票**停在测量**：等负责人排重录，再落文本。
-//
-// ⚠ **上面这段的结论已被本文件顶部的 R9 关闭登记取代**（三条里 `selection` / `device`
-// 已有宿主写者、`chord` 已改成"无读数"）。保留它是为了留下测量过程。
-//
-// ⭐ **无声态登记（T-FIX-2014002，审计 476 F1）**：`device` 格在**有设备**时仍是工程
-// 音频配置（`host::publish_status_bar` ← `ViewState::audio_config_display`）；
-// **没有输出设备**时（启动开设备失败 / 端点看护确认无设备）同一格改写九语无声文本
-// （`host::STATUS_DEVICE_SILENT` / `status_device_silent_for`），设备成功打开后换回配置。
-// 开关是 `MainWindow.audio-output-silent`（宿主写者：启动腿 / 面板刷新 / 端点看护 /
-// 换工程重开腿）。默认 `false` ⇒ 默认帧像素不动，上面"改这三条 ⇒ 5 张基准过期"的
-// 结论不受影响（无声文本只在真实无设备运行时出现，基准 harness 从不置这个标志）。
-//
-// 这份登记与"三条默认值 = 基准里那三格"的绑定，现在由 `tests/status_bar_honesty.rs` 的
-// **七条**判据看守（无读数形态 / 登记点名数据源 / 写者唯一且 `chord` 无写者 /
-// `yeban-theory` 边只供鼓机生成 / 空选区文本只有一个口径 / 负载读数仍为 0 /
-// 无声态接线真的落地）。
 
 import { Tokens, UiText, UiMonoText } from "tokens.slint";
 
 export component StatusBar inherits Rectangle {
-    // 下面三条是**"还没有读数"的形态**，不是任何具体读数 —— 有读数的形态由宿主写者
-    // 注入（`selection` / `device`），`chord` 则永远停在无读数形态（能力不存在）。
     in property <string> selection: @tr("选区 无");
     in property <string> chord: "(none)";
     in property <string> tip: @tr("空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)");
-    // T-FIX-1055：框选修饰键提示只在编曲上下文出现（宿主绑 arrangement-view）。
     in property <bool> marquee-hint-visible: false;
     in property <string> device: "—";
-    // `ROAD-M4-008` 选项 (a)：最近一次**保存**的结果原话（宿主唯一写者）。
-    // 它取代"快捷键提示"这一格（提示仍然在 `accessible-label` 里）；
-    // 空串（还没按过保存）⇒ 回落到提示文本，状态栏不会空着一块。
     in property <string> save-status: "";
-    // 保存成功 / 被拒（宿主注入的读数，`.slint` 只用来选颜色）。
     in property <bool> save-succeeded: false;
 
-    // ⭐ 任务单 `#187`：中间那一格（快捷键提示 / 最近一次保存回执）的**宽度**。
-    //
-    // 宽档仍是 `ROAD-M4-008` 的 480px（⛔ 一位不动）；窗口窄到 `root.width < 1092` 时
-    // 收到 `root.width - 612px` —— 612 = 本格左沿 344 + 右格（`status-bar-device`）
-    // 左沿偏移 268，于是**本格右沿恒 ≤ 右格左沿**。
-    // 1024 档实测（`#187` 修前）：本格 `(344, 776, 480, 24)` ⟂
-    // `status-bar-device (756, 776, 256, 24)` ⇒ 相交 **68 × 24 px²**；
-    // 修后本格 `(344, 776, 412, 24)`，右沿 `756 = 756` ⇒ 边贴边、⛔ 不算相交。
-    // ⚠ 两格（`status-bar-shortcut-tip` / `status-bar-save-status`）**共用**这一条宽度：
-    // 它们按设计同住一块矩形、`visible` 互斥 ⇒ 修一格必须同时修另一格，否则保存过之后
-    // 同一个缺陷会以另一个 id 回来。
     property <length> tip-width: max(0px, min(480px, root.width - 612px));
-    // T-FIX-1055：提示只占 tip 格右侧到「音频配置」格左侧的余量；
-    // 窄窗余量不足 120px 时整条不画（⛔ 不溢出、不裁掉走带/读数）。
     property <length> marquee-hint-x: 344px + root.tip-width + 8px;
     property <length> marquee-hint-width: max(0px, root.width - 268px - root.marquee-hint-x - 8px);
 
     min-height: Tokens.status-bar-height;
     max-height: Tokens.status-bar-height;
-    // 二期质感: 状态栏底走 §10 面板刷 (flat 走色值支: 渐变刷的边缘 AA
-    // 与纯色填充不一致, 一期三元口径)。
     background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
     border-width: 1px;
     border-color: Tokens.line;
@@ -204,9 +36,6 @@ export component StatusBar inherits Rectangle {
         accessible-role: text;
         accessible-id: "status-bar-selection";
         accessible-label: @tr("选区信息");
-        // ⭐ [PATCH UI-A11Y-003]：可见文本 = `accessible-value` ⇒ 屏读器与 `ui/tree`
-        // 的 `value` 读到的是**同一串字节**（与 `module-last-status` 同款纪律）。
-        // 只加无障碍属性 ⇒ ⛔ 不改可见像素 ⇒ 5 张金帧一位不动。
         accessible-value: root.selection;
     }
 
@@ -218,23 +47,13 @@ export component StatusBar inherits Rectangle {
         text: @tr("和弦 {}", root.chord);
         color: Tokens.gold;
         font-size: Tokens.font-size-xs;
-        // T-FIX-947: 与同文件 shortcut-tip / save-status 两条对齐 —— 96px 固定宽的
-        // 动态和弦名在长译文下会被硬裁；elide 只改绘制，accessible-value/label 不动。
         overflow: elide;
         accessible-role: text;
         accessible-id: "status-bar-chord";
-        // ⭐ [PATCH UI-A11Y-003]：原名"实时和弦识别"是**假的承诺** —— app 侧没有
-        // `yeban-theory` 依赖边、这一格没有宿主写者、永远显示 `(none)`（R9 登记）。
-        // 改成如实描述，⛔ 不改可见文本（`(none)` 是 D24 字体 tofu 判据的对照样本）。
         accessible-label: @tr("和弦识别（当前版本无读数）");
         accessible-value: @tr("和弦 {}", root.chord);
     }
 
-    // 快捷键提示（原来的那一格，仍在注册表里：`status-bar-shortcut-tip`）。
-    //
-    // `ROAD-M4-008` 之后它与"最近一次保存的结果"**共用**同一块 480px：
-    // 没按过保存时显示提示，按过之后显示那条结果 —— 两个语义节点都在，
-    // `visible` 保证同一时刻只有一个在画（重叠的两段文字是渲染缺陷，不是功能）。
     UiText {
         x: 344px;
         y: 0;
@@ -244,22 +63,13 @@ export component StatusBar inherits Rectangle {
         text: root.tip;
         color: Tokens.ink-2;
         font-size: Tokens.font-size-xs;
-        // ⭐ 窄窗收尾：`tip-width = min(480, width - 612px)`，窗口一窄这条提示就装不下；
-        //   `UiText` 默认溢出是硬裁，末段会被从**字形中间**切掉（实机 973×600 下
-        //   尾部只剩半截 `[1 A/R 监听`，看着像乱码）。改 `elide` ⇒ 收尾成 `…`。
-        //   ⛔ 不动 `text`/`accessible-value`：`d_ui_27` 判据钉的是那串承诺的**内容**，
-        //   省略号只改**绘制**，两个语义通道读到的仍是同一整句。
         overflow: elide;
         accessible-role: text;
         accessible-id: "status-bar-shortcut-tip";
         accessible-label: @tr("快捷键提示");
-        // ⭐ [PATCH UI-A11Y-003]：提示的**内容**此前只能靠像素读；现在 `ui/tree` 的
-        // `value` 与屏读器能现读到同一句（`d_ui_27` 判据钉的那一串承诺）。
         accessible-value: root.tip;
     }
 
-    // 最近一次保存的结果 / 当前打开工程 —— 宿主 `host::apply_save_outcome`（保存回执）
-    // 与 `host::apply_opened_project_save_status`（打开/新建后刷新为当前工程路径）是两处写者。
     UiText {
         x: 344px;
         y: 0;
@@ -269,28 +79,13 @@ export component StatusBar inherits Rectangle {
         text: root.save-status;
         color: root.save-succeeded ? Tokens.ink-1 : Tokens.record-red;
         font-size: Tokens.font-size-xs;
-        // 同 `status-bar-shortcut-tip`：保存回执可能比 480px 长（含路径/字节数），
-        // 硬裁会把结论（"已保存" / "保存被拒"）从字形中间切掉 ⇒ 一律省略号收尾。
         overflow: elide;
         accessible-role: text;
-        // 这是一个**独立**的语义节点（不是把提示节点改个名）：判据按 `[UI-TEST-001]` 的
-        // 语义 ID 寻址它，屏读器按它念出最近一次保存的结果。
         accessible-id: "status-bar-save-status";
         accessible-label: @tr("最近一次保存工程的结果");
-        // ⭐ 缺陷 **D-UI-9**：`accessible-label` 是**静态**说明句，真正的回执在 `text` 里，
-        // 而控制面的属性清单（`yeban-ui-test-port::inspect::property_of`）没有"读 text 内容"
-        // 这一格 —— 上游 `ElementHandle` 也**没有** `accessible_name()`（1.18.1 只有
-        // label / value / description / id / checked …）。于是自动化只能看出"这格出现了"，
-        // **读不出它写了什么**：人看见"已保存 10668 字节 → …"，脚本看见"最近一次保存工程的结果"。
-        // 把同一句话再声明成 `[ARCH-UI-004]` 的绑定状态（`accessible-value`），两个通道
-        // （`ui/property` 与 `ui/node` 的 `value`）就都能现读，⛔ 不需要截图 OCR、
-        // ⛔ 不需要给测试留一条 Rust 侧后门（判据走的是与脚本**同一个** JSON 行协议）。
         accessible-value: root.save-status;
     }
 
-    // T-FIX-1055：编曲画布聚焦时的框选修饰键提示 —— 弱化小字，复用同一
-    // msgid 给可见文本与无障碍值（⛔ 不新增第二份文案），只在相关上下文出现。
-    // 与走带 / 选区 / 音频配置三格都不相交：`marquee-hint-width` 就是三格之间的余量。
     if root.marquee-hint-visible && root.marquee-hint-width >= 120px : UiText {
         x: root.marquee-hint-x;
         y: 0;
@@ -317,11 +112,7 @@ export component StatusBar inherits Rectangle {
         horizontal-alignment: right;
         accessible-role: text;
         accessible-id: "status-bar-device";
-        // 标签说"音频配置"而不是"硬件声卡"：这两格读数是**工程音频配置**
-        // （`project.audio_config`，引擎据此向声卡协商），不是声卡协商回来的结果。
-        // 注册表标签必须逐字相同（`crates/yeban-app/src/elements.rs`）。
         accessible-label: @tr("音频配置与性能目标");
-        // ⭐ [PATCH UI-A11Y-003]：真实工程音频配置（`audio_config_display`）也能被读屏读到。
         accessible-value: root.device;
     }
 }

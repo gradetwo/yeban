@@ -1,43 +1,4 @@
 //! 音频切片：onset 检测切出片段 → 三变形 → 淡入淡出。
-//!
-//! ## 它补的是哪一格
-//!
-//! Wang 2026-11-10 的缺口分级（C 级第 2 条）指出：`chop.py` 在仓库外做
-//! "onset 检测切到字 → tape（变速变调）/shift/stretch 三变形 → 4/10 ms
-//! 淡入淡出"，而 yeban 里没有"切成采样器 region"这个动作 ——
-//! `import_audio` 只能整条导入；`transient` 是 [`crate::shaping`] 里的
-//! 瞬态塑形**效果器**（改音色，不检测）；`anatomy.rs` 是 Anatomy 底鼓
-//! **合成器**（发声，不检测）；全仓没有任何音频 onset 检测。
-//! 本模块就是那个动作的 DSP 核：切点、三变形、淡入淡出；落盘成采样器
-//! region（SFZ 文本 ＋ 每片一段 WAV）由 [`yeban-app` 的 `audio_slicer`
-//! 模块](../yeban-app/src/audio_slicer.rs)接在 CLI 出口上。
-//!
-//! ## 流程口径（与 chop.py 的对应关系）
-//!
-//! `chop.py` 本身已随 2026-11-09 的清理从工作区删除，流程以 Wang
-//! 2026-11-10 报告的一行为准（"onset 检测切到字 → tape（变速变调）/
-//! shift/stretch 三变形 → 4/10 ms 淡入淡出"），细节按下面逐条钉死：
-//!
-//! | 步骤 | 本模块的做法 | 与 chop.py 的对应 |
-//! | :--- | :--- | :--- |
-//! | onset 检测 | 预加重（一阶差分）＋ 帧能量通量 ＋ 自适应阈值（局部中位数 × 系数）＋ 最小间隔贪心取峰 | "onset 检测切到字"；无 FFT、无新依赖 |
-//! | tape（变速变调） | [`tape_varispeed`]：Catmull-Rom 三次插值重采样，时长与音高同变 | "tape（变速变调）"；⚠ `yeban-dsp` 的 [`crate::tape`] 是**饱和器**，不是变速 —— 不要混淆 |
-//! | shift（移调） | [`crate::vocal_pitch_shift::PitchShifter`]（周期重采样，时长不变） | "shift"；切片按整段浊音处理（`voiced` 全真），因切片本就是唱出的音节 |
-//! | stretch（拉伸） | [`crate::vocal_timemap::render_continuous_timemap`]（signalsmith，音高不变） | "stretch"；均匀映射（单段直线） |
-//! | 淡入淡出 | [`apply_fades`]：线性，淡入 4 ms、淡出 10 ms | "4/10 ms 淡入淡出"：淡入 4 ms、淡出 10 ms |
-//!
-//! ## 离线限定
-//!
-//! 与 [`crate::vocal_pitch_shift`] / [`crate::vocal_timemap`] 同款：
-//! 本模块只用于离线切片，**绝不进入实时回调** ——
-//! [`detect_onsets`] 返回 `Vec`、 [`tape_varispeed`] 分配输出，
-//! 不是逐块定长预算。调用方必须在离线线程调用。
-//!
-//! ## 确定性
-//!
-//! 全部参数钉死在常量里（帧长／跳长／阈值系数／淡入淡出毫秒数），
-//! 不读时钟、不读环境变量、不引入随机源；同一输入逐位相同
-//! （判据 `detecting_the_same_audio_twice_gives_the_same_cuts` 钉住）。
 
 use std::cmp::Ordering;
 
@@ -65,9 +26,6 @@ pub const STRETCH_RATE_MIN: f32 = 0.25;
 pub const STRETCH_RATE_MAX: f32 = 4.0;
 
 /// 相对通量下限：通量须 ≥ 帧能量的此比例才算 onset。
-/// 稳态音的窗长抖动（窗内非整数周期所致）≤ 帧能量的约 1.7%（440 Hz）
-/// ～约 14%（55 Hz 纯正弦最坏情形）；真起音一跳内能量翻倍级跳变，
-/// 通量 ≥ 帧能量的约 50%。15% 把两者分开。
 pub const RELATIVE_FLUX_MIN: f32 = 0.15;
 /// onset 检测的选项（全部有缺省；非法值防御性落回缺省，不 panic）。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,7 +56,6 @@ impl Default for OnsetOptions {
 
 impl OnsetOptions {
     /// 钳到合法域的副本：跳长／窗长非零、系数与间隔为正且有限、底线有限。
-    /// 非法值落回缺省（调用方传错不 panic、不静默接受一个无意义的检测器）。
     #[must_use]
     pub fn sanitised(self) -> Self {
         let defaults = Self::default();
@@ -167,7 +124,6 @@ impl core::fmt::Display for SlicerError {
 impl std::error::Error for SlicerError {}
 
 /// 非有限样本归零（与 [`crate::shaping`] 同一条理由：`NaN` 会污染
-/// 能量统计与插值，归零是最保守的处置）。
 #[inline]
 #[must_use]
 fn sanitise(value: f32) -> f32 {
@@ -175,21 +131,6 @@ fn sanitise(value: f32) -> f32 {
 }
 
 /// 检测 onset，返回切点（采样下标，升序）。
-///
-/// 算法（无 FFT、无新依赖，全部参数见 [`OnsetOptions`]）：
-/// 1. 预加重（一阶差分 `x[n] − x[n−1]`）：起音的瞬态比稳态响得多，
-///    差分后起音凸出、稳态被压住；
-/// 2. 帧能量：窗 `window_frames`、跳 `hop_frames`，帧内预加重样本的均方；
-/// 3. 能量通量：`max(0, E[k] − E[k−1])`（只看"变响"，不看"变轻"）；
-/// 4. 自适应阈值：`max(局部 ±10 帧通量中位数 × 系数, 绝对底线)`，
-///    且帧能量本身也要过绝对底线（静音段不触发）；再加一道相对门：
-///    通量须 ≥ 帧能量的 15%（稳态音的窗长抖动再大也不过约 14%，
-///    真起音一跳内通量 ≥ 帧能量的约 50%）；
-/// 5. 局部峰：通量不小于左右邻帧；
-/// 6. 最小间隔贪心：按通量从大到小收，离已收切点不足 `min_gap_ms` 的不要。
-///
-/// 切点是帧起点（`k × hop`），误差不大于一跳（512 @ 48 kHz ≈ 10.7 ms）。
-/// 空输入或采样率为 0 ⇒ 空（不是错误：没有音频就没有切点）。
 #[must_use]
 pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) -> Vec<usize> {
     let options = options.sanitised();
@@ -200,10 +141,6 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
     let window = options.window_frames.max(hop);
     let n_frames = samples.len().div_ceil(hop);
 
-    // 帧能量（预加重后均方；末帧零填充到窗长）。
-    // ⚠ 预加重是流式差分：每帧首的"前一样本"是本帧起点的前一个样本
-    // （不是上一帧的末样本 —— 帧 50% 重叠，上一帧末尾比本帧起点晚半帧；
-    // 拿错会把相隔 511 个样本的两值相减，每帧首注入一个假尖峰）。
     let mut energy = Vec::with_capacity(n_frames);
     for frame in 0..n_frames {
         let start = frame * hop;
@@ -228,25 +165,17 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
         energy.push(if count > 0 { sum / count as f32 } else { 0.0 });
     }
 
-    // 能量通量（只取正向）。
     let mut flux = Vec::with_capacity(n_frames);
     for frame in 0..n_frames {
         let prev_energy = if frame == 0 { 0.0 } else { energy[frame - 1] };
         flux.push((energy[frame] - prev_energy).max(0.0));
     }
 
-    // 绝对底线：dBFS RMS → 能量（均方）。
     let energy_floor = libm::powf(10.0, options.floor_db / 10.0);
     let min_gap = ((options.min_gap_ms / 1000.0) * sample_rate as f32)
         .round()
         .max(1.0) as usize;
 
-    // 候选：过阈值 ＋ 局部峰。两道门缺一不可：
-    // ① 自适应阈值（局部通量中位数 × 系数，与绝对底线取大）—— 适应局部
-    //    响度与抖动水平；② 相对通量下限（通量 ≥ 帧能量的 15%）—— 稳态
-    //    音的窗长抖动（窗内非整数周期所致）再大也不过帧能量的约 14%，
-    //    真起音一跳内通量 ≥ 帧能量的约 50%，15% 把两者分开。
-    //    只留 ① 时，440 Hz 稳态正弦的抖动峰会贴着阈值线过关（实测）。
     let mut candidates: Vec<(usize, f32)> = Vec::new();
     for frame in 0..n_frames {
         if energy[frame] <= energy_floor || flux[frame] <= energy_floor {
@@ -283,7 +212,6 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
         candidates.push((frame, flux[frame]));
     }
 
-    // 最小间隔贪心：通量大的先收，近的不要；最后按时间排回升序。
     candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
     let mut accepted: Vec<usize> = Vec::new();
     for (frame, _) in candidates {
@@ -300,15 +228,6 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, options: &OnsetOptions) 
 }
 
 /// tape 变速变调（`rate` = 输出速率 / 输入速率：`> 1` 变快变高，`< 1` 变慢变低）。
-///
-/// 输出长度 `⌊输入帧数 / rate⌋`、音高 × `rate`：`rate = 2` 时一首 440 Hz 的
-/// 正弦出来是 880 Hz、时长一半。插值是 Catmull-Rom 三次（边缘下标夹住，
-/// 不越界）；非有限输入样本按 0 处理。
-///
-/// # Errors
-///
-/// `rate` 非有限或不在 [`TAPE_RATE_MIN`]..=[`TAPE_RATE_MAX`] 内时
-/// [`SlicerError::RateOutOfRange`]（调用方如实报，不静默钳位）。
 pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerError> {
     if !rate.is_finite() || rate < TAPE_RATE_MIN || rate > TAPE_RATE_MAX {
         return Err(SlicerError::RateOutOfRange {
@@ -352,9 +271,6 @@ fn catmull_rom(samples: &[f32], pos: f32) -> f32 {
 }
 
 /// 淡入淡出（就地）：线性淡入 [`FADE_IN_MS`]、线性淡出 [`FADE_OUT_MS`]。
-///
-/// 首样本 ×0、淡入结束处 ×1、末样本 ×0；片段短于两淡入淡出之和时，
-/// 淡入取 `len/2`、淡出取剩余（不重叠、不反向）。空输入与采样率 0 ⇒ 不动。
 pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
     let len = samples.len();
     if len == 0 || sample_rate == 0 {

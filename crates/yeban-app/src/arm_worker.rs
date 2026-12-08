@@ -1,52 +1,4 @@
 //! ⭐ ⭐ **发布装载的后台线程**（CODE_AUDIT_REPORT P0-7；L-03 全异步化）：把 SFZ
-//! 摊平与音频解码移出 UI 线程。
-//!
-//! ## 它解决的那一个问题
-//!
-//! `EngineHost::publish_project` 由 60 Hz UI 心跳驱动。缓存未命中的 SFZ 要
-//! 读盘＋解析＋解码它引用的全部样本，音频片段要解码＋重采样 —— 原本全在
-//! **主线程同步**发生：挂载大音源库后第一次发布冻结界面数秒（P0-7）。
-//!
-//! ## 模型（照仓内既有 `waveform_cache` 的后台线程模式，但所有权不同）
-//!
-//! * **每台宿主一条**：worker 住在 [`crate::engine_host::EngineHost`] 的私有
-//!   字段里（与 `sfz_cache` 同一条所有权裁决：生命周期＝这一代宿主、单写者、
-//!   判据可隔离），⛔ 不是全局。`waveform_cache` 的值是可丢弃的派生数据
-//!   （波形峰值），丢了重算即可；装载结果**不可丢弃**（发布在等它），因此
-//!   不用全局表＋轮询的形态，而用宿主私有的请求/结果通道。
-//! * **启动期常驻线程（L-03）**：`new()` 时一次性创建 **2 条**常驻工作线程
-//!   （名为 `yeban-arm-0` / `yeban-arm-1`，共用一条任务通道）；没有未命中
-//!   ⇒ 线程空闲等待，⛔ 不再“第一件工作才拉起”。两条线程让多轨 SFZ 与音频
-//!   解码并行；其中一条起不来 ⇒ 剩一条继续（1–2 条均可工作）。
-//! * **结果经通道回主线程**：worker 只做纯解码（SFZ 文件 ⇒ `SfzPlan`、
-//!   字节 ⇒ 定形 PCM），不碰缓存、不碰快照；主线程在下一次发布时收走结果
-//!   并入缓存（`SfzPlanCache::store_prepared`／`AudioPcmCache::absorb`）。
-//! * **失败响亮**：解码失败是结果的一种形态，经通道原样回主线程，由发布
-//!   路径以既有错误形态报出（SFZ ⇒ `EngineHostError::Sfz`；音频 ⇒ 注入
-//!   报告的跳过原因），⛔ 不在 worker 里吞掉。
-//! * **代际取消（L-03）**：每轨一个 `sfz_load_generation` 计数器；派发该轨
-//!   的新 SFZ 请求时计数器 +1，旧请求在解码每个样本前检查代际 —— 已前进
-//!   ⇒ 立即中止（`SfzLoadError::Cancelled`），⛔ 不再解码后续样本、不再摊
-//!   平。被取代的结果由宿主静默丢弃（⛔ 不是失败：新请求会送来真正的摊平
-//!   表）。快速连切音色 ⇒ 仅最后一次完成解码注入。
-//! * **线程不可用时响亮、⛔ 不内联（L-03）**：工作线程起不来（启动期
-//!   `spawn` 失败）或通道断裂 ⇒ 派发当场产生**响亮失败结果**（SFZ ⇒
-//!   `SfzLoadError::Read`“后台装载线程不可用，SFZ 解码未执行”；音频 ⇒
-//!   `DecodeOutcome::Failed` 同文），经既有通道回主线程（SFZ ⇒
-//!   `sfz_arm_failures` ⇒ 下一跳 `EngineHostError::Sfz` ⇒ 状态栏横幅；
-//!   音频 ⇒ 注入报告跳过原因），⛔ 绝不在主线程内联执行解码、⛔ 绝不阻塞
-//!   主线程。旧的“起不来就主线程内联”退路已删除（那正是 L-03 要消除的主
-//!   线程同步解码残留口子）。
-//! * **解码 panic 不许楔死发布**：worker 里 panic ⇒ 被 `catch_unwind`
-//!   拦下转成响亮失败结果（在飞集合照常清掉，⛔ 不让发布永远等）；通道断
-//!   裂 ⇒ 在飞集合清掉，后续派发改走响亮失败（线程已不可用），⛔ 不静默丢件。
-//!
-//! ## 线程边界
-//!
-//! worker 线程只做**控制侧纯计算**（读盘/解码/分配都允许），⛔ 不在任何
-//! 实时回调路径上；音频线程仍只读快照里已装好的表/PCM [MUST-GATE-001]。
-//! 资产字节由主线程从 `AudioAssetSource` 取好后随工作交给 worker ——
-//! 那个来源是 `Box<dyn Fn>`、**不是 `Send`**，⛔ 不能搬进 worker。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -103,7 +55,6 @@ pub enum ArmJob {
         /// 八度覆盖（半音；随项收集，与同步管线同一口径）。
         octave_override: Option<i32>,
         /// 代际取消令牌（L-03）：派发时该轨计数器的当前值；解码每个样本前
-        /// 检查它，已前进 ⇒ 旧请求中止。
         generation: SfzLoadGeneration,
     },
     /// 解码一份音频素材的字节（字节已在主线程从资产来源取好）。
@@ -234,7 +185,6 @@ fn run_job(job: ArmJob) -> ArmOutcome {
             octave_override,
             generation,
         } => {
-            // ⭐ L-03：还没开始解码就已被取代 ⇒ 直接取消，⛔ 不读盘、不解码。
             if generation.is_cancelled() {
                 return ArmOutcome::Sfz {
                     track,
@@ -279,14 +229,9 @@ fn worker_loop(job_receiver: Arc<Mutex<Receiver<ArmJob>>>, outcome_sender: Sende
                 .unwrap_or_else(|poison| poison.into_inner());
             guard.recv()
         };
-        // 全部发送端已丢 ⇒ 宿主已析构，退出（⛔ 不留僵尸）。
         let Ok(job) = job else {
             break;
         };
-        // ⭐ panic 不许楔死发布：拦下并转成响亮失败结果，在飞集合
-        //    才能被宿主正常清掉（解码代码 panic 在旧同步路径下是
-        //    直接崩发布，转成错误只会更诚实）。失败形态先按 job
-        //    算好（run_job 会消费 job）。
         let fallback = failure_outcome(&job);
         let outcome = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_job(job)))
         {
@@ -319,9 +264,6 @@ pub struct ArmWorker {
     /// 实际起来的常驻工作线程数（1–2；0 ⇒ 不可用）。
     worker_threads: usize,
     /// 每轨一个的代际计数器（L-03）：派发该轨新 SFZ 请求时 +1。
-    ///
-    /// ⚠ 条目只随派发增长（每轨一个 `Arc`＋计数器，体积极小）；轨从工程
-    /// 删除后计数器仍留表中 —— 有界增长（≤ 历史轨数），刻意不回收。
     sfz_load_generation: BTreeMap<EntityId, Arc<AtomicU64>>,
 }
 
@@ -366,8 +308,6 @@ impl ArmWorker {
                 .name(format!("yeban-arm-{index}"))
                 .spawn(move || worker_loop(receiver, sender))
             {
-                // ⚠ JoinHandle 直接丢弃（detach）：宿主 Drop 时 job_sender
-                //    随之 Drop ⇒ recv 返回 Err ⇒ 线程自己退出，⛔ 不留僵尸。
                 Ok(_handle) => spawned += 1,
                 Err(error) => {
                     eprintln!(
@@ -401,9 +341,6 @@ impl ArmWorker {
     }
 
     /// 为该轨取一份新的代际令牌（L-03）：计数器 +1，旧请求即被取消。
-    ///
-    /// 调用方在派发 SFZ 工作前取令牌，随工作一起交给 worker；代际检查由
-    /// 解码管线在每个样本前执行。
     #[must_use]
     pub fn next_sfz_generation(&mut self, track: EntityId) -> SfzLoadGeneration {
         let counter = self
@@ -421,14 +358,9 @@ impl ArmWorker {
     }
 
     /// 派发一件工作。线程不可用 ⇒ 当场产生响亮失败结果（下一次 `drain`
-    /// 立即可取），⛔ 不内联执行、⛔ 不阻塞主线程（L-03）。
-    ///
-    /// ⚠ 调用方负责先查 [`Self::in_flight`] 去重；重复派发同一键会让结果
-    /// 通道里出现两份同键结果（宿主按"后到覆盖"处理，不出错但白解码一次）。
     pub fn dispatch(&mut self, job: ArmJob) {
         let key = job.key();
         if !self.worker_available {
-            // 线程不可用：响亮失败，不执行、不阻塞。
             eprintln!(
                 "[yeban-app] 后台装载线程不可用，{key:?} 未执行（改走响亮失败，⛔ 不阻塞主线程）"
             );
@@ -436,7 +368,6 @@ impl ArmWorker {
             return;
         }
         let Some(sender) = &self.job_sender else {
-            // 防御性分支（`worker_available` 为真 ⇒ 发送端必有）：响亮失败。
             self.unavailable_done.push(unavailable_outcome(&job));
             return;
         };
@@ -445,8 +376,6 @@ impl ArmWorker {
                 self.in_flight.insert(key);
             }
             Err(error) => {
-                // 通道断裂（worker 已死）：标记不可用、清掉在飞集合，
-                // 本件改走响亮失败，后续派发同理。⛔ 不静默丢件、⛔ 不内联执行。
                 eprintln!(
                     "[yeban-app] 后台装载通道断裂，{key:?} 未执行（改走响亮失败，⛔ 不阻塞主线程）"
                 );
@@ -460,9 +389,6 @@ impl ArmWorker {
     }
 
     /// 收走全部已就绪的结果（非阻塞）。在飞集合同步清掉对应键。
-    ///
-    /// 通道断裂且在飞非空 ⇒ 在飞集合清掉（那些工作不会再有结果，后续
-    /// 发布会重新派发；见模块文档），⛔ 不让发布永远等下去。
     pub fn drain(&mut self) -> Vec<ArmOutcome> {
         let mut outcomes = std::mem::take(&mut self.unavailable_done);
         loop {

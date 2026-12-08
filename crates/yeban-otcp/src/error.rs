@@ -1,21 +1,8 @@
 //! 驱动错误：`OtcpError` 是本 crate 唯一的失败类型。
-//!
-//! 每个错误带一个 MCP 面的 `reason`（固定注册表，见 `REASONS`）——
-//! MCP 适配层（`yeban-mcp/src/domain/otcp.rs`）按 `reason` 一一映射成
-//! `Fault`，⛔ 不解析 `message` 文本。`data` 是结构化上下文（任务 id、
-//! 失败块、音符间隙、自测记录……），同样不靠文本解析。
-//!
-//! OTCP 服务端错误（`error.data.kind` / `reason`）到驱动 `reason` 的
-//! 映射见 [`OtcpError::from_otcp`]（设计稿 §4.1 的错误分类表）；
-//! 映射只看 `kind` 与 `reason`，⛔ 不看 `detail` 文本。
 
 use serde_json::{Value, json};
 
 /// MCP 面的固定 `reason` 注册表（本 crate 产出的全部取值）。
-///
-/// ⚠ 新增取值时必须同步三处：`yeban-mcp` 的 `GOLDEN_REASONS` /
-/// `GOLDEN_REASON_PAYLOADS`（`tests/fault_vocabulary.rs`）与
-/// `tests/otcp_tools.rs` 里对该取值的断言；缺一处即红。
 pub const REASONS: &[&str] = &[
     "otcpRenderFailed",
     "otcpModalBlocked",
@@ -71,9 +58,6 @@ impl OtcpError {
     }
 
     /// 从 OTCP 服务端错误对象映射（设计稿 §4.1）。
-    ///
-    /// 只看 `kind` 与 `reason`，⛔ 不看 `detail` 文本。
-    /// `job_id` 为空时不写进 `data`。
     #[must_use]
     pub fn from_otcp(kind: &str, reason: &str, detail: &str, job_id: &str) -> Self {
         let mut data = json!({
@@ -148,8 +132,6 @@ impl From<std::io::Error> for OtcpError {
 }
 
 /// OTCP JSON-RPC 错误对象（`{code, message, data: {kind, reason, ...}}`）。
-///
-/// 供 [`OtcpError::from_otcp`] 之外的调用点复用：解析一次，处处同口径。
 #[derive(Clone, Debug, PartialEq)]
 pub struct OtcpRpcError {
     /// JSON-RPC 错误码。

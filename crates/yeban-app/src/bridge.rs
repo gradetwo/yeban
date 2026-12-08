@@ -1,100 +1,25 @@
 //! `YebanProjectV1` → 视图状态的**投影层**（纯函数，零 Slint 依赖）。
-//!
-//! 规范来源 (Normative):
-//! - `[MODEL-AST-001]` 960 PPQ 整数时钟：位置**一律**由整数 tick 导出，
-//!   投影里没有任何一处用浮点累加位置（`ARCH-DET-001` 的 L1/L2 确定性契约）。
-//! - `[MODEL-AST-002]` `YebanProjectV1` 是唯一权威持久化结构，界面只读它。
-//! - `[UI-GRID-001]` / `[UI-GRID-002]` 网格与断点（断点判定仍在 [`crate::scene`]）。
-//! - `[UI-TEST-001]` §12.2 语义 Element ID 的 `{ulid}` 段必须来自**真实实体身份**，
-//!   不能是手写常量 —— 本模块把 `EntityId` 的 26 字符规范文本直接交给 `.slint`。
-//! - `[MODEL-ISO-001]` 三层状态物理隔离：走带位置 / 当前分支属**会话运行态**，
-//!   不在 `YebanProjectV1` 里，因此 [`crate::scene::DemoScene`] 明确标注它们是占位。
-//!
-//! ## 为什么这一层要存在，而且要零 Slint 依赖
-//!
-//! 在这个模块出现之前，`src/scene.rs` 的 `demo()` 是界面的**唯一数据源** ——
-//! 一组 `&'static str` 常量。界面因此"好看但装不进工程"。投影层把
-//! "模型字段 → 视图字段"的映射收敛成**一个纯函数**，带来三件事：
-//!
-//! 1. 界面侧只剩"取字段"与"画像素"，没有业务判断；
-//! 2. 这一层不含 Slint，于是它**能在本机用 `rustc --edition 2024 --test` 真跑判据**
-//!    （本机纪律禁止编译 Slint，见 `AGENTS.md` §5）；
-//! 3. `.slint` 里的 `for … in 6` 变成 `for … in root.tracks` —— 轨道数 / 剪辑数 /
-//!    段落数由工程决定，而不是由界面里的字面量决定。
-//!
-//! ## 位置为什么必须是整数运算
-//!
-//! `tick → 像素` 走**整数除法**（[`tick_to_px`]），`像素 → tick` 走
-//! **`checked_mul`**（[`px_to_tick`]）。两者互为往返：对任意像素 `p`，
-//! `tick_to_px(px_to_tick(p)?)? == p` 恒成立。用浮点累加（`x += dt / tpp`）会让
-//! `tpp = 30` 这种除不尽的比例产生 1e-16 量级的漂移，累积到第 N 个剪辑就变成
-//! "同一工程在两台机器上导出不同的 x" —— 这正是 `ARCH-DET-001` 禁止的东西。
-//!
-//! ## 溢出策略（不 panic，也不静默回绕）
-//!
-//! `u64` 的 tick 与 `duration_ticks` 相加、`u32` 的像素乘以 `ticks_per_pixel`
-//! 都可能越界。投影**返回 `Result`**，越界即 [`BridgeError`]，绝不 wrap 或饱和后假装正常。
-//! 空工程是合法输入（[`YebanProjectV1::default`]），投影成空视图而不 panic。
-//!
-//! ## app-completion 工作线补的两件事（见 `docs/ledger/app-completion-notes.md`）
-//!
-//! 1. **卷帘音符位置**：`MidiNote::start_tick` / `pitch` 经 [`tick_to_px`] 与
-//!    [`pitch_lane`] 的**整数**变换给出 `x` / `y` / `width` / `row`（[`NoteView`]）——
-//!    界面不再用"第 i 个音符"的索引布局（`[UI-NOTE-002]`）。
-//! 2. **轨道色标**：`TrackV3::color` 在**这一层**（唯一一处）解析成 [`RgbColor`]，
-//!    非法 / 缺失回退到 [`DEFAULT_TRACK_COLOR`]；规范化的 `#RRGGBB` 文本进 `.slint`
-//!    与语义注册表，于是"投影 ↔ 控件树"两侧可以对账。
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 
 use yeban_dsp::filter::LadderFilter;
 
-// 账本第 314-318 轮：夹具家族（demo_*）下移到 `yeban-model::samples`；这里再导出, 调用方不变。
 pub use yeban_model::samples::{demo_id, demo_project};
 
 /// 内置演示在**播放面**上的循环铺底（T-FIX-886）。
-///
-/// ## 为什么放在 app 层，而不是改 `yeban-model::samples`
-///
-/// 模型里的 `demo_project()` / `filled_project()` 是**逐字节引脚**的样例
-///（ALS / 工程 JSON 等判据钉住），不能为了演示听感改它们的原始字段。
-/// 这里只在 `cli::Sample::project()` 交给产品播放路径之前，把**第一条 MIDI 摆放**
-/// 扩成整条演示时间线的循环：模型原件、导出夹具字节都不动。
-///
-/// ## 现场事实（ISS-MWYG6XT1-B22656）
-///
-/// 上报机在 007 小节读到端点峰值恒 0；本地实机从 000 开始采样却读到峰值
-/// `0.608666`。真正的无声边界不是 WASAPI：`demo_project` 的 MIDI 只有
-/// `0..2880 tick`（约 1.5 s），之后没有任何可闻内容；`filled_project` 的 Lead
-/// 循环摆放 `duration_ticks == loop end`，按 `[ADR-0010 D2]` 恰好覆盖 ⇒ 只播一遍。
-/// 因此这是**演示编排的听感缺口**，不是设备腿静音。
-///
-/// 本函数把这两条内置样例的 MIDI 铺底循环到演示时间线末端；不动音频片段
-///（它们继续按既有 solo/mute 规则被门控），也不改任何 WASAPI 参数。
 #[must_use]
 pub fn demo_project_for_playback() -> YebanProjectV1 {
-    // 演示 UI 的时间线是 16 小节（`song_overview_panel` 的既有口径），
-    // 120 BPM / 4/4 下 16 小节 = 32 s，足够覆盖 007 与 12 s 实机采样窗。
     with_looped_demo_bed(demo_project(), 16)
 }
 
 /// `filled` 样例的播放面铺底（T-FIX-886）：Lead 的 1 小节循环铺满 160 小节。
-///
-/// 上报机的 `demo-filled.yeban` 在 029/160 小节采到全 0；本地模型里
-/// `filled_project` 的 Lead 循环摆放只有 1 小节（`end_tick == duration_ticks`），
-/// 所以 029 本来就没有内容。播放面扩成 160 小节后，同一断点由设备回调体
-/// `render_callback` 判据覆盖（见 `tests/demo_realtime_audio.rs`）。
 #[must_use]
 pub fn filled_project_for_playback() -> YebanProjectV1 {
     with_looped_demo_bed(yeban_model::samples::filled_project(), 160)
 }
 
 /// 把工程里**第一条 MIDI 摆放**扩成 `bars` 小节的循环铺底。
-///
-/// - 未启用循环 ⇒ 以该 MIDI 片段的数据末端为循环终点启用；
-/// - 已启用循环 ⇒ 保留原循环区间，只把摆放时值铺到目标小节；
-/// - 只改 `duration_ticks` / `loop_config`，音符、片段、音频、路由一位不动。
 fn with_looped_demo_bed(mut project: YebanProjectV1, bars: u64) -> YebanProjectV1 {
     const BEATS_PER_BAR: u64 = 4;
     let bar_ticks = BEATS_PER_BAR.saturating_mul(PPQ);
@@ -163,8 +88,6 @@ fn with_looped_demo_bed(mut project: YebanProjectV1, bars: u64) -> YebanProjectV
         end_tick: loop_end,
     };
     placement.duration_ticks = target_end.saturating_sub(start_tick);
-    // 时间线也铺到同一末端，GUI 的 160 小节 filled 演示才能真正走到 029；
-    // 只延长最后一个段落，不增删段落、不改名字/颜色。
     if let Some(last_section) = project
         .sections
         .values_mut()
@@ -175,7 +98,6 @@ fn with_looped_demo_bed(mut project: YebanProjectV1, bars: u64) -> YebanProjectV
     project
 }
 
-// 账本第 261 轮：这两个已**下移**到 `yeban-model`（MCP 与 UI 共用同一实现, 且不违反依赖方向）。
 use yeban_model::music::MidiNote;
 pub use yeban_model::note_plan::{NotePlan, plan_to_add_note};
 use yeban_model::project::{
@@ -190,56 +112,21 @@ use yeban_model::{EntityId, Op, SamplerBinding};
 pub use yeban_model::PPQ;
 
 /// 默认缩放：**每 30 tick 一个逻辑像素**。
-///
-/// 为什么是 30 而不是 32：
-/// - 30 让 4/4 的一小节（3840 tick）落在 128px，与 UI/UX 规范 §4.2 的标尺密度同量级；
-/// - 30 **不是** 2 的幂 ⇒ `1.0 / 30.0` 在二进制浮点里不精确。因此只要有人把
-///   [`tick_to_px`] 改成浮点实现，`tick_to_px(30, 30)` 就会算出 0 而不是 1，
-///   往返判据立即变红。这个数字本身就是"不许用浮点算位置"的**活判据**（不是巧合）。
 pub const DEFAULT_TICKS_PER_PIXEL: u64 = 30;
 
 /// 横向缩放的**下界**（`ticks_per_pixel` 的最小合法值）：1 tick / 逻辑像素 = 最大放大。
-///
-/// 数字**不是新发明的**：判据 `tick_to_pixel_round_trips_in_both_directions`
-/// （`bridge.rs` 的 `#[cfg(test)]` 模块）已经在 `ticks_per_pixel = 1` 上把两个方向
-/// 的往返逐项断言过，极端值 `960`（= 最小放大，一个四分音符 1px）同属那一族。
-/// 因此夹紧区间落在**投影已被判据覆盖**的范围之内，不引入没测过的档位。
 pub const MIN_TICKS_PER_PIXEL: u64 = 1;
 
 /// 横向缩放的**上界**（`ticks_per_pixel` 的最大合法值）：960 tick / 逻辑像素。
-///
-/// 960 = [`PPQ`] ⇒ 一个四分音符恰好 1 逻辑像素（最小放大）。
-/// 出处同 [`MIN_TICKS_PER_PIXEL`]：同一个往返判据覆盖的档位之一。
 pub const MAX_TICKS_PER_PIXEL: u64 = 960;
 
 /// 把任意 `ticks_per_pixel` 夹进 [`MIN_TICKS_PER_PIXEL`]..=[`MAX_TICKS_PER_PIXEL`]。
-///
-/// **这是缩放的唯一夹紧点**（`ADR-0004` Q2 对"有意义的上下界放投影（纯函数）"的同一条取向）。
-/// `0` 也走这里：它被夹成 `1`（最小 = 1，所以"0"没有第二条解释）。
-/// 投影本体仍然对 `0` 报 [`BridgeError::ZeroTicksPerPixel`] —— 那个错误码与它的语义不变，
-/// 本函数只是保证**宿主算出来的**值永远不落在那里。
 #[must_use]
 pub fn clamp_ticks_per_pixel(ticks_per_pixel: u64) -> u64 {
     ticks_per_pixel.clamp(MIN_TICKS_PER_PIXEL, MAX_TICKS_PER_PIXEL)
 }
 
 /// 把"要撑满视口的 tick 跨度"换算成夹紧后的 `ticks_per_pixel`（**纯函数**，整数口径）。
-///
-/// 口径（"撑满"= 跨度**装得下**且尽可能大）：
-///
-/// ```text
-/// target = clamp( ceil(span_ticks / viewport_px) )
-/// ```
-///
-/// - **向上取整**而不是向下：`tick_to_px` 是整数除法，向下取整会让画出的宽度**超过**视口；
-///   向上取整保证画出的跨度 `<= viewport_px`（"装得下"），同时取到最小的合法 `ticks_per_pixel`
-///   （= 尽量放大）。
-/// - 返回 `None` 的两种情形都是**决定**：跨度为 0（选区里没有音符 / 工程没有任何内容）
-///   与视口宽度为 0（没有可撑满的画布）。调用方据此**不消费**这一键 ——
-///   与 `Action::DeleteSelection`（空选区返回 `false`）、`Action::Cancel`（没有手势返回
-///   `false`）同一取向：一个没有可作用对象的键不该被吞掉。
-/// - 夹紧的后果**如实登记**：若 `ceil(span / px) > ` [`MAX_TICKS_PER_PIXEL`]，
-///   跨度在最小放大下仍然装不下 —— 那时本函数给出上界值，而不是假装装得下。
 #[must_use]
 pub fn ticks_per_pixel_to_fit(span_ticks: u64, viewport_px: u32) -> Option<u64> {
     if span_ticks == 0 || viewport_px == 0 {
@@ -251,21 +138,12 @@ pub fn ticks_per_pixel_to_fit(span_ticks: u64, viewport_px: u32) -> Option<u64> 
 }
 
 /// 全曲刚好装进视口时的 `ticks_per_pixel`，作为**缩小端**的动态上限。
-///
-/// `H−` 若继续把 `ticks_per_pixel` 推到 [`MAX_TICKS_PER_PIXEL`]，八小节工程会被压成
-/// 约 30px 的竖条；本函数把上限收到「全曲总览」那一档，保证再缩小仍可读。
-/// 没有内容（`span_ticks == 0`）、视口为 0、或工程长度超过 `MAX_TICKS_PER_PIXEL`
-/// 能表达的极限时，回退到 [`MAX_TICKS_PER_PIXEL`]（没有可依据的 fit 读数，不猜一个更小的值）。
 #[must_use]
 pub fn fit_ticks_per_pixel_for_span(span_ticks: u64, viewport_px: u32) -> u64 {
     ticks_per_pixel_to_fit(span_ticks, viewport_px).unwrap_or(MAX_TICKS_PER_PIXEL)
 }
 
 /// 横向单步缩放的目标值（**纯函数**，供宿主与判据共用）。
-///
-/// `zoom_in` 沿用既有 `×3/4` / `×4/3` 乘法步进；`max_ticks_per_pixel` 是当前工程的
-/// 动态缩小端上限（通常来自 [`fit_ticks_per_pixel_for_span`]）。缩小步进先算乘法目标，
-/// 再被 `max` 夹住：因此到达全曲总览档位后，目标等于当前值，不会再静默跨过。
 #[must_use]
 pub fn stepped_ticks_per_pixel(current: u64, zoom_in: bool, max_ticks_per_pixel: u64) -> u64 {
     let current = clamp_ticks_per_pixel(current);
@@ -288,88 +166,45 @@ pub fn stepped_ticks_per_pixel(current: u64, zoom_in: bool, max_ticks_per_pixel:
 }
 
 /// 一个剪辑 / 段落在时间轴上的最小可见宽度（逻辑像素）。
-///
-/// 亚像素宽的块会被 Slint 的裁剪语义过滤掉（`i-slint-core` 的
-/// `absolute_clip_rect_and_geometry`），从而让"语义 ID 存在但运行时树里查不到" ——
-/// 那会把 `[UI-TEST-001]` 的寻址变成概率事件。因此投影给一个**显式地板**，
-/// 并在判据里如实断言（`width == max(1, …)`），而不是靠夹具的时值足够大来回避。
 pub const MIN_BLOCK_WIDTH_PX: f32 = 1.0;
 
 /// 标尺至少画出这么多小节线（规范 §4.2 的最小可视密度；工程更长时按需增加）。
 pub const MIN_BAR_COUNT: usize = 16;
 
-// ---------------------------------------------------------------------------
-// 卷帘音高映射（**整数**，[UI-NOTE-002] 坐标双向映射的投影侧一半）
-// ---------------------------------------------------------------------------
-
 /// 卷帘可见的音高车道数。
-///
-/// 它必须与 `ui/console/piano_roll.slint` 里画出的车道数一致 —— 投影只给出
-/// **车道索引**，车道→像素的乘法与 clips 的 `lane` 同一形态。两者的对账由
-/// `pitch_lane_geometry_matches_the_slint_grid` 这条文本层判据钉住（本机不编译 Slint，
-/// 所以这条耦合只能以"读 `.slint` 原文"的形式断言，见 `docs/ledger/app-completion-notes.md` §4）。
 pub const PITCH_LANE_COUNT: i32 = 16;
 
 /// 车道窗口下界的 MIDI 音高：`C4 = 60`。
-///
-/// 落在窗口之外的音高**钳制**进窗口（不 panic、不绕回）：真正的视口滚动 / 裁剪
-/// **已实现** —— 见同文件的 [`VisibleNotes`] / [`ViewState::notes_visible_in`] /
-/// [`ViewState::visible_notes_scoped`]（宿主注入 `note-*` 数组时只消费裁剪结果）。
-/// ⚠ 本注释 2026-11-19 由「仍未实现」更正；`[UI-NOTE-001]` 的剩余缺口请以台账**现读**为准。
 pub const PITCH_LANE_BASE: u8 = 60;
 
 /// 一条车道在逻辑像素里的高度（与 `piano_roll.slint` 的 `14px * lane_index` 对齐）。
 pub const PITCH_LANE_HEIGHT_PX: f32 = 14.0;
 
 /// 音符块在车道内的纵向内缩（与 `piano_roll.slint` 的 `+ 6px` 对齐）。
-/// 音符块顶沿相对泳道顶沿的内缩（逻辑像素）。**必须与块高一起满足
-/// `NOTE_INSET_Y_PX + NOTE_BLOCK_HEIGHT_PX <= PITCH_LANE_HEIGHT_PX`**，否则音符会
-/// 跨过本行底线、压进下一行（实测教训：原值 6.0 配块高 12px，6+12=18 > 14，
-/// 每个音符块都溢出 4px，界面上看起来"方块压在水平线上"）。
 pub const NOTE_INSET_Y_PX: f32 = 2.0;
 
 /// 音符块的绘制高度（逻辑像素；与 `piano_roll.slint` 的 `height: 10px` 同源）。
 pub const NOTE_BLOCK_HEIGHT_PX: f32 = 10.0;
 
 /// 网格画布内部音符的横向起点（逻辑像素；与 `tokens.slint` 的 `space-5: 12px` 同源）。
-/// 宿主用 `grid_width - NOTE_ORIGIN_X_PX` 裁横向视口，⛔ 不再拿整窗宽算“已注入”。
 pub const NOTE_ORIGIN_X_PX: f32 = 12.0;
 
 /// T-FIX-1083：卷帘音符的**最小命中容差**（只放大命中矩形，⛔ 不改绘制尺寸）。
-///
-/// 默认缩放 30 tick/px 下 120 tick 的音符只画 4px 宽，点偏 3px 就落到矩形外 ⇒
-/// 宿主把裸点击当空白、静默清掉选区。横向给 4px（覆盖"偏 3px"）；纵向只给 1px：
-/// `NOTE_INSET_Y_PX(2) + NOTE_BLOCK_HEIGHT_PX(10) + 2*1 = 14 == PITCH_LANE_HEIGHT_PX`，
-/// 正好铺满本行、不抢邻行命中。
 pub const NOTE_HIT_TOLERANCE_X_PX: f32 = 4.0;
 
 /// T-FIX-1083：纵向命中容差（ rationale 见 [`NOTE_HIT_TOLERANCE_X_PX`] 的文档）。
 pub const NOTE_HIT_TOLERANCE_Y_PX: f32 = 1.0;
 
 /// 卷帘左侧琴键列的宽度（逻辑像素）—— 与 `ui/console/piano_roll.slint` 里琴键列的
-/// `width: 56px` 及网格画布的 `x: 56px` 同一读数。
 pub const ROLL_KEY_COLUMN_WIDTH_PX: f32 = 56.0;
 
 /// 音符层在网格画布内的**横向**内缩（逻辑像素）—— 与 `piano_roll.slint` 音符的
-/// `x: Tokens.space-5 + …`（`Tokens.space-5` = 12px）同一读数。
 pub const NOTE_INSET_X_PX: f32 = 12.0;
 
 /// 卷帘表头（工具行 28px + T-FIX-1130 小节标尺 18px）高度（逻辑像素）—— 与
-/// `piano_roll.slint` 里琴键列 / 网格画布的 `y: root.content-top` 同一读数。
 pub const ROLL_HEADER_HEIGHT_PX: f32 = 46.0;
 
 /// 卷帘**绘制坐标 → 宿主坐标**的**唯一**换算点。
-///
-/// 界面回调报上来的 `(x, y)` 是**相对 `PianoRoll` 根**的绘制坐标（`piano_roll.slint` 里
-/// 覆盖全组件的拖动手势面报 `self.mouse-x` / `self.mouse-y`）：音符层画在琴键列
-/// （[`ROLL_KEY_COLUMN_WIDTH_PX`]）之后、再内缩 [`NOTE_INSET_X_PX`]，并且整体在
-/// [`ROLL_HEADER_HEIGHT_PX`] 的表头之下。而 `hit_test_visible` / `pencil_op_for` /
-/// `lane_at_y` 用的是**网格画布局部**坐标（tick 0 = x 0，泳道顶 = y 0）。两者只差一个固定原点。
-///
-/// 本函数是这条原点换算的**单一真相源**：宿主侧只调用它一次（`host::install_roll_click`），
-/// 判据侧注入指针时调用它的反向 [`host_to_painted`] —— ⛔ 任何调用点都不得自己再写一次
-/// `- 56 - 12` / `- 28`（那正是本票的缺陷：宿主从不减这个偏移 ⇒ 人手点得到的音符矩形与
-/// 命中测试差 `(68, 28)`，纵向 28px 超过音符高 12px ⇒ 点可见音符恒不中）。
 #[must_use]
 pub fn painted_to_host(x: f32, y: f32) -> (f32, f32) {
     (
@@ -379,9 +214,6 @@ pub fn painted_to_host(x: f32, y: f32) -> (f32, f32) {
 }
 
 /// [`painted_to_host`] 的反向：宿主坐标 → 绘制坐标。
-///
-/// 判据要用**人看得见**的矩形坐标注入指针，就必须是它的反向；同一份常量、同一条换算，
-/// 免得判据自己写 `+ 68` / `+ 28` 造出第三个数。
 #[must_use]
 pub fn host_to_painted(x: f32, y: f32) -> (f32, f32) {
     (
@@ -391,11 +223,6 @@ pub fn host_to_painted(x: f32, y: f32) -> (f32, f32) {
 }
 
 /// 音高 → 车道索引：**整数**、钳制、上界 `0`（高音在上）。
-///
-/// `pitch < PITCH_LANE_BASE` 落到最下面一条车道（索引 `PITCH_LANE_COUNT - 1`），
-/// `pitch >= PITCH_LANE_BASE + PITCH_LANE_COUNT` 落到最上面一条（索引 `0`）。
-/// 单调性：`pitch` 越大 ⇒ 车道索引越小（屏幕上越靠上），在窗口内**严格**递减。
-/// Map a MIDI pitch to a piano-roll lane index (`0..PITCH_LANE_COUNT`) using an explicit base pitch.
 #[must_use]
 pub fn pitch_lane_with_base(pitch: u8, base_pitch: u8) -> i32 {
     let offset = i32::from(pitch.saturating_sub(base_pitch)).min(PITCH_LANE_COUNT - 1);
@@ -403,12 +230,6 @@ pub fn pitch_lane_with_base(pitch: u8, base_pitch: u8) -> i32 {
 }
 
 /// 可见音高窗口的**唯一**算术（[`ViewState::visible_pitch_range`] 与 host 共用）。
-///
-/// 返回 `(base_pitch, min(base_pitch + lane_count - 1, 127))`。
-///
-/// **默认不能静默**：
-/// - `lane_count <= 0`（非法：一条泳道都没有）⇒ 按 1 条处理并打一行 stderr；
-/// - 窗口上界越过 MIDI 127 ⇒ 钳到 127 并打一行 stderr（不静默回退到默认窗口）。
 #[must_use]
 pub fn visible_pitch_range_for(base_pitch: u8, lane_count: i32) -> (u8, u8) {
     let lanes = if lane_count <= 0 {
@@ -436,10 +257,6 @@ pub fn pitch_lane(pitch: u8) -> i32 {
 }
 
 /// `[UI-NOTE-002/003]` **泳道 → 音高**（[`pitch_lane`] 的反向）。
-///
-/// 铅笔要"在某个位置画出音符"就得先回答"这一行是哪个音高"。由 `pitch_lane` 的定义反推：
-/// `offset = PITCH_LANE_COUNT - 1 - lane`，`pitch = base_pitch + offset`。
-/// 最下面一条泳道对应 `base_pitch`；最上面一条泳道对应 `base_pitch + 15`。
 #[must_use]
 pub fn pitch_for_lane_with_base(lane: i32, base_pitch: u8) -> Option<u8> {
     if !(0..PITCH_LANE_COUNT).contains(&lane) {
@@ -451,9 +268,6 @@ pub fn pitch_for_lane_with_base(lane: i32, base_pitch: u8) -> Option<u8> {
 }
 
 /// T-FIX-764：把卷帘试听行号映射到音高，口径与 [`pitch_for_lane_with_base`] 完全一致
-/// （`pitch = base + 15 - row`），但**不受 16 条泳道上限约束** —— 卷帘可见行随
-/// `base_midi_pitch` 可达 `roll-rows`（>16），点击第 17 行及以下必须按真实行号发音。
-/// 越界（负行或算出的 MIDI 音高不在 0..=127）返回 `None`，由宿主响亮拒绝。
 #[must_use]
 pub fn pitch_for_roll_row_with_base(row: i32, base_pitch: u8) -> Option<u8> {
     if row < 0 {
@@ -470,8 +284,6 @@ pub fn pitch_for_lane(lane: i32) -> Option<u8> {
 }
 
 /// `[UI-NOTE-002/003]` **y → 泳道**：`pitch_lane_y` 的反向, 供铅笔/力度工具把点击落到某一行。
-///
-/// y 是相对卷帘顶边的逻辑像素；落在 16 条泳道之外（含负数）返回 `None`。
 #[must_use]
 pub fn lane_at_y(y: f32) -> Option<i32> {
     if !y.is_finite() {
@@ -499,25 +311,10 @@ pub fn pitch_lane_y(pitch: u8) -> f32 {
     pitch_lane_y_with_base(pitch, PITCH_LANE_BASE)
 }
 
-// ---------------------------------------------------------------------------
-// 界面色标（`TrackV3::color` 的消费方式：**Rust 侧解析**，解析失败必须可判据化）
-// ---------------------------------------------------------------------------
-
 /// 没有色标（`TrackV3::color == None`）或色标非法时的回退色。
-///
-/// 取值就是 `ui/tokens.slint` 的 `Tokens.line-strong` 的 **brand 分支**（`#2c3a63`）
-/// —— 一个中性石板色：它在深色面板上可见、又不会被误认成"某个轨道品牌色"。代价是
-/// `.slint` 与 Rust 各写一份十六进制值，由判据
-/// `missing_or_illegal_colors_fall_back_to_the_documented_value` 与
-/// `token_drift_of_the_fallback_color_is_detected` 两侧对账（后者直接读 `tokens.slint` 原文）。
-/// 注意它绑的是**品牌分支**：2026-10-07 起默认主题是 yeban，`line-strong` 在默认主题下
-/// 取 #2c3948，与这个回退色不同 —— 这条耦合守的是"回退色 = 品牌分支"，不是"回退色 = 默认外观"。
 pub const DEFAULT_TRACK_COLOR_HEX: &str = "#2C3A63";
 
 /// 一个已经解析成功（或已回退）的 RGB 色标。
-///
-/// 存在的意义：`.slint` 的 `[color]` 数组需要 `Color`，而投影层**零 Slint 依赖**，
-/// 所以投影只交出不透明 `u8` 三元组，由唯一的注入点 [`crate::host`] 转成 `slint::Color`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RgbColor {
     /// 红通道。
@@ -536,9 +333,6 @@ impl RgbColor {
     }
 
     /// 规范化的 `#RRGGBB` 文本（大写十六进制）—— 进判据、进控件树标签、进 `.slint`。
-    ///
-    /// 之所以要**规范化**：模型里同一个颜色可能写成 `#f7e6b0` 或 `#F7E6B0`，
-    /// 而"控件树标签 == 投影字段"这条判据需要一个唯一的文本形态。
     #[must_use]
     pub fn to_hex(self) -> String {
         format!("#{:02X}{:02X}{:02X}", self.red, self.green, self.blue)
@@ -546,16 +340,6 @@ impl RgbColor {
 }
 
 /// 解析 `TrackV3::color` 的十六进制色标。
-///
-/// ## 语法（**规范缺口** —— 模型只写"界面色标"，没有规定格式）
-///
-/// 接受：可选的 `#` + 3 或 6 个 ASCII 十六进制字符（大小写不敏感）。
-/// 3 位短写按 CSS 规则展开（`#abc` → `#aabbcc`）。
-/// 拒绝：空串、含空白、长度不是 3/6、含非十六进制字符、`#RRGGBBAA`、`rgb(...)` 等一切其它形态
-/// （返回 `None`，由调用方回退到 [`DEFAULT_TRACK_COLOR_HEX`]）。
-///
-/// 这条缺口已登记为 needs（建议提升为 ADR 级裁决）；在裁决下来之前，**拒绝的比接受的宽**
-/// 是本实现的取向：宁可回退到中性色，也不猜一个可能画错的颜色。
 #[must_use]
 pub fn parse_hex_color(raw: &str) -> Option<RgbColor> {
     let digits = raw.strip_prefix('#').unwrap_or(raw);
@@ -572,7 +356,6 @@ pub fn parse_hex_color(raw: &str) -> Option<RgbColor> {
     let bytes = digits.as_bytes();
     match bytes.len() {
         3 => {
-            // `#abc` → `#aabbcc`：每一位复制成两位（CSS Color 3 的短写规则）。
             let value = |index: usize| -> u8 {
                 let high = nibble(bytes[index]);
                 high * 16 + high
@@ -593,8 +376,6 @@ pub fn parse_hex_color(raw: &str) -> Option<RgbColor> {
 pub const DEFAULT_TRACK_COLOR: RgbColor = RgbColor::new(0x2c, 0x3a, 0x63);
 
 /// 解析色标，失败即回退到 [`DEFAULT_TRACK_COLOR`]。
-///
-/// 这是 `.slint` 与控件树**唯一**的色标事实源（不存在"另一处再解析一遍"）。
 #[must_use]
 pub fn track_color_or_default(raw: Option<&str>) -> RgbColor {
     raw.and_then(parse_hex_color).unwrap_or(DEFAULT_TRACK_COLOR)
@@ -744,15 +525,6 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> RgbColor {
 }
 
 /// ⭐ 片段底色（九版，Wang 2026-11-17 16:43 亲定，照 Logic Pro 区域）：
-///
-/// 底 = 轨道色**纯色本体**，⛔ 不再混黑（八版「合成等效实色」=
-/// 0.12×轨道色 + 0.88×近黑，呈现暗且脏，废）。唯一例外是统一压暗
-/// 规则：白色对底的对比度（图形下限 3:1，`[UI-A11Y-003]` 第 3 条）
-/// 不足 3.05 时，只降 HSL **明度**（每步 0.02，色相与饱和不动）到
-/// 达标为止——逐色同规则，⛔ 不逐色随意调。十版标记色虽改同色相
-/// 派生（[`clip_marker_color`]，V = 0.99 的浅色版），其明度与白色
-/// 同量级，本压暗规则原样保留，继续为浅色标记兜底。轨道标识色
-/// 本身（轨道头色条/色标）不受影响，仍是原色。
 #[must_use]
 pub fn clip_base_color(track: RgbColor) -> RgbColor {
     if contrast_ratio(CLIP_WHITE, track) >= 3.05 {
@@ -769,9 +541,6 @@ pub fn clip_base_color(track: RgbColor) -> RgbColor {
 }
 
 /// ⭐ 片段内文字色（九版）：按底色明暗选（照 Logic 按区域色选黑/白
-/// 文字）——候选顺序 `#f1f5f9`（现行近白）→ 纯白 → 纯黑，取第一个
-/// 对底色对比度 >= 4.5（正常文本下限）的。三者必有一达标：纯白与
-/// 纯黑的达标区间在相对亮度 0.175–0.183 处交叠，无空档。
 #[must_use]
 pub fn clip_text_color(base: RgbColor) -> RgbColor {
     for candidate in [CLIP_TEXT_NEAR_WHITE, CLIP_WHITE, CLIP_BLACK] {
@@ -783,18 +552,6 @@ pub fn clip_text_color(base: RgbColor) -> RgbColor {
 }
 
 /// ⭐ 片段内标记色（十版，Wang 2026-11-17 18:28 亲定，照 Logic Pro
-/// 波形色）：波形峰值柱、MIDI 音符条、波形 0dB 基准线与 MIDI 分界线
-/// 同用此色（投影字段 `marker_color` 与 `guide_color` 同出此函数）。
-///
-/// Logic 实测规律（父 agent 对 Wang 所发截图逐像素采集）：波形色
-/// 不是纯白、也不是固定色——与区域底色**同色相**（偏差 ≤3°），
-/// HSV 明度 V 拉到 0.98–0.99，饱和度降到原色约 1/3，呈现为底色
-/// 的浅色版（实测对：蓝 `#4A80CE`→`#C6DEFC`、紫 `#6F3CCC`→
-/// `#D7C4FB`、品红 `#9724C2`→`#E6B3FB`），对底对比度 2.9–5.2:1；
-/// 纯白在同底上 4.0–6.8:1 且引入外来色，故刺眼——八版/九版的
-/// 纯白标记与黑/白导线废。派生自轨道色纯色本体（[`clip_base_color`]
-/// 的来源色），逐色同式：H 不变、V = 0.99、S = 原 S × 1/3，
-/// ⛔ 不逐色随意调。
 #[must_use]
 pub fn clip_marker_color(track: RgbColor) -> RgbColor {
     let (h, s, _v) = rgb_to_hsv(track);
@@ -802,9 +559,6 @@ pub fn clip_marker_color(track: RgbColor) -> RgbColor {
 }
 
 /// ⭐ 片段淡入/淡出范围着色（T-FIX-2008095）：从片段**实色底**派生，
-/// 供编曲区用不透明 `Rectangle` 绘制。⛔ 不在 `.slint` 对片段色叠
-/// alpha：内容区必须是实色。派生式 = 底色与同色相浅色版按 28% 混合，
-/// 按 50% 混合，既保留底色相又能在 1:1 下看出范围；颜色由 Rust 唯一计算。
 #[must_use]
 pub fn clip_fade_color(track: RgbColor) -> RgbColor {
     const FADE_SHADE_WEIGHT: f32 = 0.50;
@@ -823,9 +577,6 @@ pub fn clip_fade_color(track: RgbColor) -> RgbColor {
 }
 
 /// 投影过程中可恢复的输入问题。
-///
-/// 刻意**不**用 `panic!`：工程文档来自磁盘 / 归档，属不可信输入
-/// （与 `yeban-model` 的 `validate()` 同一条纪律）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BridgeError {
     /// `ticks_per_pixel == 0`：除零，且没有任何合法解释。
@@ -874,11 +625,6 @@ impl fmt::Display for BridgeError {
 impl std::error::Error for BridgeError {}
 
 /// `tick → 逻辑像素`：**整数**除法（向下取整）。
-///
-/// # Errors
-///
-/// `ticks_per_pixel == 0` → [`BridgeError::ZeroTicksPerPixel`]；
-/// 商超出 `u32` → [`BridgeError::PixelOverflow`]。
 pub fn tick_to_px(tick: u64, ticks_per_pixel: u64) -> Result<u32, BridgeError> {
     if ticks_per_pixel == 0 {
         return Err(BridgeError::ZeroTicksPerPixel);
@@ -887,11 +633,6 @@ pub fn tick_to_px(tick: u64, ticks_per_pixel: u64) -> Result<u32, BridgeError> {
 }
 
 /// `[UI-NOTE-003]`（第 234 轮的决定）**点击 tick 落在哪个片段**。
-///
-/// 只接收**摆放切片**（`ClipPlacement`），因此不假定摆放住在工程的哪一层 —— 调用方传 `track.clips` 的值即可。
-/// 区间取**半开** `[start_tick, start_tick + duration_ticks)`：正好落在末尾**不算**在内（与"时长"的直觉一致）。
-/// 多个摆放重叠时返回**迭代顺序里最后一个**（重叠不是常规情形, 但必须有确定行为而不是随机的）。
-/// 没有任何片段包含它 ⇒ `None`，调用方据此**拒绝编辑**而不是凭空造一个片段。
 #[must_use]
 pub fn clip_at_tick(
     placements: &[(u64, u64, yeban_model::ids::EntityId)],
@@ -908,34 +649,21 @@ pub fn clip_at_tick(
 }
 
 /// `[UI-NOTE-003]` 力度车道容器的高度（`.slint` 的 `y: parent.height - 44px; height: 44px;`）。
-///
-/// 与 [`PITCH_LANE_HEIGHT_PX`] 一样, 这是"界面画多少 / 宿主算多少"的**两处真相**候选 ⇒
-/// 值集中在这里, 并由 `slint_text_contracts_for_colors_and_pitch_lanes` 对账（改任一处都变红）。
 pub const VELOCITY_LANE_HEIGHT_PX: f32 = 44.0;
 
 /// `[UI-NOTE-003]` 满力度（127）时的力度柱高（`.slint` 的 `28px * velocity` 里的 28）。
 pub const VELOCITY_BAR_MAX_HEIGHT_PX: f32 = 28.0;
 
 /// `[UI-NOTE-003]` 力度车道底沿留白（`.slint` 的 `parent.height - 4px - …` 里的 4）。
-///
-/// 口径：**力度 0** 的柱底沿就在 `车道高 - 4`，力度 127 的柱顶沿在 `车道高 - 4 - 28`
-/// （见 [`VelocityLaneGeometry::velocity_at_lane_y`]）。
 pub const VELOCITY_LANE_BOTTOM_MARGIN_PX: f32 = 4.0;
 
 /// `[UI-NOTE-003]` 力度柱宽（`.slint` 的 `width: 6px`）。
 pub const VELOCITY_BAR_WIDTH_PX: f32 = 6.0;
 
 /// `[UI-NOTE-003]` 力度柱左沿相对"琴键列 + 内缩"的偏移（`.slint` 的 `+ 30px`）。
-///
-/// ⚠ 这个 `30` 此前**两处都没有名字**（`bridge.rs` 的自判据里是手抄值，`.slint` 里是字面量）；
-/// 本切片给它一个名字，宿主侧因此不再需要手抄。
 pub const VELOCITY_BAR_OFFSET_X_PX: f32 = 30.0;
 
 /// `[UI-NOTE-003]` 力度车道的**几何**（界面侧的值集中在这里, 免得命中测试去猜）。
-///
-/// 数值来自 `piano_roll.slint` 的柱体：`x: 56px + Tokens.space-5 + note-positions[i] + 30px`、
-/// `width: 6px`、`y: parent.height - 4px - 28px * velocity`、`height: 28px * velocity`。
-/// 与 `NOTE_HEIGHT_PX` 一样, 这是"两处真相"的候选 ⇒ 改任一处都应由守卫钉住（账本第 196/487/501 轮）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VelocityLaneGeometry {
     /// 车道容器高度（`.slint` 的 `parent.height`，实测 44px）。
@@ -961,14 +689,6 @@ impl VelocityLaneGeometry {
     }
 
     /// `[UI-NOTE-003]` **车道内 y → 绝对力度**（`0..=127`）—— `.slint` 画柱的那个映射的反函数。
-    ///
-    /// 口径（三条都是决定）：
-    /// - **绝对**：指针的 y 决定力度本身，⛔ 不是"相对起点的增量"（那正是 `[UI-NOTE-003]`
-    ///   力度臂的子裁决 ③：力度车道就是这个意思）；
-    /// - 柱底沿（`lane_height - bottom_margin`）= 0，往上 `bar_max_height` 像素 = 127；
-    ///   区间**外**一律**夹紧**（拖到车道上方 ⇒ 127，下方 ⇒ 0）；
-    /// - 非有限 y ⇒ `None`（调用方**什么都不做** —— 与 `note_move_delta_for` 对非有限输入的取向相同，
-    ///   ⛔ 不把 NaN 静默当成 0）。
     #[must_use]
     pub fn velocity_at_lane_y(self, lane_y: f32) -> Option<u8> {
         if !lane_y.is_finite() {
@@ -976,7 +696,6 @@ impl VelocityLaneGeometry {
         }
         let bottom = self.lane_height - VELOCITY_LANE_BOTTOM_MARGIN_PX;
         let fraction = ((bottom - lane_y) / self.bar_max_height).clamp(0.0, 1.0);
-        // 127 是 `yeban_model::music::MIDI_VELOCITY_MAX`（模型层唯一真相源）。
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let velocity = (fraction * f32::from(yeban_model::music::MIDI_VELOCITY_MAX)).round() as u8;
         Some(velocity.min(yeban_model::music::MIDI_VELOCITY_MAX))
@@ -985,9 +704,6 @@ impl VelocityLaneGeometry {
 
 impl ViewState {
     /// `[UI-NOTE-003]` **铅笔的决策**：在视口坐标 `(x, y)` 处画音符, 应当落在哪个 **(tick, pitch)**。
-    ///
-    /// 只做**决策**（纯函数, 可判据）：真正的模型突变要经过撤销与 MCP, 属于下一层。
-    /// `None` 表示"这里画不了"（y 落在 16 条泳道之外, 或 x 出界）。tick 已按 `grid_ticks` 吸附。
     #[must_use]
     pub fn pencil_plan_with_base(
         &self,
@@ -1003,7 +719,6 @@ impl ViewState {
         Some(NotePlan {
             start_tick,
             pitch,
-            // 规范 `[UI-NOTE-003]`：双击创建"**默认 1 拍**"音符 ⇒ 时值 = 工程的 `ppq`（不是硬编码 960）。
             duration_ticks: self.ppq,
         })
     }
@@ -1015,10 +730,6 @@ impl ViewState {
     }
 
     /// `[UI-NOTE-003]` **力度柱命中**：车道内的点落在哪个音符的力度柱上。
-    ///
-    /// 力度工具的左键单击是"选中对应音符的底部力度柱" ⇒ 先要知道点到的是哪根柱。
-    /// 与 [`Self::hit_test_visible`] 同一取舍: 重叠时返回**最后绘制**（下标最大）的那个。
-    /// `geometry` 由调用方给出（值取自 `.slint`）, 见 [`VelocityLaneGeometry`]。
     #[must_use]
     pub fn velocity_bar_hit_test(
         &self,
@@ -1029,7 +740,6 @@ impl ViewState {
         geometry: VelocityLaneGeometry,
     ) -> Option<usize> {
         let mut hit: Option<usize> = None;
-        // 力度车道与音符同宽 ⇒ 用**同一**可见窗口（而不是整条时间轴）。
         for index in self.notes_visible_in(scroll_x, viewport_width) {
             let note = &self.notes[index];
             let left = geometry.offset_x + note.x - scroll_x.max(0.0);
@@ -1044,10 +754,6 @@ impl ViewState {
     }
 
     /// `[UI-NOTE-002/003]` **视口坐标 → 吸附后的 tick**：编辑工具问"这一点落在哪个网格"的答案。
-    ///
-    /// 铅笔（"在吸附网格处画出音符"）、剪刀（"沿网格竖线切分"）与选择工具的移动都以此为前提。
-    /// 口径：先用**投影自己的** `ticks_per_pixel` 把视口 x 换算成 tick（加上滚动偏移），再吸附；
-    /// 换算出界（非有限、超出 `u32`）时返回 `0` —— 与"视口外"同义, 而不是 panic。
     #[must_use]
     pub fn snapped_tick_at(&self, scroll_x: f32, x: f32, grid_ticks: u64) -> u64 {
         let px = scroll_x.max(0.0) + x.max(0.0);
@@ -1060,12 +766,6 @@ impl ViewState {
 }
 
 /// `[UI-NOTE-002/003]` 把 tick **吸附**到网格：四舍五入到最近的 `grid_ticks` 倍数。
-///
-/// 规范要求"960 PPQ 吸附对齐"，且铅笔（"在吸附网格处画出音符"）与剪刀（"沿网格竖线切分"）都以它为前提。
-///
-/// 口径（刻意写明, 因为"四舍五入"在平局处有两种合理读法）：`grid_ticks` 为偶数时存在**正中间**的情况,
-/// 本函数**向更晚的时间（向上）**取整。`grid_ticks == 0` 表示**不吸附**，原样返回（且不除零）。
-/// 结果始终是 `grid_ticks` 的倍数, 且与输入的差不超过半个网格 —— 这两条就是判据里的定义性断言。
 #[must_use]
 pub fn snap_tick(tick: u64, grid_ticks: u64) -> u64 {
     if grid_ticks == 0 {
@@ -1076,10 +776,6 @@ pub fn snap_tick(tick: u64, grid_ticks: u64) -> u64 {
         return tick;
     }
     let down = tick - remainder;
-    // 判据写成 `rem >= grid - rem`（等价于 `2*rem >= grid`）而**不是** `rem > grid/2`：
-    // ① `grid/2` 在平局时让"向上"落空 —— 实测 `snap_tick(480, 960)` 得 0, 与本函数文档不符（判据抓到的真错）;
-    // ② 用减法而不是 `rem * 2` 可避免 `grid` 很大时的乘法溢出。
-    // 奇数网格下 `rem == grid - rem` 不可能成立, 所以"更近的一侧"自动正确。
     if remainder >= grid_ticks - remainder {
         down.saturating_add(grid_ticks)
     } else {
@@ -1088,11 +784,6 @@ pub fn snap_tick(tick: u64, grid_ticks: u64) -> u64 {
 }
 
 /// `逻辑像素 → tick`：整数乘法，**用 `checked_mul`**。
-///
-/// # Errors
-///
-/// `ticks_per_pixel == 0` → [`BridgeError::ZeroTicksPerPixel`]；
-/// 乘积越过 `u64::MAX` → [`BridgeError::TickBackOverflow`]。
 pub fn px_to_tick(px: u32, ticks_per_pixel: u64) -> Result<u64, BridgeError> {
     if ticks_per_pixel == 0 {
         return Err(BridgeError::ZeroTicksPerPixel);
@@ -1103,10 +794,6 @@ pub fn px_to_tick(px: u32, ticks_per_pixel: u64) -> Result<u64, BridgeError> {
 }
 
 /// `[MODEL-AST-001]` 一小节有多少 tick（960 PPQ × 分子 × 4 ÷ 分母）。
-///
-/// # Errors
-///
-/// 分母为 0、或乘法溢出 → [`BridgeError`]。
 pub fn bar_length_ticks(time_signature: TimeSignature) -> Result<u64, BridgeError> {
     if time_signature.denominator == 0 {
         return Err(BridgeError::ZeroTimeSignatureDenominator);
@@ -1118,16 +805,6 @@ pub fn bar_length_ticks(time_signature: TimeSignature) -> Result<u64, BridgeErro
 }
 
 /// 时间码的**格式化网格**（拍号 → 每拍 / 每小节的 tick 数）。
-///
-/// `[MODEL-ISO-001]` 把走带位置划给**会话运行态**（`SessionRuntimeState`），
-/// 因此 `tick → 小节.拍.tick` 是"会话读数 × 工程拍号"的乘积：位置来自引擎，
-/// 拍号来自工程，**换算只有这一处**（本模块零 Slint ⇒ 判据能在本机真跑）。
-///
-/// 拍号 → 每小节 tick 的算术**不再重写一遍**：直接调用模型层的唯一权威
-/// [`yeban_model::SessionRuntimeState::ticks_per_bar`]（`[MODEL-AST-001]`）。
-/// 模型拒绝的拍号（分子/分母为 0，或分母不整除全音符）在这里同样是 `None` ——
-/// 于是"引擎给了 tick、但没有合法的拍号网格"这种情况会**如实**退回 tick 文本
-/// （[`timecode_for_ticks`]），而不是按 4/4 编一个看起来正常的假读数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimecodeGrid {
     /// 一拍（一个分母音符）的 tick 数。
@@ -1138,15 +815,10 @@ pub struct TimecodeGrid {
 
 impl TimecodeGrid {
     /// 从拍号（分子 / 分母）推出网格；模型层拒绝该拍号时返回 `None`。
-    ///
-    /// `SessionRuntimeState::ticks_per_bar` 已经校验过 `(4 × PPQ) % 分母 == 0`，
-    /// 因此 `ticks_per_bar / 分子` **整除**（一拍就是一个分母音符）：不取整、
-    /// 不做浮点，拍与拍之间等宽。
     #[must_use]
     pub fn from_time_signature(numerator: u8, denominator: u8) -> Option<Self> {
         let ticks_per_bar =
             yeban_model::SessionRuntimeState::ticks_per_bar(numerator, denominator)?;
-        // `numerator != 0` 由上面的 `Some` 保证（模型对 0 分子返回 `None`）。
         let ticks_per_beat = ticks_per_bar.checked_div(u64::from(numerator))?;
         if ticks_per_beat == 0 {
             return None;
@@ -1158,10 +830,6 @@ impl TimecodeGrid {
     }
 
     /// 从**已经投影出来的两个整数**重建网格。
-    ///
-    /// 存在的理由：注入面（Slint 的 `int` 属性）只搬整数，而唯一的格式化实现要的是
-    /// [`Self`]。畸形输入（0 / 负数 / 一拍比一小节还长）一律 `None` ⇒ 退回 tick 文本，
-    /// 不 panic、不 wrap（`[ARCH-UI-002]`：UI 侧不做算术，只搬运投影算好的数）。
     #[must_use]
     pub fn from_injected(ticks_per_beat: i32, ticks_per_bar: i32) -> Option<Self> {
         let ticks_per_beat = u64::try_from(ticks_per_beat).ok()?;
@@ -1188,21 +856,12 @@ impl TimecodeGrid {
     }
 
     /// tick → 时间码文本（`BBB.BB.TTT`：小节.**拍**.拍内 tick，全部 1 起 / 0 起，
-    /// 与顶栏时间码同一口径——`DemoScene` 的时间码就是它算出的值，T-FIX-2005299）。
-    ///
-    /// 纯整数除法（`[MODEL-AST-001]`）：`ticks_per_beat != 0` 与
-    /// `ticks_per_bar >= ticks_per_beat` 由两个构造器保证，因此这里不可能除零，
-    /// 也不需要 `Result`。
     #[must_use]
     pub fn timecode_at(self, ticks: u64) -> String {
         self.timecode_at_with_grid(ticks, None)
     }
 
     /// tick → 时间码文本，拍号变化按**逐小节网格**取。
-    ///
-    /// `bar_grid == None` ⇒ 与 [`Self::timecode_at`] 逐字节相同（恒速工程不变）。
-    /// `Some(grid)` ⇒ 小节号 / 小节内 offset / 本小节一拍 tick 全部来自
-    /// [`yeban_model::BarGrid`]，⛔ 不再用固定的 `ticks_per_bar` 除到底。
     #[must_use]
     pub fn timecode_at_with_grid(
         self,
@@ -1221,10 +880,6 @@ impl TimecodeGrid {
 }
 
 /// `[MODEL-AST-001]` tick → 时间码文本的**唯一实现**（网格来自投影，见 [`TimecodeGrid`]）。
-///
-/// `grid` 为 `None`（= 模型层拒绝这个拍号）时**如实**退回 tick 文本：宁可显示
-/// `tick 8000`，也不按写死的 4/4 编一个"看起来对"的小节读数 —— 那正是本线修掉的
-/// 缺陷（上一版 `src/host.rs` 把 `4` 刻在常量 `BEATS_PER_BAR` 里）。
 #[must_use]
 pub fn timecode_for_ticks(grid: Option<TimecodeGrid>, ticks: u64) -> String {
     timecode_for_ticks_with_grid(grid, None, ticks)
@@ -1244,9 +899,6 @@ pub fn timecode_for_ticks_with_grid(
 }
 
 /// `[ROAD-M3-002]` 裁剪后的**全部平行数组**（**同一索引集**）。
-///
-/// 平行数组各裁各的会让下标错位（位置取第 3 个、音高取第 5 个 ⇒ 画出错误的音符），
-/// 所以一次取走一份，由本结构保证各数组长度相同。
 #[derive(Debug, Clone, PartialEq)]
 pub struct VisibleNotes {
     /// 每条音符所属的**片段池条目身份**（与其余数组同索引集；只用于作用域过滤）。
@@ -1258,52 +910,19 @@ pub struct VisibleNotes {
     /// 音符块顶沿 y。
     pub ys: Vec<f32>,
     /// 音高车道索引。
-    ///
-    /// ⚠ **追加修订段（任务单 `#127`；台账第 283 条）—— ⛔ 只针对 `rows` 这一支**：
-    /// 上面这行与 [`VisibleNotes`] 的字段集合**不删不改**；被修订的是"六个字段同索引集
-    /// ⇒ 六个一起注入宿主"这一支里的 **`rows` 注入面**。实测（`#127`）：宿主
-    /// `apply_view` 从 `visible_notes` 注入的是 **6** 个数组（`ulids` / `velocities` /
-    /// `positions` / `widths` / `ys` / `has_micro_timing`），第 7 条注入是 `note-selected`（由
-    /// `flags_for_ids` 从选区现算，⛔ 不是 `rows`）；`rows` 的**宿主生产读点 = 0**
-    /// （只有测试读点与访问器 `ViewState::note_rows` 读它）⇒ 按第 283 条**登记为
-    /// 有意不消费**（⛔ 不是"待接线"、⛔ 不是静默降级）。
-    ///
-    /// **为什么不给它消费者**（代价读数，⛔ 不是判断）：`ys` 已经是同一事实的像素形态
-    /// （`pitch_lane` 一次乘法），宿主与 `.slint` 的绘制/命中路径都只读 `ys`；要真消费
-    /// `rows` 就得新增 `note-rows` 属性 ＋ `apply_view` 里多一个写入点 ⇒ 会动
-    /// `tests/perf_draw_budget.rs` 的 `APPLY_VIEW_WRITE_SITE_BUDGET`（现 **113**，T-FIX-529：尖端实测已 112、预算 108 滞后 4，本单只加 1 处 `automation-lane-unapplied` 写点 ⇒ 113）与
-    /// `PER_FRAME_ARRAY_REWRITE_BUDGET`（现 **7**，T-FIX-529：新数组走写前 diff，同一 view 两次注入不换实例 ⇒ 不动）⇒ ⛔ 本单禁改那两个读数。
-    /// （T-FIX-675：`has_micro_timing` 是本单新给的第 6 个注入 —— 它是**绘制面**
-    /// （卷帘标记），不是 `rows` 那种已有像素形态的重复事实；当时预算为 108 / 75。）
-    /// （T-FIX-1019：稳定数组写前 diff 后每帧换实例只剩 7 个滚动音符数组；
-    /// `notes` 死注入删除后写入点为 108。）
-    ///
-    /// **判据**：`crates/yeban-app/tests/roll_injection_registration.rs` 从 `host.rs`
-    /// 源码**派生**"注入面恰是那 6 个名字 ＋ `rows` 不在其中"（⛔ 不读判据自己所在的文件，
-    /// 第 293 条）。
     pub rows: Vec<i32>,
     /// `note-{ulid}-rect` 的 `{ulid}` 段（语义元素 ID 的一半）。
     pub ulids: Vec<String>,
     /// 归一化力度（0.0..=1.0）。
     pub velocities: Vec<f32>,
     /// 微时值是否非零（与 [`Self::ulids`] 同索引集；T-FIX-675：卷帘标记面）。
-    ///
-    /// 由 [`VisibleNotes::has_micro_timing`] 这一支注入 `.slint` 的
-    /// `note-has-micro-timing`（与 `rows` 不同：`rows` 有意不注入，见下）。
     pub has_micro_timing: Vec<bool>,
     /// 人可读的无障碍标签（与 [`Self::ulids`] 同索引集；T-FIX-2005216）。
-    ///
-    /// 形如 `音符 C4 第1小节第2拍 时值1/4`（音高 / 小节拍位 / 时值），⛔ 不含 ULID；
-    /// 由 [`VisibleNotes::labels`] 这一支注入 `.slint` 的 `note-labels`，与 `ulids` 同源、
-    /// 同索引集 —— 移动 / 改音高 / 改时值后下一次重投影即重新算出，界面只做绑定。
     pub labels: Vec<String>,
 }
 
 impl VisibleNotes {
     /// 只保留 clip_ids 落在 allowed 里的音符（作用域 = 选中轨）。
-    ///
-    /// 与 visible_notes_scoped 同一条“过滤在装数组之前”的顺序：
-    /// 调用方先用 None 取全部可见音符，再按选中轨的片段集合收窄。
     pub fn retain_clip_ids(&mut self, allowed: &BTreeSet<&str>) {
         let keep: Vec<usize> = (0..self.ulids.len())
             .filter(|&index| allowed.contains(self.clip_ids[index].as_str()))
@@ -1323,11 +942,6 @@ impl VisibleNotes {
     }
 
     /// 只保留**完整落在** `[0, grid_height]` 网格画布内的音符块。
-    ///
-    /// 卷帘的网格高度随下坞/力度泳道变化；16 条音高车道按 14px 投影不保证都放得下。
-    /// 不裁会让底行音符框画到网格外（`clip: true` 只裁显示，控件树/无障碍树仍在），
-    /// 而这正是“看不见音符”的最后一层。`grid_height <= 0` / 非有限 ⇒ 窗口尚未布局，
-    /// 保持原样；与 `ys` 同索引集的七条数组一起裁，⛔ 不允许只裁 `ys` 造成下标错位。
     pub fn retain_note_boxes_within(&mut self, grid_height: f32, note_height: f32) {
         if !grid_height.is_finite() || grid_height <= 0.0 || note_height <= 0.0 {
             return;
@@ -1366,16 +980,6 @@ impl VisibleNotes {
 }
 
 /// 编排车道行的纵向几何（**投影算一次**，前缀和；所有纵向消费者读同一份）。
-///
-/// `ADR-0004` S0：行 `y` 与行高从 `.slint` 的 `42px + 56px * track_index` 搬进投影，
-/// `.slint` 侧从此**零行算术** —— 判据
-/// `automation::tests::lane_element_ids_match_the_slint_template` 把这条钉在文本上。
-///
-/// `y` 是**前缀和**（不是乘法）：`y(0) = TRACK_LANE_TOP_PX`、
-/// `y(i+1) = y(i) + stride`。S0 里 `stride` 恒为
-/// [`crate::automation::TRACK_LANE_HEIGHT_PX`]，因此前缀和与 `top + height × i`
-/// **逐位相等**（两者都是同一批小整数，`f32` 在 2^24 以内精确表示）；但形状已经是
-/// S1「每轨高度」需要的那个形状 —— 那时 `stride` 逐行不同，乘法形式不再成立。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RowGeometry {
     /// 行顶沿 y（逻辑像素）。第 0 行 = [`crate::automation::TRACK_LANE_TOP_PX`]。
@@ -1383,91 +987,28 @@ pub struct RowGeometry {
     /// 行槽高（相邻两行顶沿之差）。默认布局下 = [`crate::automation::TRACK_LANE_HEIGHT_PX`]。
     pub stride: f32,
     /// 这一行的**整数**有效行高（逻辑像素）—— `RowGeometry` 的**整数真相**。
-    ///
-    /// `ADR-0004` S1（Q1-C / Q2-B）：有效高由 [`TrackHeightLayout::effective_px`] 在投影里
-    /// 一次算出（整数），`stride` 只是它加宽成 `.slint` 需要的 `length` 的**渲染形态**。
-    /// 判据 `effective_height_is_clamped_inside_the_named_bounds_and_stays_integer`
-    /// 钉住 `stride == height_px as f32`（逐位），
-    /// 所以两者不会各说各话。
     pub height_px: u32,
 }
 
 /// 包头 / 车道矩形相对行槽高的上下留白（逻辑像素）。
-///
-/// 取值来自旧 `.slint` 的两个字面量之差：`56px`（行槽高）− `54px`（矩形高）。
 pub const TRACK_ROW_GAP_PX: f32 = 2.0;
 
 /// 剪辑矩形相对车道行的上下内缩（逻辑像素）。
-///
-/// 取值来自旧 `.slint` 的 `+ 4px` 与 `46px`（`54px − 2×4px`）。
 pub const CLIP_ROW_INSET_PX: f32 = 4.0;
 
 /// 编排视图一条车道的**默认**行高（整数逻辑像素）—— `ADR-0004` Q2 点名的
-/// `DEFAULT_TRACK_HEIGHT_PX = 56`。
-///
-/// 来源与"数字不变"的保证：S0 的行距常量 [`crate::automation::TRACK_LANE_HEIGHT_PX`]
-/// 是 `56.0`，S1 把它**照抄**成整数默认值。默认布局（无每轨覆盖、乘子 100）下
-/// 有效高 = `clamp(56 × 100 / 100)` = `56`，`as f32` 逐位等于 `56.0`
-/// ⇒ 默认帧的几何一位不变（判据 `default_layout_geometry_is_bit_for_bit_the_s0_geometry`
-/// 同时断言 `DEFAULT_TRACK_HEIGHT_PX as f32 == TRACK_LANE_HEIGHT_PX`）。
 pub const DEFAULT_TRACK_HEIGHT_PX: u32 = 56;
 
 /// 有效行高的**下界**（整数逻辑像素）。
-///
-/// `ADR-0004` Q2 点名了这个常量但**没有给数字**（规范/ADR 在这一点上是沉默的 ⇒
-/// 本仓登记为工程选择）。取值理由（全部是**几何退化**约束，不是手感）：
-///
-/// - 剪辑矩形的可画高 = `stride − TRACK_ROW_GAP_PX − 2 × CLIP_ROW_INSET_PX`
-///   = `stride − 10`；`stride ≤ 10` 时它是 0 或负 —— 而 0 面积/亚像素的元素会被
-///   上游裁剪语义过滤掉，于是"语义 ID 登记了却查不到"（`AUTOMATION_BAND_INSET_PX`
-///   的注释与 `app-binding-notes.md` §4.1 记录了同一类问题）；
-/// - 自动化带高 = `(stride − 2 × AUTOMATION_BAND_INSET_PX) / 泳道数`；下界 16 让
-///   `stride − 4 = 12`，即**12 条泳道以内**的轨道带高 ≥ 1px
-///   （`app-automation-ui-notes.md:466` 登记了 ">52 条泳道时带高 <1px" 的既有风险；
-///   那条风险由**泳道数**决定，任何行高下界都消不掉它，这里只是不让下界自己制造它）。
-///
-/// 11 是纯算术地板（`stride − 10 > 0`），16 取在其上并留出 6px 的剪辑矩形余量。
-///
-/// T-FIX-980：下界从 16 抬到 **44**——轨道头第二行（M/S/R、类型徽标、增益读数）
-/// 位于 `y=26px`、`height=18px`，底沿 44px；16/28px 行高会让第二行溢出到片段区、
-/// 与轨道名叠压不可读（真人模拟 V− 到底 44% 的证据）。44 同时满足算术地板
-/// （`stride − 10 = 34 > 0`、自动化带 `44 − 4 = 40`，12 泳道仍 ≥ 1px）并实现验收
-/// 的「可读下限 ≥ 40px」路径；`zoom_v_percent(0.0)=40%` 时 `56×40/100=22` 被夹到 44。
 pub const MIN_TRACK_HEIGHT_PX: u32 = 44;
 
 /// 有效行高的**上界**（整数逻辑像素）。
-///
-/// 同 [`MIN_TRACK_HEIGHT_PX`]：`ADR-0004` 点名常量、未给数字（登记为工程选择）。
-/// 取值理由：320 约等于 1080 逻辑像素高窗口的三分之一 —— 一条车道再高就不再是
-/// "车道"（一条轨就吃掉整个编排视图），也让前缀和在 `f32` 里远离 2^24 的精确表示边界。
 pub const MAX_TRACK_HEIGHT_PX: u32 = 320;
 
 /// 全局高度缩放级的**默认**百分比（`100` = 不缩放）。
 pub const DEFAULT_TRACK_HEIGHT_PERCENT: u32 = 100;
 
 /// 一次投影里**唯一**的有效行高计算（纯函数，本机可判据）—— `ADR-0004` Q2-B。
-///
-/// ```text
-/// effective(base_px, percent) = clamp(base_px × percent / 100, MIN, MAX)
-/// ```
-///
-/// 三条口径（各有判据，逐条可被注入打红）：
-///
-/// 1. **整数**：`base_px` / `percent` 都是 `u32`，中间量用 `saturating_mul`（不 panic、
-///    不回绕），除法是整数除法（向下取整）。返回值是 `u32` ⇒ "结果是整数"是**类型**保证；
-///    投影另外断言加宽成 `f32` 之后逐位等于该整数（`f32` 在 2^24 以内精确表示整数）。
-/// 2. **乘子在基准之后**：先乘再除**再**夹紧。夹紧只发生一次、且在最后 ——
-///    于是"每轨差异"（`base_px`）与"全局缩放"（`percent`）作用在**同一个**量上，
-///    优先级写死在这一处，界面没有第二处（`ADR-0004` Q1-C 的代价条款）。
-///    模型侧**不设**布局边界（`Q2-C` 已否决）：`from_project` 不调用 `validate()`，
-///    边界放模型会留下"投影不设防"的第二条路径。
-/// 3. **全函数**：任意 `u32` 输入都返回 `[MIN, MAX]` 内的值；`percent = 0`（或窗口属性
-///    上的负数折算出的 0）表示"缩到最小"，**不是**"这一行消失" —— 行高 0 是损坏值，
-///    不可能由这条公式产生。
-///
-/// 退化值 `0` 的处置见 [`TrackHeightLayout::set_track_px`]（视图侧拒绝）与
-/// `ADR-0004` Q2 的"模型只拒绝退化值 0"（那一半要 `height_px` 进工程才成立，
-/// 属 Q1 的负责人裁决，见 [`TrackHeightLayout`] 的文档）。
 #[must_use]
 pub fn effective_track_height_px(base_px: u32, percent: u32) -> u32 {
     (base_px.saturating_mul(percent) / 100).clamp(MIN_TRACK_HEIGHT_PX, MAX_TRACK_HEIGHT_PX)
@@ -1494,39 +1035,6 @@ impl RowGeometry {
 }
 
 /// 轨道高度的**视图状态**（`ADR-0004` Q1-C 的"视图那一半" + Q4-A 第 2 层）。
-///
-/// ## 两个旋钮、一个量、一处公式
-///
-/// | 字段 | 是什么 | 住哪一层 | 默认 |
-/// | :--- | :--- | :--- | :--- |
-/// | `per_track_px` | **每轨基准行高**（整数逻辑像素） | 本片：**视图态**（`Q1` 若裁"进工程"则改为 `TrackV3::height_px`） | 无覆盖 ⇒ [`DEFAULT_TRACK_HEIGHT_PX`] |
-/// | `percent` | **全局高度缩放级**（乘子，百分比） | 视图态（`Q4-A`） | [`DEFAULT_TRACK_HEIGHT_PERCENT`] = 100 |
-///
-/// 优先级写在**唯一**一处：`effective = clamp(base × percent / 100, MIN, MAX)`
-/// （[`effective_track_height_px`]）。`base` 来自每轨覆盖，`percent` 乘在它**之后**、
-/// 夹紧发生在**最后** —— 于是"这条鼓轨比那条总线高"（每轨值）与"整体放大一档"
-/// （全局乘子）不会被压成一个旋钮（`ADR-0004` Q1 否决单一全局缩放的理由）。
-///
-/// ## 为什么 key 是**身份**而不是下标
-///
-/// `per_track_px` 的键是轨道的 26 字符 `EntityId` 规范文本（与 [`TrackView::id`] 同口径，
-/// 也是 `[UI-TEST-001]` 语义寻址用的那个身份）。用下标做键的话，插入/删除一条轨道会让
-/// 所有后续轨道的高度**静默错配**到别的轨道上 —— 判据
-/// `per_track_height_is_keyed_by_identity_not_by_index` 钉住这一点。
-///
-/// ## 零 schema（本片），以及"重启丢什么"
-///
-/// 它**不进** `YebanProjectV1`（不进 `.yeban` 容器、不动 223 条冻结键路径、不动
-/// `canonical_lines`/schema）、**也不进** `local_config`。它作为**会话/视图态**住在
-/// `MainWindow` 的属性里（`host::track_height_layout` 是唯一读入口）。
-/// 因此进程退出后（含 GUI 重启 / `yeban-app` 重启）：
-///
-/// - 每一条每轨高度覆盖**全部丢失** ⇒ 回到 [`DEFAULT_TRACK_HEIGHT_PX`]；
-/// - 全局乘子**丢失** ⇒ 回到 100%。
-///
-/// 这是 `ADR-0004` Q4-A 明确的代价（"第 2 层按构造不能持久化"，`model_isolation.rs:539`
-/// 机械断言 `session.rs` 无 serde 字样）。`Q1` 的负责人裁决若把 `height_px` 放进工程，
-/// **投影一行都不用改**：变的只是这个 map 的**来源**（模型字段 → 视图态）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackHeightLayout {
     percent: u32,
@@ -1545,9 +1053,6 @@ impl Default for TrackHeightLayout {
 
 impl TrackHeightLayout {
     /// 一个每轨高度覆盖的键（轨道身份的 26 字符规范文本）是否合法。
-    ///
-    /// 只拒绝空串：投影**不**解析 `EntityId`（那会让视图态依赖模型的解析错误），
-    /// 它只是把键当不透明身份；不在工程里的身份自然匹配不到任何行（无害）。
     #[must_use]
     fn is_valid_key(track_id: &str) -> bool {
         !track_id.is_empty()
@@ -1586,15 +1091,6 @@ impl TrackHeightLayout {
     }
 
     /// 设置/替换一条轨道的**基准**高（整数逻辑像素，乘子尚未作用）。
-    ///
-    /// `px == 0` 是**退化值**（`ADR-0004` Q2：损坏，不是布局选择），这里按"删除覆盖"
-    /// 处置并返回 `false`（视图态不是文档，不 panic；但 0 也**不会**被当成一个高度）。
-    /// 空身份同样拒绝（`false`）。
-    ///
-    /// 边界**不在这里**：本函数不夹紧 `px`（哪怕 `px > MAX_TRACK_HEIGHT_PX`），
-    /// 夹紧是 [`effective_track_height_px`] 的事 —— 于是"边界只有一处"（`Q2-B`）；
-    /// 把上界也写进 setter 会造出第二个边界（`Q2-C` 被否决的同一个理由）。
-    /// 返回 `true` 表示布局真的变了。
     pub fn set_track_px(&mut self, track_id: &str, px: u32) -> bool {
         if px == 0 {
             return self.remove_track_px(track_id);
@@ -1621,14 +1117,6 @@ impl TrackHeightLayout {
     }
 
     /// 从宿主窗口的**三个**视图态属性构造布局（纯函数；`host::track_height_layout` 是唯一调用点）。
-    ///
-    /// - `ids` / `pxs` 是**按身份配对**的两个平行数组（与 `selected-ulids` 同款形状）：
-    ///   逐下标 zip（长度不等时按短的那个截断，多出来的尾部**不会**被当成高度）；
-    /// - `px` 是 Slint 的 `length`（`f32`），这里 `round` 到最近整数（`D28` 的整数口径）：
-    ///   非有限值（`NaN`/`±∞`）与 `≤ 0` 一律视为"没有覆盖"（视图态不 panic，
-    ///   但也**不会**把坏值变成布局选择 —— 它退回默认行高）；
-    /// - `percent` 是 Slint 的 `int`：负数/0 折算成 `0` ⇒ [`effective_track_height_px`]
-    ///   把它夹到 [`MIN_TRACK_HEIGHT_PX`]（"缩到最小"，不是"这一行消失"）。
     #[must_use]
     pub fn from_view_state(ids: &[String], pxs: &[f32], percent: i32) -> Self {
         let mut layout = Self {
@@ -1643,8 +1131,6 @@ impl TrackHeightLayout {
             if rounded <= 0.0 {
                 continue;
             }
-            // `f32 → u32`：`round` 之后仍在 `u32` 范围外的（> u32::MAX / NaN 已排除）
-            // 视为没有覆盖，而不是饱和成一个巨大的行高。
             if let Ok(px) = u32::try_from(rounded as i64) {
                 layout.per_track_px.insert(id.clone(), px);
             }
@@ -1654,15 +1140,6 @@ impl TrackHeightLayout {
 }
 
 /// 投影**全部非主总线轨道**的行几何（`BTreeMap` 键序 ⇒ 与 [`TrackView::index`] 同序），
-/// 行高来自给定的[视图态布局](TrackHeightLayout)。
-///
-/// 这是编排视图纵向布局的**唯一**事实源：包头 / 车道（[`TrackView`]）、剪辑（[`ClipView`]）
-/// 与自动化带（[`crate::automation::project_lanes_with_rows`]）全部由它派生 ——
-/// 旧版「`.slint` 算一遍 `42px + 56px * i`、`automation.rs` 再算一遍
-/// `TRACK_LANE_HEIGHT_PX * i`」的两份事实源在 S0 合并成这一处。
-///
-/// `y` 仍是**前缀和**（`ADR-0004` S0 的形状）：S0 里 `stride` 恒 56 ⇒ 前缀和与闭式
-/// `top + 56 × i` 逐位相等；S1 起 `stride` 逐行不同，**闭式不再成立**，前缀和是唯一的算法。
 #[must_use]
 pub fn track_rows_with_layout(
     project: &YebanProjectV1,
@@ -1670,9 +1147,6 @@ pub fn track_rows_with_layout(
 ) -> Vec<RowGeometry> {
     let mut rows = Vec::new();
     let mut y = crate::automation::TRACK_LANE_TOP_PX;
-    // 行顺序 = **显示顺序**（`YebanProjectV1::display_track_ids`：显式 `Vec`，空表时
-    // 回退到身份升序 ⇒ 未移动过的工程与改动前逐位相同）。主总线不占行。
-    // 确定性：顺序载体是显式 `Vec`（⛔ 不是 `HashMap`），红线 4 不破。
     for id in project.display_track_ids() {
         let track = some_or_continue!(project.tracks.get(&id));
         let height_px = layout.effective_px(&track.id.to_canonical_string());
@@ -1689,19 +1163,12 @@ pub fn track_rows_with_layout(
 }
 
 /// 投影**全部非主总线轨道**的行几何，行高用**默认布局**（无每轨覆盖、乘子 100）。
-///
-/// 等价于 [`track_rows_with_layout`] 传入 [`TrackHeightLayout::default`]：默认路径的几何
-/// 因此**逐位**等于 S0 的几何（判据 `default_layout_geometry_is_bit_for_bit_the_s0_geometry`）。
 #[must_use]
 pub fn track_rows(project: &YebanProjectV1) -> Vec<RowGeometry> {
     track_rows_with_layout(project, &TrackHeightLayout::default())
 }
 
 /// 通道 EQ 的单段**投影**（T-FIX-2005121，EQ-B）。
-///
-/// 四段与 `eq` 契约分组逐段对应：低架 / 中峰 / 第二中峰（T-FIX-2005119）/ 高架。
-/// `connected == false` 是**响亮的一等状态**：这台设备缺这一段的参数名，界面必须
-/// 明标“未接入”，⛔ 不得拿契约缺省值冒充“已生效”。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChannelEqBandView {
     /// 本段所有规范参数名都在设备参数表里（别名也算）。
@@ -1751,10 +1218,8 @@ pub struct TrackView {
     /// 极性反转（`TrackV3::invert_polarity`，T-FIX-2012329；`None` = 不反转）。
     pub invert_polarity: bool,
     /// T-FIX-2005608：显示父级（`TrackV3::folder_id` 的规范文本）。
-    /// ⚠ 纯树状折叠语义，零音频信号含义；`None` = 根轨。
     pub folder_id: Option<String>,
     /// T-FIX-2005608：在父子森林中的深度（根轨 = 0）。
-    /// 由 `from_project` 沿 `folder_id` 链算一次，界面只读。
     pub folder_depth: usize,
     /// T-FIX-2006437：该轨是否有直接子轨（界面据此显示折叠箭头）。
     pub has_children: bool,
@@ -1763,41 +1228,22 @@ pub struct TrackView {
     /// T-FIX-2006437：该轨当前是否被祖先文件夹折叠隐藏（自身折叠不影响自身）。
     pub visible: bool,
     /// 录音就绪（`TrackV3::is_armed()`，T-FIX-2005076）。
-    ///
-    /// **模型投影**，⛔ 不是界面开关的第二份状态：编排行与混音台的 R 按钮只读它，
-    /// 写入一律走 `Op::SetTrackArmed`（可撤销、可落盘）。`None` 解出 `false`
-    /// （"未待录"只有一种可观测编码）。
     pub armed: bool,
     /// ⭐ SFZ 采样器绑定的**路径原文**（`TrackV3::sampler`，`#76` 的模型字段）。
-    ///
-    /// `None` 是**一等状态**（"这条轨不用采样器"），⛔ 不是"空字符串"：`Clear` 落到它，
-    /// 而 `.slint` 的文本输入面把 `None` 显示成空串（见 [`ViewState::track_sampler_paths`]）。
-    ///
-    /// ⚠ 投影**不**查文件存在性、⛔ 不规范化、⛔ 不判扩展名 —— 与模型的字段口径逐字相同
-    /// （路径是留痕字符串，不是"已装载的乐器"）。"这份 SFZ 读不到"是**发布点**的事
-    /// （[`crate::engine_host::EngineHost::publish_project`] 明确失败，⛔ 不静默回退）。
     pub sampler_path: Option<String>,
     /// ⭐ 阶段 2：采样器绑定的**手动八度覆盖**（`SamplerBinding::effective_octave_override`
-    /// 的投影：已过滤非法值；`None` ＝ 未设 ⇒ 装载跑自动检测，含显式 0 的区分）。
     pub sampler_octave_override: Option<i32>,
     /// 音量 (dB)，原样保留模型值。
     pub volume_db: f32,
     /// 音量的显示文本（`{:.1}` dB）。
     pub volume_display: String,
     /// 推子位置（0.0–1.0），由 [`volume_fraction`] 从 `volume_db` 派生。
-    ///
-    /// 界面的推子帽位置只读它 —— 与**电平柱高**（`track-meter-levels`，来自引擎）是
-    /// 两个不同的量：推子说"我把它设到多大声"，电平说"它现在多大声"。
     pub volume_fraction: f32,
     /// 声相，模型是 `-1.0..=1.0` 的 `f32`；投影成**整数千分之一**以避免在界面层碰浮点。
     pub pan_millis: i32,
     /// 声相的显示文本（`"C"` / `"L50"` / `"R30"`）—— `.slint` 直接画它，界面不做任何算术。
     pub pan_display: String,
     /// ⭐ T-FIX-2005111：**读开投影**（`AutomationLane::read_enabled` 为真且有音量/声相泳道时）。
-    ///
-    /// 为真时，混音台通道条的推子位置 / 音量文本 / 声相文本读的是
-    /// [`Self::effective_volume_fraction`] 等"求值后的"字段，⛔ 不是工程里的静态值；
-    /// 为假时两者**逐位相等**于静态投影（旧行为不变）。
     pub automation_read: bool,
     /// 通道条上的自动化角标文本：`"READ"`（读开）/ `"AUTO"`（有泳道但读关）/ `""`（无泳道）。
     pub automation_badge: String,
@@ -1814,53 +1260,24 @@ pub struct TrackView {
     /// 该轨道上的摆放数量（`TrackV3::clips` 的长度）。
     pub clip_count: usize,
     /// 该轨真实设备链的显示名（`TrackV3::devices` 的 `DeviceDefinition::name`，链序）。
-    ///
-    /// ⭐ 通道检查器的插入槽**只**读这一格（`host::view_to_tracks` 取前三格）：
-    /// 空链 ⇒ 空数组 ⇒ 界面显示空槽，⛔ 不再按轨道类型编造 "Wavetable MPE" /
-    /// "Pro-QLinear 8" / "Glue Comp VCA" 这类工程里不存在的设备。
     pub devices: Vec<String>,
     /// ⭐ T-FIX-2005121：该轨第一台**通道 EQ 设备**的四段真实参数投影。
-    ///
-    /// `None` = 这条轨没有 EQ 设备（DSP 不会处理）。设备是 `DeviceDefinition.params`
-    /// 的唯一载体，因此这里**不**另造轨道级 EQ 模型字段：界面读它、写它都指向
-    /// 同一份设备参数（`Op::SetParam` + `AutomationTarget::DeviceParam`）。
     pub channel_eq: Option<ChannelEqView>,
     /// 通道条链首 trim（`input_gain_db`，dB）的投影。
-    ///
-    /// ⚠ **与推子不同域**：trim ∈ `[−60, +24] dB`（DSP `MIN_GAIN_DB` /
-    /// `MAX_GAIN_DB`，`channel_strip.rs:135,138`），推子 ∈ `[−60, +6] dB`。
-    /// 这里读的是**设备参数**（`DeviceDefinition.params` 的 `input_gain_db`），
-    /// 与 EQ 同理：⛔ 不另造轨道级模型字段；写一律走
-    /// `Op::SetParam(AutomationTarget::DeviceParam)`。
-    /// `None` = 这条轨没有 `input_gain_db`（界面显示 `—`，⛔ 不静默当 0 dB）。
     pub channel_trim_db: Option<f32>,
     /// 该轨道在路由图中的主输出目标名（如 `"Master"` / `"Strings Bus"` / `"Unrouted"`）。
     pub bus_name: String,
     /// 是否为 `master_bus_track_id` 指向的主总线。
     pub is_master: bool,
     /// 编排车道的**行顶沿 y**（逻辑像素）—— 由 [`track_rows`] 的前缀和给出。
-    ///
-    /// `.slint` 直接画它，不再算 `42px + 56px * track_index`（`ADR-0004` S0）。
-    /// 主总线在编排视图**没有行**（它是调音台的通道条）⇒ 恒 `0.0`。
     pub y: f32,
     /// 编排车道的**行矩形高**（逻辑像素）= 行槽高 − [`TRACK_ROW_GAP_PX`]。
-    ///
-    /// 主总线没有行 ⇒ 恒 `0.0`。旧 `.slint` 里这是包头 / 车道的 `height: 54px`。
     pub height: f32,
     /// 这一行的**有效行高**（整数逻辑像素，`ADR-0004` S1）—— 投影的**整数真相**：
-    /// `height` = `row_height_px as f32 − TRACK_ROW_GAP_PX`（判据逐位断言）。
-    ///
-    /// 它由 [`TrackHeightLayout::effective_px`] 从"每轨基准 × 全局乘子"一次算出
-    /// （唯一的夹紧点）；界面今天不读它，但它是**下一次拖拽的起点**（拖拽必须从
-    /// "当前有多高"开始，而不是从 `.slint` 里猜），也是"整数结果"这条判据的读点。
-    /// 主总线没有行 ⇒ 恒 `0`。
     pub row_height_px: u32,
 }
 
 /// 卷帘选区摘要（T-FIX-1084）：状态栏「选区信息」格的一次性数据源。
-///
-/// 全部字段由 [`ViewState::selection_summary`] 从投影自己的 `notes` / `clips` 聚合，
-/// 宿主只负责格式化，不做第二次工程遍历。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionSummary {
     /// 选中音符颗数（> 0）。
@@ -1878,12 +1295,6 @@ pub struct SelectionSummary {
 }
 
 /// 视图里的一个 MIDI 音符（`MidiNote` + 它落在哪个片段池条目上 + 投影算出的位置）。
-///
-/// **位置是投影算出来的**（不是界面数出来的）：`x` 来自 `start_tick` 经 [`tick_to_px`]
-/// 的**整数除法**，`width` 来自 `end_tick - start_tick` 的整数像素差（下限
-/// [`MIN_BLOCK_WIDTH_PX`]），`row` / `y` 来自 `pitch` 经 [`pitch_lane`] 的**整数**车道映射。
-/// 因此"同一个音符在不同 PPQ 缩放下位置单调"与"越界 tick 不 panic"都是可判据的事实，
-/// 而不是注释里的承诺（见 `docs/ledger/app-completion-notes.md` §3）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteView {
     /// 视图内序号（片段池键序 → 音符键序，去重保序）。
@@ -1905,11 +1316,6 @@ pub struct NoteView {
     /// 力度归一化到 0.0–1.0（力度泳道按比例画柱高）。
     pub velocity_normalized: f32,
     /// 该音符的微时值是否**非零**（`micro_timing_ticks` 为 `Some(非 0)`）。
-    ///
-    /// T-FIX-675：卷帘标记的唯一事实源 —— 微时值非零的音符在块右沿画一条标记
-    /// （`piano_roll.slint` 的 `note-has-micro-timing` 数组）。`Some(0)` 不算：
-    /// 播放侧把它与 `None` 同等当成 0 偏移，量化缩放后为 0 也规范成 `None`，
-    /// 所以\"有微时值\"就是\"有效偏移非零\"。
     pub has_micro_timing: bool,
     /// 音符块左沿相对时间轴 0 的 x（逻辑像素，`tick_to_px(start_tick)`）。
     pub x: f32,
@@ -1939,12 +1345,8 @@ pub struct ClipView {
     /// 片段内容类型：`midi` / `audio`。
     pub content: &'static str,
     /// 音频片段的资产哈希（CAS 键，`ClipContent::Audio::asset`）。
-    ///
-    /// ⭐ ADR-0076 B1：波形峰值缓存（[`crate::waveform_cache`]）按这个键查表。
-    /// MIDI 片段 / 片段池里查不到 ⇒ `None`（⛔ 不编一个哈希出来）。
     pub asset_hash: Option<String>,
     /// 界面标签：**片段名**（空名时 `"未命名片段"`）。轨道名由轨道头单独显示，
-    /// ⛔ 不在此重复（用户 2026-11-16 反馈：每片段再拼轨道名纯属重复）。
     pub label: String,
     /// 起始 tick（`ClipPlacement::start_tick`）。
     pub start_tick: u64,
@@ -1953,22 +1355,14 @@ pub struct ClipView {
     /// 摆放时值 (tick)。
     pub duration_ticks: u64,
     /// 淡入时长 (tick，`ClipPlacement::fade_in_ticks`，未设置 ⇒ 0)。
-    ///
-    /// T-FIX-2006628：投影层此前丢了它，编曲区画不出淡化范围；与
-    /// `TimelineBlockData::fade_in_ticks` 同源（同一摆放的同一值）。
     pub fade_in_ticks: u64,
     /// 淡出时长 (tick，`ClipPlacement::fade_out_ticks`，未设置 ⇒ 0)。
-    ///
-    /// T-FIX-2006628：见 `fade_in_ticks`。
     pub fade_out_ticks: u64,
     /// 时间轴相对 x（逻辑像素，0 = tick 0）。
     pub x: f32,
     /// 块宽（逻辑像素，下限 [`MIN_BLOCK_WIDTH_PX`]）。
     pub width: f32,
     /// 块顶沿相对 y（逻辑像素）= 所在行的 [`RowGeometry::clip_y`]。
-    ///
-    /// 旧 `.slint` 算的是 `42px + 56px * root.clip-lanes[clip_index] + 4px` —— 现在由
-    /// 投影从**同一份**行几何给出（`ADR-0004` S0）。
     pub y: f32,
     /// 块高（逻辑像素）= 所在行的 [`RowGeometry::clip_height`]（旧 `.slint` 的 `46px`）。
     pub height: f32,
@@ -1977,18 +1371,10 @@ pub struct ClipView {
     /// 是否静音（`ClipPlacement::muted`）。
     pub muted: bool,
     /// 音频片段的真实增益 (dB)，取自片段池条目 `ClipContent::Audio.gain_db`
-    /// （T-FIX-2005573：此前投影层丢了它，标签只能写死 "0dB"）。
-    ///
-    /// MIDI / 未知内容 ⇒ `None`（没有增益概念）；音频片段 ⇒ `Some(db)`，
-    /// `0.0` 是真实单位增益，不是"未填"。
     pub gain_db: Option<f32>,
     /// 音频片段在素材内的起始帧（`ClipPlacement::source_start_samples`，`None` ⇒ 0）。
-    ///
-    /// 播放侧从这一帧开始读；波形取数必须同口径（审计 102 F5），否则切分后的右半段
-    /// 波形仍从素材第 0 帧画起，与播放不一致。MIDI / 未知内容 ⇒ 0。
     pub source_start_samples: u64,
     /// 这次摆放消费的素材帧数（`duration_ticks` 由 `ticks_to_frames` 换算）。
-    /// `0` = 无素材帧概念（MIDI / 未知内容 / 换算失败），波形按整段资产显示。
     pub source_frames: u64,
     /// 循环是否启用（`ClipPlacement::loop_config.enabled`）。
     pub loop_enabled: bool,
@@ -2018,31 +1404,15 @@ pub struct SectionView {
     /// 界面色标。
     pub color: Option<String>,
     /// 已解析（或已回退）的色标 RGB —— 与轨道 / 场景色标**同一处**解析。
-    ///
-    /// 缺失或非法一律回退到 [`DEFAULT_TRACK_COLOR`]（`track_color_or_default` 是唯一实现），
-    /// ⛔ 不为段落另造第二种语法。
     pub color_rgb: RgbColor,
     /// 规范化的 `#RRGGBB` 文本（回退色也在这里），进控件树标签与判据。
     pub color_hex: String,
 }
 
 /// 素材池面板一行里展示的**资产哈希前缀长度**（64 位十六进制的前 8 位）。
-///
-/// 面板只需"这一行指向哪份字节"的可辨认前缀；完整哈希属于工程文档，⛔ 不为它另造
-/// 一份数据面。判据读的是同一份投影（`AssetPoolRowView::detail`），不是这个常量。
 pub const ASSET_PREFIX_CHARS: usize = 8;
 
 /// 视图里的一个**素材池条目**（`YebanProjectV1::clip_pool` 的一行）。
-///
-/// ⭐ 任务单 `#133`：`clip_pool` 在 `.slint` 里此前是 **0 处**投影（本单之前
-/// `grep -rn clip_pool --include=*.slint crates/ | wc -l` = 0）⇒ 录音经 `#132`
-/// 落进 `clip_pool` 之后，用户在界面上**看不到它**。本结构是素材池的**唯一**
-/// 投影产物：面板的三个平行数组（[`ViewState::asset_pool_names`] /
-/// [`ViewState::asset_pool_kinds`] / [`ViewState::asset_pool_details`]）都由它派生。
-///
-/// 字段**只**来自工程文档：`ClipPoolEntry` ＋ `YebanProjectV1::assets` 的
-/// `AssetMetadata::byte_len`。`assets` 索引里没有登记元数据时，`detail` 如实写
-/// 「字节数未知」—— ⛔ 不按 WAV 头 / 帧数**推算**一个字节数（那会是第二个真相源）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssetPoolRowView {
     /// 片段池身份规范文本（`ClipPoolEntry::id`）。
@@ -2061,7 +1431,6 @@ pub struct AssetPoolRowView {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceWritableParamView {
     /// 设备参数里的**原拼写**（宿主按设备身份＋这个拼写写回；内置乐器的 `cutoff`
-    /// 与 `cutoff_hz` 都保留自己的写法，⛔ 不强制改成契约规范名）。
     pub name: String,
     /// 人话标签（契约 `doc` 第一分句，如“衰减长度”；T-FIX-2005113）。
     pub label: String,
@@ -2078,16 +1447,9 @@ pub struct DeviceWritableParamView {
 }
 
 /// 设备机架里的一格设备 —— **当前展示轨** `TrackV3::devices` 的一条。
-///
-/// ⭐ 任务单 `#157`：这是设备链在界面上的**唯一**数据形态。字段全部来自
-/// `DeviceDefinition`（`id` / `name` / `bypassed` / `params`）；"已识别 / 未识别"
-/// 的判定走 [`crate::effect_params::recognise`]（与 MCP 公布的是**同一份**契约）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceRowView {
     /// 在 `TrackV3::devices` 里的下标（`Op::InsertDevice` / `RemoveDevice` 的寻址单位）。
-    ///
-    /// ⚠ 它是 `Vec` 下标而不是身份：本字段只用于**显示顺序**与语义 ID
-    /// （`device-{slot}-card`），提交时宿主按**身份**重新寻址（`device_id`）。
     pub slot_index: usize,
     /// 设备身份规范文本（`DeviceDefinition::id`）。
     pub device_id: String,
@@ -2096,41 +1458,14 @@ pub struct DeviceRowView {
     /// 是否旁通（`DeviceDefinition::bypassed`）。
     pub bypassed: bool,
     /// 已识别参数的**用户文案**：`"EQ：低架增益 6 dB、低架转折频率 200 Hz"`
-    /// （分组标题＋人话标签＋值；T-FIX-2002019：⛔ 不拼原始参数名、不带
-    /// "已识别 N ·"诊断前缀）；一个都没有时是空串（界面据此不画这一行）。
     pub recognised: String,
     /// 未生效参数的用户文案：`"1 个参数未生效：cutoff"`（只报名字，值是诊断串、
-    /// 不上卡片）；一个都没有时是空串。
-    ///
-    /// "未生效"= 引擎的 `insert.rs` 不认这个拼写 ⇒ 写进设备也**不会**生效
-    /// （`effect_params` 的模块文档逐字写着这一点）。
-    ///
-    /// 字段名（连同 `recognised` / Slint 属性 `device-unrecognised`）是内部绑定标识，
-    /// 不是用户可见的英文错误文案（值是中文读数）。改名必须同时改 Slint 属性与
-    /// 无障碍 ID，属另一单的契约变更；本单只统一用户可见错误文案的拼写。
     pub unrecognised: String,
     /// ⭐ **实时执行口径**（ISS-MX4ODDR1-B73574）：外置插件在本仓**只离线执行**，
-    /// 本字段是设备卡的可见标记 —— `"仅离线渲染"`（首台乐器、全部效果器）/
-    /// `"不执行（…）"`（旁通、未绑定、第二台乐器起）；内建设备为空串。
-    ///
-    /// 判定与离线装配**同一份**口径（[`yeban_render::plugin_hosting`] 的
-    /// `hosted_instrument_index` / `hosted_effect_indices`），⛔ 不在界面另算。
     pub live_note: String,
     /// ⭐ T-FIX-2005134：外置插件的**延迟读数** —— `"延迟 0 采样"`（`DeviceDefinition::
-    /// latency_samples` 的原值）；内建设备为空串（本单只投影插件通道，⛔ 不给内置
-    /// 设备补一份凭空的延迟）。
-    ///
-    /// 这是手册截图「设备卡只显示插件名/延迟、没有可拧的参数」的**唯一**事实源：
-    /// 值来自装载时 `PluginInstance::latency_samples()` 落进工程的 `latency_samples`，
-    /// ⛔ Slint 不重算、⛔ 不写死。
     pub latency: String,
     /// ⭐ **C2**：这台设备的真实参数曲线（420×100 SVG Path）；无参数数据
-    /// ⇒ 空串（界面显示「未提供频响数据」，⛔ 不画常量曲线冒充）。
-    ///
-    /// EQ 走 `yeban_dsp::shaping::EqParams::response_db`（`calculate_eq_curve_svg`），
-    /// 内置乐器（Yeban PolySynth）走 `calculate_poly_synth_curve_svg`（引擎同款
-    /// `LadderFilter` 冲激响应），动态压缩器走 `calculate_comp_curve_svg` 的硬拐点
-    /// 传递曲线 —— 与左侧检查器 / 设备机架的曲线**同一批纯函数**，⛔ UI 不另算一份。
     pub curve_svg: String,
     /// 本台第一个**可写且已识别**的参数（设备卡第一旋钮的唯一数据形态）；一个都没有 ⇒ `None`。
     pub first_writable: Option<DeviceWritableParamView>,
@@ -2156,18 +1491,6 @@ impl DeviceRowView {
 }
 
 /// 设备机架上那一格**可编辑**的 EQ 低架增益（`eq_low_gain`）。
-///
-/// ⭐ 任务单 `#157` 的"最小可编辑"：本切片只有这一格参数可写。值域（[`Self::min_db`] /
-/// [`Self::max_db`]）来自 [`crate::effect_params::recognise`] 的 `min`/`max` ——
-/// ⛔ 界面层**没有**第二份范围表（见 `lib.rs` 里 `effect_params` 的模块注释）。
-///
-/// 寻址用 `slot_index` + `param_index`（`AutomationTarget::DeviceParam` 的两个下标），
-/// 宿主在提交时**重新**从权威工程求一次目标，⛔ 不信界面上的陈旧下标。
-///
-/// ⭐ 任务单 `#182`：**手势**的寻址单位是 [`Self::device_id`]（26 字符文本，
-/// `DeviceDefinition::id`）—— `.slint` 把投影里的身份原样带回宿主，宿主在**按下**与
-/// **松手**两侧都按这个身份重解析 `slot_index`。`slot_index` 仍是模型层
-/// `AutomationTarget::DeviceParam` 要求的形态，但⛔ 不再是"界面与宿主之间的约定"。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceEqView {
     /// ⭐ `#182`：设备身份（`DeviceDefinition::id` 的 26 字符文本）—— 手势唯一的寻址单位。
@@ -2187,10 +1510,6 @@ pub struct DeviceEqView {
 }
 
 /// 发送条里的一行 —— **展示轨**上的一条 `RoutingKind::SendToAux` 边。
-///
-/// ⭐ 任务单 `#159`：这是发送在界面上的数据形态。边、目的地身份和增益来自
-/// `RoutingGraph::edges`（边身份 / 目的地 / `gain_db`）；目的地名字只来自
-/// `YebanProjectV1::tracks`，⛔ 界面层不持有第二份发送列表，也⛔ 不编造目的地。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SendRowView {
     /// 路由边身份规范文本（`RoutingEdge::id`，26 字符 ULID）—— 三个手势的寻址单位。
@@ -2265,7 +1584,6 @@ impl RoutingEdgeView {
     }
 
     /// 边类型给界面的短码（`"output"` / `"bus-output"` / `"send"` / `"sidechain"`）。
-    /// 界面只用它决定是否显示 [改目标]（侧链边不在路由图里改目标）。
     #[must_use]
     pub fn kind_code(&self) -> &'static str {
         match self.kind {
@@ -2299,20 +1617,11 @@ pub fn routing_node_kind_label(kind: TrackKind) -> &'static str {
 }
 
 /// 发送增益的显示文本（**唯一**的格式化实现）。
-///
-/// `None` **不是** `0 dB`：它是模型里的"单位增益"一等状态（`RoutingEdge::gain_db` 的
-/// `Option` 语义，见 `Op::SetRoutingGain` 的文档）⇒ 界面上必须逐字写成 `"单位增益"`，
-/// ⛔ 不许悄悄画成 `0 dB`。
 fn send_gain_display(gain_db: Option<f32>) -> String {
     gain_db.map_or_else(|| "单位增益".to_owned(), |gain_db| format!("{gain_db} dB"))
 }
 
 /// 宏的一条**级联去向**（`MacroMapping`）的显示行。
-///
-/// ⚠ 这一行只是**摘要**（"这个宏会推动谁、推多少"）。建立 / 改绑 / 删除住在宏面板的
-/// 映射编辑器里（T-FIX-257），提交一律经 `Op::SetMacroMappings`（T-FIX-96 落地，
-/// 见 [`macro_mapping_panel_not_wired`] 的现状段）；⛔ 界面不许绕过 `Op` 直改模型
-/// —— 那会造出第二真理源。
 #[derive(Debug, Clone, PartialEq)]
 pub struct MacroMappingView {
     /// 目标的一行显示名（[`automation_target_display`]，界面层唯一实现）。
@@ -2330,9 +1639,6 @@ impl MacroMappingView {
 }
 
 /// 宏面板里的一行 —— **展示轨**的 `TrackV3::macros` 一条。
-///
-/// 下标是模型的宏下标（`Op::SetMacro::macro_index`）—— 三个手势与撤销都用它寻址，
-/// ⛔ 界面层不持有第二份宏身份。
 #[derive(Debug, Clone, PartialEq)]
 pub struct MacroRowView {
     /// 宏在 `TrackV3::macros` 里的下标（`SetMacro` 的 `macro_index`）。
@@ -2355,7 +1661,6 @@ impl MacroRowView {
     }
 
     /// 级联去向的一行摘要：`"音量 +6 · 声相 -0.5"`；没有映射 ⇒ 空串
-    /// （界面画「无映射」，⛔ 不画一条假的去向）。
     #[must_use]
     pub fn mapping_summary(&self) -> String {
         self.mappings
@@ -2366,8 +1671,6 @@ impl MacroRowView {
     }
 
     /// 带上级联去向的一整行无障碍标签：`"{宏名} · {位置} · → {去向}"`。
-    ///
-    /// 没有映射时**不加** `→` 段（读屏不该被一个空的箭头打扰）。
     #[must_use]
     pub fn accessible_label(&self) -> String {
         let summary = self.mapping_summary();
@@ -2380,9 +1683,6 @@ impl MacroRowView {
 }
 
 /// 自动化目标的一行显示名（界面层**唯一**实现）。
-///
-/// ⚠ 这是**显示**口径：它只给宏面板的级联行用，⛔ 不参与任何寻址
-/// （寻址一律用 `AutomationTarget` 的字段，见 `MacroMapping::target`）。
 #[must_use]
 pub fn automation_target_display(target: &AutomationTarget) -> String {
     match target {
@@ -2400,48 +1700,21 @@ pub fn automation_target_display(target: &AutomationTarget) -> String {
 }
 
 /// 级联深度的显示文本：恒带符号（`"+6"` / `"-0.5"` / `"+0"`）。
-///
-/// 单位由目标决定（dB / 位置 / 参数原生单位，`MacroMapping::depth` 的口径），
-/// 因此这里⛔ **不**拼单位后缀 —— 那会凭空发明一张模型里没有的单位表。
 #[must_use]
 pub fn macro_depth_display(depth: f32) -> String {
     format!("{depth:+}")
 }
 
 /// 宏映射的写入状态锚点（历史 + 现状，带落点）。
-///
-/// **写路径已存在**（2026-11-24，T-FIX-96）：`Op::SetMacroMappings`
-/// （`crates/yeban-model/src/ops.rs`，陈旧载荷校验 = `old_mappings` 逐项相等），
-/// MCP 侧经 `yeban_set_macro` 的可选 `mappings` 参数接线。
-/// **面板现状**（2026-11-26，T-FIX-257）：宏面板的映射行已接**建立 / 改绑 / 删除**
-/// 三个入口（`dialogs/macro_panel.slint` 的 `macro-mapping-*` 回调，
-/// 宿主 `host::wire_macro_panel` 全部经 `Op::SetMacroMappings` 提交）。
-/// 符号名沿用 T-FIX-229 的锚点（ISS-MWTZ18HO 的名实对齐只改了旧名
-/// `MACRO_MAPPING_NO_WRITE_PATH`；本单不改常量名），值描述**当前**事实。
-/// 纪律不变：GUI 若自己改内存模型，就等于绕过 `Op` 这条唯一写入载体
-/// （`ADR-0031` D1）⇒ 会造出第二真理源。
 pub const MACRO_MAPPING_PANEL_NOT_WIRED: &str = "宏映射编辑入口已接线（写路径已存在：Op::SetMacroMappings，T-FIX-96 已落地；T-FIX-257 面板已接建立 / 改绑 / 删除，GUI 一律经 Op 提交，不许绕过 Op 直改模型）";
 
 /// 旧名存档（ISS-MWTZ18HO 名实对齐）：写路径落地（T-FIX-96）后，`NO_WRITE_PATH` 一名
-/// 与常量值/文档都相牾，故随判据名一并改为 [`MACRO_MAPPING_PANEL_NOT_WIRED`]；
-/// 符号引用已全仓归零，历史叙述中的旧名提法（ops.rs / set_macro_mappings.rs）按
-/// dated record 纪律保留原文。
-/// 宏映射写路径状态的文档锚点（让 `grep` 从一个名字找到现状与判据）。
-///
-/// 本函数不执行任何事；判据见
-/// `crates/yeban-app/tests/macro_panel_mappings.rs`（写路径存在性 + 面板入口）与
-/// `crates/yeban-app/src/host.rs` 的映射面板接线（T-FIX-257 已接）。
-/// 旧名 `macro_mapping_writes_are_absent` 同步作废（见 [`MACRO_MAPPING_PANEL_NOT_WIRED`]
-/// 的改名存档）。
 #[must_use]
 pub fn macro_mapping_panel_not_wired() -> &'static str {
     MACRO_MAPPING_PANEL_NOT_WIRED
 }
 
 /// 宏位置的显示文本（**唯一**的格式化实现）：0.0..=1.0 映射成 `"0%".."100%"`。
-///
-/// ⚠ 这是**显示**口径，⛔ 不是模型口径：提交回模型的是 [`MacroRowView::value`]
-/// 原样的 `f32`（`Op::SetMacro` 的值域就是 0.0..=1.0）。
 #[must_use]
 pub fn macro_value_display(value: f32) -> String {
     format!("{:.0}%", value * 100.0)
@@ -2454,10 +1727,6 @@ pub const MACRO_MAPPING_EDITOR_ROWS: usize = 8;
 pub const MACRO_MAPPING_CHOICE_ROWS: usize = 12;
 
 /// 目标选择器的一行：稳定键 + 显示名 + 模型目标。
-///
-/// `key` 由 [`crate::automation::target_key`] 给出（与自动化泳道的元素 ID 同一条
-/// 命名口径），界面把它原样回传给宿主；宿主按 `key` 在**当时**的工程上重新解析
-/// 目标 ⇒ 投影与点击之间目标消失（删了设备 / 断了发送）时不会改到别的东西。
 #[derive(Debug, Clone, PartialEq)]
 pub struct MacroTargetChoice {
     /// 稳定键（`volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` / `macro-{i}`）。
@@ -2469,12 +1738,6 @@ pub struct MacroTargetChoice {
 }
 
 /// 展示轨上可被宏映射的目标（音量 / 声相 / 每条发送 / 每个设备参数 / 其它宏）。
-///
-/// `editing_macro` 自身的宏目标被排除：宏驱动自己是反馈环，模型虽只校验下标存在，
-/// 界面不提供这条入口。
-///
-/// 顺序是确定的（音量 → 声相 → 发送按边身份序 → 设备按槽位/参数序 → 宏按下标序），
-/// 因此同一份工程每次投影出同一张表；`BTreeMap` 的边序保证跨进程稳定。
 #[must_use]
 pub fn macro_mapping_choices(
     project: &YebanProjectV1,
@@ -2551,11 +1814,6 @@ pub fn macro_mapping_choices(
 }
 
 /// 新建映射时种下的深度（**界面缺省值**，不是模型事实）。
-///
-/// 单位由目标决定（[`AutomationTarget::nominal_unit`]）⇒ 缺省值按单位给一个
-/// 说得过去的一格：dB 目标 +6 dB、双极（声相）半程 0.5、归一化 / 原生单位 1.0。
-/// 模型只要求 `depth` 有限（[`yeban_model::project::MacroMapping::validate`]），
-/// 这条表是**界面层的种子**，⛔ 不冒充目标的值域。
 #[must_use]
 pub fn macro_mapping_default_depth(target: &AutomationTarget) -> f32 {
     match target.nominal_unit() {
@@ -2567,8 +1825,6 @@ pub fn macro_mapping_default_depth(target: &AutomationTarget) -> f32 {
 }
 
 /// 在映射列表末尾**建立**一条到 `target` 的映射。
-///
-/// 同一目标已在列表里 ⇒ `None`（不造重复行；宿主据此给用户一句"该目标已映射"）。
 #[must_use]
 pub fn add_macro_mapping(
     current: &[yeban_model::project::MacroMapping],
@@ -2600,11 +1856,6 @@ pub fn remove_macro_mapping(
 }
 
 /// 把第 `index` 条映射**改绑**到 `target`。
-///
-/// 深度规则：新旧目标同单位 ⇒ 保留原深度（"同一格刻度上换个去向"）；跨单位 ⇒
-/// 重新种下 [`macro_mapping_default_depth`]（把 `+6 dB` 原样搬到 ±1 的声相上是
-/// 越界值，模型不会拦，界面也不该造）。
-/// 下标失效 / 目标没变 / 目标已被别的行占用 ⇒ `None`。
 #[must_use]
 pub fn rebind_macro_mapping(
     current: &[yeban_model::project::MacroMapping],
@@ -2633,9 +1884,6 @@ pub fn rebind_macro_mapping(
 }
 
 /// 宏面板的投影本体：展示轨的宏逐条变成一行（下标 = 模型里的 `macros` 索引顺序）。
-///
-/// 没有展示轨 ⇒ 空（界面画空态）。宏没有任何映射时**仍然**投影 —— 位置本身是可写的，
-/// 且级联去向那一格会如实画成「无映射」（⛔ 不因为映射缺失就藏掉整行）。
 fn macro_projection(track: Option<&TrackV3>) -> Vec<MacroRowView> {
     let track = some_or_return!(track, Vec::new());
     track
@@ -2663,41 +1911,22 @@ fn macro_projection(track: Option<&TrackV3>) -> Vec<MacroRowView> {
 pub const SEND_CREATE_NO_TRACK_REASON: &str = "没有可显示的音轨，无法新建发送";
 
 /// "新建发送"不可用时逐字写出的原因：工程里**没有** `TrackKind::AuxReturn` 轨。
-///
-/// ⭐ 任务单 `#160` 之后界面**能**建轨（`NewTrackKind::AuxReturn`）⇒ 这句话指路，
-/// 而不是像 `#159` 那样把"界面还没有新建轨的入口"写死成限制。
 pub const SEND_CREATE_NO_AUX_REASON: &str =
     "没有辅助返回轨（AuxReturn），无法新建发送（用上方「+ 辅助返回」建一条）";
 
 /// "新建发送"不可用时逐字写出的原因：展示轨到那条 aux **已经有**一条
-/// `SendToAux` 边（同源同目的地）。
-///
-/// ⭐ 任务单 `#160`：`#159` 的"连点会各建一条新边"在这里被关掉 —— 判定读的是
-/// `routing_graph.edges`（权威），⛔ 不是界面上的行数。
 pub const SEND_CREATE_DUPLICATE_REASON: &str = "该发送已存在（源与目的地相同），无法重复新建";
 
 /// "新建发送"不可用 / 提交被拒时逐字写出的原因：源轨是辅助返回或主总线。
-///
-/// 固定一级口径（手册 ch07：发送只允许从 MIDI/音频轨送往辅助总线轨）——
-/// 总线到总线发送（`AuxReturn` / `Master` 作源轨）不允许。T-FIX-2007609（审计 251 F-08）：
-/// `send_create_availability_for` / `send_create_ops_for` / `route_rewire_ops` /
-/// `route_connect_ops` 的 `"send"` 臂共用**这一句**逐字原因，⛔ 不另写一版。
 pub const SEND_CREATE_SOURCE_KIND_REASON: &str =
     "发送源轨必须是 MIDI 或音频轨，辅助返回与主总线不能建发送";
 
 /// 发送源轨能不能建 `SendToAux` 边 —— 三处 planner 共用的**唯一**源轨类型判据。
-///
-/// `true` = `TrackKind::Midi | TrackKind::Audio`；`AuxReturn` / `Master` 作源轨
-/// ⇒ 总线到总线发送，与固定一级口径冲突。
 fn send_source_kind_allowed(kind: TrackKind) -> bool {
     matches!(kind, TrackKind::Midi | TrackKind::Audio)
 }
 
 /// 发送增益的取用值域 (dB) —— **模型给的**，⛔ 不是界面里新写的一份范围表。
-///
-/// 来源：`yeban-model` 的 `AutomationTarget::SendGain{..}.nominal_domain()`
-/// （`crates/yeban-model/src/automation.rs` 以 [`yeban_model::NOMINAL_GAIN_MIN_DB`] /
-/// [`yeban_model::NOMINAL_GAIN_MAX_DB`] 为发送增益的固有取值域）。
 #[must_use]
 pub fn send_gain_range() -> (f32, f32) {
     (
@@ -2707,25 +1936,12 @@ pub fn send_gain_range() -> (f32, f32) {
 }
 
 /// 发送条展示的**兜底**轨 —— 与设备机架**同一条**规则（[`device_rack_track`]：
-/// 身份序第一条非主总线轨）。
-///
-/// ⚠ 界面没有"选中轨"状态（台账第 236 轮："the current track does not exist"）
-/// ⇒ 发送区与上方设备链永远指同一条轨；换工程之后两者一起随 `BTreeMap` 键序变化，
-/// 不需要宿主再同步一份下标。
-///
-/// ## 追加修订段（任务单 `#192`，2026-10-18）
-///
-/// 上段的"没有选中轨"是历史状态；`#192` 起生产路径的主语由调用方解析
-/// （[`display_track`]），本函数只作**兜底 / 无选中态**的入口（投影的 `selected = None`
-/// 与既有判据都走它）。发送条与设备架仍由**同一次**解析给出同一条轨 —— 这一点未变。
 #[must_use]
 pub fn send_strip_track(project: &YebanProjectV1) -> Option<&TrackV3> {
     device_rack_track(project)
 }
 
 /// "新建发送"的目的地 —— 身份序（`BTreeMap` 键序）第一条 `TrackKind::AuxReturn` 轨。
-///
-/// ⛔ 不按名字猜（"Reverb" 之类的词不构成契约）：类型是唯一判据。
 #[must_use]
 pub fn send_aux_target(project: &YebanProjectV1) -> Option<&TrackV3> {
     project
@@ -2735,10 +1951,6 @@ pub fn send_aux_target(project: &YebanProjectV1) -> Option<&TrackV3> {
 }
 
 /// "新建发送"可选目的地的**权威清单**（T-FIX-2003388）：全部 `TrackKind::AuxReturn` 轨，
-/// 按 `BTreeMap` 身份序（`EntityId` 键序，跨进程确定）。
-///
-/// 返回 `(轨道身份, 显示名)`；界面据此列出全部返回轨供选择，
-/// ⛔ 不按显示名去重（重名返回轨仍各占一条，靠身份区分）。
 #[must_use]
 pub fn send_aux_candidates(project: &YebanProjectV1) -> Vec<(EntityId, String)> {
     project
@@ -2750,10 +1962,6 @@ pub fn send_aux_candidates(project: &YebanProjectV1) -> Vec<(EntityId, String)> 
 }
 
 /// 按**身份**选一条 `AuxReturn` 作为发送目的地（T-FIX-2003388）。
-///
-/// `dest_id` 是 [`EntityId::to_canonical_string`] 的 26 字符规范文本；⛔ 不用界面下标、
-/// ⛔ 不按显示名猜。解析失败 / 不是 `AuxReturn` 轨 / 不在场 ⇒ `None`（调用方据此拒绝）。
-/// `dest_id` 为空串时回落到 [`send_aux_target`]（第一条），保持"单 aux / 缺省"路径不变。
 #[must_use]
 pub fn send_aux_target_by_id<'a>(
     project: &'a YebanProjectV1,
@@ -2789,9 +1997,6 @@ fn send_exists(project: &YebanProjectV1, source: EntityId, destination: EntityId
 }
 
 /// 发送条 + "新建发送"可用性的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
-///
-/// 返回 `(发送行, 能否新建, 不能新建时的逐字原因)`。发送行来自展示轨的
-/// `SendToAux` 出边（`BTreeMap` 边键序 ⇒ 跨进程确定）；目的地名字来自 `tracks`。
 #[must_use]
 fn send_strip_projection(
     project: &YebanProjectV1,
@@ -2822,7 +2027,6 @@ fn send_strip_projection(
 }
 
 /// 路由图视图的投影结果（T-FIX-2005296；具名 struct 而非 4 元组，
-/// 否则 `clippy::type_complexity` 报错）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoutingGraphProjection {
     /// 节点行（按 `routing_graph.nodes` 的字典序）。
@@ -2930,8 +2134,6 @@ fn route_edge_by_id<'a>(
 }
 
 /// 在图谱的克隆上预演一次\"断开旧边 + 接入新边\"：模型层 [`RoutingGraph::validate`]
-/// （含无环校验）不过 ⇒ 直接返回模型的原文原因。宿主提交时模型还会再校验一次
-/// （本函数只是把原因提前到提交前，**不是**第二真理源）。
 fn route_probe_acyclic(
     project: &YebanProjectV1,
     removed: Option<EntityId>,
@@ -2955,11 +2157,6 @@ pub fn route_disconnect_ops(project: &YebanProjectV1, edge_id: &str) -> Result<V
 }
 
 /// 把一条路由边改到新目标的**一次提交** `Op` 批（T-FIX-2005296）。
-///
-/// 语义：先断开旧边、再接一条**同类型、同增益**的新边（新身份）；两跳同批提交，
-/// 撤销时整批回退。目标类型必须与边类型匹配；`SendToAux` 边的源轨还必须是 MIDI/音频轨
-/// （T-FIX-2007609：固定一级口径，存量总线源边改线时同样拒绝，⛔ 不借改线洗白）；
-/// 环由 [`RoutingGraph::validate`] 在预演与提交时双重守住（模型是最终真理源）。
 pub fn route_rewire_ops(
     project: &YebanProjectV1,
     edge_id: &str,
@@ -2972,8 +2169,6 @@ pub fn route_rewire_ops(
     if dest == edge.destination_node {
         return Err(ROUTE_NO_CHANGE_REASON.to_owned());
     }
-    // T-FIX-2007609：发送边的源轨种类拒绝优先于自环拒绝 —— 存量总线源
-    // 发送边改线到其源轨本身时，源轨种类才是要指明的拒绝原因。
     if edge.kind == RoutingKind::SendToAux
         && let Some(source_track) = project.tracks.get(&edge.source_node)
         && !send_source_kind_allowed(source_track.kind)
@@ -3005,9 +2200,6 @@ pub fn route_rewire_ops(
             if dest_track.kind != TrackKind::AuxReturn {
                 return Err(ROUTE_SEND_DEST_REASON.to_owned());
             }
-            // T-FIX-2007609：改线不改变源轨 —— 存量总线源发送边改到另一条辅助返回
-            // 仍是总线到总线发送，同样拒绝（源轨不在 `tracks` 里是已损坏的边，
-            // 不在这里另行裁决，留给模型提交层）。
             if let Some(source_track) = project.tracks.get(&edge.source_node)
                 && !send_source_kind_allowed(source_track.kind)
             {
@@ -3046,9 +2238,6 @@ pub fn route_rewire_ops(
 }
 
 /// 为源轨添加一条连接的**一次提交** `Op` 批（T-FIX-2005296）。
-///
-/// `kind` 是界面侧的短码：`"output"`（设为输出）/ `"send"`（添加发送）；
-/// 边类型按（源轨类型，目标轨类型）唯一派生（与新建轨的接线口径同源）。
 pub fn route_connect_ops(
     project: &YebanProjectV1,
     source_id: &str,
@@ -3091,8 +2280,6 @@ pub fn route_connect_ops(
             return Err(ROUTE_BUS_OUTPUT_DEST_REASON.to_owned());
         }
         ("output", _, _) => return Err(ROUTE_OUTPUT_DEST_REASON.to_owned()),
-        // T-FIX-2007609：`"send"` 的源轨是总线时，错不在目标 —— 原因必须指源轨，
-        // ⛔ 不再错报 `ROUTE_SEND_DEST_REASON`（目的地明明就是辅助返回轨）。
         ("send", TrackKind::AuxReturn | TrackKind::Master, _) => {
             return Err(SEND_CREATE_SOURCE_KIND_REASON.to_owned());
         }
@@ -3118,31 +2305,12 @@ pub fn route_connect_ops(
 }
 
 /// "新建发送"的可用性 ＋ 不可用时的**逐字**原因（[`ViewState`] 与宿主提交路径共用的
-/// **唯一**口径）。
-///
-/// 四条不可用分支，按优先级：
-///
-/// 1. 没有展示轨 ⇒ [`SEND_CREATE_NO_TRACK_REASON`]；
-/// 2. 展示轨是辅助返回或主总线 ⇒ [`SEND_CREATE_SOURCE_KIND_REASON`]
-///    （T-FIX-2007609：固定一级口径，发送源轨只能是 MIDI/音频轨）；
-/// 3. 没有 `AuxReturn` 轨 ⇒ [`SEND_CREATE_NO_AUX_REASON`]；
-/// 4. 展示轨到那条 aux **已经**有一条 `SendToAux` 边 ⇒
-///    [`SEND_CREATE_DUPLICATE_REASON`]（⭐ 任务单 `#160`：`#159` 登记过"连点会各建
-///    一条新边"）。
-///
-/// ⛔ 不按名字猜目的地（类型是唯一判据），⛔ 不看界面上的行数（边是唯一事实源）。
-///
-/// ⭐ 任务单 `#192`：主语由调用方给（[`send_create_availability_on`]）；本入口传
-/// [`send_strip_track`]（= 无选中态的兜底），供既有判据与 `selected = None` 的路径使用。
 #[must_use]
 pub fn send_create_availability(project: &YebanProjectV1) -> (bool, String) {
     send_create_availability_on(project, send_strip_track(project))
 }
 
 /// ⭐ 任务单 `#192`：同 [`send_create_availability`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// `track` 由 [`display_track`] 解析（宿主）或由投影的同一次解析给出（`ViewState`）⇒
-/// "新建发送"的可用性、发送条的行、宿主提交时用的源轨三者**不可能**各说一条轨。
 #[must_use]
 pub fn send_create_availability_on(
     project: &YebanProjectV1,
@@ -3173,12 +2341,6 @@ pub fn send_create_availability_for(
 }
 
 /// 发送增益手势的**权威寻址**（宿主提交路径用它，⛔ 不信界面上的行下标）。
-///
-/// 返回 `(当前增益, 值域下界, 值域上界)`。只认**兜底展示轨**上的一条 `SendToAux` 边：
-/// 边不存在 / 类型不对 / 源不是展示轨 ⇒ `None`（调用方据此放弃提交）。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`send_gain_target_on`]（主语 = 选中轨 or 兜底）；
-/// 本入口是 `selected = None` 的旧路径（既有判据用它）。
 #[must_use]
 pub fn send_gain_target(
     project: &YebanProjectV1,
@@ -3188,9 +2350,6 @@ pub fn send_gain_target(
 }
 
 /// ⭐ 任务单 `#192`：同 [`send_gain_target`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// 边的源必须是**这条**轨 —— 于是"选中 B 之后拖 B 的发送滑块"不会因为兜底规则
-/// 变成改 A 的发送（反过来也一样：A 的边在选中 B 时不接受手势）。
 #[must_use]
 pub fn send_gain_target_on(
     project: &YebanProjectV1,
@@ -3206,15 +2365,7 @@ pub fn send_gain_target_on(
     Some((edge.gain_db, min_db, max_db))
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ 任务单 `#160`：轨 / 路由的 CRUD（建轨、删展示轨、删发送）
-// ---------------------------------------------------------------------------
-
 /// 界面可**新建**的三种轨。
-///
-/// ⛔ 不含 [`TrackKind::Master`]：主总线只能有一个，而模型的 `Op` 全集**没有**写
-/// `master_bus_track_id` 的变体（见 `yeban-mcp` 的 `project_create` 模块头）⇒ 界面
-/// 建不出第二条主总线，也不该让这个状态在类型上可表达。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NewTrackKind {
     /// MIDI / 乐器轨（[`TrackKind::Midi`]）。
@@ -3240,10 +2391,6 @@ impl NewTrackKind {
     }
 
     /// 新轨到主总线那条边的 [`RoutingKind`]（语义见 `yeban-engine` 的 `routing.rs`：
-    /// `TrackToBus` = 音轨 → 总线，`BusToMaster` = 总线 → 主输出）。
-    ///
-    /// ⇒ `Midi` / `Audio` 是**音轨** ⇒ [`RoutingKind::TrackToBus`]；
-    /// `AuxReturn` 是**总线** ⇒ [`RoutingKind::BusToMaster`]。⛔ 两个方向不能互换。
     #[must_use]
     pub const fn routing_kind(self) -> RoutingKind {
         match self {
@@ -3265,21 +2412,10 @@ impl NewTrackKind {
 }
 
 /// 界面建轨失败时逐字写出的原因：工程里**没有主总线**。
-///
-/// 模型的 `validate()` 要求"有音轨时 `master_bus_track_id` 必须指向一条 `Master` 轨"，
-/// 而 `Op` 全集**没有**写 `master_bus_track_id` 的变体 ⇒ 在**没有主总线**的工程里建轨只会
-/// 写出一份非法文档。这里**响亮拒绝**，⛔ 不写半份。
-///
-/// ⚠ `#161` 之后"新建工程"（`new_project_archive()` → `samples::default_project()`）
-/// **自带主总线** ⇒ 它不再触发这条拒绝。本常量仍然保留：`YebanProjectV1::default()`
-/// 这类 0 轨／nil 主总线的工程（以及将来任何造出 0-master 工程的路径）依旧是非法起点。
 pub const TRACK_CREATE_NO_MASTER_REASON: &str =
     "工程没有主总线，无法建轨（0 轨空工程请先打开一个带主总线的工程）";
 
 /// 建轨是否可用 —— **唯一**判据是"工程有一条 `TrackKind::Master` 轨，且
-/// `master_bus_track_id` 指着它"。
-///
-/// ⛔ 不分配身份、⛔ 不改工程：它只是 [`track_create_ops`] 的前置条件读出来的读数。
 #[must_use]
 pub fn track_create_available(project: &YebanProjectV1) -> bool {
     project
@@ -3289,10 +2425,6 @@ pub fn track_create_available(project: &YebanProjectV1) -> bool {
 }
 
 /// 轨 / 路由段里那一行主总线说明（**投影给界面看**，不是界面自己拼的）。
-///
-/// - 有主总线 ⇒ `"主总线：{name}（不可删除）"`；
-/// - 没有主总线（`master_bus_track_id` 为 nil 或指向非 `Master` 轨）⇒
-///   [`TRACK_CREATE_NO_MASTER_REASON`]（同一行兼作建轨不可用的**逐字**原因）。
 #[must_use]
 pub fn master_bus_label(project: &YebanProjectV1) -> String {
     match project
@@ -3306,10 +2438,6 @@ pub fn master_bus_label(project: &YebanProjectV1) -> String {
 }
 
 /// ⭐ 任务单 `#180`：主总线设备链那一栏的标题（**投影给界面看**，不是界面自己拼的）。
-///
-/// - 有主总线 ⇒ `"主总线 {name} · 设备链"`；
-/// - 没有主总线 ⇒ [`MASTER_DEVICE_INSERT_NO_MASTER_REASON`]（同一格兼作"不能装"的
-///   **逐字**原因 ⇒ 界面不会出现"空白标题 + 禁用按钮但不说为什么"）。
 #[must_use]
 pub fn master_device_track_label(project: &YebanProjectV1) -> String {
     match master_device_track(project) {
@@ -3325,9 +2453,6 @@ pub const TRACK_DELETE_NO_TRACK_REASON: &str = "工程里没有可显示的音�
 pub const TRACK_DELETE_MASTER_REASON: &str = "主总线（Master）不可删除";
 
 /// 新轨的显示名：`"{前缀} {同类现有轨数 + 1}"`（如 `"MIDI 5"` / `"Aux 1"`）。
-///
-/// ⚠ 名字**不是身份**：`tracks` 的键是 `EntityId`（[`EntityId::new`] 分配）。因此
-/// 删掉再建可能重名，模型允许（`TrackV3::validate` 不查空名，也不查重名）。
 #[must_use]
 pub fn new_track_name(project: &YebanProjectV1, kind: NewTrackKind) -> String {
     let existing = project
@@ -3339,29 +2464,15 @@ pub fn new_track_name(project: &YebanProjectV1, kind: NewTrackKind) -> String {
 }
 
 /// ⭐ 缺陷 **D-UI-4** 的默认音色：内置乐器（wavetable 多音合成器）的设备名。
-///
-/// T-FIX-654：名字与参数表下移到 `yeban_model::builtin_instrument`（MCP 的
-/// `propose_section` 也要给新段落音轨装同一台默认乐器，而 MCP ⛔ 依赖 app）；
-/// 这里只剩再导出与薄转发，数值只有一份。
 pub use yeban_model::builtin_instrument::BUILTIN_INSTRUMENT_NAME;
 
 /// 一台**可以直接发声**的内置乐器（身份新分配）。
-///
-/// 薄转发：构造口径住在 `yeban_model::builtin_instrument::builtin_instrument_device`
-///（参数 = 那里的 `BUILTIN_INSTRUMENT_PARAMS`，九键全写）。
 #[must_use]
 pub fn builtin_instrument_device() -> DeviceDefinition {
     yeban_model::builtin_instrument::builtin_instrument_device(EntityId::new())
 }
 
-// ---------------------------------------------------------------------------
-// 音色预设：GUI 轨道音色菜单与 TUI `:instrument` 共用同一份定义 / Op 构造
-// ---------------------------------------------------------------------------
-
 /// 界面可选的六个内置合成器音色：`(预设键, 显示名)`。
-///
-/// TUI `:instrument` 与统一浏览器只读这份清单；真正的参数值仍由
-/// [`synth_preset_definition`] 提供，⛔ 不在两个前端各写一份。
 pub const INSTRUMENT_PRESET_CHOICES: [(&str, &str); 6] = [
     ("synth:hollow", "Hollow Lead"),
     ("synth:organ", "Warm Organ"),
@@ -3450,14 +2561,6 @@ pub(crate) fn synth_preset_definition(preset_key: &str) -> Option<SynthPresetSpe
 }
 
 /// 把某条轨替换成 `preset_key` 指定的内置合成器音色，返回（显示名，可撤销 Op 批次）。
-///
-/// 这是 GUI `track-instrument-change` 的 `synth:*` 分支抽出的**唯一**生产实现：
-/// 先移除轨上现有的内置乐器设备，再清掉 SFZ 采样器绑定，最后在槽 0 插入新乐器。
-/// 参数值仍来自 [`synth_preset_definition`]，⛔ 不在 TUI 复制一份预设表。
-///
-/// # Errors
-///
-/// * 轨道不存在 / 预设键不认识 ⇒ 给用户看的文本原因。
 pub fn instrument_preset_ops(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -3512,22 +2615,6 @@ pub fn instrument_preset_ops(
 }
 
 /// 建轨的**完整** `Op` 批次（⛔ 不是"只 `AddTrack`"）。
-///
-/// 返回 `[AddTrack, (MIDI 轨：InsertDevice 一台内置乐器), AddRoutingNode(新轨),
-/// ConnectRouting(新轨 → master)]`（主总线不在 `nodes` 里时先补它的 `AddRoutingNode`）。
-/// 路由那三条的形状与 `yeban-mcp` 的 `project_create::build` **同一份**
-/// （`AddTrack` ＋ `AddRoutingNode` ＋ `ConnectRouting{kind: TrackToBus, gain_db: None}`）
-/// ⇒ 新轨在路由图里**有一条显式的到主总线的边**，而不是靠引擎"没有出边 ⇒ 默认直连
-/// master"这条回退。
-///
-/// ⚠ 引擎的回退确实存在（`yeban-engine/src/routing.rs` 模块头）：没有音频出边的节点默认
-/// 直连 master。本函数仍然显式建边，因为 ① 演示 / 填充 / MCP 建工程三条既有路径都建了；
-/// ② 判据要求"有条到 master 的边"；③ 图是唯一声学路由真理源，不把可听性寄托在回退上。
-///
-/// # Errors
-///
-/// - 没有主总线（或 `master_bus_track_id` 指向的轨不是 `Master`）⇒
-///   [`TRACK_CREATE_NO_MASTER_REASON`]。
 pub fn track_create_ops(
     project: &YebanProjectV1,
     kind: NewTrackKind,
@@ -3536,12 +2623,6 @@ pub fn track_create_ops(
 }
 
 /// [`track_create_ops`] 的**带身份**版本：额外把新轨的 `EntityId` 交回来。
-///
-/// 为什么需要身份：ISS-MX4RFXFK-735470 要"新建发送时顺手建辅助返回"——同一批 `Op`
-/// 里必须既有 `AddTrack`，又有指向**这一条**新轨的 `ConnectRouting(SendToAux)`；
-/// `track_create_ops` 把身份藏在 `Ops` 里，调用方读不到。
-///
-/// ⛔ 不是第二套建轨实现：唯一实现仍是本函数，`track_create_ops` 只是**丢掉**身份那一格。
 fn track_create_plan(
     project: &YebanProjectV1,
     kind: NewTrackKind,
@@ -3569,14 +2650,6 @@ fn track_create_plan(
     };
     let mut ops = Vec::with_capacity(5);
     ops.push(Op::AddTrack { track, index: None });
-    // ⭐ 缺陷 **D-UI-4**：MIDI 轨**建轨即挂一台内置乐器**。在这之前，只用鼠标/键盘的
-    // 用户建出来的 MIDI 轨设备链是空的（`TrackV3::default()`），而界面里唯一的"装乐器"
-    // 入口是 SFZ 库按钮 `instrument-install-{i}-button`，其清单按**样本字节是否存在**
-    // 过滤 ⇒ 仓内无样本时清单为空（`INSTRUMENT_INSTALL_NO_BUILTIN_REASON`，0 个按钮）。
-    // 结果：画满音符也**物理静音**。音频轨不加（它的音源是录进来的素材）。
-    // 不想要这台乐器的做法是既有的"删设备"（`device-{i}-remove-button`），⛔ 不必
-    // 为"默认带音源"再加控件。裁决登记 `docs/adr/ADR-0065-midi-track-default-instrument.md`
-    // （`Proposed`）。
     if kind == NewTrackKind::Midi {
         ops.push(Op::InsertDevice {
             track_id,
@@ -3585,8 +2658,6 @@ fn track_create_plan(
         });
     }
     ops.push(Op::AddRoutingNode { node: track_id });
-    // 主总线**通常**已经在 `nodes` 里（`validate()` 要求）；缺失时补一格，否则
-    // `ConnectRouting` 的前置条件（两端都在 `nodes` 里）会拒掉整批。
     if !project.routing_graph.nodes.contains(&master.id) {
         ops.push(Op::AddRoutingNode { node: master.id });
     }
@@ -3595,29 +2666,11 @@ fn track_create_plan(
 }
 
 /// 新建发送的**一次提交** `Op` 批（ISS-MX4RFXFK-735470）。
-///
-/// 与 [`send_create_availability_on`] 的关系（**两者不互相替代**）：
-/// * 那条判据仍是**投影**（界面"能不能点"的逐字原因）的来源，语义一位不动；
-/// * 本函数是**提交**那一跳：`源轨 → 辅助返回` 的 `SendToAux` 边；工程里一条
-///   `AuxReturn` 都没有时，**同一批**里先按建轨的同一条口径建一条再连边 ——
-///   这就是任务单要的"无 AuxReturn 时一步建轨可达"（现状是宿主拒绝、只打一行 stderr，
-///   用户得先点「＋ 辅助返回」再点「新建发送」）。
-///
-/// # Errors
-///
-/// 源轨是辅助返回或主总线 ⇒ [`SEND_CREATE_SOURCE_KIND_REASON`]（固定一级口径，
-/// T-FIX-2007609）；源轨到既有辅助返回**已有**一条 `SendToAux` 边 ⇒
-/// [`SEND_CREATE_DUPLICATE_REASON`]；工程没有主总线（建不出辅助返回轨）⇒
-/// [`TRACK_CREATE_NO_MASTER_REASON`]（建轨那条口径原样透传，⛔ 不另写一句）。
 pub fn send_create_ops(project: &YebanProjectV1, track: &TrackV3) -> Result<Vec<Op>, String> {
     send_create_ops_for(project, track, "")
 }
 
 /// 为选中的辅助返回轨建立发送边。空身份使用默认目的地，没有返回轨时可同时建轨。
-///
-/// # Errors
-/// 源轨是辅助返回或主总线 ⇒ [`SEND_CREATE_SOURCE_KIND_REASON`]（固定一级口径，
-/// T-FIX-2007609）；已存在同源同目的地的发送、指定目的地无效或无法自动建轨时拒绝。
 pub fn send_create_ops_for(
     project: &YebanProjectV1,
     track: &TrackV3,
@@ -3642,9 +2695,6 @@ pub fn send_create_ops_for(
             id
         }
     };
-    // ⚠ 本批里**已经**登记过的节点不再补第二次：建辅助返回那条计划自己就带了
-    // `AddRoutingNode{aux}`，再补一次会让同一批 `Op` 里出现两个相同实体 id
-    // （模型按"提交内 id 唯一"直接拒整批，读数就是 `duplicate entity id`）。
     let mut in_batch: Vec<EntityId> = Vec::new();
     for op in &ops {
         match op {
@@ -3673,19 +2723,12 @@ pub fn send_create_ops_for(
 }
 
 /// 删轨的**兜底**目标 —— 与设备机架 / 发送条**同一条**兜底轨（[`device_rack_track`]）。
-///
-/// ⭐ 任务单 `#192`：生产路径的目标是"选中轨 or 兜底"（[`display_track`]），
-/// 由调用方解析后交给 [`track_delete_ops_on`]；本入口是 `selected = None` 的旧路径。
 #[must_use]
 pub fn track_delete_target(project: &YebanProjectV1) -> Option<&TrackV3> {
     device_rack_track(project)
 }
 
 /// 删轨的可用性 ＋ 不可用时的**逐字**原因（兜底目标；见 [`track_delete_availability_on`]）。
-///
-/// 唯一的目标是展示轨（身份序第一条非主总线轨）⇒ 主总线**永远**不是目标；
-/// 当工程里只剩主总线时给出 [`TRACK_DELETE_MASTER_REASON`]，空工程给出
-/// [`TRACK_DELETE_NO_TRACK_REASON`]。
 #[must_use]
 pub fn track_delete_availability(project: &YebanProjectV1) -> (bool, String) {
     track_delete_availability_on(project, track_delete_target(project))
@@ -3702,16 +2745,12 @@ pub fn track_delete_availability_on(
 }
 
 /// 删轨不可用时的**逐字**原因（兜底目标；见 [`track_delete_reason_on`]）——
-/// [`track_delete_availability`] 的 `&'static str` 形态，让 [`track_delete_ops`]
-/// 不必为一句静态文案分配。
 #[must_use]
 pub fn track_delete_reason(project: &YebanProjectV1) -> &'static str {
     track_delete_reason_on(project, track_delete_target(project))
 }
 
 /// ⭐ 任务单 `#192`：删轨不可用时的**逐字**原因，**主语显式**。
-///
-/// `track = None` 时才需要区分"空工程"与"只剩主总线"；有目标轨 ⇒ 空串。
 #[must_use]
 pub fn track_delete_reason_on(project: &YebanProjectV1, track: Option<&TrackV3>) -> &'static str {
     if track.is_some() {
@@ -3725,38 +2764,16 @@ pub fn track_delete_reason_on(project: &YebanProjectV1, track: Option<&TrackV3>)
 }
 
 /// 删展示轨的**一条** `Op::RemoveTrack`：模型原子收走该轨的路由节点与**全部**
-/// 入/出边，撤销载荷带删除前的路由快照 ⇒ 一次手势 = **一步**可撤销的编辑，撤销
-/// 同时回轨、回节点、回边。
-///
-/// ⛔ 主总线不可删：模型自己的 `Op::RemoveTrack` 前置条件就拒绝（`OpStateMismatch`），
-/// 这里在**更早**的地方用 [`TRACK_DELETE_MASTER_REASON`] 给出人话原因。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`track_delete_ops_on`]（主语 = 选中轨 or 兜底）；
-/// 本入口是 `selected = None` 的旧路径（既有判据用它）。
-///
-/// # Errors
-///
-/// - 没有展示轨 ⇒ [`TRACK_DELETE_MASTER_REASON`]（只剩主总线）或
-///   [`TRACK_DELETE_NO_TRACK_REASON`]（空工程）。
 pub fn track_delete_ops(project: &YebanProjectV1) -> Result<Vec<Op>, &'static str> {
     track_delete_ops_on(project, track_delete_target(project))
 }
 
 /// ⭐ 任务单 `#192`：同 [`track_delete_ops`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// `track` 由 [`display_track`] 解析 ⇒ 界面删的是**选中**那条轨，⛔ 不是永远第一条。
-/// 主总线仍不可删（[`TRACK_DELETE_MASTER_REASON`]）—— 调用方传进来的轨若恰好是主总线，
-/// 这里也拒绝（防御，不依赖"解析已经排除了它"这一个前提）。
-///
-/// # Errors
-///
-/// 同 [`track_delete_ops`]。
 pub fn track_delete_ops_on(
     project: &YebanProjectV1,
     track: Option<&TrackV3>,
 ) -> Result<Vec<Op>, &'static str> {
     let track = some_or_return!(track, Err(track_delete_reason_on(project, None)));
-    // 防御：展示轨按定义不是主总线；万一将来规则变了，这里也不会把主总线删掉。
     if track.id == project.master_bus_track_id {
         return Err(TRACK_DELETE_MASTER_REASON);
     }
@@ -3764,8 +2781,6 @@ pub fn track_delete_ops_on(
         .display_track_ids()
         .iter()
         .position(|id| *id == track.id);
-    // ⭐ T-FIX-2005376：`RemoveTrack` 自己原子收走节点与全部入/出边，撤销载荷
-    // 记录删除前的路由快照 ⇒ 这里只交**一条** op，一次撤销同时回轨、回图。
     let (previous_routing_node, previous_routing_edges) =
         project.routing_removal_snapshot(&track.id);
     Ok(vec![Op::RemoveTrack {
@@ -3777,15 +2792,7 @@ pub fn track_delete_ops_on(
     }])
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ 任务单 `#163`：装设备 / 删设备 / 建空的 MIDI 片段（控制台 Tab 3 的同一面板）
-// ---------------------------------------------------------------------------
-
 /// 界面能**一键装上**的内置效果器（`DeviceKind::InternalEffect`）。
-///
-/// 参数名 / 单位 / 缺省值 / 值域**全部**来自 [`crate::effect_params::EFFECT_GROUPS`]
-/// —— 那份契约是 `#[path]` 共享的 `yeban-mcp/src/effect_params.rs`（见 `src/lib.rs`），
-/// ⛔ 本模块不写第二份参数名表，也不硬编码任何缺省数字。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuiltinEffect {
     /// 四段塑形 EQ（契约分组 `eq`）—— 含 `eq_low_gain` ⇒ 装上之后 `#157` 的滑块立刻可用。
@@ -3850,33 +2857,24 @@ pub const MASTER_DEVICE_MOVE_NO_MASTER_REASON: &str = "工程没有主总线，�
 pub const MASTER_DEVICE_MOVE_NOT_FOUND_REASON: &str = "这台设备已不在主总线上，无法调整顺序";
 
 /// ⭐ 任务单 `#180`："给**主总线**装设备"不可用时的**逐字**原因：工程里没有主总线
-/// （`master_bus_track_id` 为 nil，或它指向的轨不是 `TrackKind::Master`）。
 pub const MASTER_DEVICE_INSERT_NO_MASTER_REASON: &str = "工程没有主总线，无法给主总线装设备";
 
 /// ⭐ 任务单 `#180`："删**主总线**上的设备"不可用时的**逐字**原因：工程里没有主总线。
 pub const MASTER_DEVICE_REMOVE_NO_MASTER_REASON: &str = "工程没有主总线，无法删除主总线上的设备";
 
 /// ⭐ 任务单 `#180`："删**主总线**上的设备"不可用时的**逐字**原因：界面报的设备身份
-/// 已经不在主总线的设备链里。
 pub const MASTER_DEVICE_REMOVE_NOT_FOUND_REASON: &str = "这台设备已不在主总线上，无法删除";
 
 /// "切换设备旁通"不可用时的**逐字**原因：工程里没有可显示的音轨（展示轨不存在）。
 pub const DEVICE_BYPASS_NO_TRACK_REASON: &str = "没有可显示的音轨，无法切换设备旁通";
 
 /// "切换设备旁通"不可用时的**逐字**原因：界面报的设备身份已经不在设备链里。
-///
-/// ⭐ 任务单 `#182`：措辞从"这一格"改成"这台" —— 寻址单位已经是
-/// `DeviceDefinition::id`（⛔ 不是行下标），所以"这一格"是**旧口径的残留**。
 pub const DEVICE_BYPASS_NO_DEVICE_REASON: &str = "这台设备已不在设备链里，无法切换旁通";
 
 /// ⭐ 任务单 `#181`：切换**主总线**设备旁通时没有主总线的**逐字**原因。
 pub const MASTER_DEVICE_BYPASS_NO_MASTER_REASON: &str = "工程没有主总线，无法切换主总线设备的旁通";
 
 /// ⭐ 任务单 `#181`：**主总线**上那一台已经不在了的**逐字**原因。
-///
-/// 与 [`DEVICE_BYPASS_NO_DEVICE_REASON`] 只差主语：两条腿共用同一个
-/// [`bypass_op_on`]，`not_found_reason` 是唯一自变量（`#182` 起两条腿都按
-/// **设备身份**查，⛔ 不按下标）。
 pub const MASTER_DEVICE_BYPASS_NO_DEVICE_REASON: &str =
     "这台设备已不在主总线的设备链里，无法切换旁通";
 
@@ -3884,13 +2882,9 @@ pub const MASTER_DEVICE_BYPASS_NO_DEVICE_REASON: &str =
 pub const MASTER_DEVICE_EQ_NO_MASTER_REASON: &str = "工程没有主总线，无法调节主总线的 eq_low_gain";
 
 /// ⭐ 任务单 `#181`：主总线 EQ 滑块不可用时的**逐字**原因：主总线上没有带
-/// `eq_low_gain` 的设备（空链，或链上每一台都没有这个参数）。
 pub const MASTER_DEVICE_EQ_NO_TARGET_REASON: &str = "主总线上没有带 eq_low_gain 的设备";
 
 /// ⭐ 任务单 `#182`：EQ 手势**按身份**解析不到目标时的**逐字**原因（展示轨那条腿）。
-///
-/// 身份不在链里（设备被删 / 换了工程）或那一台已经没有 `eq_low_gain` ⇒ **拒绝**
-/// （Δ0），⛔ 不退回按下标找"此刻停在同一格的那台"。
 pub const DEVICE_EQ_DEVICE_GONE_REASON: &str =
     "这台设备已不在设备链里或已没有 eq_low_gain，无法调节";
 
@@ -3905,16 +2899,6 @@ pub const CLIP_CREATE_NO_TRACK_REASON: &str = "没有可显示的音轨，无法
 pub const CLIP_CREATE_BAD_TIME_SIGNATURE_REASON: &str = "拍号非法，无法计算片段长度";
 
 /// T-FIX-2005572（审计 010）：拍号非法原因的九语表；下标顺序与
-/// [`crate::cli::Language::ALL`] 一致。
-///
-/// 为什么是 Rust 侧表而不是 Slint `@tr`：这条原因是模型返回的动态字符串，
-/// `@tr` 只收字面量；按 `docs/app-i18n-notes.md` §1.2/§9 的口径，Rust 侧
-/// 动态回执字符串走九语闭集表，不进 `.slint` 的 `@tr` 词表（T-FIX-914 前例
-/// `COMMIT_REJECTION_LABELS`）。中文项必须等于
-/// [`CLIP_CREATE_BAD_TIME_SIGNATURE_REASON`]（⛔ 不手抄第二份中文）。
-/// en / de / es / ja / ru 与各语手册 `ch02-projects.tex` 引用的本地化文本
-/// 逐字一致；fr / pt-BR / ko 的手册引的是英文原文或中英混写，本表按各语
-/// 正写法给出干净翻译（见任务 REPORT.md §4）。
 pub const CLIP_CREATE_BAD_TIME_SIGNATURE_REASON_IN: [&str; 9] = [
     "拍号非法，无法计算片段长度",
     "invalid time signature, cannot compute clip length",
@@ -3928,7 +2912,6 @@ pub const CLIP_CREATE_BAD_TIME_SIGNATURE_REASON_IN: [&str; 9] = [
 ];
 
 /// 把建片段拒绝原因按当前语言取词：只有拍号非法原因有九语表，其余原因
-/// 原样透传（⛔ 不改其它调用方的文案）。
 #[must_use]
 pub fn clip_create_reason_in(reason: &str, lang: crate::cli::Language) -> &str {
     if reason != CLIP_CREATE_BAD_TIME_SIGNATURE_REASON {
@@ -3945,20 +2928,6 @@ pub fn clip_create_reason_in(reason: &str, lang: crate::cli::Language) -> &str {
 pub const CLIP_CREATE_BARS: u64 = 4;
 
 /// `T-FIX-918`：可发现的 MIDI 录入入口的**原子落点**方案。
-///
-/// 从权威工程求出"从零到可在钢琴卷帘里写音符"的最小 `Op` 批次，交给调用方一次性
-/// `commit_ops`（⛔ 本函数不提交、不碰 Slint）：
-///
-/// * 工程里已有**非主总线 MIDI 轨** ⇒ 只补一条 4 小节空片段（摆在该轨 tick 0）；
-///   该轨 tick 0 已有 MIDI 片段 ⇒ 返回空 `ops`（幂等，不重复摆）。
-/// * 工程**只有主总线**（空工程，用户最常见的"我刚打开，想写 MIDI"路径）⇒ 原子
-///   建一条内置合成器 MIDI 轨（[`track_create_plan`]，含默认音源，不静音）＋ 一条
-///   4 小节空片段，全部同批。
-/// * 工程只有 Audio / Aux 轨（没有 MIDI 轨）⇒ 同样新建一条 MIDI 轨＋片段，⛔ 不把
-///   片段错摆到音频轨上。
-///
-/// 返回 `(ops, track_id, placement_id, created_track, created_clip)`：身份在建轨 / 建
-/// 片段时就定下（⛔ 不再从 `ops` 里反查），供宿主把新轨 / 新片段设为选中态与措辞。
 #[derive(Debug, Clone)]
 pub struct MidiEntryPlan {
     /// 一次性提交的 `Op` 批次（幂等时为空）。
@@ -4077,7 +3046,6 @@ pub fn midi_entry_ops(
         });
     }
 
-    // 没有非主总线 MIDI 轨（空工程 / 只有 Audio / Aux）⇒ 原子新建 MIDI 轨 ＋ 片段。
     let (track_id, mut ops) = track_create_plan(project, NewTrackKind::Midi)?;
     let (clip_ops, placement_id) = midi_entry_clip_ops(project, track_id)?;
     ops.extend(clip_ops);
@@ -4091,20 +3059,12 @@ pub fn midi_entry_ops(
 }
 
 /// "装设备"的可用性 ＋ 不可用时的**逐字**原因（可用时是空串）。
-///
-/// 唯一前置条件与投影**同一份**口径：存在展示轨（[`device_rack_track`]）。
-///
-/// ⭐ 任务单 `#192`：投影与宿主都用 [`device_insert_availability_on`]（主语 = 选中轨 or
-/// 兜底）；本入口是 `selected = None` 的旧路径（既有判据用它）。
 #[must_use]
 pub fn device_insert_availability(project: &YebanProjectV1) -> (bool, String) {
     device_insert_availability_on(device_rack_track(project))
 }
 
 /// ⭐ 任务单 `#192`：**主语显式**的"装设备"可用性（选中轨 or 兜底）。
-///
-/// 判据只有一个：**这条**轨存在。⛔ 不再各查一遍 `project`，因此"面板显示哪条轨"
-/// 与"装设备装到哪条轨"由同一个 `track` 决定。
 #[must_use]
 pub fn device_insert_availability_on(track: Option<&TrackV3>) -> (bool, String) {
     let reason = if track.is_some() {
@@ -4116,11 +3076,6 @@ pub fn device_insert_availability_on(track: Option<&TrackV3>) -> (bool, String) 
 }
 
 /// "建片段"的可用性 ＋ 不可用时的**逐字**原因（可用时是空串）。
-///
-/// 片段摆在展示轨上 ⇒ 唯一前置条件与 [`device_insert_availability`] 相同。
-///
-/// ⭐ 任务单 `#192`：投影与宿主都用 [`clip_create_availability_on`]（主语 = 选中轨 or
-/// 兜底）；本入口是 `selected = None` 的旧路径（既有判据用它）。
 #[must_use]
 pub fn clip_create_availability(project: &YebanProjectV1) -> (bool, String) {
     clip_create_availability_on(device_rack_track(project))
@@ -4138,10 +3093,6 @@ pub fn clip_create_availability_on(track: Option<&TrackV3>) -> (bool, String) {
 }
 
 /// ⭐ 任务单 `#180`："给**主总线**装设备"的可用性 ＋ 不可用时的**逐字**原因。
-///
-/// 唯一前置条件与主总线投影**同一份**口径：存在主总线（[`master_device_track`]）。
-/// ⛔ 与展示轨的 [`device_insert_availability`] **分开**两格 —— 两条轨的可用性
-/// 互不蕴含（有展示轨不等于有主总线，反之亦然）。
 #[must_use]
 pub fn master_device_insert_availability(project: &YebanProjectV1) -> (bool, String) {
     let reason = if master_device_track(project).is_some() {
@@ -4153,10 +3104,6 @@ pub fn master_device_insert_availability(project: &YebanProjectV1) -> (bool, Str
 }
 
 /// ⭐ 任务单 `#181`：**主总线**的 EQ 滑块可用性 ＋ 不可用时的**逐字**原因。
-///
-/// 两档原因都从**同一份**目标查找（[`master_device_eq_low_gain_target`]）出发：
-/// 没有主总线 ⇒ [`MASTER_DEVICE_EQ_NO_MASTER_REASON`]；主总线在、但没有一台设备带
-/// `eq_low_gain` ⇒ [`MASTER_DEVICE_EQ_NO_TARGET_REASON`]。⛔ 不返回一个"静默禁用"。
 #[must_use]
 pub fn master_device_eq_availability(project: &YebanProjectV1) -> (bool, String) {
     let reason = if master_device_track(project).is_none() {
@@ -4170,10 +3117,6 @@ pub fn master_device_eq_availability(project: &YebanProjectV1) -> (bool, String)
 }
 
 /// 按效果器契约构造一台内置效果器：参数逐条取 `spec.default` / `spec.unit`。
-///
-/// 返回 `None` = 契约里没有这个分组（⛔ 不落一台空参数设备冒充成功）。
-/// `latency_samples` 写 `0`：契约不公布内置效果器的延迟，`0` 与
-/// `DeviceDefinition` 的"零延迟上报值"同义（⛔ 不编一个数字）。
 #[must_use]
 pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> {
     let group = crate::effect_params::EFFECT_GROUPS
@@ -4208,21 +3151,6 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
 }
 
 /// 装一台内置效果器的**完整** `Op`：追加到展示轨设备链的**末尾**。
-///
-/// `slot_index = track.devices.len()`（`InsertDevice` 的文档：等于 `len` 表示追加）。
-/// 设备身份来自 [`EntityId::new`]，参数来自 [`builtin_effect_device`]。
-///
-/// ⭐ 任务单 `#180`：本函数**只**认展示轨（[`device_rack_track`]）。主总线走
-/// [`master_device_insert_ops`] —— 两条腿共用同一个 [`insert_device_op_on`]，因此
-/// 参数 / 追加位置的规则不会在两处漂移，而**目标轨**由调用方**显式**选择。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`device_insert_ops_on`]（主语 = 选中轨 or 兜底）；
-/// 本入口是 `selected = None` 的旧路径（既有判据用它）。
-///
-/// # Errors
-///
-/// - 没有展示轨 ⇒ [`DEVICE_INSERT_NO_TRACK_REASON`]；
-/// - 契约里没有该分组 ⇒ [`DEVICE_INSERT_NO_CONTRACT_REASON`]。
 pub fn device_insert_ops(
     project: &YebanProjectV1,
     effect: BuiltinEffect,
@@ -4231,11 +3159,6 @@ pub fn device_insert_ops(
 }
 
 /// ⭐ 任务单 `#192`：同 [`device_insert_ops`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// # Errors
-///
-/// - `track = None` ⇒ [`DEVICE_INSERT_NO_TRACK_REASON`]；
-/// - 契约里没有该分组 ⇒ [`DEVICE_INSERT_NO_CONTRACT_REASON`]。
 pub fn device_insert_ops_on(
     track: Option<&TrackV3>,
     effect: BuiltinEffect,
@@ -4245,15 +3168,6 @@ pub fn device_insert_ops_on(
 }
 
 /// ⭐ 任务单 `#180`：装一台内置效果器到**主总线**设备链的**末尾**。
-///
-/// 与 [`device_insert_ops`] 的差别**只有主语**：`track_id = master_bus_track_id`，
-/// `slot_index = master.devices.len()`。⛔ 绝不复用 [`device_rack_track`]（那条规则
-/// **排除**主总线 ⇒ 对 master 增删会作用到展示轨上 —— 那正是本单要关掉的洞）。
-///
-/// # Errors
-///
-/// - 没有主总线 ⇒ [`MASTER_DEVICE_INSERT_NO_MASTER_REASON`]；
-/// - 契约里没有该分组 ⇒ [`DEVICE_INSERT_NO_CONTRACT_REASON`]。
 pub fn master_device_insert_ops(
     project: &YebanProjectV1,
     effect: BuiltinEffect,
@@ -4263,9 +3177,6 @@ pub fn master_device_insert_ops(
 }
 
 /// 设备插入 Op 的**唯一**构造点（展示轨与主总线共用；`track` 是唯一自变量）。
-///
-/// `slot_index = track.devices.len()` 表示追加到链尾；设备身份 / 参数缺省值来自
-/// [`builtin_effect_device`]（契约是唯一事实源）。
 fn insert_device_op_on(track: &TrackV3, effect: BuiltinEffect) -> Result<Op, &'static str> {
     let device = builtin_effect_device(effect).ok_or(DEVICE_INSERT_NO_CONTRACT_REASON)?;
     Ok(Op::InsertDevice {
@@ -4276,19 +3187,6 @@ fn insert_device_op_on(track: &TrackV3, effect: BuiltinEffect) -> Result<Op, &'s
 }
 
 /// 删一台设备的**完整** `Op`：按**设备身份**在展示轨里重新寻址。
-///
-/// 界面报的是 `DeviceDefinition::id` 的 26 字符文本（⛔ 不是行下标 —— 下标会随设备链
-/// 增删漂移）。`previous_device` 逐字来自权威工程，供撤销复原。
-///
-/// ⭐ 任务单 `#180`：本函数**只**认展示轨；主总线走 [`master_device_remove_ops`]。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`device_remove_ops_on`]（主语 = 选中轨 or 兜底）；
-/// 本入口是 `selected = None` 的旧路径（既有判据用它）。
-///
-/// # Errors
-///
-/// - 没有展示轨 ⇒ [`DEVICE_REMOVE_NO_TRACK_REASON`]；
-/// - 身份不在这条轨的设备链里 ⇒ [`DEVICE_REMOVE_NOT_FOUND_REASON`]。
 pub fn device_remove_ops(
     project: &YebanProjectV1,
     device_id: EntityId,
@@ -4297,10 +3195,6 @@ pub fn device_remove_ops(
 }
 
 /// ⭐ 任务单 `#192`：同 [`device_remove_ops`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// # Errors
-///
-/// 同 [`device_remove_ops`]。
 pub fn device_remove_ops_on(
     track: Option<&TrackV3>,
     device_id: EntityId,
@@ -4314,16 +3208,6 @@ pub fn device_remove_ops_on(
 }
 
 /// ⭐ T-FIX-2005343：**通道条插槽行内移除**——按槽位下标删一台展示轨设备。
-///
-/// 与 [`device_remove_ops_on`] 的差别**只有寻址单位**：界面上的 INSERTS 行天然按槽位
-/// 排列（0 基），点击时带下标；这里把下标**当场**换成设备身份（`DeviceDefinition::id`），
-/// 再把真正的删除交给同一条 [`remove_device_op_on`] ⇒ ⛔ 没有第二套删除实现。
-/// 下标越界（投影之后链变短）与没有展示轨都**可见拒绝**，工程 Δ0。
-///
-/// # Errors
-///
-/// - 没有展示轨 ⇒ [`INSERT_REMOVE_NO_TRACK_REASON`]；
-/// - 下标超出设备链 ⇒ [`INSERT_REMOVE_OUT_OF_RANGE_REASON`]。
 pub fn insert_remove_ops_on(
     track: Option<&TrackV3>,
     slot_index: usize,
@@ -4337,15 +3221,6 @@ pub fn insert_remove_ops_on(
 }
 
 /// ⭐ 任务单 `#180`：按**设备身份**删一台**主总线**上的设备。
-///
-/// 与 [`device_remove_ops`] 的差别**只有主语**：`track_id = master_bus_track_id`，
-/// `slot_index` 在**主总线**的设备链里现查（⛔ 不信任界面上可能过期的下标）。
-/// `previous_device` 逐字来自权威工程，供撤销复原。
-///
-/// # Errors
-///
-/// - 没有主总线 ⇒ [`MASTER_DEVICE_REMOVE_NO_MASTER_REASON`]；
-/// - 身份不在主总线的设备链里 ⇒ [`MASTER_DEVICE_REMOVE_NOT_FOUND_REASON`]。
 pub fn master_device_remove_ops(
     project: &YebanProjectV1,
     device_id: EntityId,
@@ -4359,7 +3234,6 @@ pub fn master_device_remove_ops(
 }
 
 /// 设备删除 Op 的**唯一**构造点（展示轨与主总线共用；`track` / `not_found_reason`
-/// 是唯一自变量）。寻址单位是**设备身份**，`slot_index` 在这里现查。
 fn remove_device_op_on(
     track: &TrackV3,
     device_id: EntityId,
@@ -4379,17 +3253,6 @@ fn remove_device_op_on(
 }
 
 /// 重排**展示轨**设备链：把界面报的那台设备朝 `direction` 挪一格。
-///
-/// 寻址单位是**设备身份**（`DeviceDefinition::id`，⛔ 不是行下标）：`from_slot` 在权威工程
-/// 里现查，避免"投影之后、点击之前"增删设备导致下标漂移。一次手势 = **一条**
-/// `Op::MoveDevice`（相对变换，撤销时框架按 `from/to` 对调精确求逆，⛔ 不用 remove+insert
-/// 两步）。`direction = -1` 上移、`+1` 下移；落在端点时响亮拒绝，工程 Δ0。
-///
-/// # Errors
-///
-/// - 没有展示轨 ⇒ [`DEVICE_MOVE_NO_TRACK_REASON`]；
-/// - 身份不在设备链里 ⇒ [`DEVICE_MOVE_NOT_FOUND_REASON`]；
-/// - 已在端点 ⇒ [`DEVICE_MOVE_AT_EDGE_REASON`]。
 pub fn device_move_ops_on(
     track: Option<&TrackV3>,
     device_id: EntityId,
@@ -4405,14 +3268,6 @@ pub fn device_move_ops_on(
 }
 
 /// 重排**主总线**设备链：与 [`device_move_ops_on`] 同一实现体，唯一自变量是轨。
-///
-/// 目标轨 = `master_bus_track_id`（`master_device_track`），⛔ 不是展示轨。
-///
-/// # Errors
-///
-/// - 没有主总线 ⇒ [`MASTER_DEVICE_MOVE_NO_MASTER_REASON`]；
-/// - 身份不在主总线设备链里 ⇒ [`MASTER_DEVICE_MOVE_NOT_FOUND_REASON`]；
-/// - 已在端点 ⇒ [`DEVICE_MOVE_AT_EDGE_REASON`]。
 pub fn master_device_move_ops(
     project: &YebanProjectV1,
     device_id: EntityId,
@@ -4428,9 +3283,6 @@ pub fn master_device_move_ops(
 }
 
 /// 设备移动 Op 的**唯一**构造点（展示轨与主总线共用；`track` / `not_found_reason` 是自变量）。
-///
-/// 身份现查得到 `from_slot = i`；`direction` 只接受 `-1` / `+1`，`to_slot = i + direction`。
-/// 其他方向值、越界、端点一律拒绝（⛔ 不静默夹到端点——那会让"点了一下"变成意外移动）。
 fn move_device_op_on(
     track: &TrackV3,
     device_id: EntityId,
@@ -4457,23 +3309,6 @@ fn move_device_op_on(
 }
 
 /// 切换**展示轨**某台设备旁通的 `Op`（旁通手势的唯一入口）。
-///
-/// ⭐ 任务单 `#181`：与 [`master_device_bypass_ops`] 共用同一个 [`bypass_op_on`]
-/// —— `track_id` / `device_id` / `old_bypassed` / `new_bypassed` 的算术**只有一处**，
-/// 两条腿的差别只有**目标轨**（[`device_rack_track`] vs [`master_device_track`]）。
-///
-/// ⭐ 任务单 `#182`：寻址单位是**设备身份**（`DeviceDefinition::id`），⛔ 不是行下标
-/// —— 闭掉 `#157`／`#181` 登记的那个窗口："投影与点击之间若经 MCP 增删设备，
-/// 同一个下标可能指向另一台"。`slot_index` 在这里**现查**（只用于拼
-/// `Op::SetDeviceBypassed` 的载荷，`Op` 自己也是按 `device_id` 寻址的）。
-///
-/// # Errors
-///
-/// - 没有展示轨 ⇒ [`DEVICE_BYPASS_NO_TRACK_REASON`]；
-/// - 身份不在设备链里 ⇒ [`DEVICE_BYPASS_NO_DEVICE_REASON`]（Δ0，⛔ 不作用到另一台）。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`device_bypass_ops_on`]（主语 = 选中轨 or 兜底）；
-/// 本入口是 `selected = None` 的旧路径（既有判据用它）。
 pub fn device_bypass_ops(
     project: &YebanProjectV1,
     device_id: EntityId,
@@ -4482,10 +3317,6 @@ pub fn device_bypass_ops(
 }
 
 /// ⭐ 任务单 `#192`：同 [`device_bypass_ops`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// # Errors
-///
-/// 同 [`device_bypass_ops`]。
 pub fn device_bypass_ops_on(
     track: Option<&TrackV3>,
     device_id: EntityId,
@@ -4505,21 +3336,6 @@ pub const DEVICE_BYPASS_ALL_NO_DEVICES_REASON: &str = "这条设备链里没有�
 pub const DEVICE_BYPASS_ALL_ALREADY_REASON: &str = "这条设备链已经全部旁通，没有可改的设备";
 
 /// ⭐ T-FIX-2005323：把一条设备链上的所有**生效中**设备旁通掉，装进**一条**
-/// [`Op::Batch`]。
-///
-/// 为什么是 Batch 而不是逐台 `SetDeviceBypassed`：界面点一次「全部旁通」必须是
-/// **一步 undo** —— 逐台提交会留下 N 个撤销节点，用户按一次 Cmd+Z 只回来一台
-/// （正是本单要补的入口语义）。`Batch` 由模型整体模拟成功后一次性提交，逆批次
-/// 按序对调每台的 `old/new_bypassed` ⇒ 一次撤销逐台复原；已经旁通的设备不进子批
-/// （它们没有变化，硬塞一条 Δ0 只会让批次更长）。
-///
-/// 拒绝（逐字原因，宿主转成可见提示）：
-/// - 轨不存在 ⇒ [`crate::bridge::DEVICE_BYPASS_NO_TRACK_REASON`]（与单台切换同一条口径）；
-/// - 链为空 ⇒ [`DEVICE_BYPASS_ALL_NO_DEVICES_REASON`]；
-/// - 已全部旁通 ⇒ [`DEVICE_BYPASS_ALL_ALREADY_REASON`]。
-///
-/// # Errors
-/// 上述三种拒绝之一；返回的 op 恰好是一条 `Op::Batch`。
 pub fn device_bypass_all_ops_on(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -4552,9 +3368,6 @@ pub fn device_bypass_all_ops_on(
 }
 
 /// 与 [`device_bypass_all_ops_on`] 同一条实现，主语用**显示轨**（选中轨 or 兜底）。
-///
-/// # Errors
-/// 没有可显示的音轨 ⇒ [`DEVICE_BYPASS_NO_TRACK_REASON`]；其余见被调函数。
 pub fn device_bypass_all_ops(
     project: &YebanProjectV1,
     selected: Option<&str>,
@@ -4564,17 +3377,6 @@ pub fn device_bypass_all_ops(
 }
 
 /// ⭐ 任务单 `#181`：切换**主总线**某台设备旁通的 `Op`。
-///
-/// 与 [`device_bypass_ops`] 的差别**只有主语**：`track_id = master_bus_track_id`，
-/// 身份在**主总线**的设备链里现查（⛔ 不复用 [`device_rack_track`] ——
-/// 那条规则**排除**主总线）。
-///
-/// ⭐ 任务单 `#182`：与本文件上面那条腿一样，寻址单位是**设备身份**。
-///
-/// # Errors
-///
-/// - 没有主总线 ⇒ [`MASTER_DEVICE_BYPASS_NO_MASTER_REASON`]；
-/// - 身份不在主总线的设备链里 ⇒ [`MASTER_DEVICE_BYPASS_NO_DEVICE_REASON`]。
 pub fn master_device_bypass_ops(
     project: &YebanProjectV1,
     device_id: EntityId,
@@ -4588,14 +3390,6 @@ pub fn master_device_bypass_ops(
 }
 
 /// 旁通 Op 的**唯一**构造点（展示轨与主总线共用；`track` / `device_id` /
-/// `not_found_reason` 是唯一自变量）。
-///
-/// ⭐ 任务单 `#182`：按 `DeviceDefinition::id` 在**权威链**里查那一台，⛔ 不用下标取
-/// `track.devices[slot_index]` —— 下标会在"投影之后、点击之前"被增删漂移，身份不会。
-/// 查不到 ⇒ `not_found_reason`（调用方响亮报出，Δ0）。
-///
-/// `old_bypassed` / `new_bypassed` 逐字来自权威工程的那一台设备 ⇒ 陈旧值会被模型的
-/// 逐位比对拒掉，⛔ 不会静默改成"另一台此刻的相反值"。
 fn bypass_op_on(
     track: &TrackV3,
     device_id: EntityId,
@@ -4615,42 +3409,17 @@ fn bypass_op_on(
 }
 
 /// 新建空 MIDI 片段的显示名：`"Clip {现有 clip_pool 条目数 + 1}"`。
-///
-/// 名字**不是身份**（身份是 [`EntityId::new`]），因此删掉再建可能重名 ——
-/// 与 [`new_track_name`] 同一条口径。
 #[must_use]
 pub fn new_clip_name(project: &YebanProjectV1) -> String {
     format!("Clip {}", project.clip_pool.len() + 1)
 }
 
 /// 建一个**空的 MIDI 片段**并把它摆到展示轨的 tick 0：一次提交里两条 `Op`。
-///
-/// 形状（`Op::AddClipPlacement` 要求片段**已经在** `clip_pool` 里 ⇒ 顺序承重）：
-///
-/// 1. `Op::AddClip { clip: ClipPoolEntry { content: Midi { notes: {} } } }`；
-/// 2. `Op::AddClipPlacement { start_tick: 0, duration_ticks: 4 小节 }`。
-///
-/// 时长**不写死**：`4 × bar_length_ticks(project.time_signature)`。4/4 下
-/// `bar = 4 × 960 = 3840` ⇒ `duration_ticks = 15360`（判据同时断言这个真值）。
-///
-/// # Errors
-///
-/// - 没有展示轨 ⇒ [`CLIP_CREATE_NO_TRACK_REASON`]；
-/// - 拍号分母为 0 / 小节长度溢出 ⇒ [`CLIP_CREATE_BAD_TIME_SIGNATURE_REASON`]。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`clip_create_ops_on`]（主语 = 选中轨 or 兜底）；
-/// 本入口是 `selected = None` 的旧路径（既有判据用它）。
 pub fn clip_create_ops(project: &YebanProjectV1) -> Result<Vec<Op>, &'static str> {
     clip_create_ops_on(project, device_rack_track(project))
 }
 
 /// ⭐ 任务单 `#192`：同 [`clip_create_ops`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// 片段摆在**这条**轨的 tick 0 ⇒ 选中 B 之后"建片段"落在 B 上，⛔ 不是永远第一条。
-///
-/// # Errors
-///
-/// 同 [`clip_create_ops`]。
 pub fn clip_create_ops_on(
     project: &YebanProjectV1,
     track: Option<&TrackV3>,
@@ -4691,8 +3460,6 @@ pub fn clip_create_ops_on(
 }
 
 /// 生成片段的显示名：风格 + 五个关键参数，便于在片段池/时间线上回溯。
-///
-/// 只进 `ClipPoolEntry::name`，不碰音符内容 ⇒ 同种子同参数的内容确定性契约不变。
 fn drum_gen_clip_name(
     preset: &yeban_theory::DrumStylePreset,
     params: &yeban_theory::DrumGenParams,
@@ -4717,12 +3484,6 @@ pub fn drum_gen_clip_summary(ops: &[Op]) -> Option<(String, usize)> {
 }
 
 /// 鼓机生成成功回执的**唯一**格式化处。
-///
-/// 回执必须同时点名用户选的 **风格** 与 **乐句角色**（v2 八角色），否则在
-/// `FillPhrase` / `MainB` 等非缺省角色上只看片段名无法判断到底生成了哪一条。
-///
-/// `summary = Some((片段名, 音符数))` 取自真实 `Op` 批次；`None` 表示批次里
-/// 没有可取摘要的片段（此时退回目标轨名并**不**编造音符数）。
 #[must_use]
 pub fn drum_gen_receipt_text(
     preset: &yeban_theory::DrumStylePreset,
@@ -4749,40 +3510,6 @@ pub fn drum_gen_receipt_text(
 }
 
 /// 鼓机生成的 `Op` 批次构造（与 MCP 工具 `yeban_generate_drum_pattern` 同一
-/// 配方、同一 theory 生成层；身份走工程既有分配器 [`EntityId::new`]，不要求
-/// 跨进程确定 —— 确定性契约由 theory 生成层对**音符内容**保证）。
-///
-/// 形状（顺序承重）：
-/// 1. `target = None` 时先 `AddTrack`（名 `<预置名> Drums`、-6 dB）+
-///    `AddRoutingNode` + `ConnectRouting` 到主总线（主总线节点缺失时补一格，
-///    与 [`track_create_ops`] 同款守卫）；预置带 `bus` 段时先建鼓总线轨
-///    （`AuxReturn` + 胶水压缩 → Soft Clipper），鼓轨先进总线、总线再进
-///    主总线；既有轨目标不新建总线（沿用现有路由）；
-/// 2. 目标轨尚无音源（`sampler` 为空且 `devices` 为空）时按
-///    [`yeban_theory::kit_setup`] 装默认鼓组：原声族 `SetTrackSampler` 绑
-///    Virtuosity 基础组、电子族 `InsertDevice` 合成鼓机；已有音源 ⇒ 不动
-///    （用户鼓组优先，与 MCP 同口径）；
-/// 3. 预置带 `fx` 段时按 [`drum_fx_devices`] 追加效果层（通道条 + 可选
-///    磁带 + 混响 + 可选延迟，槽位接在已有器件之后）。既有轨上去重按
-///    **效果族**判：轨上已有非旁通的同族内置效果（以参数名命中
-///    `yeban_dsp::device_param` 的族拼写表为准）⇒ 该族不重复叠加，
-///    用户的效果优先；
-/// 4. 预置带 `lane_chains` 段时整表写入逐件链（`SetTrackLaneChains`）：
-///    既有轨已有用户逐件链 ⇒ 不覆盖（用户链优先，与 MCP 同口径）；
-///    生成前先过逐件链生成校验（choke 拆分 ⇒ 响亮拒绝）；预置的侧链
-///    声明同步落成同轨 lane 级侧链边（期 4，与 MCP 同口径）；
-/// 5. 预置带 `automation` 段时逐段落成自动化泳道（`SetAutomationLane`，
-///    一段一条、整表写入）：器件参数按名在生成后的鼓轨器件表上换算
-///    （槽位，参数下标），找不到落点 ⇒ 响亮拒绝；既有轨已有该目标的
-///    用户泳道 ⇒ 不覆盖（用户自动化优先，与逐件链同一口径）；
-/// 6. `AddClip`（片段内容即 theory 生成的音符列）+ `AddClipPlacement`
-///    （tick 0 起、时长 = 小节数 × [`yeban_theory::TICKS_PER_BAR`]）。
-///
-/// # Errors
-///
-/// - 没有主总线（新建轨路径）⇒ 与 [`track_create_ops`] 同一条原因；
-/// - 目标是主总线或非 MIDI 轨 ⇒ 拒绝（UI 默认传 `None` 新建鼓轨）；
-/// - theory 生成失败或生成为空 ⇒ 透传原因，不产出半成品批次。
 pub fn drum_gen_ops(
     project: &YebanProjectV1,
     preset: &yeban_theory::DrumStylePreset,
@@ -4799,10 +3526,6 @@ pub fn drum_gen_ops(
 }
 
 /// 将指定乐句生成成与默认鼓机路径相同的工程操作。
-///
-/// # Errors
-///
-/// 鼓轨目标、鼓组预置或生成参数无效时返回原因。
 pub fn drum_gen_ops_for_role(
     project: &YebanProjectV1,
     preset: &yeban_theory::DrumStylePreset,
@@ -4810,8 +3533,6 @@ pub fn drum_gen_ops_for_role(
     target: Option<&TrackV3>,
     role: yeban_theory::DrumLoopRole,
 ) -> Result<Vec<Op>, String> {
-    // 击点覆盖审计（默认不能静默，与 MCP 路径同一守卫）：有击点但绑
-    // 不到音色的鼓道 ⇒ 响亮拒绝，不许整道无声地生成出去。
     let uncovered = yeban_theory::uncovered_pattern_keys(preset);
     if !uncovered.is_empty() {
         let lanes: Vec<String> = uncovered
@@ -4824,8 +3545,6 @@ pub fn drum_gen_ops_for_role(
             lanes.join(", ")
         ));
     }
-    // 逐件链生成校验（默认不能静默，与 MCP 路径同一守卫）：choke 组
-    // 拆分 / 侧链声明（lane 级侧链求值期 4 才落地）⇒ 响亮拒绝。
     let lane_violations = yeban_theory::lane_chain_generation_violations(preset);
     if !lane_violations.is_empty() {
         return Err(format!(
@@ -4870,10 +3589,6 @@ pub fn drum_gen_ops_for_role(
             if !project.routing_graph.nodes.contains(&master.id) {
                 ops.push(Op::AddRoutingNode { node: master.id });
             }
-            // 鼓总线（预置带 bus 段时，与 MCP 路径同一形状）：新建
-            // AuxReturn 总线轨 + 总线链（胶水压缩 → Soft Clipper），
-            // 鼓轨先进总线、总线再进主总线。既有轨目标不新建总线
-            // （沿用现有路由，与 MCP 路径同口径）。
             let drum_destination = match &preset.bus {
                 Some(bus) => {
                     let bus_id = EntityId::new();
@@ -4945,8 +3660,6 @@ pub fn drum_gen_ops_for_role(
     };
 
     let mut kit_added_device = false;
-    // 自动化落点换算用的器件参数名表（按生成后鼓轨的最终槽位序）：
-    // 先抄目标轨既有器件，生成中装入的器件在各插入点按插入序追加。
     let mut device_param_names: Vec<Vec<String>> = target.map_or_else(Vec::new, |track| {
         track
             .devices
@@ -4960,8 +3673,6 @@ pub fn drum_gen_ops_for_role(
             })
             .collect()
     });
-    // 新建 MIDI 轨只有默认合成器时：默认合成器是建轨自动装的占位音源，
-    // 不是用户选的乐器 —— 先移走它，再装鼓组（同一批次、一次撤销）。
     let replacing_default_synth = target
         .and_then(yeban_model::builtin_instrument::default_synth_slot)
         .is_some();
@@ -4983,14 +3694,10 @@ pub fn drum_gen_ops_for_role(
                     old_sampler: None,
                     new_sampler: Some(SamplerBinding {
                         path: sfz_path.to_owned(),
-                        // 鼓机默认鼓组不设手动八度覆盖（None ⇒ 装载跑记法自动检测；
-                        // 该构造点来自鼓机合入，本线 S3 加字段时它尚不在树上）。
                         note_octave_override: None,
                     }),
                 });
                 if replacing_default_synth {
-                    // 原声族不加器件：默认合成器的参数名表随移除一并去掉，
-                    // 否则自动化落点会多算一个已不存在的槽位。
                     device_param_names.remove(0);
                 }
             }
@@ -5022,7 +3729,6 @@ pub fn drum_gen_ops_for_role(
                 let kit_param_names: Vec<String> =
                     device_params.iter().map(|(name, _)| name.clone()).collect();
                 if replacing_default_synth {
-                    // 鼓组落回 0 号槽：替换默认合成器的参数名表，不追加。
                     device_param_names[0] = kit_param_names;
                 } else {
                     device_param_names.push(kit_param_names);
@@ -5037,7 +3743,6 @@ pub fn drum_gen_ops_for_role(
         });
         let mut slot_index = target.map_or(0, |track| track.devices.len());
         if replacing_default_synth {
-            // 默认合成器已从链上移走：效果层从移除后的链尾起算。
             slot_index -= 1;
         }
         if kit_added_device {
@@ -5060,10 +3765,6 @@ pub fn drum_gen_ops_for_role(
         }
     }
 
-    // 逐件链（预置带 `lane_chains` 段时）：整表写入目标轨。既有轨已有
-    // 用户逐件链时**不覆盖**（与 MCP 路径同一口径；本路径没有计划文本
-    // 通道，跳过 = 保持用户链原样，不静默改写用户数据）。新轨的
-    // `old_lane_chains` 为空表。
     if !preset.lane_chains.is_empty() {
         let existing_chains = target.map_or_else(Vec::new, |track| track.lane_chains.clone());
         if existing_chains.is_empty() {
@@ -5083,8 +3784,6 @@ pub fn drum_gen_ops_for_role(
                 old_lane_chains: existing_chains,
                 new_lane_chains: lane_chains,
             });
-            // ⭐ 逐件＋侧链期 4：预置的侧链声明落成同轨 lane 级侧链边
-            // （与 MCP 生成路径同口径；同端点边已存在则跳过，不叠加）。
             for chain in preset.lane_chains.iter() {
                 let sidechain = some_or_continue!(&chain.sidechain);
                 let (Some(&source_key), Some(&dest_key)) =
@@ -5117,13 +3816,6 @@ pub fn drum_gen_ops_for_role(
         }
     }
 
-    // 自动化（预置带 `automation` 段时）：逐段落成一条自动化泳道
-    // （`SetAutomationLane` 整表写入，与 MIDI 导入的 CC 泳道同一落法；
-    // 点的 tick 是 pattern 内坐标，本路径片段恒摆在 tick 0，无平移）。
-    // 器件参数在上面攒齐的最终器件表上按名换算落点；换算不到 ⇒
-    // 响亮拒绝（预置写了自动化却无处落 = 内容错误，不许静默丢段）。
-    // 既有轨已有该目标的用户泳道 ⇒ 跳过该段（用户自动化优先，与
-    // 逐件链不覆盖同一口径）；新轨恒无既有泳道。
     for segment in &preset.automation {
         let landing = some_or_return!(
             segment.landing(&device_param_names),
@@ -5196,9 +3888,6 @@ pub fn drum_gen_ops_for_role(
         let id = EntityId::new();
         let midi = MidiNote {
             velocity: note.velocity,
-            // 逐拍音高（T-DRUM-15）：偏移换算成恒定弯音曲线承载
-            // （起点 0 tick、半音 × 100 音分）；无音高 ⇒ 空曲线
-            // ⇒ 音符与引入本功能前逐字段一致。
             pitch_bend_curve: if note.pitch_semitones == 0 {
                 Vec::new()
             } else {
@@ -5240,14 +3929,6 @@ pub fn drum_gen_ops_for_role(
 }
 
 /// 鼓机预听草稿的身份（`T-FIX-1434` 返工版）。
-///
-/// 为什么记**轨集合**而不只记摆放/片段：`T-FIX-2004991` 之后，`target = None` 的
-/// 生成每次都会新建 `<风格> Drums` 轨（预置带 `bus` 段时还有 `<风格> Drum Bus`）。
-/// 只移除摆放与片段会留下空轨 + 一套路由节点 ⇒ 连续换风格仍然"叠轨"，预听照样
-/// 不可行。因此草稿把这两条轨一起记住，替换时整批移除。
-///
-/// 只由**对话框自己新建的批次**产生（见 [`drum_gen_draft_from_ops`]）：落在用户既有
-/// 轨上的生成（`target = Some(_)`）不会被记成草稿，本对话框也就没有资格去删它。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrumPreviewDraft {
     /// 本对话框这一轮新建的轨（鼓轨在前，可选的鼓总线轨在后）。
@@ -5257,10 +3938,6 @@ pub struct DrumPreviewDraft {
 }
 
 /// 从一次生成批次里抄出草稿身份，只认 `AddTrack` / `AddClip` / `AddClipPlacement`。
-///
-/// 返回 `None` 的两种情形都是**故意**的：
-/// - 批次里没有 `AddTrack`（目标是既有轨）⇒ 片段落在用户的轨上，不能算草稿；
-/// - 片段被摆在不是本批次新建的轨上（同上，防御 `target = Some` + `bus` 预置的组合）。
 #[must_use]
 pub fn drum_gen_draft_from_ops(ops: &[Op]) -> Option<DrumPreviewDraft> {
     let mut track_ids: Vec<EntityId> = Vec::new();
@@ -5289,21 +3966,6 @@ pub fn drum_gen_draft_from_ops(ops: &[Op]) -> Option<DrumPreviewDraft> {
 }
 
 /// 构造"移除上一条预听草稿"的可逆 `Op` 批次（`T-FIX-1434` 返工版）。
-///
-/// 只从**工程当前状态**核对身份：草稿轨都还在、轨上只摆着本对话框那条片段、片段
-/// 仍在池里、片段没被挪到别人的轨上。任一不符 ⇒ 响亮 `Err`（调用方写进对话框），
-/// ⛔ 不静默跳过、也不静默叠加 —— 本对话框不能保证那条还是自己的草稿。
-///
-/// 批次顺序是承重的（都是模型前置条件）：
-/// 1. 每条摆放先走（`RemoveClip` 要求没有任何摆放引用它，`RemoveTrack` 要求轨上没片段）；
-/// 2. 片段出池；
-/// 3. 断开引用草稿轨的每条边（`RemoveRoutingNode` 要求没有边引用它）；边按身份**去重**
-///    —— 鼓轨 → 鼓总线那条边的两端都在草稿轨集合里；
-/// 4. 路由节点出图；
-/// 5. 轨本身走（`RemoveTrack` 自带撤销载荷，含原显示顺序）。
-///
-/// 全部 Op 自带撤销载荷；调用方把它与新增批次放进**同一个 commit** ⇒ 一次换风格 =
-/// 一步可撤销的编辑，中间态不出现叠加。
 pub fn drum_gen_draft_cleanup_ops(
     project: &YebanProjectV1,
     draft: &DrumPreviewDraft,
@@ -5338,13 +4000,10 @@ pub fn drum_gen_draft_cleanup_ops(
                 previous_placement: *placement,
             });
         }
-        // `RemoveTrack` 的前置是 `current == previous_track` ⇒ 载荷必须是**移除那一刻**
-        // 的轨状态：本批前面的 `RemoveClipPlacement` 已经把 `clips` 清空了。
         let mut previous_track = track.clone();
         previous_track.clips.clear();
         draft_tracks.push(previous_track);
     }
-    // 兜底：片段若被用户拖到别的轨，那已经不是"本对话框的草稿"，不许连带删那条摆放。
     for track in project.tracks.values() {
         if draft.track_ids.contains(&track.id) {
             continue;
@@ -5381,8 +4040,6 @@ pub fn drum_gen_draft_cleanup_ops(
             ops.push(Op::RemoveRoutingNode { node: track.id });
         }
     }
-    // RemoveTrack 的 previous_index 按**应用那一刻**的显示序核对：同批先删低位
-    // 轨会让后删轨的下标左移而对不上。按显示下标降序删，高位先走不扰动低位。
     let display_ids = project.display_track_ids();
     let mut indexed: Vec<(usize, &TrackV3)> = draft_tracks
         .iter()
@@ -5410,11 +4067,6 @@ pub fn drum_gen_draft_cleanup_ops(
 }
 
 /// 扫一遍轨上已有器件，按**参数名**判哪些效果族已经在场：非旁通的
-/// `InternalEffect` 器件只要带任一该族的已识别参数名（`yeban_dsp::
-/// device_param` 的拼写表）就算该族在场。按名判而不按器件名猜，与插入
-/// 链投影（`yeban_render::InsertChain::from_devices`）的识别口径一致——
-/// 投影按族取第一台命中器件，用户已有的同族效果会先被投影选中，
-/// 再叠一台只会成为死器件。
 fn drum_fx_families_present(devices: &[DeviceDefinition]) -> yeban_theory::DrumFxFamilies {
     use yeban_dsp::device_param::{
         CrusherField, DelayField, NoiseField, ReverbField, StripField, TapeField, TransientField,
@@ -5438,8 +4090,6 @@ fn drum_fx_families_present(devices: &[DeviceDefinition]) -> yeban_theory::DrumF
 }
 
 /// 把一份器件配方落成本路径的器件（身份随机分配）。整轨 `fx` 与逐件链
-/// 共用同一份配方类型（[`yeban_theory::DrumFxDeviceSpec`]），落点也共用
-/// 本函数，保证两条链的器件形态逐字段一致。
 fn drum_spec_device(spec: yeban_theory::DrumFxDeviceSpec) -> DeviceDefinition {
     DeviceDefinition {
         id: EntityId::new(),
@@ -5461,7 +4111,6 @@ fn drum_spec_device(spec: yeban_theory::DrumFxDeviceSpec) -> DeviceDefinition {
 }
 
 /// 预置自动化曲线（theory 侧镜像枚举）→ 模型 `CurveType`；生成路径
-/// 逐点写入 `AutomationPoint::curve`（模型侧该字段必需、无缺省）。
 fn drum_automation_curve(curve: yeban_theory::DrumAutomationCurve) -> yeban_model::CurveType {
     match curve {
         yeban_theory::DrumAutomationCurve::Linear => yeban_model::CurveType::Linear,
@@ -5472,7 +4121,6 @@ fn drum_automation_curve(curve: yeban_theory::DrumAutomationCurve) -> yeban_mode
 }
 
 /// 把预置 `fx` 段的器件配方（[`yeban_theory::drum_fx_device_specs`]，
-/// 与 MCP 路径共用一份）落成本路径的器件（身份随机分配）。
 fn drum_fx_devices(
     fx: &yeban_theory::DrumFxPreset,
     present: yeban_theory::DrumFxFamilies,
@@ -5484,7 +4132,6 @@ fn drum_fx_devices(
 }
 
 /// 把一条逐件链预置的器件配方（[`yeban_theory::drum_lane_device_specs`]，
-/// 与 MCP 路径共用一份）落成本路径的器件（身份随机分配）。
 fn drum_lane_devices(chain: &yeban_theory::DrumLaneChainPreset) -> Vec<DeviceDefinition> {
     yeban_theory::drum_lane_device_specs(chain)
         .into_iter()
@@ -5493,7 +4140,6 @@ fn drum_lane_devices(chain: &yeban_theory::DrumLaneChainPreset) -> Vec<DeviceDef
 }
 
 /// 解析摆放音频片段的目标轨：显式选中了某轨时尊重用户选择（非 `Audio` 轨由上游拒绝，
-/// 不默默改投到其它轨）；未选中任何轨时优先寻找第一条 `Audio` 轨。
 #[must_use]
 pub fn target_audio_track<'a>(
     project: &'a YebanProjectV1,
@@ -5514,13 +4160,6 @@ pub fn target_audio_track<'a>(
 }
 
 /// 素材池里要摆放的那一条音频片段。
-///
-/// `clip_id = None` ⇒ 最近一条（`place-audio-clip` 的既有语义）；`Some(text)`
-/// ⇒ 素材池面板那一行的片段身份（双击 / 行动作按身份寻址，⛔ 不按下标猜）。
-///
-/// # Errors
-///
-/// 身份非法、身份不在池里、或那一条不是 `ClipContent::Audio`。
 fn audio_pool_clip_for_placement<'a>(
     project: &'a YebanProjectV1,
     clip_id: Option<&str>,
@@ -5587,12 +4226,6 @@ fn audio_clip_placement_op(
 }
 
 /// 把素材池里的一条音频片段摆放到目标 `Audio` 轨（`place-audio-clip` 命令计划）。
-///
-/// `clip_id = None` ⇒ 最近一条（与旧行为逐字相同）。`Some(text)` ⇒ 指定行。
-///
-/// # Errors
-///
-/// 目标轨不存在、不是 `TrackKind::Audio`、或素材池中尚无音频片段时返回人读原因。
 pub fn audio_clip_placement_ops_on(
     project: &YebanProjectV1,
     track: Option<&TrackV3>,
@@ -5626,15 +4259,6 @@ pub fn audio_clip_placement_ops_for_clip_on(
 }
 
 /// **新建一条音频轨并在播放头摆放**一条素材池音频片段（一个用户动作 = 一次提交）。
-///
-/// 返回 `(ops, 新轨身份, 片段名, 轨名)`。`ops` 里依次是
-/// `track_create_ops` 的建轨批次（`AddTrack` ＋ 路由节点/边）与一条指向**这条新轨**
-/// 的 `AddClipPlacement` ⇒ 不需要先提交建轨、再提交摆放（那会把一步撤销拆成两步）。
-///
-/// # Errors
-///
-/// 同 [`track_create_ops`]（没有主总线）以及 [`audio_pool_clip_for_placement`]
-/// （池里没有这条音频）。
 pub fn audio_clip_placement_ops_on_new_audio_track(
     project: &YebanProjectV1,
     clip_id: Option<&str>,
@@ -5663,15 +4287,7 @@ pub fn audio_clip_placement_ops_on_new_audio_track(
     Ok((ops, track_id, clip_name, track_name))
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ 任务单 `#164`：给展示轨**一键装乐器**（`TrackV3::sampler` ⇒ `Op::SetTrackSampler`）
-// ---------------------------------------------------------------------------
-
 /// 界面能**一键装上**的一份 SFZ 乐器。
-///
-/// `path` 是仓库里**真实存在**的 SFZ 文本（相对仓库根，逐字写进 `TrackV3::sampler.path`）。
-/// ⚠ 模型把路径当**留痕字符串**：⛔ 不查存在性、⛔ 不规范化、⛔ 不解析
-/// （与 [`SamplerBinding`] 的字段文档同一口径）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltinInstrument {
     /// 按钮上看得到的短名（⛔ 不是身份；身份仍是 [`TrackV3::sampler`] 的路径）。
@@ -5681,21 +4297,6 @@ pub struct BuiltinInstrument {
 }
 
 /// 界面一键可装的 SFZ 乐器**候选**清单（⛔ 不是按钮行的事实源）。
-///
-/// 两份都在 `assets/samples/karoryfer-cowsynth/` 下、都覆盖中央 C（60）⇒ 同一份工程
-/// 换一份乐器时事件网格不用改。⚠ 本清单⛔ 不包含"已解析乐器"：装载永远走
-/// `crate::sfz_load`（`#79`／`#80` 的同一条管线），本模块只写路径。
-///
-/// ⭐ ⭐ **任务单 `#165`：候选 ≠ 可装。** 真正进按钮行的是
-/// [`installable_builtin_instruments`] —— 它把候选按"**样本字节是否存在**"过滤一遍，
-/// 判据只有 [`sfz_samples_present`]（`#164` 已有的读取路径）。
-///
-/// ⚠ **今天过滤结果是空**：仓内 `assets/samples/**` 有 **1397 份 `.sfz` 文本、0 个
-/// 样本字节** ⇒ 两份候选都没法解码出任何 PCM ⇒ 一份都不可装（⛔ 不显示按钮）。
-/// （2026-12-07 复核：本数为 `assets/samples/**` 口径；全仓另有一份测试夹具
-/// `crates/yeban-app/tests/fixtures/sampler_c1.sfz` 不计入本口径。核对命令：
-/// `git ls-files 'assets/samples/*.sfz' | wc -l`。）
-/// 这正是 `#165` 要的：⛔ 不许让"装乐器"把一条本来有声（恒备复音）的轨变成静音。
 pub const BUILTIN_INSTRUMENTS: [BuiltinInstrument; 2] = [
     BuiltinInstrument {
         name: "Shifty Pluck",
@@ -5711,32 +4312,16 @@ pub const BUILTIN_INSTRUMENTS: [BuiltinInstrument; 2] = [
 pub const INSTRUMENT_INSTALL_NO_TRACK_REASON: &str = "没有可显示的音轨，无法装乐器";
 
 /// ⭐ **本单的核心逐字原因**：目标 SFZ 的样本字节不在仓库 ⇒ 装了会让本轨**静音**。
-///
-/// 引擎对没装采样器的轨槽**恒备一台复音合成器**（`yeban-engine/src/synth.rs` 的
-/// `armed_sources = 1 + …`）⇒ 不装乐器**有声**；而装一份全缺样本的 SFZ 会让
-/// `decoded_samples == 0`、每个区域 `NO_SAMPLE` ⇒ **静音**。所以这条路必须**拒绝**，
-/// 并把理由逐字说出来（⛔ 不静默禁用、⛔ 不装完再报"没声音"）。
 pub const INSTRUMENT_INSTALL_NO_SAMPLES_REASON: &str =
     "该 SFZ 的样本文件不在仓库（0 个样本字节），装了会让本轨静音；请用自带样本的 SFZ";
 
 /// 目标 SFZ 文本本身读不到 / 不是合法 SFZ 时的**逐字**原因。
-///
-/// 与 [`INSTRUMENT_INSTALL_NO_SAMPLES_REASON`] 分开：一个是"文件在、样本不在"，
-/// 一个是"连 SFZ 都打不开"—— ⛔ 两种失败不共用一句假话。
 pub const INSTRUMENT_INSTALL_UNREADABLE_SFZ_REASON: &str =
     "该 SFZ 读不出来（文件不在仓库或不是合法 SFZ），装了会让本轨静音；请用自带样本的 SFZ";
 
 /// 内置候选**一份都不可装**时的**逐字**原因（今天就是这一档：0 个样本字节）。
 pub const INSTRUMENT_INSTALL_NO_BUILTIN_REASON: &str =
     "仓内没有带样本的 SFZ（内置清单为空）；请用自带样本的 SFZ（Tab 1 的 SFZ 路径 ＋ SET）";
-
-// ---------------------------------------------------------------------------
-// ⭐ 任务单 `#211`：点击之后的**运行期回执**文案（唯一格式化处）
-//
-// 为什么文案住在这里、而不是 `.slint` 里拼字符串：界面只负责显示一格 `string`；
-// "缺几份 / 下一步点哪里"是一条语义，不是布局。与 `#196` 的下载回执同一条纪律 ——
-// 宿主写**整串**，`.slint` 只 `text: root.instrument-install-status`。
-// ---------------------------------------------------------------------------
 
 /// 点击之后、后台线程还在读样本时的**中间态**前缀。
 pub const INSTRUMENT_INSTALL_CHECKING_PREFIX: &str = "检查中…：";
@@ -5774,14 +4359,9 @@ pub fn instrument_already_installed_status(name: &str) -> String {
 }
 
 /// 字节级探测**失败**时的**核心原因**（⛔ 不含"点哪里"的界面指引）。
-///
-/// ⭐ T-FIX-2003039：缺样本提示里最多列出几个**文件名**（其余按总数报）。
 pub const MISSING_SAMPLE_PREVIEW: usize = 8;
 
 /// ⭐ T-FIX-2003039：两处入口（装乐器 / 换音色）共用的「文件名 + 总数」原因文案。
-///
-/// `paths` 是前 N 条 `sample=` 原文；`total` 是实际缺失总数（可能大于 `paths.len()`）。
-/// 缺件必须点名具体文件，否则用户只看到“缺 3 个”却不知道去补哪一个。
 #[must_use]
 pub fn instrument_missing_samples_reason(name: &str, total: usize, paths: &[String]) -> String {
     let mut reason = format!("装不了：{name} 缺样本（{total} 个文件");
@@ -5806,14 +4386,6 @@ pub fn instrument_missing_samples_status(name: &str, total: usize, paths: &[Stri
 }
 
 /// 字节级探测失败时的**原因文案**（不含下一步指引）。
-///
-/// 三档缺样本口径**分开说**，⛔ 不合并成一句"缺样本"：
-/// 1. 有缺文件 ⇒ `缺样本（N 个文件：前几个文件名）`；
-/// 2. 没缺文件但有静音区域 ⇒ `有 M 个区域没有样本`；
-/// 3. 两者都没有、却一份 PCM 都没解出 ⇒ `N 份样本都解不出 PCM`。
-///
-/// "下一步点哪里"见 [`instrument_probe_failure_status`]；界面与 CLI
-/// `--probe-instruments` 共用这一份措辞（终端里没有"右侧的按钮"）。
 pub fn instrument_probe_failure_reason(name: &str, outcome: &InstrumentSampleProbe) -> String {
     match outcome {
         InstrumentSampleProbe::Installable { .. } => String::new(),
@@ -5838,10 +4410,6 @@ pub fn instrument_probe_failure_reason(name: &str, outcome: &InstrumentSamplePro
 }
 
 /// 字节级探测**失败**时的**界面整串**回执 —— ⭐ `#211` 的核心：拒绝原因进界面。
-///
-/// = [`instrument_probe_failure_reason`] ＋ 下一步指引。只有"缺样本（有具体缺失文件）"
-/// 那一档需要指路（右侧就是采样库下载按钮）；其余两档的下一步是"换一份 SFZ"，
-/// 已经写在原因里。
 #[must_use]
 pub fn instrument_probe_failure_status(name: &str, outcome: &InstrumentSampleProbe) -> String {
     let reason = instrument_probe_failure_reason(name, outcome);
@@ -5858,28 +4426,9 @@ pub fn instrument_probe_failure_status(name: &str, outcome: &InstrumentSamplePro
 }
 
 /// 判"样本字节是否存在"时交给 [`crate::sfz_load::decode_sfz_plan`] 的引擎采样率。
-///
-/// 它只影响 `InMemorySample` 的播放速率换算，⛔ 不影响"解没解出 PCM"这个判据；
-/// 与界面批量入口（`host::on_load_sfz` 的 `48_000.0`）同值。
 const INSTRUMENT_PROBE_ENGINE_HZ: f32 = 48_000.0;
 
 /// ⭐ **本模块不再有第二份路径解析**（任务单 `#168`）：探测与渲染都调
-/// [`crate::sfz_load::resolve_sampler_path`]。
-///
-/// [`BuiltinInstrument::path`] 的契约是"相对仓库根"（模型里逐字存这个字符串）⇒
-/// 探测**不依赖进程 cwd**（`cargo test` 的 cwd 是 crate 目录，GUI 从仓根启动），
-/// 而"从别的目录启动"也不再改变解释。相对路径在候选根下都找不到时，本函数返回
-/// [`INSTRUMENT_INSTALL_UNREADABLE_SFZ_REASON`]（⛔ 不静默把它当成"有样本"）。
-///
-/// ⭐ 任务单 `#196`：`SfzRoots::none()` 的候选根里**包含采样库根**
-/// （[`crate::samples::library_root`]）⇒ 样本按需下载到预设路径后，本谓词
-/// **不需要改第二行**就会转真；"装乐器"清单随之从空变非空。
-///
-/// # Errors
-///
-/// * 样本缺失 / 一份都解不出 ⇒ [`INSTRUMENT_INSTALL_NO_SAMPLES_REASON`]；
-/// * SFZ 文本本身读不到、路径哪都找不到、或文本非法 ⇒
-///   [`INSTRUMENT_INSTALL_UNREADABLE_SFZ_REASON`]。
 pub fn sfz_samples_present(path: &str) -> Result<(), &'static str> {
     match probe_instrument_samples(path) {
         InstrumentSampleProbe::Installable { .. } => Ok(()),
@@ -5889,7 +4438,6 @@ pub fn sfz_samples_present(path: &str) -> Result<(), &'static str> {
 }
 
 /// 原声鼓组依赖的**可选采样库**（发布清单里 `bundled=false`、`optional=true` 的
-/// `virtuosity-drums-basic`）。仓库只提交 SFZ 程序，不给 443 MB 采样字节。
 pub const ACOUSTIC_SAMPLE_LIBRARY_ID: &str = "virtuosity-drums-basic";
 
 /// 原声鼓组缺采样库时给用户看的**下一步**（对话框的 kit-note 用它，⛔ 不写成失败）。
@@ -5923,15 +4471,6 @@ pub enum AcousticKitSampleStatus {
 }
 
 /// 盘点一个鼓机风格所绑 SFZ 的**采样文件存在性**（⛔ 不解码 PCM）。
-///
-/// 只用既有的唯一路径解析 [`crate::sfz_load::resolve_sampler_path`]：装了采样库时
-/// 先命中库内 SFZ（库内采样与 SFZ 同根），未装时落到仓库内 SFZ（其 `../Samples`
-/// 全部不存在）。电子风格返回 `NotAcoustic`。
-///
-/// # Errors
-///
-/// 仅当风格是原声、但 SFZ 解析不到 / 读不懂时返回原因；此时调用方按
-/// [`AcousticKitSampleStatus::Unreadable`] 响亮提示。
 pub fn acoustic_kit_sample_inventory(
     preset: &yeban_theory::DrumStylePreset,
 ) -> Result<crate::sfz_load::SampleFileInventory, String> {
@@ -5970,17 +4509,6 @@ pub fn acoustic_kit_sample_status(
 }
 
 /// ⭐ 任务单 `#211`：一次字节级探测的**结构化**结果（⛔ 不是 `bool`）。
-///
-/// 为什么加这一层（而不是继续只回 `&'static str`）：界面要**逐字**说出
-/// "缺样本（N 个文件）"，而旧口径只够说"缺样本"这一句。缺的**数量**只有探测内部
-/// 读得到（`SfzDecodeReport::missing_sample_paths` 的长度）⇒ 在**唯一的**探测函数里
-/// 把它带出来，界面侧再做一次纯格式化即可 —— ⛔ 不重跑探测、⛔ 不另写第二份"找 wav"
-/// 的实现。
-///
-/// [`sfz_samples_present`] 仍是"可装 / 不可装"的**唯一**判据：它在这里只是把三种结果
-/// 折成既有那两句逐字原因（既有判据与 CLI 的 `--track-sampler` 一位不变）。
-// T-FIX-2003039：`MissingSamples` 现在带文件名清单（Vec<String>），不再满足 `Copy`；
-// 该类型一直按引用/克隆消费，去掉 Copy 不影响任何调用点。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstrumentSampleProbe {
     /// 每个 `sample=`（**内建 `*silence` 除外**）都解出了 PCM、且没有任何缺样本 ⇒ **可装**。
@@ -5993,10 +4521,8 @@ pub enum InstrumentSampleProbe {
         /// `SfzDecodeReport::missing_sample_paths` 的条数（引擎口径的**缺文件**路径数）。
         missing_files: usize,
         /// ⭐ T-FIX-2003039：前 [`MISSING_SAMPLE_PREVIEW`] 条缺失文件名（`sample=` 原文），
-        /// 供两处入口点名具体文件；总数仍由 `missing_files` 给出，⛔ 不以预览条数冒充总数。
         missing_sample_paths: Vec<String>,
         /// `SfzDecodeReport::silent_region_count`（不产生采样输出的区域数；
-        /// ⚠ 含内建静音 `*silence`，见 `#217`）。
         silent_regions: usize,
         /// 真的解出的样本份数（可能是 0）。
         decoded_samples: usize,
@@ -6015,18 +4541,12 @@ struct SamplerDisplay {
     /// 总移位量文本（`"+12"` ＝ (a) 首值 ＋ 外部移位）；无徽标 ⇒ 空串。
     shift_amount: String,
     /// ⭐ T-FIX-999：装载报告面板文本（空 ⇒ 干净；由 `SfzLoadReport::panel_lines`
-    /// 产生，⛔ 不是第二份报告）。
     report_lines: Vec<String>,
     /// ⭐ T-FIX-999：本轨装载报告是否有实际告警/缺口（面板用警示色）。
     report_issue: bool,
 }
 
 /// ⭐ 阶段 2：取一条轨的显示读数（进程缓存，键 ＝ `(路径原文, 覆盖)`）。
-///
-/// 数据来自**装载侧适配**（[`crate::sfz_load::load_sfz_adapted`]：只读 SFZ 文本
-/// 与采样头，⛔ 不解码 PCM）⇒ 首次遇到某个绑定时有一次小 I/O，之后命中缓存。
-/// ⚠ **装载失败不缓存**（文件修好后下一次投影就能读到），且失败时读数为空 ——
-/// "读不到"由发布/渲染路径响亮报错，本显示面⛔ 不伪造徽标。
 fn sampler_display(track: &TrackView) -> SamplerDisplay {
     let path = some_or_return!(&track.sampler_path, SamplerDisplay::default());
     static CACHE: std::sync::Mutex<BTreeMap<(String, Option<i32>), SamplerDisplay>> =
@@ -6107,9 +4627,6 @@ fn ipn_note_name(note: i32) -> String {
 }
 
 /// 用户可见音名（C4 = 60；黑键用降号：Eb / Ab / Bb，与钢琴卷帘的音域读数同一口径）。
-///
-/// 原 `host::midi_pitch_name`，T-FIX-2005216 随音符无障碍标签的格式化需要搬到投影层
-/// （`VisibleNotes::labels` 在这里算）；host 侧改走这一处，⛔ 不留第二份音名表。
 #[must_use]
 pub fn midi_pitch_name(pitch: u8) -> String {
     const NAMES: [&str; 12] = [
@@ -6120,9 +4637,6 @@ pub fn midi_pitch_name(pitch: u8) -> String {
 }
 
 /// 时值（tick）→ 音符值文本（全音符 = 4 × [`PPQ`]）。
-///
-/// 可约成小分母的用分数（960 → `1/4`、1440 → `3/8`、640 → `1/6` 三连音）；
-/// 分母超过 64 或时值为 0 时如实写 tick 数（`100 tick`），⛔ 不编一个近似音符值。
 #[must_use]
 pub fn duration_note_value(duration_ticks: u64) -> String {
     if duration_ticks == 0 {
@@ -6149,11 +4663,6 @@ fn gcd(mut a: u64, mut b: u64) -> u64 {
 }
 
 /// 音符无障碍标签：`音符 {音高} 第{小节}小节第{拍}拍 时值{音符值}`。
-///
-/// T-FIX-2005216：修前标签是 `音符 {ulid}`（一串内部 ID，读屏器无法辨认）；
-/// 修后只含音乐事实（音高 / 小节拍位 / 时值），⛔ 不含 ULID。拍号非法（`grid` 为
-/// `None`）时如实退回 `tick {start_tick}`（与 [`timecode_for_ticks`] 同一条纪律，
-/// 不按写死的 4/4 编假读数）；拍内偏移非零时追加 `+{offset}tick`，不吞精度。
 #[must_use]
 pub fn note_accessible_label(
     pitch: u8,
@@ -6180,15 +4689,6 @@ pub fn note_accessible_label(
 }
 
 /// ⭐ 任务单 `#211`：**唯一**的字节级探测实现 —— [`sfz_samples_present`] 与后台线程、
-/// CLI `--probe-instruments` 全都调它。
-///
-/// 它做的事与 `#165` 的谓词**逐字节相同**（同一条 `resolve_sampler_path` ＋
-/// `decode_sfz_plan`），唯一区别是返回值带出了"缺几份 / 解出几份"这两个读数。
-/// ⚠ T-FIX-2002093：它仍**逐份真解码全部样本**（判定口径逐字不变），但走
-/// [`crate::sfz_load::decode_sfz_plan_probing`] 的**低内存**入口 —— 每份解码出的 PCM
-/// 立即丢弃，故峰值内存与「库里有多少份样本」解耦（大库 4,466 份样本不再把整库 PCM
-/// 常驻内存，冷启动 2.5 GiB 峰值由此消除）。⛔ 不许在 UI 线程 / 投影里调；
-/// 生产路径由 `host::wire_device_rack` 的**工作线程**调用（任务单 `#211`）。
 #[must_use]
 pub fn probe_instrument_samples(path: &str) -> InstrumentSampleProbe {
     let resolved = ok_or_return!(
@@ -6197,10 +4697,6 @@ pub fn probe_instrument_samples(path: &str) -> InstrumentSampleProbe {
     );
     match crate::sfz_load::decode_sfz_plan_probing(&resolved, INSTRUMENT_PROBE_ENGINE_HZ) {
         Ok(report) => {
-            // ⭐ 任务单 `#217`：判据是"**真的有样本** ＋ **没有缺文件**"。
-            // ⛔ 不再要求 `silent_region_count == 0`：内建静音 `sample=*silence` 会计入
-            // `silent`（它是"不发声"的区域），但它**不是缺件** ⇒ 不该让一份正常乐器
-            // （`cithara-barbarica` 等）在清单里变"装不了"。
             if report.decoded_samples > 0 && report.missing_sample_paths.is_empty() {
                 InstrumentSampleProbe::Installable {
                     decoded_samples: report.decoded_samples,
@@ -6224,17 +4720,6 @@ pub fn probe_instrument_samples(path: &str) -> InstrumentSampleProbe {
 }
 
 /// ⭐ 内置候选里**真的可装**的那些（按样本字节过滤；顺序与 [`BUILTIN_INSTRUMENTS`] 一致）。
-///
-/// ⚠ **进程内缓存**：`ViewState::from_project` 每次完整重投影都会读它，而探测要读
-/// SFZ 文本 ＋ 逐个样本读盘 ⇒ 每次重探会把投影变成 I/O 热点。缓存键是
-/// `(采样库根, 安装戳指纹)`（[`crate::samples::stamp_signature`]）：
-///
-/// * 下载完成 ⇒ 安装戳出现 ⇒ 键变 ⇒ **同进程**下一次投影就重新探测（⛔ 不要求重启）；
-/// * 手工把样本拷进库根但**没有**安装戳 ⇒ 键不变 ⇒ 本进程可能仍显示旧读数；
-///   重启进程后恢复（这是"缓存"的诚实边界，⛔ 不是"永远对"）。
-///
-/// ⚠ 返回 `Vec`（2 份候选的拷贝，成本可忽略）而**不是** `&'static`：缓存必须能在
-/// 库根 / 安装戳变化时被替换，静态引用做不到这一点。
 #[must_use]
 pub fn installable_builtin_instruments() -> Vec<BuiltinInstrument> {
     type CacheKey = (std::path::PathBuf, Option<(u64, u128)>);
@@ -6262,9 +4747,6 @@ pub fn installable_builtin_instruments() -> Vec<BuiltinInstrument> {
 }
 
 /// 第 `index` 份**可装**的内置乐器（越界 ⇒ `None`，⛔ 不 panic、⛔ 不猜一份）。
-///
-/// ⚠ 下标指的是 [`installable_builtin_instruments`] 的顺序（= 界面按钮行），
-/// ⛔ 不是 [`BUILTIN_INSTRUMENTS`] 的候选顺序（今天前者为空 ⇒ 恒 `None`）。
 #[must_use]
 pub fn builtin_instrument(index: usize) -> Option<BuiltinInstrument> {
     installable_builtin_instruments().get(index).copied()
@@ -6279,15 +4761,7 @@ pub fn instrument_names() -> Vec<String> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ 任务单 `#210`：**库内全部**可装乐器（按钮行的清单从此不是 2 份硬编码候选）
-// ---------------------------------------------------------------------------
-
 /// 采样库里**有一份 SFZ** 的一份乐器（显示名 ＋ 逐字进模型的路径）。
-///
-/// `path` 的形态与 [`BuiltinInstrument::path`] **逐字同一种**：`assets/samples/<乐器>/<sfz>`，
-/// 由 [`crate::sfz_load::resolve_sampler_path`] **唯一**解析到库根里的那个文件。
-/// 它**就是**写进 [`TrackV3::sampler`] 的字符串 —— ⛔ 不转绝对路径（工程可迁移）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryInstrument {
     /// 界面按钮上的短名（`manifest.json` 的 `name` 原文；⛔ 不是身份）。
@@ -6297,15 +4771,6 @@ pub struct LibraryInstrument {
 }
 
 /// 清单解析结果 → 库内**真的有一份 SFZ** 的乐器（`manifest.json` 的顺序）。
-///
-/// 判据只有一条、且复用**唯一**的路径解析：`resolve_sampler_path(path, SfzRoots::none())`
-/// 的第 ② 个候选是库根（`#196`），且**排在仓库根之前** ⇒ 解析结果落在库根下 ⇔
-/// 库里有这份 SFZ。⛔ 本函数不另写"库根 + 相对路径"的拼接（那会是第二份解析）。
-///
-/// ⚠ 为什么不在这里调 [`sfz_samples_present`]：那个谓词会把该乐器的**全部样本解码**
-/// 一遍（库内最大一份 4,466 个样本）⇒ 放进每次投影会冻结界面。本函数只回答
-/// "库里有这份 SFZ"；**点击时**那条既有入口（[`instrument_install_ops_on`]）仍会做
-/// 完整的字节级校验，缺样本 ⇒ 响亮拒绝（⛔ 不静默装成静音）。
 fn scan_library_instruments(library: &std::path::Path) -> Vec<LibraryInstrument> {
     let manifest = crate::sfz_load::repo_root().join(crate::samples::MANIFEST_RELATIVE);
     let text = ok_or_return!(std::fs::read_to_string(&manifest), Vec::new());
@@ -6324,7 +4789,6 @@ fn scan_library_instruments(library: &std::path::Path) -> Vec<LibraryInstrument>
             continue;
         }
         let path = format!("{}/{}", root.trim_end_matches('/'), sfz);
-        // ⭐ 唯一解析：库根优先于仓库根 ⇒ 落在库根下 = 库里有这份 SFZ。
         let resolved = ok_or_continue!(crate::sfz_load::resolve_sampler_path(
             &path,
             crate::sfz_load::SfzRoots::none()
@@ -6347,12 +4811,6 @@ fn scan_library_instruments(library: &std::path::Path) -> Vec<LibraryInstrument>
 }
 
 /// 库内**可装**乐器的完整清单（`manifest.json` 顺序；仓库 `assets/samples/**` 里的
-/// SFZ 文本**不算** —— 必须真的落在库根里，样本字节才可能在旁边）。
-///
-/// ⚠ **进程内缓存**：键 = `(采样库根, 安装戳指纹)`（与
-/// [`installable_builtin_instruments`] 同一条纪律）。下载完成 ⇒ 安装戳出现 ⇒ 键变 ⇒
-/// **同进程**下一次投影就重扫（⛔ 不要求重启）。⚠ 手工把样本拷进库根但**没有**安装戳
-/// ⇒ 键不变 ⇒ 本进程可能仍显示旧读数；重启进程后恢复（与既有的诚实边界同款）。
 struct LibraryCacheEntry {
     instruments: Vec<LibraryInstrument>,
     names: Vec<String>,
@@ -6403,13 +4861,6 @@ pub fn library_instrument(index: usize) -> Option<LibraryInstrument> {
 }
 
 /// ⭐ 任务单 `#211`：一次“哪些能装”的**只读**读数 —— 库内 28 条逐条跑字节探针。
-///
-/// 它就是 CLI `--probe-instruments` 的数据面：`library_instruments()`（清单 × 库根，
-/// **不读样本**）逐条交给 [`probe_instrument_samples`]（**真的读盘解码**）。
-/// 返回顺序与按钮行**逐条同序**，因此“第 N 条按钮”与“第 N 条读数”不会错位。
-///
-/// ⚠ 慢：真库全量一次约 **10 分钟**（`#210` 实测 597,530 ms）。本函数**只**给 CLI 与
-/// 判据用；⛔ 不许接进投影 / `apply_view`（那正是 `#210` 裁决“投影里不跑探针”的理由）。
 #[must_use]
 pub fn probe_library_instruments() -> Vec<(LibraryInstrument, InstrumentSampleProbe)> {
     library_instruments()
@@ -6430,36 +4881,17 @@ pub fn library_instrument_names() -> Vec<String> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ 左侧资源栏的**唯一取数口**：分类 →（条目，空态理由）
-// （`ui/sidebar.slint` 已删，见 T-FIX-218；面板现为 `left_panel.slint` 的浏览器页。
-// 注册表那一侧的调用点也随旧面板删除 —— `elements.rs::from_view` 不再登记
-// `sidebar-*`；如今"同一函数"指宿主注入与条目钳位两个调用点。）
-//
-// 为什么住在 `bridge` 而不是 `.slint` 或 `host`：宿主注入与条目钳位必须是
-// **同一个函数**的两个调用点。只要有一侧自己数一遍条目，"宿主说 N 条 /
-// 画面画 M 条"的分叉就只能靠人肉对账 —— 本仓已为此付过学费（走带
-// `323 款采样预置` 那种内联假数字）。
-//
-// ⚠ 这里**不许**调 [`probe_library_instruments`]（真库全量约 10 分钟，`#210` 裁决
-// 投影路径不跑探针）；乐器分类只读 [`library_instruments`]（清单 × 库根，不读样本）。
-// ---------------------------------------------------------------------------
-
 /// 乐器分类**空**时的理由 —— 逐字复用既有常量（[`INSTRUMENT_INSTALL_NO_BUILTIN_REASON`]），
-/// ⛔ 不再编第二套说法。无头 / CI 环境就是这一档。
 pub const SIDEBAR_EMPTY_INSTRUMENTS_REASON: &str = INSTRUMENT_INSTALL_NO_BUILTIN_REASON;
 
 /// 采样分类**空**时的理由：条目来自工程素材池的投影，空工程就是这一档。
 pub const SIDEBAR_EMPTY_ASSETS_REASON: &str = "工程素材池为空；导入音频或采样之后这里才会有条目";
 
 /// 预置分类**空**时的理由 —— ⚠ 这条说的是**模型缺口**，不是渲染问题：
-/// `yeban-model` 里没有预置实体、`Op` 里没有对应变体 ⇒ 没有可投影的东西。
-/// 登记见 `docs/DEVELOPMENT_LEDGER.md` 的 pending 清单。
 pub const SIDEBAR_EMPTY_PRESETS_REASON: &str =
     "模型层尚无预置载体（无 preset 实体、无对应 Op 变体），此分类暂无条目";
 
 /// 一个分类的侧栏内容：`items` = 条目显示名（可空），`empty_reason` = 空时**必须**
-/// 画出来的理由（非空 ⇒ 空串）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SidebarCategoryContent {
     /// 条目显示名，顺序即界面自上而下的顺序（`sidebar-item-{i}` 的 `i` 与此下标同源）。
@@ -6483,7 +4915,6 @@ impl SidebarCategoryContent {
 }
 
 /// 第 `category` 类的侧栏内容。**越界 ⇒ 按预置处理**（空 + 如实理由），
-/// ⛔ 不 panic（宿主回调会先钳位，这里只是不依赖那个前提）。
 #[must_use]
 pub fn sidebar_category_content(view: &ViewState, category: usize) -> SidebarCategoryContent {
     let (items, empty_reason): (Vec<String>, &str) = match category {
@@ -6516,9 +4947,6 @@ pub struct BrowserItemRow {
 }
 
 /// 左栏统一浏览器的一次完整投影：行、按标签计数、以及每个标签的空态理由。
-///
-/// 行只来自 [`sidebar_category_content`] 的两个真实来源（库内乐器清单、工程素材池）；
-/// `effect` / `preset` 当前没有模型载体 ⇒ 0 行 + 如实理由，⛔ 不画演示条目。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserProjection {
     /// 当前搜索串过滤后的全部真实条目（`all` 标签按“乐器 → 采样”顺序）。
@@ -6616,9 +5044,6 @@ fn browser_category_projection(
 }
 
 /// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
-///
-/// 唯一事实源仍是 [`sidebar_category_content`]：本函数只把它的分类名展开成带
-/// `tag`/`format`/`desc` 的行，过滤复用 [`filter_sidebar_content`]，⛔ 不另写匹配算法。
 #[must_use]
 pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
     let (instrument_rows, instrument_reason) = browser_category_projection(view, 0, query);
@@ -6649,21 +5074,6 @@ pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
 }
 
 /// ⭐ 左栏搜索框的**子串过滤**（大小写不敏感）—— 全仓唯一的一处匹配（任务单 `D-UI-14`）。
-///
-/// 为什么住在 Rust 而不是 `.slint`：Slint 1.18.1 的字符串内置集里**没有** `contains`，
-/// 也没有字符串版 `index-of`（实测 `i-slint-compiler-1.18.1/lookup.rs` 的内置表只有
-/// `is-float / to-float / is-empty / character-count / to-lowercase / to-uppercase /
-/// starts-with / ends-with / replace-all`；数组的 `index-of / any / all / find-index`
-/// 在 `experimental_lookup_enabled()` 后面）。界面里那个框因此只负责"把字交出去"。
-///
-/// 三条口径，逐条都有判据钉住（`crates/yeban-app/tests/sidebar_search.rs`）：
-/// 1. **空串 = 不过滤**，原样返回 ⇒ 装配期与默认帧逐字等于过滤存在前的形状
-///    （`tests/golden/**` 的基准一位不动）；
-/// 2. 命中**按原顺序**保留（⛔ 不重排：`sidebar-item-{i}` 的下标与画面自上而下的顺序
-///    同源，重排会让注册表的读数搬家）；
-/// 3. 空态理由分两档 —— 本类本来就 0 条 ⇒ **沿用**原那份 `empty_reason`
-///    （⛔ 不许把"库是空的"说成"没匹配上"）；本类有 N 条但一条都不匹配 ⇒
-///    [`sidebar_no_match_reason`]（带 query 与条数）。
 #[must_use]
 pub fn filter_sidebar_content(
     content: &SidebarCategoryContent,
@@ -6693,32 +5103,18 @@ pub fn filter_sidebar_content(
 }
 
 /// 「有 N 条、但都不匹配」那句理由的**唯一**构造点（宿主与判据都从这里取，
-/// ⛔ 不在测试里手抄第二份措辞 —— 措辞一改就红的那种）。
 #[must_use]
 pub fn sidebar_no_match_reason(query: &str, total: usize) -> String {
     format!("没有匹配「{query}」的条目（本类共 {total} 条；清空搜索框回到全部）")
 }
 
 /// "装乐器"的可用性 ＋ 不可用时的**逐字**原因（可用时是空串）。
-///
-/// 两个前置条件，顺序即优先级：
-/// 1. 存在展示轨（[`device_rack_track`]）—— 否则 [`INSTRUMENT_INSTALL_NO_TRACK_REASON`]；
-/// 2. 库内清单里有**可装**的乐器（[`library_instruments`] 非空）——
-///    否则 [`INSTRUMENT_INSTALL_NO_BUILTIN_REASON`]（逐字原文保留；它说的"内置清单为空"
-///    就是这一档）。
-///
-/// ⚠ 清单空时 **0 个按钮** ⇒ 界面必须看得见原因（⛔ 不静默禁用）。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`instrument_install_availability_on`]（主语 = 选中轨 or
-/// 兜底）；本入口是 `selected = None` 的旧路径（既有判据用它）。
 #[must_use]
 pub fn instrument_install_availability(project: &YebanProjectV1) -> (bool, String) {
     instrument_install_availability_on(device_rack_track(project))
 }
 
 /// ⭐ 任务单 `#192`：**主语显式**的"装乐器"可用性（选中轨 or 兜底）。
-///
-/// 第 1 条判"**这条**轨存在"；第 2 条与轨无关（库内清单是全局的）。
 #[must_use]
 pub fn instrument_install_availability_on(track: Option<&TrackV3>) -> (bool, String) {
     let reason = if track.is_none() {
@@ -6732,9 +5128,6 @@ pub fn instrument_install_availability_on(track: Option<&TrackV3>) -> (bool, Str
 }
 
 /// 展示轨当前乐器的**显示文本**：`"乐器：<sfz 路径>"` / `"未装乐器"`。
-///
-/// 路径**逐字**来自 `TrackV3::sampler.path`（⛔ 不取文件名、⛔ 不截断）—— 判据读到的
-/// 字符串与模型里的一模一样。
 #[must_use]
 pub fn instrument_label(track: Option<&TrackV3>) -> String {
     match track.and_then(|track| track.sampler.as_ref()) {
@@ -6744,28 +5137,6 @@ pub fn instrument_label(track: Option<&TrackV3>) -> String {
 }
 
 /// 给展示轨装一份 SFZ 乐器的**完整** `Op`（`Op::SetTrackSampler`）。
-///
-/// - `old_sampler` **逐字**来自权威工程 ⇒ 陈旧载荷会被模型逐字节拒掉；
-/// - 值没变 ⇒ 返回**空 `Vec`**（宿主据此**不提交**，⛔ 不在撤销树上留一步空编辑）；
-/// - ⭐ **本单新增（`#165`）**：装之前先用 [`sfz_samples_present`] 判"样本字节是否存在"，
-///   不满足就**拒绝** —— 否则这条轨会从"恒备复音 ⇒ 有声"变成"区域 `NO_SAMPLE` ⇒ 静音"。
-///
-/// ⚠ 本函数因此**读盘**（SFZ 文本 ＋ 样本解码）：只跑在**控制侧**的一次点击上
-/// （⛔ 不在音频回调里，红线 7 不涉及）。
-///
-/// ⚠ `path` 先经存入归一化再写进 [`SamplerBinding::path`]：库根下绝对路径 ⇒
-/// `assets/samples/` ＋ 库根下相对部分（Wang 2026-11-01 定），其余原样；
-/// 相对路径的解析与渲染共用 [`crate::sfz_load::resolve_sampler_path`]（绝对原样 ⇒
-/// 工程目录 ⇒ 库根 ⇒ 仓库根 ⇒ cwd，见任务单 `#168`），⛔ 本模块不另写一份。
-///
-/// # Errors
-///
-/// 1. 没有展示轨 ⇒ [`INSTRUMENT_INSTALL_NO_TRACK_REASON`]（先判，保持 `#164` 的口径）；
-/// 2. 样本字节不存在 ⇒ [`INSTRUMENT_INSTALL_NO_SAMPLES_REASON`]；
-/// 3. SFZ 文本读不到 / 非法 ⇒ [`INSTRUMENT_INSTALL_UNREADABLE_SFZ_REASON`]。
-///
-/// ⭐ 任务单 `#192`：生产路径走 [`instrument_install_ops_on`]（主语 = 选中轨 or 兜底）；
-/// 本入口是 `selected = None` 的旧路径（既有判据用它）。
 pub fn instrument_install_ops(
     project: &YebanProjectV1,
     path: &str,
@@ -6774,28 +5145,16 @@ pub fn instrument_install_ops(
 }
 
 /// ⭐ 任务单 `#192`：同 [`instrument_install_ops`]，但**主语显式**（选中轨 or 兜底）。
-///
-/// # Errors
-///
-/// 同 [`instrument_install_ops`]。
 pub fn instrument_install_ops_on(
     track: Option<&TrackV3>,
     path: &str,
 ) -> Result<Vec<Op>, &'static str> {
     let track = track.ok_or(INSTRUMENT_INSTALL_NO_TRACK_REASON)?;
-    // ⭐ `#165`：⛔ 不许把一条有声的轨装成静音 —— 拒绝发生在**构造 `Op` 之前**。
     sfz_samples_present(path)?;
     instrument_install_ops_on_probed(Some(track), path)
 }
 
 /// 把采样器路径换掉时，**保留**轨上已有的手动八度覆盖（阶段 2 的 (c) 层）。
-///
-/// 手动覆盖是轨级裁决，优先级 c > a > b；换乐器/换路径不得静默把它清成 `None`。
-/// `None` 与 `Some(0)` 语义不同（前者继续跑自动检测，后者明确不移位），因此必须
-/// 原样搬运 `Option`，⛔ 不能用 `unwrap_or(0)` 之类抹平。
-///
-/// 旧绑定不存在 ⇒ 新绑定没有可继承的覆盖（`None`）。需要主动重置覆盖的入口
-/// 必须自己构造 `Op` 并**响亮报告**，⛔ 不经过本函数偷偷清掉。
 #[must_use]
 pub fn sampler_binding_for_new_path(old: Option<&SamplerBinding>, path: String) -> SamplerBinding {
     SamplerBinding {
@@ -6805,28 +5164,12 @@ pub fn sampler_binding_for_new_path(old: Option<&SamplerBinding>, path: String) 
 }
 
 /// ⭐ 任务单 `#211`：**探针已经在别处跑过**时的 `Op` 构造（⛔ 不再读盘、⛔ 不再解码）。
-///
-/// 为什么必须有这一层：后台线程跑完 [`probe_instrument_samples`] 之后，UI 线程要提交
-/// 同一条 `Op`。若在这里再调一次 [`instrument_install_ops_on`]，那就会**第二次**读盘解码
-/// —— 等于把"点了卡 4 分钟"从点击时搬到了提交时（只是换了卡的那一帧），本单的修复作废。
-///
-/// 唯一的探针判据仍然是 [`probe_instrument_samples`]（`sfz_samples_present` 与它同源）；
-/// 本函数只是把"判据已通过"这个前提**显式化**在签名旁边，并保留与
-/// [`instrument_install_ops_on`] **逐字相同**的两条防线：
-/// 1. 没有目标轨 ⇒ [`INSTRUMENT_INSTALL_NO_TRACK_REASON`]；
-/// 2. 值没变 ⇒ 空 `Vec`（宿主据此**不提交**，⛔ 不留空撤销步）。
-///
-/// ⚠ 调用者**必须**已经收到 `InstrumentSampleProbe::Installable`；本函数不重复证明它。
 #[must_use = "调用者要么提交这些 Op，要么明确拒绝（⛔ 不要静默丢掉）"]
 pub fn instrument_install_ops_on_probed(
     track: Option<&TrackV3>,
     path: &str,
 ) -> Result<Vec<Op>, &'static str> {
     let track = track.ok_or(INSTRUMENT_INSTALL_NO_TRACK_REASON)?;
-    // ⭐ 存入归一化（Wang 2026-11-01 定）：库根下绝对路径 ⇒ `assets/samples/` ＋
-    // 库根下相对部分（经 [`crate::samples::normalize_sampler_path_for_storage`]，
-    // 与 UI 提交同一条规则）；其余原样。比较仍对**存入值**做：文档里旧的绝对
-    // 形式与归一化后的新值不等 ⇒ 仍提交一次（这次提交就是形式收敛本身）。
     let new_sampler = Some(sampler_binding_for_new_path(
         track.sampler.as_ref(),
         crate::samples::normalize_sampler_path_for_storage(path),
@@ -6855,9 +5198,6 @@ pub struct SceneView {
     /// 界面色标。
     pub color: Option<String>,
     /// 已解析（或已回退）的色标 RGB —— `.slint` 的 `[color]` 数组由它构造。
-    ///
-    /// 与轨道色标**同一套**解析 / 回退（`track_color_or_default` 是唯一实现）：
-    /// 缺失或非法一律回退到 [`DEFAULT_TRACK_COLOR`]，⛔ 不猜颜色。
     pub color_rgb: RgbColor,
     /// 规范化的 `#RRGGBB` 文本（回退色也在这里），进控件树标签与判据。
     pub color_hex: String,
@@ -6885,18 +5225,6 @@ pub struct SessionSlotView {
 }
 
 /// ⭐ 任务单 `#283`：**最近一次已接受的场景启动**的读数（Session View 的"当前场景"）。
-///
-/// ## 它为什么住在 [`ViewState`] 里，却**不是**投影产物
-///
-/// "当前场景"是**会话运行态**（`[MODEL-ISO-001]` 的中间层），⛔ 不是工程内容：
-/// 不进 `.yeban`、不进 `projectDigest`、不进撤销栈。它住在这里的唯一理由是
-/// **界面侧只有一个读数面** —— `host::apply_view` 把 `ViewState` 单向注入 `MainWindow`
-/// （D28），所以"哪个场景是当前场景"必须跟着同一份结构走，⛔ 不在 `.slint` 里另造一份。
-///
-/// ⚠ **投影从不生产它**：`ViewState::from_project*` 一律写 `None`（换工程 / 打开工程
-/// ⇒ 没有"当前场景"）；写入者只有场景按钮的宿主回调
-/// （`host::wire_scene_launch`）。判据 `the_current_scene_is_not_a_projection_product`
-/// 钉住这条边界。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CurrentScene {
     /// 视图内序号（与 `scene_names()` 同索引集）。
@@ -6909,9 +5237,6 @@ pub struct CurrentScene {
 
 impl CurrentScene {
     /// `.slint` 的 `current-scene-index` 读数（`usize` → `i32`，越界饱和）。
-    ///
-    /// **唯一**的换算点：`host::apply_current_scene` 与 [`ViewState::current_scene_index`]
-    /// 都调它 ⇒ 界面属性与判据读数不可能用两条不同的截断规则。
     #[must_use]
     pub fn ui_index(&self) -> i32 {
         i32::try_from(self.index).unwrap_or(i32::MAX)
@@ -6919,24 +5244,6 @@ impl CurrentScene {
 }
 
 /// 状态栏「音频配置」那一格的**整串文本**（台账 R9）—— 唯一的格式化实现。
-///
-/// 两个读数都来自 `YebanProjectV1::audio_config`（`[MODEL-AST-002]` 的
-/// [`yeban_model::project::ProjectAudioConfig`]），即**引擎据此向声卡协商的那一份配置**：
-/// `crates/yeban-engine/src/device.rs` 的 `EngineConfig::from_project` 就是取
-/// `project.audio_config.sample_rate.hz()` 与 `block_size.frames()`。
-///
-/// ⇒ 它**不是**声卡协商**回来**的读数（那一个在 `DeviceOpening.sample_rate` /
-/// `NegotiatedConfig`，只有设备腿真的打开时才存在，且生产路径只把它打到 CLI）。
-/// `.slint` 侧不做字符串拼接：整串由这里产出，因为"哪几个数、什么单位、什么顺序"
-/// 是一条语义，不是布局。
-///
-/// `"目标 120 FPS"` 是 `[UI-GRID-004]` 的**目标值**，文本自带"目标"二字 ⇒ 不是实测读数。
-/// **没有** DSP / CPU 负载那一格：app 里没有任何真实负载读数。口径（先说单位再量）：对象 =
-/// `crates/yeban-app/src` 下全部 `.rs` **去掉 `//` 注释之后**的代码文本，单位 = 命中行数，
-/// `dsp_load` / `cpu_load` / `load_percent` 三个模式合计命中 **0**
-/// （判据 `tests/status_bar_honesty.rs` 的 `no_dsp_load_reading_exists_in_the_app_source`）。
-/// ⚠ 复核时必须**先去掉注释**：本行注释自身就含这三个词，不过滤注释的 grep 会得到 1。
-/// 宁可少一格也不编。
 #[must_use]
 pub fn audio_config_display(
     sample_rate: yeban_model::project::SampleRate,
@@ -6950,10 +5257,6 @@ pub fn audio_config_display(
 }
 
 /// 采样率的显示形态（`44100` ⇒ `"44.1 kHz"`，`48000` ⇒ `"48 kHz"`）。
-///
-/// 只做整数除法与取余：不引浮点。`SampleRate::ALL` 的 5 个取值都是 100 的整数倍
-/// （44100 / 48000 / 88200 / 96000 / 192000）⇒ `hz % 1000 / 100` 就是 kHz 的**十分位**，
-/// 于是只有"十分位为 0"与"十分位非 0"两种情形，不需要四舍五入也不需要格式化浮点。
 #[must_use]
 fn sample_rate_display(sample_rate: yeban_model::project::SampleRate) -> String {
     let hz = sample_rate.hz();
@@ -6966,9 +5269,6 @@ fn sample_rate_display(sample_rate: yeban_model::project::SampleRate) -> String 
 }
 
 /// 位深的显示形态（`[MODEL-AST-002]` 的三档）。
-///
-/// 用**穷尽** `match` 而不是 `{:?}`：派生的 `Debug` 会在有人给枚举加变体时静默变成
-/// 一个用户可见的英文标识符（`"Int24"`），那时没有任何判据会红。
 #[must_use]
 fn bit_depth_display(bit_depth: yeban_model::project::BitDepth) -> String {
     use yeban_model::project::BitDepth;
@@ -6995,8 +5295,6 @@ pub struct ViewState {
     /// 速度的整数千分之一（给需要整数的判据 / 无障碍值用，避免界面层碰浮点）。
     pub bpm_millis: u32,
     /// ⭐ T-FIX-754：预备拍档位（`transport.count_in_bars`，单位：小节）。
-    /// 菜单要回显 **2 小节**（模型早就支持，旧界面只认 0/1）⇒ 必须从同一份
-    /// `ViewState` 投影，⛔ 不在 Slint 里另写一份“下一个值”的算法。
     pub count_in_bars: u8,
     /// 拍号分子。
     pub time_signature_numerator: u8,
@@ -7009,9 +5307,6 @@ pub struct ViewState {
     /// 工程使用拍号变化图（图无效时仍需要区别于单拍号）。
     pub has_meter_changes: bool,
     /// 状态栏「音频配置」那一格的整串文本（台账 R9）。
-    ///
-    /// 由 [`audio_config_display`] 从 `project.audio_config` 算出，**在投影期算一次**
-    /// ⇒ 每一帧的状态栏读数是这份投影的读数，宿主不再自己拼第二份。
     pub audio_config_display: String,
     /// 每四分音符 tick 数（恒为 [`PPQ`]）。
     pub ppq: u64,
@@ -7020,15 +5315,10 @@ pub struct ViewState {
     /// 一小节的 tick 数（**顶层拍号**；逐小节网格见 [`Self::bar_grid`]）。
     pub bar_length_ticks: u64,
     /// 工程**内容末尾** tick（T-FIX-1122）：全部剪辑摆放 / 段落的 `end_tick` 最大值
-    /// （与 [`Self::bar_count`] 标尺同源），`0` = 空工程。
-    ///
-    /// 走带播放越过这一格就该自动停（Logic 的"到工程结尾停"）——它是**投影产物**，
-    /// 在 `from_project` 里算一次；宿主每跳读它判定，⛔ 不在 UI 线程重算工程。
     pub content_end_tick: u64,
     /// 非主总线轨道（`BTreeMap` 键序 ⇒ 身份升序）。
     pub tracks: Vec<TrackView>,
     /// T-FIX-2005608：每轨折叠态（**视图态**，不是工程内容；默认全 false）。
-    /// 与 `tracks` 同序同长；UI 可切换，模型层只钉口径与初值。
     pub collapsed: Vec<bool>,
     /// 主总线轨道（`master_bus_track_id`；工程无轨道时为 `None`）。
     pub master: Option<TrackView>,
@@ -7041,119 +5331,36 @@ pub struct ViewState {
     /// Session 插槽矩阵（**轨优先**：`track_index * scenes.len() + scene_index`）。
     pub session_slots: Vec<SessionSlotView>,
     /// ⭐ 任务单 `#283`：工程配置的**场景启动量化档**
-    /// （[`yeban_model::LaunchQuantization`]，`transport.launch_quantization`）。
-    ///
-    /// 它是**投影产物**（工程内容）：场景按钮点击时宿主读它决定"何时生效"，
-    /// ⛔ 不由界面猜、⛔ 不写死成 `Bar`。
     pub launch_quantization: yeban_model::LaunchQuantization,
     /// ⭐ 任务单 `#283`：**最近一次已接受的场景启动**（Session View 显示"当前场景"，
-    /// 场景按钮据此高亮）。`None` = 本会话还没有启动过场景。
-    ///
-    /// ⚠ **不是投影产物**（见 [`CurrentScene`] 的文档）：`from_project*` 一律写 `None`，
-    /// 唯一写者是 [`crate::host::wire_scene_launch`]。
     pub current_scene: Option<CurrentScene>,
     /// 素材池（`clip_pool`）的行投影（身份升序 = `BTreeMap` 键序）。
-    ///
-    /// ⭐ 任务单 `#133`：这是素材池面板的唯一事实源。面板按
-    /// [`Self::asset_pool_names`] / [`Self::asset_pool_kinds`] /
-    /// [`Self::asset_pool_details`] 三个平行数组取数（同索引集）；空池投影成空 `Vec`
-    /// ⇒ 界面显示空态，而不是一片空白。
     pub asset_pool: Vec<AssetPoolRowView>,
     /// ⭐ 任务单 `#192`：面板**实际服务**的那条轨的 26 字符身份（[`display_track`] 的解析
-    /// 结果：选中轨 or 兜底）；工程里没有非主总线轨 ⇒ `None`。
-    ///
-    /// ⚠ 这一格是**解析后**的读数，⛔ 不是用户点击的原文：原文住在窗口属性
-    /// `selected-track-id`（编辑器视图态）。当选中轨被删 / 被撤销掉 / 换工程 ⇒ 这里
-    /// 回落到身份序第一条非主总线轨（= [`device_rack_track`] 的旧行为），而原文可以暂时
-    /// 是一个已不存在的身份 —— 于是"撤销掉的那条轨再重做回来"时选中态自然恢复。
-    ///
-    /// ⛔ **不是工程内容**：不进 `.yeban`、不进 `projectDigest`、不进撤销栈。判据：
-    /// 选中一条轨的前后 `commit_count` / `undoable` / `projectDigest` 全部 Δ0。
     pub selected_track: Option<String>,
     /// 设备机架展示的是**哪条轨**（`"轨 鼓 · 设备链"`；没有非主总线轨时是
-    /// `"没有可显示的音轨"`）。
-    ///
-    /// ⚠ 今天**没有**"选中轨"这一状态（`grep -rn 'selected_track\|active-track' crates/yeban-app`
-    /// 命中 0；台账第 236 轮已裁决"the current track does not exist"）⇒ 本投影把
-    /// [`device_rack_track`] 的**唯一规则**（身份序第一条非主总线轨）写成可见的标题，
-    /// ⛔ 不假装那是用户选中的轨道。
-    ///
-    /// ## 追加修订段（任务单 `#192`，2026-10-18）—— 只修订"没有选中轨"这一句
-    ///
-    /// 上段是 `#157` 的**历史状态**，原文保留。`#192` 起标题里那条轨是
-    /// [`display_track`] 的解析结果（选中轨 or 兜底，见 [`Self::selected_track`]）；
-    /// 文案格式 `"轨 {名字} · 设备链"` 一位未改（默认帧像素不变），只是"哪条轨"
-    /// 现在可能来自用户点的那一下。
     pub device_track_label: String,
     /// 当前展示轨的设备链（`TrackV3::devices` 的逐条投影）—— 设备机架的**唯一**事实源。
-    ///
-    /// ⭐ 任务单 `#157`：空链投影成空 `Vec` ⇒ 界面显示空态（`"无设备（点上方「装 EQ」或「装混响」）"`，
-    /// `#163` 起这句提示指向真实的装置按钮），而不是旧版那三条编造的设备名。
     pub devices: Vec<DeviceRowView>,
     /// ⭐ 任务单 `#173`：**主总线**（`master_bus_track_id`）上的设备链投影 —— 设备架
-    /// 面板的**第二段（只读）**事实源。
-    ///
-    /// 为什么单独一段而不是并进 [`Self::devices`]：可编辑面（旁通 / EQ 滑块 /
-    /// `InsertDevice` / `RemoveDevice`）的寻址单位是"展示轨的 `devices[slot_index]`"
-    /// （[`device_rack_track`] **排除**主总线）⇒ 把 master 的设备并进同一个数组会让
-    /// 那些 Op 指错轨。本字段只让面板**看得见**"主总线上有什么、已识别什么"。
-    ///
-    /// ⚠ 引擎侧（`rt.rs` 的 3a⁗⁗）与离线侧（`yeban-render` 的 `render_node`）在
-    /// `#173` 起都**真的处理**主总线的设备 ⇒ 这里列出的每一台都不是装饰。
-    ///
-    /// ## 追加修订段（任务单 `#180`，2026-10-18）—— 只修订"只读"这一句
-    ///
-    /// 上面两句（"第二段（只读）事实源" / "本字段只让面板看得见"）是 `#173` 的**历史
-    /// 状态**，原文保留。`#180` 起主总线这一段**可增删**：装 / 删走
-    /// [`master_device_insert_ops`] / [`master_device_remove_ops`]（`track_id =
-    /// master_bus_track_id`，**按身份**寻址），界面手势是 `master-device-insert-eq` /
-    /// `master-device-insert-reverb` / `master-device-remove`。
-    ///
-    /// ⛔ **仍然分开两段**的原因没有变（这是本条修订的边界）：两段的寻址单位是**各自的
-    /// 那条轨** —— 第一段是 [`device_rack_track`]（排除主总线），这一段是
-    /// [`master_device_track`]。把两段并成一个数组才会让 `slot_index` 指错轨；
-    /// "可编辑"不等于"可以共用一个数组"。旁通 / EQ 滑块**仍只属于第一段**。
     pub master_devices: Vec<DeviceRowView>,
     /// ⭐ 任务单 `#180`：主总线设备链那一栏的标题（`"主总线 Master · 设备链"`；没有主总线时
-    /// 是 [`MASTER_DEVICE_INSERT_NO_MASTER_REASON`] 的**逐字**原因）。
-    ///
-    /// 与 [`Self::device_track_label`] 的差别只有主语：那一段是展示轨，这一段是
-    /// `master_bus_track_id` 指的主总线轨。⛔ 界面不拼第二份标题。
     pub master_device_label: String,
     /// ⭐ 任务单 `#180`："给主总线装 EQ / 装混响"此刻能不能用（工程里得有一条主总线）。
-    ///
-    /// `false` ⇒ 两个按钮禁用并逐字显示 [`Self::master_device_insert_reason`]，⛔ 不静默。
-    /// ⚠ 它与 [`Self::device_insert_available`] **分开**两格：有展示轨不代表有主总线。
     pub master_device_insert_available: bool,
     /// ⭐ 任务单 `#180`："给主总线装设备"不可用时**逐字**写出的原因（可用时是空串）。
-    ///
-    /// 取值来自 [`MASTER_DEVICE_INSERT_NO_MASTER_REASON`]。
     pub master_device_insert_reason: String,
     /// ⭐ 任务单 `#181`：**主总线**上第一格 `eq_low_gain`（值域来自契约）；没有 ⇒ `None`。
-    ///
-    /// 与 [`Self::eq_low_gain`] **同一份**查找实现
-    /// （[`device_eq_low_gain_target_on`]），主语是 [`master_device_track`] ⇒ 展示轨的
-    /// 那一格与主总线的那一格不可能各说一套。`None` 时界面禁用滑块并用
-    /// [`Self::master_device_eq_reason`] **逐字**说明原因，⛔ 不落一个假的可编辑控件。
-    ///
-    /// 值域（`min_db` / `max_db`）**只**来自 [`crate::effect_params`] 的效果器契约。
     pub master_eq_low_gain: Option<DeviceEqView>,
     /// ⭐ 任务单 `#181`：主总线 EQ 滑块不可用时的**逐字**原因（可用时是空串）。
-    ///
-    /// 取值来自 [`MASTER_DEVICE_EQ_NO_MASTER_REASON`]（没有主总线）或
-    /// [`MASTER_DEVICE_EQ_NO_TARGET_REASON`]（主总线在，但没有一台设备带 `eq_low_gain`）。
     pub master_device_eq_reason: String,
     /// 当前展示轨上**第一格** `eq_low_gain`（值域来自契约）；没有 ⇒ `None`。
-    ///
-    /// ⚠ 这是本切片**唯一**可编辑的设备参数（"最小可编辑"）。`None` 时界面禁用滑块
-    /// 并如实写出"本轨没有 `eq_low_gain`"，⛔ 不落一个假的可编辑控件。
     pub eq_low_gain: Option<DeviceEqView>,
     /// 频响曲线的 SVG Path 指令（如 `"M 0 50 L 10 50 ... L 420 50"`）。
     pub eq_curve_svg: String,
     /// 频响曲线下方面积的 SVG Path 指令。
     pub eq_curve_fill_svg: String,
     /// 频响曲线各频段参数读数（投影期按当时语言生成；注入时用
-    /// [`Self::eq_curve_info_in`] 按当前语言重算）。
     pub eq_curve_info: String,
     /// 展示轨 EQ 的原始参数；没有 EQ 设备时 `None`（读数走平坦响应）。
     pub eq_curve_params: Option<yeban_dsp::shaping::EqParams>,
@@ -7178,100 +5385,46 @@ pub struct ViewState {
     /// ⭐ G-D4：瞬态塑形器是否可用。
     pub shaper_available: bool,
     /// "装 EQ / 装混响"此刻能不能用（工程里得有一条展示轨）。
-    ///
-    /// ⭐ 任务单 `#163`：两个按钮共用这一格 —— 前置条件逐字相同（展示轨存在）。
-    /// `false` ⇒ 按钮禁用并逐字显示 [`Self::device_insert_reason`]，⛔ 不静默。
     pub device_insert_available: bool,
     /// "装设备"不可用时**逐字**写出的原因（可用时是空串）。
-    ///
-    /// 取值来自 [`DEVICE_INSERT_NO_TRACK_REASON`]。
     pub device_insert_reason: String,
     /// "建空的 MIDI 片段"此刻能不能用（工程里得有一条展示轨）。
-    ///
-    /// `false` ⇒ 按钮禁用并逐字显示 [`Self::clip_create_reason`]，⛔ 不静默。
     pub clip_create_available: bool,
     /// "建片段"不可用时**逐字**写出的原因（可用时是空串）。
-    ///
-    /// 取值来自 [`CLIP_CREATE_NO_TRACK_REASON`]。
     pub clip_create_reason: String,
     /// ⭐ 任务单 `#164`：展示轨当前乐器的显示文本 —— `"乐器：<sfz 路径>"` / `"未装乐器"`。
-    ///
-    /// 路径逐字来自 `TrackV3::sampler.path`（[`instrument_label`] 是唯一格式化实现）。
     pub instrument_label: String,
     /// 界面一键可装的 SFZ 乐器**显示名**（与 [`library_instruments`] 同序、同长度）。
-    ///
-    /// ⭐ 它是按钮行的唯一事实源；点第 `i` 个按钮只上报下标，路径由宿主从
-    /// [`library_instrument`] 求 —— ⛔ 界面不持有第二份路径表。
-    /// ⭐ 任务单 `#210` 起这里是**库内全部**可装乐器（`manifest.json` × 库根），
-    /// 不再是 2 份硬编码候选；库根为空 ⇒ 空清单 ⇒ 控件树里 `instrument-install-*-button`
-    /// 一个都不存在（逐字原因见 [`Self::instrument_install_reason`]）。
     pub instrument_names: Vec<String>,
     /// "装乐器"此刻能不能用（工程里得有展示轨 **且** 库内清单里有可装乐器）。
-    ///
-    /// `false` ⇒ 按钮禁用并逐字显示 [`Self::instrument_install_reason`]，⛔ 不静默。
     pub instrument_install_available: bool,
     /// "装乐器"不可用时**逐字**写出的原因（可用时是空串）。
-    ///
-    /// 取值来自 [`INSTRUMENT_INSTALL_NO_TRACK_REASON`]（无展示轨）或
-    /// [`INSTRUMENT_INSTALL_NO_BUILTIN_REASON`]（库内清单为空）。
     pub instrument_install_reason: String,
     /// ⭐ 任务单 `#196`：采样库**是否已按清单校验安装**（安装戳存在，或可装清单非空）。
-    ///
-    /// "装乐器"清单非空也算已安装 —— 否则手工拷贝样本（没有安装戳）的用户会看到
-    /// "未安装"的提示与已经出现的按钮互相矛盾。
     pub sample_library_installed: bool,
     /// ⭐ 任务单 `#196`：未安装时**逐字**是
-    /// [`crate::samples::SAMPLE_LIBRARY_NOT_INSTALLED_HINT`]；已安装时是空串。
-    ///
-    /// 它与 [`Self::instrument_install_reason`] **分开**两格：后者回答"为什么按钮不可用"，
-    /// 这一格回答"少了哪个可下载的东西"（并带体积）⇒ 界面不会把两句原因合成一句假话。
     pub sample_library_notice: String,
     /// ⭐ 任务单 `#196`：界面上要不要显示"下载采样库"按钮。
-    ///
-    /// 今天等于"可装清单为空"（按钮行右侧那一格空着才放得下）；库装好后按钮行被
-    /// `instrument-install-*-button` 占用 ⇒ 下载入口收起（仍有 CLI：
-    /// `scripts/dev/fetch-samples.py --all --dest <库根>`）。
     pub sample_library_download_visible: bool,
     /// ⭐ 任务单 `#196`：预设库根的**展示路径**（[`crate::samples::library_root`] 的原文；
-    /// 判据据此证明"落点是程序预设路径"，⛔ 界面不自己拼平台路径）。
     pub sample_library_root: String,
     /// 当前展示轨（[`send_strip_track`]，与设备机架**同一条轨**）的 `SendToAux` 边逐条投影
-    /// —— 发送条的**唯一**事实源。
-    ///
-    /// ⭐ 任务单 `#159`：空 ⇒ 界面显示空态（`"无发送"`）＋ 条目数 `0`，⛔ 不是一片空白，
-    /// 也⛔ 不是编造的发送。
     pub sends: Vec<SendRowView>,
     /// 当前展示轨（与设备机架 / 发送条**同一条轨**）的宏逐条投影 `TrackV3::macros`
-    /// —— 宏面板的**唯一**事实源。
-    ///
-    /// 空 ⇒ 界面显示空态（`macro-empty-state`），⛔ 不是一片空白，也⛔ 不是编造的宏。
     pub macros: Vec<MacroRowView>,
     /// 全部 `AuxReturn` 轨的规范身份文本（T-FIX-2003388，`BTreeMap` 身份序）——
-    /// "新建发送"目的地选择器的身份清单，按轨道身份排序。
     pub send_aux_ids: Vec<String>,
     /// 全部 `AuxReturn` 轨的显示名（与 [`Self::send_aux_ids`] 同索引集，重名各占一条）。
     pub send_aux_names: Vec<String>,
     /// 所选轨的每个目的地对应的不可用原因，空串表示允许创建。
     pub send_aux_reasons: Vec<&'static str>,
     /// "新建发送"此刻能不能用：展示轨存在**且**工程里有一条 `TrackKind::AuxReturn` 轨
-    /// **且**展示轨到那条 aux 还没有同源同目的地的 `SendToAux` 边。
-    ///
-    /// `false` ⇒ 界面禁用按钮并逐字显示 [`Self::send_create_reason`]，⛔ 不静默。
     pub send_create_available: bool,
     /// "新建发送"不可用时**逐字**写出的原因（可用时是空串）。
-    ///
-    /// 三个取值来自 [`SEND_CREATE_NO_TRACK_REASON`] / [`SEND_CREATE_NO_AUX_REASON`] /
-    /// [`SEND_CREATE_DUPLICATE_REASON`]。
     pub send_create_reason: String,
     /// "新建发送"在**无辅助返回**时也能一步完成（同批建 AuxReturn 轨 + 连 `SendToAux` 边）。
-    ///
-    /// `true` 的口径只有一个：展示轨存在、工程里**一条 `AuxReturn` 都没有**。
-    /// 界面据此让按钮可点（文案改成"新建发送（自动建辅助返回）"），
-    /// ⛔ 不把 [`Self::send_create_available`] 翻成 `true`（那条判据的逐字原因
-    /// 是既有判据与屏读器都钉住的契约）。
     pub send_create_onestep: bool,
     /// 路由图节点逐条投影（T-FIX-2005296）—— 路由视图的**唯一**事实源；节点按
-    /// `routing_graph.nodes` 的字典序（`RoutingGraph::nodes` 的不变量）。
     pub routing_nodes: Vec<RoutingNodeView>,
     /// 路由图边逐条投影（同上；边键序 ⇒ 跨进程确定）。
     pub routing_edges: Vec<RoutingEdgeView>,
@@ -7282,86 +5435,38 @@ pub struct ViewState {
     /// 添加连接时的源：展示轨名；无展示轨时为空串（界面显示空态，禁止新建）。
     pub routing_source_label: String,
     /// 工程轨数（**含主总线**）的显示文本：`"共 {n} 条轨"`。
-    ///
-    /// ⭐ 任务单 `#160`：它是"建轨 / 删轨真的发生了"在**同一面板**里的可见读数
-    /// —— 新轨按 `EntityId` 排序通常落在末尾，展示轨（⭐ `#192` 起 = 选中轨 or 兜底）
-    /// 可能不变，所以只靠 `device_track_label` 看不出轨数变了。
     pub track_count_label: String,
     /// 建轨此刻能不能用（工程里得有一条 `TrackKind::Master` 轨）。
-    ///
-    /// `false` ⇒ 三个建轨按钮禁用，且 [`Self::master_bus_label`] **就是**逐字原因。
     pub track_create_available: bool,
     /// 主总线说明（`"主总线：Master（不可删除）"`；没有主总线时是建轨的逐字原因）。
     pub master_bus_label: String,
     /// "删除展示轨"此刻能不能用（展示轨存在）。
-    ///
-    /// ⭐ 任务单 `#160`：目标**只**是展示轨 ⇒ 主总线不可删；
-    /// `false` ⇒ 界面禁用按钮并逐字显示 [`Self::track_delete_reason`]。
-    /// ⭐ 任务单 `#192`：这里的"展示轨"是 [`display_track`] 的解析结果（选中轨 or 兜底）
-    /// —— 删的是**选中**那条，⛔ 不是永远第一条。
     pub track_delete_available: bool,
     /// "删除展示轨"不可用时**逐字**写出的原因（可用时是空串）。
-    ///
-    /// 两个取值来自 [`TRACK_DELETE_NO_TRACK_REASON`] / [`TRACK_DELETE_MASTER_REASON`]。
     pub track_delete_reason: String,
     /// 全部 MIDI 音符（片段池键序 → 音符键序，去重保序），**含**投影算出的 x / y / 宽 / 车道。
-    ///
-    /// 这是音符族唯一的权威投影产物；[`Self::note_ulids`] / [`Self::note_velocities`] 与
-    /// [`Self::note_positions`] 等平行数组都由它派生（判据
-    /// `note_parallel_arrays_agree_with_the_rich_projection` 逐项对账）。
     pub notes: Vec<NoteView>,
     /// `[UI-NOTE-001]` 步骤 ②：按 `x` 升序排列的 `notes` 下标 —— 让视口查询走**二分**而不是全表扫描。
-    ///
-    /// 只按**水平轴**建索引：视口只在 tick/x 上过滤（纵向是固定 16 条泳道, 见账本第 202/203 轮）。
-    /// 这**不是** R-Tree；换真正的二维索引时应**替换**本字段而不是并存（同一契约下判据不变）。
     pub note_x_order: Vec<u32>,
     /// 片段池里全部 MIDI 音符的身份（片段序 → 音符身份序，去重保序）。
-    ///
-    /// 它进 `.slint` 的 `note-{ulid}-rect`：这些 ID 必须来自**工程里的音符实体**，
-    /// 不能是手写常量。
     pub note_ulids: Vec<String>,
     /// 与 [`Self::note_ulids`] **逐个对齐**的音符力度（0.0–1.0 归一化）。
-    ///
-    /// 原始值是 `MidiNote::velocity`（0–127 整数，`MODEL-AST-005`）；归一化是**显示**需要的
-    /// 形态（力度泳道按比例画柱高），量化与吸附仍归模型层。
     pub note_velocities: Vec<f32>,
     /// ⭐ T-FIX-1442：逐小节边界 tick 序列（含 0），模型层
-    /// [`yeban_model::bar_grid::bar_boundaries`] 的唯一投影产物。
-    /// `bar_positions` 与它逐项对应（`bar_positions[i] = tick_to_px(bar_ticks[i])`），
-    /// 标尺 / 吸附 / 判据都读这一份，⛔ 不用单一 `bar_ticks` 外推整首曲子。
     pub bar_ticks: Vec<u64>,
     /// 标尺的小节线 x 位置（逻辑像素），至少 [`MIN_BAR_COUNT`] 条。
     pub bar_positions: Vec<f32>,
     /// 全部自动化泳道（非主总线轨道 → `AutomationTarget::Ord` 序），**含**折线顶点与
-    /// `Path` 指令（见 [`crate::automation::AutomationLaneView`]）。
-    ///
-    /// 这是自动化族唯一的权威投影产物；注入 `.slint` 的 11 个平行数组全部由它派生
-    /// （判据 `automation::vertices_follow_the_points_in_tick_order` 逐项对账）。
-    /// 每一个顶点的值都来自模型的那一个求值入口 —— 本层没有插值实现
-    /// （模块文档与判据 ⑧）。
     pub automation_lanes: Vec<crate::automation::AutomationLaneView>,
 }
 
 impl ViewState {
     /// 投影一个工程（默认缩放 [`DEFAULT_TICKS_PER_PIXEL`]、**默认**布局）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。空工程**不是**错误 —— 它投影成空视图。
     pub fn from_project(project: &YebanProjectV1) -> Result<Self, BridgeError> {
         Self::from_project_with_zoom(project, DEFAULT_TICKS_PER_PIXEL)
     }
 
     /// 投影一个工程并按 `folded`（元素 ID 集）折叠指定自动化泳道（T-FIX-2014247）。
-    ///
-    /// 其余参数取默认（默认缩放 / 默认光标 tick / 默认布局 / 无选中轨）；生产路径走
-    /// [`Self::from_project_with_zoom_cursor_layout_and_selection`] 并把折叠集传进去。
-    /// 自动化命中处理（`host::wire_automation_lane_*`）用它重投影，保证命中口径与折叠后
-    /// 的带几何同一份投影。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_folded(
         project: &YebanProjectV1,
         folded: &HashSet<String>,
@@ -7377,10 +5482,6 @@ impl ViewState {
     }
 
     /// 投影一个工程并指定缩放（`ticks_per_pixel`），布局取默认。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_zoom(
         project: &YebanProjectV1,
         ticks_per_pixel: u64,
@@ -7393,15 +5494,6 @@ impl ViewState {
     }
 
     /// 投影一个工程、指定缩放，并指定自动化"当前值"的求值 tick（布局取默认）。
-    ///
-    /// 走带位置属**会话运行态**（`[MODEL-ISO-001]` 的第二层），不在 `YebanProjectV1` 里，
-    /// 因此静态投影固定用 [`crate::automation::AUTOMATION_CURSOR_TICK`]；生产的真实播放头
-    /// 由 `host::project_with_view_state` 经
-    /// [`Self::from_project_with_zoom_cursor_layout_and_selection`] 传进来。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_zoom_and_cursor(
         project: &YebanProjectV1,
         ticks_per_pixel: u64,
@@ -7416,15 +5508,6 @@ impl ViewState {
     }
 
     /// 投影一个工程并给出**轨道高度布局**（每轨基准 + 全局乘子），缩放取默认
-    /// [`DEFAULT_TICKS_PER_PIXEL`]。
-    ///
-    /// 这是 S1 的生产入口：宿主（`host::track_height_layout` 是唯一读点）从会话/视图态
-    /// 造出布局，投影在这里把 `clamp(base × percent / 100)` 算成每行 `stride`
-    /// （**唯一**的夹紧点）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_layout(
         project: &YebanProjectV1,
         layout: &TrackHeightLayout,
@@ -7438,17 +5521,6 @@ impl ViewState {
     }
 
     /// 投影一个工程、给出**横向缩放**与**轨道高度布局**（光标 tick 取默认）。
-    ///
-    /// 它与 [`Self::from_project_with_layout`] 是同一件事的两个参数面：那个用默认缩放
-    /// （[`DEFAULT_TICKS_PER_PIXEL`]），这个让调用方给缩放。两者都转发到
-    /// [`Self::from_project_with_zoom_cursor_and_layout`] —— **不存在第三条投影实现**。
-    ///
-    /// 生产调用点是宿主：`host::project_with_view_state`（窗口上的
-    /// `roll-ticks-per-pixel` + `track-height-*` 三个视图态属性 → 一次投影）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_zoom_and_layout(
         project: &YebanProjectV1,
         ticks_per_pixel: u64,
@@ -7458,16 +5530,6 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#192`：投影 ＋ **选中轨**（宽度缩放 ＋ 行高布局 ＋ 光标 tick 取默认）。
-    ///
-    /// `selected` 是窗口属性 `selected-track-id` 的原文（⛔ 不是工程内容）；解析规则住在
-    /// [`display_track`]：选中轨仍在工程里且不是主总线 ⇒ 选中那条，否则回落到
-    /// 身份序第一条非主总线轨（= 旧行为）。生产调用点是 `host::project_with_view_state`。
-    ///
-    /// ⛔ 本参数**不写**任何状态、不进 [`ViewState`] 的摘要：它只决定哪条轨的读数进投影。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_zoom_layout_and_selection(
         project: &YebanProjectV1,
         ticks_per_pixel: u64,
@@ -7485,17 +5547,6 @@ impl ViewState {
     }
 
     /// 投影的本体：缩放 + 光标 tick + 轨道高度布局**全部**显式给全（选中轨取 `None`）。
-    ///
-    /// 另外三个入口（[`Self::from_project`] / [`Self::from_project_with_zoom`] /
-    /// [`Self::from_project_with_zoom_and_cursor`]）都转发到这里并传**默认布局**，
-    /// 因此"默认路径"与"自定义布局路径"走的是同一段代码 —— 不存在第二条投影实现。
-    ///
-    /// ⭐ 任务单 `#192`：本入口是"无选中态"（`selected = None` ⇒ 兜底）的旧路径；
-    /// 生产路径走 [`Self::from_project_with_zoom_cursor_layout_and_selection`]。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_zoom_cursor_and_layout(
         project: &YebanProjectV1,
         ticks_per_pixel: u64,
@@ -7513,13 +5564,6 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#192`：投影的**唯一**本体 —— 缩放 + 光标 tick + 行高布局 + 选中轨全给全。
-    ///
-    /// 全部六个公开入口最终都落到这里 ⇒ "有选中态 / 无选中态"共享同一条轨道解析
-    /// （[`display_track`]），⛔ 不存在第二套"当前轨"。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`BridgeError`]。
     pub fn from_project_with_zoom_cursor_layout_and_selection(
         project: &YebanProjectV1,
         ticks_per_pixel: u64,
@@ -7536,21 +5580,14 @@ impl ViewState {
         let bar_grid =
             yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map);
 
-        // ⭐ 任务单 `#192`：**投影里解析一次**"选中轨 or 兜底"。设备架第一段 / 发送条 /
-        // 轨路由四键 / 乐器 / 建片段 / 各可用性全部读这**一个** `display` ⇒
-        // 面板之间不可能各说一条轨。
         let display = display_track(project, selected);
 
-        // 行几何：**投影算一次**（前缀和），包头 / 车道 / 剪辑 / 自动化带全部读它。
-        // `ADR-0004` S0 把这三处收敛到一条 `track_rows`；S1 让行高来自布局参数
-        // （`clamp(每轨基准 × 全局乘子 / 100)`，唯一的夹紧点就在这里的那一次调用里）。
         let rows = track_rows_with_layout(project, layout);
 
         let mut tracks: Vec<TrackView> = Vec::new();
         let mut master: Option<TrackView> = None;
         let mut clips: Vec<ClipView> = Vec::new();
 
-        // 主总线单独挑出（不进 `tracks`，不占行）。
         if let Some(track) = project.tracks.get(&project.master_bus_track_id) {
             master = Some(track_view(
                 project,
@@ -7562,11 +5599,6 @@ impl ViewState {
                 cursor_tick,
             ));
         }
-        // 轨道顺序 = **显示顺序**（`YebanProjectV1::display_track_ids`：显式 `Vec`，
-        // 空表时回退到身份升序 ⇒ 未移动过的工程与改动前逐位相同）。`index` 与上面
-        // `track_rows_with_layout` 的行下标**同一套顺序** ⇒ 行几何与轨道视图不可能错位。
-        // 确定性：顺序载体是显式 `Vec`（⛔ 不是 `HashMap`），红线 4 不破 ——
-        // `BTreeMap::values()` 的身份升序仍是"没有显式顺序时"的唯一回退。
         for id in project.display_track_ids() {
             let track = some_or_continue!(project.tracks.get(&id));
             let index = tracks.len();
@@ -7606,8 +5638,6 @@ impl ViewState {
             scenes.push(scene_view(scene, index));
         }
 
-        // Session 插槽：轨优先。每一格的三层引用都在模型 `validate` 里钉过；
-        // 这里再做一次 `get` 只是投影的防御（模型与投影同进程，正常恒真）。
         let scene_count = scenes.len();
         let track_count = tracks.len();
         let mut session_slots = Vec::with_capacity(track_count.saturating_mul(scene_count));
@@ -7649,13 +5679,8 @@ impl ViewState {
             }
         }
 
-        // 素材池：`clip_pool` 的**逐条**投影（身份升序）。⛔ 不在这里筛掉 MIDI 条目 ——
-        // 面板的"类型"一列要把两种内容都如实标出来（音频 / MIDI）。
         let asset_pool = asset_pool_rows(project);
 
-        // 设备机架（任务单 `#157`）：展示轨由 [`display_track`] **唯一**决定
-        // （⭐ `#192`：选中轨 or 走 [`device_rack_track`] 兜底）。设备逐条来自
-        // `TrackV3::devices`，"已识别/未识别"走 `effect_params::recognise`。
         let (device_track_label, devices, eq_low_gain) = device_rack_projection(display);
         let eq_device = display.and_then(channel_eq_device);
         let (eq_params, eq_cutoff) = extract_eq_params_from_device(eq_device);
@@ -7665,28 +5690,16 @@ impl ViewState {
         let compressor_curve_svg = project_compressor_curve(project, display);
         let (limiter_info, limiter_available) = project_limiter_info(project, display);
         let (shaper_info, shaper_available) = project_shaper_info(project, display);
-        // ⭐ 任务单 `#173`：主总线的设备链 —— 第二段。`#181` 起这一段也**可编辑**
-        // （旁通 / EQ 滑块），但两段仍各用**各自**那条轨寻址（见 `master_devices` 文档）。
-        // 行与 EQ 那一格来自**同一份** `master_device_projection`（⛔ 不各查一遍）。
         let (master_devices, master_eq_low_gain) = master_device_projection(project);
-        // ⭐ 任务单 `#180`：主总线设备链的标题 ＋ "装设备"的可用性 / 逐字原因。
-        // 三者与上面那段投影**同一份**主语（`master_bus_track_id`）⇒ 标题、列表、
-        // 可用性不可能互相指错轨。
         let master_device_label = master_device_track_label(project);
         let (master_device_insert_available, master_device_insert_reason) =
             master_device_insert_availability(project);
-        // ⭐ 任务单 `#181`：主总线 EQ 滑块的**逐字**不可用原因（可用时是空串）。
-        // 可用性本身由 `master_eq_low_gain.is_some()` 给出 ⇒ 两者同一份判定。
         let (_, master_device_eq_reason) = master_device_eq_availability(project);
 
-        // ⭐ 任务单 `#163`：设备增删 ＋ 建空片段的可用性（与投影**同一份**口径）。
-        // ⭐ `#192`：主语是上面那**一次**解析出来的 `display`（选中轨 or 兜底）。
         let (device_insert_available, device_insert_reason) =
             device_insert_availability_on(display);
         let (clip_create_available, clip_create_reason) = clip_create_availability_on(display);
 
-        // ⭐ 任务单 `#164`：一键装乐器的投影（与设备机架**同一条**展示轨）。
-        // 可用性 / 逐字原因与手势共用同一份口径；`instrument_names` 是按钮行的唯一清单。
         let (instrument_install_available, instrument_install_reason) =
             instrument_install_availability_on(display);
         let instrument_label = instrument_label(display);
@@ -7705,11 +5718,6 @@ impl ViewState {
         };
         let sample_library_download_visible = instrument_names.is_empty();
 
-        // 发送条（任务单 `#159`）：与设备机架**同一条**展示轨（`display`，
-        // ⭐ `#192` 起是"选中轨 or 兜底"）。条目逐条来自 `RoutingGraph::edges` 的
-        // `SendToAux` 出边；目的地名字来自 `tracks`；"新建发送"能不能用由
-        // [`send_create_availability_on`] **唯一**决定（任务单 `#160` 起还要求
-        // "源 → 目的地"没有重复的 `SendToAux` 边）。
         let (sends, send_create_available, send_create_reason) =
             send_strip_projection(project, display);
         let aux_candidates = send_aux_candidates(project);
@@ -7730,10 +5738,8 @@ impl ViewState {
             .into_iter()
             .map(|(id, name)| (id.to_canonical_string(), name))
             .unzip();
-        // 无返回轨时，当前主线允许同一次提交建轨并连线。
         let send_create_onestep = display.is_some() && send_aux_ids.is_empty();
 
-        // 路由图（T-FIX-2005296）：全图节点与边 + 添加连接的目的地清单；源标签是展示轨名。
         let RoutingGraphProjection {
             nodes: routing_nodes,
             edges: routing_edges,
@@ -7746,20 +5752,13 @@ impl ViewState {
                 .map(|(id, name)| (id.to_canonical_string(), name))
                 .unzip();
 
-        // 宏面板：与设备机架 / 发送条**同一条**展示轨（`display`）。条目就是
-        // `TrackV3::macros` 的身份序下标 ⇒ 宿主提交的 `macro_index` 与这里同源。
         let macros = macro_projection(display);
 
-        // 轨 / 路由（任务单 `#160`）：轨数读数 ＋ 建轨 / "删除展示轨"的可用性。
-        // 删轨的目标只认展示轨（⭐ `#192`：`display` = 选中轨 or 兜底）⇒ 主总线永远不可删。
         let (track_delete_available, track_delete_reason) =
             track_delete_availability_on(project, display);
         let track_create_available = track_create_available(project);
         let master_bus_label = master_bus_label(project);
 
-        // MIDI 音符：按片段池键序 → 音符键序，去重但保持首次出现顺序。
-        // 身份进 `note-{ulid}-rect`；力度进力度泳道；**位置**由 start_tick / pitch 经整数
-        // 变换得到（复用 `tick_to_px` 与 `pitch_lane`，不在别处再写一套换算）。
         let mut clip_start_ticks: BTreeMap<EntityId, u64> = BTreeMap::new();
         for track in project.tracks.values() {
             for placement in track.clips.values() {
@@ -7789,11 +5788,9 @@ impl ViewState {
                 )?);
             }
         }
-        // 平行数组一律由 `notes` 派生 —— 只有一个事实源，判据再钉住它们逐项一致。
         let note_ulids: Vec<String> = notes.iter().map(|note| note.id.clone()).collect();
         let note_velocities: Vec<f32> = notes.iter().map(|note| note.velocity_normalized).collect();
 
-        // 标尺：覆盖工程实际长度，至少 `MIN_BAR_COUNT` 条。
         let mut end_tick = 0_u64;
         for clip in &clips {
             end_tick = end_tick.max(clip.end_tick);
@@ -7807,8 +5804,6 @@ impl ViewState {
         };
         let bar_count =
             usize::try_from(bars_in_project.max(MIN_BAR_COUNT as u64)).unwrap_or(MIN_BAR_COUNT);
-        // ⭐ T-FIX-1442：小节边界**唯一来自模型层 bar grid**（拍号图逐段解析）；
-        // `bar_positions` 只是它的逐项像素投影，⛔ 不再用单一 `bar_ticks` 外推整曲。
         let bar_tick_boundaries: Vec<u64> = bar_grid.as_ref().map_or_else(Vec::new, |grid| {
             (0..bar_count)
                 .map_while(|bar| grid.bar_start_tick(bar as u64))
@@ -7850,8 +5845,6 @@ impl ViewState {
             sections,
             scenes,
             session_slots,
-            // ⭐ `#283`：量化档是**工程配置**（投影产物）；"当前场景"是**会话运行态**
-            // ⇒ 投影一律写 `None`，只有场景按钮的宿主回调会写它。
             launch_quantization: project.transport.launch_quantization,
             current_scene: None,
             asset_pool,
@@ -7910,7 +5903,6 @@ impl ViewState {
             track_delete_available,
             track_delete_reason,
             note_x_order: {
-                // 一次性建索引：按 `x` 升序。`total_cmp` 对 NaN 也有全序, 不会 panic。
                 let mut order: Vec<u32> = (0..notes.len() as u32).collect();
                 order.sort_by(|a, b| notes[*a as usize].x.total_cmp(&notes[*b as usize].x));
                 order
@@ -7931,34 +5923,18 @@ impl ViewState {
     }
 
     /// 演示工程（`src/scene.rs` 的夹具事实源）的投影。
-    ///
-    /// 这个夹具**就是**一个 `YebanProjectV1` —— 界面不再有第二份硬编码数据。
-    ///
-    /// # Panics
-    ///
-    /// 仅当本文件里的演示夹具被改成非法时 panic（夹具是编译期常量，属编程错误）。
     #[must_use]
     pub fn demo() -> Self {
         Self::from_project(&demo_project()).expect("演示夹具必须能投影")
     }
 
     /// 空工程的投影：零轨道、零剪辑、零段落、零场景。
-    ///
-    /// UI 侧在"工程投影失败"时的兜底值 —— 画一个空界面，而不是画上一次的残留。
-    ///
-    /// # Panics
-    ///
-    /// 不会 panic（空工程是合法输入，见 `empty_project_projects_to_an_empty_view`）。
     #[must_use]
     pub fn empty() -> Self {
         Self::from_project(&YebanProjectV1::default()).expect("空工程必须能投影")
     }
 
     /// 走带时间码的格式化网格（由**工程拍号**推出的 `[TimecodeGrid]`）。
-    ///
-    /// 这是"tick → `小节.拍.tick`"的唯一语义入口：引擎给位置，工程给拍号，
-    /// 换算在 [`TimecodeGrid`] 里。若模型层拒绝这个拍号 ⇒ `None`
-    /// （[`timecode_for_ticks`] 会如实退回 tick 文本，不按 4/4 编造读数）。
     #[must_use]
     pub fn timecode_grid(&self) -> Option<TimecodeGrid> {
         TimecodeGrid::from_time_signature(
@@ -8002,26 +5978,12 @@ impl ViewState {
     }
 
     /// 每条非主总线轨道的**身份**（[`TrackView::id`]，26 字符 `EntityId` 规范文本）——
-    /// 与 `track-names` / `track-ys` / `track-heights` **同索引集**。
-    ///
-    /// 存在的理由只有一个：每轨高度覆盖按**身份**键控（`ADR-0004` S1 的
-    /// [`TrackHeightLayout`]），而界面上的拖拽手势只能报告**下标**
-    /// （`arrangement_view.slint` 的 `track-height-grab(track_index, …)`）⇒ 宿主需要一格
-    /// "下标 → 身份"的查表。
-    ///
-    /// 宿主**不**拿别的快照去猜身份：这个数组与行几何由**同一个** `host::apply_view`
-    /// 一次性注入，因此换工程之后与行几何同步更新（不是一份会过期的副本）。
     #[must_use]
     pub fn track_ids(&self) -> Vec<String> {
         self.tracks.iter().map(|track| track.id.clone()).collect()
     }
 
     /// 每条非主总线轨道的**行顶沿 y**（逻辑像素，前缀和）—— `.slint` 直接画它。
-    ///
-    /// 与 `track-names` **同索引集**（都来自 `self.tracks`）：`.slint` 的
-    /// `for track_name[track_index] in root.tracks` 与 `for _[lane_index] in root.tracks`
-    /// 用的就是这个下标。判据 `automation::tests::lane_element_ids_match_the_slint_template`
-    /// 断言 `.slint` 读的是这两个数组、且**不再**做任何行算术。
     #[must_use]
     pub fn track_ys(&self) -> Vec<f32> {
         self.tracks.iter().map(|track| track.y).collect()
@@ -8034,9 +5996,6 @@ impl ViewState {
     }
 
     /// 编排行区的**内容高度**（逻辑像素）：最后一行底沿减行区上沿
-    /// （[`crate::automation::TRACK_LANE_TOP_PX`]）。
-    ///
-    /// 只喂行区滚动容器的 `content-height`：内容不高出可视区 ⇒ 偏移恒 0。
     #[must_use]
     pub fn track_sheet_height(&self) -> f32 {
         self.tracks
@@ -8049,8 +6008,6 @@ impl ViewState {
     /// 非主总线轨道的音量显示文本（`TrackV3::volume_db` 的 `{:.1}` 形态）。
     #[must_use]
     pub fn track_volumes(&self) -> Vec<String> {
-        // ⭐ T-FIX-2005111：读开时这一格是**求值后**的文本（播放头处的自动化值），
-        // 读关 / 无泳道时它与 `volume_display` 逐位相同 ⇒ 旧投影不变。
         self.tracks
             .iter()
             .map(|track| track.effective_volume_display.clone())
@@ -8058,10 +6015,6 @@ impl ViewState {
     }
 
     /// 非主总线轨道的通道条链首 trim 显示文本（`input_gain_db`，`{:.1}` dB）。
-    ///
-    /// `None`（该轨没有 `input_gain_db`）投影成 `—`：⛔ **不**静默当 0 dB，
-    /// 界面据此显示空值，宿主据此**响亮拒绝**写入并写明原因。
-    /// 与 `track_volumes()` 同索引集、同一次注入。
     #[must_use]
     pub fn track_trim_db(&self) -> Vec<String> {
         self.tracks
@@ -8119,8 +6072,6 @@ impl ViewState {
     }
 
     /// 四段是否都接在设备参数上（**轨优先、段次之**：`track * 4 + band`）。
-    ///
-    /// 第四段（下标 3）就是 `eq_mid2_*`；缺参数 ⇒ `false`，界面必须显示“未接入”。
     #[must_use]
     pub fn track_eq_connected(&self) -> Vec<bool> {
         self.tracks
@@ -8210,19 +6161,6 @@ impl ViewState {
     }
 
     /// ⭐ 非主总线轨道的 **SFZ 采样器路径文本**（`track-sampler-paths` 的注入源）。
-    ///
-    /// 口径（一条纯映射，判据 `track_sampler_paths_maps_none_to_the_empty_text` 钉住）：
-    ///
-    /// | `TrackV3::sampler` | 这里给 `.slint` 的文本 | 含义 |
-    /// | :--- | :--- | :--- |
-    /// | `None` | `""` | 这条轨**不用**采样器（一等状态；界面上是空输入框） |
-    /// | `Some(SamplerBinding { path })` | `path` 原文 | 用户/模型写下的那条路径 |
-    ///
-    /// ⚠ **`None` 与 `Some("")` 在这里落到同一个文本**（都是 `""`），这是刻意的：
-    /// 界面上的文本输入面只有"文本"这一维，而 `Clear`（`None`）与"输入框被清空但没提交"
-    /// 在视觉上本来就该一样。两者的区别住在**模型**里（`Option`），⛔ 不在文本里 ——
-    /// 因此 `Set` 收到空文本时**不提交**（见 `host::commit_sampler_binding`），
-    /// 解绑只有一个入口：`Clear`。
     #[must_use]
     pub fn track_sampler_paths(&self) -> Vec<String> {
         self.tracks
@@ -8241,7 +6179,6 @@ impl ViewState {
     }
 
     /// ⭐ 阶段 2：每条轨八度覆盖的**半音值**（未设 ⇒ 0，与
-    /// [`Self::track_sampler_octave_auto`] 配对读；界面不许自己猜未设/0 的区别）。
     #[must_use]
     pub fn track_sampler_octave_values(&self) -> Vec<i32> {
         self.tracks
@@ -8251,7 +6188,6 @@ impl ViewState {
     }
 
     /// ⭐ 阶段 2：每条轨采样器**移位后实际覆盖键位范围**文本（`"C2–C6"` 形态，
-    /// IPN 音名）；无绑定 / 装载读不到 ⇒ `""`（数据源见 `sampler_display`）。
     #[must_use]
     pub fn track_sampler_key_ranges(&self) -> Vec<String> {
         self.tracks
@@ -8261,7 +6197,6 @@ impl ViewState {
     }
 
     /// ⭐ 阶段 2：每条轨的**移位徽标种类**：0 无徽标 / 1 自动检测 / 2 手动覆盖 /
-    /// 3 文件声明（界面按它选 @tr 文案，⛔ 不在界面里重判移位来源）。
     #[must_use]
     pub fn track_sampler_shift_kinds(&self) -> Vec<i32> {
         self.tracks
@@ -8271,7 +6206,6 @@ impl ViewState {
     }
 
     /// ⭐ 阶段 2：徽标上的**总移位量**文本（`"+12"` 形态 ＝ (a) ＋ 外部移位；
-    /// 无徽标 ⇒ `""`）。
     #[must_use]
     pub fn track_sampler_shift_amounts(&self) -> Vec<String> {
         self.tracks
@@ -8281,7 +6215,6 @@ impl ViewState {
     }
 
     /// ⭐ T-FIX-999：每条轨是否**绑定了采样器**（面板据此区分「未绑定」与
-    /// 「已装载但干净」；⛔ 空文本不能同时表达这两件事）。
     #[must_use]
     pub fn track_sfz_report_bound(&self) -> Vec<bool> {
         self.tracks
@@ -8291,7 +6224,6 @@ impl ViewState {
     }
 
     /// ⭐ T-FIX-999：每条轨的 SFZ 装载报告文本（同一份 [`SfzLoadReport`]；
-    /// 多行用 `\n` 连接，空 ⇒ 已装载且无告警）。
     #[must_use]
     pub fn track_sfz_report_lines(&self) -> Vec<String> {
         self.tracks
@@ -8361,18 +6293,12 @@ impl ViewState {
     }
 
     /// 场景色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。
-    ///
-    /// 与 [`Self::track_colors`] 同源同口径：解析 / 回退只在投影层做一次，
-    /// 宿主只把它转成 Slint 的 `Color`。
     #[must_use]
     pub fn scene_colors(&self) -> Vec<RgbColor> {
         self.scenes.iter().map(|scene| scene.color_rgb).collect()
     }
 
     /// 场景色标的规范化文本（`#RRGGBB`，回退色也在内）。
-    ///
-    /// 进 `.slint` 的 `scene-color-labels` 与语义注册表标签 ——
-    /// "投影 ↔ 控件树"的色标一致性由两侧判据钉住。
     #[must_use]
     pub fn scene_color_labels(&self) -> Vec<String> {
         self.scenes
@@ -8382,10 +6308,6 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#283`："当前场景"的**视图内序号**；`None` ⇒ `-1`。
-    ///
-    /// 这是 `.slint` 的 `current-scene-index` 的唯一来源（`host::apply_current_scene`
-    /// 是唯一写者）。⛔ 不返回场景名 / 颜色等第二份数据：名字从 `scene_names()` 按下标取，
-    /// 界面因此不可能同时显示"当前场景 A"而高亮 B。
     #[must_use]
     pub fn current_scene_index(&self) -> i32 {
         self.current_scene
@@ -8394,8 +6316,6 @@ impl ViewState {
     }
 
     /// 素材池每一行的显示名（与下面两个数组**同索引集**）。
-    ///
-    /// ⭐ 任务单 `#133`：`.slint` 面板的 `asset-pool-names` 就是它。
     #[must_use]
     pub fn asset_pool_names(&self) -> Vec<String> {
         self.asset_pool.iter().map(|row| row.name.clone()).collect()
@@ -8408,9 +6328,6 @@ impl ViewState {
     }
 
     /// 素材池每一行**拿得到**的字段（音频：字节数／资产前缀／增益；MIDI：音符条数）。
-    ///
-    /// ⛔ 这一格不补算任何读数：字节数只来自 `project.assets` 的 `byte_len`，
-    /// 没有登记就写「字节数未知」（见 [`AssetPoolRowView`]）。
     #[must_use]
     pub fn asset_pool_details(&self) -> Vec<String> {
         self.asset_pool
@@ -8429,18 +6346,12 @@ impl ViewState {
     }
 
     /// 设备机架每一格的显示名（与下面三个数组**同索引集**）。
-    ///
-    /// ⭐ 任务单 `#157`：`.slint` 的 `device-names` 就是它 —— 旧版那三条
-    /// `"EQ 4 段"/"Compressor"/"Space Reverb"` 已删除（见 `device_rack.slint` 的修订段）。
     #[must_use]
     pub fn device_names(&self) -> Vec<String> {
         self.devices.iter().map(|row| row.name.clone()).collect()
     }
 
     /// 设备机架每一格的**设备身份**（26 字符 `EntityId` 文本，与上面数组**同索引集**）。
-    ///
-    /// ⭐ 任务单 `#163`：删除按钮用它寻址 —— 与发送条的 `send-edge-ids` 同一条纪律
-    /// （身份不会随行下标漂移），宿主在提交前按身份重新从权威工程查一次。
     #[must_use]
     pub fn device_ids(&self) -> Vec<String> {
         self.devices
@@ -8474,9 +6385,6 @@ impl ViewState {
     }
 
     /// ⭐ **实时执行口径**（ISS-MX4ODDR1-B73574）：每台外置插件卡的可见标记。
-    ///
-    /// 与 [`Self::device_names`] 同索引集；内建设备 / 首台插件 / 不执行插件的值见
-    /// [`live_execution_note`]。唯一写者是 `host::apply_view` 的 `device-live-notes`。
     #[must_use]
     pub fn device_live_notes(&self) -> Vec<String> {
         self.devices
@@ -8486,8 +6394,6 @@ impl ViewState {
     }
 
     /// 设备卡旋钮：每台**第一 / 第二可写且已识别**参数（与 [`Self::device_names`]
-    /// 同索引集）。`name` 为空串 = 这一台没有第一可调参数，界面不画第一旋钮；
-    /// `second_name` 为空串 = 不足两个可调参数，界面不画第二旋钮。
     #[must_use]
     pub fn device_params(&self) -> Vec<crate::ui::DeviceParamView> {
         self.devices
@@ -8521,22 +6427,12 @@ impl ViewState {
     }
 
     /// ⭐ T-FIX-2005134：每台外置插件的**延迟读数**（`"延迟 0 采样"`；内建设备空串）。
-    ///
-    /// 与 [`Self::device_names`] 同索引集；唯一写者是 `host::apply_view` 的
-    /// `device-latencies`。值来自 [`device_latency_label`]（即工程里的
-    /// `latency_samples`），⛔ 界面不重算。
     #[must_use]
     pub fn device_latencies(&self) -> Vec<String> {
         self.devices.iter().map(|row| row.latency.clone()).collect()
     }
 
     /// ⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与
-    /// [`Self::device_names`] 同索引集）。
-    ///
-    /// EQ ⇒ 四段塑形的真实幅频响应；内置乐器 ⇒ 引擎滤波的真实频响；
-    /// 动态压缩器 ⇒ 真实传递曲线；无参数数据的设备 ⇒ 空串。
-    /// 投影已在 [`device_rack_projection`] 里算好（每帧一次，43 个采样点），
-    /// ⛔ Slint 不重算、⛔ 不画常量曲线。
     #[must_use]
     pub fn device_curve_svgs(&self) -> Vec<String> {
         self.devices
@@ -8546,9 +6442,6 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#180`：**主总线**设备链每一格的显示名（与下面三个数组**同索引集**）。
-    ///
-    /// 口径与 [`Self::device_names`] **逐字相同**，只是主语换成 [`Self::master_devices`]
-    /// ⇒ 两段面板不会各说一套（同一份 [`device_rack_projection`]）。
     #[must_use]
     pub fn master_device_names(&self) -> Vec<String> {
         self.master_devices
@@ -8558,7 +6451,6 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#180`：主总线每一格的**设备身份**（26 字符文本）—— 删除按钮只报它，
-    /// ⛔ 不报行下标（下标会随设备链增删漂移，身份不会）。
     #[must_use]
     pub fn master_device_ids(&self) -> Vec<String> {
         self.master_devices
@@ -8586,23 +6478,18 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#181`：主总线每一格的**旁通位**（`DeviceDefinition::bypassed`，
-    /// ⛔ 不是界面状态；与 [`Self::device_bypassed`] 同一条口径，主语换成主总线）。
     #[must_use]
     pub fn master_device_bypassed(&self) -> Vec<bool> {
         self.master_devices.iter().map(|row| row.bypassed).collect()
     }
 
     /// ⭐ 任务单 `#181`：主总线**有没有**可编辑的 `eq_low_gain`
-    /// （`.slint` 的 `master-device-eq-available`）。
-    ///
-    /// `false` ⇒ 滑块不出现，并逐字显示 [`Self::master_device_eq_reason`]。
     #[must_use]
     pub fn master_device_eq_available(&self) -> bool {
         self.master_eq_low_gain.is_some()
     }
 
     /// ⭐ 任务单 `#181`：主总线 EQ 滑块的当前值 (dB)；没有目标时给 `0.0`
-    /// （配合 [`Self::master_device_eq_available`] 读）。
     #[must_use]
     pub fn master_device_eq_gain_db(&self) -> f32 {
         self.master_eq_low_gain
@@ -8623,9 +6510,6 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#182`：**主总线** EQ 那一格的**设备身份**（`""` = 没有目标）。
-    ///
-    /// `.slint` 的 `master-device-eq-device-id` 就是它 —— 手势把这一格原样带回来，
-    /// 宿主按身份重解析 `slot_index`（⛔ 不信任何界面侧下标）。
     #[must_use]
     pub fn master_device_eq_device_id(&self) -> String {
         self.master_eq_low_gain
@@ -8634,8 +6518,6 @@ impl ViewState {
     }
 
     /// 本轨**有没有**可编辑的 `eq_low_gain`（`.slint` 的 `device-eq-available`）。
-    ///
-    /// `false` ⇒ 滑块禁用并如实写"本轨没有 eq_low_gain"，⛔ 不画一个假的可用控件。
     #[must_use]
     pub fn device_eq_available(&self) -> bool {
         self.eq_low_gain.is_some()
@@ -8660,9 +6542,6 @@ impl ViewState {
     }
 
     /// ⭐ 任务单 `#182`：展示轨 EQ 那一格的**设备身份**（`""` = 没有目标）。
-    ///
-    /// `.slint` 的 `device-eq-device-id` 就是它 —— 与
-    /// [`Self::master_device_eq_device_id`] 同一条口径，主语换成展示轨。
     #[must_use]
     pub fn device_eq_device_id(&self) -> String {
         self.eq_low_gain
@@ -8689,7 +6568,6 @@ impl ViewState {
     }
 
     /// 按当前语言重算 EQ 读数；注入路径用它，避免投影早于 `apply_language`
-    /// 时把中文读数留在英文界面上。
     #[must_use]
     pub fn eq_curve_info_in(&self, lang: crate::cli::Language) -> String {
         match self.eq_curve_params {
@@ -8753,9 +6631,6 @@ impl ViewState {
     }
 
     /// 发送条每一行的**路由边身份**（与下面三个数组**同索引集**）。
-    ///
-    /// ⭐ 任务单 `#159`：`.slint` 的 `send-edge-ids` 就是它。三个手势都用**身份**
-    /// 寻址（宿主重新从权威工程查边），⛔ 不用行下标当第二份身份。
     #[must_use]
     pub fn send_edge_ids(&self) -> Vec<String> {
         self.sends.iter().map(|row| row.edge_id.clone()).collect()
@@ -8825,9 +6700,6 @@ impl ViewState {
     }
 
     /// 发送条每一行的滑块位置 (dB) —— `None`（单位增益）在这里落到 **0 dB**。
-    ///
-    /// ⚠ 这只是**显示几何**：`None` 与 `Some(0.0)` 的区别住在 [`Self::sends`]
-    /// （`gain_db`），⛔ 不在这个 `f32` 数组里。宿主提交时读的是模型的那一份。
     #[must_use]
     pub fn send_gain_dbs(&self) -> Vec<f32> {
         self.sends
@@ -8849,9 +6721,6 @@ impl ViewState {
     }
 
     /// 宏面板每一行的宏名（与下面两个数组**同索引集**）。
-    ///
-    /// `.slint` 的 `macro-names` 就是它；宿主听下标（= 模型 `macro_index`），
-    /// ⛔ 不用名字当身份（同名是合法的）。
     #[must_use]
     pub fn macro_names(&self) -> Vec<String> {
         self.macros.iter().map(|row| row.name.clone()).collect()
@@ -8873,9 +6742,6 @@ impl ViewState {
     }
 
     /// 宏面板每一行的**级联去向**摘要（`"音量 +6 · 声相 -0.5"`；没有映射 ⇒ 空串）。
-    ///
-    /// 与上面三个数组**同索引集**（下标 = 模型 `macro_index`）⇒ UI 只按下标取用，
-    /// ⛔ 不自己拼文案、不自己决定"哪些映射算数"。
     #[must_use]
     pub fn macro_mapping_summaries(&self) -> Vec<String> {
         self.macros
@@ -8921,23 +6787,12 @@ impl ViewState {
     }
 
     /// 每条摆放的**静音态**（与 [`Self::clip_ulids`] **同序同长**，来源是
-    /// `ClipPlacement::muted` —— 工程字段，⛔ 不是界面自己记的第二份状态）。
-    ///
-    /// 存在理由：`Cmd/Ctrl+M` 拨的就是这一位，而界面必须**看得见**它的结果
-    /// （否则"按了没反应"与"没按"逐像素相同）。读点是
-    /// `ui/arrangement.slint` 的 `clip-{ulid}-header` 底色；
-    /// 唯一写者是 `host::apply_view`（与 `track-mutes` / `track-solos` 同一族）。
     #[must_use]
     pub fn clip_mutes(&self) -> Vec<bool> {
         self.clips.iter().map(|clip| clip.muted).collect()
     }
 
     /// 选中的**摆放身份** → 它引用的**片段池条目身份**（[`Self::visible_notes_scoped`] 的作用域）。
-    ///
-    /// 空串（没有选中）与"身份不在当前投影里"（过期身份 / 刚被撤销掉）都返回 `None`
-    /// ⇒ 卷帘退回"片段池全部音符"，与作用域落地之前的画面逐项相同。
-    /// 映射只走投影自己的 [`ClipView`] 两张字段（`placement_id` → `clip_id`），
-    /// 不存在第二张 `摆放 → 片段` 表。
     #[must_use]
     pub fn clip_scope_for_placement(&self, placement_id: &str) -> Option<&str> {
         if placement_id.is_empty() {
@@ -8973,10 +6828,6 @@ impl ViewState {
         self.clips.iter().map(|clip| clip.height).collect()
     }
 
-    // ------------------------------------------------------------------
-    // 卷帘音符的位置（x / y / 宽 / 车道）—— 全部由 tick / 音高整数派生
-    // ------------------------------------------------------------------
-
     /// 音符块左沿 x（逻辑像素，`tick_to_px(start_tick)`）。
     #[must_use]
     pub fn note_positions(&self) -> Vec<f32> {
@@ -8984,22 +6835,10 @@ impl ViewState {
     }
 
     /// `[ROAD-M3-002 / BASELINE-003 第一刀]` 只返回**可见水平窗口**内的音符下标。
-    ///
-    /// 为什么先做这一刀：`BASELINE-003` 要的是 10 万音符滚动下的帧率，而 `piano_roll.slint` 明文
-    /// 「视口裁剪、R-Tree … 仍未实现」—— 于是视图会把**全部**音符物化成元素。这里提供
-    /// "按窗口裁剪"的**唯一实现**：宿主注入 `note-*` 数组时只消费它的结果。
-    ///
-    /// 包含性口径：与窗口左右沿**相接**的块算可见（露出一像素也算），窗口外的一个不多。
-    /// 索引顺序由 `self.notes` 决定，属既有契约，本判据不重排。
     #[must_use]
     pub fn notes_visible_in(&self, scroll_x: f32, viewport_width: f32) -> Vec<usize> {
         let left = scroll_x.max(0.0);
         let right = left + viewport_width.max(0.0);
-        // `[UI-NOTE-001]` 步骤 ②：**二分**定位候选（`x <= right`），再逐个验第二个条件。
-        //
-        // 为什么这样仍然正确：`x <= right` 是"与该窗口相交"的**必要**条件, 所以按 x 排序后
-        // 第一个不满足它的下标之后都不可能命中 —— 这正是二分能用的原因。
-        // 第二个条件（`x + width >= left`）在 x 上**不单调**（宽度各异）, 故只能对候选逐个判。
         let end = self
             .note_x_order
             .partition_point(|index| self.notes[*index as usize].x <= right);
@@ -9010,37 +6849,17 @@ impl ViewState {
                 hits.push(index as usize);
             }
         }
-        // 原实现按 `notes` 下标升序返回；这里必须保持**同一顺序**, 否则既有判据（逐项比对）会红。
         hits.sort_unstable();
         hits
     }
 
     /// `[UI-NOTE-001]` 步骤 ①（纵向）：**当前基音下**的可见音高窗口。
-    ///
-    /// 卷帘固定画 `PITCH_LANE_COUNT` 条泳道，纵向窗口就是 `base_pitch ..= base_pitch+lanes-1`
-    /// （上界钳到 MIDI 127）。⛔ 不要再用"扫描 `pitch_lane`"那套：`pitch_lane_with_base`
-    /// 把窗口外的音高**钳制**到 0/15 两条边道，扫描结果会对任何 `lane_count >= 16` 返回
-    /// `0..=127`（T-FIX-216 复核实测），等于没裁。
-    ///
-    /// 基音必须是**参数**：默认基音 60 只是其中一档，纵向滚动/八度平移后的窗口由调用方给。
     #[must_use]
     pub fn visible_pitch_range(&self, base_pitch: u8, lane_count: i32) -> (u8, u8) {
         visible_pitch_range_for(base_pitch, lane_count)
     }
 
     /// `[UI-NOTE-003]` **命中测试**：可见窗口内某个逻辑像素点落在哪个音符上。
-    ///
-    /// 选择 / 铅笔 / 橡皮擦三个工具都以它为前置（"选中音符"、"在网格处画出"、"删除光标下的音符"）。
-    /// 它落在 **Rust 侧**（而不是给每个音符加一个 `TouchArea`）：后者会让元素数翻倍, 与规范
-    /// 第 3.1 节"批量绘制"的方向相反; 由 Rust 命中, 界面只报告坐标。
-    ///
-    /// 重叠时的取舍**写明**：返回**绘制顺序最后**（下标最大）的那个 —— 后画的在上层, 点到的就是它。
-    /// 参数 `note_height` 由调用方给出（与 `.slint` 里音符框的高度一致）, 以免这里**猜**一个高度。
-    ///
-    /// **帧口径**：`x` / `y` 是**宿主帧**（网格画布局部：tick 0 = x 0，泳道顶 = y 0，见
-    /// [`visible_notes`]）。界面回调报的是**绘制帧**（琴键列 + `Tokens.space-5` + 表头之后的
-    /// 坐标）⇒ 调用方必须先经 [`painted_to_host`] 换算（唯一派发器 `host::install_roll_click`
-    /// 就是这么做的；不减这个原点就是"点可见音符恒不中"的缺陷）。
     #[must_use]
     pub fn hit_test_visible(
         &self,
@@ -9054,16 +6873,6 @@ impl ViewState {
     }
 
     /// 与 [`Self::hit_test_visible`] 同一条命中路径，外加**作用域**（片段池条目身份）。
-    ///
-    /// `[D-UI-13]`：过滤必须发生在**择优之前**，与 [`Self::visible_notes_scoped`] 同一口径 ——
-    /// 卷帘只画作用域内的音符（`apply_view` 注入的就是它的六条平行数组），所以"屏幕上唯一
-    /// 可能被点到的音符"就是这批。若在择优**之后**才丢，别的轨在同一个 x/y 上的音符
-    /// （纵向只有 16 条泳道、音高要折叠）就会遮住正在编辑的这颗：命中返回它的下标 →
-    /// 事后过滤成 `None` → 选区为空 → 选择 / 橡皮擦 / 剪刀 / 箭头全部静默失效。
-    /// 纵向先按 `base_pitch..=base_pitch + PITCH_LANE_COUNT - 1` 裁掉窗口外音高
-    /// （与 [`Self::visible_notes_scoped`] 的 `pitch_range` 同一口径），再做矩形命中：
-    /// 否则 `pitch_lane_with_base` 会把窗口外音高钳到顶/底边道，抢走可见音符的命中。
-    /// 作用域为 `None` ⇒ 与 [`Self::hit_test_visible`] **逐项相同**。
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub fn hit_test_visible_scoped_with_base(
@@ -9077,9 +6886,6 @@ impl ViewState {
         base_pitch: u8,
     ) -> Option<usize> {
         let left_edge = scroll_x.max(0.0);
-        // 纵向窗口与 `visible_notes_scoped` / 全选同一口径：窗口外音高会被
-        // `pitch_lane_with_base` 钳到顶/底边道，若不先裁掉，它会在择优时
-        // 覆盖同行的可见音符，宿主随后再丢弃 ⇒ 点击被静默吞掉。
         let (min_pitch, max_pitch) = visible_pitch_range_for(base_pitch, PITCH_LANE_COUNT);
         let mut hit: Option<usize> = None;
         for index in self.notes_visible_in(scroll_x, viewport_width) {
@@ -9087,11 +6893,9 @@ impl ViewState {
             if note.pitch < min_pitch || note.pitch > max_pitch {
                 continue;
             }
-            // 作用域过滤发生在**择优之前**（与 [`Self::visible_notes_scoped`] 同一口径）。
             if clip_scope.is_some_and(|scope| note.clip_id.as_str() != scope) {
                 continue;
             }
-            // 位置是**相对视口**的（与注入的数组同一口径, 见 `visible_notes`）。
             let left = note.x - left_edge;
             let right = left + note.width;
             let note_y = if base_pitch == PITCH_LANE_BASE {
@@ -9099,9 +6903,6 @@ impl ViewState {
             } else {
                 pitch_lane_y_with_base(note.pitch, base_pitch)
             };
-            // T-FIX-1083：命中矩形按容差向四周张开 —— 只影响"点得到"，⛔ 不改
-            // `note.x/width/y` 与 `.slint` 的绘制尺寸；纵向容差 1px 使容差矩形
-            // 刚好铺满本行，不会跨到相邻音高抢命中。
             let tol_x = NOTE_HIT_TOLERANCE_X_PX;
             let tol_y = NOTE_HIT_TOLERANCE_Y_PX;
             if x >= left - tol_x
@@ -9138,11 +6939,6 @@ impl ViewState {
     }
 
     /// `[UI-NOTE-001]` 步骤 ①：当前视口的 **tick 范围**（`[min_tick, max_tick]`）。
-    ///
-    /// 规范第 3.1 节要求视口以 `min_tick` / `max_tick`（以及音高上下界）暴露给裁剪核心；
-    /// 本函数给出水平那一对。它必须与 [`Self::notes_visible_in`] **口径一致** —— 否则"索引说可见、
-    /// 范围说不在"这种自相矛盾会一直藏着（判据就是查这个）。
-    /// 换算失败（`ticks_per_pixel` 为 0 或像素超 `u32`）时退化为 `(0, 0)`，与"没有可见范围"同义。
     #[must_use]
     pub fn visible_tick_range(&self, scroll_x: f32, viewport_width: f32) -> (u64, u64) {
         let left = scroll_x.max(0.0);
@@ -9163,23 +6959,12 @@ impl ViewState {
     }
 
     /// 取可见窗口内的音符（**六个**平行数组共用**同一**索引集）。
-    ///
-    /// `positions` 是**相对视口**的（已减去 `scroll_x`），因为 `.slint` 契约规定它不做位置算术；
-    /// 与窗口左沿相交但起始更早的音符会得到**负** x（应部分可见），这是正确的。
-    ///
-    /// 没有作用域（`None`）＝ 片段池的全部音符，与作用域落地之前**逐项相同**。
     #[must_use]
     pub fn visible_notes(&self, scroll_x: f32, viewport_width: f32) -> VisibleNotes {
         self.visible_notes_scoped(scroll_x, viewport_width, None, None)
     }
 
     /// 与 [`Self::visible_notes`] 同一条路径，外加**作用域**（片段池条目身份）。
-    ///
-    /// 作用域非空 ⇒ 只保留 `clip_id` 与该身份**逐字相等**的音符（`[UI-NOTE-001]` 的
-    /// "当前编辑片段"）；空 ⇒ 全部。`pitch_range` 非空 ⇒ 再按闭区间 `min..=max` 裁纵向
-    /// 音高窗口（T-FIX-216：全选不得命中卷帘 16 条泳道之外的音符）；空 ⇒ 不裁。
-    /// 两道过滤都发生在裁剪**之后**、装数组**之前**，因此七个平行数组仍然共用同一索引集
-    /// （`ulids` / `velocities` / `positions` / `widths` / `ys` / `has_micro_timing` / `labels`）。
     #[must_use]
     pub fn visible_notes_scoped(
         &self,
@@ -9213,7 +6998,6 @@ impl ViewState {
         let grid = self.timecode_grid();
         for index in indices {
             let note = &self.notes[index];
-            // 相对视口（`scroll_x` 已 clamp 到 >= 0，与裁剪用同一个 left）。
             out.positions.push(note.x - left);
             out.widths.push(note.width);
             out.ys.push(note.y);
@@ -9233,7 +7017,6 @@ impl ViewState {
     }
 
     /// Re-project a list of already-filtered visible note Y coordinates using an arbitrary
-    /// piano-roll base MIDI pitch, preserving [`VisibleNotes`] layout invariants.
     pub fn reproject_note_ys_with_base(&self, ulids: &[String], ys: &mut [f32], base_pitch: u8) {
         let pitch_by_id: BTreeMap<&str, u8> = self
             .notes
@@ -9254,14 +7037,6 @@ impl ViewState {
     }
 
     /// 卷帘选区的完整摘要：颗数 / 音高范围 / 所在轨名 / tick 并集。
-    ///
-    /// T-FIX-1084：状态栏「选区信息」格此前只有 tick 区间（[`Self::selection_tick_span`]），
-    /// 用户看不到选了几颗、音高、在哪条轨。本摘要把四项**一次算齐**，且全部走投影自己的
-    /// `notes` / `clips`（与 [`NoteView::id`] / [`ClipView::clip_id`] 同一口径）：
-    /// 没有任何一张"第二张 ulid → 坐标 / 轨名"表，宿主只需格式化。
-    ///
-    /// 返回 `None` 与 [`Self::selection_tick_span`] 同口径：选区为空，或选中的身份一个都不在
-    /// 工程里 ⇒ 没有可作用的对象。
     #[must_use]
     pub fn selection_summary(&self, selected_ulids: &[String]) -> Option<SelectionSummary> {
         let mut count: usize = 0;
@@ -9288,7 +7063,6 @@ impl ViewState {
         }
 
         let (start_tick, end_tick) = span?;
-        // 轨名：选中音符所在剪辑的轨名，去重并按名字排序（稳定、与顺序无关）。
         let mut track_names: Vec<String> = self
             .clips
             .iter()
@@ -9309,14 +7083,6 @@ impl ViewState {
     }
 
     /// 选区（`MainWindow` 的 `selected-ulids`）在**这份投影里**解析出的 tick 跨度。
-    ///
-    /// 返回 `(min start_tick, max end_tick)`：**不是一个音符的跨度**，而是整个选区并集的
-    /// 跨度（多选时要全部装进视口）。身份解析走**投影自己的** `notes`
-    /// （[`NoteView::id`]）—— 于是"选中的身份"与"画面上的音符"是同一份事实，
-    /// 不存在第二张 `ulid → tick` 表。
-    ///
-    /// 返回 `None` = 选区为空，或选中的身份一个都不在工程里：两种情形都**没有可作用的
-    /// 对象**，调用方据此不消费按键（与 [`crate::host`] 里 `DeleteSelection` 的取向相同）。
     #[must_use]
     pub fn selection_tick_span(&self, selected_ulids: &[String]) -> Option<(u64, u64)> {
         let mut span: Option<(u64, u64)> = None;
@@ -9336,17 +7102,6 @@ impl ViewState {
     }
 
     /// 选中剪辑（`MainWindow` 的 `selected-clip-ulids`）在**这份投影里**解析出的
-    /// tick 跨度。
-    ///
-    /// 与 [`Self::selection_tick_span`] 的区别：那是**音符**级（钢琴卷帘的
-    /// `selected-ulids`），这是**剪辑**级（编曲区的 `selected-clip-ulids`）——
-    /// 身份解析走投影自己的 `clips`（[`ClipView::placement_id`]），跨度取选中
-    /// 剪辑的并集（`min start_tick` / `max end_tick`）。
-    ///
-    /// ⭐ T-FIX-889：「按选区设循环」的落点用它算区间。返回 `None` = 选区为空，
-    /// 或选中的身份一个都不在工程里（与 `selection_tick_span` 同口径）；退化区间
-    /// （`end <= start`）**不在这里**拦 —— 那是宿主的合法性裁决
-    /// （[`crate::host::loop_range_is_valid`]），调用方响亮拒绝而不是静默吞掉。
     #[must_use]
     pub fn clip_selection_tick_span(
         &self,
@@ -9369,15 +7124,6 @@ impl ViewState {
     }
 
     /// 工程的**内容末端 tick**：全部剪辑摆放与全部段落的 `end_tick` 的最大值。
-    ///
-    /// 它与投影内部用来铺标尺的那一次 `max` **同一口径**（`from_project_with_zoom_cursor_and_layout`
-    /// 里的 `end_tick` 循环）；这里把那个读数发布出来，供"全曲总览"当输入，
-    /// 而不是在宿主里再遍历一遍工程（那会是第二份几何）。
-    ///
-    /// `0` = 工程没有任何可看的内容（空工程 / 没有任何摆放与段落）—— 调用方据此不消费按键。
-    ///
-    /// ⚠ 这是**显示/标尺**口径（段落也算内容）。导出时长请用
-    /// [`Self::audible_end_tick`]，两者不可互换（`T-FIX-1443`）。
     #[must_use]
     pub fn content_end_tick(&self) -> u64 {
         let mut end = 0_u64;
@@ -9391,14 +7137,6 @@ impl ViewState {
     }
 
     /// 工程的**可闻末端 tick**：未静音剪辑摆放的 `end_tick` 最大值。
-    ///
-    /// 段落（`SectionV3`）是编排标注，不产生音频，因此**不**进导出时长：
-    /// 一条 3840 tick 的片段放在 15360 tick 的段落里，导出应按 3840 tick
-    /// 结束，而不是把后面 11520 tick 的静音尾巴也写进 WAV。与 MCP
-    /// `render_master` 的 `end_tick`（源报告的最大末端）同一口径。
-    ///
-    /// `0` = 没有可闻内容（空工程 / 全部静音）—— 调用方沿用既有的
-    /// `None` / 回退语义，⛔ 不要在这里发明时长。
     #[must_use]
     pub fn audible_end_tick(&self) -> u64 {
         self.clips
@@ -9430,10 +7168,6 @@ impl ViewState {
             .collect()
     }
 
-    // ------------------------------------------------------------------
-    // 轨道色标（`TrackV3::color` 的消费形态）
-    // ------------------------------------------------------------------
-
     /// 非主总线轨道的色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。
     #[must_use]
     pub fn track_colors(&self) -> Vec<RgbColor> {
@@ -9441,11 +7175,8 @@ impl ViewState {
     }
 
     /// 非主总线轨道的声相显示文本（`"C"` / `"L50"` / `"R30"`）。
-    ///
-    /// 混音台通道条的声相文本源：界面只做"取数组下标"，不做任何算术或格式化。
     #[must_use]
     pub fn track_pans(&self) -> Vec<String> {
-        // ⭐ T-FIX-2005111：同上，读开时返回求值后的声相文本。
         self.tracks
             .iter()
             .map(|track| track.effective_pan_display.clone())
@@ -9455,7 +7186,6 @@ impl ViewState {
     /// 非主总线轨道的归一化声相数值（`-1.0..=1.0`，由 `TrackView::pan_millis` 派生）。
     #[must_use]
     pub fn track_pan_values(&self) -> Vec<f32> {
-        // ⭐ T-FIX-2005111：声相滑块的读数与文本同源（都取求值后的千分值）。
         self.tracks
             .iter()
             .map(|track| (track.effective_pan_millis as f32 / 1000.0).clamp(-1.0, 1.0))
@@ -9474,7 +7204,6 @@ impl ViewState {
     /// 非主总线轨道的推子位置（0.0–1.0，由 `TrackV3::volume_db` 派生）。
     #[must_use]
     pub fn track_volume_fractions(&self) -> Vec<f32> {
-        // ⭐ T-FIX-2005111：推子帽位置读求值后的音量；读关 / 无泳道时逐位等于旧值。
         self.tracks
             .iter()
             .map(|track| track.effective_volume_fraction)
@@ -9482,18 +7211,6 @@ impl ViewState {
     }
 
     /// 非主总线轨道**推子应当显示的 dB**：播放期跟随 `TrackVolume` 自动化当前值，
-    /// 停止后回到工程静态值（`TrackV3::volume_db`）。
-    ///
-    /// 为什么放在投影层：`TrackVolume` 是 `AutomationTarget` 的一种，求值必须走
-    /// 模型唯一入口 [`YebanProjectV1::automation_value_at`]；界面层不得自己插值。
-    ///
-    /// 回落口径：
-    /// - `playing == false` ⇒ 一律返回静态值（停止 / 暂停后恢复工程值）；
-    /// - 该轨没有泳道、或泳道 `read_enabled == false` ⇒ `automation_value_at` 给
-    ///   `None` ⇒ 同样返回静态值；
-    /// - 目标对账失败（轨道被删 / 主总线不在 `tracks` 里）⇒ 同上，不发明读数。
-    ///
-    /// 返回顺序与 [`Self::track_volumes`] / [`Self::track_volume_fractions`] 同索引集。
     #[must_use]
     pub fn track_volume_mirror_at(
         &self,
@@ -9518,9 +7235,6 @@ impl ViewState {
     }
 
     /// 非主总线轨道的规范化色标文本（`#RRGGBB`，回退色也在内）。
-    ///
-    /// 这一份同时进 `.slint` 的 `track-color-labels` 与语义注册表的标签 ——
-    /// 于是"投影 ↔ 控件树"的色标一致性可以被纯 Rust 判据 + Tier-1 判据**两侧**钉住。
     #[must_use]
     pub fn track_color_labels(&self) -> Vec<String> {
         self.tracks
@@ -9542,9 +7256,6 @@ impl ViewState {
     }
 
     /// 段落色标 RGB（非法 / 缺失已回退到 [`DEFAULT_TRACK_COLOR`]）。
-    ///
-    /// 与 [`Self::track_colors`] / [`Self::scene_colors`] 同源同口径：解析 / 回退只在
-    /// 投影层做一次，宿主只把它转成 Slint 的 `Color`。
     #[must_use]
     pub fn section_colors(&self) -> Vec<RgbColor> {
         self.sections
@@ -9562,16 +7273,7 @@ impl ViewState {
             .collect()
     }
 
-    // ------------------------------------------------------------------
-    // 自动化泳道（`TrackV3::automation_lanes` 的消费形态）
-    // ------------------------------------------------------------------
-    //
-    // 11 个平行数组全部由 `self.automation_lanes` 派生 —— 只有一个事实源。
-    // 它们与 `.slint` 的属性**同名**（kebab-case），由 `host::apply_view` 单向注入；
-    // 界面只做"取数组下标"，不做任何算术（位置与值都已经是逻辑像素 / 文本）。
-
     /// 自动化泳道的目标键（`volume` / `pan` / `send-{edge}` / `device-{slot}-{param}` /
-    /// `macro-{i}`）—— 元素 ID 的第三段，也是 `.slint` 循环的驱动数组。
     #[must_use]
     pub fn automation_lane_target_keys(&self) -> Vec<String> {
         self.automation_lanes
@@ -9594,10 +7296,6 @@ impl ViewState {
     }
 
     /// 泳道的语义元素 ID（`track-{i}-automation-{key}-lane`）。
-    ///
-    /// `.slint` 用三段字面量拼出同一个字符串（`[UI-TEST-001]` 的模板形态要求如此，
-    /// 见 `automation::tests::lane_element_ids_match_the_slint_template`）；这份数组是
-    /// 判据与 `--headless` 导出用的事实源。
     #[must_use]
     pub fn automation_lane_element_ids(&self) -> Vec<String> {
         self.automation_lanes
@@ -9679,7 +7377,6 @@ impl ViewState {
     }
 
     /// [`ViewState::automation_lane_write_labels`] 的语言化版本（T-FIX-2005668）：
-    /// 界面写模式按钮与 `@tr("写入模式 {}")` 的实参都取这一份。
     #[must_use]
     pub fn automation_lane_write_labels_in(&self, lang: crate::cli::Language) -> Vec<String> {
         self.automation_lanes
@@ -9698,7 +7395,6 @@ impl ViewState {
     }
 
     /// 泳道无障碍标签的语言化版本（T-FIX-2005668；与
-    /// [`ViewState::automation_lane_labels`] 同序）。
     #[must_use]
     pub fn automation_lane_labels_in(&self, lang: crate::cli::Language) -> Vec<String> {
         self.automation_lanes
@@ -9708,10 +7404,6 @@ impl ViewState {
     }
 
     /// 泳道是否未落地（T-FIX-529：实时侧没有落点 ⇒ 角标含「未落地（仅导出）」标记）。
-    ///
-    /// 与 [`crate::engine_host::unapplied_automation_lanes`] 同一个谓词 ⇒ 标 `true` 的
-    /// 泳道数按 `send-gain` / `device-param` / `macro` / `midi-cc` 四列与 breakdown
-    /// 逐条相等；`.slint` 侧据此拼标记文本（见 `ui/arrangement.slint`）。
     #[must_use]
     pub fn automation_lane_unapplied(&self) -> Vec<bool> {
         self.automation_lanes
@@ -9730,9 +7422,6 @@ impl ViewState {
     }
 
     /// 规范行协议：逐字节稳定的投影快照（`BTreeMap` 顺序 + 定点浮点格式化）。
-    ///
-    /// 存在的意义是把"确定性"变成**可比较的字节**：同一工程的两次投影必须给出
-    /// 完全相同的行；而任何算术改动（浮点位置、顺序漂移、字段丢失）都会改掉字节。
     #[must_use]
     pub fn canonical_lines(&self) -> Vec<String> {
         let mut lines = Vec::with_capacity(
@@ -9783,8 +7472,6 @@ impl ViewState {
                 track.pan_millis,
                 track.pan_display,
                 track.clip_count,
-                // ⭐ `#82`：投影里**第一次**有采样器绑定的可读读数。`None` 用 `-`
-                // （与 `color` 同一款占位），因此"解绑"与"绑了一条空路径"在文本上可分。
                 track.sampler_path.as_deref().unwrap_or("-"),
             ));
         }
@@ -9896,15 +7583,11 @@ impl ViewState {
 }
 
 /// `u32` 像素 → `f32`（显式转换点，集中在这里便于审查）。
-///
-/// 只做一次转换、不做任何累加，因此不引入 `ARCH-DET-001` 关注的漂移。
 fn as_px(value: u32) -> f32 {
     value as f32
 }
 
 /// `MidiNote::velocity`（0–127）→ 力度泳道用的 0.0–1.0。
-///
-/// 越界值被夹到闭区间（模型 `validate()` 已拒绝 >127，但投影不假设输入可信）。
 fn velocity_normalized(velocity: u8) -> f32 {
     let clamped = velocity.min(yeban_model::music::MIDI_VELOCITY_MAX);
     f32::from(clamped) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX)
@@ -9961,8 +7644,6 @@ fn resolve_track_bus_name(project: &YebanProjectV1, track: &TrackV3, is_master: 
 }
 
 /// T-FIX-2006437：这条轨是否被某个祖先文件夹的折叠态隐藏。
-///
-/// 自身折叠不隐藏自身（只隐藏子树）；父链成环时按模型长度封顶，绝不无限循环。
 #[must_use]
 pub fn track_hidden_by_folder(project: &YebanProjectV1, track: &TrackV3) -> bool {
     let mut cursor = track.folder_id;
@@ -9980,8 +7661,6 @@ pub fn track_hidden_by_folder(project: &YebanProjectV1, track: &TrackV3) -> bool
 }
 
 /// 投影一条轨道。
-///
-/// `row` 是这条轨道在编排视图里的行几何（`None` = 主总线，它没有编排行）。
 fn track_view(
     project: &YebanProjectV1,
     track: &TrackV3,
@@ -9993,11 +7672,6 @@ fn track_view(
 ) -> TrackView {
     #[allow(clippy::cast_possible_truncation)]
     let pan_millis = (f64::from(track.pan) * 1000.0).round() as i32;
-    // ⭐ T-FIX-2005111：读开时混音台的推子/声相要反映**播放头处的自动化值**。
-    //
-    // 求值只走模型那一个入口（`YebanProjectV1::automation_value_at`）：它已经遵守
-    // `read_enabled` / 空泳道 / 目标对账三条语义 ⇒ 读关或没有泳道时返回 `None`，
-    // 下面逐位回落到静态值，旧投影（含 `two_projections_are_byte_identical`）一位不动。
     let volume_target = AutomationTarget::TrackVolume { track_id: track.id };
     let pan_target = AutomationTarget::TrackPan { track_id: track.id };
     let volume_automation = project
@@ -10023,11 +7697,7 @@ fn track_view(
     #[allow(clippy::cast_possible_truncation)]
     let effective_pan_millis =
         pan_automation.map_or(pan_millis, |pan| (f64::from(pan) * 1000.0).round() as i32);
-    // 色标：**在这里**（唯一一处）解析 + 回退；界面与判据都只读解析结果。
     let color_rgb = track_color_or_default(track.color.as_deref());
-    // 编排行几何：主总线没有行 ⇒ 宽高与整数行高恒 0（界面也不会画它 ——
-    // `track-names` 不含主总线）。整数真相（`row_height_px`）与 `height` 同源，
-    // 后者是前一者减去上下留白。
     let (y, height, row_height_px) = row.map_or((0.0, 0.0, 0), |row| {
         (row.y, row.drawn_height(), row.height_px)
     });
@@ -10104,13 +7774,6 @@ pub const FADER_MIN_DB: f32 = -60.0;
 pub const FADER_MAX_DB: f32 = 6.0;
 
 /// 音量 dB → 推子位置（0.0–1.0）。
-///
-/// 线性映射到 `[`FADER_MIN_DB`, `FADER_MAX_DB`]` 并夹紧；`NaN`/`±∞` 归 `0.0`
-/// （推子几何里出现 `NaN` 会让 Slint 的布局算出非有限值 —— 那是最难查的一类界面 bug）。
-///
-/// **与电平无关**：电平柱高来自引擎的 `MeterFrame`（[`crate::meters`]），推子位置来自工程的
-/// `TrackV3::volume_db`。把两者混在一个数组里（旧版 `FADER_LEVELS` 就是这么干的）会让
-/// "推子动了"与"有声音了"在界面上无法区分。
 #[must_use]
 pub fn volume_fraction(volume_db: f32) -> f32 {
     if !volume_db.is_finite() {
@@ -10120,55 +7783,18 @@ pub fn volume_fraction(volume_db: f32) -> f32 {
 }
 
 /// 声相千分之一 → 显示文本（**唯一**的声相文本实现）。///
-/// 口径（一条纯函数，判据 `pan_display_is_centred_around_zero` 钉住）：
-///
-/// | `pan_millis` | 文本 | 含义 |
-/// | :--- | :--- | :--- |
-/// | `0` | `"C"` | 居中 |
-/// | `-500` | `"L50"` | 左 50% |
-/// | `-5` | `"L0"` | 左偏但不足 1%（**不设死区**：读数是"偏了"，就该显示"偏了"） |
-/// | `1000` | `"R100"` | 右满 |
-/// | 越界值 | 先夹到 `-1000..=1000` | 模型 `validate()` 已拦，但投影不假设输入可信 |
-///
-/// 用整数（千分之一）而不是 `f32`：这一层的**交付物是文本**（`.slint` 只画
-/// `pan_display` 的结果 —— `mixer_console.slint` 里通道条与主总线的 `UiMonoText.text`
-/// 分别是 `"PAN " + root.track-pans[…]` / `"PAN " + root.master-pan`），而它同时进投影的
-/// 规范行协议（`canonical_lines` 的 `pan_millis={}`，见 [`track_view`] →
-/// [`ViewState::canonical_lines`]，由判据
-/// `two_projections_of_the_same_project_are_byte_identical` 钉住逐字节可复现）。
-/// 于是把模型 `f32` 的量化**一次**做在投影边界（[`track_view`] 的 `round(f64 * 1000)`），
-/// 此后文本只用整数除法（`abs / 10`）：1% 档位与"不足 1% 也不设死区"都是精确的整数事实，
-/// 规范行里也永远不会出现 `-0` 或浮点尾数。
-///
-/// **更正（本次）**：这里原写「声相文本会进 `accessible-value`，跨平台浮点格式化的
-/// 1 ulp 差异会让"同一工程两台机器给出不同文本"（`ARCH-DET-001` 禁止的正是这个）」。
-/// 两句都不成立，故删去：① 全史没有任何 `.slint` 把 `pan` 绑到 `accessible-value`
-/// （`git log -S` 无命中；`mixer_console.slint` 只把它写进 `UiMonoText.text`），
-/// 而 `docs/ledger/feature-alignment.md` 与 `docs/ledger/app-mixer-notes.md` 也一直把
-/// 「声相读不到」当作现状在册；② Rust 的浮点格式化是纯 Rust、与平台无关，且同一条
-/// `canonical_lines` 本来就用 `{:.6}` 格式化 `volume_db`。`ARCH-DET-001` 管的是
-/// PCM 采样的位级一致，不是文本。整数千分之一的真实理由见上段；表示法本身**不动**
-/// （它不在 schema 里 —— `schemas/project.schema.json` 的 `pan` 仍是 `-1.0..=1.0`
-/// 的 number —— 改类型只会无谓地挪动规范行的字节）。
 #[must_use]
 pub fn pan_display(pan_millis: i32) -> String {
     let clamped = pan_millis.clamp(-1000, 1000);
     if clamped == 0 {
         return "C".to_owned();
     }
-    // 千分之一 → 百分数：整除 10（`-505` ⇒ `L50`，与 DAW 常见的整数百分比显示一致）。
     let percent = (clamped.abs() / 10) as u32;
     let side = if clamped < 0 { 'L' } else { 'R' };
     format!("{side}{percent}")
 }
 
 /// 投影一个 MIDI 音符：身份 / 力度来自模型，**位置**由 tick / 音高整数派生。
-///
-/// # Errors
-///
-/// `start_tick + duration_ticks` 越过 `u64::MAX` → [`BridgeError::TickOverflow`]；
-/// tick 换算出的像素超出 `u32` → [`BridgeError::PixelOverflow`]。
-/// 越界音高**不是**错误（钳制进可见车道，见 [`pitch_lane`]）。
 fn note_view(
     entry: &ClipPoolEntry,
     note: &MidiNote,
@@ -10206,9 +7832,6 @@ fn note_view(
 }
 
 /// 投影一个剪辑摆放（`index` 由调用方在收集完成后统一编号）。
-///
-/// `row` 是这条轨道在编排视图里的行几何（同一条轨道上的所有剪辑读**同一份**行几何）；
-/// `None` 只可能来自越界的 `track_index`（构造上不会发生）⇒ 宽高退化为 0 而不是 panic。
 fn clip_view(
     project: &YebanProjectV1,
     placement: &ClipPlacement,
@@ -10223,9 +7846,6 @@ fn clip_view(
         .ok_or(BridgeError::TickOverflow { start_tick })?;
     let x = as_px(tick_to_px(start_tick, ticks_per_pixel)?);
     let x_end = as_px(tick_to_px(end_tick, ticks_per_pixel)?);
-    // 手动相位对齐：显示位置随片段采样偏移同步移动（与音频渲染同一条口径：
-    // 换算之后加，起点夹到 0；亚像素量级下多数缩放里不可见，但投影保持诚实）。
-    // `dx` 是偏移换算成像素：采样 → tick（`samples_per_tick`）→ 像素。
     let offset = placement.offset_samples.unwrap_or(0);
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let dx = if offset == 0 {
@@ -10243,9 +7863,6 @@ fn clip_view(
     let x_end = x_end + dx;
     let entry = project.clip_pool.get(&placement.clip_id);
     let clip_name = entry.map_or_else(String::new, |entry| entry.name.clone());
-    // ⭐ ADR-0076 B1：音频片段的资产哈希随投影带出去 —— 波形峰值缓存按它查表
-    // （[`crate::waveform_cache::peaks`]）。⛔ 投影层自己不解码、不读盘。
-    // ⭐ T-FIX-2005573：真实增益也随投影带出去 —— 标签此前只能写死 "0dB"。
     let (content, asset_hash, gain_db) = match entry.map(|entry| &entry.content) {
         Some(ClipContent::Midi { .. }) => ("midi", None, None),
         Some(ClipContent::Audio { asset, gain_db, .. }) => {
@@ -10253,9 +7870,6 @@ fn clip_view(
         }
         None => ("unknown", None, None),
     };
-    // ⭐ 片段标签**只放片段名**：轨道名已由左侧轨道头单独显示，
-    // 每个片段再拼一次「轨道名 · 片段名」是纯重复（用户 2026-11-16 反馈）。
-    // 空片段名时用「未命名片段」兜底（⛔ 不回退成轨道名，那又会重复）。
     let label = if clip_name.is_empty() {
         "未命名片段".to_owned()
     } else {
@@ -10264,8 +7878,6 @@ fn clip_view(
     #[allow(clippy::cast_possible_truncation)]
     let lane = track_index as i32;
     let (y, height) = row.map_or((0.0, 0.0), |row| (row.clip_y(), row.clip_height()));
-    // ⭐ 审计 102 F5：波形取数要按播放侧的素材内起点切段 ⇒ 起点、消费帧数与循环配置
-    // 随投影带出。帧数走 `ticks_to_frames`，与播放侧 tick→帧换算共用唯一实现。
     let (source_start_samples, source_frames, loop_enabled, loop_start_tick, loop_end_tick) =
         if content == "audio" {
             let frames = yeban_model::time_math::ticks_to_frames(
@@ -10298,8 +7910,6 @@ fn clip_view(
         start_tick,
         end_tick,
         duration_ticks: placement.duration_ticks,
-        // T-FIX-2006628：淡入/淡出时长随投影带出（未设置 ⇒ 0；MIDI 摆放
-        // 同样带出，界面只在音频块上画淡化区）。
         fade_in_ticks: placement.fade_in_ticks.unwrap_or(0),
         fade_out_ticks: placement.fade_out_ticks.unwrap_or(0),
         x,
@@ -10318,13 +7928,6 @@ fn clip_view(
 }
 
 /// 片段增益标签文本（T-FIX-2005573：此前 `host::view_to_timeline_blocks`
-/// 把非静音片段的标签写死成 "0dB"，-1.5dB 的片段也显示 0dB）。
-///
-/// - 静音 ⇒ "Muted"（与旧行为一致）；
-/// - 音频片段 ⇒ 真实增益，`format!("{db}dB")`：0.0 → "0dB"，
-///   -1.5 → "-1.5dB"；非有限值按播放链同一口径回退 0.0
-///   （`audio_clip.rs` 的 `is_finite … else 0.0`）；-0.0 折叠为 0.0；
-/// - MIDI / 未知内容（`None`）⇒ 空串：没有增益概念，不显示误导的 "0dB"。
 pub fn clip_gain_label_text(muted: bool, gain_db: Option<f32>) -> String {
     if muted {
         return "Muted".to_owned();
@@ -10343,7 +7946,6 @@ fn section_view(
 ) -> Result<SectionView, BridgeError> {
     let x = as_px(tick_to_px(section.start_tick, ticks_per_pixel)?);
     let x_end = as_px(tick_to_px(section.end_tick, ticks_per_pixel)?);
-    // 色标：与轨道 / 场景**同一处**解析 + 回退（`track_color_or_default` 是唯一实现）。
     let color_rgb = track_color_or_default(section.color.as_deref());
     Ok(SectionView {
         index,
@@ -10361,7 +7963,6 @@ fn section_view(
 
 /// 投影一个场景。
 fn scene_view(scene: &SceneV3, index: usize) -> SceneView {
-    // 色标：与轨道**同一处**解析 + 回退（`track_color_or_default` 是唯一实现）。
     let color_rgb = track_color_or_default(scene.color.as_deref());
     SceneView {
         index,
@@ -10375,15 +7976,6 @@ fn scene_view(scene: &SceneV3, index: usize) -> SceneView {
 }
 
 /// 把 `clip_pool` 投影成素材池面板的行（`BTreeMap` 键序 = 身份升序）。
-///
-/// 每一行的字段都**只**来自工程文档：
-///
-/// * 音频：`ClipContent::Audio { asset, gain_db }`；字节数取
-///   `YebanProjectV1::assets[asset].byte_len`（⭐ `#132` 的录音只提交 `Op::AddClip`，
-///   **不**写 `assets` 索引 ⇒ 新录的那条如实显示「字节数未知」）；
-/// * MIDI：`ClipContent::Midi` 的音符条数。
-///
-/// ⛔ 这里不读盘、不打开容器、不按 WAV 头推算字节数 —— 投影的输入只有 `project`。
 fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
     project
         .clip_pool
@@ -10419,9 +8011,6 @@ fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
 }
 
 /// 素材池面板第 `index` 行对应的片段身份（与 [`asset_pool_rows`] **同一键序**）。
-///
-/// 面板行只报下标（Slint `for` 循环），宿主在提交前用本函数把下标换成稳定身份，
-/// 再按身份从权威工程重查。⛔ 宿主不自己数 `clip_pool`，避免第二份键序。
 #[must_use]
 pub fn asset_pool_clip_id_at(project: &YebanProjectV1, index: usize) -> Option<String> {
     project
@@ -10432,22 +8021,6 @@ pub fn asset_pool_clip_id_at(project: &YebanProjectV1, index: usize) -> Option<S
 }
 
 /// **兜底**展示轨 —— 身份序（`BTreeMap` 键序）第一条**非主总线**轨。
-///
-/// ⚠ 为什么是这条规则（而不是"选中轨"）：`#157` 落地时界面里**没有**选中轨这一状态
-/// （`grep -rn 'selected_track\|active-track\|current_track' crates/yeban-app` 命中 0；
-/// 台账第 236 轮逐字裁决 "the current track does not exist"）。本切片不起一套新的选择
-/// 状态机，而是把**唯一**的确定性规则写进投影，并让标题把它**显示出来**
-/// （[`ViewState::device_track_label`]）⇒ 用户看到的是"轨 鼓"，不是一句"当前轨"。
-/// 换工程之后它随 `BTreeMap` 键序变化，不需要宿主再同步一份下标。
-///
-/// ## 追加修订段（任务单 `#192`，2026-10-18）—— 只修订"没有选中轨"这一句
-///
-/// 上段的"界面里没有选中轨"是 `#157` 的**历史状态**，原文保留。`#192` 起界面有了
-/// 编辑器级的选中轨（窗口属性 `selected-track-id`，⛔ 不进工程、⛔ 不进撤销栈、
-/// ⛔ 不进 `projectDigest`）⇒ 面板服务的轨由 [`display_track`] **唯一**解析：
-/// 选中轨仍在工程里且不是主总线 ⇒ 选中那条；否则回落到**本函数**（= 旧行为）。
-/// 本函数因此从"唯一规则"降级为"兜底规则"，其余语义（排除主总线、身份序、
-/// 换工程自动变）一位未动。
 #[must_use]
 pub fn device_rack_track(project: &YebanProjectV1) -> Option<&TrackV3> {
     project
@@ -10457,20 +8030,6 @@ pub fn device_rack_track(project: &YebanProjectV1) -> Option<&TrackV3> {
 }
 
 /// ⭐ 任务单 `#192`：面板服务的那条轨 —— **唯一**的"选中轨 or 兜底"解析实现。
-///
-/// 规则（顺序即优先级）：
-/// 1. `selected` 非空、是合法的 26 字符身份、真的在 `tracks` 里、且**不是**主总线
-///    ⇒ 返回那一条（选中态生效）；
-/// 2. 否则回落到 [`device_rack_track`]（身份序第一条非主总线轨 = `#157` 的旧行为）。
-///
-/// 三条"回落"都走 (2)，且都**不**是错误：① 没选（`selected = None` / 空串）；
-/// ② 选中的轨被删 / 被撤销掉（身份查不到）；③ 换了工程（身份不属于新工程）。
-/// ⇒ ⛔ 不 panic、⛔ 不返回一个"空面板却没有解释"的状态（空工程时 (2) 也是 `None`，
-/// 面板的逐字原因由各自的 availability 给出）。
-///
-/// `selected` 是窗口属性 `selected-track-id` 的**原文**（视图态，见 `host.rs`）；
-/// 本函数只读、⛔ 不写任何状态。设备架 / 发送条 / 轨路由 / 铅笔 / 乐器全部经本函数
-/// 或它的 `_on` 变体取主语，⛔ 没有第二份"当前轨"。
 #[must_use]
 pub fn display_track<'a>(
     project: &'a YebanProjectV1,
@@ -10484,13 +8043,6 @@ pub fn display_track<'a>(
 }
 
 /// ⭐ 任务单 `#180`：**主总线**那条轨 —— 设备增删的第二个（也是最后一个）目标。
-///
-/// 口径与 [`track_create_available`] / [`master_bus_label`] / [`master_device_rows`]
-/// **同一份**：`tracks.get(master_bus_track_id)` **且** `kind == TrackKind::Master`。
-/// ⛔ 不用 [`device_rack_track`]（它**排除**主总线）—— 那是"指错轨"的唯一来源。
-///
-/// 返回 `None` = 工程没有主总线（`master_bus_track_id` 为 nil 或指向非 `Master` 轨）
-/// ⇒ 三个主总线设备手势都以**逐字原因**响亮拒绝，⛔ 不静默改到别的轨上。
 #[must_use]
 pub fn master_device_track(project: &YebanProjectV1) -> Option<&TrackV3> {
     project
@@ -10530,21 +8082,9 @@ fn effect_param_default(canonical_name: &str) -> f32 {
 }
 
 /// 单台设备的真实参数曲线（C2）：
-/// * 识别组 `eq` ⇒ 四段塑形幅频响应（`yeban_dsp::shaping::EqParams::response_db`）；
-/// * 识别组 `dynamics` ⇒ 压缩器硬拐点传递曲线；
-/// * 内置乐器 ⇒ 引擎同款滤波器的实测频响（PolySynth）；
-/// * 其余设备 ⇒ 空串（无频响语义，界面明确标注「未提供频响数据」）。
-///
-/// 参数来源与 [`eq_curve_projection`] / [`project_compressor_curve`] 同一份
-/// `DeviceDefinition`；⛔ 不在 UI / Slint 侧重算。
 fn device_curve_svg(device: &DeviceDefinition) -> String {
-    // 内置乐器（Yeban PolySynth）先走引擎自己的投影：`ToneParams::from_devices`
-    // 认的就是模型里的 `cutoff`/`cutoff_hz` + `resonance`/`res`，再交给
-    // `LadderFilter` 的实测冲激响应。⛔ 不在界面侧另写一份参数名映射。
     if device.kind == DeviceKind::InternalInstrument {
         let mut probe = device.clone();
-        // 卡片画的是这台设备的滤波形状；旁通位由卡片自己的 BYPASSED 行表达，
-        // 与 EQ / 压缩器曲线同口径，不因旁通把参数数据整个丢掉。
         probe.bypassed = false;
         let tone = yeban_engine::synth::ToneParams::from_devices(std::slice::from_ref(&probe));
         if !tone.is_bypass() {
@@ -10577,20 +8117,6 @@ fn device_curve_svg(device: &DeviceDefinition) -> String {
 }
 
 /// 一台设备在**实时播放**里的执行口径（设备卡可见标记的唯一来源）。
-///
-/// 本仓实时回调**只执行 CLAP 效果器**（每轨首台，见
-/// `plugin_panel::PLUGIN_REGISTRATION_NOTE` 与 `yeban_engine::external`）；
-/// VST3 仍不执行。离线导出 / 整曲预览执行
-/// **首台外置乐器 ＋ 全部已绑定外置效果器链**（T-FIX-2005373）。因此：
-///
-/// * 内建设备（乐器 / 效果器 / 鼓机…）⇒ 空串（它们在实时引擎里照常执行）；
-/// * 首台外置乐器、任一已绑定外置效果器 ⇒ `"仅离线渲染"`；
-/// * 旁通 ⇒ `"不执行（已旁通）"`；未绑定 ⇒ `"不执行（未绑定）"`；
-/// * 第二台及以后的外置乐器 ⇒ `"不执行（首台胜出）"`。
-///
-/// 首台乐器与效果器全链判定直接复用离线装配的
-/// [`yeban_render::plugin_hosting::hosted_instrument_index`] /
-/// [`hosted_effect_indices`]，⛔ 不在界面复制一张"谁先谁后"的表。
 fn live_execution_note(
     track: &TrackV3,
     index: usize,
@@ -10634,10 +8160,6 @@ fn live_execution_note(
 }
 
 /// ⭐ T-FIX-2005134：一台外置插件设备的**延迟读数**（设备卡可见文案的唯一来源）。
-///
-/// 值就是 `DeviceDefinition::latency_samples` —— 装载时
-/// `PluginInstance::latency_samples()` 落进工程的那一个数，⛔ 界面不重算、不猜。
-/// 内建设备⇒空串（本单只投影插件通道；内置设备的延迟契约不在这里补）。
 fn device_latency_label(device: &yeban_model::DeviceDefinition) -> String {
     if !matches!(
         device.kind,
@@ -10649,11 +8171,6 @@ fn device_latency_label(device: &yeban_model::DeviceDefinition) -> String {
 }
 
 /// 设备卡上一个已识别参数的**显示名**：取契约 `doc` 的第一分句
-/// （截至第一个 `（` / `；` / `。` / `：`）。
-///
-/// `doc` 本身是一句话语义，首分句就是人话标签（"低架增益"、"压缩阈值"、
-/// "低切转折频率"）；后面的分句是开发向的补充（值域、开关语义、任务单编号），
-/// 不上卡片。T-FIX-2002019：卡片不许再拼 `eq_low_gain` 这类原始参数名。
 fn param_display_label(spec: &crate::effect_params::EffectParam) -> &str {
     let first = spec
         .doc
@@ -10665,12 +8182,6 @@ fn param_display_label(spec: &crate::effect_params::EffectParam) -> &str {
 }
 
 /// T-FIX-2005327：内置乐器自己的参数词表。
-///
-/// `cutoff` 是引擎 `ToneParams::from_devices` 认下的音源键（与 `cutoff_hz`
-/// 同义），但效果契约的 `filter` 分组刻意只认 `cutoff_hz`（`recognise("cutoff")`
-/// 返回 `None`）。设备卡如果只用效果词表，就会把实机 PolySynth 的 `cutoff`
-/// 读成“未识别”，再把第二格错绑到别的参数。这里只给**内置乐器**补三个
-/// 已有契约值域的常用键；规范名以外的拼写仍回到原参数名写入。
 fn synth_param_spec(
     name: &str,
 ) -> Option<(
@@ -10686,8 +8197,6 @@ fn synth_param_spec(
 }
 
 /// 设备链 + EQ 旋钮的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
-///
-/// 返回 `(展示标题, 设备行, 第一格 eq_low_gain)`。
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
 fn device_rack_projection(
@@ -10711,8 +8220,6 @@ fn device_rack_projection(
             match synth_spec.or_else(|| crate::effect_params::recognise(&param.name)) {
                 Some((group, spec)) => {
                     let writable = DeviceWritableParamView {
-                        // T-FIX-2005327：UI 回传的是设备里的**原拼写**（`cutoff` 仍是
-                        // `cutoff`），宿主按设备身份＋原拼写写入；标签/值域取契约 spec。
                         name: param.name.to_ascii_lowercase(),
                         label: param_display_label(spec).to_owned(),
                         value: param.value,
@@ -10734,16 +8241,12 @@ fn device_rack_projection(
                     } else {
                         format!(" {}", spec.unit)
                     };
-                    // T-FIX-2002019：卡片写人话标签（`spec.doc` 的第一分句），
-                    // ⛔ 不拼 `eq_low_gain` 这类原始参数名 —— 那是诊断串。
                     recognised_parts.push(format!(
                         "{} {}{}",
                         param_display_label(spec),
                         format_param_number(param.value),
                         unit
                     ));
-                    // 最小可编辑的那一格：**第一台**带 eq_low_gain 的设备、它的第一个
-                    // 该名字的参数。值域**只**来自契约（`spec.min` / `spec.max`）。
                     if spec.name == "eq_low_gain" && eq_low_gain.is_none() {
                         #[allow(clippy::cast_possible_truncation)]
                         let (min_db, max_db) = (spec.min as f32, spec.max as f32);
@@ -10759,15 +8262,10 @@ fn device_rack_projection(
                     }
                 }
                 None => {
-                    // T-FIX-2002019：未生效行只报参数名 —— 名字是用户能动手改的
-                    // 唯一线索；`= 值 单位` 是诊断串倾倒，不上卡片。
                     unrecognised_parts.push(param.name.clone());
                 }
             }
         }
-        // T-FIX-2002019：两行都是给用户看的文案，⛔ 不再是诊断串倾倒。
-        // 已识别行：分组标题＋人话标签＋值（不拼原始参数名，不带"已识别 N ·"计数前缀）；
-        // 未生效行：只报参数名（值是诊断串，不上卡片）。
         let recognised = if recognised_parts.is_empty() {
             String::new()
         } else {
@@ -10804,29 +8302,12 @@ fn device_rack_projection(
 }
 
 /// ⭐ 任务单 `#173`：**主总线**上的设备链投影（设备架面板的第二段事实源）。
-///
-/// 口径与 [`Self::devices`]（原名 `devices`）**逐字相同** —— 同一份
-/// [`device_rack_projection`]、同一份 `effect_params::recognise` 的"已识别/未识别"
-/// 分档 ⇒ 两段不会各说一套。唯一的差别是**主语**：那一段是"展示轨"，这一段是
-/// `master_bus_track_id` 指的主总线轨。
-///
-/// ⚠ 主总线**不在** [`device_rack_track`] 的候选里（那条规则排除了它）⇒ 这个函数
-/// 是主总线设备进入 UI 投影的**唯一**入口；`#173` 之前它根本不存在（主总线的设备
-/// 在面板上不可见，即使引擎侧现在已经会处理它）。
-///
-/// ⭐ 任务单 `#181`：主语改成 [`master_device_track`] —— 与 `#180` 的装 / 删、
-/// `#181` 的旁通 / EQ 滑块**同一份**谓词（`tracks.get(master_bus_track_id)` **且**
-/// `kind == TrackKind::Master`）。`#173` 的旧实现只做了 `tracks.get(...)` ⇒
-/// "主总线身份指向一条非 Master 轨"时，列表与标题 / 手势会各说一套；本单把它对齐。
 #[must_use]
 pub fn master_device_rows(project: &YebanProjectV1) -> Vec<DeviceRowView> {
     master_device_projection(project).0
 }
 
 /// ⭐ 任务单 `#181`：主总线设备链的投影本体 —— `(行, 第一格 eq_low_gain)`。
-///
-/// 与 [`device_rack_projection`] **同一份**实现，主语是 [`master_device_track`]；
-/// 行的口径与 [`master_device_rows`] 逐字相同（后者就是本函数的 `.0`）。
 #[must_use]
 pub fn master_device_projection(
     project: &YebanProjectV1,
@@ -10836,9 +8317,6 @@ pub fn master_device_projection(
 }
 
 /// 参数值的显示文本（**只有这一处**格式化）。
-///
-/// `f32` 的 `Display` 对整数值给出 `6`（⛔ 不是 `6.0`）、对小数给出最短可回读形态
-/// （`0.35`）⇒ 界面与判据读到的是同一个字符串。
 fn format_param_number(value: f32) -> String {
     format!("{value}")
 }
@@ -10853,17 +8331,6 @@ fn device_param_value_text(param: &DeviceWritableParamView) -> String {
 }
 
 /// 设备机架上 `eq_low_gain` 那一格的**权威寻址**（宿主提交路径用它）。
-///
-/// 返回 `(轨身份, 设备链下标, 参数下标, 当前值, 值域下界, 值域上界)`。
-/// ⚠ 这是**唯一**的查找实现：投影（[`device_rack_projection`]）与宿主
-/// （`host::wire_device_rack`）都从同一条规则出发 ⇒ 界面显示的那一格与提交改的那一格
-/// 不可能漂移。值域同样**只**来自 [`crate::effect_params`]。
-///
-/// ⭐ 任务单 `#181`：本函数只认**展示轨**（⭐ `#192` 起它的语义是**兜底**轨 ——
-/// 生产路径由 `host::display_track` 解析"选中轨 or 兜底"，再经
-/// [`device_eq_low_gain_target_on`] 取那一格）；主总线走
-/// [`master_device_eq_low_gain_target`] —— 两条腿共用同一个
-/// [`device_eq_low_gain_target_on`]，**目标轨**由调用方显式选择（⛔ 没有"默认 = 展示轨"）。
 #[must_use]
 pub fn device_eq_low_gain_target(
     project: &YebanProjectV1,
@@ -10872,11 +8339,6 @@ pub fn device_eq_low_gain_target(
 }
 
 /// ⭐ 任务单 `#181`：**主总线**上 `eq_low_gain` 那一格的权威寻址。
-///
-/// 与 [`device_eq_low_gain_target`] 的差别**只有主语**：在
-/// [`master_device_track`]（`master_bus_track_id` 指的那条轨）的设备链里找第一台带
-/// `eq_low_gain` 的设备。值域仍然**只**来自 [`crate::effect_params`] 的契约 ——
-/// 界面上的 `master-device-eq-min-db` / `-max-db` 就是这两个数，⛔ 不是界面里的第二份表。
 #[must_use]
 pub fn master_device_eq_low_gain_target(
     project: &YebanProjectV1,
@@ -10885,9 +8347,6 @@ pub fn master_device_eq_low_gain_target(
 }
 
 /// `eq_low_gain` 目标的**唯一**查找实现（展示轨与主总线共用；`track` 是唯一自变量）。
-///
-/// 规则：**第一台**带 `eq_low_gain` 的设备、它的**第一个**该名字的参数。值域逐条来自
-/// `effect_params::recognise` 的 `spec.min` / `spec.max`（契约是唯一事实源）。
 fn device_eq_low_gain_target_on(
     track: &TrackV3,
 ) -> Option<(yeban_model::ids::EntityId, usize, usize, f32, f32, f32)> {
@@ -10896,10 +8355,6 @@ fn device_eq_low_gain_target_on(
 }
 
 /// 第一台带 `eq_low_gain` 的设备在**这条轨**上的 `(slot_index, param_index, 值, 下界, 上界)`。
-///
-/// [`device_eq_low_gain_target_on`] 与 [`device_eq_low_gain_address_on_device`] 共用这一份
-/// 值域 / 参数下标口径；投影（[`device_rack_projection`]）按**同一条规则**在自己的循环里
-/// 填 [`DeviceEqView`]（它同时还要拼已识别 / 未识别读数）⇒ 三处不会各说一套。
 fn device_eq_low_gain_slot_on(track: &TrackV3) -> Option<(usize, usize, f32, f32, f32)> {
     for (slot_index, device) in track.devices.iter().enumerate() {
         for (param_index, param) in device.params.iter().enumerate() {
@@ -10918,18 +8373,6 @@ fn device_eq_low_gain_slot_on(track: &TrackV3) -> Option<(usize, usize, f32, f32
 }
 
 /// ⭐ 任务单 `#182`：EQ 手势**按身份**寻址 —— 在 `track` 的设备链里找
-/// `device_id` 那一台，返回 `(slot_index, param_index, 当前值, 下界, 上界)`。
-///
-/// 为什么需要它：模型层的 `AutomationTarget::DeviceParam` 只吃
-/// `{ track_id, slot_index, param_index }`（`Vec` 的槽位），而槽位会随增删漂移。
-/// 界面在**按下**时把投影里的 `DeviceDefinition::id` 带过来 ⇒ 宿主在**按下**与
-/// **松手**两侧都用这个身份重解析槽位 ⇒ 链被增删之后**不可能**改到"此刻停在同一格
-/// 的那台"。
-///
-/// # Errors
-///
-/// 返回 `None` = 身份不在链里（设备被删 / 换了工程）**或**那一台已经没有
-/// `eq_low_gain` ⇒ 调用方必须**响亮拒绝**（Δ0），⛔ 不退回按下标找一台替代品。
 #[must_use]
 pub fn device_eq_low_gain_address_on_device(
     track: &TrackV3,
@@ -10955,9 +8398,6 @@ pub fn device_eq_low_gain_address_on_device(
 }
 
 /// 通道 EQ 的四段规范参数名（T-FIX-2005121）。
-///
-/// 顺序 = 界面四段：低架 / 中峰 / 第二中峰 / 高架。第三段是 T-FIX-2005119 落地的
-/// `eq_mid2_*`（规范 §5.1 的 high-mid），与本单第 4 段要求逐字对应。
 pub const CHANNEL_EQ_BAND_PARAMS: [(&str, &str, Option<&str>); 4] = [
     ("eq_low_gain", "eq_low_freq", None),
     ("eq_mid_gain", "eq_mid_freq", Some("eq_mid_q")),
@@ -10966,7 +8406,6 @@ pub const CHANNEL_EQ_BAND_PARAMS: [(&str, &str, Option<&str>); 4] = [
 ];
 
 /// 一条轨上**第一台**通道 EQ 设备（判据与 `eq_curve_projection` 同一条：
-/// 任一参数属于契约 `eq` 分组）。
 #[must_use]
 pub fn channel_eq_device(track: &TrackV3) -> Option<&DeviceDefinition> {
     track.devices.iter().find(|device| {
@@ -10987,10 +8426,6 @@ pub fn channel_eq_param_value(device: &DeviceDefinition, canonical: &str) -> Opt
 }
 
 /// 一条轨上**第一台**带 `input_gain_db` 的设备（通道条 trim，链首第一级）。
-///
-/// 与 [`channel_eq_device`] 同一条纪律：设备是 `DeviceDefinition.params` 的唯一
-/// 载体，trim 不另造轨道级模型字段。`None` = 这条轨没有暴露 trim 的设备
-/// （界面据此显示 `—`，宿主据此**响亮拒绝**写入）。
 #[must_use]
 pub fn channel_trim_device(track: &TrackV3) -> Option<&DeviceDefinition> {
     track.devices.iter().find(|device| {
@@ -11040,15 +8475,6 @@ pub fn channel_eq_view(track: &TrackV3) -> Option<ChannelEqView> {
 }
 
 /// 把界面的一段读数变成**可提交的** `Op::SetParam` 集合（T-FIX-2005121）。
-///
-/// 唯一寻址口径：`device_id` 由投影给出，槽位与参数下标**在权威工程里重解析**
-/// （槽位会随设备链增删漂移，⛔ 界面传来的下标不可信）。每段的三个规范参数名
-/// 缺一不可；缺了 ⇒ `Err` 里逐字写出名字（界面据此明标“未接入”，⛔ 不猜缺省值）。
-///
-/// # Errors
-///
-/// - 轨道 / 设备 / 参数不存在；
-/// - 数值非有限或超出 `effect_params` 契约的钳制域（不静默 clamp）。
 pub fn channel_eq_band_ops(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -11147,8 +8573,6 @@ pub fn extract_eq_params_from_device(
             "eq_mid_gain" | "mid_gain" => params.mid_gain = param.value,
             "eq_mid_freq" | "mid_freq" => params.mid_freq = param.value,
             "eq_mid_q" | "mid_q" => params.mid_q = param.value,
-            // ⭐ T-FIX-2005121：第二中峰（T-FIX-2005119 的 `eq_mid2_*`）必须进曲线，
-            // 否则“第 4 段已接入 DSP”在界面上看不见、读数也不真实。
             "eq_mid2_gain" | "mid2_gain" => params.mid2_gain = param.value,
             "eq_mid2_freq" | "mid2_freq" => params.mid2_freq = param.value,
             "eq_mid2_q" | "mid2_q" => params.mid2_q = param.value,
@@ -11193,15 +8617,6 @@ pub fn calculate_eq_curve_svg(
 }
 
 /// **内置乐器（Yeban PolySynth）的滤波频响**（420×100 SVG Path）。
-///
-/// 不是画一条示意钟形曲线：用引擎同一个 [`LadderFilter`]（四极 TPT / 零延迟
-/// 反馈）按 `ToneParams` 的截止 / 共振配置，喂一个幅度 `1e-3` 的冲激，取
-/// 2048 点冲激响应后在各对数频率点上做 DFT；`drive` 固定 `0`（它表达的是
-/// 谐波失真，不是频响）。因此曲线随截止 / 共振真实变化，越过高频截止点后
-/// 按 24 dB/oct 衰减。
-///
-/// 冲激幅度取小信号（远低于 `LadderFilter` 的软膝）⇒ 测的是线性频响，
-/// 与“把滤波器当滤波器用”的语义一致；⛔ 不把驱动档位的非线性混进幅频读数。
 #[must_use]
 #[allow(clippy::cast_precision_loss)]
 pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String {
@@ -11225,9 +8640,6 @@ pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String 
         let exponent = 3.0 * (x / 420.0);
         let freq = 20.0 * 10.0_f32.powf(exponent);
         let omega = TAU * freq / SAMPLE_RATE;
-        // 每个频率只算一次 cos/sin，再用旋转递推走完 2048 点 —— 避免
-        // 43×2048 次三角函数把一帧的投影拖慢。递推在 2048 步内的漂移远小于
-        // 一条 1px 的曲线读数，⛔ 不影响“实际引擎响应”这条语义。
         let step_cos = omega.cos();
         let step_sin = omega.sin();
         let mut phase_cos = 1.0_f32;
@@ -11255,13 +8667,6 @@ pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String 
 }
 
 /// **总线压缩器传递曲线**（性能无关，纯几何）：输入电平 → 输出电平。
-///
-/// 绘图域直接取契约 `threshold_db` 的 `min..max`（x 轴 = 输入 dBFS，y 轴 = 输出 dBFS），
-/// ⛔ 不另写 `-60..0` 的"合法域"；合法端点 `-120.0` / `24.0` 因此各有独立坐标，
-/// 不会先被钳成同一条曲线。每点按硬拐点压缩公式：
-/// `out = in <= threshold ? in : threshold + (in - threshold) / ratio`。
-/// 参数来自 `track.devices` 的 `threshold_db`（含 alias）/`ratio`（见 [
-/// `project_compressor_info`]）；⛔ 不画常量钟形曲线冒充响应。
 #[must_use]
 pub fn calculate_comp_curve_svg(threshold_db: f32, ratio: f32) -> String {
     use std::fmt::Write as _;
@@ -11294,18 +8699,11 @@ pub fn calculate_comp_curve_svg(threshold_db: f32, ratio: f32) -> String {
 }
 
 /// 从解码后的 PCM 算 `bins` 个 **波形峰值**（每 bin 取 |sample| 最大值，夹到 1.0）。
-///
-/// 纯函数（⛔ 不解码、不读盘）：解码与缓存由调用方负责（见 ADR-0076 B1）。
-/// 多声道交错 PCM 直接喂进来也成立（取绝对值的最大值）。
 #[must_use]
 pub fn compute_waveform_peaks(pcm: &[f32], bins: usize) -> Vec<f32> {
     if bins == 0 || pcm.is_empty() {
         return Vec::new();
     }
-    // 审计 102 F6：每个 bin 必须覆盖一个**真实存在**的样本区间，按 bin 边界精确切分。
-    // 旧写法 `per = ceil(len/bins)` 让尾部若干 bin 的 start >= len 并被填 0，
-    // 在短素材尾部画出假静音（0.1 s/48 kHz 约 6.25%）。这里用整数边界等比划分，
-    // 每个 bin 至少拿 1 个样本，⛔ 不补 0。
     let len = pcm.len();
     let mut out = Vec::with_capacity(bins);
     for bin in 0..bins {
@@ -11388,7 +8786,6 @@ pub fn format_eq_curve_info_in(
 }
 
 /// 根据 EQ 频响曲线（420x100）上的归一化手势坐标，确定要修改的参数及其目标值。
-/// 返回 `(主参数名, 目标增益, 关联频率参数及目标值)`。
 #[must_use]
 pub fn resolve_eq_curve_drag_params(
     norm_x: f32,
@@ -11473,10 +8870,6 @@ pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>)
 /// 循环切换展示轨的侧链键源 (G-S1)。
 #[must_use]
 pub fn sidechain_cycle_ops(project: &YebanProjectV1, track_id: EntityId) -> Vec<Op> {
-    // ⭐ T-FIX-2006279（审计 431 F-02）：键源只能是**音轨**——辅助返回轨与主总线
-    // 都是总线，即使经 MCP / 工程文件以其它途径连上，v1 也不求值。候选面就把它们
-    // 排除：UI 不可选 ⇒ 不会误会"选上了却没效果"。模型前置条件与渲染挂接另行拒绝/
-    // 忽略来自总线的键边（三处同口径，⛔ 不靠单一层兜底）。
     let candidates: Vec<EntityId> = project
         .tracks
         .keys()
@@ -11540,9 +8933,6 @@ pub fn sidechain_cycle_ops(project: &YebanProjectV1, track_id: EntityId) -> Vec<
 }
 
 /// 总线压缩器**传递曲线**（供 left_panel 的 BUS COMP 卡片画真实响应）。
-///
-/// 读与 [`project_compressor_info`] **同一份**设备参数（`ratio` / `threshold_db`），
-/// 无压缩器设备 ⇒ 空串（界面保持「示意」标注，⛔ 不画常量曲线冒充）。
 #[must_use]
 pub fn project_compressor_curve(project: &YebanProjectV1, track: Option<&TrackV3>) -> String {
     let _ = project;
@@ -11562,9 +8952,6 @@ pub fn project_compressor_curve(project: &YebanProjectV1, track: Option<&TrackV3
 }
 
 /// 计算展示轨的压缩器参数与衰减读数 (G-D6)。
-///
-/// 阈值与压缩比缺省取 `effect_params` 契约的 `default`，单位取契约 `unit`
-/// （`threshold_db` = `dBFS`）；⛔ 不另写 `-18.0` / `dB`。
 #[must_use]
 pub fn project_compressor_info(
     _project: &YebanProjectV1,
@@ -11664,11 +9051,6 @@ pub fn project_shaper_info(_project: &YebanProjectV1, track: Option<&TrackV3>) -
 }
 
 /// 循环切换指定目标的自动化泳道写模式 (G-A2)。
-///
-/// ⭐ T-FIX-531：界面只暴露 `Off <-> Touch`。`Write` / `Latch` 仍可从旧工程读出，
-/// 但当前录制入口没有走带持续写入 / 锁存续写，因此它们按 Touch 显示与录制；
-/// 再点一次进入 `Off`，⛔ 不再循环到不可兑现的第三态。
-/// 若目标泳道尚不存在，则以 `Touch` 模式创建隐式泳道。
 #[must_use]
 pub fn cycle_automation_write_mode_ops(
     project: &YebanProjectV1,
@@ -11680,7 +9062,6 @@ pub fn cycle_automation_write_mode_ops(
     if let Some(lane) = track.automation_lanes.get(target) {
         let next_mode = match lane.write_mode {
             AutomationWriteMode::Off => AutomationWriteMode::Touch,
-            // 旧工程里的 Latch / Write 没有真实行为，按 Touch 处理；再点一次关掉。
             AutomationWriteMode::Touch
             | AutomationWriteMode::Latch
             | AutomationWriteMode::Write => AutomationWriteMode::Off,
@@ -11711,10 +9092,6 @@ pub fn cycle_automation_write_mode_ops(
 }
 
 /// 容差内选点：取 **tick 距离最近** 的既有点；平局按 `EntityId` 决胜（确定性）。
-///
-/// ⛔ 不得用 `points.values().find(...)`：`AutomationLane.points` 的键是 EntityId，
-/// BTreeMap 迭代顺序与距离无关；两点同在容差内时会命中先建（ID 更小）的点，
-/// 而不是离点击更近的点（ISS-MWXHO997-727953 / T-FIX-713）。
 fn nearest_point_in_tolerance(
     points: &BTreeMap<EntityId, AutomationPoint>,
     tick: u64,
@@ -11732,10 +9109,6 @@ fn nearest_point_in_tolerance(
 }
 
 /// 命中自动化泳道上的一个**既有点**（T-FIX-1437）：tick 与 value 双容差，
-/// 各 8 像素（与 `automation_lane_click_ops` 的 tick 容差同源）。
-///
-/// 命中才返回 `(目标, 原始点)` 供拖动；未命中返回 `None`，宿主据此保持
-/// 原有片段拖动 / 框选手势，⛔ 不抢手势、不静默忽略。
 #[must_use]
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_hit(
@@ -11772,10 +9145,6 @@ pub fn automation_lane_drag_hit(
 }
 
 /// 把一次既有点拖动折成**一条** `SetAutomationPoint`（T-FIX-1437）。
-///
-/// `grab_*` 为按下落点（用于复核命中的是哪一个原始点），`drop_*` 为松手落点；
-/// 两者都按同一滚动/像素/网格口径换算（落点 tick 过 [`snap_tick`]，grid=0 不吸附）。原始点取自当前工程，拖动期间不改工程，
-/// 因此提交恰好一次、撤销逐字复原。未命中既有点 ⇒ 空 Vec（不提交）。
 #[must_use]
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_ops(
@@ -11830,15 +9199,6 @@ pub fn automation_lane_drag_ops(
 }
 
 /// 删除自动化泳道上**一个**既有点（T-FIX-1436 / ISS-MX0GK0ON-A65904）。
-///
-/// 命中规则与 [`automation_lane_click_ops`] / [`cycle_automation_curve_ops`] 同一口径：
-/// 8 像素容差换算成 tick，容差内取最近点（平局按 `EntityId` 决胜）。
-/// 命中则产出恰好一条 [`Op::RemoveAutomationPoint`]，自带 `previous_point` —— apply
-/// 用它校验前置状态、撤销用它逐字复原（见 `ops.rs` 的 `inverse`）。
-/// 泳道不存在 / 无点 / 容差内无候选 ⇒ 空 `Vec`，由宿主响亮拒绝，**不静默误删**。
-///
-/// 只按 `tick` 命中，不读 `click_y`：删除是"取走该 tick 的点"，与取值轴无关；
-/// 提高命中容差不会误伤相邻泳道（每条泳道独立查 `track.automation_lanes[target]`）。
 #[must_use]
 pub fn delete_automation_point_ops(
     project: &YebanProjectV1,
@@ -11870,14 +9230,6 @@ pub fn delete_automation_point_ops(
 }
 
 /// 点击自动化车道添加或编辑自动化点 (G-A1)。
-///
-/// 坐标经由 `px_to_tick` → [`snap_tick`]（与钢琴卷帘 `snapped_tick_at` 同口径，
-/// `grid_ticks == 0` 不吸附）与 `AutomationAxis::value_at_y` 还原。
-/// 若点击位置靠近既有点 (8 像素容差对应 ticks)，则原位修改该点的值；否则创建新点。
-///
-/// T-FIX-1438：命中分支的改值不再静默——宿主提交成功后写改值回执提示
-/// （状态栏 + 浮动 toast，写明 tick 与旧值→新值）；容差内想**新增**点
-/// 请走 `automation_lane_add_point_ops`（Shift+单击的落点）。
 #[must_use]
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_click_ops(
@@ -11912,11 +9264,9 @@ pub fn automation_lane_click_ops(
     );
     let value = axis.value_at_y(click_y_px);
 
-    // 容差：8 像素对应 tick 数
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
 
     if let Some(lane) = track.automation_lanes.get(&target) {
-        // 容差内取最近点（平局按 EntityId），不是先建的点。
         let nearest = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks);
         if let Some(existing) = nearest {
             let new_point = AutomationPoint {
@@ -11934,7 +9284,6 @@ pub fn automation_lane_click_ops(
         }
     }
 
-    // 新增点
     let point_id = EntityId::new();
     let new_point = AutomationPoint {
         id: point_id,
@@ -11951,17 +9300,6 @@ pub fn automation_lane_click_ops(
 }
 
 /// 只新增自动化点（T-FIX-1438 / ISS-MX0GK216-F9EEDA）。
-///
-/// Shift+单击的落点：**无条件新建**一个点——即使点击位置落在既有点 8px
-/// 容差内也不改既有点值。`automation_lane_click_ops` 的命中分支是「容差内
-/// 原位改值」，用户本想在旁边加个点却把调好的值静默覆盖了；本函数是与之
-/// 成对的「明确新增选径」：普通单击仍走 `automation_lane_click_ops`
-/// （命中 ⇒ 改值，宿主另写改值回执提示；未命中 ⇒ 新增）。
-///
-/// 其余口径与 `automation_lane_click_ops` 逐字一致：同 tick 换算
-/// （`px_to_tick` → `snap_tick`，同一滚动/缩放/网格口径；grid=0 不吸附）、同纵轴值换算
-/// （`AutomationAxis::value_at_y`）、同 `Linear` 新曲线；空 Vec 表
-/// 「没算出 op」（投影失败 / 泳道越界），由宿主按既有口径处理。
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_add_point_ops(
     project: &YebanProjectV1,
@@ -11993,7 +9331,6 @@ pub fn automation_lane_add_point_ops(
     );
     let value = axis.value_at_y(click_y_px);
 
-    // 只新增：容差内也不查既有点，既有点值纹丝不动。
     let point_id = EntityId::new();
     let new_point = AutomationPoint {
         id: point_id,
@@ -12010,12 +9347,6 @@ pub fn automation_lane_add_point_ops(
 }
 
 /// 切换既有点曲线形状（T-FIX-715 / ISS-MWXHO6JS-4406D6）。
-///
-/// 修饰键单击命中既有点时循环
-/// Linear → Exponential → Logarithmic → SCurve → Linear。
-/// 只改 `curve`：`tick` / `value` / `id` 逐字不变 ⇒ 撤销回到原曲线。
-/// 命中规则与自动化点编辑一致（tick 最近、平局 EntityId 决胜）；无候选返回空 Vec，
-/// 由宿主响亮拒绝，不静默忽略。
 #[must_use]
 pub fn cycle_automation_curve_ops(
     project: &YebanProjectV1,
@@ -12067,8 +9398,6 @@ pub fn cycle_automation_curve_ops(
 }
 
 /// 将录制的一批 (tick, value) 点转换为 `Op::SetAutomationPoint` 操作集 (G-A2)。
-///
-/// 若工程在该 tick 已存在点，则附带 `old_point` 实现原地修改；否则新建点。
 #[must_use]
 pub fn record_automation_points_ops(
     project: &YebanProjectV1,
@@ -12118,16 +9447,6 @@ pub fn record_automation_points_ops(
 }
 
 /// 推子改动时，把该轨**已读启用**的 `TrackVolume` 自动化泳道整体平移同一个 dB 增量。
-///
-/// 背景（T-FIX-2005340）：渲染侧对音量自动化走 R55 比率
-/// （`db_to_linear(自动化 dB) / db_to_linear(静态 dB)`，见
-/// `yeban_render::automation`）。源里已经乘过静态推子 ⇒ 只改 `volume_db` 时，
-/// 泳道若仍停在旧值，比率会**反向抵消**这次推子改动，听感与导出都几乎不变。
-/// 因此推子落盘必须同时把这根曲线整体平移，才能既保留曲线形状、又让推子真的
-/// 作用于播放与离线渲染。
-///
-/// 只在“泳道存在、`read_enabled`、有点”时生成；关掉的泳道本来就走静态推子
-/// （不生成任何 op）。平移后越出 `[-60, 12]` dB 的点按模型固有域夹紧。
 #[must_use]
 pub fn fader_shift_volume_lane_op(
     project: &YebanProjectV1,
@@ -12185,15 +9504,6 @@ pub fn record_automation_touch_ops(
 }
 
 /// 矩形框选命中的**片段摆放**身份（共享核心，TUI / GUI 同口径的纯几何）。
-///
-/// 输入是 TUI 的显示行身份序 [`display_ids`]（调用方给出它自己的可见轨序，
-/// 主总线在不在都不影响判定）、闭区间 `track_range`（行下标）与半开 tick 区间
-/// `[start, end)`。命中 = 摆放的时间跨度与 tick 区间**严格相交**（边接触不算，
-/// 与 GUI 橡皮筋框选的 `bx0 < rx1 && rx0 < bx1` 同口径），且摆放所在轨在行区间内。
-///
-/// 返回摆放身份（ULID 文本），顺序 = 行序 → 轨道内 `clips` 的 `BTreeMap` 键序；
-/// 解析不到 / 越界的行被跳过（⛔ 不猜位置）。空矩形（`end <= start` 或行区间颠倒）
-/// 返回空。
 #[must_use]
 pub fn clip_rect_hits(
     project: &YebanProjectV1,
@@ -12224,10 +9534,6 @@ pub fn clip_rect_hits(
 }
 
 /// 矩形框选命中的**音符**身份（共享核心；输入是一组已排序音符）。
-///
-/// 命中 = 音符的 `[start_tick, start_tick + duration)` 与 tick 区间严格相交，
-/// 且音高落在闭区间 `pitch_range` 内（与 GUI 卷帘框选“矩形与音符矩形相交”同口径）。
-/// 返回顺序 = 输入顺序（调用方通常传 `(起点, 音高, 身份)` 排序后的视图音符）。
 #[must_use]
 pub fn note_rect_hits(
     notes: &[MidiNote],
@@ -12255,10 +9561,6 @@ pub fn note_rect_hits(
 }
 
 /// 选择集组合模式（共享核心，T-FIX-1538）。
-///
-/// 与 GUI 编曲区橡皮筋框选（host.rs 的 `ui.on_clip_marquee_select` 回调里
-/// `additive` / `subtractive` 两标志组合出的 replace / additive / subtractive
-/// 三态）同义：TUI 框选与 GUI 橡皮筋共用这一套语义，⛔ 不在 TUI 另造第二套口径。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SelectionCombineMode {
     /// 覆盖：只保留本次命中（旧选清空）。裸 `v`。
@@ -12270,15 +9572,6 @@ pub enum SelectionCombineMode {
 }
 
 /// 把一批新命中并入旧选集（共享纯函数，T-FIX-1538）。
-///
-/// - [`SelectionCombineMode::Replace`]：返回 `hits` 的去重集；
-/// - [`SelectionCombineMode::Union`]：`old ∪ hits`；
-/// - [`SelectionCombineMode::Subtract`]：`old − hits`。
-///
-/// 空 `hits` 语义：Replace ⇒ 清空；Union / Subtract ⇒ 原样保留旧选
-/// （与 GUI 空橡皮筋框选不改动旧选一致）。返回 `BTreeSet`，与输入顺序无关，
-/// 重复命中天然去重；调用方传进来的命中没有身份口径改写（严格相交的判定仍在
-/// [`clip_rect_hits`] / [`note_rect_hits`]），本函数只做集合层面并差。
 #[must_use]
 pub fn selection_combine<T: Ord + Clone>(
     old: &BTreeSet<T>,

@@ -1,68 +1,4 @@
 //! 规范样本导出（跨语言契约对账的**非测试**入口）[MUST-GATE-010, TEST-SPEC-005, MCP-TOOL-001..010]。
-//!
-//! 与 `crates/yeban-model/src/samples.rs` 同一套做法：样本由 **Rust serde** 写出，
-//! 再由 `python3 scripts/gates/validate_schemas.py --samples-dir <dir>` 交给
-//! **Python jsonschema** 逐份对账。两个独立实现互相钉住，任意一边漂移都会变红。
-//!
-//! 文件名前缀 `mcp-tools.` 已映射到 `schemas/mcp-tools.schema.json`
-//! （见 `validate_schemas.py` 的 `SAMPLE_SCHEMA_MAP`）。
-//!
-//! ## 导出什么（份数由注册表派生：每工具一份实例 + 2 份 ToolResponse 实例 + 2 份文档样本）
-//!
-//! | 文件 | 内容 | 为什么 |
-//! | :--- | :--- | :--- |
-//! | `mcp-tools.registry.meta.json`（文档样本，非契约实例） | 全部工具的注册表快照（含 scope / 副作用 / 参数 / 错误码） | 工具名集合、`dryRun`、`idempotencyKey` 的机器可读清单 |
-//! | `mcp-tools.error-codes.meta.json`（文档样本，非契约实例） | 错误码全集 + **契约缺口清单** | 让"schema 的 7 个 enum 装不下表格的 16 个错误码"这件事可被机器读到 |
-//! | `mcp-tools.response.dry-run.json` | **真实管线**产出的 `ToolResponse`（dryRun 结果） | 覆盖根 `oneOf` 的**第二个分支**：否则契约定义了没人用的类型 |
-//! | `mcp-tools.response.replayed.json` | **真实管线**产出的 `ReplayedToolResponse`（同键第二次调用） | 覆盖根 `oneOf` 的**第三个分支**：幂等重放的 `result` 不是裸 `ToolResponse`，这条路径此前完全不在契约里 |
-//! | `mcp-tools.call.<tool>.json` ×`TOOLS.len()` | 每个工具一份**规范 `ToolCall`** | 每个工具名都要被契约的 enum 认下来 |
-//!
-//! ## 契约实例 vs 文档样本（`.meta.` 约定 + 承重的根）
-//!
-//! ### 1) 契约现在是**承重**的（ADR-0001 D25）
-//!
-//! 第一轮实测出来的事实是：本 schema 的根当时只有 `{"type":"object","definitions":{…}}`，
-//! 没有 `properties` / `$ref` / `allOf` —— Draft 2020-12 下"任意对象"都通过根校验，
-//! `definitions.*` **从未被引用**，`--samples-dir` 对账是空转的。
-//! 集成者按 ADR-0001 D25 把根改成 `oneOf($ref ToolCall, $ref ToolResponse)`。
-//!
-//! ### 2) 但"清单/快照"**不是契约实例**
-//!
-//! 承重的根立刻暴露了一个**类型错误**：注册表快照与错误码清单本来就不是 `ToolCall` /
-//! `ToolResponse` 的实例，拿 `oneOf` 根去校验它们属于用错类型。
-//! 因此有了 `.meta.` 命名约定（`validate_schemas.py` 的
-//! `SAMPLE_NAMING_CONVENTION`）：
-//!
-//! - `mcp-tools.<name>.json` —— **契约实例**，必须通过 `mcp-tools.schema.json` 的根；
-//! - `mcp-tools.<name>.meta.json` —— **文档样本**，显式 `[skip]`，不对账 schema。
-//!
-//! 本模块导出的样本因此分成两侧：**契约实例**（每个工具一份规范 `ToolCall`，
-//! 外加两份**真实管线**产出的 `ToolResponse` / `ReplayedToolResponse`）+ **2 份文档样本**。
-//!
-//! 为什么非要那份 `ToolResponse` 实例：根是 `oneOf(ToolCall, ToolResponse)`，
-//! 全是 `ToolCall` 的话，第二个分支**从未被任何样本覆盖** —— 那正是"契约定义了
-//! 没人用的类型"。这份样本由 [`crate::dispatch`] 的 `dryRun` 短路真实产出，
-//! 因此它同时钉住"实现产出的 `ToolResponse` 必须被契约接受"。
-//!
-//! 同理，那份 `ReplayedToolResponse` 实例由**同一个** `Dispatcher` 上的同键两次
-//! `tools/call` 真实产出：幂等命中的 `result` 是信封而不是裸 `ToolResponse`，
-//! 没有这份样本时第三个分支同样"定义了没人用的类型"。
-//!
-//! ### 3) `.meta.` 是命名约定，不是 schema 能力 —— 所以要两道守卫
-//!
-//! 谁都能把一份**本该对账的实例**改名成 `.meta.` 来逃逸。防线有两道：
-//!
-//! 1. **脚本侧**（`scripts/gates/validate_schemas.py`，集成者的文件）：每个前缀
-//!    至少要有 1 份真实例，否则报"该契约等于没有对账（全是 meta 就是假绿）"。
-//!    它挡得住**整段逃逸**，挡不住**部分逃逸**（契约实例里混 1 份 meta）。
-//! 2. **本 crate 侧**：`tests/contract.rs::exported_instance_set_is_exactly_the_tool_set`
-//!    用**双射**断言 —— 非 meta 的实例文件名集合必须**恰好等于**
-//!    `{mcp-tools.call.<tool>.json}`，少一份、多一份、或者把一份改名成 `.meta.` 都会红。
-//!    另有 `document_samples_must_not_look_like_contract_instances`：
-//!    文档样本顶层**不许**出现 `name` / `arguments` / `status`，免得用 `.meta.` 藏实例。
-//!
-//! `tests/contract.rs::contract_rejects_a_deliberately_invalid_sample` 把"契约承重"
-//! 这件事本身也钉成了判据（故意违法的样本必须让 `--samples-dir` 变红）。
 
 use std::path::{Path, PathBuf};
 
@@ -88,26 +24,9 @@ pub const ERROR_CODES_FILE: &str = "mcp-tools.error-codes.meta.json";
 pub const CALL_FILE_PREFIX: &str = "mcp-tools.call.";
 
 /// **`ToolResponse` 契约实例**样本：真实管线产出的 `dryRun` 结果。
-///
-/// 为什么必须有它：契约的根是 `oneOf($ref ToolCall, $ref ToolResponse)`。
-/// 如果样本目录里全是 `ToolCall`，那个 `oneOf` 的**第二个分支从未被任何样本覆盖** ——
-/// 正是集成者在 `ci.yml` 里警告的"契约定义了没人用的类型"。
-/// 这份样本走的是**真实分发管线**（[`crate::dispatch`] 的 `dryRun` 短路），
-/// 不是手写的形状，因此它同时钉住了"实现产出的 `ToolResponse` 必须被契约接受"。
 pub const RESPONSE_DRY_RUN_FILE: &str = "mcp-tools.response.dry-run.json";
 
 /// **`ReplayedToolResponse` 契约实例**样本：真实管线产出的幂等重放信封。
-///
-/// 为什么必须有它：在它之前，根 `oneOf` 的第三个分支（`ReplayedToolResponse`）
-/// **没有**任何样本覆盖，而这条路径是**真实存在**的 —— `arguments.idempotencyKey`
-/// 命中缓存时 `tools/call` 的 `result` 就是那个信封（`crates/yeban-mcp/src/dispatch.rs`
-/// 的 `replay_value`）。没有这份样本时，"信封不在契约里"这件事对
-/// `validate_schemas.py` 是**不可见的**（2026-10-07 实测：`grep -c 'replayed'
-/// schemas/mcp-tools.schema.json` ⇒ 0）。
-///
-/// 这份样本同样走**真实分发管线**（同一个 `Dispatcher` 上同键调两次，取第二次），
-/// 因此它钉住"实现产出的重放信封必须被契约接受"；重放路径若改回裸 `ToolResponse`，
-/// [`check_replayed_response_instance`] 在写盘前就会变红。
 pub const RESPONSE_REPLAYED_FILE: &str = "mcp-tools.response.replayed.json";
 
 /// 样本导出失败。
@@ -149,9 +68,6 @@ pub fn sample_file_names() -> Vec<String> {
 }
 
 /// 注册表样本：工具名集合 / 参数 / 作用域 / 副作用 / 错误码的机器可读快照。
-///
-/// 外层是 `ToolResponse`（`{"status":"success","data":{…}}`）—— 契约的根是
-/// `oneOf(ToolCall, ToolResponse)`，裸对象会被拒（ADR-0001 D25）。
 #[must_use]
 pub fn registry_sample() -> Value {
     let mut root = Map::new();
@@ -221,11 +137,6 @@ fn param_value(param: &ParamSpec) -> Value {
 }
 
 /// 错误码样本：契约联集（20）/ 规范表格（16）/ schema 原有（4）/ 实现级（1）。
-///
-/// 历史：本线第一轮实测出"schema 的 7 值 enum 装不下表格的 16 个错误码"（缺口 13 个），
-/// 该缺口已由 **ADR-0001 D25** 关闭（契约改成联集 20 值）。
-/// 缺口清单作为方法论留痕保存在 `docs/ledger/mcp-core-notes.md` §3.1；
-/// 这里给出的是**修复后**的四个集合，判据要求它们逐一对上。
 #[must_use]
 pub fn error_codes_sample() -> Value {
     let schema_only: Vec<Value> = ErrorCode::SCHEMA_ONLY
@@ -274,19 +185,6 @@ pub fn error_codes_sample() -> Value {
 }
 
 /// **真实管线**产出的 `ToolResponse`（`yeban_query_project` 的 `dryRun` 结果）。
-///
-/// 走的是 [`crate::dispatch::Dispatcher::handle_line`]，与线上完全同一条路径；
-/// 令牌在响应里不出现，工程由 [`crate::domain::Domain::open_in_memory`] 注入
-/// （不碰文件系统、不用随机 ULID 装配载荷），因此样本逐字节稳定。
-///
-/// 为什么是"只读工具 + 内存工程"：
-///
-/// - `dryRun` 现在会**真的做领域合法性校验**（规范对它的定义是
-///   "只做参数与领域合法性校验"）。没有活跃工程时 `yeban_save_project` 的
-///   `dryRun` 会如实返回 `NO_ACTIVE_PROJECT` —— 那也是一份合法的 `ToolResponse`，
-///   但用它当样本会让"成功形状"从未被契约覆盖；
-/// - 因此注入一份确定性的规范工程，再对只读工具做 `dryRun`：
-///   成功形状 + 真实差异预览（`projectDigestBefore/After`、`commitCount*`）都被覆盖。
 #[must_use]
 pub fn dry_run_response_sample() -> Value {
     let (mut dispatcher, authorization) = sample_dispatcher();
@@ -311,9 +209,6 @@ pub fn dry_run_response_sample() -> Value {
 }
 
 /// 一份**确定性的**样本会话：规范工程 + 全作用域 + 时钟钉在 0。
-///
-/// 两份 `ToolResponse` 契约实例（dryRun 与幂等重放）共用它，于是两者的
-/// 逐字节稳定性只取决于各自的 `tools/call` 载荷。
 fn sample_dispatcher() -> (Dispatcher, String) {
     use crate::security::{BearerToken, RunMode, ScopeSet};
 
@@ -333,12 +228,6 @@ fn sample_dispatcher() -> (Dispatcher, String) {
 }
 
 /// **`ReplayedToolResponse` 契约实例**样本：真实管线产出的幂等重放信封。
-///
-/// 做法与 [`dry_run_response_sample`] 同一形态（**真实分发管线**，不是手写形状）：
-/// 对只读的 `yeban_query_project` 用**同一个** `idempotencyKey` 调**两次**，
-/// 返回第二次的 `result` —— 那就是 [`crate::dispatch`] 的 `replay_value` 信封。
-///
-/// 确定性：键与请求都固定，时钟钉在 0，因此两次导出逐字节相同。
 #[must_use]
 pub fn replay_response_sample() -> Value {
     let (mut dispatcher, authorization) = sample_dispatcher();
@@ -386,15 +275,6 @@ pub fn replay_response_sample() -> Value {
 }
 
 /// `ToolResponse` **契约实例**的 Rust 侧自检。
-///
-/// 判据口径与 `schemas/mcp-tools.schema.json` 的 `definitions.ToolResponse` 对齐：
-/// `status` 必须在 `{success, error}` 里；`data` 若出现必须是对象；
-/// `error.code` 若出现必须在 [`ErrorCode::ALL`] 目录里（且**不能**是实现级的
-/// `NOT_IMPLEMENTED` —— 那是 JSON-RPC 层的码）。
-///
-/// # Errors
-///
-/// 违反上述任一条。
 pub fn check_tool_response_instance(file: &str, sample: &Value) -> Result<(), SampleExportError> {
     let invalid = |detail: String| SampleExportError::InvalidSample {
         file: file.to_owned(),
@@ -434,23 +314,6 @@ pub fn check_tool_response_instance(file: &str, sample: &Value) -> Result<(), Sa
 }
 
 /// `ReplayedToolResponse` **契约实例**的 Rust 侧自检。
-///
-/// 判据口径与 `schemas/mcp-tools.schema.json` 的 `definitions.ReplayedToolResponse`
-/// （+ `definitions.JsonRpcResponse`）对齐：
-///
-/// - 顶层是对象，且 `replayed` **恰好** `true`、`response` 是对象；
-/// - `response.jsonrpc` **恰好** `"2.0"`，`response.id` 是整数 / 字符串 / `null`；
-/// - `response` 恰好有 `result` 或 `error` 之一；
-/// - 若 `response.result` 在场，它必须是一份合法 `ToolResponse`
-///   （复用 [`check_tool_response_instance`] 的口径）；
-/// - 若 `response.error` 在场，`code` 必须是整数、`message` 必须是字符串。
-///
-/// 这条自检是"重放路径改回裸 `ToolResponse`"的**红线**：那时 `replayed` 不在场，
-/// [`export_all`] 会在写盘前返回 [`SampleExportError::InvalidSample`]。
-///
-/// # Errors
-///
-/// 违反上述任一条。
 pub fn check_replayed_response_instance(
     file: &str,
     sample: &Value,
@@ -528,11 +391,6 @@ pub fn call_sample(spec: &ToolSpec) -> Value {
 }
 
 /// 参数的确定性夹具值（样本必须逐字节稳定，因此不用随机值）。
-///
-/// `tool_name` 是必需的：同名实参可能有两个域。`scale` 在
-/// `yeban_propose_section` 里是"主音 + 调式"的自由形（`"C minor"`），
-/// 在 `yeban_correct_pitch` 里是 OTCP 线的 8 值调式名（`"minor"`）——
-/// 契约枚举只接受后者，工具不感知就会写出非法样本（contract 红）。
 fn fixture_argument(tool_name: &str, param: &ParamSpec) -> Value {
     match param.name {
         "scale" if tool_name == "yeban_correct_pitch" => Value::from("minor"),
@@ -554,20 +412,13 @@ fn fixture_argument(tool_name: &str, param: &ParamSpec) -> Value {
             "noteId": "01J8ZQ00000000000000000001",
         })]),
         "value" => Value::from(0.5),
-        // ADR-0001 D46 的三个扩展工具（词汇表与 `project.json` 逐字相同）。
         "lane" => Value::from("TrackVolume"),
         "name" => Value::from("AI 导入的底鼓"),
         "ticks" => Value::Array(vec![Value::from(0), Value::from(960)]),
         "gainDb" => Value::from(-1.5),
         "slotIndex" | "paramIndex" => Value::from(0),
         "point" => serde_json::json!({"tick": 0, "value": -6.0, "curve": "Linear"}),
-        // 本线的 SFZ 导出：`instrumentId` 是**整数**，而下面的兜底会把任何 `*Id`
-        // 变成 ULID **字符串** ⇒ 契约（`"type": "integer", "minimum": 1`）会拒它。
-        // 显式给一个整数，样本才与契约同形。
         "instrumentId" => Value::from(1),
-        // ⭐ `ADR-0030`：分轨的必填目录。兜底会把任何 `string` 变成 ULID 形状,
-        // 那读起来不像目录 ⇒ 显式给一个路径形状的值（`outDir` 目前只有
-        // `yeban_export_stems` 是**必填**, 诊断那条是可选、不进样本）。
         "outDir" => Value::from("~/Music/yeban/stems"),
         other if other.ends_with("Id") => Value::from("01J8ZQ00000000000000000001"),
         _ => match param.json_type {
@@ -582,8 +433,6 @@ fn fixture_argument(tool_name: &str, param: &ParamSpec) -> Value {
 }
 
 /// 默认样本目录：`<repo>/target/schema-samples`。
-///
-/// 遵循 Cargo 的 `CARGO_TARGET_DIR`（若设置），否则用 `<crate>/../../target`。
 #[must_use]
 pub fn default_out_dir() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -595,41 +444,27 @@ pub fn default_out_dir() -> PathBuf {
 }
 
 /// 把样本目录挂到给定的 Cargo target 目录下。
-///
-/// 单独抽出来是为了让判据能直接构造“自定义 `CARGO_TARGET_DIR` 名称”的路径，
-/// 而不必在测试进程里改写环境变量（并发测试下那样做既危险又不可靠）。
 fn samples_dir_under(target: &Path) -> PathBuf {
     target.join(SAMPLES_DIR_NAME)
 }
 
 /// 把全部样本写到 `out_dir`，返回实际写出的路径（顺序固定；份数由 `TOOLS` 派生）。
-///
-/// 写盘**之前**先做 Rust 侧自检（[`check_sample`]），因此磁盘上不会出现
-/// 一份连自己都不合法的样本。
-///
-/// # Errors
-///
-/// 目录创建 / 写入失败、序列化失败，或任一样本未通过自检。
 pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
     std::fs::create_dir_all(out_dir)?;
     let mut written = Vec::new();
 
-    // 两份**文档样本** (.meta., 不对账 schema)。
     let registry = registry_sample();
     check_document_sample(REGISTRY_FILE, &registry)?;
     written.push(write_json(out_dir, REGISTRY_FILE, &registry)?);
     let error_codes = error_codes_sample();
     check_document_sample(ERROR_CODES_FILE, &error_codes)?;
     written.push(write_json(out_dir, ERROR_CODES_FILE, &error_codes)?);
-    // 一份 ToolResponse **契约实例**: 真实管线产出的 dryRun 结果。
     let response = dry_run_response_sample();
     check_tool_response_instance(RESPONSE_DRY_RUN_FILE, &response)?;
     written.push(write_json(out_dir, RESPONSE_DRY_RUN_FILE, &response)?);
-    // 一份 ReplayedToolResponse **契约实例**: 真实管线产出的幂等重放信封。
     let replay = replay_response_sample();
     check_replayed_response_instance(RESPONSE_REPLAYED_FILE, &replay)?;
     written.push(write_json(out_dir, RESPONSE_REPLAYED_FILE, &replay)?);
-    // 每个注册工具一份规范 ToolCall **契约实例**。
     for spec in &TOOLS {
         let file = call_file(spec.name);
         let sample = call_sample(spec);
@@ -640,19 +475,11 @@ pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
 }
 
 /// 写到 [`default_out_dir`]。
-///
-/// # Errors
-///
-/// 同 [`export_all`]。
 pub fn export_to_default_dir() -> Result<Vec<PathBuf>, SampleExportError> {
     export_all(&default_out_dir())
 }
 
 /// `ToolCall` 样本的 Rust 侧自检：形状必须与 `definitions.ToolCall` 一致。
-///
-/// # Errors
-///
-/// 缺少 `name` / `arguments`、工具名不在注册表里、或缺少公共参数。
 pub fn check_sample(file: &str, sample: &Value) -> Result<(), SampleExportError> {
     let invalid = |detail: String| SampleExportError::InvalidSample {
         file: file.to_owned(),
@@ -684,13 +511,6 @@ pub fn check_sample(file: &str, sample: &Value) -> Result<(), SampleExportError>
 }
 
 /// **文档样本**的 Rust 侧自检。
-///
-/// `.meta.` 是"不对账 schema"的通行证，因此这里必须挡住"拿它藏实例"：
-/// 文档样本顶层**不许**出现 `name` / `arguments` / `status` 这三个契约实例的判别键。
-///
-/// # Errors
-///
-/// 不是 JSON 对象，或者顶层出现了契约实例的判别键。
 pub fn check_document_sample(file: &str, sample: &Value) -> Result<(), SampleExportError> {
     let invalid = |detail: String| SampleExportError::InvalidSample {
         file: file.to_owned(),

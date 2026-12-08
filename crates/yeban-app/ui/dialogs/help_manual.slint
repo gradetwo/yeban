@@ -1,19 +1,9 @@
-// 夜半 (Yeban) — 用户手册对话框（帮助系统，line/onboarding-help）
-//
-// 数据面全部由宿主注入：章节标题表与当前章的渲染行来自 `docs/manual/` 的
-// Markdown 源（`src/manual.rs` 用 include_str! 编入、按行解析）。
-// 本组件只画它读到的东西：章节点击 → `select-chapter(i)` 上报下标
-// （章节表是宿主的常量表，下标即身份，不存在重投影漂移），关闭 → `close()`。
-// 遮罩 TouchArea 先行声明以吞掉点击（D-UI-21：Rectangle 本身不拦鼠标）。
 
 import { Tokens, UiText, UiTitleText, ManualLine } from "../tokens.slint";
 
 export component ManualDialog inherits Rectangle {
-    /// 章节标题表（目录顺序 = 手册顺序）。
     in property <[string]> chapters: [];
-    /// 当前章下标（宿主夹紧到合法范围）。
     in property <int> chapter-index: 0;
-    /// 当前章的渲染行（level：0 正文 / 1–3 标题 / 4 列表项 / 5 代码行）。
     in property <[ManualLine]> lines: [];
 
     callback select-chapter(int);
@@ -26,7 +16,6 @@ export component ManualDialog inherits Rectangle {
     accessible-id: "help-manual-dialog";
     accessible-label: @tr("用户手册");
 
-    // D-UI-21：遮罩吞掉鼠标（点遮罩不关，关只走 ✕ 与宿主回调）。
     TouchArea {
         x: 0;
         y: 0;
@@ -35,7 +24,6 @@ export component ManualDialog inherits Rectangle {
     }
 
     Rectangle {
-        // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
         width: Math.max(Tokens.modal-inset, Math.min(920px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(620px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -86,7 +74,6 @@ export component ManualDialog inherits Rectangle {
             }
         }
 
-        // ---------------------------------------------------------- 章节目录
         Rectangle {
             x: Tokens.space-6;
             y: 48px;
@@ -127,7 +114,6 @@ export component ManualDialog inherits Rectangle {
             }
         }
 
-        // ---------------------------------------------------------- 章节正文
         body_flick := Flickable {
             x: 224px;
             y: 48px;

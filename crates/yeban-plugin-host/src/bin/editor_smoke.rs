@@ -1,15 +1,7 @@
 //! T-FIX-1943：macOS 真机用 GPL-3.0 Dexed 1.1.1 验证 VST3 编辑器一期桥接。
-//!
-//! 默认 `#[ignore]`（依赖本机外部 bundle）。跑法：
-//! `DEXED_VST3_PATH=/tmp/T-FIX-1892/Dexed.vst3 cargo run -p yeban-plugin-host --bin yeban-editor-smoke`
-//!
-//! 判据：真实 `createView` → `attached(NSView)` → 子树非空 → getSize 有效 →
-//! 关闭 → 重复三次稳定；参数 set/read 不回归。
 
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
-
-// T-FIX-1943: 主线程真机冒烟，验证编辑器打开/关闭/参数不回归。
 
 #[cfg(target_os = "macos")]
 use yeban_plugin_host::{PluginInstance, PluginKind, Vst3Instance, Vst3Module};

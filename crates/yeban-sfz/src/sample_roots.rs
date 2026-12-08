@@ -1,7 +1,4 @@
 //! 采样库根与运行时资产根的唯一实现（`yeban-app` 与 `yeban-mcp` 共用）。
-//!
-//! 统一取代此前分别在 `yeban-app/src/samples.rs`、`yeban-app/src/sfz_load.rs` 与
-//! `yeban-mcp/src/domain/sample_roots.rs` 各自维护的重复路径公式。
 
 use std::path::{Path, PathBuf};
 
@@ -70,8 +67,6 @@ pub fn library_root_is_explicit() -> bool {
 }
 
 /// 采样库根：`YEBAN_SAMPLE_LIBRARY` 非空时原样返回，否则按平台惯例推导。
-///
-/// 每次调用重读环境变量，不 `OnceLock` 缓存，也不创建目录。
 #[must_use]
 pub fn library_root() -> PathBuf {
     if let Some(raw) = std::env::var_os(SAMPLE_LIBRARY_ENV)
@@ -105,9 +100,7 @@ pub fn runtime_asset_root_for_exe(exe: Option<&Path>) -> PathBuf {
         candidates.push(dir.to_path_buf());
         candidates.push(dir.join("Resources"));
         candidates.push(dir.join("resources"));
-        // macOS .app: Contents/MacOS/yeban-app -> Contents/Resources
         candidates.push(dir.join("../Resources"));
-        // Linux DEB: /usr/bin/yeban -> /usr/share/yeban, /usr/lib/yeban/yeban-app -> /usr/share/yeban
         candidates.push(dir.join("../share/yeban"));
         candidates.push(dir.join("../../share/yeban"));
         candidates.push(dir.join(".."));

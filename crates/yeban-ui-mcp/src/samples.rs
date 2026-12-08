@@ -1,44 +1,4 @@
 //! 规范样本导出（跨语言契约对账的**非测试**入口）[MUST-GATE-010, TEST-SPEC-005]。
-//!
-//! 与 `yeban-mcp::samples` 同一套做法：样本由 **Rust serde** 写出，再由
-//! `python3 scripts/gates/validate_schemas.py --samples-dir <dir>` 交给 **Python jsonschema**
-//! 逐份对账。
-//!
-//! ## 本 crate 的样本是**文档样本**，而且必须如此（`.meta.` 约定）
-//!
-//! `schemas/mcp-tools.schema.json` 的根是 `oneOf($ref ToolCall, $ref ToolResponse)`
-//! （ADR-0001 D25），而 `ToolCall` 的 `name` 是**领域**十个 `yeban_*` 工具的闭合 enum。
-//! UI 控制面的线上契约是 **JSON-RPC 2.0**（`{"jsonrpc","id","result"|"error"}`），
-//! `schemas/` 里**没有**它的 schema，也不该有（`schemas/**` 由集成者独占）。
-//!
-//! 于是只有两条路：
-//!
-//! | 处置 | 结果 |
-//! | :--- | :--- |
-//! | 把方法注册表/安全矩阵包成 `{"status":"success","data":…}` | **错**：这正是 `line/mcp-core` notes §2 **M12** 记录的"类型错误"，集成者在 `5319041` 明确纠正过（清单/快照**本来就不是**契约实例） |
-//! | 用 `.meta.` 命名约定，把它们登记为**文档样本** | **对**：`validate_schemas.py` 显式 `[skip]`，且脚本侧守卫要求"同一前缀至少有一份**真实例**" |
-//!
-//! 本线取第二条，并且**复用既有的 `mcp-tools` 前缀**（`ui-mcp` 前缀没有对应 schema，
-//! 新增前缀会被脚本判为"没有对应 schema 约定"而变红）。因此：
-//!
-//! - 本 crate 导出的 3 份样本**全部**是 `.meta.` 文档样本；
-//! - 该前缀的**真实例**由 `yeban-mcp` 的导出提供（CI 的 `checks` 腿**先**跑
-//!   `export_mcp_samples`，**再**跑本线的 `export_ui_samples`）；
-//! - 若只导出本线样本就去做对账，脚本会**响亮地**报
-//!   "前缀 `mcp-tools` 只有 .meta. 文档样本" —— 这条依赖被判据
-//!   `ui_samples_alone_leave_the_prefix_without_a_real_instance` 钉住，
-//!   不是一句口头约定。
-//! - 需要集成者做的那一行见 `docs/ledger/ui-mcp-notes.md` 的 needs（把
-//!   `cargo run -p yeban-ui-mcp --locked --example export_ui_samples -- --out target/schema-samples`
-//!   加在 `export_mcp_samples` **之后**）。
-//!
-//! ## 导出什么（3 份文档样本）
-//!
-//! | 文件 | 内容 | 为什么值得机器可读 |
-//! | :--- | :--- | :--- |
-//! | `mcp-tools.ui-methods.meta.json` | 21 条方法的名字 / scope / 参数 / 规范 ID / 出处签名 | "规范里写了什么"与"线上叫什么"可逐字对账；领域契约的 `tools/list` 看不到 UI 方法集 |
-//! | `mcp-tools.ui-security.meta.json` | 六级 scope × 方法矩阵、生产硬禁的**判定顺序**、本线新增的三个错误码 | `ARCH-SEC-002` / `MUST-GATE-009` 的安全矩阵是**声明**，这份样本让它可被 diff |
-//! | `mcp-tools.ui-tree-projection.meta.json` | 由**真实投影函数**在确定性夹具上产出的控件树 JSON | `[UI-TEST-001]`/`[UI-MCP-002]` 的线格式（含 `visible: null` 的证据语义）可被外部工具直接消费 |
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -260,8 +220,6 @@ pub fn security_document() -> Value {
 }
 
 /// 控件树投影文档：由**真实投影函数**产出的线格式快照。
-///
-/// 夹具是确定性的（无时间、无随机、无窗口），因此这份样本逐字节稳定。
 #[must_use]
 pub fn tree_projection_document() -> Value {
     let mut tree = yeban_ui_test_port::tree::ControlTree::new();
@@ -332,8 +290,6 @@ pub fn tree_projection_document() -> Value {
 }
 
 /// 默认样本目录：`<repo>/target/schema-samples`。
-///
-/// 遵循 Cargo 的 `CARGO_TARGET_DIR`（若设置），否则用 `<crate>/../../target`。
 #[must_use]
 pub fn default_out_dir() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -353,13 +309,6 @@ pub fn repo_root() -> PathBuf {
 }
 
 /// 把 3 份**文档样本**写到 `out_dir`，返回实际写出的路径（顺序固定）。
-///
-/// 写盘**之前**先做 Rust 侧自检（[`check_document_sample`]）——磁盘上不会出现
-/// 一份连自己都不合约定的样本。
-///
-/// # Errors
-///
-/// 目录创建 / 写入失败、序列化失败，或任一样本未通过自检。
 pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
     std::fs::create_dir_all(out_dir)?;
     let mut written = Vec::new();
@@ -375,27 +324,11 @@ pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
 }
 
 /// 写到 [`default_out_dir`]。
-///
-/// # Errors
-///
-/// 同 [`export_all`]。
 pub fn export_to_default_dir() -> Result<Vec<PathBuf>, SampleExportError> {
     export_all(&default_out_dir())
 }
 
 /// 文档样本的 Rust 侧自检。
-///
-/// 两道：
-///
-/// 1. 名字里必须真的含 `.meta.`（否则对账脚本会拿 `oneOf` 根去校验一份清单 —— 类型错误）；
-/// 2. 复用 `yeban_mcp::samples::check_document_sample` 的**同一套**判别键规则
-///    （顶层不许出现 `name` / `arguments` / `status`）—— 依赖 `yeban-mcp` 而不是重写，
-///    免得"`.meta.` 藏实例"的缺口在一侧被堵上、另一侧还开着；
-/// 3. 本线再加一条：`kind` 必须是 `ui-mcp.*`，让"这份文档是谁的"机器可读。
-///
-/// # Errors
-///
-/// 违反上述任一条。
 pub fn check_document_sample(file: &str, sample: &Value) -> Result<(), SampleExportError> {
     let invalid = |detail: String| SampleExportError::InvalidSample {
         file: file.to_owned(),
@@ -422,11 +355,6 @@ pub fn check_document_sample(file: &str, sample: &Value) -> Result<(), SampleExp
 }
 
 /// 把一行证据**直写进程 fd 2**（绕过 libtest 的输出捕获）。
-///
-/// 为什么需要它：`cargo test` 会捕获通过测试的 `println!`/`eprintln!`，
-/// 于是"跨语言对账真的跑了、结论是什么"在 CI 日志里**什么都看不到** ——
-/// 一条"数字型/判决型"门禁的判决必须看得见（做法与
-/// `yeban_ui_test_port::render::report_line` 一致）。
 pub fn report_line(line: &str) {
     use std::io::Write as _;
     let mut stderr = std::io::stderr();
@@ -448,8 +376,6 @@ pub enum Reconcile {
         detail: String,
     },
     /// **响亮跳过**：环境里没有 `python3` / `jsonschema`，或脚本不存在。
-    ///
-    /// 不是"通过"——调用方必须把 `detail` 打出来，让跳过这件事看得见。
     Skipped {
         /// 为什么跳过。
         detail: String,
@@ -473,11 +399,6 @@ impl Reconcile {
 }
 
 /// 本机 Python 解释器候选（顺序即尝试顺序）。
-///
-/// 与 `yeban-app` 的 `samples::interpreter_candidates` 同一口径：Windows 的
-/// `python.org` 安装器默认**只装 `py` 启动器**，`python3` 往往不存在。少了后两个
-/// 候选，本函数在 Windows 上会永远 loud-skip —— 跨语言契约对账等于没跑，
-/// 而 skip 的文案会把原因归到"环境里没有 python3"，掩盖真正的原因。
 fn python_candidates() -> &'static [(&'static str, &'static [&'static str])] {
     if cfg!(windows) {
         &[("python3", &[]), ("py", &["-3"]), ("python", &[])]
@@ -487,9 +408,6 @@ fn python_candidates() -> &'static [(&'static str, &'static [&'static str])] {
 }
 
 /// 跑 `scripts/gates/validate_schemas.py --samples-dir <dir>`。
-///
-/// 缺 Python / `jsonschema` 时返回 [`Reconcile::Skipped`]（**响亮**，不是静默通过）——
-/// 与 `yeban-mcp` 的做法一致（`docs/ledger/mcp-core-notes.md` §3.2 的诚实边界 (a)）。
 #[must_use]
 pub fn reconcile_with_schemas(dir: &Path) -> Reconcile {
     let script = repo_root().join(RECONCILE_SCRIPT);
@@ -513,8 +431,6 @@ pub fn reconcile_with_schemas(dir: &Path) -> Reconcile {
                 output = Some(captured);
                 break;
             }
-            // 只有"解释器不存在"才值得换下一个候选; 其它错误同样换,
-            // 因为候选表本身按可用性排序, 代价至多是一次失败的系统调用。
             Err(error) => last_error = Some((program, error)),
         }
     }
@@ -535,7 +451,6 @@ pub fn reconcile_with_schemas(dir: &Path) -> Reconcile {
         Some(0) => Reconcile::Passed {
             detail: tail(&stdout, 6),
         },
-        // 脚本用 2 表示"缺 jsonschema 依赖"（见 validate_schemas.py 的 ImportError 分支）。
         Some(2) if combined.contains("jsonschema") => Reconcile::Skipped {
             detail: format!(
                 "LOUD SKIP: 环境里没有 python3/jsonschema, 跨语言契约对账**没有跑**。\n{}",

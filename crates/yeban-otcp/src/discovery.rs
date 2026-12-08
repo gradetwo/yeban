@@ -1,14 +1,4 @@
 //! 发现文件：`ready.json` 与 `<pid>.json` 的读取与校验。
-//!
-//! 规则（设计稿 §2.1）：
-//! * 控制目录须为 0700（组／其他可写时服务端静默拒绝 control API，
-//!   驱动先自检、⛔ 不等到超时）；
-//! * `ready.json` 等待上限 30 秒；
-//! * `<pid>.json` 校验三项：`launchNonce` 一致、pid 存活、
-//!   `processStartTimeMs` 与本机实测的进程启动时间相差 ≤ 2000 ms
-//!   —— 任一不符即视为陈旧文件，⛔ 不连接、可删除；
-//! * token / serverProof 只出现在发现文件与 `session.hello` 里，
-//!   ⛔ 不写进任何日志、错误详情、任务收据与 MCP 响应。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,12 +9,6 @@ use serde::{Deserialize, Serialize};
 use crate::error::OtcpError;
 
 /// `ready.json` 的内容。
-///
-/// 协议原文（`PROTOCOL.md` §5.5，`schemas/discovery-file.schema.json`
-/// `$defs/readyFile`，闭合）：ready 文件只含 `{pid, instanceId}`，
-/// 不含秘密、**不含端口**；端口在发现文件 `<pid>.json` 里。
-/// 2026-11-11 在 yanshi-5 上对 9ef45f9 真二进制实测确认：
-/// `{"pid":1077812,"instanceId":"f6f9a2f12862b59c0d5f4b41852e61da"}`。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadyFile {
     /// 进程 pid；发现文件即 `<control_dir>/<pid>.json`。
@@ -35,17 +19,6 @@ pub struct ReadyFile {
 }
 
 /// `<pid>.json` 发现文件的内容。
-///
-/// 协议原文（`PROTOCOL.md` §5.4，`schemas/discovery-file.schema.json`
-/// `$defs/knownMembers`）：14 个成员恒在场；`build` 是对象
-/// `{commit, tag}`、`launchNonce` 为 string|null、`buildTag` 为
-/// string|null。2026-11-11 在 yanshi-5 上对 9ef45f9 真二进制实测：
-/// `{"protocolMajors":[1],"pid":…,"processStartTimeMs":…,"instanceId":…,
-/// "port":36833,"token":…,"serverProof":…,"launchNonce":…,
-/// "appVersion":"1.8.2","build":{"commit":"9ef45f9a…","tag":null},
-/// "buildTag":null,"sourceUrl":"https://github.com/YuFeng926/OpenTune",
-/// "startedAtMs":…,"flavor":"standalone"}`。
-/// 本结构只取驱动要用的成员，未知成员按协议 §2.3 规则 1 忽略。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiscoveryFile {
     /// 控制 API 监听端口。
@@ -53,7 +26,6 @@ pub struct DiscoveryFile {
     /// 进程 pid。
     pub pid: u32,
     /// 服务端启动时验证用的 nonce（⛔ 不记日志）。
-    /// 未传 `--control-api-launch-nonce` 时服务端写 null。
     #[serde(rename = "launchNonce")]
     pub launch_nonce: Option<String>,
     /// 进程启动时间（Unix 毫秒）。
@@ -82,9 +54,6 @@ impl DiscoveryFile {
 }
 
 /// 检查控制目录模式：须为 0700（组／其他不可写）。
-///
-/// Unix 下读 `permissions().mode()` 的低 9 位；非 Unix 平台跳过检查
-/// （服务端只在类 Unix 上以此规则拒收）。
 pub fn check_control_dir_mode(dir: &Path) -> Result<(), OtcpError> {
     #[cfg(unix)]
     {
@@ -105,7 +74,6 @@ pub fn check_control_dir_mode(dir: &Path) -> Result<(), OtcpError> {
             ));
         }
     }
-    // 非 Unix 下 `dir` 只在 Unix 权限检查里用；显式消费，避免 Windows 构建报 unused variable。
     #[cfg(not(unix))]
     {
         let _ = dir;
@@ -145,11 +113,6 @@ pub fn wait_ready_file(dir: &Path, timeout: Duration) -> Result<ReadyFile, OtcpE
 }
 
 /// 读并校验发现文件。
-///
-/// * `expected_nonce`：本次启动用的 nonce，必须一致；
-/// * pid 必须存活（平台原生检查：Linux `/proc`、macOS `kill -0`、Windows `OpenProcess`）；
-/// * `processStartTimeMs` 与本机实测的进程启动时间相差 ≤ 2000 ms。
-///   任一不符 ⇒ 陈旧文件，返回 `Err`（调用方可删文件后重试启动）。
 pub fn read_discovery_file(path: &Path, expected_nonce: &str) -> Result<DiscoveryFile, OtcpError> {
     let text = fs::read_to_string(path)
         .map_err(|error| OtcpError::io(format!("读发现文件 {} 失败: {error}", path.display())))?;
@@ -183,20 +146,9 @@ pub fn read_discovery_file(path: &Path, expected_nonce: &str) -> Result<Discover
 }
 
 /// pid 是否存活。
-///
-/// Linux 读 `/proc/<pid>`；macOS 用 `kill -0`（本 crate 无 libc 依赖，与
-/// supervisor 的 SIGTERM 同走 `/bin/kill`）；Windows 用
-/// `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` 并用 `GetExitCodeProcess`
-/// （`STILL_ACTIVE` 才算存活）。其余平台没有可靠实现，按“不可判定”返回
-/// `false`，由后续 TCP 连接与握手校验兜底。
-///
-/// ⚠ 审计 #18：`/proc` 是 Linux 专属，`#[cfg(unix)]` 会把没有 `/proc` 的
-/// macOS 一并圈进来恒判已死——/proc 实现只许 `target_os = "linux"` 门控。
 #[must_use]
 #[cfg(target_os = "linux")]
 pub fn pid_alive(pid: u32) -> bool {
-    // `/proc/<pid>` 存在也可能是僵尸：Linux 上已退出但父进程尚未 wait 的
-    // 进程会保留目录，旧检查因此恒判存活，优雅关机白等满 10+5 秒。
     let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
         return false;
     };
@@ -212,9 +164,6 @@ pub fn pid_alive(pid: u32) -> bool {
 #[must_use]
 #[cfg(target_os = "macos")]
 pub fn pid_alive(pid: u32) -> bool {
-    // `kill -0 <pid>`：进程存在 ⇒ 退出码 0。本驱动查的恒是自家拉起的同用户
-    // 进程，EPERM（他人进程）不出现；真出现也只会误判已死，由发现文件校验
-    // 响亮报错、握手兜底，不会静默放行陈旧文件。
     std::process::Command::new("/bin/kill")
         .arg("-0")
         .arg(pid.to_string())
@@ -248,19 +197,12 @@ pub fn pid_alive(pid: u32) -> bool {
 }
 
 /// Linux 读 `/proc/<pid>/stat` 第 22 字段（starttime，时钟节拍数），
-/// 换算成 Unix 毫秒。读不到 ⇒ `None`。
-///
-/// macOS 用 `ps -o etime=` 反推（见下）；Windows 用 `GetProcessTimes` 的
-/// creation FILETIME（1601 起 100ns）换算 Unix 毫秒。
-/// ⚠ 审计 #18：/proc 实现只许 `target_os = "linux"` 门控（理由同 `pid_alive`）。
 #[must_use]
 #[cfg(target_os = "linux")]
 pub fn process_start_time_ms(pid: u32) -> Option<u64> {
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // comm 字段可能含空格与括号：从最后一个 ')' 之后取字段。
     let after_comm = stat.rsplit(')').next()?;
     let fields: Vec<&str> = after_comm.split_whitespace().collect();
-    // rsplit 之后字段 3（state）起算；starttime 是原第 22 字段 ⇒ 下标 19。
     let starttime_ticks: u64 = fields.get(19)?.parse().ok()?;
     let ticks_per_sec = ticks_per_second();
     let boot_ms = boot_time_ms()?;
@@ -269,8 +211,6 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
 }
 
 /// macOS 没有 /proc：用 `ps -o etime=` 取进程已运行秒数，
-/// 启动时刻 ≈ 当前时刻 − 已运行秒数。`etime` 是秒级分辨率，
-/// 误差 < 1 s + 命令耗时，在发现文件的 2000 ms 容差内。读不到 ⇒ `None`。
 #[must_use]
 #[cfg(target_os = "macos")]
 pub fn process_start_time_ms(pid: u32) -> Option<u64> {
@@ -286,7 +226,6 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
 }
 
 /// 解析 BSD `ps -o etime=` 的输出：`[[dd-]hh:]mm:ss`（右对齐，含空白）。
-/// 分／秒必须 < 60；形状不对 ⇒ `None`（响亮失败，不猜）。
 #[cfg(any(target_os = "macos", test))]
 fn parse_etime_secs(text: &str) -> Option<u64> {
     let text = text.trim();
@@ -322,7 +261,6 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
 
-    // FILETIME 是 1601-01-01 起的 100ns 计数；Unix 毫秒 = ticks/10000 - 该偏移。
     const UNIX_EPOCH_FILETIME_MS: u64 = 11_644_473_600_000;
     // SAFETY: 句柄在本函数内关闭；只查询创建时间。
     unsafe {
@@ -371,7 +309,6 @@ pub fn process_start_time_ms(_pid: u32) -> Option<u64> {
 /// 时钟节拍数／秒（Linux 缺省 100；读不到时用 100）。
 #[cfg(target_os = "linux")]
 fn ticks_per_second() -> u64 {
-    // libc 不可用（std-only 依赖）；Linux 上 CLK_TCK 恒为 100。
     100
 }
 
@@ -398,9 +335,6 @@ pub fn now_ms() -> u64 {
 }
 
 /// 生成启动 nonce：16–128 字符，`[A-Za-z0-9_-]`，每任务新鲜。
-///
-/// 随机源是系统时间 + 进程 id + 计数器的混合（⛔ 不是密码学随机数，
-/// 但 nonce 本身只是防重放的会话绑定，不是长期密钥）。
 #[must_use]
 pub fn generate_nonce() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -412,7 +346,6 @@ pub fn generate_nonce() -> String {
         ^ seq.wrapping_mul(0xBF58476D1CE4E5B9);
     let mut nonce = String::with_capacity(32);
     for _ in 0..32 {
-        // xorshift64* 混洗。
         seed ^= seed >> 12;
         seed ^= seed << 25;
         seed ^= seed >> 27;
@@ -432,10 +365,6 @@ pub fn valid_nonce(nonce: &str) -> bool {
 }
 
 /// 校验 `job_id` 为安全单段文件名（防路径穿越：`..`、`/`、`\`、`\0` 与控制字符）。
-///
-/// # Errors
-///
-/// 若 `job_id` 为空、含路径分隔符、`..`、NUL 或 ASCII 控制字符，返回 [`OtcpError`]。
 pub fn validate_job_id(job_id: &str) -> Result<(), OtcpError> {
     if job_id.is_empty()
         || job_id == "."

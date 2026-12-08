@@ -1,60 +1,4 @@
 //! `yeban_auto_align_tracks` —— 自动相位对齐（手动相位对齐第二层）。
-//!
-//! 手动层（`setTrackDelay` / `setTrackPolarity` / Sample Delay / 片段偏移）
-//! 只给“把一条轨推后 N 采样”的执行机构，不回答“该推多少”。本工具回答后者：
-//! 对基准轨与目标轨各 solo 渲染一遍，用互相关量出目标轨相对基准轨的到达
-//! 时差，再把补偿写成 `Op::SetTrackDelay`（+ 极性反转时
-//! `Op::SetTrackPolarity`），走提案路径（`Plan::PhaseAlignAuto`，
-//! `OtcpDeliver` 同款：`data` + 可选 `draft`）。
-//!
-//! ## 设计来源
-//!
-//! Logic Pro **没有**自动互相关对齐功能（只有轨延时与 Sample Delay 插件，
-//! 手动层已照抄），因此测量设计不抄 Logic，抄常见自动对齐插件的做法
-//! （Sound Radix Auto-Align 式）：归一化互相关 + 峰值搜索 + 抛物线插值
-//! （实现在 `yeban-dsp` 的 `phase_align_auto`，渲染入口在 `yeban-render`
-//! 的 `phase_align_auto`）。补偿侧抄 Logic 的轨延时语义（正值 = 推后）。
-//!
-//! ## 架构落点：`PhaseAlignAutoProvider` trait + 宿主注入
-//!
-//! 与 `get_song_overview` 的 `SongOverviewProvider` 同一条纪律：分析住在
-//! `yeban-dsp`，`yeban-mcp` **不**直接依赖 `yeban-dsp`（守卫
-//! `check_mcp_dependency_direction.py`），真实实现住在本 crate 的
-//! [`crate::phase_align_auto_provider`]（经 `yeban-render` 调用测量入口），
-//! 两种形态共用：形态 A 由 `yeban-app` 在挂载时注入，形态 B 由独立
-//! 二进制经 [`super::Domain::install_real_providers`] 装上；两者都没做
-//! ⇒ `CONFLICT` + `providerUnavailable`，⛔ 不返回假测量。
-//!
-//! ## 符号约定与补偿规则
-//!
-//! `lag_samples > 0` = 目标轨比基准轨**晚到** `lag_samples` 采样。补偿只延时
-//! **先到的那条轨**（正延时，不用前瞻）：`lag > 0` 延基准轨 `+lag`，
-//! `lag < 0` 延目标轨 `|lag|`；新值 = 旧值 + 补偿，超 ±4800 采样
-//! （`PHASE_ALIGN_MAX_ABS_SAMPLES`）响亮拒绝（`compensationOutOfRange`），
-//! 不部分施加。极性反转检出时翻转**目标轨**的 `invert_polarity`。
-//! `lag == 0` 且无反转时无事可做：即使 `apply: true` 也不建空提案。
-//!
-//! ## 参数与失败语义
-//!
-//! - `referenceTrackId` / `targetTrackId`：必填 ULID；不存在 ⇒
-//!   `TRACK_NOT_FOUND`；两者相同 ⇒ `INVALID_PARAMETER_RANGE`
-//!   （`reason: "sameReferenceAndTarget"`）。
-//! - `maxLagMs`：可选，缺省 50；须有限且 > 0，换算采样后 ≤ 4800，否则
-//!   `INVALID_PARAMETER_RANGE`（`reason: "maxLagOutOfRange"`，带换算值与上限）。
-//! - `apply`：可选，缺省 `true`；`false` = 只测量、不建提案。
-//! - `autoMerge` / `mergeCommitMessage` / `includeOps`：与提案工具同一口径。
-//! - 测量相关系数 |ρ| < 0.3 时拒绝施加（`CONFLICT` + `lowCorrelation`）；
-//!   只测量（`apply: false`）时如实返回低相关系数，不拒绝。
-//! - 没有活跃工程 ⇒ `NO_ACTIVE_PROJECT`；宿主没有注入 provider ⇒
-//!   `CONFLICT` + `providerUnavailable`。
-//! - `dryRun`：只校验参数与存在性，不调 provider、不测量、不建提案，
-//!   返回 `{wouldMeasure: true, …}` 预览。
-//!
-//! ## 校验顺序
-//!
-//! 实参类型 → `maxLagMs` 值域 → 两轨存在性 → 两轨相同否 → `dryRun` 短路
-//! → provider → 测量 → 相关系数门 → 补偿值域。顺序是承诺：`dryRun` 仍会
-//! 报出参数与存在性错误，但不花一次渲染。
 
 use serde_json::Value;
 
@@ -72,12 +16,9 @@ use super::{
 pub const PROVIDER_UNAVAILABLE_REASON: &str = super::song_overview::PROVIDER_UNAVAILABLE_REASON;
 
 /// `maxLagMs` 缺省值（毫秒）：50 ms @ 48 kHz = 2400 采样，覆盖常见话筒间距
-/// （鼓组 overhead 与近场话筒的到达差一般 < 20 ms），又留一半裕量给
-/// ±4800 采样的补偿窗。
 pub const DEFAULT_MAX_LAG_MS: f64 = 50.0;
 
 /// 施加补偿的相关系数下界（与 `yeban-dsp` 的 `APPLY_MIN_CORRELATION` 同值；
-/// 两处各守一端：dsp 只报告相关系数，是否施加由本层决定）。
 pub const APPLY_MIN_CORRELATION: f32 = 0.3;
 
 /// 测量结果的置信度分档（按 |ρ|，与 dsp 的 `Confidence` 同值域）。
@@ -146,25 +87,11 @@ impl PhaseDelayMeasurement {
 }
 
 /// 两轨相位测量的**唯一**入口。
-///
-/// 实现方（本 crate 的真实 provider，或测试里的 stub）只做一件事：对
-/// 当前活跃工程里的两条轨做一次测量。`Debug` 是 trait 约束的一部分 ——
-/// [`Domain`] 派生 `Debug`，provider 以 `Arc<dyn PhaseAlignAutoProvider>`
-/// 住在会话运行态里。
 pub trait PhaseAlignAutoProvider: std::fmt::Debug + Send + Sync {
     /// 自述名（进响应 `data.provider`，供调用方与判据区分 stub 与真实实现）。
     fn name(&self) -> &'static str;
 
     /// 对给定的活跃工程测两轨的到达时差。
-    ///
-    /// `project` 是 [`Domain`] 当前的活跃工程（调用那一刻的版本，见
-    /// `song_overview` 模块头的接线口径）—— provider 不缓存它、不回头读它。
-    /// `max_lag_samples` 是搜索窗（±，采样；调用方保证 ≤ 4800）。
-    ///
-    /// # Errors
-    ///
-    /// 测量不可用（轨不是源节点 / 任一轨静音 / 信号太短）时响亮失败，
-    /// ⛔ 不返回假 lag。
     fn measure(
         &self,
         project: &YebanProjectV1,
@@ -243,7 +170,6 @@ pub fn max_lag_samples_from_ms(value: f64, sample_rate_hz: u32) -> Result<usize,
 }
 
 /// 测量结果的响应 `data`（`applied` / `appliedDelay` / `appliedPolarity` 由
-/// 调用方在 plan 里补：`applied == true` ⇔ 本次建了提案）。
 fn measurement_data(
     provider_name: &str,
     reference: EntityId,
@@ -281,14 +207,6 @@ pub struct PhaseAlignAutoOutcome {
 }
 
 /// 测量并计算补偿（MCP `plan_auto_align_tracks` 与 GUI 共用）。
-///
-/// 校验顺序与 MCP 相同：`maxLagMs` → 两轨存在 → 两轨不同 → provider 测量 →
-/// 低相关门（仅 apply）→ 补偿窗。`apply=false` 仍返回完整测量与“将会补偿”。
-///
-/// # Errors
-///
-/// `maxLagMs` 越界 / 轨不存在 / 同轨 / provider 未注入 / 测量失败 /
-/// 低相关拒绝 / 补偿超窗。
 pub fn measure_phase_alignment(
     project: &YebanProjectV1,
     provider: &dyn PhaseAlignAutoProvider,
@@ -524,7 +442,6 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
 }
 
 /// `Plan::PhaseAlignAuto` 的施加：有 draft 时先建提案，再把测量数据并进
-/// 提案响应；无 draft 时原样返回测量。
 pub(crate) fn apply_phase_align_auto(
     domain: &mut Domain,
     data: Value,
@@ -537,9 +454,7 @@ pub(crate) fn apply_phase_align_auto(
     let Some(draft) = draft else {
         return Ok(ToolResponse::success(data));
     };
-    // 兜底预检：这批 op 若含绑定变更，绑定当刻的缺样本要如实进响应。
     let sampler_warnings = super::sampler_warnings_for_ops(domain, &draft.ops);
-    // ⭐ T-FIX-563：本工具不解析名字/序号 ⇒ `resolvedIds` 恒为空对象。
     let resolved_ids = Value::Object(Default::default());
     let response = super::apply_propose(
         domain,
@@ -555,7 +470,6 @@ pub(crate) fn apply_phase_align_auto(
         &None,
         &resolved_ids,
     )?;
-    // 提案响应 data 是对象：把测量键并进去（键集合无交集，见模块文档）。
     match response {
         ToolResponse::Success {
             data: proposal_data,

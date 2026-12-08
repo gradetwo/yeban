@@ -1,58 +1,4 @@
 //! `yeban_export_midi` 的实现 —— **只读**地把活跃工程经 `yeban-midi` 的**共享映射**
-//! 投影成 SMF 字节，再以 base64 回传。
-//!
-//! ## 唯一实现（本模块不写第二份映射 / 编码器）
-//!
-//! ```text
-//! YebanProjectV1
-//!   └─ yeban_midi::export::export_from_project   // 共享映射层 (与 app 的 --export-midi 同一份)
-//!        └─ MidiExport::to_smf_bytes()           // 共享 SMF 编码器 (midly + 独立 VLQ 核对)
-//!             └─ 本模块只做 base64 + JSON 信封
-//! ```
-//!
-//! 判据 `crates/yeban-mcp/tests/extension_tools.rs` 的
-//! `export_midi_round_trips_in_memory_through_the_shared_mapping` 断言
-//! "工具回传的字节 **逐字节等于** 共享映射直接编出来的字节"，并把字节喂回
-//! `yeban_midi::midi::parse_smf` 数音符 —— 因此本模块不可能成为第二份会漂移的实现。
-//!
-//! ## 内联 base64 与可选落盘（T-FIX-1131 / D47 修订）
-//!
-//! `ADR-0001` **D47** 原把 MIDI 导出的**落盘出口**定为 app CLI
-//! （`yeban-app --export-midi <path>`）。T-FIX-1131 修订为：**MCP 也可选落盘**，但
-//! ⛔ 不得造第二份 SMF 映射/编码实现 —— 两条出口共用这里的 `plan()` 字节。
-//! - 不给 `path`：维持原只读契约，字节以 base64 内联回传，由调用方决定写到哪里；
-//!   回执显式标 `inline: true` / `landed: false`，不再让 Agent 误以为已落盘。
-//! - 给 `path`：`apply` 复用同一份字节，走与 render/master/stems 同一把尺子
-//!   （`store::guard_file_output_with_extensions` 预检 + `store::write_project_atomic_with_durability`
-//!   原子落盘），回执带 `path` / `bytes` / `sha256` / `durabilityWarning`。
-//!
-//! 工具副作用按最坏情况声明为 `SideEffect::Disk`；`dryRun` 只走 `plan`/`describe`，
-//! ⛔ 不落盘（预览给出将写的目标路径）。
-//!
-//! base64 是**手写**的（RFC 4648 §4）：本 crate 的规则是"不拖音频栈进 MCP"
-//! （见 `crates/yeban-mcp/Cargo.toml`），而为一个 25 行的编码再引一个第三方 crate
-//! 既没必要、也会动许可清单。单元判据用 RFC 4648 §10 的**官方测试向量**
-//! （`""` / `"f"` / `"fo"` / `"foo"` / `"foob"` / `"fooba"` / `"foobar"`）把它钉住。
-//!
-//! ## 边界（如实登记）
-//!
-//! - 响应的 `content` 是**完整** SMF 字节的 base64；大工程会得到一个很大的字符串，
-//!   调用方自己要控制上下文占用（本模块不做分页 —— 分页会把 SMF 切成不可独立解析的碎片）。
-//! - 映射的全部边界（静音摆放跳过、音频片段不导出、主总线不导出、`micro_timing_ticks`
-//!   并入起点、`probability` / `ratchet` 不导出……）由 `yeban-midi` 的模块文档**唯一**登记，
-//!   本模块一个字节都不重新解释。
-//! - ⭐ `#312`：**歌词真的进文件**——`MidiNote::syllable`（非空）由共享编码器写成
-//!   `FF 05` 歌词元事件；响应里的 `data.lyrics` 是**实际写出**的条数（读
-//!   `MidiExport::lyric_events`，与编码器共用同一个"什么算一条歌词"的判定）。
-//!   ⚠ `MidiNote::phonemes` **没有** SMF 载体（SMF 只有一种文本槽，写进去等于把
-//!   SVS 对齐数据伪装成歌词）⇒ 它们进 `data.unsupported` / `data.unsupportedCounts`
-//!   的 `phonemes`（**只在**工程真的带 phonemes 时出现；计数 = 带 phonemes 的音符数，
-//!   同样读 `MidiExport::notes_with_phonemes`，⛔ 不在本层重数）。
-//!   ⚠ 这不是"SMF 导出损失表"：`probability` / `ratchet` / `pitch_bend_curve`
-//!   是**演奏**语义（导出写"作者写下的音符"，不做触发/连击判定），不是载体装不下的
-//!   音符**数据**；把它们塞进 `unsupported` 会让这张表的含义漂移（另一票再议）。
-//!   ⭐ 第五份报告 C-2 起 `slide` 不在此列：它由 `yeban-midi` 的映射层按
-//!   引擎求值口径折成标准 pitch bend 写出（见该 crate 的映射表）。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -74,9 +20,6 @@ use super::error::Fault;
 pub const BASE64_ENCODING: &str = "base64";
 
 /// `data.source` 的取值：**唯一**映射入口的规范名字。
-///
-/// 把它写进响应而不是留给台账：调用方据此知道"这份字节与 app CLI 的 `--export-midi`
-/// 是同一段代码产出的"，而不是两家各自实现。
 pub const MAPPING_SOURCE: &str = "yeban_midi::export::export_from_project";
 
 /// `data.encoder` 的取值：**唯一** SMF 编码器的规范名字。
@@ -108,69 +51,48 @@ pub struct MidiExportArtifact {
     /// 鼓轨上被显式改成非 ch10 的音符数（强制回 ch10 后仍如实告警）。
     pub drum_channel_overrides: usize,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
-    /// 与 `MidiExport::control_change_count` 同源；⛔ 不是"想写几条"）。
     pub control_changes: usize,
     /// ⭐ T-FIX-2003159：写出的 CC 按控制器号的分布（`{7: 2, 10: 1}`；空 = 零 CC）。
     pub control_changes_by_controller: BTreeMap<u8, usize>,
     /// ⭐ T-FIX-2003159：因门控 / 读通 / 内容缺失被跳过的 CC 点条数。
     pub control_changes_skipped: usize,
     /// ⭐ T-FIX-2003159：跳过的 CC 点按原因的分布（键 = `ControlChangeSkipReason::label`
-    /// 的短名；只含条数 > 0 的原因）。
     pub control_changes_skipped_by_reason: BTreeMap<ControlChangeSkipReason, usize>,
     /// 字节的 SHA-256（与容器 CAS 的 `AssetHash` 同一口径，调用方可直接做完整性核对）。
     pub sha256: String,
     /// 可选落盘目标（T-FIX-1131）。`None` = 维持只读 base64 契约（字节内联回传）；
-    /// `Some` = `apply` 阶段把同一份字节原子写到该路径，回执带 `path`。
-    ///
-    /// 路径护栏在 `plan` 里预检（`store::guard_file_output_with_extensions`），落盘复用与渲染/
-    /// 母带/分轨同一把尺子（`store::write_project_atomic_with_durability`），
-    /// ⛔ 本模块不造第二份 SMF 映射/编码实现，也不自己写盘。
     pub land_path: Option<PathBuf>,
 }
 
 impl MidiExportArtifact {
     /// 工具结果的 JSON 载荷。
-    ///
-    /// `dryRun` 预览与真调用**共用**这一个函数（`mod.rs` 的 `describe` 把它的键并进预览），
-    /// 因此"预览说的"与"真做的"逐字段相同 —— 这是 `tests/extension_tools.rs` 的 ② 号口径。
     #[must_use]
     pub fn data(&self) -> Value {
-        // ⭐ T-FIX-2003159：跳过原因对象先在宏外算好（`json!` 里不接受块表达式作值）。
         let mut skipped_by_reason = serde_json::Map::new();
         for (reason, count) in &self.control_changes_skipped_by_reason {
             skipped_by_reason.insert(reason.label().to_owned(), Value::from(*count));
         }
         let mut data = json!({
-            // 读数（与 `yeban_midi::export::MidiExportReport` 同名的三个计数口径一致）。
             "format": format_name(self.format),
             "formatNumber": self.format.number(),
             "ppq": self.ppq,
             "tracks": self.tracks,
             "notes": self.notes,
             "tempos": self.tempos,
-            // ⭐ `#312`：歌词是**真的写进文件**的读数（不是"想写几条"）。
             "lyrics": self.lyrics,
-            // ⭐ T-FIX-2003159：CC 读数（与 app CLI 的 `exported-midi:` 行 /
-            // GUI 回执同源：泳道 CC + RPN 弯音范围 CC 的实际条数、按控制器号
-            // 的分布、跳过条数及原因；零 CC 时分布与原因都是空对象，不是缺失键）。
             "controlChanges": self.control_changes,
             "controlChangesByController": serde_json::to_value(&self.control_changes_by_controller)
                 .expect("控制器号分布必须能序列化"),
             "controlChangesSkipped": self.control_changes_skipped,
             "controlChangesSkippedByReason": Value::Object(skipped_by_reason),
-            // 载荷：字节长度 + base64 正文 + SHA-256（调用方三样都要，缺一都要再问一次）。
             "bytes": self.bytes.len(),
             "encoding": BASE64_ENCODING,
             "content": base64_encode(&self.bytes),
             "sha256": self.sha256,
-            // 事实来源：调用方据此确认这不是第二份实现。
             "source": MAPPING_SOURCE,
             "encoder": ENCODER_SOURCE,
-            // 只读：工程状态一位都没改（`mod.rs` 的 `project_after` 对它返回 `None`）。
             "readOnly": true,
         });
-        // ⭐ `#312`：只有**真的**带 phonemes 才登记（空数组 = 没有少做什么）。
-        // 与 `yeban_render_master` 的 `unsupported` / `unsupportedCounts` 同一形状。
         let mut unsupported: Vec<Value> = Vec::new();
         let mut counts = serde_json::Map::new();
         if self.phoneme_notes > 0 {
@@ -179,7 +101,6 @@ impl MidiExportArtifact {
         }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
-        // T-FIX-2002215：鼓轨强制 ch10 后，被改写的显式通道必须响亮告警。
         if self.drum_channel_overrides > 0 {
             data["drumChannelOverrides"] = Value::from(self.drum_channel_overrides);
             data["drumChannelWarning"] = Value::from(format!(
@@ -187,11 +108,6 @@ impl MidiExportArtifact {
                 self.drum_channel_overrides
             ));
         }
-        // T-FIX-1131：显式区分"内联字节"与"已落盘文件"。
-        // 无 path：`inline: true` / `landed: false`，`content` 是内联 base64 字节，
-        // 调用方必须自己解码写盘 —— 不再让 Agent 按"导出给路径"的心智模型误判。
-        // 有 path：`inline: false` / `landed: true`，另附 `path` / `bytes` / `sha256`
-        // （后两者上面已有，此处只补 `path` 与标志位），`apply` 真的落盘。
         if let Some(path) = &self.land_path {
             data["path"] = Value::from(path.display().to_string());
             data["inline"] = Value::from(false);
@@ -207,21 +123,11 @@ impl MidiExportArtifact {
 }
 
 /// 规划：把活跃工程投影成 SMF 字节（**本函数不碰磁盘**、不改任何状态）。
-/// `land_path` 由调用方 [`super::plan_export_midi`] 依实参设置；落盘是 `apply` 的事。
-///
-/// # Errors
-///
-/// - `NO_ACTIVE_PROJECT`：由调用方 [`super::require_active`] 判（本函数只收 `&YebanProjectV1`）；
-/// - `CLIP_NOT_FOUND`：摆放引用了不存在的片段；
-/// - `INVALID_PARAMETER_RANGE`：拍号分母不是 2 的幂 / PPQ 装不进 SMF 头；
-/// - `CONFLICT`：工程 PPQ 与编码器默认 PPQ 漂移（拒绝偷偷换算）；
-/// - `RENDER_FAILED`：没有任何可导出的 MIDI 内容，或编码器拒绝。
 pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
     let export = export_from_project(project).map_err(|error| map_export_error(&error))?;
     let bytes = export.to_smf_bytes().map_err(|error| {
         Fault::domain(ErrorCode::RenderFailed, format!("SMF 编码被拒绝: {error}"))
     })?;
-    // ⭐ T-FIX-2003159：跳过汇总与映射层同源（同一份 export / 同一组门函数）。
     let skips = control_change_skips(project).map_err(|error| map_export_error(&error))?;
     Ok(MidiExportArtifact {
         ppq: export.ppq,
@@ -229,7 +135,6 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         tracks: export.tracks.len(),
         notes: export.tracks.iter().map(|track| track.notes.len()).sum(),
         tempos: export.tempos.len(),
-        // ⭐ `#312`：两个读数都从**共享映射**取（⛔ 本层不重数"什么算一条歌词"）。
         lyrics: export.lyric_events(),
         phoneme_notes: export.notes_with_phonemes(),
         drum_channel_overrides: export.drum_channel_overrides,
@@ -239,23 +144,11 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         control_changes_skipped_by_reason: skips.by_reason,
         sha256: AssetHash::of_bytes(&bytes).as_str().to_owned(),
         bytes,
-        // 本层只负责"编字节"；落盘目标由 plan_export_midi 依实参设置。
         land_path: None,
     })
 }
 
 /// [`MidiExportError`] → 契约错误码的映射（**只用 `ADR-0001` D25 的 20 值联集**，不发明新码）。
-///
-/// | 映射失败 | 契约码 | 为什么是它 |
-/// | :--- | :--- | :--- |
-/// | `DanglingClip` | `CLIP_NOT_FOUND` | 摆放引用的片段不存在 —— 语义逐字相同 |
-/// | `UnsupportedTimeSignature` / `PpqUnrepresentable` | `INVALID_PARAMETER_RANGE` | 工程参数装不进 SMF 的字段 |
-/// | `PpqMismatch` | `CONFLICT` | 两个事实源（模型常量 / 编码器默认）互相矛盾 |
-/// | `NoMidiContent` / `Encode` | `RENDER_FAILED` | 导出这个动作没能产出产物 |
-///
-/// 每条 `error.data` **必须**带非空 `hint`（可执行修正指引）；能点到单一工程字段的
-/// 错误同时带 `field`，能对应一个现成只读/编辑工具错误带 `nextStep`。只给错误码
-/// 会让 Agent 知道"失败了"却不知道"下一步做什么"（T-FIX-1090）。
 fn map_export_error(error: &MidiExportError) -> Fault {
     match error {
         MidiExportError::NoMidiContent => Fault::render_failed(
@@ -381,10 +274,6 @@ const fn format_name(format: MidiFormat) -> &'static str {
 }
 
 /// RFC 4648 §4 的标准 base64 编码（带 `=` 填充；零第三方依赖）。
-///
-/// # Panics
-///
-/// 不 panic：索引上界恒为 63 < 64（掩码 `0x3F`）。
 #[must_use]
 pub fn base64_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

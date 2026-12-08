@@ -1,27 +1,4 @@
 //! 噪声门 (Noise Gate) 与 扩展器 (Expander) 及 专用闪避 (Ducker)。[ARCH-RT-001] [ARCH-DET-001] [ARCH-DSP-001]
-//!
-//! ## 规范与缺口对应
-//!
-//! - **G-D1**：噪声门与扩展器核心实现（`GateMode::Gate`、`GateMode::Expander`）。
-//! - **G-S2**：侧链键信号滤波（HPF 高通滤波 + LPF 低通滤波，避免次声隆隆与高频串音误触发）。
-//! - **G-S3**：专用闪避模式（`GateMode::Ducker`，键信号高于阈值时压低节目信号）。
-//!
-//! ## 信号处理流程（逐样本，固定顺序）
-//!
-//! ```text
-//! ① 键信号来源：自检波（节目信号）或外侧链键信号（process_gain_with_key）
-//! ② 侧链滤波（G-S2）：HPF（20–2000 Hz）+ LPF（200–20000 Hz）限带
-//! ③ 检波器：立体声联动 max(l², r²) [RMS 模式] 或 max(|l|, |r|) [Peak 模式]
-//! ④ 电平估算：level_db = 10·log10(ms) 或 20·log10(peak)
-//! ⑤ 静态曲线与迟滞判断（Hysteresis + Hold）：
-//!    - Gate: level < (threshold - hyst) ⇒ 关门衰减至 range_db；level >= threshold ⇒ 开门 (0 dB)
-//!    - Expander: level < threshold ⇒ 沿比率斜率向下扩展衰减
-//!    - Ducker: level >= threshold ⇒ 闪避衰减至 range_db；level < (threshold - hyst) ⇒ 恢复 (0 dB)
-//! ⑥ 增益弹道：Attack / Hold / Release 一阶低通平滑
-//! ⑦ 应用增益：节目信号 · db_to_gain(current_gain_db)
-//! ```
-//!
-//! 实时安全：全流程零堆分配、零互斥锁、零系统调用、FTZ/DAZ 保护。
 
 use crate::math::{db_to_gain, gain_to_db};
 use crate::shaping::Biquad;
@@ -60,12 +37,10 @@ pub struct NoiseGateParams {
     /// 起振开门时间（秒）。范围 [0.0001, 0.1]（0.1 ms – 100 ms），默认 0.001 (1 ms)。
     pub attack_s: f32,
     /// 保持时间（秒）：信号落回阈值后保持开门的时间，防抖防爆音。
-    /// 范围 [0.0, 1.0]（0 ms – 1000 ms），默认 0.020 (20 ms)。
     pub hold_s: f32,
     /// 释放关门时间（秒）。范围 [0.005, 2.0]（5 ms – 2000 ms），默认 0.100 (100 ms)。
     pub release_s: f32,
     /// 迟滞量（dB）：关门阈值相对于开门阈值的额外下潜量，防临界震荡。
-    /// 范围 [0.0, 12.0]，默认 2.0。
     pub hysteresis_db: f32,
     /// 侧链高通滤波截止频率（Hz，G-S2）。<= 20.0 视为旁通。范围 [20.0, 2000.0]，默认 0.0 (旁通)。
     pub hpf_hz: f32,
@@ -203,28 +178,22 @@ pub struct NoiseGate {
     params: NoiseGateParams,
     sample_rate: f32,
 
-    // 侧链键滤波器（左右独立，G-S2）
     key_hpf: [Biquad; 2],
     key_lpf: [Biquad; 2],
 
-    // 检波状态
     detector_peak: f32,
     detector_ms: f32,
 
-    // 门控逻辑状态
     is_open: bool,
     hold_remaining_samples: u32,
 
-    // 弹道滤波状态 (dB)
     current_gain_db: f32,
     linear_gain: f32,
 
-    // 预计算的一阶系数
     alpha_attack: f32,
     alpha_release: f32,
     alpha_det_peak: f32,
     alpha_det_ms: f32,
-    // 预计算的线性/功率阈值与保持帧数，避免逐样本 log10f 与浮点乘法
     open_thresh_lin: f32,
     open_thresh_pow: f32,
     close_thresh_lin: f32,
@@ -352,15 +321,12 @@ impl NoiseGate {
 
     fn update_ballistics_coefficients(&mut self) {
         let sr = self.sample_rate;
-        // 1阶低通滤波器 α = 1 - exp(-1 / (τ * fs))
         let dt = 1.0 / sr;
         self.alpha_attack =
             (1.0 - libm::expf(-dt / self.params.attack_s.max(0.00005))).clamp(0.0001, 1.0);
         self.alpha_release =
             (1.0 - libm::expf(-dt / self.params.release_s.max(0.0005))).clamp(0.00001, 1.0);
-        // 峰值检波器 5 ms 平滑释放
         self.alpha_det_peak = (1.0 - libm::expf(-1.0 / (sr * 0.005))).clamp(0.0001, 1.0);
-        // 对称 RMS 平均窗口取 10ms
         self.alpha_det_ms = (1.0 - libm::expf(-dt / 0.010)).clamp(0.0001, 1.0);
         self.open_thresh_lin = db_to_gain(self.params.threshold_db);
         self.open_thresh_pow = self.open_thresh_lin * self.open_thresh_lin;
@@ -400,7 +366,6 @@ impl NoiseGate {
         let mut kl = finite_or_zero(key_left);
         let mut kr = finite_or_zero(key_right);
 
-        // ② 侧链滤波（G-S2）
         if self.params.hpf_hz > 20.0 {
             kl = self.key_hpf[0].process_sample(kl);
             kr = self.key_hpf[1].process_sample(kr);
@@ -413,11 +378,9 @@ impl NoiseGate {
         kl = finite_or_zero(kl);
         kr = finite_or_zero(kr);
 
-        // ③ 电平检波（在线性/功率域直接比较阈值，仅在斜率衰减分支才惰性求 log10f）
         let (above_open, above_close, det_val, is_rms) = match self.params.detector {
             GateDetector::Peak => {
                 let peak_in = kl.abs().max(kr.abs());
-                // 瞬态快速上升，5 ms 平滑释放（覆盖音频周期防过零震荡，同时不滞后关门）
                 if peak_in >= self.detector_peak {
                     self.detector_peak = peak_in;
                 } else {
@@ -462,7 +425,6 @@ impl NoiseGate {
             }
         };
 
-        // ⑤ 静态曲线、迟滞与 Hold 计算目标增益
         let target_gain_db = match self.params.mode {
             GateMode::Gate => {
                 if above_open {
@@ -480,7 +442,6 @@ impl NoiseGate {
                         self.params.range_db
                     }
                 } else {
-                    // 门处于关闭态：若 ratio > 1.0 且有限，计算斜率衰减，否则到底
                     if self.params.ratio > 1.0 {
                         let diff = level_db() - self.params.threshold_db; // 负数
                         let slope_att = diff * (self.params.ratio - 1.0);
@@ -506,7 +467,6 @@ impl NoiseGate {
                 }
             }
             GateMode::Ducker => {
-                // G-S3: 键信号高于阈值时闪避压低
                 if above_open {
                     self.is_open = true; // "激活闪避"
                     self.hold_remaining_samples = self.hold_samples;
@@ -527,10 +487,8 @@ impl NoiseGate {
             }
         };
 
-        // ⑥ 弹道平滑
         let alpha = match self.params.mode {
             GateMode::Ducker => {
-                // 闪避器：压低是起振 (attack)，恢复是释放 (release)
                 if target_gain_db < self.current_gain_db {
                     self.alpha_attack
                 } else {
@@ -538,7 +496,6 @@ impl NoiseGate {
                 }
             }
             GateMode::Gate | GateMode::Expander => {
-                // 门/扩展器：开门提升增益是起振 (attack)，关门衰减是释放 (release)
                 if target_gain_db > self.current_gain_db {
                     self.alpha_attack
                 } else {

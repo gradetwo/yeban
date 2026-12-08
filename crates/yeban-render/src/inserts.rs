@@ -1,206 +1,4 @@
 //! **每轨插入链**的离线投影与运行态：[通道条（增益 → EQ → 低通）] ＋ [调制（合唱/镶边/颤音）] ＋ [磁带饱和] ＋ [Freeverb] ＋ [卷积混响] ＋ [乒乓延迟]。
-//!
-//! ## 0. 这一份是**副本** —— 必须下移到 `yeban-dsp`（待办）
-//!
-//! 投影规则不是本模块发明的，逐条抄自实时引擎：
-//!
-//! | 内容 | 来源（base `1d60e5eb`） |
-//! | :--- | :--- |
-//! | `InsertParams::from_devices` 的"首个含已识别参数名的设备是来源"规则 | `crates/yeban-engine/src/insert.rs:704` |
-//! | 通道条参数名白名单（增益 / EQ / 滤波 / 动态 / 级开关） | `crates/yeban-engine/src/insert.rs:869-1100` |
-//! | 混响参数名白名单（⚠ `reverb_mix` / `reverb_width` **刻意不认**） | `crates/yeban-engine/src/insert.rs:1055-1070` |
-//! | 卷积混响参数名白名单 ＋ IR 合成 | `crates/yeban-engine/src/insert.rs:622-654` |
-//! | DSP 本体 | `crates/yeban-dsp/src/channel_strip.rs`（通道条；内含 `shaping.rs:123` 的 3 段 EQ）、`reverb.rs:239`（Freeverb）、`convolution_reverb.rs:182` |
-//!
-//! 为什么是副本而不是直接调用引擎：`crates/yeban-mcp` **不能依赖** `yeban-engine`
-//! （`scripts/gates/check_mcp_dependency_direction.py` 的 `FORBIDDEN` 逐字含它），
-//! 而本条线的调用方就是 `yeban-mcp` 的离线导出。`yeban-render` 已依赖 `yeban-dsp`，
-//! 因此 DSP 本体是**同一份**；只有"参数名 → 器件参数"这段投影被复制。
-//!
-//! ⚠ **待办（ADR 建议）**：把 `InsertChain` / `from_devices` / 四个白名单搬到
-//! `yeban-dsp`（或一个 model 级 `yeban-mix`），让引擎与离线渲染共用**同一条**投影，
-//! 本模块只保留运行态。在那之前，**改白名单必须同时改两处**，而两处漂移只有
-//! `crates/yeban-render/tests/insert_chain.rs` 的镜像判据能抓住。
-//!
-//! ## 1. 本切片接了什么 / 没接什么
-//!
-//! **接**：通道条的**输入增益 → 3 段 EQ → 低通滤波 → 动态（压缩）→ 输出增益**
-//! （与引擎同一个 `yeban_dsp::ChannelStrip`）＋ Freeverb ＋ 卷积混响。
-//!
-//! ### 1.1 ⭐ 压缩级接通（任务单 `#303`；**这是行为变更**）
-//!
-//! `#303` 之前 [`InsertChain::effective_strip`] 无条件写
-//! `params.compressor_enabled = false`（旧 `:357`）⇒ 离线导出里**压缩级整级不执行**，
-//! 只有压缩参数的通道条被判成空链。三条前置裁决之后接通：
-//!
-//! 1. **检波参考点 = 声相之前**（与实时 `crates/yeban-engine/src/rt.rs:1857-1867`
-//!    → `:1888-1903` 同序：插入 → PDC → 声相）。离线为此加一条 **pre-pan tap**：
-//!    **会执行压缩的纯源轨**把声相从源侧搬到 [`crate::render::OutputStage`]
-//!    （插入链之后），源侧 `pan` 取 `(1, 1)` ⇒ 检波器看到的就是声相之前的信号。
-//!    ⚠ 总线 / 主总线的声相本来就在输出级 ⇒ 它们的插入点**一直**在声相之前。
-//!    ⭐ 这条搬迁**只对会压缩的轨生效**（生产判据 =
-//!    [`crate::automation::compressing_nodes_with_lanes`]：静态投影
-//!    [`statically_compressing_nodes`] ∪ 非恒等 `compressor_enabled` 泳道，`#309` 起）：
-//!    其余轨的声相仍在源侧，**一个落点都不改**。
-//! 2. **接上就生效，没有"启用压缩"开关**（与 Logic Pro 一致）：写了一组压缩参数
-//!    （`threshold_db` / `ratio` / … 或显式 `compressor_enabled`）⇒ 该级执行；
-//!    一个都没写 ⇒ 不执行。
-//! 3. **无 lookahead、零延迟**：`yeban_dsp::compressor::Compressor::latency_samples()
-//!    == 0`（`compressor.rs:679-690`）⇒ **PDC 一条不动**。
-//!
-//! **旧工程兼容说明（行为变更，⛔ 不是回归）**：`#303` 之前导出的工程若写了压缩参数，
-//! 那台压缩器**从未执行**（母带里没有压缩）；`#303` 起同一份工程**会真的压** ⇒
-//! 导出字节与旧版本不同。没有写压缩参数的工程**逐字节不变**（会压缩的轨集合为空）。
-//!
-//! ⚠ **旧 §1 那句话已作废**：原文写"离线接在声相与求和之后（等功率居中时每声道
-//! −3 dB）"—— **"−3 dB"这一半今天已经是假的**：[`crate::automation::centered_pan_gains`]
-//! 对 `pan == 0` 返回 `(1.0, 1.0)`（`#255` 之后的裁决，⛔ 0.707），所以居中信号在两条
-//! 路上本来就是同一个电平。仍在的差异只有"声相 ≠ 0 时声相乘在哪一级"的浮点结合顺序
-//! （见 §2）。
-//!
-//! **没接**：
-//!
-//! - **卷积 IR 形状**（`conv_ir_decay*` / `conv_ir_seed` / `conv_ir_stereo`）：构造期烘焙，自动化不落点
-//!   （与 `#293` 的边界同款：静态生效 ≠ 可自动化）；
-//! - **未知旋钮 / 外部器件**：同一条如实登记口径。
-//!
-//! ⭐ **压缩参数的自动化自 `#304` 起接通**：压缩的 14 个拼写（8 个字段）并入了
-//! [`StripField::SPELLINGS`]，成为**唯一名字表**的一部分（⛔ 不再有第二张
-//! `STRIP_COMPRESSOR_SPELLINGS`）。`DeviceParam` 泳道改的是同一台
-//! `ChannelStrip` 的压缩参数；`Compressor::set_params` 的"弹道状态不重置"是这条
-//! 接线的依据（逐字见 `yeban-dsp/src/compressor.rs`）。⚠ 两条边界（一条**已修**）：
-//! ① 静态 `compressor_enabled == false` 时，非 `compressor_enabled` 的压缩参数泳道
-//! 仍会**报 applied 但听不出**（与 `eq_enabled: 0` ＋ EQ 参数泳道同款）；
-//! ② 把静态关闭的压缩器从 `0` 自动到 `1` 时，pre-pan tap 的预扫描曾只看静态位
-//! （`#304` 登记）；⭐ `#309` 起生产判据改为
-//! [`crate::automation::compressing_nodes_with_lanes`]（静态 ∪ 非恒等
-//! `compressor_enabled` 泳道）⇒ 该轨的检波器仍在声相之前，⛔ 不再是登记边界。
-//! - **主总线插入**（⚠ 本节在任务单 `#173` **已接通**，原文见 §1 的修订段）：
-//!   本模块的 [`crate::render::RenderPlan`] 现在给**每个**节点挂链，**包括 master**。
-//!   - **为什么改**：`#173` 之前实时引擎的逐轨循环**跳过 master**
-//!     （`crates/yeban-engine/src/rt.rs` 的 `render_branch` 只处理轨道），而离线侧
-//!     也把 master 的链写成 `None` ⇒ 主总线上挂设备**两条路都听不到**。
-//!   - **改法（实时）**：主总线在汇流之后（3a⁗⁗）跑**同一条**链：立体声和
-//!     `(L+R)·0.5` 下混 → 通道条（增益 / EQ / 滤波）→ 混响 → 卷积 → 复制回两路（裁决 (甲)，与 `#158`
-//!     的总线插入同一条）。**改法（离线）**：`render_node` 的"求和之后"那一行对
-//!     master 也执行 ⇒ 真立体声插入。
-//!   - **仍存在的两路差异**（如实登记，⛔ 不是沉默）：实时是单声道插入，
-//!     离线是立体声插入 ⇒ 主总线上**只要**有已武装器件（哪怕湿声为 0），
-//!     实时母线的左右差异就会被下混折掉；居中信号逐位等价，硬声相信号不同。
-//!     这与逐轨/总线插入的 `#155`／`#158` 差异**同族**。
-//!
-//! ## 2. 顺序差异（⚠ 必须登记）
-//!
-//! ```text
-//! 实时：声源 → 插入（单声道）→ PDC → 声相 → 母线求和
-//! 离线：声源 → [会压缩的纯源轨：插入 → 声相；其余轨：声相 → 插入] → 母线求和
-//! ```
-//!
-//! - **增益 / EQ / 滤波逐声道线性等价**：声相是每声道的常数增益，线性时不变器件
-//!   与常数乘法可交换（`F(p·x) = p·F(x)`），所以这三级的**位置**差异不改变可听结果
-//!   （只差浮点舍入顺序）。低通的两声道各有一份状态，居中信号下与实时的单声道
-//!   滤波器逐样本同值。
-//! - **压缩的检波参考点已对齐**（§1.1 的 pre-pan tap）：会压缩的纯源轨插入在声相
-//!   之前 ⇒ 检波电平与实时同一个口径（声相之前的能量 `1.0`；居中时 `pan = (1,1)`
-//!   本来就逐位相同）。⚠ 剩余差异两条，都**只影响会压缩的轨**：
-//!   (a) 实时是**单声道**插入、离线是**立体声联动**插入（检波 `max(l², r²)`）⇒
-//!   逐轨单声道源在居中/硬声相下都与实时同解，只有**总线立体声内容**才不同；
-//!   (b) 同一节点有 MIDI ＋ 音频片段时，**会压缩的**轨把声相乘在**求和之后**
-//!   （整条通道），而其余轨仍是逐源乘 ⇒ 两者只差浮点结合顺序（实测 ≤ 1 ulp；
-//!   读数见 `crates/yeban-app/tests/compressor_export.rs`）。
-//! - **Freeverb 的干湿比与宽度会有差异**：实时侧把**声相之前**的单声道信号同时喂给
-//!   L/R 再取中值；离线侧拿到的是**声相之后**的立体声（可能左右不同）。湿路径的输入
-//!   因此不同，`width` 的展开也不同。这是**听得见的口径差**，不是 bug；人耳验收时要
-//!   拿同一条轨的监听与导出对照。
-//! - **卷积混响**同款：实时侧是把单声道复制成 L/R 再取中值；离线侧是真立体声输入。
-//!   两条对角通路都是同一条 IR，交叉通路为零 ⇒ 单声道源在居中声相下**逐位等价**，
-//!   有声相时湿路的左右分配不同。
-//!
-//! ## 3. 默认口径（逐位不退化）
-//!
-//! 没有设备 / 全部旁通 / 参数名一个都不认识 ⇒ [`InsertChain::is_empty`] ⇒ 编译期
-//! **不挂运行态**，`render_node` 整段跳过 ⇒ 输出与接线前逐位相同（`C0` 口径）。
-//! 设备写了 `eq_enabled: 0` / `reverb_wet: 0` ⇒ 链里的该级为 `None` ⇒ 同样整级跳过
-//! （器件状态**不推进**，与 `Reverb::is_active` / `ConvolutionReverb::is_active` 同口径）。
-//! 例外是 §3.1 的强制实例化：有**非恒等**泳道时该族器件仍会被建出来（否则块边界
-//! 没有落点），但恒等泳道下这条默认口径逐字不变。
-//!
-//! ### 3.1 设备参数自动化的**编译期强制实例化**（任务单 `#266`/`#293`）
-//!
-//! 一条 `DeviceParam` 泳道（`#266` 只接 `output_gain_db`；`#267` 接通道条整组；
-//! `#293` 接 Freeverb 与卷积的标量字段）要改的是**器件的参数**，不是增益乘子。
-//!
-//! - **通道条**：若静态参数恰好是"全恒等"（`0 dB` ＋ 三级全关），
-//!   [`InsertChain::effective_strip`] 会返回 `None` ⇒ 编译期根本没有器件可改。
-//!   因此调用方在**编译计划之前**用 [`ForcedInsertInstances::strip`] 声明"本轨有非恒等
-//!   的通道条泳道" ⇒ 该轨的通道条被**强制实例化**（参数取投影值）。
-//! - **Freeverb / 卷积**：静态 `reverb_wet: 0` / `conv_wet: 0` 时，投影里的器件
-//!   `is_active()` 为假，[`InsertRuntime::new`] 会把它丢掉 ⇒ 一条非恒等泳道会
-//!   `attach` 成功、被报成 applied，却**静默无效**。因此 [`ForcedInsertInstances::reverb`]
-//!   / [`ForcedInsertInstances::convolution`] 让运行态仍然建出器件（IR 仍是构造期烘好的
-//!   那一份；`set_params` 零分配）。
-//!
-//! 恒等泳道（无点 / `read_enabled:false` / 处处等于静态值）**不**强实例化 ⇒ 产物
-//! 与没有泳道逐字节相同。四族**分开**置位：混响泳道不会白实例化一条恒等通道条。
-//!
-//! ## 4. 音频线程边界
-//!
-//! [`InsertRuntime`] 的全部缓冲在构造期分配（[`InsertRuntime::new`]）。逐块
-//! [`InsertRuntime::process`] 只有环形缓冲读写与乘加：**零分配、零锁、零 I/O**。
-//!
-//! ## 5. 瞬态塑形与比特碾碎（鼓机缺口 D3/D4 接线）
-//!
-//! `yeban_dsp::shaping` 的两件器件自本线起进链。级序（`process` 与
-//! `process_with_key` 同序）：采样延迟 → 通道条 → **瞬态塑形** → 磁带 →
-//! **比特碾碎** → 削波 → 混响 → 卷积 → 延迟 → 限制器。
-//!
-//! - 瞬态放在磁带**之前**：包络跟随器看的是磁带柔化前的信号，塑形量不被
-//!   磁带自身的瞬态软化抵消；
-//! - 碾碎是**介质退化**级，与染色级同段（磁带后、削波前）：削波与限制器
-//!   仍在其后兜底碾碎后的峰值；混响/延迟吃的是碾碎后的干声 ⇒ 尾巴是
-//!   "碾碎鼓的混响"，不是"混响被碾碎"；
-//! - 与限制器/削波器（C-1）同一先例：本线只接离线/渲染侧（含逐件链），
-//!   实时引擎 `insert.rs` 不接这两族；
-//! - 建级门：瞬态参数恒等（两量皆 0 = 逐位恒等）且未强制时不建器件
-//!   （与延迟的 `mix = 0` 门同理）；碾碎缺省（16 bit / 1 / 0）**不是**
-//!   逐位恒等（量化步长真实改低位）⇒ 投影为 `Some` 即建，不设恒等门。
-//!
-//! ## 6. 噪声源（鼓机缺口 D5 新器件）
-//!
-//! `yeban_dsp::noise_source` 的噪声源自本线起进链。它是全链唯一的
-//! **加性源**（静音输入也产出信号），级序（`process` 与 `process_with_key`
-//! 同序）：采样延迟 → **噪声源** → 通道条 → **调制（合唱/镶边/颤音）** → 瞬态塑形 → 磁带 → 比特碾碎
-//! → 削波 → 混响 → 卷积 → 延迟 → 限制器。
-//!
-//! - 放在链头（采样延迟之后）：黑胶底噪与爆裂声是"录在素材里的"成分，
-//!   应当与节目信号一起被 EQ 塑形、被压缩、被磁带与碾碎染色、被混响
-//!   送进空间；放在链尾（限制器之前）会让底噪绕开 lofi 的全部暗色
-//!   处理，比节目更亮更靠前，且爆裂峰值逃过削波级的驯服；
-//! - 采样延迟仍在它之前：那一级只是整段信号的时间平移（相位对齐），
-//!   噪声与节目必须同移，不许相对错位；
-//! - 限制器仍在链尾兜底：噪声（含爆裂峰值）计入真峰值预算，不许从
-//!   限制器之后再加任何东西；
-//! - 种子可复现：随机流只由 `noise_seed` 决定，逐样本抽取顺序与块
-//!   大小无关（见 `noise_source` 模块文档），同工程双渲逐位一致；
-//! - 建级门：参数恒等（底噪电平 0 且爆裂声关 = 逐位恒等）且未强制时
-//!   不建器件（与瞬态塑形同理）；
-//! - 与 D3/D4 同一先例：本线只接离线/渲染侧（含逐件链），实时引擎
-//!   `insert.rs` 不接噪声族。
-//!
-//! ## 7. 调制效果（合唱/镶边/颤音）
-//!
-//! `yeban_dsp::modulation` 的唯一实现在离线与实时共用。级序见 §5/§6 的两条
-//! 链序：通道条之后、瞬态塑形与磁带之前。理由：调制是短延迟梳状/相位
-//! 处理，必须先于磁带柔化与瞬态包络（否则 LFO 的相位差被磁带自身的
-//! wow/flutter 再调制一次，两侧不再同口径）；混响/延迟吃的是调制后的干声，
-//! 尾巴不再被 LFO 二次扫动。
-//!
-//! - 建成门：`mix = 0` 时不推进状态（调用点守门，器件自身也早返回）；
-//!   但**投影仍保留**，块边界自动化可从 0 拉起（`ForcedInsertInstances::modulation`）。
-//! - 参数名：`chorus_*` / `flanger_*` / `vibrato_*`，拼写表唯一住在
-//!   `yeban_dsp::device_param::ModulationField`，投影与自动化共用。
-//! - 延迟线容量 40 ms（30 ms 基延迟 + 10 ms 深度），48 kHz 构造期分配，
-//!   192 kHz 仍在 [`yeban_dsp::modulation::MAX_DELAY_SAMPLES`] 内。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -218,22 +16,13 @@ use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, Tra
 use yeban_dsp::tape::{TapeParams, TapeSaturation};
 use yeban_model::{DeviceDefinition, DeviceKind, EntityId, TrackV3, YebanProjectV1};
 
-// [T-FIX-1546] 卷积计划/IR 合成/卷积白名单已下移 yeban_mix。
-// 本模块通过 re-export 转发类型与 getter；InsertChain 只保留运行态与离线调度。
 pub use yeban_mix::ConvolutionPlan;
 pub use yeban_mix::convolution_ir_frames;
 
 /// 一条轨的**插入链投影**（通道条、调制、瞬态塑形、磁带、比特碾碎、削波、Freeverb、
-/// 卷积混响、乒乓延迟、采样延迟、限制器）。
-///
-/// 四件**各自独立**取来源（与引擎 `InsertParams::from_devices` 同口径）：同一台设备
-/// 可以同时是四者或其中之一的来源。`None` 表示"本轨没有这一件" ⇒ 运行态整级跳过。
 #[derive(Clone, Debug, PartialEq)]
 pub struct InsertChain {
     /// 通道条参数（增益 / EQ / 滤波 / 压缩）；空 = 没有通道条来源。
-    ///
-    /// ⚠ 投影**如实**保留引擎给出的 `compressor_enabled`；`#303` 起运行态**照它执行**
-    /// （之前是无条件关掉）。是否真的执行某一级由 [`Self::is_empty`] 与运行态共同决定。
     strip: Vec<ChannelStripParams>,
     /// 磁带饱和参数；空 = 本轨没有磁带饱和。
     saturation: Vec<TapeParams>,
@@ -242,89 +31,42 @@ pub struct InsertChain {
     /// 卷积混响计划；空 = 本轨没有卷积混响。
     convolution: Vec<ConvolutionPlan>,
     /// 乒乓延迟参数（音符同步已在投影期按工程 `bpm` 换算成 `time_s`）；
-    /// 空 = 本轨没有延迟。
     delay: Vec<DelayParams>,
     /// 采样延迟参数（手动相位对齐第一层）；空 = 本轨没有采样延迟。
-    ///
-    /// 位置是链的**最前**（通道条之前）：它只是把整段信号在时间上平移，
-    /// 放在任何音色处理之前才与"对齐波峰波谷"的语义相符。`delay_samples = 0`
-    /// 且 `invert = false` 的链仍投影为 `Some`（与乒乓延迟同口径），
-    /// 运行态按恒等门决定建不建器件；一条非恒等采样延迟泳道经
-    /// [`Self::force_sample_delay`] 强制建器件（与 `#293` 同理），
-    /// 否则恒等静态链丢掉器件会让泳道"报 applied 却静默无效"。
     sample_delay: Vec<SampleDelayParams>,
     /// 调制效果参数（合唱 / 镶边 / 颤音）；空 = 本轨没有调制效果。
     modulation: Vec<ModulationParams>,
     /// 插入式限制器参数；空 = 本轨没有限制器。
-    ///
-    /// ⚠ 它的前瞻延迟（[`LimiterParams::latency_frames`]）**不走模型声明**：
-    /// 渲染计划在离线累加处按参数推导后加进本节点的 `latency`
-    /// （见 [`crate::render::track_latencies`]），否则多轨合流时这一轨整体
-    /// 前移一个前瞻长度。与它同族的离线推导还有磁带饱和与软削波的过采样
-    /// 往返延迟（[`tape_latency_frames`] / [`clipper_latency_frames`]，
-    /// 裁决见 ADR-0078）；⛔ 它**不是**本链唯一会引入延迟的器件。
     limiter: Vec<LimiterParams>,
     /// 软削波器参数；空 = 本轨没有削波器（C-1）。
-    ///
-    /// 链上位置在磁带饱和**之后**、限制器**之前**（母带链 Strip → Tape →
-    /// Clipper → Limiter 的同一顺序）：削波降 crest，限制器只兜底真峰值。
     clipper: Vec<ClipperParams>,
     /// 瞬态塑形参数；空 = 本轨没有瞬态塑形（D3 接线）。
-    ///
-    /// 链上位置在通道条**之后**、磁带**之前**（见模块头 §5）。
     transient: Vec<TransientParams>,
     /// 比特碾碎参数；空 = 本轨没有比特碾碎（D4 接线）。
-    ///
-    /// 链上位置在磁带**之后**、削波器**之前**（见模块头 §5）。
     crusher: Vec<CrushParams>,
     /// 噪声源参数；空 = 本轨没有噪声源（D5 新器件）。
-    ///
-    /// 链上位置在采样延迟**之后**、通道条**之前**（链头，见模块头 §6）。
     noise: Vec<NoiseParams>,
     /// **编译期强制实例化通道条**（任务单 `#266`）。
-    ///
-    /// `true` = 本轨有**非恒等**的 `DeviceParam` 泳道 ⇒ 即使投影结果是"全恒等"
-    /// （`0 dB` ＋ 三级全关，[`Self::effective_strip`] 本来会返回 `None`），也必须有
-    /// 一台器件让块边界的 `set_params` 有落点。恒等泳道**不**置这一位。
     force_strip: bool,
     /// **编译期强制实例化磁带饱和**（`ADR-0062`）。与 [`Self::force_reverb`] 同理：
-    /// `tape_mix: 0` 的静态链会让 [`InsertRuntime`] 丢掉器件。
     force_saturation: bool,
     /// **编译期强制实例化 Freeverb**（`#293`）。
-    ///
-    /// `true` = 本轨有**非恒等**的混响 `DeviceParam` 泳道。投影里 `reverb` 已经是
-    /// `Some`（泳道目标的那个参数名就是 `reverb_of` 的来源），但若静态值是
-    /// `reverb_wet: 0`，[`InsertRuntime::new`] 会因 `is_active()` 为假把器件丢掉 ⇒
-    /// 块边界没有东西可改（“报 applied 却静默无效”）。这一位让运行态仍然建出器件。
     force_reverb: bool,
     /// **编译期强制实例化卷积混响**（`#293`）。与 [`Self::force_reverb`] 同理：
-    /// `conv_wet: 0` 的静态链会让 `InsertRuntime` 丢掉器件。
     force_convolution: bool,
     /// **编译期强制实例化乒乓延迟**（与 `#293` 同理）：静态 `delay_mix: 0`
-    /// 时运行态不建器件，但一条非恒等延迟泳道会在块边界把它拉起来。
     force_delay: bool,
     /// **编译期强制实例化限制器**（与 `#293` 同理）：一条非恒等的限制器泳道
-    /// 在块边界改参数时，器件必须已经存在。
     force_limiter: bool,
     /// **编译期强制实例化削波器**（与 `#293` 同理）：静态 `clipper_mix: 0`
-    /// 时运行态不建器件，但一条非恒等削波泳道会在块边界把它拉起来。
     force_clipper: bool,
     /// **编译期强制实例化瞬态塑形**（与 `#293` 同理）：静态参数恒等
-    /// （两量皆 0）时运行态不建器件，但一条非恒等塑形泳道会在块边界
-    /// 把它拉起来 —— 且包络状态必须从头推进，迟建会让第一块的塑形量不对。
     force_transient: bool,
     /// **编译期强制实例化比特碾碎**（与 `#293` 同理）：碾碎投影为 `Some`
-    /// 即建器件，本位只为族口径齐整（强制位语义与其余族一致）。
     force_crusher: bool,
     /// **编译期强制实例化噪声源**（与 `#293` 同理）：静态参数恒等
-    /// （底噪关且爆裂声关）时运行态不建器件，但一条非恒等噪声泳道会在
-    /// 块边界把它拉起来 —— 且随机流必须从第一块起按种子推进，迟建会
-    /// 让拉起后的噪声排布与从头建器件的渲染不一致。
     force_noise: bool,
     /// **编译期强制实例化采样延迟**（与 `#293` 同理）：静态参数恒等
-    /// （零延迟且不反转）时运行态不建器件，但一条非恒等采样延迟泳道会在
-    /// 块边界把它拉起来 —— 延迟线容量在构造期按满上限配好，迟建会让
-    /// 拉起前的块少算延迟，产物与从头建器件的渲染不一致。
     force_sample_delay: bool,
 }
 
@@ -360,21 +102,8 @@ impl InsertChain {
     }
 
     /// 从模型层的设备链投影（**构造期**，允许分配：卷积的 IR 在这里合成）。
-    ///
-    /// 规则与引擎 `InsertParams::from_devices` 逐条一致：
-    ///
-    /// 1. 只看**非旁通**的 [`DeviceKind::InternalEffect`]；
-    /// 2. 十一件各自取**全部**含该件已识别参数名的设备，按设备链顺序串联执行
-    ///    （T-FIX-2006378：旧口径"每件只取第一个"已废止——它会让后一台同族设备静默零贡献）；
-    /// 3. 未出现的字段保持 `yeban-dsp` 的默认值；
-    /// 4. 同名参数**后者胜**；参数名大小写不敏感；
-    /// 5. 没写旋钮的级不执行（`eq_enabled` 等开关写过的优先）。
-    ///
-    /// `bpm` 只在延迟那一支用到（音符同步换算，见 [`delay_params_from_stage`]）。
     #[must_use]
     pub fn from_devices(devices: &[DeviceDefinition], sample_rate: u32, bpm: f64) -> Self {
-        // [T-FIX-1546] 唯一投影在 yeban_mix::InsertProjection::from_devices。
-        // 本方法取全部器件参数，加上运行态 force_* 位（默认全 false），签名/语义不变。
         let p = yeban_mix::InsertProjection::from_devices(devices, sample_rate, bpm);
         Self {
             strip: p.strip,
@@ -404,9 +133,6 @@ impl InsertChain {
     }
 
     /// 置"强制实例化通道条"位（任务单 `#266`；见模块头 §3.1）。
-    ///
-    /// 调用方在**编译渲染计划之前**按"本轨有没有非恒等的设备参数泳道"设置它；
-    /// `project_inserts_with_forced_instances` 是唯一的生产调用者。
     #[must_use]
     pub const fn with_forced_strip(mut self, force: bool) -> Self {
         self.force_strip = force;
@@ -580,9 +306,6 @@ impl InsertChain {
     }
 
     /// 本链是否为空（没有任何**离线会执行**的器件）。
-    ///
-    /// ⭐ `#303`：**只有压缩参数的通道条算非空** —— 压缩级现在真的执行（§1.1）。
-    /// 反过来说，`compressor_enabled: 0` 且增益/EQ/滤波全关仍是空链（逐位不退化）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.effective_strip().is_empty()
@@ -600,16 +323,6 @@ impl InsertChain {
     }
 
     /// 本链的**静态投影**是否会执行**压缩级**（读数用；⛔ 不是生产判据）。
-    ///
-    /// ⚠ `statically` 是边界，⛔ 不是修饰：pre-pan tap 的**生产唯一判据**是
-    /// [`crate::automation::compressing_nodes_with_lanes`]（静态 ∪ 非恒等
-    /// `compressor_enabled` 泳道，`#309` 起）。本方法只看静态投影 ⇒ 静态关而泳道
-    /// `0 → 1` 时返回 `false`（那正是 `#308` 的缺陷面）；⛔ **拿它做 pre-pan 判据会
-    /// 退回 `#308`**。要判"这条轨会不会压缩"请用上面那个并集入口。
-    ///
-    /// `true` 的条件：投影里有通道条、且 `compressor_enabled` 为真（写了一组压缩参数，
-    /// 或显式 `compressor_enabled != 0`）—— 与 [`Self::effective_strip`] 同一份参数，
-    /// ⛔ 不是第二套判定。
     #[must_use]
     pub fn compresses_statically(&self) -> bool {
         self.effective_strip()
@@ -618,35 +331,12 @@ impl InsertChain {
     }
 
     /// 投影出来的通道条参数（判据用：把"将要交给器件的那个数"变成可读的；按设备链顺序）。
-    ///
-    /// ⚠ 这里保留投影的**原样**（包括 `compressor_enabled`）；`#303` 起运行态照它执行
-    /// （之前是无条件关掉）。
     #[must_use]
     pub fn strip(&self) -> &[ChannelStripParams] {
         &self.strip
     }
 
     /// 实际会交给运行态的通道条参数：`compressor_enabled` **照投影执行**，
-    /// 且"三级全关 + 增益 0 dB + 其余各级都在旁通位"⇒ `None`。
-    ///
-    /// ⭐ **`#348`：无开关的级也要算进"是否恒等"**。`hpf` / `dyn_eq` / `width` /
-    /// `mono_below_hz` / `ms_mid_*` 这五处**没有布尔开关**（旁通位就是"参数在
-    /// 中性值"），所以旧判据只看三个 `*_enabled` 与两个增益时，一台**只写了**
-    /// `hpf_hz`（或只写了 `deq_*`、只写了 `width`）的设备会被判成"恒等 ⇒
-    /// 不建级"，整条通道条连一遍都不跑 —— 参数照常进运行态、读出来也对，
-    /// 但**一个样本都没被处理过**。
-    ///
-    /// 实测（Nightfall v12/v13）：总线路由节点上 `hpf_hz = 2000 Hz` 与基线
-    /// **逐字节相同**，而 `runtime_strip` 里明明有 `Some(1000.0)`；7 条声部轨的
-    /// `deq` 开到 `cut 18 dB / threshold −60` 也**一位不动**。两处都是这一条。
-    ///
-    /// 例外：[`Self::force_strip`] 为真时**恒返回 `Some`** —— 那是"有设备参数泳道要改
-    /// 这台器件"的编译期声明（任务单 `#266`），此时"全恒等参数"不是"没有器件"，
-    /// 而是"器件此刻是恒等、等泳道来改它"。
-    /// 实际会交给运行态的通道条参数**列表**（按设备链顺序；已滤掉全恒等者）。
-    ///
-    /// `force_strip` 为真且投影为空时返回一台恒等器件（见 [`Self::effective_strip`] 的
-    /// 单台版说明）；否则只保留非恒等者 —— 一台全恒等通道条不建级（逐位不退化）。
     fn effective_strip(&self) -> Vec<ChannelStripParams> {
         if self.force_strip && self.strip.is_empty() {
             return vec![forced_identity_strip()];
@@ -658,7 +348,6 @@ impl InsertChain {
             .filter(|params| !Self::strip_is_transparent(params))
             .collect();
         if self.force_strip && out.is_empty() {
-            // 全部恒等但有泳道要改 ⇒ 仍需一台器件当落点（取首台原样，不过滤）。
             if let Some(first) = self.strip.first().copied() {
                 out.push(first);
             }
@@ -667,17 +356,12 @@ impl InsertChain {
     }
 
     /// 一台通道条**是否完全透明**（＝跑与不跑逐位相同 ⇒ 可以不建级）。
-    ///
-    /// 判据必须覆盖**全部**级：三个带开关的级看 `*_enabled`，五个不带开关的级看
-    /// 各自的中性值（`#348`）。少看任何一级，那一级就会"参数写进去了但永远不执行"——
-    /// 而这种失败**没有错误码**，只能靠耳朵或逐字节比对发现。
     fn strip_is_transparent(params: &ChannelStripParams) -> bool {
         params.input_gain_db == 0.0
             && params.output_gain_db == 0.0
             && !params.eq_enabled
             && !params.filter_enabled
             && !params.compressor_enabled
-            // ⭐ 无开关的五级（`#348`）：旁通位就是"在中性值"。
             && params.hpf.is_bypassed()
             && params.dyn_eq.is_bypassed()
             && params.width == 1.0
@@ -732,11 +416,6 @@ impl Default for InsertChain {
 }
 
 /// 把整个工程的每轨设备链投成"节点 → 插入链"（**只收录非空链**）。
-///
-/// 调用方把这张表交给 [`crate::render::RenderPlan::compile_with_latencies_and_inserts`]。
-/// 本函数**不剔除任何节点**（包括 master）：`#173` 起渲染计划对**每个**节点挂链，
-/// 主总线与其它总线走同一条"求和之后 → 插入"⇒ 这里若偷偷剔掉 master，导出里
-/// 主总线的设备就又听不到了。⛔ 本函数不做"猜主总线"的第二套判断。
 #[must_use]
 pub fn project_inserts(
     tracks: &BTreeMap<EntityId, TrackV3>,
@@ -752,10 +431,6 @@ pub fn project_inserts(
 }
 
 /// 编译期强制实例化的**按器件族**集合（任务单 `#293`；`#266` 的通道条是其中一族）。
-///
-/// 由 `yeban_render::automation::forced_insert_instances` 从“非恒等的 `DeviceParam`
-/// 泳道”算出来 —— 两个导出（MCP / app）用**同一份**扫描器。空集等价于
-/// [`project_inserts`]（逐字节不退化）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ForcedInsertInstances {
     /// 需要强制实例化通道条的轨。
@@ -804,9 +479,6 @@ impl ForcedInsertInstances {
 }
 
 /// 与 [`project_inserts`] 相同，但按 [`ForcedInsertInstances`] **强制实例化**对应器件。
-///
-/// 理由见模块头 §3.1（通道条）与本单 `#293`（混响/卷积的 `wet = 0` 静态链）：
-/// 恒等泳道**不**进集合 ⇒ 产物与没有泳道逐字节相同。
 #[must_use]
 pub fn project_inserts_with_forced_instances(
     tracks: &BTreeMap<EntityId, TrackV3>,
@@ -839,10 +511,6 @@ pub fn project_inserts_with_forced_instances(
 }
 
 /// 与 [`project_inserts`] 相同，但给 `forced_strip` 里的每条轨**强制实例化通道条**
-/// （任务单 `#266`；理由见模块头 §3.1）。
-///
-/// 这是 [`project_inserts_with_forced_instances`] 的**只含通道条**的包装：保留它
-/// 是为了既有调用点/判据的签名不变；混响与卷积的强制位由新函数承担。
 #[must_use]
 pub fn project_inserts_with_forced_strips(
     tracks: &BTreeMap<EntityId, TrackV3>,
@@ -858,23 +526,6 @@ pub fn project_inserts_with_forced_strips(
 }
 
 /// 本工程里**静态投影**会执行压缩级的节点集合（任务单 `#303` 的 pre-pan tap 预扫描）。
-///
-/// ⚠ 自 `#309` 起这**不是**生产判据的完整答案：pre-pan tap 还要看**非恒等
-/// `compressor_enabled` 泳道**（静态关的压缩器可以被泳道打开）。生产唯一入口是
-/// [`crate::automation::compressing_nodes_with_lanes`]，它把本函数（静态那一半）与
-/// 泳道那一半取并集；本函数保留为"静态投影"的可读投影与判据的对照。
-///
-/// ## 为什么需要"预扫描"
-///
-/// 两个导出（app 的 `render_core` / MCP 的 `domain::render`）必须在**构造音源之前**
-/// 知道"哪些轨会压缩" —— 因为"检波器看声相之前"这条裁决要求把**这些轨**的声相从
-/// 源侧搬到 `RenderPlan` 的输出级。插入链本身在音源之后才投影，所以这里用
-/// **同一份投影入口**（[`strip_source_params`]，与 `from_devices` 同一条"首个来源"
-/// 规则）做一次轻量预扫描：⛔ 不建运行态、⛔ 不烘卷积 IR。
-///
-/// 返回集合与 [`InsertChain::compresses_statically`] 在**同一份工程 + 同一份设备链**上
-/// 必须同解；判据 `statically_compressing_nodes_agree_with_the_compiled_chains`
-/// （`tests/insert_chain.rs`）钉住。
 #[must_use]
 pub fn statically_compressing_nodes(tracks: &BTreeMap<EntityId, TrackV3>) -> BTreeSet<EntityId> {
     tracks
@@ -887,28 +538,6 @@ pub fn statically_compressing_nodes(tracks: &BTreeMap<EntityId, TrackV3>) -> BTr
 }
 
 /// 本轨是否仍有**离线路径没有消费**的设备参数（MCP 的 `deviceChainDsp` 登记口径）。
-///
-/// 返回 `true` 的条件（任一成立）：
-///
-/// - 有**非旁通**设备是外部插件（[`DeviceKind::ExternalInstrument`] /
-///   [`DeviceKind::ExternalEffect`]）；
-/// - 有**非旁通**的 [`DeviceKind::InternalInstrument`] 设备带着**引擎不认**的
-///   参数名（音源参数自 `#268` 起由 `yeban-engine` 的
-///   [`ToneParams::from_devices`] 真实求值 —— 音色/`osc*_wave` 就在其中；
-///   名单是引擎的权威清单 [`yeban_engine::synth::is_consumed_instrument_param`]，
-///   ⛔ 不是本 crate 手抄的第二张表；**全部参数都在名单里**（含**空参数** ⇒
-///   出厂默认音色）⇒ 这条设备**不再**登记）；
-/// - 有**非旁通**的 [`DeviceKind::InternalEffect`] 设备一个参数都没写
-///   （"没有参数可求值"不是"已经求值"—— 与既有 MCP 判据的口径一致）；
-/// - 有**非旁通** [`DeviceKind::InternalEffect`] 设备的任一参数名不在本切片的
-///   白名单里（未知第三方旋钮 / 刻意不认的 `filter_cutoff_hz` / `reverb_mix` /
-///   `reverb_width`）；
-///
-/// 全部非旁通设备都被**某条**离线路径真的执行 ⇒ `false` ⇒ MCP 不再登记
-/// `deviceChainDsp`（报一个已经做到的键就是假话）。增益 / EQ / 滤波 / 压缩
-/// （T-FIX-2014226：通道条第二台及之后的设备不再登记——多源已执行；自动化仍只落来源设备。）
-/// 由通道条执行（压缩自 `#303` 起，见 §1.1）；音源参数由引擎执行（自 `#268`，
-/// G5 把这一半如实接进本判据）。
 #[must_use]
 pub fn track_has_unhandled_dsp(track: &TrackV3) -> bool {
     let hosted = hosted_external_device_indices(track);
@@ -918,9 +547,6 @@ pub fn track_has_unhandled_dsp(track: &TrackV3) -> bool {
 }
 
 /// 全链版的未消费判据（T-FIX-2012324）：与 [`track_has_unhandled_dsp`] 同口径，
-/// 但外部效果器按**全部**非旁通、带绑定的台数算 —— MCP 与 GUI 导出自本单起都走
-/// 全链装配，第二台起的绑定效果器也被宿主并消费，不再登记 `deviceChainDsp`。
-/// 乐器仍首台胜出（每轨 1 乐器），lane 链口径不受影响。
 #[must_use]
 pub fn track_has_unhandled_dsp_for_chain(track: &TrackV3) -> bool {
     let (plugin, effects) = hosted_external_device_indices_for_chain(track);
@@ -932,10 +558,6 @@ pub fn track_has_unhandled_dsp_for_chain(track: &TrackV3) -> bool {
 }
 
 /// 本次装配**真的宿主并消费**的外部设备槽位（ADR-0069 的 first-source 口径）：
-/// 首个非旁通、带绑定的外部乐器 / 外部效果器。
-///
-/// 返回 `(hosted_plugin_index, hosted_effect_index)`。MCP 的 `externalPlugins`
-/// 与 `deviceChainDsp` 两条登记共用这一份事实 —— 两处各算一份必然漂移。
 #[must_use]
 pub fn hosted_external_device_indices(track: &TrackV3) -> (Option<usize>, Option<usize>) {
     let plugin = track.devices.iter().position(|device| {
@@ -948,11 +570,6 @@ pub fn hosted_external_device_indices(track: &TrackV3) -> (Option<usize>, Option
 }
 
 /// 全链版的宿主槽位（T-FIX-2012324）：乐器仍首台胜出，效果器取**全部**非旁通、
-/// 带绑定的台（按设备表顺序）。与 [`crate::plugin_hosting::hosted_effect_indices`]
-/// 同一份事实 —— 两处各算一份必然漂移。
-///
-/// 返回 `(hosted_plugin_index, hosted_effect_indices)`。MCP 的 `externalPlugins`
-/// 与 `deviceChainDsp` 两条登记（全链口径）共用这一份事实。
 #[must_use]
 pub fn hosted_external_device_indices_for_chain(track: &TrackV3) -> (Option<usize>, Vec<usize>) {
     let plugin = crate::plugin_hosting::hosted_instrument_index(track);
@@ -961,14 +578,6 @@ pub fn hosted_external_device_indices_for_chain(track: &TrackV3) -> (Option<usiz
 }
 
 /// 一台**轨**设备有没有未被任何离线路径消费的部分（[`track_has_unhandled_dsp`]
-/// 的逐台核，两处共用一条，⛔ 不许抄第二份）。
-///
-/// `index` 是设备在**轨设备链**里的槽位；lane 链没有宿主外部器件的执行路径，
-/// 传 `None` 与 `(None, &[])` ⇒ 外部器件一律算未消费。
-///
-/// `hosted` 是本次装配真的宿主并消费的外部槽位：乐器一个槽（首台胜出），
-/// 效果器一列（first-source 口径传 1 台；全链口径传全部台数 —— T-FIX-2012324
-/// 下第二台起的绑定效果器同样被消费）。
 fn device_has_unhandled_dsp(
     device: &DeviceDefinition,
     index: Option<usize>,
@@ -988,28 +597,14 @@ fn device_has_unhandled_dsp(
         DeviceKind::InternalInstrument => device.params.iter().any(|param| {
             !yeban_engine::synth::is_consumed_instrument_param(&param.name.to_ascii_lowercase())
         }),
-        DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect => {
-            // ⭐ T-FIX-417：只有**本次真的被宿主并消费**的那台不算未消费；
-            // 第二台及未绑定/未宿主的仍如实登记（⛔ 不许把真缺口也修没）。
-            // 全链口径（T-FIX-2012324）：`hosted.1` 是全部绑定效果器，
-            // 第二台起同样被宿主并消费，不再登记。
-            match index {
-                Some(index) => Some(index) != hosted.0 && !hosted.1.contains(&index),
-                None => true,
-            }
-        }
+        DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect => match index {
+            Some(index) => Some(index) != hosted.0 && !hosted.1.contains(&index),
+            None => true,
+        },
     }
 }
 
 /// ⭐ 逐件链版的未消费判据（逐件处理线期 3）：`track.lane_chains` 里的设备
-/// 有没有**不会被逐件渲染执行**的部分。与轨版同口径、但执行面不同：
-///
-/// - lane 链由 [`InsertChain::from_devices`] 在**链内**投影（多源规则在
-///   链内同样成立：T-FIX-2014226，链内第二台起的通道条设备同样逐台串联执行，不再登记）；
-/// - 链内**没有**乐器与外部器件的执行路径：非旁通的
-///   `InternalInstrument` / `ExternalInstrument` / `ExternalEffect`
-///   放在 lane 链里永远不会发声 ⇒ 一律算未消费（⛔ 不许静默装作支持）；
-/// - `InternalEffect` 的名字口径与轨版逐字相同（同一张拼写表）。
 #[must_use]
 pub fn lane_chain_has_unhandled_dsp(track: &TrackV3) -> bool {
     track.lane_chains.iter().any(|chain| {
@@ -1022,39 +617,16 @@ pub fn lane_chain_has_unhandled_dsp(track: &TrackV3) -> bool {
 }
 
 /// 本切片**消费**的参数名（小写）全集。
-///
-/// 它**不是**另一张表：名字来自 [`DeviceParamField::from_name`]（通道条 — 含自
-/// `#304` 起的压缩 14 拼写 — / 磁带饱和 / 混响 / 卷积标量 / 延迟的**同一张**拼写表）＋ 四个
-/// **构造期** IR 形状名字（`conv_ir_decay*` / `conv_ir_seed` / `conv_ir_stereo`，静态投影会消费它们，
-/// 但自动化不落点）。
-///
-/// ⚠ 自 `#304` 起**压缩不再有第二张表**：14 个拼写住在 [`StripField::SPELLINGS`]，
-/// 静态投影（[`StripProjection::apply`]）与自动化（`DeviceParamField::from_name`）
-/// 读的是同一组名字。刻意**不**在里面的仍是 `reverb_mix` / `reverb_width`
-/// （引擎同样不认）。写这些名字的设备会被 [`track_has_unhandled_dsp`] 如实登记。
 fn is_supported_param(name: &str) -> bool {
     DeviceParamField::from_name(name).is_some()
         || matches!(
             name,
             "conv_ir_decay_s" | "conv_ir_decay" | "conv_ir_seed" | "conv_ir_stereo"
         )
-        // 内置乐器参数：PolySynth 与模态都由 `ToneParams::from_devices` 在每次
-        // 快照构造时重新投影 ⇒ setParam 写入会改变导出声音。名单读引擎的权威
-        // 常量（含 24 个 PolySynth 键 + 13 个 modal_* 键），⛔ 不在渲染层另抄。
         || yeban_engine::synth::CONSUMED_INSTRUMENT_PARAMS.contains(&name)
 }
 
 /// 本轨通道条的**来源设备下标**：`from_devices` 的"首个含已识别通道条名字的设备"规则。
-///
-/// 与 [`InsertChain::from_devices`] 同式：跳过**旁通**设备与非 [`DeviceKind::InternalEffect`]
-/// 设备，再要求 `strip_of` 认出一组通道条名字。`None` = 本轨没有通道条来源。
-///
-/// 设备参数自动化（任务单 `#266`）只能落在**这一台**设备上：`AutomationTarget::DeviceParam`
-/// 的 `slot_index` 若是别的下标，那个参数**不是**进 DSP 的那一份 ⇒ 不落点
-/// （由 [`crate::automation::device_param_lane_is_applicable`] 如实回答）。
-///
-/// 其余带通道条名字的设备（T-FIX-2014226：多源已执行——它们的通道条参数由投影逐台串联执行；
-/// “来源”只决定自动化落点与静态投影基值，不再决定哪些参数执行）。
 #[must_use]
 pub fn strip_source_slot(track: &TrackV3) -> Option<usize> {
     track.devices.iter().position(|device| {
@@ -1077,9 +649,6 @@ pub fn saturation_source_params(track: &TrackV3) -> Option<TapeParams> {
 }
 
 /// 本轨 **磁带饱和来源设备**的下标（`from_devices` 的“首个含已识别饱和名字的设备”）。
-///
-/// 与 [`strip_source_slot`] 同一条规则；自动化只能落在这一台上，指向别的下标
-/// 那个参数**不是**进 DSP 的那一份。
 #[must_use]
 pub fn saturation_source_slot(track: &TrackV3) -> Option<usize> {
     track.devices.iter().position(|device| {
@@ -1088,9 +657,6 @@ pub fn saturation_source_slot(track: &TrackV3) -> Option<usize> {
 }
 
 /// 本轨 **Freeverb 来源设备**的下标（`from_devices` 的“首个含已识别混响名字的设备”）。
-///
-/// 与 [`strip_source_slot`] 同一条规则；自动化只能落在这一台上，指向别的下标
-/// 那个参数**不是**进 DSP 的那一份。
 #[must_use]
 pub fn reverb_source_slot(track: &TrackV3) -> Option<usize> {
     track.devices.iter().position(|device| {
@@ -1123,9 +689,6 @@ pub fn convolution_source_params(track: &TrackV3) -> Option<ConvolutionReverbPar
 }
 
 /// 本轨 **乒乓延迟来源设备**的下标（`from_devices` 的“首个含已识别延迟名字的设备”）。
-///
-/// 与 [`strip_source_slot`] 同一条规则；自动化只能落在这一台上，指向别的下标
-/// 那个参数**不是**进 DSP 的那一份。
 #[must_use]
 pub fn delay_source_slot(track: &TrackV3) -> Option<usize> {
     track.devices.iter().position(|device| {
@@ -1136,20 +699,11 @@ pub fn delay_source_slot(track: &TrackV3) -> Option<usize> {
 }
 
 /// 单台设备 → 限制器参数（`None` = 一个已识别的限制器名字都没有）。
-///
-/// 与 [`tape_of`] 同式：只认 [`LimiterField::SPELLINGS`]（`limiter_` 前缀），
-/// 未写字段保持 [`LimiterParams::DEFAULT`]。
-///
-/// ⚠ 这里**不**做 dB→线性换算：换算需要采样率，而采样率在
-/// [`InsertRuntime::new`] 手里。投影只负责"哪些字段被写过"。
 fn limiter_of(device: &DeviceDefinition) -> Option<LimiterParams> {
-    // [T-FIX-1546] 委托 yeban_mix 的唯一投影（签名不变，供 source_* 判据）。
     yeban_mix::limiter_of(device)
 }
 
 /// 本轨 **限制器来源设备**的下标（`from_devices` 的"首个含已识别限制器名字的设备"）。
-///
-/// 与 [`strip_source_slot`] 同一条规则；自动化只能落在这一台上。
 #[must_use]
 pub fn limiter_source_slot(track: &TrackV3) -> Option<usize> {
     track.devices.iter().position(|device| {
@@ -1167,13 +721,6 @@ pub fn limiter_source_params(track: &TrackV3) -> Option<LimiterParams> {
 }
 
 /// 本轨限制器引入的**上报延迟**（帧）——**全部**限制器设备的前瞻之和。
-///
-/// 渲染计划（[`crate::render::track_latencies`]）要用它，才能让 PDC 把这一轨的
-/// 前瞻延迟补回去。没有限制器 ⇒ 0 帧。
-///
-/// T-FIX-2006378：多台限制器逐台串联执行，每台的前瞻都要补 ⇒ 求和（旧口径只读
-/// 首台来源设备，会让第二台起的前瞻漏报）。旁通设备不计入（`limiter_of` 只看
-/// 非旁通设备，与"器件真的会被建出来"同一条规则）。
 #[must_use]
 pub fn limiter_latency_frames(track: &TrackV3) -> u32 {
     track
@@ -1186,27 +733,8 @@ pub fn limiter_latency_frames(track: &TrackV3) -> u32 {
 }
 
 /// 本轨磁带饱和引入的**离线推导延迟**（帧）[ADR-0078]。
-///
-/// 磁带与削波的过采样往返延迟**不写进模型声明**：声明被实时计划共用，
-/// 而实时池**也执行**磁带、只是实时计划**不补**这笔延迟；软削波只在离线
-/// 链执行。写进声明会让实时计划去补实时路径并不补的延迟，且离线推导会与
-/// 声明重复相加。因此与限制器前瞻同一口径：离线累加处
-/// （[`crate::render::track_latencies`]）按参数推导。裁决全文见 ADR-0078。
-///
-/// 推导方法与 [`InsertRuntime::new`] 的建成判定**逐字同构**：按来源设备的
-/// 投影参数构造一台 [`TapeSaturation`]，`configure` 到渲染采样率后读它自己的
-/// 读数 —— 武装（`drive > 0` 且 `mix > 0`）时 [`TapeSaturation::latency_samples`]
-/// （固定 2 倍过采样往返 = [`OS_LATENCY`]），wow/flutter 武装时再加
-/// [`TapeSaturation::modulation_latency_samples`]（中心延迟名义值，随参数与
-/// 采样率变）。公式只存在于 `yeban-dsp` 一处，本函数不复制。
-///
-/// ⚠ 静态边界：运行态在「静态不武装但有非恒等自动化泳道」时经强制实例化
-/// 仍会建出器件（`force_saturation`），那种情形下块边界拉起的延迟不在本
-/// 静态读数内 —— 与 [`limiter_latency_frames`] 只读静态参数同一条边界。
 #[must_use]
 pub fn tape_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
-    // T-FIX-2006378：多台磁带逐台串联执行，每台武装的过采样往返都要补 ⇒ 求和
-    // （旧口径只读首台来源设备）。不武装的设备不建级 ⇒ 不计入。
     let mut total = 0u32;
     for params in track
         .devices
@@ -1227,21 +755,6 @@ pub fn tape_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
 }
 
 /// 本轨软削波引入的**离线推导延迟**（帧）[ADR-0078]。
-///
-/// 与 [`tape_latency_frames`] 同一裁决：过采样往返延迟只在离线累加处推导，
-/// ⛔ 不写模型声明。判决点只有 [`clipper_source_slot`] 一处，且与运行态的
-/// 建成门同一条规则（净化后 `mix == 0` ⇒ 恒等 ⇒ 运行态不建器件 ⇒ 0 帧）。
-///
-/// 级联通式（从 `yeban-dsp/src/clipper.rs` 的 `process_channel` 级联结构读出，
-/// 并经冲激响应实测钉死，T-DRUM-9）：第 k 级（0 起）是一台
-/// [`yeban_dsp::oversample::Oversampler2x`]，其往返延迟是 [`OS_LATENCY`]
-/// 个**它自己的基础速率**样本 ⇒ 折回基础采样率是 `OS_LATENCY / 2^k`；
-/// 上行 s 级与下行 s 级对称，总延迟
-/// `2 · Σ_{k=0}^{s-1} OS_LATENCY / 2^k = 2 · OS_LATENCY · (1 − 2^(−s))`。
-/// 实测（48 kHz，冲激响应质心）：1 倍 = 0、2 倍 = 31.000、4 倍 = 46.500、
-/// 8 倍 = 54.25。PDC 表是整帧 ⇒ 就近取整（半值向上）：31 / 47 / 54；
-/// 4 倍档残余的半帧在帧网格之下，不可再补。
-/// 单台削波器的过采样往返延迟（帧；恒等或 0 级 ⇒ 0）。
 fn clipper_latency_frames_for(params: ClipperParams) -> u32 {
     let params = params.sanitised();
     if params.is_identity() {
@@ -1251,21 +764,14 @@ fn clipper_latency_frames_for(params: ClipperParams) -> u32 {
     if stages == 0 {
         return 0;
     }
-    // 整数式：round(2 · OS_LATENCY · (2^s − 1) / 2^s)，半值向上。
     let denom = 1u32 << stages;
     let numerator = 2 * OS_LATENCY as u32 * (denom - 1);
     (numerator + denom / 2) / denom
 }
 
 /// 本轨软削波引入的**离线推导延迟**（帧）——**全部**削波设备的过采样往返之和。
-///
-/// 与 tape_latency_frames 同一裁决：过采样往返延迟只在离线累加处推导，
-/// ⛔ 不写模型声明。T-FIX-2006378：多台削波逐台串联执行，每台的往返都要补 ⇒
-/// 求和（旧口径只读首台来源设备）。恒等参数不建级 ⇒ 不计入。
 #[must_use]
 pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
-    // T-FIX-2006378：多台削波逐台串联执行，每台的过采样往返都要补 ⇒ 求和
-    // （旧口径只读首台来源设备）。恒等参数不建级 ⇒ 不计入。
     track
         .devices
         .iter()
@@ -1276,9 +782,6 @@ pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
 }
 
 /// 单台设备 → 削波器参数（`None` = 一个已识别的削波器名字都没有）。
-///
-/// 与 [`limiter_of`] 同式：只认 [`ClipperField::SPELLINGS`]（`clipper_` 前缀），
-/// 未写字段保持 [`ClipperParams::DEFAULT`]。
 fn clipper_of(device: &DeviceDefinition) -> Option<ClipperParams> {
     yeban_mix::clipper_of(device)
 }
@@ -1294,16 +797,12 @@ pub fn clipper_source_slot(track: &TrackV3) -> Option<usize> {
 }
 
 /// 本轨削波器**来源设备**的投影参数（已 sanitised 口径由 `from_devices` 统一处理；
-/// 本入口返回投影原值，器件 `set_params` 再净化一次）。
 #[must_use]
 pub fn clipper_source_params(track: &TrackV3) -> Option<ClipperParams> {
     let slot = clipper_source_slot(track)?;
     clipper_of(&track.devices[slot])
 }
 /// 单台设备 → 瞬态塑形参数（`None` = 一个已识别的塑形名字都没有）。
-///
-/// 与 [`clipper_of`] 同式：只认 [`TransientField::SPELLINGS`]（`transient_`
-/// 前缀），未写字段保持 [`TransientParams::DEFAULT`]。
 fn transient_of(device: &DeviceDefinition) -> Option<TransientParams> {
     yeban_mix::transient_of(device)
 }
@@ -1319,7 +818,6 @@ pub fn transient_source_slot(track: &TrackV3) -> Option<usize> {
 }
 
 /// 本轨瞬态塑形**来源设备**的投影参数（已 sanitised 口径由 `from_devices`
-/// 统一处理；本入口返回投影原值，器件 `process` 入口再净化一次）。
 #[must_use]
 pub fn transient_source_params(track: &TrackV3) -> Option<TransientParams> {
     let slot = transient_source_slot(track)?;
@@ -1327,9 +825,6 @@ pub fn transient_source_params(track: &TrackV3) -> Option<TransientParams> {
 }
 
 /// 单台设备 → 比特碾碎参数（`None` = 一个已识别的碾碎名字都没有）。
-///
-/// 与 [`transient_of`] 同式：只认 [`CrusherField::SPELLINGS`]（`crush_`
-/// 前缀），未写字段保持 [`CrushParams::DEFAULT`]。
 fn crusher_of(device: &DeviceDefinition) -> Option<CrushParams> {
     yeban_mix::crusher_of(device)
 }
@@ -1352,9 +847,6 @@ pub fn crusher_source_params(track: &TrackV3) -> Option<CrushParams> {
 }
 
 /// 单台设备 → 噪声源参数（`None` = 一个已识别的噪声名字都没有）。
-///
-/// 与 [`crusher_of`] 同式：只认 [`NoiseField::SPELLINGS`]（`noise_`
-/// 前缀），未写字段保持 [`NoiseParams::DEFAULT`]。
 fn noise_of(device: &DeviceDefinition) -> Option<NoiseParams> {
     yeban_mix::noise_of(device)
 }
@@ -1375,7 +867,6 @@ pub fn noise_source_params(track: &TrackV3) -> Option<NoiseParams> {
 }
 
 /// 本轨乒乓延迟**来源设备**的投影期参数（未换算；音符同步换算在 `delay_of` 里做，
-/// 与 `from_devices` 交给器件的同一份换算前输入）。
 #[must_use]
 pub fn delay_source_params(track: &TrackV3) -> Option<DelayStageParams> {
     let slot = delay_source_slot(track)?;
@@ -1383,17 +874,6 @@ pub fn delay_source_params(track: &TrackV3) -> Option<DelayStageParams> {
 }
 
 /// 设备参数落点表（四个器件族的字段枚举 ＋ 拼写表 ＋ 钳制）现读
-/// [`yeban_dsp::device_param`]，这里只做 **re-export**。
-///
-/// 为什么要下移：依赖方向是 `render → engine → dsp`，而实时插入链
-/// （`crates/yeban-engine/src/insert.rs`）与离线渲染链必须读**同一组**"哪个名字有落点、
-/// 落点字段怎么钳制"的规则 ⇒ 唯一能共享的位置是 `yeban-dsp`。⛔ 这里不得再长出第二张表。
-///
-/// ⚠ **导入路径不变**：`yeban_render::inserts::{StripField, TapeField, ReverbField, ConvolutionField,
-/// DelayField, DelayStageParams, DeviceParamField, DeviceParamFamily, sanitised_output_gain_db}` 仍然可用（消费方现读 **7** 个
-/// 文件：`yeban-render/src/automation.rs`、`yeban-app/src/engine_host.rs`、
-/// `yeban-app/tests/{compressor_export,device_param_automation_export}.rs`、
-/// `yeban-mcp/src/domain/notes.rs`、`yeban-mcp/tests/{render_audio_clips,fault_vocabulary}.rs`）。
 pub use yeban_dsp::device_param::{
     ClipperField, ConvolutionField, CrusherField, DelayField, DelayStageParams, DeviceParamFamily,
     DeviceParamField, LimiterField, NoiseField, ReverbField, SampleDelayField, StripField,
@@ -1401,11 +881,6 @@ pub use yeban_dsp::device_param::{
 };
 
 /// 通道条被**强制实例化**、但本轨没有投影来源时的参数（任务单 `#266` 的缝）。
-///
-/// 三级全关 ＋ 增益 `0 dB` ⇒ 器件是**逐样本恒等**的直通，只是"此刻由泳道来改它"。
-/// [`InsertChain::effective_strip`] 与
-/// [`crate::automation::applicable_device_param`] 的静态基值都用**这一份**
-/// ⇒ "器件拿到的静态参数"与"恒等判定比的那个静态值"不可能各写一套。
 #[must_use]
 pub fn forced_identity_strip() -> ChannelStripParams {
     ChannelStripParams {
@@ -1417,13 +892,6 @@ pub fn forced_identity_strip() -> ChannelStripParams {
 }
 
 /// 一次**成功解析**的设备参数地址（序数 → 稳定身份）。
-///
-/// 为什么需要翻译：`AutomationTarget::DeviceParam` 的 `slot_index` / `param_index`
-/// 是 `track.devices` / `device.params` 两个 `Vec` 的**下标**，而模型自己的寻址
-/// 口径是 `track_id` + `device_id`（`crates/yeban-model/src/ops.rs` 的
-/// `SetDeviceBypassed` 逐字写着"⛔ 不用下标（`Vec`，增删会移位）"）。于是**中途插一台
-/// 设备**会让泳道静默改指另一台设备，而 `AutomationTarget::validate_against` 仍
-/// `Ok(())`（新下标仍在范围）。本结构不改变那个行为，只把"此刻指到谁"变成读数。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedDeviceParam {
     /// 这个序数**此刻**指到的设备身份。
@@ -1431,17 +899,11 @@ pub struct ResolvedDeviceParam {
     /// 这个序数**此刻**指到的参数名（**原文**，不改大小写）。
     pub param_name: String,
     /// 该名字是否在**本切片真的消费**的白名单里（[`is_supported_param`]，大小写不敏感）。
-    ///
-    /// ⚠ 只判**名字**：不看 `bypassed` / `kind` —— "这台设备会不会被执行"由
-    /// [`track_has_unhandled_dsp`] 与 [`InsertChain`] 各自回答。
     pub is_supported: bool,
 }
 
 impl ResolvedDeviceParam {
     /// 名字解析到了、但 DSP 不认时的**唯一**原因串。
-    ///
-    /// `None` = 名字在[`is_supported_param`] 里。返回 `&'static str` 而不是让调用方
-    /// 各自拼字面量：MCP 读数里 `unresolved: "paramNotSupported"` 只有这一处来源。
     #[must_use]
     pub const fn unresolved_reason(&self) -> Option<&'static str> {
         if self.is_supported {
@@ -1453,9 +915,6 @@ impl ResolvedDeviceParam {
 }
 
 /// 序数地址**解析失败**的原因。
-///
-/// 变体刻意与 `yeban_model::ModelError` 的三种下标错误一一对应，但**不**携带
-/// `len` / 缺失实体：MCP 读数只要一个稳定的原因串，长度由模型的对账入口自己报。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnresolvedReason {
     /// 音轨不存在（`project.tracks` 里没有这个身份）。
@@ -1479,18 +938,6 @@ impl UnresolvedReason {
 }
 
 /// 把 `(track_id, slot_index, param_index)` 这组**序数**翻译成稳定名字
-/// （**唯一实现**：MCP 只调用它，⛔ 不复制一份解析）。
-///
-/// 范围规则与 `AutomationTarget::validate_against`（`crates/yeban-model/src/automation.rs`）
-/// **同式**：先 `track.devices.get(slot_index)`，再 `param_index >= device.params.len()`。
-/// 因此"解析失败"与"模型判目标不存在"不会互相矛盾；反过来，**解析成功也不代表泳道
-/// 没改指** —— 插设备之后同一个序数仍解析成功，只是 `device_id` 换了一台。
-///
-/// # Errors
-///
-/// - 音轨不存在 → [`UnresolvedReason::TrackNotFound`]；
-/// - `slot_index` 越界 → [`UnresolvedReason::SlotOutOfRange`]；
-/// - `param_index` 越界 → [`UnresolvedReason::ParamIndexOutOfRange`]。
 pub fn resolve_device_param(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -1516,38 +963,21 @@ pub fn resolve_device_param(
 }
 
 /// 单台设备 → 通道条参数（`None` = 一个已识别的通道条名字都没有）。
-///
-/// 逐字镜像引擎 `crates/yeban-engine/src/insert.rs` 的 `strip_of` /
-/// `StripProjection`（`from_devices` 的"首个来源"规则也包括在内）：离线与实时
-/// 必须识别**同一组名字**、推导**同一组级开关**，否则 `deviceChainDsp` 的登记
-/// 会与真实求值脱节。镜像由测试 `strip_names_are_the_engine_whitelist` 对账。
 fn strip_of(device: &DeviceDefinition) -> Option<ChannelStripParams> {
-    // [T-FIX-1546] 委托 yeban_mix 的唯一投影。
     yeban_mix::strip_of(device)
 }
 
 /// 单台设备 → 混响参数（`None` = 本设备不是混响来源）。
-///
-/// 名字表是 [`ReverbField::SPELLINGS`]（与自动化**同一张**）；⚠ `reverb_mix` /
-/// `reverb_width` **刻意不认**：与引擎的 `ReverbProjection::apply` 逐字同口径
-/// （这两个名字属于"单声道插入点"那一组，见引擎模块文档 §8.1）。
 fn reverb_of(device: &DeviceDefinition) -> Option<ReverbParams> {
     yeban_mix::reverb_of(device)
 }
 
 /// 单台设备 → 磁带饱和参数（`None` = 一个已识别的饱和名字都没有）。
-///
-/// 与 [`reverb_of`] 同式：只认 [`TapeField::SPELLINGS`]，⛔ 不认裸 `mix` /
-/// `drive`（那是通道条的名字）；未写字段保持 `TapeParams::DEFAULT`。
 fn tape_of(device: &DeviceDefinition) -> Option<TapeParams> {
     yeban_mix::tape_of(device)
 }
 
 /// 单台设备 → 卷积的**投影中间态**：`(标量参数, IR 衰减秒, IR 种子, IR 立体声开关)`。
-///
-/// 与 [`convolution_of`] 的识别规则**同一份**；单独拆出来是为了让“来源设备”判定与
-/// 标量参数读取**不用重烘 IR**（[`convolution_source_slot`] /
-/// [`convolution_source_params`]）。`None` = 本设备不是卷积来源。
 fn convolution_projection(
     device: &DeviceDefinition,
 ) -> Option<(ConvolutionReverbParams, f32, u32, bool)> {
@@ -1555,10 +985,6 @@ fn convolution_projection(
 }
 
 /// 单台设备 → 延迟的**投影中间态**（`None` = 本设备不是延迟来源）。
-///
-/// 与 [`convolution_projection`] 同一款拆分：让"来源设备"判定与"器件参数"读取
-/// 不用重复换算（[`delay_source_slot`] / [`delay_source_params`]）。
-/// 名字表是 [`DelayField::SPELLINGS`]（与自动化**同一张**）。
 fn delay_projection(device: &DeviceDefinition) -> Option<DelayStageParams> {
     yeban_mix::delay_projection(device)
 }
@@ -1575,9 +1001,6 @@ fn delay_of(device: &DeviceDefinition, bpm: f64) -> Option<DelayParams> {
 }
 
 /// 本轨 **采样延迟来源设备**的下标（`from_devices` 的"首个含已识别采样延迟名字的设备"）。
-///
-/// 与 [`strip_source_slot`] 同一条规则；自动化只能落在这一台上，指向别的下标
-/// 那个参数**不是**进 DSP 的那一份。
 #[must_use]
 pub fn sample_delay_source_slot(track: &TrackV3) -> Option<usize> {
     track.devices.iter().position(|device| {
@@ -1588,7 +1011,6 @@ pub fn sample_delay_source_slot(track: &TrackV3) -> Option<usize> {
 }
 
 /// 本轨采样延迟**来源设备**的投影参数（未 sanitised；`SampleDelayField::sanitise`
-/// 与器件 `process` 的钳制是同一次，恒等判定用它）。
 #[must_use]
 pub fn sample_delay_source_params(track: &TrackV3) -> Option<SampleDelayParams> {
     let slot = sample_delay_source_slot(track)?;
@@ -1616,9 +1038,6 @@ pub fn modulation_source_slot(track: &TrackV3) -> Option<usize> {
 }
 
 /// 一条链的**运行态**（每个渲染节点一份）。
-///
-/// 构造期把全部缓冲与器件状态准备好；逐块处理**零分配**。器件状态跨块存活，
-/// 因此 [`Self::reset`] 必须在每次 `execute` 开始时调用（复位契约）。
 pub(crate) struct InsertRuntime {
     /// 通道条状态（输入增益 → EQ → 低通 → **动态** → 输出增益；动态级自 `#303` 起执行）。
     strip: Vec<ChannelStrip>,
@@ -1631,12 +1050,8 @@ pub(crate) struct InsertRuntime {
     /// 乒乓延迟状态；`None` = 不动（静态 `delay_mix` 钳制后为 0 且未强制）。
     delay: Vec<Delay>,
     /// 延迟当前参数（块边界自动化改这一份；`process` 按钳制后 `mix` 门控，
-    /// 见 [`Self::process`] 的 `-0.0` 注记）。
     delay_params: Vec<DelayParams>,
     /// 采样延迟状态（手动相位对齐第一层）；`None` = 不动（恒等参数）。
-    ///
-    /// 位置是链的**最前**（通道条之前）：`process` / `process_with_key` 都在
-    /// 去交错之后、通道条之前先过它。
     sample_delay: Vec<SampleDelay>,
     /// 采样延迟当前参数（块边界自动化改这一份；`process` 每块读它）。
     sample_delay_params: Vec<SampleDelayParams>,
@@ -1661,7 +1076,6 @@ pub(crate) struct InsertRuntime {
     /// 噪声源状态；`None` = 不动（参数恒等且未强制，或本轨没有噪声源）。
     noise: Vec<NoiseSource>,
     /// 噪声源当前参数（块边界自动化改这一份；器件按块读它，种子变化
-    /// 在块头重播种）。
     noise_params: Vec<NoiseParams>,
     /// 采样率：只为把限制器的 dB/ms 参数换算成器件域（构造期一次，之后复用）。
     sample_rate: f32,
@@ -1680,9 +1094,6 @@ pub(crate) struct InsertRuntime {
 }
 
 /// 通道条**动态级**的只读读数（任务单 `#303`；[`crate::render::InsertMeterReading`]
-/// 的原料）。
-///
-/// 全部来自器件自己的计数器 —— ⛔ 本层不另做测量。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StripMeter {
     /// 通道条处理过的帧数（自本次 `execute` 起）。
@@ -1711,14 +1122,8 @@ impl InsertRuntime {
     }
 
     /// 从一条非空链构造运行态（`block_size` 是单块帧数，`sample_rate` 是采样率）。
-    ///
-    /// **只在控制路径调用**（允许分配：卷积核与混响延迟线在这里建起来）。
     pub(crate) fn new(chain: &InsertChain, sample_rate: u32, block_size: usize) -> Self {
         let sample_rate_f32 = sample_rate as f32;
-        // T-FIX-2006378：每族按设备链顺序建**全部**器件（旧口径只取第一台已废止）。
-        // 带 `*_params` 的族（延迟 / 采样延迟 / 限制器 / 削波 / 瞬态 / 碾碎 / 噪声）
-        // 状态与参数**同进同出**（只建出状态才推参数），长度恒相等；自动化仍只改
-        // 实例 0（见 `apply_device_params`）。
         let strip = chain
             .effective_strip()
             .into_iter()
@@ -1731,7 +1136,6 @@ impl InsertRuntime {
                 let mut state = TapeSaturation::new();
                 state.configure(sample_rate_f32);
                 state.set_params(params);
-                // ⭐ `ADR-0062`：与 Freeverb 同一条缝（静态 `tape_mix: 0`）。
                 if state.is_active() || chain.is_forced_saturation() {
                     Some(state)
                 } else {
@@ -1746,9 +1150,6 @@ impl InsertRuntime {
                 let mut state = Reverb::new();
                 state.set_sample_rate(sample_rate_f32);
                 state.set_params(params);
-                // ⭐ `#293`：静态 `reverb_wet: 0` 时器件 `is_active()` 为假，但一条
-                // 非恒等泳道会在块边界把它拉起来 ⇒ 强制位为真时必须保留这个实例，
-                // 否则“报 applied、却静默无效”。
                 if state.is_active() || chain.is_forced_reverb() {
                     Some(state)
                 } else {
@@ -1764,7 +1165,6 @@ impl InsertRuntime {
                 state.set_sample_rate(sample_rate_f32);
                 let ir = plan.ir();
                 let silence = vec![0.0f32; ir.len()];
-                // 立体声开：四通路喂（左 IR，零，零，右 IR）；关：双单声道（与修前逐位相同）。
                 let frames = match plan.ir_r() {
                     Some(right) => state.set_impulse_response(ir, &silence, &silence, right),
                     None => state.set_impulse_response(ir, &silence, &silence, ir),
@@ -1773,7 +1173,6 @@ impl InsertRuntime {
                     return None;
                 }
                 state.set_params(plan.params());
-                // ⭐ `#293`：与 Freeverb 同一条缝（静态 `conv_wet: 0`）。
                 if state.is_active() || chain.is_forced_convolution() {
                     Some(state)
                 } else {
@@ -1781,10 +1180,6 @@ impl InsertRuntime {
                 }
             })
             .collect::<Vec<_>>();
-        // 乒乓延迟：建级门是钳制后 `mix != 0`（与 `#293` 同一条缝：静态
-        // `delay_mix: 0` 时不建器件，强制位为真时保留实例供块边界拉起）。
-        // 门用钳制值（非有限 ⇒ 0 ⇒ 不建），不用原始值：`NaN != 0.0` 为真，
-        // 拿原始值当门会把一台恒 0 的器件建出来。
         let mut delay = Vec::new();
         let mut delay_params = Vec::new();
         let delay_source: Vec<DelayParams> = if chain.delay.is_empty() && chain.is_forced_delay() {
@@ -1824,11 +1219,6 @@ impl InsertRuntime {
             limiter.push(InsertLimiter::with_config(params.config(sample_rate_f32)));
             limiter_params.push(params);
         }
-        // 采样延迟：建级门是**非恒等**（零延迟且不反转 ⇒ 直通，不建器件）。
-        // 强制位为真时保留实例供块边界拉起（与瞬态/噪声同理）：延迟线容量在
-        // 构造期按满上限配好，迟建会让拉起前的块少算延迟。
-        // 容量 = 满上限（离线侧不省缓冲：块与块之间没有武装期重建，`configure`
-        // 一次建满 `MAX + 1` 帧；`process` 按参数钳制到 `容量 − 1`）。
         let mut clipper = Vec::new();
         let mut clipper_params = Vec::new();
         let clipper_source: Vec<ClipperParams> =
@@ -1864,9 +1254,6 @@ impl InsertRuntime {
             sample_delay.push(state);
             sample_delay_params.push(params);
         }
-        // 瞬态塑形：建级门是**非恒等**（两量皆 0 是逐位恒等 ⇒ 整级跳过、
-        // 状态不推进，与恒等同解）；强制位为真时保留实例供块边界拉起，
-        // 且包络状态从第一块起推进（迟建会让拉起后的塑形量不对）。
         let mut transient = Vec::new();
         let mut transient_params = Vec::new();
         let transient_source: Vec<TransientParams> =
@@ -1882,8 +1269,6 @@ impl InsertRuntime {
             transient.push(TransientShaper::new());
             transient_params.push(params);
         }
-        // 比特碾碎：缺省参数不是逐位恒等（16 bit 量化真实改低位）⇒
-        // 没有恒等门，投影为 `Some` 即建（与限制器同款）。
         let mut crusher = Vec::new();
         let mut crusher_params = Vec::new();
         let crusher_source: Vec<CrushParams> =
@@ -1896,10 +1281,6 @@ impl InsertRuntime {
             crusher.push(BitCrusher::new());
             crusher_params.push(params);
         }
-        // 噪声源：建级门是**非恒等**（底噪关且爆裂声关是逐位恒等 ⇒ 整级
-        // 跳过、随机流不推进，与恒等同解）；强制位为真时保留实例供块边界
-        // 拉起，且随机流从第一块起按种子推进（迟建会让拉起后的排布与
-        // 从头建器件的渲染不一致）。实例按投影种子构造。
         let mut noise = Vec::new();
         let mut noise_params = Vec::new();
         let noise_source: Vec<NoiseParams> = if chain.noise.is_empty() && chain.is_forced_noise() {
@@ -1985,23 +1366,9 @@ impl InsertRuntime {
     }
 
     /// 把一个新的**原生绝对值**交给某个插入器件的字段并**重算系数**
-    /// （`#266` 开 `output_gain_db` / `#267` 扩到通道条整组 / `#293` 扩到 Freeverb
-    /// 与卷积的标量字段 / `#304` 扩到压缩 8 字段；`ChannelStrip::set_params` /
-    /// `Reverb::set_params` / `ConvolutionReverb::set_params` 是各自**唯一**入口）。
-    ///
-    /// 调用纪律（器件自己不做平滑，模块头 §4 的器件纪律）：
-    ///
-    /// - **只在块边界**调用（自动化块的 128 帧起点）—— 改的是**参数**，⛔ 不是逐样本
-    ///   乘一个增益；
-    /// - 三个 `set_params` 都**不清状态**（EQ 双二阶 / 滤波器 / 梳状线 / 卷积尾 /
-    ///   **压缩器弹道**保留），因此块与块之间没有复位爆音；混响/卷积的 `set_params`
-    ///   的预延迟长度变化会清对应延迟线（器件文档 §6 / §2.2，本单不另做平滑）；
-    /// - 写哪个字段由 [`DeviceParamField`] 决定（对应器件为 `None` 时什么都没发生 ——
-    ///   恒等泳道根本不会走到这里）。
     pub(crate) fn apply_device_params(&mut self, field: DeviceParamField, value: f32) {
         match field {
             DeviceParamField::Strip(field) => {
-                // T-FIX-2006378：自动化仍只落实例 0（首台设备；`strip_source_index` 同口径）。
                 if let Some(strip) = self.strip.first_mut() {
                     let mut params = strip.params();
                     field.store(&mut params, value);
@@ -2029,9 +1396,6 @@ impl InsertRuntime {
                     convolution.set_params(params);
                 }
             }
-            // 限制器：五个字段先落进参数结构，再整体 `configure`。
-            // `configure` 不清状态（增益不会被块边界拉回 1.0），因此没有复位爆音。
-            // ⚠ 前瞻若在块边界被改，真实延迟变了而上报值没变 —— 见 `LimiterField` 的文档。
             DeviceParamField::Limiter(field) => {
                 if let (Some(params), Some(limiter)) =
                     (self.limiter_params.first_mut(), self.limiter.first_mut())
@@ -2041,7 +1405,6 @@ impl InsertRuntime {
                     limiter.configure(config);
                 }
             }
-            // 削波器：五字段落进参数结构，再 `set_params`（不清状态）。
             DeviceParamField::Clipper(field) => {
                 if let (Some(params), Some(clipper)) =
                     (self.clipper_params.first_mut(), self.clipper.first_mut())
@@ -2050,8 +1413,6 @@ impl InsertRuntime {
                     clipper.set_params(*params);
                 }
             }
-            // 瞬态塑形 / 比特碾碎：器件不持有参数（按块读运行态这一份），
-            // 块边界只改参数结构，`process` 下一块自然读到（与延迟同款）。
             DeviceParamField::Transient(field) => {
                 if let Some(params) = self.transient_params.first_mut() {
                     field.store(params, value);
@@ -2062,17 +1423,11 @@ impl InsertRuntime {
                     field.store(params, value);
                 }
             }
-            // 噪声源：与瞬态/碾碎同款（器件按块读运行态这一份）；种子
-            // 字段的变化由器件在下一块块头重播种（`process_in_place`
-            // 的种子口径），不在这里动状态。
             DeviceParamField::Noise(field) => {
                 if let Some(params) = self.noise_params.first_mut() {
                     field.store(params, value);
                 }
             }
-            // 采样延迟：与瞬态/碾碎/噪声同款（器件按块读运行态这一份）。
-            // `SampleDelay::process` 每块按参数读延迟线（容量构造期已按
-            // 满上限配好），块边界改参数不需要重建器件。
             DeviceParamField::SampleDelay(field) => {
                 if let Some(params) = self.sample_delay_params.first_mut() {
                     field.store(params, value);
@@ -2087,9 +1442,6 @@ impl InsertRuntime {
                     }
                 }
             }
-            // 延迟的 5 个器件字段直接写进运行参数（`Delay::process` 每块读它）；
-            // 同步四字段是**投影期输入**，块边界没有 `bpm` 可重算 ⇒ 这里不改
-            // `time_s`（同步泳道仍报 applied、仍强制建器件，见 ADR-0061）。
             DeviceParamField::Delay(field) => {
                 if let Some(params) = self.delay_params.first_mut() {
                     match field {
@@ -2109,20 +1461,11 @@ impl InsertRuntime {
     }
 
     /// 原地处理一个**立体声交错**块（`buffer.len() == frames * 2`）。
-    ///
-    /// 顺序：采样延迟 → 噪声源 → 通道条 → 瞬态塑形 → 磁带饱和 → 比特碾碎
-    /// → 削波 → Freeverb → 卷积混响 → 乒乓延迟 → 限制器（模块头 §5/§6）。
-    /// 各级在参数为 0 时
-    /// 整级跳过（状态不推进），与器件自己的 `is_active` 守卫同口径。
-    ///
-    /// ⚠ 延迟的 `mix = 0` 必须**整级跳过**、不能靠"乘零"混过去：`x + 0·w` 在
-    /// `x = -0.0` 时符号翻转（`-0.0 + 0.0 = +0.0`）。门用钳制后 `mix`（非有限 ⇒ 0）。
     pub(crate) fn process(&mut self, buffer: &mut [f32]) {
         self.process_impl(buffer, None);
     }
 
     /// 原地处理一个**立体声交错**块（键模式）：与 [`Self::process`] 共用同一条管线，
-    /// 唯通道条的动态级检波器输入取自 `key`（按 `key_gain` 缩放）。
     pub(crate) fn process_with_key(&mut self, buffer: &mut [f32], key: &[f32], key_gain: f32) {
         self.process_impl(buffer, Some((key, key_gain)));
     }
@@ -2172,11 +1515,9 @@ impl InsertRuntime {
                 right[frame] = buffer[2 * frame + 1];
             }
         }
-        // ⓪ 采样延迟是链的**最前**一级（通道条之前；键信号不延时）。
         for (sample_delay, params) in sample_delay.iter_mut().zip(sample_delay_params.iter()) {
             sample_delay.process(*params, &mut left[..frames], &mut right[..frames]);
         }
-        // 噪声源在采样延迟之后、通道条之前（模块头 §6）。
         for (noise, params) in noise.iter_mut().zip(noise_params.iter()) {
             noise.process_in_place(
                 &mut left[..frames],
@@ -2199,11 +1540,9 @@ impl InsertRuntime {
                 strip.process_stereo(&mut left[..frames], &mut right[..frames]);
             }
         }
-        // 调制效果（合唱/镶边/颤音）在通道条之后、瞬态塑形/磁带之前。
         for modulation in modulation.iter_mut() {
             modulation.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
-        // 瞬态塑形在通道条之后、磁带之前（模块头 §5）：包络跟随器看磁带柔化前的信号。
         for (transient, params) in transient.iter_mut().zip(transient_params.iter()) {
             transient.process_in_place(
                 &mut left[..frames],
@@ -2220,7 +1559,6 @@ impl InsertRuntime {
                 &mut tape_scratch[..OS_TAPS - 1 + 2 * frames],
             );
         }
-        // 比特碾碎在磁带之后、削波器之前（模块头 §5）。
         for (crusher, params) in crusher.iter_mut().zip(crusher_params.iter()) {
             crusher.process_in_place(
                 &mut left[..frames],
@@ -2229,7 +1567,6 @@ impl InsertRuntime {
                 *sample_rate,
             );
         }
-        // 削波器在磁带之后、限制器之前（C-1 母带链序）：先削 crest，限制器兜底。
         for clipper in clipper {
             clipper.process(&mut left[..frames], &mut right[..frames]);
         }
@@ -2252,7 +1589,6 @@ impl InsertRuntime {
                 delay.process(*params, &mut left[..frames], &mut right[..frames]);
             }
         }
-        // 限制器是链上**最后**一级：它要看到全部前级处理之后的峰值。
         for limiter in limiter {
             limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
         }

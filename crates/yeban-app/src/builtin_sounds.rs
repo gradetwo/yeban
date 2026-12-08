@@ -1,34 +1,4 @@
 //! ⭐ 内置音源清单（`assets/samples/manifest.json`）—— 音源管理里「内置音源」那一区
-//! 的唯一数据源。
-//!
-//! ## 为什么不是再写一份清单
-//!
-//! 仓库里**已经**有一份 30 条乐器的登记表：`assets/samples/manifest.json`（8.7 MB，
-//! 每条带 `repo` / `pin` / `license` / `total_bytes` / `file_count` / `sfz`，
-//! 并写明"官方仓库**不随包分发**任何采样字节"）。音源管理要列出的正是这些条目 ——
-//! 再手写一份 JSON 就等于第二份真相，**必然**与登记表漂移。
-//!
-//! 因此本模块只做三件事：**读那张表**、**拼出可下载地址**、**交给既有的安装腿**
-//! （[`crate::sound_library`] 的 `download_pack` / `extract_and_place`，⛔ 不另写一条
-//! 解包路径 —— 那里的 zip 炸弹护栏、路径逃逸检查、符号链接拒绝都必须继续生效）。
-//!
-//! ## 下载地址的真实性（如实登记）
-//!
-//! `repo` + `pin` 都是登记表里写死的值，拼出的地址是 GitHub 的**归档直链**：
-//! `https://github.com/<repo>/archive/<pin>.zip`。这是 GitHub 的固定端点（按 commit
-//! 归档），**不是**我们编的镜像地址；登记表里的 `pin` 是 commit sha，因此同一地址
-//! 永远指向同一份字节。
-//!
-//! ⚠ 归档**没有**随附的 SHA-256（GitHub 不发布归档摘要），登记表给的是**逐文件**
-//! 的指纹配方（`fingerprint`）。所以这一条腿装完只做**结构校验**（zip 可解、无逃逸、
-//! 总量在上限内）＋ **落位后逐文件对账**（[`verify_fingerprint`]，样本文件数与总字节
-//! 对不上就整包回滚）。⛔ 不假装"哈希已校验"。
-//!
-//! ## 与远端目录的关系
-//!
-//! 远端 `sounds/catalog.json`（[`crate::sound_library::fetch_catalog`]）仍然保留，
-//! 但音源管理**不再依赖它**：远端挂掉时这一区照常满员（这正是"列表永远是空的"
-//! 那个体验缺口的修法）。
 
 use std::path::{Path, PathBuf};
 
@@ -67,74 +37,42 @@ pub struct BuiltinSound {
     /// 主 SFZ 的相对路径（`Programs/xx.sfz`）。
     pub sfz: String,
     /// 下载地址覆盖（空 = 由 `repo` + `pin` 拼 GitHub commit 归档）。
-    ///
-    /// 只有「社区知名音源」用它：那些仓库没有钉 commit（或者上游只维护分支），
-    /// 地址只能指到 `refs/heads/<branch>.zip` —— ⚠ 这种地址的内容会随上游推进而变，
-    /// 因此**永远**没有摘要可校验（与内置那 28 条钉 commit 的性质不同，如实登记）。
     pub archive_override: String,
     /// 上游**发布包**直链（登记表 `provenance_form == "archive"` 且给的是 zip 才有）。
-    ///
-    /// ⚠ 与 [`Self::archive_url`]（按 commit 的 GitHub 归档）是**两种布局**：
-    /// 发布包解压后顶层就是乐器本体（`Emilyguitar/`、`Meatbass/`），
-    /// 而 commit 归档会多一层 `<repo>-<sha>/`。登记表的 `sfz` 是按发布包写的 ⇒
-    /// 这一档**必须**用发布包，否则装完按登记路径找不到 SFZ（实测 404）。
     pub release_zip: String,
     /// 发布包的 sha256（空 = 未登记 ⇒ 下载后只做结构校验）。
     pub release_sha256: String,
     /// 发布包的**压缩**字节数（0 = 未知）。
-    ///
-    /// ⚠ 下载时能对上的只有这个数：登记表的 `total_bytes` 是**解压后**的素材总量
-    /// （9.4 GiB 那一档），拿它当下载大小会 100% 判"包大小不符"。
     pub release_bytes: u64,
 }
 
 /// ⭐ 几个**知名开源音源**（不在仓库登记表里，但用户会主动想要的那几件）。
-///
-/// 收录标准（三条都满足才进表）：
-/// 1. 许可是 CC0 / CC-BY 一类**允许本地保存与商用**的；
-/// 2. 上游有**可直接下载**的归档地址（本表只收实测 200 的，⛔ 不收"要去网页点两次"的）；
-/// 3. 内容是 SFZ（本仓的采样器认得），不是 SF2 / Kontakt。
-///
-/// ⚠ 如实登记的两条边界：
-/// * 这两个仓库**没有**钉 commit（上游只维护 `master`），所以地址指到分支归档：
-///   内容会变、**没有**摘要可校验 —— 装完只做结构校验与文件数>0 的粗检；
-/// * 体积未登记（0 ⇒ 不做字节对账），界面上大小列显示 `—`。
 #[must_use]
 pub fn community_extras() -> Vec<BuiltinSound> {
-    vec![
-        BuiltinSound {
-            id: "salamander-grand-piano".to_owned(),
-            name: "Salamander Grand Piano V3".to_owned(),
-            category: "Keys".to_owned(),
-            license: "CC-BY-3.0 / Public Domain(2022)".to_owned(),
-            author: "Alexander Holm".to_owned(),
-            repo: "sfzinstruments/SalamanderGrandPiano".to_owned(),
-            pin: String::new(),
-            source_url: "https://archive.org/details/SalamanderGrandPianoV3".to_owned(),
-            total_bytes: 0,
-            file_count: 0,
-            bundled: false,
-            sfz: String::new(),
-            archive_override:
-                "https://github.com/sfzinstruments/SalamanderGrandPiano/archive/refs/heads/master.zip"
-                    .to_owned(),
-            release_zip: String::new(),
-            release_sha256: String::new(),
-            release_bytes: 0,
-        },
-        // ⚠ T-FIX-107：这里**曾经**还有一条 `vsco-2-ce`「VSCO 2 Community Edition」，
-        // 指向 `sgossner/VSCO-2-CE@refs/heads/master`。实测该分支 **0 个 .sfz**
-        // （3187 个文件全是采样与说明），装完必然卡在"没有任何 .sfz"这一步。
-        // 而同一件音源在登记表里已经有钉 commit 的正确条目（`vsco2ce`，
-        // `schollz/VSCO-2-CE` 的 `SFZ` 分支 pin `6dd651d5…`，顶层 75 个 .sfz）——
-        // 所以这条重复条目直接删除，⛔ 不再指到不含 SFZ 的分支上让用户白下 2 GB。
-    ]
+    vec![BuiltinSound {
+        id: "salamander-grand-piano".to_owned(),
+        name: "Salamander Grand Piano V3".to_owned(),
+        category: "Keys".to_owned(),
+        license: "CC-BY-3.0 / Public Domain(2022)".to_owned(),
+        author: "Alexander Holm".to_owned(),
+        repo: "sfzinstruments/SalamanderGrandPiano".to_owned(),
+        pin: String::new(),
+        source_url: "https://archive.org/details/SalamanderGrandPianoV3".to_owned(),
+        total_bytes: 0,
+        file_count: 0,
+        bundled: false,
+        sfz: String::new(),
+        archive_override:
+            "https://github.com/sfzinstruments/SalamanderGrandPiano/archive/refs/heads/master.zip"
+                .to_owned(),
+        release_zip: String::new(),
+        release_sha256: String::new(),
+        release_bytes: 0,
+    }]
 }
 
 impl BuiltinSound {
     /// 下载地址。**发布包优先**（布局与登记表的 `sfz` 一致，且有 sha256 可校验），
-    /// 其次才是按 commit 的 GitHub 归档；两者都拼不出时给 `None`
-    /// —— ⛔ 不拼一个注定 404 的地址。
     #[must_use]
     pub fn archive_url(&self) -> Option<String> {
         if !self.release_zip.trim().is_empty() {
@@ -153,11 +91,6 @@ impl BuiltinSound {
     }
 
     /// 解压后是否需要**抹平**外层目录。
-    ///
-    /// * 发布包（[`Self::release_zip`] 非空）：顶层已是乐器本体 ⇒ **不抹**
-    ///   （抹掉 `Emilyguitar/` 会让登记表的 `sfz` 路径少一层）；
-    /// * GitHub commit 归档 / 分支归档：多一层 `<repo>-<sha>/`（或 `<repo>-<branch>/`）
-    ///   ⇒ 抹一层。
     #[must_use]
     pub fn needs_wrapper_flatten(&self) -> bool {
         self.release_zip.trim().is_empty()
@@ -170,7 +103,6 @@ impl BuiltinSound {
     }
 
     /// 界面第二行的说明（许可 · 来源 · 文件数）—— 由宿主拼好再播给界面，
-    /// ⛔ 不让 `.slint` 自己拼字符串。
     #[must_use]
     pub fn detail(&self) -> String {
         let mut text = format!("{} · {} 个文件", self.license, self.file_count);
@@ -224,13 +156,8 @@ pub fn manifest_path() -> PathBuf {
 }
 
 /// 读登记表并投影成 [`BuiltinSound`] 列表（按分类 + 名字排序，界面顺序稳定）。
-///
-/// 失败一律是**给人看的中文原文**：文件读不到 / JSON 坏 / `instruments` 不是数组。
-/// ⛔ 不静默返回空表 —— "空表"会被界面读成"没有音源"，那是假的。
 pub fn load_builtin_sounds() -> Result<Vec<BuiltinSound>, String> {
     use std::sync::OnceLock;
-    // ⚠ 清单 8.7 MB，此前**每次**开音源管理都要重新读 + 重新解析（debug 档实测几十秒）。
-    // 用户看到的只是"空了半分钟"。进程内缓存一份：第二次起是 **0 成本**。
     static CACHE: OnceLock<Result<Vec<BuiltinSound>, String>> = OnceLock::new();
     CACHE
         .get_or_init(|| {
@@ -243,20 +170,15 @@ pub fn load_builtin_sounds() -> Result<Vec<BuiltinSound>, String> {
 }
 
 /// 只声明**用得上**的字段的清单结构：`serde` 会跳过全部 `items` / `excluded`
-/// 之类的巨型数组的**内容**，而 `serde_json::Value` 会把它们整棵建出来。
-/// 这就是"同一份 8.7 MB 文件，解析从几十秒掉到毫秒级"的那一处。
 #[derive(serde::Deserialize)]
 struct ManifestDoc {
     /// ⚠ `Option` 而不是 `#[serde(default)] Vec`：**缺 `instruments` 是错误**，
-    /// 不是"空清单"（空清单会被界面读成"没有音源"，那是假的）。
     #[serde(default)]
     instruments: Option<Vec<ManifestEntry>>,
 }
 
 #[derive(serde::Deserialize)]
 struct ManifestEntry {
-    // ⚠ 登记表里确实存在 `null`（例如某条的 `sfz` 没填）⇒ 一律 `Option`，
-    // 不能被一个 `null` 把整张表判成"坏文件"（那样音源管理直接空白）。
     #[serde(default)]
     id: Option<String>,
     #[serde(default)]
@@ -282,10 +204,6 @@ struct ManifestEntry {
     #[serde(default)]
     sfz: Option<String>,
     /// 素材来历：`git`（按 commit 归档）或 `archive`（上游发布包 zip）。
-    ///
-    /// ⚠ 两者**解压后的布局不同**：commit 归档带一层 `<repo>-<sha>/`（要抹平），
-    /// 而发布包顶层就是乐器目录本身（`Emilyguitar/…`，⛔ 不能抹）。
-    /// 登记表的 `sfz` / `files[]` 对 `archive` 条目是按**发布包**写的。
     #[serde(default)]
     provenance_form: Option<String>,
     /// 上游发布包（仅 `archive` 条目有）。
@@ -317,8 +235,6 @@ pub fn parse_manifest(text: &str) -> Result<Vec<BuiltinSound>, String> {
             return Err(format!("instruments[{index}] 缺少 id"));
         }
         let text = |value: Option<String>| value.unwrap_or_default();
-        // 只有"发布包"条目才取 archive.url，且**只认 zip**：安装腿只解 zip，
-        // `.tar.xz`（两个 freepats 风琴）如实留在"需手动下载"那一档。
         let archive = entry.archive;
         let provenance = text(entry.provenance_form);
         let release = match (&archive, provenance.as_str()) {
@@ -364,14 +280,12 @@ pub fn parse_manifest(text: &str) -> Result<Vec<BuiltinSound>, String> {
             bundled: entry.bundled,
             sfz: text(entry.sfz),
             id,
-            // 登记表里的条目一律走 commit 归档，⛔ 不用覆盖地址。
             archive_override: String::new(),
             release_zip,
             release_sha256,
             release_bytes,
         });
     }
-    // ⭐ 两个知名开源音源并进同一张表（同一区展示、同一条安装腿）。
     sounds.extend(community_extras());
     sounds.sort_by(|a, b| {
         a.category
@@ -395,18 +309,6 @@ pub fn is_installed(roots: &SoundRoots, id: &str) -> bool {
 }
 
 /// 下载并安装一条内置音源：归档落到既有安装腿，必要时**抹平外层目录**
-/// （GitHub commit 归档的 `<repo>-<sha>/`），再做逐文件对账。
-///
-/// ⭐ 两处口径（2026-11-21 实测修复）：
-///
-/// 1. **下载大小 ≠ 素材总量**：安装腿对 `size_bytes` 做的是**精确相等**校验，
-///    而登记表的 `total_bytes` 是**解压后**的素材字节和（全表 9.4 GiB 那一档）。
-///    此前把它当下载大小传进去 ⇒ zip 永远对不上 ⇒ **每一条都判"包大小不符"**。
-///    现在只传**压缩包**字节数（发布包有登记就传，commit 归档没登记就传 0 ＝ 不校验）。
-/// 2. **布局**：发布包（`provenance_form == "archive"`）解压后顶层就是乐器本体，
-///    抹平会削掉 `Emilyguitar/` 这一层 ⇒ 登记表的 `sfz` 路径失效。这一档不抹。
-///
-/// 对账失败 ⇒ 已装的那一份整体删掉（⛔ 不留"装了一半"的目录让用户以为能用）。
 pub fn download_builtin(
     sound: &BuiltinSound,
     roots: &SoundRoots,
@@ -417,7 +319,6 @@ pub fn download_builtin(
 }
 
 /// 可取消的 [`download_builtin`]（`T-FIX-554`）：只在 `download_pack` 的传输腿检查取消，
-/// 抹平 / 对账腿要么完整跑完、要么由 `download_pack` 的临时区收尾清掉。
 pub fn download_builtin_cancellable(
     sound: &BuiltinSound,
     roots: &SoundRoots,
@@ -465,8 +366,6 @@ fn finalize_builtin_install(
     sound: &BuiltinSound,
     installed: InstalledLibrary,
 ) -> Result<InstalledLibrary, SoundError> {
-    // 只有 commit / 分支归档才多一层 `<repo>-<sha>/`，需要抹平，让 `<id>/` 下
-    // 直接是 Programs/…；发布包顶层就是乐器本体，不抹（见 `needs_wrapper_flatten`）。
     if sound.needs_wrapper_flatten() {
         flatten_wrapper_dir(&installed.location)?;
     }
@@ -479,14 +378,6 @@ fn finalize_builtin_install(
 
 /// 把一条内置音源拼成安装腿认的目录包。
 fn catalog_pack_for(sound: &BuiltinSound, url: String) -> crate::sound_library::CatalogPack {
-    // ⭐ 归档大小只认**压缩包**口径：发布包登记了 `archive.bytes` 就传它并附
-    // 登记的 `archive.sha256` 做硬校验；commit 归档没有压缩大小与摘要登记，
-    // `size_bytes` 留 0（不校验）、`sha256` 留空串（⛔ 不假装校验过）。
-    // ⛔ 绝不把登记表的 `total_bytes` 填进 `size_bytes`——那是**解压后**全部
-    // 文件的总字节，安装腿拿它逐字节比对 zip 文件大小必然 `SizeMismatch`，
-    // 内置音源会全灭（CODE_AUDIT_REPORT P0-6）。无发布包登记的条目，字节完整性
-    // 由落位后的 [`verify_extracted`] 按登记的 `total_bytes` / `file_count`
-    // 对账，不足即整包回滚。
     let size_bytes = if sound.release_zip.trim().is_empty() {
         0
     } else {
@@ -504,16 +395,12 @@ fn catalog_pack_for(sound: &BuiltinSound, url: String) -> crate::sound_library::
             sound.pin.chars().take(8).collect()
         },
         size_bytes,
-        // 发布包登记了 sha256 ⇒ 硬校验（比"只做结构校验"强一档）；无登记时为空串。
         sha256: sound.release_sha256.clone(),
         url,
     }
 }
 
 /// 抹平"只有一个子目录"的落位结果（GitHub 归档的 `<repo>-<pin>/`）。
-///
-/// 只抹**唯一**一层；多子目录时原样保留（那是包本身的结构，⛔ 不猜）。
-/// 抹平中途任何一步失败都**整体删除本次安装目录**，⛔ 不留"搬了一半"的半装目录。
 fn flatten_wrapper_dir(root: &Path) -> Result<(), SoundError> {
     match flatten_wrapper_dir_inner(root) {
         Ok(()) => Ok(()),
@@ -587,19 +474,9 @@ fn flatten_wrapper_dir_inner(root: &Path) -> Result<(), SoundError> {
 }
 
 /// 落位后的粗对账：**至少有一个 SFZ**、**总字节不少于登记值**、**文件数不少于登记值**。
-///
-/// 为什么不像最初那样要求"文件数严格相等"：GitHub 归档里还带着仓库自己的
-/// `README.md` / `LICENSE` / `.github/*`，登记表的 `file_count` 只数**采样与 SFZ**
-/// —— 严格相等会把每一件都判成"装坏了"。这里改成三个**下界**检查：少文件（截断）、
-/// 少字节（缺层采样/缺 zone）仍然抓得住，而仓库自带的说明文件不会造成假失败。
 fn verify_extracted(sound: &BuiltinSound, installed_root: &Path) -> Result<(), SoundError> {
     let (files, bytes) = count_files_and_bytes(installed_root)?;
-    // 标记文件是我们自己写的，⛔ 不计入登记表口径。
     let files = files.saturating_sub(1);
-    // ⚠ 结论措辞分三种，⛔ 不再用一句"包里可能不是 SFZ 乐器"糊过去：
-    // "查完了确实没有"与"没查完就停了"是两件不同的事实，后者不能断言前者
-    // （T-FIX-107：VSCO 2 CE 的归档是"有采样、零 .sfz"的另一个分支，界面却
-    // 断言"包里可能不是 SFZ 乐器" —— 误报的来源就是把这两种情形混成 `false`）。
     match scan_sfz(installed_root) {
         SfzScan::Found => {}
         SfzScan::Absent { seen } => {
@@ -617,9 +494,6 @@ fn verify_extracted(sound: &BuiltinSound, installed_root: &Path) -> Result<(), S
             )));
         }
     }
-    // ⭐ 登记表指定的**主 SFZ** 必须真的在：只查"有任意 .sfz"抓不住布局错配
-    // （实测：`provenance_form=archive` 的条目按 commit 归档装完少一层目录，
-    // 主 SFZ 路径 404，但"有任意 .sfz"仍成立 ⇒ 装完显示成功、点「用上」却找不到文件）。
     if !sound.sfz.is_empty() && !installed_root.join(&sound.sfz).is_file() {
         return Err(SoundError::BadArchive(format!(
             "{} 装完在 {} 找不到登记的主 SFZ —— 包布局与登记表不一致",
@@ -644,9 +518,6 @@ fn verify_extracted(sound: &BuiltinSound, installed_root: &Path) -> Result<(), S
 }
 
 /// 扫描 `.sfz` 的结论。
-///
-/// ⛔ 不用 `bool`：`false` 把"全查完了确实没有"与"条目太多没查完"压成同一个答案，
-/// 而对用户说的话必须不同 —— 后者只能写"已查 N 条未见 .sfz（未查完）"。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SfzScan {
     /// 找到至少一个 `.sfz`。

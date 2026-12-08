@@ -1,8 +1,4 @@
 //! WAV 读写（PCM16 与 float32，单声道／立体声）。
-//!
-//! 驱动只写 PCM16 单声道 WAV（导入形状与探针输入一致）；读导出文件时
-//! 同时接受 PCM16 与 float32（导出结果是 float32，见设计稿 §3.1 第 9 步）。
-//! 解析只认 `RIFF` + `fmt ` + `data` 三段，⛔ 不认扩展块以外的花样。
 
 use std::fs::File;
 use std::io::{Read, Write};
@@ -102,7 +98,6 @@ pub fn parse_wav(bytes: &[u8], path: &Path) -> Result<WavData, OtcpError> {
     let channels = usize::from(channels);
     let raw = &bytes[data_start..data_start + data_len];
     let samples: Vec<f32> = match audio_format {
-        // PCM16。
         1 => {
             if data_len % 2 != 0 {
                 return Err(err("PCM16 数据长度不是偶数"));
@@ -116,7 +111,6 @@ pub fn parse_wav(bytes: &[u8], path: &Path) -> Result<WavData, OtcpError> {
                 })
                 .collect()
         }
-        // IEEE float32。
         3 => {
             if data_len % 4 != 0 {
                 return Err(err("float32 数据长度不是 4 的倍数"));

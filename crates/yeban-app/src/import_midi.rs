@@ -1,35 +1,4 @@
 //! MIDI 文件**导入**：把一段 SMF 里的音符变成工程里的**真实编辑操作**，并如实标注来源。
-//!
-//! ## 物理架构与纯映射下移 (`[ARCH-EXT-002]`, `#344`)
-//!
-//! SMF 纯映射（[`plan_midi_import`]、[`MidiImportPlan`]、[`MidiImportLosses`]、
-//! [`destination`] 等）已下移至 [`yeban_midi::import`]。
-//! 本模块通过 `pub use yeban_midi::import::*;` 重新导出全部纯映射契约，
-//! 保持 100% 源码兼容性。
-//!
-//! 本模块仅承载与工程编辑会话、撤销栈（[`UndoPort`]）绑定的入口：
-//! - [`import_midi_bytes`]
-//! - [`import_midi_file`]
-//! - [`MidiImportReport`]
-//!
-//! ## 数据流（每一步都复用既有设施，⛔ 无旁路）
-//!
-//! ```text
-//! bytes ──▶ yeban_midi::midi::parse_smf（既有解析器）
-//!       ──▶ plan_midi_import（yeban_midi::import 纯函数）
-//!       ──▶ **一次** UndoPort::commit_ops_with_origin(now_ms, OpOrigin::MidiInput, …, ops)
-//! ```
-//!
-//! ## 来源标记是**本切片的核心语义**
-//!
-//! 每个音符的来源都必须是 [`yeban_model::OpOrigin::MidiInput`]（⛔ 不是 `UserUi`）：
-//! `UndoPort::commit_ops` 把来源写死成 `UserUi`，所以这里走**显式来源**的入口，
-//! 并把来源打进报告行（`origin=midi-input`）⇒ 判据可以**读回**它。
-//!
-//! ## 全应用或全不应用
-//!
-//! 解析与映射**全部**在提交之前完成（纯函数 `plan_midi_import`）；只有全部成功才发出**一次**
-//! 提交请求 ⇒ 非法输入不会留下半个工程（与 `--export-wav` 的"不留半成品"同族）。
 
 use std::path::{Path, PathBuf};
 
@@ -65,29 +34,11 @@ pub struct MidiImportReport {
     /// ⭐ `#317`：歌词的读取／归属／丢弃读数（⛔ 不沉默地少做）。
     pub lyrics: MidiLyricCounts,
     /// ⭐ `#318`：音符/歌词以外的逐类丢失读数（`format` / `file-tracks` /
-    /// `track-partitions-dropped` / `channels` 是上下文，其余是 read/dropped 两列）。
     pub losses: MidiImportLosses,
 }
 
 impl MidiImportReport {
     /// 一行可读摘要（CLI 打印它；`origin` 用可检索的短名）。
-    ///
-    /// ⭐ `#317`：`lyrics= attached= dropped=` 是三类**互不重叠**的读数；
-    /// `non-utf8=` / `empty=` 是另外两类（见 [`MidiLyricCounts`]）。恒等式
-    /// `lyrics == attached + dropped` 由 [`MidiLyricCounts::is_consistent`] 自检。
-    ///
-    /// ⭐ `#318`：在歌词五读数之后追加——
-    /// - **上下文（总是打印）**：`format=` / `file-tracks=` / `track-partitions-dropped=` /
-    ///   `channels=`（值再小也不是"没有这个读数"）；
-    /// - **每个 aux 事件类**（仅 `read>0` 才打印，避免普通文件变长）：
-    ///   `<kind>-read=N <kind>-dropped=N`（键名见 [`yeban_midi::midi::MidiAuxEventKind::key`]）；
-    /// - **两个按音符计的属性**：`note-channel-*` / `note-off-velocity-*`
-    ///   （`note-channel-dropped = 0`：通道值逐音符保存在 `MidiNote::channel`；
-    ///   `note-off-velocity-*` 才是 `read == dropped == notes`）。
-    ///
-    /// ⚠ `dropped == read` 今天只对**无落点**的 14 类成立；有落点的十类（`#342`
-    /// 起四类、后续 ADR 扩到十类）`dropped` 可能小于 `read`，且 `dropped > 0` 时
-    /// 会多一段 `<kind>-reason=<精确原因>`。⛔ 不许删判据。
     #[must_use]
     pub fn summary(&self) -> String {
         let origin = match self.origin {
@@ -95,14 +46,6 @@ impl MidiImportReport {
             OpOrigin::UserUi => "user-ui",
             _ => "other",
         };
-        // ⭐ `#319`：`format=` 起的整段尾部（上下文 ＋ 按音符 ＋ 24 类逐类）由
-        // [`MidiImportLosses::loss_detail`] **唯一**格式化；GUI 的 `loss_detail="…"`
-        // 字段读的是**同一串** ⇒ 两个出口不可能各说各话（CLI 行逐字不变）。
-        //
-        // ⭐ T-FIX-354：四个时长/可听读数**必须**放在 `origin=` 之前 —— GUI 的
-        // `loss_detail` 逐字等于 CLI 行 `origin=midi-input ` 之后的尾部（`#319`
-        // 判据），尾部一字都不能动；`notes=` 在前 ⇒ 旧的 `field(line, "notes")`
-        // 仍取到第一个 `notes=`（`audibleNotes=` 里的大写 `N` 不会误 match）。
         format!(
             "imported-midi: path={} notes={} audibleNotes={} clippedNotes={} targetDurationTicks={} requiredDurationTicks={} {} track={} clip={} commit={} origin={origin} {}",
             self.path
@@ -113,8 +56,6 @@ impl MidiImportReport {
             self.clipped_notes,
             self.target_duration_ticks,
             self.required_duration_ticks,
-            // ⭐ `#320`：五个歌词读数由 `MidiLyricCounts` 的 `Display` **唯一**格式化；
-            // GUI 的 `lyrics_detail="…"` 打印同一串 ⇒ CLI 行逐字不变。
             self.lyrics,
             self.track_id.to_canonical_string(),
             self.clip_id.to_canonical_string(),
@@ -125,10 +66,6 @@ impl MidiImportReport {
 }
 
 /// 从**字节**导入（核心路径）：解析 ⇒ 映射 ⇒ **一次**带来源的提交。
-///
-/// # Errors
-///
-/// 解析失败 / 没有目标 / 空文件 / 提交被拒绝。
 pub fn import_midi_bytes(
     port: &UndoPort,
     bytes: &[u8],
@@ -140,16 +77,9 @@ pub fn import_midi_bytes(
         .with_project(|project| -> Result<_, MidiImportError> {
             match plan_midi_import(project, &parsed, options) {
                 Ok(plan) => Ok(plan),
-                // ⭐ T-FIX-720：GUI 导入腿空轨无落点。与 MCP T-FIX-41 同一语义：目标轨
-                // 一条摆放都没有时，先自建空 MIDI 片段 + 摆放；时值按整段内容算，
-                // 与音符同一次原子提交。只在 Destination 失败、且未显式给 clip 时触发，
-                // 已有可导入落点的正常路径逐字不变（⛔ 不改 T-FIX-364 的时长/冲突范围）。
                 Err(MidiImportError::NoDestination(no_destination))
                     if options.clip_id.is_none() =>
                 {
-                    // 没有可用空轨时，只有"工程里根本没有非 master 音轨"才自建一条
-                    // MIDI 轨（真正的空工程）；已有非 master 轨但每条都有摆放时，
-                    // 仍按原样响亮拒绝，⛔ 不为了导入悄悄多造一条轨。
                     let existing_track = auto_track_for_empty_destination(project, options);
                     let (auto_track, mut created_ops) = match existing_track {
                         Some(track) => (track, Vec::new()),
@@ -224,8 +154,6 @@ pub fn import_midi_bytes(
                     };
                     let mut patched = project.clone();
                     patched.clip_pool.insert(clip_id, entry.clone());
-                    // 新建轨的完整定义已经在 `created_ops` 里；这里只把影子轨塞进
-                    // 纯映射的只读快照，让 `plan_midi_import` 能看见落点。
                     patched
                         .tracks
                         .entry(auto_track)
@@ -281,8 +209,6 @@ pub fn import_midi_bytes(
 }
 
 /// 空轨无落点时，找一条**可以自建落点**的轨：显式轨必须真的存在且没有任何
-/// 摆放；缺省时取第一条非 master、没有任何摆放的音轨。已有摆放的轨不在这里
-/// 被改写（正常 `destination` 已成功，根本不会走到本函数）。
 fn auto_track_for_empty_destination(
     project: &YebanProjectV1,
     options: &MidiImportOptions,
@@ -303,10 +229,6 @@ fn auto_track_for_empty_destination(
 }
 
 /// 从**文件**导入（CLI 路径）。
-///
-/// # Errors
-///
-/// 读文件失败（映射为 [`MidiImportError::Read`]）＋ [`import_midi_bytes`] 的全部失败。
 pub fn import_midi_file(
     port: &UndoPort,
     path: &Path,

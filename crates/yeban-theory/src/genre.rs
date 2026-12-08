@@ -1,28 +1,4 @@
 //! 流派规则库 [ROAD-M4-003]。
-//!
-//! ## 许可纪律（先读这一段）
-//!
-//! `docs/YEBAN_INDUSTRY_BENCHMARK_AND_OPEN_SOURCE_STUDY.md` §7 的许可矩阵把
-//! "182 种流派规则与和弦走向" 登记为 **CC0 / Public Domain**，并写明
-//! "传统音乐理论与数学比例属于公有领域，规则编码归属于夜半原创代码"。
-//!
-//! 本模块严格按这条口径落地：
-//!
-//! 1. **不搬运任何第三方数据集**。`GENRES` 表里的每一条都是本 crate 作者依据
-//!    公有领域的传统乐理常识（教会调式、功能和声、各地区的通行节拍与
-//!    12 小节布鲁斯之类的公共形式）**自行撰写**的规则编码；
-//! 2. **不复制受版权保护的文本**。名称只用通用英文/中文称法，描述字段只有
-//!    BPM、拍号、级数、音阶这些公有领域的音乐事实，没有抄任何百科全书的句子；
-//! 3. 每条规则都带一个 `SOURCE_*` 来源标记，逐条登记在
-//!    `docs/ledger/theory-core-notes.md`。
-//!
-//! 与本仓库既有口径一致的取舍：**宁可条数少而合法，也不让不明许可的数据混进来**。
-//!
-//! ## 结构
-//!
-//! [`GenreRule`] 是纯数据记录；[`GenreLibrary`] 是它的只读视图，提供
-//! `get` / `ids` / `search`。底层索引用 [`BTreeMap`]（不是 `HashMap`），
-//! 因此迭代顺序在任何进程、任何平台上都一致 [MODEL-AST-003 的精神]。
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -43,20 +19,12 @@ pub const SOURCE_20C_COMMERCIAL_PRACTICE: &str = "20c-commercial-practice-facts"
 pub const SOURCE_YEBAN_ORIGINAL: &str = "yeban-original-encoding";
 
 /// 走向选择动作的领域分隔盐（ASCII `PROGRESS`）。
-///
-/// 见 [`GenreRule::progression_for`]：它把"选哪条走向"与"选哪个音阶"、
-/// 以及本 crate 其它用 [`crate::derive_index`] 的动作（旋律的音高选择）
-/// 从种子上分开，免得同一个种子在每个动作里都落到同一个相对位置。
 const GENRE_PROGRESSION_SALT: u64 = 0x5052_4F47_5245_5353;
 
 /// 音阶选择动作的领域分隔盐（ASCII `SCALE___`）。
 const GENRE_SCALE_SALT: u64 = 0x5343_414C_455F_5F5F;
 
 /// FNV-1a 64 位哈希（公有领域算法），只用来把流派 ID 折成一个盐。
-///
-/// 目的：两条**条数相同**的流派不该在同一个种子下同时选中同一个下标
-/// （否则"换流派"会静默退化成"换名字"）。纯整数、`const fn`、
-/// 无分配、无全局状态。
 const fn genre_id_salt(id: &str) -> u64 {
     let bytes = id.as_bytes();
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
@@ -70,9 +38,6 @@ const fn genre_id_salt(id: &str) -> u64 {
 }
 
 /// 一个流派的乐理规则。
-///
-/// 全部字段都是"音乐事实"级别的数据（速度区间、拍号、级数、音阶名），
-/// 不含任何来自受版权保护文本的段落。
 #[derive(Debug, Clone, Copy)]
 pub struct GenreRule {
     /// 稳定 ID（小写蛇形，`GenreLibrary::get` 的键，对应 MCP `stylePreset`）。
@@ -94,26 +59,12 @@ pub struct GenreRule {
     /// 音符密度提示：每小节的典型音符数区间，供编曲骨架选密度用。
     pub note_density_hint: (u8, u8),
     /// 底鼓落点口径（[`crate::drum::DrumStyle`]）：`pending 3` 里
-    /// "逐流派的鼓点型数据"**已登记的那一部分**。
-    ///
-    /// 登记口径（只有满足它才登记非缺省值，否则一律
-    /// [`crate::drum::DrumStyle::Metric`]）：
-    ///
-    /// - [`crate::drum::DrumStyle::FourOnTheFloor`]：**每拍一击的底鼓**是该流派
-    ///   不加修饰的通行默认（disco / house / techno / trance 一类舞曲）；
-    /// - [`crate::drum::DrumStyle::Metric`]：其余全部流派**不替它们猜**一个
-    ///   口径，行为与登记之前**逐位相同**（这也是缺省值的定义）。
-    ///
-    /// ⚠ 本字段只登记**底鼓落点**这一维。军鼓位置仍由调用方给的
-    /// `backbeat`（[`crate::drum::Backbeat`]）决定，踩镲仍铺满网格，
-    /// onset 数仍由调用方给出：`pending 3` 的数据那一半因此是**部分**关闭。
     pub drum_style: crate::drum::DrumStyle,
     /// 来源标记（见本模块顶部的 `SOURCE_*` 常量）。
     pub source: &'static str,
 }
 
 /// 手写 `PartialEq` 而不是派生：`swing` 是 `f32`，`f32` 不满足 `Eq`，
-/// 而规则库的相等性在本 crate 里只用于测试断言（逐字段比较）。
 impl PartialEq for GenreRule {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
@@ -149,11 +100,6 @@ impl GenreRule {
     }
 
     /// 该流派的主调音阶（取第一个典型音阶）。
-    ///
-    /// # Errors
-    ///
-    /// `typical_scales` 为空或首个音阶名无法识别时返回
-    /// [`TheoryError::ScaleNameUnknown`]。
     pub fn primary_scale(&self, tonic: crate::pitch::PitchClass) -> Result<Scale, TheoryError> {
         let kind = self
             .typical_scales
@@ -163,16 +109,6 @@ impl GenreRule {
     }
 
     /// 用该流派的第一条典型走向生成小节骨架。
-    ///
-    /// `bars` 的单位是**该流派自己的小节**，不是 4/4 的小节：展开前把
-    /// [`GenreRule::meter_value`]（即 [`GenreRule::meter`]）灌进走向，
-    /// 因此 `waltz.sketch(C, 4)` 得到 `4 * 2880 = 11520` tick，
-    /// 而不是 `4 * 3840 = 15360` tick。`meter_value()` 若不被消费，
-    /// 规则数据与实际时长就会静默不一致。
-    ///
-    /// # Errors
-    ///
-    /// 没有典型走向、走向或音阶无法解析、`bars` 为 0 时返回相应错误。
     pub fn sketch(
         &self,
         tonic: crate::pitch::PitchClass,
@@ -190,10 +126,6 @@ impl GenreRule {
     }
 
     /// 该流派第一条典型走向的和弦序列（不含时间信息）。
-    ///
-    /// # Errors
-    ///
-    /// 走向或音阶无法解析时返回相应错误。
     pub fn chords(&self, tonic: crate::pitch::PitchClass) -> Result<Vec<Chord>, TheoryError> {
         let progression = self
             .typical_progressions
@@ -206,29 +138,18 @@ impl GenreRule {
     }
 
     /// 该流派登记的典型走向条数。
-    ///
-    /// 单位是"条"。登记的每一条都能被 [`GenreRule::sketch_at`] /
-    /// [`GenreRule::chords_at`] 展开（判据 `every_registered_progression_expands`
-    /// 对全部条目生效）。
     #[must_use]
     pub const fn progression_count(&self) -> usize {
         self.typical_progressions.len()
     }
 
     /// 第 `index` 条登记走向的原文；越界返回 `None`。
-    ///
-    /// 与 [`crate::rhythm::cells_per_bar`] / [`crate::rhythm::BeatGrouping::new`]
-    /// 同口径：**不新增** [`TheoryError`] 变体（那是 `yeban-mcp` 也在消费的跨
-    /// crate 契约），越界这种"调用方索引错"用 `Option` 表达，不 panic、不截断。
     #[must_use]
     pub fn progression_at(&self, index: usize) -> Option<&'static str> {
         self.typical_progressions.get(index).copied()
     }
 
     /// 该流派登记的典型音阶条数。
-    ///
-    /// 单位是"个"。与 [`GenreRule::primary_scale`] 只取第 0 个不同，
-    /// [`GenreRule::scale_at`] 能取到全部登记音阶。
     #[must_use]
     pub const fn scale_count(&self) -> usize {
         self.typical_scales.len()
@@ -241,12 +162,6 @@ impl GenreRule {
     }
 
     /// 第 `index` 个登记音阶（主音为 `tonic`）。
-    ///
-    /// # Errors
-    ///
-    /// `index` 越界（该位置没有登记音阶）或该位置的音阶名无法识别时返回
-    /// [`TheoryError::ScaleNameUnknown`] —— 两者同口径："这个位置没有可用的
-    /// 音阶名"。与 [`GenreRule::primary_scale`] 的解析路径是同一条。
     pub fn scale_at(
         &self,
         tonic: crate::pitch::PitchClass,
@@ -260,20 +175,6 @@ impl GenreRule {
     }
 
     /// 按种子确定性地选一条登记走向。
-    ///
-    /// 选择动作用 [`crate::derive_index`]（SplitMix64，纯 64 位整数），
-    /// 盐 = [`GENRE_PROGRESSION_SALT`] 与**该流派自己的 ID 哈希**异或 ⇒
-    /// 不同流派的同一条走向不会因为"条数相同"而被同一批种子同时选中。
-    /// 同种子同输出、跨进程跨平台逐位一致 [ARCH-DET-001]；没有浮点、
-    /// 没有全局可变状态。
-    ///
-    /// `seed` 的语义是"这一版编排的种子"：调用方换种子就能在**已登记的**走向
-    /// 里换一条，不必自己写索引循环。种子空间对每个流派都能取到全部登记条目
-    /// （判据 `seeds_cover_every_registered_progression_and_scale`）。
-    ///
-    /// # Errors
-    ///
-    /// 该流派没有登记任何走向时返回 [`TheoryError::EmptyProgression`]。
     pub fn progression_for(&self, seed: u64) -> Result<&'static str, TheoryError> {
         if self.typical_progressions.is_empty() {
             return Err(TheoryError::EmptyProgression);
@@ -287,31 +188,11 @@ impl GenreRule {
     }
 
     /// 按种子确定性地选一个登记音阶。
-    ///
-    /// 与 [`GenreRule::progression_for`] 同口径，但用**另一个盐**
-    /// （[`GENRE_SCALE_SALT`]）⇒ 走向与音阶是两次互相独立的抽取，
-    /// 能组合出 `走向条数 × 音阶个数` 种编排。
-    ///
-    /// ⚠ 返回值是 [`Scale`]（含**种类**），不是登记表里的**下标**：同一个种类在
-    /// `typical_scales` 里出现两次时（登记表里有 5 条流派如此），本函数只能让
-    /// 先出现的那一条被选中，后出现的那一条**永远不被种子选中**。那两条的种类
-    /// 相同 ⇒ 返回的 [`Scale`] 逐位相同，调用方观察不到差别；要按下标取到它，
-    /// 用 [`GenreRule::scale_at`]。判据
-    /// `only_the_duplicate_kind_positions_stay_out_of_the_seed_space` 钉住这一点。
-    ///
-    /// # Errors
-    ///
-    /// 该流派没有登记任何音阶、或选中的音阶名无法识别时返回
-    /// [`TheoryError::ScaleNameUnknown`]。
     pub fn scale_for(
         &self,
         tonic: crate::pitch::PitchClass,
         seed: u64,
     ) -> Result<Scale, TheoryError> {
-        // 这里**故意没有**"登记表为空"的显式守卫：`derive_index(.., 0)` 返回 0，
-        // 空表上 `scale_at(tonic, 0)` 就是 `ScaleNameUnknown`，与显式守卫逐位同果。
-        // 实测：删掉那三行守卫，全部判据仍然全绿 ⇒ 不可判的分支不留
-        // （与本线在 `metric_weight_in` 上删掉 `beats == 0` 的处置同口径）。
         let index = crate::derive_index(
             seed,
             GENRE_SCALE_SALT ^ genre_id_salt(self.id),
@@ -321,15 +202,6 @@ impl GenreRule {
     }
 
     /// 用第 `index` 条登记走向生成小节骨架（[`GenreRule::sketch`] 的显式索引版）。
-    ///
-    /// 音阶取 [`GenreRule::primary_scale`]（与 [`GenreRule::sketch`] 同一条），
-    /// 拍号取该流派自己的 [`GenreRule::meter_value`]，`bars` 的单位也是该流派的
-    /// 小节。因此 `sketch_at(_, 4, 0)` 与 `sketch(_, 4)` **逐位相同**。
-    ///
-    /// # Errors
-    ///
-    /// `index` 越界以 [`TheoryError::EmptyProgression`] 表达（"这个位置没有走向"，
-    /// 与"一条都没登记"同口径）；其余错误见 [`GenreRule::sketch`]。
     pub fn sketch_at(
         &self,
         tonic: crate::pitch::PitchClass,
@@ -347,11 +219,6 @@ impl GenreRule {
     }
 
     /// 用第 `index` 条登记走向的和弦序列（[`GenreRule::chords`] 的显式索引版）。
-    ///
-    /// # Errors
-    ///
-    /// `index` 越界以 [`TheoryError::EmptyProgression`] 表达；
-    /// 其余错误见 [`GenreRule::chords`]。
     pub fn chords_at(
         &self,
         tonic: crate::pitch::PitchClass,
@@ -367,23 +234,6 @@ impl GenreRule {
     }
 
     /// 按种子选走向**与音阶**，再生成小节骨架（一次调用拿到一版编排）。
-    ///
-    /// 与 [`GenreRule::sketch`] 的唯一差别是"读哪一条登记数据"：
-    /// 走向来自 [`GenreRule::progression_for`]，音阶来自 [`GenreRule::scale_for`]，
-    /// 两者都由同一个 `seed` 决定。拍号、`bars` 口径、
-    /// [`crate::progression::Progression::expand`] 的三级时长规则**完全不变**。
-    ///
-    /// 因此：`seed` 若恰好选中第 0 条走向与第 0 个音阶，本函数与
-    /// [`GenreRule::sketch`] **逐位相同**；换种子只会在**已登记的**数据里换，
-    /// 不发明任何新走向、新音阶 [ARCH-DET-001]。
-    ///
-    /// 每个和弦的根音恒属于**本次选中的**音阶：展开用的音阶就是选中的那一个。
-    ///
-    /// # Errors
-    ///
-    /// 与 [`GenreRule::sketch`] 相同（错误顺序也是"先走向、后音阶"：
-    /// 没有登记走向 ⇒ [`TheoryError::EmptyProgression`]，
-    /// 没有登记音阶或音阶名无法识别 ⇒ [`TheoryError::ScaleNameUnknown`]）。
     pub fn sketch_for(
         &self,
         tonic: crate::pitch::PitchClass,
@@ -399,10 +249,6 @@ impl GenreRule {
     }
 
     /// 按种子选走向与音阶，返回和弦序列（[`GenreRule::chords`] 的种子版）。
-    ///
-    /// # Errors
-    ///
-    /// 与 [`GenreRule::chords`] 相同，顺序同 [`GenreRule::sketch_for`]。
     pub fn chords_for(
         &self,
         tonic: crate::pitch::PitchClass,
@@ -416,35 +262,6 @@ impl GenreRule {
     }
 
     /// 把 [`GenreRule::swing`]（百分数 `f32`）折成 [`crate::swing`] 的千分比整数。
-    ///
-    /// - `swing == None` ⇒ `Ok(None)`：该流派不适用摇摆，调用方保持平直网格。
-    /// - `swing == Some(p)` ⇒ `Ok(Some(permille))`，`permille = round(p * 10)`。
-    ///
-    /// 浮点只出现在这一步：`f32` 是**登记数据**（通行实践的近似值），
-    /// 一旦进入 [`crate::swing`]，全部判定都是整数运算 [ARCH-DET-001]。
-    /// 取整走 `libm`（与 [`crate::pitch::note_to_hz`] 同一口径），
-    /// 避免落到各平台的标准库实现。越界值钳制到区间端点，再交
-    /// [`crate::swing::validate_swing_permille`] 校验（防御性分支）。
-    ///
-    /// # 非有限输入（类别①：显式口径，不靠转换的巧合）
-    ///
-    /// [`GenreRule::swing`] 是 `pub` 字段，调用方可以自行构造规则，因此
-    /// `NaN` / `±∞` 是**可达输入**，不能当成不可能。口径与
-    /// [`crate::pitch::hz_to_note`] 的"非有限先判"一致：
-    ///
-    /// - `NaN`：不是"越界值"，没有可钳制的端点 ⇒ 返回
-    ///   [`TheoryError::SwingOutOfRange`]（`value` 字段沿用 `0`，与本函数在显式
-    ///   判据加入之前观测到的取值逐位一致）；
-    /// - `+∞` / `-∞`：按上面的钳制口径落到区间端点 ⇒ `1000` / `500`。
-    ///
-    /// `NaN` 的拒绝写成**显式分支**，是因为不加分支时它靠 `NaN as u16` 的饱和
-    /// 转换得到 `0`、再由 [`crate::swing`] 的区间下界拒绝 —— 那是两个无关机制的
-    /// 巧合：一旦区间下界变成 `0`，`NaN` 就会静默变成一个合法的摇摆比例。
-    ///
-    /// # Errors
-    ///
-    /// `swing` 为 `NaN`、或钳制后的千分比仍越界时返回
-    /// [`TheoryError::SwingOutOfRange`]。
     pub fn swing_permille(&self) -> Result<Option<u16>, TheoryError> {
         let Some(percent) = self.swing else {
             return Ok(None);
@@ -462,21 +279,6 @@ impl GenreRule {
     }
 
     /// 用该流派**登记的**拍号与摇摆比例生成节奏网格（每小节 `onsets_per_bar` 个 onset）。
-    ///
-    /// 这是 `pending 3` 所说"具体的鼓点网格"的**网格**那一半：拍号来自
-    /// [`GenreRule::meter_value`]，摇摆比例来自 [`GenreRule::swing_permille`]，
-    /// onset 的选取与推移见 [`crate::rhythm`]。
-    ///
-    /// onset 数**不**读 [`GenreRule::note_density_hint`]：那个字段登记的是
-    /// **每小节的音符数**（含和弦内的复音，最大区间到 160），而 4/4 一小节只有
-    /// 16 个 16 分格位，两者不是同一个量。理由见 [`crate::rhythm`] 的模块文档。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`crate::rhythm::swung_metric_grid`]：
-    /// `bars == 0` 或拍号非法 ⇒ [`TheoryError::ZeroBars`]；
-    /// `onsets_per_bar` 超过小节内的格位数 ⇒ [`TheoryError::ProgressionTooDense`]；
-    /// 登记的摇摆比例折算后越界 ⇒ [`TheoryError::SwingOutOfRange`]。
     pub fn rhythm_grid(
         &self,
         bars: u32,
@@ -491,27 +293,6 @@ impl GenreRule {
     }
 
     /// 用该流派**登记的**拍号、摇摆比例与底鼓口径生成鼓组型
-    /// （每小节 `onsets_per_bar` 个 onset）。
-    ///
-    /// 这是 `pending 3` 所说"具体的鼓点"那一半的**机制**侧加**已登记的数据**：
-    /// 网格来自本流派的拍号与摇摆比例（见 [`GenreRule::rhythm_grid`]），底鼓落点
-    /// 来自本流派的 [`GenreRule::drum_style`]，分派规则见 [`crate::drum`]。
-    /// 拍分组仍走**拍号自身**的度量层级，反拍位置仍走
-    /// [`crate::drum::default_backbeat`]（两者都只读拍号）—— 这两维**没有**登记
-    /// 流派数据，见 [`GenreRule::drum_style`] 的登记口径。
-    ///
-    /// onset 数**不**读 [`GenreRule::note_density_hint`]（理由同
-    /// [`GenreRule::rhythm_grid`]）。返回 `Ok(None)` 的两种情形：
-    /// `onsets_per_bar` 为 0（网格没有 onset，鼓组型为空是合法的，因此不会走到这里）
-    /// 不会发生；实际只有"该拍号每小节不足一拍"这一种（病态拍号，见
-    /// [`crate::drum::swung_drum_pattern`]）。
-    ///
-    /// # Errors
-    ///
-    /// 见 [`crate::rhythm::swung_metric_grid`]：
-    /// `bars == 0` 或拍号非法 ⇒ [`TheoryError::ZeroBars`]；
-    /// `onsets_per_bar` 超过小节内的格位数 ⇒ [`TheoryError::ProgressionTooDense`]；
-    /// 登记的摇摆比例折算后越界 ⇒ [`TheoryError::SwingOutOfRange`]。
     pub fn drum_pattern(
         &self,
         bars: u32,
@@ -530,15 +311,7 @@ impl GenreRule {
 }
 
 /// 流派规则表。
-///
-/// 分节组织，每节前注明该节的规则来源口径。**新增条目必须同时**：
-/// 1. 在 `docs/ledger/theory-core-notes.md` 登记来源与许可；
-/// 2. 让 `idiomatic_data_is_structurally_valid` 测试通过（走向/音阶可解析）。
 pub static GENRES: &[GenreRule] = &[
-    // ------------------------------------------------------------------
-    // 第一节：西方古典 / 教会传统
-    // 来源：传统乐理（SOURCE_TRADITIONAL_THEORY）。级数与调式均为公有领域。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "gregorian_chant",
         name_zh: "格里高利圣咏",
@@ -916,11 +689,6 @@ pub static GENRES: &[GenreRule] = &[
         drum_style: DrumStyle::Metric,
         source: SOURCE_TRADITIONAL_THEORY,
     },
-    // ------------------------------------------------------------------
-    // 第二节：爵士与布鲁斯
-    // 来源：20 世纪通行实践（SOURCE_20C_COMMERCIAL_PRACTICE）+ 传统乐理。
-    // 走向（ii-V-I、12 小节布鲁斯）是公有领域的公共形式。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "jazz_swing",
         name_zh: "摇摆爵士",
@@ -1233,10 +1001,6 @@ pub static GENRES: &[GenreRule] = &[
         drum_style: DrumStyle::Metric,
         source: SOURCE_TRADITIONAL_THEORY,
     },
-    // ------------------------------------------------------------------
-    // 第三节：灵魂 / 放克 / R&B / 迪斯科
-    // 来源：20 世纪通行商业实践（只登记速度、拍号、级数等事实）。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "soul",
         name_zh: "灵魂乐",
@@ -1367,10 +1131,6 @@ pub static GENRES: &[GenreRule] = &[
         drum_style: DrumStyle::Metric,
         source: SOURCE_20C_COMMERCIAL_PRACTICE,
     },
-    // ------------------------------------------------------------------
-    // 第四节：摇滚与金属
-    // 来源：20 世纪通行商业实践。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "rock_and_roll",
         name_zh: "摇滚乐",
@@ -1722,10 +1482,6 @@ pub static GENRES: &[GenreRule] = &[
         drum_style: DrumStyle::Metric,
         source: SOURCE_20C_COMMERCIAL_PRACTICE,
     },
-    // ------------------------------------------------------------------
-    // 第五节：电子舞曲与嘻哈
-    // 来源：20 世纪通行商业实践。四拍底鼓、级数循环等属于公共形式。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "house",
         name_zh: "浩室",
@@ -2103,10 +1859,6 @@ pub static GENRES: &[GenreRule] = &[
         drum_style: DrumStyle::Metric,
         source: SOURCE_20C_COMMERCIAL_PRACTICE,
     },
-    // ------------------------------------------------------------------
-    // 第六节：流行与歌谣
-    // 来源：20 世纪通行商业实践 + 传统歌谣形式。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "pop",
         name_zh: "流行",
@@ -2406,10 +2158,6 @@ pub static GENRES: &[GenreRule] = &[
         drum_style: DrumStyle::Metric,
         source: SOURCE_20C_COMMERCIAL_PRACTICE,
     },
-    // ------------------------------------------------------------------
-    // 第七节：拉丁美洲与加勒比
-    // 来源：地区性公共形式（SOURCE_COMMON_PRACTICE）+ 传统乐理。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "samba",
         name_zh: "桑巴",
@@ -2657,10 +2405,6 @@ pub static GENRES: &[GenreRule] = &[
         drum_style: DrumStyle::Metric,
         source: SOURCE_COMMON_PRACTICE,
     },
-    // ------------------------------------------------------------------
-    // 第八节：加勒比 / 非洲 / 中东 / 亚洲 / 世界
-    // 来源：地区性公共形式 + 传统乐理（含教会调式与五声音阶的对应）。
-    // ------------------------------------------------------------------
     GenreRule {
         id: "ska",
         name_zh: "斯卡",
@@ -2937,22 +2681,15 @@ pub static GENRES: &[GenreRule] = &[
 ];
 
 /// 流派规则库（只读视图 + 确定性索引）。
-///
-/// 索引是 [`BTreeMap`]：`ids()` 与 `search()` 的顺序在任何进程、任何平台上
-/// 都完全一致（[MODEL-AST-003] 的精神，红线 4）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GenreLibrary;
 
 /// ID → `GENRES` 下标的只读索引（[`BTreeMap`]，因此 `ids()` 是字典序）。
-///
-/// 由 `OnceLock` 惰性构建一次，只读常量表，不含可变状态或随机性。
 fn library_index() -> &'static BTreeMap<&'static str, usize> {
     static INDEX: OnceLock<BTreeMap<&'static str, usize>> = OnceLock::new();
     INDEX.get_or_init(|| {
         let mut map = BTreeMap::new();
         for (position, rule) in GENRES.iter().enumerate() {
-            // 重复 ID 会让 `get` 的结果取决于插入顺序；这里保持"首次登记者胜"，
-            // 由 `ids_are_unique_and_stable` 测试负责拦住重复。
             map.entry(rule.id).or_insert(position);
         }
         map
@@ -2960,9 +2697,6 @@ fn library_index() -> &'static BTreeMap<&'static str, usize> {
 }
 
 /// 预先小写化并拼好的搜索文本，与 [`GENRES`] 同下标。
-///
-/// 预先算一次，`search()` 就退化成纯字节子串查找，不再每次分配 `String`。
-/// 这也是"同一关键词的搜索结果永远一致"的实现基础。
 fn search_haystacks() -> &'static [String] {
     static HAYSTACKS: OnceLock<Vec<String>> = OnceLock::new();
     HAYSTACKS.get_or_init(|| {
@@ -3025,11 +2759,6 @@ impl GenreLibrary {
     }
 
     /// 按 ID 取流派。
-    ///
-    /// # Errors
-    ///
-    /// ID 不存在时返回 [`TheoryError::GenreNotFound`]（对应 MCP 的
-    /// `STYLE_NOT_FOUND`）。
     pub fn get(id: &str) -> Result<&'static GenreRule, TheoryError> {
         let index = library_index()
             .get(id)
@@ -3051,9 +2780,6 @@ impl GenreLibrary {
     }
 
     /// 关键词搜索：匹配 ID、中英文名、典型音阶名与走向文本。
-    ///
-    /// 匹配是**大小写不敏感的 ASCII 子串匹配**；空关键词返回全部流派。
-    /// 结果按 ID 字典序升序，因此完全确定。
     #[must_use]
     pub fn search(keyword: &str) -> Vec<&'static GenreRule> {
         let needle = keyword.trim().to_ascii_lowercase();
@@ -3108,9 +2834,6 @@ impl GenreLibrary {
     }
 
     /// 全部底鼓口径及其条数（用于 notes 文档与审计）。
-    ///
-    /// 键是 [`DrumStyle::name`]，与 [`GenreLibrary::by_drum_style`] 的计数一致
-    /// （判据 `drum_style_histogram_covers_every_rule`）。
     #[must_use]
     pub fn drum_style_histogram() -> BTreeMap<&'static str, usize> {
         let mut histogram = BTreeMap::new();

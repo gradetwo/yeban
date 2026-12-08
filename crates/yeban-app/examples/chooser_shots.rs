@@ -1,24 +1,4 @@
 //! 启动工程选择器证据图（`line/startup-chooser` 的取证工具，**不是**
-//! 产品路径）。
-//!
-//! 用法：
-//! `cargo run -p yeban-app --example chooser_shots -- [输出目录]`
-//! （缺省输出到 `~/workspace/chooser-shots`）。
-//!
-//! 在同一活窗口上依次产出六帧（flat 默认主题、中文）：
-//! 1. `chooser-new.png` —— 「新建工程」分类（Details 收起）；
-//! 2. `chooser-new-details.png` —— Details 展开（速度 / 调号 / 拍号 /
-//!    采样率四个真实字段）；
-//! 3. `chooser-recent.png` —— 「最近」分类（两条真实记录 + 一条失效
-//!    记录置灰，数据经 `settings::record_recent_project` 真实落盘
-//!    后由选择器汇集）；
-//! 4. `chooser-demos.png` —— 「演示工程」（内置样本两条）；
-//! 5. `chooser-factory.png` —— 「工程模板」（临时工厂目录里一条
-//!    三级模板）；
-//! 6. `chooser-user.png` —— 「我的模板」（临时用户目录里一条）。
-//!
-//! stdout 打印每帧的非黑像素数作见证（空画布充数会被这一行拆穿）。
-//! 取证运行的设置文件与模板根都指到输出目录下，不碰真用户配置。
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -104,7 +84,6 @@ fn main() {
         );
     }
 
-    // ---- 夹具：两条真实最近记录 + 一条失效记录 + 两根模板 ---------------
     let now = yeban_model::project::now_unix_ms();
     let recent_a = out.join("夜半霓虹.yeban");
     let recent_b = out.join("练习曲.yeban");
@@ -138,8 +117,6 @@ fn main() {
     let scene = DemoScene::from_view(&view);
     let ui = host::build_main_window(&view, &scene).expect("构造主窗口");
     host::apply_theme(&ui, Theme::Yeban);
-    // 第二个命令行参数选质感：`flat` / 其它一律 physical。
-    // 启动器要和主界面同一套皮肤，两种质感都得单独出一轮证据图。
     let texture = match std::env::args().nth(2).as_deref() {
         Some("flat") => Texture::Flat,
         _ => Texture::Physical,
@@ -147,7 +124,6 @@ fn main() {
     host::apply_texture(&ui, texture);
     host::apply_language(&ui, Language::ZhCn);
 
-    // 换工程运行时（取证装配：无引擎，after 空转——帧只看选择器本身）。
     let undo = Rc::new(UndoPort::new(
         UndoSession::open("<chooser-shots>", "yeban-app", project.clone(), now).expect("打开会话"),
     ));
@@ -175,7 +151,6 @@ fn main() {
     ui.set_startup_chooser_open(true);
     ui.show().expect("show 主窗口");
 
-    // 热身帧（布局与首帧构建不计入见证）。
     let _ = render_frame(&window, width, height);
 
     let shot = |name: &str| {
@@ -212,10 +187,6 @@ fn main() {
     shot("user");
     println!("chooser-shot OK");
 }
-
-// ---------------------------------------------------------------------------
-// 最小 PNG 写出（存储式 deflate；与 `examples/i18n_shots.rs` 同款）
-// ---------------------------------------------------------------------------
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut table = [0u32; 256];

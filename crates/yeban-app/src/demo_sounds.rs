@@ -1,22 +1,4 @@
 //! ⭐ T-FIX-2005006：demo 工程打开前的**音源自动补齐**（计划层；无 I/O 副作用）。
-//!
-//! ## 为什么要有这一层
-//!
-//! demo 工程带着自己的采样器绑定。对**下载型 demo**，工程文件在本地、音源包却
-//! 不一定在：打开展示的是「缺失音源救援页」，让用户逐条挑同类音源 —— 这与
-//! 「点开一首 demo 就该能听」的预期相反（Wang 2026-12-02 实机反馈）。
-//!
-//! 本模块只做**判断**：哪些缺失能对上可下载的内置音源、应该按什么顺序装、
-//! 进度文案怎么写。⛔ 不下载、不写盘、不碰界面 —— 下载仍走
-//! [`crate::builtin_sounds::download_builtin_controlled`] 那条既有腿
-//!（zip 炸弹护栏、路径逃逸检查、逐文件指纹对账都继续生效）。
-//!
-//! ## 边界（如实登记）
-//!
-//! - 只补齐**能对上内置清单 `pack_id`** 的音源。对不上（用户自己的 SFZ、
-//!   清单外的第三方采样）没有可下载的地址 ⇒ 不在这里猜，仍由救援页处理。
-//! - 已安装的包不重复下载（`is_installed` 为准，与音源管理同一判据）。
-//! - 同一包被多条轨引用只下一次（按 `pack_id` 去重，保留首次出现的名字）。
 
 use std::path::Path;
 
@@ -34,12 +16,6 @@ pub struct NeededPack {
 }
 
 /// 从「缺失音源」清单里挑出**可自动下载**的包。
-///
-/// - 只认 `pack_id` 命中内置清单的条目；
-/// - 只认 `installable()` 的条目（没有可用归档地址的不算「可下载」）；
-/// - `installed` 为真的条目跳过（已装不重下）；
-/// - 按 `id` 去重，顺序 = 首次出现顺序（与轨道顺序一致，用户看到的下载顺序
-///   就是工程里从上到下的轨道顺序）。
 #[must_use]
 pub fn plan_from_missing(
     items: &[crate::missing_sounds::MissingSound],
@@ -66,10 +42,6 @@ pub fn plan_from_missing(
 }
 
 /// 工程层面的一步到位：收集缺失 ⇒ 对上清单 ⇒ 去掉已装。
-///
-/// `catalog` 与 `roots` 由调用方注入（生产用 [`crate::builtin_sounds::load_builtin_sounds`]
-/// 与 [`crate::sound_library::SoundRoots::production`]；判据可显式给根，
-/// ⛔ 不读用户真实目录）。
 #[must_use]
 pub fn plan_for_project(
     project: &yeban_model::YebanProjectV1,
@@ -84,19 +56,12 @@ pub fn plan_for_project(
 }
 
 /// 下载体积口径：**只认归档字节**（`release_bytes`），未登记就是 0（界面写「未知」）。
-///
-/// ⛔ 不退回 `total_bytes`：那是**解包后**的素材总量（实测有一件 706 MB 的包，
-/// 归档只有几十 MB）。把解包总量当下载大小，进度条会一上来就显示离谱的百分比，
-/// 而且与下载腿的字节对账口径不是同一件事 —— 宁可写「大小未知，已下 X」。
 #[must_use]
 fn download_bytes(sound: &crate::builtin_sounds::BuiltinSound) -> u64 {
     sound.release_bytes
 }
 
 /// 下载进度一句话（九语；中文态与既有回执用词一致）。
-///
-/// `index` / `count` 是**包**的序号（从 1 起），不是字节进度百分比；字节进度
-/// 由 `received` / `total` 给出（`total` 未知时只报已下字节，⛔ 不编百分比）。
 #[must_use]
 pub fn progress_text(
     lang: Language,

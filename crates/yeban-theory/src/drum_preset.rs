@@ -1,24 +1,4 @@
 //! **鼓机风格预置包**（一期）：格式定义、解析与出厂预置。
-//!
-//! 格式是 JSON，模式见 `crates/yeban-theory/drum_styles/FORMAT.md`。本模块
-//! 只做三件事：把 JSON 文本解析成 [`DrumStylePreset`]、校验形状与值域、
-//! 给出仓内出厂风格（`include_str!` 嵌入，解析逻辑与将来从
-//! yeban-extras 下载的同格式文件共用同一条路径）。
-//!
-//! 数据来源：出厂 26 风格中 10 风格改编自 groove 仓（`gradetwo/groove`，MIT）
-//! 的流派 pattern 数据，经 `scripts/drum_styles/convert_groove.py` 机械
-//! 转换 + 调优（扩 2 小节、力度 shaping、hat roll、fill、tier 分配）；
-//! 其余风格以仓内 `GENRES` 注册表为锚或手工构造。每份 JSON 的 `source`
-//! 字段逐条留痕（来源类别、仓库/注册表、许可、调优项）。
-//!
-//! 确定性：解析是纯函数；同一文本恒得同一结构。本模块不读时钟、不做
-//! 文件 I/O（嵌入文本除外）、不用 `HashMap`/`HashSet`。
-//!
-//! 本模块自带一个**严格子集** JSON 解析器：`yeban-theory` 刻意只依赖
-//! `thiserror` + `libm`（见 `crates/yeban-mcp/Cargo.toml` 的依赖方向
-//! 注释），不为读自己的预置格式引入 serde。解析器只接受 JSON 的标准
-//! 语法（对象/数组/字符串/数字/布尔/null），非法输入响亮报错并给字节
-//! 偏移，⛔ 不做任何容错猜测。
 
 macro_rules! some_or_return {
     ($opt:expr, $ret:expr) => {
@@ -81,15 +61,9 @@ pub enum KitFamily {
 }
 
 /// 逐拍音高的合法半音偏移域（±1 个八度）：与模型弯音曲线
-/// `pitch_bend_curve` 的 ±1200 音分域对齐——生成出的片段把偏移
-/// 换算成恒定弯音曲线承载（ADR-0012 口径），故偏移域不得更宽。
 pub const MAX_PITCH_SEMITONES: i8 = 12;
 
 /// 能带逐拍音高的 GM 键：电子族合成牛铃（56）与 808 低音（35）。
-/// 只有这两件的基频是逐击参数（牛铃 `freq_a/freq_b`、808 的
-/// `tune/glide`），引擎在触发时按音高比率逐击缩放；其余鼓件与
-/// SFZ 原声路没有逐击音高语义，带音高的步在解析期响亮拒绝
-/// （⛔ 不静默丢弃、也不改键冒充）。
 pub const MELODIC_DRUM_KEYS: [u8; 2] = [35, 56];
 
 /// 一格步进：`[力度, ratchet, tier]` 的展开形，可选第 4 元为音高。
@@ -102,10 +76,6 @@ pub struct DrumStep {
     /// 复杂度层级：0 = 核心、1 = 标准、2 = 装饰。生成时按复杂度旋钮取舍。
     pub tier: u8,
     /// 逐拍音高：相对本道 GM 键的半音偏移，域
-    /// ±[`MAX_PITCH_SEMITONES`]；`None` = 不带音高（旧格式三元组
-    /// 与显式 `null` 同义）⇒ 生成与渲染逐位不变。只许落在有击格
-    /// 上、且只许落在 [`MELODIC_DRUM_KEYS`] 的电子族道上（解析期
-    /// 校验，见 `parse_lanes`）。
     pub pitch: Option<i8>,
 }
 
@@ -126,20 +96,13 @@ impl DrumStep {
 }
 
 /// 一条鼓道的一个**叠层键**（分层音色，缺口 P6）：与主道同格同刻
-/// 触发的附加 GM 键，有自己的电平与力度窗。军鼓叠 clap 是典型
-/// 用法：主道写满 pattern，叠层跟随发声——格式能表达叠层之前，
-/// 这类内容只能单开一条道手抄同一串步进（hiphop 的 clap 道即是）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumLaneLayer {
     /// 叠层 GM 打击乐键号 0..=127。不得与本道主键、本道其它叠层键、
-    /// 同表其它道的主键或叠层键重复（解析期响亮拒绝，保生成层
-    /// 「同 tick 同键至多一项」不变量）。
     pub gm_key: u8,
     /// 相对主道的电平（dB）−48..=12，缺省 0。生成时按振幅口径
-    /// `10^(dB/20)` 缩放该格的写力度，再走统一的强度/ratchet 变换。
     pub level_db: f32,
     /// 力度窗下限 1..=127，缺省 1：写力度低于此值的格不触发本层。
-    /// 窗对**预置写力度**判定，不含生成期的强度缩放。
     pub vel_min: u8,
     /// 力度窗上限 1..=127，缺省 127：写力度高于此值的格不触发本层。
     pub vel_max: u8,
@@ -154,7 +117,6 @@ impl DrumLaneLayer {
 }
 
 /// 一条鼓道（一个 GM 键）的完整 pattern（`bars * 16` 格）。
-/// （不派生 `Eq`：`layers` 的 `level_db` 是 `f32`。）
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrumLanePreset {
     /// 道角色名（`kick` / `snare` / `hihat` / `clap` / `open_hat` / …）。
@@ -162,14 +124,12 @@ pub struct DrumLanePreset {
     /// GM 打击乐键号 0..=127。
     pub gm_key: u8,
     /// 叠层键（`layers` 段）；空 = 单键道。旧格式无此段 ⇒ 空，
-    /// 生成结果与引入本字段前逐位一致。
     pub layers: Vec<DrumLaneLayer>,
     /// 步进格，长度恒为 `bars * STEPS_PER_BAR`。
     pub steps: Vec<DrumStep>,
 }
 
 /// 磁带饱和段（`fx.tape`，可选）：给整组鼓加谐波与轻微高频滚降，
-/// 并可带 wow/flutter 走带调制（P7；深度 0 = 无调制）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumTapePreset {
     /// 驱动量 0..=1。
@@ -193,7 +153,6 @@ pub struct DrumTapePreset {
 }
 
 /// 延迟段（`fx.delay`，可选）：整轨插入式延迟（引擎无逐道发送，
-/// 因此出厂值一律低混合，只作空间/律动点缀，不作主效果）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumDelayPreset {
     /// 延迟时间（秒）0.01..=2。
@@ -209,8 +168,6 @@ pub struct DrumDelayPreset {
 }
 
 /// 瞬态塑形段（`fx.transient` 与逐件链 `chain.transient`，可选）：整组鼓的
-/// 起音/尾巴塑形（鼓机缺口 D3 接线；器件本体在 `yeban-dsp` 的
-/// `shaping.rs`，参数名是 `TransientField` 的规范拼写）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumTransientPreset {
     /// 起音瞬态强度 −1..=1（正值抬起音、负值压起音）。
@@ -220,8 +177,6 @@ pub struct DrumTransientPreset {
 }
 
 /// 比特碾碎段（`fx.crusher` 与逐件链 `chain.crusher`，可选）：量化 +
-/// 采样保持降采样的老采样器味（鼓机缺口 D4 接线；器件本体在
-/// `yeban-dsp` 的 `shaping.rs`，参数名是 `CrusherField` 的规范拼写）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumCrusherPreset {
     /// 量化位数 4..=16。
@@ -233,11 +188,6 @@ pub struct DrumCrusherPreset {
 }
 
 /// 噪声源段（`fx.noise` 与逐件链 `chain.noise`，可选）：连续底噪
-/// （白 ↔ 粉红）＋爆裂声的黑胶表面层（鼓机缺口 D5 新器件；器件本体在
-/// `yeban-dsp` 的 `noise_source.rs`，参数名是 `NoiseField` 的规范
-/// 拼写）。噪声是加性源：整段渲染期间连续存在，不逐击触发；爆裂声是
-/// 稀疏瞬态事件，按 `seed` 确定性排布（同种子同输出，Wang 硬规则）。
-/// 不写本段 ⇒ 无噪声器件 ⇒ 渲染逐位不变（无隐藏默认噪声）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumNoisePreset {
     /// 连续底噪电平（线性）0..=1。
@@ -253,12 +203,6 @@ pub struct DrumNoisePreset {
 }
 
 /// 风格效果层（`fx` 段）：按 Logic 通道条预置的思路给整轨鼓预调的
-/// 一套完整处理——三段 EQ + 高通/低通塑形、压缩、输出微调、插入混响，
-/// 按风格可选磁带饱和、延迟、瞬态塑形、比特碾碎与噪声源。生成时由 `yeban-app` 的 `drum_gen_ops`
-/// 翻译成轨上效果器件（EQ 与压缩合为一台通道条器件，见该函数文档）。
-///
-/// 字段缺失（旧格式文件无 `fx`）⇒ 生成走干声，与一期行为一致；
-/// 出厂 26 风格全部带 `fx`（判据钉住）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumFxPreset {
     /// EQ 低频搁架增益（dB）−18..=18。
@@ -356,11 +300,6 @@ pub struct DrumCompPreset {
 }
 
 /// 混响空间类型（预置侧表示）：与 `yeban-dsp` 的 `ReverbKind` 同一套四档，
-/// 生成路径经 [`DrumReverbKind::device_value`] 写出 `reverb_kind` 器件参数。
-///
-/// ⚠ 索引值是两个 crate 之间的镜像契约（theory 不依赖 dsp，无法直接引用）：
-/// dsp 侧 `ReverbKind` 的档位序改动必须同步改这里；两端一致由 render 侧
-/// 端到端判据（按类型生成预置、读回器件参数）钉住。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrumReverbKind {
     /// 房间（现行 Freeverb 标定本身）。
@@ -425,9 +364,6 @@ pub struct DrumReverbPreset {
 }
 
 /// 逐件链的侧链声明（`lane_chains[].chain.sidechain`）：本组压缩的
-/// key 源 = `key_keys` 这些键命中的声部信号。逐件＋侧链期 4 起，
-/// 生成路径把声明落成同轨 lane 级侧链边（`Op::ConnectRouting`，
-/// render 侧真求值）；出厂预置的侧链值期 5 才写（设计裁决）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrumLaneSidechainPreset {
     /// key 源键组（严格升序、非空；必须是本预置鼓道键的子集）。
@@ -435,16 +371,11 @@ pub struct DrumLaneSidechainPreset {
 }
 
 /// 一条逐件（per-lane）处理链预置（`lane_chains[]`）：按 GM 键组寻址，
-/// 组单位与 SFZ choke 组对齐。`chain` 内各段全部可选（出现则整段字段
-/// 必填，值域与 `fx` 同段完全一致、共用同一套校验）；整段为空
-/// （什么处理都不带）是内容错误，解析期拒绝。逐件链参数 v1 不接
-/// 自动化。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrumLaneChainPreset {
     /// 组名（与生成后 `LaneChainDef::name` 一致，如 `hats`）。
     pub name: String,
     /// 本组覆盖的 GM 键（严格升序、非空；组间不重叠、按首键升序；
-    /// 必须是本预置鼓道键的子集）。
     pub keys: Vec<u8>,
     /// EQ 段（可选）。
     pub eq: Option<DrumEqPreset>,
@@ -465,17 +396,12 @@ pub struct DrumLaneChainPreset {
     /// 本组声相覆盖（可选）−1..=1。
     pub pan: Option<f32>,
     /// 本组增益覆盖（可选，dB）−60..=24：逐件相对电平的独立落点，
-    /// 生成落成 `LaneChainDef::gain_db`，渲染在组链与组声相之后施加。
-    /// 只写增益（无任何处理段）的组同样合法——原声系逐件电平微调
-    /// 正是这种组。
     pub gain_db: Option<f32>,
     /// 侧链声明（可选；期 4 起生成落成 lane 级侧链边，出厂值期 5 才写）。
     pub sidechain: Option<DrumLaneSidechainPreset>,
 }
 
 /// 鼓总线胶水压缩段（`bus.glue`）：把整组鼓粘成一个整体的慢起振压缩。
-/// 数值口径照 Wang 的 v2 定值：比 2:1–4:1、起振 30 ms 让瞬态先过、
-/// 增益衰减目标 1–2 dB（由阈值与 makeup 共同落）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumBusGluePreset {
     /// 压缩阈值（dBFS）−60..=0。
@@ -493,8 +419,6 @@ pub struct DrumBusGluePreset {
 }
 
 /// 鼓总线末级软削波段（`bus.clipper`）：链上最后一台，削个别瞬态尖峰、
-/// 防削波失真并抬整体响度。`ceiling_db` 是削波渐近线，出厂定值 −0.3
-/// 量级，保证渲染真峰值留 −0.1 dBTP 以上的余量。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumBusClipperPreset {
     /// 输入驱动（dB）0..=24。
@@ -510,9 +434,6 @@ pub struct DrumBusClipperPreset {
 }
 
 /// 鼓总线段（`bus`）：生成时新建一条鼓总线轨（`AuxReturn`），鼓轨先
-/// 进总线、总线再进主总线；总线链 = 胶水压缩 → 末级 Soft Clipper。
-/// 字段缺失（旧格式文件无 `bus`）⇒ 生成不建总线，鼓轨直连主总线，
-/// 与一期行为一致；出厂 26 风格全部带 `bus`（判据钉住）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumBusPreset {
     /// 胶水压缩。
@@ -522,10 +443,6 @@ pub struct DrumBusPreset {
 }
 
 /// 自动化曲线形状（预置侧表示）：与模型 `yeban_model::CurveType` 同一套
-/// 四档（一一镜像——theory 不依赖 model，无法直接引用，与
-/// [`DrumReverbKind`] 的镜像契约同型）。生成路径把曲线**逐点**写进
-/// `AutomationPoint::curve`（模型侧该字段必需、无缺省）：本格式的段级
-/// `curve` 只是书写便利，落点处展开到每一点，不在模型侧留缺省。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrumAutomationCurve {
     /// 线性插值。
@@ -568,17 +485,6 @@ impl DrumAutomationCurve {
 }
 
 /// 自动化目标（预置侧表示）：与模型 `AutomationTarget` 对齐的三种寻址。
-///
-/// - `track_volume` / `track_pan`：鼓轨自身的音量 / 声相（Auto-Pan 的
-///   落点就是声相泳道）；
-/// - `<family>.<param>`：鼓轨效果层里某族器件的一个参数，`family` 与
-///   [`DrumFxDeviceSpec::family`] 同一词表（`strip` / `tape` / `reverb` /
-///   `delay` / `transient` / `crusher` / `noise`），`param` 是
-///   `yeban-dsp` `device_param` 的规范拼写（如 `reverb_wet`）。
-///
-/// 逐件链（`lane_chains`）与鼓总线（`bus`）的器件**不在**本词表内：
-/// 逐件链参数 v1 不接自动化（见 [`DrumLaneChainPreset`]）；总线轨只在
-/// 新建轨路径存在，寻址不对称。写这两类目标 ⇒ 未知目标，解析期拒绝。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DrumAutomationTarget {
     /// 鼓轨音量（dB）。
@@ -606,9 +512,6 @@ impl DrumAutomationTarget {
     }
 
     /// 本目标的解析期取值域：音量 / 声相取模型固有域（镜像
-    /// `yeban_model` 的 `NOMINAL_GAIN_MIN_DB` / `NOMINAL_GAIN_MAX_DB`
-    /// −60..=12 dB 与双极 −1..=1——theory 不依赖 model，镜像值改动
-    /// 须两端同步）；器件参数取 [`drum_fx_param_domain`] 的格式参数表。
     fn value_domain(&self) -> (f32, f32) {
         match self {
             Self::TrackVolume => (-60.0, 12.0),
@@ -620,8 +523,6 @@ impl DrumAutomationTarget {
 }
 
 /// 一个自动化点（预置侧表示）：`tick` 是 pattern 内绝对 tick
-/// （0 起，上限 = pattern 全长 `bars * TICKS_PER_BAR`，含末点）；
-/// 生成路径按片段摆放起点平移后写进模型的 `AutomationPoint`。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumAutomationPoint {
     /// 时间位置（tick），段内严格升序（解析期钉死）。
@@ -631,8 +532,6 @@ pub struct DrumAutomationPoint {
 }
 
 /// 一段自动化（`automation[]` 一条 = 模型里一条自动化泳道）：一个
-/// 目标 + 一列点 + 一条段级曲线（落点时逐点展开）。同一预置内目标
-/// 不许重复（模型里一个目标只有一条泳道，第二段无处落，解析期拒绝）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrumAutomationPreset {
     /// 目标。
@@ -644,8 +543,6 @@ pub struct DrumAutomationPreset {
 }
 
 /// 自动化在生成后鼓轨上的落点（生成路径的换算结果）：轨级目标直接
-/// 成形；器件参数已换算成（器件槽位， 参数下标）——与模型
-/// `AutomationTarget::DeviceParam` 的寻址逐字对齐。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrumAutomationLanding {
     /// 鼓轨音量。
@@ -663,10 +560,6 @@ pub enum DrumAutomationLanding {
 
 impl DrumAutomationPreset {
     /// 在生成后的鼓轨器件表上换算落点。`device_param_names` 是鼓轨
-    /// `devices` 按槽位序的参数名表（生成路径按其最终器件布局构造，
-    /// 含既有器件与本次装入的器件）。器件参数按名取**第一台**含该
-    /// 参数的器件（与插入链投影「按族取第一台命中器件」同一口径）；
-    /// 找不到 ⇒ `None`，生成路径据此响亮拒绝（不许静默丢段）。
     #[must_use]
     pub fn landing(&self, device_param_names: &[Vec<String>]) -> Option<DrumAutomationLanding> {
         match &self.target {
@@ -688,15 +581,7 @@ impl DrumAutomationPreset {
 }
 
 /// 效果族参数的自动化取值域表：（族， 参数名， 下限， 上限）。
-///
-/// 参数名全集 = 本格式 `fx` 配方能写出的名字（[`drum_fx_device_specs`]
-/// 各族参数表的并集，含通道条的条件参数 `hpf_hz` / `cutoff_hz` /
-/// `filter_enabled` / `output_gain_db`）；值域 = 对应预置字段的解析
-/// 值域（与 `parse_eq` / `parse_comp` 等的 `get_f32_ranged` 钉值逐条
-/// 一致——同一参数只许有一套合法区间，改一处必须同步另一处）。
-/// 表外名字 = 未知参数，解析期响亮拒绝。
 const DRUM_FX_PARAM_DOMAINS: &[(&str, &str, f32, f32)] = &[
-    // 通道条（strip）：EQ 段。
     ("strip", "eq_enabled", 0.0, 1.0),
     ("strip", "eq_low_gain", -18.0, 18.0),
     ("strip", "eq_low_freq", 20.0, 1000.0),
@@ -708,7 +593,6 @@ const DRUM_FX_PARAM_DOMAINS: &[(&str, &str, f32, f32)] = &[
     ("strip", "hpf_hz", 0.0, 500.0),
     ("strip", "filter_enabled", 0.0, 1.0),
     ("strip", "cutoff_hz", 800.0, 20000.0),
-    // 通道条（strip）：压缩段 + 输出微调。
     ("strip", "compressor_enabled", 0.0, 1.0),
     ("strip", "threshold_db", -60.0, 0.0),
     ("strip", "ratio", 1.0, 20.0),
@@ -717,8 +601,6 @@ const DRUM_FX_PARAM_DOMAINS: &[(&str, &str, f32, f32)] = &[
     ("strip", "release_s", 0.01, 1.0),
     ("strip", "makeup_db", -12.0, 12.0),
     ("strip", "output_gain_db", -12.0, 12.0),
-    // 磁带（tape）。后五条为 P7 的 wow/flutter 段：`tape_params` 早已
-    // 写出这五个名字，值域表此前漏登记，自动化写到即被判未知参数。
     ("tape", "tape_drive", 0.0, 1.0),
     ("tape", "tape_mix", 0.0, 1.0),
     ("tape", "tape_hf_hz", 2000.0, 20000.0),
@@ -728,28 +610,21 @@ const DRUM_FX_PARAM_DOMAINS: &[(&str, &str, f32, f32)] = &[
     ("tape", "tape_flutter_rate_hz", 2.0, 15.0),
     ("tape", "tape_flutter_depth_ms", 0.0, 2.0),
     ("tape", "tape_seed", 0.0, 16777215.0),
-    // 混响（reverb）。`reverb_kind` 是离散档位（0..=3），列入表内是
-    // 为了让拼写合法性有单一判据；把它写成连续自动化没有音乐意义，
-    // 但格式层不替作者做审美裁决，只钉值域。
     ("reverb", "reverb_kind", 0.0, 3.0),
     ("reverb", "reverb_decay_s", 0.1, 10.0),
     ("reverb", "reverb_damp", 0.0, 1.0),
     ("reverb", "reverb_wet", 0.0, 1.0),
     ("reverb", "reverb_predelay", 0.0, 0.1),
-    // 延迟（delay）。
     ("delay", "delay_time_s", 0.01, 2.0),
     ("delay", "delay_feedback", 0.0, 0.9),
     ("delay", "delay_mix", 0.0, 0.6),
     ("delay", "delay_damp", 0.0, 1.0),
     ("delay", "delay_ping_pong", 0.0, 1.0),
-    // 瞬态塑形（transient）。
     ("transient", "transient_attack", -1.0, 1.0),
     ("transient", "transient_sustain", -1.0, 1.0),
-    // 比特碾碎（crusher）。
     ("crusher", "crush_bits", 4.0, 16.0),
     ("crusher", "crush_down", 1.0, 64.0),
     ("crusher", "crush_aa", 0.0, 1.0),
-    // 噪声源（noise）。
     ("noise", "noise_level", 0.0, 1.0),
     ("noise", "noise_color", 0.0, 1.0),
     ("noise", "noise_crackle_density", 0.0, 240.0),
@@ -758,7 +633,6 @@ const DRUM_FX_PARAM_DOMAINS: &[(&str, &str, f32, f32)] = &[
 ];
 
 /// 查一个效果族参数的自动化取值域；名字不在格式参数表内 ⇒ `None`
-/// （未知参数，调用方响亮拒绝）。生成路径与解析校验共用这一份表。
 #[must_use]
 pub fn drum_fx_param_domain(family: &str, param: &str) -> Option<(f32, f32)> {
     DRUM_FX_PARAM_DOMAINS
@@ -873,27 +747,19 @@ pub struct DrumStylePreset {
     pub swing_permille: u16,
     loops: [DrumStyleLoop; DrumLoopRole::ALL.len()],
     /// 逐件链预置（`lane_chains` 段）；空表 = 文件未带逐件链段，
-    /// 生成不写逐件链（与本字段引入前行为一致）。
     pub lane_chains: Vec<DrumLaneChainPreset>,
     /// 效果层预置（`fx` 段）；`None` = 文件未带效果段，生成走干声。
     pub fx: Option<DrumFxPreset>,
     /// 鼓总线预置（`bus` 段）；`None` = 文件未带总线段，生成不建总线。
     pub bus: Option<DrumBusPreset>,
     /// 自动化段（`automation` 段）；空表 = 文件未带自动化段，
-    /// 生成不写自动化泳道（与本字段引入前行为逐位一致）。
     pub automation: Vec<DrumAutomationPreset>,
     /// 原声族的 SFZ 鼓组路径覆盖（`sfz_path` 字段，仓库相对路径）；
-    /// `None` = 用默认基础组 [`ACOUSTIC_KIT_SFZ_PATH`]。电子族忽略。
     pub sfz_path: Option<String>,
 }
 
 impl DrumStylePreset {
     /// 从 JSON 文本解析一份预置（格式见模块文档）。
-    ///
-    /// # Errors
-    ///
-    /// 语法错误返回 [`DrumPresetError::Parse`]；字段缺失/形状/值域错误
-    /// 返回 [`DrumPresetError::Field`] 并点名字段。
     pub fn from_json(text: &str) -> Result<Self, DrumPresetError> {
         let root = parse_json(text)?;
         let obj = root
@@ -986,8 +852,6 @@ impl DrumStylePreset {
                 Some(parse_bus(bus_obj)?)
             }
         };
-        // 自动化段在 fx 之后解析：器件目标要对 fx 的在场形状校验
-        // （无 fx 段 / 无对应子段 ⇒ 目标无处落，解析期响亮拒绝）。
         let automation =
             parse_automation(obj, fx.as_ref(), loops[DrumLoopRole::MainA as usize].bars)?;
         let sfz_path = match get_opt(obj, "sfz_path") {
@@ -1144,10 +1008,6 @@ fn parse_lanes(
 ) -> Result<Vec<DrumLanePreset>, DrumPresetError> {
     let arr = get_arr(obj, key)?;
     let mut lanes = Vec::with_capacity(arr.len());
-    // 全表发声键登记（主键与叠层键分开记）：叠层键不得与任何主键或
-    // 叠层键撞键，主键不得与先行叠层键撞键——生成层「同 tick 同键
-    // 至多一项」的不变量靠这条在解析期钉死，撞键响亮拒绝，不许
-    // 生成层去重猜测。主键撞先行主键是格式既有行为，本函数不新拒。
     let mut primary_keys: Vec<u8> = Vec::new();
     let mut layer_keys: Vec<u8> = Vec::new();
     for (idx, item) in arr.iter().enumerate() {
@@ -1237,9 +1097,6 @@ fn parse_lanes(
                     format!("lane {idx} step {step_idx} tier {tier} > 2"),
                 ));
             }
-            // 可选第 4 元 = 逐拍音高（半音偏移）：`null` 与缺省同义
-            // （不带音高）；写了就必须合法且落点受限——非法音高
-            // 响亮拒绝，⛔ 不静默丢弃（默认不能静默）。
             let pitch = match triple.get(3) {
                 None | Some(Json::Null) => None,
                 Some(Json::Num(n)) => {
@@ -1298,7 +1155,6 @@ fn parse_lanes(
 }
 
 /// 解析一条道的 `layers` 段（缺省 = 无叠层）。形状/值域非法一律
-/// 响亮拒绝：空数组、键越界、电平越界、力度窗越界或上下限颠倒。
 fn parse_lane_layers(
     lane_obj: &[(String, Json)],
     lane_idx: usize,
@@ -1381,7 +1237,6 @@ fn parse_lane_layers(
 }
 
 /// 读一个叠层的力度窗界（缺省 `default`）；在场则必须是 1..=127 的
-/// 整数（0 是休止、>127 不是 MIDI 力度，一律响亮拒绝）。
 fn parse_layer_vel_bound(
     layer_obj: &[(String, Json)],
     key: &str,
@@ -1402,7 +1257,6 @@ fn parse_layer_vel_bound(
 }
 
 /// 读一个浮点字段并校验值域（值域与 `yeban-dsp` 对应器件的钳制域对齐：
-/// 预置写出界值是内容错误，必须在解析期响亮失败，不能等到渲染期被静默钳）。
 fn get_f32_ranged(
     obj: &[(String, Json)],
     key: &str,
@@ -1425,7 +1279,6 @@ fn get_f32_ranged(
 }
 
 /// 解析 EQ 段（`{base}.eq`）：整段字段必填，值域与通道条 EQ 钳制域
-/// 对齐。`fx` 与逐件链 `chain` 共用本实现——同一形状只许有一套校验。
 fn parse_eq(obj: &[(String, Json)], base: &str) -> Result<DrumEqPreset, DrumPresetError> {
     Ok(DrumEqPreset {
         low_db: get_f32_ranged(obj, "low_db", &format!("{base}.eq.low_db"), -18.0, 18.0)?,
@@ -1489,9 +1342,6 @@ fn parse_comp(obj: &[(String, Json)], base: &str) -> Result<DrumCompPreset, Drum
 }
 
 /// 解析混响段（`{base}.reverb`）：`damp`／`wet`／`predelay_s` 整段必填；`kind` 与
-/// `decay_s` 可缺——旧式段（只有 `size`、无 `kind`/`decay_s`）仍须解析：kind 缺省
-/// 为 Room（ legacy 调音即 Room 参数集），decay_s 缺省为 0（未设 ⇒ 走 legacy size 路）。
-/// 写了就必须合法：kind 非字符串、未知名、decay_s 越界一律响亮拒绝。`fx` 与逐件链共用。
 fn parse_reverb(obj: &[(String, Json)], base: &str) -> Result<DrumReverbPreset, DrumPresetError> {
     let kind = match obj.iter().find(|(k, _)| k == "kind") {
         None => DrumReverbKind::Room,
@@ -1662,8 +1512,6 @@ fn parse_noise(obj: &[(String, Json)], base: &str) -> Result<DrumNoisePreset, Dr
 }
 
 /// 自动化目标引用的效果族在预置 `fx` 段里是否真有着陆器件：
-/// `strip` / `reverb` 随 `fx` 本身在场；其余五族要有对应子段。
-/// 没有着陆器件的目标是内容错误（生成时无处落），解析期拒绝。
 fn automation_family_lands(fx: Option<&DrumFxPreset>, family: &str) -> bool {
     let fx = some_or_return!(fx, false);
     match family {
@@ -1678,9 +1526,6 @@ fn automation_family_lands(fx: Option<&DrumFxPreset>, family: &str) -> bool {
 }
 
 /// 解析一个自动化目标字符串（`automation[i].target`）：词表与值域
-/// 见 [`DrumAutomationTarget`] 与 [`DRUM_FX_PARAM_DOMAINS`]。
-/// 未知目标 / 未知族 / 未知参数 / 目标无着陆器件 / 条件参数未启用，
-/// 全部响亮拒绝并点名（默认不能静默）。
 fn parse_automation_target(
     raw: &str,
     fx: Option<&DrumFxPreset>,
@@ -1724,10 +1569,6 @@ fn parse_automation_target(
             ),
         ));
     }
-    // 通道条的条件参数：`hpf_hz` / `cutoff_hz` / `filter_enabled` /
-    // `output_gain_db` 只在 fx 定值启用对应级时才写进器件参数表
-    // （见 `strip_eq_params` 与 `drum_fx_device_specs`），未启用即
-    // 无落点，与「无对应子段」同罪，解析期拒绝。
     if family == "strip" {
         let fx = fx.expect("strip only lands when fx exists");
         let disabled = match param {
@@ -1754,10 +1595,6 @@ fn parse_automation_target(
 }
 
 /// 解析自动化段（`automation`）：缺省（无此键）⇒ 空表，与引入本段
-/// 前的行为一致。形状与值域的全部校验都在这里一次钉死，生成路径
-/// 只做落点换算，不再猜测：段必须是对象、目标必须可解析、点列
-/// 非空、tick 严格升序且不越 pattern 全长、值在目标值域内、
-/// 同一目标不许出现两段。
 fn parse_automation(
     obj: &[(String, Json)],
     fx: Option<&DrumFxPreset>,
@@ -1853,8 +1690,6 @@ fn parse_automation(
                     ));
                 }
             };
-            // fract 先行：非整数 tick 在转 u64 前拒绝；`as` 对超大
-            // 浮点是饱和转换，饱和值随后被 span 检查抓住，不会绕过。
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let tick = tick_raw as u64;
             if tick_raw.fract() != 0.0 || tick_raw < 0.0 || tick > span {
@@ -1992,7 +1827,6 @@ fn parse_fx(obj: &[(String, Json)]) -> Result<DrumFxPreset, DrumPresetError> {
 }
 
 /// 读一个 GM 键数组字段并校验规范化形态：非空、每键 0..=127、严格
-/// 升序（升序 + 无重复一并钉死）。`field` 是报错点名的完整字段路径。
 fn parse_key_group(
     obj: &[(String, Json)],
     key: &str,
@@ -2027,14 +1861,6 @@ fn parse_key_group(
 }
 
 /// 解析 `lane_chains` 段（可选；缺省 = 空表）。规范化校验在本层完成：
-/// 组数上限、组内升序非空、组间不重叠、组按首键升序、键必须是本预置
-/// 鼓道（主道 ∪ fill 道）的键、链内至少一段处理、侧链 key 键是鼓道
-/// 键的子集。唯一例外：原声族里与某个鼓道键同属一个 choke 组的键
-/// 可以被同一条链认领——引擎按程序全部 region 分区，choke 组必须
-/// 整组同链（见 [`lane_chain_generation_violations`]），而踩镲 44
-/// 这类键未必是 pattern 鼓道；不放行则出厂预置无从写对。choke 组
-/// 不拆分是**生成期**校验（依赖所选 SFZ 程序与落地期次，见
-/// [`lane_chain_generation_violations`]）。
 fn parse_lane_chains(
     obj: &[(String, Json)],
     loops: &[DrumStyleLoop],
@@ -2056,7 +1882,6 @@ fn parse_lane_chains(
         .flat_map(|phrase| &phrase.lanes)
         .map(|lane| lane.gm_key)
         .collect();
-    // 可认领键 = 鼓道键 ∪ 与鼓道键同 choke 组的程序键（原声族）。
     let mut claimable: Vec<u8> = lane_keys.clone();
     if kit_family == KitFamily::Acoustic {
         for component in choke_groups(sfz_path) {
@@ -2302,7 +2127,6 @@ fn parse_bus(obj: &[(String, Json)]) -> Result<DrumBusPreset, DrumPresetError> {
 }
 
 /// 效果族在场标记（生成侧的去重判据由调用方按参数名扫轨上已有器件得出，
-/// 判读口径在调用方：参数名命中 `yeban-dsp` 的族拼写表）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DrumFxFamilies {
     /// 通道条族（EQ/滤波/压缩）已在场。
@@ -2322,8 +2146,6 @@ pub struct DrumFxFamilies {
 }
 
 /// 一台待装效果器件的配方（名字 + 参数表）；身份（`EntityId`）由调用方
-/// 按各自纪律分配（UI 路径随机、MCP 路径确定性派生），配方只有这一份，
-/// 保证两条生成路径装出的效果层逐参数一致。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrumFxDeviceSpec {
     /// 效果族标识（`strip` / `tape` / `reverb` / `delay` / `transient` / `crusher` / `noise`）。
@@ -2331,12 +2153,10 @@ pub struct DrumFxDeviceSpec {
     /// 器件显示名。
     pub name: &'static str,
     /// `(参数名, 值)` 表，顺序稳定。参数名一律用 `yeban-dsp`
-    /// `device_param` 的规范拼写（与共享契约 `EFFECT_GROUPS` 一致）。
     pub params: Vec<(String, f32)>,
 }
 
 /// EQ 段 → 通道条参数表的前半（EQ 开关 + 三段 + 高通/低通塑形）。
-/// 整轨 `fx` 与逐件链共用：同一段只许有一套参数拼法。
 fn strip_eq_params(eq: &DrumEqPreset) -> Vec<(String, f32)> {
     let mut params: Vec<(String, f32)> = vec![
         ("eq_enabled".to_owned(), 1.0),
@@ -2480,16 +2300,9 @@ impl DrumFxPreset {
 }
 
 /// 把 `fx` 段翻译成器件配方（跳过 `present` 里已在场的族）。
-///
-/// ⚠ EQ 与压缩必须合在**同一台**通道条器件里：插入链投影对通道条族只取
-/// 第一台命中器件，分开装两台（EQ 一台、压缩一台）时第二台会被静默忽略。
-/// 开关参数（`eq_enabled` 等）显式写出，保证对应级一定执行（投影的
-/// 「没写旋钮的级不执行」口径）。
 #[must_use]
 pub fn drum_fx_device_specs(fx: &DrumFxPreset, present: DrumFxFamilies) -> Vec<DrumFxDeviceSpec> {
     let mut specs = Vec::new();
-    // 噪声源是链头（加性源，见 `yeban-render` 的 `inserts.rs` §6），
-    // 配方表也把它排在最前，与信号次序一致。
     if let Some(noise) = &fx.noise
         && !present.noise
     {
@@ -2558,13 +2371,6 @@ pub fn drum_fx_device_specs(fx: &DrumFxPreset, present: DrumFxFamilies) -> Vec<D
 }
 
 /// 把一条逐件链预置翻译成器件配方（逐件处理线期 2）。
-///
-/// 与整轨 `fx` 的差别：① **无同族在场去重**——逐件链装在独立的 lane
-/// 分支上，与轨上整轨链并行存在，不互相顶替；② 无 output 微调
-/// （逐件链格式没有这个字段）；③ EQ 与压缩仍合在**同一台**通道条
-/// 器件里（与 [`drum_fx_device_specs`] 同一口径）。`pan` 与
-/// `sidechain` 不产器件：pan 进模型的 `LaneChainDef::pan`；sidechain
-/// 由生成路径落成 lane 级侧链边（期 4），不进器件表。
 #[must_use]
 pub fn drum_lane_device_specs(chain: &DrumLaneChainPreset) -> Vec<DrumFxDeviceSpec> {
     let mut specs = Vec::new();
@@ -2628,9 +2434,6 @@ pub fn drum_lane_device_specs(chain: &DrumLaneChainPreset) -> Vec<DrumFxDeviceSp
 }
 
 /// 把 `bus` 段翻译成鼓总线链的器件配方：胶水压缩在前、Soft Clipper
-/// 末级。链内次序由插入链投影的固定级序保证（压缩级 → 削波级），
-/// 这里只需给出两台器件。参数名用 `yeban-dsp` `device_param` 的规范
-/// 拼写（压缩 = 通道条压缩拼写、削波 = `ClipperField` 拼写）。
 #[must_use]
 pub fn drum_bus_device_specs(bus: &DrumBusPreset) -> Vec<DrumFxDeviceSpec> {
     vec![
@@ -2664,13 +2467,7 @@ pub fn drum_bus_device_specs(bus: &DrumBusPreset) -> Vec<DrumFxDeviceSpec> {
     ]
 }
 
-// ---------------------------------------------------------------------------
-// 鼓组装配（默认鼓组一份；按族分工，GM 映射统一）
-// ---------------------------------------------------------------------------
-
 /// 原声默认鼓组：Virtuosity Drums 基础组（CC0，仓内登记
-/// `virtuosity-drums-basic`），路径为仓库相对路径（与 SFZ 装载的既有
-/// 口径一致：相对仓库根解析）。
 pub const ACOUSTIC_KIT_SFZ_PATH: &str = "assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz";
 
 /// 一份预置对应的鼓轨音源装配。
@@ -2682,8 +2479,6 @@ pub enum DrumKitSetup {
         sfz_path: String,
     },
     /// 电子：轨上插入一台内置乐器设备，参数表即鼓机识别所需的
-    /// 五个键位名 + 音色参数（名字口径见 `yeban-engine` 的 `drums`
-    /// 模块 §3.2：一个名字只指一处）。
     SynthDevice {
         /// 设备显示名。
         device_name: &'static str,
@@ -2693,12 +2488,6 @@ pub enum DrumKitSetup {
 }
 
 /// 新建鼓轨 / 鼓总线的**出厂电平**（只动电平，不动 pattern 与音色参数）。
-///
-/// 2026-11-21 `T-FIX-42`：默认 `-6 dB` 鼓轨 + `0 dB` 鼓总线时，电子族多风格
-/// 原始渲染真峰值越过 0 dBTP（phonk/lofi 还削波）。这里按风格把鼓总线出厂
-/// 电平下调，给末级 Soft Clipper 之前的信号留出确定余量；鼓轨仍保持既有的
-/// `-6 dB`，用户后续可自行在调音台改。原声族 / 用户自写预置保持旧值
-/// （`0.0 dB`），逐位不变。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumFactoryLevels {
     /// 新建鼓轨的音量（dB）。
@@ -2717,11 +2506,6 @@ impl Default for DrumFactoryLevels {
 }
 
 /// 一份预置对应的出厂电平（见 [`DrumFactoryLevels`]）。
-///
-/// 电子族按风格给不同总线余量：实测（48 kHz、24-bit 量化前浮点母带）
-/// 在旧的 `-6 / 0 dB` 下 phonk +1.05、lofi +0.93、trap +0.34、
-/// hiphop +0.49 dBFS，故按各自峰值再留约 5–6 dB 余量。原声族总线沿用
-/// `0 dB`（其峰值由采样音源决定，不在本任务口径内）。
 #[must_use]
 pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
     if preset.kit_family != KitFamily::Electronic {
@@ -2733,34 +2517,19 @@ pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
         "phonk" => -7.0,
         "lofi" | "bedroom-pop" => -7.0,
         "house" => -6.0,
-        // afro-house（T-FIX-1447）：bus 余量同 house（-6.0 dB）；实测（48 kHz 渲染，
-        // render_master 官方口径）truePeak -4.67 dBTP / 0 clipped，余量充分。
         "afro-house" => -6.0,
-        // rage (T-FIX-2004838 / 返工 T-FIX-1454)：密镲滚奏峰值更高，余量比 trap 再低 0.7 dB。
         "rage" => -7.2,
-        // tech-house（T-FIX-2004840 / 返工 T-FIX-1448）：bus 余量同 house（-6.0 dB）。
         "tech-house" => -6.0,
-        // speed-garage（T-FIX-2004836，重做 T-FIX-1453）：UK 车库 132 BPM 2-step，808 带 drive；总线同 house 留 -6.0 dB。
         "speed-garage" => -6.0,
-        // melodic-techno（T-FIX-1450）：hall 尾音较宽；bus 余量同 techno（-6.0 dB）。
         "melodic-techno" => -6.0,
-        // kpop（T-FIX-1452）：bus 余量同 house（-6.0 dB），48 kHz 四小节实测见
-        // 回执（truePeak / clipped 由 render_master 官方口径读）。
         "kpop" => -6.0,
-        // guofeng-pop（T-FIX-1451）：电子替代鼓组，总线余量取 -6.0 dB；
-        // 4 小节 48 kHz 渲染的 truePeak 由回执登记（无外部采样依赖）。
         "guofeng-pop" => -6.0,
-        // city-pop（T-FIX-1456 返工）：电子替代鼓组，总线余量同 -6.0 dB（无外部采样依赖）。
         "city-pop" => -6.0,
         "techno" => -6.0,
         "edm" => -6.5,
         "hiphop" => -6.5,
-        // pluggnb（T-FIX-2002037 / 返工 T-FIX-1449）：旋律 R&B 走向、808 长滑音，
-        // 总线余量取 -6.5 dB（同 trap/hiphop 档），给峰值留足 headroom。
         "pluggnb" => -6.5,
-        // amapiano（T-FIX-2002073）：电子合成鼓组 + log 鼓（bass808），总线余量取 -6.5 dB。
         "amapiano" => -6.5,
-        // 未知 id 只来自用户自写预置：保持旧值，不替用户改电平。
         _ => 0.0,
     };
     DrumFactoryLevels {
@@ -2770,11 +2539,6 @@ pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
 }
 
 /// 默认鼓组的装配（按风格族分工）：
-/// 原声族走 SFZ 采样；电子族走 DSP 合成鼓机。GM 键位两边统一
-/// （kick 36 / snare 38 / clap 39 / closed hat 42 / open hat 46），
-/// 这是引擎一轨一音源约束下的混搭形态：**同一份默认鼓组定义**，
-/// 按件的性质选源，而不是一轨之内并行两件音源（引擎不支持，
-/// 见 `yeban-engine::drums` §4.1）。
 #[must_use]
 pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
     match preset.kit_family {
@@ -2785,8 +2549,6 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
                 .unwrap_or_else(|| ACOUSTIC_KIT_SFZ_PATH.to_owned()),
         },
         KitFamily::Electronic => {
-            // 键位：核心五件 + 其余九件（含独立 808；引擎 `drums` 模块 §3.2 的
-            // 可选键位名单）。GM 键位与原声族统一。
             let mut params: Vec<(String, f32)> = vec![
                 ("kick_note".to_owned(), 36.0),
                 ("snare_note".to_owned(), 38.0),
@@ -2801,9 +2563,6 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
                 ("ride_note".to_owned(), 51.0),
                 ("cowbell_note".to_owned(), 56.0),
                 ("shaker_note".to_owned(), 82.0),
-                // 独立 808 低音（逐件＋侧链期 4）：GM 35（原声低鼓位）。
-                // 电子族此前 35 无映射（静默不触发），本期起触发独立
-                // 808 声部——trap/phonk 的 808 从此与 36 号 kick 分家。
                 ("bass808_note".to_owned(), 35.0),
             ];
             for (name, value) in synth_style_params(preset.id.as_str()) {
@@ -2818,23 +2577,8 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
 }
 
 /// 电子族**逐风格**的合成参数全表（段 2）：每种风格把 14 个音色的
-/// 全部参数逐项写全（⛔ 不许"没写的走器件默认"——一期电子 6 风格
-/// 军鼓/拍手/踩镲逐值相同的事故正是默认回退造成的）。性格分工：
-/// trap/drill/phonk/hiphop = 808 系（长底鼓，trap 与 drill 靠滑音
-/// 时长与军鼓带宽区分）；edm = 909 基表（与 `yeban-dsp` 的
-/// `DrumKitParams::RECIPE_909` 核心四件逐值相同，由 yeban-app 的
-/// 跨 crate 判据对钉），house/techno = 909 变体（house 开镲更长、
-/// techno 底鼓更短更硬）；lofi = HipHop 合成底 + 整体压暗
-/// （高频收窄，空间与底噪近似在预置 FX 层）。未知 id 落 909 基表
-/// （出厂预置的 id 集合由 FACTORY_SOURCES 钉住，未知 id 只来自
-/// 用户自写预置文件，取基表是装配默认值、不是静默近似音色）。
-/// 声像口径（T-DRUM-13）：kick / snare / bass808 三件全风格恒 0
-/// （俱乐部系严格居中）；其余八件（hihat / clap / tom / rim / shaker /
-/// cowbell / crash / ride）逐风格按曲风惯例定，依据写在各分支注释里，
-/// 八个风格行互不相同（hiphop 旧值整行复制 edm 的事故不得重演）。
 fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
     match id {
-        // 声像（T-DRUM-13）：trap 宽声场——shaker/ride 右翼展开、crash 左翼，rim 左、cowbell 右作旋律性点缀，hats 微右；kick/snare/bass808 严格居中。
         "trap" => vec![
             ("kick_tune_hz", 45.0),
             ("kick_glide_hz", 150.0),
@@ -2913,7 +2657,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.0),
             ("ride_level", 0.6),
             ("ride_pan", 0.5),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 49.0),
             ("bass808_glide_hz", 120.0),
             ("bass808_glide_s", 0.05),
@@ -2923,7 +2666,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：drill 声场偏暗偏疏——hats 略左、clap 右置与军鼓错开，shaker 左翼、rim 右翼拉开点缀间距，crash 收窄；kick/snare/bass808 严格居中。
         "drill" => vec![
             ("kick_tune_hz", 47.0),
             ("kick_glide_hz", 170.0),
@@ -3002,14 +2744,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 0.9),
             ("ride_level", 0.55),
             ("ride_pan", 0.2),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
-            // 2026-11-20 起带 808 道（Wang 立项）：drill 的 808 要滑音
-            // 长尾——glide 拉长到 0.12 s、decay 拉长到 2.4 s（跨小节
-            //  sustain），与 hiphop 的短而圆拉开差距。
-            // T-DRUM-12（2026-11-21）：drive 0.65 给纯正弦 808 加软
-            // 饱和——Wang 耳验「没电没气」的修法；量测口径与数值
-            // 见 yeban-dsp 判据 B2（70–250 Hz 谐波带相对基频抬升）。
-            // 其余风格一律 0.0（逐位不变），本单只改 drill。
             ("bass808_tune_hz", 49.0),
             ("bass808_glide_hz", 160.0),
             ("bass808_glide_s", 0.12),
@@ -3019,7 +2753,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.65),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：phonk 以 cowbell 为旋律主角——cowbell 明确左置主导（-0.40）、crash 左翼呼应，rim 右置、shaker 左置作 Memphis 式点缀；kick/snare/bass808 严格居中。
         "phonk" => vec![
             ("kick_tune_hz", 50.0),
             ("kick_glide_hz", 140.0),
@@ -3081,9 +2814,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("cowbell_highpass_hz", 400.0),
             ("cowbell_lowpass_hz", 4000.0),
             ("cowbell_attack_s", 0.0005),
-            // T-DRUM-15：牛铃是 phonk 的主导件（旋律线领奏）——
-            // decay 拉长到能托住乐句、level 抬到领奏位；点缀位的
-            // 旧值（0.35 s / 0.85）撑不起一条旋律线。
             ("cowbell_decay_s", 0.55),
             ("cowbell_level", 0.95),
             ("cowbell_pan", -0.4),
@@ -3101,7 +2831,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.1),
             ("ride_level", 0.6),
             ("ride_pan", 0.35),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 46.0),
             ("bass808_glide_hz", 115.0),
             ("bass808_glide_s", 0.05),
@@ -3111,7 +2840,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：edm 主舞台宽声场——hats/ride 右翼、shaker 右翼铺底，clap/cowbell 左中错开，crash 大幅左展；kick/snare/bass808 严格居中。
         "edm" => vec![
             ("kick_tune_hz", 50.0),
             ("kick_glide_hz", 160.0),
@@ -3190,7 +2918,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.1),
             ("ride_level", 0.7),
             ("ride_pan", 0.45),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 50.0),
             ("bass808_glide_hz", 100.0),
             ("bass808_glide_s", 0.04),
@@ -3200,10 +2927,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：afro_house 有机铺陈——log 鼓（bass808）与 kick/snare/clap 居中，
-        // shaker 右翼担有机推进主角、rim 左翼点缀、hats 微右、cowbell 左作旋律点缀；全行与既有风格互不相同。
-        // 性格：log 鼓短促带木质感（decay 0.42 + drive 0.15，区别于 trap/phonk 的长 808）、kick 紧、
-        // shaker 更亮更前（有机层主角色），四踩底 + 反拍开镲。
         "afro-house" => vec![
             ("kick_tune_hz", 52.0),
             ("kick_glide_hz", 150.0),
@@ -3282,8 +3005,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 0.95),
             ("ride_level", 0.62),
             ("ride_pan", 0.5),
-            // 独立 808 低音（期 4）：afro-house 的 log 鼓性格——根音偏高、衰减短；
-            // drive 遵守 T-DRUM-12 纪律保持 0.0（drive 例外仅 drill 一例）。
             ("bass808_tune_hz", 55.0),
             ("bass808_glide_hz", 120.0),
             ("bass808_glide_s", 0.03),
@@ -3293,10 +3014,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-1452）：kpop 偶像舞曲宽声场——hats/ride 右翼做高频推进，clap 几乎居中，
-        // 军鼓/cowbell 左翼错开，shaker 右翼铺 16 分；kick/snare/bass808 严格居中。
-        // 性格：亮而紧的合成鼓机——kick 54 Hz 短衰减、clap 高频抬到 7.2 kHz 的偶像式拍手、
-        // 808 低而圆（45 Hz / 0.85 s）只在半速说唱段承底；整表与既有 9 个电子风格逐值不同。
         "kpop" => vec![
             ("kick_tune_hz", 54.0),
             ("kick_glide_hz", 172.0),
@@ -3375,8 +3092,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.10),
             ("ride_level", 0.66),
             ("ride_pan", 0.48),
-            // 独立 808 低音（期 4）：kpop 只为半速说唱段承底——45 Hz、0.85 s 圆尾；
-            // drive 遵守 T-DRUM-12 纪律保持 0.0（drive 例外仅 drill 一例）。
             ("bass808_tune_hz", 45.0),
             ("bass808_glide_hz", 95.0),
             ("bass808_glide_s", 0.05),
@@ -3386,7 +3101,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：house 俱乐部居中律——clap 与 kick/snare/bass808 同列正中，hats 与 ride 右翼担律动主角，shaker 右翼、cowbell 左点缀。
         "house" => vec![
             ("kick_tune_hz", 50.0),
             ("kick_glide_hz", 160.0),
@@ -3465,7 +3179,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.0),
             ("ride_level", 0.65),
             ("ride_pan", 0.55),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 50.0),
             ("bass808_glide_hz", 100.0),
             ("bass808_glide_s", 0.04),
@@ -3475,7 +3188,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：techno 仓库式窄声场——点缀全收在 ±0.25 内，hats 微右、rim 右置作金属点缀、crash 远置左后；kick/snare/bass808 严格居中。
         "melodic-techno" => vec![
             ("kick_tune_hz", 48.0),
             ("kick_glide_hz", 150.0),
@@ -3554,7 +3266,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.05),
             ("ride_level", 0.68),
             ("ride_pan", 0.34),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 46.0),
             ("bass808_glide_hz", 105.0),
             ("bass808_glide_s", 0.04),
@@ -3642,7 +3353,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.05),
             ("ride_level", 0.68),
             ("ride_pan", 0.18),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 50.0),
             ("bass808_glide_hz", 105.0),
             ("bass808_glide_s", 0.04),
@@ -3652,12 +3362,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：bedroom-pop 梦幻窄声场——kick/snare/bass808 严格居中，hats 微右、
-        // shaker 微左、rim 右点缀、crash 左、ride 右翼收在 ±0.15 内，比 lofi 的 ±0.18 更窄；
-        // 全行与既有风格互不相同。
-        // 性格：lofi 同族的柔和底 + 更梦幻的定值——kick 更圆更短、snare 更软（tone 180 Hz /
-        // level 0.9）、hats 更轻更短、808 更短更轻（decay 0.9 / level 0.75）；drive 遵守
-        // T-DRUM-12 纪律保持 0.0（drive 例外仅 drill 一例）。
         "bedroom-pop" => vec![
             ("kick_tune_hz", 46.0),
             ("kick_glide_hz", 120.0),
@@ -3736,8 +3440,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 0.9),
             ("ride_level", 0.5),
             ("ride_pan", 0.15),
-            // 独立 808 低音（期 4）：bedroom-pop 的 808 更短更轻（decay 0.9 / level 0.75），
-            // 与 lofi 的长 808（decay 1.1）分家；drive 遵守 T-DRUM-12 纪律保持 0.0。
             ("bass808_tune_hz", 43.0),
             ("bass808_glide_hz", 85.0),
             ("bass808_glide_s", 0.09),
@@ -3747,7 +3449,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：lofi 近单声道暖声场——声像全收在 ±0.18 内，hats/ride 微右、shaker 微左，如老采样唱片的窄声场；kick/snare/bass808 严格居中。
         "lofi" => vec![
             ("kick_tune_hz", 48.0),
             ("kick_glide_hz", 130.0),
@@ -3826,7 +3527,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 0.95),
             ("ride_level", 0.55),
             ("ride_pan", 0.18),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 45.0),
             ("bass808_glide_hz", 90.0),
             ("bass808_glide_s", 0.08),
@@ -3836,11 +3536,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // 声像：speed garage 的 UK 车库声场——shaker 右翼主导摇摆、hats 微右，
-        // clap 左置与正拍错开、rim 左翼点缀、cowbell 右翼、crash 左翼；kick/snare/bass808 严格居中。
-        // 定值：132 BPM 2-step 车库——kick 48 Hz 紧衰减 + 162 Hz 短滑音；snare 205 Hz
-        // 窄噪声、hat 8 kHz 高通保留摇摆颗粒；808 根音 51 Hz、drive 0.42 给「扭曲低音式
-        // 底鼓重音」；11 个音色逐项写全，整组不与任何既有风格逐值相同。
         "speed-garage" => vec![
             ("kick_tune_hz", 48.0),
             ("kick_glide_hz", 162.0),
@@ -3928,8 +3623,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.42),
             ("bass808_pan", 0.0),
         ],
-        // 声像（T-DRUM-13）：hiphop 与 edm 分家——中等宽度，tom 左置、cowbell/rim 右置作 boom-bap 式点缀，hats 右、crash 左；kick/snare/bass808 严格居中。
-        // 定值（T-DRUM-14 复核）：本行自 ea8cb1d28 逐风格定表起即独立定值——kick 46 Hz 长衰减的采样鼓机底、snare 185 Hz 肥声、hat 低通 13 kHz 压暗、808 短而圆与 drill 滑音长尾分家；2026-11-20 审计「整表复制 edm」经实测不成立（对 edm 仅 30/84 相同），整音色复制由 electronic_factory_styles_never_copy_a_whole_voice 钉住。
         "hiphop" => vec![
             ("kick_tune_hz", 46.0),
             ("kick_glide_hz", 145.0),
@@ -4008,10 +3701,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.05),
             ("ride_level", 0.62),
             ("ride_pan", 0.3),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
-            // 2026-11-20 起带 808 道（Wang 立项）：hiphop 的 808 要
-            // 短而圆——decay 收进 0.85 s、glide 压到 0.02 s（几乎不
-            // 滑），与 drill 的滑音长尾拉开差距。
             ("bass808_tune_hz", 49.0),
             ("bass808_glide_hz", 95.0),
             ("bass808_glide_s", 0.02),
@@ -4021,9 +3710,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
-        // guofeng-pop（T-FIX-1451）：官方 virtuosity-drums 采样字节不可得，
-        // 管理侧裁决改用电子鼓组；以 house 909 变体为装配底，逐音色至少
-        // 改一项定值，使 11 个音色两两不整组复制，且总差异 >= 8 项。
         "guofeng-pop" => {
             let mut params = synth_style_params("house");
             for (name, value) in &mut params {
@@ -4044,8 +3730,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             }
             params
         }
-        // city-pop（T-FIX-1456 返工）：官方鼓采样字节缺失 ⇒ 电子替代鼓组。
-        // 以 house 表为底改 11 个音色参数，满足「电子族整音色不得复制」判据。
         "city-pop" => {
             let mut params = synth_style_params("house");
             for (name, value) in &mut params {
@@ -4081,9 +3765,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             }
             params
         }
-        // T-FIX-2002037（返工 T-FIX-1449）：旋律 R&B Pluggnb——慵懒 (swing 560)、
-        // 808 长滑音、空间开阔。以 lofi 表为底改 20+ 项，保证与 lofi 两两差异
-        // 充足、且任一音色都不整组复制（pairwise-distinct / never-copy 判据钉住）。
         "pluggnb" => {
             let mut params = synth_style_params("lofi");
             for (name, value) in &mut params {
@@ -4126,9 +3807,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             }
             params
         }
-        // T-FIX-2002073（返工 T-FIX-1455）：阿马钢琴 Amapiano——log 鼓（bass808）为核心、
-        // 温暖短促底鼓、16 分沙锤推进与木质 rim；以 afro-house 为底逐音色独立定参，
-        // 保证与全表两两差异充足且不整组复制任何音色。
         "amapiano" => {
             let mut params = synth_style_params("afro-house");
             for (name, value) in &mut params {
@@ -4176,7 +3854,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             }
             params
         }
-        // rage (T-FIX-1454)：合成陷阱——更深的 808 长尾、更亮的密镲、独立声像行。
         "rage" => vec![
             ("kick_tune_hz", 46.35),
             ("kick_glide_hz", 154.5),
@@ -4255,7 +3932,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.06),
             ("ride_level", 0.636),
             ("ride_pan", 0.40),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 44.0),
             ("bass808_glide_hz", 180.0),
             ("bass808_glide_s", 0.056),
@@ -4265,9 +3941,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.12),
             ("bass808_pan", 0.0000),
         ],
-        // 声像（T-DRUM-1448）：tech-house 紧凑俱乐部声场——hats/ride 右翼、cowbell 右翼做人声切片点缀，
-        // 性格：短促闭镲（closed 0.028 s）+ 中频紧 clap + 偏高 808 反拍泵感；
-        // 整表与既有电子风格逐值不同。
         "tech-house" => vec![
             ("kick_tune_hz", 52.0),
             ("kick_glide_hz", 168.0),
@@ -4346,8 +4019,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 0.9),
             ("ride_level", 0.60),
             ("ride_pan", 0.42),
-            // 独立 808 低音（期 4）：tech-house 的反拍泵感底——48 Hz、0.75 s；
-            // drive 遵守 T-DRUM-12 纪律保持 0.0（drive 例外仅 drill 一例）。
             ("bass808_tune_hz", 48.0),
             ("bass808_glide_hz", 105.0),
             ("bass808_glide_s", 0.04),
@@ -4435,7 +4106,6 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("ride_decay_s", 1.1),
             ("ride_level", 0.7),
             ("ride_pan", 0.35),
-            // 独立 808 低音（期 4）：逐风格定值与 kick 同族分工。
             ("bass808_tune_hz", 50.0),
             ("bass808_glide_hz", 100.0),
             ("bass808_glide_s", 0.04),
@@ -4448,34 +4118,12 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 击点覆盖审计（段 5 守卫：绑到不存在音色的击点必须响亮失败，不许无声）
-// ---------------------------------------------------------------------------
-
 /// 原声默认鼓组（`01-basic-kit.sfz` 的 `keymap_basic.sfz` 键位图）里
-/// **有 region 落点**的鼓件键位。出处：`Programs/keymaps/keymap_basic.sfz`
-/// 的 `#define` 键位表（鼓件部分）+ 2026-11-18 全库装载审计逐键核对
-/// （出厂预置用到的每个键都有样本发声）。⚠ 其它 Virtuosity 程序用
-/// 另一张键位图、覆盖更小，逐程序修正见 [`acoustic_covered_keys`]。
-/// 扩展打击乐键（54–84 的非鼓件部分）**不**列入：它们在部分单麦
-/// 程序里没有 region，列入会让守卫对没声音的键放行 —— 宁可将来
-/// 真用到时守卫响亮报错、人工复核后再扩表，也不让表先行放宽。
 pub const ACOUSTIC_KIT_KEYS: &[u8] = &[
     35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53, 55, 57, 59, 82,
 ];
 
 /// 本预置的 pattern（主道 + fill）里**有击点但绑不到任何音色**的鼓道：
-/// 返回 `(role, gm_key)` 清单，空 = 全部击点有声。
-///
-/// - 电子族：音色集 = [`kit_setup`] 的合成鼓机参数表里全部 `*_note`
-///   键位（引擎鼓机识别口径的同一份名单，⛔ 不另抄一份）；
-/// - 原声族：音色集 = [`ACOUSTIC_KIT_KEYS`] 按预置选定的 SFZ 程序
-///   修正（见 [`acoustic_covered_keys`]：完整键位图程序缺 46 等键）。
-///
-/// 生成路径（MCP `yeban_generate_drum_pattern` 与 UI `drum_gen_ops`）
-/// 在生成前调用本函数，非空即响亮拒绝 —— 这是 Wang「默认不能静默」
-/// 规则在鼓机上的落点：一期电子族 shaker 道（键 82）整道无声的事故
-/// 不许重演。
 #[must_use]
 pub fn uncovered_pattern_keys(preset: &DrumStylePreset) -> Vec<(String, u8)> {
     let covered: Vec<u8> = match preset.kit_family {
@@ -4495,8 +4143,6 @@ pub fn uncovered_pattern_keys(preset: &DrumStylePreset) -> Vec<(String, u8)> {
             if lane.steps.iter().any(|step| step.is_hit()) && !covered.contains(&lane.gm_key) {
                 uncovered.push((lane.role.clone(), lane.gm_key));
             }
-            // 叠层键同样发声：本层力度窗内有击点且键无音色覆盖
-            // ⇒ 与主键同口径点名，不许叠层整层静默无声。
             for layer in &lane.layers {
                 if lane
                     .steps
@@ -4518,18 +4164,6 @@ pub fn uncovered_pattern_keys(preset: &DrumStylePreset) -> Vec<(String, u8)> {
 }
 
 /// 原声族在**指定 SFZ 程序**下的实际覆盖键集（[`uncovered_pattern_keys`]
-/// 的原声分支）。
-///
-/// ⚠ Virtuosity 的程序并不共用一张键位图（2026-11-18 逐程序装载
-/// 探针实测，探针口径 = note 触发 region 的键区间覆盖计数）：
-/// `01-basic-kit.sfz` 用 `keymap_basic.sfz`（GM 分键，开镲独立在
-/// 46）；其余出厂程序用 `keymap.sfz`——踩镲是 CC4 踏板连续乐器、
-/// 全部落在 42，**46 没有任何 region**；`08-vintage-mic.sfz` 与
-/// `03-kick-mic.sfz` 还缺 56（牛铃）与 82（沙锤）。未知程序按
-/// basic 全集计（出厂预置只用已探针核过的程序；用户自选程序的
-/// 装载期覆盖审计是另一条线，见预置格式文档）。
-/// 取路径的文件名部分 —— `/` 与 `\` 都认（Windows 盘符路径，M1-D11③）；
-/// 旧写法只 `rsplit('/')`，`C:\kits\01-basic-kit.sfz` 取不到文件名。
 fn file_name_of(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
@@ -4539,7 +4173,6 @@ fn acoustic_covered_keys(sfz_path: Option<&str>) -> Vec<u8> {
     let path = some_or_return!(sfz_path, keys);
     let file = file_name_of(path);
     if file != "01-basic-kit.sfz" {
-        // 完整键位图程序：开镲不在 46（并入 42 + CC4 踏板）。
         keys.retain(|key| *key != 46);
     }
     if matches!(file, "08-vintage-mic.sfz" | "03-kick-mic.sfz") {
@@ -4548,19 +4181,7 @@ fn acoustic_covered_keys(sfz_path: Option<&str>) -> Vec<u8> {
     keys
 }
 
-// ---------------------------------------------------------------------------
-// 逐件链生成校验（choke 组不拆分；生成路径共用）
-// ---------------------------------------------------------------------------
-
 /// 原声鼓组在**指定 SFZ 程序**下的 choke（exclusive / off_by）互斥组：
-/// 每组内的键互掐——一个键发声会掐掉组内其它键的声部。出处：
-/// 2026-11-18 用 `yeban-sfz` 装载四个出厂程序、按 region 的
-/// `group`/`off_by` 建无向互掐连通分量实测（与 [`acoustic_covered_keys`]
-/// 同一「静态表 + 出处留痕」口径：`yeban-theory` 不依赖 SFZ 解析，
-/// 探针在装载侧跑、结论钉成表）。`01-basic-kit.sfz` 的帽组是
-/// {42, 44, 46}；其余出厂程序（`keymap.sfz` 系）开镲并入 42、另有
-/// 92 号「掐音键」与 42/44 同组，帽组为 {42, 44, 92}。未知程序按
-/// 非 basic 键位图计（与覆盖表的缺省口径一致）。
 #[must_use]
 pub fn choke_groups(sfz_path: Option<&str>) -> Vec<Vec<u8>> {
     let tail = vec![vec![62, 63], vec![71, 72], vec![80, 81]];
@@ -4575,31 +4196,13 @@ pub fn choke_groups(sfz_path: Option<&str>) -> Vec<Vec<u8>> {
 }
 
 /// 逐件链的**生成期**违规清单（空 = 可生成）。生成路径（MCP
-/// `yeban_generate_drum_pattern` 与 UI `drum_gen_ops`）在覆盖审计之后
-/// 调用本函数，非空即响亮拒绝并逐条点名——与
-/// [`uncovered_pattern_keys`] 同一「默认不能静默」口径。一类违规：
-///
-/// 1. **choke 组被拆分**（仅原声族）：同一 choke 组的键不得分布在
-///    两条不同的逐件链里，也不得一部分分组、一部分留在整轨链上——
-///    逐件渲染按组分引擎，拆开后互掐关系断裂（踩镲掐不开镲的语义
-///    被静默改掉）。整组同链或整组不分组才合法。口径与引擎装配侧
-///    的分区校验一致：按**程序的全部 region 键**计，不只 pattern
-///    用到的键——出厂预置曾只按 pattern 键过检（01-basic-kit 的
-///    踩镲 44 不在 pattern 里），引擎按 region 分区响亮拒绝渲染，
-///    六个原声风格一度全部渲不出（2026-11-20 重渲实测）。
 #[must_use]
 pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String> {
     let mut violations = Vec::new();
-    // 侧链声明已由期 4 落成生成路径的 lane 级侧链边，不再是违规
-    // （期 4 之前在此响亮拒绝，历史见 git）。
     if preset.kit_family != KitFamily::Acoustic || preset.lane_chains.is_empty() {
         return violations;
     }
     for component in choke_groups(preset.sfz_path.as_deref()) {
-        // 这组 choke 键落在哪几个分区里：每条逐件链是一个分区，
-        // 未被任何逐件链认领的键同属「未分组」分区。按程序的全部
-        // region 键计（静态表即程序口径），不按 pattern 用到的键
-        // 过滤——与引擎装配侧的分区校验同口径。
         let mut cells: Vec<String> = Vec::new();
         let mut any_grouped = false;
         let mut any_ungrouped = false;
@@ -4634,12 +4237,7 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
     violations
 }
 
-// ---------------------------------------------------------------------------
-// 出厂预置（嵌入文本与磁盘文件同一格式）
-// ---------------------------------------------------------------------------
-
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
-/// 由判据 `factory_sources_match_the_drum_styles_directory` 与目录当场对账）。
 const FACTORY_SOURCES: [(&str, &str); 26] = [
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
@@ -4663,24 +4261,13 @@ const FACTORY_SOURCES: [(&str, &str); 26] = [
     ("rock", include_str!("../drum_styles/rock.json")),
     ("jazz", include_str!("../drum_styles/jazz.json")),
     ("funk", include_str!("../drum_styles/funk.json")),
-    // city-pop（T-FIX-1456 返工）：第 18 个出厂风格；官方鼓采样字节缺失，按任务口径用电子鼓组。
     ("city-pop", include_str!("../drum_styles/city-pop.json")),
     ("rnb", include_str!("../drum_styles/rnb.json")),
     ("hiphop", include_str!("../drum_styles/hiphop.json")),
-    // T-FIX-2002037（返工 T-FIX-1449）：旋律 R&B Pluggnb，第 19 个出厂风格；
-    // 手工创作电子鼓组（无外部采样）。追加在末尾，保持既有 UI 顺序。
     ("pluggnb", include_str!("../drum_styles/pluggnb.json")),
-    // T-FIX-2002073（返工 T-FIX-1455）：阿马钢琴 Amapiano，第 20 个出厂风格；
-    // 电子合成鼓组（log 鼓 + 16 分沙锤 + 四踩底，无外部采样）。
     ("amapiano", include_str!("../drum_styles/amapiano.json")),
-    // T-FIX-2004838（返工 T-FIX-1454）：狂躁陷阱 Rage Trap，第 22 个出厂风格；
-    // 电子合成鼓组（密镲滚奏 + 长尾 808，无外部采样）。
     ("rage", include_str!("../drum_styles/rage.json")),
-    // T-FIX-2004840（返工 T-FIX-1448）：科技浩室 Tech House，第 23 个出厂风格；
-    // 电子合成鼓组（四踩底 + 反拍 808 泵感，无外部采样）。
     ("tech-house", include_str!("../drum_styles/tech-house.json")),
-    // T-FIX-2004836（重做 T-FIX-1453）：速度车库 Speed Garage，第 24 个出厂风格；
-    // 电子合成鼓组（2-step 132 BPM、摇摆镲、808 底鼓重音，无外部采样）。追加在末尾，保持既有 UI 顺序。
     (
         "speed-garage",
         include_str!("../drum_styles/speed-garage.json"),
@@ -4689,8 +4276,6 @@ const FACTORY_SOURCES: [(&str, &str); 26] = [
         "bedroom-pop",
         include_str!("../drum_styles/bedroom-pop.json"),
     ),
-    // T-FIX-1457 返工（T-FIX-2004954）：日系流行 Anison 乐队驱动鼓组，第 26 个出厂风格；
-    // 原声族，绑 02-full-kit.sfz（既有原声风格未使用的程序），追加在末尾保持 UI 顺序。
     ("anison", include_str!("../drum_styles/anison.json")),
 ];
 
@@ -4701,11 +4286,6 @@ pub fn factory_drum_style_ids() -> Vec<&'static str> {
 }
 
 /// 全部出厂预置（首次解析后进程内 `OnceLock` 缓存，避免 UI/MCP 重复解析同一批嵌入 JSON）。
-///
-/// # Errors
-///
-/// 任一嵌入文本非法 ⇒ [`DrumPresetError`]（出厂数据被判据钉住，
-/// 正常构建下不会发生）。
 pub fn factory_drum_styles() -> Result<Vec<DrumStylePreset>, DrumPresetError> {
     static CACHE: std::sync::OnceLock<Vec<DrumStylePreset>> = std::sync::OnceLock::new();
     if let Some(cached) = CACHE.get() {
@@ -4720,25 +4300,13 @@ pub fn factory_drum_styles() -> Result<Vec<DrumStylePreset>, DrumPresetError> {
 }
 
 /// 按 id 取一份出厂预置；id 不存在返回 `Ok(None)`。
-///
-/// # Errors
-///
-/// id 存在但嵌入文本非法 ⇒ [`DrumPresetError`]。
 pub fn factory_drum_style(id: &str) -> Result<Option<DrumStylePreset>, DrumPresetError> {
     Ok(factory_drum_styles()?
         .into_iter()
         .find(|style| style.id == id))
 }
 
-// ---------------------------------------------------------------------------
-// 出厂风格 SFZ 文本存在性预检（ISS-MX332FYL-368796）
-// ---------------------------------------------------------------------------
-
 /// 一份风格在给定仓库根下的 SFZ 文本存在性结论。
-///
-/// 出厂风格清单加载时用它把"引用了不存在的 SFZ"的风格标成不可用并给出原因，
-/// ⛔ 不再等到生成/播放才失败。只判 SFZ **文本**存在（`is_file`）；样本字节
-/// 是否齐备仍由 app 侧的 `sfz_samples_present` 负责，本层不解码、不读内容。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DrumStyleSfzStatus {
     /// 电子族：走 DSP 合成，不依赖外部 SFZ 文本。
@@ -4775,10 +4343,6 @@ impl DrumStyleSfzStatus {
 }
 
 /// 预检单份风格的 SFZ 文本是否存在于 `repo_root` 下。
-///
-/// 原声族的有效路径与 [`kit_setup`] 同源（显式 `sfz_path` 缺省时取
-/// [`ACOUSTIC_KIT_SFZ_PATH`]），⛔ 不在这里另抄一份默认值；电子族恒为
-/// [`DrumStyleSfzStatus::NotApplicable`]（不触发任何文件系统访问）。
 #[must_use]
 pub fn drum_style_sfz_status(
     style: &DrumStylePreset,
@@ -4799,25 +4363,17 @@ pub fn drum_style_sfz_status(
 pub fn factory_drum_style_sfz_status(repo_root: &std::path::Path) -> Vec<DrumStyleSfzStatus> {
     factory_drum_style_ids()
         .iter()
-        .map(|id| {
-            // 出厂文本由判据钉住恒可解析；失败时按"不可用"处理并带原因，
-            // ⛔ 不静默当作可用。
-            match factory_drum_style(id) {
-                Ok(Some(style)) => drum_style_sfz_status(&style, repo_root),
-                Ok(None) => DrumStyleSfzStatus::Missing {
-                    path: format!("<factory style {id} not found>"),
-                },
-                Err(error) => DrumStyleSfzStatus::Missing {
-                    path: format!("<factory style {id} unparsable: {error}>"),
-                },
-            }
+        .map(|id| match factory_drum_style(id) {
+            Ok(Some(style)) => drum_style_sfz_status(&style, repo_root),
+            Ok(None) => DrumStyleSfzStatus::Missing {
+                path: format!("<factory style {id} not found>"),
+            },
+            Err(error) => DrumStyleSfzStatus::Missing {
+                path: format!("<factory style {id} unparsable: {error}>"),
+            },
         })
         .collect()
 }
-
-// ---------------------------------------------------------------------------
-// 严格子集 JSON 解析（对象/数组/字符串/数字/布尔/null）
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
 enum Json {
@@ -5073,7 +4629,6 @@ impl JsonParser<'_> {
         self.expect(b'"')?;
         let mut out = String::new();
         loop {
-            // 一次性消费到下一个 `"`、`\` 或控制字符，避免逐字节对尾部重扫 `from_utf8`。
             let run_start = self.pos;
             while let Some(byte) = self.peek() {
                 if byte == b'"' || byte == b'\\' || byte < 0x20 {
@@ -5108,7 +4663,6 @@ impl JsonParser<'_> {
                         b'u' => {
                             let cp = self.parse_hex4()?;
                             if (0xD800..0xDC00).contains(&cp) {
-                                // 高代理项：必须跟 \uXXXX 低代理项。
                                 if self.peek() == Some(b'\\') {
                                     self.pos += 1;
                                     self.expect(b'u')?;

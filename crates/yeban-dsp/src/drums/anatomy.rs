@@ -1,112 +1,4 @@
 //! Anatomy 底鼓：Groove `AnatomyKickEngine` 的三层体感分解合成移植。
-//!
-//! 准绳是 `groove/src/audio/AnatomyKickEngine.ts` 的
-//! [`synthesizeAnatomyKickVoice`](https://github.com/gradetwo/groove/blob/main/src/audio/AnatomyKickEngine.ts)
-//!（该文件第 813 行起，含 Q8 速度-音色映射）。类版
-//! `AnatomyKickEngine::trigger` 是旧的 UI 预览路径，**不是**准绳：它没有
-//! 速度-音色映射、thump 层带失真器、总线失真量是 `grit`（准绳是
-//! `effectiveGrit * 0.4`）、过采样 `2x`（准绳是 `4x`）；`exportWav`
-//! 是简化版，也不是准绳。
-//!
-//! ## 1. 三层算法（准绳原文逐项，行号指 `AnatomyKickEngine.ts`）
-//!
-//! | 层 | 振荡器 | 滤波 | 包络（`t` = 触发后秒数） | 失真 |
-//! | :--- | :--- | :--- | :--- | :--- |
-//! | Sub | 正弦，`start = base·(1 + 2.2·(1 − soft))` 指数滑到 `base`，耗时 `0.025 + soft·0.04` | 低通 140 Hz（Q 缺省 1） | `0.0001 →` 线性到峰值（+2 ms）`→` 指数到峰值 `·0.45`（+80 ms）`→` 指数到 `0.0001`（+`subDecay`）；停在 `t + subDecay + 0.05` | 无 |
-//! | Rumble（`rumble > 0.2` 时才有） | 正弦，`base·0.75`，无滑频 | 无 | `0.0001 →` 线性到幅值（+40 ms）`→` 指数到 `0.0001`（+`rumbleDecay = subDecay·1.1`）；停在 `t + rumbleDecay + 0.05` | 无 |
-//! | Thump | 三角波，`380·(1 − soft·0.3)` 指数滑到 `110`，22 ms | 带通 160 Hz、Q 1.8 | `0.0001 →` 线性到峰值（+1 ms）`→` 指数到 `0.0001`（+`thumpDecay`）；停在 `t + thumpDecay + 0.05` | 无（失真器只在类版里，准绳没有） |
-//! | Click（`clickAmount > 0.01` 时才有） | 方波，1800 Hz 指数滑到 750 Hz，8 ms | 带通中心 `1600 + (1 − tameHighs)·1200`、Q 4.5 | `0.0001 →` 线性到峰值（+0.3 ms）`→` 指数到 `0.0001`（+`clickDecay`）；停在 `t + clickDecay + 0.02` | 无 |
-//!
-//! 峰值（`vel` 是这一击的速度，`volume` 是主增益；人化恒等时
-//! `levelScale = pitchRatio = decayScale_人化 = 1`）：
-//!
-//! | 层 | 峰值 |
-//! | :--- | :--- |
-//! | Sub | `vel · 1.25 · volume` |
-//! | Rumble | `vel · rumble · 0.4 · volume` |
-//! | Thump | `vel · (0.8 + hitSkin · 0.5) · volume` |
-//! | Click | `vel · clickAmount · 0.95 · volume` |
-//!
-//! 衰减：`subDecay = (0.2 + boomToWhere · 0.9)`；
-//! `thumpDecay = (0.05 + hitSkin · 0.18)`；
-//! `clickDecay = (0.008 + (1 − effectiveSoftness) · 0.007) · decayScale`。
-//! 四层两两汇入（`sumLower` ← sub + rumble、`sumUpper` ← thump + click，
-//! 单位增益）再进总线。
-//!
-//! ## 2. 速度-音色映射（Q8，准绳第 860 行起）
-//!
-//! `velNorm = clamp(vel, 0, 1)`；
-//! `gripScale = 0.55 + 0.45 · velNorm^0.6`（ppp 0.55 → ff 1.0）；
-//! `decayScale = 1 + 0.25 · (1 − velNorm)`（只进 click 衰减）；
-//! `effectiveGrit = grit · gripScale`；
-//! `effectiveSoftness = min(0.95, softness / gripScale)`。
-//! 总线失真器：`effectiveGrit > 0.05` 时才接，量
-//! `effectiveGrit · 0.4`，曲线 `y = tanh(k·x) / tanh(k)`、
-//! `k = max(0.01, amount · 25)`（`makeDistortionCurve`，第 288 行起），
-//! 过采样 `4x`。
-//!
-//! ## 3. 独奏 / 静音（准绳第 883 行起，触发时快照）
-//!
-//! `anySolo = subSolo ‖ thumpSolo ‖ clickSolo`；
-//! `playX = !muteX && (!anySolo ‖ soloX)`。Rumble 没有自己的开关，
-//! 随 sub 层走（它没有滤波、直接进 `sumLower`）。
-//!
-//! ## 4. 人化钉在恒等
-//!
-//! 准绳用 `noise.ts` 的 `hitVariation(noisePosition)` 给每击加
-//! `±` 音分 / `±0.28 dB` 电平 / 衰减变化；`position = 0`（或缺省）时
-//! 三项恒等（`pitchRatio = levelScale = decayScale = 1`）。Yeban 鼓机是
-//! 确定性器件 [ARCH-DET-001]：同一串触发必须逐位复现，移植钉在
-//! `position 0`，不引入随机人化。
-//!
-//! ## 5. 与准绳的偏离（逐条编号，判据里对账）
-//!
-//! - **D1 电平**：准绳的 `vel` 同时进峰值与音色映射；Yeban 的电平由
-//!   `DrumMachine` 的 `slot.gain` 在 `render` 末尾一次性给出，因此移植
-//!   的峰值公式里 `vel` 取 1、音色映射仍用 `velNorm = gain`。两者乘积与
-//!   准绳逐项相同；`gain = 0` 时 Yeban 是真静音，准绳是 `safeVelocity`
-//!   的 `1e-4` 底噪（−80 dBFS，`dspGuards.ts` 的防崩 guards）。
-//! - **D2 总线失真器无过采样**：Web Audio 的 `oversample` 只降混叠、
-//!   不改传递函数；移植按 `y = tanh(k·x) / tanh(k)` 逐样本算，混叠产物
-//!   见 `tests/anatomy_kick_render.rs` 的频谱量测。Thump 层在准绳里本来
-//!   就没有失真器（只在类版里有），移植不加。
-//! - **D3 停止时间**：准绳的 `stopTime` 取
-//!   `max(subDecay, thumpDecay, 0.4) + 0.05`，未含 rumble
-//!   （`subDecay × 1.1`）；移植的 `is_finished` 取四层实际停振的最大值，
-//!   否则 rumble 尾巴会被槽位回收截断。
-//! - **D4 `safeGain` 的 `1e-4` 下限不移植**：那是 Web Audio 指数斜坡的
-//!   防崩 guards，不是音乐意图；Yeban 里 `volume = 0` 就是静音，与经典
-//!   声部口径一致。
-//! - **D5 朴素波形**：三角波与方波是朴素波形（与踩镲的 6 条方波同款做法）；
-//!   click 方波经 Q 4.5 带通，通带外的混叠产物被带通压掉，通带内的谐波
-//!   是真实谐波（非混叠），见判据。
-//! - **D6 直流阻隔**：准绳的 voice fn 路径里没有 DC blocker（只在类版
-//!   master 链里有）；四层信号本身无直流分量（正弦 / 三角 / 方波经带通 /
-//!   低通），移植不加。
-//! - **D7 汇入顺序**：准绳用 `sumLower` / `sumUpper` 两两汇入（Chrome 逐渲染
-//!   哈希不稳定的实测对策）；Rust 里浮点加法顺序是确定的，移植直接按
-//!   sub、rumble、thump、click 的顺序相加 —— 与准绳在实数意义下相同，
-//!   浮点舍入只差末位。
-//! - **D8 解析包络**：准绳的 `linearRamp` / `exponentialRamp` 本身就是解析
-//!   插值，移植按同一公式逐样本算（`t` 是触发后秒数），因此与块切分无关；
-//!   代价是逐样本路径上多了 `expf`（包络）与 `tanhf`（总线失真器），
-//!   见 `voice.rs` §2 的注记 —— 跨平台一致性口径与既有的 `sinf` 相同。
-//!
-//! ## 6. 预设
-//!
-//! 前 6 套是 Groove `KICK_PRESETS`（第 122 行起）**原样**搬：id、名称、分类、
-//! 参数全保留，philosophy 中英文随预设带过来作说明。后 3 套是本移植新增的
-//! 摇滚 / 金属取向预设（理由见各条目；与原 6 套的重合关系在
-//! `ANATOMY_KICK_PRESETS` 的条目注释里逐套写明）。
-//!
-//! ## 7. 接线
-//!
-//! `DrumKitParams::kick_style` 选底鼓声部（`Classic` = 既有的 808 式下滑正弦，
-//! `Anatomy` = 本模块）；`DrumKitParams::anatomy` 是本模块的 9 个连续参数 +
-//! 6 个独奏 / 静音开关。模型侧（`yeban-model/src/drums.rs`）用
-//! `kick_style` / `anatomy_*` 两组旋钮名投影（T-FIX-846 自引擎下移）。MCP 侧**没有**鼓机参数工具
-//! （`yeban-mcp` 里的 `drum*` 键全是段落生成的鼓网格参数），按任务口径不
-//! 新建工具，只留引擎层接口。
 
 use crate::envelope::{Adsr, STEAL_RELEASE_SECONDS};
 use crate::math::sanitise_sample_rate;
@@ -138,7 +30,6 @@ const LONG_STOP_TAIL_S: f32 = 0.05;
 const CLICK_STOP_TAIL_S: f32 = 0.02;
 
 /// 底鼓声部的选择。缺省是 [`KickStyle::Classic`]：已有工程与冻结交付物
-/// 不动声色地保持经典声部。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum KickStyle {
     /// 既有的 808 式单振荡器音高下滑（[`super::KickParams`]）。
@@ -150,7 +41,6 @@ pub enum KickStyle {
 
 impl KickStyle {
     /// `f32` 旋钮值 → 声部：`>= 0.5`（且有限）为 Anatomy，其余为 Classic
-    ///（含 `NaN`：缺省行为是既有的经典声部）。
     #[must_use]
     pub const fn from_f32(value: f32) -> Self {
         if value.is_finite() && value >= 0.5 {
@@ -184,7 +74,6 @@ pub struct AnatomyKickParams {
     /// 击皮厚度（`0..=1`）：`0` = 空洞，`1` = 厚实的肌肉声学质量。
     pub hit_skin: f32,
     /// 次谐波隆隆（`0..=1`）：`0` = 静态，`1` = 次谐波二次振荡。
-    /// `<= 0.2` 时 rumble 层不存在（准绳 `if (p.rumble > 0.2)`）。
     pub rumble: f32,
     /// 基频（Hz，`32..=65`，默认 `48`）。
     pub base_pitch_hz: f32,
@@ -225,10 +114,6 @@ impl AnatomyKickParams {
     };
 
     /// 九个连续参数 → 一份预设参数（六个独奏 / 静音开关恒为 `false`：
-    /// 准绳的预设表只登记连续参数，开关是演奏时的实时状态）。
-    /// 参数顺序 = 准绳 `SomaticKickParams` 的字段顺序。9 个形参是故意的：
-    /// 这 9 个数就是预设在 Groove 里的一行，写成 9 元组是为了让预设表
-    /// 逐行对照源文件，不拆成结构体。
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub const fn from_nine(
@@ -262,14 +147,6 @@ impl AnatomyKickParams {
     }
 
     /// 把 9 个连续参数钳到合法域后的副本。**全定义**：任何输入（含 `NaN`/`∞`）
-    /// 都有返回；非有限值一律归**下界**（口径与 [`super::KickParams::sanitised`]
-    /// 相同：下界在每个字段上都是保守的；有限越界值则钳到最近的界）。
-    ///
-    /// | 字段 | 合法域 | 非有限 |
-    /// | :--- | :--- | :--- |
-    /// | `softness` / `click_amount` / `tame_highs` / `grit` / `boom_to_where` / `hit_skin` / `rumble` | `[0, 1]` | **`0`** |
-    /// | `base_pitch_hz` | `[32, 65]` | **`32`** |
-    /// | `volume` | `[0, 1.5]` | **`0`** |
     #[must_use]
     pub fn sanitised(self) -> Self {
         Self {
@@ -301,7 +178,6 @@ impl AnatomyKickParams {
     }
 
     /// 按 id 取预设参数（`None` = 没有这个 id）。线性扫描 9 项常量表：
-    /// 构造期调用，不在实时路径上。
     #[must_use]
     pub fn preset(id: &str) -> Option<AnatomyKickParams> {
         ANATOMY_KICK_PRESETS
@@ -381,13 +257,10 @@ pub struct AnatomyKickPreset {
     /// philosophy（英文，Groove 原文照录；新预设为本移植所写）。
     pub philosophy_en: &'static str,
     /// 参数（六个独奏 / 静音开关恒为 `false`，见
-    /// [`AnatomyKickParams::from_nine`]）。
     pub params: AnatomyKickParams,
 }
 
 /// Anatomy 底鼓预设表：前 6 套是 Groove `KICK_PRESETS` **原样**搬
-///（id、名称、分类、参数、philosophy 全保留），后 3 套是本移植新增的
-///摇滚 / 金属取向预设。
 pub const ANATOMY_KICK_PRESETS: [AnatomyKickPreset; 9] = [
     AnatomyKickPreset {
         id: "berlin-orphic",
@@ -443,7 +316,6 @@ pub const ANATOMY_KICK_PRESETS: [AnatomyKickPreset; 9] = [
         philosophy_en: "Micro-sculpted high-frequency transient. Strips excessive sub mass, leaving only the microsecond spike required for neural phase-locking.",
         params: AnatomyKickParams::from_nine(0.1, 0.98, 0.05, 0.1, 0.15, 0.2, 0.05, 50.0, 0.95),
     },
-    // --- 以下 3 套是本移植新增的摇滚 / 金属取向预设 ---
     AnatomyKickPreset {
         id: "tight-metal-kick",
         name_zh: "紧实金属底鼓",
@@ -451,16 +323,6 @@ pub const ANATOMY_KICK_PRESETS: [AnatomyKickPreset; 9] = [
         category: AnatomyKickCategory::Metal,
         philosophy_zh: "为 dense 吉他墙里的双踩设计：基频坐 50 Hz 不探 40 Hz 以下，鼓锤瞬态亮而短，低频紧不拖尾，次谐波基本关掉，失真只给中度饱和。",
         philosophy_en: "Built for double-kick inside a dense guitar wall: base at 50 Hz without dipping below 40 Hz, a bright short beater transient, a tight sub that never drags, rumble nearly off, and only moderate saturation.",
-        // 理由：50 Hz（金属底鼓坐 50–60 Hz，不探 40 Hz 以下以免与贝斯低频打架）；
-        // softness 0.10（音高下滑快，起振锋利）；click 0.90 + tameHighs 0.10
-        //（鼓锤瞬态亮、切得进 dense 吉他墙）；grit 0.50（总线失真量 0.5·grip，
-        // 中度饱和，不糊）；boom 0.25（sub 衰减 0.425 s，低频紧）；
-        // hitSkin 0.90（thump 厚，衰减 0.212 s）；rumble 0.10（基本关掉次谐波，
-        // 避免低频浑浊）。
-        // 与原 6 套的重合关系：与 industrial-revolt 同取向（高 click、高 grit、
-        // 高 hitSkin），但 9 项参数全不相同（industrial：46 Hz / grit 0.92 /
-        // boom 0.5 / rumble 0.45 / volume 0.95）；本套是 industrial 的收紧版，
-        // 不是复制。
         params: AnatomyKickParams::from_nine(0.10, 0.90, 0.10, 0.50, 0.25, 0.90, 0.10, 50.0, 1.0),
     },
     AnatomyKickPreset {
@@ -470,14 +332,6 @@ pub const ANATOMY_KICK_PRESETS: [AnatomyKickPreset; 9] = [
         category: AnatomyKickCategory::Rock,
         philosophy_zh: "摇滚底鼓的中间态：鼓锤清晰但不刺，轻度模拟饱和，低频有 body 但不拖，留一点次谐波厚度。",
         philosophy_en: "The middle of the rock kick: a beater that is clear but never harsh, light analogue-style saturation, a sub with body that never drags, and a touch of rumble thickness.",
-        // 理由：48 Hz 默认基频（摇滚底鼓标准位置）；click 0.75 + tameHighs 0.25
-        //（鼓锤清晰但不刺）；grit 0.30（轻度饱和，贴合摇滚的模拟味）；
-        // boom 0.45（sub 衰减 0.605 s，有 body 不拖）；hitSkin 0.75（thump 饱满）；
-        // rumble 0.25（一点次谐波厚度）。
-        // 与原 6 套的重合关系：与 detroit-mechanical 同取向（高 click、短 boom），
-        // 但 9 项参数全不相同（detroit：52 Hz / click 0.85 / tame 0.15 / grit 0.4 /
-        // boom 0.32 / hitSkin 0.8 / rumble 0.2）；本套比 detroit 更暖（tame 更高、
-        // grit 更低、boom 更长）。
         params: AnatomyKickParams::from_nine(0.30, 0.75, 0.25, 0.30, 0.45, 0.75, 0.25, 48.0, 1.0),
     },
     AnatomyKickPreset {
@@ -487,22 +341,11 @@ pub const ANATOMY_KICK_PRESETS: [AnatomyKickPreset; 9] = [
         category: AnatomyKickCategory::Somatic,
         philosophy_zh: "Groove 的出厂默认（DEFAULT_SOMATIC_PARAMS 原样），作新预设的参照锚点。",
         philosophy_en: "Groove's factory default (DEFAULT_SOMATIC_PARAMS verbatim), kept as the reference anchor for the new presets.",
-        // 与原 6 套的重合关系：无一相同。逐项比对最接近的 detroit-mechanical：
-        // basePitch 48 vs 52、softness 0.35 vs 0.15、click 0.65 vs 0.85、
-        // tameHighs 0.3 vs 0.15、grit 0.25 vs 0.4、boom 0.55 vs 0.32、
-        // hitSkin 0.6 vs 0.8、rumble 0.4 vs 0.2、volume 1.0 vs 1.0 ——
-        // 除 volume 外 8 项全不同。
         params: AnatomyKickParams::DEFAULT,
     },
 ];
 
 /// 触发时解析出的系数（`reconfigure` 算好；逐样本路径只做乘加与查表）。
-///
-/// 全部包络都是解析式（`t` = 触发后秒数），与准绳的 `linearRamp` /
-/// `exponentialRamp` 同一公式：线性段 `v0 + (v1 − v0)·(t − t0)/(t1 − t0)`；
-/// 指数段 `v1 · (v2/v1)^((t − t1)/(t2 − t1))` =
-/// `v1 · exp(ln(v2/v1)·(t − t1)/(t2 − t1))`。`_log_per_s` 存的就是
-/// `ln(比值) / 段长`，逐样本只需一次 `expf`。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AnatomyCoef {
     /// 采样率（Hz，解析包络 `t = frame / sample_rate` 的分母）。
@@ -574,7 +417,6 @@ pub(crate) struct AnatomyCoef {
 
 impl AnatomyCoef {
     /// 空系数：采样率取 48 kHz、其余归零；只在 `AnatomyVoice::IDLE` 里用，
-    /// 任何一次真实触发前都会被 `reconfigure` 重写。
     pub(crate) const IDLE: Self = Self {
         sample_rate: 48_000.0,
         sub_start_hz: 0.0,
@@ -616,10 +458,6 @@ impl AnatomyCoef {
 }
 
 /// `u32` 定点相位 → 三角波值。
-///
-/// 与 [`sine_from_phase`] 同一款 `phase >> 8` 取值：`2²⁴` 以内的整数在 `f32`
-/// 里精确 ⇒ 这一步没有舍入。Web Audio 三角波从 0 起、向上走：
-/// `x = 0 → 0`、`0.25 → 1`、`0.5 → 0`、`0.75 → −1`、`1 → 0`。
 #[inline]
 #[must_use]
 fn triangle_from_phase(phase: u32) -> f32 {
@@ -641,9 +479,6 @@ fn square_from_phase(phase: u32) -> f32 {
 }
 
 /// 指数斜坡的对数比值：`ln(target/start)`，钳到 `(0, 1]` 区间。
-///
-/// `start <= target`（峰值已在底线之下，例如速度极低时）时比值钳到 `1`
-/// ⇒ 该段保持在起点值、不反向上升；比值下界 `1e-6` 防止 `ln(0) = −∞`。
 #[must_use]
 fn ramp_log_ratio(target: f32, start: f32) -> f32 {
     libm::logf((target / start).clamp(1e-6, 1.0))
@@ -700,9 +535,6 @@ fn click_amp(coef: &AnatomyCoef, t: f32) -> f32 {
 }
 
 /// Anatomy 底鼓的一个槽位声部（`Generator` 里的 `anatomy` 字段）。
-///
-/// 容量取并集的取舍与 [`super::voice::Generator`] 相同：整个结构是 `Copy`
-/// 值类型，槽位池因此也是定长数组，`render` / `trigger` 零分配。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AnatomyVoice {
     /// 每层相位（`2³²` 一周期）：0 = Sub、1 = Rumble、2 = Thump、3 = Click。
@@ -714,16 +546,12 @@ pub(crate) struct AnatomyVoice {
     /// Click 带通（中心 `1600 + (1 − tameHighs) × 1200`，Q 4.5）。
     click_bp: Biquad,
     /// 抢占淡出包络（attack 1 样本、sustain 1、release 3 ms）——只做淡出乘子，
-    /// 不参与"发声结束"判定（那一条由解析包络的帧数判定）。
     fade_env: Adsr,
     /// 触发时解析出的系数。
     coef: AnatomyCoef,
     /// 这一击的速度归一值（`0..=1`，触发时由 `DrumHit::gain` 存入；
-    /// `reconfigure` 用它重算速度-音色映射）。
     vel_norm: f32,
     /// 触发时快照的层开关（独奏 / 静音是触发时快照，见模块文档 §3；
-    /// click 层还叠加 `clickAmount > 0.01` 的量门，rumble 层还叠加
-    /// `rumble > 0.2` 的量门与 sub 层的开关）。
     play_sub: bool,
     play_rumble: bool,
     play_thump: bool,
@@ -774,10 +602,6 @@ impl AnatomyVoice {
     };
 
     /// 触发：快照层开关与速度（在 `reconfigure` 之前调用）。
-    ///
-    /// 独奏 / 静音按模块文档 §3 的公式；click 层与 rumble 层的量门
-    /// （`clickAmount > 0.01` / `rumble > 0.2`）同样是触发时读 ——
-    /// 准绳里这两道门决定振荡器造不造，不是运行时的连续参数。
     pub(crate) fn trigger(&mut self, params: &AnatomyKickParams, gain: f32) {
         let any_solo = params.sub_solo || params.thump_solo || params.click_solo;
         self.play_sub = !params.sub_mute && (!any_solo || params.sub_solo);
@@ -805,19 +629,12 @@ impl AnatomyVoice {
     }
 
     /// 按新的参数重算"参数 → 系数"的映射，**保留全部状态值**
-    /// （相位、滤波器状态、触发时快照的层开关与速度都不动）。
-    ///
-    /// 调用方保证参数已由 [`AnatomyKickParams::sanitised`] 钳到合法域
-    /// （与 `voice.rs` §3 的口径相同：参数进不了本文件）。
     pub(crate) fn reconfigure(&mut self, params: &AnatomyKickParams, sample_rate: f32) {
         let sample_rate = sanitise_sample_rate(sample_rate);
-        // 淡出包络：attack 1 样本、sustain 1（保持）、release 3 ms。
-        // `set_sample_rate` 与 `set_params` 各自带去抖，防御性重复调用零成本。
         self.fade_env.set_sample_rate(sample_rate);
         self.fade_env
             .set_params(1.0 / sample_rate, 0.1, 1.0, STEAL_RELEASE_SECONDS);
 
-        // --- 速度-音色映射（Q8）---
         let vel_norm = self.vel_norm;
         let grip_scale = 0.55 + 0.45 * libm::powf(vel_norm, 0.6);
         let decay_scale = 1.0 + 0.25 * (1.0 - vel_norm);
@@ -825,7 +642,6 @@ impl AnatomyVoice {
         let effective_softness = (params.softness / grip_scale).min(0.95);
         let base_pitch = params.base_pitch_hz;
 
-        // --- Sub ---
         let sub_start_hz = base_pitch * (1.0 + 2.2 * (1.0 - effective_softness));
         let sub_pitch_drop_s = 0.025 + effective_softness * 0.04;
         let sub_decay_s = 0.2 + params.boom_to_where * 0.9;
@@ -834,13 +650,11 @@ impl AnatomyVoice {
         let sub_tail_log_per_s =
             ramp_log_ratio(ENVELOPE_FLOOR, sub_peak * SUB_KNEE_RATIO) / (sub_decay_s - SUB_KNEE_S);
 
-        // --- Rumble ---
         let rumble_decay_s = sub_decay_s * 1.1;
         let rumble_peak = params.rumble * 0.4 * params.volume;
         let rumble_log_per_s =
             ramp_log_ratio(ENVELOPE_FLOOR, rumble_peak) / (rumble_decay_s - RUMBLE_ATTACK_S);
 
-        // --- Thump ---
         let thump_start_hz = 380.0 * (1.0 - effective_softness * 0.3);
         let thump_end_hz = 110.0;
         let thump_pitch_log_per_s = libm::logf(thump_end_hz / thump_start_hz) / 0.022;
@@ -849,7 +663,6 @@ impl AnatomyVoice {
         let thump_log_per_s =
             ramp_log_ratio(ENVELOPE_FLOOR, thump_peak) / (thump_decay_s - THUMP_ATTACK_S);
 
-        // --- Click ---
         let click_start_hz = 1800.0;
         let click_end_hz = 750.0;
         let click_pitch_log_per_s = libm::logf(click_end_hz / click_start_hz) / 0.008;
@@ -859,12 +672,10 @@ impl AnatomyVoice {
             ramp_log_ratio(ENVELOPE_FLOOR, click_peak) / (click_decay_s - CLICK_ATTACK_S);
         let click_band_hz = 1600.0 + (1.0 - params.tame_highs) * 1200.0;
 
-        // --- 总线失真器 ---
         let bus_shaper_enabled = effective_grit > 0.05;
         let bus_shaper_k = (effective_grit * 0.4 * 25.0).max(0.01);
         let bus_shaper_norm = libm::tanhf(bus_shaper_k);
 
-        // --- 滤波器系数（只换系数、保留状态）---
         self.sub_lp
             .lowpass(sample_rate, SUB_LOWPASS_HZ, SUB_LOWPASS_Q);
         self.thump_bp
@@ -872,7 +683,6 @@ impl AnatomyVoice {
         self.click_bp
             .bandpass(sample_rate, click_band_hz, CLICK_BAND_Q);
 
-        // --- 发声总长：在响的层实际停振的最大值（模块文档 D3）---
         let mut total_s = 0.0f32;
         if self.play_sub {
             total_s = total_s.max(sub_decay_s + LONG_STOP_TAIL_S);
@@ -933,9 +743,6 @@ impl AnatomyVoice {
     }
 
     /// 当前**输出幅度包络**（用作窃取优先级里的"振幅能量"）。
-    ///
-    /// 在响的层里取最大的那一个包络值，再乘淡出包络 —— 与经典声部的
-    /// `body_env.value()` 同量纲（`0..=1` 量级）。
     #[must_use]
     pub(crate) fn level(&self, frame: u64) -> f32 {
         #[allow(clippy::cast_precision_loss)]
@@ -963,11 +770,6 @@ impl AnatomyVoice {
     }
 
     /// 推进一个样本并返回它。**实时路径**：零分配、零锁、零 I/O。
-    ///
-    /// 信号流（与准绳的接线一一对应）：sub 正弦 → 低通 → 包络；
-    /// rumble 正弦 → 包络；thump 三角 → 带通 → 包络；
-    /// click 方波 → 带通 → 包络；四层相加 → 总线失真器（若接入）
-    /// → 淡出乘子。相位取波形值**再**推进 ⇒ 第 0 帧的相位正好是 0。
     #[inline]
     pub(crate) fn next(&mut self, frame: u64) -> f32 {
         #[allow(clippy::cast_precision_loss)]
@@ -1047,7 +849,6 @@ impl AnatomyVoice {
             mix += self.sub_lp.process_sample(sub) * amp;
         }
         if self.play_rumble {
-            // Rumble 无滑频、无滤波（准绳原文）。
             let rumble = sine_from_phase(self.phases[1]);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let step = increment_for(self.coef.sub_end_hz * 0.75, self.coef.sample_rate) as u32;

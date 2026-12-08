@@ -1,6 +1,4 @@
 //! T-FIX-2005222：T-FIX-803 的走带三开关落点已由 T-FIX-1492 取代，
-//! 但顶栏 `transport_switch_badges` 仍是残余差异。本判据钉住：
-//! 三个开关在顶栏常驻可见，拨动后同一帧读数立即变化。
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;

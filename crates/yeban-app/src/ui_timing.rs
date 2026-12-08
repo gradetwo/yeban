@@ -1,32 +1,4 @@
 //! T-FIX-2006630：UI 计时核心（延迟治理第一期）。
-//!
-//! 本模块只做**测量**：帧呈现与绘制回调耗时、16 ms 主线程心跳耗时、主线程长任务
-//! 分级、按 operation 的 `p50/p95/p99/max` 聚合，以及一条从主线程写、后台线程读的
-//! **SPSC 无锁环形缓冲**。它不改变执行路径、不改变界面结果、不向音频线程加锁。
-//!
-//! ## 采样点
-//! - [`TimingScope`]：主线程任务入口的统一 RAII 计时。`Drop` 时记录一次样本；
-//!   超过 8 ms / 50 ms / 200 ms 分别记为事件 / 卡顿 / 缺陷，并写进统一延迟日志。
-//! - [`install_frame_probe`]：把 Slint 的 `BeforeRendering` → `AfterRendering` 区间
-//!   作为**绘制回调耗时**；`AfterRendering` 的时刻作为**呈现时刻**（后备缓冲送显前，
-//!   这是渲染路径能观测到的最后一点），两帧呈现时刻之差作为帧间隔。
-//! - [`AudioTimingProbe`]：音频回调只做原子计数（块数、最近块时间、最大块间隔），
-//!   **零分配、零阻塞、零锁**；后台线程只读这些原子值。
-//!
-//! ## 环形缓冲
-//! [`SampleRing`] 的每个槽位由一组原子字段 + 一个发布序号组成：主线程写槽位字段，
-//! 最后 `Release` 发布序号；后台线程 `Acquire` 读序号并二次校验。环形满时写者用
-//! `fetch_max` 推进读头、覆盖最旧样本，**写者永不阻塞、永不分配**。
-//!
-//! ## 日志
-//! 默认写到 `$XDG_DATA_HOME/yeban/ui-latency.log`（缺省 `$HOME/.local/share/...`），
-//! 可用 `YEBAN_UI_LATENCY_LOG` 覆盖；`YEBAN_UI_TIMING=0` 关闭采样。日志每行沿用
-//! [`crate::ui_latency::LatencyLogRecord`] 的 JSONL 结构；每秒另写一行按 operation
-//! 聚合的分位摘要。
-//!
-//! 采样本身的开销也会被测：单次发布超过 [`SAMPLING_OVERHEAD_BUDGET_US`] 连续出现
-//! 3 次后，把帧采样步长降到 4 并**响亮**打印一次告警；心跳与长任务样本不受降采样
-//! 影响（它们是低频且必须完整的事件）。
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -310,8 +282,6 @@ impl SampleRing {
         let tail = self.tail.load(Ordering::Relaxed);
         let head = self.head.load(Ordering::Acquire);
         if tail.wrapping_sub(head) >= capacity {
-            // 覆盖最旧样本：推进读头到「tail - capacity + 1」。fetch_max 不阻塞，
-            // 也不会把读头推回去（后台线程可能已经读得更远）。
             self.head.fetch_max(
                 tail.wrapping_add(1).saturating_sub(capacity),
                 Ordering::AcqRel,
@@ -328,7 +298,6 @@ impl SampleRing {
         slot.over_budget
             .store(sample.over_budget, Ordering::Relaxed);
         slot.defect.store(sample.defect, Ordering::Relaxed);
-        // 发布序号是唯一 Release：读者看到新序号时，上面的字段都已可见。
         slot.sequence.store(tail.wrapping_add(1), Ordering::Release);
         self.tail.store(tail.wrapping_add(1), Ordering::Release);
     }
@@ -358,7 +327,6 @@ impl SampleRing {
                     defect: slot.defect.load(Ordering::Relaxed),
                 };
                 let after = slot.sequence.load(Ordering::Acquire);
-                // 写者可能在读取期间绕回覆盖本槽；序号变了就丢弃这一条，绝不读半条。
                 if before == after && after == head.wrapping_add(1) {
                     out.push(sample);
                 }
@@ -456,7 +424,6 @@ impl TimingCore {
         let enabled = std::env::var("YEBAN_UI_TIMING")
             .map(|value| !matches!(value.as_str(), "0" | "off" | "false" | "no"))
             .unwrap_or(true);
-        // 预先登记热路径会用到的 operation 名，避免第一次采样在渲染回调里拿互斥锁。
         for name in [
             "frame.paint",
             "frame.present",
@@ -520,8 +487,6 @@ impl TimingCore {
     }
 
     /// 记录一帧：绘制回调耗时 + 呈现时刻 + 距上一帧的间隔（第一帧无间隔）。
-    ///
-    /// 帧步长只在这里判定一次，保证同一帧的 `frame.paint` 与 `frame.present` 同进同出。
     pub fn record_frame(
         &self,
         paint_us: u64,
@@ -774,7 +739,6 @@ fn flusher_loop(ring: &SampleRing, path: &std::path::Path, stop: &AtomicBool) {
             }
         }
         if stop.load(Ordering::Acquire) {
-            // 最后再抽一次，把退出前刚写入的尾部样本落盘。
             samples.clear();
             ring.drain_into(&mut samples);
             for sample in samples.drain(..) {
@@ -996,7 +960,6 @@ impl FrameProbe {
                 let interval_us = self.last_present.map(duration_us);
                 let timestamp_us = mono_us();
                 let core = global();
-                // 采样自身开销只测发布这一小段，不把整帧算进去。
                 let overhead_start = Instant::now();
                 core.record_frame(paint_us, timestamp_us, interval_us, self.frame_index);
                 let overhead_us = duration_us(overhead_start);
@@ -1014,9 +977,6 @@ impl FrameProbe {
 }
 
 /// 在窗口上装 Slint 渲染通知器，采集绘制回调耗时与呈现时刻。
-///
-/// `on_first_frame` 在**第一帧**的 `AfterRendering` 采样之后调用一次（测量用）。
-/// 装不上（后端不支持或已有通知器）返回错误；调用方可以选择打印后继续运行。
 pub fn install_frame_probe(
     window: &slint::Window,
     on_first_frame: Box<dyn FnOnce()>,

@@ -1,42 +1,4 @@
 //! 采样库编辑的纯 DSP 件：基频测量、音准校正、力度层合成、RMS 归一。
-//!
-//! ## 它补的是哪一格
-//!
-//! Wang 2026-11-10 缺口报告 C-1：`build_erhu2.py` 逐采样 FFT 取基频 → 音准校正到
-//! ±0.5 cent，用 `sus` 的 >2.2 kHz 分量伪造 mf/f 力度层，再 RMS 归一；284 个采样，
-//! 手工不可能。yeban 有 SFZ 解析与播放，没有采样编辑器。
-//!
-//! ## 脚本已不可考（先写清楚，再写实现）
-//!
-//! `build_erhu2.py` 本人已不在工作区：全工作区 `find` 无此文件，memory 无记录，
-//! 它随 2026-11-09 实验目录清理被删除。因此**无法**逐行复现脚本，只能按缺口报告的
-//! 文字口径（FFT 基频、±0.5 cent 校正、>2.2 kHz 伪造力度层、RMS 归一）实现。
-//! 其中两处口径按仓内已有部件落地，与字面方法不同、与要求相同：
-//!
-//! * **基频测量不用 FFT 峰值法**：仓内已有
-//!   [`crate::vocal_pitch_shift::estimate_period`]（归一化自相关＋抛物线插值，
-//!   F0 50–1000 Hz），它是被测试钉住的测量辅助；FFT 峰值法的 bin 量化（44.1 kHz
-//!   下 16384 点 FFT 仍有 2.7 Hz bin）反而更难稳住 ±0.5 cent（440 Hz 处约
-//!   ±0.13 Hz）。要求是"校正后落在 ±0.5 cent 内"，不是"必须用 FFT" ——
-//!   方法服务于要求，不服务于字面。粗估计另有约 +2.4 音分的系统性偏高（抛物线
-//!   插值＋有限窗包络），由本模块的分数滞后自相关精修（`refine_period`）除掉。
-//! * **音准校正不用变速重采样**：仓内已有
-//!   [`crate::vocal_pitch_shift::PitchShifter`]（逐样本周期重采样，**保时长**）。
-//!   变速会改写样本长度与 SFZ `loop_start` / `loop_end` 的意义；保时长则循环点、
-//!   时值、region 长度全部不变 —— 对采样库这是严格更优。移调量恒 ≤1200 音分
-//!   （超出的不是"跑调"，是 SFZ 映射错了，见 [`SampleEditError::ShiftTooLarge`]）。
-//!
-//! 其余两处是本模块新增（仓内确实没有）：
-//!
-//! * **力度层合成**：2200 Hz 四阶 Butterworth 高通（两节 RBJ 二阶串联），取调好音的
-//!   sus（或任一源采样）的高频分量；阶数是本人的选择（脚本已佚）：二阶在 1 kHz 处
-//!   仍剩约 20%，四阶剩约 4% —— "只取 >2.2 kHz 分量"要求陡峭的截止。
-//! * **RMS 归一**：缩放到目标 RMS；静音输入是明确错误（除以零没有意义）。
-//!
-//! ## 确定性
-//!
-//! 全模块纯函数、无随机源、无时钟、无线程：同一输入逐位同一输出（判据钉住）。
-//! 超越函数走 `libm`（与 [`crate::math`] 同口径，[ARCH-DET-001]）。
 
 use libm::{cos, log2, sin, sqrt};
 
@@ -52,8 +14,6 @@ pub const LAYER_CUTOFF_HZ: f32 = 2200.0;
 pub const LAYER_FADE_IN_MS: f32 = 5.0;
 
 /// 音准校正的死区（音分）：|偏差| ≤ 此值不处理 —— 既是 ±0.5 cent 的验收口径，
-///
-/// 也是"已经够准就别动样本"的 deadband（PSOLA 重写一个已准的样本只会引入 artifacts）。
 pub const TUNE_DEADBAND_CENTS: f32 = 0.5;
 
 /// 基频测量的窗长（采样数，与 [`crate::vocal_pitch_shift::DEFAULT_ESTIMATION_WINDOW_SAMPLES`] 同值）。
@@ -72,7 +32,6 @@ pub enum SampleEditError {
     /// 没有一个窗估计出周期（能量为零 / 自相关峰值过低 / 不在 50–1000 Hz 内）。
     NoFundamental,
     /// 要求移调的量超过移调器上限（±1200 音分 = ±一个八度）：这不是"跑调"，
-    /// 是 SFZ 映射错了（例如文件名八度与 `pitch_keycenter` 差两个八度），拒绝。
     ShiftTooLarge {
         /// 要求的移调量（音分）。
         cents: f32,
@@ -122,19 +81,6 @@ pub fn cents_between(measured_hz: f64, target_hz: f64) -> f32 {
 }
 
 /// 测量一个采样的基频：稳态窗＋逐窗跟踪＋中位数。
-///
-/// 窗取样本中段（跳过前 20% 起音、后 20% 尾部），每窗
-/// [`MEASURE_WINDOW_SAMPLES`] 点、hop [`MEASURE_HOP_SAMPLES`] 点；每窗先乘 Hann
-/// 窗（压住有限窗的边界项），上一窗的周期作跟踪提示
-/// （`estimate_period_tracked` 的窄窗跟踪）；中位数抗住个别坏窗。
-/// 窗数不足或全窗失败 ⇒ `None`（调用方记为 skip，不静默编一个数）。
-///
-/// ## 为什么每窗还要精修一次
-///
-/// `estimate_period_tracked` 的抛物线插值在纯正弦上有约 +2.4 音分的系统性偏高
-/// （实测：440 Hz 正弦测得 440.60 Hz）：余弦峰上的抛物线顶点恒向最近整数滞后
-/// 偏，且有限窗的三角包络把峰顶向小滞后推。±0.5 cent 的验收口径容不下它，因此
-/// 每窗的粗估计再经 [`refine_period`] 精修（窗归一化的分数滞后自相关最大化）。
 #[must_use]
 pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<FundamentalMeasurement> {
     if sample_rate < MIN_SAMPLE_RATE || samples.len() < MEASURE_WINDOW_SAMPLES {
@@ -155,8 +101,6 @@ pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<Fundamen
         pos += MEASURE_HOP_SAMPLES;
     }
     if frequencies.is_empty() {
-        // 短样本：中段放不下一个完整窗时，退回"整段一个窗"（仍须 ≥512 点，
-        // 否则 `estimate_period_tracked` 自己会拒绝）。
         let window = &samples[start.min(len)..];
         if let Some(period) = estimate_in_window(window, sample_rate, None) {
             frequencies.push(f64::from(sample_rate) / f64::from(period));
@@ -179,9 +123,6 @@ pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<Fundamen
 }
 
 /// 一个窗内的基频估计：Hann 窗 → 粗估计 → 精修，返回周期（采样数）。
-///
-/// 窗口函数压住有限窗的边界项（矩形窗的边界项在 2048 点窗上仍有约 1 音分的
-/// 残差）；精修再除掉窗本身的自相关倾斜（见 [`refine_period`]）。
 fn estimate_in_window(window: &[f32], sample_rate: f32, prev: Option<f32>) -> Option<f32> {
     if window.len() < MEASURE_WINDOW_SAMPLES.min(512) {
         return None;
@@ -221,9 +162,6 @@ fn fractional_sample(samples: &[f32], pos: f64) -> f64 {
 }
 
 /// 分数滞后的自相关（按重叠点数归一的均值积）：三角包络被除掉，峰顶即真周期。
-///
-/// 分母用重叠点数而不用总能量 —— 总能量归一的版本带 `(1 - τ/N)` 包络，峰顶向
-/// 小滞后偏约 0.12 个采样（440 Hz 处约 2 音分，正是粗估计偏差的另一半来源）。
 fn mean_product_at_lag(samples: &[f32], lag: f64) -> f64 {
     let usable = (samples.len() as f64 - lag - 2.0).floor() as usize;
     if usable == 0 {
@@ -237,13 +175,6 @@ fn mean_product_at_lag(samples: &[f32], lag: f64) -> f64 {
 }
 
 /// 精修周期：以粗估计为中心 ±2% 做黄金分割搜索，最大化**窗归一化**的分数滞后自相关。
-///
-/// 搜索区间内自相关只有一个主瓣（余弦主瓣宽 ±T/2，区间只有 ±0.02T），黄金分割
-/// 安全；40 轮后区间缩到约 1e-8 个采样，远超所需精度。
-///
-/// 窗归一化是关键：Hann 窗本身的自相关随滞后递减，会把峰顶向小滞后推（与矩形窗
-/// 的边界项同量级）；目标函数除以窗在同一滞后的自相关后，倾斜被除掉，峰顶回到
-/// 真周期。只除均值积（不除总能量）时，矩形窗的 `(1 - τ/N)` 包络也已被除掉。
 fn refine_period(windowed: &[f32], window: &[f32], coarse: f32) -> f32 {
     let score = |lag: f64| -> f64 {
         let numerator = mean_product_at_lag(windowed, lag);
@@ -279,15 +210,6 @@ fn refine_period(windowed: &[f32], window: &[f32], coarse: f32) -> f32 {
 }
 
 /// 音准校正：把样本的音高移动 `shift_cents` 音分（正值升高），**时长不变**。
-///
-/// * `|shift_cents| <= 0.5`（死区）⇒ 原样返回（逐位相同），不重写已准的样本；
-/// * `|shift_cents| > 1200` ⇒ [`SampleEditError::ShiftTooLarge`]（映射错了，拒绝）；
-/// * 其余 ⇒ [`PitchShifter`] 全浊音直推（攻击段也走移调：一次校正里没有"清音段"，
-///   全浊音避免浊音／清音边界的过渡淡入淡出改写起音）。
-///
-/// # Errors
-///
-/// [`SampleEditError::ShiftTooLarge`]（移调量超限）或非有限移调量。
 pub fn correct_pitch(
     samples: &[f32],
     sample_rate: f32,
@@ -314,30 +236,14 @@ pub fn correct_pitch(
 }
 
 /// 力度层合成：取源采样的 >2.2 kHz 分量（四阶 Butterworth 高通，两节 RBJ 串联）。
-///
-/// 输出与输入等长、未归一（调用方按层目标 RMS 归一）。共振峰不修正：层是**音色**
-/// 素材，不是独立乐器；移调器同样不修正共振峰（factor 恒 1.0），口径一致。
-///
-/// 开头 5 ms 升余弦淡入：高通从零状态启动时，前几毫秒会冒出一个比稳态体
-/// 大 40 倍的瞬态（440 Hz 正弦实测：层峰值 0.0225、体 RMS 0.00055）；不压住它，
-/// 调用方按整层 RMS 归一时增益被瞬态抬高的读数压小、体落到目标下 0.9–2.2 dB，
-/// 归一后峰值 4.89 又在写盘量化时硬削波 —— 两处同根。淡入只动开头 5 ms，
-/// 层的主体与长度不变。
-///
-/// # Errors
-///
-/// [`SampleEditError::SampleRateTooLow`]（采样率 ≤ 2 × 截止频率）。
 pub fn synthesize_layer(samples: &[f32], sample_rate: f32) -> Result<Vec<f32>, SampleEditError> {
     if sample_rate <= 2.0 * LAYER_CUTOFF_HZ {
         return Err(SampleEditError::SampleRateTooLow(sample_rate));
     }
     let mut out: Vec<f32> = samples.to_vec();
-    // 两节二阶 Butterworth 高通串联 = 四阶（-24 dB/oct）：一节在 1 kHz 处仍剩约
-    // 20%，两节剩约 4% —— "只取 >2.2 kHz 分量"要求陡峭的截止。
     for _ in 0..2 {
         highpass_biquad(&mut out, sample_rate);
     }
-    // 压住启动瞬态（见上）：5 ms 升余弦淡入，短样本时不超总长一半。
     let fade = ((LAYER_FADE_IN_MS / 1000.0 * sample_rate) as usize).min(out.len() / 2);
     for (index, sample) in out.iter_mut().take(fade).enumerate() {
         let phase = core::f32::consts::PI * index as f32 / fade.max(1) as f32;
@@ -347,8 +253,6 @@ pub fn synthesize_layer(samples: &[f32], sample_rate: f32) -> Result<Vec<f32>, S
 }
 
 /// 一节 RBJ 二阶 Butterworth 高通（Q = 1/√2），就地 Direct Form I。
-///
-/// 系数用 `f64` 算、状态用 `f64` 存：`f32` 状态在长样本上会累出可测的直流漂移。
 fn highpass_biquad(samples: &mut [f32], sample_rate: f32) {
     let w0 = 2.0 * core::f64::consts::PI * f64::from(LAYER_CUTOFF_HZ) / f64::from(sample_rate);
     let q = core::f64::consts::FRAC_1_SQRT_2;
@@ -384,14 +288,6 @@ pub fn rms(samples: &[f32]) -> f32 {
 }
 
 /// RMS 归一：缩放到目标 RMS，返回（归一后样本，归一后峰值）。
-///
-/// 峰值一并返回：目标 RMS 把峰值顶过 1.0 时调用方必须在报告里写出来（响亮），
-/// ⛔ 不静默削波。
-///
-/// # Errors
-///
-/// [`SampleEditError::InvalidTargetRms`]（目标非有限或 ≤0）、
-/// [`SampleEditError::Silence`]（输入全静音）。
 pub fn normalize_rms(samples: &[f32], target_rms: f32) -> Result<(Vec<f32>, f32), SampleEditError> {
     if !target_rms.is_finite() || target_rms <= 0.0 {
         return Err(SampleEditError::InvalidTargetRms(target_rms));

@@ -1,37 +1,4 @@
 //! 连续流式 timemap 人声对齐：单实例 [`signalsmith_stretch::Stretch`] 渲染。
-//!
-//! 本模块实现 Melodyne 对标 Phase 1 的对齐管线（ADR-0067）：
-//!
-//! * [`PiecewiseTimeMap`]：输出时间 → 输入时间的分段线性映射。锚点是浊音
-//!   韵母起点（VOP），不是能量通量峰；每音节起音窗与收音尾以斜率 1.0
-//!   锁定，稳态浊音核承担伸缩，换气/清音段锁定 1.0。
-//! * [`build_timemap`]：从精修边界与乐谱目标网格构造映射。间隙按输入
-//!   实际成分分段：换气段斜率 1.0，真静音段自由伸缩（静音拉伸无听感）；
-//!   松弛量先由静音吸收，静音耗尽后由浊音核承担；超限区间记入
-//!   [`TimemapBuild::clamps`]（可观测信号），渲染侧只计数、不静默改写
-//!   之外的任何事。
-//! * [`render_continuous_timemap`]：整行/整段只用一个拉伸实例，不在锚点
-//!   处切开、不做段间交叉淡化。固定 240 采样输出块，输入步长由映射斜率
-//!   决定；步长钳制到 `[1, 960]` 并计数（见 [`RenderReport`]）。拉伸实例
-//!   用固定种子（[`STRETCH_SEED`]）播种构造，逐轮逐位相同。
-//!
-//! # 离线限定
-//!
-//! 本模块只用于导入/参数变更时的离线渲染，绝不进入实时回调：C++ 侧在
-//! 增长时可能分配，且拉伸本身是块处理。调用方必须在离线线程调用。
-//!
-//! # 时间基准
-//!
-//! 全部时间为**秒**。输入时间是 take 内时间（回执 `measured_onset_s` 的
-//! 坐标：首条 score 14.4 s 对应 take 0.02 s），不是工程时间；输出时间是
-//! 乐谱相对时间（行首为 0），工程侧放置时再加行首工程偏移。乐谱目前
-//! 无 note_id，音节以索引标识。
-//!
-//! # 速率约定
-//!
-//! 本模块的“速率”一律指**拉伸倍数 = 输出秒 / 输入秒**（大于 1 表示拉长）。
-//! 映射斜率是其倒数（输入秒 / 输出秒），只在 [`PiecewiseTimeMap`] 内部
-//! 出现。
 
 use signalsmith_stretch::Stretch;
 
@@ -44,7 +11,6 @@ pub const LOCK_RELEASE_S: f64 = 0.030;
 /// 渲染钳制下限：单块输入步长不低于 1 采样。
 pub const MIN_STEP: usize = 1;
 /// 渲染钳制上限：单块输入步长不超过 4 倍输出块（专家 Q16 骨架的 `[1,
-/// out_chunk × 4]`，改写为计数事件而非静默）。
 pub const MAX_STEP_MULTIPLIER: usize = 4;
 /// 固定输出块长度（采样），5 ms @ 48 kHz。
 pub const OUT_CHUNK: usize = 240;
@@ -53,15 +19,6 @@ pub const SILENCE_DB: f64 = -55.0;
 /// 静音最短持续：短于此的低能量段按换气处理，不按静音吸收。
 pub const SILENCE_MIN_S: f64 = 0.030;
 /// 拉伸实例的固定种子：任意固定值，只求逐轮相同。
-///
-/// signalsmith-stretch 的默认构造以 `std::random_device` 播种内部 RNG，
-/// 拉伸倍数超过 2.0 的段逐轮输出不同（见
-/// `~/workspace/vocaledit-phase2/REPORT-jitter-diagnosis.md`）。本模块的
-/// 渲染一律用播种构造建实例，种子钉死为此常量。种子值本身任意，可配置：
-/// 调用方可用 [`render_continuous_timemap_with_seed`] 传其它种子。保证边界
-/// 是同一构建、同一平台、同一调用序列下的逐位相同，不宣称跨工具链逐位相同。
-/// 实测注：本工具链 `std::default_random_engine`（minstd_rand0）下种子 0
-/// 与种子 1 产出同一随机流（0 映到状态 1），故种子比较只以种子 2 为异流对照。
 pub const STRETCH_SEED: i64 = 0;
 
 /// 拉伸实例配置：探针修正后的两种合法构造（二选一）。
@@ -70,15 +27,10 @@ pub enum StretchConfig {
     /// `Stretch::new(1, 2400, 480)`：块 2400、间隔 480（50 ms / 10 ms）。
     Custom2400_480,
     /// `Stretch::preset_default(1, sample_rate)`：48 kHz 时块 5760、间隔 1440。
-    /// ⚠ 速率变化处的孤立瞬态峰会抹开约 49 ms（突发 pilot 实测），不适用
-    /// 作人声对齐默认配置；仅作音色对比备选。
     PresetDefault,
 }
 
 /// 输出时间 → 输入时间的分段线性映射。
-///
-/// 拐点按输出时间单调递增；区间外按端点斜率 1.0 延伸（行首前/行尾后
-/// 的预卷与拖尾）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PiecewiseTimeMap {
     /// `(输出秒, 输入秒)` 拐点，按输出秒严格递增。
@@ -87,10 +39,6 @@ pub struct PiecewiseTimeMap {
 
 impl PiecewiseTimeMap {
     /// 构造映射。拐点必须按输出秒严格递增，且至少两个点。
-    ///
-    /// # Panics
-    ///
-    /// 拐点少于两个或输出秒不严格递增时 panic（构造期错误，不应进入渲染）。
     pub fn new(mut knots: Vec<(f64, f64)>) -> Self {
         assert!(knots.len() >= 2, "timemap needs at least two knots");
         knots.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -136,11 +84,6 @@ impl PiecewiseTimeMap {
 }
 
 /// 一个音节的精修边界（take 内秒）。
-///
-/// 平铺契约：调用方须保证非末音节的 `off_s` ≤ 下一音节 `pre_s` −
-/// 10 ms（驱动侧钳制；构造器对违规输入防御性再钳制并记警告）。连唱中
-/// 实测 off 常越过下一 pre（浊辅音延续），不钳制则映射输入回跳、输出
-/// 重复一段音频。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SyllableIn {
     /// 辅音起点（能量谷回溯值）。
@@ -168,7 +111,6 @@ pub enum GapKind {
 }
 
 /// 构造后的一段区间（用于门检与诊断）。`rate` 为需求拉伸倍数
-/// （输出秒 / 输入秒）；`rate_clamped` 为钳制后倍数（无钳制时等于 `rate`）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BuiltInterval {
     /// 区间种类：`true` 为浊音核（参与门检），`false` 为锁定/间隙段。
@@ -249,8 +191,6 @@ fn rms_curve(source: &[f32], sample_rate: u32) -> Vec<f32> {
 }
 
 /// 区间 `[start_s, end_s]` 内的成分分段（输入秒）：持续超过
-/// [`SILENCE_MIN_S`] 的低能量段为 [`GapKind::Silence`]，其余为
-/// [`GapKind::Breath`]。分段按输入时间递增、无重叠、无间隙。
 fn gap_segments(
     rms: &[f32],
     sample_rate: u32,
@@ -298,28 +238,6 @@ fn gap_segments(
 }
 
 /// 构造行 timemap。
-///
-/// # 参数
-///
-/// * `source`：整段 take PCM（单声道，`sample_rate` 采样率），用于静音分类。
-/// * `syllables`/`targets`：等长；音节按 take 时间递增，目标按行相对时间递增。
-/// * `out_end_s`：行输出总长（行相对秒，= 下一行首或段尾）。
-/// * `tail_in_end`：行尾间隙的输入终点（take 内秒：下一行首音节 pre，或
-///   take 末尾）。
-///
-/// # 布局
-///
-/// 每音节：`[pre, vop)` 起音窗（斜率 1.0，含 pre 前 10 ms 锁定）、
-/// `[vop + 35 ms, off - 30 ms)` 浊音核（吸收伸缩）、`[off - 30 ms, off)`
-/// 收音尾（斜率 1.0）。音节间间隙（收音尾终点 → 下一音节锁窗起点）
-/// 按输入实际成分分段：换气段斜率 1.0，真静音段按比例分摊静音目标长度。
-/// 分配顺序：松弛量先由静音吸收（核保持 1.0），静音耗尽后核承担；
-/// 收紧时静音先压到 0，再压核，核到下限后再压换气到 0.9，仍不够则记
-/// 钳制事件（渲染按钳制执行，门检按需求速率判失败 → 重抽）。
-///
-/// # Panics
-///
-/// 音节与目标长度不等、音节不足一个时 panic。
 pub fn build_timemap(
     source: &[f32],
     sample_rate: u32,
@@ -395,10 +313,6 @@ pub fn build_timemap(
         };
         let core_out_end = next_lock_start_out;
         let core_in_start = lock_end_in;
-        // 平铺契约：调用方须保证 off ≤ 下一音节 pre − 10 ms（驱动侧已钳制）。
-        // 防御性再钳制一次（直接 API 调用方遗忘时）：收音尾终点不越过间隙
-        // 输入终点，核终点不越过收音尾终点，保证映射输入单调不回跳。
-        // 连唱中实测 off 常越过下一 pre（浊辅音延续），钳制时记警告。
         let release_in_end = if syllable.off_s > gap_in_end {
             warnings.push(format!(
                 "syllable {i}: off {:.4} clamped to gap end {:.4} (legato overlap)",
@@ -433,18 +347,12 @@ pub fn build_timemap(
             .map(|seg| seg.1 - seg.0)
             .sum();
 
-        // 分配：need = 锁窗之后到下一锁窗之前除收音尾外的输出长度。
         let need = (avail - release_tgt).max(0.0);
         let mut core_tgt;
         let mut breath_tgt = breath_src;
         let silence_tgt;
         let is_last = i + 1 == syllables.len();
         if is_last {
-            // 行尾间隙是行间空间：尾换气可完全丢弃，绝不挤占歌词核（行
-            // 13 隙字实测：尾换气 0.6 s + 核 0.545 s 挤 0.535 s 预算，旧
-            // 规则把核压到下限并记钳制，歌词本身对齐（R 0.999）却被判失败）。
-            // 核优先（不超过自然长度），余量归静音；无静音吸纳时核拉伸填
-            // 满（钳制路径正常检查 1.65 上限）；预算连核下限都容不下时记钳制。
             if need >= core_src {
                 if silence_src > 0.0 {
                     core_tgt = core_src;
@@ -477,19 +385,12 @@ pub fn build_timemap(
                 }
             }
         } else if silence_src > 0.0 && need >= breath_src + core_src {
-            // 宽松且有静音：核 1.0，静音吸收全部松弛。
             core_tgt = core_src;
             silence_tgt = need - breath_src - core_src;
         } else if need >= breath_src + core_src * options.core_clamp.0 {
-            // 收紧或无静音宽松：静音压到 0（或不存在），核承担剩余。
             silence_tgt = 0.0;
             core_tgt = need - breath_src;
         } else {
-            // 极紧：核压到下限，换气压到下限，仍不够则收音尾也被压
-            // （release_tgt 已在 need 之外，此处只记警告；拐点跳过会告警）。
-            // 下限压制同样是钳制：记 ClampEvent（需求率按未压制几何算），
-            // 否则门检的“钳制即失败”规则会漏掉这支（压制后需求率恰为下限
-            // 值，落在钳制界内，看似未钳制）。
             core_tgt = core_src * options.core_clamp.0;
             breath_tgt = breath_src * options.breath_range.0;
             silence_tgt = 0.0;
@@ -506,8 +407,6 @@ pub fn build_timemap(
                 ));
             }
         }
-        // 零长核（极短音）：不给它分配输出长度（否则映射平段导致渲染侧
-        // 步长钳制 drones），其输出只剩锁窗 + 收音尾，松弛量归间隙。
         if core_src <= 0.0 {
             if core_tgt > 0.0 {
                 warnings.push(format!(
@@ -556,8 +455,6 @@ pub fn build_timemap(
             rate_clamped: 1.0,
         });
 
-        // 间隙拐点：按成分分段，换气段斜率 1.0（被迫时按比例压缩），
-        // 静音段按比例分摊；零长静音段只跳过输入，不记警告。
         let gap_out_end = next_lock_start_out;
         let mut out_cursor = release_out_end;
         let mut in_cursor: f64;
@@ -599,8 +496,6 @@ pub fn build_timemap(
                 push_knot_silent(out_cursor, in_cursor, &mut knots);
             }
         }
-        // 间隙终点拐点由下一音节的锁窗起点（或行尾）承接；此处补一个
-        // 显式拐点以保证间隙终点精确落在目标上。
         push_knot(gap_out_end, next_lock_start_in, &mut knots, &mut warnings);
     }
 
@@ -613,14 +508,6 @@ pub fn build_timemap(
 }
 
 /// Pilot 实测的延迟对齐丢弃量（采样，48 kHz 突发峰值法，见 ADR-0067）。
-///
-/// `output_latency()` 声称值与实测峰值对齐量不符：Custom  claim 1200、
-/// 实测 1500（偏差 +6.2 ms）；Preset claim 2880、实测 4860（偏差
-/// +41.2 ms，用 claim 值会直接吃掉 VOP 验收余量）。因此默认丢弃量取
-/// 实测值，不取 API 声称值。
-///
-/// * Custom：块/间隔固定采样数，丢弃量与采样率无关，恒为 1500 采样。
-/// * Preset：块/间隔随采样率缩放，丢弃量按 `4860 × sr / 48000` 缩放。
 pub fn default_align_drop(config: StretchConfig, sample_rate: u32) -> usize {
     match config {
         StretchConfig::Custom2400_480 => 1500,
@@ -640,23 +527,6 @@ pub struct RenderReport {
 }
 
 /// 单实例连续流式渲染。
-///
-/// * `source`：单声道 PCM（f32，`sample_rate` 采样率）。
-/// * `map`：输出秒 → 输入秒映射（行相对输出时间；行首输出对应 `map(0)`）。
-/// * `target_len`：目标输出长度（采样）。
-/// * `config`：拉伸实例配置。
-/// * `align_drop`：延迟对齐丢弃量（采样）。默认 `None` 时取
-///   [`default_align_drop`] 的 pilot 实测值（不用 `output_latency()` 声称值，
-///   见该函数文档）；调用方传入实测值可覆盖。
-///
-/// 拉伸实例用播种构造建（种子见 [`STRETCH_SEED`]），故同一次渲染逐轮逐位
-/// 相同；保证边界是同一构建、同一平台、同一调用序列，不宣称跨工具链逐位相同。
-///
-/// 固定 240 采样输出块；每块输入步长 = 映射差值四舍五入，钳制到
-/// `[1, 960]` 并计数。映射平段（步长 ≤0，多见于钳制后的空缺间隙）
-/// 喂 1 个零采样（拉伸器自然衰减后归于静音，不喂冻结采样 drones）。
-/// 生成 `target_len + align_drop` 个输出后丢弃前 `align_drop` 个，
-/// 取接下来 `target_len` 个（延迟对齐）。
 pub fn render_continuous_timemap(
     source: &[f32],
     sample_rate: u32,
@@ -677,7 +547,6 @@ pub fn render_continuous_timemap(
 }
 
 /// 与 [`render_continuous_timemap`] 相同，但拉伸实例用调用方给定的 `seed`
-/// 播种（种子比较实验与可配置点；默认路径一律走 [`STRETCH_SEED`]）。
 pub fn render_continuous_timemap_with_seed(
     source: &[f32],
     sample_rate: u32,
@@ -703,9 +572,6 @@ pub fn render_continuous_timemap_with_seed(
         let in_next = map.map(out_end_s);
         let raw_step = ((in_next - in_pos) * sample_rate as f64).round() as i64;
         let mut step = raw_step;
-        // 平段（映射无输入推进，多见于钳制后的空缺间隙）：不喂冻结采样
-        // （直流 drones），喂 1 个零采样（拉伸器自然衰减后归于静音），
-        // 但仍计数为钳制事件（details 里 requested=0 可辨认）。
         let input = if raw_step <= 0 {
             if report.step_clamp_details.len() < 32 {
                 report.step_clamp_details.push((out_cursor, 0, MIN_STEP));
@@ -773,13 +639,6 @@ pub struct GateVerdict {
 }
 
 /// 门检：行级跨度比 + 浊音核区间速率分布。
-///
-/// * `line_ratio`：行级纯歌词跨度比（score 跨度 / sung 跨度；>1 表示需拉长）。
-/// * `core_rates`：各浊音核区间的需求拉伸倍数（钳制前，来自 [`TimemapBuild`]）。
-///
-/// 通过条件：`line_ratio ∈ [0.80, 1.25]`；≥90% 核区间倍数 ∈ `[0.70,
-/// 1.40]`；无核区间超出 `[0.55, 1.80]`。任一失败 ⇒ 调用方触发
-/// `SynthesisRetryRequired`（换 Seed 局部重抽该行，有界重试）。
 pub fn gate_verdict(line_ratio: f64, core_rates: &[f64]) -> GateVerdict {
     let mut failures = Vec::new();
     if !(0.80..=1.25).contains(&line_ratio) {

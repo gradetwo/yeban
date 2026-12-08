@@ -1,6 +1,3 @@
-// Physical MIDI output settings. The host owns enumeration, connections and errors.
-// (T-FIX-2012328: minimal outlet — port selection + switch, mirroring
-// MidiInputSettingsDialog without the MIDI learn section.)
 import { Tokens, UiText, UiTitleText } from "../tokens.slint";
 import { ConfirmDialogButton } from "confirm_dialog_button.slint";
 
@@ -28,7 +25,6 @@ export component MidiOutputSettingsDialog inherits Rectangle {
     }
 
     function move-focus(step: int) {
-        // Focus order: 0 close, 1 refresh, 2 disable, 3.. ports.
         let count = root.available ? root.ports.length + 3 : 1;
         root.focused-control = Math.mod(root.focused-control + count + step, count);
         if (root.focused-control >= 3 && root.focused-control < root.ports.length + 3) {

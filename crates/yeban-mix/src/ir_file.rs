@@ -1,12 +1,4 @@
 //! 真实卷积 IR 文件导入：WAV/AIFF 读取 → 工程采样率 → 首波对齐 → 归一化 → 尾部淡出。
-//!
-//! 本模块属于**构造期文件 I/O**（控制线程），⛔ 不碰音频线程。它的产物
-//! [`BakedImpulseResponse`] 是不可变帧数据，随后经 [`crate::convolution_of_baked`]
-//! 进入既有 [`crate::ConvolutionPlan`] 参数面。
-//!
-//! 支持的是 IR 导入所需的最小封闭集合：RIFF/WAVE 的 PCM/float，以及 AIFF/AIFC
-//! 的未压缩 PCM/float（`NONE` / `sowt` / `fl32` / `fl64`）。多声道文件只接受
-//! 单声道或立体声；其他容器、压缩类型、位深和损坏块一律**响亮拒绝**。
 
 use std::fmt;
 use std::fs;
@@ -135,10 +127,6 @@ struct RawIr {
 }
 
 /// 读取并烘焙一条真实 IR 文件到 `sample_rate`（工程采样率）。
-///
-/// # Errors
-///
-/// 见 [`IrImportError`]。任何无法确定内容的输入都拒绝，⛔ 不静默回退合成 IR。
 pub fn bake_impulse_response(
     path: impl AsRef<Path>,
     sample_rate: u32,
@@ -185,8 +173,6 @@ fn bake_raw_ir(mut raw: RawIr, sample_rate: u32) -> Result<BakedImpulseResponse,
     if raw.interleaved.len() / channels == 0 {
         return Err(IrImportError::Empty);
     }
-    // 首波对齐：重采样后把相对峰值 5% 以下的头部噪声/静音裁掉，
-    // 使 sinc 的弱前振铃不把首波推离第 0 帧。
     let trimmed_frames = trim_leading(&mut raw.interleaved, channels)?;
     let frames = raw.interleaved.len() / channels;
     if frames == 0 {

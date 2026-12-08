@@ -1,12 +1,4 @@
 //! 去透明线出帧取证（非产品代码）：离屏软件渲染三组帧，供 1:1 / 3x 目视验收。
-//!
-//! 模式：
-//! - `main`：主窗口 1600×900（filled 工程）—— Clip 矩阵抽屉帧 + lower dock
-//!   （混音台页 + 控制台最大化，露通道条徽章/选中与总线条）帧。
-//! - `rack`：900×210 微型 harness 直接渲染 DeviceRack 本体 —— EQ 频响填充帧
-//!   （DeviceRack 在产品主窗口里只有 `if false` 转发桩、不实际渲染）。
-//!
-//! 平台/写出器与 `sound_library_shots` 同款（MinimalSoftwareWindow 离屏渲染）。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -54,7 +46,6 @@ fn render_frame(
 ) -> Option<(Vec<Rgb8Pixel>, Duration)> {
     let start = std::time::Instant::now();
     let mut frame = vec![Rgb8Pixel::new(0, 0, 0); (width * height) as usize];
-    // 必须先显式 request_redraw（仓内既定写法，理由见 headless_idle.rs）。
     window.request_redraw();
     let drawn = window.draw_if_needed(|renderer| {
         renderer.render(&mut frame, width as usize);
@@ -187,11 +178,9 @@ fn main_window_shots(out_dir: &str) {
     ui.show().expect("show 主窗口");
     let _ = render_frame(&window, width, height);
 
-    // 帧 1：Clip 矩阵抽屉（含片段槽/空槽实色 + 选中行提亮）。
     ui.set_show_clip_matrix(true);
     shot(&window, width, height, out_dir, "clip-matrix");
 
-    // 帧 2：lower dock 混音台页 + 最大化（通道条徽章/选中提亮 + 总线条）。
     ui.set_show_clip_matrix(false);
     ui.global::<UiTheme<'_>>()
         .set_active_dock_tab("mixer".into());
@@ -200,9 +189,6 @@ fn main_window_shots(out_dir: &str) {
     shot(&window, width, height, out_dir, "lower-dock");
 }
 
-// DeviceRack 在产品主窗口里只有 `if false` 的 ConsoleTabs 转发桩、不实际渲染
-// （三页功能在 UnifiedLowerDock 存活），故 EQ 帧用微型 harness 直接渲染
-// DeviceRack 本体；曲线/填充路径为低架 +3 dB 的示意曲线，填充色即本线落点。
 slint::slint! {
     import { DeviceRack } from "ui/console/device_rack.slint";
     export component RackHarness inherits Window {

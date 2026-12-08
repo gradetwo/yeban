@@ -1,38 +1,14 @@
-// 夜半 (Yeban) — 缺音源「智能下载」对话框（T-FIX-2005008）
-//
-// 打开工程发现缺失音源、且这些缺口能按下载清单整包补齐时，**先**弹本框：
-// 一屏列出全部缺失音源，两个按钮「确定 / 取消」，一次把全部包下完。
-// ⛔ 不再是以前那样直接把人丢进手工救援页；救援页仍在，点「取消」即回到它。
-//
-// ## 纪律
-// - 一屏说清：标题就是「智能下载缺失音源：」＋全部清单，⛔ 不只写一个件数。
-// - 下载过程可见：正在下谁、多大、百分比、已下/总量、速度都写在同一行
-//   （进度文案由宿主经 `progress-text` 写；本文件只显示，不拼第二份口径）。
-// - 可取消：下载中「取消」按钮变成「停止下载」，点了走宿主的取消入口；
-//   未开始前点「取消」＝回救援页手工调整。
-// - ⛔ 不在这里做任何判断：能不能下、下哪些包，全由宿主算好写进来
-//   （`crate::smart_download::plan`）。
-//
-// ## 数据契约（本文件不做任何实事）
-// `items` 与 `sizes` 是等长平行数组（逐条清单：包名 / 大小），`prompt` 是
-// 标题行原文，`progress-text` 是进度行原文。
 
 import { Tokens, UiText, UiTitleText } from "../tokens.slint";
 
 export component SmartDownloadDialog inherits Rectangle {
-    // ---- 宿主写：标题行（「智能下载缺失音源：」+ 全部清单）------------------
     in property <string> prompt: "";
-    // ---- 宿主写：逐条清单（等长平行数组）-----------------------------------
     in property <[string]> items;
     in property <[string]> sizes;
-    // ---- 「启用智能下载」勾选（默认勾选；宿主在打开前按已存设置播种）--------
     in-out property <bool> enabled-checked: true;
-    // ---- 下载进行中（宿主写：点了「确定」置真，收尾置假）---------------------
     in property <bool> running: false;
-    // ---- 进度（宿主写：与音源管理状态行同一份读数）--------------------------
     in property <string> progress-text: "";
     in property <int> progress-percent: -1;
-    // ---- 结局行（宿主写；空 = 还没有结局；失败时 `outcome-is-error` 为真）---
     in property <string> outcome-text: "";
     in property <bool> outcome-is-error: false;
 
@@ -40,7 +16,6 @@ export component SmartDownloadDialog inherits Rectangle {
     callback cancel();
     callback enabled-changed(bool);
 
-    // 打开时由宿主调（与其它模态同一顺序：先摆数据、再取焦）。
     public function focus-here() {
         panel-focus.focus();
     }
@@ -52,7 +27,6 @@ export component SmartDownloadDialog inherits Rectangle {
     accessible-id: "smart-download-dialog";
     accessible-label: @tr("智能下载缺失音源");
 
-    // 遮罩吞掉鼠标（与其它模态同款：点面板外不落到下层）。
     TouchArea {}
 
     property <length> panel-w: Math.min(720px, root.width - 32px);
@@ -69,8 +43,6 @@ export component SmartDownloadDialog inherits Rectangle {
         border-color: Tokens.gold;
         clip: true;
 
-        // 模态键盘（D-UI-19 同款）：Esc = 取消 / 回救援页，Return = 确定；
-        // 其它裸键 reject ⇒ 快捷键层收不到（模态持有键盘）。
         panel-focus := FocusScope {
             x: 0;
             y: 0;
@@ -100,7 +72,6 @@ export component SmartDownloadDialog inherits Rectangle {
             color: Tokens.ink-0;
         }
 
-        // 逐条清单（可滚；行数多时不把按钮挤出窗口）。
         Flickable {
             x: Tokens.space-6;
             y: 44px + Tokens.space-4;
@@ -140,7 +111,6 @@ export component SmartDownloadDialog inherits Rectangle {
             }
         }
 
-        // 进度行 + 进度条（下载中才占位；否则让清单更高）。
         if root.progress-text != "" : Rectangle {
             x: Tokens.space-6;
             y: parent.height - 132px;
@@ -176,7 +146,6 @@ export component SmartDownloadDialog inherits Rectangle {
             }
         }
 
-        // 结局行（失败必须看得见）。
         if root.outcome-text != "" : UiText {
             x: Tokens.space-6;
             y: parent.height - 88px;
@@ -188,7 +157,6 @@ export component SmartDownloadDialog inherits Rectangle {
             overflow: elide;
         }
 
-        // 「启用智能下载」勾选框（默认勾选；改了立刻落盘，跨重启保留）。
         Rectangle {
             x: Tokens.space-6;
             y: parent.height - 60px;
@@ -248,7 +216,6 @@ export component SmartDownloadDialog inherits Rectangle {
             }
         }
 
-        // 两枚按钮：确定 / 取消（下载中「取消」→「停止下载」）。
         Rectangle {
             x: parent.width - 2 * 96px - Tokens.space-6 - Tokens.space-4;
             y: parent.height - 38px;

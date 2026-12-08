@@ -1,87 +1,4 @@
 //! 整曲多层可视化总览图（Song Overview）—— Phase 1 UI 面板。
-//!
-//! 设计稿：`~/workspace/yeban-songmap-design.md`（§2 四层定义、§7 视觉编码与交互、
-//! §8.2 数据 Schema、§11 MVP Phase 1 列）。
-//!
-//! ## 本轮的范围（Phase 1）
-//!
-//! - 底部可折叠 104 px 面板（主画布 82 px + 底部 22 px），四层叠合渲染。
-//! - 全屏最大化（Wang 2026-11-08 19:56 要求）：面板占满主窗口可用区（编排 /
-//!   卷帘 / 控制台塌掉，顶栏 48 px 与状态栏 24 px 不动）；画布高 = 面板高 − 22 px
-//!   条带，4 项交互在全屏态下照常可用。进入全屏即展开、折叠即退出全屏，
-//!   `(collapsed, fullscreen)` 的唯一写者是 [`wire_song_overview`] 的两条 toggle；
-//!   `Esc` 退出全屏走 `Action::Cancel` 级联（`host::apply_action`），落点是同一个
-//!   `toggle-fullscreen` 回调。Logic Pro 对照见 `app.slint` 的全屏属性注释：
-//!   Logic 的编辑器全屏是窗口级最大化 + 按钮退出、退出恢复原窗口态 —— 本面板
-//!   抄的是"退出恢复原态"这一点；`Esc` 退出是本仓库 `Action::Cancel` 级联的既有
-//!   口径（面板先于手势收尾），Logic 里 `Esc` 不退全屏。
-//! - 4 项核心交互：点击跳转播放头、视口联动框（拖动滚动 / 右缘拖动缩放）、
-//!   图层开关胶囊（单击隐藏 / 双击独显）、悬停小节读数。
-//! - 数据是 **真实管线**：工程 → `yeban_render::song_overview::cached_overview`
-//!   （整曲哈希缓存；谱面映射与离线渲染都在那一层）→ dsp `SongOverview` → 本模块的
-//!   view-model 映射（[`overview_from_dsp`]）。标题不再带「试算」。
-//! - 默认折叠：窗口不在 UI-GRID-002 的全展开档（≥1920×1080）时面板默认折叠
-//!   （22 px），展开档默认展开。默认值是 `app.slint` 里 `song-overview-collapsed`
-//!   的表达式绑定；用户按一次折叠键后 Rust 写一次属性，绑定即被覆盖，之后跟 toggle 走。
-//!
-//! ## 数据流（与仓库纪律一致）
-//!
-//! ```text
-//! UndoPort::try_project（活工程，换工程自动跟着换）
-//!   └─ refresh_song_overview ──> cached_overview（命中不重算）
-//!        └─ overview_from_dsp ──> SongOverview（面板 view-model，活态的单一事实源）
-//!             └─ apply_song_overview ──> MainWindow 的 song-overview-* 属性 ──> .slint 只画数
-//! ```
-//!
-//! - 界面不算任何东西：Magma 配色、张力配色、悬停文本、标尺标签全在这里算好再注入。
-//! - 小节数口径：**视图说了算**。dsp 的 `total_bars` 是内容跨度（谱面末音 / 音频末端
-//!   向上取整），视图的 `bar_positions.len()` 是工程跨度（段落排布）；演示工程上前者
-//!   是 3、后者是 16。面板的 `total-bars` / `span-ticks` 必须与视图一致（走带吸附、
-//!   视口框、播放头都读视图跨度），因此映射按视图小节数定长：dsp 有数的小节原样映射，
-//!   超出 dsp 跨度的小节按 dsp 自己的静音哨兵填（LUFS −70、频段 −36 dB、疏密 0、
-//!   张力 0），⛔ 不编测量值；dsp 比视图长时截断（不画视图之外的部分）。
-//! - 渲染失败时回退到纯谱面分析（`analyze_song_overview(score, None)`，dsp 的既定
-//!   回退口径：能量 / 频率记哨兵，情绪响度分量走谱面力度代理，疏密与和声照常算），
-//!   并把回退写进 [`RefreshReport`] 与日志；纯谱面也空时才画静音面板，⛔ 不留旧工程
-//!   的数据（那会把上一首歌的曲线画到新工程上）。
-//! - 空工程（0 帧）例外（T-FIX-815）：渲染层报 `SongOverviewError::EmptyProject`
-//!   时不走回退口径 —— 面板画静音 + 中性空状态文案「工程为空：暂无可渲染内容」,
-//!   不报渲染失败、不进回退态；`RefreshReport.empty_project` 标记该态。
-//! - SFZ provider（[`arm_sfz_input`]）：只走磁盘腿（`resolve_sampler_path` 的既定
-//!   候选顺序：工程目录 ⇒ 采样库根 ⇒ 仓库根 ⇒ cwd）+ 既有解码（`build_region_samples`）。
-//!   内嵌 SFZ（`.yeban` 容器内）本轮不接：解析不到时 provider 记失败并返回空输入，
-//!   渲染层随即响亮失败（⛔ 不拿静音轨去渲染），refresh 走纯谱面回退。缺样本的区域
-//!   按引擎既定口径记静音（不进提供表），⛔ 不塞正弦占位。
-//! - 重计算走后台：装配期由 [`refresh_song_overview`] 同步算一次首帧；交互中的
-//!   预设 / 等级循环只改会话态并调用 [`request_song_overview_refresh`]，把任务投给
-//!   单工作线程。工作线程用 `cached_overview` 算（命中不重算），完成后经
-//!   `slint::Weak::upgrade_in_event_loop` 回 UI 线程，并按 `generation` 丢弃过期代次。
-//!   `#4913`：曲风档 / 期望等级只影响分析 ⇒ 换档、改等级不重渲整曲；渲染产物按
-//!   “工程 + 渲染设置”的内容哈希单槽缓存，见 `yeban_render::song_overview::cached_overview`。
-//!   切到别的工程内容后再切回来换档，需要重渲一次（单槽边界，显式接受）。
-//!
-//! ## 生产接线
-//!
-//! `main.rs` 的 `wire_callbacks` 里，在 `host::wire_ruler_seek(..)` 之后加：
-//!
-//! ```ignore
-//! let overview = yeban_app::song_overview::wire_song_overview(ui, Rc::clone(engine), Rc::clone(&view), undo);
-//! ```
-//!
-//! `wire_song_overview` 在装配时已经按活工程算过一次真实数据并注入；换工程会重跑
-//! `wire_callbacks`（`main.rs` 的 `after` 闭包），于是接线再跑一次。
-//! 只换缩放不换工程时不用调（数据是按小节的，与 `ticks-per-pixel` 无关）。
-//!
-//! - 界面不算任何东西：Magma 配色、张力配色、悬停文本、标尺标签全在这里算好再注入。
-//! - 走带定位走**既有的** `EngineHost::seek`（`TransportCommand::SeekTicks` 的唯一
-//!   发送口，与 `host::commit_seek` 同一条路）；`host::apply_transport` 是走带读数
-//!   的唯一写者。本模块只复制 `commit_seek` 的 5 行借用守卫，⛔ 不另造定位通路。
-//! - 视口滚动只写 `MainWindow.roll-scroll-x`（编排视图活读它，⛔ 不重投影）；
-//!   视口缩放走 `host::set_roll_ticks_per_pixel`（唯一写点）+ 既有重投影路径
-//!   （`host::project_with_view_state` + `host::apply_view`，与
-//!   `host::wire_zoom_controls` 的滑块臂同一条路）。
-//! - 定位 / 图层开关 / 折叠都是**会话运行态**（`MODEL-ISO-001` 第二层）：⛔ 不碰工程、
-//!   ⛔ 不进撤销栈、⛔ 不改 `projectDigest`。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -159,7 +76,6 @@ pub const BAND_DB_FLOOR: f32 = -36.0;
 pub const BAND_DB_CEIL: f32 = 0.0;
 
 /// 图层下标（`.slint` 的 `layer-toggle` / `layer-solo` 回调参数）。
-/// 顺序 = 胶囊从左到右：情绪 / 能量 / 频段 / 疏密（设计稿 §7.3）。
 pub const LAYER_TENSION: i32 = 0;
 /// 图层下标：能量层。
 pub const LAYER_ENERGY: i32 = 1;
@@ -169,10 +85,6 @@ pub const LAYER_BANDS: i32 = 2;
 pub const LAYER_DENSITY: i32 = 3;
 
 /// 小节级列式总览数据（设计稿 §8.2 的 `bar_series`，列式形状）。
-///
-/// 每个数组的长度都是 `total_bars`；`bands_db` 是平铺的 `bar * 8 + band`
-/// （band 0 = Sub，band 7 = Air）。所有归一化指标保留 2 位小数语义
-/// （`0.00..=1.00`），响度与频段能量保留 1 位小数（单位 dB）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SongOverview {
     /// 小节数（= `ViewState.bar_positions.len()`，至少 `MIN_BAR_COUNT`）。
@@ -202,14 +114,12 @@ pub struct SongOverview {
     /// 谱面合成力度（设计稿 §5.1：归一化 0–1；面板画成 LUFS 面积上的细虚线）。
     pub score_dyn: Vec<f32>,
     /// 期望带下沿（Phase 2，设计稿 §3.5）：有期望等级的小节为带下沿，
-    /// 无等级的小节为 dsp 的 `NO_ENVELOPE` 哨兵（−1）。
     pub envelope_lo: Vec<f32>,
     /// 期望带上沿（Phase 2）：有期望等级的小节为带上沿，无等级为哨兵。
     pub envelope_hi: Vec<f32>,
     /// 该小节实际张力是否超出期望带 0.15 以上（Phase 2 告警，面板画琥珀高亮）。
     pub envelope_alert: Vec<bool>,
     /// 曲风档名（Phase 2，设计稿 §3.6：`"default"` / `"orchestral"` / `"electronic"`；
-    /// 面板预设按钮显示它的显示名（按当前界面语言），见 [`profile_display_name_for`]）。
     pub profile: String,
 }
 
@@ -234,12 +144,6 @@ pub fn profile_display_name_en(profile: &str) -> &'static str {
 }
 
 /// 曲风档名 → 当前界面语言下的显示名（九语闭集）。
-///
-/// 这是宿主写入 .slint 属性的闭集显示标签之一（另两处是状态栏的选区与
-/// 音频配置两格，见 `host::publish_status_bar`）：写点 [`apply_song_overview`] 按
-/// [`crate::host::current_language`] 取名字，语言切换时
-/// [`crate::host::apply_language`] 再用 [`relabel_profile_display`] 重标
-/// 已显示的那一个。
 #[must_use]
 pub fn profile_display_name_for(profile: &str, lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -271,9 +175,6 @@ pub fn profile_display_name_for(profile: &str, lang: crate::cli::Language) -> &'
 }
 
 /// 已显示的曲风档名 → 目标语言下的显示名（语言切换时重标用）。
-///
-/// 入参是任一语言下的现行显示名（或档位键名）；不认识的值返回 `None`
-/// （调用方保持原值不动，不猜）。
 #[must_use]
 pub fn relabel_profile_display(current: &str, lang: crate::cli::Language) -> Option<&'static str> {
     let key = match current {
@@ -341,8 +242,6 @@ impl SongOverview {
     }
 
     /// 第 `bar` 小节最突出的两个频段（按倾斜补偿后 dB 从高到低）。
-    /// 返回 `(第一, 第二)` 的频段下标；小节越界时返回 `(3, 5)`（中频 / 临场感，
-    /// 只是越界兜底，⛔ 不是测量值 —— 调用方只在合法小节上调它）。
     #[must_use]
     pub fn top_bands(&self, bar: usize) -> (usize, usize) {
         if bar >= self.total_bars {
@@ -359,7 +258,6 @@ impl SongOverview {
 }
 
 /// Magma 色表 5 个锚点（设计稿 §4.5）：
-/// 深炭黑 → 靛紫 → 暗洋红 → 琥珀橙 → 暖白金。
 const MAGMA_STOPS: [(u8, u8, u8); 5] = [
     (0x12, 0x13, 0x1A),
     (0x3B, 0x1C, 0x54),
@@ -369,8 +267,6 @@ const MAGMA_STOPS: [(u8, u8, u8); 5] = [
 ];
 
 /// 归一化频段能量（`0.0..=1.0`，0 = −36 dB，1 = 0 dB）→ Magma 颜色。
-///
-/// 分段线性插值，端点外夹紧。纯函数（单测覆盖 6 个锚点）。
 #[must_use]
 pub fn magma_color(normalized: f32) -> slint::Color {
     let v = normalized.clamp(0.0, 1.0);
@@ -392,11 +288,9 @@ pub fn band_db_color(db: f32) -> slint::Color {
 }
 
 /// 效价色相（`-1.0..=1.0`）→ 情绪线颜色（设计稿 §3.1 / §7.2：
-/// 冷蓝 = 低效价 / 小调，亮金 = 高效价 / 大调）。
 #[must_use]
 pub fn tension_color(valence_hue: f32) -> slint::Color {
     let t = ((valence_hue + 1.0) / 2.0).clamp(0.0, 1.0);
-    // 冷端 #3B82F6（蓝）→ 暖端 #F5B81D（亮金），线性插值。
     let mix =
         |a: u8, b: u8| -> u8 { (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8 };
     slint::Color::from_rgb_u8(mix(0x3B, 0xF5), mix(0x82, 0xB8), mix(0xF6, 0x1D))
@@ -419,9 +313,6 @@ pub fn bar_at_fraction(fraction: f32, total_bars: usize) -> usize {
 }
 
 /// 横坐标分数 → 走带目标 tick（纯函数）：分数 × 全曲跨度，再吸附到最近的小节线，
-/// 夹在 `[0, span_ticks]`（与 `host::ruler_seek_tick` 同一条吸附 + 夹紧口径，
-/// 只是输入是分数而不是像素列）。
-/// 非有限分数 / 跨度为 0 / 小节长为 0 ⇒ `None`（不响应）。
 #[must_use]
 pub fn seek_tick_for_fraction(
     fraction: f32,
@@ -436,11 +327,6 @@ pub fn seek_tick_for_fraction(
 }
 
 /// 悬停读数（设计稿 §7.3 ④）：当前小节号、短时 LUFS、张力分值及最突出的前两个频段。
-///
-/// 格式：`第 5 小节 · -18.2 LUFS · 张力 0.62 · 突出 中频/临场感`
-/// （小节号 1 起；LUFS 1 位小数；张力 2 位小数）。
-/// Phase 2：该小节偏离期望带告警时末尾追加 ` · 偏离期望带 0.17`
-/// （偏离量 = 实际张力到最近带边界的距离，2 位小数）。
 #[must_use]
 pub fn hover_readout(overview: &SongOverview, bar: usize) -> String {
     if overview.total_bars == 0 || bar >= overview.total_bars {
@@ -470,8 +356,6 @@ pub fn hover_readout(overview: &SongOverview, bar: usize) -> String {
 }
 
 /// 底部 8 px 标尺每小节的标签（Rust 侧算好，`.slint` 只画）：
-/// 段落起点写段落名；其余小节每 4 小节写一个小节号（1 起）；其余为空串。
-/// 段落名优先（段落起点那一格不写数字，避免两串文字重叠）。
 #[must_use]
 pub fn ruler_labels(total_bars: usize, sections: &[(String, usize)]) -> Vec<String> {
     let mut labels = vec![String::new(); total_bars];
@@ -489,11 +373,6 @@ pub fn ruler_labels(total_bars: usize, sections: &[(String, usize)]) -> Vec<Stri
 }
 
 /// 每拍触发数（次/拍）→ 归一化疏密（`0.0..=1.0`，面板的疏密条码读这个）。
-///
-/// 口径与 dsp 张力公式里的密度分量**同一条**（设计稿 §3.2）：先按基准速度折成
-/// 每秒触发数 `d = onsets_per_beat × bpm / 60`，再对数压缩
-/// `D̂ = ln(1 + d) / ln(1 + 16)`（16 = 120 BPM 下双轨十六分音符满铺的锚点）。
-/// 速度非法 / 非有限 ⇒ 按 120 BPM 计（dsp 的 `DEFAULT_BPM` 同值）。
 #[must_use]
 pub fn normalize_density(onsets_per_beat: f32, bpm: f32) -> f32 {
     let bpm = if bpm.is_finite() && bpm > 0.0 {
@@ -506,9 +385,6 @@ pub fn normalize_density(onsets_per_beat: f32, bpm: f32) -> f32 {
 }
 
 /// 调号文本 → 效价底色（dsp 的 `valence_base`：小调 −0.6、大调 +0.6）。
-///
-/// dsp 的 `key_signature` 形如 `"D minor"` / `"C major"`；后缀读不出时中性 0.0
-/// （⛔ 不猜调式）。静音垫条的效价就取这个底色（张力为 0 时 dsp 的公式退化成底色本身）。
 #[must_use]
 pub fn valence_base_for_key(key_signature: &str) -> f32 {
     if key_signature.ends_with("minor") {
@@ -521,16 +397,10 @@ pub fn valence_base_for_key(key_signature: &str) -> f32 {
 }
 
 /// 视图段落 → 面板段落表（名，起始小节 0 起，按起始小节升序）。
-///
-/// 段落是工程结构（⛔ 不是测量值），因此取自视图（与 round 1 的 stub 同源），
-/// 不取 dsp 的逐小节 `section` 列（那一列只覆盖内容跨度，演示工程上只有 3 小节，
-/// 会丢掉第 4 小节起的 Verse / Chorus / Outro 分界线）。
 fn sections_from_view(view: &ViewState, total_bars: usize) -> Vec<(String, usize)> {
     view.sections
         .iter()
         .map(|section| {
-            // ⚠ 不手写 `if bar_length_ticks == 0` 再除：clippy `manual_checked_ops`
-            // 会判手动查除数；`checked_div` 的 None（除数为 0）即 0。
             let start = section
                 .start_tick
                 .checked_div(view.bar_length_ticks)
@@ -544,13 +414,6 @@ fn sections_from_view(view: &ViewState, total_bars: usize) -> Vec<(String, usize
 }
 
 /// dsp `SongOverview` → 面板 view-model（[`SongOverview`]，列式形状见 §8.2）。
-///
-/// - 小节数 / 小节长 / 跨度 / 段落取自视图（见模块文档的小节数口径）。
-/// - 张力 / 效价 / LUFS 原样取 dsp 列（各夹到面板的设计量程）；频段能量夹到
-///   [−36 dB, 0 dB]（dsp 无音频时记 −120 dB 哨兵，面板的 Magma 映射以 −36 dB 为底，
-///   夹断即最暗，不另造一档）；疏密按 [`normalize_density`] 归一化。
-/// - 超出 dsp 跨度的小节是静音垫条（LUFS −70、频段 −36 dB、疏密 0、张力 0，
-///   效价取调号底色）；dsp 比视图长时截断。调号取 dsp 的 `song_meta.key_signature`。
 #[must_use]
 pub fn overview_from_dsp(
     dsp: &yeban_dsp::song_overview::SongOverview,
@@ -590,8 +453,6 @@ pub fn overview_from_dsp(
             for band in 0..BAND_COUNT {
                 bands_db.push(series.bands_tilted_db[bar][band].clamp(BAND_DB_FLOOR, BAND_DB_CEIL));
             }
-            // Phase 2：谱面力度原样（虚线数据源）；期望带原样（哨兵即无等级）；
-            // 告警 = 偏离量超过 dsp 的告警阈值（与 dsp 的异常判定同一条线）。
             score_dyn.push(series.score_dyn[bar].clamp(0.0, 1.0));
             envelope_lo.push(series.envelope_lo[bar]);
             envelope_hi.push(series.envelope_hi[bar]);
@@ -599,8 +460,6 @@ pub fn overview_from_dsp(
                 series.target_deviation[bar] > yeban_dsp::song_overview::ENVELOPE_DEVIATION_ALERT,
             );
         } else {
-            // 静音垫条：超出 dsp 内容跨度的小节（无音符、无音频），按 dsp 自己的
-            // 静音哨兵填，⛔ 不编测量值。
             tension.push(0.0);
             valence_hue.push(valence_base);
             lufs_short.push(NO_LOUDNESS_READING_LUFS);
@@ -636,8 +495,6 @@ pub fn overview_from_dsp(
 }
 
 /// 没有任何测量值的静音面板（视图几何 + 全哨兵）：没有工程、或纯谱面也空时用。
-///
-/// 调号未知 ⇒ 效价底色取 0.0 中性（⛔ 不编一个假调号）。
 #[must_use]
 pub fn silent_overview(view: &ViewState) -> SongOverview {
     let total_bars = view.bar_positions.len();
@@ -698,12 +555,8 @@ fn bools(values: &[bool]) -> ModelRc<bool> {
 }
 
 /// 把一份 [`SongOverview`] 单向注入 `MainWindow` 的 `song-overview-*` 属性。
-///
-/// 幂等：同一份数据重复注入得到同一个界面。悬停读数（`hover-*`）⛔ 不在这里碰 ——
-/// 它是 `hover-requested` 回调的写面，不是数据注入面。
 pub fn apply_song_overview(ui: &MainWindow, overview: &SongOverview) {
     ui.set_song_overview_total_bars(i32::try_from(overview.total_bars).unwrap_or(i32::MAX));
-    // L-07：总览画布最多 128 个像素桶，节点数锁定常数级（⛔ 随数百分小节线性增长）。
     let bucket_count = overview.total_bars.min(128);
     ui.set_song_overview_bucket_count(i32::try_from(bucket_count).unwrap_or(i32::MAX));
     ui.set_song_overview_span_ticks(i32::try_from(overview.span_ticks).unwrap_or(i32::MAX));
@@ -725,7 +578,6 @@ pub fn apply_song_overview(ui: &MainWindow, overview: &SongOverview) {
     ui.set_song_overview_density_pitched(floats(&overview.density_pitched));
     ui.set_song_overview_density_perc(floats(&overview.density_perc));
     ui.set_song_overview_density_duty(floats(&overview.density_duty));
-    // Phase 2：谱面力度虚线、期望带、偏离告警、曲风档（面板只画数，不算数）。
     ui.set_song_overview_score_dyn(floats(&overview.score_dyn));
     ui.set_song_overview_envelope_lo(floats(&overview.envelope_lo));
     ui.set_song_overview_envelope_hi(floats(&overview.envelope_hi));
@@ -757,13 +609,10 @@ pub struct RefreshReport {
     /// 本次是否走了纯谱面回退（渲染失败时才为真；见 [`refresh_song_overview`]）。
     pub score_only: bool,
     /// 本次是空工程（0 帧）—— 中性空状态，不报渲染失败（T-FIX-815）。
-    /// 空工程时 `error` 为 `None`、`score_only` 为 `false`：它既不是失败，
-    /// 也不是纯谱面回退。
     pub empty_project: bool,
     /// 失败 / 回退的原因（成功且全量时为 `None`；回退时记渲染失败原文）。
     pub error: Option<String>,
     /// 有拍号变化时的触发事实——面板必须把它响亮显示出来；文案在 app 侧
-    /// 按 `current_language` 取词，模型不携带中文串。
     pub meter_gap: Option<MeterGap>,
 }
 
@@ -777,10 +626,6 @@ pub struct AbCompare {
 }
 
 /// 总览面板的 UI 线程活态（`wire_song_overview` 的返回值，`Rc<RefCell>` 单一事实源）。
-///
-/// 重计算不在这里跑：`core` 与 `cache` 都是 `Arc<Mutex<_>>`，工作线程只拿这两份
-/// **可跨线程**的数据；窗口句柄走 `slint::Weak` 的 `upgrade_in_event_loop` 回 UI 线程。
-/// `port` / `project_dir` 留在 UI 线程，工作线程的输入是启动任务时的工程克隆。
 pub struct SongOverviewLive {
     /// 活工程的来源（`try_project()`，换工程自动跟着换；`None` ⇒ 无工程）。
     pub port: Option<Rc<UndoPort>>,
@@ -789,10 +634,6 @@ pub struct SongOverviewLive {
     /// 整曲哈希缓存（`cached_overview` 的进程内缓存，跨刷新常驻）。
     pub cache: Arc<Mutex<SongOverviewCache>>,
     /// T-FIX-603：A/B 捕获专用的**常驻** provider（自带整曲哈希缓存）。
-    ///
-    /// ⛔ 不再每次捕获都 `RealSongOverviewProvider::new`（空缓存 ⇒ 每次全曲重渲染）。
-    /// 它在装配时构造一次，同一工程会话内多次存 A/B 复用缓存（命中不渲染不解码）；
-    /// 换工程重装配 ⇒ 重建（缓存随之清空，符合"A/B 属于同一工程会话"语义）。
     pub ab_provider: Arc<RealSongOverviewProvider>,
     /// 面板数据与会话态；工作线程完成时经事件循环回写这里。
     pub core: Arc<Mutex<SongOverviewCore>>,
@@ -808,10 +649,8 @@ pub struct SongOverviewCore {
     /// 当前注入面板的那份 view-model（回调闭包读它算悬停读数）。
     pub data: SongOverview,
     /// 曲风预设档（Phase 2，设计稿 §3.6）：面板预设按钮与 MCP `profile`
-    /// 参数的同一份会话态；换档即重算（缓存键含档名，见 render 侧哈希）。
     pub profile: TensionProfile,
     /// 段落期望张力等级表（Phase 2，设计稿 §3.5）：段落名 → 1–5 级；
-    /// 只活在本次分析请求的会话态里，不写工程。
     pub expected_levels: BTreeMap<String, u8>,
     /// A/B 快照（Phase 2 对比面；两次捕获都走同一份 `RealSongOverviewProvider`）。
     pub compare: AbCompare,
@@ -820,8 +659,6 @@ pub struct SongOverviewCore {
     /// 是否有任务在飞（供判据读；UI 回调不依赖它做阻塞）。
     pub in_flight: bool,
     /// 最近一次已发布分析对应的编辑标记（T-FIX-2004995 / T-FIX-2014084）；
-    /// 用于识别工程内容变化 —— 提交身份 + 已撤销步数（[`EditMark`]），
-    /// ⛔ 不再每跳算整工程内容哈希（500 轨夹具上一次约 193 ms）。
     pub analyzed_edit_mark: Option<EditMark>,
     /// 工程内容已变化但尚未完成新分析（等待用户点击刷新或下一次分析完成）。
     pub stale: bool,
@@ -836,7 +673,6 @@ pub struct SongOverviewAnalysisJob {
     /// 启动时的活工程快照；`None` ⇒ 画静音。
     pub project: Option<yeban_model::YebanProjectV1>,
     /// 快照时的编辑标记（[`EditMark`]，取自端口显示态，零序列化）；
-    /// 分析完成即代表“该标记对应的工程内容”已分析。`None` ⇒ 无端口。
     pub mark: Option<EditMark>,
     /// 启动时的视图投影（用于把 dsp 结果映射成面板 view-model）。
     pub view: ViewState,
@@ -867,13 +703,9 @@ impl CaptureSlot {
 }
 
 /// T-FIX-603：一次后台 A/B 捕获任务的输入（全字段 `Send`）。
-///
-/// ⛔ 不含 `Rc<UndoPort>` / 窗口句柄 —— 工程快照与会话态在 UI 线程取好后带过来。
-/// `provider` 是装配时常驻的那一份（`Arc` 共享其整曲缓存），同工程同档第二次命中。
 #[doc(hidden)]
 pub struct SongOverviewCaptureJob {
     /// 本次捕获的结果要落在哪一格 A/B 对比快照（`CaptureSlot::A` 或
-    /// `CaptureSlot::B`）；后台线程算完后按此格把结果写进对比缓存。
     pub slot: CaptureSlot,
     /// 点击捕获时的活工程快照。
     pub project: yeban_model::YebanProjectV1,
@@ -884,8 +716,6 @@ pub struct SongOverviewCaptureJob {
 }
 
 /// T-FIX-603：A/B 捕获的计算接缝（判据用慢实现把后台线程按住，证明 UI 不被阻塞）。
-///
-/// 生产实现是 [`capture_compare_snapshot_job`]。
 #[doc(hidden)]
 pub type SongOverviewCaptureHook =
     Arc<dyn Fn(&SongOverviewCaptureJob) -> Result<McpSongOverview, String> + Send + Sync>;
@@ -920,12 +750,6 @@ fn project_is_truly_empty(project: &yeban_model::YebanProjectV1) -> bool {
 }
 
 /// 工程内容变化时失效旧总览分析（T-FIX-2004995）。
-///
-/// - 编辑标记与最近一次已发布分析一致且未过期 ⇒ 不动面板，返回 `false`；
-/// - 工程内容已变化：推进 `generation` 以丢弃在途旧分析，并按当前工程是否真为空更新状态：
-///   - 真空工程（无片段摆放）⇒ 显示 [`EMPTY_PROJECT_STATUS`]，标记非过期；
-///   - 非空工程 ⇒ 标记 `stale = true`，显示中性 [`STALE_WAITING_STATUS`]（提供点击刷新入口），
-///     不再沿用旧的「工程为空：暂无可渲染内容」文案。
 pub fn invalidate_song_overview_on_project_change(
     ui: &MainWindow,
     project: &yeban_model::YebanProjectV1,
@@ -961,22 +785,11 @@ pub fn invalidate_song_overview_on_project_change(
 }
 
 /// 判据注入的总览分析接缝：输入任务，输出完整结果。
-///
-/// 生产实现是 [`compute_song_overview`]；慢分析判据用它把工作线程按住，证明
-/// 预设 / 等级回调不会被完整曲渲染拖住。
 #[doc(hidden)]
 pub type SongOverviewAnalysisHook =
     Arc<dyn Fn(&SongOverviewAnalysisJob) -> SongOverviewAnalysisOutcome + Send + Sync>;
 
 /// SFZ 武装输入（`cached_overview` 的 provider）：磁盘腿。
-///
-/// - 路径解析走既有的 [`resolve_sampler_path`]（工程目录 ⇒ 采样库根 ⇒ 仓库根 ⇒ cwd）。
-/// - 样本解码走既有的 [`build_region_samples`]（读不到的区域记缺样本，引擎按静音处理，
-///   ⛔ 不塞正弦占位；内建静音 `*silence` 不进提供表，引擎同样记静音）。
-/// - 解析 / 读盘 / 样本表重放失败 ⇒ 把原因记进 `failures` 并返回空输入；渲染层随即响亮失败
-///   （`load_sfz_instrument` 读不到空输入指的路径），⛔ 不拿静音轨去渲染。
-///   内嵌 SFZ（`.yeban` 容器内）本轮不接：盘上解析不到即走这条失败路，refresh 再回退
-///   到纯谱面分析（见 [`refresh_song_overview`]）。
 fn arm_sfz_input(
     raw: &str,
     roots: SfzRoots<'_>,
@@ -1034,11 +847,6 @@ fn arm_sfz_input(
 }
 
 /// 同一份 SFZ 路径在整次总览里只武装一次（含失败结果）。
-///
-/// 总览管线先渲整曲、再渲分轨，两趟都会向 provider 要同一批 SFZ。旧实现每次
-/// 现读现解析，于是同一候选装载两遍；失败时还把同一条原文追加两次。这里按
-/// **原样路径**去重：第一趟装载的 [`ArmedSfzInput`]（失败则是 `empty` 占位）
-/// 直接复用给第二趟，失败原文也只记一次。`BTreeMap` 只为确定性顺序，不参与渲染。
 fn arm_unique_sfz_paths<I, F>(raw_paths: I, mut arm: F) -> BTreeMap<String, ArmedSfzInput>
 where
     I: IntoIterator<Item = String>,
@@ -1056,26 +864,6 @@ where
 }
 
 /// 按活工程重算总览数据并注入面板（换工程后调一次；只换缩放不换工程时不用调）。
-///
-/// - 全量路：`cached_overview`（工程 JSON + 采样率 + 种子哈希；命中不重算）。
-///   采样率取工程 `audio_config` 的值（与渲染层校验的口径同一条）；种子 0。
-/// - 渲染失败时回退到纯谱面分析（`analyze_song_overview(score, None)`）；回退原因
-///   写进回执与日志，面板画的是谱面实测值 + 能量/频率哨兵，⛔ 不是假全量。
-/// - 空工程（0 帧）不走回退（T-FIX-815）：`EmptyProject` 时画静音 + 中性空状态文案，
-///   回执记 `empty_project: true`、无失败原文。
-/// - 纯谱面也空（空工程）时画静音面板；没有工程（`port` 为 `None` 或取不到工程）
-///   时同样画静音面板，⛔ 不留旧工程的数据。
-/// - 这是**装配 / 判据用的阻塞入口**：首算在调用线程上跑完整曲渲染 + 分析，
-///   之后同一哈希命中缓存。Slint 回调 ⛔ 不得调用它，交互一律走
-///   [`request_song_overview_refresh`]（后台工作线程 + generation 丢弃旧结果）。
-///
-/// 返回回执（小节数 / 是否命中 / 是否回退 / 失败原文）。调用方留着 `state`
-/// （`wire_song_overview` 的返回值就是同一份 `Rc`）以备下一次刷新 —— 刷新原地
-/// 改写这份 `Rc` 里的内容，回调闭包读到的永远是最新份。
-/// 刷新总览并把**回执写进面板**（T-FIX-301）：调用方不再丢弃 `score_only/error`。
-///
-/// 回退本身不取消：渲染失败仍画纯谱面，只是面板上会明确写出「纯谱面回退」与
-/// 「能量/频率为谱面代理值」。成功 ⇒ 清空提示。
 #[must_use]
 pub fn refresh_song_overview(
     ui: &MainWindow,
@@ -1097,9 +885,6 @@ pub fn refresh_song_overview(
 }
 
 /// UI 回调专用：只更新会话态、置“分析中…”并把任务投给后台线程，立即返回。
-///
-/// 重计算不在这个调用栈上；完成时工作线程用 `upgrade_in_event_loop` 把结果交回
-/// UI 线程，按 `generation` 丢弃过期代次。返回本次代号（判据用）。
 pub fn request_song_overview_refresh(
     ui: &MainWindow,
     view: &crate::bridge::ViewState,
@@ -1143,8 +928,6 @@ fn snapshot_analysis_job(
         core.generation
     };
     let project = live.port.as_ref().and_then(|port| port.try_project());
-    // 快照时的编辑标记（零序列化）：与上面那份工程快照同一时刻取，
-    // 分析完成即代表该标记的工程内容已分析。
     let mark = live
         .port
         .as_ref()
@@ -1172,9 +955,6 @@ fn snapshot_analysis_job(
 }
 
 /// 工作线程上的完整总览计算（渲染 + 分析 + 映射；失败走纯谱面回退，
-/// 空工程走中性空状态 —— 见 T-FIX-815）。
-///
-/// 这是唯一的重计算入口：工作线程只碰 job 里的输入 / 缓存，不碰任何 Slint 对象。
 #[doc(hidden)]
 pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnalysisOutcome {
     let view = &job.view;
@@ -1194,8 +974,6 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
             edit_mark: None,
         };
     };
-    // T-FIX-850：拍号变化是已知缺口 —— 只要映射非空，回执就必须带上，
-    // 之后所有带工程臂都用同一值（无活工程臂没有工程 ⇒ false）。
     let meter_gap = meter_gap_notice(project);
     let settings = RenderSettings::new(project.audio_config.sample_rate.hz(), 0);
     let roots = match job.project_dir.as_ref() {
@@ -1251,10 +1029,6 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
         .cache
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // ⭐ 同一份 SFZ 只武装一次：整曲 + 分轨两趟复用同一张表；失败结果
-    // （`empty` 占位 + 一条原文）同样复用 ⇒ 日志里不会再出现两条相同装载失败。
-    // 整曲缓存命中时 `cached_overview` 不调闭包、也不渲染 ⇒ 这里先看命中，
-    // 避免为了闭包提前把全部 SFZ 读一遍（命中路径必须零 I/O）。
     let hash = song_overview_hash(project, &settings, &job.options);
     let armed_sfz = if cache.get(&hash).is_some() {
         BTreeMap::new()
@@ -1294,9 +1068,6 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
             .with_bars()
         }
         Err(error) => {
-            // T-FIX-815：空工程不是渲染失败 —— 中性空状态，不走纯谱面回退口径。
-            // 渲染层报 `EmptyProject` 时面板画静音 + 中性空状态文案，不记失败原文、
-            // 不进回退态（`score_only` 为假）；真渲染失败仍走下面的回退臂。
             if error == SongOverviewError::EmptyProject {
                 eprintln!("[yeban-app] 总览图刷新：工程为空（0 帧），显示空状态");
                 return SongOverviewAnalysisOutcome {
@@ -1314,8 +1085,6 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 }
                 .with_bars();
             }
-            // 渲染失败 ⇒ 纯谱面回退（dsp 的既定回退口径），不留旧工程数据。
-            // 谱面投影本身超限时不能再静默画旧图：响亮写进回执，画静音空态。
             let mut message = format!("渲染失败（{error}），回退到纯谱面分析");
             let (mapped, score_only) = match score_input_from_project(project) {
                 Ok(score) => {
@@ -1409,10 +1178,6 @@ fn spawn_song_overview_worker(
 }
 
 /// T-FIX-603：A/B 捕获后台工作线程。
-///
-/// 计算（可能含全曲渲染）在**后台线程**完成，UI 线程只负责在事件循环里写回快照与
-/// 状态条 ⇒ 大工程点"存 A/存 B"不再同步阻塞 UI。`hook` 是判据接缝（生产 =
-/// [`capture_compare_snapshot_job`]），慢 hook 可把线程按住证明非阻塞。
 fn spawn_song_overview_capture_worker(
     weak: slint::Weak<MainWindow>,
     core: Arc<Mutex<SongOverviewCore>>,
@@ -1459,8 +1224,6 @@ pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
     ui.set_song_overview_score_only(report.score_only);
     ui.set_song_overview_analysis_status(analysis_status_text(report).into());
     ui.set_song_overview_meter_gap_kind(meter_gap_code(report.meter_gap));
-    // T-ISS-MWU7T9Q0：渲染失败回退必须让用户看见（面板文案之外再发 toast；
-    // 此时能量/频率是谱面代理，不是真实测量）。
     if let Some(error) = report.error.as_deref() {
         ui.set_toast_message(error.to_owned().into());
         ui.set_toast_is_error(true);
@@ -1469,15 +1232,11 @@ pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
 }
 
 /// 回执 → 面板文案（唯一构造点；空串 ⇒ 正常全量分析）。
-///
-/// 各段用「；」拼：回退/谱面代理段与拍号缺口段互不吞没 —— 带拍号变化的
-/// 回退回执必须同时点名回退与已知缺口。
 fn analysis_status_text(report: &RefreshReport) -> String {
     analysis_status_text_with(report, report.meter_gap.map(meter_gap_text))
 }
 
 /// 测试 / 显式语言入口：按 `lang` 取拍号缺口文案（生产走
-/// [`analysis_status_text`] 的当前语言路径）。
 #[cfg(test)]
 fn analysis_status_text_in(lang: crate::cli::Language, report: &RefreshReport) -> String {
     analysis_status_text_with(
@@ -1487,7 +1246,6 @@ fn analysis_status_text_in(lang: crate::cli::Language, report: &RefreshReport) -
 }
 
 fn analysis_status_text_with(report: &RefreshReport, gap_text: Option<String>) -> String {
-    // T-FIX-815：空工程是中性空状态 —— 不点名回退、不带失败原因。
     if report.empty_project {
         return EMPTY_PROJECT_STATUS.to_owned();
     }
@@ -1497,7 +1255,6 @@ fn analysis_status_text_with(report: &RefreshReport, gap_text: Option<String>) -
     } else if report.score_only {
         parts.push("纯谱面分析（工程较大）：能量/频率为谱面代理值".to_owned());
     }
-    // T-FIX-850：拍号变化是响亮登记的已知缺口，⛔ 不得静默。
     if let Some(text) = gap_text {
         parts.push(text);
     }
@@ -1547,9 +1304,6 @@ fn meter_gap_from_code(code: i32) -> Option<MeterGap> {
 }
 
 /// 语言切换时重写已显示的拍号缺口段：只替换该段，回退 / 代理段原样保留。
-///
-/// 状态文本可能还包含动态渲染失败原因，不能整串重算；这里按上一语言的
-/// 精确缺口文案定位并替换。没有缺口事实或当前状态不含该段 ⇒ no-op。
 pub fn relabel_song_overview_meter_gap_status(
     ui: &MainWindow,
     previous: crate::cli::Language,
@@ -1568,9 +1322,6 @@ pub fn relabel_song_overview_meter_gap_status(
 }
 
 /// 走带定位的提交口（与 `host::commit_seek` 同一条路，只是那一个函数是私有的）。
-///
-/// 引擎借不到（同一线程重入）⇒ 降级（一行 `eprintln`，走带与界面一位不动），
-/// ⛔ 不 panic、⛔ 不 abort。
 fn commit_overview_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick: u64) {
     let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-seek");
     let Ok(mut engine) = engine.try_borrow_mut() else {
@@ -1583,10 +1334,6 @@ fn commit_overview_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick:
 }
 
 /// 视口缩放的重投影（与 `host::wire_zoom_controls` 的滑块臂同一条路）。
-///
-/// `port` 没有工程（`try_project` 是 `None`）⇒ 只写缩放属性，不重投影
-/// （面板自己的视口几何活读 `roll-ticks-per-pixel`，不受影响；编排网格等下一次
-/// 重投影再跟上，与 `host::set_roll_ticks_per_pixel` 的「不重投影」口径一致）。
 fn reproject_after_zoom(ui: &MainWindow, port: &Option<Rc<UndoPort>>) {
     let port = some_or_return!(port.as_ref());
     let project = some_or_return!(port.try_project());
@@ -1596,13 +1343,6 @@ fn reproject_after_zoom(ui: &MainWindow, port: &Option<Rc<UndoPort>>) {
 }
 
 /// 捕获当前工程的**完整** MCP 总览快照（A/B 对比用）。
-///
-/// 与 `yeban_get_song_overview` 同一份 `RealSongOverviewProvider`、同一个
-/// `SongOverviewRequest`（`bar` 分辨率 + 当前曲风档 + 当前期望等级表），
-/// `RenderMode::Full` ⇒ 有音频时是真实渲染，不是界面近似。快照回复走
-/// `rounded`（与工具响应同一个取整函数）。
-/// T-FIX-603：UI 线程**只组装任务、不做渲染**；把工程快照 + 请求口径 + 常驻
-/// provider 打包投给后台线程。缺工程时给出人话错误（由调用方写进状态条）。
 fn make_capture_job(
     state: &SongOverviewLive,
     slot: CaptureSlot,
@@ -1632,10 +1372,6 @@ fn make_capture_job(
 }
 
 /// T-FIX-603：A/B 捕获的**生产计算**（在后台线程跑）。
-///
-/// 复用 job 携带的常驻 provider（自带整曲哈希缓存）—— ⛔ 不再每次 new 空缓存
-/// provider 导致全曲重渲染。同工程同档第二次捕获直接命中缓存（不渲染不解码），
-/// 与刷新路 `cached_overview` 同口径（同一 hash / profile / expected_levels）。
 pub fn capture_compare_snapshot_job(
     job: &SongOverviewCaptureJob,
 ) -> Result<McpSongOverview, String> {
@@ -1646,7 +1382,6 @@ pub fn capture_compare_snapshot_job(
 }
 
 /// T-FIX-603：capture 回调的 UI 线程部分 —— **只组装任务 + 写"计算中"**，
-/// ⛔ 全曲渲染交给后台线程（[`spawn_song_overview_capture_worker`]）。
 fn dispatch_capture(state: &Rc<RefCell<SongOverviewLive>>, slot: CaptureSlot, ui: &MainWindow) {
     let job = match make_capture_job(&state.borrow(), slot) {
         Ok(job) => job,
@@ -1655,7 +1390,6 @@ fn dispatch_capture(state: &Rc<RefCell<SongOverviewLive>>, slot: CaptureSlot, ui
             return;
         }
     };
-    // 可见的"计算中"状态：点下即写，后台算完再由 worker 覆盖为"A/B 已存"。
     ui.set_song_overview_ab_status(format!("计算 {} 中…", slot.label()).into());
     let tx = state.borrow().capture_tx.clone();
     if tx.send(job).is_err() {
@@ -1685,19 +1419,6 @@ fn ab_summary(diff: &SongOverviewDiff) -> String {
 }
 
 /// 把总览面板的回调接到引擎 / 视图态上。
-///
-/// 参数与产品装配同源：`engine` 是 `host::wire_transport` 拿的**同一个**
-/// `Rc<RefCell<EngineHost>>`（点总览图与点标尺作用在同一条走带上），`view` 是
-/// `host::wire_clip_scope` / `host::wire_ruler_seek` 拿的**同一个**活投影
-/// （网格右缘 / 小节长度都从它现读，换工程之后跟着换），`port` 是
-/// `host::wire_zoom_controls` 拿的**同一个**撤销端口（视口缩放要重投影；同时也是
-/// 活工程的来源，见 [`refresh_song_overview`]）。
-/// `port` 传 `None` 时缩放只写属性（见 [`reproject_after_zoom`]），且面板画静音
-/// （没有活工程可算）。
-///
-/// 返回活态的单一事实源：装配时按活工程同步算一次真实数据并注入；换工程时
-/// `main::wire_callbacks` 会重走本函数（⛔ 不调用阻塞的 [`refresh_song_overview`]）。
-/// 返回会话态（快照 A/B、缓存、预设档）的唯一持有者。
 pub fn wire_song_overview(
     ui: &MainWindow,
     engine: Rc<RefCell<EngineHost>>,
@@ -1716,12 +1437,6 @@ pub fn wire_song_overview(
 }
 
 /// 产品运行期换工程用：装配动作本身**不**在 UI 线程算整曲，先把任务投给
-/// [`request_song_overview_refresh`] 的后台线程并显示「分析中…」。
-///
-/// 与 [`wire_song_overview`] 的接线、缓存、回调完全同一份，只差首帧：
-/// - 同步版（测试 / 启动期）当场算一次，返回时数据已就绪；
-/// - 本版立即返回，后台 worker 完成后再注入；打开 demo / 换工程的 UI 线程
-///   不再被整曲渲染与 SFZ 装载按住。
 pub fn wire_song_overview_async(
     ui: &MainWindow,
     engine: Rc<RefCell<EngineHost>>,
@@ -1782,8 +1497,6 @@ pub fn wire_song_overview_with_hooks(
         stale: false,
     }));
     let cache = Arc::new(Mutex::new(SongOverviewCache::new()));
-    // T-FIX-603：A/B 捕获的常驻 provider（装配时一次；同工程会话内复用其内部缓存）。
-    // 上下文的 assets 取装配时的工程快照；A/B 是同一工程修改前后的对比，会话内不变。
     let ab_assets = port
         .as_ref()
         .map(|p| p.assets().into_iter().collect::<BTreeMap<_, _>>())
@@ -1792,8 +1505,6 @@ pub fn wire_song_overview_with_hooks(
         project_dir.clone(),
         Arc::new(ab_assets),
     )));
-    // T-FIX-603：A/B 捕获走**独立后台线程**（UI 线程点击后只发消息 + 写"计算中"，
-    // ⛔ 不再同步跑全曲渲染）。不动 analysis 的 worker/hook，两条路径互不干扰。
     let (capture_tx, capture_rx) = mpsc::channel();
     spawn_song_overview_capture_worker(ui.as_weak(), Arc::clone(&core), capture_rx, capture_hook);
     let (job_tx, job_rx) = mpsc::channel();
@@ -1807,21 +1518,14 @@ pub fn wire_song_overview_with_hooks(
         job_tx,
         capture_tx,
     }));
-    // 装配期首帧：同步版当场算（判据 / 启动期确定性）；运行期换工程走异步版，
-    // 只投递任务并写「分析中…」，UI 线程立即返回（不拿整曲渲染按住打开流程）。
     if blocking_first_frame {
         let _assembly_report = refresh_song_overview(ui, &view.borrow(), &state);
     } else {
         let _assembly_generation = request_song_overview_refresh(ui, &view.borrow(), &state);
     }
 
-    // T-FIX-601：新会话的 `AbCompare` 已是 `default()`（A/B 全空），
-    // 但 `song-overview-ab-status` 是窗口属性，换工程重跑 `wire_callbacks` 时不会
-    // 自动复位，会残留上一个工程的"A 已存 / 对比摘要"。这里在装配末尾显式清空，
-    // 让状态条与空的 compare 一致（唯一写者仍是 capture/compare 回调 + 此处复位）。
     ui.set_song_overview_ab_status("".into());
 
-    // ① 点击跳转播放头：界面只报横坐标分数（0..1），换算 / 吸附 / 夹紧全在这里。
     let weak = ui.as_weak();
     ui.on_song_overview_seek({
         let weak = weak.clone();
@@ -1840,7 +1544,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // ④ 悬停小节读数：界面只报横坐标分数，文本全在这里按真实数据算好写回。
     let weak = ui.as_weak();
     ui.on_song_overview_hover({
         let weak = weak.clone();
@@ -1864,11 +1567,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // ③ 图层开关胶囊：单击隐藏 / 显示（界面不自己翻转状态，唯一写者是这里）。
-    //
-    // ⚠ `on_*` 是**覆盖**语义：这条回调只注册**一次**，闭包内按下标分发。
-    // 循环注册四次会把前三次静默擦掉（只剩最后一层能按）—— 与 `main.rs` 的
-    // `wire_callbacks` 里删掉的那两行 `on_accept_ai_proposal` 是同一个坑。
     let weak = ui.as_weak();
     ui.on_song_overview_layer_toggle({
         let weak = weak.clone();
@@ -1892,7 +1590,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // ③ 独显：双击某一层 ⇒ 只留它；已经是独显态 ⇒ 恢复四层全显。
     let weak = ui.as_weak();
     ui.on_song_overview_layer_solo({
         let weak = weak.clone();
@@ -1907,9 +1604,6 @@ pub fn wire_song_overview_with_hooks(
                 ui.get_song_overview_show_bands(),
                 ui.get_song_overview_show_density(),
             ];
-            // ⚠ 不用 `.all()`：仓库的 `assertion_bounds_audit` 按文本扫描 `.all(`
-            // 站点 —— 新文件含 `.all(` 就必须登记进它的 SOURCES 清单（那是别人的
-            // 测试文件，不归本轮改）；4 元定长数组直接判等，等价且无扫描站点。
             let only_this = shown
                 == [
                     index == LAYER_TENSION,
@@ -1931,10 +1625,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // ⭐ 频段独奏（Songmap follow-ons (a)，设计稿 §7.3）：Alt+点频段行 ⇒ 独奏该频段；
-    // 再点同一频段 ⇒ 关闭。频段号 0 Sub … 7 Air（`BAND_COUNT = 8`，与热力图行序同款）。
-    // 只在请求真的送达引擎时才翻 UI 态（没有引擎 / 环满时不假装独奏已开 —— 见
-    // `EngineHost::set_band_solo` 的落点口径）。
     let weak = ui.as_weak();
     ui.on_song_overview_band_solo_requested({
         let weak = weak.clone();
@@ -1953,9 +1643,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // ② 视口联动框：拖动框体 ⇒ 滚动编排视图（只写 `roll-scroll-x`，⛔ 不重投影）。
-    // 界面在 `.slint` 里已经按画布宽 / 跨度算好目标像素并夹紧，这里只做最后一道
-    // 下界守卫（负值到不了编排视图）。
     let weak = ui.as_weak();
     ui.on_song_overview_viewport_scroll({
         let weak = weak.clone();
@@ -1967,7 +1654,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // ② 视口联动框：拖动右缘 ⇒ 缩放编排视图（走唯一写点 + 既有重投影路径）。
     let weak = ui.as_weak();
     ui.on_song_overview_viewport_zoom({
         let weak = weak.clone();
@@ -1981,13 +1667,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // 可折叠：界面只报“按了折叠键”，状态翻转的唯一写者是这里。
-    // ⭐ 全屏与折叠是**协调的一对**，两条 toggle 共享同一个所有权（本函数是
-    // `(collapsed, fullscreen)` 的唯一写者，见 `wire_song_overview` 头注）：
-    // 折叠时若全屏开着，先退出全屏（面板落到 22 px 条带）；两者**不同时为真**，
-    // 因此 `.slint` 里 `collapsed ? 22px : (fullscreen ? …)` 的分支互不抢。
-    // 全屏态下按折叠键：`fullscreen` 清零、`collapsed` 翻为 `true` ⇒ 22 px 条带；
-    // 展开态按折叠键：`fullscreen` 本已是 `false`，只翻 `collapsed`。
     let weak = ui.as_weak();
     ui.on_song_overview_toggle_collapsed({
         let weak = weak.clone();
@@ -1999,12 +1678,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // ⭐ 全屏最大化（Wang 2026-11-08 19:56 要求）：界面只报“按了全屏键 / Esc”，
-    // 状态翻转的唯一写者是这里（与折叠 toggle 同一所有权）。
-    // 进入全屏即展开（清 `collapsed`）：全屏面板占满主窗口可用区，22 px 条带
-    // 态没有意义；退出全屏恢复 104 px（`collapsed` 仍为 `false`）。`Esc` 退出
-    // 全屏落点也是这里（`host::apply_action` 的 Cancel 臂只调同一个回调，
-    // ⛔ 不在键盘臂再写一次属性 —— 单写者纪律，见那一臂的注释）。
     let weak = ui.as_weak();
     ui.on_song_overview_toggle_fullscreen({
         let weak = weak.clone();
@@ -2019,11 +1692,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // Phase 2 曲风预设（设计稿 §3.6）：界面只报“按了预设键”，档位循环与重算
-    // 的唯一写者是这里。Default → Orchestral → Electronic → Default；
-    // 刷新后预设按钮的显示名由 `apply_song_overview` 从新数据的档名写回。
-    // T-FIX-429：档位只进分析、不进渲染；回调只改会话态并把任务投给后台线程，
-    // ⛔ 不在这里跑 `cached_overview`。
     let weak = ui.as_weak();
     ui.on_song_overview_profile_cycle({
         let weak = weak.clone();
@@ -2042,12 +1710,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // Phase 2 段落期望等级（设计稿 §3.5）：界面只报“点了第几个段落标签”，
-    // 等级循环与重算的唯一写者是这里。None → 1 → … → 5 → None；
-    // 等级只活在 `SongOverviewCore::expected_levels`（会话态），不写工程。
-    // T-FIX-429：等级只进分析 ⇒ 改等级只重跑分析，复用已渲染的音频；回调只
-    // 改会话态并把任务投给后台线程，⛔ 不在这里跑完整曲分析。
-    // 下标越界（段落表已变）⇒ 静默忽略，不重算。
     let weak = ui.as_weak();
     ui.on_song_overview_target_cycle({
         let weak = weak.clone();
@@ -2083,9 +1745,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // Phase 2 A/B 快照：两次捕获都是完整 MCP 总览（同一份 provider / 同一个
-    // `SongOverviewRequest`），对比走 `compare_snapshots::diff_overviews` 的纯函数。
-    // 快照本身留在 `SongOverviewLive::compare`，不写工程、不进撤销栈。
     let weak = ui.as_weak();
     ui.on_song_overview_capture_a({
         let weak = weak.clone();
@@ -2135,8 +1794,6 @@ pub fn wire_song_overview_with_hooks(
         }
     });
 
-    // T-FIX-2004995：显式刷新入口（点击状态提示条或程序调用）⇒ 后台重算总览，
-    // 解除「工程已变更：等待分析（点击刷新）」等待态，⛔ 不阻塞 UI 线程。
     let weak = ui.as_weak();
     ui.on_song_overview_refresh({
         let weak = weak.clone();

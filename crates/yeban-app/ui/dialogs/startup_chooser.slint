@@ -1,29 +1,6 @@
-// 夜半 (Yeban) — 启动工程选择器
-//
-// 内容与思想学 Logic Pro「Choose a Project」（Wang 2026-11-17 令）：
-// 不是直接打开工程时，先让用户选这次要开哪个。布局按夜半自己的
-// 设计语言走现有令牌与对话框组件（与模板选择器同款的遮罩 + 面板 +
-// 分组列表），⛔ 不照搬 Logic 外观。Logic 侧栏的 Live Loops 一类
-// 夜半没有对应机制，按定案不设；其余五类全有：
-//
-//   0 新建工程（空工程 + Details）   1 最近   2 演示工程
-//   3 工程模板（工厂目录）           4 我的模板（用户目录）
-//
-// ## 显示态全部来自宿主（界面不自己算）
-//
-// 行模型、Details 初值、调号名都由宿主（`host::wire_startup_chooser`）
-// 从 `crate::startup_chooser` 的纯逻辑写入；本文件只做呈现与上抛：
-// 分类切换、条目选中 / 双击打开、Details 步进、点按测速、搜索串上抛。
-// 行模型**无界**（T-FIX-293）：全部行都进模型，`Flickable` 纵向滚动到达
-// 任意一行，`hidden-rows` 恒为 0（只剩诊断意义）。打开语义
-// （未命名副本 / 记最近 / 失败不关弹窗）全在宿主，本文件 ⛔ 不碰磁盘。
-//
-// 默认关着（`MainWindow.startup-chooser-open = false`）⇒ 默认帧与
-// 金帧基准一位不变。
 
 import { Tokens, UiText, UiTitleText, StartupChooserRow, ImeAwareTextInput } from "../tokens.slint";
 
-// 键盘焦点环：只画在可聚焦动作外沿，不新增可寻址控件，也不改按钮的鼠标命中面。
 component StartupFocusRing inherits Rectangle {
     in property <bool> active: false;
     visible: active;
@@ -38,58 +15,33 @@ component StartupFocusRing inherits Rectangle {
 }
 
 export component StartupChooserDialog inherits Rectangle {
-    // ---- 宿主写入的显示态 ------------------------------------------------
     in property <int> category: 0;
     in property <[StartupChooserRow]> rows: [];
-    // T-FIX-2004679（返工 T-FIX-290）：旁挂 meta 解析失败等非阻塞警告，非空时在演示分类顶部给出可见横幅。
     in property <[string]> errors: [];
     in property <[string]> warnings: [];
     property <length> demo-errors-height: root.category == 2 ? 36px * Math.min(root.errors.length, 2) : 0px;
     property <length> demo-warnings-height: root.category == 2 && root.warnings.length > 0 ? 18px * Math.min(root.warnings.length, 2) : 0px;
     property <length> demo-diagnostics-height: root.demo-errors-height + root.demo-warnings-height;
-    // 被行数上限截断、没有画出来的行数（宿主读数；T-FIX-293 起行模型全量写入，
-    // 恒为 0 —— 只剩诊断意义）。
     in property <int> hidden-rows: 0;
-    // T-FIX-553：模板扫描进行态与完成/失败回执（宿主写，用户可见）。
     in property <bool> scan-in-flight: false;
     in property <string> scan-status: "";
     in property <string> key-label: "—";
-    // 搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> search-text: "";
 
-    // ---- 双向状态（界面与宿主共享） --------------------------------------
     in-out property <int> selected-entry: -1;
-    // 「空工程」入口卡片的选中态：单击 / 无障碍默认动作置真，换分类时宿主清回。
-    // 仅新建分类读它；创建仍由页脚主按钮 / 双击 / 回车承担。
     in-out property <bool> empty-selected: false;
     in-out property <string> tempo-text: "120";
     in-out property <int> time-num: 4;
     in-out property <int> time-den-index: 2;
     in-out property <int> rate-index: 1;
 
-    // ---- 纯界面状态（宿主可预置，如取证帧要展开 Details） ------------------
     in-out property <bool> details-open: false;
 
-    // 唱片架手风琴（纯界面状态）：当前展开详情的演示卡序号与它
-    // 长高的量（架子卡写该行的 details-height-compact，堆叠信息
-    // 块写 details-height，两视图各写各的量；切视图时下面切换
-    // 钮把它收起归零，展开态不跨视图残留，免得两视图高度口径
-    // 串味）。-1 / 0px = 全收起。同一时刻只许一张卡展开。
     in-out property <int> demo-expanded-index: -1;
     in-out property <length> demo-expanded-extra: 0px;
-    // 演示分类视图：0 = 唱片架，1 = 堆叠。只影响演示分类，
-    // 其他分类不读此状态。默认堆叠（Wang 2026-11-23 15:11
-    // 终定：堆叠留用并作默认，唱片架切换保留）。
     in-out property <int> demo-view: 1;
-    // 堆叠模式当前在最前（环位槽 0）的行号；-1 = 默认（最后一张
-    // 在最前）。点选不直接改它，而是记目标进 demo-stack-target，
-    // 由堆叠内的 Timer 沿环次序逐格步进到目标（循环移位）。
     in-out property <int> demo-stack-top: -1;
-    // 堆叠模式的步进目标行号；-1 = 空转无目标（已到位）。
     in-out property <int> demo-stack-target: -1;
-    // 本次点选走环上较短路径的方向：+1 = 顶层行号递增
-    // （目标在左半环/正方向），-1 = 递减（目标在右半环/反方向）。
-    // 环上等距（偶数张、正对面）时取 +1，保证同输入同方向。
     in-out property <int> demo-stack-step: 1;
 
     callback category-selected(int);
@@ -100,50 +52,31 @@ export component StartupChooserDialog inherits Rectangle {
     callback cancel();
     callback tap-tempo();
     callback cycle-key(int);
-    // ⭐ T-FIX-951：官方 demo 下载 / 取消（参数 = 演示清单 entry-index），
-    // 以及工作线程把 DownloadEvent 交回 UI 线程的排空请求。
     callback demo-download(int);
     callback demo-cancel-download(int);
     callback demo-download-drain-requested();
-    // ⭐ T-FIX-2004182：双击未下载官方 demo 的「先问再下」确认（Wang 2026-12-01 裁决：
-    // 一键试听与下载并列多余，只留下载条右侧入口；双击未下载封面先问、选是才下，
-    // 下载完自动打开）。确认态由宿主写 `demo-confirm-open` / `demo-confirm-index`。
     callback demo-confirm-download(int);
     callback demo-confirm-cancel();
-    // ⭐ T-FIX-2005006：demo 打开前自动补装音源的下载面板（下什么/多大/进度/
-    // 取消/失败重试）。⛔ 与上面「工程 + 随包音源」下载条不是一回事：那条是
-    // 下载 demo 本身，这条是工程已在本机、只差它引用的内置音源包。
     callback demo-sound-cancel();
     callback demo-sound-retry();
     callback demo-sound-manual();
-    // 工作线程把「音源下载事件」交回 UI 线程的排空请求（与 demo 下载同款）。
     callback demo-sound-drain-requested();
-    // ⭐ T-FIX-1097：选中任何演示行都上抛，宿主据此立刻刷新下载条三格。
     callback demo-selection-changed(int);
-    // T-ISS：启动器「打开工程」的取消入口（Esc/✕/页脚取消在宿主里改走这里）。
     callback cancel-open();
 
-    // 选中的官方 demo 下载面板（T-FIX-951）：三格由宿主按当前行写入，
-    // 不在这里对模型做运行时下标读取（Slint 的模型索引不由本文件假设）。
     in property <int> demo-download-state: 0;
     in property <string> demo-download-progress: "";
     in property <string> demo-download-title: "";
-    // T-FIX-2004182：双击未下载官方 demo 后的确认面板（默认关）。
     in-out property <bool> demo-confirm-open: false;
     in property <int> demo-confirm-index: -1;
-    // T-FIX-2005006：音源补装面板（宿主写；进度/错误文案由宿主按九语渲染）。
     in-out property <bool> demo-sound-open: false;
     in property <bool> demo-sound-failed: false;
     in property <string> demo-sound-progress: "";
     in property <string> demo-sound-error: "";
-    // T-ISS：启动器自己的「打开工程」后台加载三格（与主控制台 loading 同源）。
     in property <bool> open-loading: false;
     in property <float> open-progress: 0.0;
     in property <string> open-status: "";
 
-    // ---- 键盘焦点（T-FIX-1480）------------------------------------------
-    // 焦点读数从九个 FocusScope 的 has-focus 推导，⛔ 不是第三份“我以为焦点在哪”的写态。
-    // 次序按视觉路径：确认 → 左栏五个分类 → 打开已有 → 取消 → ✕ → 回确认。
     out property <int> focused-control:
         startup-confirm-focus.has-focus ? 0
         : startup-nav-new-focus.has-focus ? 1
@@ -156,7 +89,6 @@ export component StartupChooserDialog inherits Rectangle {
         : startup-close-focus.has-focus ? 8
         : -1;
 
-    // 页脚主按钮的唯一落点：无障碍默认动作、鼠标点击、键盘 Enter 共用这一条。
     function confirm-primary() {
         if (root.category == 0) {
             root.new-project();
@@ -235,19 +167,11 @@ export component StartupChooserDialog inherits Rectangle {
         }
     }
 
-    // ⭐ T-FIX-1097：所有“选中某行”的入口统一走这里 —— 只写 selected-entry
-    // 的老路径不会通知宿主，下载条会停在上一首 demo 的标题/进度上。
     public function select-demo-entry(index: int) {
         root.selected-entry = index;
         root.demo-selection-changed(index);
     }
 
-    // 堆叠模式点选（循环移位）：收起详情、同步选中态，把被点
-    // 行记为步进目标；顶层行号先物化（-1 时物化为默认的最后
-    // 一行）。方向由目标在环上的位置决定：取环上较短路径，
-    // 目标在左半环沿 +1（正方向）逐格转，目标在右半环沿 -1
-    // （反方向）逐格转；正对面（偶数张、等距）取 +1。被点行
-    // 已在最前时目标直接清空、不动。
     function stack-bring-to-front(row-index: int, entry-index: int) {
         root.demo-expanded-extra = 0px;
         root.demo-expanded-index = -1;
@@ -272,8 +196,6 @@ export component StartupChooserDialog inherits Rectangle {
     accessible-id: "startup-chooser-dialog";
     accessible-label: @tr("选择工程");
 
-    // 遮罩吞掉鼠标（与模板选择器同款）：点遮罩不关面板，关面板只有
-    // 「取消」/ ✕ / `Esc`（关闭选择器、回到占位工程，语义在宿主）。
     TouchArea {
         x: 0;
         y: 0;
@@ -281,22 +203,16 @@ export component StartupChooserDialog inherits Rectangle {
         height: parent.height;
     }
 
-    // ---------------------------------------------------------------- 弹窗面板
-    // T-FIX-1480：焦点陷阱必须是九格控件的**祖先**。Slint 的键盘投递只沿
-    // 焦点项→祖先链走；做成兄弟覆盖层接不到子控件拒绝的 Tab。
     startup-trap := FocusScope {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
-        // 点遮罩不抢焦点：入口只有宿主打开时的一次，以及 Tab / 方向键轮转。
         focus-on-click: false;
-        // ⛔ 不参加整窗内建 Tab 遍历：模态自己闭环，焦点不能跳到背后的主界面。
         focus-on-tab-navigation: false;
         key-pressed(event) => {
             if (event.text == "\u{9}" || event.text == "\u{19}") {
                 if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
-                    // Ctrl/Alt/Meta+Tab 不是导航键；⛔ 不静默当作轮转。
                     reject
                 } else if (event.text == "\u{19}" || event.modifiers.shift) {
                     root.focus-previous-control();
@@ -312,18 +228,14 @@ export component StartupChooserDialog inherits Rectangle {
                 root.focus-next-control();
                 accept
             } else if (event.text == Key.Escape) {
-                // 与 ✕ / 页脚「取消」同一跳：关闭选择器、回到占位工程，
-                // ⛔ 不再从这里退出整个应用（ISS-MX0NEF73-D56EC7）。
                 root.cancel();
                 accept
             } else {
-                // 其余键如实 reject，交给焦点控件或宿主；⛔ 不吞键。
                 reject
             }
         }
 
         Rectangle {
-        // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
         width: Math.max(Tokens.modal-inset, Math.min(880px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(600px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -359,8 +271,6 @@ export component StartupChooserDialog inherits Rectangle {
             overflow: elide;
         }
 
-        // Cancel 语义：选择器只是启动遮罩，背后已经有占位工程；取消不会
-        // 退进程，也不会换工程（ISS-MX1ZK074-81A761 第 1 条）。
         UiText {
             x: Tokens.space-6;
             y: 50px;
@@ -372,7 +282,6 @@ export component StartupChooserDialog inherits Rectangle {
             overflow: elide;
         }
 
-        // 关闭 = 关选择器、回占位工程；与页脚「取消」同一跳（T-FIX-1480）。
         Rectangle {
             x: parent.width - 36px;
             y: Tokens.space-4;
@@ -422,10 +331,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // ------------------------------------------------------------ 左侧分类导航
-        // 五个分类按钮纵排；选中态 = 抬起面 + 金边（与全应用选中口径一致）。
-        // 逐个显式写：`accessible-id` 必须是字面量（注册表双向覆盖判据
-        // 只认字面量模板），⛔ 不用数据驱动循环生成。
         Rectangle {
             x: Tokens.space-6;
             y: 68px;
@@ -686,8 +591,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // ------------------------------------------------------------ 右侧内容区
-        // ---- 新建工程：空工程入口 + Details ----
         if root.category == 0 : Rectangle {
             x: 200px;
             y: 68px;
@@ -695,8 +598,6 @@ export component StartupChooserDialog inherits Rectangle {
             height: parent.height - 68px - 64px;
             clip: true;
 
-            // 空工程入口卡（双击 = 直接创建；单击只是视觉选中，本分类
-            // 只有这一个入口，创建走页脚主按钮 / 双击 / 回车语义）。
             Rectangle {
                 x: 0;
                 y: 0;
@@ -710,11 +611,8 @@ export component StartupChooserDialog inherits Rectangle {
                 accessible-id: "startup-empty-project";
                 accessible-label: @tr("空工程");
                 accessible-checked: root.empty-selected;
-                // 默认动作与单击同一落点：先选中；创建走页脚主按钮 / 双击。
                 accessible-action-default => { root.empty-selected = true; }
 
-                // 左侧 accent 竖条：除了边框加粗，再给一个不依赖主题色差的
-                // 「已选中」人眼信号（读屏器读 accessible-checked）。
                 Rectangle {
                     x: 0;
                     y: 0;
@@ -757,7 +655,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // Details 展开开关
             Rectangle {
                 x: 0;
                 y: 76px;
@@ -776,14 +673,10 @@ export component StartupChooserDialog inherits Rectangle {
                     text: @tr("详情");
                     color: Tokens.ink-1;
                     font-size: Tokens.font-size-md;
-                    // T-FIX-950: ru 译文 11 > 60px/12px 容量；elide 只改绘制，不改 text/label/value。
                     overflow: elide;
                     vertical-alignment: center;
                 }
 
-                // 折叠箭头**画出来**，不指望字体（与 `left_panel.slint` 同一门
-                // 手艺）：下/右三角字形在本机 UI 字体里不存在、渲染成残缺像素
-                // （2026-11-19 实测）。T-FIX-64 收尾：本处是走查 #字形残留之一。
                 Rectangle {
                     x: 44px;
                     y: 0;
@@ -813,9 +706,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // Details 本体：四个真实字段（速度 / 调号 / 拍号 / 采样率）。
-            // 字段集来自工程模型普查 —— 输入/输出设备不在工程模型里，
-            // ⛔ 不在这里摆假字段。
             if root.details-open : Rectangle {
                 x: 0;
                 y: 108px;
@@ -823,7 +713,6 @@ export component StartupChooserDialog inherits Rectangle {
                 height: 4 * 40px;
                 clip: true;
 
-                // —— 速度：文本输入 + 单位 + 点按测速 ——
                 UiText {
                     x: 0;
                     y: 0;
@@ -905,7 +794,6 @@ export component StartupChooserDialog inherits Rectangle {
                     }
                 }
 
-                // —— 调号：步进（31 档闭集，标签由宿主按语言写） ——
                 UiText {
                     x: 0;
                     y: 40px;
@@ -914,7 +802,6 @@ export component StartupChooserDialog inherits Rectangle {
                     text: @tr("调号");
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-sm;
-                    // T-FIX-950: pt 译文 17 > 64px/11px 容量；elide 只改绘制，不改 text/label/value。
                     overflow: elide;
                     vertical-alignment: center;
                 }
@@ -996,7 +883,6 @@ export component StartupChooserDialog inherits Rectangle {
                     }
                 }
 
-                // —— 拍号：分子步进（1..32）/ 分母步进（{1,2,4,8,16,32}） ——
                 UiText {
                     x: 0;
                     y: 80px;
@@ -1005,7 +891,6 @@ export component StartupChooserDialog inherits Rectangle {
                     text: @tr("拍号");
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-sm;
-                    // T-FIX-950: fr 译文 19 > 64px/11px 容量；elide 只改绘制，不改 text/label/value。
                     overflow: elide;
                     vertical-alignment: center;
                 }
@@ -1174,7 +1059,6 @@ export component StartupChooserDialog inherits Rectangle {
                     }
                 }
 
-                // —— 采样率：五档芯片（模型枚举五档，标签是数值不翻译） ——
                 UiText {
                     x: 0;
                     y: 120px;
@@ -1183,7 +1067,6 @@ export component StartupChooserDialog inherits Rectangle {
                     text: @tr("采样率");
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-sm;
-                    // T-FIX-950: fr 译文 27 > 64px/11px 容量；elide 只改绘制，不改 text/label/value。
                     overflow: elide;
                     vertical-alignment: center;
                 }
@@ -1224,7 +1107,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // ---- 列表分类：最近 / 演示 / 工程模板 / 我的模板 ----
         if root.category != 0 : Rectangle {
             x: 200px;
             y: 68px;
@@ -1240,10 +1122,6 @@ export component StartupChooserDialog inherits Rectangle {
             accessible-id: "startup-chooser-list";
             accessible-label: @tr("启动选择器条目列表");
 
-            // 搜索（T-FIX-293）：按当前分类的字段过滤（最近：名 / 路径；
-            // 演示：标题 / 曲风；模板：来源 / 曲风 / 子曲风 / 模板名）；
-            // 每敲一个字经 `search-changed` 上抛给宿主重过滤（与左栏搜索同款）。
-            // 换分类不清空（搜索串是用户敲的，⛔ 不是分类的一部分）。
             Rectangle {
                 x: 0;
                 y: 0;
@@ -1326,9 +1204,6 @@ export component StartupChooserDialog inherits Rectangle {
                     height: 36px;
                     clip: true;
 
-                    // 条目行（kind == 2）：可点；单击选中、双击打开。
-                    // 无障碍默认动作与单击同一落点（选中）——打开走双击
-                    // 或页脚「打开」主按钮（选中后可用），三条路不分叉。
                     if row.kind == 2 && row.enabled : Rectangle {
                         width: parent.width;
                         height: parent.height;
@@ -1342,9 +1217,6 @@ export component StartupChooserDialog inherits Rectangle {
                             root.select-demo-entry(row.entry-index);
                         }
 
-                        // 封面图（文件型 demo 实验）：装饰元素，不设
-                        // accessible-id。圆角靠外层 Rectangle 的
-                        // border-radius + clip 裁切（Image 本身不裁圆角）。
                         if row.has-cover : Rectangle {
                             x: 6px;
                             y: 6px;
@@ -1392,9 +1264,6 @@ export component StartupChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 失效条目（kind == 2 && !enabled）：置灰、不可点
-                    //（最近清单里文件已不存在的工程；副文字已由宿主
-                    // 写明「文件已不存在」）。
                     if row.kind == 2 && !row.enabled : Rectangle {
                         width: parent.width;
                         height: parent.height;
@@ -1425,7 +1294,6 @@ export component StartupChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 分组标题行（kind 0 = 曲风、1 = 子曲风）：只读。
                     if row.kind != 2 : Rectangle {
                         width: parent.width;
                         height: parent.height;
@@ -1448,23 +1316,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // ---- 演示分类：唱片架平铺（实验改版，Wang 2026-11-23 定）----
-            // 每条 demo 是一张专辑卡：大封面在上（248×248），标题 /
-            // 曲风 / 弱化 BPM 在封面下方；每行卡片下方横贯一条架
-            // 板带，专辑之间分隔明显、一眼数得清。专辑页字段
-            // （作者 / 曲风 / 发布日期 / 时长 / 小节数 / 轨道数 /
-            // 简介 / 制作名单 / 版权声明 / 许可协议 / 作者网站）
-            // 只从卡片右下角的「详情」入口在**原地折叠展开**：
-            // 详情区长在同一张卡内部、既有文字块下方，是带标签
-            // 的行列（标签弱化、值正常字号，有数据才出现该行）；
-            // 卡片随展开行数长高、本行架板与下方专辑顺势下移；
-            // ⛔ 不用盖住原卡的浮层（Wang 2026-11-23 亲验否决），
-            // ⛔ 不上主面。手风琴口径：展开状态只存根上的
-            // demo-expanded-index 一处，同一时刻只许一张卡展开。
-            // 演示分类视图切换（分段小控件）：只在演示分类
-            // 出现，只切换演示分类的呈现，默认堆叠。堆叠一侧
-            // 只画图标、不显示「堆叠」二字（Wang 2026-11-23
-            // 15:12 补定）；唱片架一侧文字保留。
             if root.category == 2 : Rectangle {
                 x: 0;
                 y: 36px;
@@ -1492,7 +1343,6 @@ export component StartupChooserDialog inherits Rectangle {
                         accessible-label: @tr("唱片架");
                         accessible-id: "startup-demo-view-shelf";
                         accessible-action-default => {
-                            // 切视图即收起展开（展开态是视图局部的）。
                             root.demo-expanded-extra = 0px;
                             root.demo-expanded-index = -1;
                             root.demo-view = 0;
@@ -1510,7 +1360,6 @@ export component StartupChooserDialog inherits Rectangle {
 
                         TouchArea {
                             clicked => {
-                                // 切视图即收起展开（展开态是视图局部的）。
                                 root.demo-expanded-extra = 0px;
                                 root.demo-expanded-index = -1;
                                 root.demo-view = 0;
@@ -1526,23 +1375,15 @@ export component StartupChooserDialog inherits Rectangle {
                         background: Tokens.texture-physical ? (root.demo-view == 1 ? Tokens.raised-brush : transparent) : (root.demo-view == 1 ? Tokens.bg-raised : transparent);
                         border-radius: Tokens.radius-sm;
                         accessible-role: button;
-                        // 图标-only 段（Wang 2026-11-23 15:12：
-                        // 界面不显示「堆叠」二字）。accessible-label
-                        // 是读屏器的控件名、不是界面显示文字，图标
-                        // 按钮必须留名，故保留。
                         accessible-label: @tr("堆叠");
                         accessible-id: "startup-demo-view-stack";
                         accessible-action-default => {
-                            // 切视图即收起展开（展开态是视图局部的）。
                             root.demo-expanded-extra = 0px;
                             root.demo-expanded-index = -1;
                             root.demo-view = 1;
                         }
                         property <color> glyph-color: root.demo-view == 1 ? Tokens.ink-0 : Tokens.ink-2;
 
-                        // 堆叠字形：三张错落叠放的卡片（后卡只描
-                        // 边、中卡垫底色遮住后卡边线、前卡实填），
-                        // 居中于与文字段等宽的 63px 段内。
                         Rectangle {
                             x: (parent.width - 20px) / 2;
                             y: 2px;
@@ -1584,7 +1425,6 @@ export component StartupChooserDialog inherits Rectangle {
 
                         TouchArea {
                             clicked => {
-                                // 切视图即收起展开（展开态是视图局部的）。
                                 root.demo-expanded-extra = 0px;
                                 root.demo-expanded-index = -1;
                                 root.demo-view = 1;
@@ -1594,17 +1434,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // 演示分类的行恒为条目行（kind == 2），无分组标题行。
-            //
-            // 架子网格（T-FIX-688）：4 列 × 2 行紧凑卡，8 首演示
-            // 首帧一次齐全 —— 旧 2 列 × 272×350 大卡一视口只容
-            // 一行，第三张卡落在视口外 22px、又无滚动提示，看
-            // 着像消失了。紧凑卡 146×184、列距 158、行距 204：
-            // 8 行时内容高 = 4 + 2×184 + 20 + 4 = 396 = 视口高，
-            // 不滚动；行数更多时仍可滚（行高公式照旧按行数算）。
-            // 卡内版式同步收紧（封面 116、标题中字、曲风小字、
-            // BPM 与「详情」并在一行）；展开区另有紧凑高度
-            // details-height-compact（值列 42px，见宿主估算）。
             if root.demo-errors-height > 0px : Rectangle {
                 x: 0;
                 y: 72px;
@@ -1639,7 +1468,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // T-FIX-2004679：旁挂 meta 解析失败的回执必须可见，不再只进 stderr。
             if root.category == 2 && root.warnings.length > 0 : Rectangle {
                 x: 0;
                 y: 72px + root.demo-errors-height;
@@ -1669,16 +1497,11 @@ export component StartupChooserDialog inherits Rectangle {
                 height: parent.height - 72px - root.demo-diagnostics-height;
                 property <int> cols: max(1, Math.floor((self.width - 20px) / 158px));
                 property <int> grid-rows: max(1, Math.floor((root.rows.length + self.cols - 1) / self.cols));
-                // 展开卡所在的行（展开状态存根上的
-                // demo-expanded-index；无展开时为 -1，下移条件都
-                // 另带 demo-expanded-index >= 0 守卫，不靠 -1 恒假）。
                 property <int> expanded-row: root.demo-expanded-index < 0 ? -1 : Math.floor(root.demo-expanded-index / self.cols);
                 content-width: self.width;
                 content-height: max(self.height, 4px + self.grid-rows * 184px + (self.grid-rows - 1) * 20px + 4px + (root.demo-expanded-index >= 0 ? root.demo-expanded-extra : 0px));
                 interactive: true;
 
-                // 架板带：每行一条，横贯整行，像唱片架的隔板；
-                // 展开行及其下方的架板随展开量下移。
                 for gr in demo-shelf.grid-rows : Rectangle {
                     x: 12px;
                     y: 192px + gr * 204px + (root.demo-expanded-index >= 0 && demo-shelf.expanded-row <= gr ? root.demo-expanded-extra : 0px);
@@ -1689,7 +1512,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
 
                 for row[row-index] in root.rows : card := Rectangle {
-                    // 本卡是否展开（与根上 demo-expanded-index 对读）。
                     property <bool> expanded: root.demo-expanded-index == row-index;
                     x: 30px + Math.mod(row-index, demo-shelf.cols) * 158px;
                     y: 4px + Math.floor(row-index / demo-shelf.cols) * 204px + (root.demo-expanded-index >= 0 && demo-shelf.expanded-row < Math.floor(row-index / demo-shelf.cols) ? root.demo-expanded-extra : 0px);
@@ -1707,10 +1529,6 @@ export component StartupChooserDialog inherits Rectangle {
                     accessible-label: row.label;
                     accessible-action-default => { root.select-demo-entry(row.entry-index); }
 
-                    // 整卡点击层声明在最前：其后声明的「详情 / 收起」
-                    // 按钮的 TouchArea 叠在它上面、优先吃点击；
-                    // 文字与封面不吃事件，点击落到这一层 = 选中，
-                    // 双击 = 打开（与列表行同一套语义）。
                     card-touch := TouchArea {
                         mouse-cursor: MouseCursor.pointer;
                         width: parent.width;
@@ -1719,7 +1537,6 @@ export component StartupChooserDialog inherits Rectangle {
                         double-clicked => { root.entry-activated(row.entry-index); }
                     }
 
-                    // 大封面（真实加载的同名图，方形 cover 裁切不变形）。
                     if row.has-cover : Rectangle {
                         x: 15px;
                         y: 6px;
@@ -1736,9 +1553,6 @@ export component StartupChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 无封面：CD 盘面占位，不编造封面图。T-FIX-1094：
-                    // 按标题确定性着色＋首字 ⇒ 待下载 demo 在拿到真实封面
-                    // 前也能彼此区分；已下载封面走 `has-cover` 臂，真实图优先。
                     if !row.has-cover : Rectangle {
                         x: 15px;
                         y: 6px;
@@ -1781,8 +1595,6 @@ export component StartupChooserDialog inherits Rectangle {
                             border-color: Tokens.line-strong;
                         }
 
-                        // T-FIX-2003114：预置封面缺失 / 坏图必须响亮，⛔ 不许
-                        // 拿占位圆盘冒充“本来没封面”。原因原文由宿主随行灌入。
                         if row.cover-error != "" : Rectangle {
                             x: 4px;
                             y: 56px;
@@ -1809,7 +1621,6 @@ export component StartupChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 标题—— 封面下方，⛔ 不压图。
                     UiText {
                         x: 12px;
                         y: 126px;
@@ -1821,8 +1632,6 @@ export component StartupChooserDialog inherits Rectangle {
                         overflow: elide;
                     }
 
-                    // 曲风 / 风格（一行，小字；无曲风时留空占位，
-                    // 保卡片对齐）。
                     UiText {
                         x: 12px;
                         y: 148px;
@@ -1834,7 +1643,6 @@ export component StartupChooserDialog inherits Rectangle {
                         overflow: elide;
                     }
 
-                    // BPM（小字弱化，最多这一项技术信息）。
                     UiText {
                         x: 12px;
                         y: 166px;
@@ -1846,7 +1654,6 @@ export component StartupChooserDialog inherits Rectangle {
                         overflow: elide;
                     }
 
-                    // 体积（只读元数据得到的真实值；未知时空串，不显示假数）。
                     UiText {
                         x: 86px;
                         y: 148px;
@@ -1859,10 +1666,6 @@ export component StartupChooserDialog inherits Rectangle {
                         horizontal-alignment: right;
                     }
 
-                    // 「详情 / 收起」小入口：点击在原地展开 / 收起
-                    // 下方详情区（卡片按该行 details-height-compact 长高 /
-                    // 复原）；展开状态写根上的 demo-expanded-*，
-                    // 展开另一张卡时当前张自动收起（手风琴）。
                     Rectangle {
                         x: 82px;
                         y: 166px;
@@ -1876,9 +1679,6 @@ export component StartupChooserDialog inherits Rectangle {
                         accessible-label: card.expanded ? @tr("收起") : @tr("详情");
                         accessible-action-default => {
                             if (row.details-enabled) {
-                                // ⚠ 顺序要紧：先写 extra 再写 index。
-                                // index 一变 card.expanded 绑定立刻翻转，
-                                // 第二行读到的就是新值、会把 extra 写反。
                                 root.demo-expanded-extra = card.expanded ? 0px : row.details-height-compact;
                                 root.demo-expanded-index = card.expanded ? -1 : row-index;
                             }
@@ -1892,7 +1692,6 @@ export component StartupChooserDialog inherits Rectangle {
                             text: card.expanded ? @tr("收起") : @tr("详情");
                             color: Tokens.ink-1;
                             font-size: Tokens.font-size-sm;
-                            // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                             wrap: word-wrap;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -1905,8 +1704,6 @@ export component StartupChooserDialog inherits Rectangle {
                             height: parent.height;
                             clicked => {
                                 if (row.details-enabled) {
-                                    // 顺序同 accessible-action-default：
-                                    // 先 extra 后 index，防 expanded 翻转读反。
                                     root.demo-expanded-extra = card.expanded ? 0px : row.details-height-compact;
                                     root.demo-expanded-index = card.expanded ? -1 : row-index;
                                 }
@@ -1914,13 +1711,6 @@ export component StartupChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 详情展开区（原地折叠展开）：长在同一张卡内部、
-                    // 既有文字块（标题 / 曲风 / BPM 行）下方，卡片
-                    // 高度已由 expanded 绑定按 details-height-compact 长高；
-                    // 封面与文字块全程可见、不被覆盖。内容是带标签
-                    // 的专辑页行列：标签弱化、值正常字号；行高与
-                    // 间距常数与宿主 detail_rows_height_px 对账
-                    // （分界线 1 + 间距 4 + 行 18/行 + 底部 10）。
                     if card.expanded : Rectangle {
                         x: 12px;
                         y: 184px;
@@ -1936,8 +1726,6 @@ export component StartupChooserDialog inherits Rectangle {
                             width: parent.width;
                             spacing: 4px;
 
-                            // 与上方文字块之间的一条分界线，标明展开
-                            // 区是这张卡自己的下半截，不是另一张卡。
                             Rectangle {
                                 height: 1px;
                                 background: Tokens.line;
@@ -1967,54 +1755,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // 堆叠模式（第二版，Wang 2026-11-23 反馈后重做）：全部
-            // 封面沿一条椭圆环轨松散地散开成一摞，与唱片架并存、
-            // 由上方分段控件切换，只影响演示分类。第一版是等距
-            // 对角错层加 -6..+6 度小倾斜，Wang 评「太规整」；本
-            // 版照 Wang 给的参考图：封面大、重叠深、每张角度明显
-            // 且互不相同，绕一个中心不对齐、不等距地散开，不规
-            // 整才有美感。
-            //
-            // 环位（槽位 slot = (行号 - 顶层行号) 模行数，纯序号
-            // 函数，不随机、同输入同输出、可测试）：槽 0 = 最
-            // 前，落在环心正下方略偏右、角度回正（-2 度）、完整
-            // 显示且最大（256）；其余槽沿椭圆上半弧按序展开，
-            // 极角 theta 自 -spread-l 至 +spread-r 按槽序等分
-            // （左右不对称：3 张以内 76 / 62 度，张数更多时
-            // 118 / 104 度），半径带 slot 派生的确定性抖动
-            // （±9%），每槽尺寸也各不相同（243..258），重叠明
-            // 显深于第一版。旋转角随 theta 走（0.13 倍）再加
-            // slot 抖动，钳在 -12..+12 度。坐标最后钳进舞台：
-            // 行数变化只改 spread 与等分，整摞不溢出；无封面
-            // 占位块同样入环。
-            //
-            // ⚠ 倾斜的可见性边界（实测，2026-11-23）：Slint 的
-            // 软件渲染器不实现 rotate（i-slint-renderer-software
-            // 1.18 lib.rs 的 fn rotate 是空实现、注 TODO
-            // #6068），Transform 元素的 bounding_rect 也不含旋
-            // 转——所以无头截图与控件树包围盒里**看不到倾斜**，
-            // 只有位置与尺寸差异可见；生产端 GPU 渲染器
-            // （femtovg / skia）的 rotate 是真实现的，倾斜在真
-            // 机上生效。判据因此只钉位置 / 尺寸 / 步进，倾斜角
-            // 的正确性由公式与真机目视担保，⛔ 不许拿无头截图
-            // 声称「倾斜已验」。
-            //
-            // 切换 = 循环移位（转盘式）：点任意露出的封面不直
-            // 接换位，而是把目标记进 demo-stack-target，并记下
-            // 环上较短路径的方向 demo-stack-step（目标在右半环
-            // 走 -1，目标在左半环走 +1）；下方 Timer 每 210ms
-            // 让顶层沿该方向前进一格，每格全部封面同时 animate
-            // 到相邻槽位（x / y / transform-rotation 各 200ms），
-            // 直到被点封面转到最前。步数多时总时长按步数增长，
-            // 不加速。选中态在点击时即写 selected-entry（与架子
-            // 同一口径），信息块只跟顶层走、逐格换人；双击 =
-            // 打开，语义不变。切回架子再切回来，top / target /
-            // step 都留在根上，步进会自己走完，状态 sane。
-            //
-            // 注：Slint 的 Math.sin / Math.cos 入参是 angle 型
-            // （写 theta * 1deg；内建实现再转弧度求值，
-            // i-slint-compiler 1.18 generator/rust.rs 实证），
-            // 别传裸 float、也别按弧度传。
             if root.category == 2 && root.demo-view == 1 : demo-stack := Flickable {
                 x: 0;
                 y: 72px + root.demo-diagnostics-height;
@@ -2025,9 +1765,6 @@ export component StartupChooserDialog inherits Rectangle {
                 property <length> ring-rx: min(150px, max(0px, (self.width - 320px) / 2));
                 property <length> ring-ry: 56px;
                 property <length> ring-cy: 168px;
-                // T-FIX-841（接 T-FIX-689）：环心上移 14px（182→168），最前
-                // 封面 y 84→70、未旋转底 340→326、含 −2° 旋转约 330，给两行
-                // 并排的信息块在视口底 396 之前腾出位置；步进与 y-clamp 不变。
                 property <float> ring-spread-l: self.count <= 3 ? 76.0 : 118.0;
                 property <float> ring-spread-r: self.count <= 3 ? 62.0 : 104.0;
                 property <length> stage-h: 368px;
@@ -2036,9 +1773,6 @@ export component StartupChooserDialog inherits Rectangle {
                 content-height: max(self.height, self.stage-h + 104px + (root.demo-expanded-index == self.top ? root.demo-expanded-extra : 0px));
                 interactive: true;
 
-                // 转盘步进：目标行未到最前就每 210ms 沿本单点选
-                // 算出的最短方向前进一格，到位即清目标停转。target
-                // 越界（行数变少）时 running 恒假，不会空转。
                 Timer {
                     interval: 210ms;
                     running: root.demo-stack-target >= 0 && root.demo-stack-target < demo-stack.count && demo-stack.count > 1 && root.demo-stack-target != demo-stack.top;
@@ -2091,7 +1825,6 @@ export component StartupChooserDialog inherits Rectangle {
                             image-fit: cover;
                         }
 
-                        // 无封面：CD 盘面占位块同样入摞（T-FIX-1094 同款区分色/首字）。
                         if !row.has-cover : Rectangle {
                             width: parent.width;
                             height: parent.height;
@@ -2131,7 +1864,6 @@ export component StartupChooserDialog inherits Rectangle {
                                 border-color: Tokens.line-strong;
                             }
 
-                            // T-FIX-2003114：同堆叠卡，封面失败必须可见。
                             if row.cover-error != "" : Rectangle {
                                 x: 12px;
                                 y: parent.height - 70px;
@@ -2171,18 +1903,6 @@ export component StartupChooserDialog inherits Rectangle {
                     }
                 }
 
-                // 选中（顶层）专辑的信息块：repeater 体即信息块
-                // 本体，非顶层 visible:false（不渲染、不进无障碍
-                // 树）；位于堆叠区下方，不压图。内容与架子卡
-                // 文字块同构：标题 / 曲风 / BPM 小字 / 详情入口。
-                // （先前用「高 0 锚点 + if 内嵌」时信息块落点比
-                // 声明 y 高 44px、压住顶层封面底边，故改直挂。）
-                // T-FIX-689 先把信息块从 y=376 提到 stage-h − 4 = 364，
-                // 保住标题（366..392）在视口底 396 之前；但曲风 396..416、
-                // BPM/详情 416..440 仍首屏零像素。T-FIX-841 接续 689：
-                // 改两行并排、高 56、y = stage-h − 32 = 336（块底 392，留
-                // 4px 余量），标题 338..364、第二行 366..390 全部落在视口内；
-                // 最前封面底约 330（含 −2° 旋转），块顶 336 留约 6px，不压图。
                 for row[row-index] in root.rows : info := Rectangle {
                     property <bool> expanded: root.demo-expanded-index == row-index;
                     x: max(0px, demo-stack.cx - 136px);
@@ -2205,7 +1925,6 @@ export component StartupChooserDialog inherits Rectangle {
                             overflow: elide;
                         }
 
-                        // T-FIX-841：第二行并排——曲风左、BPM 中、详情右。
                         UiText {
                             x: 12px;
                             y: 30px;
@@ -2228,10 +1947,6 @@ export component StartupChooserDialog inherits Rectangle {
                             overflow: elide;
                         }
 
-                        // 体积（只读元数据得到的真实值；未知时空串，不显示假数）。
-                        // T-FIX-841：T-FIX-953 的三行布局里它原在 y=58；信息块
-                        // 压到两行 56 高后底沿只会剩 2px，故挪到标题行右侧，
-                        // 与标题并列，而不是挤掉标题的整个宽度。
                         UiText {
                             x: 188px;
                             y: 8px;
@@ -2257,7 +1972,6 @@ export component StartupChooserDialog inherits Rectangle {
                             accessible-label: info.expanded ? @tr("收起") : @tr("详情");
                             accessible-action-default => {
                                 if (row.details-enabled) {
-                                    // 顺序同架子卡：先 extra 后 index。
                                     root.demo-expanded-extra = info.expanded ? 0px : row.details-height;
                                     root.demo-expanded-index = info.expanded ? -1 : row-index;
                                 }
@@ -2271,7 +1985,6 @@ export component StartupChooserDialog inherits Rectangle {
                                 text: info.expanded ? @tr("收起") : @tr("详情");
                                 color: Tokens.ink-1;
                                 font-size: Tokens.font-size-sm;
-                                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                                 wrap: word-wrap;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
@@ -2291,9 +2004,6 @@ export component StartupChooserDialog inherits Rectangle {
                             }
                         }
 
-                        // 详情展开区：信息块下方原地展开，字段行
-                        // 与架子卡完全一致（宿主 details-height
-                        // 同一估算）。
                         if info.expanded : Rectangle {
                             x: 12px;
                             y: 56px;
@@ -2338,7 +2048,6 @@ export component StartupChooserDialog inherits Rectangle {
                     }
             }
 
-            // 空态（分类专属文案；演示分类恒有两条、不会落到这里）
             if root.rows.length == 0 : Rectangle {
                 x: Tokens.space-6;
                 y: 120px;
@@ -2362,10 +2071,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // 未画出行的诊断（T-FIX-293 起恒为 0）
-            // 行模型全量写入，正常情况下这一块永不出现；只留作诊断通道。
-            // ⚠ 里面的 @tr 文案仍提“最多画 64 行”（旧口径）：它今天是休眠文案，
-            // 若将来重设上限，须换一条新的 @tr 文案（⛔ 不要直接改这句，词表要同步）。
             if root.hidden-rows > 0 : Rectangle {
                 x: Tokens.space-6;
                 y: parent.height - 24px;
@@ -2390,8 +2095,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // T-ISS：后台打开工程的可见进度 / 取消。放在页脚上方、盖在列表尾部，
-        // 使启动遮罩打开时也能看到读盘进度，而不是只有控制台里那条不可见的行。
         Rectangle {
             visible: root.open-loading;
             x: Tokens.space-6;
@@ -2469,7 +2172,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // ------------------------------------------------------------ 页脚
         Rectangle {
             x: Tokens.space-6;
             y: parent.height - 52px;
@@ -2490,7 +2192,6 @@ export component StartupChooserDialog inherits Rectangle {
                 text: @tr("打开已有工程…");
                 color: Tokens.ink-1;
                 font-size: Tokens.font-size-md;
-                // T-FIX-1498: ru 译文 197px 在 168px 内两行呈现（36px 高容得下）。
                 wrap: word-wrap;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -2522,11 +2223,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // ⭐ T-FIX-951：官方 demo 下载条 —— 只在演示分类且有选中条目时出现。
-        // "下什么 / 进度 / 取消 / 失败重试"由宿主按 DownloadEvent 逐条刷新进
-        // 选中行的 download-state / download-progress，长操作全程可见。
-        // ⭐ T-FIX-1082：state==0 = 本地 demo（download=None，无下载概念）——
-        // 整条下载栏不显示。官方 1=未下载 / 2=下载中 / 3=失败重试 / 4=已下载 全部照常可见。
         Rectangle {
             visible: root.category == 2 && root.selected-entry >= 0 && root.demo-download-state != 0;
             x: 24px;
@@ -2565,9 +2261,7 @@ export component StartupChooserDialog inherits Rectangle {
                 accessible-value: root.demo-download-progress;
             }
 
-            // 下载 / 重试（未下载或失败态）。
             Rectangle {
-                // T-FIX-2004182：已下载(4) 不出现下载按钮；本地文件型 demo 无下载概念(0) 也不出现。
                 visible: root.demo-download-state == 1 || root.demo-download-state == 3;
                 x: parent.width - 184px;
                 y: 2px;
@@ -2583,7 +2277,6 @@ export component StartupChooserDialog inherits Rectangle {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: root.demo-download-state == 3 ? @tr("重试") : @tr("下载");
                     color: Tokens.ink-0; font-size: Tokens.font-size-md;
-                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                     wrap: word-wrap;
                     horizontal-alignment: center; vertical-alignment: center;
                 }
@@ -2593,7 +2286,6 @@ export component StartupChooserDialog inherits Rectangle {
                 }
             }
 
-            // 取消（下载中）。取消后核心保证 .part 被清理，不留半成品冒充已下载。
             Rectangle {
                 visible: root.demo-download-state == 2;
                 x: parent.width - 92px;
@@ -2619,9 +2311,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // ⭐ T-FIX-2004182：双击未下载官方 demo 的确认面板。
-        // 只问「下不下」：选是才起下载（工程 + 随包音源，进度/取消走下载条三格），
-        // 下完自动打开；选否留在选择页、一位不动。
         Rectangle {
             visible: root.demo-confirm-open;
             z: 60;
@@ -2716,9 +2405,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // ⭐ T-FIX-2005006：demo 工程打开前的音源补装面板。
-        // 下载的是工程引用的内置音源包（不是工程本身）：标题、进度、错误都在
-        // 这里，失败给「重试」与「手动选择音源」，不给用户逐条挑同类音源。
         Rectangle {
             visible: root.demo-sound-open;
             z: 61;
@@ -2791,7 +2477,6 @@ export component StartupChooserDialog inherits Rectangle {
                     accessible-value: root.demo-sound-error;
                 }
 
-                // 取消：随时可用；取消后不换工程、不留半成品（.part 由下载腿清理）。
                 Rectangle {
                     x: 20px;
                     y: parent.height - 20px - 34px;
@@ -2816,7 +2501,6 @@ export component StartupChooserDialog inherits Rectangle {
                     }
                 }
 
-                // 手动选择音源：失败才出现，直接打开工程并进入既有救援页。
                 Rectangle {
                     visible: root.demo-sound-failed;
                     x: parent.width - 20px - 132px;
@@ -2842,7 +2526,6 @@ export component StartupChooserDialog inherits Rectangle {
                     }
                 }
 
-                // 重试：失败才出现，从第一件重来（已装好的包会被 is_installed 跳过）。
                 Rectangle {
                     visible: root.demo-sound-failed;
                     x: parent.width - 20px - 132px - 12px - 96px;
@@ -2920,9 +2603,6 @@ export component StartupChooserDialog inherits Rectangle {
             }
         }
 
-        // T-FIX-553：模板扫描进行态 / 完成与失败回执。
-        // 旧行为在 UI 线程逐份读模板容器，失败只写 stderr；这条固定在页脚
-        // 左侧，让"还在扫"与"扫完但有警告"都可见。
         if root.scan-status != "" : UiText {
             x: 204px;
             y: parent.height - 52px;
@@ -2938,20 +2618,15 @@ export component StartupChooserDialog inherits Rectangle {
             accessible-label: root.scan-status;
         }
 
-        // 主操作：新建分类 = 创建新工程；列表分类 = 打开选中条目
-        //（未选中时置灰不可点）。
         Rectangle {
             x: parent.width - 24px - 132px;
             y: parent.height - 52px;
             width: 132px;
             height: 36px;
-            // 主操作用实心 accent（与主界面 transport 的"主按钮"同一套），
-            // 取消保持中性面 —— 一眼能分出"确认"和"退出"。
             background: Tokens.accent;
             border-radius: Tokens.radius-md;
             border-width: 1px;
             border-color: Tokens.accent;
-            // 不可点时压到 45%：CTA 是实心 accent，必须留一个"灰掉"的明确信号。
             opacity: root.category == 0 || root.selected-entry >= 0 ? 1.0 : 0.45;
             accessible-role: button;
             accessible-id: "startup-confirm-button";
@@ -2982,7 +2657,6 @@ export component StartupChooserDialog inherits Rectangle {
                             root.confirm-primary();
                             accept
                         } else {
-                            // 不可点时如实 reject，⛔ 不静默吞掉 Enter。
                             reject
                         }
                     } else {

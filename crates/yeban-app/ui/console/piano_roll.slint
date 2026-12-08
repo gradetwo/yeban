@@ -1,135 +1,45 @@
-// 夜半 (Yeban) — 虚拟化 MIDI 钢琴卷帘 (底部控制台 Tab 1)
-//
-// 规范来源 (Normative):
-//   - 规范 §3.1: Slint 硬件加速视口裁剪 + 空间索引 —— **裁剪已实现**（投影的七条数组按视口切片并注入本文件；
-//     判据 `cargo test -p yeban-app --lib clipping`）；**R-Tree 有意未采用**，改用按 x 排序的二分索引（零新依赖）
-//   - 规范 §3.2: 坐标系双向转换与 960 PPQ 吸附对齐 —— **已实现**（`snap_tick`/`snapped_tick_at` 等在 `src/bridge.rs`）
-//   - 规范 §3.3: 视听反馈引擎与多工具交互矩阵 (1 选择 / 2 铅笔 / 3 剪刀 / 4 力度 / 5 橡皮擦)
-//   - 规范 §3.5: 全键盘音符微调
-//   - [UI-TEST-001] §12.2: `note-{ulid}-rect` 语义 ID
-//   - [UI-MCP-002] §12.5: 走带光标与力度条属高频刷新区域
-//
-// 本文件是**静态骨架 + 由投影注入的数据**。**视口裁剪、吸附与工具状态机均已实现**（第 607/608 轮更正此处：
-// 旧文写"仍未实现"已与代码不符）；R-Tree 有意未采用（见上）。
-// 音符的坐标映射（`[UI-NOTE-002]`）**已落地在投影层**：x / y / 宽来自 `src/bridge.rs`
-// 的整数 tick / 音高换算，本文件只消费注入数组（见 `note-positions` 的注释）。
 
 import { Theme, Tokens, UiText, UiMonoText, ImeAwareTextInput } from "../tokens.slint";
 
 export component PianoRoll inherits Rectangle {
-    // 由 src/host.rs 单向注入 —— `{ulid}` 段来自**工程里的 `MidiNote::id`**
-    // （不再是界面内联的演示常量）。
-    //
-    // 简化（如实登记，见 docs/ledger/app-binding-notes.md 未实现项）：这里注入的是
-    // **片段池里的全部 MIDI 音符**，而不是"当前编辑片段"的音符 —— 后者的作用域属于
-    // 会话运行态（`MODEL-ISO-001`），还没有对应的状态容器。
     in property <[string]> note-ulids: [];
-    // T-FIX-2005216：人可读的无障碍标签（与上面六个数组同一索引集的第七个注入面）——
-    // 形如 `音符 C4 第1小节第2拍 时值1/4`，宿主在投影里算好；界面只做绑定，不拼串。
     in property <[string]> note-labels: [];
-    // 音符位置 —— **全部**由 `src/bridge.rs` 从 `MidiNote::start_tick` / `pitch` 整数推导，
-    // 这里只做"取数组下标"，不做任何位置算术（`[UI-NOTE-002]` 的投影侧落地）：
-    //   `note-positions[i]` = `tick_to_px(start_tick)`（整数除法，逻辑像素）
-    //   `note-ys[i]`        = `PITCH_LANE_HEIGHT_PX × pitch_lane(pitch) + NOTE_INSET_Y_PX`
-    //   `note-widths[i]`    = 结束 tick 的像素 − 起始 tick 的像素（有 1px 地板）
-    // 上一版这里是 `x: Tokens.space-5 + 76px * note_index` / `y: 14px * note_index + 6px`
-    // —— 音符的**索引**而不是工程的 tick。那条布局已被判据
-    // `bridge::slint_text_contracts_for_colors_and_pitch_lanes` 明文禁止。
     in property <[length]> note-positions: [];
-    // `[UI-NOTE-003]` 与注入的六个数组**同一索引集**的第七个: 选中标志（宿主用 `Selection::flags_for` 生成）。
     in property <[bool]> note-selected: [];
-    // T-FIX-675：微时值标记（上面六个注入数组里的第六个）——
-    // `micro_timing_ticks` 非零的音符为 `true`（`Some(0)` 不算：播放侧把它与
-    // `None` 同等当成 0 偏移）。宿主从 `VisibleNotes::has_micro_timing` 注入。
     in property <[bool]> note-has-micro-timing: [];
-    // ---- 走带光标（[UI-NOTE-001]）----
-    // 位置来自引擎读数：唯一写者 = `host::apply_transport`（窗口属性 `playhead-ticks`）。
-    // 界面只做 `tick ÷ ticks_per_pixel − scroll`（与音符位置同一条整数除法 + 同一个滚动读数）。
     in property <int> playhead-ticks: 0;
     in property <int> ticks-per-pixel: 30;
     in property <float> scroll-x: 0.0;
-    // 无障碍值 = 走带时间码（窗口 `timecode`）—— 读屏器读到真实位置，⛔ 不是写死的 `"3"`。
     in property <string> playhead-timecode: "";
-    // `[ROAD-M3-002]` 滚动手势：本组件**只报告增量**, 偏移由宿主拥有并重新注入
-    // （见账本第 199 轮：Flickable 会与宿主拥有的偏移双重计算, 故不用）。
     callback scroll-requested(length);
-    // ⭐ T-FIX-1127：走带光标定位的两条入口——屏读器 SetValue 的时间码文本，
-    // 与指针拖动光标下的局部像素列。两者都转发到 main 的标尺定位入口（同一换算）。
     callback roll-seek-bar(string);
     callback roll-seek(length);
-    /// `[UI-NOTE-001 / UI-NOTE-002]` 双指触控板/鼠标滚轮二维滚动（`delta-x, delta-y, shift, alt`）：
-    /// 横向平移时间轴、纵向滑动音高视口（0..127 全音域）、`Alt/Option` 横向缩放。
     callback roll-wheel(length, length, bool, bool);
-    // `[UI-NOTE-003]` 左键单击：只**报告坐标** + 加选标志, 命中与选区由 Rust 侧决定
-    // （账本第 495/496 轮）。`additive` = 按下时按着 Shift/Cmd ⇒ 宿主做 toggle（累加/取消）。
     callback clicked(length, length, bool);
-    // ⭐ 框选（ISS-MWTFLI5C-10E44F）：选择工具在空白处拖拽 ⇒ 报矩形两端（绘制帧）
-    // + 加选标志；命中与选区写入全在宿主（`host::install_roll_click` 的 on_roll_marquee）。
     callback roll-marquee(length, length, length, length, bool);
-    // `[UI-NOTE-003]` §3.3 工具矩阵 aux 列的**双击**入口（力度工具 = "双击恢复默认力度 100"）。
-    // 与 `clicked` **同一绘制帧、同一个命中面**：界面只报告坐标；工具门 / 命中测试 /
-    // "恰好一个原子 `Op::ModifyNoteVelocity`"全在宿主派发器里（⛔ 界面不判断工具）。
     callback double-clicked(length, length);
-    // `[UI-NOTE-003]` §3.3 工具矩阵的**点击**入口：工具行号（1..5，与 `Tool::digit` 同一口径）。
-    // 界面只上报"点了哪一行"; `active-tool` 的写入与动作日志由宿主唯一落点
-    // (`host::wire_tool_select` → `host::apply_action` 的 `Action::SelectTool` 臂) 完成。
     callback tool-selected(int);
-    // `[UI-NOTE-003]` 左键**拖拽**的手势通道（工具矩阵"左键拖拽"列；本切片接的是选择工具的
-    // 移动臂 `Tool::drag() == ToolDrag::MoveNote`）。界面只**报告指针位置**（绘制帧）；
-    // 工具门、命中、草稿与"抬起恰好一个原子 `Op::MoveNote`"全在宿主
-    // （`host::wire_roll_edit` → `install_roll_note_drag`）。
-    // 返回 `true` = 宿主**接管**这次手势 ⇒ 本组件不再把它当滚动 / 单击（⛔ 不双重处理）。
     callback note-drag-grab(length, length, length) -> bool;
-    // 接管后的每次指针移动（绘制帧坐标）⇒ 宿主**只**更新草稿，⛔ 不写工程、⛔ 不进撤销栈。
     callback note-drag-move(length, length);
-    // 松手（绘制帧坐标）⇒ 宿主**至多提交一个**原子 `Op`。
     callback note-drag-release(length, length);
-    // 指针离开窗口 / 控件被禁用（上游导出成 `PointerEventKind.cancel`）⇒ **丢弃**草稿。
     callback note-drag-cancel();
-    // 无障碍 `SetValue`（力度柱）：`(下标, 文本)`，只上报；解析 / 越界 / 提交全在宿主。
-    // 下标是**投影数组下标**（0 起），宿主按 `aether_note_ref` 的 1 起口径自己加一。
     callback velocity-set-value-requested(int, string);
-    // 力度泳道左侧数值框：回车把文本交给宿主解析（0–127，作用于当前唯一选中音符）。
     callback velocity-number-requested(string);
-    // ⭐ 右键上下文菜单（人性化 / 量化）的**上抛**入口：菜单项点中后调这里，
-    // 宿主打开 `dialogs/humanize_dialog.slint` 的对应区段。界面只上报"点了哪一项"；
-    // 播种、解析、提交全在宿主（`host::wire_humanize_dialog`）。
-    // 菜单本身默认**不显示**（`PopupWindow`，只在右键按下时 `show()`），因此默认帧
-    // 与 `tests/golden/linux/` 的 5 张基准一位不变。
     callback humanize-requested();
-    /// 选中音符的通道步进（+1 / -1；宿主按选区提交 SetNoteChannel）。
     callback note-channel-step(int);
     callback quantize-requested();
-    // Real piano-key hold/glissando/release audition + octave shift callbacks
     callback piano-key-pressed(int);
     callback piano-key-released(int);
     callback pitch-range-shift(int);
     in property <int> base-midi-pitch: 60;
     in property <string> pitch-range-label: "C4 – Eb5";
-    // 被拖音符的身份（空 = 没有手势）与拖动期的**草稿预览位移**（逻辑像素，由宿主算好注入）。
-    // 只有身份相等的那个音符矩形跟着偏移 —— 界面不做位置算术（`[UI-NOTE-002]`）。
     in property <string> note-drag-ulid: "";
     in property <float> note-drag-preview-dx: 0.0;
     in property <float> note-drag-preview-dy: 0.0;
-    // `[UI-NOTE-003]` 力度臂的**草稿预览**（0.0–1.0 的归一化力度，宿主算好注入）：
-    // 只有身份等于 `note-drag-ulid` 的那一根力度柱按它画高（拖动期 ⛔ 不写工程）。
-    // 没有手势时 `note-drag-ulid` 是空串 ⇒ 这一项**不被任何柱读到**（未拖动时逐像素不变）。
     in property <float> note-drag-preview-velocity: 0.0;
-    // `[UI-NOTE-003]` 力度车道在**本组件局部坐标系**里的顶沿（逻辑像素）。
-    //
-    // 宿主必须知道它才能把指针的 y 反解成"车道内 y"（= 绝对力度）。这个读数由**界面**
-    // 上报（`velocity-lane.y`），⛔ 宿主不在自己那边手写 `height - 44` —— 那会变成第二份
-    // 布局算术（帧原点那一族，见 `tests/tool_matrix_wiring.rs` 的禁用常量表）。
     out property <length> velocity-lane-top: velocity-lane.y;
-    // 力度数值框的共享文本（宿主在重投影时按唯一选中音符回填；输入时用户直接改它）。
     in-out property <string> velocity-number-text: "";
-    // 无障碍 id 前缀：死掉的旧 ConsoleTabs 实例也含本组件（`if false`），
-    // 不给前缀会让同一 `velocity-N-bar` 在树上出现两次、UIA SetValue 落到死实例。
     in property <string> velocity-a11y-prefix: "";
-    // `[T-FIX-2004690 / D5]` 网格画布的**真实高度/宽度**：宿主按它裁掉整块落在网格外
-    // 的音符、并按网格宽（不是整窗宽）算横向视口；它也是 `roll-rows` 的同一份几何来源。
-    // 窗口/下坞一变，`changed` 把新几何上报给宿主；首帧 `init` 主动报一次，避免
-    // 首次 `apply_view` 读到 0 而跳过过滤。
     out property <length> grid-height: roll_grid.height;
     callback grid-height-changed(length);
     out property <length> grid-width: roll_grid.width;
@@ -145,11 +55,8 @@ export component PianoRoll inherits Rectangle {
     in property <[string]> tool-names: ["select", "pencil", "knife", "velocity", "eraser"];
     in property <[string]> tool-labels: [@tr("选择"), @tr("铅笔"), @tr("剪刀"), @tr("力度"), @tr("橡皮")];
     in property <int> active-tool: 1;
-    // T-FIX-579：网格音符值（0..6 = 1/1..1/64）与修饰（0 直 / 1 附点 / 2 三连音）。
-    // 本组件只持有**视图态下标**；tick 由宿主按同一份换算给出，界面⛔ 不自行除 tick。
     in-out property <int> grid-note-index: 4;
     in-out property <int> grid-mode-index: 0;
-    // T-FIX-2003530：吸附开关与三级网格读数（宿主唯一写者）。
     in-out property <bool> snap-enabled: true;
     in property <int> grid-step-ticks: 240;
     in property <int> grid-first-tick: 0;
@@ -160,51 +67,30 @@ export component PianoRoll inherits Rectangle {
     callback grid-note-picked(int);
     callback grid-mode-picked(int);
     callback snap-toggle-requested();
-    // 当前网格的显示读数（越界 ⇒ 空串，与其它读数同一条安全口径）。
     out property <string> grid-label:
         root.grid-note-index >= 0 && root.grid-note-index < root.grid-note-labels.length
             ? root.grid-note-labels[root.grid-note-index]
                 + (root.grid-mode-index > 0 && root.grid-mode-index < root.grid-mode-labels.length
                     ? " · " + root.grid-mode-labels[root.grid-mode-index] : "")
             : "";
-    // `[UI-NOTE-003]` **工具行号口径的唯一转换点**（台账 R372）: `active-tool` 是 `1`..`5`
-    // （`Tool::digit()` 与数字键 `1`..`5` 同一口径），而工具矩阵那圈 `for` 的下标是 `0`..`4`。
-    // 底色 / `accessible-checked` / 字色三条绑定**只许读这一个属性** —— 直接拿 `active-tool`
-    // 去比下标，启动默认（`1`）会勾中「2 铅笔」、按 `5` 还会一格都不勾（判据
-    // `tests/live_ui_mcp.rs` 的 `the_tool_matrix_checked_state_tracks_the_active_tool_for_every_digit`）。
     property <int> active-tool-index: root.active-tool - 1;
-    // ⭐ 任务单 `#166`：宿主写进来的**最近一次卷帘编辑拒绝文本**（空串 = 没有拒绝）。
-    // 唯一写者 = `host::install_roll_click` 的第二段（每次点击先清空、拒绝时写逐字原因）。
-    // 空串时这一行仍是既有的静态读数 ⇒ 没有拒绝时与改前**逐像素相同**（⛔ 不新造一块 UI）。
     in property <string> edit-status: "";
-    // "有没有可显示的拒绝文本"的**单一**读数（空串判定只写在这一行 ⇒ 无障碍标签那行
-    // 不出现空字面量，`no_accessible_name_may_be_the_empty_literal` 仍绿）。
     property <bool> edit-status-shown: root.edit-status != "";
 
     in property <bool> show-velocity-lane: true;
-    // ⭐ T-FIX-1130：卷帘顶部独立小节/拍号标尺。横向刻度与投影的
-    // `bar-start-index` / `bar-width-px` 同一份读数 ⇒ 标尺、网格、音符不会各算一套。
     in property <int> bar-start-index: 0;
-    // L-07：只投可见小节窗口（host 的 bar_ruler_readout：可见数 + 2）。
     in property <int> bar-count: 0;
     in property <length> bar-width-px: 0px;
-    // L-07：纵向网格线可见条数（host 按 step / viewport 算；⛔ 固定 240 条）。
     in property <int> grid-line-count: 240;
     in property <int> beats-per-bar: 4;
     in property <string> meter-label: "4/4";
-    // ⭐ T-FIX-1130：卷帘专用缩放状态。横向走宿主窗口的 `roll-ticks-per-pixel`，
-    // 纵向只放大卷帘自己的音高车道（`roll-y-zoom`），⛔ 不改编曲轨高。
     in property <float> v-zoom: 1.0;
     callback roll-zoom-step(int, bool);
     callback roll-zoom-reset();
 
-    // 十二平均律一个八度里的白键位置 (C C# D D# E F F# G G# A A# B)。
-    // 用「查表 + 取模」而不是 5 个 `||` 串起来的黑键判断: Slint 的 `&&` / `||`
-    // 在优先级表里是 **non-associative**, 串联不安全 (见 reference/language/operators)。
     in property <[bool]> white-key-pattern: [
         true, false, true, false, true, true, false, true, false, true, false, true
     ];
-    // 16 行音高映射 (row 0 = MIDI 75 Eb5 .. row 15 = MIDI 60 C4, 与 bridge::pitch_for_lane 同口径)
     in property <[bool]> lane-is-white: [
         false, true, false, true, true, false, true, false, true, false, true, true, false, true, false, true
     ];
@@ -212,31 +98,10 @@ export component PianoRoll inherits Rectangle {
         "D#5", "D5", "C#5", "C5", "B4", "A#4", "A4", "G#4", "G4", "F#4", "F4", "E4", "D#4", "D4", "C#4", "C4"
     ];
     in-out property <int> audition-active-row: -1;
-    // 力度是 0.0–1.0 的归一化值（= `MidiNote::velocity` ÷ 127，由投影层算好）；
-    // 0–127 的量化与 960 PPQ 的对齐归模型层。
     in property <[float]> velocities: [];
 
-    // 编辑面回平 (负责人 2026-11-17 拟物重点口径): 卷帘根底/网格/车道/
-    // 力度泳道两套主题同为平色 (二期加的 §10/§12 刷已撤), 质感只留给
-    // 工具按钮、键盘本体与右键菜单 (下方三元)。
-    // ── 可见音高窗口（2026-11-18 负责人口径）────────────────────────
-    // ① 行数随面板高度铺满：下坞拖高/最大化时，下方不再出现"没有格线
-    //    也没有琴键"的空白块（原实现固定 16 行 × 14px = 224px）。
-    // ② 下界锁在 MIDI 24（C0）：C0 以下不铺车道，避免一片空。
-    //    上界仍是投影的 `base-midi-pitch + 15`（row 0 最高音），音符
-    //    位置由 `note-ys` 注入、不随本窗口变化 ⇒ 前 16 行逐像素不变。
-    // ③ 最少 8 行：面板被拖到极矮时也保留可读的最小窗口。
-    // 力度泳道占位（2026-11-18 修）：格子与琴键此前按 `height - 28` 算，而
-    // 力度泳道是贴在底部的 44px 实心块 ⇒ 最后 3 行车道与琴键被它整片盖住，
-    // 画面看上去像"格子在半空中断掉、下面没有琴键"。这里把 44px 显式扣出来：
-    // 格子/琴键止于泳道上沿，行数也跟着减，不再有被遮挡的"僵尸行"。
     property <length> velocity-lane-height: root.show-velocity-lane ? 44px : 0px;
-    // ④ 2026-11-19 修：下界曾是 8 行，但下坞压到 200px 时这里只剩 94px 可用
-    //    （200 − 标签栏 34 − 工具行 28 − 力度泳道 44），8 行 = 112px > 94px ⇒
-    //    多出来的行被 `clip: true` 从**行中间**切掉，实机上底部琴键是一条半截黑键。
-    //    改成"放得下几行就画几行"，下界退到 3 行（面板被拖到极矮时仍保留一个最小窗口）。
     property <length> ruler-height: 18px;
-    // 表头 28px + 标尺 18px。`bridge::ROLL_HEADER_HEIGHT_PX` 与本行同一数值。
     property <length> content-top: 28px + root.ruler-height;
     property <length> row-height: 14px * Math.max(1.0, Math.min(2.0, root.v-zoom));
 
@@ -244,7 +109,6 @@ export component PianoRoll inherits Rectangle {
         ? root.bar-width-px
         : max(16px, (960px / max(1, root.ticks-per-pixel)) * max(1, root.beats-per-bar));
     property <length> beat-px: root.bar-px / max(1, root.beats-per-bar);
-    // 可见区第一根小节线相对视口左沿的偏移；标尺与网格共用。
     property <length> bar-phase: root.scroll-x * 1px - root.bar-start-index * root.bar-px;
     property <int> visible-rows: Math.max(3, Math.floor((self.height - root.content-top - root.velocity-lane-height) / root.row-height));
     property <int> roll-rows: Math.min(self.visible-rows, Math.max(8, root.base-midi-pitch - 8));
@@ -258,33 +122,15 @@ export component PianoRoll inherits Rectangle {
     accessible-id: "piano-roll";
     accessible-label: @tr("虚拟化钢琴卷帘");
 
-    // ---------------------------------------------------------------- 工具矩阵 (§3.3)
-    // 与 src/input.rs 的 1..5 数字键是同一份状态: 只读 `active-tool` 的**唯一**写者住在宿主
-    // (`host::apply_action` 的 `Action::SelectTool` 臂) —— 键盘与这里的点击**共用**那一个臂
-    // (判据 `tests/tool_matrix_wiring.rs` 的第三条路径)。
-    //
-    // 本节点是 `Rectangle` + 一个**就地**的子 `TouchArea`（2026-10-08 修台账 R16）: 原先它只有
-    // `Rectangle` + `UiText` —— **没有**输入面、**没有**回调 ⇒ 用户点它没有任何反应
-    // (而 `accessible-role: button` 已经声称它是按钮)。几何 (x/y/width/height) 与外观逐像素不变。
-    //
-    // 为什么输入面是**子**节点而不是把节点自己改成 `TouchArea`: 实测 `slint-build` 1.18.1
-    // 拒绝 `TouchArea` 上的 `background` / `border-radius`（`Unknown property … in TouchArea`）
-    // —— 外观只能住在 `Rectangle` 上，因此两者叠起来（与 `console/mixer_console.slint` 的
-    // 静音 / 独奏按钮逐字同款：矩形在外、`TouchArea` 在内）。
     for tool_index in 5 : Rectangle {
         x: Tokens.space-4 + 52px * tool_index;
         y: Tokens.space-2;
         width: 48px;
         height: 20px;
-        // 二期质感: 工具钮走 §10 凸起/面板刷。扁平支 (2026-11-19 口径): 未选中**不留背板**
-        // —— 图标/文字直接落在工具条上, 选中才是唯一带底的那一格。
         background: root.active-tool-index == tool_index ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.selection.mix(Tokens.bg-shell, 0.16)) : (Tokens.texture-physical ? Tokens.panel-alt-brush : transparent);
         border-radius: Tokens.radius-sm;
         border-width: (root.active-tool-index == tool_index && !Tokens.texture-physical) ? 1px : 0px;
         border-color: Tokens.selection.with-alpha(0.85);
-        // 最前: 本组件末尾那条覆盖全高的滚动手势 `TouchArea` 也是 `root` 的兄弟,
-        // 且声明在更后面。这条 `z` 让工具行**确定**先被本节点接住
-        // (否则 Slint 的 `FrontToBack` 命中测试会把整块卷帘交给收发滚动手势的那一个)。
         z: 1;
         accessible-role: button;
         accessible-id: "piano-roll-tool-" + root.tool-names[tool_index] + "-button";
@@ -293,8 +139,6 @@ export component PianoRoll inherits Rectangle {
         accessible-item-count: 5;
         accessible-checkable: true;
         accessible-checked: root.active-tool-index == tool_index;
-        // `[UI-A11Y-003]` §7.3：无障碍动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同
-        // （同一个 `Tool::from_digit` 数字口径）。
         accessible-action-default => { root.tool-selected(tool_index + 1); }
 
         UiText {
@@ -303,15 +147,12 @@ export component PianoRoll inherits Rectangle {
             width: parent.width;
             height: parent.height;
             text: "" + (tool_index + 1) + " " + root.tool-labels[tool_index];
-            // 选中/激活 = 负责人的 愁眠 (`selection`); 播放头/读数才是 月华 (`gold-bright`)。
             color: root.active-tool-index == tool_index ? Tokens.selection : Tokens.ink-2;
             font-size: Tokens.font-size-xs;
             horizontal-alignment: center;
             overflow: elide;
         }
 
-        // 一次点击 = 一次工具选择。界面只上报**数字口径**（矩阵行号 = `Tool::digit`），
-        // 与 src/input.rs 的 1..5 数字键、与 `active-tool` 属主是同一份。
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -325,9 +166,6 @@ export component PianoRoll inherits Rectangle {
         }
     }
 
-    // 工具组与右侧"吸附 / PPQ / 音域"读数之间的一条竖分隔：
-    // 实测帧里 `5 橡皮` 与 `吸附 1/16 …` 只隔 10px、又没有分组线，读起来像同一串
-    // 连续文字（工具是**可点**的、读数是**只读**的，这两类不该贴在一起）。
     Rectangle {
         x: 264px;
         y: Tokens.space-2 + 4px;
@@ -336,8 +174,6 @@ export component PianoRoll inherits Rectangle {
         background: Tokens.line;
     }
 
-    // T-FIX-579：网格选择（音符值下拉 + 修饰循环）。两枚都只上抛下标，
-    // 视图态与 tick 换算的唯一写者住在宿主（`host::wire_roll_grid`）。
     Rectangle {
         x: 272px;
         y: Tokens.space-2;
@@ -415,8 +251,6 @@ export component PianoRoll inherits Rectangle {
     UiMonoText {
         x: 432px;
         y: Tokens.space-2;
-        // 运行期拒绝原因（`#166`）比静态读数长 ⇒ 这一行横向占满剩余宽度（左侧 x / 顶沿 y
-        // 与高度一位未改，而**没有拒绝时**文字仍是同一串、左对齐 ⇒ 像素不变）。
         width: max(0px, parent.width - 432px - 230px);
         height: 20px;
         text: root.edit-status-shown ? root.edit-status : @tr("吸附 {} · PPQ 960 · {}", root.snap-enabled ? root.grid-label : "OFF", root.pitch-range-label);
@@ -429,7 +263,6 @@ export component PianoRoll inherits Rectangle {
         accessible-value: root.edit-status-shown ? root.edit-status : @tr("吸附 {} · PPQ 960 · {}", root.snap-enabled ? root.grid-label : "OFF", root.pitch-range-label);
     }
 
-    // 右侧本地视图菜单（八度移位 / 量化 / 人性化）
     HorizontalLayout {
         x: parent.width - 222px;
         y: Tokens.space-2;
@@ -445,9 +278,6 @@ export component PianoRoll inherits Rectangle {
             border-radius: Tokens.radius-sm;
             border-width: 1px;
             border-color: Tokens.line;
-            // [UI-TEST-001] §12.2：可点击的元素必须能被控制面寻址。
-            // 此前这两颗八度按钮没有语义 ID ⇒ 自动化既点不到、也验证不了
-            // "C0 下限"（用户报过的"卷帘下方空一大片"就出在这条路径上）。
             accessible-role: button;
             accessible-id: "pitch-range-down";
             accessible-label: @tr("音域下移一个八度");
@@ -553,9 +383,6 @@ export component PianoRoll inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- T-FIX-1130 小节/拍号标尺
-    // 独立一条，随 `scroll-x` 与 `bar-start-index` 同步；小节线、拍线、标签全部由
-    // 同一份 `bar-px` 派生。标尺占 18px，网格与琴键整体下移到 `content-top`。
     Rectangle {
         x: 56px;
         y: 28px;
@@ -565,22 +392,14 @@ export component PianoRoll inherits Rectangle {
         border-width: 1px;
         border-color: Tokens.line;
         clip: true;
-        // 本组件末尾那条覆盖全高的滚动手势 TouchArea 也是 root 的兄弟且声明更后；
-        // 与工具行同一条 z=1，确保标尺的点击/拖动命中先落在本节点，而不是被滚动手势吞掉。
         z: 1;
         accessible-role: region;
         accessible-id: "piano-roll-bar-ruler";
         accessible-label: @tr("钢琴卷帘小节与拍号标尺");
 
-        // ⭐ T-FIX-2013968（审计 421 S4）：标尺本体可点击 / 拖动定位。
-        // 复用网格同一条 `roll-seek` 路径与同一套坐标换算，⛔ 不新造第二套 seek 真相源。
-        // 与编曲标尺同款：零视觉 TouchArea 放在标尺的**第一个**子元素（最底层），
-        // 其后的刻度/文本/缩放控件都无竞争者；右侧缩放条照旧在自己的 TouchArea 里接收。
         TouchArea {
             width: parent.width;
             height: parent.height;
-            // 标尺局部 x：本 Rectangle 的 x=56 已由父级承担；`roll-seek` 要的是
-            // 网格坐标系（小节刻度从 `Tokens.space-5` 起），故减掉这一格即可。
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down) {
                     root.roll-seek(max(0px, self.mouse-x - Tokens.space-5));
@@ -588,8 +407,6 @@ export component PianoRoll inherits Rectangle {
                     root.roll-seek(max(0px, self.mouse-x - Tokens.space-5));
                 }
             }
-            // z=1 让标尺先接住点击，也会先接住滚轮；原样转给同一条 `roll-wheel`，
-            // 无修饰横向仍走滚动，Shift / Option 的滚动与缩放语义逐位不变。
             scroll-event(event) => {
                 root.roll-wheel(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt);
                 accept
@@ -611,7 +428,6 @@ export component PianoRoll inherits Rectangle {
             accessible-value: root.meter-label;
         }
 
-        // 每小节一格：左沿一条实线 + 小节号；格内按 `beats-per-bar` 画拍线。
         for bar_i in root.bar-count : Rectangle {
             x: Tokens.space-5 + bar_i * root.bar-px - root.bar-phase;
             y: 0;
@@ -647,7 +463,6 @@ export component PianoRoll inherits Rectangle {
             }
         }
 
-        // 卷帘专用缩放：水平 H−/H+，纵向 V−/V+，复位 1:1。
         HorizontalLayout {
             x: parent.width - 150px;
             y: 2px;
@@ -749,26 +564,17 @@ export component PianoRoll inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- 琴键列 (真实黑白键: 白键连成平面, 黑键短一段插在上面)
-    // 2026-11-18 负责人口径：键列不再是"每行一块方砖"，改成真实钢琴的观感 ——
-    // 白键是一整片连续的浅色平面（只在 E|F、B|C 这种两个白键直接相邻处画
-    // 分隔线），黑键是从左缘伸出、比白键短一段的窄键帽，压在平面之上。
     Rectangle {
         x: 0;
         y: root.content-top;
         width: 56px;
-        // 与网格同源止于泳道上沿，避免琴键"漏"到力度泳道背后。
         height: parent.height - root.content-top - root.velocity-lane-height;
-        // 白键平面（physical 走 §12 键刷的纵向明暗，flat 仍旧平色）
         background: Tokens.roll-key-white-brush;
         clip: true;
         accessible-role: list;
         accessible-id: "piano-roll-keys";
         accessible-label: @tr("钢琴键列");
 
-        // L-07：键列从 6 个平行 `for key_index` 收成**单一行循环**（同一行内按状态
-        // 画分隔线 / 黑键帽 / 试听高亮 / C 锚点 / 音名）。节点仍按 roll-rows 线性，
-        // 但不再为每种状态各跑一遍、各实例化一遍整列。
         for key_index in root.roll-rows : Rectangle {
             x: 0px;
             y: root.row-height * key_index;
@@ -776,7 +582,6 @@ export component PianoRoll inherits Rectangle {
             height: root.row-height;
             background: transparent;
 
-            // 白键分隔线：只有本行是白键才画（与下一行白键贴合）。
             Rectangle {
                 visible: root.row-is-white(key_index);
                 x: 0px;
@@ -786,7 +591,6 @@ export component PianoRoll inherits Rectangle {
                 background: Tokens.roll-key-split;
             }
 
-            // 短黑键：宽度只有白键的 6 成，纵向留缝。
             Rectangle {
                 visible: !root.row-is-white(key_index);
                 x: 0px;
@@ -807,7 +611,6 @@ export component PianoRoll inherits Rectangle {
                 }
             }
 
-            // 试听/敲击时整行提亮（白键行同样显示）。
             Rectangle {
                 visible: root.audition-active-row == key_index && root.row-is-white(key_index);
                 x: 0px;
@@ -817,7 +620,6 @@ export component PianoRoll inherits Rectangle {
                 background: Tokens.selection.with-alpha(0.55);
             }
 
-            // C 音（八度锚点）标示点。
             Rectangle {
                 visible: root.row-pitch(key_index).mod(12) == 0;
                 x: 6px;
@@ -828,7 +630,6 @@ export component PianoRoll inherits Rectangle {
                 background: Theme.track-synth;
             }
 
-            // 音名：投影给的前 16 行照旧显示，展开出来的行只画键面（不造假标签）。
             UiMonoText {
                 visible: key_index < root.lane-key-labels.length && root.row-pitch(key_index).mod(12) == 0;
                 x: 36px;
@@ -844,16 +645,11 @@ export component PianoRoll inherits Rectangle {
             }
         }
     }
-    // ---------------------------------------------------------------- 卷帘网格 (高对比黑白键背景 + 清晰格线)
     roll_grid := Rectangle {
         x: 56px;
         y: root.content-top;
         width: parent.width - 56px;
-        // 止于力度泳道上沿（此前是 `parent.height - 28px`，底部 44px 被泳道盖住）。
         height: parent.height - root.content-top - root.velocity-lane-height;
-        // 网格底 (2026-11-17 口径): flat 回平 Tokens.bg-lane 平色;
-        // physical 按 Bitwig 截图采样提亮到 #20272e (Wang 定:
-        // 拟物版卷帘背景太深), 下方车道三档与分隔线同幅上移。
         background: Tokens.texture-physical ? Tokens.bg-lane : Tokens.bg-lane;
         clip: true;
 
@@ -861,15 +657,11 @@ export component PianoRoll inherits Rectangle {
         accessible-id: "piano-roll-grid";
         accessible-label: @tr("音符网格画布");
 
-        // 横向音高车道：行数 = root.roll-rows（随面板铺满、下界锁 C0），
-        // 前 16 行的色档与旧版逐像素一致（根音行 / 白键行 / 黑键行）。
         for lane_index in root.roll-rows : Rectangle {
             x: 0;
             y: root.row-height * lane_index;
             width: parent.width;
             height: root.row-height;
-            // C 行不再整行铺一条亮线（一整条 14px 的 #414751 会在整屏横着切出
-            // 一道"灰带"，抢音符的视线）；根部只把底边线加重一档，行本身走车道色。
             background: (!root.row-is-white(lane_index)) ? Tokens.roll-lane-black : Tokens.roll-lane-white;
 
             Rectangle {
@@ -877,32 +669,17 @@ export component PianoRoll inherits Rectangle {
                 y: parent.height - 1px;
                 width: parent.width;
                 height: 1px;
-                // 八度根音把底边线加重到"小节线"那一档（grid-bar）；
-                // 其余行走 grid-row 强度层令牌 —— 旧写法 bg-lane2 在 yeban 扁平主题下
-                // (#272c31) 与 roll-lane-black (#272c31) 完全相同、与白车道 (#2d3238)
-                // 几乎相同 ⇒ 横线等于没画。grid-row 由 skin-grid-row 经 grid-strength
-                // 派生，1:1 下可见且随强度档变化；C 行仍用 grid-bar 档。
                 background: (root.row-pitch(lane_index).mod(12) == 0) ? Tokens.grid-bar : Tokens.grid-row;
             }
         }
-        // 纵向网格：**小节 / 拍 / 2 的幂细分**三级，全部落在真实 tick 轴上。
-        // `grid-step-ticks` 由宿主按缩放算出（240 → 480 → 960…，每档 ×2），
-        // 所以缩放只改细分倍率，⛔ 不再把 8px 写死成"拍"：默认 30 tpp、PPQ 960
-        // 下 1/16 = 240 tick = 8px；60 tpp 时自动升为 480 tick（半拍）才保持 8px 线距。
-        // 240 条仍按可视宽度铺满（1920px / 8px），scroll 后第一条线取 step 的整数倍，
-        // 与音符共用 `tick_to_px`，不会相对音符漂移。
         for grid_index in root.grid-line-count : Rectangle {
             property <int> grid-step: Math.max(1, root.grid-step-ticks);
             property <int> grid-tick: root.grid-first-tick + grid_index * grid-step;
             x: Tokens.space-5 + (grid-tick * 1px / Math.max(1, root.ticks-per-pixel)) - root.scroll-x * 1px;
             y: 0;
-            // 一条网格线必须是 1px 的线，⛔ 不是一拍宽的竖带：宽度取 beat-px 会让
-            // 相邻线互相叠成 32px 的深色竖条，把音符区整片压暗（T-FIX-2005496）。
             width: 1px;
             height: parent.height;
             visible: self.x >= -1px && self.x <= parent.width + 1px;
-            // 分档：小节线 → `grid-bar`；拍线 → 60% 底纹；细分线 → 28% 底纹。
-            // ⛔ 不给细分线再加第二套颜色：三级靠**同色不同透明度**，不铺成竖栅栏。
             background: root.grid-bar-ticks > 0 && grid-tick.mod(root.grid-bar-ticks) == 0
                 ? Tokens.grid-bar
                 : (root.grid-beat-ticks > 0 && grid-tick.mod(root.grid-beat-ticks) == 0
@@ -910,29 +687,17 @@ export component PianoRoll inherits Rectangle {
                     : Tokens.bg-lane2.with-alpha(0.28));
         }
 
-        // ------------------------------------------------------------ 音符图元
-        // [UI-TEST-001] `note-{ulid}-rect`
         for note_ulid[note_index] in root.note-ulids : Rectangle {
-            // 拖动期的**草稿预览**：只有被拖的那一个身份跟着宿主算好的位移走。
-            // ⛔ 界面不做位置算术 —— `note-drag-preview-*` 是宿主用既有的
-            // `tick_to_px` / `PITCH_LANE_HEIGHT_PX` 算好的逻辑像素；没有手势时两项恒为 0
-            // ⇒ 未拖动时与旧基准**逐像素相同**（避免无谓的基准重生成）。
             x: Tokens.space-5 + root.note-positions[note_index]
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dx * 1px : 0px);
             y: root.note-ys[note_index] * Math.max(1.0, Math.min(2.0, root.v-zoom))
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dy * Math.max(1.0, Math.min(2.0, root.v-zoom)) * 1px : 0px);
             width: root.note-widths[note_index];
-            // 块高必须留在本行之内：`NOTE_INSET_Y_PX(2) + 10 <= 14`。原先是 12px
-            // 配 6px 内缩（6+12=18），每个块都跨过行底线 4px —— 就是"方块压在水平线上"。
             height: 10px * Math.max(1.0, Math.min(2.0, root.v-zoom));
-            // 力度 → 底色（对齐 Logic：音符块按力度上色）。三档走同一支色相的
-            // 明度阶梯，不铺彩虹：低力度压暗、高力度提亮，整屏仍只有一个视觉重心。
             background: root.velocities[note_index] < 0.35 ? Tokens.note-vel-low
                 : (root.velocities[note_index] < 0.7 ? Tokens.note-vel-mid : Tokens.note-vel-high);
             border-radius: Tokens.radius-sm;
 
-            // 块内那条横线：**相对长度 = 力度**（Logic 的标志性读法，"力度 67"就是这根线的长度）。
-            // 底色 + 内线两路冗余编码，色弱的人也能读出力度高低。
             Rectangle {
                 x: 2px;
                 y: 4px;
@@ -941,10 +706,6 @@ export component PianoRoll inherits Rectangle {
                 background: Tokens.note-vel-mark;
                 border-radius: 1px;
             }
-            // 微时值标记（T-FIX-675）：微时值非零的音符在块右沿贴一条 4px 宽的竖条，
-            // 1:1 截图可辨。纯视觉子元素 —— 没有 TouchArea / 回调 / accessible-id，
-            // ⛔ 不改变音符框的命中与选中语义；窄块（宽 < 4px）时竖条收窄到块宽，
-            // 不越过左沿。未带微时值的音符没有这一子元素 ⇒ 默认帧逐像素不变。
             if root.note-has-micro-timing[note_index] : Rectangle {
                 x: parent.width - Math.min(4px, parent.width);
                 y: 0px;
@@ -952,11 +713,6 @@ export component PianoRoll inherits Rectangle {
                 height: parent.height;
                 background: Tokens.warn-amber;
             }
-            // 选中态：加边框而**不改填充**（第 504 轮实测：当时**没有任何**"选中色"令牌可用, 用真实的 `gold-bright`） ⇒ 未选中时与旧基准一致（避免无谓的基准重生成）。
-            // (2026-10-06: 现在确实有了一支 `accent`, 但它的角色是"整份界面只准出现一次"的强调色, 已经给了 AI 提案徽章; 这里**故意**不用它。)
-            // (2026-10-07: 负责人把「选区」给了 愁眠 ⇒ 换用新的 `selection`；它的 brand 分支
-            //  = Tokens.skin-mute = `gold-bright`, 所以**品牌分支**（`--theme brand`, 2026-10-07 之前的
-            //  默认主题）的边框字节一位未变。)
             border-width: root.note-selected[note_index] ? 2px : 0px;
             border-color: root.note-selected[note_index] ? Tokens.selection : transparent;
             accessible-role: list-item;
@@ -965,47 +721,28 @@ export component PianoRoll inherits Rectangle {
             accessible-item-index: note_index;
             accessible-item-count: root.note-ulids.length;
             accessible-item-selectable: true;
-            // 实测教训（第 504 轮）：这里此前硬编码 `note_index == 0`, 即**谎报第一个音符永远被选中**。
             accessible-item-selected: root.note-selected[note_index];
         }
 
-        // AI 建议层 (§9.1)：⛔ 今天**不画**。
-        //
-        // 曾有一个静态示意块（`note-suggestion-overlay-rect`，标签 "AI 建议音符 (待采纳)"）——
-        // 它没有任何提案数据源：界面侧**没有**"当前待采纳的提案身份"这一表示（提案抽屉的
-        // 四个数据面属性默认全空、没有宿主写者；逐条证据见 `src/host.rs` 的
-        // `action_has_implementation` 文档里 `AcceptAiSuggestion` 那一段），所以那块
-        // "待采纳音符"只是一个永远在场的假建议。与 `musical_pr_drawer_declares_no_demo_proposals`
-        // 同一条纪律：能力不存在就不画。真落地时要先有提案来源（领域 `Domain.proposals`
-        // → 投影 → 注入），再按 §9.1 的 45% 半透明 + 虚线描边重画这一层。
     }
 
-    // ---------------------------------------------------------------- 力度泳道 (§3.3 力度工具)
-    // `[UI-NOTE-003]` 力度臂需要"车道顶沿在本组件局部坐标系里的位置"（指针 y 的零点）。
-    // 由本元素**上报**（`velocity-lane-top`），而不是让宿主再算一次 `height - 44px`。
     velocity-lane := Rectangle {
         x: 0;
-        // 单一来源：高度与格子/琴键的扣减共用 `velocity-lane-height`。
         y: parent.height - root.velocity-lane-height;
         width: parent.width;
         height: root.velocity-lane-height;
-        // 力度泳道回平 (2026-11-17 口径): 两套主题同为 bg-panel 平色。
         background: Tokens.bg-panel;
         visible: root.show-velocity-lane;
         accessible-role: region;
         accessible-id: "piano-roll-velocity-lane";
         accessible-label: @tr("力度泳道");
 
-        // 顶沿分隔线（2026-11-19 修）：穹道底色与上方节奏区同族，4x 放大下两区之间
-        // 看不出边界，力度柱像"浮在格子底下的一截颜色"。补 1px 硬边把两区切开。
         Rectangle {
             y: 0;
             width: parent.width;
             height: 1px;
             background: Tokens.line-strong;
         }
-        // 柱底基线：柱高上限 28px + 底边距 4px，此前柱底是悬空的，读数只能靠目测对齐。
-        // 给一条横贯全宽的基线，127 与 0 都有落脚点（指针反解仍走 velocity-lane-top，不变）。
         Rectangle {
             y: parent.height - 4px;
             width: parent.width;
@@ -1013,9 +750,6 @@ export component PianoRoll inherits Rectangle {
             background: Tokens.line;
         }
 
-        // 泳道左侧缺一个语义标签：一排柱子紧贴格子区，4x 帧里读不出"这排是力度"。
-        // T-FIX-2005668 / 审计 259：此前的 ASCII `VEL` 小签是硬编码、八语词表全缺，
-        // 现改走 `@tr` 并补齐八语（`i18n_coverage` ②要求 msgid 全集相等）。
         UiMonoText {
             x: 8px;
             y: 6px;
@@ -1024,8 +758,6 @@ export component PianoRoll inherits Rectangle {
             font-size: Tokens.font-size-xs;
         }
 
-        // 力度数值输入（T-FIX-2005102）：Windows 实机没有可键入的力度入口。
-        // 只是文本框 —— 解析 / 范围 / 唯一选中音符 / 提交全在宿主；回车才提交。
         Rectangle {
             x: 10px;
             y: 22px;
@@ -1065,13 +797,7 @@ export component PianoRoll inherits Rectangle {
             }
         }
 
-        // `for <标识符>[i] in <model>` 必须带声明标识符；本切片把它从 `_` 换成 `note_ulid`，
-        // 因为力度臂的草稿预览要按**身份**选中被拖的那一根柱（见 arrangement_view.slint 的注释）。
         for note_ulid[velocity_index] in root.note-ulids : Rectangle {
-            // 被拖的那一根柱按**草稿**画，其余按投影注入的 `velocities[i]`。
-            // 没有手势时 `note-drag-ulid` 是空串 ⇒ 恒取投影值 ⇒ 未拖动时与旧基准逐像素相同。
-            // 写成一个局部属性而不是把三元式抄两遍：`y` 与 `height` 必须来自**同一个**读数，
-            // 抄两遍就可能让柱顶与柱高各说各话。
             property <float> velocity_reading:
                 note_ulid == root.note-drag-ulid
                     ? root.note-drag-preview-velocity
@@ -1081,8 +807,6 @@ export component PianoRoll inherits Rectangle {
             width: 6px;
             height: 28px * velocity_reading;
             background: Tokens.gold-deep;
-            // T-FIX-2005977 / 审计 126 F-07：选中音符的力度柱与卷帘选中音符同口径
-            // 加可辨边框；只读 `note-selected[velocity_index]`，不改力度编辑手势与提交路径。
             border-width: root.note-selected[velocity_index] ? 2px : 0px;
             border-color: root.note-selected[velocity_index] ? Tokens.selection : transparent;
             border-radius: Tokens.radius-sm;
@@ -1092,26 +816,13 @@ export component PianoRoll inherits Rectangle {
             accessible-value-minimum: 0;
             accessible-value-maximum: 127;
             accessible-value-step: 1;
-            // 屏读器读到的必须是**这一根柱**的力度（0–127），与柱高同源：
-            // `velocity_reading` 已是 0..=127 ÷ 127 的投影值 ⇒ 乘回 127 取整。⛔ 不再写死
-            // 字面量 `"100"`（那会让每一根柱都自称 100，与画面互相矛盾）。
             accessible-value: "" + Math.round(velocity_reading * 127);
-            // 无这条动作 = Windows UIA `SetValue` 写成功但工程一位不动（本单根因之一）。
             accessible-action-set-value(v) => {
                 root.velocity-set-value-requested(velocity_index, v);
             }
         }
     }
 
-    // ---------------------------------------------------------------- 走带光标 [UI-MCP-002]
-    // x = 56px（卷帘时间轴左沿）+ Tokens.space-5（音符 / 网格同款 12px 起点内缩）
-    // + tick ÷ ticks_per_pixel − 滚动偏移：保证 tick 0 与第 1 小节线、start_tick=0 音符
-    // 左沿逐像素对齐；同时外层按 [56px, parent.width) `clip: true` 裁剪，横向滚动时绝不向左
-    // 越界盖住琴键列。`playhead-ticks` 唯一写者 = `host::apply_transport`。
-    //
-    // ⭐ T-FIX-1127：`playhead-hit-x` 是竖线在**本组件坐标系**里的列，供下方输入面的
-    // `down` 判定"按在走带光标上"——命中则拖动光标定位 transport，⛔ 不走框选清空选区。
-    // 与竖线自身的 `x` 逐字同源（同一个 56px + space-5 + tick÷tpp − scroll），不新造口径。
     property <length> playhead-hit-x: 56px + Tokens.space-5
         + (root.playhead-ticks / max(1, root.ticks-per-pixel)) * 1px
         - root.scroll-x * 1px;
@@ -1119,7 +830,6 @@ export component PianoRoll inherits Rectangle {
         x: 56px;
         y: root.content-top;
         width: parent.width - 56px;
-        // 走带光标同样止于泳道上沿：否则光标会穿过力度柱画到组件最底。
         height: parent.height - root.content-top - root.velocity-lane-height;
         clip: true;
 
@@ -1129,15 +839,6 @@ export component PianoRoll inherits Rectangle {
             y: 0px;
             width: 3px;
             height: parent.height;
-            // 播放头颜色（T-FIX-2003166，ISS-MX3D580R-E61FBB）：与编曲区播放头
-            // 同一结构——1px 芯线 Tokens.playhead 外套 1px skin-text-strong
-            // 描边。深色自绘主题下芯线就是纯白 skin-text-strong，对卷帘最深
-            // 行底 Tokens.bg-panel-alt（黑键行）实算 17.23:1（编曲区同量级
-            // 17.87:1）；设计系统主题下芯线是 Palette.foreground（#000000），
-            // 在浅色车道底上 18.43:1，在深色行底上只有 1.49:1，由描边
-            // 13.10:1 兜底——判据按 max(芯线，描边) ≥ 3:1 验收。只改本落点，
-            // ⛔ 不动 Tokens.gold-bright 本体（时间码/读数仍用它）。本线无标尺
-            // 带内段与顶部标记，只有这一根竖线。
             background: Tokens.skin-text-strong;
             accessible-role: slider;
             accessible-id: "piano-roll-playhead";
@@ -1151,34 +852,18 @@ export component PianoRoll inherits Rectangle {
                 height: parent.height;
                 background: Tokens.playhead;
             }
-            // ⭐ T-FIX-1127：从"假成功"改成真定位。屏读器读到的 `accessible-value`
-            // 是时间码 `BBB.BB.TTT`，写回来的就是同一格式 ⇒ 交给 `roll-seek-bar`，
-            // 由 host 的 `ruler_seek_tick_from_text` 解析（与标尺 SetValue 同一入口）。
-            // ⛔ 不再让 ValuePattern 静默吞掉写入（现象：写 '002.01.000' 返回成功、
-            // 值仍 '001.01.000'）。
             accessible-action-set-value(v) => { root.roll-seek-bar(v); }
         }
     }
 
-    // 覆盖泳道的输入面：按住并水平拖动 ⇒ 报告水平增量（向右拖 ⇒ 内容左移 ⇒ 偏移增加）。
     property <length> drag-last-x: 0px;
     property <bool> dragging: false;
-    // ⭐ T-FIX-1127：指针按在走带光标竖线上 ⇒ 这一拖是"拖动光标定位 transport"，
-    // ⛔ 不是框选（那会清空音符选区）也不是滚动。命中判定在 `down` 用 `playhead-hit-x`。
     property <bool> playhead-dragging: false;
-    // `[UI-NOTE-003]` 手势分类的四个**界面本地**读数（都不进模型）：
-    //   `drag-origin-*` = 按下时的指针位置（绘制帧）；
-    //   `drag-moved`    = 位移是否越过了规范的 **4px** 阈值（越过 = 拖拽，没越过 = 单击）；
-    //   `note-dragging` = 宿主已**接管**这一拖（选择工具 + 按在音符上）。
     property <length> drag-origin-x: 0px;
     property <length> drag-origin-y: 0px;
     property <bool> drag-moved: false;
     property <bool> note-dragging: false;
-    // ⭐ 框选草稿（ISS-MWTFLI5C-10E44F）：只在选择工具的空白拖拽期存在；
-    // `marquee-active == false` ⇒ 不画、不命中、默认帧逐像素不变。
     property <bool> marquee-active: false;
-    // ⭐ 按下时的加选修饰位（Shift / Ctrl / Meta 任一）：单击、空白单击与框选**同一份**；
-    // 按下时算一次，抬起前松开修饰键也保持本次手势的加选语义（T-FIX-220）。
     property <bool> pointer-additive: false;
     property <bool> marquee-additive: false;
     property <length> marquee-origin-x: 0px;
@@ -1187,13 +872,9 @@ export component PianoRoll inherits Rectangle {
     property <length> marquee-y: 0px;
     property <length> marquee-w: 0px;
     property <length> marquee-h: 0px;
-    // ⭐ 右键菜单的弹出位置（卷帘局部坐标，右键按下那一刻写；菜单宽 150px、高 64px，
-    // 贴边时向内收 —— 菜单不得被窗口边缘裁掉）。
     property <length> context-menu-x: 0px;
     property <length> context-menu-y: 0px;
     TouchArea {
-        // `[UI-TEST-001]` §12.2 稳定语义元素寻址：拖动滚动手势面必须有 `accessible-id`
-        // （与 `ui/` 下其它关键节点同一族），否则无头注入只能靠像素坐标 —— 那正是被禁的做法。
         accessible-role: region;
         accessible-id: "piano-roll-scroll-area";
         accessible-label: @tr("卷帘拖动手势面");
@@ -1201,17 +882,8 @@ export component PianoRoll inherits Rectangle {
             root.roll-wheel(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt);
             accept
         }
-        // 本版本 `PointerEvent` **没有** `delta-x`（编译期报 "Cannot access the field 'delta-x'"），
-        // 本版本的 `PointerEvent` 也**没有** `position`，位置只能取 `TouchArea` 自己的 `mouse-x`。用 `last - now` 表示"向右拖 ⇒ 内容左移 ⇒ 偏移增加"。
-        //
-        // ⚠ 这里有一条**判定顺序**上的契约（本切片新增）：`up` **只在位移未越 4px 阈值时**
-        // 才 fired 一次 `clicked`。在此之前 `up` 无条件 fired `clicked` ⇒ 用铅笔（或橡皮擦）
-        // 在空白处滚动一下，松手处就会**插进一个音符** —— 滚动手势被当成了单击。
         pointer-event(event) => {
             if event.button == PointerEventButton.right {
-                // ⭐ 右键：只开上下文菜单。`down` 记位置并 `show()`；`move` / `up` /
-                // `cancel` 一律不滚动、不拖音符、不单击 —— 右键抬起要是落进下面
-                // 的 `up` 支，会把一次右键误认成左键单击（铅笔会在松手处插音符）。
                 if event.kind == PointerEventKind.down {
                     root.context-menu-x = self.mouse-x > root.width - 150px ? root.width - 150px : self.mouse-x;
                     root.context-menu-y = self.mouse-y > root.height - 128px ? root.height - 128px : self.mouse-y;
@@ -1221,12 +893,6 @@ export component PianoRoll inherits Rectangle {
                 root.pointer-additive = event.modifiers.shift
                     || event.modifiers.control
                     || event.modifiers.meta;
-                // ⭐ T-FIX-1127：按在走带光标竖线上（±6px 容差，且不在琴键列/工具行）⇒
-                // 这一拖是"拖动光标定位", 立即上报一次定位并接管手势；⛔ 不走框选
-                // （现象：拖光标把音符选区清空了）。局部 x 直接交给 main 的标尺入口。
-                // T-FIX-1130 基线修复：走带光标拖动只在选择工具下成立。T-FIX-1127 的
-                // 命中窗口（±6px）在 tick 0 与铅笔 / 剪刀 / 橡皮的落点重叠，会把编辑
-                // 单击吞成 seek（`roll_edit_tools` 4 条红）。编辑工具必须优先落到网格。
                 if root.active-tool == 1 && self.mouse-x >= 56px
                     && self.mouse-y >= root.content-top
                     && (self.mouse-x - root.playhead-hit-x > -6px
@@ -1238,7 +904,6 @@ export component PianoRoll inherits Rectangle {
                     root.drag-moved = false;
                     root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
                 } else if self.mouse-x < 56px && self.mouse-y >= root.content-top {
-                    // T-FIX-764：按 roll-rows 全量映射，不能夹到 15（低行会弹成第 16 行的音）。
                     root.audition-active-row = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - root.content-top) / root.row-height)));
                     root.dragging = false;
                     root.note-dragging = false;
@@ -1249,12 +914,8 @@ export component PianoRoll inherits Rectangle {
                     root.drag-origin-y = self.mouse-y;
                     root.drag-moved = false;
                     root.drag-last-x = self.mouse-x;
-                    // 先问宿主"这一按是不是**移动音符**"（选择工具 + 命中音符）。
-                    // 接管 ⇒ ⛔ 不滚动（两条手势通道互斥，⛔ 不双重处理）。
                     root.note-dragging = root.note-drag-grab(self.mouse-x, self.mouse-y, root.velocity-lane-top);
                     root.dragging = !root.note-dragging;
-                    // ⭐ 选择工具（1）+ 空白（宿主没接管音符拖动）⇒ 框选，⛔ 不滚动。
-                    // 其它工具与"按在音符上"一律保持原语义（滚动 / 拖音符）。
                     if !root.note-dragging && root.active-tool == 1 {
                         root.dragging = false;
                         root.marquee-active = true;
@@ -1270,7 +931,6 @@ export component PianoRoll inherits Rectangle {
                     }
                 }
             } else if event.kind == PointerEventKind.up {
-                // ⭐ T-FIX-1127：拖动光标收尾——只清标志；⛔ 不触发 clicked（那会清空选区）。
                 if root.playhead-dragging {
                     root.playhead-dragging = false;
                     root.drag-moved = false;
@@ -1279,8 +939,6 @@ export component PianoRoll inherits Rectangle {
                     root.audition-active-row = -1;
                     root.piano-key-released(prev);
                 } else if root.marquee-active {
-                    // ⭐ 框选收尾：拖过阈值 ⇒ 上抛矩形给宿主做命中；没拖 ⇒ 当一次空白单击
-                    // （清空选区）。两条都**不滚动**、不写工程。
                     let additive = root.marquee-additive;
                     let moved = root.drag-moved;
                     let x1 = root.marquee-origin-x;
@@ -1300,27 +958,20 @@ export component PianoRoll inherits Rectangle {
                     if root.note-dragging {
                         root.note-dragging = false;
                         if root.drag-moved {
-                            // 越了 4px ⇒ 这一抬是**拖拽**的收尾（提交恰好一个原子 Op）。
                             root.note-drag-release(self.mouse-x, self.mouse-y);
                         } else {
-                            // 没越阈值 ⇒ 这一抬是一次**单击**（选择工具点音符 = 选中它）。
                             root.clicked(self.mouse-x, self.mouse-y, root.pointer-additive);
                         }
                     } else if !root.drag-moved {
-                        // 空白处：只有**没越阈值**的抬起才算一次单击（选中 / 清除选区）。
                         root.clicked(self.mouse-x, self.mouse-y, root.pointer-additive);
                     }
                     root.drag-moved = false;
                 }
             } else if event.kind == PointerEventKind.move {
-                // ⭐ T-FIX-1127：拖动走带光标期间，每次 move 都上报定位（不设 drag-moved，
-                // ⛔ 因此 up 分支不会误判成一次"清空选区"的空白单击）。
                 if root.playhead-dragging {
                     root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
                 } else if root.audition-active-row >= 0 {
-                    // 琴键列滑动滑奏（glissando）：越过新琴键行时先释放前音再触发新音
                     if self.mouse-y >= root.content-top {
-                        // T-FIX-764：滑奏同样按 roll-rows 全量映射，越过 16 行后继续取真实行。
                         let hovered = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - root.content-top) / root.row-height)));
                         if hovered != root.audition-active-row {
                             let prev = root.audition-active-row;
@@ -1330,8 +981,6 @@ export component PianoRoll inherits Rectangle {
                         }
                     }
                 } else {
-                    // 阈值判定用**两个方向各自比较**而不是 `abs(...)`：Slint 的 `length`
-                    // 绝对值函数在这里没有必要，比较是纯量运算、无歧义。
                     if !root.drag-moved
                         && ((self.mouse-x - root.drag-origin-x) > 4px
                             || (root.drag-origin-x - self.mouse-x) > 4px
@@ -1340,12 +989,10 @@ export component PianoRoll inherits Rectangle {
                         root.drag-moved = true;
                     }
                     if root.note-dragging {
-                        // 拖拽臂：越阈值之后才更新草稿（小抖动不改草稿）。
                         if root.drag-moved {
                             root.note-drag-move(self.mouse-x, self.mouse-y);
                         }
                     } else if root.marquee-active {
-                        // ⭐ 框选草稿：越阈值后按"起点↔当前"重算矩形（两个方向都归一）。
                         if root.drag-moved {
                             root.marquee-x = Math.min(root.marquee-origin-x, self.mouse-x);
                             root.marquee-y = Math.min(root.marquee-origin-y, self.mouse-y);
@@ -1358,9 +1005,6 @@ export component PianoRoll inherits Rectangle {
                     }
                 }
             } else {
-                // `cancel`（指针离开窗口 / 控件被禁用）：与 `up` 一样是收尾，
-                // 但这一拖**不算数** ⇒ 丢弃草稿、⛔ 不提交。
-                // ⭐ T-FIX-1127：光标拖动被取消也只清标志，⛔ 不动选区。
                 root.playhead-dragging = false;
                 if root.audition-active-row >= 0 {
                     let prev = root.audition-active-row;
@@ -1370,7 +1014,6 @@ export component PianoRoll inherits Rectangle {
                 root.dragging = false;
                 root.drag-moved = false;
                 if root.marquee-active {
-                    // 框选草稿与其它草稿同一纪律：cancel ⇒ 丢弃，⛔ 不改选区。
                     root.marquee-active = false;
                     root.marquee-w = 0px;
                     root.marquee-h = 0px;
@@ -1381,19 +1024,11 @@ export component PianoRoll inherits Rectangle {
                 }
             }
         }
-        // `[UI-NOTE-003]` 力度工具的**双击**：Slint 在**第二次**抬起时触发它
-        // （`i-slint-core-1.18.1/items/input_items.rs`：`click_count % 2 == 1`；`check_repeat`
-        // 只在**两次按下**间隔 < `click_interval` 且位移 < 10 逻辑像素时递增 `click_count`），
-        // 且它在 `clicked` **之后**触发。落点与上面 `pointer-event` 里的
-        // `root.clicked(...)` 逐字同一帧（同一个 `self.mouse-x/y`）—— 界面只报坐标，
-        // 工具门 / 命中 / 提交全在宿主派发器里。
         double-clicked => {
             root.double-clicked(self.mouse-x, self.mouse-y);
         }
     }
 
-    // ⭐ 框选矩形（ISS-MWTFLI5C-10E44F）：只有 `marquee-active` 时才画一帧，
-    //    默认帧（false）不产生任何像素；无 TouchArea ⇒ 不抢指针事件。
     if root.marquee-active : Rectangle {
         x: root.marquee-x;
         y: root.marquee-y;
@@ -1404,11 +1039,6 @@ export component PianoRoll inherits Rectangle {
         border-width: 1px;
     }
 
-    // ⭐ 右键上下文菜单（`PopupWindow`，Slint 1.18 原生弹出层，与 std `ComboBox`
-    // 的下拉同款）：默认不显示、不占命中、不进默认帧；`show()` 时落在
-    // `context-menu-x/y`（卷帘局部坐标）；点项外任意处自动关（`close-on-click-outside`）。
-    // 菜单项在弹出层**内**调外部回调（`root.humanize-requested()`）是允许的方向
-    // （禁的是反向：外部访问弹出层内的元素）；点中后显式 `close()` 再上抛。
     context-menu-popup := PopupWindow {
         x: root.context-menu-x;
         y: root.context-menu-y;
@@ -1417,7 +1047,6 @@ export component PianoRoll inherits Rectangle {
         close-policy: close-on-click-outside;
 
         Rectangle {
-            // 二期质感: 右键菜单走 §10 面板刷 (flat 走色值支, 同根底注)。
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -1558,7 +1187,6 @@ export component PianoRoll inherits Rectangle {
         }
     }
 
-    // T-FIX-579：网格音符值清单（与右键菜单同一种 PopupWindow；默认不显示）。
     grid-popup := PopupWindow {
         x: 272px;
         y: 26px;
@@ -1575,7 +1203,6 @@ export component PianoRoll inherits Rectangle {
 
             VerticalLayout {
                 width: parent.width;
-                // T-FIX-2003530：吸附开关放在网格清单最上面，和"选哪个格子"同一个入口。
                 Rectangle {
                     height: 24px;
                     background: root.snap-enabled ? Tokens.gold-deep : transparent;

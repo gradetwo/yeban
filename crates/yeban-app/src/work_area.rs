@@ -1,73 +1,12 @@
 //! 屏幕工作区（work area）读取，以及"把窗口收进工作区"的**唯一**判据 —— T-FIX-224。
-//!
-//! ## 这一层在修什么（`ISS-MWTUUI0U-3599DC`）
-//!
-//! `.slint` 的 `preferred-width/height` 是**常量** 1600×920，`reset_window_layout`
-//! 也把同一个常量喂给 `set_size`。常量与屏幕无关 ⇒ 在工作区逻辑高只有 724 的
-//! 150% DPI 小屏上，窗口底边 196 逻辑像素从一开始就在屏幕外：「另存为模板」的
-//! 动作行与主界面底部状态栏都点不到。实测读数（物理 2266×1146 / 逻辑 1510×764，
-//! 任务栏占 60px）：窗口 2422×1436 物理，右溢 308、底溢 502。
-//!
-//! 本模块只做两件事：**读工作区**、**收敛尺寸**。调用点全部在
-//! [`crate::host`]（`apply_window_layout` / `reset_window_layout` /
-//! `fit_window_to_work_area`），界面层不读这里。
-//!
-//! ## 两个口径必须分开：整窗 vs 内容区
-//!
-//! - 系统的"工作区"（`SPI_GETWORKAREA` / `visibleFrame` / `_NET_WORKAREA`）
-//!   说的是**整窗**可以占的屏幕区域；
-//! - Slint 的 `Window::size()` / `set_size(LogicalSize)` 是**内容区**（winit 的
-//!   inner size），不含边框与标题栏。
-//!
-//! 两者不换算就会出现"客户区明明收到 1510×724，`GetWindowRect` 仍是 2287×1142"
-//! 的假通过（本机 144 DPI 实测差 22×86 物理像素，含原生菜单条 30px）。所以对外暴露的是
-//! **可用内容区**（[`client_area_physical`]，已扣非客户区），而不是裸工作区。
-//!
-//! ## 口径：主屏 + 系统 DPI，两者必须同源
-//!
-//! 工作区与缩放比**不能**各取一个来源：混用会在"窗口在副屏、缩放取主屏"时算出
-//! 一个既不属于这块屏也不属于那块屏的数。本模块统一取**主屏**工作区与其 DPI
-//! （Windows 侧是 `SPI_GETWORKAREA` + `GetDpiForSystem`，二者都只认主屏/系统值）。
-//!
-//! ## 各平台的来源
-//!
-//! | 平台 | 工作区来源 | 原始口径 | 缩放来源 |
-//! | --- | --- | --- | --- |
-//! | Windows | `SystemParametersInfoW(SPI_GETWORKAREA)` | 物理像素（进程 per-monitor-v2 感知，系统不虚化） | `GetDpiForSystem()/96` |
-//! | macOS | `NSScreen.mainScreen.visibleFrame` | 点（已扣菜单栏与 Dock） | 主屏 `backingScaleFactor` |
-//! | Linux/X11 | 根窗口属性 `_NET_WORKAREA`（4×CARDINAL） | 根窗口像素 | 调用方递进来的窗口缩放比 |
-//! | Linux/Wayland、其它 | 无可靠信号 ⇒ `None` | 不收敛（保持 `.slint` preferred） | — |
-//!
-//! Wayland 没有"全局工作区"这个概念（每个 surface 由合成器摆放），硬编一个数反而
-//! 更糟 ⇒ 显式返回 `None`，调用方原样保留 preferred 尺寸，行为与本票之前一致。
-//!
-//! ## 为什么缩放比不问 Slint
-//!
-//! `run()` 之前 winit 窗口还没创建，`Window::scale_factor()` 返回默认 1.0；而
-//! 收敛必须在**首帧之前**做完（否则用户先看到一帧溢出，再看着窗口缩一下）。
-//! 所以 Windows 走 `GetDpiForSystem`，macOS 用主屏 backing，Linux 用调用方递进来的值。
-//!
-//! ## 已知边界
-//!
-//! - **非客户区只扣了 Windows**：macOS / Linux 这一项是 `(0, 0)` —— 两边的精确
-//!   来源都要求"已经有窗口"（`+[NSWindow frameRectForContentRect:styleMask:]`
-//!   要构造 `NSRect`；X11 的 `_NET_FRAME_EXTENTS` 要窗口 id），而收敛必须发生在
-//!   首帧之前。⇒ 这两条腿在"刚好塞满工作区"的屏上仍会多出约一个标题栏，
-//!   需要实机校准；本票不写"看着像对"的代码。
-//! - 多显示器：只按主屏算。窗口在副屏且副屏更小时不会被收（留待后续票）。
-//! - 最大化：恢复的布局若标记 `maximized`，尺寸由窗口管理器决定，本模块不插手。
 
 /// 期望尺寸（逻辑像素）：与 `.slint` 的 `preferred-width/height` 同步维护。
-///
-/// ⛔ 这两个数**不再**被直接喂给 `set_size`：`reset_window_layout` 也走
-/// [`fit_size`]，否则「恢复默认布局」会把窗口重新顶到屏幕外。
 pub const PREFERRED: (f64, f64) = (1600.0, 920.0);
 
 /// 最小尺寸（逻辑像素）：与 `.slint` 的 `min-width/min-height` 同步维护。
 pub const MIN: (f64, f64) = (1200.0, 700.0);
 
 /// 可用区域，**逻辑像素**，带原点（主屏工作区原点通常是 `(0, 0)`，
-/// 任务栏在左/上时不是）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Area {
     /// 区域左上角的 x（屏幕坐标）。
@@ -121,11 +60,6 @@ pub struct PhysicalArea {
 }
 
 /// 读主屏**可用内容区**（逻辑像素，已扣非客户区）。
-///
-/// `ui_scale` 是调用方手上的窗口缩放比（`Window::scale_factor()`）；只有 Linux
-/// 会用它，Windows/macOS 各自从系统取更可靠的值（见模块文档）。
-///
-/// `None` = 本平台没有可靠信号，调用方保持现状（⛔ 不要拿一个猜的数字代替）。
 #[must_use]
 pub fn primary_logical(ui_scale: f32) -> Option<Area> {
     let physical = client_area_physical()?;
@@ -142,11 +76,6 @@ pub fn primary_logical(ui_scale: f32) -> Option<Area> {
 }
 
 /// 当前生效的窗口缩放比（物理像素 → 逻辑像素）。
-///
-/// 与 [`primary_logical`] 用的是**同一个**来源：Windows 是系统 DPI、macOS 是主屏
-/// backing、Linux 是调用方递进来的 `ui_scale`。`run()` 之前 Slint 的
-/// `Window::scale_factor()` 还是 1.0，**不能**拿它直接折算逻辑尺寸（[T-FIX-1129]
-/// 的 1050 物理高就是这么被当成 1050 逻辑高、再被 `min-height=700` 夹回去的）。
 #[must_use]
 pub fn effective_scale_factor(ui_scale: f32) -> f64 {
     let scale = effective_scale(ui_scale);
@@ -158,19 +87,12 @@ pub fn effective_scale_factor(ui_scale: f32) -> f64 {
 }
 
 /// 把**物理**内尺寸折成 Slint 的逻辑尺寸（`window-min-*` / `set_size` 的口径）。
-///
-/// 用途：恢复布局时先按工作区把物理尺寸夹好，再把同一个尺寸折成逻辑值去下调
-/// `.slint` 的最小尺寸 —— 两边必须同源，否则小屏上 `set_size` 会被最小尺寸
-/// 静默夹回去（[T-FIX-1129]）。
 #[must_use]
 pub fn logical_size_for_physical(size: (u32, u32), ui_scale: f32) -> (f64, f64) {
     logical_size_at_scale(size, effective_scale_factor(ui_scale))
 }
 
 /// 纯函数：按**给定**缩放比把物理内尺寸折成逻辑尺寸。
-///
-/// 与 [`logical_size_for_physical`] 的区别只在缩放比来源：这里显式传入，
-/// 便于单测钉住 150% / 100% 两条算术，不受运行单测的进程 DPI 感知状态影响。
 #[must_use]
 pub fn logical_size_at_scale(size: (u32, u32), scale: f64) -> (f64, f64) {
     let scale = if scale.is_finite() && scale > 0.05 {
@@ -182,10 +104,6 @@ pub fn logical_size_at_scale(size: (u32, u32), scale: f64) -> (f64, f64) {
 }
 
 /// 主屏**可用内容区**的物理像素形态 = 工作区 − 非客户区（边框 + 标题栏）。
-///
-/// 为什么要减：见模块文档"两个口径必须分开"。`AdjustWindowRectExForDpi` 在本机
-/// 144 DPI 下给出的非客户区是 22×86 物理像素（含原生菜单条，见 [`frame_physical`]），
-/// 与真实窗口的 `GetWindowRect − 客户区` 逐像素吻合。
 #[must_use]
 pub fn client_area_physical() -> Option<PhysicalArea> {
     let work = primary_work_area_physical()?;
@@ -203,13 +121,6 @@ pub fn client_area_physical() -> Option<PhysicalArea> {
 }
 
 /// 把期望尺寸收进可用区域。
-///
-/// 顺序是 **min → max(下限) → min(区域)**：先按区域封顶，再抬到最小尺寸，
-/// 最后再压一次 —— 区域比 `min-*` 还小时以区域为准（宁可小于最小尺寸，
-/// 也不许溢出屏幕，那正是本票要修的形态）。
-///
-/// 向下取整到整逻辑像素：Slint 的 `LogicalSize` 是 `f32`，留小数会让
-/// 「窗口右沿」落在半像素上，截图读数对不齐。
 #[must_use]
 pub fn fit_size(wanted: (f64, f64), min: (f64, f64), area: Area) -> (f64, f64) {
     let w = wanted.0.min(area.width).max(min.0).min(area.width).max(1.0);
@@ -223,9 +134,6 @@ pub fn fit_size(wanted: (f64, f64), min: (f64, f64), area: Area) -> (f64, f64) {
 }
 
 /// [`PREFERRED`] 的便捷形态：装得下就原样返回 1600×920，装不下才收。
-///
-/// 返回 `None` = 读不到工作区，调用方**不要**动窗口（大屏行为不变的字面含义：
-/// 连一次多余的 `set_size` 都不发）。
 #[must_use]
 pub fn fit_preferred(ui_scale: f32) -> Option<(f64, f64)> {
     let area = primary_logical(ui_scale)?;
@@ -236,15 +144,6 @@ pub fn fit_preferred(ui_scale: f32) -> Option<(f64, f64)> {
 }
 
 /// 恢复布局的几何按**物理**口径夹：尺寸不超可用区，位置推回区内。
-///
-/// 为什么是物理：[`crate::settings::WindowGeometry`] 存的是 `Window::size()/
-/// position()` 的原值（物理像素），`apply_window_layout` 也用
-/// `PhysicalSize`/`PhysicalPosition` 写回。换成逻辑再换回去只会多一次舍入。
-///
-/// 位置也要夹 —— 只夹尺寸不够：本机实测的恢复几何是 `(152,152)` 起、2422 宽，
-/// 即使把宽度收到 2266，右沿仍是 152+2266 > 2266。
-///
-/// 区域读不到时调用方传 [`PhysicalArea`] 的零值，本函数原样返回（别乱动）。
 #[must_use]
 pub fn fit_physical_rect(
     size: (u32, u32),
@@ -256,8 +155,6 @@ pub fn fit_physical_rect(
     }
     let w = size.0.min(area.width);
     let h = size.1.min(area.height);
-    // 用 i64 算上界：窗口比区域还大时 `area - self` 会变成负数，i32 减法没错但
-    // 语义要显式表达成"夹到区域原点"。
     let max_x = i64::from(area.x) + i64::from(area.width) - i64::from(w);
     let max_y = i64::from(area.y) + i64::from(area.height) - i64::from(h);
     let x = i64::from(pos.0).clamp(i64::from(area.x), max_x.max(i64::from(area.x)));
@@ -298,16 +195,12 @@ fn primary_work_area_physical() -> Option<PhysicalArea> {
     Some(PhysicalArea {
         x: rect.left,
         y: rect.top,
-        // 已判过 > 0 ⇒ i32 → u32 无损。
         width: width as u32,
         height: height as u32,
     })
 }
 
 /// Windows 的缩放比：系统 DPI / 96。
-///
-/// `run()` 之前 Slint 的窗口还没建，`scale_factor()` 是 1.0；`GetDpiForSystem`
-/// 不受这个影响，且与 `SPI_GETWORKAREA` 同为主屏口径。
 #[cfg(windows)]
 fn effective_scale(_ui_scale: f32) -> f64 {
     let dpi = system_dpi();
@@ -323,30 +216,9 @@ fn system_dpi() -> u32 {
 }
 
 /// Windows：非客户区（左右边框 + 标题栏 + 下边框 + **原生菜单条**）的物理尺寸。
-///
-/// 用 `AdjustWindowRectExForDpi` 按 `WS_OVERLAPPEDWINDOW` 算，而不是拿
-/// `GetSystemMetrics` 的四个分量自己拼：后者要判断"要不要加 padded border、
-/// 下边框算不算标题栏、菜单条在不在"，而前者是系统对"这个样式在这个 DPI 下
-/// 会被加多少"的唯一权威答案。
-///
-/// `b_menu` 必须传 `TRUE`：根窗口**无条件**声明了 `MenuBar`（`ui/app.slint:1187`），
-/// Windows 上 Slint 把它做成真正的 Win32 菜单（不画在客户区里），菜单条高度属于
-/// 非客户区 —— 漏掉它就是本机实测的 30px（`SM_CYMENU@144 = 30`）。两个口径的
-/// 差别是可验证的：
-///
-/// | 口径 | 结果（144 DPI） |
-/// | --- | --- |
-/// | `AdjustWindowRectExForDpi(b_menu=FALSE)` | 22×56 |
-/// | `AdjustWindowRectExForDpi(b_menu=TRUE)` | 22×**86** |
-/// | 真实窗口 `GetWindowRect − GetClientRect` | 22×**86** |
-///
-/// 传 `TRUE` 的**失效方向是安全的**：万一某天原生菜单没建起来（走了 Slint 的
-/// 客户区内回退实现），这里会高估 30px ⇒ 窗口比"刚好塞满"再小一点点，不会溢出。
 #[cfg(windows)]
 fn frame_physical() -> (u32, u32) {
     use windows_sys::Win32::Foundation::RECT;
-    // `AdjustWindowRectExForDpi` 在 windows-sys 里挂在 `UI::HiDpi`（不在
-    // `WindowsAndMessaging` —— 0.61 的分组如此），两个 feature 都已启用。
     use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
     use windows_sys::Win32::UI::WindowsAndMessaging::WS_OVERLAPPEDWINDOW;
 
@@ -361,7 +233,6 @@ fn frame_physical() -> (u32, u32) {
     let ok =
         unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, 1, 0, system_dpi()) };
     if ok == 0 {
-        // 算不出来就按 0 处理：宁可少让几个像素，也不要凭空编一个边框宽度。
         return (0, 0);
     }
     let w = rect.right - rect.left;
@@ -373,9 +244,6 @@ fn frame_physical() -> (u32, u32) {
 }
 
 /// macOS：`NSScreen.mainScreen.visibleFrame`。
-///
-/// `visibleFrame` 是**点**（逻辑像素，已扣菜单栏与 Dock），乘上主屏 backing
-/// 缩放比才与 Windows 侧同为物理像素 —— 全模块统一"物理进来，除以缩放比变逻辑"。
 #[cfg(target_os = "macos")]
 fn primary_work_area_physical() -> Option<PhysicalArea> {
     let (w, h, backing) = macos_visible_frame()?;
@@ -386,8 +254,6 @@ fn primary_work_area_physical() -> Option<PhysicalArea> {
     if !(w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0) {
         return None;
     }
-    // 屏幕原点由 AppKit 定（主屏原点为 (0,0)，上方屏幕 y 为负），这里不拿它做
-    // 位置换算 —— 恢复布局那条路只在"钳到区内"时用到原点，见 `fit_physical_rect`。
     Some(PhysicalArea {
         x: 0,
         y: 0,
@@ -401,8 +267,6 @@ fn macos_visible_frame() -> Option<(f64, f64, f64)> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSScreen;
 
-    // 工作区只在主线程问（NSScreen 是 MainThreadOnly）：调用点都在 `run()` 之前
-    // 的主线程上；`new()` 返回 None 说明不在主线程 ⇒ 老实放弃。
     let mtm = MainThreadMarker::new()?;
     let screen = NSScreen::mainScreen(mtm)?;
     let frame = screen.visibleFrame();
@@ -429,9 +293,6 @@ fn frame_physical() -> (u32, u32) {
 }
 
 /// Linux/X11：根窗口属性 `_NET_WORKAREA`。
-///
-/// 值是 4 个 CARDINAL：`[x, y, w, h]`，单位是根窗口像素。没有窗口管理器
-/// （或 Wayland 下 `DISPLAY` 打不开）⇒ `None`。
 #[cfg(target_os = "linux")]
 fn primary_work_area_physical() -> Option<PhysicalArea> {
     use std::ffi::c_void;
@@ -475,7 +336,6 @@ fn primary_work_area_physical() -> Option<PhysicalArea> {
         );
         let ok = status == 0 && !prop.is_null() && nitems >= 4 && actual_format == 32;
         let values = if ok {
-            // 32 位 CARDINAL 在 Xlib 里按 long 存放 ⇒ 按 `c_long` 读。
             let values = prop.cast::<c_long>();
             Some((*values, *values.add(1), *values.add(2), *values.add(3)))
         } else {
@@ -533,6 +393,5 @@ fn frame_physical() -> (u32, u32) {
 
 #[cfg(target_os = "macos")]
 fn round_to_u32(value: f64) -> u32 {
-    // 点宽是 f64（CGFloat）；负数与 NaN 已在调用方挡掉。
     value.round().clamp(1.0, f64::from(u32::MAX)) as u32
 }

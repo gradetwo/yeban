@@ -1,44 +1,4 @@
 //! 零依赖 PNG 编码器（只用 **stored deflate**）—— `[UI-MCP-003]` Golden 图的落盘格式。
-//!
-//! ## 为什么自己写而不加 `png` / `image` crate（二选一的理由）
-//!
-//! 任务允许"自己写一个只用 stored-deflate 的零依赖 PNG 写入器"或"加 `png` crate"。
-//! 这里选**自己写**，理由是三条**可核验**的工程后果，不是"少个依赖更优雅"：
-//!
-//! 1. **不让 Golden 的产出依赖一个我们无法判定的压缩器**。CI 的判据是"像素一致"，
-//!    不是"压缩率一致"；stored deflate 的字节是**完全确定**的（同一输入 ⇒ 同一 PNG 字节，
-//!    无 zlib 版本/CPU/优化级别变量），因此 PNG 的 SHA-256 可以直接进断言。
-//!    `png` crate 走的是系统/内置 zlib，压缩字节随版本变化 —— 那会让"文件哈希"这种最便宜的
-//!    判据失效。
-//! 2. **零新增许可与零依赖图漂移**。引入 `png`（+ `flate2`/`miniz_oxide`）要重新走
-//!    `license_inventory.py` + `cargo-deny`；本线已经因为引入 `slint` 而必须重生成一次
-//!    依赖清单，没有理由再加一层。
-//! 3. **可被独立解码器验证**：stored deflate 的 IDAT 可以被标准 zlib `inflate` 解开，
-//!    所以"我们写的 PNG 是合法 PNG"这条判据可以**在本机**用 `python3 zlib` 真跑，
-//!    不必等 CI（见 `docs/ledger/ui-test-port-notes.md` §本机判据）。
-//!
-//! ## 代价（必须说清，不许静默）
-//!
-//! stored deflate **不做熵编码**，所以文件体积 ≈ `宽 × 高 × 3 + 开销`
-//! （1080p ≈ 6.2 MB）。仓库红线（`AGENTS.md` §2 红线 9 / 守卫 G06）禁止提交 >10MB 的单文件，
-//! 因此：
-//! - [`encode_rgb8_limited`] 让"Golden 超过自设上限"变成**显式错误**，而不是某天被 G06 拦下；
-//! - 真正要**提交进仓库**的 Golden 应当是小尺寸截图（例如 960×540 ≈ 1.5 MB）或改用压缩器产出，
-//!   这一点已登记为 needs（见 notes）。
-//!
-//! 规范来源 (Normative)：
-//! - `[UI-MCP-003]` UI/UX §12.5 —— Framebuffer 编码为 PNG 二进制流；
-//! - `[MUST-GATE-015]` 路线图 §5 —— Golden 尺寸非零且非全黑。
-//!
-//! 格式依据（逐条核验过，不是凭记忆）：
-//! - PNG 规范 RFC 2083 / W3C PNG (Second Edition)：签名、IHDR/IDAT/IEND 块结构、
-//!   chunk = `长度(BE) + 类型 + 数据 + CRC32(类型+数据)`，truecolor 8-bit 为 color type 2，
-//!   filter type 0 为 None <https://www.w3.org/TR/PNG/>；
-//! - DEFLATE 的 stored（未压缩）块：RFC 1951 §3.2.4，块头 3 bit（BFINAL + BTYPE=00）
-//!   补齐到字节边界，随后 `LEN`/`NLEN` 小端 16 位，`LEN ≤ 65535`
-//!   <https://www.rfc-editor.org/rfc/rfc1951#section-3.2.4>；
-//! - zlib 容器：RFC 1950，2 字节头 + deflate 数据 + 4 字节大端 Adler-32
-//!   <https://www.rfc-editor.org/rfc/rfc1950>。
 
 use crate::image::{ImageError, Rgb8Image};
 
@@ -84,9 +44,6 @@ impl From<ImageError> for PngError {
 }
 
 /// CRC-32（IEEE 802.3 / CRC-32/ISO-HDLC，反射多项式 `0xEDB88320`），用于 PNG 每个块的校验。
-///
-/// 逐位实现（不预生成 256 项表）：Golden 编码是每个用例一次的冷路径，一张表换来的
-/// 常数级提速在这里没有意义，而少一份静态数据就少一份被误改的可能。
 #[must_use]
 pub fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
@@ -148,9 +105,6 @@ pub fn encode_rgb8_limited(image: &Rgb8Image, limit: usize) -> Result<Vec<u8>, P
 }
 
 /// 编码后的**精确**字节数（不真正编码），供调用方在截图前就决定要不要落盘。
-///
-/// 推导：签名 8 + IHDR(4+4+13+4) + IDAT(4+4+`idat`+4) + IEND(4+4+0+4)，
-/// 其中 `idat = 2(zlib 头) + 5*块数 + 原始字节 + 4(Adler-32)`，合计 `原始字节 + 5*块数 + 63`。
 #[must_use]
 pub fn encoded_len(image: &Rgb8Image) -> usize {
     let raw = filtered_len(image);
@@ -177,14 +131,11 @@ fn filtered_scanlines(image: &Rgb8Image) -> Vec<u8> {
 /// 把原始数据包成 zlib 流（CMF/FLG + stored deflate 块 + Adler-32）。
 fn zlib_stored(raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(raw.len() + raw.len() / 65_535 * 5 + 6);
-    // CMF: CM=8(deflate), CINFO=7(32K window) -> 0x78
-    // FLG: FCHECK 使 (CMF<<8|FLG) % 31 == 0, FDICT=0, FLEVEL=0 -> 0x01
     out.push(0x78);
     out.push(0x01);
 
     let mut chunks = raw.chunks(65_535).peekable();
     if raw.is_empty() {
-        // 空数据也要有一个 final 空块，否则解压器读不到 BFINAL。
         out.extend_from_slice(&[0x01, 0x00, 0x00, 0xff, 0xff]);
     }
     while let Some(chunk) = chunks.next() {

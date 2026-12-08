@@ -1,19 +1,4 @@
 //! 帮助系统的宿主应用层：把手册 / 速查 / 引导 / 课程四块的数据面写进
-//! `MainWindow` 属性，并接住界面上报的回调。由 `host::wire_help_system`
-//! 注册，命令入口（`help-manual` 等四条）也在 host 的命令分发里落到这里。
-//!
-//! 状态纪律：引导与课程状态以 `help_state` 的落盘文件为跨启动的事实源，
-//! 每次动作都是「读 → 改 → 写」一轮；落盘失败只降级为本次会话不持久化，⛔ 不挡界面——但失败
-//! 必须被用户看见（T-FIX-311）：写失败时按落点走 `report_notice` 错误级
-//! 常驻提示或课程反馈区，⛔ 不许只打 stderr 就当没发生。
-//!
-//! T-FIX-328 修订：落盘失败时磁盘是旧的，进行中的课只在内存里；若每次
-//! 动作仍从磁盘重读，`check_current_step` 会因磁盘上没有 active_lesson
-//! 而直接 return，步永远推不上去。所以本模块另记一份会话态
-//! （[`SESSION_STATE`]，按设置文件路径分键）：改状态的入口每次都把改后
-//! 状态记进来，读状态时有缓存就以缓存为准。同一进程内 HelpState 的唯一
-//! 写入口就是本模块的三处 save，磁盘不可能比缓存新（成功落盘后两者一
-//! 致）；进程外改设置文件需重启才生效。UI 线程调用，不进实时音频回调。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -33,8 +18,6 @@ use crate::ui::{
     SilenceCheckRow as UiSilenceCheckRow,
 };
 use crate::undo::UndoPort;
-
-// --------------------------------------------------------------------- 手册
 
 /// 打开用户手册：写入章节目录并呈现当前章（首次打开是第一章）。
 pub fn open_manual(ui: &MainWindow) {
@@ -70,7 +53,6 @@ pub fn close_manual(ui: &MainWindow) {
 }
 
 /// 按锚点打开帮助的结果（T-FIX-487）：调用方只看这个枚举，
-/// ⛔ 不许再拿锚点名字符串去全文里猜落点。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HelpTopicOutcome {
     /// 已打开某章（值为章节 id）。
@@ -86,11 +68,6 @@ pub enum HelpTopicOutcome {
 }
 
 /// 按锚点打开帮助的唯一入口（T-FIX-487）：注册表精确匹配
-/// （[`manual::resolve_help_anchor`]），⛔ 不做子串/前缀/模糊匹配——
-/// 同名 UI id（如 `export-wav-dialog`）不在表里就是未覆盖。
-/// `Present` 的章节锚点落到对应章、`Present` 的入口锚点走既有入口；
-/// `Missing` / `External` / 表外锚点什么都不打开，按当前语言报一条
-/// 信息级提示（[`crate::host::report_notice`]），⛔ 不静默。
 pub fn open_help_topic(ui: &MainWindow, anchor: &str, port: &Rc<UndoPort>) -> HelpTopicOutcome {
     use manual::HelpTopicStatus;
     let Some(row) = manual::resolve_help_anchor(anchor) else {
@@ -132,8 +109,6 @@ pub fn open_help_topic(ui: &MainWindow, anchor: &str, port: &Rc<UndoPort>) -> He
             }
             HelpTopicOutcome::OpenedEntry(entry)
         }
-        // 注册表自洽性：`Present` 行必有且仅有一个落点；走到这里说明表坏了，
-        // 判据 `help_anchor_registry` 会先红。运行时按 Unknown 处理，不猜。
         _ => {
             crate::host::report_notice(
                 ui,
@@ -162,9 +137,6 @@ fn help_topic_notice(notice: HelpTopicNotice, anchor: &str) -> String {
 }
 
 /// 在 `lang` 下的完整展示文案。锚点名是命令参数，原样进占位、不译。
-/// 九语模板表住在本文件，由单测逐语看守；不走 Slint 的 `@tr`/`.po`
-/// （`@tr` 是 Slint 编译期宏，Rust 代码调不了；`.po` 里加一条没有 `@tr`
-/// 调用点的词条会被 `i18n_coverage` 的词表精确相等判据当孤儿条打红）。
 #[must_use]
 fn help_topic_notice_in(notice: HelpTopicNotice, anchor: &str, lang: Language) -> String {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -263,14 +235,7 @@ fn help_topic_notice_in(notice: HelpTopicNotice, anchor: &str, lang: Language) -
     }
 }
 
-// --------------------------------------------------------------------- 速查
-
 /// 打开快捷键速查：行数据现算自 `cli::shortcut_rows()`（与
-/// `--print-shortcuts` 同一张策略表），⛔ 不手抄第二份键位表。
-/// ⭐ T-FIX-2003219：再接 `cli::ui_shortcut_rows()`（解析表**放行**、界面层
-/// **执行**的六格）。过去只印主表 ⇒ 用户在速查里找不到 I/H/Q/T/D/F4，
-/// 只能去 `app.slint` 的 `key-pressed` 臂里翻；`help-shortcuts` 的行数
-/// 判据与主表同源，`onboarding_help` 的行数对账随之覆盖两张表。
 pub fn open_shortcuts(ui: &MainWindow) {
     let rows: Vec<HelpShortcutRow> = crate::cli::shortcut_rows()
         .iter()
@@ -287,8 +252,6 @@ pub fn open_shortcuts(ui: &MainWindow) {
             HelpShortcutRow {
                 keys: SharedString::from(keys.as_str()),
                 action: SharedString::from(action.as_str()),
-                // 界面直达键全是已落地的真分支（`UiShortcutRow` 没有 `implemented`
-                // 列 —— 它登记的六格在 `app.slint` 里都有对应臂）。
                 status: SharedString::from(""),
             }
         }))
@@ -302,17 +265,7 @@ pub fn close_shortcuts(ui: &MainWindow) {
     ui.set_help_shortcuts_open(false);
 }
 
-// ----------------------------------------------------------- 静音排查清单（T-FIX-2005133）
-
 /// 打开静音排查清单：**现取**当前运行状态再判定，⛔ 不缓存上一次的「通过」。
-///
-/// 四项检查的数据来源：
-/// * 输出设备 / 采样率 —— 「设置 → 音频」状态行（引擎宿主的活读数）；
-/// * 轨道静音 —— 当前工程主总线之外各轨的 `mute` / `solo` 位；
-/// * 总线电平 —— 走带是否在播放 + 主总线电平表读数。
-///
-/// 工程未开或读数未刷新 ⇒ 对应项由 [`crate::silence_check`] 写「未检测」，
-/// 界面不会自行补绿灯。
 pub fn open_silence_checklist(ui: &MainWindow, port: &Rc<UndoPort>, output_status: Option<&str>) {
     refresh_silence_checklist(ui, port, output_status);
     ui.set_silence_checklist_open(true);
@@ -351,8 +304,6 @@ pub fn refresh_silence_checklist(
     };
 
     let snapshot = Snapshot {
-        // 生产入口会传入引擎的活读数（不依赖用户先开过设置面板）；测试/无引擎
-        // 装配退回界面已有的状态行，仍然只认真实文本。
         output_status: output_status
             .map_or_else(|| ui.get_audio_device_status().to_string(), str::to_owned),
         project_rate_hz,
@@ -384,7 +335,6 @@ pub fn close_silence_checklist(ui: &MainWindow) {
 }
 
 /// 把策略表的规范写法 `Cmd/Ctrl+S → 保存工程` 拆成（键位， 说明），
-/// 并按当前平台折叠 `Cmd/Ctrl+`（与 cli 的 `--print-shortcuts` 渲染同口径）。
 fn split_shortcut_label(label: &str) -> (String, String) {
     let single = if cfg!(target_os = "macos") {
         "Cmd+"
@@ -397,8 +347,6 @@ fn split_shortcut_label(label: &str) -> (String, String) {
         None => (folded, String::new()),
     }
 }
-
-// --------------------------------------------------------------------- 引导
 
 /// 导览的一步：讲哪个真实区域、切步时要不要先把界面导航过去。
 struct TourStep {
@@ -467,11 +415,6 @@ fn tour_steps() -> Vec<TourStep> {
 }
 
 /// 打开新手引导（从第一步开始）。
-///
-/// T-FIX-814：重开时先清掉上一次的终态（finished / dismissed）。否则用户从
-/// 「帮助 → 新手引导」重开、界面明明停在 1/7，settings 里却仍写着
-/// `onboarding_finished=true`；之后点「跳过导览」只关层，状态与可见性继续
-/// 相反。清态只在确有终态时落盘，首次启动不会多写一次设置。
 pub fn open_onboarding(ui: &MainWindow) {
     clear_terminal_state_for_open(ui);
     apply_onboarding_step(ui, 0);
@@ -490,12 +433,8 @@ fn clear_terminal_state_for_open(ui: &MainWindow) {
 }
 
 /// 首次启动自动打开引导的唯一入口（仅 `main.rs` 的真实装配调用）：
-/// 落盘状态说「该弹」（没点过不再显示、没走完过）才弹。返回是否弹了。
 #[must_use]
 pub fn show_onboarding_if_first_launch(ui: &MainWindow) -> bool {
-    // 启动选择器与新手引导是两条独立的“自动打开”路：同一时刻至多一个
-    // 自动弹窗。选择器优先；它开着时引导不自动打开，Cancel 也不会在
-    // 关闭后补弹第二个（ISS-MX1ZK074-81A761 第 1 条）。
     if ui.get_startup_chooser_open() {
         return false;
     }
@@ -507,11 +446,6 @@ pub fn show_onboarding_if_first_launch(ui: &MainWindow) -> bool {
 }
 
 /// 启动时的引导决策：**显式打开工程**（`--open <path>`）跳过首次启动引导。
-///
-/// `--open` 是明确要求“把这份工程作为当前工程”，不是第一次看应用；
-/// 再叠一张吞掉整窗指针的模态卡片，会让下方面板页签/轨道行都点不动，
-/// 与用户的直接意图相反。帮助菜单仍可随时重开引导（`help-onboarding`）。
-/// 普通（无 `--open`）启动保持既有首次启动语义。
 #[must_use]
 pub fn show_onboarding_for_launch(ui: &MainWindow, explicit_project: bool) -> bool {
     if explicit_project {
@@ -575,7 +509,6 @@ pub fn onboarding_dismiss_forever(ui: &MainWindow) {
 }
 
 /// 落盘失败的事项闭集（两处调用点各一；T-FIX-447，形态同
-/// `settings::SaveFailureSubject`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HelpSaveFailureSubject {
     /// 新手引导设置（`update_state`）。
@@ -617,16 +550,6 @@ impl HelpSaveFailureSubject {
 }
 
 /// 落盘失败的可见文案（与 [`crate::host::report_notice`] 的错误级口径一致）：
-/// 本次已生效、下次启动可能回退——用户必须看见这句话，⛔ 不许只打 stderr。
-///
-/// T-FIX-447：旧实现拼了一条硬编码中文串，英文态下提示条 / 课程反馈区照样
-/// 显示中文。文案是常驻 UI 显示（错误级常驻提示与课程反馈区），按
-/// `docs/app-i18n-notes.md` §4 收尾补记（2026-11-17 裁定）须译；形态与
-/// T-FIX-432 的设置警告同款——事项与模板按当前语言渲染
-/// （[`save_failure_message_in`]），九语模板表住在本文件，由单测逐语看守；
-/// 不走 Slint 的 `@tr`/`.po`（`@tr` 是 Slint 编译期宏，Rust 代码调不了；
-/// `.po` 里加一条没有 `@tr` 调用点的词条会被 `i18n_coverage` 的词表精确
-/// 相等判据当孤儿条打红）。错误原文按 §4 口径不译，原样进占位。
 fn save_failure_message(
     subject: HelpSaveFailureSubject,
     error: &help_state::HelpStateError,
@@ -635,7 +558,6 @@ fn save_failure_message(
 }
 
 /// 在 `lang` 下的完整展示文案。中文态与 T-FIX-311 原文逐字相同（单测钉死）；
-/// 错误原文不译，原样进占位。
 #[must_use]
 fn save_failure_message_in(
     subject: HelpSaveFailureSubject,
@@ -674,7 +596,6 @@ fn save_failure_message_in(
 }
 
 /// T-FIX-328：本会话内最后一次改过的 [`HelpState`]（按设置文件路径分键）。
-/// 见模块头的状态纪律修订：改状态的入口每次都把改后状态记进来。
 static SESSION_STATE: Mutex<BTreeMap<PathBuf, HelpState>> = Mutex::new(BTreeMap::new());
 
 fn remember_session_state(state: &HelpState) {
@@ -684,7 +605,6 @@ fn remember_session_state(state: &HelpState) {
 }
 
 /// 取本会话的 [`HelpState`]：有缓存就以缓存为准（见 [`SESSION_STATE`]），
-/// 否则从磁盘读。锁坏了就退回磁盘读，不挡界面。
 fn load_session_state() -> HelpState {
     if let Ok(guard) = SESSION_STATE.lock()
         && let Some(cached) = guard.get(&crate::settings::settings_path())
@@ -698,8 +618,6 @@ fn update_state(ui: &MainWindow, edit: impl FnOnce(&mut HelpState)) {
     let mut state = load_session_state();
     edit(&mut state);
     remember_session_state(&state);
-    // T-FIX-311：写失败走 report_notice 错误级常驻提示（引导层随即关闭，
-    // 课程反馈区看不见，只能走提示条 + toast）；本次仍按改后状态走。
     if let Err(error) = help_state::save(&state) {
         eprintln!("[yeban-app] 新手引导设置落盘失败（下次启动可能回退）: {error}");
         crate::host::report_notice(
@@ -709,8 +627,6 @@ fn update_state(ui: &MainWindow, edit: impl FnOnce(&mut HelpState)) {
         );
     }
 }
-
-// --------------------------------------------------------------------- 课程
 
 /// 打开教学课程抽屉：刷新课程列表与（若有）进行中课程的当前步。
 pub fn open_lessons(ui: &MainWindow, port: &Rc<UndoPort>) {
@@ -724,8 +640,6 @@ pub fn close_lessons(ui: &MainWindow) {
 }
 
 /// 开始 / 继续一节课。新开课时把当前轨道 id 集合记为判定基准落盘；
-/// 继续同一节课沿用原基准（基准一换，之前的活就白做了 ⇒ ⛔ 不重记）。
-/// 已完成的课重开 = 从第一步重新来，进度清零、基准重记。
 pub fn start_lesson(ui: &MainWindow, port: &Rc<UndoPort>, lesson_id: &str) {
     let lesson = some_or_return!(lessons::lesson(lesson_id));
     let mut state = load_session_state();
@@ -751,11 +665,7 @@ pub fn start_lesson(ui: &MainWindow, port: &Rc<UndoPort>, lesson_id: &str) {
             current_step: 0,
         });
     }
-    // T-FIX-328：先记会话态——落盘失败时磁盘仍是旧的，后面的刷新与
-    // check_current_step 都靠这份内存态找进行中的课。
     remember_session_state(&state);
-    // T-FIX-311：写失败不静默——课程反馈区写明本次已生效、下次启动可能
-    // 回退；开课本身不失败（进行中课程按内存状态走）。
     match help_state::save(&state) {
         Ok(()) => ui.set_lesson_feedback(SharedString::from("")),
         Err(error) => {
@@ -770,7 +680,6 @@ pub fn start_lesson(ui: &MainWindow, port: &Rc<UndoPort>, lesson_id: &str) {
 }
 
 /// 「完成本步（检查）」：对真实工程跑判定。通过才推进并落盘；
-/// 不通过只写反馈（还差什么，数字来自判定器的实测进度），步不推进。
 pub fn check_current_step(ui: &MainWindow, port: &Rc<UndoPort>) {
     let mut state = load_session_state();
     let active = some_or_return!(state.active_lesson.clone());
@@ -794,11 +703,7 @@ pub fn check_current_step(ui: &MainWindow, port: &Rc<UndoPort>) {
         } else if let Some(active) = state.active_lesson.as_mut() {
             active.current_step = next;
         }
-        // T-FIX-328：步推进了就记会话态——落盘失败时下一次检查仍靠这份
-        // 内存态找进行中的课与当前步。
         remember_session_state(&state);
-        // T-FIX-311：写失败不静默——课程反馈区写明本次已生效、下次启动可能
-        // 回退；步已在内存里推进（判定过了），不因落盘失败回滚。
         match help_state::save(&state) {
             Ok(()) => ui.set_lesson_feedback(SharedString::from("")),
             Err(error) => {
@@ -827,9 +732,6 @@ pub fn exit_lesson(ui: &MainWindow) {
 }
 
 /// 工程提交 / 撤销 / 重做后的课程实测进度刷新。
-///
-/// 只在课程抽屉打开且正在上课时动界面：其它时候不做任何评估，避免把
-/// 每次工程提交都变成一次课程判定。判定仍只读真实工程状态。
 pub fn refresh_active_lesson(ui: &MainWindow, port: &UndoPort) {
     if !ui.get_lessons_open() || !ui.get_lesson_active() {
         return;
@@ -845,8 +747,6 @@ fn refresh_lessons(ui: &MainWindow, port: &Rc<UndoPort>) {
 }
 
 /// 与 [`refresh_lessons`] 同款，但以调用方手里的内存态为准，不从磁盘重读。
-/// T-FIX-328：落盘失败时磁盘上没有新进度，重读会把刚开的课 / 刚推进的步
-/// 在界面上又关掉；start_lesson / check_current_step 必须按内存态刷新。
 fn refresh_lessons_with_state(ui: &MainWindow, port: &Rc<UndoPort>, state: &HelpState) {
     refresh_lesson_rows(ui, state);
     match &state.active_lesson {

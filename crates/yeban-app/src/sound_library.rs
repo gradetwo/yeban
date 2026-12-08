@@ -1,58 +1,4 @@
 //! 音源管理（line/sound-library-manager，Wang 2026-11-17 令）：主菜单
-//! 「设置 → 音源管理...」背后的**纯逻辑层** —— 已安装音源库扫描、
-//! 可下载目录解析与拉取、包下载 → 校验 → 解包安装、删除。
-//!
-//! 学的是 Logic Pro Sound Library 管理器的**思想**（已安装 / 可下载分开
-//! 管、下载完先校验再装、装完出现在已安装列表里），布局与代码形态按
-//! 夜半自己的规矩走：本模块只做事，界面住在
-//! `ui/dialogs/sound_library_dialog.slint`，接线住在
-//! `host::wire_sound_library_dialog`。
-//!
-//! ## 三个落点（⛔ 本模块不另造路径口径）
-//!
-//! - **用户音源目录** = [`crate::samples::library_root`]（`#196` 的既定
-//!   库根：平台用户数据目录，`YEBAN_SAMPLE_LIBRARY` 可覆盖）。下载的包
-//!   解包到 `<库根>/<包 id>/`，与既有采样库的 `<库根>/<乐器>/…` 布局
-//!   并排共存；每个包目录里写一份标记 [`PACK_MARKER_FILE`] 记名。
-//! - **内置音色库** = 仓库 `assets/samples/`（随仓分发的 `.sfz` 定义；
-//!   样本字节按清单口径不随仓分发，见 `assets/samples/manifest.json`）。
-//!   它在已安装列表里是**一条、不可删**。
-//! - **临时区** = `<库根>/.incoming/`：下载先落 `.part`，校验与解包全
-//!   在临时区里完成，最后才把成品目录整体改名进库根 ⇒ 失败 / 中断
-//!   **不留半成品**（已安装列表只认库根下的正式目录，扫描跳过 `.` 开头
-//!   的隐藏目录，临时区天然不可见）。
-//!
-//! ## 目录（catalog）
-//!
-//! 地址 [`CATALOG_URL`]（`yeban-extras` 仓的 `sounds/catalog.json`，
-//! 格式版本 [`CATALOG_FORMAT_VERSION`]）。目录初始为空是**真实状态**：
-//! 解析出零个包就如实报零个，⛔ 不编造示例包。拉不到（离线 / 404 /
-//! 地址被环境覆盖到不可达处）⇒ [`CatalogError::Unavailable`]，界面只
-//! 显示已安装部分并明确提示，⛔ 不拿缓存或假数据充数。
-//!
-//! 两个环境钩子（与 `samples::INTERPRETER_ENV` 同款的测试 / 取证分界，
-//! 生产不设置）：
-//! - [`CATALOG_URL_ENV`]：覆盖目录地址；
-//! - [`CATALOG_FILE_ENV`]：设置后从本地文件读目录 JSON（判据与证据图
-//!   用它走**同一条**解析路径，不另设假入口）。
-//!
-//! ## 依赖裁决（本线唯一的新增包）
-//!
-//! 仓内此前**没有任何** HTTP 客户端，目录与包都在 https 上 ⇒ 引入
-//! `ureq`（rustls / ring，许可在 `deny.toml` 白名单内，ring 的 clarify
-//! 豁免本就是为 TLS 预留的）。校验用 `sha2`、解包用 `zip`，两者早已是
-//! workspace 依赖（`yeban-diagnostics` / `yeban-model` 在用），⛔ 不是
-//! 本线新增。归档格式因此定为 **`.zip`**。
-//!
-//! ## ⚠ 本模块**不**做的事
-//!
-//! - ⛔ 不解析 SFZ、不决定样本路径在哪找 —— 那是
-//!   [`crate::sfz_load::resolve_sampler_path`] 的唯一职责；装进库根的
-//!   包只是躺在库根候选能覆盖的目录里。
-//! - ⛔ 不在启动 / 导入时自动联网：拉取只由界面显式打开管理器或点
-//!   下载触发（接线层保证），本模块自己永不被投影路径调用。
-//! - ⛔ 不动既有采样库下载（`crate::samples` 的 `fetch-samples.py`
-//!   清单机制）：两条机制落点同为库根、互不覆盖对方的目录。
 
 use std::fs;
 use std::io::{Read, Write};
@@ -69,25 +15,18 @@ pub const CATALOG_URL: &str =
 pub const CATALOG_URL_ENV: &str = "YEBAN_SOUND_CATALOG_URL";
 
 /// 从本地文件读目录的环境变量（非空即以它为准，**优先于**网络地址；
-/// 判据与证据图的注入钩子，生产不设置）。
 pub const CATALOG_FILE_ENV: &str = "YEBAN_SOUND_CATALOG_FILE";
 
 /// 目录格式版本：解析时只认这一个版本，其余如实报错、不猜。
 pub const CATALOG_FORMAT_VERSION: u64 = 1;
 
 /// 装好的包目录里的标记文件（JSON：`id` / `name` / `version` / `sha256`）。
-/// 扫描时用它取包的显示名；没有标记的目录按目录名显示（那是既有采样库
-/// 机制装下的乐器目录，同为用户内容、同样可删）。
 pub const PACK_MARKER_FILE: &str = ".yeban-pack.json";
 
 /// 临时区目录名（库根下，`.` 开头 ⇒ 扫描跳过、界面不可见）。
 pub const STAGING_DIR_NAME: &str = ".incoming";
 
 /// 内置音色库条目 id 的前缀（后接目录名）：`builtin:<目录名>`。
-///
-/// 早先是单条聚合行（id 恒为 `builtin`），用户看得出"有东西"却看不出装了哪几件；
-/// 逐件列出后每个内置子目录各占一行，删除入口统一按**前缀**拒绝（内置在仓库里，
-/// 删了等于拆工程，不是卸载音源）。
 pub const BUILTIN_ID_PREFIX: &str = "builtin:";
 
 /// 用户库条目 id 的前缀（后接目录名）：`user:<目录名>`。
@@ -97,16 +36,9 @@ pub const USER_ID_PREFIX: &str = "user:";
 pub const MAX_UNPACKED_BYTES: u64 = 20 * 1024 * 1024 * 1024;
 
 /// 下载字节上限（T-FIX-24 / P1-7）：流式下载超过这个字节数即中止报错。
-///
-/// 与 [`MAX_UNPACKED_BYTES`] 同量级同语义（归档是压缩字节，通常远小于解包总量；
-/// 但下载腿是**第一道**防线，先于 zip 解析拦下失控响应）。边读边累计、超限即停，
-/// ⛔ 不先落满磁盘再回头判。
 pub const MAX_DOWNLOAD_BYTES: u64 = 20 * 1024 * 1024 * 1024;
 
 /// 下载读超时（T-FIX-24 / P1-7）：两次连续读之间允许的最长空闲。
-///
-/// 用 ureq 3 的 `timeout_per_read`（每次读重新计时），而不是全局墙钟 —— 大包合法
-/// 下载可能持续数分钟，全局上限会误杀；但"连 45 秒读不到一个字节"必然是挂死。
 pub const DOWNLOAD_READ_TIMEOUT_SECS: u64 = 45;
 
 /// 目录 JSON 的拉取上限（目录只是清单，超过即视为不可用）。
@@ -123,7 +55,6 @@ pub struct SoundRoots {
 
 impl SoundRoots {
     /// 生产口径：库根取 [`crate::samples::library_root`]（环境覆盖在
-    /// 同一处生效），内置根取仓库根下的 `assets/samples/`。
     #[must_use]
     pub fn production() -> Self {
         Self {
@@ -238,8 +169,6 @@ pub enum SoundError {
     /// 用户请求取消（`T-FIX-554`）：传输在下一块读取前退出，临时区由 [`download_pack`] 清空。
     Cancelled,
     /// 用户按了暂停（`T-FIX-106`）：`.part` 与已下字节**原样保留**，等待续传。
-    ///
-    /// ⛔ 不是失败：界面据此把行标成「已暂停 · 已下 X」，并给出继续入口。
     Paused {
         /// 暂停那一刻 `.part` 里的字节数（＝续传起点）。
         downloaded: u64,
@@ -281,13 +210,6 @@ impl SoundError {
     }
 
     /// 这个失败**要不要把 `.part` 留下来当断点**（T-FIX-106 判据 6 的唯一口径）。
-    ///
-    /// 留：暂停、以及传输/落盘这类**可重试**的中断（网络断、超时、读流失败）——
-    /// 几百 MiB 的包重下一次代价极高，留下来的字节下次用 `Range` 接着用。
-    ///
-    /// 删：取消（用户明确不要了）、以及**已判定不可用**的归档（超限 / 非 https /
-    /// 压缩壳 / 摘要或大小不符 / 结构损坏）—— 那些字节再续也没用，留着只会让
-    /// 下一次续传拼出一个注定校验不过的文件。
     #[must_use]
     pub fn keeps_part(&self) -> bool {
         match self {
@@ -305,14 +227,6 @@ impl SoundError {
 }
 
 /// 下载地址的 scheme 白名单（T-FIX-24 / P1-7）：只接受 `https://`。
-///
-/// 纯函数，好让回归测试能确定性地钉住边界。判定口径：
-/// - scheme 大小写不敏感（`HTTPS://` 也认，URL scheme 本就不区分大小写）；
-/// - `https:` 之后必须紧跟 `//` 且 host 非空（拒绝 `https:/x`、`https://` 空 host）；
-/// - 拒绝把 userinfo 塞进 authority（`https://user@host/`）—— 那会误导显示与对账。
-///
-/// 包 URL 与目录 URL 覆盖都走这里；本地文件钩子（`CATALOG_FILE_ENV`）不走网络，
-/// 不经过本函数。
 fn is_https_url(url: &str) -> bool {
     let lowered = url.to_ascii_lowercase();
     let Some(rest) = lowered.strip_prefix("https://") else {
@@ -323,10 +237,6 @@ fn is_https_url(url: &str) -> bool {
 }
 
 /// 流式字节累计 + 上限检查（T-FIX-24 / P1-7 的唯一口径）。
-///
-/// 返回 `Some(新累计)` 表示仍在上限内；`None` 表示加上 `chunk` 后会越过 `limit`。
-/// 下载腿与解压腿都走它，保证"边读边判、超限即停"这条语义只有一处实现。
-/// 纯函数 + 可注入 limit，让回归测试能用小上限钉住边界（不必造 20 GiB 夹具）。
 fn accumulate_within_limit(current: u64, chunk: u64, limit: u64) -> Option<u64> {
     let next = current.saturating_add(chunk);
     (next <= limit).then_some(next)
@@ -336,16 +246,12 @@ fn accumulate_within_limit(current: u64, chunk: u64, limit: u64) -> Option<u64> 
 pub const PROGRESS_EMIT_INTERVAL_MS: u64 = 200;
 
 /// 进度是否该发一行（#24.2 的唯一节流口径，单包 / 批量两腿共用）。
-///
-/// 百分比变化立刻发，否则至少隔 [`PROGRESS_EMIT_INTERVAL_MS`] 再发。纯函数 +
-/// 可注入 `elapsed_ms`，让回归测试能用合成时间钉住边界，而不必真等 200 ms。
 #[must_use]
 pub fn should_emit_progress(percent: i32, last_percent: i32, elapsed_ms: u128) -> bool {
     percent != last_percent || elapsed_ms >= u128::from(PROGRESS_EMIT_INTERVAL_MS)
 }
 
 /// 目录名 / 包 id 的合法形态：单段、非空、不以 `.` 开头、无路径分隔符。
-/// 安装落点与删除目标都由它把关（⛔ 不许 `../` 之类逃出库根）。
 fn is_plain_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
@@ -374,10 +280,6 @@ pub struct DirSizeReport {
 }
 
 /// 递归求和一个目录的字节数，并把每个读失败的条目记进 `errors`。
-///
-/// 不跟随符号链接指向的目录；单条坏条目不会让整个扫描失败，但也不再被
-/// 静默按 0 B 计 —— 有错误时 `size_bytes` 只是可读部分的下界，调用方必须
-/// 把它当"未知/不完整"展示。
 #[must_use]
 pub fn dir_size_report(root: &Path) -> DirSizeReport {
     let mut report = DirSizeReport::default();
@@ -439,22 +341,12 @@ fn marker_name(dir: &Path) -> Option<String> {
 }
 
 /// 扫描已安装列表：**内置逐件一条**（`builtin_root` 下每个非隐藏子目录 = 一件）
-/// + 库根下每个非隐藏子目录一条，两组内各自按目录名排序（确定性口径）。
-///
-/// ⚠ 早先内置只有一条聚合行（「内置音色库 17 MiB」）——用户看得见"有东西"，却
-/// 看不出**装了哪几件**、更没法对着某一件去换。逐件列出后"我装没装这个包"变成
-/// 一眼可查；内置仍**不可删**（它在仓库里）。
 #[must_use]
 pub fn scan_installed(roots: &SoundRoots) -> Vec<InstalledLibrary> {
-    // 无进度、不可取消的形态与旧实现逐位相同（生产走可取消版本，见下）。
     scan_installed_cancellable(roots, |_progress| {}, || false).expect("永不取消的扫描必须完成")
 }
 
 /// ⭐ `T-FIX-626`：一次已安装扫描的**按库进度**（`done` 已处理、`total` 总数、
-/// `current` 正在扫的库目录名）。
-///
-/// 只在工作线程与 UI 线程之间搬这三个读数，⛔ 不进实时路径；`current` 是**目录名**
-/// （不是完整路径）—— 状态行只有一行，完整路径会把库名挤没。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstalledScanProgress<'a> {
     /// 已经处理完的库数（正在处理的这一件还没计入）。
@@ -489,11 +381,6 @@ impl InstalledScanProgressOwned {
 }
 
 /// ⭐ `T-FIX-626`：**可取消**的已安装扫描 —— 每件库处理前查一次 `cancelled()`，
-/// 命中就直接返回 `None`（**不留半份列表**，调用方保持上一份完整快照）。
-///
-/// 顺序与 [`scan_installed`] 逐位相同（内置在前，两组各自按目录名排序），因此
-/// "没取消时"的结果与旧实现完全一致；`on_progress` 在每件库**处理前**报一次
-/// （`done` 是已处理数），调用方据此把"扫到哪一件"写进状态行。
 pub fn scan_installed_cancellable(
     roots: &SoundRoots,
     mut on_progress: impl FnMut(InstalledScanProgress<'_>),
@@ -577,11 +464,6 @@ pub fn scan_installed_cancellable(
 }
 
 /// 解析目录 JSON（判据与生产共用同一条路径）。
-///
-/// 字段口径逐字对 `yeban-extras/sounds/README.md` 的格式说明：根对象
-/// `version`（必须等于 [`CATALOG_FORMAT_VERSION`]）+ `packs` 数组；
-/// 每包 `id` / `name` / `description` / `version` / `sizeBytes` /
-/// `sha256` / `url` 七个字段全是必填，缺哪个就在错误里点名哪个。
 pub fn parse_catalog(text: &str) -> Result<Catalog, CatalogError> {
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|err| CatalogError::Malformed(format!("JSON 无法解析（{err}）")))?;
@@ -611,7 +493,6 @@ pub fn parse_catalog(text: &str) -> Result<Catalog, CatalogError> {
 }
 
 /// 解析一个包条目；缺字段 / 类型不对 / id 不合法 / sha256 形态不对，
-/// 都在错误里点名（第几条 + 哪个字段）。
 fn parse_pack(index: usize, item: &serde_json::Value) -> Result<CatalogPack, CatalogError> {
     let obj = item
         .as_object()
@@ -660,19 +541,7 @@ fn parse_pack(index: usize, item: &serde_json::Value) -> Result<CatalogPack, Cat
 }
 
 /// 带超时的 HTTP 客户端（`global` 是整次操作的墙钟上限；下载大包时
-/// 传 `None` 不设全局上限，只留连接 / 读超时，⛔ 不让慢网被误杀）。
-///
-/// T-FIX-24 / P1-7：新增 `timeout_per_read`（每次读重新计时）—— 下载腿即使
-/// `global = None`，也绝不允许"连 [`DOWNLOAD_READ_TIMEOUT_SECS`] 秒读不到一个字节"
-/// 的挂死连接无限占用线程。目录拉取（小 JSON）另传 `global = 30s`，不受影响。
-///
-/// ⭐ 连接超时 **15 s → 30 s**（2026-11-21 实测）：GitHub Releases 会 302 到
-/// `release-assets.githubusercontent.com`，本机实测该域名 **TCP 握手 10.2 s**
-/// （同一时刻 `github.com` 只要 0.09 s，`objects.githubusercontent.com` 0.28 s）
-/// ⇒ 15 s 的边界在抖动时会直接判 `timeout: connect`，而 `curl` 同一地址能下完。
-/// 慢网上的这种"连得上但握手久"不该被当成失败；30 s 仍能保证不无限挂住。
 fn http_agent(global: Option<Duration>) -> ureq::Agent {
-    // ureq 3：`config_builder().build()` 产 `Config`，`Into` 转 `Agent`。
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS)))
@@ -683,7 +552,6 @@ fn http_agent(global: Option<Duration>) -> ureq::Agent {
 }
 
 /// 拉取并解析目录。环境钩子见模块头：文件钩子优先，其次地址覆盖，
-/// 最后固定地址。任何传输失败都是 [`CatalogError::Unavailable`]。
 pub fn fetch_catalog() -> Result<Catalog, CatalogError> {
     if let Some(file) = std::env::var_os(CATALOG_FILE_ENV)
         && !file.is_empty()
@@ -700,7 +568,6 @@ pub fn fetch_catalog() -> Result<Catalog, CatalogError> {
         .ok()
         .filter(|raw| !raw.trim().is_empty())
         .unwrap_or_else(|| CATALOG_URL.to_owned());
-    // P1-7：目录地址覆盖同样只允 https（防运维误配 file:// / http:// 明文注入）。
     if !is_https_url(&url) {
         return Err(CatalogError::Unavailable(format!(
             "目录地址不是 https：{url}"
@@ -745,7 +612,6 @@ fn sha256_file(path: &Path) -> Result<String, SoundError> {
         }
         hasher.update(&buffer[..read]);
     }
-    // sha2 0.11 的摘要数组不实现 `LowerHex`，逐字节拼小写 hex。
     let digest = hasher.finalize();
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest {
@@ -755,9 +621,6 @@ fn sha256_file(path: &Path) -> Result<String, SoundError> {
 }
 
 /// 把一个**已在本地**的归档装进库根：大小对账 → SHA-256 对账 →
-/// 临时区解包（路径安全 + 符号链接拒绝 + 总量护栏）→ 写标记 →
-/// 整体改名落位。任何一步失败都不动已安装区，临时区由调用方与
-/// 本函数的收尾共同清干净。
 pub fn install_pack_archive(
     pack: &CatalogPack,
     archive_path: &Path,
@@ -779,9 +642,6 @@ pub fn install_pack_archive(
         });
     }
     let actual_sha = sha256_file(archive_path)?;
-    // ⭐ 空 `sha256` = 这一条**没有上游摘要**（内置音源走 GitHub 归档，GitHub 不发布
-    // 归档摘要）。这一档只做结构校验，⛔ 不假装校验过：界面与状态行会明确写"未校验"。
-    // 非空时仍是**硬校验**（一个字符不符就拒装，语义一位不改）。
     if !pack.sha256.trim().is_empty() && !actual_sha.eq_ignore_ascii_case(&pack.sha256) {
         return Err(SoundError::ChecksumMismatch {
             expected: pack.sha256.clone(),
@@ -789,8 +649,6 @@ pub fn install_pack_archive(
         });
     }
     if pack.sha256.trim().is_empty() {
-        // 本仓没有 `log` 依赖（判据也不许新增依赖边），保持与既有安装腿同款：
-        // 终端一行说明 + 界面状态行如实写"未校验"（不静默、也不假装校验过）。
         crate::etr!(
             "yeban-app: 安装 {}：该包没有上游 SHA-256（{}），已跳过摘要校验，仅做结构校验",
             pack.id,
@@ -833,7 +691,6 @@ fn extract_and_place(
         let mut entry = archive
             .by_index(index)
             .map_err(|err| SoundError::BadArchive(format!("读归档条目 {index} 失败：{err}")))?;
-        // 路径安全：`enclosed_name` 为 `None` = 绝对路径 / `..` 逃逸，一律拒。
         let relative = some_or_return!(
             entry.enclosed_name(),
             Err(SoundError::BadArchive(format!(
@@ -841,7 +698,6 @@ fn extract_and_place(
                 String::from_utf8_lossy(entry.name_raw())
             )))
         );
-        // 符号链接条目一律拒（解出来会把后续写入带出包目录）。
         if entry
             .unix_mode()
             .is_some_and(|mode| mode & 0o170000 == 0o120000)
@@ -864,10 +720,6 @@ fn extract_and_place(
         }
         let mut out = fs::File::create(&dest)
             .map_err(|err| SoundError::Io(format!("写 {} 失败：{err}", dest.display())))?;
-        // T-FIX-24 / P1-7：边读边累计，超限**立即**中止 —— 旧代码用 `io::copy`
-        // 把整个条目读完再判 `unpacked > MAX`，一个 20 GiB 的炸弹条目会先被完整
-        // 落盘才报错。这里每读一块就累计，一旦越过上限当场返回，磁盘上最多多出
-        // 一个被截断的条目（临时区随后由调用方整体删除，⛔ 不进已安装区）。
         let mut chunk = [0u8; 64 * 1024];
         loop {
             let read = entry
@@ -888,7 +740,6 @@ fn extract_and_place(
                 .map_err(|err| SoundError::Io(format!("写 {} 失败：{err}", dest.display())))?;
         }
     }
-    // 标记：扫描靠它取显示名，删除 / 重装靠它认包。
     let marker = serde_json::json!({
         "id": pack.id,
         "name": pack.name,
@@ -897,16 +748,9 @@ fn extract_and_place(
     });
     fs::write(staging.join(PACK_MARKER_FILE), marker.to_string())
         .map_err(|err| SoundError::Io(format!("写包标记失败：{err}")))?;
-    // 落位（T-FIX-24 / P1-7）：backup → rename → cleanup 的原子替换。
-    // 旧代码先 `remove_dir_all(dest)` 再 `rename(staging, dest)`，两步之间 dest
-    // 不存在：一旦 rename 失败，用户已装的音源就没了。这里先把旧目录整份改名到
-    // backup（瞬时、同盘、原子），再把 staging 改名到 dest，最后才删 backup ——
-    // 任何一步失败都把 backup 改回 dest，保证"要么旧的完好，要么新的完整"。
     let dest = roots.library_root.join(&pack.id);
-    // backup 与 staging 同父（同盘），保证 rename 是原子、不会 EXDEV。
     let staging_root = staging.parent().unwrap_or(&roots.library_root);
     let backup = staging_root.join(format!("{}.backup-{}", pack.id, STAGING_DIR_NAME));
-    // 上一次异常退出可能残留 backup：先清掉，否则 rename 会失败。
     if backup.exists() {
         fs::remove_dir_all(&backup).map_err(|err| {
             SoundError::Io(format!("清理旧备份 {} 失败：{err}", backup.display()))
@@ -918,7 +762,6 @@ fn extract_and_place(
             .map_err(|err| SoundError::Io(format!("备份旧目录 {} 失败：{err}", dest.display())))?;
     }
     if let Err(err) = fs::rename(staging, &dest) {
-        // 回滚：新包没落位成功就把旧目录放回去，绝不让用户丢已装音源。
         if had_old {
             let _ = fs::rename(&backup, &dest);
         }
@@ -928,7 +771,6 @@ fn extract_and_place(
         )));
     }
     if had_old && fs::remove_dir_all(&backup).is_err() {
-        // 备份删除失败不影响安装成功（新包已就位），但如实提示，等下次安装再清。
         crate::etr!(
             "yeban-app: 安装 {}：旧备份 {} 清理失败，将在下次安装时重试",
             pack.id,
@@ -945,10 +787,6 @@ fn extract_and_place(
         deletable: true,
     })
 }
-
-// ===========================================================================
-// T-FIX-106：暂停 / 取消 / 断点续传的控制面
-// ===========================================================================
 
 /// 下载控制信号（下载线程每 64 KiB 块读一次，无锁）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1037,7 +875,6 @@ impl DownloadControl {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DownloadNotes {
     /// 续传时服务器没给 206 / 远端长度与登记不符 ⇒ 已丢弃旧字节、从零重下。
-    /// 值是**被丢弃**的字节数。
     pub restart_from_zero: Option<u64>,
     /// 服务器没给 `Content-Length`、目录也没登记 ⇒ 总量未知（读数写「总量未知」）。
     pub total_unknown: bool,
@@ -1172,10 +1009,6 @@ pub fn resume_plan(
         total,
     }
 }
-
-// ===========================================================================
-// T-FIX-106：界面读数 / 行状态 / 大小口径（唯一换算处，纯函数好钉）
-// ===========================================================================
 
 /// 目录行的大小口径（判据 3）。
 #[must_use]
@@ -1332,8 +1165,6 @@ where
 }
 
 /// 下载一个包并安装：字节先落临时区 `.part`，下完改名 `.zip`，再走
-/// [`install_pack_archive`] 的校验 + 解包 + 落位。`progress` 在每块字节后回调
-/// `(已下字节, 总字节)`（总字节取响应头，缺失时用目录登记值）。
 pub fn download_pack(
     pack: &CatalogPack,
     roots: &SoundRoots,
@@ -1345,7 +1176,6 @@ pub fn download_pack(
 }
 
 /// 可取消的 [`download_pack`]（`T-FIX-554`）：`cancel` 置位后传输在下一块前退出，
-/// `.part` / `.zip` 一律清掉，已安装区一位不动。
 pub fn download_pack_cancellable(
     pack: &CatalogPack,
     roots: &SoundRoots,
@@ -1358,9 +1188,6 @@ pub fn download_pack_cancellable(
 }
 
 /// 支持暂停 / 取消 / 断点续传的 [`download_pack`]（`T-FIX-106`）。
-///
-/// `.part` 不再无条件删除：**暂停**与可重试的传输中断会把它留下当断点（下次
-/// `Range` 接着下）；只有**取消**和"已判定不可用"的失败才清掉。已安装区始终一位不动。
 pub fn download_pack_controlled(
     pack: &CatalogPack,
     roots: &SoundRoots,
@@ -1389,7 +1216,6 @@ fn download_pack_impl(
     } else {
         download_to_file(pack, &part_path, control, cancel, notes, progress)
             .and_then(|()| {
-                // 字节已下完但用户恰在此刻取消 ⇒ 不进入安装（⛔ 不让"取消"装出一个包）。
                 if cancelled() {
                     return Err(SoundError::Cancelled);
                 }
@@ -1398,7 +1224,6 @@ fn download_pack_impl(
             })
             .and_then(|()| install_pack_archive(pack, &zip_path, roots))
     };
-    // T-FIX-106 / 判据 6：断点的去留只有一条口径 —— 见 `SoundError::keeps_part`。
     if !outcome.as_ref().is_err_and(SoundError::keeps_part) {
         let _ = fs::remove_file(&part_path);
     }
@@ -1407,8 +1232,6 @@ fn download_pack_impl(
 }
 
 /// 传输编码口径：`identity` / 缺省 = 直接就是归档字节；其它一律拒绝。
-///
-/// 该判据与 [`download_to_file`] 共用，测试用假响应头走同一条判定。
 fn classify_content_encoding(value: Option<&str>) -> Result<(), String> {
     match value {
         None => Ok(()),
@@ -1431,11 +1254,9 @@ fn download_to_file(
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(), SoundError> {
     let is_cancelled = || control.is_cancelled() || cancel.is_some_and(|flag| flag.is_cancelled());
-    // 取消先于任何 I/O：预置的取消请求不得建临时文件 / 发网络请求。
     if is_cancelled() {
         return Err(SoundError::Cancelled);
     }
-    // P1-7：scheme 白名单只允 https（明文 / file:// 等一律拒），在发起任何请求前。
     if !is_https_url(&pack.url) {
         return Err(SoundError::InsecureUrl(pack.url.clone()));
     }
@@ -1543,7 +1364,6 @@ fn download_to_file(
 }
 
 /// 删除一个用户音源库（删后由接线层重扫）。内置 id 与非法 id 都在
-/// 这里挡下，⛔ 不许调用方自己拼路径删。
 pub fn delete_library(roots: &SoundRoots, id: &str) -> Result<(), SoundError> {
     if id.starts_with(BUILTIN_ID_PREFIX) {
         return Err(SoundError::BuiltInNotDeletable);
@@ -1564,11 +1384,6 @@ pub fn delete_library(roots: &SoundRoots, id: &str) -> Result<(), SoundError> {
 }
 
 /// 一条轨的采样器路径是不是落在这件用户库的目录里。
-///
-/// 用途只有一处：用户点「确认删除」之前，宿主要能回答"删了之后谁会没声"。
-/// ⛔ 不拿 `starts_with(dir_text)` 直接比字符串 —— 那会把 `pack-a2` 的轨也算进
-/// `pack-a`（少一位分隔符就差一个包），所以两边先统一分隔符/大小写，再要求
-/// **目录前缀 + 分隔符**。Windows 路径大小写不敏感，其它平台保持原样。
 #[must_use]
 pub fn track_uses_library(sampler_path: &str, library_dir: &Path) -> bool {
     fn normalized(text: &str) -> String {
@@ -1589,9 +1404,6 @@ pub fn track_uses_library(sampler_path: &str, library_dir: &Path) -> bool {
 }
 
 /// 工程里**正在用**这件库的音轨名（删除回执的"谁会没声"）。
-///
-/// 只读权威工程里的采样器路径，⛔ 不看界面行下标、⛔ 不按名称猜；
-/// 主总线不占"轨"的位置，所以排除（与混音台展示口径同源）。
 #[must_use]
 pub fn tracks_using_library(
     project: &yeban_model::YebanProjectV1,
@@ -1612,7 +1424,6 @@ pub fn tracks_using_library(
 }
 
 /// 界面用的大小读数（`B` 原样，往上 `KiB` / `MiB` / `GiB` / `TiB`
-/// 一位小数，与仓内 `9.4 GiB` 的既有写法同形态）。
 #[must_use]
 pub fn format_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
@@ -1629,19 +1440,6 @@ pub fn format_size(bytes: u64) -> String {
 }
 
 /// 下载读数（**唯一**把"进度 → 人话"的地方）：`42% · 12.1 / 67.1 MiB · 3.2 MiB/s`。
-///
-/// 用户原话："下载看不到速度和进度 也不知道下载成功与否"。界面此前只有一根进度条 +
-/// `下载中 N%`：**没有总量、没有速度**，几十 MiB 的包看起来像卡住。
-///
-/// 四种形态都要如实（⛔ 不编造数字）：
-/// - 总量未知（服务器没给 `Content-Length` 且目录也没有登记值）⇒ 只报已下；
-/// - 已下超过宣称总量 ⇒ 不写百分号，显式写「宣称 X（超出 Y）」；
-/// - 速度未知（第一个采样点还没有间隔）⇒ 省掉最后一节；
-/// - 进度未知（`percent < 0`）⇒ 不写百分号。
-///
-/// 超宣称总量那一节按当前语言渲染（T-FIX-458，同 454 的
-/// `format_doctor_readout` 形态）：本函数在下载工人线程里调用，
-/// [`crate::host::current_language`] 读原子变量，线程安全。
 #[must_use]
 pub fn format_download_readout(
     percent: i32,
@@ -1659,7 +1457,6 @@ pub fn format_download_readout(
 }
 
 /// 在 `lang` 下的下载读数。中文态与旧实现逐字相同（单测钉死）；其余
-/// 三节（百分比、已下/总量、速度）只有数字与单位，与语言无关。
 #[must_use]
 pub fn format_download_readout_in(
     percent: i32,
@@ -1669,9 +1466,6 @@ pub fn format_download_readout_in(
     lang: crate::cli::Language,
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    // T-FIX-58：分母只代表「宣称总量」；已下超过它时**不是 100% 继续涨**，
-    // 而是把异常直接写进读数：不再显示百分号，并点名超出多少。这样即使
-    // 服务器没给 Content-Length、目录又登记错，用户也能立刻看出不对劲。
     let over_declared = total.is_some_and(|total| total > 0 && done > total);
     let mut parts: Vec<String> = Vec::with_capacity(3);
     if percent >= 0 && !over_declared {
@@ -1708,11 +1502,6 @@ pub fn format_download_readout_in(
 }
 
 /// T-FIX-58：进度百分比**唯一**计算口径。
-///
-/// - `done <= total`：正常百分比（恰好下完才是 100）；
-/// - `done > total`：`-1`（未知），交给 [`format_download_readout`] 把
-///   「超出宣称总量」写成显式读数；⛔ 不再 `min(100)` 把异常抹平；
-/// - 没有总量：`-1`，只报已下与速度。
 #[must_use]
 pub fn download_percent(done: u64, total: Option<u64>) -> i32 {
     match total {

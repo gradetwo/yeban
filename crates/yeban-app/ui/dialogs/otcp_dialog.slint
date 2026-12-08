@@ -1,12 +1,3 @@
-// 夜半 — OTCP 音高校正对话框（Hub #711）。
-//
-// 入口：菜单「编辑 → 音高校正 (OTCP)...」。语义复用 MCP 的
-// `yeban_correct_pitch` / `yeban_correct_pitch_job` / `yeban_correct_pitch_notes`
-// 三条工具：提交参数原样透传（⛔ 界面不造默认 scale ── MCP 缺 `scale` 时给
-// `invalid-parameter-range` 原文），任务号既能提交后自动取到，也能手动填。
-//
-// 音符表：没有任务号时按「选中片段」读 `yeban_correct_pitch_notes` 的 clip 臂；
-// 有任务号时读同一工具的 job 臂。状态行 / 交付行都只显示后端原文，⛔ 不包装错误。
 
 import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
 
@@ -69,10 +60,6 @@ component Field inherits Rectangle {
         accessible-role: text-input;
         accessible-id: root.a11y-id;
         accessible-label: root.a11y-label;
-        // T-FIX-570：输入框的当前值必须能被无障碍树读到（读屏）与被自动化写
-        // 入（`ElementHandle::set_accessible_value`，与编曲区改名输入
-        // `arrangement-track-rename-input` 的 `accessible-value` 同款口径）——
-        // 否则“重开回显上次值”在无头侧不可观测。只暴露既有的 `text`，不新造状态。
         accessible-value: self.text;
         accessible-read-only: false;
     }
@@ -124,7 +111,6 @@ export component OtcpDialog inherits Rectangle {
         }
 
         panel := Rectangle {
-            // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(680px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -177,7 +163,6 @@ export component OtcpDialog inherits Rectangle {
                         text: @tr("任务号");
                         width: 62px;
                         font-size: Tokens.font-size-sm;
-                        // T-FIX-950: pt 译文 12 > 62px/11px 容量；elide 只改绘制，不改 text/label/value。
                         overflow: elide;
                         color: Tokens.ink-1;
                     }

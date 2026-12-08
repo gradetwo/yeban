@@ -1,31 +1,4 @@
 //! 录音的**用户入口**：把一段 PCM 录成可回放的 WAV（`[ARCH-REC-001]` 的三段：建环 ⇒ 推帧 ⇒ 抽干落盘）。
-//!
-//! ## 数据流（三段，每一步都复用既有设施，⛔ 无旁路）
-//!
-//! ```text
-//! ① 构造期（**唯一分配点**）：record_channel(capacity_frames, channels) -> (sender, receiver)
-//! ② 生产端（红线 7 安全）：先问 sender.spare_frames() >= 1，再 push_frame(&frame)
-//!                          环满 ⇒ 丢弃这一帧并**自己**计数（⛔ 不阻塞、⛔ 不 panic）
-//! ③ 消费端：RecordDrain::new(receiver, SampleSink) ⇒ pump(batch)（引擎写**小端 f32**）
-//!          ⇒ 量化 24-bit（TPDF 抖动）⇒ PcmBuffer::Int24 ⇒ write_plain_wav（**唯一落盘点**）
-//! ```
-//!
-//! ## ⚠ 为什么生产端要先问 `spare_frames()`
-//!
-//! `RecordSender::push_frame` 的文档写明：环满时它**无法回滚** `rtrb` 已接受的样本
-//! （引擎源码里的注释也说"用前置检查替代"）⇒ **盲推会留下半帧 ⇒ 声道错位**。
-//! 引擎因此提供 [`RecordSender::spare_frames`]，并要求调用方"推之前先问"。
-//! 本模块按该契约**整帧原子**地推，并在**帧**这一级数丢弃
-//! （⚠ 引擎的 `dropped_frames()` 是**样本**级，口径不同 ⇒ 报告里的 `dropped=` 是本模块的帧级读数）。
-//!
-//! ## ⚠ 其它诚实登记（⛔ 不假装）
-//!
-//! 1. **本模块自身不做设备 I/O**：[`record_test_tone`] 的样本来源是一条**可控的内存测试音**
-//!    （正弦，报告行 `source=in-memory-sine(440Hz)`）。⭐ **产品的录音键**（[`Recorder`]）
-//!    从任务单 `#88` 起**不再**是"没人喂"的静音：源由
-//!    [`crate::record_device::InputSourceFactory`] 给出（默认 = **真设备输入流**；
-//!    显式静音腿 = `YEBAN_RECORD_SOURCE=silence`；打不开 ⇒ **响亮失败**，⛔ 不录静音）。
-//! 2. **⛔ 不自写 RIFF 头**：WAV 一律交 [`yeban_render::wav::write_plain_wav`]。
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -46,10 +19,6 @@ pub const TEST_TONE_AMPLITUDE: f32 = 0.5;
 pub const SOURCE_LABEL: &str = "in-memory-sine(440Hz)";
 
 /// ⭐ **零帧告警阈值**（毫秒；T-FIX-538）。
-///
-/// 录音期间连续零帧超过这个时长 ⇒ 必须有一条可见告警（`RECORD-CAPTURE state=stalled`）
-/// 并进报告（[`RecordReport::capture`]）。取值理由：正常捕获的设备块长是几十毫秒量级，
-/// 1.5 s 一帧不来已经**不可能**是正常抖动；再长就会让用户以为"录到了"。
 pub const CAPTURE_STALL_WARN_MS: u64 = 1_500;
 
 /// 持续停帧时告警行的最小间隔（毫秒）：⛔ 不每个 tick 刷屏。
@@ -61,10 +30,6 @@ fn elapsed_ms(now: std::time::Instant, since: std::time::Instant) -> u64 {
 }
 
 /// ⭐ **T-FIX-508**：输入源连续这么久只返回 0 帧，就判定设备已停止送帧。
-///
-/// 工作线程按 1 ms 轮询；真实设备在正常工作时应不断有块（即使内容是静音）。
-/// 1 s 远大于调度抖动，又足够让用户感到“设备一断，录音自己停”。测试用更短
-/// 阈值，避免每个用例等满一秒。
 #[cfg(not(test))]
 const INPUT_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 #[cfg(test)]
@@ -93,7 +58,6 @@ impl Default for RecordOptions {
             seconds: 2.0,
             sample_rate: 48_000,
             channels: 2,
-            // 1 秒的环：默认参数下**不应**发生丢弃（判据另用小环制造丢弃）。
             capacity_frames: 48_000,
             drain_batch: 4096,
             tone_hz: TEST_TONE_HZ,
@@ -119,34 +83,22 @@ pub struct RecordReport {
     /// 样本来源的**如实**文案（工程渲染／内存正弦；⛔ 不是声卡）。
     pub source: String,
     /// ⭐ T-FIX-1883：工程渲染录音里被**如实跳过**的音频片段原因（空 = 零跳过）。
-    /// CLI/UI 汇总据此给条数＋原因，⛔ 不再只报一个计数。
     pub audio_clips_skipped: Vec<String>,
     /// ⭐ 捕获开始的走带 tick（T-FIX-239）：调用方在起录时给的
-    /// `起录播放头 + 预备拍 tick`；`None` = 调用方没给（直接用 `Recorder` 的
-    /// 旧路，或 `--record-wav` 这类不走走带的入口）⇒ 落点方按停录播放头回落
-    /// （旧口径，见 `host::RecordControl`）。
     pub start_tick: Option<u64>,
     /// ⭐ **T-FIX-758**：按墙钟与采样率对照 `pulled` 得到的输入时长缺口。
-    /// `0` 段 = 每个正块都跟上了设备时钟；>0 不代表 WAV 无效，但必须响亮上报。
     pub gaps: RecordGaps,
     /// ⭐ **T-FIX-759**：录音期间输入流后端错误读数（运行期累计，停录时带入报告）。
-    /// `errors == 0` = 后端没报错；非零不必然截断 WAV，但必须响亮上报。
     pub backend: InputBackendHealth,
 
     /// ⭐ **捕获健康读数**（T-FIX-538）：墙钟、零帧累计、输入流重建次数与失败。
     pub capture: CaptureHealth,
 
     /// ⭐ **T-FIX-2005294：循环录制的多遍 take**（第 2 遍起，按时间顺序）。
-    ///
-    /// 只有一遍时为空；主报告本身就是第 1 遍。每一遍都是完整的
-    /// [`RecordReport`]（自己的落盘路径／帧数／起录 tick），落点方依次落地。
     pub additional_takes: Vec<RecordReport>,
 }
 
 /// ⭐ **T-FIX-759：输入源的后端健康读数**。
-///
-/// 计数器来自音频后端（`InputStreamHandle::backend_errors` 及其分档），
-/// 是**只增的原子量**；`next_block` 返回非零帧并不代表后端没有报过错。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InputBackendHealth {
     /// 后端错误回调总次数（含端点失效类）。
@@ -197,10 +149,6 @@ impl InputBackendHealth {
 }
 
 /// ⭐ **T-FIX-758：一次录音的输入时长缺口读数**。
-///
-/// 设备短时断流（每次 `< INPUT_STALL_TIMEOUT` 就回一帧）不会触发 T-FIX-508 的
-/// `InputLost`，但录音仍会带上静默时间缺口。这里按“相邻两个正块之间墙钟应得帧数
-/// vs 实际拉到的帧数”累计，和端点重建分开：⛔ 本结构不重连设备、不伪造帧。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RecordGaps {
     /// 有缺口的块间区间数（微小时钟抖动也会计入；是否响亮看 [`Self::is_loud`]）。
@@ -216,10 +164,6 @@ pub struct RecordGaps {
 }
 
 /// ⭐ **T-FIX-1909：录音中的实时状态快照**。
-///
-/// 停录报告 [`RecordReport::gaps`] 只在 `stop` 后才有；录音中的 UI 需要同一套
-/// 缺口读数与预备拍进度。该快照由工作线程持续发布，**只读**，⛔ 不改变录音/
-/// 停录路径，⛔ 不伪造帧、⛔ 不重连设备。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RecordLiveStatus {
     /// 本次会话的预备拍总帧数（0 = 没有预备拍）。
@@ -229,7 +173,6 @@ pub struct RecordLiveStatus {
     /// 是否已经越过预备拍、进入正式录音。
     pub recording_started: bool,
     /// ⭐ **T-FIX-2005294：捕获是否已打开**（punch-in 之后才推帧）。
-    /// 无门控 ⇒ 恒 `true`；有门控时 UI 据此把红灯推迟到真正开始捕获。
     pub capture_open: bool,
     /// 与停录报告同口径的实时缺口读数（预备拍期间为空）。
     pub gaps: RecordGaps,
@@ -243,8 +186,6 @@ impl RecordLiveStatus {
     }
 
     /// 录音中达到既有 [`RecordGaps::is_loud`] 阈值时的预警读数。
-    ///
-    /// 阈值以下（或尚未进入正式录音）⇒ `None`，避免无缺口/微小抖动误报。
     #[must_use]
     pub fn gap_warning(&self) -> Option<RecordGaps> {
         (self.recording_started && self.gaps.is_loud()).then_some(self.gaps)
@@ -361,10 +302,6 @@ impl RecordReport {
     }
 
     /// 一行可读摘要（CLI 打印它）。
-    ///
-    /// ⭐ T-FIX-538 起**追加**捕获健康键（`wall-ms` / `stalled-ms` / `rebuilds` /
-    /// `rebuild-failures`）：既有键与键序一位不动（既有解析器不受影响）。
-    /// ⭐ T-FIX-2005294 起**末尾追加** `takes=`（多遍时才出现，单遍不写）。
     #[must_use]
     pub fn summary(&self) -> String {
         let base = format!(
@@ -393,17 +330,6 @@ wall-ms={} stalled-ms={} rebuilds={} rebuild-failures={}",
 }
 
 /// ⭐ **捕获健康读数**（T-FIX-538）：墙钟与帧数的一致性、零帧累计、重建记账。
-///
-/// 口径（三条都要在报告里能读出来）：
-///
-/// - `wall_ms`：从录音工作线程起跑到停录信号被看到的总墙钟（含预备拍）；
-/// - `stalled_ms`：其中**连续零帧**的累计毫秒（`next_block` 连续返回 0 的时段之和）；
-/// - `rebuilds` / `rebuild_failures`：输入流的重建**尝试**次数与其中失败次数
-///   （成功 = `rebuilds - rebuild_failures`）。
-///
-/// ⚠ 判"设备零帧"的**唯一**正确姿势是比较 `wall_ms` 与 `frames`（用
-/// [`Self::expected_frames`] 换算），⛔ 不是看 `dropped`：后者只说明"环满了拒帧"，
-/// 设备一帧没送来时它恒为 0。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CaptureHealth {
     /// 采集窗口的墙钟毫秒（工作线程起跑 → 停录）。
@@ -468,15 +394,8 @@ pub enum RecordError {
     /// 工程渲染失败（空工程 / 计划编译 / 引擎装载）。
     Render(String),
     /// ⭐ **输入源打不开**（`[ARCH-REC-001]` 任务单 `#88`）：设备缺失 / 协商不匹配 /
-    /// 流启动失败 —— 由 [`crate::record_device::InputSourceFactory::open`] 原样给出。
-    ///
-    /// ⚠ 与 [`Self::Invalid`] **分开**：这是"环境打不开"，那头是"调用方给错了" ——
-    /// 把两者混在一起会把排查方向引错（与引擎 `DeviceError` 把输入/输出分开同一条理由）。
-    /// ⛔ 本变体**绝不**表示"那就录静音"：出现它 ⇒ **没有**会话、**没有**文件。
     Source(String),
     /// ⭐ **T-FIX-508**：已经开始的录音，输入源连续 [`INPUT_STALL_TIMEOUT`] 返回 0 帧
-    /// （设备被拔掉 / 音频服务重启 / 后端流失效）。出现它 ⇒ 录音已停止，且
-    /// [`Recorder::stop`] **不写**一条短 WAV，而是把这条原因原样交给 UI。
     InputLost(String),
 }
 
@@ -496,7 +415,6 @@ impl core::fmt::Display for RecordError {
 impl core::error::Error for RecordError {}
 
 /// **解码型 sink**：接住 `RecordDrain::pump` 写出的**小端 f32**（引擎文档的口径），
-/// 还原成交错样本 ⇒ 之后统一走量化 ＋ `write_plain_wav`（⛔ 不在这里写文件）。
 #[derive(Debug, Default)]
 struct SampleSink {
     pending: Vec<u8>,
@@ -507,7 +425,6 @@ impl SampleSink {
     /// 把完整的 4 字节组解成样本；不足 4 字节的尾巴留到下一次（`Write` 可能分批到达）。
     fn decode(&mut self) {
         let whole = self.pending.len() - self.pending.len() % 4;
-        // `as_chunks` 而不是 `chunks_exact`：clippy 要求常量块长用前者（编译期就保证长度）。
         let (chunks, _rest) = self.pending[..whole].as_chunks::<4>();
         for chunk in chunks {
             self.samples.push(f32::from_le_bytes(*chunk));
@@ -529,16 +446,6 @@ impl Write for SampleSink {
 }
 
 /// ⭐ **T-FIX-2005294：按帧跨度轮换 take 的写入器**（循环录制用）。
-///
-/// 包一层 `SampleSink` 的解码（4 字节组 ⇒ f32 样本，不足 4 字节的尾巴留到
-/// 下一次），再把解出的样本按帧切分到各遍 take 里：
-/// - 第 0 遍长 `first_span_frames` 帧，其余遍长 `span_frames` 帧；
-/// - 跨越边界的一次 `write` 在边界处切开，⛔ 不丢帧、不跨遍混帧；
-/// - 轮换只发生在**推入**的帧流上（预备拍／punch-in 之前的帧从不进这里，
-///   故跨度按推入帧计数，与宿主换算的帧偏移同一口径）。
-///
-/// `span_frames == u64::MAX` ⇒ 永不轮换（单遍；调用方用 `RecordGate::default`
-/// 时工作线程仍走本类型，行为与 `SampleSink` 一致）。
 struct TakeRotatingSink {
     /// 未满 4 字节的尾巴（与 `SampleSink::pending` 同一语义）。
     pending: Vec<u8>,
@@ -557,10 +464,6 @@ struct TakeRotatingSink {
 }
 
 /// 一遍 take 的**磁盘 spool**：匿名的临时文件，写满就轮换，内存里不攒样本。
-///
-/// 引擎写进来的本来就是小端 f32 字节，这里按帧边界整段落进文件；
-/// 停录时从文件头按 1 MiB 块读回量化（见 [`write_take_wav`]），
-/// 因此 RSS 与 take 长度脱钩（T-FIX-2014091）。
 struct TakeSpool {
     file: std::fs::File,
     frames: u64,
@@ -575,7 +478,6 @@ impl TakeSpool {
     }
 
     fn write_samples(&mut self, samples: &[f32]) -> std::io::Result<()> {
-        // 小缓冲把 f32 转成小端字节，⛔ 不按样本一次 syscall。
         let mut bytes = Vec::with_capacity(samples.len().min(1024) * 4);
         for chunk in samples.chunks(1024) {
             bytes.clear();
@@ -624,7 +526,6 @@ impl TakeRotatingSink {
     }
 
     /// 收尾：已封存的遍 ＋ 正在填的这一遍（即使 0 帧也保留一位，调用方按帧数
-    /// 判空 ⇒ 单遍路径的行为与今日一致）。
     fn finish(mut self) -> std::io::Result<Vec<TakeSpool>> {
         let mut takes = std::mem::take(&mut self.takes);
         takes.push(self.current);
@@ -645,7 +546,6 @@ impl std::io::Write for TakeRotatingSink {
             samples.push(f32::from_le_bytes(*chunk));
         }
         self.pending.drain(..whole);
-        // 按帧切分到各遍：一次 write 可能跨越轮换边界，逐段切开。
         let width = usize::from(self.channels.max(1));
         let mut offset = 0usize;
         while offset < samples.len() {
@@ -657,8 +557,6 @@ impl std::io::Write for TakeRotatingSink {
             }
             let frames_here = ((samples.len() - offset) / width).min(remaining_frames as usize);
             if frames_here == 0 {
-                // 不足一帧的残余样本（只在声道数与字节流不对齐时出现）⇒ 丢弃，
-                // 与 `push_input_block` “末尾不足一帧的残余样本被忽略”同一口径。
                 break;
             }
             let take = frames_here * width;
@@ -680,10 +578,6 @@ impl std::io::Write for TakeRotatingSink {
 }
 
 /// 录一段**测试音**并落成 WAV：建环 ⇒ 推帧 ⇒ 抽干 ⇒ 量化 ⇒ 一次落盘。
-///
-/// # Errors
-///
-/// 参数非法 / 抽干 I/O 失败 / WAV 写出被拒。⛔ 失败时**不写任何文件**（唯一落盘点在最后一步）。
 pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordReport, RecordError> {
     if options.seconds <= 0.0 {
         return Err(RecordError::Invalid("录制秒数必须大于 0".to_owned()));
@@ -695,31 +589,17 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
     }
     let total_frames = (options.seconds * options.sample_rate as f32) as u64;
 
-    // ---- ① 构造期：**唯一分配点** ----
     let (mut sender, receiver) = record_channel(options.capacity_frames, options.channels);
 
-    // ---- ② 生产端 ＋ ③ 消费端**交错**（贴近真实双线程拓扑：录的同时后台抽干）----
-    //
-    // ⚠ 为什么必须交错（本机实测的教训）：若"先全推、再抽干"，一条 1 秒的环在 8 秒请求下只能
-    // 留下 1 秒（实测 `frames=48000 / dropped=336000`）⇒ 用户拿到的文件比请求短得多。
-    // 交错之后环只需容纳**一个批**，丢弃只在"批比环还大"或真的跟不上时才发生（正是要被观测的场景）。
     let mut drain = RecordDrain::new(receiver, SampleSink::default());
     let mut frame = vec![0.0_f32; usize::from(options.channels)];
     let mut phase = 0.0_f32;
     let step = core::f32::consts::TAU * options.tone_hz / options.sample_rate as f32;
     for index in 0..total_frames {
-        // ⭐ `#234`：正弦走纯 Rust `libm::sinf`（⛔ 不是宿主 `f32::sin`）—— 测试音
-        // 会被量化成 WAV 字节落盘，同一请求必须在每个平台产出同一串字节
-        // （[ARCH-DET-001]；`#233` 的同一条口径）。
         let value = libm::sinf(phase) * TEST_TONE_AMPLITUDE;
-        // clippy 要求用 `fill` 而不是手写循环。
         frame.fill(value);
-        // ⚠ 引擎已把 `push_frame` 修成**整帧原子**（`faaa7240`）⇒ ⛔ 不再需要自己先问
-        // `spare_frames()`；环满由**引擎**丢弃并计**帧**数（下面直接读 `dropped_frames()`）。
         let _ = sender.push_frame(&frame);
         phase = (phase + step) % core::f32::consts::TAU;
-        // 每 `drain_batch` 帧抽干一次（与生产交替）。
-        // ⚠ 用**循环下标**判断（不是总帧数 —— 常量条件会让交错永不触发：本机实测踩过）。
         if (index + 1) % u64::try_from(options.drain_batch.max(1)).unwrap_or(1) == 0 {
             while drain
                 .pump(options.drain_batch)
@@ -729,10 +609,8 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
         }
     }
     let pushed = sender.pushed_frames();
-    // 引擎的 `dropped_frames()` 在整帧原子化之后计的是**帧**（与 `pushed_frames` 同口径）。
     let dropped = sender.dropped_frames();
 
-    // ---- ③ 消费端：抽干（引擎写小端 f32）----
     loop {
         let written = drain
             .pump(options.drain_batch)
@@ -744,7 +622,6 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
     let frames_written = drain.frames_written();
     let sink = drain.into_inner();
 
-    // ---- 量化 ＋ 一次落盘（⛔ 不自写 RIFF 头）----
     let mut rng = DeterministicDitherRng::new(1);
     let quantized: Vec<i32> = sink
         .samples
@@ -767,24 +644,16 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
         bytes,
         bits: 24,
         source: SOURCE_LABEL.to_owned(),
-        // ⭐ 测试音不走走带 ⇒ 没有起录 tick（T-FIX-239）。
         start_tick: None,
         audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
         backend: InputBackendHealth::default(),
-        // ⭐ 测试音不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
         capture: CaptureHealth::default(),
-        // ⭐ 测试音只有一遍（T-FIX-2005294）。
         additional_takes: Vec::new(),
     })
 }
 
 /// ⭐ **录音会话的默认落盘路径**（`[ARCH-REC-001]`）。
-///
-/// 读 `YEBAN_UI_RECORD_WAV_PATH`（本 crate 既有的录音路径环境变量族，见
-/// `tests/ui_module_actions.rs`）；缺省落到**当前目录**的 `ui-record.wav`
-/// （与 `host::ModulePaths` 的同一族默认值同源，⛔ 不落系统临时目录 ——
-/// 那里的路径带随机分量，回执行取证困难）。
 #[must_use]
 pub fn default_record_path() -> PathBuf {
     std::env::var_os("YEBAN_UI_RECORD_WAV_PATH")
@@ -793,14 +662,6 @@ pub fn default_record_path() -> PathBuf {
 }
 
 /// ⭐ **一次录音会话用到的参数**（路径 ＋ 建环参数）—— 任务单 `#88` 的**可注入面**。
-///
-/// ## 为什么要有它（⛔ 不是包装癖）
-///
-/// 原来这两样是**写死在录音闭包里**的：路径读环境变量、参数取
-/// [`RecordOptions::default`]。于是判据想验"录到的**不是**静音"就必须
-/// **改进程环境变量**才能决定落盘位置 —— 而测量纪律第 6 条明确**禁止**判据读环境。
-/// 把它提升成一个**值**（[`Self::production`] 是产品那一条），判据就能从**代码缝**
-/// 注入自己的路径与参数，⛔ 不碰环境、⛔ 不往仓库根写文件。
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordPlan {
     /// 落盘路径。
@@ -821,34 +682,15 @@ impl RecordPlan {
 }
 
 /// ⭐ **T-FIX-2005294：一次录音会话的 punch 门控 ＋ 循环轮换**（帧口径）。
-///
-/// 宿主在起录时用工程节拍映射把 tick 区间换算成帧（与预备拍 `count_in_frames`
-/// 同一口径：`TempoMap::frames_between_ticks`，起录 tick ＋ 节拍映射，假定录制
-/// 期间不 seek／不变速）；`Recorder` 只认帧，⛔ 不读节拍映射、⛔ 不读工程。
-/// punch 偏移以**捕获起点**（预备拍走完）为原点，轮换跨度按**推入**帧计
-/// （sink 只见推入的帧流）。
-///
-/// 全部字段缺省（`None`）⇒ 今日行为一位不动（无门控、单遍）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RecordGate {
     /// punch-in 之前不推入录音环的帧数（从捕获起点算；`None` = 无门控）。
-    ///
-    /// 捕获起点 = 预备拍走完（`start_tick`）；宿主按
-    /// `TempoMap::frames_between_ticks(start_tick, punch_in_tick)` 换算，工作线程
-    /// 在内部补上预备拍长度再与拉帧计数对照。
-    ///
-    /// 语义与预备拍相同——“照拉、只不推”：门控打开前的块照常从源拉取
-    /// （⛔ 不停拉取，真设备回调不会积压），只不推入录音环。
     pub punch_in_frames: Option<u64>,
     /// 捕获到此帧数即自动收尾本遍 take（`None` = 不自动收尾，等用户停录）。
-    ///
-    /// 与 `punch_in_frames` 同一起点（捕获起点，按**拉取**帧计数）；
-    /// 工作线程在该边界样本级裁剪本块（超过 punch-out 的部分不推）、收尾本遍。
     pub punch_out_frames: Option<u64>,
     /// 每遍 take 的帧长（循环跨度；`None` = 单遍，不轮换）。
     pub take_span_frames: Option<u64>,
     /// 首遍 take 的帧长（起录 tick 不在循环起点时，第一遍只到循环尾）。
-    /// `None` = 与 `take_span_frames` 相同。
     pub first_take_span_frames: Option<u64>,
     /// 循环起点 tick（第 2 遍起的 `start_tick`；`None` = 不轮换时无意义）。
     pub loop_start_tick: Option<u64>,
@@ -856,9 +698,6 @@ pub struct RecordGate {
 
 impl RecordGate {
     /// ⭐ **第 `index` 遍 take 的落盘路径**（`index == 0` ⇒ 主路径原样）。
-    ///
-    /// 其余遍在主路径文件名后加 `-take-{index + 1}`（`ui-record.wav` ⇒
-    /// `ui-record-take-2.wav`），与主路径同目录、同扩展名。
     #[must_use]
     pub fn take_path(base: &Path, index: usize) -> PathBuf {
         if index == 0 {
@@ -877,55 +716,27 @@ impl RecordGate {
 }
 
 /// ⭐ **设备输入源**（`[ARCH-REC-001]` 的"音频线程直接从声卡物理输入捕获 PCM 流"那一半）。
-///
-/// ⭐ **为什么是 trait**：真实现要 `cpal` 的 `default_input_device` ＋ `build_input_stream`
-/// （`yeban_engine::device::open_input`，线程与生命期都属引擎层），而判据要注入
-/// **脚本化假源**。⇒ 本 trait 是"源的形状"，[`crate::record_device`] 是它的两条实现
-/// （真设备 / 显式静音）＋ [`crate::record_device::InputSourceFactory`] 工厂缝。
-///
-/// ⚠ **块语义**：`next_block(frames, out)` 填**交错**样本，填 `frames × channels` 个；
-/// 返回**真的填了几个帧**（0 ⇒ 暂时没有数据，调用方下一轮再问）。⛔ 不长阻塞。
 pub trait InputSource {
     /// 声道数。⭐ **它是权威**：调用方（[`Recorder`]）以它为准建环 / 切块 / 写 WAV 头 ——
-    /// 设备协商到的通道数与 [`RecordOptions::channels`]（**请求值**）不同时，录下来的是
-    /// **设备**那一条（如实），⛔ 不是伪造的立体声。
-    ///
-    /// ⚠ 它**必须**与 `next_block` 实际填的交错宽度一致（否则会错位）。
     fn channels(&self) -> u16;
     /// 取下一块交错样本。返回填进去的**帧**数。
     fn next_block(&mut self, frames: usize, out: &mut [f32]) -> usize;
     /// ⭐ **T-FIX-759 健康读数**：输入后端（设备流）的累计错误计数。
-    ///
-    /// 默认 `0`：内存源/工程渲染源没有后端；真设备源覆盖它。
-    /// ⛔ 本读数不负责重建流，也不改变 `next_block` 的 0 帧语义。
     fn backend_health(&self) -> InputBackendHealth {
         InputBackendHealth::default()
     }
     /// ⭐ **如实文案**：落进 [`RecordReport::source`] ⇒ "这条录音是从哪来的"可读、可判。
-    ///
-    /// ⚠ 默认值是**诚实的中性文案**（⛔ 不是"内存正弦"——那会把判据里的假源
-    /// 报成产品源）；每条产品/判据实现都应当覆盖它。
     fn label(&self) -> &'static str {
         "input-source(unlabelled)"
     }
 
     /// ⭐ **捕获健康读数**（T-FIX-538）：源自己知道的重建次数与失败原因。
-    ///
-    /// 默认实现是"没有可重建的设备流"（全 0）—— 假源、静音源、斜坡源都走它。
-    /// 真设备源（`DeviceInputSource`）覆盖它，把端点看护的重建记账交出来；
-    /// `wall_ms` / `stalled_ms` 由 [`Recorder`] 的工作线程按实际拉取读数**覆盖**，
-    /// ⛔ 不要由源自己填（源不知道录音窗口的起止）。
     fn capture_health(&self) -> CaptureHealth {
         CaptureHealth::default()
     }
 }
 
 /// ⭐ **静音源**（⭐ 任务单 `#88` 起：产品的**显式**静音腿，⛔ 不再是默认）。
-///
-/// ⚠ 它**必须**活着，理由有两条（第 244 条的口径）：
-/// ① 判据需要一条"控制臂"（喂静音 ⇒ 落盘必须全 0）来证明非静音判据不是"有文件就算过"；
-/// ② 产品需要一条**显式**选静音的路（[`crate::record_device::RECORD_SOURCE_ENV`]）——
-/// 于是"录到静音"永远是**有人明确选的**，⛔ 不是"没人喂"的偶然。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SilenceSource {
     /// 声道数。
@@ -950,8 +761,6 @@ impl InputSource for SilenceSource {
 }
 
 /// ⭐ **确定性斜坡源**（⭐ 判据用）：`sample[frame] = (frame - half) * step`，**居中**。
-///
-/// ⚠ 与 `record_frames` 的判据**同一口径**（同一个居中斜坡公式）⇒ 两条判据可比。
 #[derive(Debug, Clone, Copy)]
 pub struct RampSource {
     /// 声道数。
@@ -987,11 +796,6 @@ impl InputSource for RampSource {
 }
 
 /// ⭐ **预备拍长度（帧）** —— ⛔ 不靠墙钟，**算出**：
-/// `bars × 拍号分子 × (4 ÷ 分母) × (60 ÷ bpm) × 采样率`。
-///
-/// 一拍的实际四分音符数 = `4 ÷ 分母`；4/4 下因子为 1，现行结果不变。
-/// ⭐ 确定性 ⇒ 判据可**本地**断言它（见 `count_in_tests`）。`bpm` 非有限或非正 ⇒ 退回 120
-/// （⛔ 不 panic、⛔ 不产出荒谬值）。
 #[must_use]
 pub fn count_in_frames(project: &yeban_model::YebanProjectV1, sample_rate: u32) -> u64 {
     let bars = u64::from(project.transport.count_in_bars);
@@ -1010,15 +814,6 @@ pub fn count_in_frames(project: &yeban_model::YebanProjectV1, sample_rate: u32) 
 }
 
 /// ⭐ **预备拍的 tick 长度**（T-FIX-239，[`count_in_frames`] 的 tick 孪生）：
-/// `bars × 拍号分子 × (4 ÷ 分母) × PPQ`。走带位置按 tick 计，帧数按采样率计；起录 tick =
-/// `起录时播放头 + count_in_ticks`（见 `host::RecordControl`）。
-///
-/// ⭐ 与 `count_in_frames` 的**同一条**口径：预备拍期间工作线程照拉、只不推，
-/// 第一帧真正被推入的时刻 = 按下录音键的 tick ＋ 预备拍 tick（⛔ 不是停录时
-/// 播放头在哪）。
-///
-/// ⭐ **整数精确**：`4 × PPQ` 可被合法分母 {1,2,4,8,16,32} 整除，先算
-/// `4 × PPQ ÷ 分母` 再乘，避免先除产生有理数/浮点误差；4/4 现行结果不变。
 #[must_use]
 pub fn count_in_ticks(project: &yeban_model::YebanProjectV1) -> u64 {
     let bars = u64::from(project.transport.count_in_bars);
@@ -1032,54 +827,23 @@ pub fn count_in_ticks(project: &yeban_model::YebanProjectV1) -> u64 {
 }
 
 /// ⭐ **一次录音会话**（⭐ 按钮背后的那一件事）。
-///
-/// ## 形状（⭐ 为什么是"停录时才落盘"）
-///
-/// ① **起录**：建环（唯一分配点）⇒ 起一条**后台线程**跑 [`RecordDrain`] 把样本写进
-///    一个**内存 sink** ⇒ 本类型只留 [`RecordSender`]（⛔ 它才是音频线程能碰的那一半）。
-/// ② **推样本**：[`Self::push_block`] 走引擎的 [`push_input_block`]（整帧、⛔ 不阻塞、⛔ 不分配）。
-/// ③ **停录**：发停止信号 ⇒ 收尸 ⇒ 用**同一个** [`SampleSink`] 量化 ⇒ **一次**落盘。
-///
-/// ⚠ **为什么不在录音中直接写文件**：`RecordDrain` 的 sink 是**流式**的，而落盘要走
-/// "量化 ＋ `write_plain_wav`"（⛔ 不自写 RIFF 头）。在内存里接住整段再落盘，可以复用
-/// [`write_plain_wav`] 这**唯一**的落盘点；代价是这一段录音在内存里（⚠ 长录音要注意）。
-///
-/// ⚠ **源从哪来**（任务单 `#88` 起）：本类型**自己不做设备 I/O**，它只吃
-/// [`InputSource`]。产品的源由 [`crate::record_device::InputSourceFactory`] 给出
-/// （默认 = 真设备输入流；`YEBAN_RECORD_SOURCE=silence` = 显式静音腿），
-/// ⛔ **没有**"打不开设备就悄悄录静音"这条路径（见 [`Self::start_with_factory`]）。
 #[derive(Debug, Default)]
 pub struct Recorder {
     /// 当前会话（`None` ⇒ 没在录）。
     session: Option<RecorderSession>,
     /// ⭐ **从设备源拉到的帧数**（⛔ 与"推入环的帧数"不同）：⭐ 预备拍期间**照拉**，故它
-    /// **大于 0** 而推入为 0 ⇒ ⭐ "照拉、只不推"这件事**可被观测**（见 `count_in_tests`）。
     last_pulled: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// ⭐ **整帧成功推入的帧数**（任务单 `#88` 修）：**两条生产路共用**同一个计数器 ——
-    /// 控制侧 [`Self::push_block`] 与工作线程从**源**拉块的那条路。
-    /// ⚠ 修之前它**只**数控制侧 ⇒ 设备源接上后报告行会写 `pushed=0` 而 `frames` 非 0
-    /// （自相矛盾的报告，本单顺手钉住）。
     pushed_frames: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// ⭐ **因环满被丢弃的帧数**（本模块的**帧**级口径，同一条路共用）。
-    ///
-    /// ⚠ 修之前 `stop` 里是**写死的 0**：设备源一旦跑得比抽干快，报告就会说"没丢"。
     dropped_frames: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// ⭐ **T-FIX-508**：输入源连续 0 帧/失效的**一次性**失败槽。
-    ///
-    /// 工作线程发现设备不再送帧时写入；`stop()` 看到它 ⇒ 返回
-    /// [`RecordError::InputLost`] 且**不落短 WAV**；UI 的 500 ms 看门狗看到它
-    /// ⇒ 走同一条停录/回执路径，不再等用户手动按停止。
     input_failure: std::sync::Arc<std::sync::Mutex<Option<RecordError>>>,
     /// ⭐ **T-FIX-2005294**：工作线程在 punch-out 边界**自动收尾**本遍的标志。
-    ///
-    /// 与 `input_failure` 同一分工：工作线程只**置位**，停录由调用方（UI 的
-    /// 500 ms 看门狗 / 判据）走正常 `stop` 路径 —— 自动收尾只是"录音已到头"，
-    /// ⛔ 不是失败，落盘与落点照常。
     take_ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// ⭐ **T-FIX-2005294**：工作线程的返回值（多遍 sink ＋ 缺口 ＋ 后端健康 ＋ 捕获健康）。
-/// 单独起别名是 clippy `type_complexity` 的要求（⛔ 不把 4 元组直接钉在字段类型上）。
 type RecordWorkerOutput = (
     Vec<TakeSpool>,
     RecordGaps,
@@ -1090,15 +854,10 @@ type RecordWorkerOutput = (
 #[derive(Debug)]
 struct RecorderSession {
     /// 生产端（⭐ 共享：工人线程从**设备源**拉块喂它，`push_block` 也可直接推）。
-    ///
-    /// ⚠ `Mutex` 在这里**不违反红线 7**：本类型的推入点跑在**控制侧**（UI 线程 / 后台录音
-    /// 线程），⛔ **不是**音频回调。真设备源把回调搬进来时，那条路仍只用
-    /// `push_input_block`（它自己不分配、不加锁地写 `rtrb`）。
     sender: std::sync::Arc<std::sync::Mutex<yeban_engine::record::RecordSender>>,
     /// 停止信号（工作线程每轮检查）。
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// 工作线程（停录时收尸）。返回多遍 sink（`TakeRotatingSink::finish`；
-    /// 单遍时恰好一遍，与今日行为一致）。
     worker: Option<std::thread::JoinHandle<RecordWorkerOutput>>,
     /// ⭐ **T-FIX-2005294**：本次会话的门控（落盘时按它定多遍路径与起录 tick）。
     gate: RecordGate,
@@ -1111,15 +870,12 @@ struct RecorderSession {
     /// ⭐ 源的**如实**文案（起录时从 `InputSource::label` 取一次 ⇒ 落进报告的 `source=`）。
     source_label: &'static str,
     /// ⭐ 捕获开始的走带 tick（T-FIX-239）：调用方在起录时给的
-    /// `起录播放头 + 预备拍 tick`；`None` = 调用方没给（旧路）⇒ 停录时原样
-    /// 带回报告，落点方按停录播放头回落（旧口径）。
     start_tick: Option<u64>,
     /// ⭐ T-FIX-1909：本次会话的预备拍总帧数（UI 据此算剩余，⛔ 不靠猜）。
     count_in_frames: u64,
     /// ⭐ T-FIX-1909：工作线程是否已越过预备拍；UI 据此立即切换状态。
     recording_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// ⭐ **T-FIX-2005294**：工作线程是否已打开 punch 捕获（punch-in 之后）。
-    /// 无门控 ⇒ 起录即 `true`；UI 据此把红灯推迟到真正开始捕获。
     capture_open: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// ⭐ T-FIX-1909：工作线程持续发布的实时缺口快照（与停录报告同口径）。
     live_gaps: std::sync::Arc<std::sync::Mutex<RecordGaps>>,
@@ -1145,27 +901,18 @@ impl Recorder {
     }
 
     /// ⭐ **T-FIX-508**：工作线程是否已判定输入源停止送帧。
-    ///
-    /// UI 层 500 ms 看门狗读它；读不到（没在录 / 正常录音）⇒ `None`。
-    /// 返回值是**克隆**（错误原因很小），不把锁交给调用方。
     #[must_use]
     pub fn input_failure(&self) -> Option<RecordError> {
         self.input_failure.lock().ok().and_then(|slot| slot.clone())
     }
 
     /// ⭐ **T-FIX-2005294：工作线程是否已在 punch-out 边界自动收尾本遍**。
-    ///
-    /// UI 层 500 ms 看门狗读它；`true` ⇒ 走正常停录/落盘（⛔ 不是失败）。
-    /// 没在录 / 未到 punch-out ⇒ `false`。
     #[must_use]
     pub fn take_ended(&self) -> bool {
         self.take_ended.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// ⭐ **T-FIX-1909：录音中的实时状态**（预备拍剩余 ＋ 实时缺口）。
-    ///
-    /// `None` = 没有会话（没在录）；有会话时即使仍在预备拍也返回快照。
-    /// 这是 UI 轮询的唯一 live 出口：停录报告仍以 [`RecordReport::gaps`] 为准。
     #[must_use]
     pub fn live_status(&self) -> Option<RecordLiveStatus> {
         let session = self.session.as_ref()?;
@@ -1193,22 +940,6 @@ impl Recorder {
     }
 
     /// ⭐ **经工厂缝起录**（任务单 `#88`）：源**只能**由
-    /// [`crate::record_device::InputSourceFactory`] 给出 —— 于是"产品用什么源"成了
-    /// 一个**可注入、可判**的选择，而"打不开"是一条**响亮的失败**。
-    ///
-    /// ⭐ 这是裁决 §2.2 的"`Recorder` 与 `host.rs` **都**通过它拿源"里 `Recorder` 那一半：
-    /// 判据用 `Recorder::start_with_factory` 就能在**不碰 UI** 的前提下验源的选择/失败语义。
-    ///
-    /// ⛔ **失败时**：不建会话（`is_recording() == false`）、不落盘、不产生任何文件；
-    /// 原因原样装进 [`RecordError::Source`]。
-    ///
-    /// ⭐ `start_tick`（T-FIX-239）：调用方在起录时给的捕获起点
-    /// （`起录播放头 + 预备拍 tick`）；停录时原样进 [`RecordReport::start_tick`]，
-    /// 落点方按它摆放（⛔ 不再读停录播放头）。`None` = 调用方没给（旧路）。
-    ///
-    /// # Errors
-    ///
-    /// [`RecordError::Source`]（工厂拒绝），以及 [`Self::start`] 的那几条。
     pub fn start_with_factory(
         &mut self,
         path: &Path,
@@ -1217,18 +948,11 @@ impl Recorder {
         count_in_frames: u64,
         start_tick: Option<u64>,
     ) -> Result<(), RecordError> {
-        // ⭐ 工厂**恰好调用一次**（判据会数它）：这一处是产品路径上唯一的 `open` 调用点。
         let source = factory.open(options).map_err(RecordError::Source)?;
         self.start(path, options, source, count_in_frames, start_tick)
     }
 
     /// ⭐ **起录**。已有一场会话在手 ⇒ 返回错误（⛔ 不静默覆盖）。
-    ///
-    /// ⭐ `start_tick`（T-FIX-239）：见 [`Self::start_with_factory`]。
-    ///
-    /// # Errors
-    ///
-    /// 参数非法，或**已经在录**。
     pub fn start(
         &mut self,
         path: &Path,
@@ -1248,13 +972,6 @@ impl Recorder {
     }
 
     /// ⭐ **T-FIX-2005294：经工厂缝起录（带 punch 门控 ＋ 循环轮换）**。
-    ///
-    /// 与 [`Self::start_with_factory`] 同一语义，另带 `gate`（见 [`RecordGate`]）。
-    /// `gate == RecordGate::default()` ⇒ 与无门控路径一位不动。
-    ///
-    /// # Errors
-    ///
-    /// 工厂拒绝（[`RecordError::Source`]），以及 [`Self::start_gated`] 的那几条。
     pub fn start_gated_with_factory(
         &mut self,
         path: &Path,
@@ -1269,13 +986,6 @@ impl Recorder {
     }
 
     /// ⭐ **T-FIX-2005294：带门控的起录**（见 [`RecordGate`]）。
-    ///
-    /// `gate` 缺省时与 [`Self::start`] 一位不动；门控只影响**工作线程那条推入路**
-    /// （控制侧 `push_block` 没有生产调用方，见其文档，⛔ 不受门控）。
-    ///
-    /// # Errors
-    ///
-    /// 参数非法（含轮换跨度为 0），或**已经在录**。
     pub fn start_gated(
         &mut self,
         path: &Path,
@@ -1293,25 +1003,16 @@ impl Recorder {
                 "声道数 / 环容量 / 抽取批大小都必须大于 0".to_owned(),
             ));
         }
-        // ⭐ T-FIX-2005294：跨度为 0 的轮换没有意义 ⇒ 起录时就响亮拒绝，
-        // ⛔ 不在工作线程里静默当单遍。
         if gate.take_span_frames == Some(0) || gate.first_take_span_frames == Some(0) {
             return Err(RecordError::Invalid(
                 "循环 take 跨度必须大于 0 帧".to_owned(),
             ));
         }
-        // ⭐ **实际声道数以源为准**（任务单 `#88`）：`RecordOptions::channels` 是**请求值**，
-        // 而真设备的协商结果可能只有 1 声道（macOS 内建麦克风就是）——
-        // 录音环、切块宽度、WAV 头必须**一致地**用同一个数，否则就是声道错位。
-        // 用源的值 = "照设备说的录一条单声道"，⛔ 不是拒绝录音、⛔ 不是偷偷上混。
         let channels = source.channels().max(1);
         let (sender, receiver) = record_channel(options.capacity_frames, channels);
-        // ⭐ T-FIX-508：新会话从**没有失败**开始（上一条 take 的 InputLost 不许漏进来）。
         if let Ok(mut slot) = self.input_failure.lock() {
             *slot = None;
         }
-        // ⭐ T-FIX-2005294：新会话从**未自动收尾**开始（上一条 take 的 punch-out
-        // 收尾不许漏进来）。
         self.take_ended
             .store(false, std::sync::atomic::Ordering::Relaxed);
         let input_failure_worker = std::sync::Arc::clone(&self.input_failure);
@@ -1320,41 +1021,30 @@ impl Recorder {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop_worker = std::sync::Arc::clone(&stop);
         let batch = options.drain_batch.max(1);
-        // ⭐ **设备输入块的大小**（帧）：一个 `drain_batch` 那么多 —— 与抽干批同量级，
-        // 免得"生产远快于消费"而丢帧。⚠ 它**不是**音频回调的块长（真实现的块长由设备给）。
         let block_frames = batch;
         let mut block = vec![0.0_f32; block_frames.saturating_mul(usize::from(channels))];
-        // ⭐ **预备拍计数器**：`Recorder` 与 worker 共享（⭐ 让"预备拍期间**照拉**"可被观测）。
         let pulled = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let pulled_worker = std::sync::Arc::clone(&pulled);
         self.last_pulled = std::sync::Arc::clone(&pulled);
-        // ⭐ T-FIX-1909：预备拍是否走完 + 实时缺口快照。工作线程写，UI 只读；
-        // 锁只在后台录音线程 / UI 轮询里出现，⛔ 不进入音频回调。
         let recording_started =
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(count_in_frames == 0));
         let recording_started_worker = std::sync::Arc::clone(&recording_started);
-        // ⭐ T-FIX-2005294：捕获是否已打开（punch-in 之后才推帧）。无门控 ⇒ 起录即开。
         let capture_open = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
             gate.punch_in_frames.is_none(),
         ));
         let capture_open_worker = std::sync::Arc::clone(&capture_open);
-        // ⭐ T-FIX-2005294：punch-out 自动收尾标志（工作线程写，UI 看门狗 / 判据读）。
         let take_ended_worker = std::sync::Arc::clone(&self.take_ended);
         let live_gaps = std::sync::Arc::new(std::sync::Mutex::new(RecordGaps::default()));
         let live_gaps_worker = std::sync::Arc::clone(&live_gaps);
-        // ⭐ **两条生产路共用的帧级计数器**（推入 / 丢弃）：工作线程那一半从**源**推。
         let pushed = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let pushed_worker = std::sync::Arc::clone(&pushed);
         let dropped = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         let dropped_worker = std::sync::Arc::clone(&dropped);
         self.pushed_frames = std::sync::Arc::clone(&pushed);
         self.dropped_frames = std::sync::Arc::clone(&dropped);
-        // ⭐ **如实标签**（在源被 move 进线程**之前**取一次）：它进报告的 `source=` 字段。
         let source_label = source.label();
         let sample_rate = options.sample_rate;
         let worker = std::thread::spawn(move || {
-            // ⭐ T-FIX-2005294：轮换 sink 吃推入的帧流；无轮换时跨度为 `u64::MAX`，
-            // 永不轮换（只多一层分发，不改样本、不改帧数）。
             let first_span = gate
                 .first_take_span_frames
                 .or(gate.take_span_frames)
@@ -1377,12 +1067,8 @@ impl Recorder {
             let mut drain = RecordDrain::new(receiver, sink);
             let mut gap_meter = InputGapMeter::new(sample_rate);
             let sender = sender_worker;
-            // ⭐ **已经开始录了没有**：预备拍走完之前为 `false`。
             let mut recording = count_in_frames == 0;
-            // ⭐ T-FIX-2005294：捕获是否已打开（punch-in 之前为 `false`）。
             let mut capture_open = gate.punch_in_frames.is_none();
-            // ⭐ T-FIX-2005294：门控帧偏移以**捕获起点**（预备拍走完、`start_tick`）
-            // 为原点；工作线程在此补上预备拍长度，换算成拉帧坐标。
             let punch_in_frames = gate
                 .punch_in_frames
                 .map(|frames| frames.saturating_add(count_in_frames));
@@ -1390,23 +1076,14 @@ impl Recorder {
                 .punch_out_frames
                 .map(|frames| frames.saturating_add(count_in_frames));
             let mut pulled_so_far: u64 = 0;
-            // ⭐ T-FIX-759：周期读取输入后端健康；⛔ 只读、不重建流。
             let mut backend_health = InputBackendHealth::default();
             let mut next_backend_poll = std::time::Instant::now();
-            // ⭐ **T-FIX-538 捕获一致性读数**：墙钟从工作线程起跑算起（含预备拍），
-            // 零帧时段按"连续 `next_block` 返回 0"累计 —— 与 `dropped`（环满拒帧）
-            // 是**两件不同的事**：设备一帧没送来时 `dropped` 恒为 0。
             let capture_started = std::time::Instant::now();
             let mut stall_since: Option<std::time::Instant> = None;
             let mut stalled_ms: u64 = 0;
             let mut warned_at_ms: u64 = 0;
-            // ⭐ T-FIX-508：连续 0 帧的起点。真设备正常时即使录到静音也会**送帧**；
-            // 连续 0 帧只可能是后端失效/设备断开，超过阈值就停录并留错误。
             let mut zero_since: Option<std::time::Instant> = None;
-            // ⚠ 轮询而非阻塞等待：`RecordDrain` 没有"等新数据"的接口，而停止必须**及时**
-            // （⛔ 不能让按钮卡住）。1 ms 的休眠只在**后台线程**上，⛔ 不碰音频线程。
             while !stop_worker.load(std::sync::atomic::Ordering::Relaxed) {
-                // ⭐ T-FIX-759：每 50 ms 读一次后端计数（原子量，不分配大结构）。
                 let now = std::time::Instant::now();
                 if now >= next_backend_poll {
                     let snapshot = source.backend_health();
@@ -1428,16 +1105,11 @@ impl Recorder {
                     }
                     next_backend_poll = now + std::time::Duration::from_millis(50);
                 }
-                // ⭐ **从设备输入源拉一块**（⭐ 这就是"谁在喂它"的答案）⇒ 整帧推进环。
-                // ⚠ 真设备源（`crate::record_device::DeviceInputSource`）的这一拉发生在
-                // **本后台线程**上：设备回调只做无锁推入，⛔ 不在这一层分配/加锁。
                 let frames = source.next_block(block_frames, &mut block);
                 let now = std::time::Instant::now();
                 if frames == 0 {
-                    // ⭐ 零帧：开始/继续计"这一段落停帧多久了"。
                     let since = *stall_since.get_or_insert(now);
                     let stalled = stalled_ms.saturating_add(elapsed_ms(now, since));
-                    // ⭐ 超过阈值 ⇒ **可见告警**（持续停帧时每 5 s 最多一行）。
                     if recording
                         && stalled >= CAPTURE_STALL_WARN_MS
                         && stalled.saturating_sub(warned_at_ms) >= CAPTURE_STALL_WARN_REPEAT_MS
@@ -1450,8 +1122,6 @@ wall-ms={} frames={}",
                         );
                         warned_at_ms = stalled;
                     }
-                    // ⭐ T-FIX-508：连续 0 帧超阈值 ⇒ 响亮停录（538 的重建先给流恢复机会，
-                    // 恢复不了时这条看门狗再收尾；两者是"重建"与"收尾"的分工，⛔ 不是二选一）。
                     let zero = *zero_since.get_or_insert_with(std::time::Instant::now);
                     if zero.elapsed() >= INPUT_STALL_TIMEOUT {
                         let reason = format!(
@@ -1472,31 +1142,21 @@ wall-ms={} frames={}",
                         stalled_ms = stalled_ms.saturating_add(elapsed_ms(now, since));
                     }
                     zero_since = None;
-                    // ⭐ ⭐ **照拉、只不推**：预备拍期间**照常**从源拉块（⛔ 不能停止拉取，
-                    // 否则真设备的回调会积压、甚至丢帧/溢出 —— 那会把"不录预备拍"变成
-                    // "录音整体出问题"），但**⛔ 不推入录音环** ⇒ **不产生任何录音内容**。
                     let block_start = pulled_so_far;
                     pulled_so_far = pulled_so_far.saturating_add(frames as u64);
                     pulled_worker.store(pulled_so_far, std::sync::atomic::Ordering::Relaxed);
                     let mut block_offset = 0usize;
                     if !recording && pulled_so_far >= count_in_frames {
-                        // ⭐ **样本级裁剪**：预备拍可能在**这一块的中途**结束。只把
-                        // `count_in_frames` 之后的样本推入，⛔ 不整块推入（那会让首帧
-                        // 比 `start_tick` 早最多一个 block）。
                         block_offset = usize::try_from(count_in_frames.saturating_sub(block_start))
                             .unwrap_or(frames)
                             .min(frames);
                         recording = true;
                         recording_started_worker.store(true, std::sync::atomic::Ordering::Relaxed);
-                        // ⛔ 预备拍不是缺口：计量基准从**开始录**的这一刻起算。
                         gap_meter = InputGapMeter::new(sample_rate);
                         if let Ok(mut live) = live_gaps_worker.lock() {
                             *live = RecordGaps::default();
                         }
                     }
-                    // ⭐ T-FIX-2005294：punch-in 门控（与预备拍**独立**的第二道闸）。
-                    // 照拉、只不推：门控打开前的块照常从源拉取（⛔ 不停拉取，真设备
-                    // 回调不会积压），只不推入录音环 ⇒ 区间外不落录。
                     if !capture_open
                         && let Some(punch_in) = punch_in_frames
                         && pulled_so_far >= punch_in
@@ -1508,8 +1168,6 @@ wall-ms={} frames={}",
                         );
                         capture_open = true;
                         capture_open_worker.store(true, std::sync::atomic::Ordering::Relaxed);
-                        // ⛔ punch-in 之前的拉取不是缺口：计量基准从**捕获打开**
-                        // 的这一刻起算（与预备拍翻转时同一处理）。
                         gap_meter = InputGapMeter::new(sample_rate);
                         if let Ok(mut live) = live_gaps_worker.lock() {
                             *live = RecordGaps::default();
@@ -1520,8 +1178,6 @@ wall-ms={} frames={}",
                         && let Ok(mut sender) = sender.lock()
                     {
                         let mut frames_to_push = frames.saturating_sub(block_offset);
-                        // ⭐ T-FIX-2005294：punch-out 边界样本级裁剪 —— 本块超过 punch-out
-                        // 的部分**不推**（⛔ 不整块推入，那会让尾帧比 punch-out 晚最多一个 block）。
                         if let Some(punch_out) = punch_out_frames {
                             let pushed_start = block_start.saturating_add(block_offset as u64);
                             let remaining = punch_out.saturating_sub(pushed_start);
@@ -1535,22 +1191,17 @@ wall-ms={} frames={}",
                             &block[skip_samples..skip_samples + samples],
                             channels,
                         );
-                        // ⭐ 帧级如实计数（⭐ 与 `push_block` 那一条路共用同一对计数器）。
                         pushed_worker
                             .fetch_add(accepted as u64, std::sync::atomic::Ordering::Relaxed);
                         dropped_worker.fetch_add(
                             frames_to_push.saturating_sub(accepted) as u64,
                             std::sync::atomic::Ordering::Relaxed,
                         );
-                        // T-FIX-758：以**正块**为对照点，按墙钟应得帧 vs 实际拉帧计缺口。
                         gap_meter.observe(std::time::Instant::now(), pulled_so_far);
-                        // T-FIX-1909：把实时读数发布给 UI（与停录报告同一累计器）。
                         if let Ok(mut live) = live_gaps_worker.lock() {
                             *live = gap_meter.snapshot();
                         }
                     }
-                    // ⭐ T-FIX-2005294：拉取已到 punch-out ⇒ 本遍自动收尾（工作线程退出
-                    // 循环；宿主看门狗见 `take_ended` 后走正常停录落盘）。⛔ 不是失败。
                     if let Some(punch_out) = punch_out_frames
                         && pulled_so_far >= punch_out
                     {
@@ -1561,14 +1212,11 @@ wall-ms={} frames={}",
                 let _ = drain.pump(batch);
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
-            // ⭐ T-FIX-759：停录前再读一次，保证最后一段运行期的错误也进报告。
             backend_health.merge(source.backend_health());
-            // 收尾前把**还开着**的零帧段闭合（否则最后一段停帧不会进报告）。
             if let Some(since) = stall_since.take() {
                 stalled_ms =
                     stalled_ms.saturating_add(elapsed_ms(std::time::Instant::now(), since));
             }
-            // ⭐ 收尾：把环里剩下的**全部**抽干（⛔ 不丢最后一截）。
             loop {
                 match drain.pump(batch) {
                     Ok(0) | Err(_) => break,
@@ -1579,11 +1227,9 @@ wall-ms={} frames={}",
             if let Ok(mut live) = live_gaps_worker.lock() {
                 *live = final_gaps;
             }
-            // ⭐ **源的记账（重建次数/失败）＋ 本线程的墙钟读数**：两者合进报告。
             let mut health = source.capture_health();
             health.wall_ms = elapsed_ms(std::time::Instant::now(), capture_started);
             health.stalled_ms = stalled_ms;
-            // ⭐ T-FIX-2005294：轮换 sink 收尾成多遍（单遍时恰好一遍）。
             let takes = drain.into_inner().finish().unwrap_or_default();
             (takes, final_gaps, backend_health, health)
         });
@@ -1594,9 +1240,7 @@ wall-ms={} frames={}",
             path: path.to_path_buf(),
             options: *options,
             channels,
-            // ⭐ **如实**取自源自己（⛔ 不再是一条写死的"no-device-input"文案）。
             source_label,
-            // ⭐ 起录时给的捕获起点 tick（T-FIX-239）：停录时原样带回报告。
             start_tick,
             count_in_frames,
             recording_started,
@@ -1608,18 +1252,11 @@ wall-ms={} frames={}",
     }
 
     /// ⭐ **推一块交错样本**（音频线程那一半）。返回被接受的**帧**数。
-    ///
-    /// ⚠ 没在录 ⇒ 返回 0（⛔ 不 panic、⛔ 不新建会话）。
-    ///
-    /// ⭐ T-FIX-2005294：本入口**不受** [`RecordGate`] 门控 —— 它没有生产调用方
-    /// （只有文档与判据用它），门控只在工作线程那条推入路（见
-    /// [`Self::start_gated`]）。
     pub fn push_block(&mut self, block: &[f32]) -> usize {
         let session = some_or_return!(self.session.as_mut(), 0);
         let channels = session.channels.max(1);
         let mut sender = ok_or_return!(session.sender.lock(), 0);
         let accepted = yeban_engine::record::push_input_block(&mut sender, block, channels);
-        // ⭐ 与工作线程**同一对**计数器（见 [`Recorder`] 的字段文档）。
         self.pushed_frames
             .fetch_add(accepted as u64, std::sync::atomic::Ordering::Relaxed);
         let attempted = block.len() / usize::from(channels);
@@ -1631,33 +1268,16 @@ wall-ms={} frames={}",
     }
 
     /// ⭐ **停录并落盘**。返回报告；⛔ 没在录 ⇒ 返回错误（⛔ 不假装成功）。
-    ///
-    /// # Errors
-    ///
-    /// 没在录，或抽干 / 落盘失败。
     pub fn stop(&mut self) -> Result<RecordReport, RecordError> {
-        // 同步口径：停线程 + 后台落盘 + 阻塞等结果（CLI / 测试 / 不走 UI 的入口用这条）。
         self.stop_async()?.wait()
     }
 
     /// ⭐ **停录并交回一个可轮询的后台落盘任务**（T-FIX-430）。
-    ///
-    /// 与 [`Self::stop`] 的唯一区别：量化 ＋ `write_plain_wav` ＋ `metadata` 搬到**后台线程**
-    /// 执行，本函数只做「发停止信号 → 收尸拿 sink → spawn 落盘线程」这几步轻活后**立即返回**。
-    ///
-    /// UI 主线程（Slint 回调）必须用这条：否则停录那一刻要在调用线程把整段录音量化并写
-    /// 几百 MB —— 10 分钟 48 kHz 立体声是 5,760 万次量化，UI 会明显卡死（本单要解决的问题）。
-    ///
-    /// # Errors
-    ///
-    /// 没在录，或录音工作线程 panic（这些发生在 spawn 之前，仍同步返回错误）。
     pub fn stop_async(&mut self) -> Result<RecordLanding, RecordError> {
         let mut session = self
             .session
             .take()
             .ok_or_else(|| RecordError::Invalid("没有正在进行的录音".to_owned()))?;
-        // ① 先发停止信号，再收尸（⛔ 顺序反了会让工作线程永远等下去）。收尸只等录音
-        //    工作线程把已拉到的块写进内存 sink，这一步很快（不是量化/写盘的重活）。
         session
             .stop
             .store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1672,19 +1292,15 @@ wall-ms={} frames={}",
                 CaptureHealth::default(),
             ),
         };
-        // ⭐ T-FIX-508：工作线程已判定输入源失效 ⇒ **响亮失败，不落一条短 WAV**。
-        // 这条检查必须在量化/写盘之前；否则 UI 会拿到“录音完成”而文件已被截断。
         if let Some(error) = self.input_failure() {
             return Err(error);
         }
-        // 计数器在 spawn 前读快照（会话已 take，这两条原子值此后不再变）。
         let pushed = self
             .pushed_frames
             .load(std::sync::atomic::Ordering::Relaxed);
         let dropped = self
             .dropped_frames
             .load(std::sync::atomic::Ordering::Relaxed);
-        // ② 量化 ＋ 落盘搬到后台线程：本函数立即返回句柄，调用方（UI）轮询它完成。
         let handle = std::thread::spawn(move || {
             land_sink(sinks, session, pushed, dropped, gaps, backend, capture)
         });
@@ -1695,10 +1311,6 @@ wall-ms={} frames={}",
 }
 
 /// ⭐ **后台落盘任务句柄**（T-FIX-430）：[`Recorder::stop_async`] 返回它，UI 轮询 `try_take`。
-///
-/// 量化 ＋ `write_plain_wav` ＋ `metadata` 全在这个线程里跑，UI 主线程只做「拿到句柄 ⇒
-/// 显示『正在保存录音…』⇒ 定时器轮询」。句柄被丢弃而任务未 join 时，线程仍在后台跑完
-/// （detach 语义），不会打断写盘 —— 但实践上要 `try_take` 到 `Some` 才算落盘完成。
 #[derive(Debug)]
 pub struct RecordLanding {
     handle: Option<std::thread::JoinHandle<Result<RecordReport, RecordError>>>,
@@ -1706,15 +1318,12 @@ pub struct RecordLanding {
 
 impl RecordLanding {
     /// 非阻塞轮询：后台落盘**已结束**则 join 取走结果返回 `Some`；还在写返回 `None`。
-    ///
-    /// UI 定时器每 50 ms 调一次即可：`None` ⇒ 继续显示"正在保存录音…"；`Some` ⇒ 落工程 + 刷界面。
     #[must_use]
     pub fn try_take(&mut self) -> Option<Result<RecordReport, RecordError>> {
         let handle = self.handle.as_ref()?;
         if !handle.is_finished() {
             return None;
         }
-        // 已完成 ⇒ take + join 是瞬时的（⛔ 不会阻塞 UI）。
         self.handle.take().map(|handle| {
             handle
                 .join()
@@ -1723,10 +1332,6 @@ impl RecordLanding {
     }
 
     /// 阻塞等到落盘结束（同步口径 [`Recorder::stop`] 用）。已被 `try_take` 取走 ⇒ 返回错误。
-    ///
-    /// # Errors
-    ///
-    /// 句柄已被取走（`try_take` 已消费结果），或落盘线程 panic。
     pub fn wait(self) -> Result<RecordReport, RecordError> {
         match self.handle {
             Some(handle) => handle
@@ -1738,15 +1343,6 @@ impl RecordLanding {
 }
 
 /// 后台线程主体：量化整段 sink ＋ 一次落盘 ＋ 读文件大小，组装报告（T-FIX-430 从 `stop` 搬来）。
-///
-/// ⭐ 量化与写盘都在**非 UI 线程**；`sink.samples` 的所有权 move 进来，UI 线程不再持有那段
-/// `f32` 全量。落盘仍是「量化成 `Vec<i32>` ＋ 一次 `write_plain_wav`」，复用唯一落盘点。
-///
-/// ⭐ T-FIX-2005294：`sinks` 是轮换收尾的多遍（单遍时恰好一遍）。第 0 遍落主路径，
-/// 其余遍按 [`RecordGate::take_path`] 落 `-take-{n}` 路径；空遍（0 帧）不落盘、
-/// 不进报告（⛔ 不产生空 WAV）。多遍报告的 `pushed`／`dropped` 全局量仍在主报告上，
-/// 各遍的 `pushed` = 该遍写出帧数（⛔ 不伪造分摊）、`dropped = 0`。
-/// 从磁盘 spool 分块量化并**流式**写 WAV（⛔ 不把整段 take 读回内存）。
 fn write_take_wav(
     path: &std::path::Path,
     channels: u16,
@@ -1830,17 +1426,12 @@ fn land_sink(
 ) -> Result<RecordReport, RecordError> {
     let mut reports: Vec<RecordReport> = Vec::with_capacity(sinks.len());
     for sink in sinks.into_iter() {
-        // ⭐ 帧数与 WAV 头都用**这次会话实际的**声道数（`session.channels` = 源协商值）。
         let frames = sink.frames;
         if frames == 0 {
-            // ⭐ 空遍不落盘（⛔ 不产生空 WAV）：轮换时最后一遍可能一帧没填
-            // （恰好落在边界上停录），直接跳过。
             continue;
         }
-        // ⭐ 落盘序号按**已落的遍**计（空遍跳过不占序号 ⇒ 首个非空遍永远是主路径）。
         let take_index = reports.len();
         let path = RecordGate::take_path(&session.path, take_index);
-        // 分块读 spool → 量化 → 流式写 WAV（同一个抖动种子与同一序列）。
         let mut sink = sink;
         write_take_wav(
             &path,
@@ -1851,8 +1442,6 @@ fn land_sink(
         let bytes = std::fs::metadata(&path)
             .map_err(|error| RecordError::Io(error.to_string()))?
             .len();
-        // ⭐ 第 0 遍的起录 tick = 宿主给的捕获起点；第 2 遍起 = 循环起点 tick
-        // （宿主在 `RecordGate.loop_start_tick` 里给；没给 ⇒ 沿用捕获起点）。
         let start_tick = if take_index == 0 {
             session.start_tick
         } else {
@@ -1861,7 +1450,6 @@ fn land_sink(
         reports.push(RecordReport {
             path,
             frames,
-            // ⭐ 全局推入/丢弃量只在主报告上；各遍只报自己写出的帧数。
             pushed: if take_index == 0 { pushed } else { frames },
             dropped: if take_index == 0 { dropped } else { 0 },
             bytes,
@@ -1871,15 +1459,12 @@ fn land_sink(
             audio_clips_skipped: Vec::new(),
             gaps,
             backend,
-            // ⭐ 多遍时每遍都带同一份捕获健康读数（小结构，克隆成本可忽略）。
             capture: capture.clone(),
             additional_takes: Vec::new(),
         });
     }
     let mut reports_iter = reports.into_iter();
     let Some(mut main) = reports_iter.next() else {
-        // ⭐ 一帧都没录到：与今日行为一致 —— 仍落一个空 WAV（调用方按 `frames == 0`
-        // 判空，⛔ 不在这里改"空录音"的口径）。
         let path = session.path.clone();
         let buffer = PcmBuffer::Int24(Vec::new());
         let format = PcmFormat::integer(session.channels, session.options.sample_rate, 24);
@@ -1909,17 +1494,6 @@ fn land_sink(
 }
 
 /// ⭐ **录一段由调用方给出的帧源**（`[ARCH-REC-001]` 的"可注入源"入口）。
-///
-/// ⭐ 为什么是**泛型闭包**（⛔ 不是枚举、⛔ 不是 `Box<dyn FnMut>`）：注入源有两个真实用途 ——
-/// ① 判据要注入**确定性斜坡**去逐样本比对；② 将来的**真声卡输入**要按块喂进来。
-/// 两者都只需要"给帧号 ⇒ 给一个归一化值"，泛型把它做在**编译期**（⛔ 不付一次分配）。
-///
-/// ⚠ **与 [`record_test_tone`] 是同一条管道**（建环 ⇒ 整帧推送 ＋ 交错抽干 ⇒ 自己的
-/// `SampleSink` ⇒ 同一量化 ＋ 同一次落盘）⇒ ⛔ **不是**判据里另写的一条旁路。
-///
-/// # Errors
-///
-/// 与 [`record_test_tone`] 同一组（参数非法 / 抽干 I/O 失败 / WAV 写出被拒）。
 pub fn record_frames<F>(
     path: &Path,
     options: &RecordOptions,
@@ -1985,41 +1559,16 @@ where
         bytes,
         bits: 24,
         source: "injected-frames".to_owned(),
-        // ⭐ 注入帧不走走带 ⇒ 没有起录 tick（T-FIX-239）。
         start_tick: None,
         audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
         backend: InputBackendHealth::default(),
-        // ⭐ 注入帧不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
         capture: CaptureHealth::default(),
-        // ⭐ 注入帧只有一遍（T-FIX-2005294）。
         additional_takes: Vec::new(),
     })
 }
 
 /// **录"工程的声音"**：用**同一条**渲染核心（[`crate::render_core::render_project_f32_with_assets_under`]；
-/// `project_dir = None` 时与 [`crate::render_core::render_project_f32`] 逐位相同）拿交错 `f32`
-/// ⇒ 建环 ⇒ `push_frame` ⇒ `RecordDrain::pump` ⇒ **同一 `DeterministicDitherRng` 种子**量化
-/// ⇒ `write_plain_wav`。
-///
-/// ## ⚠ 红线 7 的**分侧**（必须明白）
-///
-/// - **渲染/解析侧（前半）**：会解析 SFZ／装载快照／分配缓冲 ⇒ **允许**，但**只准在离线/控制侧**跑。
-/// - **生产端（`push_frame`）**：⛔ **不得分配／加锁／做 I/O**（引擎已保证）——若违反，实时录音线程会
-///   爆音、丢帧、甚至优先级反转（这就是红线 7 的后果）。
-///
-/// # Errors
-///
-/// 渲染失败（空工程／计划编译／引擎装载）／抽干 I/O 失败／WAV 写出被拒。⛔ 失败时不写任何文件。
-///
-/// ⚠ 本入口**不知道工程文件在哪**（`project_dir = None` ⇒ 相对 SFZ 路径从仓库根 ⇒ cwd
-/// 解析，任务单 `#164`／`#165` 的旧口径）。⭐ 生产 `--record-wav` 走
-/// [`record_project_under`]：它把 `--open` 那个文件的父目录交给渲染核心，于是"样本放在
-/// 工程旁边"与 `--export-wav` **同一个语义**（任务单 `#168`／`#170`）。
-///
-/// `project_dir = None` 是**如实的**"这次录制没有工程目录"（样本工程 / 没有 `--open`）：
-/// ⛔ 不假装有一个，也⛔ 不改写模型里的路径字符串；解析失败时
-/// [`crate::sfz_load::SfzPathError`] 的原文会逐条列出**试过的根**。
 pub fn record_project(
     project: &yeban_model::YebanProjectV1,
     path: &Path,
@@ -2033,22 +1582,6 @@ pub fn record_project(
 }
 
 /// 与 [`record_project`] 相同，但**知道工程文件所在目录**（任务单 `#170`：相对 SFZ
-/// 路径的第一个候选根，与 [`crate::export_wav::export_wav_with_sfz_file_and_assets_under`]
-/// 的 `project_dir` 是**同一条**语义 —— 目录跟着**当前工程文件**走）。
-///
-/// ## 这一跳为什么是**一层**、且没有改公共签名
-///
-/// 调用链：`cli` 的 `Loaded::project_dir()`（`--open` 的文件父目录）
-/// ⇒ **本入口** ⇒ [`crate::render_core::render_project_f32_with_assets_under`]。
-/// 旧入口 [`record_project`] 原样委托 `None` ⇒ 旧行为**逐位不变**（`#168` 的
-/// `_under` 形状）。
-///
-/// `project_dir = None` ⇒ 与 [`record_project`] **逐位相同**（`SfzRoots::none()`
-/// ⇒ 仓库根 ⇒ cwd）。
-///
-/// # Errors
-///
-/// 与 [`record_project`] 相同。
 pub fn record_project_under(
     project: &yeban_model::YebanProjectV1,
     path: &Path,
@@ -2067,7 +1600,6 @@ pub fn record_project_under(
             "声道数 / 环容量 / 抽取批大小都必须大于 0".to_owned(),
         ));
     }
-    // ---- 渲染侧（离线；允许分配）----
     let wav_options = crate::export_wav::WavExportOptions {
         container: crate::export_wav::ExportContainer::Wav,
         frames: (options.seconds * options.sample_rate as f32) as u64,
@@ -2075,21 +1607,11 @@ pub fn record_project_under(
         channels: usize::from(options.channels),
         seed: 1,
         use_engine_source: true,
-        // `--record-wav` 的位深**不在本切片的选择面里**：钉住 24-bit（旧行为），
-        // 于是"录制"的中间渲染仍与 `--export-wav` 的缺省同一格式。
         bit_depth: yeban_render::dither::BitDepth::Int24,
-        // ⭐ 任务单 `#302`：本票的 per-call 开关只开**导出侧**；录制默认关
-        // （`#170` 的逐位契约不变）。
         limiter: false,
-        // ⭐ 审评 2026-10-31（P1-1）：录制走缺省多线程（与 `--export-wav` 缺省同一口径）。
         threads: None,
-        // 响度归一化是**导出侧**的 per-call 开关：录制不设 ⇒ `None` ⇒ 不做
-        // （与上面 `--limiter` 的"只开导出侧"同款纪律）。
         loudness: None,
     };
-    // ⭐ `#170`：与 `--export-wav` **同一个**渲染入口 —— 工程目录（若知道）是相对
-    //    `sampler.path` 的第一个候选根。`project_dir = None` ⇒ `&[]` 资产池 ＋ 旧根，
-    //    与 `render_project_f32` 的委托路径**逐位相同**。
     let rendered = crate::render_core::render_project_f32_with_assets_under(
         project,
         wav_options,
@@ -2105,12 +1627,7 @@ pub fn record_project_under(
         rendered.source_label,
         rendered.digest,
     );
-    // ---- 构造期：唯一分配点 ----
     let (mut sender, receiver) = record_channel(options.capacity_frames, options.channels);
-    // ---- 生产端（逐帧推；红线 7 安全）＋ 消费端**交错抽干** ----
-    //
-    // ⚠ 必须交错（与 `record_test_tone` 同一条教训）：若"先全推、再抽干"，一条 1 秒的环在 8 秒请求下
-    // 只能留下 1 秒（实测 `帧 48000 / 丢弃 336000`）⇒ 录音比工程短、⛔ 更谈不上逐位一致。
     let mut drain = RecordDrain::new(receiver, SampleSink::default());
     let channels = usize::from(options.channels);
     let mut frame = vec![0.0_f32; channels];
@@ -2128,7 +1645,6 @@ pub fn record_project_under(
     }
     let pushed = sender.pushed_frames();
     let dropped = sender.dropped_frames();
-    // ---- 消费端：把剩下的抽干 ----
     loop {
         let written = drain
             .pump(options.drain_batch)
@@ -2160,14 +1676,11 @@ pub fn record_project_under(
         bytes,
         bits: 24,
         source: source_label,
-        // ⭐ 工程渲染录音不走走带 ⇒ 没有起录 tick（T-FIX-239）。
         start_tick: None,
         audio_clips_skipped,
         gaps: RecordGaps::default(),
         backend: InputBackendHealth::default(),
-        // ⭐ 工程渲染不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
         capture: CaptureHealth::default(),
-        // ⭐ 工程渲染只有一遍（T-FIX-2005294）。
         additional_takes: Vec::new(),
     })
 }

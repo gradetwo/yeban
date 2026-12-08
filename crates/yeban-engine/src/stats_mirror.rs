@@ -1,73 +1,4 @@
 //! [`EngineStats`] 的**跨线程只读镜像**：控制面在音频线程之外读取引擎健康读数。
-//! [ARCH-TOP-002]、[ARCH-RT-001]、[ROAD-M2-001]
-//!
-//! # 1. 为什么需要它（出处照抄，不是本模块发明的需求）
-//!
-//! [`EngineRuntime`] 一旦挂到设备回调上就**归音频线程所有**（`yeban-app` 的
-//! `EngineHost::open_device` 把运行时移进 cpal 的回调闭包）。此后控制线程拿不到
-//! `&EngineRuntime` ⇒ [`EngineRuntime::stats`] 不可达。这一条已被两处**已提交**的
-//! 登记如实写下：
-//!
-//! | 出处 | 原文（照抄） |
-//! | :--- | :--- |
-//! | `yeban-app` 的 `engine_host.rs` 模块文档 | 设备腿活跃时 `EngineRuntime` 归 cpal 回调线程所有 ⇒ `EngineHost::engine_stats` 返回 `None`（引擎累计统计不再可读）…… 需要一个"跨线程只读的 `EngineStats` 镜像"才能补上 —— **本票不做**（登记为 needs，不发明第二份统计来源） |
-//! | `docs/ledger/feature-alignment.md` 的 "cpal 设备宿主" 行 | ③ **新登记的边界**：设备腿活跃时 `EngineHost::engine_stats()` 返回 `None`（`EngineRuntime` 已在音频线程上）…… 要补一条跨线程只读统计镜像才行，本票不发明第二份统计来源 |
-//!
-//! 两处都把修法指向**本 crate**（"不发明第二份统计来源"＝ 不要由 app 自己再数一遍，
-//! 而是由引擎把**同一份**读数搬到跨线程可读的地方）。本模块就是那条搬运。
-//!
-//! ⚠ 产品形态上这不是可选项：`yeban-app` 的 `main.rs` 在启动时调用 `open_device`
-//! ⇒ **默认运行形态就是设备腿**，而设备腿正是统计不可读的那一种。
-//!
-//! # 2. 形状：一个字段一个原子量，没有锁、没有队列、没有分配
-//!
-//! [`EngineStats`] 的**每一个字段**在 [`EngineStatsMirror`] 里都有一个对应的原子量。
-//! 写入发生在实时路径（每量子一次 [`EngineStatsMirror::publish`]），读取发生在任意
-//! 线程（[`EngineStatsMirror::read`]）。
-//!
-//! | 字段类型 | 承载 | 说明 |
-//! | :--- | :--- | :--- |
-//! | `u64` | `AtomicU64` | 直接存 |
-//! | `f32` | `AtomicU32` + `to_bits` | 保持逐位（含 `-0.0` 与次正规数） |
-//! | `Option<f32>` | 一个 `AtomicU64`：高 32 位 = 存在标记，低 32 位 = 位模式 | 存在性与值在**同一个原子量**里 ⇒ 不会读到"有值但值是上一个"的交错 |
-//! | `bool` | `AtomicBool` | 直接存 |
-//! | `Option<FtzDazOutcome>` | `AtomicU8` 编码 | `0` = 缺失，`1` = `Applied`，`2` = `Unsupported` |
-//! | `TransportState` | `AtomicU8` 编码 | [`crate::transport::TransportState::code`] 的稳定编码 |
-//!
-//! **零分配 / 零锁 / 零阻塞 I/O / 零日志**（[红线 7]、[MUST-GATE-001]）：
-//! `publish` 只做原子存、`read` 只做原子取，两者都不碰堆、不加锁、不做系统调用、
-//! 不打印。`read` 返回的 [`EngineStats`] 是栈上的 `Copy` 值（无 `Drop`）。
-//!
-//! # 3. 一致性口径（**诚实边界**）
-//!
-//! 1. **内存序一律 `Relaxed`**。理由是这些量都是**诊断读数**：没有一个跨字段不变式
-//!    被读者依赖（不存在"两个数必须同时取"的契约）。需要"某一量子上的精确一致读数"
-//!    的地方是**同线程**的 [`EngineRuntime::stats`]，不是本镜像；
-//! 2. **一次 `read` 可能横跨多个量子**（各字段各自原子取，可能来自不同的 `publish`）。
-//!    这是刻意的取舍：换来的是"读者永不阻塞写者、写者永不阻塞读者"。凡是要作判据的
-//!    等号，都必须取**静止点**（写者已停、线程已 join）——那时 `read()` 与
-//!    [`EngineRuntime::stats`] **逐字段相等**（判据见 `tests/synth_rt_zero_alloc.rs`
-//!    的场景 ⑮ 与 `tests/rt_zero_alloc.rs` 的静止点口径）；
-//! 3. **单调字段不会回退**：计数类字段（`quanta` / `retire_*` / `*_frames` 等）在源侧
-//!    只增不减 ⇒ 读者看到的序列单调不减。量规类字段（`retire_pending`）可升可降，
-//!    与源侧同口径；
-//! 4. **"还没发布过"与"发布了一个全零读数"不可区分**：镜像的初值就是引擎的**冷值**
-//!    （全零，且 `ftz = None`、`transport_state = Stopped`、`release_thread_is_main = true`）。
-//!    要区分请读 `quanta`（真实引擎处理过量子就 `> 0`）。
-//!
-//! ⚠ **冷值不等于 `EngineStats::default()`**：`release_thread_is_main` 的派生默认值是
-//! `false`，而它的语义初值是 `true`（"尚无释放"是**空真**，不是"释放跑在外线程" ——
-//! 与 [`crate::snapshot::RetireAccounting`] 的同名字段同一个约定）。若镜像照抄派生默认值，
-//! 控制面在第一个量子之前会读到一条**假警报**。判据
-//! [`tests::a_cold_mirror_reads_the_engine_cold_value`] 钉住这个区别。
-//!
-//! # 4. 写入点
-//!
-//! [`EngineRuntime`] 在**构造期**建好镜像（那时允许分配），把 `Arc` 的一份克隆交给
-//! 控制面（[`EngineRuntime::stats_mirror`]），此后每次
-//! [`EngineRuntime::process_quantum`] 结束时发布一次。构造期还会发布一次**初值**
-//! （与 [`crate::transport::TransportMirror`] 的"先发布初值"同一个理由：控制面在
-//! 第一个量子之前就能读到与引擎实际状态相符的数，而不是冷值）。
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
@@ -125,27 +56,18 @@ const fn decode_ftz(code: u8) -> Option<FtzDazOutcome> {
 }
 
 /// [`TransportState`] → `u8`。
-///
-/// 编码表**只有一份**：它住在 [`TransportState::code`]（本模块不复制那张表）。
 #[must_use]
 const fn encode_transport(value: TransportState) -> u8 {
     value.code()
 }
 
 /// `u8` → [`TransportState`]。未知编码回落 [`TransportState::Stopped`]
-/// （与 [`TransportState::from_code`] 同口径：**不**发明状态）。
 #[must_use]
 const fn decode_transport(code: u8) -> TransportState {
     TransportState::from_code(code)
 }
 
 /// [`EngineStats`] 的**跨线程只读镜像**。
-///
-/// 一个字段一个原子量；`publish` 逐字段存、`read` 逐字段取。零分配、零锁、零 I/O
-/// （见模块文档 §2）。构造期分配一次（`Arc` 与结构体本身），此后音频线程**只写**。
-///
-/// ⚠ 本类型**不**派生 `Clone`：共享靠 `Arc`（[`EngineRuntime::stats_mirror`] 返回克隆
-/// 的 `Arc`），而不是复制一份状态 —— 复制出来的第二份会立刻漂移。
 pub struct EngineStatsMirror {
     quanta: AtomicU64,
     events_applied: AtomicU64,
@@ -155,7 +77,6 @@ pub struct EngineStatsMirror {
     /// ⭐ 量化场景启动的生效次数（与 `rt.rs` 的 `EngineStats::scene_launches_applied` 同源）。
     scene_launches_applied: AtomicU64,
     /// ⭐ T-FIX-2004761（返工 T-FIX-822）：场景启动应用的行槽位数（与 `rt.rs` 的
-    /// `EngineStats::scene_slots_applied` 同源）。
     scene_slots_applied: AtomicU64,
     event_bulk_pops: AtomicU64,
     meter_frames: AtomicU64,
@@ -286,8 +207,6 @@ pub struct EngineStatsMirror {
 
 impl EngineStatsMirror {
     /// 引擎**冷值**的镜像（`const` ⇒ 可在静态量与常量里用；不分配）。
-    ///
-    /// 冷值 = 全零，但 `release_thread_is_main = true`（空真，见模块文档 §3 第 4 条）。
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -318,7 +237,6 @@ impl EngineStatsMirror {
             insert_gain_reductions: AtomicU64::new(0),
             insert_max_reduction_db_bits: AtomicU32::new(0),
             insert_current_reduction_db_bits: AtomicU32::new(0),
-            // `Option<f32>` 打包：`0` = 缺失（= 引擎的冷值 `None`）。
             insert_detector_level_db: AtomicU64::new(0),
             insert_strip_frames: AtomicU64::new(0),
             insert_strip_capacity_drops: AtomicU64::new(0),
@@ -380,10 +298,6 @@ impl EngineStatsMirror {
             drum_sounding_slot_frames: AtomicU64::new(0),
             drum_active_slots: AtomicU64::new(0),
             quanta_per_second: AtomicU64::new(0),
-            // 初值 = `EngineStats::default()` 的走带状态。这里写 `Stopped` 而不是
-            // `TransportState::default()` 是因为本函数是 `const`（`Default::default`
-            // 不是 `const`）。两者**必须**同值，漂移由判据
-            // `a_cold_mirror_reads_the_default_stats` 钉死。
             transport_state: AtomicU8::new(encode_transport(TransportState::Stopped)),
             position_ticks: AtomicU64::new(0),
             position_frames: AtomicU64::new(0),
@@ -403,8 +317,6 @@ impl EngineStatsMirror {
     }
 
     /// 把一份**权威读数**逐字段存进镜像（实时路径：每量子一次；零分配零锁零 I/O）。
-    ///
-    /// 全部存操作都是 `Relaxed`（理由见模块文档 §3 第 1 条）。
     pub fn publish(&self, stats: &EngineStats) {
         self.quanta.store(stats.quanta, Ordering::Relaxed);
         self.events_applied
@@ -458,8 +370,6 @@ impl EngineStatsMirror {
             stats.insert_current_reduction_db.to_bits(),
             Ordering::Relaxed,
         );
-        // `Option<f32>`：存在性与值在**同一个**原子量里（与 `quanta_per_second` 同款）
-        // ⇒ 不会读到"有值但值是上一个"的交错。
         self.insert_detector_level_db.store(
             pack_optional_f32(stats.insert_detector_level_db),
             Ordering::Relaxed,
@@ -622,9 +532,6 @@ impl EngineStatsMirror {
     }
 
     /// 读出一份 [`EngineStats`]（任意线程；零分配零锁零 I/O）。
-    ///
-    /// 一次调用内各字段各自原子取 ⇒ 可能横跨多个 `publish`。要作等号判据请在
-    /// **静止点**读（模块文档 §3 第 2 条）。
     #[must_use]
     pub fn read(&self) -> EngineStats {
         EngineStats {
@@ -770,11 +677,6 @@ impl Default for EngineStatsMirror {
 
 impl core::fmt::Debug for EngineStatsMirror {
     /// 打印**读出来**的那一份读数（不是 92 个原子量的内部状态）。
-    ///
-    /// 这个数是**机械读数**（`sed -n '/^pub struct EngineStatsMirror {/,/^}/p'` 里
-    /// `Atomic` 字段的行数），与 `EngineStats` 的字段数一一对应（一个字段一个原子量）。
-    /// 它此前写作 49，而当时两侧都是 51 ⇒ 那一处是手写估计的**陈旧残留**，
-    /// 本次按实测改正。
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("EngineStatsMirror")
             .field("stats", &self.read())

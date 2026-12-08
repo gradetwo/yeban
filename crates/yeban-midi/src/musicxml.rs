@@ -1,126 +1,4 @@
 //! MusicXML (`.musicxml`) 的**只读**导入 MVP：手写极简 pull parser，**零新依赖**。
-//!
-//! ## 这个模块的规范出处（⚠️ 先说清楚：**规范未定义 MusicXML**）
-//!
-//! 本仓库的四份规范里 `MusicXML` 的命中数是 **0**（测法：`grep -c -i musicxml`
-//! 逐份跑 `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` /
-//! `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` /
-//! `docs/YEBAN_DESKTOP_UI_UX_AND_INTERACTION_REDESIGN.md` /
-//! `docs/YEBAN_INDUSTRY_BENCHMARK_AND_OPEN_SOURCE_STUDY.md` + `docs/DEVELOPMENT_LEDGER.md`
-//! / `docs/DEV_WORKFLOW.md` / `docs/CI_CD.md`，七份全是 0）。
-//! 规范里唯一与 XML 有关的句子是 `[ARCH-FMT-002]` 的 `.als` **导出**
-//! （`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md:479`，实验性、基于 `flate2`）。
-//!
-//! ⇒ 因此本模块**不是**规范的实现，而是一条**工程选择**：
-//! `docs/ledger/integration-rulings-notes.md:14` 的 R1 —— 「**不引入**新依赖。
-//! 先做纯 `.musicxml` 只读 MVP，手写极简 pull parser」。
-//! 依据同文件 `:33-38`：需求是一个白名单子集，手写 pull parser 可覆盖它。
-//! ⛔ 本模块**不**声称 MusicXML 导入已接入引擎/界面（`docs/ledger/integration-rulings-notes.md:85`）。
-//!
-//! ## 做什么（白名单）
-//!
-//! 输入 `.musicxml` 的 UTF-8 字节，输出 [`MusicXmlScore`](crate::musicxml::MusicXmlScore)（**960 PPQ** 的只读结果）：
-//!
-//! | MusicXML | 行为 |
-//! | :--- | :--- |
-//! | `score-partwise` | 唯一的根元素；`score-timewise` 被拒绝 |
-//! | `part-list/score-part@id` + `part-name` | 部件身份与名称 |
-//! | `part@id` | 一条独立的**时间线**（cursor 从 0 开始） |
-//! | `attributes/divisions` | 每四分音符的单位数；**缺省 = 1**（见下） |
-//! | `attributes/time/beats` + `beat-type` | 拍号记录（`numerator` / `denominator_pow2`） |
-//! | `direction/…/sound@tempo` | 速度记录（`mpqn = round(60_000_000 / bpm)`） |
-//! | `direction/…/dynamics/<mark>` | 常见力度记号（`ppp`…`fff`、`sf`/`fp` 等）设定后续音符的 MIDI 力度 |
-//! | `direction/…/sound@dynamics` | 以最大力度的百分比设定后续音符的 MIDI 力度（`100` = 127） |
-//! | `note/pitch/step+alter+octave` | MIDI 音高（`(octave+1)*12 + step + alter`；C4 = 60） |
-//! | `note/duration` | 时值（`divisions` 单位 ⇒ 960 PPQ tick） |
-//! | `note/chord` | 与**上一个**音符同起点，不推进 cursor |
-//! | `note/rest` | 不发声，但推进 cursor |
-//! | `note/tie`（优先）与 `note/notations/tied` | `stop` 合并进同 `(voice, staff, key)` 且**恰好相接**的前一个音符 |
-//! | `note/voice` + `note/staff` | 逐音符登记；也是延音配对的键 |
-//! | `backup/duration` | cursor 回退（回退过头 ⇒ 明确 `Err`） |
-//! | `forward/duration` | cursor 前进（T-FIX-2012322；空 forward 与 duration 0 不移动） |
-//! | `attributes/transpose` | 移调量 = `chromatic` 半音数 + 12 × `octave-change`（T-FIX-2012322；逐 part，缺省 0） |
-//! | `note/grace` | 装饰音发声：落在自身 start_tick，时值恒为 1 tick，不推进 cursor（T-FIX-2012322） |
-//! | 其它标签 | **容错跳过并登记**在 [`MusicXmlScore::ignored_elements`](crate::musicxml::MusicXmlScore::ignored_elements) |
-//!
-//! `divisions` 的缺省值 **1** 有出处：上游 W3C 社区组测试套件
-//! （`w3c-cg/musicxmlTestSuite`，MIT）的用例文件自己写着
-//! 「No `<divisions>` element. The generally agreed default value is 1, and MusicXML
-//! version 4.1 will mention this explicitly.」
-//! —— 该文件的路径是**上游仓库**的 `xmlFiles/03e-Rhythm-No-Divisions.musicxml`
-//! （本仓库的副本 = `tests/fixtures/w3c_03e_no_divisions.musicxml`，来源 / 许可 / SHA-256
-//! 见 `tests/fixtures/README.md` 第 5 节）；**上游仓库**的 `schema/musicxml.xsd:5061`
-//! 把该元素写成 `minOccurs="0"`（⛔ 本仓库没有 `schema/musicxml.xsd` 这个文件）。
-//!
-//! ## 未实现清单（⛔ 不许把这些读成"已支持"）
-//!
-//! 1. ⛔ **`.mxl`（ZIP/deflate 容器）**：**本模块**只吃**纯文本** `.musicxml`。
-//!    `.mxl` 的字节不是 UTF-8 ⇒ 明确 `Err`（本仓库自造夹具的**字面**读数是
-//!    `InvalidUtf8 { offset: 17 }`；判据见 `tests/musicxml_contract.rs`）。
-//!    inflate 属另立票（`docs/ledger/integration-rulings-notes.md:37-38`）
-//!    ⇒ ⭐ **那一票已交付**：容器层在 [`crate::mxl`]（`parse_mxl`，路线 B）。
-//!    ⚠️ 本函数的**行为与判据一个字节都没改**：它仍然只吃纯文本。
-//!
-//!    **代价（本机实测，2026-10-08；量法与逐件读数见 `tests/fixtures/README.md` 第 6 节）**：
-//!    6 个真 `.mxl`（本机 `/tmp/musicxml/**`，**未提交**）每个都是 **2** 个条目
-//!    （`META-INF/container.xml` + `score.xml`），压缩法 **6/6 = 8**（deflate）；
-//!    `score.xml` 膨胀后与同名 `.musicxml` **逐字节相同**（6/6）
-//!    ⇒ 代价**全在"容器 + inflate"**，不在解析：膨胀结果可直接喂 [`parse_musicxml`](crate::musicxml::parse_musicxml)。
-//!    6/6 的 `score.xml` DEFLATE 流是**单个 dynamic-Huffman 块**（BTYPE=2），最长匹配 258、
-//!    最远匹配距离 29393..32502；上界 **32502 > 16384**（16 KiB）⇒ 16 KiB 窗口的捷径不够，
-//!    必须支持 RFC 1951 的**完整 32 KiB 窗口**（RFC 1951 是**外部**规范，不在本仓库）。
-//!
-//!    **路线（⛔ 本票只登记代价，不引入任何依赖）**：
-//!
-//!    | # | 路线 | 实测代价 | 本票处置 |
-//!    | :-: | :--- | :--- | :--- |
-//!    | A | 加 `flate2`（根清单已登记第 79 行；`rust_backend` = 纯 Rust，无 C） | 依赖树**新增 5 个 crate**：`adler2` / `crc32fast` / `flate2` / `miniz_oxide` / `simd-adler32`（测法：`cargo tree -p yeban-render --prefix none \| sort -u` 的行数 104 → 109） | ⛔ 未采用（本票禁加依赖；**后一票实测**：这条依赖边还会强制改 `Cargo.lock` 并让 `scripts/gates/license_inventory.py --check` 变红 ⇒ 见 [`crate::mxl`] 的模块文档） |
-//!    | B | 手写 raw-DEFLATE inflate（零依赖） | 需 stored + fixed + dynamic 三种块与 32 KiB 窗口；本机 Python 原型在 6/6 上与 `zlib` 输出**逐字节相同** | ✅ **后一票采用** ⇒ [`crate::mxl`]（Rust 实现 `src/mxl/inflate.rs`） |
-//!    | C | 复用 `yeban_model::container` 的 ZIP 读取器 | **不通**：`read_zip` 是 `pub(crate)`，且**第一个**条目就按压缩法拒绝（`crates/yeban-model/src/container/zip.rs:486-490`） | 判据钉住今天的读数 |
-//!    | D | 走根清单已登记的 `zip` crate | `zip`（`default-features = false`）自带 **8 个 crate**（探针 crate 的 `cargo tree` 行数 9，含根）；其 `deflate` 特性**额外**要 `zopfli`（本机 registry 缓存**没有** ⇒ 离线解析失败）且选 `flate2/zlib-rs`（与根清单登记的后端不同） | ⛔ 未采用 |
-//!
-//! 2. ⛔ **导出**：本模块只读。`.musicxml` 写出不存在。
-//! 3. ⛔ **接线**：引擎 / MCP / 界面**都不**调用本模块（集成者裁决）。
-//! 4. ✅ **`forward` / `grace` / `transpose`**（T-FIX-2012322）：已实现，不再登记在
-//!    [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)：
-//!    - `forward` 按 `<duration>` 推进 cursor（与 `backup` 对称）；
-//!    - `grace` 音符发声：落在自身 start_tick，时值恒为 1 tick、**不**推进 cursor
-//!      （时值不取写时值：写时值不可信，`u64::MAX` 也不报错）；
-//!    - `unpitched` 音符按 `<display-step>` / `<display-octave>` 落地为音符；无 display 音高时不发声、按 `duration` 推进 cursor，并以 `unpitched-without-display-pitch` 计数；
-//!    - `transpose` 按 `chromatic` 半音数 + 12 × `octave-change` 换算实际音高
-//!      （移调乐器按实际音高落谱；`<diatonic>` 只影响拼写，不参与 key 计算，仍进 `ignored_elements`）。
-//! 5. ⛔ **完整 MusicXML 4.0 语义**：`key` / `clef` / `lyric` / `beam` / `slur` /
-//!    `articulations` / 反复与跳转（`repeat` / `ending` / `segno` / `coda`）/
-//!    其它装饰音语义（`mordent` / `turn` / `trill` 等）都不实现；每次出现的 `<divisions>` 都生效（T-FIX-2012513）。
-//!    力度只支持常见 `<dynamics>` 记号与 `<sound dynamics>` 百分比；渐变
-//!    （`crescendo` / `diminuendo`）、`<other-dynamics>` 的自由文本仍不实现，并逐次登记在
-//!    [`MusicXmlScore::ignored_elements`](crate::musicxml::MusicXmlScore::ignored_elements)。
-//! 6. ⛔ **`cue` 音符不区分**（按普通音符处理）。
-//! 7. ⛔ **延音配对只认"恰好相接"的同一个 `part` 内、同 `(voice, staff, key)` 的音符**；
-//!    跨声部、跨越缺口、`let-ring` 都不配对（不配对时如实落成两个音符，⛔ 不猜）。
-//!
-//! ## 不 panic 的承诺
-//!
-//! 任意字节输入只产生 `Ok` 或 [`MusicXmlError`](crate::musicxml::MusicXmlError)：**没有 `unwrap` / `expect` /
-//! 索引切片越界 / 算术溢出**。tokenizer 的游标每轮至少前进 1 字节 ⇒ 不可能死循环；
-//! 嵌套深度 > [`MAX_DEPTH`](crate::musicxml::MAX_DEPTH) 立即 `Err` ⇒ 内存不随恶意嵌套线性放大。
-//!
-//! ## 分配（MusicXML **不在**音频线程 ⇒ 零分配不适用，但必须有界）
-//!
-//! - 元素名与属性值是**借用输入文本的切片**（零分配）。
-//! - 文本只为 `is_text_element` 列的 10 个叶子元素累积（其余元素的文本直接丢弃）。
-//! - `ignored_elements` / `unsupported_elements` 只按**不同的元素名**增长 ⇒
-//!   内存 ≤ O(输入长度)（每个新名字至少占输入里的 1 字节）。
-//! - 音符、部件、tempo 记录都随输入线性增长，且每个音符只存定长字段。
-//! - 错误路径才分配（`String` 里的原始文本）。
-//!
-//! ## 确定性 [ARCH-DET-001]
-//!
-//! 同一份字节 ⇒ **逐位相同**的结果：全部映射用 `BTreeMap`（⛔ 无 `HashMap`），
-//! 音符按 `(start_tick, key, voice, staff, duration_ticks)` 稳定排序，
-//! tempo 记录按 `(tick, mpqn, numerator, denominator_pow2)` 排序。
-//! 本模块**不**生成 `EntityId`（`EntityId::new()` 是 ULID = 时间 + 随机 ⇒ 不可确定），
-//! 也**不**构造 `yeban_model::MidiNote`；落到 `MidiExport` 需要的身份由集成者分配。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -130,15 +8,9 @@ use crate::midi::{
 };
 
 /// 解析时使用的**默认力度**（无任何 `<dynamics>` / `<sound dynamics>` 时的初值）。
-///
-/// 常见 `<dynamics>` 记号按 [`dynamic_mark_velocity`] 映射；`<sound dynamics="…">`
-/// 按最大力度的百分比映射（`100` ⇒ 127），见模块文档的白名单。
 pub const DEFAULT_VELOCITY: u8 = 80;
 
 /// 元素嵌套深度上限（超过 ⇒ [`MusicXmlError::DepthExceeded`]）。
-///
-/// 真实乐谱的深度约 10 层（`score-partwise/part/measure/note/notations/tied`）。
-/// 上限的作用是让"恶意深嵌套"变成 `Err` 而不是 O(输入) 的栈增长。
 pub const MAX_DEPTH: usize = 256;
 
 /// 一个导入的音符（960 PPQ）。
@@ -160,10 +32,6 @@ pub struct MusicXmlNote {
 
 impl MusicXmlNote {
     /// 结束 tick（`start_tick + duration_ticks`）。
-    ///
-    /// 用饱和加法：字段是 `pub` 的，调用方可以构造出会溢出的组合，
-    /// 而本模块**不 panic** 的承诺不能被一个公开的加法函数打破。
-    /// 解析器自己产出的音符总是满足 `start_tick + duration_ticks <= u64::MAX`。
     #[must_use]
     pub const fn end_tick(self) -> u64 {
         self.start_tick.saturating_add(self.duration_ticks)
@@ -201,16 +69,12 @@ pub struct MusicXmlScore {
     /// 输出 tick 的时间分度，恒为 [`DEFAULT_PPQ`]（960）。
     pub ppq: u16,
     /// 速度/拍号记录，按 `(tick, mpqn, numerator, denominator_pow2)` 升序。
-    ///
-    /// 每个 tick 上**内容相同**的记录只保留一条（不凭空合成：一条记录要么只带
-    /// `mpqn`、要么只带拍号，与 `parse_smf` 的 R5 口径一致）。
     pub tempos: Vec<MidiTempo>,
     /// 部件，按文件里 `<part>` 的出现顺序。
     pub parts: Vec<MusicXmlPart>,
     /// 白名单**之外**的元素名 ⇒ 出现次数（出现即容错跳过，只登记）。
     pub ignored_elements: BTreeMap<String, u64>,
     /// **已知但本 MVP 未实现**的元素名 ⇒ 出现次数
-    /// （`key` / `clef`；不重复计入 `ignored_elements`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
     pub unsupported_elements: BTreeMap<String, u64>,
 }
 
@@ -222,8 +86,6 @@ impl MusicXmlScore {
     }
 
     /// 全部音符的 `(最小 tick, 最大 tick)`；没有音符 ⇒ `None`。
-    ///
-    /// 两个端点都取 `start_tick` 与 `end_tick`。
     #[must_use]
     pub fn tick_range(&self) -> Option<(u64, u64)> {
         let mut range: Option<(u64, u64)> = None;
@@ -240,22 +102,6 @@ impl MusicXmlScore {
 }
 
 /// T-FIX-2005996：把已解析的 [`MusicXmlScore`] 合成一份 [`ParsedMidi`]，
-/// 供 [`crate::import::plan_midi_import`] 消费（`yeban-app` 的 CLI/GUI
-/// 导入与 `yeban-mcp` 的 `yeban_import_musicxml` 共用同一份合成口径，
-/// ⛔ 不在各 crate 里各写一份）。
-///
-/// 合成口径（与 `yeban-app` 的 `score_to_notes` 扁平化提取一致）：
-/// - 全部音符 `track = 0`、`format = SingleTrack`，按
-///   `(start_tick, channel, key, velocity)` 排序（`ParsedMidi`
-///   的文档不变量）；`channel` 恒为 0（MusicXML 音符不带通道）；
-/// - `ppq = score.ppq`（恒为 [`DEFAULT_PPQ`]），`scale_ticks`
-///   因此是恒等映射；
-/// - `tempos` 原样取 `score.tempos`（速度/拍号由规划层落进工程）；
-/// - `aux_events` 按 `score.tempos` 计数（带 `mpqn` 的记一条
-///   `Tempo`，带拍号的记一条 `TimeSignature`）—— 这样规划层的
-///   丢失读数与采纳回退与 `parse_smf` 的口径一致；
-/// - 其余事件类（歌词 / CC / 弯音 / 调号 / 轨名）MusicXML 解析层
-///   不产出，恒为空 —— 不是"丢弃"，是"来源里没有"。
 #[must_use]
 pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
     let mut notes: Vec<ParsedNote> = score
@@ -306,9 +152,6 @@ pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
 }
 
 /// 一条“被跳过元素”影响到的具体小节。
-///
-/// `part_id` / `part_name` 来自 `<part id="…">` 与 `part-list/score-part/part-name`；
-/// `number` 优先取 `<measure number="…">` 的属性，缺省时用该 part 内的 1 起序号。
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MusicXmlMeasureRef {
     /// `<part>` 的 `id` 属性（缺失 ⇒ 空字符串）。
@@ -325,17 +168,12 @@ pub struct MusicXmlSkippedElement {
     /// 元素名（不含命名空间前缀）。
     pub name: String,
     /// 出现次数（与 [`MusicXmlScore::ignored_elements`] /
-    /// [`MusicXmlScore::unsupported_elements`] 的计数一致）。
     pub count: u64,
     /// 影响小节；空表 = 该元素出现在任何 `<measure>` 之外（全局/谱头）。
     pub measures: Vec<MusicXmlMeasureRef>,
 }
 
 /// 一次只读导入的**可展示回执**：这份谱跳过了什么、分别影响哪些小节。
-///
-/// 由 [`parse_musicxml_with_report`] 返回；[`parse_musicxml`] 保持原签名不变。
-/// `ignored` 对应白名单之外的元素，`unsupported` 对应已知但本 MVP 未实现的元素
-/// （`key` / `clef`）。另有 `unpitched-without-display-pitch`：无 display 音高的 unpitched 音符。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MusicXmlImportReport {
     /// 白名单之外、被容错跳过的元素。
@@ -368,8 +206,6 @@ impl MusicXmlImportReport {
     }
 
     /// 面向用户的短句（GUI/CLI 回执用）：`跳过 2 类/3 次：print×1（P1 第2小节）；…`。
-    ///
-    /// 每个元素最多列 4 个影响位置，其余以 `等 N 处` 收尾；完整清单见 [`Self::detail`]。
     #[must_use]
     pub fn summary(&self) -> String {
         if self.is_empty() {
@@ -585,21 +421,11 @@ impl core::fmt::Display for MusicXmlError {
 impl std::error::Error for MusicXmlError {}
 
 /// 解析 `.musicxml` 字节（**只读**，见模块文档的白名单与未实现清单）。
-///
-/// # Errors
-///
-/// 见 [`MusicXmlError`]。任意字节输入都**不**会 panic。
 pub fn parse_musicxml(bytes: &[u8]) -> Result<MusicXmlScore, MusicXmlError> {
     parse_musicxml_with_report(bytes).map(|(score, _report)| score)
 }
 
 /// 解析 `.musicxml` 字节，并一并返回**导入回执**（跳过元素 + 影响小节）。
-///
-/// 与 [`parse_musicxml`] 共用同一个解析器与同一份计数；只是不丢弃“跳过位置”。
-///
-/// # Errors
-///
-/// 见 [`MusicXmlError`]。任意字节输入都**不**会 panic。
 pub fn parse_musicxml_with_report(
     bytes: &[u8],
 ) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
@@ -609,10 +435,6 @@ pub fn parse_musicxml_with_report(
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     Parser::new(text).run()
 }
-
-// ---------------------------------------------------------------------------
-// 内部实现
-// ---------------------------------------------------------------------------
 
 /// XML 的一次词法事件。
 enum Event<'a> {
@@ -633,7 +455,6 @@ enum Event<'a> {
     /// 元素之间的文本。
     Text(&'a str),
     /// `<![CDATA[…]]>` 正文 —— **不得**做实体展开（CDATA 的本意就是原样文本；
-    /// 与 [`Event::Text`] 分开，`R&D` 里的 `&` 不是实体引用，M1-D8）。
     Cdata(&'a str),
 }
 
@@ -651,8 +472,6 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// 取下一个事件；EOF ⇒ `None`。
-    ///
-    /// 不变式：每次调用要么返回事件，要么把 `pos` 推到 `text.len()` ⇒ 不会死循环。
     fn next(&mut self) -> Result<Option<Event<'a>>, MusicXmlError> {
         let bytes = self.text.as_bytes();
         while self.pos < bytes.len() {
@@ -680,7 +499,6 @@ impl<'a> Tokenizer<'a> {
                 return Ok(Some(Event::Cdata(body)));
             }
             if rest.starts_with("<!") {
-                // 声明（`<!DOCTYPE …>`，可能带 `[ … ]` 内部子集）。**不联网取 DTD**，只跳过。
                 let raw = rest.as_bytes();
                 let mut depth = 0usize;
                 let mut index = 2usize;
@@ -749,7 +567,6 @@ impl<'a> Tokenizer<'a> {
                 self.pos += index + 1;
                 return Ok(Some(Event::Start { name, attrs, empty }));
             }
-            // 文本段：到下一个 `<` 为止（`rest` 不以 `<` 开头 ⇒ `end >= 1`）。
             let end = rest.find('<').unwrap_or(rest.len());
             let chunk = &rest[..end];
             self.pos += end;
@@ -770,8 +587,6 @@ impl<'a> Tokenizer<'a> {
 }
 
 /// 从原始属性文本里取一个属性的值（`"` 或 `'` 引号都认）。
-///
-/// 零分配：返回的是 `attrs` 的切片。
 fn attr_value<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
     let bytes = attrs.as_bytes();
     let mut index = 0usize;
@@ -837,7 +652,6 @@ struct NoteBuilder {
     alter: i32,
     octave: Option<i32>,
     /// T-FIX-2012513：`<unpitched>` 音符（display 音高进 `step` / `octave`；
-    /// 无 display 音高时收尾记 `unpitched-without-display-pitch`）。
     unpitched: bool,
     tie_seen: bool,
     tie_stop: bool,
@@ -872,9 +686,6 @@ impl NoteBuilder {
     }
 
     /// `true` = 这个音符是延音的**收尾**（`<tie>` 优先；没有 `<tie>` 才看
-    /// `<notations>/<tied>`）。
-    ///
-    /// 只登记"收尾"就够：配对的方向是"收尾去找前驱"，因此起点侧不需要状态。
     const fn is_tie_stop(&self) -> bool {
         if self.tie_seen {
             self.tie_stop
@@ -983,7 +794,6 @@ impl<'a> Parser<'a> {
                     }
                 }
                 Event::Cdata(raw) => {
-                    // CDATA 正文原样进 pending，不做实体展开（见 `Event::Cdata`）。
                     let wanted = self.stack.last().is_some_and(|top| is_text_element(top));
                     if wanted {
                         self.pending.push_str(raw);
@@ -1085,8 +895,6 @@ impl<'a> Parser<'a> {
                 self.last_note_start = 0;
                 self.in_dynamics = false;
                 self.current_velocity = DEFAULT_VELOCITY;
-                // T-FIX-2012322：移调量逐 part 独立；`<forward>` / `<transpose>`
-                // 的进行中状态不跨 part。
                 self.in_forward = false;
                 self.forward_duration = 0;
                 self.in_transpose = false;
@@ -1149,7 +957,6 @@ impl<'a> Parser<'a> {
             "tie" => {
                 if let Some(note) = self.note.as_mut() {
                     note.tie_seen = true;
-                    // `continue` = 中间的音符：既收上一个延音，又开启下一个。
                     if let Some("stop" | "continue") = attr_value(attrs, "type") {
                         note.tie_stop = true;
                     }
@@ -1221,8 +1028,6 @@ impl<'a> Parser<'a> {
                 if value == 0 {
                     return Err(MusicXmlError::DivisionsNotPositive);
                 }
-                // T-FIX-2012513：每次出现的 `<divisions>` 都生效（后一次覆盖前一次），
-                // 含换 `<part>` 后的第一处；⛔ 不再只认第一次。
                 self.divisions = value;
             }
             "note" => self.finish_note()?,
@@ -1240,8 +1045,6 @@ impl<'a> Parser<'a> {
                 self.backup_duration = 0;
             }
             "forward" => {
-                // T-FIX-2012322：`forward` 推进 cursor（与 `backup` 对称）；
-                // 空 `<forward/>` 与 `<duration>0</duration>` 不移动。
                 let amount = ticks_from_units(self.forward_duration, self.divisions)?;
                 self.cursor = tick_add(self.cursor, amount)?;
                 self.in_forward = false;
@@ -1260,8 +1063,6 @@ impl<'a> Parser<'a> {
                 }
             }
             "transpose" => {
-                // T-FIX-2012322：移调量 = chromatic 半音数 + 12 × octave-change；
-                // 两者皆缺 ⇒ 元素无信息，保持原值不变。
                 if let Some(chromatic) = self.transpose_chromatic {
                     let octave_change = self.transpose_octave_change.unwrap_or(0);
                     self.transpose_semitones =
@@ -1303,7 +1104,6 @@ impl<'a> Parser<'a> {
                     note.step = Some(step);
                 }
             }
-            // T-FIX-2012513：`<unpitched>` 的 display 音高与 `<pitch>` 的音高走同一字段。
             "display-step" => {
                 let text = self.pending.trim();
                 let step = match text.chars().next() {
@@ -1351,7 +1151,6 @@ impl<'a> Parser<'a> {
                     note.octave = Some(octave);
                 }
             }
-            // T-FIX-2012513：见 `display-step`。
             "display-octave" => {
                 let text = self.pending.trim().to_owned();
                 let octave = text
@@ -1398,8 +1197,6 @@ impl<'a> Parser<'a> {
                 self.current_score_part = None;
             }
             "part-name" => {
-                // `<part-name>` 允许出现在两处：`part-list/score-part` 里（声明名字）
-                // 与 MusicXML 4.0 的 `<part>` 里（就地命名）。
                 let text = self.pending.trim().to_owned();
                 if self.in_score_part {
                     if let Some(id) = self.current_score_part.clone() {
@@ -1420,24 +1217,15 @@ impl<'a> Parser<'a> {
     /// 收尾一个 `<note>`。
     fn finish_note(&mut self) -> Result<(), MusicXmlError> {
         let note = some_or_return!(self.note.take(), Ok(()));
-        // T-FIX-2012322：`grace` 发声 —— 落在自身 `start_tick`，时值恒为 1 tick
-        // （不取写时值：写时值不可信，`u64::MAX` 也不得报 `TickOverflow`；
-        // 也不推进 cursor：装饰音不占时值）。
         let duration = if note.grace {
             1
         } else {
             ticks_from_units(note.duration, self.divisions)?
         };
-        // M1-D8：零时值音符不产生（见 `MusicXmlNote.duration_ticks` 的文档）——
-        // 不进 `notes`，也不移动光标、不更新 `last_note_start`；零时值休止符
-        // 同样不推进（推进 0 本就是无操作）。
         if duration == 0 {
             return Ok(());
         }
         let Some((step, alter, octave)) = note.pitch() else {
-            // `<rest>` 或无 display 音高的 `<unpitched>`：不发声，但按 duration 推进 cursor。
-            // 后者以 `unpitched-without-display-pitch` 计数，⛔ 不静默丢弃
-            // （⛔ 不猜音高：没有 display-step/display-octave 就没有可落地的音高）。
             if note.unpitched {
                 self.count_unsupported("unpitched-without-display-pitch");
             }
@@ -1626,19 +1414,11 @@ fn is_text_element(name: &str) -> bool {
 }
 
 /// "已知但本 MVP 未实现"的元素（登记在 [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)）。
-///
-/// `key` / `clef` 在 T-FIX-2002219 从"未知标签"提上来了：它们不是垃圾标签，
-/// 而是**有乐理后果**的未实现项——调号不参与升降会让读谱差半音，谱号决定
-/// 音高映射的参照。落在 `ignored` 里与 `<print>` 这类排版标签同档，等于把
-/// "这份谱可能被读错了"降级成"这份谱有点脏"。
-/// T-FIX-2012322：`forward` / `grace` / `transpose` 已实现，不再登记。
 fn is_unsupported_element(name: &str) -> bool {
     matches!(name, "key" | "clef")
 }
 
 /// 白名单：本 MVP 会**按其位置决定行为**的元素。
-///
-/// 不在此列表里的元素：容错跳过（子元素仍会被遍历）+ 登记。
 fn is_whitelisted(name: &str) -> bool {
     matches!(
         name,
@@ -1686,10 +1466,6 @@ fn is_dynamic_mark(name: &str) -> bool {
 }
 
 /// 常见 MusicXML `<dynamics>` 记号 ⇒ MIDI 力度。
-///
-/// 表是**产品选择**：`mf` 对齐 [`DEFAULT_VELOCITY`] = 80；`ppp`…`fff` 线性分布；
-/// `sf` / `fp` / `rf` / `rfz` 取**起始**力度。未知记号返回 `None`，由
-/// [`is_whitelisted`] 之外的容错路径登记到 `ignored_elements`。
 #[must_use]
 fn dynamic_mark_velocity(name: &str) -> Option<u8> {
     match name {
@@ -1710,9 +1486,6 @@ fn dynamic_mark_velocity(name: &str) -> Option<u8> {
 }
 
 /// `<sound dynamics="…">` 的百分比 ⇒ MIDI 力度。
-///
-/// MusicXML 的 `dynamics` 属性是**最大力度**的百分比；`100` ⇒ 127。非有限、
-/// 负数或无法解析的文本明确报 [`MusicXmlError::InvalidNumber`]，⛔ 不静默回落。
 fn parse_sound_dynamics(text: &str) -> Result<u8, MusicXmlError> {
     let percent = text
         .trim()
@@ -1746,13 +1519,7 @@ const fn step_index(character: char) -> Option<u8> {
 }
 
 /// MusicXML 音高 ⇒ MIDI 音高（C4 = 60）。
-///
-/// # Errors
-///
-/// 结果不在 `0..=127`（MIDI 音高的**可表达范围**，不是 `u8` 的范围）。
 fn pitch_to_key(step: u8, alter: i32, octave: i32) -> Result<u8, MusicXmlError> {
-    // 先升到 i64：`octave + 1` 用 i32 会在 `<octave>2147483647</octave>` 上溢出
-    // （debug 构建直接 panic）—— 本模块不 panic 的承诺要求这里不能有裸加法。
     let key = (i64::from(octave) + 1) * 12 + i64::from(step) + i64::from(alter);
     if (0..=127).contains(&key) {
         Ok(key as u8)
@@ -1766,11 +1533,6 @@ fn pitch_to_key(step: u8, alter: i32, octave: i32) -> Result<u8, MusicXmlError> 
 }
 
 /// 记谱音高 ⇒ 实际音高：先按 [`pitch_to_key`] 算记谱音高，再加当前移调半音数
-/// （T-FIX-2012322；移调乐器按实际音高落谱，参照 Logic Pro 导入口径）。
-///
-/// # Errors
-///
-/// 移调后不在 `0..=127`（报记谱音高，不静默钳制）。
 fn apply_transpose(step: u8, alter: i32, octave: i32, semitones: i32) -> Result<u8, MusicXmlError> {
     let written = pitch_to_key(step, alter, octave)?;
     let shifted = i64::from(written) + i64::from(semitones);
@@ -1799,10 +1561,6 @@ const fn step_letter(step: u8) -> char {
 }
 
 /// `divisions` 单位 ⇒ 960 PPQ tick（四舍五入）。
-///
-/// # Errors
-///
-/// 结果超过 `u64`。
 fn ticks_from_units(units: u64, divisions: u32) -> Result<u64, MusicXmlError> {
     let numerator = u128::from(units) * u128::from(DEFAULT_PPQ);
     let denominator = u128::from(divisions);

@@ -1,9 +1,4 @@
 //! `yeban-tui` 二进制入口：参数解析、终端进出、事件循环。
-//!
-//! 用法：
-//! - `yeban-tui [工程文件.yeban]` —— 无参数时打开内置演示工程。
-//! - `yeban-tui --write-demo <path>` —— 把演示工程（含资产）写成 `.yeban`
-//!   文件后退出（供脚本与人工试用取夹具，不进 TUI）。
 
 use std::io::stdout;
 use std::path::PathBuf;
@@ -249,13 +244,9 @@ impl Drop for PanicHookGuard {
 }
 
 /// T-FIX-1022：把 SIGTERM / SIGHUP 登记到同一个标志位。
-///
-/// 信号处理只置位、不做终端 I/O（在信号上下文里调终端 API 不安全）；真正的恢复
-/// 交给事件循环 → `run()` 的正常退出路径，顺序与正常退出/panic 钩子完全一致。
 fn install_signal_handlers() -> Result<Arc<AtomicBool>, Box<dyn std::error::Error>> {
     let flag = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&flag))?;
-    // SIGHUP 只在 Unix 上存在；Windows 没有该信号，登记会编译失败。
     #[cfg(unix)]
     signal_hook::flag::register(signal_hook::consts::SIGHUP, Arc::clone(&flag))?;
     Ok(flag)
@@ -283,7 +274,6 @@ fn event_loop(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut last = Instant::now();
     loop {
-        // 信号到达 ⇒ 走与 `app.quit` 相同的返回路径；`run()` 随后恢复终端。
         if App::signal_exit_requested(signal_flag) {
             return Ok(());
         }
@@ -291,8 +281,6 @@ fn event_loop(
         if app.quit {
             return Ok(());
         }
-        // 与 GUI 电平心跳同一个周期（62.5 Hz）：轮询超时与 tick 闸门都用它，
-        // 于是终端重绘节拍与 GUI 的 `HEARTBEAT_PERIOD_MS = 16` 同口径。
         let timeout = Duration::from_millis(METER_HEARTBEAT_MS);
         if event::poll(timeout)? {
             match event::read()? {

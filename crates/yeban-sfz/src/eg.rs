@@ -1,64 +1,4 @@
 //! ⭐⭐ **调制包络定义**（`fileg_*` / `pitcheg_*`；SFZ 包络族片，审计 C19／C20）。
-//!
-//! `fileg` 是**滤波包络**（包络电平调制静态有效截止，见 `yeban-engine` 的接线），
-//! `pitcheg` 是**音高包络**（包络电平调制播放速率）。两族的 opcode 形状**逐字同构**：
-//! 七个段参（`delay` / `start` / `attack` / `hold` / `decay` / `sustain` / `release`）
-//! ＋ 一个深度（`depth`，音分），每个段参再带一个 `vel2<param>` 力度调制量。
-//! ⇒ 本模块只定义**一份**形状（[`EgParam`] / [`EgParams`] / [`EgDef`]），
-//! 两族各持一份（[`crate::instrument::Region::fileg`] / [`crate::instrument::Region::pitcheg`]），
-//! ⛔ 不写两套。
-//!
-//! # 规范值（2026-11-14 逐页亲核 <https://sfzformat.com>）
-//!
-//! | opcode | Type | Default | Range | Unit |
-//! | :--- | :--- | :--- | :--- | :--- |
-//! | `fileg_delay` / `pitcheg_delay` | float | 0 | 0..100 | seconds |
-//! | `fileg_start` / `pitcheg_start` | float | 0 | 0..100 | % |
-//! | `fileg_attack` / `pitcheg_attack` | float | 0 | 0..100 | seconds |
-//! | `fileg_hold` / `pitcheg_hold` | float | 0 | 0..100 | seconds |
-//! | `fileg_decay` / `pitcheg_decay` | float | 0 | 0..100 | seconds |
-//! | `fileg_sustain` / `pitcheg_sustain` | float | **0** | 0..100 | % |
-//! | `fileg_release` / `pitcheg_release` | float | 0 | 0..100 | seconds |
-//! | `fileg_depth` / `pitcheg_depth` | **integer** | 0 | −12000..12000 | cents |
-//!
-//! ⚠ `sustain` 的缺省是 **0**（与 `ampeg_sustain` 的 100 **不同**）：包络的静止
-//! 电平由 `start` 给出，`sustain` 只是衰减段的落点。⚠ `depth` 是 **integer**
-//! （与 `fil_keytrack` 同种）⇒ 解析走整数读，带小数点的值响亮报错。
-//! `vel2*` 伴随域：时间类 −100..100（秒）、`start`／`sustain` −100..100（%）、
-//! `depth` −12000..12000（音分）—— 与各自主 opcode 的 Modulation 表行同域。
-//!
-//! # 本片的范围裁决（与滤波静态族的 `cutoff_onccN` 延期同口径）
-//!
-//! * ✅ **做**：八个静态参 ＋ 八个 `vel2*`（触发期按声部力度折算，与 `ampeg_vel2` 同层）。
-//! * ⛔ **不做**：`*_onccN` / `*ccN` / `*_curveccN` —— 本族**不进** [`crate::modulation::ModTarget`]
-//!   （`parse_modulation_name("fileg_attackcc100")` 仍是 `None`，巡检 S118 的
-//!   `NotRecognized` 一条照旧成立）。理由：CC 调制要逐块求值，而本族的求值点在
-//!   逐样本循环（与 ampeg 的逐块烘焙不同层）；留待后续单独立项。
-//!
-//! ⭐ ⭐ **追加修订段（T-FIX-281A）—— 被修订的是上面「⛔ 不做」那一支**（⛔ 原文一字未删，
-//! 口径同台账第 278 条）：两族的 CC 支**已做（解析层）** —— `*_onccN` / `*ccN` /
-//! `*_curveccN` 进 [`crate::modulation::ModTarget`]（[`crate::modulation::ModTarget::Fileg`]／
-//! [`crate::modulation::ModTarget::Pitcheg`]，8 参数 × 4 后缀 × 2 族 ＝ 64 种写法，
-//! 见 [`crate::modulation`] §9）；[`EgDef`] 携 CC 表（[`EgDef::cc_mods`]，由区域已归约的
-//! 调制表按族过滤而来），[`EgDef::value_with_cc`] 叠加 delta，[`EgDef::is_transparent`]
-//! 计入 CC 项。⭐ **逐块可行的依据**：CC 调制确实要逐块求值，但求值点不是逐样本循环 ——
-//! 引擎逐块重建 `EgRun`（与 `ampeg` 的逐块烘焙同层；`read_cc_mods` 的归约结果烘焙后按目标
-//! 过滤即是逐块输入），本片的解析层已把那张表备好；**引擎接线是 281B／281C**
-//! （本单不碰引擎三条路）。巡检 S118 里这条的 `NotRecognized` 腿随之翻成 `Recognized`
-//! （见 `yeban-engine/tests/sfz_instrument.rs` 的 S118 ②）。
-//! ⚠ **仍成立的部分**：`fileg_vel2attack` 一族**仍不进** `ModTarget`（力度支，
-//! 由 `read_eg_vel2` 单独归约）；`*_smoothccN`／`*_stepccN` 仍按未知 opcode 忽略。
-//!
-//! # 播放器分歧（裁决写在这里，⛔ 不假装是规范）
-//!
-//! * **释放目标 ＝ `start` 电平**：释放段从 note-off 时刻的电平线性回到 `start`
-//!   （包络的静止位），而不是回到 0 —— `depth` 偏移在触发前就是 `start × depth`，
-//!   释放回到同一电平才连续。`ampeg` 的释放归零是**幅度**包络的特例，⛔ 不套到本族。
-//! * **形状 ＝ 分段线性**：沿本仓 D7／`ampeg` 的既有口径（ARIA 的乘性曲线⛔ 不追），
-//!   三条路（离线／摊平／实时）共用引擎里同一份帧口径归约 ⇒ 逐位一致。
-//! * **`fileg` 需要静态截止**：region 没有 `cutoff` ⇒ 没有滤波可调 ⇒ `fileg`
-//!   整体透明（引擎侧不产出运行束）。sfizz 在无 `cutoff` 时以缺省全开截止为基准，
-//!   本仓⛔ 不取（凭空造一个滤波器会改变无 `cutoff` 区域的音色与逐位基线）。
 
 use crate::curve::Curve;
 use crate::modulation::{
@@ -66,9 +6,6 @@ use crate::modulation::{
 };
 
 /// ⭐ 调制包络的一个参数（`fileg_*` / `pitcheg_*` 共用）。
-///
-/// 声明顺序是**规范的段序**（delay → start → attack → hold → decay → sustain
-/// → release → depth）；它同时是 [`EgDef::vel2`] 的下标序。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EgParam {
     /// `*_delay`（秒）：触发后先停在 `start` 电平的时长。
@@ -164,9 +101,6 @@ impl EgParam {
 }
 
 /// ⭐ 调制包络的八个**基准值**（解析层的形状；单位见各字段）。
-///
-/// 全部缺省 ＝ 全 0（[`Self::TRANSPARENT`]）⇒ 该包络在任何力度下都不产生
-/// 偏移的**静态**那一半（力度那一半见 [`EgDef::vel2`]）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EgParams {
     /// `*_delay`（秒；Range 0..=100，Default 0）。
@@ -184,7 +118,6 @@ pub struct EgParams {
     /// `*_release`（秒；Range 0..=100，Default 0）。
     pub release: f32,
     /// `*_depth`（音分；Range −12000..=12000，Default 0；规范 Type ＝ integer，
-    /// 解析期已验整数，这里存 `f32` 与其余段参同形做帧口径换算）。
     pub depth: f32,
 }
 
@@ -218,17 +151,9 @@ impl EgParams {
 }
 
 /// 一族 CC 调制表的上限（T-FIX-281A）：本表由区域已归约的调制表按族过滤而来，
-/// 而区域表本身以 [`AMPEG_MOD_CAP`] 为上限 ⇒ 一族的项数天然 ≤ 该上限。
-/// （⛔ 不是新开一个数：与区域上限**同一个**常数，改一处即改两处。）
 pub const EG_CC_CAP: usize = AMPEG_MOD_CAP;
 
 /// ⭐ 一族调制包络的完整定义：基准形状 ＋ 力度调制量 ＋ CC 调制表。
-///
-/// `vel2` 下标 ＝ [`EgParam`] 声明序；`None` ＝ 该参数的 `*_vel2<param>`
-/// **根本没出现**（缺省 ⇒ 无调制，求值期一项算术都不做，与 `ampeg_vel2` 同款）。
-/// `cc_mods` 是本族的 CC 调制表（T-FIX-281A）：由区域已归约的调制表按族过滤而来
-/// （⛔ 不重读 opcode ⇒ 与 [`crate::instrument::Region::cc_modulations`] 天然一致）；
-/// `None` 槽 ＝ 空（⛔ 不靠 `delta == 0.0` 判空 —— 真写了 `delta=0` 的项也占一格）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EgDef {
     /// 八个基准值。
@@ -236,7 +161,6 @@ pub struct EgDef {
     /// `*_vel2<param>` 的调制量（单位随参数，域见 [`EgParam::vel2_range`]）。
     pub vel2: [Option<f32>; EgParam::COUNT],
     /// 本族的 CC 调制项（[`ModTarget::Fileg`]／[`ModTarget::Pitcheg`]，按
-    /// `(target, cc)` 升序；`None` ＝ 空槽）。
     pub cc_mods: [Option<CcMod>; EG_CC_CAP],
 }
 
@@ -249,9 +173,6 @@ impl EgDef {
     };
 
     /// ⭐ **静态透明**：基准全缺省 **且** 力度项一条都没有 **且** CC 项一条都没有
-    /// ⇒ 任何力度、任何 CC 下都透明（摊平期据此不进侧表，与 `PitchEg::is_transparent` 同形）。
-    /// ⭐ T-FIX-281A：CC 项进表 ⇒ 不透明（只写 CC 的族也要进侧表，否则逐块求值
-    /// 拿不到它 —— 仅含 CC 的族按旧口径会被误判透明）。
     #[must_use]
     pub fn is_transparent(&self) -> bool {
         self.params == EgParams::TRANSPARENT
@@ -260,13 +181,6 @@ impl EgDef {
     }
 
     /// 某参数在给定力度下的**有效值**：`base + vel2 × velocity_scale(velocity)`
-    /// （与 `ampeg` 的力度公式**同一份**，连结合序都照
-    /// [`crate::modulation::velocity_scale`] 的乘法形状，⛔ 不写成
-    /// `(delta × velocity) / 127` —— binary32 下两者末位可不同；
-    /// 钳制由消费方按参数种类做，⛔ 不在这里夹 —— 与
-    /// `ampeg_value_with_baked_and_vel2` 的分工相同）。
-    /// ⭐ T-FIX-281A：CC 叠加不在本函数 —— 本函数是**无 CC**那一支（签名逐字未变，
-    /// 引擎 `eg_run_from` 的调用未动）；CC 叠加见 [`Self::value_with_cc`]。
     #[must_use]
     pub fn value(&self, param: EgParam, velocity: u8) -> f32 {
         let base = self.params.base(param);
@@ -277,20 +191,6 @@ impl EgDef {
     }
 
     /// 某参数在给定力度 **与 CC 探针** 下的有效值：[`Self::value`] 的 CC 叠加形
-    /// （T-FIX-281A）—— `base + Σ_cc delta × curve(probe(cc)) + vel2 × velocity / 127`。
-    ///
-    /// * 求和序与 [`cc_value_with_baked_and_vel2`] **同一份**（CC 项在前、力度项在末尾；
-    ///   CC 项按本表已有的 `(target, cc)` 升序）—— 本函数是它的**薄包装**，⛔ 没有第二套公式：
-    ///   本参数的项先在栈上烘成 [`BakedCcMod`]（曲线下标由 `resolve` 解析，解析不到 ⇒
-    ///   [`BakedCurve::UNRESOLVED`]，计进 `unresolved`、⛔ 不贡献），再整段交给它；
-    /// * `resolve` 是曲线下标的解析口（与 [`crate::modulation::bake_cc_mods`] 同款签名）：
-    ///   调用方传 [`crate::instrument::Instrument::modulation_curve`] 一类的解析器；
-    ///   测试里传 [`Curve::built_in`] 即可（曲线 0 是内建的）；
-    /// * 本函数只做**解析层**的逐块求值辅助（触发期／测试）：引擎的逐块路用摊平表里
-    ///   **预烘焙**的区域调制表（281B／281C），⛔ 不每块重烘。
-    ///   无 CC 项时与 [`Self::value`] **逐位相同**（返回的 `unresolved` 也是 0）。
-    ///
-    /// 实时安全：栈上定长数组 ＋ 纯算术；无分配、无锁、无 I/O。
     #[must_use]
     pub fn value_with_cc(
         &self,
@@ -299,8 +199,6 @@ impl EgDef {
         probe: &dyn Fn(u8) -> u8,
         mut resolve: impl FnMut(u8) -> Option<Curve>,
     ) -> (f32, usize) {
-        // 只取本参数的项（本表是单族的 —— `read_eg` 已按族过滤 —— 这里只按参数过滤）。
-        // 目标取自第一项（同参数的项必属同一目标；表空时目标无关，传 `Fileg(param)` 占位）。
         let mut baked = [BakedCcMod::EMPTY; EG_CC_CAP];
         let mut count = 0usize;
         let mut target = ModTarget::Fileg(param);

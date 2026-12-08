@@ -1,42 +1,4 @@
 //! 原生**模态共振器核心**（T-FIX-317，第一期）。
-//!
-//! # 出处与致敬（硬要求，逐模型标注）
-//!
-//! * **算法与拓扑参照**：RipplerX，作者 **tiagolr**，**GPL-3.0**，
-//!   <https://github.com/tiagolr/ripplerx>。本项目同为 GPL-3.0；本模块按其
-//!   "每模态一只带通谐振滤波器、噪声 / mallet 激励、每共振器至多 64 分音"
-//!   的**算法思想**用 Rust 重写。⛔ **不搬 JUCE 框架代码**：这里没有 `juce::`、
-//!   没有查找表类、没有插件外壳，递推与系数全部本仓实现。
-//! * **技术血统**：Rippler2（tiagolr 的 JSFX）与 Saike 的 **Partials**，后者在
-//!   <https://github.com/JoepVanlier/JSFX>（作者 JoepVanlier，**MIT**）。
-//! * **公式交叉对照**：MechanOdd，作者 **odoare**，<https://github.com/odoare/MechanOdd>。
-//!   ⚠ 其**代码许可未声明**，本项目**只读其 README 的数学节**，不取一行代码。
-//!   本模块的阻尼斜坡、`Q = 1/(2ζ)`、增益补偿 `sqrt(ζ_ref/ζ)` 与四种频率律
-//!   逐项对照该文档（见每个函数的来源行）。
-//! * **模型层面的上游参照**：AAS **Chromaphone** 与 Ableton **Collision**
-//!   （经 RipplerX 的 README / Acknowledgments 转述；本项目未 reverse engineer
-//!   任何专有实现）。
-//!
-//! 逐模型来源：
-//!
-//! | 模型 | 频率律 | 来源 |
-//! | :--- | :--- | :--- |
-//! | [`ModalModel::String`] | `f₀·k·sqrt(1+B·k²)` | RipplerX `string` 比例列 + MechanOdd "Beam / String (Modal)" 的 `b=0` 特例与刚度扩展 |
-//! | [`ModalModel::Beam`] | `f₀·n·sqrt((1-b)+b·n²)` | MechanOdd "Beam / String (Modal)" 统一式；`b=1` 即 Euler-Bernoulli `n²` 律；`0<b<1` 即弦-梁连续变形 |
-//! | [`ModalModel::Membrane`] | `f₀·sqrt(m²+(n/a)²)/sqrt(1+1/a²)` | MechanOdd "Membrane" 节；RipplerX `membrane` 比例列（其 `0.78` 相当于 `1/a`） |
-//! | [`ModalModel::Plate`] | `f₀·(m²+(n/a)²)/(1+1/a²)` | MechanOdd "Plate" 节；RipplerX `plate` 比例列 |
-//!
-//! # 实时纪律（ARCH-RT-001）
-//!
-//! 配置期（[`ModalVoice::configure`]）可以分配；[`ModalVoice::process`] /
-//! [`NoiseBurst::next_sample`] / [`MalletExciter::next_sample`] **零分配、无锁、无 I/O**，
-//! 逐样本只跑定长数组上的双二阶递推与一个确定性 PRNG。参数（ excitation gain）
-//! 走一阶平滑，不在逐样本路径做系数重算。
-//!
-//! # 本期边界
-//!
-//! 第二期（T-FIX-337）已加双共振器并联耦合（简正频率分裂）；
-//! Audio In 侧链、GUI 参数面、预置**不在本期**（见第二期建议写在交付回执）。
 
 use core::f32::consts::PI;
 
@@ -77,7 +39,6 @@ impl ModalBiquad {
     };
 
     /// RBJ 恒 0 dB 峰值带通：`alpha = sin(w0)/(2Q) = sin(w0)·ζ`（因 `Q=1/(2ζ)`）。
-    /// ζ 过小会让 `alpha → 0` 并把状态逼成无阻尼振荡 ⇒ 钳到 `MIN_ZETA`。
     fn bandpass(sample_rate: f32, freq: f32, zeta: f32) -> Self {
         let sr = crate::math::sanitise_sample_rate(sample_rate);
         let f = freq.clamp(1.0, sr * 0.495);
@@ -107,11 +68,9 @@ impl ModalBiquad {
             self.v2 = 0.0;
             return 0.0;
         }
-        // 恒 0 dB 带通的 b1 恒为 0 ⇒ 这一项在逐样本路径里不存在。
         let v1 = -self.a1 * y + self.v2;
         let v2 = self.b2 * x - self.a2 * y;
         if v1.is_finite() && v2.is_finite() {
-            // 清零 IEEE-754 次正规数（< 1.175e-38，低于 -758 dBFS），避免衰减尾触发 x86 次正规微码陷阱。
             self.v1 = if v1.abs() < f32::MIN_POSITIVE {
                 0.0
             } else {
@@ -152,18 +111,12 @@ pub enum ModalModel {
 }
 
 /// 弦的模态比：`k·sqrt(1+B·k²)`。
-///
-/// `B` 是刚度（非谐性）系数：`B=0` ⇒ 纯谐波列 `k`；`B>0` ⇒ 高分音向上拉伸。
-/// 来源：RipplerX `string` 比例列；MechanOdd "Beam / String" 的刚度扩展。
 pub fn string_ratio(k: u32, stiffness: f32) -> f32 {
     let k = k.max(1) as f32;
     k * libm::sqrtf(1.0 + stiffness.max(0.0) * k * k)
 }
 
 /// 梁的模态比：`n·sqrt((1-b) + b·n²)`。
-///
-/// `b=0` 是柔弦（`n`），`b=1` 是 Euler-Bernoulli 梁（`n²`），中间连续变形。
-/// 来源：MechanOdd "Beam / String (Modal)" 的统一式（逐字）。
 pub fn beam_ratio(n: u32, mix: f32) -> f32 {
     let n = n.max(1) as f32;
     let b = mix.clamp(0.0, 1.0);
@@ -177,8 +130,6 @@ fn membrane_norm(a: f32) -> f32 {
 }
 
 /// 膜的模态比：`sqrt(m²+(n/a)²)/sqrt(1+1/a²)`。
-///
-/// 来源：MechanOdd "Membrane" 节；RipplerX `membrane` 的 `0.78·n` 相当于 `1/a`。
 pub fn membrane_ratio(m: u32, n: u32, aspect: f32) -> f32 {
     let m = m.max(1) as f32;
     let n = n.max(1) as f32;
@@ -193,8 +144,6 @@ fn plate_norm(a: f32) -> f32 {
 }
 
 /// 板的模态比：`(m²+(n/a)²)/(1+1/a²)`。
-///
-/// 来源：MechanOdd "Plate" 节；RipplerX `plate` 比例列。
 pub fn plate_ratio(m: u32, n: u32, aspect: f32) -> f32 {
     let m = m.max(1) as f32;
     let n = n.max(1) as f32;
@@ -206,11 +155,8 @@ pub fn plate_ratio(m: u32, n: u32, aspect: f32) -> f32 {
 pub fn modal_ratio(index: usize, model: ModalModel, params: &ModalParams) -> f32 {
     let k = (index + 1) as u32;
     match model {
-        // 弦按一维序号 k；刚度用 sqrt(1+B k²) 拉伸。
         ModalModel::String => string_ratio(k, params.stiffness),
-        // 梁按一维序号 n；mix 连续插值弦↔梁。
         ModalModel::Beam => beam_ratio(k, params.mix),
-        // 二维模型按先 m 后 n 的确定序枚举（每行 aspect 之后的定义域）。
         ModalModel::Membrane => {
             let (m, n) = two_d_index(index);
             membrane_ratio(m, n, params.aspect)
@@ -223,7 +169,6 @@ pub fn modal_ratio(index: usize, model: ModalModel, params: &ModalParams) -> f32
 }
 
 /// 二维模态枚举：先固定 `m=1,2,…`，再让 `n=1..=m`，保证 `(1,1)` 在 index 0。
-/// 序列 `(1,1),(2,1),(2,2),(3,1),(3,2),(3,3),…` 确定且无重复。
 fn two_d_index(index: usize) -> (u32, u32) {
     let mut remainder = index;
     let mut m = 1_usize;
@@ -243,13 +188,11 @@ pub fn modal_damping(ratio: f32, base: f32, slope: f32) -> f32 {
 }
 
 /// 增益补偿：`sqrt(ζ_ref/ζ)`，按模型钳位（MechanOdd 的 plate [0.5,32] /
-/// membrane [0.5,64]）。长衰减（ζ 小）时不塌音量。
 pub fn gain_compensation(zeta: f32, reference: f32, ceiling: f32) -> f32 {
     libm::sqrtf(reference / zeta.max(MIN_ZETA)).clamp(0.5, ceiling.max(0.5))
 }
 
 /// 一维模态形状（pinned-pinned）：`sqrt(2)·sin(nπx)`；二阶耦合按
-/// RipplerX / MechanOdd 的 hit-position 思想，零节点处分音被抑制。
 fn mode_shape_1d(n: u32, position: f32) -> f32 {
     libm::sqrtf(2.0) * libm::sinf(PI * position.clamp(0.0, 1.0) * n as f32)
 }
@@ -284,7 +227,6 @@ pub struct ModalParams {
     /// 双共振器耦合强度 k（0..=[`COUPLING_MAX`]；0 = 退化回第一期单共振器）。
     pub coupling: f32,
     /// 第二共振器相对基频的音高比（[`COUPLING_RATIO_MIN`]..=[`COUPLING_RATIO_MAX`]；
-    /// 1.0 = 同频，接近 1 的值即失谐 detune）。
     pub coupling_ratio: f32,
 }
 
@@ -321,10 +263,6 @@ pub struct ModalResonator {
 
 impl ModalResonator {
     /// 未配置的空共振器（0 个模态 ⇒ `process` 恒 0）。
-    ///
-    /// 引擎的每轨声部池在 `SynthEngine::new` 里一次建 1024 槽 × 4 声部；若每个都调
-    /// [`Self::configure`]，光建引擎就要算几十万次三角函数。空声部只在真正 note-on
-    /// 时配置 ⇒ 启动成本回到常数级，音频路径仍零分配。
     fn idle() -> Self {
         Self {
             filters: [ModalBiquad::IDENTITY; MAX_MODES],
@@ -426,7 +364,6 @@ impl ModalResonator {
     /// 逐样本处理：零分配、无锁、无 I/O。
     #[inline]
     pub fn process(&mut self, excitation: f32) -> f32 {
-        // 一阶平滑（系数 1/64 ≈ 1.5 ms @ 44.1k）：参数突变不爆音。
         self.excitation_gain += (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
         let x = excitation * self.excitation_gain;
         let n = self.active;
@@ -456,8 +393,6 @@ pub struct ModalModeReading {
 }
 
 /// 噪声 burst 激励（RipplerX / MechanOdd 的 noise source；第一期最简形）。
-///
-/// 确定性 xorshift32 种子 ⇒ 同输入两次渲染逐位一致；逐样本零分配。
 #[derive(Debug, Clone)]
 pub struct NoiseBurst {
     state: u32,
@@ -505,7 +440,6 @@ impl NoiseBurst {
 }
 
 /// mallet 激励：短脉冲 + 一阶低通成形（RipplerX 的 mallet 生成器思想；
-/// MechanOdd only 数学交叉对照，不取代码）。
 #[derive(Debug, Clone)]
 pub struct MalletExciter {
     lowpass: f32,
@@ -541,7 +475,6 @@ impl MalletExciter {
         let first = self.remaining == self.total;
         self.remaining -= 1;
         let impulse = if first { 1.0 } else { 0.0 };
-        // 一阶低通：hardness 越高，系数越大 ⇒ 越亮、越短。
         let a = 0.05 + 0.9 * self.hardness;
         self.lowpass += a * (impulse - self.lowpass);
         self.lowpass
@@ -558,22 +491,6 @@ pub enum ModalExcitation {
 }
 
 /// 双共振器模态声部（第二期，T-FIX-337）。
-///
-/// MIDI 音高定基频 `f0 = 440·2^((note-69)/12)`，velocity 定激励强度；
-/// 两个映射都在 **note-on**（非逐样本）时做，process 只读结果。
-///
-/// 拓扑 = **并联耦合的简正模态分解**（RipplerX 的 parallel coupling 口径；
-/// MechanOdd 只做数学对照）：
-///
-/// ```text
-/// 两只弹簧耦合振子（k = 归一化耦合强度，f₂ = f₀ · ratio）：
-///   f±² = (f₁² + f₂²)/2 ± sqrt( ((f₁² − f₂²)/2)² + (k · f₁ · f₂)² )
-/// ```
-///
-/// 每只共振器各自渲染一个简正模态（`f₊` / `f₋`），激励并联进入两只，
-/// 输出求和。`k = 0` 时两式退化为 `f₁` / `f₂`，且第二只激励增益为 0 ⇒
-/// `y₂ ≡ 0`、`y₁` 与第一期单共振器**逐位一致**（退化判据）。
-/// `k` 增大时两个简正频率从 `f₀` 对称分开、能量同时进入两只（第二期判据）。
 #[derive(Debug, Clone)]
 pub struct ModalVoice {
     resonator: ModalResonator,
@@ -610,9 +527,6 @@ impl ModalVoice {
     }
 
     /// 空声部（**不配置**任何模态；`process` 恒 0，第一次 `note_on` 才配置）。
-    ///
-    /// 与 [`Self::new`] 的区别只在构造成本：引擎为 1024 个槽各建 4 个声部，
-    /// 不能让建引擎变成几十万次三角函数的启动税。
     #[must_use]
     pub fn idle(excitation: ModalExcitation) -> Self {
         Self {
@@ -648,9 +562,6 @@ impl ModalVoice {
     }
 
     /// note-on：直接给基频（引擎排音已算好 `freq_hz`，含调律与弯音）。
-    ///
-    /// 与 [`Self::note_on`] 的差别只是基频来源；两者共用同一份配置路径。
-    /// `f0_hz` 非有限 / 非正 ⇒ 钳到 1 Hz（与 [`ModalResonator::configure`] 同口径）。
     pub fn note_on_hz(
         &mut self,
         sample_rate: f32,
@@ -673,7 +584,6 @@ impl ModalVoice {
         let v = f32::from(velocity.clamp(1, 127)) / 127.0;
         self.resonator.set_excitation_gain(v);
         self.resonator.reset();
-        // 并联耦合：k=0 时第二只激励恒为 0 ⇒ 跳过配置与逐样本推进，保持与旧路径逐位一致。
         if self.coupling == 0.0 {
             self.resonator_b = ModalResonator::idle();
         } else {
@@ -721,9 +631,6 @@ impl ModalVoice {
 }
 
 /// 并联耦合两只振子的两个简正频率（`k` 已是 0..=[`COUPLING_MAX`]）。
-///
-/// `f±² = (f₁²+f₂²)/2 ± sqrt(((f₁²−f₂²)/2)² + (k·f₁·f₂)²)`；
-/// `k=0` 时精确退化为 `(f₁, f₂)`（`f₁=f₂` 时两者相等，差为 0）。
 fn coupled_eigenfrequencies(f1: f32, f2: f32, k: f32) -> (f32, f32) {
     let a = 0.5 * (f1 * f1 + f2 * f2);
     let d = 0.5 * (f1 * f1 - f2 * f2);
@@ -771,11 +678,9 @@ mod tests {
         for (m, n) in [(1, 1), (2, 1), (3, 2), (5, 4)] {
             let a = 1.0;
             let mf = (m * m + n * n) as f32;
-            // a=1 ⇒ 归一化分母 sqrt(2) / 2 ⇒ (1,1) 恰为 f0。
             assert!((membrane_ratio(m, n, a) - libm::sqrtf(mf) / libm::sqrtf(2.0)).abs() < 1e-4);
             assert!((plate_ratio(m, n, a) - mf / 2.0).abs() < 1e-4);
         }
-        // a≠1 时保留 (n/a)² 与归一化分母，(1,1) 仍恰为 f₀。
         let a = 2.0;
         assert!((membrane_ratio(1, 1, a) - 1.0).abs() < 1e-4);
         assert!((plate_ratio(1, 1, a) - 1.0).abs() < 1e-4);
@@ -836,8 +741,6 @@ mod tests {
                 a.iter().any(|s| s.abs() > 1e-4),
                 "{model:?} 的冲激响应不能是静音"
             );
-            // ⚠ 不用 `.all(...)`：本仓的 assertion_bounds_audit 把断言里的
-            // 无界 `.all(` 当站点；改成"数不一致的位数"再钉 0，语义更强。
             let differing_bits = a
                 .iter()
                 .zip(b.iter())
@@ -938,11 +841,9 @@ mod tests {
     fn coupled_eigenfrequencies_degenerate_at_zero_and_split_with_coupling() {
         let (hi0, lo0) = coupled_eigenfrequencies(440.0, 440.0, 0.0);
         assert!((hi0 - 440.0).abs() < 1e-4 && (lo0 - 440.0).abs() < 1e-4);
-        // 失谐比在 k=0 时原样保留。
         let (hi_d, lo_d) = coupled_eigenfrequencies(440.0, 550.0, 0.0);
         assert!((hi_d - 550.0).abs() < 1e-4 && (lo_d - 440.0).abs() < 1e-4);
 
-        // 同频耦合：k 越大，两简正频率分得越开（对称于 f0）。
         let mut previous_split = 0.0f32;
         for k in [0.02f32, 0.05, 0.1, 0.2] {
             let (hi, lo) = coupled_eigenfrequencies(440.0, 440.0, k);
@@ -954,7 +855,6 @@ mod tests {
             );
             previous_split = split;
         }
-        // 解析读数与弹簧耦合振子的 √(1±k) 律一致。
         let (hi, lo) = coupled_eigenfrequencies(440.0, 440.0, 0.1);
         assert!((hi - 440.0 * libm::sqrtf(1.1)).abs() < 1e-3);
         assert!((lo - 440.0 * libm::sqrtf(0.9)).abs() < 1e-3);
@@ -1039,7 +939,6 @@ mod tests {
         };
         let (lo_weak, hi_weak) = spectrum(0.1);
         let (lo_strong, hi_strong) = spectrum(0.2);
-        // 两个峰都真实存在，且强耦合下分离更宽（不是单峰偏移）。
         assert!(lo_weak.1 > 0.2 && hi_weak.1 > 0.2, "弱耦合下两峰都必须在");
         assert!(
             lo_strong.1 > 0.2 && hi_strong.1 > 0.2,

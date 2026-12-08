@@ -1,67 +1,4 @@
 //! ⭐ 任务单 `#253` ＝ `C1` 判据：**同一份工程 ⇒ MCP 的 `masterDigest` vs CLI 的 `digest`**。
-//!
-//! ## 这一节量什么（对象 ＋ 单位，先说再跑）
-//!
-//! | 量 | 来源 | 单位 |
-//! | :--- | :--- | :--- |
-//! | `masterDigest` | `yeban_render_master`（内嵌装配的响应 `data.masterDigest`） | 64 位十六进制（每个 f32 的 IEEE-754 位型做 SHA-256） |
-//! | `digest` | CLI 导出腿 `render_core::render_project_f32_with_assets_under` 返回的 `RenderProjectOutput::digest` | 同上 |
-//! | 母带样本差 | MCP 落盘的 24-bit 母带文件（`rf64::parse_container` 取出 `data` 负载的整数码） vs CLI 的 `f32` 母带按**同一个**量化尺度取整 | LSB（24-bit，1 LSB = 1/8 388 608 满量程） |
-//! | `sha256` | MCP 响应（整份文件字节） | 64 位十六进制 |
-//!
-//! ⚠ 两侧摘要**不是两份实现**：MCP 与 CLI 都在 `RenderOutput::digest_of`
-//! （`yeban-render/src/render.rs:357`）上取 SHA-256，且都在**主总线增益之后、归一化 /
-//! 抖动 / 量化之前**重算（MCP `domain/render.rs:2259`；CLI `render_core.rs:706`）。
-//! 因此本判据真正测的是"**母带 f32 是否逐位相同**"，不是"两份哈希实现是否一致"。
-//!
-//! ## 四个夹具（A / A2 / B / C）
-//!
-//! | 夹具 | 内容 | 期望 |
-//! | :--- | :--- | :--- |
-//! | A | 单条音频轨，**32-bit float** 立体声素材（两侧解码都走恒等路径） | **逐位相同** |
-//! | A2 | 单条音频轨，**16-bit 整数**素材（`#254` 的对齐全量程） | **逐位相同** |
-//! | B | 单条 MIDI 轨（3 个音符，无概率触发 / 无 ratchet / 无微时值） | ⭐ `#268`：MCP 也走 `SynthEngine` ⇒ **逐位相同**（修前是"已知不同"，见下） |
-//! | C | A ＋ B（两条轨，都直连主总线） | 同上 ⇒ **逐位相同** |
-//!
-//! ## `#268` 改了什么（旧→新）
-//!
-//! `#253` 的读数（`E1`）：MCP 用 `MidiSynthSource`（正弦 ＋ 线性 5/10 ms 包络）、
-//! CLI 用 `SynthEngine`（加法波表 `HOLLOW` ＋ ADSR ＋ 双振荡器）⇒ B 差 `63/64`
-//! 个十六进制字符、C 差 `58/64`，峰值差 `0.1512%`。`ADR-0011`（负责人 2026-10-21
-//! 逐字裁决「统一」）之后 MCP 的音源就是引擎音源 ⇒ B/C 应变成**逐位相同**。
-//! 本文件因此把那两条判据从"已知不同 + 钉差值"改成"**必须相同** + 钉新摘要"。
-//! ⚠ A / A2 的常量**一位不动**（音频路径没有换）：它们是"没有退化"的对照。
-//!
-//! ## 四个前置条件（写在判据里，逐条可反证）
-//!
-//! 1. **帧数对齐**：两侧都显式给 `FRAMES`（`#252` 起 MCP 支持显式 `frames`）；
-//! 2. **`pan = 0`**：两侧都在 `pan != 0` 时才乘等功率曲线（MCP `domain/render.rs:3454`；
-//!    CLI `audio_clip.rs:267`）⇒ `pan = 0` 是**恒等**（乘 `1.0`）；
-//! 3. **`normalize = false`**：归一化在**摘要之后**（`domain/render.rs:2266` 之后才是第 10 步）；
-//! 4. **请求采样率 = 工程采样率**（48 kHz）：MCP 按**请求**率渲染/重采样，CLI 的
-//!    `WavExportOptions::resolve` 缺省跟随**工程**率。
-//!
-//! ## 反证（证明判据有牙，⛔ 不是空转）
-//!
-//! - **帧数不对齐** ⇒ 两侧摘要**必须不同**（多出的/少掉的样本都进哈希）；
-//! - **`pan ≠ 0`** ⇒ 每一侧相对自己 `pan = 0` 的摘要**必须不同**（声相真的接上了）；
-//! - **`normalize = true`** ⇒ 产物的**文件字节**必须不同、而 `masterDigest` **必须不变**
-//!   （摘要时点在归一化之前）。⚠ 任务单 `§2.6` 的字面是"摘要必须不同"，它与 `§0.1`
-//!   "摘要在归一化之前"以及两侧源码**互相矛盾**；本判据按**代码事实**断言，并把两个
-//!   摘要原样打印出来。若哪天摘要真的随 `normalize` 变了，这里的等式断言会红 ——
-//!   那正是"摘要口径分叉"的告警。
-//! - **请求率 ≠ 工程率** ⇒ 摘要**必须不同**（这一条同时改了时长/重采样，是复合差异，
-//!   只用来证明"请求率 = 工程率"这条前置条件不是装饰）。
-//!
-//! ## 它**不**证什么
-//!
-//! ⛔ 不证跨块的音源状态契约（引擎音源是**有状态**的：推进顺序的判据在本仓库的
-//! `yeban-render::engine_source::tests`，不在本文件）；
-//! ⛔ 不证跨平台（`f32` 超越函数走 `libm` 是 `ARCH-DET-001` 的承诺，本判据只在同机同
-//! 工具链上钉读数）；⛔ 不证人耳听感。
-//!
-//! ⚠ 夹具全部写在 `std::env::temp_dir()` 下（[`Scratch`] 的 `Drop` 删除），⛔ 仓库里
-//! 不留临时文件。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -97,35 +34,18 @@ const ASSET_FRAMES: usize = 48_000;
 const I24_SCALE: f32 = 8_388_608.0;
 
 /// ⭐ **C1 的目标值**（夹具 A，四个前置条件全满足）：两侧的 64 位十六进制摘要。
-///
-/// 2026-10-20 实测（本机 stable，`line/mod-c1` @ `83ed9814`）；它只由 IEEE-754 基本
-/// 运算（无超越函数）决定 ⇒ 跨平台稳定。**改它就是改判据**，必须同时说明原因。
 const A_DIGEST: &str = "c7f59b8202bdbc18695f42c5478d622e04b7fcada097bf74d336ed2fe7eca7cf";
 
 /// ⭐ **夹具 A2（16-bit 整数素材）修好后的目标值**（`#254`，2026-10-20 本机实测）。
-///
-/// 修前（`#253`）两侧是**两**个串（MCP `896faecb…` / CLI `cdb02cd1…`，差 `59/64`），
-/// 因为 CLI 那条腿把整数除 `full_scale_max`（`2^(n-1) - 1`）。`#254` 把它对齐到
-/// `2^(bits-1)`（`BitDepth::scale()`）⇒ 两侧**同一个**串。
-/// ⚠ 改它就是改判据：必须先说明为什么。
 const A2_DIGEST: &str = "896faecb4cb23de1737ef9fffef9d93abe7177878a30ed0bbb155b1bc3c57ff1";
 
 /// 夹具 A2 修好后的母带峰值 `f32` **位型**（`0x3e7a0000` = `0.244140625`）。
-///
-/// 修前 MCP/CLI 是 `0.244140625` / `0.244148076`（比 `0.999969483` = `32767/32768`）；
-/// 修后**逐位相同**。⛔ 这里必须钉位型而不是近似值：峰值比正是本单的判据。
 const A2_PEAK_BITS: u32 = 0x3e7a_0000;
 
 /// ⭐ 夹具 B（纯 MIDI）**统一之后的**目标值（`#268` / `ADR-0011`，2026-10-21 本机实测）。
-///
-/// 修前（`#253`）两侧是**两**个串（MCP 正弦 vs CLI 引擎，差 `63/64`）；`#268` 之后
-/// MCP 的音源就是 `yeban-engine` 的 `SynthEngine`，两侧因此**同一个串**。
-/// ⚠ 改它就是改判据：必须先说明为什么。
 const B_DIGEST: &str = "a0adca6f2fdbc86847958bf15beaec295596795b789677c886c674303a2c0c9b";
 
 /// ⭐ 夹具 C（混合）**统一之后的**目标值（`#268`，2026-10-21 本机实测）。
-///
-/// 它 = 同一份 MIDI 内容（引擎音色）⊕ 夹具 A 的音频；音频部分两侧早已逐位相同。
 const C_DIGEST: &str = "264e4d68629cee58962cdfb2233e422897945fb5e0d1b4d7ed2b28f7098635f9";
 
 /// 一次渲染的完整读数（MCP ＋ CLI 并排）。
@@ -200,11 +120,6 @@ impl Reading {
 }
 
 /// 两侧母带的逐样本差（单位：24-bit LSB）。
-///
-/// ⚠ MCP 落盘的是 **TPDF 抖动 + 24-bit 量化之后**的整数码，而 CLI 的 `digest` 作用在
-/// **量化之前**的 f32 上 ⇒ 这里把 CLI 的 f32 按**同一个** `2^23` 尺度取整再比。
-/// 因此即使两侧 f32 母带逐位相同，本读数也会有 **≤ 1 LSB** 的抖动底 —— 这正是"摘要
-/// 在抖动之前"的可见证据（`>1LSB` 的计数为 0）。
 #[derive(Clone, Copy, Debug)]
 struct SampleDiff {
     /// MCP 母带的样本数（两侧声道合计）。
@@ -234,8 +149,6 @@ fn digest_hex_distance(left: &str, right: &str) -> usize {
 }
 
 /// 固定 ULID（同一次测试里两次运行拿到**同一批**实体 ⇒ 计划节点序、求和序可复现）。
-///
-/// 26 字符 Crockford Base32；`01J` 前缀 ＋ 23 位十进制补零。
 pub(super) fn fixed(index: u128) -> EntityId {
     format!("01J{index:023}")
         .parse()
@@ -344,12 +257,6 @@ fn place_clip(
 }
 
 /// 一份**确定性**的 32-bit float 立体声素材（⛔ 不用 `sin` ⇒ 字节跨平台一致）。
-///
-/// 为什么必须是 **float32**：夹具 A 要测的是**渲染管线本身**，⛔ 不是解码归一化。
-/// 浮点在两条解码路径上都是**恒等**（scale = `1.0`）⇒ 不引入任何分母。
-/// ⚠ 整数素材的两侧分母在 `#254` 之前确实不同（CLI `/32767` vs MCP `/32768`）；
-/// 那条差异现在由判据 A2 单独钉住（`#254` 已把 CLI 对齐到 `2^(bits-1)` ⇒ 两侧相同），
-/// 因此 A 用 float32 只是为了把"解码"这个自变量从 A 里摘掉，不是因为"整数必然不同"。
 fn float_stereo_asset(scratch: &Scratch) -> (AssetHash, Vec<u8>) {
     let mut samples = Vec::with_capacity(ASSET_FRAMES * 2);
     for index in 0..ASSET_FRAMES {
@@ -478,10 +385,6 @@ fn mixed_project(scratch: &Scratch) -> (YebanProjectV1, Vec<(AssetHash, Vec<u8>)
 }
 
 /// MCP 腿：**生产装配** [`session_dispatcher`] ＋ `yeban_render_master` 工具调用。
-///
-/// 资产字节经**装配口**（`session_dispatcher` 的 `assets` 参数，`#292`）一次带进会话
-/// CAS 池 —— 与 `yeban_open_project` 从 `.yeban` 容器填充的是**同一个**
-/// `assets: BTreeMap<AssetHash, Vec<u8>>`，也与生产路径 `start_for_project` 同一条。
 fn mcp_render(
     project: &YebanProjectV1,
     assets: &[(AssetHash, Vec<u8>)],
@@ -491,8 +394,6 @@ fn mcp_render(
     normalize: bool,
     sample_rate: u32,
 ) -> Value {
-    // ⭐ `#292`：池由**装配口**一次带进去（与生产路径 `start_for_project` 同一个
-    // 参数），⛔ 不再在装配之后逐条 `put_asset` —— 那会掩盖"挂载漏传池"这类缺陷。
     let mut dispatcher = session_dispatcher(
         project,
         &scratch.join(&format!("{tag}.session.yeban")),
@@ -534,7 +435,6 @@ fn cli_render(
         bit_depth: BitDepth::Int24,
         limiter: false,
         threads: None,
-        // 渲染侧不读响度字段（只在导出写盘路径生效）⇒ `None`。
         loudness: None,
     };
     crate::render_core::render_project_f32_with_assets_under(project, options, None, assets, None)
@@ -551,8 +451,6 @@ fn quantize_like_export(sample: f32) -> i32 {
 }
 
 /// MCP 母带文件的 **`data` 负载**（24-bit 整数码的原始字节，按样本顺序）。
-///
-/// 解析口径与理由见 [`sample_diff`] 的文档（不用 hound，改用本仓的 rf64 解析器）。
 pub(super) fn mcp_pcm_payload(path: &Path) -> Vec<u8> {
     let bytes = std::fs::read(path).expect("读 MCP 母带字节");
     let parsed = yeban_render::rf64::parse_container(&bytes).expect("解析 MCP 母带容器");
@@ -594,18 +492,8 @@ fn mcp_pcm_codes(path: &Path) -> Vec<i32> {
 }
 
 /// 把 MCP 落盘的母带文件解回整数码，与 CLI 的 f32 母带逐样本比。
-///
-/// ⚠ **不用 `yeban_render::wav::read_plain_wav`（hound）**：母带带 `bext`，它的
-/// `codingHistory` 今天是 **641 字节（奇数）** ⇒ chunk 末尾有一个偶数补位字节，而
-/// hound 3.5.1 的未知 chunk 跳过逻辑**不跳补位字节** ⇒ 实测报
-/// `Hound("Failed to read enough bytes.")`（本判据第一次运行就撞上，已上报）。
-/// 本函数改用本仓**自己的**容器解析器 [`yeban_render::rf64::parse_container`]：它按规范
-/// 处理补位，`ParsedContainer::data` 给出 `data` 负载的精确字节区间。⛔ 这不是"绕过判据"：
-/// 比的是 24-bit 整数码本身，读法只影响"能不能读到"，不影响读数。
 fn sample_diff(path: &Path, cli_samples: &[f32]) -> SampleDiff {
     let mcp_codes = mcp_pcm_codes(path);
-    // 长度不一致（"故意不对齐帧数"的反证）⇒ 只比**公共前缀**：前缀逐位相同、摘要却
-    // 不同，说明差在长度而不是差在样本 —— 这正是"帧数也是摘要输入"的证据。
     let compared = mcp_codes.len().min(cli_samples.len());
     let mut over_one_lsb = 0usize;
     let mut over_one_lsb_first_4096 = 0usize;
@@ -644,8 +532,6 @@ fn sample_diff(path: &Path, cli_samples: &[f32]) -> SampleDiff {
 }
 
 /// 跑一条腿：MCP 渲染 ＋ CLI 渲染 ＋ 并排读数。
-///
-/// `mcp_frames` / `cli_frames` 分开给 ⇒ "故意不对齐帧数"的反证不需要第二份装配。
 #[allow(clippy::too_many_arguments)]
 fn measure(
     tag: &str,
@@ -697,14 +583,6 @@ fn measure(
 }
 
 /// ⭐ 判据 A（§2.1）：**纯音频、四个前置条件全满足 ⇒ 两侧 `masterDigest` 逐字相同**。
-///
-/// 这是 `C1` 的**正面目标**：如果它为绿，则"两条导出管线在纯音频工程上逐位一致"
-/// 拿到了第一个证据（摘要相同 ⇒ `digest_of` 的输入 f32 位型逐位相同）。
-///
-/// 非空证明（⛔ 不是"两边都静音"）：
-/// - 母带峰值 > 0.1（真的出声）；
-/// - 样本级差 `>1 LSB` 的计数 == 0 ⇒ 两侧 f32 一致到量化抖动底；
-/// - 两侧 `digest` 都等于下面钉死的 64 位十六进制目标值。
 #[test]
 fn the_pure_audio_fixture_digests_are_identical_when_the_preconditions_hold() {
     let scratch = Scratch::new("digest-pure-audio");
@@ -739,7 +617,6 @@ fn the_pure_audio_fixture_digests_are_identical_when_the_preconditions_hold() {
         digest_hex_distance(&reading.mcp_digest, &reading.cli_digest),
         reading.diff.rms_lsb,
     );
-    // ⭐ §323：目标值就是那个 64 位十六进制串 —— 两侧都必须逐字等于它。
     assert_eq!(
         reading.mcp_digest, A_DIGEST,
         "MCP 的 masterDigest 必须等于钉死的 C1 目标值"
@@ -764,47 +641,6 @@ fn the_pure_audio_fixture_digests_are_identical_when_the_preconditions_hold() {
 }
 
 /// ⭐ 判据 A2（§1.2 的额外读数）：**16-bit 整数素材** ⇒ 两侧解码归一化**必须同口径**。
-///
-/// ## 历史（`#253` 测出，`#254` 修好）
-///
-/// ## 这条判据的 CLI 腿**落在哪个函数**（`#254` 注入实测）
-///
-/// 夹具 A2 是**音频片段**（`add_audio_clip`）⇒ CLI 腿走
-/// `crate::audio_clip::normalize_samples`，⛔ **不是** `yeban_render::wav::read_plain_wav_mono_f32`。
-/// 两处用的是**同一张归一化表**（`#253` 时都是 `BitDepth::full_scale_max()` = `2^(n-1) − 1`）。
-/// 实测：只把 `read_plain_wav_mono_f32` 改回 `/32767` ⇒ **本条不红**（它只影响 SFZ／WAV
-/// 素材腿）；把 `normalize_samples` 改回 `/32767` ⇒ 本条立刻红。⇒ 两侧分母都在 `#254` 里改了。
-///
-/// ⭐ **后续（CLI/MCP WAV 判定统一）**：CLI 腿已改走 `yeban_decode::decode_bytes`，
-/// 与 MCP 是**同一个解码函数**，归一化分母同为 symphonia 的 `2^(n-1)` ⇒ 本判据的
-/// 断言（两侧摘要逐字相同）不变。`normalize_samples` 只剩零帧 WAV 回退一处调用
-/// （`yeban-decode` 按设计拒绝零帧、注入侧判据要求能注入），非空内容不再经过它。
-///
-/// `#253` 首次测出：MCP 走 `yeban_decode`（symphonia：整数 `/32768`），CLI 走
-/// `full_scale_max` 那一路（`/32767`）⇒ 母带差一个 `32768/32767` 的常数因子。
-/// 当时的实测（本机 stable，`main` @ `f510a1a0`）：
-///
-/// | 量 | `#253` 读数（修前） |
-/// | :--- | :--- |
-/// | MCP `masterDigest` | `896faecb4cb23de1737ef9fffef9d93abe7177878a30ed0bbb155b1bc3c57ff1` |
-/// | CLI `digest` | `cdb02cd103d02f901a1e449580693457618d249ffc5f7511b312a8f47e3774a4` |
-/// | 十六进制差 | `59/64` |
-/// | 峰值 | MCP `0.244140625` / CLI `0.244148076` |
-/// | **MCP/CLI 峰值比** | **`0.999969483`**（= `32767/32768`） |
-/// | 样本差 | `max=64` LSB、`RMS=20.286` LSB、`>1 LSB` 的样本 `92718/192000` |
-///
-/// ## 为什么 `/32768` 才对（`#254` 的裁决）
-///
-/// 二补码 16-bit 的区间是 `[-32768, 32767]` —— **负端比正端多一个码**。
-/// 除 `32768` ⇒ `[-1.0, 0.999969482]`（对称、不越界，`-32768` **正好** `-1.0`）；
-/// 除 `32767` ⇒ `[-1.0000305, 1.0]`（**负半轴越出满量程 1 LSB**）。
-/// 且 `BitDepth::scale()`（`2^(n-1)`）正是量化器的缩放系数，解码该是它的逆。
-/// ⇒ `#254` 把 CLI 的两条腿都改成 `2^(n-1)`（`yeban-render/src/wav.rs` 的
-/// `read_plain_wav_mono_f32` ＋ `yeban-app/src/audio_clip.rs` 的 `normalize_samples`），
-/// **MCP 侧一个字节都没动**（symphonia 本来就是 `2^(n-1)`）。
-///
-/// 修后本判据断言：两侧摘要**相同**、母带峰值**逐位相同**、`>1 LSB` 的样本数为 `0`。
-/// ⚠ 这条判据现在有牙：任何一侧把分母改成 `2^(n-1) - 1`（或别的）都会让它红。
 #[test]
 fn the_int16_audio_fixture_digests_are_identical_after_the_full_scale_normalization_fix() {
     let scratch = Scratch::new("digest-int16-audio");
@@ -866,11 +702,6 @@ fn the_int16_audio_fixture_digests_are_identical_after_the_full_scale_normalizat
 }
 
 /// ⭐ 判据 B（§2.2）：**纯 MIDI 工程 ⇒ 两侧摘要逐位相同**（`#268` / `ADR-0011`）。
-///
-/// 修前（`#253` 的 `E1` 读数）：MCP 用 `MidiSynthSource`（正弦 ＋ 线性包络）、CLI 用
-/// `SynthEngine`（波表 ＋ ADSR）⇒ 摘要差 `63/64`、峰值差 `0.1512%`。负责人逐字裁决
-/// 「统一」之后两条路只有**一个**音源 ⇒ 本判据反过来要求**逐位相同**：任何一侧把
-/// 音源换回去（或换块长/换采样口径）都会让它红。
 #[test]
 fn the_pure_midi_fixture_digests_are_identical_after_the_engine_voice_unification() {
     let scratch = Scratch::new("digest-pure-midi");
@@ -920,10 +751,6 @@ fn the_pure_midi_fixture_digests_are_identical_after_the_engine_voice_unificatio
 }
 
 /// ⭐ 判据 C（§2.3）：**混合工程 ⇒ 两侧摘要逐位相同**（`#268` / `ADR-0011`）。
-///
-/// C = 夹具 A 的音频 ⊕ 夹具 B 的 MIDI。音频那一路两侧早就是同一份实现（A / A2 钉住），
-/// MIDI 那一路现在也是同一份引擎音源 ⇒ 整条母带逐位相同。修前（`#253`）这里差
-/// `58/64`，且差值几乎等于 B 的差值（音频部分抵消）—— 那条读数已经随 `E1` 修好退休。
 #[test]
 fn the_mixed_fixture_digests_are_identical_after_the_engine_voice_unification() {
     let scratch = Scratch::new("digest-mixed");
@@ -968,12 +795,6 @@ fn the_mixed_fixture_digests_are_identical_after_the_engine_voice_unification() 
 }
 
 /// ⭐ 反证 1（§2.4）：**故意不对齐帧数 ⇒ 摘要必须不同**。
-///
-/// 四段读数：
-/// - 两侧都用 **96000** 帧 ⇒ 相同；两侧都用 **48000** 帧 ⇒ 也相同（对齐档的正对照）；
-/// - 同一侧换帧数（96000 → 48000）⇒ 各自摘要都变；
-/// - MCP 96000 vs CLI 48000 ⇒ 不同（多出的/少掉的样本都进哈希）；
-/// - 但两侧的**公共前缀**逐位相同 ⇒ 差只来自长度，⛔ 不是音源变化。
 #[test]
 fn misaligned_frames_make_the_digests_differ() {
     let scratch = Scratch::new("digest-frames");
@@ -1052,10 +873,6 @@ fn misaligned_frames_make_the_digests_differ() {
 }
 
 /// ⭐ 反证 2（§2.5）：**`pan ≠ 0` ⇒ 每一侧相对 `pan = 0` 的摘要必须不同**。
-///
-/// 若"相同" ⇒ 声相没接上（MCP 的 `pan_gains` 或 CLI 的 `track_pan_gains` 没进音频路径），
-/// 那要**报**给集成者，⛔ 不是调判据。额外读数：`pan ≠ 0` 时两侧摘要**仍相同**
-/// ⇒ 两条等功率曲线逐位同解（这是 A 之外的第二条 C1 证据）。
 #[test]
 fn a_nonzero_pan_changes_each_side_and_the_two_sides_still_agree() {
     let scratch = Scratch::new("digest-pan");
@@ -1107,13 +924,6 @@ fn a_nonzero_pan_changes_each_side_and_the_two_sides_still_agree() {
 }
 
 /// ⭐ 反证 3（§2.6）：**`normalize = true` ⇒ 产物文件必须不同、摘要必须不变**。
-///
-/// 代码事实（`domain/render.rs:2255-2266`）：第 9 步重算 `masterDigest`，第 10 步才归一化。
-/// ⇒ 归一化**不进摘要**；若这里摘要变了，说明摘要时点被挪到了归一化之后（口径分叉）。
-///
-/// ⚠ 任务单 `§2.6` 的字面要求是"摘要必须不同（归一化在摘要之后）"—— 这与
-/// `§0.1` 的"两侧摘要在归一化之前"**互相矛盾**。本判据按**代码事实**断言，并把两个摘要
-/// 与两个文件 `sha256` 原样打印；报告里登记这条冲突，⛔ 不擅自选边。
 #[test]
 fn normalize_changes_the_file_but_not_the_master_digest() {
     let scratch = Scratch::new("digest-normalize");
@@ -1174,9 +984,6 @@ fn normalize_changes_the_file_but_not_the_master_digest() {
 }
 
 /// ⭐ 反证 4（§1.3 的采样率前置）：**请求率 ≠ 工程率 ⇒ 摘要必须不同**。
-///
-/// ⚠ 这是**复合**差异（请求率变了，2 秒对应的帧数也从 96000 变 88200，且音频素材要被
-/// 重采样）—— 它只证明"请求率 = 工程率"这条前置条件**不是装饰**，⛔ 不隔离采样率一项。
 #[test]
 fn a_request_rate_different_from_the_project_rate_changes_the_digests() {
     let scratch = Scratch::new("digest-rate");
@@ -1192,7 +999,6 @@ fn a_request_rate_different_from_the_project_rate_changes_the_digests() {
         SAMPLE_RATE,
         SAMPLE_RATE,
     );
-    // 2 秒 @ 44.1 kHz = 88200 帧；CLI 仍按工程率 48 kHz / 96000 帧导出。
     let mismatched = measure(
         "R4-rate-mismatched",
         &project,
@@ -1212,48 +1018,11 @@ fn a_request_rate_different_from_the_project_rate_changes_the_digests() {
     assert_ne!(mismatched.mcp_frames, mismatched.cli_frames);
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ 任务单 `#272` / `#274`：**采样器的 C1 判据从"峰值相等"收紧成"字节相等"**
-// ---------------------------------------------------------------------------
-//
-// ## 为什么这一节存在（`#272` 的读数，`#274` 的验收）
-//
-// `#272` 实测：MCP 的 `SamplerTrackSource`（`domain/sfz.rs::prepare_sampler`，逐音符
-// 烘 PCM）与 CLI 的引擎 SFZ 支路（`render_core` → `arm_pending_sfz` → `SynthEngine`）
-// 在**四个**区域参数上是两条实现 ⇒ `loop` 63/64、`offset/end` 58/64、`ampeg` 60/64、
-// 双层 60/64（双层峰值 MCP `0.1243` vs CLI `0.2486`）。
-//
-// ⭐ `#274`（`ADR-0011` 的 SFZ 那一半）之后：MCP 的采样器轨改由**引擎的 SFZ 支路**
-// 发声（`EngineTimbre::from_project_armed` ⇒ `SfzPlan::prepare_with_samples` ⇒
-// `render_track` 的第 3 参），`SamplerTrackSource` / `prepare_sampler` 退休
-// ⇒ 两条腿是**同一份**实现。因此本节的两条判据都读作"**必须相同**"：
-//
-// * [`the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge`]：
-//   正对照（基线 / 无采样器轨）＋ 四项**逐项**相同 ＋ 五条区域一起相同 ＋
-//   四个 `unsupported` 键**退役**（`sfzLoopExpansion` / `sfzSampleSpan` /
-//   `sfzRegionEnvelope` / `sfzRegionLayering`）；
-// * [`the_sampler_export_must_be_byte_identical_after_the_sfz_migration`]：**严格
-//   验收判据**（五条全是 `assert_eq!`；`#274` 起 `#[ignore]` 已删除）。
-//
-// ## 它**不**证什么
-//
-// ⛔ 没人耳听；⛔ 不证用户机器上的真 SFZ 库（夹具写在 `std::env::temp_dir()` 下，
-// `Drop` 删除）；⛔ 不证跨平台（`ARCH-DET-001` 只在同机同工具链上承诺）。
-
 /// 采样器的样本：**48 000 帧 Float32 单声道**（1 秒 @ 48 kHz）。
-///
-/// 为什么是 Float32：两条读取腿（`yeban-mcp::domain::sfz::read_sample_file` 与
-/// `yeban-app::sfz_load::decode_sample_classified`）在 WAV 上都走
-/// `yeban_render::wav::read_plain_wav_mono_f32`，而 Float32 的归一化因子是 `1.0`
-/// ⇒ **不把"解码归一化"这个自变量混进来**（整数素材那条口径已由夹具 A2 钉住）。
-///
-/// 为什么不是常量：`offset`/`end`、`loop_*` 只有在样本**有形状**时才会改变输出；
-/// 常量样本上"裁掉前 5000 帧"与"从 0 播"逐位相同 ⇒ 判据会假绿。
 fn structured_sampler_sample(scratch: &Scratch) -> std::path::PathBuf {
     let frames = 48_000usize;
     let mut samples = Vec::with_capacity(frames);
     for index in 0..frames {
-        // 整数算术的阶梯（⛔ 不用 sin/cos）：跨平台逐位一致的确定性素材。
         let step = ((index * 37) % 997) as f32 / 997.0 - 0.5;
         samples.push(step * 0.8);
     }
@@ -1286,17 +1055,9 @@ const SFZ_LAYERS: &str = "<region> sample=tone.wav key=60 pitch_keycenter=60 vol
                           <region> sample=tone.wav key=60 pitch_keycenter=60 volume=-6\n";
 
 /// **一个 SFZ 覆盖四项**：60 = 循环、62 = 区间、64 = 包络、67 = 双层（两条）。
-///
-/// 四个音高互不相同 ⇒ 任一音符的差异只能来自它命中的那一项，⛔ 不会串味。
-///
-/// 逐行原文住在 `crates/yeban-app/tests/fixtures/sampler_c1.sfz`（`include_str!`
-/// 编译进判据 ⇒ 判据读的就是仓库里那一份，⛔ 不是运行期再拼一份字符串）。
 const SFZ_ALL: &str = include_str!("../../tests/fixtures/sampler_c1.sfz");
 
 /// 一条采样器轨的工程：`Master` ＋ 一条 MIDI 轨（`TrackV3.sampler = sfz`）。
-///
-/// `notes` 是 `(start_tick, pitch)`，时值统一 960 tick（0.5 秒 @ 120 BPM / 960 PPQ）；
-/// 片段时长 = [`END_TICK`]（2 秒）。`sampler = None` 是"**无采样器轨**"正对照。
 fn sampler_project(notes: &[(u64, u8)], sampler: Option<&Path>) -> YebanProjectV1 {
     let mut project = empty_project();
     let track = add_track(&mut project, 2, TrackKind::Midi, "Sampler");
@@ -1466,18 +1227,14 @@ fn measure_sampler(tag: &str, project: &YebanProjectV1, scratch: &Scratch) -> Sa
     let mcp_path = scratch.join(&format!("{tag}.master.wav"));
     let diff = sample_diff(&mcp_path, &cli.samples);
     let first = first_sample_diff(&mcp_path, &cli.samples);
-    // MCP 的 `data` 负载（24-bit 整数码的字节）。
     let mcp_payload_sha256 = AssetHash::of_bytes(&mcp_pcm_payload(&mcp_path))
         .as_str()
         .to_owned();
-    // CLI 的 f32 母带按 **MCP 侧同一个抖动种子**量化后的负载：
-    // 若两侧 f32 逐位相同，这一步应当重建出与 MCP 逐字节相同的 `data` 负载。
     let mut rng = yeban_render::rng::dither_rng_for(project.rng_seed, project.master_bus_track_id);
     let cli_pcm = quantize(&cli.samples, BitDepth::Int24, &mut rng);
     let cli_payload_sha256 = AssetHash::of_bytes(&cli_pcm.to_le_bytes())
         .as_str()
         .to_owned();
-    // CLI 自己的导出文件（plain WAV；与 MCP 的 BWF 容器**不是**同一种字节）。
     let cli_path = scratch.join(&format!("{tag}.cli.wav"));
     let (_, _, cli_durability_warning) = write_interleaved_wav(
         &cli_path,
@@ -1541,20 +1298,11 @@ fn measure_sampler(tag: &str, project: &YebanProjectV1, scratch: &Scratch) -> Sa
 }
 
 /// ⭐ `#272` 判据 1–5（`#274` 的**迁移后**形态）：**同一工程、同一 SFZ ⇒ 两侧字节相同**，
-/// 且四个 `unsupported` 键真的退役（第 324 条：不再做的必须证明它真的不再报）。
-///
-/// 今天的事实（本判据钉住的）：
-/// * **基线**（无四项参数）与**无采样器轨**：两侧 `masterDigest` 相同 ⇒ 判据不假红；
-/// * **四项各自**：两侧 `masterDigest` **相同**（修前是不同）；
-/// * **五条区域一起**：相同，且 `unsupported` 里**没有**那四个键；
-/// * per-track 读数仍点名 `regions=5` / `notes=4` / `looping=1` / `fileSample=4` /
-///   `envelope=1`（读数没跟着迁移一起丢）。
 #[test]
 fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge() {
     let scratch = Scratch::new("sampler-c1");
     structured_sampler_sample(&scratch);
 
-    // ---- 正对照 1：基线（无四项参数）⇒ 必须相同 ----
     let plain_sfz = scratch.write_sfz("plain.sfz", SFZ_PLAIN);
     let plain = measure_sampler(
         "baseline",
@@ -1569,7 +1317,6 @@ fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge(
         plain.cli_digest
     );
 
-    // ---- 正对照 2：无采样器轨 ⇒ 必须相同 ----
     let no_sampler =
         measure_sampler_no_sampler("no-sampler", &sampler_project(&[(0, 60)], None), &scratch);
     assert!(
@@ -1584,11 +1331,6 @@ fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge(
         "无采样器轨 ⇒ 同一抖动种子下 PCM 负载也必须逐字节相同"
     );
 
-    // ---- 四项逐项：迁移后每一项都**不再是**差异来源 ----
-    //
-    // 第 324 条：这四条既是"相同"的正面证明，也是"四个 `unsupported` 键退役"的
-    // 正面证明 —— 每条输入**只**触发那一项，`unsupported` 里就不许再出现对应的键。
-    // 双层的**对照**：同样的区域参数、只有**一条** ⇒ 两条叠加后峰值应约为它的两倍。
     let one_layer_sfz = scratch.write_sfz(
         "one-layer.sfz",
         "<region> sample=tone.wav key=60 pitch_keycenter=60 volume=-6\n",
@@ -1633,14 +1375,12 @@ fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge(
             "`{name}`: 摘要相同 ⇒ 不应再有 >1 LSB 的样本（实际 {:?}）",
             reading.first
         );
-        // 夹具自证：CLI 的 `sfz(...)` 行必须包含与 MCP **逐字相同**的那一段。
         assert!(
             reading.cli_label.contains(&reading.label),
             "`{name}`: CLI 的 source_label 必须包含与 MCP 逐字相同的 sfz(...) 行: {} vs {}",
             reading.cli_label,
             reading.label
         );
-        // ⭐ 第 324 条：这项输入**只**触发这一项 ⇒ 对应的键必须真的退役。
         let retired_key = RETIRED
             .iter()
             .find(|(feature, _)| *feature == name)
@@ -1654,8 +1394,6 @@ fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge(
         if name == "layers" {
             assert_eq!(reading.sampler_regions, 2, "双层夹具必须装出 2 条区域");
             assert_eq!(reading.sampler_notes, 1, "双层夹具只有一个音符");
-            // 引擎把**两条**区域都建成声部 ⇒ 峰值约为**单层同参数**的两倍
-            // （修前 MCP 只播第一条 ⇒ 与单层逐位相同）。
             assert!(
                 reading.mcp_peak > one_layer.mcp_peak * 1.5,
                 "双层必须真的叠加（修前 MCP 只播第一条）: layers={} one-layer={}",
@@ -1667,7 +1405,6 @@ fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge(
         }
     }
 
-    // ---- 五条区域一起上：夹具自证 ＋「四项全部退役」 ----
     let all_sfz = scratch.write_sfz("all.sfz", SFZ_ALL);
     let all = measure_sampler(
         "all-four",
@@ -1701,7 +1438,6 @@ fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge(
         all.mcp_digest,
         all.cli_digest
     );
-    // ⭐ 第 324 条：四条输入**只**声明这四项 ⇒ `unsupported` 必须空（四个键真的退役）。
     assert_eq!(
         all.unsupported,
         Vec::<String>::new(),
@@ -1720,7 +1456,6 @@ fn the_sampler_export_is_byte_identical_and_the_four_features_no_longer_diverge(
         all.cli_label
     );
 
-    // ---- 既有的"峰值相等"判据在**基线**上仍绿，且不再是四项的盲区 ----
     assert_eq!(
         plain.mcp_peak.to_bits(),
         plain.cli_peak.to_bits(),
@@ -1821,15 +1556,6 @@ fn measure_sampler_no_sampler(
 }
 
 /// ⭐ `#272` **严格验收判据**（`#274` 迁移引擎 SFZ 之后必须全绿）。
-///
-/// 五条读数（baseline / loop / span / ampeg / layers）**逐条** `assert_eq!`：
-/// 同一工程、同一 SFZ ⇒ MCP 与 CLI 的 `masterDigest` 必须逐位相同。
-/// `#274` 起 `#[ignore]` 已删除 —— 它现在**在正常档里跑**，是本单的验收本身。
-/// 一个夹具的声明：名字 ＋ SFZ 文本 ＋ 音符（tick, pitch）。
-///
-/// ⚠ 单独起名是因为 `clippy::type_complexity` 在**合并特性腿**（`APP_FEATURES` 五条一起开）
-/// 会把内联的 `[(&str, &str, Vec<(u64, u8)>); 5]` 判为"极复杂类型" —— 本地 `premerge-gate.sh`
-/// 不跑那条特性组合，所以它只在 CI 上红（详见台账 R1031）。
 type SamplerCase<'a> = (&'a str, &'a str, Vec<(u64, u8)>);
 
 #[test]
@@ -1854,7 +1580,6 @@ fn the_sampler_export_must_be_byte_identical_after_the_sfz_migration() {
         );
         readings.push((name.to_owned(), reading));
     }
-    // 先全部渲染完再断言：失败时四条读数（含首个不同样本）都已在日志里。
     for (name, reading) in readings {
         assert_eq!(
             reading.mcp_digest,

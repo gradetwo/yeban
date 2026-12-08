@@ -1,37 +1,4 @@
 //! 歌词轨：工程里的歌词时间轴与 LRC 编解码。
-//!
-//! ## 它补的是哪一格
-//!
-//! `synthesize_singing` 的 score 早就按音符带词（`{lyric, midi, start_s, dur_s}`），
-//! `MidiNote` 也有 `syllable`（单个音节）与 `phonemes`，但工程里**没有歌词时间轴**：
-//! 词只活在某次 SVS 请求的 JSON 里，工程存不下“一行词在几时唱”，更导不出 LRC。
-//! Wang 2026-11-10 实测：切片双版那两份 LRC（`winter.lrc` / `winter_metal.lrc`）
-//! 是比对 ASR 音频 + 编曲事件硬算出来的。
-//!
-//! 本模块给工程补一条时间轴：[`YebanProjectV1::lyrics`](crate::project::YebanProjectV1::lyrics)
-//! （`Vec<LyricLine>`，一行 = 一个 LRC 行：起始 tick + 整行文本），与 LRC 的双向编解码。
-//! 导出格式与那两份参照 LRC 同一口径：`[ti/ar/by/length/offset]` 头 + `[mm:ss.cc]行`。
-//!
-//! ## 口径（与两份参照 LRC 逐项对过）
-//!
-//! * 行级时间戳：`[mm:ss.cc]`，厘秒（2 位小数），四舍五入（3.6363 秒 ⇒ `03.64`）；
-//! * 头标签：`ti` 取工程标题（恒有），`ar` 取工程作者（空则不写），`by` 恒为 `Yeban`，
-//!   `length` 只有调用方给了总时长才写（CLI 不渲染、不知道总时长 ⇒ 不写，⛔ 不编造），
-//!   `offset` 恒为 `0`；工程里**没有专辑字段** ⇒ `al` 不写；
-//! * 行文本原样写出，只把 `\r` / `\n` 换成空格（换行符会劈开 LRC 行结构）；
-//! * 导入：`[offset:毫秒]` 会移全部时间戳；一行可带多个时间戳（同一行词在多处唱）；
-//!   未知 `[key:value]` 头标签与 `[chorus]` 这类裸标签一律忽略；
-//!   没有时间戳的非空行、格式不对的时间戳 ⇒ 响亮失败（⛔ 不静默丢行）。
-//!
-//! ## 与 `MidiNote::syllable` 的关系
-//!
-//! `syllable` 是**音符级**的单个音节（SVS 对齐输入）；本时间轴是**行级**的整行词
-//! （LRC 的单位）。行边界（哪几个音节成一行）只存在于时间轴里 —— 因此时间轴必须
-//! **另存**，不从音符派生**存储**。
-//!
-//! 导出是另一件事：[`converged_lyric_lines`] 在**导出时**把已摆放音符的音节按
-//! `docs/ledger/lyrics-converge-notes.md` 的设计汇聚成行，与时间轴合并后导出。
-//! 汇聚不写回工程，时间轴仍是唯一落盘的歌词结构。
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -42,10 +9,6 @@ use crate::project::YebanProjectV1;
 use crate::time_math::TempoMap;
 
 /// 歌词时间轴的一行：一个 LRC 行。
-///
-/// `start_tick` 是 960 PPQ 工程时钟上的起始 tick（与 `MidiNote::start_tick` 同一时钟）；
-/// `text` 是整行词（如 `"昨日 你 信誓旦旦"`，音节间空格原样保留）。
-/// 行按 `start_tick` 严格升序排列（见 [`validate_lyrics`]）。
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LyricLine {
     /// 起始 tick (960 PPQ 整数时钟，绝不用浮点)。
@@ -55,17 +18,6 @@ pub struct LyricLine {
 }
 
 /// 校验一条歌词时间轴（结构不变量，与 `MidiNote::validate` 同一条纪律）。
-///
-/// * 行文本非空（空行在 LRC 里没有落点，是退化数据）；
-///
-/// * `start_tick` 严格升序（同一 tick 两行词在 LRC 里是同一时间戳的两行，
-///
-///   播放器只会显示其中一行 —— 与 `pitch_bend_curve` 的 tick 严格升序同一条理由）。
-///
-/// # Errors
-///
-/// 空文本 ⇒ [`ModelError::LyricTextEmpty`]；tick 不升序 ⇒
-/// [`ModelError::LyricStartNotAscending`]。
 pub fn validate_lyrics(lines: &[LyricLine]) -> Result<(), ModelError> {
     let mut previous: Option<u64> = None;
     for line in lines {
@@ -88,8 +40,6 @@ pub fn validate_lyrics(lines: &[LyricLine]) -> Result<(), ModelError> {
 }
 
 /// 秒数 ⇒ LRC 时间戳 `mm:ss.cc`（厘秒四舍五入）。
-///
-/// 非法输入（非有限、负数、大到放不进 `u64` 厘秒）⇒ `None`（⛔ 不发明一个 `00:00.00`）。
 fn format_lrc_timestamp(seconds: f64) -> Option<String> {
     if !seconds.is_finite() || seconds < 0.0 {
         return None;
@@ -113,25 +63,9 @@ fn sanitize_lrc_text(text: &str) -> String {
 }
 
 /// 分行间隔（tick）：同一摆放内，相邻音节出现的间隔不超过它时合成一行。
-///
-/// 一拍（[`PPQ`]）是本设计唯一的分行阈值，见
-/// `docs/ledger/lyrics-converge-notes.md` §2.3：本设计不发明小节或段落边界。
 pub const LYRIC_LINE_GAP_TICKS: u64 = PPQ;
 
 /// 导出用的汇聚歌词行：时间轴行 + 音符音节汇聚行（设计见
-/// `docs/ledger/lyrics-converge-notes.md`）。
-///
-/// * 时间轴行原样保留，优先级最高：汇聚行与任一时间轴行起始 tick 完全相同时
-///   被丢弃（§2.5 第 1 条）；其余汇聚行与时间轴行都保留，按起始 tick 升序合并，
-///   同 tick 时时间轴行在前；
-/// * 音节只经片段摆放收集：音轨按显示顺序、摆放按 `(start_tick, id)` 升序、
-///   静音摆放跳过、循环按 [`crate::project::ClipPlacement::note_copies`] 展开；
-/// * `None` / 空串 / 纯空白音节不产生出现、不产生空行、不参与分行间隔计算；
-/// * 同一摆放内按 `(绝对 tick, 音符 id)` 排序后分行：后一个出现的起点不晚于
-///   前一个出现的终点加 [`LYRIC_LINE_GAP_TICKS`] 时同行，音节以一个空格连接；
-///   不同摆放、不同音轨不合并。
-///
-/// 本函数只读工程，不写回任何字段。
 pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>, ModelError> {
     let mut derived: Vec<LyricLine> = Vec::new();
     for track_id in project.display_track_ids() {
@@ -144,7 +78,6 @@ pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>,
             }
             let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
             let notes = some_or_continue!(entry.content.notes());
-            // 一次出现：(绝对 tick, 终点 tick, 音节文本, 音符 id)。
             let mut occurrences: Vec<(u64, u64, String, crate::ids::EntityId)> = Vec::new();
             for note in notes.values() {
                 let raw = some_or_continue!(&note.syllable);
@@ -207,7 +140,6 @@ pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>,
     let timeline_ticks: std::collections::BTreeSet<u64> =
         project.lyrics.iter().map(|line| line.start_tick).collect();
     derived.retain(|line| !timeline_ticks.contains(&line.start_tick));
-    // 合并：(起始 tick, 来源优先级) 升序的稳定排序；时间轴 = 0，汇聚 = 1。
     let mut merged: Vec<(LyricLine, u8)> = project
         .lyrics
         .iter()
@@ -220,10 +152,6 @@ pub fn converged_lyric_lines(project: &YebanProjectV1) -> Result<Vec<LyricLine>,
 }
 
 /// 汇聚歌词行 ⇒ LRC 文本（[`lyrics_to_lrc`] 的汇聚版，格式口径逐字相同）。
-///
-/// # Errors
-///
-/// 同 [`lyrics_to_lrc`]。
 pub fn lyrics_to_lrc_converged(
     project: &YebanProjectV1,
     total_seconds: Option<f64>,
@@ -233,18 +161,6 @@ pub fn lyrics_to_lrc_converged(
 }
 
 /// 工程的歌词时间轴 ⇒ LRC 文本。
-///
-/// * `total_seconds`：总时长（秒），只有调用方**真的知道**才给 —— 给了就写
-///   `[length:mm:ss.cc]`，不给就不写（⛔ 不从最后一行词推一个假长度：参照 LRC 的
-///   长度比最后一行晚 3.63 秒，那是音频尾巴，不是词的结束）；
-/// * tick ⇒ 秒走工程自己的变速映射（[`YebanProjectV1::tempo`]），与渲染同一条换算。
-///
-/// # Errors
-///
-/// `total_seconds` 非有限或为负 ⇒ [`ModelError::NonFiniteValue`]；某行 tick
-/// 换算不出秒（病态 BPM —— 已校验的工程不会走到这里），或 tick 过大使帧数饱和
-/// 到 `u64::MAX`（不可表示 ⇒ ⛔ 不写荒谬时间戳）⇒
-/// [`ModelError::LyricTimeConversionFailed`]（带出错 tick）。
 pub fn lyrics_to_lrc(
     project: &YebanProjectV1,
     total_seconds: Option<f64>,
@@ -284,11 +200,6 @@ fn render_lrc(
             .ok_or(ModelError::LyricTimeConversionFailed {
                 tick: line.start_tick,
             })?;
-        // T-FIX-2003601：`frames_at_tick` 对病态 tick 饱和到 `u64::MAX` 且仍以
-        // `Some` 返回（见 time_math.rs 的文档）。若把饱和值当正常帧数换算，
-        // 会写出 `[6405119470038:02.32]` 这类荒谬时间戳。`u64::MAX` 帧 @48 kHz
-        // 约 38 万年，真实歌词行不可能达到，故它是可靠的"不可表示"哨兵 ——
-        // 命中即响亮拒绝，错误带出出错 tick，⛔ 不静默、⛔ 不改格式化上限。
         if frames == u64::MAX {
             return Err(ModelError::LyricTimeConversionFailed {
                 tick: line.start_tick,
@@ -340,8 +251,6 @@ pub enum LyricParseError {
 }
 
 /// `[mm:ss.cc]` ⇒ 秒数（严格口径：分任意位数字、秒恰好 2 位且 < 60、厘秒恰好 2 位）。
-///
-/// 不合口径 ⇒ `None`（调用方再按“像时间戳的尝试”判响亮失败，还是按头标签忽略）。
 fn parse_lrc_timestamp(tag: &str) -> Option<f64> {
     let (minutes, rest) = tag.split_once(':')?;
     if minutes.is_empty() || !minutes.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -366,23 +275,6 @@ fn parse_lrc_timestamp(tag: &str) -> Option<f64> {
 }
 
 /// LRC 文本 ⇒ 歌词时间轴（[`lyrics_to_lrc`] 的逆方向）。
-///
-/// * 空行跳过；只有头标签的行跳过（`ti`/`ar`/`al`/`by`/`length` 与未知标签都不产生词行）；
-///
-/// * `[offset:毫秒]`（可负）移**全部**时间戳，移成负数 ⇒ 响亮失败；
-///
-/// * 一行多个时间戳 ⇒ 同一行词在多处唱（每戳一行）；
-///
-/// * 只有时间戳、没有词的行不产生条目（空行没有信息）；
-///
-/// * 返回按 `start_tick` 升序排好的行（稳定排序：同一 tick 的多行保持文件顺序）。
-///
-/// # Errors
-///
-/// 格式不对的时间戳 ⇒ [`LyricParseError::BadTimestamp`]；非空行无时间戳 ⇒
-/// [`LyricParseError::LineWithoutTimestamp`]；offset 移成负数 ⇒
-/// [`LyricParseError::NegativeTimestamp`]；秒数换算不成 tick ⇒
-/// [`LyricParseError::TimeConversionFailed`]。
 pub fn parse_lrc(
     text: &str,
     tempo: &TempoMap,
@@ -412,7 +304,6 @@ pub fn parse_lrc(
             if let Some(seconds) = parse_lrc_timestamp(tag) {
                 stamps.push(seconds);
             } else if tag.bytes().next().is_some_and(|byte| byte.is_ascii_digit()) {
-                // 像时间戳的尝试（数字开头）却不合口径 ⇒ 响亮失败，⛔ 不当成未知标签忽略。
                 return Err(LyricParseError::BadTimestamp {
                     line: line_no,
                     text: raw.to_owned(),
@@ -429,8 +320,6 @@ pub fn parse_lrc(
                             text: raw.to_owned(),
                         })?;
             }
-            // `[key:value]` 的其它头标签（`ti`/`ar`/`al`/`by`/`length` 与未知标签）与
-            // 无冒号的裸标签（`[chorus]` 这类段落标记）一律忽略。
         }
         if !saw_tag {
             return Err(LyricParseError::LineWithoutTimestamp {

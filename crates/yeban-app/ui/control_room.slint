@@ -10,7 +10,6 @@ export component ControlRoomMeters inherits Rectangle {
     in-out property <bool> is-side: false;
     in-out property <float> master-meter-l: 0.68;
     in-out property <float> master-meter-r: 0.64;
-    /// ⭐ T-FIX-521：主总线过载锁存 ⇒ 顶格红（柱高夹 1.0，光看柱高分不清削没削）。
     in-out property <bool> master-meter-over: false;
     in-out property <length> panel-width: 192px;
 
@@ -29,12 +28,10 @@ export component ControlRoomMeters inherits Rectangle {
         spacing: 8px;
         alignment: space-between;
 
-        // Top Header
         VerticalLayout {
             spacing: 6px;
 
             HorizontalLayout {
-                // Wang 2026-11-16：删只说明面板名的冗余标签「监听控制室」；按钮组靠右保持原位。
                 alignment: end;
                 HorizontalLayout {
                     spacing: 4px;
@@ -85,7 +82,6 @@ export component ControlRoomMeters inherits Rectangle {
                 }
             }
 
-            // Loudness Telemetry Card
             Rectangle {
                 background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
                 border-radius: Theme.radius;
@@ -161,9 +157,6 @@ export component ControlRoomMeters inherits Rectangle {
                 }
             }
 
-            // Speaker Matrix Switcher
-            // 旧小节名「MONITOR MATRIX」只说明区域名 (无信息/无操作),
-            // 负责人 2026-11-16 四条之 1 已删; 下方 A/B 按钮自带组名与说明。
             VerticalLayout {
                 spacing: 5px;
 
@@ -332,7 +325,6 @@ export component ControlRoomMeters inherits Rectangle {
             }
         }
 
-        // Stereo Master Twin Bar Meters (Precision vertical LED bars)
         Rectangle {
             background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.bg-lane2;
             border-radius: Theme.radius;
@@ -340,7 +332,6 @@ export component ControlRoomMeters inherits Rectangle {
             border-color: Theme.border-subtle;
             vertical-stretch: 1;
 
-            // 凹陷内影 (只拟物套有 alpha): 上沿深线 + 下沿反射线。
             Rectangle { x: 0; y: 0; width: parent.width; height: 1px; background: Tokens.recess-dark; }
             Rectangle { x: 0; y: parent.height - 1px; width: parent.width; height: 1px; background: Tokens.recess-light; }
 
@@ -349,7 +340,6 @@ export component ControlRoomMeters inherits Rectangle {
                 spacing: 8px;
                 alignment: center;
 
-                // dB scale markings
                 VerticalLayout {
                     alignment: space-between;
                     for mark in ["0", "-6", "-12", "-24", "-48"] : Text {
@@ -361,7 +351,6 @@ export component ControlRoomMeters inherits Rectangle {
                     }
                 }
 
-                // Left Meter Bar
                 Rectangle {
                     width: 14px;
                     background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
@@ -380,7 +369,6 @@ export component ControlRoomMeters inherits Rectangle {
                     }
                 }
 
-                // Right Meter Bar
                 Rectangle {
                     width: 14px;
                     background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
@@ -401,7 +389,6 @@ export component ControlRoomMeters inherits Rectangle {
             }
         }
 
-        // Master Output Footer
         Rectangle {
             height: 24px;
             background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-shell;

@@ -1,8 +1,3 @@
-// 夜半 (Yeban) — 静音排查清单对话框（T-FIX-2005133）
-//
-// 数据面由宿主 crate::help::refresh_silence_checklist 写入：四项检查全部取自
-// 当前运行状态；取不到状态的项由宿主写「未检测」，⛔ 界面不自己补"通过"。
-// 本文件只画行、发「重新检测 / 关闭」两个回调。
 
 import { Tokens, UiText, UiMediumText, UiTitleText, UiMonoText, SilenceCheckRow } from "../tokens.slint";
 
@@ -28,8 +23,6 @@ export component SilenceChecklistDialog inherits Rectangle {
     }
 
     Rectangle {
-        // T-FIX-2005451：x 方向同 y 方向一样收缩 + 两端夹取。旧写法宽度固定
-        // 960px、x = (root.width - 960px)/2 ⇒ 小工作区变负、标题与操作区被裁。
         width: Math.max(Tokens.modal-inset, Math.min(960px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(600px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -74,7 +67,6 @@ export component SilenceChecklistDialog inherits Rectangle {
             font-size: Tokens.font-size-sm;
         }
 
-        // 重新检测：所有读数现取，不缓存上一次的"通过"。
         refresh_button := Rectangle {
             x: parent.width - 192px;
             y: Tokens.space-4;
@@ -131,7 +123,6 @@ export component SilenceChecklistDialog inherits Rectangle {
             }
         }
 
-        // 表头
         UiMediumText {
             x: Tokens.space-6;
             y: 108px;

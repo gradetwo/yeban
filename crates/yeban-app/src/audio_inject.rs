@@ -1,71 +1,4 @@
 //! ⭐ **控制侧音频片段注入**（任务单 `#136`）：把 `ClipContent::Audio` 的**真实字节**
-//! 解码成引擎的 [`AudioPcm`]，按 `AssetHash` 缓存，并交给
-//! [`EngineSnapshot::with_audio_asset`]。
-//!
-//! # 它补的是哪一格
-//!
-//! `#135` 让实时引擎**消费**音频摆放（`yeban-engine/src/audio_clip.rs`），但那条路的
-//! 分工是"快照只搬轻数据（区间 ＋ 增益 ＋ 素材哈希），重数据 PCM 由控制侧注入"。
-//! `#135` 只交付了引擎侧那一半：`EngineSnapshot::from_project` 建出来的音频摆放
-//! `pcm == None` ⇒ 走带**逐位静音**。本模块补控制侧：
-//!
-//! ```text
-//! project.clip_pool 的 ClipContent::Audio{ asset }
-//!   ──▶ AudioAssetSource（会话资产池，只读）        // 未命中缓存时才调用
-//!   ──▶ crate::audio_clip::decode_asset_bytes       // ⭐ #134 的同一条解码器（⛔ 不新写）
-//!   ──▶ 素材率 ≠ 快照率 ⇒ yeban_decode::resample_interleaved   // ⭐ #138：rubato sinc
-//!   ──▶ AudioPcm::new(...)                          // 引擎形状（32 B，见 #135；率 = 快照率）
-//!   ──▶ EngineSnapshot::with_audio_asset(&asset, pcm)  // 引擎仍保留拒绝（它拒绝不符是正确行为）
-//! ```
-//!
-//! # 四个决定
-//!
-//! 1. **PCM 不在工程模型里**（模型只有 `AssetHash`）⇒ **每个修订都要重新注入**。
-//!    因此这里有一份**按 `AssetHash` 键控的解码缓存**：同一份素材在后续修订里只做
-//!    一次 `Arc` 克隆（`AudioPcm::clone`），⛔ 不重复解码。读数见 [`AudioCacheReadings`]
-//!    （`decodes` / `hits` / `fetches` / `resamples`）。
-//!    ⚠ 缓存值里记着**目标采样率**（注入时传进来的快照率）：工程换了采样率 ⇒ 该条目
-//!    **作废并重解码＋重采样**（⛔ 不把上一工程的率当成这一工程的率）。
-//! 2. **失效与上限**（⛔ 不是无限增长）：
-//!    - **按需回收**：每次注入先调 [`AudioPcmCache::retain_live`]，只保留"当前工程
-//!      `clip_pool` 里还引用的 `ClipContent::Audio` 哈希" ⇒ 删掉片段/换工程后旧 PCM
-//!      在**下一修订**就从缓存里掉出去（快照自己还持有的那份 `Arc` 由引擎的退役队列
-//!      回收，⛔ 不由本模块释放）；
-//!    - **硬上限**：[`MAX_CACHED_ASSETS`] 个条目 ＋ [`MAX_CACHED_BYTES`] 字节**解码后
-//!      样本**（`4 B / f32`）；超限按 `last_used`（注入修订序号）淘汰最久未用的；
-//!      单个素材**自己**就超过字节上限 ⇒ 本次修订照常注入，但**不进缓存**
-//!      （`oversize_uncached` 计数）⇒ 下次修订会重解码 —— 这是有意的：宁可慢，也不让
-//!      一份超大素材把缓存上限撑破。
-//! 3. **采样率不符 ⇒ 控制侧重采样**（任务单 `#138`）：解码出的 `sample_rate` 与快照率
-//!    （`project.audio_config.sample_rate` 的投影）不一致时，在**控制线程**上用
-//!    [`yeban_decode::resample_interleaved`]（`rubato` sinc，[ARCH-DSP-002] / D26 的
-//!    唯一实现）转到快照率，再 `with_audio_asset` 注入。⛔ app 侧不另写第二份重采样器；
-//!    ⛔ 引擎侧一个字不改（它继续拒绝不符的 PCM —— 那是它的正确行为）。
-//!    输出帧数被钉到 `ceil(原帧数 × 目标率 / 源率)`（时长口径，见 [`resample_to_target`]）。
-//!    ⚠ **本单只做采样率转换**：声道数 ≠ 1,2 仍**跳过**（⛔ 不悄悄丢声道）。
-//! 4. **跳过必须可见**（⛔ 不静默）：没有字节来源 / 资产池里没有字节 / SHA-256 不符 /
-//!    声道数 ≠ 1,2 / 解码或重采样失败 ⇒ 该素材**不注入**，一条逐字原因进
-//!    [`AudioClipSkip`]，并由 `EngineHost` 打到 stderr（`[yeban-app] 音频片段注入跳过: …`）。
-//!
-//! # 线程
-//!
-//! 全部方法都在**控制线程**上（`EngineHost::reload` / `EngineHost::publish_project`）：
-//! 读字节、解码、分配都允许。音频线程只读快照里已经注入的 `Arc<[f32]>`
-//! [MUST-GATE-001]；本模块**不在**任何回调路径上。
-//!
-//! # 与离线路径的关系
-//!
-//! 解码**复用** [`crate::audio_clip`] 的 `decode_wav_bytes`（同一个
-//! `yeban_decode::decode_bytes`，与 MCP 腿共用入口与归一化口径）；本模块只多了"按哈希缓存"、
-//! "必要时重采样"与"把结果搬进引擎形状"三件事。⛔ 没有第二份 WAV 解析器、
-//! ⛔ 没有第二份重采样器、⛔ 没有新依赖（`yeban-decode` 早在 `#85` 就是本 crate 的依赖）。
-//!
-//! ⭐ **离线导出那条支路也重采样**（任务单 `#141`）：`crate::audio_clip` 的
-//! `decode_checked` 现在调用**本模块的** [`resample_to_target`]（同一个函数、同一份
-//! `yeban_decode::resample_interleaved`、同一条"帧数钉到 `ceil(原帧 × 目标 / 源)`"口径），
-//! ⛔ 没有第二份重采样器。因此 `#138`（实时注入侧）与 `#141`（离线导出侧）在采样率换算上
-//! **是同一份实现**；离线侧仍不能处理的形态（声道无法映射 / 坏 WAV / 重采样失败）照旧
-//! **响亮跳过**，⛔ 不静默少一段。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -74,34 +7,24 @@ use yeban_engine::audio_clip::AudioPcm;
 use yeban_model::AssetHash;
 
 /// 资产字节的**只读来源**（产品 = 会话 CAS 池；判据 = 自己的夹具表）。
-///
-/// 只在缓存未命中时被调用；返回 `None` = 池里没有这份字节（会进跳过报告，⛔ 不静默）。
 pub type AudioAssetSource = Box<dyn Fn(&AssetHash) -> Option<Vec<u8>>>;
 
 /// 缓存**条目数**上限（不是素材数：一个素材一个条目）。
 pub const MAX_CACHED_ASSETS: usize = 64;
 
 /// 缓存**解码后样本字节数**上限（`4 B / f32`）。
-///
-/// 256 MiB ≈ 6700 万帧 ≈ 48 kHz 立体声 **23 分钟**；超过它的单份素材不常驻缓存。
 pub const MAX_CACHED_BYTES: u64 = 256 * 1024 * 1024;
 
 /// 解码缓存的读数（控制线程；⛔ 不进实时线程）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AudioCacheReadings {
     /// **进入"字节 ⇒ PCM"那一步**的次数（缓存未命中且拿到了字节）。
-    ///
-    /// ⚠ 哈希校验失败也计一次（它确实进了那一步、只是被校验挡在解码之前）；判据
-    /// `decodes == 1` 数的是"同一素材在两个摆放上只走一次这条路"。
     pub decodes: u64,
     /// 从缓存直接命中的次数（`Ready` 条目）。
     pub hits: u64,
     /// 向 [`AudioAssetSource`] 要字节的次数（只有未命中才会发生）。
     pub fetches: u64,
     /// **控制侧重采样**的次数（素材率 ≠ 快照率且真的转换成功）。
-    ///
-    /// 按"每素材每目标率一次"计：同一率的后续修订命中缓存 ⇒ **不增加**；
-    /// 工程换了采样率 ⇒ 旧条目作废，下一次未命中会再计一次。
     pub resamples: u64,
     /// 因"当前工程不再引用它"而回收的条目数（失效）。
     pub evicted_stale: u64,
@@ -127,12 +50,10 @@ pub struct AudioClipInjection {
     /// **注入 PCM** 的采样率 (Hz)——必等于快照采样率。
     pub sample_rate: u32,
     /// 素材**容器声明**的采样率 (Hz)——重采样前（`resampled == false` 时与
-    /// [`Self::sample_rate`] 相同）。
     pub source_sample_rate: u32,
     /// 重采样**前**的帧数（源率下的帧数；`resampled == false` 时等于 [`Self::frames`]）。
     pub source_frames: u64,
     /// `true` = 本素材在控制侧被重采样到快照率
-    /// （`source_sample_rate != sample_rate`）。
     pub resampled: bool,
     /// 本次修订里被接上 PCM 的摆放条数。
     pub spans_attached: usize,
@@ -236,8 +157,6 @@ enum CachedAudio {
     /// 已建成引擎形状的 PCM（`Arc` 克隆只在这里发生）。
     Ready(ReadyAudio),
     /// **永久形状拒绝**（声道数 ≠ 1,2 / 半帧）：缓存原因文本，不再重复解码。
-    ///
-    /// ⚠ 采样率不符**不再**进这里（`#138` 起在控制侧重采样）。
     Rejected(String),
 }
 
@@ -265,9 +184,6 @@ pub(crate) struct AudioLookup {
 }
 
 /// ⭐ **一份已定形的解码产物**（P0-7：后台线程解码的成功形态，纯数据、`Send`）。
-///
-/// 公开是因为它经 [`crate::arm_worker::ArmOutcome`] 跨模块流动（后台结果的
-/// 载荷类型必须与通道同等可见）。
 pub struct ShapedAudio {
     /// 引擎形状的 PCM（采样率 = 目标率）。
     pub pcm: AudioPcm,
@@ -280,15 +196,10 @@ pub struct ShapedAudio {
 }
 
 /// ⭐ **后台解码的一件结果**（P0-7）：与 `lookup` 未命中段的三种结局一一对应。
-///
-/// 计数（`fetches`／`decodes`／`resamples`）不在这里发生 —— 由主线程在
-/// [`AudioPcmCache::absorb`] 时按 `resampled` 标记补记（口径见该函数）。
-/// 公开是因为它经 [`crate::arm_worker::ArmOutcome`] 跨模块流动。
 pub enum DecodeOutcome {
     /// 解码＋定形成功。
     Ready(ShapedAudio),
     /// **永久形状拒绝**（声道数 ≠ 1,2 ／ PCM 形状非法）：存进缓存的拒绝。
-    /// `resampled` = 拒绝发生前重采样是否已成功（计数口径，见 `absorb`）。
     Rejected {
         /// 逐字原因（与同步路径同一文本）。
         reason: String,
@@ -300,19 +211,12 @@ pub enum DecodeOutcome {
 }
 
 /// ⭐ **纯函数：字节 ⇒ 定形结果**（P0-7 时从 `lookup` 的未命中段抽出）。
-///
-/// 顺序与原 `lookup` 逐字一致：解码（失败 ⇒ [`DecodeOutcome::Failed`]，原文
-/// 带 `解码失败: ` 前缀）⇒ 声道形状检查（⇒ `Rejected`）⇒ 帧数 ⇒ 异率重采样
-/// （失败 ⇒ `Failed`）⇒ `AudioPcm::new`（失败 ⇒ `Rejected`，且 `resampled`
-/// 标记已发生的重采样）。⛔ 本函数不碰缓存、不计数 —— 那些由 `absorb` 做，
-/// 因此同步路（`lookup`）与后台路（worker ⇒ `absorb`）的记账不可能漂移。
 pub(crate) fn decode_and_shape(hash: &AssetHash, bytes: &[u8], target_rate: u32) -> DecodeOutcome {
     let decoded = match crate::audio_clip::decode_asset_bytes(hash, bytes) {
         Ok(decoded) => decoded,
         Err(reason) => return DecodeOutcome::Failed(format!("解码失败: {reason}")),
     };
     let (samples, channels, sample_rate) = decoded.into_parts();
-    // ⚠ 只做采样率转换：>2 声道仍按引擎的形状拒绝（逐字原因同引擎）。
     if channels != 1 && channels != 2 {
         let reason =
             yeban_engine::audio_clip::AudioClipError::UnsupportedChannels(channels).to_string();
@@ -329,7 +233,6 @@ pub(crate) fn decode_and_shape(hash: &AssetHash, bytes: &[u8], target_rate: u32)
             Err(reason) => return DecodeOutcome::Failed(reason),
         }
     } else {
-        // 同率 ⇒ **原样**搬进 `Arc`（零复制、逐位相同；⛔ 不走滤波）。
         samples
     };
     match AudioPcm::new(Arc::from(samples), channels, target_rate) {
@@ -362,10 +265,6 @@ pub(crate) enum CacheProbe {
 pub(crate) struct AudioPcmCache {
     entries: BTreeMap<AssetHash, CacheEntry>,
     /// 对齐拉伸后的替代 PCM（[ADR-0067] Pre-Insert warped 缓存，实时路）。
-    /// 键是**原素材**哈希（不是 warped 字节的哈希）：`lookup` 先查这里，
-    /// 命中即返回 warped PCM，不再解码原素材。条目不参与 LRU 淘汰
-    /// （显式覆盖，调用方负责 `set_warped` / `clear_warped`）；
-    /// `retain_live` 会同步裁掉非 live 哈希的 warped 条目。
     warped: BTreeMap<AssetHash, ReadyAudio>,
     epoch: u64,
     readings: AudioCacheReadings,
@@ -396,8 +295,6 @@ impl AudioPcmCache {
             }
             keep
         });
-        // Warped 覆盖与条目同生共死：资产被裁，覆盖也裁（否则僵尸覆盖
-        // 会在资产重回池时把旧 warped PCM 套到新素材上）。
         self.warped.retain(|hash, _| live.contains(hash));
         self.readings.cached_bytes = self.readings.cached_bytes.saturating_sub(removed_bytes);
         self.readings.evicted_stale = self
@@ -407,10 +304,6 @@ impl AudioPcmCache {
     }
 
     /// 装上对齐拉伸后的替代 PCM（声乐导入管线在 Pre-Insert 阶段调用）。
-    /// `pcm` 须已是目标率（快照率）下的 warped PCM；`source_rate` /
-    /// `source_frames` 是 warped 前 take 的原始率/帧数（记进 `AudioLookup`
-    /// 供调用方对账）。声道数只接受 1/2（与正常解码路同一拒绝口径）。
-    /// 当前仅测试调用：声乐导入管线（后续接线）将在 Pre-Insert 阶段调用它。
     #[allow(dead_code)]
     pub(crate) fn set_warped(
         &mut self,
@@ -439,34 +332,18 @@ impl AudioPcmCache {
     }
 
     /// 清掉全部 warped 覆盖（下一次 `lookup` 回到原素材）。
-    /// 当前仅测试调用（后续接线见 `set_warped`）。
     #[allow(dead_code)]
     pub(crate) fn clear_warped(&mut self) {
         self.warped.clear();
     }
 
     /// 当前 warped 覆盖条数（可观测性：覆盖是显式状态，不许静默存在）。
-    /// 当前仅测试调用（后续接线见 `set_warped`）。
     #[allow(dead_code)]
     pub(crate) fn warped_count(&self) -> usize {
         self.warped.len()
     }
 
     /// 取一份 PCM：命中 ⇒ `Arc` 克隆；未命中 ⇒ 走**同一条** app 侧解码器，
-    /// 必要时（`sample_rate != target_rate`）再走**唯一那份**重采样器。
-    ///
-    /// `target_rate` 是**快照的**采样率（`EngineSnapshot::sample_rate()`）；缓存值按它
-    /// 定形 —— 工程换了采样率 ⇒ 旧条目作废（见 [`ReadyAudio`]）。
-    ///
-    /// Warped 覆盖优先于一切（[ADR-0067]）：先查 `warped` 表，命中即返回
-    /// warped PCM（`from_cache: true`，计一次 `hits`）。覆盖 PCM 的率与
-    /// `target_rate` 不符时，用同一份重采样器现转（不覆盖存储的条目；
-    /// 工程率变了应由管线重新 `set_warped` 一份新率的 warped PCM）。
-    ///
-    /// # Errors
-    ///
-    /// 逐字原因（没有字节来源 / 池里没有字节 / SHA-256 不符 / WAV 解码失败 /
-    /// 声道形状非法 / 重采样失败）。调用方必须把它记进 [`AudioClipSkip`]，⛔ 不许吞掉。
     pub(crate) fn lookup(
         &mut self,
         hash: &AssetHash,
@@ -495,11 +372,6 @@ impl AudioPcmCache {
     }
 
     /// ⭐ **先查缓存的那一半**（P0-7 时从 `lookup` 抽出，两条查询路共用）：
-    /// warped 覆盖 ⇒ 条目命中/拒绝 ⇒ `Some(结果)`；条目是**另一个目标率**的
-    /// Ready ⇒ 移除旧条目并返回 `None`（调用方落到解码路）；没有条目 ⇒ `None`。
-    ///
-    /// 计数与 `lookup` 原逻辑逐字一致：warped 与 Ready 命中各计一次 `hits`，
-    /// warped 异率现转计一次 `resamples`。
     fn cached_lookup(
         &mut self,
         hash: &AssetHash,
@@ -558,8 +430,6 @@ impl AudioPcmCache {
                     }
                     return Some(Ok(lookup));
                 }
-                // 目标率变了（工程换了采样率）⇒ 缓存里那份 PCM 属于**另一个工程**的
-                // 目标率，⛔ 不冒充：落到下面重走「字节 ⇒ 解码 ⇒ 重采样」。
                 CachedAudio::Ready(_) => {}
             }
         }
@@ -570,10 +440,6 @@ impl AudioPcmCache {
     }
 
     /// ⭐ **无副作用探针**（P0-7 发布预检）：这份素材在目标率下是否已被缓存服务。
-    ///
-    /// 与 [`Self::cached_lookup`] 的命中面一致（warped 覆盖或同率 Ready ⇒
-    /// [`CacheProbe::Ready`]；永久拒绝 ⇒ [`CacheProbe::Rejected`]），但不计数、
-    /// 不碰 `last_used`、不移除异率条目。
     pub(crate) fn probe(&self, hash: &AssetHash, target_rate: u32) -> CacheProbe {
         if self.warped.contains_key(hash) {
             return CacheProbe::Ready;
@@ -591,11 +457,6 @@ impl AudioPcmCache {
     }
 
     /// ⭐ **吸收一份已解码的结果**（P0-7：后台线程解码 ⇒ 主线程入缓存）。
-    ///
-    /// 与 `lookup` 未命中尾段的记账逐字一致：重采样成功计一次 `resamples`
-    /// （由结果里的 `resampled` 标记携带 —— 原逻辑在 `AudioPcm::new` **之前**
-    /// 计数，因此形状拒绝也要计）；Ready 入缓存并交出 `from_cache: false` 的
-    /// 查询结果；Rejected 存拒绝原因；Failed 不存（与解码失败不缓存一致）。
     pub(crate) fn absorb(
         &mut self,
         hash: &AssetHash,
@@ -640,12 +501,6 @@ impl AudioPcmCache {
     }
 
     /// ⭐ **先吃后台结果、没有再走 `lookup`**（P0-7 的注入路径）。
-    ///
-    /// 缓存命中面与 `lookup` 相同；未命中时若 `outcomes` 里有同 (哈希, 目标率)
-    /// 的后台解码结果 ⇒ 计一次 `fetches`＋`decodes`（字节确实取过、解码确实
-    /// 发生过，只是发生在后台线程）并 [`Self::absorb`]；再没有 ⇒ 落回
-    /// `lookup` 的同步路（`reload` 等允许同步的路径、以及"字节拿不到"这类
-    /// 根本不会产生后台结果的情形走这里，语义与改动前一致）。
     pub(crate) fn lookup_or_outcome(
         &mut self,
         hash: &AssetHash,
@@ -672,7 +527,6 @@ impl AudioPcmCache {
     /// 插入一个条目并执行上限淘汰。
     fn store(&mut self, hash: AssetHash, value: CachedAudio, bytes: u64) {
         if bytes > MAX_CACHED_BYTES {
-            // 单份素材自己就超上限 ⇒ 本次照常用，但⛔ 不常驻（下次会重解码）。
             self.readings.oversize_uncached = self.readings.oversize_uncached.saturating_add(1);
             return;
         }
@@ -706,27 +560,6 @@ impl AudioPcmCache {
 }
 
 /// 把交织 PCM 从 `source_rate` 转到 `target_rate`，并把输出帧数钉到
-/// `ceil(source_frames × target_rate / source_rate)`。
-///
-/// 只在**两率不同**时被调用（同率素材由调用方原样搬进 `Arc`，⛔ 不复制、⛔ 不滤波）。
-///
-/// ⭐ 两个调用方共用这一份：实时注入侧（本模块的 `AudioPcmCache::lookup`，`#138`）与
-/// 离线导出侧（[`crate::audio_clip`] 的 `decode_checked`，`#141`）。⛔ 不是复制两份。
-///
-/// # 为什么要把长度钉死
-///
-/// 引擎的摆放帧区间按**工程率**换算，而 `rubato` 的长度契约带
-/// `max(0.1%, 8 帧)` 的容差（`yeban_decode::limits::resample_len_contract`）⇒ 输出可能
-/// 比理想值少 1 帧。这里按**时长口径** `ceil` 补齐（末尾补零）或截掉多余帧，使
-/// `frames == ceil(...)` 逐字成立 —— 与"时长照算"的既有口径一致。
-///
-/// # 音质代价（如实）
-///
-/// `rubato` `Async::new_sinc`：`sinc_len = 256`、`BlackmanHarris2` 窗、`f32` 域、
-/// 固定块 1024 帧（[ARCH-DSP-002] / D26 的同一实现，与 MCP 渲染器**同一份**）。
-/// 上采样在镜像频段靠该窗衰减、下采样在目标 Nyquist 之上靠该窗衰减（**不是**砖墙）；
-/// 滤波器启动延迟由 `process_all_into_buffer` 裁掉（`PREFILL_FRAMES = 0`），
-/// 但片段两端各有 `SINC_LEN / 2 = 128` 帧量级的过渡带。末尾补零最多 1 帧。
 pub(crate) fn resample_to_target(
     samples: &[f32],
     channels: u16,

@@ -1,19 +1,4 @@
 //! 量测门（设计稿 §5.3）：量导出文件，不信上报的目标。
-//!
-//! 导出是 `hybridMode: true` 时，< ~75 音分的修正（实现定义值，
-//! ⛔ 不进协议）走音高移位而不走声码器，上报的 `targetMidi` 可能与
-//! 实际听到的不一致。驱动用自相关法测导出文件的 F0，对照每音符的
-//! `targetMidi` 算偏差：
-//! * 中位 |偏差| ≤ `measure_gate_cents`（缺省 50 音分）且
-//! * 有声帧检出率 ≥ 80%
-//!   才放行；否则 `otcpMeasureFailed`，音频⛔ 不交付（哪怕 OpenTune
-//!   报成功）。
-//!
-//! 口径：
-//! * 帧窗 2048 采样、步进 1024 采样；只量音符时间段内的帧（间隙不量）；
-//! * 有声：RMS ≥ -60 dBFS 且归一化自相关峰 ≥ 0.3；
-//! * F0 范围 55–660 Hz（低于 ~200 Hz 时量测弱，收据如实写检出率，
-//!   不凭量测放行低频段——见设计稿 §6.3 的诚实边界）。
 
 use serde_json::{Value, json};
 
@@ -43,10 +28,6 @@ pub struct Measurement {
 }
 
 /// 量导出文件并判门。
-///
-/// `notes` 是校正后重读的音符表（`targetMidi` 为准）。
-/// `gate_cents` 是中位 |偏差| 上限；`hybrid_mode` / `backend` 是
-/// 导出结果上报的值（原样进收据）。
 pub fn measure_export(
     wav: &WavData,
     notes: &[Note],
@@ -145,9 +126,6 @@ pub fn midi_to_freq(midi: f32) -> f32 {
 }
 
 /// 自相关法估 F0（单帧，单声道 f32）。
-///
-/// 有声判据：RMS ≥ -60 dBFS 且归一化自相关峰 ≥ 0.3。
-/// 返回 `None` ⇒ 该帧无可靠 F0（无声或弱相关）。
 #[must_use]
 pub fn estimate_f0(frame: &[f32], sample_rate: u32) -> Option<f32> {
     if frame.len() < 512 || sample_rate == 0 {
@@ -163,7 +141,6 @@ pub fn estimate_f0(frame: &[f32], sample_rate: u32) -> Option<f32> {
     if max_lag <= min_lag {
         return None;
     }
-    // 归一化自相关：r[lag] / r[0]。
     let r0: f32 = frame.iter().map(|s| s * s).sum();
     if r0 <= 0.0 {
         return None;
@@ -184,7 +161,6 @@ pub fn estimate_f0(frame: &[f32], sample_rate: u32) -> Option<f32> {
     if best_value < 0.3 {
         return None;
     }
-    // 抛物线插值（亚采样精度）。
     let lag_f = {
         let r_prev = autocorr_at(frame, best_lag.saturating_sub(1), r0);
         let r_curr = best_value;

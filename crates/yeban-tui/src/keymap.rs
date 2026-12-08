@@ -1,101 +1,4 @@
 //! 键位层：**数据表与状态机分离**。
-//!
-//! 口径（Wang 2026-11-18 定）：凡 GUI 与 TUI 都有的动作（走带、保存、打开、撤销、
-//! 静音、独奏、混音微调、选轨等），TUI 一律沿用 GUI 的键 —— 机械事实源是
-//! `yeban_app::cli::shortcut_rows()`（GUI 帮助速查与 `--print-shortcuts` 同一张表，
-//! `help.rs` 明令 ⛔ 不手抄第二份键位表），解析走 `yeban_app::input::InputContext::resolve`，
-//! 本模块**不**复制那张表。Vi 模态键（hjkl、gg/G、计数前缀、模式切换）只加在
-//! 导航与模式层，由本模块的状态机管辖。
-//!
-//! # 映射表（动作｜GUI 键｜TUI 键｜TUI 状态）
-//!
-//! 完整版见 crate 的 `README.md`；本表是随代码走的摘要（状态：已接 / 未接 v1）。
-//!
-//! | 动作 | GUI 键 | TUI 键 | 状态 |
-//! | --- | --- | --- | --- |
-//! | 播放/暂停 | `Space` | `Space`（同） | 已接 |
-//! | 音符全选 | `Cmd/Ctrl+A` | `Ctrl+A`（同，仅音符视图当前片段） | 已接（T-FIX-801） |
-//! | 录音开/关 | `R` | `R`（同）＋ `:record` | 已接（T-FIX-800，TUI 自己持有 `Recorder`，无输入设备时 `起录失败` 响亮回执） |
-//! | 回到起点 | `Enter` | `Enter`（同） | 已接 |
-//! | 保存工程 | `Cmd/Ctrl+S` | `Ctrl+S`（同）＋ `:w` | 已接 |
-//! | 打开工程 | `Cmd/Ctrl+O` | `Ctrl+O` 提示＋ `:open <path>` | 已接（命令行形态） |
-//! | 新建工程 | `Cmd/Ctrl+N` | `Ctrl+N`（同）＋ `:new` | 已接（脏工程走既有保护） |
-//! | 命令面板 | `Cmd/Ctrl+K` | `Ctrl+K`（同）→ `:` 命令行 | 已接（形态适配） |
-//! | 撤销 / 重做 | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` | 同键＋ Vi `u` / `Ctrl+R` | 已接（二期，走 `UndoPort`） |
-//! | 选中轨静音 | `M` | `M`（同） | 已接 |
-//! | 选中轨独奏 | `S` | `S`（同） | 已接 |
-//! | 选中轨音量 ±1 dB | `Cmd/Ctrl+Alt+↑/↓` | `Ctrl+Alt+↑/↓`（同） | 已接 |
-//! | 选中轨声相 ±0.1 | `Cmd/Ctrl+Alt+←/→` | `Ctrl+Alt+←/→`（同） | 已接 |
-//! | 选上一/下一轨 | `Alt+↑/↓` | `Alt+↑/↓`（同），另加 Vi `j/k` | 已接 |
-//! | 删除轨道 | GUI `track-delete`（轨头/菜单） | 轨道焦点 `Delete` / `:track delete` | 已接（T-FIX-799，`bridge::track_delete_ops_on`） |
-//! | 视图切换 | `Tab` | `Tab`（同）→ TUI 里循环切换窗格焦点 | 已接（形态适配） |
-//! | 混音台 / 编辑器 | `X` / `E`·`P` | 同键 → 切焦点到检查器 / 片段区 | 已接（形态适配） |
-//! | 时间轴缩放 | `Cmd/Ctrl+=/-` | `Ctrl+=/-`（同）→ 网格每小节列宽 | 已接 |
-//! | 选区撑满 / 全曲总览 | `Z` / `Shift+Z` | 同键（形态适配）→ 列宽拉到 8 / 2 | 已接（T-FIX-2003577；无选区/视图偏移，取 bar_cols 两端） |
-//! | 轨道导航 | （GUI 用方向键微调选区） | Vi `h/l` 移小节光标、`j/k` 移轨、`gg/G` 首/尾 | TUI 新增（导航层） |
-//! | 计数前缀 | 数字 `1..5` = 选工具 | 数字 = Vi 计数前缀（见冲突 K1） | TUI 新增（导航层） |
-//! | 命令行 | 无 | `:` 进入（`q/w/wq/play/stop/rewind/export/open[!]/demo[!]/mix/macro/rack/preset`） | TUI 新增（模式层） |
-//! | 混音复位到中性 | 双击推子 / 声相 | `:mix reset volume\|pan` | 已接（T-FIX-1472） |
-//! | 宏位置写 | 宏面板滑块 | `:macro <号 0起> <值 0.0..=1.0>` | 已接（T-FIX-1472） |
-//! | 设备链列表 / 旁通 | 设备机架旁通开关 | `:rack` / `:rack bypass <槽 1起>` | 已接（T-FIX-1472，增删待设计） |
-//! | 预制管理 | 预制库面板 | `:preset list\|apply <id>\|save <名>\|bypass on\|off` | 已接（T-FIX-1472） |
-//! | 轨道改名 | 双击轨道头 | `i` 进入 Insert 改名，`Enter` 提交、`Esc` 取消 | TUI 新增（模式层） |
-//! | 退出 | 关窗 | `:q`（脏时拦）、`:q!` 强退 | TUI 新增（模式层） |
-//! | 片段切分 | `Cmd/Ctrl+T`（播放头处） | `Ctrl+T`（同）→ 切分光标处片段 | 已接（三期，走 `host::clip_split_ops_for`） |
-//! | 片段复制/剪切/粘贴 | `Cmd/Ctrl+C/X/V` | 同键 → 光标处片段；粘贴落选中轨光标处 | 已接（三期，组合照 GUI `clipboard_*`） |
-//! | 片段改名 | （GUI 未接，MCP 有） | 片段网格焦点 `i` → Insert 改名（`Op::SetClipName`） | TUI 新增（三期，模式层） |
-//! | 音符视图 | 钢琴卷帘（GUI） | 片段网格焦点 `n` 或 `:notes` 开、Esc 关 | TUI 新增（三期，视图层） |
-//! | 音符选择/移动 | 卷帘选区 + 方向键微移 | 视图内 `j/k` 选、`h/l` 移时、`J/K` 移高、方向键同 GUI 微移 | 已接（三期，走 `nudge_delta_for`） |
-//! | 音符增/删/时值/力度 | 卷帘工具 | 视图内 `a` 加、`Delete` 删、`<`/`>` 时值、`-`/`+` 力度 | TUI 新增（三期，视图层） |
-//! | 片段池视图 | （GUI 无池管理面，MCP 有） | `:pool` 开、Esc 关；视图内 `Delete` 删条目 | TUI 新增（三期，视图层） |
-//! | 统一浏览器 | 音色库对话框 + 预制库 + 设备架（GUI 三处） | `:browse` 开、Esc 关；音色/设备/效果三区合一，`Enter` 应用、`Delete` 删设备 | TUI 新增（T-FIX-2002052，视图层；音色走 `bridge::instrument_install_ops_on`，设备走 `device_remove_ops_on`，效果走 `device_insert_ops_on`） |
-//! | 新建轨道 | `Cmd/Ctrl+Shift+N` | `Ctrl+Shift+N`（同）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491，`bridge::track_create_ops`） |
-//! | 移轨（显示顺序） | `Cmd/Ctrl+Shift+↑/↓`；轨头拖拽 | `Ctrl+Shift+↑/↓`（同）＋ `J`/`K`（计数 = 格数）＋ `:move <位置>` | 已接（T-FIX-76/1491，`Op::MoveTrack`） |
-//! | 轨道高度 | `Cmd/Ctrl+↓/↑`；轨头拖拽 | `Ctrl+↓/↑`（同，40..300）＋ `Alt+Shift+↑/↓` 每轨 ±16 px、`{`/`}` 全局 ±10%＋ `:height` / `:height%` | 已接（T-FIX-76/1491，`TrackHeightLayout`） |
-//! | 主视图 Session / Arrangement | `F5` / `F6` | 同键＋ `:view session\|arrangement` | 已接（T-FIX-76，同一个 `View` 枚举） |
-//! | Session 场景行 / 启动 | 场景按钮（GUI 无键） | Session 视图 `j`/`k`（及 `Alt+↑/↓`）移场景行、`gg`/`G` 首/尾、`Enter` 启动选中场景；命令行 `:scene`（读数）/`:scene next\|prev`/`:scene launch [序号 1 起]` | 已接（T-FIX-1022 导航+`Enter`；`:scene` 命令为 T-FIX-1471 重做面，同一个 `queue_scene_launch`） |
-//! | 自动化泳道 | `Ctrl+Shift+A`（开关）+ 鼠标画点 | `Ctrl+Shift+A` 开关音量泳道、`P` 声相、`:auto`；视图内 `a`/`-`/`+`/`Delete` | 已接（T-FIX-76，唯一求值入口 + `Op::SetAutomationPoint`） |
-//! | 量化 | 人性化对话框「量化」臂（GUI 无键） | `:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]`（音符视图限已选音符，网格视图整段） | 已接（T-FIX-2002051，`host::quantize_clip_ops_for_with_swing`，一步撤销） |
-//! | 人性化 | 人性化对话框（GUI 无键） | `:humanize [种子，默认工程随机种子] [时间抖动 tick，默认 10] [力度抖动 0..=127，默认 10]`（作用域同量化） | 已接（T-FIX-2002051，`host::humanize_clip_ops_for`，一步撤销） |
-//! | 相位对齐 | 相位对齐对话框（GUI 无键） | `:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]`（轨可用序号或轨名；缺省只测量） | 已接（T-FIX-2002051，`phase_align_auto::measure_phase_alignment`，apply 才提交） |
-//! | OTCP 校正 | OTCP 对话框（GUI 无键） | `:otcp submit <调根音 0..=11> <音阶> [模式，默认 snapNotes] [标准音 Hz，默认 440]`；`:otcp status <任务>` / `:otcp apply <任务>` | 已接（T-FIX-2002051，`otcp::submit_correction` / `job_data` / `delivery_for_job`，异步任务） |
-//!
-//! # 冲突清单（按「共享动作从 GUI、导航从 Vi」解）
-//!
-//! - **K1 数字键**：GUI 裸数字 `1..5` 是选工具（共享动作族），Vi 要数字作计数前缀。
-//!   TUI v1 没有工具系统，选工具无落点 ⇒ 数字归 Vi 导航层作计数前缀；GUI 的选工具
-//!   在 TUI 里记为「未接」。将来 TUI 若加工具，须另行裁决，不许默默改回。
-//! - **K2 `+/-`**：本线原 brief 曾定「检查器聚焦时 +/- 调音量」。GUI 的音量键是
-//!   `Cmd/Ctrl+Alt+↑/↓`（共享动作）⇒ 按口径从 GUI，`+/-` 不作音量键（未绑定）。
-//! - **K3 `u` / `Ctrl+R`**：一期裁决是「撤销从 GUI 键，`u` 不绑定」（当时无
-//!   撤销栈）。二期（Wang 2026-11-18 令推进完善）改判：GUI 键仍是基础
-//!   （`Ctrl+Z` / `Ctrl+Shift+Z` 照走 GUI 解析表），TUI **再加自己的** Vi 键
-//!   —— `u` = 撤销（可带计数前缀，`3u` 撤三步）、`Ctrl+R` = 重做。两路都落到
-//!   同一个 `yeban_app::undo::UndoPort`，不另造撤销栈。
-//! - **K4 `Enter`**：Vi 习惯 Enter 无动作，GUI `Enter` = 回到起点（共享动作）⇒ 从 GUI。
-//!   Insert/Command 模式里的 Enter 是模式内提交，不在此列。
-//! - **K5 `q`**：Vi 习惯裸 `q` 退出。TUI 只认 `:q`（模式层），裸 `q` 不绑定，防误触。
-//! - **K6 `Tab`**：GUI `Tab`（画布聚焦）= 视图切换；TUI 无多视图，适配为窗格焦点
-//!   循环 —— 同一个「视图层切换」语义，不新占别的键。
-//! - **K7 列表视图（三期）**：音符/片段池视图是片段网格窗格的**内容变体**，
-//!   不是新窗格（Tab 循环仍三格，K6 不变）。视图内的删除与微移不新占键：
-//!   复用共享表的 `DeleteSelection` 与 `NudgeSelection`，在分发层按视图定
-//!   落点（与二期 `DeleteSelection` 按焦点分流同一手法）；裸 `-`/`+` 在共享
-//!   表是缩放，只在音符视图内分流为力度，视图外行为不变。新占的键只有
-//!   裸 `n`（共享表 PassThrough、Vi 层未占）与视图内的 `a`/`<`/`>`/`J`/`K`
-//!   （均为 PassThrough 或未占，视图外不拦截）。
-//! - **K8 四方对齐补齐（T-FIX-76）**：新占键**逐个实测过解析器**（⛔ 不靠猜）——
-//!   裸 `J`/`K`、`P`、`{`/`}`、`a` 在画布上下文都是 `PassThrough`；而裸 `p` 是
-//!   `ToggleEditor`、裸 `[`/`]` 是试听、`Ctrl+Alt+A` 是 AI 抽屉 ⇒ 这三格不抢。
-//!   `Ctrl+Shift+A` 是 GUI 的 `ToggleAutomation`（⚠ 不是 `Ctrl+Alt+A`，实测如此），
-//!   在 TUI 落成"打开/关闭音量自动化视图"——同一个"显示自动化"语义的形态适配。
-//!   `J`/`K` 的双重身份按视图分流：音符视图内移音高（三期既有），视图外移轨。
-//! - **K9 Session 场景行 / 启动（T-FIX-1471 重做面）**：GUI 侧场景只有矩阵按钮、**无键**
-//!   （`yeban_app::cli::shortcut_rows()` 里没有场景行），所以这一格是 TUI 新增。
-//!   裸 `L` 的落点由共享表解析器决定（`yeban_app::input::InputContext::resolve`，本单不占用、
-//!   也不猜它的语义）；启动一律走 `Enter`（T-FIX-1022 已接）与 `:scene launch`；
-//!   `h`/`l` 在 Session 无时间轴语义，原地不动（保持小节制光标）；
-//!   Arrangement 视图的 `L`/`Enter` 行为逐字不变（回归由 `tfix1022_session_signals.rs` 守住）。
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use yeban_app::input::{LogicalKey, Modifiers};
@@ -219,12 +122,10 @@ impl ViMachine {
                 let _ = count; // gg 的计数在 v1 不改变语义（恒跳首），保留读数防误吞。
                 return ViOutcome::Motion(ViMotion::First, 1);
             }
-            // `g` 后面不是 `g`：半成品作废，这个键按它自己重新解释。
         }
         match ch {
             '0'..='9' => {
                 let digit = usize::from(ch as u8 - b'0');
-                // Vi 规矩：裸 `0` 不是计数起始（v1 不给它绑动作），计数中可作尾数。
                 if digit == 0 && self.count.is_none() {
                     return ViOutcome::NotVi;
                 }
@@ -263,11 +164,6 @@ impl ViMachine {
 }
 
 /// crossterm 按键 → GUI 解析器的逻辑键 + 修饰位。
-///
-/// 映射口径与 GUI 的 `LogicalKey::from_text` 一致：可打印字符小写化，Shift 走修饰位；
-/// 平台命令键在 Linux 终端里就是 Ctrl ⇒ 用 `Modifiers` 的 ctrl 族构造子。
-/// 返回 `None` = 这个键不进 GUI 解析（未映射的功能键 F1/F4 等、纯修饰键等；F2/F10
-/// 已映射到轨道改名/上下文菜单，F10 与 Shift 组合由 GUI 解析器判定）。
 #[must_use]
 pub fn to_logical(event: KeyEvent) -> Option<(LogicalKey, Modifiers)> {
     let mods = event.modifiers;

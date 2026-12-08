@@ -1,114 +1,4 @@
 //! `.mxl`（**压缩** MusicXML，OPC/ZIP 容器）的**只读**导入：零新依赖。
-//!
-//! ## 这一票是什么
-//!
-//! 上一票（`a29d280`）把 `.mxl` 的**拒绝与代价**钉成了字面判据，并登记了四条路线；
-//! 集成者裁决 R1 把"`.mxl`（inflate）"判为**另立票**
-//! （`docs/ledger/integration-rulings-notes.md:37`）。**本模块就是那一票**。
-//!
-//! 路线 **B**（手写 raw-DEFLATE inflate，零依赖）被采用。⛔ 没走路线 A（`flate2`）的原因
-//! **不是**偏好，而是本票的改动范围：`flate2` 虽已在根清单登记（根 `Cargo.toml:79`），
-//! 但给本 crate 加上这条依赖边会**同时**要求改 `Cargo.lock`（根级文件）并让
-//! `scripts/gates/license_inventory.py --check` 变红（该守卫读
-//! `docs/ledger/dependency-licenses.md` 的"直接依赖"列）。两者都在本票的允许改动范围之外，
-//! 且后者是 `docs/**`。**本机实测**（2026-10-08，临时改回后已还原）：
-//! `cargo metadata --locked` ⇒ rc **101**（`cannot update the lock file … because --locked was passed`）；
-//! `python3 -B scripts/gates/license_inventory.py --check` ⇒ rc **2**。
-//!
-//! ## 做什么（白名单）
-//!
-//! 输入 `.mxl` 字节，输出与 [`parse_musicxml`](crate::musicxml::parse_musicxml) **同一个**
-//! [`MusicXmlScore`](crate::musicxml::MusicXmlScore)：
-//!
-//! | 步骤 | 行为 |
-//! | :--- | :--- |
-//! | End of Central Directory（EOCD） | 从文件尾向前找签名 `PK\x05\x06`，取中央目录的偏移 / 尺寸 / 条目数 |
-//! | 中央目录 | 逐条读签名 `PK\x01\x02` 的固定 46 字节 + 条目名（尺寸与 CRC 以**中央目录**为准） |
-//! | 根文件定位 | 解压 `META-INF/container.xml`，取**第一个** `<rootfile full-path="…">` 的属性值 |
-//! | 条目解码 | 压缩法 **0**（stored）原样取；**8**（deflate）走 `inflate::inflate_raw`；其余明确 `Err` |
-//! | 完整性 | 膨胀后长度必须等于声明的未压缩长度；CRC-32（IEEE 802.3）必须等于条目的 CRC 字段 |
-//! | 载荷 | 直接喂 [`parse_musicxml`](crate::musicxml::parse_musicxml)（⛔ 不复制第二份 XML 解析器） |
-//!
-//! ZIP 的字段布局出自 APPNOTE（PKWARE `.ZIP` File Format Specification）4.3.x 的
-//! local file header / central directory 两节 —— 那是**外部**规范，⛔ 本仓库不含其正文。
-//! raw DEFLATE 出自 RFC 1951，同样是外部规范，见 `src/mxl/inflate.rs` 的模块文档。
-//!
-//! ## 未实现清单（⛔ 不许把这些读成"已支持"）
-//!
-//! 1. ⛔ **ZIP64**：条目数 `0xFFFF` 或尺寸/偏移 `0xFFFFFFFF` ⇒ 明确
-//!    [`MxlError::UnsupportedZip64`](crate::mxl::MxlError::UnsupportedZip64)。因此 **>4 GiB 的容器、>65535 个条目的容器读不了**。
-//!    "尺寸/偏移 `0xFFFFFFFF`" 有**五处**，全部点名（APPNOTE 4.4.8 / 4.4.9 / 4.4.16 与
-//!    4.5.3 的 ZIP64 扩展信息 extra field `0x0001`）：EOCD 的中央目录**尺寸**与**偏移**
-//!    两条（APPNOTE 4.3.16），以及**每个条目**的压缩长度 / 未压缩长度 / 本地头偏移三条。
-//!    ⚠️ 最后三条是**本票补的**：在补之前，同一个 ZIP64 条目按调用方给的
-//!    `MxlLimits::max_entry_bytes` 报出**三种不同**的读数（默认上界 ⇒ `LimitExceeded`；
-//!    上界放到 `usize::MAX` ⇒ `SizeMismatch`；压缩长度为标记 ⇒ `Malformed`）
-//!    ⇒ 把"格式不支持"说成了"调用方的上界太小"。判据
-//!    `mxl_zip64_markers_are_named_not_blamed_on_the_limit` 钉住五个标记
-//!    在**两种**上界下给出**同一个** `UnsupportedZip64`。
-//! 2. ⛔ **加密**：general purpose flag 的 bit 0 ⇒ 明确 [`MxlError::Encrypted`](crate::mxl::MxlError::Encrypted)。
-//! 3. ⛔ **其它压缩法**：只认 0 与 8（deflate）。`bzip2`(12) / `lzma`(14) / `zstd`(93) 等明确
-//!    [`MxlError::UnsupportedCompression`](crate::mxl::MxlError::UnsupportedCompression)。
-//! 4. ⛔ **写出**：本模块只读。`.mxl` 打包不存在。
-//! 5. ⛔ **不做 XML 解析器**：`META-INF/container.xml` 只用一个小扫描器取 `<rootfile>`
-//!    标签的 `full-path` 属性；属性值里只解 5 个预定义实体（`&amp;` `&lt;` `&gt;`
-//!    `&quot;` `&apos;`），**数字字符引用原样保留**（⇒ 路径对不上条目名时是明确的
-//!    [`MxlError::MissingRootFile`](crate::mxl::MxlError::MissingRootFile)，⛔ 不会静默读错文件）。
-//!    ⚠️ 那条"⛔ 不会静默读错文件"原来**只靠实体那一半**成立：属性扫描器不按引号走 ⇒
-//!    另一个属性的**值**里出现 `full-path='other.xml'` 时，容器里**存在的** `other.xml`
-//!    会被静默当成根文件（**同一份字节**，本模块与符合规范的读取器读出**不同**的乐谱）。
-//!    本票把扫描器改成按 XML 的引号规则走（`"…"` / `'…'` 之间不作属性名起点），
-//!    判据 `mxl_rootfile_attribute_is_not_read_from_another_attribute_value` 钉住两条方向：
-//!    值里那段伪属性指向的条目**存在** ⇒ 仍然读**真**属性指向的那一份；
-//!    标签里**真的**没有 `full-path`（只有值里那段伪属性）⇒ 明确的
-//!    [`MxlError::NoRootFile`](crate::mxl::MxlError::NoRootFile)
-//!    （修之前，前一条报 `MissingRootFile { path: "other.xml" }`、后一条报
-//!    `MissingRootFile { path: "absent.xml" }` —— 两条都是"值被当成属性"的读数）。
-//! 6. ⛔ **无 `META-INF/container.xml` 时不猜**：即使容器里只有一个 XML 条目也不回退
-//!    （OPC 要求根文件由 `container.xml` 指定）⇒ 明确 [`MxlError::NoContainer`](crate::mxl::MxlError::NoContainer)。
-//! 7. ⛔ **data descriptor**（general purpose flag bit 3）本身不需要额外代码：尺寸与 CRC 全部
-//!    取**中央目录**的值 ⇒ 声明写在数据之后的容器也能读。判据
-//!    `mxl_data_descriptor_container_is_read_from_the_central_directory` 用一份由 CPython
-//!    `zipfile` 在**不可 seek** 的输出上写的已提交夹具（两份头都置 bit 3、本地头的
-//!    CRC / 两个长度字段为 0、数据区之后是 16 字节 `PK\x07\x08` 描述符）钉住这条：
-//!    **接受**，且描述符里的字段**不是**权威读数（中央目录才是）。
-//!    本机 8 个 `.mxl`（2 份已提交夹具 + 6 个真文件）的 **16/16** 个条目的 bit 3 都是 0
-//!    （单位 = **条目**）⇒ 这条路径只能靠自造夹具，语料碰不到。
-//! 8. ⛔ **接线**：引擎 / MCP / 界面**都不**调用本模块（与 `musicxml` 同口径）。
-//! 9. ⛔ **多块 DEFLATE**：`inflate::inflate_raw` 按 RFC 1951 §3.2.3 的 `BFINAL` 链读**全部**块，
-//!    但本机 8 个 `.mxl` 的 **16/16** 个 DEFLATE 流都是**单块**（首块 `BFINAL=1`；单位 = **流**）
-//!    ⇒ 已提交判据碰不到多块链。该形状由判据
-//!    `mxl_multiblock_deflate_stream_is_read_to_its_last_block` 与
-//!    `tests/fixtures/README.md` 第 8 节的自造夹具钉住（3 块，中间那块是 `stored`）。
-//! 10. **滑动窗口**：`inflate::MAX_WINDOW` 是 RFC 1951 的完整 32 KiB。⛔ 本节之前那 4 份 `.mxl`
-//!     夹具的 **8 个** DEFLATE 流的最远匹配距离只有 **1881 / 1881 / 1881 / 1187**（`score.xml`）
-//!     与 4×**95**（`META-INF/container.xml`）字节（单位 = 字节）⇒ 单靠它们钉不住这个常量
-//!     （把它降到 `2048` 也不会让任何判据变红）。证据是
-//!     `tests/fixtures/handmade_mvp_partwise_long_match.mxl`（`score.xml` 里有一次距离
-//!     **32506** 字节的匹配，生产者 = CPython `zlib`）与单元判据
-//!     `full_window_match_is_accepted_and_the_history_check_runs_after_it`（手写固定 Huffman 流，
-//!     钉住 RFC 的**精确**上界 **32768** —— `zlib` 的 `MAX_DIST` 只到 `32506`，所以两条都需要）。
-//!
-//! ## 分配（MusicXML **不在**音频线程 ⇒ 零分配不适用，但必须有界）
-//!
-//! - 输入是**借用**的切片；只在解压一个条目时分配。
-//! - 上界：声明长度 > [`MxlLimits::max_entry_bytes`](crate::mxl::MxlLimits::max_entry_bytes) ⇒ **解压前**就
-//!   [`MxlError::LimitExceeded`](crate::mxl::MxlError::LimitExceeded)；inflate 的**每次**写入也查同一个上界 ⇒ 声明小、实际膨胀大的
-//!   容器在上界处 [`MxlError::InflatedTooLarge`](crate::mxl::MxlError::InflatedTooLarge)（一个 `max_entry_bytes` 同时挡住两种炸弹，
-//!   而两种拒绝**分开报**：前者看的是**声明**，后者看的是**实际**）。
-//! - 条目名字节数、条目数各有一个上界（[`MxlLimits`](crate::mxl::MxlLimits)）。
-//!
-//! ## 确定性 [ARCH-DET-001]
-//!
-//! 同一份字节 ⇒ 逐位相同的结果：容器解析是纯函数，唯一的结果由 `container.xml` 的**第一个**
-//! `<rootfile` 决定（⛔ 不依赖哈希表的迭代顺序，本模块不用 `HashMap` / `HashSet`）。
-//!
-//! ## 不 panic 的承诺
-//!
-//! 任意字节输入只产生 `Ok` 或 [`MxlError`](crate::mxl::MxlError)：没有 `unwrap` / `expect` / 索引恐慌 /
-//! 算术溢出（长度相加一律先查上界或用 `checked_add`）。
-//! 判据 `mxl_container_fuzz_never_panics` 对本目录的 **5** 个 `.mxl` 夹具与 1 个判据自造的容器
-//! 做**截断 / 翻转 / 插入**（三种变形都做；跑的次数由那条判据自己数出来并打印）。
 
 use crate::musicxml::{
     MusicXmlError, MusicXmlImportReport, MusicXmlScore, parse_musicxml_with_report,
@@ -135,14 +25,9 @@ const EOCD_SIGNATURE: [u8; 4] = *b"PK\x05\x06";
 const CONTAINER_NAME: &[u8] = b"META-INF/container.xml";
 
 /// 容器层与 inflate 层的上界（单位见各字段）。
-///
-/// 这是**工程选择**（规范未定义 `.mxl` 的上界）：默认值只求"比真文件宽、又不无界"。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MxlLimits {
     /// 单个条目**膨胀后**字节数的上界。
-    ///
-    /// 默认 **64 MiB**：本机 12 个真 MusicXML（`/tmp/musicxml/**`，**未提交**）里最大的
-    /// 纯文本是 635518 字节（`stat -f%z`）⇒ 默认值比它宽 **约 105 倍**。
     pub max_entry_bytes: usize,
     /// 中央目录允许的条目数上界。
     pub max_entries: usize,
@@ -312,19 +197,11 @@ impl CentralEntry<'_> {
 }
 
 /// 解析 `.mxl` 字节（**只读**），返回与 [`parse_musicxml`] 同一个 [`MusicXmlScore`]（默认上界）。
-///
-/// # Errors
-///
-/// 见 [`MxlError`]。任意字节输入都**不**会 panic。
 pub fn parse_mxl(bytes: &[u8]) -> Result<MusicXmlScore, MxlError> {
     parse_mxl_with_limits(bytes, &MxlLimits::default())
 }
 
 /// 解析 `.mxl` 字节，并一并返回 MusicXML **导入回执**（跳过元素 + 影响小节）。
-///
-/// # Errors
-///
-/// 见 [`MxlError`]。任意字节输入都**不**会 panic。
 pub fn parse_mxl_with_report(
     bytes: &[u8],
 ) -> Result<(MusicXmlScore, MusicXmlImportReport), MxlError> {
@@ -332,19 +209,11 @@ pub fn parse_mxl_with_report(
 }
 
 /// 与 [`parse_mxl`] 相同，但由调用方给定上界（判据用它证明上界真的会开火）。
-///
-/// # Errors
-///
-/// 见 [`MxlError`]。任意字节输入都**不**会 panic。
 pub fn parse_mxl_with_limits(bytes: &[u8], limits: &MxlLimits) -> Result<MusicXmlScore, MxlError> {
     parse_mxl_with_limits_and_report(bytes, limits).map(|(score, _report)| score)
 }
 
 /// 与 [`parse_mxl_with_limits`] 相同，但保留导入回执。
-///
-/// # Errors
-///
-/// 见 [`MxlError`]。任意字节输入都**不**会 panic。
 pub fn parse_mxl_with_limits_and_report(
     bytes: &[u8],
     limits: &MxlLimits,
@@ -404,19 +273,6 @@ fn central_directory<'a>(
         let name_len = usize::from(u16_at(bytes, pos + 28)?);
         let extra_len = usize::from(u16_at(bytes, pos + 30)?);
         let comment_len = usize::from(u16_at(bytes, pos + 32)?);
-        // APPNOTE 4.4.8 / 4.4.9 / 4.4.16：这三条 32 位字段取 `0xFFFFFFFF` 是 **ZIP64 标记**，
-        // 真值在 ZIP64 扩展信息 extra field（APPNOTE 4.5.3，ID `0x0001`）里 ⇒ 本模块不支持。
-        // ⛔ 若不在这里点名，同一个容器会按调用方给的 `max_entry_bytes` / `max_name_bytes`
-        // 报出**不同**的读数（默认上界 ⇒ `LimitExceeded`，上界放到 `usize::MAX` ⇒
-        // `SizeMismatch` / `Malformed`）⇒ 那是"把**格式**问题说成**策略**问题"。
-        //
-        // ⭐ [R54] 这三条读取的偏移（`pos + 20` / `pos + 24` / `pos + 42`）与 `name_len`
-        // **无关** ⇒ 必须放在**任何**基于调用方上界的检查（含 `max_name_bytes`）**之前**：
-        // 格式问题优先于策略问题。连带效果：一个**被截断**的中央目录条目（`pos + 46`
-        // 越过文件尾）现在先在这里报 `Malformed`（越界读 32 位字段），⛔ 不再是
-        // `LimitExceeded { limit: "name_bytes" }` —— 截断是格式问题，这个读数更诚实。
-        // 判据 `mxl_zip64_markers_are_named_not_blamed_on_the_limit` 与
-        // `the_zip64_marker_fires_before_the_entry_name_limit` 钉住这条。
         let compressed = u32_at(bytes, pos + 20)?;
         let uncompressed = u32_at(bytes, pos + 24)?;
         let local_offset = u32_at(bytes, pos + 42)?;
@@ -636,13 +492,6 @@ fn tag_name(tag: &[u8]) -> Option<&[u8]> {
 }
 
 /// 取标签里某个属性的值（去引号，⛔ 不解实体；调用方决定要不要解）。
-///
-/// 扫描**按 XML 的引号规则走**：`"…"` / `'…'` 之间的字节一律不作为属性名的起点。
-/// 因此 `<rootfile note="full-path='other.xml'" full-path="score.xml"/>` 取到的是
-/// `score.xml`，⛔ 不是另一个属性**值**里那段长得很像属性的文本（若不按引号走，
-/// 容器里存在的 `other.xml` 会被**静默**当成根文件解析 —— 同一份字节，
-/// 本模块与符合规范的读取器会读出**不同**的乐谱）。
-/// 判据 `mxl_rootfile_attribute_is_not_read_from_another_attribute_value` 钉住这条。
 fn attribute(tag: &[u8], key: &[u8]) -> Option<Vec<u8>> {
     let mut pos = 0usize;
     let mut quote: Option<u8> = None;
@@ -659,7 +508,6 @@ fn attribute(tag: &[u8], key: &[u8]) -> Option<Vec<u8>> {
                 pos += 1;
             }
             None => {
-                // 属性名必须是独立词：前一个字节不能是名字字符。
                 let boundary = pos == 0 || !is_name_byte(tag[pos - 1]);
                 if boundary
                     && tag[pos..].starts_with(key)
@@ -675,8 +523,6 @@ fn attribute(tag: &[u8], key: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// `=` 之后被引号包住的值；`cursor` 指向属性名的下一个字节。
-///
-/// ⛔ 不是任何一步都 `Err`/`panic`：形状不对就 `None`（调用方继续往后找）。
 fn quoted_value(tag: &[u8], mut cursor: usize) -> Option<Vec<u8>> {
     while tag.get(cursor).is_some_and(u8::is_ascii_whitespace) {
         cursor += 1;

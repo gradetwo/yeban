@@ -1,27 +1,9 @@
 //! 音阶构造、级数映射、自然三和弦与五度圈邻接 [ROAD-M4-003]。
-//!
-//! 音阶在本 crate 里是**整数半音集合**：一个主音音级 (tonic) 加一张固定的
-//! 半音偏移表。所有判定（`contains`、级数映射、自然三和弦）都只在整数上做，
-//! 唯一的浮点出现在频率输出口（见 [`crate::pitch`]）。
-//!
-//! ## 覆盖范围
-//!
-//! [`ScaleKind`] 覆盖任务书要求的 15 种音阶：major、natural minor、harmonic minor、
-//! melodic minor、dorian、phrygian、lydian、mixolydian、locrian、pentatonic major、
-//! pentatonic minor、blues、whole tone、chromatic，外加显式登记的 ionian 与 aeolian。
-//!
-//! ## 拼写
-//!
-//! 音阶自带 `prefer_flat`：F 大调 / D 小调一类调性显示成 `Bb` 而不是 `A#`。
-//! 该偏好**只影响显示**，不影响任何音高判定。
 
 use crate::error::TheoryError;
 use crate::pitch::{NoteName, Pitch, PitchClass};
 
 /// 自然音级字母序号（C=0 … B=6）在七个教会调式上的旋转表。
-///
-/// `MODE_LETTERS[mode][degree]` 给出某个调式第 `degree` 级应该用哪个字母拼写。
-/// 例如 D 多利亚（Dorian）的第 1 级是 `D`，第 3 级是 `F`（不是 `E#`）。
 const MAJOR_LETTERS: [u8; 7] = [0, 1, 2, 3, 4, 5, 6];
 
 /// 音阶种类。
@@ -113,8 +95,6 @@ impl ScaleKind {
     }
 
     /// 该音阶是七声的自然音阶时返回其教会调式下标（0 = 伊奥尼亚 … 6 = 洛克里亚）。
-    ///
-    /// 非七声音阶返回 `None`。用于决定音名的字母拼写。
     #[must_use]
     pub const fn church_mode_index(self) -> Option<u8> {
         match self {
@@ -125,16 +105,12 @@ impl ScaleKind {
             Self::Mixolydian => Some(4),
             Self::NaturalMinor | Self::Aeolian => Some(5),
             Self::Locrian => Some(6),
-            // 和声/旋律小调不是"某个大调的旋转"，但它们确实是七声音阶，
-            // 字母顺序仍然逐级上升，因此按伊奥尼亚的字母表处理。
             Self::HarmonicMinor | Self::MelodicMinor => Some(0),
             _ => None,
         }
     }
 
     /// 该音阶是否使用降号拼写。
-    ///
-    /// 小调类、多利亚、弗里吉亚以及主音为降号音级的调性用降号；其余用升号。
     #[must_use]
     pub fn prefer_flat(self, tonic: PitchClass) -> bool {
         let minor_like = matches!(
@@ -148,7 +124,6 @@ impl ScaleKind {
                 | Self::PentatonicMinor
                 | Self::Blues
         );
-        // 主音的默认拼写本身带降号（如 Bb / Eb）时也跟随降号。
         let tonic_flat = matches!(tonic.semitones(), 1 | 3 | 6 | 8 | 10) && minor_like;
         let flat_keys = matches!(tonic.semitones(), 5 | 10 | 3 | 8 | 1); // F Bb Eb Ab Db
         minor_like || tonic_flat || flat_keys
@@ -199,16 +174,7 @@ impl ScaleKind {
     }
 
     /// 解析音阶名。
-    ///
-    /// 接受规范名（`natural_minor`）、短名（`minor`、`nat_minor`）、中文名
-    /// （`和声小调`）与常见拼写变体（`harmonic minor`、`HarmonicMinor`）。
-    ///
-    /// # Errors
-    ///
-    /// 无法识别时返回 [`TheoryError::ScaleNameUnknown`]。
     pub fn parse(text: &str) -> Result<Self, TheoryError> {
-        // 归一化到定长栈缓冲：去掉空格/连字符/下划线并转小写。
-        // 用栈而不是 `String`：本 crate 的解析路径刻意保持零堆分配。
         let mut buffer = [0u8; 32];
         let mut len = 0usize;
         for byte in text.bytes() {
@@ -216,15 +182,12 @@ impl ScaleKind {
             if matches!(byte, b' ' | b'-' | b'_') {
                 continue;
             }
-            // 多字节 UTF-8（中文名）按原样保留，逐字节复制即可做前缀比较。
             if len < buffer.len() {
                 buffer[len] = byte;
                 len += 1;
             }
         }
         let normalized = &buffer[..len];
-        // 中文名以 UTF-8 字节字面量参与匹配：字节串模式是合法的 Rust 模式，
-        // 而 `"...".as_bytes()` 是表达式，不能出现在 `match` 分支里。
         let kind = match normalized {
             b"major"
             | b"maj"
@@ -290,10 +253,6 @@ impl Scale {
     }
 
     /// 解析 `"C major"` / `"F# harmonic_minor"` / `"Bb blues"` 这类文本。
-    ///
-    /// # Errors
-    ///
-    /// 文本格式不是 `<根音> <音阶名>`，或任一部分无法识别时返回错误。
     pub fn parse(text: &str) -> Result<Self, TheoryError> {
         let mut parts = text.split_whitespace();
         let root = parts.next().ok_or(TheoryError::ScaleNameUnknown)?;
@@ -319,10 +278,6 @@ impl Scale {
     }
 
     /// 第 `degree` 个音级的音级，超出八度自动向上取模。
-    ///
-    /// # Errors
-    ///
-    /// 音阶为空（不可能发生，防御性检查）时返回 [`TheoryError::DegreeOutOfRange`]。
     pub fn degree_pitch_class(&self, degree: u16) -> Result<PitchClass, TheoryError> {
         let count = self.degree_count();
         if count == 0 {
@@ -330,9 +285,6 @@ impl Scale {
         }
         let index = degree % u16::from(count);
         let octaves = degree / u16::from(count);
-        // 累加在 `u32` 上做：`degree` 取 `u16::MAX` 且音阶有 7 级时 `octaves` 是
-        // 9362，`12 * octaves` 已经超出 `u16`（debug 下 panic，release 下回绕后
-        // 给出错的音级）。取模 12 之后的读数与旧口径逐位相同。
         let semitones = u32::from(self.tonic.semitones())
             + u32::from(self.intervals()[index as usize])
             + 12 * u32::from(octaves);
@@ -340,12 +292,6 @@ impl Scale {
     }
 
     /// 第 `degree` 个音级的 MIDI 音高：主音落在 `tonic_octave` 八度。
-    ///
-    /// # Errors
-    ///
-    /// 结果超出 MIDI `0..=127` 时返回 [`TheoryError::PitchOutOfRange`]。
-    /// **属性测试保证**：对 `tonic_octave ∈ 0..=8` 与 `degree ∈ 0..=14`，
-    /// 只要主音自身在音域内，结果必然在 `0..=127`。
     pub fn degree_to_pitch(&self, tonic_octave: i8, degree: u16) -> Result<Pitch, TheoryError> {
         let count = self.degree_count();
         if count == 0 {
@@ -385,29 +331,16 @@ impl Scale {
     }
 
     /// 给某个音级挑选音阶内的字母拼写。
-    ///
-    /// # Errors
-    ///
-    /// 非七声音阶无法给出唯一的字母序列时返回 [`TheoryError::AmbiguousSpelling`]。
     pub fn spell(&self, pc: PitchClass) -> Result<NoteName, TheoryError> {
         self.spell_with(pc, self.kind.prefer_flat(self.tonic))
     }
 
     /// 同上，但显式指定升降号偏好。
-    ///
-    /// 和弦层用它把 [`crate::chord::Tonality`] 的偏好灌进来：`Bb13` 的
-    /// 拼写偏好来自和弦自身的调性上下文，而不是"主音是不是降号调"。
-    ///
-    /// # Errors
-    ///
-    /// 音级无法在音阶的七个字母里用重升/重降之内表示时返回
-    /// [`TheoryError::AmbiguousSpelling`]。
     pub fn spell_with(&self, pc: PitchClass, prefer_flat: bool) -> Result<NoteName, TheoryError> {
         let Some(mode) = self.kind.church_mode_index() else {
             return Ok(pc.default_name());
         };
         let tonic_letter = self.tonic.default_name().letter;
-        // 调式的字母序列 = 大调字母表按调式序号旋转，再平移到主音字母。
         let mut letters = [0u8; 7];
         for (index, letter) in letters.iter_mut().enumerate() {
             *letter = (tonic_letter + MAJOR_LETTERS[(index + usize::from(mode)) % 7]) % 7;
@@ -416,12 +349,6 @@ impl Scale {
     }
 
     /// 从主音起、第 `degree` 个音级上叠置三度的三和弦性质。
-    ///
-    /// 判定完全在整数上做：把音级序号转成**八度累计**的半音距离，再在
-    /// `0..=11` 里比较三度/五度音程。直接用 `degree_pitch_class` 会因为
-    /// "五度先跨八度取模"而算出错误的音程（例如 D-F-A 的 F→A 是 4 个半音，
-    /// 但 C 大调里 F=5、A=9，差 4 只是巧合；D-F 的 2→5 恰好也对，真正的
-    /// 陷阱在 `iv`、`vii` 这些跨八度的级上）。
     #[must_use]
     pub fn triad_quality(&self, degree: u16) -> crate::chord::ChordKind {
         use crate::chord::ChordKind;
@@ -429,10 +356,6 @@ impl Scale {
         if count == 0 {
             return ChordKind::Major;
         }
-        // 级数累加与八度累计都在 `u32` 上做：`degree` 取 `u16::MAX` 时
-        // `degree + offset` 与 `12 * octaves` 都会超出 `u16`（debug 下 panic，
-        // release 下回绕后给出错的性质）。两个读数都只用于取模 12，
-        // 因此在装得下的输入上与旧口径逐位相同。
         let span = |offset: u32| -> u32 {
             let target = u32::from(degree) + offset;
             let index = target % u32::from(count);
@@ -451,9 +374,6 @@ impl Scale {
     }
 
     /// 自然三和弦（每级一个）：按音阶三度叠置。
-    ///
-    /// 每一个元素是 `(级数, 构成音)`；五声音阶的第 3 个音是"跳过一个音"得到，
-    /// 因此结果可能不是教科书意义上的三度叠置，调用方要按 `kind` 自行判断。
     #[must_use]
     pub fn diatonic_triads(&self) -> Vec<(u16, [PitchClass; 3])> {
         let count = u16::from(self.degree_count());
@@ -479,9 +399,6 @@ impl Scale {
     }
 
     /// 五度圈上距主音最近、且仍在音阶内的调性：`(属方向, 下属方向)`。
-    ///
-    /// 返回 `(Option<PitchClass>, Option<PitchClass>)`；两者都在音阶内时即
-    /// "近关系调"。距离以五度圈步数计（最多探到 6 步）。
     #[must_use]
     pub fn close_keys(&self) -> (Option<PitchClass>, Option<PitchClass>) {
         let mut dominant = None;

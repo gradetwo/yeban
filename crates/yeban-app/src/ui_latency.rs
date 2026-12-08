@@ -1,17 +1,4 @@
 //! T-FIX-2006631：UI 输入延迟与进展/取消四时刻测量设施（延迟治理第一期）。
-//!
-//! 本模块**只做测量与聚合，不改变任何执行路径、取消语义或界面显示文案**。
-//!
-//! ## 四类采样点
-//! 1. **输入到响应**（[`UiLatencyCollector::record_input_response`]）：记录输入到达时刻与
-//!    对应视觉更新完成绘制时刻的差值，按操作名以 `BTreeMap` 确定性聚合 `p50`/`p95`/`p99`/`max`；
-//! 2. **进展刷新与阶段变化**（[`ProgressTracker`]）：每次进展显示带时间戳，计算首次反馈延迟、
-//!    进展刷新最大间隔，并单独记录阶段变化显示延迟；
-//! 3. **取消四时刻**（[`CancelTracker`]）：记录取消点击、取消确认、工作线程停止与收尾完成
-//!    四个时刻及其差值；
-//! 4. **统一延迟日志格式**（[`LatencyLogRecord`]，`schema = "yeban.ui.latency.v1"`）：
-//!    所有采样与超预算缺陷事件均进入同一结构化日志，并通过 [`TimingCoreSink`] 预留与
-//!    后续 UI 计时核心的接合点（计时核心未合入前由本模块内 [`monotonic_us`] 提供单调时钟）。
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
@@ -693,7 +680,6 @@ impl CancelTracker {
         }
 
         let kept_cancelling_refresh = if click_to_cleanup > BUDGET_CANCEL_CLEANUP_US {
-            // 超过 1000 ms 时，须保持「正在取消」态持续刷新（相邻间隔 ≤ 100 ms 且覆盖到收尾）。
             let mut chain = Vec::with_capacity(self.cancelling_refreshes_us.len() + 2);
             chain.push(confirmed);
             chain.extend(self.cancelling_refreshes_us.iter().copied());

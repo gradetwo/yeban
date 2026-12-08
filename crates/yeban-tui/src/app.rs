@@ -1,17 +1,4 @@
 //! TUI 应用状态与动作分发。
-//!
-//! 接缝（路线甲）：工程读写走 `yeban_app::open` / `yeban_app::save` 的生产路径；
-//! 引擎与走带走 `yeban_app::engine_host::EngineHost`（与 GUI 同一个宿主，无 Slint
-//! 依赖）；导出走 `yeban_app::render_core` + `yeban_app::export_wav` 的生产渲染路径；
-//! 音频/MIDI 导入与 MIDI 导出走 `yeban_app::import_audio` / `import_midi` /
-//! `export_midi` 的既有实现（与 GUI / CLI / MCP 同一份后端）；
-//! 共享键位走 `yeban_app::input::InputContext::resolve`（GUI 策略表的唯一解析器）。
-//!
-//! 二期起，编辑（静音/独奏/音量/声相/改名/片段移动与删除/速度）一律经
-//! `yeban_app::undo::UndoPort::commit_ops` 提交（与 GUI 同一个撤销端口、同一种
-//! `Op`），撤销/重做走 `UndoPort::perform`；工程文档以端口的当前版为准
-//! （`port.project()`），本地 `project` 只是它的镜像。保存时把提交图谱写回
-//! 归档的 `history.dag`，重开后历史可恢复（`session_from_archive`）。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -54,9 +41,6 @@ use crate::keymap::{Mode, Pane, ViMachine, ViMotion, ViOutcome, to_logical};
 use crate::sound::{SoundPanel, SoundRow};
 
 /// 一次导出 WAV 的证据读数（回执与测试用）。
-///
-/// T-FIX-2008422：`durability_warning` 是 `String`，故不再派生 `Copy`；
-/// `export_wav` 把回执 `clone()` 一份进 `last_export`。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportReceipt {
     /// 落盘字节数。
@@ -68,12 +52,8 @@ pub struct ExportReceipt {
     /// 位深（bits per sample）。
     pub bits: u16,
     /// 写盘前浮点母带的只读测量；`None` = 采样率不受 BS.1770 支持或没有完整帧。
-    ///
-    /// 测量发生在 [`App::export_wav`] 的渲染之后、量化写盘之前，读的就是这次导出的
-    /// 同一份样本；⛔ 不修改样本、⛔ 不施加增益或限幅。
     pub measurement: Option<WavMeasurement>,
     /// 持久化警告（T-FIX-2008422）：落盘时 rename 成功、目录项刷盘失败的文案；
-    /// `None` = 完全落盘。导出成功行之外另打一条警示行，⛔ 不得静默丢弃。
     pub durability_warning: Option<String>,
 }
 
@@ -86,17 +66,9 @@ impl ExportReceipt {
 }
 
 /// 显示层使用的真峰值参考上限（dBTP）。
-///
-/// ⚠ **只作显示判读**：不进入 [`WavExportOptions`]、不改变增益、不触发限幅。
-/// 任务裁决的原文是“默认真峰值上限参考 -1.0 dBTP 只作显示判读，不自动改声”。
 pub const PLATFORM_TRUE_PEAK_REFERENCE_DBTP: f32 = -1.0;
 
 /// 把一次测量渲染成 TUI 底栏可读的一行。
-///
-/// 口径与 [`WavMeasurement`] 一致：16× 真峰值、BS.1770 积分响度（400 ms 门限块）、
-/// 3 s 短时 LRA；`channels` 只影响显示，测量本身由
-/// [`measure_master_samples`] 按左/右声道合成。`None` 的读数会写明原因（全静音、
-/// 短于窗口、采样率不受支持），⛔ 不写成 `0`。
 #[must_use]
 pub fn measurement_line(
     sample_rate: u32,
@@ -170,10 +142,6 @@ pub fn measurement_line(
 }
 
 /// 一条语义行（T-FIX-86③）：角色 / 标签 / 序，**与 GUI 同一套角色词**。
-///
-/// 角色串取自 `yeban_app::elements::ElementKind::accessible_role()`（GUI 元素注册表的
-/// 唯一词表），⛔ 不另造一套。终端没有 OS 无障碍树，这些行是"可被读出的语义清单"
-/// （`:a11y` 导出），取舍写在 README。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticRow {
     /// 稳定语义 ID（`tui-track-3` 这类；判据按它定位）。
@@ -187,10 +155,6 @@ pub struct SemanticRow {
 }
 
 /// 工程信息面读数（T-FIX-86①②）：契约版本 + 960 PPQ 时钟 + EntityId + 规模。
-///
-/// 每个字段都来自**模型自己**：`YebanProjectV1` 的版本字段、`yeban_model::ids::PPQ`、
-/// 实体身份、`App` 的 tick 换算（与时间码/吸附共用同一个 `ticks_per_beat`）。
-/// ⛔ 不写死 960 以外的数、不从文件名猜版本。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectInfo {
     /// 工程标题。
@@ -364,15 +328,9 @@ pub struct DiagnosticsReceipt {
 }
 
 /// GUI 电平心跳周期（`crates/yeban-app/src/main.rs` 的 `HEARTBEAT_PERIOD_MS = 16`
-/// ⇒ 62.5 Hz，不低于 60 Hz）：TUI 主循环用**同一个数**做轮询超时与 tick 闸门。
-///
-/// ⛔ 不从 `yeban-app` 导：那个常量住在 bin crate 的 `main.rs`，库侧没有它；
-/// 数值口径相同（判据 `meter_heartbeat_matches_the_gui_period` 钉住 16 ms）。
 pub const METER_HEARTBEAT_MS: u64 = 16;
 
 /// GUI 侧那个常量的**引用副本**（`crates/yeban-app/src/main.rs` 的
-/// `HEARTBEAT_PERIOD_MS = 16`）：判据用它做等式比较，而不是在判据里再写一个 `16`
-/// （两个 16 各自写一遍就没人保证它们还是同一个口径）。
 pub const HEARTBEAT_PERIOD_MS_REFERENCE: u64 = 16;
 
 /// 电平保持的每跳衰减系数（主总线底栏与逐轨电平共用同一个数）。
@@ -382,11 +340,6 @@ const METER_DECAY: f32 = 0.92;
 const METER_FLOOR: f32 = 1.0e-4;
 
 /// 引擎状态读数（`yeban_query_engine_state` 对应的 TUI 面）。
-///
-/// 每个字段都从**既有**读数来：工程采样率取 `project.audio_config`；引擎侧取
-/// `EngineHost::current_snapshot()`（快照自己的 `sample_rate` / `block_frames` /
-/// `channels`）；设备取 `EngineHost::device_name()` / `device_active()`；走带取
-/// `EngineHost::transport()`。⛔ 不新造第二套状态源、不从工程推算引擎读数。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineStatus {
     /// 工程声明的采样率（Hz）。
@@ -404,7 +357,6 @@ pub struct EngineStatus {
     /// 设备腿是否活跃。
     pub device_active: bool,
     /// 采样率转换的**如实**说明（转换中带「工程 X Hz → 设备 Y Hz」两侧数值，
-    /// 与 `DeviceOpening::status_line` 的 T-FIX-72 口径同一句话）。
     pub conversion: String,
     /// 走带状态。
     pub transport_state: TransportState,
@@ -413,10 +365,6 @@ pub struct EngineStatus {
 }
 
 /// 设备状态行读数（T-FIX-82④）：设备名 / 设备采样率 / 工程采样率 / 转换状态。
-///
-/// 四个字段都取**既有**读数：设备名与两侧采样率来自 `EngineHost`（协商结果），
-/// 工程率来自 `project.audio_config`。没有设备腿时前两个是 `None`，格式函数
-/// 会**如实**写「未开设备腿」而不是编一个数。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceStatus {
     /// 设备腿的显示名（没有设备腿 ⇒ `None`）。
@@ -431,10 +379,6 @@ pub struct DeviceStatus {
 
 impl DeviceStatus {
     /// 状态行文本：`设备 <名> · 设备采样率 N Hz · 工程采样率 M Hz · 转换状态 …`。
-    ///
-    /// 转换中把**两侧数值**都写出来（`采样率转换: 工程 M Hz → 设备 N Hz`），
-    /// 与 `DeviceOpening::status_line` 的 T-FIX-72 口径同一句话；两侧一致时
-    /// 明写「无采样率转换」，⛔ 不留下一个可以随便解读的空格。
     #[must_use]
     pub fn line(&self) -> String {
         let project = self.project_sample_rate;
@@ -462,11 +406,9 @@ impl DeviceStatus {
 }
 
 /// 片段网格窗格的列表视图（三期）：普通网格之外的两种内容变体。
-/// 焦点循环仍是三窗格（K6 不变），视图只是网格窗格里换了内容。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListView {
     /// 音符列表：对象在打开时捕获（轨道 / 摆放 / 池条目），视图内编辑
-    /// 该池条目的音符（`selected` 是按 (起点, 音高, 身份) 排序后的下标）。
     Notes {
         /// 音符所属轨道（op 寻址用）。
         track_id: EntityId,
@@ -475,7 +417,6 @@ pub enum ListView {
         /// 池条目身份（音符住在条目的 content 里）。
         clip_id: EntityId,
         /// 选中音符的锚点下标（按 (起点, 音高, 身份) 排序后的行号；多选时用于
-        /// 渲染当前行与 `j/k` 的起点，真正选区见 [`App::note_selection`]）。
         anchor: usize,
     },
     /// 片段池列表：`selected` 是按 (名, 身份) 排序后的下标。
@@ -484,10 +425,6 @@ pub enum ListView {
         selected: usize,
     },
     /// 自动化泳道（T-FIX-76 第 4 项）：`selected` 是按 `(tick, 点身份)` 排序后的下标。
-    ///
-    /// 与 `yeban_edit_automation` 的**读**同一入口（`YebanProjectV1::automation_value_at`
-    /// 是唯一求值处，这里不排序采样点、不做插值），**写**同一条 `Op::SetAutomationPoint`
-    /// （可撤销；同 tick 重复写入更新同一个点，见 [`App::set_automation_value`]）。
     Automation {
         /// 泳道所属音轨（与 `target.track_id()` 恒相等，冗余一份供渲染免解析）。
         track_id: EntityId,
@@ -497,21 +434,15 @@ pub enum ListView {
         selected: usize,
     },
     /// 统一浏览器（T-FIX-2002052）：音色 / 设备 / 效果三区合在一张单列清单里，
-    /// `selected` 是整张清单的行下标（含分区标题行）。行快照见 [`App::browser_rows`]。
     Browser {
         /// 选中行的下标（含分区标题行）。
         selected: usize,
     },
     /// 音源库 / 缺音源引导（T-FIX-1531）：选中下标与模式住在 [`SoundPanel`]，
-    /// 这里只标记"网格窗格当前显示音源面板"。
     Sounds,
 }
 
 /// 浏览器的一行（T-FIX-2002052）。
-///
-/// 与 `pool_rows()` 同一条快照纪律：每次按键/渲染都从当前工程与打开时拍的
-/// 音色快照现算，⛔ 不缓存行本身；`Timbre` 的 SFZ 路径只在打开浏览器那一刻
-/// 扫盘解析一次（见 [`App::open_browser_view`]）。
 #[derive(Debug, Clone)]
 pub enum BrowserRow {
     /// 分区标题行（不可应用；`Enter` 只报一句提示）。
@@ -573,7 +504,6 @@ pub enum TimbreKind {
     /// 内置合成器的一个具名音色预设（`synth:hollow` 这类，走共享 table）。
     SynthPreset(String),
     /// 已安装音色包的 SFZ（绝对路径；装载走 `bridge::instrument_install_ops_on`，
-    /// 含 `#165` 无采样探针）。
     Sfz(PathBuf),
     /// 找得到包、定位不到 SFZ：列出来、但 `Enter` 响亮拒绝。
     Unavailable(String),
@@ -591,11 +521,6 @@ pub fn device_kind_label(kind: DeviceKind) -> &'static str {
 }
 
 /// 一台设备是不是**未改动过的默认内置合成器**（T-FIX-2002052）。
-///
-/// 口径与 T-FIX-2002026 的 `is_default_instrument_device` 同一条（种类
-/// `InternalInstrument`、名逐字 `内置合成器`、9 参数逐项名/值/单位全等；身份、
-/// 延迟、旁通不参与判定）—— 但那单的补丁尚未合入 main，这里不依赖它，
-/// 判定就地写一份；若那单合入后两者应合一（见回执诚实缺口）。
 #[must_use]
 pub fn is_default_synth_device(device: &DeviceDefinition) -> bool {
     if device.kind != DeviceKind::InternalInstrument || device.name != BUILTIN_INSTRUMENT_NAME {
@@ -614,10 +539,6 @@ pub fn is_default_synth_device(device: &DeviceDefinition) -> bool {
 }
 
 /// 拍浏览器「音色」区的快照（T-FIX-2002052）：首行恒为内置合成器，其后是
-/// 已安装音色包（`scan_installed`，生产根）。
-///
-/// 返回 `(rows, warning)`：`warning` 是音源清单读失败时的可见提醒 ——
-/// 清单读不到时包行仍按目录扫描兜底，⛔ 不把"清单坏了"读成"没有音源"。
 fn snapshot_browser_timbres() -> (Vec<BrowserTimbre>, Option<String>) {
     let mut rows = vec![BrowserTimbre {
         label: BUILTIN_INSTRUMENT_NAME.to_owned(),
@@ -660,11 +581,6 @@ fn snapshot_browser_timbres() -> (Vec<BrowserTimbre>, Option<String>) {
 }
 
 /// 把一个已安装包解析到它的主 SFZ 文件（T-FIX-2002052）。
-///
-/// 1）登记表是权威：包 `id` 就是安装目录名，`sfz` 是包内相对路径；
-/// 2）兜底：用户库不在登记表里，直接在包目录（及下一层）找 `.sfz`。
-/// 只做存在性判断，⛔ 不解析、不解码 —— 有没有采样由装载时的
-/// `instrument_install_ops_on` 探针裁决（#165）。
 fn resolve_pack_sfz(
     lib: &yeban_app::sound_library::InstalledLibrary,
     catalog: &[yeban_app::builtin_sounds::BuiltinSound],
@@ -681,7 +597,6 @@ fn resolve_pack_sfz(
 }
 
 /// 在 `dir` 下找第一个 `.sfz`：先直属文件（按名排序），再下一层子目录
-/// （按目录名、文件名排序）。
 fn first_sfz_in(dir: &Path) -> Option<PathBuf> {
     let mut direct = Vec::new();
     let mut nested = Vec::new();
@@ -722,11 +637,6 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 /// 自动化视图能打开的泳道种类（批 5：`AutomationTarget` 的**全部六个**变体）。
-///
-/// ⛔ 不是"TUI 自己定义的一套泳道清单"：每个变体都是 [`AutomationTarget`] 的一对一
-/// 投影，单位 / 值域 / 存在性全部由模型派生
-/// （[`AutomationTarget::nominal_unit`] / [`AutomationTarget::nominal_domain`] /
-/// [`AutomationTarget::validate_against`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutomationKind {
     /// 音轨音量（dB）。
@@ -786,9 +696,6 @@ impl AutomationKind {
     }
 
     /// 泳道**种类**短名（命令用法与日志前缀）。
-    ///
-    /// ⛔ 不是泳道的人读名 —— 那个走 [`App::automation_lane_name`]（与 GUI 同一命名口径，
-    /// 设备参数会显示参数名、宏会显示宏名）。
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -802,10 +709,6 @@ impl AutomationKind {
     }
 
     /// 一次微调的步长。
-    ///
-    /// 音量 / 发送保持既有的 0.5 dB、声相 / 宏保持 0.05；CC 是整数域 ⇒ 1；
-    /// 设备参数的值域模型不声明（`nominal_domain` 返回 `None`）⇒ 有泳道声明时取
-    /// 值域的 1%，否则 0.01（⛔ 不替模型编一个值域）。
     #[must_use]
     pub fn step(self, domain: Option<(f32, f32)>) -> f32 {
         match self {
@@ -846,7 +749,6 @@ enum RenameTarget {
 }
 
 /// 当前墙钟（毫秒，Unix 纪元）：撤销会话的提交时间戳来源（与 GUI 同一口径，
-/// 只作提交元数据，不进工程语义）。
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -855,7 +757,6 @@ fn now_ms() -> u64 {
 }
 
 /// 预制 `Fault` 的人话文本（GUI `wire_preset_library` 的 `fault_text` 同款：
-/// 领域失败取 `message`，实现级失败取已组装好的错误对象文本；失败不吞）。
 fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
     match error {
         yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
@@ -891,7 +792,6 @@ fn kind_of(target: AutomationTarget) -> AutomationKind {
 }
 
 /// 应用状态。
-/// 一次 TUI 录音会话（`Recorder` 独占；停录时同步收干并落地）。
 struct RecordSession {
     recorder: Recorder,
     start_tick: u64,
@@ -899,12 +799,6 @@ struct RecordSession {
 }
 
 /// 键盘框选态（终端没有指针拖拽，`v` + 光标移动是同一“矩形框选”的形态适配）。
-///
-/// 锚点与游标各存一份（任意方向都对）；网格里 `track` 是轨行列、`tick` 是小节起点；
-/// 音符视图里 `tick` 是片段内相对 tick（按吸附网格步进）、`pitch` 是音高游标。
-/// 选中集只由 [`App::refresh_visual_selection`] 从锚点/游标重算，⛔ 不手工拼第二份。
-/// 组合模式随框选态一起冻结（`v` 覆盖 / `Shift+V` 加选 / `Ctrl+Shift+V` 减选，
-/// T-FIX-1538），游标移动期间恒定，收框才落定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct VisualSelection {
     /// 框选是否作用于音符视图（`false` = 编曲区片段网格）。
@@ -926,11 +820,6 @@ struct VisualSelection {
 }
 
 /// 跨轨移动的两段式手势（T-FIX-1539）：`w` 进入后，`j/k` 把**选中轨高亮**
-/// 移到目标行，`Enter` 一次性提交，`Esc` 还原高亮且不改工程。
-///
-/// `ids` 在进入时冻结：光标/目标轨移动期间不再重新解析“当前片段”，
-/// 否则无多选时会因为高亮换轨而丢掉源片段。组内相对行由提交时的
-/// `origin_row` 与目标行之差整体平移。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ClipMoveTarget {
     ids: Vec<EntityId>,
@@ -938,7 +827,6 @@ struct ClipMoveTarget {
 }
 
 /// 跨轨类型口径：MIDI 片段只进 MIDI 轨；音频片段可进 Audio / AuxReturn。
-/// Master 不在此表内（目标行越出显示轨范围时先被拒绝）。
 fn clip_content_fits_track(content: &ClipContent, kind: TrackKind) -> bool {
     match content {
         ClipContent::Midi { .. } => kind == TrackKind::Midi,
@@ -989,11 +877,6 @@ pub struct App {
     /// 当前工程文件路径（`None` = 内存中的演示工程，尚未落盘）。
     pub project_path: Option<PathBuf>,
     /// 打开工程时取到的 `.yeban.lock` 排他写守卫（T-FIX-2004550）：会话存活期间
-    /// 一直持有，`Drop` 时释放 —— 与控制面会话持共享读锁同一口径，TUI 会话是写者，
-    /// 因此持排他写；别的持有者正占着时 [`Self::open_file`] 直接拒绝打开。
-    /// `None` = 演示 / 空白 / 模板会话（没有可写的工程路径），或保存成功后接管
-    /// 新锁失败（后续保存仍受 `save_archive_file` 的瞬时锁保护，见
-    /// [`Self::save_to`]）。
     project_lock: Option<LockGuard>,
     /// 引擎宿主（控制面模式：不开音频设备，墙钟泵送推进走带）。
     host: EngineHost,
@@ -1004,7 +887,6 @@ pub struct App {
     /// 进行中的录音会话；`None` = 未录。
     record: Option<RecordSession>,
     /// 循环开关（GUI `cycle_enabled` / `is_looping` 的 TUI 镜像：纯用户面状态，
-    /// 引擎走带命令集里没有 loop ⇒ 不另造计时，与 GUI 同口径）。
     loop_enabled: bool,
     /// reload 时领到的电平消费端（本宿主负责抽干，纪律同 GUI）。
     collector: Option<MeterCollector>,
@@ -1015,7 +897,6 @@ pub struct App {
     /// 主视图（`Session` / `Arrangement`，与 GUI 同一个 [`View`] 枚举）。
     pub view: View,
     /// 轨道高度视图态（`bridge::TrackHeightLayout`：每轨基准 + 全局乘子，
-    /// 夹紧只有 `bridge::effective_track_height_px` 一处 —— TUI 不另立边界）。
     height: bridge::TrackHeightLayout,
     /// 会话视图里选中的场景下标。
     pub scene_selected: usize,
@@ -1044,7 +925,6 @@ pub struct App {
     /// 改名目标（与 `rename` 同生同灭；`None` = 未在改名）。
     rename_target: Option<RenameTarget>,
     /// 进程内片段剪贴板（三期；与 GUI 同形状：池条目 + 源摆放快照）。
-    /// 单选读数（既有判据读它）；多选时它是 `clip_clipboard` 的首份镜像。
     pub clipboard: Option<(ClipPoolEntry, ClipPlacement)>,
     /// 多选片段剪贴板（与 GUI `clipboard_copy_selected` 同形状：身份序逐份快照）。
     pub clip_clipboard: Vec<(ClipPoolEntry, ClipPlacement)>,
@@ -1059,20 +939,14 @@ pub struct App {
     /// 片段网格的列表视图（三期；`None` = 普通网格）。
     pub list_view: Option<ListView>,
     /// 浏览器「音色」区在打开那一刻拍的快照（T-FIX-2002052）：`scan_installed`
-    /// 会递归走盘（T-FIX-434 的病灶），只许打开时扫一次，⛔ 不许每行每键重扫；
-    /// 关视图时清空（见 [`App::close_list_view`]）。
     browser_timbres: Vec<BrowserTimbre>,
     /// 统一浏览器的过滤词（T-FIX-1494；空 = 不过滤）。
     browser_query: String,
     /// 音符视图的身份选区（T-FIX-801）：`Ctrl+A` 全选 / `Delete` 批量删除 /
-    /// 批量微移的共同事实源。只含当前音符视图对象片段里的音符身份。
     pub note_selection: BTreeSet<EntityId>,
     /// 最近一次 `:sessions` 列出的已存工程路径（按显示顺序），供 `:sessions open <n>` 按序号打开。
-    /// 不另存第二套状态源：来源只有 `yeban_app::settings::recent_projects`。
     session_search: Vec<PathBuf>,
     /// 最近一次 `:template` 列出的模板（工厂 + 用户，按库顺序），
-    /// 供 `:template <序号>` / `:new <序号>` 复用；来源仍是
-    /// `yeban_app::templates::list_templates`，TUI 不另存模板清单。
     template_search: Vec<yeban_app::templates::TemplateEntry>,
     /// 日志行（最新在尾；底栏显示最后一条；`:log` 查看器读同一份）。
     pub log: Vec<String>,
@@ -1091,21 +965,14 @@ pub struct App {
     /// 已播报过的音频注入修订（避免每跳重复刷日志）。
     audio_revision: u64,
     /// ⭐ P0-7：上一次发布因解码转后台而延后 —— 每跳 `tick` 重试发布，
-    /// 就绪（或失败）后清掉（重试细节见 `publish_snapshot`）。
     publish_deferred: bool,
     /// 自动化采样缓存需要换一份工程：构造后的首跳、以及每次 [`Self::sync_from_port`]
-    /// 之后置位。`tick` 只在置位这一跳把工程交给 `publish_automation(Some(..))`，
-    /// 其余各跳传 `None`（复用 `EngineHost` 的缓存，与 GUI 的 R68 口径一致）。
     automation_project_pending: bool,
     /// 音源库管理面（扫描/目录/缺音源/下载/卸载；动作复用 `yeban_app::sound_library`）。
     sound: SoundPanel,
 }
 
 /// 保存前把当前工程实际触发的样本收进归档（T-FIX-160）。
-///
-/// 与 `yeban_save_project` 共用 [`yeban_mcp::domain::embed_samples::collect`]：
-/// 刷新 `embedded_samples` 表、合并 `added`、剪掉 `pruned`，并保留旧归档里的
-/// 提交图谱 / 提案 / 内嵌预制 / 装载留痕。返回缺失样本数（保存仍成功，回执点名）。
 fn prepare_archive_for_save(
     project: YebanProjectV1,
     project_path: &Path,
@@ -1146,9 +1013,6 @@ fn prepare_archive_for_save(
 
 impl App {
     /// 以演示工程起一个新会话（无文件路径）。
-    ///
-    /// # Errors
-    /// 引擎图构建失败时返回错误文本。
     pub fn with_demo() -> Result<Self, String> {
         let project = yeban_model::samples::demo_project();
         let assets = yeban_model::samples::demo_project_assets();
@@ -1164,32 +1028,12 @@ impl App {
     }
 
     /// 以给定工程起一个新会话（无文件路径；资产走空归档）。
-    /// 测试夹具与嵌入场景用；生产路径是 [`Self::with_demo`] / [`Self::open_file`]。
-    ///
-    /// # Errors
-    /// 引擎图构建失败时返回错误文本。
     pub fn with_project(project: YebanProjectV1) -> Result<Self, String> {
         Self::assemble(project, None, None, None, false)
     }
 
     /// 从文件打开工程（全保真归档路径）。
-    ///
-    /// 成功打开后回写最近工程清单（与 GUI 同落点
-    /// `yeban_app::settings::record_recent_project`，`:sessions` 才能
-    /// 看到）；`with_demo` / `with_project` 不走这里，不会误记演示工程。
-    /// 回写失败不拦打开（`record_recent_project` 按 `save_language`
-    /// 同款契约只记一条待发警告）。
-    ///
-    /// 打开时先取工程的 `.yeban.lock` 排他写锁（T-FIX-2004550），会话存活期间
-    /// 一直持有：与 GUI 保存、MCP 控制面会话争同一把锁。锁被别的活着的持有者
-    /// 占用时直接拒绝打开并点名占用方（`SaveError::Locked` 同款载荷口径），
-    /// 工程一个字节都不碰；读盘或装配失败时守卫随作用域释放，锁文件不残留。
-    ///
-    /// # Errors
-    /// 锁被占用 / 文件读不到 / 容器被拒 / 引擎图构建失败时返回错误文本。
     pub fn open_file(path: &Path) -> Result<Self, String> {
-        // 先取锁再读盘：锁被占用时直接拒绝，工程一个字节都不碰；读盘或装配
-        // 失败时守卫随作用域释放，锁文件不残留。
         let guard = Self::acquire_session_lock(path)?;
         let archive = yeban_app::open::open_project_archive_file(
             path,
@@ -1212,10 +1056,6 @@ impl App {
     }
 
     /// 为一次 TUI 打开取工程的 `.yeban.lock` 排他写锁（T-FIX-2004550）。
-    ///
-    /// 口径与 [`yeban_app::project_lock`] 一致：原子创建 + OS 建议锁，与 GUI
-    /// 保存、MCP 控制面会话争同一把锁。拿不到就响亮报错并点名占用方
-    /// （`SaveError::Locked` 同款载荷口径：锁文件、持有者、元数据可读性、持有模式）。
     fn acquire_session_lock(path: &Path) -> Result<LockGuard, String> {
         yeban_app::project_lock::lock::acquire(path, LockMode::ExclusiveWrite).map_err(
             |error| match error {
@@ -1255,12 +1095,6 @@ impl App {
     }
 
     /// `:open` / `:sessions open` 的公共收尾：先放掉当前会话的工程锁，再
-    /// [`Self::open_file`]；失败时把锁还给旧会话（旧会话继续有效）。
-    ///
-    /// 不先放锁，同路径重开会被自己的会话锁挡住（`flock` 按 fd 仲裁，同进程
-    /// 另一个 fd 也冲突）；不同路径不需要先放——新会话取到锁后旧会话随
-    /// `*self = next` 释放。失败路径不写盘：重开失败时尽力把锁拿回来，拿不
-    /// 回来就响亮记一笔（会话继续有效，后续保存仍受瞬时锁保护）。
     fn open_and_replace(&mut self, path: &Path) {
         let same_path = self
             .project_path
@@ -1286,7 +1120,6 @@ impl App {
     }
 
     /// 两条路径是否指同一个工程文件（先比字面，再比 canonicalize 后的身份；
-    /// 文件不存在时 canonicalize 失败 ⇒ 只认字面相等）。
     fn same_project_file(left: &Path, right: &Path) -> bool {
         if left == right {
             return true;
@@ -1298,8 +1131,6 @@ impl App {
     }
 
     /// 空白工程会话（`:new`）：空工程归档来自 GUI 新建工程的**同一生产函数**
-    /// [`yeban_app::host::new_project_archive`]，不手写第二份空夹具；`project_path`
-    /// 为 `None`，因此首次保存仍要用户给 `:w <path>`，不会偷偷覆盖任何文件。
     fn blank_session() -> Result<Self, String> {
         let archive = yeban_app::host::new_project_archive();
         let project = archive.project.clone();
@@ -1307,8 +1138,6 @@ impl App {
     }
 
     /// 从模板新建会话：模板就是 `.yeban` 工程文件，读回走唯一归档入口；但
-    /// **保存落点必须为空**（打开的是未命名副本，`project_path = None`），这样
-    /// 模板文件永远不会被后续 `:w` 回写。
     fn template_session(path: &Path) -> Result<Self, String> {
         let archive = yeban_app::open::open_project_archive_file(
             path,
@@ -1316,15 +1145,12 @@ impl App {
         )
         .map_err(|error| format!("打开模板失败：{error}"))?;
         let project = archive.project.clone();
-        // 模板是只读副本（`project_path = None`，后续 `:w` 永远不会回写模板文件），
-        // 因此不取模板文件的会话锁 —— 锁它没有意义，还会挡住别人正常打开模板。
         let project_dir = path.parent();
         let has_missing = !yeban_app::missing_sounds::collect(&project, project_dir).is_empty();
         Self::assemble(project, Some(archive), None, None, has_missing)
     }
 
     /// 列出 `:template` 的模板库（工厂 + 用户，顺序来自
-    /// [`yeban_app::templates::list_templates`]），并记下本次清单供序号复用。
     fn load_template_choices(
         &mut self,
     ) -> Result<Vec<yeban_app::templates::TemplateEntry>, String> {
@@ -1361,7 +1187,6 @@ impl App {
     }
 
     /// 解析 `:template` / `:new <template>` 的参数：绝对/相对 `.yeban` 路径优先，
-    /// 其次 `:template` 最近清单的 1 起序号，再次精确模板名（同名多义则拒绝并点名）。
     fn resolve_template_path(&mut self, argument: &str) -> Result<PathBuf, String> {
         let path = Path::new(argument);
         if path.is_file() {
@@ -1458,7 +1283,6 @@ impl App {
     }
 
     /// 把 `<path>` 解析为**用户模板根下的三级路径**（曲风/子曲风/名.yeban）。
-    /// 不新造模板目录规则：根、段校验、落点都交给 `yeban_app::templates`。
     fn parse_user_template_path(
         argument: &str,
     ) -> Result<(PathBuf, String, String, String), String> {
@@ -1512,8 +1336,6 @@ impl App {
     }
 
     /// `:save-as-template[!] <path>`：当前会话 → [`template_snapshot`] →
-    /// [`yeban_app::templates::save_template_archive`]（GUI 另存模板的同一生产落点）。
-    /// `!` 只控制“目标已存在是否覆盖”，不影响当前工程与 `dirty`。
     fn save_as_template(&mut self, argument: &str, overwrite: bool) {
         let (root, style, substyle, name) = match Self::parse_user_template_path(argument) {
             Ok(parts) => parts,
@@ -1555,8 +1377,6 @@ impl App {
         project_lock: Option<LockGuard>,
         allow_engine_failure_for_missing_sounds: bool,
     ) -> Result<Self, String> {
-        // 撤销会话：与 GUI 共用同一份配方（`session_from_archive`）：归档里有
-        // 合法 `history.dag` 就恢复历史，空图谱开新会话，非法图谱如实报错。
         let archive = archive.unwrap_or_else(|| ProjectArchive {
             project: project.clone(),
             history_dag: Vec::new(),
@@ -1576,14 +1396,8 @@ impl App {
             &archive.history_dag,
             now_ms(),
         )?;
-        // ⭐ 音频片段必须拿得到**字节**：TUI 独占终端时静默引擎诊断，由日志行统一播报。
         let asset_bytes: BTreeMap<AssetHash, Vec<u8>> = archive.assets.iter().cloned().collect();
         let port = Rc::new(UndoPort::new(session));
-        // T-FIX-2002051：打开工程 = 新会话 ⇒ 会话资产池跟着归档走（与 GUI 打开落点
-        // `main.rs` / `ui_mcp_serve.rs` 的 `replace_assets` 同一条；此前 TUI 只把
-        // 资产给了引擎的 `set_audio_asset_source`，端口池一直是空的 ⇒ 读端口池的
-        // `:phase-align` 与 `:otcp submit` 拿不到源音频字节，`:save-as-template`
-        // 也会丢资产）。
         port.replace_assets(archive.assets.clone());
         let project = port.project();
         let mut host = EngineHost::new();
@@ -1603,9 +1417,7 @@ impl App {
             }
             Err(error) => return Err(format!("引擎图构建失败：{error:?}")),
         };
-        // 与 GUI 同一条纪律：加载即停住（reload 本身不碰走带状态）。
         host.stop();
-        // 初始快照已经反映开局标记（与 GUI 装配同一条，首笔发布走增量）。
         host.mark_applied(EditMark::from_display(&port.display()));
         let mut app = Self {
             project,
@@ -1676,10 +1488,6 @@ impl App {
         Ok(app)
     }
 
-    // ------------------------------------------------------------------
-    // 基本读数
-    // ------------------------------------------------------------------
-
     /// 走带读数（引擎镜面，非界面自造状态）。
     #[must_use]
     pub fn transport(&self) -> TransportReading {
@@ -1706,19 +1514,12 @@ impl App {
     }
 
     /// **测试/嵌入 seam**：注入录音输入源与落盘路径（生产不调用）。
-    ///
-    /// 生产走 `default_input_factory`（真设备，`YEBAN_RECORD_SOURCE=silence` 可显式
-    /// 选静音腿）与 `default_record_path`；判据用这个缝验“起录失败 / 进入退出状态”，
-    /// ⛔ 不改进程环境、⛔ 不往仓库根写 `ui-record.wav`。
     pub fn set_record_seam(&mut self, factory: Rc<dyn InputSourceFactory>, path: PathBuf) {
         self.record_factory = factory;
         self.record_path = path;
     }
 
     /// GUI `R` / `ToggleRecord` 与 `:record` 的共同落点：在录 ⇒ 停；没录 ⇒ 起。
-    ///
-    /// 起录失败（没有输入设备 / 流打不开）⇒ 保持未录，日志原文 `起录失败: …`；
-    /// 停录成功 ⇒ 同步收干并尝试走 `record_landing` 进工程，失败如实报“已落盘但未进工程”。
     pub fn toggle_record(&mut self) {
         if let Some(session) = self.record.take() {
             self.stop_record(session);
@@ -1768,7 +1569,6 @@ impl App {
     }
 
     /// T-FIX-1020：收尾当前活跃录音（若有），复用既有 `stop_record` 的落盘/进工程/失败回执。
-    /// 返回此前是否真的在录音，供 `:q!` 等路径决定日志口径。
     fn finish_active_record(&mut self) -> bool {
         let session = some_or_return!(self.record.take(), false);
         self.stop_record(session);
@@ -1776,7 +1576,6 @@ impl App {
     }
 
     /// T-FIX-1020：危险命令的统一守卫。录音中拒绝继续，工程/会话/dirty 一位不动。
-    /// 返回 `true` 表示已拒绝，调用方必须立刻 `return`。
     fn guard_recording(&mut self, action: &str) -> bool {
         if self.record.is_some() {
             self.log_line(format!(
@@ -1890,9 +1689,6 @@ impl App {
     }
 
     /// 当前选中轨上的"包含式重叠 ⇒ 无 XF"读数（T-FIX-2002200）。
-    ///
-    /// 事实源是模型规划器的诊断，⛔ TUI 不自己判包含关系；底栏与
-    /// `:clipedit overlaps` 读的都是这一份。
     #[must_use]
     pub fn clip_fade_containment_notices(&self) -> Vec<yeban_app::host::ClipFadeContainmentNotice> {
         self.selected_track_id().map_or_else(Vec::new, |track_id| {
@@ -1901,9 +1697,6 @@ impl App {
     }
 
     /// 一次 fade 编辑后，把**当前轨**因这次编辑而仍然存在的"无 XF"逐条写进日志。
-    ///
-    /// 不保证"只有这次造成的"——诊断是工程当前状态的读数；同一轨先前的包含式
-    /// 重叠也照报，避免用户以为改这一条就与别的重叠无关。
     fn report_clip_fade_containment_notices(&mut self) {
         let notices = self.clip_fade_containment_notices();
         if notices.is_empty() {
@@ -2009,10 +1802,6 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------
-    // 每跳驱动（主循环以约 16 ms 一跳调用）
-    // ------------------------------------------------------------------
-
     /// 墙钟泵送 + 快照回收心跳 + 电平抽干。播放时位置按真实时间推进（控制面模式，无声）。
     pub fn tick(&mut self) {
         for message in self.sound.tick() {
@@ -2022,9 +1811,6 @@ impl App {
         self.retry_deferred_publish();
         self.report_audio_issues();
         let _ = self.host.heartbeat();
-        // 自动化采样必须每跳发生（与 GUI 的 `ProductionLoop::tick` 同一条纪律）：
-        // 工程缓存只在首跳/编辑后换一份，其余各跳传 `None` 复用缓存；若每跳都传
-        // `Some`，16 ms 一跳会克隆整份工程并清空去重表，代价与 GUI 不一致。
         if self.automation_project_pending {
             self.automation_project_pending = false;
             let project = self.project.clone();
@@ -2036,8 +1822,6 @@ impl App {
             let mut scratch = [MeterFrame::default(); 128];
             let drained = collector.drain_latest(&mut scratch);
             let master = self.project.master_bus_track_id;
-            // 同一份 SPSC 链的抽干结果按节点身份落到两处：主总线进底栏点阵，
-            // 其余逐轨进通道电平（⛔ 不旁路轮询、不另开一条近似值来源）。
             for frame in &scratch[..drained] {
                 if frame.node == master {
                     self.master_peak = frame.peak.max(self.master_peak * METER_DECAY);
@@ -2049,7 +1833,6 @@ impl App {
             if drained == 0 {
                 self.master_peak *= METER_DECAY;
             }
-            // 没有新帧的轨也照常衰减（画面不会停在上一帧的满格）。
             for peak in self.track_peaks.values_mut() {
                 *peak *= METER_DECAY;
             }
@@ -2078,10 +1861,6 @@ impl App {
         self.log_line(line);
     }
 
-    // ------------------------------------------------------------------
-    // 走带与编辑动作
-    // ------------------------------------------------------------------
-
     /// 播放/暂停切换（GUI `Space` 的落点，与 GUI 同一个宿主方法）。
     pub fn toggle_play(&mut self) {
         let reading = self.host.toggle_play();
@@ -2093,7 +1872,6 @@ impl App {
 
     /// 停止（位置保留）。
     pub fn stop(&mut self) {
-        // T-FIX-1020：停播前先收尾活跃录音（既有 stop_record 的落盘/进工程/失败回执）。
         if self.finish_active_record() {
             self.log_line("停播时已自动停录并收尾".to_owned());
         }
@@ -2109,22 +1887,14 @@ impl App {
     }
 
     /// 一次编辑的唯一落点：经撤销端口提交 `ops`（进提交史、可撤销），
-    /// 成功后以端口当前版刷新镜像并增量发布到引擎。
-    ///
-    /// `message` 是提交信息（英文，进 `history.dag`）；`what` 是状态行的人话
-    /// （中文）。提交被拒（模型校验不过）时工程一位不动、如实记日志。
     fn commit_edit(&mut self, message: &str, ops: Vec<Op>, what: &str) {
         let _ = self.commit_edit_result(message, ops, what);
     }
 
     /// [`commit_edit`] 的可判定版本：需要知道提交是否被模型拒绝的调用点
-    /// （跨轨移动要在拒绝时把目标轨高亮还原）用这个，⛔ 不把拒绝吞成成功。
     fn commit_edit_result(&mut self, message: &str, ops: Vec<Op>, what: &str) -> bool {
         match self.port.commit_ops(now_ms(), message, ops) {
             Ok(_) => {
-                // T-FIX-244：模型/撤销图已经变更 ⇒ 立即置脏，与引擎发布结局无关。
-                // 发布可能 Deferred（后台解码）或 Err（发布失败），两者都不能让
-                // `:q` 把这笔已提交编辑静默丢掉。
                 self.dirty = true;
                 self.sync_from_port();
                 self.publish_snapshot(what);
@@ -2138,20 +1908,6 @@ impl App {
     }
 
     /// `:clipedit`（别名 `:ce`）命令族：终端里对**真实写模型**的片段手柄做等价操作。
-    ///
-    /// 审计结论（T-FIX-2014303 复核，订正 T-FIX-1540）：GUI 编曲区已有片段整体拖动/框选
-    /// （`arrangement.slint` 的 `clip-*-body`），以及左右缘 trim 与 fade in/out 命中区
-    /// （`clip-*-trim-*` / `clip-*-fade-*`），分别走 `host::clip_trim_ops_for` /
-    /// `clip_fade_ops_for_many`；只有 `cycle-range-band` 仍是视图带（可编辑 loop 表示受
-    /// ADR-0060 约束）。所以这里承诺与 GUI 同源、且模型层真有的操作：
-    /// - 右缘时值 → `SetClipPlacementDuration`（共享 `clip_duration_ops_for_many`）；
-    /// - loop → `SetClipPlacementLoop`（共享 `clip_loop_ops_for_many`）；
-    /// - fade → `SetClipPlacementFade`（共享 `clip_fade_ops_for_many`，仅音频）。
-    /// - overlaps → 读模型规划器的包含式重叠诊断，显示"无 XF + duck"（T-FIX-2002200）。
-    ///
-    /// 左缘裁剪的模型与 GUI 命中区都已落（`clip_trim_ops_for` 的 `ClipTrimEdge::Start`、
-    /// `clip-<ulid>-trim-left`），但本命令族还没有把左侧换算接到这条模型批；因此仍
-    /// **响亮拒绝**，不造只有半截接线的假命令。
     fn command_clip(&mut self, rest: &str) {
         let args: Vec<&str> = rest.split_whitespace().collect();
         let Some(kind) = args.first().copied() else {
@@ -2279,8 +2035,6 @@ impl App {
                         let committed =
                             self.commit_edit_result("tui: set clip fade", ops, "片段淡入淡出");
                         if committed {
-                            // T-FIX-2002200：写淡值正是自动交叉淡化被启用的时刻；
-                            // 包含式重叠会在这里被显式跳过，必须同一拍告诉用户"无 XF"。
                             self.report_clip_fade_containment_notices();
                         }
                     }
@@ -2312,19 +2066,6 @@ impl App {
         }
     }
 
-    // T-FIX-2002051：高级编辑动作 `:quantize` / `:humanize` / `:phase-align` / `:otcp`。
-    //
-    // 缺口（活尖端 a7302712 实测）：TUI 只有 `:clipedit` 一族与 `:drum` / `:stems`，
-    // 量化/人性化/OTCP/相位对齐四项在 TUI 动作表、命令表与 `dispatch_gui_action`
-    // 里全部缺席；GUI 侧四项都有对话框（`host::wire_humanize_dialog`、
-    // `otcp_gui::wire_otcp_dialog`、`phase_align_gui::wire_phase_align_dialog`），
-    // MCP 侧四项都有工具（`quantizeClip` / `humanizeClip` /
-    // `plan_correct_pitch(+job)` / `plan_auto_align_tracks`）。本节不另造展开逻辑，
-    // 只把四项接到 TUI 的 `:命令` 形态：量化/人性化走 `host::*_ops_for`（与 GUI
-    // 对话框同一批 op），相位对齐走 `phase_align_auto::measure_phase_alignment`（与
-    // MCP / GUI 同一测量），OTCP 走 `otcp::submit_correction` / `job_data` /
-    // `delivery_for_job`（与 MCP / GUI 同一任务目录与收据）。
-
     /// 领域层 `Fault` 的人话文本（与 GUI `phase_align_gui::fault_text` 同一口径）。
     fn domain_fault_text(fault: &yeban_mcp::domain::error::Fault) -> String {
         match fault {
@@ -2334,11 +2075,6 @@ impl App {
     }
 
     /// 高级编辑（量化/人性化）的作用域：音符视图里用该视图的片段 + 已选音符；
-    /// 片段网格里用光标处片段（整段）。
-    ///
-    /// 返回（摆放身份 ULID 串，池条目身份，选区）：ULID 串是**摆放**身份 ——
-    /// `host::quantize/humanize_*_ops_for` 经 `clip_placement_for` 按摆放寻址，
-    /// 传池条目身份会解析不到（GUI 的 `selected_clip_ulid` 同样是摆放身份）。
     fn advanced_edit_scope(&self) -> Option<(String, EntityId, Option<BTreeSet<EntityId>>)> {
         if let Some(ListView::Notes {
             placement_id,
@@ -2375,13 +2111,6 @@ impl App {
     }
 
     /// `:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]`。
-    ///
-    /// 默认网格 240 tick = 960 PPQ 下的十六分音符（GUI 卷帘缺省网格同一值，
-    /// `host::roll_grid_ticks_for(4, Straight)`）；展开走
-    /// `host::quantize_clip_ops_for_with_swing`（与 GUI 人性化对话框的量化臂 /
-    /// MCP `quantizeClip` 同一批 `SetNoteTiming` + `SetNoteExpression`）。
-    /// 空展开按 T-FIX-1128 分三态：无音符 ⇒ 失败；强度 0 ⇒ 未改动；全在网格上 ⇒
-    /// 成功无变化（不提交空批次）。
     fn command_quantize(&mut self, rest: &str) {
         const USAGE: &str =
             "用法：:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]";
@@ -2466,12 +2195,6 @@ impl App {
     }
 
     /// `:humanize [种子，默认工程 rng_seed] [时间抖动 tick，默认 10] [力度抖动，默认 10]`。
-    ///
-    /// 缺省值与 GUI 人性化对话框一致（时间 10 tick、力度 10、种子取工程 `rng_seed`）；
-    /// 展开走 `host::humanize_clip_ops_for`（与 GUI 对话框 / MCP `humanizeClip`
-    /// 同一批 `SetNoteExpression` + `ModifyNoteVelocity`，种子先按轨派生）。
-    /// 两档抖动均为 0 时不提交（`humanize_clip_ops_for` 本身不跳过无变化音符，
-    /// 直接提交会留一步空撤销）。
     fn command_humanize(&mut self, rest: &str) {
         const USAGE: &str = "用法：:humanize [种子，默认工程随机种子] [时间抖动 tick，默认 10] [力度抖动 0..=127，默认 10]";
         let mut args = rest.split_whitespace();
@@ -2547,14 +2270,6 @@ impl App {
     }
 
     /// `:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]`。
-    ///
-    /// 轨可用轨道条里的 1 起序号或轨名精确匹配；缺省只测量（不提交），第 4 个参数
-    /// 写 `apply` 才提交补偿。测量走 `phase_align_auto::measure_phase_alignment`
-    ///（与 MCP `plan_auto_align_tracks` / GUI 相位对齐对话框同一测量与同一校验顺序：
-    /// `maxLagMs` → 两轨存在 → 两轨不同 → provider 测量 → 低相关门（仅 apply）→
-    /// 补偿窗）；provider 是 `RealPhaseAlignAutoProvider`（与总览 provider 共用会话
-    /// 上下文：工程目录 + 端口 CAS 池）。补偿以 `SetTrackDelay` / `SetTrackPolarity`
-    /// 经 `commit_edit` 一步提交。
     fn command_phase_align(&mut self, rest: &str) {
         const USAGE: &str = "用法：:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]（轨可用序号或轨名）";
         let mut args = rest.split_whitespace();
@@ -2654,16 +2369,6 @@ impl App {
     }
 
     /// `:otcp submit|status|apply …` 命令族。
-    ///
-    /// OTCP 是异步任务（外部 OpenTune 二进制在后台线程跑校正），TUI 不造第二套
-    /// 任务模型：提交 / 轮询 / 交付走 `otcp::submit_correction` / `job_data` /
-    /// `delivery_for_job`（与 MCP `plan_correct_pitch` / `yeban_correct_pitch_job` /
-    /// GUI OTCP 对话框同一任务目录、同一收据、同一校验：`keyRoot` / `scale` /
-    /// `mode` / `tuningHz` 先过 `otcp::validate_*`，再由 `submit_correction`
-    /// 做工程侧定位与双重校正检查）。提交默认 `auto_merge`（与 GUI 直接提交同口径，
-    /// 无提案审阅面）、`predict_only=false`、`note_ops` 为空。
-    /// 交付的 op（`SetAsset + SetClipAsset`）经 `commit_edit` 一步提交，成功后再
-    /// `mark_job_delivered`（与 GUI 直接交付同一顺序）。
     fn command_otcp(&mut self, rest: &str) {
         const USAGE: &str = "用法：:otcp submit <调根音 0..=11> <音阶> [模式，默认 snapNotes] [标准音 Hz，默认 440] | :otcp status <任务> | :otcp apply <任务>";
         let mut parts = rest.splitn(2, char::is_whitespace);
@@ -2838,7 +2543,6 @@ impl App {
     }
 
     /// `:clipedit trim/extend` 的唯一落点：先逐条算新时值，任何一条会掉到 0 就整批拒绝；
-    /// 通过后仍走共享 `clip_duration_ops_for_many`（op 构造点不复制）。
     fn apply_clip_duration_delta(&mut self, delta: i64, what: &str) {
         let ids = self.selected_clip_ids();
         if ids.is_empty() {
@@ -2881,10 +2585,6 @@ impl App {
     }
 
     /// 顶栏用的紧凑走带开关读数（窄终端也看得见；完整中文在
-    /// [`Self::transport_switches_line`]）。
-    ///
-    /// T-FIX-2005222：T-FIX-803 的三开关落点已由 T-FIX-1492 接上，但顶栏一直没
-    /// 有可见的残余差异 —— 这里只读既有的三个权威读数，⛔ 不新造状态、⛔ 不重算开关。
     #[must_use]
     pub fn transport_switch_badges(&self) -> String {
         let metronome = if self.project.transport.metronome_enabled {
@@ -2935,7 +2635,6 @@ impl App {
     }
 
     /// `:metronome [on|off|toggle]` 与 GUI `Action::ToggleMetronome` 的共同落点。
-    /// 事实源是工程文档，走 `Op::SetTransportConfig` 整体替换（另外两格逐字带上）。
     fn set_metronome(&mut self, arg: &str) {
         let old_config = self.project.transport;
         let next = match arg {
@@ -2996,21 +2695,15 @@ impl App {
     /// 以撤销端口的当前版刷新本地镜像（提交/撤销/重做后必走）。
     fn sync_from_port(&mut self) {
         self.project = self.port.project();
-        // T-FIX-1022：换工程 / 撤销删场景后旧的场景读数与选中下标立即作废。
         self.invalidate_scene_readout();
-        // 镜像换了 ⇒ 自动化缓存也要换一份；下一次 `tick` 用 `Some` 重新种子。
         self.automation_project_pending = true;
         self.refresh_track_ids();
-        // 音符视图的对象若已不在池中（撤销删池条目等），关掉视图，
-        // ⛔ 不留一个指向不存在片段的编辑面。
         if let Some(ListView::Notes { clip_id, .. }) = self.list_view
             && !self.project.clip_pool.contains_key(&clip_id)
         {
             self.list_view = None;
             self.note_selection.clear();
         }
-        // 音符身份选区随工程刷新：撤销/重做删掉的音符不能留在选区里，
-        // 否则下一次 Delete/微移会拿失效身份去撞模型。
         if matches!(self.list_view, Some(ListView::Notes { .. })) {
             let live: BTreeSet<EntityId> =
                 self.view_notes().into_iter().map(|note| note.id).collect();
@@ -3018,7 +2711,6 @@ impl App {
         } else {
             self.note_selection.clear();
         }
-        // 自动化视图同理：泳道所属音轨没了（撤销删轨），视图一并关掉。
         if let Some(ListView::Automation { track_id, .. }) = self.list_view
             && !self.project.tracks.contains_key(&track_id)
         {
@@ -3031,14 +2723,9 @@ impl App {
         let mark = EditMark::from_display(&self.port.display());
         match self.host.publish_project(&self.project, mark) {
             Ok(PublishOutcome::Published(_)) => {
-                // T-FIX-244：发布分支只管发布状态，不再负责置脏。
-                // 置脏在 commit_edit / apply_history_outcome 里跟着"模型已变更"走；
-                // 否则保存后一次延迟发布成功会把已清掉的 dirty 错误地置回。
                 self.publish_deferred = false;
                 self.log_line(format!("{what}（已发布到引擎）"));
             }
-            // ⭐ P0-7：SFZ／音频解码转到后台线程，本跳不发布；置位延后标记，
-            //    `tick` 每跳重试，就绪后自动完成发布（与 GUI 心跳同一口径）。
             Ok(PublishOutcome::Deferred) => {
                 self.publish_deferred = true;
                 self.log_line(format!("{what}（解码转后台，就绪后自动发布）"));
@@ -3051,9 +2738,6 @@ impl App {
     }
 
     /// ⭐ P0-7 延后发布的每跳重试：标记从端口显示态现算（与 `publish_snapshot`
-    /// 同一口径）；就绪 ⇒ 完成发布（T-FIX-244：只清延后标记，**不**标脏，
-    /// 标脏已移到编辑落点）；失败 ⇒ 响亮记日志并停止重试
-    /// （同一错误不再每 16 ms 刷一遍 —— 下一次编辑会重新触发发布）。
     fn retry_deferred_publish(&mut self) {
         if !self.publish_deferred {
             return;
@@ -3061,8 +2745,6 @@ impl App {
         let mark = EditMark::from_display(&self.port.display());
         match self.host.publish_project(&self.project, mark) {
             Ok(PublishOutcome::Published(_)) => {
-                // T-FIX-244：延迟发布成功只清延后标记，绝不改 dirty。
-                // dirty 由编辑本身负责；保存后这次成功不得把 dirty 置回 true。
                 self.publish_deferred = false;
                 self.log_line("后台解码就绪（已发布到引擎）".to_owned());
             }
@@ -3097,8 +2779,6 @@ impl App {
     fn apply_history_outcome(&mut self, what: &str, outcome: ActionOutcome) {
         match outcome {
             ActionOutcome::Changed { steps, .. } => {
-                // T-FIX-244：撤销/重做同样改了端口模型 ⇒ 立即置脏。
-                // 置脏只跟"模型是否变更"绑定，不在发布分支里做。
                 self.dirty = true;
                 self.sync_from_port();
                 self.publish_snapshot(&format!("{what} {steps} 步"));
@@ -3145,8 +2825,6 @@ impl App {
     }
 
     /// 混音微调（GUI `Cmd/Ctrl+Alt+方向` 的落点）：音量 ±1.0 dB / 声相 ±0.1，
-    /// 值域与 GUI 推子同一套夹紧（`FADER_MIN_DB..=FADER_MAX_DB` / `-1.0..=1.0`）。
-    /// 提交走 `Op::SetParam`（与 GUI 混音台推子松手同一条路径）。
     pub fn nudge_mixer(&mut self, param: MixerParam, direction: i32) {
         let id = some_or_return!(self.selected_track_id());
         let track = some_or_return!(self.project.tracks.get(&id));
@@ -3195,7 +2873,6 @@ impl App {
     }
 
     /// 当前片段操作的**身份集**：多选集非空时用它（身份序），否则回落光标处片段。
-    /// 批量删除 / 平移 / 复制 / 剪切 / 静音 / 复制副本共用这一个读点。
     #[must_use]
     pub fn selected_clip_ids(&self) -> Vec<String> {
         if !self.clip_selection.is_empty() {
@@ -3227,11 +2904,6 @@ impl App {
     }
 
     /// `v` 的唯一落点：未框选 ⇒ 以当前光标为锚点起框；已在框选 ⇒ 收框并保留选区。
-    ///
-    /// 终端没有指针拖拽，“矩形框选”落成 `v` + `h/l/j/k` 移动游标：网格里横轴按小节、
-    /// 纵轴按轨行；音符视图里横轴按吸附网格、纵轴按音高。命中判定走共享纯函数
-    /// [`bridge::clip_rect_hits`] / [`bridge::note_rect_hits`]（与 GUI 橡皮筋同一“严格相交”口径）。
-    /// 裸 `v` 入口：覆盖式框选（保留既有调用/判据语义）。
     pub fn toggle_visual_selection(&mut self) {
         self.toggle_visual_selection_with_mode(bridge::SelectionCombineMode::Replace);
     }
@@ -3243,13 +2915,6 @@ impl App {
     }
 
     /// 带组合模式的框选入口（T-FIX-1538）。
-    ///
-    /// - [`bridge::SelectionCombineMode::Replace`]（裸 `v`）：覆盖旧选；
-    /// - [`bridge::SelectionCombineMode::Union`]（`Shift+V`）：旧选 ∪ 新命中；
-    /// - [`bridge::SelectionCombineMode::Subtract`]（`Ctrl+Shift+V`）：旧选 − 新命中。
-    ///
-    /// 已在框选中时任何 V 键都只收框（沿用旧语义）。起框当刻即调用一次
-    /// [`App::refresh_visual_selection`]，于是锚点下的对象也按模式并入/减去。
     pub fn toggle_visual_selection_with_mode(&mut self, mode: bridge::SelectionCombineMode) {
         if self.visual.is_some() {
             let selected = if matches!(self.list_view, Some(ListView::Notes { .. })) {
@@ -3388,8 +3053,6 @@ impl App {
                 (tick_a, tick_b),
                 (visual.anchor_pitch, visual.pitch),
             );
-            // T-FIX-1538：不再覆盖式赋值，按框选模式与旧选并/差（共享原语）；
-            // union/subtract 对重复命中幂等，故游标移动期间反复重算不会累积偏差。
             self.note_selection =
                 bridge::selection_combine(&self.note_selection, hits, visual.mode);
             if let Some(index) = notes
@@ -3417,7 +3080,6 @@ impl App {
             (visual.anchor_track, visual.track),
             (tick_a, tick_b),
         );
-        // T-FIX-1538：按框选模式与旧选并/差（共享原语），不再覆盖式赋值。
         let hits = hits.into_iter().filter_map(|id| id.parse().ok());
         self.clip_selection = bridge::selection_combine(&self.clip_selection, hits, visual.mode);
         self.selected = visual.track.min(self.track_ids.len().saturating_sub(1));
@@ -3425,10 +3087,6 @@ impl App {
     }
 
     /// 混音复位到中性（GUI 双击复位的落点 `commit_mixer_reset` 的 TUI 形态，
-    /// `:mix reset volume|pan`）：音量 / 声相回到 0.0。
-    ///
-    /// 与 GUI 同一条口径：当前值按位已是 `0.0` ⇒ 不提交（静默无操作，只记
-    /// 一行「已是中性值」）；否则一次 `Op::SetParam` 到 0.0，可撤销。
     pub fn reset_mixer_param(&mut self, param: MixerParam) {
         let id = some_or_return!(self.selected_track_id());
         let track = some_or_return!(self.project.tracks.get(&id));
@@ -3444,9 +3102,6 @@ impl App {
                 format!("{} 声相", track.name),
             ),
         };
-        // 位比较（与 GUI `commit_mixer_reset` 同一口径）：`f32: PartialEq` 会把
-        // `-0.0 == 0.0` 判真，而这里要的是"一个字节都没变"—— `-0.0` 不是中性值，
-        // 复位应该把它改回 `0.0`。
         if current.to_bits() == 0.0_f32.to_bits() {
             self.log_line(format!("{what}已是中性值"));
             return;
@@ -3463,7 +3118,6 @@ impl App {
     }
 
     /// 选中轨的宏行（检查器"宏"行与 `:macro` 共用同一份读数）：
-    /// `1:0.50 · 2:0.25`（序号 1 起）；无宏 ⇒ `None`。
     #[must_use]
     pub fn macro_summary(&self) -> Option<String> {
         let id = self.selected_track_id()?;
@@ -3492,9 +3146,6 @@ impl App {
     }
 
     /// 写宏位置（GUI 宏面板滑块的落点 `Op::SetMacro` 的 TUI 形态，
-    /// `:macro <号> <值>`）：宏号与 `:auto macro` 同口径，0 起。
-    ///
-    /// 越界（无此宏）或值不在 `0.0..=1.0` ⇒ 响亮拒绝，工程不动。
     pub fn set_macro(&mut self, macro_index: usize, value: f32) {
         let id = some_or_return!(self.selected_track_id());
         let track = some_or_return!(self.project.tracks.get(&id));
@@ -3532,7 +3183,6 @@ impl App {
     }
 
     /// 选中轨的设备链行（检查器"设备链"行与 `:rack` 共用同一份读数）：
-    /// `1. Pro-Q 4 · 2. 混响（旁通）`（槽号 1 起）；无设备 ⇒ `None`。
     #[must_use]
     pub fn device_chain_summary(&self) -> Option<String> {
         let id = self.selected_track_id()?;
@@ -3556,9 +3206,6 @@ impl App {
     }
 
     /// 切换选中轨第 `slot` 格设备（0 起）的旁通（GUI 设备机架逐设备旁通开关
-    /// 的 TUI 形态，`:rack bypass <槽>`；槽号对用户 1 起，方法内 0 起）。
-    ///
-    /// 越界（无此格）⇒ 响亮拒绝，工程不动。走 `Op::SetDeviceBypassed`，可撤销。
     pub fn toggle_device_bypass(&mut self, slot: usize) {
         let id = some_or_return!(self.selected_track_id());
         let track = some_or_return!(self.project.tracks.get(&id));
@@ -3589,7 +3236,6 @@ impl App {
     }
 
     /// 列出预制（GUI 预制库面板的列出腿与 MCP `yeban_list_presets` 的同一份
-    /// `list_presets_json`，`:preset list`）：工厂 + 用户库。
     pub fn preset_list(&mut self) {
         let listing = yeban_mcp::domain::preset::list_presets_json("all", None);
         let rows = listing["presets"]
@@ -3615,7 +3261,6 @@ impl App {
     }
 
     /// 应用预制到选中轨（GUI 预制库「应用」与 MCP `yeban_apply_preset` 的同一条
-    /// `preset::build_apply_ops`，缺省五类；`:preset apply <id>`）。
     pub fn preset_apply(&mut self, preset_id: &str) {
         let id = some_or_return!(self.selected_track_id());
         let embedded = match self.embedded_preset_table() {
@@ -3670,8 +3315,6 @@ impl App {
     }
 
     /// 把选中轨另存为用户预制（GUI 预制库「另存当前轨为预制」与 MCP
-    /// `yeban_save_preset` 的同一条 `build_save_preset` + `write_user_preset_file`，
-    /// `:preset save <名>`；整轨快照，缺省不覆盖，同名响亮拒绝）。
     pub fn preset_save(&mut self, name: &str) {
         let id = some_or_return!(self.selected_track_id());
         let (preset, path, _) = match yeban_mcp::domain::preset::build_save_preset(
@@ -3699,7 +3342,6 @@ impl App {
     }
 
     /// 旁通 / 恢复选中轨当前预制的处理（GUI 预制库「旁通当前轨预制」与 MCP
-    /// `yeban_preset_bypass` 的同一条 `build_bypass_ops`，`:preset bypass on|off`）。
     pub fn preset_bypass(&mut self, bypassed: bool) {
         let id = some_or_return!(self.selected_track_id());
         let embedded = match self.embedded_preset_table() {
@@ -3746,7 +3388,6 @@ impl App {
     }
 
     /// 撤销端口的内嵌预制表（GUI `wire_preset_library` 的 `embedded_table` 同款：
-    /// 端口 `embedded_presets()` → `parse_embedded_presets`；失败原样回日志）。
     fn embedded_preset_table(
         &self,
     ) -> Result<BTreeMap<String, yeban_model::preset::Preset>, String> {
@@ -3755,8 +3396,6 @@ impl App {
     }
 
     /// 光标处的片段摆放（选中轨上）：优先「包含光标 tick 的摆放」，其次
-    /// 「起点 ≥ 光标 tick 的第一个摆放」；都没有返回 `None`。
-    /// 返回 `(轨道, 摆放身份, 摆放快照)`。
     fn clip_at_cursor(&self) -> Option<(EntityId, EntityId, ClipPlacement)> {
         let track_id = self.selected_track_id()?;
         let track = self.project.tracks.get(&track_id)?;
@@ -3776,8 +3415,6 @@ impl App {
     }
 
     /// 平移当前片段身份集 `bars` 小节（负数向左；片段网格焦点下的 `H`/`L`）。
-    /// 多选时整组共用同一 tick 位移（op 构造走 `host::clip_move_ops_for_many`），
-    /// 一次提交 = 一步撤销；光标跟到最早那条的新起点。
     pub fn move_clip_at_cursor(&mut self, bars: i32) {
         let ids = self.selected_clip_ids();
         if ids.is_empty() {
@@ -3806,7 +3443,6 @@ impl App {
     }
 
     /// 进入跨轨移动两段式手势（T-FIX-1539）：冻结当前片段身份集，目标轨初值
-    /// 就是当前高亮轨；随后 `j/k` 只移动高亮，`Enter` 才提交。
     pub fn begin_clip_move_to_track(&mut self) {
         if self.clip_move_target.is_some() {
             self.log_line("已在跨轨移动模式：j/k 选目标轨，Enter 确认，Esc 取消".to_owned());
@@ -3827,8 +3463,6 @@ impl App {
             .get(origin_row)
             .and_then(|id| self.project.tracks.get(id))
             .map_or_else(|| "未知轨".to_owned(), |track| track.name.clone());
-        // 框选态在进入时结束：移动模式只消费已经算好的身份集，不再让
-        // j/k 同时改框选游标；Esc 退出移动模式也不会把框选重新打开。
         self.visual = None;
         self.clip_move_target = Some(ClipMoveTarget { ids, origin_row });
         self.log_line(format!(
@@ -3876,9 +3510,6 @@ impl App {
     }
 
     /// 提交跨轨移动：组内所有成员共用 `目标行 − 进入时行` 的行位移。
-    ///
-    /// 拒绝口径：目标/任一成员越出显示轨范围（含主总线）、任一成员片段类型
-    /// 与目标轨不符、源摆放已消失、提交被模型拒绝。拒绝时工程不动，高亮还原。
     fn commit_clip_move_to_track(&mut self) {
         let session = some_or_return!(self.clip_move_target.take());
         let target_row = self.selected;
@@ -3968,10 +3599,7 @@ impl App {
         self.log_line(format!("跨轨移动被拒绝：{reason}（工程与高亮已保持原状）"));
     }
 
-    ///
     /// 配方与 GUI 的 `track-delete` 回调同源：`bridge::track_delete_ops_on`
-    /// 先断开所有引用该轨的边、再取走路由节点、最后取走音轨，整批一步撤销。
-    /// 主总线由 bridge 逐字拒绝（「主总线（Master）不可删除」），这里照原样回执。
     pub fn delete_selected_track(&mut self) {
         let Some(track_id) = self.selected_track_id() else {
             self.log_line(format!(
@@ -3992,8 +3620,6 @@ impl App {
     }
 
     /// 改当前片段身份集的时值（`Shift+←/→`，GUI `ResizeSelectionDuration` 在编曲区的
-    /// 落点）：一档 = 一个吸附网格，逐条夹到 `≥ 1` tick，走共享
-    /// `host::clip_duration_ops_for_many`；一次提交 = 一步撤销。
     pub fn resize_selected_clips_by_grid(&mut self, direction: i8) {
         let ids = self.selected_clip_ids();
         if ids.is_empty() {
@@ -4011,7 +3637,6 @@ impl App {
     }
 
     /// 把当前音频片段身份集按毫秒微移（`Cmd/Ctrl+Shift+←/→` 与 `+Alt` 的落点）。
-    /// 毫秒→采样换算与夹紧都在共享 `host::clip_ms_nudge_ops_for_many`（与 GUI 同一条）。
     pub fn nudge_selected_clips_ms(&mut self, step: MsStep, direction: i8) {
         let ids = self.selected_clip_ids();
         if ids.is_empty() {
@@ -4035,7 +3660,6 @@ impl App {
     }
 
     /// 多选一次删光、一步撤销；走 GUI 同一 `host::clip_delete_ops_for_many`（只删摆放，
-    /// 池条目不动）。删除后身份集清空（陈旧身份不再参与下一次按键）。
     pub fn delete_clip_at_cursor(&mut self) {
         let ids = self.selected_clip_ids();
         if ids.is_empty() {
@@ -4053,15 +3677,7 @@ impl App {
         self.log_line(format!("已删除 {count} 个选中片段"));
     }
 
-    // ------------------------------------------------------------------
-    // 三期：切分 / 复制粘贴 / 片段改名 / 音符编辑 / 池条目删除
-    // （核心能力审计见 docs/phase3-core-audit.md；全部经 commit_edit 提交）
-    // ------------------------------------------------------------------
-
     /// 在播放头处切分光标处片段（GUI `Ctrl+T` 的落点）。
-    /// op 组合与 GUI 共用 `yeban_app::host::clip_split_ops_for`（同一构造点）：
-    /// 左半缩短、跨点音符截断续接、右半是新池条目 + 新摆放，一步撤销。
-    /// 切分点不严格落在片段内部时组合为空，如实报不可切（先 `:seek` 到片段内）。
     pub fn split_clip_at_playhead(&mut self) {
         let ids = self.selected_clip_ids();
         if ids.is_empty() {
@@ -4085,7 +3701,6 @@ impl App {
     }
 
     /// 复制当前片段身份集到进程内剪贴板（GUI `Ctrl+C` 的落点）。
-    /// 多选逐份存（身份序），`clipboard` 保留首份镜像（既有单选判据读它）。
     pub fn copy_clip_at_cursor(&mut self) {
         let ids = self.selected_clip_ids();
         let mut copied = Vec::new();
@@ -4117,9 +3732,6 @@ impl App {
     }
 
     /// 把剪贴板粘贴到选中轨的光标处（GUI `Ctrl+V` 的落点）。
-    /// 多选：最早一份落在光标，其余按来源起点差顺延（组内相对位置不变），
-    /// 每份 `AddClip` + `AddClipPlacement` 由 GUI 同一 `host::clipboard_paste_ops_for_entry`
-    /// 构造，一次提交、一步撤销；选区迁到新摆放集。
     pub fn paste_clipboard(&mut self) {
         let mut entries = if self.clip_clipboard.is_empty() {
             self.clipboard.clone().into_iter().collect::<Vec<_>>()
@@ -4194,7 +3806,6 @@ impl App {
     }
 
     /// 复制当前片段身份集（`Ctrl+D`，GUI `duplicate_selected_clip_placement` 同口径）：
-    /// 每份新身份副本落在原摆放之后，一次提交、一步撤销；选区迁到副本。
     pub fn duplicate_selected_clips(&mut self) {
         let ids = self.selected_clip_ids();
         if ids.is_empty() {
@@ -4239,7 +3850,6 @@ impl App {
     }
 
     /// 打开音符视图（对象 = 光标处片段；必须是 MIDI 片段）。
-    /// 裸 `n` 与 `:notes` 的共同落点。
     pub fn open_notes_view(&mut self) {
         let Some((track_id, placement_id, placement)) = self.clip_at_cursor() else {
             self.log_line("光标处无片段：先把光标移到片段上".to_owned());
@@ -4263,10 +3873,6 @@ impl App {
     }
 
     /// 音符视图内全选当前作用域（`Ctrl+A` / `SelectAllNotes` 的 TUI 落点）。
-    ///
-    /// 作用域 = 当前音符视图的对象片段（TUI 的可见音符集就是它），⛔ 不跨片段
-    /// 偷偷选用户没看到的音符。空片段 ⇒ 清空选区并消费这一键（语义是“选中全部”，
-    /// 全部为空就是空集），但日志如实说“没有可选的音符”。
     pub fn select_all_notes(&mut self) {
         if !matches!(self.list_view, Some(ListView::Notes { .. })) {
             self.log_line("全选音符只在音符视图内接入（片段网格里按 n 打开）".to_owned());
@@ -4312,8 +3918,6 @@ impl App {
     }
 
     /// 打开工程后自动跑：扫描已装音源 + 识别缺音源；有缺就打开引导视图。
-    ///
-    /// 不联网（打开工程不应卡在目录请求）；`:sounds` 才显式拉在线目录。
     pub fn refresh_sound_guidance(&mut self) {
         self.sound
             .open_guidance(&self.project, self.project_path.as_deref());
@@ -4429,7 +4033,6 @@ impl App {
     }
 
     /// 解析 `:instrument` / `:effect` 的轨参数：缺省或 `.`/`selected`/`-`
-    /// 用当前选中轨；显式序号/名字走 `resolve_track_arg`（与相位对齐同一口径）。
     fn track_for_sound_command(&self, argument: Option<&str>) -> Result<EntityId, String> {
         match argument {
             None | Some("." | "selected" | "-") => self
@@ -4590,7 +4193,6 @@ impl App {
                 silent_regions,
                 decoded_samples,
             } => {
-                // 缺件点名具体文件（与 GUI 共用同一文案），不只报数量。
                 let detail = if missing_files > 0 {
                     yeban_app::bridge::instrument_missing_samples_reason(
                         path,
@@ -4619,10 +4221,6 @@ impl App {
     }
 
     /// 打开统一浏览器（T-FIX-2002052，`:browse` 的落点）。
-    ///
-    /// 音色快照只在这里拍一次：`scan_installed` 递归走盘（T-FIX-434 的病灶），
-    /// 打开时扫一次、行里只留结果，⛔ 不在渲染/按键里重扫。没有选中轨时响亮
-    /// 拒绝，不开空视图。
     pub fn open_browser_view(&mut self) {
         self.open_browser_view_query("");
     }
@@ -4637,7 +4235,6 @@ impl App {
             self.log_line("浏览器打不开：选中轨不在工程里".to_owned());
             return;
         };
-        // 先把轨名拷出来：下面的 log_line 要 &mut self，⛔ 不能让 track 的借用跨过去。
         let track_name = track.name.clone();
         let (timbres, warning) = snapshot_browser_timbres();
         if let Some(warning) = warning {
@@ -4657,9 +4254,6 @@ impl App {
     }
 
     /// 浏览器整张清单的行快照（T-FIX-2002052）：音色区（打开时拍的快照）＋
-    /// 设备区（选中轨设备链现算）＋效果区（三台内置效果器，静态）。
-    ///
-    /// 没有选中轨时返回空（打开时已拦过，这里是防御）。
     #[must_use]
     pub fn browser_rows(&self) -> Vec<BrowserRow> {
         let track_id = some_or_return!(self.selected_track_id(), Vec::new());
@@ -4689,9 +4283,6 @@ impl App {
     }
 
     /// 浏览器内 `Enter`：按选中行的种类应用（T-FIX-2002052）。
-    ///
-    /// 空操作一律响亮拒绝或报无需改动，⛔ 不静默提交、不制造"什么也没改"的
-    /// 一步撤销历史。
     pub fn browser_apply_selected(&mut self) {
         let Some(ListView::Browser { selected }) = self.list_view else {
             return;
@@ -4741,8 +4332,6 @@ impl App {
     fn browser_apply_timbre(&mut self, timbre: BrowserTimbre) {
         let track_id = some_or_return!(self.selected_track_id());
         let track = some_or_return!(self.project.tracks.get(&track_id));
-        // 总线轨没有自己的乐器（与 MCP `build_apply_ops` 的 instrument 类
-        // 拒绝同一口径）；效果仍可装（走「效果」区，与 GUI 主总线设备腿同理）。
         if matches!(track.kind, TrackKind::AuxReturn | TrackKind::Master) {
             self.log_line(format!(
                 "「{}」是 {:?} 轨，没有自己的乐器，换乐器不适用；效果仍可从「效果」区装",
@@ -4792,12 +4381,6 @@ impl App {
     }
 
     /// 把选中轨的乐器换成内置合成器（T-FIX-2002052）。
-    ///
-    /// 语义与引擎的裁决一致（`鼓机 ＞ SFZ ＞ 复音`，模型允许采样器绑定与
-    /// 设备并存）：只动乐器本身 —— 有采样器绑定时先解绑（`SetTrackSampler`
-    /// 到 `None`），没有乐器设备时在 0 号槽插一台默认合成器；已有默认
-    /// 合成器且无绑定时报"无需改动"。已有**非默认**乐器设备时响亮拒绝，
-    /// ⛔ 不静默拆掉用户调过的乐器（先在「设备」区按 `Delete` 删掉它再换）。
     fn browser_assign_synth(&mut self, track_id: EntityId) {
         let track = some_or_return!(self.project.tracks.get(&track_id));
         if track.sampler.is_none()
@@ -4852,9 +4435,6 @@ impl App {
     }
 
     /// 浏览器内 `Delete`：只删「设备」区的行（T-FIX-2002052）。
-    ///
-    /// 走 GUI 同一条删设备腿 `device_remove_ops_on`（按设备身份寻址，
-    /// `previous_device` 供撤销复原），一步可撤销。
     pub fn delete_selected_browser_device(&mut self) {
         let Some(ListView::Browser { selected }) = self.list_view else {
             return;
@@ -4883,7 +4463,6 @@ impl App {
     }
 
     /// 音符视图的对象片段的音符快照（按 (起点, 音高, 身份) 排序）。
-    /// 视图外或对象不是 MIDI 片段时返回空。
     #[must_use]
     pub fn view_notes(&self) -> Vec<MidiNote> {
         let Some(ListView::Notes { clip_id, .. }) = self.list_view else {
@@ -4919,7 +4498,6 @@ impl App {
     }
 
     /// 列表视图内的选中下标移动（Vi `j/k` 与 `gg/G` 按视图分流到这里）。
-    /// 音符视图把“移动”落到单选：新行成为唯一选中项，锚点随行。
     fn view_move_selection(&mut self, delta: i32) {
         if matches!(self.list_view, Some(ListView::Sounds)) {
             self.sound.move_selection(delta);
@@ -5043,7 +4621,6 @@ impl App {
     }
 
     /// 当前身份选区的规范身份串（交给 GUI 同一批纯函数 `delete_ops_for` /
-    /// `nudge_ops_for` / `resize_duration_ops_for` 用）。
     fn selected_note_ulids(&self) -> Vec<String> {
         self.selected_notes()
             .iter()
@@ -5052,10 +4629,6 @@ impl App {
     }
 
     /// 批量移动身份选区（`MoveNote` 增量；起点不为负、音高夹 0..=127）。
-    ///
-    /// 走 GUI 的同一个纯函数 `yeban_app::host::nudge_ops_for`：整组共用一个位移，
-    /// 夹到所有选中音符都合法的区间（不是逐音符各挪各的）。空批（没有选区 /
-    /// 整块在边界）⇒ 不提交、如实记日志，⛔ 不写空 op。
     pub fn move_selected_note(&mut self, delta_tick: i64, delta_pitch: i8) {
         let ids = self.selected_note_ulids();
         if ids.is_empty() {
@@ -5072,12 +4645,6 @@ impl App {
     }
 
     /// 改选中音符的时值（`Shift+←/→`，`[UI-NOTE-005]` 项 3）。
-    ///
-    /// 换算与 batch 构造都走 GUI 的**同一对**纯函数：
-    /// `yeban_app::host::resize_duration_delta_for`（一档 = 一个吸附网格，
-    /// 与无修饰 `←/→` 的平移同一个常量）与 `resize_duration_ops_for`
-    /// （`Op::SetNoteTiming`，保住音符身份；逐音符夹紧到 1 tick 下限）。
-    /// 空批（没选区 / 已在下限 / Δ = 0）⇒ ⛔ 不写空 op、如实记日志。
     pub fn resize_selected_note_by_grid(&mut self, direction: i8) {
         if !matches!(self.list_view, Some(ListView::Notes { .. })) {
             self.log_line("改时值只在音符视图内接入（片段网格里按 n 打开）".to_owned());
@@ -5098,8 +4665,6 @@ impl App {
     }
 
     /// 在光标处加一个音符（音符视图内裸 `a`）：新身份，起点 = 光标在
-    /// 片段内的相对 tick，音高 = 选中音符的音高（无选中时 60），
-    /// 时值 = 一拍，力度 = 100（`MidiNote::new` 的缺省力度）。
     pub fn add_note_at_cursor(&mut self) {
         let Some(ListView::Notes {
             track_id,
@@ -5129,7 +4694,6 @@ impl App {
             }],
             "加音符",
         );
-        // 选中新加的音符（按排序后的位置回填锚点与唯一选区）。
         let position = self.view_notes().iter().position(|n| n.id == note_id);
         if let Some(index) = position {
             self.select_note_at(index);
@@ -5137,10 +4701,6 @@ impl App {
     }
 
     /// 删除当前身份选区（音符视图内 `Delete` 的落点；一次提交 = 一步撤销）。
-    ///
-    /// 走 GUI 同一纯函数 `yeban_app::host::delete_ops_for`：把选区身份解析成
-    /// `Op::DeleteNote` 集合（自带 `previous_note` 撤销载荷）。空批（没有选区 /
-    /// 身份都已不存在）⇒ 如实记日志，⛔ 不猜一个对象去删。
     pub fn delete_selected_note(&mut self) {
         let ids = self.selected_note_ulids();
         if ids.is_empty() {
@@ -5175,7 +4735,6 @@ impl App {
     }
 
     /// 复制当前音符身份集（音符视图内 `Ctrl+C`；GUI `clipboard_copy_notes` 同口径：
-    /// 只按身份从 `clip_pool` 取音符，取不到就响亮回执）。
     pub fn copy_selected_notes(&mut self) {
         let ids = self.selected_note_ulids();
         if ids.is_empty() {
@@ -5193,8 +4752,6 @@ impl App {
     }
 
     /// 粘贴音符剪贴板到当前音符视图片段的**光标 tick**（`Ctrl+V`）。
-    /// op 构造走 GUI 同一 `host::note_paste_ops_for`（组内相对节奏不变、新身份）；
-    /// 光标不在片段内 ⇒ 该函数回空，这里响亮说明、⛔ 不静默夹到边界。
     pub fn paste_note_clipboard(&mut self) {
         if self.note_clipboard.is_empty() {
             self.log_line("音符剪贴板为空：先在音符视图内 Ctrl+C".to_owned());
@@ -5252,7 +4809,6 @@ impl App {
     }
 
     /// 复制当前音符身份集（`Ctrl+D`；GUI `duplicate_ops_for` 同一构造：新身份、
-    /// 右移一个吸附网格、留在原片段，一次提交、一步撤销，选区迁到副本）。
     pub fn duplicate_selected_notes(&mut self) {
         let ids = self.selected_note_ulids();
         if ids.is_empty() {
@@ -5286,7 +4842,6 @@ impl App {
     }
 
     /// 改选中音符的时值（音符视图内 `<`/`>`）：一步 = 一拍，
-    /// 下限 = 一个吸附网格（240 tick，与 GUI 微移网格同值），走 `SetNoteTiming`。
     pub fn resize_selected_note(&mut self, beats: i32) {
         let step = i64::try_from(self.ticks_per_beat()).unwrap_or(i64::MAX) * i64::from(beats);
         let minimum = i64::try_from(yeban_app::host::ROLL_SNAP_GRID_TICKS).unwrap_or(240);
@@ -5318,7 +4873,6 @@ impl App {
     }
 
     /// 改选中音符的力度（音符视图内 `-`/`+` 分流）：±10，夹 1..=127，
-    /// 走 `ModifyNoteVelocity`。
     pub fn nudge_selected_note_velocity(&mut self, delta: i32) {
         let mut ops = Vec::new();
         for (track_id, clip_id, note) in self.selected_notes() {
@@ -5342,8 +4896,6 @@ impl App {
     }
 
     /// 删除选中的片段池条目（池视图内 `Delete` 的落点；`Op::RemoveClip`）。
-    /// 被摆放引用时模型以 `ClipInUse` 硬拒，拒绝原因经提交口如实记日志，
-    /// ⛔ 不代删摆放。
     pub fn delete_selected_pool_entry(&mut self) {
         let Some(ListView::Pool { selected }) = self.list_view else {
             return;
@@ -5432,23 +4984,13 @@ impl App {
         self.selected = usize::try_from(next).unwrap_or(0);
     }
 
-    // ------------------------------------------------------------------
-    // 主视图（Session / Arrangement）—— T-FIX-76 第 3 项
-    // ------------------------------------------------------------------
-
     /// 切换主视图（GUI `F5`/`F6` 与 `ui/switch_main_view` 的 TUI 等价落点）。
-    ///
-    /// 枚举本身是 GUI 的 [`View`]（同一个类型、同一组白名单值），TUI 只是换渲染：
-    /// `Arrangement` 画线性时间轴（片段网格），`Session` 画场景 × 轨道矩阵。
-    /// 切换视图**不改工程、不提交任何 op**（视图态与 GUI 一样住在会话里）。
     pub fn set_view(&mut self, view: View) {
         if self.view == view {
             self.log_line(format!("已在{}视图", view_label(view)));
             return;
         }
         self.view = view;
-        // 音符/池/自动化三种列表视图都是 Arrangement 的内容变体，切到 Session
-        // 后没有落点：关掉（⛔ 不留一个看不见却还在吃键的编辑面）。
         if view == View::Session && self.list_view.is_some() {
             self.list_view = None;
             self.log_line("切到 Session 视图：已关闭片段网格的列表视图".to_owned());
@@ -5852,16 +5394,6 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------
-    // 轨道高度（每轨基准 + 全局乘子）—— T-FIX-76 第 2 项
-    // ------------------------------------------------------------------
-    //
-    // 两个旋钮与一条公式全部来自 `yeban_app::bridge`（GUI 的同一份视图态）：
-    // `effective = clamp(base × percent / 100, MIN_TRACK_HEIGHT_PX, MAX_TRACK_HEIGHT_PX)`
-    // 只在 `effective_track_height_px` 里发生一次。TUI 额外做的唯一一件事是
-    // **离散化**：把有效像素折成终端行数 `ceil(px / DEFAULT_TRACK_HEIGHT_PX)` ——
-    // 它不夹紧、不改变有效值，因此不存在第二处边界。
-
     /// 全局高度乘子（百分比；100 = 不缩放）。
     #[must_use]
     pub fn height_percent(&self) -> u32 {
@@ -5901,8 +5433,6 @@ impl App {
     }
 
     /// GUI `Cmd/Ctrl+↓/↑` 的垂直缩放入口：与 GUI `host::zoom_vertical_step`
-    /// 同一步长（20%）与 40..300 夹紧，落到本 TUI 既有的 `set_height_percent`
-    /// （`:height%` 的同一个旋钮），⛔ 不另造一份高度模型。
     fn nudge_vertical_zoom(&mut self, zoom_in: bool) {
         let raw = self.height_percent();
         let current = if raw == 0 {
@@ -5919,7 +5449,6 @@ impl App {
     }
 
     /// 设选中轨的**基准**行高（像素；`0` = 取消覆盖，回到默认）。与
-    /// `ui/set_track_height` 的 `heightPx` 同口径（⚠ 该方法的 `0` 同样表示取消覆盖）。
     pub fn set_track_height_px(&mut self, px: u32) {
         let Some(track_id) = self.selected_track_id() else {
             self.log_line("先选中一条轨道，再调轨道高度".to_owned());
@@ -5938,9 +5467,6 @@ impl App {
     }
 
     /// 选中轨基准行高按 `delta` 像素调整（`Alt+Shift+↑/↓`）。
-    ///
-    /// 向下减到 0 以下是"取消覆盖"（`TrackHeightLayout::set_track_px` 对 `0`
-    /// 的既有语义），⛔ 不在这里另造一个"最小基准"。
     pub fn nudge_track_height_px(&mut self, delta: i32) {
         let Some(track_id) = self.selected_track_id() else {
             self.log_line("先选中一条轨道，再调轨道高度".to_owned());
@@ -5963,15 +5489,7 @@ impl App {
         self.log_line(line);
     }
 
-    // ------------------------------------------------------------------
-    // 移轨（显示顺序绝对位置）—— T-FIX-76 第 1 项
-    // ------------------------------------------------------------------
-
     /// 把选中轨在**显示顺序**里移动 `delta` 格（`J`/`K`，计数前缀 = 格数）。
-    ///
-    /// 与 `yeban_move_track` 同一组拒绝：主总线不可移（不在 `display_track_ids`
-    /// 里 ⇒ 同一条拒绝理由）、越界不可移；落点都是同一条 [`Op::MoveTrack`]
-    /// （绝对下标形态，`0` 起），⛔ 不另造相对下标的 op。
     pub fn move_selected_track(&mut self, delta: i32) {
         if delta == 0 {
             return;
@@ -5999,10 +5517,6 @@ impl App {
     }
 
     /// 把选中轨移到**绝对位置** `new_index`（`0` 起，与 `yeban_move_track` 的
-    /// `newIndex` 同口径；`:move <index>` 的落点）。
-    ///
-    /// 预校验逐条镜像 MCP 的 `plan_move_track`：不存在 → 主总线拒绝 →
-    /// 越界拒绝（报出轨道条数）→ 原地拒绝；通过后才提交一条 op。
     pub fn move_selected_track_to(&mut self, new_index: usize) {
         let Some(track_id) = self.selected_track_id() else {
             self.log_line("先选中一条轨道，再移轨".to_owned());
@@ -6028,8 +5542,6 @@ impl App {
     }
 
     /// 新建一条轨并选中它：`:track` 与 GUI `Cmd/Ctrl+Shift+N`（`Action::NewTrack`）
-    /// 共用这一条落点，配方来自 `bridge::track_create_ops`（与 GUI 新建轨同源）。
-    /// 失败时如实写日志，⛔ 不静默，也不留下半条轨。
     fn create_track_from_kind(&mut self, kind: NewTrackKind, label: &str) {
         match bridge::track_create_ops(&self.project, kind) {
             Ok(ops) => {
@@ -6072,15 +5584,10 @@ impl App {
             }],
             &format!("「{name}」移到第 {} 位", new_index + 1),
         );
-        // 选中跟随被移动的轨（不是跟随下标：下标在移动后指向别的轨）。
         if let Some(index) = self.track_ids.iter().position(|id| *id == track_id) {
             self.selected = index;
         }
     }
-
-    // ------------------------------------------------------------------
-    // 自动化编辑（`yeban_edit_automation` 的 TUI 入口）—— T-FIX-76 第 4 项
-    // ------------------------------------------------------------------
 
     /// 打开选中轨的自动化泳道（`p` = 音量、`P` = 声相、`:auto <volume|pan>`）。
     pub fn open_automation_view(&mut self, kind: AutomationKind) {
@@ -6096,11 +5603,6 @@ impl App {
     }
 
     /// 打开任意目标（六类同一入口）：**先对账、再开视图**。
-    ///
-    /// 对账走 [`AutomationTarget::validate_against`] —— 设备槽 / 参数序 / 宏号越界、
-    /// 路由边不存在、CC 控制器越界都在这里被拒，错误文本是模型给的那条具体错误。
-    /// 被拒时 ⛔ **不开视图、不建泳道**（默认不能静默）；成功时视图只是"打开目标"，
-    /// 泳道本身由首个 `Op::SetAutomationPoint` 落地（模型语义：空泳道不落盘）。
     pub fn open_automation_target(&mut self, target: AutomationTarget) {
         let track_id = target.track_id();
         if let Err(error) = target.validate_against(&self.project) {
@@ -6129,7 +5631,6 @@ impl App {
     }
 
     /// 目标的人读名（**与 GUI 同一命名口径**：直接调 `yeban_app::automation::target_label`，
-    /// ⛔ TUI 里不再写一份"设备参数叫什么"的规则）。
     #[must_use]
     pub fn target_display_name(&self, target: &AutomationTarget) -> String {
         self.project.track(&target.track_id()).map_or_else(
@@ -6148,7 +5649,6 @@ impl App {
     }
 
     /// 选中轨上**已有**的自动化泳道（`(目标, 点数)`，按 `AutomationTarget::Ord` 升序 ——
-    /// `BTreeMap` 迭代序，与 GUI 投影同一序）。
     #[must_use]
     pub fn automation_lanes(&self) -> Vec<(AutomationTarget, usize)> {
         let track_id = some_or_return!(self.selected_track_id(), Vec::new());
@@ -6193,15 +5693,6 @@ impl App {
     }
 
     /// `:auto` 的完整语法（批 5：六类目标同一入口）。
-    ///
-    /// - `:auto`：列出选中轨**已有**的泳道（序号 · 目标名 · 单位 · 点数）；
-    /// - `:auto <序号>`：打开清单里的那一条；
-    /// - `:auto volume` / `:auto pan`：既有的两条快捷泳道；
-    /// - `:auto send <路由边ULID>` / `:auto device <设备槽> <参数序>` /
-    ///   `:auto macro <宏号>` / `:auto cc <0-127>`：打开四类目标泳道。
-    ///
-    /// 选择面沿用 TUI 既有惯例（命令 + 序号清单），⛔ 不新造控件框架；
-    /// 目标是否存在由 [`App::open_automation_target`] 的对账决定。
     fn command_automation(&mut self, rest: &str) {
         const USAGE: &str = "用法：:auto（列现有泳道）｜:auto <序号>｜:auto volume|pan｜:auto send <路由边ULID>｜:auto device <设备槽> <参数序>｜:auto macro <宏号>｜:auto cc <0-127>";
         if self.selected_track_id().is_none() {
@@ -6243,8 +5734,6 @@ impl App {
                 Ok(macro_index) => self.open_automation_view(AutomationKind::Macro { macro_index }),
                 Err(_) => self.log_line(format!("宏号 `{index}` 必须是非负整数")),
             },
-            // CC 先按 `u8` 解析（128..=255 能被 `u8` 收下，再由模型的对账拒掉）——
-            // ⛔ 不在 TUI 里另定一条 0..=127 的规则，域的唯一出处是 `validate_against`。
             ["cc", controller] => match controller.parse::<u8>() {
                 Ok(controller) => self.open_automation_view(AutomationKind::MidiCc { controller }),
                 Err(_) => self.log_line(format!("控制器号 `{controller}` 必须是 0..=255 的整数")),
@@ -6267,10 +5756,6 @@ impl App {
     }
 
     /// 当前泳道在**选中点精确 tick** 处的三态读数（走模型唯一求值入口）。
-    ///
-    /// 没有选中的点（空泳道）时回退到小节光标 tick，保持“开视图即可设点”的
-    /// 原有行为；一旦有选中点，读数必须跟着点的精确 tick，不能跟着小节光标走
-    /// —— 小节光标只到小节边界，`tick=1920` 的点会读成 `tick=0`。
     #[must_use]
     pub fn automation_readout(&self) -> Option<AutomationReadout> {
         self.automation_readout_at(self.automation_edit_tick())
@@ -6339,25 +5824,17 @@ impl App {
     }
 
     /// 在**选中点的精确 tick** 写一个自动化点（没有选中点时退回小节光标；
-    /// 一条 `Op::SetAutomationPoint`，可撤销）。
-    ///
-    /// 与 `yeban_edit_automation` 同一条值域闸门：非有限或越出有效值域 ⇒
-    /// **响亮拒绝**（⛔ 不夹紧 —— 夹紧会让"用户写的值"与"落盘的值"不一致）。
-    /// 同 tick 的点按**既有身份**更新（与 MCP 的"重复写入是更新，不是堆积"同一承诺）。
     pub fn set_automation_value(&mut self, value: f32) {
         let tick = self.automation_edit_tick();
         self.set_automation_value_at(tick, value);
     }
 
     /// [`Self::set_automation_value`] 的显式 tick 版本；`add_automation_point_at_cursor`
-    /// 必须落在小节光标，而不是被选中的别的点。
     fn set_automation_value_at(&mut self, tick: u64, value: f32) {
         let Some(target) = self.automation_target() else {
             self.log_line("先开自动化视图（p 音量 / P 声相 / :auto ...），再设点".to_owned());
             return;
         };
-        // 视图开着时设备槽 / 宏 / 路由边也可能被撤销掉 ⇒ 每次写入前再对一次账，
-        // ⛔ 不往一个不存在的目标上写点（模型的存在性检查只在求值入口，写点不查）。
         if let Err(error) = target.validate_against(&self.project) {
             self.log_line(format!(
                 "目标 {} 在工程里不存在：{error}（拒绝写点）",
@@ -6441,7 +5918,6 @@ impl App {
     }
 
     /// 删除当前选中的自动化点（按选中点的**精确 `point.tick`**，不再按小节截断；
-    /// `Op::RemoveAutomationPoint`，可撤销）。
     pub fn remove_automation_point_at_cursor(&mut self) {
         let Some(target) = self.automation_target() else {
             self.log_line("先开自动化视图（p 音量 / P 声相），再删点".to_owned());
@@ -6464,9 +5940,6 @@ impl App {
     }
 
     /// 在小节光标 tick 处按**当前生效值**落一个点（`a`）：把"此刻听起来的样子"钉下来。
-    ///
-    /// 注意：这里读的是小节光标处的值，**不是**选中点处的值；`a` 的语义是
-    /// “在光标处设点”，不能因为别的点被选中就把点写到那个点上。
     pub fn add_automation_point_at_cursor(&mut self) {
         let tick = self.automation_cursor_tick();
         let Some(readout) = self.automation_readout_at(tick) else {
@@ -6493,9 +5966,6 @@ impl App {
         }
     }
 
-    // 引擎状态 / 通道电平 / 管理动作（T-FIX-81）
-    // ------------------------------------------------------------------
-
     /// 一条轨的最新峰值（线性幅度；没有读数 = `0.0`）。
     #[must_use]
     pub fn track_peak(&self, track_id: &EntityId) -> f32 {
@@ -6503,9 +5973,6 @@ impl App {
     }
 
     /// 判据专用：推 `quanta` 个量子再抽干电平（与主循环 `tick` 同一条抽干路径）。
-    ///
-    /// `#[doc(hidden)]`：不是给界面用的入口 —— 外部判据需要复现"引擎出声 ⇒ 表动"
-    /// 这一条链，而 `tick` 的墙钟泵送在测试里要真等时间。⛔ 不要在生产路径调用。
     #[doc(hidden)]
     pub fn drive_meters_for_test(&mut self, quanta: u64) {
         self.host.drive_audio(quanta);
@@ -6513,9 +5980,6 @@ impl App {
     }
 
     /// 判据专用：快照自己的 `(sample_rate, revision)` 读数（`None` = 没有引擎）。
-    ///
-    /// `#[doc(hidden)]`：只为外部判据核对"引擎状态面读的是快照自己的数"，
-    /// ⛔ 界面不许绕过 [`App::engine_status`] 另开一条读数。
     #[doc(hidden)]
     pub fn snapshot_readings(&self) -> (Option<u32>, Option<u64>) {
         self.host
@@ -6562,9 +6026,6 @@ impl App {
     }
 
     /// 设备状态行读数（T-FIX-82④）：设备名 / 设备采样率 / 工程采样率 / 转换状态。
-    ///
-    /// 设备侧两个数来自 `EngineHost::device_rates()`（协商结果）；工程率来自
-    /// `project.audio_config`。⛔ 不从工程推算设备率 —— 没开设备腿就是 `None`。
     #[must_use]
     pub fn device_status(&self) -> DeviceStatus {
         let rates = self.host.device_rates();
@@ -6583,10 +6044,6 @@ impl App {
     }
 
     /// 工程信息面读数（`:info` 的 TUI 等价面）：契约 + 960 PPQ 时钟 + 身份 + 规模。
-    ///
-    /// 版本字段直接取 `YebanProjectV1` 自己的 `schema_version` / `min_reader_version` /
-    /// `writer_version`，可读性用**同一个** `check_readable`（打开工程时的同一道门，
-    /// ⛔ 不另写一份版本比较）；tick 换算复用时间码/吸附用的 `ticks_per_beat`。
     #[must_use]
     pub fn project_info(&self) -> ProjectInfo {
         let selected_track = self.selected_track_id().map(|id| {
@@ -6636,11 +6093,6 @@ impl App {
     }
 
     /// 当前界面的语义清单（T-FIX-86③）：三个窗格 + 轨道行 + 检查器文本，
-    /// 角色全部取自 GUI 的 `ElementKind::accessible_role`，序按显示顺序。
-    ///
-    /// 终端拿不到 OS 无障碍树（取舍写在 README），这份清单是**可核的语义面**：
-    /// `:a11y` 逐行导出 `role / id / index / label`，判据按它断言"标签与界面上
-    /// 看到的文本同源、序连续"。
     #[must_use]
     pub fn semantic_rows(&self) -> Vec<SemanticRow> {
         use yeban_app::elements::ElementKind;
@@ -6736,11 +6188,6 @@ impl App {
     }
 
     /// 置位 / 清零输入法合成态（T-FIX-86④）。
-    ///
-    /// 终端协议**不上报**合成态，所以 TUI 不能自己"检测"到它；这个入口留给
-    /// 能检测的宿主（Windows 控制台桥、将来接 IME 的包装层）以及判据。
-    /// 合成中：除 `F5`/`F6` 外的按键全部吞掉（与 GUI 解析器第 1/2 步同一规则），
-    /// ⛔ 绝不让候选词按键冒泡成走带/编辑热键。
     pub fn set_ime_composing(&mut self, composing: bool) {
         if composing {
             self.input_ctx.begin_composition();
@@ -6756,12 +6203,6 @@ impl App {
     }
 
     /// 强制保存（GUI `ui/force_save` 的 TUI 等价）：**真的写盘**，不因"看起来没变"而跳过。
-    ///
-    /// 与 `ui/force_save` 同一条硬要求：必须有一个**真的路径**，没有就如实报错
-    /// （⛔ 不假成功、不偷偷写到一个编出来的文件名）。
-    ///
-    /// # Errors
-    /// 无路径或写盘失败时返回错误文本。
     pub fn force_save(&mut self) -> Result<String, String> {
         let path = some_or_return!(
             self.project_path.clone(),
@@ -6772,10 +6213,6 @@ impl App {
     }
 
     /// 重载音频引擎（GUI `ui/reload_engine` 的 TUI 等价）：按当前文档重建一代引擎。
-    ///
-    /// 与 GUI 同一个落点（`EngineHost::reload`），失败**原文**记日志（`Debug` 形态，
-    /// 与 TUI 其它引擎错误同一口径）；成功后采纳新的电平消费端并停住走带
-    /// （与打开工程时"加载即停住"同一条纪律）。
     pub fn reload_engine(&mut self) {
         if self.guard_recording("重载音频引擎") {
             return;
@@ -6784,7 +6221,6 @@ impl App {
             Ok(rebuild) => {
                 self.collector = Some(rebuild.collector);
                 self.host.stop();
-                // 新的一代已经反映当前文档 ⇒ 重钉"已施加"标记（与 GUI 同一口径）。
                 self.host
                     .mark_applied(EditMark::from_display(&self.port.display()));
                 self.log_line(format!(
@@ -6802,14 +6238,7 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------
-    // 保存与导出
-    // ------------------------------------------------------------------
-
     /// 保存到当前路径（无路径时报错提示用 `:w <path>`）。
-    ///
-    /// # Errors
-    /// 无路径或写盘失败时返回错误文本。
     pub fn save(&mut self) -> Result<String, String> {
         let path = some_or_return!(
             self.project_path.clone(),
@@ -6819,22 +6248,9 @@ impl App {
     }
 
     /// 保存到指定路径。
-    ///
-    /// 与 MCP/GUI 的 `yeban_save_project` 共用 `embed_samples::collect`：先把当前
-    /// 音符实际触发的新样本收进归档、刷新 `embedded_samples` 表与资产池，再走
-    /// **唯一**的归档写入口 [`yeban_app::save::save_archive_file`]。
-    ///
-    /// 会话持锁打开同一路径时用已持有的守卫写
-    /// （[`yeban_app::save::save_archive_file_with_lock`]），跳过重复取锁；
-    /// 另存 / 首次保存走瞬时锁入口，成功后接管新路径的会话锁。
-    ///
-    /// # Errors
-    /// 内嵌收集失败（SFZ 不可读 / 非法 UTF-8 / 解析失败）或写盘失败时返回错误文本。
     pub fn save_to(&mut self, path: &Path) -> Result<String, String> {
         let source_path = self.project_path.as_deref().unwrap_or(path);
         let mut project = self.port.project();
-        // 端口工程只持有用户编辑；内嵌表由保存侧维护。若上一次保存已把新样本
-        // 内嵌，仍要从归档表里复用——否则盘上样本消失后重存会把它剪掉。
         if let Some(archive) = &self.archive {
             project.embedded_samples = archive.project.embedded_samples.clone();
         }
@@ -6842,9 +6258,6 @@ impl App {
             prepare_archive_for_save(project, source_path, self.archive.as_ref())?;
         let mut archive = archive_with_embeds;
         archive.history_dag = yeban_model::commit::encode_history_dag(&self.port.graph());
-        // 会话持锁打开同一路径：用已持有的守卫写，跳过重复取锁（`flock` 按 fd 仲裁，
-        // 同进程另一个 fd 也冲突，重复取锁会把自己的保存拒掉）。
-        // 另存 / 首次保存：走瞬时锁的常规入口，写盘成功后再接管新路径的会话锁。
         let held_guard = self
             .project_lock
             .as_ref()
@@ -6857,10 +6270,7 @@ impl App {
                 .map_err(|error| format!("保存失败：{error}"))?;
             self.take_over_session_lock(path);
         }
-        // 落盘成功后再换内存里的归档：失败时保留旧池，下一次保存仍可复用。
         self.project.embedded_samples = archive.project.embedded_samples.clone();
-        // 引擎宿主的字节来源也换成刚写出的资产池：保存后再重载引擎时，
-        // 新内嵌的样本不依赖原盘上文件仍然存在。
         let asset_bytes: BTreeMap<AssetHash, Vec<u8>> = archive.assets.iter().cloned().collect();
         self.host
             .set_audio_asset_source(Box::new(move |hash: &AssetHash| {
@@ -6881,9 +6291,6 @@ impl App {
     }
 
     /// 写盘成功后接管目标路径的 `.yeban.lock` 会话锁（`:w <新路径>` / 首次保存）。
-    ///
-    /// 旧守卫（另一条路径）先放掉；接管失败不撤回已成功的保存，只响亮记一笔——
-    /// 本次会话不持锁，后续保存仍受 `save_archive_file` 的瞬时锁保护。
     fn take_over_session_lock(&mut self, path: &Path) {
         self.project_lock = None;
         match Self::acquire_session_lock(path) {
@@ -6895,7 +6302,6 @@ impl App {
     }
 
     /// 把归档资产池重新装进引擎宿主的字节来源（导入新材料后必须走一次，
-    /// 否则工程文档已经指向新哈希、引擎还拿着旧表 ⇒ 声音出不来）。
     fn install_archive_asset_source(&mut self) {
         let asset_bytes: BTreeMap<AssetHash, Vec<u8>> = self
             .archive
@@ -6929,9 +6335,6 @@ impl App {
     }
 
     /// 导入一条音频素材（`:import audio <path>` 的落点）。
-    ///
-    /// # Errors
-    /// 读文件 / 解码 / 超限 / 提交被拒时返回原文原因；⛔ 不改工程、不落半个片段。
     pub fn import_audio(&mut self, path: &Path) -> Result<AudioImportReport, String> {
         let report = yeban_app::import_audio::import_audio_file(
             &self.port,
@@ -6969,11 +6372,6 @@ impl App {
     }
 
     /// 导入一份 MIDI 文件（`:import midi <path>` 的落点）：目标照 GUI 口径 =
-    /// 当前选中轨 / 当前光标处 MIDI 片段；没有选中轨时由 `destination` 回退到
-    /// 第一条带 MIDI 片段的非主轨。
-    ///
-    /// # Errors
-    /// 解析 / 没有目标 / 空文件 / 提交被拒时返回原文原因；⛔ 不留半个工程。
     pub fn import_midi(
         &mut self,
         path: &Path,
@@ -7017,10 +6415,6 @@ impl App {
     }
 
     /// 导出 MIDI（`:export midi <path>` 的落点）；与 CLI `--export-midi`、GUI
-    /// 导出按钮同一个落盘函数（共享 SMF 映射与编码器）。
-    ///
-    /// # Errors
-    /// 映射 / 编码 / 原子落盘失败时返回原文原因。
     pub fn export_midi(
         &mut self,
         path: &Path,
@@ -7088,11 +6482,6 @@ impl App {
     }
 
     /// 只读测量当前工程（`:measure` 的落点）：渲染后测真峰值 / 积分响度 / LRA，
-    /// ⛔ 不写任何文件、⛔ 不修改工程、⛔ 不施加增益或限幅。
-    ///
-    /// # Errors
-    ///
-    /// 渲染失败时返回原因；单个数测不出不是错误，会由 [`measurement_line`] 写明。
     pub fn measure_current_project(&mut self) -> Result<Option<WavMeasurement>, String> {
         let (sample_rate, _options, output) = self.render_for_export()?;
         let measurement = measure_master_samples(&output.samples, 2, sample_rate);
@@ -7101,13 +6490,6 @@ impl App {
     }
 
     /// 离线导出 WAV（生产渲染路径：引擎乐器，非最小音源）。
-    ///
-    /// 写盘前对**同一份浮点母带**做只读测量（16× 真峰值 / BS.1770 积分响度 /
-    /// 3 s LRA），结果进 [`ExportReceipt::measurement`] 并在底栏显示；
-    /// 测量不改变样本，也不触发任何响度归一或限幅。
-    ///
-    /// # Errors
-    /// 渲染或写盘失败时返回错误文本。
     pub fn export_wav(&mut self, path: &Path) -> Result<ExportReceipt, String> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
@@ -7151,20 +6533,7 @@ impl App {
         Ok(receipt)
     }
 
-    // ───────────── T-FIX-82 批 3：鼓机 / 分轨 / 诊断包 / 设备腿 ─────────────
-
     /// 鼓机生成（GUI「鼓机生成 (Drums)...」与 `yeban_generate_drum_pattern` 的 TUI 等价面）。
-    ///
-    /// 配方与 GUI / MCP **同一份**：风格预置走 `yeban_theory::factory_drum_style`，
-    /// 旋钮范围与缺省同一个口径（复杂度 0..=100 缺省 50、强度 0..=100 缺省 80、
-    /// 摇摆 500..=1000 缺省取风格定值、种子缺省 0、小节 1..=16 缺省 4、fill 缺省开），
-    /// 音符由 `yeban_theory::generate_drum_pattern` 生成，`Op` 批次由
-    /// `yeban_app::bridge::drum_gen_ops` 构造（默认新建 `<风格> Drums` 鼓轨并按
-    /// 风格族装默认鼓组，不复用当前旋律轨、不改工程 BPM）。落点 tick 0（与 GUI 一致）。
-    ///
-    /// # Errors
-    ///
-    /// 风格不存在 / 旋钮越界 / 目标不可写 / 生成为空 / 提交被拒时返回原因文本。
     pub fn generate_drum_pattern(&mut self, request: &DrumRequest) -> Result<String, String> {
         request.validate()?;
         let style = request.style.as_str();
@@ -7184,7 +6553,6 @@ impl App {
             bars: request.bars,
             fill: request.fill,
         };
-        // T-FIX-2004991：UI 默认新建鼓轨，不复用当前旋律 / MIDI 轨。
         let target: Option<yeban_model::TrackV3> = None;
         let ops = bridge::drum_gen_ops(&self.project, &preset, &params, target.as_ref())
             .map_err(|reason| format!("鼓机生成被拒绝：{reason}"))?;
@@ -7218,7 +6586,6 @@ impl App {
         if self.project.clip_pool.len() == clips_before {
             return Err("鼓机生成被拒绝：提交未落库（原因见底栏日志）".to_owned());
         }
-        // 新建鼓轨 ⇒ 选中它（与 :track 同一条纪律：新对象立刻可编辑）。
         if let Some(id) = new_track
             && let Some(index) = self.track_ids.iter().position(|candidate| *candidate == id)
         {
@@ -7231,16 +6598,6 @@ impl App {
     }
 
     /// 分轨导出（GUI「导出分轨 (Stems)...」与 `yeban_export_stems` 的 TUI 等价面）。
-    ///
-    /// 后端是 `yeban_app::export_stems::export_stems`（与 GUI 菜单臂、CLI
-    /// `--export-stems` **同一份**）：`N + 1` 次渲染、逐轨 32-bit Float、文件名
-    /// `{序号}.{清洗后的轨名}.wav`、跳过的轨逐条点名（⛔ 不静默丢轨）、
-    /// `stems-manifest.json` 落同一目录。目录不存在时在写盘口创建（B6 口径）。
-    ///
-    /// # Errors
-    ///
-    /// 目录被一个非目录占着 / 目标文件已存在 / 渲染或写盘失败时返回
-    /// `[稳定错误码] 原因`（原文照传，不吞）。
     pub fn export_stems(
         &mut self,
         dir: &Path,
@@ -7258,7 +6615,6 @@ impl App {
         let report =
             yeban_app::export_stems::export_stems(&self.project, &project_path, dir, None, &assets)
                 .map_err(|error| format!("分轨导出失败［{}］：{}", error.code(), error.reason()))?;
-        // 回执行与 GUI / CLI 同一份（`ExportStemsReport::lines`），逐条进日志。
         for line in report.lines() {
             self.log_line(line);
         }
@@ -7266,15 +6622,6 @@ impl App {
     }
 
     /// 诊断包导出（GUI 诊断导出与 `yeban_export_diagnostics` 的 TUI 等价面）。
-    ///
-    /// **与 GUI 逐项同**：同一个采集器 `yeban_diagnostics::export_diagnostics`、同一组
-    /// 输入（`config.json` 的「不可用」在场记录；日志 / 崩溃 / 工程默认不带 —— 隐私默认）、
-    /// 缺省目录同为 `std::env::temp_dir()`。包内条目因此与 GUI 一致：
-    /// `env.txt` / `git.txt` / `config.json` / `MANIFEST.txt`。
-    ///
-    /// # Errors
-    ///
-    /// 目录不存在 / 不是目录 / 打包或写盘失败时返回原因文本。
     pub fn export_diagnostics(
         &mut self,
         out_dir: Option<&Path>,
@@ -7314,12 +6661,6 @@ impl App {
     }
 
     /// 打开**设备腿**（GUI 启动时 `EngineHost::open_device` 的 TUI 等价面）：
-    /// 音频线程改由真实设备时钟驱动，设备行随之报出设备名与两侧采样率。
-    ///
-    /// # Errors
-    ///
-    /// 设备腿已开 / 没有引擎 / 设备不可用（无声卡、采样率不支持、格式不是 `f32`）
-    /// 时返回原文原因（⛔ 不静默降级成"看起来开了"）。
     pub fn open_device(&mut self) -> Result<String, String> {
         if self.host.device_active() {
             return Err("设备腿已经开着：先 :device off 再重开".to_owned());
@@ -7338,10 +6679,6 @@ impl App {
     }
 
     /// 关掉设备腿并回到墙钟泵送（重建一代控制面引擎，与 `:reload` 同一落点）。
-    ///
-    /// # Errors
-    ///
-    /// 设备腿本来就没开时返回原因（⛔ 不假装关过一次）。
     pub fn close_device(&mut self) -> Result<String, String> {
         if !self.host.close_device() {
             return Err("设备腿本来就没开（TUI 走墙钟泵送）".to_owned());
@@ -7365,9 +6702,6 @@ pub fn sample_rate_hz(rate: yeban_model::project::SampleRate) -> u32 {
 }
 
 /// 文本缓冲里**不接受**的修饰键组合（Ctrl/Alt/Cmd/Win 都不是"输入一个字符"）。
-///
-/// T-FIX-86④：终端会把 `Cmd+V` / `Win+…` 也作为 `Char` 送进来，若当裸字符处理，
-/// 文本缓冲会混进 `v`/`z` 之类的伪输入。⛔ 一个也不猜，全部拒绝。
 fn is_modifier_leak(modifiers: KeyModifiers) -> bool {
     modifiers.intersects(
         KeyModifiers::CONTROL
@@ -7389,25 +6723,15 @@ pub fn track_kind_label(kind: TrackKind) -> &'static str {
     }
 }
 
-// ----------------------------------------------------------------------
-// 按键分发
-// ----------------------------------------------------------------------
-
 impl App {
     /// 处理一次按键（主循环与测试共用入口）。
     pub fn handle_key(&mut self, event: KeyEvent) {
         if event.kind == KeyEventKind::Release {
             return;
         }
-        // T-FIX-86④ 合成态防护：合成中除 F5/F6（全局视图键）外一律吞掉。
-        // 与 `InputContext` 的规则同一句（解析器第 1/2 步），这里在**进解析器之前**
-        // 再拦一次：文本缓冲/插件宿主都碰不到半成品按键。
         if self.input_ctx.is_composing() && !matches!(event.code, KeyCode::F(5) | KeyCode::F(6)) {
             return;
         }
-        // T-FIX-86④ 修饰键泄漏防护：终端把 Cmd/Win（SUPER/META/HYPER）组合也送进来，
-        // 若把它当"裸键"处理，`Cmd+V` 会被读成 `v`、`Cmd+Z` 被读成撤销（macOS 上尤其
-        // 明显）。这些组合 TUI 一概不认，⛔ 不猜用户想按什么。
         if event
             .modifiers
             .intersects(KeyModifiers::SUPER | KeyModifiers::META | KeyModifiers::HYPER)
@@ -7422,19 +6746,14 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, event: KeyEvent) {
-        // 日志查看器是覆盖态：只认翻页/逐行/Esc/q，先于网格与 Vi 解析。
         if self.log_view.is_some() {
             self.handle_log_view_key(event);
             return;
         }
-        // 跨轨移动是两段式模态：进入后只认 j/k（换目标轨高亮）、Enter（提交）、
-        // Esc（取消）。⛔ 不让 h/l/j/k 的常规语义偷走目标轨选择。
         if self.clip_move_target.is_some() {
             self.handle_clip_move_key(event);
             return;
         }
-        // Esc：列表视图开着时先关视图（三期），否则清计数与半成品序列
-        // （GUI 解析对 Esc 是 PassThrough，落到这里）。
         if event.code == KeyCode::Esc {
             if self.visual.is_some() {
                 self.cancel_visual_selection();
@@ -7447,30 +6766,16 @@ impl App {
             self.vi.reset();
             return;
         }
-        // T-FIX-1022：Session 视图的 Enter = 启动当前选中场景（与 GUI 场景按钮
-        // 同一条引擎入口）。列表视图开着时它仍是 Arrangement 的编辑面，不抢。
         if event.code == KeyCode::Enter && self.view == View::Session && self.list_view.is_none() {
             self.vi.reset();
             self.launch_selected_scene();
             return;
         }
-        // 浏览器视图内 `Enter` 应用选中行（T-FIX-2002052）：与 `Esc` 关视图
-        // 同一拦截点（GUI 解析之前），视图内 `Enter` 没有别的含义。
         if matches!(self.list_view, Some(ListView::Browser { .. })) && event.code == KeyCode::Enter
         {
             self.browser_apply_selected();
             return;
         }
-        // T-FIX-1538：三种框选模式键义，必须在 GUI 共享表解析之前拦截。
-        //   裸 `v`        → Replace（覆盖旧选，沿用既有语义）
-        //   `Shift+V`     → Union（旧选 ∪ 新命中，GUI Shift+Click 加选等价）
-        //   `Ctrl+Shift+V`→ Subtract（旧选 − 新命中，GUI Ctrl+Click 切换选等价）
-        // 冲突边界裁决：
-        //   - `Ctrl+V` 是 GUI `PasteClipboard`，必须留给它 —— 故仅当 SHIFT 同时在
-        //     才认 Ctrl 组合；无 Shift 的 Ctrl+V 不落此块，仍走 GUI 粘贴。
-        //   - `Alt+V` / Cmd+Win+V（后者在 handle_key 顶部已拒）不认。
-        //   - 时值键 `Shift+←/→`、音量键 `Ctrl+Alt+↑/↓` 都不含本块要求的组合。
-        // crossterm 对 `Shift+V` 送 `Char('V')`（大写），故按 ASCII 大小写不敏感归一。
         if let KeyCode::Char(ch) = event.code
             && ch.eq_ignore_ascii_case(&'v')
             && !event.modifiers.contains(KeyModifiers::ALT)
@@ -7512,9 +6817,6 @@ impl App {
                 _ => {}
             }
         }
-        // 冲突 K1 的解：无修饰数字归 Vi 计数前缀，先于 GUI 解析
-        // （GUI 的裸数字是选工具，TUI v1 无工具系统，无落点）。裸 1–5 落成
-        // 计数起点时补一条可见回执，避免“按了 1 却没反应”的静默吞键。
         if !modified && let KeyCode::Char(ch @ '0'..='9') = event.code {
             let starts_count = self.vi.count().is_none();
             if self.vi.feed_char(ch) == ViOutcome::Pending {
@@ -7524,7 +6826,6 @@ impl App {
                 return;
             }
         }
-        // 第一段：GUI 共享键 —— 与 GUI 同一张策略表、同一个解析器。
         if let Some((logical, modifiers)) = to_logical(event) {
             match self.input_ctx.resolve_logical(logical, modifiers) {
                 Resolution::Action(action) => {
@@ -7535,15 +6836,10 @@ impl App {
                 Resolution::PassThrough => {}
             }
         }
-        // TUI 自加键（K3 改判）：`Ctrl+R` = 重做（Vi 习惯；GUI 表无此格，
-        // 解析已 PassThrough 到这里）。crossterm 对 Ctrl+R 给 Char('r')+CONTROL。
         if event.modifiers.contains(KeyModifiers::CONTROL) && event.code == KeyCode::Char('r') {
             self.redo(1);
             return;
         }
-        // 选中轨基准行高 ±16 px（= `MIN_TRACK_HEIGHT_PX`，`Alt+Shift+↑/↓`）。
-        // Alt+Shift 在 `to_logical` 里没有对应构造子（GUI 表也没有这一格），
-        // 因此它一定走到这里；生效值仍由 `effective_track_height_px` 统一夹紧。
         if event.modifiers.contains(KeyModifiers::ALT)
             && event.modifiers.contains(KeyModifiers::SHIFT)
             && matches!(event.code, KeyCode::Up | KeyCode::Down)
@@ -7552,14 +6848,7 @@ impl App {
             self.nudge_track_height_px(delta);
             return;
         }
-        // 第二段：Vi 导航层（只吃无修饰/仅 Shift 的字符键）。
-        // 注：V 系三态框选键已在 GUI 解析之前统一拦截（T-FIX-1538），此处不再处理裸 `v`。
         if !modified && let KeyCode::Char(ch) = event.code {
-            // 音符视图内的编辑键（三期，TUI 自加；这些键在共享表里是
-            // PassThrough 或未占，视图外不拦截、行为不变）：
-            // `J`/`K` 移音高 ±1 半音、`a` 加音符、`<`/`>` 改时值 ∓/± 一拍。
-            // 时间移动与选择走 Vi 动作层（h/l、j/k 按视图分流，见 apply_motion）
-            // 与方向键（NudgeSelection 分流，见 dispatch_gui_action）。
             if matches!(self.list_view, Some(ListView::Notes { .. })) {
                 match ch {
                     'J' => {
@@ -7590,30 +6879,22 @@ impl App {
                     _ => {}
                 }
             }
-            // 自动化视图：`a` 在光标处按当前生效值设点（T-FIX-76 第 4 项）。
             if matches!(self.list_view, Some(ListView::Automation { .. })) && ch == 'a' {
                 self.vi.reset();
                 self.add_automation_point_at_cursor();
                 return;
             }
-            // 打开自动化泳道：`P` = 声相（TUI 自加键；实测共享表里裸 `P`
-            // 是 PassThrough —— GUI 的 `e`/`p` 只认小写；`Ctrl+Alt+A`
-            // 走 GUI 的 `ToggleAutomation`，打开/关闭音量泳道）。
             if self.list_view.is_none() && ch == 'P' {
                 self.vi.reset();
                 self.open_automation_view(AutomationKind::Pan);
                 return;
             }
-            // 移轨（显示顺序）：`J`/`K`，计数前缀 = 格数。音符视图里 `J`/`K`
-            // 是移音高（已在上面分流）；这里只接视图未开的情形。
             if self.list_view.is_none() && matches!(ch, 'J' | 'K') {
                 let count = i32::try_from(self.vi.count().unwrap_or(1)).unwrap_or(1);
                 self.vi.reset();
                 self.move_selected_track(if ch == 'J' { count } else { -count });
                 return;
             }
-            // 全局高度乘子：`{`/`}` 每档 10%，计数前缀 = 档数（TUI 自加键；
-            // 裸 `[`/`]` 在共享表里是试听，⛔ 不抢）。
             if self.list_view.is_none() && matches!(ch, '{' | '}') {
                 let count = i32::try_from(self.vi.count().unwrap_or(1)).unwrap_or(1);
                 self.vi.reset();
@@ -7621,8 +6902,6 @@ impl App {
                 self.nudge_height_percent(if ch == '}' { step } else { -step });
                 return;
             }
-            // 片段网格焦点下开音符视图（TUI 自加键）：裸 `n`（共享表
-            // PassThrough、Vi 层未占）。视图已开时不重复开。
             if ch == 'n' && self.focus == Pane::Grid && self.list_view.is_none() {
                 self.vi.reset();
                 self.open_notes_view();
@@ -7633,11 +6912,6 @@ impl App {
                 self.log_line("先 Tab 到片段网格，再按 n 开音符视图".to_owned());
                 return;
             }
-            // 片段网格焦点下的片段平移键（TUI 自加）：`H`/`L` 按小节平移
-            // 光标处片段（计数前缀 = 小节数）。删除不用自加键 —— 走 GUI 的
-            // `Delete`/`Backspace`（画布语义 = `DeleteSelection`，见分发层）。
-            // 轨道/检查器焦点下 `H`/`L` 不绑定（落 Vi 层得 NotVi）；
-            // 列表视图开着时也不绑定（视图内 h/l 是音符级移动，粒度不同）。
             if self.focus == Pane::Grid && self.list_view.is_none() && matches!(ch, 'H' | 'L') {
                 let count = i32::try_from(self.vi.count().unwrap_or(1)).unwrap_or(i32::MAX);
                 self.vi.reset();
@@ -7648,9 +6922,6 @@ impl App {
                 }
                 return;
             }
-            // 跨轨移动（T-FIX-1539）：`w` 进入两段式目标轨手势。裸 `w` 在共享表
-            // 与 Vi 的 h/l/j/k 导航层都未占，与 `H`/`L` 同一焦点口径；`m` 已被
-            // 共享表的片段静音占用，⛔ 不抢。
             if self.focus == Pane::Grid && self.list_view.is_none() && ch == 'w' {
                 self.vi.reset();
                 self.begin_clip_move_to_track();
@@ -7665,7 +6936,6 @@ impl App {
                     self.cmdline.clear();
                 }
                 ViOutcome::EnterInsert => self.begin_rename(),
-                // 未绑定键不再空吞：明确落一条“已忽略且原因”的回执。
                 ViOutcome::NotVi => self.log_unbound_normal_key(ch),
             }
         }
@@ -7673,18 +6943,13 @@ impl App {
 
     fn apply_motion(&mut self, motion: ViMotion, count: usize) {
         let count = i32::try_from(count).unwrap_or(i32::MAX);
-        // 框选态：同样的 h/l/j/k 改的是矩形游标，不移动对象本身。
         if self.visual.is_some() {
             self.apply_visual_motion(motion, count);
             return;
         }
-        // 光标移动 = 一次新定位，旧的多选框选作废（与 GUI 单击替换选区同义）。
         if self.list_view.is_none() {
             self.clear_clip_selection();
         }
-        // 三期：列表视图开着时，Vi 动作按视图分流——j/k/gg/G 动视图内的
-        // 选中下标；音符视图里 h/l 动选中音符的时间（一格 = 吸附网格
-        // 240 tick，与 GUI 微移的 Grid 档同值）；池视图里 h/l 无动作。
         if self.list_view.is_some() {
             match motion {
                 ViMotion::TrackDown => self.view_move_selection(count),
@@ -7706,8 +6971,6 @@ impl App {
             }
             return;
         }
-        // T-FIX-1022：Session 主视图里 j/k（与方向键经 SelectTrackBy 的等价动作）
-        // 移动的是**场景选中**；没有场景时保持 0，绝不落到选轨。
         if self.view == View::Session {
             match motion {
                 ViMotion::TrackDown => self.move_scene_selection(count),
@@ -7743,14 +7006,12 @@ impl App {
     fn dispatch_gui_action(&mut self, action: Action) {
         match action {
             Action::PlayPause => self.toggle_play(),
-            // GUI 的 C / Cmd+Alt+N / Cmd+Alt+D 三个走带开关：与命令行同一落点。
             Action::ToggleCycle => self.set_loop("toggle"),
             Action::ToggleMetronome => self.set_metronome("toggle"),
             Action::ToggleCountIn => self.set_count_in("toggle"),
             Action::SelectAllNotes => self.select_all_notes(),
             Action::ToggleRecord => self.toggle_record(),
             Action::ResumeFromCursor => {
-                // GUI 是「从光标处续播」；TUI 的小节光标即其对应物：定位后播放。
                 let ticks = u64::try_from(self.cursor_bar).unwrap_or(0) * self.bar_ticks();
                 self.host
                     .send_transport(&[TransportCommand::SeekTicks(ticks), TransportCommand::Play]);
@@ -7774,44 +7035,30 @@ impl App {
             Action::OpenProject => {
                 self.log_line("打开工程：用 :open <path>".to_owned());
             }
-            // GUI `Cmd/Ctrl+K` 打开命令面板；TUI 的对应形态是 `:` 命令行。
             Action::OpenCommandPalette => {
                 self.mode = Mode::Command;
                 self.cmdline.clear();
             }
             Action::ToggleTrackMute => self.toggle_mute(),
             Action::ToggleTrackSolo => self.toggle_solo(),
-            // GUI `Cmd/Ctrl+N` = 新建空白工程；TUI 与 `:new` 同一入口，脏工程
-            // 先被 `start_blank` 的既有保护拦下，不静默丢弃未保存修改。
             Action::NewProject => self.start_blank(false),
-            // GUI `Cmd/Ctrl+Shift+N` = 新建 MIDI 合成器轨；TUI 与 `:track midi` 同一
-            // `bridge::track_create_ops` 配方（建完自动选中）。
             Action::NewTrack => self.create_track_from_kind(NewTrackKind::Midi, "MIDI"),
-            // F2：对选中轨进入内联改名（与 GUI 的轨目标一致，⛔ 不用片段网格的
-            // 裸 `i` 语义顶替）。即使焦点在片段网格，F2 也仍然改轨。
             Action::BeginTrackRename => self.begin_track_rename(),
-            // Shift+F10：TUI 没有轨道右键菜单；响亮给出可用替代，⛔ 不静默吞键。
             Action::OpenTrackContextMenu => {
                 self.log_line(
                     "TUI 无轨道右键菜单：用 :track delete 删除、:track midi/audio/aux 新建、F2 改名"
                         .to_owned(),
                 );
             }
-            // GUI `Cmd/Ctrl+Shift+↑/↓` = 选中轨在显示顺序里上/下移一格；TUI 与
-            // `J`/`K`、`:move` 同一条 `Op::MoveTrack` 路径（相对位移）。
             Action::MoveSelectedTrackBy(direction) => {
                 self.move_selected_track(i32::from(direction));
             }
-            // GUI `Cmd/Ctrl+↓/↑` = 全局轨道高度乘子 +20/−20%（GUI
-            // `zoom_vertical_step` 同一步长与 40..300 夹紧）；TUI 与 `:height%`
-            // 共用 `set_height_percent`，⛔ 不另造高度模型。
             Action::VerticalZoomIn => self.nudge_vertical_zoom(true),
             Action::VerticalZoomOut => self.nudge_vertical_zoom(false),
             Action::NudgeMixerChannel { param, direction } => {
                 self.nudge_mixer(param, i32::from(direction));
             }
             Action::SelectTrackBy(delta) => {
-                // T-FIX-1022：方向键等价动作在 Session 视图里也是场景导航。
                 if self.view == View::Session {
                     self.move_scene_selection(i32::from(delta));
                     return;
@@ -7819,12 +7066,7 @@ impl App {
                 self.clear_clip_selection();
                 self.move_selection(i32::from(delta));
             }
-            // GUI `F5`/`F6`（与 `ui/switch_main_view` 同一对白名单值）：切主视图。
             Action::ShowView(view) => self.set_view(view),
-            // GUI `Ctrl+Shift+A`（`ToggleAutomation`：泳道可见性开关）→ TUI 的
-            // 等价形态是打开/关闭音量泳道的列表视图（同一"显示自动化"语义）。
-            // ⚠ 实测 `ctrl_alt+a` 在共享表里是 `ToggleAiDrawer`，`ctrl_shift+a`
-            // 才是 `ToggleAutomation` —— 键位以解析器为准，不靠猜。
             Action::ToggleAutomation => self.toggle_automation_view(),
             Action::ToggleView => {
                 self.focus = self.focus.next();
@@ -7839,12 +7081,9 @@ impl App {
                 self.log_line("焦点 → 片段（TUI 对 GUI 编辑器的形态适配）".to_owned());
             }
             Action::ZoomIn => {
-                // 三期分流：音符视图内裸 `+` 是力度 +10（与 `-` 成对，
-                // 同 DeleteSelection 的按视图分流手法）；视图外照旧缩放。
                 if matches!(self.list_view, Some(ListView::Notes { .. })) {
                     self.nudge_selected_note_velocity(10);
                 } else if matches!(self.list_view, Some(ListView::Automation { .. })) {
-                    // 自动化视图：`+` 是值 +1 档（音量 0.5 dB / 声相 0.05）。
                     self.nudge_automation_value(1);
                 } else {
                     self.bar_cols = (self.bar_cols + 1).min(8);
@@ -7860,7 +7099,6 @@ impl App {
                 }
             }
             Action::SplitAtPlayhead => {
-                // GUI `Ctrl+T`（三期）：片段网格焦点下切分光标处片段。
                 if self.focus == Pane::Grid {
                     self.split_clip_at_playhead();
                 } else {
@@ -7868,8 +7106,6 @@ impl App {
                 }
             }
             Action::CopyClipboard => {
-                // GUI `Ctrl+C`：卷帘有音符选区 ⇒ 音符；否则编曲片段（与 GUI
-                // `clipboard_copy_from_context` 同一派发口径）。
                 if matches!(self.list_view, Some(ListView::Notes { .. })) {
                     self.copy_selected_notes();
                 } else if self.focus == Pane::Grid {
@@ -7913,10 +7149,6 @@ impl App {
                 }
             }
             Action::NudgeSelection { step, direction } => {
-                // GUI 方向键（`[UI-NOTE-005]`，三期）：只在音符视图内接落点
-                // ——移动选中音符，换算走 GUI 同一函数 `nudge_delta_for`
-                // （Grid 240 tick / Tick 1 / Semitone ±1 / Octave ±12）。
-                // 视图外 TUI 无音符选区，保持未接、如实记日志。
                 if matches!(self.list_view, Some(ListView::Notes { .. })) {
                     let (delta_tick, delta_pitch) =
                         yeban_app::host::nudge_delta_for(step, direction);
@@ -7926,8 +7158,6 @@ impl App {
                 }
             }
             Action::ResizeSelectionDuration { direction } => {
-                // `Shift+←/→`（UI-NOTE-005 项 3）与 GUI 的 `D-UI-17` 同一条分派：
-                // 音符视图内改音符时值；编曲片段网格内改选中片段时值。
                 if matches!(self.list_view, Some(ListView::Notes { .. })) {
                     self.resize_selected_note_by_grid(direction);
                 } else if self.focus == Pane::Grid && self.list_view.is_none() {
@@ -7945,8 +7175,6 @@ impl App {
             }
             Action::Undo => self.undo(1),
             Action::Redo => self.redo(1),
-            // 以下动作在 GUI 是面板/工具/提案专用，TUI 没有对应可视对象。
-            // 逐条响亮说明替代路径，⛔ 不假装已接（也⛔ 不加假开关）。
             Action::SelectConsoleTab { index } => {
                 self.log_line(format!(
                     "TUI 无控制台标签页（GUI 第 {index} 页）；用 Tab 在片段/轨道/检查器间切焦点"
@@ -7982,10 +7210,6 @@ impl App {
                 self.focus = Pane::Tracks;
                 self.log_line("焦点已切换到轨道，使用 j/k 浏览".to_owned());
             }
-            // GUI `Z` = 选区撑满视口、`Shift+Z` = 全曲总览（cli.rs 的 ZOOM_*_KEYS）。
-            // TUI 的水平缩放模型是 `bar_cols`（每小节列宽 2..=8；越小一屏显示的小节
-            // 越多），没有选区与视图偏移概念 ⇒ 形态适配到该模型两端：选区撑满取放大
-            // 端（8），全曲总览取缩小端（2）；`+`/`-` 仍可在 2..=8 内逐档微调。
             Action::ZoomToSelection => {
                 self.bar_cols = 8;
                 self.log_line("选区撑满（形态适配）：每屏列宽拉到最细 8；用 + / - 微调".to_owned());
@@ -8001,57 +7225,43 @@ impl App {
                 self.log_line("TUI 无 AI 提案 A/B 盲听；主线/提案试听只在 GUI".to_owned());
             }
             Action::Cancel => {
-                // 普通模式的 Esc 已在 `handle_normal_key` 收尾；这里只兜住没有手势的放行。
                 self.log_line("TUI 无进行中的拖拽/弹窗可取消".to_owned());
             }
-            Action::DeleteSelection => {
-                // GUI 画布的 `Delete`/`Backspace`：删「当前选中的对象」，
-                // 对象随视图定（三期）——音符视图删选中音符、池视图删选中
-                // 池条目、普通网格删光标处片段摆放；都经撤销端口可撤销。
-                // 其它焦点下 TUI 尚无选区删除，如实报未接，不假装。
-                match self.list_view {
-                    Some(ListView::Notes { .. }) => self.delete_selected_note(),
-                    Some(ListView::Pool { .. }) => self.delete_selected_pool_entry(),
-                    Some(ListView::Automation { .. }) => self.remove_automation_point_at_cursor(),
-                    Some(ListView::Browser { .. }) => self.delete_selected_browser_device(),
-                    Some(ListView::Sounds) => {
-                        if let Some(row) = self.sound.selected_row() {
-                            match row {
-                                SoundRow::Installed(library) if library.deletable => {
-                                    self.sound.request_delete(&library.id);
-                                }
-                                SoundRow::Installed(_) => {
-                                    self.log_line("内置音源不可卸载".to_owned());
-                                }
-                                _ => {
-                                    self.log_line(
-                                        "Delete 只卸载用户音源；安装请用 Enter".to_owned(),
-                                    );
-                                }
+            Action::DeleteSelection => match self.list_view {
+                Some(ListView::Notes { .. }) => self.delete_selected_note(),
+                Some(ListView::Pool { .. }) => self.delete_selected_pool_entry(),
+                Some(ListView::Automation { .. }) => self.remove_automation_point_at_cursor(),
+                Some(ListView::Browser { .. }) => self.delete_selected_browser_device(),
+                Some(ListView::Sounds) => {
+                    if let Some(row) = self.sound.selected_row() {
+                        match row {
+                            SoundRow::Installed(library) if library.deletable => {
+                                self.sound.request_delete(&library.id);
+                            }
+                            SoundRow::Installed(_) => {
+                                self.log_line("内置音源不可卸载".to_owned());
+                            }
+                            _ => {
+                                self.log_line("Delete 只卸载用户音源；安装请用 Enter".to_owned());
                             }
                         }
                     }
-                    None => match self.focus {
-                        Pane::Grid if self.view == View::Session => self.delete_selected_scene(),
-                        Pane::Grid => self.delete_clip_at_cursor(),
-                        Pane::Tracks => self.delete_selected_track(),
-                        Pane::Inspector => {
-                            self.log_line(
-                                "删除轨道/片段需先 Tab 到轨道或片段焦点（当前是检查器）".to_owned(),
-                            );
-                        }
-                    },
                 }
-            }
+                None => match self.focus {
+                    Pane::Grid if self.view == View::Session => self.delete_selected_scene(),
+                    Pane::Grid => self.delete_clip_at_cursor(),
+                    Pane::Tracks => self.delete_selected_track(),
+                    Pane::Inspector => {
+                        self.log_line(
+                            "删除轨道/片段需先 Tab 到轨道或片段焦点（当前是检查器）".to_owned(),
+                        );
+                    }
+                },
+            },
         }
     }
 
-    // ------------------------------------------------------------------
-    // Insert（改名）
-    // ------------------------------------------------------------------
-
     /// 对选中的**轨道**进入内联改名（F2 与轨道焦点 `i` 的共同落点）。
-    /// 目标身份只取 `selected_track_id`，与 `:track rename` 的提交校验同一份选中态。
     fn begin_track_rename(&mut self) {
         let Some(id) = self.selected_track_id() else {
             self.log_line("还没有可改名的轨道：先用 :track midi 新建一条".to_owned());
@@ -8078,8 +7288,6 @@ impl App {
             return;
         }
         if self.focus == Pane::Grid {
-            // 三期：片段网格焦点下改的是光标处片段的池条目名
-            // （`Op::SetClipName`；二期时此处只有轨道改名、片段改名未接）。
             let Some((_track_id, _placement_id, placement)) = self.clip_at_cursor() else {
                 self.log_line("光标处无片段可改名".to_owned());
                 return;
@@ -8129,8 +7337,6 @@ impl App {
                         }
                     }
                     Some(RenameTarget::Clip(clip_id)) => {
-                        // 旧名从当前文档读（模型的 OpStateMismatch 前置条件
-                        // 逐值比较，⛔ 不采信打开视图时的旧快照）。
                         if let Some(entry) = self.project.clip_pool.get(&clip_id) {
                             let old_name = entry.name.clone();
                             if old_name != trimmed {
@@ -8188,15 +7394,7 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------------
-    // Command（`:` 命令行）
-    // ------------------------------------------------------------------
-
     /// TUI 设备选择形态的目录：可插入的设备种类/预制（T-FIX-1530）。
-    ///
-    /// 预制名与载荷**全部**复用 GUI 的 `yeban_app::bridge`（`BuiltinEffect` 的
-    /// `display_name` 与 `builtin_effect_device`），⛔ 不在这里另造设备模型或第二份
-    /// 参数表。键（key）是 `:rack add <键>` 的对外拼写；内置乐器单列一项。
     fn rack_catalog() -> Vec<(&'static str, &'static str)> {
         let mut entries = vec![
             ("instrument", bridge::BUILTIN_INSTRUMENT_NAME),
@@ -8204,13 +7402,11 @@ impl App {
             ("reverb", BuiltinEffect::Reverb.display_name()),
             ("compressor", BuiltinEffect::Compressor.display_name()),
         ];
-        // BuiltinEffect 将来若增补变体，目录也跟着长；这里只做去重保序。
         entries.dedup_by_key(|(key, _)| *key);
         entries
     }
 
     /// 把 `:rack add` 的键解析成一台完整的 `DeviceDefinition`（复用 GUI 预制载荷）。
-    /// 未知名 ⇒ `None`（调用方响亮拒绝、不写）。
     fn rack_preset_device(key: &str) -> Option<yeban_model::project::DeviceDefinition> {
         match key {
             "instrument" => Some(bridge::builtin_instrument_device()),
@@ -8222,19 +7418,9 @@ impl App {
     }
 
     /// `:rack` 命令族：设备选择形态 + 增删入口（T-FIX-1530）。
-    ///
-    /// - `:rack` / `:rack list`：列可插入预制目录 + 选中轨当前设备链；
-    /// - `:rack add <键> [槽位]`：选中轨插入一台预制设备（默认追加链尾）；
-    /// - `:rack remove <槽位>`：删除选中轨该槽位的设备（按身份读回、撤销可逆）。
-    ///
-    /// 未知设备名 / 越界槽位 / 无选中轨一律响亮拒绝，且**不写**（不提交任何 op）。
-    /// 载荷走 `Op::InsertDevice` / `RemoveDevice`，经 `commit_edit` 同一个撤销端口，
-    /// 模型的 `DeviceSlotOutOfRange` / `validate` / `DuplicateEntityId` 前置校验仍生效。
     fn execute_rack_command(&mut self, rest: &str) {
         let sub = rest.trim();
         if sub.is_empty() || sub == "list" {
-            // 底栏只显示最后一条 log（`ui.rs` 取 `app.log.last()`）⇒ 目录压成单行，
-            // 保证 `:rack` 一次就能在底栏读到全部可插入预制（选择形态必须可查）。
             let catalog = Self::rack_catalog()
                 .iter()
                 .map(|(key, display)| format!("{key}={display}"))
@@ -8358,8 +7544,6 @@ impl App {
     }
 
     /// 按名字过滤「最近打开工程」（saved sessions 在磁盘上的落点是本机配置的
-    /// `recent_projects`，显示名从路径派生，⛔ 不在这里另存一份会漂移的名字）。
-    /// 空 query 列出全部；大小写不敏感匹配文件名（不含扩展名）。
     fn filter_recent_sessions(
         entries: &[yeban_app::settings::RecentProject],
         query: &str,
@@ -8429,8 +7613,6 @@ impl App {
     }
 
     /// `:help` —— 命令清单：按组列出 `execute_command` 的实际动词与一句用法。
-    /// 清单以 `execute_command` 的 match 臂为准（新增动词时同步更新此处），
-    /// 输出走既有 log 通道（与 `:a11y` / `:info` 同一口径，不另开视图）。
     fn log_command_help(&mut self) {
         const HELP_LINES: &[&str] = &[
             "命令清单（:help）——动词按组列出，`!` 为强制版：",
@@ -8465,12 +7647,8 @@ impl App {
                     self.log_line("用法：:log（打开最近 50 条日志，PgUp/PgDn 翻页）".to_owned());
                 }
             }
-            // T-FIX-2006945：`:help` 曾是死引用（app.rs:1987 提示"命令键见 :help"，
-            // 但 execute_command 没有 help 动词，输入只落未知命令路径）。
             "help" => self.log_command_help(),
             "rack" => self.execute_rack_command(rest),
-            // 工程生命周期：`:new` 空白、`:new <template>` 从模板新建；
-            // `!` 才允许替换有未保存修改的当前会话（与 :open! 同一口径）。
             "new" | "new!" => {
                 let force = verb == "new!";
                 if rest.is_empty() {
@@ -8479,7 +7657,6 @@ impl App {
                     self.open_template(rest, force, ":new");
                 }
             }
-            // `:new <template>` 的显式别名；不带参数时列出模板库。
             "template" | "template!" => {
                 if rest.is_empty() {
                     self.list_templates();
@@ -8487,7 +7664,6 @@ impl App {
                     self.open_template(rest, verb == "template!", ":template");
                 }
             }
-            // 另存模板：`:save-as-template!` 才允许覆盖同名模板。
             "save-as-template" | "save-as-template!" => {
                 if rest.is_empty() {
                     self.log_line("用法：:save-as-template <曲风>/<子曲风>/<名>.yeban".to_owned());
@@ -8506,7 +7682,6 @@ impl App {
                 }
             }
             "q!" => {
-                // T-FIX-1020：强退也必须先把 WAV 收尾落盘（stop_record 的回执点名路径/失败）。
                 if self.finish_active_record() {
                     self.log_line("已收尾活跃录音后强制退出".to_owned());
                 }
@@ -8547,8 +7722,6 @@ impl App {
                 if self.guard_recording("强制保存") {
                     return;
                 }
-                // 强制保存（GUI `ui/force_save` 的等价物）：与 `:w` 同一个落盘路径，
-                // 语义差别只在"强制"这件事被显式说出来（无路径时照样响亮报错）。
                 match self.force_save() {
                     Ok(done) => self.log_line(done),
                     Err(error) => self.log_line(error),
@@ -8568,54 +7741,42 @@ impl App {
             }
             "loop" => self.set_loop(rest),
             "clipedit" | "ce" => self.command_clip(rest),
-            // T-FIX-2002051：高级编辑动作（量化 / 人性化 / 相位对齐 / OTCP），
-            // 与 GUI 对话框 / MCP 工具共用同一批 host / domain 展开函数。
             "quantize" => self.command_quantize(rest),
             "humanize" => self.command_humanize(rest),
             "phase-align" => self.command_phase_align(rest),
             "otcp" => self.command_otcp(rest),
             "metronome" => self.set_metronome(rest),
             "count-in" => self.set_count_in(rest),
-            "seek" => {
-                // :seek <bar> —— 播放头定位到第 bar 小节（1 起，与标尺及顶栏读数一致）。
-                match rest.parse::<usize>() {
-                    Ok(0) => {
-                        self.log_line("小节号从 1 起：用法 :seek <小节号（1 起）>".to_owned());
-                    }
-                    Ok(bar) => self.seek_to_bar(bar - 1),
-                    Err(_) => self.log_line("用法：:seek <小节号（1 起）>".to_owned()),
+            "seek" => match rest.parse::<usize>() {
+                Ok(0) => {
+                    self.log_line("小节号从 1 起：用法 :seek <小节号（1 起）>".to_owned());
                 }
-            }
-            "tempo" => {
-                // :tempo <bpm> —— 设工程速度（经撤销端口提交，可撤销）。
-                match rest.parse::<f64>() {
-                    Ok(bpm) if bpm.is_finite() && (MIN_BPM..=MAX_BPM).contains(&bpm) => {
-                        self.set_tempo(bpm);
-                    }
-                    Ok(_) => self.log_line(format!(
-                        "速度越界：BPM 须为 {MIN_BPM:.0}..={MAX_BPM:.0} 之间的有限值"
-                    )),
-                    Err(_) => {
-                        self.log_line(format!("用法：:tempo <BPM>（{MIN_BPM:.0}..={MAX_BPM:.0}）"))
-                    }
+                Ok(bar) => self.seek_to_bar(bar - 1),
+                Err(_) => self.log_line("用法：:seek <小节号（1 起）>".to_owned()),
+            },
+            "tempo" => match rest.parse::<f64>() {
+                Ok(bpm) if bpm.is_finite() && (MIN_BPM..=MAX_BPM).contains(&bpm) => {
+                    self.set_tempo(bpm);
                 }
-            }
+                Ok(_) => self.log_line(format!(
+                    "速度越界：BPM 须为 {MIN_BPM:.0}..={MAX_BPM:.0} 之间的有限值"
+                )),
+                Err(_) => {
+                    self.log_line(format!("用法：:tempo <BPM>（{MIN_BPM:.0}..={MAX_BPM:.0}）"))
+                }
+            },
             "stop" => self.stop(),
             "rewind" => self.go_to_beginning(),
             "notes" => {
-                // :notes —— 打开光标处片段的音符视图（与裸 `n` 同一落点）。
                 self.open_notes_view();
             }
             "pool" => {
-                // :pool —— 打开片段池视图（删条目在视图内 Delete）。
                 self.open_pool_view();
             }
             "browse" => {
-                // :browse —— 打开统一浏览器（音色 / 设备 / 效果三区合一）。
                 self.open_browser_view();
             }
             "browser" => {
-                // :browser [过滤词] —— 同一浏览器，可带大小写不敏感的过滤词。
                 self.open_browser_view_query(rest);
             }
             "instrument" => self.command_instrument(rest),
@@ -8623,34 +7784,24 @@ impl App {
             "effect" => self.command_effect(rest),
             "scene" => self.command_scene(rest),
             "sounds" => {
-                // :sounds —— 音源库管理面（列内置/已装/可下载；显式联网拉目录）。
                 self.open_sound_library(true);
             }
             "sound" => self.command_sound(rest),
-            "view" => {
-                // :view session|arrangement —— 与 F5/F6 同一落点（View 白名单同一个）。
-                match rest {
-                    "session" => self.set_view(View::Session),
-                    "arrangement" => self.set_view(View::Arrangement),
-                    "" => self.log_line("用法：:view session|arrangement".to_owned()),
-                    other => {
-                        self.log_line(format!("用法：:view session|arrangement（收到 `{other}`）"));
-                    }
+            "view" => match rest {
+                "session" => self.set_view(View::Session),
+                "arrangement" => self.set_view(View::Arrangement),
+                "" => self.log_line("用法：:view session|arrangement".to_owned()),
+                other => {
+                    self.log_line(format!("用法：:view session|arrangement（收到 `{other}`）"));
                 }
-            }
-            "move" => {
-                // :move <位置> —— 显示顺序**绝对下标**（0 起，与 `newIndex` 同口径）。
-                match rest.parse::<usize>() {
-                    Ok(index) => self.move_selected_track_to(index),
-                    Err(_) => self.log_line(
-                        "用法：:move <位置>（0 起，与 yeban_move_track 的 newIndex 同口径）"
-                            .to_owned(),
-                    ),
-                }
-            }
+            },
+            "move" => match rest.parse::<usize>() {
+                Ok(index) => self.move_selected_track_to(index),
+                Err(_) => self.log_line(
+                    "用法：:move <位置>（0 起，与 yeban_move_track 的 newIndex 同口径）".to_owned(),
+                ),
+            },
             "height" => {
-                // :height <px> | auto —— 选中轨**基准**高（auto/0 = 取消覆盖，
-                // 与 `ui/set_track_height` 的 heightPx = 0 同一语义）。
                 if rest.is_empty() {
                     self.log_line("用法：:height <px>（0 或 auto = 取消覆盖）".to_owned());
                 } else if matches!(rest, "auto" | "0") {
@@ -8664,20 +7815,14 @@ impl App {
                     }
                 }
             }
-            "height%" => {
-                // :height% <n> —— 全局高度乘子（与 GUI 的 `percent` 同一个旋钮）。
-                match rest.parse::<u32>() {
-                    Ok(percent) => self.set_height_percent(percent),
-                    Err(_) => self.log_line("用法：:height% <百分比，100 = 不缩放>".to_owned()),
-                }
-            }
+            "height%" => match rest.parse::<u32>() {
+                Ok(percent) => self.set_height_percent(percent),
+                Err(_) => self.log_line("用法：:height% <百分比，100 = 不缩放>".to_owned()),
+            },
             "auto" => {
-                // :auto —— 六类目标的泳道清单 / 打开 / 新建（见 `command_automation`）。
                 self.command_automation(rest);
             }
             "measure" | "loudness" => {
-                // :measure / :loudness —— 只读测量当前工程：真峰值 / 积分响度 / LRA。
-                // 与 `:export wav` 共用同一条渲染路径，但⛔ 不写盘、⛔ 不修改工程。
                 if !rest.trim().is_empty() {
                     self.log_line("用法：:measure（不带参数）".to_owned());
                 } else if let Err(error) = self.measure_current_project() {
@@ -8685,8 +7830,6 @@ impl App {
                 }
             }
             "export" => {
-                // 形态：export wav <path> / export midi <path> / export <path>（默认 wav）。
-                // ⚠ `:export wav` / `:export midi`（不带路径）必须报用法，⛔ 不能把格式名当文件名。
                 let words: Vec<&str> = rest.splitn(2, char::is_whitespace).collect();
                 match words.as_slice() {
                     ["wav"] | ["midi"] | [] => {
@@ -8719,8 +7862,6 @@ impl App {
                 }
             }
             "import" => {
-                // 形态：import audio <path> / import midi <path>。
-                // 路径保留空格（`splitn` 只切第一刀），⛔ 不把 `audio` 当文件名。
                 let words: Vec<&str> = rest.splitn(2, char::is_whitespace).collect();
                 match words.as_slice() {
                     ["audio"] | ["midi"] | [] => {
@@ -8756,7 +7897,6 @@ impl App {
                 }
             }
             "stems" => {
-                // :stems <dir> —— 一次导出 N 条轨（GUI 菜单 / CLI / MCP 同一份后端）。
                 if rest.is_empty() {
                     self.log_line("用法：:stems <输出目录>".to_owned());
                 } else if let Err(error) = self.export_stems(Path::new(rest)) {
@@ -8764,7 +7904,6 @@ impl App {
                 }
             }
             "diag" | "diagnostics" => {
-                // :diag [dir] —— 诊断包（缺省系统临时目录，与 GUI 同一落点）。
                 let dir = if rest.is_empty() {
                     None
                 } else {
@@ -8775,8 +7914,6 @@ impl App {
                 }
             }
             "drum" => {
-                // :drum <风格> [小节] [复杂度] [强度] [摇摆] [种子] [fill|nofill]
-                // 缺省与 GUI 同一口径：4 小节 / 50 / 80 / 风格定值 / 0 / fill 开。
                 let words: Vec<&str> = rest.split_whitespace().collect();
                 let usage = || {
                     format!(
@@ -8848,19 +7985,16 @@ impl App {
                 }
             }
             "a11y" | "semantics" => {
-                // :a11y —— 语义清单（角色 / ID / 序 / 标签；与 GUI 同一套角色词）。
                 for line in self.semantic_lines() {
                     self.log_line(line);
                 }
             }
             "info" | "clock" => {
-                // :info —— 工程信息面（契约 / 960 PPQ 时钟 / 身份 / 规模）。
                 for line in self.project_info_lines() {
                     self.log_line(line);
                 }
             }
             "device" => match rest {
-                // :device —— 设备状态行（名 / 设备率 / 工程率 / 转换状态）。
                 "" | "status" => self.log_line(self.device_status_line()),
                 "on" => {
                     if let Err(error) = self.open_device() {
@@ -8874,7 +8008,6 @@ impl App {
                 other => self.log_line(format!("用法：:device [on|off|status]（收到 `{other}`）")),
             },
             "mix" => {
-                // :mix reset volume|pan —— 混音复位到中性（GUI 双击复位的 TUI 形态）。
                 let words: Vec<&str> = rest.split_whitespace().collect();
                 match words.as_slice() {
                     ["reset", "volume"] => self.reset_mixer_param(MixerParam::Volume),
@@ -8883,8 +8016,6 @@ impl App {
                 }
             }
             "macro" => {
-                // :macro <号 0起> <值 0.0..=1.0> —— 写宏位置（GUI 宏面板滑块的 TUI 形态）。
-                // 宏号与 `:auto macro` 同口径，0 起。
                 let words: Vec<&str> = rest.split_whitespace().collect();
                 match words.as_slice() {
                     [index, value] => match (index.parse::<usize>(), value.parse::<f32>()) {
@@ -8897,8 +8028,6 @@ impl App {
                 }
             }
             "preset" => {
-                // :preset list | apply <id> | save <名> | bypass on|off —— 预制管理
-                // （GUI 预制库面板与 MCP 预制工具的同一条 `preset::build_*_ops`）。
                 let words: Vec<&str> = rest.splitn(2, char::is_whitespace).collect();
                 match words.as_slice() {
                     ["list"] | [""] => self.preset_list(),
@@ -8913,9 +8042,6 @@ impl App {
                 }
             }
             "track" => {
-                // :track [midi|audio|aux|delete] —— 新建一条轨并选中它，或删除选中轨。
-                // 新建配方与 GUI 新建轨同源（`bridge::track_create_ops`）；
-                // 删除配方与 GUI `track-delete` 同源（`bridge::track_delete_ops_on`）。
                 if rest == "delete" {
                     self.delete_selected_track();
                     return;
@@ -8939,9 +8065,6 @@ impl App {
                 }
             }
             "clip" => {
-                // :clip —— 在选中轨的**光标小节**新建 4 小节 MIDI 片段。
-                // ⚠ 配方 `clip_create_ops_on` 固定 `start_tick: 0`；落点在这里改写到
-                // `cursor_bar * bar_ticks()`，否则每次都在第 1 小节叠一条。
                 if let Some(track_id) = self.selected_track_id() {
                     if let Some(track) = self.project.tracks.get(&track_id) {
                         match bridge::clip_create_ops_on(&self.project, Some(track)) {
@@ -9002,10 +8125,6 @@ impl App {
                 if self.guard_recording("会话列表操作") {
                     return;
                 }
-                // `:sessions open[!] <n>` 从上次列出的结果里打开；`open! ` 与
-                // `:sessions!` 都表示强开（有未保存修改时也打开）。`open ` /
-                // `open! ` 后不是合法序号时，整个 rest 当作 query 回落查询
-                // （工程名可能以 open 开头）；只有数字但越界时才报越界。
                 let open = rest
                     .strip_prefix("open! ")
                     .map(|arg| (arg, true))
@@ -9048,9 +8167,6 @@ impl App {
 }
 
 /// T-FIX-1020：Drop 是最后防线 —— 正常命令路径已由 `guard_recording` / `finish_active_record`
-/// 处理；若 App 仍带着活跃录音被替换或销毁，这里也要尝试收尾 WAV 并**在 stderr 留痕**
-/// （此时 `self.log` 随对象销毁，不能作为唯一的可观测面）。失败由 `stop_record` 回执记载，
-/// 不 panic、不静默吞错。
 impl Drop for App {
     fn drop(&mut self) {
         if self.record.is_some() {

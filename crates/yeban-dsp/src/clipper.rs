@@ -1,44 +1,4 @@
 //! 母带软削波器（Clipper）：软膝削波 + 过采样抗混叠。
-//!
-//! 设计来源：第五份问题报告 C-1（`research_notes/yeban-issues5-20261115`）。
-//! 它是**普通插入器件**（与 [`crate::limiter`] 同层），可进任意轨插入链；
-//! 母带链只是首个使用点（链序 Strip → Tape → Clipper → Limiter）。
-//!
-//! ## 算法
-//!
-//! ```text
-//! v = x · 10^(drive_db/20)
-//! a = |v|，C = 10^(ceiling_db/20)，S = C · 10^(−knee_db/20)   // 膝起点
-//! a ≤ S        ⇒ y = v                                   // 膝以下线性（逐位 = v）
-//! S < a，knee>0 ⇒ y = sign(v) · [ S + (C−S)·(1 − exp(−(a−S)/(C−S))) ]
-//! S < a，knee=0 ⇒ y = sign(v) · C                        // 硬削极限
-//! out = (1−mix)·x + mix·y
-//! ```
-//!
-//! 膝以上曲线在 `a = S` 处值与斜率都与线性段相等（一阶连续），且**渐近**到
-//! `C`、永不越过 `C`（`mix = 1` 时）。`drive` 把瞬态推过膝点，crest 因此下降；
-//! 削波产生的谐波在过采样域产生、抽取前被抗镜像滤波去掉（见下）。
-//!
-//! ## 过采样
-//!
-//! 复用 [`crate::oversample::Oversampler2x`] 级联：1× = 直算，2× = 一级往返，
-//! 4× = 两级，8× = 三级。干湿混合在**过采样域**做（干路与湿路同走一条往返，
-//! 相位对齐，⛔ 不与未延迟的原干声相混 —— 那会梳状滤波）。
-//! 级联总延迟（基础采样率样本）= `2 · OS_LATENCY · (1 − 2^(−级数))`：
-//! 第 k 级往返是 `OS_LATENCY` 个它自己的基础速率样本，折回基础采样率
-//! 是 `OS_LATENCY / 2^k`，上下行对称求和即得（冲激实测质心：
-//! 2× = 31.000、4× = 46.500、8× = 54.25）。
-//! 这笔延迟**不写进模型层 `latency_samples` 声明**（ADR-0078，与磁带
-//! 同一裁决）：内置削波在轨道插入链里的延迟由 `yeban-render` 的
-//! `track_latencies` 在离线累加处按过采样级数推导；声明字段仍是
-//! 插件／用户器件延迟的唯一事实源 [ARCH-PDC-001]，实时插入池不执行
-//! 本器件、其实时计划也不受推导影响。本器件不替任何一侧推导它。
-//!
-//! ## 实时安全
-//!
-//! 缓冲在 [`Clipper::configure`] 一次性分配（定长块 [`CLIPPER_CHUNK_FRAMES`]
-//! 帧分块处理），`process` 内零分配。入口非有限样本回落 `0.0`
-//! （过采样滤波器有记忆，NaN 会污染记忆，与 `tape.rs` 同一条理由）。
 
 use crate::math::{db_to_gain, finite_or_zero};
 use crate::oversample::Oversampler2x;
@@ -132,9 +92,6 @@ impl Default for ClipperParams {
 }
 
 /// 纯曲线（无过采样、无干湿）：驱动 + 软膝渐近削波。
-///
-/// `params` 内部先 `sanitised()`；非有限输入回落 `0.0`。
-/// `mix = 1` 时输出幅度严格 `< ceiling` 线性值（渐近，可达但不越）。
 #[must_use]
 pub fn clipper_shape(params: ClipperParams, x: f32) -> f32 {
     let params = params.sanitised();
@@ -203,7 +160,6 @@ impl Clipper {
         let max_len = 8 * CLIPPER_CHUNK_FRAMES;
         self.buf_a = vec![0.0; max_len];
         self.buf_b = vec![0.0; max_len];
-        // scratch 须容下最坏情形：downsample 的 OS_TAPS-1 + 2*4096。
         self.scratch = vec![0.0; 16_384];
         self.reset();
         self.ready = true;
@@ -252,7 +208,6 @@ impl Clipper {
                 &mut left[offset..offset + n],
                 &mut right[offset..offset + n],
             );
-            // 两声道共用 buf/scratch ⇒ 逐声道串行处理（状态各自独立）。
             let Self {
                 stages_l,
                 stages_r,
@@ -302,8 +257,6 @@ fn process_channel(
 ) {
     let params = params.sanitised();
     let stage_count = params.oversample_stages();
-    // 静音块快速路径：输入全为 +0.0 且启用中的过采样级历史全零 ⇒
-    // 线性相位 FIR 与 clipper_shape_mixed(0.0) = 0.0 均逐位保持零，直接跳过过采样往返。
     if data.iter().all(|&s| s.to_bits() == 0)
         && stages
             .iter()
@@ -321,7 +274,6 @@ fn process_channel(
     let n = data.len();
     buf_a[..n].copy_from_slice(data);
     let mut cur = n;
-    // 上采样级联：a → b → a …（用一对缓冲乒乓；每级后交换角色靠 copy 回 a 简化）
     for stage in stages.iter_mut().take(stage_count) {
         stage.upsample(&buf_a[..cur], &mut buf_b[..cur * 2], scratch);
         buf_a[..cur * 2].copy_from_slice(&buf_b[..cur * 2]);

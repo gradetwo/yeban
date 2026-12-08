@@ -1,16 +1,3 @@
-// 夜半 (Yeban) — MCP 控制面状态面板 (T-FIX-2005132)
-//
-// 数据面**只有**宿主写：`host::publish_mcp_status` 每次把真实
-// `InProcessMcp` 的挂载/权限/端点写进来，`host::publish_mcp_activity` 每跳把
-// `HttpServer::active_connections` 的在途连接数写进来。本文件不推断"已连接"，
-// 默认态就是未挂载 ⇒ 显示"未连接"，⛔ 不画假绿点。
-//
-// 语义 ID (`[UI-TEST-001]` §12.2): `mcp-status-panel` / `mcp-status-close-button` /
-// `mcp-status-connection-value` / `mcp-status-mode-value` / `mcp-status-listen-value` /
-// `mcp-status-activity-value`。
-//
-// 默认隐藏：打开开关住在 `app.slint` 的 `mcp-panel-open`（默认 false ⇒ 初始帧
-// 不画它，1920 基准截图一位不动）。
 
 import { Tokens, UiTitleText, UiText, UiMonoText } from "../tokens.slint";
 
@@ -44,7 +31,6 @@ export component McpStatusPanel inherits Rectangle {
     accessible-id: "mcp-status-panel";
     accessible-label: @tr("MCP 控制面状态面板");
 
-    // 标题
     UiTitleText {
         x: 16px;
         y: 10px;
@@ -58,7 +44,6 @@ export component McpStatusPanel inherits Rectangle {
         accessible-value: @tr("MCP 控制面状态");
     }
 
-    // 关闭
     Rectangle {
         x: parent.width - 40px;
         y: 8px;
@@ -89,7 +74,6 @@ export component McpStatusPanel inherits Rectangle {
         }
     }
 
-    // 连接状态
     UiText {
         x: 16px;
         y: 48px;
@@ -114,7 +98,6 @@ export component McpStatusPanel inherits Rectangle {
         accessible-value: root.connection-label;
     }
 
-    // 当前模式
     UiText {
         x: 16px;
         y: 84px;
@@ -139,7 +122,6 @@ export component McpStatusPanel inherits Rectangle {
         accessible-value: root.mode-label;
     }
 
-    // 监听状态
     UiText {
         x: 16px;
         y: 120px;
@@ -164,7 +146,6 @@ export component McpStatusPanel inherits Rectangle {
         accessible-value: root.listen-label;
     }
 
-    // 在途请求
     UiText {
         x: 16px;
         y: 156px;

@@ -1,19 +1,3 @@
-// 夜半 (Yeban) — 插件与 ARA 面板（T-FIX-83，四方对齐 GUI 补齐批 2）
-//
-// 入口在**既有设备机架**的本地操作行（`lower_dock.slint` 的「插件」按钮）与
-// 空设备链的「+ 插件」按钮；本文件不是一级导航，不新增侧栏分类。
-//
-// 五个 GUI 入口：
-//   1. VST3 扫描：`扫描` 按钮 → 宿主后台线程 `Host::scan`，行内同时显示
-//      “可用”与“失败: 原文”，并给总数 / 可用 / 失败三个读数；
-//   2. VST3 装载：选中一行 → `装载到当前轨`，走 `Host::load(_effect)` 的
-//      同一验证加载；失败原文进红色 `plugin-error`，⛔ 不换默认插件；
-//   3. ARA 绑定：插件路径 + wav 路径 + tempo / loop / muted → `绑定`；
-//   4. ARA 查询：选中会话 → `查询`，分析可用性 / region / head-tail / 音符数可见；
-//   5. ARA 渲染：输出路径 + blockFrames → `渲染`，进度条 + 状态 + 结果摘要。
-//
-// 数据面全由宿主 `host::wire_plugin_panel` 单向写；本文件不读工程、不解析
-// 数值、不写文件。扫描 / 加载的校验与错误原文由 `plugin_panel.rs` 接住。
 
 import { Tokens, UiText, UiMonoText, PluginRowData, AraRowData, ImeAwareTextInput } from "../tokens.slint";
 
@@ -43,13 +27,11 @@ component PanelButton inherits Rectangle {
         text: root.label;
         color: root.enabled ? (root.primary ? Tokens.gold : Tokens.ink-0) : Tokens.ink-2;
         font-size: Tokens.font-size-xs;
-        // T-FIX-1498: 所有 PanelButton 的长译文在定宽内两行呈现，不再硬裁。
         wrap: word-wrap;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 
-    // UI-A11Y-003：无障碍动作与鼠标点击必须落在同一个判断与回调上。
     accessible-action-default => {
         if root.enabled {
             root.clicked();
@@ -67,8 +49,6 @@ component PanelButton inherits Rectangle {
 }
 
 component FieldLabel inherits UiText {
-    // T-FIX-1498: fr/ru/de 的 ARA 表单标签在 62px 内两行呈现（布局高 24px 容得下），
-    // ⛔ 不再压住右侧输入框。
     height: 20px;
     color: Tokens.ink-2;
     font-size: Tokens.font-size-xs;
@@ -108,10 +88,8 @@ export component PluginPanelDialog inherits Rectangle {
     in property <string> target-label: "";
     in-out property <string> plugin-error: "";
     in property <string> plugin-notice: "";
-    // 插件装载在飞（T-FIX-340）：加载行可见、装载按钮禁用；排空时收掉。
     in property <bool> loading: false;
 
-    // ⭐ T-FIX-1001：VST3 精选目录（内置快照；安装=从官方地址下载，全程可见）。
     in property <[string]> catalog-ids: [];
     in property <[string]> catalog-titles: [];
     in property <[string]> catalog-metas: [];
@@ -144,7 +122,6 @@ export component PluginPanelDialog inherits Rectangle {
     callback cancel-load();
     callback pick-jsfx();
     callback bind-ara();
-    // T-FIX-352：长音频在后台绑定时的取消入口。
     callback cancel-ara-bind();
     callback select-ara(int);
     callback query-ara();
@@ -180,7 +157,6 @@ export component PluginPanelDialog inherits Rectangle {
         accessible-id: "plugin-panel";
         accessible-label: @tr("插件与 ARA");
 
-        // ------------------------------------------------------------ 标题
         UiText {
             x: Tokens.space-6;
             y: 0;
@@ -203,7 +179,6 @@ export component PluginPanelDialog inherits Rectangle {
             text: @tr("设备机架内");
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
-            // T-FIX-950: es 译文 26 > 100px/10px 容量；elide 只改绘制，不改 text/label/value。
             overflow: elide;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -241,7 +216,6 @@ export component PluginPanelDialog inherits Rectangle {
             background: Tokens.line;
         }
 
-        // ------------------------------------------------------------ 双栏主体
         HorizontalLayout {
             x: Tokens.space-6;
             y: 52px;
@@ -249,7 +223,6 @@ export component PluginPanelDialog inherits Rectangle {
             height: parent.height - 68px;
             spacing: Tokens.space-6;
 
-            // ======================================================= 左：VST3
             VerticalLayout {
                 width: 470px;
                 spacing: 8px;
@@ -262,7 +235,6 @@ export component PluginPanelDialog inherits Rectangle {
                     font-weight: 700;
                 }
 
-                // ⭐ T-FIX-1001：精选目录（免费/开源；下载走厂商官方地址，⛔ 不分发二进制）。
                 UiText {
                     height: 18px;
                     text: @tr("VST3 精选（免费/开源，下载走官方地址）");
@@ -463,7 +435,6 @@ export component PluginPanelDialog inherits Rectangle {
                                                     color: row.disabled ? Tokens.ink-1 : (row.usable ? Tokens.gold : Tokens.skin-arm);
                                                     font-size: 9px;
                                                     font-weight: 700;
-                                                    // T-FIX-1498: de-DE Fehlgeschlagen 66px 在 42px 内两行。
                                                     wrap: word-wrap;
                                                     horizontal-alignment: right;
                                                 }
@@ -484,9 +455,6 @@ export component PluginPanelDialog inherits Rectangle {
                                     }
                                 }
 
-                                // T-FIX-2002209：禁用/启用按钮必须是行的**兄弟节点**，
-                                // 不能塞进 list-item 的点击块里 —— 否则读屏会把“选中”和
-                                // “禁用”当成同一个节点的动作（UI-A11Y-003）。
                                 VerticalLayout {
                                     width: 64px;
                                     spacing: 0px;
@@ -549,8 +517,6 @@ export component PluginPanelDialog inherits Rectangle {
                     }
                 }
 
-                // 加载行（T-FIX-340）：只在装载在飞时可见 —— 进度文案 + 取消按钮；
-                // 取消只置标志，工作线程交回前最后检查它，取消赢。
                 if root.loading : HorizontalLayout {
                     height: 26px;
                     spacing: 6px;
@@ -590,7 +556,6 @@ export component PluginPanelDialog inherits Rectangle {
                 background: Tokens.line;
             }
 
-            // ======================================================= 右：ARA
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 7px;

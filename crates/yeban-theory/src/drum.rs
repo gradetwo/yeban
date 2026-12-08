@@ -1,109 +1,4 @@
 //! 鼓组型 (drum pattern)：把**已经存在的** [`MetricGrid`] 读成一份确定性的鼓点网格。
-//!
-//! ## 为什么需要这个模块
-//!
-//! `docs/ledger/theory-core-notes.md` 的 `pending 3` 记着：本 crate
-//! "没有实现节奏型/鼓组 pattern：`GenreRule` 只有密度提示与摇摆比例，
-//! 没有具体的鼓点网格"。`crate::rhythm` 已经补上**网格**那一半（每个 onset
-//! 落在哪个 tick）。本模块补上**可用性**那一半：同一份 onset 网格按**度量重量**
-//! 与**拍分组**分派到鼓件，产出一份可以逐件读回的鼓组型。
-//!
-//! ## 本模块**不新增任何登记数据**（这是它与"逐流派鼓点型"的分界）
-//!
-//! 全部击点都从 [`MetricGrid`] 既有的 `hits`（`tick` / `bar` / `cell` /
-//! `weight`）与**调用方传入**的参数（分组、反拍位置、摇摆千分比、[`DrumStyle`]）导出。
-//! 本模块没有鼓件权重表、没有流派鼓点表、没有"每小节打几下"的常量表
-//! —— 那需要逐流派登记数据，本 crate 无权发明（理由与 `onsets_per_bar`
-//! 同源，见 [`crate::rhythm`] 的模块文档）。
-//!
-//! ## 逐流派的底鼓落点 [`DrumStyle`]（`pending 3` 的**一部分**登记了）
-//!
-//! [`DrumStyle`] 是**调用方声明的选择**，不是本模块推导出来的知识：调用方说
-//! "这条流派用四踩底鼓"，本模块才把底鼓铺到每一拍。因此本模块仍然**没有**
-//! 流派表，登记发生在 [`crate::genre::GENRES`] 的 `drum_style` 字段
-//! （[`crate::genre::GenreRule::drum_pattern`] 把它传进来）：
-//!
-//! - 缺省 [`DrumStyle::Metric`] 逐位等于本模块的旧口径，因此**未登记**的流派
-//!   行为不变（判据 `metric_style_is_bit_identical_to_the_legacy_entry_points`）；
-//! - [`DrumStyle::FourOnTheFloor`] 只把底鼓从"组起点"扩到"每一拍的起点"。
-//!
-//! **仍未登记**（如实登记，不假装完成）：`pending 3` 要的"每条流派打什么样的
-//! **鼓点序列**"只登记了**底鼓落点**这一维；军鼓位置仍走 [`Backbeat`] 参数、
-//! 踩镲仍铺满网格、onset 数仍由调用方给出。因此 `pending 3` 的数据那一半是
-//! **部分**关闭，不是全部关闭。
-//!
-//! ## 语义（全部是整数运算）
-//!
-//! 1. **击点集合 = 网格的 onset 集合**。本模块不新增 tick、不移动 tick。
-//!    每个击点的 `tick` / `bar` / `cell` / `weight` 逐位取自对应的
-//!    [`crate::rhythm::GridHit`]。因此摇摆位移（见 [`crate::rhythm::swung_metric_grid`]）
-//!    自动生效，本模块**不**再算一次摇摆。
-//! 2. **拍**。每小节的格点被分成 [`felt_beats_per_bar`] 个拍，每拍
-//!    `cells_per_bar / 拍数` 个格点（与 [`metric_weight_grouped`] 同一除法）。
-//!    一格的"拍内偏移"是 `cell % 每拍格位数`；偏移为 0 即"拍的起点"。
-//! 3. **拍分组**。分组把拍切成若干组，组起点 = 组的第 0 拍。
-//!
-//!    - **调用方给了** [`BeatGrouping`]（5/4 = `[3, 2]`、7/8 = `[2, 2, 3]`）：
-//!      组起点就是分组自己判定的那些拍；重量取 [`metric_weight_in`] 与
-//!      [`metric_weight_grouped`] 的**较大者**（分组只允许加重某几拍，见
-//!      [`crate::rhythm::BeatGrouping`] 的"与内置口径的关系"）。
-//!    - **没给**：组起点由**拍号自身的度量层级**导出（不是发明数据）：
-//!      第 `b` 拍是组起点当且仅当
-//!      `metric_weight_in(meter, b × 每拍格位数) >= STRONG_BEAT_WEIGHT`
-//!      —— 即"拍号自己判成强位的那些拍"。4/4 ⇒ 第 0、2 拍；3/4 ⇒ 第 0 拍；
-//!      7/8 ⇒ 第 0 拍；6/8（复合二拍）⇒ 第 0、1 拍。缺省口径下重量就是
-//!      [`metric_weight_in`]，与 [`crate::rhythm::metric_grid`] 的选点同源。
-//! 4. **分派规则**（底鼓与军鼓都只落在**拍的起点**上：偏移为 0）：
-//!
-//!    | 鼓件 | 条件 |
-//!    | :--- | :--- |
-//!    | [`DrumVoice::Kick`] | 该 onset 是拍的起点，且 [`DrumStyle`] **把它判成底鼓位**（缺省 = 组起点，见下一节） |
-//!    | [`DrumVoice::Snare`] | 该 onset 是拍的起点，且其**拍序号**能被 `backbeat` 整除 |
-//!    | [`DrumVoice::HiHat`] | 网格里**每一个** onset |
-//!    | [`DrumVoice::Ride`] | 组起点上**同时**是强位（`weight >= STRONG_BEAT_WEIGHT`）时，叠加在底鼓之上 |
-//!
-//!    [`DrumStyle`] **只改底鼓**：军鼓、踩镲、吊镲的判定与重量读数都不因它改变
-//!    （判据 `a_drum_style_only_moves_the_kick`）。
-//!
-//!    "拍的起点"这一条**不能省**：只用"重量 ≥ 强位"会把强拍内部的每一格都算成
-//!    组起点（4/4 因此得到 8 个军鼓而不是 2 个 —— 这条退化由判据
-//!    `four_four_full_grid_gives_the_textbook_backbeat` 与 [`is_meter_group_start`]
-//!    的文档钉住）。
-//!
-//!    `accent` = `weight >= STRONG_BEAT_WEIGHT`（强位加重的记号，与
-//!    [`STRONG_BEAT_WEIGHT`] 同源）。
-//! 5. **反拍位置 `backbeat`**。单位是"拍"，第 0 基，`1..=拍数`。
-//!    军鼓打**拍的起点里拍序号能被 `backbeat` 整除**的那些（不是只打一拍）：
-//!    `4/4 + backbeat = 2` ⇒ 第 0、2 拍；`6/8 + backbeat = 1` ⇒ 每一拍
-//!    （复合拍的通行配器）；`3/4 + backbeat = 2` ⇒ 第 0、2 拍（中间那拍）。
-//!    [`default_backbeat`] 给出缺省值：拍数为偶数取其中点，为奇数取中间的拍。
-//!    `backbeat` 为 0 或大于拍数时 [`swung_drum_pattern`] 返回 `Ok(None)`
-//!    —— **不**钳制、**不**静默改成 1（与 [`crate::swing::validate_swing_permille`]
-//!    的口径一致）。
-//! 6. **恒有**（逐条有判据）：
-//!
-//!    - `hits` 按 `(tick, tick 内固定鼓件序)` 严格排列，同一 tick 内鼓件序固定
-//!      为 `Kick < Snare < HiHat < Ride`；
-//!    - 同一 tick 上**同一鼓件**最多一个击点（"底鼓 + 踩镲"这种同 tick 组合合法，
-//!      "两个底鼓"不合法）；
-//!    - 每个击点的 `(tick, bar, cell, weight)` 都能在网格里找到**逐位相同**的
-//!      onset（本模块不发明 tick，也不改重量）；`beat` 等于由 `cell` 与拍长
-//!      算出的拍序号；
-//!    - 全部击点落在 `0..total_ticks` 内；`total_ticks == 网格的 total_ticks`；
-//!    - 同输入同输出（跨进程跨平台逐位一致）；`onsets_per_bar` 不同时，
-//!      两份鼓组型的击点是各自网格的子集。
-//!
-//! ## 边界（音频红线）
-//!
-//! - **构造期分配，逐样本零分配**：构造函数分配一个 `Vec`（`Σ 每 onset 的鼓件数`，
-//!   上界 `4 × grid.len()`），因此**不得**在音频线程上调用。读侧
-//!   （[`DrumPattern::hits`]、[`DrumPattern::hits_in_bar`]）只返回切片或计数：
-//!   不分配、不加锁、不做阻塞 I/O、不打日志。
-//! - 逐 onset 的判定用**栈上定长数组**（[`DRUM_VOICE_COUNT`] 个元素），
-//!   因此循环体内零堆分配。
-//! - 本模块不含 `HashMap` / `HashSet` [MODEL-AST-003 / AGENTS.md 红线 4]：
-//!   唯一的容器是结果 `Vec`，顺序由构造过程唯一确定。
-//! - 本模块不读时钟、不做 I/O、不打印；输出只由入参决定。
 
 use crate::error::TheoryError;
 use crate::progression::Meter;
@@ -113,16 +8,9 @@ use crate::rhythm::{
 };
 
 /// 本模块分派的鼓件种数。
-///
-/// 顺序就是"同一 tick 内的固定鼓件序"（见模块文档规则 6）：底鼓 → 军鼓 →
-/// 踩镲 → 吊镲。全部判定用 `[_; DRUM_VOICE_COUNT]` 的定长数组，不用集合类型。
 pub const DRUM_VOICE_COUNT: usize = 4;
 
 /// 一个鼓件。
-///
-/// 只有四件：这是**可以只用既有网格数据分派**的最小集合。真正的编曲还要
-/// 嗵鼓、牛铃、拍手等，但它们的分派需要逐流派的配器数据（本模块不发明，
-/// 见模块文档）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DrumVoice {
     /// 底鼓（大鼓）：组起点。
@@ -140,9 +28,6 @@ impl DrumVoice {
     pub const ALL: [Self; DRUM_VOICE_COUNT] = [Self::Kick, Self::Snare, Self::HiHat, Self::Ride];
 
     /// 该鼓件在 [`DrumVoice::ALL`] 里的下标（`0..DRUM_VOICE_COUNT`）。
-    ///
-    /// 这是 `usize` → 鼓件的**唯一**映射：数组下标只经由本函数产生，
-    /// 因此"枚举序"与"数组下标"不可能漂移。
     #[must_use]
     pub const fn ordinal(self) -> usize {
         match self {
@@ -165,10 +50,6 @@ impl DrumVoice {
     }
 
     /// 逐帧可播的通用 MIDI 打击乐音高（GM 通道 10 的键号）。
-    ///
-    /// 36 = Bass Drum 1、38 = Acoustic Snare、42 = Closed Hi-Hat、
-    /// 51 = Ride Cymbal 1（都是通用 MIDI 打击乐映射里的公有领域事实）。
-    /// 本类型**不**依赖任何 MIDI crate：它只给一个 `u8`，由调用方决定怎么用。
     #[must_use]
     pub const fn gm_key(self) -> u8 {
         match self {
@@ -181,28 +62,11 @@ impl DrumVoice {
 }
 
 /// 底鼓落点口径：**调用方声明的选择**，由 [`crate::genre::GenreRule`] 的
-/// `drum_style` 字段登记进来。
-///
-/// 本枚举**只改底鼓**（军鼓、踩镲、吊镲的判定与重量读数都不变，判据
-/// `a_drum_style_only_moves_the_kick`）。两个变体的差别只有一处：
-/// "[`strikes_kick`](DrumStyle::strikes_kick) 拿到的组起点读数是真是假时算不算底鼓"。
-///
-/// 选择哪一个不是本模块能推导的知识：它是**流派的通行配器口径**，
-/// 因此登记数据在 [`crate::genre::GENRES`]，缺省值 [`DrumStyle::Metric`]
-/// 让未登记的流派行为与旧口径**逐位相同**。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DrumStyle {
     /// 度量口径（缺省，也是全部未登记流派的取值）：底鼓落在**组起点**上。
-    ///
-    /// "组起点"由调用方的 [`BeatGrouping`] 或拍号自身的度量层级判定，
-    /// 与本模块的旧口径逐位相同。
     Metric,
     /// 四踩底鼓：底鼓落在**每一个拍的起点**上（不要求该拍是组起点）。
-    ///
-    /// 这是 disco / house / techno / trance 一类舞曲的通行配器口径
-    /// （每拍一击的底鼓是这些流派不加修饰的默认）。它只**增加**底鼓击点：
-    /// 因为组起点恒是拍的起点，四踩的底鼓集合是度量口径底鼓集合的超集
-    /// （判据 `four_on_the_floor_is_a_superset_of_the_metric_kick`）。
     FourOnTheFloor,
 }
 
@@ -220,9 +84,6 @@ impl DrumStyle {
     }
 
     /// 这一格（已知落在**拍的起点**上）是否落底鼓。
-    ///
-    /// `is_group_start` 是这一格在调用方口径下"是不是组起点"的读数；
-    /// [`DrumStyle::Metric`] 直接采信它，[`DrumStyle::FourOnTheFloor`] 忽略它。
     #[must_use]
     pub const fn strikes_kick(self, is_group_start: bool) -> bool {
         match self {
@@ -252,16 +113,9 @@ pub struct DrumHit {
 }
 
 /// 反拍（军鼓）位置：拍序号 `1..=拍数`，第 0 基。
-///
-/// 见模块文档规则 5。类型别名只表达单位，运行时校验在
-/// [`swung_drum_pattern`]（越界返回 `Ok(None)`）。
 pub type Backbeat = u8;
 
 /// 缺省反拍位置：拍数为偶数取中点，为奇数取中间的拍。
-///
-/// 单位是"拍"（第 0 基）。`4/4` ⇒ 2、`6/8`（2 拍）⇒ 1、`3/4`（3 拍）⇒ 2
-/// —— 它是"最靠近中点的**非零**拍"，因此恒落在 `1..=拍数` 内（拍数恒 ≥ 1，
-/// 见 [`crate::rhythm::metric_weight_in`] 的"拍数恒不为 0"）。
 #[must_use]
 pub const fn default_backbeat(meter: Meter) -> Backbeat {
     let beats = felt_beats_per_bar(meter) as u32;
@@ -276,20 +130,6 @@ pub const fn default_backbeat(meter: Meter) -> Backbeat {
 }
 
 /// 拍号**自身**的度量层级判定的"这一格是不是组的起点"。
-///
-/// 单位是**格点**（第 0 基，即 onset 的 `cell`），不是拍序号：`cells_per_beat`
-/// 是每拍的格点数（`cells_per_bar / felt_beats_per_bar`）。判据有两条：
-///
-/// 1. 这一格是它所在**拍的起点**（`cell % cells_per_beat == 0`）；
-/// 2. 该拍的 [`metric_weight_in`] ≥ [`STRONG_BEAT_WEIGHT`]。
-///
-/// 两个条件缺一不可：只用条件 2 会把强拍**内部**的每一格都算成组起点
-/// （3/4 的格点 1、2、3 都属于第 0 拍，于是底鼓会在每格响一次 —— 这不是
-/// "组起点"，是"强拍"）。重量读数就是 [`crate::rhythm::metric_grid`] 选点用的
-/// 同一份重量表，因此缺省分组与网格口径**同源**，不是第二份"哪些拍重要"的知识。
-///
-/// `cells_per_beat == 0`（每小节不足一拍）、拍号非法或 `cell` 越出小节时
-/// 返回 `false`（不 panic）。
 #[must_use]
 pub const fn is_meter_group_start(meter: Meter, cell: u32, cells_per_beat: u64) -> bool {
     if cells_per_beat == 0 {
@@ -308,10 +148,6 @@ pub const fn is_meter_group_start(meter: Meter, cell: u32, cells_per_beat: u64) 
 }
 
 /// 鼓组型：对某一份 [`MetricGrid`] 的鼓件分派结果。
-///
-/// `hits` 恒按 `(tick, DrumVoice::ordinal)` 严格升序（见模块文档规则 6）。
-/// 本类型不复制网格的 `meter` / `bars` / `onsets_per_bar`，因此**不存在**
-/// "鼓组型与它来自的网格漂移"这条失败模式。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrumPattern {
     grid: MetricGrid,
@@ -344,8 +180,6 @@ impl DrumPattern {
     }
 
     /// 它读的那份网格（只读借用）。
-    ///
-    /// 判据用它与网格对账；生产路径通常不需要它。
     #[must_use]
     pub const fn grid(&self) -> &MetricGrid {
         &self.grid
@@ -382,9 +216,6 @@ impl DrumPattern {
     }
 
     /// 第 `bar` 小节的击点切片；`bar >= bars` 时返回空切片。
-    ///
-    /// 击点按 `(tick, 鼓件序)` 升序且**只含该小节**的 tick，因此每个小节的
-    /// 切片可以直接按顺序拼成整条轨道。不分配、不加锁、不做 I/O。
     #[must_use]
     pub fn hits_in_bar(&self, bar: u32) -> &[DrumHit] {
         if bar >= self.grid.bars() {
@@ -397,25 +228,6 @@ impl DrumPattern {
 }
 
 /// 平直鼓组型：`permille == None` 的 [`swung_drum_pattern`]。
-///
-/// ```
-/// use yeban_theory::drum::{DrumVoice, drum_pattern};
-/// use yeban_theory::progression::Meter;
-///
-/// // 4/4、一个小节、16 个 onset、缺省分组、反拍在第 2 拍。
-/// let pattern = drum_pattern(Meter::COMMON, 1, 16, None, 2).unwrap().unwrap();
-/// assert_eq!(pattern.hit_count(DrumVoice::HiHat), 16); // 每格一击
-/// assert_eq!(pattern.hit_count(DrumVoice::Kick), 2);   // 两个强位拍
-/// assert_eq!(pattern.hit_count(DrumVoice::Snare), 2);  // 反拍在第 0、2 拍
-/// // 反拍位置越界（4/4 只有 4 拍）⇒ `Ok(None)`，不钳制。
-/// assert!(drum_pattern(Meter::COMMON, 1, 16, None, 5).unwrap().is_none());
-/// ```
-///
-/// # Errors
-///
-/// 与 [`crate::rhythm::grouped_swung_metric_grid`] 逐条相同（`bars == 0` ⇒
-/// [`TheoryError::ZeroBars`]、拍号非法 ⇒ [`TheoryError::ZeroBars`]、
-/// `onsets_per_bar` 超过格位数 ⇒ [`TheoryError::ProgressionTooDense`]）。
 pub fn drum_pattern(
     meter: Meter,
     bars: u32,
@@ -434,26 +246,6 @@ pub fn drum_pattern(
 }
 
 /// 平直鼓组型，底鼓落点由调用方声明的 [`DrumStyle`] 给出。
-///
-/// 这是 [`swung_styled_drum_pattern`] 的 `permille == None` 写法；
-/// `style == DrumStyle::Metric` 时与 [`drum_pattern`] **逐位相同**。
-///
-/// ```
-/// use yeban_theory::drum::{DrumStyle, DrumVoice, styled_drum_pattern};
-/// use yeban_theory::progression::Meter;
-///
-/// // 4/4、一个小节、16 个 onset、反拍在第 2 拍、四踩底鼓。
-/// let pattern = styled_drum_pattern(Meter::COMMON, 1, 16, None, 2, DrumStyle::FourOnTheFloor)
-///     .unwrap()
-///     .unwrap();
-/// assert_eq!(pattern.hit_count(DrumVoice::Kick), 4);   // 每一拍一击
-/// assert_eq!(pattern.hit_count(DrumVoice::Snare), 2);  // 军鼓不变
-/// assert_eq!(pattern.hit_count(DrumVoice::HiHat), 16); // 踩镲不变
-/// ```
-///
-/// # Errors
-///
-/// 与 [`drum_pattern`] 逐条相同。
 pub fn styled_drum_pattern(
     meter: Meter,
     bars: u32,
@@ -466,15 +258,6 @@ pub fn styled_drum_pattern(
 }
 
 /// 摇摆鼓组型：先按 `grouping` 造网格（缺省走拍号口径），再把 onset 分派到鼓件。
-///
-/// 返回 `Ok(None)` 表示**参数自身**不合法（`backbeat` 为 0 或大于拍数，
-/// 或每小节不足一拍）：这不是 [`TheoryError`] 的变体，因为它是调用方可以
-/// 自查的输入约束，与 [`BeatGrouping::new`] / [`cells_per_bar`] 同口径
-/// （本 crate **不新增**错误变体，见 [`crate::rhythm::BeatGrouping`] 的文档）。
-///
-/// # Errors
-///
-/// 与 [`crate::rhythm::grouped_swung_metric_grid`] 逐条相同。
 pub fn swung_drum_pattern(
     meter: Meter,
     bars: u32,
@@ -495,17 +278,6 @@ pub fn swung_drum_pattern(
 }
 
 /// 摇摆鼓组型，底鼓落点由调用方声明的 [`DrumStyle`] 给出。
-///
-/// 与 [`swung_drum_pattern`] 的唯一差别是 `style`：它只改**底鼓**的落点判定
-/// （见 [`DrumStyle::strikes_kick`]），网格、重量、军鼓、踩镲、吊镲全部不变。
-/// `style == DrumStyle::Metric` 时与 [`swung_drum_pattern`] **逐位相同**。
-///
-/// 这是本模块的**唯一**公开实现：另外三个入口都转发到这里，因此
-/// "网格怎么造 / 怎么分派"在本模块只有一份（口径不可能漂移）。
-///
-/// # Errors
-///
-/// 与 [`swung_drum_pattern`] 逐条相同。
 pub fn swung_styled_drum_pattern(
     meter: Meter,
     bars: u32,
@@ -527,7 +299,6 @@ pub fn swung_styled_drum_pattern(
                 style,
                 |cell| GridReading {
                     weight: metric_weight_in(meter, cell),
-                    // 缺省分组 = 拍号自身的度量层级（见 [`is_meter_group_start`]）。
                     group_start: is_meter_group_start(meter, cell, cells_per_beat),
                 },
             )
@@ -545,17 +316,6 @@ pub fn swung_styled_drum_pattern(
 }
 
 /// [`swung_styled_drum_pattern`] 的**显式分组**分支。
-///
-/// 与缺省分支的唯一差别是"重量/组起点"这一对读数：
-/// [`crate::rhythm::metric_weight_grouped`] 把**组起点**判成
-/// [`STRONG_BEAT_WEIGHT`]，而组起点不一定是拍的起点（5/4 的 `[3, 2]` 把第 3 拍
-/// 判成组起点，它的格点偏移是 0；7/8 的 `[2, 2, 3]` 同理），因此这里用
-/// [`crate::rhythm::metric_weight_in`] 补上"拍号口径里这一格自己的重量"
-/// —— 两者取较大者，再交给同一份 [`place_voices`] 分派。
-///
-/// 这条"取较大者"不是发明数据：分组只允许**加重**某几拍
-/// （见 [`crate::rhythm::BeatGrouping`] 的"与内置口径的关系"），因此结果是
-/// "拍号口径 ∨ 分组口径"，两个读数都来自本 crate 已有的公开函数。
 fn place_grouped_voices(
     meter: Meter,
     bars: u32,
@@ -568,9 +328,6 @@ fn place_grouped_voices(
     let cells_per_beat = cells_per_beat_of(&meter);
     let grouped_weight = |cell: u32| metric_weight_grouped(meter, cell, grouping);
     let rule = |cell: u32| metric_weight_in(meter, cell).max(grouped_weight(cell));
-    // 组起点判定**只信调用方的分组**（缺省口径在这里不适用：分组的组起点
-    // 不一定是拍号口径里的强位拍 —— 5/4 的 [3, 2] 把第 3 拍判成组起点，
-    // 而拍号口径给它 BEAT_WEIGHT）。
     place_voices(
         meter,
         bars,
@@ -596,10 +353,6 @@ fn place_grouped_voices(
 }
 
 /// 一格的两个读数：度量重量（[`crate::rhythm::build_weighted_grid`] 选点用）
-/// 与"这一格是不是组起点"（鼓件分派用）。
-///
-/// 两个读数合成**一个**返回值，是为了让 [`place_voices`] 的参数个数留在
-/// clippy 的 7 个以内 —— 不新增 `#[allow]`。
 #[derive(Debug, Clone, Copy)]
 struct GridReading {
     /// 这一格的度量重量。
@@ -609,9 +362,6 @@ struct GridReading {
 }
 
 /// 每拍的格点数：`cells_per_bar / felt_beats_per_bar`（单位是格）。
-///
-/// 拍号非法、每小节不足一拍或拍数为 0 时返回 0（调用方据此走 `false`/`None`
-/// 分支，不 panic）。
 fn cells_per_beat_of(meter: &Meter) -> u64 {
     let beats = felt_beats_per_bar(*meter);
     if beats == 0 {
@@ -624,17 +374,6 @@ fn cells_per_beat_of(meter: &Meter) -> u64 {
 }
 
 /// 单件鼓件的判定：`(底鼓, 军鼓, 踩镲, 吊镲)`，下标同 [`DrumVoice::ordinal`]。
-///
-/// `offset_in_beat` 是这一格在本拍内的偏移（格）；底鼓与军鼓都要求
-/// `offset_in_beat == 0`（即**只落在拍的起点**上）。少了这条会退化，见
-/// `is_meter_group_start` 的文档与测试
-/// `four_four_full_grid_gives_the_textbook_backbeat`：
-/// 3/4 的格点 1、2、3 都属于第 0 拍，只看"拍序号能被反拍整除"会让军鼓
-/// 在强拍内部每一格都响（4/4 因此得到 8 个军鼓而不是 2 个）。
-///
-/// `kick` 与 `ride` 由调用方**算好**再传进来（调用方同时知道 [`DrumStyle`]
-/// 与"这一格是不是组起点"）：本函数不读 [`DrumStyle`]，因此"鼓件落在哪"
-/// 的判定仍然只有这一处。
 fn voices_at(
     backbeat: Backbeat,
     beat: u8,
@@ -648,13 +387,6 @@ fn voices_at(
 }
 
 /// 把 `reading` 读出的重量灌进网格，再把 onset 分派到鼓件。
-///
-/// 这是公开入口的**唯一**实现：网格由
-/// [`crate::rhythm::build_weighted_grid`] 造 —— 分派与网格共用**同一份**
-/// 选点读数，因此不可能对"重心在哪"有两种读法。
-///
-/// `style` **只**参与底鼓判定（`style.strikes_kick(group_start)`）；
-/// 吊镲仍然只读 `group_start`，因此 [`DrumStyle`] 改变不了它。
 fn place_voices(
     meter: Meter,
     bars: u32,
@@ -666,11 +398,9 @@ fn place_voices(
 ) -> Result<Option<DrumPattern>, TheoryError> {
     let beats = felt_beats_per_bar(meter);
     if backbeat == 0 || backbeat > beats {
-        // 参数自身不合法：先于造网格就返回，免得白分配一个 `Vec`。
         return Ok(None);
     }
     let Some(cells) = cells_per_bar(meter) else {
-        // 拍号非法：网格构造器会报同一个错误（口径只有一处）。
         return Ok(None);
     };
     let cells_per_beat = cells / u64::from(beats);
@@ -700,13 +430,6 @@ fn place_voices(
 }
 
 /// 分派本身：`reading(cell).group_start` 给出"这一格是不是组的起点"。
-///
-/// `selected` 与 `grid.hits()` 逐位相同（由
-/// [`crate::rhythm::build_weighted_grid`] 同时产出），因此这里不倒推 tick。
-///
-/// [`DrumStyle`] 在这里落地：底鼓 =
-/// `offset_in_beat == 0 && style.strikes_kick(组起点)`；
-/// 吊镲 = `offset_in_beat == 0 && 组起点 && accent`（**不**读 `style`）。
 fn dispatch(
     grid: &MetricGrid,
     selected: &[GridHit],

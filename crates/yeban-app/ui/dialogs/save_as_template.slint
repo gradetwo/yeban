@@ -1,55 +1,18 @@
-// 夜半 (Yeban) — 另存为模板对话框
-//
-// 机制来源：Logic Pro 的「Save As Template」—— 把当前工程存进用户模板
-// 文件夹，它就是模板。夜半的分类是三级（Wang 2026-11-17 定案）：
-// **曲风 / 子曲风 / 模板名**，本对话框就是收集这三段名字的表单：
-// 三格都是自由文本 —— 填已有的分类名就是存进已有分类，填新的就是
-// 新建分类（落盘时目录自动创建，⛔ 没有单独的「新建分类」动作）。
-//
-// ## 同名处理（仓内先例的合成）
-//
-// 普通「另存为」的同名覆盖由原生保存对话框在选路径时确认；模板的落点
-// 不是用户在文件对话框里挑的，而是由三段名字在本对话框里合成 ⇒ 覆盖
-// 确认只能在本对话框内完成：宿主第一次确认时发现三级路径已有文件 ⇒
-// **不写盘**，把 `exists` 置真、对话框不关，按钮变「覆盖已有模板」，
-// 用户再点一次才真的覆盖（落点在宿主 `host::wire_project_templates`）。
-// 用户改动任一格文本 ⇒ `exists` 立即作废（那已经是另一个三级路径）。
-//
-// ## 本文件不判断任何事
-//
-// 三格文本原样交给宿主：校验（空 / 路径分隔符 / 点段）、组装归档、落盘、
-// 回执全在宿主与 `crate::templates`。校验失败时宿主把原因写进 `error`，
-// **弹窗不关**、不写半成品（与人性化对话框同一口径）。
-//
-// ## 键盘（D-UI-19：模态对话框内焦点闭环）
-//
-// 与人性化对话框同一机制：`save-template-trap` 是五格（三框 + 保存钮 +
-// ✕）的祖先 `FocusScope`；`Tab` / `Shift+Tab` 五格闭环；`Return` 落在
-// 文本框内 ⇒ 该框 `accepted` 走与保存钮同一条提交；`Esc` 调 `close`。
-//
-// 默认关着（`MainWindow.template-save-open = false`）⇒ 默认帧与 5 张
-// Linux 基准一位不变。
 
 import { Tokens, UiText, UiMonoText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
 
 export component SaveAsTemplateDialog inherits Rectangle {
-    // ---- 三格可编辑文本（打开时由宿主播种：名字清空，分类预填上次用过的）--
     in-out property <string> style: "";
     in-out property <string> substyle: "";
     in-out property <string> name: "";
-    // ---- 宿主写的分类提示行（已有的「曲风 / 子曲风」组合；空 = 还没有）----
     in property <string> hint: "";
-    // ---- 宿主写的失败行（空串 = 无失败；失败时弹窗不关）------------------
     in-out property <string> error: "";
-    // ---- 三级路径上已有同名模板（宿主在确认被拒时置真；改任一格即作废）--
     in-out property <bool> exists: false;
 
     callback confirm();
     callback overwrite();
     callback close();
 
-    /// 保存钮与三格 `accepted` 的**同一个**提交落点：已存在 ⇒ 覆盖确认，
-    /// 否则 ⇒ 首次确认。
     public function submit() {
         if (root.exists) {
             root.overwrite();
@@ -65,8 +28,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
     accessible-id: "save-as-template-dialog";
     accessible-label: @tr("另存为模板");
 
-    // `D-UI-21`：遮罩**真的**吞掉鼠标（与人性化对话框同款）。刻意 ⛔ 没有
-    // 任何回调：点遮罩不关面板（关面板只有 ✕ 与 `Esc`）。
     TouchArea {
         x: 0;
         y: 0;
@@ -74,7 +35,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
         height: parent.height;
     }
 
-    // ------------------------------------------------- 键盘（D-UI-19）：焦点陷阱
     save-template-trap := FocusScope {
         x: 0;
         y: 0;
@@ -102,7 +62,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
         }
 
         Rectangle {
-            // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(400px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -138,7 +97,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 overflow: elide;
             }
 
-            // 关闭
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -186,7 +144,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 曲风
             UiText {
                 x: Tokens.space-6;
                 y: 60px;
@@ -195,7 +152,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 text: @tr("曲风（一级分类）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: pt 译文 36 > 160px/10px 容量；elide 只改绘制，不改 text/label/value。
                 overflow: elide;
             }
 
@@ -222,7 +178,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 accepted => { root.submit(); }
             }
 
-            // ------------------------------------------------------------ 子曲风
             UiText {
                 x: Tokens.space-6;
                 y: 116px;
@@ -231,7 +186,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 text: @tr("子曲风（二级分类）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-                // T-FIX-950: fr 译文 41 > 160px/10px 容量；elide 只改绘制，不改 text/label/value。
                 overflow: elide;
             }
 
@@ -258,7 +212,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 accepted => { root.submit(); }
             }
 
-            // ------------------------------------------------------------ 模板名
             UiText {
                 x: Tokens.space-6;
                 y: 172px;
@@ -292,7 +245,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 accepted => { root.submit(); }
             }
 
-            // ------------------------------------------------------------ 分类提示
             Rectangle {
                 x: Tokens.space-6;
                 y: 228px;
@@ -316,7 +268,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 同名提示
             Rectangle {
                 x: Tokens.space-6;
                 y: 252px;
@@ -340,7 +291,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 失败行
             Rectangle {
                 x: Tokens.space-6;
                 y: 276px;
@@ -364,7 +314,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 保存钮
             Rectangle {
                 x: Tokens.space-6;
                 y: parent.height - 76px;
@@ -426,9 +375,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
         }
     }
 
-    // ---- 焦点读数（D-UI-19 / D-UI-20）---------------------------------------
-    /// 五格里哪一格正持有键盘：`0` 曲风 / `1` 子曲风 / `2` 模板名 /
-    /// `3` 保存钮 / `4` ✕ 关闭 / `-1` 不在模态内。
     out property <int> focused-control:
         template-style-input.has-focus ? 0
         : template-substyle-input.has-focus ? 1
@@ -437,12 +383,10 @@ export component SaveAsTemplateDialog inherits Rectangle {
         : save-template-close-focus.has-focus ? 4
         : -1;
 
-    /// 打开时由宿主调用：焦点落曲风格。
     public function focus-first-field() {
         template-style-input.focus();
     }
 
-    /// 五格的**唯一**一张「序号 → 控件」表。
     public function focus-control(index: int) {
         if (index == 0) {
             template-style-input.focus();
@@ -457,7 +401,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
         }
     }
 
-    /// `Tab`：曲风 → 子曲风 → 模板名 → 保存钮 → ✕ → 回第一格。
     public function focus-next-control() {
         if (root.focused-control >= 0 && root.focused-control < 4) {
             root.focus-control(root.focused-control + 1);
@@ -468,7 +411,6 @@ export component SaveAsTemplateDialog inherits Rectangle {
         }
     }
 
-    /// `Shift+Tab`：反向；第一格再退 ⇒ 末格（`-1` 同样退到末格）。
     public function focus-previous-control() {
         if (root.focused-control > 0) {
             root.focus-control(root.focused-control - 1);

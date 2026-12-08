@@ -1,12 +1,4 @@
 //! Rust 侧用户可见错误文案的词表查询层（T-FIX-2003067）。
-//!
-//! 词表仍是 `translations/<locale>/LC_MESSAGES/yeban-app.po`：中文源串是
-//! msgid，八份目标词表给 msgstr。Slint 侧由 `slint_build` 编进二进制；本模块
-//! 用 `include_str!` 把同一批 `.po` 带进来，供 stderr 与模块错误回执在运行期
-//! 按 [`crate::host::current_language`] 查表。
-//!
-//! 为什么不在 Rust 里另建一份翻译：单一词表是仓库既有口径（见
-//! `docs/app-i18n-notes.md`）；另建表会让 Slint 与 Rust 各说各话。
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -57,7 +49,6 @@ pub const MODULE_ERROR_FALLBACK_MSGID: &str = "操作失败（错误码：{}）�
 pub const MODULE_ERROR_NEXT_FALLBACK_MSGID: &str = "请检查输入后重试；详细原因已写入日志。";
 
 /// 模块错误回执里的 `message`：目标语言下优先用整串词条；动态原因若不在词表，
-/// 用一条带稳定错误码的本地化兜底，原文只留在内部日志。
 #[must_use]
 pub fn module_error_message(code: &str, message: &str) -> String {
     localize_message(
@@ -90,8 +81,6 @@ fn localize_message_in(lang: Language, code: &str, message: &str, fallback_msgid
     if let Some(hit) = catalog.get(message) {
         return hit.clone();
     }
-    // 调用点已经用 `tr!` 取过译文（日语等译文本身含汉字）：这是一条**已本地化**的
-    // 消息，不能再按中文源串做兜底，否则会把具体原因换成通用错误码。
     if catalog.values().any(|value| value == message) {
         return message.to_owned();
     }
@@ -131,7 +120,6 @@ fn table(lang: Language) -> &'static HashMap<String, String> {
 }
 
 /// 解析本仓词表的简单 PO 形态（`msgid` / `msgstr` 与续行）。与
-/// `tests/i18n_coverage.rs` 的解析口径一致。
 fn parse_po(po: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();
     let mut id: Option<String> = None;

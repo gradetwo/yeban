@@ -1,54 +1,9 @@
 //! # `MUST-GATE-002` 的 **L1 摘要记录生成器**（一行命令产出可存档的读数）
-//!
-//! ```text
-//! cargo run --release -p yeban-render --example export_l1_digest -- --out l1-digest.json
-//! ```
-//!
-//! 它做四件事，缺一不可：
-//!
-//! 1. **真渲染**参考工程 A（与 `bench_render` / `export_l1_receipt` 共用
-//!    `examples/support/reference_project_a.rs` 这一份夹具，不许漂移）；
-//! 2. 把交错母带编成**固定布局**的 `pcm-f32-le` WAV
-//!    （`support/l1_digest_record.rs` 的 `encode_wav_f32_le`）；
-//! 3. 算 SHA-256 并**自证无损**：`data` 载荷的哈希必须等于样本位型串接的哈希
-//!    （不等就退出码 1，绝不产出一份口径可疑的摘要）；
-//! 4. 输出**单行 JSON**（`--pretty` 给多行存档形态），字段与参与/仅记录身份见
-//!    `support/l1_digest_record.rs` 的 `FIELD_TABLE`。
-//!
-//! 装配逻辑在 `support/export_pipeline.rs` 的 `digest_record_from_reading`，
-//! 与 `tests/l1_digest_parity.rs` **同源** —— 判据与生成器不许各写一份（本仓库吃过
-//! "两套实现漂移"的亏，见 `export_pipeline.rs` 的模块文档）。
-//!
-//! ## 为什么"WAV 文件的 SHA-256"要写清口径
-//!
-//! 规范原文要的是"WAV 文件 SHA-256 哈希"，但容器字节里有一堆**与声学无关**的东西
-//! （`bext` 时间戳、RIFF 块顺序、填充、`LIST/INFO`）。摘要记录因此显式写出
-//! `digest_input` / `digest_scope` / `sample_format` / `wav_encoding` / `wav_bytes`，
-//! 并**自证无损** —— 于是"PCM 载荷的 SHA-256"与"整个无损 WAV 文件的 SHA-256"是同一个数，
-//! 不存在"这个哈希到底哈希了什么"的含糊。
-//!
-//! ## 用法
-//!
-//! ```text
-//! export_l1_digest [--tracks 32] [--frames 8192] [--threads auto|<N>]
-//!                  [--gain-db none|<f32>] [--latency none|staircase]
-//!                  [--isa <记号>] [--notes <文本>] [--wav <路径>] [--out <路径>] [--pretty]
-//! ```
-//!
-//! - stdout 只有摘要本身（`--out` 时什么都不打），人读摘要一律走 stderr ⇒
-//!   重定向出来的文件**就是**归档物；
-//! - `SOURCE_DATE_EPOCH`（秒）可覆盖 `generated_at_utc`，便于复现 ——
-//!   该字段是**仅记录**的，不参与比对（见 `FIELD_TABLE`）；
-//! - `--isa` **必须**与参考摘要里记的一致（默认 `baseline`）：基准指令集是参与字段，
-//!   写错就会被判据硬红（这正是判据 ⑤ 的形态）；
-//! - 退出码：`0` 成功；`1` 渲染/写入/自证失败；`2` 用法错误。
 
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-// 渲染 → 摘要记录的共用装配管线（`l1_digest_record` 是它的子模块：**只引入一次**，
-// 否则 clippy 的 `duplicate_mod` 会报"同一个文件被当成多个模块加载"）。
 #[allow(dead_code)]
 #[path = "support/export_pipeline.rs"]
 mod export_pipeline;
@@ -115,7 +70,6 @@ fn run() -> Result<(), Failure> {
         None => print!("{text}"),
     }
 
-    // 人读摘要走 stderr：stdout 必须是**只有**摘要本身（否则重定向出来的文件不是摘要）。
     eprintln!(
         "digest: fixture={} tracks={} frames={} seed={} gain_db={} latency={} threads={} \
          target={} rustc={} isa={} digest={} wav_bytes={} scope={}",
@@ -266,11 +220,6 @@ fn host_name() -> String {
 }
 
 /// 宿主 OS 版本（**仅记录**）：`<sysname> <release> (<machine>)`。
-///
-/// ⚠ 实测教训：**不许**靠 `uname -srm` 的**字段位置**猜语义。第一次实现把 `-srm` 当成
-/// "`-s -m -r`" 读，于是 `host_name` 拿到了内核版本号 `27.0.0`、`host_os_version` 拿到了
-/// `arm64`。非参与字段写错**不会**让任何判据变红（那正是判据 ⑥ 要证明的性质），
-/// 但人类读账本时会误解 ⇒ 每个字段都用自己的开关**按名字**取。
 fn host_os_version() -> String {
     let sysname = uname("-s").unwrap_or_default();
     let release = uname("-r").unwrap_or_default();

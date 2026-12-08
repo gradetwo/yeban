@@ -1,55 +1,4 @@
 //! `--slice-audio` —— 音频切片的批处理出口。
-//!
-//! ## 它补的是哪一格
-//!
-//! Wang 2026-11-10 的缺口分级（C 级第 2 条）：`chop.py` 在仓库外做
-//! "onset 检测切到字 → tape（变速变调）/shift/stretch 三变形 → 4/10 ms
-//! 淡入淡出"，而 yeban 里没有"切成采样器 region"这个动作 ——
-//! `import_audio` 只能整条导入（见 [`crate::import_audio`]），
-//! `transient` 是瞬态塑形效果器、`anatomy.rs` 是底鼓合成器，
-//! 全仓没有任何音频 onset 检测。本模块就是那个动作的编排层：
-//! 读 WAV → 切片（onset 检测或显式切点）→ 每片三变形 → 4/10 ms
-//! 淡入淡出 → 写成采样器 region（`<stem>.sfz` ＋ 每片一段 WAV，
-//! 可被 yeban 的采样器直接加载）。
-//!
-//! 切片核（onset 检测／tape／淡入淡出）在
-//! [`yeban_dsp::slicer`]；shift 与 stretch 复用既有离线器件
-//! （[`yeban_dsp::vocal_pitch_shift::PitchShifter`]、
-//! [`yeban_dsp::vocal_timemap::render_continuous_timemap`]）。
-//!
-//! ## 流程口径（与 chop.py 的对应关系）
-//!
-//! `chop.py` 本身已随 2026-11-09 的清理从工作区删除，流程以 Wang
-//! 2026-11-10 报告的一行为准（"onset 检测切到字 → tape（变速变调）/
-//! shift/stretch 三变形 → 4/10 ms 淡入淡出"）：
-//!
-//! 1. 读 WAV：与 `import_audio` 同一条 256 MiB 门（
-//!    [`crate::import_audio::MAX_AUDIO_FILE_BYTES`]），超限拒绝不截断；
-//! 2. 切点：缺省按 onset 检测（[`yeban_dsp::slicer::detect_onsets`]），
-//!    第一个 onset 之前的音频丢弃（收据 `droppedLeadingFrames` 如实报）；
-//!    零 onset ⇒ 整条为一片。`--slice-cuts` 给显式切点（秒）时覆盖检测，
-//!    第 0 帧起切，什么都不丢；
-//! 3. 三变形（三选一，缺省不变形）：`tape` 变速变调（时长与音高同变）、
-//!    `shift` 移调（时长不变）、`stretch` 拉伸（音高不变）；
-//! 4. 淡入淡出：每片变形**之后**施加，线性淡入 4 ms、淡出 10 ms
-//!    （[`yeban_dsp::slicer::apply_fades`]）；
-//! 5. 落盘：先写全部切片 WAV（临时文件 → 改名），再原子写 SFZ 文本 ——
-//!    中途失败不留 SFZ 指向缺失的 WAV。
-//!
-//! ## 出口决策
-//!
-//! * **CLI 无窗口批量**（`--slice-audio`，与 `--export-song-overview`
-//!   同类）：切片是批文件操作，不依赖工程／会话状态，CLI 是自然出口。
-//! * **不补 MCP 工具**：MCP 工具是工程作用域的（`TOOL_COUNT 45`、
-//!   schema 枚举、fault 词表都要跟着动），切片不读工程、不改工程，
-//!   加 MCP 工具只会给普查加计数、不给用户加能力。
-//! * **不做 GUI**：同上，批操作不需要界面。
-//!
-//! ## 失败语义
-//!
-//! 任何一步失败 ⇒ [`AudioSlicerError`]（CLI 侧以 `EXIT_EXPORT` 大声报，
-//! 不写部分产物：切片 WAV 写一半时已写好的会被删掉，SFZ 不写）。
-//! 输入文件本身不动（只读）。
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -111,13 +60,6 @@ pub enum SliceTransform {
 
 impl SliceTransform {
     /// 解析 `--slice-transform` 的规格串：
-    /// `none` | `tape:<rate>` | `shift:<cents>` | `stretch:<rate>`。
-    ///
-    /// # Errors
-    ///
-    /// 规格串不是上述四形、数值解析失败、数值非有限或越界时返回
-    /// 形如 `"tape 的比值 9 越界（合法域 0.25..=4）"` 的原因串
-    /// （CLI 侧以 exit 2 报用法错）。
     pub fn parse(spec: &str) -> Result<Self, String> {
         if spec == "none" {
             return Ok(Self::None);
@@ -326,11 +268,6 @@ pub struct SliceReport {
     /// 丢弃的首段帧数（onset 检测模式下第一个 onset 之前的音频；显式切点模式恒为 0）。
     pub dropped_leading_frames: u64,
     /// T-FIX-691：持久化警告（SFZ 文本 `rename` 成功但刷目录失败 = 已提交、持久化未确认）。
-    ///
-    /// 完全落盘时为 [`Option::None`]；有警告**仍是**一次成功的切片，调用方（CLI）
-    /// 必须把它如实带进回执。与 app 侧 `SaveReport.durability`（T-FIX-324）同口径。
-    /// ⚠ 切片 WAV 走 `write_plain_wav`（T-FIX-690 的落点，本单不管），只有 SFZ 文本
-    /// 走 `write_file_atomically` —— 这里只钉 SFZ 这一路。
     pub durability_warning: Option<String>,
 }
 
@@ -352,15 +289,6 @@ impl SliceReport {
 }
 
 /// 切一片音频：读 WAV → 切点 → 每片变形＋淡入淡出 → 写切片 WAV＋SFZ。
-///
-/// 产物：`<stem>_<nnn>.wav`（32 位浮点 WAV，与输入同采样率同声道）＋
-/// `<stem>.sfz`（每片一个 `<region>`，`lokey=hikey=pitch_keycenter=base_key+i`）。
-///
-/// # Errors
-///
-/// 见 [`AudioSlicerError`]：输入不是文件／超 256 MiB 门／解码失败／0 帧／
-/// 切点非法／根音溢出／变形失败／写盘失败。任何失败都不留部分产物
-/// （已写的切片 WAV 会被删掉，SFZ 不写）。
 pub fn slice_audio_file(
     input: &Path,
     out_dir: &Path,
@@ -382,8 +310,6 @@ pub fn slice_audio_file(
             max_bytes: MAX_AUDIO_FILE_BYTES,
         });
     }
-    // 读：与 `import_audio` 同一条路 —— 先看 `metadata.len()` 再决定读不读，
-    // 再走 `read_plain_wav` 的路径腿（它自己开文件，不先整份读进内存）。
     let (format, buffer) = read_plain_wav(input).map_err(|error| AudioSlicerError::Decode {
         path: input.to_path_buf(),
         reason: error.to_string(),
@@ -397,7 +323,6 @@ pub fn slice_audio_file(
     }
     let sample_rate = format.sample_rate;
 
-    // 切点（帧下标，严格升序）：显式切点覆盖检测。
     let (boundaries, dropped_leading_frames) = if let Some(cuts) = &options.cuts {
         (explicit_boundaries(cuts, frames, sample_rate)?, 0u64)
     } else {
@@ -411,9 +336,6 @@ pub fn slice_audio_file(
         if onsets.is_empty() {
             (vec![0, frames], 0u64)
         } else {
-            // 先取首个 onset（丢弃的首段帧数），再把 `frames` 推进边界表：
-            // 元组里"移动 `boundaries`＋借用 `boundaries`"是同一表达式里的
-            // 借用冲突，分两步写才合法。
             let dropped = u64::try_from(onsets.first().copied().unwrap_or(0)).unwrap_or(u64::MAX);
             let mut boundaries = onsets;
             boundaries.push(frames);
@@ -436,8 +358,6 @@ pub fn slice_audio_file(
         stem.to_string_lossy().into_owned()
     });
 
-    // 先写全部切片 WAV（临时文件 → 改名），再写 SFZ：中途失败不留
-    // SFZ 指向缺失的 WAV；已写的切片 WAV 会被删掉。
     let mut written: Vec<PathBuf> = Vec::new();
     if let Err(error) = write_slice_wavs(
         &boundaries,
@@ -454,7 +374,6 @@ pub fn slice_audio_file(
         return Err(error);
     }
 
-    // SFZ 文本（每片一个 region；注释行可被 `yeban-sfz` 的解析器剥掉）。
     let mut sfz = String::new();
     let _ = writeln!(
         sfz,
@@ -478,8 +397,6 @@ pub fn slice_audio_file(
         );
     }
     let sfz_path = out_dir.join(format!("{stem}.sfz"));
-    // T-FIX-691：SFZ 文本的持久化警告必须进回执（此前 `write_file_atomically` 的
-    // `SaveReport` 整个被丢弃 —— 只处理了 `Err`，`Ok` 里的 `durability` 被静默丢掉）。
     let durability_warning = match write_file_atomically(sfz.as_bytes(), &sfz_path) {
         Ok(saved) => saved.durability.warning().map(str::to_owned),
         Err(error) => {
@@ -506,7 +423,6 @@ pub fn slice_audio_file(
 }
 
 /// 写全部切片 WAV（每片：变形 → 淡入淡出 → 32 位浮点 WAV，临时文件 → 改名）。
-/// 成功时 `written` 里是全部切片路径；失败时调用方删掉 `written` 里的已写文件。
 #[allow(clippy::too_many_arguments)]
 fn write_slice_wavs(
     boundaries: &[usize],
@@ -536,8 +452,6 @@ fn write_slice_wavs(
         let name = format!("{stem}_{index:03}.wav");
         let target = out_dir.join(&name);
         let temp = out_dir.join(format!("{name}.tmp-{}", std::process::id()));
-        // `write_plain_wav` 自身已原子落盘（同目录临时文件 + 成功后改名）；
-        // 这里保留调用方原有的临时名 + 改名（双保险），失败时两层临时文件都清掉。
         write_plain_wav(&temp, &out_format, &PcmBuffer::Float32(interleaved)).map_err(|error| {
             let _ = std::fs::remove_file(&temp);
             AudioSlicerError::Write {
@@ -558,10 +472,6 @@ fn write_slice_wavs(
 }
 
 /// 显式切点（秒）→ 帧边界 `[0] + 切点 + [frames]`（严格升序去重）。
-///
-/// ⭐ 第五份报告 B-3：切点 `0` 合法 —— 它就是文件起点（首片从 0 开始），
-/// 与首边界去重后不产生空片；换算后落到帧 0 的小切点同此处理。
-/// 负切点与"换算后落到文件终点"的切点仍响亮拒绝。
 fn explicit_boundaries(
     cuts: &[f64],
     frames: usize,
@@ -596,7 +506,6 @@ fn explicit_boundaries(
                 reason: "换算后落在文件终点",
             });
         }
-        // 帧 0 = 起点边界（已在表头），不重复登记 ⇒ 不产生零长首片。
         if at > 0 {
             points.push(at);
         }
@@ -613,8 +522,6 @@ fn explicit_boundaries(
 fn pcm_to_f32_channels(format: &PcmFormat, buffer: &PcmBuffer) -> Vec<Vec<f32>> {
     let channels = usize::from(format.channels);
     let mut out: Vec<Vec<f32>> = vec![Vec::new(); channels.max(1)];
-    // 声道数先取出来：`out[index % out.len()]` 是"借 `out` 不可变（取长）＋
-    // 借 `out` 可变（索引写）"的同一表达式借用冲突，分开写才合法。
     let n = out.len();
     match buffer {
         PcmBuffer::Int16(samples) => {
@@ -665,7 +572,6 @@ fn interleave(channels: &[Vec<f32>]) -> Vec<f32> {
 }
 
 /// 对一片单声道音频施加三变形（`None` = 原样返回；`shift`/`stretch`
-/// 的器件只用于离线，见各模块文档）。
 fn transform_slice(
     samples: &[f32],
     sample_rate: u32,
@@ -675,7 +581,6 @@ fn transform_slice(
         SliceTransform::None => Ok(samples.to_vec()),
         SliceTransform::Tape { rate } => Ok(tape_varispeed(samples, rate)?),
         SliceTransform::Shift { cents } => {
-            // `PitchShifter::new` 在采样率 < 1000 Hz 时 panic：先拦，不靠 panic。
             if sample_rate < 1000 {
                 return Err(AudioSlicerError::Transform {
                     reason: format!("采样率 {sample_rate} Hz < 1000 Hz，shift 器件拒绝"),
@@ -683,9 +588,6 @@ fn transform_slice(
             }
             let config = PitchShiftConfig {
                 shift_cents: cents,
-                // 切片本身就是唱出的音节（整段浊音），且片尾另有 4/10 ms
-                // 淡入淡出：浊音／清音过渡淡入淡出（`transition_fade_s`）关掉，
-                // 不在器件里再叠一层淡入淡出。
                 transition_fade_s: 0.0,
                 ..PitchShiftConfig::default()
             };
@@ -696,8 +598,6 @@ fn transform_slice(
             Ok(out)
         }
         SliceTransform::Stretch { rate } => {
-            // 均匀映射（单段直线）：输出时间 `out_s` 读输入时间 `in_s`。
-            // `render_continuous_timemap` 用固定种子（`STRETCH_SEED`），确定。
             let in_s = samples.len() as f64 / sample_rate as f64;
             let out_s = in_s * f64::from(rate);
             let map = PiecewiseTimeMap::new(vec![(0.0, 0.0), (out_s, in_s)]);

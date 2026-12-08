@@ -1,22 +1,4 @@
 //! 声部连接 (Voice Leading)。
-//!
-//! ## 目标与硬约束
-//!
-//! 给定一串和弦，为每个和弦选一个**声位 (voicing)**，使相邻和弦之间的声部
-//! 总移动量尽可能小。这里明确区分两件事：
-//!
-//! - **硬约束 (invariant)**：任何相邻和弦之间，**没有任何单声部移动超过
-//!   [`VoicingConstraints::max_voice_jump`] 个半音**（默认 12，即一个八度）。
-//!   违反即 [`TheoryError::NoFeasibleVoicing`]，绝不静默产出一个跳进过大的声位。
-//! - **软目标**：总移动量最小。用**束搜索 (beam search)** 在全部候选声位上择优，
-//!   搜索宽度固定（[`SEARCH_BEAM`]），因此结果对同一输入完全确定。
-//!
-//! ## 为什么不是"贪心最近"
-//!
-//! 逐步取"离上一个声位最近"的声位会陷入局部最优：第一步为了省 1 个半音，
-//! 可能把后三个声部推到高把位。束搜索保留 `SEARCH_BEAM` 条前缀路径，
-//! 用 `总移动 + 声部跨度过宽惩罚` 作为代价函数，代价完全相同的前缀按
-//! 声位字典序打破平局——因此没有任何依赖哈希迭代顺序的行为。
 
 use crate::error::TheoryError;
 use crate::pitch::Pitch;
@@ -36,10 +18,6 @@ pub struct VoiceRange {
 
 impl VoiceRange {
     /// 构造音域。
-    ///
-    /// # Errors
-    ///
-    /// `lower > upper` 时返回 [`TheoryError::VoiceRangeInvalid`]。
     pub const fn new(lower: Pitch, upper: Pitch) -> Result<Self, TheoryError> {
         if lower.value() > upper.value() {
             return Err(TheoryError::VoiceRangeInvalid {
@@ -107,10 +85,6 @@ const DEFAULT_THREE_VOICES: [VoiceRange; 3] = [
 ];
 
 /// 默认 4 声部音域：C2–C4 / C3–C5 / C5–C7 / C6–C8。
-///
-/// 高两个声部故意抬到 C5–C7 与 C6–C8：三和弦只有 3 个构成音，4 个声部必然
-/// 有一个音被重复；把重复放到**上方八度**是四声部写作的常规做法。默认 3 声部
-/// 配置就是三和弦的标准写法，4 声部留给需要加九音/七音的进行。
 const DEFAULT_FOUR_VOICES: [VoiceRange; 4] = [
     VoiceRange {
         lower: Pitch::C2,
@@ -147,8 +121,6 @@ impl Voicing {
 }
 
 /// 枚举某个和弦在给定音域下的**全部**候选声位。
-///
-/// 结果按"音高序列字典序"排序并去重，因此完全确定，与任何哈希迭代顺序无关。
 fn candidate_voicings(chord: &[Pitch], ranges: &[VoiceRange]) -> Result<Vec<Voicing>, TheoryError> {
     if ranges.is_empty() || ranges.len() < 2 {
         return Err(TheoryError::TooFewVoices {
@@ -194,7 +166,6 @@ fn recurse(
     let floor = if index == 0 {
         range.lower.value()
     } else {
-        // 严格上行，避免两个声部落在同一个音高上。
         current[index - 1].saturating_add(1)
     };
     let start = floor.max(range.lower.value());
@@ -220,7 +191,6 @@ pub struct VoiceLeadingResult {
     /// 全部移动量之和。
     pub total_movement: u32,
     /// 是否有相邻和弦的**总**移动量超过了
-    /// [`VoicingConstraints::max_total_movement`]（单声部硬约束仍然满足）。
     pub exceeded_total_target: bool,
 }
 
@@ -237,13 +207,6 @@ impl VoiceLeadingResult {
 }
 
 /// 把和弦序列连接成声部。
-///
-/// # Errors
-///
-/// - 声部数 < 2 → [`TheoryError::TooFewVoices`]
-/// - 和弦可选音少于声部数 → [`TheoryError::TooManyVoices`]
-/// - 音域内没有可行声位 → [`TheoryError::NoFeasibleVoicing`]
-/// - 相邻和弦之间无法满足单声部跳进上界 → [`TheoryError::NoFeasibleVoicing`]
 pub fn realize(
     spans: &[ChordSpan],
     constraints: &VoicingConstraints,
@@ -255,11 +218,6 @@ pub fn realize(
     }
     let mut layers: Vec<Vec<Voicing>> = Vec::with_capacity(spans.len());
     for span in spans {
-        // 只铺 MIDI 全域 0..=127。旧实现固定 octave 2..=7：B13 的 +21 在
-        // octave 7 上得到 128 而整单报错，同时 C1 以下与 C8 以上永远没有
-        // 候选。这里按音级逐半音取音，具体声部音域仍由 candidate_voicings
-        // 过滤；范围外的八度既不会产生越界错误，也不会改变"和弦可选音是否
-        // 少于声部数"的既有错误口径。
         let mut wanted = [false; 12];
         for pitch_class in span.chord.pitch_classes() {
             wanted[usize::from(pitch_class.semitones())] = true;
@@ -281,8 +239,6 @@ pub fn realize(
         });
     }
 
-    // --- 束搜索 ---------------------------------------------------------
-    // 每条状态 = (累计代价, 当前声位, 从起点到这里的声位序列)。
     let mut beam: Vec<(i64, Voicing, Vec<Voicing>)> = layers[0]
         .iter()
         .map(|voicing| {
@@ -304,12 +260,8 @@ pub fn realize(
                     .voices
                     .iter()
                     .zip(candidate.voices.iter())
-                    .map(|(from, to)| {
-                        // MIDI 音高差必然在 0..=127，`as u8` 不会截断。
-                        from.semitone_distance_to(*to).unsigned_abs() as u8
-                    })
+                    .map(|(from, to)| from.semitone_distance_to(*to).unsigned_abs() as u8)
                     .collect();
-                // 硬约束：任一单声部跳进超界即剪枝。
                 if movements
                     .iter()
                     .any(|&step| i16::from(step) > constraints.max_voice_jump)
@@ -338,7 +290,6 @@ pub fn realize(
         .ok_or(TheoryError::NoFeasibleVoicing)?;
     let voicings: Vec<Vec<Pitch>> = path.into_iter().map(|voicing| voicing.voices).collect();
 
-    // --- 统计 -----------------------------------------------------------
     let mut movements: Vec<Vec<u8>> = Vec::with_capacity(voicings.len().saturating_sub(1));
     let mut total_movement = 0u32;
     let mut exceeded_total_target = false;
@@ -365,10 +316,6 @@ pub fn realize(
 }
 
 /// 便捷入口：默认 3 声部。
-///
-/// # Errors
-///
-/// 同 [`realize`]。
 pub fn realize_three_voices(spans: &[ChordSpan]) -> Result<VoiceLeadingResult, TheoryError> {
     realize(spans, &VoicingConstraints::THREE_VOICES)
 }

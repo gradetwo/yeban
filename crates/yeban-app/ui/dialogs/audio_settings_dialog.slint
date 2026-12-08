@@ -1,42 +1,7 @@
-// 夜半 (Yeban) — 音频设置面板（T-FIX-71）
-//
-// 「设置 → 音频」：照 Logic Pro 的音频设置口径 —— 选输入/输出设备、
-// 看实际打开的设备状态、播放测试音、看输入实时电平。
-//
-// ## 诚实性边界
-//
-// * 设备清单、当前选择、状态行、电平读数**全部由宿主供数**
-//   （`host::wire_audio_settings`）：枚举走 `yeban_engine::device`
-//   的 `enumerate_output_devices` / `enumerate_input_devices`，状态行读
-//   引擎宿主的**实际协商结果**（`device_name` / `device_negotiated`），
-//   ⛔ 本文件不拼任何读数、不编任何数字。
-// * 状态行里的缓冲毫秒数是**名义值**（协商到的固定缓冲帧数 ÷ 设备
-//   采样率），⛔ 不是实测往返延迟：实测往返要走 `latency.rs` 的回环
-//   测量（需要回环线缆/声卡回送与专门测量流程），不在本面板里假装有。
-// * 输入电平只在**面板打开期间**活着：宿主开一条临时输入流喂它，
-//   关面板即拆。⛔ 面板关着时没有"后台监听"这回事。
-// * 选择器是手绘控件（本仓设计系统不用 std `ComboBox`，见
-//   `ui/tokens.slint` 的登记）：一枚显示当前选择的按钮 + 展开的清单。
-//   清单第一项恒为「系统默认」；宿主供数的模型里，所选设备不在场时
-//   会多出一行「<名字>（未连接）」—— ⛔ 不把用户的选择悄悄换成默认。
-//
-// ## 键盘（与导出对话框同款 D-UI-19 焦点闭环）
-//
-// 七格闭环：输出选择器 / 输入选择器 / 缓冲大小选择器 / 采样率选择器 / 播放测试音 / 刷新设备 / ✕ 关闭。
-// `Tab` / `Shift+Tab` 在 `audio-trap` 里轮转并 `accept`；`Esc` 调既有
-// `close` 回调；选择器格上的 `Return` / `Space` 展开/收起它自己的清单。
-// 清单行可用鼠标点按，也带无障碍默认动作（读屏可达）。
-//
-// ## 几何
-//
-// 弹窗默认**关着**（`MainWindow.audio-settings-open = false`），因此默认帧
-// 一位不变。打开后是整帧遮罩（与 `dialogs/export_wav_dialog.slint` 同款，
-// 含 D-UI-21 的遮罩吞鼠标）。
 
 import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
 
 export component AudioSettingsDialog inherits Rectangle {
-    // ---- 宿主供数（唯一写者 = 宿主；选择经回调上抛，宿主落盘并应用）--------
     in-out property <[string]> output-labels: [];
     in-out property <int> output-index: 0;
     in-out property <[string]> input-labels: [];
@@ -44,23 +9,15 @@ export component AudioSettingsDialog inherits Rectangle {
     in property <string> status-text: "";
     in property <float> input-level: 0.0;
     in property <string> input-level-text: "";
-    /// ⭐ T-FIX-2005295：输入延迟（毫秒）的**手填**文本；空串 = 未测量。
     in-out property <string> input-latency-text: "";
-    /// ⭐ T-FIX-2005100：缓冲档位选项（宿主供数，`N smp`）与当前下标。
     in-out property <[string]> buffer-labels: [];
     in-out property <int> buffer-index: 0;
-    /// ⭐ T-FIX-2005424：采样率选项（宿主供数）与当前下标。选项为空 ⇒
-    /// 设备不支持切换（面板改写“不支持切换”文案，不显示选择器）。
     in-out property <[string]> sample-rate-labels: [];
     in-out property <int> sample-rate-index: 0;
-    /// ⭐ T-FIX-2005424：工程/设备采样率读数（宿主拼出的纯文本）与
-    /// 不一致提示（一致时为空串）、“不支持切换”文案（可切换时为空串）。
     in property <string> sample-rate-text: "";
     in property <string> sample-rate-notice: "";
     in property <string> sample-rate-unsupported: "";
 
-    // 哪一个选择器的清单正展开：0 = 都没展开 / 1 = 输出 / 2 = 输入 / 3 = 缓冲大小 / 4 = 采样率。
-    // 纯视图态（⛔ 不进宿主、不落盘）：选择本身走下面的回调。
     property <int> expanded: 0;
 
     callback close();
@@ -68,15 +25,10 @@ export component AudioSettingsDialog inherits Rectangle {
     callback input-picked(int);
     callback refresh-devices();
     callback play-test-tone();
-    /// ⭐ T-FIX-2005295：手填输入延迟（毫秒）后由宿主解析/落盘；空串 = 未测量。
     callback input-latency-edited(string);
-    /// ⭐ T-FIX-2005100：缓冲档位改选（下标进档位表），由宿主解析/落盘/重开设备腿。
     callback buffer-size-picked(int);
-    /// ⭐ T-FIX-2005424：采样率改选（下标进采样率选项表；0 = 跟随工程），
-    /// 由宿主解析/落盘/重开设备腿。
     callback sample-rate-picked(int);
 
-    // 当前选择的安全读数（下标越界 ⇒ 空串，⛔ 不让界面下标炸掉渲染）。
     out property <string> output-current:
         root.output-index >= 0 && root.output-index < root.output-labels.length
             ? root.output-labels[root.output-index] : "";
@@ -97,7 +49,6 @@ export component AudioSettingsDialog inherits Rectangle {
     accessible-id: "audio-settings-dialog";
     accessible-label: @tr("音频设置");
 
-    // D-UI-21 同款：遮罩吞掉落在弹窗外的一击（⛔ 不关面板，只吃掉）。
     TouchArea {
         x: 0;
         y: 0;
@@ -132,7 +83,6 @@ export component AudioSettingsDialog inherits Rectangle {
         }
 
         Rectangle {
-            // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
             height: Math.max(Tokens.modal-inset, Math.min(604px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -157,7 +107,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 font-size: Tokens.font-size-xl;
             }
 
-            // 关闭（✕）：焦点闭环第 7 格。
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -205,7 +154,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 输出设备
             UiText {
                 x: Tokens.space-6;
                 y: 52px;
@@ -278,7 +226,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 输入设备
             UiText {
                 x: Tokens.space-6;
                 y: 116px;
@@ -351,10 +298,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 缓冲大小
-            // ⭐ T-FIX-2005100：与输出/输入选择器同款手绘控件（本仓设计系统不用
-            // std `ComboBox`）：显示当前档位的按钮 + 展开的清单；清单行点按即改选，
-            // 由宿主落盘并重开设备腿（切换生效），无工程时只存设置。
             UiText {
                 x: Tokens.space-6;
                 y: 170px;
@@ -430,10 +373,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 采样率
-            // ⭐ T-FIX-2005424：工程/设备采样率读数 + 不一致提示 + 切换入口。
-            // 读数与提示由宿主供数（纯文本）；选择器是与缓冲大小同款手绘控件。
-            // 设备不支持切换（选项为空）⇒ 不显示选择器，改写“不支持切换”文案。
             UiText {
                 x: Tokens.space-6;
                 y: 222px;
@@ -510,7 +449,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // 不支持切换：占选择器同款位置，写明原因（不显示选择器）。
             UiText {
                 x: Tokens.space-6;
                 y: 242px;
@@ -527,7 +465,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 accessible-label: root.sample-rate-unsupported;
             }
 
-            // 工程/设备采样率读数（宿主拼出的纯文本）。
             UiText {
                 x: Tokens.space-6;
                 y: 274px;
@@ -542,7 +479,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 accessible-label: root.sample-rate-text;
             }
 
-            // 不一致提示（一致时为空串）。
             UiText {
                 x: Tokens.space-6;
                 y: 292px;
@@ -557,11 +493,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 accessible-label: root.sample-rate-notice;
             }
 
-            // ------------------------------------------------------------ 状态行
-            // T-FIX-153：状态行文本由宿主拼出（设备名 + 采样率 + 声道 + 缓冲 +
-            // 名义时延 + 重采样提示），长设备名/错误会超过原来的 36px（2 行）被
-            // `clip` 裁掉。加高到 60px（约 4 行 10px 字），长状态与"未接线/错误"
-            // 都能完整读到；仍保留 `clip` 与 `word-wrap`，超出 4 行的极端串不越界。
             Rectangle {
                 x: Tokens.space-6;
                 y: 310px;
@@ -585,11 +516,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 输入电平
-            // T-FIX-153：标签与读数原来都在 y=228（同一行），读数是整宽右对齐，
-            // 长错误文本（如"输入不可用：<很长错误>"）会向左压到标签上造成重叠。
-            // 拆成两行：标签独占一行，读数另起一行左对齐并给足整宽（可 elide），
-            // 两者 y 相差一行高度，不再相交。
             UiText {
                 x: Tokens.space-6;
                 y: 376px;
@@ -646,10 +572,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 测试与刷新
-            // T-FIX-153：为状态行/电平拆行让位，整组下移到 y=306（仍在面板内）。
-            // T-FIX-2005100：缓冲大小选择器插在输入选择器与状态行之间，下方整组下移到 y=352（仍在面板内）。
-            // T-FIX-2005424：采样率区段插在缓冲大小与状态行之间，下方整组下移到 y=436（仍在面板内）。
             Rectangle {
                 x: Tokens.space-6;
                 y: 436px;
@@ -750,7 +672,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 输入延迟（T-FIX-2005295）
             UiText {
                 x: Tokens.space-6;
                 y: 476px;
@@ -796,10 +717,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 overflow: elide;
             }
 
-            // ------------------------------------------------------------ 说明行
-            // T-FIX-153：原文案约 100 字，在 30px（2 行）里 word-wrap 首行就被
-            // 挤掉/裁断。下移到 y=508 并加高到 84px（约 5 行 10px 字），整段
-            // 说明能完整换行显示；508+84=592 < 面板底 604，不越界（T-FIX-2005424：采样率区段挤占 84px）。
             UiText {
                 x: Tokens.space-6;
                 y: 508px;
@@ -814,7 +731,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 accessible-label: @tr("音频设置说明");
             }
 
-            // ------------------------------------------------------------ 输出清单（展开时）
             if root.expanded == 1 : Rectangle {
                 x: Tokens.space-6;
                 y: 102px;
@@ -871,7 +787,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 输入清单（展开时）
             if root.expanded == 2 : Rectangle {
                 x: Tokens.space-6;
                 y: 166px;
@@ -928,7 +843,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 缓冲清单（展开时）
             if root.expanded == 3 : Rectangle {
                 x: Tokens.space-6;
                 y: 218px;
@@ -985,7 +899,6 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 采样率清单（展开时）
             if root.expanded == 4 : Rectangle {
                 x: Tokens.space-6;
                 y: 272px;
@@ -1044,9 +957,6 @@ export component AudioSettingsDialog inherits Rectangle {
         }
     }
 
-    // ---- 焦点读数（D-UI-19 口径：从 Slint 自己的 has-focus 推导）--------------
-    /// 七格闭环的当前格：`0` 输出选择器 / `1` 输入选择器 / `2` 缓冲大小选择器 /
-    /// `3` 采样率选择器 / `4` 播放测试音 / `5` 刷新设备 / `6` ✕ 关闭 / `-1` 不在模态内。
     out property <int> focused-control:
         audio-output-selector-focus.has-focus ? 0
         : audio-input-selector-focus.has-focus ? 1
@@ -1057,12 +967,10 @@ export component AudioSettingsDialog inherits Rectangle {
         : audio-settings-close-focus.has-focus ? 6
         : -1;
 
-    /// 打开时由宿主调用：焦点进第一格（输出选择器）。
     public function focus-first-control() {
         audio-output-selector-focus.focus();
     }
 
-    /// 七格的唯一「序号 → 控件」表（轮转只做序号加减，取焦一律走这里）。
     public function focus-control(index: int) {
         if (index == 0) {
             audio-output-selector-focus.focus();
@@ -1081,7 +989,6 @@ export component AudioSettingsDialog inherits Rectangle {
         }
     }
 
-    /// `Tab`：七格正向闭环；`-1` ⇒ 落回第一格。
     public function focus-next-control() {
         if (root.focused-control == 0) {
             root.focus-control(1);
@@ -1100,7 +1007,6 @@ export component AudioSettingsDialog inherits Rectangle {
         }
     }
 
-    /// `Shift+Tab`：反向闭环；第一格再退 ⇒ 末格。
     public function focus-previous-control() {
         if (root.focused-control == 1) {
             root.focus-control(0);

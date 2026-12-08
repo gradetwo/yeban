@@ -1,15 +1,4 @@
 //! 整曲总览图 Phase 1：真实 provider 的内嵌装配判据。
-//!
-//! 被测对象是**挂载路径全程**：`session_dispatcher`（注入真实 provider）→
-//! `tools/call get_song_overview` → 响应 JSON。期望值走**第二条路径**：
-//! 直接调 B 线管线（`yeban_render::song_overview::cached_overview`，
-//! 新缓存、演示工程无采样器绑定故 provider 绝不被调用），把 dsp 的列式输出
-//! 按 §8.2 的取整口径（归一化 2 位、dB 1 位）逐项换算后与 handler 的响应对照。
-//! 两条路径逐位一致才算过 —— 不是"跑通了就行"。
-//!
-//! 演示工程的已知答案（B 线夹具，见
-//! `crates/yeban-render/tests/song_overview_pipeline.rs`）：谱面 4 拍、
-//! 音频 10 拍 ⇒ 3 小节；5 秒 @ 120 BPM；第一小节段落标签 `Intro`。
 
 use serde_json::{Value, json};
 
@@ -76,7 +65,6 @@ fn mounted_real_provider_matches_the_direct_pipeline() {
     assert_eq!(data["provider"], "real", "挂载注入的必须是真实 provider");
     assert_eq!(data["resolution"], "bar");
 
-    // 独立重算：直接跑 B 线管线（新缓存），逐项换算后对照。
     let mut cache = SongOverviewCache::new();
     let (direct, hit) = cached_overview(
         &mut cache,
@@ -222,8 +210,6 @@ fn mounted_second_call_returns_the_same_json() {
     );
     let first_data = ok_data(&first);
     let second_data = ok_data(&second);
-    // 线 H cacheHit 口径：首次调用未命中（false）、第二次命中（true），故整包
-    // JSON 必然差这一键；缓存命中的证明是除该键外逐位相同＋标志翻转。
     assert_eq!(first_data["cacheHit"], json!(false), "首次调用未命中");
     assert_eq!(second_data["cacheHit"], json!(true), "第二次调用命中");
     let mut first_rest = first_data.clone();

@@ -1,65 +1,4 @@
 //! 整曲多层可视化总览图（设计稿 `yeban-songmap-design.md` Phase 1）：
-//!
-//! 工程 → 离线总线音频（内存缓冲）→ dsp 四层分析（[`SongOverview`]）的
-//! Phase 1 管线 + 整曲哈希缓存。
-//!
-//! ## 三条入口
-//!
-//! - [`render_project_to_buffer`]：给定工程，离线渲染整曲总线音频到内存交错
-//!   立体声 `f32` 缓冲（[`AudioInput`] 可直接用的形状）+ 采样率。
-//! - [`render_stems_to_buffers`]：逐源轨 solo 渲染（设计稿 §8.2 追加，schema 1.2），
-//!   分轨频率打架检测的音频来源；复用分轨导出的 clone-mute-re-render 招数。
-//! - [`cached_overview`]：同一哈希直接返回缓存结果（不重算）；工程或渲染设置
-//!   任一变化即失效（见 [`song_overview_hash`]）。
-//!
-//! ## 复用，不另写
-//!
-//! 渲染复用现有管线，不写第二份合成器：快照投影 + SFZ 武装走
-//! [`EngineTimbre`]，调度走 [`RenderPlan`]，插入链走 [`project_inserts`]，
-//! PDC 延迟走 [`track_latencies`]，声相走 [`centered_pan_gains`] +
-//! `yeban_engine::mixer::pan_gains`（与 CLI 离线导出同一条曲线）。
-//! 谱面映射走 `yeban_model::song_overview::score_input_from_project`，
-//! 分析走 [`yeban_dsp::song_overview::analyze_song_overview_with_stems`]
-//! （分轨版；无分轨时退化为旧行为）。
-//!
-//! ## 帧数口径（与 `yeban_render_master` 同一条公式）
-//!
-//! 先以 `frames = 1` 编译一份探针计划取保留子图（剪枝后的节点集），再取
-//! 保留节点上全部非静音摆放的末端（摆放末端 + 微时值正偏移的音符尾），
-//! 经工程速度图换算成帧。未触发的音符一位都不贡献；音频片段摆放的末端
-//! 同样计入（即使该轨的音频本身 Phase 1 不渲染 —— 见下）。
-//!
-//! ## Phase 1 明确不做的事（不是静默缺失，都记在收据里）
-//!
-//! - **自动化泳道**（`TrackVolume` / `TrackPan` / `SendGain` /
-//!   `DeviceParam` / `Macro`）：不挂接。静态推子与声相走引擎快照与源侧，
-//!   插入链走静态投影。带非恒等泳道的工程渲染结果与 `yeban_render_master`
-//!   不一致 —— 泳道接线是 Phase 2 的工作。
-//! - **音频片段轨**：本 crate 没有音频解码器（`yeban-decode` 刻意不下移，
-//!   见 `#270` 的禁区），因此音频片段不出声；相关轨进收据的
-//!   [`SkippedTrack`]（[`SkippedReason::AudioClipsOnly`]），源位填静音。
-//! - **外置乐器轨**（`ExternalInstrument` 设备）：首台非旁通、带插件绑定的
-//!   设备由 [`PluginTrackSource`] 实例化执行（乐器首台胜出，与 MCP 同一条
-//!   乐器语义）；未绑定（没有 `plugin` 绑定可实例化）的仍进收据
-//!   （[`SkippedReason::PluginInstrument`]），源位填静音；加载／激活失败 ⇒
-//!   响亮失败，⛔ 不静默回退到干声或引擎音色。
-//! - **外置效果器**：**全部**非旁通、带插件绑定的效果器按设备表顺序由
-//!   [`PluginEffectSource`] 串在轨源求和输出之外（GUI 离线全链，
-//!   T-FIX-2005373）；未绑定或无源总线轨进收据
-//!   （[`SkippedReason::PluginEffect`]）。MCP 旧离线渲染仍走 first-source，
-//!   不用本函数。
-//! - **混响 / 释放尾巴**：帧数只到谱面末端，不加尾巴（与 `yeban_render_master`
-//!   的缺省口径一致）。
-//!
-//! ## 缓存
-//!
-//! 整曲哈希 = 工程 JSON（确定性序列化）+ 渲染设置（采样率、种子）+
-//! 分析选项（曲风档、期望等级表，Phase 2）的 SHA-256。
-//! 哈希只认**内容**：工程里任何一位变化（音符、速度、调号、采样器绑定、
-//! 设备参数、元数据时间戳）或渲染设置 / 分析选项变化 ⇒ 哈希变 ⇒ 旧结果失效。
-//! 缓存是进程内内存（[`SongOverviewCache`]），不写盘、不碰持久化 AST。
-//! 采样率必须与工程 `audio_config` 一致（引擎快照按工程采样率投影），
-//! 否则 [`SongOverviewError::SampleRateMismatch`] 响亮失败。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -70,17 +9,10 @@ use yeban_dsp::song_overview::{
 };
 
 /// 同上：真实 provider 的分析选项与纯谱面分析入口（`yeban-mcp` 的
-/// `song_overview_provider` 用：曲风档、期望等级表、只吃谱面的分析函数、
-/// 频段定义常量；与上条同款已登记例外，不新增依赖边）。`AnalysisOptions`
-/// 原本只是本模块的私有 `use`，随这次再导出升为 `pub use`（同一份导入，
-/// ⛔ 不写第二条）。
 pub use yeban_dsp::song_overview::{
     AnalysisOptions, BAND_DEFINITIONS_HZ, TensionProfile, analyze_song_overview_with_options,
 };
 /// `yeban-dsp` 总览类型的再导出：`yeban-mcp` 经本 crate 调用 dsp 的 HTML 渲染器
-/// （`yeban-mcp → yeban-render` 是已登记例外；`pub use yeban_dsp::loudness` 同款先例
-/// 在 `crate::loudness`）。再导出不新增任何依赖边：`yeban-mcp` 的清单里不出现
-/// `yeban-dsp`，守卫 `check_mcp_dependency_direction.py` 仍只认那一条已登记边。
 pub use yeban_dsp::song_overview::{
     Anomaly, AnomalyType, BarSeries, BestMatch, NO_ENVELOPE, RepeatedPassage, RepetitionSummary,
     SCHEMA_VERSION, SongMeta, SongOverview, StructuralSummary,
@@ -88,7 +20,6 @@ pub use yeban_dsp::song_overview::{
 /// 同上：小节级双键哈希与分轨增量缓存类型（follow-ons (b)，设计稿 §9.3）。
 pub use yeban_dsp::song_overview::{BarHashPair, ClashCacheStats, StemBandCache};
 /// 同上：分轨频率打架类型（`yeban-mcp` 的 mcp→dsp 反向映射用：HTML 渲染前把
-/// mcp 总览拼回 dsp 总览；与上条同款已登记例外，不新增依赖边）。
 pub use yeban_dsp::song_overview::{
     BarOverlap, ClashSeverity, ClashTrackRef, FrequencyClashEntry, FrequencyClashSummary,
 };
@@ -114,9 +45,6 @@ use crate::render::{
 };
 
 /// 渲染设置（整曲哈希的一半；另一半是工程内容）。
-///
-/// 采样率必须等于工程 `audio_config.sample_rate`（见模块文档）；线程数不进
-/// 哈希 —— 多线程与单线程输出逐位相同（L1 bit-exact 判据守着）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenderSettings {
     /// 采样率（Hz）。
@@ -156,9 +84,6 @@ pub enum SongOverviewError {
     /// 工程里没有可渲染的内容（帧数为 0）。
     EmptyProject,
     /// 工程里有可见摆放，但没有任何一条位于能到达主总线的轨上。
-    ///
-    /// 这不是空工程：时间线上有内容，只是路由未接到 Master。状态必须点名
-    /// “未路由/不可达内容”，不能退回 [`Self::EmptyProject`] 的中性空文案。
     VisibleContentNotRouted {
         /// 非静音摆放的条数。
         placements: usize,
@@ -166,9 +91,6 @@ pub enum SongOverviewError {
         tracks: usize,
     },
     /// 工程里有可见摆放，且至少一条在保留子图上，但仍推导不出帧数。
-    ///
-    /// 常见原因：摆放时长为 0、片段池缺条目，或速度图/采样率使
-    /// tick → frame 换算失败。仍须响亮失败，⛔ 不当作空工程。
     VisibleContentWithoutFrames {
         /// 非静音摆放的条数。
         placements: usize,
@@ -186,7 +108,6 @@ pub enum SongOverviewError {
         got_hz: u32,
     },
     /// 请求的轨不是源节点（有音频入边或是主总线），不能单独 solo 渲染。
-    /// 见 [`render_stems_for_tracks_to_buffers`]。
     NotASourceTrack {
         /// 请求的轨 id。
         track: EntityId,
@@ -285,7 +206,6 @@ impl RenderedAudio {
     }
 
     /// 以 [`AudioInput`] 的形状借出本缓冲（可直接喂
-    /// [`analyze_song_overview`]）。
     #[must_use]
     pub fn as_audio_input(&self) -> AudioInput<'_> {
         AudioInput {
@@ -296,7 +216,6 @@ impl RenderedAudio {
 }
 
 /// 静音源：给"没有可排程音符的叶节点"占位（`RenderPlan::execute` 要求每个
-/// 无入边节点都有源；静音是如实上报的 [`SkippedTrack`] 的另一半）。
 struct Silence;
 
 impl AudioSource for Silence {
@@ -308,12 +227,6 @@ impl AudioSource for Silence {
 }
 
 /// 工程 + 渲染设置 + 分析选项的整曲哈希（SHA-256）。
-///
-/// 工程侧是 `serde_json` 确定性序列化（`BTreeMap` 键升序、结构体字段定序）；
-/// 设置侧是采样率与种子的定长小端字节；选项侧是曲风档名与期望等级表
-/// （`BTreeMap` 升序：段落名 + 等级字节）。任一一位变化 ⇒ 哈希变 ⇒ 缓存失效。
-/// Phase 2 加选项侧：同一工程换档 / 改期望等级必须是不命中的另一条缓存项，
-/// ⛔ 不许返回 Default 档的旧结果。
 #[must_use]
 pub fn song_overview_hash(
     project: &YebanProjectV1,
@@ -321,8 +234,6 @@ pub fn song_overview_hash(
     options: &AnalysisOptions,
 ) -> [u8; 32] {
     let mut hasher = Sha256::new();
-    // `YebanProjectV1` 的 `Serialize` 是确定性的（见上）；序列化失败只可能
-    // 是内存分配失败 ⇒ 退回 `Debug` 文本（同样确定），⛔ 不 panic。
     match serde_json::to_vec(project) {
         Ok(bytes) => hasher.update(bytes),
         Err(_) => hasher.update(format!("{project:?}").into_bytes()),
@@ -343,9 +254,6 @@ pub fn song_overview_hash(
 }
 
 /// 整曲哈希缓存（Phase 1）：整曲哈希 → [`SongOverview`]。
-///
-/// 进程内内存，不写盘、不碰持久化 AST。命中计数（[`Self::hits`] /
-/// [`Self::misses`]）是"第二次调用不重算"的可测证据。
 #[derive(Clone, Debug, Default)]
 pub struct SongOverviewCache {
     entries: BTreeMap<[u8; 32], SongOverview>,
@@ -372,7 +280,6 @@ impl SongOverviewCache {
     }
 
     /// 查缓存，命中返回克隆结果（`hit = true`），未命中跑 `compute` 后存入
-    /// 再返回（`hit = false`）。命中/未命中计数各加一。
     pub fn get_or_compute(
         &mut self,
         hash: [u8; 32],
@@ -414,16 +321,6 @@ impl SongOverviewCache {
 }
 
 /// 端到端 Phase 1 管线（带缓存）：谱面映射 → 渲染 → 分析。
-///
-/// 命中缓存时不渲染、不分析，直接返回克隆结果（`hit = true`）。
-/// 未命中时全量跑一遍后把结果存入缓存（`hit = false`）。
-/// `options` 是 Phase 2 分析选项（曲风档 / 期望等级表）：进哈希（见
-/// [`song_overview_hash`]），也进分析（[`analyze_song_overview_with_stems`]）。
-///
-/// # Errors
-///
-/// [`SongOverviewError`]：采样率不一致 / 工程无内容 / 快照武装失败 /
-/// 渲染计划编译或执行失败。
 pub fn cached_overview<F>(
     cache: &mut SongOverviewCache,
     project: &YebanProjectV1,
@@ -464,9 +361,6 @@ where
 }
 
 /// 一条轨的音频指纹（follow-ons (b)）：该轨决定**声音**的字段
-/// （采样器绑定、预制状态、设备链、音量、声相、轨延时、极性反转）的
-/// 确定性序列化 SHA-256 前 8 字节。轨名、片段、音符不入指纹——它们归
-/// 谱面键管。换音色/换 EQ/改推子 ⇒ 指纹变 ⇒ 该轨发声小节的音频键失效。
 fn track_audio_fingerprint(track: &yeban_model::TrackV3) -> u64 {
     let payload = serde_json::json!({
         "sampler": track.sampler,
@@ -485,7 +379,6 @@ fn track_audio_fingerprint(track: &yeban_model::TrackV3) -> u64 {
 }
 
 /// 每轨音频指纹（键 = 谱面轨道下标，与 `ScoreInput` 的 `track` 同序：
-/// `display_track_ids` 的枚举序，`score_input_from_project` 同一口径）。
 #[must_use]
 pub fn track_audio_fingerprints(project: &YebanProjectV1) -> BTreeMap<u32, u64> {
     project
@@ -502,9 +395,6 @@ pub fn track_audio_fingerprints(project: &YebanProjectV1) -> BTreeMap<u32, u64> 
 }
 
 /// 工程的小节级双键哈希表（设计稿 §9.3；follow-ons (b)）：谱面投影 +
-/// 每轨音频指纹 → [`bar_hashes`]。失效矩阵见 `yeban-dsp` 的
-/// [`BarHashPair`] 文档；本函数是纯投影 + 哈希，不渲染、不分析，
-/// 毫秒级，可在每次编辑后廉价重算来决定要不要重跑增量分析。
 pub fn project_bar_hashes(project: &YebanProjectV1) -> Result<Vec<BarHashPair>, SongOverviewError> {
     let score = score_input_from_project(project)
         .map_err(|error| SongOverviewError::Score(error.to_string()))?;
@@ -512,13 +402,6 @@ pub fn project_bar_hashes(project: &YebanProjectV1) -> Result<Vec<BarHashPair>, 
 }
 
 /// 增量总览缓存（follow-ons (b)）：整曲哈希缓存（[`SongOverviewCache`]，
-/// 决定回不回缓存结果）+ 分轨频段能量缓存（[`StemBandCache`]，决定
-/// 未命中时分轨 STFT 要算多少）。
-///
-/// 语义分工：工程任一位变化 ⇒ 整曲哈希变 ⇒ 总览按新版重算（谱面层与
-/// 响度层全量，毫秒至百毫秒级）；但分轨 STFT 是全链最贵的一段，增量
-/// 版只重算音频键变了的小节（改一音 ⇒ 两小节；其余小节逐位复用）。
-/// 进程内内存，不写盘、不碰持久化 AST（与 [`SongOverviewCache`] 同）。
 #[derive(Clone, Debug, Default)]
 pub struct IncrementalOverviewCache {
     overviews: SongOverviewCache,
@@ -546,7 +429,6 @@ impl IncrementalOverviewCache {
     }
 
     /// 最近一次未命中计算的增量收据（命中整曲缓存时保持上一次的值；
-    /// 从未算过时为 `None`）。
     #[must_use]
     pub const fn last_clash_stats(&self) -> Option<ClashCacheStats> {
         self.last_clash_stats
@@ -554,13 +436,6 @@ impl IncrementalOverviewCache {
 }
 
 /// 端到端管线（增量版）：与 [`cached_overview`] 同签名、同结果（逐位
-/// 一致），未命中时分轨打架检测走 [`StemBandCache`] 增量重算。
-/// 分轨指纹按轨 id 现算（预设级指纹，见 [`track_audio_fingerprint`]），
-/// 与 `render_stems_to_buffers` 的分轨顺序对位。
-///
-/// # Errors
-///
-/// 同 [`cached_overview`]。
 pub fn cached_overview_incremental<F>(
     cache: &mut IncrementalOverviewCache,
     project: &YebanProjectV1,
@@ -618,18 +493,6 @@ where
 }
 
 /// 给定工程，离线渲染整曲总线音频到内存交错立体声 `f32` 缓冲。
-///
-/// 复用现有渲染管线（见模块文档）：快照 + SFZ 武装 + `RenderPlan` 执行。
-/// SFZ 采样解析走调用方提供的 `sfz_provider`（与
-/// [`EngineTimbre::from_project_armed`] 同一形状）：provider 负责
-/// embedded_samples 优先、磁盘回退的解析口径（MCP / CLI 各自的既有实现），
-/// 本函数只按它返回的 [`ArmedSfzInput`] 武装，不发明第三份解析规则。
-/// 没有采样器绑定的工程不会调用 provider。
-///
-/// # Errors
-///
-/// [`SongOverviewError`]：采样率不一致 / 工程无内容 / 快照武装失败 /
-/// 渲染计划编译或执行失败。
 pub fn render_project_to_buffer<F>(
     project: &YebanProjectV1,
     settings: &RenderSettings,
@@ -645,8 +508,6 @@ where
             got_hz: settings.sample_rate_hz,
         });
     }
-    // 1. 探针计划（frames = 1）取保留子图 —— 与 MCP 的探针同一招数：
-    //    帧数推导只看能到达 Master 的节点，不看悬挂轨。
     let probe_options = RenderOptions::l1(1, 2, sample_rate, settings.seed);
     let probe = RenderPlan::compile(
         &project.routing_graph,
@@ -659,10 +520,8 @@ where
         return Err(zero_frames_error(project, &kept));
     }
 
-    // 2. 快照 + SFZ 武装（一次投影，供全部轨共用）。
     let timbre = EngineTimbre::from_project_armed(project, sample_rate as f32, sfz_provider)?;
 
-    // 3. 正式计划：延迟 + 插入链。
     let latencies = track_latencies(&project.tracks, sample_rate);
     let inserts = project_inserts(&project.tracks, sample_rate, project.bpm);
     let options = RenderOptions::l1(frames, 2, sample_rate, settings.seed);
@@ -675,12 +534,6 @@ where
         &project_phase_align(&project.tracks),
     )?;
 
-    // 4. 逐轨装源：插件乐器轨（首台已装载的胜出）走插件源，有排程音符的轨
-    //    走引擎源（声相 + CC 探针）；未绑定的外置乐器轨与纯音频轨进收据、源位
-    //    填静音；无音符的叶节点填静音；无音符的总线节点不需要源（`execute`
-    //    只要求无入边节点有源）。**全部**已装载的效果器按设备表顺序串在基源
-    //    之外（GUI 全链）；无基源可包的效果器（静音占位／无源总线轨）与未绑定
-    //    效果器一律进收据，⛔ 不静默按干声混过去。
     let mut sources: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
     let mut skipped_tracks = Vec::new();
     for node in plan.nodes() {
@@ -690,7 +543,6 @@ where
         let has_unhosted_effect = plugin_hosting::unhosted_external_devices_for_chain(track)
             .iter()
             .any(|device| device.kind == DeviceKind::ExternalEffect);
-        // 1. 选基源（插件乐器胜出 > 引擎源 > 静音占位）；未绑定的外置乐器进收据。
         let mut base: Option<Box<dyn AudioSource>> = None;
         let mut base_is_real = false;
         if let Some(index) = plugin_hosting::hosted_instrument_index(track) {
@@ -737,8 +589,6 @@ where
         if base.is_none() && !has_incoming {
             base = Some(Box::new(Silence));
         }
-        // 2. 全部效果器按设备表顺序包在基源之外；无基源可包（静音占位／
-        //    无源总线轨）或未绑定效果器 ⇒ 进收据（每轨最多一条 `PluginEffect`）。
         if base_is_real {
             if let Some(mut source) = base {
                 for index in effect_indices {
@@ -772,7 +622,6 @@ where
         }
     }
 
-    // 5. 执行：产物即整曲总线音频。
     let output = plan.execute(sources)?;
     Ok(RenderedAudio {
         samples: output.samples,
@@ -794,8 +643,6 @@ pub struct StemBuffer {
 }
 
 /// 探针计划取保留子图里的**结构**源节点（主总线除外；与 MCP 的
-/// `probe_subgraph` / `is_source_node` 同规则）—— **不**剔空轨。
-/// [`source_nodes`] 在此之上再剔空轨；两者的差就是空轨集合。
 fn structural_source_nodes(
     project: &YebanProjectV1,
     sample_rate: u32,
@@ -827,14 +674,6 @@ fn source_nodes(
 ) -> Result<Vec<EntityId>, SongOverviewError> {
     Ok(structural_source_nodes(project, sample_rate, seed)?
         .into_iter()
-        // ⭐⭐ **空轨不进逐轨渲染**（与 `yeban-app` 的渲染核心、`yeban_export_stems`
-        // 同一条判据：没有 clip、也没有绑定采样器 ⇒ 确定输出静音）。
-        //
-        // 每条源轨都要渲一整条母带长度、并且**留在内存里**（`StemBuffer.audio`
-        // 是 266 s / 44.1 kHz / 立体声 f32 ≈ 95.8 MB）。78 条源轨的工程
-        // （其中 71 条空轨）就是 7.5 GB —— 实测在这个 8 GB 的 cgroup 上限被
-        // OOM 杀（`exit=137`、254 s、无 traceback）。空轨的能量层恒为 −∞ / 全 0，
-        // ⛔ 不进任何一张图；把它们渲出来只是把静音抄 71 遍。
         .filter(|node| {
             project
                 .tracks
@@ -845,8 +684,6 @@ fn source_nodes(
 }
 
 /// 逐轨 solo 渲染给定的源节点（`render_stems_to_buffers` 与
-/// [`render_stems_for_tracks_to_buffers`] 共用的循环体；做法见
-/// [`render_stems_to_buffers`] 的文档）。
 fn render_stems_for_targets<F>(
     project: &YebanProjectV1,
     settings: &RenderSettings,
@@ -857,7 +694,6 @@ fn render_stems_for_targets<F>(
 where
     F: FnMut(EntityId, &str) -> ArmedSfzInput,
 {
-    // 侧链键来源轨不可剥离器件/采样器（即使被 mute，侧链键仍可能驱动目标轨压缩器）。
     let sidechain_sources: std::collections::BTreeSet<EntityId> = project
         .routing_graph
         .edges
@@ -876,9 +712,6 @@ where
         if let Some(master) = clone.tracks.get_mut(&clone.master_bus_track_id) {
             master.devices.clear();
         }
-        // 只 mute 其余源节点：总线与 master 是目标信号的通路，不动。
-        // 非侧链键的被静音源轨顺带清空 sampler/devices/automation（保留 clips 维持全曲长度一致），
-        // 避免 T 轨分轨渲染时把 T-1 条静音轨的 SFZ/混响/压缩器重复装载与执行 T 遍（O(T²) → O(T)）。
         for &node in sources {
             if node != target
                 && let Some(track) = clone.tracks.get_mut(&node)
@@ -907,28 +740,6 @@ where
 }
 
 /// 逐源轨 solo 渲染（设计稿 §8.2 追加，schema 1.2；分轨频率打架检测的音频来源）。
-///
-/// 做法与 MCP 的分轨导出（`yeban_mcp::domain::stems::export`）同一招数，
-/// 不另建渲染器：每条源轨各 clone 一份工程 → 试听复位（mute/solo/solo_safe
-/// 全清，与 `stems.rs` 的 `project_without_audition` 同语义）→ 清主总线
-/// devices（与分轨一致：主总线处理是共用的，分轨各涂一遍会扭曲各轨频段
-/// 相对关系）→ 除目标轨外的其余**源节点** mute → [`render_project_to_buffer`]。
-/// mute 经引擎快照生效（静音轨渲染为静音）。总线与 master **不动** —— 它们
-/// 是目标轨信号的通路，静音它们会连目标一起消掉（`stems.rs` 同款注释；
-/// 本函数初版误 mute 全轨，演示工程 4 条 MIDI 分轨只剩鼓轨出声，遂改）。
-///
-/// 源节点 = 探针计划里无入边（`bus_reduction_order` 为 None 或空）的节点，
-/// 主总线除外；与 MCP 的 `probe_subgraph` / `is_source_node` 同规则（那侧
-/// 是 `pub(super)`，本侧自己实现）。有入边 + 自带 clips 的总线源轨跳过，
-/// 是 v1 的已知局限（与分轨后端的 `NotASourceNode` 同规则）。
-///
-/// 成本：N 次渲染（N = 源轨数），与 `--export-stems` 同量级；调用方
-/// （[`cached_overview`]）只在缓存未命中时跑。
-///
-/// # Errors
-///
-/// [`SongOverviewError`]：采样率不一致 / 工程无内容 / 快照武装失败 /
-/// 渲染计划编译或执行失败。
 pub fn render_stems_to_buffers<F>(
     project: &YebanProjectV1,
     settings: &RenderSettings,
@@ -949,20 +760,6 @@ where
 }
 
 /// 只渲染给定的几条源轨（自动相位对齐的音频来源；与 [`render_stems_to_buffers`]
-/// 同一条 clone-mute-re-render 招数，只是不渲染无关的轨）。
-///
-/// 成本：一次调用至多渲染 `targets.len()` 次（不是全工程源轨数）。
-/// 目标轨分三类：有内容的源轨真渲染；**空轨**（结构上是源节点，但没有
-/// clip、也没有绑定采样器 ⇒ 确定输出静音）**不报错、也不真渲染** —— 直接
-/// 合成一条与真渲染同帧数的全零 stem，调用方按静音处理（与逐轨总览剔除
-/// 空轨同一条内存口径，但本函数的契约是把静音交回调用方判读，⛔ 不能把
-/// 空轨误报成「不是源节点」）；其余（主总线、有音频入边的总线轨）不是
-/// 源节点 ⇒ [`SongOverviewError::NotASourceTrack`]。
-///
-/// # Errors
-///
-/// [`SongOverviewError`]：采样率不一致 / 工程无内容 / 快照武装失败 /
-/// 渲染计划编译或执行失败 / 目标轨不是源节点。
 pub fn render_stems_for_tracks_to_buffers<F>(
     project: &YebanProjectV1,
     settings: &RenderSettings,
@@ -1001,10 +798,6 @@ where
         }
     }
     if !silent.is_empty() {
-        // 全零 stem 的帧数必须与真渲染一致（调用方在同一条时间轴上比对）：
-        // 有真渲染结果就用它的帧数；一条都没有时按工程帧数公式推导
-        //（与 `render_project_to_buffer` 同一条公式：探针保留子图上的
-        // 摆放末端最大值）。
         let frames = match by_track.values().next() {
             Some(stem) => stem.audio.frames,
             None => {
@@ -1082,11 +875,6 @@ fn track_has_audio_clips(project: &YebanProjectV1, track: &yeban_model::TrackV3)
 }
 
 /// 帧数为 0 时把“真空白”与“有内容但不可渲染”分开。
-///
-/// `frames_for_project` 只数保留子图上的摆放；若工程里明明有摆放、却全在
-/// 悬挂轨上，旧口径会回报 [`SongOverviewError::EmptyProject`]，界面随即写
-/// “工程为空”，与时间线矛盾。这里按内容是否存在、是否可听、是否路由到
-/// Master 三档分类，保证只有真正一条摆放都没有时才走中性空状态。
 fn zero_frames_error(project: &YebanProjectV1, kept: &BTreeSet<EntityId>) -> SongOverviewError {
     let mut placements = 0usize;
     let mut audible_placements = 0usize;
@@ -1124,9 +912,6 @@ fn zero_frames_error(project: &YebanProjectV1, kept: &BTreeSet<EntityId>) -> Son
 }
 
 /// 帧数推导（与 `yeban_render_master` 同一条公式）：保留节点上全部非静音
-/// 摆放的末端取最大 —— 摆放末端打底，未触发的音符不贡献，循环展开的音符
-/// 尾巴按 `note_copies` + 微时值正偏移计；再经工程速度图换算成帧。
-/// 换算失败（非法速度/采样率）⇒ 0 帧（调用方经 [`zero_frames_error`] 分类，
 fn frames_for_project(
     project: &YebanProjectV1,
     kept: &BTreeSet<EntityId>,
@@ -1155,8 +940,6 @@ fn frames_for_project(
                     continue;
                 }
                 let micro = u64::try_from(note.micro_timing_ticks.unwrap_or(0).max(0)).unwrap_or(0);
-                // 只求循环展开后的**末端**，不物化逐遍副本：末遍起点可用整数算出。
-                // 语义与 `note_copies_limited` 的末项逐位一致（见 `loop_plan.rs`）。
                 let copies_end = if let Some(repeat) = placement.loop_repeat().filter(|repeat| {
                     (repeat.start_tick..repeat.end_tick).contains(&note.start_tick)
                 }) {

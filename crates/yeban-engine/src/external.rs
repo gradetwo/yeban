@@ -1,33 +1,4 @@
 //! **外置插件实时执行**（CLAP GUI 宿主）：引擎侧只看一个无锁、无分配的处理接口。
-//!
-//! 插件实例的装载／激活／状态由插件宿主（`yeban-plugin-host`）在**控制线程**完成；
-//! 引擎只拿一个已经激活的实例，在音频回调里按块调用 [`ExternalEffect::process`]。
-//!
-//! ## 实时纪律（[MUST-GATE-001] / AGENTS.md §2 红线 7）
-//!
-//! - 快照里的 [`ExternalEffectSlot`] 只在**构造期**建立；
-//! - [`ExternalEffectSlot::process`] 用 `UnsafeCell` 取得唯一音频读者的 `&mut`：
-//!   同一份快照在实时侧**只有一个**消费者（`EngineRuntime` 的渲染量子；A/B 分支
-//!   顺序调用，不并发），控制面只读状态、不调用处理；
-//! - 实现方（CLAP 适配器）在 `process` 内必须零分配、零锁、零 I/O、零日志。
-//!
-//! ## 失败路径（LAT-R03）：去分配、去锁、首次失败旁通
-//!
-//! 失败路径同样零分配、零锁：
-//!
-//! - 错误以 [`ExternalEffectError`] 返回：`Copy` 的错误码 + 内联固定缓冲详情
-//!   （实现方用 [`ExternalEffectError::from_display`] 把 `Display` 写进缓冲，
-//!   字节拷贝，超长截断，不经过堆）；
-//! - 槽位把首次失败的错误记录在**构造期预分配**的固定缓冲里（
-//!   `UnsafeCell<ExternalEffectError>` 随槽位一起分配），错误码另以
-//!   `AtomicU32` 发布；**没有 `Mutex`**——音频线程在失败路径上不取任何锁；
-//! - **首次失败即旁通**：`failed` 闩置位后，`process` 不再调用效果器（干声直通），
-//!   不再重试、不再写缓冲；失败块本身置静音（不把坏插件的半块输出当作有效音频）；
-//! - 完整消息由控制线程在 [`ExternalEffectSlot::last_error`] 里 `format!` 拼出，
-//!   音频线程只做字节拷贝与原子存储。
-//!
-//! 为什么不是 `Mutex`：在音频回调里加锁违反红线 7。为什么不是每量子拷一份实例：
-//! 插件状态（延迟线、振荡器相位）必须跨量子连续，拷贝会切断时间状态。
 
 use std::cell::UnsafeCell;
 
@@ -35,9 +6,6 @@ use std::cell::UnsafeCell;
 pub const EXTERNAL_EFFECT_ERROR_DETAIL_CAP: usize = 128;
 
 /// `core::fmt::Write` 的定长缓冲适配器：写满即截断（返回 `Ok`，丢弃余量）。
-///
-/// 注：`core::fmt::Write` 并没有为 `&mut [u8]` 实现，因此这里自备一个；
-/// 它只做字节拷贝，不分配，音频线程可用。
 struct FixedBufferWriter<'a> {
     buffer: &'a mut [u8],
     written: usize,
@@ -57,10 +25,6 @@ impl core::fmt::Write for FixedBufferWriter<'_> {
 pub const EXTERNAL_EFFECT_PROCESS_FAILED: u32 = 1;
 
 /// 音频线程可返回的错误：`Copy` 的错误码 + 静态种类 + 内联固定缓冲详情。
-///
-/// 零分配：详情由实现方用 [`Self::from_display`] 写进内联缓冲（字节拷贝，超长截断），
-/// 不经过堆；完整消息由控制线程在 [`ExternalEffectSlot::last_error`] 里格式化。
-/// `kind` 是静态种类标签（如 `"CLAP 实时处理失败"`），`detail` 是原始错误文本。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExternalEffectError {
     /// 实现方定义的错误码（0 保留为“无错误”）。
@@ -98,7 +62,6 @@ impl ExternalEffectError {
             let _ = write!(writer, "{value}");
             writer.written
         };
-        // 截断点落在 UTF-8 字符边界上：逐字节回退直到前缀合法。
         let mut written = written;
         while written > 0 && core::str::from_utf8(&error.detail[..written]).is_err() {
             written -= 1;
@@ -120,15 +83,6 @@ pub trait ExternalEffect: Send {
     fn name(&self) -> &str;
 
     /// 处理一块立体声：`left`／`right` 既是输入也是输出（原地）。
-    ///
-    /// `frames` 必须等于两个片的长度；实现方返回 `Err` 时引擎把本块**置静音**
-    /// 并计入错误（⛔ 不把坏插件的半块输出当作有效音频），且该槽**首次失败即旁通**，
-    /// 后续块不再调用本方法。
-    ///
-    /// ⛔ 实现方在 `Err` 里不得分配：错误详情用
-    /// [`ExternalEffectError::from_display`] 写进内联缓冲。
-    //
-    // 豁免 `clippy::result_large_err`：160 字节的 Err 是有意的——内联固定缓冲用栈上传错误，`Box` 会在音频线程分配（红线 7 禁止）；错误是 `Copy` 的栈上值，每失败块最多返回一次，不进入长寿命 `Result`。
     #[allow(clippy::result_large_err)]
     fn process(
         &mut self,
@@ -139,9 +93,6 @@ pub trait ExternalEffect: Send {
 }
 
 /// 快照里的外置效果器槽位：`track` 是它挂的节点（轨／总线／主总线）。
-///
-/// `Arc` 让快照可以被克隆（判据与离线路径），但**音频处理仍然只有一个消费者**；
-/// `PartialEq` 按实例地址比较（两个快照共享同一个实例 ⇒ 相等）。
 pub struct ExternalEffectSlot {
     track: yeban_model::EntityId,
     effect: UnsafeCell<Box<dyn ExternalEffect>>,
@@ -150,7 +101,6 @@ pub struct ExternalEffectSlot {
     /// 原子错误码（0 = 未失败；首次失败时由音频线程写入，控制面可读）。
     error_code: std::sync::atomic::AtomicU32,
     /// 首次失败的错误记录（构造期随槽位预分配的固定缓冲；音频线程只写一次，
-    /// 控制面只读；由 `failed` 的 Release/Acquire 发布）。
     error: UnsafeCell<ExternalEffectError>,
     /// 效果器显示名（构造期拷贝；控制线程格式化 `last_error` 用）。
     name: String,
@@ -207,8 +157,6 @@ impl ExternalEffectSlot {
     }
 
     /// 最后一次错误原文（控制面可读；由控制线程 `format!` 拼出，音频线程不碰）。
-    ///
-    /// 形状：`"{kind}（{name}）：{detail}"`，与旧的 `format!` 产物逐字一致。
     #[must_use]
     pub fn last_error(&self) -> Option<String> {
         if !self.failed.load(std::sync::atomic::Ordering::Acquire) {
@@ -227,15 +175,11 @@ impl ExternalEffectSlot {
     }
 
     /// 音频线程入口。零分配、零锁、零 I/O。
-    ///
-    /// 失败 ⇒ 本块静音 ＋ 首次失败闩置位并记录错误（只写一次）；后续块**旁通**：
-    /// 不再调用效果器（干声直通），不重试、不写缓冲、不取锁。
     pub fn process(&self, frames: usize, left: &mut [f32], right: &mut [f32]) -> bool {
         if self.bypassed {
             return false;
         }
         if self.failed.load(std::sync::atomic::Ordering::Relaxed) {
-            // 首次失败后已旁通：干声直通，不调用效果器。
             return false;
         }
         // SAFETY: 模块文档的单一音频消费者契约 —— 只有实时渲染线程在本槽上取 `&mut`，
@@ -246,8 +190,6 @@ impl ExternalEffectSlot {
             Err(error) => {
                 left.fill(0.0);
                 right.fill(0.0);
-                // 只记录首次失败：`failed` 仍为假时写记录再以 Release 发布；
-                // 单音频消费者契约下本分支整个生命周期最多走到一次。
                 if !self.failed.load(std::sync::atomic::Ordering::Relaxed) {
                     // SAFETY: 本线程是唯一音频写者，且 `failed` 仍为假 ⇒
                     // 没有别的写者在碰 `error`；控制面只有在 `failed` 为真后才读。

@@ -1,62 +1,4 @@
 //! `yeban_edit_automation` 的实现 —— 自动化泳道的**读**与**写一个点**
-//! （`ADR-0001` **D46** 的第 1 类能力）。
-//!
-//! ## 读：走**唯一求值入口**，没有第二份插值
-//!
-//! 本模块对"某个 tick 该用哪个值"**只**调用
-//! [`YebanProjectV1::automation_value_at`]（模型层唯一入口）。它自己**不**排序采样点、
-//! **不**调 `CurveType::ease`、**不**做任何线性插值 —— 这一条由
-//! [`super::automation_audit`] 的机械审计（扫描全部生产源码）与
-//! `tests/extension_tools.rs::no_second_automation_evaluation_in_production_sources`
-//! 共同钉住，而不是靠这段注释。
-//!
-//! 求值有三态，本模块**原样**转达（不折叠成 `null`）：
-//!
-//! | 情形 | `automationValue` | `source` | 说明 |
-//! | :--- | :--- | :--- | :--- |
-//! | 泳道有值且 `readEnabled` | `Some(v)` | `automation` | `effectiveValue = v` |
-//! | 无泳道 / 空泳道 / `readEnabled == false` | `null` | `static` | `effectiveValue = ` [`AutomationTarget::static_value`] |
-//!
-//! 第三条**不是**发明：模型文档要求下游在"无自动化值"时退回静态值，
-//! 而静态值同样只有**一个**来源（`AutomationTarget::static_value`），
-//! 因此本模块不去读 `track.volume_db` / `device.params[i].value`。
-//!
-//! ## 写：一个点 = 一条 `Op::SetAutomationPoint` = 一步可撤销
-//!
-//! - 点身份缺省由 `(目标, tick)` **确定性派生**（[`super::extension_pure::point_label`]）
-//!   ⇒ 同一 tick 重复写入是**更新同一个点**，不是堆积；
-//! - `old_point` 从**当前文档**读（`None` = 该点原先不存在），因此撤销是模型自己的
-//!   [`Op::invert`]，本层**不写**逆操作（同 `domain/mod.rs` 的"逆操作的唯一来源"）；
-//! - 写入前在**克隆体**上模拟整批 + `validate()`，失败则原工程一位不变。
-//!
-//! ## 为什么 `digestAfter` 在 `apply` 里被**断言**
-//!
-//! [`AutomationEdit::digest_after`] 是只读规划在克隆体上算出来的"施加后的内容摘要"。
-//! [`apply`] 提交之后**重新**算一次真实摘要并要求两者相等 —— 不等就是
-//! `CONFLICT`。这条断言让"预览说的"与"真做的"不可能漂移（判据
-//! `dry_run_preview_equals_the_real_write` 在外部再证明一遍）。
-//!
-//! ## `DeviceParam` 的按名寻址（`paramName`）
-//!
-//! 目标寻址除 `slotIndex` + `paramIndex` 外还接受可选的 `paramName`
-//! （与 `yeban_edit_notes` 的 `setParam` 同词同义）：只给名字 ⇒ 按该设备
-//! 实例自己的 `params` 定下标；与 `paramIndex` 并存 ⇒ 两者必须指向同一个
-//! 参数，不一致响亮拒绝。解析只有一份（[`resolve_device_param_address`]，
-//! 两条写路径共用），落盘的目标仍然是纯下标形态 —— 工程文件的序列化
-//! **不变**。回执以 `resolvedParamName` 回显落点规范名（与母带回执同名
-//! 同口径），调用方不必靠下一次读回才发现指错了参数。
-//!
-//! ## 操作来源（`OpOrigin`）已**如实**（不再是借用）
-//!
-//! 模型 `OpOrigin` 现在有 [`OpOrigin::McpEdit`] —— "MCP 代理的直接编辑：不创建提案"。
-//! 本工具正是这一档（它**不**创建提案，因此 [`OpOrigin::McpProposal`] 不适用），
-//! 此前借用 [`OpOrigin::AutomationRecord`]（"自动化写入的落盘动作"）的写法已删除。
-//! **作者**字段仍是 `yeban-mcp`（`UndoState.author`），因此不存在"伪装成用户操作"。
-//!
-//! **契约已承认**（第 82 轮起）：`schemas/ops.schema.json` 的 `origin.oneOf[2]` 就是 `McpEdit`
-//! （`additionalProperties: false`），本线禁改 `schemas/**` ⇒ 漂移由
-//! `yeban-model` 的显式欠账清单 `PENDING_CONTRACT_ORIGINS` 机械钉住；
-//! 契约侧请求见 `docs/ledger/op-origin-mcp-notes.md`。
 
 use serde_json::{Map, Value};
 
@@ -72,10 +14,6 @@ use super::extension_pure::{self, LaneKind};
 use super::ids::deterministic_id;
 
 /// 一次调用最多读取多少个 tick 的自动化值。
-///
-/// 上限是**上下文护栏**（与 `yeban_query_project` 的分页同一个理由：一次把几万个
-/// 读数塞回 Agent 的上下文里，等于让 Agent 看不见自己的任务）。超过即
-/// `INVALID_PARAMETER_RANGE`，绝不静默截断。
 pub const MAX_READ_TICKS: usize = 256;
 
 /// 一个 tick 上的**三态读数**（自动化值 / 静态值 / 实际生效值）。
@@ -116,13 +54,7 @@ impl AutomationReading {
     }
 
     /// 按**唯一求值入口**读一个 tick。
-    ///
-    /// # Errors
-    ///
-    /// 目标在文档里不存在（`automation_value_at` 的目标对账失败）—— 返回具体模型错误。
     fn read(project: &YebanProjectV1, target: &AutomationTarget, tick: u64) -> Result<Self, Fault> {
-        // 唯一求值入口。⚠ 不要在这里"顺手"改成 `lane.value_at`：
-        // 那会绕开 `read_enabled` 开关与目标对账（审计模块会红）。
         let automation_value = project
             .automation_value_at(target, tick)
             .map_err(|error| error::from_model("自动化求值", &error))?;
@@ -178,12 +110,6 @@ pub struct AutomationEdit {
     /// 目标变体。
     pub lane_kind: LaneKind,
     /// `DeviceParam` 目标落点的**规范参数名**（设备里存的原文）。
-    ///
-    /// 与母带回执 `data.automation[].resolvedParamName` 同一份口径：由
-    /// `yeban_render::inserts::resolve_device_param`（唯一解析入口）给出，
-    /// ⛔ 本层不自己拼。非 `DeviceParam` 目标为 `None`（回执里是 `null`）。
-    /// 它的用处正是按名寻址的回读面：调用方给了 `paramName`（或下标）之后，
-    /// 从回执就能核对自己到底写到了哪个参数，而不是靠下一次读回才发现指错。
     pub resolved_param_name: Option<String>,
     /// 泳道快照（点按 `(tick, id)` 升序 —— 模型自己的确定性顺序）。
     pub points: Vec<AutomationPoint>,
@@ -210,34 +136,12 @@ pub struct AutomationEdit {
     /// 写入后的工程内容摘要（预测；只读调用为 `None`）。
     pub digest_after: Option<String>,
     /// ⭐ 这次调用（写入后）的目标**在离线渲染里会不会被应用**。
-    ///
-    /// 口径与 `yeban_render_master` 的 `data.automation[].applied` 逐位相同：
-    /// `evaluable && supported`。`supported` 来自
-    /// [`yeban_render::automation::unsupported_lane_reason`]（与 `AutomationReport`
-    /// 的 `supported` 同一份判定），`evaluable` = 泳道有点且 `readEnabled`。
-    ///
-    /// ⚠ 带 `point` 的调用看的是**写入后的模拟工程**（与 `valuesAfter` 同一次），
-    /// 而 `lane` 块仍是写入**前**的快照 —— 因此新建泳道时可能出现
-    /// `lane.pointCount == 0` 而本字段已 `true`：那个点正是本次写入。
     pub applied_in_offline_render: bool,
     /// 目标**没有落点**时的残差类（`None` = 有落点）。
-    ///
-    /// 这是 `residualReason` 的唯一来源；名字由 [`LaneResidual::as_str`] 给出
-    /// （⛔ MCP 不另拼字面量）。当 `applied_in_offline_render == false` 而本字段
-    /// 为 `None` 时，原因**不是**残差，而是"没有可求值点 / 读开关关闭"（导出同样
-    /// 不登记 `automationLanes`），或探针编译失败（见 [`Self::offline_render_error`]）。
     pub residual_reason: Option<LaneResidual>,
     /// 探针计划编译失败的原因（`None` = 正常）。
-    ///
-    /// 失败时工程**根本导出不了**（同一处会 `RENDER_FAILED`）⇒ 本字段把"不知道"
-    /// 与"没有落点"分开，⛔ 不拿一个残差类冒充。
     pub offline_render_error: Option<String>,
     /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
-    ///
-    /// 恒为对象：没有走名字/序号的调用为空对象 `{}`（ULID 直给不回显，调用方已经
-    /// 知道它）；走了名字/序号时含解析出的键（`trackId`，值为规范 ULID 字符串）。
-    /// 由 `plan_edit_automation` 在 `plan` 返回后填槽（`automation::plan` 本身
-    /// 不知道调用方给了哪种引用）；`data()` 恒带它进响应（预览与真做共用）。
     pub resolved_ids: Value,
 }
 
@@ -258,10 +162,6 @@ impl AutomationEdit {
     }
 
     /// 响应的 `data`（`dryRun` 预览与真做**共用这一个函数**，因此不可能漂移）。
-    ///
-    /// # Errors
-    ///
-    /// 摘要序列化失败（容器写出失败）→ `IO_ERROR`。
     pub fn data(&self) -> Result<Value, Fault> {
         let mut lane = Map::new();
         lane.insert("exists".to_owned(), Value::from(self.lane_exists));
@@ -310,14 +210,10 @@ impl AutomationEdit {
 
         let mut data = serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
-            // `AutomationTarget` 是 `Copy` ⇒ 按值传（clippy `needless_borrows_for_generic_args`）。
             "target": serde_json::to_value(self.target).unwrap_or(Value::Null),
             "targetLabel": self.target_label.clone(),
             "laneKind": self.lane_kind.as_str(),
-            // 与母带回执同名的落点名读数：`DeviceParam` 给规范名，其余目标 `null`。
-            // 键**始终在**（与本响应其余键同一口径，⛔ 不静默省略）。
             "resolvedParamName": self.resolved_param_name.clone().map_or(Value::Null, Value::from),
-            // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）。
             "resolvedIds": self.resolved_ids.clone(),
             "readOnly": self.is_read_only(),
             "lane": Value::Object(lane),
@@ -334,9 +230,6 @@ impl AutomationEdit {
             "valuesAfter": self.values_after.as_ref().map_or(Value::Null, |values| {
                 Value::Array(values.iter().map(|reading| reading.to_value()).collect())
             }),
-            // ⭐ 离线渲染的落点读数：与导出响应 `data.automation` 同一份判定。
-            // 键**始终在**（⛔ 不静默省略）：`false` + `residualReason:null` 的含义
-            // 是"没有可求值点 / 读开关关闭"（见 `AutomationEdit` 的字段文档）。
             "appliedInOfflineRender": self.applied_in_offline_render,
             "residualReason": self.residual_reason.map(LaneResidual::as_str),
             "offlineRenderError": self.offline_render_error.clone().map_or(Value::Null, Value::from),
@@ -348,10 +241,6 @@ impl AutomationEdit {
                 "note": "MCP 直接编辑 (不创建提案) ⇒ OpOrigin::McpEdit",
             },
         });
-        // ⭐ T-FIX-563：写成功时的 `nextStep`（改动已直写落 main ⇒ 渲染建议）。
-        // 本工具的纪律是"键始终在"（见 `edit_automation` 的 schema 文档）⇒
-        // 只读调用也带该键，值为 `null`（没有改动，无需下一步）；预览与真做共用
-        // 本函数，因此带 `point` 的预览同样带它。
         if let Value::Object(map) = &mut data {
             map.insert(
                 "nextStep".to_owned(),
@@ -365,10 +254,6 @@ impl AutomationEdit {
 }
 
 /// 模型 `CurveType` → 规范名（**只有一份**词汇表：名字就是 `project.json` 里的写法）。
-///
-/// 名字表在 [`extension_pure::CURVE_NAMES`]；判据
-/// `every_name_table_agrees_with_the_model_enum` 断言这里是它的**双射**
-/// （四个变体一个不少、一个不多）。
 #[must_use]
 pub fn curve_name(curve: CurveType) -> &'static str {
     match curve {
@@ -380,14 +265,6 @@ pub fn curve_name(curve: CurveType) -> &'static str {
 }
 
 /// `curve` 实参 → 模型 `CurveType`（只接受规范名，别名一律拒绝）。
-///
-/// `pub(crate)`：`#311c` 的 `note.slide.curve`（`domain::notes::read_slide`）**复用**
-/// 这一份拼写/别名判定（名字表 `extension_pure::CURVE_NAMES`），⛔ 不复制第二套
-/// —— 两份实现必然漂移（`ADR-0001` D28）。
-///
-/// # Errors
-///
-/// 未知名字 → `INVALID_PARAMETER_RANGE`。
 pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveType, Fault> {
     let value = some_or_return!(raw, Ok(CurveType::Linear));
     let text = some_or_return!(
@@ -400,8 +277,6 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
         fault_json!(invalid_param, format!("未知曲线形状 `{text}`"), "field": format!("{context}.curve"),
                 "allowed": extension_pure::CURVE_NAMES,)
     })?;
-    // 纯层已经确认它是四个规范名之一; 这里按同一份名字表构造模型值,
-    // 因此"能过校验却构造不出模型值"在类型上不可能出现。
     Ok(match canonical {
         "Linear" => CurveType::Linear,
         "Exponential" => CurveType::Exponential,
@@ -416,10 +291,6 @@ pub(crate) fn parse_curve(raw: Option<&Value>, context: &str) -> Result<CurveTyp
 }
 
 /// 由实参构造自动化目标（**唯一**的目标解析入口）。
-///
-/// # Errors
-///
-/// `lane` 未知 / 缺少该变体必需的附加实参 → `INVALID_PARAMETER_RANGE`。
 pub fn parse_target(
     call_track: EntityId,
     arguments: &Map<String, Value>,
@@ -466,8 +337,6 @@ pub fn parse_target(
             ));
         }
         let raw = parse_index(arguments, "controller")?;
-        // 模型字段是 `u8`：>255 是**形状**错误，在本层拒绝；128..=255 能装进
-        // `u8`，交给模型 `validate_against` 的既有 0..=127 判定拒绝。
         if raw > u64::from(u8::MAX) {
             return Err(
                 fault_json!(invalid_param, format!("`controller` 超出 u8 表示范围: {raw}"), "field": "controller", "value": raw),
@@ -543,15 +412,9 @@ fn to_usize(field: &str, value: u64) -> Result<usize, Fault> {
 }
 
 /// `DeviceParam` 按名寻址的实参名（`paramName`）。
-///
-/// 与 `yeban_edit_notes` 的 `setParam` 形态 `ops[].paramName` **逐字同词**
-/// （`ADR-0001` D48）：同一个寻址概念在两个写面里必须同一个名字。
 pub const PARAM_NAME_FIELD: &str = "paramName";
 
 /// 一台设备上**全部**参数名（顺序 = 下标顺序）—— 错误报文里「可用名全集」的
-/// 唯一构造处。名字来自设备实例自己的 `params`（渲染实际消费的那一份），
-/// ⛔ 不从 `effect_params` 的识别名册或器件族字段表推导：那两份表回答的是
-/// 「引擎认不认这个名字」，而寻址要回答的是「这个名字在这台设备上是第几个」。
 fn device_param_names(device: &DeviceDefinition) -> Vec<String> {
     device
         .params
@@ -579,9 +442,6 @@ fn valid_range_value(count: usize) -> Value {
 }
 
 /// 参数下标越界（`reason = "paramIndexOutOfRange"`），带该设备可用名全集与合法区间。
-///
-/// 修前只有 `paramIndex`：调用方看到"越界"却不知道合法上限，也不知道该设备到底
-/// 有哪些参数名可改（唯一信息是另一次成功调用的 `availableParamNames`）。
 fn param_index_out_of_range(
     track_text: &str,
     slot_index: usize,
@@ -605,27 +465,6 @@ fn param_index_out_of_range(
 }
 
 /// 把 `DeviceParam` 的 (下标?, 名字?) 寻址解析成 (下标, 设备里存的规范名)。
-///
-/// **两条写路径共用这一份**（本工具的 [`plan`] 与 `yeban_edit_notes` 的
-/// `setParam` 编译期）：名字→下标的对应关系只许在这里定义一次。匹配口径与
-/// 全仓的参数名处理一致 —— **大小写不敏感**（`insertDevice` 的名字识别、
-/// 渲染的 `strip_of` 投影都是这一口径），回给调用方的是设备里存的原文。
-///
-/// | 情形 | 结果 |
-/// | :--- | :--- |
-/// | 只给下标 | 下标在界内 ⇒ 原样返回（与旧行为逐字相同，判定在本函数内完成） |
-/// | 只给名字 | 恰好命中一个 ⇒ 该下标；零个 ⇒ `paramNameNotFound`（报文带该设备可用名全集）；多个（同名参数）⇒ `paramNameAmbiguous`（带命中下标，请调用方用下标消歧） |
-/// | 两者都给 | 下标处的名字与给定名字必须一致（大小写不敏感），否则 `paramNameIndexMismatch`（点名下标指向谁、名字指向谁） |
-/// | 两者都不给 | `INVALID_PARAMETER_RANGE`（调用方应在解析期就拦住，本函数只作兜底） |
-///
-/// # Errors
-///
-/// - 音轨不存在 → `ENTITY_NOT_FOUND`（`reason = "trackNotFound"`，与 `setParam`
-///   写路径同一字面量，⛔ 不新造词）；
-/// - 插槽越界 → `OUT_OF_RANGE`（`reason = "slotOutOfRange"`，同上）；
-/// - 下标越界 → `OUT_OF_RANGE`（`reason = "paramIndexOutOfRange"`，同上）；
-/// - 名字类失败（不存在 / 同名歧义 / 与下标不一致）→
-///   `INVALID_PARAMETER_RANGE`，`data` 带 `availableParamNames`（该设备全集）。
 pub fn resolve_device_param_address(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -655,7 +494,6 @@ pub fn resolve_device_param_address(
     })?;
     let device_id = device.id.to_canonical_string();
     let names = device_param_names(device);
-    // 名字 → 全部命中下标（大小写不敏感；同名参数全部列出，⛔ 不偷偷取第一个）。
     let name_matches: Vec<usize> = param_name.map_or_else(Vec::new, |name| {
         names
             .iter()
@@ -734,11 +572,6 @@ pub fn resolve_device_param_address(
 }
 
 /// 把 `paramName` 实参施加到 [`parse_target`] 的产物上（只对 `DeviceParam` 生效）。
-///
-/// `parse_target` 在**解析期**没有工程在手，名字→下标的解析只能在这里
-/// （`plan` 有工程）做。`paramIndex` 是否**显式**给出决定语义：缺省时
-/// `parse_target` 把下标填成 0，那个 0 是「没给」而不是「点名第 0 个」，
-/// ⛔ 不能拿它与名字做一致性判定。
 fn apply_param_name(
     project: &YebanProjectV1,
     target: AutomationTarget,
@@ -782,32 +615,17 @@ fn apply_param_name(
 }
 
 /// 规划一次自动化编辑（只读；`dryRun` 走的就是它）。
-///
-/// # Errors
-///
-/// - 没有活跃工程 → `NO_ACTIVE_PROJECT`（由调用方 `require_active` 给出）；
-/// - 音轨/路由边/设备插槽/参数下标/宏下标不存在 → 模型错误映射（`TRACK_NOT_FOUND` /
-///   `ENTITY_NOT_FOUND` / `INDEX_OUT_OF_BOUNDS`）；
-/// - `lane`/`curve`/`edgeId`/下标形状非法 → `INVALID_PARAMETER_RANGE`；
-/// - 值非有限或越出泳道有效取值域 → `OUT_OF_RANGE`；
-/// - 模拟施加后模型校验失败 → 模型错误映射。
 pub fn plan(
     project: &YebanProjectV1,
     arguments: &Map<String, Value>,
     track_id: EntityId,
 ) -> Result<AutomationEdit, Fault> {
     let (target, lane_kind, target_label) = parse_target(track_id, arguments)?;
-    // `paramName` 按名寻址（`DeviceParam` 专属）：名字→下标的解析需要工程在手，
-    // 因此在解析期之后、对账之前完成；解析出的目标与纯下标目标无任何区别，
-    // 之后的每一道判定（对账 / 求值 / 落点）都只看见下标形态。
     let (target, target_label) =
         apply_param_name(project, target, lane_kind, target_label, arguments)?;
-    // 目标对账：模型自己的"这个目标在文档里真的存在吗"（错误是具体的）。
     target
         .validate_against(project)
         .map_err(|error| error::from_model("自动化目标对账", &error))?;
-    // 落点规范名读数（回执 `resolvedParamName`）：对账已证明目标存在 ⇒
-    // 唯一解析入口必然成功；`ok()` 只是把「已证明」写成类型上不需要再报一次错。
     let resolved_param_name = match target {
         AutomationTarget::DeviceParam {
             track_id: target_track,
@@ -820,15 +638,12 @@ pub fn plan(
     };
 
     let lane: Option<&AutomationLane> = project.automation_lane(&target);
-    // 响应的泳道快照在写模拟之后重读（见下方 T-FIX-649），这里只保留写前
-    // 计算所需的那份（old_point / 值域校验）。
     let unit = serde_name(&target.nominal_unit());
     let domain = lane
         .and_then(AutomationLane::effective_domain)
         .or_else(|| target.nominal_domain())
         .map(|domain| (domain.min(), domain.max()));
 
-    // ---- 读的一半（保持调用方给的 tick 顺序） ----
     let read_ticks = parse_read_ticks(arguments)?;
     let mut values_before = Vec::with_capacity(read_ticks.len());
     for tick in &read_ticks {
@@ -837,11 +652,9 @@ pub fn plan(
 
     let digest_before = digest_of(project)?;
 
-    // ---- 写的一半（可选） ----
     let mut write = None;
     let mut values_after = None;
     let mut digest_after = None;
-    // 写入模拟后的工程：响应的泳道快照必须从它重读（T-FIX-649），而不是写前那份。
     let mut simulated_project: Option<YebanProjectV1> = None;
     let offline_support = if let Some(raw_point) = arguments.get("point") {
         let (point_id, point) = parse_point(arguments, raw_point, &target_label, domain)?;
@@ -852,7 +665,6 @@ pub fn plan(
             old_point,
             new_point: point,
         };
-        // 模拟：整批必须能在**当前**工程上干净地施加，且施加后仍然合法。
         let mut simulated = project.clone();
         op.apply(&mut simulated)
             .map_err(|error| error::from_model("自动化点模拟", &error))?;
@@ -875,16 +687,12 @@ pub fn plan(
             old_value: old_point.map(|old| old.value),
             op,
         });
-        // ⭐ 落点读数必须看**写入之后**的工程（刚写的点让空泳道变成可求值）。
         offline_render_support(&simulated, &target)
     } else {
         offline_render_support(project, &target)
     };
     let (applied_in_offline_render, residual_reason, offline_render_error) = offline_support;
 
-    // ⭐ T-FIX-649：响应的泳道快照描述写入之后的状态。写调用从 simulated 重读
-    // exists / readEnabled / writeMode / domain / pointCount / points；只读调用
-    // 仍读当前工程。⛔ 不把 written 手工拼进旧 points（那会造出第二份状态）。
     let response_project = simulated_project.as_ref().unwrap_or(project);
     let response_lane: Option<&AutomationLane> = response_project.automation_lane(&target);
     let points = response_lane
@@ -919,16 +727,11 @@ pub fn plan(
         applied_in_offline_render,
         residual_reason,
         offline_render_error,
-        // ⭐ T-FIX-563：`plan_edit_automation` 在返回后填槽（见字段文档）。
         resolved_ids: Value::Object(Default::default()),
     })
 }
 
 /// `(applied, residual, probe_error)` —— 写侧读数的**唯一**计算处。
-///
-/// - `applied` 与 `AutomationReport.applied` 同义：`evaluable && supported`；
-/// - `supported` 与探针来自 `super::render`（`yeban_render` 的同一份判定，⛔ 不抄清单）；
-/// - `evaluable` = 泳道存在 ∧ `readEnabled` ∧ 有点。
 fn offline_render_support(
     project: &YebanProjectV1,
     target: &AutomationTarget,
@@ -963,13 +766,6 @@ fn parse_read_ticks(arguments: &Map<String, Value>) -> Result<Vec<u64>, Fault> {
 }
 
 /// 构造 `point.tick` 解析失败的故障：六种 `reason`（`missingTick` /
-/// `nonNumericTick` / `negativeTick` / `nonFiniteTick` / `nonIntegerTick` /
-/// `tickOverflow`）由调用点逐字面量传入，全部登记在
-/// `tests/fault_vocabulary.rs` 的调用点传播表里。
-///
-/// `reason` 必须是最后一个形参：词表扫描器只认「最后一个形参是
-/// `reason: &str`」的辅助函数，八个调用点的最后一个实参必须是字符串字面量
-/// —— 改了这个形状，词表判据会立刻点名本站点（不要退回动态站点豁免）。
 fn tick_fault(
     arguments: &Map<String, Value>,
     max: u64,
@@ -996,10 +792,6 @@ fn tick_fault(
 }
 
 /// 解析 `point.tick`：区分非数字、负数、非整数与超出 u64 上限四类失败。
-///
-/// 错误数据必须能直接指导修正：`received` 保留输入文本（超 u64 的整数用
-/// 定点格式避免 f64 科学计数法/舍入回显），并显式给出 `min` / `max` /
-/// `expected` 与一个可重放的 `nextStep`（把 tick 置 0）。
 fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Result<u64, Fault> {
     let max = u64::MAX;
     let expected = serde_json::json!({
@@ -1032,9 +824,6 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
             "nonNumericTick",
         ));
     };
-    // 语义上的 u64 直接接受；2^64 在本仓库的 serde_json 解析里是 f64
-    // （`is_u64()` 为 false），会落到下面的 f64 分支并显式按溢出拒绝，
-    // 不会被 `as_u64()` 的饱和行为静默收成 u64::MAX。
     if number.is_u64() {
         return Ok(number.as_u64().unwrap_or(u64::MAX));
     }
@@ -1091,8 +880,6 @@ fn parse_point_tick(arguments: &Map<String, Value>, raw: Option<&Value>) -> Resu
         ));
     }
     if value >= max as f64 {
-        // 2^64 在 f64 中可精确表示；用定点格式保留整数文本，避免
-        // serde_json 的最短浮点表示把它写成 ...552000。
         return Err(tick_fault(
             arguments,
             max,
@@ -1122,16 +909,11 @@ fn parse_point(
     let value = object.get("value").and_then(Value::as_f64).ok_or_else(
         || fault_json!(invalid_param, "`point.value` 必须是数字", "field": "point.value"),
     )?;
-    // f64 → f32: 值域校验在下一条, 这里只做宽度转换。
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
     if !value.is_finite() {
         return Err(Fault::out_of_range(
             format!("`point.value` 必须有限, 实际 {value}"),
-            // `reason` 与本仓库其余闸门同一条口径：让"是**哪一道**闸门拒的"机器可读。
-            // 这一道与下面那道值域闸门的契约码**相同**（都是 `OUT_OF_RANGE`），
-            // 只有 `reason` / `domainMin` 能区分它们 —— 没有 `reason` 时判据只能去
-            // 比错误文案（脆），而"非有限"与"越界"是两件不同的事。
             serde_json::json!({
                 "field": "point.value",
                 "value": value,
@@ -1157,7 +939,6 @@ fn parse_point(
                 .ok_or_else(|| Fault::invalid_param_msg("`pointId` 必须是 26 字符 ULID 字符串"))?;
             parse_entity("pointId", text)?
         }
-        // 确定性派生: 同一 (目标, tick) ⇒ 同一点身份 ⇒ 重复写入是**更新**而不是堆积。
         None => deterministic_id(&extension_pure::point_label(target_label, tick)),
     };
     Ok((
@@ -1186,12 +967,6 @@ fn digest_of(project: &YebanProjectV1) -> Result<String, Fault> {
 }
 
 /// **施加**一次自动化编辑：提交那一条 op（若有），并校验预测与真实结果一致。
-///
-/// # Errors
-///
-/// - 没有活跃工程 → `NO_ACTIVE_PROJECT`；
-/// - 提交被撤销会话拒绝 → 既有映射；
-/// - 真实摘要与预览预测不一致 → `CONFLICT`（"预览说的"与"真做的"漂移）。
 pub fn apply(
     domain: &mut super::Domain,
     edit: &AutomationEdit,
@@ -1212,8 +987,6 @@ pub fn apply(
                 undo,
                 super::CommitRequest {
                     now_ms,
-                    // `McpEdit` = "MCP 代理的直接编辑" —— 本工具不创建提案，
-                    // 因此 `McpProposal` 不适用；这正是那一档。
                     origin: OpOrigin::McpEdit {
                         agent_name: super::AGENT_NAME.to_owned(),
                     },
@@ -1226,7 +999,6 @@ pub fn apply(
             )
             .map_err(super::undo_refusal_to_fault)?
         };
-        // 预测必须等于真实 —— 否则 `dryRun` 的预览就是一句空话。
         let project = domain
             .active_project()
             .ok_or_else(super::no_active_project)?;
@@ -1238,8 +1010,6 @@ pub fn apply(
                     "commit": commit.to_canonical_string(),),
             );
         }
-        // 读数同样重算一遍（不是把预览照抄回来）：真做的 `valuesAfter` 必须是
-        // **在真实工程上**用唯一求值入口重新读出来的，并且与预测逐项相同。
         if let Some(predicted) = &edit.values_after {
             let project = domain
                 .active_project()
@@ -1265,13 +1035,7 @@ pub fn apply(
     Ok(crate::tools::ToolResponse::success(data))
 }
 
-// ===================== 多泳道自动化总览（只读，T-FIX-2002004） =====================
-
 /// 一行自动化总览（只读）：一个泳道的**定位入口**与读数快照。
-///
-/// 只读：本结构不含任何"改"的路径。`target` 与 `yeban_edit_automation` 的 `lane`
-/// 实参是**同一寻址口径**（`AutomationTarget`），因此拿到这一行就能直接定位到那条
-/// 泳道（GUI/TUI 打开对应泳道视图，Agent 拿去调读/写工具）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct AutomationOverviewRow {
     /// 泳道所属音轨。
@@ -1289,7 +1053,6 @@ pub struct AutomationOverviewRow {
     /// 采样点值的实际最大（没有点时为 `None`）。
     pub value_max: Option<f32>,
     /// 查询 tick 上**唯一求值入口**的返回值；`None` = 本泳道无可用自动化值
-    /// （泳道被关掉，或没有点）⇒ 下游应退回静态值。
     pub current_value: Option<f32>,
     /// 读开关。
     pub read_enabled: bool,
@@ -1400,18 +1163,6 @@ fn write_mode_name(mode: yeban_model::AutomationWriteMode) -> &'static str {
 }
 
 /// **多泳道自动化总览**（只读）：按 `(轨身份, 目标)` 的文档顺序列出**全部**泳道。
-///
-/// 与"选中轨上的泳道"不同，这里**不按选中轨过滤**：它是"这个工程里都有哪些自动化"
-/// 的全景，正是"一眼看清各泳道状态"的入口（`ISS-MX1GU1DO-DBA3C7`）。
-///
-/// 排序：遍历 `project.tracks` 与 `track.automation_lanes` 的 `BTreeMap` 序 ⇒ 输出
-/// 与文档顺序一致、可复现（不依赖哈希序）。
-///
-/// # Errors
-///
-/// `current_value` 走 [`YebanProjectV1::automation_value_at`]（唯一求值入口）；
-/// 该入口的目标对账失败时把模型错误原样上抛（⛔ 不吞成 `None` —— "读不到"和
-/// "没有自动化值"是两件事）。
 pub fn automation_overview(
     project: &YebanProjectV1,
     tick: u64,
@@ -1449,13 +1200,6 @@ pub fn automation_overview(
 }
 
 /// 总览的 JSON 形态：`{ tick, count, empty, rows }`。
-///
-/// `empty: true` + 空 `rows` 是**一等结果**（"这个工程没有自动化"），不是错误；
-/// 调用方据此显示空状态。
-///
-/// # Errors
-///
-/// 同 [`automation_overview`]。
 pub fn automation_overview_value(project: &YebanProjectV1, tick: u64) -> Result<Value, Fault> {
     let rows = automation_overview(project, tick)?;
     Ok(serde_json::json!({

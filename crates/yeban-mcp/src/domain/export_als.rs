@@ -1,23 +1,4 @@
 //! `yeban_export_als` 的领域实现：把活跃工程写成一个 `.als` 文件。
-//!
-//! ## 共享映射
-//!
-//! `LiveSet` 的映射与 Gzip 封装只有一份，住在 [`yeban_render::als`]
-//! （GUI 的 `crates/yeban-app/src/export_als.rs` 也调用它）。本模块只负责：
-//!
-//! 1. 校验 `path`、工程文件冲突与落点形状；
-//! 2. 调 `export_project(project)` 拿字节 + 损失表 + 映射计数；
-//! 3. 经 [`super::store::write_project_atomic_with_details`] 原子落盘（同目录临时文件 +
-//!    fsync + rename），把 `durabilityWarning` 与 `tempName` 写进回执。
-//!
-//! 映射损失表（`AlsLoss`）原样转成 `losses[]`（含 `bouncedToAudio`），不裁剪、不重排。
-//!
-//! ## feature 门
-//!
-//! 与 Logic 同款：`yeban-render` 的 `als` 模块只在 `experimental-als-export` 下存在。
-//! `yeban-mcp` 默认 feature 为空；要真的导出，构建时开 `experimental-als-export`。
-//! 默认构建里工具仍在注册表里（契约与 census 是静态读数），但调用响亮返回
-//! `RENDER_FAILED` + `featureNotCompiled`。
 
 use std::path::{Path, PathBuf};
 
@@ -77,14 +58,6 @@ fn next_step(action: &str, tool: &str) -> Value {
 }
 
 /// 校验实参并生成 `.als` 字节（**不落盘**；`dryRun` 与真调用共用这一半）。
-///
-/// # Errors
-///
-/// - `NO_ACTIVE_PROJECT`：没有活跃工程；
-/// - `INVALID_PARAMETER_RANGE`：`path` 缺失/空/非字符串、落点被目录挡住、
-///   父级不是目录；
-/// - `IO_ERROR`：父目录不存在（本工具⛔ 不自动建父目录，与 GUI 同口径）；
-/// - `RENDER_FAILED`：映射/Gzip 失败，或本构建未开 `experimental-als-export`。
 pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
     let project = super::require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(super::no_active_project)?;
@@ -105,7 +78,6 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
         }
     };
 
-    // 落点预检：目标是目录 / 父级不是目录 / 父级不存在 ⇒ 一个字节都不写。
     if path.exists() && path.is_dir() {
         return Err(invalid(
             format!("`path` 已存在且是目录: {}", path.display()),
@@ -193,11 +165,6 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<AlsArtifact, Fault> {
 }
 
 /// 原子落盘 `.als` 并把持久化读数并进回执。
-///
-/// # Errors
-///
-/// [`store::write_project_atomic_with_details`] 的错误码原样保留，
-/// 并把 `path` / `reason` / `nextStep` 并进 data。
 pub fn apply(artifact: &AlsArtifact) -> Result<ToolResponse, Fault> {
     let written = match store::write_project_atomic_with_details(&artifact.path, &artifact.bytes) {
         Ok(written) => written,
@@ -247,10 +214,6 @@ pub fn apply(artifact: &AlsArtifact) -> Result<ToolResponse, Fault> {
 }
 
 /// 工具入口：组装 [`Plan::ExportAls`]。
-///
-/// # Errors
-///
-/// 见 [`build`]。
 pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(Plan::ExportAls {
         artifact: Box::new(build(domain, call)?),

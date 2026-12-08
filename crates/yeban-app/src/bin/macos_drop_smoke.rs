@@ -1,9 +1,4 @@
 //! macOS 真机拖放桥接冒烟：真实 Slint 窗口 + AppKit NSView 注册。
-//!
-//! T-FIX-2002111: the smoke binary is macOS-only. Cargo has no target-cfg
-//! switch for `[[bin]]`, so the macOS implementation is compiled only under
-//! `target_os = "macos"` and non-macOS builds get an explicit failing stub
-//! that never references `yeban_app::macos_drop`.
 #[cfg(not(target_os = "macos"))]
 fn main() {
     eprintln!("macos-drop-smoke 是 macOS 真机冒烟，当前平台不构建 macOS 拖放桥接");

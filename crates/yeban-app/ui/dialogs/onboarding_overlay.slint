@@ -1,27 +1,11 @@
-// 夜半 (Yeban) — 新手引导导览层（帮助系统，line/onboarding-help）
-//
-// 步骤数据由宿主注入（`src/help.rs` 的导览表）：标题、正文、卡片落位区。
-// 每一步的正文都指向一个**真实区域**，且切步时宿主会先把界面导航到那一区
-// （钢琴卷帘步切底部页签、检查器步确保左栏可见）——卡片出现的地方就是
-// 它讲的那块界面，⛔ 不做悬空的假热点。
-// 四个出口语义不同，全部上报宿主落盘：
-//   next()            走完最后一步 ⇒ 标记「已完成」，以后不再自动弹；
-//   skip()            本次跳过 ⇒ 只关层，下次启动还会自动弹；
-//   dismiss-forever() 「不再显示」⇒ 落盘 dismissed，永不再自动弹；
-//   back()            回上一步。
-// 遮罩 TouchArea 先行声明以吞掉点击（D-UI-21）：导览期间下层不可点，
-// 但用户要看的区域不被卡片盖住（落位区由宿主按步选）。
 
 import { Tokens, UiText, UiTitleText } from "../tokens.slint";
 
 export component OnboardingOverlay inherits Rectangle {
-    /// 当前步序号（0 起）与总步数。
     in property <int> step-index: 0;
     in property <int> step-count: 1;
-    /// 当前步标题与正文。
     in property <string> step-title: "";
     in property <string> step-body: "";
-    /// 卡片落位区：0 居中 / 1 顶部（走带）/ 2 底部上方（控制台）/ 3 左侧之外（检查器）。
     in property <int> card-zone: 0;
 
     callback next();
@@ -44,14 +28,8 @@ export component OnboardingOverlay inherits Rectangle {
     }
 
     card := Rectangle {
-        // 高 DPI（T-FIX-2003214）：设计尺寸是上限 —— 窗口窄于 480 时先收缩，
-        // 否则下面的 A6 夹取只能把左上角顶到 8px，右侧出口按钮仍被裁掉。
         width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(236px, root.height - Tokens.modal-inset * 2));
-        // 落位夹取（A6）：zone 公式只给预算值，实际坐标再夹进浮层可视区
-        // （四边留 Tokens.modal-inset，下限同值防负值）——窗口矮于组件 min-height 时
-        // 预算值会越界（zone 2 在层高 < 636px 时为负、zone 1 在层高
-        // < 316px 时溢底），无夹取时卡片被窗口边缘裁掉、出口按钮点不到。
         x: Math.max(Tokens.modal-inset, Math.min(root.card-zone == 3 ? 340px : (root.width - self.width) / 2, root.width - self.width - Tokens.modal-inset));
         y: Math.max(Tokens.modal-inset, Math.min(root.card-zone == 1 ? 72px : (root.card-zone == 2 ? root.height - self.height - 400px : (root.height - self.height) / 2), root.height - self.height - Tokens.modal-inset));
         background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
@@ -95,7 +73,6 @@ export component OnboardingOverlay inherits Rectangle {
             vertical-alignment: top;
         }
 
-        // ---------------------------------------------------------- 出口行
         Rectangle {
             x: Tokens.space-6;
             y: parent.height - 44px;
@@ -115,7 +92,6 @@ export component OnboardingOverlay inherits Rectangle {
                 text: @tr("上一步");
                 horizontal-alignment: center;
                 font-size: Tokens.font-size-md;
-                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                 wrap: word-wrap;
             }
             TouchArea {
@@ -142,7 +118,6 @@ export component OnboardingOverlay inherits Rectangle {
                 text: @tr("跳过导览");
                 horizontal-alignment: center;
                 font-size: Tokens.font-size-md;
-                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                 wrap: word-wrap;
             }
             TouchArea {
@@ -169,7 +144,6 @@ export component OnboardingOverlay inherits Rectangle {
                 text: @tr("不再显示");
                 horizontal-alignment: center;
                 font-size: Tokens.font-size-md;
-                // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                 wrap: word-wrap;
             }
             TouchArea {

@@ -1,8 +1,4 @@
 //! `yeban_import_musicxml` 的实现 —— 把 MusicXML / `.mxl` 文件从磁盘导入进空的 MIDI 片段。
-//!
-//! 复用 [`super::import_midi`] 的共享规划与原子提交内核，只保留 MusicXML / `.mxl`
-//! 解析、元信息字段（`divisions`/`parts`/`ignored_elements`/`unsupported_elements`）与
-//! JSON 视图映射。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

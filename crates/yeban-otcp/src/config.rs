@@ -1,11 +1,4 @@
 //! 驱动配置：二进制路径、任务根、显示、超时、自测记录。
-//!
-//! 来源优先级：`YEBAN_OPENTUNE_BIN` 环境变量 ＞ 配置文件 ＞
-//! `~/.local/bin/OpenTune`。配置文件的默认位置是控制根下的
-//! `config.json`（控制根本身缺省为系统临时目录下的 `yeban-otcp/`）。
-//!
-//! ⚠ 许可边界：这里只记录**用户自备构建的路径**，⛔ 不打包、不分发
-//! OpenTune 二进制与声码器权重（见 crate 文档）。
 
 use std::path::PathBuf;
 
@@ -19,9 +12,6 @@ use serde::{Deserialize, Serialize};
 static DEFAULT_CONTROL_ROOT_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
 
 /// 仅供测试把 [`OtcpConfig::default`] 的控制根指到进程私有目录。
-///
-/// 返回 `false` 表示本进程已设置过覆盖，后到的值不会生效。仅 `test-support`
-/// feature 可见，产品代码拿不到这个入口。
 #[cfg(feature = "test-support")]
 #[doc(hidden)]
 #[must_use]
@@ -149,7 +139,6 @@ impl OtcpConfig {
     }
 
     /// 任务目录（控制根下的 `jobs/<job_id>`；收据与导出文件住这里，
-    /// 关闭服务端时⛔ 不删——MCP 层稍后读它做交付）。
     #[must_use]
     pub fn job_dir(&self, job_id: &str) -> PathBuf {
         let segment = if crate::discovery::validate_job_id(job_id).is_ok() {
@@ -161,7 +150,6 @@ impl OtcpConfig {
     }
 
     /// 服务端临时目录（控制根下的 `tmp/<job_id>`；`OPENTUNE_DATA_DIR`
-    /// 与自测夹具住这里，关闭服务端时删除）。
     #[must_use]
     pub fn job_tmp_dir(&self, job_id: &str) -> PathBuf {
         let segment = if crate::discovery::validate_job_id(job_id).is_ok() {
@@ -191,7 +179,6 @@ pub struct SelfTestRecord {
     /// 自测时所见的构建提交号（`session.info` 的 `build.commit`）。
     pub build_commit: String,
     /// 无声间隙导出：`pass` = 修补已在构建里，`fail` = 缺陷仍在，
-    /// `unknown` = 自测未跑过或未完成。
     pub unvoiced_gap: String,
     /// 自测完成时间（UTC，ISO 8601）。
     pub at: String,

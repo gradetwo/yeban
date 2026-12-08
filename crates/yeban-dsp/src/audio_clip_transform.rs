@@ -1,36 +1,4 @@
 //! 音频片段的**弹性拉伸 ＋ 音高移动**：离线/控制线程一次性渲染（离线限定）。
-//!
-//! ## 它补的是哪一格
-//!
-//! 实时引擎的音频片段路径此前只有「按帧直读」：`stretch_ratio` 与
-//! `pitch_shift_cents` 在模型里有一等字段，却没有一条算法把它们变成 PCM。
-//! 本模块用仓库已裁决的唯一弹性算法 [`signalsmith_stretch::Stretch`]
-//! （MIT，[ARCH-DSP-004]）把**整段素材**渲染成新的交织 PCM：
-//!
-//! * `stretch_ratio` = **输出秒 / 输入秒**（`2.0` = 拉长一倍，`0.5` = 压缩一半）；
-//!   输出帧数 = `round(输入帧数 × 拉伸比)`；
-//! * `pitch_shift_cents` = 音分（`+1200` = 升高一个八度）；**不改输出帧数**；
-//! * 两者同时给时由同一个实例一次完成（先/后分两次渲染会引入两次相位重构）。
-//!
-//! ## 为什么必须在控制线程/离线线程
-//!
-//! `signalsmith-stretch` 的 `exact` 是块处理，内部有 FFT 与堆分配；它**绝不**
-//! 能进实时回调。调用方（引擎快照注入、离线导出、MCP 渲染）都在控制线程
-//! 调用本函数，把结果存进 `Arc<[f32]>` 后再交给实时侧直读 —— 实时侧仍然
-//! 零分配、零锁、零 I/O（[ARCH-RT-001] / [MUST-GATE-001]）。
-//!
-//! ## 确定性
-//!
-//! 拉伸实例用固定种子 [`TRANSFORM_SEED`] 构造（vendored 版本的
-//! `preset_default_seeded`），且本模块不读时钟/环境变量、不引入随机源；
-//! 同一输入、同一参数、同一构建与调用序列 ⇒ 输出逐位相同。恒等参数走
-//! **拷贝快路径**，不经过拉伸器 ⇒ 与加本模块之前逐位相同。
-//!
-//! ## 与离线/实时一致的边界
-//!
-//! 两条路径都只调用 [`render_transformed_pcm`] **一次**（同一份代码、同一
-//! 组常量），之后只做「从第 N 帧直读」；因此不存在两份 DSP 各自演化导致
-//! 的离线/实时漂移。
 
 use signalsmith_stretch::Stretch;
 
@@ -112,15 +80,6 @@ impl core::fmt::Display for AudioClipTransformError {
 impl std::error::Error for AudioClipTransformError {}
 
 /// 把一段交织 PCM 按 `stretch_ratio` / `pitch_shift_cents` 渲染成新 PCM。
-///
-/// `channels` 只接受 1 / 2；`sample_rate` 必须非零。返回的交织样本与输入
-/// 同声道、同采样率，帧数 = `round(输入帧数 × stretch_ratio)`（非空输入至少
-/// 一帧）。两项都是恒等值时直接 `to_vec()`（逐位不变）。
-///
-/// # Errors
-///
-/// 形状/值域非法 ⇒ 对应 [`AudioClipTransformError`]；拉伸器拒绝整段渲染 ⇒
-/// [`AudioClipTransformError::RenderFailed`]。
 pub fn render_transformed_pcm(
     input: &[f32],
     channels: u16,
@@ -166,9 +125,6 @@ pub fn render_transformed_pcm(
     let mut stretch =
         Stretch::preset_default_seeded(u32::from(channels), sample_rate, TRANSFORM_SEED);
     stretch.set_transpose_factor_semitones(pitch_shift_cents / 100.0, None);
-    // `exact` 要求输出至少 `2 × output_latency`；短片段（尤其纯移调）会被它
-    // 直接拒绝（返回 false）。多渲染到门槛再截回请求帧数：多出的尾部是
-    // latency 补偿后的空尾，不进入结果。
     let render_frames = target_frames.max(stretch.output_latency().saturating_mul(2));
     let render_len = render_frames
         .checked_mul(channel_count)

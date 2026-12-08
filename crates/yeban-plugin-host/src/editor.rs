@@ -1,15 +1,6 @@
 #![cfg(target_os = "macos")]
 
 //! VST3 插件 GUI 编辑器一期桥接（T-FIX-1943 / ISS-MX23N9YQ-197227）。
-//!
-//! 只做 macOS 最小可用面：`IEditController::createView("editor")` →
-//! `IPlugView::attached(NSView*, "NSView")` → 宿主 `IPlugFrame::resizeView`
-//! → `removed()` + `release()`。Win/Linux 一期不支持且**响亮报错**，不静默。
-//!
-//! VST3 虚表顺序来自 Steinberg `vst3_pluginterfaces` 的
-//! `gui/iplugview.h`（`IPlugView` / `IPlugFrame` / `ViewRect` 原文）。
-//! ⚠ `tresult` 真值是 0（`kResultTrue == kResultOk == 0`）、假值是 1 ——
-//! 所有布尔型返回值必须显式与 [`RESULT_TRUE`] 比较，⛔ 不能用 `>= 0`。
 
 use std::ffi::{c_char, c_void};
 use std::ptr;
@@ -131,7 +122,6 @@ unsafe extern "system" fn frame_resize_view(
 /// 已打开的插件编辑器。Drop 时按 SDK 顺序 removed + release，并关窗口。
 pub struct PluginEditor {
     view: *mut c_void,
-    // 仅为保活持有：插件在 setFrame 后持有这个裸指针。
     #[allow(dead_code)]
     frame: Box<PlugFrameObj>,
     #[allow(dead_code)]
@@ -147,9 +137,6 @@ impl PluginEditor {
     }
 
     /// 以模态窗口运行编辑器，直到用户关闭它（真实用户入口）。
-    ///
-    /// # Panics
-    /// 只能在 macOS 主线程调用；其它线程直接 panic（⛔ 静默无窗口）。
     #[cfg(target_os = "macos")]
     pub fn run_modal(&self) {
         let mtm = MainThreadMarker::new().expect("插件编辑器模态窗口必须在 macOS 主线程运行");
@@ -159,9 +146,6 @@ impl PluginEditor {
     }
 
     /// 编辑器视图初始尺寸（`getSize` 的读数）。
-    ///
-    /// # Errors
-    /// 插件拒绝 `getSize`。
     pub fn size(&self) -> Result<ViewRect, HostError> {
         let mut rect = ViewRect::default();
         // SAFETY: COM 对象首字段为虚表指针，对象在本作用域内有效。
@@ -194,10 +178,6 @@ impl Drop for PluginEditor {
 }
 
 /// 在 macOS 真机打开一个真实 VST3 插件的编辑器窗口。
-///
-/// # Errors
-/// 非 macOS、没有主线程标记、控制器缺席、`createView` 空、插件不支持
-/// `NSView` 平台类型、`attached` 拒绝 —— 全部响亮上抛，⛔ 不静默无窗口。
 pub fn open_editor(controller: Option<*mut c_void>) -> Result<PluginEditor, HostError> {
     {
         let controller = controller.ok_or(HostError::InterfaceMissing("IEditController"))?;
@@ -205,7 +185,6 @@ pub fn open_editor(controller: Option<*mut c_void>) -> Result<PluginEditor, Host
         // SAFETY: COM 对象首字段为虚表指针，对象在本作用域内有效。
         let vtbl = unsafe { &*(*view.cast::<*const PlugViewVtbl>()) };
 
-        // ① 平台类型必须真的支持 NSView，否则响亮拒绝。
         let supported =
             // SAFETY: `view` 是 createView 返回且由本作用域持有的有效 COM 指针；槽序按 SDK 原文。
             unsafe { (vtbl.is_platform_type_supported)(view, PLATFORM_NS_VIEW.as_ptr().cast()) };
@@ -218,7 +197,6 @@ pub fn open_editor(controller: Option<*mut c_void>) -> Result<PluginEditor, Host
             });
         }
 
-        // ② 真机原生父视图 + 窗口（NSView 必须是有效 Objective-C 对象）。
         let mtm = MainThreadMarker::new()
             .ok_or_else(|| HostError::Other("创建插件编辑器需要 macOS 主线程".to_owned()))?;
         let parent = NSView::new(mtm);

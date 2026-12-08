@@ -1,32 +1,4 @@
 //! `yeban-mcp` 独立可执行文件（形态 B：stdio 批处理；可选形态 A：环回 HTTP）
-//! [ROAD-M4-001, ROAD-M4-002, ARCH-SEC-002, MUST-GATE-009]。
-//!
-//! ```text
-//! 用法: yeban-mcp [选项]
-//!
-//!   --stdio                逐行 JSON-RPC 批处理 (默认, 读到 EOF 就退出)
-//!   --print-token          生成/读取 ~/.yeban/session.token 并打印 (不启动任何服务)
-//!   --token-file <PATH>    覆盖令牌文件路径 (默认 ~/.yeban/session.token)
-//!   --scopes <LIST>        逗号分隔的授予作用域 (默认 app:admin)
-//!   --test-mode            打开测试模式 (只有这个模式允许 ui:inject)
-//!   --enable-mcp-http      请求启动环回 HTTP 传输 (需要 --features mcp-http)
-//!   -h, --help             打印本帮助
-//! ```
-//!
-//! ## 冷启动预算
-//!
-//! `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §7.1 给形态 B 定的目标是
-//! **冷启动 ≤ 20ms**。本二进制**尚未做这项测量** —— 见
-//! `docs/ledger/mcp-core-notes.md` §4 的 `pending` 清单：没有 `iai-callgrind`
-//! 打点、也没有 CI 侧的启动耗时判据，把"看起来很快"写成"达标"是假绿。
-//!
-//! ## 退出码
-//!
-//! | 码 | 含义 |
-//! | ---: | :--- |
-//! | 0 | 正常结束（批处理读完 EOF，或 `--print-token` / `--help`） |
-//! | 1 | 运行期失败（令牌文件不可用、I/O 失败、HTTP 循环退出） |
-//! | 2 | 用法错误 / 要求了一个本次构建没有的 feature |
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -100,13 +72,6 @@ struct Config {
 
 impl Config {
     /// 令牌文件路径（默认 `~/.yeban/session.token`）。
-    ///
-    /// 默认路径的家目录按 `HOME` → `USERPROFILE` → 临时目录解析（报告 ⑤），
-    /// 恒能得到结果。
-    ///
-    /// # Errors
-    ///
-    /// 现不产生错误（签名兼容保留）。
     fn token_path(&self) -> Result<PathBuf, String> {
         match &self.token_file {
             Some(path) => Ok(path.clone()),
@@ -115,10 +80,6 @@ impl Config {
     }
 
     /// 授予的作用域（默认 `app:admin`）。
-    ///
-    /// # Errors
-    ///
-    /// 作用域清单里出现未知名字。
     fn granted(&self) -> Result<ScopeSet, String> {
         match &self.scopes {
             Some(list) => ScopeSet::parse_list(list).map_err(|error| error.to_string()),
@@ -195,32 +156,20 @@ fn execute(config: &Config) -> Result<(), Failure> {
         return Ok(());
     }
 
-    // 运行期要求了本次构建没有的 feature 属于**配置**问题 (退出码 2), 不是运行期故障。
     let startup = transport::plan_http_startup(config.enable_http)
         .map_err(|error| Failure::usage(error.to_string()))?;
     let token = match startup {
-        // 形态 A: 令牌必须落盘并带 0600, 因为它是 HTTP 的鉴权依据。
         HttpStartup::Enabled => {
             token_file
                 .load_or_create()
                 .map_err(|error| Failure::runtime(error.to_string()))?
                 .0
         }
-        // 形态 B: stdio 的能力边界就是"能往本进程写 stdin", 因此**不碰磁盘**。
-        // 仍然生成一个 256-bit 令牌: 判定链路在两种形态下完全一致, 没有"stdio 就跳过"的分支。
         HttpStartup::Disabled => BearerToken::generate().token,
     };
 
     let mut dispatcher = Dispatcher::new(token, granted, mode);
-    // 领域层刻意不自取时钟（模型层同样如此：`Commit::created_at` 与 `StampedOp::timestamp`
-    // 由调用方提供，以便可测试），因此这里显式选用**系统实时时钟**。
-    // 只注入一次固定值会让 `createdAt` / 提交时间永久冻结在启动时刻（T-FIX-38）；
-    // 想要逐字节稳定记录的调用方仍然可以改用 `set_now_ms` 覆盖。
     dispatcher.domain_mut().set_wall_clock();
-    // 形态 B 自带真实 provider（整曲总览 + 自动相位对齐）：实现住在
-    // `yeban-mcp` 库里（与形态 A 的进程内控制面同一份），上下文由 Domain
-    // 按当前活跃工程托管同步 —— 不装的话这两个工具只能响亮报
-    // `providerUnavailable`（清单 05_yeban.md #3 / #4）。
     dispatcher.domain_mut().install_real_providers();
     match startup {
         HttpStartup::Enabled => serve_http(dispatcher),
@@ -237,9 +186,6 @@ fn execute(config: &Config) -> Result<(), Failure> {
                 mode.as_str(),
                 token_file.path().display()
             );
-            // T-FIX-2006632：统计随会话落盘（stdio 批处理结束时写一次；
-            // 无调用不写盘；落盘失败响亮报错但不改变批处理退出码——
-            // 统计丢失不是批处理失败，但绝不能静默）。
             match dispatcher.persist_timing_stats() {
                 Ok(Some(path)) => {
                     let timing = dispatcher.timing();

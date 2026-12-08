@@ -1,28 +1,4 @@
 //! 执行面：JSON-RPC 方法**真正落到哪里**。
-//!
-//! ## 分工（这是本 crate 与 `yeban-ui-test-port` 的边界）
-//!
-//! ```text
-//!   AI Agent ──JSON-RPC──> yeban-ui-mcp  ──进程内调用──> yeban-ui-test-port
-//!             (本 crate)                   (UiSurface)        (UiTestPort 实现)
-//! ```
-//!
-//! `yeban-ui-test-port` 已经有一套完整的进程内调用面与三级权限
-//! （`UiTestPort` / `PortError` / `authorize`，`[UI-MCP-001]` §12.3）。
-//! 本 crate **不重写**它，只做一件事：把 JSON-RPC 的请求翻译成那些调用，
-//! 并在网络层再判一次 scope。
-//!
-//! 因此 [`UiSurface`] 是 `UiTestPort` 的**超集**，只多一个方法
-//! [`UiSurface::capture_image`]。为什么要多这一个：
-//!
-//! - `UiTestPort::capture_png` 只给 PNG 字节，而 `[UI-MCP-002]` §12.5 的
-//!   **强制遮罩**需要在像素矩阵上把动态区置黑 —— 我们**没有** PNG 解码器
-//!   （`yeban-ui-test-port` 手写 PNG 时明确只做编码，见那边 notes §4），
-//!   所以遮罩必须在**编码之前**、在 `Rgb8Image` 上做；
-//! - Tier-1 的像素证据（尺寸非零 / 非全黑 / 颜色数，`[MUST-GATE-015]`）也来自同一张图。
-//!
-//! 于是"截图"这条路只有一条：`capture_image()` → （可选）遮罩 → 证据 → PNG 编码。
-//! 判据 `screenshot_evidence_requires_a_non_black_non_empty_frame` 钉住这条。
 
 use serde_json::{Map, Value};
 use yeban_ui_test_port::image::Rgb8Image;
@@ -45,16 +21,11 @@ pub struct ShotEvidence {
     /// 编码后的 PNG 字节数。
     pub png_bytes: usize,
     /// PNG 字节的 FNV-1a 64 指纹（与 `yeban_ui_test_port::render::fnv1a64` **同算法**）：
-    /// 让"两次截图是否逐字节相同"可以只比一个短标识。**不是**安全摘要。
     pub fingerprint: u64,
 }
 
 impl ShotEvidence {
     /// 由图像 + 已编码的 PNG 字节构造，并执行 `[MUST-GATE-015]` 的两条门槛。
-    ///
-    /// # Errors
-    ///
-    /// 尺寸为零，或整帧全黑（"渲染了但什么都没画"是**失败**，不是一张合法截图）。
     pub fn new(image: &Rgb8Image, png_bytes: &[u8]) -> Result<Self, PortError> {
         let size = image.size();
         if size.is_empty() {
@@ -79,12 +50,6 @@ impl ShotEvidence {
 }
 
 /// FNV-1a 64 位指纹（零依赖、逐位确定），与 `yeban_ui_test_port::render::fnv1a64` 同算法。
-///
-/// 为什么这里再写一遍而不是直接调那边的：那是 `render.rs` 里的函数，而 `render.rs`
-/// 依赖 Slint —— 本 crate 的**绝大部分逻辑**（含判据）必须在**零 Slint** 的前提下
-/// 在本机真跑（见 `docs/ledger/ui-mcp-notes.md` 的"本机验证"一节）。
-/// 两份实现的一致性由 CI 侧判据 `fingerprint_matches_the_tier1_renderer` 逐字节对账 ——
-/// 那一条会引用 `render::fnv1a64`，因此它不需要在本机跑。
 #[must_use]
 pub fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
@@ -96,98 +61,29 @@ pub fn fnv1a64(bytes: &[u8]) -> u64 {
 }
 
 /// 执行面：`yeban-ui-test-port` 的进程内调用面 + Tier-1 像素访问。
-///
-/// 实现者：
-/// - 真实无头窗口：`yeban_ui_test_port::render::LivePort<T>` 经 [`crate::live::ControlPlane`]
-///   装配（真实接线在 `crates/yeban-app/src/live_surface.rs`）；
-/// - 判据里的假面（零 Slint，可以在本机跑）→ `crate::service::tests`。
 pub trait UiSurface: UiTestPort {
     /// 执行面的稳定标识（进响应与日志，**不要**放令牌或路径）。
     fn surface_name(&self) -> &'static str;
 
     /// 抓 Tier-1 帧缓冲的 RGB8 像素。
-    ///
-    /// # Errors
-    ///
-    /// 光栅化失败（`PortError::Capture`）。
     fn capture_image(&self) -> Result<Rgb8Image, PortError>;
 
     /// 把执行面持有的**运行时树缓存**刷到"当下"。读运行时树的 `ui/*` 方法在返回前都调它。
-    ///
-    /// ## 为什么需要它（本方法就是"AI 能看见当下的界面"的承重点）
-    ///
-    /// [`UiTestPort::tree`] 借出的是一棵**缓存**树：`yeban_ui_test_port::render::LivePort`
-    /// 只在构造与显式 `refresh_tree` 时重抓它。同一份控制面里 `ui/property` 与
-    /// `ui/screenshot` 读的却是**活窗口** ⇒ 两种读法的"新鲜度"会分叉：
-    /// 人点一下按钮改了可见性，`ui/property` 立刻读到新值，`ui/tree` / `ui/node`
-    /// 却还是上一次重抓那一棵。本方法把这个分叉合上：**读之前先刷新**。
-    ///
-    /// ## 默认实现为什么是"什么都不做"（而不是一个错误）
-    ///
-    /// 不是每个执行面都有"活的运行时树"可刷：判据里的零 Slint 假面
-    /// （[`crate::testing`]）持有一棵**静态**树，它没有可刷新的来源。对它报错会把
-    /// "这个执行面没有活的树"变成一个失败 —— 而那不是失败，是那个执行面的事实。
-    /// 有活窗口的执行面（`yeban-app` 的 `LiveAdminSurface`）覆写本方法。
-    ///
-    /// # Errors
-    ///
-    /// 重抓失败（执行面自己的错误）。**不回退到旧缓存**：把一棵已知过期的树当成
-    /// "当下的界面"发出去，正是本方法要消灭的那种假成功。
     fn refresh_runtime_tree(&mut self) -> Result<(), PortError> {
         Ok(())
     }
 
     /// 取走**上一个管理动作**的结构化回执（`ui/switch_main_view` / `ui/force_save` /
-    /// `ui/reload_engine`）。默认 `None`。
-    ///
-    /// ## 为什么需要它（"如实报告结果"的可判据形态）
-    ///
-    /// §12.3 的三个 Administrative 动作在**执行面**上真的做了什么（切到了哪个视图 /
-    /// 写了多少字节 / 引擎重建到第几代、推了多少量子），只有执行面自己知道。
-    /// 服务层把 `*_impl` 的空返回合成一个 `{"accepted": true}` 是**不够**的：
-    /// 那既证明不了副作用发生过，也让"失败被吞掉"与"成功"长得一样。
-    ///
-    /// 因此：执行面把事实交出来（[`AdminReport`]），服务层原样放进 `result.report`。
-    /// **默认实现返回 `None`**，所以既有的假执行面与 [`PortAdapter`] 一行都不用改，
-    /// 行为与从前完全一致（有判据钉住这一点：管理动作的**前后**结果在默认执行面上不变）。
-    ///
-    /// 取走（而不是借出）是刻意的：回执属于"那一次调用"，重复读会让调用方分不清
-    /// 两次调用各报了什么。因此命名是 `take_*`。
     fn take_admin_report(&mut self) -> Option<AdminReport> {
         None
     }
 
     /// `[UI-A11Y-002]` 的 **IME 合成态读数**（`is_composing`）。默认 `None` = 这个执行面
-    /// 没有 IME 状态机 ⇒ 服务层**如实报** `-32005 NOT_IMPLEMENTED`，而不是编一个 `false`。
-    ///
-    /// 真实载体必须由执行面交出**它自己那一份**状态（`crates/yeban-app/src/live_surface.rs`
-    /// 持 `Rc<RefCell<InputContext>>`，与按键处置共用同一个对象）——**不是**在这里新造一个
-    /// 影子变量。理由与判据见 [`crate::ime`]。
     fn ime_state(&self) -> Option<ImeState> {
         None
     }
 
     /// `dryRun=true` 时"**将要发生什么**"的只读影响预览（ADR-0001 **D48**）。
-    ///
-    /// 语义（与领域侧的 `domain::preview` 同族，`crates/yeban-mcp/src/domain/mod.rs:1620`）：
-    ///
-    /// - **只读**：签名是 `&self` ⇒ 借用检查器不允许它改任何东西（"dryRun 不改状态"
-    ///   因此不是靠自觉，与领域侧 `dryRun` 走 `&Domain` 同一套保证）；
-    /// - **真校验**：`Err` 表示"这次真调用**一定会失败**"——服务层把它映射成与真调用
-    ///   **同一个**错误码（领域侧的口径是"dryRun 只做参数与领域合法性校验"，
-    ///   因此"没有活跃工程 / 未配置保存路径"这类失败必须如实报，不许伪造一个成功预览）；
-    /// - `Ok(None)` = 这个执行面给不出影响预览（服务层如实报 `preview.effect = null`，
-    ///   不编造"大概会这样"）。
-    ///
-    /// `method` 是线格式方法名（`ui/*`），`arguments` 是**归一化后的实参**
-    /// （不含 `dryRun` 自身与 `_` 保留键，见 [`crate::dry_run::normalized_arguments`]）。
-    /// 实参以 [`PreviewArguments`] 交出（**不是** `serde_json::Value`）、影响以
-    /// [`PreviewEffect`] 交出 —— 与 [`ReportValue`] 同一个理由：接线方（`yeban-app`）
-    /// **不依赖 `serde_json`**，不该为了报一句"arrangement-view 会变成 false"而多一个依赖。
-    ///
-    /// # Errors
-    ///
-    /// 执行面判定"这次真调用会失败"时返回它自己的 [`PortError`]。
     fn preview_effect(
         &self,
         method: &str,
@@ -199,11 +95,6 @@ pub trait UiSurface: UiTestPort {
 }
 
 /// `dryRun` 预览的**只读实参视图**（`name` → 归一化后的值）。
-///
-/// 内部持有 `serde_json::Value`，但**一个字段都不公开**：接线方只能通过
-/// [`PreviewArguments::text`] / [`PreviewArguments::number`] /
-/// [`PreviewArguments::is_true`] 取值，因此不需要 `serde_json` 出现在它的依赖里。
-/// 理由与 [`ReportValue`] 的文件级注释逐字相同。
 #[derive(Debug, Clone, Default)]
 pub struct PreviewArguments {
     entries: Vec<(String, Value)>,
@@ -262,9 +153,6 @@ impl PreviewArguments {
 }
 
 /// `dryRun` 的**只读影响预览**：有序字段表。
-///
-/// 有序（`Vec` 而不是 `Map`）的理由与 [`AdminReport`] 逐字相同：它进响应、日志与
-/// artifact，键序必须稳定（`[MODEL-AST-003]` 确定性的精神）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreviewEffect {
     /// 有序字段。
@@ -290,11 +178,6 @@ impl PreviewEffect {
 }
 
 /// 管理动作回执里的一个值。
-///
-/// 存在的理由：回执要**跨 crate** 交给本 crate（接线方在 `yeban-app`），而把
-/// `serde_json::Value` 放进公开签名会让接线方不得不依赖 `serde_json` 才能说一句
-/// "写了 4096 字节"。这个枚举只覆盖回执真正需要的形态，转换点**只有一处**
-/// （[`ReportValue::to_json`]），因此线上形态仍然稳定。
 #[derive(Debug, Clone, PartialEq)]
 pub enum ReportValue {
     /// 布尔。
@@ -366,11 +249,6 @@ impl From<String> for ReportValue {
 }
 
 /// 一个管理动作的**结构化回执**（谁做的、报的是什么）。
-///
-/// `operation` 与方法注册表里的方法名同名（判据
-/// `admin_reports_name_the_operation_that_was_actually_run` 钉住"回执不是别人写的"），
-/// `fields` 是有序的（`Vec` 而不是 `Map`）：回执进日志与 artifact，键序必须稳定 ——
-/// 与 `[MODEL-AST-003]` 的确定性要求同族（红线 4 的精神）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdminReport {
     /// 真的跑过的那个动作（`"switch_main_view"` / `"force_save"` / `"reload_engine"`）。
@@ -399,20 +277,10 @@ impl AdminReport {
 }
 
 /// 把一张（可能已遮罩的）图编码成 PNG 并算出证据。
-///
-/// 这是截图的**唯一出口**：证据与 PNG 必须来自**同一张**图，否则"证据说的是 A 帧、
-/// 发出去的是 B 帧"这类错误无法被发现。
-///
-/// # Errors
-///
-/// PNG 超过 `limit`（默认 [`REPO_MAX_FILE_BYTES`]，仓库单文件上限 10 MiB），
-/// 或 `[MUST-GATE-015]` 的两条门槛不满足。
 pub fn encode_with_evidence(
     image: &Rgb8Image,
     limit: usize,
 ) -> Result<(Vec<u8>, ShotEvidence), PortError> {
-    // `[MUST-GATE-015]` 的两条门槛**先**判: 一张空帧/全黑帧根本不该进入编码器
-    // (那既浪费时间, 也会让"编码器拒绝了 0 宽 PNG"与"渲染什么都没画"混成同一个错误)。
     if image.size().is_empty() {
         return Err(PortError::Capture {
             message: "Tier-1 帧缓冲尺寸为零: [MUST-GATE-015] 要求尺寸非零".to_owned(),
@@ -434,32 +302,6 @@ pub fn encode_with_evidence(
 pub const DEFAULT_MAX_PNG_BYTES: usize = REPO_MAX_FILE_BYTES;
 
 /// 把任意 `UiTestPort` + 一个"怎么拿像素"的闭包升格成 [`UiSurface`]。
-///
-/// ## 为什么需要这一层（以及为什么它不是多余的抽象）
-///
-/// `UiSurface` 只比 `UiTestPort` 多两件事：一个名字，与 `capture_image`。
-/// **真实**的像素只能从具体窗口类型拿 —— 在无头形态下那是
-/// `yeban_ui_test_port::render::LivePort<T>` 的 `window().capture()`，而
-/// `LivePort<T>` 的定义带 `T: slint::ComponentHandle` 约束 ⇒ 想直接为它实现
-/// `UiSurface` 就必须在本 crate 里写出 `slint::ComponentHandle`，
-/// 也就是**把 slint 变成直接依赖**。
-///
-/// 那条路被否掉的理由不是"少一个依赖更优雅"，而是**判据的可执行性**：
-/// 一旦 `crates/yeban-ui-mcp/src/` 里出现 `use slint::…`，本 crate 里**任何**引用到它的
-/// 模块都无法在本机 `rustc --test` 真跑（本机纪律禁止编译 Slint，见
-/// `docs/ledger/ui-mcp-notes.md`）。把"取像素"变成一个闭包之后：
-///
-/// - 持有窗口的一方（`yeban-app` 侧，两行代码）注入真实实现；
-/// - 本 crate 的全部逻辑（含截图/遮罩/证据链）保持零 Slint，可以在本机真跑。
-///
-/// 用法（`yeban-app` 侧）：
-///
-/// ```ignore
-/// let port = yeban_ui_test_port::render::LivePort::new(size, permission, Some(&registry), build)?;
-/// let surface = PortAdapter::new(port, "tier1-live-port", |port| {
-///     port.window().capture().map_err(|error| PortError::Capture { message: error.to_string() })
-/// });
-/// ```
 pub struct PortAdapter<P, F> {
     port: P,
     name: &'static str,

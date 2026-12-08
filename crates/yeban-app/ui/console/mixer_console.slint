@@ -1,36 +1,3 @@
-// 夜半 (Yeban) — 多轨调音台与 VU 电平表 (底部控制台 Tab 2)
-//
-// 规范来源 (Normative):
-//   - 规范 §5.2: 调音台通道条 (Pro Channel Strip & Metering)
-//   - [UI-TEST-001] §12.2: `track-{track_index}-fader` 是**推子**的语义 ID 约定
-//   - [UI-MCP-002] §12.5: VU 电平表是每帧跳变的高频刷新区域, 无头截图比对前必须被遮罩
-//     (注册表里 `track-{i}-meter` / `mixer-master-meter` 的 `dynamic_region = true`)
-//   - [ARCH-UI-002]: **"UI 线程绝不直接读取音频实时上下文。实时线程以 60Hz 速度向无锁
-//     Meter SPSC 压入真峰值与 RMS 电平，UI 线程定时器批量出队更新 Slint Properties。"**
-//   - [MODEL-AST-002]: 通道条的轨道名 / 音量 / 声像 / 静音 / 独奏 / 色标来自
-//     `YebanProjectV1` 的投影（`src/bridge.rs`），**不是** .slint 里的字面量
-//
-// ## 这一版改了什么（本工作线的核心）
-//
-// 上一版这里是 `for track_index in 6` + 内联的 `levels` / `db-labels` 演示数组：
-// 通道条数被**刻死**在 6，音量与"电平"是同一个数，推子位置与电平柱高无法区分。
-// 现在：
-//
-//   1. **规模由工程决定**：`for track_name[track_index] in root.track-names` —— 演示工程 6 条、
-//      `filled_project()` 3 条，界面不需要改一行；
-//   2. **推子 ≠ 电平**：推子位置来自工程的 `TrackV3::volume_db`
-//      (`track-volume-fractions`)，电平柱高来自引擎发布的 `MeterFrame`
-//      (`track-meter-levels`)。两件事在界面上与控件树里都是分开的两个属性；
-//   3. **电平的 dBFS 进控件树**：`track-{i}-meter` 的 `accessible-label` 携带
-//      `"峰值 <x> RMS <y> dBFS"`，`accessible-value` 携带峰值文本 ——
-//      否则"UI 真的消费了电平"无法机械验证（`[UI-TEST-001]` 只允许语义 ID 寻址，
-//      而 `ui/property` 的清单里没有 `accessible-value`）。
-//      **注（`b37f6ad` 起）**：上述括注**已过期** —— `ui/property` 的清单现在有
-//      `value`（= `accessible-value` 原文）与 `checked`，dBFS 也能经 `ui/property` 读。
-//      本段是《这一版改了什么》的历史记录，按原样保留，只在末尾加这条注。
-//
-// 数据流方向: 只读。界面只做"取数组下标 + 画像素"，dBFS 换算 / 声像文本 / 推子归一化
-// 全在投影层与 `src/meters.rs`（零 Slint 依赖，本机可 `rustc --test` 真跑）。
 
 import { Tokens, UiText, UiMonoText, UiMediumText, ImeAwareTextInput } from "../tokens.slint";
 import { AssetPoolPanel } from "asset_pool_panel.slint";
@@ -39,26 +6,16 @@ import { LedMeter } from "../controls/led_meter.slint";
 import { PushButton } from "../controls/push_button.slint";
 
 export component MixerConsole inherits Rectangle {
-    // ---- 由 src/host.rs 注入的**投影**数据 (默认空 = 没有内联演示数据) ----
     in property <[string]> track-names: [];
     in property <[string]> track-volumes: [];
-    // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）读数，与 `track-volumes` 同索引。
-    // ⚠ 与推子不同域：trim `−60…+24 dB`，推子 `−60…+6 dB`。`—` = 该轨没有 trim 参数。
     in property <[string]> track-trim-db: [];
     in property <[float]> track-volume-fractions: [];
     in property <[string]> track-pans: [];
     in property <[float]> track-pan-values: [];
-    // ⭐ T-FIX-2005111：通道条自动化角标文本（`"READ"` / `"AUTO"` / `""`，由投影给出）。
-    // 界面只画这一格文本，⛔ 不判断"读开/读关"—— 那是投影的事（`bridge::TrackView`）。
     in property <[string]> track-automation-badges: [];
     in property <[bool]> track-mutes: [];
     in property <[bool]> track-solos: [];
-    // ⭐ **SFZ 采样器路径**（任务单 `#82`）：`TrackV3::sampler` 的路径原文，`None` ⇒ `""`。
-    // 这是"用户怎么设它"那一环的**只读注入面**；写方向是下面两条 `mixer-sampler-*` 回调
-    // （落到 `Op::SetTrackSampler`，与 `mixer-mute-toggle` 同一条提交路径）。
     in property <[string]> track-sampler-paths: [];
-    // ⭐ 阶段 2：八度覆盖步进读数（自动位 + 半音值）与装载后显示读数
-    // （键位范围文本 + 移位徽标种类/量）—— 与路径同一条只读注入纪律。
     in property <[bool]> track-sampler-octave-auto: [];
     in property <[int]> track-sampler-octave-values: [];
     in property <[string]> track-sampler-key-ranges: [];
@@ -66,198 +23,52 @@ export component MixerConsole inherits Rectangle {
     in property <[string]> track-sampler-shift-amounts: [];
     in property <[color]> track-colors: [];
     in property <[string]> track-color-labels: [];
-    // ⭐ 轨道身份数组与当前选中轨身份（与编曲视图同款，按身份键控）
     in property <[string]> track-ids: [];
     in property <string> selected-track-id: "";
-    // 点击通道条 ⇒ 选中这条轨（宿主写 selected-track-id 并重投影）
     callback track-select(int);
-    /// 轨道重命名：`(轨道下标, 新名称)`。
     callback track-rename(int, string);
 
-    // ---- ⭐ 素材池（任务单 `#133`）---------------------------------------------
-    // 三个平行数组由 `src/host.rs` 的 `apply_view` 单向注入，唯一事实源是
-    // `ViewState::asset_pool`（`clip_pool` 的投影）。长度 = `clip_pool` 条目数。
-    // 本组件只把它们**透传**给 `AssetPoolPanel`，不做任何筛选或补算。
     in property <[string]> asset-pool-names: [];
     in property <[string]> asset-pool-kinds: [];
     in property <[string]> asset-pool-details: [];
 
-    // ---- 混音**写入面**的三条手势 + 两个开关（`ADR-0005`：工程内容必须走 `Op` + `UndoPort`）----
-    //
-    // 形状照抄 `ui/workspace/arrangement_view.slint` 的 `track-height-grab/drag/release`：
-    // `.slint` **只报**"哪一个下标 + 本地坐标"，位移换算、视图态写入与 `Op` 提交全在宿主
-    // （`host::wire_mixer_edit`）。于是：
-    //   - **一次拖动 = 一次 `commit_ops`**：`drag` 只改视图态（数值文本与推子位置立即更新），
-    //     只有 `release` 才提交。逐像素提交会把一步撤销碎成几百步；
-    //   - **数值始终可见**：拖动期的预览写在 `track-volumes` / `track-volume-fractions` /
-    //     `track-pans` 上，读的就是下面那两个 `UiMonoText` 与推子帽的 `y`。
-    //
-    // `length` 就是 Slint 的 `f32`（与 `track-height-*` 同款：宿主只做减法）。
     callback mixer-fader-grab(int, length);
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
     callback mixer-pan-grab(int, length);
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
-    // ⭐ **双击复位**（DAW 的通行手势）：双击推子面 ⇒ 这一轨回 `0 dB`（unity）；
-    // 双击声像面 ⇒ 回 `0.0`（中央）。主控通道条那两面同款两条。
-    //
-    // 补的是哪一格：拖动之后用户**只能再拖回去**——推子帽的行程是 `88px / 66 dB`
-    // （`host::dragged_fader_db`），手拖回 `0.0` 既不准（`f32` 落点）也没有触觉提示。
-    //
-    // 与上面六条**逐字同一条纪律**：`.slint` 只报"哪一个下标"，⛔ 换算、⛔ 提交、
-    // ⛔ 判断"是不是已经在中性位"全在宿主 `host::wire_mixer_edit` 的四个 `on_*_reset`。
-    //
-    // ⚠ 为什么是**第四条**手势而不是给 `clicked`：这四块命中面本来就是 `pointer-event`
-    // 的静态矩形（本票只**加** `double-clicked` 臂，`x/y/width/height` 一位没动 ——
-    // 改动会挪动 `tests/pane_no_overlap.rs` 读的运行时包围盒，也会改 `host` 里
-    // `MIXER_FADER_TRAVEL_PX = 88px` / `MIXER_PAN_TRAVEL_PX = 36px` 与命中面宽度的同源关系），
-    // 而 `double-clicked` 与 `down/up` 会**同时**发：第二次按下既触发 `double-clicked`
-    // 也走一遍 `grab → release`。那条 `release` 读到的是 `moved == false` ⇒ 本来就不提交
-    // （既有纪律），但**两者先后顺序不保证** ⇒ 宿主的 reset 臂会先把进行中的手势清零，
-    // 否则提交引发的重投影会把正在拖的 `TouchArea` 连同指针抓取一起丢掉
-    // （实测记录见 `host.rs` 里 `preview_track_volume` 的文档）⇒ `mixer-drag-active` 黏住。
-    //
-    // ⚠ 边界（如实登记）：这是**鼠标**手势，屏读器与键盘拿不到它 —— 与推子本身
-    // **同一个**既有边界（这四条滑轨今天只有 `accessible-value` 可读、⛔ 没有写入口，
-    // 见 `live_ui_mcp.rs` 的"摘掉主控推子的 `TouchArea`"那行变异表）。本票⛔ 顺手补那个
-    // 缺口（要动焦点与滑轨的 set-value 语义，是另一票），也⛔ 改 `accessible-label`
-    // （`live_ui_mcp.rs:689` 把 `轨道 鼓 推子` 这一句逐字钉着）。
     callback mixer-fader-reset(int);
-    // 无障碍步进 / 设值：`step` 的单位 = 0.1 dB（方向键 1 格、PageUp/PageDown 10 格）。
-    // 落点仍是宿主既有 mixer-fader 增益写入面，⛔ 不新增第二条改增益路径。
     callback mixer-fader-a11y-step(int, int);
     callback mixer-fader-a11y-set-value(int, float);
-    // ⭐ T-FIX-2005675：通道条链首 trim 数值入口（投影 `input_gain_db`，走 Op/SetParam）。
     callback mixer-trim-set(int, string);
     callback mixer-pan-reset(int);
-    // UIA SetValue：声像读回已存在（`accessible-value`，百分比量程 -100..100），
-    // 这一格补上写入口。数值换算 / 工程提交全在宿主，⛔ 不新开第二条声像路径。
     callback mixer-pan-a11y-set-value(int, float);
     callback mixer-mute-toggle(int);
     callback mixer-solo-toggle(int);
-    // ⭐ 主控通道条的静音 / 独奏（与上面两个同一条纪律，只是目标**不是下标**）。
-    //
-    // 主总线不在 `track-ids` 模型里（它是 `master_bus_track_id` 那一条），所以这里
-    // **不报下标**：宿主按投影里的主总线身份（`bridge::master_device_track`）提交
-    // `Op::SetTrackMute` / `Op::SetTrackSolo` —— 与轨道开关**同一对** `Op`、同一条撤销栈。
     callback mixer-master-mute-toggle();
     callback mixer-master-solo-toggle();
-    // ⭐ SFZ 采样器绑定的**写入面**（任务单 `#82`）：
-    //   `mixer-sampler-set(index, path)` —— 把这条轨的 `TrackV3::sampler` 设成 `Some(path)`；
-    //   `mixer-sampler-clear(index)`     —— 设回 `None`（**解绑**；`None` 是一等状态）。
-    // `.slint` 只报"哪一个下标 + 输入框里的文本"，`Op` 构造 / 陈旧载荷比对 / `commit_ops`
-    // 全在宿主（`host::wire_mixer_sampler`）—— 与静音 / 独奏逐条同形。
     callback mixer-sampler-set(int, string);
     callback mixer-sampler-clear(int);
-    // ⭐ 阶段 2：八度覆盖步进 `(下标, 方向 ±1)` —— 在 自动/−2/−1/0/+1/+2 间循环；
-    // `.slint` 只报下标与方向，档位推进与 `Op` 提交全在宿主
-    // （`host::wire_mixer_sampler` 的 `next_octave_override`）。
     callback mixer-sampler-octave-step(int, int);
-    // ⭐ **③ 选 SFZ 路径 —— 原生对话框那一条入口**（任务单 `#86` 乙）。
-    //
-    // 它与上面两条**不是**同一种动作：SET / CLR 提交**工程内容**（走 `Op::SetTrackSampler`
-    // ＋ `UndoPort`），而本回调只请求"**帮我把一段路径填进输入框**"—— 它⛔ 不提交任何
-    // 东西，落点是宿主 `host::wire_mixer_sampler_browse`（问一次原生对话框，把选中的
-    // 路径写进 `track-sampler-paths[index]`）。用户随后照旧按 SET 提交。
-    //
-    // 为什么**不**一步到位（选完直接提交）：那会让"浏览"变成一个**隐式提交**——
-    // 用户点了"浏览"却发现工程已经被改了。保持"浏览只填框、SET 才提交"这条既有语义，
-    // 文本框与 CLI 两条路也**一位没变**（本单的硬要求）。
     callback mixer-sampler-browse(int);
 
-    // ⭐ **导出 MIDI**（任务单 `#90` 甲）—— 把当前工程写成 `SMF 1`（`.mid`）。
-    //
-    // 为什么这条入口长在**混音台（控制台 Tab 1）**里，而不是右栏那排「模块入口」里：
-    // 右栏（`ai-rail`）在**默认帧**（Arrangement / Tab 0 卷帘）里是**可见的静态像素**
-    // —— 在那里多一个按钮会让 5 张 Linux 基准**确定性过期**，而本机是 macOS、
-    // `tests/golden/<platform>` 只有 `linux` ⇒ 本机**无法**按 `[UI-MCP-003]` 重录。
-    // `MixerConsole` 只在 `active-tab == 1` 时可见（`console_tabs.slint` 的
-    // `visible: root.active-tab == 1`），默认帧里它**一个像素都不画** ⇒ 默认帧逐位不变。
-    // 这与任务单 `#86` 乙的「浏览…」按钮（同样落在 Tab 1）是同一条纪律。
-    //
-    // ⛔ 本回调**不**写盘、**不**猜路径、**不**判断成功与否：落点是宿主
-    // `host::wire_module_actions` 的 `export-midi` 分支（复用**已经存在**的
-    // `crate::export_midi::export_project_to_file`，与 CLI 的 `--export-midi` 是**同一个**
-    // 函数），回执走**既有**的 `module-status` 投影通道（与 `export-wav` 逐字同款）。
     callback export-midi();
 
-    // ⭐ **打开工程**（任务单 `#93`）—— **运行期换工程**在界面上的**可见入口**。
-    //
-    // 本单补的是哪一格：`#86` 乙 已经把原生对话框接到**已有的**运行期打开入口上
-    // （`LiveUi::open_project` / `open_project_via_picker`，落点 `ui/open_project`），
-    // 但产品 `run_gui` 里**没有任何可点的入口** —— `--open` 只在启动时读一次。
-    // 本回调就是那个入口的**事件源**。
-    //
-    // 为什么它长在**混音台（控制台 Tab 1）**里：与上面那条「导出 MIDI」**逐字同一条纪律**
-    // （`#90` 甲的先例）。`MixerConsole` 只在 `active-tab == 1` 时可见
-    // （`console_tabs.slint` 的 `visible: root.active-tab == 1`）⇒ 默认帧（Tab 0 卷帘）里
-    // 它**一个像素都不画** ⇒ `[UI-MCP-003]` 的 5 张 Linux 基准逐位不变
-    // （而本机是 macOS、`tests/golden/<platform>` 只有 `linux` ⇒ 本机**无法**重录）。
-    //
-    // ⛔ 本回调**不**读盘、**不**弹窗、**不**判断成功与否、**不**猜路径：落点是宿主
-    // `host::wire_open_project`（问一次**可注入**的 `FilePicker` → 走**已经存在**的
-    // `crate::open::open_project_file` 读盘 → 把端口里的会话整体换成新的一份
-    // （`UndoPort::open_project_session`，「打开一个工程 = **新会话**」）→ 重投影）。
-    // 回执走**既有**的 `module-status` 投影通道（与 `export-midi` / `export-wav` 逐字同一条）。
     callback open-project();
 
-    // ⭐ T-FIX-428：打开工程的**加载行** —— 后台读盘 / 解码 / 核对时父级写下的
-    // 读数（只读注入：本组件只读、⛔ 不写；写方向是宿主 `host::wire_open_project`
-    // 的 `open-project-progress-requested` / 排空）。取消按钮只上抛
-    // `cancel-open-project`（宿主置取消标志）。
-    // ⚠ 本组件目前只在 `console_tabs.slint` 的 `if false` 分支里实例化（aether
-    // 重构后旧控制台树未进活窗口）⇒ 加载行现在不画在任何活帧里；链路照旧逐层
-    // 声明 + 转发，树一恢复就有人话 + 可点的取消。
     in property <bool> open-project-loading: false;
     in property <string> open-project-status: "";
     callback cancel-open-project();
 
-    // ⭐ **新建工程**（任务单 `#129`）—— **从零开始**在界面上的可见入口。
-    //
-    // 本单补的是哪一格：上面那个 `#93` 的「打开工程」要磁盘上**已经**有一个 `.yeban`；
-    // 用户从零开始时唯一的出路是 CLI `--project-sample empty --save-as <path>`（`#128`
-    // 实测 1136 B／0 轨道 ＋ 1 主总线）。本回调就是 GUI 里"新建"那个按钮的**事件源**。
-    //
-    // 座位：与「打开工程」**同一个面板**、它**正下方**（`y: 56px`，同一宽度/高度）——
-    // ⛔ 「打开工程」的 `x` / `y` / 宽 / 高**一位不动**（`#93` 的判据与几何不受影响），
-    // 面板只向下多出第二格（本面板住在 Tab 1，默认帧里一个像素都不画 ⇒ 5 张 Linux 基准
-    // 逐位不变）。
-    //
-    // ⛔ 本回调**不**写盘、**不**弹窗、**不**判断成功与否、**不**猜路径：唯一落点是宿主
-    // `host::wire_new_project`（问一次**可注入**的 `FilePicker::choose_save` ⇒
-    // `host::create_new_project_file` 落一个 1136 B／0 轨道 ＋ 1 主总线容器 ⇒ 走**打开工程那条**
-    // 换工程路径 `OpenProjectRuntime::open_runtime`）。回执同样走 `module-status`。
     callback new-project();
 
-    // ⭐ **导入音频**（本线补的那一格）—— 把一份 WAV 作为片段导入当前工程。
-    //
-    // 事件源 = 下面 `AssetPoolPanel` 实例里的 `asset-pool-import-button`（同样住在
-    // Tab 1 ⇒ 默认帧一个像素都不画）。本组件只**上抛**：⛔ 不读盘、⛔ 不弹窗、
-    // ⛔ 不判断成功与否；唯一落点 = 宿主 `host::wire_import_audio`（`FilePicker` ⇒
-    // `crate::import_audio::import_audio_file` ＋ 资产字节登记 ⇒ 重投影），
-    // 回执走**既有**的 `module-status` 通道。
     callback import-audio();
-    // T-FIX-2005213：素材池行双击 / 无障碍默认动作（本组件只上抛行号）。
     callback asset-pool-place(int);
 
-    // ---- 主控通道条的**写入面**（本切片新增）----
-    //
-    // ⭐ 为什么主控是**另一组回调**、而不是把主控编成一个下标送进上面那八个：
-    // 主总线**不在** `track-names` / `track-ids`（投影刻意排除它，它单独走
-    // `ViewState::master`）⇒ 上面那八个回调的 `int` 参数里**没有任何**一个合法值
-    // 能指到主控。要么发明一个哨兵下标（`u32::MAX` / `-1`），要么给主控自己的通道。
-    // 本仓库选后者：`.slint` 只报"哪一类面板 + 本地坐标"，**不做身份→下标的算术**
-    // （与 `host::apply_row_geometry` 把行几何的唯一来源放在宿主是同一条纪律）。
-    // 主控的身份由宿主在按下那一刻从权威工程取（`master_bus_track_id`）。
-    //
-    // 形状与上面三条手势逐条相同 ⇒ 一次拖动 = 一次 `commit_ops`，`Escape` 走**同一个**
-    // `mixer-cancel-gesture`（两类目标共用一条取消路径）。
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-release();
-    // ⭐ 主控的双击复位（与上面轨道那两条同一条纪律：⛔ 下标，宿主从权威工程取
-    // `master_bus_track_id`；⛔ 提交逻辑在 `.slint`，落在 `host::wire_mixer_edit`）。
     callback mixer-master-fader-reset();
     callback mixer-master-fader-a11y-step(int);
     callback mixer-master-fader-a11y-set-value(float);
@@ -265,21 +76,13 @@ export component MixerConsole inherits Rectangle {
     callback mixer-master-pan-grab(length);
     callback mixer-master-pan-drag(length);
     callback mixer-master-pan-release();
-    // UIA SetValue：主控声像同款（`accessible-value` 读回已存在，补写入口）。
     callback mixer-master-pan-a11y-set-value(float);
 
-    // ---- 由 src/host.rs 注入的**电平**数据 (60Hz 抽帧的结果) ----
-    // `track-meter-peaks` / `track-meter-rmss` 是 `{:.1}` dBFS 文本（**已按 -120 下限钳位**，
-    // 且 NaN/±∞ 已在 `src/meters.rs` 落成下限）。`track-meter-levels` 是 0.0–1.0 的柱高。
-    // 三者的长度恒等于 `root.track-names.length` —— 换工程时 `host::apply_view` 会先重置成
-    // "等长的静音"，因此这里按下标取永远不会越界。
     in property <[string]> track-meter-peaks: [];
     in property <[string]> track-meter-rmss: [];
     in property <[float]> track-meter-levels: [];
-    /// 引擎断流 ⇒ 电平柱置灰、文本 `"--"`（数值保留最后一帧，不再冒充当前读数）。
     in property <bool> meter-stale: false;
 
-    // ---- 主控通道条 (同样由投影 + 电平驱动) ----
     in property <string> master-name: "Master";
     in property <string> master-volume-display: "";
     in property <float> master-volume-fraction: 0.0;
@@ -294,19 +97,6 @@ export component MixerConsole inherits Rectangle {
     in property <string> master-meter-lufs: "-120.0";
     in property <float> master-meter-level: 0.0;
 
-    // ⭐ 任务单 `#186`：**窄档判定**（本文件唯一一处几何断点）。
-    //
-    // 判据（全部是 `root.width` 的像素算术，`Tokens.space-3 = 6px / space-4 = 8px`）：
-    //   宽档（当前生产布局）三块面板**并排**：通道条 `0..(8 + 104n)`，导出面板从
-    //   `8 + 104n` 起宽 216 ⇒ `..(8 + 104n + 216)`，工程面板再让一个 `space-3` 从
-    //   `8 + 104n + 222` 起宽 216 ⇒ 右沿 `8 + 104n + 438`。主控通道条钉在
-    //   `root.width - 112`。两者不相交的条件是 `root.width - 112 ≥ 8 + 104n + 438`
-    //   ⇒ 演示工程 `n = 6` 时 `root.width ≥ 1182`。
-    //   窄档（`< 1182px`）改为**竖排**：三块面板都从 `8 + 104n` 起（与导出面板同列），
-    //   工程面板 `y = 8 + 76 + 6`、素材池 `y = 90 + 104 + 6 = 200`，右沿全部
-    //   `8 + 104n + 216` ⇒ 演示工程在 1024 档右沿 848 < 主控左沿 912，**不相交**。
-    //
-    // ⛔ 这里不隐藏任何控件：窄档只是换座位（`#186` 的判据要求所有控件仍在树里）。
     property <bool> narrow: root.width < 1182px;
 
     background: Tokens.bg-lane;
@@ -316,29 +106,6 @@ export component MixerConsole inherits Rectangle {
     accessible-id: "mixer-console";
     accessible-label: @tr("混音控制台");
 
-    // ---------------------------------------------------------------- 横向滚动容器
-    //
-    // 缺口：通道条按 `8 + 104px * i` 平铺，轨道一多就冲出窗口 —— 1440 档下第 14 条通道
-    // 起于 1456px（`zimmer-ui-mode-report.md` §5.1 实测：树里只有 master + track-0..13），
-    // 其后的通道既看不到也点不到；三块侧面板的位置同样跟着 `n` 走，一起被推出去。
-    // 本容器把**横向流程里的全部**（三块侧面板 + 通道条）一起滚；主控通道条留在外面
-    // （它钉在 `root.width - 112`，属于视口而不是内容）。
-    //
-    // - ⚠ 内容尺寸必须写规范名 `content-*`：`viewport-*` 是 `@deprecated` 别名，而绑定挂在
-    //   别名上会被上游 flickable pass 的自动生成内容宽顶掉 ⇒ 滚轮恒被静默忽略
-    //   （教训留痕 `docs/ledger/app-zimmer-ui-notes.md`，run `41208446082`）。
-    // - 内容宽 = `8 + 104n + (宽档 438 / 窄档 216)`（与三块面板既有的座位算术同一组常量），
-    //   取 `max(视口宽, 该值)` ⇒ 演示工程（6 轨）不溢出 ⇒ 偏移恒 0 ⇒ 默认帧与
-    //   `tests/pane_no_overlap.rs` 的控件预算逐位不变。
-    // - `content-height: self.height` ⇒ 纵向恒不可滚：纵向滚轮照旧转发给父级。
-    // - 视口右缘收在 `parent.width - 112px`（主控通道条的左沿）。此前最右的通道条会画到
-    //   主控条**右侧**露出一小截（14 轨档下第 13 条跨过 1432px 边界）⇒ 本容器顺带收边。
-    // - `interactive` / `mouse-drag-pan-enabled` 都用上游默认值（两者默认即为 `true`）：
-    //   内容不溢出时拖动平移是**恒 no-op**（`ensure_in_bound` 夹在 `[w-cw, 0]`），因此既有
-    //   夹具的指针手势一位不变；溢出后"在空白处横拖 = 平移"是混音台该有的行为。⛔ 本片
-    //   不证触摸路径（判据只送滚轮）。
-    // - 容器没有 `accessible-id` ⇒ 不进控件树；被裁出视口的通道条同样不进树（可达性判据
-    //   因此读"是否可寻址"，与编排行区同一套读法）。
     Flickable {
         x: 0;
         y: 0;
@@ -349,16 +116,6 @@ export component MixerConsole inherits Rectangle {
                                + (root.narrow ? 216px : 438px));
         content-height: self.height;
 
-        // ⭐ **工程导出 · 导出 MIDI**（任务单 `#90` 甲）—— 只在控制台 Tab 1（混音台）里可见。
-        //
-        // 位置：跟在**最后一条通道条之后**（`104px * root.track-names.length`，与 `for` 循环的
-        // `104px * track_index` 共用同一组几何常量）⇒ 从不与通道条重叠，也不需要把任何既有
-        // 控件挪一位。它声明在通道条循环**之前** ⇒ 极端轨道数下通道条盖住它（数据优先）。
-        //
-        // ⛔ 本块**不**写盘、**不**判断成功与否：它只发 `export-midi` 回调，回执由宿主
-        // （`host::wire_module_actions` 的 `export-midi` 分支）写进**既有**的
-        // `MainWindow.module-status` —— 与菜单「导出音频 (WAV)」入口逐字同一条回执通道
-        // （`ui/module_actions.slint` 的同名按钮条不在活树，见 T-FIX-144）。
         Rectangle {
             x: Tokens.space-4 + 104px * root.track-names.length;
             y: Tokens.space-4;
@@ -370,9 +127,7 @@ export component MixerConsole inherits Rectangle {
             border-color: Tokens.line;
             clip: true;
 
-            // Wang 2026-11-16：删只说明分节名的冗余标题「工程导出」；面板几何与按钮 y 不动。
 
-            // 唯一点击源与 `accessible-action-default` 是**同一段**落点（`[UI-A11Y-003]` §7.3）。
             Rectangle {
                 x: Tokens.space-3;
                 y: 24px;
@@ -403,26 +158,6 @@ export component MixerConsole inherits Rectangle {
             }
         }
 
-        // ⭐ **工程打开**（任务单 `#93`）—— 运行期「打开工程」的可见入口，**只在 Tab 1 里可见**。
-        //
-        // 位置：紧挨着上面 `#90` 的「工程导出」面板**右侧**（同一个 `y`，即 `Tokens.space-4`；
-        // `x` 在它之后 + 它自己的宽度 `216px` + 一个 `space-3` 间隙）。⭐ 选这个座位是因为它
-        // **不改任何既有控件的几何**：`#90` 那条面板的 `x` / `y` / 高宽与它的按钮位置
-        // （`y: 24px` / `height: 28px`）**一位不动**，而通道条永远在 `104px * track_index`
-        // 那一列里（都在这两个面板的左边）⇒ 三者互不重叠。
-        // （`216px` 是与左侧那块面板**并排对齐**的座位常量；它⛔ 不参与任何算术，
-        //  只是"下一格从上一格右边缘再让一个间隙开始"。）
-        //
-        // ⛔ 本块**不**写盘、**不**判断成功与否：它只发 `open-project` 回调；问对话框、读盘、
-        // 换会话与重投影全在宿主 `host::wire_open_project`（唯一实现），回执走**既有**的
-        // `MainWindow.module-status` —— 与 `module-export-midi-button` 逐字同一条通道。
-        //
-        // ⭐ 任务单 `#129` 在同一面板里向下加了一格「新建工程」（`y: 56px`）：
-        // 「打开工程」按钮的 `x` / `y` / 宽 / 高**一位不动**，本面板只从 76px 变成 104px
-        // （下面没有任何控件，`for` 通道条都在本面板**左侧**的 `104px * track_index` 列里）。
-        // ⭐ 任务单 `#186`：宽档座位一位未动；窄档（`root.narrow`）时这块面板移到
-        // 「导出 MIDI」面板**正下方**、与它同列（`x = 8 + 104n`，`y = 8 + 76 + space-3`），
-        // 让整列右沿停在主控通道条左侧（见文件上方 `narrow` 的算术）。
         Rectangle {
             x: root.narrow
                 ? Tokens.space-4 + 104px * root.track-names.length
@@ -436,9 +171,7 @@ export component MixerConsole inherits Rectangle {
             border-color: Tokens.line;
             clip: true;
 
-            // Wang 2026-11-16：删只说明分节名的冗余标题「工程」；面板几何与按钮 y 不动。
 
-            // 唯一点击源与 `accessible-action-default` 是**同一段**落点（`[UI-A11Y-003]` §7.3）。
             Rectangle {
                 x: Tokens.space-3;
                 y: 24px;
@@ -468,10 +201,6 @@ export component MixerConsole inherits Rectangle {
                 }
             }
 
-            // ⭐ **新建工程**（任务单 `#129`）—— 与上面那格**逐条同形**（同宽 / 同高 /
-            // 同样的 role / 同一个 `module-status` 回执通道），只是座位在它正下方
-            // （`y: 56px` = 24px 上格 + 28px 高 + 4px 间隙）。
-            // ⛔ 本块同样**不**写盘、**不**判断成功与否：唯一落点是宿主 `host::wire_new_project`。
             Rectangle {
                 x: Tokens.space-3;
                 y: 56px;
@@ -501,12 +230,6 @@ export component MixerConsole inherits Rectangle {
                 }
             }
 
-            // ⭐ T-FIX-428：打开工程的**加载行** —— 后台读盘 / 解码 / 核对时亮起。
-            // 座位：面板底边那 20px 空档（`y: 84px` = 两格按钮之下），⛔ 不改面板与
-            // 任何既有控件的几何；平时 `visible: false`，面板与原来逐像素相同。
-            // 左边是进度文案（宿主按阶段写，形如 `正在解码工程容器… 55%`），右边是
-            // 取消按钮（只置标志，工作线程在阶段之间检查它；取消不是失败，见
-            // `host::wire_open_project`）。
             Rectangle {
                 x: Tokens.space-3;
                 y: 84px;
@@ -517,7 +240,6 @@ export component MixerConsole inherits Rectangle {
                 UiText {
                     x: 0;
                     y: 0;
-                    // T-FIX-1498: 取消按钮 48->56px（de-DE Abbrechen 51.1px 原贴边溢出）。
                     width: parent.width - 60px;
                     height: parent.height;
                     text: root.open-project-status;
@@ -558,26 +280,6 @@ export component MixerConsole inherits Rectangle {
             }
         }
 
-        // ⭐ **素材池**（任务单 `#133`）—— `clip_pool` 在界面上的**可见**投影。
-        //
-        // 为什么长在混音台（控制台 Tab 1）里：与 `#90` 的「导出 MIDI」/ `#93` 的「打开工程」/
-        // `#129` 的「新建工程」**逐字同一条纪律** —— `MixerConsole` 只在 `active-tab == 1`
-        // 时可见，默认帧（Tab 0 卷帘 = 5 张 Linux 基准覆盖的那一帧）里**一个像素都不画**
-        // ⇒ 基准逐位不变（本机是 macOS、`tests/golden/<platform>` 只有 `linux`，无法重录）。
-        //
-        // 座位：紧贴「工程」面板**正下方**（同一个 `x` / 同一个宽度），`y = 120px`
-        // （= 上面那块 104px 面板 + `space-4` 起点 + `space-3` 间隙）。通道条永远在
-        // 本面板左侧的 `104px * track_index` 列里 ⇒ 互不重叠，且既有控件的几何一位不动。
-        //
-        // ⛔ 本组件不读盘、不造数据：三个数组**全部**来自投影（见 `src/bridge.rs` 的
-        // `AssetPoolRowView`），空池显示「尚无素材」。
-        // ⭐ 任务单 `#186`：宽档仍是「工程」面板正下方（`y = 8 + 104 + space-3 = 118px`）；
-        // 窄档（`root.narrow`）时它排在**竖排后的「工程」面板**正下方（`y = 194px`），
-        // 高度随之收成 `root.height - 194`（下沿贴到调音台底，仍被 `clip: true` 裁住），
-        // 使整列的右沿/下沿都不越出主控通道条与调音台裁剪区，且两行素材（`y = 42/74`、高 30）
-        // 都在面板内。⭐ 总览图面板：控制台被面板挤占 9px（1024×800 档），本面板随之
-        // 上移 6px（`y` 去掉末尾一个 `space-3` 间隙，200→194）且行起点上移 2px
-        // （42/74），否则第二行（`y = 76`）会落到面板底沿（72）之下、判据取不到它。
         AssetPoolPanel {
             x: root.narrow
                 ? Tokens.space-4 + 104px * root.track-names.length
@@ -590,23 +292,15 @@ export component MixerConsole inherits Rectangle {
             asset-pool-names: root.asset-pool-names;
             asset-pool-kinds: root.asset-pool-kinds;
             asset-pool-details: root.asset-pool-details;
-            // ⭐ **导入音频**：面板只报"按了"，本组件原样上抛（宿主 `host::wire_import_audio`
-            // 是唯一落点）。
             import-audio => { root.import-audio(); }
             asset-pool-place(index) => { root.asset-pool-place(index); }
         }
 
-        // ---------------------------------------------------------------- 通道条
-        // 通道条数 == 工程的非主总线轨道数。`for name[i] in <model>` 必须带声明标识符
-        // （Slint 1.18.1 不接受只有索引的 `for [i] in <model>`，见
-        // docs/ledger/app-binding-notes.md §6.1）。
         for track_name[track_index] in root.track-names : Rectangle {
             x: Tokens.space-4 + 104px * track_index;
             y: Tokens.space-4;
             width: 96px;
             height: parent.height - 16px;
-            // brush 令牌在 flat 时恒等于对应的扁平纯色 (panel = bg-panel /
-            // shell = bg-shell), 故无条件绑 brush, 不写模式三元。
             background: Tokens.panel-brush;
             border-radius: Tokens.radius-md;
             border-width: (root.selected-track-id != "" && root.selected-track-id == root.track-ids[track_index]) ? 2px : (Tokens.texture-physical ? 0px : 1px);
@@ -618,7 +312,6 @@ export component MixerConsole inherits Rectangle {
             accessible-item-selected: root.selected-track-id != "" && root.selected-track-id == root.track-ids[track_index];
             accessible-action-default => { root.track-select(track_index); }
 
-            // 点击通道条任意空白区域 ⇒ 选中本轨（对齐 Apple Logic Pro）
             TouchArea {
                 width: parent.width;
                 height: parent.height;
@@ -627,8 +320,6 @@ export component MixerConsole inherits Rectangle {
                 }
             }
 
-            // physical: 斜面亮边 (上) / 暗边 (下) —— 未选中时取代 1px 中性描边;
-            // 选中金边是身份标记, 两模式都保留 (此时斜面线让位)。
             Rectangle {
                 visible: Tokens.texture-physical && !(root.selected-track-id != "" && root.selected-track-id == root.track-ids[track_index]);
                 x: 0;
@@ -658,9 +349,6 @@ export component MixerConsole inherits Rectangle {
                 overflow: elide;
             }
 
-            // 声像读出 —— **始终可见**的数值（`PAN C` / `PAN L50`，由投影的 `pan_display` 给出，
-            // 界面不做任何算术）。本轮起它同时是**声像拖动面**的语义落点：
-            // `accessible-value` 让 `pan` 第一次能从控件树读回来（在此之前它只活在标签文本里）。
             UiMonoText {
                 x: Tokens.space-3;
                 y: 20px;
@@ -685,8 +373,6 @@ export component MixerConsole inherits Rectangle {
                 }
             }
 
-            // 轨道色标 —— 与 arrangement 的 `track-{i}-color-swatch` 同源（同一个投影字段），
-            // 但**语义 ID 必须不同**：两个视图可能同时可见，重复 ID 会让运行时控件树构建失败。
             Rectangle {
                 x: 44px;
                 y: 20px;
@@ -699,13 +385,6 @@ export component MixerConsole inherits Rectangle {
                 accessible-label: @tr("轨道色标 {}", root.track-color-labels[track_index]);
             }
 
-            // ⭐ T-FIX-2005111：自动化角标（`READ` / `AUTO` / 空）。
-            //
-            // 座位：色标右缘 (44px + 10px) 到通道条右缘之间那一格（`56px..92px`），
-            // 与上面的名字行（`y 0..18`）、下面的 M 按钮（`y 38..54`）都不重叠；
-            // 文本**只读** `track-automation-badges[track_index]`，界面不做判断。
-            // `"READ"` 表示该轨有读开的自动化泳道且推子/声像已按播放头求值；
-            // `"AUTO"` 表示有泳道但读关（推子仍显示静态值）；空串表示没有泳道。
             UiMonoText {
                 x: 56px;
                 y: 20px;
@@ -720,9 +399,6 @@ export component MixerConsole inherits Rectangle {
                 accessible-label: @tr("轨道 {} 自动化角标 {}", track_name, root.track-automation-badges[track_index]);
             }
 
-            // 静音 —— `accessible-checked` 来自工程的 `TrackV3::mute`
-            // (`line/ui-skeuo-theme` 一期起走共享控件 `PushButton`: 几何 / 语义 /
-            // 回调落点与旧内联逐位相同, flat 外观不变; physical 走软触材质。)
             PushButton {
                 x: Tokens.space-3;
                 y: 38px;
@@ -739,7 +415,6 @@ export component MixerConsole inherits Rectangle {
                 }
             }
 
-            // 独奏 —— `accessible-checked` 来自工程的 `TrackV3::solo`
             PushButton {
                 x: 30px;
                 y: 38px;
@@ -756,14 +431,6 @@ export component MixerConsole inherits Rectangle {
                 }
             }
 
-            // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）数值入口。
-            //
-            // 座位：静音/独奏那一行的右侧空档（x 56..90，y 38..54），
-            // ⛔ 不移动 M / S / 仪表 / 推子任何既有几何。
-            // ⚠ 与推子**不同域**：trim `−60…+24 dB`（DSP `MIN_GAIN_DB` /
-            //    `MAX_GAIN_DB`，`channel_strip.rs:135,138`），推子 `−60…+6 dB`。
-            // `—` = 该轨没有 `input_gain_db`（⛔ 不静默当 0 dB）；写入端在宿主
-            // 解析 / 钳位告警 / 响亮拒绝 / `Op::SetParam` 提交，⛔ 不在 Slint 里算术。
             trim-field := ImeAwareTextInput {
                 x: 56px;
                 y: 38px;
@@ -778,16 +445,11 @@ export component MixerConsole inherits Rectangle {
                 accessible-role: text-input;
                 accessible-id: "track-" + track_index + "-trim";
                 accessible-label: @tr("轨道 {} 输入增益 (trim)", track_name);
-                // 回车 = 提交，落点与宿主 `on_mixer_trim_set` 一处，⛔ 不是第二份实现。
                 accepted => {
                     root.mixer-trim-set(track_index, self.text);
                 }
             }
 
-            // VU 电平表 (高频刷新 → 遮罩) [UI-MCP-002] [ARCH-UI-002]
-            // 柱高来自引擎发布的电平（`track-meter-levels`），文本来自同一帧的 dBFS。
-            // (一期起走共享控件 `LedMeter`: flat = 旧单条填充逐位相同;
-            // physical = 18 段 LED + 峰值保持, 见 controls/led_meter.slint。)
             LedMeter {
                 x: Tokens.space-3;
                 y: 60px;
@@ -801,8 +463,6 @@ export component MixerConsole inherits Rectangle {
                 a11y-value: root.track-meter-peaks[track_index] + " dBFS";
             }
 
-            // 推子 (导轨 + 推子帽) 已随手势面一起收进下面的 `Fader` 控件
-            // (声明位置 = 旧手势面的位置; 导轨 / 帽的相对几何在控件内)。
 
             UiMonoText {
                 x: Tokens.space-3;
@@ -815,27 +475,6 @@ export component MixerConsole inherits Rectangle {
                 horizontal-alignment: center;
             }
 
-            // ------------------------------------------------ SFZ 采样器绑定（任务单 `#82`）
-            //
-            // ⭐ 这是"用户怎么设 SFZ"那一环：一条**文本**路径输入 ＋ SET / CLR。
-            //
-            // ⚠ 为什么是文本而不是文件选择器：本仓**没有**文件对话框（原生选择器要引新依赖
-            // ⇒ 必须先报批，见本单的边界登记）⇒ 最小可用的一条是"用户能敲/粘贴路径"。
-            //
-            // 语义节点的形状：
-            //   * 输入框自己是 `text-input` 角色 —— Slint 对 `TextInput` 自动挂
-            //     `accessible-role: text-input` ＋ `accessible-value: text` ＋
-            //     `accessible-action-set-value`（上游 `i-slint-compiler-1.18.1` 的
-            //     `passes/lower_accessibility.rs:71-115`），因此屏读器与控制面既能**读**当前
-            //     绑定，也能**写**一段文本（`ui/property {name:"value"}` /
-            //     `ElementHandle::set_accessible_value`）；
-            //   * SET 的 `accessible-action-default` 与它的 `TouchArea.clicked` 是**逐字同一段**
-            //     ⇒ "屏读器按 SET"与"鼠标点 SET"不可能分叉（`[UI-A11Y-003]` §7.3 的同款纪律）；
-            //     回车走 `TextInput.accepted`，落点是**同一个** `mixer-sampler-set` 回调。
-            //
-            // 写方向 ⛔ 不在这里提交任何东西：`.slint` 只报"哪一个下标 + 输入框文本"，
-            // `Op::SetTrackSampler` 的构造 / 陈旧载荷比对 / `commit_ops` 全在宿主
-            // （`host::wire_mixer_sampler`）。CLR 落到 `None`（**解绑**是一等状态）。
             UiMonoText {
                 x: Tokens.space-3;
                 y: 194px;
@@ -849,7 +488,6 @@ export component MixerConsole inherits Rectangle {
             sampler-path-field := ImeAwareTextInput {
                 x: Tokens.space-3;
                 y: 208px;
-                // ⚠ `#86` 乙：右边让出 24px 给"浏览"按钮（⛔ 不动 SET / CLR 的几何）。
                 width: parent.width - 32px;
                 height: 16px;
                 text: root.track-sampler-paths[track_index];
@@ -858,23 +496,14 @@ export component MixerConsole inherits Rectangle {
                 color: Tokens.gold;
                 font-size: Tokens.font-size-xs;
                 vertical-alignment: center;
-                // [PATCH UI-A11Y-007]：可寻址节点必须显式声明 role（注册表 = ElementKind::TextInput）。
                 accessible-role: text-input;
                 accessible-id: "track-" + track_index + "-sampler-path";
                 accessible-label: @tr("轨道 {} SFZ 采样器路径", track_name);
-                // 回车 = SET。⛔ 不是第二份提交实现：与 SET 按钮发**同一条**回调。
                 accepted => {
                     root.mixer-sampler-set(track_index, self.text);
                 }
             }
 
-            // ⭐ **③ 浏览…**（任务单 `#86` 乙）：点它开一次**原生**文件对话框，
-            // 选中的路径**填进上面那个输入框**（⛔ 不提交 —— 提交仍是 SET / 回车那一处）。
-            //
-            // 位置：贴在输入框右边缘（`parent.width - 24px`），因此⛔ 不移动 SET / CLR，
-            // 也不改通道条宽度 ⇒ 调音台之外的布局一位未动。
-            // ⚠ 调音台（控制台 Tab 1）**不在默认帧里**（默认是 Tab 0 = 卷帘）⇒ 本按钮
-            //    ⛔ 不影响 `tests/golden/linux/**`（第 247 条：默认帧逐位不变）。
             Rectangle {
                 x: parent.width - 24px;
                 y: 208px;
@@ -887,7 +516,6 @@ export component MixerConsole inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "track-" + track_index + "-sampler-browse";
                 accessible-label: @tr("轨道 {} 浏览 SFZ 文件", track_name);
-                // `[UI-A11Y-003]` §7.3：落点与下面的 `TouchArea.clicked` **逐字相同**。
                 accessible-action-default => {
                     root.mixer-sampler-browse(track_index);
                 }
@@ -987,16 +615,8 @@ export component MixerConsole inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------ 八度覆盖（阶段 2）
-            //
-            // 步进在六档间循环：自动（未设 ⇒ 装载跑 (b) 检测）→ −2 → −1 → 0 → +1 → +2。
-            // `.slint` 只报下标与方向；档位推进、`(c) 优先` 与 `Op` 提交全在宿主。
-            // 下面的信息行是**装载后**读数：移位后实际覆盖键位范围 ＋ 有移位时的
-            // 徽标（来源与总量由投影给，界面只选文案，⛔ 不重判移位）。
             UiMonoText {
                 x: Tokens.space-3;
-                // T-FIX-1498: ru 译文 128px 在 88px 通道条内硬溢出；
-                // 用 8px 两行放进 y245..262 的空档（上一行按钮 y228+16=244）。
                 y: 245px;
                 width: parent.width - 8px;
                 height: 17px;
@@ -1102,24 +722,6 @@ export component MixerConsole inherits Rectangle {
                 overflow: elide;
             }
 
-            // ---------------------------------------------------------------- 输入面
-            //
-            // 两个 `TouchArea` 的位置都**不随数值动**（推子帽的 `y`、声像文本都会动）：
-            // 手势读的是 `self.mouse-y` / `self.mouse-x`，若控件自己也动，坐标就自己喂自己。
-            // 因此它们是**静态矩形**，只做命中与坐标上报，**不画任何像素**（默认外观不变）。
-            //
-            // 声明顺序 = 命中顺序（Slint 自后往前做命中测试）：两个都排在它们所覆盖的
-            // 视觉元素**之后**，所以按在推子帽 / 声像文本上也能抓到。
-            //
-            // 范围：推子面 x 22–70 / y 54–170 盖住导轨（x 38–44）与推子帽（x 30–52，
-            // y ∈ [60, 164]）；声像面 x 4–40 / y 18–36 盖住 `PAN …` 文本（x 4–32）。
-            // 两者都**不**碰静音 / 独奏（y 38–54）、电平表（x 4–16）与别的通道条。
-            // 推子手势面 + 导轨 + 推子帽 (一期起收进共享控件 `Fader`):
-            // 控件根 = 本手势面的旧几何 (22, 54, 48×116), 内部手势面与旧
-            // `TouchArea` 逐位同形 —— 同样**不设** `pressed` 守卫:
-            // ⭐ [PATCH UI-DRAG-01] 的实证 (重建后 move 落到新实例) 在控件
-            // 形态下依然成立, 因为控件对手势不持状态, 守卫仍只在宿主
-            // (`mixer-drag-active`) 一处。
             Fader {
                 x: 22px;
                 y: 54px;
@@ -1132,9 +734,6 @@ export component MixerConsole inherits Rectangle {
                 a11y-min: -60;
                 a11y-max: 6;
                 a11y-step: 0.1;
-                // UIA RangeValue 要能 parse 成数字：裸 dB 值（-60.0 … +6.0），
-                // 量程/步长在上三行；⛔ 不再拼 " dB" 后缀（那会让 Windows
-                // UIA 只看到字符串、拿不到 numeric value）。
                 a11y-value: root.track-volumes[track_index];
                 grabbed(y) => {
                     root.track-select(track_index);
@@ -1146,7 +745,6 @@ export component MixerConsole inherits Rectangle {
                 released => {
                     root.mixer-fader-release(track_index);
                 }
-                // 双击 ⇒ 这一轨推子回 unity（`0 dB`）。
                 reset-requested => {
                     root.track-select(track_index);
                     root.mixer-fader-reset(track_index);
@@ -1167,7 +765,6 @@ export component MixerConsole inherits Rectangle {
                 y: 18px;
                 width: 36px;
                 height: 18px;
-                // 双击 ⇒ 这一轨声像回中央（`0.0`）。
                 double-clicked => {
                     root.track-select(track_index);
                     root.mixer-pan-reset(track_index);
@@ -1186,7 +783,6 @@ export component MixerConsole inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- 主控通道条
     Rectangle {
         x: root.width - 112px;
         y: Tokens.space-4;
@@ -1221,9 +817,6 @@ export component MixerConsole inherits Rectangle {
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
             overflow: elide;
-            // 主控声像**拖动面**的语义落点（与 `track-{i}-pan` 同一个角色）：
-            // `accessible-value` 让主控声像第一次能从控件树读回来（`ui/property` 的
-            // `value`），否则"主控声像拖得动但读不回"只能靠窗口属性证明。
             accessible-role: slider;
             accessible-id: "mixer-master-pan";
             accessible-label: @tr("主控声像");
@@ -1251,7 +844,6 @@ export component MixerConsole inherits Rectangle {
             accessible-label: @tr("主控色标 {}", root.master-color-label);
         }
 
-        // 主控静音 / 独奏 (一期起走共享控件 `PushButton`, 与通道条同款)。
         PushButton {
             x: Tokens.space-3;
             y: 38px;
@@ -1284,7 +876,6 @@ export component MixerConsole inherits Rectangle {
             }
         }
 
-        // 主控电平表 (一期起走共享控件 `LedMeter`; flat 填充色 = warn-amber)。
         LedMeter {
             x: Tokens.space-3;
             y: 60px;
@@ -1309,8 +900,6 @@ export component MixerConsole inherits Rectangle {
             overflow: elide;
         }
 
-        // 主控推子 (导轨 + 推子帽) 已随手势面一起收进下面的 `Fader` 控件
-        // (帽描边色 = `gold`, 由 `cap-accent` 注入)。
 
         UiMonoText {
             x: Tokens.space-3;
@@ -1323,18 +912,6 @@ export component MixerConsole inherits Rectangle {
             horizontal-alignment: center;
         }
 
-        // ---------------------------------------------------------------- 主控输入面
-        //
-        // 与通道条的两个 `TouchArea` **逐条同形**（同样的手法、同样的理由）：
-        // 它们是**静态矩形**，只做命中与坐标上报、**不画任何像素**（默认外观因此逐字节
-        // 不变）；声明顺序排在它们覆盖的视觉元素**之后**，所以按在推子帽 / 声像文本上
-        // 也能抓到（Slint 自后往前做命中测试）。
-        //
-        // 范围：推子面 x 24–72 / y 54–170 盖住导轨（x 40–46）与推子帽（x 32–54，
-        // y ∈ [60, 164]）；声像面 x 4–40 / y 18–36 盖住 `PAN …` 文本（x 4–34）。
-        // 两者都**不**碰静音 / 独奏（y 38–54）、电平表（x 4–18）与色标（x 48–58）。
-        // 主控推子手势面 + 导轨 + 推子帽 (一期起收进共享控件 `Fader`;
-        // 控件根 = 本手势面的旧几何 (24, 54, 48×116), 与通道条同款无守卫转发)。
         Fader {
             x: 24px;
             y: 54px;
@@ -1357,7 +934,6 @@ export component MixerConsole inherits Rectangle {
             released => {
                 root.mixer-master-fader-release();
             }
-            // 双击 ⇒ 主控推子回 unity（`0 dB`）。
             reset-requested => {
                 root.mixer-master-fader-reset();
             }
@@ -1375,7 +951,6 @@ export component MixerConsole inherits Rectangle {
             y: 18px;
             width: 36px;
             height: 18px;
-            // 双击 ⇒ 主控声像回中央（`0.0`）。
             double-clicked => {
                 root.mixer-master-pan-reset();
             }

@@ -1,42 +1,4 @@
 //! `yeban_edit_notes` 的 `ops` **item schema**（`tools/list` 的
-//! `inputSchema.properties.ops.items`）。
-//!
-//! ## 为什么需要它
-//!
-//! 此前 `ops` 只声明 `{"type": "array"}` ⇒ 外部 Agent 只能靠一段长 description
-//! 猜 op 形状与效果器参数名（#153 勘察：`insertDevice`/`eq_`/`reverb`/`SendToAux`/
-//! `device.params` 在 `schemas/mcp-tools.schema.json` 里 **0 命中**）。本模块把
-//! **解析器真正接受的形状**逐 `kind` 写成 `oneOf` 的一个分支。
-//!
-//! ## 真相从哪里来（⛔ 不是凭想象写）
-//!
-//! 字段名与必填性来自 `crate::domain::notes::parse_one` 的每一个 `match` 臂：
-//!
-//! | schema 分支 | 解析器 |
-//! | :--- | :--- |
-//! | `add` / `addChord` / `addNotes` / `delete` / `move` / `velocity` | `notes.rs` 的同名臂 + `parse_note` |
-//! | `setParam` / `setTrackMute` / `setTrackSolo` / `setTrackPolarity` / `setTrackDelay` | `parse_static_lane` / `parse_track_flag_value` |
-//! | `insertDevice` / `removeDevice` | `parse_device` / `read_id` |
-//! | `setAutomationLane` / `removeAutomationPoint` | `parse_lane_edit` / `parse_point_removal` |
-//! | 其余 | 各自的 `reject_*_fields` 白名单 |
-//!
-//! `kind` 的**全集**直接引用 [`crate::domain::notes::OP_KINDS`]（判据
-//! `tests/effect_contract.rs::tools_list_publishes_one_branch_per_parser_kind`
-//! 双向对账），枚举词表同样引用解析器的那份常量（`LANE_NAMES` / `LANE_WRITE_MODES` /
-//! `DEVICE_KINDS`）。
-//!
-//! ## `additionalProperties` 是**如实**的
-//!
-//! `parse_one` 里只有 `add` / `delete` / `move` / `velocity` /
-//! `setAutomationLane` 五个形态**不**检查操作对象上的多余键（那些键被静默忽略）；
-//! 其余形态都有 `reject_*_fields`。schema 照实写 `true` / `false`，⛔ 不把
-//! "会被忽略"写成"会被拒绝"。
-//!
-//! ## 效果器参数
-//!
-//! `insertDevice.device.params.items` 是**效果参数** [`crate::effect_params::param_schema_branches`]
-//! ＋**内置乐器参数** [`modal_param_schema_branches`] 的并集 —— 名字、类型、范围、
-//! 缺省值全部机器可读；外部 Agent 不需要从 description 里抄 `modal_*` 拼写。
 
 use serde_json::{Map, Value, json};
 
@@ -71,16 +33,8 @@ fn op(kind: &str, description: &str, required: &[&str], properties: Value, close
 }
 
 /// 一个 `kind` 判别属性。
-/// `setTrackSampler` 的 `sampler` 值 schema（三形 anyOf：字符串 / 对象 / null）。
-///
-/// 独立成函数是**机械必需**：内联进分支的 `json!` 时嵌套深度撞穿
-/// serde_json 宏的展开递归上限（`recursion limit reached while expanding
-/// vec!`），拆出来让每份 `json!` 的展开深度回到浅层。
 fn sampler_binding_schema() -> Value {
     json!({
-        // 顶层 `type` 必须与 anyOf 三形并集一致（字符串 / 对象 / null）：
-        // 2026-11-19 八度线只留了 anyOf，`type` 键缺失 ⇒ 读 schema 的客户端
-        // 拿到 Null，新头 CI render_master 判据（`["string", "null", "object"]`）红。
         "type": ["string", "null", "object"],
         "anyOf": [
             {
@@ -113,10 +67,6 @@ fn sampler_binding_schema() -> Value {
 }
 
 /// 音轨布尔开关（`setTrackMute` / `setTrackSolo` / `setTrackPolarity`）的分支。
-///
-/// 写侧规范键是 `value`，但 `yeban_query_project` 回读的轨对象用 `mute` / `solo` /
-/// `invert_polarity`。分支同时公告两者（`anyOf` 二选一），让"照回读抄"直接通过
-/// schema；解析器同样接受别名，同给两个则响亮失败。
 fn track_flag_op(
     kind_name: &'static str,
     description: &str,
@@ -180,7 +130,6 @@ fn non_empty(description: &str) -> Value {
 }
 
 /// 一条弯音曲线的 JSON schema（`add.note.pitchBendCurve` 与 `setNotePitchShape`
-/// 的 `newPitchBendCurve` **共用**这一份；⛔ 不复制第二套边界/形状）。
 fn pitch_bend_curve_schema(description: &str) -> Value {
     json!({
         "type": "array",
@@ -198,7 +147,6 @@ fn pitch_bend_curve_schema(description: &str) -> Value {
 }
 
 /// 一个滑音对象的 JSON schema（`add.note.slide` 与 `setNotePitchShape` 的滑音字段
-/// **共用**这一份；⛔ 不复制第二套边界/形状）。
 fn slide_schema(description: &str) -> Value {
     json!({
         "type": "object",
@@ -263,9 +211,6 @@ fn note_object() -> Value {
             },
             "probability": {
                 "type": "number",
-                // 这一对**刻意保留整数拼法**（`0` / `1`）：改成 f32 常量会让
-                // `tools/list` 的字节从 `0`/`1` 变成 `0.0`/`1.0`。区间由判据
-                // `expressive_schema_bounds_reconcile_with_the_model` 做**数值**对账。
                 "minimum": 0,
                 "maximum": 1,
                 "description": "确定性概率触发（可选）",
@@ -302,11 +247,6 @@ fn note_object() -> Value {
 }
 
 /// `device` 对象（`parse_device` 的字段全集；`params.items` 是效果器参数契约）。
-/// 内置乐器（模态）参数分支：13 个名字各自一个 `oneOf` 分支。
-///
-/// 名字/缺省值读 `BUILTIN_MODAL_PARAMS`（与 `builtin_modal_device` 同一份），
-/// 范围读引擎 `ModalTone::from_projection` 的钳位端点。⛔ 不在 schema 另抄一张
-/// 与引擎可能漂移的名字表。
 fn modal_param_schema_branches() -> Vec<Value> {
     yeban_model::builtin_instrument::BUILTIN_MODAL_PARAMS
         .iter()
@@ -466,7 +406,6 @@ fn point_object() -> Value {
             "pointId": id("点的显式身份（与 `tick` 恰好给一个）"),
         },
         "additionalProperties": false,
-        // 两个 `required` 分支互斥：都不给 / 都给都匹配不上 `oneOf` ⇒ 与解析器一致。
         "oneOf": [
             { "required": ["tick"] },
             { "required": ["pointId"] },
@@ -1538,17 +1477,6 @@ pub fn ops_items() -> Value {
 }
 
 /// `#177` 坑④：把"顶层 `clipId` 在**这个** kind 上是否必需"逐分支广播出去。
-///
-/// 真相只有一份（[`crate::domain::notes::ENVELOPE_CLIP_KINDS`]，由
-/// `NoteOp::reads_envelope_clip` 派生）；本函数只负责把它**写成可读的形状**：
-///
-/// - 每个 `oneOf` 分支的描述末尾多一句（人读）；
-/// - 每个分支多一个 `x-envelope.clipId`（机器读：`"required"` / `"ignored"`）；
-/// - 根上多一个 `x-envelope`（两个 kind 清单 + 两条"不在 `ops` 里"的附加条件）。
-///
-/// 用 `x-` 前缀：JSON Schema 允许未知关键字（它们是注解）。分支里**无法**表达
-/// "顶层实参"——这正是本票选"顶层条件必需 ＋ 运行期校验"而不是 `if/then` 的原因
-/// （`if/then` 的 `if` 只能看 `ops`，而 `required` 在顶层 ⇒ 两者不在同一层）。
 fn publish_envelope_clip(items: &mut Value) {
     use crate::domain::notes::{ENVELOPE_CLIP_KINDS, OP_KINDS};
 
@@ -1605,17 +1533,6 @@ fn positive_uint(description: &str) -> Value {
 }
 
 /// `placement` 单个字段的 schema。字段名与类型**照抄解析器读它的那一行**
-/// （`domain/notes.rs` 的 `parse_placement_edit` / `build_placement`）：
-///
-/// | 字段 | 解析口径 | schema |
-/// | :-- | :-- | :-- |
-/// | `trackId` / `placementId` | `EntityId::from_str`（26 字符 ULID） | string, min/maxLength 26 |
-/// | `startTick` / `loopStartTick` / `loopEndTick` / `sourceStartSamples` | `read_optional_u64` | integer, minimum 0 |
-/// | `durationTicks` / `fadeInTicks` / `fadeOutTicks` | `read_optional_u64` + 拒绝 0 | integer, minimum 1 |
-/// | `muted` / `loopEnabled` | `read_optional_bool` | boolean |
-///
-/// 解析器新增键而这里没跟上 ⇒ **响亮 panic**（`T-FIX-829` 的口径：契约宁可在
-/// 构造期炸，也不静默广播一份缺字段的 schema）。
 fn placement_field_schema(field: &str) -> Value {
     match field {
         PLACEMENT_TARGET_TRACK_FIELD => id("摆放的目标音轨（省略 = 用顶层 `trackId`）"),
@@ -1664,18 +1581,6 @@ fn placement_kind_description(kind_name: &str) -> &'static str {
 }
 
 /// `yeban_edit_notes` 的 `placement` 参数的结构化 schema：解析器
-/// [`PLACEMENT_KINDS`] 的**每个形态一个分支**，封闭（`additionalProperties: false`
-/// —— 形态之外的键都被 `reject_placement_fields` 响亮拒绝）。
-///
-/// 键集合 / 必填集 / 每键类型全部**迭代解析器常量**生成，⛔ 不手抄第二份词表：
-/// - `add`：`PLACEMENT_ADD_FIELDS`，required 空集（`kind` 缺省即 add）；
-/// - `move`：`PLACEMENT_MOVE_FIELDS`，必填 `[kind, placementId, startTick]`；
-/// - `remove`：`PLACEMENT_REMOVE_FIELDS`，必填 `[kind, placementId]`；
-/// - `sourceStart`：`PLACEMENT_SOURCE_START_FIELDS`，必填 `[kind, placementId, sourceStartSamples]`；
-/// - `resize`：`PLACEMENT_RESIZE_FIELDS`，必填 `[kind, placementId, durationTicks]`。
-///
-/// ⛔ 不写 `description` 键：`extra_schema` 的键会**覆盖**参数自身的描述
-/// （[`crate::tools::ToolSpec::input_schema`] 的合并口径），长文案仍由注册表那份承载。
 #[must_use]
 pub fn placement_schema() -> Value {
     let mut branches = Vec::with_capacity(PLACEMENT_KINDS.len());

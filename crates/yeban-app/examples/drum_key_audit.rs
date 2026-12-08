@@ -1,24 +1,4 @@
 //! Per-key solo-render audit for both drum kit families (line/drum-fx-layer
-//! evidence tool, not a product path).
-//!
-//! Usage:
-//! `cargo run -p yeban-app --example drum_key_audit -- <repo_root> <out_dir>`
-//!
-//! - Acoustic keys {36,37,38,42,43,45,46,48,49,82} through the Virtuosity
-//!   SFZ kit (samples must be present under
-//!   `<repo_root>/assets/samples/virtuosity-drums/Samples`), one hit at
-//!   velocity 100 per key, no FX — the raw kit as the sampler plays it.
-//! - Electronic keys {36,38,39,42,46} through the synth drum device, with
-//!   the kit_setup parameters of `trap` (long 48 Hz kick) and of `house`
-//!   (default 55 Hz kick); the other four voices are identical across
-//!   styles and are rendered once (trap pass).
-//!
-//! Each render goes through the production offline path
-//! (`yeban_render::render_project_to_buffer`) on a minimal project
-//! (master + one drum track at 0 dB), and is written as a 16-bit WAV.
-//! The tool prints one line per render with peak and RMS so a silent or
-//! missing key is visible in the log, and fails loudly if the renderer
-//! reports the drum track as skipped.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -158,7 +138,6 @@ enum KitChoice {
 }
 
 /// Decode (once) every sample the given key can trigger at the audit
-/// velocity, keyed by the region sample-path string the engine asks for.
 fn arm_for_key(sfz_abs: &Path, key: u8) -> Result<ArmedSfzInput, Box<dyn std::error::Error>> {
     let programs_dir = sfz_abs.parent().ok_or("sfz path has no parent")?;
     let limits = yeban_sfz::ParseLimits::default();
@@ -213,7 +192,6 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 fn write_wav(path: &Path, samples: &[f32], sample_rate: u32) -> std::io::Result<()> {
-    // Minimal 16-bit PCM WAV writer (stereo interleaved input).
     let data_len = (samples.len() * 2) as u32;
     let mut bytes = Vec::with_capacity(44 + samples.len() * 2);
     bytes.extend_from_slice(b"RIFF");
@@ -294,7 +272,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for key in ACOUSTIC_KEYS {
         render_one(&repo_root, &out_dir, "acoustic", &KitChoice::Acoustic, key)?;
     }
-    // Synth voices: snare/clap/hats are style-independent; kick differs.
     for style_id in ["trap", "house"] {
         let preset = yeban_theory::factory_drum_style(style_id)?.ok_or("style missing")?;
         let yeban_theory::DrumKitSetup::SynthDevice {

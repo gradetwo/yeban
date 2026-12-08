@@ -1,50 +1,4 @@
 //! MCP 安全模型：Bearer Token、POSIX `0600` 令牌文件、六级权限作用域 [ARCH-SEC-002, MUST-GATE-009]。
-//!
-//! 本模块只做**判定**，不做 I/O 之外的事，且判定全部是**纯函数 + 可断言判据**：
-//!
-//! | 红线 | 落点 |
-//! | :--- | :--- |
-//! | 网络监听默认关闭 | 不在本模块；见 [`crate::transport`] 与 `Cargo.toml` 的 `default = []` |
-//! | 只允许绑 `127.0.0.1` | 不在本模块；见 [`crate::transport::http::assert_loopback`] |
-//! | 256-bit 高熵 Token | [`BearerToken::generate`] + [`TokenFile`] |
-//! | `~/.yeban/session.token` 权限 `0600` | [`TokenFile::save`] / [`TokenFile::load`] |
-//! | 请求必须带 `Authorization: Bearer <TOKEN>` | [`authenticate`] / [`AuthContext::from_headers`] |
-//! | 六级 scope + `ui:inject` 生产硬禁 | [`Scope`] / [`ScopeSet::grants`] / [`authorize`] |
-//!
-//! ## 为什么 token 与 scope 判定要在同一个纯函数里
-//!
-//! "缺 token 就放行"、"scope 不足就当没看见"、"生产环境把 `ui:inject` 放过去"
-//! 这三类事故有一个共同形状：**判定散落在多个地方**，于是改一处漏一处。
-//! 因此本模块把"这一条请求能不能做这件事"收敛成唯一入口：
-//!
-//! ```text
-//! authenticate() -> authorize() -> ScopeSet::grants()
-//! ```
-//!
-//! 传输层（stdio / HTTP）只能通过 [`AuthContext`] 表达"我看到的凭据是什么"，
-//! **不能自己决定通过与否**。[`crate::dispatch::Dispatcher`] 也一样。
-//!
-//! ## 零新增依赖
-//!
-//! 高熵来源只读 Unix 的 `/dev/urandom`（纯 `std::fs`）；读不到时 **fail-closed**
-//! 报错，不再退回确定性 splitmix64 混合器（`SystemTime` 纳秒 + PID + 栈地址 +
-//! 原子计数器）—— 令牌是 UI 控制面的唯一凭据，弱令牌不可接受（T-FIX-32）。
-//! Unix 不需要 `rand` / `getrandom`：`O_NOFOLLOW` 的取值**不再手写**，Linux 上
-//! 直接取 `libc::O_NOFOLLOW`（工作区清单已登记、`Cargo.lock` 已有该包，见
-//! [`O_NOFOLLOW_FLAG`] 的说明：同一面 `open` flag 的数值在 x86_64 是 `0x20000`、
-//! aarch64 是 `0x8000`，手写字面量必然在某个架构上错，T-FIX-369）。Windows 使用工作区 `Cargo.lock`
-//! 已有的 `getrandom 0.3.4`（OS 后端，不新增第三方包）填满 32 字节。
-//! symlink / 检查后被替换 / 权限不是 `0600` 一律拒绝；非 Unix / 非 Windows 平台上
-//! [`TokenFile::save`] / [`TokenFile::load`] 返回
-//! [`SecurityError::UnsupportedPlatform`] —— **明确拒绝，而不是静默放过**。
-//!
-//! [PATCH] Windows 例外：它没有权限位，但**有 ACL**。因此 Windows 上用**同一个
-//! 文件句柄**完成 `GetFileInformationByHandle` / `GetSecurityInfo` / `ReadFile`，
-//! 保存时用 `SetEntriesInAclW` + `SetSecurityInfo` 构造只含当前用户 SID 的
-//! allowlist DACL（当前用户读/写/删除，其他主体无 ACE），并置 protected；
-//! 落盘用 `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)` 原子替换 —— 语义
-//! 等价于 `0600`，收不紧仍然 fail-closed。Windows 熵源改为 `getrandom`（OS
-//! 播种，见 `fill_os_random` 的 Windows 实现说明）。
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
@@ -91,9 +45,6 @@ pub const TOKEN_DIR_MODE: u32 = 0o700;
 pub const OS_ENTROPY_PATH: &str = "/dev/urandom";
 
 /// 原子落盘用的临时文件**中缀**（`session.token.tmp-{pid}-{nonce}`）。
-///
-/// 与 `[ARCH-SEC-004]` 的 `.yeban.tmp-{ulid}` 同形：临时文件与目标**同目录**，
-/// 因此 `rename` 是同目录内的原子替换，不可能 `EXDEV`。
 #[cfg(any(unix, windows))]
 const TOKEN_TEMP_INFIX: &str = ".tmp-";
 
@@ -102,23 +53,6 @@ const TOKEN_TEMP_INFIX: &str = ".tmp-";
 static TOKEN_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// `O_NOFOLLOW` 的 ABI 值，交给 [`std::os::unix::fs::OpenOptionsExt::custom_flags`]。
-///
-/// **为什么取值来自 `libc` 而不是字面量**（T-FIX-369，`ISS-MWUTN3C2-C22217`）：
-/// 同一面 `open` flag 的数值**按架构不同**，`0o400_000` 只是 x86 / x86_64 / sparc
-/// 的取值；aarch64 / arm / powerpc / s390x 用 `0x8000`（= `0o100_000`），mips 用
-/// `0x20000`，且 gnu 与 musl 之间还有不一致（见 `libc 0.2.190` 的
-/// `unix/linux_like/linux/{gnu,musl}/**` 各自的 `O_NOFOLLOW` 定义）。原先手写的
-/// `0o400_000` 在 aarch64 Linux 上等于 `O_DIRECT`，`open` 不返回 `ELOOP` ⇒
-/// `nofollow_open_refuses_symlink_swap` 在该平台红、符号链接交换未被 flag 拦下。
-///
-/// 取 `libc::O_NOFOLLOW` 是"按目标架构 + 目标 C 库取值"的唯一稳妥做法，且不新增
-/// 第三方包：`libc` 已在工作区 `Cargo.lock`（`0.2.190`，根清单
-/// `[workspace.dependencies]` 已登记，管理侧 T-FIX-93 明文准许）。
-///
-/// 其余 Unix 平台**保留 0**：那几家的取值本仓没有实测证据（macOS 是 `0x100`、
-/// FreeBSD 是 `0x200`……），本单只修 Linux 的错值，不顺带改动别的平台的既有行为。
-/// 那些平台上 symlink 与"检查后替换"由 [`TokenFile::load`] 里 `symlink_metadata`
-/// 与 fd `metadata` 的 `(dev, ino)` 对比兜底 —— 安全性不因 flag 缺省而下降。
 #[cfg(target_os = "linux")]
 const O_NOFOLLOW_FLAG: i32 = libc::O_NOFOLLOW;
 #[cfg(all(unix, not(target_os = "linux")))]
@@ -134,12 +68,6 @@ pub enum SecurityError {
         actual: usize,
     },
     /// 令牌文件存在，但内容**不是**一个可用的令牌（空文件 / 只有空白）。
-    ///
-    /// 这是"崩溃安全"的安全侧：`save` 的 `open(truncate)` 一返回，磁盘上就是 0 字节，
-    /// 而 `exists()` 已经是真。把空文件当成"已有令牌"会静默换掉令牌。
-    ///
-    /// **fail closed**：拒绝，并且**不**替调用方删文件 —— 删掉一个可能正被另一个进程
-    /// 使用的令牌文件必须由人（或运维脚本）显式决定。
     #[error(
         "令牌文件 `{path}` 存在但不是可用令牌 ({reason}): 拒绝使用; \
          确认没有进程正在使用该令牌后删除它, 下次启动会重新生成"
@@ -170,14 +98,9 @@ pub enum SecurityError {
     #[error("非 Unix 平台不支持 POSIX 0600 权限校验: 明确拒绝而不是静默放过")]
     UnsupportedPlatform,
     /// 找不到家目录（`HOME` / `USERPROFILE` 都未设置或为空）。
-    ///
-    /// fail-closed：不回退共享临时目录，直接拒绝，避免令牌落到可预测的 `/tmp` 路径。
     #[error("无法定位家目录 (HOME / USERPROFILE 均未设置): 拒绝把令牌写入共享临时目录")]
     HomeDirectoryUnavailable,
     /// 令牌路径不是"打开那一刻就固定下来"的普通文件。
-    ///
-    /// 覆盖两种 fail-closed 情形：路径是 FIFO / 目录 / 设备（不是普通文件），
-    /// 或 `symlink_metadata` 与 `open` 之间 inode 被换掉（TOCTOU）。
     #[error("令牌路径 `{path}` 不是稳定的普通文件: {reason}")]
     NotARegularFile {
         /// 文件路径。
@@ -207,9 +130,6 @@ pub enum SecurityError {
 }
 
 /// 六级权限作用域 [ARCH-SEC-002]。
-///
-/// 枚举顺序**就是**规范里的顺序，`Ord` 因此与规范同序：`BTreeSet<Scope>` 的迭代
-/// 顺序跨进程稳定（`MODEL-AST-003` 的确定性精神，红线 4）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Scope {
     /// `ui:read`：只读审查控件树几何尺寸与文本。
@@ -251,10 +171,6 @@ impl Scope {
     }
 
     /// 解析规范字符串（`ui:read` 等）。大小写敏感：scope 是安全边界，不做模糊匹配。
-    ///
-    /// # Errors
-    ///
-    /// 传入的名字不在六级作用域内。
     pub fn parse(name: &str) -> Result<Self, SecurityError> {
         Self::ALL
             .into_iter()
@@ -270,16 +186,12 @@ impl Scope {
     }
 
     /// `true` 表示该作用域在**生产模式**下必须被硬拒绝 [ARCH-SEC-002]。
-    ///
-    /// 目前只有 `ui:inject`。它是纯函数：没有环境变量、没有编译期特性参与判断。
     #[must_use]
     pub const fn is_production_forbidden(self) -> bool {
         matches!(self, Self::UiInject)
     }
 
     /// `true` 表示这是"本机界面能力"作用域（`ui:*`）。
-    ///
-    /// `app:admin` **不**隐含 `ui:*` —— 领域 admin 与界面控制是两条独立的授权线。
     #[must_use]
     pub const fn is_ui(self) -> bool {
         matches!(self, Self::UiRead | Self::UiScreenshot | Self::UiInject)
@@ -299,9 +211,6 @@ impl fmt::Display for Scope {
 }
 
 /// 一组已授予的作用域。
-///
-/// 内部是 `BTreeSet`：迭代顺序确定（红线 4 的精神），错误信息里列出的 scope 顺序
-/// 因此逐字节稳定，判据可以对着字符串断言。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ScopeSet(BTreeSet<Scope>);
@@ -325,12 +234,6 @@ impl ScopeSet {
     }
 
     /// 解析逗号分隔的作用域清单（`"ui:read,app:save"`）。
-    ///
-    /// 空白项被忽略；空清单得到空集合。
-    ///
-    /// # Errors
-    ///
-    /// 任一项不是合法作用域。
     pub fn parse_list(text: &str) -> Result<Self, SecurityError> {
         let mut set = BTreeSet::new();
         for item in text.split(',') {
@@ -350,13 +253,6 @@ impl ScopeSet {
     }
 
     /// **授权判定**：这组作用域是否足以执行需要 `required` 的操作。
-    ///
-    /// 规则（纯函数，三条）：
-    ///
-    /// 1. 精确包含 `required` ⇒ 通过；
-    /// 2. `required` 是 `ui:*` ⇒ 只有精确包含才通过。**`app:admin` 不隐含界面控制**，
-    ///    尤其不隐含 `ui:inject`（否则"硬封禁"就变成一句空话）；
-    /// 3. `required` 是 `app:*` ⇒ `app:admin` 是超集（规范定义它是"全量"领域权限）。
     #[must_use]
     pub fn grants(&self, required: Scope) -> bool {
         if self.contains(required) {
@@ -446,8 +342,6 @@ impl Channel {
 }
 
 /// 请求携带的凭据。
-///
-/// 这是传输层唯一能"表达"的东西 —— 它不能表达"通过"或"不通过"。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Credential<'a> {
     /// 完全没有 `Authorization` 头（HTTP 上就是这个形状）。
@@ -462,9 +356,6 @@ pub enum Credential<'a> {
 
 impl<'a> Credential<'a> {
     /// 严格解析 `Authorization` 头的值。
-    ///
-    /// 只接受"恰好两个 token，第一个大小写不敏感等于 `Bearer`"的形状。
-    /// `Basic ...` / 空串 / `Bearer` 单独出现 / `Bearer  a b` 一律 `Malformed`。
     #[must_use]
     pub fn parse_header(value: &'a str) -> Self {
         let parts: Vec<&str> = value.split_whitespace().collect();
@@ -501,9 +392,6 @@ pub struct AuthContext<'a> {
 
 impl<'a> AuthContext<'a> {
     /// 由 `Authorization` 头的原始值构造（传输层唯一入口）。
-    ///
-    /// stdio 上"没有头"被解释为 [`Credential::LocalProcess`]；HTTP 上"没有头"
-    /// 就是 [`Credential::Missing`]，会被 [`authenticate`] 直接拒掉。
     #[must_use]
     pub fn from_headers(
         channel: Channel,
@@ -586,8 +474,6 @@ impl Denial {
     }
 
     /// HTTP 状态码：**401 全部集中在"凭据"上，403 全部集中在"授权"上**。
-    ///
-    /// 缺失与错误 token 都返回 401 且不回退放开 —— 见 [`authenticate`]。
     #[must_use]
     pub const fn http_status(&self) -> u16 {
         match self {
@@ -707,24 +593,12 @@ pub struct GeneratedToken {
 }
 
 /// 256-bit Bearer Token。
-///
-/// 规范文本形式是 **64 位小写十六进制**。`Debug` 被刻意脱敏 —— 令牌绝不能进日志。
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct BearerToken(String);
 
 impl BearerToken {
     /// 生成一个新的 256-bit 令牌 [ARCH-SEC-002]（**fail-closed**）。
-    ///
-    /// 只走操作系统熵源；熵源不可用时**响亮 panic**，绝不退回确定性弱熵
-    /// （时间 + PID + 栈地址是可预测的，不能当令牌）。 insecure 环境宁可起不来，
-    /// 也不能产出可被预测的 Bearer Token。
-    ///
-    /// 需要可恢复错误时（如令牌文件落盘路径）用 [`Self::try_generate`]。
-    ///
-    /// # Panics
-    ///
-    /// 操作系统熵源不可用时 panic（fail-closed，绝不降级）。
     #[must_use]
     pub fn generate() -> GeneratedToken {
         Self::try_generate().expect(
@@ -733,21 +607,11 @@ impl BearerToken {
     }
 
     /// 生成令牌的可恢复版本：熵源失败返回 [`SecurityError::EntropyUnavailable`]。
-    ///
-    /// 与 [`Self::generate`] 同样**只走 OS 熵**；区别是错误以 `Result` 返回而不是 panic。
-    /// 生产路径（令牌文件 `load_or_create`）必须走这里，实现 fail-closed。
-    ///
-    /// # Errors
-    ///
-    /// 操作系统熵源不可用时返回 `EntropyUnavailable`。
     pub fn try_generate() -> Result<GeneratedToken, SecurityError> {
         Self::try_generate_with(fill_os_random)
     }
 
     /// [`Self::try_generate`] 的可注入内核：把熵源做成参数，好让回归测试能
-    /// **确定性地**注入"熵源失败"（而不是去动全局的 `/dev/urandom`）。
-    ///
-    /// 熵失败一律 `?` 原样传播（fail-closed），绝不退回确定性弱熵。
     fn try_generate_with(
         fill: impl FnOnce(&mut [u8]) -> Result<(), SecurityError>,
     ) -> Result<GeneratedToken, SecurityError> {
@@ -760,10 +624,6 @@ impl BearerToken {
     }
 
     /// 由规范文本解析令牌（接受大小写十六进制，规范化成小写）。
-    ///
-    /// # Errors
-    ///
-    /// 长度不是 [`TOKEN_HEX_LEN`]，或含非十六进制字符。
     pub fn parse(text: &str) -> Result<Self, SecurityError> {
         let text = text.trim();
         if text.len() != TOKEN_HEX_LEN {
@@ -799,23 +659,11 @@ impl BearerToken {
 
 impl fmt::Debug for BearerToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // 脱敏: 只暴露长度, 绝不暴露内容。
         write!(f, "BearerToken(<redacted {} hex chars>)", self.0.len())
     }
 }
 
 /// 凭据校验：**唯一的 token 判定入口**。
-///
-/// 规则（缺一不可）：
-///
-/// - 缺少 `Authorization` ⇒ [`Denial::MissingToken`]（401），**不回退放开**；
-/// - 形状非法 ⇒ [`Denial::MalformedAuthorization`]（401）；
-/// - HTTP 通道上的 `LocalProcess` 凭据 ⇒ [`Denial::CredentialNotAcceptedOnChannel`]（401）；
-/// - 常量时间比对失败 ⇒ [`Denial::InvalidToken`]（401）。
-///
-/// # Errors
-///
-/// 上述任一条成立。
 pub fn authenticate(
     expected: &BearerToken,
     credential: Credential<'_>,
@@ -845,13 +693,6 @@ pub fn authenticate(
 }
 
 /// **唯一授权入口**：先硬禁判定，再 token，再 scope。
-///
-/// 顺序是刻意的：`ui:inject` 的生产硬禁**不依赖 token 是否正确**，
-/// 因此"顺手拿个合法 token 去注入事件"在生产模式下也一定被拒。
-///
-/// # Errors
-///
-/// 生产模式下的 `ui:inject`、凭据不合法、作用域不足。
 pub fn authorize(
     expected: &BearerToken,
     context: &AuthContext<'_>,
@@ -875,11 +716,6 @@ pub fn authorize(
 }
 
 /// 家目录解析（问题报告 ⑤ / T-FIX-32）：`HOME` → `USERPROFILE`。
-///
-/// Windows 默认 PowerShell 会话里没有 `HOME`，惯例是 `USERPROFILE`；只认 `HOME`
-/// 会让裸起 `yeban-mcp --stdio` 直接死在"无法定位家目录"。两级都缺失时
-/// **fail-closed**：不再回退共享临时目录（那里路径可预测，令牌会被别的本地用户
-/// 抢注/读取），而是明确报 [`SecurityError::HomeDirectoryUnavailable`]。
 fn home_dir() -> Result<PathBuf, SecurityError> {
     home_dir_from(
         std::env::var_os("HOME").as_deref(),
@@ -888,7 +724,6 @@ fn home_dir() -> Result<PathBuf, SecurityError> {
 }
 
 /// [`home_dir`] 的可注入内核：纯函数，接收两级候选环境变量，好让回归测试
-/// 确定性地构造"两级全缺"而不改测试进程的真实环境变量。
 fn home_dir_from(
     home: Option<&OsStr>,
     userprofile: Option<&OsStr>,
@@ -897,11 +732,6 @@ fn home_dir_from(
 }
 
 /// [`home_dir`] 的纯函数本体：依次取第一个**非空**候选，全缺返回 `None`（fail-closed）。
-///
-/// 空串视为未设置：空 `HOME` 拼出的会是相对路径，令牌文件会落到当前目录 ——
-/// 比报错更糟。**不再回退临时目录**：共享 `/tmp` 下路径可预测，令牌会被别的本地用户
-/// 抢注/读取。拆成纯函数是为了让回退链在任何平台上都能被单测构造，
-/// 不依赖测试进程真实改环境变量。
 fn resolve_home_dir(home: Option<&OsStr>, userprofile: Option<&OsStr>) -> Option<PathBuf> {
     for candidate in [home, userprofile] {
         if let Some(value) = candidate
@@ -927,22 +757,11 @@ impl TokenFile {
     }
 
     /// 规范默认路径 `~/.yeban/session.token`。
-    ///
-    /// 家目录按 [`home_dir`] 的解析链取（`HOME` → `USERPROFILE`）；两级都缺
-    /// **响亮报错**，绝不落到共享临时目录（fail-closed）。
-    ///
-    /// # Errors
-    ///
-    /// `HOME` 与 `USERPROFILE` 都未设置 / 为空时返回 `HomeDirectoryUnavailable`。
     pub fn default_path() -> Result<PathBuf, SecurityError> {
         Ok(home_dir()?.join(TOKEN_DIR_NAME).join(TOKEN_FILE_NAME))
     }
 
     /// 规范默认位置的令牌文件。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`TokenFile::default_path`]。
     pub fn at_default_path() -> Result<Self, SecurityError> {
         Ok(Self::new(Self::default_path()?))
     }
@@ -954,32 +773,6 @@ impl TokenFile {
     }
 
     /// 写入令牌，权限强制 `0600`（目录 `0700`）。
-    ///
-    /// ## 原子落盘（`[ARCH-SEC-004]` 的三阶段，本轮修复）
-    ///
-    /// 1. 同目录临时文件 `session.token.tmp-{pid}-{nonce}`，**创建时**就是 `0600`
-    ///    （`OpenOptions::mode` + `create_new`，不是"先建宽权限再 `chmod`"）；
-    /// 2. 写完 `token` + `\n` 之后 `sync_all()`（`fsync`），数据真正进非易失介质；
-    /// 3. 同目录 `rename` 覆盖目标 —— 目标要么是**旧的完整文件**，要么是**新的完整文件**，
-    ///    不存在"0 字节"或"半截"的中间态。
-    ///
-    /// 最后把**目录项**也 `fsync`（`[ARCH-SEC-004]` 第 3.5 步）。
-    ///
-    /// 格式**不变**：`64 位小写十六进制 + "\n"`（既有部署的旧令牌原样可读）。
-    ///
-    /// 已存在且权限宽松的目标会被**整份替换**成 `0600` 的新文件（不是原地 `chmod`）。
-    ///
-    /// ## 并发语义（多进程）
-    ///
-    /// 临时文件名含 PID 与进程内序号，因此两个进程**不会**撞名（`create_new` 只会
-    /// 因自己重名而失败）。两个进程同时 `save` 是"后写者赢"，最后一个 `rename`
-    /// 决定磁盘内容 —— 与修复前的"后写者赢（原地覆盖）"语义相同，但**任何一个进程
-    /// 的任何时刻**读到的都是完整令牌，不会再读到半截文件。
-    ///
-    /// # Errors
-    ///
-    /// 非 Unix 平台返回 [`SecurityError::UnsupportedPlatform`]；I/O 失败。
-    /// 失败路径会清掉本次的临时文件，**目标文件保持逐字节不变**。
     #[cfg(unix)]
     pub fn save(&self, token: &BearerToken) -> Result<(), SecurityError> {
         use std::os::unix::fs::PermissionsExt as _;
@@ -997,7 +790,6 @@ impl TokenFile {
         fs::create_dir_all(&parent).map_err(io)?;
         fs::set_permissions(&parent, fs::Permissions::from_mode(TOKEN_DIR_MODE)).map_err(io)?;
 
-        // 第 1 步: 同目录临时文件。`create_new` + `mode(0600)` ⇒ 文件**一出生**就是 0600。
         let temp = parent.join(format!(
             "{TOKEN_FILE_NAME}{TOKEN_TEMP_INFIX}{}-{:x}",
             std::process::id(),
@@ -1012,7 +804,6 @@ impl TokenFile {
             });
         }
 
-        // 第 3.5 步: 目录项也要落盘, 否则"文件在了"这件事可能还只在页缓存里。
         match fs::File::open(&parent) {
             Ok(handle) => handle.sync_all().map_err(io)?,
             Err(source) => return Err(io(source)),
@@ -1021,9 +812,6 @@ impl TokenFile {
     }
 
     /// 第 1、2、3 步的本体：写临时文件 → `sync_all` → 同目录 `rename`。
-    ///
-    /// 返回 `std::io::Result` 而不是 [`SecurityError`]：错误路径由调用方统一带上路径
-    /// （临时文件路径是诊断信息，目标路径才是运维要看的路径）。
     #[cfg(unix)]
     fn write_temp_then_replace(&self, temp: &Path, token: &BearerToken) -> std::io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt as _;
@@ -1036,30 +824,12 @@ impl TokenFile {
                 .open(temp)?;
             file.write_all(token.expose().as_bytes())?;
             file.write_all(b"\n")?;
-            // `flush` 只把 `BufWriter` 之类的用户态缓冲交给内核；裸 `File` 本来就无缓冲。
-            // 真正保证"数据进非易失介质"的是 `sync_all`（`fsync`）。
             file.sync_all()?;
         }
         fs::rename(temp, &self.path)
     }
 
     /// Windows：用 owner-only ACL **等价**落实 `0600`，收不紧就 fail-closed。
-    ///
-    /// POSIX 的 `0600` 在 Windows 上没有权限位可写，因此这里做的是**语义等价**
-    /// 而不是放宽：
-    /// 1. 同目录临时文件 `create_new`，写完 `sync_all()`（FlushFileBuffers 等价）；
-    /// 2. 在**同一个临时文件句柄**上用 SID allowlist 设 DACL：只给当前用户
-    ///    读/写/删除（至少含 `FILE_GENERIC_READ`），并置
-    ///    `PROTECTED_DACL_SECURITY_INFORMATION`；
-    /// 3. 仍在同一个句柄上读回 DACL 复核（[`win_acl::is_owner_only_handle`]）：
-    ///    除当前用户 SID 的 allow ACE 外不能有第二个 allow ACE，DACL 必须
-    ///    protected 且没有继承 ACE；
-    /// 4. 复核通过后才关闭临时文件，用 `MoveFileExW(REPLACE_EXISTING |
-    ///    WRITE_THROUGH)` 替换目标 —— 不再先 `remove_file` 再 `rename`。
-    ///
-    /// # Errors
-    ///
-    /// SID 取不到 / ACL 收不紧 / 原子替换失败 / I/O 失败。失败路径保留目标原文件。
     #[cfg(windows)]
     pub fn save(&self, token: &BearerToken) -> Result<(), SecurityError> {
         let path_text = self.path.display().to_string();
@@ -1111,25 +881,12 @@ impl TokenFile {
     }
 
     /// 非 Unix / 非 Windows 平台：明确拒绝，不静默放过。
-    ///
-    /// # Errors
-    ///
-    /// 永远返回 [`SecurityError::UnsupportedPlatform`]。
     #[cfg(all(not(unix), not(windows)))]
     pub fn save(&self, _token: &BearerToken) -> Result<(), SecurityError> {
         Err(SecurityError::UnsupportedPlatform)
     }
 
     /// 读取令牌，并**校验**权限位恰好是 `0600`。
-    ///
-    /// 内容校验是**全部**而非只看长度：空文件、只有空白、长度不对、含非十六进制字符
-    /// 一律明确报错（空文件走 [`SecurityError::MalformedTokenFile`]，其余走
-    /// [`SecurityError::MalformedToken`]）。**没有**"读不出来就当没有"的分支 ——
-    /// 静默重新生成会换掉一个可能正被另一个进程使用的令牌。
-    ///
-    /// # Errors
-    ///
-    /// 非 Unix 平台、路径是符号链接、权限不是 `0600`、内容不是 64 位十六进制。
     #[cfg(unix)]
     pub fn load(&self) -> Result<BearerToken, SecurityError> {
         use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
@@ -1139,24 +896,17 @@ impl TokenFile {
             source,
         };
 
-        // 第 1 步（诊断 + 非 Linux 兜底）：按路径 lstat 一次，识别 symlink，并记下
-        // (dev, ino)。这份元数据**不作为权限判据** —— 它会随路径被替换而过期。
         let path_meta = fs::symlink_metadata(&self.path).map_err(io)?;
         if path_meta.file_type().is_symlink() {
             return Err(SecurityError::TokenPathIsSymlink { path: path_text });
         }
 
-        // 第 2 步（消除 TOCTOU 的核心）：O_NOFOLLOW 打开，拿到指向"打开那一刻那个
-        // inode"的 fd；此后所有检查与读取都针对这个 fd，路径再被 rename / 换成
-        // symlink 都不影响。即便某平台 O_NOFOLLOW_FLAG 为 0，第 3 步的 (dev, ino)
-        // 对比仍会拒绝被替换的路径。
         let mut file = fs::OpenOptions::new()
             .read(true)
             .custom_flags(O_NOFOLLOW_FLAG)
             .open(&self.path)
             .map_err(io)?;
 
-        // 第 3 步：fd metadata（fstat）—— 类型、身份、权限都来自同一 inode。
         let meta = file.metadata().map_err(io)?;
         if !meta.file_type().is_file() {
             return Err(SecurityError::NotARegularFile {
@@ -1179,10 +929,8 @@ impl TokenFile {
             });
         }
 
-        // 第 4 步：从 fd 读，而不是按路径 read_to_string —— 与第 2/3 步同一个 inode。
         let mut text = String::new();
         file.read_to_string(&mut text).map_err(io)?;
-        // 空白文件**单独命名**，这样运维一眼能分辨"崩溃留空文件"与"文件被人塞了垃圾"。
         if text.trim().is_empty() {
             return Err(SecurityError::MalformedTokenFile {
                 path: path_text,
@@ -1197,18 +945,6 @@ impl TokenFile {
     }
 
     /// Windows：读取令牌，并在**同一个文件句柄**上完成安全判定。
-    ///
-    /// 判定对象与 Unix 那条逐字同义："这个文件是不是只有属主能读"。Windows
-    /// 没有权限位，因此这里用 `GetSecurityInfo` 读回 DACL，按**当前用户 SID**
-    /// 做 allowlist 判定；不再调用 `icacls`、也不再按路径二次 `read_to_string`。
-    ///
-    /// `open_no_reparse` 用一次 `CreateFileW`（Rust `OpenOptions`）打开，
-    /// `FILE_FLAG_OPEN_REPARSE_POINT` + `FILE_ATTRIBUTE_REPARSE_POINT` 双重拒绝
-    /// symlink/junction；之后的属性、ACL、内容读取全部针对同一个句柄。
-    ///
-    /// # Errors
-    ///
-    /// 路径是 reparse point、ACL 不是 owner-only、内容不是 64 位十六进制、I/O 失败。
     #[cfg(windows)]
     pub fn load(&self) -> Result<BearerToken, SecurityError> {
         let path_text = self.path.display().to_string();
@@ -1227,40 +963,18 @@ impl TokenFile {
     }
 
     /// 非 Unix / 非 Windows 平台：明确拒绝，不静默放过。
-    ///
-    /// # Errors
-    ///
-    /// 永远返回 [`SecurityError::UnsupportedPlatform`]。
     #[cfg(all(not(unix), not(windows)))]
     pub fn load(&self) -> Result<BearerToken, SecurityError> {
         Err(SecurityError::UnsupportedPlatform)
     }
 
     /// 读取已有令牌；不存在则生成并落盘。
-    ///
-    /// 返回 `(令牌, 是否新建)`。
-    ///
-    /// ## 失败语义（T-FIX-135 收紧）
-    ///
-    /// 这里**不再**用 `exists()` 做安全判断：先直接 `load()`，只有底层
-    /// `CreateFileW` 返回 `NotFound` 才生成新令牌；symlink / 悬空 symlink /
-    /// 权限不安全 / 空文件 / 半截文件一律沿 `load()` 的错误返回，绝不静默重建。
-    ///
-    /// **为什么是拒绝而不是重新生成**：这个文件可能正被另一个进程（`yeban-app`
-    /// 的 `--enable-ui-mcp-http`，或另一个 `yeban-mcp --enable-mcp-http`）用来鉴权。
-    /// 静默换掉令牌会让那个进程的已授权客户端全部开始 401。拒绝是可恢复的：
-    /// 人确认没有进程在用之后删掉文件，下次启动就重新生成（判据 D 钉住这条路）。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`TokenFile::load`] / [`TokenFile::save`]。
     pub fn load_or_create(&self) -> Result<(BearerToken, bool), SecurityError> {
         match self.load() {
             Ok(token) => Ok((token, false)),
             Err(SecurityError::Io { source, .. })
                 if source.kind() == std::io::ErrorKind::NotFound =>
             {
-                // fail-closed: 熵源不可用时直接返回错误，绝不落盘弱令牌。
                 let generated = BearerToken::try_generate()?;
                 self.save(&generated.token)?;
                 Ok((generated.token, true))
@@ -1271,10 +985,6 @@ impl TokenFile {
 }
 
 /// 填充操作系统熵源（Unix）。
-///
-/// # Errors
-///
-/// 打不开 / 读不满 [`OS_ENTROPY_PATH`]。
 #[cfg(unix)]
 pub fn fill_os_random(buf: &mut [u8]) -> Result<(), SecurityError> {
     let mut file = fs::File::open(OS_ENTROPY_PATH)
@@ -1284,38 +994,18 @@ pub fn fill_os_random(buf: &mut [u8]) -> Result<(), SecurityError> {
 }
 
 /// 非 Unix 平台没有统一的熵源路径。
-///
-/// # Errors
-///
-/// 永远返回 [`SecurityError::UnsupportedPlatform`]。
 #[cfg(all(not(unix), not(windows)))]
 pub fn fill_os_random(_buf: &mut [u8]) -> Result<(), SecurityError> {
     Err(SecurityError::UnsupportedPlatform)
 }
 
 /// Windows 上的 OS 熵源。
-///
-/// T-FIX-135 前这里用 `RandomState` 的 SipHash 输出拼字节；那只是一种
-/// 带随机种子的哈希，不是 OS 的 256-bit 随机源。现在直接走 `getrandom`
-/// 的 Windows 后端（BCryptGenRandom / RtlGenRandom），一次填满调用方给的
-/// 整个缓冲区；失败 fail-closed，绝不退回确定性混合器。
-///
-/// # Errors
-///
-/// `getrandom` 返回错误（例如 Windows 随机源不可用）时返回
-/// [`SecurityError::EntropyUnavailable`]。
 #[cfg(windows)]
 pub fn fill_os_random(buf: &mut [u8]) -> Result<(), SecurityError> {
     getrandom::fill(buf).map_err(|error| SecurityError::EntropyUnavailable(error.to_string()))
 }
 
 /// Windows 上"`0600` 等价"的唯一实现点。
-///
-/// T-FIX-135 把这条腿从 `icacls` 文本 + 主体名黑名单改成**句柄上的 SID
-/// allowlist**：`GetSecurityInfo` 读 DACL，`GetExplicitEntriesFromAclW` 逐条
-/// 比较当前用户 SID；保存时用 `SetEntriesInAclW` + `SetSecurityInfo` 只授
-/// 当前用户读/写/删除，并置 protected。所有 unsafe 调用都关在这个模块里，
-/// 外部只调用安全包装。
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod win_acl {
@@ -1738,10 +1428,6 @@ mod win_acl {
 static TOKEN_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// 确定性回退熵源：splitmix64 混合"时间 + PID + 栈地址 + 计数器"。
-///
-/// T-FIX-32 起生产路径**不再**用它（熵失败 fail-closed，绝不降级），
-/// 仅保留在测试构建里钉住历史混合器的可复现性，因此 `#[cfg(test)]` —— 生产
-/// 二进制里彻底不含这条弱熵路径。
 #[cfg(test)]
 fn fill_deterministic(buf: &mut [u8]) {
     let nanos = std::time::SystemTime::now()

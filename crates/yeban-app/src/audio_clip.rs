@@ -1,55 +1,4 @@
 //! 音频片段音源：把工程里**已摆放**的 `ClipContent::Audio` 从归档资产池搬进离线母带。
-//!
-//! ## 为什么需要它
-//!
-//! `EngineSnapshot::from_project` 的文档说得很清楚：`ClipContent::Audio` **不产生声音**
-//! （`crates/yeban-engine/src/snapshot.rs` 的 `project_schedules` 第 5 条）⇒ 走引擎音源的
-//! `--export-wav` 对音频摆放**全程静音**。MCP 的渲染器（`crates/yeban-mcp/src/domain/render.rs`
-//! 的 `AudioClipSource`）**已经**真的渲染它们；本模块把**同一套语义**接到 app 的离线导出上。
-//!
-//! ## 语义（逐条对齐 MCP 的 `render_clip_math` / `AudioClipSource`，⛔ 不另立规则）
-//!
-//! | 维度 | 口径 |
-//! | :--- | :--- |
-//! | 帧区间 | `[ticks_to_frames(start), ticks_to_frames(start + max(duration, 1)))`，四舍五入、终点至少 `start + 1`。这里**复用引擎的** [`samples_per_tick`] / [`tick_to_sample`]（与 `EngineSnapshot` 的排程同一个函数），而不另写一份换算。 |
-//! | 循环展开 | ⭐ `#249` / `[ADR-0010 D4]`：与引擎、MCP **同一份** `ClipPlacement::loop_repeat()`；循环区间 `[start, end)` 每一遍只搬对应素材段（`source_offset`），区间之前的内容（pickup）原样播一遍。不循环 / `end >= D` / 关掉 ⇒ 单个从摆放素材内起点读的区间；旧工程该起点为 0 ⇒ **逐位等于**展开之前。 |
-//! | 硬切 | 摆放时值之外一律不加；素材比区间长就截断，比区间短就留静音尾巴。 |
-//! | 叠加 | **累加**（调用方已清零）；同一素材的多个 span 按 `(start, end, source_offset, 增益位型)` 全序依次累加（[ARCH-DET-002]，浮点加法不满足结合律）。 |
-//! | 增益 | `db_to_linear(clip.gain_db + track.volume_db)`（一次超越函数；非有限按 0 dB），`mute`/`solo` 门控与 MCP 的 `combined_gain_db` 同式。 |
-//! | 声相 | `pan == 0` ⇒ `(gain, gain)`；否则 `yeban_engine::mixer::pan_gains`（与 MCP 同一条等功率曲线）。 |
-//! | 声道 | `Identity` / `MonoToAll` / `StereoToMono`；其余组合**拒绝**（⛔ 不悄悄丢声道）。 |
-//!
-//! ## 三条**如实登记**的 app 侧差异（⛔ 不假装与 MCP 完全一致）
-//!
-//! 1. **WAV 解码与 MCP 共用同一个入口**：资产字节在 `ProjectArchive.assets` 里（内存），
-//!    本模块的 WAV 腿直接调 `yeban_decode::decode_bytes`（symphonia）—— 与 MCP 渲染腿
-//!    （`crates/yeban-mcp/src/domain/render.rs`）**同一个函数、同一份 `DecodeOptions::default()`**。
-//!    此前本腿写临时文件走 `hound` 的 `read_plain_wav`，它对 `byteRate ≠ block_align × 采样率`
-//!    的 WAV 直接拒绝，而 symphonia 不校验 `byteRate`、解码成功 ⇒ 同一资产在 CLI 静默跳过、
-//!    在 MCP 正常出声。统一到**宽容腿**后两腿判定一致（判据见本文件单元测试
-//!    `a_wav_with_a_wrong_byte_rate_decodes_like_the_mcp_leg` 与
-//!    `tests/export_wav_audio_clips.rs` 的同名集成判据）。
-//!    ⛔ 不另写第二份 WAV 解析器；AIFF 仍走本模块自己的 `decode_aiff_bytes`
-//!    （`yeban-decode` 明确不启用 AIFF，见该函数的文档）。
-//! 2. **离线导出这条支路也重采样**（⭐ 任务单 `#141` 闭合了 `#138` 留下的另一半）：
-//!    解码后的素材率 ≠ 导出率时，`decode_checked` 调用**实时注入侧同一个**
-//!    [`crate::audio_inject::resample_to_target`]（＝ `yeban_decode::resample_interleaved`，
-//!    rubato sinc，[ARCH-DSP-002] / D26 的唯一实现），把样本转到导出率再交给渲染。
-//!    ⛔ 没有第二份重采样器、⛔ 没有第二份"钉帧数"逻辑。
-//!    ⛔ 绝不"改个采样率标签"（那是改时长）或"丢帧"（那是改音高）—— 两者都是静默的错误音频。
-//!    ⚠ **仍不能处理的形态照旧响亮跳过**：声道无法映射（例如 3 声道 → 立体声母线）、
-//!    坏 WAV、重采样失败 ⇒ 逐字原因进 `audio_clips_skipped`，且导出报告里
-//!    `audio-clips(rendered=… skipped=…)` 的计数**明说少了几段**（⛔ 不静默少一段）。
-//! 3. **多声道归一化**：共享的 `read_plain_wav_mono_f32` 会把多声道折成**第 0 声道**，
-//!    而 MCP 支持 `Identity`（立体声素材进立体声母线）。⇒ 本模块取 `decode_bytes` 的
-//!    **保留声道数**的交织 `f32` 样本。归一化由 symphonia 完成，分母同为 `2^(bits-1)`
-//!    （`#254` 已实测两侧对整数素材逐位相同），⛔ 本模块不再自带第二张归一化表。
-//!
-//! ## 本模块只服务**离线导出**（实时那半在 `crate::audio_inject`）
-//!
-//! 本模块只在离线导出（`render_core` → `RenderPlan::execute` 的源）里被构造。
-//! 实时快照的音频 PCM 注入与采样率转换住 `crate::audio_inject`（`#136`／`#138`），
-//! ⛔ 本模块不参与实时回调。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -72,9 +21,6 @@ use yeban_render::wav::read_plain_wav;
 type AudioTransformKey = (AssetHash, u32, u32);
 
 /// 一份已解码的素材：交织 `f32` ＋ 声道数 ＋ 采样率 ＋ 帧数。
-///
-/// ⚠ 两个来源：`decode_asset_bytes`（实时注入侧）保留**素材自身**的采样率；
-/// `decode_checked`（离线导出侧）在两率不同时已把样本换成**导出率**（`#141`）。
 #[derive(Debug)]
 pub(crate) struct DecodedAsset {
     /// 交织 `f32`（归一化到 `[-1, 1]`）。
@@ -82,7 +28,6 @@ pub(crate) struct DecodedAsset {
     /// 素材原始声道数（决定声道布局映射）。
     source_channels: u16,
     /// 本份样本的采样率（Hz）—— 实时注入侧按它决定是否重采样（`#138`）；
-    /// 离线导出侧由 `decode_checked` 换算到导出率（`#141`）。
     sample_rate: u32,
     /// 帧数（= 样本数 / 声道数）。
     frames: u64,
@@ -90,9 +35,6 @@ pub(crate) struct DecodedAsset {
 
 impl DecodedAsset {
     /// 拆成交织样本 ＋ 声道数 ＋ 采样率（注入侧要 `Vec<f32>` 进 `Arc<[f32]>`）。
-    ///
-    /// `frames` 不进返回值：它是 `samples.len() / channels`，而引擎的
-    /// `AudioPcm::new` 会**现算**一次（同一份事实，⛔ 不搬第二份）。
     #[must_use]
     pub(crate) fn into_parts(self) -> (Vec<f32>, u16, u32) {
         (self.samples, self.source_channels, self.sample_rate)
@@ -152,27 +94,6 @@ pub(crate) struct TrackClips {
 }
 
 /// 一条轨道的**声相增益**（`(左, 右)`）—— 离线导出里**唯一**的声相入口。
-///
-/// ⭐ `#251`：音频片段路径与 MIDI 振荡器路径（引擎乐器 / 最小音源）都调本函数，
-/// 因此两边不可能漂移成两条曲线。
-///
-/// ⭐ `#255`：**采样器路径也调本函数**（两条入口：`--sfz` 旁路由
-/// [`crate::sfz_load::SfzTrackSource::with_pan`] 接收；绑定了 `TrackV3.sampler` 的
-/// 引擎轨仍是引擎乐器源，由 `EngineTrackSource::with_pan` 接收）—— ⭐ `#274` 起
-/// MCP 的采样器轨也走 `EngineTrackSource::with_pan` ⇒ **全部路径**（片段 / MIDI /
-/// 两条采样器入口）共用同一条等功率曲线与同一条 `pan = 0` 快路径。
-///
-/// - `pan == 0`（或非有限）⇒ `(1.0, 1.0)`。乘 `1.0` 是 IEEE 恒等 ⇒ 居中工程的导出
-///   字节与接线前**逐位相同**（`pan = 0` 是绝大多数工程；这条恒等也是正对照的判据）。
-/// - 否则走引擎的等功率曲线 [`pan_gains`]（`θ = (pan + 1)·π/4`）。它与 MCP 的
-///   `render.rs::pan_gains` 是**同一条**曲线、衰减律同源于
-///   `project.audio_config.pan_law` —— ⛔ 本模块不另写第二份 `cos`/`sin`。
-///
-/// ⚠ 只返回**声相**那一半：轨增益（推子 × 可闻门）由调用方另乘，⛔ 不在这里重复。
-///
-/// ⭐ 任务单 `#257`：“居中 = 不衰减”这条恒等规则搬进
-/// [`yeban_render::automation::centered_pan_gains`]，与**声相自动化**共用同一个入口
-/// ⇒ 同一 `pan` 值下静态轨与自动化曲线逐位同解。数值与搬前完全相同。
 #[must_use]
 pub(crate) fn track_pan_gains(
     project: &YebanProjectV1,
@@ -184,18 +105,8 @@ pub(crate) fn track_pan_gains(
 }
 
 /// 单个 tick 的绝对帧（与 [`clip_frame_span`] 及引擎快照**同源**的换算）。
-///
-/// tempo-aware（`#339` / `[ADR-0021]`；issue ISS-MX4FDIJ3-D9DE67）：
-/// - **空 tempo_map** ⇒ 走 [`tick_to_sample`] / [`samples_per_tick`]，与 `#339` 之前
-///   逐位相同（兼容性承诺，与引擎 `TickTimebase::sample_at` 的空表分支同式）；
-/// - **非空** ⇒ 走 [`TempoMap::frames_at_tick`]，与引擎 `TickTimebase::sample_at`
-///   **同一个函数**（分段积分，速度点含在该段内）。
-///
-/// `#249` 的循环展开要用它算"循环区间起点 / 终点"的帧位置。
 fn tick_frame(tick: u64, tempo: &TempoMap, sample_rate: u32) -> i64 {
     let frame = if tempo.is_constant() {
-        // 与引擎 `TickTimebase::sample_at` 空表分支逐字同式：省一次分支，且让
-        // "空表 = 旧行为"在代码上显然（逐位不变判据依赖这条）。
         tick_to_sample(tick, samples_per_tick(tempo.base_bpm(), sample_rate))
     } else {
         tempo.frames_at_tick(tick, yeban_model::PPQ, sample_rate)
@@ -219,10 +130,6 @@ fn scale_clip_frames(frames: i64, stretch_ratio: f32) -> i64 {
 }
 
 /// 摆放的帧区间 `[start, end)`：**与引擎 `TickTimebase` 同源**的每 tick 帧换算。
-///
-/// 空表逐位等于旧实现（`ticks_to_frames` = `tick_to_sample(tick, samples_per_tick)`）；
-/// 非空按 tempo_map 分段积分。这样片段 span、显式 fade 帧数、循环展开、take 组
-/// comp 切段**四处**都走同一条 tempo-aware 时间基，不会出现"只补一处"的口径分叉。
 fn clip_frame_span(
     start_tick: u64,
     duration_ticks: u64,
@@ -236,15 +143,6 @@ fn clip_frame_span(
 }
 
 /// 解析一条轨道上全部**可渲染**的音频摆放。
-///
-/// `cache` 按资产哈希缓存解码结果（同一素材只解码一次）；`skipped` 收集**如实跳过**的原因。
-/// `static_pan_suppressed` 与 [`crate::render_core::track_pan_of`] 同一个开关（任务单
-/// `#257`）：这条轨有**非恒等**的 `TrackPan` 自动化 ⇒ 片段增益里不带静态声相
-/// （`(1.0, 1.0)`），声相由源输出之后的自动化门**只乘一次**。
-///
-/// `static_volume_suppressed`（任务单 `#296`）：这条轨是**总线节点**（有入边）⇒
-/// 推子改由 `RenderPlan` 的输出级乘，片段增益里**不带** `TrackV3::volume_db`
-/// （可闻门仍在）。否则"自有音源"会被乘两次。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_track_clips(
     project: &YebanProjectV1,
@@ -263,10 +161,7 @@ pub(crate) fn resolve_track_clips(
         span_count: 0,
     };
     let track = some_or_return!(project.tracks.get(&track_id), empty);
-    // tempo-aware 时间基（issue ISS-MX4FDIJ3-D9DE67）：空表逐位不变，
-    // 非空与引擎 TickTimebase 同源；投影一次供 span/fade/循环/comp 四处复用。
     let tempo = project.tempo();
-    // solo 语义与 MCP 的 `build_source` 同式（只作用于源轨）。
     let any_solo = project.any_solo_excluding_master();
     let audible = !track.mute && (!any_solo || track.solo || track.solo_safe);
     let track_volume_db = if static_volume_suppressed {
@@ -276,9 +171,6 @@ pub(crate) fn resolve_track_clips(
     } else {
         0.0
     };
-    // T-FIX-374：先把本轨全部音频摆放的帧区间与显式 fade 收齐，由模型层
-    // 唯一一份 `plan_fade_windows` 规划（含重叠自动等功率交叉淡化），再按
-    // 摆放身份贴回每个 span。
     let mut fade_entries: Vec<(EntityId, ClipFadeInterval)> = Vec::new();
     for placement in track.clips.values() {
         if placement.muted {
@@ -353,8 +245,6 @@ pub(crate) fn resolve_track_clips(
         ));
     }
     fade_entries.sort_by_key(|(_, interval)| interval.start);
-    // 渲染只消费窗口；包含式重叠的"无 XF"诊断由 TUI / MCP 回执读同一份 FadePlan，
-    // ⛔ 不在这里另算第二套，也不把"窗口没扩展"当成"没有重叠"。
     let fade_plan = plan_fade_windows(
         &fade_entries
             .iter()
@@ -368,21 +258,15 @@ pub(crate) fn resolve_track_clips(
         .filter(|(_, window)| !window.is_empty())
         .map(|((id, _), window)| (*id, Arc::new(window.clone())))
         .collect();
-    // 每个资产 → 它在这条轨道上的摆放区间（BTreeMap 的哈希序 = 确定的叠加顺序）。
-    // 键里带变换位型：同一素材的原速/拉伸/移调是**三份不同的 PCM**，不能共用
-    // 一个源（否则一种参数会静默串到另一种摆放上）。
     let mut per_asset: BTreeMap<AudioTransformKey, (Arc<DecodedAsset>, Vec<ClipSpan>)> =
         BTreeMap::new();
     let mut transform_cache: BTreeMap<(AssetHash, u32, u32), Result<Arc<DecodedAsset>, String>> =
         BTreeMap::new();
-    // `#241` 的口径：`placements` 数**摆放**，`span_count` 数**循环展开后的区间**。
     let mut placements_total = 0u64;
     for placement in track.clips.values() {
         if placement.muted {
             continue;
         }
-        // T-FIX-637：带 take 组的摆放按 comp 区间逐段解析（每段可能是不同资产/增益）。
-        // 与实时侧 engine::audio_clip 同一份模型投影（rendered_placement_segments）。
         if project.take_groups.contains_key(&placement.id) {
             placements_total = placements_total.saturating_add(1);
             if !audible {
@@ -534,17 +418,12 @@ pub(crate) fn resolve_track_clips(
         }
         let clip_gain_db = if gain_db.is_finite() { *gain_db } else { 0.0 };
         let gain = db_to_linear(clip_gain_db + track_volume_db);
-        // ⭐ `#251`：声相走 [`track_pan_gains`] —— 与 MIDI 路径**同一条**曲线
-        //    （`pan == 0` ⇒ `(1.0, 1.0)`，乘上去逐位不变）。
-        // ⭐ `#257`：有非恒等 `TrackPan` 自动化时静态声相在这里**关掉**，由
-        //    `AutomationPan` 在源输出之后乘自动化位置（同一条曲线、只乘一次）。
         let (pan_l, pan_r) = if static_pan_suppressed {
             (1.0, 1.0)
         } else {
             track_pan_gains(project, track)
         };
         let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
-        // T-FIX-488：摆放的素材内起点（帧）。`None` = 旧工程/未裁剪 ⇒ 0，逐位不变。
         let source_start = scale_clip_frames(
             i64::try_from(placement.source_start_samples.unwrap_or(0))
                 .unwrap_or(i64::MAX)
@@ -584,9 +463,6 @@ pub(crate) fn resolve_track_clips(
             base_end.saturating_sub(base_start),
             transform.stretch_ratio,
         ));
-        // 手动相位对齐：片段采样偏移在 tick→帧换算**之后**加，负值结果夹到 0
-        // （与 `micro_timing_ticks` 负值夹 0 同一条口径）。`source_offset` 与
-        // 循环周期是 tick 差值，移位下不变 ⇒ 下面只移 span 边界，不动那两处。
         let offset = i64::from(placement.offset_samples.unwrap_or(0));
         let shift = |frame: i64| frame.saturating_add(offset).max(0);
         let (base_start, base_end) = (shift(base_start), shift(base_end));
@@ -618,9 +494,6 @@ pub(crate) fn resolve_track_clips(
             .entry(key)
             .or_insert_with(|| (Arc::clone(&transformed), Vec::new()));
         if let Some(repeat) = placement.loop_repeat() {
-            // `#249` / `[ADR-0010 D4]`：与 MCP 的 `render.rs` 逐条同式 ——
-            // 循环区间 `[start, end)` 对应的素材段（`source_offset`），
-            // 第一遍之前的内容（若有）原样播一遍。
             let base_start_frames = tick_frame(placement.start_tick, &tempo, sample_rate);
             let region_start_frames = tick_frame(
                 placement.start_tick.saturating_add(repeat.start_tick),
@@ -641,8 +514,6 @@ pub(crate) fn resolve_track_clips(
                 sample_rate,
             );
             if period_frames == 0 {
-                // tick 太短、帧换算后不足一帧 ⇒ 没有可重复的区间，
-                // 按单遍播放（不静默丢内容；与 MCP 同一条守卫）。
                 entry.1.push(ClipSpan {
                     start: base_start,
                     end: base_end,
@@ -652,7 +523,6 @@ pub(crate) fn resolve_track_clips(
                     fade_window: fade_window.clone(),
                 });
             } else {
-                // 区间之前的内容：播放一遍（从摆放的素材内起点开始）。
                 if region_start_frames > base_start_frames {
                     entry.1.push(ClipSpan {
                         start: shift(base_start_frames),
@@ -686,8 +556,6 @@ pub(crate) fn resolve_track_clips(
                 }
             }
         } else {
-            // `None` ＝ 不循环（含 `end >= duration` / 关掉 / 非法区间）⇒
-            // 单 span，从摆放的素材内起点读；旧工程 `source_start = 0` ⇒ 逐位不变。
             entry.1.push(ClipSpan {
                 start: base_start,
                 end: base_end,
@@ -726,9 +594,6 @@ pub(crate) fn resolve_track_clips(
 }
 
 /// 按片段参数把已解码素材整段变成新 PCM（离线/控制线程一次性）。
-///
-/// 恒等参数直接返回原 `Arc`（⛔ 不复制 ⇒ 旧工程逐位不变）。非恒等调用
-/// `yeban-dsp` 的唯一弹性实现，失败原因逐字返回给调用方进 `skipped`。
 fn transformed_asset(
     asset: &Arc<DecodedAsset>,
     transform: AudioClipTransform,
@@ -781,16 +646,6 @@ fn resolve_asset(
 }
 
 /// 校验哈希 ⇒ 解码 ⇒ 采样率不符则**重采样到导出率**（⭐ `#141`）。
-///
-/// 重采样复用实时注入侧的 **同一个** [`crate::audio_inject::resample_to_target`]
-/// （＝ `yeban_decode::resample_interleaved`，rubato sinc）：输出帧数被钉到
-/// `ceil(源帧数 × 导出率 / 素材率)`，因此**时长不变、音高不变**（⛔ 不是"改标签"）。
-///
-/// 两率相同 ⇒ **原样返回解码结果**（⛔ 不复制、⛔ 不滤波 ⇒ 逐位不变；判据见本文件
-/// 单元测试 `same_rate_decode_is_bit_identical_to_the_plain_decoder`）。
-///
-/// 重采样失败 ⇒ 返回**逐字原因**（调用方 `AssetResolution::Skipped` ⇒ 进导出报告），
-/// ⛔ 不静默替换成静音。
 fn decode_checked(
     hash: &AssetHash,
     bytes: &[u8],
@@ -821,13 +676,6 @@ fn decode_checked(
 }
 
 /// 校验哈希 ⇒ 解码（**不**比对采样率）。
-///
-/// 任务单 `#136`／`#138` 的实时注入侧复用它：采样率**换算**由
-/// `crate::audio_inject` 在注入前做（`#138`：重采样到快照率）；引擎的
-/// `EngineSnapshot::with_audio_asset` 仍是**最后一道**拒绝（采样率不符 ⇒
-/// `AudioClipError::SampleRateMismatch`，⛔ 不在 app 侧删它）。这里只负责"字节是不是
-/// 它声明的那个哈希"与"WAV 能不能解码"两件事 —— 与离线 `decode_checked` 的**前两步
-/// 逐字相同**，⛔ 没有第二份解码器。
 pub(crate) fn decode_asset_bytes(hash: &AssetHash, bytes: &[u8]) -> Result<DecodedAsset, String> {
     let actual = AssetHash::of_bytes(bytes);
     if actual != *hash {
@@ -835,8 +683,6 @@ pub(crate) fn decode_asset_bytes(hash: &AssetHash, bytes: &[u8]) -> Result<Decod
             "资产池里的字节与声明的 SHA-256 不符（声明 {hash}，实际 {actual}）"
         ));
     }
-    // ⭐ `#152`：容器里可以放**源文件原样字节**（Logic demo 的 `.aif` 就是 AIFF/PCM）。
-    // 这不改变"唯一一份归一化表"：解码后仍走下面同一个 `DecodedAsset` 形状。
     if bytes.len() >= 12 && &bytes[..4] == b"FORM" {
         if &bytes[8..12] == b"AIFC" {
             return Err("AIFC（压缩 AIFF）不在本仓支持面内（只支持未压缩 AIFF/PCM）".to_owned());
@@ -849,13 +695,6 @@ pub(crate) fn decode_asset_bytes(hash: &AssetHash, bytes: &[u8]) -> Result<Decod
 }
 
 /// AIFF（`FORM`/`AIFF`，**未压缩 PCM**）解码：16 / 24 / 32-bit 大端整数。
-///
-/// 为什么 app 侧自己读：`yeban-render` 的 `read_plain_wav` 是 WAV 专用（`#152` 的
-/// 容器要放 Logic demo 的 `.aif` 原样字节，而 `yeban-decode` 明确不启用 AIFF）。
-/// 只覆盖 AIFF 的 PCM 子集；`AIFC`（压缩变体）**明确拒绝**，⛔ 不猜压缩格式。
-///
-/// 读法与公开的 AIFF 结构一致：`COMM` 给声道/帧/位深/80-bit 采样率，`SSND` 给
-/// 大端交织样本。所有长度都做边界检查 → 畸形文件返回逐字原因（⛔ 不 panic）。
 fn decode_aiff_bytes(bytes: &[u8]) -> Result<DecodedAsset, String> {
     let mut channels: Option<u16> = None;
     let mut declared_frames: Option<u64> = None;
@@ -999,10 +838,6 @@ fn read_extended_80(bytes: &[u8]) -> Result<u32, String> {
     if exponent == 0 || mantissa == 0 {
         return Ok(0);
     }
-    // ⭐ `#234`：这里的 `powi` **不**换成 `libm` —— 底数恒为 `2`、指数是整数 ⇒ 结果
-    // 是 2 的整数次幂；对**全部有效采样率**（1 Hz–384 kHz ⇒ 指数 `0..=18`）逐位精确、
-    // 与宿主 libm 的实现无关（`powi` 是整数指数求幂，不是超越函数）⇒ 不进 `libm` 收口面。
-    // 极端非规格化输入（|指数| > 1022）由下面的有限性／正数检查兜住，同样不产生音频字节。
     let value = (mantissa as f64 / (1u64 << 63) as f64) * 2f64.powi(i32::from(exponent) - 16383);
     if !value.is_finite() || value <= 0.0 {
         return Err("AIFF 采样率不是有限正数".to_owned());
@@ -1012,38 +847,12 @@ fn read_extended_80(bytes: &[u8]) -> Result<u32, String> {
 }
 
 /// WAV 解码：与 MCP 渲染腿共用 `yeban_decode::decode_bytes`（symphonia）这**同一个入口**。
-///
-/// 此前本腿写临时文件走 `hound` 的 `read_plain_wav`：`hound` 对
-/// `byteRate ≠ block_align × 采样率` 的 WAV 直接拒绝，而 symphonia 不校验 `byteRate`、
-/// 解码成功 ⇒ 同一资产 CLI 跳过、MCP 出声。统一到宽容腿后，两腿共用同一解码与
-/// 同一容忍口径（`DecodeOptions::default()`，与 MCP 的 `domain/render.rs` 逐字相同）。
-///
-/// 格式覆盖核对（改前 ⇒ 改后，⛔ 不得回退的面全部保持或扩大）：
-/// - 旧腿（`read_plain_wav`）只收 Int16 / Int24 / Float32，其余位深一律
-///   `UnsupportedDepth`；新腿经 symphonia 收 8 / 16 / 24 / 32-bit 整数与
-///   32 / 64-bit 浮点 ⇒ **严格扩大**，旧腿能解的三种逐一仍能解。
-/// - 归一化分母同为 `2^(bits-1)`（`#254` 已实测两侧对整数素材逐位相同）⇒
-///   样本值不变；声道数与采样率原样保留，后续 `decode_checked` 的重采样衔接不变。
-/// - 新腿多出的闸门与 MCP 腿**同款**（这正是"共用校验"的含义）：解码预算
-///   （`PcmBudget`：声道 ≤ 64、采样率 ≤ 768 kHz，与本模块 AIFF 腿的既有上限相同）、
-///   声明帧数与实解帧数对账、浮点非有限样本拒绝（旧腿 `is_in_range` 同样拒绝
-///   NaN / ±∞ 的浮点样本）。
-/// - 唯一保留的旧腿回退：**零帧 WAV**。`yeban-decode` 按设计拒绝零帧资产，
-///   而本腿注入侧的既有判据钉住「0 帧素材必须能注入」⇒ 只对 `EmptyStream`
-///   的 RIFF/WAVE 输入回退 `hound` 腿取空结果（见函数内注）。
 fn decode_wav_bytes(bytes: &[u8]) -> Result<DecodedAsset, String> {
     let decoded = match yeban_decode::decode_bytes(bytes, &yeban_decode::DecodeOptions::default()) {
         Ok(decoded) => decoded,
         Err(yeban_decode::DecodeError::EmptyStream)
             if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE" =>
         {
-            // ⭐ 零帧 WAV 的既有口径（⛔ 不是第二套判定）：`yeban-decode` 按其设计
-            // **拒绝**零帧资产（`EmptyStream`：「夜半不导入零长资产」），但本腿的
-            // 注入侧判据（`audio_inject::tests::degenerate_lengths_stay_exact_and_do_not_panic`）
-            // 钉住「0 帧素材必须能注入、帧数读数 = 0」。⇒ 只有这一类输入回退到
-            // 旧 `hound` 腿取空结果；一切非空内容仍只走上面的 symphonia 入口，
-            // `byteRate` 等头字段的容忍口径不因回退而改变（零帧文件没有样本，
-            // 无所谓音高/帧数分歧）。
             return decode_wav_bytes_via_plain_reader(bytes);
         }
         Err(error) => return Err(format!("WAV 解码失败: {error}")),
@@ -1057,11 +866,6 @@ fn decode_wav_bytes(bytes: &[u8]) -> Result<DecodedAsset, String> {
 }
 
 /// 把资产字节写进唯一临时文件、用 `hound` 的 `read_plain_wav` 解码、随即删除。
-///
-/// ⛔ 只剩一个调用方：上面 `decode_wav_bytes` 对**零帧 WAV** 的回退
-/// （`yeban-decode` 按设计拒绝零帧、本腿注入侧判据要求能注入）。非空内容
-/// 一律走 symphonia，⛔ 不得把本函数重新变成主腿（那会把 `byteRate` 的
-/// 两腿两口径带回来）。
 fn decode_wav_bytes_via_plain_reader(bytes: &[u8]) -> Result<DecodedAsset, String> {
     use std::io::Write;
 
@@ -1073,8 +877,6 @@ fn decode_wav_bytes_via_plain_reader(bytes: &[u8]) -> Result<DecodedAsset, Strin
             "yeban-audio-clip-{}-{serial}.wav",
             std::process::id()
         ));
-        // ⭐ `create_new`（`O_EXCL`）⇒ 不跟随既有符号链接、不覆盖别人的文件：
-        // 临时目录是共享的，普通 `write` 会跟着一个预先放好的符号链接写到别处去。
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -1118,11 +920,6 @@ impl Drop for TempFile {
 }
 
 /// 交织 PCM ⇒ 归一化 `f32`（**保留声道数**）。
-///
-/// ⛔ 只服务上面的零帧回退腿。归一化表与
-/// [`yeban_render::wav::read_plain_wav_mono_f32`] 的文档**逐条相同**
-/// （浮点直用；`Int16` / `Int24` 除以 `BitDepth::scale` ＝ `2^(bits-1)`；
-/// `#254`：分母不得改回 `2^(n-1) - 1`）。
 fn normalize_samples(buffer: &PcmBuffer) -> Vec<f32> {
     let scale = match buffer.depth() {
         BitDepth::Float32 => 1.0_f32,

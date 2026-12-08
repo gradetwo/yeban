@@ -1,30 +1,4 @@
 //! 走带推进的**运行期**零分配断言（[MUST-GATE-001] / 红线 7）。
-//!
-//! 与 [`rt_zero_alloc`](rt_zero_alloc.rs) 同款计数型全局分配器，但窗口里跑的是
-//! **走带**：`Play` / `Stop` / `Pause` / `SeekTicks` 命令经无锁 SPSC 出队、在量子边界
-//! 应用，位置按整数有理数推进，读数发布到原子镜面。
-//!
-//! 逐条覆盖走带**新增**的那几段代码：
-//! 1. `EngineEvent::Transport` 的出队分支（命令匹配 + `Transport::apply`）；
-//! 2. `Transport::advance_frames` 的整数带余除法（`u128` 中间量）；
-//! 3. `synth.seek` 的声部释放路径（`SeekTicks`；`seek` 只写定长数组，不许分配）；
-//! 4. 停住分支（`track_scratch.fill(0.0)` + 跳过硬件的合成）；
-//! 5. `Transport::publish`（seqlock 原子写）。
-//! 6. ⭐ T-FIX-2012326：`HandoffToTimeline` 的武装与到点生效（场景 4）。
-//!
-//! # 这条判据怎么变红（可由注入验证）
-//!
-//! - 在 `advance_frames` 里把整数推进换成 `format!`/`Vec` 记录轨迹 ⇒ `allocations != 0`；
-//! - 把 `TransportMirror` 换成 `Mutex<Transport>`  ⇒ `Mutex` 本身不分配，但
-//!   `read()` 返回 `String`/`Vec` 之类的拥有型读数就会分配（本判据会红）；
-//! - 在 `render_block` 的停住分支里 `Vec::with_capacity` ⇒ 红。
-//!
-//! # 为什么 `harness = false`
-//!
-//! 理由与 `rt_zero_alloc.rs` 完全相同（该文件模块文档有实测记录）：`#[global_allocator]`
-//! 每个二进制只能定义一次，而 libtest 自己会在别的线程里分配 ⇒ 必须关掉 libtest，
-//! 让进程里只有主线程跑测量，数字才无歧义。`cargo test --all-targets` 仍会构建并运行它，
-//! 以**退出码**判定。
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::process::ExitCode;
@@ -95,7 +69,6 @@ fn measure<F: FnOnce()>(label: &str, body: F) -> (usize, usize) {
 fn main() -> ExitCode {
     let mut failures: Vec<String> = Vec::new();
 
-    // 夹具与通道全部在"打开设备之前"建好（回调内不许分配 —— 产品契约）。
     let project = yeban_model::samples::filled_project();
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("夹具工程必须能编译成快照");
     let slot = SnapshotSlot::new(snapshot);
@@ -105,11 +78,8 @@ fn main() -> ExitCode {
     let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
     let mut output = vec![0.0f32; DEFAULT_BLOCK_FRAMES * 2];
 
-    // 预热：一次性惰性路径（FPU 武装、首次武装快照）先跑完，否则会把初始化记到实时路径上。
     runtime.process_quantum(&mut output, 2);
 
-    // ---- 场景 1：控制侧发命令（**允许分配**，不在窗口内）+ 实时侧应用 ----
-    // 命令的生产端是控制线程，因此 publish 允许分配；被测窗口**只**包含 process_quantum。
     let mut playing_quanta = 0usize;
     for round in 0..200u64 {
         let command = match round % 4 {
@@ -142,7 +112,6 @@ fn main() -> ExitCode {
         failures.push("夹具里没有任何 Play —— 这条判据会变成'什么都没跑'的假绿".to_owned());
     }
 
-    // ---- 场景 2：稳定播放下的 10,000 个量子（含每量子一次的走带读数发布）----
     let snapshot = EngineSnapshot::from_project(&project, 2).expect("等价快照");
     slot.publish(snapshot);
     runtime.process_quantum(&mut output, 2);
@@ -168,7 +137,6 @@ fn main() -> ExitCode {
         ));
     }
 
-    // ---- 场景 3：停住时的量子（必须静音、冻结时钟，且同样零分配）----
     let _ = sender.publish(&[EngineEvent::Transport {
         command: TransportCommand::Stop,
     }]);
@@ -185,7 +153,6 @@ fn main() -> ExitCode {
         ));
     }
 
-    // ---- 覆盖度自检（防止"窗口里其实什么都没跑"的假绿）----
     let stats = runtime.stats();
     if stats.quanta < 11_000 {
         failures.push(format!("只处理了 {} 个量子，未达到压测规模", stats.quanta));
@@ -209,9 +176,6 @@ fn main() -> ExitCode {
         failures.push("没有任何推进量子 —— 走带推进路径未被覆盖".to_owned());
     }
 
-    // ---- 场景 4（T-FIX-2012326）：回编曲的武装 + 到点生效窗口必须零分配 ----
-    // 场景先真的启动（控制侧，窗口外）⇒ 播放权归场景；再发 `HandoffToTimeline`，
-    // 推进到 `at_tick` 的整个窗口（含出队应用 + 到点生效 + 读数发布）零分配零释放。
     let scene_id = *project
         .scenes
         .keys()
@@ -244,7 +208,6 @@ fn main() -> ExitCode {
         while runtime.position_ticks() < at_tick {
             runtime.process_quantum(&mut output, 2);
         }
-        // 多推一个量子，确认生效后不再重复动作。
         runtime.process_quantum(&mut output, 2);
     });
     if allocations != 0 || deallocations != 0 {
@@ -269,7 +232,6 @@ fn main() -> ExitCode {
         stats.quanta, stats.transport_commands, stats.transport_quanta, stats.position_ticks
     );
 
-    // `Arc` 的一份克隆在窗口之外（控制侧读数），证明镜面读数本身不分配。
     let mirror = Arc::clone(runtime.transport_mirror());
     let (allocations, deallocations) = measure("镜面读数 ×1_000", || {
         for _ in 0..1_000 {

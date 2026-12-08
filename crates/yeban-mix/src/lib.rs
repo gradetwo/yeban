@@ -1,38 +1,4 @@
 //! 插入链投影的**唯一实现**（`T-FIX-1546`）。
-//!
-//! # 为什么住在这里
-//!
-//! `yeban-engine`（实时）与 `yeban-render`（离线）各自需要把同一条设备链
-//! （`&[DeviceDefinition]`）投影成各器件的参数。历史上这两处各写了一份
-//! `from_devices` ＋ 四个参数名白名单，漂移只能靠镜像判据兜住（见
-//! `crates/yeban-render/src/inserts.rs` 模块头与
-//! `crates/yeban-engine/src/insert.rs` 模块头的「副本」登记）。
-//!
-//! 依赖方向决定了这份共享实现**不能**放进 `yeban-dsp`：投影签名吃
-//! `yeban_model::DeviceDefinition`，而 `yeban-model` 已经依赖 `yeban-dsp`
-//! （dsp 反向依赖 model 会成环）。因此本 crate 是 **model 级**的：依赖
-//! `yeban-model` ＋ `yeban-dsp`，被 engine / render 共同下游引用，谁都不用
-//! 反向依赖对方 —— 也就不必给 `yeban-mcp` 新增任何依赖边（依赖方向门照旧绿）。
-//!
-//! # 边界
-//!
-//! - 本 crate 只做**构造期投影**：名字 → 字段、逐台串联投影、IR 合成、真实 IR 文件
-//!   导入烘焙、参数集。除 `bake_impulse_response` 的一次性文件 I/O 外都是控制线程上的
-//!   纯函数；全部 ⛔ 不碰音频线程、不碰运行态。
-//! - **运行态与离线调度留在各自 crate**：`yeban-engine` 的快照/池、
-//!   `yeban-render` 的 `force_*` 强制实例化与 `RenderPlan`。
-//! - 参数名拼写表不在本 crate 复制：strip/reverb/tape/conv 的四个手写 match
-//!   从 `yeban-engine` 原样搬来（与 `yeban_dsp::device_param` 的 `SPELLINGS`
-//!   逐字等集，由 `device_param_spellings_pinned` 钉住）；delay/sample_delay
-//!   以及 render 独有的 limiter/clipper/transient/crusher/noise 直接读 dsp 的
-//!   `DeviceParamField`，⛔ 不写第二张表。
-//!
-//! # 位级纪律
-//!
-//! IR 合成用同一个 `yeban_dsp::noise::Rng` ＋ `libm::expf`，与原 engine/render
-//! 逐字同式 ⇒ 同一组旋钮得到同一条 IR；`ConvolutionPlan` 统一为 engine 那份
-//! （带 `silence` / `ir_hash` 运行态字段），render 只用前三个 getter。于是
-//! PDC 与离线导出的位级摘要不回归。
 
 #![forbid(unsafe_code)]
 
@@ -53,11 +19,6 @@ pub use yeban_dsp::tape::TapeParams;
 use yeban_dsp::device_param::{DelayStageParams, ModulationField, delay_params_from_stage};
 
 /// 参数名拼写表的**唯一事实源**（dsp `device_param`）再导出。
-///
-/// 历史 `yeban-render/tests/insert_chain.rs` 里逐字冻结的 `STRIP_NAMES` /
-/// `DELAY_NAMES` 副本已删除：判据改为直接遍历这里的 `SPELLINGS`，于是
-/// "改白名单只改一处"（dsp 表），引擎/渲染/测试同时跟随，不再漂移。
-/// 这些名字同时被本模块内部的投影函数使用（同一模块内直接可见）。
 pub use yeban_dsp::device_param::{
     ClipperField, ConvolutionField, CrusherField, DelayField, LimiterField, NoiseField,
     ReverbField, SampleDelayField, StripField, TapeField, TransientField,
@@ -66,10 +27,6 @@ use yeban_dsp::noise::Rng;
 
 mod ir_file;
 pub use ir_file::{BakedImpulseResponse, IrImportError, bake_impulse_response};
-
-// ---------------------------------------------------------------------------
-// 卷积 IR 合成的常量与函数（原 engine/render 逐字同式）
-// ---------------------------------------------------------------------------
 
 const CONV_IR_SAMPLE_RATE_DIVISOR: usize = 10;
 const CONV_IR_DEFAULT_DECAY_S: f32 = 0.35;
@@ -86,10 +43,6 @@ pub const fn convolution_ir_frames(sample_rate: u32) -> usize {
 }
 
 /// 构造期合成一条单声道 IR：白噪声 × 指数衰减包络，再峰值归一化。
-/// 与历史 engine/render 的 `synthesise_impulse_response` 逐字同式。
-///
-/// `pub` 只为让下游的历史确定性判据（engine `insert.rs` 的 IR 引脚）继续能
-/// 直接断言这一份实现的逐位行为；⛔ 生产代码只需经 [`convolution_of`] 使用。
 #[doc(hidden)]
 pub fn synthesise_impulse_response(
     frames: usize,
@@ -138,10 +91,6 @@ fn ir_fingerprint_two(first: &[f32], second: &[f32]) -> u64 {
 }
 
 /// 一条轨的卷积混响计划：四个标量参数 ＋ 一份已就绪的 IR ＋ 运行态辅助字段。
-///
-/// 这是历史 `yeban_engine::insert::ConvolutionPlan` 的原样搬移（含 `silence` /
-/// `ir_hash`）。`yeban-render` 只用 `params()` / `ir()` / `ir_r()` 三个 getter，
-/// 多出的两个字段对它无害；引擎侧则照旧用它们做「同一条 IR 不重设」判定。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConvolutionPlan {
     params: ConvolutionReverbParams,
@@ -178,15 +127,7 @@ impl ConvolutionPlan {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 投影结果
-// ---------------------------------------------------------------------------
-
 /// 一条设备链投影出的全部器件参数（构造期、纯数据）。
-///
-/// 前六件与历史 `yeban_engine::insert::InsertParams` 同字段；后五件是
-/// `yeban-render` 离线链独有的器件。两侧都从这里取自己需要的字段，
-/// ⛔ 不再各自写一份 `from_devices`。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct InsertProjection {
     pub strip: Vec<ChannelStripParams>,
@@ -224,20 +165,8 @@ impl InsertProjection {
     }
 
     /// 唯一投影入口：从模型层设备链投影出全部器件参数（**构造期**）。
-    ///
-    /// 规则（与历史两侧逐条一致）：
-    /// 1. 只看**非旁通**的 [`DeviceKind::InternalEffect`]；
-    /// 2. 每件器件按设备链顺序取**全部**含该件已识别参数名的设备，逐台串联执行
-    ///    （[T-FIX-2006378]；旧口径“只取第一个”已废止，见 WIN-VAL-128）；
-    /// 3. 未出现的字段保持 dsp 器件默认值；
-    /// 4. 同名参数**后者胜**；参数名大小写不敏感；
-    /// 5. 没写旋钮的级不执行（`eq_enabled` 等显式写值优先）；
-    /// 6. `sample_rate` 只在卷积那一支用于 IR 帧数；`bpm` 只在延迟那一支用于
-    ///    音符同步换算（同步关或 `bpm` 非法时保留写值）。
     #[must_use]
     pub fn from_devices(devices: &[DeviceDefinition], sample_rate: u32, bpm: f64) -> Self {
-        // [T-FIX-2006378] 每族按设备链顺序取全部来源设备，逐台串联执行；
-        // 旧口径“每族只取第一台”会静默丢弃后续同族设备（WIN-VAL-128）。
         let mut strip = Vec::new();
         let mut saturation = Vec::new();
         let mut reverb = Vec::new();
@@ -324,10 +253,6 @@ impl InsertProjection {
             && self.modulation.is_empty()
     }
 }
-
-// ---------------------------------------------------------------------------
-// 单设备投影（供 from_devices 与各 source_* 入口共用，⛔ 唯一定义）
-// ---------------------------------------------------------------------------
 
 /// 布尔参数取值口径：非零即真（与两侧历史 `flag` 同式）。
 fn flag(value: f32) -> bool {
@@ -554,9 +479,6 @@ impl StripProjection {
 }
 
 /// 单台设备 → 通道条参数（`None` = 一个已识别名字都没有）。
-///
-/// ⚠ 纯投影：⛔ 不检查 `bypassed`/`kind`（调用方 [`strip_source_index`] 与
-/// `InsertProjection::from_devices` 循环负责过滤），与历史两侧 `strip_of` 同式。
 #[must_use]
 pub fn strip_of(device: &DeviceDefinition) -> Option<ChannelStripParams> {
     let mut resolved = StripProjection::default();
@@ -567,15 +489,12 @@ pub fn strip_of(device: &DeviceDefinition) -> Option<ChannelStripParams> {
 }
 
 /// 设备链里通道条来源的下标（`None` = 整条链没有通道条来源）。
-/// 与历史 `yeban_engine::insert::strip_source_index` 逐字同式。
 #[must_use]
 pub fn strip_source_index(devices: &[DeviceDefinition]) -> Option<usize> {
     devices.iter().position(|device| {
         !device.bypassed && device.kind == DeviceKind::InternalEffect && strip_of(device).is_some()
     })
 }
-
-// --- reverb / tape / conv / delay / sample_delay：直接读 dsp 拼写表 ---
 
 /// 单台设备 → 混响参数。用 dsp `ReverbField`（与历史手写白名单逐字等集）。
 #[must_use]
@@ -682,10 +601,6 @@ pub fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<Con
 }
 
 /// 单台设备 + 已烘焙的真实 IR → 既有卷积计划。
-///
-/// 标量参数仍来自设备的 `ConvolutionField` / `conv_ir_*` 投影；IR 帧数据改由
-/// [`BakedImpulseResponse`] 提供（单声道文件 `ir_r = None`，立体声文件两路都带）。
-/// `conv_ir_stereo` 只影响合成 IR，对真实文件不伪造第二路。
 #[must_use]
 pub fn convolution_of_baked(
     device: &DeviceDefinition,
@@ -811,11 +726,6 @@ pub fn noise_of(device: &DeviceDefinition) -> Option<NoiseParams> {
 }
 
 /// 单台设备 → 调制效果参数（合唱 / 镶边 / 颤音共用一套 DSP）。
-///
-/// 参数名按族前缀区分：`chorus_*` / `flanger_*` / `vibrato_*`。同一前缀下接受
-/// `rate_hz`／`rate`、`depth_ms`／`depth`、`delay_ms`／`delay`、`feedback`／`fb`、
-/// `mix`／`wet`、`stereo_phase`／`phase`；大小写不敏感，同名后者胜。
-/// 一台设备同时写两个族的前缀时，按设备参数出现顺序**第一个族**胜（不混参数）。
 #[must_use]
 pub fn modulation_of(device: &DeviceDefinition) -> Option<ModulationParams> {
     let mut kind: Option<ModulationKind> = None;
@@ -830,7 +740,6 @@ pub fn modulation_of(device: &DeviceDefinition) -> Option<ModulationParams> {
             params = ModulationParams::for_kind(candidate);
         }
         if kind != Some(candidate) {
-            // 另一族的前缀混在同一台设备上：不把参数搬到当前族。
             continue;
         }
         matched = true;

@@ -1,60 +1,4 @@
 //! MCP 分发计时（T-FIX-2006632，延迟治理第一期）：统一计时、逐工具分位统计、
-//! 超预算响亮日志、随会话落盘。
-//!
-//! # 只加测量，不改行为
-//!
-//! 本模块只记录耗时，不改变任何工具的请求、响应与错误语义：
-//! 计时发生在分发路径内（[`crate::dispatch::Dispatcher`]），
-//! 超预算时只往 stderr 写一行响亮日志，不动响应本体。
-//!
-//! # 计时口径
-//!
-//! - 每工具一条样本序列：一次 `tools/call`（含 `dryRun` 短路与幂等重放，
-//!   它们同样是真实的分发工作）记一个样本；样本是调用在分发层的耗时
-//!   （scope 检查 → 执行 → 响应组装），不含传输层把响应行写出到
-//!   stdio/HTTP 的时间（那段在库外，量不到也不归本模块管）。
-//! - 分位用 **nearest-rank** 法：排序后取第 `ceil(p/100 * n)` 个最小值
-//!   （1-based）；样本数不足时分位就是已有样本的分位，不插值、不外推。
-//! - 每工具最多保留 [`MAX_SAMPLES_PER_TOOL`] 个样本，超限按 FIFO 淘汰最旧样本
-//!   （有界内存；台账只承诺“最近窗口”，不承诺全量历史）。
-//!
-//! # 台账格式（与 UI 延迟台账共用同一格式）
-//!
-//! UI 侧的机器可读台账行已有先例：`yeban-engine/src/latency.rs` 的
-//! `BENCH baseline=005 label=… verdict=…` 行、
-//! `yeban-app/src/test_port_adapter.rs` 的
-//! `BASELINE-003 … p50=…ms p99=…ms max=…ms` 行。
-//! MCP 台账行沿用同一字段风格（见 [`ledger_line`]）：
-//!
-//! ```text
-//! MCP-DISPATCH tool=<工具名> category=<类别> n=<样本数>
-//!   p50=<毫秒> p95=<毫秒> p99=<毫秒> max=<毫秒>
-//!   budget_p95_ms=<预算> budget_p99_ms=<预算|none> verdict=<within|over>
-//! ```
-//!
-//! 毫秒一律 3 位小数；`verdict=within` 当且仅当 `p95 ≤ budget_p95`
-//! 且（有 p99 预算时）`p99 ≤ budget_p99`。
-//!
-//! # 预算（任务单口径）
-//!
-//! | 类别 | p95 预算 | p99 预算 |
-//! | :--- | ---: | ---: |
-//! | 查询类 `query` | 100 ms | 250 ms |
-//! | 编辑类 `edit` | 250 ms | 500 ms |
-//! | 长任务类 `long_task`（启动调用） | 100 ms | 无（记 `none`） |
-//!
-//! 单次调用耗时 **> 该类 p95 预算**即为超预算调用：
-//! [`DispatchTiming::record`] 返回 [`OverBudgetEvent`]，
-//! 调用方须把它响亮写出（[`OverBudgetEvent::loud_line`]，
-//! 带工具名、耗时与参数规模摘要）。
-//!
-//! # 落盘
-//!
-//! 统计随会话落盘到 `~/.yeban/dispatch-timing.json`
-//! （与 `session.token` 同目录，见 [`default_stats_path`]），
-//! 格式见 [`TIMING_FORMAT`]；样本以纳秒整数存，读回后重算聚合值并与
-//! 落盘值逐项比对，不一致即响亮报错（[`TimingPersistError::Mismatch`]），
-//! 绝不静默采信被篡改的台账。
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
@@ -77,10 +21,6 @@ pub const TIMING_STATS_FILE_NAME: &str = "dispatch-timing.json";
 pub const MAX_SAMPLES_PER_TOOL: usize = 1024;
 
 /// 工具延迟类别：逐工具登记（见 [`crate::tools::ToolSpec::category`]）。
-///
-/// 分类按**分发延迟的性状**，不按副作用等级：
-/// 查询类是纯只读与状态轮询；编辑类是改状态、同步落盘、同步导出/渲染；
-/// 长任务类是异步启动调用（调用即返，长活在后台）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ToolCategory {
     /// 查询类：纯只读工具与状态轮询。
@@ -182,8 +122,6 @@ impl ToolTimingStats {
     }
 
     /// nearest-rank 分位（毫秒）：排序后取第 `ceil(p/100 * n)` 个最小值。
-    ///
-    /// `p` 须在 `(0, 100]` 内；样本为空或 `p` 越界返回 `None`。
     #[must_use]
     pub fn percentile_ms(&self, percentile: f64) -> Option<f64> {
         if !(0.0 < percentile && percentile <= 100.0) || self.samples_ns.is_empty() {
@@ -327,9 +265,6 @@ impl DispatchTiming {
     }
 
     /// 记一次工具调用；超预算时返回事件（调用方须响亮写出），否则返回 `None`。
-    ///
-    /// 同一工具先后登记不同类别时保留首次登记的类别并计
-    /// [`Self::category_mismatches`]（调用方应传注册表类别，正常路径不会触发）。
     pub fn record(
         &mut self,
         tool: &str,
@@ -397,12 +332,6 @@ impl DispatchTiming {
     }
 
     /// 落盘到 `path`（JSON，见模块文档）；失败返回错误，不静默吞掉。
-    ///
-    /// 父目录不存在时先创建（会话目录在 stdio 形态下可能尚未存在）。
-    ///
-    /// # Errors
-    ///
-    /// 序列化、建目录或写盘失败。
     pub fn save(&self, path: &Path) -> Result<(), TimingPersistError> {
         let tools = self
             .stats
@@ -425,8 +354,6 @@ impl DispatchTiming {
             tools,
         };
         let text = serde_json::to_string_pretty(&doc)?;
-        // 会话目录（如 `~/.yeban/`）在 stdio 形态下可能尚未存在
-        // （stdio 不写 session.token）：先建目录再写盘，缺目录不得静默丢统计。
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -435,11 +362,6 @@ impl DispatchTiming {
     }
 
     /// 从 `path` 读回：格式不对、类别未知、或落盘聚合值与样本重算不一致时
-    /// 均返回错误，不静默采信。
-    ///
-    /// # Errors
-    ///
-    /// 读盘、解析、格式校验或聚合一致性校验失败。
     pub fn load(path: &Path) -> Result<Self, TimingPersistError> {
         let text = fs::read_to_string(path)?;
         let doc: PersistedDoc = serde_json::from_str(&text)?;
@@ -553,8 +475,6 @@ struct PersistedDoc {
 }
 
 /// 默认落盘路径：`~/.yeban/dispatch-timing.json`（与 `session.token` 同目录）。
-///
-/// 家目录解析不到时返回 `None`（调用方须响亮处理，不得静默丢弃统计）。
 #[must_use]
 pub fn default_stats_path() -> Option<PathBuf> {
     TokenFile::default_path()
@@ -582,10 +502,6 @@ pub fn ledger_line(row: &ToolTimingRow) -> String {
 }
 
 /// 参数规模摘要：`args_keys=<参数个数> args_bytes~=<估算字节数>`。
-///
-/// 字节数是粗估（字符串按字节长、数字/布尔按 8 字节、容器加结构开销），
-/// 只用于超预算日志里判断“参数规模是否可疑”，不作精确口径。
-/// 无 `arguments` 对象时返回零值，不报错。
 #[must_use]
 pub fn args_summary(params: Option<&Value>) -> String {
     let Some(arguments) = params.and_then(|value| value.get("arguments")) else {

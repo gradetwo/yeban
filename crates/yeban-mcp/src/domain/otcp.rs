@@ -1,33 +1,4 @@
 //! `yeban_correct_pitch` / `yeban_correct_pitch_job` / `yeban_correct_pitch_notes`
-//! —— OTCP 音高校正的 MCP 适配层（`ADR-0070`）。
-//!
-//! ## plan / apply 分工
-//!
-//! - `yeban_correct_pitch` 的 plan：校验实参 → 定位片段 → 查双重校正 →
-//!   解码/重采样源音频 → 写源 WAV → 写片段→任务索引 → **派生后台线程**
-//!   （`OtcpDriver::correct_clip` 在线程里跑，收据是唯一的会合点）→
-//!   回 `Plan::OtcpSubmit`（提交回执）。提交本身是**外部**副作用（启动
-//!   OpenTune 子进程建任务），不改工程文档、不落盘工程；`dryRun`（通用预览
-//!   键）只校验参数、不提交。
-//! - `yeban_correct_pitch_job` 的 plan：读收据。`running` / `failed` /
-//!   `cancelled` 只回状态数据（`Plan::OtcpJob`，只读）；`succeeded` 且未
-//!   交付且非干跑 ⇒ 建交付计划（`Plan::OtcpDeliver`：`put_asset` +
-//!   `apply_propose`，默认只出提案，提交时的 `autoMerge` 当场合并）。
-//! - `yeban_correct_pitch_notes` 的 plan：只读收据里的音符表（`Plan::OtcpNotes`），
-//!   ⛔ 不启动服务端现算音符。
-//!
-//! ## 失败语义（响亮，不静默空成功）
-//!
-//! - 所有 OTCP `reason`（`otcpRenderFailed` 等 19 个）**只**从 [`fault_for`]
-//!   发出：一个 reason 一个 `match` 臂、一个固定的载荷键集（见 `REASONS`
-//!   与 `tests/fault_vocabulary.rs` 的黄金表）。驱动侧的 `OtcpError`
-//!   只带 `reason` + `message` + `data`，⛔ 不在适配层之外另造 reason。
-//! - `RENDER_FAILED` 时任务收据里已有 §6.2 结构化错误（失败块 + 音符间隙 +
-//!   自测记录）；任务工具原样回传它，⛔ 不回落干声、⛔ 不写资产。
-//! - 交付时片段资产已变 ⇒ `otcpRevisionConflict`；片段已删 ⇒ `otcpContentGone`。
-//! - `predictOnly`（真跑一遍导入→F0→调音→读谱，只预测）与通用 `dryRun`
-//!   （只校验参数、不提交）是两回事：前者是真实任务，后者是预览。
-//!   通用 `dryRun` 由 [`crate::dispatch`] 拦截，plan 只出预览、永不派生线程。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -87,16 +58,7 @@ impl Drop for OtcpJobSlot {
     }
 }
 
-// ===========================================================================
-// plan 入口（由 `domain::plan` 路由；`apply` 在 `domain::apply_plan_model`）
-// ===========================================================================
-
 /// `yeban_correct_pitch` 的 plan：校验 → 备源音频 → 派生后台线程。
-///
-/// # Errors
-///
-/// 参数非法 / 无活跃工程 / 片段不存在 / 非音频片段 / 立体声源 / 双重校正 /
-/// 源资产无许可 / 二进制未配置 / 线程派生失败，见模块头失败语义。
 pub fn plan_correct_pitch(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let track_id = super::arg_id(call, "trackId")?;
     let clip_id = super::arg_id(call, "clipId")?;
@@ -151,14 +113,6 @@ pub struct OtcpSubmitOutcome {
 }
 
 /// 提交一次 OTCP 校正（MCP `plan_correct_pitch` 与 GUI 共用）。
-///
-/// 参数已由调用方完成类型/值域校验；本函数只做工程侧定位、双重校正检查、
-/// 源音频制备、任务目录/收据/索引落盘与后台线程派生。
-///
-/// # Errors
-///
-/// 片段不存在 / 非音频 / 双重校正 / 源资产无许可 / 字节不在池里 / 解码失败 /
-/// 立体声 / 二进制未配置 / 并发槽满 / 收据或索引写失败 / 线程派生失败。
 #[allow(clippy::too_many_arguments)]
 pub fn submit_correction(
     project: &yeban_model::YebanProjectV1,
@@ -273,11 +227,6 @@ pub fn submit_correction(
 }
 
 /// `yeban_correct_pitch_job` 的 plan：读收据；成功且未交付 ⇒ 建交付计划。
-///
-/// # Errors
-///
-/// 任务不存在 / 收据损坏 / 导出文件丢失 / 片段已删 / 资产已变，见模块头失败语义。
-/// 无活跃工程时**不**报错 —— 只回"交付待定"状态，打开工程后重轮询即可交付。
 pub fn plan_correct_pitch_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let job_id = parse_job_id(call)?;
     let config = OtcpConfig::default();
@@ -294,10 +243,6 @@ pub fn plan_correct_pitch_job(domain: &Domain, call: &ToolCall) -> Result<Plan, 
 }
 
 /// `yeban_correct_pitch_notes` 的 plan：只读收据里的音符表。
-///
-/// # Errors
-///
-/// 寻址非法（既没给片段、也没给内容；或两者都给了）/ 无任务收据，见模块头失败语义。
 pub fn plan_correct_pitch_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let _ = domain;
     let config = OtcpConfig::default();
@@ -328,7 +273,6 @@ pub fn plan_correct_pitch_notes(domain: &Domain, call: &ToolCall) -> Result<Plan
             ));
         }
     };
-    // 音符表 = 校正后的表（有）；否则 = 校正前的检测表（在途任务）。
     let notes = if receipt.notes_after.is_empty() {
         &receipt.notes_before
     } else {
@@ -347,14 +291,6 @@ pub fn plan_correct_pitch_notes(domain: &Domain, call: &ToolCall) -> Result<Plan
 }
 
 /// 轮询任务：与 MCP `yeban_correct_pitch_job` 同一份收据投影。
-///
-/// `project` 只影响 `delivery` 字段：`None` ⇒ `pending/noActiveProject`；
-/// `Some` ⇒ 先跑 [`delivery_parts`] 的同一套冲突检查，再标 `ready`。
-/// **不建提案**（GUI 拿到 `ready` 后走 [`delivery_parts`] 直接提交）。
-///
-/// # Errors
-///
-/// 收据损坏 / 导出文件丢失 / 片段已删 / 资产已变。
 pub fn job_data(
     job_id: &str,
     project: Option<&yeban_model::YebanProjectV1>,
@@ -429,10 +365,6 @@ fn notes_data(receipt: &JobReceipt) -> Value {
 }
 
 /// 按任务号读音符表（MCP `yeban_correct_pitch_notes` 的 `contentId` 分支同形）。
-///
-/// # Errors
-///
-/// 收据不存在 / 损坏。
 pub fn notes_data_for_job(job_id: &str) -> Result<Value, Fault> {
     let config = OtcpConfig::default();
     let receipt = OtcpDriver::new(config)
@@ -442,10 +374,6 @@ pub fn notes_data_for_job(job_id: &str) -> Result<Value, Fault> {
 }
 
 /// 按片段读最近一次任务的音符表（MCP `yeban_correct_pitch_notes` 的 `trackId+clipId` 分支同形）。
-///
-/// # Errors
-///
-/// 片段没有任务收据 / 收据损坏。
 pub fn notes_data_for_clip(track_id: &EntityId, clip_id: &EntityId) -> Result<Value, Fault> {
     let config = OtcpConfig::default();
     let job_id = read_clip_index(&config, track_id, clip_id)?;
@@ -456,13 +384,6 @@ pub fn notes_data_for_clip(track_id: &EntityId, clip_id: &EntityId) -> Result<Va
 }
 
 /// 交付前拿取字节与 op（GUI 直接提交；MCP 走提案）。
-///
-/// 状态门与收据门都在这里：未成功 ⇒ `otcpNotReady` / 失败 ⇒ `otcpRenderFailed`；
-/// 干跑 ⇒ `otcpNotReady`；已交付 ⇒ `otcpRevisionConflict`。
-///
-/// # Errors
-///
-/// 任务未成功 / 失败 / 干跑 / 已交付 / [`delivery_parts`] 的全部冲突。
 pub fn delivery_for_job(
     project: &yeban_model::YebanProjectV1,
     job_id: &str,
@@ -506,26 +427,11 @@ pub fn delivery_for_job(
 }
 
 /// GUI 直提交成功后记交付收据（`delivery_id` 用 `gui-direct` 哨兵）。
-///
-/// # Errors
-///
-/// 收据不存在 / 写失败。
 pub fn mark_job_delivered(job_id: &str, delivery_id: &str) -> Result<(), Fault> {
     mark_delivered(&OtcpConfig::default(), job_id, delivery_id).map_err(|error| fault_for(&error))
 }
 
-// ===========================================================================
-// apply（`Plan::OtcpDeliver` 的唯一施加；`Plan::OtcpSubmit/Job/Notes` 在
-// `domain::apply_plan_model` 里原样回传 `data`）
-// ===========================================================================
-
 /// 交付一次校正：先登记 CAS 字节，再走现有 `apply_propose`（建提案；
-/// `autoMerge` 时同一把锁内背靠背合并），最后给收据记交付。
-///
-/// # Errors
-///
-/// 无活跃工程（`put_asset` 的 `NO_ACTIVE_PROJECT`）/ 提案创建失败 /
-/// 交付收据写失败（提案已创建时，错误信息里带提案 id，⛔ 不假装回滚）。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_deliver(
     domain: &mut Domain,
@@ -545,9 +451,7 @@ pub(crate) fn apply_deliver(
             "CAS 哈希不一致（内部错误：登记返回的哈希与计划时的哈希不同）",
         ));
     }
-    // 兜底预检：这批 op 若含绑定变更，绑定当刻的缺样本要如实进响应。
     let sampler_warnings = super::sampler_warnings_for_ops(domain, &draft.ops);
-    // ⭐ T-FIX-563：本工具不解析名字/序号 ⇒ `resolvedIds` 恒为空对象。
     let resolved_ids = Value::Object(Default::default());
     let mut response = super::apply_propose(
         domain,
@@ -590,11 +494,6 @@ pub(crate) fn apply_deliver(
             "receiptPath".to_owned(),
             Value::from(config.receipt_path(job_id).display().to_string()),
         );
-        // 交付响应同时带任务摘要（状态 / 资产 / 量测 / 音符表）：
-        // 只回提案响应会丢 `status` 与 `asset`，调用方轮询就看不到
-        // "任务成功 + 提案已建" 的完整画面。键不冲突（提案响应是
-        // created / pendingMerge / proposal…，摘要是 status / asset…）。
-        // 收据读失败时只回提案响应（交付本身已成功，不因此报错）。
         if let Ok(receipt) = OtcpDriver::new(config.clone()).read_receipt(job_id)
             && let Ok(summary) = succeeded_data(&config, &receipt)
             && let Value::Object(fields) = summary
@@ -605,15 +504,7 @@ pub(crate) fn apply_deliver(
     Ok(response)
 }
 
-// ===========================================================================
-// `fault_for`：OTCP reason → MCP Fault 的**唯一**发出点
-// ===========================================================================
-
 /// `OtcpError` → [`Fault`]。
-///
-/// 一个 reason 一个臂、一个固定的载荷键集（值缺失时记 `null`，键**恒在**）：
-/// 判据 `tests/fault_vocabulary.rs` 的黄金表（`GOLDEN_REASON_PAYLOADS`）
-/// 钉的就是这里发出的键集 —— 改任一臂的键集必须同步改黄金表。
 #[must_use]
 pub fn fault_for(error: &OtcpError) -> Fault {
     let data = &error.data;
@@ -681,18 +572,12 @@ pub fn fault_for(error: &OtcpError) -> Fault {
             fault_json!(invalid_param, message, "reason": "otcpTimeGridUnsupported",
                 "job_id": get("job_id"),)
         }
-        // 驱动的 `REASONS` 只有上面 19 个；走到这里说明驱动发了未知 reason，
-        // 按"服务端已不可信"处理（原 reason 进 message，不进载荷键集）。
         _ => {
             fault_json!(io_error, format!("未知 OTCP 错误（{}）：{message}", error.reason), "reason": "otcpServerGone",
                 "job_id": get("job_id"),)
         }
     }
 }
-
-// ===========================================================================
-// 实参解析（`validate_arguments` 只把类型关；值域关在这里）
-// ===========================================================================
 
 /// `keyRoot`：整数 0–11（C=0）。
 fn parse_key_root(call: &ToolCall) -> Result<u8, Fault> {
@@ -740,9 +625,6 @@ fn parse_mode(call: &ToolCall) -> Result<String, Fault> {
 }
 
 /// `mode` 的全部合法取值（契约枚举与 `tools/list` 广播的单一真相，T-FIX-2005431）。
-///
-/// 注意：`regenerate` / `notesOnly` 是值域的合法成员（契约枚举与广播都包含），
-/// 但在 v1 未开放执行（`validate_mode` 另有一道版本门）——“值域合法”与“v1 可执行”是两回事。
 pub const CORRECT_PITCH_MODES: [&str; 3] = ["snapNotes", "regenerate", "notesOnly"];
 
 /// 与 [`parse_mode`] 同一个值域与同一条错误原文。
@@ -824,13 +706,7 @@ fn parse_id_arg(value: &Value, field: &str) -> Result<EntityId, Fault> {
         .map_err(|error| Fault::invalid_param_msg(format!("`{field}` 不是合法 ULID: {error}")))
 }
 
-// ===========================================================================
-// 片段定位与源音频制备
-// ===========================================================================
-
 /// 定位片段：返回（源资产哈希，源资产许可）。
-///
-/// 许可缺失 ⇒ `otcpSourceLicenseMissing`（⛔ 不编造许可字符串）。
 fn resolve_clip(
     project: &yeban_model::YebanProjectV1,
     track_id: &EntityId,
@@ -904,8 +780,6 @@ fn find_opentune_device(track: &TrackV3) -> Option<&yeban_model::DeviceDefinitio
 }
 
 /// 源音频制备：解码 → 立体声拒绝 → 重采样到工程采样率 → 写 PCM16 单声道 WAV。
-///
-/// 返回（源 WAV 绝对路径，时长秒）。
 fn prepare_source_wav(
     bytes: &[u8],
     config: &OtcpConfig,
@@ -958,10 +832,6 @@ fn prepare_source_wav(
     write_wav_mono_pcm16(&path, rate, samples).map_err(|error| fault_for(&error))?;
     Ok((path, duration_secs))
 }
-
-// ===========================================================================
-// 任务收据与索引
-// ===========================================================================
 
 /// 任务状态数据（`running` / `failed` / `cancelled` 的公共形状）。
 fn job_summary(config: &OtcpConfig, receipt: &JobReceipt) -> Value {
@@ -1020,11 +890,6 @@ fn succeeded_data(config: &OtcpConfig, receipt: &JobReceipt) -> Result<Value, Fa
 }
 
 /// 音符表（`Note` 的 JSON 形状与 OTCP `getNotes` 的返回一致）。
-/// 音符表 → 响应 JSON（camelCase，与设计稿 §7 的形状一致）。
-///
-/// `Note` 自身按 serde 默认是 snake_case；响应面统一用 camelCase
-///（与 `jobId` / `contentId` 等键同款），不在此展开 `params`——
-/// v1 的 `Note` 不带参数字段（见 ADR-0070 偏差 8）。
 fn notes_json(notes: &[Note]) -> Value {
     Value::Array(
         notes
@@ -1143,10 +1008,6 @@ fn find_receipt_by_content(config: &OtcpConfig, content_id: &str) -> Result<JobR
     Err(unavailable())
 }
 
-// ===========================================================================
-// 交付计划
-// ===========================================================================
-
 /// 交付提案的标题（唯一键：`job_id` 是 ULID，全局唯一）。
 fn delivery_title(job_id: &str) -> String {
     format!("音高校正 {job_id}")
@@ -1189,13 +1050,6 @@ pub struct OtcpDeliveryParts {
 }
 
 /// 读收据 → 校验片段仍在 / 资产未变 / 导出文件仍在 → 造交付 op 与字节。
-///
-/// 错误原文与 [`plan_correct_pitch_job`] 的交付分支逐字相同；GUI 直接复用本函数，
-/// ⛔ 不另写一套冲突检查。
-///
-/// # Errors
-///
-/// 收据损坏 / 片段已删 / 片段已不是音频 / 资产已变 / 导出文件丢失。
 pub fn delivery_parts(
     project: &yeban_model::YebanProjectV1,
     receipt: &JobReceipt,
@@ -1333,7 +1187,6 @@ fn plan_succeeded_job(
         return Ok(Plan::OtcpJob { data });
     }
     if let Some(proposal_id) = find_existing_proposal(domain, &receipt.job_id) {
-        // 上一轮建了提案但收据没记上：补记（写失败也不拦本次轮询，下次再补）。
         let _ = mark_delivered(config, &receipt.job_id, &proposal_id);
         if let Some(object) = data.as_object_mut() {
             object.insert(
@@ -1382,9 +1235,6 @@ fn plan_succeeded_job(
     Ok(Plan::OtcpDeliver {
         draft: Box::new(draft),
         include_ops: false,
-        // 交付警告恒为空：`proposal_warnings` 只在设备参数名未知（`effect_param_warnings`）
-        // 与设备落静音轨（`device_on_silent_track_warnings`）时出警告，
-        // `[SetAsset, SetClipAsset]` 两条 op 皆不触发，空是**实测结果**不是缺省。
         warnings: vec![],
         auto_merge: receipt.auto_merge,
         merge_commit_message: None,

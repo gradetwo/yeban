@@ -1,47 +1,13 @@
 //! 本机零依赖验证脚手架 —— `yeban_render_master` 的纯逻辑 [MCP-TOOL-008]。
-//!
-//! 它**不是** cargo 目标（不在 `tests/` 下），因为它会被 `#[path]` 引入**真实源文件**
-//! （`src/domain/render_math.rs`）后用裸 `rustc` 编译执行 —— 与
-//! `crates/yeban-render/verify/pure_modules.rs` 同一手法。这样做的唯一理由：
-//! `yeban-mcp` 一旦依赖 `yeban-render`（rayon/hound/midly）就无法在本机编译，
-//! 而"tick→帧""峰值归一化""日历换算"这三件事是**最容易写错**的部分，
-//! 必须有本机可执行的判据。
-//!
-//! ```text
-//! rustc --edition 2024 --test -D warnings crates/yeban-mcp/verify/render_pure.rs -o /tmp/render_pure
-//! /tmp/render_pure
-//! clippy-driver --edition 2024 --test -D warnings -D clippy::all crates/yeban-mcp/verify/render_pure.rs
-//! ```
-//!
-//! ## 这里的判据与 `render_math.rs` 自带的判据**不重复**
-//!
-//! `render_math.rs` 的 `#[cfg(test)] mod tests` 钉住**具体取值**（回归守卫）。
-//! 本文件用**独立参考实现**（另一套算法）做对账：整数有理数版的 tick→帧、
-//! Hinnant 的逆变换 `days_from_civil`、显式分段包络、暴力峰值。
 
-// 本文件是 `rustc --test` 的 **crate root**, 不是库；被包含模块的公开 API
-// 在这里没有"外部消费者", 因此 `dead_code` 会误报。真实的 dead-code 判定由 CI 的
-// `cargo clippy -p yeban-mcp --all-targets -- -D warnings` 在 lib crate 上执行。
 #![allow(dead_code)]
 
-// `render_math.rs` 现在把 tick→帧 委托给 `yeban_model`（`#247`）：这里用
-// `#[path]` 引入**模型层的真实源文件**，而不是再造一份副本。裸 `rustc` 没有
-// `--extern`，所以用 `extern crate self as …` 把本 crate 同时暴露成那两个
-// 依赖名；`PPQ` 也补齐（模型文件的单元测试写的是 `crate::PPQ`）。
-//
-// ⚠ 这两条别名**只在裸 `rustc` 路径上被用到**：当本文件被当模块引进集成测试
-// （`tests/render_pure_scaffold.rs`）时，实测**父模块的别名对子模块不可见**
-// （`E0433`），子模块会回落到真实依赖 crate ⇒ 别名在该形态下无人使用，而
-// CI 的 `-D rust-2018-idioms` 蕴含 `-D unused-extern-crates` ⇒ 不加 `allow`
-// 就是编译错误（run `41174625360` 实测）。两个形态都要能编，故就地 `allow`。
 #[allow(unused_extern_crates)]
 extern crate self as libm;
 #[allow(unused_extern_crates)]
 extern crate self as yeban_model;
 
 /// 裸 `rustc` 的验证专用 shim：生产构建用的是 `yeban-mcp` 依赖里的纯 Rust
-/// `libm`。这里只服务 `amplitude_dbfs` 的边界判据（容差 1e-3），不参与
-/// tick→帧，也不冒充位级确定性的证据。
 pub fn log10f(value: f32) -> f32 {
     value.log10()
 }
@@ -60,8 +26,6 @@ mod render_math;
 mod trim_math;
 
 /// 独立参考实现：把 tick→帧写成**整数有理数**运算，不使用被测函数的浮点路径。
-///
-/// `frames = round(end_tick * 60 * sample_rate / (ppq * bpm))`，其中 `bpm` 必须是整数。
 fn reference_frames(end_tick: u64, ppq: u64, bpm: u64, sample_rate: u32) -> u64 {
     let numerator = u128::from(end_tick) * 60 * u128::from(sample_rate);
     let denominator = u128::from(ppq) * u128::from(bpm);
@@ -112,8 +76,6 @@ mod tests {
         let mut checked = 0usize;
         for bpm in [20u64, 60, 90, 120, 128, 140, 200, 999] {
             for tick in [
-                // `168 @ 60 BPM @ 44.1 kHz` 是 `#247` 的第一例一帧级分歧：
-                // 整数有理数参考实现给 7718，旧的 MCP 浮点顺序给 7717。
                 0u64, 1, 2, 168, 480, 959, 960, 961, 1_920, 3_840, 7_680, 10_000_000,
             ] {
                 for rate in [44_100u32, 48_000, 96_000, 192_000] {
@@ -138,12 +100,10 @@ mod tests {
                 "{days} -> {year}-{month:02}-{day:02}"
             );
         }
-        // 每一个 2 月 29 日都必须存在（4 年一闰，2100 不是闰年）。
         for year in [1972i64, 2000, 2024, 2096] {
             let days = reference_days_from_civil(year, 2, 29);
             assert_eq!(math::civil_from_days(days), (year, 2, 29));
         }
-        // 2100-02-29 不存在: 1900-03-01 是那一天的"下一天"。
         let march_first = reference_days_from_civil(2100, 3, 1);
         assert_eq!(math::civil_from_days(march_first), (2100, 3, 1));
         assert_eq!(math::civil_from_days(march_first - 1), (2100, 2, 28));
@@ -224,8 +184,6 @@ mod tests {
             assert!(stamp > previous, "{stamp} 必须严格递增于 {previous}");
             previous = stamp;
         }
-        // 1970-01-01 与一个 2025 年的午夜（1_759_622_400_000 ms，
-        // 已用独立的 Python `datetime(2025,10,5,tz=utc).timestamp()` 对账）。
         assert_eq!(
             math::bext_stamp(0),
             ("1970-01-01".to_owned(), "00:00:00".to_owned())
@@ -247,9 +205,6 @@ mod tests {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 音频片段装配的纯逻辑对账（`render_clip_math.rs`）
-// ---------------------------------------------------------------------------
 
 /// 独立参考实现：**整数有理数**版的片段帧区间（不使用被测函数的浮点路径）。
 fn reference_clip_span(
@@ -336,7 +291,6 @@ mod clip_reconciliation {
                 assert_eq!(clip::combined_gain_db(clip_db, track_db, false), None);
             }
         }
-        // 非有限输入按"未上报"（0 dB）处理, 与 `db_to_linear` 对非有限输入返回 1.0 的口径一致。
         assert_eq!(clip::combined_gain_db(f32::NAN, 3.0, true), Some(3.0));
         assert_eq!(clip::combined_gain_db(3.0, f32::NAN, true), Some(3.0));
     }
@@ -372,7 +326,6 @@ mod clip_reconciliation {
     /// 对账 5: 魔数嗅探的**充要性** —— 只有签名逐字节匹配才会被认领。
     #[test]
     fn container_sniff_never_guesses() {
-        // 前缀是合法签名的任意后缀都必须被认领。
         let mut riff = Vec::from(*b"RIFF");
         riff.extend_from_slice(&[0, 0, 0, 0]);
         riff.extend_from_slice(b"WAVE");
@@ -392,7 +345,6 @@ mod clip_reconciliation {
                 );
             }
         }
-        // 用一串"每个字节都试一遍"的构造证明: 不是签名的东西不会被误认。
         for byte in 0u8..=255 {
             let probe = [byte; 16];
             let expected = if probe.starts_with(b"fLaC") {

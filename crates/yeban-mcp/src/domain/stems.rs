@@ -1,58 +1,4 @@
 //! ⭐ `ADR-0030`：`yeban_export_stems` —— **一次调用**把每条轨弹成一个 32-bit Float WAV。
-//!
-//! ## 它补的是哪个缺口（`G9b`）
-//!
-//! 工具面此前**只有母带**。想要"每条轨一个 WAV"，调用方必须自己完成
-//! `N × (克隆工程 → 只留一条轨 → yeban_render_master → 换文件名)` 的往返，
-//! 还要自己保证落点不覆盖、命名不漂移。渲染器**早就**能单轨出声（`track_contributions`
-//! 就是这么做的），缺的只是"一次调用"这件事。本片把它做成一个扩展工具。
-//!
-//! ## 两条路径：两阶段（`export` + `write`）与流式（`export_streaming`）
-//!
-//! [`export`] 是**纯只读**的：`N + 1` 次渲染全部在这里完成，产物是内存里的容器字节。
-//! [`write`] 落盘，且**逐条**写 —— 跨 N 个文件没有事务
-//! （[`store::write_project_atomic`] 只保证**单文件**原子），所以第 k 条失败时
-//! 前 k−1 条已经在盘上。这条事实决定了 D5 的响应形状：部分成功是**一等状态**。
-//!
-//! 两阶段的代价是"全部字节同时在内存里"（每条 95.8 MB / 266 s 立体声 32-bit Float）。
-//! 需要 `dryRun` 的调用方（MCP 的 `plan`/`apply`）只能走它 —— 预览要报**实测**
-//! 字节数，就必须先渲出来。不需要 `dryRun` 的批处理走 [`export_streaming`]：
-//! 渲一条、写一条、立刻把那条的字节还回去，峰值从 `N × 单轨` 降到 `1 × 单轨`，
-//! 产物与两阶段**逐字节相同**（判据 `streaming_export_writes_the_same_bytes_and_releases_the_buffers`）。
-//!
-//! ⛔ 不回滚删除：删用户盘上的文件比留一个如实的 `orphanedFiles` 危险。
-//!
-//! ## 为什么 `N + 1` 次，不是 `N` 次（D3a）
-//!
-//! [`render::build`] 的帧数由**可闻**源的末端推导（`end_tick = max(report.end_tick)`）。
-//! 逐轨渲染时"只留一条轨"必然缩短这个末端 ⇒ 各条分轨长度不齐，下游没法对齐。
-//! 因此先做**一次**全工程基线渲染（试听状态已复位，见 D4）取 `frames`，
-//! 再把这个帧数钉死进每一条分轨。多出来的那一次是真实成本，
-//! 所以 [`render::build`] 的复用次数与 `stemsBasis.renders` 都报 `N + 1`。
-//!
-//! ## 为什么分轨是 32-bit Float（D2）
-//!
-//! 口径来自 `ARCH-DSP-003`（音轨冻结与母带分轨：**32-bit Float**），不是选型自由。
-//! 容器侧由 [`render::write_stem_container`] 走 `PcmFormat::float(...)`，
-//! `yeban-render` 的 `ContainerPlan` 对非 PCM 容器**自动**补 `fact` chunk
-//! （⚠ 漏掉它就是个坏文件，见 `crates/yeban-render/src/rf64.rs` 的容器规则）。
-//! 母带那条 24-bit + TPDF 的路径一位都不经过这里。
-//!
-//! ## 总线轨 stem（线 G ⑪ 治本）
-//!
-//! 总线/分组/Aux 轨的信号不在它自己的 clip/采样器里，而在**喂入边的求和**里。
-//! 旧实现有两道墙：选轨时的空判定只看自身 clip/采样器（不看入边）⇒ 总线轨被
-//! 判 `emptyTrack`；源节点集只取无入边节点 ⇒ 总线轨又被判 `notASourceNode`。
-//! 现行口径：有音频入边、能到达主总线、且祖先集带内容的总线轨是分轨的**一等
-//! 类别** —— 隔离渲染时只留喂入祖先的内容、只留流经本总线的边，取主总线输出，
-//! 得到它在混音里的实际贡献（判据见 `crates/yeban-mcp/tests/export_stems.rs`
-//! 的总线判据：总线 stem 与"只留喂入轨的混音"逐字节一致、且不含旁路轨）。
-//!
-//! ⚠ 32-bit Float 能容纳**超过 0 dBFS** 的样本而不削波 —— 这正是分轨的价值，
-//! 但也埋着一个下游陷阱：转 24-bit 整数时这些样本会被硬削平，而回执若只报
-//! `bitDepth: 32`，调用方无从知道哪条轨有这回事。因此逐轨回执在样本峰值
-//! 超过 1.0 时条件出现 `peakWarning`（见 [`StemRow::peak_warning`]，P3⑥）：
-//! 只点名、不改字节，不超限的轨不长这个键。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -79,12 +25,9 @@ pub const STEM_INDEX_RULE: &str = "globalTrackOrder";
 pub const STEM_INDEX_RULE_NOTE: &str = "序号按工程非 master 轨序占位（0001 起）；被 trackIds 过滤或跳过的轨不重排，所以文件名序号可能不连续；文件名不是稳定 ID，脚本请用 manifest 的 trackId。";
 
 /// 分轨文件名总长上限（字节）。255 是 ext4 / APFS / NTFS 共同的单个文件名
-/// 上限；汉字每字 3 字节，清洗后的名字超限时按整字截断（见 [`stem_file_name`]）。
 pub const STEM_FILE_NAME_MAX_BYTES: usize = 255;
 
 /// Windows 传统 `MAX_PATH` 的总长（含结尾 NUL，单位 UTF-16 单元）。
-/// 路径本身最多 [`WINDOWS_MAX_PATH_UTF16_UNITS`] − 1 = 259 个单元；
-/// 长 `outDir` 再加一个合法的长文件名即可越线（Issue ISS-MX333M7J-E8FF6F）。
 pub const WINDOWS_MAX_PATH_UTF16_UNITS: usize = 260;
 
 /// 路径按 Windows 口径计的 UTF-16 单元数（不依赖运行平台，便于判据直接测边界）。
@@ -93,9 +36,6 @@ fn path_utf16_units(path: &Path) -> usize {
 }
 
 /// `path` 超出 `max_utf16_units` 时给 `INVALID_PARAMETER_RANGE`，否则 `None`。
-///
-/// 只做判定、不读盘；调用方负责把相对路径先转成绝对路径（Windows 的真实
-/// 落点是绝对路径，cwd 也算进 `MAX_PATH`）。
 fn path_length_fault(path: &Path, out_dir: &Path, max_utf16_units: usize) -> Option<Fault> {
     let units = path_utf16_units(path);
     if units <= max_utf16_units {
@@ -119,10 +59,6 @@ fn path_length_fault(path: &Path, out_dir: &Path, max_utf16_units: usize) -> Opt
 }
 
 /// Windows 上在渲染前拒绝超 `MAX_PATH` 的落点；其它平台不套用 Windows 的
-/// 260 单元限制（Linux/macOS 的路径上限远大于此，套用会误伤合法长路径）。
-///
-/// 相对 `outDir` 先转绝对路径：Windows 实际打开的是 `cwd + outDir + 文件名`，
-/// 只数 `outDir` 本身会少算盘符与当前目录。
 fn enforce_windows_path_limit(path: &Path, request: &StemRequest) -> Result<(), Fault> {
     if !cfg!(windows) {
         return Ok(());
@@ -142,11 +78,6 @@ fn enforce_windows_path_limit(path: &Path, request: &StemRequest) -> Result<(), 
 pub const STEMS_BASIS_TEXT: &str = "per-track re-render of the full project window (one project-wide basis render + one render per stem)";
 
 /// 落盘 manifest 的文件名（固定名，住在 `outDir` 里，与分轨同目录）。
-///
-/// manifest 是**机器可读的批次索引**：每条 stem 的 `trackId` / 轨名 / 文件名 /
-/// `sha256` / 字节数等回执字段落盘一份，进程退出后仍可据它判定哪些轨已导出、
-/// 文件是否仍与回执一致（续跑判定依据，报告 ⑩）。它不是音频产物：同目录再次
-/// 成功导出时由 [`write_manifest`] 原子覆盖更新，⛔ 不走分轨的「已存在即拒绝」。
 pub const STEMS_MANIFEST_FILE_NAME: &str = "stems-manifest.json";
 
 /// manifest 的格式标识（`format` 字段的固定值；消费方据它认文件）。
@@ -159,15 +90,10 @@ pub const STEMS_MANIFEST_VERSION: u64 = 1;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StemRequest {
     /// 输出目录：调用方给定；**不存在时在写盘口创建**（[`write`] /
-    /// [`export_streaming`] 的 `create_dir_all`，B6 修订，2026-11-14 —— 与
-    /// `--export-wav` 的口径对齐）。[`validate`] 只读不建（plan 只读契约，
-    /// `dryRun` 同走 plan ⇒ 不落盘也不建目录）；已存在但**不是目录**仍被
-    /// [`validate`] 响亮拒绝。
     pub out_dir: PathBuf,
     /// 选中的轨；`None` = 工程里**全部**非 master 轨（D4：批次内容不随试听状态漂移）。
     pub track_ids: Option<Vec<EntityId>>,
     /// 缺省不导 AuxReturn 总线（T-FIX-1932：它与单喂入源轨逐字节重复）；
-    /// `true` 时把 AuxReturn 总线也当成一等分轨导出。
     pub include_buses: bool,
 }
 
@@ -190,12 +116,6 @@ impl StemRequest {
 }
 
 /// 校验 `yeban_export_stems` 的实参（**纯函数**，不读盘、不碰工程）。
-///
-/// # Errors
-///
-/// - `INVALID_PARAMETER_RANGE`：`outDir` 缺失/空/非字符串，或已存在但不是目录
-///   （不存在**不再**拒绝 —— 目录由写盘口创建，见 [`StemRequest::out_dir`]）；
-///   `trackIds` 不是字符串数组或含非法 ULID；`includeBuses` 非布尔值。
 pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     let out_dir = match arguments.get("outDir") {
         Some(Value::String(text)) if !text.trim().is_empty() => PathBuf::from(text),
@@ -223,11 +143,6 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             ));
         }
     };
-    // B6（2026-11-14）：不存在**不再拒绝** —— 目录在写盘口创建（[`write`] /
-    // [`export_streaming`]），与 `--export-wav` 的口径对齐。⛔ 不在这里建：
-    // `validate` 是 plan 的只读一半，`dryRun` 同走 plan，在这里建目录就是
-    // 让只读规划产生落盘副作用。已存在但不是目录仍响亮拒绝（把文件当目录
-    // 继续写，只会得到更晚、更糊的 IO 错误）。
     if out_dir.exists() && !out_dir.is_dir() {
         return Err(Fault::invalid_param(
             format!(
@@ -247,9 +162,6 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     let track_ids = match arguments.get("trackIds") {
         None | Some(Value::Null) => None,
         Some(Value::Array(items)) if items.is_empty() => {
-            // 空数组 ⛔ 不是「全部轨」也不是「零条也算成功」：它只可能来自
-            // 调用方把筛选条件算空了。响亮拒绝，让它在渲染之前就暴露
-            // （缺省选全部的唯一拼法是**省略** `trackIds` 或给 `null`）。
             return Err(Fault::invalid_param(
                 "`trackIds` 不能为空数组: 省略它 (或给 null) 才是导出全部轨",
                 json!({ "field": "trackIds", "received": [] }),
@@ -283,7 +195,6 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             ));
         }
     };
-    // T-FIX-1932：`includeBuses` 缺省 `false`（AuxReturn 总线不导、不占序号）。
     let include_buses = match arguments.get("includeBuses") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
@@ -302,26 +213,15 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
 }
 
 /// 一条轨**不出文件**的原因 —— 封闭枚举，每支都在
-/// `crates/yeban-mcp/tests/fault_vocabulary.rs` 的黄金表里登记。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkipReason {
     /// 主总线不是"一条轨的素材"（它就是母带本身）。
     MasterBusTrack,
     /// 该轨在路由图里既不是源节点、也不是有喂入的总线轨（不在图里 / 没有通往
-    /// 主总线的可用边 / 有入边但上游无内容）⇒ 没有可弹的信号。
-    /// ⭐ 有喂入且能到达主总线的总线/分组/Aux 轨**不在此列**：它们是总线 stem
-    /// 的一等类别（见 [`export_with_sink`] 的总线隔离渲染）。
     NotASourceNode,
     /// T-FIX-1932：AuxReturn 总线缺省不导 —— 它与单喂入源轨逐字节重复；
-    /// `includeBuses: true` 时才当成一等分轨导出。
     AuxReturnBus,
     /// 该轨**没有 clip、也没有绑采样器** ⇒ 它确定输出静音，弹出来会是一个
-    /// 时长与母带相同、样本全 0 的文件。
-    ///
-    /// 一条这样的文件是 95.8 MB（266 s / 44.1 kHz / 32-bit Float 立体声），
-    /// 而 `stems::export` 把**全部**分轨的字节攒在内存里，只在 [`write`] 时落盘
-    /// ⇒ 78 条轨的工程（其中 71 条空轨）要 7.5 GB，实测在 8 GB 的 cgroup 上限被
-    /// OOM 杀（`exit=137`，无 traceback），一个文件都没落地。
     EmptyTrack,
 }
 
@@ -335,8 +235,6 @@ pub struct SkippedTrack {
     /// 为什么不出文件。
     pub reason: SkipReason,
     /// 修法提示（只在 `notASourceNode` 时有值）：区分「不在路由图」与
-    /// 「在图里但无边到主总线」两种情形 —— 两者的修法不同（先加节点 vs 只补边）。
-    /// 其余 reason 为 `None`，回执形状逐字不变。
     pub hint: Option<String>,
 }
 
@@ -344,7 +242,6 @@ impl SkippedTrack {
     #[must_use]
     fn to_value(&self) -> Value {
         let track_id = self.track_id.to_canonical_string();
-        // 字面量 `reason`（`crates/yeban-mcp/tests/fault_vocabulary.rs` 的冻结面只认字面站点）。
         let mut value = match self.reason {
             SkipReason::MasterBusTrack => json!({
                 "trackId": track_id,
@@ -379,9 +276,6 @@ impl SkippedTrack {
 }
 
 /// 一条**已渲染、尚未落盘**的分轨。
-///
-/// 刻意**不实现 `Clone`**：`artifact.bytes` 是几十万到几百万字节的容器负载，
-/// 复制一条等于复制整段音频；`RenderArtifact` 本身也因此不 `Clone`。
 #[derive(Debug)]
 pub struct StemRow {
     /// 轨身份。
@@ -397,26 +291,16 @@ pub struct StemRow {
     /// 导出**当时**该轨的 `solo` 读数。
     pub source_solo: bool,
     /// 本条分轨里**真的参与渲染**的音频片段摆放数（T-FIX-418：`artifact.audio_clips`
-    /// 的同一批读数 —— 其它轨在分轨渲染里被静音，它们的摆放数在门控口径里，
-    /// 不进这个数）。
     pub audio_clips_rendered: u64,
     /// 本条分轨里因为资产字节不在会话池里而**没有**渲染的音频片段摆放数
-    /// （T-FIX-418：`artifact.audio_clips_unrendered` 的同一批读数 —— 索引有、
-    /// 池里无 ⇒ 登记 + 静音的摆放；文件照常落盘、却是静音的，调用方必须从
-    /// 这个数看出来，而不是只看到"分轨完成"）。
     pub audio_clips_skipped: u64,
     /// 产物字节数。
-    ///
-    /// ⚠ **独立于 `artifact.bytes.len()`**：流式落盘（[`export_streaming`]）写完一条
-    /// 就把 `artifact.bytes` 清空以释放内存，回执必须仍报**真实**的文件大小。
     pub bytes_len: usize,
     /// 已编码的分轨容器。
     pub artifact: render::RenderArtifact,
     /// T-FIX-1932：本轨的轨种（manifest 里以 `trackKind` 标注：`Midi` / `Audio` /
-    /// `AuxReturn` / `Master`）。
     pub track_kind: TrackKind,
     /// T-FIX-1932：本条分轨的字节与哪条已出分轨**逐字节重复**（`None` ⇒ 首条；
-    /// `Some` ⇒ manifest 里以 `duplicateOf` 标出首条轨的身份）。
     pub duplicate_of: Option<EntityId>,
 }
 
@@ -442,8 +326,6 @@ impl StemRow {
             "sourceMute": self.source_mute,
             "sourceSolo": self.source_solo,
         });
-        // ⭐ P3⑥：峰值警告是**条件键** —— 不超 0 dBFS 的轨一位都不加，
-        // 回执形状与从前逐键相同；超了才出现（见 [`Self::peak_warning`]）。
         if let Some(warning) = self.peak_warning() {
             value
                 .as_object_mut()
@@ -454,20 +336,6 @@ impl StemRow {
     }
 
     /// ⭐ P3⑥：本轨峰值**超过 0 dBFS** 时的逐轨警告（`peakWarning`）。
-    ///
-    /// 形状与母带 `data.warnings[]` 的元素同族（`code` / `severity` /
-    /// `blocking` / `hint`，见 `render::clipping_warning`）：分轨回执没有
-    /// 批次级 `warnings[]`，警告就挂在**出事的那一条轨**上。
-    ///
-    /// 触发口径是**样本峰值**（`artifact.peak_after` > 1.0；分轨恒不归一化，
-    /// `peak_after` 即渲染原峰值）：会被整数 PCM 钳住的是**样本**本身，
-    /// 与母带 `clipped_samples` 的判据（`|sample| > 1.0`）同一条线。
-    /// `truePeakDbtp` 一并给出（测不出 ⇒ `null`，⛔ 不编一个数）。
-    ///
-    /// ⛔ 只生成 JSON：不改样本、不改 `bytes`、不改 `sha256`（与母带削波
-    /// 预警同一条纪律）—— 带警告的导出与不带警告的导出逐字节相同，
-    /// 警告说的正是「文件没事、下游转换有事」。
-    /// 峰值不超限 ⇒ `None`（**没有这个键**，不是恒报）。
     #[must_use]
     fn peak_warning(&self) -> Option<Value> {
         let peak = self.artifact.peak_after;
@@ -510,9 +378,6 @@ impl StemRow {
 }
 
 /// `export` 的产物：全部字节在内存里，只差落盘。
-///
-/// 与 [`StemRow`] 同理**不实现 `Clone`**：这批字节按"一次构造、一次落盘"的路线走，
-/// 复制整批等于复制整张唱片的分轨素材。
 #[derive(Debug)]
 pub struct StemBatch {
     /// 已校验的请求（原样回显）。
@@ -522,40 +387,18 @@ pub struct StemBatch {
     /// 点名但**不出文件**的轨（`masterBusTrack` / `notASourceNode`）—— D4 的"⛔ 不静默丢轨"。
     pub skipped: Vec<SkippedTrack>,
     /// [`render::build`] 的**实测**调用次数：基线那一次 + 每一条**出文件**的分轨各一次
-    /// （判据钉 `renders == stems.len() + 1`，见 D3a）。
-    ///
-    /// 被跳过的总线轨**不**进这个数 —— 成本读数数"真的花了多少次"，⛔ 不数"点名了几条"。
     pub renders: usize,
     /// 基线渲染的**实测**帧数 = 每一条分轨被钉死的帧数（批次对齐的唯一来源）。
     pub basis_frames: u64,
     /// 本批的采样率（Hz）= **工程**采样率（⛔ 不新增 `sampleRate` 实参：分轨的口径是
-    /// "不掉精度的素材"，重采样属于下游的事）。
     pub sample_rate: u32,
     /// ⭐ 本批是否**已经写穿**（[`export_streaming`]）。
-    ///
-    /// `true` ⇒ 每条分轨在渲染完成的那一刻就落了盘、`artifact.bytes` 已释放；
-    /// [`write`] 因此不再重写，直接出回执。这是"同一批字节只写一次"的护栏。
     pub streamed: bool,
     /// T-FIX-691：本批落盘时各文件的持久化警告（`rename` 成功但刷目录失败 =
-    /// 已提交、持久化未确认），每条是一份文件的警告文案。
-    ///
-    /// 只有流式路径（[`export_streaming`]）在这里填：`sink` 每写一条就把
-    /// [`store::Durability::Warning`] 的文案收进来。两阶段路径（[`export`] +
-    /// [`write`]）写盘发生在 [`write`] 里，那边的警告由 `write` 直接并进响应
-    /// （见 [`write`]）；`manifest` 的警告同理。空 ⇒ 回执里**没有**
-    /// `durabilityWarnings` 这个键（与 `peakWarning` 同一条
-    /// "条件键"纪律）。有警告**仍是**一次成功的导出，调用方必须如实显示，
-    /// ⛔ 不回滚、⛔ 不说"导出失败"。
     pub durability_warnings: Vec<String>,
     /// T-FIX-2003176：本批是否被**用户取消**（只可能来自可取消的流式入口；
-    /// CLI / MCP 的非取消入口恒 `false`）。
-    ///
-    /// `true` ⇒ `stems` 里的文件都已完整落盘（原子写，不存在半截文件），
-    /// `missing_track_ids` 点名还没跑的轨；manifest 会写 `cancelled:true` +
-    /// `partial:true` + `missingTracks`，续跑只需补缺失轨，⛔ 不重跑已完成的轨。
     pub cancelled: bool,
     /// T-FIX-2003176：取消 / 写失败时**没进本批**的轨身份（工程内确定序）。
-    /// 空 ⇒ 完整批次，manifest 一位都不多（保持既有干净批次逐字不变）。
     pub missing_track_ids: Vec<EntityId>,
 }
 
@@ -567,16 +410,12 @@ impl StemBatch {
     }
 
     /// 本批**真的参与渲染**的音频片段摆放数合计（T-FIX-418：各条
-    /// [`StemRow::audio_clips_rendered`] 之和）。
     #[must_use]
     pub fn audio_clips_rendered(&self) -> u64 {
         self.stems.iter().map(|row| row.audio_clips_rendered).sum()
     }
 
     /// 本批因为资产字节不在会话池里而**没有**渲染的音频片段摆放数合计
-    /// （T-FIX-418：各条 [`StemRow::audio_clips_skipped`] 之和 —— 口径与
-    /// 轨级 `skipped`（整轨不出文件）**不同**，不重复计数：一条轨只要出了
-    /// 文件就不进 `skipped`，哪怕它的音频片段全是这个口径）。
     #[must_use]
     pub fn audio_clips_skipped(&self) -> u64 {
         self.stems.iter().map(|row| row.audio_clips_skipped).sum()
@@ -605,12 +444,6 @@ impl StemBatch {
     }
 
     /// ⭐ 落盘 manifest 的**机器可读**内容（报告 ⑩）。
-    ///
-    /// 字段全部来自现有回执的同一批读数（逐轨走 [`StemRow::to_value`]、跳过轨走
-    /// [`SkippedTrack::to_value`]、成本走 [`Self::stems_basis`]）⛔ 不另算第二份：
-    /// 每条 stem 带 `trackId` / `name`（轨名）/ `fileName` / `path` / `sha256` /
-    /// `bytes` / `frames` / `bitDepth` / `channels` 等，消费方凭 `sha256` 与
-    /// `bytes` 即可在进程退出后核对盘上文件、判定续跑还缺哪些轨。
     #[must_use]
     pub fn manifest_value(&self, completed: &[StemRow], durability_warnings: &[String]) -> Value {
         let mut value = json!({
@@ -634,9 +467,7 @@ impl StemBatch {
         {
             object.insert("stemIndexGaps".to_owned(), json!(gaps));
         }
-        // T-FIX-691：批次级持久化警告槽位 —— 条件键，无警告时一位都不加。
         insert_durability_warnings(&mut value, durability_warnings);
-        // T-FIX-2003176：取消 / 部分成功才写这两个条件键；完整批次逐字不变。
         if self.cancelled {
             value["cancelled"] = json!(true);
         }
@@ -691,11 +522,6 @@ impl StemBatch {
     }
 
     /// 成功落盘后的响应 `data`（D5：`partial:false`）。
-    ///
-    /// `durability_warnings` 是本次落盘各文件的持久化警告（调用方 [`write`] 现算；
-    /// 流式批次也可以直接传 `&batch.durability_warnings`）。空 ⇒ 回执里**没有**
-    /// `durabilityWarnings` 这个键（T-FIX-691，与 `peakWarning`
-    /// 同一条"条件键"纪律）。
     #[must_use]
     pub fn response_data(&self, completed: &[StemRow], durability_warnings: &[String]) -> Value {
         let mut map = Map::new();
@@ -766,11 +592,6 @@ impl StemBatch {
 }
 
 /// T-FIX-1932：manifest 里的分轨行 = 响应行（[`StemRow::to_value`]）＋两处标注。
-///
-/// - `trackKind`：本轨的轨种（`Midi` / `Audio` / `AuxReturn` / `Master`）。
-/// - `duplicateOf`：**条件键** —— 本条分轨的字节与某条已出分轨逐字节重复时才出现，
-///   值为首条轨的身份；首条与不重复的轨没有这个键。调用方凭它判定"这条 stem
-///   是另一条的复本"，而不必自己对两份几十 MB 的字节做哈希比对。
 fn manifest_stem_value(row: &StemRow) -> Value {
     let mut value = row.to_value();
     let object = value.as_object_mut().expect("分轨行是对象");
@@ -788,7 +609,6 @@ fn manifest_stem_value(row: &StemRow) -> Value {
 }
 
 /// 往警告表里追加一条（T-FIX-691）：同文案去重 —— 同目录多文件刷目录失败时
-/// 文案逐字相同（只差目录路径，而同批文件同目录），留一条即可，⛔ 不刷屏。
 fn push_durability_warning(warnings: &mut Vec<String>, warning: &str) {
     if !warnings.iter().any(|existing| existing == warning) {
         warnings.push(warning.to_owned());
@@ -796,12 +616,6 @@ fn push_durability_warning(warnings: &mut Vec<String>, warning: &str) {
 }
 
 /// 批次级持久化警告槽位（T-FIX-691）的**唯一**拼装点。
-///
-/// `warnings` 为空 ⇒ 一位都不加（`manifest_value` / `response_data` / 部分成功
-/// 回执三处共用，⛔ 不各写一份条件）；非空 ⇒ 在对象上挂 `"durabilityWarnings"`：
-/// 文案字符串数组（与工程保存回执的 `durabilityWarning` 同一句话型，不另造
-/// `code` —— 故障词汇表冻结面只登记 `Fault` 的 `code`，警告文案不在其中）。
-/// 已有该键时**追加**不覆盖（`write` 先拼行级警告、后并 manifest 警告）。
 fn insert_durability_warnings(value: &mut Value, warnings: &[String]) {
     if warnings.is_empty() {
         return;
@@ -828,9 +642,6 @@ fn insert_durability_warnings(value: &mut Value, warnings: &[String]) {
 }
 
 /// 批次级成本读数（D6）的**唯一**拼装点。
-///
-/// `StemBatch::stems_basis`（成功回执）与 [`write_failed`]（部分成功回执）共用它 ——
-/// 两处各写一份 `json!` 迟早会在加字段时漂移，而这两份读数会被放在同一份响应里对照。
 #[must_use]
 fn stems_basis_value(renders: usize, basis_frames: u64, sample_rate: u32) -> Value {
     json!({
@@ -848,10 +659,6 @@ enum StemKind {
     /// 源节点轨：静音其余源节点后取主总线输出（既有 D3 路径）。
     Source,
     /// 总线轨（线 G ⑪ 治本）：信号 = 喂入边的求和，本身没有可 solo 的源。
-    /// 隔离集是路由图的**祖先集**（能到达本总线的全部节点，含本总线自身）与
-    /// **后代集**（本总线能到达的全部节点，含主总线）：只留祖先的内容、
-    /// 只留流经本总线的边，再取主总线输出 —— 得到的正是这条总线在混音里
-    /// 的实际贡献（经它自身的插入链/推子/声相与下游通路），不是导出后补救。
     Bus {
         /// 能到达本总线的节点（含自身）：这些节点的内容属于本总线的信号。
         ancestors: BTreeSet<EntityId>,
@@ -861,11 +668,6 @@ enum StemKind {
 }
 
 /// 判定一条轨是不是**可出 stem 的总线轨**，是则给出它的隔离集。
-///
-/// 条件（全部是图与内容的事实，⛔ 不看轨名/轨类型字符串）：在路由图里、
-/// 有音频入边、能沿音频边到达主总线、且祖先集（含自身）里至少一个节点
-/// 自带内容（片段或采样器）。上游全空的总线输出恒为静音 ⇒ 返回 `None`，
-/// 由调用方按空轨/非源节点点名。
 fn bus_stem_kind(project: &YebanProjectV1, track_id: EntityId) -> Option<StemKind> {
     if !project.routing_graph.nodes.contains(&track_id) {
         return None;
@@ -898,10 +700,6 @@ fn bus_stem_kind(project: &YebanProjectV1, track_id: EntityId) -> Option<StemKin
 }
 
 /// **总线源节点**集：有音频入边、能到达主总线、且自带片段的节点
-/// （与渲染层探针 `bus_source_nodes` 同一条判据）。
-/// 这类节点的自有内容在总线 stem 隔离时不能只靠 `mute` 处理：`mute` 会把
-/// 它的输出级一并归零、连**路过**它的目标信号也消掉；正确做法是只摘掉
-/// 它自己的片段/采样器、保留总线通路（见渲染步）。
 fn bus_source_nodes(project: &YebanProjectV1) -> BTreeSet<EntityId> {
     let edges = project.routing_graph.audio_edges();
     let reach_master =
@@ -924,26 +722,9 @@ fn bus_source_nodes(project: &YebanProjectV1) -> BTreeSet<EntityId> {
 }
 
 /// 分轨字节的去向：`None` = 全留内存；`Some(f)` = 每渲完一条立刻 `f(path, bytes)`。
-///
-/// T-FIX-691：`f` 返回持久化读数（[`store::Durability`]），不只是 `()` ——
-/// 旧入口 `store::write_project_atomic` 把第 3.5 步（rename 后刷父目录）的警告
-/// 静默吞掉；这里必须用 `write_project_atomic_with_durability`，调用方把警告
-/// 收进 [`StemBatch::durability_warnings`]。
 type StemWriter<'a> = Option<&'a mut dyn FnMut(&Path, &[u8]) -> Result<store::Durability, Fault>>;
 
 /// ⭐ 渲染整个批次（**只读**：`N + 1` 次 [`render::build`]，零字节落盘）。
-///
-/// 这是 MCP 的两阶段路径：`plan` 渲完 → `apply` 落盘，`dryRun` 因此能报**实测**的
-/// 每条字节数与 SHA-256。代价是**内存峰值随"要出的轨数"线性涨**（每条约 95.8 MB：
-/// 266 s / 44.1 kHz / 32-bit Float 立体声）。不需要 `dryRun` 的批处理走
-/// [`export_streaming`] —— 那条路径的峰值只有一条分轨的字节。
-///
-/// # Errors
-///
-/// - `CONFLICT`：某个既有目标文件已被占用（`conflictingPaths`，见 [`collisions_fault`]）；
-/// - `INVALID_PARAMETER_RANGE`：`outDir` 与工程文件/锁文件同路径（`store::guard_file_output` / `guard_directory_output`）；
-/// - `TRACK_NOT_FOUND`：`trackIds` 里的身份不在工程里；
-/// - `RENDER_FAILED`：渲染层拒绝（含"工程里没有可渲染的内容"）。
 pub fn export(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -964,8 +745,6 @@ pub fn export(
 }
 
 /// 一次分轨进度采样（T-FIX-936：流式落盘的检查点发出；与
-/// SFZ Doctor 的 `DoctorProgress` 同一条"采样在产生数据的地方换算"
-/// 纪律 —— 调用方只拿到计数与轨名，人话读数由宿主侧按当前语言拼）。
 #[derive(Clone, Debug)]
 pub struct StemProgress {
     /// 已完成并落盘的分轨数（基线渲染刚结束、逐轨循环未起时为 `0`）。
@@ -988,28 +767,6 @@ impl StemProgress {
 }
 
 /// ⭐ **流式落盘**：渲一条、写一条、立刻释放那条的字节。
-///
-/// ## 为什么需要它（这不是优化，是能不能跑完的区别）
-///
-/// [`export`] 把 `N` 条分轨**全部**攒在内存里再交给 [`write`] 统一写盘。7 条有声轨
-/// 时那是 0.67 GB，够用；**40 条有声轨**时是 3.8 GB，叠上渲染器自身（79 轨 / 8 GB
-/// cgroup 的实测基线是 1.1 GB）就会撞上进程上限 —— 而失败的位置在 [`write`] 之前，
-/// 于是一个文件都不会落盘。
-///
-/// 本函数把 `StemRow.artifact.bytes` 的生命周期压到"一条"：写成功就 `Vec::new()`。
-/// 单条产物与 [`export`] 逐字节相同（同一条渲染链、同一条容器编码、同一条写盘路径
-/// `store::write_project_atomic_with_durability`），差别只在内存曲线。
-///
-/// ## 失败语义（与 [`write`] 同一条 D5）
-///
-/// 第 k 条写失败时：前 k−1 条**保留不删**，回一条 `IO_ERROR` +
-/// `errorKind:"stemWriteFailed"`，`data` 里有 `completedStems` / `failedTrackId` /
-/// `orphanedFiles` / `resumeFrom`。⚠ `resumeFrom.trackIds` 是**还没渲染**的轨
-/// （含失败那条）—— 比 [`write`] 的版本更准：流式下后面的轨确实一次都没跑过。
-///
-/// # Errors
-///
-/// 与 [`export`] 相同，另加落盘失败（上一条的 `IO_ERROR`）。
 pub fn export_streaming(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -1021,14 +778,6 @@ pub fn export_streaming(
 }
 
 /// 带进度的流式落盘（T-FIX-936）。
-///
-/// `progress` 在逐轨循环起时报一次起始采样（`done == 0`、总数已定），此后每条
-/// 分轨渲染＋落盘完成后报一次（`done` 逐条 +1、带刚完成那条的轨名）；基线渲染
-/// 本身没有单独的采样 —— 它在第一个可数单位之前，宿主侧的同步"正在导出"写态
-/// 覆盖那一段（见 `yeban-app` 的 `report_stems_progress`）。回调在调用线程
-/// （GUI 侧是工作线程）同步执行，⛔ 不得在里面阻塞或做 I/O —— 只记数、只投递。
-///
-/// 本函数是 [`export_streaming`] 的带进度版（历史调用点不动）。
 pub fn export_streaming_with_progress(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -1049,16 +798,6 @@ pub fn export_streaming_with_progress(
 }
 
 /// T-FIX-2003176：带**取消令牌**的流式落盘。
-///
-/// 取消是协作式的：令牌在基线渲染前/后、每条轨渲染前/写盘前/写盘后检查。
-/// 已完整落盘的轨**保留**（原子写，不存在半截文件），未跑的轨写进
-/// [`StemBatch::missing_track_ids`]；manifest 由调用方补写，带 `cancelled:true`
-/// 与 `missingTracks`，可从断点续跑。⛔ 不删除已完成的文件、⛔ 不把取消伪装成
-/// 写失败。
-///
-/// # Errors
-///
-/// 与 [`export_streaming`] 相同；取消本身**不是**错误。
 pub fn export_streaming_with_progress_cancellable(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -1068,19 +807,10 @@ pub fn export_streaming_with_progress_cancellable(
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(&StemProgress),
 ) -> Result<StemBatch, Fault> {
-    // B6（2026-11-14）：写盘口建目录（[`validate`] 只读不建）。流式路径的
-    // 第一笔写发生在本函数内，因此创建也在这里、且在任何渲染之前 ——
-    // 目录建不出来就不必先付 `N + 1` 次渲染的代价。
-    // T-FIX-1023：先过统一门再建目录 —— 否则 outDir 指向 .yeban 或 .yeban.lock
-    // 时 `create_dir_all` 可能先造出一个目录，拒绝就不再是"没有写盘"。
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
-    // Issue ISS-MX333M7J-E8FF6F：outDir 本身就超 Windows MAX_PATH 时先拒，
-    // 不去 `create_dir_all` 等一句更晚、更糊的 IO_ERROR。
     enforce_windows_path_limit(&request.out_dir, request)?;
     std::fs::create_dir_all(&request.out_dir)
         .map_err(|error| super::error::from_io("创建分轨输出目录", &error))?;
-    // T-FIX-2003176：取消提前于基线渲染也可受理 —— 目录已建好，manifest 可以
-    // 落一份「零完成、全部缺失」的取消索引，避免用户点了取消却只看到空目录。
     if cancel.is_some_and(|token| token.load(Ordering::SeqCst)) {
         let missing = project
             .tracks
@@ -1111,7 +841,6 @@ pub fn export_streaming_with_progress_cancellable(
         request,
         now_ms,
         assets,
-        // T-FIX-691：走带持久化读数的入口（旧入口把第 3.5 步的警告静默吞掉）。
         Some(&mut |path, bytes| store::write_project_atomic_with_durability(path, bytes)),
         cancel,
         progress,
@@ -1151,10 +880,6 @@ fn cancelled_batch(
 }
 
 /// [`export`] 与 [`export_streaming`] 的**唯一**实现（差别只在 `sink`）。
-///
-/// 两个入口共用它，是为了让"选哪些轨、跳哪些轨、文件名怎么排、帧数怎么钉"只有一份
-/// 判据 —— 复制一份迟早会漂移（`export_streaming` 出的字节必须与 `export` 相同，
-/// 那是本文件的硬约束）。
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn export_with_sink(
     project: &YebanProjectV1,
@@ -1166,13 +891,8 @@ fn export_with_sink(
     cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(&StemProgress),
 ) -> Result<StemBatch, Fault> {
-    // T-FIX-1023：outDir 本身先过统一门；下面的每个落点、manifest 也各过一次。
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
-    // Issue ISS-MX333M7J-E8FF6F：outDir 自身的绝对路径先过 Windows MAX_PATH，
-    // 这样两阶段 `export` 也能在基线渲染前拒绝明显超限的目录；逐文件落点
-    // 还要在下面按实际文件名再查一次。
     enforce_windows_path_limit(&request.out_dir, request)?;
-    // 0. `trackIds` 里的陌生身份 ⇒ 响亮拒绝（⛔ 不静默忽略拼错的 ULID，`G1` 的教训）。
     if let Some(ids) = &request.track_ids {
         let unknown = ids
             .iter()
@@ -1193,21 +913,15 @@ fn export_with_sink(
             ));
         }
     }
-    // 1. 选轨 + 序号：`tracks` 是 `BTreeMap` ⇒ 顺序是身份的确定序 [MODEL-AST-003]。
-    //    master 总线不是"一条轨"（分轨的产物喂回总线没有意义），因此不占序号。
     let selected = request
         .track_ids
         .as_ref()
         .map(|ids| ids.iter().copied().collect::<BTreeSet<_>>());
-    // `skipped` 带工程内轨序，分类在基线渲染之后才完成，最后按轨序归位
-    // ⇒ `skippedTracks` 的顺序与从前（单遍遍历）逐字相同。
     let mut queue: Vec<(usize, usize, EntityId, &str)> = Vec::with_capacity(project.tracks.len());
     let mut skipped: Vec<(usize, SkippedTrack)> = Vec::new();
     let mut next_index = 1_usize;
     for (order, (&track_id, track)) in project.tracks.iter().enumerate() {
         if track_id == project.master_bus_track_id {
-            // 主总线不是"一条轨的素材"（它就是母带本身，`yeban_render_master` 那条工具）。
-            // ⛔ 不静默消失：它在 `skippedTracks` 里点名（D4）。
             skipped.push((
                 order,
                 SkippedTrack {
@@ -1219,9 +933,6 @@ fn export_with_sink(
             ));
             continue;
         }
-        // T-FIX-1932：AuxReturn 总线缺省不导 —— 它与单喂入源轨逐字节重复；
-        // `includeBuses: true` 时才当成一等分轨导出。不导时在 `skippedTracks`
-        // 里以 `auxReturnBus` 点名（⛔ 不静默消失、不占序号）。
         if !request.include_buses && track.kind == TrackKind::AuxReturn {
             skipped.push((
                 order,
@@ -1242,26 +953,12 @@ fn export_with_sink(
         {
             continue;
         }
-        // ⭐ 空轨/总线轨的分类**不在这里做**：一条没有 clip/采样器的轨可能
-        // 是总线轨（内容在喂入边上），必须等基线渲染给出源集、并结合路由图
-        // 才能判定（线 G ⑪ 的第一道墙正是这里旧版的"不看入边"空判定）。
-        // 序号照样占位 ⇒ 文件名序号与工程里的轨序号一致，不因跳过而重排。
         queue.push((order, index, track_id, track.name.as_str()));
     }
-    // 2. 基线渲染：全工程可闻（试听状态已复位），帧数**由时间轴推导**。
-    //    ⛔ 不自己算"工程有多长"：那条公式只有 `build` 一处实现（D3a）。
     let basis_project = project_without_audition(project);
     let basis_request = stem_render_request(&basis_project, None, None);
     let basis = render::build(&basis_project, project_path, &basis_request, now_ms, assets)?;
     let source_nodes = basis.source_nodes.iter().copied().collect::<BTreeSet<_>>();
-    // 3. 分类（**渲染之前**做完，`skippedTracks` 于是与"哪些轨真的要渲"同源
-    //    —— `resumeFrom` 也就不必猜后续轨的身份）：
-    //    - 在基线源集里 ⇒ 源节点 stem；
-    //    - 是有喂入的总线轨（[`bus_stem_kind`]）⇒ 总线 stem（线 G ⑪ 治本：
-    //      总线信号是入边求和，旧版在这里被一律剔除、且更早被空判定拦下，
-    //      两道墙叠加 ⇒ 总线轨永远不出文件）；
-    //    - 自身无 clip/采样器、也不是有内容的总线 ⇒ 空轨点名；
-    //    - 其余 ⇒ 非源节点点名。
     let content_bus_nodes = bus_source_nodes(project);
     let mut planned: Vec<(EntityId, String, String, PathBuf, StemKind)> =
         Vec::with_capacity(queue.len());
@@ -1277,9 +974,6 @@ fn export_with_sink(
                 .get(&track_id)
                 .expect("轨来自同一份 tracks 遍历");
             if track.clips.is_empty() && track.sampler.is_none() {
-                // ⭐ **空轨不出文件**（判据与 CLI 渲染核心同一条：没有 clip 也没有
-                // 采样器、且没有带内容的喂入边 ⇒ 输出确定是 0）。⛔ 不静默丢：
-                // 走 `skippedTracks` 点名。
                 skipped.push((
                     order,
                     SkippedTrack {
@@ -1291,9 +985,6 @@ fn export_with_sink(
                 ));
                 continue;
             }
-            // ⭐ `notASourceNode` 的修法分两种情形，`hint` 必须区分（否则调用方
-            //    分不清是缺节点还是缺边）：身份不在 `routing_graph.nodes` 里 ⇒
-            //    先加节点再补边；在图里但不在基线源集里 ⇒ 只缺通往主总线的边。
             let hint = if project.routing_graph.nodes.contains(&track_id) {
                 "这条轨在 routing_graph.nodes 里，但没有通往主总线的可用边（无边或边已断开），\
                  因此不是渲染源节点。修法：用 yeban_edit_notes 的 connectRouting 建一条到主总线\
@@ -1322,13 +1013,8 @@ fn export_with_sink(
     }
     skipped.sort_by_key(|(order, _)| *order);
     let skipped: Vec<SkippedTrack> = skipped.into_iter().map(|(_, row)| row).collect();
-    // 4. 落点预检（**一次做完**，⛔ 不边渲边发现）：每个落点先过 `store::guard_file_output`
-    //    （工程文件 / 锁文件），再加一条批内预检——目标已存在就整批拒绝
-    //    （`write_project_atomic` 会覆盖它）。
     for (_, _, file_name, path, _) in &mut planned {
         *path = request.out_dir.join(&file_name);
-        // 生成文件名只来自清洗后的 `stem_file_name`；这里再用父目录钉一次，
-        // 防止未来清洗规则漂移后文件名里的分隔符把落点带出 outDir。
         let within_out_dir = path
             .strip_prefix(&request.out_dir)
             .ok()
@@ -1340,17 +1026,12 @@ fn export_with_sink(
                     "outDir": request.out_dir.display().to_string(),),
             );
         }
-        // Issue ISS-MX333M7J-E8FF6F：文件名封顶 255 字节不等于完整路径能落盘。
-        // Windows 传统 MAX_PATH 下，长 outDir + 合法长文件名要到第 k 条才报
-        // IO_ERROR；这里在逐轨渲染/写盘**之前**一次拒绝，批次不会写出前 k−1 条。
         enforce_windows_path_limit(path, request)?;
         store::guard_file_output(path, Some(project_path), "wav")?;
         if path.exists() {
             return Err(collisions_fault(&[path], "目标文件已存在"));
         }
     }
-    // manifest 也是本批的生成落点：不得是工程/锁文件或目录；既有 manifest
-    // 仍按原语义由原子写覆盖（这里只在受保护目标上拒绝）。
     let manifest_path = request.out_dir.join(STEMS_MANIFEST_FILE_NAME);
     enforce_windows_path_limit(&manifest_path, request)?;
     store::guard_file_output(&manifest_path, Some(project_path), "json")?;
@@ -1358,8 +1039,6 @@ fn export_with_sink(
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
         .collect::<Vec<_>>();
-    // T-FIX-2003176：基线渲染期间也可能置位；进入逐轨循环前先收手，
-    // 此时一条文件都还没写，missing = 全部计划轨。
     if is_cancelled(cancel) {
         return Ok(cancelled_batch(
             request,
@@ -1372,18 +1051,10 @@ fn export_with_sink(
             Vec::new(),
         ));
     }
-    // 5. 逐轨渲染（`sink` 有值 ⇒ 渲完这条立刻写盘并释放字节）。
     let mut stems = Vec::with_capacity(planned.len());
-    // T-FIX-691：流式落盘各文件的持久化警告（`sink` 的 `Durability` 读数），
-    // 随批次带回（[`StemBatch::durability_warnings`]）。
     let mut durability_warnings: Vec<String> = Vec::new();
     let mut renders = 1_usize;
-    // T-FIX-1932：已出分轨的逐字节哈希（`artifact.sha256` = 盘上文件字节的哈希）
-    // → 首条轨的身份；后来者字节重复时在 manifest 里标 `duplicateOf`。
     let mut seen_hashes: BTreeMap<String, EntityId> = BTreeMap::new();
-    // T-FIX-936：逐轨循环起时报一次起始采样（总数已定）；此后每条分轨
-    // 渲染＋落盘完成后报一次。基线渲染本身没有单独的采样 —— 它在第一个
-    // 可数单位之前，宿主侧的同步"正在导出"写态覆盖那一段。
     let total = planned.len();
     progress(&StemProgress {
         done: 0,
@@ -1391,7 +1062,6 @@ fn export_with_sink(
         current: None,
     });
     for (position, (track_id, name, file_name, path, kind)) in planned.into_iter().enumerate() {
-        // 渲染前：取消立即收手，当前轨及其后全部记 missing。
         if is_cancelled(cancel) {
             return Ok(cancelled_batch(
                 request,
@@ -1407,8 +1077,6 @@ fn export_with_sink(
         let mut stem_project = project_without_audition(project);
         match &kind {
             StemKind::Source => {
-                // 只留这一条源节点可闻：其余源节点**在克隆上**静音（D3 的克隆-改-重渲染）。
-                // 总线与 master 不动 —— 它们是这一条信号的通路，静音它们会连目标一起消掉。
                 for &node in &source_nodes {
                     if node == track_id {
                         continue;
@@ -1422,15 +1090,6 @@ fn export_with_sink(
                 ancestors,
                 descendants,
             } => {
-                // ⭐ 总线隔离（线 G ⑪）：只留**喂入祖先**的内容，其余一律摘除，
-                // 再取主总线输出 —— 主总线上剩下的就只有这条总线的贡献。
-                // - 祖先之外的源节点：静音（与源 stem 同一条手法）；
-                // - 祖先之外的总线源节点：只摘它自己的片段/采样器、**不**静音
-                //   —— 静音会把它的输出级归零，连路过它的目标信号一起消掉
-                //   （下游总线正是目标到主总线的通路）；
-                // - 音频边只留"祖先 ∪ 后代"内部且流经本总线的边：喂入源绕过
-                //   本总线直达下游/主总线的旁路边必须剪除，否则同一份信号会
-                //   绕开总线再混进来一份。侧链边不载音频，原样保留。
                 for &node in &source_nodes {
                     if ancestors.contains(&node) {
                         continue;
@@ -1457,7 +1116,6 @@ fn export_with_sink(
                     if !flow.contains(&source) || !flow.contains(&destination) {
                         return false;
                     }
-                    // 旁路边：祖先 → 后代、两端都不是本总线 ⇒ 不流经本总线。
                     !(ancestors.contains(&source)
                         && descendants.contains(&destination)
                         && source != track_id
@@ -1468,7 +1126,6 @@ fn export_with_sink(
         let stem_request = stem_render_request(&stem_project, Some(basis.frames), Some(path));
         let artifact = render::build(&stem_project, project_path, &stem_request, now_ms, assets)?;
         renders = renders.saturating_add(1);
-        // 写盘前：若渲染期间点了取消，当前轨的字节一个都不落盘。
         if is_cancelled(cancel) {
             return Ok(cancelled_batch(
                 request,
@@ -1492,7 +1149,6 @@ fn export_with_sink(
             path: artifact.path.clone(),
             source_mute: source.mute,
             source_solo: source.solo,
-            // ⛔ 先读数再挪走 `artifact`：`bytes_len` 同理（见下方字段注释）。
             audio_clips_rendered: artifact.audio_clips,
             audio_clips_skipped: artifact.audio_clips_unrendered,
             bytes_len: artifact.bytes.len(),
@@ -1500,9 +1156,6 @@ fn export_with_sink(
             duplicate_of: None,
             artifact,
         };
-        // T-FIX-1932：逐字节重复 ⇒ 后来者标 `duplicateOf`（前者不动）。
-        // `artifact.sha256` 是盘上文件字节的哈希（manifest 判据已核对过二者一致），
-        // 不必对几十 MB 的字节再算一次哈希；⛔ 必须在流式落盘清空 `bytes` 之前读。
         let duplicate_of = seen_hashes.get(&row.artifact.sha256).copied();
         if duplicate_of.is_none() {
             seen_hashes.insert(row.artifact.sha256.clone(), track_id);
@@ -1511,17 +1164,12 @@ fn export_with_sink(
         if let Some(write) = sink.as_mut() {
             match (**write)(&row.path, &row.artifact.bytes) {
                 Ok(durability) => {
-                    // T-FIX-691：`rename` 成功但刷目录失败 = 已提交、持久化未确认 ——
-                    // 警告收进批次，不回滚、不说失败（同文案去重）。
                     if let Some(warning) = durability.warning() {
                         push_durability_warning(&mut durability_warnings, warning);
                     }
                 }
                 Err(fault) => {
                     let remaining = planned_ids[position..].to_vec();
-                    // T-FIX-2003176：部分成功语义必须落进 manifest —— 已完成的
-                    // stem 保留，缺失轨点名，续跑无需重渲已完成轨。manifest 自身
-                    // 写失败不覆盖原始写盘错误（原 Fault 仍是主回执）。
                     write_partial_manifest_on_write_failure(
                         request,
                         &stems,
@@ -1545,11 +1193,8 @@ fn export_with_sink(
                     ));
                 }
             }
-            // ⭐ 已落盘 ⇒ 这份字节不再有读者。`Vec::new()` 立刻归还，峰值因此只有
-            //    "一条"而不是"一条 × 已出轨数"。
             row.artifact.bytes = Vec::new();
         }
-        // T-FIX-936：这条分轨渲染＋落盘完成，报一次进度（轨名带给宿主拼读数）。
         progress(&StemProgress {
             done: position + 1,
             total,
@@ -1557,8 +1202,6 @@ fn export_with_sink(
         });
         stems.push(row);
     }
-    // ⛔ 不做隐式 ` (1)` 去重：文件名前缀的序号在**全部**非 master 轨上唯一，
-    //    两条不同轨不可能撞同一个落点（清洗只改字符、不改序号）。
     let cancelled = is_cancelled(cancel) && stems.len() < total;
     let missing_track_ids = if cancelled {
         planned_ids.into_iter().skip(stems.len()).collect()
@@ -1580,38 +1223,16 @@ fn export_with_sink(
 }
 
 /// ⭐ 逐条原子落盘（唯一的副作用点，D5）。
-///
-/// 第 k 条失败时：前 k−1 条**保留不删**，回一条 `IO_ERROR` + `errorKind:"stemWriteFailed"`，
-/// `data` 里给出 `completedStems` / `failedTrackId` / `failedReason` / `orphanedFiles` /
-/// `resumeFrom`。⛔ 不用 `"reason"` 这个键名 —— 它是故障词汇表冻结面的字面量，新增一处
-/// 就要重钉一次金标（见 `docs/DEVELOPMENT_LEDGER.md` 的 `fault_vocabulary` 条目）。
-/// ⭐ 把批次 manifest 原子写到 `outDir/stems-manifest.json`（报告 ⑩）。
-///
-/// 内容 = [`StemBatch::manifest_value`] 的 pretty JSON + 末尾换行。写失败
-/// ⇒ 原样回 [`Fault`]（`IO_ERROR`）：分轨已落盘但 manifest 没落盘时**不许**
-/// 假装整批完整成功，调用方据错误知道索引缺失、可重跑补齐。
-///
-/// # Errors
-///
-/// 序列化失败或原子写失败时返回 [`Fault`]。
 pub fn write_manifest(batch: &StemBatch) -> Result<PathBuf, Fault> {
     write_manifest_with_durability(batch, &[]).map(|(path, _)| path)
 }
 
 /// [`write_manifest`] 的带持久化读数版（T-FIX-691）。
-///
-/// `durability_warnings` 是各分轨文件的警告（写进 manifest 内容的
-/// `durabilityWarnings` 槽位）；返回值第二项是 **manifest 自身**写盘的警告
-/// （`None` = 完全落盘）。manifest 自己的警告不能写进 manifest 内容（先有鸡
-/// 还是先有蛋），由调用方并进响应回执。
 pub fn write_manifest_with_durability(
     batch: &StemBatch,
     durability_warnings: &[String],
 ) -> Result<(PathBuf, Option<String>), Fault> {
     let path = batch.manifest_path();
-    // 这里刻意不再做目录形状检查：`write_manifest` 是历史公开入口，T-FIX-501
-    // 用"manifest 落点是目录"制造 I/O 失败来钉部分成功回执。MCP 的导出路径已在
-    // `export_with_sink` 的落点预检里过统一门（目录/工程/锁都会在渲染前拒绝）。
     let mut text =
         serde_json::to_string_pretty(&batch.manifest_value(&batch.stems, durability_warnings))
             .map_err(|error| {
@@ -1621,38 +1242,13 @@ pub fn write_manifest_with_durability(
                 )
             })?;
     text.push('\n');
-    // ⭐ T-FIX-501：manifest 失败时**如实说明分轨已落盘**（见 [`manifest_failed`]）。
-    // 修前这里是裸 `?`：错误只带 `write_project_atomic` 的 I/O 原因，用户看不出
-    // "N 条分轨已经完整躺在盘上、只需补写 manifest"，最可能的反应是重跑整批渲染
-    // （大工程数分钟到数十分钟，全部白付）。
-    // T-FIX-691：走带持久化读数的入口（旧入口把 manifest 自身的第 3.5 步警告
-    // 静默吞掉）；失败口径不变（仍是 `Fault`），警告随返回值带回。
     let durability = store::write_project_atomic_with_durability(&path, text.as_bytes())
         .map_err(|fault| manifest_failed(batch, &fault, durability_warnings))?;
     Ok((path, durability.warning().map(str::to_owned)))
 }
 
 /// manifest 落盘失败的**部分成功回执**（T-FIX-501）。
-///
-/// 与 [`write_failed`]（D5：第 k 条分轨写失败）同一族纪律 —— 部分成功是一等状态，
-/// 必须如实报出来，⛔ 不许让"manifest 没写成"看起来像"整批作废"：
-///
-/// - `message` 里直接写出**已落盘几条**、以及"只需补写 manifest，⛔ 不必重跑渲染"；
-/// - `data.completedStems` 给已落盘的清单（**逐条实测盘上存在**，⛔ 不按"应该写过"推断）；
-/// - `data.resumeFrom.action = "rewriteManifestOnly"`：续跑口径与 D5 的"剩下的轨"
-///   不同 —— 分轨全在，只差 manifest 这一个文件；
-/// - `data.manifestPath` 指出缺的是哪个文件。
-///
-/// ⚠ `write_manifest` 是 `pub`，理论上可以在"一条分轨都没写"时被单独调用 ⇒ 这里的
-/// "已落盘 N 条"一律用 `path.exists()` **实测**，0 条时就照实说 0 条（⛔ 不撒谎）。
-fn manifest_failed(
-    batch: &StemBatch,
-    fault: &Fault,
-    // T-FIX-691：失败前已落盘各文件的持久化警告 —— 部分成功回执同样不得静默丢弃。
-    durability_warnings: &[String],
-) -> Fault {
-    // ⭐ 错误码**原样继承**：`write_project_atomic` 在磁盘满时给的是 `DiskFull`，
-    // 不许在这里统一降级成 `IoError` —— 那会把"磁盘满"这条可操作信息洗掉。
+fn manifest_failed(batch: &StemBatch, fault: &Fault, durability_warnings: &[String]) -> Fault {
     let (failed_code, failed_reason, inner_data) = match fault {
         Fault::Domain {
             code,
@@ -1661,7 +1257,6 @@ fn manifest_failed(
         } => (*code, message.clone(), data.clone()),
         Fault::Impl { error } => (ErrorCode::IoError, error.message.clone(), None),
     };
-    // 实测：盘上真的存在的才算"已落盘"。
     let completed: Vec<&StemRow> = batch.stems.iter().filter(|row| row.path.exists()).collect();
     let manifest_path = batch.manifest_path();
     let mut data = Map::new();
@@ -1683,8 +1278,6 @@ fn manifest_failed(
         json!({
             "outDir": batch.request.out_dir.display().to_string(),
             "manifestPath": manifest_path.display().to_string(),
-            // ⭐ 与 D5 的 resumeFrom（剩下的轨）**语义不同**：分轨已经全在，
-            //    续跑只需要写 manifest 这一个文件。
             "action": "rewriteManifestOnly",
             "trackIds": batch
                 .stems
@@ -1719,32 +1312,19 @@ fn manifest_failed(
             completed.len()
         )
     };
-    // T-FIX-691：已落盘文件的持久化警告同样进部分成功回执（条件键，无警告不加）。
     let mut data = Value::Object(data);
     insert_durability_warnings(&mut data, durability_warnings);
     Fault::domain_with_data(failed_code, message, data)
 }
 
 /// ⭐ 逐条原子落盘（唯一的副作用点，D5）。
-///
-/// 第 k 条失败时：前 k−1 条**保留不删**，回一条 `IO_ERROR` + `errorKind:"stemWriteFailed"`，
-/// `data` 里给出 `completedStems` / `failedTrackId` / `failedReason` / `orphanedFiles` /
-/// `resumeFrom`。全部成功后另写 manifest（[`write_manifest`]）。
 pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
-    // T-FIX-1023：`write` 是公开落盘口，不能假设调用方一定先走过 `export`。
-    // 这里没有活跃工程上下文，仍能拒绝目录、既有 `.yeban` / `.yeban.lock`
-    // 与 outDir 里的受保护 manifest 落点。
     store::guard_directory_output(&batch.request.out_dir, None)?;
     for row in &batch.stems {
         store::guard_file_output(&row.path, None, "wav")?;
     }
     store::guard_file_output(&batch.manifest_path(), None, "json")?;
-    // ⭐ 已经在 [`export_streaming`] 里写穿的批次：⛔ 不重写。
-    //    重写一次不会错（同一条 `write_project_atomic`、同样的字节），但它会白花
-    //    一倍磁盘带宽，而且在"字节已释放"之后 `artifact.bytes` 是空数组 —— 那会写出
-    //    一个 0 字节文件。这条短路是"同一批字节只写一次"的护栏。
     if batch.streamed {
-        // T-FIX-691：行级警告已在流式落盘时收进批次；这里再并 manifest 自身的警告。
         let (_path, manifest_warning) =
             write_manifest_with_durability(batch, &batch.durability_warnings)?;
         let mut warnings = batch.durability_warnings.clone();
@@ -1753,11 +1333,8 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
         }
         return Ok(batch.response_data(&batch.stems, &warnings));
     }
-    // B6（2026-11-14）：写盘口建目录（[`validate`] 只读不建；`dryRun` 不走到
-    // 这里 ⇒ 预览不落盘也不建目录）。
     std::fs::create_dir_all(&batch.request.out_dir)
         .map_err(|error| super::error::from_io("创建分轨输出目录", &error))?;
-    // T-FIX-691：逐条走带持久化读数的入口，警告收进本批（失败时同样进部分成功回执）。
     let mut warnings: Vec<String> = Vec::new();
     for (position, row) in batch.stems.iter().enumerate() {
         match store::write_project_atomic_with_durability(&row.path, &row.artifact.bytes) {
@@ -1803,14 +1380,6 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
 }
 
 /// T-FIX-2003176：写盘失败时尽力写一份**部分成功 manifest**。
-///
-/// D5 的真意是"前 k−1 条保留"：既然如此，就必须留下可恢复索引，否则进程退出后
-/// 只剩一堆无 manifest 的 wav，调用方无法知道缺哪条。这里在返回 `write_failed`
-/// **之前**写 manifest：`partial:true` + `missingTracks` + `resumeFrom`，已完成轨
-/// 带 `sha256/bytes/frames` 可供断点核对。
-///
-/// ⚠ 这是 best-effort：磁盘满 / 目标被占时 manifest 也可能写不成，此时原样返回
-/// 写盘错误（manifest 自身失败 ⛔ 不覆盖、不降级原始 `Fault`）。
 #[allow(clippy::too_many_arguments)]
 fn write_partial_manifest_on_write_failure(
     request: &StemRequest,
@@ -1834,7 +1403,6 @@ fn write_partial_manifest_on_write_failure(
         "request": request.to_value(),
         "stemCount": completed.len(),
         "bytesTotal": completed.iter().map(|row| row.bytes_len).sum::<usize>(),
-        // 与 `StemBatch::manifest_value` 同一口径：写失败也是部分批次。
         "partial": true,
         "auditionStateIgnored": true,
         "stemsBasis": stems_basis_value(renders, basis_frames, sample_rate),
@@ -1860,10 +1428,6 @@ fn write_partial_manifest_on_write_failure(
 }
 
 /// 把落盘失败包成 D5 形状的部分成功回执。
-///
-/// 参数是**显式**的一批，而不是 `&StemBatch`：流式路径失败时批次还没构造出来
-/// （后面的轨一次都没渲染），而有用的读数（已写清单 / 剩余清单 / 成本）全都已经
-/// 在手上了。硬造一个假的 `StemBatch` 只会让"剩余"变成谎话。
 #[allow(clippy::too_many_arguments)]
 fn write_failed(
     request: &StemRequest,
@@ -1874,19 +1438,12 @@ fn write_failed(
     basis_frames: u64,
     sample_rate: u32,
     fault: &Fault,
-    // T-FIX-691：失败前已落盘各文件的持久化警告 —— 部分成功回执也是"导出路径"，
-    // 已写文件的警告同样不得静默丢弃。
     durability_warnings: &[String],
 ) -> Fault {
     let (failed_reason, inner_data) = match fault {
         Fault::Domain { message, data, .. } => (message.clone(), data.clone()),
         Fault::Impl { error } => (error.message.clone(), None),
     };
-    // `orphanedFiles`：**实测**盘上存在、却不属于 `completed` 的落点。
-    //
-    // 只有"写过的"才可能在盘上，而写过的都在 `completed` 里 ⇒ 唯一候选是失败那条
-    // 自己的残留（`write_project_atomic` 失败时可能已经 rename 了一部分）。这条
-    // 口径对流式与两阶段**同一条**：两阶段里"已渲未写"的行根本不存在于盘上。
     let orphaned = std::iter::once(failed.path.clone())
         .filter(|path| path.exists())
         .collect::<Vec<_>>();
@@ -1943,7 +1500,6 @@ fn write_failed(
         "rollback".to_owned(),
         json!("none: 已落盘的分轨不会被删除 (删用户盘上的文件比留一个如实的 orphanedFiles 危险)"),
     );
-    // T-FIX-691：已落盘文件的持久化警告同样进部分成功回执（条件键，无警告不加）。
     let mut data = Value::Object(data);
     insert_durability_warnings(&mut data, durability_warnings);
     Fault::io_error(
@@ -1958,13 +1514,6 @@ fn write_failed(
 }
 
 /// 落点冲突的结构化拒绝（预检阶段，还没写任何字节）。
-///
-/// ⭐ T-FIX-62 / P1-D：码是 `CONFLICT` 不是 `INVALID_PARAMETER_RANGE` ——
-/// 参数本身合法（目录、文件名都对），拒绝的理由是**盘上现状与请求相撞**
-/// （目标已被既有文件占用），那是冲突类语义；`INVALID_PARAMETER_RANGE`
-/// 留给「参数值本身非法」（如 `outDir` 不是目录、空 `trackIds`）。
-/// （`store::guard_file_output` 的工程/锁文件同路径仍是 `INVALID_PARAMETER_RANGE`：
-/// 那是参数指向受保护文件，与占用无关，且是多条导出路径共用的守卫。）
 fn collisions_fault(paths: &[&PathBuf], why: &str) -> Fault {
     Fault::conflict(
         format!("分轨落点冲突: {why} (⛔ 不做隐式改名, 也不覆盖既有文件)"),
@@ -1980,12 +1529,6 @@ fn collisions_fault(paths: &[&PathBuf], why: &str) -> Fault {
 }
 
 /// 把工程里的**试听状态**复位成"全部可闻"（D4）。
-///
-/// `track_is_audible(track, any_solo)` 的语义是 `!mute && (!any_solo || solo || solo_safe)`：
-/// 工程里只要有任何 `solo`，非 `solo_safe` 的轨就不发声 ⇒ 照搬这条门，批次内容会随
-/// 用户上一次按了哪个独听键而漂移。分轨是给下游用的素材，不是试听快照。
-///
-/// 同时按 D3 摘掉**母带链上的插入**：分轨是轨后输出，不是总线快照。
 fn project_without_audition(project: &YebanProjectV1) -> YebanProjectV1 {
     let mut clone = project.clone();
     for track in clone.tracks.values_mut() {
@@ -2000,17 +1543,12 @@ fn project_without_audition(project: &YebanProjectV1) -> YebanProjectV1 {
 }
 
 /// 构造一次分轨渲染请求：32-bit Float、**不归一化**、帧数钉死、逐轨不同落点。
-///
-/// ⚠ `normalize` 恒 `false` 是有意的：归一化是**母带**动作（整批共用一个增益），
-/// 逐轨各归一次会让各条之间的电平关系失真，下游就没法混了。
 fn stem_render_request(
     project: &YebanProjectV1,
     frames: Option<u64>,
     path: Option<PathBuf>,
 ) -> render::RenderRequest {
     render::RenderRequest {
-        // 分轨只有 WAV 口径（`STEM_FILE_EXTENSION`）；超过 4 GiB 时 `yeban-render`
-        // 自己把容器升级成 RF64，`container` 字段如实回报。
         format_index: 0,
         sample_rate: project.sample_rate(),
         normalize: false,
@@ -2020,14 +1558,9 @@ fn stem_render_request(
         mastering_clipper_bits: None,
         path,
         contributions: false,
-        // ⭐ 审评 2026-10-31（P1-1）：分轨工具没有 threads 实参 ⇒ 基线走缺省多线程
-        //（本函数不接调用方请求，`request` 也不在作用域里，⛔ 不虚构继承）。
         threads: None,
         sample_format: render::SampleFormat::Float32,
-        // 分轨与母带**同一份**预算：`stems` 没有预算实参 ⇒ 用缺省（缺省必须容得下
-        // 真实乐器，见 `SampleLimits` 的文档）⇒ 分轨出的每一轨与母带里那一轨逐位同源。
         sample_limits: render::SampleLimits::default(),
-        // 分轨没有区间实参 ⇒ 恒全程渲染（部分渲染只在 `yeban_render_master`）。
         start_tick: None,
         end_tick: None,
         adm: render::AdmMetadata::empty(),
@@ -2035,10 +1568,6 @@ fn stem_render_request(
 }
 
 /// 从分轨文件名前缀找出**可见的序号空档**，返回 `0001-0004,0007-0008` 形状。
-///
-/// 序号规则是工程非 master 轨序；被 `trackIds` 过滤或最终跳过的轨照样占号。
-/// 本函数只报**从 1 到已导出最大序号**之间实际缺失的号，尾随未导出的轨不制造
-/// 虚构空档；没有可见空档（或没有任何可解析的文件名）⇒ `None`。
 #[must_use]
 pub fn stem_index_gaps<'a, I>(file_names: I) -> Option<String>
 where
@@ -2085,21 +1614,6 @@ fn format_index_range(start: usize, end: usize, width: usize) -> String {
 }
 
 /// 确定性清洗轨名 → 文件名（D7，2026-11-13 修订）。
-///
-/// 规则：保留 **Unicode 字母与数字**（`char::is_alphanumeric`，含汉字、假名、谚文、
-/// 带重音的拉丁字母等）与 `.`/`_`/`-`，其余**逐个**换成 `_`；去掉首尾的 `.`/`_`；
-/// 空结果回退成 `track`（回退是**确定的**，不是随机）。路径分隔符、控制字符与
-/// Windows 禁用字符（`< > : " / \ | ? *`）都不在保留集内，照旧被换掉 ⇒ 清洗
-/// 结果里不存在目录分隔，轨名带不进路径穿越。
-/// 文件名总长封顶 [`STEM_FILE_NAME_MAX_BYTES`] 字节：超限时把清洗后的名字按
-/// **整字**截断到预算内，截断后尾部的 `.`/`_` 再剥一次。汉字每字 3 字节，
-/// 不封顶时八十余字的中文轨名即越过 255 字节的文件系统上限，写盘必然失败。
-/// 形状 = `<index>.<sanitized-track-name>.wav`，`index` 是**工程内轨顺序**的十进制（`1` 起）。
-///
-/// 序号宽度 = [`STEM_INDEX_MIN_WIDTH`] 起，按 `track_count`（工程里的**全部**轨数，含
-/// master —— 宽度只要随总量增长即可，⛔ 不需要精确）加宽。用全量而不是"本批条数"是为了
-/// 让"导出其中 2 条"与"导出全部 20 条"给出**同一个文件名**：同一工程的分轨名不随筛选条件
-/// 漂移，否则两次导出的产物无法互认。
 #[must_use]
 pub fn stem_file_name(index: usize, track_count: usize, name: &str) -> String {
     let width = usize::max(STEM_INDEX_MIN_WIDTH, track_count.to_string().len());
@@ -2114,7 +1628,6 @@ pub fn stem_file_name(index: usize, track_count: usize, name: &str) -> String {
         })
         .collect();
     let trimmed = sanitized.trim_matches(|ch: char| ch == '.' || ch == '_');
-    // 名字段的字节预算 = 总长上限 − 序号 − 两个 `.` − 扩展名。
     let base_budget = STEM_FILE_NAME_MAX_BYTES - width - 1 - 1 - STEM_FILE_EXTENSION.len();
     let mut base = trimmed;
     if base.len() > base_budget {

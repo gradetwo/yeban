@@ -1,31 +1,4 @@
 //! `--midi-in <端口>`：把**物理 MIDI 输入**接到用户能触发的 CLI 入口 [`ADR-0006`]。
-//!
-//! # 边界（⭐ 如实）
-//!
-//! * ⭐ FFI 面**留在 `yeban-midi-io`** ⇒ 本模块**只**用它的安全 API
-//!   （[`yeban_midi_io::enumerate_input_ports`]／[`open_input`]／`event_channel`）；
-//! * ⛔ 本模块**不出现** `use midir`、⛔ 不出现 `unsafe`；
-//! * ⭐ **时间戳只消费**（⭐ `MidiEvent::timestamp_us` 来自 `midir` 原始值）⇒
-//!   ⛔ app 侧不自造时间戳。
-//!
-//! # 两条入口（⭐ 用途不同、⛔ 不是两条实现）
-//!
-//! | 入口 | 返回 | 谁用 |
-//! | :--- | :--- | :--- |
-//! | [`capture`] | [`MidiInReport`]（**给人看的报告**：前 8 条 + 抖动 + 真读数） | `--midi-in` 的诊断输出 |
-//! | [`capture_messages`] | [`CapturedMessages`]（**全部**消息 + 真读数） | `--midi-in-write-notes` / `--midi-in-render`（把消息变成音乐） |
-//!
-//! ⭐ 两者共用**同一次**采集循环与**同一个**装配点（[`build_report`]）⇒ ⛔ 不存在"报告说的事件数"
-//! 与"配对看到的消息数"两个事实源。
-//!
-//! # 端口匹配规则（⭐ 可判定，⛔ 不猜）
-//!
-//! 1. ⭐ `--midi-in` 的取值**全是十进制数字** ⇒ 按**端口序号**匹配（⭐ `0` 起）；
-//! 2. ⭐ 否则按**端口名的子串**匹配（⭐ **大小写敏感**，⭐ 与 `midir` 给的原始名字比较）；
-//! 3. ⭐ 命中 **0** 个 ⇒ [`MidiInError::PortNotFound`]（⭐ **列出可用端口**）；
-//! 4. ⭐ 命中 **>1** 个 ⇒ [`MidiInError::AmbiguousPort`]（⭐ **列出候选**、⛔ 不取第一个）。
-//!
-//! [`ADR-0006`]: ../../docs/adr/ADR-0006-hardware-midi-input-via-midir.md
 
 /// ⭐ 本模块**自己的**端口读数类型（⛔ 不把可选依赖的类型暴露到默认档）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +23,6 @@ pub struct Jitter {
 }
 
 /// ⭐ 本地序统计量（⭐ 与 `yeban_midi_io::jitter_reading` **同口径**；⭐ `midi-input` 档下
-/// 有一条判据断言两者**逐字段相同**）。
 #[must_use]
 pub fn jitter_reading(deviations_ticks: &[u64]) -> Jitter {
     if deviations_ticks.is_empty() {
@@ -77,17 +49,6 @@ pub fn jitter_reading(deviations_ticks: &[u64]) -> Jitter {
 }
 
 /// ⭐ 微秒**差** → Tick（960 PPQ；按**工程当前速度**换算）。
-///
-/// ⭐ 唯一实现是模型层 [`yeban_model::time_math::TempoMap::ticks_at_micros`]
-/// （分段走查变速映射）；恒定速度时与 `yeban_midi_io::ticks_from_origin_us`
-/// 逐位相等（判据 ⑩ 交叉对账）。
-///
-/// ⚠ 审计 #17：本函数的前身把「1 秒 = 一个四分音符」写死（= 60 BPM），
-/// 非 60 BPM 工程的录音落点整体缩放出错（120 BPM 下缩水 50%）⇒ 写死已删，
-/// 速度必须由调用方从工程取（`YebanProjectV1::tempo()`）。
-///
-/// ⚠ 病态速度（模型层返回 `None`）⇒ 饱和到 `u64::MAX`：工程速度已经过
-/// 模型校验，生产路径不可达；万一到达，响亮地错，⛔ 不静默回退到某个速度。
 #[must_use]
 pub fn ticks_from_gap_us(gap_us: u64, tempo: &yeban_model::time_math::TempoMap) -> u64 {
     tempo
@@ -105,9 +66,6 @@ pub const MAX_SECONDS: f32 = 600.0;
 #[derive(Debug, Clone, PartialEq)]
 pub enum MidiInError {
     /// ⭐ **本构建未启用 `midi-input` feature**（⭐ 默认档就是这样）。
-    ///
-    /// ⚠ ⭐ 这条**必须**说人话：⭐ 点名 feature ＋ ⭐ 一句怎么开 ⇒
-    /// ⛔ 不许退化成"未知参数"。
     FeatureDisabled,
     /// ⭐ 采集时长非法（⭐ 必须 `0 < seconds <= MAX_SECONDS`）。
     InvalidSeconds {
@@ -206,36 +164,14 @@ pub struct MidiInReport {
     /// ⭐ 前几条事件的 `(timestamp_us, status, data1, data2)`。
     pub first_events: Vec<(u64, u8, u8, u8)>,
     /// ⭐ **不承载**的消息条数（⭐ 单位 = **条**，⛔ 不是字节）：⭐ 系统专用（`F0`…`F7`）／
-    /// 可变长／长度不符的消息**被计数登记**（⛔ 不静默丢弃）。
-    ///
-    /// ⚠ ⭐ **口径**：⭐ 由**生产者**（⭐ `midir` 回调体；⭐ 内核即
-    /// `yeban_midi_io::MidiEventSender::handle_message` 的 `None` 分支）在**共享原子**
-    /// 上计数，⭐ 接收侧读**同一个**原子 ⇒ ⭐ 本字段是**真读数**（⭐ 不是 app 自己重新数的、
-    /// ⭐ 也不是占位常量）。
-    ///
-    /// ⚠ ⭐ 它是**累计量** ⇒ ⭐ 读它**不消费**任何东西（⭐ 多次读得到同一个值）。
     pub unsupported: u64,
     /// ⭐ **被丢弃的事件条数**（⭐ 单位 = **事件条数**，⛔ 不是字节、⛔ 不是"半条"）：⭐ 环满时
-    /// 事件**整体**没进环 ⇒ ⭐ 发送侧 +1（⭐ `[ARCH-RT-001]`：回调内⛔ 不阻塞 ⇒ 满了就丢并**计数**）。
-    ///
-    /// ⚠ ⭐ **口径（写进字段名旁边，⛔ 不靠读者猜）**：⭐ 它是**累计量** ——
-    /// **从 `event_channel` 建环那一刻起，到读它的那一刻为止**；⭐ 本报告的值是在
-    /// **采集循环结束之后读一次**得到的终态（⛔ 不是循环中间的中间值）。
-    ///
-    /// ⚠ ⭐ 为什么它要紧：⭐ 用户按了 3 秒而事件爆环时，⭐ 报告里必须**看得出丢了几条**
-    /// —— ⛔ 不许"悄悄少几条"。⭐ 它与 [`Self::unsupported`] 是**两个不同的失败面**：
-    /// 后者 = "消息不承载"（系统专用/可变长），前者 = "事件承载了但环满了"。
     pub dropped_events: u64,
     /// ⭐ **临时**抖动读数（⭐ `RSK-22` 口径**待裁**）；⭐ 样本不足时为 `None`。
     pub jitter: Option<Jitter>,
 }
 
 /// ⭐ 一次采集的**全部原始消息** ＋ 真读数（⭐ 音符配对与引擎调度的输入）。
-///
-/// ⚠ ⭐ 为什么需要它（⭐ 而不是把 `MidiInReport` 撑大）：`MidiInReport` 是**给人看的报告**
-/// （只留前 [`MidiInReport::FIRST_EVENTS`] 条 + 抖动读数），而"把这次采到的东西变成音乐"
-/// 需要**每一条**消息。两个消费者要的东西不同 ⇒ 两个类型，⛔ 不用一个类型兼职
-/// （兼职的那一天，"报告"与"素材"就会开始互相将就）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct CapturedMessages {
     /// ⭐ 会话起点（微秒）—— tick 换算的零点参照。
@@ -247,9 +183,6 @@ pub struct CapturedMessages {
     /// ⭐ **不承载**的条数（⭐ 真读数：生产者计数、接收侧读同一个共享原子）。
     pub unsupported: u64,
     /// ⭐ **被丢弃的事件条数**（⭐ 真读数：发送侧在环满时计数、接收侧读**同一个**共享原子）。
-    ///
-    /// ⚠ 口径：**累计**（从建环那一刻到读它的那一刻）；⭐ 本字段由采集路径在**采集结束之后
-    /// 读一次**填充 ⇒ ⭐ 它是那次采集的**终态**（⛔ 不是循环中间值）。
     pub dropped_events: u64,
 }
 
@@ -305,15 +238,6 @@ impl MidiInReport {
 }
 
 /// ⭐ **装配报告**（⭐ 纯函数：⭐ [`capture`] 与判据**共用**它）。
-///
-/// ⚠ ⭐ 为什么它是一个独立函数（⭐ 不是为了测试而测试）：⭐ `unsupported` 的**真读数**
-/// 只有在 `capture()` 里才拿得到，而 `capture()` 必须**先连上一个真端口**才会走到那里
-/// ⇒ ⭐ 若把这段装配写在 `capture()` 体内，⭐ 判据就**永远断言不到报告字段**，⭐ 只能
-/// 断言计数器本身。⭐ 抽出来之后，⭐ 判据可以喂一个**真的**接收侧
-/// （⭐ `yeban_midi_io::MidiEventReceiver`，⭐ 用 crate 的**模拟回调体** `handle_message`
-/// 推消息 ⇒ ⭐ 与真 `midir` 回调走同一段内核）＋ ⭐ 真的计数值，⭐ 从而断言**报告字段**。
-///
-/// ⭐ 这也是"⭐ 无声卡也能判"的关键：⭐ 本函数零 I/O、零硬件、零时间依赖。
 #[must_use]
 pub fn build_report(
     origin_us: u64,
@@ -348,11 +272,6 @@ fn validate_seconds(seconds: f32) -> Result<f32, MidiInError> {
 }
 
 /// ⭐ **端口匹配规则**（⭐ 纯函数 ⇒ 无声卡也能判；⭐ 规则见模块文档）。
-///
-/// # Errors
-///
-/// ⭐ 命中 0 个 ⇒ [`MidiInError::PortNotFound`]；
-/// ⭐ 命中 >1 个 ⇒ [`MidiInError::AmbiguousPort`]。
 pub fn resolve_port(ports: &[PortInfo], wanted: &str) -> Result<usize, MidiInError> {
     let available = || {
         ports
@@ -361,10 +280,7 @@ pub fn resolve_port(ports: &[PortInfo], wanted: &str) -> Result<usize, MidiInErr
             .collect::<Vec<_>>()
     };
     let trimmed = wanted.trim();
-    // ⭐ 规则 ①：⭐ 全十进制 ⇒ 按序号。
     if !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit()) {
-        // ⭐ 用 `filter` 一步写（⛔ 不用嵌套 `if` —— clippy `collapsible_if`）；
-        // ⭐ 且**只解析一次**（⭐ 避免"解析两次"这种会漂移的写法）。
         if let Some(index) = trimmed
             .parse::<usize>()
             .ok()
@@ -377,7 +293,6 @@ pub fn resolve_port(ports: &[PortInfo], wanted: &str) -> Result<usize, MidiInErr
             available: available(),
         });
     }
-    // ⭐ 规则 ②：⭐ 名字**子串**（⭐ 大小写敏感）。
     let matches: Vec<usize> = ports
         .iter()
         .filter(|port| port.name.contains(trimmed))
@@ -401,10 +316,6 @@ pub fn resolve_port(ports: &[PortInfo], wanted: &str) -> Result<usize, MidiInErr
 }
 
 /// ⭐ **`midi-input` 关**：⭐ 立刻给出结构化错误（⭐ 因此**默认档**也有证据）。
-///
-/// # Errors
-///
-/// ⭐ 恒 [`MidiInError::FeatureDisabled`]（⭐ 但**先校验秒数**，⭐ 让参数错误在两种档里一致）。
 #[cfg(not(feature = "midi-input"))]
 pub fn capture_messages(wanted: &str, seconds: f32) -> Result<CapturedMessages, MidiInError> {
     let _ = wanted;
@@ -413,10 +324,6 @@ pub fn capture_messages(wanted: &str, seconds: f32) -> Result<CapturedMessages, 
 }
 
 /// ⭐ **`midi-input` 关**：⭐ 立刻给出结构化错误（⭐ 因此**默认档**也有证据）。
-///
-/// # Errors
-///
-/// ⭐ 恒 [`MidiInError::FeatureDisabled`]（⭐ 但**先校验秒数**，⭐ 让参数错误在两种档里一致）。
 #[cfg(not(feature = "midi-input"))]
 pub fn capture(wanted: &str, seconds: f32) -> Result<MidiInReport, MidiInError> {
     let _ = wanted;
@@ -425,30 +332,16 @@ pub fn capture(wanted: &str, seconds: f32) -> Result<MidiInReport, MidiInError> 
 }
 
 /// ⭐ **`midi-input` 开**：⭐ 打开端口、采集 `seconds` 秒、**到点必然返回**。
-///
-/// ⭐ 返回**全部**消息（⛔ 不再只留前 8 条）—— 音符配对（[`crate::midi_notes`]）要看到每一条；
-/// 给人看的报告由 [`CapturedMessages::report`] 从同一批数据装配（⛔ 不二次采集、⛔ 不双份解析）。
-///
-/// ⭐ **`origin_us` = 0** 是**显式**选择：⭐ 会话起点就是 `midir` 时间戳的零点参照
-/// ⇒ ⭐ 记进 [`CapturedMessages::origin_us`]（⛔ 不用"回调到达时刻"当基准）。
-///
-/// # Errors
-///
-/// ⭐ 见 [`MidiInError`] 的六个变体（⭐ 端口不存在时**立刻返回**、⛔ 不进入采集循环）。
 #[cfg(feature = "midi-input")]
 pub fn capture_messages(wanted: &str, seconds: f32) -> Result<CapturedMessages, MidiInError> {
     let seconds = validate_seconds(seconds)?;
     let origin_us = 0_u64;
-    // ⭐ 端口装配只在 `open_session` 一处（⭐ 采集与实时会话共用**同一段** ⇒ 不可能分叉）。
     let mut session = open_session(wanted, origin_us)?;
 
-    // ⭐ 采集循环：⭐ **到点必然退出**（⛔ 不无限阻塞）。
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f32(seconds);
     let mut events: u64 = 0;
     let mut first_events: Vec<(u64, u8, u8, u8)> = Vec::new();
     let mut timestamps_us: Vec<u64> = Vec::new();
-    // ⭐ **全部**消息（⭐ 不再只留前 8 条）：⭐ 音符配对（`crate::midi_notes`）要看到**每一条**。
-    // ⚠ 这是"内存里的消息表"，⭐ 采集期分配不违反红线 7（⭐ 本函数是控制侧，不是回调体）。
     let mut messages: Vec<(u64, u8, u8, u8)> = Vec::new();
     while std::time::Instant::now() < deadline {
         while let Some(event) = session.pop() {
@@ -460,25 +353,11 @@ pub fn capture_messages(wanted: &str, seconds: f32) -> Result<CapturedMessages, 
             timestamps_us.push(event.timestamp_us);
             messages.push(row);
         }
-        // ⭐ 控制侧（⭐ 非实时）⇒ 短睡不违反红线 7。
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
 
-    // ⭐ **环满丢弃的事件数**：⭐ 口径是"**从建环那一刻累计到读它的那一刻**" ⇒ 因此**在采集
-    // 循环结束之后读一次**（⭐ 在循环里读只会拿到中间值，⭐ 那正是本字段最容易写错的地方）。
-    // ⚠ 与 `unsupported` 一样走**接收侧**（⭐ 判据能用同一个方法证明"报告值 = 接收侧读数"；
-    // 会话类型只能由真硬件构造）。
     let dropped_events = session.receiver().dropped_events();
 
-    // ⭐ **不承载的条数**：⭐ 生产侧（⭐ `midir` 回调体，⭐ 内核 = `MidiEventSender::handle_message`
-    // 的 `None` 分支）在**与接收侧共享**的 `Arc<AtomicU64>` 上计数 ⇒ 这里从**接收侧**
-    // 读**同一个**原子 ⇒ ⭐ 拿到的就是真读数。
-    //
-    // ⚠ ⭐ 为什么写成 `session.receiver().unsupported_messages()`（⭐ 而不是更短的
-    // `session.unsupported_messages()` 转发）：⭐ 判据要用**同一个方法**证明"报告里的值
-    // = 生产侧数到的值"，而会话类型只能由**真硬件**构造（`open_input`）⇒ 判据构造不出它。
-    // 走接收侧之后，判据喂一个 `event_channel` 造的真接收侧，⭐ 调用的就是**这一行调用的
-    // 那个方法**（⭐ `MidiInputSession::unsupported_messages()` 本身也只是转发到它）。
     let unsupported = session.receiver().unsupported_messages();
 
     let _ = (events, first_events);
@@ -492,59 +371,22 @@ pub fn capture_messages(wanted: &str, seconds: f32) -> Result<CapturedMessages, 
 }
 
 /// ⭐ **`midi-input` 开**：⭐ 打开端口、采集 `seconds` 秒、**到点必然返回**（⭐ 报告形态）。
-///
-/// ⭐ 本函数是 [`capture_messages`] ＋ [`MidiInReport`] 装配（⭐ 装配只在 [`build_report`] 一处）。
-///
-/// # Errors
-///
-/// ⭐ 见 [`MidiInError`] 的六个变体（⭐ 端口不存在时**立刻返回**、⛔ 不进入采集循环）。
 #[cfg(feature = "midi-input")]
 pub fn capture(wanted: &str, seconds: f32) -> Result<MidiInReport, MidiInError> {
     let captured = capture_messages(wanted, seconds)?;
     Ok(captured.report())
 }
 
-// ---------------------------------------------------------------------------
-// ⭐ **实时会话**（连续性）：会话**开着**的时候，到达的事件**当刻**进引擎的音符路径
-// ---------------------------------------------------------------------------
-//
-// ⚠ 与 `capture_messages` 的**唯一**差别是**时间形状**：那一条把事件**缓冲**到窗口结束才
-// 交给下游（批次），本段让每一条事件在**到达的那一刻**（至多一个控制 tick 之后）就进引擎。
-// ⛔ 不新建第二条 MIDI 通路：源仍是 `yeban-midi-io` 的**同一个**事件环，泵仍是
-// `midi_live::pump_once_with`，引擎仍是**同一个** `EngineEvent` 环。
-//
-// ⭐ **为什么中间还有一节车厢（[`LiveLane`]）**：会话**必须在工作线程上**（用户可感知的
-// 缺陷：同步采集那几秒界面卡死，见 `host.rs` 的注释），而 `EngineHost` 归 **UI 线程**
-// 所有（`Rc<RefCell<…>>`，⛔ 不是 `Send`）⇒ 工作线程够不着引擎。于是：工作线程把事件放进
-// **Send 的控制侧车厢**，UI 线程（`host::MidiInState::publish_live`，60Hz 心跳里）把它
-// 交给 `EngineHost::send_engine_events` —— 引擎侧一位不动，仍是**一条**环、**一个**发布点。
-
 /// ⭐ 控制侧一个 tick 的长度（毫秒）—— 与 [`capture_messages`] 的采集循环**同一个**节拍。
-///
-/// ⚠ 它**不是**音频块：音频块的粒度由设备回调决定（`DEFAULT_BLOCK_FRAMES` ≈ 2.7 ms @48 kHz）。
-/// 本常数是**控制侧**多久看一次环 ⇒ 它给出"一条事件最晚多久进引擎"的上界（＝一个 tick）。
 pub const LIVE_TICK_MS: u64 = 2;
 
 /// ⭐ 实时车道的**容量**（⭐ 单位 = 事件条数）。
-///
-/// ⚠ 它**不是**第二只 MIDI 环，只是"工作线程 ⇒ UI 线程"这一跳的车厢；满了就**如实计数**
-/// （[`crate::midi_live::LivePumpReport::refused`]），⛔ 不阻塞会话线程。
 pub const LIVE_LANE_CAPACITY: usize = 4096;
 
 /// ⭐ **已配对音符的车道**容量（⭐ 单位 = **音符条数**，⛔ 不是原始事件）。
-///
-/// ⭐ **为什么是 512 而不是与 [`LIVE_LANE_CAPACITY`] 同为 4096**：两者装的东西不同。
-/// [`LiveLane`] 装**每一条原始事件**（⭐ 一个音 = 至少 2 条事件，⭐ 还含 CC / 时钟），
-/// 而本车道只装**已经成对的音符** —— 一次 `NoteOn` + 一次 `NoteOff` 才产出 1 条。
-/// 512 条音符按"一只手 10 指、每音约 0.5 s"的量级约合 **25 秒**的连续弹奏；
-/// 而 UI 线程每跳（16 ms）至少排空一条 ⇒ 正常弹奏下积压恒为 0。
-/// ⚠ 容量只是**兜底**：真打满时如实计数（[`NoteLane::refused`]），⛔ 不静默丢。
 pub const LIVE_NOTE_LANE_CAPACITY: usize = 512;
 
 /// ⭐ **已配对音符的车道**：会话线程（配对）⇒ UI 线程（提交）之间的 `Send` 中转。
-///
-/// ⭐ 与 [`LiveLane`] **同型同纪律**（两个方向都不阻塞、都只碰控制侧），但装的是
-/// **`CapturedNote`**（⭐ 已配对的结果）⇒ UI 线程可以"一条音符 = 一次提交"。
 #[derive(Clone, Debug, Default)]
 pub struct NoteLane {
     /// 还没提交的音符。
@@ -596,8 +438,6 @@ impl NoteLane {
 }
 
 /// ⭐ **实时车道**：会话线程（生产）⇒ UI 线程（发布）之间的 `Send` 中转。
-///
-/// ⭐ 两个方向都**不阻塞**、都只碰控制侧（红线 7 管的是**音频回调**，本类型⛔ 不进回调）。
 #[derive(Clone, Debug, Default)]
 pub struct LiveLane {
     /// 还没交给引擎的事件（⭐ `Vec` 的分配发生在**控制侧**线程上）。
@@ -612,9 +452,6 @@ impl LiveLane {
     }
 
     /// ⭐ 会话线程**发布**（＝ `pump_once` 的 `publish` 闭包）：返回**真的收下**的条数。
-    ///
-    /// ⚠ 收不下的部分**不静默丢**：它的条数由调用方记进
-    /// [`crate::midi_live::LivePumpReport::refused`]（`pump_once_with` 的既有口径）。
     pub fn push(&self, batch: &[yeban_engine::ring::EngineEvent]) -> usize {
         let mut pending = ok_or_return!(self.pending.lock(), 0);
         let room = LIVE_LANE_CAPACITY.saturating_sub(pending.len());
@@ -652,16 +489,6 @@ impl LiveLane {
 }
 
 /// ⭐ **一次会话的 tick**：把**此刻**积压的事件泵进 `publish`（至多
-/// [`crate::midi_live::PUMP_CHUNK`] 条），然后**交还控制权**。
-///
-/// ⭐ **收尾**：`capture_messages` 的采集循环是"到点之前不停地弹"，本循环是"每个 tick 弹一批"
-/// ⇒ 必须在到点之后**再泵一次**，否则最后一个 tick 之内到达的事件会漏掉（⭐ 那会让谱面那一半
-/// 比 [`capture_messages`] 少几条 —— 是回归，不是"实时"的代价）。
-///
-/// ⭐ **为什么它是产品路径上的那一个函数**（⛔ 不是判据里的复刻）：产品的会话
-/// （[`monitor_messages_into`]，工作线程）调的就是它；判据改喂一个**桩源**
-/// （[`crate::midi_live::LiveEventSource`]）驱动**同一个**函数 ⇒ "到达即泵"在**没有 MIDI
-/// 硬件**的机器上也是可判的（源是缝，泵身与循环是产品的那一个）。
 #[cfg(feature = "midi-input")]
 #[must_use]
 pub fn monitor_session<S, P, F>(
@@ -677,7 +504,6 @@ where
     F: FnMut(u64, u8, u8, u8),
 {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f32(seconds);
-    // ⭐ 谱面那一半要**每一条**原始消息 ⇒ 在**弹出那一刻**顺手记下来（⭐ 一次弹出、两处消费）。
     let mut rows: Vec<(u64, u8, u8, u8)> = Vec::new();
     let mut total = crate::midi_live::LivePumpReport::default();
     {
@@ -689,15 +515,12 @@ where
         while std::time::Instant::now() < deadline {
             let step = crate::midi_live::pump_once_with(&mut recording, track, &mut publish);
             total.merge(&step);
-            // ⭐ 控制侧（⛔ 非实时）⇒ 短睡不违反红线 7；这也把"到达时刻"让给生产者。
             std::thread::sleep(std::time::Duration::from_millis(LIVE_TICK_MS));
         }
-        // ⭐ 收尾一泵（见函数文档：⛔ 少了它，最后 2 ms 的事件进不了谱面）。
         let step = crate::midi_live::pump_once_with(&mut recording, track, &mut publish);
         total.merge(&step);
     }
     let captured = CapturedMessages {
-        // ⭐ 与 [`capture_messages`] **逐字相同**的口径：会话起点就是 `midir` 时间戳的零点参照。
         origin_us: 0,
         seconds,
         messages: rows,
@@ -708,14 +531,6 @@ where
 }
 
 /// ⭐ **`midi-input` 开**：打开端口 ⇒ [`monitor_session`]（到达即泵进 [`LiveLane`]）⇒
-/// 全部消息 ＋ 供回执用的**紧凑读数**。
-///
-/// ⭐ 与 [`capture_messages`] 的差别只有**时间形状**（见本节开头的注释）；返回的
-/// [`CapturedMessages`] 与它**同口径** ⇒ 下游（报告 / 配对 / 写音符 / 渲染）一字不改。
-///
-/// # Errors
-///
-/// ⭐ 与 [`capture_messages`] 同一组（端口不存在 / 歧义 / 宿主不可用 / 连接失败）。
 #[cfg(feature = "midi-input")]
 pub fn monitor_messages_into<S>(
     wanted: &str,
@@ -736,7 +551,6 @@ where
         seconds,
         |batch| lane.push(batch),
         |timestamp_us, status, data1, data2| {
-            // ⭐ 旁路：配对结果**当刻**进音符车道（⭐ UI 线程下一次心跳就提交它）。
             if let Some(note) = consume(timestamp_us, status, data1, data2) {
                 note_lane.push(note);
             }
@@ -746,11 +560,6 @@ where
 }
 
 /// ⭐ **`midi-input` 关**：⭐ 立刻给出结构化错误（⭐ 与 [`capture_messages`] 同一条：默认档
-/// 连 `yeban-midi-io` 都不在依赖图上 ⇒ ⛔ 没有实时会话可开）。
-///
-/// # Errors
-///
-/// ⭐ 恒 [`MidiInError::FeatureDisabled`]（⭐ 但**先校验秒数**，让参数错误在两种档里一致）。
 #[cfg(not(feature = "midi-input"))]
 pub fn monitor_messages_into<S>(
     wanted: &str,
@@ -763,8 +572,6 @@ pub fn monitor_messages_into<S>(
 where
     S: FnMut(u64, u8, u8, u8) -> Option<crate::midi_notes::CapturedNote>,
 {
-    // ⚠ 本档 `capture_messages` 恒 `Err` ⇒ 这里**不可能**返回 `Ok`（⛔ 不用 `unreachable!`
-    // 造 panic 路径：返回值类型就已经说清"默认档没有实时会话"）。
     let captured = capture_messages(wanted, seconds)?;
     Ok((captured, Vec::new()))
 }
@@ -785,9 +592,6 @@ pub fn live_receipt_fields(report: &crate::midi_live::LivePumpReport) -> Vec<Str
 }
 
 /// ⭐ 记录型事件源：**一次弹出、两处消费**（⭐ 谱面要原始行、引擎要映射后的事件）。
-///
-/// ⭐ 它就是"实时会话"能同时喂两条下游的原因 —— ⛔ 不是第二次弹出（环是 FIFO，弹两次会
-/// 丢掉一半）。
 #[cfg(feature = "midi-input")]
 struct RecordingSource<'a, S, F> {
     /// 真源（⭐ 产品上是 `MidiInputSession::receiver()`）。
@@ -795,11 +599,6 @@ struct RecordingSource<'a, S, F> {
     /// 弹出的原始行（⭐ 与 `CapturedMessages::messages` 同口径）。
     rows: &'a mut Vec<(u64, u8, u8, u8)>,
     /// ⭐ **旁路消费者**：每弹出一条原始消息就喂它一次（⭐ 产品的音符配对挂在这里）。
-    ///
-    /// ⚠ **泛型参数**（⛔ 不是 `Box<dyn FnMut>`）：本函数跑在**会话线程**上，
-    /// 动态派发要在那之前多一次分配 ⇒ 用泛型把它消掉。
-    /// ⚠ 旁路**不许影响主路**：它没有返回值，且 [`RecordingSource::pop`] 无论旁路
-    /// 做什么都照原样把消息交给泵 ⇒ 采集/泵那一半与接线前**逐字节相同**。
     bypass: &'a mut F,
 }
 
@@ -813,7 +612,6 @@ where
         let event = self.inner.pop()?;
         let row = (event.timestamp_us, event.status, event.data1, event.data2);
         self.rows.push(row);
-        // ⭐ 旁路消费（⭐ 产品的音符配对）：⭐ 主路的返回值**不受它影响**。
         (self.bypass)(row.0, row.1, row.2, row.3);
         Some(event)
     }
@@ -828,11 +626,6 @@ where
 }
 
 /// ⭐ **端口装配**（⭐ 唯一一处）：枚举 ⇒ 匹配（[`resolve_port`]）⇒ 连接。
-///
-/// # Errors
-///
-/// ⭐ [`MidiInError::HostUnavailable`] / [`MidiInError::PortNotFound`] /
-/// [`MidiInError::AmbiguousPort`] / [`MidiInError::ConnectFailed`]。
 #[cfg(feature = "midi-input")]
 fn open_session(
     wanted: &str,
@@ -840,7 +633,6 @@ fn open_session(
 ) -> Result<yeban_midi_io::MidiInputSession, MidiInError> {
     let crate_ports = yeban_midi_io::enumerate_input_ports()
         .map_err(|error| MidiInError::HostUnavailable(error.to_string()))?;
-    // ⭐ 只在这里出现可选依赖的类型 ⇒ 默认档完全不引用它。
     let ports: Vec<PortInfo> = crate_ports
         .iter()
         .map(|port| PortInfo {
@@ -862,19 +654,9 @@ fn open_session(
 }
 
 /// ⭐ 抖动读数的**名义网格速度**（BPM）：只作 Tick 单位的换算约定（见
-/// [`inter_onset_jitter_ticks`] 的文档），⛔ 不是工程落点速度。
 const JITTER_NOMINAL_BPM: f64 = 60.0;
 
 /// ⭐ **临时**抖动口径（⭐ `RSK-22` **待裁**）：⭐ 以**相邻事件间隔的中位数**为名义网格，
-/// ⭐ 偏差 = |实际间隔 − 中位间隔|（⭐ 单位 = Tick）⇒ ⭐ 交给
-/// [`yeban_midi_io::jitter_reading`] 取 p50／p99／max。
-///
-/// ⚠ ⭐ 样本 `< 3` ⇒ `n = 0` 的读数（⭐ 分母不足时**如实**给空）。
-///
-/// ⚠ ⭐ **单位约定**：本读数是**与工程无关**的采集诊断（`capture` 装配点没有
-/// 工程在手），偏差的参照网格是演奏自己的中位间隔；Tick 只是读数单位，按
-/// [`JITTER_NOMINAL_BPM`] 换算。它**不产出任何落点** ⇒ 与审计 #17 的落点
-/// 换算（[`ticks_from_gap_us`]，必须吃工程速度）是两件事，⛔ 不许混用。
 #[must_use]
 pub fn inter_onset_jitter_ticks(timestamps_us: &[u64], _origin_us: u64) -> Jitter {
     let deltas: Vec<u64> = timestamps_us
@@ -891,8 +673,6 @@ pub fn inter_onset_jitter_ticks(timestamps_us: &[u64], _origin_us: u64) -> Jitte
         .iter()
         .map(|delta| {
             let gap_us = delta.abs_diff(median);
-            // ⭐ 用**同一个**换算函数 ⇒ 口径与 crate 一致（⭐ 单位 = Tick）；
-            // 速度取本读数的名义网格约定（见函数文档），⛔ 不是工程速度。
             ticks_from_gap_us(
                 gap_us,
                 &yeban_model::time_math::TempoMap::constant(JITTER_NOMINAL_BPM),

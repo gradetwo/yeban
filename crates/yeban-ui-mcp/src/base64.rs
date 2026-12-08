@@ -1,23 +1,4 @@
 //! 零依赖 Base64（RFC 4648 §4，标准字母表 + `=` 填充）。
-//!
-//! ## 为什么需要它
-//!
-//! `[UI-MCP-001]` §12.3 的 `ReadOnly` 层包含"无头 Framebuffer 截图捕获"，
-//! 而 JSON-RPC 的 `result` 是 JSON —— JSON 里没有字节串类型。
-//! 把 PNG 字节塞进 `[255, 80, 78, ...]` 这样的数字数组会让 1080p 的截图膨胀约 4 倍
-//! （base64 只膨胀 4/3），而 base64 是 HTTP/JSON 生态里对二进制最通用的编码。
-//!
-//! ## 为什么手写而不是加 `base64` crate
-//!
-//! 与 `yeban-ui-test-port` 手写 PNG 的理由同源（`docs/adr/ADR-0001` D20/D21 的零新增依赖倾向）：
-//! 这点需求（一个字母表、一张查表、一次往返）不值得多一个依赖与一处版本漂移面，
-//! 而且手写之后"往返必须无损"这条判据可以在**本机**（零 Slint）真跑。
-//!
-//! ## 严格性
-//!
-//! [`decode`] 是**严格**的：长度必须是 4 的倍数、只接受标准字母表、
-//! 填充只允许出现在末尾。宽松解码（忽略非法字符、接受 URL-safe 字母表）会让
-//! "调用方编码错了但看起来成功了"变成一条静默的假绿路径。
 
 /// 标准字母表（RFC 4648 §4）。
 pub const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -91,10 +72,6 @@ pub fn encode(bytes: &[u8]) -> String {
 }
 
 /// 严格解码。
-///
-/// # Errors
-///
-/// 长度不是 4 的倍数、出现字母表外的字符、或 `=` 位置非法。
 pub fn decode(text: &str) -> Result<Vec<u8>, Base64Error> {
     let raw = text.as_bytes();
     if !raw.len().is_multiple_of(4) {
@@ -110,7 +87,6 @@ pub fn decode(text: &str) -> Result<Vec<u8>, Base64Error> {
             if *byte == PADDING {
                 padding += 1;
                 padding_seen = true;
-                // 填充只能出现在这一组的末尾, 且这一组必须是最后一组。
                 if offset < 2 || chunk_index * 4 + 4 != raw.len() {
                     return Err(Base64Error::BadPadding { index });
                 }

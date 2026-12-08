@@ -1,88 +1,4 @@
 //! 实验性 Ableton Live Set (`.als`) 导出 [ARCH-FMT-002] [ROAD-M4-007]。
-//!
-//! 本模块只在**非默认** feature `experimental-als-export` 下存在
-//! （见 `crates/yeban-render/Cargo.toml` 的 `[features]`）。AGENTS.md §2 红线 6 与
-//! `scripts/guards/policy_check.py` 的 `FORBIDDEN_DEFAULT_FEATURES` 都点名了这个特性：
-//! 官方默认 release 构建不得默认开启它。因此默认构建**既不编译本模块, 也不把 `flate2`
-//! 链进依赖图**（`default` 保持为空）。
-//!
-//! ## 做什么
-//!
-//! 把一份 [`YebanProjectV1`] 映射成 Ableton 风格的 `LiveSet` XML（[`build_live_set_xml`]）,
-//! 再用 `flate2` 封成 Gzip 字节（[`export_project`]）。**全程在内存里, 零文件系统 I/O** ——
-//! 落盘与资产打包是调用方的事。
-//!
-//! ## 映射损失表（本模块的核心契约：**不静默丢东西**）
-//!
-//! [`export_project`] 与 [`build_live_set_xml`] 都**同时**返回一份 [`AlsLoss`] 列表,
-//! 且每一条同时以 `<!-- yeban-loss ... -->` 注释写进 XML 本体 —— 表格与文件不会各说各话。
-//! `reason` 的**前缀**是机器可读的两分法：
-//!
-//! | 前缀 | 含义 |
-//! | :--- | :--- |
-//! | [`LOSS_UNMAPPED_PREFIX`]（`未映射:`） | 该构造在产出的 XML 里**没有任何表示**（被丢掉或被近似替代） |
-//! | [`LOSS_NOT_EQUIVALENT_PREFIX`]（`非等价:`） | 该构造**有**表示, 但等价性**未经证实**（元素词汇表 / 参数曲线未对账） |
-//!
-//! `bounced_to_audio` 的含义被精确限定为：**该构造唯一可能的等价映射是"音频冻结
-//! (Audio Freeze) 烘焙成分轨音频"**（`[ARCH-FMT-002]` 表里"夜半原生内建合成器"那一格）。
-//!
-//! ⚠ **本切片不渲染那份音频**。渲染需要 `yeban-engine` 的样本源, 而本 crate **刻意不依赖
-//! `yeban-engine`**（见 `crate::lib` 模块头）。因此对不可映射的设备, 这里只在 XML 里写一条
-//! 标记并把该条记进损失表。⇒ `bounced_to_audio: true` 读作"**兜底路径是音频冻结**",
-//! **不**读作"音频已经烘好了"。
-//!
-//! ## 映射规则（逐条可复核）
-//!
-//! | 夜半实体 | 本模块的落点 | 等价性 |
-//! | :--- | :--- | :--- |
-//! | `TrackKind::Midi` | `<MidiTrack>` | 轨道容器 |
-//! | `TrackKind::Audio` | `<AudioTrack>` | 轨道容器 |
-//! | `TrackKind::AuxReturn` | `<ReturnTrack>` | 轨道容器 |
-//! | `TrackKind::Master` | `<MasterTrack>`（`<Tracks>` 之外的兄弟） | 轨道容器 |
-//! | `TrackV3::name` | `<Name><EffectiveName/><UserName/></Name>` | 无损 |
-//! | `TrackV3::volume_db` | `<MixerDevice><Volume><Manual/></Volume>` = `db_to_linear(..)` | **非等价**（Live 的归一化曲线不在仓库内, 见损失表） |
-//! | `TrackV3::pan` | `<MixerDevice><Pan><Manual/></Pan>` | 无损（两侧都是 -1.0..=1.0） |
-//! | `TrackV3::mute` | `<MixerDevice><Speaker><Manual/></Speaker>`（`!mute` = 轨道激活） | 无损 |
-//! | `TrackV3::solo` | — | 有损（`未映射:`）: Live 的 Solo 元素形状未对账, 不发明 |
-//! | `TrackV3::solo_safe` | — | 有损（`未映射:`） |
-//! | `TrackV3::color` / `folder_id` | — | 有损（`未映射:`: Live 的颜色整数编码不在仓库内） |
-//! | `TrackV3::devices` | `<DeviceChain>` 里只有标记 | **音频冻结兜底**（`bounced_to_audio: true`） |
-//! | `TrackV3::macros` / `automation_lanes` | — | 有损（`未映射:`） |
-//! | 摆放（`ClipPlacement`） | `<ArrangerAutomation><Events>` 下的 `<MidiClip>` / `<AudioClip>` | 见下 |
-//! | 摆放起止 | `Time` / `Duration`（tick ÷ 960 = 拍） | 无损（960 PPQ 整数 → 拍, 见 [`TICKS_PER_BEAT`]） |
-//! | `ClipContent::Midi` 的音符 | `<Notes><KeyTracks><KeyTrack MidiKey><MidiNoteEvent>` | Time/Duration/Velocity 无损 |
-//! | 音符的 `probability` / `ratchet` / `micro_timing_ticks` / `slide` / `pitch_bend_curve` / `syllable` / `phonemes` | — | 有损（`未映射:`） |
-//! | `ClipContent::Audio` | `<AudioClip>` + `<FileRef><RelativePath>` = `assets/{sha256}` | 有损: **资产不打包**（`未映射:`） |
-//! | 音频片段 `gain_db` | — | 有损（`未映射:`） |
-//! | `SectionV3` | `<Locators><Locator>`（名 + 起点） | `end_tick` 有损（`未映射:`） |
-//! | `SceneV3` | `<Scenes><Scene>` | 名/速度无损; 颜色有损 |
-//! | `RoutingGraph` 直达主总线且无增益的边 | 隐式的直线立体声输出 | 无损 |
-//! | 发送 / 侧链 / 带增益 / 非直达的边 | — | 有损（`未映射:`） |
-//! | `AudioConfig` / `Metadata` / `TransportConfig` / `assets` 索引 | — | 有损（`未映射:`） |
-//!
-//! ## **未验证**的部分（这是本特性的诚实边界）
-//!
-//! 仓库里**没有任何参考 `.als`**（`find . -name '*.als'` 命中 0）, 也没有 Ableton 的 XML
-//! schema。本模块用到的元素名/属性名是公开 `.als` 形态的**最小重构**, 只覆盖
-//! `[ARCH-FMT-002]` 映射表点名的词汇（`MidiTrack` / `Clip` / `Notes`、`MixerDevice` /
-//! `Volume` / `Pan` / `Speaker`、`AudioTrack` / `AudioClip`）, 外加承载它们的容器元素
-//! （`Ableton` / `LiveSet` / `Tracks` / `Scenes` / `Locators`）。因此：
-//!
-//! 1. **不声称**产物可被 Live 11/12 直接打开。这条"未验证"本身作为一条 `非等价:` 损失
-//!    记进每一次导出的损失表（见 [`ELEMENT_VOCABULARY_CAVEAT`]）。
-//! 2. 每一处"有表示但没对账"的映射都有对应的 `非等价:` 条目; 每一处丢弃都有 `未映射:` 条目。
-//! 3. 判据（本模块的 `tests`）只断言**结构**（Gzip 魔数 / XML 良构 / 标签平衡 / 标签计数 /
-//!    音轨名 / 损失表覆盖）—— 不断言"Live 能打开", 因为那需要一份参考 `.als`。
-//!
-//! ## 确定性
-//!
-//! 输出必须逐字节可复现（与 `[ARCH-DET-001/002]` 同一条纪律）：
-//!
-//! - 集合一律按 `BTreeMap` 键序迭代, **不出现 `HashMap`**（红线 4）;
-//! - Gzip 头 `mtime` 显式钉为 `0`、OS 字节由 `flate2` 固定为 255, 因此**不含时间戳**;
-//! - 压缩级别固定为 [`Compression::default`]。
-//!
-//! 判据 `filled_project_export_is_byte_deterministic` 钉住这一点。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -101,8 +17,6 @@ pub const ALS_GZIP_MAGIC: [u8; 2] = [0x1F, 0x8B];
 pub const ALS_XML_DECLARATION: &str = r#"<?xml version="1.0" encoding="UTF-8"?>"#;
 
 /// 写进 `<Ableton>` 根元素的 `MajorVersion`。
-///
-/// ⚠ 这是公开 `.als` 形态的取值, **未经参考文件对账**（见模块头的"未验证"一节）。
 pub const ABLETON_MAJOR_VERSION: u8 = 5;
 
 /// 写进 `<Ableton>` 根元素的 `MinorVersion`（目标子集 = Live 11/12）。
@@ -112,9 +26,6 @@ pub const ABLETON_MINOR_VERSION: &str = "11.0";
 pub const ABLETON_SCHEMA_CHANGE_COUNT: u8 = 3;
 
 /// 一拍等于多少 tick（= `yeban_model::PPQ` 的 960）。
-///
-/// 夜半的整数时钟是 960 PPQ（`[MODEL-AST-001]`）, `.als` 的 `Time` / `Duration` 以**拍**
-/// 为单位。整数 → 拍的换算是精确的（960 的约数覆盖三连音与 128 分音符）。
 pub const TICKS_PER_BEAT: u64 = PPQ;
 
 /// `未映射:` —— 该构造在产出的 XML 里没有任何表示（被丢掉或被近似替代）。
@@ -124,8 +35,6 @@ pub const LOSS_UNMAPPED_PREFIX: &str = "未映射:";
 pub const LOSS_NOT_EQUIVALENT_PREFIX: &str = "非等价:";
 
 /// 每一次导出都会记录的那条"元素词汇表未对账"警告的 `reason` 文本（`[ARCH-FMT-002]`）。
-///
-/// 它是**保真度警告**而不是实体丢弃：`entity` 是 `project:<ulid>`。
 pub const ELEMENT_VOCABULARY_CAVEAT: &str = concat!(
     "非等价: 元素词汇表 —— 本模块的 .als 元素名/属性名是公开 .als 形态的最小重构",
     "（`find . -name '*.als'` 在本仓库命中 0, 无参考文件可对账）, ",
@@ -136,39 +45,17 @@ pub const ELEMENT_VOCABULARY_CAVEAT: &str = concat!(
 );
 
 /// 一条"无法等价映射"的记录。
-///
-/// 这是 `[ARCH-FMT-002]`"映射损失对照表"的机器可读形态：每一条被降级的构造都必须在这里
-/// 留痕, 并且 [`AlsExport::losses`] 与 [`AlsDocument::losses`] 总是与 XML 一起返回。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AlsLoss {
     /// 被降级的夜半实体的**稳定文本寻址**（与 XML 里的 `yeban-loss` 注释逐字一致）。
-    ///
-    /// | 前缀 | 指向 |
-    /// | :--- | :--- |
-    /// | `project:` | 工程级构造（音频配置 / 元数据 / 传输 / 词汇表保真度 …） |
-    /// | `track:` | 一条音轨 |
-    /// | `device:` | 一个设备定义 |
-    /// | `macro:` | 一个宏 |
-    /// | `automation:` | 一条自动化泳道 |
-    /// | `clip:` | 一个片段池条目（含其音符的表现属性） |
-    /// | `clip-placement:` | 一次时间轴摆放 |
-    /// | `routing-edge:` | 一条路由边 |
-    /// | `asset:` | 一条 CAS 资产索引条目 |
-    /// | `section:` / `scene:` | 一个段落 / 一个场景 |
     pub entity: String,
     /// 人话解释。**前缀**是机器可读的两分法：`未映射:` 或 `非等价:`（见模块头）。
     pub reason: String,
     /// `true` = 该构造唯一可能的等价映射是"音频冻结 (Audio Freeze)"。
-    ///
-    /// ⚠ 本切片只写标记, **不烘音频**（没有 `yeban-engine` 样本源）。见模块头。
     pub bounced_to_audio: bool,
 }
 
 /// 一条**已真实烘焙**到 sidecar WAV 的音轨（T-FIX-2005091）。
-///
-/// 只在调用层真的渲染并落盘之后才构造；`relative_path` 是相对 `.als` 文件所在
-/// 目录的 sidecar 路径（与 XML 的 `<FileRef><RelativePath>` 逐字一致）。
-/// 本模块仍然**不渲染**（不依赖 `yeban-engine`）：烘焙在调用层完成，以数据注入。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BakedTrackAudio {
     /// 被烘焙的音轨身份。
@@ -180,8 +67,6 @@ pub struct BakedTrackAudio {
 }
 
 /// 导出的产物：Gzip 字节 + 损失表 + 映射计数。
-///
-/// `bytes` 是完整的 `.als` 文件内容（Gzip 压缩的 XML）。**本模块不落盘**。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AlsExport {
     /// Gzip 压缩后的 XML —— 即 `.als` 文件字节。
@@ -197,9 +82,6 @@ pub struct AlsExport {
 }
 
 /// 未压缩的中间产物。
-///
-/// 存在两个理由：① 判据可以在不 gunzip 的情况下检查 XML; ② 将来给 CLI/控制面接线时,
-/// "生成 XML"与"压缩"是两件可以各自验证的事。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AlsDocument {
     /// 完整的 `LiveSet` XML 文本。
@@ -232,26 +114,11 @@ impl fmt::Display for AlsExportError {
 impl std::error::Error for AlsExportError {}
 
 /// 把工程导出为 `.als` 字节, 并**同时**返回映射损失表。
-///
-/// # Errors
-///
-/// Gzip 封装失败 → [`AlsExportError::Gzip`]。
 pub fn export_project(project: &YebanProjectV1) -> Result<AlsExport, AlsExportError> {
     export_project_with_baked(project, &[])
 }
 
 /// 同 [`export_project`]，但把**已烘焙好的分轨音频**注入映射（T-FIX-2005091）。
-///
-/// 含原生合成器（无 Live 原生等价物）的音轨只有在 `baked` 里点名、且调用层
-/// 真的写出了 sidecar 文件时，才会：
-/// 1. 在该轨的 `ArrangerAutomation` 里追加一条 `<AudioClip>`，`<FileRef>`
-///    指向 `relative_path`；
-/// 2. 把该轨的设备损失条目写成 `bounced_to_audio: true`（音频冻结已真实产出）。
-///
-/// 未烘焙的设备轨⛔ 不再用 `true` 冒充：损失表写 `false` + “未烘焙”。
-///
-/// 纯函数、零 I/O：本模块不校验文件是否存在（那是调用层的契约），`baked`
-/// 里点名什么就写什么。
 pub fn export_project_with_baked(
     project: &YebanProjectV1,
     baked: &[BakedTrackAudio],
@@ -268,8 +135,6 @@ pub fn export_project_with_baked(
 }
 
 /// 把工程映射成 `LiveSet` XML（未压缩）与映射损失表。
-///
-/// 纯函数、无 I/O、确定性（同一输入 ⇒ 逐字节相同的 `xml` 与 `losses`）。
 #[must_use]
 pub fn build_live_set_xml(project: &YebanProjectV1) -> AlsDocument {
     build_live_set_xml_with_baked(project, &[])
@@ -385,7 +250,6 @@ fn escape_attr(value: &str) -> String {
 }
 
 /// XML 注释体：只禁连续 `--`，单遍线性扫描拆开任意长度的连续连字符（如 `---` -> `- - -`），
-/// 不追加尾随空格（调用方 `<!-- {body} -->` 总是补空格）。
 fn comment_body(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut prev_hyphen = false;
@@ -442,9 +306,6 @@ impl AlsBuilder {
     }
 
     /// 打开一个**带属性**的元素（开标签文本由调用方拼好，必须自带尖括号）。
-    ///
-    /// ⚠ 与 [`Self::open`] 分开而不是"猜字符串里有没有 `<`"：这种猜法一旦写错就是
-    /// **XML 直接畸形**（本模块第一版就是这么错的 —— 判据 `check_xml` 当场抓到）。
     fn open_with(&mut self, opening: &str) {
         debug_assert!(opening.starts_with('<') && opening.ends_with('>'));
         self.line(opening);
@@ -488,8 +349,6 @@ impl AlsBuilder {
     }
 
     /// **记录一条损失**: 同时进损失表, 并在当前位置写一条 `yeban-loss` 注释。
-    ///
-    /// 一个调用点同时喂养"返回给调用方的表"与"文件本体", 因此两者不可能漂移。
     fn loss(&mut self, entity: String, reason: String, bounced_to_audio: bool) {
         let bounced = if bounced_to_audio { "true" } else { "false" };
         let entity_attr = escape_attr(&entity);
@@ -512,8 +371,6 @@ impl AlsBuilder {
     fn write_project_losses(&mut self, project: &YebanProjectV1) {
         let entity = Self::project_entity(project);
 
-        // ⓪ 速度 / 拍号变化映射：LiveSet 子集只有全局 `<Tempo>` / `<TimeSignature>`，
-        //    没有已对账的多事件承载 ⇒ 每个变化点逐条点名，绝不静默丢弃。
         for (&tick, &bpm) in &project.tempo_map {
             self.loss(
                 entity.clone(),
@@ -540,7 +397,6 @@ impl AlsBuilder {
             );
         }
 
-        // ① 通道条音量曲线（只在真的搬运了非零增益时才警告）。
         if project.tracks.values().any(|track| track.volume_db != 0.0) {
             self.loss(
                 entity.clone(),
@@ -553,10 +409,8 @@ impl AlsBuilder {
             );
         }
 
-        // ② 元素词汇表（每一次导出都记, 因为它对每一次导出的每一行都成立）。
         self.loss(entity.clone(), ELEMENT_VOCABULARY_CAVEAT.to_owned(), false);
 
-        // ③ 工程音频配置。
         let config = &project.audio_config;
         self.loss(
             entity.clone(),
@@ -568,7 +422,6 @@ impl AlsBuilder {
             false,
         );
 
-        // ④ 工程元数据与署名。
         self.loss(
             entity.clone(),
             format!(
@@ -581,7 +434,6 @@ impl AlsBuilder {
             false,
         );
 
-        // ⑤ 传输配置。
         self.loss(
             entity.clone(),
             format!(
@@ -594,7 +446,6 @@ impl AlsBuilder {
             false,
         );
 
-        // ⑥ 段落只有起点能进 Locator。
         if !project.sections.is_empty() {
             self.loss(
                 entity.clone(),
@@ -607,7 +458,6 @@ impl AlsBuilder {
             );
         }
 
-        // ⑦ `rng_seed` 是 `probability` 触发判定的跨机一致性依据, Live 侧无对应物。
         if project_uses_note_probability(project) {
             self.loss(
                 entity.clone(),
@@ -620,7 +470,6 @@ impl AlsBuilder {
             );
         }
 
-        // ⑧ 路由：只有"直达主总线且无增益"的边才等价于直线立体声输出。
         for edge in project.routing_graph.edges.values() {
             let direct = edge.gain_db.is_none()
                 && edge.destination_node == project.master_bus_track_id
@@ -656,7 +505,6 @@ impl AlsBuilder {
             );
         }
 
-        // ⑨ CAS 资产：本切片不打包字节。
         for (hash, asset) in &project.assets {
             self.loss(
                 format!("asset:{}", hash.as_str()),
@@ -672,7 +520,6 @@ impl AlsBuilder {
             );
         }
 
-        // ⑩ 片段池里没有被任何摆放引用的条目（否则它们会被静默丢掉）。
         let referenced: BTreeSet<EntityId> = project
             .tracks
             .values()
@@ -1028,7 +875,6 @@ impl AlsBuilder {
     }
 
     /// 已烘焙音频在 Live 侧的落点：该轨 `ArrangerAutomation` 下一条从 0 起的
-    /// `<AudioClip>`，`<FileRef><RelativePath>` 与调用层实际写出的 sidecar 逐字一致。
     fn write_baked_clip(&mut self, bake: &BakedTrackAudio) {
         let duration = beats(bake.duration_ticks);
         let xml_id = self.next_id();
@@ -1215,10 +1061,6 @@ mod tests {
     const ENTITIES: [&str; 5] = ["&amp;", "&lt;", "&gt;", "&quot;", "&apos;"];
 
     /// 手写的**结构**检查器（刻意不引入 XML 依赖, 见 `crates/yeban-render/Cargo.toml`）。
-    ///
-    /// 检查 ① 标签配对（栈式）、② 注释不许含 `--`、③ 注释之外的 `&` 必须是合法实体引用。
-    /// 返回根元素名。它不校验属性引号/命名空间 —— 这对"是不是一棵结构正确的 XML"足够,
-    /// 而"Live 能不能打开"是另一件事（见模块头）。
     fn check_xml(xml: &str) -> Result<String, String> {
         let mut stack: Vec<String> = Vec::new();
         let mut root = String::new();
@@ -1320,9 +1162,6 @@ mod tests {
     }
 
     /// 取出某个元素名的**首个开标签**（`<Name ...>`，含 `>`）。
-    ///
-    /// 判据刻意不断言 XML 身份编号（`Id`）—— 编号是实现的内部细节, 钉它只会制造
-    /// 与实现耦合的脆弱判据; 断言"起点/跨度/计数/名字"才是契约。
     fn opening_tag<'a>(xml: &'a str, name: &str) -> &'a str {
         let needle = format!("<{name} ");
         let start = xml
@@ -1333,10 +1172,7 @@ mod tests {
     }
 
     /// 把注释属性文本里的 XML 实体引用**独立地**还原（不调用写入侧的 `escape_attr`）。
-    ///
-    /// 单遍扫描：`&amp;lt;` 先还原 `&amp;` 再原样保留 `lt;`, 得到字面量 `&lt;` 而不是 `<`。
     fn unescape_entities(value: &str) -> String {
-        // 与上面的 `ENTITIES` 同表, 只是这里要的是**还原后的字符**。
         const TABLE: [(&str, &str); 5] = [
             ("&amp;", "&"),
             ("&lt;", "<"),
@@ -1365,8 +1201,6 @@ mod tests {
     }
 
     /// 取注释体里 ` name="value"` 的 `value`。
-    ///
-    /// 写入侧把 `"` 转义成 `&quot;`, 因此"扫到下一个字面量 `"`"就是安全的边界判断。
     fn loss_comment_attribute(body: &str, name: &str) -> String {
         let needle = format!("{name}=\"");
         let start = body
@@ -1396,9 +1230,6 @@ mod tests {
     }
 
     /// 从 XML 本体里取出全部 `yeban-loss` 注释, 解析成 `(entity, bounced_to_audio, reason)`。
-    ///
-    /// 这是**独立于写入路径**的读取器：只按注释边界与属性文本扫描, 不调用
-    /// [`AlsBuilder::loss`] / [`escape_attr`]。顺序 = 文档顺序 = 损失表顺序。
     fn embedded_loss_comments(xml: &str) -> Vec<(String, bool, String)> {
         let mut out = Vec::new();
         let mut rest = xml;
@@ -1414,14 +1245,9 @@ mod tests {
     }
 
     /// 判据 A/B/C（本切片的主判据）：`filled_project()` → 导出 → **内存 gunzip** →
-    /// ① XML 结构良构; ② 音轨名与计数符合预期; ③ 损失表非空且覆盖所有未映射构造。
     #[test]
     fn filled_project_exports_gzip_xml_with_a_complete_loss_table() {
         let mut project = filled_project();
-        // `solo_safe` 是模型能力，但官方 filled 样本不再预置它（否则 UI 没有写入口时
-        // 用户点第一轨的 S 会仍听见 Bass，看起来像 S 失效）。本判据要覆盖
-        // “solo_safe 未映射”的损失条目，因此只在**测试副本**上打开它，
-        // ⛔ 不改官方样本本身。
         let bass_id = project
             .tracks
             .values()
@@ -1435,7 +1261,6 @@ mod tests {
             .solo_safe = true;
         let export = export_project(&project).expect("导出");
 
-        // ---- (a) Gzip → 内存解压 → XML 结构 ----
         assert_eq!(export.bytes[..2], ALS_GZIP_MAGIC, "必须是 Gzip 成员");
         let xml = gunzip(&export.bytes);
         let root = check_xml(&xml).expect("XML 必须结构良构");
@@ -1443,7 +1268,6 @@ mod tests {
         assert!(xml.contains("<LiveSet>"), "根下必须有 LiveSet");
         assert!(xml.contains(ALS_XML_DECLARATION), "必须以 XML 声明开头");
 
-        // ---- (b) 音轨名与计数 ----
         for name in ["Master", "Lead", "Bass", "Aux Reverb"] {
             let needle = format!(r#"<EffectiveName Value="{name}"/>"#);
             assert!(xml.contains(&needle), "缺少音轨名: {name}");
@@ -1455,18 +1279,15 @@ mod tests {
         assert_eq!(export.mapped_tracks, 4, "映射音轨数（含 Master）");
         assert_eq!(export.mapped_clips, 2, "映射片段数（MIDI + 音频）");
         assert_eq!(export.mapped_notes, 4, "映射音符数");
-        // ⚠ 数 `<MidiNoteEvent ` 而不是裸词：损失表的注释里也会点到这个元素名。
         assert_eq!(xml.matches("<MidiNoteEvent ").count(), 4, "音符事件数");
         for pitch in [60, 64, 67, 72] {
             let needle = format!(r#"<KeyTrack MidiKey="{pitch}">"#);
             assert!(xml.contains(&needle), "缺少键轨: {pitch}");
         }
-        // 960 PPQ → 拍：第 2 个音符在 tick 960 = 1 拍, 时值 480 tick = 0.5 拍。
         assert!(
             xml.contains(r#"<MidiNoteEvent Time="1" Duration="0.5" Velocity="100"/>"#),
             "tick→拍 换算不对"
         );
-        // 摆放起点/跨度：MIDI 摆放 0..3840 tick = 0..4 拍; 音频摆放 1920..2880 = 2..3 拍。
         let midi_clip = opening_tag(&xml, "MidiClip");
         assert!(
             midi_clip.contains(r#"Time="0""#) && midi_clip.contains(r#"Duration="4""#),
@@ -1477,13 +1298,11 @@ mod tests {
             audio_clip.contains(r#"Time="2""#) && audio_clip.contains(r#"Duration="1""#),
             "音频摆放起止/跨度不对: {audio_clip}"
         );
-        // 混音：-3 dB → 线性幅度; pan; mute=false ⇒ Speaker=true。
         let gain = crate::render::db_to_linear(-3.0).to_string();
         assert!(xml.contains(&format!(r#"<Manual Value="{gain}"/>"#)));
         assert!(xml.contains(r#"<Manual Value="-0.25"/>"#));
         assert!(xml.contains("<Speaker>"));
 
-        // ---- (c) 损失表：非空, 且覆盖每一个"我没有等价映射"的构造 ----
         assert!(
             export.losses.len() >= 15,
             "损失表太短, 说明有静默丢失: {}",
@@ -1499,7 +1318,6 @@ mod tests {
             );
         }
 
-        // 内建合成器 → 音频冻结兜底（唯一一个 bounced 条目）。
         let bounced: Vec<&AlsLoss> = export
             .losses
             .iter()
@@ -1511,10 +1329,6 @@ mod tests {
         );
         assert!(xml.contains("yeban-loss"), "XML 本体必须带损失标记");
 
-        // 逐项覆盖（每一项都对应映射表里的一格）。
-        // **R102/R111（本批被掩码修复**露出**的真缺口）**: 下面断言的集合来自**函数调用**,
-        // 若它返回空表, `.any` 恒假而断言只是"红", 但**同族的"取反"写法会真空通过**;
-        // 因此这里先把结果**绑定并钉住非空**, 让量词有根绑定的域。
         let poly = losses_matching(&export, "device:Yeban PolySynth#");
         assert!(
             !poly.is_empty(),
@@ -1609,7 +1423,6 @@ mod tests {
     }
 
     /// T-FIX-2005091：注入真实烘焙 sidecar 后，XML 引用该文件且 `bounced_to_audio`
-    /// 只对**被注入**的设备轨为 true。
     #[test]
     fn baked_audio_is_referenced_and_only_baked_devices_claim_the_bounce() {
         let project = filled_project();
@@ -1668,7 +1481,6 @@ mod tests {
     }
 
     /// 判据 E：`bounced_to_audio` 不是恒真 —— 空工程没有任何"需要烘音频"的构造,
-    /// 但损失表**仍然非空**（工程级构造照样会丢）。
     #[test]
     fn empty_project_has_no_audio_freeze_and_only_project_losses() {
         let export = export_project(&default_project()).expect("导出");
@@ -1683,7 +1495,6 @@ mod tests {
             "空工程只该有工程级损失"
         );
         assert!(!export.losses.is_empty());
-        // `#161` 起空样例含主总线 ⇒ `.als` 导出把它映射成 1 条 `MasterTrack`。
         assert_eq!(export.mapped_tracks, 1);
         assert_eq!(export.mapped_clips, 0);
         assert_eq!(export.mapped_notes, 0);
@@ -1694,7 +1505,6 @@ mod tests {
     fn escaping_and_comment_sanitising_are_not_vacuous() {
         let mut project = filled_project();
         project.title = "A & B <\"x\">".to_owned();
-        // 音轨名会进损失表的 `entity`（→ 注释）, 因此这是"含 `--` 的注释"的入口。
         for track in project.tracks.values_mut() {
             if track.kind == TrackKind::Midi {
                 track.name = "Le--ad".to_owned();
@@ -1702,7 +1512,6 @@ mod tests {
         }
         let document = build_live_set_xml(&project);
 
-        // 属性值必须被转义（原始危险串一个都不许留）。
         assert!(
             document
                 .xml
@@ -1711,11 +1520,9 @@ mod tests {
         );
         assert!(!document.xml.contains("A & B"));
         assert!(!document.xml.contains("<\"x\">"));
-        // 注释里的 `--` 必须被拆开, 否则 XML 直接非法（check_xml 会红）。
         assert!(document.xml.contains("- -"), "注释里的 `--` 未消毒");
         check_xml(&document.xml).expect("转义 + 消毒后必须仍然良构");
 
-        // 消毒函数本身的行为也要钉住（不是靠 check_xml 间接判断）。
         assert_eq!(comment_body("a--b-"), "a- -b-");
         assert_eq!(comment_body("---"), "- - -");
         assert_eq!(comment_body("a----b"), "a- - - -b");
@@ -1723,24 +1530,12 @@ mod tests {
     }
 
     /// 判据 G：**报告出来的**损失表与 XML 本体里那串 `<!-- yeban-loss ... -->` 注释逐条相同。
-    ///
-    /// 这条补的是模块头那句"表格与文件不会各说各话"：判据 A/B/C 只在**内存里**断言
-    /// `export.losses` 非空 / 前缀合法 / 覆盖若干构造, 加上一句"XML 里出现过 `yeban-loss`"——
-    /// 那是**写路径**的自洽; 本判据把 [`AlsExport::losses`]（CLI 报告的那张表, 见
-    /// `crates/yeban-app/src/cli.rs` 的 `als_loss_lines`）与**从产出字节重新解压、重新解析出来的**
-    /// 注释表对账, 覆盖：条数、顺序、每条的 `entity` / `bounced-to-audio` / `reason` 全文,
-    /// 以及 `未映射:` / `非等价:` 的分类。任一侧改动（漏一条、换序、改理由、改分类）都会红。
-    ///
-    /// 解码路径：本模块测试里的 [`embedded_loss_comments`] —— 它独立于写入路径重新实现注释解析
-    /// （自己扫 `<!-- ... -->` 边界与属性文本, 不调用 `AlsBuilder::loss` 或 `escape_attr`）,
-    /// 但它与写入器同在一个文件、同一个 crate, 仍不是第三方裁判。
     #[test]
     fn reported_loss_table_equals_the_embedded_comment_table_entry_for_entry() {
         let project = filled_project();
         let export = export_project(&project).expect("导出");
         let xml = gunzip(&export.bytes);
 
-        // 判据不得空转：表非空, 且两条分类都真的出现（否则"分类对账"是空转）。
         assert!(!export.losses.is_empty(), "判据不得空转：损失表不能为空");
         assert!(
             export
@@ -1756,9 +1551,6 @@ mod tests {
                 .any(|loss| loss.reason.starts_with(LOSS_NOT_EQUIVALENT_PREFIX)),
             "表里必须有 `非等价:` 条目，否则分类对账是空转"
         );
-        // `comment_body` 会把 `--` 拆成 `- -` 且不可逆。本 fixture 的损失文本里没有 `--`,
-        // 因此下面逐字比较是**精确**的; 这条守卫让"有了含 `--` 的理由"先在这里红,
-        // 而不是让比较口径悄悄失效。
         for loss in &export.losses {
             assert!(
                 !loss.entity.contains("--") && !loss.reason.contains("--"),
@@ -1813,31 +1605,6 @@ mod tests {
     }
 
     /// 判据 (**上游契约的字节面 ＋ R60 的"两条契约"**): `.als` 的**压缩字节流**也要被钉住。
-    ///
-    /// # 为什么既有判据测不到（本机注入实测的读数, 特性档）
-    ///
-    /// 既有的字节面判据是 `assert_eq!(first.bytes, second.bytes, "两次导出的字节必须相同")`
-    /// —— 那是**自比**: 同一个进程里两遍走同一段代码。把压缩级别从
-    /// [`Compression::default`] 改成 `Compression::best()` 之后, XML 一模一样
-    /// （`filled_project_exports_gzip_xml_with_a_complete_loss_table` 仍然全绿）,
-    /// 而**交付给用户的字节已经变了**。
-    ///
-    /// # 两条契约（R60）
-    ///
-    /// 1. **内容契约**（`<LiveSet>` / 音轨名 / 计数 / 损失表）—— 既有判据覆盖;
-    /// 2. **字节契约**（`mtime = 0` / OS 字节 255 / `Compression::default` 下的 deflate 流）——
-    ///    本判据覆盖。第 2 条**依赖 `flate2`（`miniz_oxide` 后端）的实现**: 升级 flate2
-    ///    会让本判据红 —— 而那**正是**要有人显式复核一次的地方（`Cargo.lock` 钉住版本）。
-    ///
-    /// # 量的是什么（对象 + 单位）
-    ///
-    /// 对象: `filled_project()` 导出一次得到的 `export.bytes`（单位: 字节）。
-    /// 读数: 字节数（一个整数）＋ SHA-256 十六进制串（64 字符）。
-    ///
-    /// # 非空证明
-    ///
-    /// 摘要与长度**两个独立读数**都要对得上 ⇒ 空输入、截断、换压缩级别、改 gzip 头
-    /// （`mtime`/OS 字节）都会红。
     #[test]
     fn the_filled_project_als_byte_stream_is_pinned() {
         let export = export_project(&filled_project()).expect("导出");
@@ -1854,51 +1621,12 @@ mod tests {
     }
 
     /// `filled_project()` 导出一次的**字节数**（实测, `stat` 口径: `Vec<u8>::len`）。
-    ///
-    /// **引脚修订（任务单 `#145`）**: 前 **2909** → 后 **2908**（**−1 字节**）。
-    /// 原因: `#142` 给 `filled_project()` 的音频片段补上了**合成音频字节**
-    /// （`yeban_model::samples::filled_project_assets()` 与 `FILLED_KICK_FRAMES`），
-    /// clip 的 `asset` 从冻结的 17 字节 ASCII 标签（`yeban-kick-sample`）哈希变成
-    /// 44_100 字节 WAV 的现算哈希，
-    /// `project.assets` 索引也随之写入 ⇒ 导出 XML 的文本内容变了 ⇒ 同一
-    /// [`Compression::default`] 下的 deflate 流恰好短 1 字节。
-    /// ⚠ 第 298 条三件套: ① 判据自报实测新数（2908）；② 常量改成该数；③ 常量旁写明
-    /// "前→后 ＋ 原因"。⛔ 判定逻辑（下面两条 `assert_eq!`）本单**一行未改**、判据一条未删。
-    ///
-    /// **引脚修订（T-FIX-835）**: 前 **2921** → 后 **3052**（**+131 字节**）。
-    /// 原因: `filled_project()` 自带一个速度变化点（tick 7680 ⇒ 132 BPM）与一个拍号变化点；
-    /// 本单开始把这两类变化点**逐项**写进 ALS 损失表（旧实现静默丢弃），XML 多出两条
-    /// `yeban-loss` 注释 ⇒ 压缩后的字节流长度与摘要随之变化。
-    ///
-    /// **引脚修订（demo Solo 修复）**: 前 **2908** → 后 **2921**（**+13 字节**）。
-    /// 原因: `filled_project()` 的 Bass 不再预置 `solo_safe: true`，`.als` 的映射损失表
-    /// 少一条 "独奏安全 … 未导出" 记录；同一 [`Compression::default`] 下 deflate 流
-    /// 的字节边界随之移动，压缩后长度变为 2921。
     const ALS_FILLED_BYTES: usize = 3017;
     /// 同一份字节流的 SHA-256（实测）。
-    ///
-    /// **引脚修订（任务单 `#145`）**: 前
-    /// `9219c074428e471db3183108f70489b7c18545b74beacbbcb5f7b679cab29cb8` → 后
-    /// `09e37ea6d6b05fc89db548ce1068e1b8c0662e0a6a37b77a9a635cca914268a8`。
-    /// 原因同上: `#142` 改动了 `filled_project()` 的样例内容（合成音频字节 ⇒ clip 的
-    /// `asset` 哈希 ＋ `project.assets` 索引进入 XML），压缩后的字节流随之变化。
-    ///
-    /// **引脚修订（T-FIX-835）**: 前
-    /// `b5290d03bf1cff233d0367533432a8e4bf006cbf41e76745fae5489e8665dc28` → 后
-    /// `ce1aecada9b3fa7f8ffbde21088f6ee240d37a786ec99da568c1f365300d25c4`。
-    /// 原因同上: 速度 / 拍号变化点开始进损失表，XML 与压缩字节流都变化。
-    ///
-    /// **引脚修订（demo Solo 修复）**: 前
-    /// `09e37ea6d6b05fc89db548ce1068e1b8c0662e0a6a37b77a9a635cca914268a8` → 后
-    /// `b5290d03bf1cff233d0367533432a8e4bf006cbf41e76745fae5489e8665dc28`。
-    /// 原因（Bass 的 `solo_safe` 去掉 ⇒ 映射损失表变化）。
-    /// ⚠ 长度与摘要是**两个独立读数**，两者都按同一份实测字节流重钉。
     const ALS_FILLED_SHA256: &str =
         "ce1aecada9b3fa7f8ffbde21088f6ee240d37a786ec99da568c1f365300d25c4";
 
     /// 判据：LiveSet 子集写不出的速度 / 拍号变化点必须**逐项**进损失表。
-    ///
-    /// 旧实现没有这两类条目 ⇒ 本判据对旧代码红；这里同时钉住点数与每个 tick/值。
     #[test]
     fn tempo_and_meter_map_points_are_registered_losses() {
         let mut project = filled_project();

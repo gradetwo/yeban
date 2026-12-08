@@ -1,25 +1,4 @@
 //! 规范样本导出（**非测试**入口）：`cargo run -p yeban-ui-mcp --example export_ui_samples -- --out <dir>`。
-//!
-//! 与 `yeban-model` / `yeban-mcp` 的导出器同一套做法，工具本身不做断言 ——
-//! 它只写文件并打印每一份的路径，对账交给
-//! `python3 scripts/gates/validate_schemas.py --samples-dir <dir>`（两个独立实现互相钉住）。
-//!
-//! ## ⚠️ 顺序要求（集成者必读）
-//!
-//! 本 crate 导出的三份样本**全部**是 `.meta.` 文档样本（理由见 `src/samples.rs` 的模块文档）。
-//! 对账脚本有一条前缀守卫："每个前缀至少要有一份**真实例**，否则该契约等于没有对账"。
-//! 因此本导出器必须跑在 `export_mcp_samples` **之后**（后者的 `mcp-tools.call.*.json`
-//! 是同一前缀下的真实例）。单独跑本导出器时，脚本会**响亮地**报告：
-//!
-//! ```text
-//! 前缀 `mcp-tools` 只有 .meta. 文档样本, 没有任何真实例 —— 该契约等于没有对账(全是 meta 就是假绿)
-//! ```
-//!
-//! 这是**有意的**行为（判据 `ui_samples_alone_leave_the_prefix_without_a_real_instance`
-//! 钉住它），不是缺陷：一份只有 `.meta.` 的样本目录确实什么都没对账。
-//!
-//! 导出后本程序会自己检查这一点并**如实打印**（当目录里没有同前缀的真实例时给 WARNING），
-//! 免得调用方以为"导出成功 == 对账通过"。
 
 use std::path::PathBuf;
 use std::process::ExitCode;

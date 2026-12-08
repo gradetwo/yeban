@@ -1,48 +1,4 @@
 //! MusicXML（`.musicxml`）的**写出** MVP —— 与 [`crate::musicxml::parse_musicxml`] 同一份白名单口径。
-//!
-//! ## 为什么是"第一期"
-//!
-//! 导入侧（[`crate::musicxml`]）已存在且是只读；本模块只补**写出**，使工程音符轨能与
-//! 记谱软件交换。⛔ 不声称完整 MusicXML 4.0：只覆盖 **音高、时值、小节、速度、拍号**，
-//! 其余一律**计数上报**（[`MusicXmlExportReport::unsupported`]），绝不静默丢弃。
-//!
-//! ## 做什么
-//!
-//! 输入 [`MusicXmlExportScore`]（标题 / 作曲 / divisions / 初始拍号 / 速度与拍号记录 /
-//! 部件与音符），输出 [`MusicXmlExport`]（XML 文本 + 报告）。
-//!
-//! | 输入 | 写出 |
-//! | :--- | :--- |
-//! | `title` / `composer` | `work/work-title`、`identification/creator@type=composer` |
-//! | `divisions`（默认 960 = [`DEFAULT_PPQ`](crate::midi::DEFAULT_PPQ)） | 每部件第一小节 `attributes/divisions`；`<duration>` 与 tick 1:1 |
-//! | 初始拍号 | 每部件第一小节 `attributes/time`；小节长度 = `4 × divisions ÷ denominator × numerator` |
-//! | `tempos` 里的 `microseconds_per_quarter` | 第一个部件里 `<direction><direction-type><sound tempo="…"/>` |
-//! | `tempos` 里的 `numerator` + `denominator_pow2`（tick > 0） | 第一个部件里 `attributes/time` |
-//! | 音符 `key` | `note/pitch/step` + 可选 `alter` + `octave`（升号拼写，C4 = 60） |
-//! | 音符 `duration_ticks` | `note/duration`（tick 单位） |
-//! | 跨小节 / 跨速度事件的音符 | **按分界点切开**并写 `tie start/stop`；导入侧按"恰好相接"合并 ⇒ 往返时值不变 |
-//! | 间隙 | `<rest>` 补齐，光标连续 |
-//!
-//! ## 明确不覆盖（都进报告计数）
-//!
-//! - `velocity` ≠ [`DEFAULT_VELOCITY`](crate::musicxml::DEFAULT_VELOCITY)：写成力度方向
-//!   `<direction><direction-type><dynamics><记号/></dynamics></direction-type><sound dynamics="百分比"/>`
-//!   （T-FIX-2012513；记号取最近标准记号，百分比取 6 位小数、导入侧按 f64 解析 ⇒ 往返精确；
-//!   力度变化时才写，同一力度连续音符不重复写；`last_velocity` 跨部件传递，
-//!   因导入侧力度状态是全局的；力度 0 仍会写出，百分比钳到 1 ⇒ 回读为 1，见
-//!   [`velocity_to_dynamic_mark`]）。
-//! - 零时值音符（`duration_ticks == 0`）：导入侧本来就不产生 ⇒ 记 `zero-duration-note` 并跳过。
-//! - `key` > 127：MIDI 音高不可表达 ⇒ 记 `pitch-out-of-range` 并跳过。
-//! - 部件内**重叠**（起点早于光标且不是"同一 tick 的和弦"）：单光标无法表达 ⇒ 记
-//!   `overlapping-note` 并顺延到光标处（⛔ 不静默改起点，报告里有数）。
-//! - `voice == 0` / `staff == 0`：规整为 1 并记 `voice-or-staff-normalized`。
-//! - 拍号事件落在 tick 0 且与初始拍号不同：以初始拍号为准，记 `time-signature-at-zero-ignored`。
-//! - 拍号记录的 `denominator_pow2` 解码后不是 1/2/4/8/16/32：记 `time-signature-record-invalid` 并跳过。
-//!
-//! ## 确定性 [ARCH-DET-001]
-//!
-//! 输出只依赖输入：音符按 [`MusicXmlNote::sort_key`] 稳定排序，事件按 `(tick, kind)` 稳定排序，
-//! 报告用 `BTreeMap`。同一输入 ⇒ 逐字节相同的 XML。
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -104,8 +60,6 @@ impl Default for MusicXmlExportScore {
 }
 
 /// 一次写出的计数报告。
-///
-/// `unsupported` 的键是**稳定的机器可读串**（不是给人看的句子），值为出现次数。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MusicXmlExportReport {
     /// 写出的部件数。
@@ -223,20 +177,11 @@ struct Event {
 }
 
 /// 把一份分数写成 MusicXML 文本。
-///
-/// # Errors
-///
-/// 只在结构性参数非法时失败（见 [`MusicXmlExportError`]）；数据层的不支持项
-/// 一律进 [`MusicXmlExportReport`]，⛔ 不静默吞掉。
-/// BPM → 每四分音符微秒（与导入侧 `mpqn = round(60_000_000 / bpm)` 同一条口径）。
 fn bpm_to_mpqn(bpm: f64) -> u32 {
     (60_000_000.0 / bpm).round().clamp(1.0, 16_777_215.0) as u32
 }
 
 /// 力度 ⇒ 最近的标准 `<dynamics>` 记号（与导入侧
-/// [`crate::musicxml`] 的 `dynamic_mark_velocity` 表同一口径：
-/// `mf` = [`DEFAULT_VELOCITY`] = 80；平局取较低力度一侧的记号）。
-/// 记号本身只是给人看的：精确值由 `<sound dynamics>` 的百分比承载。
 #[must_use]
 fn velocity_to_dynamic_mark(velocity: u8) -> &'static str {
     const MARKS: [(u8, &str); 10] = [
@@ -269,18 +214,6 @@ fn count(counts: &mut BTreeMap<String, u64>, reason: &str) {
 }
 
 /// T-FIX-2005996：把工程摊成写出侧分数；同时给出被跳过的项计数。
-///
-/// 口径（与 `yeban-app` 的 `--export-musicxml` / `yeban-mcp` 的
-/// `yeban_export_musicxml` 共用，⛔ 不在各 crate 里各写一份）：
-/// - 只导出**音符轨**：`TrackKind::Midi` 的 MIDI 摆放逐音符摊到同一部件；
-///   音频轨 / 音频摆放在报告里计数跳过（⛔ 不静默）。
-/// - 音符时间 = `摆放.start_tick + 音符.start_tick`（960 PPQ，与内部时钟一致）。
-/// - 循环摆放**不展开**：只导出第一遍，按 `loop-not-unrolled` 计数。
-/// - 静音摆放跳过并计数；主总线轨跳过并计数。
-/// - 表现力字段（概率 / 连击 / 微时值 / 滑音 / 弯音 / 歌词）进报告计数
-///   （MusicXML 第一期不表达这些）。
-/// - 速度：`bpm` 落在 tick 0，`tempo_map` 逐 tick 输出；拍号：`time_signature` 落在 tick 0，
-///   `time_signature_map` 逐 tick 输出。
 #[must_use]
 pub fn project_to_export_score(
     project: &YebanProjectV1,
@@ -433,7 +366,6 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
 
     let mut report = MusicXmlExportReport::default();
 
-    // 1. 事件表：速度与拍号。tick 0 的拍号以 `time_signature` 为准。
     let mut events: Vec<Event> = Vec::new();
     for record in &score.tempos {
         if let Some(mpqn) = record.microseconds_per_quarter {
@@ -467,7 +399,6 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
     }
     events.sort_by_key(|event| (event.tick, event.kind));
 
-    // 2. 部件 id 唯一化（空 id 补 `P{n}`；重复 id 追加后缀并计数）。
     let mut part_ids: Vec<String> = Vec::new();
     for (index, part) in score.parts.iter().enumerate() {
         let mut id = part.id.trim().to_owned();
@@ -484,7 +415,6 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
         part_ids.push("P1".to_owned());
     }
 
-    // 3. 骨架。
     let mut xml = String::with_capacity(4096);
     xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     xml.push_str("<score-partwise version=\"4.0\">\n");
@@ -533,13 +463,10 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
     }
     xml.push_str("</part-list>\n");
 
-    // 4. 逐部件写出。事件只进第一个部件（导入侧的速度表是全局的）。
     let initial_attributes = format!(
         "<attributes><divisions>{}</divisions><time><beats>{}</beats><beat-type>{}</beat-type></time></attributes>",
         score.divisions, ts.numerator, ts.denominator
     );
-    // T-FIX-2012513：力度状态跨部件传递（导入侧 `current_velocity` 是解析器全局，
-    // 部件切换不重置；上一部件尾力度 ≠ 下一部件首音符力度时必须补一条方向）。
     let mut last_velocity = DEFAULT_VELOCITY;
     for (index, id) in part_ids.iter().enumerate() {
         let notes: &[MusicXmlNote] = score
@@ -574,7 +501,6 @@ struct PartWriter<'r, 'e> {
     events: &'e [Event],
     event_index: usize,
     /// T-FIX-2012513：上次写出的力度（初值 [`DEFAULT_VELOCITY`]）；力度变化时才写
-    /// 新的力度方向。跨部件由调用方传递（导入侧力度状态是全局的）。
     last_velocity: u8,
     report: &'r mut MusicXmlExportReport,
 }
@@ -602,10 +528,6 @@ impl<'r, 'e> PartWriter<'r, 'e> {
     }
 
     /// T-FIX-2012513：在当前光标处写一条力度方向，并把 `last_velocity` 记为新值。
-    ///
-    /// 百分比 = `velocity / 127 × 100`，6 位小数：导入侧按 f64 解析，
-    /// 往返误差 < 1e-6 个力度单位，1..=127 全量精确（整数百分比会量化，
-    /// 如 120 ⇒ 94% ⇒ 119，⛔ 不用）。力度 0 没有可写百分比，钳到 1 ⇒ 回读为 1。
     fn emit_dynamics_direction(&mut self, xml: &mut String, velocity: u8) {
         let mark = velocity_to_dynamic_mark(velocity);
         let percent = (f64::from(velocity) / 127.0 * 100.0).clamp(1.0, 100.0);
@@ -629,7 +551,6 @@ impl<'r, 'e> PartWriter<'r, 'e> {
                     self.report.count_unsupported("pitch-out-of-range");
                     return false;
                 }
-                // T-FIX-2012513：velocity 经力度方向写出（见 `emit_note`），不再计数。
                 true
             })
             .copied()
@@ -650,7 +571,6 @@ impl<'r, 'e> PartWriter<'r, 'e> {
             self.emit_note(xml, note, voice, staff);
         }
 
-        // 收尾：把最后一个音符之后的事件补齐。
         if let Some(last_tick) = self.events.last().map(|event| event.tick) {
             self.rest_to(xml, last_tick);
             self.fire_events(xml);
@@ -752,10 +672,8 @@ impl<'r, 'e> PartWriter<'r, 'e> {
     fn emit_note(&mut self, xml: &mut String, note: MusicXmlNote, voice: u16, staff: u16) {
         let end = note.start_tick.saturating_add(note.duration_ticks);
 
-        // 同一 tick 的和弦：紧跟上一个音符，不推进光标。
         if self.last_note_start == Some(note.start_tick) && note.start_tick <= self.cursor {
             self.ensure_measure(xml);
-            // T-FIX-2012513：和弦内换力度同样要在该音符前写方向（导入侧按顺序读）。
             if note.velocity != self.last_velocity {
                 self.emit_dynamics_direction(xml, note.velocity);
             }
@@ -786,7 +704,6 @@ impl<'r, 'e> PartWriter<'r, 'e> {
         let end = start.saturating_add(note.duration_ticks);
         self.rest_to(xml, start);
         self.fire_events(xml);
-        // T-FIX-2012513：力度变化时在该音符第一段之前写方向。
         if note.velocity != self.last_velocity {
             self.emit_dynamics_direction(xml, note.velocity);
         }

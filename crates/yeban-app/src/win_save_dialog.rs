@@ -1,13 +1,4 @@
 //! **Windows 保存对话框**（T-FIX-1120）。
-//!
-//! `rfd` 的保存对话框使用系统公共对话框；文件名框把 `C:/Users/...` 当成**文件名**，
-//! `:` 与 `/` 都是非法文件名，系统会在用户点「保存」时弹「文件名无效」，而调用方
-//! 只拿到 `None`（与「用户取消」无法区分）。本模块用 Win32 `GetSaveFileNameW`，
-//! 通过 `OFN_NOVALIDATE` 让对话框把**用户原样输入**交回来；随后交给
-//! [`crate::save_path::parse_save_path`] 归一、拆分目录与文件名，再决定落点。
-//!
-//! 错误口径：路径/文件名确属无效时用 [`rfd::MessageDialog`] **点名原因和改法**，
-//! 不把「文件名校验失败」伪装成静默取消。
 
 #[cfg(windows)]
 use std::mem::size_of;
@@ -27,9 +18,6 @@ use crate::file_picker::PickerRequest;
 use crate::save_path::parse_save_path;
 
 /// 弹出保存对话框，返回**已解析、已校验**的落点。
-///
-/// 用户取消 / 关窗 ⇒ `None`（不弹错误）；系统对话框打不开或路径非法 ⇒ 弹一次
-/// 带原因与改法的错误，再返回 `None`。
 #[cfg(windows)]
 pub(crate) fn choose_save(request: &PickerRequest) -> Option<PathBuf> {
     let raw = show_dialog(request)?;
@@ -57,9 +45,6 @@ pub(crate) fn choose_save(request: &PickerRequest) -> Option<PathBuf> {
         return None;
     }
 
-    // `OFN_OVERWRITEPROMPT` 对「导航到目录 + 只填文件名」有效；但完整路径是
-    // `OFN_NOVALIDATE` 原样交回的，系统不一定替我们判已存在。两条都补上，
-    // 保证「另存为」覆盖旧文件前仍有确认。
     if path.is_file()
         && rfd::MessageDialog::new()
             .set_title(request.title.clone())

@@ -1,38 +1,4 @@
 //! `[BASELINE-003]` 的**判决读数派遣器**：把 `examples/fps_gpu.rs` 跑起来，
-//! 并**机械校验**它量的是 GPU 路径（不是软件光栅化）。
-//!
-//! ## 为什么判据在 example 里、而这里只是"派遣"
-//!
-//! 本档要量的渲染器就是产品 GUI 用的那条：`winit` + `FemtoVG`（OpenGL/glutin）。
-//! winit 0.30 的事件循环**只能在进程主线程上创建**（本机实测原话：
-//! `on macOS, EventLoop must be created on the main thread!`，
-//! `winit-0.30.13/src/platform_impl/macos/event_loop.rs:221`），而 `cargo test` 的用例
-//! 一律跑在**测试线程**上 —— 所以 GPU 档不可能是 `#[test]` 函数体（"测试里再 fork 一个
-//! 测试二进制"也不行：那是同一个 libtest，测试体依旧在测试线程上；本机两次实测过）。
-//! 因此真的测量住在 `examples/fps_gpu.rs`（`main()` 就是主线程），
-//! 本文件只负责：拉起它、钉住它的入口/口径、**断言它不是软件路径**。
-//!
-//! ## 为什么这条测试不是"通过即达标"
-//!
-//! 它**只**断言"读数来自 GPU 路径"以及"正式口径量的就是绘制回调"这两件事
-//! （入口、声明行、闸门 PIN、绘制回调探针 PIN、窗口/API 见证、退出码）。
-//! 绘制回调的 p99 是否 ≤ 2 ms **不由它判定** —— 那要人来读数字，
-//! 因此本文件在结论里**不出现"通过"字样**，只出现"已测"。这与 `[MUST-GATE-015]`
-//! 的分平台 Golden 那条"未被判定 ≠ 通过"是同一条纪律。
-//!
-//! ## 正式门限是规格自己的数（`[UI-NOTE-001]` 步骤 ④ 的 ≤ 2 ms）
-//!
-//! 2026-10-07 的负责人裁决把 `BASELINE-003` 的**正式口径**定为"绘制回调耗时（不含呈现）"，
-//! 门限取规格原文的 **2 ms**；墙钟帧间隔（旧的 8.3 ms 观测对象）降级为**环境记录**。
-//! ⛔ 这不是放松：2 ms 是规格里更紧的那个数，因此本文件用 PIN 把 `DRAW_BUDGET_MS = 2.0`
-//! 钉死 —— 谁把它改成更松的数，这条判据就红。
-//!
-//! ## 运行
-//!
-//! ```text
-//! cargo test -p yeban-app --locked --test fps_gpu_path                          # 文字契约（不开窗口）
-//! cargo test -p yeban-app --locked --test fps_gpu_path -- --ignored --nocapture # 真跑 600 帧
-//! ```
 
 #![allow(unused)]
 use std::process::{Command, Stdio};
@@ -44,9 +10,6 @@ const LINE_PREFIX: &str = "BASELINE-003";
 const CHILD_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// 报告一行到**进程级 stderr**（与 `yeban-ui-test-port::report_line` 同款理由：
-/// 通过的测试也会把它留在 CI 日志里）。本目标**不引入** `yeban-ui-test-port`
-/// （那是 `[MUST-GATE-015]` 的 Tier-1 依赖），所以这里只做最小实现：
-/// 先 `eprintln!`，再往 `/dev/stderr` 写一份（后者不经 std 的输出捕获）。
 fn shout(line: &str) {
     eprintln!("{line}");
     if let Ok(mut fd) = std::fs::OpenOptions::new().write(true).open("/dev/stderr") {
@@ -71,10 +34,6 @@ impl ChildRun {
 }
 
 /// 拉起 `cargo run --release -p yeban-app --locked --example fps_gpu` 并等它自己结束。
-///
-/// **为什么用 `cargo run` 而不是直接执行 `target/.../examples/fps_gpu`**：
-/// 判决命令必须能被逐字复跑，而 `cargo run` 自己保证"编译到最新 + 跑到"，不依赖
-/// 调用者先在别处构建过一次。子进程有硬超时，超时即 `kill` 后判失败。
 fn run_gpu_example() -> Result<ChildRun, String> {
     let started = Instant::now();
     let mut child = Command::new(env!("CARGO"))
@@ -121,14 +80,6 @@ fn run_gpu_example() -> Result<ChildRun, String> {
 }
 
 /// `[BASELINE-003]`：**判决读数必须来自 GPU 路径**（`winit` + `FemtoVG`/OpenGL）。
-///
-/// # Panics
-/// 子进程超时/非零退出，或输出里缺少"这是 GPU 路径"的任何一条证据。
-/// 仪器 PIN 表：`(为什么重要, examples/fps_gpu.rs 里必须逐字出现的串)`。
-///
-/// 这张表由**两条**判据共用：无窗口的那条（常规 `cargo test` 就会跑）与开窗口的那条
-/// （只在手动档 `fps` 里用 `--ignored` 拉起）。共用的理由是个实测教训：这些 PIN 原先
-/// 只住在 `#[ignore]` 的用例里 ⇒ 常规测试**从来不执行**它们，PIN 烂掉没有任何人知道。
 const INSTRUMENT_PINS: &[(&str, &str)] = &[
     (
         "闸 ①（显式选择）的后端名",
@@ -155,7 +106,6 @@ const INSTRUMENT_PINS: &[(&str, &str)] = &[
         "remove_var(\"SLINT_BACKEND\")",
     ),
     ("入口仍在**真主线程**上（example 的 `main()`）", "fn main()"),
-    // ---- 正式口径 PIN（2026-10-07 负责人裁决，见 ADR-0002 的「裁决」一节）----
     (
         "正式门限**逐字**是规格自己的 2 ms（不是别的、更松的数）",
         "const DRAW_BUDGET_MS: f64 = 2.0;",
@@ -179,9 +129,6 @@ const INSTRUMENT_PINS: &[(&str, &str)] = &[
 ];
 
 /// 断言仪器 PIN 全部成立（纯文字契约，不开窗口）。
-///
-/// # Panics
-/// 任一 PIN 缺失，或出现了"未设置就用默认后端"这种静默行为。
 fn assert_instrument_pins(example: &str) {
     for (why, needle) in INSTRUMENT_PINS {
         assert!(
@@ -190,7 +137,6 @@ fn assert_instrument_pins(example: &str) {
              静默回退到软件光栅化、或把正式口径改回墙钟帧周期, 都会变成静默的; 本判据拒绝"
         );
     }
-    // 反向 PIN：不许引入"未设置就用默认后端"这种静默行为。
     assert!(
         !example.contains("SLINT_BACKEND\").is_err()"),
         "`examples/fps_gpu.rs` 不许把 SLINT_BACKEND 当事实源（它必须是全局的、被摘掉的那个）"
@@ -198,10 +144,6 @@ fn assert_instrument_pins(example: &str) {
 }
 
 /// `[BASELINE-003]` 的**文字契约**：仪器必须仍是"GPU 路径 + 绘制回调 ≤2ms + 墙钟标注为环境"。
-///
-/// 为什么单独一条：真正出数字的那条要开 winit 窗口，只能在手动档 `fps` 里跑；若把文字契约
-/// 只放在它里面，常规 `cargo test` 就**永远不执行**这些 PIN。本条不需要窗口、不需要 GPU、
-/// 不产生任何数字，因此能在每次 `cargo test -p yeban-app --tests` 里跑。
 #[test]
 fn baseline_003_instrument_pins_hold_without_a_window() {
     assert_instrument_pins(include_str!("../examples/fps_gpu.rs"));
@@ -210,20 +152,13 @@ fn baseline_003_instrument_pins_hold_without_a_window() {
 #[test]
 #[ignore = "会真的开一个 winit 窗口并在事件循环里跑 600 帧; 由手动档 fps 用 --ignored 拉起"]
 fn baseline_003_reading_comes_from_the_gpu_path() {
-    // ---- ① 入口 PIN：GPU 档必须住在 example 里（`main()` = 主线程），不许被搬回 `#[test]` ----
-    //
-    // 为什么把"入口在哪"也做成判据：本档最容易被后人"顺手"改回 `#[test]`，
-    // 而那样它会在 winit 的 `must be created on the main thread` 上失败 —— 或者更糟，
-    // 有人为了让它跑起来把渲染器换成软件路径，于是门禁静默量错东西。
     let example = include_str!("../examples/fps_gpu.rs");
     assert_instrument_pins(example);
 
-    // ---- ② 真跑，并机械校验输出 ----
     let run = match run_gpu_example() {
         Ok(run) => run,
         Err(reason) => panic!("{reason}"),
     };
-    // 判据行**逐行透传**到进程 stderr（CI 日志里能看到数字，不必翻 artifact）。
     for line in run.combined().lines().filter(|l| l.contains(LINE_PREFIX)) {
         shout(line);
     }
@@ -237,7 +172,6 @@ fn baseline_003_reading_comes_from_the_gpu_path() {
         "结果=已测",
         "见证窗口已映射=true",
         "见证字符数下限=100000",
-        // 正式口径的证据：绘制回调行 + 运行期图元 API 见证 + 配对见证 + 环境行的显式标注。
         "绘制回调(正式门限 p99<=2ms, 不含呈现)",
         "见证绘制API=NativeOpenGL",
         "见证配对失衡=0",
@@ -255,7 +189,6 @@ fn baseline_003_reading_comes_from_the_gpu_path() {
         run.stdout,
         run.stderr
     );
-    // 显式拒绝"非零退出但输出里有数字"这种自相矛盾的读数。
     assert!(
         run.status.success(),
         "GPU 档子进程非零退出 ({:?}) —— 本判据记失败, **绝不**回退到软件读数\n\
@@ -264,7 +197,6 @@ fn baseline_003_reading_comes_from_the_gpu_path() {
         run.stdout,
         run.stderr
     );
-    // 反向证据：**不许**在这一次读数里同时出现软件路径的判决行（那是口径漂移的信号）。
     assert!(
         !combined.contains("路径=软件光栅化"),
         "这一次读数里同时出现了软件路径 —— 门禁的行读数必须是唯一的 GPU 档\n{}",

@@ -1,91 +1,4 @@
 //! `BASELINE-005`（音频硬件往返时延，目标 `≤ 5.5 ms`）的**测量机器**。
-//!
-//! 规范（`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` §5.2）：
-//! 「以 64 采样点缓冲运行于 cpal 驱动下，通过底层平台原生系统 API 实测回路延迟：
-//! macOS CoreAudio 查询 `kAudioDevicePropertyLatency` 与 `kAudioStreamPropertyLatency`；
-//! Windows WASAPI 查询 `IAudioClient::GetStreamLatency`；Linux PipeWire/JACK 借助硬件回环测试」
-//! —— 目标 `≤ 5.5 ms`。
-//!
-//! # 这个工具**能**做什么、**不能**做什么（必须先读）
-//!
-//! **能测**（本工具真的输出数字）：
-//!
-//! 1. **标称时延**：设备报告的缓冲帧数 ÷ 采样率，输入/输出**分别**给（`NOMINAL` 行）；
-//! 2. **后端报告的实际缓冲帧数**：打开流之后从**流**上回读 `StreamTrait::buffer_size()`；
-//! 3. **主机报告的驱动侧时延**（`DRIVER-LATENCY` 行）：输出 `playback − callback`、
-//!    输入 `callback − capture`，给 p50 / p99 / max / mean。
-//!    这是**真的**：cpal 每个回调都带着主机用厂商 API 算出来的时刻 ——
-//!    CoreAudio 折入 `kAudioDevicePropertyLatency` + `kAudioDevicePropertySafetyOffset`
-//!    （见 `cpal-0.18.2/src/host/coreaudio/macos/device.rs` 的
-//!    `get_device_extra_latency_frames`），WASAPI 用
-//!    `buffered_frames + IAudioClient::GetStreamLatency`，ALSA 用 PCM delay，
-//!    PulseAudio 用自己的时延估计（**是估计值**）。
-//! 4. **回调调度抖动**（**CPU 侧**）：真的跑 2 秒输出流 + 输入流，统计每次回调到达间隔
-//!    与标称周期的偏差的 p50 / p99 / max / mean（`CALLBACK` 行）。
-//!
-//! **默认腿不能测**（因此不带 `--loopback` 时本工具**永远**不会宣布达标）：
-//!
-//! - **真正的声学 / DAC-ADC 往返时延**：`playback`/`capture` 是**主机自己的预测**，
-//!   不是测出来的声学量。默认腿没有**物理回环**（输出接输入，或
-//!   BlackHole/Loopback 这类虚拟设备）与**采集比对**，所以它拿不到往返证据。
-//! - **cpal 0.18.2 没有显式的时延查询 API**（`DeviceTrait` 上没有 `buffer_size()`/`now()`；
-//!   这两个在 `StreamTrait` 上）——
-//!   但这**不等于**"拿不到硬件时延"：上面第 3 条就是证据。想直接调
-//!   `kAudioDevicePropertyLatency` / `IAudioClient::GetStreamLatency` / `snd_pcm_delay`
-//!   仍然需要新写 FFI（= **依赖图裁决**），只是本工具已经不必走那条路。
-//! - ⚠ **本线第一版把上面这条说错过**（写成"cpal 一个都不暴露"），已在核对
-//!   `cpal-0.18.2/src/` 源码后更正并留痕，见 `docs/ledger/audio-latency-notes.md` §1.1。
-//!
-//! **`--loopback` 腿能测**（默认**关**；只有显式加 `--loopback` 才走）：
-//!
-//! 1. 同时在**默认输出**与**默认输入**上各开一条 cpal 流（本文件自己
-//!    `build_output_stream` / `build_input_stream`，与 `run_output`/`run_input` 同款）；
-//! 2. 往输出回调写一条**线性 chirp**（200 Hz → 8 kHz、约 50 ms；参数见
-//!    [`yeban_engine::latency::LOOPBACK_CHIRP_MS`] 一族常量）；
-//! 3. 把输入采集攒起来，用**归一化互相关**
-//!    （[`yeban_engine::latency::detect_delay_frames`]）找 chirp 的滞后；
-//! 4. 往返 = **输出回调首次送出 chirp 的 `Instant`** 与 **输入回调首次检出该 chirp 的
-//!    `Instant`** 之差（两侧同进程、同一个 `Instant` 时基 ⇒ 不需要共享流帧计数器）。
-//!
-//! ⚠ **这个数字的诚实口径**（⛔ 不许读成"真硬件往返"）：
-//! 它从"输出回调被**调用**"算起（**不是**样本离开 DAC 的时刻），到"载着 chirp 的
-//! 输入回调被**调用**"为止 ⇒ 它**含驱动缓冲、不含 DAC／ADC 的模拟段**。
-//! **虚拟回环（BlackHole/Loopback）没有 AD／DA** ⇒ 那是真硬件往返的**下界**，
-//! ⛔ **不等于**真硬件往返。要判 `BASELINE-005` 是否达标，仍需人类按 ADR 裁决口径
-//! （"原生 API 口径"是否算数）。
-//!
-//! 检出的**不确定性**（峰值比、主瓣外次高峰、滞后帧数、回调量化）都写进
-//! `LOOPBACK:` / `NOTE:` 行与 stderr；**没检出**时本工具**不给数**，并**保持**
-//! `unmeasurable-without-loopback` + 非零退出（诚实闸，见正文）。
-//!
-//! ⇒ 所以本工具**没有** `roundtrip_ms` 这种"看起来达标的总数"字段：实测往返只出现在
-//! `measured_roundtrip_ms=`，默认腿上恒为 `none`（只有 `--loopback` 腿**真的检出**才是一个数）；
-//! 驱动侧时延**故意不给合计**（合计最像"达标总数"）。判定由
-//! [`yeban_engine::latency::verdict_for`] 给出，**没有回环证据时 `within-target` 不可达**。
-//!
-//! # 退出码（"没测到"必须区别于"达标"）
-//!
-//! | 码 | 含义 |
-//! | :---: | :--- |
-//! | 0 | **实测**达标：只有 `--loopback` 腿**真的检出** chirp 且 `≤ 5.5 ms` 才产生；或 `--allow-unmeasurable` 把"没测到"映射过来 |
-//! | 1 | **实测**超目标：只有 `--loopback` 腿**真的检出** chirp 且 `> 5.5 ms` 才产生 |
-//! | 2 | 命令行用法错误 |
-//! | 3 | 本环境**没有音频设备**（托管 CI runner 的常态）—— **不是**达标，**不是** 0 ms |
-//! | 4 | 有设备但**没有回环证据** ⇒ 往返时延不可判定 —— **不是**达标 |
-//! | 5 | 工具无法给出可用读数（编译时关掉 `device` feature，或自检发现机器可读行坏了）|
-//!
-//! `--allow-unmeasurable` 只把 3/4 映射成 0，好让 CI 的日志步骤不红；
-//! 机器可读行里的 `verdict=` **一个字节都不会变**。
-//!
-//! # 用法
-//!
-//! ```text
-//! cargo run --release -p yeban-engine --example measure_latency -- \
-//!     --label m2-builtin --frames 64 --seconds 2 --sample-rate 48000
-//! ```
-//!
-//! 详见 `docs/ledger/audio-latency-notes.md`（能力矩阵、CI 上会发生什么、要在什么机器上
-//! 跑哪条命令才**可能**判达标）。
 
 #[cfg(feature = "device")]
 fn main() -> std::process::ExitCode {
@@ -94,9 +7,6 @@ fn main() -> std::process::ExitCode {
 }
 
 /// 编译时关掉了 `device` feature（`--no-default-features` 的轻量变体）。
-///
-/// 本机（Apple M2，按纪律不编译 cpal）走的就是这条路；CI 走的是上面的真实路径。
-/// **不许**在这里假装成功、也不许静默 —— 明确报未启用并以 [`EXIT_TOOL_DISABLED`] 退出。
 #[cfg(not(feature = "device"))]
 fn main() -> std::process::ExitCode {
     eprintln!("measure_latency: built WITHOUT the `device` feature (cpal is not compiled in).");
@@ -145,9 +55,6 @@ mod imp {
     use yeban_model::{EntityId, RoutingGraph};
 
     /// 每个流最多记录多少次回调间隔（**预分配**，回调内零分配 [红线 7]）。
-    ///
-    /// 2 秒 @64 帧/48 kHz ≈ 1500 次回调 ⇒ 4096 足够；溢出时**丢弃**而不是扩容，
-    /// 并在 `NOTE` 里如实说明（丢弃会让抖动统计偏乐观，必须说出来）。
     const MAX_CALLBACKS: usize = 4096;
 
     /// 命令行选项。
@@ -248,9 +155,6 @@ exit codes: 0 within-target (measured) | 1 over-target (measured) | 2 usage
     }
 
     /// 预分配的回调时钟：回调内**零分配 / 零锁 / 零阻塞 I/O** [AGENTS.md §2 红线 7]。
-    ///
-    /// 这不是引擎的实时回调，但它跑在**同一个** cpal 音频线程上 —— 在这里分配或加锁会自己
-    /// 制造出被测的抖动（甚至 XRun），所以测量工具也必须守同一条纪律。
     struct CallbackClock {
         last_ns: AtomicU64,
         seen: AtomicBool,
@@ -295,9 +199,6 @@ exit codes: 0 within-target (measured) | 1 over-target (measured) | 2 usage
         }
 
         /// 记一次**主机报告的驱动侧时延**（实时路径，纳秒）。
-        ///
-        /// 输出方向传 `playback − callback`，输入方向传 `callback − capture`
-        /// （都用 `as_nanos()` 的饱和减法预先算好）。
         fn record_driver_latency(&self, delta_ns: u64) {
             let index = self.driver_index.load(Ordering::Relaxed);
             if index < self.driver_ns.len() {
@@ -367,10 +268,6 @@ exit codes: 0 within-target (measured) | 1 over-target (measured) | 2 usage
     }
 
     /// 通道的**另一端**与快照锚：测量期间必须存活（尤其是 `Arc<SnapshotSlot>` ——
-    /// 实时侧的 `SnapshotReader` 持有指向它的裸指针，它先落地就是 use-after-free）。
-    ///
-    /// 字段名带 `_` 前缀 + `allow(dead_code)`：这些字段**故意**只被"持有"而不被读 ——
-    /// 它们的生命周期本身就是被测对象的一部分。
     #[allow(dead_code)]
     struct EngineKeepAlive {
         _retire_queue: yeban_engine::snapshot::RetireQueue,
@@ -380,8 +277,6 @@ exit codes: 0 within-target (measured) | 1 over-target (measured) | 2 usage
     }
 
     /// 组装输出流的引擎运行期（与 `crates/yeban-engine/src/device.rs` 的测试用**同一套**公共 API）。
-    ///
-    /// 通道与快照槽都必须在**打开设备之前**建立 [红线 7]。
     fn build_runtime(
         sample_rate: u32,
         channels: u16,
@@ -466,7 +361,6 @@ exit codes: 0 within-target (measured) | 1 over-target (measured) | 2 usage
             buffer_min_frames,
             buffer_max_frames,
             buffer_range_unknown,
-            // 实际缓冲帧数只有打开流之后才拿得到 ⇒ 由 `mark_opened` 回填。
             buffer_frames_reported: None,
         }
     }
@@ -523,11 +417,6 @@ exit codes: 0 within-target (measured) | 1 over-target (measured) | 2 usage
     }
 
     /// 把一个方向的原始读数变成"标称时延 + 回调抖动"，并把**每一个**不确定点写成 NOTE。
-    ///
-    /// 帧数的选择口径（**先看后端回读，再退到请求值，都没有就 `none`**）：
-    /// 1. `StreamTrait::buffer_size()`（**开流之后从流上**）的回读 —— 后端报告的实际值，最可信；
-    /// 2. 我们请求的 `BufferSize::Fixed(n)`（且协商接受）—— 请求值，不是回读值；
-    /// 3. 都没有 ⇒ 标称 `none`、抖动周期用 `--frames`（并**明说**这是假设）。
     fn summarize(
         direction: Direction,
         run: &StreamRun,
@@ -558,7 +447,6 @@ the reported value is used",
                 direction.as_str()
             ));
         }
-        // 后端既不报、协商也只给了 Default ⇒ 标称时延**没有事实来源**，宁可 none。
         let nominal = match (run.reported_frames, run.negotiated_frames) {
             (None, None) => None,
             _ => nominal_ms(frames, run.sample_rate_hz).map(|latency_ms| NominalReport {
@@ -593,7 +481,6 @@ nominal=none (no guess)",
                 nominal_period_ns(run.sample_rate_hz, frames),
             )
         };
-        // 主机报告的驱动侧时延（输出 playback−callback / 输入 callback−capture）。
         let driver_latency = distribution_ms(&run.driver_ns);
         match driver_latency {
             Some(distribution) if driver_latency_unreported(&distribution) => notes.push(format!(
@@ -627,11 +514,6 @@ direction on purpose",
                 direction.as_str()
             )),
         }
-        // 后端错误的两档读数：**运行期** vs **关闭/停止期**（`#147`）。
-        //
-        // 旧口径把两者相加成一个 `backend_errors`，于是"每方向恰好 1 次"读不出
-        // 是运行期真错误还是关流阶段的一次事件。机器可读行（`BENCH`）的总数**不变**；
-        // 分档与首条错误的种类/消息走独立的 `BACKEND-ERRORS` 行与人读 NOTE。
         let counts = run.backend_errors;
         let first = match counts.first {
             Some(info) => format!(
@@ -686,11 +568,6 @@ direction on purpose",
             sample_rate: negotiated.sample_rate,
             buffer_size: negotiated.buffer_size,
         };
-        // 顺序用**作用域**表达，不靠 `drop()` 也不靠逆序落地推理：
-        //   - `_keep_alive`（快照锚 + 通道另一端）在块**之前**绑定 ⇒ 块结束后仍然存活；
-        //   - `stream` 在块内绑定 ⇒ 块结束时先结束回调线程；
-        // 于是"实时侧还可能读快照"的那段时间里，快照锚一定活着（不会有 use-after-free）。
-        // `runtime` 必须是 `mut`：它被移进 `FnMut` 回调，并在回调里被可变借用。
         let (mut runtime, _keep_alive) =
             build_runtime(negotiated.sample_rate, negotiated.channels)?;
         let clock = CallbackClock::new();
@@ -702,12 +579,8 @@ direction on purpose",
                 .build_output_stream::<f32, _, _>(
                     stream_config,
                     move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
-                        // 真实回调：先记时刻与**主机报的驱动侧时延**（零分配），
-                        // 再走引擎自己的渲染量子路径。
                         let stamp = info.timestamp();
                         callback_clock.record(stamp.callback);
-                        // `playback` = 主机预计"现在写入的数据被播放"的时刻
-                        // （CoreAudio 折入了 kAudioDevicePropertyLatency + 安全偏移）。
                         callback_clock
                             .record_driver_latency(delta_ns(stamp.playback, stamp.callback));
                         runtime.process_quantum(data, channels);
@@ -722,8 +595,6 @@ direction on purpose",
             stream
                 .play()
                 .map_err(|error| format!("output play: {error}"))?;
-            // ⚠ `buffer_size()` 挂在 **`StreamTrait`**（流）上，不是 `DeviceTrait`（设备）——
-            // 必须**开流之后**从流上回读。CI 的第一次编译就是这么红掉的。
             reported_frames = stream.buffer_size().ok();
             std::thread::sleep(Duration::from_secs_f64(seconds));
             clock.begin_stop();
@@ -766,8 +637,6 @@ direction on purpose",
                     move |_data: &[f32], info: &cpal::InputCallbackInfo| {
                         let stamp = info.timestamp();
                         callback_clock.record(stamp.callback);
-                        // `capture` = 主机认为"这批数据被 ADC 采到"的时刻
-                        // ⇒ `callback − capture` 是输入侧的驱动时延。
                         callback_clock
                             .record_driver_latency(delta_ns(stamp.callback, stamp.capture));
                     },
@@ -781,8 +650,6 @@ direction on purpose",
             stream
                 .play()
                 .map_err(|error| format!("input play: {error}"))?;
-            // ⚠ `buffer_size()` 挂在 **`StreamTrait`**（流）上，不是 `DeviceTrait`（设备）——
-            // 必须**开流之后**从流上回读。CI 的第一次编译就是这么红掉的。
             reported_frames = stream.buffer_size().ok();
             std::thread::sleep(Duration::from_secs_f64(seconds));
             clock.begin_stop();
@@ -819,10 +686,6 @@ direction on purpose",
         }
     }
 
-    // =======================================================================
-    // `--loopback` 腿：同时开两条流 + 线性 chirp + 采集比对
-    // =======================================================================
-
     /// 回环腿的**预热**时长（毫秒）：先让输入流跑起来，再送 chirp。
     const LOOPBACK_PREROLL_MS: f64 = 250.0;
 
@@ -830,7 +693,6 @@ direction on purpose",
     const LOOPBACK_MAX_CAPTURE_SECONDS: f64 = 30.0;
 
     /// 回环腿的**共享锚**：控制侧建好，实时回调只写原子量 / 预分配槽
-    /// ⇒ 回调内零分配、零锁、零阻塞 I/O [AGENTS.md §2 红线 7]。
     struct LoopbackAnchors {
         /// 两条流共用的时基原点（同一个 `Instant` 基准 ⇒ 两侧可比）。
         base: Instant,
@@ -877,10 +739,6 @@ direction on purpose",
     }
 
     /// 把检出到的滞后帧映射成"载着它的那次输入回调"的时刻（相对 `base` 的纳秒）。
-    ///
-    /// 口径：`stamp_frames[k]` 是第 k 次回调的**首帧**序号 ⇒ 块内按采样率线性插值。
-    /// 返回 `None` 当滞后不在**已记录的回调窗**内 —— 这正是诚实闸要求的
-    /// "检出的延迟必须落在录制窗内"。
     fn input_instant_ns(
         anchors: &LoopbackAnchors,
         onset_frame: usize,
@@ -918,11 +776,6 @@ direction on purpose",
     }
 
     /// 回环腿：**同时**开默认输出与默认输入两条流，输出送 chirp、输入采集比对。
-    ///
-    /// 两条流都由本文件自己 `build_*_stream`（与 [`run_output`]/[`run_input`] 同款），
-    /// 于是时间锚完全由我们掌握。⛔ 只有**真的检出**才给往返数 —— 没检出时返回
-    /// `Ok(.., None)` 并把"为什么没检出"写进 `notes` 与 stderr（诚实闸）。
-    /// 任何"开不了流"都返回 `Err`（⛔ 不许静默当 0、不许假装达标）。
     fn run_loopback(
         options: &Options,
         config: &EngineConfig,
@@ -951,8 +804,6 @@ direction on purpose",
         let input_negotiated = negotiate_input(&input_ranges, config)
             .map_err(|error| format!("input negotiation failed: {error}"))?;
 
-        // ⚠ 采样率不同 ⇒ 录回来的 chirp 被重采样过，参考信号对不上。
-        // 宁可**响亮地不测**，也不要拿一条对不上的相关峰当真（诚实闸）。
         if input_negotiated.sample_rate != output_negotiated.sample_rate {
             return Err(format!(
                 "input sample rate {} != output sample rate {}: the chirp would be resampled \
@@ -972,7 +823,6 @@ claimed",
         let input_channels = input_negotiated.channels;
         let preroll_frames = (rate * LOOPBACK_PREROLL_MS / 1000.0).round() as usize;
 
-        // 采集环：容量按 --seconds 给足（另留一秒余量），并有硬上限。
         let wanted =
             ((options.seconds * rate).ceil() as usize).saturating_add(sample_rate as usize);
         let capacity = wanted
@@ -986,7 +836,6 @@ claimed",
         let reported_output;
         let reported_input;
         {
-            // ---- 输出流：本文件自己建；回调只做静音 + 覆盖 chirp + 记两个时刻 ----
             let anchor = Arc::clone(&anchors);
             let signal = Arc::clone(&chirp);
             let clock = Arc::clone(&output_clock);
@@ -1004,7 +853,6 @@ claimed",
                         let stamp = info.timestamp();
                         clock.record(stamp.callback);
                         clock.record_driver_latency(delta_ns(stamp.playback, stamp.callback));
-                        // 先整块静音（回调内零分配），再把 chirp 窗口覆盖上去。
                         for sample in data.iter_mut() {
                             *sample = 0.0;
                         }
@@ -1031,7 +879,6 @@ claimed",
                     Some(STREAM_OPEN_TIMEOUT),
                 )
                 .map_err(|error| format!("build_output_stream (loopback): {error}"))?;
-            // ---- 输入流：回调只写时间戳 + 无锁推入采集环（零分配 / 零锁）----
             let anchor = Arc::clone(&anchors);
             let clock = Arc::clone(&input_clock);
             let mut sender = sender;
@@ -1068,7 +915,6 @@ claimed",
                 )
                 .map_err(|error| format!("build_input_stream (loopback): {error}"))?;
 
-            // ⚠ **先起输入、后起输出**：输入先采，chirp 才不会落在录制窗之前。
             input_stream
                 .play()
                 .map_err(|error| format!("input play (loopback): {error}"))?;
@@ -1078,14 +924,12 @@ claimed",
             reported_output = output_stream.buffer_size().ok();
             reported_input = input_stream.buffer_size().ok();
             std::thread::sleep(Duration::from_secs_f64(options.seconds));
-            // 两条流都在**同一时刻**进入关闭/停止阶段：先切阶段、再暂停。
             output_clock.begin_stop();
             input_clock.begin_stop();
             let _ = output_stream.pause();
             let _ = input_stream.pause();
         }
 
-        // ---- 采集侧抽干（控制线程，允许分配）----
         let mut mono: Vec<f32> = Vec::new();
         receiver.drain_frames(usize::MAX, |frame| {
             let sum: f32 = frame.iter().sum();
@@ -1168,8 +1012,6 @@ captured callback window -> no roundtrip is claimed"
                 }
             }
         } else {
-            // 诊断读数：把"最佳匹配长什么样"如实报出来（阈值 0 ⇒ 不收口），
-            // 这**不**构成检出（判定仍看阈值）。
             let reading = detect_delay_frames(&chirp, &mono, 0.0).map_or_else(
                 || {
                     "no correlation reading at all (capture all-zero or shorter than the reference)"
@@ -1274,16 +1116,11 @@ measured_roundtrip_ms=none, verdict=unmeasurable-without-loopback ({reading})"
         let config = wanted(&options);
         let mut nominals = Vec::new();
         let mut callbacks = Vec::new();
-        // `#147`：错误分档的机器可读行（独立于 BENCH ⇒ 不改既有键序/行长）。
         let mut backend_lines: Vec<String> = Vec::new();
 
-        // ---- 回环腿（可选）----
-        // ⚠ `--loopback` **关**的时候，下面 `else` 分支里的默认腿流程与读数
-        // **一位都不许变**（`latency.rs` 的指纹判据钉住了默认腿的 BENCH 行字面）。
         let mut evidence = Evidence::NominalOnly;
         let mut measured_roundtrip_ms: Option<f64> = None;
         if options.loopback {
-            // 两条流**同时**开：输出送 chirp、输入采集比对（时间锚由本文件掌握）。
             match run_loopback(&options, &config, &mut notes) {
                 Ok(run) => {
                     mark_opened(
@@ -1316,7 +1153,6 @@ measured_roundtrip_ms=none, verdict=unmeasurable-without-loopback ({reading})"
                             .backend_errors
                             .machine_line(Direction::Input.as_str()),
                     );
-                    // 诚实闸：证据等级只在**真的检出**时才升级。
                     if let Some(milliseconds) = run.measurement {
                         evidence = Evidence::LoopbackMeasured;
                         measured_roundtrip_ms = Some(milliseconds);
@@ -1327,7 +1163,6 @@ measured_roundtrip_ms=none, verdict=unmeasurable-without-loopback ({reading})"
                 )),
             }
         } else {
-            // ---- 输出流 ----
             match host.default_output_device() {
                 Some(device) => {
                     let name = device.to_string();
@@ -1354,7 +1189,6 @@ measured_roundtrip_ms=none, verdict=unmeasurable-without-loopback ({reading})"
                 None => notes.push("no default output device (this is NOT a pass)".to_owned()),
             }
 
-            // ---- 输入流 ----
             match host.default_input_device() {
                 Some(device) => {
                     let name = device.to_string();
@@ -1377,7 +1211,6 @@ measured_roundtrip_ms=none, verdict=unmeasurable-without-loopback ({reading})"
             }
         }
 
-        // 只有**没拿到**回环证据时才出这条理由（拿到了就不该说"没有回环证据"）。
         if measured_roundtrip_ms.is_none() {
             notes.push(
                 "verdict is unmeasurable-without-loopback: the DRIVER-LATENCY rows are the host's \
@@ -1406,12 +1239,10 @@ is in the NOTE lines above)"
     /// 打印人读摘要 + 机器可读行，并按判定给退出码。
     fn emit(report: &Report, allow_unmeasurable: bool, backend_lines: &[String]) -> ExitCode {
         println!("{}", report.human_summary());
-        // `#147`：分档读数（每次运行都打印；没有打开流时为空）。
         for line in backend_lines {
             println!("{line}");
         }
         let line = report.bench_line();
-        // 自检：机器可读行必须能被自己的严格解析器读回来（格式漂移会在这里露馅）。
         match parse_bench_line(&line) {
             Some(fields) => {
                 debug_assert_eq!(fields.verdict, report.verdict().as_str());

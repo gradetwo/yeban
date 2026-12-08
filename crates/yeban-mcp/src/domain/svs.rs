@@ -1,63 +1,4 @@
 //! `synthesize_singing` / `svs_job` —— 伶人 SVS 服务的 MCP 客户端工具。
-//!
-//! ## 协议（唯一事实源 = 服务侧 Phase 1 的 `svs_client.py` 逻辑）
-//!
-//! | 工具调用 | 服务请求 | 成功响应 |
-//! | :--- | :--- | :--- |
-//! | `synthesize_singing` | `POST /v1/synthesize {parts}` | `{job_id, status, parts_total, takes_total}` |
-//! | `svs_job` `want=status` | `GET /v1/jobs/{id}` | 状态全文的子集（`error` 原文照带） |
-//! | `svs_job` `want=receipt` | `GET /v1/jobs/{id}/receipt` | 回执全文 |
-//! | `svs_job` `want=audio` | `GET /v1/jobs/{id}/audio?part=&take=` | wav 字节 |
-//!
-//! 本模块**不**把 Python 客户端抄进仓库：HTTP 层按同一语义用 `std::net`
-//! 重写（零新增依赖 ⇒ `cargo deny` 的包集合不变）。重试/轮询语义**不**
-//! 另发明：`svs_job` 每次调用只做一次查询，轮询由调用方重复调用实现
-//! （与 `svs_client.py` 的 `wait` 是同一回事，只是循环在调用方手里）。
-//!
-//! ## 配置：绝不进工程文件
-//!
-//! 服务地址：工具实参 `service_url` > 环境变量 `YEBAN_SVS_URL` >
-//! 缺省 `http://127.0.0.1:8000`。API key **只**从环境变量
-//! `YEBAN_SVS_API_KEY` 读：它**不是**工具参数（`ToolCall` 校验会把
-//! `apiKey` 当未知键拒掉），也**绝不**出现在任何响应、错误信息与日志里。
-//!
-//! 地址来源决定信任（P0-4）：工具实参是调用方给的，**只许环回地址**
-//! （`localhost` / 127.0.0.0/8 / `::1`），非环回在配置解析时响亮拒绝
-//! （`serviceUrlNotLoopback`）——否则调用方给一个任意 `http://` 地址，
-//! 本进程就会把服务端 API key 以明文 Bearer 发过去。远端地址只认
-//! 操作者自己设的环境变量 `YEBAN_SVS_URL`；key 只随请求发往解析出的
-//! 这一个配置源，本客户端不跟随重定向、没有第二条外发路径。地址含
-//! 控制字符或空白一律拒绝（`serviceUrlControlChars`：地址会进请求行
-//! 与 `Host` 头，`\r\n` 能拆出额外头）。响应体有字节上限（JSON
-//! 16 MiB / 音频 512 MiB，超限 `serviceResponseTooLarge`），坏服务
-//! 不能用无界响应吃光本进程内存。
-//!
-//! ## `https` / `http` 双通道（如实登记的边界）
-//!
-//! `https` 走树内 `ureq`+`rustls`（与音源目录共用同一 TLS 依赖），API key
-//! 与乐谱因此可走 TLS；`http` 环回继续用最小 `std::net` 客户端。非环回
-//! `http`（来自环境变量）带 `serviceWarnings` 响亮告警（`insecureHttpService`），
-//! ⛔ 不静默降级、不把明文传输包装成安全调用。
-//!
-//! ## plan / apply 分工（与 `import_audio` 同款）
-//!
-//! 网络请求发生在 `plan` 里（`import_audio::plan` 同样在 `plan` 里读盘解码；
-//! `render` 的渲染也在 `plan` 里）。`dryRun` 是唯一的例外：
-//!
-//! - `synthesize_singing` + `dryRun`：只做参数校验，**不**提交（`wouldSubmit` 预览）。
-//! - `svs_job` `want=audio` + `dryRun` + 落轨：只取回执算摆放预览，
-//!   **不**取 wav、**不**写暂存文件、**不**建导入计划。
-//! - `svs_job` `status` / `receipt` 本就是只读查询，`dryRun` 与真调用逐字段相同。
-//!
-//! ## 失败语义（响亮，不静默空成功）
-//!
-//! - 服务不可达 / 超时 / 非 2xx / 坏 JSON ⇒ `IO_ERROR`（带 `reason` 与状态码）。
-//! - 未知任务 / 未知 part / 未知 take ⇒ `ENTITY_NOT_FOUND`。
-//! - 任务已失败 ⇒ `IO_ERROR` + `reason: "svsJobFailed"`，服务端的 `error`
-//!   原文照带（门耗尽 `takes gate exhausted` 同属这一条，⛔ 不返回静音 wav）。
-//! - 任务未完成时取音频 ⇒ `IO_ERROR` + `reason: "jobNotCompleted"`；
-//!   取回执 ⇒ `IO_ERROR` + `reason: "receiptNotReady"`。
-//! - 任务失败**不**返回静音 wav、**不**返回空音频冒充成功（取音频前先查状态）。
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -81,18 +22,9 @@ pub const ENV_SERVICE_URL: &str = "YEBAN_SVS_URL";
 pub const ENV_API_KEY: &str = "YEBAN_SVS_API_KEY";
 
 /// 实测偏差超过该阈值（毫秒）时进 `deviationWarnings`（SoulX 与 VR 同阈值）。
-///
-/// 阈值是**工具侧的报告口径**，不是服务侧的门：服务侧的 takes 门
-/// （包络相关 / F0 差 / 起音差）与本阈值无关；本阈值只决定\"哪条偏差
-/// 值得在响应里单独标出来\"。
 pub const DEVIATION_WARN_MS: f64 = 100.0;
 
 /// 取回 wav 的本地暂存目录名（`std::env::temp_dir()` 之下）。
-///
-/// 路径是**稳定**的：`{job_id}_{part}_take{take}.wav`（part 经文件名净化），
-/// 因此重复取同一遍 ⇒ 同一路径 ⇒ `import_audio` 的资产索引留痕
-/// （`originalPath`）逐字段相同 ⇒ 幂等命中；若每次换路径，
-/// 第二次导入会因索引项不同而 `CONFLICT`（`assetDeclaredDifferently`）。
 pub const CACHE_DIR_NAME: &str = "yeban-svs";
 
 /// JSON 请求的读写超时（与 `svs_client.py` 的 120 秒同口径）。
@@ -105,13 +37,9 @@ const AUDIO_TIMEOUT: Duration = Duration::from_secs(300);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// JSON 端点的响应体字节上限（提交回执 / 状态 / 回执都是小 JSON，
-/// 16 MiB 是数量级冗余）。上限的职责是护栏：坏服务或坏中间人不能
-/// 用无界响应体吃光本进程内存（P0-4），不是服务契约。
 const MAX_JSON_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// 音频端点的响应体字节上限（一遍 wav）。按 96 kHz / 32-bit float /
-/// 立体声约 768 KB/s 估算，512 MiB 约合 11 分钟，远超单遍实际长度；
-/// 同为防无界响应的护栏（P0-4）。
 const MAX_AUDIO_RESPONSE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// 解析后的服务配置（地址 + 可选 API key）。
@@ -142,16 +70,6 @@ fn insecure_http_warning(scheme: &str, base_url: &str, host: &str) -> Option<Val
 }
 
 /// 解析服务配置：实参 > 环境变量 > 缺省。
-///
-/// # Errors
-///
-/// 地址不是 `http(s)`（无 `://` 或 scheme 非 `http`/`https`）
-/// ⇒ `INVALID_PARAMETER_RANGE`（`serviceUrlNotHttp`）；`https` 被接受
-/// （走树内 `ureq`+`rustls`，见模块头「`https` / `http` 双通道」一节）；
-/// 地址无 host ⇒ `INVALID_PARAMETER_RANGE`；
-/// **实参**给的地址非环回 ⇒ `INVALID_PARAMETER_RANGE`
-/// （`serviceUrlNotLoopback`，P0-4：实参是调用方给的，不能让它
-/// 决定服务端 API key 发往哪里；远端地址只认操作者的环境变量）。
 pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault> {
     let (raw, from_tool_arg) = match service_url_arg {
         Some(url) if !url.is_empty() => (url.to_owned(), true),
@@ -171,8 +89,6 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
     }
     let target = parse_http_target(&base_url)?;
     if from_tool_arg {
-        // 实参来源 ⇒ 只许环回。判定在建连接之前：被拒的地址根本不会
-        // 收到带 API key 的请求（也不收到任何请求）。
         if !is_loopback_host(&target.host) {
             return Err(fault_json!(invalid_param, format!(
                     "工具实参 `service_url` 只允许环回地址（localhost / 127.0.0.0/8 / ::1），\
@@ -198,10 +114,6 @@ pub fn resolve_config(service_url_arg: Option<&str>) -> Result<SvsConfig, Fault>
 }
 
 /// host 是否环回（`localhost` / 127.0.0.0/8 / `::1`）。
-///
-/// 只认字面形状：名字只认 `localhost`（不分大小写，可带尾点），
-/// 其余必须能解析成 IP 字面量且 `is_loopback`。任意其它主机名哪怕
-/// DNS 会解到环回也判否——fail-closed，⛔ 不给 DNS rebinding 留口子。
 fn is_loopback_host(host: &str) -> bool {
     let bare = host
         .strip_prefix('[')
@@ -215,7 +127,6 @@ fn is_loopback_host(host: &str) -> bool {
 }
 
 fn write_svs_temp_file(cache_path: &Path, wav: &[u8]) -> Result<(), Fault> {
-    // T-FIX-1023：即便是派生出来的暂存 WAV，也不能把字节写进 .yeban / 锁文件或目录。
     store::guard_file_output(cache_path, None, "wav")?;
     if let Some(parent) = cache_path.parent() {
         if let Ok(meta) = std::fs::symlink_metadata(parent)
@@ -276,15 +187,7 @@ struct HttpTarget {
 }
 
 /// 解析 `http(s)` 地址（`resolve_config` 已保证 scheme 为 `http` 或 `https`）。
-///
-/// # Errors
-///
-/// 含控制字符或空白 / 无 host / 端口非数字 ⇒ `INVALID_PARAMETER_RANGE`。
 fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
-    // 地址会进请求行（prefix）与 `Host` 头（host_header）：含控制字符
-    // （\r / \n 等）或空白的地址一律拒绝，否则调用方能在请求里拆出
-    // 额外头、拆碎请求行（P0-4 头注入）。对全部来源生效（实参在
-    // `resolve_config` 就过这一关，环境变量来源在建客户端时过）。
     if base_url
         .chars()
         .any(|c| c.is_control() || c.is_whitespace())
@@ -306,7 +209,6 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
         );
     }
     let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
-        // `[ipv6]` 或 `[ipv6]:port`。
         match bracketed.split_once("]:") {
             Some((inner, port_text)) => (format!("[{inner}]"), parse_port(port_text, base_url)?),
             None => (authority.to_owned(), default_port),
@@ -314,7 +216,6 @@ fn parse_http_target(base_url: &str) -> Result<HttpTarget, Fault> {
     } else {
         match authority.rsplit_once(':') {
             Some((host, port_text)) => {
-                // 冒号后有东西：它只能是端口；非数字或空都不能静默当成 host 的一部分。
                 if port_text.is_empty() || !port_text.bytes().all(|b| b.is_ascii_digit()) {
                     return Err(
                         fault_json!(invalid_param, format!("`service_url` 的端口非法: {base_url}"), "field": "service_url", "reason": "serviceUrlBadPort"),
@@ -387,11 +288,6 @@ pub fn wav_cache_path(job_id: &str, part: &str, take: u64) -> PathBuf {
 }
 
 /// 最小 HTTP/1.1 客户端（`std::net`；`Connection: close` + 读到 EOF）。
-///
-/// 响应体读取：先读头（`\r\n\r\n` 截止），再读到连接关闭；读取本身有
-/// 字节上限（见 [`read_capped`]），超限响亮拒绝。若响应头声明
-/// `Transfer-Encoding: chunked`，对体做分块解码；若声明 `Content-Length`，
-/// 体截断到该长度（防御多余字节）。API key 只进请求头，⛔ 不进任何错误。
 pub struct SvsClient {
     base_url: String,
     target: HttpTarget,
@@ -400,10 +296,6 @@ pub struct SvsClient {
 
 impl SvsClient {
     /// 由已解析配置建客户端。
-    ///
-    /// # Errors
-    ///
-    /// 地址解析失败（无 host / 端口非法）⇒ `INVALID_PARAMETER_RANGE`。
     pub fn new(config: &SvsConfig) -> Result<Self, Fault> {
         Ok(Self {
             base_url: config.base_url.clone(),
@@ -419,10 +311,6 @@ impl SvsClient {
     }
 
     /// `POST /v1/synthesize`：提交 parts，返回服务端原样回执。
-    ///
-    /// # Errors
-    ///
-    /// 不可达 / 超时 / 非 2xx / 坏 JSON ⇒ `IO_ERROR`（见模块头失败语义）。
     pub fn synthesize(&self, parts: &Value) -> Result<Value, Fault> {
         let body = serde_json::to_vec(&serde_json::json!({ "parts": parts })).map_err(|error| {
             fault_json!(io_error, format!("提交载荷序列化失败: {error}"), "reason": "svsRequestEncodeFailed")
@@ -438,10 +326,6 @@ impl SvsClient {
     }
 
     /// `GET /v1/jobs/{id}`：返回服务端状态全文。
-    ///
-    /// # Errors
-    ///
-    /// 404 ⇒ `ENTITY_NOT_FOUND`（未知任务）；其余失败见 [`Self::synthesize`]。
     pub fn job_status(&self, job_id: &str) -> Result<Value, Fault> {
         let response = self.request(
             "GET",
@@ -459,11 +343,6 @@ impl SvsClient {
     }
 
     /// `GET /v1/jobs/{id}/receipt`：返回回执全文。
-    ///
-    /// # Errors
-    ///
-    /// 404 ⇒ `ENTITY_NOT_FOUND`；409（任务未完、回执未写）⇒ `IO_ERROR`
-    /// + `reason: "receiptNotReady"`；其余失败见 [`Self::synthesize`]。
     pub fn job_receipt(&self, job_id: &str) -> Result<Value, Fault> {
         let response = self.request(
             "GET",
@@ -488,12 +367,6 @@ impl SvsClient {
     }
 
     /// `GET /v1/jobs/{id}/audio?part=&take=`：返回 wav 字节。
-    ///
-    /// # Errors
-    ///
-    /// 404 ⇒ `IO_ERROR` + `reason: "svsAudioNotFound"`（调用方取音频前已查
-    /// 状态，因此这里的 404 是\"任务已完成但该遍音频缺失\"的不一致态）；
-    /// 其余失败见 [`Self::synthesize`]。
     pub fn job_audio(&self, job_id: &str, part: &str, take: u64) -> Result<Vec<u8>, Fault> {
         let path = format!(
             "/v1/jobs/{job_id}/audio?part={}&take={take}",
@@ -564,7 +437,6 @@ impl SvsClient {
     }
 
     /// https 请求：复用树内 `ureq`+`rustls`（与音源目录同一个 TLS 依赖）。
-    /// 响应体同样有字节上限，超限响亮拒绝；URI 只由已解析的 host/port/prefix 拼出。
     fn request_https(
         &self,
         method: &str,
@@ -585,7 +457,6 @@ impl SvsClient {
             .max_redirects(0)
             .build()
             .into();
-        // ureq 3 的 RequestBuilder 按有无 body 分型：POST 用 send(body)，GET 用 call()。
         let authorization = self.api_key.as_ref().map(|key| format!("Bearer {key}"));
         let mut response = match (method, body) {
             ("POST", Some(body)) => {
@@ -653,8 +524,6 @@ struct HttpResponse {
 }
 
 /// 限流读完一条流：最多读 `max_bytes + 1` 字节，实际超过 `max_bytes`
-/// 即响亮拒绝（`serviceResponseTooLarge`）。⛔ 不用无界 `read_to_end`
-/// ——响应多长由对端决定，无界读等于把本进程内存交给对端（P0-4）。
 fn read_capped<R: Read>(reader: R, max_bytes: u64) -> Result<Vec<u8>, Fault> {
     let mut raw = Vec::new();
     reader
@@ -739,7 +608,6 @@ fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, Fault> {
         }
         out.extend_from_slice(&body[..size]);
         body = &body[size..];
-        // 块后必有一行 `\r\n`（缺了也按截断处理）。
         body = body.strip_prefix(b"\r\n").ok_or_else(|| {
             fault_json!(io_error, "SVS 服务返回的分块体截断（块后无换行）", "reason": "serviceBadResponse")
         })?;
@@ -772,10 +640,6 @@ fn http_fault(response: &HttpResponse, context: &str) -> Fault {
 fn excerpt(body: &[u8]) -> String {
     String::from_utf8_lossy(&body[..body.len().min(500)]).into_owned()
 }
-
-// ===========================================================================
-// 参数校验与放置语义
-// ===========================================================================
 
 use std::str::FromStr as _;
 
@@ -890,10 +754,6 @@ fn opt_finite_f64(args: &Map<String, Value>, field: &str) -> Result<Option<f64>,
 }
 
 /// 解析 `svs_job` 实参（含跨键规则：`want` 与摆放实参的搭配）。
-///
-/// # Errors
-///
-/// 缺键 / 类型错 / 取值越界 / 搭配非法 ⇒ `INVALID_PARAMETER_RANGE`。
 pub fn parse_svs_job_args(call: &ToolCall) -> Result<SvsJobArgs, Fault> {
     let args = &call.arguments;
     let job_id = req_string(args, "job_id")?;
@@ -979,8 +839,6 @@ pub fn parse_svs_job_args(call: &ToolCall) -> Result<SvsJobArgs, Fault> {
     let start_tick = opt_non_negative_u64(args, "startTick")?;
     let license = opt_string(args, "license")?.filter(|text| !text.is_empty());
     let gain_db = opt_finite_f64(args, "gainDb")?;
-    // 摆放实参没有目标音轨 ⇒ 响亮拒绝（与 `import_audio` 的
-    // `placementWithoutTrack` 同一条纪律：⛔ 不静默忽略）。
     if track_id.is_none() {
         for (field, present) in [
             ("startTick", start_tick.is_some()),
@@ -996,8 +854,6 @@ pub fn parse_svs_job_args(call: &ToolCall) -> Result<SvsJobArgs, Fault> {
             }
         }
     }
-    // 落轨时许可必填（`import_audio` 的 MUST-GATE-014 规则；这里先拦一道，
-    // 免得取完音频、算完摆放才在导入计划里被拒）。
     if track_id.is_some() && license.is_none() {
         return Err(param_fault(
             "license",
@@ -1021,16 +877,6 @@ pub fn parse_svs_job_args(call: &ToolCall) -> Result<SvsJobArgs, Fault> {
 }
 
 /// 校验 `synthesize_singing` 的 `parts`（深层形状；`ToolCall` 只验了 `array`）。
-///
-/// 服务端是 part 形状的权威（未知 `model` 由服务端响亮拒绝，⛔ 本层不另抄
-/// 一份模型白名单 —— 抄了就会在服务端加模型时漂移）。本层只验**形状**：
-/// 键集合、必填、类型、数值范围。
-///
-/// # Errors
-///
-/// 形状非法 ⇒ `INVALID_PARAMETER_RANGE`（带 `field` 与 `reason`）。
-///
-/// 返回 `(parts_total, takes_total)`（`takes` 缺省 1）。
 pub fn validate_parts(parts: &Value) -> Result<(usize, usize), Fault> {
     let items = parts
         .as_array()
@@ -1320,10 +1166,6 @@ fn validate_note(note: &Value, part_index: usize, note_index: usize) -> Result<(
     Ok(())
 }
 
-// ===========================================================================
-// 放置语义（纯函数：回执对齐数组 + 工程 BPM ⇒ 片段起点 tick）
-// ===========================================================================
-
 /// 放置语义的计算结果。
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacementOutcome {
@@ -1361,16 +1203,6 @@ fn seconds_to_ticks(seconds: f64, bpm: f64) -> Option<u64> {
 }
 
 /// 由回执对齐数组算放置起点。
-///
-/// - SoulX（含 stub 等其他模型）：按乐谱时钟贴轨，起点 = 调用方给的
-///   `start_tick`；实测偏差只作校验（超阈值进 `deviation_warnings`），⛔ 不移位。
-/// - VocalRender：按实测首音节贴轨 —— 片段起点 = `start_tick` −
-///   `ticks(首个非休止音节的 measured_onset_s)`，使首音节恰好落在 `start_tick`；
-///   若该移位超出 `start_tick`（起点会为负），钳制到 0 并警告首音节的实际落点。
-/// - 休止（SP）条目：放置与偏差警告两处都忽略（它们没有真实歌唱起点，
-///   服务侧给的只是邻近音节的候选值）。
-/// - 对齐失败（条目带 `error`）或无可用实测起点时：VR 回落到乐谱时钟贴轨并警告，
-///   ⛔ 不静默按一个假起点贴。
 pub fn plan_placement(
     model: &str,
     start_tick: u64,
@@ -1519,20 +1351,12 @@ fn status_state(status: &Value) -> Result<&str, Fault> {
     })
 }
 
-// ===========================================================================
-// plan 入口（由 `domain::plan` 路由；`apply` 在 `domain::apply_plan_model`）
-// ===========================================================================
-
 /// 配置级告警（非环回 http 明文传输）原样进工具回执，⛔ 不静默吞掉。
 fn service_warnings(config: &SvsConfig) -> Value {
     Value::Array(config.warnings.clone())
 }
 
 /// `synthesize_singing` 的 plan：提交（`dryRun` 只校验不提交）。
-///
-/// # Errors
-///
-/// 参数非法 / 服务失败见模块头失败语义。
 pub fn plan_synthesize(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let parts = call.arguments.get("parts").cloned().unwrap_or(Value::Null);
     let (parts_total, takes_total) = validate_parts(&parts)?;
@@ -1583,11 +1407,6 @@ pub fn plan_synthesize(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
 }
 
 /// `svs_job` 的 plan：按 `want` 分流（状态 / 回执 / 音频）。
-///
-/// # Errors
-///
-/// 参数非法 / 服务失败 / 任务失败 / 未完成取音频见模块头失败语义。
-/// 落轨（`trackId`）时要求活跃工程（`NO_ACTIVE_PROJECT`）。
 pub fn plan_svs_job(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let args = parse_svs_job_args(call)?;
     let config = resolve_config(args.service_url.as_deref())?;
@@ -1638,8 +1457,6 @@ fn plan_svs_audio(
 ) -> Result<Plan, Fault> {
     let part = args.part.clone().unwrap_or_default();
     let take = args.take.unwrap_or(0);
-    // 取音频前先查状态：失败的任务、未完成的任务都在这里响亮拒绝，
-    // ⛔ 不走到音频端点去拿一个 404 或静音文件。
     let status = client.job_status(&args.job_id)?;
     let state = status_state(&status)?;
     if state == "failed" {
@@ -1671,7 +1488,6 @@ fn plan_svs_audio(
     let duration_s = take_entry.get("duration_s").cloned().unwrap_or(Value::Null);
     let cache_path = wav_cache_path(&args.job_id, &part, take);
     let cache_display = cache_path.display().to_string();
-    // dryRun：只读回执已取到，摆放/取回皆可预览；⛔ 不取 wav、不写暂存、不建导入计划。
     if call.is_dry_run() {
         if args.track_id.is_some() {
             let project = super::require_active(domain)?;
@@ -1729,9 +1545,6 @@ fn plan_svs_audio(
             Value::from(track_id.to_canonical_string()),
         );
         import_args.insert("startTick".to_owned(), Value::from(outcome.start_tick));
-        // 片段身份由 (任务, part, 遍) 确定性派生 ⇒ 重复取同一遍命中同一条
-        // clip_pool 记录（`import_audio` 的幂等口径），⛔ 不靠暂存路径派生
-        // （路径只是缓存位置，不是内容身份）。
         import_args.insert(
             "clipId".to_owned(),
             Value::from(
@@ -1739,7 +1552,6 @@ fn plan_svs_audio(
                     .to_canonical_string(),
             ),
         );
-        // 先写暂存文件（拒绝 symlink 并原子重命名），再建导入计划（`import_audio::plan` 读 `path`）。
         write_svs_temp_file(&cache_path, &wav)?;
         let import = import_audio::plan(project, domain, &import_args)?;
         let mut report =
@@ -1846,11 +1658,6 @@ fn receipt_take<'a>(
 }
 
 /// `SvsAudio` 的 apply：有导入计划 ⇒ 走 `import_audio::apply` 再合并报告；
-/// 无计划（只取回）⇒ 原样返回报告。
-///
-/// # Errors
-///
-/// 与 `import_audio::apply` 同（含工程摘要预测不一致的 `CONFLICT`）。
 pub fn apply_svs_audio(
     domain: &mut Domain,
     import: Option<Box<import_audio::AudioImport>>,

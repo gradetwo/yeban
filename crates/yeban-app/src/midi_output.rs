@@ -1,22 +1,4 @@
 //! ⭐ **物理 MIDI 输出设置**（T-FIX-2012328）：输出端口选择与开关的最小 GUI 出口。
-//!
-//! ⭐ 与 [`midi_settings`](crate::midi_settings) 的输入侧**同款接线**（端口枚举 +
-//! 打开 + 状态行 + 持久化），但**只有最小面**：
-//! - ⭐ **选端口**（枚举 → 列表 → 点选即连）、⭐ **停用**（断开会话，
-//!   持久化清掉）、⭐ **刷新**（重枚举）；
-//! - ⭐ **不做**：走带/播放回调里往输出会话发音符（发送调用点是后续任务的
-//!   范围，本单只把会话**持有并保持打开**，见 REPORT §5）、presence 轮询
-//!   （断线重查发生在对话框打开与刷新时，不在心跳里）；
-//! - ⭐ 会话本身（`MidiOutputSession`）由 [`yeban_midi_io::output`] 提供，
-//!   发送路径零分配（见 `crates/yeban-midi-io/tests/output_zero_alloc.rs`）。
-//!
-//! ⭐ **特性门**：`midi-output` 关着 ⇒ [`wire`] 只装一个"未启用"态
-//! （`midi-output-available = false` + 状态行点名 `feature-disabled` 与
-//! `cargo build … --features midi-output`，与 `ui_module_actions.rs` 判据④
-//! 同款两腿断言）；开着 ⇒ 真枚举、真打开。
-//!
-//! ⭐ **响亮报错**：枚举失败、打开失败、保存失败都写状态行 +
-//! [`report_notice`](crate::host::report_notice)，⛔ 不静默吞掉。
 
 use crate::ui::MainWindow;
 
@@ -39,8 +21,6 @@ pub mod enabled {
     }
 
     /// ⭐ 打开端口的回调（⭐ 具名别名：`clippy::type_complexity` 不接受
-    /// 直接把 `Box<dyn Fn(&str) -> Result<MidiOutputSession, String>>` 写在
-    /// 字段/签名里；与 `midi_settings::OpenPort` 同款处置）。
     pub type OpenPort = Box<dyn Fn(&str) -> Result<MidiOutputSession, String>>;
 
     impl Ports {
@@ -67,9 +47,6 @@ pub mod enabled {
     }
 
     /// ⭐ 保存选中端口名的回调（`None` = 停用后清掉）。
-    ///
-    /// ⭐ 注意：这里不用私有别名进 `pub fn` 签名（`E0446`）——
-    /// [`wire_with`] 的参数直接写完整装箱类型。
     pub type SavePortFn = Box<dyn Fn(Option<&str>) -> std::io::Result<()>>;
 
     /// ⭐ 持有输出会话的状态（⭐ 会话在 `active` 里**一直开着**，直到停用）。
@@ -252,7 +229,6 @@ pub mod enabled {
 }
 
 /// ⭐ 特性关着时的 stub：只装一个"未启用"态（与 `midi_settings.rs` 的
-/// `disabled` 同款；判据见 `tests/midi_output_settings.rs` 的默认腿）。
 #[cfg(not(feature = "midi-output"))]
 pub mod enabled {
     use std::cell::RefCell;
@@ -262,7 +238,6 @@ pub mod enabled {
     use slint::ComponentHandle as _;
 
     /// ⭐ 未启用时的状态行（⭐ 必须同时点名 `feature-disabled`、特性名与开启方法，
-    /// 与 `ui_module_actions.rs` 判据④同款措辞）。
     pub const FEATURE_DISABLED: &str =
         "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output";
 

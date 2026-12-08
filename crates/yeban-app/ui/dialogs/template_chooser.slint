@@ -1,49 +1,15 @@
-// 夜半 (Yeban) — 从模板新建 · 模板选择器
-//
-// 机制来源：Logic Pro 的模板选择器 —— 模板目录下的子文件夹在选择器里
-// 显示为分组集合。夜半的模板按「曲风 / 子曲风 / 模板名」三级落盘
-// （Wang 2026-11-17 定案），本选择器照此以**分组列表**呈现：
-// 来源（工厂模板 / 我的模板）→ 曲风 → 子曲风 三层标题行 + 模板条目行，
-// 同列纵排，靠缩进与配色分级（仓内没有树控件先例，`Flickable` 纵向滚动
-// 是编曲区轨道列与混音台的既有做法）。
-//
-// ## 显示态全部来自宿主的行模型（界面不自己算）
-//
-// `rows` 由宿主（`host::wire_project_templates`）从
-// `templates::build_chooser_rows_matching` 的输出写入：标题行与条目行的顺序、分组、
-// 条目下标都在 Rust 侧算好（纯函数，有判据）。行模型**无界**（T-FIX-293）：
-// 全部行都进模型，`Flickable` 纵向滚动到达任意一行，`hidden-rows` 恒为 0。
-// 界面只做三件事：按 `kind` 选缩进与配色、把条目行的点击上抛为
-// `template-selected(entry-index)`、把搜索串的每一次敲字上抛为
-// `search-changed(text)`（宿主重过滤，与左栏搜索同款）。
-//
-// 选中之后发生什么（打开未命名副本、绝不回写模板）全在宿主，本文件
-// ⛔ 不碰磁盘、⛔ 不知道模板文件在哪。
-//
-// 默认关着（`MainWindow.template-chooser-open = false`）⇒ 默认帧与
-// `tests/golden/linux/` 的 5 张基准一位不变。
 
 import { Tokens, UiText, UiTitleText, TemplateChooserRow, ImeAwareTextInput } from "../tokens.slint";
 
 export component TemplateChooserDialog inherits Rectangle {
-    // ---- 行模型（唯一写者 = 宿主；默认空 ⇒ 空态）----------------------------
     in property <[TemplateChooserRow]> rows: [];
-    // 模板扫描诊断（T-FIX-296）：根 / 目录 / 条目读取失败的单行摘要。
-    // 为空 = 没有诊断；非空时在列表上方显示，并与「确实没有模板」的空态区分。
     in property <string> scan-summary: "";
-    // 仅供界面条件使用：把「是否有诊断」抽成 bool，避免可访问名称行出现
-    // `""` 字面量（`[A11Y-003]` 判据禁止 accessible-label 里出现空字面量）。
     in property <bool> has-scan-summary: scan-summary != "";
-    // 没有画出来的行数（宿主读数；T-FIX-293 起行模型全量写入，恒为 0 ——
-    // 只剩诊断意义，⛔ 不再是截断计数）。
     in property <int> hidden-rows: 0;
-    // 搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> search-text: "";
 
     callback template-selected(int);
     callback search-changed(string);
-    // 审计 198 F3：用户模板管理。删除由界面两次点击确认后上抛；改名带新名上抛。
-    // 工厂模板行不显示这两个入口（`manageable` 只对用户模板为真）。
     callback template-manage-delete(int);
     callback template-manage-rename(int, string);
     callback close();
@@ -55,9 +21,6 @@ export component TemplateChooserDialog inherits Rectangle {
     accessible-id: "template-chooser-dialog";
     accessible-label: @tr("从模板新建");
 
-    // `D-UI-21`：遮罩**真的**吞掉鼠标（与导出对话框 / 时光机同款）。刻意
-    // ⛔ 没有任何回调：点遮罩不关面板（关面板只有 ✕ 与 `Esc`），唯一职责
-    // 是吃掉这一击。声明在面板之前 ⇒ 面板内控件仍在最上层。
     TouchArea {
         x: 0;
         y: 0;
@@ -65,9 +28,7 @@ export component TemplateChooserDialog inherits Rectangle {
         height: parent.height;
     }
 
-    // ---------------------------------------------------------------- 弹窗面板
     Rectangle {
-        // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
         width: Math.max(Tokens.modal-inset, Math.min(640px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -103,7 +64,6 @@ export component TemplateChooserDialog inherits Rectangle {
             overflow: elide;
         }
 
-        // 关闭（`Esc` 由宿主窗口的全局按键层关本弹窗，与命令面板同一落点）
         Rectangle {
             x: parent.width - 36px;
             y: Tokens.space-4;
@@ -135,9 +95,6 @@ export component TemplateChooserDialog inherits Rectangle {
             }
         }
 
-        // ------------------------------------------- 扫描诊断（T-FIX-296）
-        // 根不可读 / 目录读不了 / 条目读不了 ⇒ 用户看得见的诊断行；
-        // 不把它和「确实没有模板」混成同一个空态。
         if root.has-scan-summary : Rectangle {
             x: Tokens.space-6;
             y: 56px;
@@ -164,13 +121,8 @@ export component TemplateChooserDialog inherits Rectangle {
             }
         }
 
-        // ------------------------------------------------------------ 分组列表
-        // 统一行高 28px（标题行与条目行同高，靠缩进 / 配色分级）⇒ 行 y 是
-        // 下标的线性函数，`Flickable` 的内容高 = 行数 × 28px（编曲区
-        // Flickable 同款：内容高由数据算，视口只裁剪）。
         Rectangle {
             x: Tokens.space-6;
-            // 无诊断时保持 T-FIX-293 的原来版式；有诊断才为 26px 诊断条让位。
             y: root.has-scan-summary ? 86px : 60px;
             width: parent.width - 48px;
             height: root.has-scan-summary ? parent.height - 86px - 40px : parent.height - 60px - 40px;
@@ -184,8 +136,6 @@ export component TemplateChooserDialog inherits Rectangle {
             accessible-id: "template-chooser-list";
             accessible-label: @tr("模板分组列表");
 
-            // 搜索（T-FIX-293）：按来源 / 曲风 / 子曲风 / 模板名过滤；
-            // 每敲一个字经 `search-changed` 上抛给宿主重过滤（与左栏搜索同款）。
             Rectangle {
                 x: 0;
                 y: 0;
@@ -267,14 +217,10 @@ export component TemplateChooserDialog inherits Rectangle {
                     width: parent.width;
                     height: 28px;
                     clip: true;
-                    // 审计 198 F3：删除须确认（第一次点「删除」只武装，第二次才真删）；
-                    // 改名在本行内原地编辑，确定才上抛。
                     property <bool> delete-armed: false;
                     property <bool> renaming: false;
                     property <string> rename-draft: row.label;
 
-                    // 条目行（kind == 3 && enabled）：可点。`accessible-role` 必须是
-                    // 常量表达式 ⇒ 合法条目 / 无效条目 / 标题行分三个条件分支写。
                     if row.kind == 3 && row.enabled : Rectangle {
                         width: parent.width;
                         height: parent.height;
@@ -298,7 +244,6 @@ export component TemplateChooserDialog inherits Rectangle {
                             visible: !row-root.renaming;
                         }
 
-                        // 原地改名：输入框 + 确定 / 取消，⛔ 不弹第二个窗口。
                         if row.manageable && row-root.renaming : Rectangle {
                             x: Tokens.space-6 + 48px;
                             y: 2px;
@@ -350,7 +295,6 @@ export component TemplateChooserDialog inherits Rectangle {
                             }
                         }
 
-                        // 用户模板的管理按钮（工厂模板没有这一列）。
                         if row.manageable && !row-root.renaming : HorizontalLayout {
                             x: parent.width - 108px;
                             y: 0;
@@ -437,8 +381,6 @@ export component TemplateChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 无效条目行（T-FIX-296）：置灰、不挂 TouchArea、不带默认动作，
-                    // 行内直接显示原因，⛔ 不等用户点进去才报错。
                     if row.kind == 3 && !row.enabled : Rectangle {
                         width: parent.width;
                         height: parent.height;
@@ -459,8 +401,6 @@ export component TemplateChooserDialog inherits Rectangle {
                         }
                     }
 
-                    // 标题行（kind 0/1/2 = 来源 / 曲风 / 子曲风）：只读文本，
-                    // 靠缩进与配色分级，不可点。
                     if row.kind != 3 : Rectangle {
                         width: parent.width;
                         height: parent.height;
@@ -487,8 +427,6 @@ export component TemplateChooserDialog inherits Rectangle {
             }
         }
 
-        // ------------------------------------------------------------ 空态
-        // 两个根目录里一个模板都没有 ⇒ 说真话，并告诉用户第一个模板从哪来。
         if root.rows.length == 0 : Rectangle {
             x: Tokens.space-6;
             y: 200px;
@@ -520,10 +458,6 @@ export component TemplateChooserDialog inherits Rectangle {
             }
         }
 
-        // ------------------------------------------- 未画出行的诊断（T-FIX-293 起恒为 0）
-        // 行模型全量写入，正常情况下这一块永不出现；只留作诊断通道。
-        // ⚠ 里面的 @tr 文案仍提“最多画 64 行”（旧口径）：它今天是休眠文案，
-        // 若将来重设上限，须换一条新的 @tr 文案（⛔ 不要直接改这句，词表要同步）。
         if root.hidden-rows > 0 : Rectangle {
             x: Tokens.space-6;
             y: parent.height - 32px;

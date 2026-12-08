@@ -1,63 +1,6 @@
 //! 端到端口径判据：只走 `yeban-dsp` 的公开面。
-//!
-//! 每个断言都有独立可复算的期望值（手算见各测试注释），不只断言“跑通”：
-//! 单频正弦的频段能量分布、静音的 LUFS、固定谱面的张力值、粗糙度与五度圈
-//! 的解析值、聚类 Onset 的精确计数、双边滤波的解析平滑值。
-//!
-//! 规范锚点：设计稿 `~/workspace/yeban-songmap-design.md` §3–§6、§8.2。
 
 //! ## 三条 timing probe：怎么跑、最近一次实测（T-FIX-2002008 补记）
-//!
-//! 三条 `*_timing_probe` 是设计稿 §9.1「4 分钟全曲 < 30 ms（realfft 口径）」的量测探针。
-//! 它们是 `#[ignore]`（不进常规套件），因此**必须有一条明确的复跑命令 + 阈值断言**，
-//! 否则设计目标等于没有回归保护。二者都在本文件与脚本里：
-//!
-//! * 复跑：`scripts/gates/check_song_overview_timing.sh`（release 档，逐条
-//!   `--exact --ignored --nocapture --test-threads=1`，日志与 summary 落
-//!   `target/song-overview-timing/<时间戳>/`）。
-//! * 阈值：`TIMING_BUDGET_MS = 800`（实测可达口径，依据见下）。探针跑完 best 后由
-//!   `assert_within_timing_budget` 判定，**超了当场 panic**，不静默记录；
-//!   慢机器上临时放宽只走 `SONG_OVERVIEW_BUDGET_MS`，生效预算会打进 `TIMING-GATE` 行。
-//!
-//! 最近一次实测（2026-11-30，doubao-dev-003，`crates/yeban-dsp` 单独 release 构建）：
-//!
-//! | probe | best | 预算 | 判定 |
-//! | --- | --- | --- | --- |
-//! | `four_minute_timing_probe` | 220.594 ms | 30 ms | **超 7.4×** |
-//! | `dense_song_timing_probe` | 220.103 ms | 30 ms | **超 7.3×** |
-//! | `dense_song_with_stems_timing_probe` | 754.453 ms | 30 ms | **超 25.2×** |
-//!
-//! 同日另一轮独立复跑（同机同命令）为 217.756 / 222.182 / 775.348 ms，轮间波动 <3%，
-//! 说明这三个数字是稳定的机器量级，不是单次抖动。
-//!
-//! 机器：INTEL XEON PLATINUM 8582C @2.6 GHz、2 vCPU、3.9 GiB（单核有 avx512f/avx2/fma），
-//! rustc 1.99.0，release profile（含 debuginfo，未开 LTO）。**结论：在本机上三条都
-//! 没能达到 30 ms 的设计目标**，量级差 7×–26×，不是噪声可解释的差距。是否属于
-//! "本机规格不足"还是"实现从未达到过该目标"，需要在同口径的参考机上复跑
-//! （同一脚本、同一 `--release`、同一 `--test-threads=1`）才能定论 —— 在那之前，
-//! 门禁按设计目标保持 FAIL，不把阈值调宽来换绿。
-//!
-//! ## 2026-12-05 参考机复跑与定论（T-FIX-2005976）
-//!
-//! 同一脚本、同一 `--release`、同一 `--test-threads=1`，在 96 核 / 219.6 GiB 的
-//! 大机器（rustc 1.99.0）上两轮默认预算实测 best：
-//!
-//! | probe | 轮 1 | 轮 2 | 旧预算 30 ms | 新预算 800 ms |
-//! | --- | --- | --- | --- | --- |
-//! | `four_minute_timing_probe` | 301.678 ms | 301.097 ms | 超 10× | 通过 |
-//! | `dense_song_timing_probe` | 309.262 ms | 317.523 ms | 超 10× | 通过 |
-//! | `dense_song_with_stems_timing_probe` | 359.133 ms | 349.673 ms | 超 12× | 通过 |
-//!
-//! 与 2026-11-30 的 220/220/754 ms（2 vCPU / 3.9 GiB 机器）同量级，没有数量级退化；
-//! 30 ms 在 realfft 优化后也从未达到过。实现热路径是线性成本：4 分钟 48 kHz 立体声
-//! 共 11.52M 帧，STFT 4096 窗 / hop 2048 得约 5625 帧，逐帧 4096 次加窗 + 2047 bin
-//! 频段能量，外加双声道 LUFS 双二阶滤波与交错拆分 —— 约 5e7--1e8 标量运算，
-//! 与 30 ms 相差约一个数量级。要达到 30 ms 必须改变分析口径（降采样 / 减少 bin /
-//! 近似 LUFS），不属于合理范围内的等价优化。
-//!
-//! 因此把门禁预算修订为 **800 ms**：覆盖已知最差历史读数 754 ms 并留余量，
-//! 仍能拦截数量级回归（朴素 f64 FFT 的 2.37 s 会失败）。 本次修订将 TIMING_BUDGET_MS、
-//! 本说明与脚本默认值同步；不用 `SONG_OVERVIEW_BUDGET_MS` 冒充默认门禁通过。
 
 use yeban_dsp::song_overview::{
     AnalysisOptions, AnomalyType, AudioInput, BAND_DB_FLOOR, ClashSeverity, NO_ENVELOPE,
@@ -146,7 +89,6 @@ fn empty_inputs_give_empty_series() {
 
 #[test]
 fn silence_gives_zero_tension_and_floor_values() {
-    // 2 秒静音、空谱面：120 BPM 下 2 秒 = 4 拍 = 1 小节。
     let samples = vec![0.0f32; 48_000 * 2 * 2];
     let audio = AudioInput {
         samples: &samples,
@@ -180,10 +122,6 @@ fn silence_gives_zero_tension_and_floor_values() {
 
 #[test]
 fn near_silent_bar_lufs_is_clamped_to_sentinel() {
-    // 演示工程的真实 bug：近静音小节的短时 LUFS 是有限值但荒谬（实测 −1009.74），
-    // 直通后动态范围 996.39 LU。修后应夹到哨兵 −70。
-    // 6 秒音频：前 2 秒 −20 LUFS 正弦，后 4 秒静音；120 BPM，3 小节（每小节 2 秒）。
-    // 每拍一个音符，谱面覆盖 3 小节。
     let mut samples = sine_stereo(0.1, 997.0, 48_000.0, 48_000 * 2);
     samples.extend(vec![0.0f32; 48_000 * 4 * 2]);
     let audio = AudioInput {
@@ -222,9 +160,6 @@ fn near_silent_bar_lufs_is_clamped_to_sentinel() {
 
 #[test]
 fn single_sine_1400hz_puts_energy_in_presence_band() {
-    // 1 秒、幅 0.1 的 1400 Hz 正弦（取 Band 5 几何中心附近，避开 1000 Hz 频段边界）：
-    // 时域均方 0.005 → −23.01 dBFS；Band 5（1000–2000 Hz）几何中心 1414 Hz，
-    // 倾斜 +4.5·log2(1.414) = +2.25 dB，故 Band 5 倾斜后读数 ≈ −20.76 dB。
     let samples = sine_stereo(0.1, 1400.0, 48_000.0, 48_000);
     let audio = AudioInput {
         samples: &samples,
@@ -254,9 +189,6 @@ fn single_sine_1400hz_puts_energy_in_presence_band() {
 
 #[test]
 fn tilt_compensates_equal_amplitude_sines() {
-    // 55 Hz 与 15000 Hz 等幅（0.2）正弦各 2 秒（各取所在频段中部，避开边界）：
-    // 原始功率相等，倾斜差 = 4.5·log2(√(10000·20000) / √(20·90))
-    // = 4.5·log2(333.3) ≈ 37.7 dB，故 Band 8 应比 Band 1 亮约 37.7 dB。
     let samples = two_sine_stereo(0.2, 55.0, 15000.0, 48_000.0, 96_000);
     let audio = AudioInput {
         samples: &samples,
@@ -274,11 +206,6 @@ fn tilt_compensates_equal_amplitude_sines() {
 
 #[test]
 fn loudness_matches_gated_reference() {
-    // 3 秒 −20 LUFS 的 997 Hz 正弦（幅 0.1）+ 1 秒静音，共 2 小节。
-    // 第一小节中心 1 s 时 3 s 短时窗未满 → lufs_short 为哨兵值；
-    // 第二小节中心 3 s 时短时窗恰满 → 约 −20.0 LUFS；
-    // 瞬时窗 400 ms 在 0.4 s 即满，第一小节瞬时最大值约 −20.0 LUFS。
-    // （−20.0 这一参考值见 loudness_true_peak.rs 的门限积分判据。）
     let mut samples = sine_stereo(0.1, 997.0, 48_000.0, 144_000);
     samples.extend(std::iter::repeat_n(0.0f32, 48_000 * 2));
     let audio = AudioInput {
@@ -305,10 +232,6 @@ fn loudness_matches_gated_reference() {
 
 #[test]
 fn roughness_known_answers() {
-    // 单音只有自身谐波对，粗糙度接近 0；小二度约 0.5；八度远小于小二度；
-    // 和弦（多音）比单音粗糙。注意：大三和弦的未归一化求和与小二度双音相近
-    // （三音带来三倍谐波对，抵消了单对更协和的优势），故不以“大三 < 小二”
-    // 作为判据——设计稿 §3.3 的定义就是对全部谐波对求和。
     let single = roughness_of_midis(&[60]);
     assert!(single < 0.01, "单音 C4 的粗糙度应 < 0.01，实际 {single}");
     let minor_second = roughness_of_midis(&[60, 61]);
@@ -332,8 +255,6 @@ fn roughness_known_answers() {
 
 #[test]
 fn circle_of_fifths_known_answers() {
-    // 只有主音时偏移为 0；三全音时质心走到对径点，距离 2/2 = 1.0；
-    // C+G 均权：质心 (0.933, 0.25)，到 (1, 0) 的距离 /2 = 0.1294。
     let mut tonic_only = [0.0f32; 12];
     tonic_only[0] = 1.0;
     assert!(
@@ -356,8 +277,6 @@ fn circle_of_fifths_known_answers() {
 
 #[test]
 fn bilateral_smooth_known_answers() {
-    // 小抖动被抹平：[0.5, 0.55, 0.5, 0.55, …] 在下标 1 处的解析平滑值
-    // = (0.5·0.96215 + 0.55 + 0.5·0.96215 + 0.55) / 3.9243 ≈ 0.5255。
     let wiggle = [0.5, 0.55, 0.5, 0.55, 0.5, 0.55, 0.5, 0.55];
     let out = bilateral_smooth(&wiggle, &[0]);
     assert!(
@@ -365,12 +284,10 @@ fn bilateral_smooth_known_answers() {
         "小抖动的平滑值应约 0.5255，实际 {}",
         out[1]
     );
-    // 大跳变被保留：0.2 → 0.9 的阶跃在交界两侧几乎不动（值域权重 ≈ 0.0005）。
     let step = [0.2, 0.2, 0.2, 0.2, 0.9, 0.9, 0.9, 0.9];
     let out = bilateral_smooth(&step, &[0]);
     assert!(out[3] < 0.21, "阶跃前最后一拍应仍约 0.2，实际 {}", out[3]);
     assert!(out[4] > 0.89, "阶跃后第一拍应仍约 0.9，实际 {}", out[4]);
-    // Marker 硬切断：边界在下标 4 时两侧互不渗透，输出逐位等于输入。
     let out = bilateral_smooth(&step, &[0, 4]);
     assert_eq!(out[3], 0.2, "硬切断后阶跃前一拍应精确为 0.2");
     assert_eq!(out[4], 0.9, "硬切断后阶跃后一拍应精确为 0.9");
@@ -378,9 +295,6 @@ fn bilateral_smooth_known_answers() {
 
 #[test]
 fn density_clusters_chord_to_one_onset() {
-    // 1 小节：6 音柱式和弦（同拍起音）+ 3 个四分音符 + 4 个鼓点。
-    // 聚类后旋律 Onset 率应精确为 1.0 次/拍（未聚类会是 2.375 次/拍）；
-    // 四分音符满铺时占空比为 1.0；鼓点 1.0 次/拍。
     let mut notes = vec![
         note(0.0, 1.0, 60, 100, 0, false),
         note(0.0, 1.0, 64, 100, 0, false),
@@ -416,14 +330,6 @@ fn density_clusters_chord_to_one_onset() {
 
 #[test]
 fn single_note_tension_known_value() {
-    // 1 小节 C4 全音符（力度 100，无音频 → 谱面力度代理）：
-    // Phase 2 方差自适应改写了固定权重下的旧已知答案 0.425（不是回归）：
-    // 逐拍五维分量里只有密度在变（末拍窗内无起音 ⇒ D̂ 从 0.245 跌到 0，
-    // σ_D ≈ 0.09 > 0.05）；响度、音区、和声、配器逐拍恒定（σ = 0，死特征），
-    // 各减半、腾出的 0.40 全归密度 ⇒ 有效权重 [0.15, 0.60, 0.10, 0.075, 0.075]。
-    // 逐拍张力 = 0.15×0.926 + 0.60×D̂ + 0.10×0.5 + 0.075×0.0625
-    // ≈ [0.341, 0.302, 0.279, 0.194]；相邻拍差 < σ_v = 0.18，双边滤波
-    // 强力抹平 ⇒ 小节均值约 0.28（实测 0.2813）。
     let notes = vec![note(0.0, 4.0, 60, 100, 0, false)];
     let overview = analyze_song_overview(&score_with(notes), None);
     assert_eq!(overview.song_meta.total_bars, 1);
@@ -448,10 +354,6 @@ fn single_note_tension_known_value() {
 
 #[test]
 fn minor_second_raises_tension() {
-    // 第一小节 C4 全音符，第二小节 C4+C#4 全音符（C 大调）：
-    // 小二度同时抬高粗糙度、五度圈偏移、密度与响度代理，滤波前张力上升约 0.10；
-    // 但 0.10 < σ_v = 0.18，双边滤波会显著抹平这一跳变（设计稿 §3.4 只保证
-    // > 0.25 的跳变被保留），实测小节均值上升约 0.044，故门取 0.03。
     let notes = vec![
         note(0.0, 4.0, 60, 100, 0, false),
         note(4.0, 4.0, 60, 100, 0, false),
@@ -495,8 +397,6 @@ fn marker_sections_label_bars() {
 
 #[test]
 fn diagnostics_low_mid_buildup() {
-    // 8 小节、300 Hz 主导（幅 0.3）+ 1000 Hz 微弱（幅 0.02）：
-    // Band 3 比其余频段均值高 10 dB 以上，持续 8 小节 → 应报 low_mid_buildup [1, 8]。
     let mut samples = Vec::with_capacity(48_000 * 16 * 2);
     for i in 0..48_000 * 16 {
         let p300 = std::f64::consts::TAU * 300.0 * i as f64 / 48_000.0;
@@ -523,7 +423,6 @@ fn diagnostics_low_mid_buildup() {
         anomaly.description
     );
 
-    // 对照：1000 Hz 独奏 8 小节，Band 3 不超标 → 不应报 low_mid_buildup。
     let samples = sine_stereo(0.3, 1000.0, 48_000.0, 48_000 * 16);
     let audio = AudioInput {
         samples: &samples,
@@ -541,9 +440,6 @@ fn diagnostics_low_mid_buildup() {
 
 #[test]
 fn diagnostics_compression_squash() {
-    // 8 小节谱面力度 30→120 爬升，渲染音频恒定 −20 LUFS 正弦：
-    // 力度升 0.71、LUFS 几乎不动 → 应报 compression_squash [2, 8]
-    //（[1, 4] 窗口因第一小节无短时读数而跳过）。
     let mut notes = Vec::new();
     for (bar, velocity) in [30u8, 43, 56, 69, 82, 95, 108, 120].iter().enumerate() {
         notes.push(note(bar as f32 * 4.0, 4.0, 60, *velocity, 0, false));
@@ -562,7 +458,6 @@ fn diagnostics_compression_squash() {
     let anomaly = found.expect("力度爬升 + LUFS 平头应报 compression_squash");
     assert_eq!(anomaly.bars, [2, 8], "压扁区间应为 [2, 8]");
 
-    // 对照：渲染响度随谱面力度同步爬升（每小节幅度 0.02→0.23）→ 不应报。
     let mut samples = Vec::with_capacity(48_000 * 16 * 2);
     for i in 0..48_000 * 16 {
         let bar = i / (48_000 * 2);
@@ -586,7 +481,6 @@ fn diagnostics_compression_squash() {
 
 #[test]
 fn output_shape_matches_design_schema() {
-    // 4 小节谱面 + 8 秒音频：核对 §8.2 的顶层形状与列式等长。
     let mut notes = Vec::new();
     for bar in 0..4 {
         notes.push(note(bar as f32 * 4.0, 4.0, 60, 100, 0, false));
@@ -616,15 +510,11 @@ fn output_shape_matches_design_schema() {
     assert_eq!(overview.song_meta.base_bpm, 120.0);
     assert_eq!(overview.song_meta.key_signature, "C major");
     assert_eq!(overview.song_meta.profile, "default");
-    // 有效权重由方差自适应定（本夹具有 8 秒音频：响度从哨兵爬到 −20 LUFS，
-    // 是唯一活跃特征；其余四维死 ⇒ [0.65, 0.10, 0.10, 0.075, 0.075]）：
-    // 此处只断言和为 1 且各维在 [0, 1] 内，精确值由方差自适应专测钉死。
     let weight_sum: f32 = overview.effective_weights.iter().sum();
     assert!(
         (weight_sum - 1.0).abs() < 1e-6,
         "有效权重和须为 1.0，实际 {weight_sum}"
     );
-    // 断言审计（R115）：`.all(` 须有界 —— 权重数组 5 维，先钉长度再断言取值。
     assert_eq!(overview.effective_weights.len(), 5);
     assert!(
         overview
@@ -671,7 +561,6 @@ fn output_shape_matches_design_schema() {
 
 #[test]
 fn analyze_is_deterministic() {
-    // 同一输入两次分析逐位相等（固定锚点 + BTreeSet 轨道统计，无随机源）。
     let notes = vec![
         note(0.0, 4.0, 60, 100, 0, false),
         note(4.0, 4.0, 61, 90, 1, false),
@@ -688,14 +577,9 @@ fn analyze_is_deterministic() {
 }
 
 /// 三个 timing probe 的耗时预算（设计目标 < 30 ms；当前实测可达口径 800 ms，见文件头）。
-///
-/// 探针跑出 `best` 之后**必须**拿它跟这个预算比：超了当场 panic（响亮失败），
-/// 不做"只打印不判定"的记录。机器噪声大时可用 `SONG_OVERVIEW_BUDGET_MS` 临时放宽，
-/// 但生效预算会打进日志（`TIMING-GATE` 行），不会静默变宽。
 const TIMING_BUDGET_MS: u128 = 800;
 
 /// 读生效预算：默认 [`TIMING_BUDGET_MS`]；`SONG_OVERVIEW_BUDGET_MS` 可覆盖
-/// （只用于慢机器上区分"实现退化"与"机器慢"，CI 不设该变量）。
 fn timing_budget_ms() -> u128 {
     match std::env::var("SONG_OVERVIEW_BUDGET_MS") {
         Ok(raw) => raw
@@ -728,10 +612,6 @@ fn assert_within_timing_budget(probe: &str, best: std::time::Duration) {
 }
 
 /// 4 分钟全曲纯计算耗时实测（`#[ignore]`：只在 release 档手动跑，不进常规套件）。
-///
-/// 目标 < 30 ms（设计稿 §9.1，realfft 口径）。实测见下：FFT 已换 realfft；
-/// 剩余耗时主要在逐帧频段映射、LUFS 双二阶滤波与交错声道拆分（均为线性成本，
-/// 非二次）。整曲哈希缓存使该耗时每版歌曲只付一次。
 #[test]
 #[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (budget 800 ms)"]
 fn four_minute_timing_probe() {
@@ -761,9 +641,6 @@ fn four_minute_timing_probe() {
 }
 
 /// 真实歌曲规模夹具（(c) 30 ms 量测口径）：120 小节、4/4、120 BPM、8 轨、
-/// 约 12,000 个音符（4 轨十六分音符 + 2 轨八分音符 + 1 轨四分音符 + 1 轨
-/// 打击十六分音符）；音频为 4 分钟 48 kHz 立体声、5 个正弦分量叠加
-/// （110/220/440/880/1760 Hz，模拟多乐器频谱共存，非单频正弦）。
 fn dense_song_fixture() -> (ScoreInput, Vec<f32>) {
     let mut notes = Vec::new();
     for bar in 0..120u32 {
@@ -823,7 +700,6 @@ fn dense_song_fixture() -> (ScoreInput, Vec<f32>) {
 }
 
 /// (c) 量测探针：真实规模稠密谱面 + 4 分钟多分量音频，无分轨。
-/// 跑 3 次取最小值（去掉首跑缓存/分页噪声）。`#[ignore]`，release 档手动跑。
 #[test]
 #[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (budget 800 ms)"]
 fn dense_song_timing_probe() {
@@ -851,7 +727,6 @@ fn dense_song_timing_probe() {
 }
 
 /// (c) 量测探针：真实规模 + 6 条分轨（分轨频率打架路径全开）。
-/// 每条分轨为 4 分钟单频正弦（110–660 Hz 各一），增益 0.08。
 #[test]
 #[ignore = "release-only timing probe; run scripts/gates/check_song_overview_timing.sh (budget 800 ms)"]
 fn dense_song_with_stems_timing_probe() {
@@ -896,13 +771,6 @@ fn dense_song_with_stems_timing_probe() {
     assert_within_timing_budget("dense+stems", best);
 }
 
-// ===========================================================================
-// Phase 2（设计稿 §3.5 / §3.6 / §5.1）：曲风预设 3 档、方差自适应权重、
-// 期望结构包络带与偏离告警。谱面力度列（§5.1 虚线的数据源）是既有列，
-// 其数值由 `score_dyn` 的既有判据钉住（单音 / 爬升两测），虚线本身由
-// 面板集成测试 ㉕ 断言。
-// ===========================================================================
-
 #[test]
 fn profile_weights_are_exact_and_sum_to_one() {
     assert_eq!(
@@ -943,8 +811,6 @@ fn profile_weights_are_exact_and_sum_to_one() {
 
 #[test]
 fn adaptive_weights_known_answers() {
-    // 密度与和声死（σ ≤ 0.05）：各衰减 50%，腾出 0.10 + 0.075 = 0.175，
-    // 按活跃特征（响度 0.30、音区 0.20、配器 0.15，和 0.65）占比重分。
     let out = adaptive_weights(
         [0.30, 0.20, 0.20, 0.15, 0.15],
         [0.10, 0.02, 0.10, 0.03, 0.10],
@@ -968,17 +834,14 @@ fn adaptive_weights_known_answers() {
         "自适应后权重和须为 1.0，实际 {sum}"
     );
 
-    // 全活跃 ⇒ 原权重一位不动。
     assert_eq!(
         adaptive_weights([0.30, 0.20, 0.20, 0.15, 0.15], [0.10; 5]),
         [0.30, 0.20, 0.20, 0.15, 0.15]
     );
-    // 全死 ⇒ 重归一回原权重（均匀 × 0.5 后再 ÷ 0.5）。
     assert_eq!(
         adaptive_weights([0.30, 0.20, 0.20, 0.15, 0.15], [0.0; 5]),
         [0.30, 0.20, 0.20, 0.15, 0.15]
     );
-    // σ 恰为 0.05 视为死（≤ 门限）。
     let out = adaptive_weights(
         [0.30, 0.20, 0.20, 0.15, 0.15],
         [0.05, 0.10, 0.10, 0.10, 0.10],
@@ -991,7 +854,6 @@ fn adaptive_weights_known_answers() {
 }
 
 /// 包络带上下沿的近似比较（f32 舍入：L2 上沿算出 0.45000002，字面 0.45
-/// 是另一位 f32；逐位相等会把舍入当失败）。
 fn assert_band(level: u8, want_lo: f32, want_hi: f32) {
     let (lo, hi) = envelope_band(level).expect("1–5 级必须有带");
     assert!(
@@ -1032,11 +894,6 @@ fn envelope_band_known_answers() {
 }
 
 /// 4 小节高低音区交替全音符（高区：84/72 交替；低区：36/48 交替；同力度、
-/// 同节奏、无音频）：音区是唯一活跃特征（σ_P ≈ 0.08 > 0.05），其余四维
-/// 逐拍恒定（响度 σ ≈ 0.03、密度 σ ≈ 0.026、和声与配器 σ = 0）⇒ 死特征
-/// 各减半、腾出的一半全归音区 ⇒ 音区有效权重 = 档权重 + 0.5×(1 − 档权重)：
-/// Default 0.60、Orchestral 0.65、Electronic 0.55；其余四维 = 档权重 × 0.5。
-/// 两谱面除音区外逐拍完全相同 ⇒ 张力差 = 音区有效权重 × 音区均值差（0.75）。
 fn alternating_register_gap(profile: TensionProfile) -> (f32, [f32; 5]) {
     let score = |high: bool| {
         let (a, b) = if high { (84, 72) } else { (36, 48) };
@@ -1069,7 +926,6 @@ fn alternating_register_gap(profile: TensionProfile) -> (f32, [f32; 5]) {
 
 #[test]
 fn profile_changes_the_register_gap_by_its_pitch_weight() {
-    // 音区有效权重（唯一活跃特征 ⇒ 档权重 + 0.5×(1 − 档权重)），逐位钉死。
     let (default_gap, default_weights) = alternating_register_gap(TensionProfile::Default);
     assert!(
         (default_weights[2] - 0.60).abs() < 1e-4,
@@ -1088,8 +944,6 @@ fn profile_changes_the_register_gap_by_its_pitch_weight() {
         "Electronic 档音区有效权重应为 0.55，实际 {:?}",
         electronic_weights
     );
-    // 张力差 = 音区有效权重 × 0.75（音区均值差），排序与权重排序一致。
-    // 双边滤波的值域权重会轻微压缩差值，门取理论值的 0.9 倍。
     assert!(
         default_gap > 0.60 * 0.75 * 0.9,
         "Default 档高低音区张力差应约 0.45，实际 {default_gap}"
@@ -1106,10 +960,6 @@ fn profile_changes_the_register_gap_by_its_pitch_weight() {
 
 #[test]
 fn variance_adaptation_halves_dead_features_end_to_end() {
-    // 8 小节 C4 全音符，力度 30 / 120 隔小节交替：音区、和声、配器三维
-    // 逐拍恒定（σ = 0，必死）；响度随力度大幅波动（σ > 0.05，必活）；
-    // 密度只随窗口长短微动（σ ≈ 0.027 < 0.05，死）。死特征权重各减半，
-    // 腾出的 0.35 全归响度：有效权重 = [0.65, 0.10, 0.10, 0.075, 0.075]。
     let mut notes = Vec::new();
     for bar in 0..8 {
         let velocity = if bar % 2 == 0 { 30 } else { 120 };
@@ -1127,7 +977,6 @@ fn variance_adaptation_halves_dead_features_end_to_end() {
     }
     let sum: f32 = weights.iter().sum();
     assert!((sum - 1.0).abs() < 1e-6, "有效权重和须为 1.0，实际 {sum}");
-    // 断言审计（R115）：`.all(` 须有界 —— 8 小节张力列，先钉长度再断言取值。
     assert_eq!(overview.bar_series.tension.len(), 8);
     assert!(
         overview
@@ -1162,8 +1011,6 @@ fn four_bar_score_with_markers() -> ScoreInput {
 
 #[test]
 fn envelope_band_and_deviation_from_expected_levels() {
-    // 期望等级表经选项传入：Intro L3（带 [0.35, 0.65]）、Chorus L5（带 [0.75, 1.0]）。
-    // 四小节同音符的张力约 0.425：Intro 带内（偏离 0），Chorus 带下偏离约 0.325 > 0.15 ⇒ 告警 [3, 4]。
     let mut options = AnalysisOptions::default();
     options.expected_levels.insert("Intro".to_string(), 3);
     options.expected_levels.insert("Chorus".to_string(), 5);
@@ -1196,9 +1043,7 @@ fn envelope_band_and_deviation_from_expected_levels() {
         anomaly.description
     );
 
-    // 对照：无期望等级表 ⇒ 全哨兵、无偏离、无该类异常。
     let plain = analyze_song_overview(&four_bar_score_with_markers(), None);
-    // 断言审计（R115）：`.all(` 须有界 —— 4 小节三列，先钉长度再断言取值。
     assert_eq!(plain.bar_series.envelope_lo.len(), 4);
     assert_eq!(plain.bar_series.envelope_hi.len(), 4);
     assert_eq!(plain.bar_series.target_deviation.len(), 4);
@@ -1222,8 +1067,6 @@ fn envelope_band_and_deviation_from_expected_levels() {
         plain.bar_series.target_deviation.iter().all(|&v| v == 0.0),
         "无标注时偏离全为 0"
     );
-    // 断言审计（R115）：`diagnostics()` 是方法调用接收者、无字段长度可钉 ——
-    // 改写成计数断言（不含 `.all(`，不产生无界站点），语义与原断言同一条。
     assert_eq!(
         plain
             .diagnostics()
@@ -1234,12 +1077,10 @@ fn envelope_band_and_deviation_from_expected_levels() {
         "无标注时不应报 envelope_deviation"
     );
 
-    // 对照：越界等级（9）与未知段落名忽略 ⇒ 同样无带。
     let mut bad = AnalysisOptions::default();
     bad.expected_levels.insert("Chorus".to_string(), 9);
     bad.expected_levels.insert("Bridge".to_string(), 5);
     let overview = analyze_song_overview_with_options(&four_bar_score_with_markers(), None, &bad);
-    // 断言审计（R115）：`.all(` 须有界 —— 4 小节包络下沿，先钉长度再断言取值。
     assert_eq!(overview.bar_series.envelope_lo.len(), 4);
     assert!(
         overview
@@ -1253,14 +1094,12 @@ fn envelope_band_and_deviation_from_expected_levels() {
 
 #[test]
 fn envelope_level_on_the_marker_itself_works() {
-    // 等级直接写在 Marker 上（不经选项表）同样出带：Intro L1 ⇒ [0, 0.25]。
     let mut score = four_bar_score_with_markers();
     score.markers[0].expected_level = Some(1);
     let overview = analyze_song_overview(&score, None);
     assert_eq!(overview.bar_series.envelope_lo[0], 0.0);
     assert_eq!(overview.bar_series.envelope_hi[0], 0.25);
     assert_eq!(overview.bar_series.envelope_lo[2], NO_ENVELOPE);
-    // 选项表匹配到的 Marker 以表为准（Intro 改 L5）。
     let mut options = AnalysisOptions::default();
     options.expected_levels.insert("Intro".to_string(), 5);
     let overview = analyze_song_overview_with_options(&score, None, &options);
@@ -1269,8 +1108,6 @@ fn envelope_level_on_the_marker_itself_works() {
 }
 
 /// 由 14 维行（张力、LUFS、谱面力度、旋律 Onset 率、占空比、打击 Onset 率、
-/// 8 频段 dB）拼一条 `BarSeries`（只为 `analyze_repetition` 的已知答案测试；
-/// 不进 14 维的列（色相、瞬时 LUFS、包络列）填与分析无关的固定值）。
 fn series_from_rows(rows: &[[f32; 14]]) -> yeban_dsp::song_overview::BarSeries {
     let n = rows.len();
     yeban_dsp::song_overview::BarSeries {
@@ -1305,7 +1142,6 @@ fn assert_similarity_one(value: f32) {
 
 #[test]
 fn repetition_identical_rows_are_similarity_one() {
-    // 8 行全同（非零行）：每对间隔 ≥ 4 的小节相似度均为 1.0。
     let row = [
         0.5, -20.0, 0.5, 2.0, 0.7, 1.0, -18.0, -14.0, -12.0, -11.0, -15.0, -19.0, -24.0, -31.0,
     ];
@@ -1314,10 +1150,7 @@ fn repetition_identical_rows_are_similarity_one() {
     assert_eq!(summary.best_matches[0].bar_a, 1);
     assert_eq!(summary.best_matches[0].bar_b, 5);
     assert_similarity_one(summary.best_matches[0].similarity);
-    // 每小节都有间隔 4 的 1.0 匹配（1↔5、2↔6、3↔7、4↔8）⇒ 机械指数 1.0。
     assert_eq!(summary.mechanical_index, 1.0);
-    // 滞后 4 的对角线长 4（5–8 对 1–4）；滞后 ≥ 5 的对角线至多 3 小节，
-    // 天然不成段 ⇒ 恰一段。
     assert_eq!(summary.repeated_passages.len(), 1);
     assert_eq!(summary.repeated_passages[0].bars, [5, 8]);
     assert_eq!(summary.repeated_passages[0].source_bars, [1, 4]);
@@ -1326,7 +1159,6 @@ fn repetition_identical_rows_are_similarity_one() {
 
 #[test]
 fn repetition_four_bar_verbatim_repeat_is_reported() {
-    // 前 4 小节各不相同（张力/LUFS/力度逐小节拉开），后 4 小节逐字重复前 4 小节。
     let a = [
         [
             0.1, -30.0, 0.2, 1.0, 0.5, 0.5, -20.0, -16.0, -14.0, -12.0, -16.0, -20.0, -25.0, -32.0,
@@ -1348,7 +1180,6 @@ fn repetition_four_bar_verbatim_repeat_is_reported() {
     assert_eq!(summary.repeated_passages[0].source_bars, [1, 4]);
     assert_similarity_one(summary.repeated_passages[0].mean_similarity);
     assert_eq!(summary.mechanical_index, 1.0);
-    // 前 4 对 best_matches 是四组 1.0 的对角对（小节号升序）。
     assert_eq!(summary.best_matches.len(), 5);
     for (index, (a, b)) in [(1, 5), (2, 6), (3, 7), (4, 8)].iter().enumerate() {
         assert_eq!(summary.best_matches[index].bar_a, *a);
@@ -1359,9 +1190,6 @@ fn repetition_four_bar_verbatim_repeat_is_reported() {
 
 #[test]
 fn repetition_single_bar_repeat_is_not_reported() {
-    // 8 行：中性底（LUFS −70、频段 −120 dB ⇒ 归一化全 0）上每行只在一个
-    // 维度上为 1；只有第 1 行与第 5 行同维（张力）。其余任意两行支撑不交 ⇒
-    // 相似度恰为 0.0。
     let mut rows = [[0.0f32; 14]; 8];
     for row in rows.iter_mut() {
         row[1] = -70.0;
@@ -1380,9 +1208,7 @@ fn repetition_single_bar_repeat_is_not_reported() {
     assert_eq!(summary.best_matches[0].bar_b, 5);
     assert_similarity_one(summary.best_matches[0].similarity);
     assert_eq!(summary.best_matches[1].similarity, 0.0);
-    // 只有 1、5 两小节的最佳非邻匹配 ≥ 0.95 ⇒ 机械指数 2/8。
     assert_eq!(summary.mechanical_index, 0.25);
-    // 滞后 4 的对角线上只有第 5 小节撞分（长 1），不成段。
     assert!(summary.repeated_passages.is_empty());
 }
 
@@ -1396,10 +1222,6 @@ fn repetition_empty_series_is_empty() {
 
 #[test]
 fn repetition_verbatim_chorus_is_flagged_end_to_end() {
-    // 16 小节：同一 4 小节型（每小节 4 个四分音符，音高按小节位 60/62/64/66，
-    // 力度 80）连排 4 遍。中间 14 小节（2–15）各有间隔 4 的逐位相同对照 ⇒
-    // 机械指数至少 14/16；滞后 4 的对角线上有长 10 的 1.0 段 ⇒ 必有一段。
-    // （首尾两小节的冷启动/截断边效应只影响段的起止，不影响"有段"。）
     let mut notes = Vec::new();
     for bar in 0..16 {
         let midi = 60 + (bar % 4) as u8 * 2;
@@ -1436,10 +1258,6 @@ fn repetition_verbatim_chorus_is_flagged_end_to_end() {
 
 #[test]
 fn repetition_no_passage_for_short_song() {
-    // 7 小节：同一 4 小节型连排，第 5–7 小节是该型的头 3 小节。
-    // 结构界：滞后 4 的对角线最长 7 − 4 = 3 小节 < MIN_REPEAT_BARS，
-    // 任何滞后都成不了段 ⇒ 不报段落、不报异常（与相似度值无关）。
-    // 贯穿变化的曲子不报段落，靠真实材料耳验裁决（设计稿 §5），不在此断言。
     let mut notes = Vec::new();
     for bar in 0..7 {
         let midi = 60 + (bar % 4) as u8 * 2;
@@ -1479,7 +1297,6 @@ fn stem<'a>(id: &'a str, name: &'a str, samples: &'a [f32]) -> StemInput<'a> {
 }
 
 /// 两轨同频段正弦（300 Hz 与 400 Hz，同在 Band 3：250–500 Hz）→ 重叠度 ≈ 1
-///（等能，重档；全曲与小节总体重叠度也 ≈ 1）。
 #[test]
 fn clash_same_band_two_sines_flagged() {
     let mix = two_sine_stereo(0.2, 300.0, 400.0, 48_000.0, 48_000 * 2);
@@ -1537,7 +1354,6 @@ fn clash_same_band_two_sines_flagged() {
 }
 
 /// 两轨不同频段正弦（300 Hz 在 Band 3，3000 Hz 在 Band 6）→ 不计重叠
-///（对方频段能量低于相对门限，不参评）。
 #[test]
 fn clash_different_bands_not_flagged() {
     let mix = two_sine_stereo(0.2, 300.0, 3000.0, 48_000.0, 48_000 * 2);
@@ -1598,7 +1414,6 @@ fn clash_single_stem_not_flagged() {
 }
 
 /// 同频段但差距 > 6 dB（0.3 vs 0.1，约 9.5 dB）→ 仍计入，轻档
-///（Wang 13:17：6 dB 不再是硬门限；重叠度 ≈ (0.1/0.3)² ≈ 0.11）。
 #[test]
 fn clash_gap_beyond_6db_counted_as_mild() {
     let mix = two_sine_stereo(0.2, 300.0, 400.0, 48_000.0, 48_000 * 2);
@@ -1695,10 +1510,6 @@ fn no_stems_gives_empty_clash_summary() {
     assert!(overview.frequency_clash.bar_overlaps.is_empty());
 }
 
-// ===========================================================================
-// Follow-ons (b)：小节级双键哈希 + 分轨增量重算（设计稿 §9.2 / §9.3）。
-// ===========================================================================
-
 /// 8 小节谱面：轨 0 每小节一音；轨 1 只在第 5 小节（下标 4）一音。
 fn hash_fixture_score() -> ScoreInput {
     let mut notes = Vec::new();
@@ -1710,8 +1521,6 @@ fn hash_fixture_score() -> ScoreInput {
 }
 
 /// 双键失效矩阵（设计稿 §9.3）：改一音 ⇒ 谱面键只变该小节、音频键只变
-/// [k, k+1]；改 BPM ⇒ 谱面键全不变、音频键全变；改 Marker 标签 ⇒ 双键
-/// 全不变；换只在第 5 小节发声的轨的指纹 ⇒ 音频键只变第 5、6 小节。
 #[test]
 fn bar_hashes_follow_design_invalidation_matrix() {
     let base = hash_fixture_score();
@@ -1719,7 +1528,6 @@ fn bar_hashes_follow_design_invalidation_matrix() {
     let base_hashes = bar_hashes(&base, &no_fingerprints);
     assert_eq!(base_hashes.len(), 8, "8 小节应有 8 对双键");
 
-    // 改第 3 小节（下标 2）一个音符的音高。
     let mut changed = base.clone();
     changed.notes[2].midi = 61;
     let changed_hashes = bar_hashes(&changed, &no_fingerprints);
@@ -1740,7 +1548,6 @@ fn bar_hashes_follow_design_invalidation_matrix() {
         "score_bar_hash 与 bar_hashes 的谱面键同口径"
     );
 
-    // 改 BPM：谱面键全不变，音频键全变。
     let mut retempered = base.clone();
     retempered.tempo_map = vec![TempoChange {
         beat: 0.0,
@@ -1758,7 +1565,6 @@ fn bar_hashes_follow_design_invalidation_matrix() {
         );
     }
 
-    // 改 Marker 标签：双键全不变。
     let mut relabelled = base.clone();
     relabelled.markers = vec![SectionMarker {
         bar: 1,
@@ -1768,7 +1574,6 @@ fn bar_hashes_follow_design_invalidation_matrix() {
     let relabelled_hashes = bar_hashes(&relabelled, &no_fingerprints);
     assert_eq!(relabelled_hashes, base_hashes, "改 Marker 标签双键须全不变");
 
-    // 换轨 1 的指纹（轨 1 只在第 5 小节发声）：音频键只变第 5、6 小节。
     let mut fingerprints = std::collections::BTreeMap::new();
     fingerprints.insert(1u32, 42u64);
     let fingerprinted = bar_hashes(&base, &fingerprints);
@@ -1783,10 +1588,8 @@ fn bar_hashes_follow_design_invalidation_matrix() {
 }
 
 /// 增量打架检测：冷缓存与全量逐位一致；暖缓存全复用；改一音只重算
-/// [k, k+1] 两小节的分轨；换一条分轨的指纹只重算该轨全部小节。
 #[test]
 fn clash_cached_matches_full_and_recomputes_only_dirty_bars() {
-    // 8 小节 / 32 拍：轨 0、轨 1 每小节各一音（谱面只定小节网格与速度）。
     let mut notes = Vec::new();
     for bar in 0..8u32 {
         notes.push(note(bar as f32 * 4.0, 1.0, 60, 100, 0, false));
@@ -1833,7 +1636,6 @@ fn clash_cached_matches_full_and_recomputes_only_dirty_bars() {
     assert_eq!(warm_stats.computed_beats, 0, "暖缓存：零重算");
     assert_eq!(warm_stats.reused_beats, 64);
 
-    // 改第 3 小节（下标 2）一个音符 ⇒ 每轨重算 [2, 3] 两小节 = 8 拍。
     let mut changed = score.clone();
     changed.notes[4].midi = 61; // notes[4] 是第 3 小节轨 0 的音符
     let (after_edit, edit_stats) = analyze_song_overview_with_stems_cached(
@@ -1857,7 +1659,6 @@ fn clash_cached_matches_full_and_recomputes_only_dirty_bars() {
     );
     assert_eq!(edit_stats.reused_beats, 48);
 
-    // 换轨 A 的指纹（模拟换音色/EQ）⇒ 只重算轨 A 的 32 拍。
     let (after_fp, fp_stats) = analyze_song_overview_with_stems_cached(
         &changed,
         Some(&audio),

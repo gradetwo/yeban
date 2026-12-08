@@ -1,8 +1,5 @@
 import { Theme, PersonaMode, Tokens, TooltipBubble, ImeAwareTextInput } from "tokens.slint";
 
-// 节拍器音量步进（百分比 0..=100，步长 5）。宿主是唯一的事实源：本控件只把
-// 用户点到的**目标值**回送，夹紧与落盘都在 `host.rs` 的 `set-metronome-volume` 臂。
-// 主栏（宽档）与 ⋯ 弹层（窄档）各实例化一次，`id-suffix` 由调用方给，避免重复节点。
 component MetronomeVolumeControl inherits Rectangle {
     in property <int> value: 100;
     in property <string> id-suffix: "";
@@ -113,11 +110,7 @@ component MetronomeVolumeControl inherits Rectangle {
     }
 }
 
-// =========================================================================
-// UNIFIED VECTOR ICONS (1.2px - 1.5px Stroke, Geometric, Professional DAW Style)
-// =========================================================================
 
-// --- 1. Zone Visibility Toggles ---
 
 component IconInspectorToggle inherits Rectangle {
     in property <bool> active: false;
@@ -127,7 +120,6 @@ component IconInspectorToggle inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // Window frame
     Rectangle {
         x: 0;
         y: 0;
@@ -138,7 +130,6 @@ component IconInspectorToggle inherits Rectangle {
         border-color: root.active ? root.active-color : root.inactive-color;
         background: transparent;
 
-        // Left inspector panel
         Rectangle {
             x: 1.2px;
             y: 1.2px;
@@ -148,7 +139,6 @@ component IconInspectorToggle inherits Rectangle {
             background: root.active ? root.active-color : root.inactive-color.with-alpha(0.3);
         }
 
-        // Inner divider
         Rectangle {
             x: 4.8px;
             y: 1.2px;
@@ -157,7 +147,6 @@ component IconInspectorToggle inherits Rectangle {
             background: root.active ? root.active-color : root.inactive-color.with-alpha(0.6);
         }
 
-        // Arranger content ghost lines
         Rectangle {
             x: 6.5px;
             y: 3px;
@@ -235,7 +224,6 @@ component IconLowerDockToggle inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // Window frame
     Rectangle {
         x: 0;
         y: 0;
@@ -246,7 +234,6 @@ component IconLowerDockToggle inherits Rectangle {
         border-color: root.active ? root.active-color : root.inactive-color;
         background: transparent;
 
-        // Arranger content ghost lines in upper section
         Rectangle {
             x: 2px;
             y: 2px;
@@ -264,7 +251,6 @@ component IconLowerDockToggle inherits Rectangle {
             background: root.inactive-color.with-alpha(0.35);
         }
 
-        // Inner horizontal divider
         Rectangle {
             x: 1.2px;
             y: 7px;
@@ -273,7 +259,6 @@ component IconLowerDockToggle inherits Rectangle {
             background: root.active ? root.active-color : root.inactive-color.with-alpha(0.6);
         }
 
-        // Lower dock panel
         Rectangle {
             x: 1.2px;
             y: 8px;
@@ -293,7 +278,6 @@ component IconControlRoomToggle inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // Window frame
     Rectangle {
         x: 0;
         y: 0;
@@ -304,7 +288,6 @@ component IconControlRoomToggle inherits Rectangle {
         border-color: root.active ? root.active-color : root.inactive-color;
         background: transparent;
 
-        // Arranger content ghost lines
         Rectangle {
             x: 2px;
             y: 3px;
@@ -322,7 +305,6 @@ component IconControlRoomToggle inherits Rectangle {
             background: root.inactive-color.with-alpha(0.35);
         }
 
-        // Inner divider
         Rectangle {
             x: 8.2px;
             y: 1.2px;
@@ -331,7 +313,6 @@ component IconControlRoomToggle inherits Rectangle {
             background: root.active ? root.active-color : root.inactive-color.with-alpha(0.6);
         }
 
-        // Right control room panel
         Rectangle {
             x: 9.2px;
             y: 1.2px;
@@ -343,7 +324,6 @@ component IconControlRoomToggle inherits Rectangle {
     }
 }
 
-// --- 2. Edit Tools ---
 
 component IconToolPointer inherits Rectangle {
     in property <bool> selected: false;
@@ -369,7 +349,6 @@ component IconToolRange inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // Left bracket
     Rectangle {
         x: 1.5px;
         y: 1px;
@@ -395,7 +374,6 @@ component IconToolRange inherits Rectangle {
         background: root.icon-color;
     }
 
-    // Center span
     Rectangle {
         x: 4.5px;
         y: 5.2px;
@@ -405,7 +383,6 @@ component IconToolRange inherits Rectangle {
         background: root.icon-color;
     }
 
-    // Right bracket
     Rectangle {
         x: 10.7px;
         y: 1px;
@@ -469,7 +446,6 @@ component IconToolDraw inherits Rectangle {
     }
 }
 
-// --- 3. Workspace Persona Switchers ---
 
 component IconPersonaDefault inherits Rectangle {
     in property <bool> selected: false;
@@ -478,7 +454,6 @@ component IconPersonaDefault inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // Left Inspector strip
     Rectangle {
         x: 0.5px;
         y: 0.5px;
@@ -487,7 +462,6 @@ component IconPersonaDefault inherits Rectangle {
         border-radius: 1px;
         background: root.icon-color;
     }
-    // Top Arranger block
     Rectangle {
         x: 5px;
         y: 0.5px;
@@ -496,7 +470,6 @@ component IconPersonaDefault inherits Rectangle {
         border-radius: 1px;
         background: root.icon-color;
     }
-    // Bottom Mixer dock
     Rectangle {
         x: 5px;
         y: 6.7px;
@@ -514,7 +487,6 @@ component IconPersonaPerformance inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // 6-pad performance matrix (Clip launcher pads)
     Rectangle { x: 0.5px; y: 0.5px; width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
     Rectangle { x: 5.2px; y: 0.5px; width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
     Rectangle { x: 9.9px; y: 0.5px; width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
@@ -530,18 +502,14 @@ component IconPersonaArranger inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // Track 1
     Rectangle { x: 0.5px; y: 1px; width: 6.5px; height: 2px; border-radius: 0.5px; background: root.icon-color; }
     Rectangle { x: 8px; y: 1px; width: 5.5px; height: 2px; border-radius: 0.5px; background: root.icon-color.with-alpha(0.65); }
 
-    // Track 2
     Rectangle { x: 1.5px; y: 5px; width: 10px; height: 2px; border-radius: 0.5px; background: root.icon-color; }
 
-    // Track 3
     Rectangle { x: 0.5px; y: 9px; width: 5px; height: 2px; border-radius: 0.5px; background: root.icon-color; }
     Rectangle { x: 6.5px; y: 9px; width: 7px; height: 2px; border-radius: 0.5px; background: root.icon-color.with-alpha(0.65); }
 
-    // Playhead line
     Rectangle {
         x: 6px;
         y: 0;
@@ -558,15 +526,12 @@ component IconPersonaMixer inherits Rectangle {
     width: 14px;
     height: 12px;
 
-    // Fader strip 1
     Rectangle { x: 1.8px; y: 0; width: 1.2px; height: 12px; background: root.icon-color.with-alpha(0.45); }
     Rectangle { x: 0.5px; y: 3px; width: 3.8px; height: 3px; border-radius: 0.5px; background: root.icon-color; }
 
-    // Fader strip 2
     Rectangle { x: 6.4px; y: 0; width: 1.2px; height: 12px; background: root.icon-color.with-alpha(0.45); }
     Rectangle { x: 5.1px; y: 7px; width: 3.8px; height: 3px; border-radius: 0.5px; background: root.icon-color; }
 
-    // Fader strip 3
     Rectangle { x: 11px; y: 0; width: 1.2px; height: 12px; background: root.icon-color.with-alpha(0.45); }
     Rectangle { x: 9.7px; y: 4px; width: 3.8px; height: 3px; border-radius: 0.5px; background: root.icon-color; }
 }
@@ -598,7 +563,6 @@ component IconEyeInsight inherits Rectangle {
     }
 }
 
-// --- 5. Transport Cluster Vector Icons ---
 
 component IconTransportRewind inherits Rectangle {
     in property <color> icon-color: Tokens.skin-text-body;
@@ -636,10 +600,6 @@ component IconTransportStop inherits Rectangle {
     }
 }
 
-// 走带播放键的**字形**：未播放 = 实心三角（▶），播放中 = 双竖条（‖）。
-// ⚠ T-FIX-109：此前这里只有三角，播放期间按钮不换形 —— 用户看不出正在播放，
-// 也不知道点下去是暂停。字形只由 `playing`（= 引擎 `TransportReading::state`
-// 的镜面，唯一写者是 `host::apply_transport`）决定，⛔ 不引入第二份状态。
 component IconTransportPlay inherits Rectangle {
     in property <color> icon-color: Tokens.skin-meter-low;
     in property <bool> playing: false;
@@ -656,8 +616,6 @@ component IconTransportPlay inherits Rectangle {
         fill: root.icon-color;
     }
 
-    // 暂停字形：两条 2.5px 竖条，留 1px 中缝，撑满 10×11 的同一画框
-    // （位置按三角同高，⛔ 不做垂直居中微调之外的缩放，避免与停止键视觉重量不一致）。
     Rectangle {
         visible: root.playing;
         x: 1px;
@@ -705,8 +663,6 @@ component IconTransportLoop inherits Rectangle {
     }
 }
 
-// 节拍器字形：梯形机身 + 摆杆 + 顶端摆锤。开态由按钮底色/边框表达，
-// 字形本身只随 hover 调亮度（与同栏 stop/play/record 的笔触重量一致）。
 component IconTransportMetronome inherits Rectangle {
     in property <color> icon-color: Tokens.skin-text-dim;
     width: 12px;
@@ -745,8 +701,6 @@ struct LaunchQuantizationOption {
     label: string,
 }
 
-// T-FIX-2006457: playback-marker jump-list row (host projects the project's
-// markers into this; display is "name - tick").
 export struct MarkerListItem {
     id: string,
     label: string,
@@ -763,7 +717,6 @@ export component TransportHeaderBar inherits Rectangle {
     in-out property <string> active-tool: "pointer"; // pointer, range, split, draw
     in-out property <bool> is-playing: false;
     in-out property <bool> is-recording: false;
-    // ⭐ T-FIX-1909：录音中的 live 状态（宿主写入；本栏只读展示）。
     in property <bool> record-count-in-visible: false;
     in property <string> record-count-in-seconds: "";
     in property <bool> record-gap-warning-visible: false;
@@ -771,29 +724,15 @@ export component TransportHeaderBar inherits Rectangle {
     in property <int> record-gap-total-ms: 0;
     in property <int> record-gap-max-ms: 0;
     in property <string> record-gap-ratio: "";
-    // ⭐ T-FIX-2005061（返工 T-FIX-2004686 ← T-FIX-557）：预备拍小节数镜面（文档
-    //     `transport.count_in_bars`，0 = 关）。唯一写者是宿主 `apply_view`
-    //     （`ui.set_count_in_bars`，每次重投影回填）；按钮点击走与菜单/快捷键同一个
-    //     `command-execute("transport-count-in")` 落点，⛔ 不另写 toggle 逻辑。
     in-out property <int> count-in-bars: 0;
     callback cycle-count-in();
-    // ⭐ T-FIX-2006051：输入监听开关镜面（引擎 `InputMonitorControls` 的 UI 面）。
-    //    唯一写者是宿主（`set_input_monitor_enabled` 翻转后 `sync_input_monitor_view`
-    //    回填；`input-monitor-status` 由宿主按 `InputMonitorStatus` 译成中文）。
-    //    按钮与走带菜单项共用同一个 `command-execute("transport-input-monitor")` 落点，
-    //    ⛔ 不另写 toggle 逻辑。增益不做 UI 入口（引擎默认 unity，见 REPORT §6 残差）。
     in-out property <bool> input-monitor-enabled: false;
     in property <string> input-monitor-status: "";
     callback toggle-input-monitor();
     in-out property <bool> is-looping: true;
-    // 节拍器开/关镜面：唯一写者是 `host::apply_action` 的 `ToggleMetronome` 臂
-    // （`ui.set_metronome_on`）；按钮与 `Cmd/Ctrl+Alt+N` 共用同一个落点。
     in-out property <bool> metronome-on: false;
-    // 节拍器音量镜面（0..=100，百分比）。唯一事实源是文档 `transport.metronome_volume`：
-    // 宿主装配时读一次，之后在提交成功与快照发布那一跳校正；⛔ 界面不自己算音量。
     in-out property <int> metronome-volume: 100;
     in property <int> launch-quantization: 1;
-    // Keep the option order aligned with the host's LaunchQuantization mapping.
     private property <[LaunchQuantizationOption]> quantization-options: [
         { suffix: "off", label: @tr("不量化") },
         { suffix: "bar", label: @tr("1 小节") },
@@ -809,54 +748,25 @@ export component TransportHeaderBar inherits Rectangle {
         root.launch-quantization >= 0 && root.launch-quantization < root.quantization-options.length
         ? root.quantization-options[root.launch-quantization].label : @tr("未知量化档位");
     in-out property <string> timecode-text: "003.02.001";
-    // ⭐ T-FIX-2006184：时间码点击输入编辑态。唯一写者 = 本组件（点击读数置 true，
-    // 回车提交 / Esc 取消置 false）；⛔ 不是工程数据，只是鼠标编辑门。
     in-out property <bool> timecode-editing: false;
-    // 编辑草稿：进入编辑态时从权威 timecode-text 拷入；回车把草稿原样交给宿主
-    // `host::wire_timecode_commit`（解析 / 校验 / SeekTicks 全在宿主），Esc 作废草稿。
-    // ⛔ 草稿不绑回权威读数 —— 敲一半的非法值不得冒充权威时间码。
     property <string> timecode-draft: "001.01.000";
-    // T-FIX-2005575：会话/提交图谱分支名（宿主 `UndoDisplay::branch_label()` 真值）。
-    // 只读展示；无会话时宿主写 `NO_BRANCH_LABEL`（“无分支”）。⛔ 不是 git 分支，
-    // 也没有分支切换 API —— 本属性只喂下面的只读 Text，不做可点选控件。
     in-out property <string> branch-name: @tr("无分支");
-    // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设为 `"—"`）。
-    //    根 → 走带栏单向（app.slint 绑 `root.cycle-range-readout`）；唯一写者是
-    //    宿主的「按选区设循环」落点，栏内只读展示（语言无关的纯数字）。
     in property <string> cycle-range-readout: "—";
-    // T-FIX-2006392：读数盒宽（宿按字形长度算，保证五位 tick 不裁字）。
     in property <length> cycle-range-readout-width: 48px;
     in-out property <int> bpm-val: 124;
     in-out property <string> bpm-display: "124.00";
-    // ⭐ T-FIX-2001986：顶栏 BPM 编辑态。唯一写者 = 本组件（点击读数置 true，
-    // 回车提交 / Esc / 失焦置 false）；⛔ 不是工程数据，只是鼠标编辑门。
     in-out property <bool> bpm-editing: false;
-    // T-FIX-2005384：撤销 / 重做可用态（宿主按 UndoPort 历史单向投影；
-    // ⛔ 界面不自己猜历史，按钮只能用属性给出的状态）。
     in-out property <bool> undo-can-undo: false;
     in-out property <bool> undo-can-redo: false;
-    // 编辑草稿：进入编辑态时从 bpm-display 拷入，回车把它交给宿主提交，Esc 不提交
-    // （草稿随 editing 关闭作废，读数仍是权威 bpm-display）。⛔ 不直接改 bpm-display，
-    // 否则敲一半的非法值会冒充权威读数。
     property <string> bpm-draft: "120.00";
-    // T-FIX-2006456：播放标记重命名编辑门/草稿（与 BPM 草稿同款：草稿只活在界面，
-    // 回车交给宿主提交，Esc 作废；⛔ 草稿不绑权威值）。走带栏没有标记模型，
-    // 草稿起空（目标标记与 old_label 由宿主在提交时解析）。
     in-out property <bool> marker-rename-editing: false;
     property <string> marker-rename-draft: "";
-    // ⭐ T-FIX-2005381：拍号读数（宿主投影）＋编辑门/草稿，形状与 BPM 完全同款。
-    // ⛔ 草稿不绑回权威读数：敲一半的 "5/" 不得冒充工程拍号。
     in-out property <string> time-signature-display: "4/4";
     in-out property <bool> time-signature-editing: false;
     property <string> time-signature-draft: "4/4";
     in-out property <string> scale-text: "—";
-    // T-FIX-1018：下一格的稳定身份由宿主投影（`startup_chooser::key_choice` 闭合表），
-    // 点击只回送身份；⛔ 界面不再持有三个硬编码候选字符串。
     in-out property <string> scale-next-key: "key:none";
 
-    // ⭐ T-FIX-2001986：进入 BPM 编辑态的**唯一落点** —— 无障碍默认动作与鼠标单击
-    // 共用本函数（判据 `every_clickable_control_binds_a_matching_accessibility_action`
-    // 要求两处落点逐字相同）。以权威读数起稿，聚焦并全选输入框。
     public function enter-bpm-edit() {
         if (!root.bpm-editing) {
             root.bpm-draft = root.bpm-display;
@@ -865,9 +775,6 @@ export component TransportHeaderBar inherits Rectangle {
             bpm-input.select-all();
         }
     }
-    // ⭐ T-FIX-2006184：进入时间码编辑态的唯一落点 —— 无障碍默认动作与鼠标单击
-    // 共用本函数（判据 `every_clickable_control_binds_a_matching_accessibility_action`
-    // 要求两处落点逐字相同）。以权威读数起稿，聚焦并全选输入框。
     public function enter-timecode-edit() {
         if (!root.timecode-editing) {
             root.timecode-draft = root.timecode-text;
@@ -876,7 +783,6 @@ export component TransportHeaderBar inherits Rectangle {
             timecode-input.select-all();
         }
     }
-    // ⭐ T-FIX-2005381：进入拍号编辑态的唯一落点（无障碍默认动作与鼠标单击共用）。
     public function enter-time-signature-edit() {
         if (!root.time-signature-editing) {
             root.time-signature-draft = root.time-signature-display;
@@ -885,9 +791,6 @@ export component TransportHeaderBar inherits Rectangle {
             time-signature-input.select-all();
         }
     }
-    // T-FIX-2006456：进入标记重命名编辑态的唯一落点 —— 无障碍默认动作与鼠标单击
-    // 共用本函数（判据 `every_clickable_control_binds_a_matching_accessibility_action`
-    // 要求两处落点逐字相同）。走带栏没有标记模型，草稿起空；聚焦并全选输入框。
     public function enter-marker-rename-edit() {
         if (!root.marker-rename-editing) {
             root.marker-rename-draft = "";
@@ -899,64 +802,39 @@ export component TransportHeaderBar inherits Rectangle {
     in-out property <int> buffer-samples: 128;
     in-out property <int> dsp-cpu-percent: 14;
 
-    // 窄窗分档（Wang 2026-11-17 裁决 F1/F2）：由 MainWindow 按窗口宽算好后传入
-    // （app.slint 的 `transport-*`，绑 Window 自身宽度）。栏内只读这四个布尔
-    // 决定在场性，⛔ 不在本组件里读任何宽度（布局内读宽会成 `layoutinfo-h` 环）。
-    //   - `overflow`（F2）：KEY/SCALE、DSP、BUFFER 离场收进 ⋯ 弹出层；
-    //     BAR/BEAT 与 TEMPO 常显（借鉴 Logic Pro 控制栏的溢出收纳）。
-    //   - F1 收起优先级：`hide-brand`（品牌标）→ `hide-tips`（TIPS）→
-    //     `hide-cmd`（命令面板入口），阈值依次降低、先列的先消失。
     in property <bool> overflow: false;
     in property <bool> hide-brand: false;
     in property <bool> hide-tips: false;
     in property <bool> hide-cmd: false;
-    // ⭐ T-FIX-840：punch 区间状态由走带配置（模型）投影，不在 UI 里另存一份。
-    // -1 = 未设打点。
     in property <int> punch-in-ticks: -1;
     in property <int> punch-out-ticks: -1;
 
     callback toggle-zone(string);
     callback select-tool(string);
     callback toggle-play();
-    // T-FIX-1914：停止键（"停止 (回到起始点)"）的唯一落点 —— 宿主 on_stop
-    // = Stop + SeekTicks(0)，播放/录音中按它必须停并回零，⛔ 只 pause 不算。
     callback stop();
     callback toggle-rec();
     callback toggle-record();
     callback set-punch-in();
     callback set-punch-out();
     callback clear-punch();
-    // ⭐ T-FIX-918：顶栏独立 MIDI 录入入口（与红色音频录音键分离）。
     callback midi-entry();
     callback toggle-loop();
-    // ⭐ T-FIX-889：「按选区设循环」—— 按钮 → app.slint 根回调 → 宿主落点。
     callback set-loop-from-selection();
     callback toggle-metronome();
-    // T-FIX-2005379：播放标记点四个入口。
     callback marker-add();
     callback marker-jump-next();
     callback marker-jump-prev();
     callback marker-delete();
-    // T-FIX-2006456：播放标记重命名入口（参数是用户敲完的新名；目标标记与 old_label 由宿主解析）。
     callback marker-rename(string);
-    // T-FIX-2006457：播放标记跳转列表（宿主按工程标记投影喂入；点击行跳转播放头）。
     in property <[MarkerListItem]> marker-list;
     callback marker-jump-to(string);
-    // 节拍器音量步进落点：参数是**绝对目标值**（0..=100），宿主负责夹紧与提交
-    // `Op::SetTransportConfig`；⛔ 与开关共用同一份走带配置，不另存一份音量。
     callback set-metronome-volume(int);
     callback set-launch-quantization(int);
     callback rewind();
     callback change-bpm(int);
-    // ⭐ T-FIX-2001986：BPM 敲入提交（回车 / accepted）。界面只把用户敲完的
-    // 文本原样交给宿主 `host::wire_bpm_commit`（解析 / 区间校验 / Op::SetTempo
-    // 全在宿主），app.slint 把本回调原样转给主窗口的 `bpm-commit`。
     callback bpm-commit(string);
-    // ⭐ T-FIX-2006184：时间码敲入提交（回车 / accepted）。界面只回送文本，
-    // 解析 / 区间校验 / SeekTicks 全在宿主 `host::wire_timecode_commit`。
     callback timecode-commit(string);
-    /// T-FIX-2005381：拍号敲入提交（回车 / accepted）。界面只回送文本，
-    /// 解析 / 校验 / Op 构造全在宿主 `host::wire_time_signature_commit`。
     callback time-signature-commit(string);
     callback change-scale(string);
     callback hot-swap-buffer(int);
@@ -964,30 +842,18 @@ export component TransportHeaderBar inherits Rectangle {
     callback open-cmd-palette();
     callback toggle-hotspots();
     callback revert-to-last-commit();
-    // T-FIX-1158：主工作区默认面的「打开工程」入口 —— 复用 MainWindow 既有的
-    // `open-project` 回调（与启动选择器 / 原生菜单 / 控制台入口同一落点）。
     callback open-project();
-    // T-FIX-676：顶栏保存入口 —— 复用 MainWindow 既有的 `save-project` 回调
-    // （与 Ctrl+S / 应用菜单同一落点），⛔ 不新造保存路径。
     callback save-project();
-    // T-FIX-2005384：撤销 / 重做按钮 —— 复用 MainWindow 的 undo-step / redo-step
-    // （与菜单、Ctrl+Z、Ctrl+Shift+Z、Ctrl+Y 同一落点），⛔ 不新造撤销实现。
     callback undo-step();
     callback redo-step();
-    // ⭐ T-FIX-1162：主工作区默认可见的导出入口。三条回调由 app.slint 原样
-    // 转发到 `root.command-execute("open-export-wav" | "export-midi" |
-    // "export-stems")` —— 与原生菜单项**同一条分派点**，⛔ 不另写导出实现。
     callback open-export-wav();
     callback export-midi();
     callback export-stems();
-    // ⭐ T-FIX-2005472 F-01：一键冻结当前选中轨（与菜单项共用 command-execute）。
     callback freeze-track();
-    // ⭐ T-FIX-2003176：导出中同一按钮切 STOP；未在途时像素/文案与改动前一致。
     callback cancel-stems-export();
     in-out property <bool> export-stems-exporting: false;
 
     height: 48px;
-    // 二期质感: 栏体走 §10 面板刷 (flat = Theme.header-bg 本身)。
     background: Tokens.texture-physical ? Tokens.panel-brush : Theme.header-bg;
     border-color: Theme.border-subtle;
 
@@ -996,21 +862,14 @@ export component TransportHeaderBar inherits Rectangle {
         padding-right: 12px;
         padding-top: 10px;
         padding-bottom: 10px;
-        // T-FIX-2003128：组间空格由下方两条弹性 spacer 提供（min 24px），
-        // 组内统一 12px ⇒ 组间明显大于组内；外框 spacing 归零避免双计。
         spacing: 0px;
 
-        // 1. Left Logic 12 Island: Brand & Zone Toggles & Edit Tools (Separated Groups)
         HorizontalLayout {
             spacing: 12px;
             alignment: start;
 
-            // Group A: Brand Mark (Official Studio Logo Mark)
             Rectangle {
-                // F1 第一优先收起：窄档离场（品牌名本体在主菜单/启动器仍在）。
                 visible: !root.hide-brand;
-                // 二期质感: 品牌块走 §10 外壳刷。扁平支**不再给背板** (2026-11-19 口径:
-                // 扁平工具条上的图标按钮不许带一块常驻方块, 只剩图标本体; 拟物保留实体铭牌)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : transparent;
                 border-radius: 4px;
                 border-width: Tokens.texture-physical ? 1px : 0px;
@@ -1019,9 +878,6 @@ export component TransportHeaderBar inherits Rectangle {
                 height: 28px;
 
                 Image {
-                    // 横版 lockup：扁平支按栏面亮度选版（浅色栏面用墨色版，深色栏面用纸色版），
-                    // 拟物支只走深色配色故用纸色版；lockup 本体透明底，无黑色方块底。
-                    // 尺寸：扁平 48x36（图面约 42x28）；拟物 37x28（收进铭牌，不溢出）。
                     property <bool> on-light-bg: !Tokens.texture-physical && (Theme.header-bg.red + Theme.header-bg.green + Theme.header-bg.blue) > 384;
                     source: on-light-bg ? @image-url("../../../assets/brand/png/yeban-lockup-light.png") : @image-url("../../../assets/brand/png/yeban-lockup-dark.png");
                     width: Tokens.texture-physical ? 37px : 48px;
@@ -1033,9 +889,7 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: "夜半"; is-visible: brand_touch.has-hover; }
             }
 
-            // Group B: Zone Visibility Toggles (检查器 [I], Clip 矩阵, 底栏 [P/X], 监听室 [F4])
             Rectangle {
-                // 二期质感: 组板走 §10 外壳刷。扁平支 no plate (见品牌块同条注释)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : transparent;
                 border-radius: Theme.radius;
                 border-width: Tokens.texture-physical ? 1px : 0px;
@@ -1047,9 +901,7 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 2px;
                     alignment: center;
 
-                    // 1. 检查器 [I]
                     Rectangle {
-                        // T-FIX-433：touch_insp 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-inspector-button";
                         accessible-label: @tr("检查器与音色库 [I]");
@@ -1072,9 +924,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("检查器与音色库 [I]"); is-visible: touch_insp.has-hover; }
                     }
 
-                    // 2. Clip 矩阵
                     Rectangle {
-                        // T-FIX-433：touch_clip 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-clip-matrix-button";
                         accessible-label: @tr("Clip 激发矩阵");
@@ -1097,9 +947,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("Clip 激发矩阵"); is-visible: touch_clip.has-hover; }
                     }
 
-                    // 3. 底栏 [P/X]
                     Rectangle {
-                        // T-FIX-433：touch_dock 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-lower-dock-button";
                         accessible-label: @tr("统一底栏 (混音控制台/钢琴卷帘) [P / X]");
@@ -1122,9 +970,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("统一底栏 (混音控制台/钢琴卷帘) [P / X]"); is-visible: touch_dock.has-hover; }
                     }
 
-                    // 4. 监听室 [F4]
                     Rectangle {
-                        // T-FIX-433：touch_room 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-control-room-button";
                         accessible-label: @tr("监听控制室与响度计 [F4]");
@@ -1149,9 +995,7 @@ export component TransportHeaderBar inherits Rectangle {
                 }
             }
 
-            // Group C: Edit Tools (选区 [1], 范围 [2], 切分 [3], 画笔 [4])
             Rectangle {
-                // 二期质感: 组板走 §10 外壳刷。扁平支 no plate (见品牌块同条注释)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : transparent;
                 border-radius: Theme.radius;
                 border-width: Tokens.texture-physical ? 1px : 0px;
@@ -1163,9 +1007,7 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 2px;
                     alignment: center;
 
-                    // 选区 [1]
                     Rectangle {
-                        // T-FIX-433：touch_ptr 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-tool-pointer-button";
                         accessible-label: @tr("指针选区工具： 选择与移动 [1]");
@@ -1187,9 +1029,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("指针选区工具： 选择与移动 [1]"); is-visible: touch_ptr.has-hover; }
                     }
 
-                    // 范围 [2]
                     Rectangle {
-                        // T-FIX-433：touch_rng 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-tool-range-button";
                         accessible-label: @tr("力度 / 范围工具 [4]");
@@ -1211,9 +1051,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("力度 / 范围工具 [4]"); is-visible: touch_rng.has-hover; }
                     }
 
-                    // 切分 [3]
                     Rectangle {
-                        // T-FIX-433：touch_splt 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-tool-split-button";
                         accessible-label: @tr("剃刀切分工具 [3]");
@@ -1235,9 +1073,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("剃刀切分工具 [3]"); is-visible: touch_splt.has-hover; }
                     }
 
-                    // 画笔 [2 / B]
                     Rectangle {
-                        // T-FIX-433：touch_drw 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-tool-draw-button";
                         accessible-label: @tr("画笔工具： 绘制音符与自动化 [2 / B]");
@@ -1262,20 +1098,14 @@ export component TransportHeaderBar inherits Rectangle {
             }
         }
 
-        // T-FIX-2003128：左组与中组之间的弹性空格（先到先得地吸收余宽）。
         Rectangle { horizontal-stretch: 1; min-width: 24px; }
 
-        // 2. Center Logic 12 Island: Unified Transport & Precision Digital LCD (Separated by Spacing)
         HorizontalLayout {
-            // 中组不再自己吞噬余宽；余宽交给两条 spacer，三岛按左/中/右稳定锚定。
             horizontal-stretch: 0;
             spacing: 12px;
             alignment: center;
 
-            // Group D: Cohesive Logic 12 Transport Control Cluster (Unified height, styling, vector iconography, and balanced visual weight)
             Rectangle {
-                // 二期质感: 走带簇底板走 §10 外壳刷。扁平支 no plate (见品牌块同条注释);
-                // 簇内按钮状态色不动。
                 background: Tokens.texture-physical ? Tokens.shell-brush : transparent;
                 border-radius: 5px;
                 border-width: Tokens.texture-physical ? 1px : 0px;
@@ -1287,7 +1117,6 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 2px;
                     alignment: center;
 
-                    // 1. Rewind / Return to Zero (⏮)
                     btn_rewind := Rectangle {
                         width: 32px;
                         height: 24px;
@@ -1295,8 +1124,6 @@ export component TransportHeaderBar inherits Rectangle {
                         background: btn_rewind_touch.has-hover ? Tokens.bg-lane2 : transparent;
                         border-width: btn_rewind_touch.has-hover ? 1px : 0;
                         border-color: Tokens.line-strong;
-                        // T-FIX-177：与 stop/play/record 同款三件套；动作与
-                        // `btn_rewind_touch.clicked` 逐字相同（同一 root.rewind()）。
                         accessible-role: button;
                         accessible-id: "transport-rewind-button";
                         accessible-label: @tr("返回工程起点 / 归零 [Return]");
@@ -1311,29 +1138,14 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("返回工程起点 / 归零 [Return]"); is-visible: btn_rewind_touch.has-hover; }
                     }
 
-                    // 2. Stop Button (■)
                     btn_stop := Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
-                        // ⭐ T-FIX-122：`transport-stop-button` 落到活键；动作与
-                        // `btn_stop_touch.clicked` 逐字相同（播放/录音中=停，否则=归零）。
                         accessible-role: button;
                         accessible-id: "transport-stop-button";
                         accessible-label: @tr("停止 (回到起始点)");
-                        // T-FIX-1914：与标签/tooltip 一致 —— 任何状态下都走宿主
-                        // on_stop（停 + 回起点）；⛔ 不再用 toggle-play 只暂停。
                         accessible-action-default => { root.stop(); }
-                        // 权重分级（2026-11-19 实测）：停止的方符是 9×9 实心块，却用
-                        // skin-text-strong（近白）常亮 —— 空转时它就是整条走带上最重
-                        // 的一块，压过了绿三角的播放与红圆的录音（两级语义本来就该
-                        // 更亮）。改法：**不播放时降到 body（中灰）**，边界提成 line
-                        // 让格子还在；**播放/录音中才提亮到 strong**（此时停止才是
-                        // 该按的那个键）。填充形状、尺寸、点击语义一位未动。
-                        // 扁平档（2026-11-19）：空转时**不留背板**——只剩一枚中灰方符，
-                        // 悬停才浮出一格 lane 底色。用户点名的"扁平按钮后面有个方块"
-                        // 就是这格常亮填充：图标 12px、背板 32×24，远看像一块贴在走带上的
-                        // 灰砖。拟物档保留软触凹陷面（有材质才谈得上"按下去"）。
                         background: (!root.is-playing && !root.is-recording)
                             ? (btn_stop_touch.has-hover ? Tokens.bg-lane2 : transparent)
                             : Tokens.bg-lane2;
@@ -1346,30 +1158,22 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                         btn_stop_touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
-                            // T-FIX-1914：真指针与 a11y 同一落点（停止并回起点）。
                             clicked => { root.stop(); }
                         }
                         TooltipBubble { text: @tr("停止播放并复位"); is-visible: btn_stop_touch.has-hover; }
                     }
 
-                    // 3. Play / Pause Button (▶ 未播放 / ‖ 播放中)
                     btn_play := Rectangle {
                         width: 36px;
                         height: 24px;
                         border-radius: 3px;
-                        // ⭐ T-FIX-122：把死文件 `transport.slint` 里的 `transport-play-button`
-                        // 落到**真的被实例化**的这颗键上（a11y 树新增一个按钮节点，
-                        // ⛔ 不改任何可见帧、不改点击语义）。
                         accessible-role: button;
                         accessible-id: "transport-play-button";
                         accessible-label: @tr("播放 / 暂停 (Space)");
-                        // T-FIX-2003167：屏读器必须听到开/关态；视觉已有字形/底色。
                         accessible-value: root.is-playing
                             ? @tr("播放中")
                             : @tr("已暂停");
                         accessible-action-default => { root.toggle-play(); }
-                        // 扁平档：未播放 = 透明（只有绿三角），悬停才浮出淡绿底；拟物档
-                        // 保留常亮软触面。播放态两档都用同色实心底（状态必须一眼可见）。
                         background: root.is-playing
                             ? Tokens.skin-meter-low
                             : (Tokens.texture-physical
@@ -1390,21 +1194,17 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("播放 / 暂停走带 [Space]"); is-visible: btn_play_touch.has-hover; }
                     }
 
-                    // 4. Record Button (●)
                     btn_rec := Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
-                        // ⭐ T-FIX-122：`transport-record-button` 落到活键（同一 `toggle-record` 落点）。
                         accessible-role: button;
                         accessible-id: "transport-record-button";
                         accessible-label: @tr("录音");
-                        // T-FIX-2003167：录音键同样把臂/未臂状态暴露给屏读器。
                         accessible-value: root.is-recording
                             ? @tr("录音中")
                             : @tr("未录音");
                         accessible-action-default => { root.toggle-record(); }
-                        // 同播放键：扁平档空转透明，只有红圆；悬停浮出淡红底。
                         background: root.is-recording
                             ? Tokens.skin-arm
                             : (Tokens.texture-physical
@@ -1426,13 +1226,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("录音 [R]"); is-visible: btn_rec_touch.has-hover; }
                     }
 
-                    // 4b. ⭐ T-FIX-2005061：预备拍状态按钮（点一下循环 0/1/2 小节）。
-                    //     切换入口此前只有菜单＋快捷键；本键补上走带栏这一格，三条入口共用
-                    //     同一个 `command-execute("transport-count-in")` 分派点。
-                    //     倒计时仍由下方 1909 状态条显示，⛔ 不在这里另写一份秒数。
                     btn_count_in := Rectangle {
-                        // 宽度跟译文走（与「打开/保存」同款 `preferred-width` 口径）：中文 78px 下限，
-                        // de/fr 长译文不裁字；⛔ 不许退回固定宽度。
                         width: Math.max(78px, count_in_label.preferred-width + 16px);
                         height: 24px;
                         border-radius: 3px;
@@ -1457,12 +1251,6 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("预备拍小节数（点击循环 0/1/2）"); is-visible: btn_count_in_touch.has-hover; }
                     }
 
-                    // 4c. ⭐ T-FIX-2006051：输入监听开关（此前 GUI 无入口，用户无法开启输入监听；
-                    //     引擎控制面 `InputMonitorControls` 自 T-FIX-2005372 已就绪、零调用）。
-                    //     按钮与走带菜单项共用同一个 `command-execute("transport-input-monitor")`
-                    //     分派点；开态 = 引擎开关已开（是否出声还看有无已武装音频轨，见 tooltip）。
-                    //     宽度跟译文走（与预备拍同款 `preferred-width` 口径）：中文 56px 下限，
-                    //     de/fr 长译文不裁字；⛔ 不许退回固定宽度。
                     btn_input_monitor := Rectangle {
                         width: Math.max(56px, monitor_label.preferred-width + 16px);
                         height: 24px;
@@ -1470,7 +1258,6 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-input-monitor-button";
                         accessible-label: @tr("输入监听开关");
-                        // T-FIX-2003167 同款口径：把引擎监听状态暴露给屏读器。
                         accessible-value: root.input-monitor-status;
                         accessible-action-default => { root.toggle-input-monitor(); }
                         background: root.input-monitor-enabled
@@ -1497,7 +1284,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // ⭐ T-FIX-840：Punch-in / Punch-out 真打点入口（此前只有假承诺注释）。
                     btn_punch_in := Rectangle {
                         width: 32px;
                         height: 24px;
@@ -1517,8 +1303,6 @@ export component TransportHeaderBar inherits Rectangle {
                             color: root.punch-in-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
                         }
                         btn_punch_in_touch := TouchArea { clicked => { root.set-punch-in(); } }
-                        // T-FIX-2005668 / 审计 236：打点后的悬浮提示此前是裸英文
-                        // （`"Punch-in: " + n + " ticks"`），八语下不翻译 ⇒ 走 `@tr` 整句。
                         TooltipBubble { text: root.punch-in-ticks >= 0
                                 ? @tr("Punch-in：{} tick", root.punch-in-ticks)
                                 : @tr("设置 Punch-in 打点（当前播放头）");
@@ -1543,7 +1327,6 @@ export component TransportHeaderBar inherits Rectangle {
                             color: root.punch-out-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
                         }
                         btn_punch_out_touch := TouchArea { clicked => { root.set-punch-out(); } }
-                        // 同上：`"Punch-out: " + n + " ticks"` 换成整句 `@tr`。
                         TooltipBubble { text: root.punch-out-ticks >= 0
                                 ? @tr("Punch-out：{} tick", root.punch-out-ticks)
                                 : @tr("设置 Punch-out 打点（当前播放头）");
@@ -1573,9 +1356,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // ⭐ T-FIX-918：独立的 MIDI 录入入口（⛔ 不碰红色音频录音键 —— 它只做
-                    // 音频）。空工程里这是"从零写 MIDI"的可发现落点：建轨＋片段后直接
-                    // 开钢琴卷帘并切铅笔。无障碍默认动作与指针点击共用 `root.midi-entry()`。
                     btn_midi_entry := Rectangle {
                         width: 42px;
                         height: 24px;
@@ -1605,7 +1385,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // ⭐ T-FIX-1909：预备拍剩余（⛔ 不再只靠红色录音键让用户猜）。
                     if root.record-count-in-visible : Rectangle {
                         height: 24px;
                         width: count_in_status_label.width + 16px;
@@ -1627,7 +1406,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // The first captured frame stays at the tick chosen when recording starts.
                     if root.is-recording && !root.is-playing && !root.record-count-in-visible : Rectangle {
                         height: 24px;
                         width: fixed_start_label.width + 16px;
@@ -1649,7 +1427,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // ⭐ T-FIX-1909：录音中跨过响亮阈值 ⇒ 立即显示缺口读数；⛔ 不擅自停录。
                     if root.record-gap-warning-visible : Rectangle {
                         height: 24px;
                         width: gap_warning_label.width + 16px;
@@ -1671,13 +1448,10 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // 5. Loop / Cycle Toggle Button (↻)
                     btn_loop := Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
-                        // T-FIX-173：LOOP 是真实可点控件，补与同栏 stop/play/record
-                        // 相同的无障碍三件套；label 带开关状态，屏读器不再只看到空节点。
                         accessible-role: button;
                         accessible-id: "transport-loop-button";
                         accessible-label: root.is-looping
@@ -1697,10 +1471,6 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("选区循环播放开关 [C]"); is-visible: btn_loop_touch.has-hover; }
                     }
 
-                    // ⭐ T-FIX-889：「按选区设循环」—— 把选中片段的范围写进
-                    //    cycle-start/end-ticks（宿主落点），并刷区间读数。
-                    //    文字键：与 LOOP 键同高同圆角，悬停浮出 lane 底色；宽随文案走
-                    //    （8 语译文长度不一，⛔ 不钉死宽度），左右各留 10px 内边距。
                     btn_set_loop_from_selection := Rectangle {
                         width: set_loop_label.width + 20px;
                         height: 24px;
@@ -1728,12 +1498,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("把选中片段的范围设为循环区间"); is-visible: set_loop_touch.has-hover; }
                     }
 
-                    // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设为 `"—"`）。
-                    //    与时间码读数同款：只读文本节点（⛔ 不是可点键），屏读器读成文本。
                     Rectangle {
-                        // T-FIX-2006392：旧宽度只有 `min-width: 48px`，五位 tick 的
-                        // “480 - 4320” 在窄档被裁成“480 - 4”。宽度改由宿按文本长度
-                        // 写入 `cycle-range-readout-width`，读数与 `accessible-value` 同源同长。
                         min-width: root.cycle-range-readout-width;
                         height: 24px;
                         accessible-role: text;
@@ -1754,11 +1519,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // 6. Metronome Toggle Button (♩)
-                    // T-FIX-867：旧 `transport.slint` 的 `transport-metronome-button`
-                    // 落到**新顶栏真的被实例化**的这颗键；`accessible-id` 与旧件一致。
-                    // `T-FIX-555` 未合入 ⇒ 先服从本栏既有的 F2 `overflow` 口径：
-                    // 窄档（`transport-overflow`）下与 KEY/SCALE 等一起离场，键盘入口仍在。
                     btn_metronome := Rectangle {
                         visible: !root.overflow;
                         width: 32px;
@@ -1792,10 +1552,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // T-FIX-2006664：播放标记动作组独立于节拍器按钮，独占自己的布局位。
-                    // 旧形态嵌在 32px 节拍器按钮内部，五个 22/30px 键压进音量控件；
-                    // 移出后正常宽度与溢出档都直接可达（不随节拍器一起离场）。
-                    // T-FIX-2005379：播放标记点：加 / 上一个 / 下一个 / 删。
                     HorizontalLayout {
                         spacing: 2px;
                         TouchArea {
@@ -1834,8 +1590,6 @@ export component TransportHeaderBar inherits Rectangle {
                             clicked => { root.marker-delete(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "-"; font-size: 10px; } }
                         }
-                        // T-FIX-2006456：播放标记重命名入口（第五键；单击进内联编辑态，
-                        // 回车把草稿交给宿主 `marker-rename`，Esc 作废）。
                         TouchArea {
                             accessible-role: button;
                             accessible-id: "marker-rename";
@@ -1845,8 +1599,6 @@ export component TransportHeaderBar inherits Rectangle {
                             clicked => { root.enter-marker-rename-edit(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: @tr("改名"); font-size: 10px; } }
                         }
-                        // T-FIX-2006456：重命名内联编辑框（编辑态才占位；与 BPM 输入框同款
-                        // `ImeAwareTextInput`，`text <=> marker-rename-draft`）。
                         marker-rename-input := ImeAwareTextInput {
                             visible: root.marker-rename-editing;
                             width: root.marker-rename-editing ? 90px : 0px;
@@ -1875,7 +1627,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
                         }
-                        // T-FIX-2006457：播放标记跳转列表按钮 + 弹出列表。
                         marker-list-touch := TouchArea {
                             width: 56px; height: 24px;
                             accessible-role: button;
@@ -1970,9 +1721,6 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // 宽档：节拍器音量紧挨开关，− / 百分比 / + 三键步进。
-                    // 窄档（`overflow`）下本控件离场，同样的控件收进 ⋯ 弹层，
-                    // ⛔ 不因为窗口变窄就丢掉音量入口。
                     MetronomeVolumeControl {
                         visible: !root.overflow;
                         value: root.metronome-volume;
@@ -1981,17 +1729,13 @@ export component TransportHeaderBar inherits Rectangle {
                 }
             }
 
-            // Group E: Digital Precision LCD HUD Display Bezel (High-contrast WCAG AA)
             Rectangle {
                 height: 28px;
-                // 二期质感: LCD 框走 §10 玻璃刷 + 斜向反光 (flat = 现行字面 Tokens.skin-inset, 反光 alpha 为 0)。
                 background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.skin-inset;
                 border-radius: 5px;
                 border-width: 1px;
                 border-color: Tokens.bg-lane2;
 
-                // 反光带刻意内收: 本框原无 clip (框内 TooltipBubble 须溢出
-                // 显示), 不为反光加 clip; 带脚避开 5px 圆角区即可。
                 Path {
                     width: parent.width;
                     height: parent.height;
@@ -2013,7 +1757,6 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 10px;
                     alignment: center;
 
-                    // LCD Bar.Beat.Tick
                     Rectangle {
                         height: 24px;
                         VerticalLayout {
@@ -2034,14 +1777,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 font-weight: 400;
                                 overflow: elide;
                             }
-                            // 固定宽度 + 左对齐：`001.01.000` → `1000.01.000` 只多一位数，
-                            // 但按 preferred-width 布局时整组 HUD 会左右抖一格（F3）。
-                            // ⭐ T-FIX-2006184：`transport-timecode` 由只读读数升级为
-                            // 「单击进入编辑态」的可交互读数（与 BPM 同款：无障碍默认动作 +
-                            // TouchArea 共用 enter-timecode-edit）。读数态仍是朗读用的 Text
-                            // （`transport-timecode-readout`），编辑态换成真 TextInput
-                            // （`transport-timecode-field`）；宿主回车时解析并跳转播放头，
-                            // 非法输入响亮拒绝且权威读数一位不动。
                             Rectangle {
                                 accessible-role: button;
                                 accessible-id: "transport-timecode";
@@ -2095,7 +1830,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                                 timecode_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
-                                    // 与无障碍默认动作共用 enter-timecode-edit()。
                                     clicked => { root.enter-timecode-edit(); }
                                 }
                                 TooltipBubble { text: @tr("主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"); is-visible: timecode_touch.has-hover; }
@@ -2105,18 +1839,8 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("当前时间码： 小节.拍.分拍"); is-visible: lcd_beat_touch.has-hover; }
                     }
 
-                    // T-FIX-2005575：分支读数占用时间码 HUD 的上行（同一 96px 宽度），
-                    // 不另占一个横向块 —— 这样 1366 窄档也不会把右侧 BPM 推出/压住。
-                    // 数据源是会话/提交图谱的 `UndoDisplay::branch_label()`（宿主
-                    // `apply_branch_name` 写入），⛔ 不是 git 分支；分支切换未接线，
-                    // 只有只读 Text，没有 TouchArea / combobox / 假可点空壳。
                     Rectangle { width: 1px; height: 16px; background: Tokens.line; }
 
-                    // BPM — T-FIX-2001986：单点进入编辑态，输入任意 BPM 回车提交。
-                    // 读数态保留 `transport-tempo-value` 只读 Text（fractional BPM 判据依赖
-                    // 它的 label = bpm-display）；编辑态换成 `transport-bpm-field` TextInput。
-                    // 循环预设 124/128/140 不再占用点击，输入它们天然可达（change-bpm(int)
-                    // 通路保留供命令层 / 既有判据使用）；tooltip 与标签明确写"点击编辑"。
                     Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-bpm-button";
@@ -2126,9 +1850,6 @@ export component TransportHeaderBar inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
                             spacing: 0px;
-                            // T-FIX-2006460：整数 BPM 读数与两位小数读数同屏。整数取
-                            // 宿主投影的 authoritative `bpm-val`（四舍五入），小数仍由
-                            // `transport-tempo-value` 显示 `bpm-display`，两者互不改写。
                             HorizontalLayout {
                                 height: 10px;
                                 spacing: 3px;
@@ -2153,7 +1874,6 @@ export component TransportHeaderBar inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                             }
-                            // 读数态（非编辑）：可见时显示权威 `{:.2}` 读数。
                             Text {
                                 visible: !root.bpm-editing;
                                 text: root.bpm-display;
@@ -2167,10 +1887,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 color: Theme.track-drum;
                                 font-weight: 400;
                             }
-                            // 编辑态：真 TextInput，`text <=> bpm-draft`（草稿），回车把草稿
-                            // 文本交给宿主 `bpm-commit`。合法 ⇒ 宿主提交 Op::SetTempo 并重投影
-                            // 权威读数到 bpm-display；非法 / 同值 ⇒ 宿主回退 bpm-display、工程不动。
-                            // ⛔ 不把草稿直接绑到 bpm-display —— 那会让敲一半的非法值冒充权威读数。
                             bpm-input := ImeAwareTextInput {
                                 visible: root.bpm-editing;
                                 width: 54px;
@@ -2201,16 +1917,11 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                         bpm_touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
-                            // 单击（读数态）进入编辑态；与无障碍动作共用 enter-bpm-edit()。
                             clicked => { root.enter-bpm-edit(); }
                         }
                         TooltipBubble { text: @tr("工程主速度： 点击编辑输入 (20-999, 支持小数)"); is-visible: bpm_touch.has-hover; }
                     }
 
-                    // ⭐ T-FIX-2005381：现有工程拍号入口（此前只有新建工程能设拍号）。
-                    // 读数态显示宿主投影的权威拍号；点击 / 无障碍默认动作进编辑态，
-                    // 回车把草稿原样交给宿主；解析、区间校验、Op 构造全在宿主。
-                    // tooltip 同时响亮说明：改拍号只重排小节线，已有片段的绝对 tick 不变。
                     Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-time-signature-button";
@@ -2366,19 +2077,15 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    // F2：分隔线随 KEY/SCALE 一起离场（读数在 ⋯ 弹出层里）。
                     Rectangle { visible: !root.overflow; width: 1px; height: 16px; background: Tokens.line; }
 
-                    // Global Scale Key
                     Rectangle {
-                        // T-FIX-433：scale_touch 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-scale-button";
                         accessible-label: @tr("全局工程调式： 点击循环切换");
                         accessible-action-default => {
                             root.change-scale(root.scale-next-key);
                         }
-                        // F2：溢出档离场，读数与循环切换动作收进 ⋯ 弹出层（见右岛 Group F0）。
                         visible: !root.overflow;
                         height: 24px;
                         VerticalLayout {
@@ -2393,9 +2100,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 font-weight: 400;
                             }
                             Text {
-                                // 调式名是**规范值**（循环逻辑按中文原文比较/赋值，
-                                // 见下方 scale_touch），只在显示点映射翻译；三个已知
-                                // 取值之外（工程数据带来的其它调式）原样显示。
                                 text: root.scale-text;
                                 font-family: Tokens.font-ui;
                                 font-size: 10.5px;
@@ -2415,18 +2119,12 @@ export component TransportHeaderBar inherits Rectangle {
             }
         }
 
-        // T-FIX-2003128：中组与右组之间的弹性空格；右组仍锚在右端。
         Rectangle { horizontal-stretch: 1; min-width: 24px; }
 
-        // 3. Right Logic 12 Island: Audio Engine & Workspace Persona Switcher
         HorizontalLayout {
             spacing: 12px;
             alignment: end;
 
-            // ⭐ T-FIX-1162：导出三键（WAV / MIDI / Stems）常显在右岛，
-            // 与菜单项共用 `command-execute` 的同一个分派点（见 app.slint 的转发）。
-            // 三个 `accessible-id` 进 `elements.rs` 注册表；文案复用菜单已有的
-            // 三条 @tr msgid（⛔ 不新增词表条目，`i18n_coverage` 的精确集合不变）。
             Rectangle {
                 width: 32px;
                 height: 28px;
@@ -2466,15 +2164,12 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "workspace-export-stems-button";
-                // ⭐ T-FIX-2003176：导出中同一按钮变成 STOP（不新增 id，默认态不变）。
                 accessible-label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)...");
                 accessible-action-default => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } }
                 Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } } }
                 TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
             }
-            // ⭐ T-FIX-2005472 F-01：一键冻结入口。默认面可见、可寻址，
-            // 与原生菜单共用 `command-execute("freeze-track")` 分派点。
             Rectangle {
                 width: 36px;
                 height: 28px;
@@ -2490,13 +2185,7 @@ export component TransportHeaderBar inherits Rectangle {
                 freeze_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.freeze-track(); } }
                 TooltipBubble { text: @tr("冻结/解冻当前轨"); is-visible: freeze_touch.has-hover; }
             }
-            // T-FIX-1158：主工作区默认面的「打开工程」入口（常显，不随 `overflow`
-            // 离场）。旧入口住在 `MixerConsole`，而 `ConsoleTabs` 仍是 `if false`；
-            // 本按钮在活顶栏右岛，默认面不切 Tab 就可见。落点复用 MainWindow 的
-            // `open-project`（与启动选择器 / 原生菜单同一链），⛔ 不新造打开路径。
             Rectangle {
-                // 九语长译文（如 de «Projekt öffnen» / fr «Ouvrir un projet»）
-                // 不能塞进旧的 56px 定宽；宽度按文案走，保留原 56px 下限。
                 width: Math.max(56px, open_label.preferred-width + 12px);
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
@@ -2506,7 +2195,6 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-open-project-button";
                 accessible-label: @tr("打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）");
-                // `[UI-A11Y-003]` §7.3：默认动作与指针点击逐字同源。
                 accessible-action-default => { root.open-project(); }
 
                 open_label := Text {
@@ -2524,12 +2212,7 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("打开工程"); is-visible: open_touch.has-hover; }
             }
 
-            // T-FIX-676：顶栏保存入口（常显，不随 `overflow` 离场）。只占一个小
-            // 图标位（旧 30px），在右岛最前，⛔ 不挤中间的播放 / 时间码 / BPM 要项。
-            // 落点复用 MainWindow 的 `save-project`（与 Ctrl+S / 应用菜单同一链）。
             Rectangle {
-                // 同上的长译文问题：de «Speichern» / fr «Enregistrer» 需要自然宽度，
-                // 原 30px 图标位只作为下限保留。
                 width: Math.max(30px, save_label.preferred-width + 12px);
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
@@ -2539,7 +2222,6 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-save-button";
                 accessible-label: @tr("保存工程 (Cmd/Ctrl+S)");
-                // `[UI-A11Y-003]` §7.3：默认动作与指针点击逐字同源。
                 accessible-action-default => { root.save-project(); }
 
                 save_label := Text {
@@ -2557,9 +2239,6 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("保存工程 (Cmd/Ctrl+S)"); is-visible: save_touch.has-hover; }
             }
 
-            // T-FIX-2005384：主界面撤销 / 重做按钮。可用态直接读宿主按历史投影的
-            // `undo-can-undo` / `undo-can-redo`：禁用时既不可点、也不接无障碍默认动作，
-            // ⛔ 不制造与时光机 / 菜单不一致的假可用状态。
             Rectangle {
                 width: 30px;
                 height: 28px;
@@ -2613,18 +2292,10 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"); is-visible: redo_touch.has-hover; }
             }
 
-            // Group F0: ⋯ 溢出按钮（F2，Wang 2026-11-17 裁决；借鉴 Logic Pro
-            // 控制栏：位置与速度恒显、次要读数收进可弹出的溢出区）。只在
-            // `overflow` 档在场；点开弹出层读全 KEY/SCALE、BUFFER、DSP 三项
-            // 完整读数 —— 层内三行与栏内原格**同源同落点**（同一批 root 属性、
-            // 同一组回调），点行照旧循环切换并关层。无新文案：钮面是符号 `⋯`，
-            // 层内标签复用栏内既有字面（"KEY / SCALE" / "BUFFER:" / "DSP" 与
-            // 三条既有 @tr 说明），不新增任何词条。
             Rectangle {
                 visible: root.overflow;
                 width: 30px;
                 height: 28px;
-                // 二期质感: 组板走 §10 外壳刷 (flat = 现行字面 Tokens.bg-lane2)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
                 border-width: 1px;
@@ -2632,7 +2303,6 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-overflow-button";
                 accessible-label: "⋯";
-                // `[UI-A11Y-003]` §7.3：落点与 `touch_overflow` 的 `clicked` 逐字相同。
                 accessible-action-default => { overflow-popup.show(); }
 
                 Text {
@@ -2649,10 +2319,6 @@ export component TransportHeaderBar inherits Rectangle {
                     clicked => { overflow-popup.show(); }
                 }
 
-                // 弹出层（`PopupWindow`，与卷帘右键菜单同款）：默认不显示、
-                // 不占命中、不进默认帧；点层外任意处自动关。x 右对齐钮右沿，
-                // y 落在栏下 6px。层内行高 34px × 8 + 上下垫 8px = 280px
-                // （KEY/SCALE、BUFFER、节拍器音量、DSP 四行 + T-FIX-1915 工作区四行）。
                 overflow-popup := PopupWindow {
                     x: parent.width - self.width;
                     y: parent.height + 6px;
@@ -2671,7 +2337,6 @@ export component TransportHeaderBar inherits Rectangle {
                             padding: 4px;
                             spacing: 0px;
 
-                            // KEY / SCALE 行（点行 = 与 LCD 原格同一循环切换）。
                             Rectangle {
                                 height: 34px;
                                 accessible-role: button;
@@ -2697,7 +2362,6 @@ export component TransportHeaderBar inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     Text {
-                                        // 与 LCD 原格逐字同一显示映射（规范值只在显示点映射翻译）。
                                         text: root.scale-text;
                                         font-family: Tokens.font-ui;
                                         font-size: 10.5px;
@@ -2718,7 +2382,6 @@ export component TransportHeaderBar inherits Rectangle {
 
                             Rectangle { height: 1px; background: Tokens.line; }
 
-                            // BUFFER 行（点行 = 与原格同一热切换循环）。
                             Rectangle {
                                 height: 34px;
                                 accessible-role: button;
@@ -2770,7 +2433,6 @@ export component TransportHeaderBar inherits Rectangle {
 
                             Rectangle { height: 1px; background: Tokens.line; }
 
-                            // 节拍器音量行（窄档入口；与宽档同一控件、同一落点）。
                             Rectangle {
                                 height: 34px;
 
@@ -2798,7 +2460,6 @@ export component TransportHeaderBar inherits Rectangle {
 
                             Rectangle { height: 1px; background: Tokens.line; }
 
-                            // DSP 行（纯读数，与原格同口径：无点击动作）。
                             Rectangle {
                                 height: 34px;
                                 accessible-role: text;
@@ -2847,9 +2508,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
 
-                            // T-FIX-1915：工作区四入口在窄档（< 1880）收进溢出层，
-                            // 与 Group H 的四枚 persona 按钮共用 root.select-persona
-                            // 同一落点；文案复用栏内既有 @tr，不新增词条。
                             Rectangle {
                                 height: 34px;
                                 accessible-role: button;
@@ -2915,11 +2573,7 @@ export component TransportHeaderBar inherits Rectangle {
                 }
             }
 
-            // Group F: Zero reload buffer switcher (High-contrast labels)
-            // 显式宽度：此前靠内容撑开、挂在 alignment:end 右岛里会被挤到只露出
-            // "BUFF"，1920 宽甚至整体不渲染（细节实测 §4.6 / 控件体检 §5）。
             Rectangle {
-                // T-FIX-433：buf_touch 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                 accessible-role: button;
                 accessible-id: "transport-buffer-button";
                 accessible-label: @tr("音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)");
@@ -2929,10 +2583,8 @@ export component TransportHeaderBar inherits Rectangle {
                     else if (root.buffer-samples == 512) { root.hot-swap-buffer(2048); }
                     else { root.hot-swap-buffer(64); }
                 }
-                // F2：溢出档离场，读数与热切换动作收进 ⋯ 弹出层（见 Group F0）。
                 visible: !root.overflow;
                 width: 128px;
-                // 二期质感: 组板走 §10 外壳刷 (flat = 现行字面 Tokens.bg-lane2)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
                 border-width: 1px;
@@ -2974,11 +2626,8 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"); is-visible: buf_touch.has-hover; tip-offset-x: -30px; }
             }
 
-            // Group G: DSP CPU Gauge (High-contrast)
             Rectangle {
-                // F2：溢出档离场，读数收进 ⋯ 弹出层（见 Group F0）。
                 visible: !root.overflow;
-                // 二期质感: 组板走 §10 外壳刷 (flat = 现行字面 Tokens.bg-lane2)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
                 border-width: 1px;
@@ -3026,13 +2675,8 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("实时音频 DSP CPU 负荷率"); is-visible: dsp_touch.has-hover; tip-offset-x: -20px; }
             }
 
-            // Group H: Workspace Persona Switcher (默认 / 演出 / 编曲 / 混音)
             Rectangle {
-                // T-FIX-1915：窄档（< 1880）整组离场——1280 宽实测四枚按钮
-                // 被推到 x=1377..1495，完全在窗口外且无可点面。收进 Group F0
-                // 的 ⋯ 溢出层（层内四行与这里同落点），宽档仍完整可见。
                 visible: !root.overflow;
-                // 二期质感: 组板走 §10 外壳刷 (flat = 现行字面 Tokens.bg-lane2)。
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
                 border-radius: Theme.radius;
                 border-width: 1px;
@@ -3044,9 +2688,7 @@ export component TransportHeaderBar inherits Rectangle {
                     spacing: 2px;
                     alignment: center;
 
-                    // 1. 默认全景 (Default Production)
                     Rectangle {
-                        // T-FIX-433：touch_p_def 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-persona-default-button";
                         accessible-label: @tr("默认工作区");
@@ -3068,9 +2710,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("默认工作区"); is-visible: touch_p_def.has-hover; tip-offset-x: -20px; }
                     }
 
-                    // 2. 现场演出 (Clip Matrix Performance Flow)
                     Rectangle {
-                        // T-FIX-433：touch_p_live 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-persona-live-button";
                         accessible-label: @tr("现场演出模式 (Clip 流)");
@@ -3092,9 +2732,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("现场演出模式 (Clip 流)"); is-visible: touch_p_live.has-hover; tip-offset-x: -20px; }
                     }
 
-                    // 3. 线性编曲 (Arrange Flow)
                     Rectangle {
-                        // T-FIX-433：touch_p_log 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-persona-arrange-button";
                         accessible-label: @tr("线性编曲模式 (时间轴流)");
@@ -3116,9 +2754,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("线性编曲模式 (时间轴流)"); is-visible: touch_p_log.has-hover; tip-offset-x: -20px; }
                     }
 
-                    // 4. 混音控制台 (Mix & Master)
                     Rectangle {
-                        // T-FIX-433：touch_p_cu 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                         accessible-role: button;
                         accessible-id: "transport-persona-mix-button";
                         accessible-label: @tr("混音母带模式 (混音控制台流)");
@@ -3142,22 +2778,14 @@ export component TransportHeaderBar inherits Rectangle {
                 }
             }
 
-            // Group I: Command palette button
             Rectangle {
-                // T-FIX-433：touch_cmd 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                 accessible-role: button;
                 accessible-id: "transport-command-palette-button";
                 accessible-label: @tr("快捷命令面板");
                 accessible-action-default => { root.open-cmd-palette(); }
-                // F1 第三优先收起：窄档离场后本按钮隐藏。
-                // T-FIX-2003832：旧注释称"Ctrl+K 键路照旧可用"，但全仓无 Ctrl+K / KeyK 绑定
-                // （input.rs 映射表、cli.rs SHORTCUTS、各 .slint key-handler 均无）—— 已移除，
-                // 命令面板仅由此按钮/同名回调打开。窄档下按钮隐藏且无键盘入口，是已知缺口
-                // （见交付回执），不得再以"Ctrl+K 仍可用"误导。
                 visible: !root.hide-cmd;
                 width: 52px;
                 height: 28px;
-                // 二期质感: 命令钮走 §10 凸起刷 (flat = 现行字面 Tokens.bg-panel)。
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel;
                 border-radius: Theme.radius;
                 border-width: 1px;
@@ -3178,9 +2806,7 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("快捷命令面板"); is-visible: touch_cmd.has-hover; tip-offset-x: -30px; }
             }
 
-            // Group J: Architecture insights toggle
             Rectangle {
-                // T-FIX-433：touch_spot 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                 accessible-role: button;
                 accessible-id: "transport-hotspots-button";
                 accessible-label: @tr("架构透视与热区诊断 [H]");
@@ -3202,16 +2828,13 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: @tr("架构透视与热区诊断 [H]"); is-visible: touch_spot.has-hover; tip-offset-x: -40px; }
             }
 
-            // Group K: Hover tooltips toggle switch (TIPS [T])
             Rectangle {
-                // T-FIX-433：touch_tips 是真实可点控件，补无障碍三件套（与 LOOP 同款）。
                 accessible-role: button;
                 accessible-id: "transport-tooltips-toggle-button";
                 accessible-label: Theme.show-tooltips
                     ? @tr("悬浮提示： 已开启 (点击关闭) [T]")
                     : @tr("悬浮提示： 已关闭 (点击开启) [T]");
                 accessible-action-default => { Theme.show-tooltips = !Theme.show-tooltips; }
-                // F1 第二优先收起：窄档离场（[T] 键路照旧可用）。
                 visible: !root.hide-tips;
                 width: 30px;
                 height: 28px;
@@ -3251,11 +2874,6 @@ export component TransportHeaderBar inherits Rectangle {
                 TooltipBubble { text: Theme.show-tooltips ? @tr("悬浮提示： 已开启 (点击关闭) [T]") : @tr("悬浮提示： 已关闭 (点击开启) [T]"); is-visible: touch_tips.has-hover; tip-offset-x: -40px; }
             }
 
-            // Group L 已撤（负责人 2026-11-17 口径）：语言与质感两个切换
-            // 入口统一进系统主菜单「设置」（语言 → MainWindow.select-language,
-            // 质感 → MainWindow.select-texture，宿主接管），走带栏不再放
-            // 切换钮/chip。原 Group L 语言菜单与质感开关两块 Rectangle
-            // 就此删除，栏内其余元素回到无钮排布。
         }
     }
 }

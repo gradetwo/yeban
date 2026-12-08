@@ -1,122 +1,32 @@
-// 夜半 (Yeban) — 顶栏走带控制条 (48px)
-//
-// 规范来源 (Normative):
-//   - [UI-GRID-001] UI/UX 规范 §1.1: TOP CONTROL BAR (48px) = 走带 / BPM /
-//     [Branch: main] / [Commit / Revert] / [🟣 AI提案 (1)] / 视图切换
-//     ⚠ 2026-11-30（T-FIX-1927）：规范里的分支选择器与提交键**今天没有后端能力**
-//     （模型没有分支载体、没有待提交编辑态、MCP `commitModel: none`）。本文件把
-//     两者降为**只读文本**，不再伪装成 combobox / button；回滚位只保留真实的
-//     “线性撤销一步”，并如实标注它不是版本回滚。
-//   - [UI-GRID-002] §1.2: F5/F6 与视图切换按钮的双通道
-//   - [UI-TEST-001] §12.2: 语义 Element ID —— 本文件用 `transport-…` 族
-//   - [UI-A11Y-003] §7.3: 无障碍树暴露 (accessible-role / -label / -value)
-//
-// 架构约束 [ARCH-UI-002]: UI 线程绝不直接读音频实时上下文 —— 实时线程只往无锁 Meter SPSC
-// 压 60Hz 电平, UI 侧批量出队更新 Slint Properties。
-//
-// ⚠ 本文件头注在 2026-10-30 之前还写着"这里出现的所有数值都是**演示数据**、没有任何一处
-// 读取真实引擎状态" —— 那句话**已经过期**（实测逐条核对 `host.rs` 的写点）：
-//
-// | 属性 | 今天的事实源 | 写点 |
-// | :--- | :--- | :--- |
-// | `playing` / `timecode` | 引擎的 `TransportReading`（`state.is_running()` / `bridge::timecode_for_ticks(grid, position_ticks)`） | `host::apply_transport` |
-// | `metronome-on` | 工程文档字段 `project.transport.metronome_enabled`（`D-UI-29`：拨动**提交**这一格，快照由 60 Hz 发布腿按它投影） | `host::wire_transport`（装配读数）/ `host::apply_action`（两个入口同一个落点，提交成功后立刻跟一跳）/ `host::apply_metronome_mirror`（每次发布成功的那一跳按快照校正）|
-// | `bpm-display` | `ViewState::bpm_display`（工程 tempo 的投影） | `host::apply_view` |
-// | `branch-name` / 电平表 | `branch-name` 仍是装配期注入（模型没有"分支"载体）；只读展示、**不可切换**；电平走 Meter SPSC，不经过本文件 | — |
-//
-// ⛔ 因此不要照着旧话把这里当"全是假数"，也不要反过来在 `.slint` 里自己取数：唯一写者
-// 永远是宿主。未接真实载体的部分记在 `docs/ledger/ui-shell-notes.md` 的 pending 清单。
-//
-// 数据流方向 (与 app.slint 的契约): 子组件只"读" (in property) 和"通知" (callback),
-// 绝不写自己的状态。唯一写者是 app.slint 的 MainWindow。
-//
-// ⚠ 双向绑定只有两处, 且都是**可编辑控件**的回写: `recording`(录音键) 与
-// `bpm-display`(BPM 输入框)。它们用 `<=>` 是因为单向绑定会被用户输入打断
-// (控件从此与宿主脱钩); 权威值仍然只有一个写者 —— 宿主的 `host::apply_view`。
-// 其余属性仍是单向 `in`, ⛔ 不要照抄这两处。
-//
-// BPM 为什么是 string 而不是 float: 这是**显示值**。数字→字符串的格式化 (小数位、
-// 千分位、本地化) 属于模型层的职责; UI 层只画它拿到的字符串。避免在 .slint 里做
-// 未核验过的 float→string 隐式转换。
 
 import { Tokens, UiText, UiMonoText } from "tokens.slint";
 
 export component Transport inherits Rectangle {
     in property <bool> playing: false;
     in property <string> timecode: "001.01.000";
-    // ⚠ `in-out`（而不是 `in`）：BPM 输入框是**可编辑**的，用户的敲入必须能写回
-    // 这一个属性（`text <=> root.bpm-display`），否则输入框一有焦点就与宿主脱钩。
-    // 权威值仍然只有一个写者：宿主 `host::apply_view`（换工程 / 提交被拒 / 撤销时
-    // 把格式化后的权威读数写回来）。
     in-out property <string> bpm-display: "120.00";
     in property <string> branch-name: "main";
     in property <bool> arrangement-view: true;
     in property <bool> ai-drawer-open: false;
-    // ⭐ 节拍器开关的**运行态镜面**（`[ARCH-RT-001]` 的界面侧那一半）。
-    // 唯一写者 = 宿主（`host::wire_transport` 的 `on_toggle_metronome` 与
-    // `host::apply_action` 的 `Action::ToggleMetronome` 臂写的是**同一个**属性）；
-    // 界面**不**自己翻转它。⚠ 它是 `MODEL-ISO-001` 的挥发性层：⛔ 不是工程数据，
-    // 初始值由装配期从 `project.transport.metronome_enabled` 读入。
     in property <bool> metronome-on: false;
 
-    // 时间码的**格式化网格**（每拍 / 每小节的 tick 数）由宿主从投影注入 ——
-    // 但注入点是 `MainWindow`（见 app.slint 的 `timecode-ticks-*`），
-    // 因为换算发生在 Rust 侧的唯一实现 `bridge::timecode_for_ticks`，
-    // 而不是在 `.slint` 里再做一份拍号算术。
 
     callback toggle-play();
-    /// ⭐ 节拍器开关（`Cmd/Ctrl+Alt+N` 的可点等价物）：界面只发通知，落点在宿主。
     callback toggle-metronome();
 
-    // ⭐ 录音键（`[ARCH-REC-001]`）：宿主是**唯一**写者 —— 它起录/停录后把这个属性写回来。
-    // ⚠ `recording` 是**运行态**（`MODEL-ISO-001` 的挥发性层）：⛔ 不进工程、⛔ 不持久化。
     in-out property <bool> recording: false;
-    /// ⭐ 按下录音键 ⇒ 起录 / 停录（由 `host::wire_transport` 接）。
     callback toggle-record();
-    // 停止 = **停住并回到起始点**（引擎侧是 `Stop` + `SeekTicks(0)` 两条命令，
-    // 见 `src/host.rs` 的 `wire_transport`）。它与 `playing` 显示态走同一条注入面。
     callback stop();
-    // `ROAD-M4-008` 选项 (a)：**保存当前工程**。
-    // 落点由宿主决定，界面**不**自己写盘、也不猜路径：挂了进程内控制面时它走那个会话的
-    // 宿主保存动作（那个会话是这份文档的唯一磁盘写者），没挂时走本地原子写。
-    // 成功 / 被拒（例如另一个形态正持 `.yeban.lock`）的**原话**由宿主写进
-    // `MainWindow.save-status`，由 `status_bar.slint` 画出来。
     callback save-project();
-    // 回滚到上一个 Commit。语义由**模型不变量**背书：本实现的每次提交恰好携带一条
-    // `Op::Batch`（`crates/yeban-mcp/src/undo_session.rs` 的 "每次提交恰好一条 op"），
-    // 因此"一步撤销 = 回退一个 Commit"，落点是既有的 `UiAction::Undo`，界面不另建实现。
     callback revert-to-last-commit();
     callback toggle-view();
     callback show-session();
     callback show-arrangement();
     callback toggle-ai-drawer();
-    // 顶栏 AI 徽章的唯一动作。它不是"第二个真相源"：`app.slint` 把它原样转到
-    // `MainWindow.open-musical-pr`（与右栏 `ai-rail-musical-pr-button` **同一个**回调），
-    // 而 `musical-pr-open` 的唯一写者仍是宿主（2026-10-30 起在 `host::wire_proposal_drawer`
-    // 里 —— 打开抽屉要**现读**权威那份未合并提案清单，Slint 的 `on_*` 只能有一个注册者）。
     callback open-ai-proposals();
-    // [UI-A11Y-002] §7.2 输入法合成态：BPM 参数敲入控件里的**真** TextInput 一有
-    // preedit（候选词）就置位，上屏 / 取消 / 失焦时清零。宿主（src/host.rs 的
-    // wire_input）把它翻成 `InputContext::begin_composition` / `end_composition`
-    // —— 界面**不**自己做"合成中"的判断。
-    //
-    // ⚠ **2026-11-21（审计 #20）：本文件的这条绑定不生效，保留为历史参照。**
-    // 理由不是"懒得删"，而是两条事实：
-    // ① `build.rs` 只编译根文件 `ui/app.slint`，而 `app.slint` **从未** import 本文件
-    //    （顶栏用的是 `ui/transport_bar.slint` 的 `TransportHeaderBar`）⇒ 本文件整个
-    //    不在编译图里，这里的 `changed preedit-text` 从来没有跑过。这正是审计 #20 的
-    //    病灶：全仓唯一写过合成态事件的地方，是一份没人编译的稿子。
-    // ② 现役事件源已改为 `ui/tokens.slint` 的 `ImeAwareTextInput`（22 个调用点，
-    //    经 `ImeState` 汇聚到 `MainWindow` 的两个回调），`src/host.rs` 的
-    //    `wire_input` 文档表格也改指那里。
-    // 保留本行的唯一价值：它是 `[UI-A11Y-002]` §7.2 落地时的**原始形状**记录
-    // （下面 `bpm-input` 的注释引用了它），删掉会让那段考证失去锚点。
     callback ime-composition-changed(bool);
     callback ime-focus-changed(bool);
 
-    // ⭐ BPM 敲入的**提交**（回车 / `accepted`）：界面只报"用户敲完的那串文本"，
-    // 解析 / 区间校验 / `Op::SetTempo` 的构造全在宿主（`host::wire_bpm_commit`）。
-    // ⛔ 界面**不**自己判断数字合不合法 —— 那会变成第二份 `MIN_BPM..=MAX_BPM` 口径。
     callback bpm-commit(string);
 
     min-height: Tokens.top-bar-height;
@@ -125,8 +35,6 @@ export component Transport inherits Rectangle {
     border-width: 1px;
     border-color: Tokens.line;
 
-    // ---------------------------------------------------------------- 走带
-    // 播放 / 暂停 — [UI-A11Y-001] Space
     Rectangle {
         x: Tokens.space-4;
         y: Tokens.space-4;
@@ -139,15 +47,8 @@ export component Transport inherits Rectangle {
         accessible-label: @tr("播放 / 暂停 (Space)");
         accessible-checkable: true;
         accessible-checked: root.playing;
-        // `[UI-A11Y-003]` §7.3：无障碍动作。落点与 `play_area` 的 `clicked` 逐字相同 ——
-        // 没有它 accesskit 不给这个节点挂 `Action::Click`，屏读器只能读、不能按。
         accessible-action-default => { root.toggle-play(); }
 
-        // T-FIX-118：播放/暂停**字形**已搬到真实实例化的 `transport_bar.slint`
-        // （`IconTransportPlay` / `IconTransportPause` 两条 `visible` 分流）。本文件
-        // 从未被任何 `.slint` import（`app.slint` 只 import `transport_bar.slint` 的
-        // `TransportHeaderBar`），这块 `‖ / ▶` 文本切换是**死代码**，故删掉，
-        // 免得有人照它改而改不到屏幕上。
 
         play_area := TouchArea {
             width: parent.width;
@@ -156,7 +57,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // 停止 — 回到起始点
     Rectangle {
         x: 44px;
         y: Tokens.space-4;
@@ -167,7 +67,6 @@ export component Transport inherits Rectangle {
         accessible-role: button;
         accessible-id: "transport-stop-button";
         accessible-label: @tr("停止 (回到起始点)");
-        // `[UI-A11Y-003]` §7.3：落点与 `stop_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.stop(); }
 
         UiText {
@@ -188,13 +87,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // 录音 — 规范未定义快捷键, 只登记控件与 ID
-    //
-    // 圆点 (●) 的颜色是 `Tokens.accent`（2026-10-07 `HD-54`）：负责人裁决「录音键——
-    // 落日：唯一带光环的圆」⇒ 整份界面**唯一**的暖强调色落在**录音键**上，AI 徽章
-    // 改用别的角色。这里只换**颜色表达式**：`accent` 的 brand 分支 = Tokens.skin-arm =
-    // `record-red` 的 brand 值（圆点原来画的就是它），所以 `--theme brand`
-    //（2026-10-07 之前的默认主题）下一位未变。
     Rectangle {
         x: 80px;
         y: Tokens.space-4;
@@ -205,13 +97,7 @@ export component Transport inherits Rectangle {
         accessible-role: button;
         accessible-id: "transport-record-button";
         accessible-label: @tr("录音");
-        // ⭐ 现在是**真实状态源**：`recording` 由宿主写（起录 ⇒ true、停录 ⇒ false）。
-        // ⚠ 仍**不**声明 `accessible-checkable`：本键的语义是**动作**（按下开始/停止），
-        // ⛔ 不是"可勾选的开关" —— 声明它会让屏读器把动作读成开关。
         accessible-checked: root.recording;
-        // ⭐ 无障碍动作必须与 `clicked` **同一个落点**（`[UI-A11Y-003]` §7.3 第 4 条 ①）：
-        // 上游只把 `accessible-action-*` 收进 `supported_accessibility_actions` ⇒ 少了这一行，
-        // OS 无障碍树里这个节点**读得到、按不动**。
         accessible-action-default => { root.toggle-record(); }
 
         UiText {
@@ -220,12 +106,6 @@ export component Transport inherits Rectangle {
             width: parent.width;
             height: parent.height;
             text: "●";
-            // ⭐ 任务单 `#130`：**正在录**时 ● 换成功能色 `record-red`（它的既有语义就是
-            // "录音激活"，见 `tokens.slint`），静置时仍是唯一那一处暖强调 `accent`
-            // （`HD-54` 的落点**未动**：本行仍只出现一次 `Tokens.accent`）。
-            // ⚠ 这是**表达式**级改动：不新增控件、不改几何 ⇒ 绘制预算与金标一位不动；
-            // 而它给了"按下去到底有没有在录"一个肉眼可读的状态（此前只有 a11y 的
-            // `accessible-checked`，看得见的界面全无变化）。
             color: root.recording ? Tokens.record-red : Tokens.accent;
             font-size: Tokens.font-size-lg;
             horizontal-alignment: center;
@@ -234,26 +114,12 @@ export component Transport inherits Rectangle {
         rec_area := TouchArea {
             width: parent.width;
             height: parent.height;
-            // ⭐ 按下 ⇒ 起录 / 停录（⭐ 真正的接线在 `host::wire_transport`；界面**不**自己翻转
-            // `recording` —— 那个属性只有一个写者，见上面的注释）。
             clicked => {
                 root.toggle-record();
             }
         }
     }
 
-    // ---------------------------------------------------------------- BPM
-    // 参数敲入类控件: 规范 §7.2 明文要求这类控件挂 `is_composing` 防护。
-    //
-    // **事件源就在这里**：`bpm-input` 是真的 Slint `TextInput`（上一版只有
-    // `role=text-input` 的占位矩形 + 一句"随模型线落地"的注释 —— 合成事件根本没有源）。
-    // 上游把输入法的候选词写进 `TextInput.preedit-text`
-    // （`i-slint-compiler-1.18.1/builtin_elements.rs:2323` 的 `out property <string> preedit-text`，
-    // 由 winit 后端的 `Ime::Preedit` 事件驱动：`i-slint-backend-winit-1.18.1/winitwindowadapter.rs:1429`），
-    // 因此"是否正在合成"在 `.slint` 侧只有一个判据：preedit 非空。
-    //
-    // 这两个 `changed` 处理器**只通知**（callback），不自己保存任何状态 ——
-    // 状态的唯一载体是 `src/input.rs` 的 `InputContext`（宿主 `wire_input` 写它）。
     Rectangle {
         x: 120px;
         y: Tokens.space-4;
@@ -279,23 +145,12 @@ export component Transport inherits Rectangle {
             font-size: Tokens.font-size-xs;
         }
 
-        // 真正的编辑面。**提交**已接线：回车（`accepted`）⇒ `root.bpm-commit(self.text)`
-        // ⇒ 宿主 `host::wire_bpm_commit`。数值解析 / 区间校验（`MIN_BPM..=MAX_BPM`）/
-        // `Op::SetTempo` 全在宿主；被拒 / 非法时宿主把 `bpm-display` 写回权威读数，
-        // 这个双向绑定会让输入框**跟着回到权威值**（⛔ 不留下一个冒充成权威值的草稿）。
-        // 它**不**挂 accessible-id —— 语义节点仍然只有外层那一个 `transport-bpm-field`
-        // （`[UI-TEST-001]` §12.2：`ui/coverage` 要求运行时树 ⊆ 投影注册表，
-        // 而多出来的节点必须有登记；编辑面不是语义节点，因此不进树）。
         bpm-input := TextInput {
             x: 44px;
             y: 0;
             width: parent.width - 48px;
             height: parent.height;
-            // ⚠ 必须**双向**：单向绑定会被用户第一次按键打断（输入框从此不再跟随宿主）。
             text <=> root.bpm-display;
-            // BPM 是**数值读数** ⇒ 必须与 UiMonoText 同族, 否则它与时间码的
-            // 数字宽度不同源, 两处读数不会对齐 (负责人 mock: BPM 与时间码同列)。
-            // TextInput 不继承 UiText, 所以这里显式写族名。
             font-family: Tokens.font-mono;
             color: Tokens.gold;
             font-size: Tokens.font-size-lg;
@@ -304,24 +159,18 @@ export component Transport inherits Rectangle {
             single-line: true;
             read-only: false;
 
-            // ⚠ 审计 #20：这两条 `changed` 属于**未编译**的本文件（见上方 callback 处的
-            // 说明）；现役同款形状住在 `ui/tokens.slint` 的 `ImeAwareTextInput` 里
-            // —— 22 个输入框全部改用它。此处保留不动，只为上面那段考证留锚点。
             changed preedit-text => {
                 root.ime-composition-changed(self.preedit-text != "");
             }
             changed has-focus => {
                 root.ime-focus-changed(self.has-focus);
             }
-            // 回车 = 提交（`[UI-A11Y-002]` §7.2 的"参数敲入类控件"是同一个输入框）。
-            // ⛔ 不是第二份校验：这里只是把"用户敲完的文本"交给宿主那一个入口。
             accepted => {
                 root.bpm-commit(self.text);
             }
         }
     }
 
-    // 时间码液晶屏 — [UI-MCP-002] 高频刷新区域, 无头截图比对前必须被动态遮罩
     Rectangle {
         x: 224px;
         y: Tokens.space-4;
@@ -334,10 +183,6 @@ export component Transport inherits Rectangle {
         accessible-role: text;
         accessible-id: "transport-timecode";
         accessible-label: @tr("主时间码");
-        // ⭐ [PATCH UI-A11Y-004]：主时间码是**动态读数**（`host::apply_transport` 从
-        // `bridge::timecode_for_ticks` 注入 `MainWindow.timecode`，再转发到这里）。
-        // 静态名字只念得出「主时间码」，念不出当前码值 ⇒ 把内容也接到无障碍值通道，
-        // 绑**同一条属性**（⛔ 不是第二份真相源）。零可见像素、零新控件、零 golden。
         accessible-value: root.timecode;
 
         UiMonoText {
@@ -351,7 +196,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // 竖分隔线 (纯装饰, 不挂无障碍属性)
     Rectangle {
         x: 360px;
         y: Tokens.space-5;
@@ -360,12 +204,6 @@ export component Transport inherits Rectangle {
         background: Tokens.line-strong;
     }
 
-    // ---------------------------- 分支（只读）/ 提交（未接线）/ 线性撤销
-    //
-    // ⚠ 这三个 ID 仍在语义注册表里（`transport-branch-button` /
-    // `transport-commit-button` / `transport-revert-button`），但前两个**不是**
-    // 交互控件：分支没有切换 API、提交没有“待提交编辑”载体。可见文案必须先把
-    // 能力边界说清，⛔ 不得用 combobox / button 的空壳假装可操作。
     Rectangle {
         x: 372px;
         y: Tokens.space-4;
@@ -388,7 +226,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // Commit — 只读占位，明确“未接线”；没有 TouchArea、没有 clicked。
     Rectangle {
         x: 508px;
         y: Tokens.space-4;
@@ -413,8 +250,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // 线性撤销一步 — 规范 ASCII 图的 ↻ 位置。它**不是**版本回滚：落点是
-    // `UiAction::Undo`（与 Cmd+Z 同一条权威撤销会话），不是“回滚到某个 Commit”。
     Rectangle {
         x: 544px;
         y: Tokens.space-4;
@@ -445,19 +280,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // 保存 — `ROAD-M4-008` 选项 (a)：用户够得到的保存入口。
-    //
-    // 位置：紧随"分支 / 提交 / 回滚"这一组**文档级**动作（保存也是文档级动作，
-    // 而回滚那条线右边是 AI 提案徽章，语义上不该插进去）。
-    // `TouchArea` 是**唯一**的点击源，`clicked` 只调 `save-project()` 回调 ——
-    // 界面不写盘、不改任何属性（成功/失败的原话由宿主写 `MainWindow.save-status`）。
-    //
-    // 底色是 `Tokens.bg-control` 而**不是** `bg-panel-alt`（2026-10-06 修）：本控件右边缘
-    // 636 px、AI 提案徽章左边缘 640 px，两者只隔 **4 px**，用同一个 `bg-panel-alt`
-    // 就会在顶栏并排出现两块一模一样的亮色板（负责人报的缺陷）。`bg-control` 在
-    // `--theme brand`（2026-10-07 之前的默认主题）下的取值**就是** `#1b2447`
-    // （= 原来的 `bg-panel-alt`），所以**品牌分支**的渲染一位未变；默认主题现在是
-    // `--theme default` = yeban，它取 §6c 的绀灰 Tokens.bg-raised（比徽章板亮 1.11:1）。
     Rectangle {
         x: 580px;
         y: Tokens.space-4;
@@ -468,7 +290,6 @@ export component Transport inherits Rectangle {
         accessible-role: button;
         accessible-id: "transport-save-button";
         accessible-label: @tr("保存工程");
-        // `[UI-A11Y-003]` §7.3：落点与 `save_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.save-project(); }
 
         UiText {
@@ -489,38 +310,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------- AI 提案徽章 (§10 Musical PR 入口)
-    //
-    // ⚠ 诚实性（2026-10-08）：这一处曾经是**假控件 + 假状态**三连 ——
-    //   ① `accessible-role: button` 却**没有** `TouchArea`、没有回调、没有人能点；
-    //   ② `accessible-value: "1"` 与可见文案 "AI提案 (待审查)" 声称"有 1 条待审查提案"，
-    //      而**没有任何宿主写者**（`git grep 'ai-proposal-badge'` 只命中语义注册表与测试）
-    //      ⇒ 那个"1"是编造的；同一件事的载体 `MusicalPrDrawer` 此刻也如实显示 0 条
-    //      （`ui/dialogs/musical_pr_drawer.slint` 的空态）。两处互相矛盾，用户看到的
-    //      是这枚徽章。
-    //   ② 的处置 = **删掉假读数**；① 的处置 = **真接一个存在的动作**：点它打开同一个
-    //      提案抽屉（`open-ai-proposals` → `app.slint` → `open-musical-pr`，与右栏
-    //      `ai-rail-musical-pr-button` 落到同一个宿主写者）。
-    // 未改的：几何（`x: 640px` / 120 × 32）与描边色 —— `ADR-0003` 的槽位裁决与
-    // `tests/theme_selection.rs` 对 `Tokens.ai-suggestion` 的判据都依赖它们。
-    // 判据：`crates/yeban-app/tests/undo_tree_honesty.rs` 的
-    // `the_ai_badge_claims_no_pending_proposal_and_has_a_real_action`。
-    //
-    // 描边用 `Tokens.ai-suggestion`（2026-10-07 `HD-54` 改）：整份界面**唯一**的暖强调色
-    // 已移到**录音键**的 ● 上，AI 徽章因此**另找角色**。这一处原来画的是 `accent`，
-    // 而 `accent` 移动前的 brand 值就是 `Tokens.selection` (= `ai-suggestion` 的 brand 分支)，
-    // 所以 `--theme brand`（2026-10-07 之前的默认主题）下这 1 px 描边一位未变。三支自绘皮肤下它现在拿到的是
-    // 愁眠 / 愁眠 / 归雁的**冷**色（对 bg-panel-alt 4.89 / 6.10 / 5.93:1，≥ 3:1），
-    // 暖强调确实不在徽章上了。`ai-suggestion` 本身仍按 §9.1 的语义用在钢琴卷帘的
-    // AI 建议层（45% 半透明 + 虚线描边），**没有**改语义。
-    // ⭐ 任务单 `#186`：**窄档不画这枚徽章**（不是删控件 —— 它在宽档仍在树里）。
-    //
-    // 算术：徽章 `x = 640 / w = 120` ⇒ 右沿 760；视图组 `Session` 钉在
-    // `root.width - 304`。两者不相交的条件是 `root.width - 304 ≥ 760` ⇒ `≥ 1064px`。
-    // 1024 档实测：徽章 `(640,8,120,32)` ⟂ `transport-view-session-button (720,8,92,32)`
-    // —— 40px 宽、32px 高的真实重叠（`#186` 判据的负方向正对照）。
-    // 窄档下同一个动作仍有入口：右栏 `ai-rail-musical-pr-button`（1024 档在树里），
-    // 以及 `Cmd/Ctrl+Alt+A` 的抽屉键 —— 所以这里隐藏的是**重复入口**，不是唯一入口。
     Rectangle {
         visible: root.width >= 1064px;
         x: 640px;
@@ -533,29 +322,19 @@ export component Transport inherits Rectangle {
         border-color: Tokens.ai-suggestion;
         accessible-role: button;
         accessible-id: "transport-ai-proposal-badge";
-        // 标签**只描述动作**，不再声称"有待审查的提案"（那个读数没有数据源）。
         accessible-label: @tr("打开 AI 编曲提案审核抽屉");
-        // `[UI-A11Y-003]` §7.3：落点与 `proposal_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.open-ai-proposals(); }
-        // ⛔ 这里**不许**再出现 `accessible-value`：提案条数今天没有数据源，
-        // 任何写死的数字都是编造的读数。条数的**唯一**诚实来源是提案抽屉自己的
-        // `accessible-value`（= `MusicalPrDrawer.proposal-count`，此刻为 `"0"`）。
 
         UiText {
             x: Tokens.space-4;
             y: 0;
             width: parent.width - 8px;
             height: parent.height;
-            // ⛔ 这里**不许**再出现 "(待审查)"：它声称的状态没有数据源。
             text: @tr("AI提案");
-            // AI 文案 = 负责人的 愁眠 (`selection`, 原则 ③「AI=愁眠」); brand 分支 = Tokens.skin-mute
-            // = 原来的 `gold-bright` ⇒ **品牌分支**一位未变（它在 2026-10-07 之前是默认主题）。
             color: Tokens.selection;
             font-size: Tokens.font-size-md;
         }
 
-        // 唯一的点击源：把"一个看起来像按钮的东西"变成**真的**按钮。
-        // 它只发一个回调；`musical-pr-open` 的写者仍是宿主（没有第二个真相源）。
         proposal_area := TouchArea {
             width: parent.width;
             height: parent.height;
@@ -563,18 +342,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------- 节拍器 [ARCH-RT-001]
-    //
-    // 规范 ASCII 图里没有这一格；它是台账「界面侧没有开关」那条后续项
-    // （`docs/ledger/feature-alignment.md` 的走带行）。位置取**视图组左侧的缝**：
-    // 视图组钉在 `root.width - 304`，本键 `x = root.width - 348`（右沿 `-316`，
-    // 两侧各 12px），而 AI 徽章右沿 760 ⇒ 不相交的条件是 `root.width - 348 ≥ 772`
-    // ⇒ `visible: root.width >= 1120px`。1024 档隐藏重复入口；窄档仍有
-    // `Cmd/Ctrl+Alt+N`（同一动作，同一个宿主落点）。
-    //
-    // ⚠ 状态只有一个写者：`root.metronome-on` 由宿主写（拨动落在 `host::apply_action`，
-    // 每一跳由 `host::apply_metronome_mirror` 按快照校正 —— `D-UI-29`），
-    // 这里只读它画选中态与 `accessible-checked`；`clicked` 只发回调，⛔ 不自己翻转。
     Rectangle {
         visible: root.width >= 1120px;
         x: root.width - 348px;
@@ -583,20 +350,13 @@ export component Transport inherits Rectangle {
         height: 32px;
         background: (metronome_area.pressed || metronome_area.has-hover) ? Tokens.bg-raised : Tokens.bg-panel-alt;
         border-radius: Tokens.radius-md;
-        // ⭐ T-FIX-556（D-UI-33）：颜色之外的第二可见通道 —— 外框。
-        // 开态常驻 1px `playing` 描边；关态无描边。描边是**几何**差异，
-        // 不依赖色觉（WCAG 1.4.11 非文本对比：全主题 `playing` 对按钮两态底色
-        // 4.03–9.14:1，均 ≥ 3:1，核算见本票回执）。
-        // 状态唯一写者不变：仍只读 `root.metronome-on`（`D-UI-29` 口径）。
         border-width: root.metronome-on ? 1px : 0px;
         border-color: Tokens.playing;
         accessible-role: button;
         accessible-id: "transport-metronome-button";
         accessible-label: @tr("节拍器 (Cmd/Ctrl + Alt + N)");
-        // ⭐ 真开关：屏读器要能读出"开 / 关"两态 ⇒ 与 `accessible-checked` 一起声明。
         accessible-checkable: true;
         accessible-checked: root.metronome-on;
-        // `[UI-A11Y-003]` §7.3：落点与 `metronome_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.toggle-metronome(); }
 
         UiText {
@@ -605,16 +365,11 @@ export component Transport inherits Rectangle {
             width: parent.width;
             height: parent.height;
             text: "♩";
-            // 第一通道（保留）：开启 = 走带族的功能色（与播放键同族：节拍器服务于走带）；
-            // 关闭 = 中性灰。第二通道（外框 + 底部指示灯）见 T-FIX-556 / `D-UI-33`。
             color: root.metronome-on ? Tokens.playing : Tokens.ink-2;
             font-size: Tokens.font-size-lg;
             horizontal-alignment: center;
         }
 
-        // ⭐ T-FIX-556（D-UI-33）：颜色之外的第二可见通道 —— 底部指示灯。
-        // 开态常亮 5px 圆点（`playing`），关态不渲染（`visible` 门控，非透明度，
-        // 不在关态留下可寻址残影）。几何存在性差异，色觉缺陷/低对比环境可辨。
         Rectangle {
             x: (parent.width - self.width) / 2;
             y: parent.height - 7px;
@@ -632,10 +387,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // ⭐ T-FIX-555：窄窗（<1120px）重复入口 —— 与上面那枚**同一落点**
-    // `root.toggle-metronome()`、`同一个状态读数 root.metronome-on`，只是把按钮位
-    // 挪到窄档仍然空着的 x = width − 348（徽章与宽档按钮都不画，视图组在 −304）。
-    // 状态第二通道（外框 + 指示灯）与宽档逐字同口径，不是另一份写者。
     Rectangle {
         visible: root.width < 1120px;
         x: root.width - 348px;
@@ -682,7 +433,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------- 视图切换 [UI-GRID-002]
     Rectangle {
         x: root.width - 304px;
         y: Tokens.space-4;
@@ -695,7 +445,6 @@ export component Transport inherits Rectangle {
         accessible-label: @tr("Session 触发矩阵 (F5)");
         accessible-item-selected: !root.arrangement-view;
         accessible-item-selectable: true;
-        // `[UI-A11Y-003]` §7.3：落点与 `view_session_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.show-session(); }
 
         UiText {
@@ -729,7 +478,6 @@ export component Transport inherits Rectangle {
         accessible-label: @tr("Arrangement 时间轴 (F6)");
         accessible-item-selected: root.arrangement-view;
         accessible-item-selectable: true;
-        // `[UI-A11Y-003]` §7.3：落点与 `view_arr_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.show-arrangement(); }
 
         UiText {
@@ -751,7 +499,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // Tab 键在画布聚焦时切换视图 (键盘映射住在 src/input.rs, 这里只是可点等价物)
     Rectangle {
         x: root.width - 96px;
         y: Tokens.space-4;
@@ -762,7 +509,6 @@ export component Transport inherits Rectangle {
         accessible-role: button;
         accessible-id: "transport-view-toggle-button";
         accessible-label: @tr("切换 Session / Arrangement (Tab, 仅画布聚焦时)");
-        // `[UI-A11Y-003]` §7.3：落点与 `toggle_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.toggle-view(); }
 
         UiText {
@@ -783,12 +529,6 @@ export component Transport inherits Rectangle {
         }
     }
 
-    // ------------------------------------------------- 右侧 AI 协作栏抽屉开关
-    // ⭐ [PATCH UI-FEEDBACK-01]：抽屉展开态此前只有 `accessible-expanded` 知道，人眼
-    // 看到的「AI」按钮从不变化（原先唯一的变化是按下时板变 `bg-raised`）。金底 = 当前态
-    // （与全屏键同款信号），悬浮 / 按下走 `bg-raised`。默认帧（未展开、未悬浮、未按下）
-    // 逐字回落到原来的 `bg-panel-alt` / `gold` ⇒ golden 零像素位移；不碰描边，
-    // 主题判据 ⑥ 的唯一强调色 / `bg-control` 计数与 ⑦ 的 AI 徽章冷色描边都不动。
     Rectangle {
         x: root.width - 56px;
         y: Tokens.space-4;
@@ -800,16 +540,9 @@ export component Transport inherits Rectangle {
         border-radius: Tokens.radius-md;
         accessible-role: button;
         accessible-id: "transport-ai-drawer-button";
-        // ⚠ 括号里的和弦是对用户的**承诺**（屏读器会把它念出来）：必须就是
-        // `src/input.rs` 那张表真绑的**那一把** —— `Cmd/Ctrl + Alt + A`
-        // （`ADR-0064` 第 4 条点名的键位之一，端到端判据 = `tests/ai_drawer_key_ui.rs`）。
-        // 这里曾写 `(Cmd/Ctrl + 反斜杠)`：键表⛔ 有 `'\\'` 那一臂 ⇒ 念出来的键按下去
-        // 什么都不会发生。判据 `tests/d_ui_26_labelled_chords_are_bound.rs` 钉住
-        // "界面上印出来的每一把和弦 ⇒ `resolve_logical` 必须解析出动作"。
         accessible-label: @tr("AI 协作栏抽屉 (Cmd/Ctrl + Alt + A)");
         accessible-expandable: true;
         accessible-expanded: root.ai-drawer-open;
-        // `[UI-A11Y-003]` §7.3：落点与 `drawer_area` 的 `clicked` 逐字相同。
         accessible-action-default => { root.toggle-ai-drawer(); }
 
         UiText {

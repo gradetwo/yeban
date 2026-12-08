@@ -1,9 +1,4 @@
 //! ⭐ T-FIX-2012319：GUI 的 **VST3 实时执行适配器**。
-//!
-//! VST3 效果器不在 UI 进程里直接跑：`RealtimeHost` 把实例放进隔离子进程，
-//! 父进程只经预分配 shm 送块、收上一块结果。适配器在实时回调里只做
-//! `copy_from_slice` / `copy_to_slice`，不分配、不加锁、不做 I/O、不等待。
-//! 子进程故障 ⇒ 本块起直接**旁通**（输入原样留在输出），引擎进程不受影响。
 
 use std::path::Path;
 use std::sync::Arc;
@@ -100,7 +95,6 @@ impl ExternalEffect for Vst3LiveEffect {
         &self.name
     }
 
-    // 同 trait 方法的豁免理由（见 external.rs）：适配器在音频线程返回该错误。
     #[allow(clippy::result_large_err)]
     fn process(
         &mut self,
@@ -113,7 +107,6 @@ impl ExternalEffect for Vst3LiveEffect {
             return Ok(());
         }
         if self.faulted {
-            // 旁通：输入原样留在输出，不再碰子进程。
             return Ok(());
         }
         self.in_l[..frames].copy_from_slice(&left[..frames]);
@@ -129,7 +122,6 @@ impl ExternalEffect for Vst3LiveEffect {
                 right[..frames].copy_from_slice(&self.out_r[..frames]);
             }
             RealtimeBlock::Underrun => {
-                // 首块 / 上一块在途：本块静音，下一块由 PDC 对齐。
                 left[..frames].fill(0.0);
                 right[..frames].fill(0.0);
             }
@@ -143,7 +135,6 @@ impl ExternalEffect for Vst3LiveEffect {
                     _ => Vst3LiveStatus::WorkerError,
                 };
                 self.monitor.code.store(status.code(), Ordering::Release);
-                // 本块直接旁通，输入已在 `left/right`，无需写回。
             }
         }
         Ok(())
@@ -290,8 +281,6 @@ mod tests {
 
     #[test]
     fn crash_bypasses_the_track_without_taking_down_the_host() {
-        // 单元测试的 target 根有两套（工作区自定义 target-dir ＋ 常规 target）；
-        // 探针没构建则跳过，避免在裸环境里制造假红。
         let candidates = [
             std::env::var("YEBAN_PLUGIN_PROBE_BIN")
                 .map(std::path::PathBuf::from)

@@ -1,8 +1,4 @@
 //! ARA 会话工具（`yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render`）的
-//! 纯辅助层：wav 解码 → `PcmData`、f32 立体声 wav 编码。
-//!
-//! 本模块不碰 `Domain`、不碰插件：解码失败与编码失败都以 `Fault` 返回，
-//! 由 `domain/mod.rs` 的 plan / apply 函数决定错误码与响应形状。
 
 use std::path::Path;
 
@@ -13,15 +9,10 @@ use yeban_plugin_host::PcmData;
 use super::error::Fault;
 
 /// 把 wav 文件解成 ARA 片段 PCM（交织 f32 → 非交错声道列）。
-///
-/// `yeban-decode` 的 `DecodedAsset::samples()` 是交织 f32；`PcmData` 要
-/// 每声道一列，此处按声道数拆列。帧数以 `frame_count()` 为准，样本
-/// 不足 ⇒ `IO_ERROR`（解码产物自相矛盾时响亮失败，不静默截断）。
 pub fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<(PcmData, u64), Fault> {
     let file_bytes = std::fs::metadata(path)
         .map_err(|error| Fault::io_msg(format!("音频文件 {} 读不了: {error}", path.display())))?
         .len();
-    // T-FIX-352：预算先行，超限时一个音频样本都不分配。
     let estimated_bytes = ara_preflight(file_bytes, active_bytes)
         .map_err(|error| Fault::invalid_param_msg(format!("{error}: {}", path.display())))?;
     let options = DecodeOptions {
@@ -58,10 +49,6 @@ pub fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<(PcmData, u64
 }
 
 /// 把立体声 f32 渲染结果编成 32-bit float WAV（RIFF，格式码 3）。
-///
-/// 确定性编码：无额外 chunk、无抖动、无时间戳，同一渲染结果逐字节
-/// 相同。左右声道不等长 ⇒ `INVALID_PARAMETER_RANGE`（调用方不变量
-/// 被破坏时响亮失败，不静默截断到短声道）。
 pub fn encode_f32_wav_stereo(
     left: &[f32],
     right: &[f32],
@@ -90,7 +77,6 @@ pub fn encode_f32_wav_stereo(
     out.extend_from_slice(&3u16.to_le_bytes());
     out.extend_from_slice(&2u16.to_le_bytes());
     out.extend_from_slice(&sample_rate.to_le_bytes());
-    // 调用方已保证 `sample_rate * 8` 不溢出 u32（见 `checked_wav_sizes`）。
     out.extend_from_slice(&(sample_rate * 2 * 4).to_le_bytes());
     out.extend_from_slice(&8u16.to_le_bytes());
     out.extend_from_slice(&32u16.to_le_bytes());
@@ -111,10 +97,6 @@ const RIFF_HEADER_BYTES: u64 = 36;
 const RIFF_SIZE_MAX: u64 = u32::MAX as u64;
 
 /// 校验并算出 `(data 段字节数, RIFF size 字段)`。
-///
-/// RIFF 用 **u32** 描述 `data` 段长度，`frames * 8` 或 `36 + data` 一旦越过
-/// `u32::MAX` 就会被截断，产出头部与内容不符的坏 wav。这里在**分配内存之前**
-/// 用 u64 算总长并响亮拒绝（T-FIX-38），避免 4 GiB 静默溢出 + OOM。
 fn checked_wav_sizes(frames: usize, sample_rate: u32) -> Result<(u32, u32), Fault> {
     let overflow = |what: &str| {
         Fault::invalid_param_msg(format!(
@@ -133,7 +115,6 @@ fn checked_wav_sizes(frames: usize, sample_rate: u32) -> Result<(u32, u32), Faul
             "WAV 总长 {riff_size} 字节超出 RIFF u32 上限 {RIFF_SIZE_MAX}（帧 {frames}），拒绝编码"
         )));
     }
-    // `byteRate = sample_rate × 2 声道 × 4 字节` 也是 u32 字段，同样不许溢出。
     sample_rate
         .checked_mul(8)
         .ok_or_else(|| overflow("字节率"))?;

@@ -1,52 +1,4 @@
 //! `BASELINE-005`（音频硬件往返时延，目标 `≤ 5.5 ms`）的**机器**那一半：
-//! 标称时延换算、**主机报告的驱动侧时延**、回调调度抖动统计、机器可读行、
-//! 以及**把"测不到"与"达标"分开**的判定。
-//!
-//! 本模块**零依赖**（不引用 cpal / rtrb / yeban-model，也不引用本 crate 其它模块）
-//! ⇒ 可以用 `rustc --edition 2024 --test -D warnings crates/yeban-engine/src/latency.rs`
-//! 在**没有声卡**的机器上真跑（本机 M2 就是这么验的，见 `docs/ledger/audio-latency-notes.md`）。
-//!
-//! # 为什么先写"判定"再写"测量"
-//!
-//! `BASELINE-005` 是全仓库**唯一真正需要音频硬件**的门禁。它此前连测量工具都没有，
-//! 于是长期 `PENDING`。本线做机器，但**第一步不是把数字打出来，而是把边界钉死**：
-//!
-//! | 量 | 本模块能算吗 | 它是什么 |
-//! | :--- | :---: | :--- |
-//! | 标称时延 `nominal_ms` | ✅ | 设备报告的**缓冲帧数 ÷ 采样率**。**不是**往返时延 |
-//! | 主机报的驱动侧时延 `distribution_ms` | ✅ | 输出：`playback − callback`；输入：`callback − capture`。**主机自己算的预测值** |
-//! | 回调调度抖动 `jitter_stats` | ✅ | **CPU 侧**回调到达间隔与标称周期的偏差。**不是**往返时延 |
-//! | 声学 / DAC-ADC 往返 | 默认腿 ❌ / `--loopback` 腿 ✅ | 默认腿要**物理回环**（输出接输入）；`--loopback` 腿用**线性 chirp + 归一化互相关**（本模块的 [`detect_delay_frames`]）做采集比对，给的是**主机观测的 callback→callback 往返**（含驱动缓冲、不含 DAC/ADC 模拟段） |
-//!
-//! ## ⚠ 关于 cpal 的准确说法（本线第一版说错过，这里更正并留痕）
-//!
-//! `cpal 0.18.2` **没有**显式的时延查询 API（`DeviceTrait` 只有 `buffer_size()` / `now()`），
-//! 但它**并非不携带硬件时延信息**：每个**输出**回调收到的
-//! `OutputStreamTimestamp::playback` 是"现在写入的数据**预计**被播放的时刻"，
-//! 每个**输入**回调收到的 `InputStreamTimestamp::capture` 是"这批数据被采到的时刻"。
-//! 两者都是**主机自己**用厂商 API 算出来的：
-//!
-//! | 主机 | `playback` 的算法（cpal 0.18.2 源码） | 因此在算谁的账 |
-//! | :--- | :--- | :--- |
-//! | CoreAudio (macOS) | `device_buffer_frames + kAudioDevicePropertyLatency + kAudioDevicePropertySafetyOffset` | 设备缓冲 + 设备时延 + 安全偏移 |
-//! | WASAPI (Windows) | `buffered_frames + stream.stream_latency` | 已提交未消费帧 + `IAudioClient::GetStreamLatency` |
-//! | ALSA (Linux) | `delay_frames`（PCM 状态里的 delay） | `snd_pcm_delay` 一族 |
-//! | PulseAudio | `elapsed + 估算的流时延` | 流时延估计（**是估计值**） |
-//! | PipeWire / JACK / ASIO / AAudio | 各自的流时间 + 缓冲 | 厂商/服务器报的值 |
-//!
-//! ⇒ 所以 `playback − callback`（输出）与 `callback − capture`（输入）是**可测的**，
-//! 而且**不需要任何新依赖**。但它**仍然不是**"实测往返"：
-//! ① 它是**主机/驱动的预测**，不是测出来的声学量；
-//! ② 方向分开、**故意不给合计**（合计会变成"看起来达标的总数"）；
-//! ③ 有些主机压根不报（`playback == callback`）⇒ 此时必须报 `unreported-or-zero`，
-//!    **不许**当成 0 ms 时延。
-//!
-//! ⇒ 因此 [`verdict_for`] 有一条**不可绕过**的规则：
-//! **没有回环证据时，`verdict` 永远不可能是 [`Verdict::WithinTarget`]**，
-//! 无论标称值、驱动侧值或抖动多好看。这就是"宁可少宣称"的机械形式。
-//!
-//! 本模块的判定与解析都被 `.github` 之外可跑的判据盯着（见文件末尾 `mod tests` 与
-//! `crates/yeban-engine/tests/latency_cli_contract.rs`）。
 
 /// `BASELINE-005` 的门禁编号（写进 `BENCH baseline=005` 行）。
 pub const BASELINE_ID: &str = "BASELINE-005";
@@ -55,7 +7,6 @@ pub const BASELINE_ID: &str = "BASELINE-005";
 pub const BASELINE_NUMBER: &str = "005";
 
 /// 规范目标：音频硬件往返时延 `≤ 5.5 ms`
-/// （`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` §5.2、ARCH §3.5 分解表）。
 pub const TARGET_ROUNDTRIP_MS: f64 = 5.5;
 
 /// 流方向。
@@ -82,12 +33,8 @@ impl Direction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Evidence {
     /// 只有设备报告的标称量（缓冲帧数、采样率）与 CPU 侧回调抖动。
-    ///
-    /// **这不构成往返时延的证据**：标称值不含驱动/硬件额外延迟，也不含回环本身的时延。
     NominalOnly,
     /// 有回环证据（物理输出→输入回环，或厂商 API 给出的硬件时延读数）。
-    ///
-    /// 只有这一等级才允许出现 [`Verdict::WithinTarget`]。
     LoopbackMeasured,
 }
 
@@ -103,9 +50,6 @@ impl Evidence {
 }
 
 /// `BASELINE-005` 的判定结果。
-///
-/// ⚠ [`Verdict::WithinTarget`] / [`Verdict::OverTarget`] **只**能由
-/// [`Evidence::LoopbackMeasured`] + 一个有限实测数触发（见 [`verdict_for`]）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     /// **真·实测达标**（有回环证据且 ≤ [`TARGET_ROUNDTRIP_MS`]）。
@@ -155,9 +99,6 @@ pub const NO_DEVICE_REASON: &str = "no audio device reported by this host: nothi
 this is NOT a pass and NOT 0 ms";
 
 /// "有设备但无回环"的精确文案。
-///
-/// ⚠ 后半句明确"`--loopback` 腿**能**补上这个证据"：本常量是**这次调用没有回环证据**的
-/// 理由，不是"本工具永远测不到往返"。判据对着 `cpal 0.18.2` 这个字面断言。
 pub const NO_LOOPBACK_REASON: &str = "no loopback evidence in this invocation: cpal 0.18.2 has no \
 explicit latency query API, and although each callback carries a host-computed playback/capture \
 instant that we DO report, that is a driver-side prediction, not an acoustic DAC-ADC roundtrip. \
@@ -172,14 +113,9 @@ pub const DRIVER_OUT_LATENCY_SOURCE: &str = "playback_minus_callback";
 pub const DRIVER_IN_LATENCY_SOURCE: &str = "callback_minus_capture";
 
 /// 主机**不报**驱动时延（`playback == callback`）时的字段值。
-///
-/// ⚠ 这个字面量**故意**不是一个数字：`0` 与"没报"是两件事，混淆它们就是制造假绿。
 pub const DRIVER_LATENCY_UNREPORTED: &str = "unreported-or-zero";
 
 /// 标称单方向时延（毫秒）= `buffer_frames / sample_rate_hz * 1000`。
-///
-/// **这不是往返时延**：它只含设备报告的缓冲，不含驱动/硬件额外流水线延迟，
-/// 也不含回环路径本身。返回 `None` 当采样率为 0（**绝不**发明一个数）。
 #[must_use]
 pub fn nominal_ms(buffer_frames: u32, sample_rate_hz: u32) -> Option<f64> {
     if sample_rate_hz == 0 {
@@ -189,12 +125,6 @@ pub fn nominal_ms(buffer_frames: u32, sample_rate_hz: u32) -> Option<f64> {
 }
 
 /// **最近秩（nearest-rank）**百分位：对**已升序**的切片取第 `ceil(p/100·n)` 个元素。
-///
-/// 口径钉死（判据对着它断言）：
-/// `rank = ceil(p/100 · n)`，下标 `= max(rank, 1) - 1`，再钳到 `n - 1`。
-/// `p` 被钳到 `0..=100`；空切片或非有限 `p` 返回 `None`。
-///
-/// 选最近秩而不是插值，是因为它**不发明数据点**：回调抖动要报的是"真的发生过这么差的间隔"。
 #[must_use]
 pub fn percentile_nearest_rank(sorted_ms: &[f64], percentile: f64) -> Option<f64> {
     if sorted_ms.is_empty() || !percentile.is_finite() {
@@ -202,8 +132,6 @@ pub fn percentile_nearest_rank(sorted_ms: &[f64], percentile: f64) -> Option<f64
     }
     let clamped = percentile.clamp(0.0, 100.0);
     let n = sorted_ms.len();
-    // rank ∈ [1, n]（ceil 后可略大于 n 只在浮点极端下发生）⇒ 转 usize 安全；
-    // 末尾仍用 saturating + min 防御式收口。
     let rank = (((clamped / 100.0) * n as f64).ceil()).max(1.0) as usize;
     Some(sorted_ms[rank.saturating_sub(1).min(n - 1)])
 }
@@ -222,14 +150,10 @@ pub struct JitterStats {
     /// 偏差的最大值。
     pub max_ms: f64,
     /// 偏差的算术平均 —— **单独一个字段**，就是为了让"用均值冒充 p99"这件事
-    /// 在判据里可被抓住（右偏分布下 `p99 > mean`，见模块测试）。
     pub mean_ms: f64,
 }
 
 /// 由一串回调到达间隔（纳秒）算抖动统计。
-///
-/// 偏差定义：`|interval_ns − nominal_period_ns|`。返回 `None` 当 `intervals_ns` 为空
-/// （**"没采到"和"抖动为 0"是两件事**，不许混）。
 #[must_use]
 pub fn jitter_stats(intervals_ns: &[u64], nominal_period_ns: u64) -> Option<JitterStats> {
     if intervals_ns.is_empty() {
@@ -259,9 +183,6 @@ pub fn jitter_stats(intervals_ns: &[u64], nominal_period_ns: u64) -> Option<Jitt
 }
 
 /// 一串毫秒读数的分布（**不是**相对某个周期的偏差，与 [`JitterStats`] 区分开）。
-///
-/// 用途：主机报告的驱动侧时延（输出 `playback − callback`、输入 `callback − capture`）
-/// 与"标称周期"无关，因此不能套 [`JitterStats`] 的口径（它减掉了一个标称周期）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MsDistribution {
     /// 参与统计的样本个数。
@@ -277,8 +198,6 @@ pub struct MsDistribution {
 }
 
 /// 由一串**纳秒读数**算毫秒分布（最近秩百分位，口径与 [`percentile_nearest_rank`] 同源）。
-///
-/// 返回 `None` 当 `values_ns` 为空（**"没采到"和"全是 0"是两件事**）。
 #[must_use]
 pub fn distribution_ms(values_ns: &[u64]) -> Option<MsDistribution> {
     if values_ns.is_empty() {
@@ -301,24 +220,12 @@ pub fn distribution_ms(values_ns: &[u64]) -> Option<MsDistribution> {
 }
 
 /// 判断一个驱动侧时延分布是不是"主机压根没报"（所有样本都恰好是 0）。
-///
-/// ⚠ 这是**无法区分**"真的是 0"与"主机不报"时唯一诚实的表达方式 ⇒ 见
-/// [`DRIVER_LATENCY_UNREPORTED`]。
 #[must_use]
 pub fn driver_latency_unreported(distribution: &MsDistribution) -> bool {
     distribution.max_ms == 0.0
 }
 
 /// 把设备数 / 证据等级 / 实测往返数变成判定。
-///
-/// # 规则（判据钉死的就是这四条）
-///
-/// 1. `device_count == 0` ⇒ [`Verdict::NoDevice`]（**任何**其它输入都不能翻盘）；
-/// 2. [`Evidence::LoopbackMeasured`] + 有限实测数 ⇒ 达标 / 超目标；
-/// 3. 其余一切（`NominalOnly`、或"声称有回环但没有数字"、或非有限数字）
-///    ⇒ [`Verdict::UnmeasurableWithoutLoopback`]。
-///    **标称值再小也永远走不到 [`Verdict::WithinTarget`]**。
-/// 4. 没有 `device_count == 0` 也没有回环 ⇒ [`Verdict::UnmeasurableWithoutLoopback`]。
 #[must_use]
 pub fn verdict_for(
     device_count: usize,
@@ -341,11 +248,6 @@ pub fn verdict_for(
 }
 
 /// 判定 → 退出码。
-///
-/// `allow_unmeasurable` **只**把"没测到"这一类（[`Verdict::NoDevice`] /
-/// [`Verdict::UnmeasurableWithoutLoopback`]）映射成 0，好让 CI 的日志步骤不必为了
-/// "本环境没有声卡"变红；它**不改变判定本身**（`BENCH` 行仍是 `no-device` /
-/// `unmeasurable-without-loopback`），也**永远不会**制造 [`Verdict::WithinTarget`]。
 #[must_use]
 pub const fn exit_code_for(verdict: Verdict, allow_unmeasurable: bool) -> u8 {
     match verdict {
@@ -422,10 +324,6 @@ pub struct CallbackReport {
     /// 抖动统计；一次间隔都没采到（或只采到一次回调）时为 `None`。
     pub stats: Option<JitterStats>,
     /// **主机报告的驱动侧时延**分布：
-    /// 输出方向 = `playback − callback`，输入方向 = `callback − capture`。
-    ///
-    /// `None` = 一次都没采到；`Some` 且 [`driver_latency_unreported`] 为真 =
-    /// 主机把 `playback` 与 `callback` 报成同一时刻（**"不报"，不是"0 ms"**）。
     pub driver_latency: Option<MsDistribution>,
 }
 
@@ -447,7 +345,6 @@ pub struct Report {
     /// 证据等级。
     pub evidence: Evidence,
     /// **实测**往返时延：**默认腿**恒为 `None`（且**不许**被标称值填上）；
-    /// `--loopback` 腿真的检出 chirp 时才是一个数（见 `measure_latency --loopback`）。
     pub measured_roundtrip_ms: Option<f64>,
     /// 额外的人类可读备注（**不**进机器可读行）。
     pub notes: Vec<String>,
@@ -504,18 +401,6 @@ impl Report {
     }
 
     /// **机器可读行**（单行、键序固定、值里不含空白 ⇒ 可被 [`parse_bench_line`] 严格解析）。
-    ///
-    /// `label` 里的空白与 `=` 会被替换成 `-`（见 [`sanitize_label`]），
-    /// 因此**任何**标签都不会破坏行长格式。
-    ///
-    /// ⚠ 注意本行**没有** `roundtrip_ms` 这种"看起来达标的总数"字段：
-    /// 实测往返只出现在 `measured_roundtrip_ms=` —— 在**默认腿**（没加 `--loopback`）
-    /// 上它恒为 `none`，只有 `--loopback` 腿**真的检出** chirp 之后才会是一个数
-    /// （那时 `evidence=loopback-measured`、`loopback=true`）。
-    /// `nominal_io_sum_ms` 是**标称输入 + 标称输出**的和，随行的
-    /// `nominal_io_sum_is_roundtrip=false` 明确声明它**不是**往返时延；
-    /// `driver_out_latency_*` / `driver_in_latency_*` 是**主机报告的驱动侧时延**，
-    /// **故意不给合计** —— 一个"输入+输出+驱动"的总数正是最容易被误读成达标的形状。
     #[must_use]
     pub fn bench_line(&self) -> String {
         let input = self.nominal_of(Direction::Input);
@@ -530,7 +415,6 @@ impl Report {
                 None => "none".to_owned(),
             }
         };
-        // 驱动侧时延字段：none（没采到）/ unreported-or-zero（主机不报）/ 数值。
         let driver = |direction: Direction, pick: fn(&MsDistribution) -> f64| -> String {
             match self
                 .callback_of(direction)
@@ -620,17 +504,11 @@ driver_io_sum_is_roundtrip=false loopback={loopback}",
             driver_in_p50 = driver(Direction::Input, |distribution| distribution.p50_ms),
             driver_in_p99 = driver(Direction::Input, |distribution| distribution.p99_ms),
             driver_in_max = driver(Direction::Input, |distribution| distribution.max_ms),
-            // `loopback=` = "这条读数**真的**是回环测量吗"：只有在证据等级确实是
-            // 回环时才 `true`。⛔ 它**不**表示"这次调用加了 `--loopback`" ——
-            // 加了但没检出时证据仍是 nominal-only（`loopback=false`），
-            // 理由进 `notes` / `human_summary` / stderr。
             loopback = self.evidence == Evidence::LoopbackMeasured,
         )
     }
 
     /// 人读的摘要：**先说什么被测了、什么没被测**，再给数字。
-    ///
-    /// "无设备"路径的文案由 [`NO_DEVICE_REASON`] 决定，判据对着它断言。
     #[must_use]
     pub fn human_summary(&self) -> String {
         let mut out = String::new();
@@ -654,15 +532,12 @@ that carried the chirp was invoked; it therefore includes the driver buffers and
 DAC/ADC analog sections. On a virtual loopback (BlackHole/Loopback) there is no AD/DA at all, so \
 that number is a LOWER BOUND for a real hardware roundtrip - it is NOT equal to it.\n",
         );
-        // 只有"有设备但没回环"才谈得上"没有回环证据"；没有设备时理由是 NO-DEVICE。
         if self.device_count() > 0 && self.evidence == Evidence::NominalOnly {
             out.push_str(&format!("NO-LOOPBACK: {NO_LOOPBACK_REASON}\n"));
         }
         if self.device_count() == 0 {
             out.push_str(&format!("NO-DEVICE: {NO_DEVICE_REASON}\n"));
         }
-        // 只有**真的**有回环证据才报这一行（诚实闸的出口）；数值为 `none` 时也照实写
-        // `none`（那时判定仍是 unmeasurable —— 见 `verdict_for`）。
         if self.evidence == Evidence::LoopbackMeasured {
             out.push_str(&format!(
                 "LOOPBACK: measured_roundtrip_ms={ms} source=chirp-normalized-cross-correlation \
@@ -830,7 +705,6 @@ pub struct BenchFields {
     /// `jitter_in_p99_ms=`；`none` ⇒ `None`。
     pub jitter_in_p99_ms: Option<f64>,
     /// `driver_out_latency_p99_ms=`；`none` ⇒ `None`，
-    /// 字面 `unreported-or-zero` ⇒ [`BenchFields::driver_out_latency_reported`] 为 `false`。
     pub driver_out_latency_p99_ms: Option<f64>,
     /// `driver_out_latency_reported=`；`none`（没采到）也记 `false`。
     pub driver_out_latency_reported: bool,
@@ -843,10 +717,6 @@ pub struct BenchFields {
 }
 
 /// 严格解析机器可读行：首 token 必须是 `BENCH`，其余每个 token 必须是 `key=value`，
-/// 且 `baseline=005` 必须存在。
-///
-/// **严格是故意的**：它是"行长格式稳定"这条判据的判别力来源 ——
-/// 任何一个游离 token、漏掉的键、或 `baseline` 写错都会让它返回 `None`。
 #[must_use]
 pub fn parse_bench_line(line: &str) -> Option<BenchFields> {
     let mut tokens = line.split_whitespace();
@@ -897,7 +767,6 @@ fn lookup<'a>(pairs: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
 }
 
 /// 读一个"数值或字面 `none`"的字段。外层 `None` = **字段缺失**（坏行），
-/// 内层 `None` = 字段存在但值为 `none`（**没测到**）。这两件事不许混。
 fn number_field(pairs: &[(&str, &str)], key: &str) -> Option<Option<f64>> {
     match lookup(pairs, key)? {
         "none" => Some(None),
@@ -906,7 +775,6 @@ fn number_field(pairs: &[(&str, &str)], key: &str) -> Option<Option<f64>> {
 }
 
 /// 读**驱动侧时延**字段：`none`（没采到）与 [`DRIVER_LATENCY_UNREPORTED`]（主机不报）
-/// 都 → `None`。**这两个字面量都不是数字**，所以谁也不能把它们当成 0 ms。
 fn driver_number_field(pairs: &[(&str, &str)], key: &str) -> Option<Option<f64>> {
     match lookup(pairs, key)? {
         "none" => Some(None),
@@ -915,15 +783,6 @@ fn driver_number_field(pairs: &[(&str, &str)], key: &str) -> Option<Option<f64>>
     }
 }
 
-// ===========================================================================
-// `--loopback` 腿（回环往返）的**纯计算**那一半：线性 chirp + 归一化互相关
-// ===========================================================================
-//
-// 为什么放在这里、而不是 `examples/measure_latency.rs`：本文件是**零依赖**的判定面
-// （见模块头），能在没有声卡、甚至没有 `device` feature 的机器上真跑
-// ⇒ 把"能不能检出"的核心做成纯函数放这里，判据就不必依赖 cpal。
-// ⛔ 这里不引用 cpal / rtrb / 本 crate 其它模块，也不引入新依赖。
-
 /// `--loopback` 腿的 chirp **起始频率**（Hz）。
 pub const LOOPBACK_CHIRP_START_HZ: f64 = 200.0;
 
@@ -931,17 +790,9 @@ pub const LOOPBACK_CHIRP_START_HZ: f64 = 200.0;
 pub const LOOPBACK_CHIRP_END_HZ: f64 = 8_000.0;
 
 /// `--loopback` 腿的 chirp **时长**（毫秒）。
-///
-/// 50 ms 是折中：48 kHz 下 2 400 帧，时间带宽积远大于 1（互相关峰尖锐），
-/// 又远短于"往返窗"，不会盖住下一次比对。
 pub const LOOPBACK_CHIRP_MS: f64 = 50.0;
 
 /// 判定"检出"的**峰值比**阈值 = `|互相关峰| / 主瓣外次高峰`（SNR 类读数）。
-///
-/// 口径：白噪声里 `|ncc|` 的最大与次大（主瓣外）几乎一样（比值 ≈ 1）；真检出时
-/// 主瓣外旁瓣低一个量级（比值 ≫ 1）⇒ 阈值 `3.0` 把"相关峰**突出**"与"随机起伏"
-/// 分开。注入实测：把它改成 `0.0` ⇒ 纯噪声判据变红
-/// （见 `mod tests` 的 `detect_delay_frames_rejects_pure_noise_zeros_and_constants`）。
 pub const LOOPBACK_PEAK_RATIO_THRESHOLD: f32 = 3.0;
 
 /// 归一化互相关分母的下限（防 0/0）。**不是**阈值。
@@ -955,24 +806,12 @@ pub struct Detected {
     /// 峰值处的**归一化互相关**（带符号；`±1` = 完全对齐）。
     pub peak_ncc: f32,
     /// **峰值比**（SNR 类读数）：`|峰| / 次高 |ncc|`。
-    ///
-    /// 次高**在互相关主瓣之外**取（见 [`detect_delay_frames`] 的"主瓣保护带"口径）
-    /// —— 否则紧邻峰值的滞后与峰值几乎一样高（重叠了 `L−1` 个样本），比值恒 ≈ 1。
-    /// 主瓣与旁瓣之外都没有别的滞后时（录制窗太短）为 `+∞`。
     pub peak_ratio: f32,
     /// 扫过的滞后总数（`recorded.len() - reference.len() + 1`）。
-    /// `1` ⇒ 没有任何对照滞后，检出**没有判别力**（调用方读它自检）。
     pub lags: usize,
 }
 
 /// 生成一条**线性 chirp**参考信号（单声道 `f32`）。
-///
-/// 口径：瞬时频率 `f(t) = f0 + (f1 - f0)·t/T`，相位
-/// `φ(t) = 2π(f0·t + (f1 - f0)·t²/(2T))`；首尾各 5% 做**半余弦淡入淡出**
-/// —— ⛔ 不用单点脉冲（脉冲的时间带宽积 ≈ 1，抗噪差且容易与咔哒混淆）。
-///
-/// 返回长度 `round(sample_rate · ms / 1000)`；`sample_rate == 0`、`ms` 非正或非有限
-/// ⇒ 空切片（⛔ 不发明信号）。
 #[must_use]
 pub fn loopback_chirp(sample_rate_hz: u32, chirp_ms: f64) -> Vec<f32> {
     /// 首尾淡入淡出各占 chirp 的比例。
@@ -1009,26 +848,6 @@ pub fn loopback_chirp(sample_rate_hz: u32, chirp_ms: f64) -> Vec<f32> {
 }
 
 /// **归一化互相关（matched filter）**：检出参考信号在录音里的滞后。
-///
-/// 纯函数：无 I/O、无时钟、无随机数 ⇒ 同一批输入永远给同一批输出。它跑在**控制侧**
-/// （可以分配 `Vec`）；⛔ 不是实时回调体。
-///
-/// # 口径（判据钉死的就是这几条）
-///
-/// 记 `L = reference.len()`、`M = recorded.len()`（要求 `M >= L`）。对每个滞后
-/// `d ∈ 0..=(M-L)`：
-/// `ncc[d] = (Σ_i ref[i]·rec[d+i]) / (‖ref‖·‖rec[d..d+L]‖)`；分母 `≤` [`NCC_EPS`]
-/// ⇒ `ncc[d] = 0`。取 `d* = argmax|ncc|`（并列取**最小** `d` ⇒ 确定性），于是：
-///
-/// - `delay_frames = d*`、`peak_ncc = ncc[d*]`；
-/// - `peak_ratio = |ncc[d*]| / max(主瓣外次高 |ncc[d]|, NCC_EPS)`；
-/// - 主瓣保护带 = `±max(reference.len()/8, 1)` 个滞后（匹配滤波的主瓣宽度随
-///   时间带宽积缩小；实测相邻滞后重叠 `L−1` 样本，不设保护带则比值恒 ≈ 1）；
-/// - `reference` 为空 / `M < L` / 参考能量 `≤` [`NCC_EPS`] ⇒ `None`；
-/// - `|peak| == 0` 或 `peak_ratio < threshold` ⇒ `None`（**没有检出**）。
-///
-/// ⛔ 返回 `Some` **只**说明"这条参考信号被相关出来了"，**不**说明往返时延达标
-/// —— 达标与否只由 [`verdict_for`] 判（它要求 [`Evidence::LoopbackMeasured`]）。
 #[must_use]
 pub fn detect_delay_frames(
     reference: &[f32],

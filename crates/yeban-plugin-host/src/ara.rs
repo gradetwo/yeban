@@ -1,24 +1,4 @@
 //! ARA2 宿主（Phase B 原型）：手写 Rust FFI，进程内 VST3 companion。
-//!
-//! 来源：Celemony ARA API（Apache 2.0，`ARA_API/ARAInterface.h` 与
-//! `ARA_API/ARAVST3.h` 原文翻译；⛔ 不可凭记忆改虚表顺序与结构体布局）。
-//! VST3 侧复用一期 [`crate::vst3`]（COM 虚表、模块加载、实例化）；
-//! ARA 层只新增：factory 发现（`ARA Main Factory Class` 类名配对）、
-//! 5 个 controller 接口、文档绑定、分析完成门、companion 离线渲染、
-//! 文档 blob 存取（CAS 资产形态：调用方以 `AssetHash` 为键存 blob 字节，
-//! 本模块只产 blob、不碰工程 JSON）。
-//!
-//! 原型边界（与设计 §3 一致）：
-//! - 一会话一音频片段、一文档、一 musical context、一 region sequence；
-//!   循环在文档构建时展开成多次摆放，muted 摆放不建 region。
-//! - 无编辑器（无头盒上绝不打开插件编辑器）；note 级编辑不在 v1。
-//! - RT 回调不碰 ARA 对象：渲染只走离线 `process_ara` 路径。
-//! - ARA 全局初始化按 factory 指针只做一次、不反初始化（原型简化：
-//!   插件模块由会话持有、进程退出时随模块卸载而结束；多会话共用同一
-//!   factory 时重复 `initializeARA` 会破坏 JUCE 侧的全局状态，故只初始化一次）。
-//! - 会话是单线程使用的（`Send`、非 `Sync`，与 `Vst3Instance` 同款契约）：
-//!   模型调用只发生在持有 `&mut self` 的调用方线程；插件分析线程只调
-//!   宿主回调（audio reader／通知），回调内只碰 `AraShared` 的锁与原子量。
 
 macro_rules! some_or_return {
     ($opt:expr) => {
@@ -61,10 +41,6 @@ use crate::error::HostError;
 use crate::types::{Tuid, tuid};
 use crate::vst3::{ProcessContext, Vst3Instance, Vst3Module};
 
-// ---------------------------------------------------------------------------
-// 常量（ARAInterface.h／ARAVST3.h 原文）
-// ---------------------------------------------------------------------------
-
 /// `ARA::IMainFactory` 的 IID（ARAVST3.h `DECLARE_CLASS_IID` 原文）。
 pub const IMAIN_FACTORY_IID: Tuid = tuid(0xDB2A_1669, 0xFAFD_42A5, 0xA82F_864F, 0x7B68_72EA);
 /// `ARA::IPlugInEntryPoint2` 的 IID（ARAVST3.h 原文）。
@@ -101,19 +77,7 @@ pub const ARA_FALSE: i32 = 0;
 pub const INVALID_PITCH_NUMBER: i32 = i32::MIN;
 
 /// 播放变换标志：无变换（PitchNet 报告 `supportedPlaybackTransformationFlags = 0`，
-/// 故原型只用 0；时间拉伸不在原型能力内，⛔ 不得凭空置位）。
 pub const TRANSFORMATION_NONE: i32 = 0;
-
-// ---------------------------------------------------------------------------
-// ARA C 类型（`ARAInterface.h` 原文翻译；虚表／接口／factory 全为指针字段，
-// 布局与标准 C 一致；唯属性／过滤／配置结构用 `packed(4)`，见下）。
-//
-// ⛔ 属性类结构一律 `packed(4)`，不是标准 C 布局。实测证据（2026-11-03，
-// PitchNet 0.7.4 二进制反汇编）：MusicalContext 的 color 在偏移 20（标准布局
-// 为 24）、PlaybackRegion 的 f64 组在偏移 12／28（标准布局为 16／32）。按标准
-// 布局传，插件读到的 color 是填充垃圾指针，在 createMusicalContext 内段错误
-// （gdb 实测）。VST3 侧结构两种布局偏移一致，不受影响。
-// ---------------------------------------------------------------------------
 
 type AraSize = usize;
 type AraBool = i32;
@@ -155,7 +119,6 @@ struct AraRegionSequenceProperties {
 }
 
 /// `ARAAudioSourceProperties`（2.0 Final 全字段；单声道／立体声时
-/// `channel_arrangement` 可空，`channel_arrangement_data_type` 置 0）。
 #[repr(C, packed(4))]
 struct AraAudioSourceProperties {
     struct_size: AraSize,
@@ -178,7 +141,6 @@ struct AraAudioModificationProperties {
 }
 
 /// `ARAPlaybackRegionProperties`（2.0 全字段；`musical_context_ref` 是
-/// 已废弃字段，2.0 起以 region sequence 为准，此处置空）。
 #[repr(C, packed(4))]
 struct AraPlaybackRegionProperties {
     struct_size: AraSize,
@@ -253,10 +215,6 @@ struct AraRestoreObjectsFilter {
     audio_modification_current_ids: *const *const c_char,
 }
 
-// ---------------------------------------------------------------------------
-// 插件侧虚表（顺序见 ARAInterface.h 原文；⛔ 不可凭记忆改）
-// ---------------------------------------------------------------------------
-
 /// `ARAFactory`（64 位布局 128 字节；实测 PitchNet `structSize = 128` 一致）。
 #[repr(C)]
 struct AraFactoryRaw {
@@ -295,10 +253,6 @@ struct AraDocumentControllerInstance {
 }
 
 /// `ARADocumentControllerInterface`（完整顺序，见 ARAInterface.h；
-/// 未调用的槽位也按原文签名占位，⛔ 只填布局、不省略）。
-///
-/// 全字段为函数指针＋尺寸，故 `Copy`：会话每次调用前复制一份虚表，
-/// 不持有对自身的借用（避免 `&mut self` 操作与接口借用冲突）。
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct AraDocumentControllerInterface {
@@ -400,7 +354,6 @@ struct AraPlaybackRendererInterface {
 }
 
 /// `ARAPlugInExtensionInstance`（未用的 editor 接口指针以 `*const c_void`
-/// 占位，布局与原文一致；原型只调 playback renderer）。
 #[repr(C)]
 struct AraPlugInExtensionInstance {
     struct_size: AraSize,
@@ -434,22 +387,12 @@ struct AraEntryPoint2Vtbl {
 }
 
 /// 从对象指针读虚表（与 `vst3.rs` 的 `vtbl` 同款约定；ARA 侧本地复写，
-/// 避免跨模块共享私有辅助）。
-///
-/// # Safety
-///
-/// 调用方保证 `obj` 是指向 COM 对象的有效指针，且首字段为对应虚表指针。
 unsafe fn ara_vtbl<T>(obj: AraRef) -> &'static T {
     // SAFETY: 调用方保证对象有效；虚表指针在对象生命周期内恒有效。
     unsafe { &*(*obj.cast::<*const T>()) }
 }
 
 /// 释放一个 COM 引用（`release` 一次；返回值忽略）。
-///
-/// # Safety
-///
-/// 调用方保证 `obj` 是插件对象指针，且本次 `release` 与一次先前的
-/// `createInstance`／`queryInterface` 成功配对。
 unsafe fn ara_release(obj: AraRef) {
     // SAFETY: 调用方保证配对；虚表首 3 项为 `FUnknown`。
     let vtbl = unsafe { ara_vtbl::<AraMainFactoryVtbl>(obj) };
@@ -467,10 +410,6 @@ fn decode_plugin_string(ptr: *const c_char) -> String {
         .to_string_lossy()
         .into_owned()
 }
-
-// ---------------------------------------------------------------------------
-// 宿主侧状态与 5 个 controller 接口
-// ---------------------------------------------------------------------------
 
 /// 绑定到会话的音频片段（非交错声道 PCM；reader 按声道随机读）。
 #[derive(Clone, Debug)]
@@ -535,15 +474,9 @@ struct ArchiveWriterSlot {
 }
 
 /// 宿主侧插槽标签（host ref 的不透明身份；⛔ 不用 ZST：零尺寸 Box 的
-/// 地址可能重合，指针身份比较会误判，故每个槽带唯一 id、保证真实分配）。
-/// 图对象 host ref 槽：64 字节堆分配，地址即 host ref 身份。
-///
-/// ⛔ 不可用 ZST：`Box<ZST>` 的地址可能重合，host ref 身份会撞；
-/// 也不用 `id` 字段——地址本身就是身份，字段永不被读。
 type Slot = [u8; 64];
 
 /// 插件线程可触碰的共享态（全部字段 `Send + Sync`，除两个裸指针身份字段
-/// 外；那两个指针只做相等比较、⛔ 永不解引用，见 `AraShared` 的 impl 注释）。
 pub struct AraShared {
     /// 当前 audio source 的 PCM（`create_audio_source` 时由会话填入）。
     source_pcm: Mutex<Option<Arc<PcmData>>>,
@@ -554,12 +487,10 @@ pub struct AraShared {
     /// 宿主 tempo 表（恒定 BPM 的两点同步表；见 `AraSession::tempo_entries`）。
     tempo_entries: Mutex<Vec<AraContentTempoEntry>>,
     /// 存活的音频读取器（`Arc` 托管并在 `BTreeMap` 按指针地址登记，
-    /// 读采样前先持登记表锁克隆 `Arc` 再放表锁，防与并发销毁竞态 UAF）。
     audio_readers: Mutex<BTreeMap<usize, Arc<AudioReaderEntry>>>,
     /// 存活的 tempo 读取器（同款 `Arc` + `BTreeMap` 托管，拒已销毁／未知句柄）。
     tempo_readers: Mutex<BTreeMap<usize, Arc<TempoReaderEntry>>>,
     /// 最近一次分析进度通知（状态，值；`Completed` 由 poll 循环的
-    /// `isAudioSourceContentAnalysisIncomplete` 判定，不以通知为准）。
     analysis_progress: Mutex<(i32, f32)>,
     /// 插件侧内容变化通知是否到过（诊断用；完成判定仍以轮询为准）。
     content_changed: AtomicBool,
@@ -684,8 +615,6 @@ struct AraDocumentControllerHostInstance {
     playback_controller_interface: *const AraPlaybackInterface,
 }
 
-// --- AudioAccess 回调 -------------------------------------------------------
-
 /// 创建音频读取器：只认会话登记的 source host ref；其余 ⇒ 空指针。
 unsafe extern "C" fn ara_create_audio_reader(
     controller_host_ref: AraRef,
@@ -785,8 +714,6 @@ unsafe extern "C" fn ara_destroy_audio_reader(
     }
 }
 
-// --- Archiving 回调 ---------------------------------------------------------
-
 unsafe extern "C" fn ara_get_archive_size(
     _controller_host_ref: AraRef,
     archive_reader_host_ref: AraRef,
@@ -882,8 +809,6 @@ unsafe extern "C" fn ara_get_document_archive_id(
         .as_ptr()
 }
 
-// --- ContentAccess 回调 -----------------------------------------------------
-
 unsafe extern "C" fn ara_is_musical_context_content_available(
     controller_host_ref: AraRef,
     musical_context_host_ref: AraRef,
@@ -954,7 +879,6 @@ unsafe extern "C" fn ara_is_audio_source_content_available(
     _audio_source_host_ref: AraRef,
     _content_type: i32,
 ) -> AraBool {
-    // 宿主不提供 audio source 内容（插件自分析；见设计 §1.3 ContentAccess）。
     ARA_FALSE
 }
 
@@ -1034,8 +958,6 @@ unsafe extern "C" fn ara_destroy_content_reader(
     }
 }
 
-// --- ModelUpdate 回调 -------------------------------------------------------
-
 unsafe extern "C" fn ara_notify_analysis_progress(
     controller_host_ref: AraRef,
     _audio_source_host_ref: AraRef,
@@ -1088,8 +1010,6 @@ unsafe extern "C" fn ara_notify_document_data_changed(controller_host_ref: AraRe
     }
 }
 
-// --- Playback 回调（只记不执行） ---------------------------------------------
-
 unsafe extern "C" fn ara_request_start_playback(controller_host_ref: AraRef) {
     if let Some(shared) = shared_from(controller_host_ref)
         && let Ok(mut requests) = shared.playback_requests.lock()
@@ -1136,8 +1056,6 @@ unsafe extern "C" fn ara_request_enable_cycle(controller_host_ref: AraRef, enabl
         requests.push((4, f64::from(enable), 0.0));
     }
 }
-
-// --- 静态接口表（`Box` 承载的 host instance 引用它们；地址恒定） --------------
 
 static AUDIO_ACCESS_INTERFACE: AraAudioAccessInterface = AraAudioAccessInterface {
     struct_size: size_of::<AraAudioAccessInterface>(),
@@ -1187,10 +1105,6 @@ static PLAYBACK_INTERFACE: AraPlaybackInterface = AraPlaybackInterface {
     request_enable_cycle: ara_request_enable_cycle,
 };
 
-// ---------------------------------------------------------------------------
-// Factory 发现与信息
-// ---------------------------------------------------------------------------
-
 /// ARA factory 的宿主侧读数（扫描的 ARA 能力列与绑定的版本判定共用）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AraFactoryInfo {
@@ -1215,11 +1129,6 @@ pub struct AraFactoryInfo {
 }
 
 /// 从 factory 原始指针读信息（字符串当场复制；factory 在模块生命周期内有效）。
-///
-/// # Safety
-///
-/// 调用方保证 `factory` 是插件返回的有效 `ARAFactory` 指针，且
-/// `struct_size >= 128`（即含 `supportsStoringAudioFileChunks` 的完整布局）。
 unsafe fn factory_info_from(factory: *const AraFactoryRaw) -> AraFactoryInfo {
     // SAFETY: 调用方保证指针与布局有效；字段按 ARAFactory 原文顺序读。
     let raw = unsafe { &*factory };
@@ -1245,10 +1154,6 @@ unsafe fn factory_info_from(factory: *const AraFactoryRaw) -> AraFactoryInfo {
 }
 
 /// 扫描一个模块的 ARA factory（不初始化 ARA：factory 结构体是静态的；
-///
-/// 探针实测 PitchNet 在未初始化时即可读 factory）。
-/// 返回 `None` ⇔ 模块无 `ARA Main Factory Class` 类，或创建／读取失败。
-/// 类名配对不在此做（扫描列全部 ARA 类的第一条；配对在会话打开时做）。
 #[must_use]
 pub fn inspect_ara_factory(module: &Vst3Module) -> Option<AraFactoryInfo> {
     let raw = module.classes_raw();
@@ -1282,10 +1187,6 @@ pub fn inspect_ara_factory(module: &Vst3Module) -> Option<AraFactoryInfo> {
 static INITIALIZED_FACTORIES: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
 /// 按需初始化 ARA（factory 指针首次出现时调一次；已初始化过 ⇒ 跳过）。
-///
-/// # Errors
-///
-/// 工厂无初始化入口 ⇒ [`HostError::InterfaceMissing`]。
 fn ensure_ara_initialized(factory: *const AraFactoryRaw) -> Result<(), HostError> {
     // SAFETY: 调用方保证 factory 指针有效。
     let raw = unsafe { &*factory };
@@ -1302,7 +1203,6 @@ fn ensure_ara_initialized(factory: *const AraFactoryRaw) -> Result<(), HostError
     }
     let config = AraInterfaceConfiguration {
         struct_size: size_of::<AraInterfaceConfiguration>(),
-        // 选插件报告的最高世代（须 ≥ 2.0 草案，否则 region sequence 不可用）。
         desired_api_generation: raw.highest_supported_api_generation,
         assert_function_address: ptr::null(),
     };
@@ -1317,10 +1217,6 @@ fn ensure_ara_initialized(factory: *const AraFactoryRaw) -> Result<(), HostError
     initialized.push(key);
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// 会话输入与输出类型
-// ---------------------------------------------------------------------------
 
 /// 绑定到 ARA 会话的片段（原型只接受音频；MIDI 在构造期响亮失败）。
 #[derive(Clone, Debug)]
@@ -1378,22 +1274,9 @@ pub struct AraRegionSpec {
 }
 
 /// `loopIterations` 的**唯一上限**（T-FIX-351）。
-///
-/// 基线（三者取最小后取整）：
-/// - **内存**：一个 `AraRegionSpec` 是 32 B，4_096 个约 128 KiB；原实现按用户输入
-///   直接 `collect`，`1e9` 次就要先分配约 32 GiB ⇒ 进程 OOM；
-/// - **region 数**：每个 region 要在插件里建一次 `createPlaybackRegion`，4_096 次
-///   已是秒级，再大就是"界面看着死了"；
-/// - **产品**：DAW 里的 ARA loop 极少超过三位数，4_096 已远超实际用法。
-///
-/// 三个入口（MCP `plan_ara_bind`、GUI `parse_loop_iterations`、宿主创建闸门）
-/// **必须**引用同一个常量，⛔ 不许各写一份数字。
 pub const MAX_LOOP_ITERATIONS: usize = 4_096;
 
 /// 第 `iteration` 次迭代的 region 描述（纯函数）。
-///
-/// 播放起点按迭代累进、修改范围恒为整段片段（ghost 语义：同 modification 的
-/// 多次摆放，改一处全改；独立编辑须先 clone，见设计 §2.2／§2.3）。
 #[must_use]
 fn region_spec_for(iteration: usize, clip_duration_seconds: f64) -> AraRegionSpec {
     AraRegionSpec {
@@ -1405,10 +1288,6 @@ fn region_spec_for(iteration: usize, clip_duration_seconds: f64) -> AraRegionSpe
 }
 
 /// 循环／静音展开：muted ⇒ 0 个 region；否则每次迭代一个 region。
-///
-/// ⚠ 生产路径（[`AraSession::create_regions`]）**不**走这里：它逐条流式创建，
-/// 用 [`effective_region_count`] 在分配前就拒掉超限输入。本函数只为判据与预览
-/// 保留一次性展开形态，调用方须自己保证 `loop_iterations <= MAX_LOOP_ITERATIONS`。
 #[must_use]
 pub fn expand_placement(placement: AraPlacement, clip_duration_seconds: f64) -> Vec<AraRegionSpec> {
     if placement.muted || placement.loop_iterations == 0 {
@@ -1420,11 +1299,6 @@ pub fn expand_placement(placement: AraPlacement, clip_duration_seconds: f64) -> 
 }
 
 /// 本次摆放要建几个 region；**任何分配之前**先判上限（T-FIX-351）。
-///
-/// # Errors
-///
-/// `loop_iterations > MAX_LOOP_ITERATIONS` ⇒ [`HostError::LoopIterationsTooLarge`]，
-/// 在分配 Vec／建 region 之前返回，⛔ 不允许先展开再检查。
 pub fn effective_region_count(placement: AraPlacement) -> Result<usize, HostError> {
     if placement.muted {
         return Ok(0);
@@ -1510,27 +1384,11 @@ struct AraProcessor {
 // 生命周期内有效；渲染调用只发生在持有 `&mut` 的调用方线程。
 unsafe impl Send for AraProcessor {}
 
-// ---------------------------------------------------------------------------
-// 会话
-// ---------------------------------------------------------------------------
-
 /// ARA 会话（一文档一片段；见模块文档的原型边界）。
-///
-/// 所有权规则（⛔ 不可错）：
-/// - `module` 拥有动态库：factory 指针与全部插件对象向它借用，库活得比
-///   会话久（`Vst3Instance` 另持 `Arc`，故处理器实例也不先于库释放）。
-/// - `shared`（`Arc`）的指针是 5 组 controller host ref：会话先销毁
-///   controller 再释放 `shared`（见 `teardown` 顺序），回调永不悬空。
-/// - 插槽 `Box` 的堆地址是 host ref：会话结构体移动不移动堆对象，
-///   故 host ref 在会话生命周期内稳定。
-/// - 销毁顺序：处理器 → 图对象（region→modification→source→sequence→
-///   context，包在编辑事务内）→ document controller。
 pub struct AraSession {
     module: Vst3Module,
     factory_info: AraFactoryInfo,
     shared: Arc<AraShared>,
-    // 仅持有：地址在 open() 时交插件作 host instance 身份，
-    // 之后不再被宿主解引用，但必须活到 controller 销毁之后。
     #[allow(dead_code)]
     host_instance: Box<AraDocumentControllerHostInstance>,
     controller_instance: *const AraDocumentControllerInstance,
@@ -1540,8 +1398,6 @@ pub struct AraSession {
     source_slot: Box<Slot>,
     modification_slot: Box<Slot>,
     sequence_slot: Box<Slot>,
-    // Box 保地址稳定：region 槽地址已交插件作 host ref，
-    // Vec 扩容不得移动它们（故保留 Box，见 clippy::vec_box 豁免理由）。
     #[allow(clippy::vec_box)]
     region_slots: Vec<Box<Slot>>,
     context_ref: AraRef,
@@ -1572,8 +1428,6 @@ pub struct AraSession {
 unsafe impl Send for AraSession {}
 
 /// 手写 `Debug`：会话含裸指针与插件对象，派生 `Debug` 会要求全部字段
-/// 实现 `Debug`（指针类型没有有意义的调试输出）；这里只印可对账的摘要
-/// （factory、片段名、时长、采样率、region 数、关闭态），不印任何指针。
 impl std::fmt::Debug for AraSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AraSession")
@@ -1589,14 +1443,6 @@ impl std::fmt::Debug for AraSession {
 
 impl AraSession {
     /// 打开会话并建图（不触发分析；分析由 [`Self::wait_for_analysis`] 触发）。
-    ///
-    /// 顺序：种类校验（MIDI ⇒ 构造期响亮失败）→ 模块加载 → 类名配对 →
-    /// ARA 初始化 → document controller 创建 → 编辑事务内建图。
-    ///
-    /// # Errors
-    ///
-    /// MIDI 片段、模块打不开、无 ARA 类、类名配对不上、ARA 世代过低、
-    /// controller 创建失败、建图任一步空指针 ⇒ [`HostError`]。
     pub fn open(
         module_path: &str,
         plugin_name: Option<&str>,
@@ -1608,9 +1454,6 @@ impl AraSession {
     }
 
     /// [`Self::open`] 的可注入根版本：与普通加载共用
-    /// [`crate::host::Host::validate_plugin_path_in_roots`] 的形态／规范化／
-    /// 根 containment 口径，再解析包内二进制。测试用临时根注入，生产走
-    /// [`crate::host::Host::all_search_paths`]（环境变量＋平台标准根）。
     fn open_with_roots(
         module_path: &str,
         plugin_name: Option<&str>,
@@ -1792,8 +1635,6 @@ impl AraSession {
     fn build_graph_inner(&mut self, clip: &AraClip) -> Result<(), HostError> {
         let iface = self.iface()?;
         let controller = self.controller_ref;
-        // Musical context（tempo 表先填共享态：插件在 endEditing 内外
-        // 都可能经 ContentAccess 拉取，须在事务结束前就绪）。
         let context_name = CString::new("musical context").unwrap_or_default();
         let context_props = AraMusicalContextProperties {
             struct_size: size_of::<AraMusicalContextProperties>(),
@@ -1829,8 +1670,6 @@ impl AraSession {
         unsafe {
             (iface.update_musical_context_content)(controller, context_ref, ptr::null(), 0);
         }
-        // Audio source（PCM 与 host ref 先填共享态：插件可能在创建调用内
-        // 就建 reader，须先就绪）。
         let pcm = Arc::new(clip.pcm.clone());
         if let Ok(mut slot) = self.shared.source_pcm.lock() {
             *slot = Some(Arc::clone(&pcm));
@@ -1865,7 +1704,6 @@ impl AraSession {
         unsafe {
             (iface.enable_audio_source_samples_access)(controller, source_ref, ARA_TRUE);
         }
-        // Audio modification。
         let mod_name = CString::new(format!("{} modification", clip.name)).unwrap_or_default();
         let mod_id = CString::new(self.modification_persistent_id.clone()).unwrap_or_default();
         let mod_props = AraAudioModificationProperties {
@@ -1884,7 +1722,6 @@ impl AraSession {
             ));
         }
         self.modification_ref = mod_ref;
-        // Region sequence。
         let seq_name = CString::new(format!("{} track", clip.name)).unwrap_or_default();
         let seq_props = AraRegionSequenceProperties {
             struct_size: size_of::<AraRegionSequenceProperties>(),
@@ -1906,9 +1743,7 @@ impl AraSession {
     }
 
     /// 按当前摆放建全部 playback region（调用方须在编辑事务内调用，
-    /// 或由 [`Self::set_placement`] 的事务包装调用）。
     fn create_regions(&mut self) -> Result<(), HostError> {
-        // ⭐ T-FIX-351：上限闸门在**任何分配 / 任何 region 创建之前**。
         let iterations = effective_region_count(self.placement)?;
         let iface = self.iface()?;
         let controller = self.controller_ref;
@@ -2036,13 +1871,6 @@ impl AraSession {
     }
 
     /// 换摆放（循环数／静音）：处理器已绑定时先停用、摘 region、重建、
-    /// 重挂、重激活；未绑定时只重建文档 region。静音切换不触发重新分析
-    /// （audio source 未变）；返回重建后的 region 数。
-    ///
-    /// # Errors
-    ///
-    /// 会话已关闭、重建失败 ⇒ [`HostError`]（失败时旧 region 已销毁，
-    /// 调用方应以 [`Self::region_count`] 为准，不假设旧摆放仍在）。
     pub fn set_placement(&mut self, placement: AraPlacement) -> Result<usize, HostError> {
         let iface = self.iface()?;
         let controller = self.controller_ref;
@@ -2099,10 +1927,6 @@ impl AraSession {
     }
 
     /// 分析是否未完成（音符内容；轮询判定，不以通知为准）。
-    ///
-    /// # Errors
-    ///
-    /// 会话已关闭 ⇒ [`HostError`]。
     pub fn analysis_incomplete(&self) -> Result<bool, HostError> {
         let iface = self.iface()?;
         // SAFETY: controller 与 source ref 有效。
@@ -2131,15 +1955,7 @@ impl AraSession {
     }
 
     /// 触发分析并等完成：首次调用时请求音符分析，之后每 100ms
-    /// `notifyModelUpdates`＋轮询内容可用性（⛔ 不得以
-    /// `isAudioSourceContentAnalysisIncomplete == false` 为完成证据——
-    /// 从未开始分析的插件该标志恒为假，旧语义会把“未开始”误报为
-    // “已完成”；完成判定只认内容可用）。
     /// 超时 ⇒ 响亮失败（⛔ 不得静默渲染半分析态）。
-    ///
-    /// # Errors
-    ///
-    /// 会话已关闭、分析超时 ⇒ [`HostError`]。
     pub fn wait_for_analysis(&mut self, timeout: Duration) -> Result<Duration, HostError> {
         let iface = self.iface()?;
         let controller = self.controller_ref;
@@ -2175,10 +1991,6 @@ impl AraSession {
     }
 
     /// 内容查询：读全部音符（只读通道；插件侧指针当场复制，不外泄）。
-    ///
-    /// # Errors
-    ///
-    /// 会话已关闭、内容不可用、读取器创建／事件指针异常 ⇒ [`HostError`]。
     pub fn notes(&self) -> Result<Vec<AraNote>, HostError> {
         let iface = self.iface()?;
         let controller = self.controller_ref;
@@ -2254,13 +2066,6 @@ impl AraSession {
     }
 
     /// 绑定处理器（companion API）：类名配对的 Audio Module 类实例化 →
-    /// `IPlugInEntryPoint2` 绑定（known＝播放＋编辑渲染＋编辑视图，
-    /// assigned＝仅播放渲染）→ 挂 region → 激活。
-    ///
-    /// # Errors
-    ///
-    /// 实例化失败、非效果器类、无 EntryPoint2、绑定空指针、渲染器缺失、
-    /// 激活失败 ⇒ [`HostError`]。
     pub fn bind_processor(&mut self) -> Result<(), HostError> {
         if self.processor.is_some() {
             return Ok(());
@@ -2329,25 +2134,6 @@ impl AraSession {
     }
 
     /// 离线渲染整段（从第 0 帧起完整一遍；每次调用都从头渲染，
-    /// 故两次调用结果逐位相同即确定性证据）。
-    ///
-    /// 走带：每块的 `ProcessContext` 置 playing＋tempo／拍号／音乐位置有效、
-    /// `projectTimeSamples`＝块起点（ARA 渲染器据此定位 region 内音频）。
-    ///
-    /// 渲染率（原型限制，实测结论）：PitchNet 的 ARA 渲染器在本宿主流程
-    /// 下固定 44100Hz——setup 48000／32000 与二次激活均不改变（盒上正弦
-    /// 探针：48000 下首秒过零 959 ≈478.9Hz、32000 下 640 ≈319Hz，且
-    /// 输出在 88200  playhead 采样处截断）。非 44100 片段 ⇒ 响亮失败，
-    /// ⛔ 不得静默输出变调／截断音频；非 44100 宿主重采样是后续工作。
-    ///
-    /// 样本位宽（实测结论）：PitchNet 的 JUCE ARA 路径恒写 f32——盒上
-    /// DC 探针：f64 缓冲按字节重解释为 f32 后现 0.5 直流，f32 路径输出
-    /// 与之一致；与协商的 64 位 setup 无关。ARA 渲染一律走 f32。
-    ///
-    /// # Errors
-    ///
-    /// 会话已关闭、绑定／激活失败、块超限、非 44100 片段、渲染调用失败
-    /// ⇒ [`HostError`]。
     pub fn render(
         &mut self,
         total_frames: u64,
@@ -2415,11 +2201,6 @@ impl AraSession {
     }
 
     /// 存档：`storeObjectsToArchive` 写文档 blob（文档数据＋本会话源与修改）。
-    /// blob 不进工程 JSON；调用方以内容哈希为键进 CAS，工程只存哈希。
-    ///
-    /// # Errors
-    ///
-    /// 会话已关闭、存档调用失败 ⇒ [`HostError`]。
     pub fn store_blob(&self) -> Result<Vec<u8>, HostError> {
         let iface = self.iface()?;
         let writer = Box::new(ArchiveWriterSlot {
@@ -2453,18 +2234,6 @@ impl AraSession {
     }
 
     /// 读档：版本一致时 `restoreObjectsFromArchive` 恢复分析态；版本变化时
-    /// 丢弃旧 blob 并返回警告（⛔ 不得静默用旧分析，见设计 §1.8）。
-    ///
-    /// 调用方须保证本会话的图以与存档时相同的 persistent ID 建好
-    /// （同一片段同一资产哈希）。版本变化路径不等待内容可用：重分析由
-    /// 插件驱动，且无头 PitchNet 根本不发布 Notes 内容——以内容可用为门
-    /// 会使每次版本变化都误报失败；收据警告本身就是该路径的交付物。
-    /// 同理，同版本读档成功只认 archive 调用结果，不以 Notes 可用为门
-    /// （恢复有效性由调用方以渲染同一性验证）。
-    ///
-    /// # Errors
-    ///
-    /// 会话已关闭、读档失败 ⇒ [`HostError`]。
     pub fn restore_blob(
         &mut self,
         blob: &[u8],
@@ -2524,13 +2293,11 @@ impl AraSession {
     }
 
     /// 销毁顺序：处理器 → 图对象（编辑事务内）→ document controller。
-    /// 调用后全部插件指针置空；重复调用为空操作。
     fn teardown(&mut self) {
         if self.closed {
             return;
         }
         self.closed = true;
-        // 处理器先释放（实例 Drop 做停用＋terminate＋release）。
         self.processor.take();
         if !self.controller_iface.is_null() && !self.controller_ref.is_null() {
             // SAFETY: 指针在会话生命周期内有效；销毁顺序见结构体文档。
@@ -2579,7 +2346,3 @@ impl Drop for AraSession {
         self.teardown();
     }
 }
-
-// ---------------------------------------------------------------------------
-// 测试
-// ---------------------------------------------------------------------------

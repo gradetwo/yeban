@@ -46,10 +46,6 @@ pub enum HostError {
     /// 类存在但不是效果器（无音频输入总线）。
     NotAnEffect(String),
     /// 逐个类实例化探针后，**没有任何目标 kind 类**，且至少一个类实例化失败。
-    ///
-    /// `failures` 与 `kind_mismatches` 是结构化根因：前者是 `createInstance`／
-    /// `initialize`／总线探针的失败（含 `tresult`），后者是成功打开但 kind 不符的类。
-    /// ⛔ 不得退化成“模块没有乐器类”的单句。
     InstantiationFailed {
         /// 模块路径。
         path: String,
@@ -73,10 +69,6 @@ pub enum HostError {
     /// 插件输入总线不是立体声（效果器线一期只接立体声输入）。
     InputNotStereo,
     /// 某次 COM 调用返回负值（`tresult` 错误码）。
-    ///
-    /// ⚠ `tresult` 的约定与 C 布尔惯例相反：`kResultTrue == kResultOk == 0`、
-    /// `kResultFalse == 1`；因此“非负”才是通用成功；只有 `queryInterface`
-    /// 要求严格等于 `kResultOk`（见 `vst3.rs`）。
     CallFailed {
         /// 调用的方法名（诊断用，不含插件私有信息）。
         method: &'static str,
@@ -99,7 +91,6 @@ pub enum HostError {
         max: usize,
     },
     /// 进程外隔离不可用（探针二进制缺失 / 平台不支持共享内存）。
-    /// ⛔ 调用方必须把本错误响亮上抛，不许静默回退进程内路径（phase 2 纪律）。
     IsolationUnavailable(String),
     /// 隔离子进程崩溃 / 超时被看门狗 kill：渲染期插件失效，拒绝回退进程内。
     IsolationChildFailed(String),

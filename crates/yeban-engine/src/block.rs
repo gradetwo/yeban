@@ -1,34 +1,9 @@
 //! 定长音频块与**栈上** `[f32; N]` 缓冲约定。[ARCH-RT-001, ARCH-DET-001, ROAD-M2-007]
-//!
-//! ## 为什么需要这一层
-//!
-//! [ARCH-DET-001] 的 L1 级声学确定性把 **固定统一处理块大小（128 采样点）** 列为前提条件：
-//! 块长决定了自动化平滑、包络步进与延迟线推进的量化边界，块长一变、浮点累加顺序就变，
-//! 位级哈希随之漂移。因此块长必须是**类型层面的常量**，而不是运行期传入的 `usize`。
-//!
-//! [ARCH-RT-001] 与 [ROAD-M2-007] 又要求所有临时缓冲**在栈上预分配**（例如 `[f32; 128]`），
-//! 绝不在回调里 `Vec::new()` / `push`。这两条约束合起来就是本模块的形状：
-//!
-//! ```text
-//! let mut block = AudioBlock::<128>::new();   // 栈上 1 KiB, 零堆分配
-//! let (left, right) = block.stereo_mut();     // 借用切片, 无拷贝
-//! ```
-//!
-//! ## 边界
-//!
-//! 本模块只提供**容器与约定**，不做任何 DSP。`frames` 允许小于容量，
-//! 以支持 cpal 回调最后一块不足一个量子（quantum）的情形；`frames` 永远 `<= FRAMES`，
-//! 因此所有按 `frames` 切片的访问都不会越界，也不会 panic。
 
 /// 规范默认块长 (frames)：L1 确定性契约要求固定 128 采样点
-/// [ARCH-DET-001]（"固定统一处理块大小（128 采样点）"）。
 pub const DEFAULT_BLOCK_FRAMES: usize = 128;
 
 /// 本 crate 允许的最大块长（frames）。
-///
-/// 上界来自 `yeban-model` 的 `BlockSize` 枚举（`{64,128,256,512,1024}`）
-/// [MODEL-AST-002]。`AudioBlock<FRAMES>` 的 `FRAMES` 超过它就在**编译期**被
-/// [`assert_supported_frames`] 拒绝，避免运行期才发现。
 pub const MAX_BLOCK_FRAMES: usize = 1024;
 
 /// 立体声通道数（本 crate 的渲染量子固定为立体声）。
@@ -41,10 +16,6 @@ pub type ScratchBuffer<const N: usize> = [f32; N];
 pub type StereoBlock = AudioBlock<DEFAULT_BLOCK_FRAMES>;
 
 /// 立体声定长音频块，全部存储在**栈上**（`[f32; FRAMES]` × 2）。
-///
-/// - 构造与清空都是纯写内存，不做分配、不调用系统调用 [ARCH-RT-001]；
-/// - `FRAMES` 是编译期常量，满足 L1 固定块长约束 [ARCH-DET-001]；
-/// - `frames` 字段允许表达"本量子实际有效帧数 < `FRAMES`"，用于 cpal 尾块。
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudioBlock<const FRAMES: usize> {
     left: [f32; FRAMES],
@@ -54,10 +25,6 @@ pub struct AudioBlock<const FRAMES: usize> {
 
 impl<const FRAMES: usize> AudioBlock<FRAMES> {
     /// 新建一个静音块，`frames = FRAMES`。
-    ///
-    /// **不会 panic**：`FRAMES` 的合法性由 [`assert_supported_frames`] 在
-    /// **`const` 上下文**里核验（本模块与 `rt` 模块各自用 `const _: () = …` 钉住），
-    /// 因此实时路径上不存在这条 panic 分支。
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -80,10 +47,6 @@ impl<const FRAMES: usize> AudioBlock<FRAMES> {
     }
 
     /// 把有效帧数收窄到 `frames`（超过容量则钳到容量）。
-    ///
-    /// 返回钳制后的实际有效帧数。不做任何清零——超出部分的数据保留但不再可见。
-    /// 非 `const`：`Ord::min` 在 `const fn` 里还不可用，而这里既不想手写 if/else
-    /// 钳制（`clippy::manual_clamp`），也不想引入 `unsafe`。
     pub fn set_frames(&mut self, frames: usize) -> usize {
         self.frames = frames.min(FRAMES);
         self.frames
@@ -143,8 +106,6 @@ impl<const FRAMES: usize> AudioBlock<FRAMES> {
     }
 
     /// 按通道索引取块内某帧（`channel` 0 为左，非 0 为右）。
-    ///
-    /// 越界返回 `None`——实时路径上**绝不 panic** [ARCH-RT-001]。
     #[must_use]
     pub fn get(&self, channel: usize, frame: usize) -> Option<f32> {
         if frame >= self.frames {
@@ -165,17 +126,6 @@ impl<const FRAMES: usize> Default for AudioBlock<FRAMES> {
 }
 
 /// 编译期断言 `FRAMES` 是规范允许的块长。
-///
-/// 约束：`FRAMES` 必须是 `BlockSize` 枚举 `{64,128,256,512,1024}` 之一 [MODEL-AST-002]。
-///
-/// 用法（**必须**写在 `const` 上下文里才会在编译期求值）：
-///
-/// ```ignore
-/// const _: () = assert_supported_frames::<128>();
-/// ```
-///
-/// 这样违规的 `FRAMES` 是**编译错误**，而不是运行期 panic——实时回调里不允许
-/// 出现可 panic 的构造路径 [ARCH-RT-001]。
 pub const fn assert_supported_frames<const FRAMES: usize>() {
     const SUPPORTED: [usize; 5] = [64, 128, 256, 512, MAX_BLOCK_FRAMES];
     let mut i = 0;
@@ -192,6 +142,5 @@ pub const fn assert_supported_frames<const FRAMES: usize>() {
     );
 }
 
-// 本模块实际使用到的块长：在编译期钉住 [ARCH-DET-001]。
 const _: () = assert_supported_frames::<DEFAULT_BLOCK_FRAMES>();
 const _: () = assert_supported_frames::<MAX_BLOCK_FRAMES>();

@@ -1,67 +1,10 @@
 //! 领域实现层：十个 Intent 工具的**真实执行** [MCP-TOOL-001..010, ROAD-M4-003/004]。
-//!
-//! ## 结构：`plan`（只读）与 `apply`（可变）**分家**
-//!
-//! ```text
-//! plan(&Domain, &ToolCall)  ->  Result<Plan, Fault>     // 只读：参数 + 领域合法性校验
-//! apply(&mut Domain, Plan)  ->  Result<ToolResponse>    // 可变：真的做事
-//! execute(&mut Domain, &ToolCall) = plan + apply
-//! ```
-//!
-//! 这个切分不是风格问题，它是 `dryRun` 判据的**类型系统级**保证：
-//! [`plan`] 拿到的是 `&Domain`（共享引用），**物理上不可能**改任何状态；
-//! `dryRun` 走的就是 [`plan`] ⇒ "`dryRun` 不改状态"不靠自觉，靠借用检查器。
-//! 运行期判据（`tests/tools_e2e.rs`）再独立地把它证明一遍：
-//! 前后 `YebanProjectV1` 序列化**逐字节相同** + `CommitGraph` 提交数不变。
-//!
-//! ## 逆操作的唯一来源
-//!
-//! 本层**从不**自己写逆操作。所有会改工程的东西都表达成
-//! [`yeban_model::Op`]，撤销一律由 [`Op::invert`] / [`Op::apply_inverse`] 提供
-//! （判据 `proposal_ops_are_reversible_through_the_model_inverse`）。
-//! 在 MCP 层再写一套 `invert` 就会有两份会漂移的真相。
-//!
-//! ## 模块地图
-//!
-//! | 模块 | 职责 |
-//! | :--- | :--- |
-//! | [`error`] | 领域失败 ↔ 契约错误码的**唯一**映射；实现级状况走 JSON-RPC |
-//! | [`store`] | 工程文件读取、**原子落盘**（临时文件 + `fsync` + `rename`）、`.yeban.lock` |
-//! | [`view`] | `yeban_query_project` 的字段选择器与分页 |
-//! | [`notes`] | `yeban_edit_notes` 的 `NoteOp` → `Op` 编译 + 发声数校验 |
-//! | [`section`] | `yeban_propose_section` 的**契约适配层**（`BuildFault` → `Fault`、`Op` → JSON） |
-//! | [`section_build`] | `yeban_propose_section` 的**零重依赖**骨架生成器（段落 / 片段池条目 / 摆放 / 声部连接），本机可单独验证 |
-//! | [`macros`] | `yeban_set_macro` 的宏与级联自动化展开 |
-//! | [`proposal`] | 提案记录（Musical PR 的可追溯性） |
-//! | [`render`] | `yeban_render_master` 的参数校验 **+ 真渲染**（`yeban-render` 接线、原子落盘） |
-//! | [`render_task`] | `yeban_render_master_start` / `_status` 的任务身份、阶段与可续查状态（后台执行同一渲染路径） |
-//! | [`render_math`] | 渲染的**零第三方依赖**纯逻辑（tick→帧、归一化、包络、日历），本机可单独验证 |
-//! | [`render_clip_math`] | 音频片段装配的**零第三方依赖**纯逻辑（帧落位、增益合成、声道矩阵、重采样判定、延迟裁剪、魔数嗅探），本机可单独验证 |
-//! | [`ids`] | 确定性夹具身份（让 `dryRun` 预览与真调用逐字节相同） |
-//! | [`automation`] | `yeban_edit_automation`：泳道读（唯一求值入口）+ 写一个点（`Op`，可逆） |
-//! | [`automation_audit`] | **零依赖**审计：生产代码里不许有第二份自动化求值，本机可单独验证 |
-//! | [`engine_state`] | `yeban_query_engine_state`：设备链 + 引擎/会话读数（只读） |
-//! | [`scene_launch`] | `yeban_launch_scene`：解析场景并把启动请求交给宿主（引擎无关；`#290`） |
-//! | [`project_create`] | `yeban_open_project` 的 **`create: true`** 分支：从零建一个可渲染、可配器的工程（主总线在路由图里） |
-//! | [`import_audio`] | `yeban_import_audio`：`yeban-decode` + `PcmBudget` + `Op::AddClip` |
-//! | [`import_musicxml`] | `yeban_import_musicxml`：磁盘 MusicXML / .mxl → 指定空 MIDI 片段（共享映射） |
-//! | [`export_midi`] | `yeban_export_midi`：`yeban-midi` 共享映射 → SMF 字节（base64 内联 / 可选 `path` 落盘） |
-//! | [`export_musicxml`] | `yeban_export_musicxml`：`yeban-midi` 共享映射 → MusicXML 文本（UTF-8 内联 / 可选 `path` 落盘） |
-//! | [`extension_pure`] | 三个扩展工具的**零第三方依赖**纯逻辑（词表 / 来源二选一 / 确定性标签），本机可单独验证 |
-//! | [`extension_audit`] | **零依赖**文本守卫：写路径 / `dryRun` 入口 / 错误码词表 / 无孤儿模块，本机可单独验证 |
-//! | [`sfz`] | `yeban_load_sfz` / `yeban_render_sfz_wav`：`yeban-sfz` 装载 + 用 SFZ 区域离线导出 WAV |
-//! | [`song_overview`] | `get_song_overview`：整曲多层总览图（设计稿 §8，Phase 1）—— `SongOverviewProvider` trait + stub；分析住在 `yeban-dsp`，宿主注入 |
-//! | [`compare_snapshots`] | `compare_song_snapshots`：Songmap A/B 快照 Diff（设计稿 §8.3，Phase 2）—— 两份 `SongOverview` 的纯函数比对，不要求活跃工程 |
-//! | [`phase_align_auto`] | `yeban_auto_align_tracks`：自动相位对齐（手动层第二层）—— `PhaseAlignAutoProvider` trait + stub；测量住在 `yeban-dsp`，宿主注入 |
-//! | [`sfz_stream`] | P2 磁盘流式引擎：后台读盘线程＋逐声部无锁环＋起音预载（预览＝已用区域、实时＝整件乐器） |
-//! | [`record_wav`] | `yeban_record_wav`：`ARCH-REC-001` 三段（无锁环 + 后台抽干）→ 24-bit WAV |
 
 pub mod ara;
 pub mod automation;
 pub mod automation_audit;
 pub mod compare_snapshots;
 pub mod diagnostics;
-// ⭐ 保存侧内嵌收集：逐音触发样本 ＋ SFZ 文本进会话 CAS 池（`embedded_samples`）。
 pub mod embed_samples;
 pub mod engine_state;
 pub mod error;
@@ -91,9 +34,7 @@ pub mod render;
 pub mod render_clip_math;
 pub mod render_math;
 pub mod render_task;
-// ⭐ `#271`：采样器路径的根推导（MCP 不能依赖 `yeban-app`，这里与 app 同口径重算）。
 mod sample_roots;
-// ⭐ `#290`：场景启动的领域面（只解析 + 排队；引擎由形态 A 的宿主经 attach 口接上）。
 pub mod scene_launch;
 pub mod section;
 pub mod section_build;
@@ -132,7 +73,6 @@ use proposal::{
 use store::AcquiredLock;
 
 /// 主分支名。
-/// 主分支名（唯一字面量在 [`crate::undo_session::MAIN_BRANCH`]，这里只是转发）。
 pub const MAIN_BRANCH: &str = undo_session::MAIN_BRANCH;
 
 /// 隔离提案分支名前缀（架构 §7.2：`ai/proposal-{ulid}`）。
@@ -142,10 +82,6 @@ pub const PROPOSAL_BRANCH_PREFIX: &str = "ai/proposal-";
 pub const AGENT_NAME: &str = "yeban-mcp";
 
 /// 会话内 ARA 绑定数上限（T-FIX-25 / #24.5）：超过即响亮拒绝新建。
-///
-/// 取 64：ARA 会话是重量级插件实例（每个持有模块加载 + 文档图），无界增长会吃掉
-/// 内存与文件描述符。上限只作用于会话 registry（换工程整体清零），超限报
-/// `INVALID_PARAMETER_RANGE` 并带当前占用，不静默替换旧会话。
 pub const MAX_ARA_SESSIONS: usize = 64;
 
 /// 会话 registry 是否还容得下一段新绑定（T-FIX-25）。纯函数，便于边界测试。
@@ -166,37 +102,16 @@ struct Active {
     /// 最近一次落盘（或打开）时的内容摘要，用于"未保存标记"。
     saved_digest: String,
     /// 最近一次落盘（或打开）时的**未合并提案段**摘要（T-FIX-43）。
-    ///
-    /// 与 [`Self::saved_digest`] 并列的第二个未保存口径：提案不进工程文档
-    /// （`projectDigest` 只描述文档），但未决提案是未完成的工作 —— 只提案、
-    /// 不改文档时文档摘要不变，保存若只看文档摘要就会被跳过、提案照样丢。
-    /// 段摘要的算法见 [`Domain::proposals_segment_digest`]（无段时为空字节
-    /// 的摘要）。
     saved_proposals_digest: String,
     /// 会话 CAS 资产池（`assets/{sha256}` 的**字节**，`BTreeMap` 保证键序确定）。
-    ///
-    /// 打开工程时由容器里的 `assets/{sha256}` 填充；[`Domain::open_in_memory_with_assets`]
-    /// 注入的会话（`yeban-app` 内嵌控制面，`#292`）由调用方把**同一份**池交进来；
-    /// 只有 [`Domain::open_in_memory`] 这条口子固定为空池（夹具 / 测试）。
-    /// ⚠ 空池 ＋ 工程里有音频片段 ＝ 渲染层如实登记 `audioClips` 并把片段当静音。
-    /// 保存时整体交给 `write_project_container` 逐条重算 SHA-256。
     assets: BTreeMap<AssetHash, Vec<u8>>,
     /// 持有的锁（内存会话没有工程文件时为 `None`）。
-    ///
-    /// 排他写是 [`store::LockGuard`]，共享读是包着共享建议锁的 [`AcquiredLock`] ——
-    /// 两者都是 RAII：`Drop` 即释放，进程死亡由内核释放。
     lock: Option<AcquiredLock>,
     /// 本工程是否是 MCP 为 `sample`-only 打开自动物化的临时副本。
-    ///
-    /// 只对**没有调用方给 `path`** 的 `yeban_open_project {sample}` 为 `true`；
-    /// `close` 时据此回收文件和 `.lock`，绝不把调用方自己指定的路径当临时文件删。
     ephemeral_sample_copy: bool,
 }
 
 /// 打开一个工程所需的全部会话种子（[`Domain::reset_history`] 的入参）。
-///
-/// 收成一个结构体而不是 8 个参数：`clippy::too_many_arguments` 是承重的信号，
-/// 而不是需要 `allow` 掉的噪音 —— 参数一多就意味着"打开"这件事有太多可选形态。
 #[derive(Debug)]
 struct SessionSeed {
     /// 工程路径。
@@ -214,17 +129,12 @@ struct SessionSeed {
     /// 会话 CAS 资产池。
     assets: BTreeMap<AssetHash, Vec<u8>>,
     /// `proposals.json` 恢复出的未合并提案集（T-FIX-43）；无段 / 内存注入
-    /// 时为空集。提案分支与提交本就在图谱里（随 `history` 一并恢复），
-    /// 这里恢复的是提案**记录**本身。
     proposals: BTreeMap<EntityId, Proposal>,
     /// 是否 MCP 自动物化的临时样本副本（`sample`-only 打开）。
     ephemeral_sample_copy: bool,
 }
 
 /// 系统实时时钟（Unix 毫秒）。
-///
-/// 读不到系统时钟时退化成 `0` 而不是 panic：调用方把时间只用于记录，
-/// 不该因为时钟不可用就整条工具链失败。
 fn wall_clock_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -234,167 +144,54 @@ fn wall_clock_ms() -> u64 {
 }
 
 /// 领域会话状态：活跃工程 + 提交图谱 + 提案记录 + **撤销会话态** + 注入的时钟
-/// + **第 2 层会话运行态** + 宿主注入的引擎镜像。
-///
-/// **刻意不实现 `Clone`**：它内涵 `.yeban.lock` 的 RAII 守卫与提交图谱，
-/// 克隆会产出两个独立的写者。
 #[derive(Debug)]
 pub struct Domain {
     active: Option<Active>,
     graph: undo_session::UndoGraph,
     proposals: BTreeMap<EntityId, Proposal>,
     /// 撤销会话态（游标 + 活跃分支）[`crate::undo_session`]。
-    ///
-    /// **属于会话运行态，不是持久化文档层** [MODEL-ISO-001]：打开 / 关闭工程都会把它
-    /// 整体重置，它也不会进 `project.json` 或 `history.dag`（模型层把这点做成了类型事实：
-    /// `UndoCursor` 不实现 `Serialize`）。
     undo: undo_session::UndoState,
     /// **第 2 层：会话运行态**（`MODEL-ISO-001`）—— 走带位置 / 播放状态 / 长任务进度 /
-    /// 插件进程 / 打开的视窗。
-    ///
-    /// 为什么不自己造一份：这一层的**模型类型**已经存在
-    /// （`yeban_model::SessionRuntimeState`，且**不实现 `Serialize`** ⇒ 结构上不可能
-    /// 落盘），MCP 侧再造一个"会话态结构体"就是第二份真相。
-    ///
-    /// ## 关于 `session.undo_cursor`（这里**不是**第二个游标）
-    ///
-    /// 撤销游标的权威是 [`Domain::undo`]（`undo_session::UndoState`，它内部持有的
-    /// 就是模型 `UndoCursor`）。`SessionRuntimeState::undo_cursor` 是模型层对**同一件事**
-    /// 的读法，因此 [`Domain::sync_session`] 在**唯一**的可变入口
-    /// [`apply`] 结束时把它单向同步成权威值 —— 两处不可能漂移（判据
-    /// `session_mirror_never_drifts_from_the_undo_authority` 逐次工具调用核对）。
     session: SessionRuntimeState,
     /// 宿主注入的**引擎读数镜像**（只读快照；见 [`engine_state`] 的模块文档）。
-    ///
-    /// 本 crate **不依赖** `yeban-engine`（零新增依赖），因此缓冲帧数只能由宿主
-    /// （形态 A 的 `yeban-app`）通过 [`Domain::set_engine_readings`] 交进来；
-    /// 没有注入时读数是 `null` + `bufferSource: "unavailable"`。
     engine: Option<engine_state::EngineReadings>,
     /// 引擎读数镜像的**单调修订号**（`0` = 从未注入；每次注入 +1）。
-    ///
-    /// 它就是控制面上的**读数游标**（见 [`engine_state`] 的模块文档）：客户端拿它当
-    /// `yeban_query_engine_state` 的 `since`，就能只取没见过的读数。单调性由
-    /// [`Domain::set_engine_readings`] 这**一个**写入点保证。
     readings_revision: u64,
     /// 最近 [`engine_state::READINGS_TAIL_CAPACITY`] 条读数（含各自的修订号），**按修订递增**。
-    ///
-    /// `Vec` 而不是环形缓冲：容量 64，且这里**不在实时线程上**（宿主按控制面节奏注入）。
-    /// 与 `engine` 一样是**会话运行态**（`MODEL-ISO-001` 第 2 层）：打开 / 关闭工程会整体重置，
-    /// 不进 `project.json` 也不进 `history.dag`。
     readings_tail: Vec<(u64, engine_state::EngineReadings)>,
     /// 宿主的**场景启动口**是否接上（形态 A 的 `yeban-app` 在引擎起来后 attach）。
-    ///
-    /// 形态 B（独立 stdio 二进制）永远 `false` ⇒ `yeban_launch_scene` 响亮报
-    /// `engineUnavailable`，⛔ 不静默成功。这个位与 [`Self::engine`] 是两件事：
-    /// 后者是**读数**，前者是**动作口**（宿主必须显式声明"我这里有引擎"）。
     scene_launch_host_attached: bool,
     /// 尚未被宿主取走的场景启动请求（有界；见
-    /// [`scene_launch::MAX_PENDING_SCENE_LAUNCHES`]）。
-    ///
-    /// 它是**会话运行态**（`MODEL-ISO-001` 第 2 层）：不进 `project.json`、不进
-    /// `history.dag`；打开 / 关闭工程会整体清空（否则会把上一份工程的场景启动
-    /// 悄悄带进下一份）。
     pending_scene_launches: Vec<scene_launch::SceneLaunchRequest>,
     /// 宿主注入的 `EngineStats::scene_launches_applied` **只读镜像**。
-    ///
-    /// `None` = 宿主没有（或这一代引擎拿不到该读数：设备腿的运行时在 cpal 回调
-    /// 线程上，`EngineHost` 拿不到 stats）⇒ `engine.sceneLaunchesApplied` 如实为
-    /// `null`，⛔ 不沿用上一代引擎的旧数字。
     scene_launches_applied: Option<u64>,
     /// ⭐ **stage 29**：宿主注入的**PDC 三读数**（`PerformanceLedger` 里与补偿有关的
-    /// 三格：节点式峰值 / 吃到补偿的节点数 / 逐边峰值）。
-    ///
-    /// `None` = 宿主没有注入（或这一代引擎拿不到）⇒ `engine.pdc*` 三格如实为 `null`，
-    /// ⛔ 不编造 `0`。与 [`Self::scene_launches_applied`] 同一条纪律：它是**标量读数**，
-    /// 不推进 `readings_revision`（不是一条完整的 [`engine_state::EngineReadings`]）。
     pdc: Option<engine_state::PdcReadings>,
     /// 宿主注入的整曲总览分析 provider（`get_song_overview` 的唯一分析来源）。
-    ///
-    /// `None` = 宿主既没有注入、也没有调 [`Self::install_real_providers`]
-    /// ⇒ 工具响亮报 `CONFLICT` + `reason: "providerUnavailable"`，⛔ 不返回
-    /// 空总览。真实实现住在本 crate 的 [`crate::song_overview_provider`]
-    /// （两种形态共用同一份）：形态 A 由 `yeban-app` 在挂载时注入固定
-    /// 上下文的那份，形态 B 由独立二进制在启动时经
-    /// [`Self::install_real_providers`] 装上；`yeban-mcp` 自身**不**直接
-    /// 依赖 `yeban-dsp`（见 `domain::song_overview` 模块头的证据）。
-    ///
-    /// 它是**宿主能力**，不是工程状态：打开 / 关闭工程**不**重置它（与
-    /// [`Self::engine`] 的引擎读数镜像同一口径 —— 换一份工程不等于换一台
-    /// 分析引擎）。`Arc` 共享：宿主与控制面会话可各持一份句柄。
     song_overview_provider: Option<Arc<dyn song_overview::SongOverviewProvider>>,
     /// 线 H 的**共享总览缓存**（`get_song_overview` 的共享计算层，见
-    /// [`song_overview::SharedOverviewCache`]）：同一 (工程指纹, provider,
-    /// 分辨率) 的重复调用只算一次，响应以 `cacheHit` 如实标注。
-    ///
-    /// 它是**会话运行态**（`MODEL-ISO-001` 第 2 层）：不进 `project.json`、
-    /// 不进 `history.dag`。打开 / 关闭 / 替换工程**不**显式清它 —— 键里
-    /// 的工程指纹变了就自然未命中，旧条目只是再也命中不了（与真实
-    /// provider 的整曲哈希缓存同一条失效口径）。`Mutex` 是因为只读规划
-    /// 只拿到 `&Domain`（与 provider 内部缓存同一条先例）。
     song_overview_cache: Mutex<song_overview::SharedOverviewCache>,
     /// 宿主注入的两轨相位测量 provider（`yeban_auto_align_tracks` 的唯一测量来源）。
-    ///
-    /// `None` = 宿主既没有注入、也没有调 [`Self::install_real_providers`]
-    /// ⇒ 工具响亮报 `CONFLICT` + `reason: "providerUnavailable"`，⛔ 不返回
-    /// 假测量。与 `song_overview_provider` 同一条口径：宿主能力，不是工程
-    /// 状态，打开 / 关闭工程不重置它。
     phase_align_auto_provider: Option<Arc<dyn phase_align_auto::PhaseAlignAutoProvider>>,
     /// 本 crate 自带真实 provider 的**共享上下文**（工程目录 + 会话 CAS 池）。
-    ///
-    /// [`Self::install_real_providers`] 装的两个 provider 读的就是这一份；
-    /// 它由 [`Self::sync_provider_context`] 在每次取 provider 时按**当前活跃
-    /// 工程**刷新（键 = 工程路径 + 资产键集，没变就不动）。宿主自己构造
-    /// provider 注入时（形态 A）用的是宿主那份上下文，本字段不参与。
     provider_context: crate::song_overview_provider::SharedProviderContext,
     /// 时钟源：`Some(v)` = 调用方注入的固定时刻（测试与需要逐字节稳定
-    /// 提交记录的调用方）；`None` = 跟随系统实时时钟（独立二进制）。
-    ///
-    /// 默认 `Some(0)` 保持"领域层不自取时钟"的历史契约不变 —— 时钟由
-    /// 调用方决定，独立二进制用 [`Self::set_wall_clock`] 显式选用实时源。
     now_ms: Option<u64>,
     /// **会话内已装载的 SFZ 乐器**（`yeban_load_sfz` 的登记表），键 = instrumentId。
-    ///
-    /// `BTreeMap` 而不是 `HashMap`：红线 4 的确定性精神（响应里的 `instrumentId`
-    /// 分配与列举都必须跨进程、跨重启稳定）。
-    ///
-    /// 它是**会话运行态**（`MODEL-ISO-001` 第 2 层）：打开 / 关闭工程整体重置，
-    /// 不进 `project.json`、不进 `history.dag`，也不进任何落盘路径 ——
-    /// 因此"装载一份 SFZ"**不是**一个 `Op`，提交图谱一位都不动。
     sfz_instruments: BTreeMap<u64, sfz::SfzLoad>,
     /// 下一个 `instrumentId`（单调；从 1 开始，`0` 从不出现 ⇒ 客户端可把它当"未提供"）。
     sfz_next_id: u64,
     /// **会话内异步母带渲染任务**（`yeban_render_master_start` 的登记表），键 = `renderId`。
-    ///
-    /// 与 SFZ / ARA registry 同属**会话运行态**（`MODEL-ISO-001` 第 2 层），但不随
-    /// 打开 / 关闭工程清空：后台任务可能仍在写盘，清掉会让调用方永远查不到自己的
-    /// 任务；终态记录保留给客户端超时后的续查。
     render_tasks: render_task::TaskRegistry,
     /// **会话内嵌的用户预制副本**（设计稿 §5）：打开工程时从容器
-    /// `presets/user/*.json` 条目读进来的已解析预制，键 = 预制标识。
-    ///
-    /// 它是**会话运行态**（`MODEL-ISO-001` 第 2 层）：打开 / 关闭工程整体重置，
-    /// 不进 `project.json`、不进 `history.dag`。轨引用指向它，`save` 时它就是
-    /// 重新物化进包的来源（用户库是第二来源）。
     embedded_presets: BTreeMap<String, Preset>,
     /// **会话内已绑定的 ARA 会话**（`yeban_ara_bind` 的登记表），键 = sessionId。
-    ///
-    /// 与 SFZ registry 同一条纪律：**会话运行态**（`MODEL-ISO-001` 第 2 层），
-    /// 打开 / 关闭工程整体重置，不进 `project.json`、不进 `history.dag`；
-    /// sessionId 只在本会话有效，不能跨会话引用。
     ara_sessions: BTreeMap<String, AraSession>,
     /// T-FIX-352：每会话解码前的驻留估计，供总量闸门求和。
     ara_session_bytes: BTreeMap<String, u64>,
     /// 下一个 ARA sessionId 序号（单调；从 1 开始，id 形如 `ara-1`）。
     ara_next_id: u64,
     /// **施加修订号**：每施加一个**可能改工程**的计划就 +1（只读计划不推进）。
-    ///
-    /// 它是**宿主投影刷新的触发口径**（`ROAD-M4-008` 选项 (a)）：形态 A 的
-    /// `yeban-app` 把控制面会话当唯一可变权威，界面是它的**投影** —— 投影只在
-    /// 这个号前进时重做一次，因此"AI 改模型 ⇒ 界面跟着变"不依赖宿主记住
-    /// "刚才那次调用改了没有"（那正是选项 (b) 的弱点）。
-    ///
-    /// 单调性由 [`apply`] 这**一个**写入点保证（推进口径见 [`Plan::mutates_project`]）；
-    /// 与 [`Self::readings_revision`] 是两件事：后者是**引擎读数**的游标，住在会话运行态。
     apply_revision: u64,
 }
 
@@ -447,10 +244,6 @@ impl Domain {
     }
 
     /// 装入打开时从容器读到的内嵌用户预制（逐条解析并校验；坏条目 ⇒ 响亮拒绝打开）。
-    ///
-    /// # Errors
-    ///
-    /// 任一条目不是合法预制（格式 / 标识 / 超 64 KiB）。
     pub fn set_embedded_presets(&mut self, entries: &[(String, Vec<u8>)]) -> Result<(), Fault> {
         self.embedded_presets = preset::parse_embedded_presets(entries)?;
         Ok(())
@@ -489,7 +282,6 @@ impl Domain {
     }
 
     /// 按 sessionId 取一份已绑定的 ARA 会话（只读；`yeban_ara_query` /
-    /// `yeban_ara_render` 的唯一来源）。
     #[must_use]
     pub fn ara_session(&self, id: &str) -> Option<&AraSession> {
         self.ara_sessions.get(id)
@@ -508,8 +300,6 @@ impl Domain {
     }
 
     /// **施加修订号**（`0` = 从未施加过任何可能改工程的计划）。
-    ///
-    /// 宿主用它驱动界面投影的刷新（`ROAD-M4-008` 选项 (a)）：见字段文档。
     #[must_use]
     pub const fn apply_revision(&self) -> u64 {
         self.apply_revision
@@ -539,20 +329,12 @@ impl Domain {
     }
 
     /// 最近注入的读数（含修订号），**按修订递增**，最多
-    /// [`engine_state::READINGS_TAIL_CAPACITY`] 条（游标段从这里取增量）。
     #[must_use]
     pub fn readings_tail(&self) -> &[(u64, engine_state::EngineReadings)] {
         &self.readings_tail
     }
 
     /// 注入 / 清除引擎读数镜像，并推进**读数修订号**（`[ARCH-UI-002]` 的交付侧）。
-    ///
-    /// **只对宿主开放**：没有任何工具的 `apply` 会碰它（判据
-    /// `tools_never_write_the_engine_mirror` 用"调用前后镜像逐位相同"钉住）。
-    ///
-    /// 与读数一起推进的还有**有界尾部**：`since` 游标只会拿到**新注入**的读数，
-    /// 且窗口之外的游标会被如实标记 `agedOut`（见 [`engine_state`] 的模块文档）。
-    /// 修订号只在**注入内容与当前不同**时推进 —— 同一条读数重复注入不制造假更新。
     pub fn set_engine_readings(&mut self, readings: Option<engine_state::EngineReadings>) {
         let changed = self.engine != readings;
         self.engine = readings;
@@ -579,8 +361,6 @@ impl Domain {
     }
 
     /// **接上**宿主的场景启动口（只对宿主开放；形态 A 的 `yeban-app` 在引擎起来后调用）。
-    ///
-    /// 它不是第二条写通道：没有任何 JSON-RPC 方法能到达它，它也不改工程文档。
     pub const fn attach_scene_launch_host(&mut self) {
         self.scene_launch_host_attached = true;
     }
@@ -592,9 +372,6 @@ impl Domain {
     }
 
     /// 把一条场景启动请求放进**有界**队列。
-    ///
-    /// 返回 `false` 表示"没有接上宿主"或"队列满"—— 调用方（`apply_launch_scene`）
-    /// 必须把它变成**响亮错误**，⛔ 不允许静默丢弃。
     pub fn queue_scene_launch(&mut self, request: scene_launch::SceneLaunchRequest) -> bool {
         if !self.scene_launch_host_attached
             || self.pending_scene_launches.len() >= scene_launch::MAX_PENDING_SCENE_LAUNCHES
@@ -617,10 +394,6 @@ impl Domain {
     }
 
     /// 注入宿主读到的 `scene_launches_applied`（`None` = 这一代引擎拿不到 ⇒ 如实 `null`）。
-    ///
-    /// **只对宿主开放**：没有任何工具会写它。它**不**推进 `readings_revision` ——
-    /// 它不是一条完整的 [`engine_state::EngineReadings`]，而是同一份引擎事实的
-    /// 一个**标量**读数；把它塞进读数尾部会让 `since` 游标收到"没有新字段"的更新。
     pub fn set_scene_launches_applied(&mut self, applied: Option<u64>) {
         self.scene_launches_applied = applied;
         if let Some(engine) = self.engine.as_mut() {
@@ -635,14 +408,6 @@ impl Domain {
     }
 
     /// ⭐ **stage 29**：注入宿主读到的**PDC 三读数**（`None` = 不知道）。
-    ///
-    /// **只对宿主开放**：没有任何 JSON-RPC 方法能到达它（判据
-    /// `tools_never_write_the_engine_mirror` 的同一把尺子：工具前后三格逐位相同）。
-    /// 与 [`Self::set_scene_launches_applied`] 同一条纪律 —— 它是**标量读数**，
-    /// ⛔ 不推进 `readings_revision`（不是一条完整的 [`engine_state::EngineReadings`]）。
-    ///
-    /// 同时把三格回写进已注入的完整快照（若有）：两个来源对同一件事必须是**同一个数**
-    /// （否则"当前读数"与"游标读数"会读出两套值，正是账本坑⑪ 的形状）。
     pub fn set_pdc_readings(&mut self, pdc: Option<engine_state::PdcReadings>) {
         self.pdc = pdc;
         if let Some(engine) = self.engine.as_mut() {
@@ -662,11 +427,6 @@ impl Domain {
     }
 
     /// 宿主注入的整曲总览分析 provider（`None` = 未注入）。
-    ///
-    /// **只对宿主开放**：没有任何工具会写它（判据 `tests/song_overview.rs`
-    /// 用"调用前后 provider 句柄逐位相同"钉住）。取之前先按活跃工程同步
-    /// 本 crate 自带 provider 的共享上下文（见 [`Self::sync_provider_context`]；
-    /// 同步只写上下文单元，⛔ 不换 provider 句柄）。
     #[must_use]
     pub fn song_overview_provider(&self) -> Option<Arc<dyn song_overview::SongOverviewProvider>> {
         self.sync_provider_context();
@@ -674,10 +434,6 @@ impl Domain {
     }
 
     /// 注入 / 替换整曲总览分析 provider（形态 A 的 `yeban-app` 在挂载时调用；
-    /// 挂载之后再注入同样生效，工具下一次调用即用新 provider）。
-    ///
-    /// 注入是**宿主能力声明**，不是工程写操作：它不推进 `apply_revision`，
-    /// 也不动提交图谱。打开 / 关闭工程不清除它（见字段文档）。
     pub fn set_song_overview_provider(
         &mut self,
         provider: Arc<dyn song_overview::SongOverviewProvider>,
@@ -686,13 +442,11 @@ impl Domain {
     }
 
     /// 线 H 共享总览缓存的句柄（只供 `plan_song_overview` 在只读规划里用：
-    /// 规划只拿到 `&Domain`，缓存靠 `Mutex` 的内部可变性，见字段文档）。
     pub(crate) fn song_overview_cache(&self) -> &Mutex<song_overview::SharedOverviewCache> {
         &self.song_overview_cache
     }
 
     /// 共享总览缓存的（命中，未命中）计数（判据与诊断用：重复调用不重算
-    /// 的证据；失败的调用两边都不计，见 [`song_overview::SharedOverviewCache`]）。
     #[must_use]
     pub fn song_overview_cache_stats(&self) -> (u64, u64) {
         let cache = self
@@ -703,9 +457,6 @@ impl Domain {
     }
 
     /// 宿主注入的两轨相位测量 provider（`None` = 未注入）。
-    ///
-    /// 与 [`Self::song_overview_provider`] 同一条口径：没有任何工具会写它；
-    /// 取之前同样先同步共享上下文。
     #[must_use]
     pub fn phase_align_auto_provider(
         &self,
@@ -715,10 +466,6 @@ impl Domain {
     }
 
     /// 注入 / 替换两轨相位测量 provider（形态 A 的 `yeban-app` 在挂载时调用；
-    /// 挂载之后再注入同样生效，工具下一次调用即用新 provider）。
-    ///
-    /// 注入是**宿主能力声明**，不是工程写操作：它不推进 `apply_revision`，
-    /// 也不动提交图谱。打开 / 关闭工程不清除它（见字段文档）。
     pub fn set_phase_align_auto_provider(
         &mut self,
         provider: Arc<dyn phase_align_auto::PhaseAlignAutoProvider>,
@@ -727,15 +474,6 @@ impl Domain {
     }
 
     /// 装上本 crate 自带的真实 provider（整曲总览 + 自动相位对齐）。
-    ///
-    /// 形态 B 的独立二进制在启动时调用：两个 provider 读
-    /// [`Self::provider_context`] 那份共享单元，单元由
-    /// [`Self::sync_provider_context`] 按当前活跃工程维护，因此会话里
-    /// 开 / 换 / 关工程都不需要重装。形态 A 的 `yeban-app` 不走这里 ——
-    /// 它在挂载时用固定上下文构造同一份实现、经两个 setter 注入。
-    ///
-    /// 与 setter 一样是**宿主能力声明**：不推进 `apply_revision`、不动
-    /// 提交图谱；之后再调 setter 注入会覆盖这里装的那份。
     pub fn install_real_providers(&mut self) {
         self.song_overview_provider = Some(Arc::new(
             crate::song_overview_provider::RealSongOverviewProvider::new(
@@ -750,12 +488,6 @@ impl Domain {
     }
 
     /// 把共享 provider 上下文按**当前活跃工程**同步一次（没有活跃工程
-    /// ⇒ 工程目录 `None` + 空池）。
-    ///
-    /// 同步键是（工程路径、资产键集）：两者都没变时
-    /// [`ProviderContext::sync_from`](crate::song_overview_provider::ProviderContext)
-    /// 原样返回，⛔ 不逐调用深拷 CAS 池。宿主自己注入的 provider 用的是
-    /// 宿主那份上下文，不读这一份 ⇒ 本同步对形态 A 无副作用。
     fn sync_provider_context(&self) {
         let (path, assets) = match &self.active {
             Some(active) => (Some(active.path.as_path()), Some(&active.assets)),
@@ -769,26 +501,16 @@ impl Domain {
     }
 
     /// 把模型会话态里那份**撤销游标镜像**同步成权威值（见 [`Domain::session`]）。
-    ///
-    /// 只在 [`apply`]（唯一会改变状态的入口）结束时调用，因此不存在"某条路径忘了同步"。
     fn sync_session(&mut self) {
         self.session.undo_cursor = self.undo.cursor();
     }
 
     /// 注入时钟（Unix 毫秒）。
-    ///
-    /// 模型层刻意不自取时钟（可测试性）；MCP 工具的契约里也没有时钟参数，
-    /// 因此时钟由**调用方**注入：测试注入固定值以获得逐字节稳定的提交记录，
-    /// 独立二进制用 [`Self::set_wall_clock`] 选用实时源。
     pub fn set_now_ms(&mut self, now_ms: u64) {
         self.now_ms = Some(now_ms);
     }
 
     /// 选用系统实时时钟（Unix 毫秒）。
-    ///
-    /// 独立二进制必须调用它：只注入一次固定值会让 `createdAt` / 提交时间
-    /// 永久冻结在启动时刻（T-FIX-38）。需要可复现记录的调用方继续用
-    /// [`Self::set_now_ms`] 覆盖。
     pub fn set_wall_clock(&mut self) {
         self.now_ms = None;
     }
@@ -826,10 +548,6 @@ impl Domain {
     }
 
     /// 当前持有的锁文件路径（内存会话时为 `None`）。
-    ///
-    /// 这个访问器同时承担一个结构职责：`Active::lock` 是 RAII 守卫
-    /// （`Drop` 释放 `.yeban.lock` 的建议锁），**必须被持有**；通过它读一次，
-    /// "锁一直是活的"这件事就有一个可观察的出口，而不是一个只写字段。
     #[must_use]
     pub fn lock_path(&self) -> Option<&Path> {
         self.active
@@ -848,11 +566,6 @@ impl Domain {
     }
 
     /// 当前会话**持有的锁**里那份持有者元数据（内存会话时为 `None`）。
-    ///
-    /// 这是"谁持有这个工程"的**唯一**跨平台可靠来源：它住在守卫（内存）里，
-    /// 而不是"现场去读 `.yeban.lock`"。后者在 Windows 上必然失败 —— `LockFileEx`
-    /// 是**强制**字节区间锁，持锁期间连本进程的另一个句柄都读不到那个文件
-    /// （见 `src/domain/lock.rs` 的平台矩阵与 `docs/ledger/store-container-notes.md`）。
     #[must_use]
     pub fn lock_holder(&self) -> Option<&store::LockMetadata> {
         self.active
@@ -895,10 +608,6 @@ impl Domain {
     }
 
     /// **活跃**分支头（撤销之后继续编辑会派生匿名分支，因此活跃头可能不在 `main` 上）。
-    ///
-    /// 为什么单独给一个入口：`yeban_propose_section` 的 `baseCommit` 与
-    /// `yeban_merge_proposal` 的"基线是否移动过"都必须看**活跃**头 ——
-    /// 盯着 `main` 会在撤销之后把提案挂到一条只读孤岛上。
     #[must_use]
     pub fn active_head(&self) -> Option<EntityId> {
         self.undo.head(&self.graph).ok()
@@ -941,19 +650,6 @@ impl Domain {
     }
 
     /// **未合并**（`status == Open`）的提案记录，按 `(created_at, id)` 升序。
-    ///
-    /// ## 为什么排序口径住在这里
-    ///
-    /// 这个顺序今天有两个消费者：工具面 `yeban_list_proposals`
-    /// （[`plan_list_proposals`]）与界面的提案抽屉（经
-    /// `crates/yeban-app/src/mcp_mount.rs` 的 `ProjectAuthorityHandle`）。
-    /// 把 `sort_by` 抄第二遍就会产生"工具说第 1 条是 A、界面把 A 画在第 2 行"这类
-    /// 无法从任何一侧发现的漂移 ⇒ **只有这一处**定义顺序。
-    ///
-    /// 三条口径（与 [`plan_list_proposals`] 的文档逐字同源）：
-    /// 1. 只列 `Open`（`merged` / `rejected` 不再需要审查）；
-    /// 2. 没有提案是正常状态 ⇒ 空 `Vec`，⛔ 不是错误；
-    /// 3. 同毫秒时用 `id`（ULID，字典序 = 创建序）打破平局。
     #[must_use]
     pub fn open_proposals(&self) -> Vec<&Proposal> {
         let mut open: Vec<&Proposal> = self
@@ -971,23 +667,11 @@ impl Domain {
     }
 
     /// 当前未合并提案集的**容器提案段**字节（T-FIX-43；序列化口径的唯一
-    /// 入口在 [`proposal::proposals_segment`]）。
-    ///
-    /// # Errors
-    ///
-    /// 序列化失败时原样上抛（保存侧据此响亮拒绝，⛔ 不吞成无段）。
     pub fn proposals_segment(&self) -> Result<Option<Vec<u8>>, serde_json::Error> {
         proposal::proposals_segment(&self.proposals)
     }
 
     /// 当前未合并提案集的**段摘要**：有段时是段字节的 SHA-256，无段
-    /// （无未合并提案）时是空字节的 SHA-256。
-    ///
-    /// 它是保存"无变化跳过"判定与未保存标记的**提案侧口径**，与工程文档
-    /// 摘要（`projectDigest`）分开：提案不进文档，文档摘要对提案增删无感。
-    /// 序列化失败（理论上不会）时返回空串 —— 它不可能等于任何一次成功
-    /// 保存留下的摘要，于是保存会走到 [`save_material`] 并在那里响亮
-    /// 失败，而不是被"无变化"跳过后静默丢弃提案。
     #[must_use]
     pub fn proposals_segment_digest(&self) -> String {
         match self.proposals_segment() {
@@ -998,9 +682,6 @@ impl Domain {
     }
 
     /// 未合并提案的**只读投影行**（界面抽屉的数据面；排序 = [`Self::open_proposals`]）。
-    ///
-    /// 它只给界面画得出来的那五格（身份 / 类别 / 标题 / 状态 / op 条数），
-    /// ⛔ 不给"置信度"这类领域里不存在的读数 —— 见 [`ProposalRow`] 的字段清单。
     #[must_use]
     pub fn open_proposal_rows(&self) -> Vec<ProposalRow> {
         self.open_proposals()
@@ -1034,9 +715,6 @@ impl Domain {
     }
 
     /// 会话 CAS 池的**所有权快照**（异步渲染线程用；线程不能借 `Domain`）。
-    ///
-    /// 只克隆当前活跃工程的池；没有活跃工程时为空。快照与工程快照取自同一
-    /// 时刻，因此后台渲染看到的是启动那一刻的一致视图。
     #[must_use]
     pub fn asset_snapshot(&self) -> BTreeMap<AssetHash, Vec<u8>> {
         self.active
@@ -1052,16 +730,6 @@ impl Domain {
     }
 
     /// 把一份资产放进**会话 CAS 池**（`ARCH-SEC-003` 的 `assets/{sha256}`）。
-    ///
-    /// 内容寻址：哈希由字节**算出**并作为返回值/池键，**不接受**调用方声明的哈希 ——
-    /// 否则池里就能存在"条目名与字节不符"的资产，而容器写出时会直接拒绝它，
-    /// 把矛盾推迟到保存那一刻才暴露。返回算出的 [`AssetHash`] 供调用方引用。
-    ///
-    /// 只改内存，不碰文件系统；持久化发生在下一次 `yeban_save_project`。
-    ///
-    /// # Errors
-    ///
-    /// 没有活跃工程 → `NO_ACTIVE_PROJECT`。
     pub fn put_asset(&mut self, bytes: Vec<u8>) -> Result<AssetHash, Fault> {
         let hash = AssetHash::of_bytes(&bytes);
         let active = self.active.as_mut().ok_or_else(no_active_project)?;
@@ -1078,10 +746,6 @@ impl Domain {
     }
 
     /// 是否有未保存改动。
-    ///
-    /// 两个口径并列（T-FIX-43 起）：工程文档摘要，或未合并提案段摘要 ——
-    /// 只增删提案、不动文档时文档摘要不变，但未决提案同样是未保存的工作，
-    /// 未保存标记必须亮。
     #[must_use]
     pub fn is_dirty(&self) -> bool {
         let active = some_or_return!(self.active.as_ref(), false);
@@ -1093,21 +757,6 @@ impl Domain {
     }
 
     /// **不碰文件系统**地注入一个已经打开的工程（会话 CAS 池为空）。
-    ///
-    /// 两个用途，都是正当的：
-    ///
-    /// 1. 形态 A（`yeban-app` 内嵌）：应用进程自己持有 `YebanProjectV1`，
-    ///    通过这个口子把它交给 MCP 层，而不是让 MCP 去读盘；
-    /// 2. 判据与规范样本：需要一个确定性的"已打开"起点。
-    ///
-    /// ⚠ 应用进程手里通常**还有资产字节**（`ProjectArchive::assets` /
-    /// `UndoPort::assets()`）⇒ 那条路走 [`Self::open_in_memory_with_assets`]。
-    /// 用本函数注入一个**带音频片段**的工程等于告诉渲染层"声明了但没有字节"，
-    /// 片段会被当静音并登记 `audioClips`（如实，但多半不是调用方想要的）。
-    ///
-    /// # Errors
-    ///
-    /// 工程未通过 `validate()`，或提交图谱创建失败。
     pub fn open_in_memory(
         &mut self,
         path: impl Into<PathBuf>,
@@ -1118,19 +767,6 @@ impl Domain {
     }
 
     /// 与 [`Self::open_in_memory`] **同一条口子**，但把会话 CAS 池一起交进来。
-    ///
-    /// `assets` 的形态与 [`crate::domain::render::AssetStore`] 读的那个池一致
-    /// （`assets/{sha256}` 的 `(哈希, 字节)`；`ProjectArchive::assets` 与
-    /// `UndoPort::assets()` 都是它）⇒ 调用方**不必**再逐条 [`Self::put_asset`]，
-    /// 渲染层看到的字节与容器里落盘的是**同一份**。
-    ///
-    /// 内容寻址的校验**不在**这里重复：哈希由字节算出（[`AssetHash::of_bytes`]）
-    /// 是导入与容器读写的纪律，而渲染层在消费前仍会复核一遍
-    /// （不符 ⇒ `assetHashMismatch`）。本函数只负责"把池放进会话"。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Self::open_in_memory`]。
     pub fn open_in_memory_with_assets(
         &mut self,
         path: impl Into<PathBuf>,
@@ -1142,16 +778,6 @@ impl Domain {
     }
 
     /// 与 [`Self::open_in_memory_with_assets`] **同一条口子**，并消费容器里的
-    /// `proposals.json` 原始字节（T-FIX-2004527）。
-    ///
-    /// 解码口径直接复用 [`store::decode_proposals`]（与 `yeban_open_project` 同一份实现）：
-    /// - `None` ⇒ 空提案集（既有行为不变）；
-    /// - `Some(raw)` ⇒ 按 `proposal::restore_proposals` 恢复未合并提案并写进
-    ///   `Domain::proposals`，损坏或非法段按 `IO_ERROR` 响亮拒绝。
-    ///
-    /// # Errors
-    ///
-    /// 同 [`Self::open_in_memory_with_assets`]，外加 `proposals.json` 损坏/版本不认识/非法类别。
     pub fn open_in_memory_with_assets_and_proposals(
         &mut self,
         path: impl Into<PathBuf>,
@@ -1184,39 +810,20 @@ impl Domain {
     }
 
     /// 重建会话历史（打开工程 = 恢复 `history.dag`，或新会话的根提交）。
-    ///
-    /// `seed.history` 为 `Some` 时**整体采用**容器里的提交图谱（`ARCH-OPS-002` 的
-    /// "编曲时光机"必须跨打开存活）；为 `None` 时按老语义建一条根提交。
-    ///
-    /// **撤销会话态在这里整体重置** —— 这是"撤销不越过工程打开边界"的落点：
-    /// 换一个工程之后，游标与活跃分支都从头开始（判据
-    /// `undo_does_not_cross_a_project_open_boundary`）。
     fn reset_history(&mut self, seed: SessionSeed) -> Result<(), Fault> {
         self.graph = undo_session::UndoGraph::default();
-        // 未合并提案随工程恢复（T-FIX-43）：种子带来的就是本次打开的提案集
-        // （无段 / 内存注入时为空集，与此前"打开即清空"的读数一致）。
         self.proposals = seed.proposals;
-        // 已装载的 SFZ 乐器是**会话运行态**（[MODEL-ISO-001] 第 2 层）：
-        // 换一个工程之后旧乐器的 instrumentId 不该还能用（那会让"上一份工程的
-        // 乐器"悄悄参与这一份工程的导出）。
         self.sfz_instruments.clear();
         self.sfz_next_id = 1;
-        // 内嵌用户预制同样是会话运行态：换一个工程之后上一份工程的内嵌副本
-        // 不该还能被引用（否则“上一份工程的预制”会悄悄参与这一份工程的导出）。
         self.embedded_presets.clear();
-        // ARA 会话同样是会话运行态：换工程 ⇒ 旧 sessionId 一律作废
-        // （旧会话持有的插件实例与文档控制器随会话关闭而释放）。
         self.ara_sessions.clear();
         self.ara_session_bytes.clear();
         self.ara_next_id = 1;
-        // 场景启动队列与引擎读数都是**会话运行态**：换工程 ⇒ 上一份工程的排队请求
-        // 与旧引擎的 applied 计数一律作废（⛔ 不让它们跨打开边界存活）。
         self.pending_scene_launches.clear();
         self.scene_launches_applied = None;
         self.pdc = None;
         if let Some(engine) = self.engine.as_mut() {
             engine.scene_launches_applied = None;
-            // ⭐ stage 29：三格 PDC 读数随工程边界一起作废（⛔ 不跨打开/关闭存活）。
             engine.pdc_chain_compensation_max = None;
             engine.pdc_compensated_nodes = None;
             engine.pdc_edge_compensation_max = None;
@@ -1224,15 +831,10 @@ impl Domain {
         self.undo = undo_session::UndoState::new(AGENT_NAME);
         if let Some(history) = seed.history {
             self.graph = history.into();
-            // 采纳别人的图谱之前先确认它有一条活跃分支（`main`），否则宁可拒绝；
-            // 随后按（文档, 图谱）**推导**游标 —— "撤销 → 保存 → 重开"之后
-            // 重做栈仍然是对的，而游标一个字节都没落盘 [MODEL-ISO-001]。
             self.undo
                 .align_with(&self.graph, &seed.project)
                 .map_err(undo_refusal_to_fault)?;
         } else {
-            // 先取时刻：`genesis` 同时可变借用 `graph` 与 `undo`，
-            // 在那两个参数求值后再调 `self.now_ms()` 会撞借用检查。
             let now_ms = self.now_ms();
             undo_session::genesis(
                 self.graph.make_mut(),
@@ -1247,16 +849,11 @@ impl Domain {
             read_only: seed.read_only,
             project: seed.project,
             saved_digest: seed.digest,
-            // 段摘要按恢复出的提案集现算：序列化是确定性的（身份升序 +
-            // 固定字段序），与保存侧对同一提案集算出的摘要逐字节一致。
             saved_proposals_digest: self.proposals_segment_digest(),
             assets: seed.assets,
             lock: seed.lock,
             ephemeral_sample_copy: seed.ephemeral_sample_copy,
         });
-        // 打开工程会重建撤销会话态（游标可能被 `align_with` 推导出来），
-        // 因此模型会话态里那份镜像必须跟着走 —— 否则"打开一个带历史的工程"之后
-        // 两处游标立刻不一致。
         self.sync_session();
         Ok(())
     }
@@ -1264,20 +861,13 @@ impl Domain {
     /// 释放当前工程（`yeban_close_project` 的落点）。
     fn release(&mut self) -> Option<(PathBuf, bool)> {
         let active = self.active.take()?;
-        // T-FIX-2003172（ISS-MX3DBNXW-84D68D）：提交图谱与撤销状态是工程级会话态，
-        // 必须随关闭一起释放 —— 一个带大历史的工程 close 之后不该把 CommitGraph /
-        // UndoState 留在内存里等下一次 open 才回收。与 `reset_history` 同一口径：
-        // 空图 + 新 UndoState；`commit_count()` 在无活跃工程时因此返回 0。
-        // ⛔ 不再把"下一次 open 会重置"当作关闭释放（它会让关闭后内存一直挂着）。
         self.graph = undo_session::UndoGraph::default();
         self.undo = undo_session::UndoState::new(AGENT_NAME);
-        // 会话运行态随工程关闭一起作废（与 `reset_history` 同口径）。
         self.pending_scene_launches.clear();
         self.scene_launches_applied = None;
         self.pdc = None;
         if let Some(engine) = self.engine.as_mut() {
             engine.scene_launches_applied = None;
-            // ⭐ stage 29：三格 PDC 读数随工程边界一起作废（⛔ 不跨打开/关闭存活）。
             engine.pdc_chain_compensation_max = None;
             engine.pdc_compensated_nodes = None;
             engine.pdc_edge_compensation_max = None;
@@ -1288,18 +878,6 @@ impl Domain {
 }
 
 /// `yeban_open_project` 的**已校验**打开请求（[`plan_open`] 的产物）。
-///
-/// 收成一个结构体而不是 9 个 `Plan::Open` 字段：打开一个容器要携带的东西是
-/// "工程 + 历史 + 资产池"三类，平铺进枚举变体会让每一处 `match` 都变成
-/// 一长串 `..`。结构体也让"打开时必须一起决定的事"在类型上绑在一起。
-/// `yeban_open_project` 的**已校验**打开请求（[`plan_open`] 的产物）。
-///
-/// 收成一个结构体而不是 9 个 `Plan::Open` 字段：打开一个容器要携带的东西是
-/// "工程 + 历史 + 资产池"三类，平铺进枚举变体会让每一处 `match` 都变成
-/// 一长串 `..`。结构体也让"打开时必须一起决定的事"在类型上绑在一起。
-///
-/// `create: true` 时 [`OpenRequest::created`] 携带"这份文档是刚建出来的"
-/// 以及它的落盘字节；其余路径为 `None`。
 #[derive(Debug)]
 pub struct OpenRequest {
     /// 目标路径。
@@ -1319,31 +897,16 @@ pub struct OpenRequest {
     /// `assets/{sha256}` 解出的会话 CAS 资产池。
     pub assets: BTreeMap<AssetHash, Vec<u8>>,
     /// 容器里 `presets/user/*.json` 的内嵌用户预制条目（名 + 字节，名升序）。
-    /// `apply_open` 在 `reset_history` 之后解析装入会话（`plan` 里已校验过
-    /// 引用与条目，因此 `apply` 只做装入，不再重做引用校验）。
     pub embedded_presets: Vec<(String, Vec<u8>)>,
     /// 容器里 `proposals.json` 恢复出的未合并提案集（T-FIX-43）；无段 /
-    /// 新建工程时为空集。解码在 `plan` 的读盘阶段已完成
-    /// （[`store::load_project`]），`apply` 只经 `SessionSeed` 装入会话。
     pub proposals: BTreeMap<EntityId, Proposal>,
     /// 打开时发现的悬空音频资产哈希（T-FIX-500）：Audio 片段引用的哈希不在
-    /// `project.assets` 或容器 CAS 池里。保存会被拒绝；打开本身放行并回执警告，
-    /// 与 `yeban-app` 的 `AssetAudit`“打开即告警”口径一致。
     pub missing_audio_assets: Vec<AssetHash>,
     /// **新建**工程或**内置样本物化**的落盘字节（目标路径不存在时才有值）。
-    ///
-    /// 为什么放在这里而不是在 [`apply_open`] 里现算：`plan` 是**只读**的
-    /// （`dryRun` 走同一条路，见模块头），所以"这份文档长什么样"必须在 `plan` 里定死；
-    /// `apply` 只负责把它原子落盘（`store::write_project_atomic`）。
-    /// 两个相位读的是**同一份**字节，因此 `dryRun` 的预览与真调用不会漂移。
     pub created: Option<CreatedSeed>,
     /// 本次打开的内置样本名（`None` = 普通打开 / `create:true`）。
-    ///
-    /// 回执用它点名"这份工程来自哪个内置样本"；`path` 是物化后的实际路径。
     pub sample: Option<String>,
     /// 是否 MCP 自动物化的临时样本副本（`sample`-only 打开）。
-    ///
-    /// `close` 时只有它为 `true` 才删文件；调用方显式给 `path` 时永远 `false`。
     pub ephemeral_sample_copy: bool,
 }
 
@@ -1359,37 +922,6 @@ pub struct CreatedSeed {
 }
 
 /// **宿主（形态 A 的 GUI）经唯一可变权威施加的一次会话动作**（`ROAD-M4-008` 选项 (a) 第二片）。
-///
-/// ## 为什么住在领域层而不是 GUI 层
-///
-/// 生产 GUI 的写入口（`Cmd+Z` / 时光机按钮 / 卷帘铅笔）过去改的是 `yeban-app` 自己的
-/// `undo::UndoPort`（一份 `RefCell<UndoSession>`）。那让"界面改了工程"与"控制面会话改了工程"
-/// 成为**两处**可变状态。本类型把 GUI 的动作**翻译成领域层的动作**，由
-/// [`apply`]（唯一可变入口）施加到控制面正在服务的那一个 [`Domain`] 上 ——
-/// 于是 GUI 与控制面读写的是同一份 `Active::project` + `CommitGraph` + `UndoState`。
-///
-/// ## 它不是第二个工具面
-///
-/// 它**不**出现在 [`crate::tools::ToolCall`] 的契约里，也**没有**对应的 `yeban_*` 工具：
-/// 工具面仍然只有那十个。宿主拿到它的路径是
-/// [`crate::transport::http::HttpServer::apply_host_action`] —— 与宿主读数口
-/// [`crate::transport::http::HttpServer::host_domain`] 共用**同一个** `Mutex<Dispatcher>`，
-/// 没有新端口、新令牌、新通道。
-///
-/// ## 为什么要走 `Plan` 而不是直接调 `undo_session`
-///
-/// [`Domain::apply_revision`] 的推进口径写在 [`Plan::mutates_project`] 里、推进动作写在
-/// [`apply`] 里。宿主动作若绕过 `apply`，就会长出第二个"推进修订号"的地方。
-/// 因此宿主路径与工具路径在**同一处**汇合：`apply(&mut Domain, Plan)`。
-///
-/// ## `MergeProposal` / `RejectProposal` 不是第二个提案面
-///
-/// 采纳与放弃是 2026-10-30 加上的两臂（抽屉「采纳 / 放弃」接线）。它们**不**新写
-/// 合并语义：施加时构造的是工具面那**同一个** [`Plan::Merge`] / [`Plan::Reject`]
-/// （经 [`merge_plan`] / [`reject_plan`]），落到 [`apply_merge`] / [`apply_reject`]。
-/// 于是"界面采纳成功而图谱里没有那条合并提交"在结构上不可能发生，而
-/// [`crate::tools`] 的契约一位都没变 —— 这两个动作**没有**对应的对外工具入口，
-/// 工具面仍然只经 [`execute`]。
 #[derive(Debug)]
 pub enum HostAction {
     /// 撤销若干步（`Cmd+Z` / 时光机）。
@@ -1403,9 +935,6 @@ pub enum HostAction {
         steps: usize,
     },
     /// 提交一批 op（卷帘铅笔加音符 / 将来的编辑入口）。
-    ///
-    /// `origin` 由调用方给出：GUI 的动作是 [`OpOrigin::UserUi`]，与 MCP 采纳提案的
-    /// [`OpOrigin::McpProposal`] 区分开 —— 提交血缘不能因为走了一条不同的路就变。
     Commit {
         /// Unix 毫秒（模型不自取时钟，由调用方注入）。
         now_ms: u64,
@@ -1417,23 +946,13 @@ pub enum HostAction {
         ops: Vec<Op>,
     },
     /// **采纳**一条提案（抽屉的「采纳」/ `Shift+Enter`）—— `yeban_merge_proposal`
-    /// 的宿主面，不是第二份合并实现。
-    ///
-    /// 为什么它进的是同一个 [`Plan::Merge`]：合并要动 `history.dag`（多父合并提交）、
-    /// 要按提案的 `base_digest` 判冲突、要把提案状态改成 `merged`。这几件事今天
-    /// 只由 [`apply_merge`] 一处实现；界面上的按钮若自己拼一套，就会长出第二个
-    /// "什么叫做提案被采纳"。
     MergeProposal {
         /// 提案身份（`ProposalRow::id` 的** canonical ULID **原文；解析口径与工具面
-        /// `proposalId` 共用 [`parse_id`]，非法或不存在都响亮拒绝）。
         proposal_id: String,
         /// 合并提交信息；`None` ⇒ 与工具面同一缺省口径（见 [`merge_plan`]）。
         commit_message: Option<String>,
     },
     /// **放弃**一条提案（抽屉的「放弃」/ `Esc`）—— `yeban_reject_proposal` 的宿主面。
-    ///
-    /// 只改记录状态（`rejected` + 时间 + 原因），**绝不**删除，也**不**产生提交
-    /// ⇒ [`Plan::mutates_project`] 对它取 `false`（与 `Plan::Reject` 同一读数）。
     RejectProposal {
         /// 提案身份（同上）。
         proposal_id: String,
@@ -1443,30 +962,21 @@ pub enum HostAction {
 }
 
 /// 一次 [`HostAction`] 施加后的**结构化读数**。
-///
-/// GUI 侧用它写动作日志与界面显示态，**不必**去解析工具响应 JSON：字段就在这里，
-/// 与 [`Plan::Host`] 的响应是同一处定义的。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostOutcome {
     /// **实际**走的步数（撤销可能少于请求值；提交 = 1；采纳 = 真落了提交才 1，
-    /// 幂等命中 = 0；放弃恒 0 —— 它不产生提交）。
     pub steps: usize,
     /// 施加后已撤销的总步数（会话运行态）。
     pub undone_total: usize,
     /// 被处理的 op 变体名（`Op::name()`，顺序 = 处理顺序）。
     pub op_kinds: Vec<String>,
     /// 施加后**新增**的那条提交身份；撤销 / 重做 / 放弃 / 采纳的幂等命中都是 `None`
-    /// （从图谱的实际变化读出来，不是"请求里期望的那个"）。
     pub commit: Option<EntityId>,
     /// 施加后的**显示态**（模型读数；界面不许自己算）。
     pub display: undo_session::UndoDisplay,
 }
 
 /// 一次**宿主保存动作**（[`host_save_project`]）的结构化读数（`ROAD-M4-008` 选项 (a)：
-/// 单一写者会话）。
-///
-/// GUI 侧用它写保存回执，**不必**解析工具响应 JSON；字段与 `yeban_save_project` 的
-/// 响应同源（同一个 `apply_save` 口径），但**不经过** `Plan` / 工具分发面。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostSaveOutcome {
     /// 最终落点（调用方给的目标路径）。
@@ -1490,11 +1000,6 @@ pub struct HostSaveOutcome {
     /// T-FIX-154：本次保存遇到的缺失样本（与 MCP apply 回执 missingSamples 同源同形状）。
     pub missing_samples: Vec<embed_samples::MissingSample>,
     /// T-FIX-498：持久化警告（"已提交但目录项未确认持久化"）；完全落盘时为 [`Option::None`]。
-    ///
-    /// 与 app 侧 `SaveReport.durability` 同口径：`rename` 成功后刷目录失败**不是**
-    /// 保存失败，调用方应照常更新落点状态，同时把警告如实转给用户 ——
-    /// ⛔ 不回滚、⛔ 不说"保存失败"。跳过落盘的分支恒为 [`Option::None`]
-    /// （那次根本没写盘，没有"目录项未确认"这回事）。
     pub durability_warning: Option<String>,
 }
 
@@ -1527,18 +1032,14 @@ pub enum Plan {
         /// 将写进 `history.dag` 的提交数。
         history_commits: usize,
         /// 保存时一并安装的内嵌载荷（plan 阶段算好，apply 阶段安装进会话；
-        /// `bytes` 里已经是带 `embedded_samples` 表的工程）。
         embedded: embed_samples::EmbeddedCollection,
         /// 将写进容器的内嵌用户预制数（设计稿 §5 的导出收据）。
         embedded_preset_count: usize,
         /// 内嵌用户预制的字节总数。
         embedded_preset_bytes: usize,
         /// 本次保存是否带出用户预制（`yeban_save_project` 的 `includeUserPresets`，
-        /// 缺省 `true`；`false` 时上面两数均为 0，接收方打开缺预制会响亮报错）。
         include_user_presets: bool,
         /// 将要写出的**未合并提案段**摘要（T-FIX-43）：`apply_save` 落盘成功
-        /// 后把它记为已保存口径。`changed` 的判定有一半在它身上 —— 只增删
-        /// 提案时工程文档摘要不变，段变了就必须真写。
         proposals_digest: String,
     },
     /// `yeban_close_project`
@@ -1550,9 +1051,6 @@ pub enum Plan {
         /// 被关闭的工程路径。
         path: PathBuf,
         /// 关闭时有未保存编辑、但 `save_first=false` ⇒ 这些编辑会被丢弃。
-        ///
-        /// 在 `plan_close` 时以 [`Domain::is_dirty`] 快照（plan 与 apply 之间 domain 不变），
-        /// dryRun 与实际关闭都据此响亮报告，绝不静默丢弃用户工作。
         discarded_dirty: bool,
     },
     /// `yeban_query_project`（只读；`apply` 是空操作）
@@ -1565,64 +1063,24 @@ pub enum Plan {
         /// 待创建的提案。
         draft: Box<ProposalDraft>,
         /// 响应是否回传**完整 op 载荷**（`arguments.includeOps`）`[BASELINE-006]`。
-        ///
-        /// `false`（缺省）⇒ 预览与提交响应只带结构化字段；`true` ⇒ 额外带逐条 `ops`。
-        /// 这个标志放在 [`Plan`] 上而不是 [`ProposalDraft`] 上：它是**响应的形状**，
-        /// 不是提案的领域内容（提案在两种取值下逐字节相同）。
         include_ops: bool,
         /// 本次提案的 `warnings[]`（**规划期**对模拟施加后的工程求值一次）。
-        ///
-        /// ⭐ `#178`：警告取决于工程内容（设备落在那条轨上有没有东西可发声），
-        /// 而 [`ProposalDraft`] 只带 `base_digest`、不带工程本体。把它算在 `plan`
-        /// 阶段随 [`Plan`] 一路带到响应，`dryRun` 预览与真正创建提案才**不可能**
-        /// 各算一份、各说一套（`#175` 的 `warnings[]` 只依赖 `ops`，所以能在两处
-        /// 各自调一次；本票的警告依赖文档，不能再走那条路）。
         warnings: Vec<Value>,
         /// [ADR-0029] `arguments.autoMerge`（缺省 `false`）：`true` ⇒ `apply` 在同一把
-        /// 锁内**背靠背**执行合并（`apply_merge`，与 `yeban_merge_proposal` 同一实现），
-        /// 一次调用完成「提案 + 合并」。`false` ⇒ 响应逐字节不变。
         auto_merge: bool,
         /// [ADR-0029] `arguments.mergeCommitMessage`：只随 `auto_merge` 生效；
-        /// 缺省口径与 `plan_merge` 相同（`"merge proposal {id}"`）。
         merge_commit_message: Option<String>,
         /// ⭐ 预制初始 CC 的播种登记（只有 `yeban_apply_preset` 在预制带 `cc`
-        /// 段且本次应用含乐器类别时非空）：`apply` 在提案落地后把这份装载
-        /// 登记进会话 registry —— 与 `yeban_load_sfz` 同一条登记路、同一
-        /// 内容寻址。`dryRun` 不走 `apply` ⇒ 不登记；其余提案工具恒 `None`，
-        /// 行为逐字不变。
         sfz_load: Option<Box<sfz::SfzLoad>>,
         /// ⭐ T-FIX-48 后续 ①：本批**新绑上**（或改绑）的采样器在绑定当刻的缺样本预检。
-        ///
-        /// 口径（管理侧裁决）：工具结果警告是**主承载面** —— 类比 Logic Pro，缺样本
-        /// 在操作当时报告；GUI 状态区只读回执里的同一份数组，⛔ 不另设 GUI 专属状态。
-        /// 与 [`Self::warnings`] 同一条纪律：只在 `plan` 阶段算一次，`dryRun` 预览与
-        /// 真正创建读同一份 ⇒ 不可能各说一套。⛔ 不阻断提案（绑定本身是合法的）。
         sampler_warnings: Vec<embed_samples::MissingSample>,
         /// ⭐ 第五份报告 A-3：`yeban_edit_notes` 的 `setParam`（`DeviceParam`）
-        /// 在**编译期**命中的参数回显（`notes::ParamEcho` 的 JSON 形状）。
-        ///
-        /// 与 `warnings` 同一条纪律：它是**响应的形状**、不是提案的领域内容，
-        /// 且只能在 `plan` 阶段由那一次解析产生 ⇒ 放在 [`Plan`] 上随响应走，
-        /// 预览与真正创建读同一份。其余提案工具恒为空（响应不带该键）。
         param_echoes: Vec<Value>,
         /// ⭐ T-FIX-741：`yeban_edit_notes` 回执的派生读数（`clip` / `placement`）。
-        ///
-        /// 与 `warnings` / `param_echoes` 同一条纪律：它是**响应的形状**、不是提案内容，
-        /// 在 `plan` 阶段对模拟后工程读一次，预览与真正创建读同一份。其余提案工具恒 `None`。
         clip_receipt: Option<Value>,
         /// ⭐ T-FIX-654：`yeban_propose_section` 每条生成轨的音源说明
-        /// （`SectionPlan::sound_sources`，响应 `data.soundSources[]`）。
-        ///
-        /// 与 `warnings` / `clip_receipt` 同一条纪律：它是**响应的形状**、不是提案内容，
-        /// 在 `plan` 阶段由领域层一次算清，预览与真正创建读同一份。
-        /// 其余提案工具恒 `None`（响应不带该键）。
         sound_sources: Option<Value>,
         /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
-        ///
-        /// 与 `param_echoes` 同一条纪律：它是**响应的形状**、不是提案内容，在 `plan`
-        /// 阶段由那一次解析产生，预览与真正创建读同一份。恒为对象：没有走名字/序号
-        /// 的调用为空对象 `{}`（ULID 直给不回显，调用方已经知道它）；走了名字/序号
-        /// 时含解析出的键（`trackId` / `clipId` / `sectionId`，值为规范 ULID 字符串）。
         resolved_ids: Value,
     },
     /// `yeban_merge_proposal`
@@ -1693,12 +1151,6 @@ pub enum Plan {
         data: Value,
     },
     /// `yeban_launch_scene`（`#290`）：把一次**量化场景启动**交给宿主。
-    ///
-    /// 它**不**改工程文档（[`Plan::mutates_project`] = `false`），但会改**会话/引擎
-    /// 运行态**：`plan` 只解析场景与校验宿主口，`apply` 把 `request` 放进宿主的
-    /// **有界**队列，由形态 A 的 `yeban-app` 在它自己的线程上调用引擎。
-    /// ⚠ `data.queued` 在 `plan` 相位是 `false`（`dryRun` 预览），在 `apply` 相位改成
-    /// `true`；`data.applied` **恒为 `false`** —— 量化启动在**未来**生效。
     LaunchScene {
         /// 已经解析好的请求（字段与 `EngineRuntime::queue_scene_launch` 一一对应）。
         request: scene_launch::SceneLaunchRequest,
@@ -1706,36 +1158,23 @@ pub enum Plan {
         data: Value,
     },
     /// `yeban_list_proposals`（**只读**）：当前**未合并**的提案清单 `[#176]`。
-    ///
-    /// 它是 `#174` 坑②的发现面：提案记录住在 [`Domain::proposals`]（会话运行态），
-    /// 此前**没有任何工具能读它** —— 调用方漏了 `proposalId` 就再也找不到那条提案。
-    /// `data` 在 `plan` 里就组装好（`apply` 原样回传，一位都不改）。
     ListProposals {
         /// 已经组装好的清单（`proposals` / `openCount` / `totalCount` / `mergeTool` / `note`）。
         data: Value,
     },
     /// `yeban_audition_proposal`（**只读**）：对未合并提案做 dryRun 试听渲染。
-    ///
-    /// `data` 在 `plan` 里就组装好（base64 WAV + 实测读数）；`apply` 原样回传，
-    /// 不写盘、不改提案记录、不推进提交图谱。
     AuditionProposal {
         /// 已经组装好的试听回执（renderer / sha256 / frames / truePeakDbtp / wavBase64）。
         data: Value,
     },
     /// `yeban_list_instruments`（**只读**，审计 `N13`）：会话 SFZ registry 的枚举。
-    /// `data` 在 `plan` 里组装好（`apply` 原样回传，一位都不改）。
     ListInstruments {
         /// 已经组装好的清单（`instruments` / `count` / `note`）。
         data: Value,
     },
     /// `yeban_save_preset`：把当前轨状态另存为一份用户预制（设计稿 §2.4）。
-    /// 预制在 `plan` 里已经构造并校验好（≤ 64 KiB）；`apply` 只负责写用户库，
-    /// 因此 `dryRun` 拿到的预览与真调用是同一份预制，且一个字节都不写。
-    /// 不改工程、不动提交图谱。
     SavePreset {
         /// 已校验的预制（`plan` 的产物）。`Box` 是刻意的：`Preset` 含多个
-        /// `String` / `Value` / `Vec`，内联会把 `Plan` 的最大变体撑过 clippy
-        /// 的 `large_enum_variant` 线（与 `Open(Box<OpenRequest>)` 同一口径）。
         preset: Box<Preset>,
         /// 用户库目标路径。
         path: PathBuf,
@@ -1750,10 +1189,6 @@ pub enum Plan {
         import: Box<import_audio::AudioImport>,
     },
     /// `yeban_export_midi`：已经编好的 SMF 字节 + 全部实测读数。
-    ///
-    /// T-FIX-1131：`path` 为 `None` 时维持只读 base64 契约（apply 原样回传）；
-    /// `Some` 时 apply 把同一份字节原子落盘。落盘目标在 plan 阶段过护栏预检，
-    /// 但**不在 plan 落盘**（dryRun 只走 describe ⇒ 不写盘）。
     ExportMidi {
         /// 规划的产物（SMF 字节 + 计数 + SHA-256 + 可选落盘目标）。
         export: Box<export_midi::MidiExportArtifact>,
@@ -1761,10 +1196,6 @@ pub enum Plan {
         path: Option<PathBuf>,
     },
     /// `yeban_export_musicxml`：已经编好的 MusicXML 文本 + 全部实测读数。
-    ///
-    /// T-FIX-1131 的 MusicXML 版：`path` 为 `None` 时维持只读 UTF-8 文本内联契约
-    /// （apply 原样回传）；`Some` 时 apply 把同一份文本原子落盘。落盘目标在 plan
-    /// 阶段过护栏预检，但**不在 plan 落盘**（dryRun 只走 describe ⇒ 不写盘）。
     ExportMusicxml {
         /// 规划的产物（MusicXML 文本 + 计数 + SHA-256 + 可选落盘目标）。
         export: Box<export_musicxml::MusicXmlExportArtifact>,
@@ -1839,33 +1270,21 @@ pub enum Plan {
         artifact: Box<export_als::AlsArtifact>,
     },
     /// `yeban_midi_input_probe`（**只读**）：物理 MIDI 输入端口的一段事件窗口。
-    ///
-    /// ⚠ 与 `ExportMidi` 一样**不改工程、不落盘**：`plan` 里已经收完那段窗口，
-    /// `apply` 只原样回传读数。**不可用**（未启用 `midi-input`／零端口／宿主不可用）
-    /// 与**端口选择非法**都在 `plan` 里变成结构化 `Fault`，⛔ 不会走到这里。
     MidiInputProbe {
         /// 已经收完并算好的读数（`apply` 原样回传，一位都不改）。
         report: Box<midi_input::ProbeReport>,
     },
     /// `synthesize_singing`（伶人 SVS 提交）：提交回执（或 `dryRun` 预览）。
-    ///
-    /// 提交本身是**外部**副作用（服务端建任务），不改工程文档、不落盘；
-    /// `dryRun` 时 `plan` 只校验参数、不提交（见 `svs` 模块头的分工说明）。
     SvsSubmit {
         /// 提交回执 `{jobId, status, partsTotal, takesTotal, serviceUrl}`
-        /// 或 `dryRun` 预览 `{wouldSubmit, serviceUrl, partsTotal, takesTotal}`。
         data: Value,
     },
     /// `svs_job`（状态 / 回执）：只读读数，`plan` 里已取好，`apply` 原样回传。
     SvsJob {
         /// 状态摘要 `{jobId, status, partsTotal, takesTotal, partsCompleted,
-        /// takesCompleted, error}` 或回执 `{jobId, receipt}`。
         data: Value,
     },
     /// `svs_job`（`want=audio`）：取回 wav；`trackId` 给定时落轨。
-    ///
-    /// `import` 为 `Some` ⇔ 真落轨（`apply` 走 `import_audio::apply` 再合并
-    /// 报告）；`None` ⇔ 只取回（不落轨）或 `dryRun` 预览。
     SvsAudio {
         /// 只读规划的产物（`import_audio::plan` 的同一产物；落轨时才有）。
         import: Option<Box<import_audio::AudioImport>>,
@@ -1873,55 +1292,32 @@ pub enum Plan {
         report: Value,
     },
     /// `get_song_overview`（**只读**）：整曲多层总览图（设计稿 §8，Phase 1）。
-    /// `data` 在 `plan` 里就组装好（`apply` 原样回传，一位都不改）。
     SongOverview {
         /// 已经组装好的总览（`schema_version` / `song_meta` /
-        /// `band_definitions_hz` / `structural_summary` / `bar_series`
-        /// + `provider` / `resolution`，`include_png_path` 时另有
-        ///   `pngPath: null` + `pngNote`）。
-        ///
-        /// `format: "html"` 时 `data` 是完整 HTML 报告字符串（不是对象）。
         data: Value,
     },
     /// `yeban_correct_pitch`（OTCP 音高校正提交，`ADR-0070`）：提交回执
-    /// （或 `dryRun` 预览）。
-    ///
-    /// 提交本身是**外部**副作用（后台线程驱动 OpenTune 子进程建任务），
-    /// 不改工程文档、不落盘工程；`dryRun` 时 `plan` 只校验参数、不提交
-    /// （见 `otcp` 模块头的分工说明）。
     OtcpSubmit {
         /// 提交回执 `{jobId, status: "running", dryRun, server, notesBefore, receiptPath}`
-        /// 或 `dryRun` 预览 `{wouldSubmit, trackId, clipId, keyRoot, scale, mode, tuningHz, autoMerge, predictOnly}`。
         data: Value,
     },
     /// `yeban_correct_pitch_job`（状态 / 交付）：只读读数（`plan` 里已取好，
-    /// `apply` 原样回传）—— 但 `succeeded` 且未交付时 `plan` 产出的不是它，
-    /// 而是下面的 `OtcpDeliver`。
     OtcpJob {
         /// 状态数据 `{jobId, status, dryRun, contentId, notesBefore, notesAfter,
-        /// measurement, asset, error, server, receiptPath}`（成功时另有
-        /// `proposal` / `delivery` 块）。
         data: Value,
     },
     /// `yeban_correct_pitch_notes`（**只读**）：某片段最近一次校正的检测音符表。
-    /// `data` 在 `plan` 里就从任务收据里读好（`apply` 原样回传，一位都不改）。
     OtcpNotes {
         /// 音符表 `{jobId, contentId, tuningHz, totalCount, notes}`。
         data: Value,
     },
     /// `yeban_correct_pitch_job`（`succeeded` 且未交付）：交付一次校正。
-    ///
-    /// 与 `Plan::Propose` 同一款提案（`SetAsset` 登记新资产 + `SetClipAsset`
-    /// 换片段引用），只是资产字节随计划一起带到 `apply`（`apply` 先
-    /// `put_asset` 再 `apply_propose`，最后给收据记交付）。
     OtcpDeliver {
         /// 待创建的提案（与 `Plan::Propose` 的 `draft` 同一款）。
         draft: Box<ProposalDraft>,
         /// 响应是否回传完整 op 载荷（本变体恒为 `false`，字段只为与
-        /// `Plan::Propose` 的 `apply_propose` 签名对齐）。
         include_ops: bool,
         /// 本次提案的 `warnings[]`（恒为空 —— 见 `otcp::plan_succeeded_job`
-        /// 的注释：`[SetAsset, SetClipAsset]` 不触发任何一条警告规则）。
         warnings: Vec<Value>,
         /// 交付时是否立即合并提案（提交时记录的值）。
         auto_merge: bool,
@@ -1933,21 +1329,11 @@ pub enum Plan {
         job_id: String,
     },
     /// `compare_song_snapshots`（**只读**）：两版快照的 A/B Diff（设计稿 §8.3，
-    /// Phase 2）。`data` 在 `plan` 里就组装好（`apply` 原样回传，一位都不改）。
     CompareSongSnapshots {
         /// 已经组装好的 Diff（`schema_version` / `snapshot_a` /
-        /// `snapshot_b` / `meta_changes` / `summary` / `bar_diffs` /
-        /// `bars_added` / `bars_removed` / `anomalies_*` /
-        /// `repetition_changes` / `structural_changes`）。
         data: Value,
     },
     /// `yeban_auto_align_tracks`（自动相位对齐，手动层第二层）：测量结果 +
-    /// 可选的补偿提案（`OtcpDeliver` 同款：`data` + 可选 `draft`）。
-    ///
-    /// `draft` 为 `Some` ⇔ `apply: true` 且有补偿可写（lag ≠ 0 或极性反转）；
-    /// `None` ⇔ 只测量（`apply: false` / 无事可做 / `dryRun` 预览）。
-    /// 补偿只延时先到的轨（正延时），写 `Op::SetTrackDelay`（+ 极性反转时
-    /// `Op::SetTrackPolarity`），提案 kind 为 `"notes"`。
     PhaseAlignAuto {
         /// 测量结果（成功响应的 `data` 主体；`apply` 原样回传并拼提案块）。
         data: Value,
@@ -1963,10 +1349,6 @@ pub enum Plan {
         merge_commit_message: Option<String>,
     },
     /// **宿主动作**（形态 A 的 GUI 经唯一可变权威写入；`ROAD-M4-008` 选项 (a) 第二片）。
-    ///
-    /// 工具面的 [`plan`] **永远不产出**这个变体（它不是任何一个 `yeban_*` 工具）；
-    /// 它只由 [`apply_host`] 构造，再交给 [`apply`] —— 因此它走的是与工具路径
-    /// **同一条**施加链，`apply_revision` / `sync_session` 一位不少。
     Host(HostAction),
 }
 
@@ -2020,40 +1402,27 @@ impl Plan {
             Self::OtcpDeliver { .. } => "otcp_deliver",
             Self::CompareSongSnapshots { .. } => "compare_song_snapshots",
             Self::PhaseAlignAuto { .. } => "phase_align_auto",
-            // 宿主动作不是工具（`plan` 不产出它）；名字只用于留痕与判据点名。
             Self::Host(_) => "host_action",
         }
     }
 
     /// 该计划会向提交图谱添加的提交数（`dryRun` 的"提交数不变"判据用它预测）。
-    ///
-    /// `Open` 的增量是**变量**（恢复的 `history.dag` 有多少条提交就装多少条），
-    /// 因此它的预测值由 [`Plan::planned_commit_count`] 单独给出，不在这里。
     #[must_use]
     pub fn commit_delta(&self) -> usize {
         match self {
             Self::Propose { .. } | Self::Merge { .. } | Self::OtcpDeliver { .. } => 1,
-            // 有补偿提案才提交；只测量 / 预览 = 0。
             Self::PhaseAlignAuto { draft, .. } => usize::from(draft.is_some()),
-            // 只写一个点的自动化编辑 = 一条提交；只读调用（没有 `point`）= 0。
             Self::EditAutomation { edit } => usize::from(edit.write.is_some()),
-            // 真登记才提交；幂等命中（内容已存在）一位都不改。
             Self::ImportAudio { import } => usize::from(!import.ops.is_empty()),
-            // SVS 落轨与音频导入同一口径；只取回 / 预览 = 0。
             Self::SvsAudio { import, .. } => import
                 .as_ref()
                 .map_or(0, |import| usize::from(!import.ops.is_empty())),
             Self::ImportMidi(_) => 1,
             Self::ImportMusicxml(_) => 1,
-            // 宿主动作：提交恰好一条 `Op::Batch`；撤销 / 重做不动图谱。
             Self::Host(action) => match action {
                 HostAction::Commit { ops, .. } => usize::from(!ops.is_empty()),
                 HostAction::Undo { .. } | HostAction::Redo { .. } => 0,
-                // 采纳 = 工具面的合并（一条多父合并提交）；已合并再点一次是幂等命中,
-                // 那位读数由 [`apply_merge`] 的 `alreadyMerged` 分支负责, 这里说的
-                // 是"这个动作**计划**添加几条"。
                 HostAction::MergeProposal { .. } => 1,
-                // 放弃只改提案记录, 一位提交都不加。
                 HostAction::RejectProposal { .. } => 0,
             },
             Self::Open(..)
@@ -2065,21 +1434,13 @@ impl Plan {
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
             | Self::RenderMasterStatus { .. }
-            // 引擎/会话读数是**只读**的。
             | Self::EngineState { .. }
-            // 未合并提案清单也**只读**（不动工程、不动提案记录）。
             | Self::ListProposals { .. }
-            // 提案盲听只渲染克隆体（不写盘、不改提案、不动图谱）。
             | Self::AuditionProposal { .. }
-            // 会话乐器清单同样只读（枚举会话 registry）。
             | Self::ListInstruments { .. }
-            // 用户预制另存只写用户库（不改工程、不动图谱）。
             | Self::SavePreset { .. }
-            // SMF 导出也是**只读**的（字节只回传，不落盘、不改工程）。
             | Self::ExportMidi { .. }
-            // MusicXML 导出也是**只读**的（文本只回传，不落盘、不改工程）。
             | Self::ExportMusicxml { .. }
-            // SFZ 装载只动**会话态** registry（不是工程文档）；SFZ 导出与录音只写盘。
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
             | Self::AraBind { .. }
@@ -2089,32 +1450,21 @@ impl Plan {
             | Self::RecordWav { .. }
             | Self::ExportLogic { .. }
             | Self::ExportAls { .. }
-            // 物理 MIDI 探针只读硬件端口，⛔ 不碰工程文档、⛔ 不落盘。
             | Self::MidiInputProbe { .. }
-            // SVS 提交 / 状态 / 回执不产生提交；落轨那条走上面的 `SvsAudio` 臂。
             | Self::SvsSubmit { .. }
             | Self::SvsJob { .. }
-            // OTCP 提交 / 状态 / 音符表不产生提交；交付那条走上面的 `OtcpDeliver` 臂。
             | Self::OtcpSubmit { .. }
             | Self::OtcpJob { .. }
             | Self::OtcpNotes { .. }
-            // 整曲总览是只读读数（provider 只算数，不改工程）。
             | Self::SongOverview { .. }
-            // 快照 Diff 是入参的纯函数（不读工程、不落盘）⇒ 提交数不变。
             | Self::CompareSongSnapshots { .. }
-            // 场景启动不改工程文档（只改会话/引擎运行态）⇒ 提交数不变。
             | Self::LaunchScene { .. }
-            // 撤销 / 重做**不动提交图谱**（只动文档与游标）⇒ 提交数不变。
             | Self::Undo { .. }
             | Self::Redo { .. } => 0,
         }
     }
 
     /// 施加后提交图谱里的提交数（`dryRun` 预览的**精确**预测，不是 `+delta` 的近似）。
-    ///
-    /// `Open` 会**整体替换**图谱（恢复 `history.dag` 或建一条根提交），所以
-    /// `current + 1` 在"打开一个带历史的容器"时是错的读数 —— 这条判据存在的意义
-    /// 就是不让预览报一个自己都知道不对的数。
     #[must_use]
     pub fn planned_commit_count(&self, domain: &Domain) -> usize {
         match self {
@@ -2127,39 +1477,22 @@ impl Plan {
     }
 
     /// 这个计划**可能改动工程文档**吗（只读变体 = `false`）。
-    ///
-    /// 与 [`Self::op`] / [`Self::commit_delta`] 同一位置、同一风格：它是
-    /// [`Domain::apply_revision`] 的**推进口径**，因此"一次查询把界面刷新了一遍"
-    /// 在结构上不会发生。三处容易搞错的地方都写在这里，而不是散在 `apply_inner` 里：
-    ///
-    /// | 变体 | 为什么是这个答案 |
-    /// | :--- | :--- |
-    /// | `Propose` / `Reject` | 只动提案记录与提案分支 —— 工作工程（`Active::project`）一位不变，因此界面**不需要**重投影 |
-    /// | `Save` / `Close` | `Save` 只改"未保存标记"；`Close` 把工程整体放掉（从"有工程"变成"没有工程"），投影确实会失效 ⇒ 算**可能改**，由调用方如实处理"没有活跃工程"这一档 |
-    /// | `Undo` / `Redo` | 不动提交图谱（`commit_delta` = 0），但**真的动工程字节** ⇒ 必须算 |
     #[must_use]
     pub fn mutates_project(&self) -> bool {
         match self {
             Self::Open(..) | Self::Close { .. } | Self::Merge { .. } => true,
-            // 撤销 / 重做只移动游标，但工程字节真的回退/前进。
             Self::Undo { .. } | Self::Redo { .. } => true,
-            // 只写一个点的自动化编辑改工程；只读调用（没有 `point`）一位都不改。
             Self::EditAutomation { edit } => edit.write.is_some(),
-            // 真登记才改工程；幂等命中（内容已存在）一位都不改。
             Self::ImportAudio { import } => !import.ops.is_empty(),
-            // SVS 落轨与音频导入同一口径；只取回 / 预览不改工程。
-            Self::SvsAudio { import, .. } => import
-                .as_ref()
-                .is_some_and(|import| !import.ops.is_empty()),
+            Self::SvsAudio { import, .. } => {
+                import.as_ref().is_some_and(|import| !import.ops.is_empty())
+            }
             Self::ImportMidi(import) => !import.ops.is_empty(),
             Self::ImportMusicxml(import) => !import.ops.is_empty(),
-            // 宿主动作：撤销 / 重做真的动工程字节；提交在携带 op 时才算（空批不改文档）。
             Self::Host(action) => match action {
                 HostAction::Commit { ops, .. } => !ops.is_empty(),
                 HostAction::Undo { .. } | HostAction::Redo { .. } => true,
-                // 采纳把提案的 op 落到主分支上 ⇒ 工作工程真的变了（界面要重投影）。
                 HostAction::MergeProposal { .. } => true,
-                // 放弃与工具面的 `Plan::Reject` 同一读数：只动提案记录, 工作工程一位不变。
                 HostAction::RejectProposal { .. } => false,
             },
             Self::Save { .. }
@@ -2167,30 +1500,20 @@ impl Plan {
             | Self::Diagnostics { .. }
             | Self::Propose { .. }
             | Self::OtcpDeliver { .. }
-            // 自动相位对齐与 `Propose` 同一款（只动提案记录与提案分支）。
             | Self::PhaseAlignAuto { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
             | Self::RenderMasterStart { .. }
             | Self::RenderMasterStatus { .. }
-            // 引擎/会话读数是**只读**的。
             | Self::EngineState { .. }
-            // 未合并提案清单也**只读**（不动工程、不动提案记录）。
             | Self::ListProposals { .. }
-            // 提案盲听只渲染克隆体（不写盘、不改提案、不动图谱）。
             | Self::AuditionProposal { .. }
-            // 会话乐器清单同样只读（枚举会话 registry）。
             | Self::ListInstruments { .. }
-            // 用户预制另存只写用户库（不改工程文档）。
             | Self::SavePreset { .. }
-            // SMF 导出也是**只读**的（字节只回传，不落盘、不改工程）。
             | Self::ExportMidi { .. }
-            // MusicXML 导出也是**只读**的（文本只回传，不落盘、不改工程）。
             | Self::ExportMusicxml { .. }
-            // SFZ 装载只动会话态 registry（不是工程文档）；SFZ 导出与录音只写盘。
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
-            // ARA 绑定只动会话态 registry；ARA 渲染只写盘（两者都不改工程文档）。
             | Self::AraBind { .. }
             | Self::AraRender { .. }
             | Self::AraUnbind { .. }
@@ -2198,38 +1521,19 @@ impl Plan {
             | Self::RecordWav { .. }
             | Self::ExportLogic { .. }
             | Self::ExportAls { .. }
-            // 物理 MIDI 探针只读硬件端口（连工程都不要求活跃）。
             | Self::MidiInputProbe { .. }
-            // 场景启动只往宿主队列里放一条请求：工程文档一个字节都不改
-            // ⇒ ⛔ 不推进 `apply_revision`（界面不需要重投影）。
             | Self::LaunchScene { .. }
-            // SVS 提交 / 状态 / 回执不改工程文档（提交是外部副作用）。
             | Self::SvsSubmit { .. }
             | Self::SvsJob { .. }
-            // OTCP 提交 / 状态 / 音符表不改工程文档（提交是外部副作用）；
-            // 交付与 `Propose` 同一款（只动提案记录与提案分支）。
             | Self::OtcpSubmit { .. }
             | Self::OtcpJob { .. }
             | Self::OtcpNotes { .. }
-            // 整曲总览是只读读数（provider 只算数）。
             | Self::SongOverview { .. }
-            // 快照 Diff 是入参的纯函数（不读工程、不落盘）。
             | Self::CompareSongSnapshots { .. } => false,
         }
     }
 
     /// 施加后工程的形态（`None` 表示"工程内容不变"）。
-    ///
-    /// 这是 `dryRun` 的**差异预览**：把"将要发生什么"算出来给调用方看，
-    /// 但**不改**真实状态（`Merge` 与撤销 / 重做都在克隆体上模拟）。
-    ///
-    /// 撤销 / 重做的模拟走的就是 [`crate::undo_session`] 里的那个 `undo` / `redo`
-    /// （在克隆体上跑），因此预览与真做**不可能**漂移。
-    ///
-    /// # Errors
-    ///
-    /// `Merge` 的 op 无法整体施加（即真的会冲突）→ `CONFLICT`；
-    /// 撤销 / 重做没有可动的东西 → 对应领域失败（`INDEX_OUT_OF_BOUNDS`）。
     pub fn project_after(&self, domain: &Domain) -> Result<Option<YebanProjectV1>, Fault> {
         match self {
             Self::Open(request) => Ok(Some((*request.project).clone())),
@@ -2246,9 +1550,6 @@ impl Plan {
                     .map(Some)
                     .map_err(undo_refusal_to_fault)
             }
-            // 差异预览的**模拟**：写入一个自动化点 / 登记一个音频片段。
-            // 两者都只走 `Op::apply`（模型自己的实现），因此预览不可能与真做漂移；
-            // 只读调用（没有点 / 幂等命中）返回 `None` ⇒ "工程内容不变"。
             Self::EditAutomation { edit } => {
                 let ops = edit.ops();
                 if ops.is_empty() {
@@ -2270,15 +1571,12 @@ impl Plan {
                 }
                 let current = domain.active_project().ok_or_else(no_active_project)?;
                 let mut simulated = current.clone();
-                // 与 `undo_session::commit` 同一口径：`ops` 是**顺序**施加的
-                // （`commit` 把它们包成 `Op::Batch`，而模型层的 `Batch` 就是顺序 + 原子）。
                 for op in &import.ops {
                     op.apply(&mut simulated)
                         .map_err(|failure| error::from_model("音频登记模拟", &failure))?;
                 }
                 Ok(Some(simulated))
             }
-            // SVS 落轨与音频导入同一段模拟；只取回 / 预览 / 幂等命中 = 工程不变。
             Self::SvsAudio { import, .. } => {
                 let import = some_or_return!(import, Ok(None));
                 if import.ops.is_empty() {
@@ -2292,8 +1590,6 @@ impl Plan {
                 }
                 Ok(Some(simulated))
             }
-            // SVS 提交 / 状态 / 回执不改工程内容 ⇒ `dryRun` 的工程差异是 `None`。
-            // OTCP 提交 / 状态 / 音符表同样只读。
             Self::SvsSubmit { .. }
             | Self::SvsJob { .. }
             | Self::OtcpSubmit { .. }
@@ -2323,8 +1619,6 @@ impl Plan {
                 }
                 Ok(Some(simulated))
             }
-            // 宿主动作的差异预览：与真做**共用**同一个 `undo_session` / `Op::apply`
-            // （尽管 `plan` 永不产出这个变体，这里的口径仍与真做一致）。
             Self::Host(action) => match action {
                 HostAction::Undo { steps } => {
                     let current = domain.active_project().ok_or_else(no_active_project)?;
@@ -2362,15 +1656,10 @@ impl Plan {
                     .map_err(|failure| error::from_model("宿主动作提交模拟", &failure))?;
                     Ok(Some(simulated))
                 }
-                // 采纳的预览与工具面的 `Plan::Merge` **同一段模拟**（`simulate_merge`）;
-                // 身份解析失败 / 提案不存在 ⇒ 与真做同一个拒绝（⛔ 不报"工程不变"）。
                 HostAction::MergeProposal { proposal_id, .. } => {
                     let (_, snapshot) = proposal_for_host(domain, proposal_id)?;
                     simulate_merge(domain, &snapshot)
                 }
-                // 放弃一个字节都不改工程（只改提案记录）⇒ 差异预览就是"无差异"。
-                // 但“无差异”不是“无需工程”：没有活跃工程时预览也必须与施加同报
-                // NO_ACTIVE_PROJECT，不能先给出一张空 diff 让界面误以为可点。
                 HostAction::RejectProposal { .. } => {
                     require_active(domain)?;
                     Ok(None)
@@ -2390,13 +1679,11 @@ impl Plan {
             | Self::ListProposals { .. }
             | Self::AuditionProposal { .. }
             | Self::ListInstruments { .. }
-            // 用户预制另存不改工程内容 ⇒ `dryRun` 的“工程差异”是 `None`。
             | Self::SavePreset { .. }
             | Self::ExportMidi { .. }
             | Self::ExportMusicxml { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
-            // ARA 绑定只动会话态 registry；ARA 渲染只写盘（两者都不改工程文档）。
             | Self::AraBind { .. }
             | Self::AraRender { .. }
             | Self::AraUnbind { .. }
@@ -2404,24 +1691,15 @@ impl Plan {
             | Self::RecordWav { .. }
             | Self::ExportLogic { .. }
             | Self::ExportAls { .. }
-            // 探针不改工程内容（连工程都不要求活跃）。
             | Self::MidiInputProbe { .. }
-            // 场景启动不改工程文档 ⇒ `dryRun` 的“工程差异”是 `None`。
             | Self::LaunchScene { .. }
-            // 整曲总览是只读读数 ⇒ `dryRun` 的“工程差异”同样是 `None`。
             | Self::SongOverview { .. }
-            // 快照 Diff 是入参的纯函数 ⇒ `dryRun` 的“工程差异”同样是 `None`。
             | Self::CompareSongSnapshots { .. }
-            // 自动相位对齐只建提案（或只测量）⇒ 工作工程一位不变。
             | Self::PhaseAlignAuto { .. } => Ok(None),
         }
     }
 
     /// `dryRun` 的预览载荷（**只读**）。
-    ///
-    /// # Errors
-    ///
-    /// 差异预览本身需要模拟合并且模拟失败时返回 `CONFLICT`。
     pub fn describe(&self, domain: &Domain) -> Result<Value, Fault> {
         let mut preview = Map::new();
         preview.insert("plan".to_owned(), Value::from(self.op()));
@@ -2433,7 +1711,6 @@ impl Plan {
                 );
                 preview.insert("readOnly".to_owned(), Value::from(request.read_only));
                 preview.insert("bytes".to_owned(), Value::from(request.bytes));
-                // `format` 只有一个取值（`ADR-0001 D43`）：常量，不是枚举。
                 preview.insert("format".to_owned(), Value::from(store::DOCUMENT_FORMAT));
                 preview.insert(
                     "historyCommits".to_owned(),
@@ -2476,7 +1753,6 @@ impl Plan {
                 }
                 preview.insert("bytes".to_owned(), Value::from(bytes.len()));
                 preview.insert("format".to_owned(), Value::from(store::DOCUMENT_FORMAT));
-                // 提案段在场 ⇔ 段摘要 ≠ 空字节摘要（无段时的口径）。
                 let has_proposals = *proposals_digest != store::digest_of(&[]);
                 preview.insert(
                     "containerEntries".to_owned(),
@@ -2489,7 +1765,6 @@ impl Plan {
                 preview.insert("force".to_owned(), Value::from(*force));
                 preview.insert("changed".to_owned(), Value::from(*changed));
                 preview.insert("atomic".to_owned(), Value::from(true));
-                // ⭐ T-FIX-48：缺失样本不再拒存——但在回执里点名（轨道 ＋ 绑定 ＋ 样本键）。
                 let missing = &embedded.missing;
                 preview.insert(
                     "missingSamples".to_owned(),
@@ -2537,7 +1812,6 @@ impl Plan {
                     "willReleaseLock".to_owned(),
                     Value::from(domain.active_path().is_some() && !domain.is_read_only()),
                 );
-                // dryRun 必须报告工程脏状态与将丢失的编辑（默认不能静默）。
                 preview.insert("isDirty".to_owned(), Value::from(domain.is_dirty()));
                 preview.insert(
                     "willDiscardUnsavedEdits".to_owned(),
@@ -2553,7 +1827,6 @@ impl Plan {
                     );
                 }
             }
-            // 诊断导出没有工程差异可预览；顶部的 `plan` 键已足够。
             Self::Diagnostics { .. } => {}
             Self::Query { data } => {
                 preview.insert("readOnly".to_owned(), Value::from(true));
@@ -2592,13 +1865,10 @@ impl Plan {
                     Value::from(draft.base_commit.to_canonical_string()),
                 );
                 preview.insert("opCount".to_owned(), Value::from(draft.ops.len()));
-                // ⭐ 第五份报告 A-3：预览与真正创建读**同一份**命中回显
-                // （恒带、空批为空数组，与 `apply_propose` 的 `resolvedParams` 同口径）。
                 preview.insert(
                     "resolvedParams".to_owned(),
                     Value::Array(param_echoes.clone()),
                 );
-                // T-FIX-741：派生读数（`clip` / `placement`）随预览一起给。
                 if let Some(receipt) = clip_receipt
                     && let Some(receipt) = receipt.as_object()
                 {
@@ -2606,28 +1876,18 @@ impl Plan {
                         preview.insert(key.clone(), value.clone());
                     }
                 }
-                // 完整 op 载荷是**可选**的（`arguments.includeOps`，缺省 false）：
-                // `[BASELINE-006]` 要求 16 小节段落生成的往返 JSON ≤ 4 KB 且
-                // "结构化字段传输"，而逐条 op 载荷正是把这条判据顶破的那一块。
                 if *include_ops {
                     preview.insert("ops".to_owned(), draft_ops_value(draft));
                 }
-                // "将要做什么"的**派生**清单（从同一份 `ops` 数出来, 因此不可能漂移）。
                 preview.insert(
                     "willCreate".to_owned(),
                     section_build::summarize_ops(&draft.ops),
                 );
-                // ⭐ #175：`dryRun` 也必须说清"这是一份提案, 还要 merge"。
                 preview.insert("pendingMerge".to_owned(), Value::from(true));
                 preview.insert("mergeTool".to_owned(), Value::from("yeban_merge_proposal"));
-                // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）。
                 preview.insert("resolvedIds".to_owned(), resolved_ids.clone());
-                // ⭐ T-FIX-563：预览的 `nextStep`（没有提案，`proposalId` 尚不存在；
-                // `wouldAutoMerge` 时直接给渲染建议，见 `next_step_for_preview`）。
                 preview.insert("nextStep".to_owned(), next_step_for_preview(*auto_merge));
-                // ⭐ #178：预览与真正创建提案用的是**同一份** `warnings`（规划期算好的）。
                 preview.insert("warnings".to_owned(), Value::Array(warnings.clone()));
-                // ⭐ T-FIX-48 后续 ①：绑定当刻缺样本预检，预览与响应同一份。
                 preview.insert(
                     "samplerWarnings".to_owned(),
                     Value::Array(
@@ -2645,13 +1905,9 @@ impl Plan {
                             .collect(),
                     ),
                 );
-                // ⭐ T-FIX-654：每条生成轨的音源说明，预览与响应同一份。
                 if let Some(sources) = sound_sources {
                     preview.insert("soundSources".to_owned(), sources.clone());
                 }
-                // ⭐ [ADR-0029] D5：`dryRun` 的承诺（一位都不改）优先级更高 ⇒
-                // **不落盘、不合并**，但如实标出"真跑这一步会顺带合并"。
-                // 缺省路径（无 `autoMerge`）预览逐字节不变（键**只在 `true` 时出现**）。
                 if *auto_merge {
                     preview.insert("wouldAutoMerge".to_owned(), Value::from(true));
                 }
@@ -2671,7 +1927,6 @@ impl Plan {
                 );
                 preview.insert("proposal".to_owned(), snapshot.summary());
                 preview.insert("batchOpCount".to_owned(), Value::from(snapshot.ops.len()));
-                // ⭐ T-FIX-563：合并预览的 `nextStep`（合并后改动落 main ⇒ 渲染建议）。
                 preview.insert("nextStep".to_owned(), next_step_for_merge_preview());
             }
             Self::Reject {
@@ -2712,50 +1967,36 @@ impl Plan {
                 );
             }
             Self::LoadSfz { load } => {
-                // 装载在 `plan`（只读）里就完成了: 因此预览里的区域数与 SHA-256
-                // 都是**实测值**。登记（拿 instrumentId）只发生在 `apply`。
                 if let Value::Object(details) = load.preview() {
                     preview.extend(details);
                 }
             }
             Self::RenderSfzWav { artifact } => {
-                // 渲染与编码在 `plan`（只读）里就完成了: 帧数 / 字节数 / SHA-256
-                // 都是实测值。落盘只发生在 `apply`。
                 if let Value::Object(details) = artifact.preview() {
                     preview.extend(details);
                 }
             }
             Self::ExportStems { batch } => {
-                // ⭐ `ADR-0030`：`N + 1` 次渲染与编码都在 `plan`（只读）里完成 ——
-                // 预览里的每条 stem 的字节数 / SHA-256 / 帧数都是**实测值**，
-                // 而一个字节都不写盘。落盘（逐条原子写）只发生在 `apply`。
                 if let Value::Object(details) = batch.preview() {
                     preview.extend(details);
                 }
             }
             Self::RecordWav { artifact } => {
-                // 录制与编码同样在 `plan`（只读）里完成: 帧数 / 丢弃 / 字节数 / SHA-256
-                // 都是实测值。落盘只发生在 `apply`。
                 if let Value::Object(details) = artifact.preview() {
                     preview.extend(details);
                 }
             }
             Self::ExportLogic { artifact } => {
-                // bundle 的全部字节在 `plan`（只读）里生成；预览里的 fileCount /
-                // bytesTotal / losses 都是实测值，一个文件都不写。
                 if let Value::Object(details) = artifact.preview() {
                     preview.extend(details);
                 }
             }
             Self::ExportAls { artifact } => {
-                // `.als` 字节与损失表同样在 `plan` 里生成；`dryRun` 一个字节都不写。
                 if let Value::Object(details) = artifact.preview() {
                     preview.extend(details);
                 }
             }
             Self::RenderMaster { artifact } => {
-                // 渲染在 `plan`（只读）里就完成了: 因此预览里的字节数、SHA-256、帧数
-                // 都是**实测值**而不是估算。落盘只发生在 `apply`。
                 if let Value::Object(details) = artifact.preview() {
                     preview.extend(details);
                 }
@@ -2764,7 +2005,6 @@ impl Plan {
                 request,
                 contributions,
             } => {
-                // dryRun **不启动线程、不渲染**：只回显已校验请求与成本预告。
                 preview.insert("request".to_owned(), request.to_value());
                 preview.insert("wouldStartRenderTask".to_owned(), Value::from(true));
                 preview.insert(
@@ -2781,7 +2021,6 @@ impl Plan {
             }
             Self::RenderMasterStatus { render_id } => {
                 let record = domain.render_tasks.get(render_id).unwrap_or_else(|| {
-                    // `plan_status` 已确认存在；这里只是同一把锁的另一读点。
                     unreachable!("render task disappeared between plan and describe")
                 });
                 preview.insert(
@@ -2846,8 +2085,6 @@ impl Plan {
                     ),
                 );
             }
-            // 自动化编辑：预览与真做**共用** `AutomationEdit::data()`，
-            // 因此"预览说的"与"真做的"逐字段相同（判据在 `tests/extension_tools.rs`）。
             Self::EditAutomation { edit } => {
                 let data = edit.data()?;
                 if let Value::Object(fields) = data {
@@ -2855,9 +2092,6 @@ impl Plan {
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(edit.write.is_some()));
             }
-            // 引擎/会话读数：预览 = 真做（只读工具没有任何差异可预览）。
-            // 与上面两个计划**同一个做法**：把 `data` 的键合并进预览，因此
-            // "预览与真做逐字段一致"这条判据能用同一段代码对三个工具成立。
             Self::EngineState { data } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
@@ -2865,8 +2099,6 @@ impl Plan {
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
             }
-            // 场景启动：预览 = 同一份场景读数（`queued:false`）；它**不是只读**，
-            // 但也不改工程文档 —— `wouldChangeState` 由 `ToolSpec::side_effect` 给出。
             Self::LaunchScene { data, .. } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
@@ -2874,8 +2106,6 @@ impl Plan {
                 preview.insert("wouldQueue".to_owned(), Value::from(true));
                 preview.insert("engineAction".to_owned(), Value::from(true));
             }
-            // 未合并提案清单：预览 = 真做（只读工具没有任何差异可预览）。
-            // 与 `EngineState` 同一做法：把 `data` 的键合并进预览。
             Self::ListProposals { data }
             | Self::ListInstruments { data }
             | Self::AuditionProposal { data } => {
@@ -2885,7 +2115,6 @@ impl Plan {
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
             }
-            // 音频导入：与自动化编辑同一个做法（共用 `AudioImport::data()`）。
             Self::ImportAudio { import } => {
                 let data = import.data()?;
                 if let Value::Object(fields) = data {
@@ -2893,26 +2122,18 @@ impl Plan {
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(!import.ops.is_empty()));
             }
-            // SMF 导出：**只读**且不做差异模拟 —— 与引擎读数同一个做法
-            // （共用 `MidiExportArtifact::data()`，于是预览与真做逐字段一致）。
             Self::MidiInputProbe { report } => {
-                // 读数（端口 / 条数 / 分位数 / 前几条）在 `plan` 里就是实测值 ⇒
-                // 预览与真调用**逐字段相同**（`apply` 原样回传同一份载荷）。
                 if let Value::Object(fields) = report.data() {
                     preview.extend(fields);
                 }
             }
             Self::ExportMidi { export, .. } => {
-                // T-FIX-1131：data() 已按有无落盘目标派生 readOnly/inline/landed/path，
-                // 预览与真调用读同一份 data()，逐字段相同（dryRun 不落盘只预览目标）。
                 let data = export.data();
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
                 }
                 preview.insert("result".to_owned(), data);
             }
-            // MusicXML 导出：与 SMF 导出同一个做法（共用 `MusicXmlExportArtifact::data()`，
-            // 预览与真做逐字段一致；dryRun 不落盘只预览目标）。
             Self::ExportMusicxml { export, .. } => {
                 let data = export.data();
                 if let Value::Object(fields) = data.clone() {
@@ -2927,7 +2148,6 @@ impl Plan {
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(true));
             }
-            // MusicXML 导入：与 SMF 导入同一个做法（共用 `MusicXmlImport::describe()`）。
             Self::ImportMusicxml(import) => {
                 let data = import_musicxml::describe(import);
                 if let Value::Object(fields) = data {
@@ -2935,21 +2155,15 @@ impl Plan {
                 }
                 preview.insert("wouldApply".to_owned(), Value::from(true));
             }
-            // OTCP 提交：`dryRun` 预览就是 plan 的 data（`wouldSubmit` 在内）；
-            // 真提交不走预览。⛔ 不标 `readOnly` —— 提交是外部副作用。
             Self::OtcpSubmit { data } | Self::OtcpJob { data } | Self::OtcpNotes { data } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
                 }
-                // 任务状态 / 音符表是只读查询，预览 = 真做（与 `SvsJob` 同一做法）；
-                // 提交预览不标 `readOnly`（提交是外部副作用，见上）。
                 if !matches!(self, Self::OtcpSubmit { .. }) {
                     preview.insert("readOnly".to_owned(), Value::from(true));
                     preview.insert("result".to_owned(), data.clone());
                 }
             }
-            // OTCP 交付：与 `Propose` 同一款预览（提案内容 + 待合并说明），
-            // 另带任务 id 与资产字节数（交付的载荷是"换哪份音频"）。
             Self::OtcpDeliver {
                 draft,
                 include_ops,
@@ -2986,14 +2200,11 @@ impl Plan {
                     preview.insert("wouldAutoMerge".to_owned(), Value::from(true));
                 }
             }
-            // SVS 提交：`dryRun` 预览就是 plan 的 data（`wouldSubmit` 在内）；
-            // 真提交不走预览。⛔ 不标 `readOnly` —— 提交是外部副作用。
             Self::SvsSubmit { data } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
                 }
             }
-            // SVS 状态 / 回执：只读查询，预览 = 真做。
             Self::SvsJob { data } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
@@ -3001,7 +2212,6 @@ impl Plan {
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
             }
-            // 整曲总览：只读读数，预览 = 真做（与 `SvsJob` 同一做法）。
             Self::SongOverview { data } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
@@ -3009,7 +2219,6 @@ impl Plan {
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
             }
-            // 快照 Diff：只读读数，预览 = 真做（与总览同一做法）。
             Self::CompareSongSnapshots { data } => {
                 if let Value::Object(fields) = data.clone() {
                     preview.extend(fields);
@@ -3017,8 +2226,6 @@ impl Plan {
                 preview.insert("readOnly".to_owned(), Value::from(true));
                 preview.insert("result".to_owned(), data.clone());
             }
-            // 自动相位对齐：`dryRun` 预览就是 plan 的 data（`wouldMeasure` 在内）；
-            // 有 draft 时另附提案预览（与 `Propose` 臂同一组键）。
             Self::PhaseAlignAuto {
                 data,
                 draft,
@@ -3053,7 +2260,6 @@ impl Plan {
                     }
                 }
             }
-            // SVS 取音频：报告键 +（落轨时）导入计划的 `data()`，与音频导入同款。
             Self::SvsAudio { import, report } => {
                 if let Value::Object(fields) = report.clone() {
                     preview.extend(fields);
@@ -3091,12 +2297,9 @@ impl Plan {
             Self::AraUnbind { session_id } => {
                 preview.insert("sessionId".to_owned(), Value::from(session_id.clone()));
             }
-            // 宿主动作没有工具信封可预览；顶部的 `plan` 键 + 下面的工程摘要已足够。
-            // （`plan` 永不产出这个变体，因此这条分支在实践中不可达。）
             Self::Host(_) => {}
         }
 
-        // 差异预览的公共部分：工程内容摘要 + 提交数（**预测**，不是实测）。
         let before = domain.project_digest();
         let after = self.project_after(domain)?;
         let after_digest = match &after {
@@ -3125,8 +2328,6 @@ impl Plan {
             "commitCountAfter".to_owned(),
             Value::from(self.planned_commit_count(domain)),
         );
-        // 计划自己的口径优先：只读调用（不给 `point` / 幂等命中）在各自的臂里已经写了
-        // `wouldApply: false` —— 无条件覆盖成 `true` 会让预览对**只读调用**撒谎。
         preview
             .entry("wouldApply".to_owned())
             .or_insert(Value::from(true));
@@ -3140,13 +2341,6 @@ fn no_active_project() -> Fault {
 }
 
 /// [`UndoRefusal`] → 契约错误码的**唯一**映射 [ADR-0001 **D25**：联集 20 值，不发明新码]。
-///
-/// | 拒绝 | 契约码 | 为什么是它 |
-/// | :--- | :--- | :--- |
-/// | `NoHistory` | `INDEX_OUT_OF_BOUNDS` | D25 的联集里没有 `NO_HISTORY`；"请求的步数超出可回退深度"就是索引/计数越界 |
-/// | `NoRedo` | `INDEX_OUT_OF_BOUNDS` | 同上（重做游标已在头上） |
-/// | `NoBranch` / `NotAtCommitBoundary` / `Model` | `CONFLICT` | 会话状态与操作日志不一致 ⇒ 状态冲突 |
-/// | `Serialization` | `IO_ERROR` | 容器写出失败是 I/O 面的失败 |
 fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
     match refusal {
         UndoRefusal::NoHistory { undoable } => {
@@ -3164,7 +2358,6 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
         UndoRefusal::Model { detail } => {
             fault_json!(conflict, format!("模型层拒绝: {detail}"), "model": detail)
         }
-        // T-FIX-2002224：多步批在第 N 步失败 ⇒ 已整批回滚；给调用方人话 + 机器字段。
         UndoRefusal::RolledBack {
             action,
             applied,
@@ -3177,7 +2370,6 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
                 "failedAt": failed_at,
                 "detail": detail,)
         }
-        // T-FIX-865：会话级不一致必须有自己的 reason + hint，不能伪装成裸模型 CONFLICT。
         UndoRefusal::StateMismatch { op, hint } => {
             fault_json!(conflict, format!("重做栈与当前工程不一致（`{op}`)"), "reason": "cursorProjectMismatch",
                 "op": op,
@@ -3186,12 +2378,6 @@ fn undo_refusal_to_fault(refusal: UndoRefusal) -> Fault {
         UndoRefusal::Serialization { detail } => {
             Fault::io_msg(format!("工程容器写出失败: {detail}"))
         }
-        // T-FIX-2003171：超大批次是参数范围问题，必须把 ops/max 与下一步回给调用方。
-        //
-        // ⚠ 这里**不**新造 `data.reason` 词：`reason` 是已冻结的机器词表
-        // （`tests/fault_vocabulary.rs` 的 `GOLDEN_REASONS`），而本层已用
-        // `INVALID_PARAMETER_RANGE` 表达了机器可读语义；结构化数据只补 `ops`/`max` 与
-        // 人话 `hint`，既不污染词表，也不让调用方只能读一句自然语言。
         UndoRefusal::BatchTooLarge { ops, max } => {
             fault_json!(invalid_param, format!("一次提交 {ops} 条子操作，超过上限 {max}"), "ops": ops,
                 "max": max,
@@ -3210,8 +2396,6 @@ fn project_summary(project: &YebanProjectV1) -> Value {
         "bpm": project.bpm,
         "timeSignature": project.time_signature,
         "sampleRate": project.sample_rate().hz(),
-        // `trackCount` 保持既有口径（含 Master，不破坏既有字段）；
-        // T-FIX-1425 另给不含 Master 的计数，供调用方区分"工程轨"与"总线"。
         "trackCount": project.tracks.len(),
         "nonMasterTrackCount": project
             .tracks
@@ -3233,18 +2417,12 @@ fn project_summary(project: &YebanProjectV1) -> Value {
     })
 }
 
-// ---------------------------------------------------------------------------
-// 实参读取
-// ---------------------------------------------------------------------------
-
 /// 读字符串实参。
 fn arg_str<'a>(call: &'a ToolCall, name: &str) -> Option<&'a str> {
     call.arguments.get(name).and_then(Value::as_str)
 }
 
 /// 读**可选**字符串实参：键在场但类型不是字符串时**响亮拒绝**，不静默当作缺省。
-///
-/// 新增的 `path` / `sample` 都走这条口子：调用方给了键就必须知道它被读了没有。
 fn arg_optional_string<'a>(call: &'a ToolCall, name: &str) -> Result<Option<&'a str>, Fault> {
     match call.arguments.get(name) {
         None => Ok(None),
@@ -3276,11 +2454,6 @@ fn arg_u64(call: &ToolCall, name: &str) -> Result<Option<u64>, Fault> {
 }
 
 /// 读整数实参并给出**真实区间**（下界不为 0 的参数用这条）。
-///
-/// `bars` 这类“下界 1”的参数若沿用 [`arg_u64`] 的“非负整数”文案，会把 0 说成合法，
-/// 与实测拒绝 0 相矛盾（T-FIX-1107）。`expected` 必须是代码里的**真实区间**字符串，
-/// 同时进文案与 `data.expected`；上界是否在这里判由调用方决定——`bars` 超上限仍由
-/// 领域层给 `OUT_OF_RANGE`（口径不变）。
 fn arg_u64_in(
     arguments: &Map<String, Value>,
     name: &str,
@@ -3300,9 +2473,6 @@ fn arg_u64_in(
 }
 
 /// 读非负整数数组实参（缺省 `None`）。
-///
-/// ⭐ `ADR-0046` D2：这里只判**类型面**（是数组、逐项是非负整数）。语义面
-/// （逐项 `>= 1`、总和 == 该拍号的拍数）随拍号移动 ⇒ 只由领域层在拿到 `meter` 之后判。
 fn arg_u64_list(call: &ToolCall, name: &str) -> Result<Option<Vec<u64>>, Fault> {
     match call.arguments.get(name) {
         None => Ok(None),
@@ -3325,9 +2495,6 @@ fn arg_u64_list(call: &ToolCall, name: &str) -> Result<Option<Vec<u64>>, Fault> 
 }
 
 /// 读 `EntityId` 数组实参（缺省 `None`；逐项必须是 26 字符 ULID 字符串）。
-///
-/// 这里只判**类型面**（是数组、逐项能解析成 `EntityId`）；语义面（存在性、
-/// 长度、是否可用材料）交给领域层 —— 与 `arg_u64_list` 同一条分工纪律。
 fn arg_id_list(call: &ToolCall, name: &str) -> Result<Option<Vec<EntityId>>, Fault> {
     use std::str::FromStr as _;
     match call.arguments.get(name) {
@@ -3363,10 +2530,6 @@ fn arg_id(call: &ToolCall, name: &str) -> Result<EntityId, Fault> {
 }
 
 /// ULID **文本 → 身份**的唯一解析口径（工具面的实参与宿主面带来的字符串共用它）。
-///
-/// 为什么单独出来：界面上那颗按钮拿的是 `ProposalRow::id`（canonical 字符串），
-/// 如果宿主路径自己再写一遍 `EntityId::from_str` 与那句错误文案，两条路就会在
-/// "什么算一个非法身份"上漂移 —— 而这类漂移只在生产环境看得见。
 fn parse_id(text: &str, name: &str) -> Result<EntityId, Fault> {
     use std::str::FromStr as _;
     EntityId::from_str(text)
@@ -3374,14 +2537,6 @@ fn parse_id(text: &str, name: &str) -> Result<EntityId, Fault> {
 }
 
 /// ⭐ `#177` 坑④：**需要 `clipId` 的形态**缺它时**响亮拒绝**（不是含糊的 ULID 解析失败）。
-///
-/// `yeban_edit_notes` 的顶层 `clipId` 现在是**条件必需**：`required: false` 之后，
-/// 只要批里有一条读它的形态（[`notes::NoteOp::reads_envelope_clip`]）或 `placement`
-/// 在场 / `create:true`，缺参就必须报出"**为什么**缺"—— `reason: "clipIdRequired"`
-/// 逐条点名 `requiredByKinds`，调用方一眼能看懂要补哪一个 kind 的寻址。
-///
-/// 不需要它的形态**走不到这里**（调用方用**同一个**谓词短路），因此
-/// "不可能出现在这里的形态"不会借这条错误变成"看起来需要 `clipId`"。
 fn require_envelope_clip(
     call: &ToolCall,
     ops: &[notes::NoteOp],
@@ -3433,9 +2588,6 @@ fn merge_batch(proposal: &Proposal, description: &str) -> Op {
 }
 
 /// 合并的**差异预览**本体（克隆体上跑 `Op::apply`，⛔ 不碰真实状态）。
-///
-/// `Plan::Merge` 的预览与宿主"采纳"的预览共用这一段：两处各写一遍的话,
-/// "预览说能合、真做说冲突"就是可造的漂移。
 fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanProjectV1>, Fault> {
     let current = domain.active_project().ok_or_else(no_active_project)?;
     let mut simulated = current.clone();
@@ -3447,12 +2599,7 @@ fn simulate_merge(domain: &Domain, snapshot: &Proposal) -> Result<Option<YebanPr
     Ok(Some(simulated))
 }
 
-// ---------------------------------------------------------------------------
-// plan：只读
-// ---------------------------------------------------------------------------
-
 /// Wang 2026-11-24 裁决：VST3 只接 GUI、MCP 不接。两个 MCP VST3 工具在此硬禁用：
-/// 不扫描、不加载、不碰插件宿主；保留工具条目只为契约/计数稳定，调用一律响亮拒绝。
 fn vst3_gui_only_fault(tool: &str) -> Fault {
     fault_json!(invalid_param, format!(
             "MCP 工具 `{tool}` 已按裁决硬禁用：VST3 只接 GUI、MCP 不接；本次调用未扫描、未加载、未改工程"
@@ -3462,16 +2609,7 @@ fn vst3_gui_only_fault(tool: &str) -> Fault {
 }
 
 /// 只读规划：参数校验 + 领域合法性校验（`yeban_render_master` 连渲染都在这里做完）。
-/// **改不了任何状态**（拿到的是 `&Domain`），也**不碰文件系统**。
-///
-/// # Errors
-///
-/// 见各工具的领域语义。目前所有工具的实现级状况都不在 `plan` 里产生。
 pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    // ⭐ T-FIX-1103：nextStep 模板里的占位符（`recovery::placeholder` 生成的
-    // `<replace>` / `<project path>` 等）在 `mark_placeholders` 里已显式标记，
-    // 这里作为**执行面唯一准入**响亮拒绝 —— 绝不把占位符当字面参数落盘 / 打开。
-    // 放在 `plan` 而不是各工具里：execute / preview / dryRun 共用这一处。
     if let Some((field, placeholder)) = crate::recovery::find_placeholder_argument(&call.arguments)
     {
         return Err(
@@ -3537,8 +2675,6 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "compare_song_snapshots" => compare_snapshots::plan_compare_song_snapshots(call),
         "yeban_freeze_track" => plan_freeze_track(domain, call),
         "yeban_unfreeze_track" => plan_unfreeze_track(domain, call),
-        // `ToolCall::from_params` 已按契约枚举把关, 因此这里不可达;
-        // 用 CONFLICT 而不是 panic: 未知工具名不该让服务进程倒下。
         other => Err(Fault::conflict_msg(format!(
             "未接线到领域实现的工具 `{other}`"
         ))),
@@ -3546,12 +2682,7 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// 撤销 / 重做的 `steps` 实参（缺省 1；`0` 是非法的**显式**取值）。
-///
-/// 为什么 `0` 不给"等价于 1"的宽容：Agent 传 0 时最可能的意思是"我不想改任何东西"，
-/// 而"一次 Cmd+Z 至少撤一步"是界面侧的语义。含糊地替它决定一步，不如明确拒绝。
 fn parse_steps(call: &ToolCall) -> Result<usize, Fault> {
-    // 下界 1 的读者必须点名真实区间：`0` 与负数同一条文案，且 `data.expected`
-    // 与 schema 的上限同源（T-FIX-1824 / T-FIX-1107 同类残留）。
     let expected = format!("1..={}", crate::undo_session::MAX_STEPS);
     let raw = arg_u64_in(&call.arguments, "steps", 1, &expected)?.unwrap_or(1);
     usize::try_from(raw)
@@ -3593,10 +2724,6 @@ pub fn commit_summary(commit: &yeban_model::Commit) -> Value {
 }
 
 /// `yeban_undo` [ADR-0001 **D45**]。
-///
-/// **只读**规划：确认有活跃工程、实参合法、并且**真的有东西可撤**
-/// （否则在这里就报 `INDEX_OUT_OF_BOUNDS`，`dryRun` 因此也能如实回答"撤不动"）。
-/// 真正的逆操作由 [`crate::undo_session::undo`] 里的模型入口施加。
 fn plan_undo(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     require_active(domain)?;
     let steps = parse_steps(call)?;
@@ -3636,27 +2763,13 @@ fn plan_redo(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_open_project` 里**只对 `create: true` 有意义**的实参。
-///
-/// 没有 `create` 时给它们一律**响亮拒绝**（`INVALID_PARAMETER_RANGE` +
-/// `data.reason = "createOnlyParameter"`），绝不静默丢弃 —— 与
-/// `yeban_import_audio` 的 `placementWithoutTrack` 同一条纪律：调用方给了键，
-/// 就必须知道那个键到底被读了没有。"`timeSignature` 给了但没 `create` ⇒ 工程仍是 `4/4`"
-/// 正是这条纪律要拦住的那种"看起来有"。
 const CREATE_ONLY_PARAMS: [&str; 4] =
     ["title", "bpm", project_create::TIME_SIGNATURE_PARAM, "seed"];
 
 /// `yeban_open_project` 的 `sample` 可接受的内置样本名。
-///
-/// 名字与 `yeban-app --project-sample` 同一口径（`default` / `filled` / `empty`），
-/// 另加 `demo` 作为 `default` 的显式别名 —— 调用方常把"演示夹具"就叫 demo。
-/// 未知名字一律响亮拒绝并回传本表，绝不静默回退到某个默认样本。
 const BUILTIN_SAMPLE_NAMES: [&str; 4] = ["default", "filled", "empty", "demo"];
 
 /// 内置样本（**在 MCP 进程内合成**，不读仓库里的文件）。
-///
-/// ⚠ `yeban-mcp` 刻意不依赖 `yeban-app`（依赖方向是 app → mcp），因此这里不能
-/// 复用 `yeban_app::cli::Sample`；样本内容仍来自 `yeban_model::samples`，
-/// 与 app / CLI 是同一份模型级夹具。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BuiltinSample {
     /// 演示夹具（6 条普通轨 + 主总线），即 CLI 的 `default`。
@@ -3733,9 +2846,6 @@ fn reject_create_only_arguments(call: &ToolCall, context: &str) -> Result<(), Fa
 }
 
 /// 内置样本**未给 `path`** 时的物化落点。
-///
-/// 每个调用一个唯一文件（临时目录 + ULID），避免两次 sample-only 打开
-/// 抢同一个路径；调用方从回执的 `path` 取实际位置。
 fn default_sample_path(sample: BuiltinSample) -> PathBuf {
     std::env::temp_dir().join(format!(
         "yeban-mcp-sample-{}-{}.yeban",
@@ -3745,11 +2855,6 @@ fn default_sample_path(sample: BuiltinSample) -> PathBuf {
 }
 
 /// `yeban_open_project` 的内置样本分支：把样本**物化**到一个新的可写容器再打开。
-///
-/// 关键纪律：
-/// - 目标已存在 ⇒ `CONFLICT`（绝不覆盖用户文件）；样本永远写到**新路径**；
-/// - `readOnly: true` 与"可写副本"矛盾 ⇒ `INVALID_PARAMETER_RANGE`；
-/// - 物化字节在 `plan` 阶段算好（`created`），`apply` 只做原子落盘 + 取写锁。
 fn plan_sample(
     domain: &Domain,
     sample: BuiltinSample,
@@ -3817,26 +2922,17 @@ fn plan_sample(
 }
 
 /// `yeban_open_project`。
-///
-/// 读盘一律走 [`store::load_project`]（**只接受 `.yeban` 容器**，`ADR-0001 D43`），
-/// 工程**历史 / CAS 资产池**一并进入 [`OpenRequest`]。
 fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let path_arg = arg_optional_string(call, "path")?.map(PathBuf::from);
     let sample_arg = arg_optional_string(call, "sample")?;
     let read_only = arg_bool(call, "readOnly", false);
     let create = arg_bool(call, "create", false);
     reject_create_and_sample(create, sample_arg)?;
-    // `create: true` 走**建工程**分支：从零构造一份可渲染、可配器的文档。
-    // 它不读盘（路径本来就不存在），因此不会撞 `FILE_NOT_FOUND` ——
-    // 这正是本能力要关的那个缺口（旧行为：不存在的路径 ⇒ FILE_NOT_FOUND，
-    // 而没有任何工具能建工程）。
     if create {
         let path = path_arg
             .ok_or_else(|| Fault::invalid_param_msg("`create: true` 需要 `path` 字符串"))?;
         return plan_create(domain, path, read_only, call);
     }
-    // 只对 `create: true` 有意义的实参：在没有 `create` 时**响亮拒绝**，
-    // 而不是静默丢弃（`title` / `bpm` / `seed` 在加这条之前就是被静默忽略的）。
     reject_create_only_arguments(call, "本次不是 create: true")?;
     if let Some(sample_name) = sample_arg {
         let sample = BuiltinSample::resolve(sample_name).ok_or_else(|| {
@@ -3849,8 +2945,6 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 fault_json!(invalid_param, "内置样本必须打开为**可写副本** (readOnly: true 与之矛盾)", "reason": "sampleIsNotReadOnly", "sample": sample_name),
             );
         }
-        // `path` 给了就是物化落点（归调用方所有，close 不删）；没给就落
-        // 临时目录里的唯一新文件，并在 close 时由 MCP 自动回收。
         let (path, ephemeral_sample_copy) = match path_arg {
             Some(path) => (path, false),
             None => (default_sample_path(sample), true),
@@ -3862,8 +2956,6 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "availableSamples": BUILTIN_SAMPLE_NAMES,)
     })?;
     let loaded = store::load_project(&path)?;
-    // 内嵌预制先解析、再校验轨引用：系统预制必须在发行表里，用户预制必须
-    // 在内嵌副本或用户库里；查不到 ⇒ 响亮拒绝打开，不静默回干声（设计稿 §5）。
     let embedded = preset::parse_embedded_presets(&loaded.embedded_presets)?;
     preset::validate_preset_references(&loaded.project, &embedded)?;
     let json = store::serialize_project(&loaded.project)?;
@@ -3878,11 +2970,6 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     .map_or_else(String::new, |open| open.display().to_string())
             ), "activePath": domain.active_path().map(|open| open.display().to_string())));
     }
-    // 幂等分支只在**模式相同**时成立。
-    //
-    // 本会话只读持有共享建议锁时，再来一个 `readOnly: false` 是**模式升级**：
-    // 放行它等于让一个写者绕过共享锁（那正是 `MUST-GATE-008` 要拦的）。
-    // 必须让底层建议锁仲裁 —— 复用当前句柄是拿不到升级的，直接报 `PROJECT_LOCKED`。
     if already_open && read_only != domain.is_read_only() {
         return Err(store::locked_fault(&path));
     }
@@ -3909,15 +2996,6 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_open_project` 的 **`create: true`** 分支。
-///
-/// 三条判据（顺序即错误码优先级）：
-///
-/// 1. `readOnly: true` 同给 ⇒ `INVALID_PARAMETER_RANGE`（只读地新建一个文件
-///    是自相矛盾的要求，静默忽略只读位会让调用方以为"没写盘"）；
-/// 2. 目标路径**已存在** ⇒ `CONFLICT` + `data.reason = "projectAlreadyExists"`
-///    （**绝不**静默覆盖；`yeban_save_project` 的语义是"刷盘到当前工程路径"，
-///    与本工具的"写一个新文件"是两件事，因此这里不复用它）；
-/// 3. 已有另一个活跃工程 ⇒ `CONFLICT`（与普通打开分支同一口径）。
 fn plan_create(
     domain: &Domain,
     path: PathBuf,
@@ -3929,7 +3007,6 @@ fn plan_create(
             fault_json!(invalid_param, "`create: true` 与 `readOnly: true` 相互矛盾: 新建工程必须写盘", "reason": "createIsNotReadOnly"),
         );
     }
-    // T-FIX-1023：新建工程必须是 .yeban 文件；扩展名/目录在 plan 期拒绝，不写盘。
     store::guard_project_output(&path)?;
     if path.exists() {
         return Err(fault_json!(conflict, format!(
@@ -3957,10 +3034,6 @@ fn plan_create(
         seed.and_then(|seed| seed.get("sampler")),
     )?;
     let mut created = project_create::build(&config, &path)?;
-    // ⭐ 预制自动加载（设计稿 §2.2/§2.6）：创建时绑了种子采样器 ⇒ 与
-    // `setTrackSampler` 走同一共享钩子。创建批次已应用、轨已存在，追加的
-    // 预制 op 再以第二批落到文档上，并追加进 `created.ops`（`seed_summary`
-    // 的 `opKinds` 如实反映）；不给 `seed.sampler` 时钩子是空操作。
     let preset_start = created.ops.len();
     let _loaded = preset::auto_load_default_presets(
         &domain.embedded_presets,
@@ -3977,8 +3050,6 @@ fn plan_create(
     }
     let json = store::serialize_project(&created.project)?;
     let digest = store::digest_of(json.as_bytes());
-    // `history.dag`：新工程从**空图谱**开始（与 `yeban-app --save-as` 的
-    // 内置样本同一条路径：样本本来就没有归档历史层）。
     let history = serde_json::to_vec(&CommitGraph::new())
         .map_err(|error| Fault::io_msg(format!("空图谱序列化失败: {error}")))?;
     let bytes = yeban_model::container::write_project_container(
@@ -4019,15 +3090,10 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .as_ref()
         .is_some_and(|path| path != &active.path);
     let target = requested_path.unwrap_or_else(|| active.path.clone());
-    // T-FIX-1023：只有另存为的新目标需要工程扩展名；刷盘到活跃路径沿用打开时的
-    // 既有路径（包括历史无扩展名工程），不在此扩大限制。既有目标的冲突仍由下方
-    // `save_asTargetExists` 先判。
     if save_as {
         store::guard_project_output(&target)?;
     }
     if active.read_only && !save_as {
-        // 只读工程不能刷盘到**原路径**（那会绕过共享读锁）；但另存为是允许的：
-        // 写到一个**新路径**并把它变成可写活跃工程，正是给只读样本的出口。
         return Err(fault_json!(io_error, format!(
                 "工程 `{}` 是只读打开的, 拒绝落盘; 要另存为请给 `path` 实参 (例如给一个新路径 /tmp/copy.yeban), 当前内容会写入新文件并切换为可写活跃工程",
                 active.path.display()
@@ -4043,15 +3109,12 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             ), "reason": "saveAsTargetExists",
                 "path": target.display().to_string(),));
     }
-    // `includeUserPresets` 缺省 `true`（设计稿 §5：导出缺省带出用户预制）。
     let include_user_presets = arg_bool(call, "includeUserPresets", true);
     let material = save_material(domain, include_user_presets)
         .map_err(|fault| with_unsaved_change_stats(domain, fault))?;
     Ok(Plan::Save {
         path: target,
         save_as,
-        // 变化判定 = 文档摘要 **或** 提案段摘要（T-FIX-43）：只提案不改文档
-        // 时前者不变，只看它会把保存跳过、未决提案随"已保存"假象一起丢掉。
         changed: material.digest != active.saved_digest
             || material.proposals_digest != active.saved_proposals_digest,
         assets: material.assets,
@@ -4068,15 +3131,6 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// B2（第四份报告，2026-11-14）：`yeban_save_project` 因采样不可读被拒时，
-/// 把"内存里还有多少未保存编辑"的证据并入错误载荷。
-///
-/// 报告场景：保存 fail-fast、磁盘保持旧态（有意的原子语义，`ARCH-SEC-004`），
-/// 但旧载荷只有 `reason` + `path`，调用方无从判断这次失败有没有丢编辑。
-/// 内存编辑其实不丢（失败不触会话态），缺的只是证据。本函数只读计算内存
-/// 摘要并与 `saved_digest` 对照，把 `unsavedChanges` / `memoryDigest` /
-/// `savedDigest` 并入 `samplerUnreadable` 的 `data`；口径与
-/// [`Domain::is_dirty`] / [`Domain::project_digest`] 同一条（只读序列化，
-/// 不写盘、不改会话态，plan 只读契约不变）。其它失败原样返回。
 fn with_unsaved_change_stats(domain: &Domain, fault: Fault) -> Fault {
     let is_sampler_unreadable = matches!(
         &fault,
@@ -4113,8 +3167,6 @@ fn with_unsaved_change_stats(domain: &Domain, fault: Fault) -> Fault {
 }
 
 /// [`save_material`] 的产物：一次保存要写出的全部实测数字（容器字节 ＋ 摘要 ＋
-/// 计数 ＋ 内嵌安装载荷 ＋ 内嵌预制收据）。具名结构是刻意的：六元组会触发 clippy
-/// 的 `type_complexity` 线，且调用方按位置解构容易错位。
 struct SaveMaterial {
     /// 容器字节（`ARCH-SEC-003`）。
     bytes: Vec<u8>,
@@ -4125,51 +3177,25 @@ struct SaveMaterial {
     /// 写进 `history.dag` 的提交数。
     history_commits: usize,
     /// 保存时一并安装的内嵌载荷（plan 阶段算好，apply 阶段安装进会话；
-    /// `bytes` 里已经是带 `embedded_samples` 表的工程）。
     embedded: embed_samples::EmbeddedCollection,
     /// 写进容器的内嵌用户预制数（设计稿 §5 的导出收据）。
     embedded_preset_count: usize,
     /// 内嵌用户预制的字节总数。
     embedded_preset_bytes: usize,
     /// 将要写出的未合并提案段摘要（T-FIX-43；无段时为空字节摘要）。
-    /// 与 [`SaveMaterial::digest`] 并列：保存的变化判定两边都看。
     proposals_digest: String,
 }
 
 /// "这份工程现在会写出哪些字节 / 摘要 / 条目数" —— `yeban_save_project` 与
-/// **宿主保存动作** [`host_save_project`] 的**唯一**口径。
-///
-/// 为什么不各算一遍：容器字节的口径（`ARCH-SEC-003`：工程 + 提交图谱 + CAS 资产池）
-/// 一旦有两份实现，迟早会出现"工具保存写进去的东西与宿主保存写进去的不一样"。
-/// `yeban_close_project` 的 save-first 也走这里（⛔ 不再内联第二份序列化）。
-///
-/// 保存时一并算内嵌（[`embed_samples::collect`]）：写出的工程带
-/// `embedded_samples` 表、容器带触发样本 ＋ SFZ 文本；会话里的工程本身不动 ——
-/// 表与资产的安装是 apply 阶段的事（[`apply_save`] / [`host_save_project`]）。
-/// 缺触发样本或超容器上限 ⇒ 保存被拒绝（响亮失败，⛔ 不写半成品）。
-///
-/// `include_user_presets = false` 时内嵌预制数为 0（设计稿 §5：用户可选择不导出）。
-///
-/// # Errors
-///
-/// 没有活跃工程、内嵌收集失败、工程 / 图谱序列化失败、上限预检失败、容器层拒绝、
-/// 或引用的用户预制查不到（响亮拒绝保存，不静默写出缺件工程）。
 fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMaterial, Fault> {
     let active = domain.active.as_ref().ok_or_else(no_active_project)?;
-    // ⭐ T-FIX-500：写盘前的跨层核对 —— Audio 片段引用的哈希必须同时在
-    // `project.assets` 索引与本次会话 CAS 池里；缺一边 ⇒ 拒绝保存，一个字节都不写。
-    // 与 `yeban-app` 的 `save::missing_audio_assets` 同口径，避免 MCP 把 GUI
-    // 会拒绝的悬空容器原样存回去。
     let missing = store::missing_audio_assets(&active.project, &active.assets);
     if !missing.is_empty() {
         return Err(store::missing_audio_assets_fault(&missing));
     }
-    // ① 收集内嵌（逐音触发集 ＋ SFZ 文本）；缺样本 ⇒ 响亮失败，保存被拒绝。
     let collected = embed_samples::collect(&active.project, &active.path, &active.assets)?;
-    // ② 带内嵌表的工程副本（会话里的工程本身不动 —— 安装是 apply 阶段的事）。
     let mut project = active.project.clone();
     project.embedded_samples.clone_from(&collected.map);
-    // ③ 合并后的 CAS 池（旧池 ＋ 新收 − 剪枝；剪枝绝不碰工程 `assets` 引用的音频）。
     let mut assets = active.assets.clone();
     for (hash, bytes) in &collected.added {
         assets.insert(hash.clone(), bytes.clone());
@@ -4179,13 +3205,9 @@ fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMate
     }
     let json = store::serialize_project(&project)?;
     let digest = store::digest_of(json.as_bytes());
-    // ④ 上限预检（写容器路径本身不执行这三道上限 —— 读侧才查 —— 因此保存侧先算）。
     let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
         fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")
     })?;
-    // ⑤ 未合并提案段（T-FIX-43）：由保存这一刻的未合并集现导出 ——
-    // merge / reject 之后已决议记录已不在集里，本次段自然不含它们
-    // （落盘状态随保存同步清除）；序列化失败响亮拒绝保存，⛔ 不吞成无段。
     let proposals = domain
         .proposals_segment()
         .map_err(|error| Fault::io_msg(format!("序列化未合并提案段失败: {error}")))?;
@@ -4199,8 +3221,6 @@ fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMate
         &assets,
         &ContainerLimits::default(),
     )?;
-    // 落盘字节 = `ARCH-SEC-003` 的容器（`project.json` + `history.dag` + `assets/{sha256}`）。
-    // 与"工程内容摘要"是**两个量**：前者含提交图谱与资产，后者只描述工程文档。
     let embedded = preset::collect_embedded_presets(
         &domain.embedded_presets,
         &active.project,
@@ -4208,8 +3228,6 @@ fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMate
     )?;
     let embedded_preset_count = embedded.len();
     let embedded_preset_bytes = embedded.iter().map(|(_, data)| data.len()).sum();
-    // 注意：容器写 `&project`（带 `embedded_samples` 表的副本）与 `&assets`（合并后的
-    // 池），不是 `&active.project` / `&active.assets` —— 后两者不含本次内嵌收集的表与资产。
     let bytes = store::container_bytes_with_proposals(
         &active.path,
         &project,
@@ -4254,8 +3272,6 @@ fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         None
     };
-    // saveFirst:false 且工程有未保存编辑 ⇒ 关闭会丢弃这些编辑。先在这里快照脏状态，
-    // dryRun 与实际关闭都据此响亮报告（默认不能静默：丢弃用户编辑不得无声发生）。
     let discarded_dirty = !save_first && domain.is_dirty();
     Ok(Plan::Close {
         save_first,
@@ -4271,10 +3287,6 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let query = view::parse(&call.arguments)?;
     let history_commits = domain.commit_count();
     let mut data = view::data(project, &query)?;
-    // T-FIX-1976：`commitModel` 只描述**本次调用**（查询从不提交 ⇒ `none`），
-    // 工程是否有提交历史必须另有工程级读数。此前 query 没有这个读数，客户端只能
-    // 把 `commitModel: "none"` 误读成"工程没有提交"，从而与 edit/merge 的 `direct`
-    // 回执互相矛盾。`historyCommits` 与 `yeban_save_project` 同名字段同口径。
     if let Some(map) = data.as_object_mut() {
         map.insert("historyCommits".to_owned(), Value::from(history_commits));
     }
@@ -4282,11 +3294,6 @@ fn plan_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// 三个提案类工具共用的收尾：先模拟，再打包成 [`Plan::Propose`]。
-///
-/// `include_ops` 直接来自 `arguments.includeOps`（缺省 `false`）—— 它只影响
-/// **响应的形状**，不影响提案内容：两种取值下被创建的隔离分支、op 日志与提交
-/// 逐字节相同（判据 `tests/payload_budget.rs::include_ops_only_changes_the_response_shape`）。
-/// T-FIX-741：回执要带哪一块派生读数（由 `yeban_edit_notes` 指定）。
 #[derive(Clone, Debug, Default)]
 struct ReceiptRequest {
     /// 要回显的片段（创建或改音符之后）。
@@ -4294,16 +3301,10 @@ struct ReceiptRequest {
     /// 要回显的摆放 `(trackId, placementId)`。
     placement: Option<(EntityId, EntityId)>,
     /// 本次调用新加的音符（T-FIX-831：批量加音的折算 tick 在回执回显 ——
-    /// 每条 `{noteId, pitch, startTick, durationTicks, velocity}`，按编译顺序）。
-    /// 空 = 本次没加音符，但 `addedNotes` **仍恒发空数组**：outputSchema 已声明该字段，
-    /// `validate_complete` 要求声明字段必现（T-FIX-1051；与 `resolvedParams` /
-    /// `warnings` 的恒发口径一致）。
     added_notes: Vec<Value>,
 }
 
 /// 从**已编译**的 `Op` 里取本次新加音符的回执（T-FIX-831）。
-///
-/// `create:true` 与非 create 路径共用这一条，避免只修一条又让另一条漂移。
 fn added_note_receipts(compiled: &[Op]) -> Vec<Value> {
     let mut receipts = Vec::new();
     let mut push = |note: &yeban_model::MidiNote| {
@@ -4318,8 +3319,6 @@ fn added_note_receipts(compiled: &[Op]) -> Vec<Value> {
     for op in compiled {
         match op {
             Op::AddNote { note, .. } => push(note),
-            // `create:true` 的编译产物是 `AddClip`：音符装在新建片段的 MIDI 内容里，
-            // 不是逐条 `AddNote`。回执必须从 `AddClip` 里取，否则真实新增的音被报成空。
             Op::AddClip { clip } => {
                 if let Some(notes) = clip.content.notes() {
                     for note in notes.values() {
@@ -4334,8 +3333,6 @@ fn added_note_receipts(compiled: &[Op]) -> Vec<Value> {
 }
 
 /// 从**模拟后**的工程读回 `clip` / `placement` 派生读数（T-FIX-741）。
-///
-/// 读模拟结果而不是重跑一遍 op ⇒ `dryRun` 预览与真正落地不可能各说一套。
 fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Value {
     let mut receipt = serde_json::Map::new();
     if let Some(clip_id) = request.clip_id
@@ -4386,8 +3383,6 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
             }),
         );
     }
-    // T-FIX-1051：`addedNotes` 是 schema 声明字段，恒发（空数组也发），
-    // 与 `resolvedParams` / `warnings` 的恒发口径一致；⛔ 不靠“不声明”蒙混。
     receipt.insert("addedNotes".to_owned(), Value::Array(request.added_notes));
     Value::Object(receipt)
 }
@@ -4403,14 +3398,11 @@ fn propose_draft_impl(
     call: &ToolCall,
     receipt: Option<ReceiptRequest>,
     sound_sources: Option<Value>,
-    // T-FIX-2003910：解析回显（与 `resolvedParams` 同形）—— 由调用方传入，
-    // `yeban_propose_section` 的 theory 路径因此不再恒发空数组。
     param_echoes: Vec<Value>,
 ) -> Result<Plan, Fault> {
     let base_commit = domain
         .active_head()
         .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
-    // 模拟：整批 op 必须能在**当前**工程上干净地施加，否则这个提案不该被创建。
     let mut simulated = project.clone();
     Op::Batch {
         ops: ops.clone(),
@@ -4421,17 +3413,11 @@ fn propose_draft_impl(
     simulated
         .validate()
         .map_err(|failure| error::from_model("提案结果校验", &failure))?;
-    // ⭐ #178：警告在**模拟施加之后**的工程上求值（同批里给这条轨摆片段 ⇒ 不误报），
-    // 且只算这一次：预览与响应共用这份读数。
     let warnings = proposal_warnings(
         &simulated,
         &ops,
         domain.active.as_ref().map(|active| active.path.as_path()),
     );
-    // ⭐ T-FIX-48 后续 ①：绑定当刻的缺样本预检也在**模拟施加之后**的工程上做
-    // （同批 `setTrackSampler` 才看得见新绑定），且只算这一次。
-    // 注：T-FIX-154 已把同一预检的 op 驱动版并进 `warnings[]`；这里是
-    // 顶层 `samplerWarnings[]` 用的换绑比对版（只报本次新绑的轨）。
     let sampler_warnings = sampler_binding_warnings_for_changed_tracks(domain, project, &simulated);
     let clip_receipt = receipt.map(|request| build_clip_receipt(&simulated, request));
     let base_digest = store::digest_of(store::serialize_project(project)?.as_bytes());
@@ -4453,8 +3439,6 @@ fn propose_draft_impl(
         param_echoes,
         clip_receipt,
         sound_sources,
-        // ⭐ T-FIX-563：名字/序号解析的回显由各 `plan_*` 在返回前填进这个槽
-        // （与 `param_echoes` 同一款事后填槽）；不解析名字的工具恒为空对象。
         resolved_ids: Value::Object(Default::default()),
     })
 }
@@ -4540,10 +3524,6 @@ fn propose_draft_with_sound_sources(
 fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let section_name = arg_str(call, "sectionName")
         .ok_or_else(|| Fault::invalid_param_msg("`sectionName` 必须是字符串"))?;
-    // ⭐ ISS-MX3CELS4-996885：公开契约写的是“非空”，但缺少这里的一道门会让
-    // 空串/纯空白原样参与 deterministic_id 并写成空标题章节。`trim().is_empty()`
-    // 判的是“全空白”，合法名称的首尾空格**保留原名**（不 trim 后写入），
-    // 以免改变既有提案的身份派生与章节/声部名。
     if section_name.trim().is_empty() {
         return Err(
             fault_json!(invalid_param, "`sectionName` 必须是非空字符串（空串或纯空白都不允许）", "parameter": "sectionName",
@@ -4552,11 +3532,6 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     }
     let style_preset = arg_str(call, "stylePreset")
         .ok_or_else(|| Fault::invalid_param_msg("`stylePreset` 必须是字符串"))?;
-    // T-FIX-2003912：风格存在性是无会话依赖的纯校验，先于 `require_active` 判，
-    // 否则无工程时坏风格名一律被 NO_ACTIVE_PROJECT 掩盖（领域层的同一条
-    // STYLE_NOT_FOUND 语义在这里前置复用，不改成功路径）。
-    // T-FIX-2004818（返工 T-FIX-1149）：前置校验与领域层 `genre_rule` 回同一份
-    // 载荷，否则工具路径永远到不了领域层、建议字段在真实调用里根本不出海。
     if yeban_theory::genre::GenreLibrary::get(style_preset).is_err() {
         return Err(
             fault_json!(domain_with_data, ErrorCode::StyleNotFound, format!("未知风格预设 `{style_preset}`"), "stylePreset": style_preset,
@@ -4576,68 +3551,28 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     )?
     .unwrap_or(0);
     let scale = arg_str(call, "scale");
-    // `ADR-0016`：材料来源与自定义走向都是可选键；缺省 = 既有 `'project'` 路径。
     let material_source = arg_str(call, "materialSource");
     let progression = arg_str(call, "progression");
-    // `ADR-0017`：鼓组/旋律只在 `materialSource: "theory"` 下可用（否则领域层拒绝）。
     let include_drums = arg_bool(call, "includeDrums", false);
     let include_melody = arg_bool(call, "includeMelody", false);
-    // `ADR-0028`：鼓密度是可选键；缺省 = 既有 "normal" 路径（逐字节相同）。
     let drum_density = arg_str(call, "drumDensity");
-    // ⭐ `ADR-0033`：和声切分是可选整数键；缺省 = 既有一整条满跨度（逐字节相同）。
-    // 上下界与"给了却不走 theory"的拒绝都留给领域层（`plan_with_options`）。
     let voice_subdivision = arg_u64(call, "voiceSubdivision")?;
-    // ⭐ `ADR-0035` D1/D2：逐声部覆盖表**原样转发**（不在这儿预解析）—— 那四行拒绝
-    // 的形状要点名是哪个声部，只有领域层同时握着声部清单，预解析会把它拆成两个写者。
     let voice_subdivisions = call.arguments.get("voiceSubdivisions");
-    // ⭐ `ADR-0036` D2：每小节网格是可选整数键；缺省 = 从该流派拍号导出（4/4 ⇒ 16 ⇒
-    // 逐字节相同）。**上界不进这里**：那是拍号的函数，只有 theory 知道（D3）。
     let onsets_per_bar = arg_u64(call, "onsetsPerBar")?;
-    // ⭐ `ADR-0037` D1/D2：力度阶梯的两个端点都是可选整数键；**都不给 = 既有 96/112**
-    // ⇒ 逐字节相同。`0..=127` 的界与 `min <= max` 交给领域层（`velocity_ladder`），
-    // 这里⛔ 再校验一遍 —— 同一参数的界只能有一个写者。
     let velocity_min = arg_u64(call, "velocityMin")?;
     let velocity_max = arg_u64(call, "velocityMax")?;
-    // ⭐ `ADR-0038` D1/D2：旋律音高窗口的两端都是可选整数键；**都不给 = 既有 48/84**
-    // ⇒ 逐字节相同。`0..=127` 的界与 `lower <= upper`、以及"没有旋律声部却不给拒"的消费
-    // 校验都交给领域层（`melody_register`），这里⛔ 再校验一遍。
     let melody_lower = arg_u64(call, "melodyLower")?;
     let melody_upper = arg_u64(call, "melodyUpper")?;
-    // ⭐ `ADR-0039` D1/D2：跳进上界（单位 = 半音距离）同理 —— 不给 = 既有 12。
-    // 界与消费校验都交给领域层（`melody_leap`），这里⛔ 判第二次。
     let melody_max_leap = arg_u64(call, "melodyMaxLeap")?;
-    // ⭐ `ADR-0040` D1：和声声部的跳进上界同理 —— 不给 = 不覆盖 theory 的出厂值。
     let harmony_max_voice_jump = arg_u64(call, "harmonyMaxVoiceJump")?;
-    // ⭐ `ADR-0041` D1：鼓网格的摇摆千分比 —— 不给 = 不覆盖该流派登记的值
-    // （⛔ 写死 500：实测 synthwave=500 / bossa_nova=540 / lo_fi_hip_hop=560 / bebop=580）。
     let swing_permille = arg_u64(call, "swingPermille")?;
-    // ⭐ `ADR-0043` D1：军鼓落点的拍序号 —— 不给 = 不覆盖 theory 的派生值 `default_backbeat(meter)`
-    // （实测 4/4→2、3/4→2、2/4→1、5/4→3、6/8→1 ⇒ ⛔ 在这里写死任何一个数）。
     let drum_backbeat = arg_u64(call, "drumBackbeat")?;
-    // ⭐ `ADR-0044` D1：底鼓口径的**档位名** —— 不给 = 不覆盖该流派登记的 `GenreRule::drum_style`
-    // （现读 `GENRES` 182 条: 169 条 `metric` / 13 条 `four-on-the-floor` ⇒ ⛔ 在这里写死任何一项）。
     let drum_style = arg_str(call, "drumStyle");
-    // ⭐ `ADR-0046` D1/D2：拍内分组的**原始读数**（逐项 = 该组的拍数）—— 这里只判类型面
-    // （数组 + 逐项非负整数）。合法形状随拍号移动（总和 == `felt_beats_per_bar(meter)`）
-    // ⇒ 语义面只由领域层在拿到 `meter` 之后判（`beat_grouping_u8` + `BeatGrouping::new`）。
     let beat_grouping = arg_u64_list(call, "beatGrouping")?;
-    // ⭐ `ADR-0045` D1/D5：旋律取音种子 —— 不给 = 沿用 `section_seed(section_id)` 的派生值
-    // （派生发生在领域层）。本键⛔ 有上界可写（`0..=u64::MAX` 是 `arg_u64` 的类型面）⇒
-    // 契约里⛔ `maximum`、⛔ `default`（缺省是**每个段落不同的派生值**，不是一个固定数）。
     let melody_seed = arg_u64(call, "melodySeed")?;
-    // ⭐ 审计 `N2`：指名材料表 —— 这里只判类型面（数组 + 逐项 ULID）。长度必须
-    // 恰等于声部数、存在性与"是不是可用 MIDI 材料"都在领域层判（`project_contents`），
-    // 因为只有那里同时握着声部清单与片段池（⛔ 拆成两个写者）。
-    // ⭐ 审计 `N3`：和声编排种子 —— 不给 = 流派第 0 条走向 + 主音阶（逐字节不变）；
-    // 给了 = `progression_for`/`scale_for` 各抽一条登记项。耦合口径与 `progression`
-    // 同一支（theory 材料源），两个槽位都被指名时无槽可抽 ⇒ 领域层响亮拒。
     let harmony_seed = arg_u64(call, "harmonySeed")?;
     let material_clip_ids = arg_id_list(call, "materialClipIds")?;
-    // ⭐ 审计 `N9`：复用既有音轨表 —— 这里只判类型面（数组 + 逐项 ULID）。
-    // 长度必须恰等于声部数、存在性/`TrackKind::Midi`/不重名都在领域层判
-    // （`resolve_part_tracks`），因为只有那里同时握着声部清单与 `project.tracks`。
     let part_tracks = arg_id_list(call, "partTracks")?;
-    // T-FIX-2003912：所有不依赖会话的纯参数校验完成后才查会话（见函数开头）。
     let project = require_active(domain)?;
     let section_plan = section::plan_with_options(
         project,
@@ -4684,9 +3619,6 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
 }
 
 /// T-FIX-957：当前活跃撤销链上出现过的 `DeleteNote` 身份集合。
-///
-/// 只沿 active head 的**第一父**回溯（撤销链口径），不含提案分支或其它孤岛；
-/// 因此“随机不存在 ID”不会因为别处某条删除而被误判成已删除。
 fn active_history_deleted_note_keys(domain: &Domain) -> BTreeSet<(EntityId, EntityId)> {
     fn collect(op: &Op, out: &mut BTreeSet<(EntityId, EntityId)>) {
         match op {
@@ -4722,117 +3654,12 @@ fn active_history_deleted_note_keys(domain: &Domain) -> BTreeSet<(EntityId, Enti
 }
 
 /// `yeban_edit_notes`。
-///
-/// 十个形态（同一个工具、同一份 `NoteOp` 解析器、同一个发声数上限）：
-///
-/// - **编辑**（缺省，`create: false` 且无 `placement`）：`clipId` 必须已经在
-///   `clip_pool` 里，每条 `NoteOp` 编译成一条 `Op` —— **缺省路径逐字节不变**；
-/// - **创建材料**（`create: true`）：`clipId` 是**将要新建的**片段身份，
-///   `ops` 只允许 `add`，整批折成**一条** `Op::AddClip` ⇒ 池子里多一条
-///   "MIDI 且至少一个音符"的材料（关闭 `docs/ledger/tools-domain-notes.md:283`
-///   的 needs-8：空池工程从此能做 `yeban_propose_section`）。⭐ `ADR-0018`：
-///   若同时给了 `placement`，再追加一条 `Op::AddClipPlacement`，材料与摆放
-///   在**同一次**提案里原子生成（此时 `placement.kind` 只能是 `add`，且
-///   `durationTicks` 缺省由新片段的全部音符推导）；
-/// - **取走材料**（`ops[].kind == "removeClip"`，必须单独出现）：把顶层 `clipId`
-///   这个**片段池条目**取走（`Op::RemoveClip`，撤销载荷 `previous_clip` 从当前文档读）
-///   ⇒ 上一形态的镜像；此前池里的条目**没有任何工具**能取走（`yeban_query_project`
-///   的实体索引却在报它们的身份）。与 `create: true` / `placement` / 其它任何
-///   `kind` 同给都是**响亮失败**（`removeClipTakesNoOtherOps` /
-///   `removeClipIsNotPlacement` / `createRequiresAddOps`）；还有摆放引用它时由模型
-///   报 `ClipInUse` ⇒ `CONFLICT`；
-/// - **摆放材料**（`placement` 在场）：在音符那一半之外**追加**一条
-///   `Op::AddClipPlacement`，把已有的 `clipId` 摆到 `trackId` 的 `startTick` 上
-///   （关闭 `docs/ledger/mcp-tools-expansion-notes.md` §6 的 needs-6：
-///   池子里的片段此前**没有任何工具**能摆上时间轴 ⇒ 渲染器一帧都不出声）。
-///   此时 `ops` 允许是**空数组** —— "这次调用做什么"由 `placement` 承载。
-///   与 `create: true` 同给时摆的是**本次新建**的片段（`ADR-0018`）。
-/// - **音轨级编辑**（`ops[].kind` ∈ `setParam` / `setTrackMute` / `setTrackSolo` /
-///   `setTrackPolarity` / `setTrackDelay` / `setAutomationLane` / `removeAutomationPoint`）：
-///   分别写 `trackId` 那条轨的
-///   `TrackV3::volume_db` / `pan`（`Op::SetParam`）、`TrackV3::mute` / `solo` /
-///   `invert_polarity`（`Op::SetTrackMute` / `Op::SetTrackSolo` / `Op::SetTrackPolarity`）、
-///   `TrackV3::delay_samples`（`Op::SetTrackDelay`）、自动化泳道自己的属性
-///   （`Op::SetAutomationLane` / `Op::RemoveAutomationLane`）与泳道里的**一个**点
-///   （`Op::RemoveAutomationPoint`，按文档上的 `tick` 或点的显式身份寻址）
-///   —— 关闭"17 个工具没有一个能写静态混音值 / 通道条开关 / 泳道属性 /
-///   取走一个自动化点"这条缺口。
-///   它们都是**音轨级**的：`compile` 的"片段必须是 MIDI"断言只在真的有音符操作时
-///   成立（见 `notes::NoteOp::is_note_level`）。
-/// - **路由级编辑**（`ops[].kind == "setRoutingGain"`）：写操作对象**自带的**
-///   `edgeId` 那条路由边的静态增益（`Op::SetRoutingGain`，载荷是 `Option<f32>`：
-///   `value: null` = 单位增益）。目标**不在**顶层 `trackId` / `clipId` 上 ——
-///   与音轨级形态一样，它与片段内容无关（见 `notes::NoteOp::is_routing_level`），
-///   因此提案标题按实际内容报成"路由级编辑"，不冒充音轨级。
-/// - **路由级取走**（`ops[].kind == "disconnectRouting"`）：把操作对象**自带的**
-///   `edgeId` 那条路由边**取走**（`Op::DisconnectRouting`，撤销载荷 `previous_edge`
-///   从当前文档读整条边）。同一个"路由级"分类（`notes::NoteOp::is_routing_level`），
-///   但改的是边**本身**而不是边上的一个值 —— 关闭"工具面造得出的边取不走"这条
-///   缺口（`yeban_propose_section` 的建批是 `Op::ConnectRouting` 在 MCP 侧唯一的
-///   构造点，而 `yeban_query_project` 的实体索引一直在报那些边的身份）。
-/// - **路由级节点取走**（`ops[].kind == "removeRoutingNode"`）：把操作对象**自带的**
-///   `nodeId` 那个路由**节点**从 `routing_graph.nodes` 取走
-///   （`Op::RemoveRoutingNode`，载荷只有节点身份 —— 它与 `AddRoutingNode` 互为逆操作，
-///   因此**没有**撤销载荷要读）。同一个"路由级"分类，但对象是**节点**而不是边：
-///   `yeban_propose_section` 的建批是 `Op::AddRoutingNode` 在 MCP 侧唯一的构造点，
-///   而此前**没有**任何工具能取走它 —— 工具说明甚至写了"再单独一次调用取走节点"，
-///   那次调用却不存在。本形态只有**非**主总线节点可被取走（主总线身份由 `compile`
-///   响亮拒绝），"没有任何边引用它"由模型 `RoutingNodeInUse` 报出。
-/// - **段落级取走**（`ops[].kind == "removeSection"`）：把操作对象**自带的**
-///   `sectionId` 那个**曲式段落**从 `project.sections` 取走
-///   （`Op::RemoveSection`，撤销载荷 `previous_section` 从当前文档读整条段落）。
-///   `yeban_propose_section` 的建批是 `Op::SetSection` 在 MCP 侧唯一的构造点，
-///   而此前**没有**任何工具能取走一个段落 —— 工具面能建、能看见身份、取不走。
-///   本形态是**段落级**（既不是音轨级也不是路由级，见 `notes::NoteOp::is_section_level`），
-///   因此提案标题必须自带一个桶，不冒充"音轨级编辑"。
-/// - **场景级取走**（`ops[].kind == "removeScene"`）：把操作对象**自带的**
-///   `sceneId` 那个**场景**从 `project.scenes` 取走
-///   （`Op::RemoveScene`，撤销载荷 `previous_scene` 从当前文档读整条场景）。
-///   与段落那一半不同，写侧此前**一处都没有**：`Op::SetScene` 与 `Op::RemoveScene`
-///   在 MCP 侧实测构造点都是 0，而 `yeban_query_project` 的 `entities[]` 一直把
-///   `kind == "scene"` 的身份报给客户端 —— 看得见、一个字都写不了。本形态只关
-///   **无自由度**的那一半（D12：删除的语义由 `SetScene` 的逆定义；创建/更新那一半
-///   要决定 `sceneId` / `name` / `tempo` / `color` 的形状，留在它自己的一票）。
-///   本形态是**场景级**（既不是音轨级也不是路由级也不是段落级，见
-///   `notes::NoteOp::is_scene_level`），因此提案标题必须自带一个桶。
-/// - **场景级写入**（`ops[].kind == "setScene"`）：把操作对象**自带的** `scene.sceneId`
-///   那个**场景**写进 `project.scenes`（`Op::SetScene`，撤销载荷 `old_scene` 从当前
-///   文档读：新建时是 `None`，更新时是整条现值的克隆）。`scene.create: true` 表示新建
-///   （身份必须**不在**文档里，否则 `CONFLICT`；且 `name` 必填），缺省表示更新
-///   （身份必须**在**文档里，否则 `ENTITY_NOT_FOUND`）。上面那个"场景级取走"形态只关掉了
-///   读侧报得出、写侧动不了的那一半 —— 这一半把**建/改**也接上，于是
-///   `Op::SetScene` 与 `Op::RemoveScene` 这一对互逆操作在工具面上都可达。
-///   三个属性键（`name` / `tempo` / `color`）按**合并**语义施加（缺省 = 保留现值，
-///   显式 `null` = 清空可空的那两个），与 `setAutomationLane` 的 `lane` 逐条同口径。
-///   同一个场景在一次调用里写两次由 `notes::reject_duplicate_scene_targets` 响亮拒绝。
-///   本形态与取走形态共用**同一个**场景级桶（见 `notes::NoteOp::is_scene_level`），
-///   因此提案标题在两个形态上是同一个说法。
-///
-/// `placement` 与 `create: true` **同给**是**受支持的单次提案**（`ADR-0018`）：
-/// 一次编译同时产出 `Op::AddClip` 与 `Op::AddClipPlacement`，撤销时逆序摘除
-/// （先摘摆放、再摘材料）。`placement.kind` 此时只能是 `add`（缺省）——
-/// `move` / `remove` 找不到新片段上不存在的摆放，响亮拒绝。
 fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let raw_ops = call
         .arguments
         .get("ops")
         .ok_or_else(|| Fault::invalid_param_msg("缺少 `ops`"))?;
-    // `ops` 先解析（一次），因此"这一批到底要做什么"在**任何寻址之前**就已知：
-    // 寻址自带的形态（`removeTrack` 与**逐条给了** `trackId` 的设备形态
-    // `insertDevice` / `removeDevice`）自带 `trackId`，它们不需要顶层
-    // `trackId` / `clipId` —— 那两个实参的语义是"目标片段（及其音轨）"，
-    // 这些形态一个音符都不读、也不碰片段池。设备形态**省略** `ops[].trackId`
-    // 时（T-FIX-652）回退顶层 `trackId`，两处都缺在取身份前响亮拒绝。
-    // 路由级形态（`addRoutingNode` / `connectRouting` / `disconnectRouting` /
-    // `setRoutingGain` / `removeRoutingNode`）的寻址全在 `nodeId` / `edgeId` 里，
-    // T-FIX-708 起与设备形态同一条"整批自寻址 ⇒ 不读顶层 `trackId`"的路；
-    // 段落形态 / 场景形态仍按本工具既有入口口径要求顶层身份（本票不放松）。
-    //
-    // ⚠ 空 `ops` 的**合法**情形只有两种（T-FIX-41 把第二种接上）：
-    // ① 只摆放（"这次调用做什么"由 `placement` 承载）；
-    // ② `create: true` 建**空片段**（导入 MIDI 需要一个落点，而新轨可能一条摆放都没有）。
-    // 其余情形仍走 `parse_ops` 自己的空数组守卫 —— "空操作不是一次编辑请求"没有放松。
     let creating = arg_bool(call, notes::CREATE_PARAM, false);
     let empty_ops_allowed = call
         .arguments
@@ -4846,13 +3673,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         notes::parse_ops(raw_ops)?
     };
     let placement_raw = call.arguments.get(notes::PLACEMENT_FIELD);
-    // ⭐ 占位 envelope 身份的两条路: ① 批内**全是**自带寻址形态（`removeTrack` / 设备
-    // 形态, 逐字节旧行为）; ② 批内**每条**要么自带寻址、要么自带 `ops[].trackId`
-    // （`setParam` / `setTrackMute` / `setTrackSolo` / `setTrackPolarity` /
-    // `setTrackDelay` / `setTrackName` / `setTrackColor` 的逐条点名形态, 以及只建新轨的
-    // `addTrack` —— 它连顶层 `trackId` 都不读）, 且没有 `placement`
-    // 在场、也不是 `create`（那两件事的语义挂在顶层身份上, 占位身份会把它们引向 nil）。
-    // 判定住在 `notes::NoteOp::all_ops_address_their_own_track`（与 `compile` 同一份真相）。
     let self_addressed_only = if notes::NoteOp::all_self_addressed(&note_ops) {
         true
     } else {
@@ -4860,31 +3680,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             && !creating
             && notes::NoteOp::all_ops_address_their_own_track(&note_ops)
     };
-    // ⭐ `#177` 坑④：顶层 `clipId` 从"无条件必填"改成"按 `ops[].kind` 条件必需"。
-    // 唯一真相是 `NoteOp::reads_envelope_clip()`（`compile` 真正读 `clip_id` 的那几个臂）
-    // ∪ `placement` 在场（摆放编辑要核对它引用的片段）∪ `create:true`（它是新建身份）。
-    // 其余形态（`addTrack` / 设备 / 路由 / 段落 / 场景 / 资产 / 音轨属性 / 文档级）
-    // 一个字节都不读它 ⇒ 缺省用**占位** nil 身份；给了也**接受但忽略**
-    // （不解析 ULID、也不查片段池 —— 与"省略"逐字节同一条路）。
     let needs_clip =
         notes::NoteOp::envelope_clip_required(&note_ops) || placement_raw.is_some() || creating;
-    // ⭐ T-FIX-1151：池级 `removeClip` 单独出现时只读顶层 `clipId` 与片段池，
-    // 不读目标音轨。删掉原轨后调用方没有轨可借，因此这一形态允许省顶层
-    // `trackId`（旧写法带轨仍照旧校验轨存在）。仅在**没有**顶层/摆放轨可借时
-    // 才走占位轨身份，避免把"给了但不存在"的旧调用静默放行。
     let pool_only_remove = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveClip])
         && placement_raw.is_none()
         && !creating;
-    // ⭐ T-FIX-563：便捷寻址 —— 顶层 `trackId` / `trackName` / `trackIndex`
-    // 三选一（可并存，并存必须指向同一条轨），`clipId` / `clipName` 二选一。
-    // `track` 的解析是**急切**的（与既有 `arg_id` 的 eager 口径一致：引用写错了
-    // 就在这里响亮拒绝，不等到编译）；`clip` 只在**需要它时**才解析（既有纪律：
-    // 不读它的形态连 ULID 都不解析、不查片段池 ⇒ 写错的 `clipName` 也不该卡住
-    // 一次纯音轨级调用）。`clipName` 在 `create:true` 时是**新建片段的名字**
-    // （`notes::CLIP_NAME_PARAM`），不是寻址 ⇒ 建片段时不把它当地址解析。
-    // 顺序纪律（T-FIX-724 回归）：`clip` 的解析放在**信封音轨确立之后** ——
-    // 缺信封音轨的错误必须先报（旧口径），不能让一段写错的 `clipId` 把它盖住；
-    // 自带寻址批（`self_addressed_only`）根本不读 `clip`，也不解析它。
     let mut resolved_ids = serde_json::Map::new();
     let track_ref = name_refs::resolve_track(project, &call.arguments)?;
     if let Some(track_ref) = &track_ref
@@ -4892,21 +3692,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     {
         resolved_ids.insert(key.clone(), value.clone());
     }
-    // T-FIX-709: `placement.add` 自带的 `trackId` 与顶层同权（不一致由
-    // `notes::placement_target_track` 响亮拒绝）；只有 `placement` 给了轨道时
-    // 顶层才可以省略。
     let envelope_track = track_ref.map(|resolved| resolved.id);
     let placement_track = notes::placement_target_track(envelope_track.as_ref(), &call.arguments)?;
     let (track_id, clip_id) = if self_addressed_only {
-        // 缺省的两个身份在这里取**占位**的 nil 身份：本分支下它们一个都不会被读
-        // （`compile` 走的是"不查音轨与片段池"的那条路），而且它们**不**参与
-        // `ops[].kind` 的任何判定。判据
-        // `remove_track_does_not_need_the_envelope_ids_or_midi` 与
-        // `device_ops_do_not_need_the_envelope_ids_or_midi` 钉住这条。
         (EntityId::default(), EntityId::default())
     } else {
-        // T-FIX-652：设备形态省略 `ops[].trackId` 时回退顶层 `trackId`；两处都缺
-        // 就把错误点名到具体那个 op（`ops[i].trackId`），而不是笼统的顶层缺参。
         if call.arguments.get("trackId").is_none()
             && envelope_track.is_none()
             && let Some(index) = notes::NoteOp::first_device_without_track(&note_ops)
@@ -4926,13 +3716,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                         notes::DEVICE_TRACK_FIELD,
                     ),));
         }
-        // T-FIX-828：其余形态缺顶层 `trackId` 时也结构化拒绝 —— 点名顶层
-        // `trackId` 与真正需要它的 kind（`requiredByKinds`）及第一条这样的
-        // op 下标（`opIndex`），而不是 `arg_id` 那句笼统的「必须是 26 字符
-        // ULID」（tools.rs 的 `trackId` 参数描述早已这样承诺，代码一直没兑现）。
-        // 设备形态两处都缺的那条分支在上面先行，本分支只剩非设备形态；空批
-        // （只有 `placement` / `create` 承载调用）没有一条读顶层 `trackId`，
-        // 照旧落到下面的顶层/placement 解析（顶层身份是那两件事的语义锚点）。
         if call.arguments.get("trackId").is_none()
             && envelope_track.is_none()
             && let Some(index) = notes::NoteOp::first_op_needing_envelope_track(&note_ops)
@@ -4965,7 +3748,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             })?
         };
 
-        // ⭐ T-FIX-563：`clip` 在这里才解析（信封音轨已确立、缺轨错误已先报）。
         let clip_ref = if creating || !needs_clip {
             None
         } else {
@@ -4980,7 +3762,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let clip_id = if let Some(clip_ref) = clip_ref {
             clip_ref.id
         } else if needs_clip {
-            // ⭐ T-FIX-830：`create: true` 省略 `clipId`（含显式 `null`）⇒ 确定性派生。
             if creating && matches!(call.arguments.get("clipId"), None | Some(Value::Null)) {
                 notes::mint_create_clip_id(&track_id, &note_ops)
             } else {
@@ -4997,8 +3778,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             .unwrap_or(notes::DEFAULT_NEW_CLIP_NAME);
         let mut compiled =
             notes::compile_create(project, &track_id, &clip_id, clip_name, &note_ops)?;
-        // `ADR-0018`：材料与摆放可以在**同一次**提案里原子落盘。摆放跟在
-        // `Op::AddClip` 之后施加，模型的前置条件因此看得到刚建出来的片段。
         let mut placed_placement_id = None;
         if placement_raw.is_some() {
             let placement = notes::parse_placement_for_create(
@@ -5015,7 +3794,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             });
         }
         notes::check_polyphony(project, &clip_id, &compiled)?;
-        // T-FIX-650：`ops` 现在可以同批携带纯音轨元数据，描述里的数字只数音符。
         let note_count = note_ops
             .iter()
             .filter(|op| matches!(op, notes::NoteOp::Add { .. }))
@@ -5025,8 +3803,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         } else {
             format!("新建 MIDI 片段: {clip_name} ({note_count} 个音符)")
         };
-        // T-FIX-1051：`create:true` 同样从已编译 op 回显本次新加的音，
-        // 不能因为入口不同就把真实新增音符报成空数组。
         let added_notes = added_note_receipts(&compiled);
         let mut plan = propose_draft_with_receipt(
             domain,
@@ -5042,7 +3818,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 added_notes,
             },
         )?;
-        // ⭐ T-FIX-563：建片段这条路也回显按名/按序号解析出的目标轨。
         if let Plan::Propose {
             resolved_ids: slot, ..
         } = &mut plan
@@ -5051,34 +3826,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         return Ok(plan);
     }
-    // 音轨实体级形态（`removeTrack`）**单独成一路**：摘掉一条音轨和"在同一次调用里
-    // 编辑它 / 在它上面摆片段"是同一批里互相矛盾的两件事。规则住在 `notes::`
-    // （本机探针真的执行得到），判定时点是**编译之前**。它紧接在 `create` 那条分支之后：
-    // `create` 是更外层的那一条（它连 `ops` 的合法集合都变了，且提前返回），
-    // 因此 `createRequiresAddOps` 优先。
     let removing_track = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveTrack { .. }]);
-    // 被取走的那条音轨身份（`removing_track` 为真时必有；否则 `None`）。
     let removed_track = match note_ops.as_slice() {
         [notes::NoteOp::RemoveTrack { track_id: target }] => Some(*target),
         _ => None,
     };
     notes::reject_remove_track_conflicts(&note_ops, placement_raw.is_some())?;
-    // 摆放那一半先解析（它会拒绝未知形态、未知键、越界与"推不出长度"，
-    // 也拒绝已被占用的摆放身份，以及 `move`/`remove` 找不到的摆放身份）。
     let placement = notes::parse_placement_edit(project, &track_id, &clip_id, &call.arguments)?;
-    // 空 `ops` 只在摆放在场时成立（上面 `placement_only` 已经放行了那一格）；其余情形
-    // 走的是 `parse_ops` 自己的空数组守卫 —— "空操作不是一次编辑请求"这条口径没有放松。
-    // `note_ops` 在上面**只解析这一次**，因此同一次调用里不可能出现"两份形状不同的 ops"。
-    // 池级形态（`removeClip`）**单独成一路**：它把顶层 `clipId` 那个**片段池条目**
-    // 取走，既不读不写音符，也不碰摆放 ⇒ 与另外三路互斥。两条排他性规则住在
-    // `notes::reject_remove_clip_conflicts`（那里能被本机探针真的执行到），
-    // 判定时点是**编译之前**（绝不让一个自相矛盾的批去撞一个更难懂的错误）。
     let removing_clip = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveClip]);
     notes::reject_remove_clip_conflicts(&note_ops, placement.is_some())?;
-    // ⭐ T-FIX-563：`removeSection` op 里 `sectionName` 的解析（`sectionId` 的替代写法）。
-    // 解析在规划期做（`compile` 只认已解析的身份；未解析的名字到 `compile` 是防御性
-    // Fault，见 `notes::compile_with_param_echoes` 的 `RemoveSection` 臂）；解析出的
-    // 身份回显进 `resolvedIds`。`create:true` 走不到这里（早在上面返回）。
     for op in &mut note_ops {
         if let notes::NoteOp::RemoveSection {
             section_id,
@@ -5094,18 +3850,11 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             );
         }
     }
-    // 顺序 = 施加顺序: 先改音符, 再施加（此刻内容已确定的）摆放编辑。
-    // ⭐ 第五份报告 A-3：编译走带回显的变体 —— 每条 `setParam`（`DeviceParam`）
-    // 命中的参数名随回执 `data.resolvedParams` 回给调用方（与
-    // `yeban_edit_automation` 的 `resolvedParamName` 同名同义）。
     let mut param_echoes: Vec<Value> = Vec::new();
     let mut compiled = if note_ops.is_empty() {
         Vec::new()
     } else {
-        // 同一个泳道在一次调用里只能被写一次：批内第二条的 `old_lane` 与文档现值
-        // 必然不符（模型会报 `OpStateMismatch`），因此在建提案之前就响亮拒绝。
         notes::reject_duplicate_lane_targets(&track_id, &note_ops)?;
-        // 同一个**场景**同理（`setScene` 的 `old_scene` 也从调用前的文档读）。
         notes::reject_duplicate_scene_targets(&note_ops)?;
         let deleted_history = if note_ops
             .iter()
@@ -5175,8 +3924,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             });
             format!("取走摆放: {placement_id}")
         }
-        // T-FIX-1424：一次调用改时长；identity / startTick 都不动，模型层负责
-        // 时长 ≥ 1、淡入淡出与循环区间校验（非法 ⇒ 整批拒绝、摆放不变）。
         Some(notes::PlacementEdit::Resize {
             placement_id,
             old_duration_ticks,
@@ -5192,18 +3939,9 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         None => String::new(),
     };
-    // 池级取走**跳过发声数检查**：那项检查量的是"这条片段在施加 ops 之后的音符重叠"，
-    // 而池级取走一个音符都不读、取走之后池里也没有这条片段可量（旧代码会在克隆体上
-    // 白跑一遍全文档模拟，然后读到一个已被取走的身份）。模型的 `ClipInUse` 前置条件
-    // 仍由 `propose_draft` 的整批模拟把关 —— 那一步没有被跳过。
     if !removing_clip && !removing_track {
         notes::check_polyphony(project, &clip_id, &compiled)?;
     }
-    // 描述按**实际内容**报（不把一次纯音轨级写入说成"音符编辑"，把池级取走说成
-    // "音轨级编辑"，不把一次纯路由边增益写入说成"音轨级编辑"，不把一次纯段落取走
-    // 说成"音轨级编辑"，也不把一次纯场景取走说成"段落级编辑"，更不把一次纯设备链
-    // 编辑说成"音轨级编辑" —— 那是**八个**不同的对象）。七个非音符的桶各自计数，
-    // 混合调用只报**真的出现过**的那些桶。
     let note_level = note_ops.iter().filter(|op| op.is_note_level()).count();
     let routing_level = note_ops.iter().filter(|op| op.is_routing_level()).count();
     let section_level = note_ops.iter().filter(|op| op.is_section_level()).count();
@@ -5213,9 +3951,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .filter(|op| op.is_track_entity_level())
         .count();
     let device_level = note_ops.iter().filter(|op| op.is_device_level()).count();
-    // "音轨级"= 写一条音轨的**属性**（那些形态的目标是顶层 `trackId`），
-    // 因此要把音轨实体级与设备级那两条**减掉** —— 取走音轨不是"改音轨属性"，
-    // 设备链编辑也不是（它的目标是操作对象自带的 `trackId`）。
     let track_level = note_ops.len()
         - note_level
         - routing_level
@@ -5226,8 +3961,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut description = if removing_clip {
         format!("取走片段池条目: {clip_id}")
     } else if removing_track {
-        // `removeTrack` 单独成一路（`reject_remove_track_conflicts` 保证），
-        // 因此这里可以逐条点名被取走的那条音轨（而不是报一个计数）。
         format!(
             "取走音轨: {}",
             removed_track.expect("removing_track 蕴含批里只有一条 removeTrack")
@@ -5282,10 +4015,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         parts.join(" + ")
     };
-    // 音轨实体级形态自带寻址：顶层 `clip_id` 在这个分支下是**占位**的 nil 身份，
-    // 因此标题点的是自带的那条音轨，而不是一个假身份。
-    // ⭐ `#177`：不读 `clipId` 的形态（`addTrack` / 路由 / 段落 / 场景 / 资产 /
-    // 文档级 / 音轨属性级）现在也拿占位身份 ⇒ 标题点顶层 `trackId`，而不是 nil ULID。
     let title_target = if removing_track {
         removed_track.expect("removing_track 蕴含批里只有一条 removeTrack")
     } else if needs_clip {
@@ -5293,8 +4022,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         track_id
     };
-    // ⭐ 预制自动加载（设计稿 §2.6）：共享函数 `preset::auto_load_default_presets`
-    //（同一逻辑亦供 `plan_create` 的创建路径用；描述文本逐字不变）。
     let auto_loaded =
         preset::auto_load_default_presets(&domain.embedded_presets, project, &mut compiled);
     if !auto_loaded.is_empty() {
@@ -5302,12 +4029,8 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             .iter()
             .map(|(target, id)| format!("音轨 {target} ← {id}"))
             .collect();
-        // 描述里点名自动加载的预制（提案摘要随响应回传）。
         description.push_str(&format!("；自动加载默认预制：{}", names.join("、")));
     }
-    // ⭐ T-FIX-831：批量加音的折算 tick 在回执回显 —— 从**已编译**的 `Op` 里读
-    // 本次新加的音符（逐条 `add` 同样回显；`Op::Batch` 包装的 `AddTrack` 接线
-    // 批次里没有 `AddNote`，不受影响）。编译顺序 = 回显顺序。
     let added_notes = added_note_receipts(&compiled);
     let receipt = ReceiptRequest {
         clip_id: needs_clip.then_some(clip_id),
@@ -5330,8 +4053,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         call,
         receipt,
     )?;
-    // ⭐ 第五份报告 A-3：把编译期命中的参数回显随计划带到响应（`data.resolvedParams`）。
-    // ⭐ T-FIX-563：把名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
     if let Plan::Propose {
         param_echoes: echoes_slot,
         resolved_ids: ids_slot,
@@ -5347,8 +4068,6 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_set_macro`。
 fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
-    // （可并存，并存必须指向同一条轨）；`trackId` 不再必填。
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
     let macro_index = arg_u64(call, "macroIndex")?
@@ -5360,12 +4079,8 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .get("value")
         .and_then(Value::as_f64)
         .ok_or_else(|| Fault::invalid_param_msg("`value` 必须是数字"))?;
-    // f64 → f32: 值域校验在 macros::plan 里, 这里只做宽度转换。
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
-    // T-FIX-527：`mappings` 是**同批结构变更**，必须先按新映射展开级联；
-    // 修前是 `macros::plan`（按旧 mappings）后再追加 `SetMacroMappings`，
-    // 旧目标级联点因此留成孤儿、新映射当次不落点。
     let ops = match call.arguments.get("mappings") {
         None | Some(Value::Null) => macros::plan(project, &track_id, macro_index, value)?.ops,
         Some(raw) => {
@@ -5373,8 +4088,6 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 serde_json::from_value(raw.clone()).map_err(|error| {
                     fault_json!(invalid_param, format!("`mappings` 解析失败: {error}"), "detail": error.to_string())
                 })?;
-            // 先对账（陈旧载荷在模型层校验；这里提前把悬空目标/非有限 depth 拒掉），
-            // 再按**新映射**规划级联，最后把映射替换 op 追加在同一次 `Op::Batch`。
             let mapping_ops = macros::plan_set_macro_mappings(
                 project,
                 &track_id,
@@ -5397,7 +4110,6 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ops,
         call,
     )?;
-    // ⭐ T-FIX-563：名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
     if let Plan::Propose {
         resolved_ids: slot, ..
     } = &mut plan
@@ -5408,22 +4120,6 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_move_track`（提案路径；`autoMerge: true` 可一次调用落 main）。
-///
-/// 参数语义照 [`Op::MoveTrack`]：`newIndex` 是显示顺序里的绝对位置
-/// （`YebanProjectV1::display_track_ids`，不含主总线）；`oldIndex` 由服务端
-/// 从当前文档读，调用方不传（陈旧的旧值在模型层必被 `OpStateMismatch` 拒绝，
-/// 见 `Op::MoveTrack` 的文档）。前置校验全部在建提案之前做完，不让模型的
-/// `OpStateMismatch` 冒泡成泛 `CONFLICT`（与 `notes.rs` 同款纪律）：
-/// - 音轨不存在 → `TRACK_NOT_FOUND`；
-/// - 主总线 → `CONFLICT`（`reason: "masterBusTrackCannotBeMoved"`，与
-///   `removeTrack` 的 `masterBusTrackCannotBeRemoved` 同型）；
-/// - `newIndex` 越界 → `INDEX_OUT_OF_BOUNDS`；
-/// - 等于现位置（无操作）→ `INVALID_PARAMETER_RANGE`（`reason: "alreadyAtTargetIndex"`）。
-///
-/// `yeban_move_track` 的 `newIndex` 越界报文（`reason` 不在 data 里，靠 code 区分）。
-///
-/// 修前只说"只有 N 条轨"：调用方知道上限，但不知道**合法区间**是 `0..=N-1`、
-/// 也不知道顺序从哪查（主总线不在表里这件事只有文档写）。
 fn move_track_target_out_of_bounds(
     track_text: &str,
     old_index: usize,
@@ -5451,22 +4147,17 @@ fn move_track_target_out_of_bounds(
 
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
-    // （可并存，并存必须指向同一条轨）；`trackId` 不再必填。`trackIndex` 是**源轨**
-    // 的显示位置（与 `newIndex` 同一标尺，见 `display_track_ids`）。
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
     let new_index = arg_u64(call, "newIndex")?
         .ok_or_else(|| Fault::invalid_param_msg("`newIndex` 是必填参数"))?;
     let new_index = usize::try_from(new_index)
         .map_err(|_| Fault::invalid_param_msg("`newIndex` 超出 usize 表示范围"))?;
-    // 音轨存在性：`doc.track` 一臂（不存在 → TRACK_NOT_FOUND）。
     project
         .track(&track_id)
         .map_err(|error| error::from_model("音轨查找", &error))?;
     let ids = project.display_track_ids();
     let Some(old_index) = ids.iter().position(|id| id == &track_id) else {
-        // `display_track_ids` 恒含全部非主总线轨 ⇒ 不在表里即主总线。
         return Err(
             fault_json!(conflict, format!("音轨 {track_id} 是工程的主总线，主总线不参与显示顺序，不能移动"), "trackId": track_id.to_canonical_string(),
                 "masterBusTrackId": project.master_bus_track_id.to_canonical_string(),
@@ -5504,7 +4195,6 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         vec![op],
         call,
     )?;
-    // ⭐ T-FIX-563：名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
     if let Plan::Propose {
         resolved_ids: slot, ..
     } = &mut plan
@@ -5515,8 +4205,6 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// 预置自动化曲线（theory 侧镜像枚举）→ 模型 `CurveType`；生成路径
-/// 逐点写入 `AutomationPoint::curve`（模型侧该字段必需、无缺省）。
-/// 与 UI 路径（`yeban-app` 的 `drum_gen_ops`）同一映射。
 fn drum_automation_curve(curve: yeban_theory::DrumAutomationCurve) -> yeban_model::CurveType {
     match curve {
         yeban_theory::DrumAutomationCurve::Linear => yeban_model::CurveType::Linear,
@@ -5527,16 +4215,6 @@ fn drum_automation_curve(curve: yeban_theory::DrumAutomationCurve) -> yeban_mode
 }
 
 /// 默认原声鼓组的绑定前可读性闸（`ISS-MX4BUT2B-07E8CC`）：SFZ 本身可解析，
-/// 且它声明的样本文件都在盘上、文件头可读。
-///
-/// 解析根与渲染侧**同一个函数** [`render::resolve_sampler_path`]（工程目录 ⇒ 采样库根
-/// ⇒ 仓库根 ⇒ cwd；`assets/samples/` 前缀在库根下剥掉），样本检查用
-/// [`sfz::probe_samples`]（只读 SFZ 文本与样本文件头，不解码 PCM）。
-///
-/// 失败一律 `RENDER_FAILED` + `data.reason = "samplerUnreadable"`：与 `render_master`
-/// 的缺采样器错误同一个词，调用方能用同一条分支处理；同时点名绑定的 SFZ、采样库根、
-/// 采样包与安装/下载下一步。这里只做**默认鼓组**的闸，用户自己已有的采样器不走本闸
-/// （不阻止用户生成到既有音源）。
 fn ensure_default_drum_kit_readable(
     project_path: &Path,
     style: &str,
@@ -5651,40 +4329,7 @@ fn ensure_default_drum_kit_readable(
 }
 
 /// `yeban_generate_drum_pattern`（鼓机一期；提案路径，`autoMerge` 可一次调用落 main）。
-///
-/// 风格预置（`yeban_theory::factory_drum_style`，出厂 22 风格）+ 三旋钮
-/// （`complexity` / `intensity` / `swingPermille`）+ `seed` 经
-/// `yeban_theory::generate_drum_pattern` 生成音符列，落成目标轨上的一个
-/// MIDI 片段（`Op::AddClip` + `Op::AddClipPlacement`，片段可在编曲区与
-/// 钢琴卷帘继续编辑）。`trackId` 缺省 ⇒ 新建鼓轨（`Op::AddTrack` +
-/// 路由到主总线，口径与 `project_create` 的种子轨一致）。
-///
-/// 默认鼓组（轨上尚无音源时才装；已有采样器或设备 ⇒ 用户鼓组优先，
-/// 只落片段）：原声族 `Op::SetTrackSampler` 绑 Virtuosity Drums 基础组
-/// （SFZ，GM 映射）；电子族 `Op::InsertDevice` 一台内置合成鼓机
-/// （五键 GM 映射 + 按风格的 808 系音色定值，见 `yeban_theory::kit_setup`）。
-///
-/// 效果层：预置带 `fx` 段时在鼓组之后追加效果器件（配方与 UI 路径共用
-/// `yeban_theory::drum_fx_device_specs` 一份，身份按本函数的确定性纪律
-/// 派生）；既有轨上已有同族效果（按参数名判读，与插入链投影同口径）
-/// 时不重复叠加。
-///
-/// 自动化：预置带 `automation` 段时逐段落成一条自动化泳道
-/// （`Op::SetAutomationLane` 整表写入，点 tick 按 `startTick` 平移，
-/// 身份确定性派生）；器件参数按名在生成后的鼓轨器件表上换算落点，
-/// 换算不到 ⇒ 响亮拒绝；既有轨已有该目标的用户泳道 ⇒ 跳过并在
-/// 计划文本里如实说明（用户自动化优先）。
-///
-/// 身份纪律：轨/片段/摆放/音符 id 全部由 `(目标, 风格, 种子, 三旋钮,
-/// 小节数, fill, 起始 tick)` 确定性派生 ⇒ 同参数重复调用命中同一身份
-/// （与段落构建的确定性 id 同一条纪律）；同种子同参数两次生成的片段
-/// 内容逐字节一致（判据在 tests 里以两份新工程对账）。
 fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    // 默认原声鼓组在绑定前必须确认 SFZ 与采样真的可读。⛔ 不能先绑一个读不了的
-    // 采样器、报生成成功，把硬失败推到 render_master（`ISS-MX4BUT2B-07E8CC`）。
-    // 解析与探针都走既有设施：`render::resolve_sampler_path`（工程目录 ⇒ 采样库根 ⇒
-    // 仓库根 ⇒ cwd，与 renderer 同一个函数）＋ `sfz::probe_samples`（只读 SFZ 与样本
-    // 文件头，不解码 PCM）。⛔ 不另写库根公式，也不静默换音色。
     let project_path = domain.active_path().unwrap_or_else(|| Path::new("."));
     let style =
         arg_str(call, "style").ok_or_else(|| Fault::invalid_param_msg("`style` 是必填参数"))?;
@@ -5702,7 +4347,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             ))?,
     };
     let role_name = role.as_str();
-    // T-FIX-2003912：坏风格名的 STYLE_NOT_FOUND 先于 NO_ACTIVE_PROJECT 判（无会话依赖）。
     let project = require_active(domain)?;
     let knob = |name: &str, default: u64| -> Result<u8, Fault> {
         let raw = arg_u64(call, name)?.unwrap_or(default);
@@ -5737,8 +4381,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     let start_tick = arg_u64(call, "startTick")?.unwrap_or(0);
     let swing_resolved = swing.unwrap_or(preset.swing_permille);
 
-    // 击点覆盖审计（默认不能静默）：pattern 里有击点但绑不到音色的
-    // 鼓道 ⇒ 响亮拒绝，不许整道无声地生成出去。
     let uncovered = yeban_theory::uncovered_pattern_keys(&preset);
     if !uncovered.is_empty() {
         let lanes: Vec<String> = uncovered
@@ -5751,8 +4393,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         )));
     }
 
-    // 逐件链生成校验（默认不能静默，与覆盖审计同一路线）：choke 组
-    // 拆分 / 侧链声明（lane 级侧链求值期 4 才落地）⇒ 响亮拒绝。
     let lane_violations = yeban_theory::lane_chain_generation_violations(&preset);
     if !lane_violations.is_empty() {
         return Err(Fault::invalid_param_msg(format!(
@@ -5761,7 +4401,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         )));
     }
 
-    // 目标轨：给 `trackId` 用既有轨；缺省新建鼓轨。
     let requested_track = if call.arguments.get("trackId").is_some() {
         Some(arg_id(call, "trackId")?)
     } else {
@@ -5802,9 +4441,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 index: None,
             });
             ops.push(Op::AddRoutingNode { node: id });
-            // 鼓总线（预置带 bus 段时）：新建 AuxReturn 总线轨，鼓轨先进
-            // 总线、总线再进主总线；总线链（胶水压缩 → Soft Clipper）
-            // 挂在总线轨上。无 bus 段 ⇒ 鼓轨直连主总线（一期行为）。
             let drum_destination = match &preset.bus {
                 Some(bus) => {
                     let bus_id = ids::deterministic_id(&format!("drum-gen:bus:{label}"));
@@ -5885,8 +4521,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         }
     };
 
-    // 自动化落点换算用的器件参数名表（按生成后鼓轨的最终槽位序）：
-    // 先抄既有轨器件，生成中装入的器件在各插入点按插入序追加。
     let mut device_param_names: Vec<Vec<String>> =
         existing_track.as_ref().map_or_else(Vec::new, |track| {
             track
@@ -5902,9 +4536,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 .collect()
         });
 
-    // 默认鼓组：轨上尚无音源时才装。新建 MIDI 轨只有默认合成器时例外：
-    // 默认合成器是建轨自动装的占位音源，不是用户选的乐器 —— 先移走它，
-    // 再装鼓组（同一批次、一次撤销）。
     let has_instrument = existing_track
         .as_ref()
         .is_some_and(|track| track.sampler.is_some() || !track.devices.is_empty());
@@ -5933,14 +4564,10 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                     old_sampler: None,
                     new_sampler: Some(yeban_model::SamplerBinding {
                         path: sfz_path.to_owned(),
-                        // 鼓机默认鼓组不设手动八度覆盖（None ⇒ 装载跑记法自动检测；
-                        // 该构造点来自鼓机合入，本线 S3 加字段时它尚不在树上）。
                         note_octave_override: None,
                     }),
                 });
                 if replacing_default_synth {
-                    // 原声族不加器件：默认合成器的参数名表随移除一并去掉，
-                    // 否则自动化落点会多算一个已不存在的槽位。
                     device_param_names.remove(0);
                 }
                 kit_note = if replacing_default_synth {
@@ -5977,7 +4604,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 let kit_param_names: Vec<String> =
                     params.iter().map(|(name, _)| name.clone()).collect();
                 if replacing_default_synth {
-                    // 鼓组落回 0 号槽：替换默认合成器的参数名表，不追加。
                     device_param_names[0] = kit_param_names;
                 } else {
                     device_param_names.push(kit_param_names);
@@ -5991,8 +4617,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         }
     }
 
-    // 效果层：预置 fx 段 → 效果器件（配方与 UI 路径共用一份；既有轨按
-    // 参数名判同族在场则跳过该族，用户效果优先）。
     let mut fx_note = "无效果层（预置未带 fx 段）".to_owned();
     if let Some(fx) = &preset.fx {
         use yeban_render::inserts::{
@@ -6020,7 +4644,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             .as_ref()
             .map_or(0, |track| track.devices.len());
         if replacing_default_synth {
-            // 默认合成器已从链上移走：效果层从移除后的链尾起算。
             slot_index -= 1;
         }
         if kit_added_device {
@@ -6060,9 +4683,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         }
     }
 
-    // 逐件链：预置 `lane_chains` 段 → 整表写入目标轨的 `lane_chains`
-    // （配方与 UI 路径共用一份；身份按本路径的确定性纪律派生）。
-    // 既有轨已有用户逐件链时**不覆盖**，计划文本如实说明（用户链优先）。
     let mut lane_note = "无逐件链（预置未带 lane_chains 段）".to_owned();
     if !preset.lane_chains.is_empty() {
         let existing_chains = existing_track
@@ -6114,9 +4734,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 old_lane_chains: existing_chains,
                 new_lane_chains: lane_chains,
             });
-            // ⭐ 逐件＋侧链期 4：预置的侧链声明落成同轨 lane 级侧链边
-            // （key = key 键组所在 lane 的链前信号，目的 = 本组）。
-            // 重复生成进已有轨时同端点边已存在则跳过（⛔ 不叠加重复边）。
             for chain in preset.lane_chains.iter() {
                 let sidechain = some_or_continue!(&chain.sidechain);
                 let (Some(&source_key), Some(&dest_key)) =
@@ -6152,12 +4769,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         }
     }
 
-    // 自动化：预置 `automation` 段 → 逐段一条 `Op::SetAutomationLane`
-    // （整表写入，与 UI 路径同一落法；点 tick 按片段摆放起点
-    // `start_tick` 平移）。器件参数在上面攒齐的最终器件表上按名换算
-    // 落点；换算不到 ⇒ 响亮拒绝（不许静默丢段）。既有轨已有该目标
-    // 的用户泳道 ⇒ 跳过该段并在计划文本里如实说明（用户自动化优先，
-    // 与逐件链不覆盖同一口径）。
     let mut auto_note = "无自动化（预置未带 automation 段）".to_owned();
     if !preset.automation.is_empty() {
         let mut landed: Vec<String> = Vec::new();
@@ -6247,7 +4858,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         };
     }
 
-    // 生成音符列 ⇒ MIDI 片段 + 摆放。
     let generated = yeban_theory::generate_drum_pattern_for_role(
         &preset,
         &yeban_theory::DrumGenParams {
@@ -6271,9 +4881,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         let id = ids::deterministic_id(&format!("drum-gen:note:{label}:{index}"));
         let midi = yeban_model::MidiNote {
             velocity: note.velocity,
-            // 逐拍音高（T-DRUM-15）：偏移换算成恒定弯音曲线承载
-            // （起点 0 tick、半音 × 100 音分）；无音高 ⇒ 空曲线
-            // ⇒ 音符与引入本功能前逐字段一致（与 app 桥同一口径）。
             pitch_bend_curve: if note.pitch_semitones == 0 {
                 Vec::new()
             } else {
@@ -6319,8 +4926,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         ops,
         call,
     )?;
-    // T-FIX-1050：新建鼓轨/鼓总线的确定性 id 直接进回执，调用方不必再按
-    // 名字在 tracks 里猜哪条是 MIDI 鼓轨、哪条是 AuxReturn。
     if let Plan::Propose { clip_receipt, .. } = &mut drafted {
         *clip_receipt = Some(serde_json::json!({
             "trackId": track_id.to_canonical_string(),
@@ -6334,8 +4939,6 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
 }
 
 /// `yeban_list_presets`（只读；不要求活跃工程）。
-///
-/// `kind` 缺省 `all`；`instrument` 可选（乐器 slug 过滤）。
 fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
     let kind = arg_str(call, "kind").unwrap_or("all");
     if !matches!(kind, "system" | "user" | "all") {
@@ -6350,23 +4953,14 @@ fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_apply_preset`（提案路径；`autoMerge: true` 可一次调用落 main）。
-///
-/// 跳过的发送 / 宏不静默丢弃：写进提案描述（提案摘要随响应回传）。
 fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let preset_id = arg_str(call, "presetId")
         .ok_or_else(|| Fault::invalid_param_msg("`presetId` 必须是字符串"))?;
     let preset = preset::resolve_preset(&domain.embedded_presets, preset_id)?;
     let categories = preset::parse_categories(call.arguments.get("categories"))?;
-    // T-FIX-2003912：trackId / presetId / categories 的纯校验先于 NO_ACTIVE_PROJECT，
-    // 无工程时坏 preset 先报自己的参数错误（成功路径语义不变）。
     let project = require_active(domain)?;
-    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
-    // （可并存，并存必须指向同一条轨）。解析放在纯校验之后，保住 2003912 的报错顺序。
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
-    // T-FIX-661：套用期就判 SFZ 独占组与逐件链的冲突，⛔ 不把不兼容状态留到
-    // render_master 才整体失败。有效链口径与 build_apply_ops 一致：目标轨已有
-    // 用户逐件链则预置不覆盖，否则用预置自带的 lane_chains。
     let effective_chains = project
         .tracks
         .get(&track_id)
@@ -6401,11 +4995,6 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             plan.macros_skipped
         ));
     }
-    // ⭐ 预制 `cc` 段（初始 CC）：与 `yeban_load_sfz.initialCc` 同一语义 ——
-    // 域校验已在预制解析期由 `Preset::validate` 用共享实现把过关；这里在
-    // 本次应用含乐器类别时，按**同一条登记构造**（`plan_sfz_registration`）
-    // 备好装载，`apply` 落地提案后登记进会话 registry 并播种（生效种子表
-    // 随回执 `initialCcSeeded` 回报）。不含乐器类别 ⇒ 不播种（如实写进描述）。
     let applies_instrument = plan
         .categories
         .iter()
@@ -6416,9 +5005,6 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         let declared = status["declaredSampleCount"].as_u64().unwrap_or(0);
         let present = status["presentSampleCount"].as_u64().unwrap_or(0);
         let parse_error = !status["parseError"].is_null();
-        // T-FIX-1154: 全缺失（声明 > 0 且 present = 0）或 SFZ 解析失败时，
-        // ⛔ 不得先建一个“可合并”的采样器绑定提案再只报 warning。那会让回执
-        // 看起来像套用成功，而这条轨永远不会发声。部分缺失仍走 warning 路径。
         if instrument_status.is_some() && (parse_error || (declared > 0 && present == 0)) {
             return Err(fault_json!(invalid_param, format!(
                 "预制 `{preset_id}` 的乐器样本不可用（present={present}, declared={declared}{}），拒绝创建可合并的采样器提案；先安装样本包再重试",
@@ -6471,10 +5057,6 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         plan.ops,
         call,
     )?;
-    // ⭐ T-FIX-660：套用即绑定乐器的预制时，样本缺失必须在**套用回执**里响亮可见。
-    // 走既有顶层 `samplerWarnings[]`（与 T-FIX-48 的缺样本预检同一承载面）：
-    // 与“成功但点名”的既有语义一致，预制的设备/路由/宏仍然可用；⛔ 不新造 warning
-    // code、不改广播名册，也不让一次套用被样本部署状态卡死。
     if let Some(status) = &instrument_status
         && preset::requires_sample_pack(status)
         && let Plan::Propose {
@@ -6498,7 +5080,6 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if let Plan::Propose { sfz_load, .. } = &mut drafted {
         *sfz_load = seed_load;
     }
-    // ⭐ T-FIX-563：名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
     if let Plan::Propose {
         resolved_ids: slot, ..
     } = &mut drafted
@@ -6509,10 +5090,6 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_save_preset`（写用户库，不改工程；`plan` 只构造校验好的预制，`apply`
-/// 才写盘，因此 `dryRun` 一个字节都不写 —— 不走 `Plan::Query`，因为 `plan` 阶段
-/// 写盘违反“plan 只读、dryRun 短路”纪律）。
-///
-/// 名重复时响亮拒绝（`overwrite: true` 才覆盖同一标识的文件）。
 fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_id = arg_id(call, "trackId")?;
@@ -6530,11 +5107,6 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let overwrite = arg_bool(call, "overwrite", false);
     let (mut preset, path, overwritten) =
         preset::build_save_preset(project, &track_id, name, scope, overwrite)?;
-    // ⭐ 初始 CC 捕获：轨状态本身不带 CC —— 若本会话登记过这条轨所绑文件
-    // 的装载、且那份装载带 `initialCc`，把初始 CC 抄进预制的 `cc` 段，
-    // 此后 `apply_preset` 能重播同一份种子（存 / 用效果一致）。匹配按内容
-    // 摘要（与 registry 的内容寻址同一把尺）；文件读不到 / 从未装载过 ⇒
-    // 预制不带 `cc` 段（与改前逐字一致），不因此让另存失败。
     {
         let mut arguments = serde_json::Map::new();
         arguments.insert(
@@ -6564,11 +5136,6 @@ fn plan_save_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_preset_bypass`（提案路径；`autoMerge: true` 可一次调用落 main）。
-///
-/// `bypassed = true`：恢复 `previous` 快照，只旁通处理、不换乐器；
-/// `bypassed = false`：按当前 `preset_id` 重新应用该预制；预制带 `cc` 段时
-/// 与 [`plan_apply_preset`] 同口径重播初始 CC 种子（initialCc 合入留项 ——
-/// 此前取消旁通只重应用设备/发送/宏/绑定，CC 种子停留在旁通前的登记上）。
 fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_id = arg_id(call, "trackId")?;
@@ -6595,11 +5162,6 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             "；跳过的宏（超出当前宏位数）：{macros_skipped} 个"
         ));
     }
-    // ⭐ 取消旁通重播初始 CC：`bypassed = false` 是全类别重新应用
-    // （`build_bypass_ops` 内部走 `build_apply_ops`，含乐器类别），因此与
-    // `plan_apply_preset` 走同一条登记构造（`plan_sfz_registration`）备好
-    // 装载，提案落地后登记进会话 registry 并播种（回执 `initialCcSeeded`
-    // 回报）。旁通方向不播种：它恢复应用前快照（含乐器绑定），种子表不归它管。
     let seed_load = if bypassed {
         None
     } else {
@@ -6627,8 +5189,6 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                     Some(Box::new(load))
                 }
             }
-            // `build_bypass_ops` 已先行校验：取消旁通时预制状态与当前预制
-            // 标识必然在册，到不了这一支；防御性地不播种，不新造错误路径。
             None => None,
         }
     };
@@ -6648,7 +5208,6 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_freeze_track`（冻结 S4）：冻结走既有烘焙渲染旁路，只提交一等状态
-/// `Op::SetTrackFrozen`。重复冻结响亮拒绝并给出解冻这一步的修正路径。
 fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_id = arg_id(call, "trackId")?;
@@ -6679,7 +5238,6 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_unfreeze_track`（冻结 S4）：解冻恢复实时渲染，`frozen` 落盘归一回 `None`。
-/// 对未冻结的轨解冻同样响亮拒绝并给出冻结这一步的修正路径。
 fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_id = arg_id(call, "trackId")?;
@@ -6710,27 +5268,17 @@ fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
 }
 
 /// `arguments.includeOps`（缺省 `false`）—— 三个提案类工具共用的**响应形状**开关
-/// `[BASELINE-006]`，见 [`crate::tools::INCLUDE_OPS_PARAM`]。
 fn include_ops(call: &ToolCall) -> bool {
     arg_bool(call, crate::tools::INCLUDE_OPS_PARAM, false)
 }
 
 /// `yeban_render_master`。
-///
-/// **只读**：参数校验 + 从活跃工程构造渲染计划、执行渲染、编码容器字节。
-/// 渲染产物只放在 [`Plan::RenderMaster`] 里，落盘是 `apply` 的事 ——
-/// 因此 `dryRun` 拿到的是**实测**的帧数/字节数/SHA-256，且一个字节都不写盘。
 fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
-    // `sampleRate` 可选：省略时回落工程采样率（audio_config.sample_rate 唯一来源）。
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
-    // 资产字节的唯一来源是会话 CAS 池（`assets/{sha256}`）；`Domain` 自己实现
-    // `render::AssetStore`，因此渲染层不需要认识 `Domain` 的任何内部结构。
     let mut artifact = render::build(project, project_path, &request, domain.now_ms(), domain)
         .map_err(|fault| attach_render_pending(domain, fault))?;
-    // ⭐ `ADR-0020`：逐轨贡献是 `1 + N` 次**额外**渲染（不是 `build` 的一部分），
-    // 因此只在这里按需追加；缺省 `false` 时一位都不多渲染。
     if request.contributions {
         artifact.contributions = Some(
             render::track_contributions(
@@ -6750,13 +5298,8 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_render_master_start`：只校验参数并算出成本预告；**不渲染、不落盘**。
-///
-/// 真正的后台启动在 [`apply_render_start`]；因此 `dryRun` 不启动线程。
 fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    // 与同步 `plan_render_master` 同一份 `render::validate_with_sample_rate`
-    //（`sampleRate` 可选、省略时回落工程采样率）：异步路径与同步路径的参数语义
-    // 不可能漂移。输出路径护栏也在 `render::build` 里复用同一条，不在本层另写一套。
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
     let contributions = render_task::ContributionsPlan::for_project(project, &request);
     Ok(Plan::RenderMasterStart {
@@ -6780,9 +5323,6 @@ fn plan_render_master_status(domain: &Domain, call: &ToolCall) -> Result<Plan, F
 
 /// `yeban_merge_proposal`。
 fn plan_merge(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    // 活跃工程前提先于参数/提案查找：没有工程时，merge 的语义是“没有可合并的工程”，
-    // 不是“提案不存在”。否则恢复链会按 PROPOSAL_NOT_FOUND 指向只读的 list，
-    // 而 list 在无工程时合法返回空列表，调用方永远绕不回来（T-FIX-1109）。
     require_active(domain)?;
     merge_plan(
         domain,
@@ -6792,16 +5332,11 @@ fn plan_merge(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// 合并计划的**唯一**构造点：身份查找 + 缺省提交信息口径。
-///
-/// 工具面（[`plan_merge`]）与宿主面（[`apply_host_plan`] 的 `MergeProposal` 臂）共用它 ——
-/// 缺省那句 `"merge proposal {proposal_id}"` 因此只有一处（`documented_arg_coverage.rs`
-/// 的缺省轴钉的就是这一处）。
 fn merge_plan(
     domain: &Domain,
     proposal_id: EntityId,
     commit_message: Option<String>,
 ) -> Result<Plan, Fault> {
-    // 宿主面也走这里：无论工具还是抽屉，无工程都必须是 NO_ACTIVE_PROJECT。
     require_active(domain)?;
     let snapshot = domain
         .proposal(&proposal_id)
@@ -6814,25 +5349,6 @@ fn merge_plan(
 }
 
 /// **提案分支的干跑形态**（T-FIX-259 盲听接线的提案来源读口）：
-/// 把"合并这条提案**之后**的工程"算出来给调用方看，**一位都不改**真实状态。
-///
-/// ## 为什么走 [`Plan::project_after`] 而不是另写一份模拟
-///
-/// [`Plan::project_after`] 的 `Merge` 臂在**克隆体**上模拟（`simulate_merge`），
-/// 与真做共用同一套施加机制 ⇒ "预览"与"真合并"**不可能**漂移 —— 盲听听到的分支
-/// 与用户将来采纳的分支因此是同一个东西。⛔ 不在这里第二份实现 op 施加。
-///
-/// ## 边界
-///
-/// * **只读**：本函数不推进 `apply_revision`、不产生提交、不动提案记录
-///   （`Plan::Merge` 只是构造出来做模拟的载体，从未被施加）。
-/// * `Ok(None)` ＝ "工程内容不变"（[`Plan::project_after`] 的口径）：这条提案
-///   模拟后与活跃工程相同 ⇒ 盲听没有可对比的第二分支，调用方按空态处理。
-/// * 身份非法 / 提案不存在 → 逐字 [`Fault`]（与 [`plan_merge`] 同一张嘴）。
-///
-/// # Errors
-///
-/// [`plan_merge`] 的查找失败与 [`simulate_merge`] 的 op 施加冲突，都原样透出。
 pub fn proposal_project_after(
     domain: &Domain,
     proposal_id: &str,
@@ -6844,7 +5360,6 @@ pub fn proposal_project_after(
 
 /// `yeban_reject_proposal`。
 fn plan_reject(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    // 与 merge 同一条前提顺序：无工程 → NO_ACTIVE_PROJECT，再谈 proposalId。
     require_active(domain)?;
     reject_plan(
         domain,
@@ -6859,12 +5374,7 @@ fn reject_plan(
     proposal_id: EntityId,
     reason: Option<String>,
 ) -> Result<Plan, Fault> {
-    // 宿主放弃也走这里，前提与工具面相同。
     require_active(domain)?;
-    // ⭐ T-FIX-1104：`reason` 的契约是非空（tools.rs 的参数说明逐字写着），
-    // 但此前只有 `None` 会走缺省文本，空串 / 纯空白原样进 `Plan::Reject` 并
-    // 被归档成一条空 resolution ⇒ 用户看到"已拒绝"却不知道为什么。
-    // 缺失（`None`）仍保留既有缺省行为；只有在场的空/空白值才响亮拒绝。
     if reason
         .as_deref()
         .is_some_and(|value| value.trim().is_empty())
@@ -6886,12 +5396,7 @@ fn reject_plan(
 }
 
 /// 宿主字符串身份 → `(身份, 记录)`（**只读**；供 `apply_host_action` 的 op 名单预读）。
-///
-/// 解析走 [`parse_id`]、查找与"找不到"的载荷走 [`proposal_not_found`] —— 两者都是
-/// 工具面在用的那两个函数，界面上因此不可能出现"工具说不存在、按钮却说成功"。
 fn proposal_for_host(domain: &Domain, proposal_id: &str) -> Result<(EntityId, Proposal), Fault> {
-    // 宿主的预览 / op 预读 / 施加三处都先走这里；无工程必须与工具面同一句
-    // NO_ACTIVE_PROJECT，不能先掉进“提案不存在”的只读恢复链。
     require_active(domain)?;
     let id = parse_id(proposal_id, "proposalId")?;
     let snapshot = domain
@@ -6901,13 +5406,6 @@ fn proposal_for_host(domain: &Domain, proposal_id: &str) -> Result<(EntityId, Pr
 }
 
 /// `PROPOSAL_NOT_FOUND` 的载荷（带上已知提案，便于调用方自纠）。
-///
-/// ⭐ `#177` 坑⑥'：这句注释此前**在撒谎** —— `data` 只有 `{proposalId}`，
-/// 而它承诺的是"带上已知提案"。现在兑现：`knownProposals` 是**未合并**提案的
-/// 摘要（与 `yeban_list_proposals` 的 `proposals[]` 同一份 `Proposal::summary()`，
-/// 顺序同 (createdAt, proposalId)），外加 `knownCount` / `listTool` 与
-/// `reason: "proposalNotFound"`。提案表就在本层（`Domain::proposals`，打开时已从容器恢复），
-/// 本层直接可达 ⇒ 不需要改注释的诚实版本（没有出现"不可达"的情形）。
 fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
     let mut open: Vec<&Proposal> = domain
         .proposal_ids()
@@ -6931,20 +5429,9 @@ fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
             "listTool": "yeban_list_proposals",)
 }
 
-// ---------------------------------------------------------------------------
-// ADR-0001 D46 的三类扩展能力的 plan（只读）
-// ---------------------------------------------------------------------------
-
 /// `yeban_edit_automation` [ADR-0001 **D46** 第 1 类能力]。
-///
-/// 读的一半走**唯一求值入口**（`automation_value_at`），写的一半走
-/// [`Op::SetAutomationPoint`]；两者都在 [`automation::plan`] 里完成（因此 `dryRun`
-/// 拿到的是**同一份**规划数据）。
 fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
-    // （可并存，并存必须指向同一条轨）；`trackId` 不再必填。解析出的身份随
-    // `AutomationEdit.resolved_ids` 带到响应（`data.resolvedIds`）。
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
     let mut edit = automation::plan(project, &call.arguments, track_id)?;
@@ -6955,18 +5442,6 @@ fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
 }
 
 /// `yeban_query_engine_state` [ADR-0001 **D46** 第 2 类能力]（**只读**）。
-///
-/// 三份状态的来源见 [`engine_state`] 的模块文档：采样率读工程、走带读
-/// `SessionRuntimeState`、缓冲读宿主注入的镜像。本函数**不**碰文件系统、**不**改状态。
-///
-/// 可选的 `since` 是**读数游标**（客户端上一个见过的 `readingsRevision`）：给了它，
-/// 响应里就多一段 `readingsStream`（只含游标之后注入的读数）。缺省 ⇒ 形状不变。
-///
-/// ⭐ `#177` 坑⑪：`session.undoCursor` 之前取 `undo_state().undone()`（**已撤销**步数），
-/// 而 `yeban_undo` 响应给的是 `before.undoable`（**还能撤销**步数）⇒ 同一会话读到
-/// `0` 与 `1` 两个不同的数。现在两处都取**同一个**函数
-/// （[`Domain::undo_display`] 的 `undoable`）⇒ 游标口径 = "已应用的 op 数"（从根算起
-/// 的位置），它**等于**还能撤销的步数（每次提交一条 op）。判据见 `tests/trap_177.rs`。
 fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let track_id = match call.arguments.get("trackId") {
@@ -6999,20 +5474,6 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
 }
 
 /// `yeban_launch_scene`（`#290`）：解析场景 + 检查宿主口 + 组一条待排队请求。
-///
-/// ## 为什么这不是“只读”
-///
-/// 它不改工程文档（[`Plan::mutates_project`] = `false`），但**真的会改变会话/引擎
-/// 运行态**：`apply` 把请求放进宿主队列，宿主下一次心跳会把它送进引擎的
-/// `EngineRuntime::queue_scene_launch`。因此 `ToolSpec` 按最坏情况声明
-/// `SideEffect::ProjectState`（`dryRun` 必须短路），而 `apply_revision` **不**推进
-/// （界面没有可重投影的东西）。
-///
-/// ## 形态 B 的响亮拒绝
-///
-/// 独立 stdio 进程没有引擎，也永远没人调用 [`Domain::attach_scene_launch_host`]
-/// ⇒ 这里返回 `CONFLICT` + `reason:"engineUnavailable"`，⛔ **不**返回
-/// `success` + `engine:null`（那会静默成功）。
 fn plan_launch_scene(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let scene_id_text = arg_str(call, "sceneId").ok_or_else(|| {
@@ -7046,36 +5507,6 @@ fn plan_launch_scene(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_list_proposals` `[#176]`（**只读**）。
-///
-/// ## 它解决的是哪一个坑
-///
-/// `#174` 的外部 agent 试跑：`yeban_edit_notes` 只回一次 `proposalId`，之后
-/// **没有任何工具能列出未合并的提案**（`grep -rn "list_proposals"` = 0）⇒
-/// 调用方一旦漏读响应，提案就永久成孤儿。这里把它变成**可发现**的读面。
-///
-/// ## 三条口径
-///
-/// 1. **只列未合并的**（`status == open`）：`merged` / `rejected` 都不算
-///    "还需要 merge"，把它们混进来会让"合并后列表变空"这条读数变成假话；
-/// 2. **没有提案是正常状态**：`proposals: []` + 一句 `note`，⛔ 不报错
-///    （空列表也是答案；"没有活跃工程"同样返回空列表 —— 提案本来就不存在）；
-/// 3. **顺序 = (createdAt, proposalId) 升序**：`createdAt` 由注入时钟给，
-///    同毫秒时用 `proposalId`（ULID，字典序 = 创建序）打破平局 ⇒ 读数稳定。
-///
-/// ⭐ **跨进程恢复已落地**（T-FIX-43）：未合并提案随工程容器落盘
-/// （`proposals.json` 段），打开时恢复进 [`Domain::proposals`] —— 本工具
-/// 读到的就是恢复后的集合。这条口径写在工具描述里，判据
-/// `tests/props_176.rs` 把描述钉成如实读数；恢复行为本身由
-/// `unmerged_proposal_survives_save_and_reopen_and_merges` 等判据钉住。
-/// 已合并 / 已拒绝的记录仍只住在会话内（它们的事实由 `history.dag`
-/// 的合并提交承担），不在恢复面里。
-/// `yeban_audition_proposal`：对未合并提案做 **dryRun 试听**。
-///
-/// 提案分支用 [`proposal_project_after`] 在克隆体上模拟（与真 merge 同一套
-/// `simulate_merge`，⛔ 不另写一份 op 施加），随后复用
-/// [`render::build`] 的**同一条**渲染路径把前 `seconds` 秒渲染成 24-bit WAV。
-/// 渲染产物只在 `RenderArtifact.bytes` 里，`apply` 不写盘 ⇒ 工程、提案记录、
-/// 提交图谱一位都不动。
 fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     require_active(domain)?;
     let proposal_id = arg_str(call, "proposalId").ok_or_else(|| {
@@ -7153,11 +5584,6 @@ fn plan_audition_proposal(domain: &Domain, call: &ToolCall) -> Result<Plan, Faul
 }
 
 fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    // T-FIX-419：`yeban_load_plugin` 以 `autoMerge:false` 创建的提案 kind 是
-    // `"plugin"`，必须能被它自己的过滤入口按 kind 列出。
-    // T-FIX-1148：`preset` 同上。
-    // T-FIX-2004528：类别词表**不再在这里另抄一份** —— 校验与恢复共用
-    // `proposal::canonical_kind`，规范表只有 `proposal::PROPOSAL_KINDS` 一处。
     let wanted = match arg_str(call, "kind") {
         Some(kind) => match canonical_kind(kind) {
             Some(known) => Some(known),
@@ -7173,7 +5599,6 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         },
         None => None,
     };
-    // 顺序**不在这里**定义：`open_proposals` 是唯一的排序口径（界面的抽屉走同一个读面）。
     let open: Vec<&Proposal> = domain
         .open_proposals()
         .into_iter()
@@ -7185,8 +5610,6 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .map(|(index, record)| {
             let mut entry = record.summary();
             if let Value::Object(fields) = &mut entry {
-                // `index` 是**本次**返回顺序里的 1 起始序号（与 `createdAt` 一起回答
-                // "这是第几个提案 / 什么时候建的"）。
                 fields.insert("index".to_owned(), Value::from(index as u64 + 1));
             }
             entry
@@ -7208,7 +5631,6 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         data: serde_json::json!({
             "proposals": proposals,
             "openCount": proposals.len(),
-            // 全部记录数（含 merged / rejected）—— 与 `openCount` 的差就是"历史提案"。
             "totalCount": domain.proposal_count(),
             "mergeTool": "yeban_merge_proposal",
             "note": note,
@@ -7217,11 +5639,6 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
 }
 
 /// `yeban_import_audio` [ADR-0001 **D46** 第 3 类能力]。
-///
-/// 资产池的读法**复用** [`render::AssetStore`]（[`Domain`] 自己实现它），
-/// 因此"池里有什么字节"只有一个事实源。
-/// `yeban_export_diagnostics`：**不**要求活跃工程 —— 出问题时常常连工程都打不开，
-/// 而日志与环境信息恰恰最该能采。
 fn plan_export_diagnostics(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let export = diagnostics::plan(&call.arguments, _domain.active_path())?;
     Ok(Plan::Diagnostics {
@@ -7238,21 +5655,8 @@ fn plan_import_audio(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_list_instruments`（**只读**，审计 `N13`）：枚举会话 SFZ registry。
-///
-/// 装载进 registry 的乐器此前**没有任何枚举入口**（拿到 `instrumentId` 只能靠
-/// 记 `yeban_load_sfz` 的响应）⇒ 调用方一旦丢了 id 就得重载文件。这里照
-/// `yeban_list_proposals` 的同一形状回清单：**不要求活跃工程**（registry 是
-/// 会话态，与工程无关），空 registry 回 `instruments: []` ＋ `note`（⛔ 不报错）。
-///
-/// ⭐ B7 **目录模式**：给可选实参 `directory` 时不查会话 registry，改扫磁盘
-/// 目录（见 [`plan_list_instruments_directory`]）——绑定/装载**之前**就能看见
-/// 「本地有哪些 SFZ、每件声明的样本有几个在盘上、几个缺失」。缺这个信号时，
-/// 登记式分发（`assets/samples/manifest.json` 的 `policy`：官方仓库不随包
-/// 分发采样字节）的库绑上轨才在装载后报 `sfzSamplesUnreadable`，为时已晚。
 fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     if let Some(directory) = arg_str(call, "directory") {
-        // 默认不能静默：目录模式与效果参数发现面是两件事，同给会让人以为
-        // 目录里也有参数表 ⇒ 响亮拒绝。
         if arg_bool(call, "includeEffectParams", false) || arg_str(call, "effectGroup").is_some() {
             return Err(
                 fault_json!(invalid_param, "`includeEffectParams` / `effectGroup` 只属于会话模式; 目录模式不返回效果参数表"
@@ -7293,9 +5697,6 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
             instruments.len()
         )
     };
-    // 空串不是"没给"：它是未知分组（ISS-MX3CEO0Q-644A0A）。默认不能静默——
-    // 旧写法 `filter(|group| !group.is_empty())` 把 `effectGroup:""` 吃成 None，
-    // 既绕过了下面的未知分组拒绝，也让隐含的 `includeEffectParams` 不触发。
     let requested_group = arg_str(call, "effectGroup");
     if let Some(group) = requested_group
         && crate::effect_params::EFFECT_GROUPS
@@ -7366,12 +5767,9 @@ fn plan_list_instruments(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault
 }
 
 /// 目录模式下算作**样本文件**的扩展名（小写比较）。样本不是乐器定义，
-/// ⛔ 不进 `instruments`、⛔ 不算「不支持」——它们由每件 SFZ 的
-/// present/missing 计数点名；这里只报一个总数供对账。
 const LIST_DIRECTORY_SAMPLE_EXTENSIONS: [&str; 6] = ["wav", "flac", "ogg", "mp3", "aif", "aiff"];
 
 /// 递归收集 `root` 下的全部普通文件（路径升序，确定性）。读目录失败
-/// ⇒ 响亮 `IO_ERROR`（⛔ 不静默跳过子目录，否则计数会悄悄少算）。
 fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
     let mut files = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -7398,8 +5796,6 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
             match file_type {
                 Some(kind) if kind.is_dir() => stack.push(path),
                 Some(kind) if kind.is_symlink() => {
-                    // 符号链接只按它指向的目标定性：指向目录 ⛔ 不跟随
-                    // （防环）；指向普通文件按文件计。
                     if std::fs::metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
                         files.push(path);
                     }
@@ -7413,9 +5809,6 @@ fn collect_directory_files(root: &Path) -> Result<Vec<PathBuf>, Fault> {
 }
 
 /// 一件磁盘 SFZ 的目录模式条目：**只解析文本、只 stat 样本，⛔ 不解码**。
-///
-/// 读不到 / 非 UTF-8 / 解析失败的 SFZ 仍占一条，带 `parseError` 点名原因
-/// （⛔ 不静默丢弃——调用方要能区分「目录里没有这件乐器」与「有但坏了」）。
 fn directory_instrument_entry(path: &Path) -> Value {
     let base = serde_json::json!({
         "path": path.display().to_string(),
@@ -7463,9 +5856,6 @@ fn directory_instrument_entry(path: &Path) -> Value {
             return fail(&mut entry, format!("SFZ 解析失败: {detail}"));
         }
     };
-    // 声明样本按**解析后路径**去重（`sample_path()` 已拼 `default_path=`，
-    // `resolve_sample_path` 再做分隔符归一与相对解析，与装载侧同一口径）；
-    // 内建静音与空 `sample=` 不是文件，⛔ 不计入声明数。
     let mut declared: BTreeSet<PathBuf> = BTreeSet::new();
     let mut rejected: Vec<String> = Vec::new();
     for region in instrument.regions() {
@@ -7506,13 +5896,6 @@ fn directory_instrument_entry(path: &Path) -> Value {
 }
 
 /// `manifest.json`（样品根目录）逐文件 stat 的 present/missing 对账（B7）。
-///
-/// 清单条目的 `relative_path` 是**仓库相对**路径（如
-/// `assets/samples/<库>/…`），而 `directory` 可能是仓库根、样品根或单个
-/// 乐器根中的任何一层 ⇒ 每条按三档候选解析（清单原样 / 乐器根基名＋后缀 /
-/// 后缀原样），任一候选是普通文件即算 present，全不中算 missing。
-/// 清单本身读不到 / 不是 JSON / 没有 `items` 数组 ⇒ 回带 `error` 的对象
-/// 点名，⛔ 不静默当作「无清单」。
 fn directory_manifest_report(root: &Path, manifest_path: &Path) -> Value {
     let fail = |message: String| {
         serde_json::json!({
@@ -7545,7 +5928,6 @@ fn directory_manifest_report(root: &Path, manifest_path: &Path) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    // 每件乐器：(present, missing)。
     let mut per_instrument: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut total_present = 0usize;
     let mut total_missing = 0usize;
@@ -7616,17 +5998,6 @@ fn directory_manifest_report(root: &Path, manifest_path: &Path) -> Value {
 }
 
 /// `yeban_list_instruments` 的**目录模式**（B7，只读）。
-///
-/// 语义逐条：
-/// - 目录不存在 ⇒ `IO_ERROR`（`reason=listDirectoryNotFound`）；给的是
-///   普通文件 ⇒ `IO_ERROR`（`reason=listDirectoryNotDirectory`）；空串
-///   ⇒ `INVALID_PARAMETER_RANGE`。⛔ 不把「路径写错」报成空清单。
-/// - 空目录（无 SFZ）⇒ 成功回 `instruments: []` ＋ `count: 0` ＋ `note`
-///   点名目录为空（与空 registry 同口径：没乐器不是错误，但必须说清）。
-/// - 不支持的文件（非 SFZ、非样本音频、非根 `manifest.json`）⛔ 不进
-///   清单、⛔ 不报错，但计数 `unsupportedFileCount` 并给例子点名。
-/// - 根目录有 `manifest.json` 时附 `manifest` 对账（逐文件 stat 的
-///   present/missing，见 [`directory_manifest_report`]）。
 fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
     if directory.trim().is_empty() {
         return Err(
@@ -7724,10 +6095,6 @@ fn plan_list_instruments_directory(directory: &str) -> Result<Plan, Fault> {
 }
 
 /// 扫描行的 ARA 能力列（`descriptor.ara` 的 JSON 形状）。
-///
-/// 模块打不开 / 无 ARA factory ⇒ `null`（不阻塞扫描、不记入模块 `error`，
-/// 与 host 层 `PluginDescriptor.ara` 的口径一致）；否则给 factory 名、
-/// 版本、factoryId 与可分析内容类型（`yeban_scan_plugins` 的 `ara` 列）。
 #[cfg(test)]
 fn ara_factory_json(descriptor: &yeban_plugin_host::PluginDescriptor) -> Value {
     match &descriptor.ara {
@@ -7742,17 +6109,6 @@ fn ara_factory_json(descriptor: &yeban_plugin_host::PluginDescriptor) -> Value {
 }
 
 /// `HostError` → `Fault`（与 `ara_host_error` 同一条映射：打不开库 ⇒
-/// `IO_ERROR`，其余 ⇒ `INVALID_PARAMETER_RANGE`）。
-/// P0-5：插件路径准入门（`yeban_ara_bind` 使用；`yeban_load_plugin` 已在派发处
-/// 按 VST3 只接 GUI 的裁决硬拒，不再走到这里）。
-///
-/// 外部实参 `pluginPath` 在交给宿主 `dlopen` 之前必须先过
-/// [`Host::validate_plugin_path`]（形态＋`canonicalize`＋白名单根
-/// containment）；不过门 ⇒ `INVALID_PARAMETER_RANGE` +
-/// `pluginPathNotAllowed` 响亮拒绝，不许放行到加载层再报错。
-/// 调用点在工具真正加载插件的那一步：`yeban_ara_bind` 的 plan 不打开
-/// 插件，但解码输入 WAV 会消耗大内存，故在 plan 解码之前先验，apply
-/// 打开会话前再验一次（纵深防御）。
 fn guard_plugin_path(path: &str) -> Result<(), Fault> {
     Host::validate_plugin_path(path)
         .map(|_| ())
@@ -7771,24 +6127,13 @@ fn ara_host_error(error: HostError) -> Fault {
 }
 
 /// 没有 ARA 会话时的 Fault（`reason: araSessionNotFound` + 已登记 id 清单，
-/// 与 `yeban_render_sfz_wav` 的"乐器不存在"同一口径）。
 fn ara_session_not_found(domain: &Domain, session_id: &str) -> Fault {
     fault_json!(invalid_param, format!("没有 ARA 会话 `{session_id}`"), "reason": "araSessionNotFound",
             "loadedSessionIds": domain.ara_session_ids(),)
 }
 
 /// `yeban_ara_bind`：把一段音频 wav 绑定到 ARA 插件（只做实参校验 + 解码）。
-///
-/// **不打开插件**：打开会话（模块加载、ARA 绑定、文档图构建）是 `apply`
-/// 的事，与 `yeban_load_sfz`（plan 解析、apply 登记）同一条切分。
-/// **不要求活跃工程**（会话 registry 与工程无关；SFZ 装载同款口径）。
-///
-/// 实参：`pluginPath`（必填）、`pluginId`（可选，不给取首个 ARA 类）、
-/// `wavPath`（必填）、`tempoBpm`（可选，缺省 120，须 > 0）、
-/// `loopIterations`（可选，缺省 1，须 ≥ 1 且 ≤ `MAX_LOOP_ITERATIONS`）、`muted`（可选，缺省 false）。
 fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    // T-FIX-25 / #24.5：会话数上限在 plan 阶段就查（早于解码 wav / 打开插件），
-    // 超限响亮拒绝，不浪费资源、不静默替换旧会话。
     if !ara_session_limit_allows(domain.ara_sessions.len()) {
         return Err(
             fault_json!(invalid_param, format!("ARA 会话数已达上限 {MAX_ARA_SESSIONS}，请先解绑（yeban_ara_unbind）再绑定"), "reason": "araSessionLimitReached",
@@ -7810,18 +6155,14 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             return Err(Fault::invalid_param_msg("`tempoBpm` 须为数字"));
         }
     };
-    // 有限正数：NaN 与 inf 都不是合法速度（JSON 极大指数可解析成 inf）。
     if !tempo_bpm.is_finite() || tempo_bpm <= 0.0 {
         return Err(Fault::invalid_param_msg("`tempoBpm` 须为有限正数"));
     }
-    // 与 `parse_steps` 同一条下界 1 口径：0 / 负数都点名 1..=4096，不写“非负整数”。
     let loop_expected = format!("1..={}", yeban_plugin_host::ara::MAX_LOOP_ITERATIONS);
     let loop_iterations =
         arg_u64_in(&call.arguments, "loopIterations", 1, &loop_expected)?.unwrap_or(1);
     let loop_iterations = usize::try_from(loop_iterations)
         .map_err(|_| Fault::invalid_param_msg("`loopIterations` 超出范围"))?;
-    // ⭐ T-FIX-351：上限与宿主共用**同一个常量**（`MAX_LOOP_ITERATIONS`）。
-    // 在 plan 阶段就拒，避免 `apply` 里先展开十亿个 region 描述把进程打死。
     if loop_iterations > yeban_plugin_host::ara::MAX_LOOP_ITERATIONS {
         return Err(Fault::invalid_param_msg(format!(
             "`loopIterations` 须 ≤ {}（收到 {loop_iterations}）",
@@ -7829,14 +6170,9 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         )));
     }
     let muted = arg_bool(call, "muted", false);
-    // P0-5：插件路径准入门必须早于 `decode_wav_to_pcm`。非法 `pluginPath`
-    // 在 plan / dryRun 阶段就响亮拒绝，既不把它放行到 apply，也不让它
-    // 先诱发一次全量 WAV 解码（大文件可打爆内存）。
     guard_plugin_path(plugin_path)?;
     let active_bytes: u64 = domain.ara_session_bytes.values().copied().sum();
     let (pcm, estimated_bytes) = ara::decode_wav_to_pcm(Path::new(wav_path), active_bytes)?;
-    // P0-5：插件路径校验已在解码之前完成（见上），plan 不打开插件；
-    // apply 在 `AraSession::open`（dlopen）之前仍会再验一次（纵深防御）。
     Ok(Plan::AraBind {
         plugin_path: plugin_path.to_owned(),
         plugin_id,
@@ -7850,11 +6186,6 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_ara_query`：ARA 会话的分析状态与内容查询（只读）。
-///
-/// 会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`。
-/// 内容不可用时**不**报错：响应里 `analysisAvailable: false` + `notesError`
-/// 如实说明 —— 状态查询工具的职责是报状态，不是把"未完成"当失败
-/// （PitchNet 无头流程从不发布 Notes 内容，见 `AraSession` 的分析门注释）。
 fn plan_ara_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let session_id = arg_str(call, "sessionId")
         .ok_or_else(|| Fault::invalid_param_msg("`sessionId` 是必填实参"))?;
@@ -7902,19 +6233,12 @@ fn plan_ara_query(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_ara_render`：把已绑定 ARA 会话离线渲染成 WAV（只校验实参 +
-/// 会话存在；渲染 + 编码 + 落盘是 `apply` 的事）。
-///
-/// 实参：`sessionId`（必填）、`outPath`（必填）、`blockFrames`
-/// （可选，缺省 1024，须在 1..=4096 内，与激活上限一致）。
 fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let session_id = arg_str(call, "sessionId")
         .ok_or_else(|| Fault::invalid_param_msg("`sessionId` 是必填实参"))?;
     let out_path =
         arg_str(call, "outPath").ok_or_else(|| Fault::invalid_param_msg("`outPath` 是必填实参"))?;
     let out_path_buf = PathBuf::from(out_path);
-    // T-FIX-1023：无活跃工程也必须过门 —— 盘上的 .yeban / .yeban.lock 与目录目标
-    // 不因"没开工程"而失去保护；ARA 产物固定 WAV。放在会话查找之前，保证任何
-    // `yeban_ara_render` 调用都不会先走到会话/插件分支再发现落点危险。
     store::guard_file_output(&out_path_buf, domain.active_path(), "wav")?;
     if domain.ara_session(session_id).is_none() {
         return Err(ara_session_not_found(domain, session_id));
@@ -7933,9 +6257,6 @@ fn plan_ara_render(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_ara_unbind`：解绑并释放一个已绑定的 ARA 会话（T-FIX-25 / #24.5）。
-///
-/// 实参只有 `sessionId`（必填）；会话不存在 ⇒ [`ara_session_not_found`]（纯校验，
-/// 与 query / render 同款）。真正的 `remove` 在 `apply`（只动会话态 registry）。
 fn plan_ara_unbind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let session_id = arg_str(call, "sessionId")
         .ok_or_else(|| Fault::invalid_param_msg("`sessionId` 是必填实参"))?;
@@ -7948,7 +6269,6 @@ fn plan_ara_unbind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_ara_bind` 的施加参数（clippy 形参上限 7 个；字段与
-/// `Plan::AraBind` 一一对应，施加臂由变体字段原样构造）。
 struct AraBindRequest {
     plugin_path: String,
     plugin_id: Option<String>,
@@ -7961,10 +6281,6 @@ struct AraBindRequest {
 }
 
 /// `yeban_ara_bind` 的施加：打开 ARA 会话并登记进会话 registry。
-///
-/// sessionId 在**打开成功后**才消耗序号（打开失败不消耗，与 SFZ 的
-/// "复用不消耗 id"同一精神：失败调用不污染 id 序列）。片段名取 wav
-/// 文件 stem；persistent_id 取 `{sessionId}-clip`（文档内唯一）。
 fn apply_ara_bind(domain: &mut Domain, request: AraBindRequest) -> Result<ToolResponse, Fault> {
     let AraBindRequest {
         plugin_path,
@@ -7994,8 +6310,6 @@ fn apply_ara_bind(domain: &mut Domain, request: AraBindRequest) -> Result<ToolRe
         loop_iterations,
         muted,
     };
-    // P0-5：打开会话即 dlopen，之前必须再过一次插件路径准入门
-    // （plan 已在解码前验过；apply 也可能被单独调用，同一函数同一口径）。
     guard_plugin_path(&plugin_path)?;
     let session = AraSession::open(&plugin_path, plugin_id.as_deref(), clip, placement)
         .map_err(ara_host_error)?;
@@ -8021,12 +6335,7 @@ fn apply_ara_bind(domain: &mut Domain, request: AraBindRequest) -> Result<ToolRe
 }
 
 /// `yeban_ara_unbind` 的施加：从会话 registry 移除并释放会话（T-FIX-25）。
-///
-/// `BTreeMap::remove` 返回的 `AraSession` 在本函数末尾被 drop —— 插件实例持有的
-/// 文档图 / 模块资源随之释放，这就是"解绑并释放会话"。只动会话态，不碰工程、不落盘；
-/// 解绑后该 sessionId 立即不可用（query / render / 再次 unbind 都报会话不存在）。
 fn apply_ara_unbind(domain: &mut Domain, session_id: &str) -> Result<ToolResponse, Fault> {
-    // plan 已校验存在；这里再判一次是防御性的（apply 可能被单独调用）。
     let released = some_or_return!(
         domain.ara_sessions.remove(session_id),
         Err(ara_session_not_found(domain, session_id))
@@ -8043,11 +6352,6 @@ fn apply_ara_unbind(domain: &mut Domain, session_id: &str) -> Result<ToolRespons
 }
 
 /// `yeban_ara_render` 的施加：离线渲染 + f32 WAV 编码 + 原子落盘。
-///
-/// 落盘走 [`store::write_project_atomic`]（`ARCH-SEC-004`，与 SFZ 导出
-/// 同款）。渲染后另取文档 blob 计 SHA-256 回传供对账：blob 字节本身
-/// 不进工程 JSON（CAS 口径；会话态无工程可附，blob 存取往返由插件
-/// 宿主集成测试覆盖）。
 fn apply_ara_render(
     domain: &mut Domain,
     session_id: &str,
@@ -8056,7 +6360,6 @@ fn apply_ara_render(
 ) -> Result<ToolResponse, Fault> {
     let session = match domain.ara_sessions.get_mut(session_id) {
         Some(session) => session,
-        // `None` 臂里没有悬着的可变借用，可以再不可变借 domain 报结构化原因。
         None => return Err(ara_session_not_found(domain, session_id)),
     };
     let total_frames = session.clip_frames();
@@ -8082,17 +6385,6 @@ fn apply_ara_render(
 }
 
 /// 把插件宿主错误折成 MCP 故障：库打不开仍是 `IO_ERROR`；参数形态错误仍是
-/// `INVALID_PARAMETER_RANGE`；其余插件验证/实例化/总线失败是插件故障，用
-/// `RENDER_FAILED` 表达（现有 `ErrorCode` 词表没有插件专用码）。
-///
-/// 根因留在 `message`（`HostError::InstantiationFailed` 的 `Display` 已带失败类与
-/// `tresult`）；`data` 保持原有 `reason` / `pluginPath` / `pluginId` 三键，⛔ 不为
-/// 本单新增词表键（避免拖 `fault_vocabulary` 的冻结面）。
-///
-/// ⚠ 生产路径**没有**调用者（T-FIX-2004984）：`yeban_load_plugin` 在派发处按 VST3
-/// 只接 GUI 的既有裁决返回 `vst3_gui_only_fault`，原先的 `plan_load_plugin` 已删除。
-/// 本函数只剩判据 `plugin_instantiation_failure_uses_render_failed_not_parameter`
-/// 使用 ⇒ 标 `#[cfg(test)]`，保留映射覆盖，⛔ 不用 `#[allow(dead_code)]` 掩盖。
 #[cfg(test)]
 fn plugin_load_fault(error: HostError, path: &str, class: Option<&str>) -> Fault {
     let code = match &error {
@@ -8108,19 +6400,9 @@ fn plugin_load_fault(error: HostError, path: &str, class: Option<&str>) -> Fault
 }
 
 /// `yeban_export_midi`：把活跃工程交给 `yeban-midi` 的**共享**映射层编字节。
-///
-/// 本函数只拿 `&Domain`（借用检查器保证 `dryRun` 改不了任何状态），且**不碰文件系统**：
-/// 字节留在 [`Plan::ExportMidi`] 里；给了 `path` 也只是在这里过护栏预检，
-/// 真正的落盘是 `apply` 的事（dryRun 只走 `describe` ⇒ 不写盘）。
-///
-/// T-FIX-1131：`path` 可选。不给 = 维持只读 base64 内联契约；给定 = 复用同一份
-/// SMF 字节原子落盘（护栏同 render/stems，拒绝覆盖工程/锁文件），⛔ 不新增
-/// 第二份 SMF 映射/编码实现。
 fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let mut export = export_midi::plan(project)?;
-    // 可选落盘目标：先过与 render/stems 同一把尺子的护栏（工程/锁文件同路径 ⇒ 拒绝）。
-    // 护栏只在有活跃工程时才有比较对象（这里 require_active 已保证有）。
     let path = match arg_str(call, "path") {
         Some(raw) if !raw.trim().is_empty() => {
             let path = PathBuf::from(raw);
@@ -8129,11 +6411,9 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 Some(domain.active_path().expect("require_active 已保证")),
                 &["mid", "midi"],
             )?;
-            // 让回执的 data() 知道这是落盘调用（内联/落盘标志位由它统一派生）。
             export.land_path = Some(path.clone());
             Some(path)
         }
-        // 空串等同未给：维持只读内联契约，不把 "" 当成当前目录写盘。
         _ => None,
     };
     Ok(Plan::ExportMidi {
@@ -8143,12 +6423,6 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_export_musicxml`：把活跃工程交给 `yeban-midi` 的**共享**映射层写 MusicXML 文本。
-///
-/// 本函数只拿 `&Domain`，且**不碰文件系统**：文本留在 [`Plan::ExportMusicxml`] 里；
-/// 给了 `path` 也只是在这里过护栏预检，真正的落盘是 `apply` 的事。
-/// （与 `plan_export_midi` 同一条口径，T-FIX-1131 的 MusicXML 版。）
-/// 落盘目标只接受 `.musicxml` —— 写出器产出的是 MusicXML **文本**，不是 `.mxl` zip，
-/// 把文本写进 `.mxl` 路径会造出一个打不开的压缩文件。
 fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let mut export = export_musicxml::plan(project)?;
@@ -8179,30 +6453,14 @@ fn plan_import_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_import_musicxml`：从磁盘导入 MusicXML / `.mxl` 文件到指定的空 MIDI 片段。
-///
-/// 部件不分轨：全部音符合成单轨（`score_to_parsed_midi` 的 `format=SingleTrack`），
-/// 与 app CLI 的 `--import-musicxml` 同一条映射。
 fn plan_import_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let import = import_musicxml::plan(project, &call.arguments)?;
     Ok(Plan::ImportMusicxml(Box::new(import)))
 }
 
-// ---------------------------------------------------------------------------
-// 本线的 SFZ 两条扩展的 plan（`domain/sfz.rs`）
-// ---------------------------------------------------------------------------
-
 /// `yeban_load_sfz`（**只读**）：读文件 + 解析 + 算摘要。
-///
-/// 身份分配是**内容寻址**的：同一份文本（同一个 SHA-256）已经在会话里装载过
-/// ⇒ 复用它的 `instrumentId` 并如实标 `reused: true`。这样"同一次会话里
-/// 反复装载同一份 SFZ"不会把 registry 撑大，也不会让此前引用该 id 的调用失效。
-///
-/// **不碰工程状态**、**不落盘**。读盘是"装载"这件事本身的语义（与
-/// `yeban_open_project` 的 `plan` 真的读盘同一条口径）。
 fn plan_load_sfz(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    // ⭐ 用户初始 CC（可选）：形状/域两段校验在 `sfz::parse_initial_cc` 里
-    // （与预制 `cc` 段共用同一份域校验），越界响亮拒绝、⛔ 不钳位。
     let initial_cc = sfz::parse_initial_cc(&call.arguments)?;
     let load = plan_sfz_registration(domain, &call.arguments, &initial_cc)?;
     Ok(Plan::LoadSfz {
@@ -8211,25 +6469,16 @@ fn plan_load_sfz(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// 会话 SFZ 登记的计划侧构造（`yeban_load_sfz` 与 `yeban_apply_preset` 的
-/// 播种登记共用一份，⛔ 不许两处各写一份）：路径解析 → 读字节算摘要 →
-/// 内容寻址复用或真装载（带用户初始 CC）。
 fn plan_sfz_registration(
     domain: &Domain,
     arguments: &serde_json::Map<String, Value>,
     initial_cc: &std::collections::BTreeMap<u8, u8>,
 ) -> Result<sfz::SfzLoad, Fault> {
-    // ⭐ 补丁 `P1`：**相对路径**（`assets/samples/<乐器>/…`）先按渲染侧那**四档**
-    // 解析成一份找得到的文件（工程目录 ⇒ 采样库根 ⇒ 仓库根 ⇒ cwd），再交给 `load`。
-    // 修前本行是 `parse_load_arguments(&call.arguments)?`，返回的 `PathBuf` 原样
-    // 进 `fs::read` ⇒ 相对路径必失败，与 `yeban_render_master` 的解析口径不一致。
     let project_dir = domain
         .active_path()
         .and_then(|path| path.parent().map(Path::to_path_buf));
     let (path, sample_hz) = sfz::parse_load_arguments(arguments, project_dir.as_deref())?;
-    // ⭐ 样本读取预算（`maxSampleFiles` / `maxSampleFrames`；缺省 = 合理默认值）。
-    // 与 `yeban_render_master` 的**同一份**解析实现 ⇒ 两个工具对同一条预算说同一句话。
     let limits = sfz::parse_sample_limits(arguments)?;
-    // 先算内容摘要（`load` 内部会算），因此这里先用文件字节判重用。
     let bytes = store::read_bounded_io(&path, 16 * 1024 * 1024).map_err(|error| {
         fault_json!(io_error, format!("读 SFZ 文件失败: {} ({error})", path.display()), "reason": "sfzReadFailed",
                 "path": path.display().to_string(),
@@ -8237,14 +6486,6 @@ fn plan_sfz_registration(
     })?;
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
     let existing = domain.sfz_instrument_by_digest(&digest);
-    // 复用时不覆盖旧条目（见 [`apply_load_sfz`]）⇒ 报告必须照**登记的那份记录**造。
-    // 若这里仍按本次请求重新 `load`：`path` 是本次路径、`sampleHz` 与样本读数也可能
-    // 与登记记录不同（同内容的副本旁边可能有不同的样本文件）⇒ `dryRun` 预览与真做
-    // 对同一份内容说两套数字。内容寻址保证 `id` 相同，因此直接克隆登记记录，只把
-    // `reused` 置真（与 `apply_load_sfz` 对响应的改动一致）。
-    // **代价如实登记**：同一份内容第二次装载时，本次的 `sampleHz`、路径与
-    // `initialCc` 都不生效（`ADR-0016` 的"缺省逐字节"只保护首次登记）——
-    // 回执里的 `initialCc` 回报的是登记时的那份，调用方据此能看出差别。
     let load = match existing {
         Some(instrument) => {
             let mut record = instrument.clone();
@@ -8264,10 +6505,6 @@ fn plan_sfz_registration(
 }
 
 /// `yeban_render_sfz_wav`：用**已装载**的 SFZ 音色把活跃工程的 MIDI 音符导出成 WAV。
-///
-/// **渲染 + 编码都在 `plan` 里完成**（与 `yeban_render_master` 同一条切分）：
-/// 因此 `dryRun` 拿到的是实测帧数 / 字节数 / SHA-256，且一个字节都不写盘。
-/// 落盘是 `apply` 的事。
 fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
@@ -8280,13 +6517,9 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
                 "instrumentId": request.instrument_id,
                 "loadedInstruments": domain.sfz_instrument_ids(),)
     })?;
-    // 输出路径与 `yeban_render_master` **同一条**共享门：WAV 扩展名 + 工程/锁/目录保护。
     store::guard_file_output(&request.path, Some(project_path), "wav")?;
     let (notes, notes_silenced) =
         sfz::collect_notes(project, request.sample_rate, request.note, request.velocity);
-    // ⭐ 空排程诊断：`note` 是**过滤器**（在工程已排程的音符里筛音高），不是单音试听。
-    // 一个音符都没收上来时，输出是合法的全静音 WAV —— 以前调用方只能看到
-    // `peak: 0.0` + `notesScheduled: 0`，分不清"工程里没有 MIDI"和"音高不在这份库里"。
     let notes_in_project = sfz::count_project_midi_notes(project);
     let notes_in_window = notes
         .iter()
@@ -8303,15 +6536,10 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             "noSchedulableNotes"
         })
     } else if notes_in_window == 0 {
-        // ⭐ `peak: 0.0` 的第二种真实成因：音符都排在输出窗口之后
-        // （工程第一句在 32 s，而 `frames` 只给了 2 s）。以前它与"目标音高不存在"
-        // 在回执里长得一模一样。
         Some("allScheduledNotesOutsideWindow")
     } else {
         None
     };
-    // ⚠ `sample=` 的路径语义：相对路径按 SFZ 惯例**相对 SFZ 文件所在目录**解析
-    // （`resolve_sample_path`），因此这里把装载时的路径带下去。
     let sfz_path = instrument.path.clone();
     let outcome = instrument.with_instrument(|parsed| {
         sfz::render(
@@ -8324,14 +6552,6 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             &instrument.initial_cc,
         )
     })??;
-    // 装载报告与试听结果必须**交叉核对**：真实鼓组在仓库里没有样本字节时，
-    // `sample=*silence` 区域会把排程音符吸成 390 条内建静音，而 `render`
-    // 自身的 cache 只看命中区域 ⇒ 看不到「整份乐器一条样本都没读到」。
-    // 这里用 `SfzLoad` 的真实读数补上这一条：零读入 + 有失败 + 全静音试听
-    // ⇒ 在编码前响亮拒绝，⛔ 不写出 9 MB 全零 WAV。
-    // ⭐ 管理侧复验修正（T-FIX-1049）：装载失败只在与排程音符的键/力度范围
-    // 重叠时才算「本该出声却没声源」。与排程无关区域的失败（例如只渲染
-    // `*silence` 音高时另一音高的 `missing.wav`）不得误拒合法的内建静音渲染。
     let loaded_sample_failure_count = if instrument.sample_sources.is_empty() {
         instrument
             .regions
@@ -8354,9 +6574,6 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     if let Some(fault) = sfz::no_source_render_fault(&outcome, loaded_sample_failure_count) {
         return Err(fault);
     }
-    // 编码**复用**与 `yeban_render_master` 同一份实现（`write_master_container`）：
-    // 24-bit PCM + 同一份 TPDF 抖动 + 同一个容器写入器。`with_bext = false` 是
-    // 两者唯一刻意的差别 —— 本工具不写 `bext`（无时间戳）⇒ 同一请求逐字节可复现。
     let (bytes, _container, header_bytes, payload_bytes, _date, _time, _reference, _history) =
         render::write_master_container(
             &outcome.samples,
@@ -8364,7 +6581,6 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             project,
             "wav",
             false,
-            // SFZ 导出恒全程编码 ⇒ 抖动不跳相位（0 = 与此前逐字节相同）。
             0,
             &render::AdmMetadata::empty(),
         )?;
@@ -8391,15 +6607,12 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             sample_reads_truncated: outcome.sample_reads_truncated,
             sample_truncation: outcome.sample_truncation,
             sample_frames_loaded: outcome.sample_frames_loaded,
-            // ⭐ `#223`：四类已知但不生效的区域参数（键进 `unsupported`）。
             notes_with_amplitude: outcome.notes_with_amplitude,
             notes_with_tune_cc: outcome.notes_with_tune_cc,
             notes_with_volume_cc: outcome.notes_with_volume_cc,
             notes_with_sample_span: outcome.notes_with_sample_span,
-            // ⭐ `#273`：多于一条区域命中同一音符（本工具只取第一条）。
             notes_with_multiple_regions: outcome.notes_with_multiple_regions,
             notes_with_pan: outcome.notes_with_pan,
-            // ⭐ 空排程诊断（只在 `notesScheduled == 0` 时进回执的 `notesEmpty`）。
             notes_in_project,
             notes_in_window,
             empty_schedule_reason,
@@ -8407,47 +6620,18 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
     })
 }
 
-// ---------------------------------------------------------------------------
-// apply：可变
-// ---------------------------------------------------------------------------
-
 /// 施加一个计划。**这是唯一会改变状态的入口。**
-///
-/// 签名里没有 `&ToolCall`：十个工具的执行参数全部在 `plan` 阶段就被消化成
-/// [`Plan`] 的字段（`RenderMaster` 连渲染都做完了），因此 `apply` 不需要再看原始实参 ——
-/// 少一个参数就少一条"`plan` 与 `apply` 读的实参不一致"的漂移路径。
-///
-/// # Errors
-///
-/// 领域失败 → [`Fault::Domain`]（走 `ToolResponse`）；
-/// 实现级状况 → [`Fault::Impl`]（走 JSON-RPC 错误对象）。
 pub fn apply(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
-    // **施加修订号**在进 `apply_inner` 之前就定：`plan` 的所有权要交给 `apply_inner`，
-    // 而"这个计划可不可能改工程"是**计划自己的**事实（[`Plan::mutates_project`]），
-    // 不需要看施加结果。失败的计划不推进（下面只在 `Ok` 时提交这个读数）。
     let mutates = plan.mutates_project();
     let outcome = apply_inner(domain, plan);
     if mutates && outcome.is_ok() {
         domain.apply_revision = domain.apply_revision.saturating_add(1);
     }
-    // 会话运行态里那份**撤销游标镜像**在唯一可变入口处同步（见 `Domain::session`）。
-    // 放在这里而不是每个 `apply_*` 里：漏一处就会漂移，而这里是**唯一**的入口。
     domain.sync_session();
     outcome
 }
 
 /// **宿主（形态 A 的 GUI）的写入口** —— `ROAD-M4-008` 选项 (a) 第二片。
-///
-/// 它做的事只有三件：① 从 `&Domain` 只读预读"这次会处理哪些 op"（与真做同一口径：
-/// [`undo_session::undo_op_kinds`] / [`undo_session::redo_op_kinds`]）；
-/// ② 把动作包成 [`Plan::Host`] 交给 [`apply`]（**唯一可变入口** —— 施加、推进
-/// [`Domain::apply_revision`]、[`Domain::sync_session`] 全都在那里发生，本函数
-/// 不重复任何一步）；③ 读施加后的显示态并组装 [`HostOutcome`]。
-///
-/// # Errors
-///
-/// 与 [`apply`] 同：没有活跃工程、没有可撤销/可重做的历史、op 施加失败，
-/// 或提交不带任何 op。
 pub fn apply_host_action(domain: &mut Domain, action: HostAction) -> Result<HostOutcome, Fault> {
     let before = domain.undo_display();
     let head_before = domain.active_head();
@@ -8467,16 +6651,12 @@ pub fn apply_host_action(domain: &mut Domain, action: HostAction) -> Result<Host
                     "宿主动作提交必须携带至少一个 op（空批不改工程）",
                 ));
             }
-            // 提交在会话里恰好包成一条 `Op::Batch`（见 [`undo_session::commit`]）——
-            // 名字取自模型自己的 `Op::name()`，不手抄字符串。
             let batch = Op::Batch {
                 ops: Vec::new(),
                 description: String::new(),
             };
             vec![batch.name()]
         }
-        // 采纳：将要施加的 op 名单**就是提案记录里那一批**（与真做同一个来源
-        // [`merge_batch`]），因此界面上的"这次合并动了什么"不可能与图谱里的不一致。
         HostAction::MergeProposal { proposal_id, .. } => {
             let (_, snapshot) = proposal_for_host(domain, proposal_id)?;
             snapshot
@@ -8485,15 +6665,10 @@ pub fn apply_host_action(domain: &mut Domain, action: HostAction) -> Result<Host
                 .map(|stamped| stamped.op.name())
                 .collect::<Vec<_>>()
         }
-        // 放弃不施加任何 op（只改提案记录）。
         HostAction::RejectProposal { .. } => Vec::new(),
     };
-    // **唯一可变入口。**
     apply(domain, Plan::Host(action))?;
     let after = domain.undo_display();
-    // "这一步到底落没落"从**图谱的实际变化**里读，不从"我请求了什么"里推：
-    // 已合并的提案再点一次采纳是幂等命中（[`apply_merge`] 的 `alreadyMerged` 分支），
-    // 一位提交都不加，此时报 `steps = 1` / 一条提交身份就是假读数。
     let landed = kind == HostKind::Merge && domain.active_head() != head_before;
     Ok(HostOutcome {
         steps: match kind {
@@ -8503,9 +6678,6 @@ pub fn apply_host_action(domain: &mut Domain, action: HostAction) -> Result<Host
             HostKind::History => before.undone.abs_diff(after.undone),
         },
         undone_total: after.undone,
-        // 采纳的**幂等命中**一位都没施加 ⇒ "这次处理了哪些 op"必须如实为空。
-        // 预读的那一批是"将要施加的名单"，把它原样报出去就成了"动了 7 条，实际动了 0 条"
-        // —— 而 `steps` 已经是 0，两个读数互相打脸。
         op_kinds: if kind == HostKind::Merge && !landed {
             Vec::new()
         } else {
@@ -8527,10 +6699,6 @@ pub fn apply_host_action(domain: &mut Domain, action: HostAction) -> Result<Host
 }
 
 /// [`apply_host_action`] 施加的那一次动作属于哪一类（读数口径按类分派）。
-///
-/// 为什么要先记下它：动作本体要**移动**进 [`Plan::Host`]，而组装 [`HostOutcome`] 时
-/// 还需要知道"这是提交还是采纳"。在这里做一次分类，比在 `apply` 之后再从
-/// `ToolResponse` 的 JSON 里解析出来诚实（那条路就是界面侧解析工具响应）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostKind {
     /// 撤销 / 重做（移动游标，不动图谱）。
@@ -8555,40 +6723,6 @@ impl HostKind {
 }
 
 /// **宿主的保存动作**（`ROAD-M4-008` 选项 (a)：单一写者会话）。
-///
-/// 它要证的那句话是：**控制面会话是唯一写者时，宿主的保存按钮也落到这同一个会话上。**
-/// 因此它只做三件事：① 只读预读"这份工程现在会写出哪些字节"（[`save_material`]，与
-/// `yeban_save_project` **同一个口径**）；② 在**同一个原子落盘入口**
-/// [`store::write_project_atomic`] 上写出；③ 读回结构化读数 [`HostSaveOutcome`]。
-///
-/// ## 它不制造第二个写者，也不制造第二个推进点
-///
-/// - **不落回 `Plan` / `apply`**：保存**不改工程内容**，因此
-///   [`Domain::apply_revision`] 在这里**不推进**（推进点仍然只有 [`apply`] 一处）。
-///   它也不出现在 [`crate::tools::ToolCall`] 的契约里 —— 对外 JSON-RPC 面一位没变；
-/// - **写入口与工具路径同一个**：字节由 [`save_material`] 产出、落盘由
-///   [`store::write_project_atomic`] 完成 —— "写工程文档"仍然只有一份实现；
-/// - **只对写会话开放**：`read_only` 是"这个会话可不可以写盘"的**唯一**事实源。
-///   只读会话（内存样本 / 只读挂载）在这里同样被拒 —— 宿主保存**不是**绕过
-///   `read_only` 的后门，它是"写会话的宿主落点"。
-///
-/// ## 目标路径可以不是会话路径
-///
-/// `--save-as` 语义（另存到别处）由此可行：容器字节来自**会话**（权威工程 + 图谱 +
-/// 资产池），写出的目标由调用方给。只有目标与会话路径**逐字相同**时才更新内存里的
-/// `saved_digest`（否则"未保存标记"会错误地声称另一个文件与内存一致）。
-///
-/// 另存目标**不是**无法之地：目标 ≠ 会话路径时，本函数在落盘前对目标取一次排他写锁
-/// （T-FIX-497，与 `apply_open` / app 侧 `acquire_write_lock` 同一把锁、同一个函数
-/// [`store::lock`]）。目标正被另一活会话持有 ⇒ `PROJECT_LOCKED`，一个字节都不写。
-/// 目标与会话路径逐字相同时不重取 —— 会话已持有这把排他锁，而 `flock` 是 fd 粒度，
-/// 同进程第二个 fd 再取同一把锁必然 `WouldBlock`（见 `lock.rs` 场景 ①）。
-///
-/// # Errors
-///
-/// 没有活跃工程、只读会话、工程 / 图谱序列化失败、容器层拒绝，或落盘 I/O 失败
-/// （原样携带领域错误码，与工具路径同源）。另存目标被另一活会话持有 ⇒
-/// `PROJECT_LOCKED`（见上）。
 pub fn host_save_project(
     domain: &mut Domain,
     target: &Path,
@@ -8603,7 +6737,6 @@ pub fn host_save_project(
             )));
         }
         let material = save_material(domain, true)?;
-        // 与 `plan_save` 同一条变化口径：文档摘要或提案段摘要（T-FIX-43）。
         let changed = material.digest != active.saved_digest
             || material.proposals_digest != active.saved_proposals_digest;
         (material, changed, active.path.clone())
@@ -8618,8 +6751,6 @@ pub fn host_save_project(
         embedded_preset_bytes,
         proposals_digest,
     } = material;
-    // T-FIX-154：内嵌收集在下面两个分支里会被部分移动（map / added / pruned），
-    // 所以在分支**之前**把缺失清单取出来，供两处 HostSaveOutcome 共用。
     let missing_samples = embedded.missing.clone();
     if !force && !changed {
         return Ok(HostSaveOutcome {
@@ -8636,14 +6767,6 @@ pub fn host_save_project(
             durability_warning: None,
         });
     }
-    // T-FIX-497：另存目标的排他写锁（与 `apply_open` / app 侧 `acquire_write_lock`
-    // 同一把锁、同一个函数 `store::lock`）。目标 ≠ 会话路径时，目标的锁无人持有
-    // 也无人检查 —— 不取锁就写，等于让另存绕过 ROAD-M4-008 的单一写者。
-    // 拿不到 ⇒ `PROJECT_LOCKED`，一个字节都不写；守卫在写盘全程持有，写完才释放。
-    // 目标 == 会话路径时不重取：会话已持有这把排他锁，而 `flock` 是 fd 粒度，
-    // 同进程第二个 fd 再取同一把锁必然 `WouldBlock`（见 `lock.rs` 场景 ①），
-    // 重取会把"保存到自己路径"误判成被锁。比较口径与下面 `saved_digest` 的
-    // 更新分支同一条（逐字路径相等）。
     let _target_lock = if target != session_path.as_path() {
         Some(store::lock(target, store::LockMode::ExclusiveWrite)?)
     } else {
@@ -8655,8 +6778,6 @@ pub fn host_save_project(
     {
         active.saved_digest.clone_from(&digest);
         active.saved_proposals_digest.clone_from(&proposals_digest);
-        // 内嵌安装（与 `apply_save` 同一条；只在写回会话自身路径时安装 ——
-        // 另存到别处时会话仍指向旧路径，表与池不动）。
         active.project.embedded_samples = embedded.map;
         for (hash, bytes) in embedded.added {
             active.assets.insert(hash, bytes);
@@ -8676,21 +6797,13 @@ pub fn host_save_project(
         include_user_presets: true,
         digest,
         missing_samples,
-        // T-FIX-498：已提交 + 持久化警告（不是失败）；完全落盘时为 None。
         durability_warning: durability.warning().map(str::to_owned),
     })
 }
 
 /// [`Plan::Host`] 的施加：**复用**工具路径的那两个函数（撤销 / 重做），
-/// 以及本文件里唯一的宿主动作提交实现。
-///
-/// 采纳 / 放弃**不在这里实现**：它们构造并分派到工具面同一个 `Plan`
-/// （[`merge_plan`] / [`reject_plan`] + [`apply_plan_model`]），因此
-/// "提案被采纳"这件事的语义（多父合并提交、`base_digest` 冲突判定、幂等命中、
-/// 提案状态迁移）只有一份。⛔ 界面上不许长出第二套合并。
 fn apply_host_plan(domain: &mut Domain, action: HostAction) -> Result<ToolResponse, Fault> {
     match action {
-        // 与 `yeban_undo` / `yeban_redo` **同一个**施加函数、同一份响应形状。
         HostAction::Undo { steps } => apply_undo(domain, steps),
         HostAction::Redo { steps } => apply_redo(domain, steps),
         HostAction::Commit {
@@ -8699,9 +6812,6 @@ fn apply_host_plan(domain: &mut Domain, action: HostAction) -> Result<ToolRespon
             message,
             ops,
         } => apply_host_commit(domain, now_ms, origin, message, ops),
-        // 与 `yeban_merge_proposal` 同一个计划构造点 + 同一个施加函数（`apply_merge`）。
-        // 提交血缘也因此相同：`OpOrigin::McpProposal`，⛔ 不是 `UserUi` ——
-        // "谁按下的按钮"与"这条提交并了谁"是两条轴，不能因为换了入口就改写前者。
         HostAction::MergeProposal {
             proposal_id,
             commit_message,
@@ -8722,7 +6832,6 @@ fn apply_host_plan(domain: &mut Domain, action: HostAction) -> Result<ToolRespon
 }
 
 /// 宿主动作的一次提交：**恰好**一条 `Op::Batch` 提交（= 一步撤销），与
-/// [`undo_session::commit`] 同一条路 —— 逆操作仍由模型提供，本层不写第二份。
 fn apply_host_commit(
     domain: &mut Domain,
     now_ms: u64,
@@ -8767,38 +6876,18 @@ fn apply_host_commit(
 }
 
 /// [`apply`] 的本体（同步会话态的那一步在外面，见上）。
-///
-/// ⭐ `ADR-0032` **D2**：这一层同时是**每条成功回执的唯一注入点** —— 先按计划算出
-/// 提交模型，再把整批 `apply_*` 交出去的结果包一层。做成 wrapper 而不是写进各个
-/// `apply_*` 的理由就是本票要治的病：逐处手写必然漏一处。
 fn apply_inner(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
     let model = commit_model_of(&plan);
     apply_plan_model(domain, plan).map(|response| response.with_commit_model(model))
 }
 
 /// 成功回执 `commitModel` 的**全部**合法取值（`ADR-0032` **D1**）。
-///
-/// 与 `tools::TOOL_COUNT` 同一口径：取值集合是**读数**，加一条必须**故意**改这里
-/// 与 `tests/commit_model.rs` 的判据（那条判据钉的就是"恰好四条"）。
 pub const COMMIT_MODEL_VALUES: [&str; 4] = ["proposal", "proposalAutoMerged", "direct", "none"];
 
 /// 一个计划属于哪一种提交模型（`ADR-0032` **D1** 的映射表，`commitModel` 的唯一来源）。
-///
-/// `match` 对 [`Plan`] **穷尽** ⇒ 以后新增变体若没在这里表态就**编不过**：这就是防漂移的
-/// 机械防线，与 `ADR-0031`"词汇表是唯一权威面"同一条思路。
-///
-/// 三条边界口径（照抄 `ADR-0032` D1，⛔ 不要在这里发明新读法）：
-/// - `Plan::Merge` ⇒ `direct`。它就是"合并这一步"，要说的一句话是"工程当场变了、
-///   没有下一步"，⛔ 不是再回到 `proposal` 语义里。
-/// - `none` 只说"没有提交"，⛔ 不说"没有副作用" —— 渲染落盘、启动场景、会话态装载
-///   都写在工程之外，那条轴由既有字段（`sideEffect` / `appliedInOfflineRender` /
-///   文件路径 / `commitDelta`）继续说。
-/// - `direct` 同理只说"**当场生效、⛔ 不需要再去合并**"，⛔ 不等于"必然新增一条提交"
-///   （`LoadSfz` 改的是会话态、`Undo` 移动的是游标）；提交数请读 `commitDelta`。
 #[must_use]
 pub fn commit_model_of(plan: &Plan) -> &'static str {
     match plan {
-        // 提案家族：`autoMerge` 把同一条轴上的两种收尾分开（`ADR-0029`）。
         Plan::Propose { auto_merge, .. } | Plan::OtcpDeliver { auto_merge, .. } => {
             if *auto_merge {
                 "proposalAutoMerged"
@@ -8806,7 +6895,6 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
                 "proposal"
             }
         }
-        // 当场生效、没有"下一步去合并"。
         Plan::Merge { .. }
         | Plan::EditAutomation { .. }
         | Plan::Undo { .. }
@@ -8817,7 +6905,6 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::LoadSfz { .. }
         | Plan::AraBind { .. }
         | Plan::AraUnbind { .. } => "direct",
-        // SVS 落轨：真登记才算当场生效；只取回 / 预览 / 幂等命中 = 没有提交。
         Plan::SvsAudio { import, .. } => {
             if import.as_ref().is_some_and(|import| !import.ops.is_empty()) {
                 "direct"
@@ -8825,8 +6912,6 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
                 "none"
             }
         }
-        // 宿主动作里除了"放弃提案"都是当场生效；放弃与 `Plan::Reject` 同一读数
-        // （只改记录, 不产生任何提交）。
         Plan::Host(action) => match action {
             HostAction::RejectProposal { .. } => "none",
             HostAction::Undo { .. }
@@ -8834,7 +6919,6 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
             | HostAction::Commit { .. }
             | HostAction::MergeProposal { .. } => "direct",
         },
-        // 自动相位对齐：有补偿提案时与 `Propose` 同一款；只测量 = 没有提交。
         Plan::PhaseAlignAuto {
             draft, auto_merge, ..
         } => {
@@ -8848,7 +6932,6 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
                 "none"
             }
         }
-        // 不产生任何提交：只读读数、渲染/导出到文件、容器与会话操作、硬件探针。
         Plan::Open(..)
         | Plan::Save { .. }
         | Plan::Close { .. }
@@ -8971,18 +7054,11 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::RenderMasterStatus { render_id } => apply_render_status(domain, &render_id),
         Plan::Undo { steps, .. } => apply_undo(domain, steps),
         Plan::Redo { steps, .. } => apply_redo(domain, steps),
-        // 宿主动作（`ROAD-M4-008` 选项 (a) 第二片）：`plan` 永不产出它，只有
-        // [`apply_host_action`] 会构造它 —— 施加走的就是这条同一的链。
         Plan::Host(action) => apply_host_plan(domain, action),
         Plan::EditAutomation { edit } => automation::apply(domain, &edit),
-        // 只读：`plan` 已经把读数组装好了，`apply` 原样返回（一位都不改）。
         Plan::EngineState { data } => Ok(ToolResponse::success(data)),
-        // 场景启动：只把请求放进宿主队列（**不改工程文档**）；`queued` 在这里
-        // 从 `false` 变成 `true` —— `applied` 仍然恒为 `false`（量化启动在未来生效）。
         Plan::LaunchScene { request, mut data } => {
             if !domain.queue_scene_launch(request) {
-                // `plan` 已经检查过容量与 attach 位；走到这里只可能是同一把锁内的
-                // 竞态（例如宿主刚 detach）。仍然响亮拒绝，⛔ 不假装已排队。
                 return Err(
                     fault_json!(busy, "场景启动队列拒绝入队（宿主口已断开或队列已满）", "reason": "sceneLaunchQueueFull",
                         "hostAttached": domain.scene_launch_host_attached(),
@@ -8994,9 +7070,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             }
             Ok(ToolResponse::success(data))
         }
-        // 只读：清单在 `plan` 里就组装好了（`apply` 一位都不改）。
         Plan::ListProposals { data } => Ok(ToolResponse::success(data)),
-        // 只读：渲染已在 plan（&Domain）完成，apply 只把字节回执交出去。
         Plan::AuditionProposal { data } => Ok(ToolResponse::success(data)),
         Plan::ListInstruments { data } => Ok(ToolResponse::success(data)),
         Plan::SavePreset {
@@ -9045,15 +7119,10 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             auto_merge,
             merge_commit_message,
         ),
-        // 只读：总览在 `plan` 里就组装好了，`apply` 原样回传（一位都不改）。
         Plan::SongOverview { data } => Ok(ToolResponse::success(data)),
-        // 只读：Diff 在 `plan` 里就组装好了，`apply` 原样回传（一位都不改、不落盘）。
         Plan::CompareSongSnapshots { data } => Ok(ToolResponse::success(data)),
         Plan::SvsAudio { import, report } => svs::apply_svs_audio(domain, import, report),
         Plan::Diagnostics { export } => diagnostics::apply(domain, &export),
-        // T-FIX-1131：无 path = 只读 base64 内联回传（原样，不落盘）；
-        // 有 path = 复用与 render/master/stems 同一把尺子原子落盘，回执带 durabilityWarning。
-        // 落盘目标在 plan 已过 guard_output_path 预检，这里只写。
         Plan::ExportMidi { export, path } => match path {
             Some(path) => {
                 let data = export.data();
@@ -9070,7 +7139,6 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         },
         Plan::ImportMidi(import) => import_midi::apply(domain, &import),
         Plan::ImportMusicxml(import) => import_musicxml::apply(domain, &import),
-        // 只读：读数在 `plan` 里就收完了，`apply` 原样回传（一位都不改、不落盘）。
         Plan::MidiInputProbe { report } => Ok(ToolResponse::success(report.data())),
         Plan::LoadSfz { load } => apply_load_sfz(domain, *load),
         Plan::RenderSfzWav { artifact } => apply_render_sfz_wav(&artifact),
@@ -9112,7 +7180,6 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
 /// 撤销 / 重做响应里那份**模型读数**（界面与工具同源：`Domain::undo_display`）。
 fn undo_display_value(display: &undo_session::UndoDisplay) -> Value {
     serde_json::json!({
-        // T-FIX-2005299：无分支时 branch 为 null + branchPresent false，⛔ 不拿 "main" 冒充。
         "branch": display.branch_present.then(|| display.branch.clone()),
         "branchPresent": display.branch_present,
         "head": display.head.map(|head| head.to_canonical_string()),
@@ -9130,10 +7197,6 @@ fn undo_display_value(display: &undo_session::UndoDisplay) -> Value {
 }
 
 /// `yeban_undo` 的施加 [ADR-0001 **D45**]。
-///
-/// 逆操作的施加**只有一条路**：`crate::undo_session::undo` → `CommitGraph::undo_with`。
-/// 游标是会话运行态，因此响应里明确标 `cursorPersisted: false`
-/// （判据 `the_cursor_never_reaches_the_project_container` 用逐字节证据钉住它）。
 fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> {
     let display_before = domain.undo_display();
     let outcome = {
@@ -9155,9 +7218,6 @@ fn apply_undo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
                 Value::from(store::digest_of(json.as_bytes()))
             })
     });
-    // T-FIX-864：钳位语义不变，但请求步数 ≠ 实际步数必须**响亮**回执 ——
-    // `steps:10000` 撤空全部历史却只回一句 success 是静默吞掉用户的输入。
-    // ⚠ 只在真钳位时带 `clamped` 键：正常步数逐字保持既有回执形状。
     let mut data = serde_json::json!({
         "undone": true,
         "requestedSteps": steps,
@@ -9198,8 +7258,6 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
                 Value::from(store::digest_of(json.as_bytes()))
             })
     });
-    // T-FIX-864：与 `apply_undo` 同口径 —— `plan_redo` 同样会 clamp（含
-    // 请求 0 步被抬到 1 步），钳位时响亮回 `clamped:true`，正常步数不带该键。
     let mut data = serde_json::json!({
         "redone": true,
         "requestedSteps": steps,
@@ -9219,10 +7277,6 @@ fn apply_redo(domain: &mut Domain, steps: usize) -> Result<ToolResponse, Fault> 
 }
 
 /// `yeban_render_master` 的施加：把**已经渲染好**的容器字节原子落盘。
-///
-/// 渲染本身在 `plan` 里完成（只读），这里只有一次 [`store::write_project_atomic`] ——
-/// 即 `ARCH-SEC-004` 的同目录临时文件 + `fsync` + `rename`。失败时原文件不受影响、
-/// 临时文件被清理，**不会留下半个母带**。
 fn apply_render(
     artifact: render::RenderArtifact,
     pending: Option<Value>,
@@ -9251,10 +7305,6 @@ fn apply_render(
 }
 
 /// `yeban_render_master_start` 的施加：生成任务身份并启动后台线程，**立即返回**。
-///
-/// 工程、资产池、已校验请求、时钟都在启动时刻取一致快照；后台线程只持有这份
-/// 快照，不借 `Domain`。线程执行的是与同步工具相同的 `render::build` / 逐轨贡献
-/// / `apply_render`，因此完成后 `result.path` / `result.sha256` 与同步渲染一致。
 fn apply_render_start(
     domain: &mut Domain,
     request: render::RenderRequest,
@@ -9386,7 +7436,6 @@ fn pending_proposals_value(domain: &Domain) -> Option<Value> {
 }
 
 /// 主分支**已排程**的可闻内容读数：MIDI 音符数与音频片段数（只看未静音摆放）。
-/// `clipsRendered` 只统计音频片段，⛔ 不能拿它冒充全部内容读数。
 fn main_branch_content_counts(domain: &Domain) -> Option<Value> {
     let project = domain.active_project()?;
     let mut notes = 0u64;
@@ -9448,15 +7497,6 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
 }
 
 /// 渲染失败回执同样带未合并提案读数（T-FIX-1150 的缺口）。
-///
-/// 成功路径由 `apply_render` + [`render_pending_attachment`] 挂附件；失败时
-/// `plan` 根本到不了 `apply`，`RENDER_FAILED` 的 `error.data` 里只有失败
-/// 本身的原因。调用方在最需要知道"还有未保存提案"的失败时刻看不到计数。
-/// 因此在 `plan_render_master` 的失败出口上同样挂附件，与成功路径同口径：
-/// `pendingProposals` + `warnings` 里压一条 `pendingProposals` 警告；
-/// 只有主分支无可闻内容（`blocking`）时才把 `nextStep` 换成合并入口——
-/// 其它失败原因（缺资产、响度未达标……）的 `nextStep` 仍指向本次失败的
-/// 纠正动作，不被合并入口盖掉。
 fn attach_render_pending(domain: &Domain, fault: Fault) -> Fault {
     let pending = some_or_return!(render_pending_attachment(domain), fault);
     let Fault::Domain {
@@ -9489,9 +7529,6 @@ fn attach_render_pending(domain: &Domain, fault: Fault) -> Fault {
 }
 
 /// ⭐ T-FIX-986：渲染 / 母带 SFZ / 录音三路导出共用的落盘＋回执口径。
-/// 与保存、分轨同一把尺子：走 [`store::write_project_atomic_with_durability`]，
-/// 把 `Durability::Warning`（文件已替换但目录项未确认持久化）写进
-/// `data.durabilityWarning`；完全落盘时为 `null`，⛔ 不当成保存失败。
 fn apply_export_artifact(
     path: &std::path::Path,
     bytes: &[u8],
@@ -9513,34 +7550,20 @@ fn with_durability_warning(mut data: Value, durability: store::Durability) -> Va
 }
 
 /// 把一份已解析的装载登记进会话 registry（`yeban_load_sfz` 与预制应用的
-/// 播种登记共用同一条路）。
-///
-/// 内容寻址：同一份文本（同一个 SHA-256）已经在 registry 里时**不重复插入**
-/// （不覆盖旧条目 —— 旧条目的路径可能来自另一个位置，覆盖会让调用方看到
-/// 的 `path` 与它装载时的路径不一致；同理，复用时本次的 `sampleHz` / 路径 /
-/// `initialCc` 都不生效，以登记时的那份为准）。
-///
-/// 返回 `true` = 本次真的登记了新条目；`false` = 同摘要已在册、未动。
 fn register_sfz_load(domain: &mut Domain, load: sfz::SfzLoad) -> bool {
     if domain.sfz_instrument_by_digest(&load.digest).is_some() {
         return false;
     }
     let id = load.id;
     domain.sfz_instruments.insert(id, load);
-    // 单调推进下一个 id：只在**真的登记**了新条目时前进（复用不消耗 id）。
     domain.sfz_next_id = domain.sfz_next_id.max(id.saturating_add(1));
     true
 }
 
 /// `yeban_load_sfz` 的施加：把**已经解析好**的装载产物登记进会话 registry。
-///
-/// 内容寻址：同一份文本（同一个 SHA-256）已经在 registry 里时**不重复插入**
-/// （`plan` 已经把 `instrumentId` 定成那一份的 id），响应里的 `reused` 如实说明。
 fn apply_load_sfz(domain: &mut Domain, load: sfz::SfzLoad) -> Result<ToolResponse, Fault> {
     let digest = load.digest.clone();
     if let Some(existing) = domain.sfz_instrument_by_digest(&digest) {
-        // 同一份内容：不覆盖旧条目（旧条目的路径可能来自另一个位置，覆盖会让
-        // 调用方看到的 `path` 与它装载时的路径不一致）。
         let mut response = existing.response_data();
         if let Value::Object(map) = &mut response
             && let Some(Value::Bool(reused)) = map.get_mut("reused")
@@ -9555,27 +7578,16 @@ fn apply_load_sfz(domain: &mut Domain, load: sfz::SfzLoad) -> Result<ToolRespons
 }
 
 /// `yeban_render_sfz_wav` 的施加：把**已经渲染并编码好**的 WAV 字节原子落盘。
-///
-/// 与 `yeban_render_master` 共用 [`store::write_project_atomic`]：
-/// `ARCH-SEC-004` 的同目录临时文件 + `fsync` + `rename`。失败时原文件不受影响、
-/// 临时文件被清理 —— **不会留下半个母带**。
 fn apply_render_sfz_wav(artifact: &sfz::SfzWavArtifact) -> Result<ToolResponse, Fault> {
     apply_export_artifact(&artifact.path, &artifact.bytes, artifact.response_data())
 }
 
 /// `yeban_record_wav` 的施加：把**已经录好并编码好**的 WAV 字节原子落盘。
-///
-/// 与前两条导出共用 [`store::write_project_atomic`]（`ARCH-SEC-004`）。
 fn apply_record_wav(artifact: &record_wav::RecordArtifact) -> Result<ToolResponse, Fault> {
     apply_export_artifact(&artifact.path, &artifact.bytes, artifact.response_data())
 }
 
 /// `yeban_export_stems`（⭐ `ADR-0030`）：一次调用把每条源节点轨弹成一个 32-bit float WAV。
-///
-/// **`N + 1` 次渲染与全部编码都在 `plan` 里**（与 `yeban_render_master` /
-/// `yeban_record_wav` 同一条切分）：`dryRun` 因此拿到的是实测的每条字节数、SHA-256、
-/// 帧数与容器头，且一个字节都不写盘；落盘是 `apply` 的事（逐条
-/// [`store::write_project_atomic`]，失败回报已写清单与 `resumeFrom`）。
 fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(no_active_project)?;
@@ -9592,16 +7604,8 @@ fn plan_export_stems(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_record_wav`：录一段测试音（`ARCH-REC-001` 三段）并编码成 24-bit WAV。
-///
-/// **录制 + 编码都在 `plan` 里完成**（与 `yeban_render_master` 同一条切分）：
-/// 因此 `dryRun` 拿到的是实测的帧数 / 丢弃 / 字节数 / SHA-256，且一个字节都不写盘。
-/// 落盘是 `apply` 的事。
-///
-/// ⚠ 它**不要求**活跃工程：录音是"采集"，与工程内容无关（路径护栏只在**有工程**时
-/// 才有对象：不得覆盖工程文件或它的锁文件）。
 fn plan_record_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let (path, request) = record_wav::validate(&call.arguments)?;
-    // 无活跃工程也走同一门：盘上既有的 .yeban / .yeban.lock 与目录目标仍然受保护。
     store::guard_file_output(&path, domain.active_path(), "wav")?;
     let mut artifact = record_wav::record(&request)?;
     artifact.path = path;
@@ -9611,17 +7615,6 @@ fn plan_record_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_midi_input_probe`（**只读**）：真的打开一个物理 MIDI 输入端口，收一段窗口。
-///
-/// ⚠ **不要求活跃工程**：这是**硬件**探测，与工程状态无关（`domain` 参数刻意不取 ——
-/// 借用检查器因此也保证了它**动不了**任何会话/文档状态）。
-///
-/// **不可用**与**端口选择非法**都在这里变成结构化 `Fault`（`CONFLICT` /
-/// `INVALID_PARAMETER_RANGE`）⇒ 调用方**区分得出**"本机没有 MIDI 输入"与
-/// "有端口但这段窗口里静默"（后者才是 `events: 0` 的成功响应）。
-///
-/// # Errors
-///
-/// 见 [`midi_input::plan`] 与 [`midi_input::parse_arguments`]。
 fn plan_midi_input_probe(call: &ToolCall) -> Result<Plan, Fault> {
     let request = midi_input::parse_arguments(&call.arguments)?;
     let report = midi_input::plan(&request)?;
@@ -9631,9 +7624,6 @@ fn plan_midi_input_probe(call: &ToolCall) -> Result<Plan, Fault> {
 }
 
 /// `yeban_open_project` 的施加。
-///
-/// 打开一份 `.yeban` 容器会**恢复** `history.dag`（提交图谱）与
-/// `assets/{sha256}`（CAS 池）—— `ADR-0001 D43` 之后这是唯一的读路径。
 fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse, Fault> {
     let OpenRequest {
         path,
@@ -9651,9 +7641,6 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         sample,
         ephemeral_sample_copy,
     } = request;
-    // sample-only 的临时文件在 apply_open 内先落盘再取锁/建会话；任何一步失败
-    // 都不会有活跃工程可供 close 回收，因此错误路径必须由这个守卫兜底删除。
-    // `already_open` 不会来自 sample-only（临时路径唯一），不建守卫，避免误删。
     let mut temp_sample_guard = if ephemeral_sample_copy && created.is_some() && !already_open {
         Some(TempSampleCopyGuard::new(path.clone()))
     } else {
@@ -9673,7 +7660,6 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     let missing_audio_assets_count = missing_audio_assets.len();
     let history_commits = history.as_ref().map_or(0, |graph| graph.commit_count());
     if already_open {
-        // 幂等: 同一个工程重复打开不是错误, 但也不重建历史。
         let summary = domain.active_project().map_or(Value::Null, project_summary);
         let mut data = serde_json::json!({
             "opened": true,
@@ -9700,17 +7686,6 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         }
         return Ok(ToolResponse::success(data));
     }
-    // ---- `create: true`：先把新文档原子落盘, 再取锁并成为活跃工程 ----
-    //
-    // 顺序是刻意的: 落盘在**取锁之前**。若反过来（先取锁再写盘），一次写盘失败
-    // 会留下一个 `.yeban.lock` 与"没有工程"的状态；而先写盘时，写失败只是
-    // "什么都没发生"（临时文件在 `write_project_atomic` 里被清理）。
-    //
-    // 覆盖保护在这里**再查一次**：`plan` 与 `apply` 之间有一段时间窗，
-    // 期间另一个进程可能把文件放进来。第二次检查把"已存在的文件被静默覆盖"
-    // 压缩到"两次 `exists()` 之间的纳秒级窗口"，并且写盘本身走的是
-    // 同目录临时文件 + `rename`（`ARCH-SEC-004`），目标文件在 `rename` 之前
-    // 一直保持原样。
     if created.is_some() && path.exists() {
         return Err(
             fault_json!(conflict, format!("工程在新建落盘前已出现, 拒绝覆盖: {}", path.display()), "reason": "projectAlreadyExists",
@@ -9735,13 +7710,9 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         proposals,
         ephemeral_sample_copy,
     })?;
-    // `reset_history` 成功后活跃工程已接管这个临时副本：后续失败（例如内嵌
-    // 预制的装入）走正常 close 回收，守卫不再越权删除一个活跃工程的文件。
     if let Some(guard) = temp_sample_guard.as_mut() {
         guard.disarm();
     }
-    // `reset_history` 整体清空会话运行态（内嵌预制也在其中），因此这里再装入
-    // 本次打开的内嵌副本；`plan_open` 已校验过条目与引用，这里只做装入。
     domain.set_embedded_presets(&embedded_presets)?;
     let seed_summary = created.as_ref().map(|seed| seed.summary.clone());
     let mut data = serde_json::json!({
@@ -9750,19 +7721,14 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         "created": created.is_some(),
         "path": path.display().to_string(),
         "readOnly": read_only,
-        // 排他写 = 独占; 共享读 = 与其他读者共存 (ARCH-SEC-001 第 3 条)。
         "lockMode": lock_mode(read_only).as_str(),
         "locked": true,
         "advisoryLock": true,
-        // 崩溃遗留的陈旧锁被本次打开接管并重写 —— 这是 MUST-GATE-008
-        // "不留下永久锁"的可观察证据。
         "tookOverStaleLock": took_over_stale_lock,
-        // `lockWaitMs` 是实测墙钟；`lockWaitSteps` 是退避轮数，两者不再互相换算。
         "lockWaitMs": lock_wait_ms,
         "lockWaitSteps": lock_wait_steps,
         "lockFile": store::lock_path(&path).display().to_string(),
         "bytes": bytes,
-        // 形态（唯一取值）+ 容器里另外两类条目的实际装载量（如实上报，不假装）。
         "format": store::DOCUMENT_FORMAT,
         "historyRestored": history_commits > 0,
         "historyCommits": domain.commit_count(),
@@ -9771,7 +7737,6 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         "missingAudioAssets": missing_audio_assets_json,
         "missingAudioAssetCount": missing_audio_assets_count,
         "projectDigest": digest,
-        // T-FIX-1425：create 响应的 `project.trackCount` 只数非 Master 轨。
         "project": domain.active_project().map_or(Value::Null, |project| {
             let mut summary = project_summary(project);
             summary["trackCount"] = summary["nonMasterTrackCount"].clone();
@@ -9799,8 +7764,6 @@ fn lock_mode(read_only: bool) -> store::LockMode {
 }
 
 /// `apply_save` 的内嵌安装载荷：采样内嵌表（采样内嵌线）＋ 预制收据（原生预制线）。
-/// 与 [`EmbeddedPresetReceipt`] 同理是具名结构：两个载荷各走各的安装路，拼成
-/// 8 个参数会触发 clippy 的 `too_many_arguments` 线（硬线 7）。
 struct SaveEmbeds {
     /// 保存时一并安装的内嵌采样载荷（`embedded_samples` 表 ＋ 新收资产 − 剪枝）。
     samples: embed_samples::EmbeddedCollection,
@@ -9813,14 +7776,6 @@ struct SaveEmbeds {
 }
 
 /// `yeban_save_project` 的施加。
-///
-/// `bytes` 是**容器字节**（`ARCH-SEC-003`），落盘协议仍是 `ARCH-SEC-004` 的
-/// 同目录临时文件 + `fsync` + `rename` + 目录刷盘（T-FIX-498，唯一入口
-/// [`store::write_project_atomic_with_durability`]；旧入口
-/// [`store::write_project_atomic`] 仍在，只是不带回读数）。
-/// 保存收据里的内嵌预制三件套（设计稿 §5）：条目数、字节数、是否带出用户预制。
-/// 具名结构是刻意的：`EmbeddedPresetReceipt` 与 [`SaveEmbeds`] 把内嵌载荷收束成
-/// 两个参数，否则 `apply_save` 会触发 clippy 的 `too_many_arguments` 线（硬线 7）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct EmbeddedPresetReceipt {
     /// 写进容器的内嵌用户预制数。
@@ -9845,8 +7800,6 @@ fn apply_save(
         "bytes": embeds.presets.bytes,
         "includedUserPresets": embeds.presets.included,
     });
-    // ⭐ T-FIX-151：缺失样本清单进 **apply 面**回执，与 plan/preview 面同一形状。
-    // 两条分支都带：跳过落盘时"这次会缺什么"同样是要给的读数。
     let missing_samples = missing_samples_value(&embeds.samples.missing);
     let save_as = embeds.save_as;
     if !force && !changed && !save_as {
@@ -9860,7 +7813,6 @@ fn apply_save(
             "projectDigest": digest,
             "embeddedPresets": embedded_presets,
             "missingSamples": missing_samples.clone(),
-            // T-FIX-498：这次根本没写盘 ⇒ 没有持久化警告（恒为 null）。
             "durabilityWarning": null,
         });
         if let Some(pending) = pending_proposals_value(domain) {
@@ -9868,15 +7820,9 @@ fn apply_save(
         }
         return Ok(ToolResponse::success(data));
     }
-    // T-FIX-958：另存为取新锁之前先校验父目录 —— 否则会在 `.lock` 路径上
-    // 先撞 `No such file or directory`，错误只剩内部锁文件名。普通保存不取新锁，
-    // 保留原 `write_project_atomic` 的 IO_ERROR 口径，不扩大行为变更。
     if save_as {
         store::ensure_save_parent(path)?;
     }
-    // 另存为：先对新路径取排他锁，再写盘，最后把活跃工程切到新路径。
-    // 顺序与 `apply_open` 相反是有意的：这里活跃工程已经存在，写失败时旧工程
-    // 必须原样保留（旧锁也继续持有），而新锁会在本函数返回时被 Drop 释放。
     let new_lock = if save_as {
         if path.exists() {
             return Err(
@@ -9888,13 +7834,10 @@ fn apply_save(
     } else {
         None
     };
-    // T-FIX-498：落盘读数进回执 —— 已提交 + 持久化警告（不是失败）。
     let durability = store::write_project_atomic_with_durability(path, bytes)?;
     let mut retired_temp_copy = None;
     if let Some(active) = domain.active.as_mut() {
         if save_as {
-            // 另存为把活跃工程切到调用方路径；原 sample-only 临时副本到此退休。
-            // 记录旧路径，等旧锁随赋值释放后再删，避免"删了文件仍持有锁"。
             if active.ephemeral_sample_copy {
                 retired_temp_copy = Some(active.path.clone());
                 active.ephemeral_sample_copy = false;
@@ -9904,13 +7847,9 @@ fn apply_save(
             active.lock = new_lock;
         }
         active.saved_digest.clone_from(&digest);
-        // 提案段的已保存口径随落盘一起推进（T-FIX-43）：不推进的话，
-        // 保存成功之后未保存标记仍会因段摘要不一致而亮着。
         active
             .saved_proposals_digest
             .clone_from(&embeds.proposals_digest);
-        // 内嵌安装：表 ＋ 新收资产进池 ＋ 剪枝。跳过时不安装 —— 摘要一致 ⇒
-        // 表与池已在位（`changed` 是按带内嵌表的摘要算的，见 `plan_save`）。
         active.project.embedded_samples = embeds.samples.map;
         for (hash, bytes) in embeds.samples.added {
             active.assets.insert(hash, bytes);
@@ -9923,7 +7862,6 @@ fn apply_save(
         "saved": true,
         "skipped": false,
         "atomic": true,
-        // 落盘形态与容器里的条目数（2 = project.json + history.dag，其余是资产）。
         "format": store::DOCUMENT_FORMAT,
         "path": path.display().to_string(),
         "bytes": bytes.len(),
@@ -9933,8 +7871,6 @@ fn apply_save(
         "forced": force,
         "embeddedPresets": embedded_presets,
         "missingSamples": missing_samples,
-        // T-FIX-498：持久化警告（"已提交但目录项未确认持久化"）；完全落盘时为 null。
-        // 有警告仍是 "saved": true —— 磁盘上已经是新内容，⛔ 不是保存失败。
         "durabilityWarning": durability.warning(),
     });
     if let Some(pending) = pending_proposals_value(domain) {
@@ -9957,8 +7893,6 @@ fn apply_save(
 }
 
 /// `yeban_save_preset` 的施加：把 `plan` 里已校验的预制写进用户库。
-///
-/// 不改工程、不动提交图谱、不动会话态（用户库是本机配置层，与工程无关）。
 fn apply_save_preset(
     preset: &Preset,
     path: &Path,
@@ -10026,9 +7960,6 @@ fn apply_close(
     let was_read_only = domain.is_read_only();
     let lock_file = domain.lock_path().map(|lock| lock.display().to_string());
     let released = domain.release().is_some();
-    // sample-only 的临时副本：锁释放后再删文件和 .lock。只有 MCP 自动物化的
-    // 副本会走这里；调用方显式给了 path 的工程 `ephemeral_sample_copy=false`，
-    // close 绝不碰调用方文件。
     let mut temp_copy_removed = false;
     let mut temp_copy_cleanup_error = None;
     if ephemeral_sample_copy && released {
@@ -10045,19 +7976,15 @@ fn apply_close(
         "releasedLock": released && !was_read_only,
         "releasedLockFile": lock_file,
         "commitCount": domain.commit_count(),
-        // T-FIX-2003172：关闭已释放提交图谱/撤销状态，回执如实声明（commitCount 现为 0）。
         "historyReleased": released,
     });
     if ephemeral_sample_copy {
         data["ephemeralSampleCopy"] = Value::from(true);
         data["tempCopyRemoved"] = Value::from(temp_copy_removed);
         if let Some(error) = temp_copy_cleanup_error {
-            // 关闭本身已成功；清理失败不掩盖 close，但必须在回执里响亮可见。
             data["tempCopyCleanupError"] = Value::from(error);
         }
     }
-    // 默认不能静默：saveFirst:false 关闭脏工程丢弃了用户编辑，必须在回执里响亮警告。
-    // 只读工程没有可丢失的本地编辑（discarded_dirty 在 plan 时已排除只读路径）。
     if discarded_dirty {
         data["discardedUnsavedEdits"] = Value::from(true);
         data["warning"] = Value::from(
@@ -10086,17 +8013,12 @@ impl TempSampleCopyGuard {
 impl Drop for TempSampleCopyGuard {
     fn drop(&mut self) {
         if let Some(path) = self.path.take() {
-            // 这是失败路径的兜底：close 回执不可达，删除失败只能放弃；
-            // 正常成功路径已在 disarm 后交给 close 的响亮回收。
             let _ = remove_ephemeral_sample_copy(&path);
         }
     }
 }
 
 /// 删除 sample-only 临时副本及其 `.lock`；`NotFound` 视为已清理。
-///
-/// 返回的错误是给人看的具体路径与原因，调用方把它放进 close 回执
-/// `tempCopyCleanupError`，不静默吞掉。
 fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
     let lock = store::lock_path(path);
     let mut errors = Vec::new();
@@ -10115,10 +8037,6 @@ fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
 }
 
 /// ⭐ T-FIX-563：成功回执统一带的 `nextStep`（下一步建议，只建议，不自动执行额外副作用）。
-///
-/// 两条分支（与 `pendingMerge` 的状态一致，判据钉住）：
-/// - 提案待合并 ⇒ 合并工具 + `proposalId`；
-/// - 改动已落 main（`autoMerge` 或直写）⇒ 建议的 render 下一步（落盘另调 `yeban_save_project`）。
 fn next_step_to_merge(proposal_id: EntityId) -> Value {
     serde_json::json!({
         "tool": "yeban_merge_proposal",
@@ -10134,7 +8052,6 @@ fn next_step_after_landed() -> Value {
 }
 
 /// `dryRun` 预览的 `nextStep`：预览没有提案（`proposalId` 尚不存在），只能给合并工具、
-/// 不能给 `proposalId`；`wouldAutoMerge` 时本次调用会顺带合并 ⇒ 直接给渲染建议。
 fn next_step_for_preview(auto_merge: bool) -> Value {
     if auto_merge {
         serde_json::json!({
@@ -10155,24 +8072,6 @@ fn next_step_for_merge_preview() -> Value {
 }
 
 /// 提案类工具：创建隔离分支 + 提交 + 记录。
-///
-/// `include_ops` 只选择**回传哪一份记录投影**：`true` ⇒ [`Proposal::detail`]（含逐条
-/// op 载荷，审查用途）；`false`（缺省）⇒ [`Proposal::summary`]（结构化字段）
-/// `[BASELINE-006]`。两种取值下**被创建的提案逐字节相同** —— 同一份 `record` 先插进
-/// `domain.proposals`，只有回传的那一份 JSON 不同。
-///
-/// `warnings` 是 `plan` 阶段算好的那一份（`#178`）：本函数**不**重算，因此 `dryRun`
-/// 预览与真正创建提案的 `warnings[]` 是同一批读数。
-///
-/// `param_echoes` 是 A-3 的 `setParam` 命中回显：**恒**以 `resolvedParams`
-/// 进 `data`（无设备参数写入时为空数组，与本响应里 `warnings` / `unwired`
-/// 等数组字段"恒发、可为空"的口径一致；广播 schema 已声明该字段，
-/// `props_176` 的 `validate_complete` 要求声明字段在真实响应里出现）。
-///
-/// `resolved_ids` 是 T-FIX-563 的名字/序号解析回显：**恒**以 `resolvedIds`
-/// 进 `data`（恒为对象；没有走名字/序号的调用为空对象 `{}`，与 `resolvedParams`
-/// 同一款"恒发、可为空"的口径）。
-// 参数面与 [`Plan::Propose`] 的字段一一对应（草稿＋响应形状），不另打包结构体。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_propose(
     domain: &mut Domain,
@@ -10198,13 +8097,7 @@ pub(crate) fn apply_propose(
         "{PROPOSAL_BRANCH_PREFIX}{}",
         proposal_id.to_canonical_string()
     );
-    // "将要新建哪些实体"的派生清单：与 `dryRun` 预览同源（同一个 `summarize_ops`），
-    // 因此"预览说的"与"提交的"不可能漂移。
     let will_create = section_build::summarize_ops(&draft.ops);
-    // T-FIX-1731：`addTrack` 省略 `ops[].trackId` 时身份由服务端确定性派生。
-    // `willCreate` 是对**顶层** op 的派生摘要，而自动接线的 `addTrack` 编译成
-    // `Op::Batch`（AddTrack 在批次内）⇒ 这里单独递归收集实际新建的音轨身份，
-    // 让调用方在缺省 `includeOps:false` 时也能直接拿派生身份继续寻址。
     let is_notes = draft.kind == "notes";
     let mut created_track_ids = Vec::new();
     if is_notes {
@@ -10214,11 +8107,6 @@ pub(crate) fn apply_propose(
             }
         });
     }
-    // T-FIX-725：`yeban_edit_notes` 的 `placement.add` 在 `autoMerge:true` 落地后，
-    // 顶层回传新建摆放身份，供调用方不查 project 就继续 move/fade。只接受**恰好一条**
-    // `AddClipPlacement`（本工具的 `placement` 每次只产一条）；未合并 / dryRun 不报
-    // `createdPlacementId` —— 那一步只有 `willCreate.placements[0].id` 这份计划身份。
-    // 其他提案类工具（section/macro）不在此列：它们的响应 schema 不声明该字段。
     let auto_merged_placement_id = if is_notes {
         let mut ids = draft.ops.iter().filter_map(|op| match op {
             Op::AddClipPlacement { placement, .. } => Some(placement.id.to_canonical_string()),
@@ -10244,14 +8132,6 @@ pub(crate) fn apply_propose(
         })
         .collect();
     let head_commit = {
-        // 隔离分支建在**提案的基线提交**上（`CommitGraph::create_branch`），再在上面写
-        // 提案提交（`CommitGraph::append`）。于是"提案基于哪个提交"是**图谱里的一条父边**，
-        // 而不是只写在 `Proposal` 记录里的一个字面量。
-        //
-        // 为什么不是 `genesis`（孤立根提交）：孤立根与基线之间没有任何父边 ⇒ 只看
-        // `history.dag` 无法说出这个提案是从哪儿分出来的。两处的差别只在图谱写什么，
-        // 主分支的头、工程字节与 op 日志都不动（`create_branch` **不**写提交，
-        // 且**不**动任何既有分支头）。
         let graph = domain.graph.make_mut();
         graph
             .create_branch(branch.clone(), &draft.base_commit)
@@ -10284,7 +8164,6 @@ pub(crate) fn apply_propose(
         resolved_at: None,
         resolution: None,
     };
-    // 回传哪一份记录投影：缺省只回结构化字段；`includeOps: true` 才回逐条 op 载荷。
     let wire_projection = if include_ops {
         record.detail()
     } else {
@@ -10292,11 +8171,8 @@ pub(crate) fn apply_propose(
     };
     domain.proposals.insert(proposal_id, record);
 
-    // 提案**不**改工程内容 —— 这两行是给调用方的证据, 不是顺手加的字段。
     let project_digest = store::digest_of(store::serialize_project(&project)?.as_bytes());
     let unwired = draft_unwired(&wire_projection);
-    // T-FIX-732：`deviceId` 省略时由服务端确定性派生 —— 调用方必须能从响应
-    // 读到实际身份才能继续寻址该设备（includeOps 缺省 false 时也要有）。
     let inserted_device_ids: Vec<String> = draft
         .ops
         .iter()
@@ -10308,32 +8184,16 @@ pub(crate) fn apply_propose(
     let mut data = serde_json::json!({
         "created": true,
         "projectUnchanged": true,
-        // ⭐ #175（#174 坑①）：提案语义必须是**显式字段**，⛔ 不许只靠
-        // `projectUnchanged:true` 让调用方反推"还要 merge"。
         "pendingMerge": true,
         "mergeTool": "yeban_merge_proposal",
         "projectDigest": project_digest,
         "unwired": unwired,
         "willCreate": will_create,
-        // ⭐ #175：本批写入里**引擎不认但又不是错字**的参数名（例如 `reverb_mix`）。
-        // 它们被存储、不生效，因此逐条报出来 —— 远距离未知名字的唯一写入侧读数。
-        // 拼错的（编辑距离 ≤ 2）在解析期就 `INVALID_PARAMETER_RANGE`，到不了这里。
-        // ⭐ #178：同一数组里还有"设备落在没有东西可发声的音轨上"那一条
-        // （`deviceOnSilentTrack`）；它是 `plan` 阶段对模拟后工程算好的同一份读数。
         "warnings": Value::Array(warnings.to_vec()),
         "proposal": wire_projection,
-        // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）。
         "resolvedIds": resolved_ids.clone(),
-        // ⭐ T-FIX-563：下一步建议（与 `pendingMerge` 的状态一致；`autoMerge` 时下面翻值）。
         "nextStep": next_step_to_merge(proposal_id),
     });
-    // `insertedDeviceIds` 与 `soundSources[].deviceId` 在段落提案里是同一份
-    // 身份的两次出现；段落路径只发后者（BASELINE-006 预算），其余提案工具
-    // 没有 `soundSources`，照常发 `insertedDeviceIds`。
-    // T-FIX-2005355：`createdTrackIds` **恒带**（无新增时为空数组）—— `edit_notes` 的
-    // schema 声明了它，`validate_complete` 要求声明字段必现；与 `addedNotes` /
-    // `insertedDeviceIds` 同口径（旧口径"无新增时省略"让声明与真实响应互相矛盾，
-    // `props_176` :770 正红在这里）。只限 notes：section/macro 的 schema 不声明该字段。
     if is_notes && let Some(object) = data.as_object_mut() {
         object.insert(
             "createdTrackIds".to_owned(),
@@ -10353,16 +8213,11 @@ pub(crate) fn apply_propose(
             ),
         );
     }
-    // ⭐ 第五份报告 A-3：`setParam`（`DeviceParam`）的命中回显，**恒带**
-    // （无设备参数写入时为空数组 ⇒ 声明了该字段的广播 schema 与真实响应
-    // 逐键一致，见 `apply_propose` 的文档注）。键名 `resolvedParams`，元素内
-    // `resolvedParamName` 与母带回执 `data.automation[]` 同名同义。
     if let Some(object) = data.as_object_mut() {
         object.insert(
             "resolvedParams".to_owned(),
             Value::Array(param_echoes.to_vec()),
         );
-        // T-FIX-741：与预览同一份派生读数（`clip` / `placement`）。
         if let Some(receipt) = clip_receipt
             && let Some(receipt) = receipt.as_object()
         {
@@ -10370,9 +8225,6 @@ pub(crate) fn apply_propose(
                 object.insert(key.clone(), value.clone());
             }
         }
-        // ⭐ T-FIX-48 后续 ①：绑定当刻的缺样本预检，**恒带**（没换绑定 ⇒ 空数组）。
-        // 元素形状与保存侧 `missingSamples.items[]` 同源（同一个
-        // [`embed_samples::MissingSample`]），GUI 只读这一份、不另设状态。
         object.insert(
             "samplerWarnings".to_owned(),
             Value::Array(
@@ -10390,16 +8242,11 @@ pub(crate) fn apply_propose(
                     .collect(),
             ),
         );
-        // ⭐ T-FIX-654：每条生成轨的音源说明（只在 `yeban_propose_section` 带，
-        // 见 `Plan::Propose::sound_sources`；其余提案工具恒 `None` ⇒ 不带该键）。
         if let Some(sources) = sound_sources {
             object.insert("soundSources".to_owned(), sources.clone());
         }
     }
 
-    // ⭐ [ADR-0029] D2：`autoMerge` 走的是**现有** `apply_merge`（同一预演、同一
-    // `commit_merge`、同一多父图谱语义），在同一把锁内背靠背 ⇒ "autoMerge 合并的"
-    // 与"手动 merge 的"是同一份代码，不可能漂移。缺省路径（`false`）到这里一位都不多走。
     if auto_merge {
         let snapshot = domain
             .proposals
@@ -10414,7 +8261,6 @@ pub(crate) fn apply_propose(
             ToolResponse::Success { data } => data,
             other => other.to_value().get("data").cloned().unwrap_or(Value::Null),
         };
-        // D3 两段式回执：如实拼合（`mergeTool` 不再是"下一步去调谁"的指令）。
         if let Some(object) = data.as_object_mut() {
             object.insert("pendingMerge".to_owned(), Value::from(false));
             object.insert("autoMerged".to_owned(), Value::from(true));
@@ -10423,11 +8269,8 @@ pub(crate) fn apply_propose(
                 Value::from("applied-in-process:autoMerge"),
             );
             object.insert("projectUnchanged".to_owned(), Value::from(false));
-            // ⭐ T-FIX-563：改动已落 main ⇒ `nextStep` 翻成渲染建议（与 `pendingMerge: false` 一致）。
             object.insert("nextStep".to_owned(), next_step_after_landed());
             object.insert("merge".to_owned(), merged_data);
-            // `proposal` 投影**跟随合并后的真实状态**（`status:"merged"`），
-            // 投影选择规则与上面缺省路径一致（`includeOps` ⇒ detail，否则 summary）。
             let updated_projection =
                 domain
                     .proposals
@@ -10448,13 +8291,6 @@ pub(crate) fn apply_propose(
             }
         }
     }
-    // ⭐ 预制初始 CC 的播种登记（`yeban_apply_preset` 带 `cc` 段、或
-    // `yeban_preset_bypass` 取消旁通重播时到这里）：提案落地后把该乐器的
-    // 装载登记进会话 registry —— 与
-    // `yeban_load_sfz` 同一条登记路、同一内容寻址（同摘要已在册 ⇒ 不覆盖，
-    // 回执回报**在册那份**的初始 CC，即真正会播种的值）。registry 是会话
-    // 态、不写工程：提案日后被拒也不回滚这份登记（与单独调一次
-    // `yeban_load_sfz` 等价）。
     if let Some(load) = sfz_load {
         let digest = load.digest.clone();
         register_sfz_load(domain, load);
@@ -10479,7 +8315,6 @@ pub(crate) fn apply_propose(
 }
 
 /// [ADR-0029] D4：autoMerge 第二步失败时，在既有结构化错误上**如实追加**
-/// "提案已创建且保持 Open"的证据（⛔ 不假装回滚、不补偿删除）。
 fn auto_merge_failure_proof(fault: Fault, proposal_id: EntityId) -> Fault {
     match fault {
         Fault::Domain {
@@ -10504,15 +8339,6 @@ fn auto_merge_failure_proof(fault: Fault, proposal_id: EntityId) -> Fault {
 }
 
 /// 逐条**深度遍历** `ops`：遇到 [`Op::Batch`] 就按批内顺序递归进去。
-///
-/// `Op::Batch` 是模型的一等原子批处理（`crates/yeban-model/src/ops.rs`），提案的
-/// `ops` 里嵌套 `Batch` 是合法形态（宿主一次提交就是一条 `Batch`）。三个 warning
-/// helper 原来各自只匹配顶层 `Op`、`Batch` 一律 `continue` ⇒ 批内警告全静默，
-/// 批量提交比逐条提交更不透明。共用这一条遍历：
-///
-/// - **保持施加顺序**（先序、批内原位展开）；
-/// - 每条叶子 op **恰好访问一次**（不重复计数）；
-/// - `Batch` 外壳本身不带载荷，只向下走、不回调。
 fn walk_ops(ops: &[Op], visit: &mut impl FnMut(&Op)) {
     for op in ops {
         if let Op::Batch { ops: inner, .. } = op {
@@ -10524,42 +8350,12 @@ fn walk_ops(ops: &[Op], visit: &mut impl FnMut(&Op)) {
 }
 
 /// 一批 `Op` 里"引擎不认、但又不是拼错"的设备参数名（进提案响应的 `warnings[]`）。
-///
-/// ## 它补的是哪一半（#175）
-///
-/// 拼错的参数名在 [`notes::parse_device`] 就**响亮失败**了（编辑距离 ≤ 2）。
-/// 但工具面刻意保留了一条"距离更远的未知名字照旧接受"的路：
-///
-/// - `#156` 的验收面要求 `reverb_mix` 这类**引擎刻意不认**的名字能被存下来、并在读回
-///   `tracks[].inserts[].unrecognisedParams` 里可见（判据钉住）；
-/// - 外部插件自己的旋钮名不在本 crate 的任何词表里，替调用方拒绝会误伤。
-///
-/// 那条路的写入侧此前**一个字节都不提**这件事。现在它至少有一行 `warnings[]`：
-/// `code` / 设备名 / 参数名 / 会出现的读回位置，外加 **`knownParams`** ——
-/// 引擎真正认的全部拼写（规范名在前、别名紧随，逐字来自
-/// [`crate::effect_params::recognised_names`]）。
-///
-/// ⭐ 为什么把**整张表**塞进每一条警告（而不是只给"最像的几个"）：
-/// 走到这一支的前提就是 `similar_spellings` 为空（距离全 > 2），
-/// ⇒ 此刻**没有任何**"最近邻"可给：`reverb_mix` 与 `reverb_wet` 差 3。
-/// 只给"去读 schema"会把一次往返变成两次（调用方得先 `tools/list` 再重发）；
-/// 逐字交出词表才是**当场可修**的信息。⛔ 这里不发明任何名字：
-/// 表内容由 `tests/trap_175.rs` 与 `effect_params` 的 `insert.rs` 对账判据两头钉住。
-///
-/// ⚠ `code` 不是故障码（`reason`），它只是这条警告的稳定标识 ——
-/// 调用**没有**失败，工程也照旧没变。
 fn effect_param_warnings(ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
     walk_ops(ops, &mut |op| {
         let Op::InsertDevice { device, .. } = op else {
             return;
         };
-        // T-FIX-705: 乐器设备的参数属于**另一套词表**（鼓机键位 `*_note`、合成器
-        // `kick_tune_hz` 等，见 `yeban-theory::drum_preset::kit_setup`），拿效果
-        // 参数注册表去判它属**范畴错误**：工厂鼓组每次生成都会带一条
-        // `unrecognisedEffectParam` 噪音，把真正的用户拼写错误淹没。
-        // 乐器参数的真实性由乐器侧自己的校验负责（鼓机键位见
-        // `drum_kit_missing_warnings`）；这里只审效果设备。
         if matches!(
             device.kind,
             DeviceKind::InternalInstrument | DeviceKind::ExternalInstrument
@@ -10585,10 +8381,6 @@ fn effect_param_warnings(ops: &[Op]) -> Vec<Value> {
 }
 
 /// T-FIX-746：乐器设备里**引擎不认**的参数名。
-///
-/// 词表来自 `yeban-model::drums`（键位与旋钮的同一份 match 表，见
-/// `unknown_kit_param_names`）⇒ 工厂预设的每个参数都会命中、零假警告；
-/// T-FIX-705 的“乐器参数不按效果词表判噪音”因此**不回退**（两条警告各管一套词表）。
 fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
     walk_ops(ops, &mut |op| {
@@ -10598,9 +8390,6 @@ fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
         if device.kind != DeviceKind::InternalInstrument {
             return;
         }
-        // 本设备若写了模态识别键，参数词表就是模态那 13 个；否则沿用合成器
-        // 那 24 个。⛔ 不做"任一乐器词表"的并集：模态设备上的 `cutoff` 不生效，
-        // 必须照实报未知，而不是被合成器词表豁免。
         let consumed: fn(&str) -> bool = if device
             .params
             .iter()
@@ -10625,20 +8414,6 @@ fn instrument_param_warnings(ops: &[Op]) -> Vec<Value> {
     warnings
 }
 /// 本次提案的完整 `warnings[]`（`#175` 的未识别参数名 ＋ `#178` 的"设备落在静音轨上"）。
-/// T-FIX-154：**绑定期**采样器预检 —— 逐条 `SetTrackSampler` 算缺失样本警告。
-///
-/// 只产警告、**从不阻断**绑定：解析不到 SFZ（`sfz_missing`），或样本读不到 /
-/// 格式不认 / 文件头读不动（`sample_missing` / `sample_unsupported` /
-/// `sample_unreadable`）都记一条，交给 op 结果的 `warnings[]` 响亮报告。
-/// 预检走 [`sfz::probe_samples`]，**不解码样本帧**。
-///
-/// 批内（`Op::Batch`）的 `SetTrackSampler` 同样逐条算（[`walk_ops`]）。
-///
-/// ## 没有工程路径时（`project_path: None`）
-///
-/// 绝对绑定**不需要**工程目录解析（[`render::resolve_sampler_path`] 对绝对路径只试它
-/// 自己），所以照常查；只有**相对**绑定在无工程路径时无从解析 —— 记一条
-/// `reason: "path_unresolved"` 而不是静默丢（"没查"与"缺文件"不是一回事）。
 fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     walk_ops(ops, &mut |op| {
@@ -10689,8 +8464,6 @@ fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Valu
                     "detail": format!("{error:?}"),
                 })),
                 Ok(probe) => {
-                    // 同一失败原因聚合一条（T-FIX-266 的体量口径不变）；探针已按
-                    // `sample=` 原样串去重，不会一个 region 一条。
                     let mut groups: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
                     for issue in probe.issues {
                         groups
@@ -10713,8 +8486,6 @@ fn sampler_binding_warnings(project_path: Option<&Path>, ops: &[Op]) -> Vec<Valu
                                 .map(|detail| Value::String(detail.clone()))
                                 .collect();
                             if reason == "sample_missing" {
-                                // 保留 `sample_missing` 的既有字面站点：Fault 词表普查
-                                // 以 `"reason": "<值>"` 字面为准，动态 reason 会漏登。
                                 out.push(serde_json::json!({
                                     "kind": "samplerBinding",
                                     "trackId": track,
@@ -10756,29 +8527,15 @@ fn proposal_warnings(
     project_path: Option<&Path>,
 ) -> Vec<Value> {
     let mut warnings = effect_param_warnings(ops);
-    // T-FIX-746：乐器参数走引擎自己的键位/旋钮表（与 effect 词表并行）。
     warnings.extend(instrument_param_warnings(ops));
     warnings.extend(device_on_silent_track_warnings(project, ops));
-    // T-FIX-2014226：通道条遮挡预警已删除——多源已执行，第二台设备不再预警。
-    // T-FIX-2002200：本批写淡值时，包含式重叠会被规划器**故意跳过 XF**；
-    // 回执必须点名"无 XF + duck"，⛔ 不让调用方只看到窗口没扩展。
     warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
-    // T-FIX-154：绑定期预检（只警告、不阻断）。
     warnings.extend(sampler_binding_warnings(project_path, ops));
-    // T-FIX-827：同名建片段预检（只警告、不阻断）。
     warnings.extend(same_name_clip_warnings(project, ops));
     warnings
 }
 
 /// 建同名片段的**可区分回执**（T-FIX-827）：本批 `AddClip` 的名字在池里已有
-/// 同名条目 ⇒ 记一条 `sameNameClipExists`，列出池里已有的同名片段身份。
-///
-/// 口径：
-/// - 只警告、不阻断 —— 同名是合法的（名字不是身份），但名字从此不能唯一指代
-///   一条片段，调用方必须用 `clipId` 寻址；警告就是这条区分信息；
-/// - 在**模拟施加之后**的工程上求值（`propose_draft` 的口径）：新片段已在池
-///   里，同名者 = 同名且身份不同的条目；名字唯一时一条都不报；
-/// - 批内 `AddClip` 同样逐条算（[`walk_ops`]），一次建两条同名也各报一条。
 fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
     walk_ops(ops, &mut |op| {
@@ -10806,11 +8563,6 @@ fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
 }
 
 /// 本批 `SetClipPlacementFade` 触及的轨道上，当前仍存在的包含式重叠。
-///
-/// 判定事实源是模型规划器 [`yeban_model::clip_fade::plan_fade_windows`] 的
-/// `containment_overlaps`（与本批回执同一份规则），本函数只负责把它翻成
-/// `warnings[]` 的稳定 JSON。判定用与渲染器同形的帧区间（含 `offset_samples`
-/// 与帧制淡值），回执里的 `startTick..endTick` 是内层在编曲区的 tick 起止。
 fn containment_overlap_no_crossfade_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     let mut touched: Vec<EntityId> = Vec::new();
     walk_ops(ops, &mut |op| {
@@ -10936,21 +8688,6 @@ fn containment_overlap_no_crossfade_warnings(project: &YebanProjectV1, ops: &[Op
 }
 
 /// 绑定当刻的**缺样本预检**（T-FIX-48 后续 ①）。
-///
-/// 对**本批真的换了绑定**的每条轨（`before` 与 `after` 的 `sampler.path` 不同，
-/// 含新绑、改绑；解绑不查），用 [`sfz::probe_samples`] **只读 SFZ 文本与样本文件头**，
-/// 不进入帧解码。只把**读不到的东西**摘出来：SFZ 本身读不到 ⇒ `sfz_missing`；
-/// 样本读不到 / 格式不认 / 文件头读不动 ⇒ 逐条 `sample_missing` /
-/// `sample_unsupported` / `sample_unreadable`（键 = `sample=` 原串，
-/// 细节 = 探针给的原因串）。
-///
-/// 口径（管理侧裁决）：
-/// - **不阻断** —— 绑定本身是合法的，缺样本要说到位，但不能因此拒绝提案；
-/// - **只报本次新绑的** —— 未变的绑定不重复预检（一次提案只买一次读盘）；
-/// - **与保存侧同形** —— 复用 [`embed_samples::MissingSample`]，`reason` 词表
-///   与 `missingSamples.items[]` 同一套，GUI 只读回执、不另设状态；
-/// - **不占样本帧预算** —— 轻量探针不产出 PCM，也不存在"被预算截断/未触达"
-///   的状态；⛔ 不把"没读"说成"没有"。显式 `yeban_load_sfz` 仍按调用方预算真装载。
 fn sampler_binding_warnings_for_changed_tracks(
     domain: &Domain,
     before: &YebanProjectV1,
@@ -10997,8 +8734,6 @@ fn sampler_binding_warnings_for_changed_tracks(
         };
         for issue in &probe.issues {
             let reason = issue.reason.warning_reason();
-            // 键与保存侧**同一个**：`embedded_sample_key`（绑定目录 ＋ `sample=` 原串，
-            // 词法折叠）—— 否则同一份缺失在两张回执上会有两种拼法。
             let key = sfz::embedded_sample_key(&sampler.path, &issue.sample);
             out.push(embed_samples::MissingSample {
                 track_id: track_text.clone(),
@@ -11013,10 +8748,6 @@ fn sampler_binding_warnings_for_changed_tracks(
 }
 
 /// 不经过 [`propose_draft`] 的两条提案路（OTCP 交付、相位自动对齐）的兜底预检。
-///
-/// 这两条路自己已经模拟过 op 批（失败就早退了），但没把模拟后的工程留在手上；
-/// 这里只为**真的含绑定变更**的批次再模拟一次（其余批次零成本返回空），
-/// 口径与 [`sampler_binding_warnings_for_changed_tracks`] 逐字相同。
 fn sampler_warnings_for_ops(domain: &Domain, ops: &[Op]) -> Vec<embed_samples::MissingSample> {
     let binds = ops.iter().any(|op| {
         matches!(
@@ -11037,7 +8768,6 @@ fn sampler_warnings_for_ops(domain: &Domain, ops: &[Op]) -> Vec<embed_samples::M
         description: String::new(),
     };
     if batch.apply(&mut simulated).is_err() {
-        // 真正施加时会响亮失败；预检这里不抢在它前面造第二条错误路径。
         return Vec::new();
     }
     sampler_binding_warnings_for_changed_tracks(domain, project, &simulated)
@@ -11052,7 +8782,6 @@ fn fault_message(fault: &Fault) -> String {
 }
 
 /// 缺样本项 → 响应里的 `{count, items[]}`（保存侧 `missingSamples` 与提案侧
-/// `samplerWarnings[]` 共用同一份元素形状）。
 fn missing_samples_value(items: &[embed_samples::MissingSample]) -> Value {
     serde_json::json!({
         "count": items.len(),
@@ -11070,18 +8799,6 @@ fn missing_samples_value(items: &[embed_samples::MissingSample]) -> Value {
 }
 
 /// 一条音轨**自己**"有没有东西可发声"的**实测读数**。
-///
-/// 只数本轨的摆放，不看路由图 —— 总线轨 / 主总线收到的音频不在这份读数里。
-/// 与 `yeban_render_master` 的 `sources[].kind` 的同源关系只对**源轨**成立：
-/// `sources[]` 只列源节点，总线 / 主总线从不进 `sources[]`，所以"本轨读数
-/// 为静音"从来覆盖不了总线轨（见 [`track_has_sounding_upstream`] 与
-/// [`device_on_silent_track_warnings`] 的豁免规则）。
-///
-/// - 摆放被 `muted` ⇒ 渲染器 `continue`，这里也不计；
-/// - MIDI 片段：音符要先过 [`yeban_model::MidiNote::triggers`]（**同一个**概率判定
-///   入口，本层不另掷骰子）才算"会发声"；
-/// - 音频片段：非静音摆放即算（资产字节在不在会话 CAS 池里是**渲染期**才知道的事，
-///   见 [`render`] 的 `sources[].audioClipsUnrendered` —— 写入侧不假装知道）。
 #[derive(Clone, Copy, Debug)]
 struct TrackPlayableSurvey {
     /// 该轨的摆放总数（含被静音的）。
@@ -11108,7 +8825,6 @@ fn survey_track_playable(project: &YebanProjectV1, track: &TrackV3) -> TrackPlay
             continue;
         }
         let Some(clip) = project.clip_pool.get(&placement.clip_id) else {
-            // 悬空引用是工程损坏，不是"静音轨"：模型校验/提案模拟会先响亮失败。
             continue;
         };
         match &clip.content {
@@ -11134,11 +8850,6 @@ fn survey_track_playable(project: &YebanProjectV1, track: &TrackV3) -> TrackPlay
 }
 
 /// 该轨经路由图**入边传递闭包**是否连到一条可发声的源轨。
-///
-/// 总线轨自己 0 摆放是常态：它的声音来自上游汇总 —— 只数本轨摆放会把
-/// 每条有入边的总线轨都误判成静音。判定沿 `destination_node == 当前轨` 的
-/// 边向上游走，任一上游轨的 [`survey_track_playable`] 有可发声摆放即成立。
-/// `visited` 防环：路由图校验不禁环，遍历不带已访集会在环上打转。
 fn track_has_sounding_upstream(
     project: &YebanProjectV1,
     track_id: EntityId,
@@ -11170,37 +8881,6 @@ fn count_u64(value: usize) -> u64 {
 }
 
 /// 一批 `Op` 里"设备装到了一条**没有东西可发声**的音轨上"的警告（`#178`）。
-///
-/// ## 补的是哪一半（`#174` 坑⑦）
-///
-/// `yeban_render_master` 的 `sources[]` 早在渲染时就把这类轨报成
-/// `{"track":"Track 2","kind":"silent"}`，但**装设备时一个字都不说** ⇒ 外部 agent
-/// 按 `tracks` 顺序取第一条（验收线实测：`trackCount:2`、只有一条有摆放）时，
-/// 设备落在静音轨上、渲染**毫无变化**，白跑一轮。
-///
-/// ## 条件（裁决的是"没有东西可发声"，不是"没有摆放行"）
-///
-/// 对 `Op::InsertDevice` 的 `track_id`，在**本批模拟施加之后**的工程上数
-/// [`TrackPlayableSurvey`]：`sounding_placements == 0` 就报一条。
-/// ⇒ **0 clip** 与 **有 clip 但音符全空 / 全被静音 / 概率判定全不触发** 都算静音，
-/// 因为渲染器的 `kind` 也只看"排程到的音符 + 真的渲染的音频片段"：
-/// 两处若采用不同的口径，就会出现"装设备时不说、渲染时才说"的第二条裂缝。
-/// ⭐ 同一批里给这条轨摆了片段 ⇒ 模拟后的工程里有东西可发声 ⇒ **不误报**.
-///
-/// ## 豁免（只对源轨裁决"静音"，总线 / 主总线不适用本条）
-///
-/// - 主总线（`master_bus_track_id`）永不报：本轨 0 片段是结构使然，且离线
-///   渲染里它的设备链跑在"求和之后 → 插入"（`project_inserts` 不剔除任何
-///   节点），旧规则对主总线必报是误报。
-/// - 经路由入边（传递闭包）连到可发声源的轨不报：汇总进来的音频同样会过
-///   它的设备链；只有上游（传递闭包）也全静音时才报。
-/// - `sources[].kind` 的对照只对源轨成立：总线 / 主总线从不进 `sources[]`，
-///   "静音源"读数从来覆盖不了总线轨。
-///
-/// ⚠ **不阻断**：装是合法的（先装设备、后写片段是正常顺序），`proposalCount` /
-/// `commitCount` 照常前进，`code` 不是 `reason`。
-/// ⚠ 已知边界：音频片段只按"非静音摆放"计数，不查会话 CAS 池里有没有字节 ——
-/// 那个读数只有渲染期才有（`sources[].audioClipsUnrendered` 已如实报出）。
 fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
     let mut warnings = Vec::new();
     walk_ops(ops, &mut |op| {
@@ -11211,8 +8891,6 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
             return;
         };
         let track = some_or_return!(project.tracks.get(track_id));
-        // 主总线永不报：本轨 0 片段是结构使然，且离线渲染里它的设备链跑在
-        // "求和之后 → 插入"，旧规则对主总线必报是误报。
         if track.id == project.master_bus_track_id {
             return;
         }
@@ -11220,13 +8898,9 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
         if survey.sounding_placements > 0 {
             return;
         }
-        // 经路由入边（传递闭包）连到可发声源的总线轨也不报：汇总进来的音频
-        // 同样会过它的设备链；只有上游也全静音时才报。
         if track_has_sounding_upstream(project, track.id, &mut BTreeSet::new()) {
             return;
         }
-        // 两句话都只陈述**实测到的**事实：0 摆放与"有摆放但都发不出声"不是一回事，
-        // 用同一句话会把前者的"没有任何片段"说成假话。
         let hint = if survey.placements == 0 {
             "该轨没有任何片段 ⇒ 这台设备对该轨的输出不会产生影响；若你是想给别的轨装、请核对 `trackId`"
         } else {
@@ -11249,17 +8923,6 @@ fn device_on_silent_track_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<
 }
 
 /// 提案类工具里**明确没接线**的那部分（如实上报，不藏在错误码后面）。
-///
-/// ## 它是**推导**出来的，不是硬编码的声明
-///
-/// `yeban_propose_section` 曾经在这里写死 `["clipPoolEntries","routingEdges"]`，
-/// 理由是"`Op` 全集没有 `AddClip`/`AddRoutingNode`"。那个理由在 `ADR-0001` **D27**
-/// （`Op` 23 → 27，2026-10-04 追认）之后**已经不成立** —— 写死的声明于是变成了
-/// 一条**过期的自我限制**：Agent 会相信它，然后绕开 `Op` 日志（丢掉撤销语义）。
-///
-/// 现在改成从提案**真实的 `opKinds`** 推导
-/// （[`section_build::unwired_for_section_op_kinds`]）：代码真的生成了片段与声部连接，
-/// 响应就报空；哪一天某条相位被删掉，响应会**自己**把对应的键报回来。
 fn draft_unwired(detail: &Value) -> Vec<&'static str> {
     match detail.get("kind").and_then(Value::as_str) {
         Some("section") => {
@@ -11275,11 +8938,6 @@ fn draft_unwired(detail: &Value) -> Vec<&'static str> {
 }
 
 /// 合并回执的落盘状态：`persisted` 与可执行的 `nextStep`。
-///
-/// 合并只改**活跃工程的内存态**（工程文档 + 提案记录），不调用保存。
-/// 因此回执必须把“是否已经落盘”单独说出来，不能在语义上把 `merged:true`
-/// 当成文件已更新：调用方若在 merge 后直接结束 MCP 进程，未保存的合并会丢失。
-/// `is_dirty` 的既有口径包含提案段摘要，正好覆盖“只合并提案也会脏”的情况。
 fn merge_persistence_receipt(domain: &Domain) -> (bool, Value) {
     let persisted = !domain.is_dirty();
     let next_step = if persisted {
@@ -11301,7 +8959,6 @@ fn apply_merge(
     commit_message: &str,
     snapshot: &Proposal,
 ) -> Result<ToolResponse, Fault> {
-    // 幂等: 已合并的提案再合并一次, 返回**同一条**合并提交, 不重复施加。
     if snapshot.status == ProposalStatus::Merged {
         let (persisted, next_step) = merge_persistence_receipt(domain);
         return Ok(ToolResponse::success(serde_json::json!({
@@ -11323,16 +8980,12 @@ fn apply_merge(
         .active_project()
         .cloned()
         .ok_or_else(no_active_project)?;
-    // "基线移动过没有"必须看**活跃**头：撤销之后继续合并会派生匿名分支，
-    // 盯着 `main` 会把提案挂到一条只读孤岛上（见 `Domain::active_head`）。
     let base_moved = domain.active_head() != Some(snapshot.base_commit);
     let ops: Vec<Op> = snapshot
         .ops
         .iter()
         .map(|stamped| stamped.op.clone())
         .collect();
-    // 预演一遍（保持既有错误语义：CONFLICT + 结构化 data）。
-    // 真正的施加与提交都交给 `crate::undo_session::commit`（唯一实现）。
     let mut probe = current;
     merge_batch(snapshot, commit_message)
         .apply(&mut probe)
@@ -11354,9 +9007,6 @@ fn apply_merge(
             ..
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
-        // **多父合并提交**（`docs/ledger/tools-domain-notes.md` 的 needs-5 第二半）：
-        // 额外父 = 提案分支的头提交 ⇒ `history.dag` 自己就说得清"这次合并并了谁"。
-        // 第一父仍是活跃分支头（`append_merge` 的既定语义）⇒ 主干方向与撤销不变。
         undo_session::commit_merge(
             graph.make_mut(),
             &mut active.project,
@@ -11375,8 +9025,6 @@ fn apply_merge(
         .map_err(undo_refusal_to_fault)?
     };
 
-    // 父集合从**图谱里读回**，不把"我请求的父"当成事实：有已撤销的步骤时提交落在
-    // `fork_anonymous` 上（单父），此时上报一条 `isMerge: false` 才是真话。
     let commit_record = domain
         .graph()
         .commit(&merge_commit)
@@ -11387,8 +9035,6 @@ fn apply_merge(
         .map(|parent| Value::from(parent.to_canonical_string()))
         .collect();
     let commit_is_merge = commit_record.is_merge();
-    // 深度缓存与提交集合的键集**恒**相同（模型 `CommitGraph::validate` 的第 3 条不变量）
-    // ⇒ 这里读不到深度是图谱损坏，按领域失败上报，绝不静默记成 0。
     let commit_depth = domain
         .graph()
         .depth_of(&merge_commit)
@@ -11423,8 +9069,6 @@ fn apply_merge(
         "projectDigest": new_digest,
         "commit": {
             "id": merge_commit.to_canonical_string(),
-            // 撤销之后继续合并会落在 `anon-<ulid>` 上（模型的 `fork_anonymous`），
-            // 因此这里**如实**报活跃分支，而不是永远写 `main`。
             "branch": branch,
             "message": commit_message,
             "atomicBatch": true,
@@ -11475,16 +9119,7 @@ fn apply_reject(
     })))
 }
 
-// ---------------------------------------------------------------------------
-// 对外的两个入口
-// ---------------------------------------------------------------------------
-
 /// 真调用：`plan` + `apply`。
-///
-/// # Errors
-///
-/// 只有**实现级**状况才返回 `Err`（JSON-RPC 错误对象）；领域失败一律
-/// `Ok(ToolResponse{status:"error"})` —— 契约要求领域失败带内传递。
 pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObject> {
     let planned = match plan(domain, call) {
         Ok(planned) => planned,
@@ -11497,23 +9132,12 @@ pub fn execute(domain: &mut Domain, call: &ToolCall) -> Result<Value, ErrorObjec
 }
 
 /// `dryRun` 的领域侧：**只读**差异预览载荷。
-///
-/// 返回的 `Value` 直接进 `ToolResponse.data.preview`；信封里的
-/// `dryRun` / `tool` / `specId` / `sideEffect` 等字段由 [`crate::dispatch`] 从注册表派生。
-///
-/// # Errors
-///
-/// 领域失败（参数/领域合法性）与实现级状况都通过 [`Fault`] 返回，
-/// 由调用方用 [`Fault::into_result`] 分流。
 pub fn preview(domain: &Domain, call: &ToolCall) -> Result<Value, Fault> {
     plan(domain, call).and_then(|planned| planned.describe(domain))
 }
 
 impl render::AssetStore for Domain {
     /// 会话 CAS 池的只读投影（`ARCH-SEC-003` 的 `assets/{sha256}`）。
-    ///
-    /// 语义与 [`Domain::asset`] 完全一致 —— 这里不复制一份查找逻辑，
-    /// 而是直接转发，避免"池的读法"出现第二个事实源。
     fn asset(&self, hash: &AssetHash) -> Option<&[u8]> {
         Domain::asset(self, hash)
     }

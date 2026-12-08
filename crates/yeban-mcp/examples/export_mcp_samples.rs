@@ -1,19 +1,4 @@
 //! 规范样本导出入口（**非测试**）[MUST-GATE-010, TEST-SPEC-005, MCP-TOOL-001..010]。
-//!
-//! 用法:
-//!
-//! ```text
-//! cargo run -p yeban-mcp --example export_mcp_samples -- [--out <dir>]
-//! ```
-//!
-//! 默认目录是 `<repo>/target/schema-samples`（见
-//! [`yeban_mcp::samples::default_out_dir`]）。导出后由
-//! `python3 scripts/gates/validate_schemas.py --samples-dir <dir>` 交给
-//! **Python jsonschema** 对账 —— 与写出样本的 **Rust serde** 互为独立实现。
-//!
-//! 为什么要有可执行入口（与 `yeban-model` 同一条理由）：样本曾经只能靠 `#[test]`
-//! 的副作用产生，那会让"导出失败"看起来像"测试通过"。现在测试与 CI 走的是同一个
-//! 库函数 [`yeban_mcp::samples::export_all`]，只是入口不同。
 
 use std::path::PathBuf;
 use std::process::ExitCode;

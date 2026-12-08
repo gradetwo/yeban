@@ -1,31 +1,4 @@
 //! 电平线的**运行期判据**（`harness = false`）：真峰值/RMS 计算、每量子一次批量发布、
-//! UI 侧"丢弃旧帧只取最新"、以及"带真实电平的量子仍然零分配/零释放"。
-//! [ARCH-UI-002, ROAD-M2-008, MUST-GATE-001]
-//!
-//! # 为什么也是 `harness = false`
-//!
-//! 计数型分配器是**进程全局**的（`#[global_allocator]` 每个二进制只能定义一次）。
-//! libtest 自己会在别的线程里起线程/收结果/打印 ⇒ 窗口内必然出现不属于实时路径的分配，
-//! 判据会**测错对象**（教训 L22 的实测：`allocations=9 deallocations=3`）。
-//! 于是本目标提供自己的 `main()`，用退出码判定；`cargo test --all-targets` 仍会跑到它。
-//!
-//! # 场景（单线程顺序跑，数字无歧义）
-//!
-//! | # | 判据 | 变红方式（注入） |
-//! | :-: | :--- | :--- |
-//! | S1 | 带真实电平的 10,000 量子零分配 + 零释放 | 在 `render_block` 里 `Vec::with_capacity(1)` |
-//! | S2 | 每量子**恰好一次**批量发布，帧数 = 非母线轨数 + 1 | 每轨单独 `publish` 一次 |
-//! | S3 | 静音 ⇒ 峰值 0、dBFS 负无穷、无 `NaN`（输入用 `silent_project`） | 用 `0/0` 求 RMS、或删掉钳位 |
-//! | S4 | 消费者落后时只取最新，旧帧永不覆盖新帧 | 把 `supersedes` 改成 `true`/`>` 取反 |
-//! | S5 | 满幅正弦 ⇒ 峰值 ≈ 0 dBFS；幅度单调；`NaN`/`Inf` 不产生 `NaN` | 删掉 `sanitize_sample` |
-//! | S6 | 队列溢出**可观测**：`dropped > 0` 且 UI 看到的 quantum 落后于生产者 | 把 dropped 计数删掉 |
-//! | S7 | `drain_latest` 抽干整批且自身零分配 | 在 collector 里分配临时 `Vec` |
-//! | S8 | 丢帧读数在**运行时路径**上可读（`EngineStats::meter_dropped_frames`），且 `meter_frames + dropped == 本应发布帧数`；两个臂的窗口都零分配 | 把 `stats()` 的该字段写死 `0`，或把它接到 `meter_capacity_drops` |
-//! | S9 | **换采样率之后才第一次被计量的节点**必须用新采样率的弹道：96 kHz 下"只发布一份快照"与"再发布一份等价快照"的电平帧逐位相同 | 让 `MeterSlot::fresh` 回到 `LevelDetector::new()`（器件默认 375 量子/s） |
-//! | S10 | 母线电平**立体声联动**：只有**右**声道有信号时峰值/均方必须按那个声道报数（`line/engine-27` 追加） | 把 `measure_bus_stereo` 的 `analyze_stereo(left, right)` 换成 `analyze(left)`（实测变红，见该场景文档） |
-//! | S11 | **快照的采样率必须转发到电平池**：96 kHz 的每量子释放乘子必须是 48 kHz 的**平方根**（`line/engine-27` 追加） | 把 `render_block` 的 `bank.set_quanta_per_second(quanta_per_second)` 写死 `375.0`（实测变红，见该场景文档） |
-//!
-//! 覆盖度自检（S1 末尾）：quanta / 帧数必须真的达到压测规模，避免"窗口里什么都没跑"的假绿。
 
 mod support;
 
@@ -161,9 +134,6 @@ fn engine_rig_with(
 }
 
 /// 同 [`engine_rig`]，但**电平 SPSC 的容量**由调用方给定。
-///
-/// 容量 1 是"制造 UI 落后"的标准夹具：一个量子要发"非母线轨数 + 1"帧，
-/// 控制面不抽干 ⇒ 第二个量子起环就是满的 ⇒ 每量子都有帧被丢。
 fn engine_rig_with_meter_capacity(
     meter_capacity: usize,
 ) -> (
@@ -183,15 +153,6 @@ fn engine_rig_with_meter_capacity(
 }
 
 /// **真正静音**的夹具：`filled_project` 去掉全部 MIDI 音符（保留轨道/路由/片段）。
-///
-/// ⚠ 为什么必须显式清空音符（`line/engine-sound` 的交叉发现）：
-/// 本文件此前用 `filled_project()` 当"静音输入"，那是**建立在渲染占位静音这个前提上的**
-/// ——`render_track_into` 曾经写 `out.fill(0.0)`，所以"夹具工程的前 128 帧"恒为静音。
-/// `line/engine-sound` 把真实合成接上之后，`filled_project` 的第 0 个音符恰好在
-/// tick 0 起音 ⇒ S3 会立刻变红，而**红的原因不是电平口径坏了**，是夹具不再静音。
-/// 判据的意图是"静音输入 ⇒ 峰值 0 / 有限 / 无 NaN / dBFS 负无穷"，
-/// 因此这里把输入改成**真的**静音；S3 的判别力不变，反而更强
-/// （旧版测的是"占位渲染恰好静音"，新版测的是"真实合成链上的静音"）。
 fn silent_project() -> yeban_model::YebanProjectV1 {
     let mut project = yeban_model::samples::filled_project();
     for entry in project.clip_pool.values_mut() {
@@ -218,14 +179,11 @@ fn scenario_zero_alloc_with_real_meters(report: &mut Report) {
     let mut output = vec![0.0f32; 128 * 2];
     let mut scratch = [MeterFrame::default(); SCRATCH_METERS];
 
-    // 预热：一次性的惰性路径（FPU 武装 / 弹道系数设置）不算在实时路径头上。
     runtime.process_quantum(&mut output, 2);
     runtime.process_quantum(&mut output, 2);
 
-    // 40 轮 × 256 个量子 = 10,240 个量子；每轮之间在**窗口外**把 UI 队列抽干。
     let mut windows = 0usize;
     for round in 0..40 {
-        // 每两轮换一次快照（控制线程侧允许分配），逼实时路径在切换中保持零分配。
         if round % 2 == 1 && round < 20 {
             let project = yeban_model::samples::filled_project();
             let next = EngineSnapshot::from_project(&project, round as u64 + 2).expect("快照");
@@ -238,7 +196,6 @@ fn scenario_zero_alloc_with_real_meters(report: &mut Report) {
         });
         report.expect_zero("S1", counts);
         windows += 1;
-        // 窗口外：UI 抽干（丢弃旧帧、只取最新）+ 主线程回收旧快照（都允许分配）。
         let _ = collector.drain_latest(&mut scratch);
         queue.drain(64);
         slot.prune();
@@ -315,7 +272,6 @@ fn scenario_publish_contract_per_quantum(report: &mut Report) {
         ),
     );
 
-    // 每个量子内: 4 条帧的 quantum 相同, 且节点互不相同(母线只出现一次)
     let first_batch = &scratch[..4];
     let quantum = first_batch[0].quantum;
     report.check(
@@ -336,13 +292,6 @@ fn scenario_publish_contract_per_quantum(report: &mut Report) {
         "S2 量子序号必须严格递增且每量子一批",
     );
 
-    // S2b：**每一个**量子内的节点都必须互不相同（「每量子每节点恰好一次」）。
-    //
-    // 为什么单独一条：上面 `first_batch` 只取前 4 帧，抓到的是"前 4 帧 4 个节点"；
-    // 一旦某节点每量子发两帧（2026-11-22 实测：组总线电平接入后，Aux 轨在逐轨段
-    // 发一帧自身声源、在转发段再发一帧完整输出 ⇒ 每量子 5 帧、`04` 出现两次），
-    // 表面症状是"帧数对不上"，而 `nodes.len()` 只看第一批会漏掉后几批的重复。
-    // 本条按量子分组逐批查重 ⇒ 重复帧无论落在哪一批都红。
     let mut per_quantum: Vec<(u64, Vec<EntityId>)> = Vec::new();
     for frame in &scratch[..drained] {
         match per_quantum.last_mut() {
@@ -367,7 +316,6 @@ fn scenario_publish_contract_per_quantum(report: &mut Report) {
 
 /// S3：静音 ⇒ 峰值 0、dBFS 负无穷、静音下限有限、无 NaN。
 fn scenario_silence_is_finite(report: &mut Report) {
-    // 输入是**真的**静音夹具（不是"填充工程恰好被占位渲染成静音"，见 `silent_project`）。
     let (_slot, _queue, mut collector, mut runtime) = engine_rig_with(&silent_project());
     let mut output = vec![0.0f32; 128 * 2];
     runtime.process_quantum(&mut output, 2);
@@ -389,12 +337,10 @@ fn scenario_silence_is_finite(report: &mut Report) {
 }
 
 /// S4 + S6：UI 侧"丢弃旧帧、只取最新"；消费者落后/队列溢出时旧帧不得冒充新帧，
-/// 且溢出必须可观测。
 fn scenario_ui_latest_wins_and_overflow_is_observable(report: &mut Report) {
     let node_a = EntityId::new();
     let node_b = EntityId::new();
 
-    // --- S4a: 消费者落后但队列未溢出 ⇒ drain_latest 只留最新 ---
     let (mut publisher, mut collector) = meter_channel(4096);
     let quanta = 400u64;
     for quantum in 0..quanta {
@@ -419,7 +365,6 @@ fn scenario_ui_latest_wins_and_overflow_is_observable(report: &mut Report) {
         );
     }
 
-    // --- S4b: 乱序/迟到的旧帧不得覆盖新值 ---
     let mut board = MeterBoard::new();
     board.ingest(&scratch[..unique]);
     let updated = board.ingest(&[MeterFrame::new(node_a, 3, 1.0, 1.0)]);
@@ -429,7 +374,6 @@ fn scenario_ui_latest_wins_and_overflow_is_observable(report: &mut Report) {
         "S4b UI 必须保持最新量子",
     );
 
-    // --- S6: 队列溢出 ⇒ 丢的是**最新**帧, 因此 dropped>0 且 UI 看到的量子落后 ---
     let (mut publisher, mut collector) = meter_channel(8);
     let offered = 20u64;
     let mut written = 0usize;
@@ -467,23 +411,10 @@ fn scenario_ui_latest_wins_and_overflow_is_observable(report: &mut Report) {
 }
 
 /// S8：**电平丢帧的读数**（`EngineStats::meter_dropped_frames`）在**完整运行时路径**上可读，
-/// 而且它是"本应发布的帧数"的精确分解。
-///
-/// 与 S6 的区别：S6 直接操作 `MeterPublisher`（**发布侧句柄在手**）；S8 走
-/// `EngineRuntime::process_quantum`，读数只从 `EngineStats` 出 —— 那才是设备腿的形态
-/// （`EngineRuntime` 归 cpal 回调线程所有，控制面只能读 `stats()` / 镜像）。
-///
-/// 两个测量臂：
-/// * **臂 A**（容量 4096、不抽干）⇒ 零丢帧，它给出独立的基线 `本应发布的帧数`；
-/// * **臂 B**（容量 1、不抽干）⇒ 必须丢帧（覆盖度见证），且
-///   `meter_frames + meter_dropped_frames == 基线`（**等号**，无容差）。
-///
-/// 两个臂的窗口都用 [`measure`] 包住 ⇒ "环满时的发布路径"仍然零分配、零释放。
 fn scenario_meter_drop_readout(report: &mut Report) {
     const QUANTA: usize = 64;
     let mut output = [0.0f32; 128 * 2];
 
-    // --- 臂 A：容量足够 ⇒ 零丢帧（"读数不假警报"的对照）---
     let (_slot_a, _queue_a, _collector_a, mut generous) = engine_rig_with_meter_capacity(4096);
     let counts = measure("S8a 容量 4096 不抽干", || {
         for _ in 0..QUANTA {
@@ -505,7 +436,6 @@ fn scenario_meter_drop_readout(report: &mut Report) {
         "S8 覆盖度：窗口里必须真的发布了电平帧".to_owned(),
     );
 
-    // --- 臂 B：容量 1 ⇒ 每量子丢帧 ---
     let (_slot_b, _queue_b, _collector_b, mut starved) = engine_rig_with_meter_capacity(1);
     let counts = measure("S8b 容量 1 不抽干", || {
         for _ in 0..QUANTA {
@@ -537,8 +467,6 @@ fn scenario_meter_drop_readout(report: &mut Report) {
             stats.meter_frames, stats.meter_dropped_frames, baseline.meter_frames
         ),
     );
-    // 两个失败面**不是**同一件事：SPSC 环满（发布批次放得下）与批次容量不足
-    // （`meter_capacity_drops`）在同一个窗口里必须能被分开读出来。
     report.check(
         stats.meter_capacity_drops == 0
             && stats.meter_bulk_publishes == baseline.meter_bulk_publishes,
@@ -556,7 +484,6 @@ fn scenario_meter_drop_readout(report: &mut Report) {
             && stats.meter_dropped_since_last_read(&stats) == 0,
         "S8 增量判定: 对更早基线给全量, 对自己的基线给 0".to_owned(),
     );
-    // 设备腿形态：跨线程只读镜像必须带上这个字段（静止点上与权威读数逐字段相等）。
     let mirror = starved.stats_mirror();
     report.check(
         mirror.read() == stats,
@@ -571,7 +498,6 @@ fn scenario_meter_drop_readout(report: &mut Report) {
 fn scenario_real_levels_and_zero_alloc_consumer(report: &mut Report) {
     let node = EntityId::new();
 
-    // 实时路径每轨调用的**同一个函数**: MeterBank::measure。
     let mut bank = MeterBank::<8>::new();
     bank.begin_quantum();
     let held = bank
@@ -589,7 +515,6 @@ fn scenario_real_levels_and_zero_alloc_consumer(report: &mut Report) {
         ),
     );
 
-    // 幅度单调
     let mut previous = f32::NEG_INFINITY;
     for amplitude in [0.01f32, 0.1, 0.5, 1.0] {
         let mut detector = LevelDetector::new();
@@ -601,7 +526,6 @@ fn scenario_real_levels_and_zero_alloc_consumer(report: &mut Report) {
         previous = reading.peak_dbfs();
     }
 
-    // NaN / Inf 钳位
     bank.begin_quantum();
     let hostile = bank
         .measure(node, 1, &[f32::NAN, f32::INFINITY, -1.0e30, 0.25])
@@ -615,7 +539,6 @@ fn scenario_real_levels_and_zero_alloc_consumer(report: &mut Report) {
         "S5 钳位后的峰值必须有限且有界",
     );
 
-    // S7: drain_latest 抽干 4096 条帧而自身零分配
     let (mut publisher, mut collector) = meter_channel(4096);
     let frames: Vec<MeterFrame> = (0..2048u64)
         .map(|quantum| MeterFrame::new(node, quantum, 0.5, 0.25))
@@ -631,27 +554,10 @@ fn scenario_real_levels_and_zero_alloc_consumer(report: &mut Report) {
 }
 
 /// S9：换采样率之后**才**第一次被计量的节点，其弹道系数必须跟着采样率。
-///
-/// 量什么：96 kHz 工程下同一条轨的 `peak_hold` / `rms_smoothed`（单位：线性幅度），
-/// 以及整个输出块的 `f32` **位模式**（对照基线的有效性见证）。
-///
-/// 两条臂的**唯一**差别是"快照有没有在中间被重新发布一次"：
-/// * 臂 A：一份 96 kHz 快照（修订 1）跑完 400 个量子；
-/// * 臂 B：同一份工程，在第 0 个量子之后发布**等价**的第二份（修订 2）
-///   ⇒ 快照边界再跑一次 `MeterBank::set_quanta_per_second`。
-///
-/// 等价快照不改变渲染输出（两臂的输出位模式必须逐位相等 —— 本判据同时钉住这一点），
-/// 因此两臂的电平帧**必须逐位相同**：一条轨的弹道不该取决于"它的槽位是在哪一次修订
-/// 被建立的"。旧实现里 `MeterSlot::fresh` 用 `LevelDetector::new()`（硬编码
-/// 375 量子/s = 48 kHz）⇒ 臂 A 的弹道按 40 dB/s（而不是契约的 20 dB/s）走，
-/// 而臂 B 在重发布时被刷成 750 量子/s ⇒ 本判据在重发布之后的第一个量子
-/// （`MeterFrame::quantum = 2`，实测 `rms_smoothed` 0.007567941 vs 0.0055855257）就红。
 fn scenario_ballistics_follow_the_armed_sample_rate(report: &mut Report) {
     const QUANTA: usize = 400;
 
     /// 跑一条臂：96 kHz 夹具 + 可选"第 0 个量子之后重新发布一份等价快照"。
-    ///
-    /// 返回 `(每量子的该轨电平帧, 全部输出样本的位模式, 每个量子都拿到帧了吗)`。
     fn run(republish_after_first: bool) -> (Vec<MeterFrame>, Vec<u32>, bool) {
         let mut project = yeban_model::samples::filled_project();
         project.audio_config.sample_rate = SampleRate::Hz96000;
@@ -674,7 +580,6 @@ fn scenario_ballistics_follow_the_armed_sample_rate(report: &mut Report) {
         for quantum in 0..QUANTA {
             runtime.process_quantum(&mut output, 2);
             if republish_after_first && quantum == 0 {
-                // 发布在**实时测量窗口之外**：控制线程允许分配。
                 let next = EngineSnapshot::from_project(&project, 2).expect("等价快照");
                 slot.publish(next);
             }
@@ -729,21 +634,10 @@ fn scenario_ballistics_follow_the_armed_sample_rate(report: &mut Report) {
 }
 
 /// S10：母线电平**立体声联动**（`MeterBank::measure_bus_stereo`）：峰值取两声道最大，
-/// 均方按两声道平均。
-///
-/// 量什么：`MeterBank::<8>` 在"只有**右**声道有信号"时的 `peak` / `rms`
-/// （单位：线性幅度），以及反方向与两路满幅两个对照点。
-///
-/// 为什么单独立一条：`render_block` 步骤 3c 正是把这个函数接到**两条**声道上
-/// （`measure_bus_stereo(master, quantum, block.left(), block.right())`）。
-/// 既有的电平判据只喂过"左满 / 右零"的输入 —— **只读左声道**也全绿
-/// （本票注入实测：`analyze_stereo(left, right)` 改成 `analyze(left)`，
-/// 全量 24 个目标里无一条变红）⇒ "右声道在母线计量里消失"此前没有任何判据。
 fn scenario_bus_meter_is_stereo_linked(report: &mut Report) {
     let master = EntityId::new();
     let mut bank = MeterBank::<8>::new();
 
-    // 只有**右**声道有信号 ⇒ 联动峰值必须等于右声道的峰值（只读左会得到 ~0）。
     let right_only = bank.measure_bus_stereo(master, 0, &[0.0f32; 64], &[0.75f32; 64]);
     report.check(
         right_only.is_sane(),
@@ -756,7 +650,6 @@ fn scenario_bus_meter_is_stereo_linked(report: &mut Report) {
             right_only.peak
         ),
     );
-    // 均方按两声道平均 ⇒ rms = sqrt((0² + 0.75²) / 2) = 0.75 / √2。
     let expected_rms = 0.75 / std::f32::consts::SQRT_2;
     report.check(
         (right_only.rms - expected_rms).abs() < 1e-5,
@@ -766,7 +659,6 @@ fn scenario_bus_meter_is_stereo_linked(report: &mut Report) {
         ),
     );
 
-    // 反向：只有**左**声道有信号 —— 同一条契约的另一半。
     let left_only = bank.measure_bus_stereo(master, 1, &[0.5f32; 64], &[0.0f32; 64]);
     let expected_left_rms = 0.5 / std::f32::consts::SQRT_2;
     report.check(
@@ -774,7 +666,6 @@ fn scenario_bus_meter_is_stereo_linked(report: &mut Report) {
         format!("S10 左声道独有信号的母线帧必须同口径: {left_only:?}"),
     );
 
-    // 覆盖度：两声道都给满幅 ⇒ 峰值与均方都仍是满幅（**不是**两路相加）。
     let both = bank.measure_bus_stereo(master, 2, &[1.0f32; 64], &[1.0f32; 64]);
     report.check(
         (both.peak - 1.0).abs() < 1e-6 && (both.rms - 1.0).abs() < 1e-5,
@@ -787,16 +678,8 @@ fn scenario_bus_meter_is_stereo_linked(report: &mut Report) {
 }
 
 /// 一条臂的**每量子释放乘子**（线性幅度之比，无量纲）与拿到的电平帧数。
-///
-/// 跑法：96 kHz / 48 kHz 的整份 `filled_project` 各跑 900 个量子，取该轨
-/// `peak > 0` 的**最后**一个量子之后连续两个静音量子的 `peak_hold` 之比 ——
-/// 静音窗口里 `peak_hold[q+1] = peak_hold[q] × 释放乘子`，因此这个比值就是
-/// 器件当前的每量子释放乘子（与电平状态无关）。
 fn release_multiplier(rate: SampleRate) -> (f32, usize) {
     const QUANTA: usize = 300;
-    // 夹具刻意用**一条 120 tick 的短音符**（48 kHz 下 3 000 样本 ≈ 23 个量子；
-    // 96 kHz 下 6 000 样本 ≈ 47 个量子）：`filled_project` 的音符在 900 个量子内
-    // **一直出声** ⇒ 静音窗口不存在，无法读"每量子释放乘子"。
     let fixture = support::note_project(&[support::NoteSpec::at(0, 120, 69, 127)]);
     let track = fixture.track;
     let mut project = fixture.project.clone();
@@ -835,22 +718,9 @@ fn release_multiplier(rate: SampleRate) -> (f32, usize) {
 }
 
 /// S11：电平弹道必须跟随**快照的采样率**（`render_block` 的采样率转发）。
-///
-/// 量什么：同一条轨的**每量子释放乘子**（线性幅度之比，无量纲）在 48 kHz 与
-/// 96 kHz 两条臂上的读数。契约：每量子释放乘子 = `10^(−1 / qps)`，
-/// `qps = 采样率 ÷ 128` ⇒ 96 kHz 的乘子必须是 48 kHz 乘子的**平方根**。
-///
-/// 为什么单独立一条：`MeterBank::set_quanta_per_second` **自己**由 `src/meter.rs`
-/// 的单元判据覆盖（`a_slot_activated_after_the_rate_change_uses_the_armed_ballistics`），
-/// 但"`render_block` 把快照的采样率**转发**给它"这一步挡不住注入：
-/// 本票注入实测（已还原）—— 把 `bank.set_quanta_per_second(quanta_per_second)`
-/// 改写成 `bank.set_quanta_per_second(375.0)`（硬编码 48 kHz），本文件与全量
-/// 24 个目标**全绿**。后果：96 kHz 工程的峰值保持按 40 dB/s 衰减（契约值的两倍）、
-/// 平滑 RMS 的时间常数减半。
 fn scenario_ballistics_forward_the_snapshot_sample_rate(report: &mut Report) {
     let (m48, n48) = release_multiplier(SampleRate::Hz48000);
     let (m96, n96) = release_multiplier(SampleRate::Hz96000);
-    // 契约值：20 dB/s ÷ (20 · 375 量子/s) = 1/375 个数量级 ⇒ 10^(−1/375)。
     let expected48 = 10f32.powf(-1.0 / 375.0);
 
     report.check(
@@ -880,17 +750,8 @@ fn scenario_ballistics_forward_the_snapshot_sample_rate(report: &mut Report) {
 }
 
 /// 在**显式 8 MiB 栈**的线程里跑 `main` 主体，并把它的 [`ExitCode`] 原样传出去。
-///
-/// ⚠ **为什么需要**：本目标是 `harness = false` 的**自定义 `main`** ⇒ 它的栈由**链接器**
-/// 决定（`RUST_MIN_STACK` 只作用于 `std::thread` 起的线程，⛔ 对目标自己的 `main` 无效）。
-/// Windows 上主线程栈远小于 Linux/macOS ⇒ 本判据实测 `thread 'main' has overflowed its
-/// stack`，而其分配读数**全是 0** ⇒ ⛔ 不是零分配违规，⭐ 是执行环境的栈不够。
-///
-/// ⚠ **判据语义一字未改**：只换执行环境（线程栈）；`main` 主体原样搬进来。
-/// ⚠ **退出码不丢**：`ExitCode` 由 `join()` 取回并返回 ⇒ "失败"⛔ 不会变成"成功"。
 fn run_main_with_rt_stack(body: impl FnOnce() -> ExitCode + Send + 'static) -> ExitCode {
     std::thread::Builder::new()
-        // 与 Linux/macOS 的主线程栈同量级 ⇒ 该判据在 Windows 上也获得相当栈。
         .stack_size(8 * 1024 * 1024)
         .spawn(body)
         .expect("起判据线程")

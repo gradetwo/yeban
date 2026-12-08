@@ -1,16 +1,4 @@
 //! 纯内存 RGB8 图像、几何基元与"非全黑"断言 —— 本 crate 的**零 Slint 依赖**底座。
-//!
-//! 为什么把 `Rgb8Image` / [`Rect`] 单独放一层（而不是塞进 `render.rs`）：
-//! `[MUST-GATE-015]` 要求 Golden 图必须由 Tier-1 软件光栅化产出、**尺寸非零且非全黑**；
-//! 而遮罩（`mask.rs`）、SSIM（`ssim.rs`）、PNG 编码（`png.rs`）都只跟像素打交道，
-//! 不该被拖进 Slint 的重依赖里。把它们与 Slint 物理隔离之后，这些判据可以在**本机**用
-//! `rustc --test` 直接编译执行（本机纪律禁止编译 Slint），CI 只需要再证明"Slint 真的能
-//! 把像素写进这个缓冲"。
-//!
-//! 规范来源 (Normative)：
-//! - `[UI-MCP-002]` UI/UX §12.5 —— 高频刷新区域在比对前置黑；
-//! - `[UI-MCP-003]` UI/UX §12.5 —— 分平台 Golden；
-//! - `[MUST-GATE-015]` 路线图 §5 —— 尺寸非零且非全黑。
 
 /// 图像 / 区域的尺寸（物理像素）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,8 +30,6 @@ impl Size {
 }
 
 /// 轴对齐整数矩形。坐标系约定：**原点在左上角，y 轴向下**（与 Slint 逻辑坐标一致）。
-///
-/// 允许负的 `x` / `y`（元素可能被父级裁剪到屏幕外），因此这里用 `i32`。
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
@@ -89,9 +75,6 @@ impl Rect {
     }
 
     /// 与图像求交，并把结果夹到 `size` 之内。完全落在图像外时返回 `None`。
-    ///
-    /// 遮罩必须夹取：`[UI-MCP-002]` 的包围盒来自元素树，元素可能被视口裁到屏幕外，
-    /// 直接按原矩形写内存会越界。
     #[must_use]
     pub fn intersect(self, size: Size) -> Option<Self> {
         if self.is_empty() || size.is_empty() {
@@ -159,11 +142,6 @@ impl core::fmt::Display for ImageError {
 impl core::error::Error for ImageError {}
 
 /// 行主序、每像素 3 字节（RGB）的内存图像。
-///
-/// 这是 Tier-1 软件光栅化的落点：`slint::Rgb8Pixel` 与它**逐字节同布局**
-/// （`i-slint-core` 的 `pub type Rgb8Pixel = rgb::RGB8` 即 `{ r: u8, g: u8, b: u8 }`，
-/// 出处 <https://docs.rs/slint/1.18.1/slint/type.Rgb8Pixel.html>），
-/// 但本类型刻意不依赖 Slint —— 转换由 `render.rs` 单向完成。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rgb8Image {
     size: Size,
@@ -172,11 +150,6 @@ pub struct Rgb8Image {
 
 impl Rgb8Image {
     /// 新建全黑（`#000000`）图像。
-    ///
-    /// # Panics
-    ///
-    /// 当 `size` 任一边为 0 时 panic —— 零尺寸图像是编程错误（`[MUST-GATE-015]`），
-    /// 而 `Result` 会迫使每个调用点处理一个不可能发生的情况。
     #[must_use]
     pub fn new(size: Size) -> Self {
         assert!(
@@ -268,17 +241,12 @@ impl Rgb8Image {
 
     /// 把整幅图填成一种颜色。
     pub fn fill(&mut self, rgb: Rgb) {
-        // `as_chunks_mut::<3>()` 与 `chunks_exact_mut(3)` 语义等价（丢弃不足一块的尾巴），
-        // 但给出 `&mut [u8; 3]`，省掉一次 `copy_from_slice`。
-        // clippy::all 在本工具链上要求用前者（clippy::chunks_exact_to_as_chunks）。
         for chunk in self.pixels.as_chunks_mut::<3>().0 {
             *chunk = rgb;
         }
     }
 
     /// 把某个矩形填成一种颜色；矩形会被夹到图像边界内，越界部分忽略。
-    ///
-    /// 返回真正被写入的像素数（用于判据"遮罩确实改了像素"）。
     pub fn fill_rect(&mut self, rect: Rect, rgb: Rgb) -> usize {
         let Some(rect) = rect.intersect(self.size) else {
             return 0;
@@ -310,9 +278,6 @@ impl Rgb8Image {
     }
 
     /// 不同颜色（RGB 三元组）的数量 —— 用来把"非全黑"从"只有一个像素亮着"里区分出来。
-    ///
-    /// 用 `BTreeSet` 而不是 `HashSet`：数量本身与顺序无关，但红线 4 的精神是同一份输入
-    /// 必须给出同一份确定的输出，这里没有理由引入哈希随机序。
     #[must_use]
     pub fn distinct_color_count(&self) -> usize {
         self.pixels
@@ -334,9 +299,6 @@ impl Rgb8Image {
     }
 
     /// 转为灰度（ITU-R BT.601-7 亮度系数 `Y = 0.299R + 0.587G + 0.114B`），供 SSIM 消费。
-    ///
-    /// 出处：ITU-R BT.601-7 的 luma 系数，也是 `skimage.color.rgb2gray` 使用的口径
-    /// （<https://scikit-image.org/docs/stable/api/skimage.color.html#skimage.color.rgb2gray>）。
     #[must_use]
     pub fn to_luma(&self) -> LumaImage {
         let data = self

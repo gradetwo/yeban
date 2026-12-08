@@ -1,109 +1,6 @@
 //! SFZ 交叉淡化（`xfin_*` / `xfout_*`）：按键盘位置 / 力度 / MIDI CC 缩放 region 的音量。
-//!
-//! 这一族在规范里是**三个维度 × 两个方向**的六个骨架，外加三条曲线选择：
-//!
-//! | 骨架 | 驱动量 | 规范出处 |
-//! | :--- | :--- | :--- |
-//! | `xfin_lokey` / `xfin_hikey` | 键盘位置（MIDI 音号） | <https://sfzformat.com/opcodes/xfin_lokey/> |
-//! | `xfin_lovel` / `xfin_hivel` | 力度 | <https://sfzformat.com/opcodes/xfin_lovel/> |
-//! | `xfin_loccN` / `xfin_hiccN` | MIDI CC N | <https://sfzformat.com/opcodes/xfin_loccN/> |
-//! | `xfout_lokey` / `xfout_hikey` | 键盘位置 | <https://sfzformat.com/opcodes/xfout_lokey/> |
-//! | `xfout_lovel` / `xfout_hivel` | 力度 | <https://sfzformat.com/opcodes/xfout_lovel/> |
-//! | `xfout_loccN` / `xfout_hiccN` | MIDI CC N | <https://sfzformat.com/opcodes/xfout_loccN/> |
-//! | `xf_keycurve` / `xf_velcurve` / `xf_cccurve` | 上表三个维度的曲线 | <https://sfzformat.com/opcodes/xf_cccurve/> |
-//!
-//! 规范正文对两个方向的措辞（`xfin_lovel` / `xfout_loccN` 两页）：
-//!
-//! > The volume of the region will be zero for velocities lower than or equal to
-//! > `xfin_lovel`, and maximum (as defined by the volume opcode) for velocities greater
-//! > than or equal to `xfin_hivel`.
-//!
-//! > The volume of the region will be maximum (as defined by the volume opcode) for
-//! > values of the MIDI continuous controller N lower than or equal to `xfout_loccN`,
-//! > and zero for values greater than or equal to `xfout_hiccN`.
-//!
-//! 即：**淡入**从下界处的 0 升到上界处的 1，**淡出**从下界处的 1 降到上界处的 0。
-//! 本模块把这两个端点读成闭区间 `[low, high]` 上的归一化位置
-//! `t = (value - low) / (high - low)`（区间外按上面的正文钳到 0 / 1）。
-//!
-//! # 缺省端点：两条骨架各自的“中性”缺省
-//!
-//! 规范表（`_data/sfz/syntax.yml`，与 `docs/ledger/sfz-core-notes.md` 第 2 节同源）给的
-//! Default 是**每个端点各一个值**：`xfin_*` 一族的下界 0、上界 0；`xfout_*` 一族的
-//! 下界 127、上界 127（`xfout_lokey` / `xfout_hikey` / `xfout_lovel` / `xfout_hivel` 四行的
-//! Default 都是 127）。因此：
-//!
-//! - 只给上界的淡入（语料里 `xfin_hicc1` 的**主要**用法）⇒ `[0, hicc]`，是真正的淡入；
-//! - 只给下界的淡出（语料里 `xfout_locc1` 的主要用法）⇒ `[locc, 127]`，是真正的淡出；
-//! - 两端都缺省时区间长度为 0。
-//!
-//! **长度为 0 或为负的区间在本 crate 是“不生效”**：`gain = 1.0`（音量不变），
-//! 两个方向都一样。这条是工程裁决，理由有三：① 规范正文只描述
-//! “下界处 0、上界处 1”，长度 0 的区间没有可插值的内部；② 参考实现 sfizz
-//! （BSD-2-Clause，`src/sfizz/ModifierHelpers.h` 的 `crossfadeIn` / `crossfadeOut`）
-//! 对 `length <= 0` 也返回 1.0；③ 让“只给了无用那一端”的输入退化成**不改变音量**，
-//! 而不是把整层静音 —— 后者会在语料上把 `xfout_hicc1` 这类写法变成哑音。
-//!
-//! # 已登记的规范冲突：`xfout_loccN` 的 Default
-//!
-//! `_data/sfz/syntax.yml` 里 `xfout_loccN` / `xfout_hiccN` 两行的 Default 写作 **0**，
-//! 而同族的 `xfout_lokey` / `xfout_hikey` / `xfout_lovel` / `xfout_hivel` 四行写作 **127**。
-//! 本 crate 对**整个 xfout 族**取 127（[`XfRange::FADE_OUT_DEFAULT`]），理由：
-//!
-//! 1. 语义上，`xfout_loccN` 单独出现时若取 0，区间就是 `[0, 0]`（不生效）或
-//!    `[0, hicc]`（在 0 处最大、在 hicc 处归零）—— 前者让作者写的淡出**整个丢失**，
-//!    后者与“淡出”的写法相反；
-//! 2. 登记语料实测（1267 个可解析的 `.sfz`；探针口径 = `IncludeResolver` 展开后
-//!    `parse_sources`，再逐**已归约**的 region 统计）：交叉淡化段共 **9259** 段，其中
-//!    **4087** 段归约成「下界非 0、上界正好 127」，**4088** 段归约成
-//!    「下界 0、上界非 0」，两端都不是中性值的只有 **556** 段 ⇒ 语料里的写法
-//!    **绝大多数只在一个端点上偏离缺省**，那个缺省值直接决定该段是真淡化还是不生效；
-//! 3. 参考实现 sfizz 的 `Defaults.cpp` 对 `xfoutLo` / `xfoutHi` 也取 127。
-//!
-//! 同一批读数还给出「不生效 ⇒ 1.0」这条的语料依据：**528** 段真的落在长度 0 的区间上
-//! （形状全部是 `[0, 0]` 的淡入段，即只写了 `xfin_loccN=0`），它们必须退化成
-//! 「不改变音量」而不是静音。
-//!
-//! 这条冲突**不改写规范**，只登记取舍；裁决留给集成者写进 `docs/adr/`
-//! （本 crate 的改动面不含台账与 ADR）。
-//!
-//! # `power` 曲线的形状：规范只约束“等功率”，本 crate 取 `sqrt`
-//!
-//! `xf_cccurve` / `xf_velcurve` / `xf_keycurve` 三页对 `power` 的正文都是同一句
-//! “Equal-power RMS crossfade ... a constant power level is kept during the crossfade”，
-//! 规范**没有**给出具体式子。满足“两端增益的平方和为 1”的形状有无穷多条。本 crate 取
-//!
-//! ```text
-//! 淡入：gain = sqrt(t)      淡出：gain = sqrt(1 - t)
-//! ```
-//!
-//! 理由：① 与参考实现 sfizz（`crossfadeIn` / `crossfadeOut` 的 `CrossfadeCurve::power`
-//! 分支）逐点一致；② `sqrt` 满足 `g_in² + g_out² = t + (1 - t) = 1`，正是“等功率”；
-//! ③ **`sqrt` 是 IEEE-754 要求正确舍入的运算**，因此整条链路落在裁决 `ADR-0001` D32 的
-//! **IEEE 精确类**（该条把 `sqrt` 与加减乘除并列），跨架构逐位相同；若改用
-//! `sin` / `cos` 就会把它推进**超越函数类**（4096 ulp 预算 + 冻结架构才逐位相同），
-//! 而规范并没有要求那条曲线。
-//!
-//! # 与 sfizz 的一处已知差异（登记，不追平）
-//!
-//! sfizz 在分母里减掉一个 `1/127`（`gapOffset`），目的是让整数值栅格上的最后一个
-//! 整数步几乎到达满幅。本 crate 不做这个偏移：规范正文只说“下界处 0、上界处 1”，
-//! `t = (value - low) / (high - low)` 是它最直接的读法。两者在 `[0, 127]` 上的增益差
-//! 最大 **3.09e-5**（`value = 126` 处；`value = 64` 处：本 crate `0.709_885_2`，
-//! sfizz 的 `126.992` 分母给 `0.709_907_2`）。本 crate 不承诺与任一具体播放器
-//! bit-for-bit 兼容（见 `docs/ledger/sfz-core-notes.md` 第 9 节）。
-//!
-//! # 实时安全
-//!
-//! [`fade_in`] / [`fade_out`] / [`Crossfade::gain_at`] 只做整数减法、一次 `f32` 除法与
-//! 最多一次 `sqrt`：**零堆分配、零锁、零阻塞 I/O、零日志**，可在逐样本路径调用。
-//! 它们**不钳位**输入（调用方给 0..=127 的 7-bit 值），也**不 panic**：区间长度非正时
-//! 提前返回 1.0，因此没有除零。
 
 /// 交叉淡化曲线（`xf_keycurve` / `xf_velcurve` / `xf_cccurve`）。
-///
-/// 规范表格：Type = string，Default = `power`，Options = `gain, power`
-/// （<https://sfzformat.com/opcodes/xf_cccurve/>）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum XfCurve {
     /// `gain`：线性增益交叉淡化（规范正文：“Linear gain crossfade”）。
@@ -141,9 +38,6 @@ impl XfCurve {
 }
 
 /// 交叉淡化的驱动量。
-///
-/// 键盘位置与力度在 [`crate::RegionQuery`] 里恒有取值；CC 需要调用方提供
-/// `RegionQuery::cc` 探针（见 [`crate::Region::crossfade_gain`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum XfAxis {
     /// 键盘位置（MIDI 音号 0..=127）。
@@ -175,9 +69,6 @@ impl XfDirection {
 }
 
 /// 一段交叉淡化区间（闭区间，端点是 7-bit 的 MIDI 值 0..=127）。
-///
-/// `low` / `high` 是两个**独立的** opcode（例如 `xfin_lovel` 与 `xfin_hivel`），
-/// 各自有自己的规范 Default；未给出的那一个由 [`XfDirection::default_range`] 补齐。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct XfRange {
     /// 下界（含）。淡入在这里增益 0，淡出在这里增益 1。
@@ -191,26 +82,18 @@ impl XfRange {
     pub const FADE_IN_DEFAULT: Self = Self { low: 0, high: 0 };
 
     /// `xfout_*` 一族的缺省区间：下界 127、上界 127
-    /// （`xfout_lokey` / `xfout_hikey` / `xfout_lovel` / `xfout_hivel` 的 Default 都是 127；
-    /// `xfout_loccN` / `xfout_hiccN` 两行的 0 是本 crate 明确不采的异常值，见模块文档）。
     pub const FADE_OUT_DEFAULT: Self = Self {
         low: 127,
         high: 127,
     };
 
     /// 该区间是否**生效**（长度为正）。
-    ///
-    /// `false` 时两个方向的增益都恒为 1.0（不改变音量）；这是本 crate 的工程裁决，
-    /// 理由与 sfizz 的对照见模块文档。
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.high > self.low
     }
 
     /// 归一化位置 `t`：`value <= low` ⇒ 0.0，`value >= high` ⇒ 1.0，其间线性。
-    ///
-    /// **只在 [`XfRange::is_active`] 为真时有定义**（否则分母为 0）；调用方
-    /// [`fade_in`] / [`fade_out`] 已先做该判断，因此这里不会除零。
     fn position(&self, value: u8) -> f32 {
         if value <= self.low {
             return 0.0;
@@ -223,10 +106,6 @@ impl XfRange {
 }
 
 /// 淡入增益（`xfin_*`）：`value <= low` ⇒ 0.0，`value >= high` ⇒ 1.0，其间按 `curve`。
-///
-/// 区间不生效（`high <= low`）时返回 1.0。零分配、无锁、无 I/O；
-/// 只用整数减法、一次浮点除法与（`power` 时）一次 `sqrt` ⇒ 裁决 ADR-0001 的
-/// IEEE 精确类，跨架构逐位相同。
 #[must_use]
 pub fn fade_in(range: XfRange, value: u8, curve: XfCurve) -> f32 {
     if !range.is_active() {
@@ -236,8 +115,6 @@ pub fn fade_in(range: XfRange, value: u8, curve: XfCurve) -> f32 {
 }
 
 /// 淡出增益（`xfout_*`）：`value <= low` ⇒ 1.0，`value >= high` ⇒ 0.0，其间按 `curve`。
-///
-/// 区间不生效（`high <= low`）时返回 1.0。实时安全与确定性同 [`fade_in`]。
 #[must_use]
 pub fn fade_out(range: XfRange, value: u8, curve: XfCurve) -> f32 {
     if !range.is_active() {
@@ -247,15 +124,6 @@ pub fn fade_out(range: XfRange, value: u8, curve: XfCurve) -> f32 {
 }
 
 /// 一段落在某个 region 上的交叉淡化：驱动量 + 方向 + 区间 + 曲线。
-///
-/// 一个 region 可以有**多段**（多个 CC、以及 in/out 同时存在）；它们相乘，
-/// 见 [`crate::Region::crossfade_gain`]。规范正文对同时使用 `xfin_*` 与 `xfout_*`
-/// 的说明（`xfin_loccN` 页）：
-///
-/// > When there are multiple regions under the same note with `xfin_loccN`,
-/// > `xfin_hiccN`, `xfout_loccN`, `xfout_hiccN` ... used to determine which regions are
-/// > currently heard (and at what volume), all regions will be triggered - but some of
-/// > them may play at zero volume, and therefore be inaudible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Crossfade {
     /// 驱动量。
@@ -265,7 +133,6 @@ pub struct Crossfade {
     /// 区间（端点已按方向的规范 Default 补齐）。
     pub range: XfRange,
     /// 曲线（`xf_keycurve` / `xf_velcurve` / `xf_cccurve`，缺省
-    /// [`XfCurve::DEFAULT`]）。
     pub curve: XfCurve,
 }
 

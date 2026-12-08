@@ -1,72 +1,28 @@
-// 夜半 (Yeban) — 宏面板 (Macro Panel)
-//
-// 数据面：`TrackV3::macros` 的投影（`crates/yeban-app/src/bridge.rs` 的
-// `MacroRowView`）。三个平行数组（名字 / 位置 0.0..=1.0 / 位置文本）**同索引集**，
-// 下标就是模型里的 `macro_index` —— 宿主提交的 `Op::SetMacro` 用它寻址。
-//
-// 语义 ID (`[UI-TEST-001]` §12.2): `macro-panel` / `macro-panel-export-only` /
-// `macro-empty-state` / `macro-{i}-row` / `macro-{i}-name` / `macro-{i}-slider` / `macro-{i}-value`。
-//
-// ⚠ 本文件**不**新建 / 删除宏（`Op` 全集里没有 `AddMacro` / `RemoveMacro`）。
-// 映射**可以**建立 / 改绑 / 删除（T-FIX-257）：写载体是 `Op::SetMacroMappings`
-// （T-FIX-96 落地），面板只报"打开哪条宏 / 选哪一行 / 点了哪个目标键"，宿主
-// （`host::wire_macro_panel` 的 `macro-mapping-*` 回调）按当时的工程重解析目标并提交。
-// 级联去向那一行（`macro-mapping-summaries`）仍是**摘要**；没有映射时画「无映射」，
-// ⛔ 不画一条假箭头。
-//
-// 默认隐藏：打开开关住在 `app.slint` 的 `macro-panel-open`（默认 false ⇒ 初始帧
-// 不画它，1920 基准截图一位不动）。
 
 import { Tokens, UiText, UiMonoText, UiTitleText } from "../tokens.slint";
 
 export component MacroPanel inherits Rectangle {
-    // ---------------------------------------------------------------- 数据面
-    /// 这些宏属于哪条轨（`device-track-label` 的原文，与设备架 / 发送条**同一条**）。
     in property <string> track-label: "";
-    /// 宏名（`MacroParameter::name`）。
     in property <[string]> macro-names: [];
-    /// 宏位置 0.0..=1.0（滑块位置就是它）。
     in property <[float]> macro-values: [];
-    /// 位置的显示文本（`"0%".."100%"`，逐字来自投影）。
     in property <[string]> macro-value-labels: [];
-    /// **级联去向**的一行摘要（`"音量 +6 · 声像 -0.5"`；没有映射 ⇒ 空串）。
-    ///
-    /// 摘要本身只画不编辑；建立 / 改绑 / 删除在下面的**映射编辑器**里
-    /// （T-FIX-257：写路径 `Op::SetMacroMappings`，宿主 `host::wire_macro_panel` 提交，
-    /// 见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 的现状段）。
     in property <[string]> macro-mapping-summaries: [];
 
-    // ---------------------------------------------------------------- 映射编辑器
-    /// 正在编辑的宏下标（`-1` = 编辑器收起）。由宿主写。
     in property <int> mapping-edit-macro: -1;
-    /// 选中的映射行（`-1` = 下一次点目标是"新增"）。由宿主写。
     in property <int> mapping-selected: -1;
-    /// 当前宏的每条映射：目标显示名 / 深度文本（与 `macro-mapping-summaries` 同一套
-    /// 显示口径，⛔ 不另写一份格式化）。由宿主写。
     in property <[string]> mapping-labels: [];
     in property <[string]> mapping-depth-labels: [];
-    /// 目标候选：显示名 + 稳定键（点击回传键，宿主重新解析目标）。由宿主写。
     in property <[string]> mapping-target-labels: [];
     in property <[string]> mapping-target-keys: [];
-    /// 一行状态文本（已建立 / 已改绑 / 已删除 / 被拒绝）。由宿主写。
     in property <string> mapping-status: "";
 
-    // ---------------------------------------------------------------- 写入面
-    /// 滑块按下（参数 = 宏下标 + 滑块面内的归一化位置）。
     callback macro-grab(int, float);
-    /// 滑块拖动。
     callback macro-drag(int, float);
-    /// 滑块收尾（一次手势 = 恰好一次 `Op::SetMacro`，由宿主提交）。
     callback macro-release(int);
-    /// 打开第 i 条宏的映射编辑器。
     callback macro-mapping-open(int);
-    /// 选中第 i 条映射（下一次点目标 = 改绑）；`-1` = 新增。
     callback macro-mapping-select(int);
-    /// 删除第 i 条映射。
     callback macro-mapping-remove(int);
-    /// 点了一个目标候选（参数 = 稳定键；宿主按当时的工程重解析）。
     callback macro-mapping-target(string);
-    /// 收起映射编辑器。
     callback macro-mapping-close();
     callback close();
 
@@ -78,10 +34,8 @@ export component MacroPanel inherits Rectangle {
     accessible-role: region;
     accessible-id: "macro-panel";
     accessible-label: @tr("宏面板");
-    // 宏条数进 `accessible-value`，与标题里的 "(N)" 同一份读数。
     accessible-value: "" + root.macro-names.length;
 
-    // ---------------------------------------------------------------- 抽屉头
     Rectangle {
         x: 0;
         y: 0;
@@ -142,10 +96,6 @@ export component MacroPanel inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- 仅导出角标
-    // 实时侧目前**没有**宏落点（`EngineHost` 只执行目标泳道 / 设备参数 / CC / 发送增益）。
-    // 宏手势现在会真物化级联点，因此导出有声、监听无声；这行角标必须先讲清楚，
-    // ⛔ 不把宏画成一个"能听见"的普通旋钮。实时侧接上后再删这一行。
     UiMonoText {
         x: Tokens.space-6;
         y: 36px;
@@ -160,8 +110,6 @@ export component MacroPanel inherits Rectangle {
         accessible-label: @tr("仅导出：实时监听尚未执行宏");
     }
 
-    // ---------------------------------------------------------------- 空态
-    // 零宏时画一句用户可见的话，⛔ 不是一片空白（与 `musical-pr-empty-state` 同一条纪律）。
     UiMonoText {
         x: Tokens.space-6;
         y: 68px;
@@ -176,32 +124,24 @@ export component MacroPanel inherits Rectangle {
         accessible-label: @tr("这条轨没有宏");
     }
 
-    // ---------------------------------------------------------------- 宏行
     for macro_name[macro_index] in root.macro-names : Rectangle {
         x: Tokens.space-6;
-        // 行高 52px（名字 16 + 滑块 20 + 级联去向 16）：级联摘要不压在滑块上。
         y: 64px + 56px * macro_index;
         width: parent.width - 32px;
         height: 52px;
         background: transparent;
 
-        // 旋钮位置：注入的 0.0..=1.0 夹紧（值域退化 / 越界时 ⛔ 不画出滑块外面）。
         property <float> value-clamped: root.macro-values[macro_index] < 0.0
             ? 0.0
             : (root.macro-values[macro_index] > 1.0 ? 1.0 : root.macro-values[macro_index]);
 
-        // 「有没有级联去向」的唯一判定（Slint 的 `string` 没有 `.length`，只能比空串）。
-        // 空串本体住在下面这个 property 里，⛔ 不进 `accessible-label` 那一行 ——
-        // 守卫 `no_accessible_name_may_be_the_empty_literal` 判的是无障碍名称表达式。
         property <string> empty-text: "";
         property <bool> has-mapping: root.macro-mapping-summaries[macro_index] != self.empty-text;
 
-        // 级联去向的一行文本（空 ⇒ 「无映射」，⛔ 不画一条假去向）。
         property <string> mapping-summary: self.has-mapping
             ? root.macro-mapping-summaries[macro_index]
             : @tr("无映射");
 
-        // 无障碍标签的 `→ 去向` 段：没有映射时是**空后缀**（拼接在下面一行）。
         property <string> mapping-suffix: self.has-mapping
             ? " · → " + root.macro-mapping-summaries[macro_index]
             : self.empty-text;
@@ -240,7 +180,6 @@ export component MacroPanel inherits Rectangle {
             accessible-label: root.macro-value-labels[macro_index];
         }
 
-        // 滑块语义节点：值域就是模型的 0.0..=1.0（`MacroParameter::value` 的固有域）。
         Rectangle {
             x: 0;
             y: 20px;
@@ -257,7 +196,6 @@ export component MacroPanel inherits Rectangle {
             accessible-value: root.macro-value-labels[macro_index];
         }
 
-        // 导轨
         Rectangle {
             x: 0;
             y: 26px;
@@ -267,7 +205,6 @@ export component MacroPanel inherits Rectangle {
             border-radius: Tokens.radius-sm;
         }
 
-        // 旋钮（位置只读注入的 0.0..=1.0）
         Rectangle {
             x: (parent.width - 12px) * parent.value-clamped;
             y: 22px;
@@ -277,7 +214,6 @@ export component MacroPanel inherits Rectangle {
             border-radius: Tokens.radius-sm;
         }
 
-        // 手势面：位置**不随数值动**（读 `self.mouse-x`，若控件自己也动就自己喂自己）。
         TouchArea {
             mouse-cursor: MouseCursor.grab;
             x: 0;
@@ -290,15 +226,11 @@ export component MacroPanel inherits Rectangle {
                 } else if (event.kind == PointerEventKind.move) {
                     root.macro-drag(macro_index, self.mouse-x / self.width);
                 } else {
-                    // `up` 与 `cancel` 都是收尾（拖到窗口外松手也走这条）。
                     root.macro-release(macro_index);
                 }
             }
         }
 
-        // 级联去向：一行摘要（`MacroMapping::target` + `depth`，宿主拼好文案）。
-        // 空映射时写「无映射」并用次色 —— 与「有去向」一眼可分，⛔ 不画假箭头。
-        // 右侧的「编辑映射」按钮打开下面的编辑器（T-FIX-257）；摘要本身仍只读。
         UiMonoText {
             x: 0;
             y: 40px;
@@ -313,7 +245,6 @@ export component MacroPanel inherits Rectangle {
             accessible-label: parent.mapping-summary;
         }
 
-        // 「编辑映射」：打开这条宏的映射编辑器（建立 / 改绑 / 删除都在那里）。
         Rectangle {
             x: parent.width - 62px;
             y: 38px;
@@ -351,13 +282,6 @@ export component MacroPanel inherits Rectangle {
         }
     }
 
-    // ---------------------------------------------------------------- 映射编辑器
-    //
-    // 三条手势落在同一张候选表上：
-    //   ① 点「新增」⇒ 选中 -1，下一次点目标 = 在末尾**建立**一条映射；
-    //   ② 点一条已有映射的目标格 ⇒ 选中该行，下一次点目标 = **改绑**到新目标；
-    //   ③ 点「×」⇒ 删掉该行。
-    // 深度由宿主按目标的固有单位种下（同单位改绑保留原深度）；界面不造第二条深度规则。
     if root.mapping-edit-macro >= 0 : Rectangle {
         x: Tokens.space-6;
         y: 48px + 56px * root.macro-names.length;
@@ -383,7 +307,6 @@ export component MacroPanel inherits Rectangle {
             accessible-label: @tr("映射编辑");
         }
 
-        // 「新增」：选中 -1，随后点候选目标即建立映射。
         Rectangle {
             x: parent.width - 96px;
             y: 0;
@@ -420,7 +343,6 @@ export component MacroPanel inherits Rectangle {
             }
         }
 
-        // 收起编辑器（不提交任何东西）。
         Rectangle {
             x: parent.width - 42px;
             y: 0;
@@ -457,7 +379,6 @@ export component MacroPanel inherits Rectangle {
             }
         }
 
-        // 状态行：建立 / 改绑 / 删除 / 被拒绝的一句话（由宿主写）。
         UiMonoText {
             x: 0;
             y: 20px;
@@ -472,7 +393,6 @@ export component MacroPanel inherits Rectangle {
             accessible-label: @tr("映射编辑状态");
         }
 
-        // 已有映射：点目标格 = 选中该行（改绑），点「×」= 删除。
         for mapping_index in 8 : Rectangle {
             property <bool> has-row: mapping_index < root.mapping-labels.length;
             property <string> depth-label: self.has-row ? root.mapping-depth-labels[mapping_index] : "";
@@ -573,7 +493,6 @@ export component MacroPanel inherits Rectangle {
             }
         }
 
-        // 目标候选：选中一行时点它 = 改绑；选中 -1 时点它 = 新增。
         UiMonoText {
             x: 0;
             y: 218px;

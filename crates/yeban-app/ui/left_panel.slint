@@ -1,7 +1,5 @@
 import { Theme, BrowserItemData, Tokens, TooltipBubble, ImeAwareTextInput } from "tokens.slint";
 
-// 检查器分组标题（Logic Pro 13 的检查器按**作用域**分组：Region / Track / Channel strip）
-// 一行里只有三样东西：色标、分组名、折叠箭头 —— 分组本身要能一眼扫过，不做装饰。
 component SectionHeader inherits Rectangle {
     in property <string> title;
     in property <string> meta: "";
@@ -13,7 +11,6 @@ component SectionHeader inherits Rectangle {
     HorizontalLayout {
         spacing: 6px;
         padding-left: 2px;
-        // 右端留出 8px：折叠箭头原本贴着滚动指示条，三角的右侧尖角被压住。
         padding-right: 8px;
 
         Rectangle {
@@ -25,8 +22,6 @@ component SectionHeader inherits Rectangle {
         }
         Text {
             text: root.title;
-            // T-FIX-680：分组标题按语种变长时钳到 120px 并 elide，给右侧 meta
-            // 留出空间（meta 自身也 elide），防标题与 meta 相挤。
             max-width: 120px;
             min-width: 0;
             overflow: elide;
@@ -46,13 +41,6 @@ component SectionHeader inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
-        // 折叠箭头必须**画出来**，不能指望字体（2026-11-19 实测）：`▾` / `▸`
-        // 在本机 UI 字体里没有字形，实机渲染成一小块残缺像素 —— 就是检查器里
-        // `TRACK` 行右端那个灰点（12× 帧可辨）。分组"能不能折叠"全靠这个记号，
-        // 于是一整排分组头都没法读 ⇒ 改成三角 Path（与走带按钮同一门手艺）。
-        // 展开 = 朝下的三角，折叠 = 朝右的三角，都在 7×7 视图里画。
-        // ⚠ Path 必须裹在定尺寸盒里：直接放进 HorizontalLayout 会被纵向拉满
-        // 22px 行高，三角被拉成尖长的箭头（实机第一版就是这样）。
         Rectangle {
             width: 7px;
             height: 7px;
@@ -70,7 +58,6 @@ component SectionHeader inherits Rectangle {
     }
 }
 
-// T-FIX-2004996：内联“更换音色”的一行：预置名 + 试听 + 选择（不直接应用）。
 component PresetQuickRow inherits Rectangle {
     in property <string> preset-id: "";
     in property <string> label: "";
@@ -125,15 +112,12 @@ component PresetQuickRow inherits Rectangle {
     }
 }
 
-// T-FIX-2002201：片段卡的 fade 一行（label · − · 读数 · + · 清除）。
-// 纯控件，不持事实：读数来自宿主投影，点击只上报意图（宿主统一走 `Op` 提交）。
 component RegionFadeRow inherits HorizontalLayout {
     in property <string> label: "";
     in property <string> value: "";
     callback decrement();
     callback increment();
     callback clear();
-    /// 循环起点/终点只有加减、没有“清除”语义；默认 true 保持 fade 行原样。
     in property <bool> allow-clear: true;
     height: 18px;
     spacing: 4px;
@@ -239,27 +223,17 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in-out property <string> selected-track-badge: "TRK 01 · SYNTH";
     in-out property <string> selected-track-bus: "Bus 1 (Synth Grp)";
     in-out property <string> selected-track-pan: "C";
-    // 真实 EQ 频响：MainWindow.eq-curve-svg 由 bridge::calculate_eq_curve_svg
-    // 按当前轨道参量均衡参数算好并注入（与 device_rack 卡片同一路）。
     in property <string> eq-curve-svg: "M 0 50 L 420 50";
-    // BUS COMP 真实压缩传递曲线（空串 = 无压缩器 ⇒ 保持「示意」）。
     in property <string> comp-curve-svg: "";
     in property <float> selected-track-pan-value: 0.0;
     in-out property <float> selected-track-vol: -2.5;
     in property <string> selected-track-vol-display: "";
-    // T-FIX-2004160：推子**数值输入**的界面内联编辑态。
-    // 左栏 Strip 1 是"单轨检视器"（同一时刻只有一条推子），因此两个标量足够；
-    // ⛔ 不在 `.slint` 里解析/钳位/量化数值 —— 那些全在宿主 `parse_fader_db_text`
-    // 与 `commit_mixer_fader_volume`（与拖动 / 双击同一落点）。
     in-out property <bool> volume-text-editing: false;
     in-out property <string> volume-edit-text: "";
     in-out property <float> selected-track-peak: 0.65;
     in-out property <[string]> selected-track-inserts: [];
 
     in-out property <string> bus-name: "Bus 1 · Synth";
-    // T-FIX-567：总线推子 / 声像旋钮改为读主控事实源（与主控通道条、下坞推子同源）。
-    // 这四格由 `app.slint` 从 `master-volume-fraction` / `master-volume-display` /
-    // `master-pan-value` / `master-pan` 注入，⛔ 不再持有第二份只改数字的本地状态。
     in property <float> bus-volume-fraction: 0.85;
     in property <string> bus-volume-display: "-0.0";
     in property <float> bus-pan-value: 0.0;
@@ -268,11 +242,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in-out property <[string]> bus-inserts: ["Tape Saturator", "Vintage Verb", @tr("+ 添加总线效果")];
     in-out property <bool> show-bus-strip: false; // 默认折叠总线通道条，收缩至专注单轨检查器
 
-    // ---- 片段级（Region）摘要 + 显式 fade ---------------------------------------
-    // Logic 13 的检查器把参数按作用域分成三组，第一组就是"选中片段"。
-    // 名字 / 位置是**只读投影**；T-FIX-2002201 起这里多了唯一的 GUI fade 写入口 ——
-    // 修前 `plan_fade_windows` 的“轨道上至少一条显式 fade”门槛在 GUI 永远不成立，
-    // 重叠片段只能硬叠加。淡值以 tick 计，步进 / 清除都提交 `Op::SetClipPlacementFade`。
     in-out property <bool> has-region: false;
     in-out property <string> region-title: "";
     in-out property <string> region-detail: "";
@@ -282,23 +251,18 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in property <string> region-fade-out-label: "";
     in property <bool> region-hard-overlap: false;
     in property <string> region-overlap-hint: "";
-    // T-FIX-2004312：片段循环区间（Range / 开关）。单选片段才有；多选不冒充单条归属。
     in-out property <bool> region-loop-available: false;
     in-out property <bool> region-loop-enabled: false;
     in-out property <string> region-loop-state-label: "";
     in-out property <string> region-loop-start-label: "";
     in-out property <string> region-loop-end-label: "";
-    // T-FIX-2005297：音频片段的弹性拉伸比 / 音高移动（片段级、恒定）。
-    // MIDI 片段或无选中 ⇒ false，整块不出现，⛔ 不留假开关。
     in property <bool> audio-transform-available: false;
     in property <string> audio-stretch-label: "";
     in property <string> audio-pitch-label: "";
 
-    // 三组折叠状态（默认全开；折叠只影响本组，互不牵连）
     in-out property <bool> show-group-region: true;
     in-out property <bool> show-group-track: true;
     in-out property <bool> show-group-channel: true;
-    // ⭐ T-FIX-999：SFZ 装载报告面板（与 `app.slint` 的同名属性是唯一写者）。
     in-out property <bool> show-group-sfz-report: true;
     in property <[string]> sfz-report-track-names: [];
     in property <[bool]> sfz-report-bound: [];
@@ -307,32 +271,15 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
     in-out property <string> search-query: "";
 
-    /// `Cmd/Ctrl+F` 的落点（D-UI-18）：把键盘焦点交给搜索框。唯一调用者是
-    /// `MainWindow.focus-sidebar-search()`（宿主 `Action::FocusSidebarSearch` 臂先展开
-    /// 左栏再调这里；T-FIX-131 起主工作区行以 `visible:` 门控，`MainWindow` 能直接
-    /// 调到本实例）。先看 `root.visible`：左栏收起时搜索框不在场，不取焦、不谎报
-    /// （⛔ 不给不可见控件调 `.focus()`，上游对此无承诺）。
     public function focus-search() {
-        // 搜索框只在浏览器页签存在：先切页签（经 switch-tab 回调走
-        // left-panel-tab → active-tab 绑定，不直接写 active-tab），再聚焦。
         if (root.visible) {
             root.switch-tab("browser");
             browser_search_input.focus();
         }
     }
 
-    /// 上面那次取焦的**读数**：Slint 的焦点不在控件树里，因此镜像成属性
-    /// （与 `app.slint` 的 `shortcut-layer-focused` 同款；唯一读者 = 宿主与无头判据）。
-    /// 含义恰好等于"用户看得见的那个框正持有键盘"。
     out property <bool> search-has-focus: browser_search_input.has-focus;
-    // 分组：all | instrument | sample | preset | effect
-    // （对齐 Logic Pro 13 的"统一浏览器"：采样/乐器/预设/效果链/本机位置都在一个入口里，
-    //  不再让"音色库 / 采样池 / 设备机架 / 预设菜单"分散成四个入口。）
     in-out property <string> active-tag: "all";
-    // 条目数由投影决定（不再有「示例数据取 5 条」这种布局契约）；左栏可用高度约
-    // 640px，列表在 Flickable 内滚动，换库/换工程不会把编曲区挤扁。
-    // ⛔ 这里**不再有**默认演示条目：条目、条数与空态理由一律由宿主
-    // `bridge::browser_projection` 注入（库内乐器清单 + 工程素材池两个真实来源）。
     in property <[BrowserItemData]> browser-items: [];
     in property <int> browser-count-all: 0;
     in property <int> browser-count-instrument: 0;
@@ -358,28 +305,22 @@ export component ZoneBrowserAndInspector inherits Rectangle {
         : root.browser-empty-all;
 
     in-out property <bool> show-instrument-menu: false;
-    // T-FIX-2004996：选择 ≠ 应用。点「选择/插入」只暂存预置；底部确认条同时显示
-    // 预置名与**当前实际设备名**，点「确认应用」才调宿主写 Op。
     in-out property <string> pending-preset-id: "";
     in-out property <string> pending-preset-label: "";
     property <string> current-device: root.selected-track-inserts.length > 0 && root.selected-track-inserts[0] != "" ? root.selected-track-inserts[0] : @tr("无乐器设备");
 
     callback switch-tab(string);
-    // T-FIX-2002201：片段卡 fade 步进 / 清除（side = "in" | "out"）。
     callback region-fade-step(string, int);
     callback region-fade-clear(string);
-    // T-FIX-2004312：循环区间入口（开关 / 前一半 / 起终步进），宿主统一走 ClipLoopEdit。
     callback region-loop-toggle();
     callback region-loop-half();
     callback region-loop-step(string, int);
-    // T-FIX-2005297：参数入口（side = "stretch" | "pitch"，delta = 步数）。
     callback region-audio-transform-step(string, int);
     callback normalize-heights();
     callback fader-changed(float);
     callback bus-fader-changed(float);
     callback load-item(string);
     callback focus-devices();
-    // T-FIX-2005343：通道条插槽行内的移除入口（按槽位下标，宿主按身份现查）。
     callback insert-remove(int);
     callback track-pan-change(int, float);
     callback track-instrument-change(int, string);
@@ -389,10 +330,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
-    // T-FIX-2004160：三条新增写入面（全部汇到宿主**同一**条 `commit_mixer_fader_volume`）
-    // - `drag-shift`：拖动时带 Shift 位 ⇒ 宿主按 0.1 dB/px 细调（粗拖路径逐位不变）；
-    // - `step`：方向键 ±1 格 / PageUp·PageDown ±10 格（单位 = 0.1 dB）；
-    // - `text`：数值输入框回车（宿主解析 → clamp → 量化 0.1 dB → 落盘）。
     callback mixer-fader-drag-shift(int, length, bool);
     callback mixer-fader-step(int, int);
     callback mixer-fader-text(int, string);
@@ -400,7 +337,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
     callback mixer-pan-reset(int);
-    // T-FIX-567：总线通道条三件套走既有主控手势链（同一投影与 Op 提交）。
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-release();
@@ -421,7 +357,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
         padding: 0px;
         spacing: 0px;
 
-        // Subtab switcher
         Rectangle {
             height: 34px;
             background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-shell;
@@ -441,7 +376,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         alignment: center;
                         Text {
                             text: @tr("通道检查器");
-                            // T-FIX-680：长语种标题按父布局钳位并 elide，避免与相邻页签相挤。
                             max-width: 120px;
                             min-width: 0;
                             overflow: elide;
@@ -472,7 +406,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         alignment: center;
                         Text {
                             text: @tr("浏览器");
-                            // T-FIX-680：与「通道检查器」同款钳位 + elide。
                             max-width: 120px;
                             min-width: 0;
                             overflow: elide;
@@ -495,9 +428,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
             }
         }
 
-        // TAB 1: DUAL INSPECTOR
-        // ⭐ 外层套一个 host：滚动条要**钉在视口上**（不能跟着内容一起滚），
-        //   又在 VerticalLayout 里没法绝对定位，所以用「host 包住 Flickable + 条做兄弟」。
         if root.active-tab == "inspector" : insp_host := Rectangle {
             vertical-stretch: 1;
             min-height: 120px;
@@ -519,8 +449,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 padding: 8px;
                 spacing: 8px;
 
-            // ⭐ T-FIX-999：SFZ 装载报告面板（按轨列出未知 opcode / 钳位 /
-            // include 缺口 / 记法适配告警；数据只读既有的 `SfzLoadReport`）。
             SectionHeader {
                 title: @tr("SFZ 装载报告");
                 meta: @tr("按轨列出装载告警与缺口");
@@ -562,7 +490,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // ── 组 1：片段级参数（Region）────────────────────────────────────
             SectionHeader {
                 title: @tr("区域");
                 meta: root.has-region ? (root.region-count > 1 ? @tr("{} 个片段", root.region-count) : @tr("片段级")) : @tr("未选中");
@@ -605,16 +532,12 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         font-size: 9.5px;
                         color: Tokens.skin-text-dim;
                         vertical-alignment: center;
-                        // T-FIX-1476: long translations elide visibly instead of hard clipping
                         min-width: 0;
                         horizontal-stretch: 1;
                         overflow: elide;
                     }
                 }
             }
-            // ⭐ T-FIX-2002201：唯一 GUI 显式 fade 写入口（音频片段才有）。
-            // 修前这里什么都没有 ⇒ 自动交叉淡化的启动门槛（轨道上至少一条显式 fade）
-            // 在 GUI 永远不成立；重叠片段只能按硬叠加播。步进 120 tick（1/8 拍 @ 960 PPQ）。
             if root.show-group-region && root.has-region && root.region-fade-available : Rectangle {
                 height: root.region-overlap-hint == "" ? 74px : 106px;
                 background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
@@ -659,9 +582,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // ⭐ T-FIX-2005297：音频片段弹性拉伸 / 音高移动的唯一 GUI 参数入口。
-            // 拉伸比按 5% 步进（0.25..=4.0），音高按 10 音分步进（±1200）。
-            // 每次点击都走 `Op::SetClipAudioTransform`，与 MCP 的同一 op 同解。
             if root.show-group-region && root.has-region && root.audio-transform-available : Rectangle {
                 accessible-role: region;
                 accessible-id: "region-audio-transform-card";
@@ -704,9 +624,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // ⭐ T-FIX-2004312：片段循环区间（Range）GUI 入口。能力早已在
-            // `ClipLoopEdit` / `clip_loop_ops_for_many` 里，缺的是检查器出口；
-            // 形态对齐上面的 fade 行（步进 + 开关），一次点击一次 commit_ops。
             if root.show-group-region && root.has-region && root.region-loop-available : Rectangle {
                 accessible-role: region;
                 accessible-id: "region-loop-card";
@@ -812,7 +729,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // ── 组 2：轨道级参数（Track）────────────────────────────────────
             SectionHeader {
                 title: @tr("轨道");
                 meta: root.selected-track-name;
@@ -820,9 +736,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 toggle => { root.show-group-track = !root.show-group-track; }
             }
 
-            // Track Header Card
             if root.show-group-track : Rectangle {
-                // 二期质感: 卡面走 §10 面板刷 + 面板落影 (flat = Theme.bg-surface, 落影 alpha 为 0)。
                 background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
                 drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
                 drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
@@ -833,7 +747,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 border-color: Theme.border-subtle;
                 height: 76px;
 
-                // Color accent bar on left edge
                 Rectangle {
                     x: 0;
                     y: 0;
@@ -860,7 +773,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             letter-spacing: 0.6px;
                             color: root.selected-track-color;
                             vertical-alignment: center;
-                            // T-FIX-1476: shrink first, show ellipsis next to the two action buttons
                             min-width: 0;
                             horizontal-stretch: 1;
                             overflow: elide;
@@ -868,8 +780,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         HorizontalLayout {
                             spacing: 4px;
                             Rectangle {
-                                // 九语长译文（de «Instrument wechseln …»）不再被等分挤成
-                                // 省略号：按文案取自然宽，空间不足时先把左侧轨道徽标压缩。
                                 horizontal-stretch: 0;
                                 width: inst_label.preferred-width + 12px;
                                 background: inst_btn_touch.has-hover || root.show-instrument-menu ? Theme.accent.with-alpha(0.28) : Theme.accent.with-alpha(0.14);
@@ -898,7 +808,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 TooltipBubble { text: @tr("为当前轨道切换内置合成器音色或插入效果器"); is-visible: inst_btn_touch.has-hover; tip-offset-x: -40px; tip-offset-y: 22px; }
                             }
                             Rectangle {
-                                // 与「更换音色」同一条规则：按钮不被等分，按译文自然宽度走。
                                 horizontal-stretch: 0;
                                 width: norm_label.preferred-width + 12px;
                                 background: root.selected-track-color.with-alpha(0.18);
@@ -961,7 +870,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Bus strip toggle button (collapsible)
                         Rectangle {
                             background: root.show-bus-strip ? Theme.track-bus.with-alpha(0.25) : transparent;
                             border-radius: 2px;
@@ -990,9 +898,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // Inline Instrument / FX Quick Picker Menu
             if root.show-instrument-menu && root.show-group-track : Rectangle {
-                // 二期质感: 菜单面走 §10 面板刷 + 面板落影 (flat = 现行字面 Tokens.bg-panel, 落影 alpha 为 0)。
                 background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
                 drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
                 drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
@@ -1090,7 +996,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // ── 组 3：通道条（Channel Strip）─────────────────────────────────
             SectionHeader {
                 title: @tr("通道条");
                 meta: root.show-bus-strip ? @tr("含总线") : @tr("仅当前轨道");
@@ -1098,14 +1003,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 toggle => { root.show-group-channel = !root.show-group-channel; }
             }
 
-            // Dual Channel Strips Side-by-Side (Top-to-Bottom Signal Flow)
             if root.show-group-channel : HorizontalLayout {
                 spacing: 8px;
                 vertical-stretch: 1;
 
-                // Strip 1: Selected Track Strip (Professional Signal Flow: Inserts -> EQ -> Pan -> Fader/Meter)
                 Rectangle {
-                    // 二期质感: 卡面走 §10 面板刷 + 面板落影 (flat = Theme.bg-surface, 落影 alpha 为 0)。
                     background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
                     drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
                     drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
@@ -1121,7 +1023,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         spacing: 6px;
                         alignment: start;
 
-                        // Section 1: Channel Strip Header
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
@@ -1150,7 +1051,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Section 2: Inserts / Effect Slots (Top-to-bottom signal flow)
                         VerticalLayout {
                             accessible-role: list;
                             accessible-id: "inspector-inserts";
@@ -1206,7 +1106,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
 
                             for ins[idx] in root.selected-track-inserts : Rectangle {
-                                // [Q4] 空槽不画：投影只给**真实设备链**，没有设备就没有这一行。
                                 visible: ins != "";
                                 height: ins != "" ? 22px : 0px;
                                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel;
@@ -1247,11 +1146,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.focus-devices(); }
                                 }
-                                // ⭐ T-FIX-2005343：通道条插槽行内的「移除」入口。
-                                // 声明在 `ins_touch` **之后** ⇒ 命中测试在上层，点击先到这里
-                                // （行级 TouchArea 只作"聚焦设备机架"，⛔ 不再吃掉落键）。
-                                // 携带**槽位下标**，宿主再去权威工程里按身份现查；一次点击 =
-                                // 恰好一次 `commit_ops`（一个 `Op::RemoveDevice`，可撤销）。
                                 ins_remove := Rectangle {
                                     x: parent.width - 20px;
                                     y: 3px;
@@ -1288,10 +1182,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Section 3: EQ Curve Thumbnail Preview
                         Rectangle {
                             height: 38px;
-                            // 二期质感: EQ 屏走 §10 玻璃刷 + 斜向反光 (flat = 现行字面 Tokens.bg-lane2, 反光 alpha 为 0)。
                             background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.bg-lane2;
                             border-radius: 3px;
                             border-width: 1px;
@@ -1313,7 +1205,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 LineTo { x: 0; y: 38; }
                             }
 
-                            // 0 dB 基准线（缺省帧唯一可见的绘制，保护 5 张 Linux golden）。
                             Rectangle {
                                 x: 5px;
                                 y: 19px;
@@ -1321,11 +1212,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 height: 1px;
                                 background: root.selected-track-color.with-alpha(0.35);
                             }
-                            // 真实 EQ 频响：commands 走 root.eq-curve-svg（由
-                            // bridge::calculate_eq_curve_svg 按当前轨参量均衡算好）。
-                            // ⛔ 缺省 "M 0 50 L 420 50" 就是基准线本身 ⇒ 此时 Path 隐藏，
-                            // 缺省帧与旧渲染逐像素一致；改 EQ 参数后曲线才显形并随参数变化。
-                            // ⛔ 不画常量钟形曲线冒充频响。
                             Path {
                                 visible: root.eq-curve-svg != "M 0 50 L 420 50";
                                 x: 0;
@@ -1361,7 +1247,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             TooltipBubble { text: @tr("点击为当前轨道追加/聚焦参量均衡 EQ"); is-visible: eq_touch.has-hover; tip-offset-y: 40px; }
                         }
 
-                        // Section 4: Pan (声像) Balance Control (Compact Centered DAW Widget)
                         HorizontalLayout {
                             alignment: center;
                             Rectangle {
@@ -1385,7 +1270,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     }
                                     HorizontalLayout {
                                         spacing: 4px;
-                                        // Center detent balance bar with dynamic pan position
                                         Rectangle {
                                             width: 24px;
                                             height: 4px;
@@ -1429,13 +1313,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Section 5: Fader + Meter with clear dB calibration markings
                         HorizontalLayout {
                             alignment: center;
                             spacing: 6px;
                             height: 108px;
 
-                            // Left dB numerical scale ruler
                             VerticalLayout {
                                 alignment: space-between;
                                 height: 104px;
@@ -1447,7 +1329,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 Text { text: "-∞"; font-family: Tokens.font-mono; font-size: 8.5px; color: Tokens.skin-text-dim; horizontal-alignment: right; }
                             }
 
-                            // Fader rail
                             Rectangle {
                                 width: 24px;
                                 height: 104px;
@@ -1456,7 +1337,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 border-width: 1px;
                                 border-color: Theme.border-subtle;
 
-                                // Center groove
                                 Rectangle {
                                     x: 10px;
                                     y: 4px;
@@ -1466,7 +1346,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     border-radius: 1px;
                                 }
 
-                                // dB scale tick marks
                                 for tick_y in [18px, 36px, 54px, 72px, 90px] : Rectangle {
                                     x: 3px;
                                     y: tick_y;
@@ -1475,7 +1354,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     background: Tokens.skin-hairline;
                                 }
 
-                                // Tactile fader cap
                                 Rectangle {
                                     x: 1px;
                                     y: 4px + 81px * (1.0 - Math.max(0.0, Math.min(1.0, (root.selected-track-vol + 60.0) / 66.0)));
@@ -1494,11 +1372,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         background: root.selected-track-color;
                                     }
                                 }
-                                // T-FIX-2004160：键盘焦点 + 步进。方向键 ±0.1 dB、PageUp/PageDown ±1 dB
-                                // （`units` = 0.1 dB 的格数，量化与钳位在宿主 `stepped_fader_db`）。
-                                // 零尺寸（与共享 `Fader` 控件同形）：只承载焦点与键事件，不画像素。
                                 fader_focus := FocusScope {
-                                    // 与导轨同尺寸（零尺寸的焦点元素在部分后端拿不到焦点）。
                                     width: 24px;
                                     height: 104px;
                                     key-pressed(event) => {
@@ -1521,8 +1395,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 fader_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ns-resize;
-                                    // 无障碍：数值读的是宿主注入的裸 dB（-60.0 … +6.0），
-                                    // 步长 0.1 dB ⇒ 屏读器/控制面与键盘步进走同一格。
                                     accessible-role: slider;
                                     accessible-id: "track-" + (root.selected-track-id - 1) + "-inspector-fader";
                                     accessible-label: @tr("轨道 {} 推子", root.selected-track-name);
@@ -1537,8 +1409,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     accessible-action-decrement => {
                                         root.mixer-fader-step(root.selected-track-id - 1, -1);
                                     }
-                                    // 屏读器 / 控制面写值走**同一条**文本解析（`fader_db_from_text`），
-                                    // ⛔ 不另开一份浮点落点 —— 两条路只差一个字符串。
                                     accessible-action-set-value(v) => {
                                         root.mixer-fader-text(root.selected-track-id - 1, v);
                                     }
@@ -1547,8 +1417,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                             fader_focus.focus();
                                             root.mixer-fader-grab(root.selected-track-id - 1, self.mouse-y);
                                         } else if event.kind == PointerEventKind.move {
-                                            // Shift ⇒ 细调（0.1 dB/px）；⛔ 不带 Shift 时仍走原回调，
-                                            // 粗拖映射一位不动（T-FIX-2004160 的回归面）。
                                             if event.modifiers.shift {
                                                 root.mixer-fader-drag-shift(root.selected-track-id - 1, self.mouse-y, true);
                                             } else {
@@ -1565,7 +1433,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 TooltipBubble { text: @tr("推子： {} dB (上下拖拽调节，双击归 0 dB)", root.selected-track-vol-display != "" ? root.selected-track-vol-display : ("" + Math.round(root.selected-track-vol * 10.0) / 10.0)); is-visible: fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
                             }
 
-                            // Meter bar
                             Rectangle {
                                 width: 8px;
                                 height: 104px;
@@ -1586,7 +1453,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Volume dB numerical badge (Compact Centered DAW Readout Box)
                         HorizontalLayout {
                             alignment: center;
                             Rectangle {
@@ -1596,9 +1462,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 border-radius: 2px;
                                 border-width: 1px;
                                 border-color: Theme.border-subtle;
-                                // T-FIX-2004160：数值输入。点一下读数框 ⇒ 内联 `TextInput`（预填当前 dB），
-                                // 回车提交（宿主解析/钳位/量化 0.1 dB 后走与拖动同一条 Op），Esc 取消。
-                                // `init` 里 `focus()` + `select-all()` 与编曲区改名输入同一手法。
                                 if root.volume-text-editing : ImeAwareTextInput {
                                     text <=> root.volume-edit-text;
                                     horizontal-alignment: center;
@@ -1606,8 +1469,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                     font-family: Tokens.font-mono;
                                     font-size: 10px;
                                     color: root.selected-track-color;
-                                    // 无障碍：文本输入框本身即 `text-input`（Slint 自动挂），
-                                    // 屏读器/控制面既能读也能写（`ui/property {name:"value"}`）。
                                     accessible-id: "track-" + (root.selected-track-id - 1) + "-fader-text";
                                     accessible-label: @tr("轨道 {} 推子数值（dB）", root.selected-track-name);
                                     init => {
@@ -1638,7 +1499,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                 }
-                                // 命中面：只在非编辑态覆盖读数框（编辑态把指针留给 TextInput）。
                                 vol_badge_touch := TouchArea {
                                     visible: !root.volume-text-editing;
                                     mouse-cursor: MouseCursor.text;
@@ -1654,9 +1514,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     }
                 }
 
-                // Strip 2: Target Group Bus Strip (Collapsible)
                 if root.show-bus-strip : Rectangle {
-                    // 二期质感: 卡面走 §10 面板刷 + 面板落影 (flat = Theme.bg-surface, 落影 alpha 为 0)。
                     background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
                     drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
                     drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
@@ -1672,7 +1530,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         spacing: 6px;
                         alignment: start;
 
-                        // Section 1: Header
                         HorizontalLayout {
                             alignment: space-between;
                             Text {
@@ -1702,11 +1559,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Section 2: Bus Inserts
-                        // 旧小节名「总线效果器 (BUS INSERTS)」只说明区域名
-                        // (无信息/无操作), 负责人 2026-11-16 四条之 1 已删;
-                        // 槽行自带槽名。注: 通道侧「效果器插槽 (INSERTS)」与
-                        // PRE-FADER 同行 (信号流信息) 且删之会移动该信息, 留。
                         VerticalLayout {
                             spacing: 4px;
                             HorizontalLayout {
@@ -1756,10 +1608,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Section 3: Bus Comp Preview
                         Rectangle {
                             height: 38px;
-                            // 二期质感: 压缩屏走 §10 玻璃刷 + 斜向反光 (flat = 现行字面 Tokens.bg-lane2, 反光 alpha 为 0)。
                             background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.bg-lane2;
                             border-radius: 3px;
                             border-width: 1px;
@@ -1781,7 +1631,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 LineTo { x: 0; y: 38; }
                             }
 
-                            // 0 dB 基准线（无压缩器时唯一可见的绘制）。
                             Rectangle {
                                 x: 5px;
                                 y: 19px;
@@ -1789,10 +1638,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 height: 1px;
                                 background: Theme.track-bus.with-alpha(0.35);
                             }
-                            // ⭐ 真实压缩传递曲线（ADR-0076 B2）：commands 走
-                            // root.comp-curve-svg（bridge::project_compressor_curve 按该轨
-                            // 压缩器的 threshold_db/ratio 算好）。无压缩器 ⇒ 空串 ⇒ Path 隐藏，
-                            // 标签保持「示意」。⛔ 不画常量曲线冒充响应。
                             Path {
                                 visible: root.comp-curve-svg != "";
                                 x: 0;
@@ -1823,7 +1668,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Section 4: Bus Pan (Compact Centered DAW Widget)
                         HorizontalLayout {
                             alignment: center;
                             Rectangle {
@@ -1846,7 +1690,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     Text {
-                                        // T-FIX-567：与主控通道条 `master-pan` 同源（⛔ 不再自算 L/C/R）。
                                         text: root.bus-pan-display;
                                         font-family: Tokens.font-mono;
                                         font-size: 9.5px;
@@ -1857,8 +1700,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 bus_pan_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ew-resize;
-                                    // T-FIX-567：拖动预览 / 松手提交 / 双击归中全走既有主控声像手势链，
-                                    // 与主控通道条是同一投影与同一 Op 提交，⛔ 不再只改本地数字。
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down {
                                             root.mixer-master-pan-grab(self.mouse-x);
@@ -1876,7 +1717,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Section 5: Bus Fader + Meter with dB scale
                         HorizontalLayout {
                             alignment: center;
                             spacing: 6px;
@@ -1920,7 +1760,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
 
                                 Rectangle {
                                     x: 1px;
-                                    // T-FIX-567：位置取主控事实源 `master-volume-fraction`（同一口径）。
                                     y: 4px + 81px * (1.0 - Math.max(0.0, Math.min(1.0, root.bus-volume-fraction)));
                                     width: 22px;
                                     height: 15px;
@@ -1939,8 +1778,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 bus_fader_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ns-resize;
-                                    // T-FIX-567：与主控通道条同一增益手势链（同投影 / 同 Op 提交）；
-                                    // 双击归 0 dB 走 `mixer-master-fader-reset`，⛔ 不再只改本地数字。
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down {
                                             root.mixer-master-fader-grab(self.mouse-y);
@@ -1977,7 +1814,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             }
                         }
 
-                        // Bus Volume dB badge (Compact Centered DAW Readout Box)
                         HorizontalLayout {
                             alignment: center;
                             Rectangle {
@@ -1990,7 +1826,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: center;
                                     Text {
-                                        // T-FIX-567：读数与主控通道条同源（master-volume-display）。
                                         text: root.bus-volume-display + " dB";
                                         font-family: Tokens.font-mono;
                                         font-size: 10px;
@@ -2007,12 +1842,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
             }
             }
 
-            // ⭐ 检查器纵向滚动指示：与编曲区同一条思路 —— 只在「内容高于视口」时出现，
-            // 1080 高度下装得下 ⇒ 不新增任何像素。
-            //   背景：`insp_flick` 早就能滚（见上面的 `content-height`），但窄窗里没有任何
-            //   视觉提示，创作者只看到 `TRACK` 之后被切掉一半，以为「CHANNEL STRIP 根本没有」。
-            // ⚠ 判据必须是 `insp_body.preferred-height`（真内容高），⛔ 不能用 `content-height`：
-            //   后者写成 `Math.max(self.height, …)`，恒 >= 视口高，判据会恒真。
             insp_sb := Rectangle {
                 accessible-role: slider;
                 accessible-id: "inspector-scroll-bar";
@@ -2023,7 +1852,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 height: insp_host.height - 8px;
                 background: transparent;
 
-                // 视觉槽 6px ＋ 命中面 12px：1080 展开底栏时不是一条几乎看不见的 4px 暗线。
                 Rectangle {
                     x: 6px;
                     width: 6px;
@@ -2047,7 +1875,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     x: 6px;
                     width: 6px;
                     height: insp_sb.thumb-h;
-                    // 滚动位移取反：`content-y`（旧名 `viewport-y`）向下滚为负值。
                     y: Math.min(
                         insp_sb.height - insp_sb.thumb-h,
                         Math.max(0px,
@@ -2088,10 +1915,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
             }
         }
 
-        // TAB 2: SMART TAG BROWSER
-        // T-FIX-131：`if` 改为 `visible:` 门控（与 app.slint 弹窗同理）—— `if` 内
-        // 声明的 browser_search_input 在组件作用域不可见，focus-search() 无法引用。
-        // 隐藏时以 min/max-height 压到 0 高，不占布局空间（与 `if` 等价）。
         browser_flick := Flickable {
             visible: root.active-tab == "browser";
             vertical-stretch: 1;
@@ -2108,7 +1931,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 padding: 8px;
             spacing: 8px;
 
-            // Search input field (Real TextInput)
             Rectangle {
                 height: 30px;
                 background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
@@ -2183,13 +2005,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // Tag Filter Pills (Harmonized with track mineral color order)
             HorizontalLayout {
                 spacing: 5px;
                 height: 22px;
 
                 Rectangle {
-                    // T-FIX-1476: pill may shrink; text elides, entry stays
                     min-width: 0;
                     background: root.active-tag == "all" ? Theme.accent : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
@@ -2217,7 +2037,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
 
                 Rectangle {
-                    // T-FIX-1476: pill may shrink; text elides, entry stays
                     min-width: 0;
                     background: root.active-tag == "instrument" ? Theme.track-synth : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
@@ -2245,7 +2064,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
 
                 Rectangle {
-                    // T-FIX-1476: pill may shrink; text elides, entry stays
                     min-width: 0;
                     background: root.active-tag == "effect" ? Theme.status-ok : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
@@ -2273,7 +2091,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
 
                 Rectangle {
-                    // T-FIX-1476: pill may shrink; text elides, entry stays
                     min-width: 0;
                     background: root.active-tag == "sample" ? Theme.track-drum : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                     border-radius: 11px;
@@ -2301,7 +2118,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 }
             }
 
-            // Browser Items List
             VerticalLayout {
                 spacing: 6px;
                 vertical-stretch: 1;
@@ -2309,7 +2125,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 for item in root.browser-items : Rectangle {
                     if root.active-tag == "all" || item.tag == root.active-tag : Rectangle {
                         height: 50px;
-                        // 二期质感: 条目卡走 §10 面板刷 + 面板落影 (flat = Theme.bg-surface, 落影 alpha 为 0)。
                         background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
                         drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
                         drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
@@ -2370,8 +2185,6 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                     }
                 }
 
-                // 空态：本标签 0 条（含搜索无匹配）⇒ 逐字写出宿主给的理由。
-                // ⛔ 不画“加载中/示例条目”冒充数据；理由与条数都来自同一份投影。
                 if root.browser-empty-visible && root.browser-empty-text != "" : Text {
                     text: root.browser-empty-text;
                     font-family: Tokens.font-ui;

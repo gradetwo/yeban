@@ -1,71 +1,4 @@
 //! 逐声部静态滤波器（SFZ 滤波静态族的 DSP 落点）。
-//!
-//! 规范来源 (Normative): `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md`
-//! ROAD-M2-005（SFZ 引擎）；实时纪律见 [ARCH-RT-001]（逐样本路径零分配）。
-//! 格式事实见 `yeban-sfz` 的 `FilterType` / `Region::cutoff` 文档
-//! （<https://sfzformat.com/opcodes/fil_type/> 等）。
-//!
-//! # 定位（⛔ 不是第二套通用滤波）
-//!
-//! * 本模块只服务 **SFZ 声部**：参数在声部触发时按 (类型, 有效截止, 谐振,
-//!   采样率) 一次性配置，之后逐样本只跑递推，**不做逐采样调制**
-//!   （`cutoff_onccN` / `fileg_*` / LFO 属后续线，届时另加调制入口，
-//!   ⛔ 不在本结构里预埋）。
-//!
-//!   ⭐ ⭐ **追加修订段（SFZ 包络族片）—— 被修订的是上面这句里 `fileg_*`
-//!   那一支**（⛔ 原文一字未删）：`fileg_*` 已由本片落地 ⇒ 调制入口就是
-//!   [`VoiceFilter::retune_cutoff`]：只换系数、**保留递推状态**（与
-//!   [`VoiceFilter::configured`] 的"状态清零 ＝ note-on 语义"相对）。
-//!   为此本结构自带 (类型, 谐振, 采样率) 三个配置标量（尺寸 88 → 96 B）。
-//!   `cutoff_onccN` 与 LFO 两支**仍未做**，原文对它们继续成立。
-//! * 既有 [`crate::filter::LadderFilter`] 是 0..1 旋钮语义的合成器梯形
-//!   滤波，[`crate::shaping::Biquad`] 是 `pub(crate)` 的通道条 EQ 节 ——
-//!   两者都不是 SFZ 的 (Hz, dB) 参数面，故另立本模块；系数表与
-//!   [`crate::shaping`] 用**同一套 RBJ 公式**（出处相同，不发明第二套）。
-//!
-//! # 系数与语义裁决（全部明记，⛔ 不静默）
-//!
-//! * **二阶节**：RBJ 双二阶（Audio EQ Cookbook），与
-//!   [`crate::shaping::Biquad`] 同式；递推用转置直接 II 型、单声道状态。
-//! * **谐振换算**：`resonance`（dB）定义为**截止频率处的峰值增益**。
-//!   RBJ 低通/高通在 f0 处的幅值恰为 Q（线性）⇒ `Q = 10^(dB/20)`。
-//!   级联型（4p/6p）把总 dB 在各节**均分**，使 f0 处总增益仍等于该 dB。
-//! * **一阶节**：单极点 RC 形，`p = exp(-2π·fc/sr)`；低通
-//!   `H(z) = (1-p)/(1-p·z⁻¹)`、高通 `H(z) = p(1-z⁻¹)/(1-p·z⁻¹)`，
-//!   套进同一双二阶递推形（`b2 = a2 = 0`）。一阶没有谐振峰 ⇒
-//!   `resonance` 对 1p 类型**不生效**（格式未给 1p 定义谐振语义）。
-//! * **带通**：RBJ 恒 0 dB 峰值增益形（`b = (α, 0, −α)`）；**带阻**：
-//!   RBJ 陷波形（`b = (1, −2cos, 1)`）。两者的 Q 由 `resonance` 同式给出
-//!   （决定带宽/陷宽）。
-//! * ⭐ **增益型（`pkf_2p` / `lsh` / `hsh` / `peq`；T-FIX-278）**：
-//!   `pkf_2p` 是 RBJ 峰值 EQ，**峰值增益 ＝ `resonance`**（本仓"截止频率处峰值
-//!   增益"的统一定义；SFZ v2 没有给它的 gain opcode），`Q` 取常量 [`PKF_Q`]
-//!   （v2 同样没有带宽 opcode ⇒ 实现口径，明记）；`lsh` / `hsh` 是 RBJ 低/高架
-//!   （斜率 `S = 1`，与 [`crate::shaping::Biquad`] 同一套公式），`peq` 是 RBJ
-//!   峰值 EQ（增益 ＝ `fil_gain`、`Q = 10^(resonance/20)`，与带通同式）。
-//!   增益参数是 [`VoiceFilter::configured`] 的 `gain_db` 入参；对非增益型它
-//!   **不参与**系数（只存进配置供 `retune` 复用）。
-//!   ⭐ 另外 8 个类型（`*_sv` / `bpf_1p` / `brf_1p` / `comb` / `pink`）已实现：
-//!   `*_sv` 四型走 TPT/SVF 分子分母（与 RBJ 同分母形但拓扑口径不同，
-//!   ⛔ 不拿 RBJ 冒充），`bpf_1p`/`brf_1p` 是单极点带通/带阻，
-//!   `pink` 是三极点并联求和（Paul Kellet 系数），`comb` 是**基模梳状
-//!   共振**（单节谐振器，高次梳齿不在本版固定 3 节 `Copy` 结构内 ——
-//!   该取舍显式写明，⛔ 不静默宣称完整延迟线梳状）。
-//! * **频率钳制**（系数域，⛔ 不回写调用方的原始 Hz）：有效截止在系数
-//!   计算时钳进 `[1 Hz, 0.495 × sr]`。上界是双二阶稳定域的必需
-//!   （f0 必须 < Nyquist）；下界避免极低频下 f32 系数退化。钳制只影响
-//!   系数，不影响 `yeban-sfz` 报告的原始/有效 Hz 读数。
-//! * **防御性归一**：`sample_rate` 走 [`sanitise_sample_rate`]；
-//!   `resonance_db` 钳进规范域 `[0, 40]`（解析层已保证，此处只为手工
-//!   调用兜底）；`gain_db` 钳进 `[−96, 96]` dB（规范**没有给** `fil_gain`
-//!   的 Range ⇒ 这只防荒谬值把 `A` 推到 inf，不是发明值域）；
-//!   `cutoff_hz` 为 NaN ⇒ 直通（⛔ 不让 NaN 进递推）。
-//!
-//! # 直通逐位恒等
-//!
-//! [`VoiceFilter::BYPASSED`] 的 [`VoiceFilter::process`] **原样返回**
-//! 输入（连递推都不进）⇒ 没有 `cutoff` 的 SFZ 文件渲染逐位不变。
-//! 这是本模块的第一判据（模块测试 `bypass_is_bit_exact`）。
 
 use crate::math::sanitise_sample_rate;
 
@@ -76,25 +9,15 @@ const MIN_CUTOFF_HZ: f32 = 1.0;
 /// 截止频率钳制的上界（占采样率比例；系数域，见模块文档）。
 const MAX_CUTOFF_FRACTION: f32 = 0.495;
 /// 谐振的规范域（dB；与 `yeban-sfz` 的 `RESONANCE_MIN/MAX_DB` 同值，
-/// 本 crate 不反向依赖 `yeban-sfz`，故在此复述并由测试对齐语义）。
 const RESONANCE_DB_RANGE: (f32, f32) = (0.0, 40.0);
 /// Q 的下限（与 [`crate::shaping::Biquad`] 的 `q.max(0.05)` 同值）：
-/// 防 `alpha = sin/(2Q)` 在 Q→0 时爆掉。
 const MIN_Q: f32 = 0.05;
 /// ⭐ 增益型滤波（架子/峰值）的防御性钳制域（dB）。
-///
-/// SFZ 的 `fil_gain` 规范表**没有给 Range** ⇒ 解析层只验有限浮点；这里钳到
-/// ±96 dB 只为防荒谬值把 `A = 10^(g/40)` 推到 inf（⛔ 不是发明规范值域，
-/// 与 `resonance_db` 的兜底同口径）。
 const GAIN_DB_RANGE: (f32, f32) = (-96.0, 96.0);
 /// ⭐ `pkf_2p`（二阶峰值 EQ）的 Q：SFZ v2 没有给它的带宽 opcode ⇒ 实现口径。
-///
-/// `Q = 1`（约 1 倍频程带宽的峰值），与 `peq` 的"resonance 定 Q"不同 ——
-/// `pkf_2p` 的 `resonance` 全部用于峰值增益，见模块文档。
 const PKF_Q: f32 = 1.0;
 
 /// SFZ 滤波器类型在本 crate 的镜像（与 `yeban-sfz` 的 `FilterType`
-/// 一一对应；映射由引擎层做，本 crate ⛔ 不依赖 `yeban-sfz`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceFilterKind {
     /// `lpf_1p`：一阶低通。
@@ -128,10 +51,8 @@ pub enum VoiceFilterKind {
     /// ⭐ `peq`：参数均衡（ARIA；峰值增益 ＝ `gain_db`，Q 由 `resonance` 给）。
     Peaking,
     /// `bpf_1p`：一阶带通族（SFZ v2）。单极点无法同时给出两端滚降，
-    /// 本版用温和 Q 的带通节逼近，见 [`Section::bandpass_1p`]。
     Bandpass1p,
     /// `brf_1p`：一阶带阻族（SFZ v2）。温和 Q 的陷波节，见
-    /// [`Section::bandreject_1p`]。
     Bandreject1p,
     /// `lpf_2p_sv`：二阶低通，状态变量（TPT/SVF）拓扑。
     Lowpass2pSv,
@@ -142,11 +63,8 @@ pub enum VoiceFilterKind {
     /// `brf_2p_sv`：二阶带阻，状态变量拓扑。
     Bandreject2pSv,
     /// `comb`：梳状滤波（SFZ v2，延迟 ＝ 1/cutoff）。本落点为
-    /// **基模梳状共振**（谐振器形，见 [`Section::comb_resonator`]）；
-    /// 高次梳齿不在本版单节结构内，见模块文档。
     Comb,
     /// `pink`：粉噪整形（SFZ v2）。Paul Kellet 三极点并联形，见
-    /// [`VoiceFilter::process`] 的专用求和分支。
     Pink,
 }
 
@@ -173,7 +91,6 @@ impl VoiceFilterKind {
             | VoiceFilterKind::Bandpass2pSv
             | VoiceFilterKind::Bandreject2pSv
             | VoiceFilterKind::Comb => 1,
-            // `pink` 是三极点并联形（见 process 的专用求和分支）。
             VoiceFilterKind::Pink => 3,
             VoiceFilterKind::Lowpass4p | VoiceFilterKind::Highpass4p => 2,
             VoiceFilterKind::Lowpass6p | VoiceFilterKind::Highpass6p => 3,
@@ -243,8 +160,6 @@ impl VoiceFilterKind {
 }
 
 /// 一节滤波（双二阶形，含一阶的退化形）：系数 `(b0, b1, b2, a1, a2)`
-/// 已按 `a0` 归一化；状态 `(v1, v2)` 是转置直接 II 型的中间量
-/// （与 [`crate::shaping::Biquad`] 同一条递推）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Section {
     b0: f32,
@@ -309,7 +224,6 @@ impl Section {
     }
 
     /// RBJ 二阶带通，恒 0 dB 峰值增益形（与
-    /// [`crate::shaping::Biquad::bandpass`] 同式）。
     fn bandpass(&mut self, sample_rate: f32, freq: f32, q: f32) {
         let w0 = TAU * (freq / sample_rate);
         let (sin, cos) = libm::sincosf(w0);
@@ -338,12 +252,6 @@ impl Section {
     }
 
     /// ⭐ 一阶全通（`apf_1p`）：`H(z) = (a + z⁻¹)/(1 + a z⁻¹)`，
-    /// `a = (tan(πfc/sr) − 1)/(tan(πfc/sr) + 1)`。
-    ///
-    /// 幅度恒 1（0 dB），`fc` 处相位 −90°、直流 0°、Nyquist −180° ——
-    /// 一阶全通的标准形态（规范只给类型名，系数设计属实现口径，明记于此）。
-    /// 极点 `−a` 恒在单位圆内（`|a| < 1`，`tan(πfc/sr) > 0` 时 `a ∈ (−1,1)`），
-    /// 与二阶节共用同一条转置直接 II 递推。
     fn allpass_1p(&mut self, sample_rate: f32, freq: f32) {
         let t = libm::tanf(core::f32::consts::PI * freq / sample_rate);
         let a = (t - 1.0) / (t + 1.0);
@@ -351,10 +259,6 @@ impl Section {
     }
 
     /// ⭐ RBJ 峰值均衡（`peq` / `pkf_2p`）：中心 `freq`、带宽 `q`、
-    /// 峰值增益 `gain_db`（与 [`crate::shaping::Biquad::peaking`] 同式）。
-    ///
-    /// `A = 10^(gain_db/40)`；`gain_db == 0` ⇒ `A = 1` ⇒ 分子分母相同
-    /// （响应恰 0 dB，与不写该类型时的直通读数一致）。
     fn peaking(&mut self, sample_rate: f32, freq: f32, q: f32, gain_db: f32) {
         let a = libm::powf(10.0, gain_db / 40.0);
         let w0 = TAU * (freq / sample_rate);
@@ -371,7 +275,6 @@ impl Section {
     }
 
     /// ⭐ RBJ 低架（`lsh`），斜率 `S = 1`（与
-    /// [`crate::shaping::Biquad::low_shelf`] 同式，⛔ 不另立一套）。
     fn low_shelf(&mut self, sample_rate: f32, freq: f32, gain_db: f32) {
         let a = libm::powf(10.0, gain_db / 40.0);
         let w0 = TAU * (freq / sample_rate);
@@ -389,7 +292,6 @@ impl Section {
     }
 
     /// ⭐ RBJ 高架（`hsh`），斜率 `S = 1`（与
-    /// [`crate::shaping::Biquad::high_shelf`] 同式）。
     fn high_shelf(&mut self, sample_rate: f32, freq: f32, gain_db: f32) {
         let a = libm::powf(10.0, gain_db / 40.0);
         let w0 = TAU * (freq / sample_rate);
@@ -407,26 +309,16 @@ impl Section {
     }
 
     /// `bpf_1p`：SFZ 一阶带通族。单极点无法同时给出 DC 与高频滚降，
-    /// 本版用 Q = `1/√2` 的 RBJ 带通节给出缓坡（⛔ 明记的拓扑取舍，
-    /// 不是完整的一极点 SV 带通）；中心放行、两端衰减 ⇒ 非直通。
     fn bandpass_1p(&mut self, sample_rate: f32, freq: f32) {
-        // SFZ 的 bpf_1p 属"一阶带通族"：单极点无法同时给出 DC 与高频滚降，
-        // 本落点用温和 Q（0.707）的 RBJ 带通节逼近其缓坡（⛔ 不静默近似，
-        // 此处明记拓扑取舍）。谐振不参与 1p（与 1p 低通/高通同口径）。
         self.bandpass(sample_rate, freq, core::f32::consts::FRAC_1_SQRT_2);
     }
 
     /// `brf_1p`：SFZ 一阶带阻族，同 [`Self::bandpass_1p`] 的取舍，
-    /// 用 Q = `1/√2` 的 RBJ 陷波节 ⇒ DC/Nyquist 近单位增益、中段陷波。
     fn bandreject_1p(&mut self, sample_rate: f32, freq: f32) {
-        // 同上：温和 Q 的 RBJ 陷波节逼近 SFZ 一阶带阻族（明记取舍）。
         self.bandreject(sample_rate, freq, core::f32::consts::FRAC_1_SQRT_2);
     }
 
     /// 二阶状态变量（TPT/SVF）滤波器族：`g = tan(π·fc/sr)` 预扭曲，
-    /// `k = 1/Q` 阻尼。四种输出共用同一分母
-    /// `d = (1 + k·g + g²) + 2(g²−1)·z⁻¹ + (1 − k·g + g²)·z⁻²`，
-    /// 分子分别为 LP/HP/BP/Notch 的标准 SVF 形（⛔ 不拿 RBJ 冒充 SV 拓扑）。
     fn sv_coeffs(&mut self, sample_rate: f32, freq: f32, q: f32, kind: u8) {
         let g = libm::tanf(core::f32::consts::PI * freq / sample_rate);
         let k = 1.0 / q.max(MIN_Q);
@@ -443,21 +335,14 @@ impl Section {
     }
 
     /// `comb`：SFZ 的 comb（延迟 = 1/cutoff）在本版以**基模梳状共振**
-    /// 落点实现 —— 谐振器在 `fc` 处形成梳齿主峰（能量判据可测），
-    /// 高次梳齿需要延迟线（不在 `VoiceFilter` 固定 3 节 `Copy` 结构内）。
-    /// 此取舍在模块文档与引擎文档的"类型支持"段落显式写明（⛔ 不静默近似）。
-    /// `resonance` 提高 Q ⇒ 峰更尖（与梳状反馈增强同向）。
     fn comb_resonator(&mut self, sample_rate: f32, freq: f32, q: f32) {
         let w0 = TAU * (freq / sample_rate);
         let (sin, cos) = libm::sincosf(w0);
         let alpha = sin / (2.0 * q.max(MIN_Q));
-        // RBJ 恒 0 dB 带通形：中心 0 dB、带外衰减，峰在 fc（梳状基模）。
         self.set(alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos, 1.0 - alpha);
     }
 
     /// `pink`：Paul Kellet 三极点并联粉噪整形的一节（一阶低通形）。
-    /// 三个不同时间常数的节在 [`VoiceFilter::process`] 里并联求和，
-    /// 得 −3 dB/oct 斜率（与 `crate::noise::NoiseColour::Pink` 同系数口径）。
     fn pink_pole(&mut self, a: f32, b: f32) {
         self.set(b, 0.0, 0.0, 1.0, -a, 0.0);
     }
@@ -474,7 +359,6 @@ impl Section {
         let v1 = self.b1 * x - self.a1 * y + self.v2;
         let v2 = self.b2 * x - self.a2 * y;
         if v1.is_finite() && v2.is_finite() {
-            // 清零 IEEE-754 次正规数（< 1.175e-38，低于 -758 dBFS），避免衰减尾触发 x86 次正规微码陷阱。
             self.v1 = if v1.abs() < f32::MIN_POSITIVE {
                 0.0
             } else {
@@ -494,14 +378,6 @@ impl Section {
 }
 
 /// 一只声部的静态滤波器：至多 3 节级联，单声道，`Copy`。
-///
-/// 尺寸 **100 B**（3 节 × 28 B ＋ 节数标记 ＋ 自带配置四标量；SFZ 包络族片
-/// 为 [`VoiceFilter::retune_cutoff`] 加的 (类型码, 谐振, 采样率)，T-FIX-278
-/// 再加增益型的 `gain_db` —— 滤波静态族时是 88 B），可整数组放进声部池侧
-/// （引擎 `SfzVoicePool`），⛔ 不进逐声部结构体本身。
-/// 构造只有两条路：[`VoiceFilter::BYPASSED`]（直通）与
-/// [`VoiceFilter::configured`]（按参数算系数、状态清零 ＝ note-on 语义）；
-/// 配置之后改截止走 [`VoiceFilter::retune_cutoff`]（保状态）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceFilter {
     sections: [Section; 3],
@@ -511,7 +387,6 @@ pub struct VoiceFilter {
     /// ⭐ 配置时的谐振（dB，已钳进规范域；retune 时原样复用）。
     resonance_db: f32,
     /// ⭐ 配置时的 `fil_gain`（dB，已钳进防御域；retune 时原样复用）。
-    /// 只有 `lsh` / `hsh` / `peq` 消费它（`pkf_2p` 用谐振当峰值增益）。
     gain_db: f32,
     /// ⭐ 配置时的采样率（已 [`sanitise_sample_rate`]；retune 时原样复用）。
     sample_rate: f32,
@@ -529,14 +404,6 @@ impl VoiceFilter {
     };
 
     /// 按 (类型, 有效截止 Hz, 谐振 dB, 增益 dB, 采样率) 配置一只新滤波器
-    /// （递推状态清零）。参数的防御性归一见模块文档。
-    ///
-    /// `cutoff_hz` 是**已折算**的有效截止（键位/力度跟踪由调用方经
-    /// `yeban-sfz` 的 `filter_cutoff_hz` 折好），本函数只做系数域钳制。
-    ///
-    /// ⭐ `gain_db` 是 SFZ 的 `fil_gain`（ARIA）：只有 `lsh` / `hsh` / `peq`
-    /// 消费；`pkf_2p` 的峰值增益取 `resonance_db`（见模块文档）；对其余类型
-    /// 只存进配置、⛔ 不进系数。
     #[must_use]
     pub fn configured(
         kind: VoiceFilterKind,
@@ -561,13 +428,9 @@ impl VoiceFilter {
             0.0
         };
         let sections = kind.sections();
-        // 级联均分：每节 dB = 总 dB / 节数 ⇒ f0 处总增益（各节 Q 之积）
-        // 恰为 10^(总 dB/20)，与单节口径一致。
         let q = libm::powf(10.0, db / f32::from(sections as u8) / 20.0);
         let mut filter = VoiceFilter::BYPASSED;
         filter.active = sections as u8;
-        // ⭐ 自带配置（retune 复用同一份 (类型, 谐振, 采样率)；存的是
-        // **归一后**的值 ⇒ retune 重跑 `configured` 幂等、系数逐位相同）。
         filter.kind_code = kind.code();
         filter.resonance_db = db;
         filter.gain_db = gain;
@@ -584,11 +447,7 @@ impl VoiceFilter {
                 | VoiceFilterKind::Highpass6p => section.highpass(sample_rate, freq, q),
                 VoiceFilterKind::Bandpass2p => section.bandpass(sample_rate, freq, q),
                 VoiceFilterKind::Bandreject2p => section.bandreject(sample_rate, freq, q),
-                // ⭐ `apf_1p`：一阶全通不吃 `resonance`（没有峰），与 1p 低通/高通同口径。
                 VoiceFilterKind::Allpass1p => section.allpass_1p(sample_rate, freq),
-                // ⭐ 增益型（T-FIX-278）：`pkf_2p` 的峰值增益取谐振（v2 无
-                // gain opcode、Q 取常量）；三只 ARIA 类型取 `fil_gain`，
-                // `peq` 的谐振转成带宽（Q，与带通同式）。
                 VoiceFilterKind::Peak2p => section.peaking(sample_rate, freq, PKF_Q, db),
                 VoiceFilterKind::LowShelf => section.low_shelf(sample_rate, freq, gain),
                 VoiceFilterKind::HighShelf => section.high_shelf(sample_rate, freq, gain),
@@ -601,8 +460,6 @@ impl VoiceFilter {
                 VoiceFilterKind::Bandreject2pSv => section.sv_coeffs(sample_rate, freq, q, 3),
                 VoiceFilterKind::Comb => section.comb_resonator(sample_rate, freq, q * 4.0),
                 VoiceFilterKind::Pink => {
-                    // Paul Kellet 三极点（与 crate::noise 的 Pink 同系数）；
-                    // 截止不参与这组固定时间常数（粉噪整形的斜率是类型固有）。
                     let poles = [
                         (0.997_65_f32, 0.099_046_f32),
                         (0.963, 0.296_516),
@@ -629,22 +486,11 @@ impl VoiceFilter {
     }
 
     /// ⭐ **调制入口**（SFZ 包络族片，`fileg_*` 的落点）：换截止、**保状态**。
-    ///
-    /// 用自带的 (类型, 谐振, 采样率) 按新截止重算系数（与 [`Self::configured`]
-    /// **同一份**系数代码与钳制），然后把三节的递推状态 `(v1, v2)` 原样装回
-    /// ⇒ 包络扫频时没有系数重置的爆音/断层。直通（`active == 0`）或新截止
-    /// 非有限 ⇒ 什么都不做（⛔ 不让 NaN 进递推，与 `configured` 的口径一致）。
-    ///
-    /// ⚠ 调用方的节流义务：系数重算含 `sin_cos`/`powf`，只应在目标截止
-    /// **真的变了**时调用（引擎在电平变化时才调，恒定段零重算）。
     pub fn retune_cutoff(&mut self, cutoff_hz: f32) {
         self.retune(cutoff_hz, self.resonance_db);
     }
 
     /// ⭐ **调制入口（截止＋谐振版）**（SFZ LFO 片，`lfoN_resonance` 的落点）：
-    /// 与 [`Self::retune_cutoff`] 同一条纪律（保状态、同一份系数代码），
-    /// 只是谐振也换成 `resonance_db`（由 [`Self::configured`] 钳进规范域）。
-    /// `retune_cutoff(hz)` ≡ `retune(hz, 自带谐振)` ⇒ 既有调用逐位不变。
     pub fn retune(&mut self, cutoff_hz: f32, resonance_db: f32) {
         if self.active == 0 || !cutoff_hz.is_finite() {
             return;
@@ -681,10 +527,6 @@ impl VoiceFilter {
         if self.active == 0 {
             return x;
         }
-        // 中毒状态（任一在用节的递推状态非有限）⇒ 整只滤波器返回 0 并清零
-        // 全部在用节的状态。只在节级守卫会在级联里漏出下游节的残留状态：
-        // 毒节返回 0，下游节仍按旧状态出声（T-CI-FIX-1 回归点：毒 sections[0]
-        // 后 `process(0.5)` 实测 0.0004886901 而非 0.0）。
         if self
             .sections
             .iter()
@@ -698,7 +540,6 @@ impl VoiceFilter {
             return 0.0;
         }
         if self.is_pink() {
-            // 三极点并联求和（Paul Kellet 粉噪整形），不是级联。
             let mut sum = 0.0f32;
             for section in self.sections.iter_mut().take(usize::from(self.active)) {
                 sum += section.process(x);
@@ -714,7 +555,6 @@ impl VoiceFilter {
     }
 
     /// 本滤波器在 `freq`（Hz）处的幅频响应（dB），供测试与诊断
-    /// （逐节查表式计算，⛔ 不进逐样本路径）。
     #[must_use]
     pub fn response_db(&self, freq: f32, sample_rate: f32) -> f32 {
         if self.active == 0 {
@@ -725,7 +565,6 @@ impl VoiceFilter {
         let w = TAU * (f / sr);
         let (sin_w, cos_w) = libm::sincosf(w);
         if self.is_pink() {
-            // 并联形：Σ b0ᵢ/(1 + a1ᵢ z⁻¹) + 0.1848，再乘 0.28。
             let mut re = 0.184_8_f32;
             let mut im = 0.0f32;
             for section in self.sections.iter().take(usize::from(self.active)) {
@@ -768,15 +607,6 @@ impl VoiceFilter {
 }
 
 /// ⭐ **ARIA 三段参数 EQ**（`eq1_*` / `eq2_*` / `eq3_*` 的 DSP 落点）。
-///
-/// 三段都是 RBJ 二阶拓扑（ARIA `eqN_type` 的 `peak` / `lshelf` / `hshelf`），
-/// 参数面是 `(中心 Hz, 带宽八度, 增益 dB)`；峰值带宽 → Q 用 RBJ 的
-/// `Q = sqrt(2^bw) / (2^bw − 1)`，架子斜率固定 `S = 1`。**单声道**、`Copy`，
-/// 与 [`VoiceFilter`] 同一条转置直接 II 递推；直通（`active == 0`）的
-/// [`Self::process`] 原样返回输入（未写 EQ 的语料逐位不变）。
-///
-/// 尺寸是 **92 B**（3 节 × 28 B ＋ `active`/`configured` 各 1 B ＋ 对齐）：
-/// 左右声道各一只 × 16 槽 ≈ 2.9 KiB / 池，仍在实时对象余量内。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThreeBandEq {
     sections: [Section; 3],
@@ -793,11 +623,6 @@ impl ThreeBandEq {
     };
 
     /// 按三段生效读数配置/更新系数。**第一次**配置状态清零（note-on 语义）；
-    /// 之后的更新保留递推状态（CC/力度逐块变化时不爆音）。
-    ///
-    /// `active == false` 的段写成恒等节；三段都恒等时 `active = 0` ⇒ 直通。
-    /// `q` 由调用方从带宽八度换算（`yeban-sfz` 的 `EqBand::reading` 只给
-    /// 八度，不越界依赖本 crate）。
     pub fn configure(&mut self, bands: [ThreeBandEqBand; 3], sample_rate: f32) {
         let sample_rate = sanitise_sample_rate(sample_rate);
         let states = [
@@ -910,7 +735,6 @@ pub struct ThreeBandEqBand {
 }
 
 /// RBJ 的"带宽八度 → Q"换算（`Q = sqrt(2^bw) / (2^bw − 1)`），钳进
-/// `[0.05, 1000]` 防退化。
 #[must_use]
 fn bandwidth_q(bw_octaves: f32) -> f32 {
     let bw = bw_octaves.clamp(0.001, 4.0);

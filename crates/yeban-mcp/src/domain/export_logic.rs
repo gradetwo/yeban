@@ -1,34 +1,4 @@
 //! `yeban_export_logic` 的领域实现：把活跃工程写成一个 `.logicx` bundle。
-//!
-//! ## 为什么这里不另造一份映射
-//!
-//! Logic 的 `ProjectData` 分块布局与 bplist00 编码器只有一份，住在
-//! [`yeban_render::logic`]（GUI 的 `crates/yeban-app/src/export_logic.rs` 也调用它）。
-//! 本模块只做三件 MCP 侧必须自己负责的事：
-//!
-//! 1. 校验实参、补 `.logicx` 后缀、做落点与工程文件冲突预检；
-//! 2. 调 `build_bundle_from_donor` 拿到**内存里的**相对路径 → 字节；
-//! 3. 经 [`super::store::write_project_atomic_with_details`] 逐文件原子落盘，
-//!    把每个文件的 `Durability` 警告去重后并进回执。
-//!
-//! 映射损失表（`LogicLoss`）**原样**转成回执里的 `losses[]`，不裁剪、不重排。
-//!
-//! ## feature 门
-//!
-//! `yeban-render` 的 `logic` 模块只在 `experimental-logic-export` 下存在
-//! （`AGENTS.md` §2 红线 6）。`yeban-mcp` 的默认 feature 为空；要在本工具里真的导出，
-//! 构建时必须开 `experimental-logic-export`。默认构建里本工具仍在注册表里（契约与
-//! census 是静态读数），但调用会响亮返回 `RENDER_FAILED` + `featureNotCompiled`，
-//! ⛔ 不静默降级、不假装成功。
-//!
-//! ## 多文件 bundle 的"不留半文件"
-//!
-//! 单文件落盘走 `ARCH-SEC-004`（同目录临时文件 + fsync + rename），因此**任何单个
-//! 文件**都不会出现半截。bundle 是多文件产物，跨文件没有事务；本模块在写盘前把
-//! 所有落点预检完（冲突 ⇒ 一个字节都不写），中途失败时清理**本次新建**的文件
-//! （`existedBefore:false`），并在错误 data 里如实给出 `completedFiles` /
-//! `failedFile` / `nextStep`。覆盖过的旧文件不能回滚 —— 那是用户盘上的既有数据，
-//! 删掉比留一个如实的失败更危险。
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -142,13 +112,6 @@ fn next_step(action: &str, tool: &str) -> Value {
 }
 
 /// 校验实参并生成 bundle 字节（**不落盘**；`dryRun` 与真调用共用这一半）。
-///
-/// # Errors
-///
-/// - `NO_ACTIVE_PROJECT`：没有活跃工程；
-/// - `INVALID_PARAMETER_RANGE`：`path` 缺失/空/非字符串、落点被文件挡住、
-///   bundle 内相对路径非法或目标落点被目录挡住；
-/// - `RENDER_FAILED`：本构建未开 `experimental-logic-export`（`featureNotCompiled`）。
 pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
     let project = super::require_active(domain)?;
     let project_path = domain.active_path().ok_or_else(super::no_active_project)?;
@@ -171,7 +134,6 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
 
     let directory = logic_bundle_directory(&raw);
 
-    // 落点预检：目录被普通文件挡住 / 父级不是目录 ⇒ 一个字节都不写。
     if directory.exists() && !directory.is_dir() {
         return Err(invalid(
             format!("`path` 已存在但不是目录: {}", directory.display()),
@@ -211,7 +173,6 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
         );
         let mut files = Vec::with_capacity(bundle.files.len());
         for (relative, bytes) in bundle.files {
-            // bundle 内相对路径必须留在目录内（映射器产生的名字也不能带 `..`）。
             let relative_path = Path::new(&relative);
             if relative_path.is_absolute()
                 || relative_path
@@ -281,11 +242,6 @@ pub fn build(domain: &Domain, call: &ToolCall) -> Result<LogicArtifact, Fault> {
 }
 
 /// 落盘整份 bundle；失败时清理本次新建的文件并把已完成清单带回。
-///
-/// # Errors
-///
-/// 建目录失败 / 某个文件原子落盘失败 ⇒ 原样保留 [`store`] 的错误码，
-/// 并把 `completedFiles` / `failedFile` / `nextStep` 并进 data。
 pub fn apply(artifact: &LogicArtifact) -> Result<ToolResponse, Fault> {
     let mut created_dirs: BTreeSet<PathBuf> = BTreeSet::new();
     let mut created_files: Vec<PathBuf> = Vec::new();
@@ -296,7 +252,6 @@ pub fn apply(artifact: &LogicArtifact) -> Result<ToolResponse, Fault> {
         for path in created_files.iter().rev() {
             let _ = std::fs::remove_file(path);
         }
-        // 由深到浅删空目录：只删本次创建、且已空的目录。
         for dir in created_dirs.iter().rev() {
             let _ = std::fs::remove_dir(dir);
         }
@@ -327,7 +282,6 @@ pub fn apply(artifact: &LogicArtifact) -> Result<ToolResponse, Fault> {
                     }),
                 ));
             }
-            // 记录本次新建的最深一级（cleanup 只需要能删掉的空目录）。
             created_dirs.insert(parent.to_path_buf());
         }
 
@@ -399,10 +353,6 @@ pub fn apply(artifact: &LogicArtifact) -> Result<ToolResponse, Fault> {
 }
 
 /// 工具入口：组装 [`Plan::ExportLogic`]。
-///
-/// # Errors
-///
-/// 见 [`build`]。
 pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     Ok(Plan::ExportLogic {
         artifact: Box::new(build(domain, call)?),

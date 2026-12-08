@@ -1,33 +1,4 @@
 //! 提案（Musical PR）的领域表示与**可追溯记录** [MCP-TOOL-005/006/007/009/010]。
-//!
-//! ## 提案不是"待办事项"，是一条真的隔离分支
-//!
-//! `yeban_propose_section` / `yeban_edit_notes` / `yeban_set_macro` 都**不直接改工程**：
-//! 它们把一组 `Op` 放进一条隔离分支 `ai/proposal-{ulid}`，并留下一条
-//! [`Proposal`] 记录（谁、什么时候、基于哪个提交、动了哪些 op、最后被合并还是被拒）。
-//! 只有 `yeban_merge_proposal` 才会把 op 落到主分支上；`yeban_reject_proposal`
-//! 只改记录状态，**不删除**记录 —— "拒绝"也必须可追溯。
-//!
-//! ## `CommitGraph` 的两条缺口：**已关闭**（就地更正，不是改写历史）
-//!
-//! 实测 `yeban-model` 的 `CommitGraph` 曾经缺两条能力（`docs/ledger/tools-domain-notes.md`
-//! 的 **needs-5**）：
-//!
-//! | 曾经缺的能力 | 模型层现在有什么 |
-//! | :--- | :--- |
-//! | 在**指定父提交**上创建**命名**分支 | `CommitGraph::create_branch`：指向一个**已存在**的提交，分支名由调用方决定，**不**写提交、**不**动既有分支头 |
-//! | 创建**多父**合并提交 | `CommitGraph::append_merge`：父集合 = `[当前分支头] ++ extra_parents`，第一父恒为当前分支头 |
-//!
-//! 本线的处置（**needs-5 的第二半就在这两条上关闭**）：
-//!
-//! - 提案分支用 `create_branch` 建在 `draft.base_commit` 上，再用 `append` 写提案提交
-//!   ⇒ **分叉点是一条父边**，而不是只写在 [`Proposal::base_commit`] 里的一个字面量；
-//! - **合并**用 `crate::undo_session::commit_merge` 写一条**多父合并提交**，
-//!   第二父是提案分支的头 ⇒ "这次合并并了谁"由**图谱**（`history.dag`）自己承担；
-//!   [`Proposal`] 记录是**另一份**可读的索引，不再是唯一的一份。
-//!
-//! 主干形状**没有**变：`append_merge` 的第一父仍是活跃分支头，`main` 的祖先链上
-//! 不出现提案的提交，撤销仍然是"一次 `Cmd+Z` 回退整套 AI 变更"（`ARCH-OPS-002`）。
 
 use std::collections::BTreeMap;
 
@@ -163,12 +134,6 @@ impl Proposal {
     }
 
     /// 提案的**完整**载荷（op 逐条，供审查者比对；`ARCH-OPS-002` 的 Musical PR 审查）。
-    ///
-    /// ⚠ 它**不是**提案类工具的缺省回传形状 `[BASELINE-006]`：回传完整 op 载荷
-    /// （16 小节段落生成，`ops` 数组本身实测 6,702 字节）会把往返 JSON 顶到
-    /// 9,670 字节，是规范 4 KB 上限的 2.36 倍。缺省回传的是 [`Self::summary`]
-    /// （结构化字段），完整载荷由 `arguments.includeOps: true` 显式索取 —— 见
-    /// [`crate::tools::INCLUDE_OPS_PARAM`] 与 [`crate::payload`]。
     #[must_use]
     pub fn detail(&self) -> Value {
         let mut map = self.summary().as_object().cloned().unwrap_or_default();
@@ -198,30 +163,9 @@ pub fn draft_ops_value(draft: &ProposalDraft) -> Value {
 }
 
 /// 提案的**只读投影响应**——界面（`crates/yeban-app/ui/dialogs/musical_pr_drawer.slint`）
-/// 的抽屉数据面唯一的来源形状。
-///
-/// ## 为什么另立一个类型, 而不是把 [`Proposal`] 直接交给界面
-///
-/// [`Proposal`] 里有 `Vec<StampedOp>`（一次 16 小节段落提案实测 6,702 字节, 见
-/// [`Proposal::detail`] 的警告）与提交身份 / 时间戳 / 决议说明。界面要画的只有
-/// **类别、标题、条数、op 条数、状态**这五格 —— 把整条记录搬过 `host_domain` 的边界
-/// 就等于让界面去复制一份它不读的大对象。
-///
-/// ## 这个形状里**没有**的字段（这一句是本切片的关键）
-///
-/// 抽屉原先有一格 `confidences`（"每条提案一个百分比置信度"）。⛔ 本类型**刻意不**给
-/// 它一个字段：`grep -rni confidence crates/yeban-mcp/src crates/yeban-model/src
-/// crates/yeban-theory/src` 的实测读数是 **0** 处命中（本段自述是唯一例外）—— 提案记录里
-/// 从来没存在过置信度, 任何百分比都只能是**编造的**。同理没有"轨道号 / 小节号"两格：
-/// 提案承载的是**op 批次**（[`Proposal::ops`]）, 不是单条轨道上的单条剪辑, 界面按提案
-/// 下标算出来的"轨道 i · 小节 i+1"是**下标推导出的假读数**, 这里也不给它字段。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProposalRow {
     /// 提案身份的规范文本（`EntityId::to_canonical_string`）。
-    ///
-    /// ⭐ 这就是 `docs/ledger/feature-alignment.md` 那行「最小代价 ①」要的
-    /// **"当前待采纳的提案身份"的只读来源**：`yeban_merge_proposal` /
-    /// `yeban_reject_proposal` 要的 `proposalId` 从这里读, 界面不许自己造。
     pub id: String,
     /// 提案类别（`section` / `notes` / `macro` —— [`Proposal::kind`] 原文）。
     pub kind: &'static str,
@@ -248,26 +192,6 @@ impl ProposalRow {
 }
 
 /// 提案类别的全部规范值（恢复时的校验表；与 `yeban_list_proposals`
-/// 的 `KINDS` 同一份清单）。[`Proposal::kind`] 是 `&'static str`，恢复时
-/// 只能从这张表里取回字面量 —— 表外的值响亮拒绝，⛔ 不现造类别。
-///
-/// T-FIX-419：`"plugin"`（`yeban_load_plugin` 的提案类别）与
-/// `plan_list_proposals` 的 `KINDS` 同步补入，插件提案保存后重开才能恢复。
-///
-/// T-FIX-1148：`"preset"`（`yeban_apply_preset` / `yeban_preset_bypass` 的提案
-/// 类别）补入。此前生产者写 `"preset"`、恢复白名单却没有它 ⇒ 带未决预设提案的
-/// 工程保存后**打不开**（`restore_proposals` 按"不认识的类别"响亮拒绝），
-/// 这正是"preset proposal kind must survive save/reopen"的缺陷。
-///
-/// ⚠ 这张表是**唯一事实源**：`restore_proposals` 与 `plan_list_proposals`
-/// 都只经 [`canonical_kind`] 查它，不再各留一份 `match` / `KINDS` 清单
-/// （历史上两侧各抄一份，`plugin` / `preset` 都曾只补了一侧）。
-///
-/// T-FIX-2004528：生产者还会写 `"move_track"`（`yeban_move_track`）、
-/// `"generate_drum_pattern"`（`yeban_generate_drum_pattern`）、
-/// `"otcp-correct"`（OTCP 音高校正）三类，此前恢复白名单与清单筛选都没有
-/// 它们 ⇒ 这几类提案一旦未合并就落盘，重开工程会**响亮拒绝打开**。
-/// 现在生产者一律走 [`kinds`] 里的常量，三类也进了这张表。
 pub const PROPOSAL_KINDS: [&str; 9] = [
     kinds::SECTION,
     kinds::NOTES,
@@ -281,8 +205,6 @@ pub const PROPOSAL_KINDS: [&str; 9] = [
 ];
 
 /// 提案类别的**规范字面量**。生产者（`propose_draft*` / [`ProposalDraft`]）
-/// 只许引用这里的常量，⛔ 不再就地写裸字符串 —— 裸字符串正是
-/// "生产者写了一个类别、恢复白名单却没有它"这类缺陷的入口。
 pub mod kinds {
     /// 章节骨架提案（`yeban_propose_section`）。
     pub const SECTION: &str = "section";
@@ -305,23 +227,15 @@ pub mod kinds {
 }
 
 /// 把一段文本折回规范字面量；不在 [`PROPOSAL_KINDS`] 里 ⇒ `None`。
-///
-/// 恢复与清单筛选共用这一把尺子：`&'static str` 只能从表里取，⛔ 不现造类别。
 #[must_use]
 pub fn canonical_kind(kind: &str) -> Option<&'static str> {
     PROPOSAL_KINDS.iter().copied().find(|known| *known == kind)
 }
 
 /// 容器提案段的模式版本。读到不认识的版本 ⇒ 响亮拒绝打开，
-/// ⛔ 不猜测性恢复（猜错一条未决提案比拒绝打开更糟）。
 pub const PROPOSALS_SEGMENT_VERSION: u32 = 1;
 
 /// 一条**未合并**提案的落盘形状（[`Proposal`] 的持久化镜像）。
-///
-/// 与 [`Proposal`] 的差异只有两处，都是刻意的：`kind` / `status` 在这里是
-/// 文本（`&'static str` 与枚举本身不带反序列化口径，恢复时按规范值校验）；
-/// `merge_commit` / `resolved_at` / `resolution` **不在段里** —— 已决议的
-/// 记录不落盘（见 [`proposals_segment`]），恢复出的记录这三格恒为 `None`。
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PersistedProposal {
     /// 提案身份。
@@ -347,10 +261,6 @@ struct PersistedProposal {
 }
 
 /// 提案段信封：`{version, proposals}`。
-///
-/// 数组顺序 = 会话提案表的 `BTreeMap` 键序（提案身份升序）⇒ 同一提案集
-/// 两次序列化逐字节相同 —— 保存侧的段摘要与"无变化跳过"判定全靠这条
-/// 确定性（与工程内容摘要的口径分开：提案段**不**进 `projectDigest`）。
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PersistedProposals {
     /// 模式版本（[`PROPOSALS_SEGMENT_VERSION`]）。
@@ -360,18 +270,6 @@ struct PersistedProposals {
 }
 
 /// 把当前**未合并**提案集序列化成容器提案段（`proposals.json`）的字节。
-///
-/// - 只收 `status == Open` 的记录：已合并 / 已拒绝的记录是**已决议**的
-///   追溯索引（合并事实由 `history.dag` 的多父提交承担），不随工程落盘；
-///   这也是"merge / reject 之后落盘状态同步清除"的实现点 —— 下一次保存
-///   的段由当时的未合并集重新导出，已决议者自然不在段里。
-/// - 没有未合并提案 ⇒ `None`：容器不写空段，没有未决工作的工程落盘
-///   字节与本扩展之前逐字节相同。
-///
-/// # Errors
-///
-/// 序列化失败（理论上不会：全部字段都可序列化）时原样上抛，保存侧响亮
-/// 拒绝 —— ⛔ 不把失败吞成"没有提案段"（那等于静默丢弃未决工作）。
 pub fn proposals_segment(
     proposals: &BTreeMap<EntityId, Proposal>,
 ) -> Result<Option<Vec<u8>>, serde_json::Error> {
@@ -402,17 +300,6 @@ pub fn proposals_segment(
 }
 
 /// 从容器提案段字节恢复未合并提案集（打开工程的落点）。
-///
-/// 恢复出的记录与创建时逐字段相同（`merge_commit` / `resolved_at` /
-/// `resolution` 恒 `None`，与"未合并"自洽）；其 `base_commit` /
-/// `head_commit` 指向的提交由同容器的 `history.dag` 一并恢复（提案分支
-/// 本就在提交图谱里），因此恢复出的提案可以照常 merge / reject。
-///
-/// # Errors
-///
-/// 段不是合法 JSON、版本不认识、类别不在 [`PROPOSAL_KINDS`]、段里出现
-/// 非 `open` 记录、或提案身份重复 ⇒ 人话错误，调用方响亮拒绝打开
-/// （与坏 `history.dag` 同一口径：⛔ 不静默丢弃用户未决的工作）。
 pub fn restore_proposals(bytes: &[u8]) -> Result<BTreeMap<EntityId, Proposal>, String> {
     let parsed: PersistedProposals = serde_json::from_slice(bytes)
         .map_err(|error| format!("`proposals.json` 不是合法的提案段 JSON: {error}"))?;

@@ -1,14 +1,4 @@
 //! 鼓机 **步进网格** 的模型侧实现（`T-FIX-2005427`）。
-//!
-//! 这里**不另造**一份“鼓 pattern 实体”：生成器产出的 loop 已经是一个工程 MIDI
-//! 片段（`ClipPoolEntry::content = ClipContent::Midi`），手工编辑直接读写**同一个**
-//! 片段的音符集合。因此“生成 loop”与“手工编辑”共享同一份 pattern 数据，编辑提交
-//! 为普通 [`Op`]（[`Op::AddNote`] / [`Op::DeleteNote`] / [`Op::SetClipPlacementDuration`]），
-//! 天然进入撤销栈。
-//!
-//! 网格一行 = 预置乐句的一条鼓道（GM 键），一页 = 一小节 16 个十六分音符步。
-//! `pattern 长度` = 摆放长度（小节数 1..=16），修改它只改播放窗口；音符本身留在
-//! 片段池里，缩短后再拉长可以恢复，这与引擎“音符被裁剪到摆放区间”的既有口径一致。
 
 use std::collections::BTreeMap;
 
@@ -49,13 +39,6 @@ pub struct DrumPatternTarget {
 }
 
 /// 在工程里按片段身份找落点。
-///
-/// 草稿可能新建了多条轨（鼓轨 + 总线轨），这里只认**真的挂了该片段摆放**的那条。
-/// 找不到时返回可读原因，⛔ 不猜一条轨继续写。
-///
-/// # Errors
-///
-/// 片段没有被任何音轨摆放，或同一片段被多条轨摆放（歧义）时返回错误。
 pub fn drum_pattern_target(
     project: &yeban_model::YebanProjectV1,
     clip_id: EntityId,
@@ -89,10 +72,6 @@ pub fn drum_pattern_target(
 }
 
 /// 取片段里的 MIDI 音符。
-///
-/// # Errors
-///
-/// 片段不存在或不是 MIDI 内容时返回错误。
 pub fn drum_pattern_notes(
     project: &yeban_model::YebanProjectV1,
     clip_id: EntityId,
@@ -112,12 +91,6 @@ pub fn drum_pattern_bars(duration_ticks: u64) -> u32 {
 }
 
 /// 投影一小节的步进网格。
-///
-/// `bar` 从 0 起；超出 `bars` 时钳到最后一小节（UI 的翻页控件也走同一口径）。
-///
-/// # Errors
-///
-/// 片段不是 MIDI，或落点不存在时返回错误。
 pub fn drum_pattern_rows(
     project: &yeban_model::YebanProjectV1,
     clip_id: EntityId,
@@ -158,14 +131,6 @@ pub fn drum_pattern_rows(
 }
 
 /// 生成“开关某一步”的模型 Op。
-///
-/// `on = true` 时该步必须本来是空的（加一个十六分音符）；`on = false` 时该步必须
-/// 本来有击（删掉该步内的全部同键音符，含 ratchet）。状态已经一致时返回错误，
-/// ⛔ 不静默吞掉用户的点击。
-///
-/// # Errors
-///
-/// 落点失效、步/小节越界，或该步状态与请求一致时返回错误。
 pub fn drum_pattern_toggle_ops(
     project: &yeban_model::YebanProjectV1,
     clip_id: EntityId,
@@ -220,10 +185,6 @@ pub fn drum_pattern_toggle_ops(
 }
 
 /// 生成“调整 pattern 长度”的模型 Op（单位：小节，1..=16）。
-///
-/// # Errors
-///
-/// 小节数越界、落点失效，或长度没有变化时返回错误。
 pub fn drum_pattern_length_op(
     project: &yeban_model::YebanProjectV1,
     clip_id: EntityId,

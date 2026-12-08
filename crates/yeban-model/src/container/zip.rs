@@ -1,35 +1,4 @@
 //! 最小 ZIP 读写器（ZIP32 子集）—— 零第三方依赖、无 `unsafe`、无 panic。
-//!
-//! # 实现的 ZIP 子集与依据
-//!
-//! 依据 **PKWARE APPNOTE.TXT 6.3.10**（`.ZIP` File Format Specification）的以下结构：
-//!
-//! | 结构 | 签名 | 本实现 | 依据 |
-//! | :--- | :--- | :--- | :--- |
-//! | Local file header | `0x04034B50` | 读 + 写 | APPNOTE 4.3.7 |
-//! | Central directory file header | `0x02014B50` | 读 + 写 | APPNOTE 4.3.12 |
-//! | End of central directory (EOCD) | `0x06054B50` | 读 + 写 | APPNOTE 4.3.16 |
-//! | 压缩法 `stored` (method 0) | — | 读 + 写 | APPNOTE 4.4.5 |
-//! | 压缩法 `deflate` (method 8) | — | **拒绝**（`UnsupportedCompression`） | 本线裁决：不引入 `flate2` |
-//! | ZIP64 | — | **拒绝**（`UnsupportedZip64`） | 单条目上限 2 GB ⇒ ZIP32 足够 |
-//! | 加密 | — | **拒绝**（`EncryptedEntryUnsupported`） | 本线范围外 |
-//! | Data descriptor (flag bit 3) | — | **拒绝**（`UnsupportedDataDescriptor`） | 写入器永远先写尺寸 |
-//! | 多卷 / 跨盘 | — | **拒绝**（`UnsupportedMultiDisk`） | 归档必须是单文件 |
-//! | 符号链接条目 | — | **拒绝**（`SymlinkEntryUnsupported`） | `ARCH-SEC-003` "跨卷符号链接" |
-//!
-//! # 确定性（`ARCH-DET-001`）
-//!
-//! 写入器只有一个输入自由度（条目序列），它把**其余全部字段钉成常量**：
-//! 固定的 DOS 时间戳 `1980-01-01 00:00:00`、固定的 `version made by`（Unix 3.0）、
-//! 固定的外部属性（`0o100644`）、固定置位的 UTF-8 标志位 `0x0800`。
-//! 因此"同一输入两次写出逐字节相同"就是这条常量化的直接推论，并由判据钉住。
-//!
-//! # 读路径的核心裁决：**central directory 是权威，且必须与 local header 一致**
-//!
-//! ZIP 允许 local header 与 central directory 对同一字段给出不同的值（历史上这是
-//! "不同解包器读出不同文件"的真实攻击面）。本读取器**两处都读、逐字段比对、任何不一致
-//! 直接拒绝**（[`ContainerError::LocalCentralMismatch`]）。这样就没有"以谁为准"的歧义：
-//! 歧义本身就是漏洞，消除歧义的方式是拒绝而不是选一个。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -64,7 +33,6 @@ const FLAG_ENCRYPTED: u16 = 0x0001;
 const FLAG_DATA_DESCRIPTOR: u16 = 0x0008;
 
 /// 压缩法 `stored`（APPNOTE 4.4.5）。方法 8 = `deflate` 与其余一切取值都在读取路径上
-/// 被**明确拒绝**（[`ContainerError::UnsupportedCompression`]），绝不静默跳过或猜测。
 const METHOD_STORED: u16 = 0;
 
 /// Unix 常规文件 `0o100644`，放在外部属性的高 16 位。
@@ -85,10 +53,6 @@ const ZIP64_SENTINEL_U16: u16 = 0xFFFF;
 const ZIP64_SENTINEL_U32: u32 = 0xFFFF_FFFF;
 
 /// 只前向推进、越界即 `Err` 的 panic-free 切片游标。
-///
-/// 为什么不用 `bytes[i]`：解析路径上的下标 panic 就是 `MUST-GATE-011`（格式解析零崩溃）
-/// 要拦的东西。所有越界都变成 [`ContainerError::TruncatedArchive`]，调用方再用更精确的
-/// 前置长度检查给出具体错误。
 struct Reader<'a> {
     bytes: &'a [u8],
     pos: usize,
@@ -183,21 +147,7 @@ struct LocatedData<'a> {
 }
 
 /// 把**借用**形态的条目序列 `(名字, 字节)` 写成标准 ZIP 字节流。
-///
-/// 这是写入路径的**唯一**实现：拥有所有权的 [`ContainerEntry`] 形态（[`write_zip`]）
-/// 只是本函数的一层适配。借用形态让"工程容器写出"不必为每一条资产先复制一份
-/// `Vec<u8>`（见 [`super::write_project_container_borrowed`] 的文档）。
-///
-/// # Errors
-///
-/// - 条目名不安全（见 [`super::normalize_entry_name`]）；
-/// - 条目名大小写折叠后重复（[`ContainerError::DuplicateEntryName`]）；
-/// - 条目数超过 ZIP32 上限 65535（[`ContainerError::TooManyEntries`]）；
-/// - 单条目或全归档超过 ZIP32 的 `u32` 上限（[`ContainerError::EntryTooLarge`] /
-///   [`ContainerError::ArchiveTooLarge`]）。
 pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, ContainerError> {
-    // EOCD 的条目数字段是 `u16`，而 `0xFFFF` 是"见 ZIP64"的哨兵 ⇒ 本写入器最多 65534 条，
-    // 否则它自己写出的归档会被本读取器按 ZIP64 拒绝（"写得出、读不回"是必须拦住的失配）。
     let max_zip32_entries = usize::from(ZIP64_SENTINEL_U16) - 1;
     if entries.len() > max_zip32_entries {
         return Err(ContainerError::TooManyEntries {
@@ -240,7 +190,6 @@ pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, C
         let signature = crc32(data);
         let name_len = name.len() as u16;
 
-        // --- local file header (APPNOTE 4.3.7) ---
         out.extend_from_slice(&LOCAL_FILE_HEADER_SIGNATURE.to_le_bytes());
         out.extend_from_slice(&VERSION_NEEDED.to_le_bytes());
         out.extend_from_slice(&FLAG_UTF8.to_le_bytes());
@@ -255,7 +204,6 @@ pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, C
         out.extend_from_slice(name.as_bytes());
         out.extend_from_slice(data);
 
-        // --- central directory file header (APPNOTE 4.3.12) ---
         central.extend_from_slice(&CENTRAL_DIRECTORY_SIGNATURE.to_le_bytes());
         central.extend_from_slice(&VERSION_MADE_BY_UNIX.to_le_bytes());
         central.extend_from_slice(&VERSION_NEEDED.to_le_bytes());
@@ -287,7 +235,6 @@ pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, C
         })?;
     out.extend_from_slice(&central);
 
-    // --- end of central directory (APPNOTE 4.3.16) ---
     let count = entries.len() as u16;
     out.extend_from_slice(&EOCD_SIGNATURE.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes());
@@ -302,14 +249,6 @@ pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, C
 }
 
 /// 把拥有所有权的 [`ContainerEntry`] 序列写成标准 ZIP 字节流。
-///
-/// 这是 [`write_zip_borrowed`] 的适配层：它只借用每个条目的名字与字节，
-/// 因此**不再复制**条目内容。判据 `write_zip_and_write_zip_borrowed_agree_byte_for_byte`
-/// 钉住两条入口逐字节一致。
-///
-/// # Errors
-///
-/// 同 [`write_zip_borrowed`]。
 pub(crate) fn write_zip(entries: &[ContainerEntry]) -> Result<Vec<u8>, ContainerError> {
     let borrowed: Vec<(&str, &[u8])> = entries
         .iter()
@@ -328,7 +267,6 @@ fn find_eocd(bytes: &[u8]) -> Result<usize, ContainerError> {
     loop {
         if u32_at(bytes, cursor) == Some(EOCD_SIGNATURE) {
             let comment_len = usize::from(u16_at(bytes, cursor + 20).unwrap_or(0));
-            // 只有"注释长度恰好补齐到文件末尾"的签名才算真 EOCD，否则是注释里的假签名。
             if cursor + EOCD_LEN + comment_len == bytes.len() {
                 return Ok(cursor);
             }
@@ -415,30 +353,6 @@ fn parse_central_directory(
 }
 
 /// 读取并校验一个 `.yeban` 容器，应用 `MUST-GATE-006` / `MUST-GATE-007` 两条防御。
-///
-/// # 判定顺序（**顺序本身是契约的一部分**，判据断言的是精确错误码）
-///
-/// 1. EOCD 定位与卷/条目数/ZIP64 哨兵检查；
-/// 2. central directory 的边界、签名、逐条解析与"声明长度 == 实际消耗"核对；
-/// 3. 逐条：
-///    1. 压缩法（`deflate` ⇒ `UnsupportedCompression`）；
-///    2. 加密标志、data descriptor 标志；
-///    3. ZIP64 哨兵；
-///    4. **路径规范化（`MUST-GATE-006`）**；
-///    5. 符号链接条目；
-///    6. 声明解压体积 > `max_entry_bytes`；
-///    7. local header 与 central directory 逐字段一致；数据区不得伸进 central directory；
-///    8. **实际读取体积 > `max_entry_bytes`（防谎报声明）**；
-///    9. 累计实际体积 > `max_total_bytes`；
-///    10. **实际读入字节 / 归档总字节 > `max_ratio`（`MUST-GATE-007`）**；
-///    11. 条目 `[local_start, data_end)` 区段之间不得重叠；
-///    12. `stored` 的压缩前后尺寸必须相等（谎报声明的第二道拦截）；
-///    13. CRC 校验。
-/// 4. 名字大小写折叠后的重复检查。
-///
-/// 第 10 步刻意排在重叠检查之前：共享同一份数据的多条记录会先把"实际读入量 /
-/// 归档总字节"推过上限；即使上限被调宽，第 11 步仍会把重叠本身拒绝。
-/// 第 8/9/10 步全部用**实际字节数**，防的是"声明撒谎绕过上限"。
 pub(crate) fn read_zip(
     bytes: &[u8],
     limits: &ContainerLimits,
@@ -492,14 +406,12 @@ pub(crate) fn read_zip(
         let index = record.index;
         let name = record.name.as_str();
 
-        // (3.1) 压缩法：明确报错，绝不静默跳过或猜测。
         if record.method != METHOD_STORED {
             return Err(ContainerError::UnsupportedCompression {
                 index,
                 method: record.method,
             });
         }
-        // (3.2) 加密与 data descriptor（我们既不实现也不猜）。
         if record.flags & FLAG_ENCRYPTED != 0 {
             return Err(ContainerError::EncryptedEntryUnsupported {
                 index,
@@ -509,7 +421,6 @@ pub(crate) fn read_zip(
         if record.flags & FLAG_DATA_DESCRIPTOR != 0 {
             return Err(ContainerError::UnsupportedDataDescriptor { index });
         }
-        // (3.3) ZIP64 哨兵。
         if record.compressed == ZIP64_SENTINEL_U32
             || record.uncompressed == ZIP64_SENTINEL_U32
             || record.local_header_offset == ZIP64_SENTINEL_U32
@@ -517,10 +428,8 @@ pub(crate) fn read_zip(
             return Err(ContainerError::UnsupportedZip64);
         }
 
-        // (3.4) MUST-GATE-006：路径规范化。
         let safe_name = super::normalize_entry_name(name)?;
 
-        // (3.5) 符号链接条目（ARCH-SEC-003 的"跨卷符号链接"）。
         if is_unix_symlink(record) {
             return Err(ContainerError::SymlinkEntryUnsupported {
                 index,
@@ -528,7 +437,6 @@ pub(crate) fn read_zip(
             });
         }
 
-        // (3.6) 声明解压体积上限（规范 §5.3：单条目 ≤ 2 GB）。
         let declared = u64::from(record.uncompressed);
         if declared > limits.max_entry_bytes {
             return Err(ContainerError::EntryTooLarge {
@@ -537,9 +445,6 @@ pub(crate) fn read_zip(
             });
         }
 
-        // (3.7) 定位数据区：先确认 local header 与 central directory 一致，再拿到
-        // 数据切片与它在归档里的半开区间。数据区不得伸进 central directory，同一归档
-        // 内的多个数据区也不得互相重叠（否则一份字节会被重复 materialize）。
         let located = verify_local_header_and_locate_data(bytes, record, &safe_name, cd_start)?;
         let actual = located.data.len() as u64;
         if actual > limits.max_entry_bytes {
@@ -548,7 +453,6 @@ pub(crate) fn read_zip(
                 max: limits.max_entry_bytes,
             });
         }
-        // (3.8) 累计实际体积。
         actual_total += actual;
         if actual_total > limits.max_total_bytes {
             return Err(ContainerError::ArchiveTooLarge {
@@ -556,8 +460,6 @@ pub(crate) fn read_zip(
                 max: limits.max_total_bytes,
             });
         }
-        // (3.9) MUST-GATE-007：**实际读入字节 / 归档总字节**的膨胀比率。
-        // 用实际读入量而不是声明值：声明可以被伪造，实际读入量不能。
         let archive_bytes = bytes.len() as u64;
         if ratio_exceeded(actual_total, archive_bytes, limits.max_ratio) {
             return Err(ContainerError::ExpansionRatioExceeded {
@@ -566,9 +468,7 @@ pub(crate) fn read_zip(
                 max_ratio: limits.max_ratio,
             });
         }
-        // (3.10) 条目区段重叠：按 `[local_start, data_end)` 登记区间，检查前驱/后继是否相交。
         register_data_span(&mut data_spans, &located, index)?;
-        // (3.11) `stored` 的压缩前后尺寸必须相等。
         if record.compressed != record.uncompressed {
             return Err(ContainerError::StoredSizeMismatch {
                 index,
@@ -578,7 +478,6 @@ pub(crate) fn read_zip(
             });
         }
 
-        // (3.12) CRC 校验。
         let actual_crc = crc32(located.data);
         if actual_crc != record.crc {
             return Err(ContainerError::CrcMismatch {
@@ -589,7 +488,6 @@ pub(crate) fn read_zip(
             });
         }
 
-        // 名字重复（大小写折叠后）会让大小写不敏感的文件系统互相覆盖。
         if !seen.insert(safe_name.to_ascii_lowercase()) {
             return Err(ContainerError::DuplicateEntryName { name: safe_name });
         }
@@ -604,17 +502,6 @@ pub(crate) fn read_zip(
 }
 
 /// 只取出 `project.json` 的归档探针：完整执行结构 / 安全判定，但**不复制任何
-/// 资产字节**（T-FIX-296 模板清单预检）。
-///
-/// 与 [`read_zip`] 的差别只有返回值：`read_zip` 把每个条目的数据 `to_vec()` 进
-/// [`ContainerEntry`]，本函数只保留 `project.json` 的字节，其余条目仅校验
-/// （压缩法、标志位、路径、local/central 一致、尺寸、CRC、重叠）。因此调用方
-/// 可以在不 materialize 资产池的前提下确认「这是不是一份可读的工程容器」。
-///
-/// # Errors
-///
-/// 与 [`read_zip`] 同源；缺少 `project.json` 或 `history.dag` 时分别返回
-/// [`ContainerError::MissingProjectJson`] / [`ContainerError::MissingHistoryDag`]。
 pub(crate) fn read_project_json_without_assets(
     bytes: &[u8],
     limits: &ContainerLimits,
@@ -835,8 +722,6 @@ fn verify_local_header_and_locate_data<'a>(
     let data_end = data_start
         .checked_add(record.compressed as usize)
         .ok_or(ContainerError::TruncatedEntryData { index })?;
-    // 条目数据必须在 central directory 之前结束：否则数据区与目录区重叠，
-    // 同一个字节可以同时被当作"文件内容"和"目录记录"读。
     if data_end > central_start {
         return Err(ContainerError::EntryDataPastCentralDirectory {
             index,
@@ -855,10 +740,6 @@ fn verify_local_header_and_locate_data<'a>(
 }
 
 /// 登记一个条目的 `[local_start, data_end)` 区段，并拒绝它与已登记区间的任意重叠。
-///
-/// 区间按 `start` 排序存放在 `BTreeMap` 里；只需检查前驱（结束点越过当前起点）
-/// 与后继（当前结束点越过后继起点）两处，就能覆盖所有相交形态。相同起点单独判，
-/// 因为它既没有前驱也没有后继。
 fn register_data_span(
     spans: &mut BTreeMap<usize, (usize, usize)>,
     located: &LocatedData<'_>,
@@ -898,10 +779,6 @@ fn register_data_span(
 }
 
 /// 累计膨胀比率是否超过上限。
-///
-/// 用乘法而不是除法：`compressed == 0` 时除法会 panic 或产出 `inf`，而乘法只要
-/// 一边溢出就 `saturating`（`max_ratio = u64::MAX` 因此等价于"关闭这一条"，这正是
-/// 注入判据用来把本防御"关掉"的方式）。
 fn ratio_exceeded(uncompressed: u64, compressed: u64, max_ratio: u64) -> bool {
     if compressed == 0 {
         return uncompressed > 0;

@@ -1,45 +1,4 @@
 //! SFZ `<effect>` 头：效果器总线声明（**定义段**）。
-//!
-//! 规范出处 <https://sfzformat.com/headers/effect/>，原文：
-//!
-//! > SFZ v2 header for effects controls.
-//! > In SFZ v1 only `effect1` and `effect2` opcodes was available and only at `<region>`
-//! > level. From SFZ v2 this header was added together with the addition of `effect3` and
-//! > `effect4` opcodes also to modulate the related bus. Other opcodes listed in the book
-//! > are `bus`, `type` and `dsp_order`.
-//! > The specifics of what can be used under this header differ widely between SFZ players.
-//!
-//! 本模块只登记规范**白纸黑字给出类型 / 缺省 / 范围**的那一部分，不给任何效果器写 DSP：
-//!
-//! | opcode | 版本 | 类型 | 缺省 | 范围 / 选项 | 单位 | 出处 |
-//! | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-//! | `bus` | SFZ v2 | string | `main` | `main`, `aux1`..`aux8`, `fx1`..`fx4`（ARIA 另有 `midi`） | | `/opcodes/bus/` |
-//! | `type` | SFZ v2 | string | N/A | 15 个 SFZ 名 + 14 个 ARIA `com.mda.*` 名（**厂商自定义不受限**） | | `/opcodes/type/` |
-//! | `dsp_order` | SFZ v2 | integer | N/A | `0` 到 `14` | N/A | `/opcodes/dsp_order/` |
-//! | `effect1`..`effect4` | v1（1、2）/ v2（3、4） | float | `0` | `0` 到 `100` | `%` | `/opcodes/effect1/` |
-//! | `param_offset` | ARIA | integer | N/A | （规范未给范围） | N/A | `/opcodes/param_offset/` |
-//!
-//! ## 契约
-//!
-//! - **`bus` 的未知取值解析成 [`EffectBus::Main`]**：规范原文
-//!   "If not set, or any other value is set, this goes to the main output." ⇒ 未知取值
-//!   **不是错误**（与 `type` 一样属于「厂商自由」），但可以用 [`EffectBus::is_option`]
-//!   机械区分「文件写的就是 `main`」与「文件写了别的、被规范归约到 main」。
-//! - **`type` 原样登记，不做任何解释**：规范自己写明
-//!   "Effect type or vendor-specific effect name. Varies across SFZ players." ⇒ 本 crate
-//!   不猜它对应哪个 DSP（不发明）。
-//! - **定义段语义**：`<effect>` 的 opcode 只进 [`Effect`]，**绝不**写进
-//!   `region → group → master → global` 继承链，也**不清空**任何继承作用域
-//!   （与 [`crate::Curve`] 同一条口径）。
-//! - **实时安全**：[`Effect`] 的读取全是字段访问，无分配、无锁、无 I/O、无日志。
-//! - **逐位可复现**：本模块只有整数解析与字段存取，不含超越函数。
-//!
-//! ## 未建模的部分（登记，不静默降级）
-//!
-//! - `effect1` / `effect2` **在 `<region>` 段**（SFZ v1 用法）本 crate 不读：那是「region 的
-//!   发送量」，与 `<effect>` 段的同名 opcode 语义不同，本切片只做 `<effect>` 段。
-//! - `<sample>` 段头仍未建模（`<midi>` 段头见 [`crate::midi`]；两处的登记都在
-//!   `docs/ledger/sfz-core-notes.md`，该文件由集成者独占）。
 
 use std::borrow::Cow;
 
@@ -58,16 +17,6 @@ pub const SEND_COUNT: usize = 4;
 const PARAM_COUNT: usize = 4;
 
 /// `<effect>` 的 `bus` opcode：这条 `<effect>` 把信号送往哪条总线。
-///
-/// 规范选项表（<https://sfzformat.com/opcodes/bus/>）：
-///
-/// | Name | Version | Type | Default | Options | Unit |
-/// | --- | --- | --- | --- | --- | --- |
-/// | bus | SFZ v2 | string | main | main, aux1..aux8, fx1..fx4 | |
-/// | | ARIA | | | midi | |
-///
-/// 规范原文："If not set, or any other value is set, this goes to the main output.
-/// Possibly `main` is the default value."
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EffectBus {
     /// `main`（缺省）：主输出。
@@ -77,19 +26,11 @@ pub enum EffectBus {
     /// `fx1`..=`fx4`：SFZ v1 的 `effect1` / `effect2` 总线在 v2 里的编号形式。
     Fx(u8),
     /// `midi`（ARIA 扩展）：MIDI 预处理器，等价于 ARIA 的 `<midi>` 段头
-    /// （见 <https://sfzformat.com/headers/midi/>："From ARIA v1.0.8.0+ an `<effect>`
-    /// section with a `bus=midi` can be used instead."）。
     Midi,
 }
 
 impl EffectBus {
     /// 规范选项表里**列名**是否包含该取值（大小写不敏感）。
-    ///
-    /// 用途：规范要求未知取值归约到主输出，于是 [`EffectBus::from_value`] 会把 `aux9`、
-    /// `fx5`、`garbage` 全部映射成 [`EffectBus::Main`]；调用方若要区分「文件写的就是
-    /// `main`」与「文件写了别的」，用本函数。
-    ///
-    /// 空白先 trim（与其余 opcode 取值口径一致）。
     #[must_use]
     pub fn is_option(text: &str) -> bool {
         let needle = text.trim();
@@ -100,9 +41,6 @@ impl EffectBus {
     }
 
     /// 把 `bus` 的取值解析成总线。大小写不敏感（与 [`crate::OpcodeValue::as_option`] 同口径）。
-    ///
-    /// 规范原文："If not set, or any other value is set, this goes to the main output."
-    /// ⇒ 任何不在选项表里的取值（含空取值）都返回 [`EffectBus::Main`]，**不是**错误。
     #[must_use]
     pub fn from_value(text: &str) -> Self {
         let needle = text.trim();
@@ -126,8 +64,6 @@ impl EffectBus {
     }
 
     /// 总线编号：`Aux(n)` / `Fx(n)` 返回 `Some(n)`；`Main` / `Midi` 没有编号 ⇒ `None`。
-    ///
-    /// 用途：引擎侧把 `Aux(n)` / `Fx(n)` 映射到总线数组下标。本 crate 不定义总线数组。
     #[must_use]
     pub fn index(self) -> Option<u8> {
         match self {
@@ -138,9 +74,6 @@ impl EffectBus {
 }
 
 /// 把 `auxN` / `fxN` 里的 `N` 解析成数字；前缀大小写不敏感，`N` 只允许 ASCII 十进制数字。
-///
-/// 返回 `None` 表示形状不对（缺前缀、无数字、含非数字、或 `N` 超出 `u8`）。
-/// 不 panic：UTF-8 边界用 [`str::get`] 取，切不开就是 `None`。
 fn numbered(text: &str, prefix: &str) -> Option<u8> {
     let head = text.get(..prefix.len())?;
     if !head.eq_ignore_ascii_case(prefix) {
@@ -154,10 +87,6 @@ fn numbered(text: &str, prefix: &str) -> Option<u8> {
 }
 
 /// 一条 `<effect>` 段头定义的效果器总线声明。
-///
-/// 承载规范表格给出的 opcode，以及 ARIA 的 `param1`..`param4`（效果器参数显式初值）。
-/// **不含**任何 DSP：参数如何落到具体器件由消费方（yeban-engine）决定；
-/// `param_offset` + `set_ccN` 仍是运行期热改旋钮的另一条通路。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Effect<'a> {
     bus: EffectBus,
@@ -184,9 +113,6 @@ impl<'a> Effect<'a> {
     }
 
     /// `type` 的原始取值（去引号、去首尾空白、已做宏替换）；未给出为 `None`。
-    ///
-    /// **不做解释**：规范写明它是「效果类型或厂商自定义效果名」，跨播放器不一致。
-    /// 这里的 `Cow` 在文件没写宏时是借用的（零拷贝）。
     #[must_use]
     pub fn type_name(&self) -> Option<&str> {
         self.type_name.as_deref()
@@ -199,7 +125,6 @@ impl<'a> Effect<'a> {
     }
 
     /// 第 `number` 个效果器参数（`param1`..`param4`，`number` 取 1..=4）；
-    /// 未给出或编号越界为 `None`。⛔ 不替消费方解释参数的物理含义。
     #[must_use]
     pub fn param(&self, number: u8) -> Option<f32> {
         usize::from(number)
@@ -214,9 +139,6 @@ impl<'a> Effect<'a> {
     }
 
     /// `effect1`..=`effect4` 的取值（规范缺省 `0`，单位 `%`），按编号顺序。
-    ///
-    /// 取值**不钳位**：规范范围是 `0` 到 `100`，但本 crate 与 `volume` / `pan` 同口径，
-    /// 只保证读到的是有限 `f32`（`NaN` / `±Inf` 在解析期就是 [`crate::SfzError`]）。
     #[must_use]
     pub fn sends(&self) -> &[f32; SEND_COUNT] {
         &self.sends
@@ -294,9 +216,6 @@ impl<'a> EffectBuilder<'a> {
     }
 
     /// 这一段是否登记到了任何规范 opcode。
-    ///
-    /// 空段（含「只写了非规范 opcode」的段）没有数据可丢 ⇒ 不产生 [`Effect`] 也不报错，
-    /// 与 `<curve>` 的空段口径一致。
     pub(crate) fn has_data(&self) -> bool {
         self.bus.is_some()
             || self.bus_raw.is_some()

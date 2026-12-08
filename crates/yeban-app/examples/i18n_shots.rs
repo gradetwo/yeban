@@ -1,26 +1,4 @@
 //! 九语 i18n 证据图（`line/ui-i18n` 的取证工具，**不是**产品路径）。
-//!
-//! 用法：
-//! `cargo run -p yeban-app --example i18n_shots -- [输出目录]`
-//! （缺省输出到 `~/workspace/i18n-shots`）。
-//!
-//! 同一份**真实工程**（`yeban_model::samples::filled_project()`）+ 真投影，
-//! 在同一活窗口上依次产出六帧：
-//! 1. `main-zh.png` —— 启动语言 zh-CN（经 `host::apply_language`，与
-//!    `main.rs` 的 `--lang` 写入口同路）；
-//! 2. `main-en.png` —— 经**真实选择路径**切英文：调用主窗口的
-//!    `select-language` 回调（主菜单「设置 → 语言」在 .slint 侧调的
-//!    就是它，宿主接管后走 `apply_language_and_save`），不重启、
-//!    不重建窗口；
-//! 3. `main-fr.png` —— 同路切法语；
-//! 4. `main-ja.png` —— 同路切日语；
-//! 5. `main-ru.png` —— 同路切俄语；
-//! 6. `main-zh-back.png` —— 再调一次回调切回中文；与第 1 帧逐像素比对，
-//!    不一致即非零退出（往返无损的机械见证）。
-//!
-//! stdout 打印每帧的非黑像素数与 `language-code` / `language-name`
-//! 属性读数作见证。取证运行的语言选择写回（`apply_language_and_save`）
-//! 指到输出目录下的临时设置文件，不碰真用户配置。
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -56,7 +34,6 @@ fn install_platform(width: u32, height: u32) -> Rc<MinimalSoftwareWindow> {
 }
 
 /// 光栅化一帧并计时。`None` = 窗口未要求重绘（帧与上一帧逐像素相同）。
-/// 必须先显式 `request_redraw`（仓内既定写法，理由见 headless_idle.rs）。
 fn render_frame(
     window: &MinimalSoftwareWindow,
     width: u32,
@@ -103,14 +80,11 @@ fn main() {
     let scene = DemoScene::from_view(&view);
     let ui = host::build_main_window(&view, &scene).expect("构造主窗口");
     host::apply_theme(&ui, Theme::Yeban);
-    // 与 main.rs 同一时机同一写入口：建窗后、run 之前显式应用启动语言。
     host::apply_language(&ui, Language::ZhCn);
     ui.show().expect("show 主窗口");
 
-    // 热身帧（布局与首帧构建不计入语言切换的见证）。
     let _ = render_frame(&window, width, height);
 
-    // 出一帧：渲染 + 写盘 + 打印见证行，返回像素（供往返比对）。
     let shot = |name: &str| -> Vec<Rgb8Pixel> {
         let (frame, elapsed) =
             render_frame(&window, width, height).unwrap_or_else(|| panic!("{name} 帧必须重绘"));
@@ -129,8 +103,6 @@ fn main() {
     assert_eq!(ui.get_language_code().as_str(), "zh-CN");
     assert_eq!(ui.get_language_name().as_str(), "中文");
 
-    // 真实选择路径：主菜单「设置 → 语言」→ MainWindow.select-language
-    // 回调 → 宿主接管（应用＋写回临时设置文件）。
     for (code, name, frame_name) in [
         ("en-US", "English", "en"),
         ("fr-FR", "Français", "fr"),
@@ -166,10 +138,6 @@ fn main() {
     assert_eq!(roundtrip_diff, 0, "语言往返必须逐像素无损");
     println!("i18n-shot OK");
 }
-
-// ---------------------------------------------------------------------------
-// 最小 PNG 写出（存储式 deflate；无新依赖，与仓内既有写出器的同款取舍）
-// ---------------------------------------------------------------------------
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut table = [0u32; 256];
@@ -212,7 +180,6 @@ fn write_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 }
 
 fn write_png(path: &str, frame: &[Rgb8Pixel], width: u32, height: u32) {
-    // 原始扫描行（每行 1 字节 filter=0 + RGB）。
     let mut raw = Vec::with_capacity((width * height * 3 + height) as usize);
     for row in 0..height {
         raw.push(0u8);
@@ -221,7 +188,6 @@ fn write_png(path: &str, frame: &[Rgb8Pixel], width: u32, height: u32) {
             raw.extend_from_slice(&[pixel.r, pixel.g, pixel.b]);
         }
     }
-    // zlib 存储式流：头 0x78 0x01 + 若干 ≤65535 的 stored 块 + adler32。
     let mut idat = vec![0x78u8, 0x01];
     let mut chunks = raw.chunks(65_535).peekable();
     while let Some(block) = chunks.next() {

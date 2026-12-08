@@ -1,23 +1,4 @@
 //! ⭐ **零分配窗口（输出侧）**：⭐ `MidiOutputSession::send` 在**构造之后**的发送路径上
-//! **⛔ 零分配／⛔ 零释放**（[`ARCH-RT-001`]，⭐ 红线 7）。
-//!
-//! # 为什么这个判据在 `tests/` 而不在 `src/`
-//!
-//! ⚠ ⭐ 本 crate 的 `src/lib.rs` 有 **`#![forbid(unsafe_code)]`**，而
-//! `#[global_allocator]` 的实现**必须**写 `unsafe impl GlobalAlloc` ⇒
-//! ⭐ `forbid` **不允许**在 crate 内用 `allow` 破例（那是 `forbid` 的定义）
-//! ⇒ ⭐ 计数型全局分配器只能放在**另一个编译单元**（集成测试目标）里。
-//! ⭐ 这与 `tests/rt_zero_alloc.rs` 的处置同源。
-//!
-//! ⚠ ⭐ **按线程武装**：⭐ 测试框架自己会分配 ⇒ ⭐ 只在**武装窗口内**、且只在
-//! **本线程**上计数（⭐ `thread_local!` ＋ `const` 初始化 ⇒ ⛔ 计数本身不分配）。
-//!
-//! ⚠ ⭐ **为什么用 `NullSink` 而不用 `LoopbackSink`**：⭐ 回环内部用 `Vec` ——
-//! **会分配**，⭐ 因此它只用于**字节流正确性**验证（`src/output.rs` 的单测），
-//! ⭐ **不进**零分配探针。本探针只量**产品发送路径**（栈上组装 ＋ 一次 sink 调用），
-//! 用一个只计数、不落盘的 `NullSink`。
-//!
-//! [`ARCH-RT-001`]: ../../docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md
 #![allow(unsafe_code)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -61,7 +42,6 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 /// ⭐ 窗口内实测的 `(allocations, deallocations)`。
 fn measure_window<F: FnOnce() -> T, T>(body: F) -> (u64, u64, T) {
-    // ⭐ 先把计数清零**再**武装（⭐ 清零动作本身在窗口之外）。
     ALLOCS.with(|c| c.set(0));
     DEALLOCS.with(|c| c.set(0));
     ARMED.with(|c| c.set(true));
@@ -82,7 +62,6 @@ impl MidiOutputSink for NullSink {
 /// 判据 ①：⭐ **发送 10_000 条 ⇒ 窗口内零分配、零释放**。
 #[test]
 fn sending_never_allocates_inside_the_window() {
-    // ⚠ 构造（会话 + sink 的装箱）**必须在窗口之外**。
     let mut session = MidiOutputSession::with_sink("test-port".to_owned(), 0, Box::new(NullSink));
     let message = MidiOutputMessage::note_on(0, 60, 100).expect("合法");
     let window = 10_000u64;
@@ -101,7 +80,6 @@ fn sending_never_allocates_inside_the_window() {
 }
 
 /// 判据 ②（⭐ 反向对照）：⭐ **回环本身会分配** —— 证明探针**真的在量**
-/// （⭐ 不是"量了个寂寞"：同一窗口、同一消息，换 `LoopbackSink` 必须红）。
 #[test]
 fn the_loopback_sink_does_allocate_so_the_probe_is_not_vacuous() {
     let mut session =

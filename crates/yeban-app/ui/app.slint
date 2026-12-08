@@ -1,8 +1,4 @@
 import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
-// ⭐ 审计 #20：`ImeState` 必须进这份 `export` 列表。
-// `export global` 只让**同一 .slint 文档树内**的组件可见；Rust 侧
-// `ui.global::<ImeState>()` 要拿到的类型，只有在被**本文件导出**后才会出现在
-// `crate::ui` 模块里（未导出时 E0432: no `ImeState` in `ui`）。
 export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar, MarkerListItem } from "transport_bar.slint";
@@ -10,10 +6,7 @@ export { MarkerListItem } from "transport_bar.slint";
 import { ZoneBrowserAndInspector } from "left_panel.slint";
 import { HybridClipMatrixDrawer } from "clip_matrix.slint";
 import { ArrangementViewport } from "arrangement.slint";
-// ⭐ T-FIX-223：Session 视图复活（`workspace/session_view.slint` 此前从未被 import ⇒
-//   F5/F6 只翻属性、画面不变，编辑却被宿主的 `arrangement-view` 守卫禁掉）。
 import { SessionView } from "workspace/session_view.slint";
-// T-FIX-130: mount the song overview panel (previously exported, never instantiated).
 import { SongOverviewPanel } from "workspace/song_overview_panel.slint";
 import { ControlRoomMeters } from "control_room.slint";
 import { UnifiedLowerDock } from "lower_dock.slint";
@@ -22,7 +15,6 @@ import { StatusBar } from "status_bar.slint";
 import { InputMonitorBar } from "input_monitor_bar.slint";
 import { MusicalPrDrawer } from "dialogs/musical_pr_drawer.slint";
 import { MacroPanel } from "dialogs/macro_panel.slint";
-// T-FIX-2005132：MCP 控制面状态面板（纯视图态抽屉；默认关）。
 import { McpStatusPanel } from "dialogs/mcp_status_panel.slint";
 import { ExportWavDialog } from "dialogs/export_wav_dialog.slint";
 import { AudioSettingsDialog } from "dialogs/audio_settings_dialog.slint";
@@ -49,37 +41,20 @@ import { ProjectInfoDialog } from "dialogs/project_info_dialog.slint";
 import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
 import { SmartDownloadDialog } from "dialogs/smart_download_dialog.slint";
-// T-FIX-2003127：三选确认对话框的按钮几何走共享组件，两主题同一份布局。
 import { ConfirmDialogButton } from "dialogs/confirm_dialog_button.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
     title: root.window-title != "" ? root.window-title : @tr("夜半");
-    // 窗口底: flat 走现行 Theme.bg-canvas 一位不动; physical 读
-    // Tokens.bg-shell (yeban #171819 / brand #0d1326)。
-    // 2026-11-17 采样值 #141a1f 只是当日的窗口底采样, 三元从未按它
-    // 取值 (T-FIX-2012907 订正; 见 docs/skeuo-bitwig-palette-20261117.md)。
     background: Tokens.texture-physical ? Tokens.bg-shell : Theme.bg-canvas;
     forward-focus: key-handler;
     preferred-width: 1600px;
     preferred-height: 920px;
-    // [T-FIX-224 / ISS-MWTUUI0U-3599DC] 最小尺寸从**常量**改成**可写属性**。
-    //
-    // 理由：Slint 把 `min-width/min-height` 交给 winit 当最小内尺寸，最小内尺寸
-    // 是硬约束 —— 屏幕工作区扣掉非客户区后比它俩还小时，`set_size` 会被**静默
-    // 夹回去**。本机实测（144 DPI、工作区 2266×1086、非客户区 22×86）：可用
-    // 内容高只有 1000 物理 = 666.7 逻辑，而 `min-height: 700px` 把请求的 686
-    // 夹成了 700 ⇒ 窗口外框 1136 仍溢出 50px，收敛看起来"没生效"。
-    //
-    // 默认值不变（1200×700），只有 `host::fit_window_to_work_area` 在工作区装
-    // 不下时才临时调低 —— 大屏上行为逐像素不变。
     min-width: root.window-min-width;
     min-height: root.window-min-height;
-    // 唯一来源：默认值就是原来那两个常量，Rust 侧只在工作区装不下时往下调。
     in-out property <length> window-min-width: 1200px;
     in-out property <length> window-min-height: 700px;
 
-    // View & Track State
     in-out property <int> roll-min-tick: 0;
     in-out property <int> roll-max-tick: 3840;
     in-out property <int> roll-min-pitch: 36;
@@ -216,20 +191,13 @@ export component MainWindow inherits Window {
     property <int> safe-selected-idx: root.tracks.length > 0 ? Math.max(0, Math.min(root.tracks.length - 1, root.selected-track-index - 1)) : 0;
     in-out property <string> left-panel-tab: "inspector";
 
-    // 检查器「片段级（Region）」读数：由 host 在选中片段时投影。
-    // 空串 + has-region=false = 如实"没有选中片段"，⛔ 不留上一条的陈旧名字。
     in-out property <bool> has-region: false;
     in-out property <string> region-title: "";
     in-out property <string> region-detail: "";
     in-out property <int> region-count: 1;
-    // ⭐ T-FIX-2002201：显式 fade 入口 + 重叠区“硬叠加”提示。
-    // 修前片段卡只读，GUI 没有任何 fade 写入口 ⇒ `plan_fade_windows` 的
-    // “轨道上至少一条显式 fade”门槛永远不成立，交叉淡化只在 TUI/MCP 能触发。
-    // `region-fade-available=false`（MIDI / 无选中）时整块控件不出现，不留假开关。
     in-out property <bool> region-fade-available: false;
     in-out property <string> region-fade-in-label: "";
     in-out property <string> region-fade-out-label: "";
-    // T-FIX-2004312：片段循环区间读数与开关（检查器片段卡）。
     in-out property <bool> region-loop-available: false;
     in-out property <bool> region-loop-enabled: false;
     in-out property <string> region-loop-state-label: "";
@@ -237,62 +205,30 @@ export component MainWindow inherits Window {
     in-out property <string> region-loop-end-label: "";
     in-out property <bool> region-hard-overlap: false;
     in-out property <string> region-overlap-hint: "";
-    // T-FIX-2005297：音频片段弹性拉伸/音高移动参数入口。
     in-out property <bool> audio-transform-available: false;
     in-out property <string> audio-stretch-label: "";
     in-out property <string> audio-pitch-label: "";
 
-    // Dynamic Sizing with Min/Max Bounds (拖拽调整区域尺寸)
     in-out property <length> left-panel-width: 256px;   // [min: 200px, max: 380px]
     in-out property <length> clip-matrix-width: 240px;  // [min: 180px, max: 360px]
     in-out property <length> control-room-width: 200px; // [min: 160px, max: 300px]
     in-out property <length> lower-dock-height: 320px;  // [min: 200px, max: 480px]
     in-out property <length> track-headers-width: 240px;// [min: 180px, max: 320px]
-    // 窗口**逻辑高**：由宿主 (`host::install_window_height_signal`) 单向写入，窗口
-    // 尺寸变化时刷新。⛔ 需要"按窗口高封顶"的地方一律读这个属性，不许回读
-    // `root.height` —— 回读会与布局互喂，Slint 会报成串 binding loop。
     in-out property <length> window-h: 700px;
-    // ⚠ A12（2026-11-19）试过"混音台/设备堆叠 Tab 下把留给编曲区的 420 放软到 340"：
-    //   下坞确实从 200 长到 260，但**编曲区被压到只剩一条轨道**，而且通道条仍然贴底被裁
-    //   （实机帧 f1-mixer：推子尾部与 dB 读数照旧看不见）。原因不是下坞不够高，而是通道条
-    //   外层把整叠行**底对齐**渲染、内容自然高 > 可见高，往下长出来的那 60px 全落在空白处。
-    //   ⇒ 抢编曲区的空间买不到通道条，已回退成固定 420。
-    // 真正的解法在 `lower_dock.slint` 的 `strip-compact`：矮窗下让出「音色插入」+「dB 读数牌」
-    // 两行（≈40px），把高度还给 88px 推子单元。
     in-out property <bool> show-floating-toast: false;
-    // ⭐ 审计 P1-4：提示条分级。`true` = 这条是**错误**（不自动消失）；`false` = 信息类
-    // （4 秒后自己收走，见下面的 `toast-timer`）。
     in-out property <bool> toast-is-error: false;
-    // ⭐ T-FIX-970：越界粘贴失败横幅上的一键定位动作 —— label 由宿主写入，
-    // 空 label / visible=false 时不显示，⛔ 不在 Slint 侧另存播放头镜像。
     in-out property <string> toast-action-label: "";
     in-out property <bool> toast-action-visible: false;
-    // T-FIX-2005079：动作键有两种落点 —— `false` 走越界粘贴的一键定位，
-    // `true` 走「打开分轨输出目录」。宿主写动作时**同时**写这一位，Slint 侧
-    // 只按位分派，⛔ 不靠 label 文本猜动作。
     in-out property <bool> toast-action-opens-stems-dir: false;
 
-    // Zone Visibility State (Default: clean arrangement workspace with side/dock panels folded)
     in-out property <bool> show-left-inspector: true;
     in-out property <bool> show-clip-matrix: Theme.persona == PersonaMode.AbletonLive;
     in-out property <bool> show-lower-dock: true;
-    // ⭐ T-FIX-2005323：下舱 EQ / 波形表默认值的**宿主可写**副本。
-    // 三个默认值此前只住在 `UnifiedLowerDock` 内部（`64` / `4800` / `2.4`），
-    // `MainWindow` 没有同名 setter ⇒ UIA / 测试口无法把它们设回去或验证默认。
-    // 这里给 `in-out` 属性（生成 `set_wt_pos_val` 等 setter），下舱用双向绑定
-    // `<=>`，界面手势写值也回得到同一份状态。
-    // T-FIX-2005327：设备卡不再渲染 `wt-*` / `eq-low-*` 静态读数；卡片两枚旋钮
-    // 与读数全部由 `device-params` 投影驱动。下面三个 in-out 属性只为
-    // T-FIX-2005323 的 EQ setter 兼容面保留（宿主/判据仍可 set/get），
-    // ⛔ 不再 `<=>` 到活下坞、也不再影响任何设备卡。
     in-out property <int> wt-pos-val: 64;
     in-out property <int> wt-cutoff-hz: 4800;
     in-out property <float> eq-low-gain-db: 2.4;
     in-out property <bool> show-control-room: Theme.persona == PersonaMode.CubasePro;
-    // T-FIX-1950：两个实验导出的**构建可用性**由宿主按 cfg! 写入。默认构建为 false，
-    // File 菜单据此不实例化对应 MenuItem（⛔ 不是“点了再报错”）。
     in-out property <bool> experimental-als-export-available: false;
-    // ⭐ T-FIX-2003176：分轨导出在途态（宿主唯一写入；顶栏据此切 STOP）。
     in-out property <bool> export-stems-exporting: false;
     in-out property <bool> export-stems-overwrite-prompt: false;
     in-out property <string> export-stems-overwrite-files: "";
@@ -300,12 +236,9 @@ export component MainWindow inherits Window {
     callback cancel-export-stems-overwrite();
     in-out property <bool> experimental-logic-export-available: false;
 
-    // Transport & Playback State
     in-out property <string> active-tool-name: "pointer";
     in-out property <bool> is-playing: false;
     in-out property <bool> is-recording: false;
-    // ⭐ T-FIX-1909：录音中的 live 状态（预备拍剩余 / 缺口预警）。
-    // 宿主轮询 `Recorder::live_status()` 后写入；⛔ Slint 侧不自己算录音状态。
     in-out property <bool> record-count-in-visible: false;
     in-out property <string> record-count-in-seconds: "";
     in-out property <bool> record-gap-warning-visible: false;
@@ -313,14 +246,11 @@ export component MainWindow inherits Window {
     in-out property <int> record-gap-total-ms: 0;
     in-out property <int> record-gap-max-ms: 0;
     in-out property <string> record-gap-ratio: "";
-    // ⭐ T-FIX-754：预备拍档位（0 / 1 / 2 小节）。模型支持 2 小节，旧界面只认 0/1；
-    // 菜单标题由这一个属性驱动，⛔ 不在 Slint 里再写一份“下一个值”的算法。
     in-out property <int> count-in-bars: 0;
     in-out property <int> launch-quantization: 1;
     in-out property <bool> is-looping: false;
     in-out property <string> timecode-text: "001.01.000";
     in-out property <int> bpm-val: 124;
-    // T-FIX-1018：读数与“下一格”身份都由宿主投影（`ViewState` + `startup_chooser`）。
     in-out property <string> scale-text: "—";
     in-out property <string> scale-key-token: "key:none";
     in-out property <string> scale-next-key-token: "key:none";
@@ -328,42 +258,21 @@ export component MainWindow inherits Window {
     in-out property <int> dsp-cpu-percent: 14;
     in-out property <length> playhead-px: (root.playhead-ticks / max(1, root.roll-ticks-per-pixel)) * 1px;
 
-    // Telemetry Meters
     in-out property <string> lufs-integrated: "--";
     in-out property <string> lufs-short: "--";
     in-out property <string> lufs-peak: "--";
     in-out property <float> master-meter-l: 0.68;
     in-out property <float> master-meter-r: 0.64;
 
-    // Overlays & Fullscreen State
     in-out property <bool> show-chord-track: false;
     in-out property <bool> show-cmd-palette: false;
     in-out property <bool> show-hotspots: false;
-    // 开发/诊断向菜单项的可见开关（生产默认关）：架构热区透视、未实现的
-    // 声学诊断只留给 `YEBAN_DEBUG_TOOLS=1` 的调试会话。用户菜单里不再
-    // 混入这些没有用户解释的入口（ISS-MX1ZK074-81A761 第 3 条）。
     in-out property <bool> debug-tools-visible: false;
     in-out property <string> toast-message: "";
     in-out property <bool> console-maximized: false;
-    // 界面语言当前态（九语 i18n）：语言代码（"zh-CN" 等九语规范名）与
-    // 自称名（"中文" / "English" / ...）。宿主持有的状态
-    // （host::apply_language 唯一写入口），此处只是给主菜单
-    // 「设置 → 语言」的当前态勾选读的镜像，.slint 侧不自己翻它。
     in-out property <string> language-code: "zh-CN";
     in-out property <string> language-name: "中文";
-    // ⭐ T-FIX-1088：用户最后一次指针交互落在哪个编辑面上（"arrangement" | "roll"）。
-    //
-    // 为什么需要它：Delete/Backspace 是全局键（唯一的 `key-handler` FocusScope 包住整窗，
-    // Slint 焦点分不出卷帘/编曲），而窗口属性在"卷帘里空选区"与"编曲里点剪辑"两种场景下逐位相同
-    // （同一条选中剪辑、空音符选区、console-tab 0、arrangement-view 真、卷帘正框着那条剪辑）⇒
-    // 上下文只能由指针落点记。写者：卷帘点击/框选（"roll"）、剪辑包头单击/编曲框选（"arrangement"）、
-    // 双击剪辑打开卷帘（"roll"，在 `invoke_clip_select` 之后）；唯一读者是 `host::apply_action`
-    // 的 `DeleteSelection` 臂（空音符选区时才回落删剪辑）。默认 "arrangement"（指针还没动过时与今天一致）。
     in-out property <string> last-edit-surface: "arrangement";
-    // 调试输出开关的当前态镜像（T-FIX-70）：主菜单「设置 → 调试输出」
-    // 的勾选读它；唯一写入口是 host::apply_debug_output，.slint 侧
-    // 不自己翻它（与 language-code 同款）。开关本体住在宿主的
-    // debug_out 汇点，菜单回调 toggle-debug-output 由宿主接管。
     in-out property <bool> debug-output: false;
     in-out property <bool> song-overview-fullscreen: false;
     property <bool> dock-tab-sync-guard: false;
@@ -371,7 +280,6 @@ export component MainWindow inherits Window {
     in-out property <bool> control-room-mono: false;
     in-out property <bool> control-room-side: false;
 
-    // 入口只做一件事：幂等落到素材池所在的混音台页（与既有面板入口同口径）。
     open-asset-pool => { root.apply-dock-tab("mixer"); }
 
     public function apply-dock-tab(t: string) {
@@ -396,10 +304,8 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Callbacks to Rust Host
     callback track-pan-changed(int, float);
     callback track-instrument-change(int, string);
-    // T-FIX-2004996：试听（不改工程）/ 确认应用（携带预置显示名，供提示同时报预置与实际设备）。
     callback track-instrument-preview(int, string);
     callback track-instrument-apply(int, string, string);
     callback control-room-toggle-dim();
@@ -407,12 +313,7 @@ export component MainWindow inherits Window {
     callback control-room-toggle-side();
     callback hot-swap-buffer-size(int);
     callback trigger-shortcut(string, KeyEvent) -> bool;
-    // T-FIX-1481：轨道头拿到键盘焦点（>=0）时通知宿主把输入状态机从文本域切回画布；
-    // `-1`（焦点离开）不清状态，避免把文本编辑中的焦点误判成画布。
     callback track-header-keyboard-focus(int);
-    // T-FIX-1481：F2 / Shift+F10 的界面落点。条件编曲子组件里的 id 不能在根作用域
-    // 直接引用 ⇒ 用「下标 + 递增序号」两格把请求送进子组件，由它的 `changed` 调用
-    // public function；序号保证同一轨连按两次也会重新进入编辑态。
     in-out property <int> track-rename-request-serial: 0;
     in-out property <int> track-rename-request-index: -1;
     in-out property <int> track-context-menu-serial: 0;
@@ -421,41 +322,29 @@ export component MainWindow inherits Window {
     callback transport-toggle-rec();
     callback transport-set-launch-quantization(int);
     callback transport-toggle-loop();
-    // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 宿主按选中剪辑写区间。
     callback set-loop-from-selection();
-    // ⭐ T-FIX-970：音符粘贴失败（播放头越界）时，横幅上的「定位到片段起点」入口。
     callback toast-locate-playhead();
-    // T-FIX-2005079：分轨落点冲突后，横幅上的「打开分轨输出目录」入口。
-    // 目录由宿主记在冲突回执里，Slint 侧⛔ 不自己拼路径。
     callback open-stems-output-directory();
     callback transport-rewind();
     callback transport-set-bpm(int);
-    /// T-FIX-2005381：用户敲入的新拍号（"分子/分母"）；解析 / `TimeSignature::validate`
-    /// / `Op::SetTimeSignature` + `Op::SetTimeSignaturePoint` 全在宿主。
     callback time-signature-commit(string);
     callback transport-set-scale(string);
     callback edit-tool-selected(string);
     callback track-selected(int);
     callback track-toggle-mute(int);
     callback track-toggle-solo(int);
-    // T-FIX-2006437：轨道文件夹（创建 / 移入 / 移出 / 折叠 / 组 M/S）。
     callback track-folder-create();
     callback track-folder-move-in();
     callback track-folder-move-out();
     callback track-folder-toggle(int);
     callback track-folder-toggle-mute(int);
     callback track-folder-toggle-solo(int);
-    // T-FIX-2005645：独奏安全切换（与独奏分开；走 Op::SetTrackSoloSafe）。
     callback track-solo-safe-toggle(int);
-    // T-FIX-2012329：通道条 Ø 极性反转（走 Op::SetTrackPolarity）。
     callback track-toggle-polarity(int);
     callback track-toggle-arm(int);
     callback track-volume-changed(int, float);
     callback track-add-requested();
-    // T-FIX-2005434：画布点击后把键盘焦点交回快捷键层（key-handler），
-    // 否则指针交互后 Ctrl+Z / Ctrl+Y 到不了宿主。
     callback request-focus-shortcut-layer();
-    // T-FIX-2005342：空态拖放导入（data-transfer 原样上抛宿主从 file_paths 分派）。
     callback drop-files(data-transfer);
     callback clip-trigger(int, int);
     callback scene-trigger(int);
@@ -464,31 +353,22 @@ export component MainWindow inherits Window {
     callback dock-tab-selected(string);
     callback zone-toggle(string);
     callback command-execute(string);
-    // T-FIX-208 退出保护三选（接线 host::wire_quit_guard）：
-    // 保存并退出 / 直接退出（放弃改动）/ 取消（回到工程）。
     callback quit-save-and-exit();
     callback quit-discard-and-exit();
     callback quit-cancel();
-    // T-FIX-927 新建保护三选（接线 host::wire_new_project）：
-    // 保存并继续 / 放弃并新建 / 取消（回到工程）。
     callback new-project-save-and-continue();
     callback new-project-discard-and-continue();
     callback new-project-cancel();
-    // T-FIX-2005212 打开工程保护三选（接线 host::wire_open_project）：
-    // 保存并打开 / 放弃并打开 / 取消（回到工程）。
     callback open-project-save-and-continue();
     callback open-project-discard-and-continue();
     callback open-project-cancel();
-    // T-FIX-284：从模板新建的未保存三选（与 T-FIX-927 新建三选同一套骨架与语义）。
     callback new-from-template-save-and-continue();
     callback new-from-template-discard-and-continue();
     callback new-from-template-cancel();
-    // T-FIX-796：恢复对话框「恢复第 n 份草稿」/「放弃并隔离」。
     callback recovery-accept(int);
     callback recovery-discard(int);
     callback normalize-track-heights();
     callback monitor-switch(string);
-    // ⭐ T-FIX-2005371：输入监听开关与设备失败恢复入口（host `wire_input_monitor`）。
     callback input-monitor-toggle();
     callback input-monitor-retry();
     callback device-param-changed(string, string, float);
@@ -498,14 +378,9 @@ export component MainWindow inherits Window {
     callback piano-note-split(int);
     callback piano-note-delete(int);
     callback piano-note-velocity(int, int);
-    // 力度柱 UIA `SetValue`：下标（0 起）+ 文本；解析与提交在宿主。
     callback piano-note-velocity-set-value(int, string);
-    // 力度数值框回车：文本（0–127，作用于唯一选中音符）；解析与提交在宿主。
     callback piano-note-velocity-text(string);
     callback piano-key-audition(string, int);
-    // T-FIX-1087：拖动预览的试听 —— 与 `piano-key-audition` 同签名，但宿主侧
-    // **永不提交**（乐器未装 / 轨不存在时静默跳过、不发声）；拖动预览不是用户
-    // 明确的试听动作，不得在拖动中途写下撤销记录。
     callback piano-key-audition-preview(string, int);
     callback run-acoustic-diagnosis();
     callback console-maximize-toggle();
@@ -514,47 +389,21 @@ export component MainWindow inherits Window {
     callback set-punch-in();
     callback set-punch-out();
     callback clear-punch();
-    // 界面语言选择（九语 i18n）：由主菜单「设置 → 语言」触发，入参为
-    // 语言规范名（"fr-FR" 等），宿主接管（host::apply_language 是唯一
-    // 写入口，.slint 侧不自己改语言状态；显式选择同时写回设置文件，
-    // 见 host::apply_language_and_save）。走带栏语言 chip 已按负责人
-    // 2026-11-17 口径撤销，菜单是唯一运行期入口。
     callback select-language(string);
-    // 调试输出开关（T-FIX-70）：由主菜单「设置 → 调试输出」触发，宿主
-    // 接管（翻转 debug_out 汇点 + 经 apply_debug_output 回写勾选镜像 +
-    // 写回设置文件，见 host 的接线）。与语言/质感同口径：切换入口只进
-    // 系统主菜单，不放走带栏 chip。
     callback toggle-debug-output();
-    // 恢复默认布局（line/ui-window-state）：由主菜单「设置 → 恢复默认
-    // 布局」触发，宿主接管（host::reset_window_layout 是唯一落点：应用
-    // .slint 初值并清掉已存布局；.slint 侧不自己改布局状态，与
-    // select-language 同款）。
     callback reset-window-layout();
-    // 界面质感选择（扁平 / 实体）：由主菜单「设置 → 质感」触发，入参为
-    // 质感规范名（"flat" / "physical"），宿主接管（host::apply_texture
-    // 是 Tokens.texture 的唯一写入口，与 CLI --texture 同一写点）。
-    // 与语言不同：质感不写设置文件——现行口径就是会话内切换，初始值
-    // 由启动路径按 --texture 注入（负责人 2026-11-17 口径：切换入口
-    // 统一进主菜单，走带栏质感开关已撤销）。
     callback select-texture(string);
-    // 配色主题（八支）：由主菜单「设置 → 主题」触发，宿主
-    // host::apply_theme_and_save 是唯一落点（应用 + 写回设置）。
     callback select-theme(string);
     callback revert-to-last-commit();
     callback open-cmd-palette();
     callback open-musical-pr();
     callback export-diagnostics();
-    // T-FIX-1929：显式“含工程文档 JSON”的导出；默认菜单项仍是不含工程。
     callback export-diagnostics-include-project();
     callback accept-ai-proposal();
     callback reject-ai-proposal();
     callback select-ai-proposal(string);
-    // ⭐ A/B 盲听开关（T-FIX-259，`[ARCH-RT-005]`）：`[` / `]` 两键共用的唯一落点。
-    // 返回值 = 这次按键是否被消费（借不到引擎的重入降级返回 `false`，与 `wire_keys`
-    // 的"不假装消费过"同一取向）。
     callback audition-toggle() -> bool;
 
-    // Row & Track Geometry Properties
     in-out property <[length]> track-ys: [];
     in-out property <[length]> track-heights: [];
     in-out property <[length]> automation-lane-band-ys: [];
@@ -563,7 +412,6 @@ export component MainWindow inherits Window {
     in-out property <length> arrangement-sheet-height: 0px;
     in-out property <length> arrangement-scroll-y: 0px;
 
-    // Track & Master Mirror Properties (Mirror of ViewState projection)
     in-out property <[string]> track-names: [];
     in-out property <[string]> track-kinds: [];
     in-out property <[string]> track-ids: [];
@@ -573,42 +421,29 @@ export component MainWindow inherits Window {
     in-out property <[string]> track-sampler-key-ranges: [];
     in-out property <[int]> track-sampler-shift-kinds: [];
     in-out property <[string]> track-sampler-shift-amounts: [];
-    // ⭐ T-FIX-999：SFZ 装载报告面板（逐轨绑定位 + 告警/缺口文本 + 告警位）。
     in-out property <[bool]> track-sfz-report-bound: [];
     in-out property <[string]> track-sfz-report-lines: [];
     in-out property <[bool]> track-sfz-report-issues: [];
     in-out property <[color]> track-colors: [];
     in-out property <[string]> track-color-labels: [];
     in-out property <[string]> track-volumes: [];
-    // ⭐ T-FIX-2005675：通道条链首 trim（`input_gain_db`）读数，与 `track-volumes` 同索引。
-    // ⚠ 与推子不同域：trim `−60…+24 dB`，推子 `−60…+6 dB`。`—` = 该轨没有 trim 参数。
     in-out property <[string]> track-trim-db: [];
     in-out property <[float]> track-volume-fractions: [];
     in-out property <[string]> track-pans: [];
-    // ⭐ T-FIX-2005111：通道条自动化角标（`"READ"` / `"AUTO"` / `""`），与 `track-names` 同索引。
     in-out property <[string]> track-automation-badges: [];
     in-out property <[float]> track-pan-values: [];
     in-out property <[bool]> track-mutes: [];
     in-out property <[bool]> track-solos: [];
-    // ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的真实投影（设备参数是唯一事实源）。
-    // **单一聚合数组**（每条轨一个 `EqTrackData`，四段在里面按 band 下标）：
-    // 注入面只多一个写入点，不是每段各开一个数组。
     in-out property <[EqTrackData]> track-eq-rows: [];
     in-out property <[string]> track-meter-peaks: [];
     in-out property <[string]> track-meter-rmss: [];
     in-out property <[float]> track-meter-levels: [];
-    // 引擎断流时的界面态：柱置灰、dBFS 文本改 "--"（与"真的静音"分开）。
     in-out property <bool> meter-stale: false;
-    // ⭐ T-FIX-521：过载锁存（与 `track-meter-levels` 同序同长）。柱高夹到 1.0，
-    // 只有这一列能区分"刚好到 0 dBFS"与"+3.5 dBFS 已削"。
     in-out property <[bool]> track-meter-overs: [];
     in-out property <string> master-name: "Master";
     in-out property <string> master-volume-display: "-0.0 dB";
     in-out property <float> master-volume-fraction: 0.85;
     in-out property <string> master-pan: "C";
-    // T-FIX-567：声像归一化数值（-1.0..=1.0），与 `master-pan` 文本同源，
-    // 由宿主 `apply_master` / `preview_master_pan` 投影。总线通道条声像旋钮
-    // 的指针位置与读数据此渲染，不再持有第二份只改数字的本地状态。
     in-out property <float> master-pan-value: 0.0;
     in-out property <bool> master-mute: false;
     in-out property <bool> master-solo: false;
@@ -619,7 +454,6 @@ export component MainWindow inherits Window {
     in-out property <string> master-meter-lufs: "-120.0";
     in-out property <float> master-meter-level: 0.0;
     in-out property <bool> master-meter-over: false;
-    /// 用户点击主控电平条 ⇒ 清过载锁存（`ChannelMeter::over` 的"锁存到清零"）。
     callback meter-over-clear();
     in-out property <[bool]> master-device-bypassed: [];
     in-out property <bool> master-device-eq-available: false;
@@ -645,11 +479,6 @@ export component MainWindow inherits Window {
     in-out property <bool> musical-pr-resolve-available: false;
     in-out property <string> musical-pr-resolve-reason: "";
 
-    // 焦点入口（T-FIX-131）：每只模态 / 搜索框各有**一个**取焦函数，宿主打开时同步调用
-    // （⛔ 不用 `.slint` 的 `changed` 处理器：它要等事件循环下一拍，而无头判据设置属性后
-    // 并不跑循环 ⇒ 焦点会停在原地，与 `host.rs` 里导出弹窗那一处同一个理由）。
-    // 各自落到对话框组件已有的取焦函数上（陷阱 `FocusScope` + 首格），⛔ 不在 `MainWindow`
-    // 里再抄一份"焦点在哪"。
     public function focus-sidebar-search() { left-panel.focus-search(); }
     public function focus-undo-tree-trap() { undo-tree-dialog.focus-trap(); }
     public function focus-shortcut-layer() { key-handler.focus(); }
@@ -657,56 +486,26 @@ export component MainWindow inherits Window {
     public function focus-drum-gen-dialog() { drum-gen-dialog.focus-first-field(); }
     public function focus-export-wav-dialog() { export-wav-dialog.focus-first-field(); }
     public function focus-audio-settings-dialog() { audio-settings-dialog.focus-first-control(); }
-    // T-FIX-182：T-FIX-131 漏掉的三只 —— 与上面五只同一落点。
     public function focus-template-save-dialog() { template-save-dialog.focus-first-field(); }
     public function focus-rename-project-dialog() { rename-project-dialog.focus-first-control(); }
     public function focus-project-info-dialog() { project-info-dialog.focus-first-control(); }
     public function focus-startup-chooser() { startup-chooser-dialog.focus-initial(); }
     public function focus-sound-library-dialog() { sound-library-dialog.focus-first-control(); }
     public function focus-missing-sounds-dialog() { missing-sounds-dialog.focus-first-control(); }
-    // T-FIX-427：宿主删行后按新行号重基焦点槽位 —— 直接调对话框的函数。
-    // ⛔ 不要改成属性直通（`missing-sounds-focused-row-slot: ...focused-row-slot`）：
-    // 直通是单向的（对话框 → 主窗口），宿主写直通属性到不了对话框（已实测）。
     public function rebase-missing-sounds-focused-row-slot(slot: int) { missing-sounds-dialog.rebase-focused-row-slot(slot); }
 
-    // ⛔ 2026-11-23 (T-FIX-143)：下面这批属性在 `.slint` 侧**零读者**（声明行是唯一出现），
-    //   宿主仍按 snake_case setter 写入 ⇒ 写进去不产生任何界面效果。保留仅为不打断宿主调用，
-    //   **勿再接线**；确认宿主不再写入后应整条删除。清单：
-    //   clip-drag-origin-x / note-drag-origin-x / note-drag-origin-y / startup-key-index /
-    //   timecode-ticks-bar / timecode-ticks-beat / track-height-drag-start-px / track-height-drag-start-y /
-    //   track-height-override-ids / track-height-override-pxs / track-reorder-start-y / track-reorder-track /
-    //   velocity-drag-active。另：同批只声明零引用属性里 control-room-monitor / console-fixed /
-    //   splitter-dragging / splitter-press-y 已在本单一并删除（逐条见交付回执）。
-    // ---- 契约兼容面: 新 UI 视觉组件树保留, 数据/控制面与 main 对齐 ----
-    // 由 main 版 MainWindow 顶层 property/callback 声明机械补全: 字面量初值原样保留,
-    // 绑定表达式(依赖旧组件树)改用类型默认值。host.rs 接线层与判据的唯一契约面。
     in-out property <int> active-tool: 1;
     in-out property <bool> ai-drawer-open: false;
     in-out property <float> arrangement-content-px: 0.0;
-    // 编曲时间线**可见宽**（逻辑像素，已扣包头与 5px 缝），由 `ArrangementViewport`
-    // 算好后经回调写上（T-FIX-110 用它判「播放头是否越出可见区」）。
-    // ⛔ 宿主不复制 `width - headers - 5` 这串几何（包头可拖、缝改一次两边就不同步）。
     in-out property <length> arrangement-timeline-px: 0px;
     in-out property <bool> arrangement-view: true;
-    // T-FIX-1481：当前拥有键盘焦点的轨道头下标（0-based；-1 = 焦点不在轨道头）。
-    // 由 `ArrangementViewport` 的每个轨道头 FocusScope `focus-gained` 上报。
-    // 纯视图态，⛔ 不进撤销栈 / 工程。
     in-out property <int> arrangement-focused-track-header: -1;
-    // ⭐ 音频设置面板（T-FIX-71）：宿主供数（设备枚举/实际协商/输入电平），
-    // 选择经 `audio-*-picked` 回调上抛，宿主落盘并应用（见 dialogs/audio_settings_dialog.slint）。
     in-out property <string> audio-device-status: "";
-    // ⭐ T-FIX-2014002（审计 476 F1）：主窗口常驻无声态。启动开设备失败 /
-    // 端点看护确认无设备时宿主写 true ⇒ 状态栏 device 格写九语无声文本；
-    // 设备成功打开后宿主写 false ⇒ 同一格换回工程音频配置。默认值 false
-    // ⇒ 默认帧像素不动（`tests/golden/linux/**` 不受影响）。
     in-out property <bool> audio-output-silent: false;
     in-out property <int> audio-input-device-index: 0;
     in-out property <[string]> audio-input-device-labels: [];
     in-out property <float> audio-input-level: 0.0;
     in-out property <string> audio-input-level-text: "";
-    // ⭐ T-FIX-2005371（输入监听 A）：常驻监听条。开关/预录聚合/电平/失败原因全部由
-    // host 的 `wire_input_monitor` 写；`input-monitor-bus-connected=false` 时界面必须
-    // 如实说“引擎总线未接”，⛔ 不把开关开当成已听到。
     in-out property <bool> input-monitor-enabled: false;
     in-out property <bool> input-monitor-armed: false;
     in-out property <float> input-monitor-level: 0.0;
@@ -715,21 +514,16 @@ export component MainWindow inherits Window {
     in-out property <string> input-monitor-reason: "";
     in-out property <bool> input-monitor-bus-connected: false;
     in-out property <bool> input-monitor-retry-visible: false;
-    /// ⭐ T-FIX-2005295：音频设置里的输入延迟手填文本（空 = 未测量）。
     in-out property <string> audio-input-latency-text: "";
     in-out property <int> audio-output-device-index: 0;
     in-out property <[string]> audio-output-device-labels: [];
-    /// ⭐ T-FIX-2005100：音频设置里的缓冲档位选择（宿主供数，见 dialogs/audio_settings_dialog.slint）。
     in-out property <int> audio-buffer-size-index: 0;
     in-out property <[string]> audio-buffer-size-labels: [];
-    /// ⭐ T-FIX-2005424：音频设置里的采样率选择（宿主供数，见 dialogs/audio_settings_dialog.slint）。
     in-out property <int> audio-sample-rate-index: 0;
     in-out property <[string]> audio-sample-rate-labels: [];
     in property <string> audio-sample-rate-text: "";
     in property <string> audio-sample-rate-notice: "";
     in property <string> audio-sample-rate-unsupported: "";
-    // 焦点读数（T-FIX-131）：从 Slint 自己的 `has-focus` 推导，⛔ 不是第三份写态。
-    // 弹窗关着 ⇒ 对应的实例不在树里 ⇒ 读数回到对话框自己的默认值（`-1` / `false`）。
     in-out property <int> audio-settings-focused-control: audio-settings-dialog.focused-control;
     in-out property <bool> audio-settings-open: false;
     in-out property <bool> midi-input-settings-open: false;
@@ -743,8 +537,6 @@ export component MainWindow inherits Window {
     in property <string> midi-output-active-port: "";
     in property <string> midi-output-settings-status: "";
     public function focus-midi-output-settings() { midi-output-settings.focus-controls(); }
-    // MIDI learn (T-FIX-2012511): binding display strings + armed target
-    // (-1 = not armed, 0 = volume, 1 = pan).
     in property <[string]> midi-learn-bindings: [];
     in property <int> midi-learn-armed: -1;
     public function focus-midi-input-settings() { midi-input-settings.focus-controls(); }
@@ -753,12 +545,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> asset-pool-names: [];
     in-out property <[string]> automation-lane-axis-labels: [];
     in-out property <[string]> automation-lane-badges: [];
-    // 写模式按钮的当前短名（`关` / `触碰`），与泳道角标同源。
     in-out property <[string]> automation-lane-write-labels: [];
-    // T-FIX-529：泳道是否未落地（与 `automation-lane-badges` 同序；`arrangement.slint`
-    // 侧拼「未落地（仅导出）」标记文本）。
     in-out property <[bool]> automation-lane-unapplied: [];
-    // T-FIX-2014247：泳道折叠态（与其它自动化数组同序；宿主按 element_id 重算后回注）。
     in-out property <[bool]> automation-lane-folded: [];
     in-out property <[string]> automation-lane-labels: [];
     in-out property <[bool]> automation-lane-read-enabled: [];
@@ -766,24 +554,17 @@ export component MainWindow inherits Window {
     in-out property <[int]> automation-lane-track-indexes: [];
     in-out property <bool> automation-visible: true;
     in-out property <[length]> bar-positions: [];
-    // [Q6] 标尺 / 网格的可见小节数与小节宽（由 host::apply_view 从同一份投影写入）。
     in-out property <int> bar-start-index: 0;
     in-out property <int> bar-count: 0;
     in-out property <length> bar-width-px: 0px;
-    // L-07：卷帘纵向网格线的可见条数（host 按 step/viewport 算；⛔ 界面不再固定 240 条）。
     in-out property <int> roll-grid-line-count: 240;
-    // L-07：标尺刻度由 host 只投可见小节窗口（Rust 侧扁平模型；⛔ .slint 不再三层 for）。
     in-out property <[RulerTick]> ruler-ticks: [];
     in-out property <string> roll-meter-label: "4/4";
-    // T-FIX-1130：卷帘纵向专用缩放（1.0..2.0；只缩卷帘音高车道，⛔ 不改编曲轨高）。
     in-out property <float> roll-y-zoom: 1.0;
 
     callback roll-zoom-step(int, bool);
     callback roll-zoom-reset();
-    // 拍刻度 / 拍线的拍位来源：投影的拍号分子（与小节读数同批写入）。
     in-out property <int> beats-per-bar: 4;
-    // 网格密度读数（五版自适应）：编号步长 / 线条单位 / 拍刻度与车道拍线
-    // 可见性 / 每拍细分份数，由 host::grid_density 按小节宽算出、同批写入。
     in-out property <int> grid-label-stride: 1;
     in-out property <int> grid-line-unit: 1;
     in-out property <bool> grid-show-beat-ticks: false;
@@ -791,31 +572,21 @@ export component MainWindow inherits Window {
     in-out property <int> grid-subdiv-per-beat: 0;
     in-out property <string> bpm-display: "120.00";
     in-out property <bool> bpm-field-editing: false;
-    // T-FIX-2005381：现有工程拍号的权威读数（宿主从 ViewState::time_signature_display 投影）。
-    // ⛔ 界面不自算拍号算术（[ARCH-UI-002]），与 BPM 同款只做展示与回送敲入文本。
     in-out property <string> time-signature-display: "4/4";
-    // 会话/提交图谱分支名（宿主 UndoDisplay::branch_label 真值）。初始回退必须是
-    // “无分支”而不是 "main"：没有会话就没有分支，⛔ 不制造 git 分支占位假值。
     in-out property <string> branch-name: @tr("无分支");
     in-out property <bool> clip-create-available: false;
     in-out property <string> clip-create-reason: "";
     in-out property <float> clip-drag-origin-x: 0.0;
     in-out property <float> clip-drag-origin-y: 0.0;
     in-out property <float> clip-drag-preview-dx: 0.0;
-    // ⭐ T-FIX-491：按下那一刻冻结的拖动组是否多成员（宿主写；见 host::snapshot_clip_drag_group）。
-    // 为 true ⇒ 活编曲视图里组内每条都读同一份预览位移（与松手提交同一 delta 的口径一致）。
     in-out property <bool> clip-drag-is-group: false;
-    // ⭐ T-FIX-209：纵向预览 —— 目标行下标（-1 = 与起始行相同，不画线）与目标行顶沿
-    // （行空间 y，与 `track-ys` 同帧；落点金线画在该顶沿，与重排插入线同款）。
     in-out property <int> clip-drag-preview-track-index: -1;
     in-out property <float> clip-drag-preview-track-y: 0.0;
     in-out property <string> clip-drag-ulid: "";
-    // 片段左右缘裁剪草稿（宿主写；活视图只读）。preview-px 正 = 向内裁。
     in-out property <string> clip-trim-ulid: "";
     in-out property <string> clip-trim-edge: "";
     in-out property <float> clip-trim-origin-x: 0.0;
     in-out property <float> clip-trim-preview-px: 0.0;
-    // T-FIX-2005389：fade 把手拖动草稿（宿主写；界面只读）。
     in-out property <string> clip-fade-drag-ulid: "";
     in-out property <string> clip-fade-drag-edge: "";
     in-out property <float> clip-fade-drag-origin-x: 0.0;
@@ -829,27 +600,13 @@ export component MainWindow inherits Window {
     in-out property <bool> compressor-available: false;
     in-out property <string> compressor-info: @tr("压缩器： 阈值 -12.0 dBFS · 比率 4∶1 · GR 0.0 dB");
     in-out property <int> console-height-px: 0;
-    // ⭐ T-FIX-572：`console-height-readout`（恒 0px 死属性）已删除 —— 全树零读零写
-    // （ISS-MWX3K0BU-31BFEB 普查发现）。控制台高度的真实落点是 `console-height-px`
-    // （host.rs `console-height-requested` 钳位写、`states [console-pinned]` 消费）。
     in-out property <int> console-tab: 0;
     in-out property <int> current-scene-index: -1;
     in-out property <string> current-scene-name: "";
     in-out property <bool> cycle-enabled: false;
-    // ⭐ T-FIX-569：产品当前只有「整曲循环开关」（cycle_enabled / is_looping），没有可设的
-    //    循环区间事实源。旧默认 0..15360 是演示区间，宿主从不写入 ⇒ 开关一开就在活视图
-    //    arrangement.slint 画出一条与实际播放范围无关的假循环带。归零后 start==end，
-    //    :1879 换算出的 cycle-start-px/end-px 相等 ⇒ 画带条件 `end-px > start-px` 不成立，
-    //    无真实区间时不画带。将来有可设区间时由宿主写入这两个属性即可接通（零回归）。
-    // ⭐ T-FIX-889：可设区间已接通 —— 走带栏「按选区设循环」按钮经宿主
-    //    `apply_loop_range_from_selection` 写这两个属性（同时开 cycle-enabled、
-    //    刷下面的 `cycle-range-readout`）。0..0 仍是默认态，仍不画带。
     in-out property <int> cycle-end-ticks: 0;
     in-out property <int> cycle-start-ticks: 0;
-    // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设置时 `"—"`）。
-    //    唯一写者是宿主的「按选区设循环」落点；走带栏只读展示（语言无关的纯数字）。
     in-out property <string> cycle-range-readout: "—";
-    // T-FIX-2006392：读数盒宽由宿主按文本长度写；走带栏只读。
     in-out property <length> cycle-range-readout-width: 48px;
     in-out property <[bool]> device-bypassed: [];
     in-out property <bool> device-eq-available: false;
@@ -861,44 +618,29 @@ export component MainWindow inherits Window {
     in-out property <bool> device-insert-available: false;
     in-out property <string> device-insert-reason: "";
     in-out property <[string]> device-names: [];
-    // 设备卡旋钮：每台第一个可写且已识别参数（与 device-names 同索引集；
-    // 空名 = 该台没有可调参数）。
     in-out property <[DeviceParamView]> device-params: [];
-    // ⭐ C2：设备链逐台真实参数曲线（与 device-names 同索引集；空串 = 该台没有可画的
-    // EQ/压缩曲线 ⇒ 卡片保留显式占位）。唯一写者是 host::apply_view。
     in-out property <[string]> device-curve-svgs: [];
-    // ⭐ ISS-MX4ODDR1-B73574：设备卡的实时执行口径（与 device-names 同索引集；
-    // 空串 = 内建设备；"仅离线渲染" / "不执行（…）" = 外置插件）。唯一写者 host::apply_view。
     in-out property <[string]> device-live-notes: [];
-    // ⭐ T-FIX-2005134：设备卡的延迟读数（与 device-names 同索引集；
-    // "延迟 N 采样" = 外置插件；空串 = 内建设备）。唯一写者 host::apply_view。
     in-out property <[string]> device-latencies: [];
     in-out property <[string]> device-recognised: [];
     in-out property <string> device-track-label: "";
     in-out property <[string]> device-unrecognised: [];
-    // 鼓机生成对话框（line/drum-machine-p1）：风格行与五格文本全部由
-    // 宿主写（`host::wire_drum_gen_dialog`）；默认关着 ⇒ 默认帧不变。
     in-out property <string> drum-gen-bars: "";
     in-out property <string> drum-gen-complexity: "";
-    // 复杂度 / 强度大旋钮的数值投影（与上面两格文本双向同步；文本仍是精确输入权威）。
     in-out property <float> drum-gen-complexity-value: 50.0;
     in-out property <float> drum-gen-intensity-value: 80.0;
     in property <string> drum-gen-receipt: "";
     in-out property <string> drum-gen-error: "";
-    // 原声鼓组的可选采样库提示（空 = 电子风格或采样已齐；非空 = 需安装/补齐）
     in-out property <string> drum-gen-kit-note: "";
     in-out property <bool> drum-gen-fill: true;
-    /// 选风格的一次性预听标记：复用既有 apply 生成通道，成功后不关窗。
     in-out property <bool> drum-gen-preview-once: false;
     in-out property <int> drum-gen-focused-control: drum-gen-dialog.focused-control;
     in-out property <string> drum-gen-intensity: "";
     in-out property <bool> drum-gen-open: false;
     in-out property <[DrumStyleRow]> drum-gen-rows: [];
-    // ⭐ T-FIX-2005427：步进网格（编辑当前 loop 的同一 MIDI 片段）。
     in-out property <[DrumStepRow]> drum-pattern-rows: [];
     in-out property <int> drum-pattern-bar: 0;
     in-out property <int> drum-pattern-bars: 4;
-    // 当前网格绑定的片段身份（宿主写；撤销重投影后据此刷新网格）。
     in-out property <string> drum-pattern-clip-id: "";
     in property <string> drum-pattern-summary: "";
     in property <string> drum-pattern-receipt: "";
@@ -910,7 +652,6 @@ export component MainWindow inherits Window {
     in-out property <[string]> drum-gen-loop-names: [];
     in-out property <string> drum-gen-swing: "";
     in-out property <string> drum-gen-target-label: "";
-    // 插件与 ARA 面板（T-FIX-83）：入口在设备机架；默认关着 ⇒ 默认帧不变。
     in-out property <[PluginRowData]> plugin-rows: [];
     in-out property <int> plugin-selected-row: -1;
     in-out property <string> plugin-scan-paths: "";
@@ -919,11 +660,8 @@ export component MainWindow inherits Window {
     in-out property <string> plugin-target-label: "";
     in-out property <string> plugin-error: "";
     in-out property <string> plugin-notice: "";
-    // 插件装载在飞（T-FIX-340）：后台线程验证加载期间为 true，加载行可见、
-    // 装载按钮禁用；排空时收掉。
     in-out property <bool> plugin-loading: false;
     in-out property <bool> plugin-panel-open: false;
-    // ⭐ T-FIX-1001：VST3 精选目录（内置快照；安装=从官方地址下载，进度/失败可见）。
     in-out property <[string]> vst3-catalog-ids: [];
     in-out property <[string]> vst3-catalog-titles: [];
     in-out property <[string]> vst3-catalog-metas: [];
@@ -948,56 +686,38 @@ export component MainWindow inherits Window {
     in-out property <string> ara-result: "";
     in-out property <float> ara-progress: 0.0;
     in-out property <string> engine-error: "";
-    // ⭐ 这条提醒是否「需要用户动手」（默认 true）。
-    // false = 环境降级（没有可用音频输出设备）：播放静音、编辑与导出照常，
-    // 横幅按中性提示呈现，且不给「去音源管理」这种无关按钮。
     in-out property <bool> engine-error-blocking: true;
     in-out property <string> eq-curve-fill-svg: "";
     in-out property <string> eq-curve-info: @tr("平坦响应 (0 dB · 20 Hz – 20 kHz)");
     in-out property <string> eq-curve-svg: "M 0 50 L 420 50";
-    // BUS COMP 真实压缩传递曲线（空串 = 无压缩器 ⇒ 卡片保持「示意」）。
     in-out property <string> comp-curve-svg: "";
     in-out property <string> export-wav-bit-depth: "24";
-    // T-FIX-2006155: export channels ("1" mono / "2" stereo, default "2").
     in-out property <string> export-wav-channels: "2";
-    // T-FIX-2005303：ADM 数据目录（空 = 不写 ADM；BW64 时必填 + 四个块文件）。
     in-out property <string> export-wav-adm-dir: "";
-    // ⭐ T-FIX-2005443：显式容器格式（"wav" / "bw64"），与对话框 format 两向绑定。
     in-out property <string> export-wav-format: "wav";
-    /// T-FIX-2003175：后台 WAV 导出是否在途（宿主写；关闭/Esc 据此弹「取消还是继续后台」）。
     in-out property <bool> export-wav-exporting: false;
-    /// ⭐ T-FIX-2006354：WAV 导出百分比（宿主写；-1 = 未知/无导出，0..100 = 百分比）。
     in-out property <int> export-wav-progress: -1;
     in-out property <int> export-wav-focused-control: export-wav-dialog.focused-control;
     in-out property <int> export-wav-focused-field: export-wav-dialog.focused-field;
-    // T-FIX-2012398：用户是否**显式**把限制器关掉（false = 没动过，允许预检自动保护）。
     in-out property <bool> export-wav-limiter-explicit-off: false;
     in-out property <bool> export-wav-limiter: false;
     in-out property <bool> export-wav-open: false;
-    // 导出后实测行（真峰值 / 积分响度 / LRA），由 host 写。
     in-out property <string> export-wav-measurement: "";
     in-out property <string> export-wav-path: "";
-    // T-FIX-1138：导出范围（full / cycle / selection）与范围事实读数。
     in-out property <string> export-wav-range-mode: "full";
     in-out property <bool> export-wav-cycle-range-available: false;
     in-out property <bool> export-wav-selection-range-available: false;
     in-out property <string> export-wav-range-readout: "";
-    // T-FIX-1138：导出前预检行与导出完成后结果行；has-output 控制「打开输出目录」。
     in-out property <string> export-wav-preflight: "";
     in-out property <string> export-wav-result: "";
     in-out property <bool> export-wav-has-output: false;
-    // true = 时长仍由范围自动带出；用户手改时长输入即翻 false（显式覆盖）。
     in-out property <bool> export-wav-seconds-auto: true;
-    // T-FIX-2006155: true = bit-depth follows the project bit depth.
     in-out property <bool> export-wav-bit-depth-auto: true;
     in-out property <string> export-wav-sample-rate: "auto";
     in-out property <string> export-wav-seconds: "";
-    /// T-FIX-2005421：覆盖确认层可见态（↔ ExportWavDialog.overwrite-prompt）。
     in-out property <bool> export-wav-overwrite-prompt: false;
-    /// T-FIX-2005421：确认层里展示的已存在目标（↔ ExportWavDialog.overwrite-target）。
     in-out property <string> export-wav-overwrite-target: "";
     in-out property <string> humanize-error: "";
-    // OTCP 音高校正对话框（Hub #711）：参数 / 任务号 / 音符表全部由宿主写。
     in-out property <bool> otcp-open: false;
     in-out property <string> otcp-clip-label: "";
     in-out property <string> otcp-job-id: "";
@@ -1007,34 +727,25 @@ export component MainWindow inherits Window {
     in-out property <string> otcp-tuning-hz: "";
     in-out property <string> otcp-status: "";
     in-out property <[string]> otcp-notes-rows: [];
-    // 自动相位对齐对话框（Hub #711）。
     in-out property <bool> phase-align-open: false;
     in-out property <string> phase-align-reference: "";
     in-out property <string> phase-align-target: "";
     in-out property <string> phase-align-max-lag-ms: "";
     in-out property <bool> phase-align-apply: true;
     in-out property <string> phase-align-status: "";
-    // T-FIX-2014082：测量进行中（Rust 侧置位/复位；运行期 Run 按钮禁用、取消按钮可见）。
     in-out property <bool> phase-align-running: false;
     in-out property <int> humanize-focus-section: 0;
     in-out property <int> humanize-focused-control: humanize-dialog.focused-control;
     in-out property <int> humanize-focused-field: humanize-dialog.focused-field;
     in-out property <string> humanize-grid: "";
     in-out property <bool> humanize-open: false;
-    // T-FIX-1128：应用进行中（宿主在两只应用回调里置位/复位）：两枚应用按钮
-    // 在此期间禁用，防重复提交；⛔ 不是视图态的猜测，宿主是唯一写者。
     in-out property <bool> humanize-applying: false;
-    // T-FIX-206：对话框的作用范围（宿主在打开前写）：0 = 整片段，N > 0 = 选区 N 颗音符。
     in-out property <int> humanize-scope-count: 0;
     in-out property <string> humanize-seed: "";
     in-out property <string> humanize-strength: "";
     in-out property <string> humanize-time-jitter: "";
     in-out property <string> humanize-velocity-jitter: "";
-    // 音源管理对话框（line/sound-library-manager）：平行数组与三态全部
-    // 由宿主写（`host::wire_sound_library_dialog`），形态与对话框文件头
-    // 的数据契约一致；默认全空 + 关着 ⇒ 默认帧不变。
     in-out property <bool> sound-library-open: false;
-    // 焦点读数（T-FIX-182）：与上面五只同款，从 Slint 自己的 `has-focus` 推导。
     in-out property <int> sound-library-focused-control: sound-library-dialog.focused-control;
     in-out property <[string]> sound-installed-ids: [];
     in-out property <[string]> sound-installed-names: [];
@@ -1043,11 +754,8 @@ export component MainWindow inherits Window {
     in-out property <[bool]> sound-installed-scan-failed: [];
     in-out property <[bool]> sound-installed-deletable: [];
     in-out property <[bool]> sound-installed-doctor-needed: [];
-    // T-FIX-1046：每行 SFZ Doctor 的持久结果（已检查 / 已跳过）；空 = 该行不画徽标。
     in-out property <[string]> sound-installed-doctor-result: [];
-    // 正在体检的那一件（T-FIX-628：宿主写，空 = 没有体检在跑；该行出「取消检查」钮）。
     in-out property <string> sound-doctor-checking-id: "";
-    // T-FIX-1044：取消请求已被接收的等待态（宿主只在**第一次**取消时置位）。
     in-out property <bool> sound-doctor-cancelling: false;
     in-out property <int> sound-catalog-state: 0;
     in-out property <[string]> sound-pack-ids: [];
@@ -1058,33 +766,17 @@ export component MainWindow inherits Window {
     in-out property <[bool]> sound-pack-installed: [];
     in-out property <string> sound-downloading-id: "";
     in-out property <int> sound-download-progress: -1;
-    // T-FIX-106：当前那次下载是否停在暂停态（行显示「已暂停 · 已下 X」）
     in-out property <bool> sound-download-paused: false;
-    // T-FIX-106：逐行的下载状态投影（与 sound-pack-ids 同序、同长）。
-    // 标签形如 `下载中 42%` / `已暂停 · 已下 12.1 / 67.1 MiB` / `可续传 · 已下 12.1 MiB`；
-    // 空串 = 这一行没有下载活动（显示「下载」按钮）。百分比 `-1` = 未知。
     in-out property <[string]> sound-pack-row-labels: [];
     in-out property <[int]> sound-pack-row-percents: [];
-    // 行状态种类：0 = 无下载活动，1 = 下载中，2 = 已暂停，3 = 可续传（有断点未下完）
     in-out property <[int]> sound-pack-row-kinds: [];
     in-out property <string> sound-library-status: "";
-    /// ⭐ T-FIX-626：已安装扫描是否在飞（面板状态行里的「取消」钮由它显示）。
     in-out property <bool> sound-library-scanning: false;
     in-out property <bool> sound-library-status-is-error: false;
-    // 下载失败时"还能一键重来的那一件"（宿主在失败时填包 id，成功/新下载时清空）
     in-out property <string> sound-library-retry-id: "";
-    // 「用到当前轨」指向哪条轨（宿主按混音台当前轨写；空 = 没有目标轨）
     in-out property <string> sound-library-target-name: "";
-    // 搜索框原文（`sound_library_dialog.slint` 双向绑定的那一格；清空 = 不过滤）
     in-out property <string> sound-library-search: "";
-    // 缺音源救援面板（`dialogs/missing_sounds_dialog.slint`）：打开工程时如果
-    // 有轨的音源没装好，就把"哪条轨缺什么 + 换成哪件同类"摆到眼前。
-    // 平行数组同样全部由宿主写（`host::wire_missing_sounds_dialog`）。
     in-out property <bool> missing-sounds-open: false;
-    // 缺音源「智能下载」对话框（T-FIX-2005008）：打开工程发现**能按清单整包补**
-    // 的缺失音源时先弹它，点「取消」才落回上面的手工救援页。清单/标题/进度
-    // 全部由宿主写（`host::publish_missing_sounds_for_project` 与
-    // `host::wire_sound_library_dialog_inner`），本文件只做显示。
     in-out property <bool> smart-download-open: false;
     in-out property <string> smart-download-prompt: "";
     in-out property <[string]> smart-download-items: [];
@@ -1093,7 +785,6 @@ export component MainWindow inherits Window {
     in-out property <bool> smart-download-running: false;
     in-out property <string> smart-download-outcome: "";
     in-out property <bool> smart-download-outcome-is-error: false;
-    // 焦点读数（T-FIX-182）：与上面五只同款，从 Slint 自己的 `has-focus` 推导。
     in-out property <int> missing-sounds-focused-control: missing-sounds-dialog.focused-control;
     in-out property <length> missing-sounds-row-scroll-y: missing-sounds-dialog.row-scroll-y;
     in-out property <int> missing-row-count: 0;
@@ -1109,7 +800,6 @@ export component MainWindow inherits Window {
     in-out property <[string]> missing-s2-path: [];
     in-out property <[string]> missing-s3-name: [];
     in-out property <[string]> missing-s3-path: [];
-    // 三格候选各自的包 id（点"下载 X"时拿去筛音源管理）与"本机是否已装"
     in-out property <[string]> missing-s1-id: [];
     in-out property <[string]> missing-s2-id: [];
     in-out property <[string]> missing-s3-id: [];
@@ -1127,13 +817,7 @@ export component MainWindow inherits Window {
     in-out property <bool> macro-panel-open: false;
     in-out property <[string]> macro-value-labels: [];
     in-out property <[float]> macro-values: [];
-    // ⭐ 宏的**级联去向**摘要（下标 = 模型 `macro_index`，与上面三个数组同索引集）。
-    // 写路径已接线（T-FIX-257）：面板的映射行提供建立 / 改绑 / 删除，宿主经
-    // `Op::SetMacroMappings` 提交（见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 的现状段）。
     in-out property <[string]> macro-mapping-summaries: [];
-    // ⭐ 映射编辑器（T-FIX-257）：正在编辑的宏下标（-1 = 未打开）、选中的映射行
-    // （-1 = 下一次点目标是"新增"）、当前映射的显示名 / 深度文本、目标候选的
-    // 显示名 / 稳定键，以及一行状态文本。全部由宿主 `refresh_macro_mapping_editor` 写。
     in-out property <int> macro-mapping-edit-macro: -1;
     in-out property <int> macro-mapping-selected: -1;
     in-out property <[string]> macro-mapping-labels: [];
@@ -1142,13 +826,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> macro-mapping-target-keys: [];
     in-out property <string> macro-mapping-status: "";
     in-out property <bool> metronome-on: false;
-    // T-FIX-2006051 input-monitor entry reuses the properties declared above.
-    // 节拍器音量（0..=100 百分比）：文档 `transport.metronome_volume` 的镜面，
-    // 唯一写者是宿主（装配读一次 / 提交后 / 快照发布那一跳校正）。
     in-out property <int> metronome-volume: 100;
-    // T-FIX-157：编曲视图跟随模式。false = 经典 Catch（播放头贴左缘）；
-    // true = Scroll in Play（播放头钉中央、逐跳平滑滚动）。宿主装配时从设置
-    // 读初值，tick 每跳同步到跟随状态机；切换由走带按钮翻转、宿主落盘。
     in-out property <bool> scroll-in-play: false;
     in-out property <bool> mixer-drag-active: false;
     in-out property <string> module-clipping-warning: "";
@@ -1156,29 +834,16 @@ export component MainWindow inherits Window {
     in-out property <string> module-midi-in-status: "";
     in-out property <bool> module-midi-in-status-succeeded: false;
     in-out property <string> module-status: "";
-    // ⭐ 审计 P0-1：`module-status` 的**人话**版本（唯一翻译点 = 宿主
-    // `host::humanize_module_receipt`）。判据仍读上面那条结构化原文（逐字节不变），
-    // 界面只画这一条 —— 以前 30 个写者写了属性、0 个读者，回执等于不存在。
     in-out property <string> module-status-text: "";
     in-out property <bool> module-status-succeeded: false;
-    // SFZ 装载详情（T-FIX-2005131）：数据只来自已有 module-status 回执解析，
-    // 空/未知字段由宿主写成「未提供」而不是留空。
     in-out property <bool> sfz-load-details-available: false;
     in-out property <[SfzLoadDetailRow]> sfz-load-details-rows: [];
-    // ⭐ T-FIX-2005213：导入回执行的**两个可点动作**。`available` 由宿主只在
-    // `import-audio` 成功回执上置真；`clip` 是那两个按钮寻址的片段身份
-    // （26 字符 ULID 原文）——界面只透传，⛔ 不自己从素材池里挑“最后一条”。
     in-out property <bool> module-audio-placement-available: false;
     in-out property <string> module-audio-placement-clip: "";
-    // ⭐ T-FIX-2005214：分轨导出成功后回执行上的“打开输出目录”按钮是否可见。
-    // 宿主在导出起跑时点亮、终局按成功／取消／失败收掉或留住；收起按钮一并清掉。
     in-out property <bool> module-receipt-open-folder-visible: false;
-    // ⭐ T-FIX-428：打开工程的**加载行**（后台读盘 / 解码 / 核对时亮起；读数只由
-    // 宿主写，⛔ 不进回执通道 —— 回执仍是 `module-status` 那一条）。
     in-out property <bool> open-project-loading: false;
     in-out property <float> open-project-progress: 0.0;
     in-out property <string> open-project-status: "";
-    // ⭐ 审计 P0-1：**读者**。四类回执里挑一条最新的、非空的显示（错误优先）。
     property <string> receipt-line: root.module-status-text != "" ? root.module-status-text
         : (root.module-clipping-warning != "" ? root.module-clipping-warning
         : (root.module-import-losses != "" ? root.module-import-losses : root.module-midi-in-status));
@@ -1186,39 +851,28 @@ export component MainWindow inherits Window {
         : (root.module-clipping-warning != "" || root.module-import-losses != "");
     in-out property <bool> musical-pr-open: false;
     in-out property <bool> note-drag-active: false;
-    // 本次拖拽是"改时值"还是"移动"；选择工具按按下点是否落在音符尾端热区决定。
     in-out property <bool> note-drag-resize: false;
     in-out property <float> note-drag-origin-x: 0.0;
     in-out property <float> note-drag-origin-y: 0.0;
     in-out property <float> note-drag-preview-dx: 0.0;
     in-out property <float> note-drag-preview-dy: 0.0;
     in-out property <float> note-drag-preview-velocity: 0.0;
-    // 力度数值框文本（宿主重投影回填；输入框直接改它）。
     in-out property <string> velocity-number-text: "";
     in-out property <string> note-drag-ulid: "";
     in-out property <[length]> note-positions: [];
     in-out property <[string]> note-ulids: [];
-    // T-FIX-2005216：人可读的音符无障碍标签（与上面六个数组同一索引集的第七个注入面）。
     in-out property <[string]> note-labels: [];
     in-out property <[float]> note-velocities: [];
     in-out property <[length]> note-widths: [];
     in-out property <[length]> note-ys: [];
-    // T-FIX-675：微时值标记（与上面五个数组同一索引集的第六个注入面）。
     in-out property <[bool]> note-has-micro-timing: [];
     in-out property <int> playhead-ticks: 0;
-    // ⭐ T-FIX-840：punch 区间的唯一显示面，值由走带配置投影（见宿主 wire_aether_actions）。
     in-out property <int> punch-in-ticks: -1;
     in-out property <int> punch-out-ticks: -1;
     in-out property <bool> playing: false;
-    // T-FIX-2004162：走带**停在工程内容末尾**（T-FIX-1122 的自动停位置保留）。
-    // 每跳由宿主写（`ProductionLoop::tick`），结尾态**持久可读**；`Space` 据此
-    // 走「回起点并起播」。⛔ 不是 `playing` 的派生读，也不是只在停住那一跳的瞬态。
     in-out property <bool> transport-at-end: false;
     in-out property <bool> recording: false;
     in-out property <int> roll-base-pitch: 60;
-    // 卷帘音高窗口已取景的作用域键（clip:<片段池身份> / track:<轨身份> / all）；
-    // 宿主 apply_view 据它判断作用域是否变化——变了才按新作用域内容重取景，
-    // 没变则尊重滚轮/八度平移的手动窗口。⛔ 界面不写它（宿主唯一写者）。
     in-out property <string> roll-framed-scope: "";
     in-out property <string> roll-edit-status: "";
     in-out property <[bool]> roll-lane-is-white: [
@@ -1228,16 +882,11 @@ export component MainWindow inherits Window {
         "D#5", "D5", "C#5", "C5", "B4", "A#4", "A4", "G#4", "G4", "F#4", "F4", "E4", "D#4", "D4", "C#4", "C4"
     ];
     in-out property <string> roll-pitch-range-label: "C4 – Eb5";
-    // T-FIX-579：卷帘吸附网格视图态（0..6 = 1/1..1/64；0 直 / 1 附点 / 2 三连音）。
-    // `roll-grid-ticks` 是宿主按同一份换算写出的派生读数，编辑路径仍每次重算。
     in-out property <int> roll-grid-note: 4;
     in-out property <int> roll-grid-mode: 0;
     in-out property <int> roll-grid-ticks: 240;
-    // T-FIX-2003530：吸附开关 + 三级网格读数（宿主唯一写者）。
     in-out property <bool> roll-snap-enabled: true;
     in-out property <int> roll-grid-step-ticks: 240;
-    // T-FIX-2005447：编排层吸附开关 / 网格精度（0..6 = 1/1..1/64，与卷帘共用
-    // 同一张音符值表；缺省 1/16 = 240 tick）。宿主从这两格算剪辑拖动的吸附网格。
     in-out property <bool> arr-snap-enabled: true;
     in-out property <int> arr-grid-note: 4;
     in-out property <int> roll-grid-first-tick: 0;
@@ -1247,8 +896,6 @@ export component MainWindow inherits Window {
     in-out property <float> roll-scroll-x: 0.0;
     in-out property <int> roll-ticks-per-pixel: 30;
     in-out property <length> roll-velocity-lane-top: 0px;
-    // `[T-FIX-2004690 / D5]` 钢琴卷帘网格画布的真实几何（由 PianoRoll 布局上报）。
-    // 0 表示窗口尚未布局（启动首帧）⇒ 宿主保持旧行为，等下一次带几何的投影再收窄。
     in-out property <length> piano-roll-grid-height: 0px;
     in-out property <length> piano-roll-grid-width: 0px;
     in-out property <string> routing-count-label: "";
@@ -1261,22 +908,13 @@ export component MainWindow inherits Window {
     in-out property <string> sample-library-notice: "";
     in-out property <string> sample-library-root: "";
     in-out property <string> sample-library-status: "";
-    // `T-FIX-554`：采样库下载在飞（取消按钮据此切换，⛔ 不靠猜状态行文本）。
     in-out property <bool> sample-library-downloading: false;
     in-out property <string> save-status: "";
     in-out property <bool> save-succeeded: false;
-    // T-FIX-208：退出保护三选框（有未保存改动时拦「退出 / 关窗」）。
-    // 唯一写者是宿主（host::wire_quit_guard）：dirty 置 true，三选后复位 false。
     in-out property <bool> quit-confirm-open: false;
-    // T-FIX-927：新建保护三选框（有未保存改动时拦「新建空白工程」）。
-    // 唯一写者是宿主（host::wire_new_project）：dirty 置 true，三选后复位 false。
     in-out property <bool> new-project-confirm-open: false;
-    // T-FIX-2005212：打开工程保护三选框（有未保存改动时拦「打开工程」）。
-    // 唯一写者是宿主（host::wire_open_project）：dirty 置 true，三选后复位 false。
     in-out property <bool> open-project-confirm-open: false;
-    // T-FIX-284：从模板新建的未保存三选框（宿主 wire_project_templates 唯一写者）。
     in-out property <bool> new-from-template-confirm-open: false;
-    // T-FIX-796：崩溃恢复提示（宿主 wire_recovery 唯一写者）。
     in-out property <bool> recovery-prompt-open: false;
     in-out property <string> recovery-message: "";
     in-out property <[string]> recovery-paths: [];
@@ -1284,7 +922,6 @@ export component MainWindow inherits Window {
     in-out property <[string]> scene-color-labels: [];
     in-out property <[color]> scene-colors: [];
     in-out property <string> scene-launch-status: "";
-    // ⭐ 逐格激发：投影平行数组（轨优先）与引擎真实播放读数。
     in-out property <[string]> session-slot-labels: [];
     in-out property <[bool]> session-slot-occupied: [];
     in-out property <string> session-clip-launch-status: "";
@@ -1299,35 +936,18 @@ export component MainWindow inherits Window {
     in-out property <[length]> section-positions: [];
     in-out property <[length]> section-widths: [];
     in-out property <string> selected-clip-ulid: "";
-    // ⭐ 框选选区（line/blank-drag-selection，Wang 2026-11-18 框选口径）：编曲区
-    // 空白拖拽命中的片段身份集（视图态，唯一写者 = `host::wire_clip_scope` 的
-    // 单击 / 框选两条臂）。`selected-clip-ulid` 仍是主选中（单目标动作的读点），
-    // 本集是它的复数面：单击 ⇒ 集 = [该片段]；框选 ⇒ 集 = 命中集。
     in-out property <[string]> selected-clip-ulids: [];
-    // 与 `timeline-blocks` **同序同长**的选中标志（宿主按集重算，见
-    // `host::refresh_timeline_block_selected`）；任一投影长度不一致时该面标志
-    // 不读，已选中态由另一投影保证，⛔ 不错位误亮。
     in-out property <[bool]> timeline-block-selected: [];
-    // 与 `timeline-blocks` 同序同长的**主选中**标志（宿主按 `selected-clip-ulid`
-    // 在同一刷新点重算；界面只读）。T-FIX-1056：多选时用它给主选中画角标，
-    // ⛔ 界面不得自己比较 `selected-clip-ulid` 求主选中。
     in-out property <[bool]> timeline-block-primary: [];
-    // 与 `clip-ulids` 同序同长的选中标志（工作区编曲视图包头高亮用，同一份集的
-    // 另一投影；`host::apply_view` 每次注入时按 `selected-clip-ulids` 重算）。
     in-out property <[bool]> clip-selected-flags: [];
     in-out property <int> selected-note-count: 0;
-    // ⭐ T-FIX-972：Edit 菜单要按"当前剪贴板里是音符还是片段"切换粘贴文案，
-    // 否则有音符选区而剪贴板是片段时，菜单会承诺错对象。宿主在复制/剪切成功后
-    // 同步这两个只读标志；粘贴成功不改变它们。
     in-out property <bool> clipboard-has-clip: false;
     in-out property <bool> clipboard-has-notes: false;
     in-out property <string> selected-track-id: "";
     in-out property <[string]> selected-ulids: [];
     in-out property <bool> send-create-available: false;
-    // ISS-MX4RFXFK-735470：无 AuxReturn 时"新建发送"也能一步完成（同批建辅助返回轨）。
     in-out property <bool> send-create-onestep: false;
     in-out property <string> send-create-reason: "";
-    // ⭐ T-FIX-2003388: 新建发送可选目的地的身份 / 名字清单（同索引集）+ 当前选择下标。
     in-out property <[string]> send-aux-ids: [];
     in-out property <[string]> send-aux-names: [];
     in-out property <int> send-aux-index: 0;
@@ -1339,9 +959,6 @@ export component MainWindow inherits Window {
     in-out property <[string]> send-gain-labels: [];
     in-out property <float> send-gain-max-db: 0.0;
     in-out property <float> send-gain-min-db: 0.0;
-    // 路由图（T-FIX-2005296）：节点与连线的可视编辑面；投影由 host::apply_view 写，
-    // 回调由 host::wire_routing_graph 接。与 `routing-count-label` 等旧轨路由属性
-    // 不同名、不共用。
     in-out property <[string]> routing-node-labels: [];
     in-out property <[string]> routing-node-ids: [];
     in-out property <[string]> routing-edge-labels: [];
@@ -1356,9 +973,6 @@ export component MainWindow inherits Window {
     in-out property <bool> shortcut-layer-focused: key-handler.has-focus;
     in-out property <int> sidebar-category: 0;
     in-out property <string> sidebar-empty-reason: "";
-    // 左栏统一浏览器的**真实投影**（`bridge::browser_projection` 的唯一注入产物）：
-    // 条目只来自库内乐器清单与工程素材池；`effect`/`preset` 当前无模型载体 ⇒ 0 条 +
-    // 如实空态理由。⛔ 界面不再持有演示条目（旧版 `left_panel.slint` 的 5 条已删）。
     in-out property <[BrowserItemData]> browser-items: [];
     in-out property <int> browser-count-all: 0;
     in-out property <int> browser-count-instrument: 0;
@@ -1378,23 +992,6 @@ export component MainWindow inherits Window {
     in-out property <string> sidechain-key-label: @tr("侧链键源： 无 (点击切换)");
     in-out property <[color]> song-overview-band-colors: [];
     in-out property <int> song-overview-band-solo: -1;
-    // T-FIX-372：高度臂不能读 `self.height` —— Slint 布局下沉会把它编译为根
-    // VerticalLayout 布局缓存 1 号格的高度（= 窗口高 − 40px，实测翻转点在窗口高
-    // 1120px 处），1920×1080 时读到 1040px < 1080px，于是任何宽度下都翻不过来；
-    // `root.height` 同理（各弹窗的同款表达式也读缓存）。宽度臂不动（它直读
-    // WindowItem.width）。窗口真高 = key-handler 的 y + 高：该 FocusScope 占满
-    // 顶栏以下整块区域（y = 1 号格起点，底边即窗口底边），故高度臂改读两者之和。
-    // T-FIX-130: 只绑窗口自身尺寸（平台给定、不经布局回授）。旧式
-    // key-handler.absolute-position.y + height < 1080px 会经由
-    // absolute-position -> 布局缓存 -> 面板高度 -> collapsed 形成
-    // layoutinfo-v 绑定环（2026-11-26 重挂载实测：Slint 报
-    // root.layoutinfo-v -> height -> layout-cache -> root-child.y ->
-    // key-handler.absolute-position -> song-overview-collapsed -> collapsed -> ...）。
-    // 只看窗口**宽度**：这是平台给定的 Window 尺寸，不经布局回授（与 compact /
-    // transport-overflow 同一形态，见上面的注释）。高度不能读 self.height /
-    // key-handler.absolute-position —— 那会经 布局缓存 -> 面板高度 -> collapsed
-    // 形成 layoutinfo-v 绑定环（2026-11-26 重挂载实测，Slint 报了 10 条）。
-    // 窄窗（< 1920）默认折叠 22 px；1920 及以上展开 104 px。
     in-out property <bool> song-overview-collapsed: self.width < 1920px;
     in-out property <[float]> song-overview-density-duty: [];
     in-out property <[float]> song-overview-density-perc: [];
@@ -1409,11 +1006,8 @@ export component MainWindow inherits Window {
     in-out property <[float]> song-overview-lufs: [];
     in-out property <string> song-overview-profile: @tr("均衡");
     in-out property <string> song-overview-ab-status: "";
-    // T-FIX-301：刷新回执（纯谱面回退 / 渲染失败原因）—— 产品可见落点是
-    // SONGMAP A/B 条上的状态文字（整面板组件因 codegen 成本未挂进窗口）。
     in-out property <bool> song-overview-score-only: false;
     in-out property <string> song-overview-analysis-status: "";
-    // 0 = 无拍号缺口，1 = 拍号图无效，2 = 音符拍轴仍按顶层拍号（语言切换时按此重标）。
     in-out property <int> song-overview-meter-gap-kind: 0;
     in-out property <[string]> song-overview-ruler-labels: [];
     in-out property <[float]> song-overview-score-dyn: [];
@@ -1427,18 +1021,13 @@ export component MainWindow inherits Window {
     in-out property <[float]> song-overview-tension: [];
     in-out property <[color]> song-overview-tension-colors: [];
     in-out property <int> song-overview-total-bars: 0;
-    // L-07：总览按像素桶降采样，最多 128 桶；节点数不再随小节线性增长。
     in-out property <int> song-overview-bucket-count: 0;
     in-out property <int> startup-category: 0;
     in-out property <bool> startup-chooser-open: false;
-    // T-ISS：启动器「打开工程」后台加载三格（读盘/解码/核对期间可见、可取消）。
     in-out property <bool> startup-open-loading: false;
     in-out property <float> startup-open-progress: 0.0;
     in-out property <string> startup-open-status: "";
-    // T-FIX-1480：启动选择器焦点读数（0 确认 / 1..5 分类 / 6 打开 / 7 取消 / 8 ✕ / -1 无）。
-    // 从对话框的 FocusScope.has-focus 推导，宿主与判据只读。
     out property <int> startup-focused-control: startup-chooser-dialog.focused-control;
-    // 「空工程」入口卡片是否已选中（T-FIX-722）：仅界面态，创建仍走既有回调。
     in-out property <bool> startup-empty-selected: false;
     in-out property <bool> startup-details-open: false;
     in-out property <int> startup-hidden-rows: 0;
@@ -1446,36 +1035,26 @@ export component MainWindow inherits Window {
     in-out property <string> startup-key-label: "—";
     in-out property <int> startup-rate-index: 1;
     in-out property <[StartupChooserRow]> startup-rows: [];
-    // T-FIX-2004679（返工 T-FIX-290）：演示旁挂 meta 解析失败等非阻塞警告（宿主写、选择器读）。
     in property <[string]> startup-errors: [];
     in property <[string]> startup-warnings: [];
-    // ⭐ T-FIX-951：选中 demo 的下载面板三格（宿主写、对话框读）。
     in property <int> startup-demo-download-state: 0;
     in property <string> startup-demo-download-progress: "";
     in property <string> startup-demo-download-title: "";
-    // ⭐ T-FIX-2004182：双击未下载官方 demo 的确认面板开关与条目下标（宿主写）。
     in-out property <bool> startup-demo-confirm-open: false;
     in property <int> startup-demo-confirm-index: -1;
-    // ⭐ T-FIX-2005006：demo 工程打开前补装缺失音源的面板（宿主写）。
     in-out property <bool> startup-demo-sound-open: false;
     in property <bool> startup-demo-sound-failed: false;
     in property <string> startup-demo-sound-progress: "";
     in property <string> startup-demo-sound-error: "";
     in-out property <int> startup-selected-entry: -1;
-    // 启动选择器搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> startup-search-text: "";
     in-out property <string> startup-tempo-text: "120";
     in-out property <int> startup-time-den-index: 2;
-    // T-FIX-553：模板扫描在工作线程上跑；UI 线程只写进行态 / 完成回执。
     in-out property <bool> startup-scan-in-flight: false;
     in-out property <string> startup-scan-status: "";
     in-out property <int> startup-time-num: 4;
     in-out property <string> status-device: "—";
     in-out property <string> status-selection: @tr("选区 无");
-    // ⭐ T-FIX-2005132：MCP 控制面状态面板。唯一写者是宿主心跳
-    // （`host::publish_mcp_status` / `publish_mcp_activity`，数据源是真实的
-    // `InProcessMcp` 挂载与 `HttpServer::active_connections`）—— ⛔ Slint 侧
-    // 不自己推断"已连接"，默认态就是未挂载。
     in-out property <bool> mcp-connected: false;
     in-out property <bool> mcp-writable: false;
     in-out property <string> mcp-endpoint: "";
@@ -1484,24 +1063,16 @@ export component MainWindow inherits Window {
     in-out property <int> template-chooser-hidden-rows: 0;
     in-out property <bool> template-chooser-open: false;
     in-out property <[TemplateChooserRow]> template-chooser-rows: [];
-    // 模板扫描诊断（T-FIX-296）：根 / 目录 / 条目读取失败，宿主按来源与路径
-    // 拼成可读行；没有错误时为空。与「确实没有模板」的空态区分。
     in-out property <string> template-chooser-scan-summary: "";
-    // 模板选择器搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> template-chooser-search-text: "";
-    // 原生预制库（T-FIX-77）：行模型与当前轨的旁通态全由宿主写；
-    // 默认关着 ⇒ 默认帧不变。
     in-out property <[PresetRowData]> preset-rows: [];
     in-out property <bool> preset-library-open: false;
     in-out property <string> preset-current-track: "";
     in-out property <bool> preset-has-current: false;
     in-out property <bool> preset-current-bypassed: false;
     in-out property <string> preset-save-name: "";
-    // T-FIX-2005388：另存作用域（"track" = 整轨快照 / "instrument" = 乐器调优）。
     in-out property <string> preset-save-scope: "track";
     in-out property <string> preset-error: "";
-    // T-FIX-2004885（重做 T-FIX-1924）：采样库整库缺失时，面板不逐条画
-    // `FileNotFound`，改为一条结构化说明 + “下载采样库”按钮。
     in-out property <bool> preset-sample-library-missing: false;
     in-out property <string> preset-sample-library-message: "";
     in-out property <string> template-save-error: "";
@@ -1512,22 +1083,18 @@ export component MainWindow inherits Window {
     in-out property <bool> rename-project-open: false;
     in-out property <string> rename-project-draft: "";
     in-out property <string> rename-project-error: "";
-    // T-FIX-2005986：工程信息面（作者 / 描述 / 标签）。与重命名共用同一套
-    // 「一次提交一个 Batch」的确认语义，但输入面独立，避免把标题框撑成通用表单。
     in-out property <bool> project-info-open: false;
     in-out property <string> project-info-author: "";
     in-out property <string> project-info-description: "";
     in-out property <string> project-info-tags: "";
     in-out property <string> project-info-error: "";
     in-out property <bool> project-title-explicit: false;
-    // 焦点读数（T-FIX-182）：与上面五只同款，从 Slint 自己的 `has-focus` 推导。
     in-out property <int> template-save-focused-control: template-save-dialog.focused-control;
     in-out property <string> template-save-style: "";
     in-out property <string> template-save-substyle: "";
     in-out property <string> timecode: "001.01.000";
     in-out property <int> timecode-ticks-bar: 0;
     in-out property <int> timecode-ticks-beat: 0;
-    // Rust 投影提供的只读拍号图，由窗口托管。
     in-out property <[string]> timecode-meter-map: [];
     in-out property <[bool]> track-arms: [];
     in-out property <bool> track-height-drag-active: false;
@@ -1543,20 +1110,6 @@ export component MainWindow inherits Window {
     in-out property <float> track-reorder-preview-y: 0.0;
     in-out property <float> track-reorder-start-y: 0.0;
     in-out property <string> track-reorder-track: "";
-    // 顶栏窄窗分档（Wang 2026-11-17 裁决 F1/F2；落法由父 agent 参考 Logic Pro
-    // 控制栏定案：位置与速度恒显、次要读数进溢出区、再窄收辅助入口）。
-    // 与 `compact` 同款：绑 **Window 自身宽度**（平台给定、不经布局回授 ⇒ 无
-    // `layoutinfo-h` 绑定环；`compact_follows_window_width` 已证此形态随真 resize
-    // 翻档）。⛔ 不要改回 Rust 心跳注入：上一轮 `window-w` 单向注入实测没有到达
-    // 走带栏、紧凑分支全灭（见下方 TransportHeaderBar 实例化处旧注）。本轮只在
-    // 窗口根上算布尔、经属性传进走带栏，栏内元素只读布尔决定在场性。
-    //   - `transport-overflow`（F2）：宽 < 1880 时 KEY/SCALE、DSP、BUFFER 离场，
-    //     收进右岛 ⋯ 溢出弹出层；BAR/BEAT 与 TEMPO 常显。
-    //   - F1 辅助入口按**优先级**逐档收起（阈值依次降低，先列的先消失）：
-    //     品牌标（< 1280）→ TIPS（< 1240）→ 命令面板入口（< 1200）。
-    //     T-FIX-2003128：旧阈值 1540/1500/1460 把 1440 这类**正常宽度**误判成窄窗，
-    //     logo 在实机截图里消失（Wang 2026-11-30 反馈）。现只在真窄窗（< 1280）
-    //     才先收品牌标；走带控制与 LCD 要项仍不在收起之列，快捷键/菜单路径照旧可用。
     in-out property <bool> transport-hide-brand: self.width < 1280px;
     in-out property <bool> transport-hide-cmd: self.width < 1200px;
     in-out property <bool> transport-hide-tips: self.width < 1240px;
@@ -1572,23 +1125,17 @@ export component MainWindow inherits Window {
     in-out property <bool> undo-tree-open: false;
     in-out property <int> undo-undone: 0;
     in-out property <bool> velocity-drag-active: false;
-    // 力度拖动起点的**指针下那颗**力度（0..=127）。组拖用 `新 y 的绝对力度 - 本值`
-    // 得到相对 delta，再逐颗加到选区；⛔ 不把逐颗的起点当成指针起点。
     in-out property <int> velocity-drag-origin: 0;
     in-out property <string> window-title: @tr("夜半 Yeban");
     in-out property <float> zoom-h-fraction: 0.495;
     in-out property <float> zoom-v-fraction: 0.231;
 
-    // ---- 帮助系统（line/onboarding-help）：用户手册 / 快捷键速查 / 新手引导 / 教学课程。
-    // 数据面唯一写者 = 宿主（src/help.rs，经 host::wire_help_system 注册回调）；
-    // 界面只读这些属性、上报下面的 help-* / onboarding-* / lesson* 回调。
     in-out property <bool> help-manual-open: false;
     in-out property <[string]> manual-chapters: [];
     in-out property <int> manual-chapter-index: 0;
     in-out property <[ManualLine]> manual-lines: [];
     in-out property <bool> help-shortcuts-open: false;
     in-out property <[HelpShortcutRow]> help-shortcut-rows: [];
-    // 静音排查清单（T-FIX-2005133）：四项检查全部由宿主按真实运行状态现算。
     in-out property <bool> silence-checklist-open: false;
     in-out property <[SilenceCheckRow]> silence-check-rows: [];
     in-out property <string> silence-check-summary: "";
@@ -1611,16 +1158,12 @@ export component MainWindow inherits Window {
 
     callback audio-input-picked(int);
     callback audio-output-picked(int);
-    /// ⭐ T-FIX-2005100：音频设置里的缓冲档位改选（下标进档位表）。
     callback audio-buffer-size-picked(int);
-    /// ⭐ T-FIX-2005424：音频设置里的采样率改选（下标进采样率选项表；0 = 跟随工程）。
     callback audio-sample-rate-picked(int);
     callback audio-play-test-tone();
-    /// ⭐ T-FIX-2005295：手填输入延迟（毫秒，空 = 未测量）。
     callback audio-input-latency-edited(string);
     callback audio-refresh-devices();
     callback apply-drum-gen();
-    /// ⭐ T-FIX-2005427：从生成对话框打开步进网格。
     callback open-drum-pattern();
     callback drum-pattern-bar-picked(int);
     callback drum-pattern-length-changed(int);
@@ -1633,73 +1176,48 @@ export component MainWindow inherits Window {
     callback arrangement-wheel(length, length, bool, bool, length, length, length);
     callback automation-lane-add-point(length, length);
     callback automation-lane-click(length, length);
-    // T-FIX-2003633：泳道写模式按钮（Off/Touch 两态）→ 宿主 cycle ops。
     callback automation-lane-cycle-write-mode(int);
-    // T-FIX-2014247：单条泳道折叠开关（宿主 `wire_automation_lane_toggle_fold`）。
     callback automation-lane-toggle-fold(int);
     callback automation-lane-cycle-curve(length, length);
     callback automation-lane-delete(length, length);
-    // T-FIX-1437：既有点拖动（命中查询 + 松手一次性提交）。
     callback automation-lane-drag-hit(length, length) -> bool;
-    // T-FIX-2005411：片段覆盖区普通单击先探测泳道带；false 继续走片段选中。
     callback automation-lane-hit(length, length) -> bool;
     callback automation-lane-drag-release(length, length, length, length);
     callback back-to-arrangement();
     callback bpm-commit(string);
-    // ⭐ T-FIX-2006184：走带栏时间码敲入 → 主窗口 → 宿主 wire_timecode_commit。
     callback timecode-commit(string);
     callback browse-export-wav-path();
-    /// T-FIX-2003175：用户确认「取消导出」；↔ ExportWavDialog.cancel。
     callback cancel-export-wav();
-    /// T-FIX-2005421：覆盖确认层「覆盖并导出」；↔ ExportWavDialog.confirm-overwrite。
     callback confirm-export-wav-overwrite();
-    /// T-FIX-2005421：覆盖确认层「取消」；↔ ExportWavDialog.cancel-overwrite。
     callback cancel-export-wav-overwrite();
     callback clicked(length, length, bool);
     callback roll-marquee(length, length, length, length, bool);
     callback clip-create();
     callback clip-double-click(string);
     callback clip-drag-cancel();
-    // ⭐ T-FIX-209：拖动回调带行空间 y（与 `track-ys` 同帧）—— 横向仍只用 x 的差值，
-    // 纵向落点行由 y 命中。`grab` 返回是否接管。
     callback clip-drag-grab(string, length, length) -> bool;
     callback clip-drag-move(string, length, length);
     callback clip-drag-release(string, length, length);
-    // 片段左右缘裁剪把手（grab 返回是否接管；后续 move/release/cancel 同一坐标系）。
     callback clip-trim-grab(string, string, length) -> bool;
     callback clip-trim-move(string, length);
     callback clip-trim-release(string, length);
-    // T-FIX-2006392：编曲循环带端点拖动（视图只报边与指针，落点在 host）。
     callback cycle-range-grab(string, length);
     callback cycle-range-move(length);
     callback cycle-range-release(length);
     callback cycle-range-cancel();
     callback clip-trim-cancel();
-    // ⭐ T-FIX-975：自动化泳道命中片段的查询（内容帧 x + 行空间 y → 片段 ULID）。
     callback clip-ulid-at(length, length) -> string;
     callback clip-select(string);
-    // T-FIX-2004668（返工 T-FIX-451）：片段重命名：`(片段身份, 新名称)`；宿主提交
-    // `Op::SetClipName`。
     callback clip-rename(string, string);
-    // T-FIX-2005576：片段数值增益入口（摆放入口身份, dB 文本），宿主走 Op::SetClipGain。
     callback clip-gain-apply(string, string);
-    // ⭐ ISS-MX334N2G-6D50B5：淡入/淡出手柄直接上抛宿主。
     callback clip-fade-handle-step(string, string);
-    // T-FIX-2005389：fade 把手拖动（grab 返回是否接管；松手一次性提交 fade）。
     callback clip-fade-drag-grab(string, string, length) -> bool;
     callback clip-fade-drag-move(string, length);
     callback clip-fade-drag-release(string, length);
     callback clip-fade-drag-cancel();
-    /// 框选收尾（line/blank-drag-selection）：矩形四边（**时间轴像素帧**的 x
-    /// 与行区内容帧的 y，逻辑像素，未归一化）+ 是否加选（Shift）。
-    /// 命中判定与选区写入全在宿主（`host::wire_clip_scope`）。
     callback clip-marquee-select(length, length, length, length, bool, bool);
-    /// ⭐ T-FIX-2002201：检查器片段卡的显式 fade 写入面。
-    /// `side` = `"in"` / `"out"`，`delta-ticks` 为本次步进（正负均可）；
-    /// 清除走独立回调，避免把 0 当“未设置”混进模型（模型里 0 不是合法淡值）。
     callback clip-fade-step(string, int);
     callback clip-fade-clear(string);
-    /// T-FIX-2004312：检查器循环区间入口（开关 / 前一半 / 起终步进）。
     callback clip-loop-toggle();
     callback clip-loop-half();
     callback clip-loop-step(string, int);
@@ -1736,7 +1254,6 @@ export component MainWindow inherits Window {
     callback drum-gen-intensity-knob-committed(float);
     callback device-insert-reverb();
     callback device-remove(string);
-    // T-FIX-2005343：通道条插槽行内移除（槽位下标 → 宿主按身份现查）。
     callback insert-remove(int);
     callback device-move(string, int);
     callback master-device-move(string, int);
@@ -1747,11 +1264,9 @@ export component MainWindow inherits Window {
     callback export-als();
     callback export-logic();
     callback export-wav();
-    // T-FIX-1138：范围选择（"full"/"cycle"/"selection"）与打开输出目录。
     callback select-export-range(string);
     callback select-export-channels(string);
     callback open-export-output-directory();
-    // T-FIX-2005214：打开最近一次分轨导出的输出目录（回执行按钮）。
     callback open-module-output-directory();
     callback help-manual-close();
     callback help-manual-select(int);
@@ -1761,10 +1276,8 @@ export component MainWindow inherits Window {
     callback ime-composition-changed(bool);
     callback ime-focus-changed(bool);
     callback import-audio();
-    // T-FIX-2005213：导入回执上的两个动作（都按 `module-audio-placement-clip` 寻址）。
     callback module-audio-place-current();
     callback module-audio-place-new-track();
-    // 素材池条目双击：参数是投影行号，宿主换成稳定身份后再查权威工程。
     callback asset-pool-place(int);
     callback import-midi();
     callback import-musicxml();
@@ -1796,18 +1309,14 @@ export component MainWindow inherits Window {
     callback load-sfz-drain-requested();
     callback mixer-cancel-gesture() -> bool;
     callback mixer-fader-drag(int, length);
-    // T-FIX-2004160：Shift 细调（0.1 dB/px）与界面内数值输入。
-    // 键盘步进复用既有 `mixer-fader-a11y-step`（单位 0.1 dB），⛔ 不另开第二条步进路径。
     callback mixer-fader-drag-shift(int, length, bool);
     callback mixer-fader-text(int, string);
-    // ⭐ T-FIX-2005675：通道条链首 trim 数值入口（投影 `input_gain_db`，走 Op/SetParam）。
     callback mixer-trim-set(int, string);
     callback mixer-fader-grab(int, length);
     callback mixer-fader-release(int);
     callback mixer-fader-reset(int);
     callback mixer-fader-a11y-step(int, int);
     callback mixer-fader-a11y-set-value(int, float);
-    // T-FIX-2005121：混音台通道 EQ 的四段写入面（解析 / 值域 / 提交都在宿主）。
     callback mixer-eq-enable(int) -> bool;
     callback mixer-eq-band-apply(int, int, string, string, string) -> bool;
     callback mixer-master-fader-drag(length);
@@ -1824,7 +1333,6 @@ export component MainWindow inherits Window {
     callback mixer-master-pan-a11y-set-value(float);
     callback mixer-master-solo-toggle();
     callback mixer-mute-toggle(int);
-    // T-FIX-2012329：通道条 Ø 极性反转（下标版；与 mixer-mute-toggle 同族）。
     callback mixer-polarity-toggle(int);
     callback mixer-pan-drag(int, length);
     callback mixer-pan-grab(int, length);
@@ -1860,11 +1368,7 @@ export component MainWindow inherits Window {
     callback start-midi-learn(int);
     callback delete-midi-learn-binding(int);
     callback open-drum-gen();
-    // 插件与 ARA（T-FIX-83）：扫描 / 选中 / 装载 / ARA 绑定 / 查询 / 渲染。
-    // 三个 drain 是后台线程回主线程的排空 ping（扫描、渲染与插件装载各自一条）；
-    // 界面不等待，宿主在排空回调里写结果。
     callback open-plugin-panel();
-    // ⭐ T-FIX-994：素材池的专用入口（菜单 → 混音台页，素材池面板住在这里）。
     callback open-asset-pool();
     callback plugin-scan();
     callback plugin-scan-drain-requested();
@@ -1880,21 +1384,16 @@ export component MainWindow inherits Window {
     callback ara-query();
     callback ara-render();
     callback ara-render-drain-requested();
-    // T-FIX-352：后台绑定的取消与回传排空。
     callback ara-bind-cancel();
     callback ara-bind-drain-requested();
     callback open-export-wav();
-    // ⭐ T-FIX-2005472 F-01：一键冻结入口转发到 command-execute。
     callback freeze-track();
     callback open-humanize();
     callback note-channel-step(int);
     callback open-project();
-    // T-FIX-428：后台打开的三个动作 —— 取消（加载行的按钮）/ 排空（工作线程完成
-    // 请 UI 线程落结果）/ 进度（工作线程的阶段回调请 UI 线程写属性）。
     callback cancel-open-project();
     callback open-project-drain-requested();
     callback open-project-progress-requested();
-    // T-ISS：启动器三条打开路径（最近 / 模板 / 文件选择器）复用同一套后台加载。
     callback startup-open-progress-requested();
     callback startup-open-drain-requested();
     callback cancel-startup-open();
@@ -1910,13 +1409,9 @@ export component MainWindow inherits Window {
     callback run-phase-align();
     callback cancel-phase-align();
     callback phase-align-drain-requested();
-    // 音源管理（line/sound-library-manager）：菜单命令 `open-sound-library`
-    // 打开；其余四个是对话框发回宿主的动作与异步排空 ping（接线见
-    // `host::wire_sound_library_dialog`）。
     callback open-sound-library();
     callback close-sound-library();
     callback sound-library-refresh-catalog();
-    /// ⭐ T-FIX-626：取消正在跑的已安装扫描（列表保持上一份完整快照）。
     callback sound-library-cancel-scan();
     callback sound-library-download(string);
     callback sound-library-delete(string);
@@ -1924,32 +1419,22 @@ export component MainWindow inherits Window {
     callback sound-library-doctor-decline(string);
     callback sound-library-doctor-cancel(string);
     callback sound-library-drain-requested();
-    // 音源管理：搜索原文变化（宿主按它重播过滤后的平行数组）与「一键全下」
     callback sound-library-filter-changed(string);
     callback sound-library-download-all();
-    // `T-FIX-554`：取消当前单包 / 一键下载（宿主置位取消把手）。
     callback sound-library-cancel-download();
-    // T-FIX-106：暂停 / 继续 / 按行取消（暂停留断点、取消清断点、继续从断点续传）
     callback sound-library-pause-download();
     callback sound-library-resume-download(string);
     callback sound-library-cancel-pack-download(string);
-    // 装好的音源 ⇒ 一次点击用到混音台当前轨（见 `host::wire_sound_library_dialog_with`）
     callback sound-library-use-pack(string);
-    // 缺音源救援面板的动作（接线见 `host::wire_missing_sounds_dialog`）：
-    // 换同类 / 就想要原音源（去下载）/ 无候选时去音源管理 / 先不管。
     callback missing-swap-suggested(int, string, string);
     callback missing-download-original(int);
     callback missing-browse-library(int);
     callback missing-copy-reasons(int);
     callback missing-close();
-    // 候选还没装 ⇒ 去下载那一件（打开音源管理并按包 id 筛好）
     callback missing-open-pack(int, string, string);
-    // 智能下载对话框（T-FIX-2005008）：确定 = 一次下完；取消 = 回救援页；
-    // 勾选变化 = 立刻落盘（跨重启保留）。
     callback smart-download-confirm();
     callback smart-download-cancel();
     callback smart-download-enabled-changed(bool);
-    // 打开时取焦（宿主在摆完清单后调；与其它模态同一顺序）。
     public function focus-smart-download-dialog() {
         smart-download-dialog.focus-here();
     }
@@ -1961,14 +1446,11 @@ export component MainWindow inherits Window {
     callback redo-step();
     callback ruler-seek(length);
     callback ruler-seek-bar(string);
-    // ⭐ T-FIX-1127：卷帘走带光标的 SetValue（时间码文本）/ 指针拖动（局部像素列）
-    // 两条入口，转发到与编曲标尺**同一个** host 定位实现（一条换算、一个 commit_seek）。
     callback roll-seek-bar(string);
     callback roll-seek(length);
     callback ruler-step(int);
     callback sample-library-download();
     callback sample-library-download-drain-requested();
-    // `T-FIX-554`：取消在飞的采样库下载（宿主置位取消把手）。
     callback sample-library-cancel();
     callback save-as-template();
     callback save-project();
@@ -1985,7 +1467,6 @@ export component MainWindow inherits Window {
     callback send-gain-grab(string, float);
     callback send-gain-release(string);
     callback send-remove(string);
-    // 路由图（T-FIX-2005296）：断开 / 改线 / 新建连接。
     callback route-disconnect(string);
     callback route-rewire(string, string);
     callback route-connect(string, string);
@@ -2008,16 +1489,12 @@ export component MainWindow inherits Window {
     callback song-overview-viewport-zoom(int);
     callback startup-cancel();
     callback startup-category-selected(int);
-    // ⭐ T-FIX-951：官方 demo 下载（后台线程 + 进度/取消/失败回执）。
-    // ⭐ T-FIX-1097：演示行选中即刷新下载条（宿主写 title/state/progress）。
     callback startup-demo-selection-changed(int);
     callback startup-demo-download(int);
     callback startup-demo-cancel-download(int);
     callback startup-demo-download-drain-requested();
-    // ⭐ T-FIX-2004182：确认面板「下载并打开」/「取消」。
     callback startup-demo-confirm-download(int);
     callback startup-demo-confirm-cancel();
-    // ⭐ T-FIX-2005006：音源补装面板的取消 / 重试 / 手动选择。
     callback startup-demo-sound-cancel();
     callback startup-demo-sound-retry();
     callback startup-demo-sound-manual();
@@ -2043,26 +1520,19 @@ export component MainWindow inherits Window {
     callback toggle-ai-drawer();
     callback toggle-metronome();
     callback toggle-input-monitor();
-    // T-FIX-2005379：播放标记点入口（与工程模型同源，宿主提交 op）。
     callback marker-add();
     callback marker-jump-next();
     callback marker-jump-prev();
     callback marker-delete();
-    // T-FIX-2006456：播放标记重命名入口（参数是用户敲完的新名）。
     callback marker-rename(string);
-    // T-FIX-2006457：播放标记跳转列表（宿主按工程标记投影喂入；点击行跳转播放头）。
     in property <[MarkerListItem]> marker-list: [];
     callback marker-jump-to(string);
-    // 节拍器音量绝对目标值（0..=100）：走带栏步进 → 宿主 `set-metronome-volume` 臂，
-    // 由宿主夹紧并提交 `Op::SetTransportConfig`（与开关同一个走带配置事实源）。
     callback set-metronome-volume(int);
     callback toggle-undo-tree();
     callback toggle-view();
     callback tool-selected(int);
-    // T-FIX-579：卷帘头网格选择器（音符值 / 修饰）只上抛下标，换算与视图态由宿主落点。
     callback roll-grid-note-picked(int);
     callback roll-grid-mode-picked(int);
-    // T-FIX-2003530：卷帘吸附开关（菜单与网格弹层共用一个入口）。
     callback roll-snap-toggle();
     callback track-arm-toggle(int);
     callback track-create-audio();
@@ -2085,11 +1555,6 @@ export component MainWindow inherits Window {
     callback zoom-v-slider(float);
     callback zoom-v-step(bool);
 
-    // Native OS MenuBar: macOS/Windows show it in the system/window native menu bar;
-    // platforms without a native menu bar automatically fall back to Slint's MenuBarImpl above window content.
-    // 快捷键文案统一用跨平台规范写法 `Cmd/Ctrl+`（与 `input.rs` / 帮助速查同源）：
-    // 菜单是静态 `@tr(...)`，不在这里做平台分支；单平台折叠只发生在
-    // `--print-shortcuts` 与帮助速查的渲染层。
     MenuBar {
         Menu {
             title: @tr("文件");
@@ -2107,9 +1572,6 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导出分轨 (Stems)..."); activated => { root.command-execute("export-stems"); } }
             MenuItem { title: @tr("冻结/解冻当前轨"); activated => { root.command-execute("freeze-track"); } }
             MenuItem { title: @tr("导出 MIDI 文件..."); activated => { root.command-execute("export-midi"); } }
-            // ⭐ T-FIX-1029 → T-FIX-1950：两路实验性导出的菜单项按构建 feature 门禁。
-            // 未编译时**不实例化**（用户看不到也点不到），⛔ 不靠“点了再报 feature-not-compiled”。
-            // 已编译时照旧可达；动作层仍有兜底拒绝（防命令面板/脚本绕过菜单）。
             if root.experimental-als-export-available: MenuItem {
                 title: @tr("导出 Ableton Live Set (.als)...");
                 activated => { root.command-execute("export-als"); }
@@ -2125,23 +1587,16 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("装载 SFZ 音色库..."); activated => { root.command-execute("load-sfz"); } }
             MenuSeparator {}
             MenuItem { title: @tr("生成测试音 WAV..."); activated => { root.command-execute("record-wav"); } }
-            // ⭐ T-FIX-918：空工程里"从零写 MIDI"的可发现入口（红色录音键只做音频）。
             MenuItem { title: @tr("新建 MIDI 片段并打开钢琴卷帘..."); activated => { root.command-execute("midi-quickstart"); } }
             MenuSeparator {}
-            // ⭐ 退出（此前「文件」菜单没有退出项，关窗口是唯一出路）。
-            // Windows 上 Alt+F4 仍在；这条给的是**菜单里能看见**的出口。
             MenuItem { title: @tr("退出 Yeban"); activated => { root.command-execute("app-quit"); } }
         }
         Menu {
             title: @tr("编辑");
-            // T-FIX-2005434：菜单项可用态直接读宿主按撤销栈投影的 undo-can-*，⛔ 不另存历史状态。
             MenuItem { title: @tr("撤销上一步 (Cmd/Ctrl+Z)"); enabled: root.undo-can-undo; activated => { root.command-execute("undo-step"); } }
             MenuItem { title: @tr("重做 (Cmd/Ctrl+Shift+Z)"); enabled: root.undo-can-redo; activated => { root.command-execute("redo-step"); } }
             MenuItem { title: @tr("编曲版本时光机 (Undo Tree)..."); activated => { root.command-execute("toggle-undo-tree"); } }
             MenuSeparator {}
-            // 片段／音符剪贴板（T-FIX-972）：菜单文案、可用态与实际对象同步。
-            // 有音符选区 ⇒ 三个动作都走音符；否则回落到片段。
-            // 粘贴按剪贴板实际内容切换（音符剪贴板优先，与 Ctrl+V 同一派发）。
             MenuItem {
                 title: root.selected-note-count > 0
                     ? @tr("复制音符 (Cmd/Ctrl+C)")
@@ -2212,7 +1667,6 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
             MenuItem { title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
             MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
-            // ⭐ T-FIX-2006051：输入监听开关（与走带栏按钮同一分派点）。
             MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
         }
         Menu {
@@ -2223,11 +1677,6 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("主控推子归 0 dB"); activated => { root.command-execute("master-reset-fader"); } }
             MenuItem { title: @tr("显隐 监听控制室 (Control Room)"); activated => { root.command-execute("toggle-control-room"); } }
             MenuSeparator {}
-            // ISS-MX4RG3VB-BAC78E：声像 / EQ / 发送三条**直达**命令。每一条都落到
-            // 已有的真实编辑路径上（⛔ 不加空项、⛔ 不另写一套实现）：
-            //   · 声像 → 与混音条双击归中同一条提交（宿主 `commit_mixer_reset(Pan)`）；
-            //   · EQ   → `device-insert-eq`（与轨道菜单「插入参量均衡 EQ」同一条）；
-            //   · 发送 → `send-create`（与发送条「新建发送」同一条）。
             MenuItem { title: @tr("声像归中"); activated => { root.command-execute("mixer-pan-center"); } }
             MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("insert-eq"); } }
             MenuItem { title: @tr("为当前轨新建发送"); activated => { root.command-execute("mixer-new-send"); } }
@@ -2236,7 +1685,6 @@ export component MainWindow inherits Window {
             title: @tr("视图");
             MenuItem { title: @tr("钢琴卷帘 (P)"); activated => { root.command-execute("tab-pianoroll"); } }
             MenuItem { title: @tr("混音控制台 (X)"); activated => { root.command-execute("tab-mixer"); } }
-            // ⭐ T-FIX-994：素材池专用入口 —— 与混音控制台同一页，但直接点名面板。
             MenuItem { title: @tr("素材池"); activated => { root.open-asset-pool(); } }
             MenuItem { title: @tr("设备机架 (D / F9)"); activated => { root.command-execute("tab-devices"); } }
             MenuItem { title: @tr("设备堆叠 (F3)"); activated => { root.command-execute("tab-stacked"); } }
@@ -2248,51 +1696,25 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"); activated => { root.command-execute("toggle-browser"); } }
             MenuItem { title: @tr("显隐 Clip 激发矩阵"); activated => { root.command-execute("toggle-clip-matrix"); } }
             MenuItem { title: @tr("显示 / 隐藏和弦轨"); activated => { root.command-execute("toggle-chord-lane"); } }
-            // ⚠ T-FIX-2003220：这里曾写 `(A)`，但裸 `a` 在解析器里**一格都没有**
-            // （第 6 步只到 `b/m/s/r/z/[/]/1..5/x/e/p/c/=/-`），按下去什么都不发生。
-            // 真实键是 `Cmd/Ctrl+Shift+A`（`input.rs` 第 3 步 `('a', true, false)`
-            // → `Action::ToggleAutomation`；`SHORTCUTS` 表同一行的 label 也是它）。
-            // 文案按平台折叠：macOS 显示 `Cmd+`、其余显示 `Ctrl+`（Slint 的 control 在 macOS 即 Command）；
-            // 静态判据见 `tests/ui_shortcut_claims.rs` 与 `tests/ui_shortcut_platform_label.rs`。
             MenuItem { title: Tokens.is-macos ? @tr("显示 / 隐藏自动化泳道 (Cmd+Shift+A)") : @tr("显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"); activated => { root.command-execute("toggle-automation"); } }
-            // T-FIX-1926：AI 提案抽屉的可点入口；走宿主回调，打开时现读权威清单。
             MenuItem { title: @tr("打开提案审核"); activated => { root.open-musical-pr(); } }
             MenuSeparator {}
-            // 网格强度（Logic 13 口径：默认"轻"，只在需要精准对齐时调高）
             MenuItem { title: @tr("网格强度 · 轻（默认）"); activated => { root.command-execute("grid-strength-light"); } }
             MenuItem { title: @tr("网格强度 · 标准"); activated => { root.command-execute("grid-strength-normal"); } }
             MenuItem { title: @tr("网格强度 · 强"); activated => { root.command-execute("grid-strength-strong"); } }
             MenuSeparator {}
-            // 悬浮功能提示是**用户偏好**，不是诊断工具：放在“视图”，
-            // 不再和诊断包/开发热区混在一个菜单里（ISS-MX1ZK074-81A761 第 3 条）。
             MenuItem { title: @tr("开启/关闭 悬浮功能提示 (T)"); activated => { root.command-execute("toggle-tooltips"); } }
         }
         Menu {
             title: @tr("诊断");
-            // 开发向入口：只有 `YEBAN_DEBUG_TOOLS=1` 的调试会话才出现在菜单里。
-            // 声学诊断仍未实现，保留 `enabled: false`（T-FIX-425 诚实性判据）。
             if root.debug-tools-visible : MenuItem { title: @tr("执行 AI 声学检查与诊断"); enabled: false; activated => { root.command-execute("run-acoustic-diagnosis"); } }
             MenuItem { title: @tr("导出工程诊断报告包（不含工程，默认）"); activated => { root.command-execute("export-diagnostics"); } }
             MenuItem { title: @tr("导出工程诊断报告包（含工程文档 JSON）"); activated => { root.export-diagnostics-include-project(); } }
             MenuSeparator {}
-            // T-FIX-2005132：打开 MCP 状态面板。纯视图态，⛔ 不改工程、不进撤销栈。
             MenuItem { title: @tr("MCP 状态面板..."); activated => { root.mcp-panel-open = true; } }
             if root.debug-tools-visible : MenuSeparator {}
             if root.debug-tools-visible : MenuItem { title: @tr("显隐 架构热区透视 (H)"); activated => { root.command-execute("toggle-hotspots"); } }
         }
-        // 设置（负责人 2026-11-17 口径：语言与质感两个切换入口统一进
-        // 系统主菜单，不要走带栏按钮/chip）：「语言」子菜单九语，调
-        // select-language（宿主应用并写回设置文件）；「质感」子菜单
-        // 扁平/实体两项，调 select-texture（宿主经 apply_texture 写
-        // Tokens.texture，会话内生效、不写设置文件）。当前态的项名前缀
-        // "✓"（MenuItem 的 checked 属性会在激活时自翻，与状态绑定冲突，
-        // 故不用它，改拼标题前缀；标题用表达式拼接，免得 "✓ 中文" 整串
-        // 落进覆盖判据的硬编码 CJK 白名单）。语言自称名按定义不走 @tr；
-        // 子菜单标题与质感两项走 @tr。
-        // 「恢复默认布局」（line/ui-window-state）与「音源管理...」
-        // （line/sound-library-manager）同在本菜单末尾：前者走独立回调
-        // reset-window-layout，宿主应用默认值并清掉已存布局，语言
-        // 选择不受影响。
         Menu {
             title: @tr("设置");
             Menu {
@@ -2341,63 +1763,14 @@ export component MainWindow inherits Window {
         }
     }
 
-    // ⭐ 审计 #20：`ImeState` 的两条搬运**不在界面层接**。
-    //
-    // Slint 1.18.1 的连接语句只接受**元素 id**（`i-slint-compiler-1.18.1` 的
-    // `lookup/callback_alias_global.slint:10` 明确写着"指向 global 回调的别名已弃用，
-    // 请导出 global 让**原生代码**直连"）。因此这里是
-    // `host::wire_input` 用 `ui.global::<ImeState>().on_composition_changed(..)` /
-    // `on_focus_changed(..)` 直接注册 —— 界面层只负责**写**这两个属性/发这两个回调。
-    //
-    // ⛔ 为什么不让 22 个输入框各自穿线到 `MainWindow`：它们分属 9 个文件、最深隔两层
-    // 组件（`console_tabs → mixer_console`），逐层声明再 `=>` 转发要写三十多行管道，
-    // 且每加一个输入框就要再穿一次 —— 漏一层就静默失效，正是本次病灶的形态。
 
-    // Global Key Guard FocusScope
     key-handler := FocusScope {
         key-pressed(event) => {
-            // T-FIX-217：音源管理对话框开着时，Tab / Backtab **放行**（reject），
-            // 不走下面的 `trigger-shortcut` 与末尾的裸 `accept`。
-            //
-            // 为什么必须放行：对话框的焦点陷阱（`sound_library_dialog.slint`）只在
-            // 两端包办轮转（✕→搜索框、搜索框+Shift+Tab→✕），中间格一律 `reject`、
-            // 指望窗口级的原生 Tab 遍历（`focus_next_item()`）走到行按钮。
-            // 但对话框是本 `key-handler` 的子树 —— 事件从陷阱冒泡到这里后，
-            // 末尾的裸 `accept` 会把它吃掉，原生遍历永远跑不到，焦点就钉死在搜索框。
-            // （T-FIX-131/182 的对话框没撞上这一点，是因为它们的陷阱自己用
-            // `focus-control` 把 Tab 全程包办了；`for` 循环里的行按钮没法从外部按
-            // 下标取焦，所以这里只能放行、让原生遍历来走。）
-            // 只在对话框开着且无修饰键时放行：画布上的 Tab（视图切换）与其它
-            // 对话框的行为一律不变；Esc 也不在这里处理（陷阱先接住并 `accept`）。
             if (root.sound-library-open
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
                 && (event.text == "\u{9}" || event.text == "\u{19}")) {
                 return reject;
             }
-            // 任一模态开着时，DAW 快捷键**放行**（reject），不走下面的
-            // `trigger-shortcut` 与各条界面层开关 —— `T-FIX-219` 的导出对话框守卫
-            // 推广到全部六只模态（导出 / 音源管理 / 缺音源救援 / 另存为模板 /
-            // 人性化 / 鼓机）：它们共用同一条漏键路径（按钮格 `reject` → 陷阱
-            // `reject` → 冒泡到本 `key-handler` → `trigger-shortcut` 当成画布
-            // 工具切换吃掉）。
-            //
-            // （rebase：219 的导出单臂已删 —— 本集中守卫覆盖导出在内，见回执 §3。）
-            // 为什么集中一处（路线 A）：六只模态的漏键机制完全相同，逐只加 `if` 臂
-            // 会把同一张键表抄六遍 —— 下一只模态、下一个新快捷键都要改六处，正是
-            // 219 只修一只、其余五只继续漏的根源。以后：
-            //   ① 新快捷键加进来时，把它同步进下面这张键表（与 T-FIX-219 同约定）；
-            //   ② 新模态加 `*-open` 标志时，把它同步进下面这张模态表。
-            // 只在任一模态开着且无修饰键时放行：`Esc` 不在这里处理（陷阱先接住并
-            // `accept`；焦点在弹窗外时宿主的 `Action::Cancel` 臂仍是兜底 ⇒ `Esc`
-            // 必须能下来）。`Tab` / `Backtab` 与 T-FIX-217 同理（放行给原生遍历）。
-            // 键表 = T-FIX-219 的那一份（`trigger-shortcut` + 界面层 `i` / `h` /
-            // `t` / `d` / `F3` / `F4` / `F7` / `F8` / `F9`）+ 扩表：宿主 `input.rs`
-            // 的 `resolve_logical` 第 1 步（`F5` / `F6`）与第 6 步（`Return`、
-            // Delete/Backspace、四方向键、`m` / `s` / `x` / `e` / `p` / `z`、
-            // `[` / `]`、`=` / `+` / `-`）消费的裸键。`F5` / `F6` 在第 1 步结算，
-            // 早于文本域 / IME 检查 —— 是最先结算的泄漏者（本处理器后半段那句
-            // "F5/F6 不受影响"说的是组字态下的 `accept` 分支，与本守卫无关）。
-            // （T-FIX-289 集中守卫 + T-FIX-305 扩表；两单判据互补，见各自回执。）
             if ((root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
@@ -2434,19 +1807,6 @@ export component MainWindow inherits Window {
                     || event.text == "=" || event.text == "+" || event.text == "-")) {
                 return reject;
             }
-            // T-FIX-2005492（F-01）：模态开着时，撤销 / 重做和弦（Ctrl/Cmd+Z、
-            // Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y）也必须被拦在宿主之外。裸键臂只覆盖
-            // 无修饰键的键（见上），带 Ctrl/Cmd 的和弦会穿过它直达 `trigger-shortcut`
-            // ⇒ `input.rs` 第 3 步把 `z` / `y` 解成 Undo/Redo，项目在弹窗后面被
-            // 静默改动。`shift` 不参与判定（撤销与重做都要拦）；`alt` 排除
-            // （`resolve_logical` 的 z/y 臂要求 alt=false，Alt 组合本来就到不了
-            // Undo/Redo）。`"\u{1a}"` / `"\u{19}"` 是 Windows/winit 上 Ctrl+Z /
-            // Ctrl+Y 以控制字符到达的形态（`from_text` 会把它折回字母；
-            // Backtab 虽同为 `"\u{19}"`，但它从不带 control，与 Ctrl+Y 可区分）。
-            // 范围只含撤销 / 重做：Ctrl/Cmd+S 是显式持久化（用户本意就是保存）、
-            // Ctrl/Cmd+F 只移焦点，都不在本票范围；时光机弹窗（`undo-tree-open`）
-            // 不在模态表里 —— 它本身就是撤销界面，Ctrl+Z 会刷新它自己的窗口，
-            // 改动可见而非静默。
             if ((root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
@@ -2458,11 +1818,6 @@ export component MainWindow inherits Window {
                     || event.text == "y" || event.text == "Y" || event.text == "\u{19}")) {
                 return reject;
             }
-            // T-FIX-1481：编曲视图有轨道时，**前进 Tab** 交给窗口级原生焦点遍历，
-            // 不再被 `trigger-shortcut` 的 ToggleView 吃掉 —— 轨道头 FocusScope 因此
-            // 进入 Tab 链；Shift+Tab 只在**焦点已经在轨道头**时同样放行（从轨道头退格），
-            // 其余位置的既有 Shift+Tab（切控制台页签）保持不变。
-            // 视图切换仍可走 F5/F6；这一格是本任务"纯键盘可达"的必要代价。
             let tab-forward = event.text == "\u{9}" && !event.modifiers.shift;
             let tab-back = event.text == "\u{19}"
                 || (event.text == "\u{9}" && event.modifiers.shift);
@@ -2473,21 +1828,10 @@ export component MainWindow inherits Window {
                 return reject;
             }
             let shortcut_handled = root.trigger-shortcut(event.text, event);
-            // T-FIX-1481：F2 / Shift+F10 是**关键路径**：宿主没消费就必须放行，
-            // ⛔ 不能落到末尾的裸 accept 静默吞掉；宿主无轨道时已弹可见提示。
             if (event.text == "\u{f705}"
                 || (event.text == "\u{f70d}" && event.modifiers.shift)) {
                 return shortcut_handled ? accept : reject;
             }
-            // ⭐ 审计 #20：组字期间**界面层不再追加判断**。
-            //
-            // 宿主的 `key-action`（`wire_keys` → `input.rs` 的 `resolve_logical`）是
-            // §7.2 的唯一判据: 文本域聚焦 + 合成中 ⇒ `ConsumedByIme`。但本处理器在它
-            // 之后还有自己一套 i / h / t / F3 / F7… 的**界面层**开关 —— 那几条不看
-            // 输入法状态, 于是"拼音还没上屏就按了 t"仍会把提示气泡翻掉。上面那行
-            // `trigger-shortcut` 已经把键交给了唯一判据, 这里只需在合成态收手。
-            // ⛔ 不是第二份状态机: 读的就是 `ImeState.composing`（`preedit-text` 的搬运）。
-            // F5 / F6 不受影响 —— 它们在 `resolve_logical` 第 1 步就结算, 早于合成态判定。
             if (ImeState.composing) {
                 return accept;
             }
@@ -2500,14 +1844,6 @@ export component MainWindow inherits Window {
                     || event.text == "5" || event.text == "b" || event.text == "B")) {
                 return accept;
             }
-            // [ADR-0074 R1] X / P 由 input.rs 解析表（ToggleMixer/ToggleEditor）唯一执行；
-            // Tab / Ctrl+T / Ctrl+Alt+M 同理 —— ⛔ 界面层不再重复执行同一键（双层键路已收敛）。
-            // T-FIX-2003218：宿主 `trigger-shortcut` 已消费（`shortcut_handled`）时，
-            // 界面层不再执行同键分支。此前 i / h / t / d / F3 / F4 / F7-F9 / Escape
-            // 各自还有一套界面层实现，导致同一键在宿主与界面各落一次（Cmd/Ctrl+Shift+H
-            // 既开时光机又翻热区，F7-F9 与解析器双落点，Escape 一次收多层）。
-            // 只在宿主没有消费时执行界面层兜底；修饰位门保证 Cmd+H / Cmd+F3 等
-            // 组合不被界面层当成裸键消费。
             if (!shortcut_handled) {
                 if (!event.modifiers.control && !event.modifiers.meta && !event.modifiers.alt) {
                     if (event.text == "i" || event.text == "I") {
@@ -2515,8 +1851,6 @@ export component MainWindow inherits Window {
                         root.zone-toggle("browser");
                         return accept;
                     }
-                    // 钢琴卷帘自己的 Q / H 标注：只在下部控制台正显示卷帘页签时生效。
-                    // H 在卷帘外仍是架构热区透视开关（下面那条分支保持原语义）。
                     if (root.show-lower-dock && Theme.active-dock-tab == "pianoroll") {
                         if (event.text == "q" || event.text == "Q") {
                             root.open-quantize();
@@ -2535,20 +1869,11 @@ export component MainWindow inherits Window {
                         Theme.show-tooltips = !Theme.show-tooltips;
                         return accept;
                     }
-                    // F3 = 控制台「设备堆叠」标签直达，与 input.rs 的 SelectConsoleTab{3}
-                    // （--print-shortcuts 官方口径）一致。⛔ 不再是「混音控制台最大化」：
-                    // 命令面板 tab-stacked 的 shortcut 文案就是 F3（T-FIX-377），此前界面层
-                    // 这条臂与文案说的不是同一个动作；混音控制台最大化仍可走 Ctrl+Alt+M
-                    // （ToggleConsoleMaximize）与控制台最大化按钮。
                     if (event.text == Key.F3) {
                         root.show-lower-dock = true;
                         root.apply-dock-tab("stacked");
                         return accept;
                     }
-                    // F7/F8/F9 = 控制台三个页签直达，与 input.rs 的
-                    // SelectConsoleTab{0/1/2}（--print-shortcuts 官方口径）一致。
-                    // F3 的「设备堆叠」在上一个分支，同款写法（T-FIX-377）。
-                    // ⛔ 不再一律打开「最大化后的钢琴卷帘」（控件体检 §2.2）。
                     if (event.text == Key.F7) {
                         root.show-lower-dock = true;
                         root.apply-dock-tab("pianoroll");
@@ -2564,8 +1889,6 @@ export component MainWindow inherits Window {
                         root.apply-dock-tab("devices");
                         return accept;
                     }
-                    // [D] / [F4] 兑现页签 tooltip 承诺的绑定（控件体检 §2.3）：
-                    // 此前裸 d 与 F4 全仓无绑定，提示「承诺了做不到，比不写更伤」。
                     if (event.text == "d" || event.text == "D") {
                         root.show-lower-dock = true;
                         root.apply-dock-tab("devices");
@@ -2576,8 +1899,6 @@ export component MainWindow inherits Window {
                         return accept;
                     }
                 }
-                // 带 Ctrl/Meta/Alt 的 UI-only 键不是界面层裸键：放行给宿主/系统，
-                // ⛔ 不能用末尾的裸 accept 静默吞掉（Cmd+H 必须不被界面层消费）。
                 if ((event.modifiers.control || event.modifiers.meta || event.modifiers.alt)
                     && (event.text == "i" || event.text == "I"
                         || event.text == "h" || event.text == "H"
@@ -2589,60 +1910,40 @@ export component MainWindow inherits Window {
                     return reject;
                 }
                 if (event.text == Key.Escape) {
-                    // T-FIX-208：退出三选框开着时 `Esc` = 取消退出（回到工程），
-                    // 优先级最高 —— 用户在这个框上最可能反悔，绝不能让 Esc 穿透去关窗。
                     if (root.quit-confirm-open) {
                         root.quit-cancel();
                         return accept;
                     }
-                    // T-FIX-927：新建三选框开着时 `Esc` = 取消新建（回到工程），
-                    // 优先级与退出三选框同级 —— 用户在这个框上最可能反悔，绝不能让 Esc 穿透去关窗。
                     if (root.new-project-confirm-open) {
                         root.new-project-cancel();
                         return accept;
                     }
-                    // T-FIX-284：从模板新建三选框开着时 `Esc` = 取消，回到工程。
                     if (root.new-from-template-confirm-open) {
                         root.new-from-template-cancel();
                         return accept;
                     }
-                    // T-FIX-2005250（承接 T-FIX-250 / T-FIX-2004710）：打开工程保护
-                    // 三选框也走取消回调，与新建/退出/模板三选框同级；⛔ 不直接写属性。
                     if (root.open-project-confirm-open) {
                         root.open-project-cancel();
                         return accept;
                     }
-                    // T-FIX-2004182：启动选择器里的下载确认面板先于启动选择器本身收起。
                     if (root.startup-demo-confirm-open) {
                         root.startup-demo-confirm-cancel();
                         return accept;
                     }
-                    // T-FIX-2005047：启动选择器里的试听音源面板先于启动选择器本身收起
-                    //（与 T-FIX-2004182 的下载确认面板同理）；走取消回调，取消下载并收起面板。
                     if (root.startup-demo-sound-open) {
                         root.startup-demo-sound-cancel();
                         return accept;
                     }
-                    // 启动选择器开着时 `Esc` = 关闭选择器、回占位工程
-                    //（T-FIX-1480：⛔ 不再退出进程），先于下面的一切关闭动作。
                     if (root.startup-chooser-open) {
                         root.startup-cancel();
                         return accept;
                     }
-                    // T-FIX-250: window-level Esc fallback for every remaining `*-open`
-                    // switch. Dialogs first, then drawers. Each arm must be mutually
-                    // exclusive and `return accept` so one Esc closes only one surface.
                     if (root.recovery-prompt-open) { root.recovery-prompt-open = false; return accept; }
                     if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }
                     if (root.humanize-open) { root.humanize-open = false; return accept; }
-                    // T-FIX-2014289：鼓机步进网格是鼓机生成面板的子面板（从其内部打开、
-                    // 画在其上），Esc 先收它、第二次 Esc 再收鼓机生成面板；与 × 按钮
-                    // 共用 close-drum-pattern 回调（关面板并把焦点还给鼓机生成面板）。
                     if (root.drum-pattern-open) { root.close-drum-pattern(); return accept; }
                     if (root.drum-gen-open) { root.drum-gen-open = false; return accept; }
                     if (root.sound-library-open) { root.sound-library-open = false; return accept; }
-                    // T-FIX-2005047：缺音源「智能下载」对话框（T-FIX-2005008）压在救援面板
-                    // 之上（z 9680 > 9650），先于救援面板收起；走取消回调，回到手工救援页。
                     if (root.smart-download-open) { root.smart-download-cancel(); return accept; }
                     if (root.missing-sounds-open) { root.missing-sounds-open = false; return accept; }
                     if (root.audio-settings-open) { root.audio-settings-open = false; return accept; }
@@ -2657,29 +1958,15 @@ export component MainWindow inherits Window {
                     if (root.undo-tree-open) { root.undo-tree-open = false; return accept; }
                     if (root.help-manual-open) { root.help-manual-open = false; return accept; }
                     if (root.help-shortcuts-open) { root.help-shortcuts-open = false; return accept; }
-                    // T-FIX-2005250（承接 T-FIX-250 / T-FIX-2004710）：静音排查清单是
-                    // 对话框（z 9600），先于下方抽屉收起；与 × 按钮共用 close 回调。
                     if (root.silence-checklist-open) { root.silence-checklist-close(); return accept; }
                     if (root.onboarding-open) { root.onboarding-open = false; return accept; }
                     if (root.lessons-open) { root.lessons-open = false; return accept; }
-                    // T-FIX-231: the AI drawer must close through the same callback as
-                    // its in-place "close" button (`toggle-ai-drawer`), not by writing
-                    // `ai-drawer-open` directly.
                     if (root.ai-drawer-open) { root.toggle-ai-drawer(); return accept; }
-                    // T-FIX-916：宏面板（右侧抽屉）开着时 `Esc` 关它，与上面三选框同级
-                    // 的「最外层面板收尾」。只关面板 ⇒ 不改工程、不进撤销栈、不顺带
-                    // 取消正在进行的手势（那走 host.rs 的 Action::Cancel，第二次 Esc）。
-                    // 与 × 按钮写同一个 `macro-panel-open`，不另立真相源。
                     if (root.macro-panel-open) {
                         root.macro-panel-open = false;
                         return accept;
                     }
-                    // T-FIX-2005047：MCP 控制面状态面板（T-FIX-2005132）；与 × 按钮写同一个
-                    // `mcp-panel-open`，不另立真相源。
                     if (root.mcp-panel-open) { root.mcp-panel-open = false; return accept; }
-                    // T-FIX-2003218：一次 Escape 只收一层。旧写法把模板选择器 / 另存为
-                    // 模板 / 命令面板 / 热区四个属性在同一次按键里一起写 false，等于
-                    // 一次 Esc 关多层；这里按「最外层优先」逐层早退，第二次 Esc 才收下一层。
                     if (root.template-chooser-open) {
                         root.template-chooser-open = false;
                         return accept;
@@ -2710,13 +1997,6 @@ export component MainWindow inherits Window {
             accept
         }
 
-        // ⭐ 审计 P1-4：信息类提示条**自己收走**（错误类常驻，直到用户点掉或下一次
-        // 动作改写它）。⛔ 不是视觉元素 ⇒ 不参与布局，放在布局之前声明。
-        // ⚠ T-FIX-64 实测更正：横幅的可见条件是「有文案」（见下方 `toast-banner`
-        // 的 `if`），只收 `show-floating-toast` **收不走横幅** —— 旧写法触发后
-        // 文案还在、横幅照挂，自动收走从来没真正生效过。收走必须**清文案**；
-        // 计时条件也随之改成只看文案与错误级（不看那个各写入口径不一的显位），
-        // 于是无论哪条路径写的信息级提示都在 4 秒后真的消失。
         Timer {
             interval: 4s;
             running: root.toast-message != "" && !root.toast-is-error;
@@ -2733,7 +2013,6 @@ export component MainWindow inherits Window {
             padding: 0px;
             spacing: 0px;
 
-            // 1. TOP TRANSPORT HEADER BAR
             TransportHeaderBar {
                 show-browser: root.show-left-inspector;
                 show-clipmatrix: root.show-clip-matrix;
@@ -2742,9 +2021,7 @@ export component MainWindow inherits Window {
                 active-tool: root.active-tool-name;
                 is-playing: root.is-playing;
                 is-recording: root.is-recording;
-                // ⭐ T-FIX-2005061：预备拍档位下传走带栏按钮（镜面，见 transport_bar.slint）。
                 count-in-bars: root.count-in-bars;
-                // ⭐ T-FIX-2006051：输入监听开关＋状态文本镜面（宿主唯一写者）。
                 input-monitor-enabled: root.input-monitor-enabled;
                 input-monitor-status: root.input-monitor-status;
                 record-count-in-visible: root.record-count-in-visible;
@@ -2755,15 +2032,12 @@ export component MainWindow inherits Window {
                 record-gap-max-ms: root.record-gap-max-ms;
                 record-gap-ratio: root.record-gap-ratio;
                 is-looping: root.is-looping;
-                // ⭐ T-FIX-889：循环区间只读读数（根 → 走带栏单向）。
                 cycle-range-readout: root.cycle-range-readout;
                 cycle-range-readout-width: root.cycle-range-readout-width;
                 metronome-on: root.metronome-on;
                 metronome-volume: root.metronome-volume;
                 timecode-text: root.timecode-text;
-                // T-FIX-2005575：活顶栏只读分支读数接会话/提交图谱真值。
                 branch-name: root.branch-name;
-                // T-FIX-2005410：Punch 打点状态下传（走带配置投影，见 host::sync_punch_view）。
                 punch-in-ticks: root.punch-in-ticks;
                 punch-out-ticks: root.punch-out-ticks;
                 bpm-val: root.bpm-val;
@@ -2777,13 +2051,6 @@ export component MainWindow inherits Window {
                 hide-brand: root.transport-hide-brand;
                 hide-tips: root.transport-hide-tips;
                 hide-cmd: root.transport-hide-cmd;
-                // 窄窗分档（F1/F2）：判据是上方 `transport-*` 四个布尔 —— 绑 Window
-                // 自身宽度（与 `compact` 同款形态），在这里只把布尔传进走带栏。
-                // ⛔ 历史教训（源码见 git 历史 95e1c16）：上一轮接的是 Rust 心跳单向
-                // 注入的 `window-w`，实测注入没有到达本组件、紧凑分支全是死路；而把
-                // 窗口宽度在**布局内**当判据会触发 `layoutinfo-h` 绑定环。两条死路
-                // 都不要再走：宽度只许在 Window 根上读（`self.width` 绑定），栏内
-                // 一律只读传进来的布尔。
 
                 toggle-zone(z) => {
                     if (z == "browser") { root.show-left-inspector = !root.show-left-inspector; }
@@ -2797,26 +2064,16 @@ export component MainWindow inherits Window {
                     root.edit-tool-selected(t);
                 }
                 toggle-play() => { root.toggle-play(); }
-                // T-FIX-1914：停止键在 TransportHeaderBar 上接到 MainWindow 的 stop
-                // （宿主 on_stop = Stop + SeekTicks(0)），⛔ 不能只转发 toggle-play。
                 stop() => { root.stop(); }
                 toggle-rec() => { root.toggle-record(); }
                 toggle-record => { root.toggle-record(); }
-                // T-FIX-2005410：Punch IN/OUT/Clear 转发到 MainWindow（宿主 edit_punch_markers）。
                 set-punch-in() => { root.set-punch-in(); }
                 set-punch-out() => { root.set-punch-out(); }
                 clear-punch() => { root.clear-punch(); }
-                // ⭐ T-FIX-2005061：走带栏预备拍按钮 → 与菜单/快捷键同一个
-                // `command-execute("transport-count-in")` 分派点（`Action::ToggleCountIn`），
-                // ⛔ 不另写 toggle 逻辑。
                 cycle-count-in => { root.command-execute("transport-count-in"); }
-                // ⭐ T-FIX-2006051：走带栏监听按钮 → 与菜单同一个
-                // `command-execute("transport-input-monitor")` 分派点，⛔ 不另写 toggle 逻辑。
                 toggle-input-monitor => { root.command-execute("transport-input-monitor"); }
-                // ⭐ T-FIX-918：顶栏 MIDI 入口 → 同一命令落点（与文件菜单同一条）。
                 midi-entry => { root.command-execute("midi-quickstart"); }
                 toggle-loop() => { root.transport-toggle-loop(); }
-                // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }
                 toggle-metronome() => { root.toggle-metronome(); }
                 marker-add => { root.marker-add(); }
@@ -2829,18 +2086,12 @@ export component MainWindow inherits Window {
                 set-metronome-volume(value) => { root.set-metronome-volume(value); }
                 rewind() => { root.transport-rewind(); }
                 revert-to-last-commit => { root.revert-to-last-commit(); }
-                // T-FIX-1158：主工作区默认面的打开入口复用既有 open-project。
                 open-project() => { root.open-project(); }
-                // T-FIX-676：顶栏保存按钮复用 MainWindow 既有 save-project（同 Ctrl+S）。
                 save-project() => { root.save-project(); }
-                // T-FIX-2005384：走带栏撤销 / 重做按钮 → 与菜单、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
-                // 同一个命令落点；可用状态由 root.undo-can-*（UndoPort 历史）单向传入。
                 undo-can-undo: root.undo-can-undo;
                 undo-can-redo: root.undo-can-redo;
                 undo-step() => { root.undo-step(); }
                 redo-step() => { root.redo-step(); }
-                // ⭐ T-FIX-1162：顶栏导出三键转发到与原生菜单**同一个**命令分派点，
-                // ⛔ 不另写导出实现。
                 open-export-wav() => { root.command-execute("open-export-wav"); }
                 export-midi() => { root.command-execute("export-midi"); }
                 export-stems() => { root.command-execute("export-stems"); }
@@ -2848,11 +2099,8 @@ export component MainWindow inherits Window {
                 export-stems-exporting: root.export-stems-exporting;
                 cancel-stems-export() => { root.command-execute("cancel-stems-export"); }
                 change-bpm(b) => { root.transport-set-bpm(b); }
-                // T-FIX-2001986：顶栏 BPM 敲入 → 主窗口 bpm-commit → 宿主 wire_bpm_commit
                 bpm-commit(text) => { root.bpm-commit(text); }
-                // ⭐ T-FIX-2006184：顶栏时间码敲入 → 主窗口 → 宿主 wire_timecode_commit
                 timecode-commit(text) => { root.timecode-commit(text); }
-                // T-FIX-2005381：走带栏拍号敲入 → 主窗口 → 宿主 wire_time_signature_commit
                 time-signature-commit(text) => { root.time-signature-commit(text); }
                 change-scale(s) => { root.transport-set-scale(s); }
                 hot-swap-buffer(smp) => {
@@ -2883,7 +2131,6 @@ export component MainWindow inherits Window {
                         Theme.active-dock-tab = "mixer";
                         root.left-panel-tab = "inspector";
                     } else {
-                        // Default Persona: tranquil clean workspace, side & dock panels collapsed by default
                         root.show-left-inspector = true;
                         root.show-clip-matrix = false;
                         root.show-control-room = false;
@@ -2896,36 +2143,18 @@ export component MainWindow inherits Window {
                 toggle-hotspots() => { root.show-hotspots = !root.show-hotspots; }
             }
 
-            // Top-to-Workspace Divider
             Rectangle {
                 height: 1px;
                 background: Theme.border-subtle;
             }
 
-            // 2. MIDDLE MAIN WORKSPACE (Zone A + Zone B + Zone C + Zone D)
-            // T-FIX-131：`if` 改为 `visible:` 门控（与弹窗同理）—— `if` 内声明的 id
-            // 在组件作用域不可见，`MainWindow` 够不到左栏实例 `left-panel`，搜索取焦
-            // 只能走 `changed` 脉冲（实测：绑定惰性求值，处理器不触发，见
-            // `tests/search_focus_key.rs`）。隐藏时以 max-height 压到 0 高
-            // （`vertical-stretch` 在最大化时本已是 0），不占布局空间（与 `if` 等价）；
-            // 子元素不可见 ⇒ 不画像素、不入运行树。
             HorizontalLayout {
-                // T-FIX-130: 总览全屏时整行离场（零高不够——布局仍按内容最小高占位）。
                 visible: !root.console-maximized && !root.song-overview-fullscreen;
                 spacing: 0px;
                 vertical-stretch: (root.console-maximized || root.song-overview-fullscreen) ? 0 : Tokens.workspace-stretch;
-                // 最大化时行高必须压到 0：`max-height` 单独压不住，布局以内容最小高
-                // （154px）为底 —— `min` 盖过 `max`（实测：只写 max-height 时控制台顶栏
-                // 只上移到 y=243 而不是 y=89）。`154px` 是左栏的内容最小高（子页签条
-                // 34px + 检查器/浏览器最小高 120px，见 `left_panel.slint`）；若那两处改了，
-                // 这里必须跟着改（`tests/console_maximize.rs` 把最大化顶栏钉在 y=89）。
                 min-height: (root.console-maximized || root.song-overview-fullscreen) ? 0px : 154px;
                 max-height: (root.console-maximized || root.song-overview-fullscreen) ? 0px : 100000px;
 
-                // Zone A: Dual Inspector & Browser (Left, Resizable [min: 200px, max: 380px])
-                // T-FIX-131：`if` 改为 `visible:` 门控（与弹窗同理）—— `if` 内声明
-                // 的 left-panel 在组件作用域不可见，focus-sidebar-search() 无法引用；
-                // 隐藏时 panel-width 压到 0，不占布局空间（与 `if` 等价）。
                 left-panel := ZoneBrowserAndInspector {
                     visible: root.show-left-inspector;
                     panel-width: root.show-left-inspector ? root.left-panel-width : 0px;
@@ -2986,8 +2215,6 @@ export component MainWindow inherits Window {
                     sfz-report-bound: root.track-sfz-report-bound;
                     sfz-report-lines: root.track-sfz-report-lines;
                     sfz-report-issues: root.track-sfz-report-issues;
-                    // T-FIX-567：总线通道条读主控事实源（与主控通道条 / 下坞推子同源），
-                    // ⛔ 不再有"左栏推子 <=> 下坞推子"那份只改数字的本地假状态网。
                     bus-volume-fraction: root.master-volume-fraction;
                     bus-volume-display: root.master-volume-display;
                     bus-pan-value: root.master-pan-value;
@@ -3005,7 +2232,6 @@ export component MainWindow inherits Window {
                     track-instrument-apply(t-id, inst, label) => { root.track-instrument-apply(t-id, inst, label); }
                     mixer-fader-grab(idx, y) => { root.mixer-fader-grab(idx, y); }
                     mixer-fader-drag(idx, y) => { root.mixer-fader-drag(idx, y); }
-                    // T-FIX-2004160：Shift 细调 / 键盘步进 / 数值输入（三条都汇到宿主同一落点）。
                     mixer-fader-drag-shift(idx, y, fine) => { root.mixer-fader-drag-shift(idx, y, fine); }
                     mixer-fader-step(idx, units) => { root.mixer-fader-a11y-step(idx, units); }
                     mixer-fader-text(idx, text) => { root.mixer-fader-text(idx, text); }
@@ -3015,7 +2241,6 @@ export component MainWindow inherits Window {
                     mixer-pan-drag(idx, x) => { root.mixer-pan-drag(idx, x); }
                     mixer-pan-release(idx) => { root.mixer-pan-release(idx); }
                     mixer-pan-reset(idx) => { root.mixer-pan-reset(idx); }
-                    // T-FIX-567：总线推子 / 声像旋钮走既有主控手势链（同一投影与 Op 提交）。
                     mixer-master-fader-grab(y) => { root.mixer-master-fader-grab(y); }
                     mixer-master-fader-drag(y) => { root.mixer-master-fader-drag(y); }
                     mixer-master-fader-release() => { root.mixer-master-fader-release(); }
@@ -3032,7 +2257,6 @@ export component MainWindow inherits Window {
                     insert-remove(slot_index) => { root.insert-remove(slot_index); }
                 }
 
-                // Zone A-to-B/C Resizing Splitter Bar
                 if root.show-left-inspector : Rectangle {
                     width: 5px;
                     background: transparent;
@@ -3054,12 +2278,10 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Zone B: Hybrid Clip Matrix Drawer (Resizable [min: 180px, max: 360px])
                 if root.show-clip-matrix : HybridClipMatrixDrawer {
                     panel-width: root.clip-matrix-width;
                     tracks: root.tracks;
                     selected-track-id: root.selected-track-index;
-                    // ⭐ T-FIX-823：矩阵的场景按钮、当前场景与启动回执都来自根上同一份注入。
                     scenes: root.scene-names;
                     current-scene-index: root.current-scene-index;
                     scene-launch-status: root.scene-launch-status;
@@ -3073,7 +2295,6 @@ export component MainWindow inherits Window {
                     execute-action(id) => { root.command-execute(id); }
                 }
 
-                // Zone B-to-C Resizing Splitter Bar
                 if root.show-clip-matrix : Rectangle {
                     width: 5px;
                     background: transparent;
@@ -3095,15 +2316,10 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Zone C: 中央主视图 —— Arrangement / Session **互斥**（T-FIX-223）。
-                // ⚠ 两个分支必须同时存在：只翻 `arrangement-view` 而界面没有消费方时，
-                //   画面停在编曲视图、宿主的四处 `if !arrangement-view { return }` 却已
-                //   生效 ⇒ 看得见的剪辑删不掉（ISS-MWTUMQ6G-24FC2B）。
                 if root.arrangement-view : arrangement_view := ArrangementViewport {
                     horizontal-stretch: 1;
                     headers-width <=> root.track-headers-width;
                     show-chord-track <=> root.show-chord-track;
-                    // T-FIX-2005447：编排层吸附设置双向绑定（纯视图态，宿主只读）。
                     arr-snap-enabled <=> root.arr-snap-enabled;
                     arr-grid-note <=> root.arr-grid-note;
                     tracks: root.tracks;
@@ -3114,10 +2330,8 @@ export component MainWindow inherits Window {
                     ticks-per-pixel: root.roll-ticks-per-pixel;
                     playhead-px: root.playhead-px;
                     is-looping: root.is-looping;
-                    // T-FIX-2007944：缩放滑块位置读根属性（宿主唯一写点同步）。
                     zoom-h-fraction: root.zoom-h-fraction;
                     zoom-v-fraction: root.zoom-v-fraction;
-                    // ⭐ D1/D2：把引擎实时电平与播放态喂给轨道行电平柱（混音台早就用同一份数据）。
                     meter-levels: root.track-meter-levels;
                     is-playing: root.is-playing;
                     bar-positions: root.bar-positions;
@@ -3137,18 +2351,14 @@ export component MainWindow inherits Window {
                     grid-subdiv-per-beat: root.grid-subdiv-per-beat;
                     cycle-start-px: (root.cycle-start-ticks / max(1, root.roll-ticks-per-pixel)) * 1px;
                     cycle-end-px: (root.cycle-end-ticks / max(1, root.roll-ticks-per-pixel)) * 1px;
-                    // 轨道行几何 / 内容高 / 横向滚动：全部来自投影（同一份事实源）。
                     track-ys: root.track-ys;
                     track-heights: root.track-heights;
-                    // ⭐ T-FIX-232：重排手势态（根 → 视图单向；宿主写根属性，视图只读）。
                     track-reorder-active: root.track-reorder-active;
                     track-reorder-index: root.track-reorder-index;
                     track-reorder-preview-index: root.track-reorder-preview-index;
                     track-reorder-preview-y: root.track-reorder-preview-y;
                     sheet-height: root.arrangement-sheet-height;
                     scroll-y <=> root.arrangement-scroll-y;
-                    // ⭐ T-FIX-227：自动化泳道接进**活**编曲视图（修前 `arrangement.slint`
-                    //   里 `automation` 命中 0 ⇒ 9 个投影属性只写不读、Ctrl+Shift+A 无变化）。
                     automation-visible: root.automation-visible;
                     automation-lane-target-keys: root.automation-lane-target-keys;
                     automation-lane-track-indexes: root.automation-lane-track-indexes;
@@ -3163,7 +2373,6 @@ export component MainWindow inherits Window {
                     automation-lane-folded: root.automation-lane-folded;
                     automation-path-commands: root.automation-path-commands;
                     scroll-x: root.roll-scroll-x * 1px;
-                    // ⭐ T-FIX-860：横向滚动条的内容总长与拖动回调（宿主已就绪）。
                     content-px: root.arrangement-content-px * 1px;
                     selected-clip-ulid: root.selected-clip-ulid;
                     selected-clip-ulids: root.selected-clip-ulids;
@@ -3182,39 +2391,24 @@ export component MainWindow inherits Window {
                     clip-drag-preview-track-y: root.clip-drag-preview-track-y;
                     timeline-block-selected: root.timeline-block-selected;
                     timeline-block-primary: root.timeline-block-primary;
-                    // T-FIX-110：把时间线可见宽报给根（本元素在 `if !console-maximized`
-                    // 里面，条件元素里的 id 无法从根作用域引用 ⇒ 只能自下而上报）。
                     timeline-width-changed(w) => { root.arrangement-timeline-px = w; }
 
                     select-track(t-id) => {
                         root.selected-track-index = t-id;
                         root.track-selected(t-id);
                     }
-                    // ⭐ T-FIX-232：包头手势的直接选轨（死文件同款 0-based 下标 ⇒ 根 `track-select`
-                    // ⇒ 宿主 `wire_track_select`）。与 `select-track` 的迂回路并存：后者经
-                    // `track-selected`，其宿主落点只在产品进程接线，测试装配里不跑。
                     track-select(idx) => { root.track-select(idx); }
-                    // T-FIX-1481：轨道头焦点 → 根读数（Tab / 点击进入时更新）。
                     track-header-focus-changed(index) => {
                         root.arrangement-focused-track-header = index;
                         root.track-header-keyboard-focus(index);
                     }
-                    // T-FIX-1481：F2 / Shift+F10 的请求送进子组件；子组件 changed 里
-                    // 复用既有内联编辑 / 右键菜单落点。
                     track-rename-request-serial: root.track-rename-request-serial;
                     track-rename-request-index: root.track-rename-request-index;
                     track-context-menu-serial: root.track-context-menu-serial;
                     track-context-menu-index: root.track-context-menu-index;
-                    // T-FIX-195：轨道头内联改名确认 → 根 `track-rename`（宿主既有
-                    // `wire_track_rename` 提交 `Op::SetTrackName`）。
                     track-rename(idx, new-name) => { root.track-rename(idx, new-name); }
-                    // T-FIX-2004668（返工 T-FIX-451）：片段右键“重命名”确认 → 根回调 →
-                    // 宿主提交 `Op::SetClipName`。
                     clip-rename(clip-id, new-name) => { root.clip-rename(clip-id, new-name); }
-                    // T-FIX-2005576：片段右键“应用片段增益” → 根回调 → 宿主 SetClipGain。
                     clip-gain-apply(clip-id, gain-text) => { root.clip-gain-apply(clip-id, gain-text); }
-                    // ⭐ T-FIX-227：泳道点击的落点是宿主既有 `wire_automation_lane_click`。
-                    // ⭐ T-FIX-1438：Shift+单击新增的落点是宿主 `wire_automation_lane_add_point`。
                     automation-lane-add-point(x, y) => { root.automation-lane-add-point(x, y); }
                     automation-lane-click(x, y) => { root.automation-lane-click(x, y); }
                     automation-lane-cycle-write-mode(lane_index) => { root.automation-lane-cycle-write-mode(lane_index); }
@@ -3252,7 +2446,6 @@ export component MainWindow inherits Window {
                     zoom-h-slider(fraction) => { root.zoom-h-slider(fraction); }
                     zoom-v-slider(fraction) => { root.zoom-v-slider(fraction); }
                     arrangement-scroll-to(target) => { root.arrangement-scroll-to(target); }
-                    // ⭐ T-FIX-234：片段手势（拖动 / 双击 / 空白新建）与两个草稿属性。
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }
                     clip-fade-step(ulid, side) => { root.clip-fade-handle-step(ulid, side); }
                     clip-fade-drag-grab(ulid, edge, x) => { return root.clip-fade-drag-grab(ulid, edge, x); }
@@ -3274,7 +2467,6 @@ export component MainWindow inherits Window {
                     cycle-range-cancel() => { root.cycle-range-cancel(); }
                     clip-trim-cancel() => { root.clip-trim-cancel(); }
                     clip-ulid-at(x, y) => { return root.clip-ulid-at(x, y); }
-                    // ⭐ T-FIX-232：轨道头手势（高度 / 重排）转发到根回调（宿主已接线）。
                     track-height-grab(idx, y) => { root.track-height-grab(idx, y); }
                     track-height-drag(idx, y) => { root.track-height-drag(idx, y); }
                     track-height-release(idx) => { root.track-height-release(idx); }
@@ -3297,11 +2489,6 @@ export component MainWindow inherits Window {
                     execute-action(id) => { root.command-execute(id); }
                 }
 
-                // Session 视图：同一格（`horizontal-stretch: 1`），与编曲视图互斥。
-                // 输入全部来自宿主的既有注入（场景名 / 轨道名 / 场景色标 / 当前场景 /
-                // 启动回执），⛔ 不在界面里自造数据；两个动作都转发到根回调，落点分别是
-                // `host::wire_scene_launch` 与 `host::wire_view_callbacks` 的
-                // `back-to-arrangement`（写 `arrangement-view = true`）。
                 if !root.arrangement-view : SessionView {
                     horizontal-stretch: 1;
                     scenes: root.scene-names;
@@ -3323,7 +2510,6 @@ export component MainWindow inherits Window {
                     back-to-arrangement => { root.back-to-arrangement(); }
                 }
 
-                // Zone C-to-D Resizing Splitter Bar
                 if root.show-control-room : Rectangle {
                     width: 5px;
                     background: transparent;
@@ -3345,7 +2531,6 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Zone D: Right Control Room & Master Loudness Meter (Resizable [min: 160px, max: 300px])
                 if root.show-control-room : ControlRoomMeters {
                     panel-width: root.control-room-width;
                     lufs-integrated: root.lufs-integrated;
@@ -3366,7 +2551,6 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // Workspace-to-Dock Resizing Splitter Bar (min: 200px, max: 480px)
             if (root.show-lower-dock && !root.console-maximized && !root.song-overview-fullscreen) : Rectangle {
                 height: 5px;
                 background: transparent;
@@ -3387,13 +2571,6 @@ export component MainWindow inherits Window {
                     mouse-cursor: MouseCursor.row-resize;
                     moved => {
                         let delta = self.mouse-y - self.pressed-y;
-                        // 拖拽上下限**必须与渲染侧同一套数**（渲染侧在下方 `dock-height:
-                        // Math.max(200px, Math.min(lower-dock-height, window-h - 420px))`）。
-                        // 2026-11-19 实机复核发现两边各说各话：拖拽按 `window-h - 320` 封顶、
-                        // 下限 180，渲染却按 `window-h - 420` 封顶、下限 200 ⇒ 拖到接近底部的
-                        // 那 100px（以及最低的 20px）里**存值在变、面板不动**，手感发黏，
-                        // 往回拖还得先把这段死区走完才见反应。
-                        // 现在两边都取 `window-h - 420` / 200px：一次拖拽 = 一次可见位移。
                         let max-h = Math.max(200px, Math.min(480px, root.window-h - 420px));
                         root.lower-dock-height = Math.min(max-h, Math.max(200px, root.lower-dock-height - delta));
                     }
@@ -3404,7 +2581,6 @@ export component MainWindow inherits Window {
             }
 
 
-            // ⭐ T-FIX-2005371：常驻输入监听条（编辑面/音频设置面板之外也能看见开关与电平）。
             InputMonitorBar {
                 enabled: root.input-monitor-enabled;
                 armed: root.input-monitor-armed;
@@ -3418,18 +2594,11 @@ export component MainWindow inherits Window {
                 retry => { root.input-monitor-retry(); }
             }
 
-            // 3. BOTTOM UNIFIED MULTI-MODAL DOCK (Resizable Height & Fullscreen Maximize)
             if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : lower-dock := UnifiedLowerDock {
-                // ⭐ T-FIX-2005323：EQ / 波形表默认值走 MainWindow 的 in-out 副本，
-                // 双向绑定 ⇒ 宿主 setter 与下舱手势写同一份状态；默认仍是 64 / 4800 / 2.4。
-                // T-FIX-2005327：静态设备卡读数已删除，参数值走 `device-params`。
                 device-bypass-all() => { root.device-bypass-all(); }
-                // T-FIX-566：后台打开工程的加载行 —— 活帧下坞里可见、可取消。
                 open-project-loading: root.open-project-loading;
                 open-project-status: root.open-project-status;
                 cancel-open-project => { root.cancel-open-project(); }
-                // ⭐ T-FIX-2005027：采样库安装行 —— 活下坞的安装行与死掉的
-                // ConsoleTabs 块（`:4514-4525`）透传同一份投影与回调。
                 sample-library-download-visible: root.sample-library-download-visible;
                 sample-library-installed: root.sample-library-installed;
                 sample-library-notice: root.sample-library-notice;
@@ -3441,15 +2610,8 @@ export component MainWindow inherits Window {
                 sample-library-download-drain-requested => {
                     root.sample-library-download-drain-requested();
                 }
-                // ⭐ T-FIX-215：下坞 MONO 与控制室共用**同一份**状态。修前这里没绑，
-                //   下坞有独立 `master-mono`：先用控制室开 MONO，下坞按钮仍显示灭，
-                //   点它会把按钮点亮却把实际监听关掉（灯与声音相反）。
                 master-mono: root.control-room-mono;
-                // T-FIX-2005429：主静音镜面来自工程主总线 mute（宿主 apply_view 写入
-                // root.master-mute）；下坞按钮只发 master-mute-toggle，不本地翻状态。
                 master-mute: root.master-mute;
-                // T-FIX-2006362：主独奏镜面来自工程主总线 solo（宿主 apply_view 写入
-                // root.master-solo）；下坞按钮只发 master-solo-toggle，不本地翻状态。
                 master-solo: root.master-solo;
                 asset-pool-names: root.asset-pool-names;
                 asset-pool-kinds: root.asset-pool-kinds;
@@ -3460,44 +2622,8 @@ export component MainWindow inherits Window {
                 console-maximized: root.console-maximized;
                 piano-roll-grid-height-changed(h) => { root.piano-roll-grid-height = h; }
                 piano-roll-grid-width-changed(w) => { root.piano-roll-grid-width = w; }
-                // ⭐ T-FIX-998：宿主已按 ViewState 写入真实发送电平（无发送时空数组）。
                 send-gain-labels: root.send-gain-labels;
                 send-destination-names: root.send-destination-names;
-                // ⚠ 本轮试过把这里改成"按 root.height 封顶"或"工作区先让位"两种写法：
-                //   · 用 `root.height` 计算 ⇒ Slint 报 9 条 binding loop（高度互喂）；
-                //   · 给工作区行加 `min-height: 0px` ⇒ dock 被推到窗口底部，反而只剩标签行。
-                // 都不如原样。A1（纵向布局溢出）留给下一轮：需要一条**单向**的窗口高度信号
-                // （Rust 侧窗口 resize 事件写进属性），而不是在 .slint 里回读自己。
-                // ⚠ 本条本轮实测**无效**，已回退成原值（保留记录，避免下一轮重复走）：
-                //   · 用 `root.height` 计算 ⇒ Slint 报 9 条 binding loop；
-                //   · 用 Rust 单向注入的 `window-h` 封顶
-                //     `Math.max(180px, Math.min(lower-dock-height, window-h - 540px))`
-                //     ⇒ 构建通过、抓帧**逐像素零变化**：700px 高窗口下布局本来就把 dock
-                //     压到 ~195px，dock 不是瓶颈。
-                //   · 给工作区行加 `min-height: 0px` ⇒ dock 被推到底部，只剩标签行。
-                // ⭐ 2026-11-18 复查：上面两条记录里"dock 不是瓶颈"这条**是错的** ——
-                //   `crates/yeban-app/tests/ui_geometry_probe.rs` 在测试口里量到 700 高窗口下
-                //   dock 就是实打实的 320、编曲画布只剩 262（内容 422 ⇒ 只露 2.8 轨）。
-                // ⚠ 同轮试过 `Math.max(180px, Math.min(lower-dock-height, window-h - 500px))`：
-                //   测试口里读数正确（dock 320→200、画布 262→382），但**实机整块下坞消失**
-                //   （钢琴卷帘一起没），说明下坞内部内容有硬性最小高度，压到 180 时布局直接塌成 0。
-                //   ⇒ 想缩下坞必须**先**让卷帘/混音台的最小高可缩，再谈封顶；否则一行算式就会
-                //     把整个下坞弄没。本轮已回退，保留这条结论避免重复走。
-                // ⭐ 2026-11-19：A1 第一步 —— 只做「下坞给工作区让位」这一条**单向**封顶。
-                //   信号源是 Rust 侧窗口 resize 注入的 `window-h`（已有），⛔ 不回读 root.height
-                //   （那会 9 条 binding loop；见上面两条记录）。
-                //   · 保留 420px 给「顶栏 + 标签行 + 编曲画布」，下坞最多吃到 window-h - 420；
-                //   · 下限 240px：下坞内部硬性最小高 ≈ 标签栏 34 + 卷帘工具条 20 + 标尺 9
-                //     + 力度泳道 64 + 页脚 32 ≈ 169，再留出音符画布的最小可视行，
-                //     实测压到 180 时实机整块下坞会塌成 0，所以 240 起。
-                //   · 1920×1080 下算出来仍是 320（用户拖动值原样生效）⇒ 像素基线不变。
-                // ⭐ 2026-11-19 A1 第二步：下限 240 → 200px。依据是**重新量的固定高度**：
-                //   下坞内固定占用已经比上一轮小 —— 标签栏 34 + 卷帘工具行 28 + 力度泳道 44
-                //   ≈ 106（上一轮记的 169 是力度泳道仍为 64px 时的旧账）。留出 ~90px 音符画布
-                //   ⇒ 200px 起还剩 2 行可视，⛔ 不要再往 180 试：那一档实机塌成 0 的记录仍在。
-                // T-FIX-1130：卷帘顶部标尺占 18px（28px 工具行 + 18px 小节/拍号标尺）。
-                // 下坞在卷帘页补回这 18px，否则网格少一行、选中片段的音符会被裁掉
-                // （既有投影判据：选中片段必须整段可见）。
                 dock-height: Math.max(
                     200px,
                     Math.min(
@@ -3511,12 +2637,8 @@ export component MainWindow inherits Window {
                 tracks: root.tracks;
                 track-pan-values: root.track-pan-values;
                 master-pan-value: root.master-pan-value;
-                // ⭐ 混音台真实接线：通道条与主控电平取自引擎 SPSC（与轨道头/画布同一份），
-                // ⛔ 不再让下坞读 `TrackData.meter_peak` 那个永不更新的占位字段。
                 track-meter-levels: root.track-meter-levels;
                 track-meter-overs: root.track-meter-overs;
-                // T-FIX-2012544：实时电平表的 dBFS 文本与柱高同帧透传；下坞的
-                // `track-{i}-meter` / `mixer-master-meter` 用它们做 UIA ProgressBar 的值。
                 track-meter-peaks: root.track-meter-peaks;
                 master-meter-peak: root.master-meter-peak;
                 master-meter-l: root.master-meter-l;
@@ -3524,9 +2646,7 @@ export component MainWindow inherits Window {
                 master-meter-over: root.master-meter-over;
                 master-meter-over-click => { root.meter-over-clear(); }
                 track-volumes: root.track-volumes;
-                // ⭐ T-FIX-2005675：通道条链首 trim 读数（不同域，⛔ 不复用推子轴）。
                 track-trim-db: root.track-trim-db;
-                // T-FIX-2005121：混音台通道 EQ 的真实投影与写入面。
                 track-eq-rows: root.track-eq-rows;
                 mixer-eq-enable(index) => { root.mixer-eq-enable(index) }
                 mixer-eq-band-apply(index, band, gain, freq, q) => {
@@ -3534,21 +2654,9 @@ export component MainWindow inherits Window {
                 }
                 master-volume-db: Math.round((-60.0 + root.master-volume-fraction * 66.0) * 10.0) / 10.0;
                 master-volume-display: root.master-volume-display;
-                // ⭐ T-FIX-572：力度车道顶沿上报 —— 活卷帘（dock 内 `roll`）的
-                // `velocity-lane.y` 经本双向绑定进 `root.roll-velocity-lane-top`，宿主
-                // `velocity_lane_y`（host.rs）据它反解车道内 y。⛔ 不在宿主手写
-                // `height - 44` 第二份布局算术（`tool_matrix_wiring` 禁用常量表口径）。
-                // ⚠ 只能走回调：在 dock 实例块内写 `roll-velocity-lane-top: ...`
-                // 被解为“给 dock 设同名属性”（dock 没有这属性 ⇒ Unknown property）；
-                // `dock` 这个 id 在 `if` 块内、不可从 MainWindow 作用域读；
-                // `<=>` 将把右侧（root 默认 0px）当成源头、把 dock 侧的绑定吞掉。
-                // 所以由 dock 在值变化时把上报值推过来（测得与否见回执）。
                 lane-top-changed(v) => { root.roll-velocity-lane-top = v; }
-                // T-FIX-567：下坞总线推子读主控事实源，删掉那份双向绑定的本地假状态。
-                // 那份只改数字的本地状态。
                 selected-track-id: root.selected-track-index;
                 playhead-px: root.playhead-px;
-                // 真实钢琴卷帘：数据面 / 缩放 / 滚动 / 工具 / 选中全部来自同一份投影。
                 note-ulids: root.note-ulids;
                 note-labels: root.note-labels;
                 note-velocities: root.note-velocities;
@@ -3596,7 +2704,6 @@ export component MainWindow inherits Window {
                 device-live-notes: root.device-live-notes;
                 device-latencies: root.device-latencies;
                 device-track-label: root.device-track-label;
-                // 发送与轨路由（T-FIX-2002020）：活机架读同一份投影；MainWindow 属性/回调本就存在。
                 send-edge-ids: root.send-edge-ids;
                 send-gain-dbs: root.send-gain-dbs;
                 send-gain-min-db: root.send-gain-min-db;
@@ -3612,7 +2719,6 @@ export component MainWindow inherits Window {
                 routing-master-label: root.routing-master-label;
                 routing-delete-available: root.routing-delete-available;
                 routing-delete-reason: root.routing-delete-reason;
-                // 路由图（T-FIX-2005296）：节点与连线的可视编辑面。
                 routing-node-labels: root.routing-node-labels;
                 routing-node-ids: root.routing-node-ids;
                 routing-edge-labels: root.routing-edge-labels;
@@ -3682,8 +2788,6 @@ export component MainWindow inherits Window {
                 mixer-master-fader-a11y-step(units) => { root.mixer-master-fader-a11y-step(units); }
                 mixer-master-fader-a11y-set-value(value) => { root.mixer-master-fader-a11y-set-value(value); }
                 execute-action(id) => { root.command-execute(id); }
-                // T-FIX-2005327：设备卡两枚参数旋钮直接带设备身份回调宿主；
-                // ⛔ 不再有 `set-wt-*` / `set-eq-low-gain` 这类按设备名硬编码的旁路。
                 toggle-piano-step(r, s) => { root.piano-step-toggle(r, s); }
                 piano-key-clicked(key, row) => { root.piano-key-audition(key, row); }
                 select-note(id) => { root.piano-note-select(id); }
@@ -3701,7 +2805,6 @@ export component MainWindow inherits Window {
                 clicked(x, y, additive) => { root.clicked(x, y, additive); }
                 double-clicked(x, y) => { root.double-clicked(x, y); }
                 roll-marquee(x1, y1, x2, y2, additive) => { root.roll-marquee(x1, y1, x2, y2, additive); }
-                // ⭐ T-FIX-1127：卷帘走带光标 → 与编曲标尺同一个 host 定位入口。
                 roll-seek-bar(v) => { root.ruler-seek-bar(v); }
                 roll-seek(x) => { root.ruler-seek(x); }
                 roll-zoom-step(axis, zoom_in) => { root.roll-zoom-step(axis, zoom_in); }
@@ -3723,9 +2826,6 @@ export component MainWindow inherits Window {
                 piano-roll-wheel(dx, dy, shift, alt) => { root.piano-roll-wheel(dx, dy, shift, alt); }
             }
 
-            // ⭐ 审计 P0-1 / P0-3 / P0-4：**回执行**（布局里的一行，⛔ 不是绝对定位覆盖层
-            // —— 那会被 VerticalLayout 当行排到窗口外，见下方 toast 的实测注释）。
-            // 空读数时不存在 ⇒ 零像素 ⇒ 默认帧与 goldens 不变。
             if root.receipt-line != "" : Rectangle {
                 height: 24px;
                 background: Tokens.bg-panel;
@@ -3754,8 +2854,6 @@ export component MainWindow inherits Window {
                     overflow: TextOverflow.elide;
                 }
 
-                // SFZ 装载详情（T-FIX-2005131）：只在当前回执是 load-sfz 时出现。
-                // 面板内容全部来自已有 module-status 回执，空字段由宿主写明原因。
                 if root.sfz-load-details-available : Rectangle {
                     x: parent.width - 84px;
                     y: 0px;
@@ -3900,10 +2998,6 @@ export component MainWindow inherits Window {
                 }
 
 
-                // ⭐ T-FIX-2005213：导入回执的**两个动作**。只在 `import-audio` 成功
-                // 那一帧出现；点「放当前轨」= 放到当前音频轨，「新轨+播放头」= 新建
-                // 一条音频轨并在播放头摆放。两者都按 `module-audio-placement-clip`
-                // 的片段身份寻址（宿主唯一落点 `place_imported_audio_clip`）。
                 Rectangle {
                     x: parent.width - 32px - 82px - 4px - 64px;
                     y: 3px;
@@ -3973,7 +3067,6 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // ⭐ T-FIX-2005214：分轨导出成功后打开输出目录（只在宿主点亮时出现）。
                 if root.module-receipt-open-folder-visible : Text {
                     x: parent.width - 108px;
                     y: 0px;
@@ -3995,7 +3088,6 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // 收起（把四个读数清空；下一次动作又会写回来）。
                 Text {
                     x: parent.width - 32px;
                     y: 0px;
@@ -4034,11 +3126,6 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // 3.9 整曲多层总览图（底部、状态栏之上；T-FIX-130 重新挂载）。
-            //
-            // 折叠/展开由 root.song-overview-collapsed 决定（22 / 104 px，面板自身
-            // min-height == max-height ⇒ 不参与弹性分配）；只有全屏态 vertical-stretch: 1
-            // 才吃弹性高度（此时中段与控制台已塌掉）。
             if !root.console-maximized : SongOverviewPanel {
                 vertical-stretch: root.song-overview-fullscreen ? 1 : 0;
                 time-origin-x: root.song-overview-fullscreen ? 0px : Tokens.left-rail-width + 168px;
@@ -4096,7 +3183,6 @@ export component MainWindow inherits Window {
                 refresh-requested() => { root.song-overview-refresh(); }
             }
 
-            // 4. BOTTOM STATUS BAR (Real host-driven selection, save receipt, audio config)
             StatusBar {
                 selection: root.status-selection;
                 device: root.status-device;
@@ -4106,7 +3192,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Modals & Overlays
         CommandPaletteModal {
             is-open: root.show-cmd-palette;
             close-modal() => { root.show-cmd-palette = false; }
@@ -4141,32 +3226,12 @@ export component MainWindow inherits Window {
             close-overlay() => { root.show-hotspots = false; }
         }
 
-        // 浮层顺序：toast 必须在**所有**工作区内容之上。
-        //
-        // ⭐ 2026-11-16 实测修正：原来这里实例化 `ToastBanner`，宿主已经把文案写进了
-        // `toast-message`（stderr 有 `[yeban-app] toast: [剪贴板] 复制未生效…`），
-        // 但整帧差异恒为 **0 像素** ⇒ 组件那一层（`in-out` 双向属性 + 内部 `root` 重定向）
-        // 没有把文案画出来。这里改成**直接画在窗口上**的内联覆盖层：只有一条绑定
-        // （`text: root.toast-message`）与一个显隐条件，没有第二层属性转发，
-        // 因此"宿主写了文案"与"屏幕上有字"之间不再有可失效的环节。
-        // 9400 低于模态层（9500+）⇒ 弹窗开着时 toast 不会压到模态上。
-        // ⚠ **本轮实测结论（决定性）**：根级"绝对定位覆盖层"在这里**不是覆盖层**。
-        // 因为 root 的第一个子元素是 `VerticalLayout`，Slint 会把 root 的其余子元素也当作
-        // 该布局的行来排 —— 于是 `x:/y:` 被忽略、元素被压成布局行。用一个无条件显示的
-        // 260×40 品红探针实测：它没有落在 (20,200)，而是被拉成约 390×60 落在 (41,375)。
-        // 结论：当布局总高 > 窗口高时，任何**后声明**的行（toast/引擎错误条/模态）都被排到
-        // 窗口外 ⇒ 屏幕上 0 像素。这是"布局溢出"问题，不是绑定问题（属性读回确有文案）。
-        // 因此：toast 这条修复只有在「布局能塞进窗口」之后才看得见（见本轮报告的 A1 项）。
-        // 这里保留内联覆盖层写法（比原来的 ToastBanner 少一层 in-out 转发），⛔ 不再叠第三层。
         if root.show-floating-toast || root.toast-message != "" : Rectangle {
             z: 9400;
             x: root.width - (root.toast-action-visible ? 404px : 324px);
             y: 54px;
             width: root.toast-action-visible ? 390px : 310px;
             height: 34px;
-            // 底色必须**不透明**（2026-11-19 实测）：原先 `bg-void.with-alpha(0.96)`
-            // 有 4% 透明，浮在标尺上方时底下的「2 / 3」与缩放胶囊 `H− H+ V− V+`
-            // 会透进来，两行字叠在一起读不清 —— 这条浮层的唯一职责就是让人读到它。
             background: Tokens.bg-void;
             border-radius: 6px;
             border-width: 1px;
@@ -4203,9 +3268,6 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // ⭐ T-FIX-970：越界粘贴的一键定位入口 —— 仅当宿主给出动作时显示。
-                // 点它只发 `toast-locate-playhead`，由宿主走 commit_seek 到选中片段
-                // 起点并重试粘贴；⛔ Slint 侧不自己算 tick、不另存播放头镜像。
                 if root.toast-action-visible : Rectangle {
                     width: 104px;
                     height: 18px;
@@ -4243,10 +3305,6 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // 手动收起：清文案与常显位（⛔ 不另设"已关闭"布尔 —— 两个状态会互相打脸）。
-                // 收起键要**看得出是个按钮**（2026-11-19 实测）：原先底色是
-                // `skin-hairline`（白 7% alpha）压在深色浮层上几乎等于没有，实机里
-                // 只是一个深色圆斑、✕ 也读不出来 ⇒ 改成实底 `bg-lane2` + 1px 描边。
                 Rectangle {
                     width: 18px;
                     height: 18px;
@@ -4255,9 +3313,6 @@ export component MainWindow inherits Window {
                     background: Tokens.bg-lane2;
                     border-width: 1px;
                     border-color: Tokens.line;
-                    // T-FIX-235：收起键是真实可点控件，补与 LOOP 键相同的无障碍三件套；
-                    // action 与 TouchArea.clicked 同落点（清文案 + 关横幅），屏读器 /
-                    // 键盘用户才能收起提示。T-FIX-173 同型。
                     accessible-role: button;
                     accessible-id: "toast-dismiss-button";
                     accessible-label: @tr("关闭提示");
@@ -4291,17 +3346,12 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Visible Engine Error Banner
         if root.engine-error != "" : Rectangle {
             z: 9500;
             x: 16px;
             y: 52px;
             width: root.width - 32px;
             height: 36px;
-            // 质感打光：底色**不再**是整块红板（用户口径：视觉中心别花花绿绿、长时间看不累）。
-            // 改成"中性深色面板 + 左侧一条 3px 红标 + 红色细描边"：一样一眼看到，但不像报警灯。
-            // 非阻断（环境降级，如无输出设备）改用中性蓝标 + 常规描边：它不是"错误"，
-            // 播放静音但编辑/渲染/导出都正常，红报警会让人以为软件坏了。
             background: Tokens.bg-panel-alt.with-alpha(0.98);
             border-radius: 6px;
             border-width: 1px;
@@ -4316,14 +3366,9 @@ export component MainWindow inherits Window {
             }
             HorizontalLayout {
                 padding-left: 14px; padding-right: 10px; spacing: 10px;
-                // ⚠ 文案必须**关在盒子**里：曾经把 `Text` 直接放进按钮的 96px 矩形里而没给宽度 ⇒
-                // 英文（"Go to Sound Library Manager"）按固有宽度画出盒子，压到左边那句提醒上，
-                // 两句话叠在一起谁都读不清（用户截图报的就是这个）。
                 Rectangle {
                     horizontal-stretch: 1;
                     clip: true;
-                    // ⚠ 文字必须与底色**对比**（曾经写成本身 `skin-arm` ⇒ 红字压红底 = 看不见）。
-                    // 这条横幅存在的唯一意义就是让用户读到它。
                     Text {
                         width: parent.width; height: parent.height;
                         text: @tr("提醒：{}", root.engine-error);
@@ -4334,7 +3379,6 @@ export component MainWindow inherits Window {
                 }
                 Rectangle {
                     width: 112px; height: 22px; y: 7px; border-radius: 3px; clip: true;
-                    // 设备类提示给「去音源管理」没有意义（缺的是声卡，不是音源）。
                     visible: root.engine-error-blocking;
                     background: Tokens.skin-arm.with-alpha(0.22);
                     border-width: 1px;
@@ -4342,16 +3386,12 @@ export component MainWindow inherits Window {
                     accessible-role: button;
                     accessible-id: "engine-error-open-sound-library";
                     accessible-label: @tr("去音源管理");
-                    // T-FIX-182：⛔ 不直接 `sound-library-open = true` —— 那会跳过
-                    // `on_open_sound_library` 的五步准备与取焦（`host.rs` 的警告同款）。
                     accessible-action-default => { root.open-sound-library(); }
                     Text {
                         width: parent.width; height: parent.height;
                         text: @tr("去音源管理");
                         font-family: Tokens.font-ui; font-size: 10px; font-weight: 700; color: Tokens.ink-0;
                         horizontal-alignment: center; vertical-alignment: TextVerticalAlignment.center;
-                        // T-FIX-1498: fr 223px/ru 217px 在 112px 内不再省略号截断核心语义；
-                        // 22px 高按钮两行呈现完整译文。
                         wrap: word-wrap;
                     }
                     TouchArea {
@@ -4368,9 +3408,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // T-FIX-131：`if` 门控改为 `visible:` 门控 —— `if` 内声明的 id 在组件
-        // 作用域不可见，focus-* 函数无法引用；`visible: false` 的元素不入运行树、
-        // 不画像素（与 `if` 等价），且弹窗为绝对定位，不占布局空间。
         if root.export-stems-overwrite-prompt : Rectangle {
             z: 3;
             accessible-role: region;
@@ -4452,8 +3489,6 @@ export component MainWindow inherits Window {
             open-output-directory => { root.open-export-output-directory(); }
         }
 
-        // ⭐ 音频设置面板（T-FIX-71）：默认关着 ⇒ 默认帧不变；打开时宿主
-        // 刷新枚举并供数（`host::wire_audio_settings`）。
         audio-settings-dialog := AudioSettingsDialog {
             visible: root.audio-settings-open;
             z: 9600;
@@ -4524,7 +3559,6 @@ export component MainWindow inherits Window {
             disable => { root.disable-midi-output(); }
         }
 
-        // OTCP 音高校正（Hub #711）
         if root.otcp-open : OtcpDialog {
             z: 9600;
             x: 0px;
@@ -4546,7 +3580,6 @@ export component MainWindow inherits Window {
             deliver => { root.otcp-deliver(); }
         }
 
-        // 自动相位对齐（Hub #711）
         if root.phase-align-open : PhaseAlignDialog {
             z: 9600;
             x: 0px;
@@ -4564,7 +3597,6 @@ export component MainWindow inherits Window {
             cancel => { root.cancel-phase-align(); }
         }
 
-        // Visible Undo Tree Time-Machine Modal Dialog
         undo-tree-dialog := UndoTreeModal {
             visible: root.undo-tree-open;
             z: 9600;
@@ -4587,7 +3619,6 @@ export component MainWindow inherits Window {
             node-selected(i) => { root.undo-node-selected(i); }
         }
 
-        // Visible Humanize / Quantize Modal Dialog
         humanize-dialog := HumanizeDialog {
             visible: root.humanize-open;
             z: 9600;
@@ -4605,7 +3636,6 @@ export component MainWindow inherits Window {
             error <=> root.humanize-error;
             focus-section: root.humanize-focus-section;
             scope-count <=> root.humanize-scope-count;
-            // T-FIX-1128：应用进行中 ⇒ 两枚应用按钮禁用（宿主是唯一写者）。
             applying <=> root.humanize-applying;
             apply-humanize => { root.apply-humanize(); }
             apply-quantize => { root.apply-quantize(); }
@@ -4615,7 +3645,6 @@ export component MainWindow inherits Window {
             close => { root.close-humanize(); }
         }
 
-        // Visible Drum Machine Generator Modal Dialog（line/drum-machine-p1）
         drum-gen-dialog := DrumGenDialog {
             visible: root.drum-gen-open;
             z: 9600;
@@ -4653,7 +3682,6 @@ export component MainWindow inherits Window {
             open-pattern => { root.open-drum-pattern(); }
         }
 
-        // 鼓机步进网格（T-FIX-2005427）：编辑当前 loop 的同一 MIDI 片段。
         drum-pattern-dialog := DrumPatternDialog {
             visible: root.drum-pattern-open;
             z: 9700;
@@ -4673,7 +3701,6 @@ export component MainWindow inherits Window {
             step-toggle(key, bar, step, on) => { root.drum-pattern-step-toggle(key, bar, step, on); }
         }
 
-        // Visible Plugin & ARA Modal Dialog（T-FIX-83；入口在设备机架）
         if root.plugin-panel-open : PluginPanelDialog {
             z: 9600;
             x: 0px;
@@ -4726,7 +3753,6 @@ export component MainWindow inherits Window {
             close => { root.plugin-close(); }
         }
 
-        // Visible Template Chooser Modal Dialog（从模板新建）
         if root.template-chooser-open : TemplateChooserDialog {
             z: 9600;
             x: 0px;
@@ -4744,7 +3770,6 @@ export component MainWindow inherits Window {
             close => { root.template-chooser-open = false; }
         }
 
-        // Visible Preset Library Modal Dialog（T-FIX-77：原生预制四件）
         if root.preset-library-open : PresetLibraryDialog {
             z: 9600;
             x: 0px;
@@ -4771,10 +3796,6 @@ export component MainWindow inherits Window {
             close => { root.preset-library-open = false; }
         }
 
-        // T-FIX-208 退出保护三选框：有未保存改动且用户点「退出 / 关窗」时，
-        // 宿主置 `quit-confirm-open=true`，本层盖在最上面，逼用户三选其一。
-        // ⚠ 只用普通元素、不设 accessible-id —— 不进 `live_surface` 测试装配的
-        //    控件树，因此不牵动 a11y 注册表判据（本层行为由静态接线判据钉住）。
         if root.quit-confirm-open : Rectangle {
             z: 9800; // 高于启动选择器（9700）：退出确认必须在最顶层。
             x: 0px;
@@ -4806,8 +3827,6 @@ export component MainWindow inherits Window {
                         font-size: Tokens.font-size-sm;
                         wrap: word-wrap;
                     }
-                    // T-FIX-2003127：三颗按钮同高、按文案定宽、右对齐、间距均匀；
-                    // spacer 吸掉剩余宽度，按钮不再被 HorizontalLayout 等分拉宽。
                     HorizontalLayout {
                         spacing: Tokens.space-4;
                         Rectangle { horizontal-stretch: 1; }
@@ -4829,10 +3848,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // T-FIX-927 新建保护三选框：有未保存改动且用户点「新建空白工程」时，
-        // 宿主置 `new-project-confirm-open=true`，本层盖在最上面，逼用户三选其一。
-        // ⚠ 与退出三选框同款：只用普通元素、不设 accessible-id —— 不进 `live_surface`
-        //    测试装配的控件树，因此不牵动 a11y 注册表判据（本层行为由静态接线判据钉住）。
         if root.new-project-confirm-open : Rectangle {
             z: 9800; // 与退出确认同层（高于启动选择器 9700）：新建确认必须在最顶层。
             x: 0px;
@@ -4864,7 +3879,6 @@ export component MainWindow inherits Window {
                         font-size: Tokens.font-size-sm;
                         wrap: word-wrap;
                     }
-                    // T-FIX-2003127：与退出确认同一套按钮几何（共享组件、同一布局）。
                     HorizontalLayout {
                         spacing: Tokens.space-4;
                         Rectangle { horizontal-stretch: 1; }
@@ -4886,10 +3900,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // T-FIX-2005212 打开工程保护三选框：有未保存改动且用户点「打开工程」时，
-        // 宿主置 `open-project-confirm-open=true`，本层盖在最上面，逼用户三选其一。
-        // 与新建 / 退出三选框同款骨架（同层 z、同尺寸、同 ConfirmDialogButton 布局），
-        // 只换文案与 callback；普通元素、不设 accessible-id（行为由静态接线判据钉住）。
         if root.open-project-confirm-open : Rectangle {
             z: 9800;
             x: 0px;
@@ -4942,8 +3952,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // T-FIX-284 从模板新建三选框：脏时拦「从模板新建」，与 T-FIX-927 的新建三选
-        // 同款骨架（同层 z、同尺寸、同 ConfirmDialogButton 布局），只换文案与 callback。
         if root.new-from-template-confirm-open : Rectangle {
             z: 9800;
             x: 0px;
@@ -4996,7 +4004,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // 的原因逐条列在 `recovery-notices` 里（默认不静默）。
         if root.recovery-prompt-open : Rectangle {
             z: 9900;
             x: 0px;
@@ -5074,10 +4081,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Visible Startup Chooser Modal Dialog（启动工程选择器，
-        // line/startup-chooser；仅无 `--open` 启动时由装配点打开）
-        // T-FIX-1480：`if` 改 `visible` + 具名 id，焦点入口才能引用到面板；
-        // 默认关着，隐藏态仍不占布局/帧，默认帧不变。
         startup-chooser-dialog := StartupChooserDialog {
             visible: root.startup-chooser-open;
             z: 9700;
@@ -5134,9 +4137,6 @@ export component MainWindow inherits Window {
             cycle-key(d) => { root.startup-cycle-key(d); }
         }
 
-        // Visible Save-As-Template Modal Dialog（另存为模板）
-        // T-FIX-182：`if` 改为 `visible:` 门控（与 T-FIX-131 的五只同理）——
-        // `if` 内声明的 id 在组件作用域不可见，`focus-template-save-dialog()` 无法引用。
         template-save-dialog := SaveAsTemplateDialog {
             visible: root.template-save-open;
             z: 9600;
@@ -5152,13 +4152,9 @@ export component MainWindow inherits Window {
             exists <=> root.template-save-exists;
             confirm => { root.confirm-save-as-template(); }
             overwrite => { root.confirm-template-overwrite(); }
-            // T-FIX-182：`Esc` / ✕ 关窗 ⇒ 焦点复位回快捷键层（与五只模态的宿主
-            // `close-*` 回调同一语义；本只没有宿主 `close` 回调，关窗本就写在
-            // `.slint` 里 ⇒ 复位也写在这里，不另起回调）。
             close => { root.template-save-open = false; root.focus-shortcut-layer(); }
         }
 
-        // Visible Project Info Modal Dialog（T-FIX-2005986）
         project-info-dialog := ProjectInfoDialog {
             visible: root.project-info-open;
             z: 9606;
@@ -5174,7 +4170,6 @@ export component MainWindow inherits Window {
             close => { root.close-project-info(); }
         }
 
-        // Visible Rename Project Modal Dialog（T-FIX-2002067 / 原 T-FIX-1504）
         rename-project-dialog := RenameProjectDialog {
             visible: root.rename-project-open;
             z: 9605;
@@ -5188,11 +4183,8 @@ export component MainWindow inherits Window {
             close => { root.close-rename-project(); }
         }
 
-        // 缺音源「智能下载」对话框（T-FIX-2005008）：比救援面板**更前**一层。
-        // 默认关着 ⇒ 金帧一位不变。
         smart-download-dialog := SmartDownloadDialog {
             visible: root.smart-download-open;
-            // 压过救援面板（9650）：确定之前先看清要下什么。
             z: 9680;
             x: 0px;
             y: 0px;
@@ -5203,7 +4195,6 @@ export component MainWindow inherits Window {
             sizes: root.smart-download-sizes;
             enabled-checked: root.smart-download-enabled;
             running: root.smart-download-running;
-            // 进度与音源管理状态行**同一份读数**：⛔ 不另拼一份口径。
             progress-text: root.sound-library-status;
             progress-percent: root.sound-download-progress;
             outcome-text: root.smart-download-outcome;
@@ -5213,13 +4204,8 @@ export component MainWindow inherits Window {
             enabled-changed(on) => { root.smart-download-enabled-changed(on); }
         }
 
-        // Visible Sound Library Manager Dialog（line/sound-library-manager）
-        // 缺音源救援面板：只在"真的有轨的音源没装好"时出现（默认关着）。
-        // T-FIX-182：`if` 改为 `visible:` 门控（与 T-FIX-131 的五只同理）。
         missing-sounds-dialog := MissingSoundsDialog {
             visible: root.missing-sounds-open;
-            // 阻断性错误优先：压过首启引导层（z 9600）。用户在"音源没装好"的
-            // 状态下必须先能处理错误，不能被欢迎导览整块盖住。
             z: 9650;
             row-count: root.missing-row-count;
             x: 0px;
@@ -5252,11 +4238,8 @@ export component MainWindow inherits Window {
             copy-reasons(row) => { root.missing-copy-reasons(row); }
         }
 
-        // T-FIX-182：`if` 改为 `visible:` 门控（与 T-FIX-131 的五只同理）。
         sound-library-dialog := SoundLibraryDialog {
             visible: root.sound-library-open;
-            // 必须高于救援面板（9650）：从救援面板点「下载 / 去音源管理」进来时，
-            // 音源管理是前台，下载进度不能被救援面板盖住。
             z: 9750;
             x: 0px;
             y: 0px;
@@ -5290,8 +4273,6 @@ export component MainWindow inherits Window {
             retry-pack-id: root.sound-library-retry-id;
             target-track-name: root.sound-library-target-name;
             search-text <=> root.sound-library-search;
-            // T-FIX-182：`visible:` 门控下组件不重建 ⇒ 关窗时显式清掉确认态
-            //（`if` 门控时代是重建带来的复位，见对话框文件头的删除确认一节）。
             close => { sound-library-dialog.reset-confirm-state(); root.close-sound-library(); }
             refresh-catalog => { root.sound-library-refresh-catalog(); }
             scanning: root.sound-library-scanning;
@@ -5310,10 +4291,6 @@ export component MainWindow inherits Window {
             use-pack(id) => { root.sound-library-use-pack(id); }
         }
 
-        // Visible AI 提案抽屉（T-FIX-304）：`ai-drawer-open` 此前只被声明、从未被渲染，
-        // `Cmd/Ctrl+Alt+A`、`on_toggle_ai_drawer` 与 `Esc` 收面板三处入口都指向空气。
-        // 这里把覆盖层实例化回来（紧凑档右侧 288px），内容只做「入口」——真正的提案
-        // 审核面板仍是 `MusicalPrDrawer`（两者合并前，本层只负责把用户送到那里）。
         if root.ai-drawer-open : Rectangle {
             z: 9600;
             accessible-role: complementary;
@@ -5355,8 +4332,6 @@ export component MainWindow inherits Window {
                     accessible-role: button;
                     accessible-id: "ai-drawer-open-proposals-button";
                     accessible-label: @tr("打开提案审核");
-                    // T-FIX-1926：唯一落点是宿主回调；musical-pr-open 的写者只有
-                    // host::wire_proposal_drawer，直写属性会绕过打开时现读权威那一跳。
                     accessible-action-default => {
                         root.ai-drawer-open = false;
                         root.open-musical-pr();
@@ -5400,7 +4375,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Visible Musical PR Drawer
         if root.musical-pr-open : musical_pr_drawer := MusicalPrDrawer {
             z: 9550;
             x: root.width - 384px;
@@ -5422,7 +4396,6 @@ export component MainWindow inherits Window {
             select-proposal(id) => { root.select-ai-proposal(id); }
         }
 
-        // Visible Macro Panel（审计 T-FIX-88 项 1；抽屉式，与 MusicalPR 同一条右侧落位纪律）
         if root.macro-panel-open : macro_panel := MacroPanel {
             z: 9500;
             x: root.width - 388px;
@@ -5452,7 +4425,6 @@ export component MainWindow inherits Window {
             close => { root.macro-panel-open = false; }
         }
 
-        // Visible Help Manual Dialog（帮助 → 用户手册）
         if root.help-manual-open : ManualDialog {
             z: 9600;
             x: 0px;
@@ -5466,7 +4438,6 @@ export component MainWindow inherits Window {
             close => { root.help-manual-close(); }
         }
 
-        // Visible Shortcuts Dialog（帮助 → 快捷键速查）
         if root.help-shortcuts-open : ShortcutsDialog {
             z: 9600;
             x: 0px;
@@ -5477,7 +4448,6 @@ export component MainWindow inherits Window {
             close => { root.help-shortcuts-close(); }
         }
 
-        // Visible Silence Checklist Dialog（帮助 → 静音排查清单；T-FIX-2005133）
         if root.silence-checklist-open : SilenceChecklistDialog {
             z: 9600;
             x: 0px;
@@ -5490,7 +4460,6 @@ export component MainWindow inherits Window {
             close => { root.silence-checklist-close(); }
         }
 
-        // Visible Lessons Drawer（帮助 → 教学课程；非模态，上课时要能同时写音符）
         if root.lessons-open : LessonsDrawer {
             z: 9550;
             x: root.width - 384px;
@@ -5512,7 +4481,6 @@ export component MainWindow inherits Window {
             close => { root.lessons-close(); }
         }
 
-        // Visible Onboarding Overlay（首次启动自动打开；帮助 → 新手引导重开）
         if root.onboarding-open : OnboardingOverlay {
             z: 9600;
             x: 0px;
@@ -5530,7 +4498,6 @@ export component MainWindow inherits Window {
             dismiss-forever => { root.onboarding-dismiss-forever(); }
         }
 
-        // Window-coordinate anchor for floating tooltip (offsets non-native MenuBar height when visible)
         Rectangle {
             x: 0px;
             y: -key-handler.absolute-position.y;
@@ -5538,7 +4505,6 @@ export component MainWindow inherits Window {
             height: root.height;
             z: 10000;
 
-            // Global Floating Tooltip Overlay (Near Hover Target, Clamped & Auto-flip)
             if (Theme.show-tooltips && Theme.has-hover-tip && Theme.hover-tip != "") : Rectangle {
                 z: 10000;
                 width: tip-layout.min-width;
@@ -5578,7 +4544,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Compatibility Forwarding Block for Automated Criteria Tests
         if false : console_tabs := ConsoleTabs {
             track-names: root.track-names;
             track-volumes: root.track-volumes;
@@ -5617,13 +4582,9 @@ export component MainWindow inherits Window {
             master-meter-level: root.master-meter-level;
             console-maximized: root.console-maximized;
             console-maximize-toggle => { root.console-maximize-toggle(); }
-            // ⭐ T-FIX-428：打开工程的加载行（只透传 —— 读数从 `MainWindow` 来，
-            // 取消原样上抛到 `MainWindow.cancel-open-project`）。
             open-project-loading: root.open-project-loading;
             open-project-status: root.open-project-status;
             cancel-open-project => { root.cancel-open-project(); }
-            // `T-FIX-554`：采样库下载的取消入口与「在飞」标记也沿兼容块透传
-            //（新壳目前不渲染 DeviceRack；判据仍可直接命中这些属性）。
             sample-library-download-visible: root.sample-library-download-visible;
             sample-library-installed: root.sample-library-installed;
             sample-library-notice: root.sample-library-notice;
@@ -5644,8 +4605,6 @@ export component MainWindow inherits Window {
             roll-grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }
 }
 
-        // T-FIX-2005132：MCP 控制面状态面板。开着时压在工作区之上、默认关 ⇒
-        // 默认帧与 5 张基准不动。数据四个属性全部由宿主写（见上方的声明注释）。
         if root.mcp-panel-open : McpStatusPanel {
             x: root.width - 376px;
             y: 60px;
@@ -5657,7 +4616,6 @@ export component MainWindow inherits Window {
         }
 
         if false : Rectangle {
-            // T-FIX-934: 与 elements.rs 的 ElementKind::Complementary 对齐（辅助栏）。
             accessible-role: complementary;
             accessible-id: "ai-rail";
             accessible-label: @tr("AI 协作栏： 意图生成与声学诊断");

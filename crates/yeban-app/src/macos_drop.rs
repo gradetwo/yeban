@@ -1,10 +1,4 @@
 //! macOS 文件拖放平台桥接（T-FIX-2002002 / ISS-MX22M1QP-613D6E）。
-//!
-//! Slint 1.18.1 的 winit 后端不把 macOS 的 `DroppedFile` 交给 `DropArea`，
-//! 所以这里在 Slint 窗口的真实 `NSView` 上注册 `NSPasteboardTypeFileURL`，
-//! 并用 `class_addMethod` 补齐 `NSDraggingDestination` 的六个入口；
-//! 每个入口只做一件事——把pasteboard 里的文件路径交给宿主回调，由宿主
-//! 决定接受/拒绝并给出可见反馈（⛔ 不静默）。
 
 #![cfg(target_os = "macos")]
 #![allow(deprecated)]
@@ -30,7 +24,6 @@ struct InstalledHandlers {
 }
 
 thread_local! {
-    // AppKit 的 dragging 回调恒在主线程，Rc 足够；无需 Send + Sync。
     static HANDLER: RefCell<Option<InstalledHandlers>> = const { RefCell::new(None) };
 }
 
@@ -82,7 +75,6 @@ fn paths_from_dragging_info(sender: *mut c_void) -> Vec<PathBuf> {
 unsafe extern "C" fn dragging_entered(_view: *mut c_void, _sel: Sel, sender: *mut c_void) -> usize {
     let paths = paths_from_dragging_info(sender);
     let accepted = simulate_accept(&paths);
-    // NSDragOperationCopy = 1 << 2
     if accepted { 4 } else { 0 }
 }
 

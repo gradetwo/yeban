@@ -1,14 +1,4 @@
 //! 静音排查清单（T-FIX-2005133）。
-//!
-//! 本模块只做**纯判定**：输入是宿主从真实运行状态取到的快照（音频输出状态行、
-//! 工程采样率、轨道静音/独奏位、主总线静音、走带是否在播放、主总线电平），
-//! 输出是四项检查的逐项结果。⛔ 不读盘、不碰界面、不补默认值：
-//!
-//! * 有状态且正常 ⇒ `通过`；
-//! * 有状态且指向"会静音"的原因 ⇒ `异常`，并给出下一步动作；
-//! * 状态取不到（工程未开、输出未接线但状态行没刷新、当前未播放）⇒ `未检测`。
-//!
-//! **不静默显示通过**：空状态行或未播放时的零电平不会被判成"通过"。
 
 /// 单项检查结论。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,8 +125,6 @@ fn output_device(snapshot: &Snapshot) -> CheckRow {
             action: "打开「设置 → 音频」并刷新设备，再回到这里重新检测".to_owned(),
         };
     }
-    // 状态行本身已按语言翻译（T-FIX-2012711）：不再认旧的中文前缀，
-    // 而是与同一条词表项比较，并把带 “N Hz” 设备率的非空状态行判为已接线。
     let not_connected = crate::tr!("音频输出未接线（控制面驱动：编辑与导出照常，播放无声）");
     if status == not_connected || status.contains("未接线") {
         return CheckRow {
@@ -309,7 +297,6 @@ fn device_rate_hz(status: &str) -> Option<u32> {
 }
 
 /// 从一段文本里取紧挨在 `Hz` 前的整数（允许前缀词，如“工程 44100 Hz”或
-/// “project 44100 Hz”）。状态行的八语译文都保留 `N Hz` 数字，故本判据与语言无关。
 fn rate_before_hz(part: &str) -> Option<u32> {
     let hz = part.rfind(" Hz")?;
     let prefix = &part[..hz];
@@ -322,7 +309,6 @@ fn rate_before_hz(part: &str) -> Option<u32> {
 }
 
 /// 状态行里是否点名了某个采样率（分母转换提示在八语里都保留 `N Hz` 数字，
-/// 因此不再依赖“实时转换中”这一句中文）。
 fn status_has_rate(status: &str, target: u32) -> bool {
     status
         .split('·')

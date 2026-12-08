@@ -1,8 +1,4 @@
 //! ⭐ T-FIX-2005304：GUI 的 **CLAP 实时执行适配器**。
-//!
-//! 本模块只做三件事：从工程的设备链找**首台**非旁通的 `.clap` 效果器、在控制线程
-//! 装载并激活、把它包成 `yeban_engine::external::ExternalEffect` 交给快照。
-//! CLAP 只接 GUI：MCP / TUI 不引用本模块。
 
 use std::path::Path;
 
@@ -22,7 +18,6 @@ impl ExternalEffect for ClapLiveEffect {
         &self.name
     }
 
-    // 同 trait 方法的豁免理由（见 external.rs）：适配器在音频线程返回该错误。
     #[allow(clippy::result_large_err)]
     fn process(
         &mut self,
@@ -30,8 +25,6 @@ impl ExternalEffect for ClapLiveEffect {
         left: &mut [f32],
         right: &mut [f32],
     ) -> Result<(), ExternalEffectError> {
-        // ⛔ 音频线程不做格式化分配：错误码 + 详情进内联固定缓冲（零分配），完整消息
-        // 由控制线程在 ExternalEffectSlot::last_error 里格式化。
         self.instance
             .process_audio_in_place(left, right)
             .map_err(|error| {

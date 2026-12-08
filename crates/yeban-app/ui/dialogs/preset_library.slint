@@ -1,16 +1,3 @@
-// 夜半 (Yeban) — 原生预制库
-//
-// 把 MCP 侧已实现的四件事搬进同一块可见面板：
-//   1. 列出：宿主从 `yeban_mcp::domain::preset::list_presets_json("all", None)`
-//      投影成 `PresetRowData`，界面只画，不扫盘、不解析文件名。
-//   2. 应用：行尾「应用」把 `id` 上抛；宿主用与 `yeban_apply_preset` 同一份
-//      `build_apply_ops` 规划并走 `UndoPort::commit_ops`。
-//   3. 另存：名字输入 + 「另存当前轨」；宿主调 `build_save_preset` 后由
-//      同一写盘函数落用户库，同名拒绝的原文原样回到 `error`。
-//   4. 旁通：顶部一枚闸门，只作用于当前轨；宿主走 `build_bypass_ops`。
-//
-// 入口挂在「文件 → 预制库...」，属于既有的文件 / 音色组织，不新造一级导航。
-// 默认关着 ⇒ 默认帧与 golden 基准不变。
 
 import { Tokens, UiText, UiTitleText, PresetRowData, ImeAwareTextInput } from "../tokens.slint";
 
@@ -19,16 +6,11 @@ export component PresetLibraryDialog inherits Rectangle {
     in property <string> current-track: "";
     in property <bool> has-current-preset: false;
     in property <bool> current-bypassed: false;
-    // T-FIX-2004885（重做 T-FIX-1924）：夜半安装包不带 9.4 GiB 样本库时，列表由
-    // 宿主换成一条结构化 `sampleLibraryMissing` 说明；面板仍可打开，并给出一键下载入口。
     in property <bool> sample-library-missing: false;
     in property <string> sample-library-message: "";
     in property <string> sample-library-status: "";
     in property <bool> sample-library-downloading: false;
     in-out property <string> save-name: "";
-    // T-FIX-2005388：另存作用域由目标选择，不再固定 `instrument`。
-    // `track` = 整轨快照（设备链 / 推子声相 / 宏都带走，内置合成器轨也能存）；
-    // `instrument` = 乐器调优（要求轨绑定已知采样器）。
     in-out property <string> save-scope: "track";
     in-out property <string> error: "";
 
@@ -55,7 +37,6 @@ export component PresetLibraryDialog inherits Rectangle {
     }
 
     Rectangle {
-        // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
         width: Math.max(Tokens.modal-inset, Math.min(760px, root.width - Tokens.modal-inset * 2));
         height: Math.max(Tokens.modal-inset, Math.min(600px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
@@ -91,7 +72,6 @@ export component PresetLibraryDialog inherits Rectangle {
             overflow: elide;
         }
 
-        // 关闭
         Rectangle {
             x: parent.width - 36px;
             y: Tokens.space-4;
@@ -123,9 +103,6 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
-        // T-FIX-2004885：整库缺失（安装包不带 assets/samples）时的结构化说明。
-        // 六个工厂预制不再逐条画成 `FileNotFound`；这里用一条醒目状态替换，
-        // 并给出体积与一键下载入口（下载走宿主既有的采样库下载回路）。
         if root.sample-library-missing : Rectangle {
             x: Tokens.space-6;
             y: 58px;
@@ -197,7 +174,6 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
-        // 当前轨 + 旁通闸门
         Rectangle {
             x: Tokens.space-6;
             y: root.sample-library-missing ? 126px : 62px;
@@ -244,7 +220,6 @@ export component PresetLibraryDialog inherits Rectangle {
                     text: root.current-bypassed ? @tr("已旁通 · 点击恢复") : @tr("旁通当前轨预制");
                     color: root.has-current-preset ? Tokens.gold-bright : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
-                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                     wrap: word-wrap;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -261,7 +236,6 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
-        // 作用域选择行（T-FIX-2005388）：`track` / `instrument` 二选一。
         Rectangle {
             x: Tokens.space-6;
             y: root.sample-library-missing ? 172px : 108px;
@@ -349,7 +323,6 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
-        // 另存行
         Rectangle {
             x: Tokens.space-6;
             y: root.sample-library-missing ? 200px : 136px;
@@ -357,8 +330,6 @@ export component PresetLibraryDialog inherits Rectangle {
             height: 36px;
             background: transparent;
 
-            // 名字输入框：空串时也要看得见（边框 + 底色，照侧栏搜索框的同款口径；
-            // ⛔ 不另加提示文案——新译文要进九语言词表，不在本票里添）。
             Rectangle {
                 x: 0;
                 y: 6px;
@@ -388,8 +359,6 @@ export component PresetLibraryDialog inherits Rectangle {
                     edited => { root.error = ""; }
                     accepted => { root.save-preset(root.save-name, root.save-scope); }
                 }
-                // T-FIX-2005458：鼠标点名称栏显式取焦。遮罩/外层 TouchArea 会先
-                // 收到指针事件，TextInput 自身没拿到 ⇒ 看得见但打不了字。
                 preset-name-touch := TouchArea {
                     x: Tokens.space-3;
                     y: 0px;
@@ -419,7 +388,6 @@ export component PresetLibraryDialog inherits Rectangle {
                     text: @tr("另存当前轨为预制");
                     color: Tokens.gold-bright;
                     font-size: Tokens.font-size-xs;
-                    // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
                     wrap: word-wrap;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -434,7 +402,6 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
-        // 失败原文（空串 = 不占位；有失败就响亮摆在这里，弹窗不关）
         if root.error != "" : Rectangle {
             x: Tokens.space-6;
             y: root.sample-library-missing ? 242px : 178px;
@@ -458,7 +425,6 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
-        // 列表
         Rectangle {
             x: Tokens.space-6;
             y: (root.sample-library-missing ? 64px : 0px) + (root.error != "" ? 218px : 182px);
@@ -512,7 +478,6 @@ export component PresetLibraryDialog inherits Rectangle {
                         clicked => { root.apply-preset(row.id); }
                     }
 
-                    // 用户预制名可直接编辑：回车提交即重命名（标识与文件不动）。
                     if row.kind == "user" : ImeAwareTextInput {
                         x: Tokens.space-4;
                         y: 5px;
@@ -593,7 +558,6 @@ export component PresetLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // 删除入口只对用户库文件出现；工厂预制是内嵌发行表，没有删除按钮。
                     if row.kind == "user" : Rectangle {
                         x: parent.width - 56px;
                         y: 10px;

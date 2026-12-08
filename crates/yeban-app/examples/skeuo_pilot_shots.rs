@@ -1,20 +1,4 @@
 //! 实体化试点对比图（`line/ui-skeuo-theme` 一期证据工具，**不是**产品路径）。
-//!
-//! 用法：
-//! `cargo run -p yeban-app --example skeuo_pilot_shots -- <mixer|devices|pianoroll|tracks|browser|showcase> [输出目录]`
-//!
-//! 二期（2026-11-17）加 `pianoroll`（dock 钢琴卷帘页）与 `browser`
-//! （左栏智能音色库页；走带栏本体 / 左栏检查器 / 编曲区轨道头与片段 /
-//! 状态栏的证据由 `tracks` 整帧裁出）。
-//!
-//! 每个场景产出两张 PNG（`flat` / `physical`），同一份**真实工程**
-//! （`yeban_model::samples::filled_project()`：3 轨 + 主总线，带设备 / 音量 /
-//! 声相 / 发送的真投影），同一支 yeban 深色配色，只切质感一维。
-//! `showcase` 是控件陈列场景（旋钮等试点面板里没有的控件在那里验渲染）。
-//!
-//! 指标口径（性能注记的数据来源）：整帧 SoftwareRenderer 光栅化耗时，
-//! 单位毫秒；每种质感取「切换后第一帧」的实测（布局已由首帧热身，
-//! 不把构建 / 布局计入质感开销）。stdout 同时打印非黑像素数作非空见证。
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -25,14 +9,7 @@ use yeban_app::cli::{self, Texture, Theme};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 
-// 陈列场景（旋钮 / 按键 / 开关的 physical 渲染验证; 试点两面板里没有旋钮，
-// 见 controls/knob.slint 的文件头）。路径相对本文件（examples/ 的上一级）。
 slint::slint! {
-    // ⚠ `Tokens` / `TextureMode` 必须从这个内联文件**再导出**才属于它的公开
-    // API、Rust 侧才有对应类型 (只 `import` 会在 Rust 侧报 E0425 /
-    // deprecated type alias —— CI run 43864308074 rust 腿实证)。
-    // 注意: `export { X } from "f"` 只做再导出、不建立本地绑定, 块内写
-    // `Tokens.xxx` 会报 Cannot access id —— 须先 `import` 再 `export { X };`。
     import { Tokens, TextureMode, UiText } from "../ui/tokens.slint";
     export { Tokens, TextureMode }
     import { Knob } from "../ui/controls/knob.slint";
@@ -46,9 +23,6 @@ slint::slint! {
         height: 380px;
         background: Tokens.bg-void;
 
-        // 质感开关由 Rust 侧经 `Tokens.texture` 全局写 (与应用侧
-        // `host::apply_texture` 同路)。注意: 全局属性不能在组件内绑定
-        // (`Tokens.texture: ...` 是 Slint 解析错误 —— 盒上 clippy 实证)。
 
         Rectangle {
             x: 16px;
@@ -76,9 +50,6 @@ slint::slint! {
                 indicator-color: Tokens.accent;
             }
 
-            // 第三例 = 禁用态陈列 (2026-11-17 三期裁定): 产品 UI 尚无
-            // 真实旋转参数落点, 无参数可绑的 Knob 必须呈置灰禁用态,
-            // 不做假活钮; 本例钉住该形态的渲染。
             Knob {
                 x: 264px;
                 y: 24px;
@@ -271,11 +242,6 @@ fn install_platform(width: u32, height: u32) -> Rc<MinimalSoftwareWindow> {
 }
 
 /// 光栅化一帧并计时。返回 `None` = 窗口未要求重绘（帧与上一帧逐像素相同）。
-///
-/// ⚠ 必须先显式 `request_redraw`（仓内既定写法，见 `headless_idle.rs:220-223`）：
-/// `draw_if_needed` 只在「需要重绘」时才调回调；只改全局质感属性时，主窗口
-/// 的损伤标记不一定送达窗口适配器 —— 不先请求就会拿到「没有渲染」，切换后
-/// 的帧直接 `None`（mixer / devices 两场景实证；陈列窗因树简单偶然能画）。
 fn render_frame(
     window: &MinimalSoftwareWindow,
     width: u32,
@@ -322,9 +288,6 @@ fn main() {
 }
 
 /// 轨道区场景（负责人 2026-11-16 四条 UI 要求的证据图）：主窗口默认视图
-/// （编曲区在中央、控制台不最大化），真实工程 + 真投影。产出整帧两张
-/// （flat / physical）；工具行 / 分界线 / 标尺的 1:1 与 3x 裁图由整帧裁出，
-/// 裁图坐标在回执里注明（裁图不是二次渲染，像素与整帧逐位一致）。
 fn shoot_tracks(out_dir: &str) {
     let (width, height) = (1600u32, 900u32);
     let window = install_platform(width, height);
@@ -359,7 +322,6 @@ fn shoot_console(scene_name: &str, out_dir: &str) {
     let project = yeban_model::samples::filled_project();
     let view = cli::project_view(&project).expect("投影 filled 工程");
     let scene = DemoScene::from_view(&view);
-    // console-tab 口径 (app.slint): 0 = pianoroll, 1 = mixer, 2 = devices。
     let console_tab = match scene_name {
         "pianoroll" => 0,
         "mixer" => 1,
@@ -371,7 +333,6 @@ fn shoot_console(scene_name: &str, out_dir: &str) {
     ui.set_console_maximized(true);
     ui.show().expect("show 主窗口");
 
-    // 热身帧（布局 + 首帧构建不计入质感开销），随后两模式各测一帧。
     let _ = render_frame(&window, width, height);
     for (texture, label) in [(Texture::Physical, "physical"), (Texture::Flat, "flat")] {
         host::apply_texture(&ui, texture);
@@ -388,8 +349,6 @@ fn shoot_console(scene_name: &str, out_dir: &str) {
 }
 
 /// 左栏智能音色库场景（二期证据图）：主窗口默认视图 + 左栏切到
-/// `browser` 页（搜索框 / 标签丸 / 条目卡都是真实投影数据）。整帧两张
-/// （flat / physical）；左栏裁图由整帧裁出。
 fn shoot_browser(out_dir: &str) {
     let (width, height) = (1600u32, 900u32);
     let window = install_platform(width, height);
@@ -418,7 +377,6 @@ fn shoot_browser(out_dir: &str) {
 }
 
 /// 控件陈列：同一场景两模式各一帧（顺序同上，先 physical 后 flat，
-/// 两帧都是切换后的真渲染）。
 fn shoot_showcase(out_dir: &str) {
     let (width, height) = (820u32, 380u32);
     let window = install_platform(width, height);
@@ -441,10 +399,6 @@ fn shoot_showcase(out_dir: &str) {
         );
     }
 }
-
-// ---------------------------------------------------------------------------
-// 最小 PNG 写出（存储式 deflate；无新依赖，与仓内既有写出器的同款取舍）
-// ---------------------------------------------------------------------------
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut table = [0u32; 256];
@@ -487,7 +441,6 @@ fn write_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 }
 
 fn write_png(path: &str, frame: &[Rgb8Pixel], width: u32, height: u32) {
-    // 原始扫描行（每行 1 字节 filter=0 + RGB）。
     let mut raw = Vec::with_capacity((width * height * 3 + height) as usize);
     for row in 0..height {
         raw.push(0u8);
@@ -496,7 +449,6 @@ fn write_png(path: &str, frame: &[Rgb8Pixel], width: u32, height: u32) {
             raw.extend_from_slice(&[pixel.r, pixel.g, pixel.b]);
         }
     }
-    // zlib 存储式流：头 0x78 0x01 + 若干 ≤65535 的 stored 块 + adler32。
     let mut idat = vec![0x78u8, 0x01];
     let mut chunks = raw.chunks(65_535).peekable();
     while let Some(block) = chunks.next() {
