@@ -1,29 +1,17 @@
 //! 本机零重依赖验证脚手架 —— `yeban_propose_section` 的**真**骨架生成器 [MCP-TOOL-005]。
+//!
+//! 直编：先 `cargo build -p yeban-mcp -p yeban-model -p yeban-theory`，再
+//! `rustc --edition 2024 --test -D warnings crates/yeban-mcp/verify/section_pure.rs
+//! --extern yeban_mcp=<rlib> --extern yeban_model=… --extern serde_json=… \
+//! --extern yeban_theory=… -L dependency=target/debug/deps -o /tmp/section_pure`。
+//! 守卫宏只在 `src/lib.rs` 定义一次（`#[macro_export]`）；`use` 引不到
+//! `#[path]` 子模块，故此处用 `#[macro_use] extern crate`（已实测 `use` 形态
+//! 在子模块报 `cannot find macro`）。
 
 #![allow(dead_code)]
 
-macro_rules! some_or_return {
-    ($opt:expr) => {
-        match $opt {
-            Some(v) => v,
-            None => return,
-        }
-    };
-    ($opt:expr, $ret:expr) => {
-        match $opt {
-            Some(v) => v,
-            None => return $ret,
-        }
-    };
-}
-macro_rules! ok_or_continue {
-    ($res:expr) => {
-        match $res {
-            Ok(v) => v,
-            Err(_) => continue,
-        }
-    };
-}
+#[macro_use]
+extern crate yeban_mcp;
 
 #[path = "../src/domain/ids.rs"]
 mod ids;

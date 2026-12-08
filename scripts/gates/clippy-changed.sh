@@ -36,6 +36,8 @@ status=0
 # 仓库里已有零重依赖脚手架 `crates/yeban-mcp/verify/section_pure.rs` —— 它用 `#[path]` 引的
 # 就是那份真实源文件。把脚手架文档里的 `rustc` 换成 **`clippy-driver`**（rustc 的包装器）
 # 并加 `--emit=metadata`（不链接，实测 1.7s），本机就能 lint 到它。
+# 2026-12-08 去重：守卫宏只在 lib.rs 定义（#[macro_export]），脚手架经 #[macro_use]
+# extern crate 引用，故预构建须含 -p yeban-mcp、externs 须含 yeban_mcp。
 # 实测依据（2026-10-28）：对 `d654a854` 零诊断；指向其父 `5a176d4c` 的同一文件 ⇒ 逐字复现
 # run `40609755301` 的红 `this function has too many arguments (8/7)`。那一条在 CI 上的代价
 # 是**一整轮 ≈45 分钟**（三条腿同红、0 条 `test result:`）。
@@ -46,7 +48,7 @@ pure_scaffold_for() {  # $1=crate；置 PURE_SCAFFOLD / PURE_DEPS，非纯模块
   case "$1" in
     yeban-mcp)
       PURE_SCAFFOLD="crates/yeban-mcp/verify/section_pure.rs"
-      PURE_DEPS="-p yeban-model -p yeban-theory"
+      PURE_DEPS="-p yeban-model -p yeban-theory -p yeban-mcp"
       ;;
     *) return 1 ;;
   esac
@@ -62,7 +64,7 @@ run_pure_clippy() {  # $1=crate
     echo "[skip] $c 的纯模块预构建失败 ⇒ 交给 CI（日志 /tmp/clippy-pure-build.log）"; return 0
   fi
   local -a externs=()
-  for name in yeban_model yeban_theory serde_json; do
+  for name in yeban_model yeban_theory serde_json yeban_mcp; do
     f=$(ls -t "$deps_dir"/lib"${name}"-*.rlib 2>/dev/null | head -1 || true)
     if [[ -z "$f" ]]; then
       echo "[skip] 找不到 ${name} 的 rlib ⇒ 纯模块 clippy 交给 CI（不是通过）"; return 0

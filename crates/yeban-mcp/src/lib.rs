@@ -3,6 +3,8 @@
 #![deny(missing_docs)]
 #![deny(unsafe_code)]
 
+/// `Option` 为 `None` 时从当前函数返回（可带返回值）；`Some(v)` 时解包为 `v`。
+#[macro_export]
 macro_rules! some_or_return {
     ($opt:expr) => {
         match $opt {
@@ -48,6 +50,8 @@ macro_rules! fault_json {
         Fault::$ctor($msg, serde_json::json!({ $($tt)* }))
     };
 }
+/// `Result` 为 `Err` 时 `continue`；`Ok(v)` 时解包为 `v`。
+#[macro_export]
 macro_rules! ok_or_continue {
     ($res:expr) => {
         match $res {

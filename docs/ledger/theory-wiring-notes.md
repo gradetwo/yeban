@@ -165,18 +165,39 @@ theory 自己的 `VoicingConstraints::FOUR_VOICES` 文档也写"4 声部留给�
 ```text
 bash scripts/dev/cargo-local.sh build -p yeban-model          # 4.2s
 bash scripts/dev/cargo-local.sh build -p yeban-theory         # 4.19s（新增依赖边；theory 只依赖 thiserror+libm）
+bash scripts/dev/cargo-local.sh build -p yeban-mcp
 DEPS=target/debug/deps
+# extern 须取与 lib 构建一致的那份产物：deps 下常有多个同名 rlib/rmeta（lib 特性集
+# 与 all-targets/workspace 特性集各编一份），ls|head -1 取错件会 E0277
+# （serde_json 错实例 ⇒ to_value 的 Serialize 界未满足）。改从 -v 取：
+touch crates/yeban-mcp/src/lib.rs
+bash scripts/dev/cargo-local.sh build -p yeban-mcp -v > /tmp/mcp-build-v.log 2>&1
+MCP_LINE=$(grep -a "rustc.*--crate-name yeban_mcp " /tmp/mcp-build-v.log | head -1)
+MCP=$(ls $DEPS/libyeban_mcp-*.rlib | head -1)
+YM=$(printf '%s' "$MCP_LINE" | grep -o '\-\-extern yeban_model=[^ ]*' | cut -d= -f2)
+JS=$(printf '%s' "$MCP_LINE" | grep -o '\-\-extern serde_json=[^ ]*' | cut -d= -f2)
+YT=$(printf '%s' "$MCP_LINE" | grep -o '\-\-extern yeban_theory=[^ ]*' | cut -d= -f2)
 rustc --edition 2024 --test -D warnings crates/yeban-mcp/verify/section_pure.rs \
-  --extern yeban_model=$(ls $DEPS/libyeban_model-*.rlib | head -1) \
-  --extern serde_json=$(ls $DEPS/libserde_json-*.rlib | head -1) \
-  --extern yeban_theory=$(ls $DEPS/libyeban_theory-*.rlib | head -1) \
+  --extern yeban_mcp="$MCP" --extern yeban_model="$YM" \
+  --extern serde_json="$JS" --extern yeban_theory="$YT" \
   -L dependency=$DEPS -o /tmp/tw/section_pure
-/tmp/tw/section_pure            # ⇒ test result: ok. 32 passed; 0 failed; 0 ignored
+/tmp/tw/section_pure            # ⇒ test result: ok. 18 passed; 0 failed; 0 ignored
 ```
 
-`32 = 23 (section_build) + 3 (ids) + 6 (脚手架独立判据)`（接线时读数）。
-另跑 `clippy-driver --edition 2024 --test -D warnings -D clippy::all …` ⇒ **0 告警**
-（`yeban-mcp` 整 crate 的 clippy **只有 CI 能跑**，见 §7）。
+`18`（2026-12-08 于 `1d98d371` 实测，全部定义于 `section_pure.rs` 本身；
+`section_build.rs` 与 `ids.rs` 在新尖端不含 `#[test]`）。旧 `32 = 23 + 3 + 6`
+（接线时读数）随 Wang 的剪裁失效：`section_build.rs` 被剪 2200 行、`ids.rs` 的
+`#[cfg(test)]` 测试被删、脚手架测试文件已不在仓内（`cargo test -p yeban-mcp
+--test section_pure_scaffold` 在新尖端无此目标）。
+守卫宏只在 `src/lib.rs` 定义一次（`#[macro_export]`）；`use` 引不到 `#[path]`
+子模块，脚手架用 `#[macro_use] extern crate yeban_mcp;`（已实测 `use` 形态报
+`cannot find macro`）。`ids.rs` 只再导出 `deterministic_id`（`digest128` /
+`macro_cascade_point_id` / `to_ulid_text` 三支死再导出已删；否则直编在
+`-D warnings` 下报未用导入——其唯一用方 `ids.rs` 的 `#[cfg(test)]` 测试已被
+Wang 的剪裁删掉）。
+另跑 `clippy-driver --edition 2024 --test -D warnings -D clippy::all …`（同 4 个
+`--extern`）⇒ **0 告警**。`cargo clippy -p yeban-mcp --all-targets` 在新尖端仍红
+于 `yeban-plugin-host` 既存缺 `# Safety` 文档（与本改动无关，见 §7）。
 
 ### 5.2 判据 → 需求映射（硬要求 ①–⑩）
 
