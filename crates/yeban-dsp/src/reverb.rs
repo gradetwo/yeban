@@ -226,17 +226,73 @@ impl Comb {
         self.store = 0.0;
     }
 
+    /// 并行推进 4 条梳状滤波器并累加到 `out`，利用 4 路 ILP/SIMD 掩盖一极点阻尼的串行延迟，
+    /// 同时保持与逐条 `wet += comb.process(input)` 逐位一致的加法顺序。
     #[inline]
-    fn process(&mut self, input: f32) -> f32 {
-        let out = self.buf[self.index];
-        // 反馈路径里的一极点阻尼。
-        self.store = out * (1.0 - self.damp) + self.store * self.damp;
-        self.buf[self.index] = input + self.store * self.feedback;
-        self.index += 1;
-        if self.index >= self.len {
-            self.index = 0;
+    fn process_quad_add(combs: &mut [Comb; 4], input: &[f32], out: &mut [f32]) {
+        let [c0, c1, c2, c3] = combs;
+        let (l0, l1, l2, l3) = (c0.len, c1.len, c2.len, c3.len);
+        let (d0, d1, d2, d3) = (c0.damp, c1.damp, c2.damp, c3.damp);
+        let (od0, od1, od2, od3) = (1.0 - d0, 1.0 - d1, 1.0 - d2, 1.0 - d3);
+        let (f0, f1, f2, f3) = (c0.feedback, c1.feedback, c2.feedback, c3.feedback);
+        let (mut s0, mut s1, mut s2, mut s3) = (c0.store, c1.store, c2.store, c3.store);
+        let (mut i0, mut i1, mut i2, mut i3) = (c0.index, c1.index, c2.index, c3.index);
+        let total = input.len().min(out.len());
+        let mut offset = 0;
+        while offset < total {
+            let seg = (total - offset)
+                .min(l0 - i0)
+                .min(l1 - i1)
+                .min(l2 - i2)
+                .min(l3 - i3);
+            let b0 = &mut c0.buf[i0..i0 + seg];
+            let b1 = &mut c1.buf[i1..i1 + seg];
+            let b2 = &mut c2.buf[i2..i2 + seg];
+            let b3 = &mut c3.buf[i3..i3 + seg];
+            let inp = &input[offset..offset + seg];
+            let dst = &mut out[offset..offset + seg];
+            for k in 0..seg {
+                let x = inp[k];
+                let y0 = b0[k];
+                let y1 = b1[k];
+                let y2 = b2[k];
+                let y3 = b3[k];
+                s0 = y0 * od0 + s0 * d0;
+                s1 = y1 * od1 + s1 * d1;
+                s2 = y2 * od2 + s2 * d2;
+                s3 = y3 * od3 + s3 * d3;
+                b0[k] = x + s0 * f0;
+                b1[k] = x + s1 * f1;
+                b2[k] = x + s2 * f2;
+                b3[k] = x + s3 * f3;
+                dst[k] = (((dst[k] + y0) + y1) + y2) + y3;
+            }
+            i0 += seg;
+            if i0 >= l0 {
+                i0 = 0;
+            }
+            i1 += seg;
+            if i1 >= l1 {
+                i1 = 0;
+            }
+            i2 += seg;
+            if i2 >= l2 {
+                i2 = 0;
+            }
+            i3 += seg;
+            if i3 >= l3 {
+                i3 = 0;
+            }
+            offset += seg;
         }
-        out
+        c0.store = s0;
+        c1.store = s1;
+        c2.store = s2;
+        c3.store = s3;
+        c0.index = i0;
+        c1.index = i1;
+        c2.index = i2;
+        c3.index = i3;
     }
 }
 
@@ -287,15 +343,29 @@ impl Allpass {
     }
 
     #[inline]
-    fn process(&mut self, input: f32) -> f32 {
-        let buffered = self.buf[self.index];
-        let out = -input + buffered;
-        self.buf[self.index] = input + buffered * self.feedback;
-        self.index += 1;
-        if self.index >= self.len {
-            self.index = 0;
+    fn process_block(&mut self, io: &mut [f32]) {
+        let len = self.len;
+        let feedback = self.feedback;
+        let mut idx = self.index;
+        let mut offset = 0;
+        let total = io.len();
+        while offset < total {
+            let seg = (len - idx).min(total - offset);
+            let ring = &mut self.buf[idx..idx + seg];
+            let samples = &mut io[offset..offset + seg];
+            for (b, x) in ring.iter_mut().zip(samples) {
+                let buffered = *b;
+                let input = *x;
+                *b = input + buffered * feedback;
+                *x = -input + buffered;
+            }
+            idx += seg;
+            if idx >= len {
+                idx = 0;
+            }
+            offset += seg;
         }
-        out
+        self.index = idx;
     }
 }
 
@@ -796,50 +866,85 @@ impl Reverb {
         } else {
             0.0
         };
-        for (left_slot, right_slot) in left.iter_mut().zip(right.iter_mut()) {
-            // 入口守卫：一个非有限样本写进预延迟线或梳状组就会**永久**毒化反馈环
+        const CHUNK: usize = 128;
+        let total = left.len().min(right.len());
+        let mut mono_in = [0.0f32; CHUNK];
+        let mut wet_l = [0.0f32; CHUNK];
+        let mut wet_r = [0.0f32; CHUNK];
+        let mut pos = 0;
+        while pos < total {
+            let n = (total - pos).min(CHUNK);
+            let l_chunk = &mut left[pos..pos + n];
+            let r_chunk = &mut right[pos..pos + n];
+
+            // 入口守卫 + 预延迟（普通环形缓冲，两声道等长）：
+            // 一个非有限样本写进预延迟线或梳状组就会**永久**毒化反馈环
             // （`NaN·0.84 = NaN`、`∞·0.84 = ∞`），`reset()` 之外没有出路，
             // 而实时路径上无法报错 ⇒ 就地回落成 `0.0`。有限样本逐位不变，
             // 既有音色与既有读数一个比特都不改。见模块文档 §5。
-            let l = finite_or_zero(*left_slot);
-            let r = finite_or_zero(*right_slot);
+            let pre_len = self.pre_len;
+            let mut pre_idx = self.pre_index;
+            let mut off = 0;
+            while off < n {
+                let seg = (pre_len - pre_idx).min(n - off);
+                let (pre_l_all, pre_r_all) = self.pre.split_at_mut(1);
+                let pl = &mut pre_l_all[0][pre_idx..pre_idx + seg];
+                let pr = &mut pre_r_all[0][pre_idx..pre_idx + seg];
+                let ls = &mut l_chunk[off..off + seg];
+                let rs = &mut r_chunk[off..off + seg];
+                let mi = &mut mono_in[off..off + seg];
+                for i in 0..seg {
+                    let l = finite_or_zero(ls[i]);
+                    let r = finite_or_zero(rs[i]);
+                    ls[i] = l;
+                    rs[i] = r;
+                    let dl = pl[i];
+                    let dr = pr[i];
+                    pl[i] = l;
+                    pr[i] = r;
+                    // Freeverb 把两个声道求和后送进每个"箱体"（近似单声道输入），
+                    // 这正是该算法尾巴稳定、密集的来源。
+                    mi[i] = (dl + dr) * 0.5 * 0.015;
+                }
+                pre_idx += seg;
+                if pre_idx >= pre_len {
+                    pre_idx = 0;
+                }
+                off += seg;
+            }
+            self.pre_index = pre_idx;
 
-            // 预延迟（普通环形缓冲，两声道等长）。
-            let dl = self.pre[0][self.pre_index];
-            let dr = self.pre[1][self.pre_index];
-            self.pre[0][self.pre_index] = l;
-            self.pre[1][self.pre_index] = r;
-            self.pre_index += 1;
-            if self.pre_index >= self.pre_len {
-                self.pre_index = 0;
+            wet_l[..n].fill(0.0);
+            wet_r[..n].fill(0.0);
+            {
+                let (first, second) = self.combs[0].split_at_mut(4);
+                Comb::process_quad_add(first.try_into().unwrap(), &mono_in[..n], &mut wet_l[..n]);
+                Comb::process_quad_add(second.try_into().unwrap(), &mono_in[..n], &mut wet_l[..n]);
             }
-
-            // Freeverb 把两个声道求和后送进每个"箱体"（近似单声道输入），
-            // 这正是该算法尾巴稳定、密集的来源。
-            let input = (dl + dr) * 0.5 * 0.015;
-            let mut wet_l = 0.0;
-            let mut wet_r = 0.0;
-            for comb in self.combs[0].iter_mut() {
-                wet_l += comb.process(input);
+            {
+                let (first, second) = self.combs[1].split_at_mut(4);
+                Comb::process_quad_add(first.try_into().unwrap(), &mono_in[..n], &mut wet_r[..n]);
+                Comb::process_quad_add(second.try_into().unwrap(), &mono_in[..n], &mut wet_r[..n]);
             }
-            for comb in self.combs[1].iter_mut() {
-                wet_r += comb.process(input);
+            for allpass in &mut self.allpass[0] {
+                allpass.process_block(&mut wet_l[..n]);
             }
-            for allpass in self.allpass[0].iter_mut() {
-                wet_l = allpass.process(wet_l);
-            }
-            for allpass in self.allpass[1].iter_mut() {
-                wet_r = allpass.process(wet_r);
+            for allpass in &mut self.allpass[1] {
+                allpass.process_block(&mut wet_r[..n]);
             }
 
             // 宽度：0 塌成单声道，1 保持两个箱体完全分离。
-            let mid = (wet_l + wet_r) * 0.5 * WET_GAIN;
-            let side = (wet_l - wet_r) * 0.5 * width * WET_GAIN;
-            let out_l = mid + side;
-            let out_r = mid - side;
-
-            *left_slot = l * dry + out_l * mix;
-            *right_slot = r * dry + out_r * mix;
+            for i in 0..n {
+                let wl = wet_l[i];
+                let wr = wet_r[i];
+                let mid = (wl + wr) * 0.5 * WET_GAIN;
+                let side = (wl - wr) * 0.5 * width * WET_GAIN;
+                let out_l = mid + side;
+                let out_r = mid - side;
+                l_chunk[i] = l_chunk[i] * dry + out_l * mix;
+                r_chunk[i] = r_chunk[i] * dry + out_r * mix;
+            }
+            pos += n;
         }
     }
 }
