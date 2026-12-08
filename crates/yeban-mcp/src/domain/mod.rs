@@ -11820,6 +11820,18 @@ impl render::AssetStore for Domain {
 
 #[cfg(test)]
 mod tests {
+    macro_rules! exec_call {
+        ($domain:expr, $tool:expr, $($tt:tt)*) => {
+            execute(&mut $domain, &call($tool, serde_json::json!({ $($tt)* })))
+        };
+    }
+
+    macro_rules! plan_call {
+        ($domain:expr, $tool:expr, $($tt:tt)*) => {
+            plan(&$domain, &call($tool, serde_json::json!({ $($tt)* })))
+        };
+    }
+
     fn temp_test_path(tag: &str, ext: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
             "{tag}-{}-{}{ext}",
@@ -12206,16 +12218,8 @@ mod tests {
         };
         let mut domain = Domain::new();
         let wav = ara_sine_wav_fixture();
-        let bind_plan = plan(
-            &domain,
-            &call(
-                "yeban_ara_bind",
-                serde_json::json!({
-                    "pluginPath": plugin,
-                    "wavPath": wav.display().to_string(),
-                }),
-            ),
-        )
+        let bind_plan = plan_call!(domain, "yeban_ara_bind", "pluginPath": plugin,
+                    "wavPath": wav.display().to_string(),)
         .expect("ARA 绑定规划");
         let ToolResponse::Success { data: bind_data } =
             apply(&mut domain, bind_plan).expect("ARA 绑定施加")
@@ -12226,14 +12230,8 @@ mod tests {
             .as_str()
             .expect("绑定响应含 sessionId")
             .to_owned();
-        let query_plan = plan(
-            &domain,
-            &call(
-                "yeban_ara_query",
-                serde_json::json!({"sessionId": session_id}),
-            ),
-        )
-        .expect("ARA 查询规划");
+        let query_plan =
+            plan_call!(domain, "yeban_ara_query", "sessionId": session_id).expect("ARA 查询规划");
         let ToolResponse::Success { data: query_data } =
             apply(&mut domain, query_plan).expect("ARA 查询施加")
         else {
@@ -12245,16 +12243,8 @@ mod tests {
             "查询响应须含 analysisAvailable: {query_data}"
         );
         let out = wav.with_file_name("rendered.wav");
-        let render_plan = plan(
-            &domain,
-            &call(
-                "yeban_ara_render",
-                serde_json::json!({
-                    "sessionId": session_id,
-                    "outPath": out.display().to_string(),
-                }),
-            ),
-        )
+        let render_plan = plan_call!(domain, "yeban_ara_render", "sessionId": session_id,
+                    "outPath": out.display().to_string(),)
         .expect("ARA 渲染规划");
         let ToolResponse::Success { data: render_data } =
             apply(&mut domain, render_plan).expect("ARA 渲染施加")
@@ -13040,34 +13030,19 @@ mod tests {
         let mut domain = domain();
         let track = fixture_track(&domain);
         // VST3 工具硬禁用后不再产生 plugin 提案；kind 词表与过滤接口仍须可用。
-        let disabled = execute(
-            &mut domain,
-            &call(
-                "yeban_load_plugin",
-                serde_json::json!({"trackId": track.to_canonical_string(), "pluginPath": "stub:sine"}),
-            ),
-        )
+        let disabled = exec_call!(domain, "yeban_load_plugin", "trackId": track.to_canonical_string(), "pluginPath": "stub:sine")
         .expect("执行");
         assert_eq!(disabled["status"], "error");
         assert_eq!(disabled["error"]["data"]["reason"], "vst3GuiOnly");
-        let by_plugin = execute(
-            &mut domain,
-            &call(
-                "yeban_list_proposals",
-                serde_json::json!({"kind": "plugin"}),
-            ),
-        )
-        .expect("按 plugin 过滤应成功");
+        let by_plugin = exec_call!(domain, "yeban_list_proposals", "kind": "plugin")
+            .expect("按 plugin 过滤应成功");
         assert_eq!(by_plugin["status"], "success", "{by_plugin}");
         // ③b T-FIX-2004528：**每一个**规范类别都必须能当筛选参数用。
         // 此前 move_track / generate_drum_pattern / otcp-correct 三类会被
         // 当成"不认识的类别"响亮拒绝 —— 与恢复侧同一个缺口。
         for kind in proposal::PROPOSAL_KINDS {
-            let filtered = execute(
-                &mut domain,
-                &call("yeban_list_proposals", serde_json::json!({"kind": kind})),
-            )
-            .unwrap_or_else(|fault| panic!("kind `{kind}` 过滤必须成功: {fault:?}"));
+            let filtered = exec_call!(domain, "yeban_list_proposals", "kind": kind)
+                .unwrap_or_else(|fault| panic!("kind `{kind}` 过滤必须成功: {fault:?}"));
             assert_eq!(filtered["status"], "success", "kind `{kind}`: {filtered}");
             let rows = filtered["data"]["proposals"]
                 .as_array()
@@ -13079,11 +13054,8 @@ mod tests {
         }
 
         // ④ 未知 kind 仍响亮拒绝，不静默返回全部。
-        let unknown = execute(
-            &mut domain,
-            &call("yeban_list_proposals", serde_json::json!({"kind": "bogus"})),
-        )
-        .expect("execute 应返回错误信封");
+        let unknown = exec_call!(domain, "yeban_list_proposals", "kind": "bogus")
+            .expect("execute 应返回错误信封");
         assert_eq!(
             unknown["error"]["code"], "INVALID_PARAMETER_RANGE",
             "未知 kind 应报 INVALID_PARAMETER_RANGE: {unknown:?}"
@@ -13425,12 +13397,8 @@ mod tests {
         domain
             .open_in_memory(unique_path(), project, false)
             .expect("注入工程");
-        let response = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let response =
+            exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip_id.to_canonical_string(),
                     "ops": [{
                         "kind": "setClipPlacementFade",
@@ -13439,11 +13407,8 @@ mod tests {
                         "fadeInTicks": 60,
                         "fadeOutTicks": 60,
                     }],
-                    "autoMerge": true,
-                }),
-            ),
-        )
-        .expect("工具必须成功");
+                    "autoMerge": true,)
+            .expect("工具必须成功");
         assert_eq!(response["status"], "success", "{response}");
         let project = domain.active_project().expect("工程存在");
         let placement = project.tracks[&track].clips[&placement_id];
@@ -13936,19 +13901,11 @@ mod tests {
     #[test]
     fn save_without_changes_is_skipped_unless_forced() {
         let mut domain = domain_with_assets();
-        let no_force = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let no_force = exec_call!(domain, "yeban_save_project",).expect("执行");
         assert_eq!(no_force["status"], "success");
 
         // `force` 走真落盘路径 → 路径不存在 ⇒ IO_ERROR（领域失败, 带内）。
-        let forced = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({"force": true})),
-        )
-        .expect("执行");
+        let forced = exec_call!(domain, "yeban_save_project", "force": true).expect("执行");
         assert_eq!(forced["status"], "error");
         assert_eq!(forced["error"]["code"], "IO_ERROR");
     }
@@ -13963,13 +13920,7 @@ mod tests {
                 EntityId::new().to_canonical_string()
             ))
             .join("song.yeban");
-        let response = execute(
-            &mut domain,
-            &call(
-                "yeban_save_project",
-                serde_json::json!({"path": missing.display().to_string(), "force": true}),
-            ),
-        )
+        let response = exec_call!(domain, "yeban_save_project", "path": missing.display().to_string(), "force": true)
         .expect("执行");
         assert_eq!(response["status"], "error");
         assert_eq!(response["error"]["code"], "FILE_NOT_FOUND");
@@ -14000,13 +13951,7 @@ mod tests {
         let dir = temp_test_path("yeban-mcp-t958-ok", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let path = dir.join("song.yeban");
-        let response = execute(
-            &mut domain,
-            &call(
-                "yeban_save_project",
-                serde_json::json!({"path": path.display().to_string(), "force": true}),
-            ),
-        )
+        let response = exec_call!(domain, "yeban_save_project", "path": path.display().to_string(), "force": true)
         .expect("执行");
         assert_eq!(response["status"], "success", "{response}");
         assert_eq!(response["data"]["path"], path.display().to_string());
@@ -14254,11 +14199,7 @@ mod tests {
         let proposal_id = propose_and_get_id(&mut domain);
 
         // 只提案、未改文档：保存**不得**被"无变化"跳过（本修复的核心回归点）。
-        let saved = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let saved = exec_call!(domain, "yeban_save_project",).expect("执行");
         assert_eq!(saved["status"], "success");
         assert_eq!(
             saved["data"]["saved"], true,
@@ -14270,11 +14211,7 @@ mod tests {
             "落盘容器必须带 proposals.json"
         );
         // 幂等：紧接着再保存一次 ⇒ 无变化跳过（段摘要已推进到已保存口径）。
-        let saved_again = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let saved_again = exec_call!(domain, "yeban_save_project",).expect("执行");
         assert_eq!(
             saved_again["data"]["skipped"], true,
             "无变化的第二次保存应当跳过: {saved_again}"
@@ -14288,22 +14225,12 @@ mod tests {
         );
 
         // 恢复出的提案必须可合并（记录与图谱都恢复了才行）。
-        let merged = execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({"proposalId": proposal_id}),
-            ),
-        )
-        .expect("执行");
+        let merged =
+            exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id).expect("执行");
         assert_eq!(merged["status"], "success", "重开后合并必须成功: {merged}");
         assert!(listed_proposal_ids(&mut domain).is_empty());
 
-        let saved = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let saved = exec_call!(domain, "yeban_save_project",).expect("执行");
         assert_eq!(saved["data"]["saved"], true);
         assert!(
             !disk_has_proposals_segment(&path),
@@ -14325,31 +14252,17 @@ mod tests {
         create_on_disk(&mut domain, &path);
         let proposal_id = propose_and_get_id(&mut domain);
 
-        let saved = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let saved = exec_call!(domain, "yeban_save_project",).expect("执行");
         assert_eq!(saved["data"]["saved"], true);
         reopen_from_disk(&mut domain, &path);
         assert_eq!(listed_proposal_ids(&mut domain), vec![proposal_id.clone()]);
 
-        let rejected = execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": "declined"}),
-            ),
-        )
+        let rejected = exec_call!(domain, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "declined")
         .expect("执行");
         assert_eq!(rejected["status"], "success", "拒绝必须成功: {rejected}");
 
         // 只拒绝、不改文档：保存同样不得跳过（段摘要变了）。
-        let saved = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let saved = exec_call!(domain, "yeban_save_project",).expect("执行");
         assert_eq!(
             saved["data"]["saved"], true,
             "只拒绝提案的保存不得跳过: {saved}"
@@ -14373,11 +14286,7 @@ mod tests {
         let mut domain = Domain::new();
         domain.set_now_ms(1_760_000_000_000);
         create_on_disk(&mut domain, &path);
-        let saved = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({"force": true})),
-        )
-        .expect("执行");
+        let saved = exec_call!(domain, "yeban_save_project", "force": true).expect("执行");
         assert_eq!(saved["data"]["saved"], true);
         assert!(
             !disk_has_proposals_segment(&path),
@@ -14395,17 +14304,9 @@ mod tests {
         domain.set_now_ms(1_760_000_000_000);
         create_on_disk(&mut domain, &path);
         let _ = propose_and_get_id(&mut domain);
-        let saved = execute(
-            &mut domain,
-            &call("yeban_save_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let saved = exec_call!(domain, "yeban_save_project",).expect("执行");
         assert_eq!(saved["data"]["saved"], true);
-        let closed = execute(
-            &mut domain,
-            &call("yeban_close_project", serde_json::json!({})),
-        )
-        .expect("执行");
+        let closed = exec_call!(domain, "yeban_close_project",).expect("执行");
         assert_eq!(closed["status"], "success");
 
         // 把容器里的提案段换成坏 JSON 后重写文件（经容器层读写，保持其余
@@ -14437,14 +14338,8 @@ mod tests {
         .expect("重写容器");
         std::fs::write(&path, damaged).expect("写回工程文件");
 
-        let opened = execute(
-            &mut domain,
-            &call(
-                "yeban_open_project",
-                serde_json::json!({"path": path.display().to_string()}),
-            ),
-        )
-        .expect("执行");
+        let opened = exec_call!(domain, "yeban_open_project", "path": path.display().to_string())
+            .expect("执行");
         assert_eq!(
             opened["status"], "error",
             "坏提案段必须让打开失败，而不是静默丢弃: {opened}"
@@ -14455,14 +14350,8 @@ mod tests {
     fn render_master_validates_first_then_really_writes_a_master() {
         let mut domain = domain();
         // 坏参数: 领域错误码 (带内 ToolResponse) —— 校验仍然先于渲染。
-        let bad = execute(
-            &mut domain,
-            &call(
-                "yeban_render_master",
-                serde_json::json!({"format": "flac", "sampleRate": 48000}),
-            ),
-        )
-        .expect("带内");
+        let bad = exec_call!(domain, "yeban_render_master", "format": "flac", "sampleRate": 48000)
+            .expect("带内");
         assert_eq!(bad["status"], "error");
         assert_eq!(bad["error"]["code"], "INVALID_PARAMETER_RANGE");
 
@@ -14470,17 +14359,9 @@ mod tests {
         let dir = temp_test_path("yeban-mcp-render-unit", "");
         std::fs::create_dir_all(&dir).expect("建临时目录");
         let out = dir.join("master.wav");
-        let good = execute(
-            &mut domain,
-            &call(
-                "yeban_render_master",
-                serde_json::json!({
-                    "format": "wav",
+        let good = exec_call!(domain, "yeban_render_master", "format": "wav",
                     "sampleRate": 48000,
-                    "path": out.display().to_string(),
-                }),
-            ),
-        )
+                    "path": out.display().to_string(),)
         .expect("带内");
         assert_eq!(good["status"], "success", "{good}");
         assert_eq!(good["data"]["rendered"], true);
@@ -14513,14 +14394,8 @@ mod tests {
     #[test]
     fn render_master_without_a_project_is_no_active_project() {
         let mut domain = Domain::new();
-        let value = execute(
-            &mut domain,
-            &call(
-                "yeban_render_master",
-                serde_json::json!({"format": "wav", "sampleRate": 48000}),
-            ),
-        )
-        .expect("带内");
+        let value = exec_call!(domain, "yeban_render_master", "format": "wav", "sampleRate": 48000)
+            .expect("带内");
         assert_eq!(value["error"]["code"], "NO_ACTIVE_PROJECT");
     }
 
@@ -14528,17 +14403,9 @@ mod tests {
     fn audition_proposal_renders_audible_wav_without_touching_project_or_graph() {
         let mut domain = domain_with_assets();
         let track = fixture_track(&domain);
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.9,
-                }),
-            ),
-        )
+                    "value": 0.9,)
         .expect("创建提案");
         let proposal_id = created["data"]["proposal"]["proposalId"]
             .as_str()
@@ -14551,14 +14418,9 @@ mod tests {
         let proposals_before = domain.proposal_count();
         let revision_before = domain.apply_revision;
 
-        let audition = execute(
-            &mut domain,
-            &call(
-                "yeban_audition_proposal",
-                serde_json::json!({"proposalId": proposal_id, "seconds": 1}),
-            ),
-        )
-        .expect("试听渲染");
+        let audition =
+            exec_call!(domain, "yeban_audition_proposal", "proposalId": proposal_id, "seconds": 1)
+                .expect("试听渲染");
         assert_eq!(audition["status"], "success");
         assert_eq!(audition["data"]["audition"], true);
         assert_eq!(audition["data"]["dryRunOnly"], true);
@@ -14604,17 +14466,9 @@ mod tests {
     fn proposal_lifecycle_is_traceable_and_idempotent() {
         let mut domain = domain();
         let track = fixture_track(&domain);
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
+                    "value": 0.25,)
         .expect("创建提案");
         assert_eq!(created["status"], "success");
         assert_eq!(created["data"]["projectUnchanged"], true);
@@ -14625,13 +14479,7 @@ mod tests {
         assert_eq!(domain.proposal_count(), 1);
 
         // 合并。
-        let merged = execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({"proposalId": proposal_id, "commitMessage": "接入宏"}),
-            ),
-        )
+        let merged = exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id, "commitMessage": "接入宏")
         .expect("合并");
         assert_eq!(merged["data"]["merged"], true);
         assert_eq!(merged["data"]["alreadyMerged"], false);
@@ -14650,13 +14498,7 @@ mod tests {
         assert_eq!(domain.commit_count(), 3, "根提交 + 提案提交 + 合并提交");
 
         // 幂等: 再合并一次不重复施加。
-        let again = execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({"proposalId": proposal_id, "commitMessage": "接入宏"}),
-            ),
-        )
+        let again = exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id, "commitMessage": "接入宏")
         .expect("再合并");
         assert_eq!(again["data"]["alreadyMerged"], true);
         assert_eq!(again["data"]["appliedOps"], 0);
@@ -14668,13 +14510,7 @@ mod tests {
         assert_eq!(domain.commit_count(), 3, "不得新增提交");
 
         // 已合并的提案不能再拒绝。
-        let rejected = execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": "反悔"}),
-            ),
-        )
+        let rejected = exec_call!(domain, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "反悔")
         .expect("带内");
         assert_eq!(rejected["error"]["code"], "CONFLICT");
     }
@@ -14688,30 +14524,16 @@ mod tests {
     fn merge_receipt_reports_persisted_after_save() {
         let mut domain = domain_with_assets();
         let track = fixture_track(&domain);
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
+                    "value": 0.25,)
         .expect("创建提案");
         let proposal_id = created["data"]["proposal"]["proposalId"]
             .as_str()
             .expect("proposalId")
             .to_owned();
 
-        let merged = execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({"proposalId": proposal_id, "commitMessage": "落盘判据"}),
-            ),
-        )
+        let merged = exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id, "commitMessage": "落盘判据")
         .expect("合并");
         assert_eq!(merged["data"]["persisted"], false);
         assert_eq!(merged["data"]["nextStep"]["tool"], "yeban_save_project");
@@ -14721,26 +14543,13 @@ mod tests {
         let scratch = temp_test_path("yeban-mcp-merge-persisted", "");
         std::fs::create_dir_all(&scratch).expect("建临时目录");
         let save_path = scratch.join("after-merge.yeban");
-        let saved = execute(
-            &mut domain,
-            &call(
-                "yeban_save_project",
-                serde_json::json!({
-                    "path": save_path.display().to_string(),
-                    "force": true,
-                }),
-            ),
-        )
-        .expect("落盘");
+        let saved =
+            exec_call!(domain, "yeban_save_project", "path": save_path.display().to_string(),
+                    "force": true,)
+            .expect("落盘");
         assert_eq!(saved["status"], "success", "{saved}");
 
-        let again = execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({"proposalId": proposal_id, "commitMessage": "落盘判据"}),
-            ),
-        )
+        let again = exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id, "commitMessage": "落盘判据")
         .expect("再合并");
         assert_eq!(again["data"]["alreadyMerged"], true);
         assert_eq!(
@@ -14761,17 +14570,9 @@ mod tests {
     fn propose_section_rejects_empty_or_whitespace_name_and_preserves_legal_spacing() {
         let mut domain = domain();
         for name in ["", "   ", "\t\n", "\u{3000}"] {
-            let refused = execute(
-                &mut domain,
-                &call(
-                    "yeban_propose_section",
-                    serde_json::json!({
-                        "sectionName": name,
+            let refused = exec_call!(domain, "yeban_propose_section", "sectionName": name,
                         "stylePreset": "lo_fi_hip_hop",
-                        "bars": 8,
-                    }),
-                ),
-            )
+                        "bars": 8,)
             .expect("带内错误");
             assert_eq!(refused["status"], "error", "空/空白名称必须被拒: {refused}");
             assert_eq!(
@@ -14802,18 +14603,10 @@ mod tests {
             .values()
             .map(|section| section.name.clone())
             .collect();
-        let accepted = execute(
-            &mut domain,
-            &call(
-                "yeban_propose_section",
-                serde_json::json!({
-                    "sectionName": "  Verse  ",
+        let accepted = exec_call!(domain, "yeban_propose_section", "sectionName": "  Verse  ",
                     "stylePreset": "lo_fi_hip_hop",
                     "bars": 8,
-                    "autoMerge": true,
-                }),
-            ),
-        )
+                    "autoMerge": true,)
         .expect("执行");
         assert_eq!(
             accepted["status"], "success",
@@ -14851,17 +14644,9 @@ mod tests {
     fn rejecting_a_proposal_with_an_empty_reason_is_refused() {
         let mut domain = domain();
         let track = fixture_track(&domain);
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
+                    "value": 0.25,)
         .expect("创建提案");
         assert_eq!(created["status"], "success", "{created}");
         let proposal_id = created["data"]["proposal"]["proposalId"]
@@ -14869,14 +14654,9 @@ mod tests {
             .expect("proposalId")
             .to_owned();
 
-        let refused = execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": ""}),
-            ),
-        )
-        .expect("带内错误");
+        let refused =
+            exec_call!(domain, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "")
+                .expect("带内错误");
         assert_eq!(refused["status"], "error", "{refused}");
         assert_eq!(refused["error"]["code"], "INVALID_PARAMETER_RANGE");
         assert_eq!(refused["error"]["data"]["parameter"], "reason");
@@ -14894,30 +14674,16 @@ mod tests {
     fn rejecting_a_proposal_with_a_whitespace_only_reason_is_refused() {
         let mut domain = domain();
         let track = fixture_track(&domain);
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
+                    "value": 0.25,)
         .expect("创建提案");
         let proposal_id = created["data"]["proposal"]["proposalId"]
             .as_str()
             .expect("proposalId")
             .to_owned();
 
-        let refused = execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": "  \t\n  "}),
-            ),
-        )
+        let refused = exec_call!(domain, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "  \t\n  ")
         .expect("带内错误");
         assert_eq!(refused["status"], "error", "{refused}");
         assert_eq!(refused["error"]["code"], "INVALID_PARAMETER_RANGE");
@@ -14930,29 +14696,16 @@ mod tests {
     fn a_non_empty_reason_is_archived_and_a_missing_reason_keeps_the_legacy_default() {
         let mut domain1 = domain();
         let track = fixture_track(&domain1);
-        let created = execute(
-            &mut domain1,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created =
+            exec_call!(domain1, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
-        .expect("创建提案");
+                    "value": 0.25,)
+            .expect("创建提案");
         let proposal_id = created["data"]["proposal"]["proposalId"]
             .as_str()
             .expect("proposalId")
             .to_owned();
-        let rejected = execute(
-            &mut domain1,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": "织体过密"}),
-            ),
-        )
+        let rejected = exec_call!(domain1, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "织体过密")
         .expect("拒绝");
         assert_eq!(rejected["status"], "success", "{rejected}");
         assert_eq!(
@@ -14963,18 +14716,11 @@ mod tests {
         // 缺失 reason：既有缺省行为必须保留，⛔ 不能被本次修复一起改掉。
         let mut domain2 = domain();
         let track2 = fixture_track(&domain2);
-        let created2 = execute(
-            &mut domain2,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track2.to_canonical_string(),
+        let created2 =
+            exec_call!(domain2, "yeban_set_macro", "trackId": track2.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
-        .expect("创建第二份提案");
+                    "value": 0.25,)
+            .expect("创建第二份提案");
         let id2 = created2["data"]["proposal"]["proposalId"]
             .as_str()
             .expect("proposalId")
@@ -14998,17 +14744,9 @@ mod tests {
         let track = fixture_track(&domain);
         let base_commit = domain.active_head().expect("基线头");
 
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
+                    "value": 0.25,)
         .expect("创建提案");
         let proposal_id = created["data"]["proposal"]["proposalId"]
             .as_str()
@@ -15034,13 +14772,7 @@ mod tests {
         // ② 创建提案**不动**主分支头，也不动工程字节。
         assert_eq!(domain.active_head(), Some(base_commit), "主分支头不得前移");
 
-        let merged = execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({"proposalId": proposal_id, "commitMessage": "接入宏"}),
-            ),
-        )
+        let merged = exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id, "commitMessage": "接入宏")
         .expect("合并");
         assert_eq!(merged["data"]["merged"], true);
         assert_eq!(domain.commit_count(), 3, "根提交 + 提案提交 + 合并提交");
@@ -15078,8 +14810,7 @@ mod tests {
         assert!(!ancestry.contains(&proposal_head_id), "提案提交不得进主干");
 
         // ⑤ 合并仍然算**一步**撤销。
-        let undone =
-            execute(&mut domain, &call("yeban_undo", serde_json::json!({}))).expect("撤销合并");
+        let undone = exec_call!(domain, "yeban_undo",).expect("撤销合并");
         assert_eq!(undone["data"]["steps"], 1);
     }
 
@@ -15096,57 +14827,24 @@ mod tests {
         let root_commit = domain.active_head().expect("根提交");
 
         // 第一条提案：合并 => main 头前移一格。
-        let first = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let first = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.25,
-                }),
-            ),
-        )
+                    "value": 0.25,)
         .expect("第一条提案");
-        execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({
-                    "proposalId": first["data"]["proposal"]["proposalId"],
-                    "commitMessage": "第一次",
-                }),
-            ),
-        )
+        exec_call!(domain, "yeban_merge_proposal", "proposalId": first["data"]["proposal"]["proposalId"],
+                    "commitMessage": "第一次",)
         .expect("第一次合并");
 
         // 撤销一步 ⇒ 下一步编辑（这里是一次合并）必须落在撤销位置上的匿名分支。
-        let undone =
-            execute(&mut domain, &call("yeban_undo", serde_json::json!({}))).expect("撤销");
+        let undone = exec_call!(domain, "yeban_undo",).expect("撤销");
         assert_eq!(undone["data"]["steps"], 1);
 
-        let second = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let second = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.5,
-                }),
-            ),
-        )
+                    "value": 0.5,)
         .expect("第二条提案");
-        let merged = execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({
-                    "proposalId": second["data"]["proposal"]["proposalId"],
-                    "commitMessage": "撤销之后",
-                }),
-            ),
-        )
+        let merged = exec_call!(domain, "yeban_merge_proposal", "proposalId": second["data"]["proposal"]["proposalId"],
+                    "commitMessage": "撤销之后",)
         .expect("撤销之后合并");
 
         assert_eq!(merged["data"]["merged"], true);
@@ -15173,30 +14871,16 @@ mod tests {
     fn rejecting_a_proposal_keeps_the_record() {
         let mut domain = domain();
         let track = fixture_track(&domain);
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.6,
-                }),
-            ),
-        )
+                    "value": 0.6,)
         .expect("创建");
         let proposal_id = created["data"]["proposal"]["proposalId"]
             .as_str()
             .expect("proposalId")
             .to_owned();
         let digest_before = domain.project_digest();
-        let rejected = execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": "织体过密"}),
-            ),
-        )
+        let rejected = exec_call!(domain, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "织体过密")
         .expect("拒绝");
         assert_eq!(rejected["data"]["rejected"], true);
         assert_eq!(rejected["data"]["archived"], true);
@@ -15209,13 +14893,7 @@ mod tests {
         // 记录仍在。
         assert_eq!(domain.proposal_count(), 1);
         // 再拒一次是幂等的。
-        let again = execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": "织体过密"}),
-            ),
-        )
+        let again = exec_call!(domain, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "织体过密")
         .expect("再拒绝");
         assert_eq!(again["data"]["alreadyRejected"], true);
     }
@@ -15241,29 +14919,13 @@ mod tests {
         let note = note_id(&domain);
         let clip = clip_id(&domain);
 
-        let first = execute(
-            &mut domain,
-            &call(
-                "yeban_set_macro",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let first = exec_call!(domain, "yeban_set_macro", "trackId": track.to_canonical_string(),
                     "macroIndex": 0,
-                    "value": 0.6,
-                }),
-            ),
-        )
+                    "value": 0.6,)
         .expect("第一条提案");
-        let second = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let second = exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip.to_canonical_string(),
-                    "ops": [{"kind": "velocity", "noteId": note.to_canonical_string(), "velocity": 42}],
-                }),
-            ),
-        )
+                    "ops": [{"kind": "velocity", "noteId": note.to_canonical_string(), "velocity": 42}],)
         .expect("第二条提案");
         let second_id = second["data"]["proposal"]["proposalId"]
             .as_str()
@@ -15271,14 +14933,8 @@ mod tests {
             .to_owned();
 
         // 拒绝第二条 ⇒ 它必须从两个读面同时消失（历史里仍然留着）。
-        execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": second_id, "reason": "织体过密"}),
-            ),
-        )
-        .expect("拒绝");
+        exec_call!(domain, "yeban_reject_proposal", "proposalId": second_id, "reason": "织体过密")
+            .expect("拒绝");
 
         let rows = domain.open_proposal_rows();
         assert_eq!(
@@ -15289,11 +14945,7 @@ mod tests {
         );
         assert_eq!(domain.proposal_count(), 2, "被拒绝的记录仍然留在注册表里");
 
-        let listed = execute(
-            &mut domain,
-            &call("yeban_list_proposals", serde_json::json!({})),
-        )
-        .expect("清单");
+        let listed = exec_call!(domain, "yeban_list_proposals",).expect("清单");
         let tool_ids: Vec<&str> = listed["data"]["proposals"]
             .as_array()
             .expect("proposals 必须是数组")
@@ -15344,17 +14996,9 @@ mod tests {
         let track = fixture_track(&domain);
         let clip = clip_id(&domain);
         let note = note_id(&domain);
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created = exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip.to_canonical_string(),
-                    "ops": [{"kind": "velocity", "noteId": note.to_canonical_string(), "velocity": 42}],
-                }),
-            ),
-        )
+                    "ops": [{"kind": "velocity", "noteId": note.to_canonical_string(), "velocity": 42}],)
         .expect("提案");
         assert_eq!(created["status"], "success");
         let proposal_id = created["data"]["proposal"]["proposalId"]
@@ -15366,13 +15010,7 @@ mod tests {
         assert_eq!(proposal.kind, "notes");
 
         // 合并 → 音符力度真的变了 → 逆操作能回到原样。
-        execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({"proposalId": proposal_id, "commitMessage": "力度"}),
-            ),
-        )
+        exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id, "commitMessage": "力度")
         .expect("合并");
         let after = domain.active_project().cloned().expect("工程");
         assert_ne!(after, project, "合并必须真的改了工程");
@@ -15452,13 +15090,7 @@ mod tests {
             .as_str()
             .expect("proposalId")
             .to_owned();
-        execute(
-            &mut domain,
-            &call(
-                "yeban_reject_proposal",
-                serde_json::json!({"proposalId": proposal_id, "reason": "T-FIX-725 fixture"}),
-            ),
-        )
+        exec_call!(domain, "yeban_reject_proposal", "proposalId": proposal_id, "reason": "T-FIX-725 fixture")
         .expect("拒绝夹具提案");
 
         // ① + ② autoMerge:true 真落地，顶层身份与 willCreate 同值。
@@ -15482,12 +15114,7 @@ mod tests {
 
         // ② 用顶层 id 继续 move（不查 project 拿 id）。
         let moved_to = start_tick + 480;
-        let moved = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let moved = exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip.to_canonical_string(),
                     "ops": [],
                     "autoMerge": true,
@@ -15495,10 +15122,7 @@ mod tests {
                         "kind": "move",
                         "placementId": created,
                         "startTick": moved_to,
-                    },
-                }),
-            ),
-        )
+                    },)
         .expect("用顶层身份 move");
         assert_eq!(moved["status"], "success");
         assert!(
@@ -15667,20 +15291,13 @@ mod tests {
             .next()
             .expect("样本里必须有曲式段落");
 
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created =
+            exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip.to_canonical_string(),
                     "ops": [
                         {"kind": "removeSection", "sectionId": section.to_canonical_string()}
-                    ],
-                }),
-            ),
-        )
-        .expect("提案");
+                    ],)
+            .expect("提案");
         assert_eq!(created["status"], "success");
         let proposal_id = EntityId::from_str(
             created["data"]["proposal"]["proposalId"]
@@ -15695,16 +15312,8 @@ mod tests {
             "描述必须如实说这是段落级编辑 (不冒充音轨级): {created}"
         );
 
-        execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({
-                    "proposalId": proposal_id.to_canonical_string(),
-                    "commitMessage": "取走曲式段落",
-                }),
-            ),
-        )
+        exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id.to_canonical_string(),
+                    "commitMessage": "取走曲式段落",)
         .expect("合并");
         let after = domain.active_project().cloned().expect("工程");
         assert!(
@@ -15743,20 +15352,13 @@ mod tests {
             .next()
             .expect("样本里必须有场景");
 
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created =
+            exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip.to_canonical_string(),
                     "ops": [
                         {"kind": "removeScene", "sceneId": scene.to_canonical_string()}
-                    ],
-                }),
-            ),
-        )
-        .expect("提案");
+                    ],)
+            .expect("提案");
         assert_eq!(created["status"], "success");
         let proposal_id = EntityId::from_str(
             created["data"]["proposal"]["proposalId"]
@@ -15771,16 +15373,8 @@ mod tests {
             "描述必须如实说这是场景级编辑 (不冒充音轨级或段落级): {created}"
         );
 
-        execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({
-                    "proposalId": proposal_id.to_canonical_string(),
-                    "commitMessage": "取走场景",
-                }),
-            ),
-        )
+        exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id.to_canonical_string(),
+                    "commitMessage": "取走场景",)
         .expect("合并");
         let after = domain.active_project().cloned().expect("工程");
         assert!(
@@ -15819,12 +15413,8 @@ mod tests {
             "夹具前提: 这个身份还没有场景"
         );
 
-        let created = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let created =
+            exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip.to_canonical_string(),
                     "ops": [
                         {"kind": "setScene", "scene": {
@@ -15833,11 +15423,8 @@ mod tests {
                             "name": "Bridge",
                             "tempo": 96.0,
                         }}
-                    ],
-                }),
-            ),
-        )
-        .expect("提案");
+                    ],)
+            .expect("提案");
         assert_eq!(created["status"], "success");
         let proposal_id = EntityId::from_str(
             created["data"]["proposal"]["proposalId"]
@@ -15852,16 +15439,8 @@ mod tests {
             "描述必须如实说这是场景级编辑 (不冒充音轨级或段落级): {created}"
         );
 
-        execute(
-            &mut domain,
-            &call(
-                "yeban_merge_proposal",
-                serde_json::json!({
-                    "proposalId": proposal_id.to_canonical_string(),
-                    "commitMessage": "新建场景",
-                }),
-            ),
-        )
+        exec_call!(domain, "yeban_merge_proposal", "proposalId": proposal_id.to_canonical_string(),
+                    "commitMessage": "新建场景",)
         .expect("合并");
         let after = domain.active_project().cloned().expect("工程");
         let scene = after
@@ -15875,23 +15454,16 @@ mod tests {
 
         // 同一个场景在一次调用里写两次 ⇒ 在**建提案之前**就响亮拒绝
         // （不让一个自相矛盾的批去撞模型的 `OpStateMismatch`）。
-        let duplicate = execute(
-            &mut domain,
-            &call(
-                "yeban_edit_notes",
-                serde_json::json!({
-                    "trackId": track.to_canonical_string(),
+        let duplicate =
+            exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                     "clipId": clip.to_canonical_string(),
                     "ops": [
                         {"kind": "setScene", "scene": {
                             "sceneId": fresh.to_canonical_string(), "name": "a"}},
                         {"kind": "setScene", "scene": {
                             "sceneId": fresh.to_canonical_string(), "tempo": 100.0}}
-                    ],
-                }),
-            ),
-        )
-        .expect("带内");
+                    ],)
+            .expect("带内");
         assert_eq!(
             duplicate["error"]["code"], "INVALID_PARAMETER_RANGE",
             "{duplicate}"
@@ -15911,50 +15483,23 @@ mod tests {
     #[test]
     fn query_and_close_behave_on_the_session() {
         let mut domain = domain();
-        let queried = execute(
-            &mut domain,
-            &call(
-                "yeban_query_project",
-                serde_json::json!({"limit": 2, "fields": ["bpm", "tracks.name"]}),
-            ),
-        )
-        .expect("查询");
+        let queried =
+            exec_call!(domain, "yeban_query_project", "limit": 2, "fields": ["bpm", "tracks.name"])
+                .expect("查询");
         assert_eq!(queried["data"]["page"]["returned"], 2);
         assert!(queried["data"]["project"].get("title").is_none());
 
-        let fault = execute(
-            &mut domain,
-            &call(
-                "yeban_query_project",
-                serde_json::json!({"fields": ["nope"]}),
-            ),
-        )
-        .expect("带内");
+        let fault = exec_call!(domain, "yeban_query_project", "fields": ["nope"]).expect("带内");
         assert_eq!(fault["error"]["code"], "INVALID_FIELD_SELECTOR");
 
-        let closed = execute(
-            &mut domain,
-            &call(
-                "yeban_close_project",
-                serde_json::json!({"saveFirst": false}),
-            ),
-        )
-        .expect("关闭");
+        let closed = exec_call!(domain, "yeban_close_project", "saveFirst": false).expect("关闭");
         assert_eq!(closed["data"]["closed"], true);
         assert_eq!(closed["data"]["saved"], false);
 
         // 关闭之后所有需要工程的工具都是 NO_ACTIVE_PROJECT。
-        let after = execute(
-            &mut domain,
-            &call("yeban_query_project", serde_json::json!({})),
-        )
-        .expect("带内");
+        let after = exec_call!(domain, "yeban_query_project",).expect("带内");
         assert_eq!(after["error"]["code"], "NO_ACTIVE_PROJECT");
-        let close_again = execute(
-            &mut domain,
-            &call("yeban_close_project", serde_json::json!({})),
-        )
-        .expect("带内");
+        let close_again = exec_call!(domain, "yeban_close_project",).expect("带内");
         assert_eq!(close_again["error"]["code"], "NO_ACTIVE_PROJECT");
     }
 
@@ -16011,14 +15556,7 @@ mod tests {
     fn t3010_close_dirty_without_saving_warns_loudly() {
         let mut domain = domain();
         make_dirty(&mut domain);
-        let closed = execute(
-            &mut domain,
-            &call(
-                "yeban_close_project",
-                serde_json::json!({"saveFirst": false}),
-            ),
-        )
-        .expect("关闭");
+        let closed = exec_call!(domain, "yeban_close_project", "saveFirst": false).expect("关闭");
         assert_eq!(closed["data"]["closed"], true);
         assert_eq!(closed["data"]["saved"], false);
         assert_eq!(
@@ -16037,14 +15575,7 @@ mod tests {
     fn t3010_close_clean_project_has_no_discard_warning() {
         let mut domain = domain();
         assert!(!domain.is_dirty());
-        let closed = execute(
-            &mut domain,
-            &call(
-                "yeban_close_project",
-                serde_json::json!({"saveFirst": false}),
-            ),
-        )
-        .expect("关闭");
+        let closed = exec_call!(domain, "yeban_close_project", "saveFirst": false).expect("关闭");
         assert_eq!(closed["data"]["saved"], false);
         assert!(
             closed["data"].get("discardedUnsavedEdits").is_none(),
@@ -16263,18 +15794,11 @@ mod tests {
     #[test]
     fn create_with_read_only_is_refused_as_a_contradiction() {
         let domain = domain();
-        let fault = plan(
-            &domain,
-            &call(
-                "yeban_open_project",
-                serde_json::json!({
-                    "path": unique_path().display().to_string(),
+        let fault =
+            plan_call!(domain, "yeban_open_project", "path": unique_path().display().to_string(),
                     "create": true,
-                    "readOnly": true,
-                }),
-            ),
-        )
-        .expect_err("create + readOnly 自相矛盾");
+                    "readOnly": true,)
+            .expect_err("create + readOnly 自相矛盾");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let Fault::Domain { data, .. } = &fault else {
             panic!("应当是领域失败, 实际 {fault:?}");
@@ -16301,14 +15825,8 @@ mod tests {
     #[test]
     fn ara_unbind_rejects_unknown_session_and_is_registered() {
         let d = domain();
-        let fault = plan(
-            &d,
-            &call(
-                "yeban_ara_unbind",
-                serde_json::json!({"sessionId": "ara-does-not-exist"}),
-            ),
-        )
-        .expect_err("不存在的会话必须被拒");
+        let fault = plan_call!(d, "yeban_ara_unbind", "sessionId": "ara-does-not-exist")
+            .expect_err("不存在的会话必须被拒");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
         let Fault::Domain { data, .. } = &fault else {
             panic!("应当是领域失败, 实际 {fault:?}");
@@ -16348,12 +15866,8 @@ mod tests {
             let clip = clip_id(&domain);
             let edge = *project.routing_graph.edges.values().next().expect("样本边");
             let new_id = EntityId::new();
-            let response = execute(
-                &mut domain,
-                &call(
-                    "yeban_edit_notes",
-                    serde_json::json!({
-                        "trackId": track.to_canonical_string(),
+            let response =
+                exec_call!(domain, "yeban_edit_notes", "trackId": track.to_canonical_string(),
                         "clipId": clip.to_canonical_string(),
                         "ops": [{
                             "kind": "connectRouting",
@@ -16363,11 +15877,8 @@ mod tests {
                             "edgeKind": serde_json::to_value(edge.kind).expect("kind"),
                             "gainDb": edge.gain_db,
                         }],
-                        "autoMerge": auto_merge,
-                    }),
-                ),
-            )
-            .expect("领域失败也必须回契约信封");
+                        "autoMerge": auto_merge,)
+                .expect("领域失败也必须回契约信封");
             assert_eq!(
                 response["status"], "error",
                 "重复边不得静默成功 (autoMerge={auto_merge}): {response}"
@@ -16581,13 +16092,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&scratch);
         std::fs::create_dir_all(&scratch).expect("scratch");
         let literal = scratch.join("<replace>");
-        let response = execute(
-            &mut domain,
-            &call(
-                "yeban_save_project",
-                serde_json::json!({"path": literal.display().to_string(), "force": true}),
-            ),
-        )
+        let response = exec_call!(domain, "yeban_save_project", "path": literal.display().to_string(), "force": true)
         .expect("执行");
         assert_eq!(response["status"], "error", "占位符必须被拒: {response}");
         assert_eq!(response["error"]["code"], "INVALID_PARAMETER_RANGE");
@@ -16601,14 +16106,8 @@ mod tests {
     #[test]
     fn t1103_placeholder_open_argument_is_rejected_loudly() {
         let mut domain = domain_with_assets();
-        let response = execute(
-            &mut domain,
-            &call(
-                "yeban_open_project",
-                serde_json::json!({"path": "<project path>"}),
-            ),
-        )
-        .expect("执行");
+        let response =
+            exec_call!(domain, "yeban_open_project", "path": "<project path>").expect("执行");
         assert_eq!(response["status"], "error", "占位符必须被拒: {response}");
         assert_eq!(response["error"]["code"], "INVALID_PARAMETER_RANGE");
         let data = &response["error"]["data"];
