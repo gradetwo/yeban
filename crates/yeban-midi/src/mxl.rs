@@ -579,29 +579,21 @@ fn rootfile_path(xml: &[u8]) -> Result<String, MxlError> {
         let open = pos + open;
         let rest = &xml[open..];
         if rest.starts_with(b"<!--") {
-            let Some(end) = find(rest, b"-->") else {
-                return Err(MxlError::NoRootFile);
-            };
+            let end = some_or_return!(find(rest, b"-->"), Err(MxlError::NoRootFile));
             pos = open + end + 3;
             continue;
         }
         if rest.starts_with(b"<?") {
-            let Some(end) = find(rest, b"?>") else {
-                return Err(MxlError::NoRootFile);
-            };
+            let end = some_or_return!(find(rest, b"?>"), Err(MxlError::NoRootFile));
             pos = open + end + 2;
             continue;
         }
         if rest.starts_with(b"<!") {
-            let Some(end) = memchr(b'>', rest) else {
-                return Err(MxlError::NoRootFile);
-            };
+            let end = some_or_return!(memchr(b'>', rest), Err(MxlError::NoRootFile));
             pos = open + end + 1;
             continue;
         }
-        let Some(end) = tag_end(rest) else {
-            return Err(MxlError::NoRootFile);
-        };
+        let end = some_or_return!(tag_end(rest), Err(MxlError::NoRootFile));
         let tag = &rest[1..end];
         if tag_name(tag) == Some(b"rootfile".as_slice())
             && let Some(value) = attribute(tag, b"full-path")
