@@ -1944,14 +1944,8 @@ fn parse_expanded<'a>(
 /// 循环 include 也走这条：`error` 的 `Display` 是
 /// `include cycle detected at ...` ⇒ 调用方拿得到逐字原因。
 fn sfz_fault(error: &yeban_sfz::SfzError) -> Fault {
-    Fault::domain_with_data(
-        CODE_RANGE,
-        format!("SFZ 文本被解析器拒绝: {error}"),
-        serde_json::json!({
-            "reason": "sfzParseFailed",
-            "parser": format!("{error:?}"),
-        }),
-    )
+    fault_json!(domain_with_data, CODE_RANGE, format!("SFZ 文本被解析器拒绝: {error}"), "reason": "sfzParseFailed",
+            "parser": format!("{error:?}"),)
 }
 
 /// 一次 include 展开的结果：片段序列 ＋ 被跳过的 include ＋ 实际命中记录
@@ -2059,17 +2053,9 @@ pub fn parse_sample_limits(
         match arguments.get(field) {
             None | Some(serde_json::Value::Null) => Ok(None),
             Some(serde_json::Value::Number(number)) => number.as_u64().map(Some).ok_or_else(|| {
-                Fault::domain_with_data(
-                    CODE_RANGE,
-                    format!("`{field}` 必须是非负整数 (0 = 不限), 实际收到 {number}"),
-                    serde_json::json!({ "field": field, "received": number.to_string() }),
-                )
+                fault_json!(domain_with_data, CODE_RANGE, format!("`{field}` 必须是非负整数 (0 = 不限), 实际收到 {number}"), "field": field, "received": number.to_string())
             }),
-            Some(other) => Err(Fault::domain_with_data(
-                CODE_RANGE,
-                format!("`{field}` 必须是非负整数 (0 = 不限), 实际收到 {other}"),
-                serde_json::json!({ "field": field, "received": other.to_string() }),
-            )),
+            Some(other) => Err(fault_json!(domain_with_data, CODE_RANGE, format!("`{field}` 必须是非负整数 (0 = 不限), 实际收到 {other}"), "field": field, "received": other.to_string())),
         }
     };
     let max_files = read("maxSampleFiles")?.map(|value| {
@@ -2159,62 +2145,40 @@ pub fn parse_initial_cc(
     }
     let object = some_or_return!(
         raw.as_object(),
-        Err(Fault::domain_with_data(
-            CODE_RANGE,
-            format!("`initialCc` 必须是对象（控制器号 → 值），实际收到 {raw}"),
-            serde_json::json!({ "field": "initialCc", "value": raw }),
-        ))
+        Err(
+            fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 必须是对象（控制器号 → 值），实际收到 {raw}"), "field": "initialCc", "value": raw)
+        )
     );
     let mut out: BTreeMap<u8, u8> = BTreeMap::new();
     for (key, value) in object {
         let controller: u64 = key.parse().map_err(|_| {
-            Fault::domain_with_data(
-                CODE_RANGE,
-                format!("`initialCc` 的键必须是十进制控制器号，实际收到 `{key}`"),
-                serde_json::json!({ "field": "initialCc", "controller": key }),
-            )
+            fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 的键必须是十进制控制器号，实际收到 `{key}`"), "field": "initialCc", "controller": key)
         })?;
         if controller > u64::from(u8::MAX) {
-            return Err(Fault::domain_with_data(
-                CODE_RANGE,
-                format!("`initialCc` 的控制器号 {controller} 装不进 u8（形状上界 255）"),
-                serde_json::json!({ "field": "initialCc", "controller": controller }),
-            ));
+            return Err(
+                fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 的控制器号 {controller} 装不进 u8（形状上界 255）"), "field": "initialCc", "controller": controller),
+            );
         }
         let number = some_or_return!(
             value.as_u64(),
-            Err(Fault::domain_with_data(
-                CODE_RANGE,
-                format!("`initialCc` 中控制器 {controller} 的值必须是整数，实际收到 {value}"),
-                serde_json::json!({
-                    "field": "initialCc",
+            Err(
+                fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 中控制器 {controller} 的值必须是整数，实际收到 {value}"), "field": "initialCc",
                     "controller": controller,
-                    "value": value,
-                }),
-            ))
+                    "value": value,)
+            )
         );
         if number > u64::from(u8::MAX) {
-            return Err(Fault::domain_with_data(
-                CODE_RANGE,
-                format!(
+            return Err(fault_json!(domain_with_data, CODE_RANGE, format!(
                     "`initialCc` 中控制器 {controller} 的值 {number} 装不进 u8（形状上界 255）"
-                ),
-                serde_json::json!({
-                    "field": "initialCc",
+                ), "field": "initialCc",
                     "controller": controller,
-                    "value": number,
-                }),
-            ));
+                    "value": number,));
         }
         out.insert(controller as u8, number as u8);
     }
     // 域层：与预制 `cc` 段共用同一份校验（128..=255 在这里响亮拒绝）。
     yeban_model::preset::validate_initial_cc(&out).map_err(|error| {
-        Fault::domain_with_data(
-            CODE_RANGE,
-            format!("`initialCc` 域校验失败：{error}"),
-            serde_json::json!({ "field": "initialCc" }),
-        )
+        fault_json!(domain_with_data, CODE_RANGE, format!("`initialCc` 域校验失败：{error}"), "field": "initialCc")
     })?;
     Ok(out)
 }
@@ -2701,49 +2665,27 @@ struct SfzDocument {
 /// 读一份磁盘 SFZ 并展开 `#include`（只读文本，⛔ 不碰样本）。
 fn read_sfz_document(path: &Path) -> Result<SfzDocument, Fault> {
     let metadata = std::fs::metadata(path).map_err(|error| {
-        Fault::domain_with_data(
-            CODE_IO,
-            format!("读 SFZ 文件失败: {} ({error})", path.display()),
-            serde_json::json!({
-                "reason": "sfzReadFailed",
+        fault_json!(domain_with_data, CODE_IO, format!("读 SFZ 文件失败: {} ({error})", path.display()), "reason": "sfzReadFailed",
                 "path": path.display().to_string(),
-                "ioError": error.kind().to_string(),
-            }),
-        )
+                "ioError": error.kind().to_string(),)
     })?;
     if metadata.is_dir() {
-        return Err(Fault::domain_with_data(
-            CODE_IO,
-            format!("SFZ 路径是一个目录, 不是文件: {}", path.display()),
-            serde_json::json!({
-                "reason": "sfzPathIsDirectory",
-                "path": path.display().to_string(),
-            }),
-        ));
+        return Err(
+            fault_json!(domain_with_data, CODE_IO, format!("SFZ 路径是一个目录, 不是文件: {}", path.display()), "reason": "sfzPathIsDirectory",
+                "path": path.display().to_string(),),
+        );
     }
     let bytes = super::store::read_bounded_io(path, 16 * 1024 * 1024).map_err(|error| {
-        Fault::domain_with_data(
-            CODE_IO,
-            format!("读 SFZ 文件失败: {} ({error})", path.display()),
-            serde_json::json!({
-                "reason": "sfzReadFailed",
+        fault_json!(domain_with_data, CODE_IO, format!("读 SFZ 文件失败: {} ({error})", path.display()), "reason": "sfzReadFailed",
                 "path": path.display().to_string(),
-                "ioError": error.kind().to_string(),
-            }),
-        )
+                "ioError": error.kind().to_string(),)
     })?;
     // ⚠ `String::from_utf8` 而不是 `from_utf8_lossy`：把非法字节**静默**换成 U+FFFD
     // 之后解析器会看到一份"看起来合法"的文本，区域数可能凭空变多 —— 那是发明输入。
     let text = String::from_utf8(bytes.clone()).map_err(|error| {
-        Fault::domain_with_data(
-            CODE_RANGE,
-            format!("SFZ 文件不是合法 UTF-8 文本: {}", path.display()),
-            serde_json::json!({
-                "reason": "sfzNotUtf8",
+        fault_json!(domain_with_data, CODE_RANGE, format!("SFZ 文件不是合法 UTF-8 文本: {}", path.display()), "reason": "sfzNotUtf8",
                 "path": path.display().to_string(),
-                "validUpTo": error.utf8_error().valid_up_to(),
-            }),
-        )
+                "validUpTo": error.utf8_error().valid_up_to(),)
     })?;
     let digest = AssetHash::of_bytes(&bytes).as_str().to_owned();
     // ⭐ `#208`：先把 `#include` 展开（缺失只记一条、循环/超深报错），再解析片段序列。
@@ -3348,26 +3290,14 @@ pub(crate) fn load_with_embedded(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| {
-            Fault::domain_with_data(
-                CODE_IO,
-                format!("内嵌采样器绑定路径没有文件名，无法装载: `{binding_path}`"),
-                serde_json::json!({
-                    "reason": "samplerUnreadable",
-                    "path": binding_path,
-                }),
-            )
+            fault_json!(domain_with_data, CODE_IO, format!("内嵌采样器绑定路径没有文件名，无法装载: `{binding_path}`"), "reason": "samplerUnreadable",
+                    "path": binding_path,)
         })?;
     if embedded_text_has_include(&text, file_name)? {
-        return Err(Fault::domain_with_data(
-            CODE_IO,
-            format!(
+        return Err(fault_json!(domain_with_data, CODE_IO, format!(
                 "内嵌采样器定义文件含 `#include`，无法只凭容器装载: `{binding_path}`（保存侧从不内嵌这类 SFZ；请用磁盘上的原文件渲染）"
-            ),
-            serde_json::json!({
-                "reason": "samplerUnreadable",
-                "path": binding_path,
-            }),
-        ));
+            ), "reason": "samplerUnreadable",
+                "path": binding_path,));
     }
     let byte_len = u64::try_from(text.len()).unwrap_or(u64::MAX);
     let mut cache = EmbeddedSampleCache::with_limits(map, assets, limits);
@@ -3631,18 +3561,12 @@ pub fn validate(
         }
     };
     if frames > render::MAX_RENDER_FRAMES {
-        return Err(Fault::domain_with_data(
-            CODE_RANGE,
-            format!(
+        return Err(fault_json!(domain_with_data, CODE_RANGE, format!(
                 "`frames` 超出单次上限 ({} 帧 = 1 小时 @48 kHz), 实际 {frames}",
                 render::MAX_RENDER_FRAMES
-            ),
-            serde_json::json!({
-                "reason": "framesExceedCap",
+            ), "reason": "framesExceedCap",
                 "frames": frames,
-                "maxFrames": render::MAX_RENDER_FRAMES,
-            }),
-        ));
+                "maxFrames": render::MAX_RENDER_FRAMES,));
     }
     let sample_rate = match arguments.get("sampleRate") {
         None => DEFAULT_SAMPLE_RATE,
@@ -4292,12 +4216,9 @@ pub(crate) fn no_source_render_fault(
     ) {
         return None;
     }
-    Some(Fault::domain_with_data(
-        CODE_RENDER,
-        "SFZ 渲染没有可用声源：排程音符全部落到内建静音，且声明的 sample 文件一条也没读到；\
-         拒绝写出全零 WAV（这不是可听的试听结果）",
-        serde_json::json!({
-            "notesScheduled": outcome.notes_scheduled,
+    Some(
+        fault_json!(domain_with_data, CODE_RENDER, "SFZ 渲染没有可用声源：排程音符全部落到内建静音，且声明的 sample 文件一条也没读到；\
+         拒绝写出全零 WAV（这不是可听的试听结果）", "notesScheduled": outcome.notes_scheduled,
             "notesUsingBuiltinSilence": outcome.notes_using_builtin_silence,
             "notesUsingFileSample": outcome.notes_using_file_sample,
             "notesUsingSineFallback": outcome.notes_using_sine_fallback,
@@ -4305,9 +4226,8 @@ pub(crate) fn no_source_render_fault(
             "loadedSampleFilesFailedCount": loaded_sample_failure_count,
             "sampleFailures": outcome.sample_failures.iter().take(5).collect::<Vec<_>>(),
             "hint": "先修 sample= 相对路径并确认样本字节已按 assets/samples/manifest.json 外取；\
-                     用 yeban_load_sfz 的 regionDetails.sampleFileState / sampleFailures 核对",
-        }),
-    ))
+                     用 yeban_load_sfz 的 regionDetails.sampleFileState / sampleFailures 核对",),
+    )
 }
 
 /// 把工程里的音符经一份**已解析**的 SFZ 渲染成交织立体声浮点母带。
