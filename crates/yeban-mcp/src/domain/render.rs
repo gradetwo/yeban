@@ -540,8 +540,8 @@ use yeban_render::automation::{
     forced_insert_instances, lane_key_layouts, macro_cascade_reaches, send_gain_automations,
 };
 use yeban_render::inserts::{
-    hosted_external_device_indices, lane_chain_has_unhandled_dsp,
-    project_inserts_with_forced_instances, resolve_device_param, track_has_unhandled_dsp,
+    hosted_external_device_indices_for_chain, lane_chain_has_unhandled_dsp,
+    project_inserts_with_forced_instances, resolve_device_param, track_has_unhandled_dsp_for_chain,
 };
 use yeban_render::mastering;
 use yeban_render::render::{
@@ -3638,9 +3638,10 @@ pub struct RenderArtifact {
     pub plugins_executed: Vec<String>,
     /// ⭐ `T-FIX-504`：本渲染里**没有执行**的插件设备（同形 ＋ `(未执行: 原因)`）。
     ///
-    /// 覆盖未绑定、第二台绑定设备（首台胜出）与无源总线轨上的效果器；旁通设备
-    /// 不进（旁通是显式选择，不是装配失败）。与 CLI 同一份
-    /// [`yeban_render::plugin_hosting::unhosted_external_devices`]。
+    /// 覆盖未绑定、第二台绑定乐器（首台胜出）与无源总线轨上的效果器；旁通设备
+    /// 不进（旁通是显式选择，不是装配失败）。已绑定效果器按全链逐台执行，不再列入。
+    /// 与 CLI 同一份
+    /// [`yeban_render::plugin_hosting::unhosted_external_devices_for_chain`]。
     pub plugins_not_executed: Vec<String>,
     /// 归一化是否真的改变了样本。
     ///
@@ -4158,15 +4159,17 @@ impl RenderArtifact {
     }
 }
 
-/// 待挂接的轨源：轨节点＋轨源＋可选宿主效果器实例（`None` = 本轨无宿主效果器）。
-type PendingSource = (EntityId, TrackSource, Option<Box<dyn PluginInstance>>);
-/// 轨源装配产物：轨源＋可选宿主效果器实例＋收据。
+/// 待挂接的轨源：轨节点＋轨源＋宿主效果器实例（按设备表顺序；空 = 本轨无宿主
+/// 效果器）。全链装配（T-FIX-2012324）：每轨全部非旁通、带绑定的效果器都进
+/// 链，与 GUI 导出同口径。
+type PendingSource = (EntityId, TrackSource, Vec<Box<dyn PluginInstance>>);
+/// 轨源装配产物：轨源＋宿主效果器实例（按设备表顺序）＋收据。
 /// （乐器实例不住在这里 —— 它在装配期内已包进 `TrackSource.plugin`。）
 /// 源装配的返回值：轨源、效果器插件实例、逐轨报告，以及**本次装配真正
 /// 应用了的逐件链组数**（逐件处理线期 3；该轨没建分组源 ⇒ 0）。
 type SourceAssembly = (
     TrackSource,
-    Option<Box<dyn PluginInstance>>,
+    Vec<Box<dyn PluginInstance>>,
     SourceReport,
     usize,
 );
@@ -4461,7 +4464,7 @@ pub fn build(
     let mut reports: Vec<SourceReport> = Vec::new();
     // ⭐ `T-FIX-504`：插件执行收据 —— 与 CLI 的 `render_core` / `WavExportReport`
     // 同一套标签口径。已执行的行在下面的建源循环里追加（只有真的装配成功才记账）；
-    // 未执行的行在循环之后按同一份 `unhosted_external_devices` 点名。
+    // 未执行的行在循环之后按同一份 `unhosted_external_devices_for_chain` 点名。
     let mut plugins_executed: Vec<String> = Vec::new();
     let mut plugins_not_executed: Vec<String> = Vec::new();
     // 哪些轨**真的**把外部乐器装成了源；未进这张集合的 hosted 乐器要报“没跑”。
@@ -4485,7 +4488,7 @@ pub fn build(
                 serde_json::json!({ "node": node.to_canonical_string() }),
             )
         })?;
-        let (source, effect, report, lane_applied) = build_source(
+        let (source, effects, report, lane_applied) = build_source(
             project,
             &timbre,
             track,
@@ -4517,7 +4520,9 @@ pub fn build(
             ));
             plugin_instrument_executed_nodes.insert(node);
         }
-        if let Some(index) = yeban_render::plugin_hosting::hosted_effect_index(track) {
+        // ⭐ T-FIX-2012324：全链装配 —— 每台宿主效果器都执行，逐台记账
+        // （与 GUI 导出同口径；旧 first-source 只记首台）。
+        for index in yeban_render::plugin_hosting::hosted_effect_indices(track) {
             plugins_executed.push(yeban_render::plugin_hosting::executed_label(
                 &track.name,
                 &track.devices[index].name,
@@ -4525,7 +4530,7 @@ pub fn build(
             ));
         }
         reports.push(report);
-        pending.push((node, source, effect));
+        pending.push((node, source, effects));
     }
     // ⭐ T-FIX-504：未执行的插件逐台点名（原因与 CLI 的 `render_core` 同词）。
     // 只走计划里的非 master 节点：不在保留子图里的轨本来就不参与这次渲染，
@@ -4537,7 +4542,9 @@ pub fn build(
         let Some(track) = project.tracks.get(&node) else {
             continue;
         };
-        for unhosted in yeban_render::plugin_hosting::unhosted_external_devices(track) {
+        // ⭐ T-FIX-2012324：全链收据（与 GUI 导出同口径；第二台起的绑定效果器
+        // 已执行，不再进未执行表）。
+        for unhosted in yeban_render::plugin_hosting::unhosted_external_devices_for_chain(track) {
             plugins_not_executed.push(yeban_render::plugin_hosting::not_executed_label(
                 &track.name,
                 &unhosted.name,
@@ -4546,15 +4553,15 @@ pub fn build(
             ));
         }
         let has_own_source = source_nodes.contains(&node) || bus_source_nodes.contains(&node);
-        if let Some(index) = yeban_render::plugin_hosting::hosted_effect_index(track)
-            && !has_own_source
-        {
-            plugins_not_executed.push(yeban_render::plugin_hosting::not_executed_label(
-                &track.name,
-                &track.devices[index].name,
-                DeviceKind::ExternalEffect,
-                "无源总线轨，效果器不接",
-            ));
+        if !has_own_source {
+            for index in yeban_render::plugin_hosting::hosted_effect_indices(track) {
+                plugins_not_executed.push(yeban_render::plugin_hosting::not_executed_label(
+                    &track.name,
+                    &track.devices[index].name,
+                    DeviceKind::ExternalEffect,
+                    "无源总线轨，效果器不接",
+                ));
+            }
         }
         if let Some(index) = yeban_render::plugin_hosting::hosted_instrument_index(track)
             && !plugin_instrument_executed_nodes.contains(&node)
@@ -4642,32 +4649,28 @@ pub fn build(
     // ⭐ 效果器线：有宿主效果器的轨先把轨源包进 `PluginEffectSource`，再套探针
     // ⇒ `sources[].peak` 含效果器输出（效果器在源节点内），⛔ 不含内置插入链
     // （仍在探针之后跑）；激活失败 ⇒ 渲染构造期 RENDER_FAILED。
+    // ⭐ T-FIX-2012324：全链装配 —— 效果器按设备表顺序逐台往外包（与 GUI 导出
+    // 同一串联顺序：`effect1(effect2(...))`，信号先过首台再过第二台）。
     let mut peak_taps: BTreeMap<EntityId, Arc<AtomicU32>> = BTreeMap::new();
-    for (node, mut source, effect) in pending {
+    for (node, mut source, effects) in pending {
         source.clamp_to(frames);
         let peak_bits = Arc::new(AtomicU32::new(0));
         peak_taps.insert(node, Arc::clone(&peak_bits));
-        let boxed: Box<dyn AudioSource> = match effect {
-            Some(instance) => Box::new(
-                PluginEffectSource::new(
-                    instance,
-                    Box::new(source),
-                    node,
-                    f64::from(sample_rate),
-                    8192,
-                )
-                .map_err(|error| {
-                    render_failed(
-                        format!("效果器激活失败: {error}"),
-                        serde_json::json!({
-                            "reason": "pluginEffectActivate",
-                            "node": node.to_canonical_string(),
-                        }),
-                    )
-                })?,
-            ),
-            None => Box::new(source),
-        };
+        let mut boxed: Box<dyn AudioSource> = Box::new(source);
+        for instance in effects {
+            boxed = Box::new(
+                PluginEffectSource::new(instance, boxed, node, f64::from(sample_rate), 8192)
+                    .map_err(|error| {
+                        render_failed(
+                            format!("效果器激活失败: {error}"),
+                            serde_json::json!({
+                                "reason": "pluginEffectActivate",
+                                "node": node.to_canonical_string(),
+                            }),
+                        )
+                    })?,
+            );
+        }
         let boxed: Box<dyn AudioSource> = Box::new(PeakTap::new(boxed, peak_bits));
         registry.insert(node, boxed);
     }
@@ -6778,12 +6781,14 @@ fn build_source(
                 && device.kind == yeban_model::DeviceKind::InternalInstrument
                 && !device.params.is_empty()
         });
-    // ⭐ ADR-0069 / T-FIX-417：已被宿主的那台设备（首个非旁通、带绑定的外部乐器）
-    // 不再登记 `externalPlugins` 与 `deviceChainDsp` —— 它有音源/有处理，不是
-    // "未消费"。第二个索引是首个带绑定的外部效果器；两条登记共用这份事实。
+    // ⭐ ADR-0069 / T-FIX-417：已被宿主的设备（首个非旁通、带绑定的外部乐器；
+    // T-FIX-2012324 起效果器是**全部**非旁通、带绑定的台）不再登记
+    // `externalPlugins` 与 `deviceChainDsp` —— 它们有音源/有处理，不是
+    // "未消费"。乐器仍首台胜出；两条登记共用这份事实。
     // 加载失败时装配期已响亮返回，本行走不到。
-    let (hosted_plugin_index, hosted_effect_index) = hosted_external_device_indices(track);
-    if track_has_unhandled_dsp(track)
+    let (hosted_plugin_index, hosted_effect_indices) =
+        hosted_external_device_indices_for_chain(track);
+    if track_has_unhandled_dsp_for_chain(track)
         || lane_chain_has_unhandled_dsp(track)
         || sampler_drops_instrument_params
     {
@@ -6796,52 +6801,55 @@ fn build_source(
                 DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect
             )
             && Some(index) != hosted_plugin_index
-            && Some(index) != hosted_effect_index
+            && !hosted_effect_indices.contains(&index)
     }) {
         note_unsupported(unsupported, counts, "externalPlugins");
     }
-    // ⭐ 效果器线：首个非旁通、带绑定的外部效果器（`hosted_effect_index`）：
-    // 加载成功 ⇒ 实例交回调用方（由 `build` 包在轨源输出之外）；加载失败 ⇒
+    // ⭐ 效果器线（T-FIX-2012324，全链）：全部非旁通、带绑定的外部效果器
+    // （`hosted_effect_indices`，按设备表顺序）：逐台加载成功 ⇒ 实例交回
+    // 调用方（由 `build` 按同一顺序包在轨源输出之外）；任一台加载失败 ⇒
     // 渲染构造期 RENDER_FAILED（与乐器线同一条纪律：坏绑定不配静默过关）。
     // 效果器不改变音源选择（`midi`／`plugin`／片段仍按原口径建），只处理求和输出。
-    let effect = match hosted_effect_index {
-        Some(index) => {
-            let binding = track.devices[index]
-                .plugin
-                .as_ref()
-                .expect("hosted_effect_index 只指向带绑定的设备");
-            // T-FIX-125：工程 AST 里的绑定路径在 dlopen 之前必须先过插件路径
-            // 准入门（与 `yeban_load_plugin` 同一条 `validate_plugin_path`
-            // 白名单）；不过门 ⇒ 与加载失败同一条 RENDER_FAILED /
-            // `pluginEffectLoad` 响亮拒绝，⛔ 不许拿恶意工程的路径直接 dlopen。
-            yeban_plugin_host::Host::validate_plugin_path(&binding.path).map_err(|error| {
-                render_failed(
-                    format!("效果器装载失败: {error}"),
-                    serde_json::json!({
-                        "reason": "pluginEffectLoad",
-                        "pluginPath": binding.path,
-                        "pluginId": binding.class,
-                    }),
-                )
-            })?;
-            let mut instance =
-                yeban_plugin_host::Host::load_effect(&binding.path, binding.class.as_deref())
-                    .map_err(|error| {
-                        render_failed(
-                            format!("效果器装载失败: {error}"),
-                            serde_json::json!({
-                                "reason": "pluginEffectLoad",
-                                "pluginPath": binding.path,
-                                "pluginId": binding.class,
-                            }),
-                        )
-                    })?;
-            // T-FIX-345：保存过的状态必须在离线渲染前恢复（空 = 默认）。
-            restore_binding_state(instance.as_mut(), binding, "pluginState")?;
-            Some(instance)
-        }
-        None => None,
-    };
+    // 加载面仍是进程内 `Host::load_effect`＋本地 `restore_binding_state`
+    // （不改成 GUI 的进程外隔离加载，那是 T-FIX-1545 phase 2 的范围）。
+    let mut effects: Vec<Box<dyn PluginInstance>> = Vec::new();
+    for index in &hosted_effect_indices {
+        let index = *index;
+        let binding = track.devices[index]
+            .plugin
+            .as_ref()
+            .expect("hosted_effect_indices 只指向带绑定的设备");
+        // T-FIX-125：工程 AST 里的绑定路径在 dlopen 之前必须先过插件路径
+        // 准入门（与 `yeban_load_plugin` 同一条 `validate_plugin_path`
+        // 白名单）；不过门 ⇒ 与加载失败同一条 RENDER_FAILED /
+        // `pluginEffectLoad` 响亮拒绝，⛔ 不许拿恶意工程的路径直接 dlopen。
+        yeban_plugin_host::Host::validate_plugin_path(&binding.path).map_err(|error| {
+            render_failed(
+                format!("效果器装载失败: {error}"),
+                serde_json::json!({
+                    "reason": "pluginEffectLoad",
+                    "pluginPath": binding.path,
+                    "pluginId": binding.class,
+                }),
+            )
+        })?;
+        let mut instance =
+            yeban_plugin_host::Host::load_effect(&binding.path, binding.class.as_deref()).map_err(
+                |error| {
+                    render_failed(
+                        format!("效果器装载失败: {error}"),
+                        serde_json::json!({
+                            "reason": "pluginEffectLoad",
+                            "pluginPath": binding.path,
+                            "pluginId": binding.class,
+                        }),
+                    )
+                },
+            )?;
+        // T-FIX-345：保存过的状态必须在离线渲染前恢复（空 = 默认）。
+        restore_binding_state(instance.as_mut(), binding, "pluginState")?;
+        effects.push(instance);
+    }
     // ⭐ `#221`：采样器轨的音符（`(起始帧, 时值帧, 音高, 力度)`）。
     // ⭐ `#268`（`ADR-0011`）：**非采样器轨**的音符不再在本层排成"正弦参数"——
     //    它们由 `yeban-engine` 的 `EngineSnapshot::from_project` 投影成 `NoteSchedule`，
@@ -7563,7 +7571,7 @@ fn build_source(
         peak: 0.0,
         sampler: sampler_report,
     };
-    Ok((source, effect, report, lane_applied))
+    Ok((source, effects, report, lane_applied))
 }
 
 /// 等功率（−3 dB）声相增益：`θ = (pan + 1) * π/4`，`(cos θ, sin θ)`。

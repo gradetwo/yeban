@@ -912,11 +912,23 @@ pub fn statically_compressing_nodes(tracks: &BTreeMap<EntityId, TrackV3>) -> BTr
 #[must_use]
 pub fn track_has_unhandled_dsp(track: &TrackV3) -> bool {
     let hosted = hosted_external_device_indices(track);
+    track.devices.iter().enumerate().any(|(index, device)| {
+        device_has_unhandled_dsp(device, Some(index), (hosted.0, hosted.1.as_slice()))
+    })
+}
+
+/// 全链版的未消费判据（T-FIX-2012324）：与 [`track_has_unhandled_dsp`] 同口径，
+/// 但外部效果器按**全部**非旁通、带绑定的台数算 —— MCP 与 GUI 导出自本单起都走
+/// 全链装配，第二台起的绑定效果器也被宿主并消费，不再登记 `deviceChainDsp`。
+/// 乐器仍首台胜出（每轨 1 乐器），lane 链口径不受影响。
+#[must_use]
+pub fn track_has_unhandled_dsp_for_chain(track: &TrackV3) -> bool {
+    let (plugin, effects) = hosted_external_device_indices_for_chain(track);
     track
         .devices
         .iter()
         .enumerate()
-        .any(|(index, device)| device_has_unhandled_dsp(device, Some(index), hosted))
+        .any(|(index, device)| device_has_unhandled_dsp(device, Some(index), (plugin, &effects)))
 }
 
 /// 本次装配**真的宿主并消费**的外部设备槽位（ADR-0069 的 first-source 口径）：
@@ -935,15 +947,32 @@ pub fn hosted_external_device_indices(track: &TrackV3) -> (Option<usize>, Option
     (plugin, effect)
 }
 
+/// 全链版的宿主槽位（T-FIX-2012324）：乐器仍首台胜出，效果器取**全部**非旁通、
+/// 带绑定的台（按设备表顺序）。与 [`crate::plugin_hosting::hosted_effect_indices`]
+/// 同一份事实 —— 两处各算一份必然漂移。
+///
+/// 返回 `(hosted_plugin_index, hosted_effect_indices)`。MCP 的 `externalPlugins`
+/// 与 `deviceChainDsp` 两条登记（全链口径）共用这一份事实。
+#[must_use]
+pub fn hosted_external_device_indices_for_chain(track: &TrackV3) -> (Option<usize>, Vec<usize>) {
+    let plugin = crate::plugin_hosting::hosted_instrument_index(track);
+    let effects = crate::plugin_hosting::hosted_effect_indices(track);
+    (plugin, effects)
+}
+
 /// 一台**轨**设备有没有未被任何离线路径消费的部分（[`track_has_unhandled_dsp`]
 /// 的逐台核，两处共用一条，⛔ 不许抄第二份）。
 ///
 /// `index` 是设备在**轨设备链**里的槽位；lane 链没有宿主外部器件的执行路径，
-/// 传 `None` 与 `(None, None)` ⇒ 外部器件一律算未消费。
+/// 传 `None` 与 `(None, &[])` ⇒ 外部器件一律算未消费。
+///
+/// `hosted` 是本次装配真的宿主并消费的外部槽位：乐器一个槽（首台胜出），
+/// 效果器一列（first-source 口径传 1 台；全链口径传全部台数 —— T-FIX-2012324
+/// 下第二台起的绑定效果器同样被消费）。
 fn device_has_unhandled_dsp(
     device: &DeviceDefinition,
     index: Option<usize>,
-    hosted: (Option<usize>, Option<usize>),
+    hosted: (Option<usize>, &[usize]),
 ) -> bool {
     if device.bypassed {
         return false;
@@ -960,10 +989,12 @@ fn device_has_unhandled_dsp(
             !yeban_engine::synth::is_consumed_instrument_param(&param.name.to_ascii_lowercase())
         }),
         DeviceKind::ExternalInstrument | DeviceKind::ExternalEffect => {
-            // ⭐ T-FIX-417：只有**本次真的被宿主并消费**的那台（first-source）不算
-            // 未消费；第二台及未绑定/未宿主的仍如实登记（⛔ 不许把真缺口也修没）。
+            // ⭐ T-FIX-417：只有**本次真的被宿主并消费**的那台不算未消费；
+            // 第二台及未绑定/未宿主的仍如实登记（⛔ 不许把真缺口也修没）。
+            // 全链口径（T-FIX-2012324）：`hosted.1` 是全部绑定效果器，
+            // 第二台起同样被宿主并消费，不再登记。
             match index {
-                Some(index) => Some(index) != hosted.0 && Some(index) != hosted.1,
+                Some(index) => Some(index) != hosted.0 && !hosted.1.contains(&index),
                 None => true,
             }
         }
@@ -986,7 +1017,7 @@ pub fn lane_chain_has_unhandled_dsp(track: &TrackV3) -> bool {
             .devices
             .iter()
             .enumerate()
-            .any(|(index, device)| device_has_unhandled_dsp(device, Some(index), (None, None)))
+            .any(|(index, device)| device_has_unhandled_dsp(device, Some(index), (None, &[])))
     })
 }
 

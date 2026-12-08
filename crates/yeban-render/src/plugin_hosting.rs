@@ -1,11 +1,11 @@
 //! 离线渲染的插件宿主装配（`plugin_hosting`）：乐器的 **首台胜出**、效果的
 //! **全链执行**、验证加载与状态恢复。
 //!
-//! 本模块是 GUI 侧两条离线路径（`yeban-app` 的导出／录音核心与本 crate 的
-//! 整曲预览）共用的**唯一**装配口径。MCP 的旧离线装配仍走
-//! `hosted_effect_index`／`unhosted_external_devices` 的 first-source 口径
-//! （MCP 不接 VST3 全链，见 T-FIX-2005292 的边界）；GUI 离线路径用
-//! [`hosted_effect_indices`] 与 [`unhosted_external_devices_for_chain`]：
+//! 本模块是三条离线路径（`yeban-app` 的导出／录音核心、本 crate 的整曲预览、
+//! `yeban-mcp` 的渲染）共用的**唯一**装配口径：每轨 1 台乐器（首台胜出）＋
+//! 全部非旁通、带绑定的效果器按设备表顺序串联。MCP 自 T-FIX-2012324 起
+//! 同样走全链（`hosted_effect_indices`／
+//! `unhosted_external_devices_for_chain`），不再有 first-source 的旧口径：
 //!
 //! 1. **乐器首台胜出**：每轨至多一台已装载的乐器执行 —— 取首个**非旁通、带
 //!    插件绑定**的外置乐器；其余绑定乐器进未执行收据（
@@ -13,9 +13,10 @@
 //! 2. **效果器全链**：每轨**全部**非旁通、带插件绑定的外置效果器按设备表
 //!    顺序串联执行；未绑定的效果器进未执行收据。旁通的设备不进收据
 //!    （旁通是显式选择，不是装配失败）。
-//! 3. GUI 全链与 MCP first-source 的旧收据**分开命名**：`unhosted_external_devices`
-//!    保持 MCP 的“第二台绑定设备，首台胜出”语义，避免 MCP 静默丢掉第二台；
-//!    GUI 用 `_for_chain` 版本，第二台效果器不再被误报为未执行。
+//! 3. 收据**分开命名**：`unhosted_external_devices` 是旧 first-source 口径的
+//!    定义（“第二台绑定设备，首台胜出”），只保留作历史口径的参照与本模块
+//!    自测，生产路径不再用它；`unhosted_external_devices_for_chain` 是
+//!    全链口径（GUI 与 MCP 共用），第二台效果器不再被误报为未执行。
 //! 4. **加载即验证**：绑定路径在 `dlopen` 之前先过 [`Host::validate_plugin_path`]
 //!    白名单；加载／状态恢复失败 ⇒ 调用方响亮失败，⛔ 不静默回退到默认插件
 //!    或干声（与 MCP 的 `RENDER_FAILED` 同一条纪律）。
@@ -57,8 +58,8 @@ pub fn hosted_effect_index(track: &TrackV3) -> Option<usize> {
 
 /// 本轨全部非旁通、带插件绑定的外置效果器下标（按设备表顺序）。
 ///
-/// GUI 离线导出／整曲预览用它把**全部**效果器按链序串起来；MCP 的
-/// first-source 旧路径仍用 [`hosted_effect_index`]（只取首个）。
+/// GUI 离线导出／整曲预览与 MCP 渲染都用它把**全部**效果器按链序串起来
+/// （T-FIX-2012324 起 MCP 同样全链）。
 #[must_use]
 pub fn hosted_effect_indices(track: &TrackV3) -> Vec<usize> {
     track
@@ -87,15 +88,15 @@ pub struct UnhostedExternal {
     pub reason: &'static str,
 }
 
-/// 本轨全部**未被宿主**的非旁通外置设备（按设备表顺序；MCP first-source 口径）。
+/// 本轨全部**未被宿主**的非旁通外置设备（按设备表顺序；旧 first-source 口径）。
 ///
 /// 旁通的设备不在内（旁通是显式选择）；已被宿主的那一台（首台胜出）也不在内。
 /// 原因只有两种：`"未绑定插件"`（没有 `plugin` 绑定可实例化）与
 /// `"第二台绑定设备，首台胜出"`（绑定了，但 first-source 语义只执行首台）。
 ///
-/// ⚠ 这是 MCP 旧离线装配的收据口径；GUI 全链用
-/// [`unhosted_external_devices_for_chain`]，不要把本函数的“第二台效果器”
-/// 误接到 GUI 全链。
+/// ⚠ 旧 first-source 口径的定义：自 T-FIX-2012324 起生产路径（GUI 与 MCP）
+/// 一律走 [`unhosted_external_devices_for_chain`]；本函数只保留作历史口径的
+/// 参照与本模块自测，不要把它接到任何一条生产路径。
 #[must_use]
 pub fn unhosted_external_devices(track: &TrackV3) -> Vec<UnhostedExternal> {
     unhosted_external_devices_impl(track, false)
@@ -337,7 +338,8 @@ mod tests {
         assert_eq!(hosted_instrument_index(&track), Some(1));
         // GUI 全链：两台绑定效果器都执行，不再报第二台未执行。
         assert!(unhosted_external_devices_for_chain(&track).is_empty());
-        // MCP 旧 first-source 收据保持原语义（本单不替 MCP 静默改口径）。
+        // 旧 first-source 收据定义保持原语义（T-FIX-2012324 起 MCP 同样走全链，
+        // 本函数只保留作历史口径的参照，不再接生产路径）。
         let legacy = unhosted_external_devices(&track);
         assert_eq!(legacy.len(), 1);
         assert_eq!(legacy[0].name, "fx2");
