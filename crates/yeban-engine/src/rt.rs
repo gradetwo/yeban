@@ -10157,6 +10157,23 @@ mod tests {
     use std::collections::BTreeMap;
     use yeban_model::{EntityId, RoutingEdge, RoutingGraph, RoutingKind, TrackV3};
 
+    fn test_route_edge(
+        id: EntityId,
+        source_node: EntityId,
+        destination_node: EntityId,
+        kind: RoutingKind,
+    ) -> RoutingEdge {
+        RoutingEdge {
+            id,
+            source_node,
+            destination_node,
+            kind,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        }
+    }
+
     /// 轨道 id 升序的前 n 个（用于断言确定性顺序）。
     fn simple_snapshot(revision: u64) -> EngineSnapshot {
         simple_snapshot_at_rate(revision, 48_000)
@@ -10173,15 +10190,7 @@ mod tests {
         let id = EntityId::new();
         routing.edges.insert(
             id,
-            RoutingEdge {
-                id,
-                source_node: track,
-                destination_node: master,
-                kind: RoutingKind::TrackToBus,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            test_route_edge(id, track, master, RoutingKind::TrackToBus),
         );
         let mut tracks = BTreeMap::new();
         let track_model = TrackV3 {
@@ -10223,15 +10232,7 @@ mod tests {
         let id = EntityId::new();
         routing.edges.insert(
             id,
-            RoutingEdge {
-                id,
-                source_node: track,
-                destination_node: master,
-                kind: RoutingKind::TrackToBus,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            test_route_edge(id, track, master, RoutingKind::TrackToBus),
         );
         let mut tracks = BTreeMap::new();
         let track_model = TrackV3 {
@@ -10284,15 +10285,7 @@ mod tests {
             let id = EntityId::new();
             routing.edges.insert(
                 id,
-                RoutingEdge {
-                    id,
-                    source_node: track,
-                    destination_node: master,
-                    kind: RoutingKind::TrackToBus,
-                    gain_db: None,
-                    source_lane: None,
-                    dest_lane: None,
-                },
+                test_route_edge(id, track, master, RoutingKind::TrackToBus),
             );
             let model = TrackV3 {
                 id: track,
@@ -10340,15 +10333,7 @@ mod tests {
             let id = EntityId::new();
             routing.edges.insert(
                 id,
-                RoutingEdge {
-                    id,
-                    source_node: track,
-                    destination_node: master,
-                    kind: RoutingKind::TrackToBus,
-                    gain_db: None,
-                    source_lane: None,
-                    dest_lane: None,
-                },
+                test_route_edge(id, track, master, RoutingKind::TrackToBus),
             );
             let model = TrackV3 {
                 id: track,
@@ -10419,15 +10404,7 @@ mod tests {
             let id = EntityId::new();
             routing.edges.insert(
                 id,
-                RoutingEdge {
-                    id,
-                    source_node: track,
-                    destination_node: master,
-                    kind: RoutingKind::TrackToBus,
-                    gain_db: None,
-                    source_lane: None,
-                    dest_lane: None,
-                },
+                test_route_edge(id, track, master, RoutingKind::TrackToBus),
             );
             let reverb = yeban_model::DeviceDefinition {
                 id: EntityId::new(),
@@ -10639,15 +10616,7 @@ mod tests {
         let id = EntityId::new();
         routing.edges.insert(
             id,
-            RoutingEdge {
-                id,
-                source_node: track,
-                destination_node: master,
-                kind: RoutingKind::TrackToBus,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            test_route_edge(id, track, master, RoutingKind::TrackToBus),
         );
         let mut tracks = BTreeMap::new();
         tracks.insert(
@@ -12181,15 +12150,7 @@ mod tests {
         let edge = EntityId::new();
         routing.edges.insert(
             edge,
-            RoutingEdge {
-                id: edge,
-                source_node: track,
-                destination_node: master,
-                kind: RoutingKind::TrackToBus,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            test_route_edge(edge, track, master, RoutingKind::TrackToBus),
         );
         let mut tracks: BTreeMap<EntityId, TrackParams> = BTreeMap::new();
         let model = TrackV3 {
@@ -12308,15 +12269,7 @@ mod tests {
         let id = EntityId::new();
         routing.edges.insert(
             id,
-            RoutingEdge {
-                id,
-                source_node: track,
-                destination_node: master,
-                kind: RoutingKind::TrackToBus,
-                gain_db: None,
-                source_lane: None,
-                dest_lane: None,
-            },
+            test_route_edge(id, track, master, RoutingKind::TrackToBus),
         );
         let mut tracks = BTreeMap::new();
         let track_model = TrackV3 {
