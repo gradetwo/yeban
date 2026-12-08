@@ -96,6 +96,12 @@ macro_rules! some_or_return {
             None => return,
         }
     };
+    ($opt:expr, $ret:expr) => {
+        match $opt {
+            Some(v) => v,
+            None => return $ret,
+        }
+    };
 }
 
 macro_rules! ok_or_return {
@@ -103,6 +109,12 @@ macro_rules! ok_or_return {
         match $res {
             Ok(v) => v,
             Err(_) => return,
+        }
+    };
+    ($res:expr, $ret:expr) => {
+        match $res {
+            Ok(v) => v,
+            Err(_) => return $ret,
         }
     };
 }
@@ -784,12 +796,8 @@ fn timeline_blocks_equal(current: &ModelRc<TimelineBlockData>, next: &[TimelineB
         return false;
     }
     (0..next.len()).all(|i| {
-        let Some(a) = current.row_data(i) else {
-            return false;
-        };
-        let Some(b) = next.get(i) else {
-            return false;
-        };
+        let a = some_or_return!(current.row_data(i), false);
+        let b = some_or_return!(next.get(i), false);
         a.track_id == b.track_id
             && a.clip_ulid == b.clip_ulid
             && a.label == b.label
@@ -2150,9 +2158,7 @@ pub fn roll_ticks_per_pixel(ui: &MainWindow) -> u64 {
 /// 因为"画哪一份工程"不属于视图态（本函数拿不到工程）。
 pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
     let clamped = crate::bridge::clamp_ticks_per_pixel(ticks_per_pixel);
-    let Ok(value) = i32::try_from(clamped) else {
-        return false;
-    };
+    let value = ok_or_return!(i32::try_from(clamped), false);
     if ui.get_roll_ticks_per_pixel() == value {
         return false;
     }
@@ -2593,12 +2599,10 @@ fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     // ⭐ T-FIX-431：滚动/滚轮是高频路径，⛔ 不再走「克隆整份工程」的读入口
     // （Local 后端每事件一次深拷贝，每秒几十次）。`with_project` 只借
     // `&YebanProjectV1`，投影出来的 `ViewState` 是 owned 数据，借用随即结束。
-    let Some(view) = port
-        .with_project(|project| project_with_view_state(project, ui).ok())
-        .flatten()
-    else {
-        return;
-    };
+    let view = some_or_return!(
+        port.with_project(|project| project_with_view_state(project, ui).ok())
+            .flatten()
+    );
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     apply_view(ui, &view, width, next.max(0.0));
 }
@@ -2780,16 +2784,12 @@ fn commit_move_track_by_id(
     direction: i32,
 ) -> bool {
     let ids = read_strings(&ui.get_track_ids());
-    let Some(position) = ids.iter().position(|id| id.as_str() == track_id) else {
-        return false;
-    };
+    let position = some_or_return!(ids.iter().position(|id| id.as_str() == track_id), false);
     let target = position as i32 + direction;
     if target < 0 || target as usize >= ids.len() {
         return false;
     }
-    let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
-        return false;
-    };
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
     let op = yeban_model::Op::MoveTrack {
         track_id: id,
         old_index: position,
@@ -2955,12 +2955,10 @@ fn scroll_arrangement_fast(
     let view = match cached {
         Some(view) => view,
         None => {
-            let Some(fresh) = port
-                .with_project(|project| project_with_view_state(project, ui).ok())
-                .flatten()
-            else {
-                return;
-            };
+            let fresh = some_or_return!(
+                port.with_project(|project| project_with_view_state(project, ui).ok())
+                    .flatten()
+            );
             let view = Rc::new(fresh);
             *cache.borrow_mut() = Some((key, width, zoom, Rc::clone(&view)));
             view
@@ -3531,9 +3529,7 @@ pub fn wire_track_arm(ui: &MainWindow) {
         // ⭐ T-FIX-331：录音控制已装 ⇒ 走宿主状态（Arm 切换写 `track_arms`，
         // 落点解析读同一份）；未装 ⇒ 只翻 Slint 数组（旧行为）。
         let handled = RECORD_CONTROL_FOR_ARM.with(|slot| {
-            let Some(control) = slot.borrow().as_ref().map(Rc::clone) else {
-                return false;
-            };
+            let control = some_or_return!(slot.borrow().as_ref().map(Rc::clone), false);
             control.toggle_track_arm(&ui, index);
             true
         });
@@ -3711,12 +3707,8 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
         let heights = ui.get_automation_lane_band_heights();
         let count = tops.row_count().min(heights.row_count());
         (0..count).any(|index| {
-            let Some(top) = tops.row_data(index) else {
-                return false;
-            };
-            let Some(height) = heights.row_data(index) else {
-                return false;
-            };
+            let top = some_or_return!(tops.row_data(index), false);
+            let height = some_or_return!(heights.row_data(index), false);
             // 与点编辑/拖动命中同一口径：band_y - 42px 是行区帧顶沿。
             let lane_top = top - 42.0;
             y >= lane_top && y < lane_top + height
@@ -3816,12 +3808,13 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                ) else {
-                    return false;
-                };
+                let view = ok_or_return!(
+                    crate::bridge::ViewState::from_project_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ),
+                    false
+                );
                 let Some((lane_idx, local_y, height)) = automation_lane_at(&view, y) else {
                     return false;
                 };
@@ -3851,12 +3844,13 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
             let Some(ops) = port
                 .with_project(|project| {
-                    let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
-                        project,
-                        &automation_folded_element_ids(&ui),
-                    ) else {
-                        return None;
-                    };
+                    let view = ok_or_return!(
+                        crate::bridge::ViewState::from_project_with_folded(
+                            project,
+                            &automation_folded_element_ids(&ui),
+                        ),
+                        None
+                    );
                     let (lane_idx, grab_local_y, height) = automation_lane_at(&view, grab_y)?;
                     // 松手点的 y 已在内容帧；拖前点的 y 需换回同一带内局部坐标。
                     let drop_local_y = drop_y - (view.automation_lanes[lane_idx].band_y - 42.0);
@@ -3911,12 +3905,13 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                ) else {
-                    return Err(None);
-                };
+                let view = ok_or_return!(
+                    crate::bridge::ViewState::from_project_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ),
+                    Err(None)
+                );
                 let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
                     return Err(Some("自动化曲线切换：点击不在泳道带内"));
                 };
@@ -3987,15 +3982,17 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                 return;
             };
             let Some(planned) = port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                ) else {
-                    return Err("自动化写入模式：工程投影失败");
-                };
-                let Some(lane) = view.automation_lanes.get(lane_index) else {
-                    return Err("自动化写入模式：泳道不在当前投影里");
-                };
+                let view = ok_or_return!(
+                    crate::bridge::ViewState::from_project_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ),
+                    Err("自动化写入模式：工程投影失败")
+                );
+                let lane = some_or_return!(
+                    view.automation_lanes.get(lane_index),
+                    Err("自动化写入模式：泳道不在当前投影里")
+                );
                 let ops = crate::bridge::cycle_automation_write_mode_ops(project, &lane.target);
                 if ops.is_empty() {
                     return Err("自动化写入模式：目标轨不在工程里");
@@ -4074,12 +4071,13 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
             let scroll_x = ui.get_roll_scroll_x();
             let Some(projected) = port.with_project(|project| {
-                let Ok(view) = crate::bridge::ViewState::from_project_with_folded(
-                    project,
-                    &automation_folded_element_ids(&ui),
-                ) else {
-                    return Err(None);
-                };
+                let view = ok_or_return!(
+                    crate::bridge::ViewState::from_project_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ),
+                    Err(None)
+                );
                 let Some((lane_idx, _, _)) = automation_lane_at(&view, click_y) else {
                     return Err(Some("自动化点删除：点击不在泳道带内"));
                 };
@@ -4619,9 +4617,7 @@ pub fn autosave_draft_tick(
         return DraftTick::SkippedUnchanged;
     }
     // 修订键算不出 ⇒ 跳过这一跳（算不出就不写，⛔ 不猜）。
-    let Some(revision) = revision else {
-        return DraftTick::SkippedUnchanged;
-    };
+    let revision = some_or_return!(revision, DraftTick::SkippedUnchanged);
     if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &revision) {
         return DraftTick::SkippedUnchanged;
     }
@@ -4662,9 +4658,7 @@ pub fn autosave_draft_tick(
     }
     // ⭐ L-02：UI 线程只做"指针克隆 + 投递"。重活（容器编码 / zstd / 原子写）
     // 在工作线程上做，当帧不再被钉住。只在确认需要写盘时才克隆工程。
-    let Some(project) = port.try_project() else {
-        return DraftTick::SkippedNoTarget;
-    };
+    let project = some_or_return!(port.try_project(), DraftTick::SkippedNoTarget);
     let graph = port.graph_arc();
     let archive = autosave_archive(project, &graph, port.assets_for_save());
     let job = crate::autosave_worker::DraftJob {
@@ -5315,12 +5309,11 @@ fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
         return;
     }
     let tracks_model = ui.get_tracks();
-    let Some(tracks) = tracks_model
-        .as_any()
-        .downcast_ref::<VecModel<crate::ui::TrackData>>()
-    else {
-        return;
-    };
+    let tracks = some_or_return!(
+        tracks_model
+            .as_any()
+            .downcast_ref::<VecModel<crate::ui::TrackData>>()
+    );
     if tracks.row_count() != volumes_db.len() {
         return;
     }
@@ -5786,9 +5779,7 @@ fn commit_mixer_fader_volume(
     let track_id = match target {
         MixerTarget::Track { track_id, .. } | MixerTarget::Master { track_id } => track_id,
     };
-    let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
-        return false;
-    };
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
     let automation_target = yeban_model::AutomationTarget::TrackVolume { track_id: id };
     let mut ops = vec![yeban_model::Op::SetParam {
         target: automation_target,
@@ -5871,9 +5862,7 @@ fn commit_mixer_pan(
     let track_id = match target {
         MixerTarget::Track { track_id, .. } | MixerTarget::Master { track_id } => track_id,
     };
-    let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
-        return false;
-    };
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
     let automation_target = yeban_model::AutomationTarget::TrackPan { track_id: id };
     let mut ops = vec![yeban_model::Op::SetParam {
         target: automation_target,
@@ -6097,13 +6086,13 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             report_notice(&ui, &reason, false);
         }
         let Some(resolved) = port.with_project(|project| {
-            let Some(track) = project
-                .tracks
-                .values()
-                .find(|track| track.id.to_canonical_string() == track_id)
-            else {
-                return Err(None);
-            };
+            let track = some_or_return!(
+                project
+                    .tracks
+                    .values()
+                    .find(|track| track.id.to_canonical_string() == track_id),
+                Err(None)
+            );
             let canonical_id = track.id;
             match find_device_param_exact(track, "channel strip", "input_gain_db", false) {
                 Some((slot_index, param_index, old_val)) => {
@@ -6763,9 +6752,10 @@ fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
             return false;
         };
         let ops = port.with_project(|project| {
-            let Some(track) = project.tracks.get(&track_id) else {
-                return Err("轨道在权威工程里不存在".to_owned());
-            };
+            let track = some_or_return!(
+                project.tracks.get(&track_id),
+                Err("轨道在权威工程里不存在".to_owned())
+            );
             if crate::bridge::channel_eq_device(track).is_some() {
                 return Err("这条轨已经有通道 EQ 设备（未重复装入）".to_owned());
             }
@@ -8020,9 +8010,7 @@ pub fn toggle_input_monitor(
     engine: Option<&Rc<RefCell<EngineHost>>>,
 ) -> Result<bool, String> {
     let runtime = INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(Rc::clone));
-    let Some(runtime) = runtime else {
-        return Err("输入监听运行态未接线".to_owned());
-    };
+    let runtime = some_or_return!(runtime, Err("输入监听运行态未接线".to_owned()));
     let enabled = {
         let mut state = runtime.borrow_mut();
         state.enabled = !state.enabled;
@@ -8702,15 +8690,9 @@ fn commit_sampler_binding(
     new_path: Option<&str>,
     message: &str,
 ) -> bool {
-    let Some(track_id) = track_id_at(ui, index) else {
-        return false;
-    };
-    let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
-        return false;
-    };
-    let Some(old_sampler) = authoritative_sampler(port, &track_id) else {
-        return false;
-    };
+    let track_id = some_or_return!(track_id_at(ui, index), false);
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
+    let old_sampler = some_or_return!(authoritative_sampler(port, &track_id), false);
     let new_sampler = new_path.map(|path| {
         // ⭐ 阶段 2：手动八度覆盖 (c) 是轨级裁决，优先级高于 (a)/(b)；
         //    换路径不得把它清成 None（`Some(0)` 与 `None` 语义不同）。
@@ -9145,9 +9127,7 @@ impl SampleLibraryDownloadState {
             .slot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(cancel) = slot.cancel.as_ref() else {
-            return false;
-        };
+        let cancel = some_or_return!(slot.cancel.as_ref(), false);
         cancel.cancel();
         true
     }
@@ -9194,9 +9174,7 @@ fn apply_pending_sample_library_download(
     if let Some(line) = state.take_progress() {
         ui.set_sample_library_status(line.into());
     }
-    let Some(outcome) = state.take() else {
-        return false;
-    };
+    let outcome = some_or_return!(state.take(), false);
     match outcome {
         Ok(outcome) => {
             ui.set_sample_library_status(outcome.summary().into());
@@ -9348,9 +9326,7 @@ impl InstrumentProbeState {
 /// 取走过）。与 [`wait_for_pending_midi_in`] 同一条纪律：join 之后结果**已经**在槽里，
 /// 再在 UI 线程上调 [`apply_pending_instrument_probe`] 就得到终态。
 pub fn wait_for_pending_instrument_probe(state: &InstrumentProbeState) -> bool {
-    let Some(handle) = state.take_worker() else {
-        return false;
-    };
+    let handle = some_or_return!(state.take_worker(), false);
     handle.join().is_ok()
 }
 
@@ -10953,13 +10929,14 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         let destination = ui.get_send_aux_selected_id();
         // ⭐ `#192`：主语 = 选中轨 or 兜底（与发送条 / 设备架同一条）。
         let Some(planned) = port.with_project(|project| {
-            let Some(track) = display_track(&ui, project) else {
-                return Err((
+            let track = some_or_return!(
+                display_track(&ui, project),
+                Err((
                     crate::bridge::SEND_CREATE_NO_TRACK_REASON.to_owned(),
                     false,
                     false,
-                ));
-            };
+                ))
+            );
             match crate::bridge::send_create_ops_for(project, track, &destination) {
                 Ok(ops) => Ok(ops),
                 Err(reason) => {
@@ -11009,12 +10986,14 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             // 权重检查与增益手势**同一条**：边必须存在、类型是 `SendToAux`、源是展示轨。
             // ⛔ 不信界面上的行下标。⭐ `#192`：源 = 选中轨 or 兜底。
             let Some(edge_res) = port.with_project(|project| {
-                let Some(track) = display_track(&ui, project) else {
-                    return Err(("没有可显示的音轨", false));
-                };
-                let Some(edge) = project.routing_graph.edges.get(&edge_id).copied() else {
-                    return Err(("那条路由边已经不存在", true));
-                };
+                let track = some_or_return!(
+                    display_track(&ui, project),
+                    Err(("没有可显示的音轨", false))
+                );
+                let edge = some_or_return!(
+                    project.routing_graph.edges.get(&edge_id).copied(),
+                    Err(("那条路由边已经不存在", true))
+                );
                 if edge.kind != yeban_model::RoutingKind::SendToAux || edge.source_node != track.id
                 {
                     return Err(("不是展示轨的发送边", true));
@@ -11365,16 +11344,18 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             }
             let Some(checked) = port.with_project(|project| {
-                let Some(track) = display_track(&ui, project) else {
-                    return Err("[yeban-app] 宏位置提交被放弃：没有可显示的音轨");
-                };
+                let track = some_or_return!(
+                    display_track(&ui, project),
+                    Err("[yeban-app] 宏位置提交被放弃：没有可显示的音轨")
+                );
                 // 展示轨在拖动期间换了 ⇒ 这一格不再指向按下时的那条轨，⛔ 不按过期身份提交。
                 if track.id != track_id {
                     return Err("[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变");
                 }
-                let Some(current) = track.macros.get(macro_index) else {
-                    return Err("[yeban-app] 宏位置提交被放弃：宏已不存在");
-                };
+                let current = some_or_return!(
+                    track.macros.get(macro_index),
+                    Err("[yeban-app] 宏位置提交被放弃：宏已不存在")
+                );
                 Ok(current.value)
             }) else {
                 eprintln!("[yeban-app] 宏位置提交：权威会话此刻没有活跃工程");
@@ -12042,9 +12023,10 @@ fn update_model_in_place<T: Clone + 'static, V>(
     eq: impl Fn(&T, &V) -> bool,
     to_item: impl Fn(&V) -> T,
 ) -> bool {
-    let Some(vec) = slint::Model::as_any(model).downcast_ref::<VecModel<T>>() else {
-        return false;
-    };
+    let vec = some_or_return!(
+        slint::Model::as_any(model).downcast_ref::<VecModel<T>>(),
+        false
+    );
     if slint::Model::row_count(vec) != values.len() {
         return false;
     }
@@ -13201,9 +13183,7 @@ impl ProductionLoop {
             return false;
         }
         self.last_audio_clip_report_revision = Some(report.revision);
-        let Some(text) = audio_clip_skip_notice(project, &report) else {
-            return false;
-        };
+        let text = some_or_return!(audio_clip_skip_notice(project, &report), false);
         report_notice(ui, &text, true);
         true
     }
@@ -13771,9 +13751,7 @@ pub fn restore_startup_playhead(
     engine: &mut EngineHost,
     saved: Option<u64>,
 ) -> bool {
-    let Some(saved) = saved.filter(|tick| *tick > 0) else {
-        return false;
-    };
+    let saved = some_or_return!(saved.filter(|tick| *tick > 0), false);
     let reading = engine.seek(saved);
     apply_transport(ui, reading);
     true
@@ -14736,9 +14714,7 @@ fn stop_transport_recording() -> bool {
 pub fn recording_in_progress() -> bool {
     RECORDER_FOR_SWITCH.with(|slot| {
         let recorder = slot.borrow();
-        let Some(recorder) = recorder.as_ref() else {
-            return false;
-        };
+        let recorder = some_or_return!(recorder.as_ref(), false);
         // ⭐ T-FIX-426：借用冲突 = 录音器正被同一线程改动（起录 / 停录 / 落地），
         // 这一刻**按正在录音处理**（保守拦截）。此前 `.ok()` 把它吞成 false，
         // 恰好会在最危险的停录落地窗口放行工程切换。
@@ -14760,9 +14736,7 @@ pub fn recording_in_progress() -> bool {
 pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
     let outcome = RECORDER_FOR_SWITCH.with(|slot| {
         let recorder = slot.borrow();
-        let Some(recorder) = recorder.as_ref() else {
-            return Ok(None);
-        };
+        let recorder = some_or_return!(recorder.as_ref(), Ok(None));
         let mut recorder = match recorder.try_borrow_mut() {
             Ok(recorder) => recorder,
             Err(_) => {
@@ -16535,9 +16509,7 @@ fn install_record_control(
                     .iter()
                     .enumerate()
                     .map(|(index, id)| {
-                        let Some(track) = project.tracks.get(id) else {
-                            return false;
-                        };
+                        let track = some_or_return!(project.tracks.get(id), false);
                         track.kind == yeban_model::TrackKind::Audio
                             && (track.is_armed()
                                 || arms.get(index).copied().unwrap_or(false)
@@ -17075,9 +17047,7 @@ pub enum DefaultProposal {
 /// * 否则 ⇒ [`DefaultProposal::Ready`]。
 #[must_use]
 pub fn default_proposal_for(main: &yeban_model::project::YebanProjectV1) -> DefaultProposal {
-    let Some(saved) = saved_project_snapshot() else {
-        return DefaultProposal::NoSavedState;
-    };
+    let saved = some_or_return!(saved_project_snapshot(), DefaultProposal::NoSavedState);
     if *main == saved {
         DefaultProposal::SameAsSaved
     } else {
@@ -18187,9 +18157,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
         let drag_state = Rc::clone(&cycle_drag);
         move |x: f32| {
             let ui = upgrade_ui!(weak);
-            let Some(mut drag) = *drag_state.borrow() else {
-                return;
-            };
+            let mut drag = some_or_return!(*drag_state.borrow());
             if !x.is_finite() {
                 return;
             }
@@ -18373,9 +18341,7 @@ pub fn ruler_step_tick(current: u64, steps: i32, bar_length_ticks: u64, span_tic
     if target <= 0 {
         return 0;
     }
-    let Ok(target) = u64::try_from(target) else {
-        return span_ticks;
-    };
+    let target = ok_or_return!(u64::try_from(target), span_ticks);
     target.min(span_ticks)
 }
 
@@ -19126,11 +19092,9 @@ pub fn wire_time_signature_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
     ui.on_time_signature_commit(move |text| {
         let ui = try_upgrade_ui!(weak);
         let playhead = playhead_tick(&ui);
-        let Some(ops_res) =
+        let ops_res = some_or_return!(
             port.with_project(|project| time_signature_commit_ops_for(project, &text, playhead))
-        else {
-            return;
-        };
+        );
         let Ok(ops) = ops_res else {
             eprintln!("[yeban-app] 拍号敲入非法或与权威同值（{text:?}）⇒ 没有提交");
             refresh_undo_window(&ui, &port, true);
@@ -19268,10 +19232,7 @@ pub fn wire_keys(
                 if !(ctrl || meta) || alt {
                     return false;
                 }
-                let Some(key) = LogicalKey::from_ctrl_letter_text(text.as_str()) else {
-                    return false;
-                };
-                key
+                some_or_return!(LogicalKey::from_ctrl_letter_text(text.as_str()), false)
             }
         };
         let modifiers = Modifiers {
@@ -21138,9 +21099,7 @@ impl PluginLoadState {
     /// 交回一次结局；只认自己那一轮的 epoch，且只在在飞时收。
     pub fn finish(&self, epoch: u64, outcome: PluginLoadOutcome) -> bool {
         use std::sync::atomic::Ordering;
-        let Ok(mut slot) = self.slot.0.lock() else {
-            return false;
-        };
+        let mut slot = ok_or_return!(self.slot.0.lock(), false);
         if self.epoch.load(Ordering::SeqCst) != epoch {
             return false;
         }
@@ -21217,9 +21176,7 @@ impl PluginLoadState {
     /// 确定性等结局进槽（Condvar，⛔ 不用 sleep 轮询）。
     pub fn wait_for_plugin_load_outcome(&self, timeout: std::time::Duration) -> bool {
         let deadline = std::time::Instant::now() + timeout;
-        let Ok(mut slot) = self.slot.0.lock() else {
-            return false;
-        };
+        let mut slot = ok_or_return!(self.slot.0.lock(), false);
         loop {
             if slot.is_some() {
                 return true;
@@ -21253,9 +21210,7 @@ pub fn apply_pending_plugin_load(
     state: &PluginLoadState,
     port: Option<&UndoPort>,
 ) -> bool {
-    let Some(outcome) = state.take_outcome() else {
-        return false;
-    };
+    let outcome = some_or_return!(state.take_outcome(), false);
     let context = state.load_context();
     ui.set_plugin_loading(false);
     if context.generation != state.generation() {
@@ -21263,9 +21218,7 @@ pub fn apply_pending_plugin_load(
         ui.set_plugin_notice("".into());
         return false;
     }
-    let Some(track_id) = context.track_id else {
-        return false;
-    };
+    let track_id = some_or_return!(context.track_id, false);
     let lang = current_language();
     match outcome {
         PluginLoadOutcome::Loaded(device) => {
@@ -21557,9 +21510,10 @@ pub fn apply_pending_open_project(
     let (Some(path), Some(started)) = (context.path.clone(), context.started) else {
         return false;
     };
-    let Some(outcome) = state.slot.lock().ok().and_then(|mut slot| slot.take()) else {
-        return false;
-    };
+    let outcome = some_or_return!(
+        state.slot.lock().ok().and_then(|mut slot| slot.take()),
+        false
+    );
     let mut ui_swapped = false;
     // T-FIX-2003921：旧版工程打开时，版本差异与已发生的自动迁移（`load_notes`）
     // 必须可见 —— 此前 `document.archive.load_notes` 在 `open_archive` 换手时被丢掉。
@@ -21831,12 +21785,11 @@ fn apply_startup_open_result(
     untitled: &Rc<PortOpenProject>,
     demo_sound: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
 ) -> bool {
-    let Some(outcome) = state.slot.lock().ok().and_then(|mut slot| slot.take()) else {
-        return false;
-    };
-    let Some(request) = pending.borrow_mut().take() else {
-        return false;
-    };
+    let outcome = some_or_return!(
+        state.slot.lock().ok().and_then(|mut slot| slot.take()),
+        false
+    );
+    let request = some_or_return!(pending.borrow_mut().take(), false);
     ui.set_startup_open_loading(false);
     ui.set_startup_open_progress(0.0);
     ui.set_startup_open_status(String::new().into());
@@ -23849,12 +23802,8 @@ fn demo_sound_progress_line(
     total: Option<u64>,
 ) -> String {
     let pending = wire.pending.borrow();
-    let Some(pending) = pending.as_ref() else {
-        return String::new();
-    };
-    let Some(pack) = pending.packs.get(pack_index) else {
-        return String::new();
-    };
+    let pending = some_or_return!(pending.as_ref(), String::new());
+    let pack = some_or_return!(pending.packs.get(pack_index), String::new());
     // 服务器没给总量时才用清单登记的**归档**字节兜底；清单也没登记（0）就只报
     // 已下字节，⛔ 不拿解包总量编一个假总量。
     let total = total.or(Some(pack.bytes).filter(|bytes| *bytes > 0));
@@ -23949,9 +23898,10 @@ fn demo_sound_open_pending(
     untitled: &Rc<PortOpenProject>,
     pending: DemoPendingOpen,
 ) -> Result<(), String> {
-    let Some(archive) = pending.archive else {
-        return Err("这次打开的归档已经被取走，无法再次打开".to_owned());
-    };
+    let archive = some_or_return!(
+        pending.archive,
+        Err("这次打开的归档已经被取走，无法再次打开".to_owned())
+    );
     untitled
         .open_archive_runtime(
             ui,
@@ -25203,9 +25153,10 @@ struct ActiveAudioImport {
 /// 取消只置位原子标志：工作线程在下一个读块/阶段边界返回 `Cancelled`，UI **立即**
 /// 自由；取消落定前结果一律不提交，工程一位不动。
 pub fn cancel_active_audio_import(ui: &MainWindow) -> bool {
-    let Some(live) = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().clone()) else {
-        return false;
-    };
+    let live = some_or_return!(
+        ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().clone()),
+        false
+    );
     let live = live.borrow();
     live.dispatch.request_cancel();
     ui.set_module_status_text(format!("正在取消导入 {}…", live.name).into());
@@ -26252,9 +26203,7 @@ pub fn export_wav_default_target(
     {
         return default.to_path_buf();
     }
-    let Some(title) = title else {
-        return default.to_path_buf();
-    };
+    let title = some_or_return!(title, default.to_path_buf());
     let file_name = default_export_wav_file_name(title);
     if file_name == "ui-export.wav" {
         return default.to_path_buf();
@@ -28153,9 +28102,7 @@ pub fn report_export_success(ui: &MainWindow, text: &str) {
 /// 输出形如 `导出 WAV 没做成 · 写不了文件`。字段名（`outcome` / `error`）是给判据
 /// 与日志用的，⛔ 不直接糊在用户脸上（审计 P2-2）。
 fn humanize_module_receipt(receipt: &str) -> String {
-    let Some(rest) = receipt.strip_prefix("module:") else {
-        return receipt.to_owned();
-    };
+    let rest = some_or_return!(receipt.strip_prefix("module:"), receipt.to_owned());
     let field = |key: &str| -> Option<String> {
         let start = rest.find(&format!("{key}="))? + key.len() + 1;
         let tail = &rest[start..];
@@ -29359,12 +29306,8 @@ pub fn reset_midi_export_in_flight_for_test() {
 
 /// 取消在途 WAV 导出；返回 `true` = 确实有一个在途 worker 已收到取消。
 pub fn cancel_wav_export() -> bool {
-    let Ok(slot) = WAV_EXPORT_CANCEL.lock() else {
-        return false;
-    };
-    let Some(cancel) = slot.as_ref() else {
-        return false;
-    };
+    let slot = ok_or_return!(WAV_EXPORT_CANCEL.lock(), false);
+    let cancel = some_or_return!(slot.as_ref(), false);
     cancel.store(true, std::sync::atomic::Ordering::SeqCst);
     true
 }
@@ -29775,9 +29718,7 @@ fn scope_note_count(
     selected_clip_ulid: &str,
     selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
 ) -> usize {
-    let Ok(groups) = scope_note_groups(project, selected_clip_ulid) else {
-        return 0;
-    };
+    let groups = ok_or_return!(scope_note_groups(project, selected_clip_ulid), 0);
     groups
         .iter()
         .map(|(_, _, notes)| {
@@ -30558,11 +30499,10 @@ fn scan_sound_installed_snapshot(
     }
     // ⭐ `T-FIX-626`：按库回报进度、每件库查一次取消；取消 ⇒ `None`，
     // **不产出半份列表**（调用方保留上一份完整快照）。
-    let Some(installed) =
-        crate::sound_library::scan_installed_cancellable(roots, on_progress, || run.is_cancelled())
-    else {
-        return Ok(None);
-    };
+    let installed = some_or_return!(
+        crate::sound_library::scan_installed_cancellable(roots, on_progress, || run.is_cancelled()),
+        Ok(None)
+    );
     let mut snapshot = SoundInstalledSnapshot::default();
     for library in &installed {
         snapshot.ids.push(library.id.clone());
@@ -30623,9 +30563,7 @@ fn publish_sound_installed_snapshot(ui: &MainWindow, snapshot: &SoundInstalledSn
 ///
 /// 返回 `true` = 找到并摘掉；`false` = 缓存里没有这个 id（调用方按未命中处理）。
 fn remove_sound_installed_row(snapshot: &mut SoundInstalledSnapshot, library_id: &str) -> bool {
-    let Some(index) = snapshot.ids.iter().position(|id| id == library_id) else {
-        return false;
-    };
+    let index = some_or_return!(snapshot.ids.iter().position(|id| id == library_id), false);
     snapshot.ids.remove(index);
     snapshot.names.remove(index);
     snapshot.locations.remove(index);
@@ -33471,9 +33409,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     fn embedded_table(
         port: Option<&Rc<UndoPort>>,
     ) -> Result<BTreeMap<String, yeban_model::Preset>, String> {
-        let Some(port) = port else {
-            return Ok(BTreeMap::new());
-        };
+        let port = some_or_return!(port, Ok(BTreeMap::new()));
         let entries = port.embedded_presets();
         if entries.is_empty() {
             return Ok(BTreeMap::new());
@@ -33523,14 +33459,15 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ),
                 _ => (false, String::new()),
             };
-        let Some(presets) = listing.get("presets").and_then(serde_json::Value::as_array) else {
-            return Ok((
+        let presets = some_or_return!(
+            listing.get("presets").and_then(serde_json::Value::as_array),
+            Ok((
                 Vec::new(),
                 skipped,
                 sample_library_missing,
                 sample_library_message,
-            ));
-        };
+            ))
+        );
         let mut rows: Vec<crate::ui::PresetRowData> = presets
             .iter()
             .filter_map(|row| {
@@ -33829,9 +33766,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_delete(move |preset_id| {
             let ui = try_upgrade_ui!(weak);
-            let Some(port) = port_delete.as_ref() else {
-                return fail(&ui, "当前没有可提交的工程会话".to_owned());
-            };
+            let port = some_or_return!(port_delete.as_ref(), fail(&ui, "当前没有可提交的工程会话".to_owned()));
             let Some(in_use_track) = port.with_project(|project| {
                 project
                     .tracks
@@ -33899,9 +33834,10 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_rename(move |preset_id, name| {
             let ui = try_upgrade_ui!(weak);
-            let Some(port) = port_rename.as_ref() else {
-                return fail(&ui, "当前没有可提交的工程会话".to_owned());
-            };
+            let port = some_or_return!(
+                port_rename.as_ref(),
+                fail(&ui, "当前没有可提交的工程会话".to_owned())
+            );
             let trimmed = name.trim();
             if trimmed.is_empty() {
                 return fail(&ui, "预制名不得为空".to_owned());
@@ -34021,9 +33957,10 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 ///
 /// ⛔ 不在界面里缓存“开/关”状态：每次都从工程音符投影，撤销后自然回真值。
 fn refresh_drum_pattern(ui: &MainWindow, port: &UndoPort, clip_id: EntityId) -> Result<(), String> {
-    let Ok(styles) = yeban_theory::factory_drum_styles() else {
-        return Err("出厂风格预置读取失败".to_owned());
-    };
+    let styles = ok_or_return!(
+        yeban_theory::factory_drum_styles(),
+        Err("出厂风格预置读取失败".to_owned())
+    );
     let style_index = ui.get_drum_gen_style_index();
     let preset = usize::try_from(style_index)
         .ok()
@@ -38923,9 +38860,10 @@ pub fn apply_pending_midi_in(
     state: &MidiInState,
     port: Option<&UndoPort>,
 ) -> bool {
-    let Some(result) = state.slot.lock().ok().and_then(|mut slot| slot.take()) else {
-        return false;
-    };
+    let result = some_or_return!(
+        state.slot.lock().ok().and_then(|mut slot| slot.take()),
+        false
+    );
     // ⭐ 实时腿的回执字段：**只在这一次会话真的走过实时腿时**才是 `Some`
     // （`Some` 也就在这里被取走 ⇒ ⛔ 上一次的读数不会串到下一次）。
     let live_fields = state.take_live_fields();
@@ -39036,9 +38974,7 @@ fn land_captured_notes(
     port: Option<&UndoPort>,
     captured: &crate::midi_in::CapturedMessages,
 ) -> Result<Option<crate::midi_notes::NoteWriteReport>, MidiInLandingError> {
-    let Some(port) = port else {
-        return Err(MidiInLandingError::NoPort);
-    };
+    let port = some_or_return!(port, Err(MidiInLandingError::NoPort));
     // ⭐ 先取工程：配对要吃**工程当前速度**（审计 #17），没有工程就没有落点。
     // ⛔ 不用会 panic 的 `port.project()`（见 `UndoPort::project` 的 `# Panics`）：
     // 采集是**异步**的，3 秒窗口里工程完全可能被控制面关掉。
@@ -39725,9 +39661,7 @@ fn apply_action(
             // 那时文档恒为装配期初值（拨动无处可写）⇒ "下一个值"的依据只能是镜面，
             // 否则第二次点击会再算出同一个值 ⇒ **开关关不掉**（`#16` 登记的那条）。
             // ⚠ 引擎/工程不在手（`context == None`）⇒ ⛔ 不消费（照旧放行，⛔ 不假装成功）。
-            let Some(context) = context else {
-                return false;
-            };
+            let context = some_or_return!(context, false);
             // ⭐ **运行态镜面**是"下一个值"的唯一依据（文档字段只是装配期的初值）。
             let current = ui.get_metronome_on();
             context.metronome_on = Some(current);
@@ -39760,9 +39694,7 @@ fn apply_action(
         // ⚠ 没有撤销端口（= 没有权威会话）⇒ ⛔ 不消费、⛔ 不假装成功（与 `#212` 那类
         // "降级要响亮"的纪律同款；判据侧的装配正是这一形）。
         Action::ToggleCountIn => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             // 权威工程读不出来 ⇒ 出声、不画（与 `wire_bpm_commit` 同款纪律）。
             let Some(old_config) = port.with_project(|project| project.transport) else {
                 eprintln!("[yeban-app] 预备拍拨动没有可投影的工程: 权威会话此刻没有活跃工程");
@@ -40022,12 +39954,8 @@ fn apply_action(
         // **唯一**提交点 ⇒ "下一个下标"只有一份算法）。三条边界一律**不消费**：
         // 没有撤销端口 / 没有选中轨 / 首轨上移 / 末轨下移（空操作⛔ 不进撤销栈）。
         Action::MoveSelectedTrackBy(direction) => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(selected) = selected_track_id(ui) else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let selected = some_or_return!(selected_track_id(ui), false);
             commit_move_track_by_id(ui, port, &selected, i32::from(direction))
         }
         // ⭐ 任务单 `#227`（Logic 的 `Go to Beginning`）：`Return` / `Enter`（裸键）。
@@ -40068,12 +39996,8 @@ fn apply_action(
         // 撤销族：经 `undo::dispatch_key`（**唯一下发点**）落到 `UndoPort::perform`，
         // 与时光机按钮、`Cmd+Z` 是同一条链。
         Action::Undo | Action::Redo | Action::OpenTimeMachine => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(ui_action) = crate::undo::dispatch_key(action) else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let ui_action = some_or_return!(crate::undo::dispatch_key(action), false);
             port.perform(ui_action);
             // 工程真的变了就重新投影（`Undo`/`Redo` 会改工程；时光机只开关弹窗）。
             refresh_undo_window(ui, port, matches!(action, Action::Undo | Action::Redo));
@@ -40087,9 +40011,7 @@ fn apply_action(
         // 空作用域 ⇒ 清空选区仍然**消费**这一键（与 `SaveProject` 的"结果要留在界面"
         // 同取向：全选的语义是"选中全部"，全部为空就是空集，不是"这一键没意义"）。
         Action::SelectAllNotes => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             let Some(Ok(view)) = port.with_project(ViewState::from_project) else {
                 return false;
             };
@@ -40126,9 +40048,7 @@ fn apply_action(
         //
         // 提交后必须重新投影：删掉的音符仍在界面数组里, 不重投影就是"模型删了、画面还在"。
         Action::DeleteSelection => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             let selected: Vec<String> = {
                 use slint::Model as _;
                 ui.get_selected_ulids()
@@ -40136,9 +40056,7 @@ fn apply_action(
                     .map(|id| id.to_string())
                     .collect()
             };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let project = some_or_return!(port.try_project(), false);
             let ops = delete_ops_for(&project, &selected);
             if ops.is_empty() {
                 // 选区的对象一个都不在工程里 ⇒ 先看**编曲视图选中的剪辑**（`D-UI-15`：
@@ -40195,9 +40113,7 @@ fn apply_action(
         //
         // 提交后必须重新投影：副本是新身份, 不重投影就是"模型加了、画面没有"。
         Action::Duplicate => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             let selected: Vec<String> = {
                 use slint::Model as _;
                 ui.get_selected_ulids()
@@ -40205,9 +40121,7 @@ fn apply_action(
                     .map(|id| id.to_string())
                     .collect()
             };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let project = some_or_return!(port.try_project(), false);
             let ops = duplicate_ops_for(&project, &selected, roll_snap_ticks_from_ui(ui));
             if !ops.is_empty() {
                 if port
@@ -40225,28 +40139,18 @@ fn apply_action(
         }
         // ⭐ 剪贴板三键（ADR-0076 B3 + T-FIX-972）：按选区派发，菜单臂复用同一函数。
         Action::CopyClipboard => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             port.with_project(|project| clipboard_copy_from_context(ui, project))
                 .unwrap_or(false)
         }
         Action::PasteClipboard => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let project = some_or_return!(port.try_project(), false);
             clipboard_paste_from_context(ui, port, &project)
         }
         Action::CutClipboard => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let project = some_or_return!(port.try_project(), false);
             clipboard_cut_from_context(ui, port, &project)
         }
         // `Cmd/Ctrl+S`：保存**当前**工程（键位选择的三条事实见 [`Action::SaveProject`]）。
@@ -40326,9 +40230,7 @@ fn apply_action(
         // 提交后必须重新投影：音符挪了位置，不重投影就是"模型动了、画面还在老地方"。
         // 选区**不**改：`Op::MoveNote` 不改身份，因此 `selected-ulids` 仍然有效。
         Action::NudgeSelection { step, direction } => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             let selected: Vec<String> = {
                 use slint::Model as _;
                 ui.get_selected_ulids()
@@ -40387,9 +40289,7 @@ fn apply_action(
         // 一次按键 = 一次 `commit_ops` = 一步撤销（`undo_session` 包成一个 `Op::Batch`）。
         // 起点不变 ⇒ 选区身份仍然有效，提交后照常重投影。
         Action::ResizeSelectionDuration { direction } => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             let selected: Vec<String> = {
                 use slint::Model as _;
                 ui.get_selected_ulids()
@@ -40397,9 +40297,7 @@ fn apply_action(
                     .map(|id| id.to_string())
                     .collect()
             };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let project = some_or_return!(port.try_project(), false);
             let delta_ticks =
                 resize_duration_delta_for_with_grid(direction, roll_snap_ticks_from_ui(ui));
             let mut ops = resize_duration_ops_for(&project, &selected, delta_ticks);
@@ -40450,12 +40348,8 @@ fn apply_action(
         // 那块剪辑块就在像素上平移 —— 与 `resize_selected_clip_duration` 同款\"零改动\"，
         // 默认帧因此逐像素不变（⛔ 不触发基准重录）。
         Action::NudgeClipMs { direction, step_ms } => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let project = some_or_return!(port.try_project(), false);
             nudge_selected_clip_ms(ui, port, &project, step_ms.as_f32(), direction)
         }
         // `Cmd/Ctrl+Alt+方向`：微调**当前选中轨**的音量 / 声相。
@@ -40482,17 +40376,14 @@ fn apply_action(
         // ⇒ "当前选中轨"今天永远不可能是主总线。要让它也能微调，需要先决定"主控怎样被选中"
         // （一个新的可见状态 ＋ 一个点击源），那是另一票。
         Action::NudgeMixerChannel { param, direction } => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(track_id) = selected_track_id(ui) else {
-                return false;
-            };
-            let Some(ops) = port
-                .with_project(|project| mixer_nudge_ops_for(project, &track_id, param, direction))
-            else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let track_id = some_or_return!(selected_track_id(ui), false);
+            let ops = some_or_return!(
+                port.with_project(|project| mixer_nudge_ops_for(
+                    project, &track_id, param, direction
+                )),
+                false
+            );
             if ops.is_empty() {
                 // 身份已不在工程里 / 已在量程端点 ⇒ 没有可停靠的编辑，如实不消费。
                 return false;
@@ -40521,22 +40412,19 @@ fn apply_action(
         // ⚠ 与鼠标开关走**同一条** `Op` 与**同一条**提交消息（[`mixer_switch_commit_message`]）
         // ⇒ 撤销树里"点出来的"与"按出来的"没有两种形状。
         Action::ToggleTrackMute | Action::ToggleTrackSolo => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(track_id) = selected_track_id(ui) else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let track_id = some_or_return!(selected_track_id(ui), false);
             let switch = if matches!(action, Action::ToggleTrackMute) {
                 MixerSwitch::Mute
             } else {
                 MixerSwitch::Solo
             };
-            let Some(ops) = port
-                .with_project(|project| toggle_track_switch_ops_for(project, &track_id, switch))
-            else {
-                return false;
-            };
+            let ops = some_or_return!(
+                port.with_project(|project| toggle_track_switch_ops_for(
+                    project, &track_id, switch
+                )),
+                false
+            );
             if ops.is_empty() {
                 // 身份解析不出 / 已不在工程里 ⇒ 没有可停靠的编辑，如实不消费。
                 return false;
@@ -40561,12 +40449,8 @@ fn apply_action(
         // ⚠ 与轨静音**共用不了** `mixer_switch_commit_message`：轨级是 `Op::SetTrackMute`、
         // 剪辑级是 `Op::SetClipPlacementMuted`，两个 op 形状不同（⛔ 不是同一件事的两种写法）。
         Action::ToggleClipMute => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let project = some_or_return!(port.try_project(), false);
             toggle_selected_clip_mute(ui, port, &project)
         }
         // 横向缩放（`Z` / `Shift+Z`）：**视图态**，不碰 `Op`、不进撤销栈。
@@ -40582,9 +40466,7 @@ fn apply_action(
         // 3. 目标值由 [`crate::bridge::ticks_per_pixel_to_fit`] 一次算出（**唯一**的换算 +
         //    夹紧），再走 [`project_with_view_state`] 重新投影 ⇒ 没有第二套几何。
         Action::ZoomToSelection | Action::ZoomToFit => {
-            let Some(port) = undo else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
             zoom_action(ui, port, action)
         }
         // ⭐ ⭐ **穷尽匹配（⛔ 已删掉原先的 `_ => false` 通配）** —— 它现在是与
@@ -40599,12 +40481,8 @@ fn apply_action(
         //
         // Logic Pro 工作流：Cmd+T 剪辑切分
         Action::SplitAtPlayhead => {
-            let Some(port) = undo else {
-                return false;
-            };
-            let Some(project) = port.try_project() else {
-                return false;
-            };
+            let port = some_or_return!(undo, false);
+            let project = some_or_return!(port.try_project(), false);
             split_selected_clip_at_playhead(ui, port, &project)
         }
         // Logic Pro 工作流：X 混音台、P 钢琴卷帘、F9 设备机架。
@@ -40860,11 +40738,10 @@ fn zoom_action(ui: &MainWindow, port: &UndoPort, action: Action) -> bool {
     // 视口宽度：与 `apply_view` / 裁剪用的是**同一个**读数（窗口逻辑宽度）。
     // `slint::Window::size()` 的 `width` 是 `u32`（`PhysicalSize`），因此不需要转换检查。
     let viewport_px = slint::ComponentHandle::window(ui).size().width;
-    let Some(target) =
-        crate::bridge::ticks_per_pixel_to_fit(end_tick.saturating_sub(start_tick), viewport_px)
-    else {
-        return false;
-    };
+    let target = some_or_return!(
+        crate::bridge::ticks_per_pixel_to_fit(end_tick.saturating_sub(start_tick), viewport_px),
+        false
+    );
     if target == current.ticks_per_pixel {
         // 已经在这个缩放上：对象在、语义已达成 ⇒ 消费，但不重投影。
         return true;
@@ -40979,9 +40856,7 @@ pub fn track_index_at_y(row_tops: &[f32], row_heights: &[f32], pointer_y: f32) -
 /// 没有工程 / 没有内容 / 视口为 0 ⇒ 退回 [`crate::bridge::MAX_TICKS_PER_PIXEL`]，
 /// 不凭空收紧一个没有读数的上限。
 fn zoom_horizontal_max_ticks_per_pixel(ui: &MainWindow, port: Option<&UndoPort>) -> u64 {
-    let Some(port) = port else {
-        return crate::bridge::MAX_TICKS_PER_PIXEL;
-    };
+    let port = some_or_return!(port, crate::bridge::MAX_TICKS_PER_PIXEL);
     let Some(Ok(view)) = port.with_project(|project| project_with_view_state(project, ui)) else {
         return crate::bridge::MAX_TICKS_PER_PIXEL;
     };
@@ -41325,9 +41200,10 @@ fn undo_tree_projection(
     let mut labels = Vec::with_capacity(first_parent_commits.min(UNDO_TREE_MAX_NODES));
     let mut cursor = head;
     for _ in 0..first_parent_commits.min(UNDO_TREE_MAX_NODES) {
-        let Some(commit) = cursor.and_then(|id| graph.commits.get(&id)) else {
-            return (Vec::new(), 0);
-        };
+        let commit = some_or_return!(
+            cursor.and_then(|id| graph.commits.get(&id)),
+            (Vec::new(), 0)
+        );
         labels.push(commit.message.clone());
         cursor = commit.first_parent();
     }
@@ -41758,9 +41634,7 @@ fn ensure_track_instrument_ops(
     project: &yeban_model::YebanProjectV1,
     track_id: yeban_model::EntityId,
 ) -> Vec<yeban_model::ops::Op> {
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     if track.kind != yeban_model::project::TrackKind::Midi {
         return Vec::new();
     }
@@ -42576,20 +42450,14 @@ pub fn split_ops_for(
     note_ulid: &str,
     split_tick: u64,
 ) -> Vec<yeban_model::ops::Op> {
-    let Ok(note_id) = note_ulid.parse::<yeban_model::EntityId>() else {
-        return Vec::new();
-    };
+    let note_id = ok_or_return!(note_ulid.parse::<yeban_model::EntityId>(), Vec::new());
     // 身份解析走**唯一**的 [`note_identity_for`]（与移动 / 力度臂同一口径）。
     let Some((clip_id, track_id, _velocity)) = note_identity_for(project, note_id) else {
         return Vec::new();
     };
-    let Ok(note) = project.note(&clip_id, &note_id) else {
-        return Vec::new();
-    };
+    let note = ok_or_return!(project.note(&clip_id, &note_id), Vec::new());
     let start = note.start_tick;
-    let Some(end) = start.checked_add(note.duration_ticks) else {
-        return Vec::new();
-    };
+    let end = some_or_return!(start.checked_add(note.duration_ticks), Vec::new());
     // 严格不等式：吸附点必须落在音符**内部** ⇒ 两半的时值都 > 0（模型只拒绝零时长）。
     if split_tick <= start || split_tick >= end {
         return Vec::new();
@@ -42735,12 +42603,11 @@ pub fn mixer_nudge_ops_for(
     direction: i8,
 ) -> Vec<yeban_model::ops::Op> {
     use crate::input::MixerParam;
-    let Ok(track_id) = selected_track_id.parse::<yeban_model::EntityId>() else {
-        return Vec::new();
-    };
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track_id = ok_or_return!(
+        selected_track_id.parse::<yeban_model::EntityId>(),
+        Vec::new()
+    );
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let (old_val, new_val, target) = match param {
         MixerParam::Volume => {
             let old_val = track.volume_db;
@@ -42788,12 +42655,11 @@ pub fn toggle_track_switch_ops_for(
     selected_track_id: &str,
     switch: MixerSwitch,
 ) -> Vec<yeban_model::ops::Op> {
-    let Ok(track_id) = selected_track_id.parse::<yeban_model::EntityId>() else {
-        return Vec::new();
-    };
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track_id = ok_or_return!(
+        selected_track_id.parse::<yeban_model::EntityId>(),
+        Vec::new()
+    );
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let op = match switch {
         MixerSwitch::Mute => yeban_model::Op::SetTrackMute {
             track_id,
@@ -42824,12 +42690,8 @@ pub fn toggle_track_polarity_ops_for(
     project: &yeban_model::YebanProjectV1,
     track_id_str: &str,
 ) -> Vec<yeban_model::ops::Op> {
-    let Ok(track_id) = track_id_str.parse::<yeban_model::EntityId>() else {
-        return Vec::new();
-    };
-    let Some(track) = project.tracks.get(&track_id) else {
-        return Vec::new();
-    };
+    let track_id = ok_or_return!(track_id_str.parse::<yeban_model::EntityId>(), Vec::new());
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
     let old_invert = track.invert_polarity.unwrap_or(false);
     vec![yeban_model::Op::SetTrackPolarity {
         track_id,
@@ -43693,12 +43555,11 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
             };
             ui.set_roll_edit_status(channel_status.into());
             let active_tool = ui.get_active_tool();
-            let Some(tool) = u8::try_from(active_tool)
-                .ok()
-                .and_then(crate::input::Tool::from_digit)
-            else {
-                return;
-            };
+            let tool = some_or_return!(
+                u8::try_from(active_tool)
+                    .ok()
+                    .and_then(crate::input::Tool::from_digit)
+            );
             match tool.click() {
                 // 选择工具：单击命中 ⇒ 单选并试听；空白处双击 ⇒ 自动保证 MIDI 轨/片段存在并插入默认 1 拍音符。
                 crate::input::ToolClick::SelectOrClear => {
@@ -44528,12 +44389,12 @@ fn begin_note_drag(
         .flatten();
     let view: &ViewState = fresh.as_ref().unwrap_or(fallback_view);
     // ---- 工具门：`Tool::drag()` 的**第一个生产消费者**（在此之前整列是死代码）----
-    let Some(tool) = u8::try_from(ui.get_active_tool())
-        .ok()
-        .and_then(crate::input::Tool::from_digit)
-    else {
-        return false;
-    };
+    let tool = some_or_return!(
+        u8::try_from(ui.get_active_tool())
+            .ok()
+            .and_then(crate::input::Tool::from_digit),
+        false
+    );
     if !matches!(
         tool.drag(),
         crate::input::ToolDrag::MoveNote | crate::input::ToolDrag::ResizeDuration
@@ -44543,17 +44404,18 @@ fn begin_note_drag(
     // `[D-UI-13]` 与 [`install_roll_click`] **同一个**作用域口径（择优之前过滤）：这一按要拖的
     // 必须是**屏幕上看得见、正在编辑的那个剪辑**里的音符，⛔ 不是"全工程最后绘制的那颗"。
     let scope = roll_scope(ui, view);
-    let Some(index) = view.hit_test_visible_scoped_with_base(
-        scroll,
-        width,
-        x,
-        y,
-        NOTE_HEIGHT_PX,
-        scope,
-        roll_base_pitch(ui),
-    ) else {
-        return false;
-    };
+    let index = some_or_return!(
+        view.hit_test_visible_scoped_with_base(
+            scroll,
+            width,
+            x,
+            y,
+            NOTE_HEIGHT_PX,
+            scope,
+            roll_base_pitch(ui),
+        ),
+        false
+    );
     let note = &view.notes[index];
     // Logic 语义（T-FIX-2005382）：选择工具按**按下点**决定这一拖是改时值还是移动 ——
     // 落在尾端热区 ⇒ 改时值；落在主体 ⇒ 移动。铅笔工具本来就整块改时值，两种来源
@@ -44864,18 +44726,16 @@ fn begin_velocity_drag(
         .flatten();
     let view: &ViewState = fresh.as_ref().unwrap_or(fallback_view);
     // ---- 工具门：`Tool::drag()` 的**第二个**生产消费者（第一格是移动臂）----
-    let Some(tool) = u8::try_from(ui.get_active_tool())
-        .ok()
-        .and_then(crate::input::Tool::from_digit)
-    else {
-        return false;
-    };
+    let tool = some_or_return!(
+        u8::try_from(ui.get_active_tool())
+            .ok()
+            .and_then(crate::input::Tool::from_digit),
+        false
+    );
     if tool.drag() != crate::input::ToolDrag::AdjustVelocity {
         return false;
     }
-    let Some(index) = velocity_bar_at(ui, view, x, y) else {
-        return false;
-    };
+    let index = some_or_return!(velocity_bar_at(ui, view, x, y), false);
     let note = &view.notes[index];
     // 身份与预览：与移动臂**共用** `note-drag-ulid`（界面只按它选被拖的那一个）。
     ui.set_note_drag_ulid(note.id.as_str().into());
@@ -44895,11 +44755,9 @@ fn preview_velocity_drag(ui: &MainWindow, y: f32) {
         return;
     }
     let lane_y = some_or_return!(velocity_lane_y(ui, y));
-    let Some(velocity) =
+    let velocity = some_or_return!(
         crate::bridge::VelocityLaneGeometry::roll_velocity_lane().velocity_at_lane_y(lane_y)
-    else {
-        return;
-    };
+    );
     ui.set_note_drag_preview_velocity(
         f32::from(velocity) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
     );
@@ -44923,11 +44781,9 @@ fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, _x: f32, y
     let selected = selected_note_ulids(ui);
     clear_velocity_drag(ui);
     let lane_y = some_or_return!(velocity_lane_y(ui, y));
-    let Some(new_vel) =
+    let new_vel = some_or_return!(
         crate::bridge::VelocityLaneGeometry::roll_velocity_lane().velocity_at_lane_y(lane_y)
-    else {
-        return;
-    };
+    );
     let port = some_or_return!(port);
     if note.is_empty() {
         return;
@@ -45124,18 +44980,16 @@ fn knife_split_tick_for(
 /// 的拖拽**不得静默变成滚动**；空白拖拽在松手时会写明确「没扫到音符」回执。
 /// 单击（未越 4px 阈值）仍走原有 `clicked` 路径（切分/删除光标下那一颗）。
 fn begin_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f32) -> bool {
-    let Some(port) = port else {
-        return false;
-    };
+    let port = some_or_return!(port, false);
     if !port.has_project() {
         return false;
     }
-    let Some(tool) = u8::try_from(ui.get_active_tool())
-        .ok()
-        .and_then(crate::input::Tool::from_digit)
-    else {
-        return false;
-    };
+    let tool = some_or_return!(
+        u8::try_from(ui.get_active_tool())
+            .ok()
+            .and_then(crate::input::Tool::from_digit),
+        false
+    );
     if !matches!(
         tool.drag(),
         crate::input::ToolDrag::SliceAcross | crate::input::ToolDrag::EraseSweep
@@ -45205,9 +45059,10 @@ fn commit_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f3
     let scroll = ui.get_roll_scroll_x();
     let is_knife = tool.drag() == crate::input::ToolDrag::SliceAcross;
     let Some(planned) = port.with_project(|project| {
-        let Ok(fresh) = ViewState::from_project(project) else {
-            return Err("剪刀/橡皮拖拽被拒：工程投影失败");
-        };
+        let fresh = ok_or_return!(
+            ViewState::from_project(project),
+            Err("剪刀/橡皮拖拽被拒：工程投影失败")
+        );
         let view = &fresh;
         let hits = roll_sweep_hits(ui, view, start, end);
         if hits.is_empty() {
@@ -45525,12 +45380,8 @@ fn region_audio_transform_view(
     else {
         return unavailable;
     };
-    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-        return unavailable;
-    };
-    let Some(transform) = entry.content.audio_transform() else {
-        return unavailable;
-    };
+    let entry = some_or_return!(project.clip_pool.get(&placement.clip_id), unavailable);
+    let transform = some_or_return!(entry.content.audio_transform(), unavailable);
     RegionAudioTransformView {
         available: true,
         stretch_label: format!("{:.2}×", transform.stretch_ratio),
@@ -45570,18 +45421,14 @@ fn region_fade_view(project: &yeban_model::YebanProjectV1, placement_ulid: &str)
     else {
         return empty;
     };
-    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-        return empty;
-    };
+    let entry = some_or_return!(project.clip_pool.get(&placement.clip_id), empty);
     if !matches!(
         entry.content,
         yeban_model::project::ClipContent::Audio { .. }
     ) {
         return empty;
     }
-    let Some(track) = project.tracks.get(&track_id) else {
-        return empty;
-    };
+    let track = some_or_return!(project.tracks.get(&track_id), empty);
     // 与 `plan_fade_windows` 同一条门槛：轨道上任何一条摆放显式 fade ⇒ 自动 XF 已启用。
     let track_has_explicit_fade = track
         .clips
@@ -46144,13 +45991,13 @@ fn scope_note_groups<'a>(
     let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
         return Err("未选中片段");
     };
-    let Some(notes) = project
-        .clip_pool
-        .get(&placement.clip_id)
-        .and_then(|entry| entry.content.notes())
-    else {
-        return Err("选中的片段不是 MIDI 片段");
-    };
+    let notes = some_or_return!(
+        project
+            .clip_pool
+            .get(&placement.clip_id)
+            .and_then(|entry| entry.content.notes()),
+        Err("选中的片段不是 MIDI 片段")
+    );
     Ok(vec![(track_id, placement.clip_id, notes)])
 }
 
@@ -46342,13 +46189,13 @@ pub fn clear_micro_timing_ops_for(
     let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
         return Err("未选中片段");
     };
-    let Some(notes) = project
-        .clip_pool
-        .get(&placement.clip_id)
-        .and_then(|entry| entry.content.notes())
-    else {
-        return Err("选中的片段不是 MIDI 片段");
-    };
+    let notes = some_or_return!(
+        project
+            .clip_pool
+            .get(&placement.clip_id)
+            .and_then(|entry| entry.content.notes()),
+        Err("选中的片段不是 MIDI 片段")
+    );
     let mut ops = Vec::new();
     for (note_id, note) in notes.iter() {
         if let Some(ids) = selected_note_ids
@@ -46911,17 +46758,14 @@ pub fn clipboard_paste(
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
-    let Some(mut entries) = CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()) else {
-        return false;
-    };
+    let mut entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
     if entries.is_empty() {
         return false;
     }
-    let Some(track_id) =
-        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
-    else {
-        return false;
-    };
+    let track_id = some_or_return!(
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok()),
+        false
+    );
     // ⛔ 主总线不接收粘贴（与建轨 / 删轨同一取向）。
     if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
         return false;
@@ -47187,9 +47031,10 @@ pub fn note_paste_ops_for(
     let Some((track_id, _, placement)) = clip_placement_for(project, target_clip_ulid) else {
         return (Vec::new(), Vec::new());
     };
-    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-        return (Vec::new(), Vec::new());
-    };
+    let entry = some_or_return!(
+        project.clip_pool.get(&placement.clip_id),
+        (Vec::new(), Vec::new())
+    );
     if !matches!(
         &entry.content,
         yeban_model::project::ClipContent::Midi { .. }
@@ -47295,9 +47140,10 @@ pub fn note_paste_failure_reason(
     let Some((_, _, placement)) = clip_placement_for(project, target.trim()) else {
         return NotePasteFailure::NoTargetClip;
     };
-    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-        return NotePasteFailure::NoTargetClip;
-    };
+    let entry = some_or_return!(
+        project.clip_pool.get(&placement.clip_id),
+        NotePasteFailure::NoTargetClip
+    );
     if !matches!(
         &entry.content,
         yeban_model::project::ClipContent::Midi { .. }
@@ -47353,9 +47199,7 @@ pub fn note_clipboard_has_content() -> bool {
 
 /// 复制卷帘音符选区到音符剪贴板；返回复制个数（`0` = 无有效选区）。
 pub fn clipboard_copy_notes(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> usize {
-    let Some(selected) = selected_note_ids_for_ops(ui) else {
-        return 0;
-    };
+    let selected = some_or_return!(selected_note_ids_for_ops(ui), 0);
     let selected: Vec<String> = selected.iter().map(ToString::to_string).collect();
     let notes = note_clipboard_notes_for(project, &selected);
     if notes.is_empty() {
@@ -47379,9 +47223,7 @@ pub fn clipboard_paste_notes(
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> usize {
-    let Some(notes) = NOTE_CLIPBOARD.with(|cell| cell.borrow().clone()) else {
-        return 0;
-    };
+    let notes = some_or_return!(NOTE_CLIPBOARD.with(|cell| cell.borrow().clone()), 0);
     let target = ui.get_selected_clip_ulid().to_string();
     let (ops, ids) = note_paste_ops_for(project, &notes, target.trim(), playhead_tick(ui));
     if ops.is_empty() {
@@ -47410,9 +47252,7 @@ pub fn clipboard_cut_notes(
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> usize {
-    let Some(selected) = selected_note_ids_for_ops(ui) else {
-        return 0;
-    };
+    let selected = some_or_return!(selected_note_ids_for_ops(ui), 0);
     let selected: Vec<String> = selected.iter().map(ToString::to_string).collect();
     let (notes, ops) = note_cut_payload_for(project, &selected);
     if notes.is_empty() || ops.is_empty() {
@@ -48066,9 +47906,10 @@ pub fn clip_fade_ops_for_many(
     for ulid in ulids {
         let (track_id, placement_id, placement) =
             clip_placement_for(project, ulid).ok_or_else(|| format!("片段 `{ulid}` 不存在"))?;
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            return Err(format!("片段 `{ulid}` 指向的池条目不存在"));
-        };
+        let entry = some_or_return!(
+            project.clip_pool.get(&placement.clip_id),
+            Err(format!("片段 `{ulid}` 指向的池条目不存在"))
+        );
         if !matches!(
             entry.content,
             yeban_model::project::ClipContent::Audio { .. }
@@ -48269,12 +48110,14 @@ pub fn wire_clip_audio_transform(ui: &MainWindow, port: &Rc<UndoPort>) {
                 else {
                     return Err("弹性参数没有生效：没有可解析的选中片段");
                 };
-                let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                    return Err("弹性参数没有生效：片段不在片段池里");
-                };
-                let Some(old) = entry.content.audio_transform() else {
-                    return Err("弹性参数只作用于音频片段（当前是 MIDI）");
-                };
+                let entry = some_or_return!(
+                    project.clip_pool.get(&placement.clip_id),
+                    Err("弹性参数没有生效：片段不在片段池里")
+                );
+                let old = some_or_return!(
+                    entry.content.audio_transform(),
+                    Err("弹性参数只作用于音频片段（当前是 MIDI）")
+                );
                 Ok((placement.clip_id, old))
             }) else {
                 eprintln!("[yeban-app] 弹性参数：权威会话此刻没有活跃工程");
@@ -48487,9 +48330,7 @@ pub fn clip_trim_ops_for(
         new_start_tick,
     });
 
-    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-        return ops;
-    };
+    let entry = some_or_return!(project.clip_pool.get(&placement.clip_id), ops);
     match &entry.content {
         yeban_model::project::ClipContent::Audio { .. } => {
             let delta_frames = project
@@ -48616,9 +48457,7 @@ pub fn clip_ms_nudge_ops_for(
     else {
         return Vec::new();
     };
-    let Some(clip_entry) = project.clip_pool.get(&placement.clip_id) else {
-        return Vec::new();
-    };
+    let clip_entry = some_or_return!(project.clip_pool.get(&placement.clip_id), Vec::new());
     if !matches!(
         clip_entry.content,
         yeban_model::project::ClipContent::Audio { .. }
@@ -48823,9 +48662,7 @@ fn begin_clip_drag(
     if !x.is_finite() || !y.is_finite() {
         return false;
     }
-    let Some(port) = port else {
-        return false;
-    };
+    let port = some_or_return!(port, false);
     let Some(found) = port.with_project(|project| {
         if clip_placement_for(project, clip_ulid).is_none() {
             return false;
@@ -49350,15 +49187,17 @@ fn selected_audio_clip(
     ui: &MainWindow,
 ) -> Result<(EntityId, f32, String), String> {
     let selected = selected_clip_ulids_or_primary(ui);
-    let Some(primary) = selected.first() else {
-        return Err("[编曲] 先选中一个音频片段".to_owned());
-    };
+    let primary = some_or_return!(
+        selected.first(),
+        Err("[编曲] 先选中一个音频片段".to_owned())
+    );
     let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, primary) else {
         return Err("[编曲] 选中的片段已不在工程里".to_owned());
     };
-    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-        return Err("[编曲] 片段内容已不在内容池里".to_owned());
-    };
+    let entry = some_or_return!(
+        project.clip_pool.get(&placement.clip_id),
+        Err("[编曲] 片段内容已不在内容池里".to_owned())
+    );
     match &entry.content {
         yeban_model::project::ClipContent::Audio { asset, gain_db, .. } => {
             Ok((placement.clip_id, *gain_db, asset.0.clone()))
@@ -49449,9 +49288,10 @@ fn clip_menu_set_gain(ui: &MainWindow, port: &Rc<UndoPort>, clip_ulid: &str, gai
         else {
             return Err("[编曲] 设置增益失败：目标片段已不在工程里");
         };
-        let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-            return Err("[编曲] 设置增益失败：片段内容已不在内容池里");
-        };
+        let entry = some_or_return!(
+            project.clip_pool.get(&placement.clip_id),
+            Err("[编曲] 设置增益失败：片段内容已不在内容池里")
+        );
         let yeban_model::project::ClipContent::Audio { gain_db, .. } = &entry.content else {
             return Err("[编曲] 设置增益失败：该片段不是音频片段");
         };
@@ -49599,13 +49439,9 @@ fn commit_clip_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &st
     // 组里一条摆放的目标轨 = 它当前行 + 整组行位移；越界（首 / 末行之外）⇒ 留在原轨。
     // 注意这里用的是**夹紧后**的行位移：整组共用一个值，⛔ 不是各算各的。
     let target_track_for = |from_track: yeban_model::EntityId| -> yeban_model::EntityId {
-        let Some(from_row) = track_row_index(ui, from_track) else {
-            return from_track;
-        };
+        let from_row = some_or_return!(track_row_index(ui, from_track), from_track);
         let target_row = i64::try_from(from_row).unwrap_or(0) + effective_row_delta;
-        let Ok(target_row) = usize::try_from(target_row) else {
-            return from_track;
-        };
+        let target_row = ok_or_return!(usize::try_from(target_row), from_track);
         if target_row >= track_count {
             return from_track;
         }
@@ -49727,12 +49563,8 @@ fn begin_clip_trim(
     if !x.is_finite() {
         return false;
     }
-    let Some(edge) = clip_trim_edge(edge) else {
-        return false;
-    };
-    let Some(port) = port else {
-        return false;
-    };
+    let edge = some_or_return!(clip_trim_edge(edge), false);
+    let port = some_or_return!(port, false);
     if !port
         .with_project(|project| clip_placement_for(project, clip_ulid).is_some())
         .unwrap_or(false)
@@ -49855,9 +49687,7 @@ fn begin_clip_fade_drag(
     if !x.is_finite() || fade_drag_side(edge).is_none() {
         return false;
     }
-    let Some(port) = port else {
-        return false;
-    };
+    let port = some_or_return!(port, false);
     if !port
         .with_project(|project| clip_placement_for(project, clip_ulid).is_some())
         .unwrap_or(false)
@@ -57422,9 +57252,7 @@ fn parse_pitch_name(name: &str) -> Option<u8> {
 fn parse_chord_pitches(chord: &str) -> Result<Vec<u8>, String> {
     let trimmed = chord.trim();
     let mut chars = trimmed.chars();
-    let Some(letter) = chars.next() else {
-        return Err("和弦为空".into());
-    };
+    let letter = some_or_return!(chars.next(), Err("和弦为空".into()));
     let base = match letter.to_ascii_uppercase() {
         'C' => 0_i32,
         'D' => 2,
@@ -57856,12 +57684,8 @@ fn tick_range_intersects_view(ui: &MainWindow, start_tick: u64, end_tick: u64) -
         return true;
     }
     let tpp = roll_ticks_per_pixel(ui).max(1);
-    let Ok(start_px) = crate::bridge::tick_to_px(start_tick, tpp) else {
-        return true;
-    };
-    let Ok(end_px) = crate::bridge::tick_to_px(end_tick, tpp) else {
-        return true;
-    };
+    let start_px = ok_or_return!(crate::bridge::tick_to_px(start_tick, tpp), true);
+    let end_px = ok_or_return!(crate::bridge::tick_to_px(end_tick, tpp), true);
     let scroll = ui.get_roll_scroll_x();
     let start_px = start_px as f32;
     let end_px = end_px as f32;
@@ -58011,12 +57835,8 @@ fn roll_focus_on_track(
     project: &yeban_model::YebanProjectV1,
     track_id: &str,
 ) -> bool {
-    let Ok(tid) = track_id.parse::<yeban_model::EntityId>() else {
-        return false;
-    };
-    let Some(track) = project.tracks.get(&tid) else {
-        return false;
-    };
+    let tid = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
+    let track = some_or_return!(project.tracks.get(&tid), false);
     // ⭐ T-FIX-193 D4：横向落点取**首个音符**（[`first_note_tick_on_track`]），
     //    ⛔ 不是摆放起点 —— 摆放可以从 0 起而音符在很后面。
     let mut lo: Option<u8> = None;
@@ -58037,9 +57857,7 @@ fn roll_focus_on_track(
     let (Some(lo), Some(hi)) = (lo, hi) else {
         return false;
     };
-    let Some(start_tick) = first_note_tick_on_track(project, tid) else {
-        return false;
-    };
+    let start_tick = some_or_return!(first_note_tick_on_track(project, tid), false);
     let lane_count = crate::bridge::PITCH_LANE_COUNT as u8;
     let span = hi.saturating_sub(lo);
     frame_roll_pitch_to_range(ui, lo, hi);
@@ -58090,9 +57908,10 @@ fn roll_focus_on_clip(
         .start_tick
         .saturating_add(placement.duration_ticks);
     // 已在视口内 ⇒ 一位不动（保留相邻片段的空间参照）；屏外才做最小定位。
-    let Some(target) = clip_reveal_scroll(ui, placement.start_tick, end_tick) else {
-        return false;
-    };
+    let target = some_or_return!(
+        clip_reveal_scroll(ui, placement.start_tick, end_tick),
+        false
+    );
     // 兜底与旧口径共用同一份换算（起点留 16px）；只在视口宽不可用时才会走到。
     let fallback = roll_scroll_for_tick(ui, placement.start_tick);
     let target = if target.is_finite() { target } else { fallback };
@@ -61447,9 +61266,7 @@ fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
     if clip.content != "audio" {
         return Vec::new();
     }
-    let Some(hash) = clip.asset_hash.as_deref() else {
-        return Vec::new();
-    };
+    let hash = some_or_return!(clip.asset_hash.as_deref(), Vec::new());
     // 审计 102 F5：按播放侧的素材内起点 / 消费帧数切段取包络，⛔ 不再按 hash 取整段。
     crate::waveform_cache::peaks_for_span(
         hash,
@@ -62424,9 +62241,7 @@ fn open_smart_download_if_possible(
 /// 记下"这条轨在等这件音源装好"（同一条轨只留最新一件：用户改主意了就按新的来）。
 fn remember_pending_bind(track_index: i32, pack_id: &str, name: &str) {
     RESCUE_SINK.with(|slot| {
-        let Ok(mut guard) = slot.try_borrow_mut() else {
-            return;
-        };
+        let mut guard = ok_or_return!(slot.try_borrow_mut());
         let sink = some_or_return!(guard.as_mut());
         sink.pending
             .retain(|pending| pending.track_index != track_index);
@@ -62454,9 +62269,7 @@ fn rescue_rows_remaining() -> bool {
 /// 没有救援待办 ⇒ 什么也不做（普通下载不受影响）。
 pub fn rescue_after_pack_installed(ui: &MainWindow, pack_id: &str) {
     RESCUE_SINK.with(|slot| {
-        let Ok(mut guard) = slot.try_borrow_mut() else {
-            return;
-        };
+        let mut guard = ok_or_return!(slot.try_borrow_mut());
         let sink = some_or_return!(guard.as_mut());
         let targets: Vec<PendingBind> = sink
             .pending
@@ -62597,17 +62410,13 @@ pub fn publish_missing_sounds_for_project(
 ) -> bool {
     let items = crate::missing_sounds::collect(project, project_dir);
     let rows = RESCUE_SINK.with(|slot| {
-        let Ok(mut guard) = slot.try_borrow_mut() else {
-            return None;
-        };
+        let mut guard = ok_or_return!(slot.try_borrow_mut(), None);
         let sink = guard.as_mut()?;
         *sink.rows.borrow_mut() = items;
         sink.pending.clear();
         Some(Rc::clone(&sink.rows))
     });
-    let Some(rows) = rows else {
-        return false;
-    };
+    let rows = some_or_return!(rows, false);
     publish_missing_rows(ui, &rows);
     let has_gaps = !rows.borrow().is_empty();
     // T-FIX-2005008：缺口能按清单整包补齐 ⇒ **先**弹「智能下载」对话框；
@@ -62694,13 +62503,11 @@ pub fn wire_missing_sounds_dialog(
         let port = Rc::clone(&port);
         move |index, path, name| {
             let ui = upgrade_ui!(weak);
-            let Some(row) = rows
-                .borrow()
-                .get(usize::try_from(index).unwrap_or(usize::MAX))
-                .cloned()
-            else {
-                return;
-            };
+            let row = some_or_return!(
+                rows.borrow()
+                    .get(usize::try_from(index).unwrap_or(usize::MAX))
+                    .cloned()
+            );
             if !swap_track_sampler(&ui, &port, row.track_index, path.as_str(), name.as_str()) {
                 return;
             }
@@ -62752,13 +62559,11 @@ pub fn wire_missing_sounds_dialog(
             if pack_id.is_empty() {
                 return;
             }
-            let Some(row) = rows
-                .borrow()
-                .get(usize::try_from(index).unwrap_or(usize::MAX))
-                .cloned()
-            else {
-                return;
-            };
+            let row = some_or_return!(
+                rows.borrow()
+                    .get(usize::try_from(index).unwrap_or(usize::MAX))
+                    .cloned()
+            );
             // ⭐ 记下"这条轨在等这件音源"：装好那一刻自动换上（见
             // [`rescue_after_pack_installed`]），用户不用回来再点第二次。
             remember_pending_bind(row.track_index, pack_id.as_str(), pack_name.as_str());
@@ -62777,13 +62582,11 @@ pub fn wire_missing_sounds_dialog(
         let rows = Rc::clone(&rows);
         move |index| {
             let ui = try_upgrade_ui!(weak);
-            let Some(row) = rows
-                .borrow()
-                .get(usize::try_from(index).unwrap_or(usize::MAX))
-                .cloned()
-            else {
-                return;
-            };
+            let row = some_or_return!(
+                rows.borrow()
+                    .get(usize::try_from(index).unwrap_or(usize::MAX))
+                    .cloned()
+            );
             let Some(pack_id) = row.pack_id.clone() else {
                 report_notice(
                     &ui,
@@ -63103,9 +62906,7 @@ fn refresh_missing_sounds_language(ui: &MainWindow) {
 }
 
 fn plugin_target_label(ui: &MainWindow, port: Option<&UndoPort>) -> String {
-    let Some(port) = port else {
-        return "（无活跃工程）".to_owned();
-    };
+    let port = some_or_return!(port, "（无活跃工程）".to_owned());
     port.with_project(|project| {
         display_track(ui, project)
             .map(|track| track.name.clone())
