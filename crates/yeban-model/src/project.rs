@@ -2378,7 +2378,7 @@ impl SceneV3 {
                 return Err(ModelError::non_finite("scene.tempo", tempo));
             }
             if !(MIN_BPM..=MAX_BPM).contains(&tempo) {
-                return Err(ModelError::BpmOutOfRange { value: tempo });
+                return Err(ModelError::bpm_out_of_range(tempo));
             }
         }
         Ok(())
@@ -3100,7 +3100,7 @@ impl YebanProjectV1 {
             return Err(ModelError::non_finite("bpm", self.bpm));
         }
         if !(MIN_BPM..=MAX_BPM).contains(&self.bpm) {
-            return Err(ModelError::BpmOutOfRange { value: self.bpm });
+            return Err(ModelError::bpm_out_of_range(self.bpm));
         }
         for (tick, bpm) in &self.tempo_map {
             if *tick == 0 {
@@ -3110,7 +3110,7 @@ impl YebanProjectV1 {
                 return Err(ModelError::non_finite("tempo_map.bpm", *bpm));
             }
             if !(MIN_BPM..=MAX_BPM).contains(bpm) {
-                return Err(ModelError::BpmOutOfRange { value: *bpm });
+                return Err(ModelError::bpm_out_of_range(*bpm));
             }
         }
         self.time_signature.validate()?;
@@ -3667,7 +3667,7 @@ impl YebanProjectV1 {
         let notes = entry
             .content
             .notes_mut()
-            .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
+            .ok_or(ModelError::clip_content_kind_mismatch(*clip_id))?;
         if notes.contains_key(&note.id) {
             return Err(ModelError::duplicate_entity_id(note.id));
         }
@@ -3691,7 +3691,7 @@ impl YebanProjectV1 {
         let notes = entry
             .content
             .notes_mut()
-            .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
+            .ok_or(ModelError::clip_content_kind_mismatch(*clip_id))?;
         notes
             .remove(note_id)
             .ok_or(ModelError::note_not_found(*note_id))
@@ -3711,7 +3711,7 @@ impl YebanProjectV1 {
         let notes = entry
             .content
             .notes_mut()
-            .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
+            .ok_or(ModelError::clip_content_kind_mismatch(*clip_id))?;
         notes
             .get_mut(note_id)
             .ok_or(ModelError::note_not_found(*note_id))
@@ -3730,7 +3730,7 @@ impl YebanProjectV1 {
         let notes = entry
             .content
             .notes()
-            .ok_or(ModelError::ClipContentKindMismatch { id: *clip_id })?;
+            .ok_or(ModelError::clip_content_kind_mismatch(*clip_id))?;
         notes
             .get(note_id)
             .ok_or(ModelError::note_not_found(*note_id))

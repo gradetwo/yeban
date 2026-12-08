@@ -159,10 +159,10 @@ impl AutomationTarget {
                     track
                         .devices
                         .get(*slot_index)
-                        .ok_or(ModelError::DeviceSlotOutOfRange {
-                            index: *slot_index,
-                            len: track.devices.len(),
-                        })?;
+                        .ok_or(ModelError::device_slot_out_of_range(
+                            *slot_index,
+                            track.devices.len(),
+                        ))?;
                 if *param_index >= device.params.len() {
                     return Err(ModelError::ParamIndexOutOfRange {
                         index: *param_index,

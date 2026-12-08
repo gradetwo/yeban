@@ -331,7 +331,7 @@ impl MidiNote {
             if !probability.is_finite()
                 || !(PROBABILITY_MIN..=PROBABILITY_MAX).contains(&probability)
             {
-                return Err(ModelError::ProbabilityOutOfRange { value: probability });
+                return Err(ModelError::probability_out_of_range(probability));
             }
         }
         if let Some(ratchet) = self.ratchet
@@ -434,10 +434,7 @@ pub(crate) fn validate_pitch_bend_curve(curve: &[(u64, i16)]) -> Result<(), Mode
     }
     for &(tick, cents) in curve {
         if !(-PITCH_BEND_CENTS_MAX_ABS..=PITCH_BEND_CENTS_MAX_ABS).contains(&cents) {
-            return Err(ModelError::PitchBendCentsOutOfRange {
-                value: i32::from(cents),
-                tick,
-            });
+            return Err(ModelError::pitch_bend_out_of_range(i32::from(cents), tick));
         }
     }
     Ok(())

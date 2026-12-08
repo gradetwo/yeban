@@ -884,4 +884,29 @@ impl ModelError {
     pub(crate) const fn entity_key_mismatch(key: EntityId, embedded: EntityId) -> Self {
         Self::EntityKeyMismatch { key, embedded }
     }
+
+    #[inline]
+    pub(crate) const fn device_slot_out_of_range(index: usize, len: usize) -> Self {
+        Self::DeviceSlotOutOfRange { index, len }
+    }
+
+    #[inline]
+    pub(crate) const fn bpm_out_of_range(value: f64) -> Self {
+        Self::BpmOutOfRange { value }
+    }
+
+    #[inline]
+    pub(crate) const fn probability_out_of_range(value: f32) -> Self {
+        Self::ProbabilityOutOfRange { value }
+    }
+
+    #[inline]
+    pub(crate) const fn pitch_bend_out_of_range(value: i32, tick: u64) -> Self {
+        Self::PitchBendCentsOutOfRange { value, tick }
+    }
+
+    #[inline]
+    pub(crate) const fn clip_content_kind_mismatch(id: EntityId) -> Self {
+        Self::ClipContentKindMismatch { id }
+    }
 }

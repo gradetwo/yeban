@@ -1882,9 +1882,7 @@ impl Op {
             .get(&placement.clip_id)
             .ok_or(ModelError::clip_not_found(placement.clip_id))?;
         let ClipContent::Midi { notes } = &clip.content else {
-            return Err(ModelError::ClipContentKindMismatch {
-                id: placement.clip_id,
-            });
+            return Err(ModelError::clip_content_kind_mismatch(placement.clip_id));
         };
         let mut signatures = Vec::with_capacity(notes.len());
         for note in notes.values() {
@@ -1941,9 +1939,7 @@ impl Op {
                 return Err(ModelError::clip_not_found(placement.clip_id));
             }
             let ClipContent::Midi { .. } = &doc.clip_pool[&placement.clip_id].content else {
-                return Err(ModelError::ClipContentKindMismatch {
-                    id: placement.clip_id,
-                });
+                return Err(ModelError::clip_content_kind_mismatch(placement.clip_id));
             };
         }
         let merged_start = old_placements[0].start_tick;
@@ -2191,9 +2187,7 @@ impl Op {
                         || !(crate::music::PROBABILITY_MIN..=crate::music::PROBABILITY_MAX)
                             .contains(probability))
                 {
-                    return Err(ModelError::ProbabilityOutOfRange {
-                        value: *probability,
-                    });
+                    return Err(ModelError::probability_out_of_range(*probability));
                 }
                 if let Some(ratchet) = new_ratchet
                     && !(crate::music::RATCHET_MIN..=crate::music::RATCHET_MAX).contains(ratchet)
@@ -2264,10 +2258,10 @@ impl Op {
                         ..=crate::music::PITCH_BEND_CENTS_MAX_ABS)
                         .contains(cents)
                 {
-                    return Err(ModelError::PitchBendCentsOutOfRange {
-                        value: i32::from(*cents),
-                        tick: *tick,
-                    });
+                    return Err(ModelError::pitch_bend_out_of_range(
+                        i32::from(*cents),
+                        *tick,
+                    ));
                 }
                 Ok(())
             }
@@ -2353,7 +2347,7 @@ impl Op {
                     ));
                 }
                 let ClipContent::Midi { notes } = &new_clip.content else {
-                    return Err(ModelError::ClipContentKindMismatch { id: new_clip.id });
+                    return Err(ModelError::clip_content_kind_mismatch(new_clip.id));
                 };
                 let mut expected = Vec::new();
                 for placement in old_placements {
@@ -2557,9 +2551,7 @@ impl Op {
                     .get(&current.clip_id)
                     .ok_or(ModelError::clip_not_found(current.clip_id))?;
                 if !matches!(entry.content, crate::project::ClipContent::Audio { .. }) {
-                    return Err(ModelError::ClipContentKindMismatch {
-                        id: current.clip_id,
-                    });
+                    return Err(ModelError::clip_content_kind_mismatch(current.clip_id));
                 }
                 Ok(())
             }
@@ -2744,7 +2736,7 @@ impl Op {
                 // ⚠ 内容类型门必须**早于**陈旧载荷比较：MIDI 片段没有 `gain_db` 可读
                 // ⇒ 报 `ClipContentKindMismatch`（⛔ 不 panic、⛔ 不静默当作 0 dB）。
                 let ClipContent::Audio { gain_db, .. } = &clip.content else {
-                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
                 };
                 // `f32` 逐位比较（`-0.0` 与 `0.0` 位不同）⇒ 陈旧载荷必被拒。
                 if !same_f32(*gain_db, *old_gain_db) {
@@ -2776,7 +2768,7 @@ impl Op {
                     ..
                 } = &clip.content
                 else {
-                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
                 };
                 if !same_f32(*stretch_ratio, *old_stretch_ratio)
                     || !same_f32(*pitch_shift_cents, *old_pitch_shift_cents)
@@ -2817,7 +2809,7 @@ impl Op {
                 // ⚠ 内容类型门必须**早于**陈旧载荷比较：MIDI 片段没有 `asset` 可读
                 // ⇒ 报 `ClipContentKindMismatch`（⛔ 不 panic、⛔ 不静默）。
                 let ClipContent::Audio { asset, .. } = &clip.content else {
-                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
                 };
                 // `AssetHash` 逐字节比较 ⇒ 陈旧载荷必被拒。
                 if asset != old_asset {
@@ -2975,10 +2967,10 @@ impl Op {
                     .devices
                     .iter()
                     .position(|existing| existing.id == *device_id)
-                    .ok_or(ModelError::DeviceSlotOutOfRange {
-                        index: track.devices.len(),
-                        len: track.devices.len(),
-                    })?;
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        track.devices.len(),
+                        track.devices.len(),
+                    ))?;
                 // ⚠ `bool` 的比较是**值比较**（与 [`Op::SetTrackMute`] 同口径）⇒ 陈旧载荷必被拒。
                 if track.devices[index].bypassed != *old_bypassed {
                     return Err(ModelError::op_state_mismatch(self.name()));
@@ -3000,10 +2992,10 @@ impl Op {
                     .devices
                     .iter()
                     .position(|existing| existing.id == *device_id)
-                    .ok_or(ModelError::DeviceSlotOutOfRange {
-                        index: track.devices.len(),
-                        len: track.devices.len(),
-                    })?;
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        track.devices.len(),
+                        track.devices.len(),
+                    ))?;
                 // ⚠ `String` 的相等是**逐字节**的（与 [`Op::SetTrackName`] /
                 // [`Op::SetClipName`] 同一口径）⇒ 陈旧载荷必被拒。
                 if track.devices[index].name != *old_name {
@@ -3023,10 +3015,10 @@ impl Op {
                     .devices
                     .iter()
                     .position(|existing| existing.id == *device_id)
-                    .ok_or(ModelError::DeviceSlotOutOfRange {
-                        index: track.devices.len(),
-                        len: track.devices.len(),
-                    })?;
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        track.devices.len(),
+                        track.devices.len(),
+                    ))?;
                 let device = &track.devices[index];
                 // ⚠ `Option<PluginBinding>` 的相等是**逐字段**（含状态字节）的
                 // ⇒ 陈旧载荷必被拒（同 SetDeviceName 的字符串逐字节口径）。
@@ -3051,10 +3043,10 @@ impl Op {
             } => {
                 let track = doc.track(track_id)?;
                 if *slot_index > track.devices.len() {
-                    return Err(ModelError::DeviceSlotOutOfRange {
-                        index: *slot_index,
-                        len: track.devices.len(),
-                    });
+                    return Err(ModelError::device_slot_out_of_range(
+                        *slot_index,
+                        track.devices.len(),
+                    ));
                 }
                 device.validate()?;
                 if track
@@ -3076,10 +3068,10 @@ impl Op {
                     track
                         .devices
                         .get(*slot_index)
-                        .ok_or(ModelError::DeviceSlotOutOfRange {
-                            index: *slot_index,
-                            len: track.devices.len(),
-                        })?;
+                        .ok_or(ModelError::device_slot_out_of_range(
+                            *slot_index,
+                            track.devices.len(),
+                        ))?;
                 if current != previous_device {
                     return Err(ModelError::op_state_mismatch(self.name()));
                 }
@@ -3094,7 +3086,7 @@ impl Op {
                 let len = track.devices.len();
                 for index in [*from_slot, *to_slot] {
                     if index >= len {
-                        return Err(ModelError::DeviceSlotOutOfRange { index, len });
+                        return Err(ModelError::device_slot_out_of_range(index, len));
                     }
                 }
                 Ok(())
@@ -3322,7 +3314,7 @@ impl Op {
                 // ① 载荷自身必须是**有限且在区间内**的值（⛔ 不靠 apply 之后的
                 //    `YebanProjectV1::validate` 兜底）。
                 if !new_bpm.is_finite() || !(MIN_BPM..=MAX_BPM).contains(new_bpm) {
-                    return Err(ModelError::BpmOutOfRange { value: *new_bpm });
+                    return Err(ModelError::bpm_out_of_range(*new_bpm));
                 }
                 // ② 文档现值必须逐位等于 `old_bpm`（⛔ 不信调用方声明的旧状态）。
                 if !same_f64(doc.bpm, *old_bpm) {
@@ -3350,7 +3342,7 @@ impl Op {
                         return Err(ModelError::non_finite("tempo_map.bpm", *new_bpm));
                     }
                     if !(MIN_BPM..=MAX_BPM).contains(new_bpm) {
-                        return Err(ModelError::BpmOutOfRange { value: *new_bpm });
+                        return Err(ModelError::bpm_out_of_range(*new_bpm));
                     }
                 }
                 Ok(())
@@ -4805,7 +4797,7 @@ impl Op {
                 // 前置条件已经做过同一道内容类型门；apply 也**必*要**自己做一遍
                 // （⛔ 不 assume 调用方一定先跑 precondition —— `apply` 是公开面）。
                 let ClipContent::Audio { gain_db, .. } = &mut clip.content else {
-                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
                 };
                 *gain_db = *new_gain_db;
                 Ok(())
@@ -4826,7 +4818,7 @@ impl Op {
                     ..
                 } = &mut clip.content
                 else {
-                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
                 };
                 *stretch_ratio = *new_stretch_ratio;
                 *pitch_shift_cents = *new_pitch_shift_cents;
@@ -4845,7 +4837,7 @@ impl Op {
                 // 前置条件已经做过同一道内容类型门；apply 也**必*要**自己做一遍
                 // （⛔ 不 assume 调用方一定先跑 precondition —— `apply` 是公开面）。
                 let ClipContent::Audio { asset, .. } = &mut clip.content else {
-                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                    return Err(ModelError::clip_content_kind_mismatch(*clip_id));
                 };
                 *asset = new_asset.clone();
                 Ok(())
@@ -5187,10 +5179,10 @@ impl Op {
                     .devices
                     .iter()
                     .position(|existing| existing.id == *device_id)
-                    .ok_or(ModelError::DeviceSlotOutOfRange {
-                        index: track.devices.len(),
-                        len: track.devices.len(),
-                    })?;
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        track.devices.len(),
+                        track.devices.len(),
+                    ))?;
                 track.devices[index].bypassed = *new_bypassed;
                 Ok(())
             }
@@ -5207,10 +5199,10 @@ impl Op {
                     .devices
                     .iter()
                     .position(|existing| existing.id == *device_id)
-                    .ok_or(ModelError::DeviceSlotOutOfRange {
-                        index: track.devices.len(),
-                        len: track.devices.len(),
-                    })?;
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        track.devices.len(),
+                        track.devices.len(),
+                    ))?;
                 track.devices[index].name = new_name.clone();
                 Ok(())
             }
@@ -5228,10 +5220,10 @@ impl Op {
                     .devices
                     .iter()
                     .position(|existing| existing.id == *device_id)
-                    .ok_or(ModelError::DeviceSlotOutOfRange {
-                        index: track.devices.len(),
-                        len: track.devices.len(),
-                    })?;
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        track.devices.len(),
+                        track.devices.len(),
+                    ))?;
                 track.devices[index].plugin = new_binding.clone();
                 Ok(())
             }
@@ -5666,13 +5658,14 @@ pub(crate) fn read_param(
             param_index,
         } => {
             let track = doc.track(&track_id)?;
-            let device = track
-                .devices
-                .get(slot_index)
-                .ok_or(ModelError::DeviceSlotOutOfRange {
-                    index: slot_index,
-                    len: track.devices.len(),
-                })?;
+            let device =
+                track
+                    .devices
+                    .get(slot_index)
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        slot_index,
+                        track.devices.len(),
+                    ))?;
             let param = device
                 .params
                 .get(param_index)
@@ -5719,14 +5712,10 @@ fn write_param(
         } => {
             let track = doc.track_mut(&track_id)?;
             let slot_count = track.devices.len();
-            let device =
-                track
-                    .devices
-                    .get_mut(slot_index)
-                    .ok_or(ModelError::DeviceSlotOutOfRange {
-                        index: slot_index,
-                        len: slot_count,
-                    })?;
+            let device = track
+                .devices
+                .get_mut(slot_index)
+                .ok_or(ModelError::device_slot_out_of_range(slot_index, slot_count))?;
             let param_count = device.params.len();
             let param =
                 device
