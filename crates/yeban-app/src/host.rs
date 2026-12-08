@@ -21447,19 +21447,32 @@ pub fn wire_open_project(
         let w = ui.as_weak();
         ui.on_open_project_save_and_continue(move || {
             let ui = try_upgrade_ui!(w);
-            // 与 save_first / 退出 / 新建保护同款：先清读数 → 触发那一个保存回调 → 读结果。
+            // 与 save_first / 退出 / 新建保护同款：先清读数与结局 → 触发那一个保存回调 → 读登记的结局。
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
+            reset_save_entry();
             ui.invoke_save_project();
-            if ui.get_save_succeeded() {
-                ui.set_open_project_confirm_open(false);
-                start_open();
-            } else {
-                let status = ui.get_save_status().to_string();
-                ui.set_save_status(
-                    format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「放弃并打开」")
+            match take_save_entry() {
+                SaveEntrySignal::Saved if ui.get_save_succeeded() => {
+                    ui.set_open_project_confirm_open(false);
+                    start_open();
+                }
+                SaveEntrySignal::Cancelled => {
+                    // T-FIX-2014364：取消是中性结局 —— 状态格不写失败文案，
+                    // ⛔ 不把空状态拼进「下一步」（与 2007619 的三态口径一致）。
+                    ui.set_save_status(
+                        "用户取消了先保存（当前工程一位没动，也未打开新工程）".into(),
+                    );
+                }
+                _ => {
+                    let status = ui.get_save_status().to_string();
+                    ui.set_save_status(
+                        format!(
+                            "{status} · 下一步：先关掉占用工程文件的程序再试，或选「放弃并打开」"
+                        )
                         .into(),
-                );
+                    );
+                }
             }
         });
     }
@@ -22012,21 +22025,32 @@ pub fn wire_new_project(
         let proceed = Rc::clone(&proceed);
         ui.on_new_project_save_and_continue(move || {
             let Some(ui) = w.upgrade() else { return };
-            // 与 save_first / 退出保护同款：先清读数 → 触发那一个保存回调 → 读结果。
+            // 与 save_first / 退出保护同款：先清读数与结局 → 触发那一个保存回调 → 读登记的结局。
             // 保存回调内部（wire_save_with_engine）在 Saved 分支已 mark_saved。
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
+            reset_save_entry();
             ui.invoke_save_project();
-            if ui.get_save_succeeded() {
-                ui.set_new_project_confirm_open(false);
-                proceed();
-            } else {
-                // 保存失败 / 没落盘：留在框里，响亮给出下一步，⛔ 不假装新建成功。
-                let status = ui.get_save_status().to_string();
-                ui.set_save_status(
-                    format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「放弃并新建」")
+            match take_save_entry() {
+                SaveEntrySignal::Saved if ui.get_save_succeeded() => {
+                    ui.set_new_project_confirm_open(false);
+                    proceed();
+                }
+                SaveEntrySignal::Cancelled => {
+                    // T-FIX-2014364：取消是中性结局 —— 状态格不写失败文案，
+                    // ⛔ 不把空状态拼进「下一步」（与 2007619 的三态口径一致）。
+                    ui.set_save_status("用户取消了先保存（当前工程一位没动，也未新建工程）".into());
+                }
+                _ => {
+                    // 保存失败 / 没落盘：留在框里，响亮给出下一步，⛔ 不假装新建成功。
+                    let status = ui.get_save_status().to_string();
+                    ui.set_save_status(
+                        format!(
+                            "{status} · 下一步：先关掉占用工程文件的程序再试，或选「放弃并新建」"
+                        )
                         .into(),
-                );
+                    );
+                }
             }
         });
     }
@@ -62951,21 +62975,32 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
         let exit = quit_now;
         ui.on_quit_save_and_exit(move || {
             let Some(ui) = w.upgrade() else { return };
-            // 与 save_first 同款：先清读数 → 触发那一个保存回调 → 读结果。
+            // 与 save_first 同款：先清读数与结局 → 触发那一个保存回调 → 读登记的结局。
             // 保存回调内部（wire_save_with_engine）在 Saved 分支已 mark_saved。
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
+            reset_save_entry();
             ui.invoke_save_project();
-            if ui.get_save_succeeded() {
-                ui.set_quit_confirm_open(false);
-                let _ = ui.window().hide();
-                exit();
-            } else {
-                // 保存失败 / 没落盘：留在框里，响亮给出下一步，⛔ 不假装退出成功。
-                let status = ui.get_save_status().to_string();
-                ui.set_save_status(
-                    format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「直接退出（放弃改动）」").into(),
-                );
+            match take_save_entry() {
+                SaveEntrySignal::Saved if ui.get_save_succeeded() => {
+                    ui.set_quit_confirm_open(false);
+                    let _ = ui.window().hide();
+                    exit();
+                }
+                SaveEntrySignal::Cancelled => {
+                    // T-FIX-2014364：取消是中性结局 —— 状态格不写失败文案，
+                    // ⛔ 不把空状态拼进「下一步」（与 2007619 的三态口径一致）。
+                    ui.set_save_status(
+                        "用户取消了先保存（当前工程一位没动，也未退出）".into(),
+                    );
+                }
+                _ => {
+                    // 保存失败 / 没落盘：留在框里，响亮给出下一步，⛔ 不假装退出成功。
+                    let status = ui.get_save_status().to_string();
+                    ui.set_save_status(
+                        format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「直接退出（放弃改动）」").into(),
+                    );
+                }
             }
         });
     }
