@@ -583,16 +583,17 @@ pub fn breath_spans(source: &[f32], sample_rate: u32, gaps: &[(f64, f64)]) -> Ve
 }
 
 fn span_with_rms(rms: &[(f64, f32)], start_s: f64, end_s: f64, kind: GapKind) -> BreathSpan {
-    let values: Vec<f32> = rms
-        .iter()
-        .filter(|(time, _)| *time >= start_s && *time < end_s)
-        .map(|(_, value)| *value)
-        .collect();
-    let mean = if values.is_empty() {
-        0.0
-    } else {
-        values.iter().map(|value| f64::from(*value)).sum::<f64>() / values.len() as f64
-    };
+    let lo = rms.partition_point(|&(time, _)| time < start_s);
+    let mut sum = 0.0f64;
+    let mut count = 0usize;
+    for &(time, value) in &rms[lo..] {
+        if time >= end_s {
+            break;
+        }
+        sum += f64::from(value);
+        count += 1;
+    }
+    let mean = if count == 0 { 0.0 } else { sum / count as f64 };
     let rms_db = if mean > 0.0 {
         20.0 * libm::log10(mean)
     } else {

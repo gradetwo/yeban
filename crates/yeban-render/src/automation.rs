@@ -1695,8 +1695,8 @@ pub struct CcProbe {
 struct CcLane {
     /// 控制器号（恒 `0..=127`）。
     controller: u8,
-    /// 该控制器的泳道副本（`read_enabled == false` 或空泳道 ⇒ `None`）。
-    lane: Option<AutomationLane>,
+    /// 该控制器的预编译泳道（`read_enabled == false` 或空泳道 ⇒ `None`；单调游标 O(1) 均摊）。
+    lane: Option<CompiledAutomationLane>,
     /// 映射到本目标的宏级联（与 `TrackVolume` 共用同一份实现）。
     cascade: MacroCascade,
 }
@@ -1716,7 +1716,7 @@ impl CcProbe {
                 }
                 let cascade = MacroCascade::for_target(project, target);
                 let lane = if lane.read_enabled && !lane.points.is_empty() {
-                    Some(lane.clone())
+                    Some(CompiledAutomationLane::from_lane(lane))
                 } else {
                     None
                 };
@@ -1782,7 +1782,10 @@ impl CcProbe {
             seeds.for_each(|cc, value| table[usize::from(cc)] = value);
         }
         for lane in &mut self.lanes {
-            let base = lane.lane.as_ref().and_then(|curve| curve.value_at(tick));
+            let base = lane
+                .lane
+                .as_mut()
+                .and_then(|curve| curve.value_at_monotonic(tick));
             let offset = lane.cascade.offset_at(tick);
             let value = match base {
                 Some(value) => value + offset,

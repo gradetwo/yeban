@@ -1516,11 +1516,15 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
     for lane in &lanes {
         ticks.extend(lane.points.values().map(|point| point.tick));
     }
+    let mut compiled: Vec<yeban_model::CompiledAutomationLane> = lanes
+        .iter()
+        .map(|lane| yeban_model::CompiledAutomationLane::from_lane(lane))
+        .collect();
     let mut points: BTreeMap<EntityId, AutomationPoint> = BTreeMap::new();
     for tick in ticks {
-        let value = lanes
-            .iter()
-            .filter_map(|lane| lane.value_at(tick))
+        let value = compiled
+            .iter_mut()
+            .filter_map(|lane| lane.value_at_monotonic(tick))
             .fold(f32::NEG_INFINITY, f32::max);
         let id = EntityId::new();
         points.insert(
@@ -1546,53 +1550,69 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<AutomationLane> {
     })
 }
 
+/// 预编译的延音踏板查询结构：每轨编译一次，逐音符 `O(log P)` 零分配查询。
+struct CompiledSustainPedal {
+    compiled: yeban_model::CompiledAutomationLane,
+    knots: Vec<(u64, f32)>,
+}
+
+impl CompiledSustainPedal {
+    fn from_lane(lane: &AutomationLane) -> Self {
+        let compiled = yeban_model::CompiledAutomationLane::from_lane(lane);
+        let knots = lane
+            .points_in_tick_order()
+            .into_iter()
+            .map(|p| (p.tick, p.value))
+            .collect();
+        Self { compiled, knots }
+    }
+
+    fn hold_end_tick(&self, note_end_tick: u64, track_end_tick: u64) -> u64 {
+        let Some(value) = self.compiled.value_at(note_end_tick) else {
+            return note_end_tick;
+        };
+        if value <= 0.0 || value.is_nan() {
+            return note_end_tick;
+        }
+        let threshold = if value >= SUSTAIN_PEDAL_ON_THRESHOLD {
+            SUSTAIN_PEDAL_ON_THRESHOLD
+        } else {
+            0.0
+        };
+        let first_after = self.knots.partition_point(|&(t, _)| t <= note_end_tick);
+        let mut prev_tick = note_end_tick;
+        let mut prev_val = value;
+        let mut release_tick: Option<u64> = None;
+        for &(tick1, value1) in &self.knots[first_after..] {
+            let crosses = if threshold > 0.0 {
+                prev_val >= threshold && value1 < threshold
+            } else {
+                prev_val > threshold && value1 <= threshold
+            };
+            if crosses {
+                let span = tick1.saturating_sub(prev_tick) as f64;
+                let frac = f64::from(prev_val - threshold) / f64::from(prev_val - value1);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let crossing = (prev_tick as f64 + frac * span).round() as u64;
+                release_tick = Some(crossing);
+                break;
+            }
+            prev_tick = tick1;
+            prev_val = value1;
+        }
+        let release_tick = release_tick.unwrap_or(track_end_tick);
+        let held = release_tick.saturating_sub(note_end_tick) as f64;
+        let depth = (value.min(SUSTAIN_PEDAL_ON_THRESHOLD) / SUSTAIN_PEDAL_ON_THRESHOLD) as f64;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let extended = note_end_tick.saturating_add((held * depth).round() as u64);
+        extended.max(note_end_tick)
+    }
+}
+
 /// ⭐ **延音踏板保持终点**（ADR-0071）：音符在 `note_end_tick` 松键时，CC64 泳道
 #[must_use]
 pub fn pedal_hold_end_tick(lane: &AutomationLane, note_end_tick: u64, track_end_tick: u64) -> u64 {
-    let Some(value) = lane.value_at(note_end_tick) else {
-        return note_end_tick;
-    };
-    if value <= 0.0 || value.is_nan() {
-        return note_end_tick;
-    }
-    let threshold = if value >= SUSTAIN_PEDAL_ON_THRESHOLD {
-        SUSTAIN_PEDAL_ON_THRESHOLD
-    } else {
-        0.0
-    };
-    let mut knots: Vec<(u64, f32)> = vec![(note_end_tick, value)];
-    knots.extend(
-        lane.points_in_tick_order()
-            .into_iter()
-            .filter(|point| point.tick > note_end_tick)
-            .map(|point| (point.tick, point.value)),
-    );
-    let mut release_tick: Option<u64> = None;
-    for pair in knots.windows(2) {
-        let [(tick0, value0), (tick1, value1)] = pair else {
-            continue;
-        };
-        let crosses = if threshold > 0.0 {
-            *value0 >= threshold && *value1 < threshold
-        } else {
-            *value0 > threshold && *value1 <= threshold
-        };
-        if !crosses {
-            continue;
-        }
-        let span = tick1.saturating_sub(*tick0) as f64;
-        let frac = f64::from(*value0 - threshold) / f64::from(*value0 - *value1);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let crossing = (*tick0 as f64 + frac * span).round() as u64;
-        release_tick = Some(crossing);
-        break;
-    }
-    let release_tick = release_tick.unwrap_or(track_end_tick);
-    let held = release_tick.saturating_sub(note_end_tick) as f64;
-    let depth = (value.min(SUSTAIN_PEDAL_ON_THRESHOLD) / SUSTAIN_PEDAL_ON_THRESHOLD) as f64;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let extended = note_end_tick.saturating_add((held * depth).round() as u64);
-    extended.max(note_end_tick)
+    CompiledSustainPedal::from_lane(lane).hold_end_tick(note_end_tick, track_end_tick)
 }
 
 /// 把工程的 MIDI 摆放投影成"每轨一份已调度音符表"[ROAD-M2-005, ROAD-M2-006]。
@@ -1620,7 +1640,8 @@ fn project_schedules(
         let tune_ratio = tune_ratio_from_cents(tune_cents);
         let mut notes: Vec<ScheduledNote> = Vec::new();
         let mut pitch_shapes: Vec<PitchShape> = Vec::new();
-        let pedal_lane = sustain_pedal_lane(track);
+        let pedal_lane =
+            sustain_pedal_lane(track).map(|lane| CompiledSustainPedal::from_lane(&lane));
         let track_end_tick = track
             .clips
             .values()
@@ -1697,7 +1718,7 @@ fn project_schedules(
                         let (start_tick, end_tick) = (start_tick as u64, end_tick as u64);
                         let end_tick = if pulse + 1 == ratchet {
                             pedal_lane.as_ref().map_or(end_tick, |lane| {
-                                pedal_hold_end_tick(lane, end_tick, track_end_tick)
+                                lane.hold_end_tick(end_tick, track_end_tick)
                             })
                         } else {
                             end_tick

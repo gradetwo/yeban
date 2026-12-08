@@ -517,6 +517,10 @@ impl Tool {
 /// `[UI-NOTE-003]` 由**选中的 id 列表**与**可见 id 列表**算出逐项对齐的标志（**单一实现**）。
 #[must_use]
 pub fn flags_for_ids(selected: &[String], visible: &[String]) -> Vec<bool> {
+    if selected.len() > 16 {
+        let set: std::collections::HashSet<&str> = selected.iter().map(String::as_str).collect();
+        return visible.iter().map(|id| set.contains(id.as_str())).collect();
+    }
     visible
         .iter()
         .map(|id| selected.iter().any(|candidate| candidate == id))

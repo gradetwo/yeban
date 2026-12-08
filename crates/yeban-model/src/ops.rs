@@ -1899,9 +1899,18 @@ impl Op {
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::duplicate_entity_id(edge.id));
                 }
-                let mut probe = doc.routing_graph.clone();
-                probe.edges.insert(edge.id, *edge);
-                probe.validate_acyclic()?;
+                if edge.kind != crate::project::RoutingKind::Sidechain {
+                    let creates_cycle = edge.source_node == edge.destination_node
+                        || doc
+                            .routing_graph
+                            .reachable_forward(edge.destination_node)
+                            .contains(&edge.source_node);
+                    if creates_cycle {
+                        let mut probe = doc.routing_graph.clone();
+                        probe.edges.insert(edge.id, *edge);
+                        probe.validate_acyclic()?;
+                    }
+                }
                 Ok(())
             }
             Self::DisconnectRouting {

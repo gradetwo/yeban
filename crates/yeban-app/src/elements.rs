@@ -96,6 +96,1637 @@ pub struct ElementRegistry {
     entries: BTreeMap<String, ElementMeta>,
 }
 
+fn register_static_elements(registry: &mut ElementRegistry) {
+    use ElementKind::*;
+    const GROUPS: &[(&str, bool, &[(&str, ElementKind, &str)])] = &[
+        (
+            "transport_bar.slint",
+            false,
+            &[
+                ("transport-play-button", Button, "播放 / 暂停 (Space)"),
+                ("transport-stop-button", Button, "停止 (回到起始点)"),
+                ("transport-undo-button", Button, "撤销上一步 (Cmd/Ctrl+Z)"),
+                ("transport-redo-button", Button, "重做 (Cmd/Ctrl+Shift+Z)"),
+                ("transport-record-button", Button, "录音"),
+                (
+                    "transport-count-in-button",
+                    Button,
+                    "预备拍小节数（0 = 关）",
+                ),
+                ("transport-input-monitor-button", Button, "输入监听开关"),
+                ("marker-list-button", Button, "标记列表"),
+                (
+                    "transport-midi-entry-button",
+                    Button,
+                    "新建 MIDI 片段并打开钢琴卷帘",
+                ),
+                ("transport-record-count-in-status", Text, "预备拍剩余"),
+                (
+                    "transport-record-fixed-start-warning",
+                    Text,
+                    "走带停止 · 录音落点固定",
+                ),
+                ("transport-record-gap-warning", Text, "录音缺口警告"),
+                (
+                    "transport-overflow-persona-default-row",
+                    Button,
+                    "默认工作区",
+                ),
+                (
+                    "transport-overflow-persona-live-row",
+                    Button,
+                    "现场演出模式 (Clip 流)",
+                ),
+                (
+                    "transport-overflow-persona-arrange-row",
+                    Button,
+                    "线性编曲模式 (时间轴流)",
+                ),
+                (
+                    "transport-overflow-persona-mix-row",
+                    Button,
+                    "混音母带模式 (混音控制台流)",
+                ),
+                (
+                    "transport-rewind-button",
+                    Button,
+                    "返回工程起点 / 归零 [Return]",
+                ),
+                ("transport-loop-button", Button, "循环播放开关：开 / 关 (C)"),
+                (
+                    "transport-set-loop-from-selection-button",
+                    Button,
+                    "按选区设循环",
+                ),
+                ("transport-loop-range-readout", Text, "循环区间"),
+                ("transport-launch-quantization-button", Button, "启动量化"),
+                (
+                    "transport-metronome-button",
+                    Button,
+                    "节拍器开关：开 / 关 (Cmd/Ctrl+Alt+N)",
+                ),
+                ("transport-metronome-volume", Slider, "节拍器音量滑杆"),
+                (
+                    "transport-metronome-volume-down",
+                    Button,
+                    "节拍器音量减小按钮",
+                ),
+                ("transport-metronome-volume-readout", Text, "节拍器音量读数"),
+                (
+                    "transport-metronome-volume-up",
+                    Button,
+                    "节拍器音量增大按钮",
+                ),
+                (
+                    "transport-metronome-volume-overflow",
+                    Slider,
+                    "节拍器音量滑杆（窄档弹层）",
+                ),
+                (
+                    "transport-metronome-volume-overflow-down",
+                    Button,
+                    "节拍器音量减小按钮（窄档弹层）",
+                ),
+                (
+                    "transport-metronome-volume-overflow-readout",
+                    Text,
+                    "节拍器音量读数（窄档弹层）",
+                ),
+                (
+                    "transport-metronome-volume-overflow-up",
+                    Button,
+                    "节拍器音量增大按钮（窄档弹层）",
+                ),
+                (
+                    "transport-open-project-button",
+                    Button,
+                    "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）",
+                ),
+                ("transport-save-button", Button, "保存工程 (Cmd/Ctrl+S)"),
+                ("workspace-freeze-track-button", Button, "冻结/解冻当前轨"),
+                ("workspace-export-wav-button", Button, "导出音频 (WAV)..."),
+                ("workspace-export-midi-button", Button, "导出 MIDI 文件..."),
+                (
+                    "workspace-export-stems-button",
+                    Button,
+                    "导出分轨 (Stems)...",
+                ),
+                ("transport-bpm-field", TextInput, "速度 BPM"),
+                ("transport-marker-rename-field", TextInput, "标记新名称"),
+                ("transport-timecode-field", TextInput, "主时间码输入"),
+                (
+                    "transport-branch-readout",
+                    Text,
+                    "当前分支（只读；分支切换未接线）",
+                ),
+                ("transport-tempo-value", Text, "走带 TEMPO 读数（两位小数）"),
+                ("transport-bpm-integer", Text, "走带 TEMPO 整数读数"),
+                ("transport-inspector-button", Button, "检查器与音色库 [I]"),
+                ("transport-clip-matrix-button", Button, "Clip 激发矩阵"),
+                (
+                    "transport-lower-dock-button",
+                    Button,
+                    "统一底栏 (混音控制台/钢琴卷帘) [P / X]",
+                ),
+                (
+                    "transport-control-room-button",
+                    Button,
+                    "监听控制室与响度计 [F4]",
+                ),
+                (
+                    "transport-tool-pointer-button",
+                    Button,
+                    "指针选区工具: 选择与移动 [1]",
+                ),
+                ("transport-tool-range-button", Button, "力度 / 范围工具 [4]"),
+                ("transport-tool-split-button", Button, "剃刀切分工具 [3]"),
+                (
+                    "transport-tool-draw-button",
+                    Button,
+                    "画笔工具: 绘制音符与自动化 [2 / B]",
+                ),
+                (
+                    "transport-bpm-button",
+                    Button,
+                    "工程主速度: 点击编辑输入 (20-999, 支持小数)",
+                ),
+                (
+                    "transport-scale-button",
+                    Button,
+                    "全局工程调式: 点击循环切换",
+                ),
+                (
+                    "transport-buffer-button",
+                    Button,
+                    "音频缓冲区延迟: 点击热切换 (64/128/512/2048 smp)",
+                ),
+                ("transport-persona-default-button", Button, "默认工作区"),
+                (
+                    "transport-persona-live-button",
+                    Button,
+                    "现场演出模式 (Clip 流)",
+                ),
+                (
+                    "transport-persona-arrange-button",
+                    Button,
+                    "线性编曲模式 (时间轴流)",
+                ),
+                (
+                    "transport-persona-mix-button",
+                    Button,
+                    "混音母带模式 (混音控制台流)",
+                ),
+                ("transport-command-palette-button", Button, "快捷命令面板"),
+                (
+                    "transport-hotspots-button",
+                    Button,
+                    "架构透视与热区诊断 [H]",
+                ),
+                (
+                    "transport-tooltips-toggle-button",
+                    Button,
+                    "悬浮提示: 已开启 / 已关闭 (点击切换) [T]",
+                ),
+                ("transport-overflow-button", Button, "顶栏溢出菜单 (⋯)"),
+                (
+                    "transport-overflow-scale-row",
+                    Button,
+                    "溢出层调式行 (KEY / SCALE)",
+                ),
+                (
+                    "transport-overflow-buffer-row",
+                    Button,
+                    "溢出层缓冲行 (BUFFER)",
+                ),
+                ("transport-overflow-dsp-row", Text, "溢出层 DSP 读数行"),
+                ("transport-time-signature-button", Button, "拍号入口"),
+                ("transport-time-signature-value", Text, "拍号读数"),
+                ("transport-time-signature-field", TextInput, "拍号输入"),
+            ],
+        ),
+        (
+            "app.slint",
+            false,
+            &[
+                (
+                    "export-stems-overwrite-dialog",
+                    Region,
+                    "分轨目标文件已存在，确认覆盖层",
+                ),
+                (
+                    "export-stems-overwrite-confirm",
+                    Button,
+                    "确认覆盖分轨目标文件",
+                ),
+                (
+                    "export-stems-overwrite-cancel",
+                    Button,
+                    "取消覆盖分轨目标文件",
+                ),
+                ("ai-drawer", Complementary, "AI 提案抽屉"),
+                ("ai-drawer-close-button", Button, "关闭 AI 提案抽屉"),
+                (
+                    "ai-drawer-open-proposals-button",
+                    Button,
+                    "打开 AI 提案审核抽屉",
+                ),
+                (
+                    "splitter-workspace-console",
+                    Slider,
+                    "主工作区与底部控制台的分割线 (200–480px)",
+                ),
+                ("engine-error-banner", Banner, "引擎错误横幅"),
+                ("toast-banner", Banner, "提示横幅"),
+                ("toast-dismiss-button", Button, "关闭提示"),
+                ("toast-locate-playhead-button", Button, "定位到片段起点"),
+                ("ai-rail", Complementary, "AI 协作栏: 意图生成与声学诊断"),
+                ("ai-rail-intent-button", Button, "用自然语言描述编曲意图"),
+                ("ai-rail-diagnose-button", Button, "声学诊断"),
+                ("diagnostics-export-action", Button, "导出工程诊断报告包"),
+                (
+                    "ai-rail-musical-pr-button",
+                    Button,
+                    "打开 AI 编曲提案审核抽屉",
+                ),
+                ("module-receipt-line", Banner, "上一步操作的结果"),
+                ("module-receipt-dismiss", Button, "收起这条提示"),
+                ("module-receipt-place-current", Button, "放到当前音频轨"),
+                (
+                    "module-receipt-place-new-track",
+                    Button,
+                    "新建音频轨并放到播放头",
+                ),
+                (
+                    "module-receipt-open-folder",
+                    Button,
+                    "打开最近一次分轨导出的输出目录",
+                ),
+                ("engine-error-open-sound-library", Button, "去音源管理"),
+                ("module-sfz-details-toggle", Button, "SFZ 装载详情展开开关"),
+                ("module-sfz-details-close", Button, "SFZ 装载详情关闭按钮"),
+            ],
+        ),
+        (
+            "transport_bar.slint",
+            true,
+            &[
+                (
+                    "transport-timecode",
+                    Button,
+                    "主时间码：点击编辑输入 (小节:拍 或 时:分:秒)",
+                ),
+                ("transport-timecode-readout", Text, "主时间码读数"),
+            ],
+        ),
+        (
+            "left_panel.slint",
+            false,
+            &[
+                ("preset-confirm-apply", Button, "确认应用预置"),
+                ("inspector-scroll", List, "左栏检查器滚动区"),
+                ("inspector-scroll-bar", Slider, "左栏检查器滚动条轨道"),
+                ("inspector-scroll-thumb", Slider, "左栏检查器滚动条滑块"),
+                ("inspector-scroll-groove", Slider, "左栏检查器滚动条拖动面"),
+                ("inspector-inserts", List, "当前通道 INSERTS 插槽区"),
+                (
+                    "sfz-load-report-panel",
+                    Text,
+                    "SFZ 装载报告面板（警告与缺口明细）",
+                ),
+            ],
+        ),
+        (
+            "status_bar.slint",
+            false,
+            &[
+                ("status-bar", ContentInfo, "状态栏"),
+                ("status-bar-shortcut-tip", Text, "快捷键提示"),
+                ("status-bar-marquee-hint", Text, "状态栏框选提示"),
+            ],
+        ),
+        (
+            "status_bar.slint",
+            true,
+            &[
+                ("status-bar-selection", Text, "选区信息"),
+                ("status-bar-chord", Text, "和弦识别（当前版本无读数）"),
+                ("status-bar-save-status", Text, "最近一次保存工程的结果"),
+                ("status-bar-device", Text, "音频配置与性能目标"),
+            ],
+        ),
+        (
+            "dialogs/silence_checklist.slint",
+            false,
+            &[
+                ("silence-checklist-dialog", Region, "静音排查清单"),
+                ("silence-checklist-panel", Region, "静音排查清单面板"),
+                (
+                    "silence-checklist-refresh-button",
+                    Button,
+                    "重新检测静音排查清单",
+                ),
+                ("silence-checklist-close-button", Button, "关闭静音排查清单"),
+            ],
+        ),
+        (
+            "dialogs/mcp_status_panel.slint",
+            false,
+            &[
+                ("mcp-status-panel", Region, "MCP 控制面状态面板"),
+                ("mcp-status-close-button", Button, "关闭 MCP 状态面板"),
+                ("mcp-status-connection-value", Text, "MCP 连接状态"),
+                ("mcp-status-mode-value", Text, "MCP 当前模式"),
+                ("mcp-status-listen-value", Text, "MCP 监听状态"),
+                ("mcp-status-activity-value", Text, "MCP 在途请求数"),
+            ],
+        ),
+        (
+            "console/mixer_console.slint",
+            false,
+            &[
+                (
+                    "module-export-midi-button",
+                    Button,
+                    "导出 MIDI（把当前工程写成 SMF 1 文件）",
+                ),
+                (
+                    "module-open-project-button",
+                    Button,
+                    "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）",
+                ),
+                (
+                    "module-new-project-button",
+                    Button,
+                    "新建工程（在文件对话框里选择保存位置，新建 0 条轨道、1 条主总线的空白工程并替换当前工程）",
+                ),
+                ("mixer-console", Region, "混音控制台"),
+                ("mixer-master-strip", GroupBox, "主控通道条"),
+                ("mixer-master-fader", Slider, "主控推子"),
+                ("mixer-master-pan", Slider, "主控声像"),
+                ("mixer-master-mute-button", Button, "主控静音"),
+                ("mixer-master-solo-button", Button, "主控独奏"),
+                ("mixer-master-color-swatch", Image, "主控色标"),
+            ],
+        ),
+        (
+            "lower_dock.slint",
+            false,
+            &[
+                (
+                    "cancel-open-project-button",
+                    Button,
+                    "取消打开工程（当前工程一位不动）",
+                ),
+                ("open-project-loading-row", Region, "正在打开工程"),
+                ("mixer-eq-panel", Region, "通道 EQ 四段编辑面"),
+                ("mixer-eq-close", Button, "关闭通道 EQ 编辑面"),
+                ("mixer-eq-enable", Button, "装入通道 EQ"),
+                ("dock-master-fader", Slider, "主控推子 (下坞)"),
+                ("device-bypass-all-button", Button, "全部旁通设备链"),
+                ("dock-master-mono", Button, "总输出单声道监听切换 [MONO]"),
+                ("dock-master-mute", Button, "总输出静音 (导出不受影响)"),
+                ("dock-master-solo", Button, "总输出独奏"),
+                ("dock-insert-eq-button", Button, "给当前聚焦轨道插入 EQ"),
+                (
+                    "dock-insert-reverb-button",
+                    Button,
+                    "给当前聚焦轨道插入混响",
+                ),
+                (
+                    "plugin-panel-open-button",
+                    Button,
+                    "插件与 ARA：扫描 / 装载 / 绑定 / 查询 / 渲染",
+                ),
+                (
+                    "plugin-panel-empty-open-button",
+                    Button,
+                    "空设备链的 + 插件入口",
+                ),
+            ],
+        ),
+        (
+            "workspace/session_view.slint",
+            false,
+            &[
+                ("workspace-session-canvas", Main, "Session 触发矩阵"),
+                ("scene-launch-column-header", Text, "场景一键激发列"),
+                (
+                    "session-back-to-arrangement-button",
+                    Button,
+                    "返回编曲 (Back to Arrangement)",
+                ),
+                ("session-scene-launch-status", Text, "场景启动状态"),
+                ("session-clip-launch-status", Text, "逐格激发状态"),
+                (
+                    "session-track-truncation-note",
+                    Text,
+                    "Session 轨道列截断报数（还有几轨未显示）",
+                ),
+            ],
+        ),
+        (
+            "clip_matrix.slint",
+            false,
+            &[
+                ("clip-matrix-scene-count", Text, "当前工程场景数"),
+                ("clip-matrix-scene-status", Text, "场景启动状态"),
+            ],
+        ),
+        (
+            "arrangement.slint",
+            false,
+            &[
+                (
+                    "workspace-arrangement-canvas",
+                    Main,
+                    "Arrangement 线性编曲时间轴",
+                ),
+                ("arr-lanes-flickable", List, "编曲轨道列表滚动区"),
+                ("arr-hscroll-bar", Slider, "编曲区横向滚动条轨道"),
+                ("arr-hscroll-thumb", Slider, "编曲区横向滚动条滑块"),
+                ("arr-hscroll-groove", Slider, "编曲区横向滚动条拖动面"),
+                ("arr-vscroll-bar", Slider, "编曲区纵向滚动条轨道"),
+                ("arr-scroll-thumb", Slider, "编曲区纵向滚动条滑块"),
+                ("arr-scroll-groove", Slider, "编曲区纵向滚动条拖动面"),
+                ("arrangement-ruler", Slider, "小节与拍标尺"),
+                (
+                    "arrangement-add-track-top-button",
+                    Button,
+                    "添加新轨道（顶部）",
+                ),
+                (
+                    "arrangement-add-track-bottom-button",
+                    Button,
+                    "添加新轨道（底部）",
+                ),
+                ("arrangement-empty-drop-zone", Button, "双击以新增轨道"),
+                (
+                    "arrangement-zoom-h-out-button",
+                    Button,
+                    "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）",
+                ),
+                ("arrangement-zoom-h-slider", Slider, "横向缩放"),
+                (
+                    "arrangement-zoom-h-in-button",
+                    Button,
+                    "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）",
+                ),
+                (
+                    "arrangement-zoom-v-out-button",
+                    Button,
+                    "纵向缩小（Alt+滚轮）",
+                ),
+                ("arrangement-zoom-v-slider", Slider, "纵向缩放"),
+                (
+                    "arrangement-zoom-v-in-button",
+                    Button,
+                    "纵向放大（Alt+滚轮）",
+                ),
+                (
+                    "arrangement-zoom-fit-button",
+                    Button,
+                    "全曲总览 Fit Arrangement (Shift+Z)",
+                ),
+                ("arrangement-lane-marquee-area", Region, "编曲空车道框选面"),
+                (
+                    "arrangement-grid-note-button",
+                    Button,
+                    "选择编排层网格音符值",
+                ),
+                ("arrangement-snap-toggle", Button, "编排层吸附开关"),
+                (
+                    "arrangement-track-rename-input",
+                    TextInput,
+                    "编曲轨道头内联重命名输入",
+                ),
+                (
+                    "arrangement-clip-context-rename",
+                    Button,
+                    "编曲片段右键菜单：重命名片段",
+                ),
+                (
+                    "arrangement-clip-rename-input",
+                    TextInput,
+                    "编曲片段内联重命名输入",
+                ),
+                (
+                    "arrangement-clip-gain-input",
+                    TextInput,
+                    "编曲片段右键菜单：片段增益（dB）输入",
+                ),
+            ],
+        ),
+        (
+            "dialogs/plugin_panel.slint",
+            false,
+            &[
+                ("vst3-catalog-title", Text, "VST3 精选目录标题"),
+                ("vst3-catalog-search", TextInput, "VST3 精选搜索框"),
+                (
+                    "vst3-catalog-status",
+                    Text,
+                    "VST3 精选下载状态（含失败回执）",
+                ),
+                ("plugin-panel-dialog", Region, "插件与 ARA 面板（隐藏模态）"),
+                ("plugin-panel", Region, "插件与 ARA 面板主体"),
+                ("plugin-panel-title", Text, "插件与 ARA 面板标题"),
+                ("plugin-panel-close", Button, "关闭插件与 ARA 面板"),
+                ("plugin-scan-paths", TextInput, "插件扫描路径（每行一条）"),
+                ("plugin-scan-button", Button, "扫描 VST3 插件"),
+                ("plugin-scan-status", Text, "插件扫描状态与计数"),
+                (
+                    "plugin-jsfx-path",
+                    TextInput,
+                    "ysfx JSFX 文件路径（可选，仅 GUI）",
+                ),
+                ("plugin-jsfx-browse", Button, "选择 ysfx 的 JSFX 文件"),
+                ("plugin-result-line", Text, "插件装载结果（失败时原文）"),
+                ("plugin-selected-path", Text, "当前选中的插件路径"),
+                ("plugin-load-button", Button, "装载选中插件到当前轨"),
+                ("plugin-load-cancel-button", Button, "取消正在装载的插件"),
+                ("plugin-load-status", Text, "插件装载中的进度文案"),
+                ("ara-plugin-path", TextInput, "ARA 插件路径"),
+                ("ara-wav-path", TextInput, "ARA 音频路径"),
+                ("ara-tempo", TextInput, "ARA 速度 BPM"),
+                ("ara-loop", TextInput, "ARA 循环次数"),
+                ("ara-muted", Switch, "ARA 静音"),
+                ("ara-bind-button", Button, "绑定 ARA 会话"),
+                ("ara-bind-cancel-button", Button, "取消 ARA 绑定"),
+                ("ara-query-button", Button, "查询选中 ARA 会话"),
+                ("ara-status-line", Text, "ARA 绑定状态（失败时原文）"),
+                ("ara-query-result", Text, "ARA 查询结果"),
+                ("ara-out-path", TextInput, "ARA 渲染输出路径"),
+                ("ara-block-frames", TextInput, "ARA 渲染块大小"),
+                ("ara-render-button", Button, "渲染选中 ARA 会话"),
+                ("ara-render-progress", ProgressIndicator, "ARA 渲染进度"),
+                ("ara-render-result", Text, "ARA 渲染结果（失败时原文）"),
+            ],
+        ),
+        (
+            "arrangement.slint",
+            true,
+            &[
+                ("arrangement-playhead", Slider, "走带光标"),
+                ("track-reorder-insertion-line", Image, "轨道插入位置"),
+                ("clip-drag-target-line", Image, "片段目标轨道"),
+            ],
+        ),
+        (
+            "workspace/song_overview_panel.slint",
+            false,
+            &[
+                ("song-overview-capture-a-button", Button, "存 A"),
+                ("song-overview-capture-b-button", Button, "存 B"),
+                ("song-overview-compare-button", Button, "对比 A→B"),
+                ("song-overview-ab-status", Text, "Songmap A/B 对比摘要"),
+                ("song-overview-refresh-trigger", Button, "刷新总览分析"),
+                ("song-overview-panel", Region, "整曲多层总览图"),
+                (
+                    "song-overview-canvas",
+                    Image,
+                    "整曲总览图：频率热力图、能量面积与情绪曲线",
+                ),
+                ("song-overview-viewport", Slider, "当前编排视口"),
+                ("song-overview-viewport-resize", Slider, "拖动缩放编排视口"),
+                ("song-overview-density-strip", Image, "疏密条码与小节标尺"),
+                ("song-overview-layer-tension-pill", Button, "情绪层开关"),
+                ("song-overview-layer-energy-pill", Button, "能量层开关"),
+                ("song-overview-layer-bands-pill", Button, "频段层开关"),
+                ("song-overview-layer-density-pill", Button, "疏密层开关"),
+                (
+                    "song-overview-collapse-button",
+                    Button,
+                    "折叠 / 展开总览面板",
+                ),
+                (
+                    "song-overview-fullscreen-button",
+                    Button,
+                    "全屏 / 退出全屏总览面板",
+                ),
+                ("song-overview-profile-button", Button, "曲风预设"),
+                ("song-overview-band-solo-outline", Image, "独奏频段行"),
+                (
+                    "song-overview-panel-analysis-status",
+                    Text,
+                    "总览分析状态（纯谱面回退 / 渲染失败原因）",
+                ),
+            ],
+        ),
+        (
+            "workspace/song_overview_panel.slint",
+            true,
+            &[
+                ("song-overview-playhead", Slider, "总览图走带光标"),
+                ("song-overview-hover-readout", Text, "悬停小节读数"),
+            ],
+        ),
+        (
+            "console/console_tabs.slint",
+            false,
+            &[
+                ("console-tab-rail", TabList, "底部控制台标签导轨"),
+                ("console-maximize-button", Button, "最大化 / 还原底部控制台"),
+            ],
+        ),
+        (
+            "console/piano_roll.slint",
+            false,
+            &[
+                ("piano-roll", Region, "虚拟化钢琴卷帘"),
+                ("piano-roll-status", Text, "卷帘吸附与音域状态"),
+                ("piano-roll-bar-ruler", Region, "钢琴卷帘小节与拍号标尺"),
+                ("piano-roll-meter-label", Text, "卷帘拍号读数"),
+                ("piano-roll-snap-toggle", Button, "卷帘吸附开关"),
+                ("piano-roll-grid-note-button", Button, "选择网格音符值"),
+                ("piano-roll-grid-mode-button", Button, "切换网格修饰"),
+                ("piano-roll-keys", List, "钢琴键列"),
+                ("piano-roll-grid", Region, "音符网格画布"),
+                (
+                    "piano-roll-scroll-area",
+                    Region,
+                    "卷帘拖动手势面（按住并水平拖动 ⇒ 报告增量）",
+                ),
+                ("piano-roll-velocity-lane", Region, "力度泳道"),
+                ("piano-roll-velocity-number", TextInput, "力度数值输入"),
+                ("pitch-range-down", Button, "音域下移一个八度"),
+                ("pitch-range-up", Button, "音域上移一个八度"),
+                (
+                    "piano-roll-context-menu-humanize",
+                    Button,
+                    "卷帘右键菜单：人性化…",
+                ),
+                (
+                    "piano-roll-context-menu-quantize",
+                    Button,
+                    "卷帘右键菜单：量化…",
+                ),
+                (
+                    "piano-roll-context-menu-channel-up",
+                    Button,
+                    "卷帘右键菜单：通道 +1",
+                ),
+                (
+                    "piano-roll-context-menu-channel-down",
+                    Button,
+                    "卷帘右键菜单：通道 -1",
+                ),
+            ],
+        ),
+        (
+            "dialogs/missing_sounds_dialog.slint",
+            false,
+            &[
+                ("missing-sounds-dialog", Region, "缺音源救援面板"),
+                ("missing-sounds-panel", Region, "缺音源救援面板主体"),
+                ("missing-sounds-close-button", Button, "先不管，关掉"),
+                ("missing-sounds-later-button", Button, "先不管"),
+                ("missing-sounds-candidate", Button, "换成或下载这件同类音源"),
+                ("missing-sounds-download-original", Button, "下载原音源"),
+                (
+                    "missing-sounds-copy-reasons",
+                    Button,
+                    "复制这条轨的完整缺样本原因",
+                ),
+                ("missing-sounds-browse", Button, "去音源管理"),
+            ],
+        ),
+        (
+            "dialogs/smart_download_dialog.slint",
+            false,
+            &[
+                ("smart-download-dialog", Region, "智能下载缺失音源对话框"),
+                ("smart-download-confirm", Button, "确定（一次下完缺失音源）"),
+                (
+                    "smart-download-cancel",
+                    Button,
+                    "取消（回手工救援页）/ 停止下载",
+                ),
+                ("smart-download-enable", Switch, "启用智能下载"),
+            ],
+        ),
+        (
+            "dialogs/export_wav_dialog.slint",
+            false,
+            &[
+                (
+                    "export-wav-measurement",
+                    Text,
+                    "导出实测：真峰值 / 积分响度 / LRA",
+                ),
+                ("export-wav-dialog", Region, "导出 WAV 对话框"),
+                ("export-wav-panel", Region, "导出 WAV 选项面板"),
+                ("export-wav-close-button", Button, "关闭导出对话框"),
+                (
+                    "export-wav-path-input",
+                    TextInput,
+                    "导出目标路径（留空用默认路径）",
+                ),
+                (
+                    "export-wav-adm-dir-input",
+                    TextInput,
+                    "BW64 ADM 目录（留空不写 ADM 块）",
+                ),
+                (
+                    "export-wav-browse-button",
+                    Button,
+                    "浏览输出路径（原生保存对话框，只填框不导出）",
+                ),
+                ("export-wav-format-wav", Button, "WAV"),
+                ("export-wav-format-bw64", Button, "BW64"),
+                (
+                    "export-wav-sample-rate-input",
+                    Combobox,
+                    "采样率（auto / 44100 / 48000 / 96000）",
+                ),
+                (
+                    "export-wav-bit-depth-input",
+                    Combobox,
+                    "位深（16 / 24 / 32f）",
+                ),
+                (
+                    "export-wav-seconds-input",
+                    TextInput,
+                    "导出时长（秒，留空用后端默认）",
+                ),
+                (
+                    "export-wav-limiter-switch",
+                    Switch,
+                    "母线限制器（仅本次导出，不进工程）",
+                ),
+                (
+                    "export-wav-range-readout",
+                    Text,
+                    "当前导出范围读数（宿主推导）",
+                ),
+                (
+                    "export-wav-preflight",
+                    Text,
+                    "导出前真峰值预检 / 自动限制器读数",
+                ),
+                (
+                    "export-wav-result",
+                    Text,
+                    "导出结果：路径 / 范围 / 真峰值 / LUFS / 参数（采样率 / 位深 / 声道 / 帧数）",
+                ),
+                (
+                    "export-wav-open-folder-button",
+                    Button,
+                    "打开最近一次成功导出的输出目录",
+                ),
+                (
+                    "export-wav-options-note",
+                    Text,
+                    "选项说明：留空或 auto 采用后端默认；非法值不落盘",
+                ),
+                (
+                    "export-wav-progress",
+                    Text,
+                    "WAV 导出百分比（导出中且总量已知时显示 N%，否则不创建该节点）",
+                ),
+                ("export-wav-run-button", Button, "按当前选项导出 WAV"),
+            ],
+        ),
+        (
+            "dialogs/otcp_dialog.slint",
+            false,
+            &[
+                ("otcp-dialog", Region, "音高校正 (OTCP)"),
+                ("otcp-close-button", Button, "关闭"),
+                ("otcp-job-id-input", TextInput, "OTCP 任务号"),
+                ("otcp-key-root-input", TextInput, "OTCP keyRoot"),
+                ("otcp-scale-input", TextInput, "OTCP scale"),
+                ("otcp-mode-input", TextInput, "OTCP mode"),
+                ("otcp-tuning-hz-input", TextInput, "OTCP tuningHz"),
+                ("otcp-submit-button", Button, "提交校正"),
+                ("otcp-poll-button", Button, "查状态"),
+                ("otcp-notes-button", Button, "读音符表"),
+                ("otcp-deliver-button", Button, "取交付"),
+                ("otcp-status", Text, "OTCP 状态"),
+                ("otcp-notes-table", Region, "OTCP 音符表"),
+            ],
+        ),
+        (
+            "dialogs/phase_align_dialog.slint",
+            false,
+            &[
+                ("phase-align-dialog", Region, "自动相位对齐"),
+                ("phase-align-close-button", Button, "关闭"),
+                ("phase-align-reference-input", TextInput, "基准轨"),
+                ("phase-align-target-input", TextInput, "目标轨"),
+                ("phase-align-max-lag-input", TextInput, "maxLagMs"),
+                ("phase-align-apply-checkbox", Switch, "apply"),
+                ("phase-align-run-button", Button, "测量并应用"),
+                ("phase-align-cancel-button", Button, "取消"),
+                ("phase-align-status", Text, "相位对齐状态"),
+            ],
+        ),
+        (
+            "console/piano_roll.slint",
+            true,
+            &[("piano-roll-playhead", Slider, "卷帘走带光标")],
+        ),
+        (
+            "lower_dock.slint",
+            true,
+            &[("mixer-master-meter", ProgressIndicator, "主控电平表")],
+        ),
+        (
+            "console/asset_pool_panel.slint",
+            false,
+            &[
+                ("asset-pool-panel", Region, "素材池"),
+                ("asset-pool-empty", Text, "尚无素材"),
+                (
+                    "asset-pool-import-button",
+                    Button,
+                    "导入音频（用文件对话框挑一个 WAV 并作为片段导入）",
+                ),
+            ],
+        ),
+        (
+            "console/device_rack.slint",
+            false,
+            &[
+                ("device-rack", Region, "设备机架"),
+                (
+                    "device-eq-low-gain-panel",
+                    GroupBox,
+                    "EQ 低架增益 (eq_low_gain)",
+                ),
+                ("device-eq-low-gain-slider", Slider, "EQ 低架增益"),
+                (
+                    "device-rack-empty",
+                    Text,
+                    "无设备（点上方「装 EQ」或「装混响」）",
+                ),
+                ("device-insert-actions", Region, "设备与片段操作"),
+                ("device-insert-eq-button", Button, "装 EQ"),
+                ("device-insert-reverb-button", Button, "装混响"),
+                ("clip-create-button", Button, "新建空的 MIDI 片段"),
+                ("master-device-rack", Region, "主总线设备链"),
+                (
+                    "master-device-truncation-note",
+                    Text,
+                    "主总线设备链截断报数（还有几台未显示）",
+                ),
+                ("master-device-insert-eq-button", Button, "给主总线装 EQ"),
+                (
+                    "master-device-insert-reverb-button",
+                    Button,
+                    "给主总线装混响",
+                ),
+                (
+                    "master-device-rack-empty",
+                    Text,
+                    "无设备（点上方「装 EQ」或「装混响」）",
+                ),
+                (
+                    "master-device-eq-panel",
+                    GroupBox,
+                    "主总线 EQ 低架增益 (eq_low_gain)",
+                ),
+                ("master-device-eq-slider", Slider, "主总线 EQ 低架增益"),
+                (
+                    "instrument-install-status",
+                    Text,
+                    "装乐器的运行期回执（点击后出现；投影不携带）",
+                ),
+                ("instrument-page-prev-button", Button, "上一页乐器"),
+                ("instrument-page-next-button", Button, "下一页乐器"),
+                (
+                    "device-plugin-host-placeholder-card",
+                    ListItem,
+                    "商业插件宿主卡片 (v2.0.0, 未实现)",
+                ),
+                ("send-strip", Region, "发送与轨路由"),
+                ("send-empty", Text, "无发送"),
+                ("send-create-button", Button, "新建发送"),
+                ("track-routing-panel", Region, "轨与路由"),
+                ("track-create-midi-button", Button, "新建 MIDI 轨"),
+                ("track-create-audio-button", Button, "新建音频轨"),
+                ("track-create-aux-button", Button, "新建辅助返回轨"),
+                ("track-delete-button", Button, "删除展示轨"),
+            ],
+        ),
+        (
+            "console/device_rack.slint",
+            true,
+            &[("device-rack-eq-curve", Image, "4 段 EQ 频响曲线")],
+        ),
+        (
+            "console/routing_graph.slint",
+            false,
+            &[
+                ("routing-graph", Region, "路由图"),
+                ("routing-status", Text, "路由图状态"),
+            ],
+        ),
+        (
+            "dialogs/macro_panel.slint",
+            false,
+            &[
+                ("macro-panel", Region, "宏面板"),
+                ("macro-panel-close-button", Button, "关闭宏面板"),
+                (
+                    "macro-panel-export-only",
+                    Text,
+                    "仅导出：实时监听尚未执行宏",
+                ),
+                ("macro-empty-state", Text, "这条轨没有宏"),
+                ("macro-mapping-editor", Region, "映射编辑"),
+                ("macro-mapping-editor-title", Text, "映射编辑"),
+                ("macro-mapping-add", Button, "新增映射"),
+                ("macro-mapping-close", Button, "关闭映射编辑"),
+                ("macro-mapping-status", Text, "映射编辑状态"),
+                ("macro-mapping-picker-title", Text, "选择映射目标"),
+                ("macro-mapping-picker-empty", Text, "没有可映射的目标"),
+            ],
+        ),
+        (
+            "dialogs/musical_pr_drawer.slint",
+            false,
+            &[
+                ("musical-pr-drawer", Region, "AI 编曲提案审核抽屉"),
+                ("musical-pr-close-button", Button, "关闭提案抽屉"),
+                (
+                    "musical-pr-diff-legend",
+                    Text,
+                    "视觉差异图例: 新增 / 删除 / 微调",
+                ),
+                ("musical-pr-accept-button", Button, "采纳提案 (Shift+Enter)"),
+                ("musical-pr-reject-button", Button, "放弃提案"),
+            ],
+        ),
+        (
+            "dialogs/undo_tree_modal.slint",
+            false,
+            &[
+                (
+                    "undo-tree-modal",
+                    Region,
+                    "编曲线性撤销历史（提交、回滚、分支切换均未接线）",
+                ),
+                ("undo-tree-panel", Region, "线性撤销历史面板"),
+                (
+                    "undo-tree-commit-model-none-note",
+                    Text,
+                    "提交 / 回滚 / 分支切换未接线 · commitModel: none",
+                ),
+                (
+                    "undo-tree-empty-state",
+                    Text,
+                    "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。",
+                ),
+                (
+                    "undo-tree-truncation-note",
+                    Text,
+                    "更早的撤销记录未画出（截断报数）",
+                ),
+                ("undo-tree-close-button", Button, "关闭时光机"),
+                ("undo-tree-undo-button", Button, "撤销一步 (Cmd/Ctrl+Z)"),
+                (
+                    "undo-tree-redo-button",
+                    Button,
+                    "重做一步 (Cmd/Ctrl+Shift+Z)",
+                ),
+            ],
+        ),
+        (
+            "dialogs/audio_settings_dialog.slint",
+            false,
+            &[
+                ("audio-settings-dialog", Region, "音频设置弹窗（遮罩层）"),
+                (
+                    "audio-settings-panel",
+                    Region,
+                    "音频设置面板（设备选择/状态/测试）",
+                ),
+                (
+                    "audio-output-selector",
+                    Combobox,
+                    "输出设备选择（第一项 = 系统默认）",
+                ),
+                (
+                    "audio-input-selector",
+                    Combobox,
+                    "输入设备选择（第一项 = 系统默认）",
+                ),
+                ("audio-buffer-size-label", Text, "缓冲大小标签"),
+                (
+                    "audio-buffer-size-selector",
+                    Combobox,
+                    "缓冲大小选择（档位 64/128/256/512/1024/2048 帧）",
+                ),
+                ("audio-sample-rate-label", Text, "采样率标签"),
+                (
+                    "audio-sample-rate-selector",
+                    Combobox,
+                    "采样率选择（首项 = 跟随工程，其后为设备支持的标准率）",
+                ),
+                (
+                    "audio-sample-rate-text",
+                    Text,
+                    "工程/设备采样率读数（宿主供数）",
+                ),
+                (
+                    "audio-sample-rate-notice",
+                    Text,
+                    "采样率不一致提示（一致时为空）",
+                ),
+                (
+                    "audio-sample-rate-unsupported",
+                    Text,
+                    "设备不支持切换采样率文案（可切换时为空）",
+                ),
+                (
+                    "audio-device-status",
+                    Text,
+                    "当前实际打开的输出设备状态行（宿主供数）",
+                ),
+                (
+                    "audio-input-level-text",
+                    Text,
+                    "输入电平读数（dB，面板打开期间由临时输入流喂）",
+                ),
+                (
+                    "audio-input-level-label",
+                    Text,
+                    "输入电平标签（T-FIX-153：与读数分行，不再重叠）",
+                ),
+                (
+                    "audio-input-latency-label",
+                    Text,
+                    "输入延迟手填标签（毫秒）",
+                ),
+                (
+                    "audio-input-latency-field",
+                    TextInput,
+                    "输入延迟手填框（毫秒；空串 = 未测量，录音时响亮提示未补偿）",
+                ),
+                (
+                    "audio-settings-explainer",
+                    Text,
+                    "音频设置说明行（T-FIX-153：加高到 84px，长文案不再被裁）",
+                ),
+                (
+                    "audio-test-tone-button",
+                    Button,
+                    "在所选输出设备上播放测试音（1 kHz / −12 dBFS / 约 1 秒）",
+                ),
+                ("audio-refresh-devices-button", Button, "重新枚举音频设备"),
+                ("audio-settings-close-button", Button, "关闭音频设置面板"),
+            ],
+        ),
+        (
+            "input_monitor_bar.slint",
+            false,
+            &[
+                ("input-monitor-toggle", Button, "输入监听开关"),
+                (
+                    "input-monitor-retry",
+                    Button,
+                    "输入设备失败后的重新探测入口",
+                ),
+                ("input-monitor-level-text", Text, "常驻输入监听电平读数"),
+                (
+                    "input-monitor-status",
+                    Text,
+                    "输入监听状态（开关/未 Arm/设备失败/引擎未接）",
+                ),
+            ],
+        ),
+        (
+            "dialogs/help_manual.slint",
+            false,
+            &[
+                ("help-manual-dialog", Region, "用户手册对话框"),
+                ("help-manual-panel", Region, "用户手册面板"),
+                ("help-manual-close-button", Button, "关闭用户手册"),
+            ],
+        ),
+        (
+            "dialogs/help_shortcuts.slint",
+            false,
+            &[
+                ("help-shortcuts-dialog", Region, "快捷键速查对话框"),
+                ("help-shortcuts-panel", Region, "快捷键速查面板"),
+                ("help-shortcuts-close-button", Button, "关闭快捷键速查"),
+            ],
+        ),
+        (
+            "dialogs/onboarding_overlay.slint",
+            false,
+            &[
+                ("onboarding-overlay", Region, "新手引导"),
+                ("onboarding-card", Region, "新手引导卡片"),
+                ("onboarding-next-button", Button, "引导下一步"),
+                ("onboarding-back-button", Button, "引导上一步"),
+                ("onboarding-skip-button", Button, "跳过引导"),
+                ("onboarding-dismiss-button", Button, "不再显示引导"),
+            ],
+        ),
+        (
+            "dialogs/lessons_drawer.slint",
+            false,
+            &[
+                ("lessons-drawer", Region, "教学课程抽屉"),
+                ("lessons-close-button", Button, "关闭教学课程"),
+                ("lesson-step-progress", Text, "实测进度"),
+                ("lesson-feedback", Text, "检查反馈"),
+                ("lesson-check-step-button", Button, "完成本步（检查）"),
+                ("lesson-exit-button", Button, "退出课程"),
+            ],
+        ),
+        (
+            "dialogs/humanize_dialog.slint",
+            false,
+            &[
+                ("humanize-dialog", Region, "人性化 / 量化对话框"),
+                ("humanize-panel", Region, "人性化 / 量化选项面板"),
+                ("humanize-close-button", Button, "关闭人性化 / 量化对话框"),
+                (
+                    "humanize-time-input",
+                    TextInput,
+                    "时值抖动量（ticks，非负整数）",
+                ),
+                (
+                    "humanize-velocity-input",
+                    TextInput,
+                    "力度抖动量（0..=127）",
+                ),
+                (
+                    "humanize-seed-input",
+                    TextInput,
+                    "基础种子（缺省工程种子，可显式改）",
+                ),
+                (
+                    "quantize-grid-selector",
+                    Button,
+                    "量化网格音符值（1/1..1/64）",
+                ),
+                (
+                    "quantize-grid-mode",
+                    Button,
+                    "量化网格修饰（均分 / 附点 / 三连音）",
+                ),
+                ("quantize-swing-input", TextInput, "量化摇摆（0..=100%）"),
+                (
+                    "quantize-strength-input",
+                    TextInput,
+                    "量化强度（0..=100%，100% = 完全贴格）",
+                ),
+                ("humanize-apply-button", Button, "应用人性化"),
+                ("quantize-apply-button", Button, "应用量化"),
+                (
+                    "clear-micro-timing-button",
+                    Button,
+                    "清除微时值（T-FIX-675）",
+                ),
+                (
+                    "humanize-error-line",
+                    Text,
+                    "人性化 / 量化失败原因（空 = 无失败）",
+                ),
+                (
+                    "humanize-note-line",
+                    Text,
+                    "基础种子说明：同一基础种子在不同片段上产出相同的抖动序列；按轨派生由引擎接上",
+                ),
+            ],
+        ),
+        (
+            "dialogs/drum_gen_dialog.slint",
+            false,
+            &[
+                ("drum-gen-dialog", Region, "鼓机生成对话框"),
+                ("drum-gen-panel", Region, "鼓机生成面板"),
+                ("drum-gen-close-button", Button, "关闭鼓机生成对话框"),
+                ("drum-gen-open-pattern-button", Button, "打开步进网格"),
+                (
+                    "drum-gen-complexity-knob",
+                    Slider,
+                    "复杂度大旋钮（0..=100，与 drum-gen-complexity-input 双向同步）",
+                ),
+                (
+                    "drum-gen-intensity-knob",
+                    Slider,
+                    "强度大旋钮（0..=100，与 drum-gen-intensity-input 双向同步）",
+                ),
+                (
+                    "drum-gen-swing-knob",
+                    Slider,
+                    "摇摆大旋钮（500..=700，与 drum-gen-swing-input 双向同步）",
+                ),
+                (
+                    "drum-gen-bars-knob",
+                    Slider,
+                    "小节数大旋钮（1..=16，与 drum-gen-bars-input 双向同步）",
+                ),
+                (
+                    "drum-gen-complexity-input",
+                    TextInput,
+                    "复杂度（0..=100，决定音符密度与鬼音）",
+                ),
+                (
+                    "drum-gen-intensity-input",
+                    TextInput,
+                    "强度（0..=100，决定力度层级）",
+                ),
+                (
+                    "drum-gen-swing-input",
+                    TextInput,
+                    "摇摆（千分比 500..=700，选风格时播种为该风格定值）",
+                ),
+                ("drum-gen-bars-input", TextInput, "小节数（1..=16）"),
+                (
+                    "drum-gen-seed-input",
+                    TextInput,
+                    "基础种子（缺省工程种子；同种子同参数逐字节可复现）",
+                ),
+                (
+                    "drum-gen-note-line",
+                    Text,
+                    "可复现说明：同一种子与参数两次生成，片段逐字节一致",
+                ),
+                (
+                    "drum-gen-fill-toggle",
+                    Button,
+                    "末小节填充开关（开 = 最后一小节换风格填充型）",
+                ),
+                (
+                    "drum-gen-target-line",
+                    Text,
+                    "生成目标轨道（当前 MIDI 轨或新建鼓轨，宿主写明）",
+                ),
+                ("drum-gen-selected-summary", Text, "已选鼓风格摘要"),
+                ("drum-gen-apply-button", Button, "生成鼓型片段"),
+                (
+                    "drum-gen-error-line",
+                    Text,
+                    "鼓机生成失败原因（空 = 无失败）",
+                ),
+                (
+                    "drum-gen-kit-note",
+                    Text,
+                    "原声鼓组采样库提示（空 = 电子风格或采样已齐）",
+                ),
+                (
+                    "drum-gen-receipt-line",
+                    Text,
+                    "鼓型生成成功回执（含所选风格与乐句角色；空 = 尚未生成）",
+                ),
+            ],
+        ),
+        (
+            "dialogs/template_chooser.slint",
+            false,
+            &[
+                ("template-chooser-dialog", Region, "从模板新建选择器"),
+                ("template-chooser-panel", Region, "模板列表面板"),
+                ("template-chooser-close-button", Button, "关闭模板选择器"),
+                (
+                    "template-chooser-list",
+                    List,
+                    "模板分组列表（工厂 / 我的 → 曲风 → 子曲风 → 模板名）",
+                ),
+                (
+                    "template-chooser-search-field",
+                    TextInput,
+                    "模板选择器搜索框（按来源 / 曲风 / 子曲风 / 模板名过滤）",
+                ),
+                (
+                    "template-chooser-scan-diagnostic",
+                    Text,
+                    "模板扫描诊断（根 / 目录 / 条目读取失败）",
+                ),
+                (
+                    "template-chooser-empty-state",
+                    Text,
+                    "还没有任何模板（空态说明）",
+                ),
+                (
+                    "template-chooser-truncation-note",
+                    Text,
+                    "未画出的模板行数（如实报数）",
+                ),
+            ],
+        ),
+        (
+            "dialogs/startup_chooser.slint",
+            false,
+            &[
+                ("startup-chooser-dialog", Region, "启动工程选择器"),
+                ("startup-chooser-panel", Region, "启动选择器面板"),
+                ("startup-chooser-errors", Text, "演示读取失败"),
+                ("startup-chooser-warnings", Text, "启动选择器警告"),
+                (
+                    "startup-chooser-close-button",
+                    Button,
+                    "关闭选择器（保留占位工程）",
+                ),
+                (
+                    "startup-chooser-list",
+                    List,
+                    "启动选择器条目列表（最近 / 演示 / 模板分组）",
+                ),
+                (
+                    "startup-chooser-search-field",
+                    TextInput,
+                    "启动选择器搜索框（按当前分类的字段过滤）",
+                ),
+                ("startup-scan-status", Text, "启动选择器模板扫描状态文本"),
+                (
+                    "startup-demo-view-shelf",
+                    Button,
+                    "演示分类视图切换：唱片架",
+                ),
+                ("startup-demo-view-stack", Button, "演示分类视图切换：堆叠"),
+                (
+                    "startup-chooser-empty-state",
+                    Text,
+                    "当前分类为空（空态说明）",
+                ),
+                (
+                    "startup-chooser-truncation-note",
+                    Text,
+                    "未画出的选择器行数（如实报数）",
+                ),
+                (
+                    "startup-empty-project",
+                    ListItem,
+                    "空工程入口（新建工程分类）",
+                ),
+                ("startup-details-toggle", Button, "展开 / 收起新建工程详情"),
+                ("startup-tempo-input", TextInput, "新工程速度（BPM）输入"),
+                ("startup-tap-tempo-button", Button, "点按测速（Tap Tempo）"),
+                (
+                    "startup-open-existing-button",
+                    Button,
+                    "打开已有工程…（文件选择器）",
+                ),
+                (
+                    "startup-cancel-button",
+                    Button,
+                    "关闭选择器（保留占位工程）",
+                ),
+                (
+                    "startup-confirm-button",
+                    Button,
+                    "确认打开 / 创建（主操作）",
+                ),
+                (
+                    "startup-demo-download-bar",
+                    Text,
+                    "演示工程下载条（下什么 / 进度 / 取消 / 失败重试全程可见）",
+                ),
+                (
+                    "startup-demo-download-progress",
+                    ProgressIndicator,
+                    "演示工程下载进度（进度文本与值）",
+                ),
+                (
+                    "startup-open-progress-bar",
+                    ProgressIndicator,
+                    "打开工程进度（读盘 / 解码 / 核对）",
+                ),
+                ("startup-open-cancel-button", Button, "取消打开工程"),
+                (
+                    "startup-demo-confirm-panel",
+                    Text,
+                    "演示工程下载确认面板（下载并打开 / 取消）",
+                ),
+                (
+                    "startup-demo-confirm-download-button",
+                    Button,
+                    "确认下载并打开演示工程",
+                ),
+                (
+                    "startup-demo-confirm-cancel-button",
+                    Button,
+                    "取消演示工程下载确认",
+                ),
+                (
+                    "startup-demo-download-button",
+                    Button,
+                    "下载 / 重试演示工程",
+                ),
+                (
+                    "startup-demo-cancel-download-button",
+                    Button,
+                    "取消演示工程下载",
+                ),
+                (
+                    "startup-demo-sound-panel",
+                    Text,
+                    "演示工程音源补装面板（进度 / 取消 / 失败重试）",
+                ),
+                (
+                    "startup-demo-sound-progress",
+                    ProgressIndicator,
+                    "演示工程音源下载进度（第几件 / 包名 / 已下字节）",
+                ),
+                ("startup-demo-sound-error", Text, "演示工程音源下载失败原因"),
+                (
+                    "startup-demo-sound-cancel-button",
+                    Button,
+                    "取消演示工程音源下载",
+                ),
+                (
+                    "startup-demo-sound-retry-button",
+                    Button,
+                    "重试演示工程音源下载",
+                ),
+                (
+                    "startup-demo-sound-manual-button",
+                    Button,
+                    "手动选择音源（打开工程并进入救援页）",
+                ),
+            ],
+        ),
+        (
+            "dialogs/save_as_template.slint",
+            false,
+            &[
+                ("save-as-template-dialog", Region, "另存为模板对话框"),
+                ("save-as-template-panel", Region, "另存为模板面板"),
+                ("save-as-template-close-button", Button, "关闭另存为模板"),
+                (
+                    "template-style-input",
+                    TextInput,
+                    "曲风（一级分类，可填新名新建分类）",
+                ),
+                (
+                    "template-substyle-input",
+                    TextInput,
+                    "子曲风（二级分类，可填新名新建分类）",
+                ),
+                ("template-name-input", TextInput, "模板名"),
+                ("template-save-hint-line", Text, "已有模板分类提示"),
+                (
+                    "template-save-exists-note",
+                    Text,
+                    "同名模板已存在提示（再点一次才覆盖）",
+                ),
+                (
+                    "template-save-error-line",
+                    Text,
+                    "另存为模板失败原因（空 = 无失败）",
+                ),
+                (
+                    "template-save-button",
+                    Button,
+                    "存为模板（同名时变覆盖确认）",
+                ),
+            ],
+        ),
+        (
+            "dialogs/rename_project_dialog.slint",
+            false,
+            &[
+                ("rename-project-dialog", Region, "重命名工程对话框"),
+                ("rename-project-panel", Region, "重命名工程面板"),
+                ("rename-project-close-button", Button, "关闭重命名工程"),
+                ("rename-project-input", TextInput, "工程标题输入框"),
+                (
+                    "rename-project-error",
+                    Text,
+                    "重命名工程失败原因（空 = 无失败）",
+                ),
+                ("rename-project-cancel-button", Button, "取消重命名工程"),
+                ("rename-project-confirm-button", Button, "确认重命名工程"),
+            ],
+        ),
+        (
+            "dialogs/project_info_dialog.slint",
+            false,
+            &[
+                ("project-info-dialog", Region, "工程信息对话框"),
+                ("project-info-panel", Region, "工程信息面板"),
+                ("project-info-close-button", Button, "关闭工程信息"),
+                ("project-info-author-input", TextInput, "作者输入框"),
+                (
+                    "project-info-description-input",
+                    TextInput,
+                    "工程描述输入框",
+                ),
+                (
+                    "project-info-tags-input",
+                    TextInput,
+                    "工程标签输入框（每行一个）",
+                ),
+                (
+                    "project-info-error",
+                    Text,
+                    "工程信息保存失败原因（空 = 无失败）",
+                ),
+                ("project-info-cancel-button", Button, "取消工程信息编辑"),
+                ("project-info-confirm-button", Button, "确认工程信息编辑"),
+            ],
+        ),
+        (
+            "dialogs/sound_library_dialog.slint",
+            false,
+            &[
+                ("sound-library-dialog", Region, "音源管理对话框"),
+                ("sound-library-panel", Region, "音源管理面板"),
+                ("sound-library-close-button", Button, "关闭音源管理"),
+                (
+                    "sound-library-status-line",
+                    Text,
+                    "音源管理状态行（空 = 无消息）",
+                ),
+                ("sound-library-retry-button", Button, "重试获取下载目录"),
+                (
+                    "sound-library-download-cancel-button",
+                    Button,
+                    "取消下载音源",
+                ),
+                (
+                    "sound-library-scan-cancel-button",
+                    Button,
+                    "取消正在进行的音源库扫描",
+                ),
+                (
+                    "sound-library-download-retry-button",
+                    Button,
+                    "下载失败后，再试一次这一件",
+                ),
+                ("sound-library-delete-button", Button, "删除音源库"),
+                (
+                    "sound-library-delete-confirm-button",
+                    Button,
+                    "确认删除音源库",
+                ),
+                (
+                    "sound-library-delete-cancel-button",
+                    Button,
+                    "取消删除音源库",
+                ),
+                (
+                    "sound-library-doctor-button",
+                    Button,
+                    "SFZ 体检（非官方库待检时出现）",
+                ),
+                (
+                    "sound-library-doctor-confirm-button",
+                    Button,
+                    "确认开始 SFZ 体检",
+                ),
+                (
+                    "sound-library-doctor-decline-button",
+                    Button,
+                    "不用了（拒绝 SFZ 体检，不再提示）",
+                ),
+                (
+                    "sound-library-doctor-cancel-button",
+                    Button,
+                    "取消正在跑的 SFZ 体检（只在体检进行中出现）",
+                ),
+                ("sound-library-download-button", Button, "下载音源包"),
+                ("sound-library-pause-button", Button, "暂停下载（保留断点）"),
+                (
+                    "sound-library-resume-button",
+                    Button,
+                    "继续下载（从断点续传）",
+                ),
+                (
+                    "sound-library-cancel-button",
+                    Button,
+                    "取消下载（删除断点）",
+                ),
+                ("sound-library-use-button", Button, "用这件音源到当前轨"),
+                ("sound-library-search-input", TextInput, "搜索音源输入框"),
+                (
+                    "sound-library-download-all-button",
+                    Button,
+                    "下载全部内置音源",
+                ),
+            ],
+        ),
+        (
+            "dialogs/preset_library.slint",
+            false,
+            &[
+                ("preset-library-dialog", Region, "原生预制库"),
+                ("preset-library-panel", Region, "原生预制库面板"),
+                ("preset-library-close-button", Button, "关闭原生预制库"),
+                ("preset-library-bypass-toggle", Button, "旁通当前轨预制"),
+                ("preset-save-name-input", TextInput, "新预制名称"),
+                ("preset-save-button", Button, "另存当前轨为预制"),
+                ("preset-save-scope-track", Button, "整轨快照"),
+                ("preset-save-scope-instrument", Button, "乐器调优"),
+                ("preset-library-list", List, "预制列表"),
+                ("preset-download-sample-library", Button, "下载采样库"),
+            ],
+        ),
+    ];
+    for &(component, dynamic_region, rows) in GROUPS {
+        for &(id, kind, label) in rows {
+            registry.add(id, kind, component, label, dynamic_region);
+        }
+    }
+}
+
 impl ElementRegistry {
     /// 按 `ui/` 下 `.slint` 文件里**实际写着**的 `accessible-id` 构建演示注册表。
     #[must_use]
@@ -107,56 +1738,8 @@ impl ElementRegistry {
     #[must_use]
     pub fn from_view(view: &ViewState) -> Self {
         let mut registry = Self::default();
+        register_static_elements(&mut registry);
 
-        registry.add(
-            "transport-play-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "播放 / 暂停 (Space)",
-            false,
-        );
-        registry.add(
-            "transport-stop-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "停止 (回到起始点)",
-            false,
-        );
-        registry.add(
-            "transport-undo-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "撤销上一步 (Cmd/Ctrl+Z)",
-            false,
-        );
-        registry.add(
-            "transport-redo-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "重做 (Cmd/Ctrl+Shift+Z)",
-            false,
-        );
-        registry.add(
-            "transport-record-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "录音",
-            false,
-        );
-        registry.add(
-            "transport-count-in-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "预备拍小节数（0 = 关）",
-            false,
-        );
-        registry.add(
-            "transport-input-monitor-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "输入监听开关",
-            false,
-        );
         for (id, label) in [
             ("transport-punch-in-button", "设置 Punch-in 打点"),
             ("transport-punch-out-button", "设置 Punch-out 打点"),
@@ -173,104 +1756,6 @@ impl ElementRegistry {
         ] {
             registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
         }
-        registry.add(
-            "marker-list-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "标记列表",
-            false,
-        );
-        registry.add(
-            "transport-midi-entry-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "新建 MIDI 片段并打开钢琴卷帘",
-            false,
-        );
-        registry.add(
-            "transport-record-count-in-status",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "预备拍剩余",
-            false,
-        );
-        registry.add(
-            "transport-record-fixed-start-warning",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "走带停止 · 录音落点固定",
-            false,
-        );
-        registry.add(
-            "transport-record-gap-warning",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "录音缺口警告",
-            false,
-        );
-        registry.add(
-            "transport-overflow-persona-default-row",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "默认工作区",
-            false,
-        );
-        registry.add(
-            "transport-overflow-persona-live-row",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "现场演出模式 (Clip 流)",
-            false,
-        );
-        registry.add(
-            "transport-overflow-persona-arrange-row",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "线性编曲模式 (时间轴流)",
-            false,
-        );
-        registry.add(
-            "transport-overflow-persona-mix-row",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "混音母带模式 (混音控制台流)",
-            false,
-        );
-        registry.add(
-            "transport-rewind-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "返回工程起点 / 归零 [Return]",
-            false,
-        );
-        registry.add(
-            "transport-loop-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "循环播放开关：开 / 关 (C)",
-            false,
-        );
-        registry.add(
-            "transport-set-loop-from-selection-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "按选区设循环",
-            false,
-        );
-        registry.add(
-            "transport-loop-range-readout",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "循环区间",
-            false,
-        );
-        registry.add(
-            "transport-launch-quantization-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "启动量化",
-            false,
-        );
         for (id, label) in [
             ("transport-launch-quantization-off-row", "不量化"),
             ("transport-launch-quantization-bar-row", "1 小节"),
@@ -287,340 +1772,11 @@ impl ElementRegistry {
         ] {
             registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
         }
-        registry.add(
-            "transport-metronome-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "节拍器开关：开 / 关 (Cmd/Ctrl+Alt+N)",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume",
-            ElementKind::Slider,
-            "transport_bar.slint",
-            "节拍器音量滑杆",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume-down",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "节拍器音量减小按钮",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume-readout",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "节拍器音量读数",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume-up",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "节拍器音量增大按钮",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume-overflow",
-            ElementKind::Slider,
-            "transport_bar.slint",
-            "节拍器音量滑杆（窄档弹层）",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume-overflow-down",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "节拍器音量减小按钮（窄档弹层）",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume-overflow-readout",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "节拍器音量读数（窄档弹层）",
-            false,
-        );
-        registry.add(
-            "transport-metronome-volume-overflow-up",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "节拍器音量增大按钮（窄档弹层）",
-            false,
-        );
         registry.add_known_absent(
             "transport-metronome-narrow-button",
             ElementKind::Button,
             "节拍器开关：开 / 关 (Cmd/Ctrl+Alt+N)",
             "窄档节拍器键只在已退役的 transport.slint 里，活顶栏入口是 transport-metronome-button",
-        );
-        registry.add(
-            "transport-open-project-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）",
-            false,
-        );
-        registry.add(
-            "transport-save-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "保存工程 (Cmd/Ctrl+S)",
-            false,
-        );
-        registry.add(
-            "workspace-freeze-track-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "冻结/解冻当前轨",
-            false,
-        );
-        registry.add(
-            "workspace-export-wav-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "导出音频 (WAV)...",
-            false,
-        );
-        registry.add(
-            "workspace-export-midi-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "导出 MIDI 文件...",
-            false,
-        );
-        registry.add(
-            "workspace-export-stems-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "导出分轨 (Stems)...",
-            false,
-        );
-        registry.add(
-            "export-stems-overwrite-dialog",
-            ElementKind::Region,
-            "app.slint",
-            "分轨目标文件已存在，确认覆盖层",
-            false,
-        );
-        registry.add(
-            "export-stems-overwrite-confirm",
-            ElementKind::Button,
-            "app.slint",
-            "确认覆盖分轨目标文件",
-            false,
-        );
-        registry.add(
-            "export-stems-overwrite-cancel",
-            ElementKind::Button,
-            "app.slint",
-            "取消覆盖分轨目标文件",
-            false,
-        );
-        registry.add(
-            "transport-bpm-field",
-            ElementKind::TextInput,
-            "transport_bar.slint",
-            "速度 BPM",
-            false,
-        );
-        registry.add(
-            "transport-marker-rename-field",
-            ElementKind::TextInput,
-            "transport_bar.slint",
-            "标记新名称",
-            false,
-        );
-        registry.add(
-            "transport-timecode",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "主时间码：点击编辑输入 (小节:拍 或 时:分:秒)",
-            true,
-        );
-        registry.add(
-            "transport-timecode-readout",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "主时间码读数",
-            true,
-        );
-        registry.add(
-            "transport-timecode-field",
-            ElementKind::TextInput,
-            "transport_bar.slint",
-            "主时间码输入",
-            false,
-        );
-        registry.add(
-            "transport-branch-readout",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "当前分支（只读；分支切换未接线）",
-            false,
-        );
-        registry.add(
-            "transport-tempo-value",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "走带 TEMPO 读数（两位小数）",
-            false,
-        );
-        registry.add(
-            "transport-bpm-integer",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "走带 TEMPO 整数读数",
-            false,
-        );
-        registry.add(
-            "transport-inspector-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "检查器与音色库 [I]",
-            false,
-        );
-        registry.add(
-            "transport-clip-matrix-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "Clip 激发矩阵",
-            false,
-        );
-        registry.add(
-            "ai-drawer",
-            ElementKind::Complementary,
-            "app.slint",
-            "AI 提案抽屉",
-            false,
-        );
-        registry.add(
-            "ai-drawer-close-button",
-            ElementKind::Button,
-            "app.slint",
-            "关闭 AI 提案抽屉",
-            false,
-        );
-        registry.add(
-            "preset-confirm-apply",
-            ElementKind::Button,
-            "left_panel.slint",
-            "确认应用预置",
-            false,
-        );
-        registry.add(
-            "transport-lower-dock-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "统一底栏 (混音控制台/钢琴卷帘) [P / X]",
-            false,
-        );
-        registry.add(
-            "transport-control-room-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "监听控制室与响度计 [F4]",
-            false,
-        );
-        registry.add(
-            "transport-tool-pointer-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "指针选区工具: 选择与移动 [1]",
-            false,
-        );
-        registry.add(
-            "transport-tool-range-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "力度 / 范围工具 [4]",
-            false,
-        );
-        registry.add(
-            "transport-tool-split-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "剃刀切分工具 [3]",
-            false,
-        );
-        registry.add(
-            "transport-tool-draw-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "画笔工具: 绘制音符与自动化 [2 / B]",
-            false,
-        );
-        registry.add(
-            "transport-bpm-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "工程主速度: 点击编辑输入 (20-999, 支持小数)",
-            false,
-        );
-        registry.add(
-            "transport-scale-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "全局工程调式: 点击循环切换",
-            false,
-        );
-        registry.add(
-            "transport-buffer-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "音频缓冲区延迟: 点击热切换 (64/128/512/2048 smp)",
-            false,
-        );
-        registry.add(
-            "transport-persona-default-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "默认工作区",
-            false,
-        );
-        registry.add(
-            "transport-persona-live-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "现场演出模式 (Clip 流)",
-            false,
-        );
-        registry.add(
-            "transport-persona-arrange-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "线性编曲模式 (时间轴流)",
-            false,
-        );
-        registry.add(
-            "transport-persona-mix-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "混音母带模式 (混音控制台流)",
-            false,
-        );
-        registry.add(
-            "transport-command-palette-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "快捷命令面板",
-            false,
-        );
-        registry.add(
-            "transport-hotspots-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "架构透视与热区诊断 [H]",
-            false,
-        );
-        registry.add(
-            "transport-tooltips-toggle-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "悬浮提示: 已开启 / 已关闭 (点击切换) [T]",
-            false,
         );
         registry.add_known_absent(
             "transport-branch-button",
@@ -664,120 +1820,13 @@ impl ElementRegistry {
             "切换 Session / Arrangement (Tab, 仅画布聚焦时)",
             "顶栏没有视图切换键",
         );
-        registry.add(
-            "ai-drawer-open-proposals-button",
-            ElementKind::Button,
-            "app.slint",
-            "打开 AI 提案审核抽屉",
-            false,
-        );
         registry.add_known_absent(
             "transport-ai-drawer-button",
             ElementKind::Button,
             "AI 协作栏抽屉",
             "顶栏没有 AI 抽屉键",
         );
-        registry.add(
-            "transport-overflow-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "顶栏溢出菜单 (⋯)",
-            false,
-        );
-        registry.add(
-            "transport-overflow-scale-row",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "溢出层调式行 (KEY / SCALE)",
-            false,
-        );
-        registry.add(
-            "transport-overflow-buffer-row",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "溢出层缓冲行 (BUFFER)",
-            false,
-        );
-        registry.add(
-            "transport-overflow-dsp-row",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "溢出层 DSP 读数行",
-            false,
-        );
 
-        registry.add(
-            "splitter-workspace-console",
-            ElementKind::Slider,
-            "app.slint",
-            "主工作区与底部控制台的分割线 (200–480px)",
-            false,
-        );
-
-        registry.add(
-            "status-bar",
-            ElementKind::ContentInfo,
-            "status_bar.slint",
-            "状态栏",
-            false,
-        );
-        registry.add(
-            "status-bar-selection",
-            ElementKind::Text,
-            "status_bar.slint",
-            "选区信息",
-            true,
-        );
-        registry.add(
-            "status-bar-chord",
-            ElementKind::Text,
-            "status_bar.slint",
-            "和弦识别（当前版本无读数）",
-            true,
-        );
-        registry.add(
-            "status-bar-shortcut-tip",
-            ElementKind::Text,
-            "status_bar.slint",
-            "快捷键提示",
-            false,
-        );
-        registry.add(
-            "status-bar-save-status",
-            ElementKind::Text,
-            "status_bar.slint",
-            "最近一次保存工程的结果",
-            true,
-        );
-        registry.add(
-            "status-bar-device",
-            ElementKind::Text,
-            "status_bar.slint",
-            "音频配置与性能目标",
-            true,
-        );
-
-        registry.add(
-            "silence-checklist-dialog",
-            ElementKind::Region,
-            "dialogs/silence_checklist.slint",
-            "静音排查清单",
-            false,
-        );
-        registry.add(
-            "silence-checklist-panel",
-            ElementKind::Region,
-            "dialogs/silence_checklist.slint",
-            "静音排查清单面板",
-            false,
-        );
-        registry.add(
-            "silence-checklist-refresh-button",
-            ElementKind::Button,
-            "dialogs/silence_checklist.slint",
-            "重新检测静音排查清单",
-            false,
-        );
         for row_index in 0..16 {
             registry.add(
                 &format!("silence-check-row-{row_index}"),
@@ -787,169 +1836,7 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "silence-checklist-close-button",
-            ElementKind::Button,
-            "dialogs/silence_checklist.slint",
-            "关闭静音排查清单",
-            false,
-        );
-        registry.add(
-            "mcp-status-panel",
-            ElementKind::Region,
-            "dialogs/mcp_status_panel.slint",
-            "MCP 控制面状态面板",
-            false,
-        );
-        registry.add(
-            "mcp-status-close-button",
-            ElementKind::Button,
-            "dialogs/mcp_status_panel.slint",
-            "关闭 MCP 状态面板",
-            false,
-        );
-        registry.add(
-            "mcp-status-connection-value",
-            ElementKind::Text,
-            "dialogs/mcp_status_panel.slint",
-            "MCP 连接状态",
-            false,
-        );
-        registry.add(
-            "mcp-status-mode-value",
-            ElementKind::Text,
-            "dialogs/mcp_status_panel.slint",
-            "MCP 当前模式",
-            false,
-        );
-        registry.add(
-            "mcp-status-listen-value",
-            ElementKind::Text,
-            "dialogs/mcp_status_panel.slint",
-            "MCP 监听状态",
-            false,
-        );
-        registry.add(
-            "mcp-status-activity-value",
-            ElementKind::Text,
-            "dialogs/mcp_status_panel.slint",
-            "MCP 在途请求数",
-            false,
-        );
 
-        registry.add(
-            "engine-error-banner",
-            ElementKind::Banner,
-            "app.slint",
-            "引擎错误横幅",
-            false,
-        );
-
-        registry.add(
-            "toast-banner",
-            ElementKind::Banner,
-            "app.slint",
-            "提示横幅",
-            false,
-        );
-        registry.add(
-            "toast-dismiss-button",
-            ElementKind::Button,
-            "app.slint",
-            "关闭提示",
-            false,
-        );
-        registry.add(
-            "toast-locate-playhead-button",
-            ElementKind::Button,
-            "app.slint",
-            "定位到片段起点",
-            false,
-        );
-
-        registry.add(
-            "ai-rail",
-            ElementKind::Complementary,
-            "app.slint",
-            "AI 协作栏: 意图生成与声学诊断",
-            false,
-        );
-        registry.add(
-            "ai-rail-intent-button",
-            ElementKind::Button,
-            "app.slint",
-            "用自然语言描述编曲意图",
-            false,
-        );
-        registry.add(
-            "ai-rail-diagnose-button",
-            ElementKind::Button,
-            "app.slint",
-            "声学诊断",
-            false,
-        );
-        registry.add(
-            "diagnostics-export-action",
-            ElementKind::Button,
-            "app.slint",
-            "导出工程诊断报告包",
-            false,
-        );
-        registry.add(
-            "ai-rail-musical-pr-button",
-            ElementKind::Button,
-            "app.slint",
-            "打开 AI 编曲提案审核抽屉",
-            false,
-        );
-
-        registry.add(
-            "module-export-midi-button",
-            ElementKind::Button,
-            "console/mixer_console.slint",
-            "导出 MIDI（把当前工程写成 SMF 1 文件）",
-            false,
-        );
-
-        registry.add(
-            "module-open-project-button",
-            ElementKind::Button,
-            "console/mixer_console.slint",
-            "打开工程（在文件对话框里选择 .yeban 工程文件，并替换当前工程）",
-            false,
-        );
-
-        registry.add(
-            "cancel-open-project-button",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "取消打开工程（当前工程一位不动）",
-            false,
-        );
-
-        registry.add(
-            "open-project-loading-row",
-            ElementKind::Region,
-            "lower_dock.slint",
-            "正在打开工程",
-            false,
-        );
-
-        registry.add(
-            "module-new-project-button",
-            ElementKind::Button,
-            "console/mixer_console.slint",
-            "新建工程（在文件对话框里选择保存位置，新建 0 条轨道、1 条主总线的空白工程并替换当前工程）",
-            false,
-        );
-
-        registry.add(
-            "workspace-session-canvas",
-            ElementKind::Main,
-            "workspace/session_view.slint",
-            "Session 触发矩阵",
-            false,
-        );
         for (track_index, track) in view.tracks.iter().enumerate() {
             registry.add(
                 &format!("session-track-{track_index}-header"),
@@ -978,13 +1865,6 @@ impl ElementRegistry {
                 );
             }
         }
-        registry.add(
-            "scene-launch-column-header",
-            ElementKind::Text,
-            "workspace/session_view.slint",
-            "场景一键激发列",
-            false,
-        );
         for (scene_index, scene) in view.scenes.iter().enumerate() {
             registry.add(
                 &format!("scene-launch-{scene_index}-button"),
@@ -1008,84 +1888,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "clip-matrix-scene-count",
-            ElementKind::Text,
-            "clip_matrix.slint",
-            "当前工程场景数",
-            false,
-        );
-        registry.add(
-            "clip-matrix-scene-status",
-            ElementKind::Text,
-            "clip_matrix.slint",
-            "场景启动状态",
-            false,
-        );
-        registry.add(
-            "session-back-to-arrangement-button",
-            ElementKind::Button,
-            "workspace/session_view.slint",
-            "返回编曲 (Back to Arrangement)",
-            false,
-        );
-        registry.add(
-            "session-scene-launch-status",
-            ElementKind::Text,
-            "workspace/session_view.slint",
-            "场景启动状态",
-            false,
-        );
-        registry.add(
-            "session-clip-launch-status",
-            ElementKind::Text,
-            "workspace/session_view.slint",
-            "逐格激发状态",
-            false,
-        );
-        registry.add(
-            "session-track-truncation-note",
-            ElementKind::Text,
-            "workspace/session_view.slint",
-            "Session 轨道列截断报数（还有几轨未显示）",
-            false,
-        );
-
-        registry.add(
-            "inspector-scroll",
-            ElementKind::List,
-            "left_panel.slint",
-            "左栏检查器滚动区",
-            false,
-        );
-        registry.add(
-            "inspector-scroll-bar",
-            ElementKind::Slider,
-            "left_panel.slint",
-            "左栏检查器滚动条轨道",
-            false,
-        );
-        registry.add(
-            "inspector-scroll-thumb",
-            ElementKind::Slider,
-            "left_panel.slint",
-            "左栏检查器滚动条滑块",
-            false,
-        );
-        registry.add(
-            "inspector-scroll-groove",
-            ElementKind::Slider,
-            "left_panel.slint",
-            "左栏检查器滚动条拖动面",
-            false,
-        );
-        registry.add(
-            "inspector-inserts",
-            ElementKind::List,
-            "left_panel.slint",
-            "当前通道 INSERTS 插槽区",
-            false,
-        );
 
         for (id, kind, label) in [
             ("region-loop-card", ElementKind::Region, "片段循环区间"),
@@ -1109,83 +1911,6 @@ impl ElementRegistry {
             registry.add(id, kind, "left_panel.slint", label, false);
         }
 
-        registry.add(
-            "workspace-arrangement-canvas",
-            ElementKind::Main,
-            "arrangement.slint",
-            "Arrangement 线性编曲时间轴",
-            false,
-        );
-        registry.add(
-            "vst3-catalog-title",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "VST3 精选目录标题",
-            false,
-        );
-        registry.add(
-            "vst3-catalog-search",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "VST3 精选搜索框",
-            false,
-        );
-        registry.add(
-            "vst3-catalog-status",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "VST3 精选下载状态（含失败回执）",
-            false,
-        );
-        registry.add(
-            "arr-lanes-flickable",
-            ElementKind::List,
-            "arrangement.slint",
-            "编曲轨道列表滚动区",
-            false,
-        );
-        registry.add(
-            "arr-hscroll-bar",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "编曲区横向滚动条轨道",
-            false,
-        );
-        registry.add(
-            "arr-hscroll-thumb",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "编曲区横向滚动条滑块",
-            false,
-        );
-        registry.add(
-            "arr-hscroll-groove",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "编曲区横向滚动条拖动面",
-            false,
-        );
-        registry.add(
-            "arr-vscroll-bar",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "编曲区纵向滚动条轨道",
-            false,
-        );
-        registry.add(
-            "arr-scroll-thumb",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "编曲区纵向滚动条滑块",
-            false,
-        );
-        registry.add(
-            "arr-scroll-groove",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "编曲区纵向滚动条拖动面",
-            false,
-        );
         for (section_index, section) in view.sections.iter().enumerate() {
             registry.add(
                 &format!("section-{section_index}-card"),
@@ -1202,34 +1927,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "arrangement-ruler",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "小节与拍标尺",
-            false,
-        );
-        registry.add(
-            "arrangement-add-track-top-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "添加新轨道（顶部）",
-            false,
-        );
-        registry.add(
-            "arrangement-add-track-bottom-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "添加新轨道（底部）",
-            false,
-        );
-        registry.add(
-            "arrangement-empty-drop-zone",
-            ElementKind::Button,
-            "arrangement.slint",
-            "双击以新增轨道",
-            false,
-        );
         for (track_index, track) in view.tracks.iter().enumerate() {
             registry.add(
                 &format!("track-{track_index}-header"),
@@ -1334,83 +2031,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "arrangement-playhead",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "走带光标",
-            true,
-        );
-        registry.add(
-            "arrangement-zoom-h-out-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）",
-            false,
-        );
-        registry.add(
-            "arrangement-zoom-h-slider",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "横向缩放",
-            false,
-        );
-        registry.add(
-            "arrangement-zoom-h-in-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）",
-            false,
-        );
-        registry.add(
-            "arrangement-zoom-v-out-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "纵向缩小（Alt+滚轮）",
-            false,
-        );
-        registry.add(
-            "arrangement-zoom-v-slider",
-            ElementKind::Slider,
-            "arrangement.slint",
-            "纵向缩放",
-            false,
-        );
-        registry.add(
-            "arrangement-zoom-v-in-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "纵向放大（Alt+滚轮）",
-            false,
-        );
-        registry.add(
-            "arrangement-zoom-fit-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "全曲总览 Fit Arrangement (Shift+Z)",
-            false,
-        );
-        registry.add(
-            "arrangement-lane-marquee-area",
-            ElementKind::Region,
-            "arrangement.slint",
-            "编曲空车道框选面",
-            false,
-        );
-        registry.add(
-            "track-reorder-insertion-line",
-            ElementKind::Image,
-            "arrangement.slint",
-            "轨道插入位置",
-            true,
-        );
-        registry.add(
-            "clip-drag-target-line",
-            ElementKind::Image,
-            "arrangement.slint",
-            "片段目标轨道",
-            true,
-        );
 
         for lane in &view.automation_lanes {
             registry.add(
@@ -1439,162 +2059,6 @@ impl ElementRegistry {
             );
         }
 
-        registry.add(
-            "song-overview-capture-a-button",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "存 A",
-            false,
-        );
-        registry.add(
-            "song-overview-capture-b-button",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "存 B",
-            false,
-        );
-        registry.add(
-            "song-overview-compare-button",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "对比 A→B",
-            false,
-        );
-        registry.add(
-            "song-overview-ab-status",
-            ElementKind::Text,
-            "workspace/song_overview_panel.slint",
-            "Songmap A/B 对比摘要",
-            false,
-        );
-        registry.add(
-            "song-overview-refresh-trigger",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "刷新总览分析",
-            false,
-        );
-
-        registry.add(
-            "song-overview-panel",
-            ElementKind::Region,
-            "workspace/song_overview_panel.slint",
-            "整曲多层总览图",
-            false,
-        );
-        registry.add(
-            "song-overview-canvas",
-            ElementKind::Image,
-            "workspace/song_overview_panel.slint",
-            "整曲总览图：频率热力图、能量面积与情绪曲线",
-            false,
-        );
-        registry.add(
-            "song-overview-playhead",
-            ElementKind::Slider,
-            "workspace/song_overview_panel.slint",
-            "总览图走带光标",
-            true,
-        );
-        registry.add(
-            "song-overview-viewport",
-            ElementKind::Slider,
-            "workspace/song_overview_panel.slint",
-            "当前编排视口",
-            false,
-        );
-        registry.add(
-            "song-overview-viewport-resize",
-            ElementKind::Slider,
-            "workspace/song_overview_panel.slint",
-            "拖动缩放编排视口",
-            false,
-        );
-        registry.add(
-            "song-overview-hover-readout",
-            ElementKind::Text,
-            "workspace/song_overview_panel.slint",
-            "悬停小节读数",
-            true,
-        );
-        registry.add(
-            "song-overview-density-strip",
-            ElementKind::Image,
-            "workspace/song_overview_panel.slint",
-            "疏密条码与小节标尺",
-            false,
-        );
-        registry.add(
-            "song-overview-layer-tension-pill",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "情绪层开关",
-            false,
-        );
-        registry.add(
-            "song-overview-layer-energy-pill",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "能量层开关",
-            false,
-        );
-        registry.add(
-            "song-overview-layer-bands-pill",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "频段层开关",
-            false,
-        );
-        registry.add(
-            "song-overview-layer-density-pill",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "疏密层开关",
-            false,
-        );
-        registry.add(
-            "song-overview-collapse-button",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "折叠 / 展开总览面板",
-            false,
-        );
-        registry.add(
-            "song-overview-fullscreen-button",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "全屏 / 退出全屏总览面板",
-            false,
-        );
-        registry.add(
-            "song-overview-profile-button",
-            ElementKind::Button,
-            "workspace/song_overview_panel.slint",
-            "曲风预设",
-            false,
-        );
-        registry.add(
-            "song-overview-band-solo-outline",
-            ElementKind::Image,
-            "workspace/song_overview_panel.slint",
-            "独奏频段行",
-            false,
-        );
-        registry.add(
-            "song-overview-panel-analysis-status",
-            ElementKind::Text,
-            "workspace/song_overview_panel.slint",
-            "总览分析状态（纯谱面回退 / 渲染失败原因）",
-            false,
-        );
-
-        registry.add(
-            "console-tab-rail",
-            ElementKind::TabList,
-            "console/console_tabs.slint",
-            "底部控制台标签导轨",
-            false,
-        );
         for tab in CONSOLE_TABS {
             registry.add(
                 &format!("tab-{}-button", tab.name),
@@ -1604,21 +2068,7 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "console-maximize-button",
-            ElementKind::Button,
-            "console/console_tabs.slint",
-            "最大化 / 还原底部控制台",
-            false,
-        );
 
-        registry.add(
-            "piano-roll",
-            ElementKind::Region,
-            "console/piano_roll.slint",
-            "虚拟化钢琴卷帘",
-            false,
-        );
         for (tool_index, name) in TOOL_NAMES.iter().enumerate() {
             registry.add(
                 &format!("piano-roll-tool-{name}-button"),
@@ -1628,27 +2078,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "piano-roll-status",
-            ElementKind::Text,
-            "console/piano_roll.slint",
-            "卷帘吸附与音域状态",
-            false,
-        );
-        registry.add(
-            "piano-roll-bar-ruler",
-            ElementKind::Region,
-            "console/piano_roll.slint",
-            "钢琴卷帘小节与拍号标尺",
-            false,
-        );
-        registry.add(
-            "piano-roll-meter-label",
-            ElementKind::Text,
-            "console/piano_roll.slint",
-            "卷帘拍号读数",
-            false,
-        );
         for (id, label) in [
             ("piano-roll-zoom-h-out", "卷帘横向缩小"),
             ("piano-roll-zoom-h-in", "卷帘横向放大"),
@@ -1664,62 +2093,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "transport-time-signature-button",
-            ElementKind::Button,
-            "transport_bar.slint",
-            "拍号入口",
-            false,
-        );
-        registry.add(
-            "transport-time-signature-value",
-            ElementKind::Text,
-            "transport_bar.slint",
-            "拍号读数",
-            false,
-        );
-        registry.add(
-            "transport-time-signature-field",
-            ElementKind::TextInput,
-            "transport_bar.slint",
-            "拍号输入",
-            false,
-        );
-        registry.add(
-            "arrangement-grid-note-button",
-            ElementKind::Button,
-            "arrangement.slint",
-            "选择编排层网格音符值",
-            false,
-        );
-        registry.add(
-            "arrangement-snap-toggle",
-            ElementKind::Button,
-            "arrangement.slint",
-            "编排层吸附开关",
-            false,
-        );
-        registry.add(
-            "piano-roll-snap-toggle",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "卷帘吸附开关",
-            false,
-        );
-        registry.add(
-            "piano-roll-grid-note-button",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "选择网格音符值",
-            false,
-        );
-        registry.add(
-            "piano-roll-grid-mode-button",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "切换网格修饰",
-            false,
-        );
         for (index, label) in ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"]
             .into_iter()
             .enumerate()
@@ -1732,315 +2105,7 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "piano-roll-keys",
-            ElementKind::List,
-            "console/piano_roll.slint",
-            "钢琴键列",
-            false,
-        );
-        registry.add(
-            "missing-sounds-dialog",
-            ElementKind::Region,
-            "dialogs/missing_sounds_dialog.slint",
-            "缺音源救援面板",
-            false,
-        );
-        registry.add(
-            "missing-sounds-panel",
-            ElementKind::Region,
-            "dialogs/missing_sounds_dialog.slint",
-            "缺音源救援面板主体",
-            false,
-        );
-        registry.add(
-            "missing-sounds-close-button",
-            ElementKind::Button,
-            "dialogs/missing_sounds_dialog.slint",
-            "先不管，关掉",
-            false,
-        );
-        registry.add(
-            "missing-sounds-later-button",
-            ElementKind::Button,
-            "dialogs/missing_sounds_dialog.slint",
-            "先不管",
-            false,
-        );
-        registry.add(
-            "smart-download-dialog",
-            ElementKind::Region,
-            "dialogs/smart_download_dialog.slint",
-            "智能下载缺失音源对话框",
-            false,
-        );
-        registry.add(
-            "smart-download-confirm",
-            ElementKind::Button,
-            "dialogs/smart_download_dialog.slint",
-            "确定（一次下完缺失音源）",
-            false,
-        );
-        registry.add(
-            "smart-download-cancel",
-            ElementKind::Button,
-            "dialogs/smart_download_dialog.slint",
-            "取消（回手工救援页）/ 停止下载",
-            false,
-        );
-        registry.add(
-            "smart-download-enable",
-            ElementKind::Switch,
-            "dialogs/smart_download_dialog.slint",
-            "启用智能下载",
-            false,
-        );
-        registry.add(
-            "export-wav-measurement",
-            ElementKind::Text,
-            "dialogs/export_wav_dialog.slint",
-            "导出实测：真峰值 / 积分响度 / LRA",
-            false,
-        );
-        registry.add(
-            "otcp-dialog",
-            ElementKind::Region,
-            "dialogs/otcp_dialog.slint",
-            "音高校正 (OTCP)",
-            false,
-        );
-        registry.add(
-            "otcp-close-button",
-            ElementKind::Button,
-            "dialogs/otcp_dialog.slint",
-            "关闭",
-            false,
-        );
-        registry.add(
-            "otcp-job-id-input",
-            ElementKind::TextInput,
-            "dialogs/otcp_dialog.slint",
-            "OTCP 任务号",
-            false,
-        );
-        registry.add(
-            "otcp-key-root-input",
-            ElementKind::TextInput,
-            "dialogs/otcp_dialog.slint",
-            "OTCP keyRoot",
-            false,
-        );
-        registry.add(
-            "otcp-scale-input",
-            ElementKind::TextInput,
-            "dialogs/otcp_dialog.slint",
-            "OTCP scale",
-            false,
-        );
-        registry.add(
-            "otcp-mode-input",
-            ElementKind::TextInput,
-            "dialogs/otcp_dialog.slint",
-            "OTCP mode",
-            false,
-        );
-        registry.add(
-            "otcp-tuning-hz-input",
-            ElementKind::TextInput,
-            "dialogs/otcp_dialog.slint",
-            "OTCP tuningHz",
-            false,
-        );
-        registry.add(
-            "otcp-submit-button",
-            ElementKind::Button,
-            "dialogs/otcp_dialog.slint",
-            "提交校正",
-            false,
-        );
-        registry.add(
-            "otcp-poll-button",
-            ElementKind::Button,
-            "dialogs/otcp_dialog.slint",
-            "查状态",
-            false,
-        );
-        registry.add(
-            "otcp-notes-button",
-            ElementKind::Button,
-            "dialogs/otcp_dialog.slint",
-            "读音符表",
-            false,
-        );
-        registry.add(
-            "otcp-deliver-button",
-            ElementKind::Button,
-            "dialogs/otcp_dialog.slint",
-            "取交付",
-            false,
-        );
-        registry.add(
-            "otcp-status",
-            ElementKind::Text,
-            "dialogs/otcp_dialog.slint",
-            "OTCP 状态",
-            false,
-        );
-        registry.add(
-            "otcp-notes-table",
-            ElementKind::Region,
-            "dialogs/otcp_dialog.slint",
-            "OTCP 音符表",
-            false,
-        );
-        registry.add(
-            "phase-align-dialog",
-            ElementKind::Region,
-            "dialogs/phase_align_dialog.slint",
-            "自动相位对齐",
-            false,
-        );
-        registry.add(
-            "phase-align-close-button",
-            ElementKind::Button,
-            "dialogs/phase_align_dialog.slint",
-            "关闭",
-            false,
-        );
-        registry.add(
-            "phase-align-reference-input",
-            ElementKind::TextInput,
-            "dialogs/phase_align_dialog.slint",
-            "基准轨",
-            false,
-        );
-        registry.add(
-            "phase-align-target-input",
-            ElementKind::TextInput,
-            "dialogs/phase_align_dialog.slint",
-            "目标轨",
-            false,
-        );
-        registry.add(
-            "phase-align-max-lag-input",
-            ElementKind::TextInput,
-            "dialogs/phase_align_dialog.slint",
-            "maxLagMs",
-            false,
-        );
-        registry.add(
-            "phase-align-apply-checkbox",
-            ElementKind::Switch,
-            "dialogs/phase_align_dialog.slint",
-            "apply",
-            false,
-        );
-        registry.add(
-            "phase-align-run-button",
-            ElementKind::Button,
-            "dialogs/phase_align_dialog.slint",
-            "测量并应用",
-            false,
-        );
-        registry.add(
-            "phase-align-cancel-button",
-            ElementKind::Button,
-            "dialogs/phase_align_dialog.slint",
-            "取消",
-            false,
-        );
-        registry.add(
-            "phase-align-status",
-            ElementKind::Text,
-            "dialogs/phase_align_dialog.slint",
-            "相位对齐状态",
-            false,
-        );
 
-        registry.add(
-            "missing-sounds-candidate",
-            ElementKind::Button,
-            "dialogs/missing_sounds_dialog.slint",
-            "换成或下载这件同类音源",
-            false,
-        );
-        registry.add(
-            "missing-sounds-download-original",
-            ElementKind::Button,
-            "dialogs/missing_sounds_dialog.slint",
-            "下载原音源",
-            false,
-        );
-        registry.add(
-            "missing-sounds-copy-reasons",
-            ElementKind::Button,
-            "dialogs/missing_sounds_dialog.slint",
-            "复制这条轨的完整缺样本原因",
-            false,
-        );
-        registry.add(
-            "missing-sounds-browse",
-            ElementKind::Button,
-            "dialogs/missing_sounds_dialog.slint",
-            "去音源管理",
-            false,
-        );
-        registry.add(
-            "piano-roll-grid",
-            ElementKind::Region,
-            "console/piano_roll.slint",
-            "音符网格画布",
-            false,
-        );
-        registry.add(
-            "module-receipt-line",
-            ElementKind::Banner,
-            "app.slint",
-            "上一步操作的结果",
-            false,
-        );
-        registry.add(
-            "module-receipt-dismiss",
-            ElementKind::Button,
-            "app.slint",
-            "收起这条提示",
-            false,
-        );
-        registry.add(
-            "module-receipt-place-current",
-            ElementKind::Button,
-            "app.slint",
-            "放到当前音频轨",
-            false,
-        );
-        registry.add(
-            "module-receipt-place-new-track",
-            ElementKind::Button,
-            "app.slint",
-            "新建音频轨并放到播放头",
-            false,
-        );
-        registry.add(
-            "module-receipt-open-folder",
-            ElementKind::Button,
-            "app.slint",
-            "打开最近一次分轨导出的输出目录",
-            false,
-        );
-        registry.add(
-            "engine-error-open-sound-library",
-            ElementKind::Button,
-            "app.slint",
-            "去音源管理",
-            false,
-        );
-        registry.add(
-            "piano-roll-scroll-area",
-            ElementKind::Region,
-            "console/piano_roll.slint",
-            "卷帘拖动手势面（按住并水平拖动 ⇒ 报告增量）",
-            false,
-        );
         for (note_index, ulid) in view.note_ulids.iter().enumerate() {
             registry.add(
                 &format!("note-{ulid}-rect"),
@@ -2050,34 +2115,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "piano-roll-velocity-lane",
-            ElementKind::Region,
-            "console/piano_roll.slint",
-            "力度泳道",
-            false,
-        );
-        registry.add(
-            "piano-roll-velocity-number",
-            ElementKind::TextInput,
-            "console/piano_roll.slint",
-            "力度数值输入",
-            false,
-        );
-        registry.add(
-            "pitch-range-down",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "音域下移一个八度",
-            false,
-        );
-        registry.add(
-            "pitch-range-up",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "音域上移一个八度",
-            false,
-        );
         for velocity_index in 0..view.note_ulids.len() {
             registry.add(
                 &format!("velocity-{velocity_index}-bar"),
@@ -2087,42 +2124,7 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "piano-roll-playhead",
-            ElementKind::Slider,
-            "console/piano_roll.slint",
-            "卷帘走带光标",
-            true,
-        );
 
-        registry.add(
-            "mixer-console",
-            ElementKind::Region,
-            "console/mixer_console.slint",
-            "混音控制台",
-            false,
-        );
-        registry.add(
-            "mixer-eq-panel",
-            ElementKind::Region,
-            "lower_dock.slint",
-            "通道 EQ 四段编辑面",
-            false,
-        );
-        registry.add(
-            "mixer-eq-close",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "关闭通道 EQ 编辑面",
-            false,
-        );
-        registry.add(
-            "mixer-eq-enable",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "装入通道 EQ",
-            false,
-        );
         for band in 0..crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() {
             registry.add(
                 &format!("mixer-eq-band-{band}-gain"),
@@ -2315,89 +2317,12 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "mixer-master-strip",
-            ElementKind::GroupBox,
-            "console/mixer_console.slint",
-            "主控通道条",
-            false,
-        );
-        registry.add(
-            "mixer-master-meter",
-            ElementKind::ProgressIndicator,
-            "lower_dock.slint",
-            "主控电平表",
-            true,
-        );
-        registry.add(
-            "mixer-master-fader",
-            ElementKind::Slider,
-            "console/mixer_console.slint",
-            "主控推子",
-            false,
-        );
-        registry.add(
-            "dock-master-fader",
-            ElementKind::Slider,
-            "lower_dock.slint",
-            "主控推子 (下坞)",
-            false,
-        );
-        registry.add(
-            "mixer-master-pan",
-            ElementKind::Slider,
-            "console/mixer_console.slint",
-            "主控声像",
-            false,
-        );
-        registry.add(
-            "mixer-master-mute-button",
-            ElementKind::Button,
-            "console/mixer_console.slint",
-            "主控静音",
-            false,
-        );
-        registry.add(
-            "mixer-master-solo-button",
-            ElementKind::Button,
-            "console/mixer_console.slint",
-            "主控独奏",
-            false,
-        );
-        registry.add(
-            "mixer-master-color-swatch",
-            ElementKind::Image,
-            "console/mixer_console.slint",
-            "主控色标",
-            false,
-        );
 
-        registry.add(
-            "asset-pool-panel",
-            ElementKind::Region,
-            "console/asset_pool_panel.slint",
-            "素材池",
-            false,
-        );
         registry.add(
             "asset-pool-count",
             ElementKind::Text,
             "console/asset_pool_panel.slint",
             &format!("素材 {} 条", view.asset_pool.len()),
-            false,
-        );
-        registry.add(
-            "asset-pool-empty",
-            ElementKind::Text,
-            "console/asset_pool_panel.slint",
-            "尚无素材",
-            false,
-        );
-        registry.add(
-            "asset-pool-import-button",
-            ElementKind::Button,
-            "console/asset_pool_panel.slint",
-            "导入音频（用文件对话框挑一个 WAV 并作为片段导入）",
             false,
         );
         for (index, row) in view.asset_pool.iter().enumerate() {
@@ -2410,13 +2335,6 @@ impl ElementRegistry {
             );
         }
 
-        registry.add(
-            "device-rack",
-            ElementKind::Region,
-            "console/device_rack.slint",
-            "设备机架",
-            false,
-        );
         registry.add(
             "device-rack-track-label",
             ElementKind::Text,
@@ -2431,27 +2349,6 @@ impl ElementRegistry {
             &format!("{} 台设备", view.devices.len()),
             false,
         );
-        registry.add(
-            "device-rack-eq-curve",
-            ElementKind::Image,
-            "console/device_rack.slint",
-            "4 段 EQ 频响曲线",
-            true,
-        );
-        registry.add(
-            "device-eq-low-gain-panel",
-            ElementKind::GroupBox,
-            "console/device_rack.slint",
-            "EQ 低架增益 (eq_low_gain)",
-            false,
-        );
-        registry.add(
-            "device-eq-low-gain-slider",
-            ElementKind::Slider,
-            "console/device_rack.slint",
-            "EQ 低架增益",
-            false,
-        );
         let eq_value_label = if view.device_eq_available() {
             format!("{} dB", view.device_eq_gain_db())
         } else {
@@ -2462,41 +2359,6 @@ impl ElementRegistry {
             ElementKind::Text,
             "console/device_rack.slint",
             &eq_value_label,
-            false,
-        );
-        registry.add(
-            "device-rack-empty",
-            ElementKind::Text,
-            "console/device_rack.slint",
-            "无设备（点上方「装 EQ」或「装混响」）",
-            false,
-        );
-        registry.add(
-            "device-insert-actions",
-            ElementKind::Region,
-            "console/device_rack.slint",
-            "设备与片段操作",
-            false,
-        );
-        registry.add(
-            "device-insert-eq-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "装 EQ",
-            false,
-        );
-        registry.add(
-            "device-insert-reverb-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "装混响",
-            false,
-        );
-        registry.add(
-            "clip-create-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "新建空的 MIDI 片段",
             false,
         );
         let insert_reason_label = if view.device_insert_reason.is_empty() {
@@ -2524,13 +2386,6 @@ impl ElementRegistry {
             false,
         );
         registry.add(
-            "master-device-rack",
-            ElementKind::Region,
-            "console/device_rack.slint",
-            "主总线设备链",
-            false,
-        );
-        registry.add(
             "master-device-track-label",
             ElementKind::Text,
             "console/device_rack.slint",
@@ -2544,27 +2399,6 @@ impl ElementRegistry {
             &format!("{} 台设备", view.master_devices.len()),
             false,
         );
-        registry.add(
-            "master-device-truncation-note",
-            ElementKind::Text,
-            "console/device_rack.slint",
-            "主总线设备链截断报数（还有几台未显示）",
-            false,
-        );
-        registry.add(
-            "master-device-insert-eq-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "给主总线装 EQ",
-            false,
-        );
-        registry.add(
-            "master-device-insert-reverb-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "给主总线装混响",
-            false,
-        );
         let master_insert_reason_label = if view.master_device_insert_reason.is_empty() {
             "给主总线装设备可用（无不可用原因）".to_owned()
         } else {
@@ -2575,27 +2409,6 @@ impl ElementRegistry {
             ElementKind::Text,
             "console/device_rack.slint",
             &master_insert_reason_label,
-            false,
-        );
-        registry.add(
-            "master-device-rack-empty",
-            ElementKind::Text,
-            "console/device_rack.slint",
-            "无设备（点上方「装 EQ」或「装混响」）",
-            false,
-        );
-        registry.add(
-            "master-device-eq-panel",
-            ElementKind::GroupBox,
-            "console/device_rack.slint",
-            "主总线 EQ 低架增益 (eq_low_gain)",
-            false,
-        );
-        registry.add(
-            "master-device-eq-slider",
-            ElementKind::Slider,
-            "console/device_rack.slint",
-            "主总线 EQ 低架增益",
             false,
         );
         let master_eq_value_label = if view.master_device_eq_available() {
@@ -2697,13 +2510,6 @@ impl ElementRegistry {
             false,
         );
         registry.add(
-            "instrument-install-status",
-            ElementKind::Text,
-            "console/device_rack.slint",
-            "装乐器的运行期回执（点击后出现；投影不携带）",
-            false,
-        );
-        registry.add(
             "sample-library-download-button",
             ElementKind::Button,
             "console/device_rack.slint",
@@ -2735,27 +2541,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "instrument-page-prev-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "上一页乐器",
-            false,
-        );
-        registry.add(
-            "instrument-page-next-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "下一页乐器",
-            false,
-        );
-        registry.add(
-            "device-bypass-all-button",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "全部旁通设备链",
-            false,
-        );
         for row in &view.devices {
             let device_index = row.slot_index;
             registry.add(
@@ -2840,40 +2625,12 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "device-plugin-host-placeholder-card",
-            ElementKind::ListItem,
-            "console/device_rack.slint",
-            "商业插件宿主卡片 (v2.0.0, 未实现)",
-            false,
-        );
 
-        registry.add(
-            "send-strip",
-            ElementKind::Region,
-            "console/device_rack.slint",
-            "发送与轨路由",
-            false,
-        );
         registry.add(
             "send-count",
             ElementKind::Text,
             "console/device_rack.slint",
             &format!("{} 条发送", view.sends.len()),
-            false,
-        );
-        registry.add(
-            "send-empty",
-            ElementKind::Text,
-            "console/device_rack.slint",
-            "无发送",
-            false,
-        );
-        registry.add(
-            "send-create-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "新建发送",
             false,
         );
         let dest_label = view.send_aux_names.first().map_or_else(
@@ -2937,13 +2694,6 @@ impl ElementRegistry {
             );
         }
 
-        registry.add(
-            "routing-graph",
-            ElementKind::Region,
-            "console/routing_graph.slint",
-            "路由图",
-            false,
-        );
         for (node_index, node) in view.routing_nodes.iter().enumerate() {
             registry.add(
                 &format!("routing-node-{node_index}-row"),
@@ -3001,13 +2751,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "routing-status",
-            ElementKind::Text,
-            "console/routing_graph.slint",
-            "路由图状态",
-            false,
-        );
 
         registry.add(
             "macro-open-button",
@@ -3017,38 +2760,10 @@ impl ElementRegistry {
             false,
         );
         registry.add(
-            "macro-panel",
-            ElementKind::Region,
-            "dialogs/macro_panel.slint",
-            "宏面板",
-            false,
-        );
-        registry.add(
             "macro-panel-title",
             ElementKind::Text,
             "dialogs/macro_panel.slint",
             &format!("宏面板，{}", view.device_track_label),
-            false,
-        );
-        registry.add(
-            "macro-panel-close-button",
-            ElementKind::Button,
-            "dialogs/macro_panel.slint",
-            "关闭宏面板",
-            false,
-        );
-        registry.add(
-            "macro-panel-export-only",
-            ElementKind::Text,
-            "dialogs/macro_panel.slint",
-            "仅导出：实时监听尚未执行宏",
-            false,
-        );
-        registry.add(
-            "macro-empty-state",
-            ElementKind::Text,
-            "dialogs/macro_panel.slint",
-            "这条轨没有宏",
             false,
         );
         for (macro_index, row) in view.macros.iter().enumerate() {
@@ -3101,55 +2816,6 @@ impl ElementRegistry {
             );
         }
 
-        registry.add(
-            "macro-mapping-editor",
-            ElementKind::Region,
-            "dialogs/macro_panel.slint",
-            "映射编辑",
-            false,
-        );
-        registry.add(
-            "macro-mapping-editor-title",
-            ElementKind::Text,
-            "dialogs/macro_panel.slint",
-            "映射编辑",
-            false,
-        );
-        registry.add(
-            "macro-mapping-add",
-            ElementKind::Button,
-            "dialogs/macro_panel.slint",
-            "新增映射",
-            false,
-        );
-        registry.add(
-            "macro-mapping-close",
-            ElementKind::Button,
-            "dialogs/macro_panel.slint",
-            "关闭映射编辑",
-            false,
-        );
-        registry.add(
-            "macro-mapping-status",
-            ElementKind::Text,
-            "dialogs/macro_panel.slint",
-            "映射编辑状态",
-            false,
-        );
-        registry.add(
-            "macro-mapping-picker-title",
-            ElementKind::Text,
-            "dialogs/macro_panel.slint",
-            "选择映射目标",
-            false,
-        );
-        registry.add(
-            "macro-mapping-picker-empty",
-            ElementKind::Text,
-            "dialogs/macro_panel.slint",
-            "没有可映射的目标",
-            false,
-        );
         for mapping_index in 0..crate::bridge::MACRO_MAPPING_EDITOR_ROWS {
             registry.add(
                 &format!("macro-mapping-{mapping_index}-target"),
@@ -3184,13 +2850,6 @@ impl ElementRegistry {
         }
 
         registry.add(
-            "track-routing-panel",
-            ElementKind::Region,
-            "console/device_rack.slint",
-            "轨与路由",
-            false,
-        );
-        registry.add(
             "track-routing-count",
             ElementKind::Text,
             "console/device_rack.slint",
@@ -3202,34 +2861,6 @@ impl ElementRegistry {
             ElementKind::Text,
             "console/device_rack.slint",
             &view.master_bus_label,
-            false,
-        );
-        registry.add(
-            "track-create-midi-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "新建 MIDI 轨",
-            false,
-        );
-        registry.add(
-            "track-create-audio-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "新建音频轨",
-            false,
-        );
-        registry.add(
-            "track-create-aux-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "新建辅助返回轨",
-            false,
-        );
-        registry.add(
-            "track-delete-button",
-            ElementKind::Button,
-            "console/device_rack.slint",
-            "删除展示轨",
             false,
         );
         let track_delete_reason_label = if view.track_delete_reason.is_empty() {
@@ -3246,27 +2877,6 @@ impl ElementRegistry {
         );
 
         registry.add(
-            "musical-pr-drawer",
-            ElementKind::Region,
-            "dialogs/musical_pr_drawer.slint",
-            "AI 编曲提案审核抽屉",
-            false,
-        );
-        registry.add(
-            "musical-pr-close-button",
-            ElementKind::Button,
-            "dialogs/musical_pr_drawer.slint",
-            "关闭提案抽屉",
-            false,
-        );
-        registry.add(
-            "musical-pr-diff-legend",
-            ElementKind::Text,
-            "dialogs/musical_pr_drawer.slint",
-            "视觉差异图例: 新增 / 删除 / 微调",
-            false,
-        );
-        registry.add(
             "musical-pr-empty-state",
             ElementKind::Text,
             "dialogs/musical_pr_drawer.slint",
@@ -3274,38 +2884,10 @@ impl ElementRegistry {
             false,
         );
         registry.add(
-            "musical-pr-accept-button",
-            ElementKind::Button,
-            "dialogs/musical_pr_drawer.slint",
-            "采纳提案 (Shift+Enter)",
-            false,
-        );
-        registry.add(
-            "musical-pr-reject-button",
-            ElementKind::Button,
-            "dialogs/musical_pr_drawer.slint",
-            "放弃提案",
-            false,
-        );
-        registry.add(
             "musical-pr-resolve-unavailable",
             ElementKind::Text,
             "dialogs/musical_pr_drawer.slint",
             crate::proposals::NO_WRITE_SOURCE_REASON,
-            false,
-        );
-        registry.add(
-            "undo-tree-modal",
-            ElementKind::Region,
-            "dialogs/undo_tree_modal.slint",
-            "编曲线性撤销历史（提交、回滚、分支切换均未接线）",
-            false,
-        );
-        registry.add(
-            "undo-tree-panel",
-            ElementKind::Region,
-            "dialogs/undo_tree_modal.slint",
-            "线性撤销历史面板",
             false,
         );
         for node_index in 0..6 {
@@ -3317,258 +2899,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "undo-tree-commit-model-none-note",
-            ElementKind::Text,
-            "dialogs/undo_tree_modal.slint",
-            "提交 / 回滚 / 分支切换未接线 · commitModel: none",
-            false,
-        );
-        registry.add(
-            "undo-tree-empty-state",
-            ElementKind::Text,
-            "dialogs/undo_tree_modal.slint",
-            "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。",
-            false,
-        );
-        registry.add(
-            "undo-tree-truncation-note",
-            ElementKind::Text,
-            "dialogs/undo_tree_modal.slint",
-            "更早的撤销记录未画出（截断报数）",
-            false,
-        );
-        registry.add(
-            "undo-tree-close-button",
-            ElementKind::Button,
-            "dialogs/undo_tree_modal.slint",
-            "关闭时光机",
-            false,
-        );
-        registry.add(
-            "undo-tree-undo-button",
-            ElementKind::Button,
-            "dialogs/undo_tree_modal.slint",
-            "撤销一步 (Cmd/Ctrl+Z)",
-            false,
-        );
-        registry.add(
-            "undo-tree-redo-button",
-            ElementKind::Button,
-            "dialogs/undo_tree_modal.slint",
-            "重做一步 (Cmd/Ctrl+Shift+Z)",
-            false,
-        );
-        registry.add(
-            "export-wav-dialog",
-            ElementKind::Region,
-            "dialogs/export_wav_dialog.slint",
-            "导出 WAV 对话框",
-            false,
-        );
-        registry.add(
-            "export-wav-panel",
-            ElementKind::Region,
-            "dialogs/export_wav_dialog.slint",
-            "导出 WAV 选项面板",
-            false,
-        );
-        registry.add(
-            "export-wav-close-button",
-            ElementKind::Button,
-            "dialogs/export_wav_dialog.slint",
-            "关闭导出对话框",
-            false,
-        );
-        registry.add(
-            "export-wav-path-input",
-            ElementKind::TextInput,
-            "dialogs/export_wav_dialog.slint",
-            "导出目标路径（留空用默认路径）",
-            false,
-        );
-        registry.add(
-            "export-wav-adm-dir-input",
-            ElementKind::TextInput,
-            "dialogs/export_wav_dialog.slint",
-            "BW64 ADM 目录（留空不写 ADM 块）",
-            false,
-        );
-        registry.add(
-            "export-wav-browse-button",
-            ElementKind::Button,
-            "dialogs/export_wav_dialog.slint",
-            "浏览输出路径（原生保存对话框，只填框不导出）",
-            false,
-        );
-        registry.add(
-            "audio-settings-dialog",
-            ElementKind::Region,
-            "dialogs/audio_settings_dialog.slint",
-            "音频设置弹窗（遮罩层）",
-            false,
-        );
-        registry.add(
-            "audio-settings-panel",
-            ElementKind::Region,
-            "dialogs/audio_settings_dialog.slint",
-            "音频设置面板（设备选择/状态/测试）",
-            false,
-        );
-        registry.add(
-            "audio-output-selector",
-            ElementKind::Combobox,
-            "dialogs/audio_settings_dialog.slint",
-            "输出设备选择（第一项 = 系统默认）",
-            false,
-        );
-        registry.add(
-            "audio-input-selector",
-            ElementKind::Combobox,
-            "dialogs/audio_settings_dialog.slint",
-            "输入设备选择（第一项 = 系统默认）",
-            false,
-        );
-        registry.add(
-            "audio-buffer-size-label",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "缓冲大小标签",
-            false,
-        );
-        registry.add(
-            "audio-buffer-size-selector",
-            ElementKind::Combobox,
-            "dialogs/audio_settings_dialog.slint",
-            "缓冲大小选择（档位 64/128/256/512/1024/2048 帧）",
-            false,
-        );
-        registry.add(
-            "audio-sample-rate-label",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "采样率标签",
-            false,
-        );
-        registry.add(
-            "audio-sample-rate-selector",
-            ElementKind::Combobox,
-            "dialogs/audio_settings_dialog.slint",
-            "采样率选择（首项 = 跟随工程，其后为设备支持的标准率）",
-            false,
-        );
-        registry.add(
-            "audio-sample-rate-text",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "工程/设备采样率读数（宿主供数）",
-            false,
-        );
-        registry.add(
-            "audio-sample-rate-notice",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "采样率不一致提示（一致时为空）",
-            false,
-        );
-        registry.add(
-            "audio-sample-rate-unsupported",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "设备不支持切换采样率文案（可切换时为空）",
-            false,
-        );
-        registry.add(
-            "audio-device-status",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "当前实际打开的输出设备状态行（宿主供数）",
-            false,
-        );
-        registry.add(
-            "audio-input-level-text",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "输入电平读数（dB，面板打开期间由临时输入流喂）",
-            false,
-        );
-        registry.add(
-            "input-monitor-toggle",
-            ElementKind::Button,
-            "input_monitor_bar.slint",
-            "输入监听开关",
-            false,
-        );
-        registry.add(
-            "input-monitor-retry",
-            ElementKind::Button,
-            "input_monitor_bar.slint",
-            "输入设备失败后的重新探测入口",
-            false,
-        );
-        registry.add(
-            "input-monitor-level-text",
-            ElementKind::Text,
-            "input_monitor_bar.slint",
-            "常驻输入监听电平读数",
-            false,
-        );
-        registry.add(
-            "input-monitor-status",
-            ElementKind::Text,
-            "input_monitor_bar.slint",
-            "输入监听状态（开关/未 Arm/设备失败/引擎未接）",
-            false,
-        );
-        registry.add(
-            "audio-input-level-label",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "输入电平标签（T-FIX-153：与读数分行，不再重叠）",
-            false,
-        );
-        registry.add(
-            "audio-input-latency-label",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "输入延迟手填标签（毫秒）",
-            false,
-        );
-        registry.add(
-            "audio-input-latency-field",
-            ElementKind::TextInput,
-            "dialogs/audio_settings_dialog.slint",
-            "输入延迟手填框（毫秒；空串 = 未测量，录音时响亮提示未补偿）",
-            false,
-        );
-        registry.add(
-            "audio-settings-explainer",
-            ElementKind::Text,
-            "dialogs/audio_settings_dialog.slint",
-            "音频设置说明行（T-FIX-153：加高到 84px，长文案不再被裁）",
-            false,
-        );
-        registry.add(
-            "audio-test-tone-button",
-            ElementKind::Button,
-            "dialogs/audio_settings_dialog.slint",
-            "在所选输出设备上播放测试音（1 kHz / −12 dBFS / 约 1 秒）",
-            false,
-        );
-        registry.add(
-            "audio-refresh-devices-button",
-            ElementKind::Button,
-            "dialogs/audio_settings_dialog.slint",
-            "重新枚举音频设备",
-            false,
-        );
-        registry.add(
-            "audio-settings-close-button",
-            ElementKind::Button,
-            "dialogs/audio_settings_dialog.slint",
-            "关闭音频设置面板",
-            false,
-        );
         for (id, kind, label) in [
             (
                 "midi-input-settings-dialog",
@@ -3626,48 +2956,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "export-wav-format-wav",
-            ElementKind::Button,
-            "dialogs/export_wav_dialog.slint",
-            "WAV",
-            false,
-        );
-        registry.add(
-            "export-wav-format-bw64",
-            ElementKind::Button,
-            "dialogs/export_wav_dialog.slint",
-            "BW64",
-            false,
-        );
-        registry.add(
-            "export-wav-sample-rate-input",
-            ElementKind::Combobox,
-            "dialogs/export_wav_dialog.slint",
-            "采样率（auto / 44100 / 48000 / 96000）",
-            false,
-        );
-        registry.add(
-            "export-wav-bit-depth-input",
-            ElementKind::Combobox,
-            "dialogs/export_wav_dialog.slint",
-            "位深（16 / 24 / 32f）",
-            false,
-        );
-        registry.add(
-            "export-wav-seconds-input",
-            ElementKind::TextInput,
-            "dialogs/export_wav_dialog.slint",
-            "导出时长（秒，留空用后端默认）",
-            false,
-        );
-        registry.add(
-            "export-wav-limiter-switch",
-            ElementKind::Switch,
-            "dialogs/export_wav_dialog.slint",
-            "母线限制器（仅本次导出，不进工程）",
-            false,
-        );
         for (id, label) in [
             ("export-wav-range-all", "导出范围：全曲"),
             ("export-wav-range-cycle", "导出范围：当前循环区间"),
@@ -3693,69 +2981,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "export-wav-range-readout",
-            ElementKind::Text,
-            "dialogs/export_wav_dialog.slint",
-            "当前导出范围读数（宿主推导）",
-            false,
-        );
-        registry.add(
-            "export-wav-preflight",
-            ElementKind::Text,
-            "dialogs/export_wav_dialog.slint",
-            "导出前真峰值预检 / 自动限制器读数",
-            false,
-        );
-        registry.add(
-            "export-wav-result",
-            ElementKind::Text,
-            "dialogs/export_wav_dialog.slint",
-            "导出结果：路径 / 范围 / 真峰值 / LUFS / 参数（采样率 / 位深 / 声道 / 帧数）",
-            false,
-        );
-        registry.add(
-            "export-wav-open-folder-button",
-            ElementKind::Button,
-            "dialogs/export_wav_dialog.slint",
-            "打开最近一次成功导出的输出目录",
-            false,
-        );
-        registry.add(
-            "export-wav-options-note",
-            ElementKind::Text,
-            "dialogs/export_wav_dialog.slint",
-            "选项说明：留空或 auto 采用后端默认；非法值不落盘",
-            false,
-        );
-        registry.add(
-            "export-wav-progress",
-            ElementKind::Text,
-            "dialogs/export_wav_dialog.slint",
-            "WAV 导出百分比（导出中且总量已知时显示 N%，否则不创建该节点）",
-            false,
-        );
-        registry.add(
-            "export-wav-run-button",
-            ElementKind::Button,
-            "dialogs/export_wav_dialog.slint",
-            "按当前选项导出 WAV",
-            false,
-        );
-        registry.add(
-            "help-manual-dialog",
-            ElementKind::Region,
-            "dialogs/help_manual.slint",
-            "用户手册对话框",
-            false,
-        );
-        registry.add(
-            "help-manual-panel",
-            ElementKind::Region,
-            "dialogs/help_manual.slint",
-            "用户手册面板",
-            false,
-        );
         for (index, chapter) in crate::manual::CHAPTERS.iter().enumerate() {
             registry.add(
                 &format!("help-manual-chapter-{index}"),
@@ -3765,90 +2990,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "help-manual-close-button",
-            ElementKind::Button,
-            "dialogs/help_manual.slint",
-            "关闭用户手册",
-            false,
-        );
-        registry.add(
-            "help-shortcuts-dialog",
-            ElementKind::Region,
-            "dialogs/help_shortcuts.slint",
-            "快捷键速查对话框",
-            false,
-        );
-        registry.add(
-            "help-shortcuts-panel",
-            ElementKind::Region,
-            "dialogs/help_shortcuts.slint",
-            "快捷键速查面板",
-            false,
-        );
-        registry.add(
-            "help-shortcuts-close-button",
-            ElementKind::Button,
-            "dialogs/help_shortcuts.slint",
-            "关闭快捷键速查",
-            false,
-        );
-        registry.add(
-            "onboarding-overlay",
-            ElementKind::Region,
-            "dialogs/onboarding_overlay.slint",
-            "新手引导",
-            false,
-        );
-        registry.add(
-            "onboarding-card",
-            ElementKind::Region,
-            "dialogs/onboarding_overlay.slint",
-            "新手引导卡片",
-            false,
-        );
-        registry.add(
-            "onboarding-next-button",
-            ElementKind::Button,
-            "dialogs/onboarding_overlay.slint",
-            "引导下一步",
-            false,
-        );
-        registry.add(
-            "onboarding-back-button",
-            ElementKind::Button,
-            "dialogs/onboarding_overlay.slint",
-            "引导上一步",
-            false,
-        );
-        registry.add(
-            "onboarding-skip-button",
-            ElementKind::Button,
-            "dialogs/onboarding_overlay.slint",
-            "跳过引导",
-            false,
-        );
-        registry.add(
-            "onboarding-dismiss-button",
-            ElementKind::Button,
-            "dialogs/onboarding_overlay.slint",
-            "不再显示引导",
-            false,
-        );
-        registry.add(
-            "lessons-drawer",
-            ElementKind::Region,
-            "dialogs/lessons_drawer.slint",
-            "教学课程抽屉",
-            false,
-        );
-        registry.add(
-            "lessons-close-button",
-            ElementKind::Button,
-            "dialogs/lessons_drawer.slint",
-            "关闭教学课程",
-            false,
-        );
         for lesson in crate::lessons::catalog() {
             registry.add(
                 &format!("lesson-row-{}", lesson.id),
@@ -3858,90 +2999,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "lesson-step-progress",
-            ElementKind::Text,
-            "dialogs/lessons_drawer.slint",
-            "实测进度",
-            false,
-        );
-        registry.add(
-            "lesson-feedback",
-            ElementKind::Text,
-            "dialogs/lessons_drawer.slint",
-            "检查反馈",
-            false,
-        );
-        registry.add(
-            "lesson-check-step-button",
-            ElementKind::Button,
-            "dialogs/lessons_drawer.slint",
-            "完成本步（检查）",
-            false,
-        );
-        registry.add(
-            "lesson-exit-button",
-            ElementKind::Button,
-            "dialogs/lessons_drawer.slint",
-            "退出课程",
-            false,
-        );
-        registry.add(
-            "humanize-dialog",
-            ElementKind::Region,
-            "dialogs/humanize_dialog.slint",
-            "人性化 / 量化对话框",
-            false,
-        );
-        registry.add(
-            "humanize-panel",
-            ElementKind::Region,
-            "dialogs/humanize_dialog.slint",
-            "人性化 / 量化选项面板",
-            false,
-        );
-        registry.add(
-            "humanize-close-button",
-            ElementKind::Button,
-            "dialogs/humanize_dialog.slint",
-            "关闭人性化 / 量化对话框",
-            false,
-        );
-        registry.add(
-            "humanize-time-input",
-            ElementKind::TextInput,
-            "dialogs/humanize_dialog.slint",
-            "时值抖动量（ticks，非负整数）",
-            false,
-        );
-        registry.add(
-            "humanize-velocity-input",
-            ElementKind::TextInput,
-            "dialogs/humanize_dialog.slint",
-            "力度抖动量（0..=127）",
-            false,
-        );
-        registry.add(
-            "humanize-seed-input",
-            ElementKind::TextInput,
-            "dialogs/humanize_dialog.slint",
-            "基础种子（缺省工程种子，可显式改）",
-            false,
-        );
-        registry.add(
-            "quantize-grid-selector",
-            ElementKind::Button,
-            "dialogs/humanize_dialog.slint",
-            "量化网格音符值（1/1..1/64）",
-            false,
-        );
-        registry.add(
-            "quantize-grid-mode",
-            ElementKind::Button,
-            "dialogs/humanize_dialog.slint",
-            "量化网格修饰（均分 / 附点 / 三连音）",
-            false,
-        );
         for (index, label) in ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"]
             .into_iter()
             .enumerate()
@@ -3954,76 +3011,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "quantize-swing-input",
-            ElementKind::TextInput,
-            "dialogs/humanize_dialog.slint",
-            "量化摇摆（0..=100%）",
-            false,
-        );
-        registry.add(
-            "quantize-strength-input",
-            ElementKind::TextInput,
-            "dialogs/humanize_dialog.slint",
-            "量化强度（0..=100%，100% = 完全贴格）",
-            false,
-        );
-        registry.add(
-            "humanize-apply-button",
-            ElementKind::Button,
-            "dialogs/humanize_dialog.slint",
-            "应用人性化",
-            false,
-        );
-        registry.add(
-            "quantize-apply-button",
-            ElementKind::Button,
-            "dialogs/humanize_dialog.slint",
-            "应用量化",
-            false,
-        );
-        registry.add(
-            "clear-micro-timing-button",
-            ElementKind::Button,
-            "dialogs/humanize_dialog.slint",
-            "清除微时值（T-FIX-675）",
-            false,
-        );
-        registry.add(
-            "humanize-error-line",
-            ElementKind::Text,
-            "dialogs/humanize_dialog.slint",
-            "人性化 / 量化失败原因（空 = 无失败）",
-            false,
-        );
-        registry.add(
-            "humanize-note-line",
-            ElementKind::Text,
-            "dialogs/humanize_dialog.slint",
-            "基础种子说明：同一基础种子在不同片段上产出相同的抖动序列；按轨派生由引擎接上",
-            false,
-        );
-        registry.add(
-            "drum-gen-dialog",
-            ElementKind::Region,
-            "dialogs/drum_gen_dialog.slint",
-            "鼓机生成对话框",
-            false,
-        );
-        registry.add(
-            "drum-gen-panel",
-            ElementKind::Region,
-            "dialogs/drum_gen_dialog.slint",
-            "鼓机生成面板",
-            false,
-        );
-        registry.add(
-            "drum-gen-close-button",
-            ElementKind::Button,
-            "dialogs/drum_gen_dialog.slint",
-            "关闭鼓机生成对话框",
-            false,
-        );
         for style_index in 0..yeban_theory::factory_drum_style_ids().len() {
             registry.add(
                 &format!("drum-gen-style-{style_index}"),
@@ -4103,195 +3090,6 @@ impl ElementRegistry {
         ] {
             registry.add(id, kind, "dialogs/drum_pattern_dialog.slint", label, false);
         }
-        registry.add(
-            "drum-gen-open-pattern-button",
-            ElementKind::Button,
-            "dialogs/drum_gen_dialog.slint",
-            "打开步进网格",
-            false,
-        );
-        registry.add(
-            "status-bar-marquee-hint",
-            ElementKind::Text,
-            "status_bar.slint",
-            "状态栏框选提示",
-            false,
-        );
-        registry.add(
-            "sfz-load-report-panel",
-            ElementKind::Text,
-            "left_panel.slint",
-            "SFZ 装载报告面板（警告与缺口明细）",
-            false,
-        );
-        registry.add(
-            "module-sfz-details-toggle",
-            ElementKind::Button,
-            "app.slint",
-            "SFZ 装载详情展开开关",
-            false,
-        );
-        registry.add(
-            "module-sfz-details-close",
-            ElementKind::Button,
-            "app.slint",
-            "SFZ 装载详情关闭按钮",
-            false,
-        );
-        registry.add(
-            "drum-gen-complexity-knob",
-            ElementKind::Slider,
-            "dialogs/drum_gen_dialog.slint",
-            "复杂度大旋钮（0..=100，与 drum-gen-complexity-input 双向同步）",
-            false,
-        );
-        registry.add(
-            "drum-gen-intensity-knob",
-            ElementKind::Slider,
-            "dialogs/drum_gen_dialog.slint",
-            "强度大旋钮（0..=100，与 drum-gen-intensity-input 双向同步）",
-            false,
-        );
-        registry.add(
-            "drum-gen-swing-knob",
-            ElementKind::Slider,
-            "dialogs/drum_gen_dialog.slint",
-            "摇摆大旋钮（500..=700，与 drum-gen-swing-input 双向同步）",
-            false,
-        );
-        registry.add(
-            "drum-gen-bars-knob",
-            ElementKind::Slider,
-            "dialogs/drum_gen_dialog.slint",
-            "小节数大旋钮（1..=16，与 drum-gen-bars-input 双向同步）",
-            false,
-        );
-        registry.add(
-            "drum-gen-complexity-input",
-            ElementKind::TextInput,
-            "dialogs/drum_gen_dialog.slint",
-            "复杂度（0..=100，决定音符密度与鬼音）",
-            false,
-        );
-        registry.add(
-            "drum-gen-intensity-input",
-            ElementKind::TextInput,
-            "dialogs/drum_gen_dialog.slint",
-            "强度（0..=100，决定力度层级）",
-            false,
-        );
-        registry.add(
-            "drum-gen-swing-input",
-            ElementKind::TextInput,
-            "dialogs/drum_gen_dialog.slint",
-            "摇摆（千分比 500..=700，选风格时播种为该风格定值）",
-            false,
-        );
-        registry.add(
-            "drum-gen-bars-input",
-            ElementKind::TextInput,
-            "dialogs/drum_gen_dialog.slint",
-            "小节数（1..=16）",
-            false,
-        );
-        registry.add(
-            "drum-gen-seed-input",
-            ElementKind::TextInput,
-            "dialogs/drum_gen_dialog.slint",
-            "基础种子（缺省工程种子；同种子同参数逐字节可复现）",
-            false,
-        );
-        registry.add(
-            "drum-gen-note-line",
-            ElementKind::Text,
-            "dialogs/drum_gen_dialog.slint",
-            "可复现说明：同一种子与参数两次生成，片段逐字节一致",
-            false,
-        );
-        registry.add(
-            "drum-gen-fill-toggle",
-            ElementKind::Button,
-            "dialogs/drum_gen_dialog.slint",
-            "末小节填充开关（开 = 最后一小节换风格填充型）",
-            false,
-        );
-        registry.add(
-            "drum-gen-target-line",
-            ElementKind::Text,
-            "dialogs/drum_gen_dialog.slint",
-            "生成目标轨道（当前 MIDI 轨或新建鼓轨，宿主写明）",
-            false,
-        );
-        registry.add(
-            "drum-gen-selected-summary",
-            ElementKind::Text,
-            "dialogs/drum_gen_dialog.slint",
-            "已选鼓风格摘要",
-            false,
-        );
-        registry.add(
-            "drum-gen-apply-button",
-            ElementKind::Button,
-            "dialogs/drum_gen_dialog.slint",
-            "生成鼓型片段",
-            false,
-        );
-        registry.add(
-            "drum-gen-error-line",
-            ElementKind::Text,
-            "dialogs/drum_gen_dialog.slint",
-            "鼓机生成失败原因（空 = 无失败）",
-            false,
-        );
-        registry.add(
-            "drum-gen-kit-note",
-            ElementKind::Text,
-            "dialogs/drum_gen_dialog.slint",
-            "原声鼓组采样库提示（空 = 电子风格或采样已齐）",
-            false,
-        );
-        registry.add(
-            "drum-gen-receipt-line",
-            ElementKind::Text,
-            "dialogs/drum_gen_dialog.slint",
-            "鼓型生成成功回执（含所选风格与乐句角色；空 = 尚未生成）",
-            false,
-        );
-        registry.add(
-            "template-chooser-dialog",
-            ElementKind::Region,
-            "dialogs/template_chooser.slint",
-            "从模板新建选择器",
-            false,
-        );
-        registry.add(
-            "template-chooser-panel",
-            ElementKind::Region,
-            "dialogs/template_chooser.slint",
-            "模板列表面板",
-            false,
-        );
-        registry.add(
-            "template-chooser-close-button",
-            ElementKind::Button,
-            "dialogs/template_chooser.slint",
-            "关闭模板选择器",
-            false,
-        );
-        registry.add(
-            "template-chooser-list",
-            ElementKind::List,
-            "dialogs/template_chooser.slint",
-            "模板分组列表（工厂 / 我的 → 曲风 → 子曲风 → 模板名）",
-            false,
-        );
-        registry.add(
-            "template-chooser-search-field",
-            ElementKind::TextInput,
-            "dialogs/template_chooser.slint",
-            "模板选择器搜索框（按来源 / 曲风 / 子曲风 / 模板名过滤）",
-            false,
-        );
         for row_index in 0..crate::templates::TEMPLATE_CHOOSER_MAX_ROWS {
             registry.add(
                 &format!("template-row-{row_index}"),
@@ -4353,62 +3151,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "template-chooser-scan-diagnostic",
-            ElementKind::Text,
-            "dialogs/template_chooser.slint",
-            "模板扫描诊断（根 / 目录 / 条目读取失败）",
-            false,
-        );
-        registry.add(
-            "template-chooser-empty-state",
-            ElementKind::Text,
-            "dialogs/template_chooser.slint",
-            "还没有任何模板（空态说明）",
-            false,
-        );
-        registry.add(
-            "template-chooser-truncation-note",
-            ElementKind::Text,
-            "dialogs/template_chooser.slint",
-            "未画出的模板行数（如实报数）",
-            false,
-        );
-        registry.add(
-            "startup-chooser-dialog",
-            ElementKind::Region,
-            "dialogs/startup_chooser.slint",
-            "启动工程选择器",
-            false,
-        );
-        registry.add(
-            "startup-chooser-panel",
-            ElementKind::Region,
-            "dialogs/startup_chooser.slint",
-            "启动选择器面板",
-            false,
-        );
-        registry.add(
-            "startup-chooser-errors",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "演示读取失败",
-            false,
-        );
-        registry.add(
-            "startup-chooser-warnings",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "启动选择器警告",
-            false,
-        );
-        registry.add(
-            "startup-chooser-close-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "关闭选择器（保留占位工程）",
-            false,
-        );
         for (nav_id, nav_desc) in [
             ("startup-nav-new", "分类：新建工程"),
             ("startup-nav-recent", "分类：最近"),
@@ -4424,27 +3166,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "startup-chooser-list",
-            ElementKind::List,
-            "dialogs/startup_chooser.slint",
-            "启动选择器条目列表（最近 / 演示 / 模板分组）",
-            false,
-        );
-        registry.add(
-            "startup-chooser-search-field",
-            ElementKind::TextInput,
-            "dialogs/startup_chooser.slint",
-            "启动选择器搜索框（按当前分类的字段过滤）",
-            false,
-        );
-        registry.add(
-            "startup-scan-status",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "启动选择器模板扫描状态文本",
-            false,
-        );
         for row_index in 0..crate::startup_chooser::CHOOSER_MAX_ROWS {
             registry.add(
                 &format!("startup-row-{row_index}"),
@@ -4470,20 +3191,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "startup-demo-view-shelf",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "演示分类视图切换：唱片架",
-            false,
-        );
-        registry.add(
-            "startup-demo-view-stack",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "演示分类视图切换：堆叠",
-            false,
-        );
         for row_index in 0..crate::startup_chooser::CHOOSER_MAX_ROWS {
             registry.add(
                 &format!("startup-stack-info-{row_index}"),
@@ -4493,48 +3200,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "startup-chooser-empty-state",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "当前分类为空（空态说明）",
-            false,
-        );
-        registry.add(
-            "startup-chooser-truncation-note",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "未画出的选择器行数（如实报数）",
-            false,
-        );
-        registry.add(
-            "startup-empty-project",
-            ElementKind::ListItem,
-            "dialogs/startup_chooser.slint",
-            "空工程入口（新建工程分类）",
-            false,
-        );
-        registry.add(
-            "startup-details-toggle",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "展开 / 收起新建工程详情",
-            false,
-        );
-        registry.add(
-            "startup-tempo-input",
-            ElementKind::TextInput,
-            "dialogs/startup_chooser.slint",
-            "新工程速度（BPM）输入",
-            false,
-        );
-        registry.add(
-            "startup-tap-tempo-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "点按测速（Tap Tempo）",
-            false,
-        );
         for step_id in [
             "startup-key-prev-button",
             "startup-key-next-button",
@@ -4560,364 +3225,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        registry.add(
-            "startup-open-existing-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "打开已有工程…（文件选择器）",
-            false,
-        );
-        registry.add(
-            "startup-cancel-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "关闭选择器（保留占位工程）",
-            false,
-        );
-        registry.add(
-            "startup-confirm-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "确认打开 / 创建（主操作）",
-            false,
-        );
-        registry.add(
-            "startup-demo-download-bar",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "演示工程下载条（下什么 / 进度 / 取消 / 失败重试全程可见）",
-            false,
-        );
-        registry.add(
-            "startup-demo-download-progress",
-            ElementKind::ProgressIndicator,
-            "dialogs/startup_chooser.slint",
-            "演示工程下载进度（进度文本与值）",
-            false,
-        );
-        registry.add(
-            "startup-open-progress-bar",
-            ElementKind::ProgressIndicator,
-            "dialogs/startup_chooser.slint",
-            "打开工程进度（读盘 / 解码 / 核对）",
-            false,
-        );
-        registry.add(
-            "startup-open-cancel-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "取消打开工程",
-            false,
-        );
-        registry.add(
-            "startup-demo-confirm-panel",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "演示工程下载确认面板（下载并打开 / 取消）",
-            false,
-        );
-        registry.add(
-            "startup-demo-confirm-download-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "确认下载并打开演示工程",
-            false,
-        );
-        registry.add(
-            "startup-demo-confirm-cancel-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "取消演示工程下载确认",
-            false,
-        );
-        registry.add(
-            "startup-demo-download-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "下载 / 重试演示工程",
-            false,
-        );
-        registry.add(
-            "startup-demo-cancel-download-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "取消演示工程下载",
-            false,
-        );
-        registry.add(
-            "startup-demo-sound-panel",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "演示工程音源补装面板（进度 / 取消 / 失败重试）",
-            false,
-        );
-        registry.add(
-            "startup-demo-sound-progress",
-            ElementKind::ProgressIndicator,
-            "dialogs/startup_chooser.slint",
-            "演示工程音源下载进度（第几件 / 包名 / 已下字节）",
-            false,
-        );
-        registry.add(
-            "startup-demo-sound-error",
-            ElementKind::Text,
-            "dialogs/startup_chooser.slint",
-            "演示工程音源下载失败原因",
-            false,
-        );
-        registry.add(
-            "startup-demo-sound-cancel-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "取消演示工程音源下载",
-            false,
-        );
-        registry.add(
-            "startup-demo-sound-retry-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "重试演示工程音源下载",
-            false,
-        );
-        registry.add(
-            "startup-demo-sound-manual-button",
-            ElementKind::Button,
-            "dialogs/startup_chooser.slint",
-            "手动选择音源（打开工程并进入救援页）",
-            false,
-        );
-        registry.add(
-            "save-as-template-dialog",
-            ElementKind::Region,
-            "dialogs/save_as_template.slint",
-            "另存为模板对话框",
-            false,
-        );
-        registry.add(
-            "save-as-template-panel",
-            ElementKind::Region,
-            "dialogs/save_as_template.slint",
-            "另存为模板面板",
-            false,
-        );
-        registry.add(
-            "save-as-template-close-button",
-            ElementKind::Button,
-            "dialogs/save_as_template.slint",
-            "关闭另存为模板",
-            false,
-        );
-        registry.add(
-            "template-style-input",
-            ElementKind::TextInput,
-            "dialogs/save_as_template.slint",
-            "曲风（一级分类，可填新名新建分类）",
-            false,
-        );
-        registry.add(
-            "template-substyle-input",
-            ElementKind::TextInput,
-            "dialogs/save_as_template.slint",
-            "子曲风（二级分类，可填新名新建分类）",
-            false,
-        );
-        registry.add(
-            "template-name-input",
-            ElementKind::TextInput,
-            "dialogs/save_as_template.slint",
-            "模板名",
-            false,
-        );
-        registry.add(
-            "template-save-hint-line",
-            ElementKind::Text,
-            "dialogs/save_as_template.slint",
-            "已有模板分类提示",
-            false,
-        );
-        registry.add(
-            "template-save-exists-note",
-            ElementKind::Text,
-            "dialogs/save_as_template.slint",
-            "同名模板已存在提示（再点一次才覆盖）",
-            false,
-        );
-        registry.add(
-            "template-save-error-line",
-            ElementKind::Text,
-            "dialogs/save_as_template.slint",
-            "另存为模板失败原因（空 = 无失败）",
-            false,
-        );
-        registry.add(
-            "rename-project-dialog",
-            ElementKind::Region,
-            "dialogs/rename_project_dialog.slint",
-            "重命名工程对话框",
-            false,
-        );
-        registry.add(
-            "rename-project-panel",
-            ElementKind::Region,
-            "dialogs/rename_project_dialog.slint",
-            "重命名工程面板",
-            false,
-        );
-        registry.add(
-            "rename-project-close-button",
-            ElementKind::Button,
-            "dialogs/rename_project_dialog.slint",
-            "关闭重命名工程",
-            false,
-        );
-        registry.add(
-            "rename-project-input",
-            ElementKind::TextInput,
-            "dialogs/rename_project_dialog.slint",
-            "工程标题输入框",
-            false,
-        );
-        registry.add(
-            "rename-project-error",
-            ElementKind::Text,
-            "dialogs/rename_project_dialog.slint",
-            "重命名工程失败原因（空 = 无失败）",
-            false,
-        );
-        registry.add(
-            "rename-project-cancel-button",
-            ElementKind::Button,
-            "dialogs/rename_project_dialog.slint",
-            "取消重命名工程",
-            false,
-        );
-        registry.add(
-            "rename-project-confirm-button",
-            ElementKind::Button,
-            "dialogs/rename_project_dialog.slint",
-            "确认重命名工程",
-            false,
-        );
-        registry.add(
-            "project-info-dialog",
-            ElementKind::Region,
-            "dialogs/project_info_dialog.slint",
-            "工程信息对话框",
-            false,
-        );
-        registry.add(
-            "project-info-panel",
-            ElementKind::Region,
-            "dialogs/project_info_dialog.slint",
-            "工程信息面板",
-            false,
-        );
-        registry.add(
-            "project-info-close-button",
-            ElementKind::Button,
-            "dialogs/project_info_dialog.slint",
-            "关闭工程信息",
-            false,
-        );
-        registry.add(
-            "project-info-author-input",
-            ElementKind::TextInput,
-            "dialogs/project_info_dialog.slint",
-            "作者输入框",
-            false,
-        );
-        registry.add(
-            "project-info-description-input",
-            ElementKind::TextInput,
-            "dialogs/project_info_dialog.slint",
-            "工程描述输入框",
-            false,
-        );
-        registry.add(
-            "project-info-tags-input",
-            ElementKind::TextInput,
-            "dialogs/project_info_dialog.slint",
-            "工程标签输入框（每行一个）",
-            false,
-        );
-        registry.add(
-            "project-info-error",
-            ElementKind::Text,
-            "dialogs/project_info_dialog.slint",
-            "工程信息保存失败原因（空 = 无失败）",
-            false,
-        );
-        registry.add(
-            "project-info-cancel-button",
-            ElementKind::Button,
-            "dialogs/project_info_dialog.slint",
-            "取消工程信息编辑",
-            false,
-        );
-        registry.add(
-            "project-info-confirm-button",
-            ElementKind::Button,
-            "dialogs/project_info_dialog.slint",
-            "确认工程信息编辑",
-            false,
-        );
-        registry.add(
-            "template-save-button",
-            ElementKind::Button,
-            "dialogs/save_as_template.slint",
-            "存为模板（同名时变覆盖确认）",
-            false,
-        );
-        registry.add(
-            "sound-library-dialog",
-            ElementKind::Region,
-            "dialogs/sound_library_dialog.slint",
-            "音源管理对话框",
-            false,
-        );
-        registry.add(
-            "sound-library-panel",
-            ElementKind::Region,
-            "dialogs/sound_library_dialog.slint",
-            "音源管理面板",
-            false,
-        );
-        registry.add(
-            "sound-library-close-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "关闭音源管理",
-            false,
-        );
-        registry.add(
-            "sound-library-status-line",
-            ElementKind::Text,
-            "dialogs/sound_library_dialog.slint",
-            "音源管理状态行（空 = 无消息）",
-            false,
-        );
-
-        registry.add(
-            "dock-master-mono",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "总输出单声道监听切换 [MONO]",
-            false,
-        );
-        registry.add(
-            "dock-master-mute",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "总输出静音 (导出不受影响)",
-            false,
-        );
-        registry.add(
-            "dock-master-solo",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "总输出独奏",
-            false,
-        );
 
         for (id, label) in [
             ("dock-tab-stacked", "设备堆叠"),
@@ -4929,462 +3236,6 @@ impl ElementRegistry {
             registry.add(id, ElementKind::Tab, "lower_dock.slint", label, false);
         }
 
-        registry.add(
-            "dock-insert-eq-button",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "给当前聚焦轨道插入 EQ",
-            false,
-        );
-        registry.add(
-            "dock-insert-reverb-button",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "给当前聚焦轨道插入混响",
-            false,
-        );
-        registry.add(
-            "plugin-panel-open-button",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "插件与 ARA：扫描 / 装载 / 绑定 / 查询 / 渲染",
-            false,
-        );
-        registry.add(
-            "plugin-panel-empty-open-button",
-            ElementKind::Button,
-            "lower_dock.slint",
-            "空设备链的 + 插件入口",
-            false,
-        );
-        registry.add(
-            "plugin-panel-dialog",
-            ElementKind::Region,
-            "dialogs/plugin_panel.slint",
-            "插件与 ARA 面板（隐藏模态）",
-            false,
-        );
-        registry.add(
-            "plugin-panel",
-            ElementKind::Region,
-            "dialogs/plugin_panel.slint",
-            "插件与 ARA 面板主体",
-            false,
-        );
-        registry.add(
-            "plugin-panel-title",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "插件与 ARA 面板标题",
-            false,
-        );
-        registry.add(
-            "plugin-panel-close",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "关闭插件与 ARA 面板",
-            false,
-        );
-        registry.add(
-            "plugin-scan-paths",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "插件扫描路径（每行一条）",
-            false,
-        );
-        registry.add(
-            "plugin-scan-button",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "扫描 VST3 插件",
-            false,
-        );
-        registry.add(
-            "plugin-scan-status",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "插件扫描状态与计数",
-            false,
-        );
-        registry.add(
-            "plugin-jsfx-path",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "ysfx JSFX 文件路径（可选，仅 GUI）",
-            false,
-        );
-        registry.add(
-            "plugin-jsfx-browse",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "选择 ysfx 的 JSFX 文件",
-            false,
-        );
-        registry.add(
-            "plugin-result-line",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "插件装载结果（失败时原文）",
-            false,
-        );
-        registry.add(
-            "plugin-selected-path",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "当前选中的插件路径",
-            false,
-        );
-        registry.add(
-            "plugin-load-button",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "装载选中插件到当前轨",
-            false,
-        );
-        registry.add(
-            "plugin-load-cancel-button",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "取消正在装载的插件",
-            false,
-        );
-        registry.add(
-            "plugin-load-status",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "插件装载中的进度文案",
-            false,
-        );
-        registry.add(
-            "ara-plugin-path",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "ARA 插件路径",
-            false,
-        );
-        registry.add(
-            "ara-wav-path",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "ARA 音频路径",
-            false,
-        );
-        registry.add(
-            "ara-tempo",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "ARA 速度 BPM",
-            false,
-        );
-        registry.add(
-            "ara-loop",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "ARA 循环次数",
-            false,
-        );
-        registry.add(
-            "ara-muted",
-            ElementKind::Switch,
-            "dialogs/plugin_panel.slint",
-            "ARA 静音",
-            false,
-        );
-        registry.add(
-            "ara-bind-button",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "绑定 ARA 会话",
-            false,
-        );
-        registry.add(
-            "ara-bind-cancel-button",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "取消 ARA 绑定",
-            false,
-        );
-        registry.add(
-            "ara-query-button",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "查询选中 ARA 会话",
-            false,
-        );
-        registry.add(
-            "ara-status-line",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "ARA 绑定状态（失败时原文）",
-            false,
-        );
-        registry.add(
-            "ara-query-result",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "ARA 查询结果",
-            false,
-        );
-        registry.add(
-            "ara-out-path",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "ARA 渲染输出路径",
-            false,
-        );
-        registry.add(
-            "ara-block-frames",
-            ElementKind::TextInput,
-            "dialogs/plugin_panel.slint",
-            "ARA 渲染块大小",
-            false,
-        );
-        registry.add(
-            "ara-render-button",
-            ElementKind::Button,
-            "dialogs/plugin_panel.slint",
-            "渲染选中 ARA 会话",
-            false,
-        );
-        registry.add(
-            "ara-render-progress",
-            ElementKind::ProgressIndicator,
-            "dialogs/plugin_panel.slint",
-            "ARA 渲染进度",
-            false,
-        );
-        registry.add(
-            "ara-render-result",
-            ElementKind::Text,
-            "dialogs/plugin_panel.slint",
-            "ARA 渲染结果（失败时原文）",
-            false,
-        );
-
-        registry.add(
-            "preset-library-dialog",
-            ElementKind::Region,
-            "dialogs/preset_library.slint",
-            "原生预制库",
-            false,
-        );
-        registry.add(
-            "preset-library-panel",
-            ElementKind::Region,
-            "dialogs/preset_library.slint",
-            "原生预制库面板",
-            false,
-        );
-        registry.add(
-            "preset-library-close-button",
-            ElementKind::Button,
-            "dialogs/preset_library.slint",
-            "关闭原生预制库",
-            false,
-        );
-        registry.add(
-            "preset-library-bypass-toggle",
-            ElementKind::Button,
-            "dialogs/preset_library.slint",
-            "旁通当前轨预制",
-            false,
-        );
-        registry.add(
-            "preset-save-name-input",
-            ElementKind::TextInput,
-            "dialogs/preset_library.slint",
-            "新预制名称",
-            false,
-        );
-        registry.add(
-            "preset-save-button",
-            ElementKind::Button,
-            "dialogs/preset_library.slint",
-            "另存当前轨为预制",
-            false,
-        );
-        registry.add(
-            "preset-save-scope-track",
-            ElementKind::Button,
-            "dialogs/preset_library.slint",
-            "整轨快照",
-            false,
-        );
-        registry.add(
-            "preset-save-scope-instrument",
-            ElementKind::Button,
-            "dialogs/preset_library.slint",
-            "乐器调优",
-            false,
-        );
-        registry.add(
-            "preset-library-list",
-            ElementKind::List,
-            "dialogs/preset_library.slint",
-            "预制列表",
-            false,
-        );
-        registry.add(
-            "preset-download-sample-library",
-            ElementKind::Button,
-            "dialogs/preset_library.slint",
-            "下载采样库",
-            false,
-        );
-        registry.add(
-            "sound-library-retry-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "重试获取下载目录",
-            false,
-        );
-        registry.add(
-            "sound-library-download-cancel-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "取消下载音源",
-            false,
-        );
-        registry.add(
-            "sound-library-scan-cancel-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "取消正在进行的音源库扫描",
-            false,
-        );
-        registry.add(
-            "sound-library-download-retry-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "下载失败后，再试一次这一件",
-            false,
-        );
-        registry.add(
-            "sound-library-delete-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "删除音源库",
-            false,
-        );
-        registry.add(
-            "sound-library-delete-confirm-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "确认删除音源库",
-            false,
-        );
-        registry.add(
-            "sound-library-delete-cancel-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "取消删除音源库",
-            false,
-        );
-        registry.add(
-            "sound-library-doctor-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "SFZ 体检（非官方库待检时出现）",
-            false,
-        );
-        registry.add(
-            "sound-library-doctor-confirm-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "确认开始 SFZ 体检",
-            false,
-        );
-        registry.add(
-            "sound-library-doctor-decline-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "不用了（拒绝 SFZ 体检，不再提示）",
-            false,
-        );
-        registry.add(
-            "sound-library-doctor-cancel-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "取消正在跑的 SFZ 体检（只在体检进行中出现）",
-            false,
-        );
-        registry.add(
-            "sound-library-download-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "下载音源包",
-            false,
-        );
-        registry.add(
-            "sound-library-pause-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "暂停下载（保留断点）",
-            false,
-        );
-        registry.add(
-            "sound-library-resume-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "继续下载（从断点续传）",
-            false,
-        );
-        registry.add(
-            "sound-library-cancel-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "取消下载（删除断点）",
-            false,
-        );
-        registry.add(
-            "sound-library-use-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "用这件音源到当前轨",
-            false,
-        );
-        registry.add(
-            "sound-library-search-input",
-            ElementKind::TextInput,
-            "dialogs/sound_library_dialog.slint",
-            "搜索音源输入框",
-            false,
-        );
-        registry.add(
-            "sound-library-download-all-button",
-            ElementKind::Button,
-            "dialogs/sound_library_dialog.slint",
-            "下载全部内置音源",
-            false,
-        );
-        registry.add(
-            "piano-roll-context-menu-humanize",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "卷帘右键菜单：人性化…",
-            false,
-        );
-        registry.add(
-            "piano-roll-context-menu-quantize",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "卷帘右键菜单：量化…",
-            false,
-        );
-        registry.add(
-            "piano-roll-context-menu-channel-up",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "卷帘右键菜单：通道 +1",
-            false,
-        );
-        registry.add(
-            "piano-roll-context-menu-channel-down",
-            ElementKind::Button,
-            "console/piano_roll.slint",
-            "卷帘右键菜单：通道 -1",
-            false,
-        );
         for (id, label) in [
             (
                 "arrangement-track-context-arm",
@@ -5493,34 +3344,6 @@ impl ElementRegistry {
         ] {
             registry.add(id, ElementKind::Button, "arrangement.slint", label, false);
         }
-        registry.add(
-            "arrangement-track-rename-input",
-            ElementKind::TextInput,
-            "arrangement.slint",
-            "编曲轨道头内联重命名输入",
-            false,
-        );
-        registry.add(
-            "arrangement-clip-context-rename",
-            ElementKind::Button,
-            "arrangement.slint",
-            "编曲片段右键菜单：重命名片段",
-            false,
-        );
-        registry.add(
-            "arrangement-clip-rename-input",
-            ElementKind::TextInput,
-            "arrangement.slint",
-            "编曲片段内联重命名输入",
-            false,
-        );
-        registry.add(
-            "arrangement-clip-gain-input",
-            ElementKind::TextInput,
-            "arrangement.slint",
-            "编曲片段右键菜单：片段增益（dB）输入",
-            false,
-        );
 
         registry
     }

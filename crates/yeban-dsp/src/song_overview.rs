@@ -658,17 +658,85 @@ pub fn sensory_roughness(partials: &[(f64, f64)]) -> f32 {
     (sum / ROUGHNESS_REFERENCE).clamp(0.0, 1.0) as f32
 }
 
+/// 预计算 128×128 MIDI 音高对的 6 谐波 Plomp-Levelt 粗糙度核矩阵（代数完全等价于
+/// 逐谐波展开，将每拍 O(N²·36) 双 `libm::exp()` 降为 O(U²) 查表，U ≤ 128）。
+fn midi_roughness_table() -> &'static [[f64; 128]; 128] {
+    static TABLE: std::sync::OnceLock<Box<[[f64; 128]; 128]>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let freqs: [f64; 128] = core::array::from_fn(|m| midi_freq(m as u8));
+        let mut mat = Box::new([[0.0f64; 128]; 128]);
+        let pair_g = |f1: f64, f2: f64| -> f64 {
+            let (f_lo, f_hi) = if f1 < f2 { (f1, f2) } else { (f2, f1) };
+            let delta = f_hi - f_lo;
+            if delta <= 0.0 {
+                return 0.0;
+            }
+            let s = 0.24 / (0.0207 * f_lo + 18.96);
+            let x = s * delta;
+            libm::exp(-3.5 * x) - libm::exp(-5.75 * x)
+        };
+        for m1 in 0..128usize {
+            let f1 = freqs[m1];
+            let mut diag = 0.0f64;
+            for k1 in 1..=6u8 {
+                for k2 in (k1 + 1)..=6u8 {
+                    let a1 = 1.0 / f64::from(k1);
+                    let a2 = 1.0 / f64::from(k2);
+                    diag += a1 * a2 * pair_g(f1 * f64::from(k1), f1 * f64::from(k2));
+                }
+            }
+            mat[m1][m1] = diag;
+            for m2 in (m1 + 1)..128usize {
+                let f2 = freqs[m2];
+                let mut cross = 0.0f64;
+                for k1 in 1..=6u8 {
+                    let a1 = 1.0 / f64::from(k1);
+                    let fk1 = f1 * f64::from(k1);
+                    for k2 in 1..=6u8 {
+                        let a2 = 1.0 / f64::from(k2);
+                        cross += a1 * a2 * pair_g(fk1, f2 * f64::from(k2));
+                    }
+                }
+                mat[m1][m2] = cross;
+                mat[m2][m1] = cross;
+            }
+        }
+        mat
+    })
+}
+
+fn roughness_from_midi_weights(weights: &[f64; 128], active: &[usize]) -> f32 {
+    let table = midi_roughness_table();
+    let mut sum = 0.0f64;
+    for (idx, &m1) in active.iter().enumerate() {
+        let w1 = weights[m1];
+        sum += w1 * w1 * table[m1][m1];
+        let row = &table[m1];
+        for &m2 in &active[idx + 1..] {
+            sum += w1 * weights[m2] * row[m2];
+        }
+    }
+    (sum / ROUGHNESS_REFERENCE).clamp(0.0, 1.0) as f32
+}
+
 /// 一组 MIDI 音高的感官粗糙度（单位力度：每个音符展开为前 6 个谐波，
 #[must_use]
 pub fn roughness_of_midis(midis: &[u8]) -> f32 {
-    let mut partials = Vec::with_capacity(midis.len() * 6);
-    for &midi in midis {
-        let f0 = midi_freq(midi);
-        for k in 1..=6 {
-            partials.push((f0 * f64::from(k), 1.0 / f64::from(k)));
-        }
+    if midis.is_empty() {
+        return 0.0;
     }
-    sensory_roughness(&partials)
+    let mut weights = [0.0f64; 128];
+    let mut active = [0usize; 128];
+    let mut count = 0usize;
+    for &midi in midis {
+        let m = usize::from(midi.min(127));
+        if weights[m] == 0.0 {
+            active[count] = m;
+            count += 1;
+        }
+        weights[m] += 1.0;
+    }
+    roughness_from_midi_weights(&weights, &active[..count])
 }
 
 /// 五度圈质心偏移度（设计稿 §3.3）：12 维音高类别轮廓（按时值 × 力度加权）
@@ -1217,20 +1285,23 @@ fn beat_feature_at(
         }
     };
 
-    let center_active: Vec<&NoteEvent> = pitched
-        .iter()
-        .copied()
-        .filter(|n| n.start_beat <= center && note_end(n) > center)
-        .collect();
-    let mut partials = Vec::with_capacity(center_active.len() * 6);
-    for n in &center_active {
-        let f0 = midi_freq(n.midi);
-        let amp = f64::from(n.velocity) / 127.0;
-        for k in 1..=6 {
-            partials.push((f0 * f64::from(k), amp / f64::from(k)));
+    let mut midi_weights = [0.0f64; 128];
+    let mut active_midis = [0usize; 128];
+    let mut active_midi_count = 0usize;
+    for &n in pitched {
+        if n.start_beat <= center && note_end(n) > center {
+            let m = usize::from(n.midi.min(127));
+            let amp = f64::from(n.velocity) / 127.0;
+            if amp > 0.0 {
+                if midi_weights[m] == 0.0 {
+                    active_midis[active_midi_count] = m;
+                    active_midi_count += 1;
+                }
+                midi_weights[m] += amp;
+            }
         }
     }
-    let roughness = sensory_roughness(&partials);
+    let roughness = roughness_from_midi_weights(&midi_weights, &active_midis[..active_midi_count]);
     let mut profile = [0.0f32; 12];
     for n in &pitched {
         let overlap = note_end(n).min(win_end) - n.start_beat.max(win_start);
