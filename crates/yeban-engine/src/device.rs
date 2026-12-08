@@ -64,6 +64,7 @@ use crate::block::DEFAULT_BLOCK_FRAMES;
 use crate::input_monitor::InputMonitorProducer;
 use crate::record::RecordSender;
 use crate::rt::{EngineRuntime, EngineStats};
+use crate::rt_priority::{RtPriorityProbe, RtPriorityReport, RtPrioritySpec, RtScheduler};
 
 /// 打开流的超时（cpal 0.18 的 `timeout` 参数）。避免设备被独占时无限等待。
 pub const STREAM_OPEN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -2123,6 +2124,8 @@ pub struct OutputStreamHandle {
     /// 只有它才能判定 [`EndpointHealth::DefaultChanged`]：用户点名选了一台设备时，
     /// 系统默认换到别处**不该**把这条流拽走（那正是 T-FIX-71 的承诺）。
     opened_default: bool,
+    /// 回调首帧自检的实时优先级探针（T-FIX-2014087；控制面读）。
+    rt_priority: RtPriorityProbe,
 }
 
 impl OutputStreamHandle {
@@ -2157,6 +2160,16 @@ impl OutputStreamHandle {
     #[must_use]
     pub fn backend_error_counts(&self) -> BackendErrorCounts {
         self.backend_errors.counts()
+    }
+
+    /// 回调线程的实时优先级快照（T-FIX-2014087；控制面低频读，不阻塞回调）。
+    ///
+    /// `Pending` = 回调还没跑第一帧；`Applied` / `Failed` 都是终态。
+    /// `Failed` 必须由控制面响亮记录（`RtPriorityReport::machine_line` +
+    /// `failure` 的 `Display`），⛔ 不静默降级成"看起来在播"。
+    #[must_use]
+    pub fn rt_priority(&self) -> RtPriorityReport {
+        self.rt_priority.report()
     }
 
     /// 启动流（cpal 建的流默认是停止的，必须显式 `play`）。
@@ -2236,6 +2249,7 @@ impl std::fmt::Debug for OutputStreamHandle {
             .field("device_name", &self.device_name)
             .field("negotiated", &self.negotiated)
             .field("backend_errors", &self.backend_errors())
+            .field("rt_priority", &self.rt_priority())
             .finish()
     }
 }
@@ -2647,6 +2661,7 @@ fn open_output_boxed_impl(
         backend_errors: info.backend_errors,
         device_id: info.device_id,
         opened_default: info.opened_default,
+        rt_priority: info.rt_priority,
     })
 }
 
@@ -2658,6 +2673,7 @@ struct StreamInfo {
     backend_errors: Arc<BackendErrorLog>,
     device_id: Option<String>,
     opened_default: bool,
+    rt_priority: RtPriorityProbe,
 }
 
 /// 建流线程产出的**流 + 读数**：流不出后端线程，读数经 channel 送出去。
@@ -2765,6 +2781,39 @@ impl Drop for HostedStream {
     }
 }
 
+/// 回调线程的实时优先级规格：Linux `SCHED_FIFO` 80；macOS 用请求块长换算
+/// `THREAD_TIME_CONSTRAINT_POLICY`（period = 缓冲时长，computation = period/2，
+/// constraint = period，不可抢占）。数值全部显式，macOS 腿不发明"缺省"。
+fn callback_realtime_spec(negotiated: &NegotiatedConfig, block_frames: u32) -> RtPrioritySpec {
+    #[cfg(target_os = "macos")]
+    let macos = {
+        let sample_rate = negotiated.sample_rate.max(1);
+        let block_frames = block_frames.max(1);
+        let period_us = u32::try_from(
+            u64::from(block_frames).saturating_mul(1_000_000) / u64::from(sample_rate),
+        )
+        .unwrap_or(u32::MAX)
+        .max(1);
+        let computation_us = (period_us / 2).max(1);
+        Some(crate::rt_priority::MacosTimeConstraint {
+            period_us,
+            computation_us,
+            constraint_us: period_us,
+            preemptible: false,
+        })
+    };
+    #[cfg(not(target_os = "macos"))]
+    let macos = {
+        let _ = (negotiated, block_frames);
+        None
+    };
+    RtPrioritySpec {
+        scheduler: RtScheduler::Fifo,
+        priority: 80,
+        macos,
+    }
+}
+
 /// 在**后端线程**上完成选设备、协商与建流 —— **Windows 输出腿**（自研 WASAPI，
 /// T-FIX-409）。
 ///
@@ -2806,21 +2855,30 @@ fn open_stream_on_this_thread(
         info.negotiated.sample_rate,
         channels,
     );
+    let rt_priority =
+        RtPriorityProbe::new(callback_realtime_spec(&info.negotiated, want.block_frames));
     let fill: wasapi_output::Fill = if let Some(converter) = converter {
         let mut state = ConvertedOutput::from_converter(runtime, converter, channels);
+        let probe = rt_priority.clone();
         Box::new(move |data: &mut [f32], channels: u16, gap: u64| {
+            probe.attempt_once();
             render_callback_converted_with_gap(&mut state, data, channels, gap);
         })
     } else {
         let mut runtime = *runtime;
+        let probe = rt_priority.clone();
         Box::new(move |data: &mut [f32], channels: u16, gap: u64| {
+            probe.attempt_once();
             render_callback_with_gap(&mut runtime, data, channels, gap);
         })
     };
     let stream = wasapi_output::open(target, fill, backend_errors)?;
     Ok(OpenedStream {
         stream: Hosted::Wasapi(stream),
-        info,
+        info: StreamInfo {
+            rt_priority,
+            ..info
+        },
     })
 }
 
@@ -2869,12 +2927,15 @@ fn open_stream_on_this_thread(
         negotiated.sample_rate,
         negotiated.channels,
     );
+    let rt_priority = RtPriorityProbe::new(callback_realtime_spec(&negotiated, want.block_frames));
     let stream = if let Some(converter) = converter {
         let mut state = ConvertedOutput::from_converter(runtime, converter, channels);
         let mut gap_observer = CallbackGapObserver::new(negotiated.sample_rate);
+        let probe = rt_priority.clone();
         device.build_output_stream::<f32, _, _>(
             stream_config,
             move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                probe.attempt_once();
                 render_callback_converted_observed(
                     &mut state,
                     data,
@@ -2890,9 +2951,11 @@ fn open_stream_on_this_thread(
         )?
     } else {
         let mut gap_observer = CallbackGapObserver::new(negotiated.sample_rate);
+        let probe = rt_priority.clone();
         device.build_output_stream::<f32, _, _>(
             stream_config,
             move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                probe.attempt_once();
                 render_callback_observed(&mut runtime, data, channels, info, &mut gap_observer);
             },
             move |error: cpal::Error| {
@@ -2911,6 +2974,7 @@ fn open_stream_on_this_thread(
             backend_errors,
             device_id,
             opened_default,
+            rt_priority,
         },
     })
 }

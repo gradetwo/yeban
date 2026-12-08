@@ -1948,6 +1948,15 @@ impl EngineHost {
         Some(watch.read().unwrap_or(EndpointHealth::Unknown))
     }
 
+    /// 输出回调线程的实时优先级快照（T-FIX-2014087；控制面读，原子量）。
+    ///
+    /// `None` = 还没有设备腿；`Pending` = 回调还没跑第一帧；失败由控制面
+    /// 按 [`yeban_engine::rt_priority::RtPriorityReport::machine_line`] 响亮记录。
+    #[must_use]
+    pub fn device_rt_priority(&self) -> Option<yeban_engine::rt_priority::RtPriorityReport> {
+        self.device.as_ref().map(OutputStreamHandle::rt_priority)
+    }
+
     /// ⭐ ⭐ **把快照里的待摊平表 arm 成摊平表**（任务单 `#80`：`#79` 登记的
     /// "实时／GUI 播放未接线"那半边）。
     ///

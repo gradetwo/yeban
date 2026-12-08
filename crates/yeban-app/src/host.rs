@@ -7199,13 +7199,47 @@ pub fn audio_device_status_line(
     line
 }
 
+/// 回调实时优先级的状态段（T-FIX-2014087）：用户状态行与控制面日志共用同一份读数。
+///
+/// `Pending` 明确写"等待首帧"，⛔ 不把尚未尝试伪装成已生效；失败把结构化原因原样
+/// 带出来（`PermissionDenied` 的 hint 会点名 `CAP_SYS_NICE` / `RLIMIT_RTPRIO`）。
+fn rt_priority_status_segment(
+    report: Option<yeban_engine::rt_priority::RtPriorityReport>,
+) -> Option<String> {
+    use yeban_engine::rt_priority::{RtPriorityOutcome, RtScheduler};
+    let report = report?;
+    Some(match report.outcome {
+        RtPriorityOutcome::Pending => "回调实时优先级：等待首帧自检".to_owned(),
+        RtPriorityOutcome::Applied => format!(
+            "回调实时优先级：{} {}",
+            match report.scheduler {
+                RtScheduler::Fifo => "FIFO",
+                RtScheduler::RoundRobin => "RR",
+            },
+            report.priority
+        ),
+        RtPriorityOutcome::Failed => {
+            let reason = report
+                .failure
+                .as_ref()
+                .map_or_else(|| "未给原因".to_owned(), ToString::to_string);
+            format!("回调实时优先级失败：{reason}")
+        }
+    })
+}
+
 /// 静音排查清单专用：从引擎宿主的活读数取当前输出状态行。
 ///
 /// 不复用「设置 → 音频」面板的缓存——用户没开过设置面板时那份缓存是空的，
 /// 清单会把明明在响的输出误报成「未检测」。本函数只读引擎，不枚举设备、不改界面。
 fn live_audio_device_status_line(engine: &Rc<RefCell<EngineHost>>) -> String {
     let engine = engine.borrow();
-    audio_device_status_line(engine.device_name(), engine.device_negotiated())
+    let mut line = audio_device_status_line(engine.device_name(), engine.device_negotiated());
+    if let Some(segment) = rt_priority_status_segment(engine.device_rt_priority()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
+    line
 }
 
 /// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
@@ -7642,6 +7676,10 @@ fn apply_device_watch_notice(
         line.push_str(" · ");
         line.push_str(&segment);
     }
+    if let Some(segment) = rt_priority_status_segment(engine_ref.device_rt_priority()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
     if let Some((text, _)) = notice {
         line.push_str(" · ");
         line.push_str(text);
@@ -7677,6 +7715,10 @@ fn refresh_audio_status_line(
     }
     // T-FIX-2003133：后端错误计数进状态行（与 xrun 分开；无设备腿时省略）。
     if let Some(segment) = backend_errors_status_segment(engine.device_backend_errors()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
+    if let Some(segment) = rt_priority_status_segment(engine.device_rt_priority()) {
         line.push_str(" · ");
         line.push_str(&segment);
     }
@@ -12602,6 +12644,9 @@ struct DeviceWatch {
     /// 流其实已经不会出声了）。设备腿在跑时回调一定按块推进量子 ⇒ "量子不动"
     /// 是唯一不依赖后端自报的活性证据。
     stalled: u32,
+    /// 上一次报过的回调实时优先级状态行（T-FIX-2014087）：只在状态变化时打，
+    /// `Pending` 不占日志位；每次成功打开新流时清空，让新流重新报。
+    last_rt_priority: Option<String>,
 }
 
 /// 第 `failures` 次连续失败之后的重试间隔（T-FIX-225）：1 s → 2 s → 4 s … 封顶 30 s。
@@ -12907,6 +12952,8 @@ impl ProductionLoop {
         self.last_device_config = Some(config);
         self.device_watch.failures = 0;
         self.device_watch.next_attempt = None;
+        // 新流 ⇒ 新回调线程，首帧自检要重新上报（旧流的 Applied/Failed 不跨代沿用）。
+        self.device_watch.last_rt_priority = None;
         Ok(opening)
     }
 
@@ -12997,6 +13044,24 @@ impl ProductionLoop {
             } else if let Some(notice) = backend_errors_growth_notice(seen, current) {
                 self.device_watch.backend_errors_seen = current;
                 apply_device_watch_notice(ui, &self.engine, Some(&notice));
+            }
+        }
+        // T-FIX-2014087：回调首帧的实时优先级自检只在终态上报；Pending 不刷日志。
+        // 失败必须同时打机器行与结构化人话（⛔ 不把 EPERM 静默降级成"在播"）。
+        let rt_priority = self.engine.borrow().device_rt_priority();
+        if let Some(report) = rt_priority
+            && !matches!(
+                report.outcome,
+                yeban_engine::rt_priority::RtPriorityOutcome::Pending
+            )
+        {
+            let line = report.machine_line();
+            if self.device_watch.last_rt_priority.as_deref() != Some(line.as_str()) {
+                eprintln!("{line}");
+                if let Some(failure) = &report.failure {
+                    eprintln!("RT-PRIORITY detail: {failure}");
+                }
+                self.device_watch.last_rt_priority = Some(line);
             }
         }
         let config = some_or_return!(self.last_device_attempt.or(self.last_device_config));

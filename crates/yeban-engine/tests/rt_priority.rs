@@ -142,3 +142,78 @@ fn error_display_is_loud_and_actionable() {
     };
     assert!(unsupported.to_string().contains("windows"));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn callback_probe_reports_terminal_state_once() {
+    use yeban_engine::rt_priority::{RtPriorityOutcome, RtPriorityProbe};
+
+    let probe = RtPriorityProbe::new(RtPrioritySpec {
+        scheduler: RtScheduler::Fifo,
+        priority: 0,
+        macos: None,
+    });
+    assert_eq!(probe.report().outcome, RtPriorityOutcome::Pending);
+    probe.attempt_once();
+    let first = probe.report();
+    assert_eq!(first.outcome, RtPriorityOutcome::Failed);
+    assert!(matches!(
+        first.failure,
+        Some(RtPriorityFailure::InvalidPriority { priority: 0, .. })
+    ));
+    assert!(first.machine_line().contains("reason=invalid-priority"));
+
+    // 第二次不得重新尝试/改写终态（回调热路径只读一个 AtomicBool）。
+    probe.attempt_once();
+    assert_eq!(probe.report(), first);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn callback_probe_failure_or_applied_matches_proc_scheduler_policy() {
+    use std::io::Read;
+    use yeban_engine::rt_priority::{RtPriorityOutcome, RtPriorityProbe};
+
+    let handle = std::thread::spawn(|| {
+        // SAFETY: `gettid` 无参数、无指针，返回当前线程 id，不涉及内存安全。
+        let tid = unsafe { libc::syscall(libc::SYS_gettid) } as i32;
+        let probe = RtPriorityProbe::new(RtPrioritySpec {
+            scheduler: RtScheduler::Fifo,
+            priority: 80,
+            macos: None,
+        });
+        probe.attempt_once();
+        let report = probe.report();
+        let mut file = std::fs::File::open(format!("/proc/self/task/{tid}/stat"))
+            .expect("/proc/<tid>/stat must be readable");
+        let mut stat = String::new();
+        file.read_to_string(&mut stat).expect("stat read");
+        let after = stat.rsplit_once(')').expect("stat comm").1;
+        let fields: Vec<&str> = after.split_whitespace().collect();
+        // /proc/<pid>/stat 的 policy 是总第 41 个字段；`after` 从第 3 个字段（state）起。
+        let policy: i32 = fields[38].parse().expect("policy field");
+        (tid, report, policy)
+    });
+    let (tid, report, policy) = handle.join().expect("probe thread");
+    match report.outcome {
+        RtPriorityOutcome::Applied => {
+            assert_eq!(policy, libc::SCHED_FIFO, "tid={tid} 提权后应为 SCHED_FIFO");
+        }
+        RtPriorityOutcome::Failed => {
+            assert!(
+                matches!(
+                    report.failure,
+                    Some(RtPriorityFailure::PermissionDenied { .. })
+                ),
+                "非特权环境只接受结构化 PermissionDenied，got {:?}",
+                report.failure
+            );
+            assert_eq!(
+                policy,
+                libc::SCHED_OTHER,
+                "tid={tid} 被拒后应保持 SCHED_OTHER"
+            );
+        }
+        RtPriorityOutcome::Pending => panic!("attempt_once 后不得仍为 Pending"),
+    }
+}
