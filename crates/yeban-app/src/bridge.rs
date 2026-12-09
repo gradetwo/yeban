@@ -1576,6 +1576,39 @@ pub struct DeviceRowView {
     pub second_writable: Option<DeviceWritableParamView>,
 }
 
+/// 设备行 → 设备卡旋钮模型（与 [`ViewState::device_params`] 同一口径）。
+#[must_use]
+pub fn device_params_for_rows(devices: &[DeviceRowView]) -> Vec<crate::ui::DeviceParamView> {
+    devices
+        .iter()
+        .map(|row| {
+            let first = row.first_writable.as_ref();
+            let second = row.second_writable.as_ref();
+            crate::ui::DeviceParamView {
+                device_id: row.device_id.as_str().into(),
+                name: first.map_or("", |param| param.name.as_str()).into(),
+                label: first.map_or("", |param| param.label.as_str()).into(),
+                value: first.map_or(0.0, |param| param.value),
+                minimum: first.map_or(0.0, |param| param.min),
+                maximum: first.map_or(0.0, |param| param.max),
+                unit: first.map_or("", |param| param.unit.as_str()).into(),
+                value_text: first
+                    .map_or_else(String::new, device_param_value_text)
+                    .into(),
+                second_name: second.map_or("", |param| param.name.as_str()).into(),
+                second_label: second.map_or("", |param| param.label.as_str()).into(),
+                second_value: second.map_or(0.0, |param| param.value),
+                second_minimum: second.map_or(0.0, |param| param.min),
+                second_maximum: second.map_or(0.0, |param| param.max),
+                second_unit: second.map_or("", |param| param.unit.as_str()).into(),
+                second_value_text: second
+                    .map_or_else(String::new, device_param_value_text)
+                    .into(),
+            }
+        })
+        .collect()
+}
+
 impl DeviceRowView {
     /// 一整行无障碍标签：`"{name} · 已旁通/生效"`。
     #[must_use]
@@ -6589,34 +6622,7 @@ impl ViewState {
     /// 设备卡旋钮：每台**第一 / 第二可写且已识别**参数（与 [`Self::device_names`]
     #[must_use]
     pub fn device_params(&self) -> Vec<crate::ui::DeviceParamView> {
-        self.devices
-            .iter()
-            .map(|row| {
-                let first = row.first_writable.as_ref();
-                let second = row.second_writable.as_ref();
-                crate::ui::DeviceParamView {
-                    device_id: row.device_id.as_str().into(),
-                    name: first.map_or("", |param| param.name.as_str()).into(),
-                    label: first.map_or("", |param| param.label.as_str()).into(),
-                    value: first.map_or(0.0, |param| param.value),
-                    minimum: first.map_or(0.0, |param| param.min),
-                    maximum: first.map_or(0.0, |param| param.max),
-                    unit: first.map_or("", |param| param.unit.as_str()).into(),
-                    value_text: first
-                        .map_or_else(String::new, device_param_value_text)
-                        .into(),
-                    second_name: second.map_or("", |param| param.name.as_str()).into(),
-                    second_label: second.map_or("", |param| param.label.as_str()).into(),
-                    second_value: second.map_or(0.0, |param| param.value),
-                    second_minimum: second.map_or(0.0, |param| param.min),
-                    second_maximum: second.map_or(0.0, |param| param.max),
-                    second_unit: second.map_or("", |param| param.unit.as_str()).into(),
-                    second_value_text: second
-                        .map_or_else(String::new, device_param_value_text)
-                        .into(),
-                }
-            })
-            .collect()
+        device_params_for_rows(&self.devices)
     }
 
     view_col!("⭐ T-FIX-2005134：每台外置插件的**延迟读数**（`\"延迟 0 采样\"`；内建设备空串）。"; device_latencies => String; devices | row | row.latency.clone());
@@ -8348,7 +8354,7 @@ fn synth_param_spec(
 /// 设备链 + EQ 旋钮的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
-fn device_rack_projection(
+pub fn device_rack_projection(
     track: Option<&TrackV3>,
 ) -> (String, Vec<DeviceRowView>, Option<DeviceEqView>) {
     let track = some_or_return!(track, ("没有可显示的音轨".to_owned(), Vec::new(), None));

@@ -4465,3 +4465,6 @@ msgstr "El archivo no contiene ninguna <region> (0 regions) y no puede sonar: co
 
 msgid "装载失败：{}{}"
 msgstr "Error al cargar: {}{}"
+
+msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
+msgstr "[Dispositivo] Parámetro no encontrado: {} / {} (la pista actual no tiene destino editable)"

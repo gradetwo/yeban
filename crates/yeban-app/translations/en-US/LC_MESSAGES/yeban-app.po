@@ -4465,3 +4465,6 @@ msgstr "The file contains no <region> (0 regions) and cannot sound: please check
 
 msgid "装载失败：{}{}"
 msgstr "Load failed: {}{}"
+
+msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
+msgstr "[Device] Parameter not found: {} / {} (current track has no writable target)"

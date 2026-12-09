@@ -1622,7 +1622,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 a11y-id: "device-" + idx + "-param-knob";
                                 a11y-label: root.device-params[idx].label;
                                 a11y-value: root.device-params[idx].value + "";
-                                committed(v) => {
+                                changed(v) => {
                                     root.device-param-commit(
                                         root.device-params[idx].device_id,
                                         root.device-params[idx].name,
@@ -1659,7 +1659,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 a11y-id: "device-" + idx + "-param-2-knob";
                                 a11y-label: root.device-params[idx].second_label;
                                 a11y-value: root.device-params[idx].second_value + "";
-                                committed(v) => {
+                                changed(v) => {
                                     root.device-param-commit(
                                         root.device-params[idx].device_id,
                                         root.device-params[idx].second_name,

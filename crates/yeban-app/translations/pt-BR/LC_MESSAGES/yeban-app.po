@@ -4465,3 +4465,6 @@ msgstr "O arquivo não contém nenhuma <region> (0 regions) e não pode soar: ve
 
 msgid "装载失败：{}{}"
 msgstr "Falha ao carregar: {}{}"
+
+msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
+msgstr "[Dispositivo] Parâmetro não encontrado: {} / {} (a faixa atual não tem destino gravável)"

@@ -885,7 +885,112 @@ fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
     crate::bridge::visible_pitch_range_for(roll_base_pitch(ui), ROLL_LANE_COUNT)
 }
 
-/// 把投影状态**单向**注入一个已存在的 `MainWindow`。
+/// 设备插入后的**只投影展示轨设备架**：避免为了多一张卡而重建整份工程视图。
+fn inject_display_device_rack(
+    ui: &MainWindow,
+    label: &str,
+    devices: &[crate::bridge::DeviceRowView],
+    eq: Option<&crate::bridge::DeviceEqView>,
+    insert_available: bool,
+    insert_reason: &str,
+) {
+    let names: Vec<String> = devices.iter().map(|row| row.name.clone()).collect();
+    let ids: Vec<String> = devices.iter().map(|row| row.device_id.clone()).collect();
+    let bypassed: Vec<bool> = devices.iter().map(|row| row.bypassed).collect();
+    let recognised: Vec<String> = devices.iter().map(|row| row.recognised.clone()).collect();
+    let curve_svgs: Vec<String> = devices.iter().map(|row| row.curve_svg.clone()).collect();
+    let live_notes: Vec<String> = devices.iter().map(|row| row.live_note.clone()).collect();
+    let latencies: Vec<String> = devices.iter().map(|row| row.latency.clone()).collect();
+    let unrecognised: Vec<String> = devices.iter().map(|row| row.unrecognised.clone()).collect();
+    let params = crate::bridge::device_params_for_rows(devices);
+    set_str_if_changed(ui.get_device_track_label(), label, |v| {
+        ui.set_device_track_label(v)
+    });
+    write_strings_if_changed(ui.get_device_names(), &names, |model| {
+        ui.set_device_names(model)
+    });
+    write_strings_if_changed(ui.get_device_ids(), &ids, |model| ui.set_device_ids(model));
+    write_slice_if_changed(ui.get_device_bypassed(), &bypassed, |model| {
+        ui.set_device_bypassed(model)
+    });
+    write_strings_if_changed(ui.get_device_recognised(), &recognised, |model| {
+        ui.set_device_recognised(model)
+    });
+    write_strings_if_changed(ui.get_device_curve_svgs(), &curve_svgs, |model| {
+        ui.set_device_curve_svgs(model)
+    });
+    write_strings_if_changed(ui.get_device_live_notes(), &live_notes, |model| {
+        ui.set_device_live_notes(model)
+    });
+    write_strings_if_changed(ui.get_device_latencies(), &latencies, |model| {
+        ui.set_device_latencies(model)
+    });
+    write_strings_if_changed(ui.get_device_unrecognised(), &unrecognised, |model| {
+        ui.set_device_unrecognised(model)
+    });
+    write_slice_if_changed(ui.get_device_params(), &params, |model| {
+        ui.set_device_params(model)
+    });
+    let eq_gain = eq.map_or(0.0, |eq| eq.value_db);
+    set_val_if_changed(ui.get_device_eq_available(), eq.is_some(), |v| {
+        ui.set_device_eq_available(v)
+    });
+    set_val_if_changed(ui.get_device_eq_gain_db(), eq_gain, |v| {
+        ui.set_device_eq_gain_db(v)
+    });
+    if eq.is_some() {
+        set_val_if_changed(ui.get_eq_low_gain_db(), eq_gain, |v| {
+            ui.set_eq_low_gain_db(v)
+        });
+    }
+    set_val_if_changed(
+        ui.get_device_eq_min_db(),
+        eq.map_or(0.0, |eq| eq.min_db),
+        |v| ui.set_device_eq_min_db(v),
+    );
+    set_val_if_changed(
+        ui.get_device_eq_max_db(),
+        eq.map_or(0.0, |eq| eq.max_db),
+        |v| ui.set_device_eq_max_db(v),
+    );
+    set_str_if_changed(
+        ui.get_device_eq_device_id(),
+        eq.map_or("", |eq| eq.device_id.as_str()),
+        |v| ui.set_device_eq_device_id(v),
+    );
+    set_val_if_changed(ui.get_device_insert_available(), insert_available, |v| {
+        ui.set_device_insert_available(v)
+    });
+    set_str_if_changed(ui.get_device_insert_reason(), insert_reason, |v| {
+        ui.set_device_insert_reason(v)
+    });
+}
+
+/// 重新投影展示轨设备架（提交参数/插入设备后的快速路径）。
+fn refresh_display_device_rack(ui: &MainWindow, port: &UndoPort) {
+    if let Some((label, devices, eq, insert_available, insert_reason)) =
+        port.with_project(|project| {
+            let track = display_track(ui, project);
+            let (label, devices, eq) = crate::bridge::device_rack_projection(track);
+            let (insert_available, insert_reason) =
+                crate::bridge::device_insert_availability_on(track);
+            (label, devices, eq, insert_available, insert_reason)
+        })
+    {
+        inject_display_device_rack(
+            ui,
+            &label,
+            &devices,
+            eq.as_ref(),
+            insert_available,
+            &insert_reason,
+        );
+    } else {
+        report_notice(ui, "[设备] 无法读取当前工程，设备架未刷新", true);
+    }
+}
+
+/// 工程投影 → Slint 主窗口（唯一注入入口）。
 pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll_x: f32) {
     set_str_if_changed(ui.get_window_title(), &view.title, |v| {
         ui.set_window_title(v)
@@ -9742,7 +9847,13 @@ fn insert_builtin_device(
             format!("[设备] 已装 {} 到{}", effect.display_name(), target_label),
         );
     }
-    refresh_undo_window(ui, port, true);
+    if matches!(target, DeviceTarget::Master) {
+        // 主总线设备卡不在展示轨设备架里；整份投影虽慢但这条路径不常走。
+        refresh_undo_window(ui, port, true);
+        return;
+    }
+    refresh_undo_window(ui, port, false);
+    refresh_display_device_rack(ui, port);
 }
 
 /// 建一个**空 MIDI 片段**（控制台 Tab 3 的同一面板，任务单 `#163`）的写入面。
@@ -44454,14 +44565,12 @@ fn find_device_param_fallback(
     track: &yeban_model::project::TrackV3,
     dev_lower: &str,
 ) -> Option<(usize, usize, f32)> {
-    if !dev_lower.is_empty()
-        && let Some(found) = track.devices.iter().enumerate().find_map(|(slot, dev)| {
+    if !dev_lower.is_empty() {
+        return track.devices.iter().enumerate().find_map(|(slot, dev)| {
             device_name_matches(&dev.name, dev_lower)
                 .then(|| dev.params.first().map(|p| (slot, 0, p.value)))
                 .flatten()
-        })
-    {
-        return Some(found);
+        });
     }
     track
         .devices
@@ -44747,7 +44856,58 @@ pub fn rewire_aether_actions_after_project_switch(
     wire_aether_actions(ui, port, engine, view, picker);
 }
 
-/// 生产与无头共用的 **Aether 上下文动作层**：把 25 个需要 `UndoPort` /
+/// 设备参数提交的唯一落点：解析目标 → 同值短路 → 提交；未找到目标必须响亮提示。
+pub fn commit_device_param(
+    ui: &MainWindow,
+    port: &UndoPort,
+    device: &str,
+    param: &str,
+    value: f32,
+) -> bool {
+    let preferred = ui.get_selected_track_id();
+    let target = port.with_project(|project| {
+        resolve_device_param_target(
+            project,
+            (!preferred.is_empty()).then_some(preferred.as_str()),
+            device,
+            param,
+        )
+    });
+    let Some(Some((track_id, slot_index, param_index, old_val))) = target else {
+        report_notice(
+            ui,
+            &crate::trf!(
+                "[设备] 参数未找到：{} / {}（当前轨没有可写目标）",
+                device,
+                param
+            ),
+            true,
+        );
+        return false;
+    };
+    if (old_val - value).abs() <= f32::EPSILON {
+        return false;
+    }
+    let op = yeban_model::Op::SetParam {
+        target: yeban_model::project::AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        },
+        old_val,
+        new_val: value,
+    };
+    if let Err(err) = port.commit_ops(now_ms(), "aether: 设备参数", vec![op]) {
+        eprintln!("[yeban-app] aether: 设备参数提交被拒绝：{err}");
+        report_rejected(ui, "设备参数");
+        return false;
+    }
+    refresh_undo_window(ui, port, false);
+    refresh_display_device_rack(ui, port);
+    true
+}
+
+/// 生产与无头共用的 **Aether 上下文动作层**：把需要 `UndoPort` / 引擎的 UI 回调接线。
 pub fn wire_aether_actions(
     ui: &MainWindow,
     port: Rc<UndoPort>,
@@ -45749,29 +45909,7 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         move |device, param, value| {
             let ui = try_upgrade_ui!(w);
-            let preferred = ui.get_selected_track_id();
-            let Some(Some((track_id, slot_index, param_index, old_val))) =
-                port.with_project(|project| {
-                    resolve_device_param_target(
-                        project,
-                        (!preferred.is_empty()).then_some(preferred.as_str()),
-                        device.as_str(),
-                        param.as_str(),
-                    )
-                })
-            else {
-                return;
-            };
-            let op = yeban_model::Op::SetParam {
-                target: yeban_model::project::AutomationTarget::DeviceParam {
-                    track_id,
-                    slot_index,
-                    param_index,
-                },
-                old_val,
-                new_val: value,
-            };
-            aether_commit(&ui, &port, vec![op], "aether: 设备参数");
+            commit_device_param(&ui, &port, device.as_str(), param.as_str(), value);
         }
     });
 

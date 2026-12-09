@@ -4465,3 +4465,6 @@ msgstr "Die Datei enthält keine <region> (0 regions) und kann nicht klingen: Bi
 
 msgid "装载失败：{}{}"
 msgstr "Laden fehlgeschlagen: {}{}"
+
+msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
+msgstr "[Gerät] Parameter nicht gefunden: {} / {} (aktuelle Spur hat kein beschreibbares Ziel)"

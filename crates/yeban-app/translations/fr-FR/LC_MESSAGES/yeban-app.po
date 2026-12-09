@@ -4465,3 +4465,6 @@ msgstr "Le fichier ne contient aucune <region> (0 regions) et ne peut pas sonner
 
 msgid "装载失败：{}{}"
 msgstr "Échec du chargement : {}{}"
+
+msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
+msgstr "[Appareil] Paramètre introuvable : {} / {} (la piste actuelle n'a aucune cible modifiable)"
