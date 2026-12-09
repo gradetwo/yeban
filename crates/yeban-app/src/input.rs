@@ -959,12 +959,6 @@ impl InputContext {
     pub fn resolve_logical(&self, key: LogicalKey, modifiers: Modifiers) -> Resolution {
         use LogicalKey as Key;
 
-        match key {
-            Key::F5 => return Resolution::Action(Action::ShowView(View::Session)),
-            Key::F6 => return Resolution::Action(Action::ShowView(View::Arrangement)),
-            _ => {}
-        }
-
         if self.focus == Focus::TextInput {
             return if self.composing {
                 Resolution::ConsumedByIme
@@ -977,6 +971,16 @@ impl InputContext {
             } else {
                 Resolution::PassThrough
             };
+        }
+
+        // T-FIX-2016150：`F5`/`F6` 必须站在 TextInput 焦点门之后。此前它
+        // 们在门之前直接返回 `ShowView`，输入框聚焦时也会穿透切换主视图，
+        // 打断打字。门后位置与原来完全等价（画布聚焦时任何修饰组合都命中
+        // 视图切换），只是文本聚焦时先被门拦下透传给文本控件。
+        match key {
+            Key::F5 => return Resolution::Action(Action::ShowView(View::Session)),
+            Key::F6 => return Resolution::Action(Action::ShowView(View::Arrangement)),
+            _ => {}
         }
 
         if modifiers.command() {
@@ -1283,6 +1287,93 @@ mod ctrl_s_resolution_tests {
         assert_eq!(
             ctx.resolve_logical(key, mods),
             Resolution::Action(Action::SaveProjectAs)
+        );
+    }
+}
+
+#[cfg(test)]
+mod f5_f6_text_input_focus_tests {
+    //! T-FIX-2016150：`F5`/`F6` 在文本输入框聚焦时必须透传，不得穿透
+    //! 切换主视图；画布聚焦时仍切换视图。
+    //!
+    //! 断点定位（活尖端实测）：`resolve_logical` 开头的 `F5`/`F6` 直返
+    //! `ShowView` 位于 TextInput 焦点门之前，是唯一的门外功能键穿透；
+    //! `F2`/`F3`/`F7`/`F8`/`F9`（末尾裸键臂）与 `F10`（Shift 臂）、
+    //! `Alt+1`/`Alt+2`（Alt 臂）本就都在门后，无同类问题。
+
+    use super::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, View};
+
+    #[test]
+    fn text_input_focus_f5_passes_through() {
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F5, Modifiers::none()),
+            Resolution::PassThrough
+        );
+    }
+
+    #[test]
+    fn text_input_focus_f6_passes_through() {
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F6, Modifiers::none()),
+            Resolution::PassThrough
+        );
+    }
+
+    #[test]
+    fn text_input_focus_f5_consumed_by_ime_while_composing() {
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        ctx.begin_composition();
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F5, Modifiers::none()),
+            Resolution::ConsumedByIme
+        );
+    }
+
+    #[test]
+    fn canvas_focus_f5_shows_session_view() {
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F5, Modifiers::none()),
+            Resolution::Action(Action::ShowView(View::Session))
+        );
+    }
+
+    #[test]
+    fn canvas_focus_f6_shows_arrangement_view() {
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F6, Modifiers::none()),
+            Resolution::Action(Action::ShowView(View::Arrangement))
+        );
+    }
+
+    #[test]
+    fn canvas_focus_f5_with_ctrl_still_shows_session_view() {
+        // 门后位置与原来完全等价：画布聚焦时带修饰的 `F5`/`F6` 也切视图。
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F5, Modifiers::ctrl()),
+            Resolution::Action(Action::ShowView(View::Session))
+        );
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F6, Modifiers::ctrl()),
+            Resolution::Action(Action::ShowView(View::Arrangement))
+        );
+    }
+
+    #[test]
+    fn text_input_focus_f7_still_passes_through() {
+        // 门后同类键回归钉：`F7` 本就在门后，文本聚焦时透传，不切控制台页签。
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::F7, Modifiers::none()),
+            Resolution::PassThrough
         );
     }
 }
