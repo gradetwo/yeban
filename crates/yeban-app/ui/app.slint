@@ -961,6 +961,7 @@ export component MainWindow inherits Window {
     in-out property <int> selected-note-count: 0;
     in-out property <bool> clipboard-has-clip: false;
     in-out property <bool> clipboard-has-notes: false;
+    in-out property <bool> clipboard-has-automation: false;
     in-out property <string> selected-track-id: "";
     in-out property <[string]> selected-ulids: [];
     in-out property <bool> send-create-available: false;
@@ -1633,8 +1634,10 @@ export component MainWindow inherits Window {
             MenuItem {
                 title: root.clipboard-has-notes
                     ? @tr("粘贴音符 (Cmd/Ctrl+V)")
-                    : @tr("粘贴片段 (Cmd/Ctrl+V)");
-                enabled: root.clipboard-has-clip || root.clipboard-has-notes;
+                    : root.clipboard-has-automation
+                        ? @tr("粘贴自动化 (Cmd/Ctrl+V)")
+                        : @tr("粘贴片段 (Cmd/Ctrl+V)");
+                enabled: root.clipboard-has-clip || root.clipboard-has-notes || root.clipboard-has-automation;
                 activated => { root.command-execute("edit-paste"); }
             }
             MenuItem {

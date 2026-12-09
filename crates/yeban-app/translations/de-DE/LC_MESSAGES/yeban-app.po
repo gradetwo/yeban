@@ -201,6 +201,9 @@ msgstr "Noten kopieren (Cmd/Ctrl+C)"
 msgid "粘贴音符 (Cmd/Ctrl+V)"
 msgstr "Noten einfügen (Cmd/Ctrl+V)"
 
+msgid "粘贴自动化 (Cmd/Ctrl+V)"
+msgstr "Automation einfügen (Cmd/Ctrl+V)"
+
 msgid "剪切音符 (Cmd/Ctrl+X)"
 msgstr "Noten ausschneiden (Cmd/Ctrl+X)"
 

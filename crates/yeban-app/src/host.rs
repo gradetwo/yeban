@@ -38679,6 +38679,14 @@ thread_local! {
 }
 
 thread_local! {
+    /// 进程内**自动化**剪贴板：选中轨全部泳道的点集（T-FIX-2016159）。
+    /// 与音符/片段剪贴板互斥：复制任一类即清空其余两类（见 `paste_route`）。
+    static AUTOMATION_CLIPBOARD: std::cell::RefCell<
+        Option<yeban_model::automation_clipboard::AutomationClipboard>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
     /// 剪辑拖动的**组快照**：按下时那一刻选区集里每条摆放的（音轨，摆放身份，起点 tick）。
     static CLIP_DRAG_GROUP: std::cell::RefCell<
         Vec<(
@@ -38767,8 +38775,10 @@ pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProj
     }
     CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(copied));
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     ui.set_clipboard_has_clip(true);
     ui.set_clipboard_has_notes(false);
+    ui.set_clipboard_has_automation(false);
     true
 }
 
@@ -38823,16 +38833,27 @@ pub fn clipboard_copy_from_context(ui: &MainWindow, project: &yeban_model::Yeban
         report_note_clipboard(ui, NoteClipboardVerb::Copy, count);
         return count > 0;
     }
-    let ok = clipboard_copy_selected(ui, project);
-    report_clipboard(ui, ClipboardVerb::Copy, ok);
-    ok
+    if clipboard_copy_selected(ui, project) {
+        report_clipboard(ui, ClipboardVerb::Copy, true);
+        return true;
+    }
+    // 无音符/片段选区时回落自动化：复制选中轨的全部泳道点集（T-FIX-2016159）。
+    // 选中轨无自动化点时 `clipboard_copy_automation` 返回 0，仍走片段失败回执。
+    if clipboard_copy_automation(ui, project) > 0 {
+        return true;
+    }
+    report_clipboard(ui, ClipboardVerb::Copy, false);
+    false
 }
 
-/// 粘贴走音符分支还是片段分支（T-FIX-2015984，ISS-MXFM3IFC-B0727C）。
+/// 粘贴走音符分支、自动化分支还是片段分支（T-FIX-2015984，ISS-MXFM3IFC-B0727C；
+/// 自动化分支由 T-FIX-2016159 追加）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PasteRoute {
     /// 粘贴音符剪贴板里的音符。
     Notes,
+    /// 粘贴自动化剪贴板里的曲线点集。
+    Automation,
     /// 粘贴片段剪贴板里的片段。
     Clip,
 }
@@ -38842,10 +38863,18 @@ pub enum PasteRoute {
 /// 为空时会直接失败返回、永远够不着片段粘贴——Ctrl+V 在片段已复制时仍无
 /// 效果。选区不参与本判据：无选区但音符剪贴板非空时仍走音符分支（既有行
 /// 为），有选区但音符剪贴板为空时一律回落片段分支。
+/// T-FIX-2016159 追加自动化分支：三类剪贴板互斥（复制任一类清空其余两类），
+/// 但判据仍按音符 > 自动化 > 片段的固定优先级分流——双非空（理论上不应
+/// 出现）时保持旧行为（音符优先），自动化非空时进自动化分支。
 #[must_use]
-pub fn paste_route(note_clipboard_non_empty: bool) -> PasteRoute {
+pub fn paste_route(
+    note_clipboard_non_empty: bool,
+    automation_clipboard_non_empty: bool,
+) -> PasteRoute {
     if note_clipboard_non_empty {
         PasteRoute::Notes
+    } else if automation_clipboard_non_empty {
+        PasteRoute::Automation
     } else {
         PasteRoute::Clip
     }
@@ -38859,34 +38888,55 @@ mod paste_route_tests {
     fn empty_note_clipboard_always_falls_back_to_clip_paste() {
         // ISS-MXFM3IFC-B0727C：仅有音符选区、音符剪贴板为空时，Ctrl+V 不得
         // 直接失败，必须回落片段粘贴。
-        assert_eq!(paste_route(false), PasteRoute::Clip);
+        assert_eq!(paste_route(false, false), PasteRoute::Clip);
     }
 
     #[test]
     fn non_empty_note_clipboard_takes_note_branch() {
-        assert_eq!(paste_route(true), PasteRoute::Notes);
+        assert_eq!(paste_route(true, false), PasteRoute::Notes);
+    }
+
+    #[test]
+    fn non_empty_automation_clipboard_takes_automation_branch() {
+        // T-FIX-2016159：音符剪贴板为空、自动化剪贴板非空时走自动化分支。
+        assert_eq!(paste_route(false, true), PasteRoute::Automation);
+    }
+
+    #[test]
+    fn note_branch_wins_when_both_clipboards_non_empty() {
+        // 三类剪贴板互斥，双非空理论上不应出现；一旦出现保持旧行为（音符优先）。
+        assert_eq!(paste_route(true, true), PasteRoute::Notes);
     }
 }
 
-/// 菜单/快捷键共用的粘贴派发：音符剪贴板非空 ⇒ 音符；否则片段
-/// （T-FIX-2015984：仅有音符选区、音符剪贴板为空时回落片段，不再直接失败）。
+/// 菜单/快捷键共用的粘贴派发：音符剪贴板非空 ⇒ 音符；自动化剪贴板非空 ⇒
+/// 自动化；否则片段（T-FIX-2015984：仅有音符选区、音符剪贴板为空时回落片段，
+/// 不再直接失败；T-FIX-2016159 追加自动化分支）。
 pub fn clipboard_paste_from_context(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
-    if paste_route(note_clipboard_has_content()) == PasteRoute::Notes {
-        let count = clipboard_paste_notes(ui, port, project);
-        if count > 0 {
-            report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
-        } else {
-            report_note_paste_failure(ui, note_paste_failure_reason(project, ui));
+    match paste_route(
+        note_clipboard_has_content(),
+        automation_clipboard_has_content(),
+    ) {
+        PasteRoute::Notes => {
+            let count = clipboard_paste_notes(ui, port, project);
+            if count > 0 {
+                report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+            } else {
+                report_note_paste_failure(ui, note_paste_failure_reason(project, ui));
+            }
+            count > 0
         }
-        return count > 0;
+        PasteRoute::Automation => clipboard_paste_automation(ui, port, project) > 0,
+        PasteRoute::Clip => {
+            let ok = clipboard_paste(ui, port, project);
+            report_clipboard(ui, ClipboardVerb::Paste, ok);
+            ok
+        }
     }
-    let ok = clipboard_paste(ui, port, project);
-    report_clipboard(ui, ClipboardVerb::Paste, ok);
-    ok
 }
 
 /// 菜单/快捷键共用的剪切派发：与复制同一选区口径（音符优先，空选回落片段）。
@@ -39202,6 +39252,232 @@ pub fn note_clipboard_has_content() -> bool {
     })
 }
 
+/// 自动化剪贴板是否非空（派发时决定 Paste 是否走自动化分支）。
+#[must_use]
+pub fn automation_clipboard_has_content() -> bool {
+    AUTOMATION_CLIPBOARD.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .is_some_and(|payload| !payload.is_empty())
+    })
+}
+
+/// 复制选中轨的全部自动化泳道点集到自动化剪贴板；返回复制点数（`0` = 选中轨
+/// 不存在 / 是主总线轨 / 没有任何带点的泳道）。复制即清空音符/片段剪贴板
+/// （三类剪贴板互斥，见 `paste_route`）。
+pub fn clipboard_copy_automation(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> usize {
+    let Some(track_id) =
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+    else {
+        return 0;
+    };
+    let Some(payload) =
+        yeban_model::automation_clipboard::automation_copy_payload(project, track_id)
+    else {
+        return 0;
+    };
+    let lanes = payload.lanes.len();
+    let points = payload.point_count();
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(payload));
+    NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_automation(true);
+    ui.set_clipboard_has_notes(false);
+    ui.set_clipboard_has_clip(false);
+    report_automation_clipboard(ui, lanes, points);
+    points
+}
+
+/// 粘贴自动化剪贴板到当前选中轨的播放头（**一次**提交 = 一步撤销；同 tick
+/// 已有点先删后贴）。返回已粘贴点数；`0` = 无剪贴板 / 无目标轨 / 全部拒绝
+/// （拒绝原因已由 toast 提示）。
+pub fn clipboard_paste_automation(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> usize {
+    let Some(payload) = AUTOMATION_CLIPBOARD.with(|cell| cell.borrow().clone()) else {
+        return 0;
+    };
+    let Some(track_id) =
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+    else {
+        report_clipboard(ui, ClipboardVerb::Paste, false);
+        return 0;
+    };
+    if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
+        report_clipboard(ui, ClipboardVerb::Paste, false);
+        return 0;
+    }
+    let plan = yeban_model::automation_clipboard::automation_paste_ops(
+        project,
+        &payload,
+        track_id,
+        playhead_tick(ui),
+    );
+    if plan.ops.is_empty() {
+        report_automation_paste_refused(ui, project, &track_id, &plan.refused);
+        return 0;
+    }
+    if port
+        .commit_ops(now_ms(), "paste automation", plan.ops)
+        .is_err()
+    {
+        report_rejected(ui, "粘贴自动化");
+        return 0;
+    }
+    let pasted_points: usize = plan.pasted.iter().map(|(_, count)| count).sum();
+    report_automation_paste(ui, project, &track_id, pasted_points, &plan.refused);
+    refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
+    pasted_points
+}
+
+/// `clipboard_paste_automation` 的 `UndoPort` 版（`Action::PasteClipboard` 用）。
+pub fn clipboard_paste_automation_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usize {
+    port.with_project(|project| clipboard_paste_automation(ui, port, project))
+        .unwrap_or(0)
+}
+
+/// 自动化复制回执：泳道数与点数（九语，`l9!`）。
+fn report_automation_clipboard(ui: &MainWindow, lanes: usize, points: usize) {
+    let lang = current_language();
+    let text = crate::l9!(lang;
+        format!("[剪贴板] 已复制自动化曲线：{lanes} 条泳道、{points} 个点");
+        format!("[Clipboard] Copied automation curves: {points} points on {lanes} lanes");
+        format!("[Presse-papiers] Courbes d'automatisation copiées : {points} points sur {lanes} pistes");
+        format!("[Portapapeles] Curvas de automatización copiadas: {points} puntos en {lanes} carriles");
+        format!("[Área de transferência] Curvas de automação copiadas: {points} pontos em {lanes} faixas");
+        format!("[クリップボード] オートメーションカーブをコピーしました：{lanes} レーン、{points} ポイント");
+        format!("[클립보드] 오토메이션 커브를 복사했습니다: {lanes}개 레인, {points}개 포인트");
+        format!("[Буфер обмена] Скопированы кривые автоматизации: {points} точек на {lanes} дорожках");
+        format!("[Zwischenablage] Automationskurven kopiert: {points} Punkte auf {lanes} Spuren"));
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 被拒绝泳道的九语标签（目标短名 + 原因；按原因分组，`；`/`, ` 连接）。
+fn automation_refusal_text(
+    project: &yeban_model::YebanProjectV1,
+    dest_track_id: &yeban_model::EntityId,
+    refused: &[yeban_model::automation_clipboard::AutomationPasteRefusal],
+) -> String {
+    use yeban_model::automation_clipboard::AutomationPasteRefusalKind;
+    let lang = current_language();
+    let Some(track) = project.tracks.get(dest_track_id) else {
+        return String::new();
+    };
+    let separator = match lang {
+        crate::cli::Language::ZhCn | crate::cli::Language::JaJp => "、",
+        _ => ", ",
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for kind in [
+        AutomationPasteRefusalKind::CrossTrackUnsupported,
+        AutomationPasteRefusalKind::TargetNotApplicable,
+    ] {
+        let labels: Vec<String> = refused
+            .iter()
+            .filter(|refusal| refusal.kind == kind)
+            .map(|refusal| crate::automation::target_label_in(track, &refusal.target, lang))
+            .collect();
+        if labels.is_empty() {
+            continue;
+        }
+        let joined = labels.join(separator);
+        let reason = match kind {
+            AutomationPasteRefusalKind::CrossTrackUnsupported => crate::l9!(lang;
+                format!("跨轨不支持：{joined}");
+                format!("not supported across tracks: {joined}");
+                format!("non pris en charge entre pistes : {joined}");
+                format!("no compatible entre pistas: {joined}");
+                format!("não suportado entre faixas: {joined}");
+                format!("トラック間では対応していません：{joined}");
+                format!("트랙 간에는 지원되지 않습니다: {joined}");
+                format!("не поддерживается между дорожками: {joined}");
+                format!("zwischen Spuren nicht unterstützt: {joined}")),
+            AutomationPasteRefusalKind::TargetNotApplicable => crate::l9!(lang;
+                format!("目标轨无对应目标：{joined}");
+                format!("no matching target on destination track: {joined}");
+                format!("aucune cible correspondante sur la piste de destination : {joined}");
+                format!("sin destino equivalente en la pista de destino: {joined}");
+                format!("sem destino correspondente na faixa de destino: {joined}");
+                format!("貼り付け先トラックに対応するターゲットがありません：{joined}");
+                format!("대상 트랙에 해당하는 대상이 없습니다: {joined}");
+                format!("нет соответствующей цели на целевой дорожке: {joined}");
+                format!("kein passendes Ziel auf der Zielspur: {joined}")),
+        };
+        parts.push(reason);
+    }
+    parts.join("；")
+}
+
+/// 自动化粘贴成功回执：已粘贴点数；部分拒绝时追加未粘贴的泳道与原因。
+fn report_automation_paste(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    dest_track_id: &yeban_model::EntityId,
+    pasted_points: usize,
+    refused: &[yeban_model::automation_clipboard::AutomationPasteRefusal],
+) {
+    let lang = current_language();
+    let mut text = crate::l9!(lang;
+        format!("[剪贴板] 已粘贴 {pasted_points} 个自动化点");
+        format!("[Clipboard] Pasted {pasted_points} automation points");
+        format!("[Presse-papiers] {pasted_points} points d'automatisation collés");
+        format!("[Portapapeles] {pasted_points} puntos de automatización pegados");
+        format!("[Área de transferência] {pasted_points} pontos de automação colados");
+        format!("[クリップボード] {pasted_points} 個のオートメーションポイントを貼り付けました");
+        format!("[클립보드] 오토메이션 포인트 {pasted_points}개를 붙여넣었습니다");
+        format!("[Буфер обмена] Вставлено {pasted_points} точек автоматизации");
+        format!("[Zwischenablage] {pasted_points} Automationspunkte eingefügt"));
+    if !refused.is_empty() {
+        let detail = automation_refusal_text(project, dest_track_id, refused);
+        let note = crate::l9!(lang;
+            format!("；未粘贴：{detail}");
+            format!("; not pasted: {detail}");
+            format!(" ; non collé : {detail}");
+            format!("; no pegado: {detail}");
+            format!("; não colado: {detail}");
+            format!("；貼り付けできませんでした：{detail}");
+            format!("; 붙여넣지 못했습니다: {detail}");
+            format!("; не вставлено: {detail}");
+            format!("; nicht eingefügt: {detail}"));
+        text.push_str(&note);
+    }
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 自动化粘贴全部拒绝时的回执（无 ops 提交，不走 `report_rejected`）。
+fn report_automation_paste_refused(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    dest_track_id: &yeban_model::EntityId,
+    refused: &[yeban_model::automation_clipboard::AutomationPasteRefusal],
+) {
+    let lang = current_language();
+    let detail = automation_refusal_text(project, dest_track_id, refused);
+    let text = crate::l9!(lang;
+        format!("[剪贴板] 自动化未粘贴：{detail}");
+        format!("[Clipboard] Automation not pasted: {detail}");
+        format!("[Presse-papiers] Automatisation non collée : {detail}");
+        format!("[Portapapeles] Automatización no pegada: {detail}");
+        format!("[Área de transferência] Automação não colada: {detail}");
+        format!("[クリップボード] オートメーションを貼り付けできませんでした：{detail}");
+        format!("[클립보드] 오토메이션을 붙여넣지 못했습니다: {detail}");
+        format!("[Буфер обмена] Автоматизация не вставлена: {detail}");
+        format!("[Zwischenablage] Automation nicht eingefügt: {detail}"));
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
 /// 复制卷帘音符选区到音符剪贴板；返回复制个数（`0` = 无有效选区）。
 pub fn clipboard_copy_notes(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> usize {
     let selected = some_or_return!(selected_note_ids_for_ops(ui), 0);
@@ -39213,8 +39489,10 @@ pub fn clipboard_copy_notes(ui: &MainWindow, project: &yeban_model::YebanProject
     let count = notes.len();
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
     CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     ui.set_clipboard_has_notes(true);
     ui.set_clipboard_has_clip(false);
+    ui.set_clipboard_has_automation(false);
     count
 }
 
@@ -39265,8 +39543,10 @@ pub fn clipboard_cut_notes(
     let count = notes.len();
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
     CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     ui.set_clipboard_has_notes(true);
     ui.set_clipboard_has_clip(false);
+    ui.set_clipboard_has_automation(false);
     let cleared: Vec<slint::SharedString> = Vec::new();
     ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(cleared)));
     ui.set_selected_note_count(0);
@@ -49562,20 +49842,28 @@ fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     if !port.has_project() {
         return false;
     }
-    if paste_route(note_clipboard_has_content()) == PasteRoute::Notes {
-        let count = clipboard_paste_notes_from_port(ui, port);
-        if count > 0 {
-            report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
-        } else if let Some(reason) =
-            port.with_project(|project| note_paste_failure_reason(project, ui))
-        {
-            report_note_paste_failure(ui, reason);
+    match paste_route(
+        note_clipboard_has_content(),
+        automation_clipboard_has_content(),
+    ) {
+        PasteRoute::Notes => {
+            let count = clipboard_paste_notes_from_port(ui, port);
+            if count > 0 {
+                report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+            } else if let Some(reason) =
+                port.with_project(|project| note_paste_failure_reason(project, ui))
+            {
+                report_note_paste_failure(ui, reason);
+            }
+            count > 0
         }
-        return count > 0;
+        PasteRoute::Automation => clipboard_paste_automation_from_port(ui, port) > 0,
+        PasteRoute::Clip => {
+            let ok = clipboard_paste_clip_from_port(ui, port);
+            report_clipboard(ui, ClipboardVerb::Paste, ok);
+            ok
+        }
     }
-    let ok = clipboard_paste_clip_from_port(ui, port);
-    report_clipboard(ui, ClipboardVerb::Paste, ok);
-    ok
 }
 
 fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
@@ -49668,8 +49956,10 @@ fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
         let count = notes.len();
         NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
         CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+        AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
         ui.set_clipboard_has_notes(true);
         ui.set_clipboard_has_clip(false);
+        ui.set_clipboard_has_automation(false);
         ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(Vec::<
             slint::SharedString,
         >::new())));

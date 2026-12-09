@@ -201,6 +201,9 @@ msgstr "노트 복사 (Cmd/Ctrl+C)"
 msgid "粘贴音符 (Cmd/Ctrl+V)"
 msgstr "노트 붙여넣기 (Cmd/Ctrl+V)"
 
+msgid "粘贴自动化 (Cmd/Ctrl+V)"
+msgstr "오토메이션 붙여넣기 (Cmd/Ctrl+V)"
+
 msgid "剪切音符 (Cmd/Ctrl+X)"
 msgstr "노트 잘라내기 (Cmd/Ctrl+X)"
 

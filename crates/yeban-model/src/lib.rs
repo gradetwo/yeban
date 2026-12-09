@@ -56,6 +56,7 @@ macro_rules! ok_or_continue {
 }
 
 pub mod automation;
+pub mod automation_clipboard;
 pub mod bar_grid;
 pub mod beat_import;
 pub mod builtin_instrument;
