@@ -1,0 +1,88 @@
+chapter	section	anchor
+01	Vier Dimensionen des Klangs	music-theory-sound-dimensions
+01	Notennamen und Tastatur	music-theory-note-names-keyboard
+01	Oktave und Halbton	music-theory-octave-semitone
+01	Wissenschaftliche Tonhöhe und MIDI	music-theory-scientific-pitch-midi
+01	Gleichstufige Stimmung	music-theory-equal-temperament
+01	Notennamen, Solfège, Ziffern	music-theory-solfege-numbered-notation
+01	Wie man es in Yeban macht	music-theory-piano-roll-pitch
+01	Übungen	music-theory-ch1-practice
+02	Puls, Schlag und Tempo	music-theory-pulse-beat-tempo
+02	Taktart	music-theory-time-signature
+02	Notenwerte	music-theory-note-values
+02	Pausen, schwache Positionen, Auftakte	music-theory-rests-weak-beats
+02	Synkope und Backbeat	music-theory-syncopation-backbeat
+02	Tempo und Groove	music-theory-groove-tempo
+02	Wie man das in Yeban macht	music-theory-timeline-grid
+02	Übungen	music-theory-ch2-practice
+03	Halbton und Intervallabstand	music-theory-semitone-distance
+03	Stufe und Qualität	music-theory-interval-quantity-quality
+03	Konsonanz und Dissonanz	music-theory-consonance-dissonance
+03	Umkehrung und enharmonische Schreibweise	music-theory-inversion-enharmonic
+03	Intervalle hören und singen	music-theory-interval-ear-training
+03	Wie es in Yeban geht	music-theory-piano-roll-intervals
+03	Übungen	music-theory-ch3-practice
+04	Tonleitern und Stufen	music-theory-scale-degrees
+04	Dur-Tonleiter	music-theory-major-scale
+04	Die drei Moll-Formen	music-theory-minor-scales
+04	Vorzeichen und der Quintenzirkel	music-theory-key-signature-circle
+04	Paralleltonarten	music-theory-relative-keys
+04	Pentatonische Tonleiter	music-theory-pentatonic
+04	Gängige Modi	music-theory-modes
+04	Wie man es in Yeban macht	music-theory-piano-roll-scales
+04	Übungen	music-theory-ch4-practice
+05	Akkorde und Grundtöne	music-theory-chord-root
+05	Die vier Dreiklänge	music-theory-triads
+05	Septakkorde	music-theory-sevenths
+05	Umkehrungen und Bass	music-theory-chord-inversion
+05	Akkordsymbole	music-theory-chord-symbols
+05	Gebräuchliche Akkordfolgen	music-theory-progressions
+05	Stimmführung und tiefe Lage	music-theory-voice-leading-chords
+05	So gelingt es in Yeban	music-theory-piano-roll-chords
+05	Übungen	music-theory-ch5-practice
+06	Funktionsharmonik	music-theory-harmonic-function
+06	Kadenzen	music-theory-cadences
+06	Entlehnte / Zwischendominanten	music-theory-borrowed-secondary
+06	Modulation	music-theory-modulation
+06	Gebräuchliche Akkordfolgen	music-theory-functional-progressions
+06	Bass und Voicing	music-theory-bass-voicing
+06	So gelingt es in Yeban	music-theory-piano-roll-progressions
+06	Übungen	music-theory-ch6-practice
+07	Motiv	music-theory-motive
+07	Phrase und Frage–Antwort	music-theory-phrase
+07	Wiederholung und Sequenz	music-theory-sequence
+07	Melodie und Harmonik	music-theory-melody-harmony
+07	Rhythmisches Motiv	music-theory-rhythm-motive
+07	So geht es in Yeban	music-theory-piano-roll-melody
+07	Übungen	music-theory-ch7-practice
+08	Form und Ebenen	music-theory-form
+08	Wiederholung und Variante	music-theory-repetition-variation
+08	AABA	music-theory-aaba
+08	Strophe–Refrain	music-theory-verse-chorus
+08	Übergänge	music-theory-transition
+08	So geht es in Yeban	music-theory-arrangement-structure
+08	Übungen	music-theory-ch8-practice
+09	Notensystem und Schlüssel	music-theory-staff
+09	Noten und Pausen	music-theory-staff-note-values
+09	Tonartvorzeichen, Dynamik und Ausdruck	music-theory-dynamics
+09	Jianpu und TAB	music-theory-jianpu-tab
+09	Von der Partitur in die Piano-Rolle	music-theory-piano-roll-notation
+09	Übungen	music-theory-ch9-practice
+10	Pentatonik und Blues-Tonleitern	music-theory-blues-scale
+10	Zwölftaktiger Blues	music-theory-12-bar-blues
+10	Modale Charaktertöne	music-theory-modal-character
+10	Modale Akkordfundamente	music-theory-modal-vamp
+10	So gelingt es in Yeban	music-theory-blues-riff
+10	Übungen	music-theory-ch10-practice
+11	Qualitäten der Septakkorde	music-theory-seventh-chords
+11	Regeln der Stimmführung	music-theory-voice-leading
+11	Umkehrungen und Basslinie	music-theory-inversions-bass
+11	Umharmonisierung: drei Wege	music-theory-reharmonisation
+11	So gelingt es in Yeban	music-theory-reharmonise-eight-bars
+11	Übungen	music-theory-ch11-practice
+12	6/8 und Hemiole	music-theory-compound-meter
+12	Akzente und 3:2	music-theory-groove-hemiola
+12	Phrase und Motiv	music-theory-phrase-motif
+12	Aufgaben der Abschnitte	music-theory-section-function
+12	Wie man das in Yeban macht	music-theory-motif-variations
+12	Übungen	music-theory-ch12-practice
