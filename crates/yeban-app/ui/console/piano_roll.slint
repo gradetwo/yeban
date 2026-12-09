@@ -896,17 +896,11 @@ export component PianoRoll inherits Rectangle {
                     || event.modifiers.control
                     || event.modifiers.meta;
                 root.pointer-subtractive = event.modifiers.control || event.modifiers.meta;
-                if root.active-tool == 1 && self.mouse-x >= 56px
-                    && self.mouse-y >= root.content-top
-                    && (self.mouse-x - root.playhead-hit-x > -6px
-                        && self.mouse-x - root.playhead-hit-x < 6px) {
-                    root.playhead-dragging = true;
-                    root.note-dragging = false;
-                    root.dragging = false;
-                    root.marquee-active = false;
-                    root.drag-moved = false;
-                    root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
-                } else if self.mouse-x < 56px && self.mouse-y >= root.content-top {
+                // T-FIX-2016145：音符拖拽优先于播放头拖拽。播放头线 ±6px 内的点按若落在
+                // 音符上，应启动音符拖拽而非 seek；仅当未抓住音符时才按播放头处理。
+                // （此前播放头分支在前，tick=0 首音符左缘正在播放头线上，点按即被抢占，
+                // 拖拽永不产生移动，Ctrl+Z 看似无效。）
+                if self.mouse-x < 56px && self.mouse-y >= root.content-top {
                     root.audition-active-row = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - root.content-top) / root.row-height)));
                     root.dragging = false;
                     root.note-dragging = false;
@@ -919,7 +913,19 @@ export component PianoRoll inherits Rectangle {
                     root.drag-last-x = self.mouse-x;
                     root.note-dragging = root.note-drag-grab(self.mouse-x, self.mouse-y, root.velocity-lane-top);
                     root.dragging = !root.note-dragging;
-                    if !root.note-dragging && root.active-tool == 1 {
+                    if root.note-dragging {
+                        root.marquee-active = false;
+                    } else if root.active-tool == 1 && self.mouse-x >= 56px
+                        && self.mouse-y >= root.content-top
+                        && (self.mouse-x - root.playhead-hit-x > -6px
+                            && self.mouse-x - root.playhead-hit-x < 6px) {
+                        root.playhead-dragging = true;
+                        root.note-dragging = false;
+                        root.dragging = false;
+                        root.marquee-active = false;
+                        root.drag-moved = false;
+                        root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
+                    } else if root.active-tool == 1 {
                         root.dragging = false;
                         root.marquee-active = true;
                         root.marquee-additive = event.modifiers.shift;
