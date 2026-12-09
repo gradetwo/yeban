@@ -2114,6 +2114,23 @@ mod tests {
     }
 
     #[test]
+    fn startup_language_cli_stored_detected_precedence() {
+        // T-FIX-2016014 验收：--lang / 已存选择 / 自动检测三路各测。
+        assert_eq!(
+            resolve_startup_language(Some(Language::FrFr), Some(Language::EnUs), Language::DeDe),
+            Language::FrFr
+        );
+        assert_eq!(
+            resolve_startup_language(None, Some(Language::EnUs), Language::DeDe),
+            Language::EnUs
+        );
+        assert_eq!(
+            resolve_startup_language(None, None, Language::DeDe),
+            Language::DeDe
+        );
+    }
+
+    #[test]
     fn ignored_missing_sounds_projects_round_trip_and_dedupe() {
         let path = temp_settings_path("ignored-missing-sounds");
         let settings = Settings {

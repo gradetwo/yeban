@@ -4614,3 +4614,54 @@ msgstr "Aucun échantillonneur assigné · cette piste a des clips MIDI mais auc
 
 msgid "未绑定采样器 · 本轨暂无片段"
 msgstr "Aucun échantillonneur assigné · cette piste n’a pas encore de clips"
+
+msgid "后端口错误 {}（首错 {}）"
+msgstr "Erreurs du moteur {} (première : {})"
+
+msgid "后端口错误 {}"
+msgstr "Erreurs du moteur {}"
+
+msgid "音频后端报错 {} 次（首错：{} {}；详情见调试输出）"
+msgstr "Le moteur audio a signalé {} erreurs (première : {} {} ; voir la sortie de débogage)"
+
+msgid "音频后端报错 {} 次（首错：{}；详情见调试输出）"
+msgstr "Le moteur audio a signalé {} erreurs (première : {} ; voir la sortie de débogage)"
+
+msgid "音频后端报错 {} 次（详情见调试输出）"
+msgstr "Le moteur audio a signalé {} erreurs (voir la sortie de débogage)"
+
+msgid "；此外没有音频引擎输入总线，监听不会出声。"
+msgstr " ; de plus, il n'y a pas de bus d'entrée du moteur audio, l'écoute restera muette."
+
+msgid "输入设备不可用 · {}"
+msgstr "Périphérique d'entrée indisponible · {}"
+
+msgid "{}。修好设备或改选输入后点“重试”。{}"
+msgstr "{}. Réparez le périphérique ou choisissez une autre entrée, puis cliquez sur « Réessayer ».{}"
+
+msgid "；且没有音频引擎输入总线，监听不会出声。"
+msgstr " ; et il n'y a pas de bus d'entrée du moteur audio, l'écoute restera muette."
+
+msgid "输入设备丢失"
+msgstr "Périphérique d'entrée perdu"
+
+msgid "引擎报告输入设备已丢失：监听已静默；检查连接或改选输入后点“重试”。{}"
+msgstr "Le moteur signale la perte du périphérique d'entrée : écoute coupée ; vérifiez la connexion ou choisissez une autre entrée, puis cliquez sur « Réessayer ».{}"
+
+msgid "监听开 · 引擎总线未接"
+msgstr "Écoute activée · Bus du moteur non connecté"
+
+msgid "没有可用的音频引擎输入总线：监听不会出声；下面的电平只反映本机输入设备。"
+msgstr "Aucun bus d'entrée du moteur audio disponible : l'écoute restera muette ; le niveau ci-dessous ne reflète que le périphérique d'entrée local."
+
+msgid "监听开 · 等待音频轨 Arm"
+msgstr "Écoute activée · En attente d'une piste audio armée"
+
+msgid "没有已录音准备的音频轨：引擎不会把输入送到监听；先给一条音频轨点 R。"
+msgstr "Aucune piste audio n'est armée pour l'enregistrement : le moteur n'enverra pas l'entrée vers l'écoute ; armez d'abord une piste audio avec R."
+
+msgid "监听开 · 引擎总线已接"
+msgstr "Écoute activée · Bus du moteur connecté"
+
+msgid "界面语言切换失败，已保持{}"
+msgstr "Échec du changement de langue de l'interface ; conservation de {}"

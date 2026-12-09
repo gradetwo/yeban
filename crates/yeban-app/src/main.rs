@@ -318,6 +318,18 @@ fn run_gui(
         yeban_app::debug_out::emit(&cli::project_debug_report(&loaded));
     }
 
+    // T-FIX-2016014：先定启动语言并选好词表再建窗，宿主投影串
+    // 才能按目标语言生成（此前建窗后才切，勾选 English 界面中文）。
+    let stored_settings = yeban_app::settings::load();
+    let stored_language = stored_settings.language;
+    let detected_language = yeban_app::settings::detect_system_language();
+    let startup_lang = yeban_app::settings::resolve_startup_language(
+        options.lang_given.then_some(options.lang),
+        stored_language,
+        detected_language,
+    );
+    host::prepare_startup_language(startup_lang);
+
     let ui = match host::build_main_window(&view, &scene) {
         Ok(ui) => {
             timing.borrow_mut().mark("window_build");
@@ -350,7 +362,7 @@ fn run_gui(
         yeban_app::ui_timing::global().record_frame_probe_unavailable();
     }
 
-    let stored_theme = yeban_app::settings::load().theme;
+    let stored_theme = stored_settings.theme;
     let startup_theme = yeban_app::settings::resolve_startup_theme(
         options.theme_given.then_some(options.theme),
         stored_theme,
@@ -359,21 +371,15 @@ fn run_gui(
     host::apply_texture(&ui, options.texture);
     host::apply_platform_labels(&ui);
 
-    let stored_language = yeban_app::settings::load().language;
-    let detected_language = yeban_app::settings::detect_system_language();
-    let startup_lang = yeban_app::settings::resolve_startup_language(
-        options.lang_given.then_some(options.lang),
-        stored_language,
-        detected_language,
-    );
     host::apply_language(&ui, startup_lang);
+    yeban_app::i18n::prewarm_catalogs();
     yeban_app::settings::persist_autodetected_language(
         options.lang_given.then_some(options.lang),
         stored_language,
         detected_language,
     );
 
-    match yeban_app::settings::load().layout {
+    match stored_settings.layout {
         Some(layout) => {
             let has_geometry = layout.window.is_some();
             host::apply_window_layout(&ui, &layout);

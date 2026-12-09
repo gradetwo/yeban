@@ -4614,3 +4614,54 @@ msgstr "Kein Sampler gebunden · diese Spur hat MIDI-Clips, aber keine Klangquel
 
 msgid "未绑定采样器 · 本轨暂无片段"
 msgstr "Kein Sampler gebunden · diese Spur hat noch keine Clips"
+
+msgid "后端口错误 {}（首错 {}）"
+msgstr "Backend-Fehler {} (erster: {})"
+
+msgid "后端口错误 {}"
+msgstr "Backend-Fehler {}"
+
+msgid "音频后端报错 {} 次（首错：{} {}；详情见调试输出）"
+msgstr "Audio-Backend meldete {} Fehler (erster: {} {}; Details in der Debug-Ausgabe)"
+
+msgid "音频后端报错 {} 次（首错：{}；详情见调试输出）"
+msgstr "Audio-Backend meldete {} Fehler (erster: {}; Details in der Debug-Ausgabe)"
+
+msgid "音频后端报错 {} 次（详情见调试输出）"
+msgstr "Audio-Backend meldete {} Fehler (Details in der Debug-Ausgabe)"
+
+msgid "；此外没有音频引擎输入总线，监听不会出声。"
+msgstr "; außerdem gibt es keinen Eingangsbus der Audio-Engine, das Monitoring bleibt stumm."
+
+msgid "输入设备不可用 · {}"
+msgstr "Eingabegerät nicht verfügbar · {}"
+
+msgid "{}。修好设备或改选输入后点“重试”。{}"
+msgstr "{}. Gerät reparieren oder anderen Eingang wählen, dann „Erneut versuchen“ klicken.{}"
+
+msgid "；且没有音频引擎输入总线，监听不会出声。"
+msgstr "; und es gibt keinen Eingangsbus der Audio-Engine, das Monitoring bleibt stumm."
+
+msgid "输入设备丢失"
+msgstr "Eingabegerät verloren"
+
+msgid "引擎报告输入设备已丢失：监听已静默；检查连接或改选输入后点“重试”。{}"
+msgstr "Die Engine meldet ein verlorenes Eingabegerät: Monitoring stumm; Verbindung prüfen oder anderen Eingang wählen, dann „Erneut versuchen“ klicken.{}"
+
+msgid "监听开 · 引擎总线未接"
+msgstr "Monitoring ein · Engine-Bus nicht verbunden"
+
+msgid "没有可用的音频引擎输入总线：监听不会出声；下面的电平只反映本机输入设备。"
+msgstr "Kein Eingangsbus der Audio-Engine verfügbar: Das Monitoring bleibt stumm; der Pegel unten zeigt nur das lokale Eingabegerät."
+
+msgid "监听开 · 等待音频轨 Arm"
+msgstr "Monitoring ein · Warten auf eine scharfe Audiospur"
+
+msgid "没有已录音准备的音频轨：引擎不会把输入送到监听；先给一条音频轨点 R。"
+msgstr "Keine Audiospur ist aufnahmebereit: Die Engine leitet den Eingang nicht ans Monitoring; zuerst eine Audiospur mit R scharf schalten."
+
+msgid "监听开 · 引擎总线已接"
+msgstr "Monitoring ein · Engine-Bus verbunden"
+
+msgid "界面语言切换失败，已保持{}"
+msgstr "Sprachwechsel der Oberfläche fehlgeschlagen; {} bleibt"

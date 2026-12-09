@@ -7066,10 +7066,29 @@ pub fn backend_errors_status_segment(
     backend_errors: Option<u64>,
     first: Option<(&str, &str)>,
 ) -> Option<String> {
+    backend_errors_status_segment_in(current_language(), backend_errors, first)
+}
+
+/// [`backend_errors_status_segment`] 的指定语言核（T-FIX-2016014：
+/// 此前硬编码中文，英文界面状态行残留中文）。
+#[must_use]
+pub fn backend_errors_status_segment_in(
+    lang: Language,
+    backend_errors: Option<u64>,
+    first: Option<(&str, &str)>,
+) -> Option<String> {
     let count = backend_errors?;
     match first {
-        Some((kind, _)) => Some(format!("后端口错误 {count}（首错 {kind}）")),
-        None => Some(format!("后端口错误 {count}")),
+        Some((kind, _)) => Some(crate::i18n::trf_in(
+            lang,
+            "后端口错误 {}（首错 {}）",
+            &[count.to_string(), kind.to_owned()],
+        )),
+        None => Some(crate::i18n::trf_in(
+            lang,
+            "后端口错误 {}",
+            &[count.to_string()],
+        )),
     }
 }
 
@@ -7083,18 +7102,40 @@ pub fn backend_errors_growth_notice(
     current: u64,
     first: Option<(&str, &str)>,
 ) -> Option<(String, bool)> {
+    backend_errors_growth_notice_in(current_language(), previous, current, first)
+}
+
+/// [`backend_errors_growth_notice`] 的指定语言核（T-FIX-2016014：
+/// 此前硬编码中文，英文界面 toast 残留中文）。
+#[must_use]
+pub fn backend_errors_growth_notice_in(
+    lang: Language,
+    previous: u64,
+    current: u64,
+    first: Option<(&str, &str)>,
+) -> Option<(String, bool)> {
     if current <= previous {
         return None;
     }
     let text = match first {
         Some((kind, message)) if !message.is_empty() => {
             let short: String = message.chars().take(24).collect();
-            format!("音频后端报错 {current} 次（首错：{kind} {short}；详情见调试输出）")
+            crate::i18n::trf_in(
+                lang,
+                "音频后端报错 {} 次（首错：{} {}；详情见调试输出）",
+                &[current.to_string(), kind.to_owned(), short],
+            )
         }
-        Some((kind, _)) => {
-            format!("音频后端报错 {current} 次（首错：{kind}；详情见调试输出）")
-        }
-        None => format!("音频后端报错 {current} 次（详情见调试输出）"),
+        Some((kind, _)) => crate::i18n::trf_in(
+            lang,
+            "音频后端报错 {} 次（首错：{}；详情见调试输出）",
+            &[current.to_string(), kind.to_owned()],
+        ),
+        None => crate::i18n::trf_in(
+            lang,
+            "音频后端报错 {} 次（详情见调试输出）",
+            &[current.to_string()],
+        ),
     };
     Some((text, true))
 }
@@ -7316,50 +7357,85 @@ pub fn input_monitor_view_text(
     bus_connected: bool,
     armed: bool,
 ) -> (String, String, bool) {
+    input_monitor_view_text_in(
+        current_language(),
+        enabled,
+        probe_error,
+        engine_lost,
+        bus_connected,
+        armed,
+    )
+}
+
+/// [`input_monitor_view_text`] 的指定语言核（T-FIX-2016014：此前整组
+/// 硬编码中文，英文界面常驻条残留「监听关」等；词表已有「监听关」
+/// 条目却被绕过）。
+#[must_use]
+pub fn input_monitor_view_text_in(
+    lang: Language,
+    enabled: bool,
+    probe_error: Option<&str>,
+    engine_lost: bool,
+    bus_connected: bool,
+    armed: bool,
+) -> (String, String, bool) {
+    use crate::i18n::{tr_in, trf_in};
     if !enabled {
-        return ("监听关".to_owned(), String::new(), false);
+        return (tr_in(lang, "监听关"), String::new(), false);
     }
     if let Some(error) = probe_error {
         let bus_suffix = if bus_connected {
-            ""
+            String::new()
         } else {
-            "；此外没有音频引擎输入总线，监听不会出声。"
+            tr_in(lang, "；此外没有音频引擎输入总线，监听不会出声。")
         };
         return (
-            format!("输入设备不可用 · {error}"),
-            format!("{error}。修好设备或改选输入后点“重试”。{bus_suffix}"),
+            trf_in(lang, "输入设备不可用 · {}", &[error.to_owned()]),
+            trf_in(
+                lang,
+                "{}。修好设备或改选输入后点“重试”。{}",
+                &[error.to_owned(), bus_suffix],
+            ),
             true,
         );
     }
     if engine_lost {
         let bus_suffix = if bus_connected {
-            ""
+            String::new()
         } else {
-            "；且没有音频引擎输入总线，监听不会出声。"
+            tr_in(lang, "；且没有音频引擎输入总线，监听不会出声。")
         };
         return (
-            "输入设备丢失".to_owned(),
-            format!(
-                "引擎报告输入设备已丢失：监听已静默；检查连接或改选输入后点“重试”。{bus_suffix}"
+            tr_in(lang, "输入设备丢失"),
+            trf_in(
+                lang,
+                "引擎报告输入设备已丢失：监听已静默；检查连接或改选输入后点“重试”。{}",
+                &[bus_suffix],
             ),
             true,
         );
     }
     if !bus_connected {
         return (
-            "监听开 · 引擎总线未接".to_owned(),
-            "没有可用的音频引擎输入总线：监听不会出声；下面的电平只反映本机输入设备。".to_owned(),
+            tr_in(lang, "监听开 · 引擎总线未接"),
+            tr_in(
+                lang,
+                "没有可用的音频引擎输入总线：监听不会出声；下面的电平只反映本机输入设备。",
+            ),
             false,
         );
     }
     if !armed {
         return (
-            "监听开 · 等待音频轨 Arm".to_owned(),
-            "没有已录音准备的音频轨：引擎不会把输入送到监听；先给一条音频轨点 R。".to_owned(),
+            tr_in(lang, "监听开 · 等待音频轨 Arm"),
+            tr_in(
+                lang,
+                "没有已录音准备的音频轨：引擎不会把输入送到监听；先给一条音频轨点 R。",
+            ),
             false,
         );
     }
-    ("监听开 · 引擎总线已接".to_owned(), String::new(), false)
+    (tr_in(lang, "监听开 · 引擎总线已接"), String::new(), false)
 }
 
 /// 把当前输入监听态写进常驻条。公开给判据按拍驱动；生产由 50 ms Timer 调。
@@ -42403,18 +42479,72 @@ pub fn apply_theme_and_save(ui: &MainWindow, theme: crate::cli::Theme) {
     report_pending_settings_warnings(ui);
 }
 
-/// 界面语言（`--lang` / 主菜单「设置 → 语言」）的
-pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
+/// 已成功 `select_bundled_translation` 的语言下标（`u8::MAX` = 还没选过；
+/// 与 [`CURRENT_LANGUAGE`] 分开记：后者可被 `set_current_language` 单独写，
+/// 不能据它断定词表已切换）。
+static BUNDLED_SELECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
+
+fn bundled_selected_language() -> Option<crate::cli::Language> {
+    let index = BUNDLED_SELECTED.load(std::sync::atomic::Ordering::Relaxed) as usize;
+    crate::cli::Language::ALL.get(index).copied()
+}
+
+/// 切语言是否需要真的重选词表（纯函数，判据钉死）：目标已是当前语言
+/// 且词表已选到它 ⇒ 只同步勾选码/语言名，不重选——重选会让全部
+/// `@tr` 绑定失效重算（T-FIX-2016014：点已勾选的 English 关菜单
+/// 也要 202 ms）。
+#[must_use]
+pub fn language_reselect_needed(
+    current: crate::cli::Language,
+    bundled_selected: Option<crate::cli::Language>,
+    target: crate::cli::Language,
+) -> bool {
+    current != target || bundled_selected != Some(target)
+}
+
+/// 选词表并记账；失败响亮打 stderr 并返回 `false`（默认不能静默：
+/// 此前失败整段跳过，勾选/界面/已存选择三方不一致且无任何提示）。
+fn select_bundled_language(lang: crate::cli::Language) -> bool {
+    match slint::select_bundled_translation(lang.bundled_selector()) {
+        Ok(()) => {
+            BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+            true
+        }
+        Err(error) => {
+            eprintln!(
+                "[yeban-app] 界面语言切换失败（{}）：{error}；保持当前语言 {}",
+                lang.name(),
+                current_language().name()
+            );
+            false
+        }
+    }
+}
+
+/// 启动时在**构造窗口之前**选好词表并记当前语言（T-FIX-2016014）：
+/// 此前先按默认中文投影整窗宿主串、再 `apply_language`，`@tr` 串
+/// 切了但宿主投影串仍是中文，于是菜单勾选 English 而界面中文。
+/// 失败返回 `false` 且不改当前语言，后续 [`apply_language`] 会重试
+/// 并在界面响亮告警。
+pub fn prepare_startup_language(lang: crate::cli::Language) -> bool {
+    if !select_bundled_language(lang) {
+        return false;
+    }
+    set_current_language(lang);
+    true
+}
+
+/// 界面语言（`--lang` / 主菜单「设置 → 语言」）的唯一应用入口。
+/// 返回是否已生效；失败时保持原语言/勾选不变并响亮告警，不静默。
+pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
     let previous = current_language();
-    let selected = slint::select_bundled_translation(lang.bundled_selector());
-    if selected.is_ok() {
-        CURRENT_LANGUAGE.store(
-            crate::cli::Language::ALL
-                .iter()
-                .position(|candidate| *candidate == lang)
-                .unwrap_or(0) as u8,
-            std::sync::atomic::Ordering::Relaxed,
-        );
+    if !language_reselect_needed(previous, bundled_selected_language(), lang) {
+        ui.set_language_code(lang.name().into());
+        ui.set_language_name(lang.self_name().into());
+        return true;
+    }
+    if select_bundled_language(lang) {
+        set_current_language(lang);
         ui.set_language_code(lang.name().into());
         ui.set_language_name(lang.self_name().into());
         let axis_labels = ui.get_automation_lane_axis_labels();
@@ -42455,13 +42585,23 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         refresh_missing_sounds_language(ui);
         refresh_plugin_panel_language(ui);
         refresh_audio_input_language(ui);
+        true
+    } else {
+        report_notice(
+            ui,
+            &crate::trf!("界面语言切换失败，已保持{}", previous.self_name()),
+            true,
+        );
+        false
     }
 }
 
-/// 用户在菜单里显式选语言的入口：先 [`apply_language`]，再把选择写回
+/// 用户在菜单里显式选语言的入口：先 [`apply_language`]，生效才把
+/// 选择写回设置（失败不落盘，避免下次启动勾选与界面再不一致）。
 pub fn apply_language_and_save(ui: &MainWindow, lang: crate::cli::Language) {
-    apply_language(ui, lang);
-    crate::settings::save_language_async(lang);
+    if apply_language(ui, lang) {
+        crate::settings::save_language_async(lang);
+    }
     report_pending_settings_warnings(ui);
 }
 
@@ -42635,13 +42775,7 @@ pub fn current_language() -> crate::cli::Language {
 
 /// 仅写全局语言记录，不构造窗口、不重标 Slint 属性。
 pub fn set_current_language(lang: crate::cli::Language) {
-    CURRENT_LANGUAGE.store(
-        crate::cli::Language::ALL
-            .iter()
-            .position(|candidate| *candidate == lang)
-            .unwrap_or(0) as u8,
-        std::sync::atomic::Ordering::Relaxed,
-    );
+    CURRENT_LANGUAGE.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// 把 CLI 的质感选择写进界面（`line/ui-skeuo-theme` 一期）：[`apply_theme`] 的
@@ -49101,13 +49235,16 @@ fn plugin_set_rows(
 
 /// 语言切换后重画插件列表并重写常驻说明；没有装配插件面板 ⇒ 不假装已刷新。
 fn refresh_plugin_panel_language(ui: &MainWindow) {
+    // 面板没开就不重建行模型（T-FIX-2016014 切换耗时：此前每次切
+    // 语言都克隆整表重投影，哪怕面板关着）；打开面板时按当前语言重建。
+    if !ui.get_plugin_panel_open() {
+        return;
+    }
     let state = some_or_return!(PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()));
     let lang = current_language();
     let rows = state.borrow().rows.clone();
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(&rows, lang))));
-    if ui.get_plugin_panel_open() {
-        ui.set_plugin_notice(crate::plugin_panel::plugin_registration_note_in(lang).into());
-    }
+    ui.set_plugin_notice(crate::plugin_panel::plugin_registration_note_in(lang).into());
 }
 
 /// 语言切换后重画缺声救援面板；面板没开或没有活引用 ⇒ 保持原样。
@@ -49183,6 +49320,13 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         move || {
             let ui = try_upgrade_ui!(weak);
             ui.set_plugin_panel_open(true);
+            {
+                let rows = state.borrow().rows.clone();
+                ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
+                    &rows,
+                    current_language(),
+                ))));
+            }
             ui.set_plugin_target_label(plugin_target_label(&ui, port.as_deref()).into());
             ui.set_plugin_error("".into());
             ui.set_plugin_notice(
@@ -50154,6 +50298,90 @@ mod backend_errors_notice_tests {
             .as_deref(),
             Some("后端口错误 25（首错 DeviceNotAvailable）")
         );
+    }
+
+    #[test]
+    fn backend_error_texts_localize_without_chinese_residue() {
+        // T-FIX-2016014：英文界面 toast/状态行不得残留中文。
+        let (notice, _) =
+            backend_errors_growth_notice_in(Language::EnUs, 0, 26, None).expect("notice");
+        assert_eq!(
+            notice,
+            "Audio backend reported 26 errors (see debug output for details)"
+        );
+        assert_eq!(
+            backend_errors_status_segment_in(Language::EnUs, Some(26), None).as_deref(),
+            Some("Backend errors 26")
+        );
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            let (text, _) = backend_errors_growth_notice_in(lang, 0, 1, Some(("StreamError", "x")))
+                .expect("notice");
+            assert!(
+                !text.contains('报') && !text.contains('错'),
+                "{lang:?}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn input_monitor_texts_localize_without_chinese_residue() {
+        assert_eq!(
+            input_monitor_view_text_in(Language::EnUs, false, None, false, false, false).0,
+            "Monitoring Off"
+        );
+        assert_eq!(
+            input_monitor_view_text_in(Language::ZhCn, false, None, false, false, false).0,
+            "监听关"
+        );
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            for (enabled, probe, lost, bus, armed) in [
+                (false, None, false, false, false),
+                (true, Some("no device"), false, false, false),
+                (true, None, true, false, false),
+                (true, None, false, false, false),
+                (true, None, false, true, false),
+                (true, None, false, true, true),
+            ] {
+                let (status, reason, _) =
+                    input_monitor_view_text_in(lang, enabled, probe, lost, bus, armed);
+                assert!(
+                    !status.contains('监') && !reason.contains('监'),
+                    "{lang:?}: {status} / {reason}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn reselect_only_when_language_or_bundled_selection_differs() {
+        // 已勾选语言再点一次：不重选词表（202 ms 全量失效的根因）。
+        assert!(!language_reselect_needed(
+            Language::EnUs,
+            Some(Language::EnUs),
+            Language::EnUs
+        ));
+        // 当前记录已是目标但词表没选到它（启动预选失败/只写记录）：必须选。
+        assert!(language_reselect_needed(
+            Language::EnUs,
+            None,
+            Language::EnUs
+        ));
+        assert!(language_reselect_needed(
+            Language::EnUs,
+            Some(Language::ZhCn),
+            Language::EnUs
+        ));
+        assert!(language_reselect_needed(
+            Language::ZhCn,
+            Some(Language::ZhCn),
+            Language::EnUs
+        ));
     }
 }
 

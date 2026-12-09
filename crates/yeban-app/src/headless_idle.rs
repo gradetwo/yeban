@@ -124,15 +124,17 @@ pub fn run(options: &Options) -> Result<Vec<String>, CliError> {
         detail: format!("无法安装无头软件平台 (每个线程只能装一次): {error}"),
     })?;
 
-    let ui = host::build_main_window(&view, &scene).map_err(|error| CliError::Ui {
-        detail: format!("无法创建主窗口 ({error})"),
-    })?;
-    host::apply_theme(&ui, options.theme);
+    // T-FIX-2016014：与 GUI 同口径，建窗前先选词表/定当前语言。
     let startup_lang = crate::settings::resolve_startup_language(
         options.lang_given.then_some(options.lang),
         crate::settings::load().language,
         crate::settings::detect_system_language(),
     );
+    host::prepare_startup_language(startup_lang);
+    let ui = host::build_main_window(&view, &scene).map_err(|error| CliError::Ui {
+        detail: format!("无法创建主窗口 ({error})"),
+    })?;
+    host::apply_theme(&ui, options.theme);
     host::apply_language(&ui, startup_lang);
     host::apply_texture(&ui, options.texture);
     host::apply_platform_labels(&ui);

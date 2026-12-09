@@ -31,6 +31,30 @@ pub fn tr(msgid: &str) -> String {
     tr_in(crate::host::current_language(), msgid)
 }
 
+/// 指定语言查带 `{}` 占位的词条并替换参数（判据可直接喂语言，不碰全局态）。
+#[must_use]
+pub fn trf_in(lang: Language, msgid: &str, args: &[String]) -> String {
+    render(&tr_in(lang, msgid), args)
+}
+
+/// 后台预热八个目标语言词表（T-FIX-2016014）：首次切到某语言时
+/// `table()` 要在 UI 线程解析整份 PO（约 1500 条），是切换耗时的
+/// 一部分；启动后在后台线程先解析，切换路径只剩查表。
+pub fn prewarm_catalogs() {
+    if let Err(e) = std::thread::Builder::new()
+        .name("yeban-i18n-prewarm".to_owned())
+        .spawn(|| {
+            for lang in Language::ALL {
+                if lang != Language::ZhCn {
+                    let _ = table(lang);
+                }
+            }
+        })
+    {
+        eprintln!("i18n catalog prewarm thread failed to spawn: {e}");
+    }
+}
+
 /// 指定语言查表；未命中回退中文源串。
 #[must_use]
 pub fn tr_in(lang: Language, msgid: &str) -> String {
