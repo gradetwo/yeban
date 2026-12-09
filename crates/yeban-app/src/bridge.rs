@@ -4653,6 +4653,42 @@ struct SamplerDisplay {
     report_issue: bool,
 }
 
+#[derive(Clone)]
+struct CachedSamplerDisplay {
+    display: SamplerDisplay,
+    /// `None` = 成功装载的持久缓存；`Some(at)` = 缺失/失败的短 TTL 负缓存，
+    /// 避免每次 `apply_view` 在 UI 线程重复执行磁盘 `stat` 与 SFZ 探测。
+    failed_at: Option<std::time::Instant>,
+}
+
+const SAMPLER_DISPLAY_NEGATIVE_TTL: std::time::Duration = std::time::Duration::from_secs(2);
+
+static SAMPLER_DISPLAY_CACHE: std::sync::Mutex<
+    BTreeMap<(String, Option<i32>), CachedSamplerDisplay>,
+> = std::sync::Mutex::new(BTreeMap::new());
+
+/// 清除采样器显示缓存中的失败负缓存（音源包安装/缺失音色修复后立即重新探测）。
+pub fn invalidate_sampler_display_cache() {
+    if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
+        cache.retain(|_, entry| entry.failed_at.is_none());
+    }
+}
+
+/// ⭐ 一次性批量产出全部采样器显示 5 列，避免 `apply_view` 每轨重复 5 次加锁与拷贝。
+#[derive(Debug, Default, Clone)]
+pub struct SamplerDisplayColumns {
+    /// 每条轨的移位后覆盖键位范围文本。
+    pub key_ranges: Vec<String>,
+    /// 每条轨的移位徽标种类。
+    pub shift_kinds: Vec<i32>,
+    /// 每条轨的移位量文本。
+    pub shift_amounts: Vec<String>,
+    /// 每条轨的 SFZ 装载报告文本。
+    pub report_lines: Vec<String>,
+    /// 每条轨的 SFZ 装载报告是否有告警/缺口。
+    pub report_issues: Vec<bool>,
+}
+
 /// ⭐ 后台预热一条采样器路径的显示读数，避免 UI 线程首次投影工程时同步解析 SFZ 导致卡顿。
 pub fn prewarm_sampler_display(path: &str, octave_override: Option<i32>) {
     let _ = sampler_display_for_key(path, octave_override);
@@ -4665,33 +4701,55 @@ fn sampler_display(track: &TrackView) -> SamplerDisplay {
 }
 
 fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerDisplay {
-    static CACHE: std::sync::Mutex<BTreeMap<(String, Option<i32>), SamplerDisplay>> =
-        std::sync::Mutex::new(BTreeMap::new());
     let key = (path.to_owned(), octave_override);
-    if let Ok(cache) = CACHE.lock()
-        && let Some(display) = cache.get(&key)
+    let now = std::time::Instant::now();
+    if let Ok(cache) = SAMPLER_DISPLAY_CACHE.lock()
+        && let Some(entry) = cache.get(&key)
+        && entry
+            .failed_at
+            .is_none_or(|at| now.duration_since(at) < SAMPLER_DISPLAY_NEGATIVE_TTL)
     {
-        return display.clone();
+        return entry.display.clone();
     }
-    let resolved = ok_or_return!(
-        crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none()),
-        SamplerDisplay {
-            report_lines: vec![format!("装载失败：{path}")],
-            report_issue: true,
-            ..SamplerDisplay::default()
-        }
-    );
+    let failed_display = |path: &str| SamplerDisplay {
+        report_lines: vec![format!("装载失败：{path}")],
+        report_issue: true,
+        ..SamplerDisplay::default()
+    };
+    let resolved =
+        match crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none()) {
+            Ok(resolved) => resolved,
+            Err(_) => {
+                let display = failed_display(path);
+                if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
+                    cache.insert(
+                        key,
+                        CachedSamplerDisplay {
+                            display: display.clone(),
+                            failed_at: Some(std::time::Instant::now()),
+                        },
+                    );
+                }
+                return display;
+            }
+        };
     let Ok((report, _instrument)) = crate::sfz_load::load_sfz_adapted(
         &resolved,
         None,
         INSTRUMENT_PROBE_ENGINE_HZ,
         octave_override,
     ) else {
-        return SamplerDisplay {
-            report_lines: vec![format!("装载失败：{}", path)],
-            report_issue: true,
-            ..SamplerDisplay::default()
-        };
+        let display = failed_display(path);
+        if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
+            cache.insert(
+                key,
+                CachedSamplerDisplay {
+                    display: display.clone(),
+                    failed_at: Some(std::time::Instant::now()),
+                },
+            );
+        }
+        return display;
     };
     let report_issue = report.warnings.total > 0 || !report.include_issues.is_empty();
     let report_lines = report.panel_lines();
@@ -4727,8 +4785,14 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
         report_lines,
         report_issue,
     };
-    if let Ok(mut cache) = CACHE.lock() {
-        cache.insert(key, display.clone());
+    if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
+        cache.insert(
+            key,
+            CachedSamplerDisplay {
+                display: display.clone(),
+                failed_at: None,
+            },
+        );
     }
     display
 }
@@ -6366,6 +6430,28 @@ impl ViewState {
     view_col!("⭐ T-FIX-999：每条轨的 SFZ 装载报告文本（同一份 [`SfzLoadReport`]；"; track_sfz_report_lines => String; tracks | track | sampler_display(track).report_lines.join("\n"));
 
     view_col!("⭐ T-FIX-999：每条轨装载报告是否含实际告警/缺口（面板警示色）。"; track_sfz_report_issues => bool; tracks | track | sampler_display(track).report_issue);
+
+    /// 一次性提取全部 5 列采样器显示数据（每轨仅查表一次，避免 `apply_view` 重复 5 次加锁与深拷贝）。
+    #[must_use]
+    pub fn track_sampler_display_columns(&self) -> SamplerDisplayColumns {
+        let len = self.tracks.len();
+        let mut cols = SamplerDisplayColumns {
+            key_ranges: Vec::with_capacity(len),
+            shift_kinds: Vec::with_capacity(len),
+            shift_amounts: Vec::with_capacity(len),
+            report_lines: Vec::with_capacity(len),
+            report_issues: Vec::with_capacity(len),
+        };
+        for track in &self.tracks {
+            let display = sampler_display(track);
+            cols.key_ranges.push(display.key_range_text);
+            cols.shift_kinds.push(display.shift_kind);
+            cols.shift_amounts.push(display.shift_amount);
+            cols.report_lines.push(display.report_lines.join("\n"));
+            cols.report_issues.push(display.report_issue);
+        }
+        cols
+    }
 
     view_col!("段落名（章节卡片文本源）。"; section_names => String; sections | section | section.name.clone());
 

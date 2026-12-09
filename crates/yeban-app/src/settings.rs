@@ -429,29 +429,56 @@ pub fn is_missing_sounds_ignored(path: &std::path::Path) -> bool {
         .any(|ignored| ignored == &identity)
 }
 
+fn apply_ignore_missing_sounds(list: &mut Vec<String>, identity: &str) {
+    list.retain(|ignored| ignored != identity);
+    list.push(identity.to_owned());
+    let excess = list.len().saturating_sub(IGNORED_MISSING_SOUNDS_MAX);
+    list.drain(0..excess);
+}
+
 /// 记住「这个工程不再自动弹缺音源面板」（T-FIX-2015929）。
 /// 返回是否真的落盘成功；失败时走 [`SettingsWarning::SaveFailure`] 同一套可见回执。
 #[must_use]
 pub fn ignore_missing_sounds_for_project(path: &std::path::Path) -> bool {
     let identity = missing_sounds_project_identity(path);
     match update(|settings| {
-        settings
-            .ignored_missing_sounds_projects
-            .retain(|ignored| ignored != &identity);
-        settings
-            .ignored_missing_sounds_projects
-            .push(identity.clone());
-        let excess = settings
-            .ignored_missing_sounds_projects
-            .len()
-            .saturating_sub(IGNORED_MISSING_SOUNDS_MAX);
-        settings.ignored_missing_sounds_projects.drain(0..excess);
+        apply_ignore_missing_sounds(&mut settings.ignored_missing_sounds_projects, &identity);
     }) {
         Ok(_) => true,
         Err(error) => {
             record_save_failure(SaveFailureSubject::MissingSoundsDismissal, &error);
             false
         }
+    }
+}
+
+/// 异步记住「这个工程不再自动弹缺音源面板」：立即更新内存缓存并后台串行落盘，不阻塞 UI 线程。
+pub fn ignore_missing_sounds_for_project_async(path: &std::path::Path) {
+    let raw_path = path.to_path_buf();
+    let settings_file = settings_path();
+    let quick_identity = std::path::absolute(&raw_path)
+        .unwrap_or_else(|_| raw_path.clone())
+        .to_string_lossy()
+        .into_owned();
+    if let Ok(mut slot) = SETTINGS_CACHE.lock()
+        && let Some(cached) = slot.as_mut()
+        && cached.path == settings_file
+    {
+        apply_ignore_missing_sounds(
+            &mut cached.settings.ignored_missing_sounds_projects,
+            &quick_identity,
+        );
+    }
+    let job: SettingsSaveJob = Box::new(move || {
+        let identity = missing_sounds_project_identity(&raw_path);
+        if let Err(error) = update_at_inner(&settings_file, false, |settings| {
+            apply_ignore_missing_sounds(&mut settings.ignored_missing_sounds_projects, &identity);
+        }) {
+            record_save_failure(SaveFailureSubject::MissingSoundsDismissal, &error);
+        }
+    });
+    if let Err(std::sync::mpsc::SendError(fallback_job)) = settings_save_tx().send(job) {
+        fallback_job();
     }
 }
 
@@ -1341,8 +1368,9 @@ fn settings_save_tx() -> &'static std::sync::mpsc::Sender<SettingsSaveJob> {
     })
 }
 
-fn enqueue_settings_save(
+fn enqueue_settings_save_inner(
     subject: SaveFailureSubject,
+    prune_recents: bool,
     mutate: impl Fn(&mut Settings) + Send + Sync + 'static,
 ) {
     let path = settings_path();
@@ -1353,13 +1381,20 @@ fn enqueue_settings_save(
         mutate(&mut cached.settings);
     }
     let job: SettingsSaveJob = Box::new(move || {
-        if let Err(error) = update_at(&path, |settings| mutate(settings)) {
+        if let Err(error) = update_at_inner(&path, prune_recents, |settings| mutate(settings)) {
             record_save_failure(subject, &error);
         }
     });
     if let Err(std::sync::mpsc::SendError(fallback_job)) = settings_save_tx().send(job) {
         fallback_job();
     }
+}
+
+fn enqueue_settings_save(
+    subject: SaveFailureSubject,
+    mutate: impl Fn(&mut Settings) + Send + Sync + 'static,
+) {
+    enqueue_settings_save_inner(subject, false, mutate);
 }
 
 /// 读当前插件禁用表（T-FIX-2002209）。路径与锁口径和 `load()` 相同；
@@ -1410,6 +1445,21 @@ pub fn set_plugin_disabled(entry: &PluginStatusEntry, disabled: bool) -> bool {
     }
 }
 
+/// 异步更新插件禁用表：同步校验路径并立即更新内存缓存，落盘交由后台串行线程执行。
+#[must_use]
+pub fn set_plugin_disabled_async(entry: &PluginStatusEntry, disabled: bool) -> bool {
+    let mut entry = entry.clone();
+    entry.path = entry.path.trim().to_owned();
+    if entry.path.is_empty() {
+        return false;
+    }
+    entry.disabled = disabled;
+    enqueue_settings_save(SaveFailureSubject::PluginStatus, move |settings| {
+        apply_plugin_status(&mut settings.plugin_status, &entry, disabled);
+    });
+    true
+}
+
 /// ⭐ **剔除失效的最近条目**（T-FIX-312；纯函数）。
 #[must_use]
 pub fn prune_recent_projects(list: &[RecentProject]) -> Vec<RecentProject> {
@@ -1436,6 +1486,13 @@ pub fn clear_recent_projects() -> Result<(), String> {
     update(|settings| settings.recent_projects.clear())
         .map(|_| ())
         .map_err(|error| format!("清空最近清单写回失败（清单未变）: {error}"))
+}
+
+/// 异步清空最近工程清单：立即清空内存缓存并后台串行落盘，不阻塞 UI 线程。
+pub fn clear_recent_projects_async() {
+    enqueue_settings_save(SaveFailureSubject::RecentProjects, |settings| {
+        settings.recent_projects.clear();
+    });
 }
 
 /// 把设置写到 `path`（调用方必须已经持有跨进程锁）。
@@ -1578,6 +1635,23 @@ pub fn record_recent_project(path: &std::path::Path, opened_at_unix_ms: u64) {
             touch_recent_project(&settings.recent_projects, path, opened_at_unix_ms);
     }) {
         record_save_failure(SaveFailureSubject::RecentProjects, &error);
+    }
+}
+
+/// 异步记录最近打开工程：避免 UI 线程执行 `canonicalize` + 全量最近工程 `stat` 清理 + 写盘。
+pub fn record_recent_project_async(path: &std::path::Path, opened_at_unix_ms: u64) {
+    let owned_path = path.to_path_buf();
+    let settings_file = settings_path();
+    let job: SettingsSaveJob = Box::new(move || {
+        if let Err(error) = update_at_inner(&settings_file, true, |settings| {
+            settings.recent_projects =
+                touch_recent_project(&settings.recent_projects, &owned_path, opened_at_unix_ms);
+        }) {
+            record_save_failure(SaveFailureSubject::RecentProjects, &error);
+        }
+    });
+    if let Err(std::sync::mpsc::SendError(fallback_job)) = settings_save_tx().send(job) {
+        fallback_job();
     }
 }
 
