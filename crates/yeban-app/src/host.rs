@@ -17540,6 +17540,10 @@ impl PortOpenProject {
                 source_path.map(std::path::Path::to_path_buf),
             );
         }
+        // T-FIX-2016038：换工程是否刷新了引擎状态（reload 成功，或无主总线
+        // 时重置了引擎）。只在这两种情形下清上一工程的引擎错误横幅——
+        // 引擎缺席未动时（如启动即无引擎），旧横幅仍指向真实故障，不得清。
+        let engine_refreshed = std::cell::Cell::new(false);
         let reload_outcome = self.port.with_project(|project| {
             let mut reload_error = None;
             if let Some(production) = self.production.as_ref() {
@@ -17556,6 +17560,7 @@ impl PortOpenProject {
                         let _ = engine.borrow_mut().close_device();
                         *engine.borrow_mut() = EngineHost::new();
                         engine.borrow_mut().set_quiet_diagnostics(true);
+                        engine_refreshed.set(true);
                     }
                     production.borrow_mut().forget_audio_clip_report_tracking();
                     let reading = engine.borrow().transport();
@@ -17573,6 +17578,7 @@ impl PortOpenProject {
                     let rebuild = engine.borrow_mut().reload(project, self.quanta);
                     match rebuild {
                         Ok(rebuild) => {
+                            engine_refreshed.set(true);
                             production
                                 .borrow_mut()
                                 .meters_mut()
@@ -17766,6 +17772,13 @@ impl PortOpenProject {
             ui.set_toast_is_error(true);
             ui.set_show_floating_toast(true);
             return Err(message);
+        }
+        if engine_refreshed.get() {
+            // T-FIX-2016038：换工程成功后清掉上一工程残留的引擎错误横幅。
+            // reload 已把新快照装进引擎，但 `after` 的 mark_applied 会让
+            // 下一跳判定“已应用”而不发布，横幅若只靠 Published 清理就会
+            // 永远残留；新工程若真有问题，后续发布失败会重新置横幅。
+            apply_engine_error(ui, EnginePublishOutcome::Published);
         }
         if let Some(path) = source_path {
             retarget_autosave_target(ui, path);
