@@ -616,6 +616,13 @@ impl MeterRuntime {
         }
     }
 
+    /// 电平的 UI 代际号：有新电平帧或过期态翻转时前进，空闲时不动
+    /// —— 心跳据此判定"空闲无变化"，整条重活腿可以直接跳过（ISS-MXG2BLUQ-41D9CB）。
+    #[must_use]
+    pub fn ui_generation(&self) -> u64 {
+        self.ui_gen
+    }
+
     /// 判断本次快照是否需要重新刷进 Slint UI（无新帧且轨道数/过期态未变时跳过）。
     #[must_use]
     pub fn needs_ui_apply(&self, tracks_len: usize, stale: bool) -> bool {

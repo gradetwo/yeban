@@ -659,6 +659,10 @@ fn run_gui(
         let last_heavy_at = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
         let last_view_mark: Rc<std::cell::Cell<Option<EditMark>>> =
             Rc::new(std::cell::Cell::new(None));
+        // ISS-MXG2BLUQ-41D9CB：空闲闸的签名（工程标号、电平代际号、播放头位置）。
+        // 三者都不动且没在播 ⇒ 整条重活腿跳过，不写任何 Slint 属性 ⇒ 不触发重绘。
+        let last_idle_key: Rc<std::cell::Cell<Option<(EditMark, u64, i32)>>> =
+            Rc::new(std::cell::Cell::new(None));
         #[cfg(feature = "in-process-mcp")]
         let scene_launch_tick = scene_launch_handle.clone();
         #[cfg(feature = "in-process-mcp")]
@@ -726,59 +730,11 @@ fn run_gui(
                 host::apply_branch_name(&ui_tick, &display);
                 let mut production = production_tick.borrow_mut();
                 production.watch_device(&ui_tick, std::time::Instant::now());
-                let should_publish = production.should_publish_now(mark);
-                let mut tick = {
-                    // T-FIX-2015992：给生产 tick 记名——再有 120ms 级长跳，
-                    // 日志里能直接看到是哪一步（之前只能看到整跳 120ms）。
-                    let _tick_scope =
-                        yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
-                    if should_publish {
-                    port.with_project(|project| {
-                        if last_view_mark.get() != Some(mark)
-                            // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
-                            // 下一跳重试）；视图重建是全量重建，单步可达 120ms。
-                            && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(tick_started)
-                        {
-                            last_view_mark.set(Some(mark));
-                            let _view_scope =
-                                yeban_app::ui_timing::TimingScope::new("heartbeat-view-refresh");
-                            let _ = host::refresh_view_after_project_change(
-                                &ui_tick,
-                                project,
-                                &mut view_tick.borrow_mut(),
-                            );
-                            #[cfg(feature = "in-process-mcp")]
-                            if let Some(overview) = song_overview_tick.borrow().as_ref() {
-                                yeban_app::song_overview::invalidate_song_overview_on_project_change(
-                                    &ui_tick, project, mark, overview,
-                                );
-                            }
-                        }
-                        production.tick(&ui_tick, &view_tick.borrow(), mark, Some(project))
-                    })
-                    .unwrap_or_else(|| {
-                        production.tick(&ui_tick, &view_tick.borrow(), mark, None)
-                    })
-                } else {
-                    production.tick(&ui_tick, &view_tick.borrow(), mark, None)
-                }
-                };
-                if let host::MeterPump::LengthMismatch { .. } = &tick.meters {
-                    let zoom = view_tick.borrow().ticks_per_pixel;
-                    if let Some(fresh) = port
-                        .with_project(|project| {
-                            ViewState::from_project_with_zoom(project, zoom).ok()
-                        })
-                        .flatten()
-                    {
-                        *view_tick.borrow_mut() = fresh;
-                        tick = {
-                            let _tick_scope =
-                                yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
-                            production.tick(&ui_tick, &view_tick.borrow(), mark, None)
-                        };
-                    }
-                }
+                // 队列排空/发布腿在空闲闸之前跑（裁决 3255 条件）：MCP 场景启动队列、
+                // readings 发布、实时音符提交与 publish_live 不得被空闲闸饿死——
+                // 请求入队后连接关闭、或 live 批次待发而 note_lane 为空时也照常处理。
+                // 这些腿不无条件写 Slint 属性（sync_aether_display 已是值变才写），
+                // 不破坏空闲不重绘。
                 #[cfg(feature = "in-process-mcp")]
                 if let Some(handle) = readings_tick.as_ref() {
                     let engine = production.engine_handle();
@@ -837,6 +793,86 @@ fn run_gui(
                     }
                     let engine = production.engine_handle();
                     state.publish_live(&mut engine.borrow_mut());
+                }
+                // 空闲闸（ISS-MXG2BLUQ-41D9CB）：不播、工程标号不变、电平没有新帧、
+                // 播放头没动 ⇒ 这一跳没有任何可见变化，跳过整条发布/重投影腿。
+                // 只要其中任一项变了（或正在播）就照旧跑，不改变任何可见行为。
+                let idle_key = (
+                    mark,
+                    production.meter_ui_generation(),
+                    ui_tick.get_playhead_ticks(),
+                );
+                // 还有活儿没干完就不许跳：在途 MCP 请求、待落库的实时音符都要在这一跳里处理。
+                #[cfg(feature = "in-process-mcp")]
+                let mcp_busy = mcp_activity_tick
+                    .as_ref()
+                    .is_some_and(|handle| handle.active_requests() > 0);
+                #[cfg(not(feature = "in-process-mcp"))]
+                let mcp_busy = false;
+                let live_notes_busy = midi_live
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|state| state.note_lane_pending() > 0);
+                if !ui_tick.get_playing()
+                    && !mcp_busy
+                    && !live_notes_busy
+                    && last_idle_key.get() == Some(idle_key)
+                {
+                    return;
+                }
+                last_idle_key.set(Some(idle_key));
+                let should_publish = production.should_publish_now(mark);
+                let mut tick = {
+                    // T-FIX-2015992：给生产 tick 记名——再有 120ms 级长跳，
+                    // 日志里能直接看到是哪一步（之前只能看到整跳 120ms）。
+                    let _tick_scope =
+                        yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
+                    if should_publish {
+                    port.with_project(|project| {
+                        if last_view_mark.get() != Some(mark)
+                            // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
+                            // 下一跳重试）；视图重建是全量重建，单步可达 120ms。
+                            && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(tick_started)
+                        {
+                            last_view_mark.set(Some(mark));
+                            let _view_scope =
+                                yeban_app::ui_timing::TimingScope::new("heartbeat-view-refresh");
+                            let _ = host::refresh_view_after_project_change(
+                                &ui_tick,
+                                project,
+                                &mut view_tick.borrow_mut(),
+                            );
+                            #[cfg(feature = "in-process-mcp")]
+                            if let Some(overview) = song_overview_tick.borrow().as_ref() {
+                                yeban_app::song_overview::invalidate_song_overview_on_project_change(
+                                    &ui_tick, project, mark, overview,
+                                );
+                            }
+                        }
+                        production.tick(&ui_tick, &view_tick.borrow(), mark, Some(project))
+                    })
+                    .unwrap_or_else(|| {
+                        production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                    })
+                } else {
+                    production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                }
+                };
+                if let host::MeterPump::LengthMismatch { .. } = &tick.meters {
+                    let zoom = view_tick.borrow().ticks_per_pixel;
+                    if let Some(fresh) = port
+                        .with_project(|project| {
+                            ViewState::from_project_with_zoom(project, zoom).ok()
+                        })
+                        .flatten()
+                    {
+                        *view_tick.borrow_mut() = fresh;
+                        tick = {
+                            let _tick_scope =
+                                yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
+                            production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                        };
+                    }
                 }
                 if let host::MeterPump::LengthMismatch { rows, projected } = tick.meters
                     && !warned.get()

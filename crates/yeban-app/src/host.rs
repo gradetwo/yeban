@@ -11756,6 +11756,12 @@ impl ProductionLoop {
         self.audio_output_device = name;
     }
 
+    /// 电平的 UI 代际号（见 [`MeterRuntime::ui_generation`]）：心跳用它判定空闲无变化。
+    #[must_use]
+    pub fn meter_ui_generation(&self) -> u64 {
+        self.meters.ui_generation()
+    }
+
     /// **端点看护**（T-FIX-225 / `ISS-MWTUUMJU-8BB641`）：每次心跳调一次，
     pub fn watch_device(&mut self, ui: &MainWindow, now: std::time::Instant) {
         self.poll_pending_reopen(ui, now);
@@ -12148,7 +12154,10 @@ impl ProductionLoop {
             );
             report_notice(ui, &message, true);
         }
-        ui.set_transport_at_end(transport_at_end);
+        // 只在真翻转时写：空闲心跳每拍重写同一布尔会白白触发一次整窗重绘。
+        if ui.get_transport_at_end() != transport_at_end {
+            ui.set_transport_at_end(transport_at_end);
+        }
         if let Some(values) = fader_values {
             apply_track_volume_mirror(ui, &values);
         }
@@ -13327,6 +13336,20 @@ struct RecordControl {
     record_start_timer: crate::ui_scheduler::UiTimer,
 }
 
+/// 录音风险提示**只在内容真的变了**才写两个 Slint 属性。
+/// 100 ms 的 `live_timer` 空闲时每拍都会重估风险，原来无条件写（`visible=false` + 空文本）
+/// 会白白让整窗失效一次 ⇒ 约 10 Hz 的空闲自主重绘（`ISS-MXG2BLUQ-41D9CB`）。
+fn publish_record_risk_warning(ui: &MainWindow, warning: Option<slint::SharedString>) {
+    let visible = warning.is_some();
+    if ui.get_record_risk_warning_visible() != visible {
+        ui.set_record_risk_warning_visible(visible);
+    }
+    let text = warning.unwrap_or_default();
+    if ui.get_record_risk_warning_text() != text {
+        ui.set_record_risk_warning_text(text);
+    }
+}
+
 impl RecordControl {
     /// ⭐ T-FIX-2003599：**起录这一刻**读当前工程的采样率。
     fn current_project_sample_rate(&self, frozen: Option<&YebanProjectV1>) -> Result<u32, String> {
@@ -13409,8 +13432,7 @@ impl RecordControl {
     /// 引擎正忙时跳过本 tick（下 tick 再估），⛔ 不阻塞、不 panic。
     fn refresh_record_risk_warning(&self, ui: &MainWindow) {
         let Some(engine) = &self.engine else {
-            ui.set_record_risk_warning_visible(false);
-            ui.set_record_risk_warning_text("".into());
+            publish_record_risk_warning(ui, None);
             return;
         };
         let Ok(engine) = engine.try_borrow() else {
@@ -13428,31 +13450,30 @@ impl RecordControl {
         });
         match risk {
             Some(crate::record_quality::RecordRisk::PriorXrun { cumulative_xrun }) => {
-                ui.set_record_risk_warning_visible(true);
-                ui.set_record_risk_warning_text(
-                    crate::trf!(
-                        "录音风险：本会话已出现 {} 次回调欠载，录音可能出现缺口",
-                        cumulative_xrun
-                    )
-                    .into(),
+                publish_record_risk_warning(
+                    ui,
+                    Some(
+                        crate::trf!(
+                            "录音风险：本会话已出现 {} 次回调欠载，录音可能出现缺口",
+                            cumulative_xrun
+                        )
+                        .into(),
+                    ),
                 );
             }
             Some(crate::record_quality::RecordRisk::RealtimeDisabled) => {
-                ui.set_record_risk_warning_visible(true);
-                ui.set_record_risk_warning_text(
-                    crate::tr!("录音风险：实时优先级未开启，录音可能出现缺口").into(),
+                publish_record_risk_warning(
+                    ui,
+                    Some(crate::tr!("录音风险：实时优先级未开启，录音可能出现缺口").into()),
                 );
             }
             Some(crate::record_quality::RecordRisk::RtProbeFailed) => {
-                ui.set_record_risk_warning_visible(true);
-                ui.set_record_risk_warning_text(
-                    crate::tr!("录音风险：实时优先级设置失败，录音可能出现缺口").into(),
+                publish_record_risk_warning(
+                    ui,
+                    Some(crate::tr!("录音风险：实时优先级设置失败，录音可能出现缺口").into()),
                 );
             }
-            None => {
-                ui.set_record_risk_warning_visible(false);
-                ui.set_record_risk_warning_text("".into());
-            }
+            None => publish_record_risk_warning(ui, None),
         }
     }
 
