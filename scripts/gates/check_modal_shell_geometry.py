@@ -63,7 +63,10 @@ DESIGN = [
     ("dialogs/save_as_template.slint", 560, 400),
     # pack65：导出对话框新增通道选择与详细结果区，设计高度 440 -> 496；
     # 小视口仍由 root.height - inset*2 收缩保护，故上调契约上限。
-    ("dialogs/export_wav_dialog.slint", 560, 496),
+    # T-FIX-2016096：f51e7421b 把结果行下移并加高（y 412 -> 438、h 32 -> 48，
+    # 底边 444 -> 486），旧 cap 496 会让底部操作栏（顶边 H-56 = 440）盖住结果行
+    # 46px；小视口仍由 root.height - inset*2 收缩保护，故上调契约上限。
+    ("dialogs/export_wav_dialog.slint", 560, 560),
     ("dialogs/phase_align_dialog.slint", 560, 330),
     # T-FIX-2005451：此前未登记，裸居中 + 固定 960px 宽在窄工作区被裁；
     # 纳入契约后按同一套收缩 / 夹取公式验收。
