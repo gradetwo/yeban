@@ -1358,14 +1358,15 @@ fn demo_rows_matching_entries(
         ) {
             continue;
         }
-        let details_available = !matches!(
+        let metadata_ready = !matches!(
             entry.download.as_ref(),
             Some(
                 DemoDownloadState::NotDownloaded
                     | DemoDownloadState::Downloading { .. }
                     | DemoDownloadState::Failed(_)
             )
-        ) || entry.cover.failure().is_some();
+        );
+        let details_available = metadata_ready || entry.cover.failure().is_some();
         let detail_rows = if details_available {
             demo_detail_rows(lang, entry)
         } else {
@@ -1382,7 +1383,11 @@ fn demo_rows_matching_entries(
             label: entry.title.clone(),
             detail: String::new(),
             genre: entry.genre.clone().unwrap_or_default(),
-            bpm_label: bpm_label(entry.bpm),
+            bpm_label: if metadata_ready {
+                bpm_label(entry.bpm)
+            } else {
+                String::new()
+            },
             size_label: entry.size_bytes.map_or_else(String::new, human_bytes),
             details: detail_rows
                 .iter()
@@ -1988,4 +1993,49 @@ fn hours_ago_label(lang: Language, n: u64) -> String {
 
 fn days_ago_label(lang: Language, n: u64) -> String {
     crate::l9!(lang; format!("{n} 天前"); format!("{n} d ago"); format!("il y a {n} j"); format!("hace {n} d"); format!("há {n} d"); format!("{n} 日前"); format!("{n}일 전"); format!("{n} дн назад"); format!("vor {n} Tg."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn demo(download: Option<DemoDownloadState>, bpm: f64) -> DemoEntry {
+        DemoEntry {
+            path: PathBuf::from("/tmp/demo.yeban"),
+            title: "那个午后".to_owned(),
+            track_count: 0,
+            author: None,
+            genre: None,
+            meta: DemoMeta::default(),
+            meta_error: None,
+            bpm,
+            bars: 0,
+            duration_secs: 0.0,
+            size_bytes: None,
+            cover: DemoCover::None,
+            download,
+        }
+    }
+
+    #[test]
+    fn undownloaded_demo_hides_unread_bpm() {
+        let rows = demo_rows_matching_entries(
+            &[demo(Some(DemoDownloadState::NotDownloaded), 0.0)],
+            Language::ZhCn,
+            "",
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].bpm_label, "", "未下载 demo 不得显示伪造的 0 BPM");
+    }
+
+    #[test]
+    fn downloaded_demo_shows_read_bpm() {
+        let rows = demo_rows_matching_entries(
+            &[demo(Some(DemoDownloadState::Downloaded), 120.0)],
+            Language::ZhCn,
+            "",
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].bpm_label, "120 BPM");
+    }
 }
