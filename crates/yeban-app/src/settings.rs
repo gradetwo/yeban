@@ -1125,26 +1125,79 @@ fn help_to_json(state: &HelpState) -> serde_json::Value {
     serde_json::Value::Object(object)
 }
 
+type SettingsFileStamp = Option<(std::time::SystemTime, u64)>;
+
+struct CachedSettings {
+    path: PathBuf,
+    stamp: SettingsFileStamp,
+    settings: Settings,
+}
+
+static SETTINGS_CACHE: Mutex<Option<CachedSettings>> = Mutex::new(None);
+
+fn settings_file_stamp(path: &Path) -> SettingsFileStamp {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta.modified().ok()?;
+    Some((modified, meta.len()))
+}
+
+fn cache_settings(path: &Path, stamp: SettingsFileStamp, settings: &Settings) {
+    if let Ok(mut slot) = SETTINGS_CACHE.lock() {
+        *slot = Some(CachedSettings {
+            path: path.to_path_buf(),
+            stamp,
+            settings: settings.clone(),
+        });
+    }
+}
+
 /// 从默认路径读设置（见 [`load_from`] 的容错口径）。
+///
+/// 写盘走原子 `rename`，因此只读路径无需先抢跨进程排他写锁；仅当 `recent_projects`
+/// 确实有失效路径需要落盘裁剪时才加锁写回。无最近工程且文件元数据未变时直接命中内存缓存。
 #[must_use]
 pub fn load() -> Settings {
     let path = settings_path();
+    let stamp = settings_file_stamp(&path);
+    if let Ok(slot) = SETTINGS_CACHE.lock()
+        && let Some(cached) = slot.as_ref()
+        && cached.path == path
+        && cached.stamp == stamp
+        && cached.settings.recent_projects.is_empty()
+    {
+        return cached.settings.clone();
+    }
+    let settings = load_from(&path);
+    if settings.recent_projects.is_empty() {
+        cache_settings(&path, stamp, &settings);
+        return settings;
+    }
+    let pruned = prune_recent_projects(&settings.recent_projects);
+    if pruned == settings.recent_projects {
+        cache_settings(&path, stamp, &settings);
+        return settings;
+    }
     match with_settings_lock(&path, || {
-        let mut settings = load_from(&path);
-        let pruned = prune_recent_projects(&settings.recent_projects);
-        if pruned != settings.recent_projects {
-            settings.recent_projects = pruned;
-            save_to_unlocked(&path, &settings)?;
+        let mut locked = load_from(&path);
+        let locked_pruned = prune_recent_projects(&locked.recent_projects);
+        if locked_pruned != locked.recent_projects {
+            locked.recent_projects = locked_pruned;
+            save_to_unlocked(&path, &locked)?;
         }
-        Ok(settings)
+        Ok(locked)
     }) {
-        Ok(settings) => settings,
+        Ok(updated) => {
+            cache_settings(&path, settings_file_stamp(&path), &updated);
+            updated
+        }
         Err(error) => {
             record_warning(SettingsWarning::LockFailure {
                 path: path.clone(),
                 error: error.to_string(),
             });
-            load_from(&path)
+            let mut fallback = settings;
+            fallback.recent_projects = pruned;
+            fallback
         }
     }
 }
@@ -1346,7 +1399,9 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
         drop(file);
         std::fs::rename(&tmp, path)
     })();
-    if result.is_err() {
+    if result.is_ok() {
+        cache_settings(path, settings_file_stamp(path), settings);
+    } else {
         let _ = std::fs::remove_file(&tmp);
     }
     result
