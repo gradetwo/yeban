@@ -1244,6 +1244,53 @@ struct CachedSettings {
 }
 
 static SETTINGS_CACHE: Mutex<Option<CachedSettings>> = Mutex::new(None);
+static RECENT_PRUNE_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn spawn_background_recent_prune(path: PathBuf) {
+    if RECENT_PRUNE_IN_FLIGHT
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        return;
+    }
+    let job: SettingsSaveJob = Box::new(move || {
+        let settings = load_from(&path);
+        let pruned = prune_recent_projects(&settings.recent_projects);
+        if pruned == settings.recent_projects {
+            cache_settings(&path, settings_file_stamp(&path), &settings);
+        } else {
+            match with_settings_lock(&path, || {
+                let mut locked = load_from(&path);
+                let locked_pruned = prune_recent_projects(&locked.recent_projects);
+                if locked_pruned != locked.recent_projects {
+                    locked.recent_projects = locked_pruned;
+                    save_to_unlocked(&path, &locked)?;
+                }
+                Ok(locked)
+            }) {
+                Ok(updated) => {
+                    cache_settings(&path, settings_file_stamp(&path), &updated);
+                }
+                Err(error) => {
+                    record_warning(SettingsWarning::LockFailure {
+                        path,
+                        error: error.to_string(),
+                    });
+                }
+            }
+        }
+        RECENT_PRUNE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+    if settings_save_tx().send(job).is_err() {
+        RECENT_PRUNE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
 
 fn settings_file_stamp(path: &Path) -> SettingsFileStamp {
     let meta = std::fs::metadata(path).ok()?;
@@ -1274,10 +1321,15 @@ pub fn load() -> Settings {
         && let Some(cached) = slot.as_ref()
         && cached.path == path
         && cached.stamp == stamp
-        && (cached.settings.recent_projects.is_empty()
-            || cached.pruned_at.elapsed() < RECENT_PRUNE_CACHE_TTL)
     {
-        return cached.settings.clone();
+        let needs_prune = !cached.settings.recent_projects.is_empty()
+            && cached.pruned_at.elapsed() >= RECENT_PRUNE_CACHE_TTL;
+        let result = cached.settings.clone();
+        drop(slot);
+        if needs_prune {
+            spawn_background_recent_prune(path);
+        }
+        return result;
     }
     let settings = load_from(&path);
     if settings.recent_projects.is_empty() {
@@ -1653,6 +1705,13 @@ pub fn record_recent_project_async(path: &std::path::Path, opened_at_unix_ms: u6
     if let Err(std::sync::mpsc::SendError(fallback_job)) = settings_save_tx().send(job) {
         fallback_job();
     }
+}
+
+/// 异步写入帮助/引导状态（供 `help_state::save_async` 调用，UI 线程零阻塞）。
+pub fn save_help_async(help: HelpState) {
+    enqueue_settings_save(SaveFailureSubject::HelpStateFold, move |settings| {
+        settings.help = help.clone();
+    });
 }
 
 /// 存下调试输出开关（主菜单「设置 → 调试输出」触发）：先读出现有设置

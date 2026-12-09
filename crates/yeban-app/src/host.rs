@@ -1017,14 +1017,19 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_strings_if_changed(ui.get_clip_ulids(), &view.clip_ulids(), |model| {
         ui.set_clip_ulids(model)
     });
-    let selected_clip_ids: Vec<String> = ui
-        .get_selected_clip_ulids()
-        .iter()
-        .map(|id| id.to_string())
-        .collect();
+    let selected_clip_model = ui.get_selected_clip_ulids();
+    let clip_selected_flags = if selected_clip_model.row_count() == 0 {
+        vec![false; view.clips.len()]
+    } else {
+        let selected_clip_ids: Vec<String> = selected_clip_model
+            .iter()
+            .map(|id| id.to_string())
+            .collect();
+        crate::input::flags_for_ids(&selected_clip_ids, &view.clip_ulids())
+    };
     write_slice_if_changed(
         ui.get_clip_selected_flags(),
-        &crate::input::flags_for_ids(&selected_clip_ids, &view.clip_ulids()),
+        &clip_selected_flags,
         |model| ui.set_clip_selected_flags(model),
     );
     write_strings_if_changed(ui.get_clip_labels(), &view.clip_labels(), |model| {
@@ -11697,8 +11702,25 @@ pub fn apply_transport(ui: &MainWindow, reading: TransportReading) {
     if ticks_changed {
         ui.set_playhead_ticks(next_ticks);
     }
-    {
-        // Meter changes can alter the reading at an unchanged tick.
+    let tc_sig = (
+        reading.position_ticks,
+        ui.get_timecode_ticks_beat(),
+        ui.get_timecode_ticks_bar(),
+        ui.get_timecode_meter_map().row_count(),
+    );
+    thread_local! {
+        static LAST_TC_SIG: std::cell::Cell<Option<(u64, i32, i32, usize)>> =
+            const { std::cell::Cell::new(None) };
+    }
+    let sig_changed = LAST_TC_SIG.with(|cell| {
+        if cell.get() == Some(tc_sig) {
+            false
+        } else {
+            cell.set(Some(tc_sig));
+            true
+        }
+    });
+    if ticks_changed || sig_changed || ui.get_timecode().is_empty() {
         let tc = SharedString::from(transport_timecode(ui, reading.position_ticks));
         if ui.get_timecode() != tc {
             ui.set_timecode(tc.clone());
@@ -14105,27 +14127,57 @@ fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query: &str) {
             format: row.format.as_str().into(),
         })
         .collect();
-    let current = ui.get_browser_items();
-    let unchanged = current.row_count() == rows.len()
-        && rows
-            .iter()
-            .enumerate()
-            .all(|(index, row)| current.row_data(index).as_ref() == Some(row));
-    if !unchanged
-        && !update_model_in_place(&ui.get_browser_items(), &rows, |c, v| c == v, Clone::clone)
-    {
+    if !update_model_in_place(&ui.get_browser_items(), &rows, |c, v| c == v, Clone::clone) {
         ui.set_browser_items(ModelRc::new(VecModel::from(rows)));
     }
-    ui.set_browser_count_all(projection.rows.len() as i32);
-    ui.set_browser_count_instrument(projection.counts[0] as i32);
-    ui.set_browser_count_effect(projection.counts[1] as i32);
-    ui.set_browser_count_sample(projection.counts[2] as i32);
-    ui.set_browser_count_preset(projection.counts[3] as i32);
-    ui.set_browser_empty_all(projection.empty_all.as_str().into());
-    ui.set_browser_empty_instrument(projection.empty_instrument.as_str().into());
-    ui.set_browser_empty_effect(projection.empty_effect.as_str().into());
-    ui.set_browser_empty_sample(projection.empty_sample.as_str().into());
-    ui.set_browser_empty_preset(projection.empty_preset.as_str().into());
+    set_val_if_changed(
+        ui.get_browser_count_all(),
+        projection.rows.len() as i32,
+        |v| ui.set_browser_count_all(v),
+    );
+    set_val_if_changed(
+        ui.get_browser_count_instrument(),
+        projection.counts[0] as i32,
+        |v| ui.set_browser_count_instrument(v),
+    );
+    set_val_if_changed(
+        ui.get_browser_count_effect(),
+        projection.counts[1] as i32,
+        |v| ui.set_browser_count_effect(v),
+    );
+    set_val_if_changed(
+        ui.get_browser_count_sample(),
+        projection.counts[2] as i32,
+        |v| ui.set_browser_count_sample(v),
+    );
+    set_val_if_changed(
+        ui.get_browser_count_preset(),
+        projection.counts[3] as i32,
+        |v| ui.set_browser_count_preset(v),
+    );
+    set_str_if_changed(ui.get_browser_empty_all(), &projection.empty_all, |v| {
+        ui.set_browser_empty_all(v)
+    });
+    set_str_if_changed(
+        ui.get_browser_empty_instrument(),
+        &projection.empty_instrument,
+        |v| ui.set_browser_empty_instrument(v),
+    );
+    set_str_if_changed(
+        ui.get_browser_empty_effect(),
+        &projection.empty_effect,
+        |v| ui.set_browser_empty_effect(v),
+    );
+    set_str_if_changed(
+        ui.get_browser_empty_sample(),
+        &projection.empty_sample,
+        |v| ui.set_browser_empty_sample(v),
+    );
+    set_str_if_changed(
+        ui.get_browser_empty_preset(),
+        &projection.empty_preset,
+        |v| ui.set_browser_empty_preset(v),
+    );
 }
 
 /// 三句都是**宿主自己的话**（结构化结果的转写），与权威拒绝那条路（`AuditionBranchSource::Fault`
@@ -40856,6 +40908,7 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
                 .and_then(|pid| project.tracks.values().find_map(|t| t.clips.get(&pid)))
                 .and_then(|placement| project.clip_pool.get(&placement.clip_id))
                 .and_then(|entry| entry.content.notes());
+            let mut last_hit_notes = primary_notes.filter(|_| false);
             selected_ulids
                 .iter()
                 .filter(|ulid| {
@@ -40863,13 +40916,23 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
                         .parse::<yeban_model::EntityId>()
                         .ok()
                         .is_some_and(|id| {
-                            primary_notes.is_some_and(|notes| notes.contains_key(&id))
-                                || project.clip_pool.values().any(|entry| {
-                                    entry
-                                        .content
-                                        .notes()
-                                        .is_some_and(|notes| notes.contains_key(&id))
-                                })
+                            if primary_notes.is_some_and(|notes| notes.contains_key(&id)) {
+                                return true;
+                            }
+                            if last_hit_notes.is_some_and(|notes| notes.contains_key(&id)) {
+                                return true;
+                            }
+                            if let Some(hit) = project
+                                .clip_pool
+                                .values()
+                                .filter_map(|entry| entry.content.notes())
+                                .find(|notes| notes.contains_key(&id))
+                            {
+                                last_hit_notes = Some(hit);
+                                true
+                            } else {
+                                false
+                            }
                         })
                 })
                 .cloned()

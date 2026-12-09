@@ -7988,12 +7988,12 @@ fn scene_view(scene: &SceneV3, index: usize) -> SceneView {
 /// 只换新身份、照抄内容），折叠后摆放行为不变；任一字段不同（如改过增益）
 /// 即为另一行，不会被吞掉。浮点字段按位比较——副本是逐位拷贝，同一副本
 /// 必然同位；不同位模式（如 `NaN` 的两种写法）分行是安全的保守侧。
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct AssetPoolAudioKey {
+#[derive(PartialEq, Eq, Hash)]
+struct AssetPoolAudioKeyRef<'a> {
     /// 显示名。
-    name: String,
+    name: &'a str,
     /// 资产哈希（CAS 键）。
-    asset: AssetHash,
+    asset: &'a AssetHash,
     /// 增益的位模式。
     gain_db_bits: u32,
     /// 拉伸比的位模式。
@@ -8004,14 +8004,15 @@ struct AssetPoolAudioKey {
 
 /// 素材池的行源：把 `clip_pool` 折叠成去重后的（代表条目，折叠进该行的片段数）序列。
 ///
-/// 音频片段按 [`AssetPoolAudioKey`] 折叠——粘贴副本与原件同行，行内记数；
+/// 音频片段按 [`AssetPoolAudioKeyRef`] 折叠——粘贴副本与原件同行，行内记数（借用键零堆分配）；
 /// MIDI 片段没有资产可认，每条各占一行。顺序 = 代表条目的 `BTreeMap` 键序
 /// （首次出现序），是 [`asset_pool_rows`] 与 [`asset_pool_clip_id_at`] 的
 /// **唯一**键序来源（T-FIX-2015986：此前两处各自遍历 `clip_pool`，一行一
 /// 副本，素材计数随粘贴次数膨胀）。
 fn asset_pool_entries(project: &YebanProjectV1) -> Vec<(&ClipPoolEntry, usize)> {
     let mut rows: Vec<(&ClipPoolEntry, usize)> = Vec::with_capacity(project.clip_pool.len());
-    let mut audio_seen: HashMap<AssetPoolAudioKey, usize> = HashMap::new();
+    let mut audio_seen: HashMap<AssetPoolAudioKeyRef<'_>, usize> =
+        HashMap::with_capacity(project.clip_pool.len());
     for entry in project.clip_pool.values() {
         if let ClipContent::Audio {
             asset,
@@ -8020,9 +8021,9 @@ fn asset_pool_entries(project: &YebanProjectV1) -> Vec<(&ClipPoolEntry, usize)> 
             pitch_shift_cents,
         } = &entry.content
         {
-            let key = AssetPoolAudioKey {
-                name: entry.name.clone(),
-                asset: asset.clone(),
+            let key = AssetPoolAudioKeyRef {
+                name: entry.name.as_str(),
+                asset,
                 gain_db_bits: gain_db.to_bits(),
                 stretch_ratio_bits: stretch_ratio.to_bits(),
                 pitch_shift_cents_bits: pitch_shift_cents.to_bits(),
