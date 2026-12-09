@@ -171,15 +171,14 @@ métallique ou une texture numérique évolutive.
 \midrule
 Soustractif & Structure intuitive : oscillateur, filtre, enveloppe ; facile à régler et à enseigner. & Le filtre borne le timbre ; les harmoniques complexes demandent un empilement. & Courant dans les synthés classiques et la pop/électronique ; fondement : la synthèse soustractive comme chemin fondateur. & Le synthé Yeban intégré suit ce chemin ; six préréglages d'usine partagent un seul moteur. \\
 FM & Quelques opérateurs produisent efficacement des bandes latérales métalliques, de cloche et complexes. & Les relations entre paramètres sont peu intuitives ; un changement de rapport modifie le caractère et la cible précise est difficile à atteindre. & Courant dans les pianos électriques, les cloches et les timbres numériques ; fondement : la place standard de la FM dans la synthèse numérique. & Aucun moteur FM intégré ; s'en servir comme connaissance de choix et remplacer par des échantillons ou une autre source. \\
-Table d'ondes & Balaye différentes formes d'onde dans le temps pour des textures numériques évolutives. & Dépend des banques de tables d'ondes ; une mauvaise conception devient un effet de balayage. & Courant dans l'électronique moderne et l'audio de jeu ; fondement : le rôle des tables d'ondes dans un timbre numérique dynamique. & Aucun moteur de table d'ondes intégré ; utiliser des échantillons ou un plug-in externe si nécessaire. \\
+Table d'ondes & Balaye différentes formes d'onde dans le temps pour des textures numériques évolutives. & Dépend des banques de tables d'ondes ; une mauvaise conception devient un effet de balayage. & Courant dans l'électronique moderne et l'audio de jeu ; fondement : le rôle des tables d'ondes dans un timbre numérique dynamique. & Le synthé intégré est lui-même un multi-oscillateur à tables d'ondes avec cinq tables fixes (\texttt{hollow}, \texttt{organ}, \texttt{vocal}, \texttt{metallic}, \texttt{glass}) ; ce qui lui manque, c'est le balayage entre tables dans le temps — utilisez des échantillons ou un plug-in externe quand vous en avez besoin. \\
 \bottomrule
 \end{tabular}
 \caption{Soustractif, FM et table d'ondes}
 \label{tab:inst-synth-paths}
 \end{table}
 
-\noindent\textbf{À retenir :} Yeban s'appuie aujourd'hui sur le chemin soustractif ; la FM et
-la table d'ondes sont des connaissances de choix, pas des moteurs intégrés.
+\noindent\textbf{À retenir :} Yeban s'appuie aujourd'hui sur le chemin soustractif ; la FM et le balayage de table d'ondes dans le temps sont des connaissances de choix, pas des moteurs intégrés.
 
 
 \section{Mappage topique d'aide pour ce chapitre}
