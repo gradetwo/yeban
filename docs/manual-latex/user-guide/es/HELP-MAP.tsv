@@ -1,0 +1,75 @@
+chapter	section	anchor
+01	Instalación y primer arranque	getting-started-install
+01	Primer arranque y la visita guiada	getting-started-onboarding
+01	Barra de menús y barra de transporte	interface-transport
+01	Centro: el área de arreglo	interface-arrangement
+01	Izquierda: inspector y biblioteca de sonidos	interface-inspector-library
+01	Consola inferior y bordes	interface-console
+01	Empezar vacío, o recorrer primero la demostración	project-new-demo
+01	Crear una pista, colocar un clip, reproducir	project-first-arrange
+01	Guardar y exportar	project-save-export
+02	Siete entradas en el menú Archivo	project-file-menu
+02	El selector de proyectos al arrancar	project-startup-chooser
+02	Guardar es atómico	project-atomic-save
+02	Archivos de proyecto y el banco de recursos	project-container-assets
+02	Nuevo desde plantilla	project-template-new
+02	Guardar como plantilla	project-template-save
+02	Proyectos recientes y recuperación	project-recent-recovery
+02	Ajustes del proyecto: frecuencia de muestreo, tempo, indicación de compás	project-settings
+02	Deshacer es versionar: la Time Machine	project-undo-tree
+03	Tipos de pista y la cabecera de pista	tracks-types-header
+03	Crear un clip	clips-create
+03	Mover, redimensionar y cortar/copiar/pegar	clips-move-resize
+03	Estirar, fusionar y editar con multiselección	clips-merge-multiselect
+03	Parámetros de clip y la matriz de lanzamiento de clips	clips-launch-matrix
+03	Arrastre entre pistas y cambio de pista	clips-cross-track
+03	VST3 y ARA: escanear, cargar, vincular	plugins-ara-panel
+03	Gestión de SFZ y de la biblioteca de samples	sfz-sample-library
+04	Abrir y recorrer la vista	roll-open-view
+04	Zoom y desplazamiento	roll-zoom-framing
+04	Dibujar notas	roll-note-entry
+04	Seleccionar y arrastrar	roll-note-drag
+04	Velocidad	roll-velocity-lane
+04	Cuantizar y humanizar	roll-quantize-humanize
+04	Edición por pasos y ayuda con acordes	roll-scale-step
+04	Generación de batería: inicio rápido y resolución de problemas	drum-generation
+05	Flujo de grabación y comprobación del nivel de entrada	record-panel-input
+05	Dónde caen las grabaciones	record-landing
+05	Importar y colocar	audio-import-place
+05	Recortar y fundir	audio-trim-fade
+05	No te dejes engañar por un mensaje de «completo»	audio-receipt-honesty
+05	El banco de recursos y la gestión de recursos de audio	audio-asset-pool
+06	Mostrar los carriles	automation-show-lanes
+06	Dibujar y editar la curva	automation-edit-curve
+06	Los cuatro modos de escritura	automation-write-modes
+06	Vincular un parámetro	automation-target-binding
+06	El límite real del LFO	modulation-lfo-boundary
+07	Tiras de canal y cadenas de inserción	mixer-channel-strip
+07	Cadena de dispositivos: primero los instrumentos, después los efectos	mixer-insert-chain
+07	Envíos y buses auxiliares	mixer-sends-buses
+07	Sala de control	mixer-control-room
+07	Reparto de trabajo con el manual de mezcla	mixer-manual-division
+08	Exportación de audio (WAV / BW64 / MP3 / OGG)	export-wav-dialog
+08	Leer el recibo de exportación	export-wav-receipt
+08	Cuándo usar stems	export-stems-purpose
+08	Comprueba el recibo, no solo «completo»	export-stems-receipt
+08	Empaquetado y archivado de proyectos	export-project-archive
+08	MIDI: importación y exportación SMF estándar	export-midi-import
+08	Exportación experimental de Logic y ALS	export-logic-als
+09	La tabla de política compartida con la ayuda en la aplicación	shortcuts-policy-table
+09	Proyectos y edición	shortcuts-project-edit
+09	Arreglar y editar clips	shortcuts-arrange
+09	Consola inferior y paneles	shortcuts-panels
+09	Grabación y otros	shortcuts-record-misc
+09	La excepción del IME	shortcuts-ime-exception
+10	TUI	entry-tui
+10	Lee primero la ayuda	entry-cli-switches
+10	Conoce las características condicionales	entry-cli-features
+10	Dos formas, un registro	entry-mcp-forms
+10	No te fíes de los recuentos de herramientas copiados a mano	entry-mcp-tools
+11	Sin sonido	troubleshoot-silence
+11	Dispositivos y controladores	troubleshoot-devices
+11	Un proyecto no se abre	troubleshoot-project-open
+11	Rendimiento y umbrales de memoria	troubleshoot-performance
+11	Desconexión de dispositivos y reconexión automática	troubleshoot-device-disconnect
+11	Un conjunto mínimo de verificación cuando los recursos son escasos	troubleshoot-verification
