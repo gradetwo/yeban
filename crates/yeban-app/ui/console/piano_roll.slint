@@ -16,7 +16,7 @@ export component PianoRoll inherits Rectangle {
     callback roll-seek(length);
     callback roll-wheel(length, length, bool, bool);
     callback clicked(length, length, bool);
-    callback roll-marquee(length, length, length, length, bool);
+    callback roll-marquee(length, length, length, length, bool, bool);
     callback double-clicked(length, length);
     callback tool-selected(int);
     callback note-drag-grab(length, length, length) -> bool;
@@ -865,7 +865,9 @@ export component PianoRoll inherits Rectangle {
     property <bool> note-dragging: false;
     property <bool> marquee-active: false;
     property <bool> pointer-additive: false;
+    property <bool> pointer-subtractive: false;
     property <bool> marquee-additive: false;
+    property <bool> marquee-subtractive: false;
     property <length> marquee-origin-x: 0px;
     property <length> marquee-origin-y: 0px;
     property <length> marquee-x: 0px;
@@ -893,6 +895,7 @@ export component PianoRoll inherits Rectangle {
                 root.pointer-additive = event.modifiers.shift
                     || event.modifiers.control
                     || event.modifiers.meta;
+                root.pointer-subtractive = event.modifiers.control || event.modifiers.meta;
                 if root.active-tool == 1 && self.mouse-x >= 56px
                     && self.mouse-y >= root.content-top
                     && (self.mouse-x - root.playhead-hit-x > -6px
@@ -919,7 +922,8 @@ export component PianoRoll inherits Rectangle {
                     if !root.note-dragging && root.active-tool == 1 {
                         root.dragging = false;
                         root.marquee-active = true;
-                        root.marquee-additive = root.pointer-additive;
+                        root.marquee-additive = event.modifiers.shift;
+                        root.marquee-subtractive = root.pointer-subtractive;
                         root.marquee-origin-x = self.mouse-x;
                         root.marquee-origin-y = self.mouse-y;
                         root.marquee-x = self.mouse-x;
@@ -940,6 +944,7 @@ export component PianoRoll inherits Rectangle {
                     root.piano-key-released(prev);
                 } else if root.marquee-active {
                     let additive = root.marquee-additive;
+                    let subtractive = root.marquee-subtractive;
                     let moved = root.drag-moved;
                     let x1 = root.marquee-origin-x;
                     let y1 = root.marquee-origin-y;
@@ -949,7 +954,7 @@ export component PianoRoll inherits Rectangle {
                     root.dragging = false;
                     root.drag-moved = false;
                     if moved {
-                        root.roll-marquee(x1, y1, self.mouse-x, self.mouse-y, additive);
+                        root.roll-marquee(x1, y1, self.mouse-x, self.mouse-y, additive, subtractive);
                     } else {
                         root.clicked(self.mouse-x, self.mouse-y, root.pointer-additive);
                     }

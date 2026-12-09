@@ -1199,7 +1199,7 @@ export component MainWindow inherits Window {
     callback confirm-export-wav-overwrite();
     callback cancel-export-wav-overwrite();
     callback clicked(length, length, bool);
-    callback roll-marquee(length, length, length, length, bool);
+    callback roll-marquee(length, length, length, length, bool, bool);
     callback clip-create();
     callback clip-double-click(string);
     callback clip-drag-cancel();
@@ -2815,7 +2815,7 @@ export component MainWindow inherits Window {
                 scroll-requested(d) => { root.scroll-requested(d); }
                 clicked(x, y, additive) => { root.clicked(x, y, additive); }
                 double-clicked(x, y) => { root.double-clicked(x, y); }
-                roll-marquee(x1, y1, x2, y2, additive) => { root.roll-marquee(x1, y1, x2, y2, additive); }
+                roll-marquee(x1, y1, x2, y2, additive, subtractive) => { root.roll-marquee(x1, y1, x2, y2, additive, subtractive); }
                 roll-seek-bar(v) => { root.ruler-seek-bar(v); }
                 roll-seek(x) => { root.ruler-seek(x); }
                 roll-zoom-step(axis, zoom_in) => { root.roll-zoom-step(axis, zoom_in); }

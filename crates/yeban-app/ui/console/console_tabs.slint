@@ -24,7 +24,7 @@ export component ConsoleTabs inherits Rectangle {
     in property <string> roll-edit-status: "";
     callback scroll-requested(length);
     callback clicked(length, length, bool);
-    callback roll-marquee(length, length, length, length, bool);
+    callback roll-marquee(length, length, length, length, bool, bool);
     callback double-clicked(length, length);
     callback tool-selected(int);
     callback roll-grid-note-picked(int);
@@ -356,7 +356,7 @@ export component ConsoleTabs inherits Rectangle {
         scroll-requested(d) => { root.scroll-requested(d); }
         clicked(x, y, additive) => { root.clicked(x, y, additive); }
         double-clicked(x, y) => { root.double-clicked(x, y); }
-        roll-marquee(x1, y1, x2, y2, additive) => { root.roll-marquee(x1, y1, x2, y2, additive); }
+        roll-marquee(x1, y1, x2, y2, additive, subtractive) => { root.roll-marquee(x1, y1, x2, y2, additive, subtractive); }
         tool-selected(tool) => { root.tool-selected(tool); }
         grid-note-picked(index) => { root.roll-grid-note-picked(index); }
         grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }

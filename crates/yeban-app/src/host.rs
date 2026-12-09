@@ -35342,7 +35342,7 @@ fn install_roll_click(
         let port = port_for_marquee;
         let fallback = fallback_for_marquee;
         let roll_cache = cache_for_marquee;
-        ui.on_roll_marquee(move |x1, y1, x2, y2, additive| {
+        ui.on_roll_marquee(move |x1, y1, x2, y2, additive, subtractive| {
             let ui = try_upgrade_ui!(weak);
             ui.set_last_edit_surface("roll".into());
             {
@@ -35362,7 +35362,7 @@ fn install_roll_click(
             let scroll = ui.get_roll_scroll_x();
             let width = slint::ComponentHandle::window(&ui).size().width as f32;
             let scope = roll_scope(&ui, &view);
-            let hits = roll_marquee_hits(
+            let mut hits = roll_marquee_hits(
                 &view,
                 scroll,
                 width,
@@ -35373,13 +35373,24 @@ fn install_roll_click(
                 roll_base_pitch(&ui),
             );
             let drawn = drawn_note_ulids(&ui);
+            // 只保留**当前实际绘制**的音符：无片段作用域时 hit-test 仍会扫全工程，
+            // 其它轨/未绘制片段的音符不能进入框选，否则状态栏数量会虚高。
+            let drawn_set: std::collections::HashSet<&str> =
+                drawn.iter().map(String::as_str).collect();
+            hits.retain(|id| drawn_set.contains(id.as_str()));
             let (count, ids, flags) = {
                 let mut sel = selection.borrow_mut();
-                if !additive {
-                    sel.clear();
-                }
-                for id in &hits {
-                    sel.insert(id);
+                if subtractive {
+                    for id in &hits {
+                        sel.remove(id);
+                    }
+                } else {
+                    if !additive {
+                        sel.clear();
+                    }
+                    for id in &hits {
+                        sel.insert(id);
+                    }
                 }
                 let count = i32::try_from(sel.len()).unwrap_or(i32::MAX);
                 let ids: Vec<slint::SharedString> =
@@ -35729,15 +35740,37 @@ fn clear_note_drag(ui: &MainWindow) {
     ui.set_note_drag_preview_dy(0.0);
 }
 
-/// 指针按下：判断这一按**是不是**移动音符（工具门 + 命中），是则**接管**并记下起点。
-fn begin_note_drag(
-    ui: &MainWindow,
-    fallback_view: &Rc<ViewState>,
-    port: Option<&Rc<UndoPort>>,
-    roll_cache: &RollViewCache,
-    x: f32,
-    y: f32,
-) -> bool {
+/// 卷帘**已绘制音符**的命中：直接读 UI 的音符模型，坐标已是宿主帧。
+/// 这条快速路径避免指针按下时整份重建 `ViewState`，也天然排除未绘制的幽灵音符。
+fn drawn_note_hit_at(ui: &MainWindow, x: f32, y: f32) -> Option<(usize, String)> {
+    use slint::Model as _;
+    let positions = ui.get_note_positions();
+    let widths = ui.get_note_widths();
+    let ys = ui.get_note_ys();
+    let ulids = ui.get_note_ulids();
+    let count = positions
+        .row_count()
+        .min(widths.row_count())
+        .min(ys.row_count())
+        .min(ulids.row_count());
+    let mut hit = None;
+    for index in 0..count {
+        let left = positions.row_data(index)?;
+        let width = widths.row_data(index)?;
+        let top = ys.row_data(index)?;
+        if x >= left - crate::bridge::NOTE_HIT_TOLERANCE_X_PX
+            && x <= left + width + crate::bridge::NOTE_HIT_TOLERANCE_X_PX
+            && y >= top - crate::bridge::NOTE_HIT_TOLERANCE_Y_PX
+            && y <= top + NOTE_HEIGHT_PX + crate::bridge::NOTE_HIT_TOLERANCE_Y_PX
+        {
+            hit = Some((index, ulids.row_data(index)?.to_string()));
+        }
+    }
+    hit
+}
+
+/// 指针按下：判断这一按**是不是**移动音符（工具门 + 已绘制命中），是则**接管**并记下起点。
+fn begin_note_drag(ui: &MainWindow, x: f32, y: f32) -> bool {
     let tool = some_or_return!(
         u8::try_from(ui.get_active_tool())
             .ok()
@@ -35750,33 +35783,17 @@ fn begin_note_drag(
     ) {
         return false;
     }
-    let width = slint::ComponentHandle::window(ui).size().width as f32;
-    let scroll = ui.get_roll_scroll_x();
     let (x, y) = roll_painted_to_host(ui, x, y);
-    let view = cached_roll_view(ui, port, fallback_view, roll_cache);
-    let scope = roll_scope(ui, &view);
-    let index = some_or_return!(
-        view.hit_test_visible_scoped_with_base(
-            scroll,
-            width,
-            x,
-            y,
-            NOTE_HEIGHT_PX,
-            scope,
-            roll_base_pitch(ui),
-        ),
-        false
-    );
-    let note = &view.notes[index];
+    let Some((index, note_id)) = drawn_note_hit_at(ui, x, y) else {
+        return false;
+    };
+    use slint::Model as _;
+    let left = ui.get_note_positions().row_data(index).unwrap_or_default();
+    let width = ui.get_note_widths().row_data(index).unwrap_or_default();
     let tool_resize = matches!(tool.drag(), crate::input::ToolDrag::ResizeDuration);
-    let tail_resize = note_tail_hit(
-        x,
-        note.x - scroll.max(0.0),
-        note.width,
-        NOTE_TAIL_RESIZE_GRAB_PX,
-    );
+    let tail_resize = note_tail_hit(x, left, width, NOTE_TAIL_RESIZE_GRAB_PX);
     ui.set_note_drag_resize(tool_resize || tail_resize);
-    ui.set_note_drag_ulid(note.id.as_str().into());
+    ui.set_note_drag_ulid(note_id.into());
     ui.set_note_drag_origin_x(x);
     ui.set_note_drag_origin_y(y);
     ui.set_note_drag_preview_dx(0.0);
@@ -36377,7 +36394,7 @@ fn install_roll_note_drag(
         move |x, y, lane_top| {
             let ui = upgrade_ui!(weak, false);
             ui.set_roll_velocity_lane_top(lane_top);
-            begin_note_drag(&ui, &view, port.as_ref(), &roll_cache, x, y)
+            begin_note_drag(&ui, x, y)
                 || begin_velocity_drag(&ui, &view, port.as_ref(), &roll_cache, x, y)
                 || begin_sweep_drag(&ui, port.as_ref(), x, y)
         }
