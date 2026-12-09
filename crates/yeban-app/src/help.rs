@@ -508,6 +508,7 @@ pub fn onboarding_dismiss_forever(ui: &MainWindow) {
 
 /// 落盘失败的事项闭集（两处调用点各一；T-FIX-447，形态同
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 enum HelpSaveFailureSubject {
     /// 新手引导设置（`update_state`）。
     OnboardingSettings,
@@ -568,18 +569,11 @@ fn load_session_state() -> HelpState {
     help_state::load()
 }
 
-fn update_state(ui: &MainWindow, edit: impl FnOnce(&mut HelpState)) {
+fn update_state(_ui: &MainWindow, edit: impl FnOnce(&mut HelpState)) {
     let mut state = load_session_state();
     edit(&mut state);
     remember_session_state(&state);
-    if let Err(error) = help_state::save(&state) {
-        eprintln!("[yeban-app] 新手引导设置落盘失败（下次启动可能回退）: {error}");
-        crate::host::report_notice(
-            ui,
-            &save_failure_message(HelpSaveFailureSubject::OnboardingSettings, &error),
-            true,
-        );
-    }
+    help_state::save_async(&state);
 }
 
 /// 打开教学课程抽屉：刷新课程列表与（若有）进行中课程的当前步。

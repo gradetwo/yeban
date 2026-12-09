@@ -187,3 +187,8 @@ pub fn save(state: &HelpState) -> Result<(), HelpStateError> {
         .map(|_| ())
         .map_err(HelpStateError::Io)
 }
+
+/// 异步写入当前生效的帮助状态（立即刷新设置缓存并后台串行落盘）。
+pub fn save_async(state: &HelpState) {
+    crate::settings::save_help_async(state.clone());
+}
