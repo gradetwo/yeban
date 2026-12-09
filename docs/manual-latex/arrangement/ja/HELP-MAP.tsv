@@ -1,0 +1,152 @@
+chapter	section	anchor
+00	本書の構成	arrangement-plan
+00	全 19 章のマップ	arrangement-chapter-map
+00	3 つの学習ルート	arrangement-learning-paths
+00	執筆・査読の約束事	arrangement-conventions
+00	本書の用語集	arrangement-glossary
+01	編曲とは実際に何を整理するのか	arrangement-what-is-arrangement
+01	役割カード	arrangement-role-card
+01	先に編曲、あとからミキシング	arrangement-before-mixing
+01	Yeban で 4 レイヤーを見る	arrangement-yeban-demo
+01	3 パス法	arrangement-three-pass
+01	エネルギーは「1 オクターブ上げ」だけではない	arrangement-energy
+01	よくある失敗と修正法	arrangement-common-mistakes
+01	演習	arrangement-overview-exercise
+02	構成は公式ではなくエネルギー地図である	arrangement-structure-map
+02	6 つのセクションの役割	arrangement-section-functions
+02	エネルギーを曲線として描く	arrangement-energy-curve
+02	配器予算	arrangement-instrumentation-budget
+02	セクションをつなぐ 4 つの手法	arrangement-transitions
+02	Yeban 上で実現する手順	arrangement-structure-yeban
+02	よくある失敗と修正法	arrangement-structure-mistakes
+02	演習	arrangement-structure-exercise
+03	リズムセクションは何を担うのか	arrangement-rhythm-job
+03	三つの役割：アンカー、ドライブ、カラー	arrangement-rhythm-layers
+03	ドラム：まず骨格、次に密度	arrangement-drums
+03	ベース：ルート優先	arrangement-bass
+03	コンピング：和音を圧縮する	arrangement-comping
+03	三つの声部を整列させる	arrangement-rhythm-align
+03	夜半で実現する	arrangement-rhythm-yeban
+03	よくある錯誤と修正	arrangement-rhythm-mistakes
+03	練習問題	arrangement-rhythm-exercise
+04	ハーモニーレイヤーの仕事	arrangement-harmony-job
+04	ハーモニック・リズム	arrangement-harmonic-rhythm
+04	ボイシング：クローズド、オープン、転回	arrangement-voicing
+04	三つのテクスチャー	arrangement-textures
+04	パッドを書く	arrangement-pad
+04	アルペジオを書く	arrangement-arpeggio
+04	Yebanで実現する	arrangement-harmony-yeban
+04	よくある間違いと修正	arrangement-harmony-mistakes
+04	練習	arrangement-harmony-exercise
+05	メロディが果たすべき役割	arrangement-melody-job
+05	モチーフ：短く、記憶に残り、変形できる	arrangement-motif
+05	フレーズ：前楽節、後楽節、息継ぎ	arrangement-phrase
+05	輪郭とターゲットノート	arrangement-contour
+05	リズム：アクセント、余白、歌詞	arrangement-melody-rhythm
+05	対位法	arrangement-counterpoint
+05	Yeban 上で実現する手順	arrangement-melody-yeban
+05	よくある失敗と修正法	arrangement-melody-mistakes
+05	演習	arrangement-melody-exercise
+06	ストリングスセクションはチームである	arrangement-string-section
+06	音域	arrangement-string-ranges
+06	骨格	arrangement-string-skeleton
+06	配置間隔	arrangement-string-spacing
+06	ボウイングと織体	arrangement-string-bowing
+06	Yeban 上で実現する手順	arrangement-string-yeban
+06	よくある失敗と修正法	arrangement-string-mistakes
+06	演習	arrangement-string-exercise
+07	二つのファミリー、二つの役割	arrangement-winds-jobs
+07	木管：四つの色彩、四つの線	arrangement-woodwinds
+07	金管：宣言、アクセント、重み	arrangement-brass
+07	音域と投射力	arrangement-winds-ranges
+07	組み合わせ	arrangement-winds-combination
+07	Yebanで実現する	arrangement-winds-yeban
+07	よくある間違いと修正	arrangement-winds-mistakes
+07	練習	arrangement-winds-exercise
+08	電子音色は積層体である	arrangement-electronic-layers
+08	シンセパラメーター	arrangement-synth-params
+08	帯域の役割	arrangement-frequency-roles
+08	音色レイヤリング	arrangement-timbre-layering
+08	サンプルとループ	arrangement-sample-loop
+08	ポップスの電子レイヤー	arrangement-pop-layers
+08	Yeban 上で実現する手順	arrangement-electronic-yeban
+08	よくある失敗と修正法	arrangement-electronic-mistakes
+08	演習	arrangement-electronic-exercise
+09	ボーカルはキャストである	arrangement-vocal-roles
+09	リードボーカル：まず歌詞を明瞭にする	arrangement-lead-vocal
+09	ダブル	arrangement-vocal-double
+09	ハモリ	arrangement-vocal-harmony
+09	スタックとアドリブ	arrangement-vocal-stack
+09	Yeban 上で実現する手順	arrangement-vocal-yeban
+09	よくある失敗と修正法	arrangement-vocal-mistakes
+09	演習	arrangement-vocal-exercise
+10	目標	arrangement-walkthrough-goal
+10	デモ 1：フォーク	arrangement-folk-demo
+10	デモ 2：ポップ	arrangement-pop-demo
+10	8 ステップのウォークスルー	arrangement-walkthrough-steps
+10	ウォークスルー・チェックリスト	arrangement-walkthrough-checklist
+10	保存、書き出し、納品	arrangement-walkthrough-delivery
+10	よくある失敗と修正法	arrangement-walkthrough-mistakes
+10	演習	arrangement-walkthrough-exercise
+11	なぜジャンルに独立した章を設けるのか	arrangement-genres-why
+11	音域と移調	arrangement-genres-range
+11	声部密度と余白	arrangement-genres-density
+11	対位法とコール＆レスポンス	arrangement-genres-counterpoint
+11	織体の種類	arrangement-genres-texture
+11	横並び比較と演習	arrangement-genres-compare
+12	ポップとは	arrangement-genre-pop-what
+12	蓄音機からプレイリストへ	arrangement-genre-pop-history
+12	編曲：一つの層に一つの役割	arrangement-genre-pop-craft
+12	四曲、編曲だけを読み解く	arrangement-genre-pop-cases
+12	yebanの骨組み	arrangement-genre-pop-yeban
+12	練習	arrangement-genre-pop-practice
+12	参考文献	arrangement-genre-pop-reading
+13	ロックとは何か	arrangement-genre-rock-what
+13	ガレージからスタジアムへ	arrangement-genre-rock-history
+13	編曲：どの楽器も同じ骨格を噛む	arrangement-genre-rock-craft
+13	四つの歌、編曲だけを見る	arrangement-genre-rock-cases
+13	夜半の骨格	arrangement-genre-rock-yeban
+13	練習問題	arrangement-genre-rock-practice
+13	参考文献	arrangement-genre-rock-reading
+14	EDM とは何か	arrangement-genre-edm-what
+14	シカゴからメインステージへ	arrangement-genre-edm-history
+14	編曲技法	arrangement-genre-edm-craft
+14	4 曲の分解ケーススタディ	arrangement-genre-edm-cases
+14	アプリ制作フロー	arrangement-genre-edm-yeban
+14	実践演習	arrangement-genre-edm-practice
+14	さらに学ぶために	arrangement-genre-edm-reading
+15	ヒップホップとは何か	arrangement-genre-hiphop-what
+15	系譜	arrangement-genre-hiphop-history
+15	編曲技法	arrangement-genre-hiphop-craft
+15	4 曲のケーススタディ	arrangement-genre-hiphop-cases
+15	Yeban の骨格	arrangement-genre-hiphop-yeban
+15	演習	arrangement-genre-hiphop-practice
+15	さらに学ぶために	arrangement-genre-hiphop-reading
+16	ジャズとは	arrangement-genre-jazz-what
+16	ニューオーリンズから世界へ	arrangement-genre-jazz-history
+16	編成：リズムセクションとフロントライン	arrangement-genre-jazz-craft
+16	四曲、編曲を読み解く	arrangement-genre-jazz-cases
+16	夜半のスケッチ	arrangement-genre-jazz-yeban
+16	練習	arrangement-genre-jazz-practice
+16	参考文献	arrangement-genre-jazz-reading
+17	フォークとは何か	arrangement-genre-folk-what
+17	系譜	arrangement-genre-folk-history
+17	編曲技法	arrangement-genre-folk-craft
+17	4 曲のケーススタディ	arrangement-genre-folk-cases
+17	Yeban の骨格	arrangement-genre-folk-yeban
+17	演習	arrangement-genre-folk-practice
+17	さらに学ぶために	arrangement-genre-folk-reading
+18	映像音楽とは何か	arrangement-genre-film-what
+18	無声映画のピアニストからストリーミングまで	arrangement-genre-film-history
+18	物語のための編曲	arrangement-genre-film-craft
+18	4 作品の分解ケーススタディ	arrangement-genre-film-cases
+18	アプリ制作フロー	arrangement-genre-film-yeban
+18	実践演習	arrangement-genre-film-practice
+18	さらに学ぶために	arrangement-genre-film-reading
+19	国風とは	arrangement-genre-guofeng-what
+19	古譜から国風ポップへ	arrangement-genre-guofeng-history
+19	編成：民族楽器ひとつひとつに役割を	arrangement-genre-guofeng-craft
+19	四曲、編曲を読み解く	arrangement-genre-guofeng-cases
+19	Yeban スケッチ	arrangement-genre-guofeng-yeban
+19	練習	arrangement-genre-guofeng-practice
+19	参考文献	arrangement-genre-guofeng-reading
