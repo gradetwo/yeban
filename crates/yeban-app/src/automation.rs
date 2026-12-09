@@ -1195,15 +1195,24 @@ pub fn project_lanes_with_rows_folded(
             });
         #[allow(clippy::cast_precision_loss)]
         let available = row.stride - 2.0 * AUTOMATION_BAND_INSET_PX;
-        let folded_count = track
-            .automation_lanes
-            .keys()
-            .filter(|target| folded.contains(&lane_element_id(track_index, &target_key(target))))
-            .count();
+        let (folded_flags, folded_count) = if folded.is_empty() {
+            (Vec::new(), 0usize)
+        } else {
+            let mut flags = Vec::with_capacity(lane_count);
+            let mut count = 0usize;
+            for target in track.automation_lanes.keys() {
+                let is_folded = folded.contains(&lane_element_id(track_index, &target_key(target)));
+                if is_folded {
+                    count += 1;
+                }
+                flags.push(is_folded);
+            }
+            (flags, count)
+        };
         let (folded_h, unfolded_h) = fold_band_heights(available, lane_count, folded_count);
         let mut band_y = row.y + AUTOMATION_BAND_INSET_PX;
-        for (target, lane) in track.automation_lanes.iter() {
-            let is_folded = folded.contains(&lane_element_id(track_index, &target_key(target)));
+        for (lane_idx, (target, lane)) in track.automation_lanes.iter().enumerate() {
+            let is_folded = folded_flags.get(lane_idx).copied().unwrap_or(false);
             let band_height = if is_folded { folded_h } else { unfolded_h };
             lanes.push(project_lane(
                 project,

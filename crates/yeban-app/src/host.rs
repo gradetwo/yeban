@@ -2096,16 +2096,18 @@ fn reproject_track_heights(ui: &MainWindow, port: &UndoPort) {
 /// **轨道高度拖拽手势的宿主侧接线**（`ADR-0004` S1 的纵向入口，唯一实现）。
 pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
+    let drag_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let drag_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
     on_ui!(ui, on_track_height_grab, weak, move |index, pointer_y| {
         let ui = upgrade_ui!(weak);
         begin_track_height_drag(&ui, index, pointer_y);
     });
-    on_ui!(
-        ui,
-        on_track_height_drag,
-        weak,
-        port,
-        move |index, pointer_y| {
+    {
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        let drag_pending = Rc::clone(&drag_pending);
+        let drag_timer = Rc::clone(&drag_timer);
+        ui.on_track_height_drag(move |index, pointer_y| {
             let ui = upgrade_ui!(weak);
             let Some((track_id, px)) = track_height_drag_target_px(&ui, index, pointer_y) else {
                 return;
@@ -2113,13 +2115,42 @@ pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             if !set_track_height_override(&ui, &track_id, px) {
                 return;
             }
-            reproject_track_heights(&ui, &port);
-        }
-    );
-    on_ui!(ui, on_track_height_release, weak, move |_index| {
-        let ui = upgrade_ui!(weak);
-        end_track_height_drag(&ui, false);
-    });
+            drag_pending.set(true);
+            if drag_timer.borrow().is_some() {
+                return;
+            }
+            let timer = slint::Timer::default();
+            let w = weak.clone();
+            let p = Rc::clone(&port);
+            let pending = Rc::clone(&drag_pending);
+            let slot = Rc::clone(&drag_timer);
+            timer.start(
+                slint::TimerMode::SingleShot,
+                std::time::Duration::from_millis(16),
+                move || {
+                    *slot.borrow_mut() = None;
+                    if pending.replace(false)
+                        && let Some(ui) = w.upgrade()
+                    {
+                        reproject_track_heights(&ui, &p);
+                    }
+                },
+            );
+            *drag_timer.borrow_mut() = Some(timer);
+        });
+    }
+    {
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        ui.on_track_height_release(move |_index| {
+            let ui = upgrade_ui!(weak);
+            *drag_timer.borrow_mut() = None;
+            if drag_pending.replace(false) {
+                reproject_track_heights(&ui, &port);
+            }
+            end_track_height_drag(&ui, false);
+        });
+    }
 }
 
 /// 开始一次拖拽：记下这一拖的**行身份 / 起点基准高 / 起点指针 y**。
@@ -2336,11 +2367,35 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         *zoom_h_timer.borrow_mut() = Some(timer);
     });
     let weak = ui.as_weak();
+    let zoom_v_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let zoom_v_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
     on_ui!(ui, on_zoom_v_slider, weak, port, move |fraction| {
         let ui = upgrade_ui!(weak);
-        if set_track_height_percent(&ui, zoom_v_percent(fraction)) {
-            reproject_track_heights(&ui, &port);
+        if !set_track_height_percent(&ui, zoom_v_percent(fraction)) {
+            return;
         }
+        zoom_v_pending.set(true);
+        if zoom_v_timer.borrow().is_some() {
+            return;
+        }
+        let timer = slint::Timer::default();
+        let w = weak.clone();
+        let p = Rc::clone(&port);
+        let pending = Rc::clone(&zoom_v_pending);
+        let slot = Rc::clone(&zoom_v_timer);
+        timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(16),
+            move || {
+                *slot.borrow_mut() = None;
+                if pending.replace(false)
+                    && let Some(ui) = w.upgrade()
+                {
+                    reproject_track_heights(&ui, &p);
+                }
+            },
+        );
+        *zoom_v_timer.borrow_mut() = Some(timer);
     });
     let weak = ui.as_weak();
     on_ui!(ui, on_roll_zoom_step, weak, port, move |axis, zoom_in| {
@@ -4878,19 +4933,16 @@ fn apply_track_fader_drag(
 
 /// 权威工程里按**身份文本**取音轨的音量 / 声相 / 静音 / 独奏读数。
 fn mixer_track_state(port: &UndoPort, track_id: &str) -> Option<MixerTrackState> {
+    let parsed = track_id.parse::<yeban_model::EntityId>().ok()?;
     port.with_project(|project| {
-        project
-            .tracks
-            .values()
-            .find(|track| track.id.to_canonical_string() == track_id)
-            .map(|track| MixerTrackState {
-                volume_db: track.volume_db,
-                pan: track.pan,
-                mute: track.mute,
-                solo: track.solo,
-                solo_safe: track.solo_safe,
-                invert_polarity: track.invert_polarity.unwrap_or(false),
-            })
+        project.tracks.get(&parsed).map(|track| MixerTrackState {
+            volume_db: track.volume_db,
+            pan: track.pan,
+            mute: track.mute,
+            solo: track.solo,
+            solo_safe: track.solo_safe,
+            invert_polarity: track.invert_polarity.unwrap_or(false),
+        })
     })
     .flatten()
 }
@@ -5309,10 +5361,10 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
         }
         let Some(resolved) = port.with_project(|project| {
             let track = some_or_return!(
-                project
-                    .tracks
-                    .values()
-                    .find(|track| track.id.to_canonical_string() == track_id),
+                track_id
+                    .parse::<yeban_model::EntityId>()
+                    .ok()
+                    .and_then(|id| project.tracks.get(&id)),
                 Err(None)
             );
             let canonical_id = track.id;
@@ -7955,11 +8007,11 @@ fn authoritative_sampler(
     port: &UndoPort,
     track_id: &str,
 ) -> Option<Option<yeban_model::SamplerBinding>> {
+    let parsed = track_id.parse::<yeban_model::EntityId>().ok()?;
     port.with_project(|project| {
         project
             .tracks
-            .values()
-            .find(|track| track.id.to_canonical_string() == track_id)
+            .get(&parsed)
             .map(|track| track.sampler.clone())
     })?
 }
@@ -14764,15 +14816,20 @@ pub fn wire_marker_actions(
         move |id| {
             let ui = try_upgrade_ui!(weak);
             let Some(port) = undo.as_ref() else { return };
-            let Some(tick) = port
-                .with_project(|project| {
-                    project
-                        .markers
-                        .iter()
-                        .find(|marker| marker.id.to_canonical_string() == id.as_str())
-                        .map(|marker| marker.tick)
-                })
-                .flatten()
+            let Some(tick) =
+                id.as_str()
+                    .parse::<yeban_model::EntityId>()
+                    .ok()
+                    .and_then(|target_id| {
+                        port.with_project(|project| {
+                            project
+                                .markers
+                                .iter()
+                                .find(|marker| marker.id == target_id)
+                                .map(|marker| marker.tick)
+                        })
+                        .flatten()
+                    })
             else {
                 eprintln!("[yeban-app] 跳转标记：找不到 id={id} 的标记（工程已变？）");
                 return;
@@ -28681,10 +28738,8 @@ fn wire_sound_library_dialog_inner(
         let last_catalog = last_catalog.clone();
         ui.on_sound_library_filter_changed(move |text| {
             let ui = upgrade_ui!(weak);
-            let catalog = last_catalog.borrow().clone();
-            if let Some(catalog) = catalog {
-                let filter = text.to_string();
-                publish_sound_catalog(&ui, &catalog, &filter);
+            if let Some(catalog) = last_catalog.borrow().as_ref() {
+                publish_sound_catalog(&ui, catalog, text.as_str());
             }
         });
     }
@@ -45210,11 +45265,11 @@ pub fn wire_aether_actions(
                     let track = project.tracks.get(&track_id);
                     let preferred = Some(selected_clip.trim())
                         .filter(|s| !s.is_empty())
-                        .and_then(|sel| {
+                        .and_then(|sel| sel.parse::<yeban_model::EntityId>().ok())
+                        .and_then(|sel_id| {
                             track.and_then(|t| {
                                 t.clips.values().find(|p| {
-                                    (p.id.to_canonical_string() == sel
-                                        || p.clip_id.to_canonical_string() == sel)
+                                    (p.id == sel_id || p.clip_id == sel_id)
                                         && start_tick >= p.start_tick
                                         && start_tick
                                             < p.start_tick.saturating_add(p.duration_ticks)
