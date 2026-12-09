@@ -1,0 +1,67 @@
+chapter	section	anchor
+01	三つの信号経路	instrument-signal-flow
+01	トラックと楽器	track-instrument-routing
+01	六つの工場出荷シンセプリセット	factory-synth-presets
+01	プリセットの保存と読み込み	preset-save-load
+02	信号経路	synth-signal-chain
+02	投影可能な 9 つのパラメーター	synth-parameters
+02	6 つのファクトリープリセットのパラメーター値	synth-factory-presets
+03	6 つのプリセットの共通基盤	voice-common-base
+03	6 つのプリセットのパラメーター表	voice-parameter-tables
+03	Hollow Lead	voice-hollow-lead
+03	Warm Organ	voice-warm-organ
+03	Choir Pad	voice-choir-pad
+03	FM Bell	voice-fm-bell
+03	Glass Pluck	voice-glass-pluck
+03	Sub Bass	voice-sub-bass
+03	プリセット選択と保存の境界	voice-preset-boundary
+04	SFZ とは何か、そして何ではないか	sfz-what-it-is
+04	3 つの入口と 3 つの行き先	sfz-entry-points
+04	鍵盤範囲、ルートキー、ベロシティレイヤー	sfz-zones-velocity
+04	対応ファイルとフォールバック	sfz-file-fallback
+04	サンプルライブラリ管理	sfz-library-management
+04	トラブルシューティング	sfz-troubleshooting
+05	モーダル合成の基本的な考え方	modal-basics
+05	4つのモデル	modal-four-models
+05	共通パラメータ	modal-shared-params
+05	励振とボイス	modal-excitation-voices
+05	現状：DSP コアのみ実装済み	modal-current-status
+05	いつ力を発揮するか	modal-use-cases
+06	2つの音色ルート	drum-families
+06	ドラム音色の合成方式	drum-voice-synthesis
+06	ステップシーケンシング	drum-step-sequencing
+06	ドラムプリセットと生成結果	drum-presets-generation
+06	ダイアログの使い方	drum-dialog
+06	Yeban にないもの	drum-current-limits
+07	対応範囲	plugin-formats
+07	入口とスキャン	plugin-scan
+07	ロード契約	plugin-load-contract
+07	実行：VST3 はリアルタイムでは鳴らず、書き出し時に鳴る	plugin-execution
+07	パネルの使い方	plugin-workflow
+07	ARA はプラグイン楽器ではない	plugin-ara-boundary
+07	境界とリスク	plugin-limits
+08	演習前の9つのパラメータ	exercise-common-base
+08	パッド演習	exercise-pad
+08	リード演習	exercise-lead
+08	ベース演習	exercise-bass
+08	3トラックの合奏試聴とチェック	exercise-three-tracks
+08	トラブルシューティング順序	exercise-troubleshooting
+09	聴き分けのための4つの次元	iconic-listening
+09	TR-808	iconic-drum-808
+09	TR-909	iconic-drum-909
+09	TR-707	iconic-drum-707
+09	LinnDrum	iconic-drum-linn
+09	MPC	iconic-drum-mpc
+09	TB-303	iconic-synth-303
+09	Minimoog	iconic-synth-minimoog
+09	DX7	iconic-synth-dx7
+09	Juno	iconic-synth-juno
+09	Prophet-5	iconic-synth-prophet
+09	Mellotron	iconic-synth-mellotron
+09	Rhodes	iconic-electric-rhodes
+09	Wurlitzer	iconic-electric-wurlitzer
+09	Hammond	iconic-electric-hammond
+09	6つの「なぜ」	iconic-why
+09	Yeban 対応マッピング表	iconic-yeban-map
+09	リスニング演習	iconic-exercises
+09	出典の境界とさらに学ぶために	iconic-sources
