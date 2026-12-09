@@ -626,13 +626,13 @@ fn build_demo_main_window(
     host::build_main_window(view, scene)
 }
 
-/// 统计指定矩形里“夜半月亮”标志的金色像素数。
-fn brand_gold_pixels(image: &Rgb8Image, rect: Rect) -> u32 {
+/// 统计指定矩形里“夜半”标志的白色像素数（Wang 2026-12-09：恢复白色）。
+fn brand_white_pixels(image: &Rgb8Image, rect: Rect) -> u32 {
     let mut count = 0;
     for y in rect.y.max(0) as u32..(rect.y.max(0) as u32).saturating_add(rect.height) {
         for x in rect.x.max(0) as u32..(rect.x.max(0) as u32).saturating_add(rect.width) {
             let [r, g, b] = some_or_continue!(image.pixel(x, y));
-            if r > g.saturating_add(8) && g > b.saturating_add(8) && r > 80 {
+            if r > 200 && g > 200 && b > 200 && r.max(g).max(b) - r.min(g).min(b) < 16 {
                 count += 1;
             }
         }
@@ -692,14 +692,14 @@ fn golden_1920_full_has_official_logo_in_topbar() {
     let image = port.window().capture().expect("1920 主窗口必须能截一帧");
 
     assert_eq!(image.size(), size, "截图尺寸必须是 1920×1080");
-    let gold = brand_gold_pixels(&image, Rect::new(12, 0, 36, 96));
+    let white = brand_white_pixels(&image, Rect::new(12, 0, 36, 96));
     assert!(
-        gold >= 8,
-        "1920 顶栏左端必须有官方月亮 logo（暖金像素计数 {gold} < 8）；\
+        white >= 8,
+        "1920 顶栏左端必须有白色官方 logo（白色像素计数 {white} < 8）；\
          旧基准的同一区域为 0，见 T-FIX-2003635 审计"
     );
     observe(&format!(
-        "1920 顶栏 logo 暖金像素: {gold}（区域 x=12..48, y=0..96）"
+        "1920 顶栏 logo 白色像素: {white}（区域 x=12..48, y=0..96）"
     ));
 
     write_png("app-main-window-arrangement-full-1920x1080", &image);

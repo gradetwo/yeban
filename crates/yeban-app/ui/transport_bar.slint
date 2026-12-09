@@ -447,123 +447,6 @@ component IconToolDraw inherits Rectangle {
 }
 
 
-component IconPersonaDefault inherits Rectangle {
-    in property <bool> selected: false;
-    in property <color> icon-color: Tokens.skin-text-dim;
-
-    width: 14px;
-    height: 12px;
-
-    Rectangle {
-        x: 0.5px;
-        y: 0.5px;
-        width: 3.5px;
-        height: 11px;
-        border-radius: 1px;
-        background: root.icon-color;
-    }
-    Rectangle {
-        x: 5px;
-        y: 0.5px;
-        width: 8.5px;
-        height: 4.8px;
-        border-radius: 1px;
-        background: root.icon-color;
-    }
-    Rectangle {
-        x: 5px;
-        y: 6.7px;
-        width: 8.5px;
-        height: 4.8px;
-        border-radius: 1px;
-        background: root.icon-color;
-    }
-}
-
-component IconPersonaPerformance inherits Rectangle {
-    in property <bool> selected: false;
-    in property <color> icon-color: Tokens.skin-text-dim;
-
-    width: 14px;
-    height: 12px;
-
-    Rectangle { x: 0.5px; y: 0.5px; width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
-    Rectangle { x: 5.2px; y: 0.5px; width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
-    Rectangle { x: 9.9px; y: 0.5px; width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
-    Rectangle { x: 0.5px; y: 7px;   width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
-    Rectangle { x: 5.2px; y: 7px;   width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
-    Rectangle { x: 9.9px; y: 7px;   width: 3.6px; height: 4.5px; border-radius: 1px; background: root.icon-color; }
-}
-
-component IconPersonaArranger inherits Rectangle {
-    in property <bool> selected: false;
-    in property <color> icon-color: Tokens.skin-text-dim;
-
-    width: 14px;
-    height: 12px;
-
-    Rectangle { x: 0.5px; y: 1px; width: 6.5px; height: 2px; border-radius: 0.5px; background: root.icon-color; }
-    Rectangle { x: 8px; y: 1px; width: 5.5px; height: 2px; border-radius: 0.5px; background: root.icon-color.with-alpha(0.65); }
-
-    Rectangle { x: 1.5px; y: 5px; width: 10px; height: 2px; border-radius: 0.5px; background: root.icon-color; }
-
-    Rectangle { x: 0.5px; y: 9px; width: 5px; height: 2px; border-radius: 0.5px; background: root.icon-color; }
-    Rectangle { x: 6.5px; y: 9px; width: 7px; height: 2px; border-radius: 0.5px; background: root.icon-color.with-alpha(0.65); }
-
-    Rectangle {
-        x: 6px;
-        y: 0;
-        width: 1.2px;
-        height: 12px;
-        background: root.selected ? Tokens.skin-text-strong : Theme.accent;
-    }
-}
-
-component IconPersonaMixer inherits Rectangle {
-    in property <bool> selected: false;
-    in property <color> icon-color: Tokens.skin-text-dim;
-
-    width: 14px;
-    height: 12px;
-
-    Rectangle { x: 1.8px; y: 0; width: 1.2px; height: 12px; background: root.icon-color.with-alpha(0.45); }
-    Rectangle { x: 0.5px; y: 3px; width: 3.8px; height: 3px; border-radius: 0.5px; background: root.icon-color; }
-
-    Rectangle { x: 6.4px; y: 0; width: 1.2px; height: 12px; background: root.icon-color.with-alpha(0.45); }
-    Rectangle { x: 5.1px; y: 7px; width: 3.8px; height: 3px; border-radius: 0.5px; background: root.icon-color; }
-
-    Rectangle { x: 11px; y: 0; width: 1.2px; height: 12px; background: root.icon-color.with-alpha(0.45); }
-    Rectangle { x: 9.7px; y: 4px; width: 3.8px; height: 3px; border-radius: 0.5px; background: root.icon-color; }
-}
-
-component IconEyeInsight inherits Rectangle {
-    in property <bool> active: false;
-    in property <color> active-color: Theme.status-warn;
-
-    width: 14px;
-    height: 12px;
-
-    Path {
-        x: 0;
-        y: 0;
-        width: 14px;
-        height: 12px;
-        commands: "M 1 6 Q 7 1, 13 6 Q 7 11, 1 6 Z";
-        stroke: root.active-color;
-        stroke-width: 1.2px;
-        fill: root.active ? root.active-color.with-alpha(0.3) : transparent;
-    }
-    Rectangle {
-        x: 5.5px;
-        y: 4.5px;
-        width: 3px;
-        height: 3px;
-        border-radius: 1.5px;
-        background: root.active-color;
-    }
-}
-
-
 component IconTransportRewind inherits Rectangle {
     in property <color> icon-color: Tokens.skin-text-body;
     width: 13px;
@@ -708,6 +591,23 @@ export struct MarkerListItem {
     display: string,
 }
 
+component OverflowActionRow inherits Rectangle {
+    in property <string> label;
+    in property <string> row-id;
+    callback activated();
+    height: 34px;
+    accessible-role: button;
+    accessible-id: root.row-id;
+    accessible-label: root.label;
+    accessible-action-default => { root.activated(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text { text: root.label; font-size: 11px; color: Tokens.skin-text-body; vertical-alignment: center; overflow: elide; }
+    }
+    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.activated(); } }
+}
+
 export component TransportHeaderBar inherits Rectangle {
     in-out property <bool> show-browser: true;
     in-out property <bool> show-clipmatrix: true;
@@ -799,8 +699,6 @@ export component TransportHeaderBar inherits Rectangle {
         if (!root.marker-rename-editing) {
             root.marker-rename-draft = "";
             root.marker-rename-editing = true;
-            marker-rename-input.focus();
-            marker-rename-input.select-all();
         }
     }
     in-out property <int> buffer-samples: 128;
@@ -808,8 +706,6 @@ export component TransportHeaderBar inherits Rectangle {
 
     in property <bool> overflow: false;
     in property <bool> hide-brand: false;
-    in property <bool> hide-tips: false;
-    in property <bool> hide-cmd: false;
     in property <int> punch-in-ticks: -1;
     in property <int> punch-out-ticks: -1;
 
@@ -861,19 +757,14 @@ export component TransportHeaderBar inherits Rectangle {
     background: Tokens.texture-physical ? Tokens.panel-brush : Theme.header-bg;
     border-color: Theme.border-subtle;
 
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        padding-top: 10px;
-        padding-bottom: 10px;
-        spacing: 0px;
-
+    Rectangle {
         HorizontalLayout {
+            x: 12px;
+            y: 10px;
             spacing: 12px;
             alignment: start;
 
-            Rectangle {
-                visible: !root.hide-brand;
+            if !root.hide-brand : Rectangle {
                 background: Tokens.texture-physical ? Tokens.shell-brush : transparent;
                 border-radius: 4px;
                 border-width: Tokens.texture-physical ? 1px : 0px;
@@ -884,7 +775,6 @@ export component TransportHeaderBar inherits Rectangle {
                 Image {
                     property <bool> on-light-bg: !Tokens.texture-physical && (Theme.header-bg.red + Theme.header-bg.green + Theme.header-bg.blue) > 384;
                     source: on-light-bg ? @image-url("../../../assets/brand/png/yeban-lockup-light.png") : @image-url("../../../assets/brand/png/yeban-lockup-dark.png");
-                    colorize: #e2c77e;
                     width: Tokens.texture-physical ? 37px : 48px;
                     height: Tokens.texture-physical ? 28px : 36px;
                     x: (parent.width - self.width) / 2;
@@ -1103,14 +993,16 @@ export component TransportHeaderBar inherits Rectangle {
             }
         }
 
-        Rectangle { horizontal-stretch: 1; min-width: 24px; }
-
         HorizontalLayout {
-            horizontal-stretch: 0;
+            // LCD is the visual centre (Wang 2026-12-07): its centre tracks
+            // the window centre, transport cluster tight against its left.
+            x: 0px;
+            width: root.width;
+            y: 10px;
             spacing: 12px;
             alignment: center;
 
-            Rectangle {
+            transport_cluster := Rectangle {
                 background: Tokens.texture-physical ? Tokens.shell-brush : transparent;
                 border-radius: 5px;
                 border-width: Tokens.texture-physical ? 1px : 0px;
@@ -1236,165 +1128,6 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: root.record-starting ? @tr("正在启动录音…") : @tr("录音 [R]"); is-visible: btn_rec_touch.has-hover; }
                     }
 
-                    btn_count_in := Rectangle {
-                        width: Math.max(78px, count_in_label.preferred-width + 16px);
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-count-in-button";
-                        accessible-label: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars);
-                        accessible-action-default => { root.cycle-count-in(); }
-                        background: btn_count_in_touch.has-hover ? Tokens.bg-lane2 : transparent;
-                        border-width: btn_count_in_touch.has-hover ? 1px : 0px;
-                        border-color: Tokens.line-strong;
-                        count_in_label := Text {
-                            text: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars);
-                            color: Tokens.skin-text-dim;
-                            font-size: 11px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        btn_count_in_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.cycle-count-in(); }
-                        }
-                        TooltipBubble { text: @tr("预备拍小节数（点击循环 0/1/2）"); is-visible: btn_count_in_touch.has-hover; }
-                    }
-
-                    btn_input_monitor := Rectangle {
-                        width: Math.max(56px, monitor_label.preferred-width + 16px);
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-input-monitor-button";
-                        accessible-label: @tr("输入监听开关");
-                        accessible-value: root.input-monitor-status;
-                        accessible-action-default => { root.toggle-input-monitor(); }
-                        background: root.input-monitor-enabled
-                            ? Tokens.skin-arm.with-alpha(0.32)
-                            : (btn_input_monitor_touch.has-hover ? Tokens.bg-lane2 : transparent);
-                        border-width: (root.input-monitor-enabled || btn_input_monitor_touch.has-hover) ? 1px : 0px;
-                        border-color: root.input-monitor-enabled
-                            ? Tokens.skin-arm.with-alpha(0.70)
-                            : Tokens.line-strong;
-                        monitor_label := Text {
-                            text: @tr("监听");
-                            color: root.input-monitor-enabled ? Theme.accent : Tokens.skin-text-dim;
-                            font-size: 11px;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        btn_input_monitor_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.toggle-input-monitor(); }
-                        }
-                        TooltipBubble {
-                            text: @tr("输入监听：") + root.input-monitor-status;
-                            is-visible: btn_input_monitor_touch.has-hover;
-                        }
-                    }
-
-                    btn_punch_in := Rectangle {
-                        width: 32px;
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-punch-in-button";
-                        accessible-label: @tr("设置 Punch-in 打点（当前播放头）");
-                        accessible-value: root.punch-in-ticks >= 0 ? "" + root.punch-in-ticks : "";
-                        accessible-action-default => { root.set-punch-in(); }
-                        background: root.punch-in-ticks >= 0 ? Tokens.skin-arm.with-alpha(0.32) : Tokens.bg-void;
-                        border-width: 1px;
-                        border-color: Tokens.line;
-                        Text {
-                            text: "IN";
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            color: root.punch-in-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
-                        }
-                        btn_punch_in_touch := TouchArea { clicked => { root.set-punch-in(); } }
-                        TooltipBubble { text: root.punch-in-ticks >= 0
-                                ? @tr("Punch-in：{} tick", root.punch-in-ticks)
-                                : @tr("设置 Punch-in 打点（当前播放头）");
-                            is-visible: btn_punch_in_touch.has-hover; }
-                    }
-                    btn_punch_out := Rectangle {
-                        width: 32px;
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-punch-out-button";
-                        accessible-label: @tr("设置 Punch-out 打点（当前播放头）");
-                        accessible-value: root.punch-out-ticks >= 0 ? "" + root.punch-out-ticks : "";
-                        accessible-action-default => { root.set-punch-out(); }
-                        background: root.punch-out-ticks >= 0 ? Tokens.skin-arm.with-alpha(0.32) : Tokens.bg-void;
-                        border-width: 1px;
-                        border-color: Tokens.line;
-                        Text {
-                            text: "OUT";
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            color: root.punch-out-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
-                        }
-                        btn_punch_out_touch := TouchArea { clicked => { root.set-punch-out(); } }
-                        TooltipBubble { text: root.punch-out-ticks >= 0
-                                ? @tr("Punch-out：{} tick", root.punch-out-ticks)
-                                : @tr("设置 Punch-out 打点（当前播放头）");
-                            is-visible: btn_punch_out_touch.has-hover; }
-                    }
-
-                    if root.punch-in-ticks >= 0 || root.punch-out-ticks >= 0 : Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 3px;
-                        background: Tokens.bg-void;
-                        border-width: 1px;
-                        border-color: Tokens.line;
-                        accessible-role: button;
-                        accessible-id: "transport-punch-clear-button";
-                        accessible-label: @tr("清除 Punch 打点");
-                        accessible-action-default => { root.clear-punch(); }
-                        Text {
-                            text: "×";
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            color: Tokens.skin-text-strong;
-                        }
-                        TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.clear-punch(); }
-                        }
-                    }
-
-                    btn_midi_entry := Rectangle {
-                        width: 42px;
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-midi-entry-button";
-                        accessible-label: @tr("新建 MIDI 片段并打开钢琴卷帘");
-                        accessible-action-default => { root.midi-entry(); }
-                        background: btn_midi_touch.has-hover
-                            ? Tokens.skin-meter-low.with-alpha(0.22)
-                            : (Tokens.texture-physical ? Tokens.bg-lane2 : transparent);
-                        border-width: (Tokens.texture-physical || btn_midi_touch.has-hover) ? 1px : 0px;
-                        border-color: btn_midi_touch.has-hover ? Tokens.skin-meter-low.with-alpha(0.45) : Tokens.line;
-                        midi_entry_label := Text {
-                            width: parent.width;
-                            height: parent.height;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            text: "MIDI";
-                            color: Tokens.skin-meter-low;
-                            font-size: 11px;
-                            font-weight: 600;
-                        }
-                        btn_midi_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.midi-entry(); }
-                        }
-                    }
-
                     if root.record-count-in-visible : Rectangle {
                         height: 24px;
                         width: count_in_status_label.width + 16px;
@@ -1503,56 +1236,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("选区循环播放开关 [C]"); is-visible: btn_loop_touch.has-hover; }
                     }
 
-                    btn_set_loop_from_selection := Rectangle {
-                        width: set_loop_label.width + 20px;
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-set-loop-from-selection-button";
-                        accessible-label: @tr("按选区设循环");
-                        accessible-action-default => { root.set-loop-from-selection(); }
-                        background: set_loop_touch.has-hover ? Tokens.bg-lane2 : transparent;
-                        border-width: set_loop_touch.has-hover ? 1px : 0;
-                        border-color: Tokens.line-strong;
-                        set_loop_label := Text {
-                            x: 10px;
-                            y: 0;
-                            height: parent.height;
-                            text: @tr("按选区设循环");
-                            font-size: 12px;
-                            color: Tokens.skin-text-strong;
-                            vertical-alignment: center;
-                        }
-                        set_loop_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.set-loop-from-selection(); }
-                        }
-                        TooltipBubble { text: @tr("把选中片段的范围设为循环区间"); is-visible: set_loop_touch.has-hover; }
-                    }
-
-                    Rectangle {
-                        min-width: root.cycle-range-readout-width;
-                        height: 24px;
-                        accessible-role: text;
-                        accessible-id: "transport-loop-range-readout";
-                        accessible-label: @tr("循环区间");
-                        accessible-value: root.cycle-range-readout;
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 0px;
-                            loop_range_text := Text {
-                                text: root.cycle-range-readout;
-                                horizontal-alignment: left;
-                                font-family: Tokens.font-mono;
-                                font-size: 12px;
-                                color: Theme.accent;
-                                font-weight: 400;
-                            }
-                        }
-                    }
-
-                    btn_metronome := Rectangle {
-                        visible: !root.overflow;
+                    if root.width >= 2200px : btn_metronome := Rectangle {
                         width: 32px;
                         height: 24px;
                         border-radius: 3px;
@@ -1584,7 +1268,7 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    HorizontalLayout {
+                    if root.width >= 2200px : HorizontalLayout {
                         spacing: 2px;
                         TouchArea {
                             accessible-role: button;
@@ -1681,87 +1365,17 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
 
-                            marker-list-popup := PopupWindow {
-                                x: parent.width - self.width;
-                                y: parent.height + 6px;
-                                width: 230px;
-                                height: 8px + Math.min(Math.max(root.marker-list.length, 1), 8) * 27px;
-                                close-policy: close-on-click-outside;
-
-                                Rectangle {
-                                    background: Tokens.bg-panel;
-                                    border-width: 1px;
-                                    border-color: Tokens.line-strong;
-                                    border-radius: Tokens.radius-sm;
-
-                                    marker-list-flick := Flickable {
-                                        width: parent.width;
-                                        height: parent.height;
-                                        content-width: self.width;
-                                        content-height: 8px + Math.max(root.marker-list.length, 1) * 27px;
-
-                                        VerticalLayout {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: marker-list-flick.width;
-                                            padding: 4px;
-                                            spacing: 0px;
-
-                                            if root.marker-list.length == 0 : Text {
-                                                height: 27px;
-                                                text: @tr("暂无播放标记");
-                                                font-size: 12px;
-                                                color: Tokens.skin-text-dim;
-                                                vertical-alignment: center;
-                                            }
-                                            for item[index] in root.marker-list : marker-row-touch := TouchArea {
-                                                height: 27px;
-                                                accessible-role: button;
-                                                accessible-id: "marker-list-row-" + item.id;
-                                                accessible-label: item.display;
-                                                mouse-cursor: MouseCursor.pointer;
-                                                accessible-action-default => {
-                                                    root.marker-jump-to(item.id);
-                                                    marker-list-popup.close();
-                                                }
-                                                clicked => {
-                                                    root.marker-jump-to(item.id);
-                                                    marker-list-popup.close();
-                                                }
-                                                Rectangle {
-                                                    width: parent.width; height: parent.height;
-                                                    background: marker-row-touch.has-hover ? Tokens.bg-lane2 : transparent;
-                                                    HorizontalLayout {
-                                                        width: parent.width; height: parent.height;
-                                                        padding-left: 8px;
-                                                        padding-right: 8px;
-                                                        spacing: 8px;
-                                                        Text {
-                                                            text: item.display;
-                                                            font-size: 12px;
-                                                            color: Tokens.skin-text-body;
-                                                            vertical-alignment: center;
-                                                            overflow: elide;
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
 
-                    MetronomeVolumeControl {
-                        visible: !root.overflow;
+                    if root.width >= 2200px : MetronomeVolumeControl {
                         value: root.metronome-volume;
                         requested(value) => { root.set-metronome-volume(value); }
                     }
                 }
             }
 
-            Rectangle {
+            lcd_panel := Rectangle {
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.skin-inset;
                 border-radius: 5px;
@@ -1795,19 +1409,12 @@ export component TransportHeaderBar inherits Rectangle {
                             alignment: center;
                             spacing: 0px;
                             Text {
-                                text: @tr("分支: {} · 只读", root.branch-name);
-                                accessible-role: text;
-                                accessible-id: "transport-branch-readout";
-                                accessible-label: @tr("当前分支（只读；分支切换未接线）");
-                                accessible-value: root.branch-name;
-                                width: 96px;
-                                horizontal-alignment: left;
+                                text: @tr("位置");
                                 font-family: Tokens.font-mono;
                                 font-size: 8.5px;
                                 letter-spacing: 0.4px;
                                 color: Tokens.skin-text-dim;
                                 font-weight: 400;
-                                overflow: elide;
                             }
                             Rectangle {
                                 accessible-role: button;
@@ -2109,16 +1716,15 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
-                    Rectangle { visible: !root.overflow; width: 1px; height: 16px; background: Tokens.line; }
+                    if !root.overflow : Rectangle { width: 1px; height: 16px; background: Tokens.line; }
 
-                    Rectangle {
+                    if !root.overflow : Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-scale-button";
                         accessible-label: @tr("全局工程调式： 点击循环切换");
                         accessible-action-default => {
                             root.change-scale(root.scale-next-key);
                         }
-                        visible: !root.overflow;
                         height: 24px;
                         VerticalLayout {
                             alignment: center;
@@ -2149,11 +1755,15 @@ export component TransportHeaderBar inherits Rectangle {
                     }
                 }
             }
+
+            // Balance spacer: mirrors transport cluster + spacing so the
+            // LCD centre lands on the window centre.
+            Rectangle { width: root.width >= 2200px ? 492px : 188px; height: 28px; }
         }
 
-        Rectangle { horizontal-stretch: 1; min-width: 24px; }
-
         HorizontalLayout {
+            x: root.width - 12px - self.width;
+            y: 10px;
             spacing: 12px;
             alignment: end;
 
@@ -2325,7 +1935,6 @@ export component TransportHeaderBar inherits Rectangle {
             }
 
             Rectangle {
-                visible: root.overflow;
                 width: 30px;
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
@@ -2354,8 +1963,8 @@ export component TransportHeaderBar inherits Rectangle {
                 overflow-popup := PopupWindow {
                     x: parent.width - self.width;
                     y: parent.height + 6px;
-                    width: 232px;
-                    height: 280px;
+                    width: 264px;
+                    height: 560px;
                     close-policy: close-on-click-outside;
 
                     Rectangle {
@@ -2365,9 +1974,79 @@ export component TransportHeaderBar inherits Rectangle {
                         border-radius: Tokens.radius-sm;
                         clip: true;
 
+                        Flickable {
+                            width: parent.width;
+                            height: parent.height;
+                            content-width: self.width;
+                            content-height: 760px;
                         VerticalLayout {
+                            width: parent.width;
                             padding: 4px;
                             spacing: 0px;
+
+
+                            Rectangle {
+                                height: 34px;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    Text {
+                                        text: @tr("分支: {} · 只读", root.branch-name);
+                                        accessible-role: text;
+                                        accessible-id: "transport-branch-readout";
+                                        accessible-label: @tr("当前分支（只读；分支切换未接线）");
+                                        accessible-value: root.branch-name;
+                                        font-family: Tokens.font-mono;
+                                        font-size: 11px;
+                                        color: Tokens.skin-text-body;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                            OverflowActionRow { row-id: "transport-overflow-count-in-row"; label: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars); activated => { root.cycle-count-in(); } }
+                            OverflowActionRow { row-id: "transport-overflow-input-monitor-row"; label: @tr("监听"); activated => { root.toggle-input-monitor(); } }
+                            OverflowActionRow { row-id: "transport-overflow-punch-in-row"; label: "IN"; activated => { root.set-punch-in(); } }
+                            OverflowActionRow { row-id: "transport-overflow-punch-out-row"; label: "OUT"; activated => { root.set-punch-out(); } }
+                            OverflowActionRow { row-id: "transport-overflow-punch-clear-row"; label: @tr("清除 Punch 打点"); activated => { root.clear-punch(); } }
+                            OverflowActionRow { row-id: "transport-overflow-midi-entry-row"; label: "MIDI"; activated => { root.midi-entry(); overflow-popup.close(); } }
+                            OverflowActionRow { row-id: "transport-overflow-set-loop-row"; label: @tr("按选区设循环"); activated => { root.set-loop-from-selection(); } }
+                            OverflowActionRow { row-id: "transport-overflow-metronome-row"; label: root.metronome-on ? @tr("节拍器开关：开 (Cmd/Ctrl+Alt+N)") : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)"); activated => { root.toggle-metronome(); } }
+                            OverflowActionRow { row-id: "transport-overflow-marker-add-row"; label: @tr("添加标记"); activated => { root.marker-add(); } }
+                            OverflowActionRow { row-id: "transport-overflow-marker-prev-row"; label: @tr("上一个标记"); activated => { root.marker-jump-prev(); } }
+                            OverflowActionRow { row-id: "transport-overflow-marker-next-row"; label: @tr("下一个标记"); activated => { root.marker-jump-next(); } }
+                            OverflowActionRow { row-id: "transport-overflow-marker-delete-row"; label: @tr("删除标记"); activated => { root.marker-delete(); } }
+                            OverflowActionRow { row-id: "transport-overflow-marker-list-row"; label: @tr("标记列表"); activated => { overflow-popup.close(); marker-list-popup.show(); } }
+                            Rectangle {
+                                height: 34px;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    Text { text: @tr("改名"); font-size: 11px; color: Tokens.skin-text-body; vertical-alignment: center; }
+                                    overflow-marker-rename-input := ImeAwareTextInput {
+                                        width: 150px;
+                                        horizontal-alignment: left;
+                                        font-family: Tokens.font-mono;
+                                        font-size: 11px;
+                                        single-line: true;
+                                        text <=> root.marker-rename-draft;
+                                        accessible-role: text-input;
+                                        accessible-id: "transport-overflow-marker-rename-field";
+                                        accessible-label: @tr("标记新名称");
+                                        accessible-value: root.marker-rename-draft;
+                                        accepted => {
+                                            if (root.marker-rename-draft != "") { root.marker-rename(root.marker-rename-draft); }
+                                            root.marker-rename-editing = false;
+                                            overflow-popup.close();
+                                        }
+                                    }
+                                }
+                            }
+                            OverflowActionRow { row-id: "transport-overflow-command-palette-row"; label: @tr("快捷命令面板"); activated => { overflow-popup.close(); root.open-cmd-palette(); } }
+                            OverflowActionRow { row-id: "transport-overflow-hotspots-row"; label: @tr("架构透视与热区诊断 [H]"); activated => { root.toggle-hotspots(); } }
+                            OverflowActionRow { row-id: "transport-overflow-tooltips-row"; label: Theme.show-tooltips ? @tr("悬浮提示： 已开启 (点击关闭) [T]") : @tr("悬浮提示： 已关闭 (点击开启) [T]"); activated => { Theme.show-tooltips = !Theme.show-tooltips; } }
+                            Rectangle { height: 1px; background: Tokens.line; }
 
                             Rectangle {
                                 height: 34px;
@@ -2601,312 +2280,81 @@ export component TransportHeaderBar inherits Rectangle {
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
 
-            Rectangle {
-                accessible-role: button;
-                accessible-id: "transport-buffer-button";
-                accessible-label: @tr("音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)");
-                accessible-action-default => {
-                    if (root.buffer-samples == 64) { root.hot-swap-buffer(128); }
-                    else if (root.buffer-samples == 128) { root.hot-swap-buffer(512); }
-                    else if (root.buffer-samples == 512) { root.hot-swap-buffer(2048); }
-                    else { root.hot-swap-buffer(64); }
-                }
-                visible: !root.overflow;
-                width: 128px;
-                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
-                border-radius: Theme.radius;
-                border-width: 1px;
-                border-color: Tokens.line;
-                height: 28px;
 
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 4px;
-                    alignment: center;
-                    Text {
-                        text: @tr("缓冲区：");
-                        font-family: Tokens.font-mono;
-                        font-size: 9px;
-                        letter-spacing: 0.3px;
-                        color: Tokens.skin-text-dim;
-                        font-weight: 400;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: "" + root.buffer-samples + " smp";
-                        font-family: Tokens.font-mono;
-                        font-size: 10.5px;
-                        color: Theme.accent;
-                        font-weight: 400;
-                        vertical-alignment: center;
-                    }
-                }
-                buf_touch := TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => {
-                        if (root.buffer-samples == 64) { root.hot-swap-buffer(128); }
-                        else if (root.buffer-samples == 128) { root.hot-swap-buffer(512); }
-                        else if (root.buffer-samples == 512) { root.hot-swap-buffer(2048); }
-                        else { root.hot-swap-buffer(64); }
-                    }
-                }
-                TooltipBubble { text: @tr("音频缓冲区延迟： 点击热切换 (64/128/512/2048 smp)"); is-visible: buf_touch.has-hover; tip-offset-x: -30px; }
-            }
+        }
+        marker-list-popup := PopupWindow {
+            x: root.width - self.width - 12px;
+            y: 54px;
+            width: 230px;
+            height: 8px + Math.min(Math.max(root.marker-list.length, 1), 8) * 27px;
+            close-policy: close-on-click-outside;
 
             Rectangle {
-                visible: !root.overflow;
-                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
-                border-radius: Theme.radius;
+                background: Tokens.bg-panel;
                 border-width: 1px;
-                border-color: Tokens.line;
-                width: 78px;
-                height: 28px;
+                border-color: Tokens.line-strong;
+                border-radius: Tokens.radius-sm;
 
-                VerticalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    alignment: center;
-                    spacing: 2px;
-                    HorizontalLayout {
-                        Text {
-                            text: "DSP";
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            letter-spacing: 0.3px;
+                marker-list-flick := Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: 8px + Math.max(root.marker-list.length, 1) * 27px;
+
+                    VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: marker-list-flick.width;
+                        padding: 4px;
+                        spacing: 0px;
+
+                        if root.marker-list.length == 0 : Text {
+                            height: 27px;
+                            text: @tr("暂无播放标记");
+                            font-size: 12px;
                             color: Tokens.skin-text-dim;
-                            font-weight: 400;
+                            vertical-alignment: center;
                         }
-                        Text {
-                            text: "" + root.dsp-cpu-percent + "%";
-                            font-family: Tokens.font-mono;
-                            font-size: 10px;
-                            color: Theme.status-ok;
-                            font-weight: 400;
-                            horizontal-alignment: right;
-                        }
-                    }
-                    Rectangle {
-                        height: 3px;
-                        background: Tokens.bg-shell;
-                        border-radius: 1.5px;
-                        Rectangle {
-                            x: 0;
-                            width: (root.dsp-cpu-percent * 62px) / 100;
-                            height: 3px;
-                            border-radius: 1.5px;
-                            background: Theme.status-ok;
-                        }
-                    }
-                }
-                dsp_touch := TouchArea { mouse-cursor: MouseCursor.pointer; }
-                TooltipBubble { text: @tr("实时音频 DSP CPU 负荷率"); is-visible: dsp_touch.has-hover; tip-offset-x: -20px; }
-            }
-
-            Rectangle {
-                visible: !root.overflow;
-                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
-                border-radius: Theme.radius;
-                border-width: 1px;
-                border-color: Tokens.line;
-                height: 28px;
-
-                HorizontalLayout {
-                    padding: 2px;
-                    spacing: 2px;
-                    alignment: center;
-
-                    Rectangle {
-                        accessible-role: button;
-                        accessible-id: "transport-persona-default-button";
-                        accessible-label: @tr("默认工作区");
-                        accessible-action-default => { root.select-persona(PersonaMode.YebanDefault); }
-                        width: 28px;
-                        height: 24px;
-                        background: Theme.persona == PersonaMode.YebanDefault ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
-                        border-radius: 3px;
-                        border-width: Theme.persona == PersonaMode.YebanDefault ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
-                        IconPersonaDefault {
-                            selected: Theme.persona == PersonaMode.YebanDefault;
-                            icon-color: Theme.persona == PersonaMode.YebanDefault ? Theme.accent : Tokens.skin-text-dim;
-                        }
-                        touch_p_def := TouchArea {
+                        for item[index] in root.marker-list : marker-row-touch := TouchArea {
+                            height: 27px;
+                            accessible-role: button;
+                            accessible-id: "marker-list-row-" + item.id;
+                            accessible-label: item.display;
                             mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.select-persona(PersonaMode.YebanDefault); }
+                            accessible-action-default => {
+                                root.marker-jump-to(item.id);
+                                marker-list-popup.close();
+                            }
+                            clicked => {
+                                root.marker-jump-to(item.id);
+                                marker-list-popup.close();
+                            }
+                            Rectangle {
+                                width: parent.width; height: parent.height;
+                                background: marker-row-touch.has-hover ? Tokens.bg-lane2 : transparent;
+                                HorizontalLayout {
+                                    width: parent.width; height: parent.height;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: item.display;
+                                        font-size: 12px;
+                                        color: Tokens.skin-text-body;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
                         }
-                        TooltipBubble { text: @tr("默认工作区"); is-visible: touch_p_def.has-hover; tip-offset-x: -20px; }
-                    }
-
-                    Rectangle {
-                        accessible-role: button;
-                        accessible-id: "transport-persona-live-button";
-                        accessible-label: @tr("现场演出模式 (Clip 流)");
-                        accessible-action-default => { root.select-persona(PersonaMode.AbletonLive); }
-                        width: 28px;
-                        height: 24px;
-                        background: Theme.persona == PersonaMode.AbletonLive ? Tokens.bg-shell : transparent;
-                        border-radius: 3px;
-                        border-width: Theme.persona == PersonaMode.AbletonLive ? 1px : 0;
-                        border-color: Theme.track-drum.with-alpha(0.6);
-                        IconPersonaPerformance {
-                            selected: Theme.persona == PersonaMode.AbletonLive;
-                            icon-color: Theme.persona == PersonaMode.AbletonLive ? Theme.track-drum : Tokens.skin-text-dim;
-                        }
-                        touch_p_live := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.select-persona(PersonaMode.AbletonLive); }
-                        }
-                        TooltipBubble { text: @tr("现场演出模式 (Clip 流)"); is-visible: touch_p_live.has-hover; tip-offset-x: -20px; }
-                    }
-
-                    Rectangle {
-                        accessible-role: button;
-                        accessible-id: "transport-persona-arrange-button";
-                        accessible-label: @tr("线性编曲模式 (时间轴流)");
-                        accessible-action-default => { root.select-persona(PersonaMode.LogicPro); }
-                        width: 28px;
-                        height: 24px;
-                        background: Theme.persona == PersonaMode.LogicPro ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
-                        border-radius: 3px;
-                        border-width: Theme.persona == PersonaMode.LogicPro ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
-                        IconPersonaArranger {
-                            selected: Theme.persona == PersonaMode.LogicPro;
-                            icon-color: Theme.persona == PersonaMode.LogicPro ? Theme.accent : Tokens.skin-text-dim;
-                        }
-                        touch_p_log := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.select-persona(PersonaMode.LogicPro); }
-                        }
-                        TooltipBubble { text: @tr("线性编曲模式 (时间轴流)"); is-visible: touch_p_log.has-hover; tip-offset-x: -20px; }
-                    }
-
-                    Rectangle {
-                        accessible-role: button;
-                        accessible-id: "transport-persona-mix-button";
-                        accessible-label: @tr("混音母带模式 (混音控制台流)");
-                        accessible-action-default => { root.select-persona(PersonaMode.CubasePro); }
-                        width: 28px;
-                        height: 24px;
-                        background: Theme.persona == PersonaMode.CubasePro ? Tokens.bg-shell : transparent;
-                        border-radius: 3px;
-                        border-width: Theme.persona == PersonaMode.CubasePro ? 1px : 0;
-                        border-color: Theme.track-vocal.with-alpha(0.6);
-                        IconPersonaMixer {
-                            selected: Theme.persona == PersonaMode.CubasePro;
-                            icon-color: Theme.persona == PersonaMode.CubasePro ? Theme.track-vocal : Tokens.skin-text-dim;
-                        }
-                        touch_p_cu := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.select-persona(PersonaMode.CubasePro); }
-                        }
-                        TooltipBubble { text: @tr("混音母带模式 (混音控制台流)"); is-visible: touch_p_cu.has-hover; tip-offset-x: -20px; }
                     }
                 }
             }
-
-            Rectangle {
-                accessible-role: button;
-                accessible-id: "transport-command-palette-button";
-                accessible-label: @tr("快捷命令面板");
-                accessible-action-default => { root.open-cmd-palette(); }
-                visible: !root.hide-cmd;
-                width: 52px;
-                height: 28px;
-                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel;
-                border-radius: Theme.radius;
-                border-width: 1px;
-                border-color: Theme.border-subtle;
-                Text {
-                    text: "";
-                    font-family: Tokens.font-mono;
-                    font-size: 9px;
-                    font-weight: 400;
-                    color: Theme.accent;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                touch_cmd := TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => { root.open-cmd-palette(); }
-                }
-                TooltipBubble { text: @tr("快捷命令面板"); is-visible: touch_cmd.has-hover; tip-offset-x: -30px; }
-            }
-
-            Rectangle {
-                accessible-role: button;
-                accessible-id: "transport-hotspots-button";
-                accessible-label: @tr("架构透视与热区诊断 [H]");
-                accessible-action-default => { root.toggle-hotspots(); }
-                width: 28px;
-                height: 28px;
-                background: Theme.status-warn.with-alpha(0.18);
-                border-radius: Theme.radius;
-                border-width: 1px;
-                border-color: Theme.status-warn.with-alpha(0.35);
-                IconEyeInsight {
-                    active: false;
-                    active-color: Theme.status-warn;
-                }
-                touch_spot := TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => { root.toggle-hotspots(); }
-                }
-                TooltipBubble { text: @tr("架构透视与热区诊断 [H]"); is-visible: touch_spot.has-hover; tip-offset-x: -40px; }
-            }
-
-            Rectangle {
-                accessible-role: button;
-                accessible-id: "transport-tooltips-toggle-button";
-                accessible-label: Theme.show-tooltips
-                    ? @tr("悬浮提示： 已开启 (点击关闭) [T]")
-                    : @tr("悬浮提示： 已关闭 (点击开启) [T]");
-                accessible-action-default => { Theme.show-tooltips = !Theme.show-tooltips; }
-                visible: !root.hide-tips;
-                width: 30px;
-                height: 28px;
-                background: Theme.show-tooltips ? Theme.accent.with-alpha(0.18) : Tokens.bg-panel;
-                border-radius: Theme.radius;
-                border-width: 1px;
-                border-color: Theme.show-tooltips ? Theme.accent.with-alpha(0.5) : Theme.border-subtle;
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 3px;
-
-                    Rectangle {
-                        width: 4px;
-                        height: 4px;
-                        border-radius: 2px;
-                        background: Theme.show-tooltips ? Theme.accent : Tokens.ink-1;
-                        y: (parent.height - self.height) / 2;
-                    }
-
-                    Text {
-                        text: "T";
-                        font-family: Tokens.font-mono;
-                        font-size: 10.5px;
-                        font-weight: 400;
-                        color: Theme.show-tooltips ? Theme.accent : Tokens.skin-text-dim;
-                        vertical-alignment: center;
-                    }
-                }
-
-                touch_tips := TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => {
-                        Theme.show-tooltips = !Theme.show-tooltips;
-                    }
-                }
-                TooltipBubble { text: Theme.show-tooltips ? @tr("悬浮提示： 已开启 (点击关闭) [T]") : @tr("悬浮提示： 已关闭 (点击开启) [T]"); is-visible: touch_tips.has-hover; tip-offset-x: -40px; }
-            }
-
         }
     }
 }
-

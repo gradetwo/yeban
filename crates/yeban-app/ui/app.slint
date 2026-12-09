@@ -1131,9 +1131,7 @@ export component MainWindow inherits Window {
     in-out property <float> track-reorder-preview-y: 0.0;
     in-out property <float> track-reorder-start-y: 0.0;
     in-out property <string> track-reorder-track: "";
-    in-out property <bool> transport-hide-brand: self.width < 1280px;
-    in-out property <bool> transport-hide-cmd: self.width < 1200px;
-    in-out property <bool> transport-hide-tips: self.width < 1240px;
+    in-out property <bool> transport-hide-brand: self.width < 1440px;
     in-out property <bool> transport-overflow: self.width < 1880px;
     in-out property <bool> undo-can-redo: false;
     in-out property <bool> undo-can-undo: false;
@@ -2081,8 +2079,6 @@ export component MainWindow inherits Window {
                 dsp-cpu-percent: root.dsp-cpu-percent;
                 overflow: root.transport-overflow;
                 hide-brand: root.transport-hide-brand;
-                hide-tips: root.transport-hide-tips;
-                hide-cmd: root.transport-hide-cmd;
 
                 toggle-zone(z) => {
                     if (z == "browser") { root.show-left-inspector = !root.show-left-inspector; }

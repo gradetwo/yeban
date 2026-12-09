@@ -4584,3 +4584,6 @@ msgstr "약 {}분 {}초 남음"
 
 msgid "剩余约 {} 小时 {} 分"
 msgstr "약 {}시간 {}분 남음"
+
+msgid "位置"
+msgstr "위치"

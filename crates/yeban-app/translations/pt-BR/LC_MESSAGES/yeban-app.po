@@ -4584,3 +4584,6 @@ msgstr "restam cerca de {} min {} s"
 
 msgid "剩余约 {} 小时 {} 分"
 msgstr "restam cerca de {} h {} min"
+
+msgid "位置"
+msgstr "Posição"
