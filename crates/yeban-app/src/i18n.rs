@@ -119,7 +119,7 @@ fn localize_message_in(lang: Language, code: &str, message: &str, fallback_msgid
     }
 }
 
-fn is_cjk(ch: char) -> bool {
+pub(crate) fn is_cjk(ch: char) -> bool {
     ('\u{3400}'..='\u{4dbf}').contains(&ch) || ('\u{4e00}'..='\u{9fff}').contains(&ch)
 }
 

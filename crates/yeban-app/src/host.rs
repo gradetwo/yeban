@@ -15781,6 +15781,10 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             slot.clear();
         }
         ui.set_export_stems_exporting(false);
+        let line = stems_overwrite_cancelled_message(current_language());
+        report_notice(&ui, line, false);
+        ui.set_module_status_progress(-1);
+        ui.set_module_receipt_open_folder_visible(false);
     });
     let undo_for_loop = undo.clone();
     let cycle_drag = Rc::new(RefCell::new(None::<CycleRangeDrag>));
@@ -24254,6 +24258,11 @@ pub fn stems_cancel_requested_message(lang: crate::cli::Language) -> &'static st
 /// T-FIX-2003176：无在途批次时按停止的提示（九语闭集）。
 pub fn stems_not_in_progress_message(lang: crate::cli::Language) -> &'static str {
     crate::l9!(lang => "分轨导出已经结束，没有可取消的任务。"; "The stem export has already ended; there is nothing to cancel."; "L'export des stems est déjà terminé ; rien à annuler."; "La exportación de stems ya terminó; no hay nada que cancelar."; "A exportação de stems já terminou; não há nada para cancelar."; "ステム書き出しはすでに終了しています。キャンセルする処理はありません。"; "스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다."; "Экспорт стемов уже завершён; отменять нечего."; "Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.")
+}
+
+/// T-FIX-2016185：分轨覆盖确认被取消后的常驻回执（九语闭集）。
+pub fn stems_overwrite_cancelled_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "已取消分轨导出：未覆盖任何文件，原有文件保持不变。"; "Stem export cancelled: no files were overwritten; existing files are unchanged."; "Export des stems annulé : aucun fichier n'a été remplacé ; les fichiers existants sont inchangés."; "Exportación de stems cancelada: no se sobrescribió ningún archivo; los archivos existentes no cambiaron."; "Exportação de stems cancelada: nenhum arquivo foi sobrescrito; os arquivos existentes permanecem inalterados."; "ステム書き出しをキャンセルしました：ファイルは上書きされず、既存ファイルはそのままです。"; "스템 내보내기를 취소했습니다: 파일을 덮어쓰지 않았으며 기존 파일은 그대로입니다."; "Экспорт стемов отменён: ни один файл не перезаписан, существующие файлы не изменены."; "Stem-Export abgebrochen: Es wurden keine Dateien überschrieben; vorhandene Dateien bleiben unverändert.")
 }
 
 /// T-FIX-2005130：分轨导出成功后的常驻人话行（九语闭集，动态拼数）。
@@ -50750,6 +50759,34 @@ mod t2016008_humanize_tests {
             humanize_module_receipt("module:action=export-wav:outcome=ok"),
             "导出 WAV 完成"
         );
+    }
+}
+
+#[cfg(test)]
+mod stems_overwrite_language_tests {
+    use super::stems_overwrite_cancelled_message;
+    use crate::cli::Language;
+
+    #[test]
+    fn overwrite_cancel_receipt_is_non_empty_and_localized_in_all_nine_languages() {
+        for lang in Language::ALL {
+            let text = stems_overwrite_cancelled_message(lang);
+            assert!(!text.trim().is_empty(), "empty text: {lang:?}");
+            if matches!(
+                lang,
+                Language::EnUs
+                    | Language::FrFr
+                    | Language::EsEs
+                    | Language::PtBr
+                    | Language::RuRu
+                    | Language::DeDe
+            ) {
+                assert!(
+                    !text.chars().any(crate::i18n::is_cjk),
+                    "CJK residue: {lang:?} {text}"
+                );
+            }
+        }
     }
 }
 
