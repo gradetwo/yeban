@@ -720,6 +720,15 @@ pub fn snapshot_track(
     }
     Ok(TrackPresetSnapshot {
         sampler: track.sampler.clone(),
+        // T-FIX-2016152：手工原链设备（`Preset: ` 设备由 strip/effects 两路恢复，
+        // 不进这里，否则旁通会重复插）。应用时与预制同身份的原设备会被移除，
+        // 旁通凭此字段把原链放回来。
+        devices: track
+            .devices
+            .iter()
+            .filter(|device| !device.name.starts_with(PRESET_DEVICE_PREFIX))
+            .cloned()
+            .collect(),
         strip,
         effects,
         sends,
@@ -823,7 +832,20 @@ pub fn build_apply_ops(
         device_len -= 1;
     }
     if categories.contains(&"strip") {
-        let mut captured = captured_chain_slots(track, track_id);
+        // T-FIX-2016152：除上轮捕获链外，预制快照捕获的原链设备（与
+        // `preset.devices` 同身份）必须一并移除——否则对同一轨道应用其自身
+        // 整轨预制时，原设备留在链首、捕获副本追加到链尾：参数看似未恢复，
+        // 链还会被翻倍。工厂乐器预制 `devices` 为空，不受影响。
+        let snapshot_ids: BTreeSet<EntityId> =
+            preset.devices.iter().map(|device| device.id).collect();
+        let mut captured: BTreeSet<usize> =
+            captured_chain_slots(track, track_id).into_iter().collect();
+        for (index, device) in track.devices.iter().enumerate() {
+            if snapshot_ids.contains(&device.id) {
+                captured.insert(index);
+            }
+        }
+        let mut captured: Vec<usize> = captured.into_iter().collect();
         captured.sort_unstable_by(|a, b| b.cmp(a));
         for slot in captured {
             ops.push(Op::RemoveDevice {
@@ -997,7 +1019,11 @@ pub fn build_bypass_ops(
     let mut device_len = track.devices.len();
     let mut slots = preset_device_slots(track);
     slots.sort_unstable_by(|a, b| b.cmp(a));
+    // T-FIX-2016152：记下本轮移除的下标——快照原链里可能含上轮捕获副本（同身份），
+    // 它们先被移除、随后由快照放回；只跳过移除后仍在链上的身份，避免重复身份拒单。
+    let mut removed: BTreeSet<usize> = BTreeSet::new();
     for slot in slots {
+        removed.insert(slot);
         ops.push(Op::RemoveDevice {
             track_id: *track_id,
             slot_index: slot,
@@ -1008,12 +1034,32 @@ pub fn build_bypass_ops(
     let mut captured = captured_chain_slots(track, track_id);
     captured.sort_unstable_by(|a, b| b.cmp(a));
     for slot in captured {
+        removed.insert(slot);
         ops.push(Op::RemoveDevice {
             track_id: *track_id,
             slot_index: slot,
             previous_device: track.devices[slot].clone(),
         });
         device_len -= 1;
+    }
+    // T-FIX-2016152：把应用前快照里的手工原链设备放回来。应用时与预制同身份的
+    // 原设备已被移除，不放回则旁通会丢设备；`Preset: ` 设备由下面的 strip /
+    // effects 两路恢复，不在这里重复插。
+    for device in &previous.devices {
+        let survives = track
+            .devices
+            .iter()
+            .enumerate()
+            .any(|(index, existing)| !removed.contains(&index) && existing.id == device.id);
+        if survives {
+            continue;
+        }
+        ops.push(Op::InsertDevice {
+            track_id: *track_id,
+            slot_index: device_len,
+            device: device.clone(),
+        });
+        device_len += 1;
     }
     if !previous.strip.is_empty() {
         let params: Vec<(String, f32)> = previous
@@ -1566,5 +1612,215 @@ fn collect_preset_send_ops(
             }),
             None => sends_skipped.push(send.aux.clone()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_model::preset::PRESET_FORMAT_VERSION;
+
+    /// 搭一台手工插入的链设备（身份为新建随机 `EntityId`，与 GUI 菜单插入一致）。
+    fn hand_device(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
+        DeviceDefinition {
+            id: EntityId::new(),
+            name: name.to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: params
+                .iter()
+                .map(|(name, value)| ParameterValue {
+                    name: (*name).to_owned(),
+                    value: *value,
+                    unit: None,
+                })
+                .collect(),
+            latency_samples: 0,
+            plugin: None,
+        }
+    }
+
+    /// 单一预制构造点：三测共用，不再各复制一份 `Preset` 字面量。
+    fn preset(
+        id: &str,
+        name: &str,
+        instrument: &str,
+        scope: PresetScope,
+        devices: Vec<DeviceDefinition>,
+    ) -> Preset {
+        Preset {
+            format: PRESET_FORMAT_VERSION,
+            id: id.to_owned(),
+            name: name.to_owned(),
+            instrument: instrument.to_owned(),
+            instrument_sfz: String::new(),
+            scope,
+            author: String::new(),
+            version: "1.0.0".to_owned(),
+            draft: false,
+            strip: nest_strip(&[]),
+            saturation: None,
+            reverb: None,
+            convolution: None,
+            delay: None,
+            sends: Vec::new(),
+            aux: None,
+            mix: None,
+            macros: Vec::new(),
+            cc: BTreeMap::new(),
+            devices,
+        }
+    }
+
+    fn project_with(track_id: EntityId, devices: Vec<DeviceDefinition>) -> YebanProjectV1 {
+        let mut project = YebanProjectV1::default();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: "MIDI 1".to_owned(),
+                kind: yeban_model::TrackKind::Midi,
+                devices,
+                ..TrackV3::default()
+            },
+        );
+        project
+    }
+
+    /// 自身整轨预制场景：链 [EQ(9 dB)、合成器、压缩器] 存为整轨预制后，
+    /// 把 EQ 低架增益改到 0 dB（模拟 GUI 拖拽）。返回 (track_id, eq_id, project, preset)。
+    fn own_track_fixture() -> (EntityId, EntityId, YebanProjectV1, Preset) {
+        let track_id = EntityId::new();
+        let eq = hand_device("EQ", &[("eq_low_gain", 9.0), ("eq_low_freq", 200.0)]);
+        let eq_id = eq.id;
+        let mut project = project_with(
+            track_id,
+            vec![
+                eq,
+                hand_device("内置合成器", &[("cutoff", 1200.0), ("resonance", 0.2)]),
+                hand_device("压缩器", &[("threshold", -12.0), ("ratio", 4.0)]),
+            ],
+        );
+        // 整轨快照：与 `build_save_preset(scope = Track)` 同口径，devices 取轨上原链克隆。
+        let preset = preset(
+            "user:test-own-track-preset",
+            "probe-fx-2016127",
+            "internal",
+            PresetScope::Track,
+            project.track(&track_id).unwrap().devices.clone(),
+        );
+        project.track_mut(&track_id).unwrap().devices[0]
+            .params
+            .iter_mut()
+            .find(|param| param.name == "eq_low_gain")
+            .unwrap()
+            .value = 0.0;
+        (track_id, eq_id, project, preset)
+    }
+
+    fn eq_gain(project: &YebanProjectV1, track_id: &EntityId) -> f32 {
+        project
+            .track(track_id)
+            .unwrap()
+            .devices
+            .iter()
+            .find(|device| device.name == "EQ")
+            .expect("链里必须仍有 EQ")
+            .params
+            .iter()
+            .find(|param| param.name == "eq_low_gain")
+            .expect("EQ 必须仍有 eq_low_gain")
+            .value
+    }
+
+    fn apply_all(project: &mut YebanProjectV1, ops: &[Op]) {
+        for op in ops {
+            op.apply(project).unwrap();
+        }
+    }
+
+    /// T-FIX-2016152：对同一轨道应用其自身整轨预制，必须恢复设备参数。
+    /// 复现（ISS-MXG6J1FU-F7B460）：EQ 必须回到 9 dB，且链不得出现重复设备。
+    #[test]
+    fn apply_own_track_preset_restores_device_params() {
+        let (track_id, _, mut project, preset) = own_track_fixture();
+        let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
+        // 「已应用」标记（`SetTrackPreset`）必须是规划的最后一条 Op：参数先行、标记殿后，
+        // 标记置位时参数已实际生效，而不是先标记再改参数。
+        assert!(
+            matches!(
+                plan.ops.last(),
+                Some(Op::SetTrackPreset { new_preset: Some(state), .. })
+                    if state.preset_id.as_deref() == Some(preset.id.as_str())
+            ),
+            "规划的最后一条 Op 必须是把本预制记为已应用的 SetTrackPreset"
+        );
+        apply_all(&mut project, &plan.ops);
+        let track = project.track(&track_id).unwrap();
+        assert_eq!(
+            track.devices.len(),
+            3,
+            "应用自身整轨预制后链不得翻倍：{track:?}"
+        );
+        let gain = eq_gain(&project, &track_id);
+        assert_eq!(gain, 9.0, "EQ 低架增益必须恢复到预制里的 9 dB，实际 {gain}");
+    }
+
+    /// T-FIX-2016152（旁通往返）：应用自身整轨预制后再旁通，必须完整回到应用前状态——
+    /// 原链设备（原身份、改后参数）一台不少；否则应用修好了、旁通却丢了设备。
+    #[test]
+    fn bypass_after_own_track_preset_restores_original_chain() {
+        let (track_id, eq_id, mut project, preset) = own_track_fixture();
+        let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &plan.ops);
+        assert_eq!(project.track(&track_id).unwrap().devices.len(), 3);
+        let (ops, _, _) = build_bypass_ops(&project, &track_id, true, &BTreeMap::new()).unwrap();
+        apply_all(&mut project, &ops);
+        let track = project.track(&track_id).unwrap();
+        assert_eq!(track.devices.len(), 3, "旁通后链不得丢设备：{track:?}");
+        let eq = track
+            .devices
+            .iter()
+            .find(|device| device.name == "EQ")
+            .expect("链里必须仍有 EQ");
+        assert_eq!(eq.id, eq_id, "旁通必须放回原身份的 EQ，而不是留捕获副本");
+        let gain = eq_gain(&project, &track_id);
+        assert_eq!(gain, 0.0, "旁通必须恢复到应用前的 0 dB，实际 {gain}");
+        assert!(
+            track.preset.as_ref().is_some_and(|state| state.bypassed),
+            "旁通后预制状态必须标记 bypassed"
+        );
+    }
+
+    /// T-FIX-2016152（安全网）：工厂乐器预制 `devices` 为空，应用时不得动轨上原有链——
+    /// strip 替换只针对预制快照里有的设备身份，绝不能把整条链清空。
+    #[test]
+    fn factory_instrument_preset_apply_leaves_chain_untouched() {
+        let track_id = EntityId::new();
+        let eq = hand_device("EQ", &[("eq_low_gain", 0.0), ("eq_low_freq", 200.0)]);
+        let eq_id = eq.id;
+        let mut project = project_with(
+            track_id,
+            vec![
+                eq,
+                hand_device("内置合成器", &[("cutoff", 1200.0), ("resonance", 0.2)]),
+            ],
+        );
+        let preset = preset(
+            "sys:salamander-grand:piano-warm-room",
+            "piano-warm-room",
+            "salamander-grand",
+            PresetScope::Instrument,
+            Vec::new(),
+        );
+        let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &plan.ops);
+        let track = project.track(&track_id).unwrap();
+        assert_eq!(
+            track.devices.len(),
+            2,
+            "工厂预制应用后原链不得增减：{track:?}"
+        );
+        assert_eq!(track.devices[0].id, eq_id, "原 EQ 身份不得变");
     }
 }

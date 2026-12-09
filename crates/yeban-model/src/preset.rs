@@ -738,12 +738,17 @@ pub fn preset_id_from_embedded_entry(name: &str) -> Option<String> {
     Some(format!("user:{ulid}"))
 }
 
-/// 旁通快照：只存**处理参数**与应用前的**采样器绑定**（T-FIX-409），不存采样（设计稿 §2.6）。
+/// 旁通快照：只存**处理参数**、应用前的**手工设备链**与**采样器绑定**（T-FIX-409），不存采样（设计稿 §2.6）。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TrackPresetSnapshot {
     /// 应用前那条轨的**采样器绑定**（T-FIX-409）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sampler: Option<crate::SamplerBinding>,
+    /// 应用前那条轨的手工设备链（非 `Preset: ` 设备；T-FIX-2016152）：整轨预制应用时
+    /// 会移除与预制同身份的原链设备，旁通必须凭此把原链放回来，否则旁通会丢设备。
+    /// 旧快照缺此字段时读作空（`#[serde(default)]`），旁通行为与此前一致。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<crate::DeviceDefinition>,
     /// 应用前那条轨的通道条设备参数（扁平 `name → value` 对象）。
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub strip: serde_json::Map<String, Value>,
