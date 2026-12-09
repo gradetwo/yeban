@@ -4680,3 +4680,6 @@ msgstr "[Timbre] SFZ loaded, but could not be bound to the initiating track (tra
 
 msgid "[音色] 未找到发起轨，SFZ 将只装载不绑定"
 msgstr "[Timbre] Initiating track not found; the SFZ will load without binding"
+
+msgid "（底层错误已截断）"
+msgstr "(underlying error truncated)"

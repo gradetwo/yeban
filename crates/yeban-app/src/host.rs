@@ -25270,34 +25270,47 @@ fn sfz_missing_samples_failure(
         .map(|(sample, _)| sample.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let reasons = table
+    // T-FIX-2016179：详情只放短文件名＋简短原因（display_name（reason_label）），
+    // 整段诊断（含绝对路径与 hound/RIFF 底层错误）不再进回执字段；截断处明示。
+    // 完整诊断仍由救援面板「复制原因」（missing_reasons_text）提供。
+    let mut reasons = table
         .missing_reasons
         .iter()
         .take(PREVIEW)
-        .map(|missing| missing.diagnostic_line())
+        .map(|missing| missing.short_label())
         .collect::<Vec<_>>()
         .join("; ");
+    if table
+        .missing_reasons
+        .iter()
+        .any(|missing| !missing.detail.trim().is_empty())
+    {
+        reasons.push_str(&crate::tr!("（底层错误已截断）"));
+    }
     let reason_clause = table.missing_reasons.first().map(|first| {
+        let short = first.short_label();
         if missing_total > PREVIEW {
-            format!("原因（首条）：{}（其余见详情）。", first.diagnostic_line())
+            format!("原因（首条）：{short}（其余见详情）。")
         } else {
-            format!("原因：{}。", first.diagnostic_line())
+            format!("原因：{short}。")
         }
     });
     let next = "下载采样库 / 修正 sample= 路径 / 更换音源";
+    // T-FIX-2016179：“下一步”只保留结构化 next 字段一处来源（humanize 统一渲染）；
+    // message 不再自带“下一步：{next}”，否则横幅重复两遍。
     let message = if missing_total == 0 {
         format!(
-            "SFZ 样本不可用：{} 份样本都没解出 PCM。下一步：{next}",
+            "SFZ 样本不可用：{} 份样本都没解出 PCM。",
             table.samples.len()
         )
     } else if missing_total > PREVIEW {
         format!(
-            "SFZ 样本不全：缺 {missing_total} 个文件；前 {PREVIEW} 个：{preview}。{}下一步：{next}",
+            "SFZ 样本不全：缺 {missing_total} 个文件；前 {PREVIEW} 个：{preview}。{}",
             reason_clause.as_deref().unwrap_or("")
         )
     } else {
         format!(
-            "SFZ 样本不全：缺 {missing_total} 个文件：{preview}。{}下一步：{next}",
+            "SFZ 样本不全：缺 {missing_total} 个文件：{preview}。{}",
             reason_clause.as_deref().unwrap_or("")
         )
     };
@@ -48125,7 +48138,7 @@ fn missing_reason_detail(item: &crate::missing_sounds::MissingSound) -> String {
     let entries: Vec<String> = item
         .missing_samples
         .iter()
-        .map(|sample| format!("{}（{}）", sample.display_name(), sample.reason_label()))
+        .map(|sample| sample.short_label())
         .collect();
     format!(
         "缺 {} 件样本：{}",
@@ -50737,5 +50750,160 @@ mod t2016008_humanize_tests {
             humanize_module_receipt("module:action=export-wav:outcome=ok"),
             "导出 WAV 完成"
         );
+    }
+}
+
+#[cfg(test)]
+mod t2016179_missing_sample_receipt_tests {
+    use super::{humanize_module_receipt, module_receipt, sfz_missing_samples_failure};
+    use crate::sfz_load::{MissingSample, RegionSampleTable, SampleReadFailure};
+
+    /// 构造 1 条缺样本的表：`sample=` 原文为相对路径，`path` 为绝对路径，
+    /// `detail` 为 hound/RIFF 底层错误原文。
+    fn one_missing_table() -> RegionSampleTable {
+        RegionSampleTable {
+            samples: std::sync::Arc::new(std::collections::BTreeMap::new()),
+            describe: String::new(),
+            missing: vec![(
+                "Samples/does-not-exist.wav".to_owned(),
+                "hound: bad RIFF header".to_owned(),
+            )],
+            missing_reasons: vec![MissingSample {
+                sample: "Samples/does-not-exist.wav".to_owned(),
+                path: "/data/sfz/Samples/does-not-exist.wav".to_owned(),
+                reason: SampleReadFailure::NotFound,
+                detail: "hound: bad RIFF header (lenient parse failed)".to_owned(),
+            }],
+        }
+    }
+
+    fn message_field(fields: &[String]) -> String {
+        fields
+            .iter()
+            .find(|field| field.starts_with("message="))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn reasons_field(fields: &[String]) -> String {
+        fields
+            .iter()
+            .find(|field| field.starts_with("missing_sample_reasons="))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// T-FIX-2016179：横幅“下一步”只出现一次（唯一来源 = 结构化 next 字段）。
+    #[test]
+    fn next_step_appears_exactly_once_in_banner() {
+        let (_message, fields) = sfz_missing_samples_failure(&one_missing_table());
+        let message = message_field(&fields);
+        assert!(
+            !message.contains("下一步"),
+            "message must not carry 下一步: {message}"
+        );
+        let next_fields: Vec<_> = fields.iter().filter(|f| f.starts_with("next=")).collect();
+        assert_eq!(next_fields.len(), 1, "exactly one next field: {fields:?}");
+        let receipt = module_receipt("load-sfz", &fields);
+        let text = humanize_module_receipt(&receipt);
+        assert_eq!(
+            text.matches("下一步").count(),
+            1,
+            "banner must show 下一步 once: {text}"
+        );
+        assert!(
+            text.contains("下载采样库"),
+            "banner must keep the next action: {text}"
+        );
+    }
+
+    /// T-FIX-2016179：详情只放短文件名＋简短原因，不含整段解析错误，截断明示。
+    #[test]
+    fn details_show_short_name_and_reason_without_full_diagnostic() {
+        let (_message, fields) = sfz_missing_samples_failure(&one_missing_table());
+        let reasons = reasons_field(&fields);
+        assert!(reasons.contains("does-not-exist.wav"), "reasons: {reasons}");
+        assert!(reasons.contains("文件不存在"), "reasons: {reasons}");
+        assert!(
+            !reasons.contains("/data/sfz/"),
+            "reasons must not contain absolute path: {reasons}"
+        );
+        assert!(
+            !reasons.contains("hound"),
+            "reasons must not contain parse error: {reasons}"
+        );
+        assert!(
+            !reasons.contains("RIFF"),
+            "reasons must not contain parse error: {reasons}"
+        );
+        assert!(
+            reasons.contains("（底层错误已截断）"),
+            "truncation must be explicit: {reasons}"
+        );
+        let message = message_field(&fields);
+        assert!(
+            !message.contains("/data/sfz/"),
+            "message must not contain absolute path: {message}"
+        );
+        assert!(
+            !message.contains("hound"),
+            "message must not contain parse error: {message}"
+        );
+        let receipt = module_receipt("load-sfz", &fields);
+        let details = crate::sfz_load_details::from_receipt(&receipt).expect("details");
+        let missing_row = details
+            .rows
+            .iter()
+            .find(|row| row.label == "缺失样本")
+            .expect("缺失样本 row");
+        assert!(
+            missing_row.value.contains("does-not-exist.wav"),
+            "row: {}",
+            missing_row.value
+        );
+        assert!(
+            !missing_row.value.contains("hound"),
+            "row must not contain parse error: {}",
+            missing_row.value
+        );
+        assert!(
+            !missing_row.value.contains("/data/sfz/"),
+            "row must not contain absolute path: {}",
+            missing_row.value
+        );
+        let reason_row = details
+            .rows
+            .iter()
+            .find(|row| row.label == "失败原因")
+            .expect("失败原因 row");
+        assert!(
+            !reason_row.value.contains("hound"),
+            "reason row must not contain parse error: {}",
+            reason_row.value
+        );
+    }
+
+    /// T-FIX-2016179：6 条缺失（走 >PREVIEW 分支）时 message 仍不得带“下一步”。
+    #[test]
+    fn many_missing_still_dedups_next_step() {
+        let mut table = one_missing_table();
+        for i in 1..6 {
+            table
+                .missing
+                .push((format!("Samples/missing-{i}.wav"), String::new()));
+            table.missing_reasons.push(MissingSample {
+                sample: format!("Samples/missing-{i}.wav"),
+                path: format!("/data/sfz/Samples/missing-{i}.wav"),
+                reason: SampleReadFailure::NotFound,
+                detail: String::new(),
+            });
+        }
+        let (_message, fields) = sfz_missing_samples_failure(&table);
+        let message = message_field(&fields);
+        assert!(!message.contains("下一步"), "message: {message}");
+        assert!(message.contains("原因（首条）"), "message: {message}");
+        let receipt = module_receipt("load-sfz", &fields);
+        let text = humanize_module_receipt(&receipt);
+        assert_eq!(text.matches("下一步").count(), 1, "banner: {text}");
     }
 }

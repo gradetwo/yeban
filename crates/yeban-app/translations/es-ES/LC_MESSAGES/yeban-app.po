@@ -4680,3 +4680,6 @@ msgstr "[Timbre] SFZ cargado, pero no se pudo vincular a la pista iniciadora (pi
 
 msgid "[音色] 未找到发起轨，SFZ 将只装载不绑定"
 msgstr "[Timbre] No se encontró la pista iniciadora; el SFZ se cargará sin vinculación"
+
+msgid "（底层错误已截断）"
+msgstr "(error subyacente truncado)"

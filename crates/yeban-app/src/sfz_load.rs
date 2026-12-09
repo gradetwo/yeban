@@ -462,7 +462,7 @@ fn missing_samples_panel_line(missing: &[MissingSample]) -> String {
     let entries: Vec<String> = missing
         .iter()
         .take(MISSING_NAMES_SHOWN)
-        .map(|sample| format!("{}（{}）", sample.display_name(), sample.reason_label()))
+        .map(|sample| sample.short_label())
         .collect();
     let more = if missing.len() > MISSING_NAMES_SHOWN {
         format!(
@@ -1051,6 +1051,12 @@ impl MissingSample {
             SampleReadFailure::Escape => "路径逃逸",
             SampleReadFailure::Unreadable => "其他读取失败",
         }
+    }
+
+    /// 短标签：`display_name（reason_label）`，回执/面板逐条列名唯一口径。
+    #[must_use]
+    pub fn short_label(&self) -> String {
+        format!("{}（{}）", self.display_name(), self.reason_label())
     }
 
     /// 复制/报告用的逐条原文：`path：reason [category] detail`。
