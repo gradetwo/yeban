@@ -188,6 +188,12 @@ pub struct Compressor {
     mean_square: f32,
     /// 下拐点以下的安全功率阈值（`10^((threshold - knee/2)/10) * 0.999`）。
     knee_low_power: f32,
+    /// 预计算的静态曲线斜率 `1 / ratio - 1`（≤ 0），避免逐样本除法与 `sanitised()`。
+    slope: f32,
+    /// 预计算的半拐点宽度 `knee_db * 0.5`。
+    half_knee: f32,
+    /// 预计算的软膝二次项系数 `slope / (2 * knee_db)`（硬膝时为 0）。
+    knee_quad_coeff: f32,
     /// 本帧的压缩增益（线性，`[0, 1]`）。**弹道状态在这一级**。
     gain_lin: f32,
     /// 全程出现过的**最小**线性增益（`≤ 1`）。`max_reduction_db` 由它派生：
@@ -208,7 +214,14 @@ impl Compressor {
     pub fn new(params: CompressorParams, sample_rate: f32) -> Self {
         let params = params.sanitised();
         let sample_rate = sanitise_sample_rate(sample_rate);
-        let knee_low_db = params.threshold_db - params.knee_db * 0.5;
+        let half_knee = params.knee_db * 0.5;
+        let slope = 1.0 / params.ratio - 1.0;
+        let knee_quad_coeff = if params.knee_db > 0.0 {
+            slope / (2.0 * params.knee_db)
+        } else {
+            0.0
+        };
+        let knee_low_db = params.threshold_db - half_knee;
         let knee_low_power = libm::powf(10.0, knee_low_db / 10.0) * 0.999;
         Self {
             params,
@@ -218,6 +231,9 @@ impl Compressor {
             alpha_release: one_pole_alpha(params.release_s, sample_rate),
             mean_square: 0.0,
             knee_low_power,
+            slope,
+            half_knee,
+            knee_quad_coeff,
             gain_lin: 1.0,
             min_gain_lin: 1.0,
             makeup_gain: db_to_gain(params.makeup_db),
@@ -233,7 +249,14 @@ impl Compressor {
         self.alpha_detector = one_pole_alpha(self.params.detector_s, self.sample_rate);
         self.alpha_attack = one_pole_alpha(self.params.attack_s, self.sample_rate);
         self.alpha_release = one_pole_alpha(self.params.release_s, self.sample_rate);
-        let knee_low_db = self.params.threshold_db - self.params.knee_db * 0.5;
+        self.half_knee = self.params.knee_db * 0.5;
+        self.slope = 1.0 / self.params.ratio - 1.0;
+        self.knee_quad_coeff = if self.params.knee_db > 0.0 {
+            self.slope / (2.0 * self.params.knee_db)
+        } else {
+            0.0
+        };
+        let knee_low_db = self.params.threshold_db - self.half_knee;
         self.knee_low_power = libm::powf(10.0, knee_low_db / 10.0) * 0.999;
         self.makeup_gain = db_to_gain(self.params.makeup_db);
     }
@@ -334,6 +357,36 @@ impl Compressor {
         self.processed
     }
 
+    /// 针对已钳制参数与有限功率 `ms_clamped >= POWER_FLOOR` 的静态增益计算（零 `sanitised`、零除法）。
+    #[inline]
+    fn target_gain_for_power(
+        ms_clamped: f32,
+        threshold_db: f32,
+        slope: f32,
+        half_knee: f32,
+        knee_quad_coeff: f32,
+    ) -> f32 {
+        /// `10 * log10(2)`：把 `log2f` 换算为功率 dB，比 `log10f` 更快且精度一致。
+        const DB_PER_POWER_OCTAVE: f32 = 3.010_3;
+        let level_db = (DB_PER_POWER_OCTAVE * libm::log2f(ms_clamped)).max(MIN_LEVEL_DB);
+        let over = level_db - threshold_db;
+        let target_gain_db = if half_knee <= 0.0 {
+            if over <= 0.0 { 0.0 } else { over * slope }
+        } else if over <= -half_knee {
+            0.0
+        } else if over < half_knee {
+            let shifted = over + half_knee;
+            shifted * shifted * knee_quad_coeff
+        } else {
+            over * slope
+        };
+        if target_gain_db == 0.0 {
+            1.0
+        } else {
+            db_to_gain(target_gain_db)
+        }
+    }
+
     /// 推进检波器与弹道（步骤 ②–⑥），返回该帧的**总线性增益**。
     #[inline]
     fn advance(&mut self, ms_in: f32) -> f32 {
@@ -348,13 +401,13 @@ impl Compressor {
         let target_gain = if self.params.ratio <= 1.0 || ms_clamped <= self.knee_low_power {
             1.0
         } else {
-            let level_db = 10.0 * libm::log10f(ms_clamped);
-            let target_gain_db = gain_db_for(level_db, self.params);
-            if target_gain_db == 0.0 {
-                1.0
-            } else {
-                db_to_gain(target_gain_db)
-            }
+            Self::target_gain_for_power(
+                ms_clamped,
+                self.params.threshold_db,
+                self.slope,
+                self.half_knee,
+                self.knee_quad_coeff,
+            )
         };
         let alpha_gain = if target_gain < self.gain_lin {
             self.alpha_attack
@@ -407,10 +460,14 @@ impl Compressor {
         self.advance(ms_in)
     }
 
-    /// 通道条用立体声块原地压缩（寄存器驻留弹道状态，与逐帧 `process_gain` 逐位一致）。
+    /// 通道条用立体声块原地压缩（寄存器驻留弹道状态，块末一次性更新 `max_reduction_db`）。
     #[inline]
     pub(crate) fn process_stereo_block(&mut self, left: &mut [f32], right: &mut [f32]) {
-        let params = self.params;
+        let ratio_active = self.params.ratio > 1.0;
+        let threshold_db = self.params.threshold_db;
+        let slope = self.slope;
+        let half_knee = self.half_knee;
+        let knee_quad_coeff = self.knee_quad_coeff;
         let alpha_detector = self.alpha_detector;
         let alpha_attack = self.alpha_attack;
         let alpha_release = self.alpha_release;
@@ -418,12 +475,12 @@ impl Compressor {
         let makeup_gain = self.makeup_gain;
         let mut mean_square = self.mean_square;
         let mut gain_lin = self.gain_lin;
-        let mut min_gain_lin = self.min_gain_lin;
-        let mut max_reduction_db = self.max_reduction_db;
+        let prev_min_gain_lin = self.min_gain_lin;
+        let mut min_gain_lin = prev_min_gain_lin;
         let mut reductions = self.reductions;
         let mut processed = self.processed;
 
-        if params.ratio <= 1.0 && gain_lin == 1.0 {
+        if !ratio_active && gain_lin == 1.0 {
             for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
                 let l = finite_or_zero(*l_slot);
                 let r = finite_or_zero(*r_slot);
@@ -452,16 +509,16 @@ impl Compressor {
                     0.0
                 };
                 let ms_clamped = mean_square.max(POWER_FLOOR);
-                let target_gain = if params.ratio <= 1.0 || ms_clamped <= knee_low_power {
+                let target_gain = if !ratio_active || ms_clamped <= knee_low_power {
                     1.0
                 } else {
-                    let level_db = 10.0 * libm::log10f(ms_clamped);
-                    let target_gain_db = gain_db_for(level_db, params);
-                    if target_gain_db == 0.0 {
-                        1.0
-                    } else {
-                        db_to_gain(target_gain_db)
-                    }
+                    Self::target_gain_for_power(
+                        ms_clamped,
+                        threshold_db,
+                        slope,
+                        half_knee,
+                        knee_quad_coeff,
+                    )
                 };
                 let alpha_gain = if target_gain < gain_lin {
                     alpha_attack
@@ -481,7 +538,6 @@ impl Compressor {
                 };
                 if gain_lin < min_gain_lin {
                     min_gain_lin = gain_lin;
-                    max_reduction_db = -crate::math::gain_to_db(gain_lin);
                 }
                 if gain_lin < 1.0 {
                     reductions = reductions.saturating_add(1);
@@ -495,13 +551,15 @@ impl Compressor {
 
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
-        self.min_gain_lin = min_gain_lin;
-        self.max_reduction_db = max_reduction_db;
+        if min_gain_lin < prev_min_gain_lin {
+            self.min_gain_lin = min_gain_lin;
+            self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
+        }
         self.reductions = reductions;
         self.processed = processed;
     }
 
-    /// 通道条用键控立体声块原地压缩（与逐帧 `process_gain_with_key` 逐位一致）。
+    /// 通道条用键控立体声块原地压缩（寄存器驻留弹道状态，块末一次性更新 `max_reduction_db`）。
     #[inline]
     pub(crate) fn process_stereo_with_key_block(
         &mut self,
@@ -510,16 +568,86 @@ impl Compressor {
         key_left: &[f32],
         key_right: &[f32],
     ) {
-        for (((l_slot, r_slot), &kl), &kr) in left
+        let ratio_active = self.params.ratio > 1.0;
+        let threshold_db = self.params.threshold_db;
+        let slope = self.slope;
+        let half_knee = self.half_knee;
+        let knee_quad_coeff = self.knee_quad_coeff;
+        let alpha_detector = self.alpha_detector;
+        let alpha_attack = self.alpha_attack;
+        let alpha_release = self.alpha_release;
+        let knee_low_power = self.knee_low_power;
+        let makeup_gain = self.makeup_gain;
+        let mut mean_square = self.mean_square;
+        let mut gain_lin = self.gain_lin;
+        let prev_min_gain_lin = self.min_gain_lin;
+        let mut min_gain_lin = prev_min_gain_lin;
+        let mut reductions = self.reductions;
+        let mut processed = self.processed;
+
+        for (((l_slot, r_slot), &kl_raw), &kr_raw) in left
             .iter_mut()
             .zip(right.iter_mut())
             .zip(key_left.iter())
             .zip(key_right.iter())
         {
-            let gain = self.process_gain_with_key(kl, kr);
+            let kl = finite_or_zero(kl_raw);
+            let kr = finite_or_zero(kr_raw);
+            let ms_in = (kl * kl).max(kr * kr);
+            let ms = mean_square + alpha_detector * (ms_in - mean_square);
+            mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
+                ms
+            } else {
+                0.0
+            };
+            let ms_clamped = mean_square.max(POWER_FLOOR);
+            let target_gain = if !ratio_active || ms_clamped <= knee_low_power {
+                1.0
+            } else {
+                Self::target_gain_for_power(
+                    ms_clamped,
+                    threshold_db,
+                    slope,
+                    half_knee,
+                    knee_quad_coeff,
+                )
+            };
+            let alpha_gain = if target_gain < gain_lin {
+                alpha_attack
+            } else {
+                alpha_release
+            };
+            let next_gain = gain_lin + alpha_gain * (target_gain - gain_lin);
+            gain_lin = if next_gain.is_finite() {
+                let clamped = next_gain.clamp(0.0, 1.0);
+                if target_gain == 1.0 && clamped == gain_lin {
+                    1.0
+                } else {
+                    clamped
+                }
+            } else {
+                0.0
+            };
+            if gain_lin < min_gain_lin {
+                min_gain_lin = gain_lin;
+            }
+            if gain_lin < 1.0 {
+                reductions = reductions.saturating_add(1);
+            }
+            processed = processed.saturating_add(1);
+            let gain = gain_lin * makeup_gain;
             *l_slot *= gain;
             *r_slot *= gain;
         }
+
+        self.mean_square = mean_square;
+        self.gain_lin = gain_lin;
+        if min_gain_lin < prev_min_gain_lin {
+            self.min_gain_lin = min_gain_lin;
+            self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
+        }
+        self.reductions = reductions;
+        self.processed = processed;
     }
 
     /// 原地处理一个立体声块（两个切片必须等长）。
@@ -537,13 +665,81 @@ impl Compressor {
             self.processed = self.processed.saturating_add(frames as u64);
             return frames;
         }
-        let (left, right) = (&mut left[..frames], &mut right[..frames]);
-        for frame in 0..frames {
-            let gain = self.process_gain(left[frame], right[frame]);
-            left[frame] = output_sample(left[frame], gain);
-            right[frame] = output_sample(right[frame], gain);
+        let ratio_active = self.params.ratio > 1.0;
+        let threshold_db = self.params.threshold_db;
+        let slope = self.slope;
+        let half_knee = self.half_knee;
+        let knee_quad_coeff = self.knee_quad_coeff;
+        let alpha_detector = self.alpha_detector;
+        let alpha_attack = self.alpha_attack;
+        let alpha_release = self.alpha_release;
+        let knee_low_power = self.knee_low_power;
+        let makeup_gain = self.makeup_gain;
+        let mut mean_square = self.mean_square;
+        let mut gain_lin = self.gain_lin;
+        let prev_min_gain_lin = self.min_gain_lin;
+        let mut min_gain_lin = prev_min_gain_lin;
+        let mut reductions = self.reductions;
+
+        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+            let l = finite_or_zero(*l_slot);
+            let r = finite_or_zero(*r_slot);
+            let ms_in = (l * l).max(r * r);
+            let ms = mean_square + alpha_detector * (ms_in - mean_square);
+            mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
+                ms
+            } else {
+                0.0
+            };
+            let ms_clamped = mean_square.max(POWER_FLOOR);
+            let target_gain = if !ratio_active || ms_clamped <= knee_low_power {
+                1.0
+            } else {
+                Self::target_gain_for_power(
+                    ms_clamped,
+                    threshold_db,
+                    slope,
+                    half_knee,
+                    knee_quad_coeff,
+                )
+            };
+            let alpha_gain = if target_gain < gain_lin {
+                alpha_attack
+            } else {
+                alpha_release
+            };
+            let next_gain = gain_lin + alpha_gain * (target_gain - gain_lin);
+            gain_lin = if next_gain.is_finite() {
+                let clamped = next_gain.clamp(0.0, 1.0);
+                if target_gain == 1.0 && clamped == gain_lin {
+                    1.0
+                } else {
+                    clamped
+                }
+            } else {
+                0.0
+            };
+            if gain_lin < min_gain_lin {
+                min_gain_lin = gain_lin;
+            }
+            if gain_lin < 1.0 {
+                reductions = reductions.saturating_add(1);
+            }
+            let gain = gain_lin * makeup_gain;
+            *l_slot = output_sample(*l_slot, gain);
+            *r_slot = output_sample(*r_slot, gain);
         }
-        self.processed = self.processed.saturating_add(frames as u64);
+
+        self.mean_square = mean_square;
+        self.gain_lin = gain_lin;
+        if min_gain_lin < prev_min_gain_lin {
+            self.min_gain_lin = min_gain_lin;
+            self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
+        }
+        self.reductions = reductions;
+        self.processed = self
+            .processed
+            .saturating_add((frames as u64).saturating_mul(2));
         frames
     }
 
@@ -557,10 +753,77 @@ impl Compressor {
             self.processed = self.processed.saturating_add(samples.len() as u64);
             return samples.len();
         }
+        let ratio_active = self.params.ratio > 1.0;
+        let threshold_db = self.params.threshold_db;
+        let slope = self.slope;
+        let half_knee = self.half_knee;
+        let knee_quad_coeff = self.knee_quad_coeff;
+        let alpha_detector = self.alpha_detector;
+        let alpha_attack = self.alpha_attack;
+        let alpha_release = self.alpha_release;
+        let knee_low_power = self.knee_low_power;
+        let makeup_gain = self.makeup_gain;
+        let mut mean_square = self.mean_square;
+        let mut gain_lin = self.gain_lin;
+        let prev_min_gain_lin = self.min_gain_lin;
+        let mut min_gain_lin = prev_min_gain_lin;
+        let mut reductions = self.reductions;
+
         for sample in samples.iter_mut() {
-            let gain = self.process_gain(*sample, *sample);
+            let s = finite_or_zero(*sample);
+            let ms_in = s * s;
+            let ms = mean_square + alpha_detector * (ms_in - mean_square);
+            mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
+                ms
+            } else {
+                0.0
+            };
+            let ms_clamped = mean_square.max(POWER_FLOOR);
+            let target_gain = if !ratio_active || ms_clamped <= knee_low_power {
+                1.0
+            } else {
+                Self::target_gain_for_power(
+                    ms_clamped,
+                    threshold_db,
+                    slope,
+                    half_knee,
+                    knee_quad_coeff,
+                )
+            };
+            let alpha_gain = if target_gain < gain_lin {
+                alpha_attack
+            } else {
+                alpha_release
+            };
+            let next_gain = gain_lin + alpha_gain * (target_gain - gain_lin);
+            gain_lin = if next_gain.is_finite() {
+                let clamped = next_gain.clamp(0.0, 1.0);
+                if target_gain == 1.0 && clamped == gain_lin {
+                    1.0
+                } else {
+                    clamped
+                }
+            } else {
+                0.0
+            };
+            if gain_lin < min_gain_lin {
+                min_gain_lin = gain_lin;
+            }
+            if gain_lin < 1.0 {
+                reductions = reductions.saturating_add(1);
+            }
+            let gain = gain_lin * makeup_gain;
             *sample = output_sample(*sample, gain);
         }
+
+        self.mean_square = mean_square;
+        self.gain_lin = gain_lin;
+        if min_gain_lin < prev_min_gain_lin {
+            self.min_gain_lin = min_gain_lin;
+            self.max_reduction_db = -crate::math::gain_to_db(min_gain_lin);
+        }
+        self.reductions = reductions;
+        self.processed = self.processed.saturating_add(samples.len() as u64);
         samples.len()
     }
 }

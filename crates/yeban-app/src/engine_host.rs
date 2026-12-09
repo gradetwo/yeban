@@ -1260,6 +1260,63 @@ impl Drop for DeviceHealthWatch {
 }
 
 /// 引擎宿主：持有"当前这一代"的全部引擎侧对象。
+/// 生成 SFZ 缓存键（含八度偏移覆盖），保证预热、同步装载、异步预检三处口径一致。
+fn sfz_cache_key(resolved: &std::path::Path, octave_override: Option<i32>) -> String {
+    match octave_override {
+        Some(shift) => format!(
+            "{}\u{1f}octave-override={shift}",
+            resolved.to_string_lossy()
+        ),
+        None => resolved.to_string_lossy().into_owned(),
+    }
+}
+
+/// 单条轨的 SFZ 后台预热描述（跨线程只带最小字段）。
+#[derive(Clone, Debug)]
+pub struct SfzPrewarmSpec {
+    /// 轨道 ID。
+    pub track: EntityId,
+    /// 采样器 SFZ 路径（与工程模型原文一致）。
+    pub path: String,
+    /// 可选八度偏移覆盖。
+    pub octave_override: Option<i32>,
+}
+
+/// ⭐ 后台线程预解码的工程资产（SFZ 摊平表 + 音频片段 PCM），交回 UI 线程直接灌入
+/// [`EngineHost`] 缓存，避免 `open_archive_runtime` → `EngineHost::reload` 在主线程同步读盘与解码。
+#[derive(Default)]
+pub struct PrewarmedProjectAssets {
+    sfz_plans: Vec<(EntityId, String, f32, SfzPlan)>,
+    audio_outcomes: Vec<(AssetHash, u32, crate::audio_inject::DecodeOutcome)>,
+}
+
+impl PrewarmedProjectAssets {
+    /// 是否为空（没有预热到任何 SFZ 或音频资产）。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.sfz_plans.is_empty() && self.audio_outcomes.is_empty()
+    }
+
+    /// 已预热的 SFZ 轨数。
+    #[must_use]
+    pub fn sfz_count(&self) -> usize {
+        self.sfz_plans.len()
+    }
+
+    /// 已预热的音频素材数。
+    #[must_use]
+    pub fn audio_count(&self) -> usize {
+        self.audio_outcomes.len()
+    }
+
+    /// 合并另一批预热结果（后合入的条目覆盖同轨/同资产的旧结果）。
+    pub fn merge(&mut self, other: Self) {
+        self.sfz_plans.extend(other.sfz_plans);
+        self.audio_outcomes.extend(other.audio_outcomes);
+    }
+}
+
+/// GUI / CLI 控制侧的音频引擎宿主。
 #[derive(Default)]
 pub struct EngineHost {
     generation: u64,
@@ -1522,6 +1579,117 @@ impl EngineHost {
     }
 
     /// ⭐ ⭐ **把快照里的待摊平表 arm 成摊平表**（任务单 `#80`：`#79` 登记的
+    /// 从工程模型提取待预热的 SFZ 轨列表与引擎采样率（纯数据投影，可在任意线程调用）。
+    #[must_use]
+    pub fn extract_sfz_prewarm_specs(project: &YebanProjectV1) -> (f32, Vec<SfzPrewarmSpec>) {
+        match EngineSnapshot::from_project(project, 0) {
+            Ok(snapshot) => {
+                let engine_hz = snapshot.sample_rate() as f32;
+                let specs = snapshot
+                    .sfz_pending()
+                    .iter()
+                    .map(|(track, entry)| SfzPrewarmSpec {
+                        track: *track,
+                        path: entry.path().to_owned(),
+                        octave_override: entry.octave_override(),
+                    })
+                    .collect();
+                (engine_hz, specs)
+            }
+            Err(_) => (project.audio_config.sample_rate.hz() as f32, Vec::new()),
+        }
+    }
+
+    /// 在后台线程按需预解码一批 SFZ 摊平表（同路径去重；失败静默跳过，由主线程 `reload` 正常报错）。
+    #[must_use]
+    pub fn prewarm_sfz_specs(
+        specs: &[SfzPrewarmSpec],
+        engine_hz: f32,
+        project_dir: Option<&std::path::Path>,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> PrewarmedProjectAssets {
+        let mut out = PrewarmedProjectAssets::default();
+        if specs.is_empty() {
+            return out;
+        }
+        let roots = match project_dir {
+            Some(dir) => crate::sfz_load::SfzRoots::under_project(dir),
+            None => crate::sfz_load::SfzRoots::none(),
+        };
+        let mut decoded_by_key: BTreeMap<String, SfzPlan> = BTreeMap::new();
+        for spec in specs {
+            if is_cancelled() {
+                break;
+            }
+            let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&spec.path, roots) else {
+                continue;
+            };
+            let key = sfz_cache_key(&resolved, spec.octave_override);
+            if let Some(plan) = decoded_by_key.get(&key) {
+                out.sfz_plans
+                    .push((spec.track, key, engine_hz, plan.clone()));
+                continue;
+            }
+            if let Ok((plan, _report)) = crate::sfz_load::decode_sfz_plan_with_override(
+                &resolved,
+                engine_hz,
+                spec.octave_override,
+            ) {
+                decoded_by_key.insert(key.clone(), plan.clone());
+                out.sfz_plans.push((spec.track, key, engine_hz, plan));
+            }
+        }
+        out
+    }
+
+    /// 在后台线程预解码整份工程的 SFZ 摊平表与音频素材 PCM，消除打开工程时的 UI 线程卡顿。
+    #[must_use]
+    pub fn prewarm_project_assets(
+        project: &YebanProjectV1,
+        assets: &[(AssetHash, Vec<u8>)],
+        project_dir: Option<&std::path::Path>,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> PrewarmedProjectAssets {
+        let (engine_hz, specs) = Self::extract_sfz_prewarm_specs(project);
+        let mut out = Self::prewarm_sfz_specs(&specs, engine_hz, project_dir, is_cancelled);
+        if is_cancelled() {
+            return out;
+        }
+        let target_rate = engine_hz as u32;
+        let live_audio: BTreeSet<AssetHash> = project
+            .clip_pool
+            .values()
+            .filter_map(|entry| match &entry.content {
+                ClipContent::Audio { asset, .. } => Some(asset.clone()),
+                _ => None,
+            })
+            .collect();
+        if live_audio.is_empty() || assets.is_empty() {
+            return out;
+        }
+        for hash in &live_audio {
+            if is_cancelled() {
+                break;
+            }
+            if let Some((_, bytes)) = assets.iter().find(|(asset_hash, _)| asset_hash == hash) {
+                let outcome = crate::audio_inject::decode_and_shape(hash, bytes, target_rate);
+                out.audio_outcomes
+                    .push((hash.clone(), target_rate, outcome));
+            }
+        }
+        out
+    }
+
+    /// 将后台线程预解码好的 SFZ 摊平表与音频素材 PCM 灌入本机缓存，供随后的 `reload` 直接命中。
+    pub fn install_prewarmed_assets(&mut self, prewarmed: PrewarmedProjectAssets) {
+        for (track, key, engine_hz, plan) in prewarmed.sfz_plans {
+            self.sfz_cache.store_prepared(track, &key, engine_hz, plan);
+        }
+        for (hash, target_rate, outcome) in prewarmed.audio_outcomes {
+            self.audio_arm_outcomes.insert((hash, target_rate), outcome);
+        }
+    }
+
     fn arm_pending_sfz_into_snapshot(
         &mut self,
         snapshot: EngineSnapshot,
@@ -1552,15 +1720,7 @@ impl EngineHost {
                         None,
                     )
                 })?;
-            let key = match octave_override {
-                Some(shift) => {
-                    format!(
-                        "{}\u{1f}octave-override={shift}",
-                        resolved.to_string_lossy()
-                    )
-                }
-                None => resolved.to_string_lossy().into_owned(),
-            };
+            let key = sfz_cache_key(&resolved, octave_override);
             let plan = self
                 .sfz_cache
                 .get_or_prepare(track, &key, engine_hz, |_key, hz| {
@@ -2226,13 +2386,7 @@ impl EngineHost {
                     )));
                 }
             }
-            let key = match entry.octave_override() {
-                Some(shift) => format!(
-                    "{}\u{1f}octave-override={shift}",
-                    resolved.to_string_lossy()
-                ),
-                None => resolved.to_string_lossy().into_owned(),
-            };
+            let key = sfz_cache_key(&resolved, entry.octave_override());
             items.push((*track, key, resolved, entry.octave_override()));
         }
         let live_keys: std::collections::BTreeSet<(EntityId, String, u32)> = items
@@ -3674,5 +3828,147 @@ impl EngineHost {
             .map_or(0, |queue| queue.drain(RETIRE_CAPACITY));
         self.note_retire_drain(drained);
         drained
+    }
+}
+
+#[cfg(test)]
+mod prewarm_tests {
+    use super::*;
+    use std::time::Instant;
+    use yeban_model::project::{SampleRate, SamplerBinding, TrackKind, TrackV3};
+
+    fn write_stereo_wav(path: &std::path::Path, sample_rate: u32, frames: usize, freq_hz: f32) {
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(path, spec).expect("create wav");
+        let step = std::f32::consts::TAU * freq_hz / sample_rate as f32;
+        for i in 0..frames {
+            let s = (i as f32 * step).sin() * 0.5;
+            let sample = (s * i16::MAX as f32) as i16;
+            writer.write_sample(sample).expect("write L");
+            writer.write_sample(sample).expect("write R");
+        }
+        writer.finalize().expect("finalize wav");
+    }
+
+    #[test]
+    fn prewarm_project_assets_hits_sfz_cache_on_reload() {
+        let mpath = crate::builtin_sounds::manifest_path();
+        let t0 = Instant::now();
+        let raw = std::fs::read_to_string(&mpath).expect("read manifest");
+        let parsed = crate::builtin_sounds::parse_manifest(&raw).expect("parse manifest");
+        let manifest_before_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+        let bg_sounds = std::thread::spawn(|| {
+            crate::builtin_sounds::load_builtin_sounds().expect("bg load_builtin_sounds")
+        })
+        .join()
+        .expect("join bg manifest");
+        let t1 = Instant::now();
+        let cached =
+            crate::builtin_sounds::load_builtin_sounds().expect("cached load_builtin_sounds");
+        let manifest_after_ms = t1.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(parsed.len(), bg_sounds.len());
+        assert_eq!(parsed.len(), cached.len());
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut project = crate::host::new_project_archive().project;
+        project.audio_config.sample_rate = SampleRate::Hz44100;
+        for inst in 0..4usize {
+            let inst_dir = tmp.path().join(format!("inst_{inst}"));
+            std::fs::create_dir_all(&inst_dir).expect("mkdir inst");
+            let mut sfz = String::from("<group>\n");
+            for reg in 0..8usize {
+                let wav_name = format!("note_{reg:02}.wav");
+                let wav_path = inst_dir.join(&wav_name);
+                let note = 36 + reg * 4;
+                let freq = 440.0 * 2.0_f32.powf((note as f32 - 69.0) / 12.0);
+                write_stereo_wav(&wav_path, 44_100, 44_100, freq);
+                sfz.push_str(&format!(
+                    "<region> sample={wav_name} lokey={} hikey={} pitch_keycenter={note}\n",
+                    note.saturating_sub(2),
+                    note + 1
+                ));
+            }
+            let sfz_path = inst_dir.join(format!("inst_{inst}.sfz"));
+            std::fs::write(&sfz_path, sfz).expect("write sfz");
+
+            let id = EntityId::new();
+            let track = TrackV3 {
+                id,
+                name: format!("SFZ Track {inst}"),
+                kind: TrackKind::Midi,
+                sampler: Some(SamplerBinding {
+                    path: sfz_path.to_string_lossy().into_owned(),
+                    note_octave_override: None,
+                }),
+                ..TrackV3::default()
+            };
+            project.tracks.insert(id, track);
+        }
+
+        // BEFORE: cold reload directly on UI thread
+        let mut host_before = EngineHost::new();
+        host_before.set_quiet_diagnostics(true);
+        host_before.set_project_dir(Some(tmp.path().to_path_buf()));
+        let t2 = Instant::now();
+        let rebuild_before = host_before.reload(&project, 1).expect("reload before");
+        let reload_before_ms = t2.elapsed().as_secs_f64() * 1000.0;
+        let readings_before = host_before.sfz_cache_readings();
+        assert_eq!(readings_before.hits, 0);
+        assert_eq!(readings_before.misses, 4);
+
+        // AFTER: background prewarm + UI install & reload
+        let proj_bg = project.clone();
+        let dir_bg = tmp.path().to_path_buf();
+        let t_bg = Instant::now();
+        let prewarmed = std::thread::spawn(move || {
+            EngineHost::prewarm_project_assets(&proj_bg, &[], Some(&dir_bg), &|| false)
+        })
+        .join()
+        .expect("join prewarm");
+        let bg_prewarm_ms = t_bg.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(prewarmed.sfz_count(), 4);
+
+        let mut host_after = EngineHost::new();
+        host_after.set_quiet_diagnostics(true);
+        host_after.set_project_dir(Some(tmp.path().to_path_buf()));
+        let t3 = Instant::now();
+        host_after.install_prewarmed_assets(prewarmed);
+        let rebuild_after = host_after.reload(&project, 1).expect("reload after");
+        let reload_after_ms = t3.elapsed().as_secs_f64() * 1000.0;
+        let readings_after = host_after.sfz_cache_readings();
+
+        assert_eq!(rebuild_before.tracks, rebuild_after.tracks);
+        assert_eq!(readings_after.hits, 4);
+
+        eprintln!(
+            "[bench] manifest(8.5MB, {} entries): UI BEFORE={:.3} ms | UI AFTER={:.3} ms ({:.1}x)",
+            parsed.len(),
+            manifest_before_ms,
+            manifest_after_ms,
+            manifest_before_ms / manifest_after_ms.max(1e-6)
+        );
+        eprintln!(
+            "[bench] sfz_reload(4 tracks, 32 stereo WAVs): UI BEFORE={:.3} ms | UI AFTER={:.3} ms (hits={}, bg_prewarm={:.3} ms, {:.1}x)",
+            reload_before_ms,
+            reload_after_ms,
+            readings_after.hits,
+            bg_prewarm_ms,
+            reload_before_ms / reload_after_ms.max(1e-6)
+        );
+        let total_before = manifest_before_ms + reload_before_ms;
+        let total_after = manifest_after_ms + reload_after_ms;
+        eprintln!(
+            "[bench] total_ui_block: BEFORE={:.3} ms | AFTER={:.3} ms ({:.1}x, -{:.1}%)",
+            total_before,
+            total_after,
+            total_before / total_after.max(1e-6),
+            (1.0 - total_after / total_before) * 100.0
+        );
     }
 }

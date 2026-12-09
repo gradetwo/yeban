@@ -488,6 +488,54 @@ const TRUE_PEAK_KERNEL_16X: [[f32; TRUE_PEAK_TAPS]; 16] = [
         ],
 ];
 
+/// 非平凡相位的有效抽头数（首尾抽头 `0` 与 `TRUE_PEAK_TAPS - 1` 在所有非零相位中恒为 `0.0`）。
+const TRUE_PEAK_ACTIVE_TAPS: usize = TRUE_PEAK_TAPS - 2;
+
+/// 8× 多相核转置表：`[tap_offset][phase - 1]`（第 8 槽补 `0.0` 对齐 SIMD 宽度，逐位等价）。
+const TRUE_PEAK_KERNEL_8X_T: [[f32; 8]; TRUE_PEAK_ACTIVE_TAPS] = {
+    let mut t = [[0.0f32; 8]; TRUE_PEAK_ACTIVE_TAPS];
+    let mut k = 0;
+    while k < TRUE_PEAK_ACTIVE_TAPS {
+        let mut p = 0;
+        while p < 7 {
+            t[k][p] = TRUE_PEAK_KERNEL_8X[p + 1][k + 1];
+            p += 1;
+        }
+        k += 1;
+    }
+    t
+};
+
+/// 16× 多相核转置表（低 8 相位 `1..=8`）：按 8 路分组驻留寄存器，避免 16 路溢出。
+const TRUE_PEAK_KERNEL_16X_LO_T: [[f32; 8]; TRUE_PEAK_ACTIVE_TAPS] = {
+    let mut t = [[0.0f32; 8]; TRUE_PEAK_ACTIVE_TAPS];
+    let mut k = 0;
+    while k < TRUE_PEAK_ACTIVE_TAPS {
+        let mut p = 0;
+        while p < 8 {
+            t[k][p] = TRUE_PEAK_KERNEL_16X[p + 1][k + 1];
+            p += 1;
+        }
+        k += 1;
+    }
+    t
+};
+
+/// 16× 多相核转置表（高 7 相位 `9..=15`，第 8 槽补 `0.0`）。
+const TRUE_PEAK_KERNEL_16X_HI_T: [[f32; 8]; TRUE_PEAK_ACTIVE_TAPS] = {
+    let mut t = [[0.0f32; 8]; TRUE_PEAK_ACTIVE_TAPS];
+    let mut k = 0;
+    while k < TRUE_PEAK_ACTIVE_TAPS {
+        let mut p = 0;
+        while p < 7 {
+            t[k][p] = TRUE_PEAK_KERNEL_16X[p + 9][k + 1];
+            p += 1;
+        }
+        k += 1;
+    }
+    t
+};
+
 /// 取某个过采样倍数对应的核表；只认 8× 与 16×。
 const fn kernel_for(oversampling: usize) -> Option<&'static [[f32; TRUE_PEAK_TAPS]]> {
     match oversampling {
@@ -577,27 +625,69 @@ impl TruePeakDetector {
             return 0.0;
         }
         let mut block_peak = 0.0f32;
-        for &raw in samples {
-            let sample = sanitize_sample(raw);
-            self.window[self.head] = sample;
-            self.window[self.head + TRUE_PEAK_TAPS] = sample;
-            let head = self.head;
-            let w: &[f32; TRUE_PEAK_TAPS] = (&self.window[head..head + TRUE_PEAK_TAPS])
-                .try_into()
-                .expect("window len == TRUE_PEAK_TAPS");
-            block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
-            for kernel in &self.kernel[1..] {
-                let mut acc = 0.0f32;
-                for (&coefficient, &sample_tap) in kernel.iter().zip(w.iter()) {
-                    acc += coefficient * sample_tap;
+        let mut head = self.head;
+        let window = &mut self.window;
+        if self.kernel.len() == TRUE_PEAK_PHASES {
+            for &raw in samples {
+                let sample = sanitize_sample(raw);
+                window[head] = sample;
+                window[head + TRUE_PEAK_TAPS] = sample;
+                let w: &[f32; TRUE_PEAK_TAPS] = (&window[head..head + TRUE_PEAK_TAPS])
+                    .try_into()
+                    .expect("window len == TRUE_PEAK_TAPS");
+                block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
+                let mut acc = [0.0f32; 8];
+                for (kt, &s) in TRUE_PEAK_KERNEL_8X_T.iter().zip(&w[1..TRUE_PEAK_TAPS - 1]) {
+                    for p in 0..8 {
+                        acc[p] += kt[p] * s;
+                    }
                 }
-                let magnitude = acc.abs();
-                if magnitude > block_peak {
-                    block_peak = magnitude;
+                for &v in &acc[..7] {
+                    let magnitude = v.abs();
+                    if magnitude > block_peak {
+                        block_peak = magnitude;
+                    }
                 }
+                head = (head + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
             }
-            self.head = (head + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
+        } else {
+            for &raw in samples {
+                let sample = sanitize_sample(raw);
+                window[head] = sample;
+                window[head + TRUE_PEAK_TAPS] = sample;
+                let w: &[f32; TRUE_PEAK_TAPS] = (&window[head..head + TRUE_PEAK_TAPS])
+                    .try_into()
+                    .expect("window len == TRUE_PEAK_TAPS");
+                block_peak = block_peak.max(w[TRUE_PEAK_LATENCY_SAMPLES].abs());
+                let active = &w[1..TRUE_PEAK_TAPS - 1];
+                let mut acc_lo = [0.0f32; 8];
+                for (kt, &s) in TRUE_PEAK_KERNEL_16X_LO_T.iter().zip(active) {
+                    for p in 0..8 {
+                        acc_lo[p] += kt[p] * s;
+                    }
+                }
+                let mut acc_hi = [0.0f32; 8];
+                for (kt, &s) in TRUE_PEAK_KERNEL_16X_HI_T.iter().zip(active) {
+                    for p in 0..8 {
+                        acc_hi[p] += kt[p] * s;
+                    }
+                }
+                for &v in &acc_lo {
+                    let magnitude = v.abs();
+                    if magnitude > block_peak {
+                        block_peak = magnitude;
+                    }
+                }
+                for &v in &acc_hi[..7] {
+                    let magnitude = v.abs();
+                    if magnitude > block_peak {
+                        block_peak = magnitude;
+                    }
+                }
+                head = (head + TRUE_PEAK_TAPS - 1) & (TRUE_PEAK_TAPS - 1);
+            }
         }
+        self.head = head;
         if block_peak > self.peak {
             self.peak = block_peak;
         }
