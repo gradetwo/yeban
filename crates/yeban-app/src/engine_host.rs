@@ -8,7 +8,8 @@ use crate::record_device::InputMonitorTap;
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::cc_state::ControlChangeState;
 use yeban_engine::device::{
-    DeviceError, EndpointHealth, EndpointProbe, EngineConfig, OutputStreamHandle, ShareMode,
+    BackendErrorCounts, DeviceError, EndpointHealth, EndpointProbe, EngineConfig,
+    OutputStreamHandle, ShareMode,
 };
 use yeban_engine::input_monitor::{
     INPUT_MONITOR_HANDOVER_CAPACITY, INPUT_MONITOR_RETIRE_CAPACITY, InputMonitorControls,
@@ -1637,6 +1638,14 @@ impl EngineHost {
     #[must_use]
     pub fn device_backend_errors(&self) -> Option<u64> {
         self.device.as_ref().map(OutputStreamHandle::backend_errors)
+    }
+
+    /// 后端错误的两档读数 + 首条错误的种类/消息（控制面读；T-FIX-2015992）。
+    #[must_use]
+    pub fn device_backend_error_counts(&self) -> Option<BackendErrorCounts> {
+        self.device
+            .as_ref()
+            .map(OutputStreamHandle::backend_error_counts)
     }
 
     /// 设备腿的**完整协商结果**（T-FIX-71，「设置 → 音频」面板的状态行读它：

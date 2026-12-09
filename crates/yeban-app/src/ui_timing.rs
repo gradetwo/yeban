@@ -24,6 +24,14 @@ pub const FRAME_BUDGET_US: u64 = 16_000;
 pub const PAINT_P99_BUDGET_US: u64 = 2_000;
 /// 16 ms 心跳自身的预算（微秒）：4 ms。
 pub const HEARTBEAT_BUDGET_US: u64 = 4_000;
+
+/// T-FIX-2015992：心跳一跳内可选重活的分步预算。`tick_started` 是本跳开始
+/// 时刻；本跳已耗时超过心跳预算（4 ms）时返回 `true`，调用方应把可选重活
+/// （波形重投影、工程视图重建）推迟到下一跳，不得丢弃。
+#[must_use]
+pub fn heartbeat_heavy_step_over_budget(tick_started: Instant) -> bool {
+    tick_started.elapsed() > Duration::from_micros(HEARTBEAT_BUDGET_US)
+}
 /// 主线程「事件」阈值（微秒）：8 ms。
 pub const LONG_TASK_EVENT_US: u64 = 8_000;
 /// 主线程「卡顿」阈值（微秒）：50 ms。
@@ -1339,5 +1347,27 @@ mod ui_timing_tests {
                     && SampleKind::from_code(sample.kind) == Some(SampleKind::MainTask)),
             "dropping a TimingScope must record one main_task sample"
         );
+    }
+}
+
+#[cfg(test)]
+mod heartbeat_budget_tests {
+    use super::*;
+
+    #[test]
+    fn fresh_tick_allows_heavy_steps() {
+        assert!(!heartbeat_heavy_step_over_budget(Instant::now()));
+    }
+
+    #[test]
+    fn tick_just_under_budget_allows_heavy_steps() {
+        let started = Instant::now() - Duration::from_millis(2);
+        assert!(!heartbeat_heavy_step_over_budget(started));
+    }
+
+    #[test]
+    fn tick_over_budget_defers_heavy_steps() {
+        let started = Instant::now() - Duration::from_millis(10);
+        assert!(heartbeat_heavy_step_over_budget(started));
     }
 }

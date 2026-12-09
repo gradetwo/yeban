@@ -2269,13 +2269,35 @@ pub fn reproject_now(ui: &MainWindow, port: &Rc<UndoPort>) {
 
 /// 波形峰值缓存的**驱动泵**（ADR-0076 B1 第二步）。
 pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
+    pump_waveform_analysis_budgeted(ui, port, std::time::Instant::now());
+}
+
+/// 预算版波形泵（T-FIX-2015992）：`tick_started` 是本心跳跳开始时刻。
+/// 波形批结束后的重投影是全量视图重建（`reproject_now`），单步可达 120ms；
+/// 本跳已超心跳预算（4ms）时推迟到下一跳（`REPROJECT_PENDING` 留痕，不丢工作）。
+pub fn pump_waveform_analysis_budgeted(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    tick_started: std::time::Instant,
+) {
     thread_local! {
         static SETTLED_REV: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+        /// 有一批波形刚结束、重投影尚未执行（推迟留痕，下一跳重试）。
+        static REPROJECT_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
     if crate::waveform_cache::take_finished() {
-        SETTLED_REV.with(|cell| *cell.borrow_mut() = None);
-        eprintln!("[yeban-app] 波形分析：一批结束 ⇒ 重投影一次");
-        reproject_now(ui, port);
+        REPROJECT_PENDING.with(|pending| pending.set(true));
+    }
+    if REPROJECT_PENDING.with(|pending| pending.get()) {
+        if crate::ui_timing::heartbeat_heavy_step_over_budget(tick_started) {
+            // 本跳已超预算：重投影推迟到下一跳，不清 pending、不丢工作。
+        } else {
+            REPROJECT_PENDING.with(|pending| pending.set(false));
+            SETTLED_REV.with(|cell| *cell.borrow_mut() = None);
+            eprintln!("[yeban-app] 波形分析：一批结束 ⇒ 重投影一次");
+            let _scope = crate::ui_timing::TimingScope::new("heartbeat-waveform-reproject");
+            reproject_now(ui, port);
+        }
     }
     if !crate::waveform_cache::is_idle() {
         return;
@@ -6717,19 +6739,44 @@ pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
 }
 
 /// T-FIX-2003133：后端错误计数的**状态行片段**。
+/// T-FIX-2015992：有首错时带上首错种类（`first` 为首错的种类名与原始消息；
+/// 种类名足以定位，消息原文进调试输出的 `BACKEND-ERRORS` 行）。
 #[must_use]
-pub fn backend_errors_status_segment(backend_errors: Option<u64>) -> Option<String> {
-    backend_errors.map(|count| format!("后端口错误 {count}"))
+pub fn backend_errors_status_segment(
+    backend_errors: Option<u64>,
+    first: Option<(&str, &str)>,
+) -> Option<String> {
+    let count = backend_errors?;
+    match first {
+        Some((kind, _)) => Some(format!("后端口错误 {count}（首错 {kind}）")),
+        None => Some(format!("后端口错误 {count}")),
+    }
 }
 
 /// T-FIX-2003133：后端错误计数**增长**时给用户看的提示。
+/// T-FIX-2015992：`first` 有值时把首错种类与截断后的原始消息写进提示；
+/// 无首错时保持旧文案。提示里的“详情见调试输出”对应 `watch_device` 在
+/// 增长时打出的 `BACKEND-ERRORS` 机器行（见 `BackendErrorCounts::machine_line`）。
 #[must_use]
-pub fn backend_errors_growth_notice(previous: u64, current: u64) -> Option<(String, bool)> {
-    if current > previous {
-        Some((format!("音频后端报错 {current} 次（详情见调试输出）"), true))
-    } else {
-        None
+pub fn backend_errors_growth_notice(
+    previous: u64,
+    current: u64,
+    first: Option<(&str, &str)>,
+) -> Option<(String, bool)> {
+    if current <= previous {
+        return None;
     }
+    let text = match first {
+        Some((kind, message)) if !message.is_empty() => {
+            let short: String = message.chars().take(24).collect();
+            format!("音频后端报错 {current} 次（首错：{kind} {short}；详情见调试输出）")
+        }
+        Some((kind, _)) => {
+            format!("音频后端报错 {current} 次（首错：{kind}；详情见调试输出）")
+        }
+        None => format!("音频后端报错 {current} 次（详情见调试输出）"),
+    };
+    Some((text, true))
 }
 
 /// T-FIX-2002207：端点看护把状态变化写到界面（状态行 + floating toast）。
@@ -6749,9 +6796,15 @@ fn apply_device_watch_notice(
             negotiated.sample_rate,
         ));
     }
-    if let Some(segment) = backend_errors_status_segment(engine_ref.device_backend_errors()) {
-        line.push_str(" · ");
-        line.push_str(&segment);
+    if let Some(counts) = engine_ref.device_backend_error_counts() {
+        let first = counts.first;
+        let first_detail = first
+            .as_ref()
+            .map(|info| (info.kind_name(), info.message()));
+        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+            line.push_str(" · ");
+            line.push_str(&segment);
+        }
     }
     if let Some(segment) = rt_priority_status_segment(engine_ref.device_rt_priority()) {
         line.push_str(" · ");
@@ -6788,9 +6841,15 @@ fn refresh_audio_status_line(
             negotiated.sample_rate,
         ));
     }
-    if let Some(segment) = backend_errors_status_segment(engine.device_backend_errors()) {
-        line.push_str(" · ");
-        line.push_str(&segment);
+    if let Some(counts) = engine.device_backend_error_counts() {
+        let first = counts.first;
+        let first_detail = first
+            .as_ref()
+            .map(|info| (info.kind_name(), info.message()));
+        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+            line.push_str(" · ");
+            line.push_str(&segment);
+        }
     }
     if let Some(segment) = rt_priority_status_segment(engine.device_rt_priority()) {
         line.push_str(" · ");
@@ -11277,13 +11336,23 @@ impl ProductionLoop {
         if !self.has_engine() {
             return;
         }
-        if let Some(current) = self.engine.borrow().device_backend_errors() {
+        if let Some(counts) = self.engine.borrow().device_backend_error_counts() {
+            let current = counts.total();
             let seen = self.device_watch.backend_errors_seen;
             if current < seen {
                 self.device_watch.backend_errors_seen = current;
-            } else if let Some(notice) = backend_errors_growth_notice(seen, current) {
-                self.device_watch.backend_errors_seen = current;
-                apply_device_watch_notice(ui, &self.engine, Some(&notice));
+            } else if current > seen {
+                // T-FIX-2015992：首错种类与原始消息进调试输出（app.log）：提示里的
+                // “详情见调试输出”至此才有真实落点；之前只打计数，查不到原文。
+                eprintln!("{}", counts.machine_line("output"));
+                let first = counts.first;
+                let first_detail = first
+                    .as_ref()
+                    .map(|info| (info.kind_name(), info.message()));
+                if let Some(notice) = backend_errors_growth_notice(seen, current, first_detail) {
+                    self.device_watch.backend_errors_seen = current;
+                    apply_device_watch_notice(ui, &self.engine, Some(&notice));
+                }
             }
         }
         let rt_priority = self.engine.borrow().device_rt_priority();
@@ -48696,4 +48765,67 @@ fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     }
     report_clipboard(ui, ClipboardVerb::Cut, ok);
     ok
+}
+
+#[cfg(test)]
+mod backend_errors_notice_tests {
+    use super::*;
+
+    #[test]
+    fn growth_notice_without_first_error_keeps_old_text() {
+        assert_eq!(
+            backend_errors_growth_notice(0, 25, None),
+            Some(("音频后端报错 25 次（详情见调试输出）".to_owned(), true))
+        );
+    }
+
+    #[test]
+    fn growth_notice_with_first_error_names_kind_and_message() {
+        let (text, is_error) =
+            backend_errors_growth_notice(24, 25, Some(("DeviceNotAvailable", "device unplugged")))
+                .expect("count grew: notice expected");
+        assert!(is_error);
+        assert!(text.contains("25 次"), "actual: {text}");
+        assert!(text.contains("DeviceNotAvailable"), "actual: {text}");
+        assert!(text.contains("device unplugged"), "actual: {text}");
+        assert!(text.contains("详情见调试输出"), "actual: {text}");
+    }
+
+    #[test]
+    fn growth_notice_with_first_error_but_empty_message_names_kind_only() {
+        let (text, _) = backend_errors_growth_notice(0, 1, Some(("StreamError", "")))
+            .expect("count grew: notice expected");
+        assert!(text.contains("首错：StreamError"), "actual: {text}");
+        assert!(
+            !text.contains("  "),
+            "no double space from empty message: {text}"
+        );
+    }
+
+    #[test]
+    fn no_notice_when_count_does_not_grow() {
+        assert_eq!(backend_errors_growth_notice(25, 25, None), None);
+        assert_eq!(backend_errors_growth_notice(26, 25, None), None);
+    }
+
+    #[test]
+    fn status_segment_without_first_error_keeps_old_text() {
+        assert_eq!(
+            backend_errors_status_segment(Some(25), None).as_deref(),
+            Some("后端口错误 25")
+        );
+        assert_eq!(backend_errors_status_segment(None, None), None);
+    }
+
+    #[test]
+    fn status_segment_with_first_error_names_kind() {
+        assert_eq!(
+            backend_errors_status_segment(
+                Some(25),
+                Some(("DeviceNotAvailable", "device unplugged"))
+            )
+            .as_deref(),
+            Some("后端口错误 25（首错 DeviceNotAvailable）")
+        );
+    }
 }

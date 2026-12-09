@@ -664,6 +664,8 @@ fn run_gui(
             std::time::Duration::from_millis(HEARTBEAT_PERIOD_MS),
             move || {
                 let _heartbeat_scope = yeban_app::ui_timing::TimingScope::heartbeat();
+                // T-FIX-2015992：本跳开始时刻——可选重活的分步预算以它为准。
+                let tick_started = std::time::Instant::now();
                 if let Some((cfg, pending, rx)) = pending_startup_audio.take() {
                     match rx.try_recv() {
                         Ok(Ok(handle)) => {
@@ -712,17 +714,28 @@ fn run_gui(
                 } else {
                     last_heavy_at.set(std::time::Instant::now());
                 }
-                host::pump_waveform_analysis(&ui_tick, &port);
+                host::pump_waveform_analysis_budgeted(&ui_tick, &port, tick_started);
                 let display = port.display();
                 let mark = EditMark::from_display(&display);
                 host::apply_branch_name(&ui_tick, &display);
                 let mut production = production_tick.borrow_mut();
                 production.watch_device(&ui_tick, std::time::Instant::now());
                 let should_publish = production.should_publish_now(mark);
-                let mut tick = if should_publish {
+                let mut tick = {
+                    // T-FIX-2015992：给生产 tick 记名——再有 120ms 级长跳，
+                    // 日志里能直接看到是哪一步（之前只能看到整跳 120ms）。
+                    let _tick_scope =
+                        yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
+                    if should_publish {
                     port.with_project(|project| {
-                        if last_view_mark.get() != Some(mark) {
+                        if last_view_mark.get() != Some(mark)
+                            // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
+                            // 下一跳重试）；视图重建是全量重建，单步可达 120ms。
+                            && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(tick_started)
+                        {
                             last_view_mark.set(Some(mark));
+                            let _view_scope =
+                                yeban_app::ui_timing::TimingScope::new("heartbeat-view-refresh");
                             let _ = host::refresh_view_after_project_change(
                                 &ui_tick,
                                 project,
@@ -742,6 +755,7 @@ fn run_gui(
                     })
                 } else {
                     production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                }
                 };
                 if let host::MeterPump::LengthMismatch { .. } = &tick.meters {
                     let zoom = view_tick.borrow().ticks_per_pixel;
@@ -752,7 +766,11 @@ fn run_gui(
                         .flatten()
                     {
                         *view_tick.borrow_mut() = fresh;
-                        tick = production.tick(&ui_tick, &view_tick.borrow(), mark, None);
+                        tick = {
+                            let _tick_scope =
+                                yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
+                            production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                        };
                     }
                 }
                 #[cfg(feature = "in-process-mcp")]
