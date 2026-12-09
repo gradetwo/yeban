@@ -36825,6 +36825,8 @@ fn clear_note_drag(ui: &MainWindow) {
 
 /// 卷帘**已绘制音符**的命中：直接读 UI 的音符模型，坐标已是宿主帧。
 /// 这条快速路径避免指针按下时整份重建 `ViewState`，也天然排除未绘制的幽灵音符。
+/// 与 [`ViewState::hit_test_visible`] 共用 [`crate::bridge::pick_note_hit`] 的
+/// 命中规则（T-FIX-2016007），点击选中与拖拽起手不得分裂。
 fn drawn_note_hit_at(ui: &MainWindow, x: f32, y: f32) -> Option<(usize, String)> {
     use slint::Model as _;
     let positions = ui.get_note_positions();
@@ -36836,20 +36838,15 @@ fn drawn_note_hit_at(ui: &MainWindow, x: f32, y: f32) -> Option<(usize, String)>
         .min(widths.row_count())
         .min(ys.row_count())
         .min(ulids.row_count());
-    let mut hit = None;
+    let mut candidates = Vec::with_capacity(count);
     for index in 0..count {
         let left = positions.row_data(index)?;
         let width = widths.row_data(index)?;
         let top = ys.row_data(index)?;
-        if x >= left - crate::bridge::NOTE_HIT_TOLERANCE_X_PX
-            && x <= left + width + crate::bridge::NOTE_HIT_TOLERANCE_X_PX
-            && y >= top - crate::bridge::NOTE_HIT_TOLERANCE_Y_PX
-            && y <= top + NOTE_HEIGHT_PX + crate::bridge::NOTE_HIT_TOLERANCE_Y_PX
-        {
-            hit = Some((index, ulids.row_data(index)?.to_string()));
-        }
+        candidates.push((index, left, width, top, NOTE_HEIGHT_PX));
     }
-    hit
+    let hit = crate::bridge::pick_note_hit(candidates, x, y)?;
+    Some((hit, ulids.row_data(hit)?.to_string()))
 }
 
 /// 指针按下：判断这一按**是不是**移动音符（工具门 + 已绘制命中），是则**接管**并记下起点。

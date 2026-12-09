@@ -192,8 +192,106 @@ pub const NOTE_ORIGIN_X_PX: f32 = 12.0;
 /// T-FIX-1083：卷帘音符的**最小命中容差**（只放大命中矩形，⛔ 不改绘制尺寸）。
 pub const NOTE_HIT_TOLERANCE_X_PX: f32 = 4.0;
 
-/// T-FIX-1083：纵向命中容差（ rationale 见 [`NOTE_HIT_TOLERANCE_X_PX`] 的文档）。
-pub const NOTE_HIT_TOLERANCE_Y_PX: f32 = 1.0;
+/// T-FIX-2016007：纵向命中容差由 1.0 提到 3.0——标准 10px 音符的有效命中高
+/// 随之由 12px 提到 16px，达到 [`NOTE_MIN_HIT_HEIGHT_PX`] 的下限。车道高
+/// 14px，相邻音符的命中矩形因此在两车道交界处重叠 2px，见 [`pick_note_hit`]
+/// 的最近视觉矩形裁决（不误触相邻音高）。
+pub const NOTE_HIT_TOLERANCE_Y_PX: f32 = 3.0;
+
+/// T-FIX-2016007：音符有效命中区的**最小宽度**（逻辑像素）。短音符（十六分
+/// 音符默认缩放下仅 8px 宽）按容差扩张后仍不足 24px 时，以视觉矩形中心为
+/// 准向两侧补足到 24px；宽音符只按容差扩张，不另放大。
+pub const NOTE_MIN_HIT_WIDTH_PX: f32 = 24.0;
+
+/// T-FIX-2016007：音符有效命中区的**最小高度**（逻辑像素），与纵向容差
+/// 配合保证标准 10px 音符的命中高不低于 16px。
+pub const NOTE_MIN_HIT_HEIGHT_PX: f32 = 16.0;
+
+/// T-FIX-2016007：单个音符的**有效命中矩形**（左、上、右、下，逻辑像素）。
+/// 视觉矩形先按 [`NOTE_HIT_TOLERANCE_X_PX`] / [`NOTE_HIT_TOLERANCE_Y_PX`]
+/// 向四周扩张，再以视觉矩形中心为准补足到
+/// [`NOTE_MIN_HIT_WIDTH_PX`] × [`NOTE_MIN_HIT_HEIGHT_PX`] 的下限；绘制尺寸
+/// 本身不动，命中容差与视觉尺寸分离。
+#[must_use]
+pub fn note_hit_rect(left: f32, width: f32, top: f32, height: f32) -> (f32, f32, f32, f32) {
+    let width = width.max(0.0);
+    let height = height.max(0.0);
+    let mut hit_left = left - NOTE_HIT_TOLERANCE_X_PX;
+    let mut hit_right = left + width + NOTE_HIT_TOLERANCE_X_PX;
+    let mut hit_top = top - NOTE_HIT_TOLERANCE_Y_PX;
+    let mut hit_bottom = top + height + NOTE_HIT_TOLERANCE_Y_PX;
+    if hit_right - hit_left < NOTE_MIN_HIT_WIDTH_PX {
+        let center = left + width / 2.0;
+        hit_left = center - NOTE_MIN_HIT_WIDTH_PX / 2.0;
+        hit_right = center + NOTE_MIN_HIT_WIDTH_PX / 2.0;
+    }
+    if hit_bottom - hit_top < NOTE_MIN_HIT_HEIGHT_PX {
+        let center = top + height / 2.0;
+        hit_top = center - NOTE_MIN_HIT_HEIGHT_PX / 2.0;
+        hit_bottom = center + NOTE_MIN_HIT_HEIGHT_PX / 2.0;
+    }
+    (hit_left, hit_top, hit_right, hit_bottom)
+}
+
+/// 点到矩形的平方距离（点在矩形内为 0）。
+fn point_rect_dist_sq(x: f32, y: f32, left: f32, top: f32, right: f32, bottom: f32) -> f32 {
+    let dx = if x < left {
+        left - x
+    } else if x > right {
+        x - right
+    } else {
+        0.0
+    };
+    let dy = if y < top {
+        top - y
+    } else if y > bottom {
+        y - bottom
+    } else {
+        0.0
+    };
+    dx * dx + dy * dy
+}
+
+/// T-FIX-2016007：在候选音符中按命中规则选出最佳者。点击选中与拖拽起手
+/// 共用本函数，两条路径必须一致，否则会出现“选中了却拖不动 / 拖动了却
+/// 没选中”的分裂。规则：指针必须落在该音符的有效命中矩形
+/// （[`note_hit_rect`]）内；多个命中时取离**视觉矩形**最近者（视觉矩形内
+/// 距离为 0，扩张区内的点归属最近的视觉矩形，不误触相邻音高）；平局取离
+/// 视觉矩形中心最近者；再平局取先出现者。旧行为是“最后一个命中的胜出”
+/// （按 x 序），与指针距离无关。
+/// 候选元组为 `(下标, 视觉左, 视觉宽, 视觉顶, 视觉高)`。
+#[must_use]
+pub fn pick_note_hit<I>(candidates: I, x: f32, y: f32) -> Option<usize>
+where
+    I: IntoIterator<Item = (usize, f32, f32, f32, f32)>,
+{
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let mut best: Option<(usize, f32, f32)> = None;
+    for (index, left, width, top, height) in candidates {
+        let width = width.max(0.0);
+        let height = height.max(0.0);
+        let (hit_left, hit_top, hit_right, hit_bottom) = note_hit_rect(left, width, top, height);
+        if x < hit_left || x > hit_right || y < hit_top || y > hit_bottom {
+            continue;
+        }
+        let dist = point_rect_dist_sq(x, y, left, top, left + width, top + height);
+        let center_x = left + width / 2.0;
+        let center_y = top + height / 2.0;
+        let center_dist = (x - center_x) * (x - center_x) + (y - center_y) * (y - center_y);
+        let better = match best {
+            None => true,
+            Some((_, best_dist, best_center)) => {
+                dist < best_dist || (dist == best_dist && center_dist < best_center)
+            }
+        };
+        if better {
+            best = Some((index, dist, center_dist));
+        }
+    }
+    best.map(|(index, _, _)| index)
+}
 
 /// 卷帘左侧琴键列的宽度（逻辑像素）—— 与 `ui/console/piano_roll.slint` 里琴键列的
 pub const ROLL_KEY_COLUMN_WIDTH_PX: f32 = 56.0;
@@ -6968,33 +7066,25 @@ impl ViewState {
     ) -> Option<usize> {
         let left_edge = scroll_x.max(0.0);
         let (min_pitch, max_pitch) = visible_pitch_range_for(base_pitch, PITCH_LANE_COUNT);
-        let mut hit: Option<usize> = None;
-        for index in self.notes_visible_in(scroll_x, viewport_width) {
-            let note = &self.notes[index];
-            if note.pitch < min_pitch || note.pitch > max_pitch {
-                continue;
-            }
-            if clip_scope.is_some_and(|scope| note.clip_id.as_str() != scope) {
-                continue;
-            }
-            let left = note.x - left_edge;
-            let right = left + note.width;
-            let note_y = if base_pitch == PITCH_LANE_BASE {
-                note.y
-            } else {
-                pitch_lane_y_with_base(note.pitch, base_pitch)
-            };
-            let tol_x = NOTE_HIT_TOLERANCE_X_PX;
-            let tol_y = NOTE_HIT_TOLERANCE_Y_PX;
-            if x >= left - tol_x
-                && x <= right + tol_x
-                && y >= note_y - tol_y
-                && y <= note_y + note_height + tol_y
-            {
-                hit = Some(index);
-            }
-        }
-        hit
+        let candidates = self
+            .notes_visible_in(scroll_x, viewport_width)
+            .into_iter()
+            .filter_map(|index| {
+                let note = &self.notes[index];
+                if note.pitch < min_pitch || note.pitch > max_pitch {
+                    return None;
+                }
+                if clip_scope.is_some_and(|scope| note.clip_id.as_str() != scope) {
+                    return None;
+                }
+                let note_y = if base_pitch == PITCH_LANE_BASE {
+                    note.y
+                } else {
+                    pitch_lane_y_with_base(note.pitch, base_pitch)
+                };
+                Some((index, note.x - left_edge, note.width, note_y, note_height))
+            });
+        pick_note_hit(candidates, x, y)
     }
 
     /// Clip-scoped visible note hit test using [`PITCH_LANE_BASE`].
@@ -9878,5 +9968,72 @@ mod tests {
     fn notes_visible_in_whole_timeline_returns_all_notes() {
         let view = ViewState::demo();
         assert_eq!(view.notes_visible_in(0.0, f32::MAX).len(), view.notes.len());
+    }
+
+    /// T-FIX-2016007：标准八分音符（16px 宽 × 10px 高）的命中矩形为 24×16。
+    #[test]
+    fn note_hit_rect_eighth_note_is_24_by_16() {
+        // 视觉 100..116 × 2..12；横向容差 4px 已够 24px 宽，纵向容差 3px 得 16px 高。
+        assert_eq!(
+            note_hit_rect(100.0, 16.0, 2.0, 10.0),
+            (96.0, -1.0, 120.0, 15.0)
+        );
+    }
+
+    /// T-FIX-2016007：短音符（十六分音符，8px 宽）按中心补足到 24px 宽。
+    #[test]
+    fn note_hit_rect_short_note_grows_to_min_width_around_center() {
+        // 视觉 160..168 × 30..40，中心 164；命中 152..176 × 27..43。
+        assert_eq!(
+            note_hit_rect(160.0, 8.0, 30.0, 10.0),
+            (152.0, 27.0, 176.0, 43.0)
+        );
+    }
+
+    /// T-FIX-2016007：宽音符只按容差扩张，不另放大。
+    #[test]
+    fn note_hit_rect_wide_note_only_expands_by_tolerance() {
+        assert_eq!(
+            note_hit_rect(0.0, 48.0, 2.0, 10.0),
+            (-4.0, -1.0, 52.0, 15.0)
+        );
+    }
+
+    /// T-FIX-2016007：命中矩形外的点不命中；非有限坐标不命中。
+    #[test]
+    fn pick_note_hit_outside_hit_rect_is_none() {
+        let candidates = [(0, 100.0, 16.0, 2.0, 10.0)];
+        assert_eq!(pick_note_hit(candidates, 95.0, 7.0), None);
+        assert_eq!(pick_note_hit(candidates, 121.0, 7.0), None);
+        assert_eq!(pick_note_hit(candidates, 108.0, 16.0), None);
+        assert_eq!(pick_note_hit(candidates, f32::NAN, 7.0), None);
+        assert_eq!(pick_note_hit(candidates, 108.0, f32::INFINITY), None);
+    }
+
+    /// T-FIX-2016007：视觉矩形内的点优先于只落在对方扩张区的点；
+    /// 两扩张区重叠处归属最近的视觉矩形（不误触相邻音高）。
+    #[test]
+    fn pick_note_hit_nearest_visual_rect_wins_in_overlap() {
+        // A：视觉 32..48 × 2..12（音高 60）；B：视觉 32..48 × 16..26（音高 61）。
+        // 两命中矩形在 y 13..15 重叠（A：-1..15；B：13..29）。
+        let candidates = [(0, 32.0, 16.0, 2.0, 10.0), (1, 32.0, 16.0, 16.0, 10.0)];
+        assert_eq!(pick_note_hit(candidates, 40.0, 7.0), Some(0));
+        assert_eq!(pick_note_hit(candidates, 40.0, 21.0), Some(1));
+        assert_eq!(pick_note_hit(candidates, 40.0, 13.0), Some(0));
+        assert_eq!(pick_note_hit(candidates, 40.0, 15.0), Some(1));
+        // 视觉矩形内的点胜过扩张区：y=13 在 A 视觉外（A 视觉止于 12）但仍属 A；
+        // y=16 在 B 视觉内，即使 A 的命中矩形已不含该点。
+        assert_eq!(pick_note_hit(candidates, 40.0, 16.0), Some(1));
+    }
+
+    /// T-FIX-2016007：候选顺序不影响最近裁决（旧“最后命中胜出”已被取代）。
+    #[test]
+    fn pick_note_hit_order_does_not_change_nearest_winner() {
+        let forward = [(0, 32.0, 16.0, 2.0, 10.0), (1, 32.0, 16.0, 16.0, 10.0)];
+        let reversed = [(1, 32.0, 16.0, 16.0, 10.0), (0, 32.0, 16.0, 2.0, 10.0)];
+        assert_eq!(pick_note_hit(forward, 40.0, 13.0), Some(0));
+        assert_eq!(pick_note_hit(reversed, 40.0, 13.0), Some(0));
+        assert_eq!(pick_note_hit(forward, 40.0, 15.0), Some(1));
+        assert_eq!(pick_note_hit(reversed, 40.0, 15.0), Some(1));
     }
 }
