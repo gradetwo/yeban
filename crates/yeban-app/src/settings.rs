@@ -1287,23 +1287,79 @@ pub fn load() -> Settings {
     }
 }
 
-/// 在锁内做一次读-改-写：所有字段变更都基于锁内刚读到的完整设置。
-pub(crate) fn update_at(path: &Path, mutate: impl FnOnce(&mut Settings)) -> io::Result<Settings> {
-    with_settings_lock(path, || {
+fn update_at_inner(
+    path: &Path,
+    prune_recents: bool,
+    mutate: impl FnOnce(&mut Settings),
+) -> io::Result<Settings> {
+    let updated = with_settings_lock(path, || {
         let mut settings = load_from(path);
-        let pruned = prune_recent_projects(&settings.recent_projects);
-        if pruned != settings.recent_projects {
-            settings.recent_projects = pruned;
+        if prune_recents {
+            let pruned = prune_recent_projects(&settings.recent_projects);
+            if pruned != settings.recent_projects {
+                settings.recent_projects = pruned;
+            }
         }
         mutate(&mut settings);
         save_to_unlocked(path, &settings)?;
         Ok(settings)
-    })
+    })?;
+    cache_settings(path, settings_file_stamp(path), &updated);
+    Ok(updated)
+}
+
+/// 在锁内做一次读-改-写：所有字段变更都基于锁内刚读到的完整设置。
+/// 非最近工程相关写入不再无条件 `stat()` 全部最近工程路径，避免断连外置盘/NAS 拖慢偏好保存。
+pub(crate) fn update_at(path: &Path, mutate: impl FnOnce(&mut Settings)) -> io::Result<Settings> {
+    update_at_inner(path, false, mutate)
 }
 
 /// 在默认设置文件上做一次读-改-写（供 `help_state` 等同 crate 调用）。
 pub(crate) fn update(mutate: impl FnOnce(&mut Settings)) -> io::Result<Settings> {
     update_at(&settings_path(), mutate)
+}
+
+fn update_with_recent_prune(mutate: impl FnOnce(&mut Settings)) -> io::Result<Settings> {
+    update_at_inner(&settings_path(), true, mutate)
+}
+
+type SettingsSaveJob = Box<dyn FnOnce() + Send + 'static>;
+
+fn settings_save_tx() -> &'static std::sync::mpsc::Sender<SettingsSaveJob> {
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<SettingsSaveJob>> =
+        std::sync::OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<SettingsSaveJob>();
+        let _ = std::thread::Builder::new()
+            .name("yeban-settings-save".to_owned())
+            .spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    job();
+                }
+            });
+        tx
+    })
+}
+
+fn enqueue_settings_save(
+    subject: SaveFailureSubject,
+    mutate: impl Fn(&mut Settings) + Send + Sync + 'static,
+) {
+    let path = settings_path();
+    if let Ok(mut slot) = SETTINGS_CACHE.lock()
+        && let Some(cached) = slot.as_mut()
+        && cached.path == path
+    {
+        mutate(&mut cached.settings);
+    }
+    let job: SettingsSaveJob = Box::new(move || {
+        if let Err(error) = update_at(&path, |settings| mutate(settings)) {
+            record_save_failure(subject, &error);
+        }
+    });
+    if let Err(std::sync::mpsc::SendError(fallback_job)) = settings_save_tx().send(job) {
+        fallback_job();
+    }
 }
 
 /// 读当前插件禁用表（T-FIX-2002209）。路径与锁口径和 `load()` 相同；
@@ -1517,7 +1573,7 @@ pub fn save_language(lang: Language) {
 
 /// 把一次「打开了这个工程文件」记进最近清单：先读出现有设置
 pub fn record_recent_project(path: &std::path::Path, opened_at_unix_ms: u64) {
-    if let Err(error) = update(|settings| {
+    if let Err(error) = update_with_recent_prune(|settings| {
         settings.recent_projects =
             touch_recent_project(&settings.recent_projects, path, opened_at_unix_ms);
     }) {
@@ -1618,6 +1674,73 @@ pub fn save_theme(theme: Theme) {
     if let Err(error) = update(|settings| settings.theme = Some(theme)) {
         record_save_failure(SaveFailureSubject::Theme, &error);
     }
+}
+
+/// 异步后台串行落盘主题选择（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_theme_async(theme: Theme) {
+    enqueue_settings_save(SaveFailureSubject::Theme, move |settings| {
+        settings.theme = Some(theme);
+    });
+}
+
+/// 异步后台串行落盘语言选择（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_language_async(lang: Language) {
+    enqueue_settings_save(SaveFailureSubject::Language, move |settings| {
+        settings.language = Some(lang);
+    });
+}
+
+/// 异步后台串行落盘调试输出开关（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_debug_output_async(enabled: bool) {
+    enqueue_settings_save(SaveFailureSubject::DebugOutput, move |settings| {
+        settings.debug_output = enabled;
+    });
+}
+
+/// 异步后台串行落盘音频设备选择（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_audio_devices_async(output: Option<&str>, input: Option<&str>) {
+    let output = output.map(str::to_owned);
+    let input = input.map(str::to_owned);
+    enqueue_settings_save(SaveFailureSubject::AudioDevices, move |settings| {
+        settings.audio_output_device.clone_from(&output);
+        settings.audio_input_device.clone_from(&input);
+    });
+}
+
+/// 异步后台串行落盘输入延迟校准值（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_input_latency_ms_async(ms: Option<f32>) {
+    enqueue_settings_save(SaveFailureSubject::AudioDevices, move |settings| {
+        settings.input_latency_ms = ms;
+    });
+}
+
+/// 异步后台串行落盘缓冲大小档位（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_audio_buffer_size_async(frames: Option<u32>) {
+    enqueue_settings_save(SaveFailureSubject::AudioDevices, move |settings| {
+        settings.audio_buffer_size = frames;
+    });
+}
+
+/// 异步后台串行落盘设备采样率覆盖（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_audio_sample_rate_async(rate: Option<u32>) {
+    enqueue_settings_save(SaveFailureSubject::AudioDevices, move |settings| {
+        settings.audio_sample_rate = rate;
+    });
+}
+
+/// 异步后台串行落盘编曲视图跟随模式（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_scroll_in_play_async(enabled: bool) {
+    enqueue_settings_save(SaveFailureSubject::FollowMode, move |settings| {
+        settings.scroll_in_play = enabled;
+    });
+}
+
+/// 异步后台串行落盘智能下载勾选状态（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_smart_download_async(enabled: bool) {
+    let stored = (!enabled).then_some(false);
+    enqueue_settings_save(SaveFailureSubject::SmartDownload, move |settings| {
+        settings.smart_download = stored;
+    });
 }
 
 /// 从一条 locale 字面值（如 `fr_FR.UTF-8`、`pt-BR`、`C`）映射到九语：

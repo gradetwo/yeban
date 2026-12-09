@@ -718,29 +718,31 @@ fn run_gui(
                 host::apply_branch_name(&ui_tick, &display);
                 let mut production = production_tick.borrow_mut();
                 production.watch_device(&ui_tick, std::time::Instant::now());
-                let project = if production.should_publish_now(mark) {
-                    port.try_project()
+                let should_publish = production.should_publish_now(mark);
+                let mut tick = if should_publish {
+                    port.with_project(|project| {
+                        if last_view_mark.get() != Some(mark) {
+                            last_view_mark.set(Some(mark));
+                            let _ = host::refresh_view_after_project_change(
+                                &ui_tick,
+                                project,
+                                &mut view_tick.borrow_mut(),
+                            );
+                            #[cfg(feature = "in-process-mcp")]
+                            if let Some(overview) = song_overview_tick.borrow().as_ref() {
+                                yeban_app::song_overview::invalidate_song_overview_on_project_change(
+                                    &ui_tick, project, mark, overview,
+                                );
+                            }
+                        }
+                        production.tick(&ui_tick, &view_tick.borrow(), mark, Some(project))
+                    })
+                    .unwrap_or_else(|| {
+                        production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                    })
                 } else {
-                    None
+                    production.tick(&ui_tick, &view_tick.borrow(), mark, None)
                 };
-                if let Some(project) = project.as_ref()
-                    && last_view_mark.get() != Some(mark)
-                {
-                    last_view_mark.set(Some(mark));
-                    let _ = host::refresh_view_after_project_change(
-                        &ui_tick,
-                        project,
-                        &mut view_tick.borrow_mut(),
-                    );
-                    #[cfg(feature = "in-process-mcp")]
-                    if let Some(overview) = song_overview_tick.borrow().as_ref() {
-                        yeban_app::song_overview::invalidate_song_overview_on_project_change(
-                            &ui_tick, project, mark, overview,
-                        );
-                    }
-                }
-                let mut tick =
-                    production.tick(&ui_tick, &view_tick.borrow(), mark, project.as_ref());
                 if let host::MeterPump::LengthMismatch { .. } = &tick.meters {
                     let zoom = view_tick.borrow().ticks_per_pixel;
                     if let Some(fresh) = port
@@ -750,8 +752,7 @@ fn run_gui(
                         .flatten()
                     {
                         *view_tick.borrow_mut() = fresh;
-                        tick =
-                            production.tick(&ui_tick, &view_tick.borrow(), mark, project.as_ref());
+                        tick = production.tick(&ui_tick, &view_tick.borrow(), mark, None);
                     }
                 }
                 #[cfg(feature = "in-process-mcp")]
@@ -1164,12 +1165,8 @@ fn run_gui(
             ui.invoke_missing_open_pack(0, pack_id.into(), pack_name.into());
         }
     } else {
-        let _ = host::publish_missing_sounds_for_project(
-            &ui,
-            &project_rc.borrow(),
-            project_dir.as_deref(),
-            project_path.as_deref(),
-        );
+        let specs = yeban_app::missing_sounds::extract_sampler_tracks(&project_rc.borrow());
+        host::spawn_missing_sounds_for_specs(&ui, specs, project_dir.clone(), project_path.clone());
     }
     host::wire_mixer_sampler_browse(&ui, Rc::new(yeban_app::file_picker::NativeFilePicker));
     host::wire_export_wav_browse(&ui, Rc::new(yeban_app::file_picker::NativeFilePicker));

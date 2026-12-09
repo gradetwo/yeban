@@ -1330,6 +1330,7 @@ impl PendingDeviceCommit {
 #[derive(Default)]
 pub struct PrewarmedProjectAssets {
     sfz_plans: Vec<(EntityId, String, f32, SfzPlan)>,
+    sfz_resolved_paths: Vec<(Option<PathBuf>, String, PathBuf)>,
     audio_outcomes: Vec<(AssetHash, u32, crate::audio_inject::DecodeOutcome)>,
     #[cfg(feature = "in-process-mcp")]
     frozen_bakes: Vec<(
@@ -1723,6 +1724,10 @@ impl EngineHost {
             let Ok(resolved) = crate::sfz_load::resolve_sampler_path(&spec.path, roots) else {
                 continue;
             };
+            let dir_key = project_dir
+                .map(|dir| std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf()));
+            out.sfz_resolved_paths
+                .push((dir_key, spec.path.clone(), resolved.clone()));
             let key = sfz_cache_key(&resolved, spec.octave_override);
             if let Some(plan) = decoded_by_key.get(&key) {
                 out.sfz_plans
@@ -1832,6 +1837,10 @@ impl EngineHost {
 
     /// 将后台线程预解码好的 SFZ 摊平表、音频素材 PCM、冻结轨烘焙音频与外部插件实例灌入本机缓存，供随后的 `reload` 直接命中。
     pub fn install_prewarmed_assets(&mut self, prewarmed: PrewarmedProjectAssets) {
+        for (dir_key, raw_path, resolved) in prewarmed.sfz_resolved_paths {
+            self.sfz_resolved_cache
+                .insert((dir_key, raw_path), resolved);
+        }
         for (track, key, engine_hz, plan) in prewarmed.sfz_plans {
             self.sfz_cache.store_prepared(track, &key, engine_hz, plan);
         }
@@ -2092,9 +2101,8 @@ impl EngineHost {
                 let audio = audio.clone();
                 let frames = audio.frames();
                 let digest = cached_digest.clone();
-                match snapshot.clone().with_frozen_audio(*track, audio) {
-                    Ok(next) => {
-                        snapshot = next;
+                match snapshot.insert_frozen_audio(*track, audio) {
+                    Ok(()) => {
                         report.from_cache = report.from_cache.saturating_add(1);
                         report.baked.push(FrozenBakeInjection {
                             track: *track,
@@ -2103,10 +2111,12 @@ impl EngineHost {
                             from_cache: true,
                         });
                     }
-                    Err(error) => report.skipped.push(FrozenBakeSkip {
-                        track: *track,
-                        reason: error.to_string(),
-                    }),
+                    Err(error) => {
+                        report.skipped.push(FrozenBakeSkip {
+                            track: *track,
+                            reason: error.to_string(),
+                        });
+                    }
                 }
                 continue;
             }
@@ -2130,9 +2140,8 @@ impl EngineHost {
                 Ok(audio) => {
                     let frames = audio.frames();
                     let digest = crate::freeze_bake::frozen_audio_digest(&audio);
-                    match snapshot.clone().with_frozen_audio(*track, audio.clone()) {
-                        Ok(next) => {
-                            snapshot = next;
+                    match snapshot.insert_frozen_audio(*track, audio.clone()) {
+                        Ok(()) => {
                             if let Some(key) = &cache_key {
                                 self.frozen_bake_cache
                                     .insert(*track, (key.clone(), audio, digest.clone()));
