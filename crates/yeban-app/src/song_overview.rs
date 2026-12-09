@@ -633,8 +633,8 @@ pub struct SongOverviewLive {
     pub project_dir: Option<std::path::PathBuf>,
     /// 整曲哈希缓存（`cached_overview` 的进程内缓存，跨刷新常驻）。
     pub cache: Arc<Mutex<SongOverviewCache>>,
-    /// T-FIX-603：A/B 捕获专用的**常驻** provider（自带整曲哈希缓存）。
-    pub ab_provider: Arc<RealSongOverviewProvider>,
+    /// T-FIX-603：A/B 捕获专用的**懒初始化常驻** provider（自带整曲哈希缓存；首次捕获时在后台线程构建，打开/切换工程零资产拷贝）。
+    pub ab_provider_cache: Arc<Mutex<Option<Arc<RealSongOverviewProvider>>>>,
     /// 面板数据与会话态；工作线程完成时经事件循环回写这里。
     pub core: Arc<Mutex<SongOverviewCore>>,
     /// 后台任务的投递口；drop 它即结束工作线程。
@@ -711,8 +711,12 @@ pub struct SongOverviewCaptureJob {
     pub project: yeban_model::YebanProjectV1,
     /// 请求口径（分辨率 / 曲风档 / 期望等级表），与刷新路同源。
     pub request: SongOverviewRequest,
-    /// 常驻 provider（自带整曲哈希缓存）。
-    pub provider: Arc<RealSongOverviewProvider>,
+    /// 工程目录（用于懒构建 provider）。
+    pub project_dir: Option<std::path::PathBuf>,
+    /// UI 线程 O(1) 共享的资产引用（首次捕获时在后台线程解包构建 provider）。
+    pub assets_shared: Vec<(yeban_model::AssetHash, Arc<Vec<u8>>)>,
+    /// 常驻 provider 缓存槽（后台线程懒初始化并复用整曲哈希缓存）。
+    pub provider_cache: Arc<Mutex<Option<Arc<RealSongOverviewProvider>>>>,
 }
 
 /// T-FIX-603：A/B 捕获的计算接缝（判据用慢实现把后台线程按住，证明 UI 不被阻塞）。
@@ -1354,11 +1358,14 @@ fn make_capture_job(
             expected_levels: core.expected_levels.clone(),
         }
     };
+    let assets_shared = port.assets_for_save_shared();
     Ok(SongOverviewCaptureJob {
         slot,
         project,
         request,
-        provider: Arc::clone(&state.ab_provider),
+        project_dir: state.project_dir.clone(),
+        assets_shared,
+        provider_cache: Arc::clone(&state.ab_provider_cache),
     })
 }
 
@@ -1366,7 +1373,28 @@ fn make_capture_job(
 pub fn capture_compare_snapshot_job(
     job: &SongOverviewCaptureJob,
 ) -> Result<McpSongOverview, String> {
-    job.provider
+    let provider = {
+        let mut slot = job
+            .provider_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(existing) = slot.as_ref() {
+            Arc::clone(existing)
+        } else {
+            let assets: BTreeMap<_, _> = job
+                .assets_shared
+                .iter()
+                .map(|(hash, bytes)| (hash.clone(), (**bytes).clone()))
+                .collect();
+            let created = Arc::new(RealSongOverviewProvider::new(ProviderContext::shared(
+                job.project_dir.clone(),
+                Arc::new(assets),
+            )));
+            *slot = Some(Arc::clone(&created));
+            created
+        }
+    };
+    provider
         .overview(&job.project, &job.request)
         .map(rounded)
         .map_err(|error| fault_message(&error))
@@ -1488,14 +1516,7 @@ pub fn wire_song_overview_with_hooks(
         stale: false,
     }));
     let cache = Arc::new(Mutex::new(SongOverviewCache::new()));
-    let ab_assets = port
-        .as_ref()
-        .map(|p| p.assets().into_iter().collect::<BTreeMap<_, _>>())
-        .unwrap_or_default();
-    let ab_provider = Arc::new(RealSongOverviewProvider::new(ProviderContext::shared(
-        project_dir.clone(),
-        Arc::new(ab_assets),
-    )));
+    let ab_provider_cache = Arc::new(Mutex::new(None));
     let (capture_tx, capture_rx) = mpsc::channel();
     spawn_song_overview_capture_worker(ui.as_weak(), Arc::clone(&core), capture_rx, capture_hook);
     let (job_tx, job_rx) = mpsc::channel();
@@ -1504,7 +1525,7 @@ pub fn wire_song_overview_with_hooks(
         port: port.clone(),
         project_dir,
         cache,
-        ab_provider,
+        ab_provider_cache,
         core,
         job_tx,
         capture_tx,

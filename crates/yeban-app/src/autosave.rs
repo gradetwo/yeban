@@ -237,6 +237,56 @@ impl SweepReport {
     }
 }
 
+/// 快速检查文件大小与 4 字节 ZIP magic，避免对非容器文件做整包读盘。
+fn has_zip_magic_and_min_len(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if meta.len() <= 22 {
+        return false;
+    }
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic).is_ok() && &magic == b"PK\x03\x04"
+}
+
+/// 64 KiB 流式逐块比较两个文件字节是否完全一致（零整包堆分配，首处不同即提前返回）。
+fn files_identical_streaming(a: &Path, b: &Path) -> bool {
+    use std::io::Read;
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
+    if ma.len() != mb.len() {
+        return false;
+    }
+    let (Ok(mut fa), Ok(mut fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+        return false;
+    };
+    let mut buf_a = [0u8; 64 * 1024];
+    let mut buf_b = [0u8; 64 * 1024];
+    loop {
+        let Ok(na) = fa.read(&mut buf_a) else {
+            return false;
+        };
+        if na == 0 {
+            return true;
+        }
+        let mut read_b = 0usize;
+        while read_b < na {
+            match fb.read(&mut buf_b[read_b..na]) {
+                Ok(0) | Err(_) => return false,
+                Ok(nb) => read_b += nb,
+            }
+        }
+        if buf_a[..na] != buf_b[..na] {
+            return false;
+        }
+    }
+}
+
 /// 完整草稿必须是可被模型层读取的工程容器，而不只是 ZIP magic。
 fn looks_like_container(bytes: &[u8]) -> bool {
     bytes.len() > 22
@@ -289,14 +339,14 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
             continue;
         }
         if path == own_draft {
+            if !has_zip_magic_and_min_len(&path) {
+                report.corrupt_drafts.push(path);
+                continue;
+            }
             let bytes = std::fs::read(&path).unwrap_or_default();
-            let same_as_main = std::fs::metadata(project_path)
-                .ok()
-                .is_some_and(|meta| meta.len() == bytes.len() as u64)
-                && std::fs::read(project_path).ok().as_deref() == Some(bytes.as_slice());
             if !looks_like_container(&bytes) {
                 report.corrupt_drafts.push(path);
-            } else if same_as_main {
+            } else if files_identical_streaming(&path, project_path) {
             } else if is_shadowed_by_main(&path, project_path) {
                 report.stale_drafts.push(path);
             } else {

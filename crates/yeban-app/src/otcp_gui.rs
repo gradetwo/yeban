@@ -260,26 +260,55 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
+            static SUBMIT_IN_FLIGHT: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if SUBMIT_IN_FLIGHT
+                .compare_exchange(
+                    false,
+                    true,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_err()
+            {
+                ui.set_otcp_status("正在提交修音任务，请稍候…".into());
+                return;
+            }
             ui.set_otcp_clip_label(label.into());
-            let outcome = otcp::submit_correction(
-                &project,
-                |hash| port.asset_bytes(hash),
-                track_id,
-                clip_id,
-                key_root,
-                scale,
-                mode,
-                tuning_hz,
-                true,
-                false,
-                Vec::new(),
-            );
-            match outcome {
-                Ok(outcome) => {
-                    ui.set_otcp_job_id(outcome.job_id.as_str().into());
-                    ui.set_otcp_status(format!("提交成功 · 任务 {} 运行中", outcome.job_id).into());
-                }
-                Err(fault) => ui.set_otcp_status(fault_text(&fault).into()),
+            ui.set_otcp_status("正在后台解码并提交修音任务…".into());
+            let assets_shared: std::collections::BTreeMap<AssetHash, std::sync::Arc<Vec<u8>>> =
+                port.assets_for_save_shared().into_iter().collect();
+            let worker_weak = weak.clone();
+            let spawned = std::thread::Builder::new()
+                .name("yeban-otcp-submit".to_owned())
+                .spawn(move || {
+                    let outcome = otcp::submit_correction(
+                        &project,
+                        |hash| assets_shared.get(hash).map(|arc| (**arc).clone()),
+                        track_id,
+                        clip_id,
+                        key_root,
+                        scale,
+                        mode,
+                        tuning_hz,
+                        true,
+                        false,
+                        Vec::new(),
+                    );
+                    SUBMIT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                    let _ = worker_weak.upgrade_in_event_loop(move |ui| match outcome {
+                        Ok(outcome) => {
+                            ui.set_otcp_job_id(outcome.job_id.as_str().into());
+                            ui.set_otcp_status(
+                                format!("提交成功 · 任务 {} 运行中", outcome.job_id).into(),
+                            );
+                        }
+                        Err(fault) => ui.set_otcp_status(fault_text(&fault).into()),
+                    });
+                });
+            if let Err(err) = spawned {
+                SUBMIT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                ui.set_otcp_status(format!("启动后台提交失败：{err}").into());
             }
         }
     });
@@ -288,35 +317,51 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
+            static POLL_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let ui = some_or_return!(weak.upgrade());
             let job_id = ui.get_otcp_job_id().to_string();
             if job_id.trim().is_empty() {
                 ui.set_otcp_status("先提交任务，或填一个任务号".into());
                 return;
             }
+            let generation = POLL_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             let project = port.as_ref().and_then(|port| port.try_project());
-            match otcp::job_data(&job_id, project.as_ref()) {
-                Ok(data) => {
-                    ui.set_otcp_status(job_status(&data).into());
-                    if data.get("status").and_then(serde_json::Value::as_str) == Some("succeeded") {
-                        let notes = if data
-                            .get("notesAfter")
-                            .and_then(|value| value.get("count"))
-                            .and_then(serde_json::Value::as_u64)
-                            .unwrap_or(0)
-                            > 0
-                        {
-                            data.get("notesAfter")
-                        } else {
-                            data.get("notesBefore")
-                        };
-                        if let Some(notes) = notes {
-                            set_note_rows(&ui, notes);
+            ui.set_otcp_status("正在后台查询任务状态…".into());
+            let worker_weak = weak.clone();
+            let _ = std::thread::Builder::new()
+                .name("yeban-otcp-poll".to_owned())
+                .spawn(move || {
+                    let res = otcp::job_data(&job_id, project.as_ref());
+                    let _ = worker_weak.upgrade_in_event_loop(move |ui| {
+                        if POLL_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                            return;
                         }
-                    }
-                }
-                Err(fault) => ui.set_otcp_status(fault_text(&fault).into()),
-            }
+                        match res {
+                            Ok(data) => {
+                                ui.set_otcp_status(job_status(&data).into());
+                                if data.get("status").and_then(serde_json::Value::as_str)
+                                    == Some("succeeded")
+                                {
+                                    let notes = if data
+                                        .get("notesAfter")
+                                        .and_then(|value| value.get("count"))
+                                        .and_then(serde_json::Value::as_u64)
+                                        .unwrap_or(0)
+                                        > 0
+                                    {
+                                        data.get("notesAfter")
+                                    } else {
+                                        data.get("notesBefore")
+                                    };
+                                    if let Some(notes) = notes {
+                                        set_note_rows(&ui, notes);
+                                    }
+                                }
+                            }
+                            Err(fault) => ui.set_otcp_status(fault_text(&fault).into()),
+                        }
+                    });
+                });
         }
     });
 
@@ -324,31 +369,60 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
+            static NOTES_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let ui = some_or_return!(weak.upgrade());
             let job_id = ui.get_otcp_job_id().to_string();
-            let result = if job_id.trim().is_empty() {
+            enum NotesQuery {
+                ByJob(String),
+                ByClip(EntityId, EntityId),
+            }
+            let query = if job_id.trim().is_empty() {
                 let Some(project) = port.as_ref().and_then(|port| port.try_project()) else {
                     ui.set_otcp_status("没有打开的工程".into());
                     return;
                 };
-                selected_audio_clip(&ui, &project).and_then(|(track_id, clip_id, _)| {
-                    otcp::notes_data_for_clip(&track_id, &clip_id)
-                        .map_err(|fault| fault_text(&fault))
-                })
-            } else {
-                otcp::notes_data_for_job(&job_id).map_err(|fault| fault_text(&fault))
-            };
-            match result {
-                Ok(data) => {
-                    set_note_rows(&ui, &data);
-                    let count = data
-                        .get("totalCount")
-                        .and_then(serde_json::Value::as_u64)
-                        .unwrap_or(0);
-                    ui.set_otcp_status(format!("音符表 {count} 个").into());
+                match selected_audio_clip(&ui, &project) {
+                    Ok((track_id, clip_id, _)) => NotesQuery::ByClip(track_id, clip_id),
+                    Err(message) => {
+                        ui.set_otcp_status(message.into());
+                        return;
+                    }
                 }
-                Err(message) => ui.set_otcp_status(message.into()),
-            }
+            } else {
+                NotesQuery::ByJob(job_id)
+            };
+            let generation = NOTES_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            ui.set_otcp_status("正在后台读取音符表…".into());
+            let worker_weak = weak.clone();
+            let _ = std::thread::Builder::new()
+                .name("yeban-otcp-notes".to_owned())
+                .spawn(move || {
+                    let result = match query {
+                        NotesQuery::ByJob(id) => {
+                            otcp::notes_data_for_job(&id).map_err(|fault| fault_text(&fault))
+                        }
+                        NotesQuery::ByClip(track_id, clip_id) => {
+                            otcp::notes_data_for_clip(&track_id, &clip_id)
+                                .map_err(|fault| fault_text(&fault))
+                        }
+                    };
+                    let _ = worker_weak.upgrade_in_event_loop(move |ui| {
+                        if NOTES_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                            return;
+                        }
+                        match result {
+                            Ok(data) => {
+                                set_note_rows(&ui, &data);
+                                let count = data
+                                    .get("totalCount")
+                                    .and_then(serde_json::Value::as_u64)
+                                    .unwrap_or(0);
+                                ui.set_otcp_status(format!("音符表 {count} 个").into());
+                            }
+                            Err(message) => ui.set_otcp_status(message.into()),
+                        }
+                    });
+                });
         }
     });
 
@@ -356,6 +430,15 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         move || {
+            static DELIVER_IN_FLIGHT: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            static NEXT_DELIVER_JOB: std::sync::atomic::AtomicU64 =
+                std::sync::atomic::AtomicU64::new(1);
+            thread_local! {
+                static PENDING_DELIVER_PORTS: std::cell::RefCell<
+                    std::collections::BTreeMap<u64, Rc<UndoPort>>,
+                > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+            }
             let ui = some_or_return!(weak.upgrade());
             let Some(port) = &port else {
                 ui.set_otcp_status("没有打开的工程（撤销端口未装配）".into());
@@ -370,35 +453,96 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_otcp_status("先提交任务，或填一个任务号".into());
                 return;
             }
-            let parts = match otcp::delivery_for_job(&project, &job_id) {
-                Ok(parts) => parts,
-                Err(fault) => {
-                    ui.set_otcp_status(fault_text(&fault).into());
-                    return;
-                }
-            };
-            let OtcpDeliveryParts {
-                ops,
-                asset_bytes,
-                title,
-                ..
-            } = parts;
-            let inserted = port.insert_asset(AssetHash::of_bytes(&asset_bytes), asset_bytes);
-            let _ = inserted;
-            match port.commit_ops(host::now_ms(), &title, ops) {
-                Ok(id) => {
-                    match otcp::mark_job_delivered(&job_id, "gui-direct") {
-                        Ok(()) => ui.set_otcp_status(
-                            format!("已交付 · 提交 {} · 任务 {job_id}", id.to_canonical_string())
-                                .into(),
-                        ),
-                        Err(fault) => ui.set_otcp_status(
-                            format!("已提交 {id}，但交付收据写失败：{}", fault_text(&fault)).into(),
-                        ),
+            if DELIVER_IN_FLIGHT
+                .compare_exchange(
+                    false,
+                    true,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_err()
+            {
+                ui.set_otcp_status("正在交付修音结果，请稍候…".into());
+                return;
+            }
+            let seq = NEXT_DELIVER_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            PENDING_DELIVER_PORTS.with(|map| {
+                map.borrow_mut().insert(seq, Rc::clone(port));
+            });
+            ui.set_otcp_status("正在后台读取并验证修音交付结果…".into());
+            let worker_weak = weak.clone();
+            let spawned = std::thread::Builder::new()
+                .name("yeban-otcp-deliver".to_owned())
+                .spawn(move || {
+                    let prepared = otcp::delivery_for_job(&project, &job_id).map(|parts| {
+                        let hash = AssetHash::of_bytes(&parts.asset_bytes);
+                        (parts, hash)
+                    });
+                    let ui_weak = worker_weak.clone();
+                    let delivered = worker_weak.upgrade_in_event_loop(move |ui| {
+                        DELIVER_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                        let port = PENDING_DELIVER_PORTS.with(|map| map.borrow_mut().remove(&seq));
+                        let Some(port) = port else {
+                            return;
+                        };
+                        let (parts, hash) = match prepared {
+                            Ok(pair) => pair,
+                            Err(fault) => {
+                                ui.set_otcp_status(fault_text(&fault).into());
+                                return;
+                            }
+                        };
+                        let OtcpDeliveryParts {
+                            ops,
+                            asset_bytes,
+                            title,
+                            ..
+                        } = parts;
+                        let inserted = port.insert_asset(hash, asset_bytes);
+                        let _ = inserted;
+                        match port.commit_ops(host::now_ms(), &title, ops) {
+                            Ok(id) => {
+                                ui.set_otcp_status(
+                                    format!(
+                                        "已交付 · 提交 {} · 任务 {job_id}",
+                                        id.to_canonical_string()
+                                    )
+                                    .into(),
+                                );
+                                host::reproject_now(&ui, &port);
+                                let mark_weak = ui_weak.clone();
+                                let id_str = id.to_canonical_string();
+                                let _ = std::thread::Builder::new()
+                                    .name("yeban-otcp-mark-delivered".to_owned())
+                                    .spawn(move || {
+                                        if let Err(fault) =
+                                            otcp::mark_job_delivered(&job_id, "gui-direct")
+                                        {
+                                            let msg = format!(
+                                                "已提交 {id_str}，但交付收据写失败：{}",
+                                                fault_text(&fault)
+                                            );
+                                            let _ = mark_weak.upgrade_in_event_loop(move |ui| {
+                                                ui.set_otcp_status(msg.into());
+                                            });
+                                        }
+                                    });
+                            }
+                            Err(refusal) => {
+                                ui.set_otcp_status(format!("交付被拒：{refusal}").into());
+                            }
+                        }
+                    });
+                    if delivered.is_err() {
+                        DELIVER_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
                     }
-                    host::reproject_now(&ui, port);
-                }
-                Err(refusal) => ui.set_otcp_status(format!("交付被拒：{refusal}").into()),
+                });
+            if let Err(err) = spawned {
+                DELIVER_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                PENDING_DELIVER_PORTS.with(|map| {
+                    map.borrow_mut().remove(&seq);
+                });
+                ui.set_otcp_status(format!("启动后台交付失败：{err}").into());
             }
         }
     });
