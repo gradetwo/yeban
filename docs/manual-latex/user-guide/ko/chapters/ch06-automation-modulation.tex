@@ -104,7 +104,7 @@ Off의 예외가 하나 있습니다. 트랙의 볼륨 페이더를 움직이면
 
 \subsection{실제 LFO 경계}
 
-Yeban의 DSP 코어는 \textbf{글로벌 LFO}(저주파 발진기)를 실제로 구현합니다. 모든 보이스가 공유하고 파형을 고를 수 있습니다. 위상은 발성 프레임마다 한 단계씩 전진하고, Pitch와 Cutoff는 64 샘플 격자에 적용되며, Amplitude는 샘플마다 적용됩니다. 그리고 이 LFO는 신시사이저의 모듈레이션 입력에 \textbf{이미 연결되어 있습니다}. 네 가지 값으로 제어합니다. 디바이스 파라미터 패널로는 이 네 가지 키에 닿을 수 없습니다. \texttt{lfo\_wave}(파형), \texttt{lfo\_rate\_hz}(속도, 기본값 5.0\,Hz), \texttt{lfo\_depth}(깊이, 기본값 0.0, 즉 꺼짐), \texttt{lfo\_target}(대상)입니다. 대상은 세 가지입니다. \texttt{Pitch}(비브라토, 깊이 단위는 센트, 0--1200), \texttt{Amplitude}(트레몰로), \texttt{Cutoff}(필터 와블)이며, 깊이가 0보다 큰 동안 LFO가 동작합니다. GUI에는 전용 LFO 노브가 없습니다. 프로젝트 JSON의 디바이스 음색 키나 이 키들을 담은 프리셋으로 설정하세요(\texttt{crates/yeban-engine/src/synth.rs:447-450} 참조).
+Yeban의 DSP 코어는 \textbf{글로벌 LFO}(저주파 발진기)를 실제로 구현합니다. 모든 보이스가 공유하고 파형을 고를 수 있습니다. 위상은 발성 프레임마다 한 단계씩 전진하고, Pitch와 Cutoff는 64 샘플 격자에 적용되며, Amplitude는 샘플마다 적용됩니다. 그리고 이 LFO는 신시사이저의 모듈레이션 입력에 \textbf{이미 연결되어 있습니다}. 네 가지 값으로 제어합니다. 디바이스 파라미터 패널로는 이 네 가지 키에 닿을 수 없습니다. \texttt{lfo\_wave}(파형), \texttt{lfo\_rate\_hz}(속도, 기본값 5.0\,Hz), \texttt{lfo\_depth}(깊이, 기본값 0.0, 즉 꺼짐), \texttt{lfo\_target}(대상)입니다. 대상은 세 가지입니다. \texttt{Pitch}(비브라토, 깊이 단위는 센트, 0--1200), \texttt{Amplitude}(트레몰로, 깊이는 선형 게인 비율, 보통 0--1), \texttt{Cutoff}(필터 와블, 깊이 단위는 옥타브, 보통 0--4)이며, 깊이가 0보다 큰 동안 LFO가 동작합니다. GUI에는 전용 LFO 노브가 없습니다. 프로젝트 JSON의 디바이스 음색 키나 이 키들을 담은 프리셋으로 설정하세요(\texttt{crates/yeban-engine/src/synth.rs:447-450} 참조).
 
 \begin{figure}[htbp]
 \centering
