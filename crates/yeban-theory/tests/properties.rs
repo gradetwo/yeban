@@ -47,7 +47,7 @@ const ALL_SCALE_KINDS: [ScaleKind; 16] = [
 ];
 
 /// 全部 [`ChordKind`]。
-const ALL_CHORD_KINDS: [ChordKind; 21] = [
+const ALL_CHORD_KINDS: [ChordKind; 23] = [
     ChordKind::Major,
     ChordKind::Minor,
     ChordKind::Diminished,
@@ -69,6 +69,8 @@ const ALL_CHORD_KINDS: [ChordKind; 21] = [
     ChordKind::Add9,
     ChordKind::SixNine,
     ChordKind::Dominant7Sus4,
+    ChordKind::Minor11,
+    ChordKind::Dominant7Sharp9,
 ];
 
 /// 全部 [`RomanQuality`]。

@@ -52,10 +52,14 @@ pub enum ChordKind {
     Add9,
     /// 六九 (1 3 5 6 9)。
     SixNine,
+    /// 小十一 (1 ♭3 5 ♭7 9 11)，记作 `Cm11`。
+    Minor11,
+    /// 属七升九 (1 3 5 ♭7 ♯9)，记作 `G7#9`。
+    Dominant7Sharp9,
 }
 
 /// 和弦叠置公式表；下标与 [`ChordKind`] 的声明顺序一一对应。
-const CHORD_INTERVALS: [&[u8]; 21] = [
+const CHORD_INTERVALS: [&[u8]; 23] = [
     &[0, 4, 7],
     &[0, 3, 7],
     &[0, 3, 6],
@@ -77,6 +81,8 @@ const CHORD_INTERVALS: [&[u8]; 21] = [
     &[0, 4, 7, 14],
     &[0, 4, 7, 9, 14],
     &[0, 5, 7, 10],
+    &[0, 3, 7, 10, 14, 17],
+    &[0, 4, 7, 10, 15],
 ];
 
 impl ChordKind {
@@ -111,6 +117,8 @@ impl ChordKind {
             Self::Add9 => "add9",
             Self::SixNine => "6/9",
             Self::Dominant7Sus4 => "7sus4",
+            Self::Minor11 => "m11",
+            Self::Dominant7Sharp9 => "7#9",
         }
     }
 
@@ -139,6 +147,8 @@ impl ChordKind {
             Self::Add9 => "added ninth",
             Self::SixNine => "six-nine",
             Self::Dominant7Sus4 => "dominant seventh suspended fourth",
+            Self::Minor11 => "minor eleventh",
+            Self::Dominant7Sharp9 => "dominant seventh sharp ninth",
         }
     }
 
@@ -167,6 +177,8 @@ impl ChordKind {
             Self::Add9 => "加九和弦",
             Self::SixNine => "六九和弦",
             Self::Dominant7Sus4 => "属七挂四和弦",
+            Self::Minor11 => "小十一和弦",
+            Self::Dominant7Sharp9 => "属七升九和弦",
         }
     }
 
@@ -182,7 +194,7 @@ impl ChordKind {
             Self::Sus4 => &["sus4", "sus"],
             Self::Six => &["6", "M6", "maj6"],
             Self::Dominant7 => &["7", "dom7"],
-            Self::Major7 => &["maj7", "M7", "Δ7"],
+            Self::Major7 => &["maj7", "M7", "Maj7", "Δ7"],
             Self::Minor7 => &["m7", "min7", "-7"],
             Self::HalfDiminished7 => &["m7b5", "ø7", "ø", "min7b5"],
             Self::Diminished7 => &["dim7", "°7", "o7"],
@@ -195,6 +207,8 @@ impl ChordKind {
             Self::Add9 => &["add9", "add2"],
             Self::SixNine => &["6/9", "69"],
             Self::Dominant7Sus4 => &["7sus4", "7sus"],
+            Self::Minor11 => &["m11", "min11"],
+            Self::Dominant7Sharp9 => &["7#9", "7♯9"],
         }
     }
 
@@ -215,12 +229,16 @@ impl ChordKind {
                 | Self::Dominant11
                 | Self::Dominant13
                 | Self::Dominant7Sus4
+                | Self::Minor11
+                | Self::Dominant7Sharp9
         )
     }
 
     /// 从后缀文本解析和弦种类。
     pub fn from_suffix(suffix: &str) -> Result<Self, TheoryError> {
         let all = [
+            Self::Dominant7Sharp9,
+            Self::Minor11,
             Self::SixNine,
             Self::Dominant7Sus4,
             Self::HalfDiminished7,
@@ -556,6 +574,7 @@ impl Chord {
                 | ChordKind::Dominant9
                 | ChordKind::Dominant11
                 | ChordKind::Dominant13
+                | ChordKind::Dominant7Sharp9
         ) && self.root.semitones() == (key.semitones() + 7) % 12
     }
 }
