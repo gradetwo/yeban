@@ -4551,3 +4551,27 @@ msgstr "Calidad de grabación: {} xruns acumulados, intervalo máximo de callbac
 
 msgid "保存中…"
 msgstr "Guardando…"
+
+msgid "给当前轨插入 乒乓延迟 Delay"
+msgstr "Insertar delay ping-pong en la pista actual"
+
+msgid "效果槽 • 插入 乒乓延迟 Delay"
+msgstr "Slot de efecto • Insertar delay ping-pong"
+
+msgid "装延迟"
+msgstr "Cargar delay"
+
+msgid "+ 插入 乒乓延迟 Delay"
+msgstr "+ Insertar delay ping-pong"
+
+msgid "延迟"
+msgstr "Delay"
+
+msgid "为当前聚焦轨道插入乒乓延迟 Delay"
+msgstr "Insertar un delay ping-pong en la pista enfocada"
+
+msgid "为当前轨插入乒乓延迟 Delay"
+msgstr "Insertar delay ping-pong en la pista actual"
+
+msgid "+ 乒乓延迟 Delay"
+msgstr "+ Delay ping-pong"

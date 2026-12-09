@@ -306,6 +306,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("dock-master-solo", Button, "总输出独奏"),
                 ("dock-insert-eq-button", Button, "给当前聚焦轨道插入 EQ"),
                 ("dock-insert-reverb-button", Button, "给当前聚焦轨道插入混响"),
+                ("dock-insert-delay-button", Button, "给当前聚焦轨道插入延迟"),
                 ("plugin-panel-open-button", Button, "插件与 ARA：扫描 / 装载 / 绑定 / 查询 / 渲染"),
                 ("plugin-panel-empty-open-button", Button, "空设备链的 + 插件入口"),
             ],
@@ -592,6 +593,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("device-insert-actions", Region, "设备与片段操作"),
                 ("device-insert-eq-button", Button, "装 EQ"),
                 ("device-insert-reverb-button", Button, "装混响"),
+                ("device-insert-delay-button", Button, "装延迟"),
                 ("clip-create-button", Button, "新建空的 MIDI 片段"),
                 ("master-device-rack", Region, "主总线设备链"),
                 ("master-device-truncation-note", Text, "主总线设备链截断报数（还有几台未显示）"),
@@ -2512,6 +2514,10 @@ impl ElementRegistry {
             (
                 "arrangement-track-context-instrument-compressor",
                 "编曲轨道头右键菜单：插入动态压缩 Compressor",
+            ),
+            (
+                "arrangement-track-context-instrument-delay",
+                "编曲轨道头右键菜单：插入乒乓延迟 Delay",
             ),
         ] {
             registry.add(id, ElementKind::Button, "arrangement.slint", label, false);

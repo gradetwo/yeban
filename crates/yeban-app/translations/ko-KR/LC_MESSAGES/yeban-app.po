@@ -4551,3 +4551,27 @@ msgstr "녹음 품질: 누적 xrun {}회, 최대 콜백 간격 {} ms; 오디오 
 
 msgid "保存中…"
 msgstr "저장 중…"
+
+msgid "给当前轨插入 乒乓延迟 Delay"
+msgstr "현재 트랙에 핑퐁 딜레이 삽입"
+
+msgid "效果槽 • 插入 乒乓延迟 Delay"
+msgstr "이펙트 슬롯 • 핑퐁 딜레이 삽입"
+
+msgid "装延迟"
+msgstr "딜레이 불러오기"
+
+msgid "+ 插入 乒乓延迟 Delay"
+msgstr "+ 핑퐁 딜레이 삽입"
+
+msgid "延迟"
+msgstr "딜레이"
+
+msgid "为当前聚焦轨道插入乒乓延迟 Delay"
+msgstr "포커스된 트랙에 핑퐁 딜레이 삽입"
+
+msgid "为当前轨插入乒乓延迟 Delay"
+msgstr "현재 트랙에 핑퐁 딜레이 삽입"
+
+msgid "+ 乒乓延迟 Delay"
+msgstr "+ 핑퐁 딜레이"

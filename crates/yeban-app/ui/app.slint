@@ -1275,6 +1275,7 @@ export component MainWindow inherits Window {
     callback drum-gen-complexity-knob-committed(float);
     callback drum-gen-intensity-knob-committed(float);
     callback device-insert-reverb();
+    callback device-insert-delay();
     callback device-remove(string);
     callback insert-remove(int);
     callback device-move(string, int);
@@ -1677,6 +1678,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("insert-eq"); } }
             MenuItem { title: @tr("给当前轨插入 空间混响 Reverb"); activated => { root.command-execute("insert-reverb"); } }
             MenuItem { title: @tr("给当前轨插入 动态压缩 Compressor"); activated => { root.command-execute("insert-compressor"); } }
+            MenuItem { title: @tr("给当前轨插入 乒乓延迟 Delay"); activated => { root.command-execute("insert-delay"); } }
             MenuSeparator {}
             MenuItem { title: @tr("均分所有轨道高度"); activated => { root.command-execute("normalize-heights"); } }
             MenuSeparator {}

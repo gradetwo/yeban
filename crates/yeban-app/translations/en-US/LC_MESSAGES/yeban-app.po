@@ -4551,3 +4551,27 @@ msgstr "Recording quality: {} cumulative xruns, max callback interval {} ms; try
 
 msgid "保存中…"
 msgstr "Saving…"
+
+msgid "给当前轨插入 乒乓延迟 Delay"
+msgstr "Insert Ping-Pong Delay on Current Track"
+
+msgid "效果槽 • 插入 乒乓延迟 Delay"
+msgstr "Effect Slot • Insert Ping-Pong Delay"
+
+msgid "装延迟"
+msgstr "Load Delay"
+
+msgid "+ 插入 乒乓延迟 Delay"
+msgstr "+ Insert Ping-Pong Delay"
+
+msgid "延迟"
+msgstr "Delay"
+
+msgid "为当前聚焦轨道插入乒乓延迟 Delay"
+msgstr "Insert a ping-pong delay on the focused track"
+
+msgid "为当前轨插入乒乓延迟 Delay"
+msgstr "Insert Ping-Pong Delay on the Current Track"
+
+msgid "+ 乒乓延迟 Delay"
+msgstr "+ Ping-Pong Delay"

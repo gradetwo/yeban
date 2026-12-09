@@ -97,6 +97,7 @@ export component DeviceRack inherits Rectangle {
     callback device-eq-release();
     callback device-insert-eq();
     callback device-insert-reverb();
+    callback device-insert-delay();
     callback device-remove(string);
     callback device-move(string, int);
     callback master-device-move(string, int);
@@ -1378,6 +1379,43 @@ export component DeviceRack inherits Rectangle {
 
     Rectangle {
         x: 192px;
+        y: 176px;
+        width: 84px;
+        height: 20px;
+        background: root.device-insert-available ? Tokens.gold-deep : Tokens.bg-void;
+        border-radius: Tokens.radius-sm;
+        border-width: 1px;
+        border-color: root.device-insert-available ? Tokens.gold : Tokens.line;
+        accessible-role: button;
+        accessible-id: "device-insert-delay-button";
+        accessible-label: @tr("装延迟");
+        accessible-action-default => { root.device-insert-delay(); }
+
+        UiText {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: @tr("装延迟");
+            color: root.device-insert-available ? Tokens.bg-void : Tokens.ink-2;
+            font-size: Tokens.font-size-xs;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+
+        TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            width: parent.width;
+            height: parent.height;
+            enabled: root.device-insert-available;
+            clicked => {
+                root.device-insert-delay();
+            }
+        }
+    }
+
+    Rectangle {
+        x: 284px;
         y: 176px;
         width: 120px;
         height: 20px;

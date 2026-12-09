@@ -4090,14 +4090,14 @@ impl App {
         }
     }
 
-    /// `:effect [轨号] <eq|reverb|compressor>`：插入内置效果器。
+    /// `:effect [轨号] <eq|reverb|compressor|delay>`：插入内置效果器。
     fn command_effect(&mut self, rest: &str) {
         let words: Vec<&str> = rest.split_whitespace().collect();
         let (track_arg, effect_name) = match words.as_slice() {
             [effect] => (None, *effect),
             [track, effect] => (Some(*track), *effect),
             _ => {
-                self.log_line("用法：:effect [轨号] eq|reverb|compressor".to_owned());
+                self.log_line("用法：:effect [轨号] eq|reverb|compressor|delay".to_owned());
                 return;
             }
         };
@@ -4105,9 +4105,10 @@ impl App {
             "eq" | "EQ" => yeban_app::bridge::BuiltinEffect::Eq,
             "reverb" | "Reverb" => yeban_app::bridge::BuiltinEffect::Reverb,
             "compressor" | "comp" | "Compressor" => yeban_app::bridge::BuiltinEffect::Compressor,
+            "delay" | "Delay" => yeban_app::bridge::BuiltinEffect::Delay,
             _ => {
                 self.log_line(format!(
-                    "未识别效果 `{effect_name}`；可用：eq|reverb|compressor"
+                    "未识别效果 `{effect_name}`；可用：eq|reverb|compressor|delay"
                 ));
                 return;
             }
@@ -4274,6 +4275,7 @@ impl App {
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Eq));
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Reverb));
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Compressor));
+        rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Delay));
         if !self.browser_query.is_empty() {
             rows.retain(|row| {
                 !matches!(row, BrowserRow::Section(_)) && row.matches(&self.browser_query)
@@ -7401,6 +7403,7 @@ impl App {
             ("eq", BuiltinEffect::Eq.display_name()),
             ("reverb", BuiltinEffect::Reverb.display_name()),
             ("compressor", BuiltinEffect::Compressor.display_name()),
+            ("delay", BuiltinEffect::Delay.display_name()),
         ];
         entries.dedup_by_key(|(key, _)| *key);
         entries
@@ -7413,6 +7416,7 @@ impl App {
             "eq" => bridge::builtin_effect_device(BuiltinEffect::Eq),
             "reverb" => bridge::builtin_effect_device(BuiltinEffect::Reverb),
             "compressor" => bridge::builtin_effect_device(BuiltinEffect::Compressor),
+            "delay" => bridge::builtin_effect_device(BuiltinEffect::Delay),
             _ => None,
         }
     }

@@ -4551,3 +4551,27 @@ msgstr "録音品質：累計 xrun {} 回、最大コールバック間隔 {} ms
 
 msgid "保存中…"
 msgstr "保存中…"
+
+msgid "给当前轨插入 乒乓延迟 Delay"
+msgstr "現在のトラックへピンポンディレイを挿入"
+
+msgid "效果槽 • 插入 乒乓延迟 Delay"
+msgstr "エフェクトスロット・ピンポンディレイを挿入"
+
+msgid "装延迟"
+msgstr "ディレイを読み込み"
+
+msgid "+ 插入 乒乓延迟 Delay"
+msgstr "+ ピンポンディレイを挿入"
+
+msgid "延迟"
+msgstr "ディレイ"
+
+msgid "为当前聚焦轨道插入乒乓延迟 Delay"
+msgstr "フォーカス中のトラックにピンポンディレイを挿入"
+
+msgid "为当前轨插入乒乓延迟 Delay"
+msgstr "現在のトラックへピンポンディレイを挿入"
+
+msgid "+ 乒乓延迟 Delay"
+msgstr "+ ピンポンディレイ"

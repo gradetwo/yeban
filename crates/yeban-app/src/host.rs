@@ -9026,9 +9026,12 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         }
     });
 
+    // T-FIX-2016086：回调名显式穷举（旧的下划线兜底会把新效果错接去混响）。
+    // Compressor 不在此循环：它没有 device-insert 回调，走 fx:compressor 直调。
     for (effect, callback) in [
         (crate::bridge::BuiltinEffect::Eq, "eq"),
         (crate::bridge::BuiltinEffect::Reverb, "reverb"),
+        (crate::bridge::BuiltinEffect::Delay, "delay"),
     ] {
         let weak = weak.clone();
         let port = Rc::clone(port);
@@ -9038,7 +9041,9 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         };
         match callback {
             "eq" => ui.on_device_insert_eq(handler),
-            _ => ui.on_device_insert_reverb(handler),
+            "reverb" => ui.on_device_insert_reverb(handler),
+            "delay" => ui.on_device_insert_delay(handler),
+            _ => unreachable!("builtin insert callback must be eq/reverb/delay"),
         }
     }
 
@@ -43151,6 +43156,8 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
                 || name.as_str().contains("混响")
             {
                 ui.invoke_track_instrument_change(track_id, "fx:reverb".into());
+            } else if lower.contains("delay") || name.as_str().contains("延迟") {
+                ui.invoke_track_instrument_change(track_id, "fx:delay".into());
             } else if lower.contains("sub bass") || lower.contains("808") || lower.contains("bass")
             {
                 ui.invoke_track_instrument_change(track_id, "synth:bass".into());
@@ -43635,6 +43642,7 @@ fn instrument_display_label(inst: &str) -> String {
         "fx:eq" => "Parametric EQ".to_owned(),
         "fx:reverb" => "Reverb".to_owned(),
         "fx:compressor" | "fx:comp" => "Compressor".to_owned(),
+        "fx:delay" => "Delay".to_owned(),
         "sfz:default" => "SFZ 采样库...".to_owned(),
         _ => inst
             .strip_prefix("sfz:")
@@ -44398,6 +44406,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "mixer-insert-eq" => ui.invoke_device_insert_eq(),
         "mixer-new-send" => ui.invoke_send_create(),
         "insert-reverb" => ui.invoke_device_insert_reverb(),
+        "insert-delay" => ui.invoke_device_insert_delay(),
         "insert-compressor" => {
             let id = ui.get_selected_track_index().max(1);
             ui.invoke_track_instrument_change(id, "fx:compressor".into());
@@ -45225,6 +45234,16 @@ pub fn wire_aether_actions(
                     );
                     return;
                 }
+                "fx:delay" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Delay,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
                 "sfz:default" => {
                     select_aether_track_for_action(&ui, id);
                     ui.invoke_load_sfz();
@@ -45441,7 +45460,12 @@ pub fn wire_aether_actions(
             let known = crate::bridge::synth_preset_definition(inst_str).is_some()
                 || matches!(
                     inst_str,
-                    "fx:eq" | "fx:reverb" | "fx:compressor" | "fx:comp" | "sfz:default"
+                    "fx:eq"
+                        | "fx:reverb"
+                        | "fx:compressor"
+                        | "fx:comp"
+                        | "fx:delay"
+                        | "sfz:default"
                 )
                 || inst_str.starts_with("sfz:");
             if !known {

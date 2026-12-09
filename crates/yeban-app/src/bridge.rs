@@ -2937,6 +2937,8 @@ pub enum BuiltinEffect {
     Reverb,
     /// 内置软膝压缩器（契约分组 `dynamics`）。
     Compressor,
+    /// 插入式乒乓延迟（契约分组 `delay`）—— 参数是 `delay_*`（T-FIX-2016086）。
+    Delay,
 }
 
 impl BuiltinEffect {
@@ -2947,6 +2949,7 @@ impl BuiltinEffect {
             Self::Eq => "eq",
             Self::Reverb => "reverb",
             Self::Compressor => "dynamics",
+            Self::Delay => "delay",
         }
     }
 
@@ -2957,6 +2960,7 @@ impl BuiltinEffect {
             Self::Eq => "EQ",
             Self::Reverb => "Reverb",
             Self::Compressor => "压缩器",
+            Self::Delay => "Delay",
         }
     }
 }
@@ -3254,7 +3258,7 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
     let group = crate::effect_params::EFFECT_GROUPS
         .iter()
         .find(|group| group.id == effect.group_id())?;
-    let params: Vec<ParameterValue> = group
+    let mut params: Vec<ParameterValue> = group
         .params
         .iter()
         .map(|spec| {
@@ -3271,6 +3275,18 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
             }
         })
         .collect();
+    // ⭐ T-FIX-2016086：契约里 `delay_mix` 缺省 0.0 = 整级不建（`delay_mix = 0`
+    // 时渲染链不实例化延迟级），一键装上的延迟会听不见；Reverb 的 `reverb_wet`
+    // 缺省 0.25 就是可听的。只在这一键插入构造点把混音覆写为 0.3（与
+    // `delay_time_s` / `delay_feedback` 缺省 0.3 同量级），契约缺省本身不动，
+    // 已有工程与 MCP 显式参数不受影响。
+    if effect == BuiltinEffect::Delay {
+        for param in &mut params {
+            if param.name == "delay_mix" {
+                param.value = 0.3;
+            }
+        }
+    }
     Some(DeviceDefinition {
         id: EntityId::new(),
         name: effect.display_name().to_owned(),

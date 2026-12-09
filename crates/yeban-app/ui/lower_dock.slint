@@ -619,6 +619,35 @@ export component UnifiedLowerDock inherits Rectangle {
                         }
 
                         Rectangle {
+                            height: 22px;
+                            border-radius: 3px;
+                            background: dock-delay-btn.has-hover ? Tokens.line : Tokens.bg-lane2;
+                            border-width: 1px;
+                            border-color: Tokens.line;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: @tr("延迟");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 9.5px;
+                                    font-weight: 600;
+                                    color: Tokens.skin-text-body;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            accessible-role: button;
+                            accessible-id: "dock-insert-delay-button";
+                            accessible-label: @tr("为当前聚焦轨道插入乒乓延迟 Delay");
+                            accessible-action-default => { root.execute-action("insert-delay"); }
+                            dock-delay-btn := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.execute-action("insert-delay"); }
+                            }
+                            TooltipBubble { text: @tr("为当前轨插入乒乓延迟 Delay"); is-visible: dock-delay-btn.has-hover; tip-offset-y: 26px; }
+                        }
+
+                        Rectangle {
                             visible: root.active-tab != "pianoroll";
                             height: 22px;
                             border-radius: 3px;
@@ -1395,6 +1424,22 @@ export component UnifiedLowerDock inherits Rectangle {
                                 empty_add_rev := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => { root.track-instrument-change(root.selected-track-id, "fx:reverb"); }
+                                }
+                            }
+                            Rectangle {
+                                height: 24px;
+                                horizontal-stretch: 1;
+                                border-radius: 3px;
+                                background: empty_add_delay.has-hover ? Tokens.line : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Tokens.line-strong;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Text { text: @tr("+ 乒乓延迟 Delay"); font-family: Tokens.font-ui; font-size: 9.5px; font-weight: 700; color: Tokens.skin-text-body; vertical-alignment: center; }
+                                }
+                                empty_add_delay := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.track-instrument-change(root.selected-track-id, "fx:delay"); }
                                 }
                             }
                             Rectangle {
@@ -3874,6 +3919,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 { id: "fx:eq", label: @tr("效果槽 • 插入 参量均衡 EQ") },
                 { id: "fx:reverb", label: @tr("效果槽 • 插入 空间混响 Reverb") },
                 { id: "fx:compressor", label: @tr("效果槽 • 插入 动态压缩 Compressor") },
+                { id: "fx:delay", label: @tr("效果槽 • 插入 乒乓延迟 Delay") },
             ] : Rectangle {
                 height: 28px;
                 border-radius: 4px;
