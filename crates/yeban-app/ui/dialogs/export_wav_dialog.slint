@@ -1160,7 +1160,7 @@ export component ExportWavDialog inherits Rectangle {
             x: Tokens.space-6;
             y: 56px;
             width: parent.width - 48px;
-            height: 36px;
+            height: 48px;
             text: @tr("关闭设置窗不会停止后台渲染。要取消这次导出，还是让它继续？");
             color: Tokens.ink-1;
             font-size: Tokens.font-size-xs;
@@ -1169,8 +1169,8 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             x: Tokens.space-6;
-            y: parent.height - 56px;
-            width: 200px;
+            y: parent.height - 96px;
+            width: parent.width - 48px;
             height: 32px;
             background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
             border-radius: Tokens.radius-md;
@@ -1227,9 +1227,9 @@ export component ExportWavDialog inherits Rectangle {
         }
 
         Rectangle {
-            x: parent.width - Tokens.space-6 - 200px;
+            x: Tokens.space-6;
             y: parent.height - 56px;
-            width: 200px;
+            width: parent.width - 48px;
             height: 32px;
             background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
             border-radius: Tokens.radius-md;
