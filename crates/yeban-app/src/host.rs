@@ -950,19 +950,20 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.track_sampler_octave_values(),
         |model| ui.set_track_sampler_octave_values(model),
     );
+    let sampler_cols = view.track_sampler_display_columns();
     write_strings_if_changed(
         ui.get_track_sampler_key_ranges(),
-        &view.track_sampler_key_ranges(),
+        &sampler_cols.key_ranges,
         |model| ui.set_track_sampler_key_ranges(model),
     );
     write_slice_if_changed(
         ui.get_track_sampler_shift_kinds(),
-        &view.track_sampler_shift_kinds(),
+        &sampler_cols.shift_kinds,
         |model| ui.set_track_sampler_shift_kinds(model),
     );
     write_strings_if_changed(
         ui.get_track_sampler_shift_amounts(),
-        &view.track_sampler_shift_amounts(),
+        &sampler_cols.shift_amounts,
         |model| ui.set_track_sampler_shift_amounts(model),
     );
     write_slice_if_changed(
@@ -972,12 +973,12 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     );
     write_strings_if_changed(
         ui.get_track_sfz_report_lines(),
-        &view.track_sfz_report_lines(),
+        &sampler_cols.report_lines,
         |model| ui.set_track_sfz_report_lines(model),
     );
     write_slice_if_changed(
         ui.get_track_sfz_report_issues(),
-        &view.track_sfz_report_issues(),
+        &sampler_cols.report_issues,
         |model| ui.set_track_sfz_report_issues(model),
     );
     write_strings_if_changed(ui.get_scene_names(), &view.scene_names(), |model| {
@@ -14845,11 +14846,6 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     on_ui!(ui, on_confirm_export_stems_overwrite, as_weak weak, move || {
         let ui = try_upgrade_ui!(weak);
         ui.set_export_stems_overwrite_prompt(false);
-        if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
-            for path in slot.drain(..) {
-                let _ = std::fs::remove_file(path);
-            }
-        }
         STEMS_OVERWRITE_CONFIRMED.store(true, std::sync::atomic::Ordering::SeqCst);
         ui.invoke_command_execute("export-stems".into());
     });
@@ -17450,7 +17446,7 @@ pub fn apply_pending_open_project(
             match runtime.open_archive(ui, &label, document.archive, path.parent(), Some(&path)) {
                 Ok(()) => {
                     ui_swapped = true;
-                    crate::settings::record_recent_project(
+                    crate::settings::record_recent_project_async(
                         &path,
                         yeban_model::project::now_unix_ms(),
                     );
@@ -17800,7 +17796,7 @@ fn apply_startup_open_result(
             match result {
                 Ok(DemoOpenOutcome::Opened) => {
                     if request.via.is_titled() {
-                        crate::settings::record_recent_project(
+                        crate::settings::record_recent_project_async(
                             &path,
                             yeban_model::project::now_unix_ms(),
                         );
@@ -30664,7 +30660,7 @@ pub fn wire_module_actions_with_shared(
                 finish_module_receipt(&ui, &receipt, false, "export-midi", started);
                 return;
             };
-            let Some(project) = port.try_project() else {
+            let Some(project_title) = port.with_project(|project| project.title.clone()) else {
                 let receipt = module_receipt(
                     "export-midi",
                     &module_error_fields_with_next(
@@ -30682,7 +30678,7 @@ pub fn wire_module_actions_with_shared(
             let target = if picker.can_prompt() {
                 let request = crate::file_picker::PickerRequest::save(
                     "导出 MIDI",
-                    midi_export_suggested_name(&project.title),
+                    midi_export_suggested_name(&project_title),
                 )
                 .with_extensions(["mid"]);
                 let Some(mut picked) = picker.choose_save(&request) else {
@@ -30716,6 +30712,21 @@ pub fn wire_module_actions_with_shared(
                 module_trace("export-midi", started, ui.get_module_status().as_str());
                 return;
             }
+            let Some(project) = port.try_project() else {
+                MIDI_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                let receipt = module_receipt(
+                    "export-midi",
+                    &module_error_fields_with_next(
+                        NO_ACTIVE_PROJECT_CODE,
+                        &crate::tr!(
+                            "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数"
+                        ),
+                        &crate::tr!("先打开或新建一个工程，再导出 MIDI。"),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "export-midi", started);
+                return;
+            };
             report_midi_export_progress(&ui, &target);
             let weak2 = weak.clone();
             let worker = std::thread::spawn(move || {
@@ -44715,7 +44726,14 @@ pub fn wire_aether_actions(
                         let cancel_worker = std::sync::Arc::clone(&cancel);
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
+                        let overwrite_targets: Vec<std::path::PathBuf> = STEMS_OVERWRITE_TARGETS
+                            .lock()
+                            .map(|mut slot| slot.drain(..).collect())
+                            .unwrap_or_default();
                         let export_worker = std::thread::spawn(move || {
+                            for path in overwrite_targets {
+                                let _ = std::fs::remove_file(path);
+                            }
                             let assets: Vec<_> = assets_shared
                                 .into_iter()
                                 .map(|(hash, bytes)| {
@@ -44903,13 +44921,10 @@ pub fn wire_aether_actions(
                     }
                     "help-onboarding" => crate::help::open_onboarding(&ui),
                     "help-lessons" => crate::help::open_lessons(&ui, &port),
-                    "recent-clear" => match crate::settings::clear_recent_projects() {
-                        Ok(()) => update_toast(&ui, "最近工程清单已清空（settings.json 已写回）"),
-                        Err(reason) => update_toast(
-                            &ui,
-                            format!("最近工程清单清空失败（settings.json 未变）：{reason}"),
-                        ),
-                    },
+                    "recent-clear" => {
+                        crate::settings::clear_recent_projects_async();
+                        update_toast(&ui, "最近工程清单已清空（正在后台写回设置）");
+                    }
                     "zoom-to-fit" => {
                         let _ = apply_action(&ui, Some(&port), None, Action::ZoomToFit);
                     }
@@ -46678,6 +46693,7 @@ fn rescue_rows_remaining() -> bool {
 
 /// 一个音源包装好了 ⇒ 把**等着它的那些轨**立刻换上（用户点过一次「下载」就不该再点第二次）。
 pub fn rescue_after_pack_installed(ui: &MainWindow, pack_id: &str) {
+    crate::bridge::invalidate_sampler_display_cache();
     RESCUE_SINK.with(|slot| {
         let mut guard = ok_or_return!(slot.try_borrow_mut());
         let sink = some_or_return!(guard.as_mut());
@@ -47046,18 +47062,14 @@ pub fn wire_missing_sounds_dialog(
                     .ok()
                     .and_then(|guard| guard.as_ref().and_then(|sink| sink.project_path.clone()))
             });
-            let mut persisted = false;
             if let Some(path) = project_path.as_deref() {
-                persisted = crate::settings::ignore_missing_sounds_for_project(path);
-                report_pending_settings_warnings(&ui);
-            }
-            if persisted {
+                crate::settings::ignore_missing_sounds_for_project_async(path);
                 report_notice(
                     &ui,
                     &MissingSoundsNotice::IgnoredForProject.text_in(current_language()),
                     false,
                 );
-            } else if project_path.is_none() {
+            } else {
                 report_notice(
                     &ui,
                     &MissingSoundsNotice::IgnoredForSessionOnly.text_in(current_language()),
@@ -47508,7 +47520,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                 disabled: !row.disabled,
             };
             let want_disabled = !row.disabled;
-            if !crate::settings::set_plugin_disabled(&entry, want_disabled) {
+            if !crate::settings::set_plugin_disabled_async(&entry, want_disabled) {
                 ui.set_plugin_error(
                     "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态".into(),
                 );

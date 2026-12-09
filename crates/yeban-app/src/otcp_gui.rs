@@ -181,8 +181,8 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_otcp_open(true);
             ui.set_otcp_status("".into());
             if let Some(port) = &port
-                && let Some(project) = port.try_project()
-                && let Ok((_, _, label)) = selected_audio_clip(&ui, &project)
+                && let Some(Ok((_, _, label))) =
+                    port.with_project(|project| selected_audio_clip(&ui, project))
             {
                 ui.set_otcp_clip_label(label.into());
             }
@@ -207,11 +207,12 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_otcp_status("没有打开的工程（撤销端口未装配）".into());
                 return;
             };
-            let Some(project) = port.try_project() else {
+            let Some(selected) = port.with_project(|project| selected_audio_clip(&ui, project))
+            else {
                 ui.set_otcp_status("没有打开的工程".into());
                 return;
             };
-            let (track_id, clip_id, label) = match selected_audio_clip(&ui, &project) {
+            let (track_id, clip_id, label) = match selected {
                 Ok(value) => value,
                 Err(message) => {
                     ui.set_otcp_status(message.into());
@@ -274,6 +275,11 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_otcp_status("正在提交修音任务，请稍候…".into());
                 return;
             }
+            let Some(project) = port.try_project() else {
+                SUBMIT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                ui.set_otcp_status("没有打开的工程".into());
+                return;
+            };
             ui.set_otcp_clip_label(label.into());
             ui.set_otcp_status("正在后台解码并提交修音任务…".into());
             let assets_shared: std::collections::BTreeMap<AssetHash, std::sync::Arc<Vec<u8>>> =
@@ -377,11 +383,13 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ByClip(EntityId, EntityId),
             }
             let query = if job_id.trim().is_empty() {
-                let Some(project) = port.as_ref().and_then(|port| port.try_project()) else {
+                let Some(selected) = port.as_ref().and_then(|port| {
+                    port.with_project(|project| selected_audio_clip(&ui, project))
+                }) else {
                     ui.set_otcp_status("没有打开的工程".into());
                     return;
                 };
-                match selected_audio_clip(&ui, &project) {
+                match selected {
                     Ok((track_id, clip_id, _)) => NotesQuery::ByClip(track_id, clip_id),
                     Err(message) => {
                         ui.set_otcp_status(message.into());
@@ -444,10 +452,6 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_otcp_status("没有打开的工程（撤销端口未装配）".into());
                 return;
             };
-            let Some(project) = port.try_project() else {
-                ui.set_otcp_status("没有打开的工程".into());
-                return;
-            };
             let job_id = ui.get_otcp_job_id().to_string();
             if job_id.trim().is_empty() {
                 ui.set_otcp_status("先提交任务，或填一个任务号".into());
@@ -465,6 +469,11 @@ pub fn wire_otcp_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_otcp_status("正在交付修音结果，请稍候…".into());
                 return;
             }
+            let Some(project) = port.try_project() else {
+                DELIVER_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                ui.set_otcp_status("没有打开的工程".into());
+                return;
+            };
             let seq = NEXT_DELIVER_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             PENDING_DELIVER_PORTS.with(|map| {
                 map.borrow_mut().insert(seq, Rc::clone(port));

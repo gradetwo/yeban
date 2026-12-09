@@ -436,7 +436,7 @@ fn run_gui(
     undo_port.replace_proposals(loaded.archive.proposals.take());
     host::apply_undo(&ui, &undo_port);
     if let Some(path) = &options.open {
-        yeban_app::settings::record_recent_project(path, yeban_model::project::now_unix_ms());
+        yeban_app::settings::record_recent_project_async(path, yeban_model::project::now_unix_ms());
     }
     let audio_asset_port = Rc::clone(&undo_port);
     let project_dir = match &loaded.source {
