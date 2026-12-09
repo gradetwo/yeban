@@ -1,0 +1,75 @@
+chapter	section	anchor
+01	Установка и первый запуск	getting-started-install
+01	Первый запуск и вводный тур	getting-started-onboarding
+01	Меню и полоса транспорта	interface-transport
+01	Центр: область аранжировки	interface-arrangement
+01	Слева: инспектор и библиотека звуков	interface-inspector-library
+01	Нижняя консоль и края	interface-console
+01	Начать пустым или сначала осмотреть демо	project-new-demo
+01	Создать дорожку, разместить клип, воспроизвести	project-first-arrange
+01	Сохранение и экспорт	project-save-export
+02	Семь пунктов меню «Файл»	project-file-menu
+02	Начальный выбор проекта	project-startup-chooser
+02	Сохранение атомарно	project-atomic-save
+02	Файлы проекта и пул ассетов	project-container-assets
+02	Новый из шаблона	project-template-new
+02	Сохранение как шаблона	project-template-save
+02	Недавние проекты и восстановление	project-recent-recovery
+02	Настройки проекта: частота дискретизации, темп, размер такта	project-settings
+02	Отмена — это версионирование: Машина времени	project-undo-tree
+03	Типы дорожек и заголовок дорожки	tracks-types-header
+03	Создание клипа	clips-create
+03	Перемещение, изменение размера и вырезание/копирование/вставка	clips-move-resize
+03	Растяжение, объединение и правка нескольких выделений	clips-merge-multiselect
+03	Параметры клипа и матрица запуска клипов	clips-launch-matrix
+03	Перетаскивание между дорожками и смена дорожки	clips-cross-track
+03	VST3 и ARA: сканирование, загрузка, привязка	plugins-ara-panel
+03	Управление SFZ и библиотекой сэмплов	sfz-sample-library
+04	Открытие и навигация по виду	roll-open-view
+04	Масштабирование и прокрутка	roll-zoom-framing
+04	Рисование нот	roll-note-entry
+04	Выделение и перетаскивание	roll-note-drag
+04	Велосити	roll-velocity-lane
+04	Квантование и гуманизация	roll-quantize-humanize
+04	Пошаговый ввод и помощь с аккордами	roll-scale-step
+04	Генерация ударных: быстрый старт и устранение неполадок	drum-generation
+05	Процесс записи и контроль уровня входа	record-panel-input
+05	Куда попадают записи	record-landing
+05	Импорт и размещение	audio-import-place
+05	Обрезка и затухание	audio-trim-fade
+05	Не верьте сообщению «готово»	audio-receipt-honesty
+05	Пул ассетов и управление аудиоассетами	audio-asset-pool
+06	Показ дорожек	automation-show-lanes
+06	Рисование и правка кривой	automation-edit-curve
+06	Четыре режима записи	automation-write-modes
+06	Привязка параметра	automation-target-binding
+06	Реальная граница LFO	modulation-lfo-boundary
+07	Канальные полосы и цепочки вставок	mixer-channel-strip
+07	Цепочка устройств: сначала инструменты, затем эффекты	mixer-insert-chain
+07	Посылы и aux-шины	mixer-sends-buses
+07	Контрольная комната	mixer-control-room
+07	Разделение труда с руководством по сведению	mixer-manual-division
+08	Экспорт аудио (WAV / MP3 / OGG)	export-wav-dialog
+08	Читайте квитанцию экспорта	export-wav-receipt
+08	Когда использовать стемы	export-stems-purpose
+08	Проверяйте квитанцию, а не только «готово»	export-stems-receipt
+08	Упаковка и архивирование проекта	export-project-archive
+08	MIDI: импорт и экспорт стандартного SMF	export-midi-import
+08	Экспериментальный экспорт в Logic и ALS	export-logic-als
+09	Единая таблица со встроенной справкой	shortcuts-policy-table
+09	Проекты и редактирование	shortcuts-project-edit
+09	Аранжировка и редактирование клипов	shortcuts-arrange
+09	Нижняя панель и панели	shortcuts-panels
+09	Запись и прочее	shortcuts-record-misc
+09	Исключение для IME	shortcuts-ime-exception
+10	TUI	entry-tui
+10	Сначала читайте справку	entry-cli-switches
+10	Знайте функциональные ограничения сборки	entry-cli-features
+10	Две формы, один реестр	entry-mcp-forms
+10	Не доверяйте переписанным вручную числам инструментов	entry-mcp-tools
+11	Нет звука	troubleshoot-silence
+11	Устройства и драйверы	troubleshoot-devices
+11	Проект не открывается	troubleshoot-project-open
+11	Производительность и пороги памяти	troubleshoot-performance
+11	Отключение устройства и автоматическое переподключение	troubleshoot-device-disconnect
+11	Минимальный набор проверок при нехватке ресурсов	troubleshoot-verification
