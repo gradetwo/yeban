@@ -2033,7 +2033,7 @@ mod tests {
 
     #[test]
     fn undownloaded_demo_hides_unread_bpm() {
-        let rows = demo_rows_matching_entries(
+        let rows = demo_rows_matching_entries_lower(
             &[demo(Some(DemoDownloadState::NotDownloaded), 0.0)],
             Language::ZhCn,
             "",
@@ -2044,7 +2044,7 @@ mod tests {
 
     #[test]
     fn downloaded_demo_shows_read_bpm() {
-        let rows = demo_rows_matching_entries(
+        let rows = demo_rows_matching_entries_lower(
             &[demo(Some(DemoDownloadState::Downloaded), 120.0)],
             Language::ZhCn,
             "",
