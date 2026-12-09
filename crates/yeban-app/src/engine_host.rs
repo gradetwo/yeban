@@ -1460,8 +1460,6 @@ pub struct EngineHost {
     wall_clock_pump_debt_frames: f64,
     /// **`#259` 的读数**：最近一跳"**实时引擎不执行**"的自动化泳道（gauge，不是累计）。
     automation_unapplied: UnappliedAutomationLanes,
-    /// **最近一份工程**（R68 修的缓存）：自动化采样在"标记没变"的那些跳也要进行。
-    automation_project: Option<YebanProjectV1>,
     /// **预编译的实时自动化计划**（工程变更时一次构建，60Hz 心跳零分配步进）。
     automation_plan: Option<RealtimeAutomationPlan>,
     /// **设备腿**：已经交给真实声卡的那条流（[`EngineHost::open_device`]）。
@@ -3097,7 +3095,6 @@ impl EngineHost {
             let plan = RealtimeAutomationPlan::compile(project, Self::automation_batch_capacity());
             self.automation_unapplied = plan.unapplied;
             self.automation_plan = Some(plan);
-            self.automation_project = Some(project.clone());
             self.automation_last_values.clear();
         }
         if self.automation_plan.is_none() {
@@ -3154,12 +3151,6 @@ impl EngineHost {
     #[must_use]
     pub const fn automation_counts(&self) -> (u64, u64) {
         (self.automation_published, self.automation_dropped)
-    }
-
-    /// 最近一份工程缓存（`automation_project` 字段）的**只读**句柄。
-    #[must_use]
-    pub fn automation_project(&self) -> Option<&YebanProjectV1> {
-        self.automation_project.as_ref()
     }
 
     /// 使用预编译游标计算 60Hz 播放头处的自动化泳道标签（O(Lanes) 均摊，免逐点线性扫描）。
