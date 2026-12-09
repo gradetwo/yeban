@@ -19757,6 +19757,50 @@ pub fn wire_startup_chooser(
     wire_startup_chooser_with_scan(ui, picker, titled, untitled, roots, initial_details, false)
 }
 
+/// T-FIX-2015999：空工程构建/换会话的实际重活。调用方先落 `startup-creating`，
+/// 让 UI 画出进度态后再在下一拍进入这里，避免 1 秒级同步工作把反馈一起吞掉。
+fn open_new_startup_project(
+    ui: &MainWindow,
+    untitled: Rc<PortOpenProject>,
+    details: crate::startup_chooser::NewProjectDetails,
+    started: std::time::Instant,
+) {
+    let project = details.build_project(yeban_model::project::now_unix_ms());
+    let archive = yeban_model::container::ProjectArchive {
+        project,
+        history_dag: Vec::new(),
+        proposals: None,
+        assets: Vec::new(),
+        embedded_presets: Vec::new(),
+        load_notes: Vec::new(),
+    };
+    match untitled.open_archive_runtime(ui, "new-project", archive, None, None) {
+        Ok(_) => {
+            ui.set_startup_creating(false);
+            ui.set_startup_empty_selected(false);
+            ui.set_startup_chooser_open(false);
+            let receipt = module_receipt(
+                "startup-chooser",
+                &[
+                    "outcome=ok".to_owned(),
+                    "via=new".to_owned(),
+                    format!("bpm={}", details.sanitized().bpm),
+                    format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+                ],
+            );
+            finish_module_receipt(ui, &receipt, true, "startup-chooser", started);
+        }
+        Err(message) => {
+            ui.set_startup_creating(false);
+            let receipt = module_receipt(
+                "startup-chooser",
+                &module_error_fields("open-new", &message),
+            );
+            finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
+        }
+    }
+}
+
 /// T-FIX-553：生产装配入口 —— 模板扫描在工作线程完成，接线返回时
 pub fn wire_startup_chooser_async(
     ui: &MainWindow,
@@ -20409,6 +20453,9 @@ fn wire_startup_chooser_with_scan(
         let untitled = untitled_for_new;
         ui.on_startup_new_project(move || {
             let ui = upgrade_ui!(weak);
+            if ui.get_startup_creating() {
+                return;
+            }
             let started = std::time::Instant::now();
             let tempo_text = ui.get_startup_tempo_text();
             let Ok(bpm) = tempo_text.trim().parse::<f64>() else {
@@ -20451,38 +20498,18 @@ fn wire_startup_chooser_with_scan(
                     return;
                 }
             };
-            let project = details.build_project(yeban_model::project::now_unix_ms());
-            let archive = yeban_model::container::ProjectArchive {
-                project,
-                history_dag: Vec::new(),
-                proposals: None,
-                assets: Vec::new(),
-                embedded_presets: Vec::new(),
-                load_notes: Vec::new(),
-            };
-            match untitled.open_archive_runtime(&ui, "new-project", archive, None, None) {
-                Ok(_) => {
-                    ui.set_startup_empty_selected(false);
-                    ui.set_startup_chooser_open(false);
-                    let receipt = module_receipt(
-                        "startup-chooser",
-                        &[
-                            "outcome=ok".to_owned(),
-                            "via=new".to_owned(),
-                            format!("bpm={}", details.sanitized().bpm),
-                            format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
-                        ],
-                    );
-                    finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
+            // 先同步落进度态并禁用按钮；重活放到下一拍，保证这一拍能先绘制。
+            ui.set_startup_creating(true);
+            let weak = ui.as_weak();
+            let untitled_for_create = Rc::clone(&untitled);
+            slint::Timer::single_shot(std::time::Duration::from_millis(16), move || {
+                let ui = try_upgrade_ui!(weak);
+                if !ui.get_startup_chooser_open() {
+                    ui.set_startup_creating(false);
+                    return;
                 }
-                Err(message) => {
-                    let receipt = module_receipt(
-                        "startup-chooser",
-                        &module_error_fields("open-new", &message),
-                    );
-                    finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
-                }
-            }
+                open_new_startup_project(&ui, Rc::clone(&untitled_for_create), details, started);
+            });
         });
     }
 

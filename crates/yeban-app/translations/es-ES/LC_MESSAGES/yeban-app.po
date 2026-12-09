@@ -4425,3 +4425,6 @@ msgstr "{} escrito: {} ({} tramas / {} Hz / {} canales / {} bit / {} bytes / fue
 
 msgid "跳过 {} 条音频片段；原因: {}"
 msgstr "{} clips de audio omitidos; motivo: {}"
+
+msgid "正在创建空工程…"
+msgstr "Creando proyecto vacío…"

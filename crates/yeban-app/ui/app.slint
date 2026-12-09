@@ -1029,6 +1029,7 @@ export component MainWindow inherits Window {
     in-out property <int> startup-category: 0;
     in-out property <bool> startup-chooser-open: false;
     in-out property <bool> startup-open-loading: false;
+    in-out property <bool> startup-creating: false;
     in-out property <float> startup-open-progress: 0.0;
     in-out property <string> startup-open-status: "";
     out property <int> startup-focused-control: startup-chooser-dialog.focused-control;
@@ -4150,6 +4151,7 @@ export component MainWindow inherits Window {
             demo-sound-progress: root.startup-demo-sound-progress;
             demo-sound-error: root.startup-demo-sound-error;
             open-loading: root.startup-open-loading;
+            creating: root.startup-creating;
             open-progress: root.startup-open-progress;
             open-status: root.startup-open-status;
             hidden-rows: root.startup-hidden-rows;
