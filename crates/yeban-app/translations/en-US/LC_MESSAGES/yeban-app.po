@@ -4093,6 +4093,9 @@ msgstr "Channels: Stereo"
 msgid "导入 MusicXML 文件..."
 msgstr "Import MusicXML File..."
 
+msgid "音频引擎未连接：无法播放。"
+msgstr "Audio engine not connected: cannot play."
+
 msgid "引擎总线已接"
 msgstr "Engine Bus Connected"
 

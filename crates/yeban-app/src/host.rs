@@ -11657,6 +11657,13 @@ fn wire_transport_with_wiring(
             eprintln!("[yeban-app] 忽略 toggle-play：引擎正被同一线程借用（重入）⇒ 本次按键无效");
             return;
         };
+        if !engine.transport_ready() {
+            drop(engine);
+            if let Some(ui) = toggle_ui.upgrade() {
+                report_notice(&ui, &crate::tr!("音频引擎未连接：无法播放。"), true);
+            }
+            return;
+        }
         let at_end = toggle_ui
             .upgrade()
             .is_some_and(|ui| ui.get_transport_at_end());

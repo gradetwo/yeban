@@ -4093,6 +4093,9 @@ msgstr "채널: 스테레오"
 msgid "导入 MusicXML 文件..."
 msgstr "MusicXML 파일 가져오기..."
 
+msgid "音频引擎未连接：无法播放。"
+msgstr "오디오 엔진 미연결: 재생할 수 없습니다."
+
 msgid "引擎总线已接"
 msgstr "엔진 버스 연결됨"
 
