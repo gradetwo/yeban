@@ -4575,3 +4575,12 @@ msgstr "Insert Ping-Pong Delay on the Current Track"
 
 msgid "+ 乒乓延迟 Delay"
 msgstr "+ Ping-Pong Delay"
+
+msgid "剩余约 {} 秒"
+msgstr "about {} s left"
+
+msgid "剩余约 {} 分 {} 秒"
+msgstr "about {} min {} s left"
+
+msgid "剩余约 {} 小时 {} 分"
+msgstr "about {} h {} min left"

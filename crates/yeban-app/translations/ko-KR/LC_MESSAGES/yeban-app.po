@@ -4575,3 +4575,12 @@ msgstr "현재 트랙에 핑퐁 딜레이 삽입"
 
 msgid "+ 乒乓延迟 Delay"
 msgstr "+ 핑퐁 딜레이"
+
+msgid "剩余约 {} 秒"
+msgstr "약 {}초 남음"
+
+msgid "剩余约 {} 分 {} 秒"
+msgstr "약 {}분 {}초 남음"
+
+msgid "剩余约 {} 小时 {} 分"
+msgstr "약 {}시간 {}분 남음"

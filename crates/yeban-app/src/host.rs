@@ -27636,7 +27636,7 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
         ids.push(pack.id.clone());
         names.push(pack.name.clone());
         versions.push(pack.version.clone());
-        let unpacked_total = pack.sha256.is_empty() && pack.url.contains("/archive/");
+        let unpacked_total = pack.is_unpacked_total();
         sizes.push(crate::sound_library::format_pack_size(
             pack.size_bytes,
             unpacked_total,
@@ -29321,10 +29321,13 @@ fn start_pack_download_batch(
         return false;
     };
     let total = pending.len();
-    let total_bytes: u64 = pending
+    let total_bytes: u64 = pending.iter().fold(0u64, |sum, pack| {
+        sum.saturating_add(pack.archive_size_bytes().unwrap_or(0))
+    });
+    let unknown = pending
         .iter()
-        .fold(0u64, |sum, pack| sum.saturating_add(pack.size_bytes));
-    let unknown = pending.iter().filter(|pack| pack.size_bytes == 0).count();
+        .filter(|pack| pack.archive_size_bytes().is_none())
+        .count();
     let hint = if unknown > 0 {
         let mut text = format!("开始下载 {total} 个音源");
         if total_bytes > 0 {
@@ -29365,7 +29368,7 @@ fn start_pack_download_batch(
             }
             let pack_id = pack.id.clone();
             let finished_before = done;
-            let this_total = (pack.size_bytes > 0).then_some(pack.size_bytes);
+            let this_total = pack.archive_size_bytes();
             worker_state.set_progress(DownloadTick {
                 pack_id: pack_id.clone(),
                 percent: -1,
@@ -29696,14 +29699,7 @@ fn wire_sound_library_dialog_inner(
             ui.set_sound_downloading_id(pack.id.clone().into());
             ui.set_sound_download_progress(0);
             ui.set_sound_download_paused(false);
-            publish_sound_row_states(
-                &ui,
-                &pack.id,
-                false,
-                0,
-                0,
-                (pack.size_bytes > 0).then_some(pack.size_bytes),
-            );
+            publish_sound_row_states(&ui, &pack.id, false, 0, 0, pack.archive_size_bytes());
             ui.set_sound_library_status("".into());
             ui.set_sound_library_status_is_error(false);
             ui.set_sound_library_retry_id("".into());

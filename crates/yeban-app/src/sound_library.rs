@@ -93,11 +93,39 @@ pub struct CatalogPack {
     /// 包版本（显示用字符串）。
     pub version: String,
     /// 归档字节数（目录里的 `sizeBytes`；下载后逐字节对账）。
+    ///
+    /// ⚠ 内置 git 形音源例外：见 [`CatalogPack::is_unpacked_total`]——那时这里是
+    /// 解压后总量，只供目录行显示「解压后约 X」用，不可当下载总量 / 对账口径用。
     pub size_bytes: u64,
     /// 归档的 SHA-256（64 位十六进制；下载后逐字节对账）。
     pub sha256: String,
     /// 归档直链。
     pub url: String,
+}
+
+impl CatalogPack {
+    /// `size_bytes` 是不是**解压后**总量（而非归档字节数）。
+    ///
+    /// 内置 git 形音源（无上游 SHA-256、走 GitHub commit 归档直链）没有登记压缩
+    /// 大小：`builtin_catalog()` 把登记表的解压后总量填进 `size_bytes`，只供目录行
+    /// 显示「解压后约 X」用。解压后总量 ⛔ 不是下载总量：拿它当下载总量会低估
+    /// 百分比（压缩归档比解压后小），且下载中途一旦拿到真实总量读数会从
+    /// 「已下 0 / 6.0 MiB」翻回「总量未知」（ISS-MXFP3GQK-235C7F）。
+    #[must_use]
+    pub fn is_unpacked_total(&self) -> bool {
+        self.sha256.is_empty() && self.url.contains("/archive/")
+    }
+
+    /// 可当下载总量用的归档字节数：是归档字节数时返回 `Some`，是解压后总量
+    /// 或未登记时返回 `None`（调用方保留「总量未知」）。
+    #[must_use]
+    pub fn archive_size_bytes(&self) -> Option<u64> {
+        if self.is_unpacked_total() {
+            None
+        } else {
+            (self.size_bytes > 0).then_some(self.size_bytes)
+        }
+    }
 }
 
 /// 一份解析好的目录。
@@ -1255,7 +1283,28 @@ pub fn done_of(downloaded: u64, total: Option<u64>) -> String {
     }
 }
 
-/// 一次下载的完整读数（判据 2 的**唯一**口径）。
+/// 剩余时间读数（总量与速率都已知、且还没下完时才有；`None` = 不显示）。
+///
+/// 口径：剩余字节 / 最近速率（整数秒，向下取整）；不足 1 分钟写「剩余约 N 秒」，
+/// 1 分钟以上写「剩余约 M 分 S 秒」，1 小时以上写「剩余约 H 小时 M 分」。
+/// 速率是两次进度回调之间的滑动采样，抖动时 ETA 只作参考，不承诺精确。
+#[must_use]
+pub fn format_eta_remaining(done: u64, total: u64, bytes_per_sec: u64) -> Option<String> {
+    if total == 0 || bytes_per_sec == 0 || done >= total {
+        return None;
+    }
+    let secs = (total - done) / bytes_per_sec;
+    Some(if secs < 60 {
+        crate::trf!("剩余约 {} 秒", secs)
+    } else if secs < 3600 {
+        crate::trf!("剩余约 {} 分 {} 秒", secs / 60, secs % 60)
+    } else {
+        crate::trf!("剩余约 {} 小时 {} 分", secs / 3600, (secs % 3600) / 60)
+    })
+}
+
+/// 一次下载的完整读数（判据 2 的**唯一**口径）。总量与速率都已知时末尾追加
+/// 剩余时间（[`format_eta_remaining`]）；总量未知时不编造 ETA。
 #[must_use]
 pub fn format_pack_download_readout(
     index: Option<(usize, usize)>,
@@ -1266,7 +1315,7 @@ pub fn format_pack_download_readout(
     total: Option<u64>,
     bytes_per_sec: Option<u64>,
 ) -> String {
-    let mut parts: Vec<String> = Vec::with_capacity(6);
+    let mut parts: Vec<String> = Vec::with_capacity(7);
     if let Some((current, count)) = index {
         parts.push(format!("第 {current} / {count} 个"));
     }
@@ -1292,6 +1341,12 @@ pub fn format_pack_download_readout(
     }
     if let Some(rate) = bytes_per_sec.filter(|rate| *rate > 0) {
         parts.push(format!("{}/s", format_size(rate)));
+    }
+    if let Some(total) = total.filter(|total| *total > 0)
+        && let Some(rate) = bytes_per_sec.filter(|rate| *rate > 0)
+        && let Some(eta) = format_eta_remaining(done, total, rate)
+    {
+        parts.push(eta);
     }
     parts.join(" · ")
 }

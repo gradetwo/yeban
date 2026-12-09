@@ -4575,3 +4575,12 @@ msgstr "Inserir delay ping-pong na faixa atual"
 
 msgid "+ 乒乓延迟 Delay"
 msgstr "+ Delay ping-pong"
+
+msgid "剩余约 {} 秒"
+msgstr "restam cerca de {} s"
+
+msgid "剩余约 {} 分 {} 秒"
+msgstr "restam cerca de {} min {} s"
+
+msgid "剩余约 {} 小时 {} 分"
+msgstr "restam cerca de {} h {} min"
