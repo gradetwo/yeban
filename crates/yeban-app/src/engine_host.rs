@@ -2902,7 +2902,7 @@ impl EngineHost {
         let span = plan.end_tick - plan.start_tick;
         let target = plan.start_tick + (reading.position_ticks - plan.end_tick) % span;
         self.loop_wrap_from = Some(reading.position_ticks);
-        let _ = self.seek(target);
+        let _ = self.seek_nonblocking(target);
     }
 
     /// 心跳：把**写者侧**要做的事做完（电平读数 ＋ 快照退役回收 ＋ 循环回卷判定）。
