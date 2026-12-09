@@ -37616,29 +37616,65 @@ pub fn clipboard_copy_from_context(ui: &MainWindow, project: &yeban_model::Yeban
     ok
 }
 
-/// 菜单/快捷键共用的粘贴派发：音符选区或音符剪贴板存在 ⇒ 音符；否则片段。
+/// 粘贴走音符分支还是片段分支（T-FIX-2015984，ISS-MXFM3IFC-B0727C）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PasteRoute {
+    /// 粘贴音符剪贴板里的音符。
+    Notes,
+    /// 粘贴片段剪贴板里的片段。
+    Clip,
+}
+
+/// 粘贴分支的**唯一判据**（纯函数，T-FIX-2015984）：音符分支只有在其剪贴板
+/// 非空时才能粘出东西；旧口径仅凭“卷帘里有音符选区”就进音符分支，剪贴板
+/// 为空时会直接失败返回、永远够不着片段粘贴——Ctrl+V 在片段已复制时仍无
+/// 效果。选区不参与本判据：无选区但音符剪贴板非空时仍走音符分支（既有行
+/// 为），有选区但音符剪贴板为空时一律回落片段分支。
+#[must_use]
+pub fn paste_route(note_clipboard_non_empty: bool) -> PasteRoute {
+    if note_clipboard_non_empty {
+        PasteRoute::Notes
+    } else {
+        PasteRoute::Clip
+    }
+}
+
+#[cfg(test)]
+mod paste_route_tests {
+    use super::{PasteRoute, paste_route};
+
+    #[test]
+    fn empty_note_clipboard_always_falls_back_to_clip_paste() {
+        // ISS-MXFM3IFC-B0727C：仅有音符选区、音符剪贴板为空时，Ctrl+V 不得
+        // 直接失败，必须回落片段粘贴。
+        assert_eq!(paste_route(false), PasteRoute::Clip);
+    }
+
+    #[test]
+    fn non_empty_note_clipboard_takes_note_branch() {
+        assert_eq!(paste_route(true), PasteRoute::Notes);
+    }
+}
+
+/// 菜单/快捷键共用的粘贴派发：音符剪贴板非空 ⇒ 音符；否则片段
+/// （T-FIX-2015984：仅有音符选区、音符剪贴板为空时回落片段，不再直接失败）。
 pub fn clipboard_paste_from_context(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
 ) -> bool {
-    let note_context = selected_note_ids_for_ops(ui).is_some() || note_clipboard_has_content();
-    if !note_context {
-        let ok = clipboard_paste(ui, port, project);
-        report_clipboard(ui, ClipboardVerb::Paste, ok);
-        return ok;
+    if paste_route(note_clipboard_has_content()) == PasteRoute::Notes {
+        let count = clipboard_paste_notes(ui, port, project);
+        if count > 0 {
+            report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+        } else {
+            report_note_paste_failure(ui, note_paste_failure_reason(project, ui));
+        }
+        return count > 0;
     }
-    if !note_clipboard_has_content() {
-        report_note_paste_failure(ui, NotePasteFailure::ClipboardEmpty);
-        return false;
-    }
-    let count = clipboard_paste_notes(ui, port, project);
-    if count > 0 {
-        report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
-    } else {
-        report_note_paste_failure(ui, note_paste_failure_reason(project, ui));
-    }
-    count > 0
+    let ok = clipboard_paste(ui, port, project);
+    report_clipboard(ui, ClipboardVerb::Paste, ok);
+    ok
 }
 
 /// 菜单/快捷键共用的剪切派发：与复制同一选区口径（音符优先，空选回落片段）。
@@ -37868,8 +37904,6 @@ pub fn report_note_clipboard(ui: &MainWindow, verb: NoteClipboardVerb, count: us
 /// ⭐ T-FIX-970：音符粘贴失败的可诊断原因（⛔ 不再把两件事合并成一句）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NotePasteFailure {
-    /// 音符剪贴板为空（没有可粘的音符）。
-    ClipboardEmpty,
     /// 没有选中可粘贴的 MIDI 片段。
     NoTargetClip,
     /// 播放头不在选中片段的 `[start, end)` 内 —— 给一键定位入口。
@@ -37882,7 +37916,6 @@ pub enum NotePasteFailure {
 #[must_use]
 pub fn note_paste_failure_text(reason: NotePasteFailure) -> &'static str {
     match reason {
-        NotePasteFailure::ClipboardEmpty => "剪贴板为空：先在卷帘里选中音符再按 Ctrl+C 复制",
         NotePasteFailure::NoTargetClip => "未选中 MIDI 片段：先在卷帘里选中一个 MIDI 片段再粘贴",
         NotePasteFailure::PlayheadOutsideClip => {
             "播放头不在选中的 MIDI 片段内：点「定位到片段起点」后即可粘贴"
@@ -47928,24 +47961,20 @@ fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     if !port.has_project() {
         return false;
     }
-    let note_context = selected_note_ids_for_ops(ui).is_some() || note_clipboard_has_content();
-    if !note_context {
-        let ok = clipboard_paste_clip_from_port(ui, port);
-        report_clipboard(ui, ClipboardVerb::Paste, ok);
-        return ok;
+    if paste_route(note_clipboard_has_content()) == PasteRoute::Notes {
+        let count = clipboard_paste_notes_from_port(ui, port);
+        if count > 0 {
+            report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+        } else if let Some(reason) =
+            port.with_project(|project| note_paste_failure_reason(project, ui))
+        {
+            report_note_paste_failure(ui, reason);
+        }
+        return count > 0;
     }
-    if !note_clipboard_has_content() {
-        report_note_paste_failure(ui, NotePasteFailure::ClipboardEmpty);
-        return false;
-    }
-    let count = clipboard_paste_notes_from_port(ui, port);
-    if count > 0 {
-        report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
-    } else if let Some(reason) = port.with_project(|project| note_paste_failure_reason(project, ui))
-    {
-        report_note_paste_failure(ui, reason);
-    }
-    count > 0
+    let ok = clipboard_paste_clip_from_port(ui, port);
+    report_clipboard(ui, ClipboardVerb::Paste, ok);
+    ok
 }
 
 fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
