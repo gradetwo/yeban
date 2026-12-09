@@ -15667,6 +15667,9 @@ pub trait OpenProjectRuntime {
         project_dir: Option<&std::path::Path>,
         source_path: Option<&std::path::Path>,
     ) -> Result<(), String>;
+
+    /// 在 `open_archive` 之前灌入后台线程预解码好的 SFZ / 音频素材，避免 UI 线程阻塞。
+    fn install_prewarmed_assets(&self, _prewarmed: crate::engine_host::PrewarmedProjectAssets) {}
 }
 
 /// 换工程之后**装配方最后一跳**的签名：`(ui, 新落点, 新投影)`。
@@ -15768,9 +15771,24 @@ impl OpenProjectRuntime for PortOpenProject {
         self.open_archive_runtime(ui, label, archive, project_dir, source_path)
             .map(|_| ())
     }
+
+    fn install_prewarmed_assets(&self, prewarmed: crate::engine_host::PrewarmedProjectAssets) {
+        PortOpenProject::install_prewarmed_assets(self, prewarmed);
+    }
 }
 
 impl PortOpenProject {
+    /// 将后台线程预解码好的 SFZ 摊平表与音频素材灌入生产引擎缓存，使 `reload` 直接命中。
+    pub fn install_prewarmed_assets(&self, prewarmed: crate::engine_host::PrewarmedProjectAssets) {
+        if prewarmed.is_empty() {
+            return;
+        }
+        if let Some(production) = self.production.as_ref() {
+            let engine = production.borrow().engine_handle();
+            engine.borrow_mut().install_prewarmed_assets(prewarmed);
+        }
+    }
+
     /// ⭐ **「打开一份已经在手里的归档」**（line/startup-chooser 补的
     pub fn open_archive_runtime(
         &self,
@@ -16026,6 +16044,7 @@ struct OpenProjectLoadContext {
 pub struct OpenProjectLoadState {
     in_flight: std::sync::Arc<std::sync::atomic::AtomicBool>,
     slot: std::sync::Arc<std::sync::Mutex<Option<OpenProjectLoadOutcome>>>,
+    prewarmed: std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
     worker: std::sync::Arc<std::sync::Mutex<Option<std::thread::JoinHandle<()>>>>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     progress: std::sync::Arc<std::sync::Mutex<OpenProjectLoadProgress>>,
@@ -16043,6 +16062,9 @@ impl OpenProjectLoadState {
         }
         if let Ok(mut slot) = self.slot.lock() {
             *slot = None;
+        }
+        if let Ok(mut prewarmed) = self.prewarmed.lock() {
+            *prewarmed = None;
         }
         if let Ok(mut progress) = self.progress.lock() {
             *progress = OpenProjectLoadProgress::default();
@@ -16101,6 +16123,18 @@ impl OpenProjectLoadState {
             .ok()
             .map(|progress| progress.clone())
             .unwrap_or_default()
+    }
+
+    /// 存入后台线程预解码好的 SFZ / 音频资产（**工作线程**调，须在 `finish` 之前）。
+    pub(crate) fn set_prewarmed(&self, assets: crate::engine_host::PrewarmedProjectAssets) {
+        if let Ok(mut slot) = self.prewarmed.lock() {
+            *slot = Some(assets);
+        }
+    }
+
+    /// 取出后台线程预解码好的资产（UI 线程排空时调）。
+    pub(crate) fn take_prewarmed(&self) -> Option<crate::engine_host::PrewarmedProjectAssets> {
+        self.prewarmed.lock().ok().and_then(|mut slot| slot.take())
     }
 
     /// 交回一次结果（**工作线程**调）：放进槽、松开单飞位。
@@ -16520,6 +16554,9 @@ pub fn apply_pending_open_project(
     let mut compatibility_notice: Option<String> = None;
     let (receipt, ok) = match outcome {
         OpenProjectLoadOutcome::Loaded(document) => {
+            if let Some(prewarmed) = state.take_prewarmed() {
+                runtime.install_prewarmed_assets(prewarmed);
+            }
             let label = path.display().to_string();
             compatibility_notice = crate::open::open_compatibility_notice(
                 &document.archive.project,
@@ -16749,7 +16786,27 @@ fn begin_startup_open(
                 OpenProjectLoadOutcome::Cancelled
             } else {
                 match loaded {
-                    Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
+                    Ok(Some(document)) => {
+                        if matches!(via, StartupOpenVia::Demo) {
+                            let _ = crate::builtin_sounds::load_builtin_sounds();
+                        }
+                        if worker_state.cancel_requested() {
+                            OpenProjectLoadOutcome::Cancelled
+                        } else {
+                            let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                                &document.archive.project,
+                                &document.archive.assets,
+                                path.parent(),
+                                &|| worker_state.cancel_requested(),
+                            );
+                            if worker_state.cancel_requested() {
+                                OpenProjectLoadOutcome::Cancelled
+                            } else {
+                                worker_state.set_prewarmed(prewarmed);
+                                OpenProjectLoadOutcome::Loaded(Box::new(document))
+                            }
+                        }
+                    }
                     Ok(None) => OpenProjectLoadOutcome::Cancelled,
                     Err(error) => OpenProjectLoadOutcome::Failed(
                         crate::open::open_failure_message_in(&path, &error, current_language()),
@@ -16810,16 +16867,27 @@ fn apply_startup_open_result(
             report_pending_settings_warnings(ui);
         }
     };
+    let prewarmed = state.take_prewarmed();
     match outcome {
         OpenProjectLoadOutcome::Loaded(document) => {
             let archive = document.archive;
             let label = display.clone();
             let result = match request.via {
-                StartupOpenVia::Template => untitled
-                    .open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
-                    .map(|_| ()),
+                StartupOpenVia::Template => {
+                    if let Some(prewarmed) = prewarmed {
+                        untitled.install_prewarmed_assets(prewarmed);
+                    }
+                    untitled
+                        .open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
+                        .map(|_| DemoOpenOutcome::Opened)
+                }
                 StartupOpenVia::Recent | StartupOpenVia::File => {
-                    titled.open_archive(ui, &label, archive, path.parent(), Some(&path))
+                    if let Some(prewarmed) = prewarmed {
+                        titled.install_prewarmed_assets(prewarmed);
+                    }
+                    titled
+                        .open_archive(ui, &label, archive, path.parent(), Some(&path))
+                        .map(|()| DemoOpenOutcome::Opened)
                 }
                 StartupOpenVia::Demo => {
                     let mut archive = archive;
@@ -16834,11 +16902,12 @@ fn apply_startup_open_result(
                         archive,
                         path.parent().map(std::path::Path::to_path_buf),
                         Some(path.clone()),
+                        prewarmed,
                     )
                 }
             };
             match result {
-                Ok(()) => {
+                Ok(DemoOpenOutcome::Opened) => {
                     if request.via.is_titled() {
                         crate::settings::record_recent_project(
                             &path,
@@ -16861,6 +16930,10 @@ fn apply_startup_open_result(
                     if request.via.is_titled() {
                         report_pending_settings_warnings(ui);
                     }
+                }
+                Ok(DemoOpenOutcome::DownloadingSounds) => {
+                    // 缺内置音源正在弹窗补装：保持启动器打开让 `demo-sound-open` 面板可见，
+                    // 等音源全部下完再由 `apply_demo_sound_event` 收尾并关闭启动器。
                 }
                 Err(message) => fail(ui, &message, request.via),
             }
@@ -17117,7 +17190,20 @@ fn begin_open_project(
                 OpenProjectLoadOutcome::Cancelled
             } else {
                 match loaded {
-                    Ok(Some(document)) => OpenProjectLoadOutcome::Loaded(Box::new(document)),
+                    Ok(Some(document)) => {
+                        let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                            &document.archive.project,
+                            &document.archive.assets,
+                            path.parent(),
+                            &|| worker_state.cancel_requested(),
+                        );
+                        if worker_state.cancel_requested() {
+                            OpenProjectLoadOutcome::Cancelled
+                        } else {
+                            worker_state.set_prewarmed(prewarmed);
+                            OpenProjectLoadOutcome::Loaded(Box::new(document))
+                        }
+                    }
                     Ok(None) => OpenProjectLoadOutcome::Cancelled,
                     Err(error) => OpenProjectLoadOutcome::Failed(
                         crate::open::open_failure_message_in(&path, &error, current_language()),
@@ -18440,13 +18526,16 @@ fn apply_demo_download_event(
         ) {
             *open_after_download.borrow_mut() = None;
             ui.set_startup_open_status("demo 已下载，正在打开…".into());
-            ui.set_startup_open_loading(true);
             ui.invoke_startup_entry_activated(entry_index as i32);
-            if ui.get_startup_chooser_open() {
-                ui.set_startup_open_loading(false);
-            }
         }
     }
+}
+
+/// demo 打开预检的结果：立即打开了工程，还是留驻启动器等待缺音源补装。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DemoOpenOutcome {
+    Opened,
+    DownloadingSounds,
 }
 
 /// ⭐ T-FIX-2005006：demo 工程打开前补装音源时，工作线程交回 UI 线程的一条事件。
@@ -18458,6 +18547,8 @@ enum DemoSoundEvent {
         received: u64,
         total: Option<u64>,
     },
+    /// 全部音源包已装完，工作线程正在后台预解码 SFZ 采样。
+    Prewarming,
     /// 当前包装好了，可以进下一件。
     PackDone { pack_index: usize },
     /// 下载 / 安装失败（响亮，不许静默跳过）。
@@ -18472,21 +18563,23 @@ struct DemoPendingOpen {
     archive: Option<yeban_model::container::ProjectArchive>,
     project_dir: Option<std::path::PathBuf>,
     source_path: Option<std::path::PathBuf>,
+    prewarmed: Option<crate::engine_host::PrewarmedProjectAssets>,
     packs: Vec<crate::demo_sounds::NeededPack>,
     next: usize,
 }
 
-/// 音源补装的三份共享状态（全部由 UI 线程持有；工作线程只碰队列与控制句柄）。
+/// 音源补装的共享状态（UI 线程持有；工作线程只碰队列、预热槽与控制句柄）。
 struct DemoSoundWire {
     pending: Rc<RefCell<Option<DemoPendingOpen>>>,
     /// 当前包的取消句柄（跨线程）；无下载在跑时为 `None`。
     control: Rc<RefCell<Option<crate::sound_library::DownloadControl>>>,
     events: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoSoundEvent>>>,
+    prewarmed: std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
     catalog: Rc<Vec<crate::builtin_sounds::BuiltinSound>>,
     roots: crate::sound_library::SoundRoots,
 }
 
-/// 懒建 [`DemoSoundWire`]：清单 8.7 MB，没点 demo 就不该付解析成本。
+/// 懒建 [`DemoSoundWire`]：清单 8.7 MB，没点 demo 就不该付解析成本（demo 路径已在后台预热进 OnceLock）。
 fn demo_sound_wire(
     cell: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
 ) -> Result<Rc<DemoSoundWire>, String> {
@@ -18499,6 +18592,7 @@ fn demo_sound_wire(
         pending: Rc::new(RefCell::new(None)),
         control: Rc::new(RefCell::new(None)),
         events: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
+        prewarmed: std::sync::Arc::new(std::sync::Mutex::new(None)),
         catalog: Rc::new(catalog),
         roots: crate::sound_library::SoundRoots::production(),
     });
@@ -18529,17 +18623,28 @@ fn demo_sound_progress_line(
 
 /// 起下一件（或发现全部完成时请求排空去收尾）。
 fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
-    let (index, pack, control) = {
+    let (index, pack, control, final_prewarm) = {
         let pending = wire.pending.borrow();
         let pending = some_or_return!(pending.as_ref());
         let Some(pack) = pending.packs.get(pending.next).cloned() else {
             ui.invoke_startup_demo_sound_drain_requested();
             return;
         };
+        let is_last = pending.next + 1 >= pending.packs.len();
+        let final_prewarm = if is_last {
+            pending.archive.as_ref().map(|archive| {
+                let (engine_hz, specs) =
+                    crate::engine_host::EngineHost::extract_sfz_prewarm_specs(&archive.project);
+                (engine_hz, specs, pending.project_dir.clone())
+            })
+        } else {
+            None
+        };
         (
             pending.next,
             pack,
             crate::sound_library::DownloadControl::new(),
+            final_prewarm,
         )
     };
     let Some(sound) = wire.catalog.iter().find(|s| s.id == pack.id).cloned() else {
@@ -18554,12 +18659,16 @@ fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
         return;
     };
     *wire.control.borrow_mut() = Some(control.clone());
+    if let Ok(mut slot) = wire.prewarmed.lock() {
+        *slot = None;
+    }
     ui.set_startup_demo_sound_failed(false);
     ui.set_startup_demo_sound_error("".into());
     ui.set_startup_demo_sound_progress(demo_sound_progress_line(wire, index, 0, None).into());
 
     let roots = wire.roots.clone();
     let events = std::sync::Arc::clone(&wire.events);
+    let prewarmed_slot = std::sync::Arc::clone(&wire.prewarmed);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let mut notes = crate::sound_library::DownloadNotes::default();
@@ -18580,20 +18689,50 @@ fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
                             total,
                         });
                     }
+                    let _ = weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_startup_demo_sound_drain_requested();
+                    });
                 }
             },
         );
         let event = match result {
-            Ok(_) => DemoSoundEvent::PackDone { pack_index: index },
+            Ok(_) => {
+                if let Some((engine_hz, specs, project_dir)) = final_prewarm
+                    && !specs.is_empty()
+                {
+                    if let Ok(mut queue) = events.lock() {
+                        queue.push_back(DemoSoundEvent::Prewarming);
+                    }
+                    let _ = weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_startup_demo_sound_drain_requested();
+                    });
+                    let prewarmed = crate::engine_host::EngineHost::prewarm_sfz_specs(
+                        &specs,
+                        engine_hz,
+                        project_dir.as_deref(),
+                        &|| control.signal() == crate::sound_library::DownloadSignal::Cancel,
+                    );
+                    if control.signal() == crate::sound_library::DownloadSignal::Cancel {
+                        DemoSoundEvent::Cancelled
+                    } else {
+                        if let Ok(mut slot) = prewarmed_slot.lock() {
+                            *slot = Some(prewarmed);
+                        }
+                        DemoSoundEvent::PackDone { pack_index: index }
+                    }
+                } else {
+                    DemoSoundEvent::PackDone { pack_index: index }
+                }
+            }
             Err(crate::sound_library::SoundError::Cancelled) => DemoSoundEvent::Cancelled,
             Err(error) => DemoSoundEvent::Failed(error.message()),
         };
         if let Ok(mut queue) = events.lock() {
             queue.push_back(event);
         }
-        if let Some(ui) = weak.upgrade() {
+        let _ = weak.upgrade_in_event_loop(|ui| {
             ui.invoke_startup_demo_sound_drain_requested();
-        }
+        });
     });
 }
 
@@ -18626,6 +18765,7 @@ fn demo_sound_receipt(ui: &MainWindow, started: std::time::Instant, fields: &[St
 }
 
 /// ⭐ T-FIX-2005006：demo 打开前的音源预检。
+#[allow(clippy::too_many_arguments)]
 fn open_demo_with_sound_precheck(
     ui: &MainWindow,
     untitled: &Rc<PortOpenProject>,
@@ -18634,11 +18774,15 @@ fn open_demo_with_sound_precheck(
     archive: yeban_model::container::ProjectArchive,
     project_dir: Option<std::path::PathBuf>,
     source_path: Option<std::path::PathBuf>,
-) -> Result<(), String> {
+    prewarmed: Option<crate::engine_host::PrewarmedProjectAssets>,
+) -> Result<DemoOpenOutcome, String> {
     let started = std::time::Instant::now();
     let wire = match demo_sound_wire(cell) {
         Ok(wire) => wire,
         Err(reason) => {
+            if let Some(prewarmed) = prewarmed {
+                untitled.install_prewarmed_assets(prewarmed);
+            }
             untitled.open_archive_runtime(
                 ui,
                 &label,
@@ -18646,7 +18790,7 @@ fn open_demo_with_sound_precheck(
                 project_dir.as_deref(),
                 source_path.as_deref(),
             )?;
-            ui.set_startup_chooser_open(false);
+            close_startup_chooser(ui);
             let fields = vec![
                 "outcome=degraded".to_owned(),
                 "via=demo".to_owned(),
@@ -18654,7 +18798,7 @@ fn open_demo_with_sound_precheck(
                 format!("demo-sound-download=unavailable reason={reason}"),
             ];
             demo_sound_receipt(ui, started, &fields, false);
-            return Ok(());
+            return Ok(DemoOpenOutcome::Opened);
         }
     };
     let packs = crate::demo_sounds::plan_for_project(
@@ -18664,6 +18808,9 @@ fn open_demo_with_sound_precheck(
         &wire.roots,
     );
     if packs.is_empty() {
+        if let Some(prewarmed) = prewarmed {
+            untitled.install_prewarmed_assets(prewarmed);
+        }
         untitled.open_archive_runtime(
             ui,
             &label,
@@ -18671,7 +18818,7 @@ fn open_demo_with_sound_precheck(
             project_dir.as_deref(),
             source_path.as_deref(),
         )?;
-        ui.set_startup_chooser_open(false);
+        close_startup_chooser(ui);
         let fields = vec![
             "outcome=ok".to_owned(),
             "via=demo".to_owned(),
@@ -18680,7 +18827,7 @@ fn open_demo_with_sound_precheck(
             format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
         ];
         demo_sound_receipt(ui, started, &fields, true);
-        return Ok(());
+        return Ok(DemoOpenOutcome::Opened);
     }
     let pack_count = packs.len();
     let known_bytes: u64 = packs.iter().map(|pack| pack.bytes).sum();
@@ -18690,6 +18837,7 @@ fn open_demo_with_sound_precheck(
         archive: Some(archive),
         project_dir,
         source_path,
+        prewarmed,
         packs,
         next: 0,
     });
@@ -18708,7 +18856,7 @@ fn open_demo_with_sound_precheck(
         format!("source={label}"),
     ];
     demo_sound_receipt(ui, started, &fields, true);
-    Ok(())
+    Ok(DemoOpenOutcome::DownloadingSounds)
 }
 
 /// 在 UI 线程消化一条音源补装事件（终态才换工程 / 收面板）。
@@ -18730,6 +18878,9 @@ fn apply_demo_sound_event(
                 ui.set_startup_demo_sound_progress(line.into());
             }
         }
+        DemoSoundEvent::Prewarming => {
+            ui.set_startup_demo_sound_progress("音源已就绪，正在预加载采样…".into());
+        }
         DemoSoundEvent::PackDone { pack_index } => {
             *wire.control.borrow_mut() = None;
             let finished = {
@@ -18745,13 +18896,20 @@ fn apply_demo_sound_event(
                 demo_sound_start_next(ui, wire);
                 return;
             }
-            let pending = some_or_return!(wire.pending.borrow_mut().take());
+            let mut pending = some_or_return!(wire.pending.borrow_mut().take());
+            let mut merged = pending.prewarmed.take().unwrap_or_default();
+            if let Some(fresh) = wire.prewarmed.lock().ok().and_then(|mut slot| slot.take()) {
+                merged.merge(fresh);
+            }
+            if !merged.is_empty() {
+                untitled.install_prewarmed_assets(merged);
+            }
             ui.set_startup_demo_sound_open(false);
             let pack_count = pending.packs.len();
             let label = pending.label.clone();
             match demo_sound_open_pending(ui, untitled, pending) {
                 Ok(()) => {
-                    ui.set_startup_chooser_open(false);
+                    close_startup_chooser(ui);
                     let fields = vec![
                         "outcome=ok".to_owned(),
                         "via=demo".to_owned(),
@@ -19103,14 +19261,17 @@ fn wire_startup_chooser_with_scan(
         ui.on_startup_demo_sound_manual(move || {
             let ui = try_upgrade_ui!(weak);
             let wire = some_or_return!(state_manual.borrow().clone());
-            let pending = some_or_return!(wire.pending.borrow_mut().take());
+            let mut pending = some_or_return!(wire.pending.borrow_mut().take());
+            if let Some(prewarmed) = pending.prewarmed.take() {
+                untitled_manual.install_prewarmed_assets(prewarmed);
+            }
             ui.set_startup_demo_sound_open(false);
             ui.set_startup_demo_sound_failed(false);
             ui.set_startup_demo_sound_error("".into());
             let label = pending.label.clone();
             match demo_sound_open_pending(&ui, &untitled_manual, pending) {
                 Ok(()) => {
-                    ui.set_startup_chooser_open(false);
+                    close_startup_chooser(&ui);
                     let fields = vec![
                         "outcome=ok".to_owned(),
                         "via=demo-sound-manual".to_owned(),
