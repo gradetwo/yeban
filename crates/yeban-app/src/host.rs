@@ -7457,6 +7457,9 @@ pub fn wire_audio_settings(
                 entry.clone()
             };
             state.borrow_mut().input_name = name.clone();
+            // T-FIX-2015996：受控字段先落到用户刚点的下标；只写 settings.json
+            // 而不同步 UI，会让字段保持旧设备直到关面板重开。
+            ui.set_audio_input_device_index(index);
             crate::settings::save_audio_devices(
                 production.borrow().audio_output_device(),
                 name.as_deref(),
