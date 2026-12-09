@@ -4389,3 +4389,30 @@ msgstr "Projet {} · Périphérique {}"
 
 msgid "未接线"
 msgstr "Non connecté"
+
+msgid "力度不能为空：请输入 0–127 的整数"
+msgstr "La vélocité ne peut pas être vide : saisissez un entier de 0 à 127"
+
+msgid "力度必须是 0–127 的整数：收到 {}"
+msgstr "La vélocité doit être un entier de 0 à 127 : reçu {}"
+
+msgid "力度必须在 0–127 之间：收到 {}"
+msgstr "La vélocité doit être comprise entre 0 et 127 : reçu {}"
+
+msgid "ticks_per_pixel 不能为 0"
+msgstr "ticks_per_pixel ne peut pas être 0"
+
+msgid "拍号分母不能为 0"
+msgstr "Le dénominateur de la signature rythmique ne peut pas être 0"
+
+msgid "已编译"
+msgstr "Compilé"
+
+msgid "未编译"
+msgstr "Non compilé"
+
+msgid "{} 已写出: {}（{} 帧 / {} Hz / {} 声道 / {} bit / {} 字节 / 音源 {} / digest {}）"
+msgstr "{} écrit : {} ({} trames / {} Hz / {} canaux / {} bit / {} octets / source {} / digest {})"
+
+msgid "跳过 {} 条音频片段；原因: {}"
+msgstr "{} clips audio ignorés ; raison : {}"

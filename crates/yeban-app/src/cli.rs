@@ -76,10 +76,14 @@ pub const UI_MCP_HTTP_FEATURE: &str = "ui-mcp-http";
 
 /// `--enable-ui-mcp-http` 在**本次构建**里的编译状态，供 `--help` 直接打印。
 #[cfg(feature = "ui-mcp-http")]
-pub const UI_MCP_HTTP_BUILD_STATUS: &str = "已编译";
+pub fn ui_mcp_http_build_status() -> String {
+    crate::tr!("已编译")
+}
 /// 默认 / nightly 构建：UI 控制面没有编译进来（`--help` 必须直说）。
 #[cfg(not(feature = "ui-mcp-http"))]
-pub const UI_MCP_HTTP_BUILD_STATUS: &str = "未编译";
+pub fn ui_mcp_http_build_status() -> String {
+    crate::tr!("未编译")
+}
 
 /// UI 控制面的端点路径（权威定义在 `yeban-ui-mcp` 的 `transport::UI_MCP_PATH`）。
 pub const UI_MCP_PATH: &str = "/ui-mcp";
@@ -872,7 +876,7 @@ pub fn usage_text() -> String {
         mcp_env = MCP_HTTP_ENV,
         ui_mcp_switch = UI_MCP_HTTP_SWITCH,
         ui_mcp_feature = UI_MCP_HTTP_FEATURE,
-        ui_mcp_build_status = UI_MCP_HTTP_BUILD_STATUS,
+        ui_mcp_build_status = ui_mcp_http_build_status(),
         ui_mcp_path = UI_MCP_PATH,
         mcp_switch = MCP_HTTP_SWITCH,
         als_feature = ALS_EXPORT_FEATURE,

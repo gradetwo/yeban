@@ -4389,3 +4389,30 @@ msgstr "Projeto {} · Dispositivo {}"
 
 msgid "未接线"
 msgstr "Não conectado"
+
+msgid "力度不能为空：请输入 0–127 的整数"
+msgstr "A velocidade não pode ficar vazia: insira um número inteiro de 0 a 127"
+
+msgid "力度必须是 0–127 的整数：收到 {}"
+msgstr "A velocidade deve ser um número inteiro de 0 a 127: recebido {}"
+
+msgid "力度必须在 0–127 之间：收到 {}"
+msgstr "A velocidade deve estar entre 0 e 127: recebido {}"
+
+msgid "ticks_per_pixel 不能为 0"
+msgstr "ticks_per_pixel não pode ser 0"
+
+msgid "拍号分母不能为 0"
+msgstr "O denominador da fórmula de compasso não pode ser 0"
+
+msgid "已编译"
+msgstr "Compilado"
+
+msgid "未编译"
+msgstr "Não compilado"
+
+msgid "{} 已写出: {}（{} 帧 / {} Hz / {} 声道 / {} bit / {} 字节 / 音源 {} / digest {}）"
+msgstr "{} gravado: {} ({} quadros / {} Hz / {} canais / {} bit / {} bytes / fonte {} / digest {})"
+
+msgid "跳过 {} 条音频片段；原因: {}"
+msgstr "{} clipes de áudio ignorados; motivo: {}"

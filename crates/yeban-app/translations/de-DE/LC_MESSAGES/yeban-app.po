@@ -4389,3 +4389,30 @@ msgstr "Projekt {} · Gerät {}"
 
 msgid "未接线"
 msgstr "Nicht verbunden"
+
+msgid "力度不能为空：请输入 0–127 的整数"
+msgstr "Die Anschlagstärke darf nicht leer sein: Geben Sie eine Ganzzahl von 0 bis 127 ein"
+
+msgid "力度必须是 0–127 的整数：收到 {}"
+msgstr "Die Anschlagstärke muss eine Ganzzahl von 0 bis 127 sein: erhalten {}"
+
+msgid "力度必须在 0–127 之间：收到 {}"
+msgstr "Die Anschlagstärke muss zwischen 0 und 127 liegen: erhalten {}"
+
+msgid "ticks_per_pixel 不能为 0"
+msgstr "ticks_per_pixel darf nicht 0 sein"
+
+msgid "拍号分母不能为 0"
+msgstr "Der Nenner der Taktart darf nicht 0 sein"
+
+msgid "已编译"
+msgstr "Kompiliert"
+
+msgid "未编译"
+msgstr "Nicht kompiliert"
+
+msgid "{} 已写出: {}（{} 帧 / {} Hz / {} 声道 / {} bit / {} 字节 / 音源 {} / digest {}）"
+msgstr "{} geschrieben: {} ({} Frames / {} Hz / {} Kanäle / {} Bit / {} Bytes / Quelle {} / Digest {})"
+
+msgid "跳过 {} 条音频片段；原因: {}"
+msgstr "{} Audioclips übersprungen; Grund: {}"

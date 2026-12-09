@@ -605,7 +605,7 @@ pub enum BridgeError {
 impl fmt::Display for BridgeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ZeroTicksPerPixel => formatter.write_str("ticks_per_pixel 不能为 0"),
+            Self::ZeroTicksPerPixel => formatter.write_str(&crate::tr!("ticks_per_pixel 不能为 0")),
             Self::TickOverflow { start_tick } => write!(
                 formatter,
                 "起始 tick {start_tick} 与 duration_ticks 相加越过 u64::MAX"
@@ -616,7 +616,9 @@ impl fmt::Display for BridgeError {
             Self::TickBackOverflow { px } => {
                 write!(formatter, "像素 {px} 换算回 tick 时越过 u64::MAX")
             }
-            Self::ZeroTimeSignatureDenominator => formatter.write_str("拍号分母不能为 0"),
+            Self::ZeroTimeSignatureDenominator => {
+                formatter.write_str(&crate::tr!("拍号分母不能为 0"))
+            }
             Self::BarLengthOverflow => formatter.write_str("小节长度计算溢出"),
         }
     }

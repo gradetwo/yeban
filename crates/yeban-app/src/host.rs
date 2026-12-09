@@ -523,13 +523,13 @@ fn selected_velocity_number_text(view: &ViewState, selected_ulids: &[String]) ->
 fn parse_velocity_text(text: &str) -> Result<u8, String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return Err("力度不能为空：请输入 0–127 的整数".to_string());
+        return Err(crate::tr!("力度不能为空：请输入 0–127 的整数"));
     }
     let value: i32 = trimmed
         .parse()
-        .map_err(|_| format!("力度必须是 0–127 的整数：收到 {trimmed:?}"))?;
+        .map_err(|_| crate::trf!("力度必须是 0–127 的整数：收到 {}", format!("{trimmed:?}")))?;
     if !(0..=i32::from(yeban_model::music::MIDI_VELOCITY_MAX)).contains(&value) {
-        return Err(format!("力度必须在 0–127 之间：收到 {value}"));
+        return Err(crate::trf!("力度必须在 0–127 之间：收到 {}", value));
     }
     Ok(value as u8)
 }

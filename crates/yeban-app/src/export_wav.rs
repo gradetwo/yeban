@@ -349,7 +349,7 @@ impl WavExportReport {
     /// 一行可读摘要（CLI 打印它）。
     #[must_use]
     pub fn summary(&self) -> String {
-        let legacy = format!(
+        let legacy = crate::trf!(
             "{} 已写出: {}（{} 帧 / {} Hz / {} 声道 / {} bit / {} 字节 / 音源 {} / digest {}）",
             self.container,
             self.path.display(),
@@ -481,7 +481,7 @@ impl WavExportReport {
         if self.audio_clips_skipped.is_empty() {
             return None;
         }
-        Some(format!(
+        Some(crate::trf!(
             "跳过 {} 条音频片段；原因: {}",
             self.audio_clips_skipped.len(),
             self.audio_clips_skipped.join("；")
