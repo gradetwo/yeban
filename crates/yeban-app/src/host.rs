@@ -32885,15 +32885,16 @@ fn apply_action(
             let Some(Ok(view)) = port.with_project(ViewState::from_project) else {
                 return false;
             };
-            let width = slint::ComponentHandle::window(ui).size().width as f32;
-            let scroll = ui.get_roll_scroll_x();
-            let scope = roll_scope(ui, &view);
-            let pitch_range = roll_visible_pitch_window(ui);
-            let visible = view.visible_notes_scoped(scroll, width, scope, Some(pitch_range));
-            let ids: Vec<slint::SharedString> =
-                visible.ulids.iter().map(|id| id.as_str().into()).collect();
+            // T-FIX-2016005：全选只取**当前实际绘制**的音符（`note-ulids`），与
+            // `apply_view` / 框选同一口径。旧路径用默认缩放的 `ViewState` + 窗口宽
+            // 重算可见集，与卷帘实际绘制集（当前缩放、卷帘视口宽、网格盒过滤）
+            // 不一致：选区会含未绘制音符（状态栏颗数虚高）或漏掉已绘制音符（无
+            // 高亮），而 Delete 按 `selected-ulids` 删除，显示与实际删除范围就
+            // 对不上。高亮标志与 `note-ulids` 同索引集，全 true 数组天然对齐。
+            let drawn = drawn_note_ulids(ui);
+            let ids: Vec<slint::SharedString> = drawn.iter().map(|id| id.as_str().into()).collect();
             let count = i32::try_from(ids.len()).unwrap_or(i32::MAX);
-            let flags = vec![true; visible.ulids.len()];
+            let flags = vec![true; drawn.len()];
             ui.set_selected_note_count(count);
             set_selected_ulids_in_place(ui, ids);
             if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
