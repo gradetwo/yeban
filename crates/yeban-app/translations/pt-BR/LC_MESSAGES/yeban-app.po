@@ -2978,6 +2978,9 @@ msgstr "Pausado"
 msgid "录音中"
 msgstr "Gravando"
 
+msgid "正在启动录音…"
+msgstr "Iniciando gravação…"
+
 msgid "播放中"
 msgstr "Reproduzindo"
 

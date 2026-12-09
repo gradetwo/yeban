@@ -12801,6 +12801,10 @@ struct RecordControl {
     live_timer: crate::ui_scheduler::UiTimer,
     /// live 状态当前是否已经写进界面（空闲时不重复刷 7 个属性）。
     live_ui_active: std::cell::Cell<bool>,
+    /// ⭐ T-FIX-2016001：起录已受理、设备尚未打开的中间态（防重复点击）。
+    record_starting: std::cell::Cell<bool>,
+    /// ⭐ T-FIX-2016001：延一帧真正起录，让“正在启动录音…”先画出来。
+    record_start_timer: crate::ui_scheduler::UiTimer,
 }
 
 impl RecordControl {
@@ -12889,6 +12893,11 @@ impl RecordControl {
 
     /// 录音中 ⇒ 停录并**启动后台落盘**；没在录 ⇒ 什么都不做。返回是否真的结束了一条 take。
     fn stop_if_recording(&self) -> bool {
+        if self.record_starting.get() {
+            self.record_start_timer.stop();
+            self.clear_record_starting();
+            return true;
+        }
         let landing = {
             let mut recorder = match self.recorder.try_borrow_mut() {
                 Ok(recorder) => recorder,
@@ -12986,14 +12995,59 @@ impl RecordControl {
         }
     }
 
-    /// 录音键：在录 ⇒ 停录落地；没在录 ⇒ 起录。
+    /// ⭐ T-FIX-2016001：清掉起录中间态（宿主标志 ＋ 界面属性同清）。
+    fn clear_record_starting(&self) {
+        self.record_starting.set(false);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_record_starting(false);
+        }
+    }
+
+    /// 录音键：在录 ⇒ 停录落地；没在录 ⇒ 先同步亮“正在启动录音…”并禁用
+    /// 按钮，延一帧再真正起录（T-FIX-2016001：设备打开约 256 ms 阻塞
+    /// UI 线程，若同帧起录，中间态根本画不出来）。
     fn toggle(&self) {
+        if self.record_starting.get() {
+            return;
+        }
+        let recording = match self.recorder.try_borrow() {
+            Ok(recorder) => recorder.is_recording(),
+            Err(_) => {
+                eprintln!("{RECORD_REENTRY_STDERR}");
+                return;
+            }
+        };
+        if recording {
+            self.toggle_now();
+            return;
+        }
+        self.record_starting.set(true);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_record_starting(true);
+            ui.set_module_status("正在启动录音…".into());
+            ui.set_module_status_text("正在启动录音…".into());
+            ui.set_module_status_succeeded(false);
+        }
+        let weak = self.self_weak.borrow().clone();
+        self.record_start_timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(16),
+            move || {
+                if let Some(control) = weak.upgrade() {
+                    control.toggle_now();
+                }
+            },
+        );
+    }
+
+    fn toggle_now(&self) {
         let input_latency_ms = crate::settings::load().input_latency_ms;
         let toggle = 'toggle: {
             let mut recorder = match self.recorder.try_borrow_mut() {
                 Ok(recorder) => recorder,
                 Err(_) => {
                     eprintln!("{RECORD_REENTRY_STDERR}");
+                    self.clear_record_starting();
                     return;
                 }
             };
@@ -13098,23 +13152,27 @@ impl RecordControl {
                 self.apply_started(started, target);
             }
             RecordToggle::TargetError(error) => {
+                self.clear_record_starting();
                 self.take_compensation.set(None);
                 if let Some(ui) = self.ui.upgrade() {
                     self.outcome.report(&ui, Some(error));
                 }
             }
             RecordToggle::RateError(error) => {
+                self.clear_record_starting();
                 if let Some(ui) = self.ui.upgrade() {
                     self.outcome.report(&ui, Some(error));
                 }
             }
             RecordToggle::LatencyError(error) => {
+                self.clear_record_starting();
                 self.take_compensation.set(None);
                 if let Some(ui) = self.ui.upgrade() {
                     self.outcome.report(&ui, Some(error));
                 }
             }
             RecordToggle::GateError(error) => {
+                self.clear_record_starting();
                 self.take_compensation.set(None);
                 if let Some(ui) = self.ui.upgrade() {
                     self.outcome.report(&ui, Some(error));
@@ -13846,6 +13904,7 @@ impl RecordControl {
                 self.target_track.set(None);
             }
         }
+        self.clear_record_starting();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_recording(started.is_ok());
             ui.set_is_recording(started.is_ok());
@@ -13977,6 +14036,8 @@ fn install_record_control(
         input_watchdog: std::cell::RefCell::new(None),
         live_timer: crate::ui_scheduler::UiTimer::default(),
         live_ui_active: std::cell::Cell::new(false),
+        record_starting: std::cell::Cell::new(false),
+        record_start_timer: crate::ui_scheduler::UiTimer::default(),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
     RECORD_CONTROL_FOR_ARM.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));

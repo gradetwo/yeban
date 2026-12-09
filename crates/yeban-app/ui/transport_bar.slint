@@ -717,6 +717,7 @@ export component TransportHeaderBar inherits Rectangle {
     in-out property <string> active-tool: "pointer"; // pointer, range, split, draw
     in-out property <bool> is-playing: false;
     in-out property <bool> is-recording: false;
+    in property <bool> record-starting: false;
     in property <bool> record-count-in-visible: false;
     in property <string> record-count-in-seconds: "";
     in property <bool> record-gap-warning-visible: false;
@@ -1202,29 +1203,34 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-record-button";
                         accessible-label: @tr("录音");
-                        accessible-value: root.is-recording
-                            ? @tr("录音中")
-                            : @tr("未录音");
+                        accessible-value: root.record-starting
+                            ? @tr("正在启动录音…")
+                            : (root.is-recording
+                                ? @tr("录音中")
+                                : @tr("未录音"));
                         accessible-action-default => { root.toggle-record(); }
                         background: root.is-recording
                             ? Tokens.skin-arm
-                            : (Tokens.texture-physical
-                                ? (btn_rec_touch.has-hover ? Tokens.skin-arm.with-alpha(0.28) : Tokens.skin-arm.with-alpha(0.18))
-                                : (btn_rec_touch.has-hover ? Tokens.skin-arm.with-alpha(0.16) : transparent));
-                        border-width: (root.is-recording || Tokens.texture-physical || btn_rec_touch.has-hover) ? 1px : 0px;
-                        border-color: root.is-recording
+                            : (root.record-starting
+                                ? Tokens.skin-arm.with-alpha(0.45)
+                                : (Tokens.texture-physical
+                                    ? (btn_rec_touch.has-hover ? Tokens.skin-arm.with-alpha(0.28) : Tokens.skin-arm.with-alpha(0.18))
+                                    : (btn_rec_touch.has-hover ? Tokens.skin-arm.with-alpha(0.16) : transparent)));
+                        border-width: (root.is-recording || root.record-starting || Tokens.texture-physical || btn_rec_touch.has-hover) ? 1px : 0px;
+                        border-color: (root.is-recording || root.record-starting)
                             ? Tokens.skin-arm
                             : (Tokens.texture-physical || btn_rec_touch.has-hover ? Tokens.skin-arm.with-alpha(0.45) : transparent);
                         IconTransportRecord {
                             icon-color: root.is-recording ? Tokens.skin-text-strong : Tokens.skin-arm;
                         }
                         btn_rec_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
+                            enabled: !root.record-starting;
+                            mouse-cursor: root.record-starting ? MouseCursor.default : MouseCursor.pointer;
                             clicked => {
                                 root.toggle-record();
                             }
                         }
-                        TooltipBubble { text: @tr("录音 [R]"); is-visible: btn_rec_touch.has-hover; }
+                        TooltipBubble { text: root.record-starting ? @tr("正在启动录音…") : @tr("录音 [R]"); is-visible: btn_rec_touch.has-hover; }
                     }
 
                     btn_count_in := Rectangle {

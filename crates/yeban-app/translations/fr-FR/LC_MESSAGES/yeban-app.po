@@ -2978,6 +2978,9 @@ msgstr "En pause"
 msgid "录音中"
 msgstr "Enregistrement"
 
+msgid "正在启动录音…"
+msgstr "Démarrage de l'enregistrement…"
+
 msgid "播放中"
 msgstr "Lecture"
 

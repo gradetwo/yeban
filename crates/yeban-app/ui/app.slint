@@ -239,6 +239,7 @@ export component MainWindow inherits Window {
     in-out property <string> active-tool-name: "pointer";
     in-out property <bool> is-playing: false;
     in-out property <bool> is-recording: false;
+    in-out property <bool> record-starting: false;
     in-out property <bool> record-count-in-visible: false;
     in-out property <string> record-count-in-seconds: "";
     in-out property <bool> record-gap-warning-visible: false;
@@ -2032,6 +2033,7 @@ export component MainWindow inherits Window {
                 active-tool: root.active-tool-name;
                 is-playing: root.is-playing;
                 is-recording: root.is-recording;
+                record-starting: root.record-starting;
                 count-in-bars: root.count-in-bars;
                 input-monitor-enabled: root.input-monitor-enabled;
                 input-monitor-status: root.input-monitor-status;

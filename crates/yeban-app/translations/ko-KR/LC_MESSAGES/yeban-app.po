@@ -2978,6 +2978,9 @@ msgstr "일시 정지됨"
 msgid "录音中"
 msgstr "녹음 중"
 
+msgid "正在启动录音…"
+msgstr "녹음을 시작하는 중…"
+
 msgid "播放中"
 msgstr "재생 중"
 
