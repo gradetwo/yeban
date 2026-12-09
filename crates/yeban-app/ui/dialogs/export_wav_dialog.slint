@@ -903,7 +903,7 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             if root.exporting && root.progress >= 0 : Rectangle {
-                x: 200px;
+                x: 128px;
                 y: parent.height - 56px;
                 width: parent.width - 400px;
                 height: 32px;
@@ -923,12 +923,58 @@ export component ExportWavDialog inherits Rectangle {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
+                Rectangle {
+                    x: 8px;
+                    y: parent.height - 10px;
+                    width: parent.width - 16px;
+                    height: 4px;
+                    background: Tokens.line;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width * root.progress / 100;
+                        height: parent.height;
+                        background: Tokens.gold-bright;
+                    }
+                }
+            }
+
+            if root.exporting : Rectangle {
+                x: parent.width - Tokens.space-6 - 140px - 8px - 76px;
+                y: parent.height - 56px;
+                width: 76px;
+                height: 32px;
+                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.record-red;
+                accessible-role: button;
+                accessible-id: "export-wav-cancel-button";
+                accessible-label: @tr("取消导出");
+                accessible-action-default => { root.cancel(); }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("取消导出");
+                    color: Tokens.record-red;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.cancel(); }
+                }
             }
 
             Rectangle {
                 x: Tokens.space-6;
                 y: parent.height - 56px;
-                width: 160px;
+                width: 96px;
                 height: 32px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
                 border-radius: Tokens.radius-md;
@@ -975,6 +1021,7 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
+                visible: root.has-output;
                 x: parent.width - Tokens.space-6 - 140px;
                 y: parent.height - 56px;
                 width: 140px;

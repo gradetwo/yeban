@@ -2950,6 +2950,9 @@ msgstr "네이티브"
 msgid "取消导出并关闭"
 msgstr "내보내기 취소하고 닫기"
 
+msgid "取消导出"
+msgstr "내보내기 취소"
+
 msgid "品牌"
 msgstr "브랜드"
 

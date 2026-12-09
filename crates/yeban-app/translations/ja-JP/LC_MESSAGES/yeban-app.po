@@ -2950,6 +2950,9 @@ msgstr "ネイティブ"
 msgid "取消导出并关闭"
 msgstr "エクスポートをキャンセルして閉じる"
 
+msgid "取消导出"
+msgstr "エクスポートをキャンセル"
+
 msgid "品牌"
 msgstr "ブランド"
 

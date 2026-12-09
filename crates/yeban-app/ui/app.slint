@@ -837,6 +837,7 @@ export component MainWindow inherits Window {
     in-out property <string> module-status: "";
     in-out property <string> module-status-text: "";
     in-out property <bool> module-status-succeeded: false;
+    in-out property <int> module-status-progress: -1;
     in-out property <bool> sfz-load-details-available: false;
     in-out property <[SfzLoadDetailRow]> sfz-load-details-rows: [];
     in-out property <bool> module-audio-placement-available: false;
@@ -2851,7 +2852,7 @@ export component MainWindow inherits Window {
                 Text {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px);
+                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px);
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -2859,6 +2860,44 @@ export component MainWindow inherits Window {
                     font-size: 10px;
                     vertical-alignment: center;
                     overflow: TextOverflow.elide;
+                }
+
+                if root.module-status-progress >= 0 : Rectangle {
+                    x: 0px;
+                    y: parent.height - 3px;
+                    width: parent.width;
+                    height: 3px;
+                    background: Tokens.line;
+                    accessible-role: text;
+                    accessible-label: "Stem export progress percent";
+                    accessible-value: root.module-status-progress + "%";
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width * root.module-status-progress / 100;
+                        height: parent.height;
+                        background: Theme.accent;
+                    }
+                }
+
+                if root.export-stems-exporting : Text {
+                    x: parent.width - 96px - (root.sfz-load-details-available ? 52px : 0px);
+                    y: 0px;
+                    width: 56px;
+                    height: parent.height;
+                    text: @tr("取消");
+                    color: Tokens.skin-text-strong;
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: TextVerticalAlignment.center;
+                    accessible-role: button;
+                    accessible-id: "module-stems-cancel";
+                    accessible-label: @tr("取消分轨导出");
+                    accessible-action-default => { root.command-execute("cancel-stems-export"); }
+                    TouchArea {
+                        clicked => { root.command-execute("cancel-stems-export"); }
+                    }
                 }
 
                 if root.sfz-load-details-available : Rectangle {

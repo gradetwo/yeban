@@ -1124,6 +1124,13 @@ fn export_with_sink(
             }
         }
         let stem_request = stem_render_request(&stem_project, Some(basis.frames), Some(path));
+        // T-FIX-2015912：逐轨渲染开始前先报一次“正在渲这条”，否则每条渲染期间
+        // 状态行一直停在上一条的已完成读数上。
+        progress(&StemProgress {
+            done: position,
+            total,
+            current: Some(name.clone()),
+        });
         let artifact = render::build(&stem_project, project_path, &stem_request, now_ms, assets)?;
         renders = renders.saturating_add(1);
         if is_cancelled(cancel) {

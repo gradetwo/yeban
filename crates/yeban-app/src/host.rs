@@ -22831,6 +22831,14 @@ pub fn demo_download_in_progress_status(
 
 /// 分轨导出在途进度写点（T-FIX-936：常驻状态行 ＋ 结构化回执，⛔ 不走 toast）。
 pub fn report_stems_progress(ui: &MainWindow, text: &str, done: usize, total: usize) {
+    // T-FIX-2015912：百分比复用 StemProgress::percent（总数 0 时 -1，进度条
+    // 隐藏）；文本后追加百分比，回执字段不动（百分比由 done/total 导出）。
+    let percent = yeban_mcp::domain::stems::StemProgress {
+        done,
+        total,
+        current: None,
+    }
+    .percent();
     let receipt = module_receipt(
         "export-stems",
         &[
@@ -22840,7 +22848,12 @@ pub fn report_stems_progress(ui: &MainWindow, text: &str, done: usize, total: us
         ],
     );
     ui.set_module_status(receipt.into());
-    ui.set_module_status_text(text.into());
+    if percent >= 0 {
+        ui.set_module_status_text(format!("{text} · {percent}%").into());
+    } else {
+        ui.set_module_status_text(text.into());
+    }
+    ui.set_module_status_progress(percent);
     ui.set_module_status_succeeded(true);
 }
 
@@ -44095,7 +44108,9 @@ pub fn wire_aether_actions(
                             return;
                         }
                         *last_stems_output_dir.borrow_mut() = Some(out_dir.clone());
-                        ui.set_module_receipt_open_folder_visible(true);
+                        // T-FIX-2015912：导出完成前不显示“打开输出目录”（成功完成时才按
+                        // !cancelled 显示）；此处同时清掉上一次成功残留的可见态。
+                        ui.set_module_receipt_open_folder_visible(false);
                         set_export_stems_exporting(&ui, true);
                         let worker = w.clone();
                         let weak_progress = w.clone();
@@ -44147,15 +44162,16 @@ pub fn wire_aether_actions(
                                         apply_module_receipt(&ui, &receipt, true);
                                         module_trace("export-stems", started, &receipt);
                                         if report.cancelled {
-                                            ui.set_toast_message(
-                                                stems_cancelled_message(
-                                                    lang,
-                                                    report.stems.len(),
-                                                    report.missing_tracks.len(),
-                                                    &out_for_msg,
-                                                )
-                                                .into(),
+                                            let cancelled_line = stems_cancelled_message(
+                                                lang,
+                                                report.stems.len(),
+                                                report.missing_tracks.len(),
+                                                &out_for_msg,
                                             );
+                                            ui.set_toast_message(cancelled_line.clone().into());
+                                            // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，
+                                            // 否则仍保留最后一条“Exporting stems n/m”进度文本。
+                                            ui.set_module_status_text(cancelled_line.into());
                                         } else {
                                             ui.set_module_status_text(
                                                 stems_success_message(
@@ -44227,6 +44243,8 @@ pub fn wire_aether_actions(
                                     }
                                 }
                                 set_export_stems_exporting(&ui, false);
+                                // T-FIX-2015912：终局（成功/取消/失败）一律藏起分轨进度条。
+                                ui.set_module_status_progress(-1);
                                 STEMS_EXPORT_IN_FLIGHT
                                     .store(false, std::sync::atomic::Ordering::SeqCst);
                                 if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock()

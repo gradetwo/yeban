@@ -203,6 +203,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("module-receipt-place-current", Button, "放到当前音频轨"),
                 ("module-receipt-place-new-track", Button, "新建音频轨并放到播放头"),
                 ("module-receipt-open-folder", Button, "打开最近一次分轨导出的输出目录"),
+                ("module-stems-cancel", Button, "取消分轨导出"),
                 ("engine-error-open-sound-library", Button, "去音源管理"),
                 ("module-sfz-details-toggle", Button, "SFZ 装载详情展开开关"),
                 ("module-sfz-details-close", Button, "SFZ 装载详情关闭按钮"),
@@ -518,6 +519,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("export-wav-options-note", Text, "选项说明：留空或 auto 采用后端默认；非法值不落盘"),
                 ("export-wav-progress", Text, "WAV 导出百分比（导出中且总量已知时显示 N%，否则不创建该节点）"),
                 ("export-wav-run-button", Button, "按当前选项导出 WAV"),
+                ("export-wav-cancel-button", Button, "取消导出"),
             ],
         ),
         (

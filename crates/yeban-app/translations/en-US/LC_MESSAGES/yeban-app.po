@@ -2956,6 +2956,9 @@ msgstr "Native"
 msgid "取消导出并关闭"
 msgstr "Cancel Export and Close"
 
+msgid "取消导出"
+msgstr "Cancel Export"
+
 msgid "品牌"
 msgstr "Brand"
 
