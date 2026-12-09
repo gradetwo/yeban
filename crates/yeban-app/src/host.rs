@@ -15605,47 +15605,9 @@ pub fn wire_save_with_engine(
             })
         });
         #[cfg(feature = "in-process-mcp")]
-        let embedded_presets = {
-            fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
-                match error {
-                    yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
-                    yeban_mcp::domain::error::Fault::Impl { error } => error.message.clone(),
-                }
-            }
-            let collected = (|| -> Result<Vec<(String, Vec<u8>)>, String> {
-                let entries = live_port
-                    .as_ref()
-                    .map_or_else(Vec::new, |live| live.embedded_presets());
-                let embedded = if entries.is_empty() {
-                    std::collections::BTreeMap::new()
-                } else {
-                    yeban_mcp::domain::preset::parse_embedded_presets(&entries)
-                        .map_err(|error| preset_fault_text(&error))?
-                };
-                let project = live_port
-                    .as_ref()
-                    .and_then(|live| live.project_shared())
-                    .unwrap_or_else(|| Rc::clone(&port.project));
-                let project = project.borrow();
-                yeban_mcp::domain::preset::collect_embedded_presets(&embedded, &project, true)
-                    .map_err(|error| preset_fault_text(&error))
-            })();
-            match collected {
-                Ok(presets) => presets,
-                Err(message) => {
-                    apply_save_outcome(
-                        &ui,
-                        &crate::save_action::SaveOutcome::Failed {
-                            stage: crate::save_action::SaveStage::EmbeddedPresets,
-                            message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
-                        },
-                        false,
-                    );
-                    mark_save_entry(SaveEntrySignal::Failed);
-                    return;
-                }
-            }
-        };
+        let raw_embedded_entries = live_port
+            .as_ref()
+            .map_or_else(Vec::new, |live| live.embedded_presets());
         #[cfg(not(feature = "in-process-mcp"))]
         let embedded_presets: Vec<(String, Vec<u8>)> = {
             eprintln!(
@@ -15703,31 +15665,73 @@ pub fn wire_save_with_engine(
         }
         report_notice(&ui, &format!("正在后台保存工程：{}…", target.display()), false);
         std::thread::spawn(move || {
-            let history_dag = worker_graph
-                .as_ref()
-                .map_or_else(Vec::new, |g| yeban_model::commit::encode_history_dag(g));
-            let worker_assets = worker_assets
-                .into_iter()
-                .map(|(hash, bytes)| {
-                    (
-                        hash,
-                        std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
+            #[cfg(feature = "in-process-mcp")]
+            let embedded_presets = {
+                fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
+                    match error {
+                        yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
+                        yeban_mcp::domain::error::Fault::Impl { error } => error.message.clone(),
+                    }
+                }
+                let collected = (|| -> Result<Vec<(String, Vec<u8>)>, String> {
+                    let embedded = if raw_embedded_entries.is_empty() {
+                        std::collections::BTreeMap::new()
+                    } else {
+                        yeban_mcp::domain::preset::parse_embedded_presets(&raw_embedded_entries)
+                            .map_err(|error| preset_fault_text(&error))?
+                    };
+                    yeban_mcp::domain::preset::collect_embedded_presets(
+                        &embedded,
+                        &worker_project,
+                        true,
                     )
-                })
-                .collect();
-            let request = crate::save_action::SaveRequest::with_history_dag_and_assets(
-                target,
-                worker_project,
-                history_dag,
-                worker_assets,
-            )
-            .with_proposals(proposals)
-            .with_embedded_presets(embedded_presets);
-            let outcome =
-                crate::save_action::dispatch_save(&request, worker_authority.as_ref());
-            let saved_snapshot = match &outcome {
-                crate::save_action::SaveOutcome::Saved { .. } => Some(request.project_snapshot()),
-                crate::save_action::SaveOutcome::Failed { .. } => None,
+                    .map_err(|error| preset_fault_text(&error))
+                })();
+                match collected {
+                    Ok(presets) => Ok(presets),
+                    Err(message) => Err(crate::save_action::SaveOutcome::Failed {
+                        stage: crate::save_action::SaveStage::EmbeddedPresets,
+                        message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
+                    }),
+                }
+            };
+            #[cfg(not(feature = "in-process-mcp"))]
+            let embedded_presets: Result<Vec<(String, Vec<u8>)>, crate::save_action::SaveOutcome> =
+                Ok(embedded_presets);
+            let (outcome, saved_snapshot) = match embedded_presets {
+                Ok(embedded_presets) => {
+                    let history_dag = worker_graph
+                        .as_ref()
+                        .map_or_else(Vec::new, |g| yeban_model::commit::encode_history_dag(g));
+                    let worker_assets = worker_assets
+                        .into_iter()
+                        .map(|(hash, bytes)| {
+                            (
+                                hash,
+                                std::sync::Arc::try_unwrap(bytes)
+                                    .unwrap_or_else(|arc| (*arc).clone()),
+                            )
+                        })
+                        .collect();
+                    let request = crate::save_action::SaveRequest::with_history_dag_and_assets(
+                        target,
+                        worker_project,
+                        history_dag,
+                        worker_assets,
+                    )
+                    .with_proposals(proposals)
+                    .with_embedded_presets(embedded_presets);
+                    let outcome =
+                        crate::save_action::dispatch_save(&request, worker_authority.as_ref());
+                    let saved_snapshot = match &outcome {
+                        crate::save_action::SaveOutcome::Saved { .. } => {
+                            Some(request.project_snapshot())
+                        }
+                        crate::save_action::SaveOutcome::Failed { .. } => None,
+                    };
+                    (outcome, saved_snapshot)
+                }
+                Err(failed) => (failed, None),
             };
             let mut warnings = Vec::new();
             if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
@@ -26254,6 +26258,13 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         });
     }
 
+    thread_local! {
+        static PENDING_PRESET_PORTS: std::cell::RefCell<
+            std::collections::HashMap<u64, Rc<UndoPort>>,
+        > = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    static NEXT_PRESET_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
     {
         let weak = ui.as_weak();
         let port_apply = port.clone();
@@ -26264,44 +26275,70 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 fail(&ui, "当前没有可提交的工程会话".to_owned());
                 return;
             };
-            let embedded = match embedded_table(Some(port)) {
-                Ok(table) => table,
-                Err(message) => return fail(&ui, message),
-            };
-            let preset = match preset::resolve_preset(&embedded, preset_id.as_str()) {
-                Ok(preset) => preset,
-                Err(error) => return fail(&ui, fault_text(&error)),
-            };
-            let categories = match preset::parse_categories(None) {
-                Ok(categories) => categories,
-                Err(error) => return fail(&ui, fault_text(&error)),
-            };
-            let (track_id, plan) = match with_project_and_track(&ui, Some(port), |project, tid| {
-                preset::build_apply_ops(project, &tid, &preset, &categories)
-                    .map(|plan| (tid, plan))
-                    .map_err(|error| fault_text(&error))
-            }) {
-                Ok(pair) => pair,
-                Err(message) => return fail(&ui, message),
-            };
-            let sends_skipped = plan.sends_skipped;
-            let macros_skipped = plan.macros_skipped;
-            if let Err(refusal) = port.commit_ops(
-                now_ms(),
-                &format!("apply preset {} to {track_id}", preset.name),
-                plan.ops,
-            ) {
-                return fail(&ui, format!("提交被拒：{refusal}"));
-            }
-            refresh(&ui, Some(port), &generation);
-            let mut message = crate::trf!("已应用「{}」到 {}", preset.name, track_id);
-            if !sends_skipped.is_empty() {
-                message.push_str(&crate::trf!("；跳过发送：{}", sends_skipped.join(", ")));
-            }
-            if macros_skipped > 0 {
-                message.push_str(&crate::trf!("；跳过宏：{} 个", macros_skipped));
-            }
-            succeed(&ui, &message);
+            let raw_embedded = port.embedded_presets();
+            let preset_id_str = preset_id.to_string();
+            let job_id = NEXT_PRESET_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            PENDING_PRESET_PORTS.with(|map| {
+                map.borrow_mut().insert(job_id, Rc::clone(port));
+            });
+            let weak_bg = weak.clone();
+            let generation_bg = std::sync::Arc::clone(&generation);
+            let _ = std::thread::Builder::new()
+                .name("yeban-preset-apply".to_owned())
+                .spawn(move || {
+                    let loaded = (|| -> Result<_, String> {
+                        let embedded = if raw_embedded.is_empty() {
+                            BTreeMap::new()
+                        } else {
+                            preset::parse_embedded_presets(&raw_embedded)
+                                .map_err(|error| fault_text(&error))?
+                        };
+                        let resolved = preset::resolve_preset(&embedded, &preset_id_str)
+                            .map_err(|error| fault_text(&error))?;
+                        let categories =
+                            preset::parse_categories(None).map_err(|error| fault_text(&error))?;
+                        Ok((resolved, categories))
+                    })();
+                    let _ = weak_bg.upgrade_in_event_loop(move |ui| {
+                        let Some(port) =
+                            PENDING_PRESET_PORTS.with(|map| map.borrow_mut().remove(&job_id))
+                        else {
+                            return;
+                        };
+                        let (resolved, categories) = match loaded {
+                            Ok(pair) => pair,
+                            Err(message) => return fail(&ui, message),
+                        };
+                        let (track_id, plan) =
+                            match with_project_and_track(&ui, Some(&port), |project, tid| {
+                                preset::build_apply_ops(project, &tid, &resolved, &categories)
+                                    .map(|plan| (tid, plan))
+                                    .map_err(|error| fault_text(&error))
+                            }) {
+                                Ok(pair) => pair,
+                                Err(message) => return fail(&ui, message),
+                            };
+                        let sends_skipped = plan.sends_skipped;
+                        let macros_skipped = plan.macros_skipped;
+                        if let Err(refusal) = port.commit_ops(
+                            now_ms(),
+                            &format!("apply preset {} to {track_id}", resolved.name),
+                            plan.ops,
+                        ) {
+                            return fail(&ui, format!("提交被拒：{refusal}"));
+                        }
+                        refresh(&ui, Some(&port), &generation_bg);
+                        let mut message = crate::trf!("已应用「{}」到 {}", resolved.name, track_id);
+                        if !sends_skipped.is_empty() {
+                            message
+                                .push_str(&crate::trf!("；跳过发送：{}", sends_skipped.join(", ")));
+                        }
+                        if macros_skipped > 0 {
+                            message.push_str(&crate::trf!("；跳过宏：{} 个", macros_skipped));
+                        }
+                        succeed(&ui, &message);
+                    });
+                });
         });
     }
 
@@ -26409,37 +26446,62 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 );
             }
             let entry = yeban_model::preset::embedded_entry_name(preset_id.as_str());
-            let mut entries = port.embedded_presets();
+            let entries = port.embedded_presets();
             let had_embedded = entry
                 .as_ref()
                 .is_some_and(|entry| entries.iter().any(|(known, _)| known == entry));
-            match preset::delete_user_preset(preset_id.as_str()) {
-                Ok(path) => {
-                    entries.retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
-                    port.replace_embedded_presets(entries);
-                    refresh(&ui, Some(port), &generation);
-                    succeed(
-                        &ui,
-                        &format!("已删除用户预制 `{preset_id}`（{}）", path.display()),
-                    );
-                }
-                Err(error)
-                    if had_embedded
-                        && matches!(
-                            error,
-                            yeban_mcp::domain::error::Fault::Domain {
-                                code: yeban_mcp::tools::ErrorCode::EntityNotFound,
-                                ..
+            let preset_id_str = preset_id.to_string();
+            let job_id = NEXT_PRESET_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            PENDING_PRESET_PORTS.with(|map| {
+                map.borrow_mut().insert(job_id, Rc::clone(port));
+            });
+            let weak_bg = weak.clone();
+            let generation_bg = std::sync::Arc::clone(&generation);
+            let _ = std::thread::Builder::new()
+                .name("yeban-preset-delete".to_owned())
+                .spawn(move || {
+                    let result = preset::delete_user_preset(&preset_id_str);
+                    let _ = weak_bg.upgrade_in_event_loop(move |ui| {
+                        let Some(port) =
+                            PENDING_PRESET_PORTS.with(|map| map.borrow_mut().remove(&job_id))
+                        else {
+                            return;
+                        };
+                        let mut current_entries = port.embedded_presets();
+                        match result {
+                            Ok(path) => {
+                                current_entries
+                                    .retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
+                                port.replace_embedded_presets(current_entries);
+                                refresh(&ui, Some(&port), &generation_bg);
+                                succeed(
+                                    &ui,
+                                    &format!(
+                                        "已删除用户预制 `{preset_id_str}`（{}）",
+                                        path.display()
+                                    ),
+                                );
                             }
-                        ) =>
-                {
-                    entries.retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
-                    port.replace_embedded_presets(entries);
-                    refresh(&ui, Some(port), &generation);
-                    succeed(&ui, &format!("已删除工程内嵌预制 `{preset_id}`"));
-                }
-                Err(error) => fail(&ui, fault_text(&error)),
-            }
+                            Err(error)
+                                if had_embedded
+                                    && matches!(
+                                        error,
+                                        yeban_mcp::domain::error::Fault::Domain {
+                                            code: yeban_mcp::tools::ErrorCode::EntityNotFound,
+                                            ..
+                                        }
+                                    ) =>
+                            {
+                                current_entries
+                                    .retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
+                                port.replace_embedded_presets(current_entries);
+                                refresh(&ui, Some(&port), &generation_bg);
+                                succeed(&ui, &format!("已删除工程内嵌预制 `{preset_id_str}`"));
+                            }
+                            Err(error) => fail(&ui, fault_text(&error)),
+                        }
+                    });
+                });
         });
     }
 
@@ -26453,68 +26515,112 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 port_rename.as_ref(),
                 fail(&ui, "当前没有可提交的工程会话".to_owned())
             );
-            let trimmed = name.trim();
+            let trimmed = name.trim().to_owned();
             if trimmed.is_empty() {
                 return fail(&ui, "预制名不得为空".to_owned());
             }
             let entry = yeban_model::preset::embedded_entry_name(preset_id.as_str());
-            let mut entries = port.embedded_presets();
-            let embedded_preset = entry.as_ref().and_then(|entry| {
+            let entries = port.embedded_presets();
+            let has_embedded = entry.as_ref().is_some_and(|entry| {
                 entries
                     .iter()
                     .find(|(known, _)| known == entry)
                     .and_then(|(_, bytes)| yeban_model::Preset::parse(bytes).ok())
+                    .is_some()
             });
-            let library_path = preset::user_preset_path(preset_id.as_str()).ok();
-            let library_exists = library_path.as_ref().is_some_and(|path| path.is_file());
-            if !library_exists && embedded_preset.is_none() {
-                return fail(
-                    &ui,
-                    format!("预制 `{preset_id}` 既不在用户库，也不在工程内嵌副本里"),
-                );
-            }
-            if library_exists {
-                match preset::rename_user_preset(preset_id.as_str(), trimmed) {
-                    Ok((_, path)) => {
-                        if let Some(entry) = entry.as_ref()
-                            && let Some(index) =
-                                entries.iter().position(|(known, _)| known == entry)
-                            && let Ok(mut preset) = yeban_model::Preset::parse(&entries[index].1)
-                        {
-                            preset.name = trimmed.to_owned();
-                            if let Ok(bytes) = serde_json::to_vec(&preset) {
-                                entries[index].1 = bytes;
+            let preset_id_str = preset_id.to_string();
+            let job_id = NEXT_PRESET_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            PENDING_PRESET_PORTS.with(|map| {
+                map.borrow_mut().insert(job_id, Rc::clone(port));
+            });
+            let weak_bg = weak.clone();
+            let generation_bg = std::sync::Arc::clone(&generation);
+            let _ = std::thread::Builder::new()
+                .name("yeban-preset-rename".to_owned())
+                .spawn(move || {
+                    enum RenameOutcome {
+                        LibraryRenamed(std::path::PathBuf),
+                        EmbeddedOnly,
+                        NotFound,
+                        Error(String),
+                    }
+                    let library_exists = preset::user_preset_path(&preset_id_str)
+                        .ok()
+                        .is_some_and(|path| path.is_file());
+                    let outcome = if !library_exists && !has_embedded {
+                        RenameOutcome::NotFound
+                    } else if library_exists {
+                        match preset::rename_user_preset(&preset_id_str, &trimmed) {
+                            Ok((_, path)) => RenameOutcome::LibraryRenamed(path),
+                            Err(error) => RenameOutcome::Error(fault_text(&error)),
+                        }
+                    } else {
+                        RenameOutcome::EmbeddedOnly
+                    };
+                    let _ = weak_bg.upgrade_in_event_loop(move |ui| {
+                        let Some(port) =
+                            PENDING_PRESET_PORTS.with(|map| map.borrow_mut().remove(&job_id))
+                        else {
+                            return;
+                        };
+                        match outcome {
+                            RenameOutcome::NotFound => fail(
+                                &ui,
+                                format!(
+                                    "预制 `{preset_id_str}` 既不在用户库，也不在工程内嵌副本里"
+                                ),
+                            ),
+                            RenameOutcome::Error(message) => fail(&ui, message),
+                            RenameOutcome::LibraryRenamed(path) => {
+                                let mut current_entries = port.embedded_presets();
+                                if let Some(entry) = entry.as_ref()
+                                    && let Some(index) =
+                                        current_entries.iter().position(|(known, _)| known == entry)
+                                    && let Ok(mut parsed) =
+                                        yeban_model::Preset::parse(&current_entries[index].1)
+                                {
+                                    parsed.name.clone_from(&trimmed);
+                                    if let Ok(bytes) = serde_json::to_vec(&parsed) {
+                                        current_entries[index].1 = bytes;
+                                    }
+                                }
+                                port.replace_embedded_presets(current_entries);
+                                refresh(&ui, Some(&port), &generation_bg);
+                                succeed(
+                                    &ui,
+                                    &format!("已重命名为「{trimmed}」（{}）", path.display()),
+                                );
+                            }
+                            RenameOutcome::EmbeddedOnly => {
+                                let mut current_entries = port.embedded_presets();
+                                if let Some(entry) = entry.as_ref()
+                                    && let Some(index) =
+                                        current_entries.iter().position(|(known, _)| known == entry)
+                                    && let Ok(mut parsed) =
+                                        yeban_model::Preset::parse(&current_entries[index].1)
+                                {
+                                    parsed.name.clone_from(&trimmed);
+                                    match serde_json::to_vec(&parsed) {
+                                        Ok(bytes) => {
+                                            current_entries[index].1 = bytes;
+                                            port.replace_embedded_presets(current_entries);
+                                            refresh(&ui, Some(&port), &generation_bg);
+                                            succeed(
+                                                &ui,
+                                                &format!("已重命名工程内嵌预制为「{trimmed}」"),
+                                            );
+                                        }
+                                        Err(error) => {
+                                            fail(&ui, format!("内嵌预制序列化失败：{error}"))
+                                        }
+                                    }
+                                } else {
+                                    fail(&ui, "预制重命名路径缺失".to_owned());
+                                }
                             }
                         }
-                        port.replace_embedded_presets(entries);
-                        refresh(&ui, Some(port), &generation);
-                        succeed(
-                            &ui,
-                            &format!("已重命名为「{trimmed}」（{}）", path.display()),
-                        );
-                    }
-                    Err(error) => fail(&ui, fault_text(&error)),
-                }
-            } else if let Some(entry) = entry.as_ref() {
-                let index = entries
-                    .iter()
-                    .position(|(known, _)| known == entry)
-                    .expect("已在上面确认内嵌副本存在");
-                let mut preset = yeban_model::Preset::parse(&entries[index].1)
-                    .expect("上面已成功解析过同一份字节");
-                preset.name = trimmed.to_owned();
-                match serde_json::to_vec(&preset) {
-                    Ok(bytes) => {
-                        entries[index].1 = bytes;
-                        port.replace_embedded_presets(entries);
-                        refresh(&ui, Some(port), &generation);
-                        succeed(&ui, &format!("已重命名工程内嵌预制为「{trimmed}」"));
-                    }
-                    Err(error) => fail(&ui, format!("内嵌预制序列化失败：{error}")),
-                }
-            } else {
-                fail(&ui, "预制重命名路径缺失".to_owned());
-            }
+                    });
+                });
         });
     }
 
