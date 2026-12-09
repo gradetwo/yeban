@@ -96,6 +96,7 @@ pub mod cli;
 pub mod debug_out;
 pub mod demo_download;
 pub mod demo_sounds;
+pub mod device_switch_text;
 pub mod dirty_guard;
 pub mod drum_pattern;
 #[path = "../../yeban-mcp/src/effect_params.rs"]

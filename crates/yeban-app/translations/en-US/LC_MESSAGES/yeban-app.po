@@ -4305,6 +4305,65 @@ msgstr "Copy Clip"
 msgid "合并相邻片段"
 msgstr "Merge Clips"
 
+# --- T-FIX-2015997: output-device switch failure toast ---
+
+msgid "已继续使用「{}」：无法打开输出设备「{}」（{}，0x{}）。"
+msgstr "Still using “{}”: could not open output device “{}” ({}, 0x{})."
+
+msgid "已继续使用「{}」：无法打开输出设备「{}」（{}）。"
+msgstr "Still using “{}”: could not open output device “{}” ({})."
+
+msgid "格式不受支持"
+msgstr "Unsupported format"
+
+msgid "设备已失效"
+msgstr "Device is no longer valid"
+
+msgid "音频服务未运行"
+msgstr "Audio service is not running"
+
+msgid "设备未初始化"
+msgstr "Device not initialized"
+
+msgid "端点创建失败"
+msgstr "Failed to create the endpoint"
+
+msgid "找不到该设备"
+msgstr "Device not found"
+
+msgid "COM 模式冲突"
+msgstr "COM threading-mode conflict"
+
+msgid "设备正被其他程序占用"
+msgstr "Device is in use by another program"
+
+msgid "设备不可用"
+msgstr "Device unavailable"
+
+msgid "后端返回错误"
+msgstr "Audio backend returned an error"
+
+msgid "切换输出设备失败：{}"
+msgstr "Failed to switch output device: {}"
+
+msgid "原因：{}"
+msgstr "Reason: {}"
+
+msgid "已回退到：{}"
+msgstr "Fell back to: {}"
+
+msgid "可尝试：换回扬声器；关闭占用该设备的程序；重新插拔设备或重启音频服务。"
+msgstr "Try: switch back to the speakers; close the program using this device; unplug and replug the device or restart the audio service."
+
+msgid "复制详情"
+msgstr "Copy details"
+
+msgid "已复制详情"
+msgstr "Details copied"
+
+msgid "复制详情失败：{}"
+msgstr "Failed to copy details: {}"
+
 # --- host.rs: audio sample-rate selector runtime text (T-FIX-2007613) ---
 msgid "跟随工程（{} Hz）"
 msgstr "Follow project ({} Hz)"

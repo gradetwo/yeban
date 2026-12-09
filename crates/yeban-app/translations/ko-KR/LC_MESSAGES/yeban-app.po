@@ -4305,6 +4305,65 @@ msgstr "클립 복사"
 msgid "合并相邻片段"
 msgstr "클립 병합"
 
+# --- T-FIX-2015997: output-device switch failure toast ---
+
+msgid "已继续使用「{}」：无法打开输出设备「{}」（{}，0x{}）。"
+msgstr "“{}”을(를) 계속 사용합니다. 출력 장치 “{}”을(를) 열 수 없습니다({}, 0x{})."
+
+msgid "已继续使用「{}」：无法打开输出设备「{}」（{}）。"
+msgstr "“{}”을(를) 계속 사용합니다. 출력 장치 “{}”을(를) 열 수 없습니다({})."
+
+msgid "格式不受支持"
+msgstr "지원되지 않는 형식"
+
+msgid "设备已失效"
+msgstr "장치가 더 이상 유효하지 않음"
+
+msgid "音频服务未运行"
+msgstr "오디오 서비스가 실행되고 있지 않음"
+
+msgid "设备未初始化"
+msgstr "장치가 초기화되지 않음"
+
+msgid "端点创建失败"
+msgstr "엔드포인트를 만들지 못했습니다"
+
+msgid "找不到该设备"
+msgstr "장치를 찾을 수 없습니다"
+
+msgid "COM 模式冲突"
+msgstr "COM 스레드 모드 충돌"
+
+msgid "设备正被其他程序占用"
+msgstr "다른 프로그램이 장치를 사용 중입니다"
+
+msgid "设备不可用"
+msgstr "장치를 사용할 수 없음"
+
+msgid "后端返回错误"
+msgstr "오디오 백엔드에서 오류가 반환됨"
+
+msgid "切换输出设备失败：{}"
+msgstr "출력 장치 전환 실패: {}"
+
+msgid "原因：{}"
+msgstr "원인: {}"
+
+msgid "已回退到：{}"
+msgstr "되돌아간 장치: {}"
+
+msgid "可尝试：换回扬声器；关闭占用该设备的程序；重新插拔设备或重启音频服务。"
+msgstr "시도해 보세요: 스피커로 다시 전환, 이 장치를 사용하는 프로그램 닫기, 장치 다시 연결 또는 오디오 서비스 다시 시작."
+
+msgid "复制详情"
+msgstr "자세히 복사"
+
+msgid "已复制详情"
+msgstr "세부 정보를 복사했습니다"
+
+msgid "复制详情失败：{}"
+msgstr "세부 정보 복사 실패: {}"
+
 # --- host.rs: audio sample-rate selector runtime text (T-FIX-2007613) ---
 msgid "跟随工程（{} Hz）"
 msgstr "프로젝트 따르기({} Hz)"

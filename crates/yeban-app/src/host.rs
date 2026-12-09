@@ -7990,6 +7990,7 @@ pub fn wire_audio_settings(
                 state.borrow().input_name.as_deref(),
             );
             report_pending_settings_warnings(&ui);
+            let picked_name = name.clone();
             production.borrow_mut().set_audio_output_device(name);
             match port.with_project(|project| {
                 apply_stored_sample_rate(apply_stored_buffer_size(
@@ -8028,10 +8029,24 @@ pub fn wire_audio_settings(
                             );
                             refresh_audio_panel(ui, &production_err, &state_err, &port_err);
                             ui.set_audio_output_device_index(rollback_index);
-                            let text = format!("切换输出设备失败：{error}；已回退到原输出设备");
-                            ui.set_audio_device_status(text.clone().into());
-                            ui.set_toast_message(text.into());
+                            let detail = crate::device_switch_text::output_switch_failure_detail(
+                                picked_name.as_deref(),
+                                previous_output.as_deref(),
+                                &error,
+                            );
+                            let toast = crate::device_switch_text::output_switch_failure_toast(
+                                picked_name.as_deref(),
+                                previous_output.as_deref(),
+                                &error,
+                            );
+                            eprintln!("{detail}");
+                            ui.set_audio_device_status(toast.clone().into());
+                            ui.set_toast_message(toast.into());
                             ui.set_toast_is_error(true);
+                            ui.set_toast_action_label(crate::tr!("复制详情").into());
+                            ui.set_toast_action_visible(true);
+                            ui.set_toast_action_copies_details(true);
+                            ui.set_toast_detail_text(detail.into());
                             ui.set_show_floating_toast(true);
                         },
                     );
@@ -12413,6 +12428,20 @@ fn wire_transport_with_wiring(
                 port.with_project(|project| note_paste_failure_reason(project, &ui))
             {
                 report_note_paste_failure(&ui, reason);
+            }
+        });
+    }
+    {
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_toast_copy_details(move || {
+            let ui = upgrade_ui!(weak);
+            let detail = ui.get_toast_detail_text().to_string();
+            if detail.is_empty() {
+                return;
+            }
+            match copy_text_to_clipboard(&detail) {
+                Ok(()) => report_notice(&ui, &crate::tr!("已复制详情"), false),
+                Err(error) => report_notice(&ui, &crate::trf!("复制详情失败：{}", error), true),
             }
         });
     }
@@ -23637,6 +23666,8 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_toast_action_visible(false);
     ui.set_toast_action_label("".into());
     ui.set_toast_action_opens_stems_dir(false);
+    ui.set_toast_action_copies_details(false);
+    ui.set_toast_detail_text("".into());
     ui.set_toast_message(text.into());
     ui.set_toast_is_error(error);
     ui.set_show_floating_toast(true);
@@ -47120,7 +47151,7 @@ fn missing_reasons_text(item: &crate::missing_sounds::MissingSound) -> String {
 }
 
 /// 写系统剪贴板。失败**返回错误文本**，由调用方显示（⛔ 不静默）。
-fn copy_missing_reasons_to_clipboard(text: &str) -> Result<(), String> {
+fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
     clipboard
         .set_text(text.to_owned())
@@ -47930,7 +47961,7 @@ pub fn wire_missing_sounds_dialog(
                 return;
             };
             let lang = current_language();
-            match copy_missing_reasons_to_clipboard(&missing_reasons_text(&row)) {
+            match copy_text_to_clipboard(&missing_reasons_text(&row)) {
                 Ok(()) => {
                     let text = MissingSoundsNotice::ReasonsCopied {
                         count: row.missing_samples.len(),

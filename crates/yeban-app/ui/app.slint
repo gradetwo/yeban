@@ -220,6 +220,8 @@ export component MainWindow inherits Window {
     in-out property <string> toast-action-label: "";
     in-out property <bool> toast-action-visible: false;
     in-out property <bool> toast-action-opens-stems-dir: false;
+    in-out property <bool> toast-action-copies-details: false;
+    in-out property <string> toast-detail-text: "";
 
     in-out property <bool> show-left-inspector: true;
     in-out property <bool> show-clip-matrix: Theme.persona == PersonaMode.AbletonLive;
@@ -325,6 +327,7 @@ export component MainWindow inherits Window {
     callback transport-toggle-loop();
     callback set-loop-from-selection();
     callback toast-locate-playhead();
+    callback toast-copy-details();
     callback open-stems-output-directory();
     callback transport-rewind();
     callback transport-set-bpm(int);
@@ -2025,6 +2028,8 @@ export component MainWindow inherits Window {
                 root.toast-action-visible = false;
                 root.toast-action-label = "";
                 root.toast-action-opens-stems-dir = false;
+                root.toast-action-copies-details = false;
+                root.toast-detail-text = "";
             }
         }
 
@@ -3336,10 +3341,12 @@ export component MainWindow inherits Window {
                     border-radius: 9px;
                     background: Theme.accent;
                     accessible-role: button;
-                    accessible-id: "toast-locate-playhead-button";
+                    accessible-id: root.toast-action-copies-details ? "toast-copy-details-button" : "toast-locate-playhead-button";
                     accessible-label: root.toast-action-label;
                     accessible-action-default => {
-                        if root.toast-action-opens-stems-dir {
+                        if root.toast-action-copies-details {
+                            root.toast-copy-details();
+                        } else if root.toast-action-opens-stems-dir {
                             root.open-stems-output-directory();
                         } else {
                             root.toast-locate-playhead();
@@ -3383,6 +3390,8 @@ export component MainWindow inherits Window {
                         root.toast-action-visible = false;
                         root.toast-action-label = "";
                         root.toast-action-opens-stems-dir = false;
+                        root.toast-action-copies-details = false;
+                        root.toast-detail-text = "";
                     }
                     Text {
                         width: parent.width;
@@ -3401,6 +3410,8 @@ export component MainWindow inherits Window {
                             root.toast-action-visible = false;
                             root.toast-action-label = "";
                             root.toast-action-opens-stems-dir = false;
+                            root.toast-action-copies-details = false;
+                            root.toast-detail-text = "";
                         }
                     }
                 }

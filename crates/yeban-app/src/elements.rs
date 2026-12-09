@@ -193,6 +193,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("toast-banner", Banner, "提示横幅"),
                 ("toast-dismiss-button", Button, "关闭提示"),
                 ("toast-locate-playhead-button", Button, "定位到片段起点"),
+                ("toast-copy-details-button", Button, "复制提示详情"),
                 ("ai-rail", Complementary, "AI 协作栏: 意图生成与声学诊断"),
                 ("ai-rail-intent-button", Button, "用自然语言描述编曲意图"),
                 ("ai-rail-diagnose-button", Button, "声学诊断"),
