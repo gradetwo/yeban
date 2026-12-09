@@ -998,6 +998,9 @@ msgstr "Browser: Sounds / Samples / Presets / Effect Chains / Project Assets, On
 msgid "片段级"
 msgstr "Clip Level"
 
+msgid "绑定采样器"
+msgstr "Bind Sampler"
+
 # --- console/mixer_console.slint ---
 
 msgid "导出 MIDI（把当前工程写成 SMF 1 文件）"
@@ -4590,3 +4593,24 @@ msgstr "about {} h {} min left"
 
 msgid "位置"
 msgstr "Position"
+
+msgid "未能连接 MIDI 输入「{}」，已跳过（不影响编辑与播放）"
+msgstr "Could not connect MIDI input “{}”; skipped (editing and playback are unaffected)"
+
+msgid "选择 MIDI 输入"
+msgstr "Choose MIDI Input"
+
+msgid "音频轨：直接播放音频片段，无需采样器"
+msgstr "Audio track: plays audio clips directly, no sampler needed"
+
+msgid "辅助返回轨：接收发送音频，无需采样器"
+msgstr "Aux return track: receives send audio, no sampler needed"
+
+msgid "内置乐器发声，无需 SFZ 采样器"
+msgstr "Sounds via a built-in instrument, no SFZ sampler needed"
+
+msgid "未绑定采样器 · 本轨有 MIDI 片段但无发声设备，播放静音"
+msgstr "No sampler bound · this track has MIDI clips but no sound source, playback is silent"
+
+msgid "未绑定采样器 · 本轨暂无片段"
+msgstr "No sampler bound · this track has no clips yet"

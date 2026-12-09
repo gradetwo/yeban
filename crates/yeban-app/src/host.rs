@@ -1173,6 +1173,22 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &sampler_cols.report_issues,
         |model| ui.set_track_sfz_report_issues(model),
     );
+    // T-FIX-2016008：SFZ 报告行的“未绑定原因”与绑定/试听入口可用性。
+    write_strings_if_changed(
+        ui.get_track_sfz_report_unbound_reasons(),
+        &view.track_sfz_report_unbound_reasons(),
+        |model| ui.set_track_sfz_report_unbound_reasons(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sfz_report_can_bind(),
+        &view.track_sfz_report_can_bind(),
+        |model| ui.set_track_sfz_report_can_bind(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sfz_report_can_audition(),
+        &view.track_sfz_report_can_audition(),
+        |model| ui.set_track_sfz_report_can_audition(model),
+    );
     write_str_col_if_changed(
         ui.get_scene_names(),
         &view.scenes,
@@ -4605,7 +4621,17 @@ pub fn wire_autosave_and_recovery(
                 .and_then(|i| slot.get(i).cloned())
         });
         let Some(path) = path else {
-            emit_module_receipt(&ui, "autosave-recovery", &["outcome=error".to_owned(), "reason=bad-index".to_owned()], false);
+            // T-FIX-2016008：此前无 message，失败条无对象；补上原因。
+            emit_module_receipt(
+                &ui,
+                "autosave-recovery",
+                &[
+                    "outcome=error".to_owned(),
+                    "reason=bad-index".to_owned(),
+                    "message=\"恢复条目不存在（列表已变化），请重新选择\"".to_owned(),
+                ],
+                false,
+            );
             return;
         };
         static RECOVERY_OPEN_GEN: std::sync::atomic::AtomicU64 =
@@ -20862,6 +20888,11 @@ fn open_demo_with_sound_precheck(
                 "via=demo".to_owned(),
                 format!("source={label}"),
                 format!("demo-sound-download=unavailable reason={reason}"),
+                // T-FIX-2016008：此前无 message，失败条无对象；补上原因。
+                format!(
+                    "message=\"演示音源不可用：{}，工程仍会打开\"",
+                    reason.replace('"', "'").replace('\n', " ")
+                ),
             ];
             demo_sound_receipt(ui, started, &fields, false);
             return Ok(DemoOpenOutcome::Opened);
@@ -21023,6 +21054,13 @@ fn apply_demo_sound_event(
                 "outcome=retryable".to_owned(),
                 "demo-sound-download=interrupted".to_owned(),
                 format!("packs={pack_count}"),
+                // T-FIX-2016008：此前无 message/next，失败条只剩无对象的
+                // “上一步操作没做成”；把面板同款原因与下一步写进回执。
+                format!(
+                    "message=\"音源下载中断：{}\"",
+                    message.replace('"', "'").replace('\n', " ")
+                ),
+                "next=\"可点「重试」续传，或手动打开工程\"".to_owned(),
             ];
             demo_sound_receipt(ui, started, &fields, false);
         }
@@ -23820,6 +23858,7 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_toast_action_visible(false);
     ui.set_toast_action_label("".into());
     ui.set_toast_action_opens_stems_dir(false);
+    ui.set_toast_action_opens_midi_settings(false);
     ui.set_toast_action_copies_details(false);
     ui.set_toast_detail_text("".into());
     ui.set_toast_message(text.into());
@@ -24438,6 +24477,12 @@ fn humanize_module_receipt(receipt: &str) -> String {
         "redo" => "重做",
         "record-wav" => "生成测试音 WAV（非麦克风）",
         "midi-in" => "硬件 MIDI 输入",
+        // T-FIX-2016008：启动选择器与新建工程的失败回执此前落到无对象兜底
+        // （“上一步操作没做成”）；补上映射，失败条带上对象。`autosave` /
+        // `autosave-recovery` / `transport` 刻意不进映射——它们的成功回执
+        // 高频触发，改文案会让状态栏每分钟翻一次；失败侧由下方兜底覆盖。
+        "startup-chooser" => "启动选择器",
+        "new-project" => "新建工程",
         _ => "",
     };
     if field("outcome").as_deref() == Some("cancelled") {
@@ -24525,7 +24570,16 @@ fn humanize_module_receipt(receipt: &str) -> String {
         return if ok {
             format!("上一步操作完成{durability_clause}{sample_clause}")
         } else if message.is_empty() {
-            format!("上一步操作没做成{next_clause}")
+            // T-FIX-2016008：兜底——失败提示绝不允许无对象常驻：回退到回执
+            // 自带的 reason / outcome / action 字段，仍无可用字段时标“未知操作”。
+            let detail = field("reason")
+                .filter(|reason| !reason.is_empty())
+                .or_else(|| {
+                    field("outcome").filter(|outcome| !outcome.is_empty() && outcome != "error")
+                })
+                .or_else(|| (!action.is_empty()).then_some(action.clone()))
+                .unwrap_or_else(|| "未知操作".to_owned());
+            format!("上一步操作没做成 · {detail}{next_clause}")
         } else {
             format!("上一步操作没做成 · {message}{next_clause}")
         };
@@ -46740,6 +46794,44 @@ pub fn wire_aether_actions(
         }
     });
 
+    // T-FIX-2016008：SFZ 报告行的一键绑定（选文件即提交，复用混音台的
+    // `commit_sampler_binding`；取消选择则静默返回）与一键试听（先选中
+    // 该轨，再复用琴键试听的解析 + `dispatch_aether_audition`；C4 = 60）。
+    ui.on_sfz_report_bind({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        let picker = Rc::clone(&picker);
+        move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let request = crate::file_picker::PickerRequest::open("选择 SFZ 音色文件")
+                .with_extensions(["sfz"]);
+            let path = some_or_return!(picker.choose_open(&request));
+            let text = path.to_string_lossy();
+            commit_sampler_binding(&ui, &port, index, Some(&text), "set track sampler");
+        }
+    });
+    ui.on_sfz_report_audition({
+        let weak = weak.clone();
+        let engine = Rc::clone(&engine);
+        let port = Rc::clone(&port);
+        move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let Some(track_id) = track_id_at(&ui, index) else {
+                return;
+            };
+            ui.set_selected_track_id(track_id.into());
+            let pitch = 60u8;
+            let Some((track, warning)) =
+                resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], true)
+            else {
+                ui.set_module_status("试听: 工程里没有音轨".into());
+                ui.set_module_status_succeeded(false);
+                return;
+            };
+            dispatch_aether_audition(&ui, &engine, track, &[pitch], 100, "试听本轨", warning);
+        }
+    });
+
     ui.on_piano_key_audition_preview({
         let w = weak.clone();
         let engine = Rc::clone(&engine);
@@ -50048,6 +50140,80 @@ mod backend_errors_notice_tests {
             )
             .as_deref(),
             Some("后端口错误 25（首错 DeviceNotAvailable）")
+        );
+    }
+}
+
+#[cfg(test)]
+mod t2016008_humanize_tests {
+    use super::humanize_module_receipt;
+
+    /// T-FIX-2016008：失败提示必须带对象/原因，或不常驻。以下回执都不得
+    /// 渲染成无对象的“上一步操作没做成”。
+
+    #[test]
+    fn retryable_demo_sound_receipt_names_action_reason_and_next() {
+        let text = humanize_module_receipt(
+            "module:action=startup-chooser:outcome=retryable:\
+             demo-sound-download=interrupted:packs=2:\
+             message=\"音源下载中断：连接超时\":\
+             next=\"可点「重试」续传，或手动打开工程\"",
+        );
+        assert!(text.contains("启动选择器"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("音源下载中断：连接超时"), "actual: {text}");
+        assert!(text.contains("下一步：可点「重试」续传"), "actual: {text}");
+    }
+
+    #[test]
+    fn degraded_demo_sound_receipt_names_action_and_reason() {
+        let text = humanize_module_receipt(
+            "module:action=startup-chooser:outcome=degraded:via=demo:source=demo:\
+             demo-sound-download=unavailable reason=catalog-fetch-failed:\
+             message=\"演示音源不可用：catalog-fetch-failed，工程仍会打开\"",
+        );
+        assert!(text.contains("启动选择器"), "actual: {text}");
+        assert!(text.contains("演示音源不可用"), "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_recovery_bad_index_receipt_carries_reason() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=error:reason=bad-index:\
+             message=\"恢复条目不存在（列表已变化），请重新选择\"",
+        );
+        assert!(text.contains("恢复条目不存在"), "actual: {text}");
+        assert_ne!(text, "上一步操作没做成", "actual: {text}");
+    }
+
+    #[test]
+    fn unknown_action_failure_falls_back_to_receipt_detail_never_bare() {
+        let text =
+            humanize_module_receipt("module:action=mystery-action:outcome=error:reason=weird-code");
+        assert!(text.contains("weird-code"), "actual: {text}");
+        assert_ne!(text, "上一步操作没做成", "actual: {text}");
+
+        let text = humanize_module_receipt("module:action=mystery-action:outcome=retryable");
+        assert!(text.contains("retryable"), "actual: {text}");
+
+        let text = humanize_module_receipt("module:action=:outcome=error");
+        assert!(text.contains("未知操作"), "actual: {text}");
+    }
+
+    #[test]
+    fn new_project_failure_names_action_and_message() {
+        let text = humanize_module_receipt(
+            "module:action=new-project:outcome=error:error=io:message=\"写入失败\"",
+        );
+        assert!(text.contains("新建工程"), "actual: {text}");
+        assert!(text.contains("写入失败"), "actual: {text}");
+    }
+
+    #[test]
+    fn known_action_success_still_renders() {
+        assert_eq!(
+            humanize_module_receipt("module:action=export-wav:outcome=ok"),
+            "导出 WAV 完成"
         );
     }
 }

@@ -453,7 +453,7 @@ mod enabled {
         refresh_gen: u64,
         pending_refresh: Option<(u64, PendingInEnumRx)>,
         connect_gen: u64,
-        pending_connect: Option<(u64, String, bool, PendingInOpenRx)>,
+        pending_connect: Option<(u64, String, bool, bool, PendingInOpenRx)>,
         pending_presence: Option<(String, PendingInEnumRx)>,
         poll_timer: slint::Timer,
     }
@@ -561,7 +561,7 @@ mod enabled {
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
                 }
             }
-            if let Some((generation, name, persist, rx)) = self.pending_connect.take() {
+            if let Some((generation, name, persist, restore, rx)) = self.pending_connect.take() {
                 match rx.try_recv() {
                     Ok(Ok(session)) => {
                         if generation == self.connect_gen {
@@ -579,11 +579,18 @@ mod enabled {
                     }
                     Ok(Err(error)) => {
                         if generation == self.connect_gen {
-                            Self::fail(ui, &format!("连接 MIDI 输入设备「{name}」失败：{error}"));
+                            if restore {
+                                Self::fail_restore(ui, &name);
+                            } else {
+                                Self::fail(
+                                    ui,
+                                    &format!("连接 MIDI 输入设备「{name}」失败：{error}"),
+                                );
+                            }
                         }
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => {
-                        self.pending_connect = Some((generation, name, persist, rx));
+                        self.pending_connect = Some((generation, name, persist, restore, rx));
                     }
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
                 }
@@ -593,6 +600,19 @@ mod enabled {
         fn fail(ui: &MainWindow, message: &str) {
             ui.set_midi_input_settings_status(message.into());
             report_notice(ui, message, true);
+        }
+
+        /// T-FIX-2016008：启动恢复时可选设备连不上，降级为信息提示（不红），
+        /// 并在 toast 上给“选择 MIDI 输入”入口（对话框里的“停用”即忽略入口，
+        /// 会清除保存的设备名，此后启动不再尝试恢复）。用户主动选设备失败
+        /// 仍走红色 `fail`。保存的设备名保留，loopMIDI 稍后启动后可再连接。
+        fn fail_restore(ui: &MainWindow, name: &str) {
+            let message = crate::trf!("未能连接 MIDI 输入「{}」，已跳过（不影响编辑与播放）", name);
+            ui.set_midi_input_settings_status(message.clone().into());
+            report_notice(ui, &message, false);
+            ui.set_toast_action_visible(true);
+            ui.set_toast_action_label(crate::tr!("选择 MIDI 输入").into());
+            ui.set_toast_action_opens_midi_settings(true);
         }
 
         fn refresh(&mut self, ui: &MainWindow) {
@@ -615,7 +635,9 @@ mod enabled {
             self.apply_refresh_result(ui, result);
         }
 
-        fn connect(&mut self, ui: &MainWindow, name: &str, persist: bool) {
+        /// `restore` 为真时是启动恢复（`wire` 的保存设备重连）：可选设备
+        /// 连不上按 T-FIX-2016008 降级为信息提示，见 `fail_restore`。
+        fn connect(&mut self, ui: &MainWindow, name: &str, persist: bool, restore: bool) {
             if self
                 .active
                 .as_ref()
@@ -626,7 +648,7 @@ mod enabled {
                     let generation = self.connect_gen;
                     let target = name.to_owned();
                     let (tx, rx) = std::sync::mpsc::channel();
-                    self.pending_connect = Some((generation, target.clone(), persist, rx));
+                    self.pending_connect = Some((generation, target.clone(), persist, restore, rx));
                     ui.set_midi_input_settings_status(
                         format!("正在连接 MIDI 输入设备「{name}」…").into(),
                     );
@@ -642,7 +664,11 @@ mod enabled {
                 let source = match (self.backend.open)(name) {
                     Ok(source) => source,
                     Err(error) => {
-                        Self::fail(ui, &format!("连接 MIDI 输入设备「{name}」失败：{error}"));
+                        if restore {
+                            Self::fail_restore(ui, name);
+                        } else {
+                            Self::fail(ui, &format!("连接 MIDI 输入设备「{name}」失败：{error}"));
+                        }
                         return;
                     }
                 };
@@ -674,7 +700,7 @@ mod enabled {
                 .and_then(|index| self.ports.get(index))
                 .cloned();
             if let Some(name) = name {
-                self.connect(ui, &name, true);
+                self.connect(ui, &name, true, false);
             } else {
                 Self::fail(ui, "MIDI 输入设备索引已失效，请刷新设备列表");
             }
@@ -1020,7 +1046,7 @@ mod enabled {
             true,
         );
         if let Some(name) = stored.midi_input_device {
-            state.borrow_mut().connect(ui, &name, false);
+            state.borrow_mut().connect(ui, &name, false, true);
             ensure_poll_timer(&state, ui);
         }
         state
@@ -1372,6 +1398,67 @@ mod enabled {
             sender.handle_message(2, &[0xB0, 20, 127]);
             state.borrow_mut().tick(&ui, &port, &engine);
             assert_eq!(volume_db(), volume_before_delete, "删除后不再驱动");
+        }
+
+        /// T-FIX-2016008：启动恢复时可选设备（loopMIDI 这类虚拟端口）连不上，
+        /// 降级为信息提示（不红），toast 给“选择 MIDI 输入”入口；用户主动
+        /// 选设备失败仍走红色 `fail`。用同步假后端（`wire_with`）直测，
+        /// 不依赖真实 MIDI 设备与异步线程。
+        #[test]
+        fn restore_failure_of_optional_device_downgrades_to_info() {
+            let _renderer = Tier1Window::install(Size::new(1440, 900)).expect("software window");
+            let project = yeban_model::samples::filled_project();
+            let view = ViewState::from_project(&project).expect("project view");
+            let scene = DemoScene::from_view(&view);
+            let ui = crate::host::build_main_window(&view, &scene).expect("main window");
+            crate::host::apply_language(&ui, crate::cli::Language::ZhCn);
+            ui.show().expect("show window");
+
+            let state = wire_with(
+                &ui,
+                Ports {
+                    list: Box::new(|| Ok(vec![])),
+                    open: Box::new(|_| Err("找不到名为 loopMIDI Port 的 MIDI 输入端口".to_owned())),
+                },
+                Box::new(|_| Ok(())),
+                Box::new(|_| Ok(())),
+                Vec::new(),
+            );
+
+            // 启动恢复（restore=true）：信息级，不红，带选择入口。
+            state
+                .borrow_mut()
+                .connect(&ui, "loopMIDI Port", false, true);
+            assert!(
+                !ui.get_toast_is_error(),
+                "启动恢复失败必须是信息提示，不能是红色错误：{}",
+                ui.get_toast_message()
+            );
+            assert!(ui.get_toast_action_visible(), "恢复失败要给修复入口");
+            assert!(
+                ui.get_toast_action_opens_midi_settings(),
+                "恢复失败的 toast 动作必须打开 MIDI 输入设置"
+            );
+            assert_eq!(ui.get_toast_action_label().as_str(), "选择 MIDI 输入");
+            assert!(
+                ui.get_midi_input_settings_status().contains("已跳过"),
+                "对话框状态行也要说明已跳过：{}",
+                ui.get_midi_input_settings_status()
+            );
+
+            // 用户主动选设备（restore=false）：仍走红色失败。
+            state
+                .borrow_mut()
+                .connect(&ui, "loopMIDI Port", true, false);
+            assert!(
+                ui.get_toast_is_error(),
+                "用户主动选设备失败仍应是红色错误：{}",
+                ui.get_toast_message()
+            );
+            assert!(
+                !ui.get_toast_action_opens_midi_settings(),
+                "红色失败不应再挂 MIDI 设置入口"
+            );
         }
     }
 }

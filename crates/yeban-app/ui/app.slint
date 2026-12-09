@@ -220,6 +220,7 @@ export component MainWindow inherits Window {
     in-out property <string> toast-action-label: "";
     in-out property <bool> toast-action-visible: false;
     in-out property <bool> toast-action-opens-stems-dir: false;
+    in-out property <bool> toast-action-opens-midi-settings: false;
     in-out property <bool> toast-action-copies-details: false;
     in-out property <string> toast-detail-text: "";
 
@@ -433,6 +434,9 @@ export component MainWindow inherits Window {
     in-out property <[bool]> track-sfz-report-bound: [];
     in-out property <[string]> track-sfz-report-lines: [];
     in-out property <[bool]> track-sfz-report-issues: [];
+    in-out property <[string]> track-sfz-report-unbound-reasons: [];
+    in-out property <[bool]> track-sfz-report-can-bind: [];
+    in-out property <[bool]> track-sfz-report-can-audition: [];
     in-out property <[color]> track-colors: [];
     in-out property <[string]> track-color-labels: [];
     in-out property <[string]> track-volumes: [];
@@ -1365,6 +1369,8 @@ export component MainWindow inherits Window {
     callback mixer-sampler-clear(int);
     callback mixer-sampler-octave-step(int, int);
     callback mixer-sampler-set(int, string);
+    callback sfz-report-bind(int);
+    callback sfz-report-audition(int);
     callback mixer-solo-toggle(int);
     callback new-from-template();
     callback new-project();
@@ -2034,6 +2040,7 @@ export component MainWindow inherits Window {
                 root.toast-action-visible = false;
                 root.toast-action-label = "";
                 root.toast-action-opens-stems-dir = false;
+                root.toast-action-opens-midi-settings = false;
                 root.toast-action-copies-details = false;
                 root.toast-detail-text = "";
             }
@@ -2217,6 +2224,8 @@ export component MainWindow inherits Window {
                     region-overlap-hint: root.region-overlap-hint;
                     region-fade-step(side, delta) => { root.clip-fade-step(side, delta); }
                     region-fade-clear(side) => { root.clip-fade-clear(side); }
+                    sfz-report-bind(i) => { root.sfz-report-bind(i); }
+                    sfz-report-audition(i) => { root.sfz-report-audition(i); }
                     region-loop-toggle() => { root.clip-loop-toggle(); }
                     region-loop-half() => { root.clip-loop-half(); }
                     region-loop-step(edge, delta) => { root.clip-loop-step(edge, delta); }
@@ -2249,6 +2258,9 @@ export component MainWindow inherits Window {
                     sfz-report-bound: root.track-sfz-report-bound;
                     sfz-report-lines: root.track-sfz-report-lines;
                     sfz-report-issues: root.track-sfz-report-issues;
+                    sfz-report-unbound-reasons: root.track-sfz-report-unbound-reasons;
+                    sfz-report-can-bind: root.track-sfz-report-can-bind;
+                    sfz-report-can-audition: root.track-sfz-report-can-audition;
                     bus-volume-fraction: root.master-volume-fraction;
                     bus-volume-display: root.master-volume-display;
                     bus-pan-value: root.master-pan-value;
@@ -3350,13 +3362,15 @@ export component MainWindow inherits Window {
                     border-radius: 9px;
                     background: Theme.accent;
                     accessible-role: button;
-                    accessible-id: root.toast-action-copies-details ? "toast-copy-details-button" : "toast-locate-playhead-button";
+                    accessible-id: root.toast-action-copies-details ? "toast-copy-details-button" : root.toast-action-opens-midi-settings ? "toast-open-midi-settings-button" : "toast-locate-playhead-button";
                     accessible-label: root.toast-action-label;
                     accessible-action-default => {
                         if root.toast-action-copies-details {
                             root.toast-copy-details();
                         } else if root.toast-action-opens-stems-dir {
                             root.open-stems-output-directory();
+                        } else if root.toast-action-opens-midi-settings {
+                            root.open-midi-input-settings();
                         } else {
                             root.toast-locate-playhead();
                         }
@@ -3375,6 +3389,8 @@ export component MainWindow inherits Window {
                         clicked => {
                             if root.toast-action-opens-stems-dir {
                                 root.open-stems-output-directory();
+                            } else if root.toast-action-opens-midi-settings {
+                                root.open-midi-input-settings();
                             } else {
                                 root.toast-locate-playhead();
                             }
@@ -3399,6 +3415,7 @@ export component MainWindow inherits Window {
                         root.toast-action-visible = false;
                         root.toast-action-label = "";
                         root.toast-action-opens-stems-dir = false;
+                        root.toast-action-opens-midi-settings = false;
                         root.toast-action-copies-details = false;
                         root.toast-detail-text = "";
                     }
@@ -3419,6 +3436,7 @@ export component MainWindow inherits Window {
                             root.toast-action-visible = false;
                             root.toast-action-label = "";
                             root.toast-action-opens-stems-dir = false;
+                            root.toast-action-opens-midi-settings = false;
                             root.toast-action-copies-details = false;
                             root.toast-detail-text = "";
                         }

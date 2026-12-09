@@ -998,6 +998,9 @@ msgstr "Navigateur : sons / échantillons / presets / chaînes d'effets / ressou
 msgid "片段级"
 msgstr "Niveau clip"
 
+msgid "绑定采样器"
+msgstr "Assigner l’échantillonneur"
+
 # --- console/mixer_console.slint ---
 
 msgid "导出 MIDI（把当前工程写成 SMF 1 文件）"
@@ -4590,3 +4593,24 @@ msgstr "environ {} h {} min restantes"
 
 msgid "位置"
 msgstr "Position"
+
+msgid "未能连接 MIDI 输入「{}」，已跳过（不影响编辑与播放）"
+msgstr "Impossible de connecter l’entrée MIDI « {} » ; ignorée (l’édition et la lecture ne sont pas affectées)"
+
+msgid "选择 MIDI 输入"
+msgstr "Choisir l’entrée MIDI"
+
+msgid "音频轨：直接播放音频片段，无需采样器"
+msgstr "Piste audio : lit les clips audio directement, aucun échantillonneur requis"
+
+msgid "辅助返回轨：接收发送音频，无需采样器"
+msgstr "Piste de retour auxiliaire : reçoit l’audio des envois, aucun échantillonneur requis"
+
+msgid "内置乐器发声，无需 SFZ 采样器"
+msgstr "Sonne via un instrument intégré, aucun échantillonneur SFZ requis"
+
+msgid "未绑定采样器 · 本轨有 MIDI 片段但无发声设备，播放静音"
+msgstr "Aucun échantillonneur assigné · cette piste a des clips MIDI mais aucune source sonore, la lecture est silencieuse"
+
+msgid "未绑定采样器 · 本轨暂无片段"
+msgstr "Aucun échantillonneur assigné · cette piste n’a pas encore de clips"

@@ -268,6 +268,9 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in property <[bool]> sfz-report-bound: [];
     in property <[string]> sfz-report-lines: [];
     in property <[bool]> sfz-report-issues: [];
+    in property <[string]> sfz-report-unbound-reasons: [];
+    in property <[bool]> sfz-report-can-bind: [];
+    in property <[bool]> sfz-report-can-audition: [];
 
     in-out property <string> search-query: "";
 
@@ -314,6 +317,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback region-fade-step(string, int);
     callback region-fade-clear(string);
     callback region-loop-toggle();
+    callback sfz-report-bind(int);
+    callback sfz-report-audition(int);
     callback region-loop-half();
     callback region-loop-step(string, int);
     callback region-audio-transform-step(string, int);
@@ -479,13 +484,69 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             overflow: elide;
                         }
                         Text {
-                            text: !root.sfz-report-bound[i] ? @tr("未绑定采样器") : (report_line == "" ? @tr("无装载告警") : report_line);
+                            // T-FIX-2016008：未绑定时显示原因（Rust 列算好），空串回退旧文案；
+                            // 已绑定时沿用装载报告行（空行 = 无装载告警）。
+                            text: !root.sfz-report-bound[i] ? (root.sfz-report-unbound-reasons[i] == "" ? @tr("未绑定采样器") : root.sfz-report-unbound-reasons[i]) : (report_line == "" ? @tr("无装载告警") : report_line);
                             font-family: Tokens.font-mono;
                             font-size: 9px;
                             color: root.sfz-report-issues[i] ? Theme.status-warn : Tokens.skin-text-dim;
                             wrap: word-wrap;
                             accessible-id: "sfz-report-line-" + i;
-                            accessible-label: !root.sfz-report-bound[i] ? @tr("未绑定采样器") : (report_line.is-empty ? @tr("无装载告警") : report_line);
+                            accessible-label: !root.sfz-report-bound[i] ? (root.sfz-report-unbound-reasons[i] == "" ? @tr("未绑定采样器") : root.sfz-report-unbound-reasons[i]) : (report_line.is-empty ? @tr("无装载告警") : report_line);
+                        }
+                        // T-FIX-2016008：一键绑定 / 试听入口（仅当 Rust 列判定可用时出现）。
+                        if root.sfz-report-can-bind[i] || root.sfz-report-can-audition[i] : HorizontalLayout {
+                            spacing: 4px;
+                            if root.sfz-report-can-bind[i] : Rectangle {
+                                width: 64px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: sfz_bind_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                Text {
+                                    text: @tr("绑定采样器");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: Tokens.skin-text-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                sfz_bind_touch := TouchArea {
+                                    accessible-role: button;
+                                    accessible-id: "sfz-report-bind-" + i;
+                                    accessible-label: @tr("绑定采样器");
+                                    accessible-action-default => { root.sfz-report-bind(i); }
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.sfz-report-bind(i); }
+                                }
+                            }
+                            if root.sfz-report-can-audition[i] : Rectangle {
+                                width: 40px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: sfz_audition_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+                                Text {
+                                    text: @tr("试听");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: Tokens.skin-text-strong;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                sfz_audition_touch := TouchArea {
+                                    accessible-role: button;
+                                    accessible-id: "sfz-report-audition-" + i;
+                                    accessible-label: @tr("试听");
+                                    accessible-action-default => { root.sfz-report-audition(i); }
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.sfz-report-audition(i); }
+                                }
+                            }
                         }
                     }
                 }

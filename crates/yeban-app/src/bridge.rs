@@ -1460,6 +1460,10 @@ pub struct TrackView {
     pub clip_count: usize,
     /// 该轨真实设备链的显示名（`TrackV3::devices` 的 `DeviceDefinition::name`，链序）。
     pub devices: Vec<String>,
+    /// T-FIX-2016008：该轨是否装有发声乐器设备（`InternalInstrument` /
+    /// `ExternalInstrument`；效果器不算）。SFZ 报告据此区分“内置乐器发声”
+    /// 与“无发声设备”。
+    pub has_instrument_device: bool,
     /// ⭐ T-FIX-2005121：该轨第一台**通道 EQ 设备**的四段真实参数投影。
     pub channel_eq: Option<ChannelEqView>,
     /// 通道条链首 trim（`input_gain_db`，dB）的投影。
@@ -4843,6 +4847,24 @@ fn sampler_display(track: &TrackView) -> SamplerDisplay {
     sampler_display_for_key(path, track.sampler_octave_override)
 }
 
+/// T-FIX-2016008：未绑定采样器时 SFZ 报告行显示的原因。已绑定采样器时
+/// 返回空串（面板沿用装载报告行）。原因按“轨道类型 → 是否有乐器设备 →
+/// 是否有片段”分层，避免把四种不同的“未绑定”混成同一句。
+fn sfz_report_unbound_reason(track: &TrackView) -> String {
+    if track.sampler_path.is_some() {
+        return String::new();
+    }
+    match track.kind {
+        "audio" => crate::tr!("音频轨：直接播放音频片段，无需采样器").to_owned(),
+        "aux-return" => crate::tr!("辅助返回轨：接收发送音频，无需采样器").to_owned(),
+        _ if track.has_instrument_device => crate::tr!("内置乐器发声，无需 SFZ 采样器").to_owned(),
+        _ if track.clip_count > 0 => {
+            crate::tr!("未绑定采样器 · 本轨有 MIDI 片段但无发声设备，播放静音").to_owned()
+        }
+        _ => crate::tr!("未绑定采样器 · 本轨暂无片段").to_owned(),
+    }
+}
+
 fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerDisplay {
     let key = (path.to_owned(), octave_override);
     let now = std::time::Instant::now();
@@ -6657,6 +6679,12 @@ impl ViewState {
 
     view_col!("⭐ T-FIX-999：每条轨装载报告是否含实际告警/缺口（面板警示色）。"; track_sfz_report_issues => bool; tracks | track | sampler_display(track).report_issue);
 
+    view_col!("⭐ T-FIX-2016008：每条轨未绑定采样器时的原因文本（已绑定 ⇒ 空串，面板沿用装载报告行）。"; track_sfz_report_unbound_reasons => String; tracks | track | sfz_report_unbound_reason(track));
+
+    view_col!("⭐ T-FIX-2016008：每条轨是否可在 SFZ 报告行上一键绑定采样器（MIDI 轨、无采样器、无乐器设备）。"; track_sfz_report_can_bind => bool; tracks | track | track.kind == "midi" && track.sampler_path.is_none() && !track.has_instrument_device);
+
+    view_col!("⭐ T-FIX-2016008：每条轨是否可在 SFZ 报告行上试听（MIDI 轨，且已绑定采样器或有乐器设备）。"; track_sfz_report_can_audition => bool; tracks | track | track.kind == "midi" && (track.sampler_path.is_some() || track.has_instrument_device));
+
     /// 一次性提取全部 5 列采样器显示数据（每轨仅查表一次，避免 `apply_view` 重复 5 次加锁与深拷贝）。
     #[must_use]
     pub fn track_sampler_display_columns(&self) -> SamplerDisplayColumns {
@@ -7957,6 +7985,12 @@ fn track_view(
             .iter()
             .map(|device| device.name.clone())
             .collect(),
+        has_instrument_device: track.devices.iter().any(|device| {
+            matches!(
+                device.kind,
+                DeviceKind::InternalInstrument | DeviceKind::ExternalInstrument
+            )
+        }),
         channel_eq: channel_eq_view(track),
         channel_trim_db: channel_trim_db(track),
         bus_name,
@@ -10035,5 +10069,44 @@ mod tests {
         assert_eq!(pick_note_hit(reversed, 40.0, 13.0), Some(0));
         assert_eq!(pick_note_hit(forward, 40.0, 15.0), Some(1));
         assert_eq!(pick_note_hit(reversed, 40.0, 15.0), Some(1));
+    }
+
+    /// T-FIX-2016008：演示工程 6 轨的“未绑定原因”必须按轨道类型 / 乐器设备 /
+    /// 片段分层，不能全写同一句；绑定入口只给无发声设备的 MIDI 轨，试听
+    /// 入口只给能发声的 MIDI 轨。按轨名取列，不依赖投影顺序。
+    #[test]
+    fn demo_sfz_report_unbound_reasons_distinguish_track_kinds() {
+        let view = ViewState::demo();
+        let names = view.track_names();
+        let reasons = view.track_sfz_report_unbound_reasons();
+        let can_bind = view.track_sfz_report_can_bind();
+        let can_audition = view.track_sfz_report_can_audition();
+        assert_eq!(names.len(), 6, "演示工程应有 6 条非主总线轨道");
+        let by_name = |index: usize| -> (&str, &str, bool, bool) {
+            (
+                names[index].as_str(),
+                reasons[index].as_str(),
+                can_bind[index],
+                can_audition[index],
+            )
+        };
+        let mut rows: Vec<(&str, &str, bool, bool)> = (0..names.len()).map(by_name).collect();
+        rows.sort_by_key(|row| row.0);
+        assert_eq!(
+            rows,
+            vec![
+                ("主音", "未绑定采样器 · 本轨暂无片段", true, false),
+                ("弦乐", "未绑定采样器 · 本轨暂无片段", true, false),
+                ("打击", "音频轨：直接播放音频片段，无需采样器", false, false),
+                ("贝斯", "音频轨：直接播放音频片段，无需采样器", false, false),
+                (
+                    "铺底",
+                    "未绑定采样器 · 本轨有 MIDI 片段但无发声设备，播放静音",
+                    true,
+                    false
+                ),
+                ("鼓", "内置乐器发声，无需 SFZ 采样器", false, true),
+            ]
+        );
     }
 }

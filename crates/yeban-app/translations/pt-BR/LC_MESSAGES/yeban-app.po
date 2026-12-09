@@ -998,6 +998,9 @@ msgstr "Navegador: sons / samples / presets / cadeias de efeitos / assets do pro
 msgid "片段级"
 msgstr "Nível de clip"
 
+msgid "绑定采样器"
+msgstr "Vincular sampler"
+
 # --- console/mixer_console.slint ---
 
 msgid "导出 MIDI（把当前工程写成 SMF 1 文件）"
@@ -4590,3 +4593,24 @@ msgstr "restam cerca de {} h {} min"
 
 msgid "位置"
 msgstr "Posição"
+
+msgid "未能连接 MIDI 输入「{}」，已跳过（不影响编辑与播放）"
+msgstr "Não foi possível conectar a entrada MIDI «{}»; ignorada (a edição e a reprodução não são afetadas)"
+
+msgid "选择 MIDI 输入"
+msgstr "Escolher entrada MIDI"
+
+msgid "音频轨：直接播放音频片段，无需采样器"
+msgstr "Trilha de áudio: reproduz clips de áudio diretamente, não precisa de sampler"
+
+msgid "辅助返回轨：接收发送音频，无需采样器"
+msgstr "Trilha de retorno auxiliar: recebe áudio de envio, não precisa de sampler"
+
+msgid "内置乐器发声，无需 SFZ 采样器"
+msgstr "Soa com um instrumento integrado, não precisa de sampler SFZ"
+
+msgid "未绑定采样器 · 本轨有 MIDI 片段但无发声设备，播放静音"
+msgstr "Sem sampler vinculado · esta trilha tem clips MIDI, mas nenhuma fonte de som; a reprodução é silenciosa"
+
+msgid "未绑定采样器 · 本轨暂无片段"
+msgstr "Sem sampler vinculado · esta trilha ainda não tem clips"
