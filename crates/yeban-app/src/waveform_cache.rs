@@ -210,6 +210,9 @@ pub fn spawn_batch(jobs: Vec<(String, Vec<u8>)>) {
         .name("yeban-waveform".to_owned())
         .spawn(move || {
             for (asset, bytes) in jobs {
+                if load_from_disk(&asset) {
+                    continue;
+                }
                 match decode_envelope(&bytes) {
                     Some(envelope) => {
                         write_envelope_to_disk(&asset, &envelope);

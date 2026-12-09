@@ -4899,42 +4899,72 @@ pub struct LibraryInstrument {
     pub path: String,
 }
 
+#[derive(serde::Deserialize)]
+struct LibraryManifestDoc {
+    #[serde(default)]
+    instruments: Vec<LibraryManifestEntry>,
+}
+
+#[derive(serde::Deserialize)]
+struct LibraryManifestEntry {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    sfz: Option<String>,
+    #[serde(default)]
+    relative_root: Option<String>,
+}
+
+/// 精简类型解析 + 进程级缓存：跳过 8.5 MB manifest 中无用的 `items`/`excluded`，
+/// 避免构造 `serde_json::Value` DOM 及在安装/删除音源包后重复读盘解析。
+fn cached_library_manifest_entries() -> &'static [LibraryInstrument] {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Vec<LibraryInstrument>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let manifest = crate::sfz_load::repo_root().join(crate::samples::MANIFEST_RELATIVE);
+        let text = ok_or_return!(std::fs::read_to_string(&manifest), Vec::new());
+        let document = ok_or_return!(
+            serde_json::from_str::<LibraryManifestDoc>(&text),
+            Vec::new()
+        );
+        let mut out = Vec::with_capacity(document.instruments.len());
+        for entry in document.instruments {
+            let sfz = some_or_continue!(entry.sfz.as_deref());
+            let root = some_or_continue!(entry.relative_root.as_deref());
+            if sfz.is_empty() || root.is_empty() {
+                continue;
+            }
+            let path = format!("{}/{}", root.trim_end_matches('/'), sfz);
+            let name = entry
+                .name
+                .as_deref()
+                .filter(|name| !name.is_empty())
+                .or(entry.id.as_deref())
+                .unwrap_or("未命名乐器");
+            out.push(LibraryInstrument {
+                name: name.to_owned(),
+                path,
+            });
+        }
+        out
+    })
+}
+
 /// 清单解析结果 → 库内**真的有一份 SFZ** 的乐器（`manifest.json` 的顺序）。
 fn scan_library_instruments(library: &std::path::Path) -> Vec<LibraryInstrument> {
-    let manifest = crate::sfz_load::repo_root().join(crate::samples::MANIFEST_RELATIVE);
-    let text = ok_or_return!(std::fs::read_to_string(&manifest), Vec::new());
-    let document = ok_or_return!(serde_json::from_str::<serde_json::Value>(&text), Vec::new());
-    let entries = some_or_return!(
-        document
-            .get("instruments")
-            .and_then(|value| value.as_array()),
-        Vec::new()
-    );
-    let mut instruments = Vec::new();
+    let entries = cached_library_manifest_entries();
+    let mut instruments = Vec::with_capacity(entries.len());
     for entry in entries {
-        let sfz = some_or_continue!(entry.get("sfz").and_then(|value| value.as_str()));
-        let root = some_or_continue!(entry.get("relative_root").and_then(|value| value.as_str()));
-        if sfz.is_empty() || root.is_empty() {
-            continue;
-        }
-        let path = format!("{}/{}", root.trim_end_matches('/'), sfz);
         let resolved = ok_or_continue!(crate::sfz_load::resolve_sampler_path(
-            &path,
+            &entry.path,
             crate::sfz_load::SfzRoots::none()
         ));
         if !resolved.starts_with(library) {
             continue;
         }
-        let name = entry
-            .get("name")
-            .and_then(|value| value.as_str())
-            .filter(|name| !name.is_empty())
-            .or_else(|| entry.get("id").and_then(|value| value.as_str()))
-            .unwrap_or("未命名乐器");
-        instruments.push(LibraryInstrument {
-            name: name.to_owned(),
-            path,
-        });
+        instruments.push(entry.clone());
     }
     instruments
 }
@@ -5021,10 +5051,7 @@ pub fn probe_library_instruments() -> Vec<(LibraryInstrument, InstrumentSamplePr
 /// 库内可装乐器的**显示名**（与 [`library_instruments`] 同序、同长度）。
 #[must_use]
 pub fn library_instrument_names() -> Vec<String> {
-    library_instruments()
-        .into_iter()
-        .map(|instrument| instrument.name)
-        .collect()
+    with_library_cache(|entry| entry.names.clone())
 }
 
 /// 乐器分类**空**时的理由 —— 逐字复用既有常量（[`INSTRUMENT_INSTALL_NO_BUILTIN_REASON`]），

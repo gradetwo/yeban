@@ -2246,22 +2246,6 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
         return;
     }
     let needed = some_or_return!(port.with_project(audio_asset_hashes));
-    let mut disk_hits = 0usize;
-    for hash in &needed {
-        if !crate::waveform_cache::is_cached(hash)
-            && !crate::waveform_cache::is_failed(hash)
-            && crate::waveform_cache::load_from_disk(hash)
-        {
-            disk_hits += 1;
-        }
-    }
-    if disk_hits > 0 {
-        eprintln!(
-            "[yeban-app] 波形磁盘缓存：命中 {disk_hits}/{} 条 ⇒ 免解码并重投影",
-            needed.len()
-        );
-        reproject_now(ui, port);
-    }
     let mut jobs = Vec::new();
     let mut all_settled = true;
     for hash in needed {
@@ -27581,49 +27565,91 @@ fn wire_sound_library_dialog_inner(
                     })
                 })
                 .unwrap_or_default();
-            match crate::sound_library::delete_library(&roots, library_id.as_str()) {
-                Ok(()) if affected.is_empty() => {
-                    ui.set_sound_library_status(
-                        SoundLibraryDeleteStatus::Deleted { name: display_name }
-                            .text_in(current_language())
-                            .into(),
-                    );
-                    ui.set_sound_library_status_is_error(false);
-                }
-                Ok(()) => {
-                    let pack_id = dir_name.to_owned();
-                    ui.set_sound_library_search(pack_id.clone().into());
-                    ui.invoke_sound_library_filter_changed(pack_id.into());
-                    ui.set_sound_library_status(
-                        SoundLibraryDeleteStatus::DeletedInUse {
-                            name: display_name,
-                            tracks: affected,
+            let library_id_str = library_id.to_string();
+            let pack_id = dir_name.to_owned();
+            ui.set_sound_library_status(format!("正在删除音源库 {}…", display_name).into());
+            ui.set_sound_library_status_is_error(false);
+            let (tx, rx) = std::sync::mpsc::channel();
+            let id_bg = library_id_str.clone();
+            let spawn_res = std::thread::Builder::new()
+                .name("yeban-sound-delete".to_owned())
+                .spawn(move || {
+                    let res = crate::sound_library::delete_library(&roots, id_bg.as_str());
+                    let _ = tx.send(res);
+                });
+            if let Err(err) = spawn_res {
+                ui.set_sound_library_status(format!("启动后台删除失败：{err}").into());
+                ui.set_sound_library_status_is_error(true);
+                return;
+            }
+            let delete_timer = Rc::new(crate::ui_scheduler::UiTimer::default());
+            let timer_stop = Rc::clone(&delete_timer);
+            let weak_done = ui.as_weak();
+            let state_done = state.clone();
+            let installed_scan_done = installed_scan.clone();
+            let last_installed_done = last_installed.clone();
+            delete_timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(25),
+                move || {
+                    let result = match rx.try_recv() {
+                        Ok(res) => res,
+                        Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            timer_stop.stop();
+                            return;
                         }
-                        .text_in(current_language())
-                        .into(),
-                    );
-                    ui.set_sound_library_status_is_error(true);
-                }
-                Err(err) => {
-                    ui.set_sound_library_status(err.message().into());
-                    ui.set_sound_library_status_is_error(true);
-                }
-            }
-            let removed = {
-                let mut cache = last_installed.borrow_mut();
-                cache.as_mut().and_then(|snapshot| {
-                    if remove_sound_installed_row(snapshot, library_id.as_str()) {
-                        Some(snapshot.clone())
-                    } else {
-                        None
+                    };
+                    timer_stop.stop();
+                    let Some(ui) = weak_done.upgrade() else {
+                        return;
+                    };
+                    match result {
+                        Ok(()) if affected.is_empty() => {
+                            ui.set_sound_library_status(
+                                SoundLibraryDeleteStatus::Deleted {
+                                    name: display_name.clone(),
+                                }
+                                .text_in(current_language())
+                                .into(),
+                            );
+                            ui.set_sound_library_status_is_error(false);
+                        }
+                        Ok(()) => {
+                            ui.set_sound_library_search(pack_id.clone().into());
+                            ui.invoke_sound_library_filter_changed(pack_id.clone().into());
+                            ui.set_sound_library_status(
+                                SoundLibraryDeleteStatus::DeletedInUse {
+                                    name: display_name.clone(),
+                                    tracks: affected.clone(),
+                                }
+                                .text_in(current_language())
+                                .into(),
+                            );
+                            ui.set_sound_library_status_is_error(true);
+                        }
+                        Err(err) => {
+                            ui.set_sound_library_status(err.message().into());
+                            ui.set_sound_library_status_is_error(true);
+                        }
                     }
-                })
-            };
-            if let Some(snapshot) = removed {
-                publish_sound_installed_snapshot(&ui, &snapshot);
-            }
-            request_installed_refresh(&ui, &state, &installed_scan);
-            refresh_sound_pack_installed_flags(&ui);
+                    let removed = {
+                        let mut cache = last_installed_done.borrow_mut();
+                        cache.as_mut().and_then(|snapshot| {
+                            if remove_sound_installed_row(snapshot, library_id_str.as_str()) {
+                                Some(snapshot.clone())
+                            } else {
+                                None
+                            }
+                        })
+                    };
+                    if let Some(snapshot) = removed {
+                        publish_sound_installed_snapshot(&ui, &snapshot);
+                    }
+                    request_installed_refresh(&ui, &state_done, &installed_scan_done);
+                    refresh_sound_pack_installed_flags(&ui);
+                },
+            );
         });
     }
 
@@ -42548,7 +42574,7 @@ pub fn wire_aether_actions(
                     update_toast(&ui, msg);
                     return;
                 }
-                let Some((tid, old_sampler)) = port
+                let Some(tid) = port
                     .with_project(|project| {
                         let tid = if id > 0 {
                             track_id_at(&ui, id - 1)
@@ -42558,66 +42584,142 @@ pub fn wire_aether_actions(
                             display_track(&ui, project).map(|t| t.id)
                         }
                         .or_else(|| project.tracks.keys().next().copied())?;
-                        let track = project.tracks.get(&tid)?;
-                        Some((tid, track.sampler.clone()))
+                        project.tracks.contains_key(&tid).then_some(tid)
                     })
                     .flatten()
                 else {
                     return;
                 };
-                match crate::bridge::probe_instrument_samples(trimmed) {
-                    crate::bridge::InstrumentSampleProbe::Installable { decoded_samples } => {
-                        let stored = crate::samples::normalize_sampler_path_for_storage(trimmed);
-                        let new_sampler = crate::bridge::sampler_binding_for_new_path(
-                            old_sampler.as_ref(),
-                            stored,
-                        );
-                        let op = yeban_model::Op::SetTrackSampler {
-                            track_id: tid,
-                            old_sampler,
-                            new_sampler: Some(new_sampler),
-                        };
-                        if aether_commit(&ui, &port, vec![op], "aether: 更换 SFZ 音色") {
-                            let msg = format!(
-                                "[音色] 已加载 SFZ: {} ({decoded_samples} 样本)",
-                                instrument_display_label(inst_str)
-                            );
-                            ui.set_module_status(msg.clone().into());
-                            ui.set_module_status_succeeded(true);
-                            update_toast(&ui, msg);
-                        }
-                    }
-                    crate::bridge::InstrumentSampleProbe::MissingSamples {
-                        missing_files,
-                        missing_sample_paths,
-                        silent_regions,
-                        ..
-                    } => {
-                        let msg = if missing_files > 0 {
-                            format!(
-                                "[音色] {}",
-                                crate::bridge::instrument_missing_samples_status(
-                                    inst_str,
-                                    missing_files,
-                                    &missing_sample_paths,
-                                )
-                            )
-                        } else {
-                            format!(
-                                "[音色] 拒绝加载 SFZ: 有 {silent_regions} 个区域没有样本 ({trimmed})—— 换一份 SFZ 重试"
-                            )
-                        };
-                        ui.set_module_status(msg.clone().into());
-                        ui.set_module_status_succeeded(false);
-                        update_toast(&ui, msg);
-                    }
-                    crate::bridge::InstrumentSampleProbe::UnreadableSfz => {
-                        let msg = format!("[音色] SFZ 文件不存在或解析失败: {trimmed}");
-                        ui.set_module_status(msg.clone().into());
-                        ui.set_module_status_succeeded(false);
-                        update_toast(&ui, msg);
-                    }
+                static AETHER_SFZ_PROBE_GEN: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                let gen_id = AETHER_SFZ_PROBE_GEN
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                    + 1;
+                let trimmed_owned = trimmed.to_owned();
+                let inst_owned = inst_str.to_owned();
+                let loading_msg = format!(
+                    "[音色] 正在验证 SFZ: {}…",
+                    instrument_display_label(&inst_owned)
+                );
+                ui.set_module_status(loading_msg.into());
+                ui.set_module_status_succeeded(false);
+                let (tx, rx) = std::sync::mpsc::channel();
+                let probe_path = trimmed_owned.clone();
+                let spawn_res = std::thread::Builder::new()
+                    .name("yeban-aether-sfz-probe".to_owned())
+                    .spawn(move || {
+                        let probe = crate::bridge::probe_instrument_samples(&probe_path);
+                        let _ = tx.send(probe);
+                    });
+                if let Err(err) = spawn_res {
+                    let msg = format!("[音色] 启动 SFZ 后台验证失败: {err}");
+                    ui.set_module_status(msg.clone().into());
+                    ui.set_module_status_succeeded(false);
+                    update_toast(&ui, msg);
+                    return;
                 }
+                let probe_timer = Rc::new(crate::ui_scheduler::UiTimer::default());
+                let timer_stop = Rc::clone(&probe_timer);
+                let weak_done = ui.as_weak();
+                let port_done = Rc::clone(&port);
+                probe_timer.start(
+                    slint::TimerMode::Repeated,
+                    std::time::Duration::from_millis(16),
+                    move || {
+                        if AETHER_SFZ_PROBE_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id
+                        {
+                            timer_stop.stop();
+                            return;
+                        }
+                        let probe = match rx.try_recv() {
+                            Ok(probe) => probe,
+                            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                timer_stop.stop();
+                                return;
+                            }
+                        };
+                        timer_stop.stop();
+                        let Some(ui) = weak_done.upgrade() else {
+                            return;
+                        };
+                        match probe {
+                            crate::bridge::InstrumentSampleProbe::Installable {
+                                decoded_samples,
+                            } => {
+                                let Some(old_sampler) = port_done
+                                    .with_project(|project| {
+                                        project
+                                            .tracks
+                                            .get(&tid)
+                                            .map(|track| track.sampler.clone())
+                                    })
+                                    .flatten()
+                                else {
+                                    return;
+                                };
+                                let stored = crate::samples::normalize_sampler_path_for_storage(
+                                    &trimmed_owned,
+                                );
+                                let new_sampler = crate::bridge::sampler_binding_for_new_path(
+                                    old_sampler.as_ref(),
+                                    stored,
+                                );
+                                let op = yeban_model::Op::SetTrackSampler {
+                                    track_id: tid,
+                                    old_sampler,
+                                    new_sampler: Some(new_sampler),
+                                };
+                                if aether_commit(
+                                    &ui,
+                                    &port_done,
+                                    vec![op],
+                                    "aether: 更换 SFZ 音色",
+                                ) {
+                                    let msg = format!(
+                                        "[音色] 已加载 SFZ: {} ({decoded_samples} 样本)",
+                                        instrument_display_label(&inst_owned)
+                                    );
+                                    ui.set_module_status(msg.clone().into());
+                                    ui.set_module_status_succeeded(true);
+                                    update_toast(&ui, msg);
+                                }
+                            }
+                            crate::bridge::InstrumentSampleProbe::MissingSamples {
+                                missing_files,
+                                missing_sample_paths,
+                                silent_regions,
+                                ..
+                            } => {
+                                let msg = if missing_files > 0 {
+                                    format!(
+                                        "[音色] {}",
+                                        crate::bridge::instrument_missing_samples_status(
+                                            &inst_owned,
+                                            missing_files,
+                                            &missing_sample_paths,
+                                        )
+                                    )
+                                } else {
+                                    format!(
+                                        "[音色] 拒绝加载 SFZ: 有 {silent_regions} 个区域没有样本 ({trimmed_owned})—— 换一份 SFZ 重试"
+                                    )
+                                };
+                                ui.set_module_status(msg.clone().into());
+                                ui.set_module_status_succeeded(false);
+                                update_toast(&ui, msg);
+                            }
+                            crate::bridge::InstrumentSampleProbe::UnreadableSfz => {
+                                let msg = format!(
+                                    "[音色] SFZ 文件不存在或解析失败: {trimmed_owned}"
+                                );
+                                ui.set_module_status(msg.clone().into());
+                                ui.set_module_status_succeeded(false);
+                                update_toast(&ui, msg);
+                            }
+                        }
+                    },
+                );
                 return;
             }
             let Some((track_name, ops_res)) = port
