@@ -1282,19 +1282,74 @@ pub struct SfzPrewarmSpec {
     pub octave_override: Option<i32>,
 }
 
+/// 阶段 2（后台线程执行）的声卡打开任务（`Send`）。
+pub struct DeviceOpenTask {
+    config: EngineConfig,
+    runtime: Box<EngineRuntime>,
+    device_name: Option<String>,
+}
+
+impl DeviceOpenTask {
+    /// 在后台线程执行阻塞的 `cpal` 声卡流打开与 `play()`，避免 UI 线程卡死。
+    pub fn execute(self) -> Result<OutputStreamHandle, EngineHostError> {
+        let handle = yeban_engine::device::open_output_boxed_named(
+            &self.config,
+            self.runtime,
+            self.device_name.as_deref(),
+        )
+        .map_err(EngineHostError::Device)?;
+        handle.play().map_err(EngineHostError::Device)?;
+        Ok(handle)
+    }
+}
+
+/// 留在 UI 线程、等待 [`DeviceOpenTask`] 完成后由 [`EngineHost::commit_opened_device`] 提交的宿主状态。
+pub struct PendingDeviceCommit {
+    config: EngineConfig,
+    new_slot: std::sync::Arc<SnapshotSlot>,
+    retire: RetireQueue,
+    events: EventSender,
+    mirror: std::sync::Arc<TransportMirror>,
+    stats_mirror: std::sync::Arc<EngineStatsMirror>,
+    collector: MeterCollector,
+    clip_branch: audition::AuditionBranch,
+    carryover_quanta: u64,
+    before: TransportReading,
+}
+
+impl PendingDeviceCommit {
+    /// 目标声卡配置。
+    #[must_use]
+    pub const fn config(&self) -> EngineConfig {
+        self.config
+    }
+}
+
 /// ⭐ 后台线程预解码的工程资产（SFZ 摊平表 + 音频片段 PCM），交回 UI 线程直接灌入
 /// [`EngineHost`] 缓存，避免 `open_archive_runtime` → `EngineHost::reload` 在主线程同步读盘与解码。
 #[derive(Default)]
 pub struct PrewarmedProjectAssets {
     sfz_plans: Vec<(EntityId, String, f32, SfzPlan)>,
     audio_outcomes: Vec<(AssetHash, u32, crate::audio_inject::DecodeOutcome)>,
+    #[cfg(feature = "in-process-mcp")]
+    frozen_bakes: Vec<(EntityId, String, yeban_engine::snapshot::FrozenAudio)>,
+    clap_live: Option<crate::clap_live::LiveClap>,
+    vst3_live: Option<crate::vst3_live::LiveVst3>,
 }
 
 impl PrewarmedProjectAssets {
-    /// 是否为空（没有预热到任何 SFZ 或音频资产）。
+    /// 是否为空（没有预热到任何 SFZ、音频、冻结烘焙或外部插件资产）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.sfz_plans.is_empty() && self.audio_outcomes.is_empty()
+        #[cfg(feature = "in-process-mcp")]
+        let frozen_empty = self.frozen_bakes.is_empty();
+        #[cfg(not(feature = "in-process-mcp"))]
+        let frozen_empty = true;
+        self.sfz_plans.is_empty()
+            && self.audio_outcomes.is_empty()
+            && frozen_empty
+            && self.clap_live.is_none()
+            && self.vst3_live.is_none()
     }
 
     /// 已预热的 SFZ 轨数。
@@ -1313,6 +1368,14 @@ impl PrewarmedProjectAssets {
     pub fn merge(&mut self, other: Self) {
         self.sfz_plans.extend(other.sfz_plans);
         self.audio_outcomes.extend(other.audio_outcomes);
+        #[cfg(feature = "in-process-mcp")]
+        self.frozen_bakes.extend(other.frozen_bakes);
+        if other.clap_live.is_some() {
+            self.clap_live = other.clap_live;
+        }
+        if other.vst3_live.is_some() {
+            self.vst3_live = other.vst3_live;
+        }
     }
 }
 
@@ -1435,6 +1498,10 @@ pub struct EngineHost {
     sfz_arm_failures: BTreeMap<(EntityId, String, u32), SfzLoadError>,
     /// ⭐ **音频后台解码的已就绪结果**（P0-7）：`(素材, 目标率) ⇒ 结果`。
     audio_arm_outcomes: AudioOutcomeMap,
+    /// ⭐ **CLAP 后台装载失败记录**：`(轨, 缓存键, 采样率) ⇒ 错误`。
+    clap_arm_failures: BTreeMap<(EntityId, String, u32), String>,
+    /// ⭐ **VST3 后台装载失败记录**：`(轨, 缓存键, 采样率) ⇒ 错误`。
+    vst3_arm_failures: BTreeMap<(EntityId, String, u32), String>,
     /// **诊断静默**：`true` 时不写 stdout/stderr（TUI 等独占终端的消费者接管后必须置位）。
     quiet_diagnostics: bool,
 }
@@ -1635,6 +1702,7 @@ impl EngineHost {
                 engine_hz,
                 spec.octave_override,
             ) {
+                crate::bridge::prewarm_sampler_display(&spec.path, spec.octave_override);
                 decoded_by_key.insert(key.clone(), plan.clone());
                 out.sfz_plans.push((spec.track, key, engine_hz, plan));
             }
@@ -1664,29 +1732,92 @@ impl EngineHost {
                 _ => None,
             })
             .collect();
-        if live_audio.is_empty() || assets.is_empty() {
-            return out;
+        if !live_audio.is_empty() && !assets.is_empty() {
+            for hash in &live_audio {
+                if is_cancelled() {
+                    break;
+                }
+                if let Some((_, bytes)) = assets.iter().find(|(asset_hash, _)| asset_hash == hash) {
+                    let outcome = crate::audio_inject::decode_and_shape(hash, bytes, target_rate);
+                    out.audio_outcomes
+                        .push((hash.clone(), target_rate, outcome));
+                }
+            }
         }
-        for hash in &live_audio {
-            if is_cancelled() {
-                break;
+        #[cfg(feature = "in-process-mcp")]
+        if !is_cancelled() {
+            let frozen = crate::freeze_bake::frozen_tracks(project);
+            if !frozen.is_empty() {
+                let project_path = project_dir.map_or_else(
+                    || std::path::PathBuf::from("project.yeban"),
+                    |dir| dir.join("project.yeban"),
+                );
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_millis() as u64)
+                    .unwrap_or(0);
+                let asset_map: BTreeMap<AssetHash, Vec<u8>> = assets
+                    .iter()
+                    .filter(|(hash, _)| live_audio.contains(hash))
+                    .cloned()
+                    .collect();
+                for track in frozen {
+                    if is_cancelled() {
+                        break;
+                    }
+                    let Some(cache_key) =
+                        crate::freeze_bake::bake_cache_key_for_track(project, track)
+                    else {
+                        continue;
+                    };
+                    if let Ok(audio) = crate::freeze_bake::bake_frozen_track(
+                        project,
+                        track,
+                        &project_path,
+                        now_ms,
+                        &asset_map,
+                    ) {
+                        out.frozen_bakes.push((track, cache_key, audio));
+                    }
+                }
             }
-            if let Some((_, bytes)) = assets.iter().find(|(asset_hash, _)| asset_hash == hash) {
-                let outcome = crate::audio_inject::decode_and_shape(hash, bytes, target_rate);
-                out.audio_outcomes
-                    .push((hash.clone(), target_rate, outcome));
-            }
+        }
+        if !is_cancelled()
+            && let Some(spec) = crate::clap_live::first_clap_effect_spec(project)
+            && let Ok(live) = crate::clap_live::load_clap_effect(&spec, target_rate)
+        {
+            out.clap_live = Some(live);
+        }
+        if !is_cancelled()
+            && let Ok(Some(spec)) = crate::vst3_live::first_vst3_effect_spec(project)
+            && let Ok(live) = crate::vst3_live::load_vst3_effect(&spec, target_rate)
+        {
+            out.vst3_live = Some(live);
         }
         out
     }
 
-    /// 将后台线程预解码好的 SFZ 摊平表与音频素材 PCM 灌入本机缓存，供随后的 `reload` 直接命中。
+    /// 将后台线程预解码好的 SFZ 摊平表、音频素材 PCM、冻结轨烘焙音频与外部插件实例灌入本机缓存，供随后的 `reload` 直接命中。
     pub fn install_prewarmed_assets(&mut self, prewarmed: PrewarmedProjectAssets) {
         for (track, key, engine_hz, plan) in prewarmed.sfz_plans {
             self.sfz_cache.store_prepared(track, &key, engine_hz, plan);
         }
         for (hash, target_rate, outcome) in prewarmed.audio_outcomes {
             self.audio_arm_outcomes.insert((hash, target_rate), outcome);
+        }
+        #[cfg(feature = "in-process-mcp")]
+        for (track, cache_key, audio) in prewarmed.frozen_bakes {
+            self.frozen_bake_failures
+                .retain(|(failed_track, _), _| *failed_track != track);
+            self.frozen_bake_cache.insert(track, (cache_key, audio));
+        }
+        if let Some(live) = prewarmed.clap_live {
+            self.clap_arm_failures.clear();
+            self.clap_live = Some(live);
+        }
+        if let Some(live) = prewarmed.vst3_live {
+            self.vst3_arm_failures.clear();
+            self.vst3_live = Some(live);
         }
     }
 
@@ -2020,10 +2151,10 @@ impl EngineHost {
         let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
         let (snapshot, clap_live) =
-            crate::clap_live::arm_first_clap_effect(project, snapshot, None)
+            crate::clap_live::arm_first_clap_effect(project, snapshot, self.clap_live.as_ref())
                 .map_err(EngineHostError::ExternalPlugin)?;
         let (snapshot, vst3_live) =
-            crate::vst3_live::arm_first_vst3_effect(project, snapshot, None)
+            crate::vst3_live::arm_first_vst3_effect(project, snapshot, self.vst3_live.as_ref())
                 .map_err(EngineHostError::ExternalPlugin)?;
         let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
         let tracks = snapshot.tracks().len();
@@ -2116,12 +2247,13 @@ impl EngineHost {
         self.open_device_on(config, None)
     }
 
-    /// ⭐ **按名开设备腿**（T-FIX-71）：与 [`Self::open_device`] 的唯一差别是
-    pub fn open_device_on(
+    /// ⭐ **阶段 1（UI 线程快速准备）**：准备新 `EngineRuntime` 与交接状态，返回可交给后台线程打开声卡的
+    /// [`DeviceOpenTask`] 和留在 UI 线程等待提交的 [`PendingDeviceCommit`]。
+    pub fn prepare_device_open(
         &mut self,
         config: EngineConfig,
-        device_name: Option<&str>,
-    ) -> Result<(DeviceOpening, MeterCollector), EngineHostError> {
+        device_name: Option<String>,
+    ) -> Result<(DeviceOpenTask, PendingDeviceCommit), EngineHostError> {
         let current_snapshot = some_or_return!(
             self.slot.as_ref().map(|slot| slot.current()),
             Err(EngineHostError::NoEngine)
@@ -2172,27 +2304,57 @@ impl EngineHost {
         );
         runtime.attach_audition_branch(&clip_branch.proposal_slot, clip_retire);
 
-        let handle =
-            match yeban_engine::device::open_output_boxed_named(&config, runtime, device_name) {
-                Ok(handle) => handle,
-                Err(error) => return Err(EngineHostError::Device(error)),
-            };
-        if let Err(error) = handle.play() {
-            return Err(EngineHostError::Device(error));
-        }
+        Ok((
+            DeviceOpenTask {
+                config,
+                runtime,
+                device_name,
+            },
+            PendingDeviceCommit {
+                config,
+                new_slot,
+                retire,
+                events,
+                mirror,
+                stats_mirror,
+                collector,
+                clip_branch,
+                carryover_quanta: carryover_stats.quanta,
+                before,
+            },
+        ))
+    }
+
+    /// ⭐ **阶段 3（UI 线程快速提交）**：把后台线程打开并启动的 [`OutputStreamHandle`] 接管到宿主，
+    /// 并将旧声卡流的析构移到后台线程，避免切换音频设备时旧流 teardown 阻塞 UI。
+    pub fn commit_opened_device(
+        &mut self,
+        pending: PendingDeviceCommit,
+        handle: OutputStreamHandle,
+    ) -> (DeviceOpening, MeterCollector) {
         let negotiated = *handle.negotiated();
         let device_name = handle.device_name().to_owned();
         let negotiation_trace = handle.negotiation_trace().to_vec();
 
-        self.close_device();
-        self.audition_branch = Some(clip_branch);
+        let old_health = self.device_health.take();
+        let old_device = self.device.take();
+        if old_health.is_some() || old_device.is_some() {
+            let _ = std::thread::Builder::new()
+                .name("yeban-audio-close".to_owned())
+                .spawn(move || {
+                    drop(old_health);
+                    drop(old_device);
+                });
+        }
+
+        self.audition_branch = Some(pending.clip_branch);
         self.runtime = None;
-        self.slot = Some(new_slot);
-        self.events = Some(events);
-        self.transport_mirror = Some(mirror);
+        self.slot = Some(pending.new_slot);
+        self.events = Some(pending.events);
+        self.transport_mirror = Some(pending.mirror);
         self.pending_expectation = None;
-        self.stats_mirror = Some(stats_mirror);
-        self.retire = Some(retire);
+        self.stats_mirror = Some(pending.stats_mirror);
+        self.retire = Some(pending.retire);
         self.last_retire_drain_quanta = None;
         self.retire_drained_observed = 0;
         let endpoint_probe = handle.endpoint_probe();
@@ -2201,7 +2363,7 @@ impl EngineHost {
         self.automation_last_values.clear();
         self.wall_clock_pump_last = None;
         self.wall_clock_pump_debt_frames = 0.0;
-        Ok((
+        (
             DeviceOpening {
                 device_name,
                 channels: negotiated.channels,
@@ -2209,14 +2371,25 @@ impl EngineHost {
                 source_rate: negotiated.source_rate,
                 share_mode: negotiated.share_mode,
                 fixed_block_accepted: negotiated.fixed_block_accepted,
-                block_frames: config.block_frames,
-                carryover_quanta: carryover_stats.quanta,
-                carryover_position_ticks: before.position_ticks,
-                carryover_state: before.state,
+                block_frames: pending.config.block_frames,
+                carryover_quanta: pending.carryover_quanta,
+                carryover_position_ticks: pending.before.position_ticks,
+                carryover_state: pending.before.state,
                 negotiation_trace,
             },
-            collector,
-        ))
+            pending.collector,
+        )
+    }
+
+    /// ⭐ **按名开设备腿**（T-FIX-71）：与 [`Self::open_device`] 的唯一差别是
+    pub fn open_device_on(
+        &mut self,
+        config: EngineConfig,
+        device_name: Option<&str>,
+    ) -> Result<(DeviceOpening, MeterCollector), EngineHostError> {
+        let (task, commit) = self.prepare_device_open(config, device_name.map(str::to_owned))?;
+        let handle = task.execute()?;
+        Ok(self.commit_opened_device(commit, handle))
     }
 
     /// **增量发布**：把 `project` 投影成一份新快照，经 `SnapshotSlot::publish_arc`
@@ -2336,6 +2509,36 @@ impl EngineHost {
                         self.frozen_bake_failures.insert((track, cache_key), reason);
                     }
                 },
+                ArmOutcome::ClapEffect {
+                    track,
+                    key,
+                    sample_rate,
+                    result,
+                } => match result {
+                    Ok(live) => {
+                        self.clap_arm_failures.clear();
+                        self.clap_live = Some(live);
+                    }
+                    Err(reason) => {
+                        self.clap_arm_failures
+                            .insert((track, key, sample_rate), reason);
+                    }
+                },
+                ArmOutcome::Vst3Effect {
+                    track,
+                    key,
+                    sample_rate,
+                    result,
+                } => match result {
+                    Ok(live) => {
+                        self.vst3_arm_failures.clear();
+                        self.vst3_live = Some(live);
+                    }
+                    Err(reason) => {
+                        self.vst3_arm_failures
+                            .insert((track, key, sample_rate), reason);
+                    }
+                },
             }
         }
         count
@@ -2355,7 +2558,8 @@ impl EngineHost {
             Some(dir) => crate::sfz_load::SfzRoots::under_project(dir),
             None => crate::sfz_load::SfzRoots::none(),
         };
-        let mut items: Vec<(EntityId, String, std::path::PathBuf, Option<i32>)> = Vec::new();
+        let mut items: Vec<(EntityId, String, String, std::path::PathBuf, Option<i32>)> =
+            Vec::new();
         for (track, entry) in snapshot.sfz_pending() {
             let track_name = project.track(track).ok().map(|t| t.name.as_str());
             let resolved =
@@ -2387,15 +2591,21 @@ impl EngineHost {
                 }
             }
             let key = sfz_cache_key(&resolved, entry.octave_override());
-            items.push((*track, key, resolved, entry.octave_override()));
+            items.push((
+                *track,
+                key,
+                entry.path().to_owned(),
+                resolved,
+                entry.octave_override(),
+            ));
         }
         let live_keys: std::collections::BTreeSet<(EntityId, String, u32)> = items
             .iter()
-            .map(|(track, key, _, _)| (*track, key.clone(), hz_bits))
+            .map(|(track, key, _, _, _)| (*track, key.clone(), hz_bits))
             .collect();
         self.sfz_arm_failures
             .retain(|key, _| live_keys.contains(key));
-        for (track, key, resolved, octave_override) in items {
+        for (track, key, raw_path, resolved, octave_override) in items {
             if self.sfz_cache.probe(track, &key, engine_hz) {
                 continue;
             }
@@ -2413,6 +2623,7 @@ impl EngineHost {
                     track,
                     key,
                     hz_bits,
+                    raw_path,
                     resolved,
                     hz: engine_hz,
                     octave_override,
@@ -2514,6 +2725,63 @@ impl EngineHost {
                     blocked = true;
                 }
             }
+        }
+        if let Some(spec) = crate::clap_live::first_clap_effect_spec(project) {
+            let live_key = (spec.track, spec.key.clone(), target_rate);
+            self.clap_arm_failures.retain(|k, _| k == &live_key);
+            let cached_hit = self.clap_live.as_ref().is_some_and(|(cached_key, slot)| {
+                cached_key == &spec.key && slot.track() == spec.track
+            });
+            if !cached_hit {
+                if let Some(error) = self.clap_arm_failures.get(&live_key) {
+                    return Err(EngineHostError::ExternalPlugin(error.clone()));
+                }
+                let job_key = ArmJobKey::ClapEffect {
+                    track: spec.track,
+                    key: spec.key.clone(),
+                    sample_rate: target_rate,
+                };
+                if !self.arm_worker.in_flight(&job_key) {
+                    self.arm_worker.dispatch(ArmJob::ClapEffect {
+                        spec,
+                        sample_rate: target_rate,
+                    });
+                }
+                blocked = true;
+            }
+        } else {
+            self.clap_arm_failures.clear();
+        }
+        if let Some(spec) = crate::vst3_live::first_vst3_effect_spec(project)
+            .map_err(EngineHostError::ExternalPlugin)?
+        {
+            let live_key = (spec.track, spec.key.clone(), target_rate);
+            self.vst3_arm_failures.retain(|k, _| k == &live_key);
+            let cached_hit = self
+                .vst3_live
+                .as_ref()
+                .is_some_and(|(cached_key, slot, _, _)| {
+                    cached_key == &spec.key && slot.track() == spec.track
+                });
+            if !cached_hit {
+                if let Some(error) = self.vst3_arm_failures.get(&live_key) {
+                    return Err(EngineHostError::ExternalPlugin(error.clone()));
+                }
+                let job_key = ArmJobKey::Vst3Effect {
+                    track: spec.track,
+                    key: spec.key.clone(),
+                    sample_rate: target_rate,
+                };
+                if !self.arm_worker.in_flight(&job_key) {
+                    self.arm_worker.dispatch(ArmJob::Vst3Effect {
+                        spec,
+                        sample_rate: target_rate,
+                    });
+                }
+                blocked = true;
+            }
+        } else {
+            self.vst3_arm_failures.clear();
         }
         Ok(blocked)
     }
@@ -3489,16 +3757,21 @@ impl EngineHost {
                 .sum(),
         });
 
+        let _ = self.drain_arm_outcomes();
         let snapshot = match EngineSnapshot::from_project(&filtered, 2) {
-            Ok(snapshot) => std::sync::Arc::new(snapshot),
+            Ok(snapshot) => snapshot,
             Err(_) => return ClipLaunchDisposition::ProjectionError,
         };
-        let snapshot = match self.arm_pending_sfz_into_snapshot((*snapshot).clone()) {
-            Ok(snapshot) => std::sync::Arc::new(snapshot),
+        match self.arm_precheck(&snapshot, &filtered) {
+            Ok(true) => return ClipLaunchDisposition::Busy,
+            Ok(false) => {}
+            Err(_) => return ClipLaunchDisposition::ProjectionError,
+        }
+        let snapshot = match self.arm_pending_sfz_into_snapshot(snapshot) {
+            Ok(snapshot) => snapshot,
             Err(_) => return ClipLaunchDisposition::ProjectionError,
         };
-        let snapshot =
-            std::sync::Arc::new(self.arm_audio_clips_into_snapshot(&filtered, (*snapshot).clone()));
+        let snapshot = std::sync::Arc::new(self.arm_audio_clips_into_snapshot(&filtered, snapshot));
 
         if let Some(runtime) = self.runtime.as_deref_mut() {
             if runtime.is_auditioning() || runtime.is_clip_launching() {

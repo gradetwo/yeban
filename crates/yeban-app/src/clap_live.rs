@@ -68,43 +68,79 @@ pub type LiveClap = (
     std::sync::Arc<yeban_engine::external::ExternalEffectSlot>,
 );
 
-/// 装载并激活首台 CLAP 效果器；失败返回**响亮**错误原文（⛔ 不静默跳过）。
+/// 待后台装载的首台 CLAP 效果器规格（纯数据，`Send`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClapEffectSpec {
+    /// 目标轨。
+    pub track: yeban_model::EntityId,
+    /// 缓存键（`path|class`）。
+    pub key: String,
+    /// `.clap` 文件路径。
+    pub path: String,
+    /// 可选插件类 ID。
+    pub class: Option<String>,
+    /// 是否旁通。
+    pub bypassed: bool,
+}
+
+/// 提取工程中首台可实时执行的 CLAP 效果器规格（纯内存扫描，无 I/O）。
+#[must_use]
+pub fn first_clap_effect_spec(project: &YebanProjectV1) -> Option<ClapEffectSpec> {
+    let (track, path, class, bypassed) = first_clap_effect(project)?;
+    let key = format!("{path}|{}", class.as_deref().unwrap_or(""));
+    Some(ClapEffectSpec {
+        track,
+        key,
+        path,
+        class,
+        bypassed,
+    })
+}
+
+/// 在后台线程执行 CLAP 动态库加载、实例化与激活，返回可复用的 [`LiveClap`]。
+pub fn load_clap_effect(spec: &ClapEffectSpec, sample_rate: u32) -> Result<LiveClap, String> {
+    if !Path::new(&spec.path).is_file() {
+        return Err(format!("CLAP 插件路径不存在：{}", spec.path));
+    }
+    let module = ClapModule::load(&spec.path)
+        .map_err(|error| format!("CLAP 模块装载失败（{}）：{error}", spec.path))?;
+    let mut instance = ClapInstance::open(&module, spec.class.as_deref(), PluginKind::Effect)
+        .map_err(|error| format!("CLAP 插件实例化失败（{}）：{error}", spec.path))?;
+    instance
+        .activate(
+            f64::from(sample_rate),
+            yeban_engine::block::DEFAULT_BLOCK_FRAMES,
+        )
+        .map_err(|error| format!("CLAP 插件激活失败（{}）：{error}", spec.path))?;
+    let name = instance.name().to_owned();
+    let slot = std::sync::Arc::new(yeban_engine::external::ExternalEffectSlot::new(
+        spec.track,
+        Box::new(ClapLiveEffect { name, instance }),
+        spec.bypassed,
+    ));
+    Ok((spec.key.clone(), slot))
+}
+
+/// 装载并激活首台 CLAP 效果器；命中 `cached` 时 O(1) 复用，失败返回**响亮**错误原文（⛔ 不静默跳过）。
 pub fn arm_first_clap_effect(
     project: &YebanProjectV1,
     snapshot: yeban_engine::snapshot::EngineSnapshot,
     cached: Option<&LiveClap>,
 ) -> Result<(yeban_engine::snapshot::EngineSnapshot, Option<LiveClap>), String> {
-    let Some((track, path, class, bypassed)) = first_clap_effect(project) else {
+    let Some(spec) = first_clap_effect_spec(project) else {
         return Ok((snapshot, None));
     };
-    let key = format!("{path}|{}", class.as_deref().unwrap_or(""));
     if let Some((cached_key, slot)) = cached
-        && cached_key == &key
-        && slot.track() == track
+        && cached_key == &spec.key
+        && slot.track() == spec.track
     {
         let slot = std::sync::Arc::clone(slot);
         return Ok((
             snapshot.with_external_effect_slot(std::sync::Arc::clone(&slot)),
-            Some((key, slot)),
+            Some((spec.key, slot)),
         ));
     }
-    if !Path::new(&path).is_file() {
-        return Err(format!("CLAP 插件路径不存在：{path}"));
-    }
-    let module =
-        ClapModule::load(&path).map_err(|error| format!("CLAP 模块装载失败（{path}）：{error}"))?;
-    let mut instance = ClapInstance::open(&module, class.as_deref(), PluginKind::Effect)
-        .map_err(|error| format!("CLAP 插件实例化失败（{path}）：{error}"))?;
-    let sample_rate = f64::from(snapshot.sample_rate());
-    instance
-        .activate(sample_rate, yeban_engine::block::DEFAULT_BLOCK_FRAMES)
-        .map_err(|error| format!("CLAP 插件激活失败（{path}）：{error}"))?;
-    let name = instance.name().to_owned();
-    let slot = std::sync::Arc::new(yeban_engine::external::ExternalEffectSlot::new(
-        track,
-        Box::new(ClapLiveEffect { name, instance }),
-        bypassed,
-    ));
+    let (key, slot) = load_clap_effect(&spec, snapshot.sample_rate())?;
     Ok((
         snapshot.with_external_effect_slot(std::sync::Arc::clone(&slot)),
         Some((key, slot)),

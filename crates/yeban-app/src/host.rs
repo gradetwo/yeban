@@ -151,11 +151,6 @@ fn lengths(values: &[f32]) -> ModelRc<f32> {
     ModelRc::new(VecModel::from(values.to_vec()))
 }
 
-/// `[int]` 属性 ← `&[i32]`（T-FIX-106 的下载行百分比与状态种类数组）。
-fn ints(values: &[i32]) -> ModelRc<i32> {
-    ModelRc::new(VecModel::from(values.to_vec()))
-}
-
 /// `[bool]` 属性 ← `&[bool]`（过载锁存：`track-meter-overs`）。
 fn booleans(values: &[bool]) -> ModelRc<bool> {
     ModelRc::new(VecModel::from(values.to_vec()))
@@ -3975,11 +3970,15 @@ pub fn autosave_draft_tick(
     }
     let project = some_or_return!(port.try_project(), DraftTick::SkippedNoTarget);
     let graph = port.graph_arc();
-    let archive = autosave_archive(project, &graph, port.assets_for_save());
+    let assets = port.assets_for_save_shared();
     let job = crate::autosave_worker::DraftJob {
         path: draft_path.clone(),
         revision: revision.clone(),
-        archive,
+        payload: crate::autosave_worker::DraftPayload::Deferred {
+            project,
+            graph,
+            assets,
+        },
         pending_recovery,
         generation: crate::autosave::save_generation(),
     };
@@ -7013,11 +7012,124 @@ pub fn wire_audio_settings(
         });
     }
 
+    #[derive(Clone)]
+    struct AudioOpenDriver {
+        gen_cell: Rc<std::cell::Cell<u64>>,
+        timer_slot: Rc<RefCell<Option<slint::Timer>>>,
+        production: Rc<RefCell<ProductionLoop>>,
+    }
+
+    let audio_open_driver = AudioOpenDriver {
+        gen_cell: Rc::new(std::cell::Cell::new(0)),
+        timer_slot: Rc::new(RefCell::new(None)),
+        production: Rc::clone(&production),
+    };
+
+    fn spawn_async_audio_device_open<FOk, FErr>(
+        ui: &MainWindow,
+        weak: slint::Weak<MainWindow>,
+        driver: &AudioOpenDriver,
+        config: yeban_engine::device::EngineConfig,
+        pending_status: &str,
+        on_ok: FOk,
+        on_err: FErr,
+    ) where
+        FOk: FnOnce(&MainWindow) + 'static,
+        FErr: FnOnce(&MainWindow, EngineHostError) + 'static,
+    {
+        let next_gen = driver.gen_cell.get().wrapping_add(1);
+        driver.gen_cell.set(next_gen);
+        ui.set_audio_device_status(pending_status.into());
+        let prepared = driver.production.borrow_mut().prepare_device_open(config);
+        let (task, commit) = match prepared {
+            Ok(pair) => pair,
+            Err(error) => {
+                on_err(ui, error);
+                return;
+            }
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        if let Err(error) = std::thread::Builder::new()
+            .name("yeban-audio-open".to_owned())
+            .spawn(move || {
+                let _ = tx.send(task.execute());
+            })
+        {
+            on_err(
+                ui,
+                EngineHostError::ExternalPlugin(format!("无法启动音频切换线程：{error}")),
+            );
+            return;
+        }
+        let commit_slot = Rc::new(RefCell::new(Some(commit)));
+        let on_ok_slot = Rc::new(RefCell::new(Some(on_ok)));
+        let on_err_slot = Rc::new(RefCell::new(Some(on_err)));
+        let production_cb = Rc::clone(&driver.production);
+        let gen_cb = Rc::clone(&driver.gen_cell);
+        let timer_slot_cb = Rc::clone(&driver.timer_slot);
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(16),
+            move || {
+                let stale = gen_cb.get() != next_gen;
+                match rx.try_recv() {
+                    Ok(Ok(handle)) => {
+                        *timer_slot_cb.borrow_mut() = None;
+                        if stale {
+                            let _ = std::thread::Builder::new()
+                                .name("yeban-audio-close".to_owned())
+                                .spawn(move || drop(handle));
+                            return;
+                        }
+                        if let Some(commit) = commit_slot.borrow_mut().take() {
+                            let _ = production_cb
+                                .borrow_mut()
+                                .commit_opened_device(commit, handle);
+                        }
+                        if let Some(ui) = weak.upgrade()
+                            && let Some(cb) = on_ok_slot.borrow_mut().take()
+                        {
+                            cb(&ui);
+                        }
+                    }
+                    Ok(Err(error)) => {
+                        *timer_slot_cb.borrow_mut() = None;
+                        if stale {
+                            return;
+                        }
+                        if let Some(ui) = weak.upgrade()
+                            && let Some(cb) = on_err_slot.borrow_mut().take()
+                        {
+                            cb(&ui, error);
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        if stale {
+                            *timer_slot_cb.borrow_mut() = None;
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        *timer_slot_cb.borrow_mut() = None;
+                        if !stale
+                            && let Some(ui) = weak.upgrade()
+                            && let Some(cb) = on_err_slot.borrow_mut().take()
+                        {
+                            cb(&ui, EngineHostError::NoEngine);
+                        }
+                    }
+                }
+            },
+        );
+        *driver.timer_slot.borrow_mut() = Some(timer);
+    }
+
     {
         let weak = ui.as_weak();
         let production = Rc::clone(&production);
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
+        let audio_open_driver = audio_open_driver.clone();
         ui.on_audio_output_picked(move |index| {
             let ui = upgrade_ui!(weak);
             let name = {
@@ -7041,34 +7153,44 @@ pub fn wire_audio_settings(
                 ))
             }) {
                 Some(config) => {
-                    let opened = production.borrow_mut().open_device(config);
-                    match opened {
-                        Ok(_) => {
-                            refresh_audio_panel(&ui, &production, &state, &port);
-                        }
-                        Err(error) => {
+                    let production_ok = Rc::clone(&production);
+                    let state_ok = Rc::clone(&state);
+                    let port_ok = Rc::clone(&port);
+                    let production_err = Rc::clone(&production);
+                    let state_err = Rc::clone(&state);
+                    let port_err = Rc::clone(&port);
+                    spawn_async_audio_device_open(
+                        &ui,
+                        weak.clone(),
+                        &audio_open_driver,
+                        config,
+                        "正在切换音频输出设备…",
+                        move |ui| {
+                            refresh_audio_panel(ui, &production_ok, &state_ok, &port_ok);
+                        },
+                        move |ui, error| {
                             crate::settings::save_audio_devices(
                                 previous_output.as_deref(),
-                                state.borrow().input_name.as_deref(),
+                                state_err.borrow().input_name.as_deref(),
                             );
-                            report_pending_settings_warnings(&ui);
-                            production
+                            report_pending_settings_warnings(ui);
+                            production_err
                                 .borrow_mut()
                                 .set_audio_output_device(previous_output.clone());
                             let rollback_index = audio_output_index_for_device(
-                                &state.borrow().output_names,
+                                &state_err.borrow().output_names,
                                 previous_output.as_deref(),
                                 previous_index,
                             );
-                            refresh_audio_panel(&ui, &production, &state, &port);
+                            refresh_audio_panel(ui, &production_err, &state_err, &port_err);
                             ui.set_audio_output_device_index(rollback_index);
                             let text = format!("切换输出设备失败：{error}；已回退到原输出设备");
                             ui.set_audio_device_status(text.clone().into());
                             ui.set_toast_message(text.into());
                             ui.set_toast_is_error(true);
                             ui.set_show_floating_toast(true);
-                        }
-                    }
+                        },
+                    );
                 }
                 None => {
                     refresh_audio_panel(&ui, &production, &state, &port);
@@ -7103,6 +7225,7 @@ pub fn wire_audio_settings(
         let production = Rc::clone(&production);
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
+        let audio_open_driver = audio_open_driver.clone();
         ui.on_audio_buffer_size_picked(move |index| {
             let ui = upgrade_ui!(weak);
             let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
@@ -7126,20 +7249,26 @@ pub fn wire_audio_settings(
             }) {
                 Some((mut config, project_block_frames)) => {
                     config.block_frames = frames;
-                    let opened = production.borrow_mut().open_device(config);
-                    let notice = state.borrow().panel_notice.clone();
-                    match opened {
-                        Ok(_) => {
-                            refresh_audio_status_line(&ui, &production, &notice);
+                    let production_ok = Rc::clone(&production);
+                    let state_ok = Rc::clone(&state);
+                    spawn_async_audio_device_open(
+                        &ui,
+                        weak.clone(),
+                        &audio_open_driver,
+                        config,
+                        &format!("正在切换缓冲大小为 {frames} 帧…"),
+                        move |ui| {
+                            let notice = state_ok.borrow().panel_notice.clone();
+                            refresh_audio_status_line(ui, &production_ok, &notice);
                             report_notice(
-                                &ui,
+                                ui,
                                 &format!("缓冲大小已切换为 {frames} 帧（已生效并保存）。"),
                                 false,
                             );
-                        }
-                        Err(error) => {
+                        },
+                        move |ui, error| {
                             crate::settings::save_audio_buffer_size(previous);
-                            report_pending_settings_warnings(&ui);
+                            report_pending_settings_warnings(ui);
                             let fallback = crate::settings::resolve_audio_buffer_frames(
                                 previous,
                                 project_block_frames,
@@ -7156,8 +7285,8 @@ pub fn wire_audio_settings(
                             ui.set_toast_message(text.into());
                             ui.set_toast_is_error(true);
                             ui.set_show_floating_toast(true);
-                        }
-                    }
+                        },
+                    );
                 }
                 None => {
                     report_notice(
@@ -7175,6 +7304,7 @@ pub fn wire_audio_settings(
         let production = Rc::clone(&production);
         let state = Rc::clone(&state);
         let port = Rc::clone(&port);
+        let audio_open_driver = audio_open_driver.clone();
         ui.on_audio_sample_rate_picked(move |index| {
             let ui = upgrade_ui!(weak);
             let rate = if index == 0 {
@@ -7199,34 +7329,42 @@ pub fn wire_audio_settings(
                 )
             }) {
                 Some((config, project_rate_hz)) => {
-                    let opened = production.borrow_mut().open_device(config);
-                    match opened {
-                        Ok(_) => {
-                            refresh_audio_panel(&ui, &production, &state, &port);
+                    let production_ok = Rc::clone(&production);
+                    let state_ok = Rc::clone(&state);
+                    let port_ok = Rc::clone(&port);
+                    let state_err = Rc::clone(&state);
+                    spawn_async_audio_device_open(
+                        &ui,
+                        weak.clone(),
+                        &audio_open_driver,
+                        config,
+                        "正在切换采样率…",
+                        move |ui| {
+                            refresh_audio_panel(ui, &production_ok, &state_ok, &port_ok);
                             let picked = rate.map_or_else(
                                 || crate::trf!("跟随工程（{} Hz）", project_rate_hz),
                                 |rate| format!("{rate} Hz"),
                             );
                             report_notice(
-                                &ui,
+                                ui,
                                 &crate::trf!("采样率已切换为 {}（已生效并保存）。", picked),
                                 false,
                             );
-                        }
-                        Err(error) => {
+                        },
+                        move |ui, error| {
                             crate::settings::save_audio_sample_rate(previous);
-                            report_pending_settings_warnings(&ui);
+                            report_pending_settings_warnings(ui);
                             ui.set_audio_sample_rate_index(audio_sample_rate_index(
                                 previous,
-                                &state.borrow().sample_rates,
+                                &state_err.borrow().sample_rates,
                             ) as i32);
                             let text = crate::trf!("切换采样率失败：{}；已回退到原采样率", error);
                             ui.set_audio_device_status(text.clone().into());
                             ui.set_toast_message(text.into());
                             ui.set_toast_is_error(true);
                             ui.set_show_floating_toast(true);
-                        }
-                    }
+                        },
+                    );
                 }
                 None => {
                     let picked =
@@ -10518,22 +10656,51 @@ impl ProductionLoop {
         }
     }
 
-    /// **设备腿**：把这一代引擎真的交给声卡（[`EngineHost::open_device`]）。
-    pub fn open_device(
+    /// **设备腿（阶段 1，UI 线程快速准备）**：准备新 `EngineRuntime`，返回可交由后台线程执行的
+    /// [`crate::engine_host::DeviceOpenTask`] 与待提交的 [`crate::engine_host::PendingDeviceCommit`]。
+    pub fn prepare_device_open(
         &mut self,
         config: yeban_engine::device::EngineConfig,
-    ) -> Result<DeviceOpening, EngineHostError> {
+    ) -> Result<
+        (
+            crate::engine_host::DeviceOpenTask,
+            crate::engine_host::PendingDeviceCommit,
+        ),
+        EngineHostError,
+    > {
         self.last_device_attempt = Some(config);
+        self.engine
+            .borrow_mut()
+            .prepare_device_open(config, self.audio_output_device.clone())
+    }
+
+    /// **设备腿（阶段 3，UI 线程快速提交）**：接管后台打开并启动的声卡流，并更新电平表与看护状态。
+    pub fn commit_opened_device(
+        &mut self,
+        pending: crate::engine_host::PendingDeviceCommit,
+        handle: yeban_engine::device::OutputStreamHandle,
+    ) -> DeviceOpening {
+        let config = pending.config();
         let (opening, collector) = self
             .engine
             .borrow_mut()
-            .open_device_on(config, self.audio_output_device.as_deref())?;
+            .commit_opened_device(pending, handle);
         self.meters.adopt(collector);
         self.last_device_config = Some(config);
         self.device_watch.failures = 0;
         self.device_watch.next_attempt = None;
         self.device_watch.last_rt_priority = None;
-        Ok(opening)
+        opening
+    }
+
+    /// **设备腿**：把这一代引擎真的交给声卡（[`EngineHost::open_device`]）。
+    pub fn open_device(
+        &mut self,
+        config: yeban_engine::device::EngineConfig,
+    ) -> Result<DeviceOpening, EngineHostError> {
+        let (task, commit) = self.prepare_device_open(config)?;
+        let handle = task.execute()?;
+        Ok(self.commit_opened_device(commit, handle))
     }
 
     /// 当前的输出设备选择（T-FIX-71）：`None` = 系统默认输出设备。
@@ -11059,7 +11226,7 @@ pub fn restore_startup_playhead(
     saved: Option<u64>,
 ) -> bool {
     let saved = some_or_return!(saved.filter(|tick| *tick > 0), false);
-    let reading = engine.seek(saved);
+    let reading = engine.seek_nonblocking(saved);
     apply_transport(ui, reading);
     true
 }
@@ -15227,7 +15394,7 @@ pub fn wire_save_with_engine(
         };
         let live = live_port.as_ref().and_then(|live| {
             live.try_project().map(|project| {
-                (project, live.graph_arc(), live.assets_for_save())
+                (project, live.graph_arc(), live.assets_for_save_shared())
             })
         });
         #[cfg(feature = "in-process-mcp")]
@@ -15332,6 +15499,15 @@ pub fn wire_save_with_engine(
             let history_dag = worker_graph
                 .as_ref()
                 .map_or_else(Vec::new, |g| yeban_model::commit::encode_history_dag(g));
+            let worker_assets = worker_assets
+                .into_iter()
+                .map(|(hash, bytes)| {
+                    (
+                        hash,
+                        std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
+                    )
+                })
+                .collect();
             let request = crate::save_action::SaveRequest::with_history_dag_and_assets(
                 target,
                 worker_project,
@@ -25227,9 +25403,29 @@ fn ui_sound_installed_library_ids(ui: &MainWindow) -> Vec<String> {
         .collect()
 }
 
-/// 这件内置音源**此刻能不能直接用**（与救援面板同一条判据：`resolve_sampler_path` 解得开）。
+/// 这件内置音源**此刻能不能直接用**（复用短 TTL 批量索引缓存，O(1) 查表）。
 fn builtin_pack_usable(pack_id: &str) -> bool {
-    crate::missing_sounds::installed_path(pack_id, crate::sfz_load::SfzRoots::none()).is_some()
+    crate::missing_sounds::is_builtin_pack_usable(pack_id)
+}
+
+/// 大小写不敏感子串匹配（ASCII 路径零堆分配，非 ASCII 回退 `to_lowercase`）。
+fn contains_case_insensitive(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        let h = haystack.as_bytes();
+        let n = needle_lower.as_bytes();
+        if n.len() > h.len() {
+            return false;
+        }
+        return h.windows(n.len()).any(|w| {
+            w.iter()
+                .zip(n.iter())
+                .all(|(&a, &b)| a.to_ascii_lowercase() == b)
+        });
+    }
+    haystack.to_lowercase().contains(needle_lower)
 }
 
 /// 把一份目录写进界面（唯一写 `sound-pack-*` 的地方），并把目录态
@@ -25250,11 +25446,12 @@ fn publish_sound_row_states(
         return;
     }
     let roots = crate::sound_library::SoundRoots::production();
+    let staged_map = crate::sound_library::staged_part_lens(&roots);
     let mut labels = Vec::with_capacity(ids.len());
     let mut percents = Vec::with_capacity(ids.len());
     let mut kinds = Vec::with_capacity(ids.len());
     for id in &ids {
-        let staged = crate::sound_library::staged_part_len(&roots, id);
+        let staged = staged_map.get(id.as_str()).copied().unwrap_or(0);
         match crate::sound_library::project_row_state(
             id,
             active_pack_id,
@@ -25280,9 +25477,15 @@ fn publish_sound_row_states(
             }
         }
     }
-    ui.set_sound_pack_row_labels(strings(&labels));
-    ui.set_sound_pack_row_percents(ints(&percents));
-    ui.set_sound_pack_row_kinds(ints(&kinds));
+    write_strings_if_changed(ui.get_sound_pack_row_labels(), &labels, |model| {
+        ui.set_sound_pack_row_labels(model);
+    });
+    write_slice_if_changed(ui.get_sound_pack_row_percents(), &percents, |model| {
+        ui.set_sound_pack_row_percents(model);
+    });
+    write_slice_if_changed(ui.get_sound_pack_row_kinds(), &kinds, |model| {
+        ui.set_sound_pack_row_kinds(model);
+    });
 }
 
 /// 一位不动（否则清空搜索框就"丢包"了）。
@@ -25295,21 +25498,25 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
     let mut descriptions = Vec::with_capacity(catalog.packs.len());
     let mut installed_flags = Vec::with_capacity(catalog.packs.len());
     let installed_ids = ui_sound_installed_library_ids(ui);
+    let installed_user_ids: std::collections::HashSet<&str> = installed_ids
+        .iter()
+        .filter_map(|id| id.strip_prefix("user:"))
+        .collect();
+    let usable_builtin =
+        crate::missing_sounds::usable_builtin_pack_ids(crate::sfz_load::SfzRoots::none());
     let mut display: Vec<(&crate::sound_library::CatalogPack, bool)> =
         Vec::with_capacity(catalog.packs.len());
     for pack in &catalog.packs {
         if !needle.is_empty()
-            && !pack.id.to_lowercase().contains(&needle)
-            && !pack.name.to_lowercase().contains(&needle)
-            && !pack.version.to_lowercase().contains(&needle)
-            && !pack.description.to_lowercase().contains(&needle)
+            && !contains_case_insensitive(&pack.id, &needle)
+            && !contains_case_insensitive(&pack.name, &needle)
+            && !contains_case_insensitive(&pack.version, &needle)
+            && !contains_case_insensitive(&pack.description, &needle)
         {
             continue;
         }
-        let installed = builtin_pack_usable(&pack.id)
-            || installed_ids
-                .iter()
-                .any(|id| id == &format!("user:{}", pack.id));
+        let installed = usable_builtin.contains(pack.id.as_str())
+            || installed_user_ids.contains(pack.id.as_str());
         display.push((pack, installed));
     }
     display.sort_by_key(|(_, installed)| *installed);
@@ -25325,13 +25532,27 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
         descriptions.push(pack.description.clone());
         installed_flags.push(installed);
     }
-    ui.set_sound_pack_ids(strings(&ids));
-    ui.set_sound_pack_names(strings(&names));
-    ui.set_sound_pack_versions(strings(&versions));
-    ui.set_sound_pack_sizes(strings(&sizes));
-    ui.set_sound_pack_descriptions(strings(&descriptions));
-    ui.set_sound_pack_installed(booleans(&installed_flags));
-    ui.set_sound_catalog_state(1);
+    write_strings_if_changed(ui.get_sound_pack_ids(), &ids, |model| {
+        ui.set_sound_pack_ids(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_names(), &names, |model| {
+        ui.set_sound_pack_names(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_versions(), &versions, |model| {
+        ui.set_sound_pack_versions(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_sizes(), &sizes, |model| {
+        ui.set_sound_pack_sizes(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_descriptions(), &descriptions, |model| {
+        ui.set_sound_pack_descriptions(model);
+    });
+    write_slice_if_changed(ui.get_sound_pack_installed(), &installed_flags, |model| {
+        ui.set_sound_pack_installed(model);
+    });
+    set_val_if_changed(ui.get_sound_catalog_state(), 1, |v| {
+        ui.set_sound_catalog_state(v);
+    });
     publish_sound_row_states(ui, "", false, -1, 0, None);
 }
 
@@ -25359,6 +25580,7 @@ fn builtin_catalog() -> Result<crate::sound_library::Catalog, crate::sound_libra
 
 /// 只重算可下载列表的「已安装」标记（安装 / 删除后调用；目录本身
 fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
+    crate::missing_sounds::invalidate_usable_pack_cache();
     let ids: Vec<String> = ui
         .get_sound_pack_ids()
         .iter()
@@ -25368,16 +25590,19 @@ fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
         return;
     }
     let installed_ids = ui_sound_installed_library_ids(ui);
+    let installed_user_ids: std::collections::HashSet<&str> = installed_ids
+        .iter()
+        .filter_map(|id| id.strip_prefix("user:"))
+        .collect();
+    let usable_builtin =
+        crate::missing_sounds::usable_builtin_pack_ids(crate::sfz_load::SfzRoots::none());
     let flags: Vec<bool> = ids
         .iter()
-        .map(|id| {
-            builtin_pack_usable(id)
-                || installed_ids
-                    .iter()
-                    .any(|installed| installed == &format!("user:{id}"))
-        })
+        .map(|id| usable_builtin.contains(id.as_str()) || installed_user_ids.contains(id.as_str()))
         .collect();
-    ui.set_sound_pack_installed(booleans(&flags));
+    write_slice_if_changed(ui.get_sound_pack_installed(), &flags, |model| {
+        ui.set_sound_pack_installed(model);
+    });
 }
 
 /// `--no-default-features` 下没有 `yeban-mcp` 依赖边，预制库的领域函数不可用；

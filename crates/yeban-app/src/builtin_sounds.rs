@@ -155,18 +155,24 @@ pub fn manifest_path() -> PathBuf {
     crate::sfz_load::repo_root().join(MANIFEST_RELATIVE)
 }
 
-/// 读登记表并投影成 [`BuiltinSound`] 列表（按分类 + 名字排序，界面顺序稳定）。
-pub fn load_builtin_sounds() -> Result<Vec<BuiltinSound>, String> {
+/// 读登记表并投影成 [`BuiltinSound`] 切片（按分类 + 名字排序，零克隆借用进程级缓存）。
+pub fn builtin_sounds_cached() -> Result<&'static [BuiltinSound], String> {
     use std::sync::OnceLock;
     static CACHE: OnceLock<Result<Vec<BuiltinSound>, String>> = OnceLock::new();
-    CACHE
-        .get_or_init(|| {
-            let path = manifest_path();
-            let text = std::fs::read_to_string(&path)
-                .map_err(|error| format!("读内置音源清单失败（{}）：{error}", path.display()))?;
-            parse_manifest(&text)
-        })
-        .clone()
+    match CACHE.get_or_init(|| {
+        let path = manifest_path();
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("读内置音源清单失败（{}）：{error}", path.display()))?;
+        parse_manifest(&text)
+    }) {
+        Ok(list) => Ok(list.as_slice()),
+        Err(err) => Err(err.clone()),
+    }
+}
+
+/// 读登记表并投影成 [`BuiltinSound`] 列表（按分类 + 名字排序，界面顺序稳定）。
+pub fn load_builtin_sounds() -> Result<Vec<BuiltinSound>, String> {
+    builtin_sounds_cached().map(<[BuiltinSound]>::to_vec)
 }
 
 /// 只声明**用得上**的字段的清单结构：`serde` 会跳过全部 `items` / `excluded`

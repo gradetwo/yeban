@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::builtin_sounds::{BuiltinSound, load_builtin_sounds};
+use crate::builtin_sounds::{BuiltinSound, builtin_sounds_cached, load_builtin_sounds};
 use crate::cli::Language;
 use crate::sfz_load::{MissingSample, SampleReadFailure, SfzRoots};
 
@@ -411,14 +411,13 @@ fn candidate_path(
 /// 某个清单包**此刻**在本机能解析到的 `.sfz` 路径（`None` = 还没装 / 装得不完整）。
 #[must_use]
 pub fn installed_path(pack_id: &str, roots: SfzRoots<'_>) -> Option<String> {
-    let sounds = load_builtin_sounds().ok()?;
+    let sounds = builtin_sounds_cached().ok()?;
     let sound = sounds
         .iter()
         .find(|sound| sound.id == pack_id)
         .or_else(|| {
-            sounds
-                .iter()
-                .find(|sound| squashed(&sound.id) == squashed(pack_id))
+            let target = squashed(pack_id);
+            sounds.iter().find(|sound| squashed(&sound.id) == target)
         })?;
     let library_root = roots
         .library_root
@@ -428,6 +427,125 @@ pub fn installed_path(pack_id: &str, roots: SfzRoots<'_>) -> Option<String> {
         Some((path, true)) => Some(path),
         _ => None,
     }
+}
+
+struct UsablePacksCache {
+    key: (std::path::PathBuf, Option<(u64, u128)>),
+    checked_at: std::time::Instant,
+    ids: std::collections::HashSet<String>,
+}
+
+static USABLE_PACKS_CACHE: std::sync::Mutex<Option<UsablePacksCache>> = std::sync::Mutex::new(None);
+
+/// 安装或删除音源包后主动清掉“已可用内置包”缓存，保证下一次查询立即反映最新磁盘状态。
+pub fn invalidate_usable_pack_cache() {
+    let mut guard = USABLE_PACKS_CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *guard = None;
+}
+
+/// 查询单个内置包是否可用（复用短 TTL 缓存，O(1) 查表，不克隆整张集合）。
+#[must_use]
+pub fn is_builtin_pack_usable(pack_id: &str) -> bool {
+    const STAT_TTL: std::time::Duration = std::time::Duration::from_secs(2);
+    let library_root = crate::samples::library_root();
+    let now = std::time::Instant::now();
+    {
+        let mut guard = USABLE_PACKS_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cached) = guard.as_ref()
+            && cached.key.0 == library_root
+            && now.duration_since(cached.checked_at) < STAT_TTL
+        {
+            return cached.ids.contains(pack_id);
+        }
+        let stamp = crate::samples::stamp_signature();
+        let key = (library_root.clone(), stamp);
+        if let Some(cached) = guard.as_mut()
+            && cached.key == key
+        {
+            cached.checked_at = now;
+            return cached.ids.contains(pack_id);
+        }
+        drop(guard);
+        let ids = compute_usable_builtin_pack_ids(&library_root, SfzRoots::none());
+        let hit = ids.contains(pack_id);
+        let mut guard = USABLE_PACKS_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = Some(UsablePacksCache {
+            key,
+            checked_at: now,
+            ids,
+        });
+        hit
+    }
+}
+
+/// 一次性批量计算当前本机“已完整可用”的内置包 ID 集合（单次 `ScanIndex` + 短 TTL 缓存），
+/// 避免在音源搜索框逐字过滤时对每个包重复 `read_dir` 和整表克隆。
+#[must_use]
+pub fn usable_builtin_pack_ids(roots: SfzRoots<'_>) -> std::collections::HashSet<String> {
+    const STAT_TTL: std::time::Duration = std::time::Duration::from_secs(2);
+    let library_root = roots
+        .library_root
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(crate::samples::library_root);
+    let now = std::time::Instant::now();
+    let use_cache = roots.project_dir.is_none() && roots.library_root.is_none();
+    if use_cache {
+        let mut guard = USABLE_PACKS_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cached) = guard.as_ref()
+            && cached.key.0 == library_root
+            && now.duration_since(cached.checked_at) < STAT_TTL
+        {
+            return cached.ids.clone();
+        }
+        let stamp = crate::samples::stamp_signature();
+        let key = (library_root.clone(), stamp);
+        if let Some(cached) = guard.as_mut()
+            && cached.key == key
+        {
+            cached.checked_at = now;
+            return cached.ids.clone();
+        }
+        drop(guard);
+        let ids = compute_usable_builtin_pack_ids(&library_root, roots);
+        let mut guard = USABLE_PACKS_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = Some(UsablePacksCache {
+            key,
+            checked_at: now,
+            ids: ids.clone(),
+        });
+        return ids;
+    }
+    compute_usable_builtin_pack_ids(&library_root, roots)
+}
+
+fn compute_usable_builtin_pack_ids(
+    library_root: &std::path::Path,
+    roots: SfzRoots<'_>,
+) -> std::collections::HashSet<String> {
+    let Ok(sounds) = builtin_sounds_cached() else {
+        return std::collections::HashSet::new();
+    };
+    let mut index = ScanIndex::new(library_root);
+    let mut usable = std::collections::HashSet::new();
+    for sound in sounds {
+        if matches!(
+            candidate_path_indexed(sound, roots, &mut index),
+            Some((_, true))
+        ) {
+            usable.insert(sound.id.clone());
+        }
+    }
+    usable
 }
 
 /// 每条轨最多给几个"换成这件"候选（用户在救援面板里一眼扫完的上限）。

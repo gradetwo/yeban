@@ -918,6 +918,30 @@ pub fn staged_part_len(roots: &SoundRoots, pack_id: &str) -> u64 {
         .unwrap_or(0)
 }
 
+/// 一次性扫描暂存区里所有 `.zip.part` 的已下字节数（无暂存目录时仅 1 次 syscall 直接返回空表），
+/// 避免在搜索过滤和下载进度刷新时对目录下每个包逐一 `fs::metadata`。
+#[must_use]
+pub fn staged_part_lens(roots: &SoundRoots) -> std::collections::HashMap<String, u64> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(entries) = fs::read_dir(staging_root(roots)) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        let Some(pack_id) = name_str.strip_suffix(".zip.part") else {
+            continue;
+        };
+        let len = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        if len > 0 {
+            out.insert(pack_id.to_owned(), len);
+        }
+    }
+    out
+}
+
 /// 丢掉某包在暂存区里的半成品（`.part` ＋ 改名后的 `.zip`）。
 pub fn discard_staging(roots: &SoundRoots, pack_id: &str) -> u64 {
     let part = staged_part_path(roots, pack_id);

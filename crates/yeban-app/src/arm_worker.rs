@@ -44,6 +44,24 @@ pub enum ArmJobKey {
         /// 逐轨缓存键。
         cache_key: String,
     },
+    /// CLAP 外部插件后台装载。
+    ClapEffect {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
+    /// VST3 外部插件后台装载。
+    Vst3Effect {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
 }
 
 /// 交给 worker 的一件工作（纯数据，`Send`）。
@@ -56,6 +74,8 @@ pub enum ArmJob {
         key: String,
         /// 引擎采样率位型。
         hz_bits: u32,
+        /// 原始采样器路径串（用于同步预热 UI 侧 `bridge::sampler_display` 缓存）。
+        raw_path: String,
         /// 解析后的 SFZ 文件路径。
         resolved: PathBuf,
         /// 引擎采样率。
@@ -90,6 +110,20 @@ pub enum ArmJob {
         /// 会话 CAS 音频素材字节表。
         assets: BTreeMap<AssetHash, Vec<u8>>,
     },
+    /// CLAP 插件动态库加载、实例化与激活（后台工作线程运行，消除 UI 线程卡死）。
+    ClapEffect {
+        /// 效果器规格。
+        spec: crate::clap_live::ClapEffectSpec,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
+    /// VST3 插件实时宿主进程启动（后台工作线程运行，消除 UI 线程卡死）。
+    Vst3Effect {
+        /// 效果器规格。
+        spec: crate::vst3_live::Vst3EffectSpec,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
 }
 
 impl ArmJob {
@@ -119,6 +153,16 @@ impl ArmJob {
             } => ArmJobKey::FreezeBake {
                 track: *track,
                 cache_key: cache_key.clone(),
+            },
+            Self::ClapEffect { spec, sample_rate } => ArmJobKey::ClapEffect {
+                track: spec.track,
+                key: spec.key.clone(),
+                sample_rate: *sample_rate,
+            },
+            Self::Vst3Effect { spec, sample_rate } => ArmJobKey::Vst3Effect {
+                track: spec.track,
+                key: spec.key.clone(),
+                sample_rate: *sample_rate,
             },
         }
     }
@@ -156,6 +200,28 @@ pub enum ArmOutcome {
         /// 烘焙 PCM 或错误原因。
         result: Result<yeban_engine::snapshot::FrozenAudio, String>,
     },
+    /// CLAP 插件装载结果。
+    ClapEffect {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+        /// 已激活的 CLAP 实例或错误文本。
+        result: Result<crate::clap_live::LiveClap, String>,
+    },
+    /// VST3 插件装载结果。
+    Vst3Effect {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+        /// 已激活的 VST3 实例或错误文本。
+        result: Result<crate::vst3_live::LiveVst3, String>,
+    },
 }
 
 /// 一件工作的**失败形态**（worker panic 时用；文本如实说是内部失败，⛔ 不伪装）。
@@ -190,6 +256,18 @@ fn failure_outcome(job: &ArmJob) -> ArmOutcome {
             track: *track,
             cache_key: cache_key.clone(),
             result: Err("后台冻结烘焙线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+        },
+        ArmJob::ClapEffect { spec, sample_rate } => ArmOutcome::ClapEffect {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err("后台 CLAP 装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+        },
+        ArmJob::Vst3Effect { spec, sample_rate } => ArmOutcome::Vst3Effect {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err("后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
         },
     }
 }
@@ -229,6 +307,22 @@ fn unavailable_outcome(job: &ArmJob) -> ArmOutcome {
                 "后台装载线程不可用，冻结烘焙未执行（工作线程启动失败或已退出）".to_owned(),
             ),
         },
+        ArmJob::ClapEffect { spec, sample_rate } => ArmOutcome::ClapEffect {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err(
+                "后台装载线程不可用，CLAP 装载未执行（工作线程启动失败或已退出）".to_owned(),
+            ),
+        },
+        ArmJob::Vst3Effect { spec, sample_rate } => ArmOutcome::Vst3Effect {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err(
+                "后台装载线程不可用，VST3 装载未执行（工作线程启动失败或已退出）".to_owned(),
+            ),
+        },
     }
 }
 
@@ -239,6 +333,7 @@ fn run_job(job: ArmJob) -> ArmOutcome {
             track,
             key,
             hz_bits,
+            raw_path,
             resolved,
             hz,
             octave_override,
@@ -254,17 +349,21 @@ fn run_job(job: ArmJob) -> ArmOutcome {
                     )),
                 };
             }
+            let result = crate::sfz_load::decode_sfz_plan_with_override_and_generation(
+                &resolved,
+                hz,
+                octave_override,
+                &generation,
+            )
+            .map(|(plan, _report)| Box::new(plan));
+            if result.is_ok() {
+                crate::bridge::prewarm_sampler_display(&raw_path, octave_override);
+            }
             ArmOutcome::Sfz {
                 track,
                 key,
                 hz_bits,
-                result: crate::sfz_load::decode_sfz_plan_with_override_and_generation(
-                    &resolved,
-                    hz,
-                    octave_override,
-                    &generation,
-                )
-                .map(|(plan, _report)| Box::new(plan)),
+                result,
             }
         }
         ArmJob::Audio {
@@ -295,6 +394,18 @@ fn run_job(job: ArmJob) -> ArmOutcome {
                 &assets,
             )
             .map_err(|error| error.to_string()),
+        },
+        ArmJob::ClapEffect { spec, sample_rate } => ArmOutcome::ClapEffect {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate,
+            result: crate::clap_live::load_clap_effect(&spec, sample_rate),
+        },
+        ArmJob::Vst3Effect { spec, sample_rate } => ArmOutcome::Vst3Effect {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate,
+            result: crate::vst3_live::load_vst3_effect(&spec, sample_rate),
         },
     }
 }
@@ -527,6 +638,26 @@ fn outcome_key(outcome: &ArmOutcome) -> ArmJobKey {
         } => ArmJobKey::FreezeBake {
             track: *track,
             cache_key: cache_key.clone(),
+        },
+        ArmOutcome::ClapEffect {
+            track,
+            key,
+            sample_rate,
+            ..
+        } => ArmJobKey::ClapEffect {
+            track: *track,
+            key: key.clone(),
+            sample_rate: *sample_rate,
+        },
+        ArmOutcome::Vst3Effect {
+            track,
+            key,
+            sample_rate,
+            ..
+        } => ArmJobKey::Vst3Effect {
+            track: *track,
+            key: key.clone(),
+            sample_rate: *sample_rate,
         },
     }
 }
