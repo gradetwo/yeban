@@ -1720,9 +1720,9 @@ pub fn wire_scene_launch(
             };
             {
                 let mut engine = engine.borrow_mut();
-                engine.send_transport(&[yeban_engine::ring::TransportCommand::HandoffToTimeline {
-                    at_tick,
-                }]);
+                engine.send_transport_nonblocking(&[
+                    yeban_engine::ring::TransportCommand::HandoffToTimeline { at_tick },
+                ]);
             }
             ui.set_arrangement_view(true);
         }
@@ -3706,10 +3706,17 @@ fn fill_recovery_template(
     text
 }
 
-fn publish_recovery_scan(
-    ui: &MainWindow,
+struct RecoveryScanOutcome {
+    complete: Vec<std::path::PathBuf>,
+    notices: Vec<String>,
+    own_attention: bool,
+    foreign_count: usize,
+}
+
+fn scan_recovery_on_disk(
     project_path: &std::path::Path,
-) -> Vec<std::path::PathBuf> {
+    language: crate::cli::Language,
+) -> RecoveryScanOutcome {
     let dir = project_path.parent().unwrap_or(std::path::Path::new("."));
     let report = crate::autosave::sweep(dir, project_path);
     let mut notices: Vec<String> = Vec::new();
@@ -3759,7 +3766,7 @@ fn publish_recovery_scan(
             notices.push(fill_recovery_template(
                 RECOVERY_NOTICE_AVAILABLE_IN,
                 &[&sidecar.display().to_string()],
-                current_language(),
+                language,
             ));
             complete.push(sidecar);
         }
@@ -3768,7 +3775,7 @@ fn publish_recovery_scan(
             notices.push(fill_recovery_template(
                 RECOVERY_NOTICE_INVALID_IN,
                 &[&sidecar.display().to_string(), &reason],
-                current_language(),
+                language,
             ));
         }
         crate::recovery::RecoveryState::Stale { sidecar, reason } => {
@@ -3776,40 +3783,82 @@ fn publish_recovery_scan(
             notices.push(fill_recovery_template(
                 RECOVERY_NOTICE_STALE_IN,
                 &[&sidecar.display().to_string(), &reason],
-                current_language(),
+                language,
             ));
         }
         crate::recovery::RecoveryState::None => {}
     }
-    RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = complete.clone());
+    RecoveryScanOutcome {
+        complete,
+        notices,
+        own_attention,
+        foreign_count: report.foreign.len(),
+    }
+}
+
+fn apply_recovery_scan_outcome(
+    ui: &MainWindow,
+    project_path: &std::path::Path,
+    outcome: RecoveryScanOutcome,
+) -> Vec<std::path::PathBuf> {
+    RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = outcome.complete.clone());
     ui.set_recovery_paths(slint::ModelRc::new(slint::VecModel::from(
-        complete
+        outcome
+            .complete
             .iter()
             .map(|path| slint::SharedString::from(path.display().to_string()))
             .collect::<Vec<_>>(),
     )));
     ui.set_recovery_notices(slint::ModelRc::new(slint::VecModel::from(
-        notices
+        outcome
+            .notices
             .iter()
             .map(|notice| slint::SharedString::from(notice.as_str()))
             .collect::<Vec<_>>(),
     )));
-    let foreign_note = if report.foreign.is_empty() {
+    let foreign_note = if outcome.foreign_count == 0 {
         String::new()
     } else {
         format!(
             "另有 {} 个文件像是别的工程的草稿/临时文件，已列出但未处理。",
-            report.foreign.len()
+            outcome.foreign_count
         )
     };
     ui.set_recovery_message(slint::SharedString::from(format!(
         "工程 {} 旁发现 {} 份可恢复草稿（仅本工程）；恢复后作为新会话打开，原正式工程不动。{}",
         project_path.display(),
-        complete.len(),
+        outcome.complete.len(),
         foreign_note
     )));
-    ui.set_recovery_prompt_open(!complete.is_empty() || own_attention);
-    complete
+    ui.set_recovery_prompt_open(!outcome.complete.is_empty() || outcome.own_attention);
+    outcome.complete
+}
+
+static RECOVERY_SCAN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn spawn_recovery_scan(ui: &MainWindow, project_path: &std::path::Path, log_retarget: bool) {
+    let generation = RECOVERY_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let path_owned = project_path.to_path_buf();
+    let language = current_language();
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("yeban-recovery-scan".to_owned())
+        .spawn(move || {
+            let outcome = scan_recovery_on_disk(&path_owned, language);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if RECOVERY_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                    return;
+                }
+                let complete = apply_recovery_scan_outcome(&ui, &path_owned, outcome);
+                if log_retarget {
+                    eprintln!(
+                        "AUTOSAVE-TARGET action=retarget path={} drafts={}",
+                        path_owned.display(),
+                        complete.len()
+                    );
+                }
+            });
+        });
 }
 
 /// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
@@ -3834,12 +3883,7 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
     }
     crate::autosave::set_current_target(Some(path.to_path_buf()));
     clear_autosave_pause_status(ui);
-    let complete = publish_recovery_scan(ui, path);
-    eprintln!(
-        "AUTOSAVE-TARGET action=retarget path={} drafts={}",
-        path.display(),
-        complete.len()
-    );
+    spawn_recovery_scan(ui, path, true);
 }
 
 /// ⭐ T-FIX-2003154：60 s 草稿定时器是否要为录音让路。
@@ -4120,7 +4164,7 @@ pub fn wire_autosave_and_recovery(
     let active_target = project_path;
     if let Some(path) = active_target.as_ref() {
         crate::autosave::set_current_target(Some(path.clone()));
-        publish_recovery_scan(ui, path);
+        spawn_recovery_scan(ui, path, false);
     } else {
         crate::autosave::set_current_target(None);
         emit_module_receipt(
@@ -13040,201 +13084,108 @@ impl RecordControl {
             Ok(report) => report.backend.ui_warning(&report.path),
             Err(_) => None,
         };
-        let mut landing_report: Option<String> = None;
-        let mut landing_success: Option<String> = None;
-        let mut take_note: Option<String> = None;
-        let mut landed_in_project = false;
-        match &stopped {
-            Ok(report) => {
-                eprintln!("[yeban-app] {}", report.summary());
-                if report.frames > 0 {
-                    match self.undo.as_ref() {
-                        Some(port) => {
-                            let start_tick = report.start_tick.unwrap_or_else(|| {
-                                eprintln!(
-                                    "[yeban-app] 录音报告没有起录 tick（旧路）⇒ 按停录播放头回落"
-                                );
-                                (self.playhead_tick)()
-                            });
-                            let target = target.unwrap_or_else(|| self.resolve_target());
-                            match crate::record_landing::land_recording_at(
-                                port,
-                                &report.path,
-                                now_ms(),
+        // 停录后立刻恢复 UI 录音态，把重负载的 WAV 读盘/解码/SHA-256 下沉到后台线程，
+        // 避免长录音或循环多轨 take 在 UI 线程造成百毫秒～数秒卡死。
+        if let Ok(report) = &stopped {
+            eprintln!("[yeban-app] {}", report.summary());
+            if report.frames > 0
+                && let Some(port) = self.undo.as_ref()
+                && let Some(project) = port.try_project()
+            {
+                let start_tick = report.start_tick.unwrap_or_else(|| {
+                    eprintln!("[yeban-app] 录音报告没有起录 tick（旧路）⇒ 按停录播放头回落");
+                    (self.playhead_tick)()
+                });
+                let resolved_target = target.unwrap_or_else(|| self.resolve_target());
+                let main_path = report.path.clone();
+                let extra_paths: Vec<std::path::PathBuf> = report
+                    .additional_takes
+                    .iter()
+                    .map(|take| take.path.clone())
+                    .collect();
+                let base_warning = backend_report.or(gap_report).or(clip_skip_report);
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.set_recording(false);
+                    ui.set_is_recording(false);
+                    self.clear_record_live_status(&ui);
+                    report_notice(&ui, "录音已停，正在后台分析并导入工程…", false);
+                }
+                static NEXT_RECORD_LAND_JOB: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(1);
+                thread_local! {
+                    static PENDING_RECORD_LAND_CONTROLS: std::cell::RefCell<
+                        std::collections::BTreeMap<u64, std::rc::Weak<RecordControl>>,
+                    > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+                }
+                let job_id =
+                    NEXT_RECORD_LAND_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let control_weak = self.self_weak.borrow().clone();
+                PENDING_RECORD_LAND_CONTROLS.with(|map| {
+                    map.borrow_mut().insert(job_id, control_weak);
+                });
+                let ui_weak = self.ui.clone();
+                let spawned = std::thread::Builder::new()
+                    .name("yeban-record-land".to_owned())
+                    .spawn(move || {
+                        let main_plan = crate::record_landing::plan_recording(&main_path, &project)
+                            .map_err(crate::record_landing::RecordLandingError::from);
+                        // 每遍额外 take 只读盘、解码、算哈希一次（多轨共享），避免 M×K 重复读盘。
+                        let extra_plans: Vec<(
+                            std::path::PathBuf,
+                            Result<
+                                crate::record_landing::RecordingPlan,
+                                crate::record_landing::RecordLandingError,
+                            >,
+                        )> = extra_paths
+                            .into_iter()
+                            .map(|path| {
+                                let res = crate::record_landing::plan_recording(&path, &project)
+                                    .map_err(crate::record_landing::RecordLandingError::from);
+                                (path, res)
+                            })
+                            .collect();
+                        let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+                            let control_weak = PENDING_RECORD_LAND_CONTROLS
+                                .with(|map| map.borrow_mut().remove(&job_id));
+                            let Some(control) = control_weak.and_then(|weak| weak.upgrade()) else {
+                                return;
+                            };
+                            control.finish_landed_recording(
+                                &ui,
+                                &main_path,
                                 start_tick,
-                                target,
-                            ) {
-                                Ok(landed) => {
-                                    eprintln!("[yeban-app] {}", landed.summary());
-                                    let track_names = port
-                                        .with_project(|project| {
-                                            landed
-                                                .placements
-                                                .iter()
-                                                .map(|placed| {
-                                                    project
-                                                        .tracks
-                                                        .get(&placed.track_id)
-                                                        .map_or_else(
-                                                            || {
-                                                                placed
-                                                                    .track_id
-                                                                    .to_canonical_string()
-                                                            },
-                                                            |track| track.name.clone(),
-                                                        )
-                                                })
-                                                .collect::<Vec<_>>()
-                                        })
-                                        .unwrap_or_default();
-                                    let start_tick = landed
-                                        .placements
-                                        .first()
-                                        .map(|placed| placed.placement.start_tick)
-                                        .unwrap_or(0);
-                                    let latency_note = match compensation {
-                                        Some(comp) => match comp.latency_samples {
-                                            None => "输入延迟未测量（未补偿）".to_owned(),
-                                            Some(samples) => format!(
-                                                "输入延迟 {samples} 采样，落点提前 {} tick",
-                                                comp.applied_ticks
-                                            ),
-                                        },
-                                        None => "输入延迟读数缺失（旧路，未补偿）".to_owned(),
-                                    };
-                                    landing_success = Some(format!(
-                                        "录音已落：{} 轨同步（{}），起点 {start_tick} tick；{latency_note}。",
-                                        landed.placements.len(),
-                                        track_names.join("、")
-                                    ));
-                                    landed_in_project = true;
-                                    if landed.placements.is_empty() {
-                                        if !report.additional_takes.is_empty() {
-                                            landing_report = Some(format!(
-                                                "录音完成，共 {} 遍 take，但主 take 没有摆放（工程里没有音频轨）⇒ 其余遍没有挂进工程；WAV 已在磁盘：{}",
-                                                report.additional_takes.len() + 1,
-                                                report
-                                                    .additional_takes
-                                                    .iter()
-                                                    .map(|take| take.path.display().to_string())
-                                                    .collect::<Vec<_>>()
-                                                    .join("、")
-                                            ));
-                                        }
-                                    } else if !report.additional_takes.is_empty() {
-                                        let mut failures: Vec<String> = Vec::new();
-                                        let mut landed_takes = 0usize;
-                                        for (placed_index, placed) in
-                                            landed.placements.iter().enumerate()
-                                        {
-                                            let track_label = track_names
-                                                .get(placed_index)
-                                                .cloned()
-                                                .unwrap_or_else(|| {
-                                                    placed.track_id.to_canonical_string()
-                                                });
-                                            for (index, extra) in
-                                                report.additional_takes.iter().enumerate()
-                                            {
-                                                match crate::record_landing::land_recording_as_take(
-                                                    port,
-                                                    &extra.path,
-                                                    now_ms(),
-                                                    placed.track_id,
-                                                    placed.placement.id,
-                                                ) {
-                                                    Ok(extra_landed) => {
-                                                        eprintln!(
-                                                            "[yeban-app] {}",
-                                                            extra_landed.summary()
-                                                        );
-                                                        if extra_landed.committed {
-                                                            landed_takes += 1;
-                                                        } else {
-                                                            failures.push(format!(
-                                                                "第 {} 遍（轨 {track_label}）与已有 take 内容相同，未重复加入（{}）",
-                                                                index + 2,
-                                                                extra.path.display()
-                                                            ));
-                                                        }
-                                                    }
-                                                    Err(error) => {
-                                                        failures.push(format!(
-                                                            "第 {} 遍（轨 {track_label}）没能挂进工程：{error}。WAV：{}",
-                                                            index + 2,
-                                                            extra.path.display()
-                                                        ));
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        let total = report.additional_takes.len() + 1;
-                                        if failures.is_empty() {
-                                            take_note = Some(if landed.placements.len() == 1 {
-                                                format!(
-                                                    "录音完成，共 {total} 遍 take（第 1 遍已落地，另 {landed_takes} 遍已挂到同一片段上）"
-                                                )
-                                            } else {
-                                                format!(
-                                                    "录音完成，共 {total} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）",
-                                                    landed.placements.len()
-                                                )
-                                            });
-                                        } else {
-                                            landing_report = Some(format!(
-                                                "录音完成，共 {total} 遍 take，但有 {} 遍次没能挂进工程：{}",
-                                                failures.len(),
-                                                failures.join("；")
-                                            ));
-                                        }
-                                    }
-                                }
-                                Err(error) => {
-                                    let overlap_label =
-                                        if let crate::record_landing::RecordLandingError::OverlappingPlacements {
-                                            track,
-                                            ..
-                                        } = &error
-                                        {
-                                            port.with_project(|project| {
-                                                project
-                                                    .tracks
-                                                    .get(track)
-                                                    .map(|track| track.name.clone())
-                                            })
-                                            .flatten()
-                                        } else {
-                                            None
-                                        };
-                                    landing_report = Some(
-                                        match error.overlap_user_detail(overlap_label.as_deref()) {
-                                            Some(detail) => format!(
-                                                "{}{detail}。WAV：{}",
-                                                crate::record_landing::OVERLAP_REPORT_PREFIX,
-                                                report.path.display()
-                                            ),
-                                            None => format!(
-                                                "录音已落盘但没有进工程：{error}。WAV：{}",
-                                                report.path.display()
-                                            ),
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                        None => eprintln!(
-                            "[yeban-app] 录音落盘但未接入工程（这个装配没有 UndoPort）: {}",
-                            report.path.display()
-                        ),
+                                resolved_target,
+                                compensation,
+                                base_warning,
+                                main_plan,
+                                extra_plans,
+                            );
+                        });
+                    });
+                if let Err(err) = spawned {
+                    PENDING_RECORD_LAND_CONTROLS.with(|map| {
+                        map.borrow_mut().remove(&job_id);
+                    });
+                    eprintln!("[yeban-app] 启动录音后台导入线程失败: {err}");
+                    if let Some(ui) = self.ui.upgrade() {
+                        self.outcome.report(
+                            &ui,
+                            Some(format!("录音已落盘，但启动后台导入线程失败：{err}")),
+                        );
                     }
                 }
+                return;
             }
-            Err(error) => eprintln!("[yeban-app] 停录失败: {error}"),
+            if report.frames > 0 && self.undo.is_none() {
+                eprintln!(
+                    "[yeban-app] 录音落盘但未接入工程（这个装配没有 UndoPort）: {}",
+                    report.path.display()
+                );
+            }
+        } else if let Err(error) = &stopped {
+            eprintln!("[yeban-app] 停录失败: {error}");
         }
         if let Some(ui) = self.ui.upgrade() {
-            if landed_in_project && let Some(port) = self.undo.as_deref() {
-                refresh_undo_window(&ui, port, true);
-            }
             ui.set_recording(false);
             ui.set_is_recording(false);
             self.clear_record_live_status(&ui);
@@ -13243,23 +13194,214 @@ impl RecordControl {
                 .map(|error| error.to_string())
                 .or(empty_report)
                 .or_else(|| {
-                    record_landing_warning(
-                        landing_report,
-                        backend_report.or(gap_report).or(clip_skip_report),
-                    )
+                    record_landing_warning(None, backend_report.or(gap_report).or(clip_skip_report))
                 });
-            let clean = outcome_error.is_none();
             self.outcome.report(&ui, outcome_error);
-            let mut success_note = landing_success;
-            if clean && let Some(note) = take_note {
-                success_note = Some(match success_note {
-                    Some(message) => format!("{message}\n{note}"),
-                    None => note,
-                });
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finish_landed_recording(
+        &self,
+        ui: &MainWindow,
+        main_path: &std::path::Path,
+        start_tick: u64,
+        target: crate::record_landing::RecordTarget,
+        compensation: Option<TakeCompensation>,
+        base_warning: Option<String>,
+        main_plan: Result<
+            crate::record_landing::RecordingPlan,
+            crate::record_landing::RecordLandingError,
+        >,
+        mut extra_plans: Vec<(
+            std::path::PathBuf,
+            Result<crate::record_landing::RecordingPlan, crate::record_landing::RecordLandingError>,
+        )>,
+    ) {
+        let mut landing_report: Option<String> = None;
+        let mut landing_success: Option<String> = None;
+        let mut take_note: Option<String> = None;
+        let mut landed_in_project = false;
+        if let Some(port) = self.undo.as_ref() {
+            let main_outcome = main_plan.and_then(|plan| {
+                crate::record_landing::land_recording_plan_at(
+                    port,
+                    plan,
+                    now_ms(),
+                    start_tick,
+                    target,
+                )
+            });
+            match main_outcome {
+                Ok(landed) => {
+                    eprintln!("[yeban-app] {}", landed.summary());
+                    let track_names = port
+                        .with_project(|project| {
+                            landed
+                                .placements
+                                .iter()
+                                .map(|placed| {
+                                    project.tracks.get(&placed.track_id).map_or_else(
+                                        || placed.track_id.to_canonical_string(),
+                                        |track| track.name.clone(),
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    let landed_start_tick = landed
+                        .placements
+                        .first()
+                        .map(|placed| placed.placement.start_tick)
+                        .unwrap_or(0);
+                    let latency_note = match compensation {
+                        Some(comp) => match comp.latency_samples {
+                            None => "输入延迟未测量（未补偿）".to_owned(),
+                            Some(samples) => format!(
+                                "输入延迟 {samples} 采样，落点提前 {} tick",
+                                comp.applied_ticks
+                            ),
+                        },
+                        None => "输入延迟读数缺失（旧路，未补偿）".to_owned(),
+                    };
+                    landing_success = Some(format!(
+                        "录音已落：{} 轨同步（{}），起点 {landed_start_tick} tick；{latency_note}。",
+                        landed.placements.len(),
+                        track_names.join("、")
+                    ));
+                    landed_in_project = true;
+                    if landed.placements.is_empty() {
+                        if !extra_plans.is_empty() {
+                            landing_report = Some(format!(
+                                "录音完成，共 {} 遍 take，但主 take 没有摆放（工程里没有音频轨）⇒ 其余遍没有挂进工程；WAV 已在磁盘：{}",
+                                extra_plans.len() + 1,
+                                extra_plans
+                                    .iter()
+                                    .map(|(path, _)| path.display().to_string())
+                                    .collect::<Vec<_>>()
+                                    .join("、")
+                            ));
+                        }
+                    } else if !extra_plans.is_empty() {
+                        let mut failures: Vec<String> = Vec::new();
+                        let mut landed_takes = 0usize;
+                        let mut extra_slots: Vec<Option<Vec<u8>>> = extra_plans
+                            .iter_mut()
+                            .map(|(_, res)| {
+                                res.as_mut()
+                                    .ok()
+                                    .map(|plan| std::mem::take(&mut plan.bytes))
+                            })
+                            .collect();
+                        for (placed_index, placed) in landed.placements.iter().enumerate() {
+                            let track_label = track_names
+                                .get(placed_index)
+                                .cloned()
+                                .unwrap_or_else(|| placed.track_id.to_canonical_string());
+                            for (index, (extra_path, plan_res)) in extra_plans.iter().enumerate() {
+                                let res = match plan_res {
+                                    Ok(plan) => crate::record_landing::land_recording_plan_as_take(
+                                        port,
+                                        plan,
+                                        &mut extra_slots[index],
+                                        now_ms(),
+                                        placed.track_id,
+                                        placed.placement.id,
+                                    ),
+                                    Err(error) => {
+                                        Err(crate::record_landing::RecordLandingError::Refused(
+                                            error.to_string(),
+                                        ))
+                                    }
+                                };
+                                match res {
+                                    Ok(extra_landed) => {
+                                        eprintln!("[yeban-app] {}", extra_landed.summary());
+                                        if extra_landed.committed {
+                                            landed_takes += 1;
+                                        } else {
+                                            failures.push(format!(
+                                                "第 {} 遍（轨 {track_label}）与已有 take 内容相同，未重复加入（{}）",
+                                                index + 2,
+                                                extra_path.display()
+                                            ));
+                                        }
+                                    }
+                                    Err(error) => {
+                                        failures.push(format!(
+                                            "第 {} 遍（轨 {track_label}）没能挂进工程：{error}。WAV：{}",
+                                            index + 2,
+                                            extra_path.display()
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        let total = extra_plans.len() + 1;
+                        if failures.is_empty() {
+                            take_note = Some(if landed.placements.len() == 1 {
+                                format!(
+                                    "录音完成，共 {total} 遍 take（第 1 遍已落地，另 {landed_takes} 遍已挂到同一片段上）"
+                                )
+                            } else {
+                                format!(
+                                    "录音完成，共 {total} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）",
+                                    landed.placements.len()
+                                )
+                            });
+                        } else {
+                            landing_report = Some(format!(
+                                "录音完成，共 {total} 遍 take，但有 {} 遍次没能挂进工程：{}",
+                                failures.len(),
+                                failures.join("；")
+                            ));
+                        }
+                    }
+                }
+                Err(error) => {
+                    let overlap_label =
+                        if let crate::record_landing::RecordLandingError::OverlappingPlacements {
+                            track,
+                            ..
+                        } = &error
+                        {
+                            port.with_project(|project| {
+                                project.tracks.get(track).map(|track| track.name.clone())
+                            })
+                            .flatten()
+                        } else {
+                            None
+                        };
+                    landing_report =
+                        Some(match error.overlap_user_detail(overlap_label.as_deref()) {
+                            Some(detail) => format!(
+                                "{}{detail}。WAV：{}",
+                                crate::record_landing::OVERLAP_REPORT_PREFIX,
+                                main_path.display()
+                            ),
+                            None => format!(
+                                "录音已落盘但没有进工程：{error}。WAV：{}",
+                                main_path.display()
+                            ),
+                        });
+                }
             }
-            if let Some(message) = success_note {
-                report_notice(&ui, &message, false);
-            }
+        }
+        if landed_in_project && let Some(port) = self.undo.as_deref() {
+            refresh_undo_window(ui, port, true);
+        }
+        let outcome_error = record_landing_warning(landing_report, base_warning);
+        let clean = outcome_error.is_none();
+        self.outcome.report(ui, outcome_error);
+        let mut success_note = landing_success;
+        if clean && let Some(note) = take_note {
+            success_note = Some(match success_note {
+                Some(message) => format!("{message}\n{note}"),
+                None => note,
+            });
+        }
+        if let Some(message) = success_note {
+            report_notice(ui, &message, false);
         }
     }
 
@@ -16330,9 +16472,13 @@ impl PortOpenProject {
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);
         apply_view(ui, &view, width, scroll_x);
-        self.port.with_project(|project| {
-            let _ = publish_missing_sounds_for_project(ui, project, project_dir);
-        });
+        if let Some(project) = self.port.try_project() {
+            spawn_missing_sounds_for_project(
+                ui,
+                project,
+                project_dir.map(std::path::Path::to_path_buf),
+            );
+        }
         let reload_outcome = self.port.with_project(|project| {
             let mut reload_error = None;
             if let Some(production) = self.production.as_ref() {
@@ -29540,7 +29686,6 @@ pub fn wire_module_actions_with_shared(
                 return;
             }
             let weak2 = weak.clone();
-            let assets = port.assets();
             let range_for_result = range.clone();
             let target_for_result = target.clone();
             let last_output_for_worker = std::sync::Arc::clone(&last_output);
@@ -29563,6 +29708,7 @@ pub fn wire_module_actions_with_shared(
                 module_trace("export-wav", started, ui.get_module_status().as_str());
                 return;
             }
+            let assets_shared = port.assets_for_save_shared();
             report_wav_progress(&ui, &target);
             ui.set_export_wav_exporting(true);
             let wav_progress =
@@ -29583,6 +29729,15 @@ pub fn wire_module_actions_with_shared(
             ui.set_export_wav_result("".into());
             ui.set_export_wav_has_output(false);
             let worker = std::thread::spawn(move || {
+                let assets: Vec<_> = assets_shared
+                    .into_iter()
+                    .map(|(hash, bytes)| {
+                        (
+                            hash,
+                            std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
+                        )
+                    })
+                    .collect();
                 let progress_stop = std::sync::Arc::new(ProgressStop::default());
                 let progress_ticker = spawn_wav_progress_ticker(
                     weak2.clone(),
@@ -43905,7 +44060,6 @@ pub fn wire_aether_actions(
                             return;
                         };
                         let project_path = stems_project_path(&engine.borrow());
-                        let assets = port.assets();
                         if STEMS_EXPORT_IN_FLIGHT
                             .compare_exchange(
                                 false,
@@ -43924,6 +44078,7 @@ pub fn wire_aether_actions(
                             );
                             return;
                         }
+                        let assets_shared = port.assets_for_save_shared();
                         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                         if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock() {
                             *slot = Some(std::sync::Arc::clone(&cancel));
@@ -43950,6 +44105,16 @@ pub fn wire_aether_actions(
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
                         let export_worker = std::thread::spawn(move || {
+                            let assets: Vec<_> = assets_shared
+                                .into_iter()
+                                .map(|(hash, bytes)| {
+                                    (
+                                        hash,
+                                        std::sync::Arc::try_unwrap(bytes)
+                                            .unwrap_or_else(|arc| (*arc).clone()),
+                                    )
+                                })
+                                .collect();
                             let mut progress = |sample: &yeban_mcp::domain::stems::StemProgress| {
                                 let text = stems_progress_text(
                                     lang,
@@ -46001,13 +46166,10 @@ pub fn rescue_after_pack_installed(ui: &MainWindow, pack_id: &str) {
 }
 
 /// ⭐ **运行期换工程后重播缺失音源面板**（ISS-MWY4XSFK-71563F）。
-#[must_use]
-pub fn publish_missing_sounds_for_project(
+fn apply_missing_sounds_items(
     ui: &MainWindow,
-    project: &yeban_model::YebanProjectV1,
-    project_dir: Option<&std::path::Path>,
+    items: Vec<crate::missing_sounds::MissingSound>,
 ) -> bool {
-    let items = crate::missing_sounds::collect(project, project_dir);
     let rows = RESCUE_SINK.with(|slot| {
         let mut guard = ok_or_return!(slot.try_borrow_mut(), None);
         let sink = guard.as_mut()?;
@@ -46030,6 +46192,40 @@ pub fn publish_missing_sounds_for_project(
         ui.invoke_focus_shortcut_layer();
     }
     true
+}
+
+static MISSING_SOUNDS_SCAN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// 后台扫描缺失音源，完成后在 UI 线程按代次防抖更新救援面板（避免切工程首帧阻塞于目录遍历）。
+pub fn spawn_missing_sounds_for_project(
+    ui: &MainWindow,
+    project: yeban_model::YebanProjectV1,
+    project_dir: Option<std::path::PathBuf>,
+) {
+    let generation = MISSING_SOUNDS_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("yeban-missing-sounds".to_owned())
+        .spawn(move || {
+            let items = crate::missing_sounds::collect(&project, project_dir.as_deref());
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if MISSING_SOUNDS_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                    return;
+                }
+                let _ = apply_missing_sounds_items(&ui, items);
+            });
+        });
+}
+
+#[must_use]
+/// 扫描并发布当前工程的缺失音色清单到 UI。
+pub fn publish_missing_sounds_for_project(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    project_dir: Option<&std::path::Path>,
+) -> bool {
+    let items = crate::missing_sounds::collect(project, project_dir);
+    apply_missing_sounds_items(ui, items)
 }
 
 /// 接线：把"打开工程时发现的缺失"交给救援面板，并接管它的三个动作。
@@ -46829,133 +47025,69 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                     return;
                 }
             };
-            let wav_len = match std::fs::metadata(&wav_path) {
-                Ok(meta) => meta.len(),
-                Err(error) => {
-                    ui.set_ara_status(format!("音频文件读不了: {error}").into());
-                    return;
-                }
-            };
-            let active_bytes = state.borrow().ara.active_bytes();
-            if let Err(error) = crate::plugin_panel::ara_bind_preflight(
-                std::path::Path::new(&wav_path),
-                active_bytes,
-            ) {
-                ui.set_ara_status(error.into());
-                ui.set_ara_result("".into());
-                return;
-            }
             if state.borrow().bind_rx.is_some() {
                 ui.set_ara_status("ARA 绑定尚未结束…（可取消后重试）".into());
                 return;
             }
-            if wav_len >= crate::plugin_panel::ARA_ASYNC_MIN_FILE_BYTES {
-                let muted = ui.get_ara_muted();
-                let generation = state.borrow().generation;
-                let start_id = state.borrow().ara.next_id_value();
-                let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                let (tx, rx) = std::sync::mpsc::channel();
-                {
-                    let mut state_borrow = state.borrow_mut();
-                    state_borrow.bind_rx = Some(rx);
-                    state_borrow.bind_cancel = cancel.clone();
-                }
-                ui.set_ara_progress(0.05);
-                ui.set_ara_status("ARA 绑定中…（后台线程，可取消）".into());
-                ui.set_ara_result("".into());
-                let worker_weak = weak.clone();
-                std::thread::spawn(move || {
-                    let message = if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                        AraBindMessage::Cancelled { generation }
-                    } else {
-                        let mut worker_registry =
-                            crate::plugin_panel::AraRegistry::with_next_id(start_id);
-                        match worker_registry.bind(
-                            plugin_path.as_str(),
-                            None,
-                            wav_path.as_str(),
-                            tempo,
-                            loops,
-                            muted,
-                        ) {
-                            Ok(summary) => {
-                                let id = summary.id.clone();
-                                let bytes = worker_registry.active_bytes();
-                                match worker_registry.take(&id) {
-                                    Some(session) => AraBindMessage::Done {
-                                        generation,
-                                        id,
-                                        session: Box::new(session),
-                                        bytes,
-                                        summary,
-                                    },
-                                    None => AraBindMessage::Failed {
-                                        generation,
-                                        error: format!("预备会话 `{id}` 不在临时 registry 中"),
-                                    },
-                                }
-                            }
-                            Err(error) => AraBindMessage::Failed { generation, error },
-                        }
-                    };
-                    let _ = tx.send(message);
-                    let _ = worker_weak.upgrade_in_event_loop(|ui| {
-                        ui.invoke_ara_bind_drain_requested();
-                    });
-                });
-                return;
-            }
-            let summary = {
+            let active_bytes = state.borrow().ara.active_bytes();
+            let muted = ui.get_ara_muted();
+            let generation = state.borrow().generation;
+            let start_id = state.borrow().ara.next_id_value();
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let (tx, rx) = std::sync::mpsc::channel();
+            {
                 let mut state_borrow = state.borrow_mut();
-                match state_borrow.ara.bind(
-                    plugin_path.as_str(),
-                    None,
-                    wav_path.as_str(),
-                    tempo,
-                    loops,
-                    ui.get_ara_muted(),
+                state_borrow.bind_rx = Some(rx);
+                state_borrow.bind_cancel = cancel.clone();
+            }
+            ui.set_ara_progress(0.05);
+            ui.set_ara_status("ARA 绑定中…（后台线程，可取消）".into());
+            ui.set_ara_result("".into());
+            let worker_weak = weak.clone();
+            std::thread::spawn(move || {
+                let message = if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                    AraBindMessage::Cancelled { generation }
+                } else if let Err(error) = crate::plugin_panel::ara_bind_preflight(
+                    std::path::Path::new(&wav_path),
+                    active_bytes,
                 ) {
-                    Ok(summary) => summary,
-                    Err(error) => {
-                        ui.set_ara_status(error.into());
-                        ui.set_ara_result("".into());
-                        return;
+                    AraBindMessage::Failed { generation, error }
+                } else {
+                    let mut worker_registry =
+                        crate::plugin_panel::AraRegistry::with_next_id(start_id);
+                    match worker_registry.bind(
+                        plugin_path.as_str(),
+                        None,
+                        wav_path.as_str(),
+                        tempo,
+                        loops,
+                        muted,
+                    ) {
+                        Ok(summary) => {
+                            let id = summary.id.clone();
+                            let bytes = worker_registry.active_bytes();
+                            match worker_registry.take(&id) {
+                                Some(session) => AraBindMessage::Done {
+                                    generation,
+                                    id,
+                                    session: Box::new(session),
+                                    bytes,
+                                    summary,
+                                },
+                                None => AraBindMessage::Failed {
+                                    generation,
+                                    error: format!("预备会话 `{id}` 不在临时 registry 中"),
+                                },
+                            }
+                        }
+                        Err(error) => AraBindMessage::Failed { generation, error },
                     }
-                }
-            };
-            let mut state_borrow = state.borrow_mut();
-            state_borrow.ara_rows.push(AraRowState {
-                id: summary.id.clone(),
-                factory: format!(
-                    "{} v{} · {}Hz · {} 帧",
-                    summary.factory_name,
-                    summary.factory_version,
-                    summary.sample_rate,
-                    summary.frames
-                ),
-                state: "已绑定".to_owned(),
-                detail: String::new(),
+                };
+                let _ = tx.send(message);
+                let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                    ui.invoke_ara_bind_drain_requested();
+                });
             });
-            let index = state_borrow.ara_rows.len() - 1;
-            state_borrow.selected_ara = Some(index);
-            ui.set_ara_rows(ModelRc::new(VecModel::from(ara_ui_rows(
-                &state_borrow.ara_rows,
-            ))));
-            ui.set_ara_selected_row(index as i32);
-            ui.set_ara_status(format!("已绑定 {}", summary.id).into());
-            ui.set_ara_query_result("".into());
-            ui.set_ara_result(
-                format!(
-                    "{} v{} · {} 帧 @ {} Hz · 循环 {} · {}",
-                    summary.factory_name,
-                    summary.factory_version,
-                    summary.frames,
-                    summary.sample_rate,
-                    summary.loop_iterations,
-                    if summary.muted { "静音" } else { "不静音" }
-                )
-                .into(),
-            );
         }
     });
 

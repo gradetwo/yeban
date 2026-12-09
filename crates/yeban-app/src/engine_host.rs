@@ -1332,7 +1332,12 @@ pub struct PrewarmedProjectAssets {
     sfz_plans: Vec<(EntityId, String, f32, SfzPlan)>,
     audio_outcomes: Vec<(AssetHash, u32, crate::audio_inject::DecodeOutcome)>,
     #[cfg(feature = "in-process-mcp")]
-    frozen_bakes: Vec<(EntityId, String, yeban_engine::snapshot::FrozenAudio)>,
+    frozen_bakes: Vec<(
+        EntityId,
+        String,
+        yeban_engine::snapshot::FrozenAudio,
+        String,
+    )>,
     clap_live: Option<crate::clap_live::LiveClap>,
     vst3_live: Option<crate::vst3_live::LiveVst3>,
 }
@@ -1488,7 +1493,7 @@ pub struct EngineHost {
     frozen_bake_report: FrozenBakeReport,
     /// ⭐ **冻结烘焙缓存**（T-FIX-2005088）：轨 ⇒（逐轨缓存键，烘焙 PCM）。
     #[cfg(feature = "in-process-mcp")]
-    frozen_bake_cache: BTreeMap<EntityId, (String, FrozenAudio)>,
+    frozen_bake_cache: BTreeMap<EntityId, (String, FrozenAudio, String)>,
     /// ⭐ **冻结烘焙后台失败记录**：(轨, 逐轨缓存键) ⇒ 错误文本（免主线程死循环重试）。
     #[cfg(feature = "in-process-mcp")]
     frozen_bake_failures: BTreeMap<(EntityId, String), String>,
@@ -1787,7 +1792,8 @@ impl EngineHost {
                         now_ms,
                         &asset_map,
                     ) {
-                        out.frozen_bakes.push((track, cache_key, audio));
+                        let digest = crate::freeze_bake::frozen_audio_digest(&audio);
+                        out.frozen_bakes.push((track, cache_key, audio, digest));
                     }
                 }
             }
@@ -1816,10 +1822,11 @@ impl EngineHost {
             self.audio_arm_outcomes.insert((hash, target_rate), outcome);
         }
         #[cfg(feature = "in-process-mcp")]
-        for (track, cache_key, audio) in prewarmed.frozen_bakes {
+        for (track, cache_key, audio, digest) in prewarmed.frozen_bakes {
             self.frozen_bake_failures
                 .retain(|(failed_track, _), _| *failed_track != track);
-            self.frozen_bake_cache.insert(track, (cache_key, audio));
+            self.frozen_bake_cache
+                .insert(track, (cache_key, audio, digest));
         }
         if let Some(live) = prewarmed.clap_live {
             self.clap_arm_failures.clear();
@@ -2050,17 +2057,17 @@ impl EngineHost {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_millis() as u64)
             .unwrap_or(0);
-        let assets = self.bake_asset_map(project);
+        let mut lazy_assets: Option<BTreeMap<AssetHash, Vec<u8>>> = None;
         let mut snapshot = snapshot;
         for track in &frozen {
             let cache_key = crate::freeze_bake::bake_cache_key_for_track(project, *track);
             if let Some(key) = &cache_key
-                && let Some((cached_key, audio)) = self.frozen_bake_cache.get(track)
+                && let Some((cached_key, audio, cached_digest)) = self.frozen_bake_cache.get(track)
                 && cached_key == key
             {
                 let audio = audio.clone();
                 let frames = audio.frames();
-                let digest = crate::freeze_bake::frozen_audio_digest(&audio);
+                let digest = cached_digest.clone();
                 match snapshot.clone().with_frozen_audio(*track, audio) {
                     Ok(next) => {
                         snapshot = next;
@@ -2088,12 +2095,13 @@ impl EngineHost {
                 });
                 continue;
             }
+            let assets = lazy_assets.get_or_insert_with(|| self.bake_asset_map(project));
             match crate::freeze_bake::bake_frozen_track(
                 project,
                 *track,
                 &project_path,
                 now_ms,
-                &assets,
+                assets,
             ) {
                 Ok(audio) => {
                     let frames = audio.frames();
@@ -2102,7 +2110,8 @@ impl EngineHost {
                         Ok(next) => {
                             snapshot = next;
                             if let Some(key) = &cache_key {
-                                self.frozen_bake_cache.insert(*track, (key.clone(), audio));
+                                self.frozen_bake_cache
+                                    .insert(*track, (key.clone(), audio, digest.clone()));
                             }
                             report.baked.push(FrozenBakeInjection {
                                 track: *track,
@@ -2510,10 +2519,11 @@ impl EngineHost {
                     cache_key,
                     result,
                 } => match result {
-                    Ok(audio) => {
+                    Ok((audio, digest)) => {
                         self.frozen_bake_failures
                             .retain(|(failed_track, _), _| *failed_track != track);
-                        self.frozen_bake_cache.insert(track, (cache_key, audio));
+                        self.frozen_bake_cache
+                            .insert(track, (cache_key, audio, digest));
                     }
                     Err(reason) => {
                         self.frozen_bake_failures.insert((track, cache_key), reason);
@@ -2705,7 +2715,7 @@ impl EngineHost {
                     if self
                         .frozen_bake_cache
                         .get(&track)
-                        .is_some_and(|(cached, _)| *cached == cache_key)
+                        .is_some_and(|(cached, _, _)| *cached == cache_key)
                     {
                         continue;
                     }

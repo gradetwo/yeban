@@ -525,6 +525,18 @@ pub fn land_recording_at(
 ) -> Result<RecordedClip, RecordLandingError> {
     let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
     let plan = plan_recording(path, &project)?;
+    land_recording_plan_at(port, plan, now_ms, start_tick, target)
+}
+
+/// 用后台线程预计算好的 [`RecordingPlan`] 在 UI 线程做轻量提交（零读盘、零解码、零字节深拷贝）。
+pub fn land_recording_plan_at(
+    port: &crate::undo::UndoPort,
+    plan: RecordingPlan,
+    now_ms: u64,
+    start_tick: u64,
+    target: RecordTarget,
+) -> Result<RecordedClip, RecordLandingError> {
+    let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
     if plan.facts.frames == 0 {
         return Err(RecordLandingError::EmptyRecording { path: plan.path });
     }
@@ -587,12 +599,13 @@ pub fn land_recording_at(
                 .map_err(|refusal| RecordLandingError::Refused(refusal.to_string()))?,
         )
     };
-    port.insert_asset(plan.asset.clone(), plan.bytes.clone());
+    let asset_bytes = plan.bytes.len();
+    port.insert_asset(plan.asset.clone(), plan.bytes);
     let placement = placements.first().cloned();
     Ok(RecordedClip {
         path: plan.path,
         asset: plan.asset,
-        asset_bytes: plan.bytes.len(),
+        asset_bytes,
         clip_id: plan.clip.id,
         clip_name: plan.clip.name,
         facts: plan.facts,
@@ -612,9 +625,28 @@ pub fn land_recording_as_take(
     placement_id: EntityId,
 ) -> Result<RecordedClip, RecordLandingError> {
     let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
-    let plan = plan_recording(path, &project)?;
+    let mut plan = plan_recording(path, &project)?;
+    let mut bytes_slot = Some(std::mem::take(&mut plan.bytes));
+    land_recording_plan_as_take(port, &plan, &mut bytes_slot, now_ms, track_id, placement_id)
+}
+
+/// 用后台预计算好的 [`RecordingPlan`] 将额外遍挂到目标摆放上当 take（多轨共享同一份预计算结果，字节只 move 一次）。
+pub fn land_recording_plan_as_take(
+    port: &crate::undo::UndoPort,
+    plan: &RecordingPlan,
+    bytes_slot: &mut Option<Vec<u8>>,
+    now_ms: u64,
+    track_id: EntityId,
+    placement_id: EntityId,
+) -> Result<RecordedClip, RecordLandingError> {
+    let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
+    let asset_bytes = bytes_slot
+        .as_ref()
+        .map_or(plan.bytes.len(), std::vec::Vec::len);
     if plan.facts.frames == 0 {
-        return Err(RecordLandingError::EmptyRecording { path: plan.path });
+        return Err(RecordLandingError::EmptyRecording {
+            path: plan.path.clone(),
+        });
     }
     let track = project
         .tracks
@@ -641,11 +673,11 @@ pub fn land_recording_as_take(
         .is_some_and(|group| group.takes.contains(&plan.clip.id))
     {
         return Ok(RecordedClip {
-            path: plan.path,
-            asset: plan.asset,
-            asset_bytes: plan.bytes.len(),
+            path: plan.path.clone(),
+            asset: plan.asset.clone(),
+            asset_bytes,
             clip_id: plan.clip.id,
-            clip_name: plan.clip.name,
+            clip_name: plan.clip.name.clone(),
             facts: plan.facts,
             placement: Some(placed.clone()),
             placements: vec![placed],
@@ -665,7 +697,11 @@ pub fn land_recording_as_take(
             .as_ref()
             .map_or_else(Vec::new, |group| group.comp_regions.clone()),
     };
-    let mut ops = plan.ops;
+    let mut ops = if project.clip_pool.contains_key(&plan.clip.id) {
+        Vec::new()
+    } else {
+        plan.ops.clone()
+    };
     if !project.assets.contains_key(&plan.asset) {
         ops.insert(
             0,
@@ -678,7 +714,7 @@ pub fn land_recording_as_take(
                         || "Media/Audio Files".to_owned(),
                         |name| name.to_string_lossy().into_owned(),
                     ),
-                    byte_len: u64::try_from(plan.bytes.len()).unwrap_or(u64::MAX),
+                    byte_len: u64::try_from(asset_bytes).unwrap_or(u64::MAX),
                     media_kind: MediaKind::Audio,
                     license: "user-recorded".to_owned(),
                     frames: None,
@@ -699,13 +735,15 @@ pub fn land_recording_as_take(
         port.commit_ops_with_origin(now_ms, OpOrigin::UserUi, "record audio take", ops)
             .map_err(|refusal| RecordLandingError::Refused(refusal.to_string()))?,
     );
-    port.insert_asset(plan.asset.clone(), plan.bytes.clone());
+    if let Some(bytes) = bytes_slot.take() {
+        port.insert_asset(plan.asset.clone(), bytes);
+    }
     Ok(RecordedClip {
-        path: plan.path,
-        asset: plan.asset,
-        asset_bytes: plan.bytes.len(),
+        path: plan.path.clone(),
+        asset: plan.asset.clone(),
+        asset_bytes,
         clip_id: plan.clip.id,
-        clip_name: plan.clip.name,
+        clip_name: plan.clip.name.clone(),
         facts: plan.facts,
         placement: Some(placed.clone()),
         placements: vec![placed],
