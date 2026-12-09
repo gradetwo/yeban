@@ -107,6 +107,29 @@ Yeban은 확장자별로 샘플을 분기합니다. \texttt{.wav}/\texttt{.wave}
 
 \screenshot{sample-library-picker}{악기 관리자가 열려 있으며 설치된 악기 목록과 현재 트랙에 로드하는 동작이 표시되고, 현재 트랙은 MIDI 트랙이다.}
 
+\section{의사결정 비교: 원샷, 루프 멀티샘플, 멀티 마이크}
+
+샘플링은 “클수록 진짜 같다”는 뜻이 아니다. 원샷이 사는 것은 충격, 루프 샘플이 사는 것은 지속, 멀티 마이크가 사는 것은 공간 선택이다. 먼저 이 소리에 얼마나 길이가 필요한지, 주법을 바꿀 필요가 있는지, 믹스에서 방을 선택할 필요가 있는지 물어라.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{방식} & \textbf{장점} & \textbf{비용·한계} & \textbf{업계 선호와 근거} & \textbf{Yeban에서의 진입점} \\
+\midrule
+원샷 one-shot & 짧고, 직접적이며, 충격적이다. 드럼 히트, 효과음, 짧은 프레이즈가 원음을 가장 잘 유지한다. & 지속시킬 수 없다. 음높이와 벨로시티 변화가 제한되고, 반복 사용하면 같은 구간임이 들린다. & 드럼, 타악기, 효과음에서 흔하다. 근거는 리듬 제작에서 원샷이 차지하는 기초적 지위이다. & 오디오 클립 또는 단일 존 SFZ. 루트 키와 벨로시티로 재생한다. \\
+루프 멀티샘플 & 지속할 수 있고 음역과 벨로시티별로 레이어를 나눌 수 있다. 피아노, 현악기 등 지속 악기에 적합하다. & 파일이 많고 매핑이 복잡하다. 루프 포인트나 음역 경계를 잘못 잡으면 소리가 깨진다. & 샘플링 악기와 음원 라이브러리에서 흔하다. 근거는 멀티샘플 매핑의 통용되는 방식이다. & SFZ 음역/루트 키/벨로시티 레이어. 먼저 루프와 경계를 확인하라. \\
+멀티 마이크 샘플링 & 믹스에서 방의 울림과 깊이를 선택할 수 있다. 영화와 오케스트라에서 자주 쓴다. & 용량이 가장 크고 불러오기도 가장 무겁다. 위상과 마이크 밸런스에 별도의 판단이 필요하다. & 오케스트라와 고급 음원 라이브러리에서 흔하다. 근거는 멀티 마이크 샘플링의 제작 관행이다. & 사용 가능 여부는 라이브러리와 SFZ 매핑에 달려 있다. 매핑이 없으면 마이크를 전환할 수 있는 것처럼 가장하지 말라. \\
+\bottomrule
+\end{tabular}
+\caption{원샷, 루프 멀티샘플, 멀티 마이크}
+\label{tab:inst-sample-paths}
+\end{table}
+
+\noindent\textbf{결론:} 짧은 소리에는 원샷, 지속음에는 루프 멀티샘플, 영화/오케스트라에만 멀티 마이크를 고려하라. 한 번의 드럼 히트를 위해 오케스트라 라이브러리 한 세트를 통째로 불러오지 말라.
+
 \section{샘플 라이브러리 관리}
 
 Yeban은 프로젝트 디렉터리 외부에 단일 샘플 라이브러리 루트를 관리합니다. 라이브러리가 설치되어 있지 않을 때 디바이스 랙의 샘플 라이브러리 버튼은 「Download sample library」로 표시되며, 설치가 끝나면 같은 버튼이 「Verify sample library」로 바뀝니다. 다운로드는 사용자가 클릭할 때만 시작되며 백그라운드에서 몰래 실행되지 않습니다.
@@ -139,6 +162,7 @@ SFZ가 무엇이며, 무엇이 아닌가 & \texttt{sfz-what-it-is} \\
 세 가지 진입점, 세 가지 목적지 & \texttt{sfz-entry-points} \\
 건반 범위, 루트 키, 벨로시티 레이어 & \texttt{sfz-zones-velocity} \\
 지원 파일과 폴백 동작 & \texttt{sfz-file-fallback} \\
+의사결정 비교: 원샷, 루프 멀티샘플, 멀티 마이크 & \texttt{sfz-sample-path-comparison} \\
 샘플 라이브러리 관리 & \texttt{sfz-library-management} \\
 문제 해결 & \texttt{sfz-troubleshooting} \\
 \hline

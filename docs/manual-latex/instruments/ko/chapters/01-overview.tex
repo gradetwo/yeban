@@ -87,6 +87,29 @@ MIDI 신스 트랙을 만들면 애플리케이션은 기본 \term{Yeban PolySyn
 
 여섯 공장 신스 프리셋은 내장 음색의 파라미터 조합이며 사용자 라이브러리의 악기 프리셋이 아닙니다. 이들은 ``Save current track as preset'' 결과에 나타나지 않으며 사용자 라이브러리 파일에도 의존하지 않습니다.
 
+\section{의사결정 비교: 샘플링, 합성, 물리 모델링}
+
+세 가지는 새것이 옛것을 대체하는 관계가 아니라, “소리가 어디서 오는가”에 대한 세 가지 답이다. 샘플링은 실제 녹음을 빌리고, 합성은 파라미터에서 생성하며, 물리 모델링은 진동 규칙에서 생성한다. 먼저 자신이 원하는 것이 사실감인지, 설계의 자유인지, 연속적인 표현인지 정하라.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{방식} & \textbf{장점} & \textbf{비용·한계} & \textbf{업계 선호와 근거} & \textbf{Yeban에서의 진입점} \\
+\midrule
+샘플링 악기 & 실제 악기의 음색과 연주 디테일을 그대로 보존한다. 듣기에 가장 “실물 같다”. & 소재가 고정되고 용량이 크다. 음역과 벨로시티 밖의 가소성은 제한되고, 편집은 녹음에 묶인다. & 실제 원음이 필요한 팝, 영화, 게임 제작에서 흔하다. 근거는 사실적인 음색에서 샘플링이 차지하는 주도적 지위이다. & 오디오 트랙 또는 SFZ 샘플링 악기. 음역, 루트 키, 벨로시티 레이어별로 불러온다. \\
+신시사이저 & 음색을 처음부터 설계할 수 있고 파라미터를 오토메이션할 수 있다. 용량이 작고 변화의 폭이 넓다. & 본래 사실적이지 않다. 사운드 디자인 판단이 필요하고 “프리셋 쌓기”가 되기 쉽다. & 일렉트로닉, 팝, 오리지널 음색에서 흔하다. 근거는 신시사이저가 사운드 디자인의 주된 도구라는 점이다. & 내장 폴리 신스와 팩토리 프리셋. 디바이스 랙과 파라미터 페이지에서 조정한다. \\
+물리 모델링 & 음높이, 주법, 공명 관계를 연속적으로 바꿀 수 있어 표현이 섬세하고 용량도 작다. & 설계가 어렵고 음색이 샘플링만큼 직관적이지 않다. 참고할 만한 대표적인 음색이 적다. & 전문 가상 악기와 특수 음색에서 흔하다. 근거는 표현력 있는 악기에서 물리 모델링이 차지하는 위치이다. & 이 책은 청감과 파라미터 논리를 설명한다. 내장 모델링 엔진이 있다고 주장하지 않는다. \\
+\bottomrule
+\end{tabular}
+\caption{샘플링, 합성, 물리 모델링}
+\label{tab:inst-three-paths}
+\end{table}
+
+\noindent\textbf{결론:} 사실감이 우선이면 샘플링, 오리지널리티가 우선이면 합성, 연속적인 표현이 우선이면 모델링. 실제 프로젝트에서는 섞어 쓰는 것이 보통이며, 한 가지 경로에 모든 음색을 맡기지 말라.
+
 \section{이 장의 도움말 주제 매핑}
 
 \begin{table}[htbp]
@@ -100,6 +123,7 @@ MIDI 신스 트랙을 만들면 애플리케이션은 기본 \term{Yeban PolySyn
 트랙과 악기 & \texttt{track-instrument-routing} \\
 여섯 개의 공장 신스 프리셋 & \texttt{factory-synth-presets} \\
 프리셋 저장과 불러오기 & \texttt{preset-save-load} \\
+의사결정 비교: 샘플링, 합성, 물리 모델링 & \texttt{instrument-path-comparison} \\
 \hline
 \end{tabular}
 \caption{1장 도움말 주제 매핑}

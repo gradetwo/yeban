@@ -121,6 +121,29 @@ Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
 
 共通する教訓は明確である。まず 1 本のラインをはっきりさせ、その後に第 2 系統を足す。厚みを語る前に位相とデチューンを聴く。パラメーターは手であり、聴くことこそが耳である。プリセット名に自分の耳の代わりをさせてはならない。
 
+\section{意思決定の比較：減算合成、FM、ウェーブテーブル}
+
+シンセサイザーは「ノブを回す」だけの楽器ではない。合成の経路が違えば、得られる倍音と動きが変わる。まず、自分が求めるのがクラシックな音色か、金属的な音色か、時間とともに変化するデジタルな質感かを問う。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{手法} & \textbf{利点} & \textbf{代償／制約} & \textbf{業界の嗜好と根拠} & \textbf{Yeban での入口} \\
+\midrule
+減算合成 & 構造は直観的。オシレーター、フィルター、エンベロープで、調整も指導も容易である。 & 音色の輪郭はフィルターに縛られる。複雑な倍音は層を重ねるしかない。 & クラシックなシンセサイザーやポップス／エレクトロニックの音色で一般的。根拠は、減算合成がシンセサイザーの基礎的な経路であること。 & Yeban の内蔵シンセはこの経路を使う。6 つのファクトリープリセットは同じエンジンを共有する。 \\
+FM 合成 & 少数のオペレーターで金属音、ベル、複雑なサイドバンドを生み出せる。効率が高い。 & パラメーターの関係が直観的ではなく、比率を一つ変えるだけで性格が変わる。目標の音色へ微調整するのが難しい。 & エレクトリックピアノ、ベル、デジタル音色で一般的。根拠は、デジタル合成史における FM の広範な応用。 & Yeban には FM エンジンは内蔵されていない。選定のための参考知識として、サンプルや他の音源で代替する。 \\
+ウェーブテーブル合成 & 時間の経過とともに異なる波形を走査し、持続的に変化するデジタル音色を作れる。 & 波形素材に依存する。設計を誤ると「テーブルを掃引するだけの効果」になる。 & 現代のエレクトロニックやゲーム音色で一般的。根拠は、波形が動的なデジタル音色の主流の経路であること。 & Yeban にはウェーブテーブルエンジンは内蔵されていない。必要なときはサンプルや外部プラグインを使う。 \\
+\bottomrule
+\end{tabular}
+\caption{減算合成、FM、ウェーブテーブル}
+\label{tab:inst-synth-paths}
+\end{table}
+
+\noindent\textbf{結論：}Yeban は現在、減算合成の経路が中心である。FM とウェーブテーブルは選定のための知識であり、すでに内蔵エンジンが存在するかのように書いてはならない。
+
 \section{本章のヘルプトピック対応表}
 
 \begin{table}[htbp]
@@ -133,6 +156,7 @@ Sub Bass & 0 & 1 & 0.95 & $0$ & 0.35 & $-5$ \\
 信号経路 & \texttt{synth-signal-chain} \\
 投影可能な 9 つのパラメーター & \texttt{synth-parameters} \\
 6 つのファクトリープリセットのパラメーター値 & \texttt{synth-factory-presets} \\
+意思決定の比較：減算合成、FM、ウェーブテーブル & \texttt{synth-path-comparison} \\
 \hline
 \end{tabular}
 \caption{第 2 章のヘルプトピック対応表}

@@ -3,9 +3,11 @@ chapter	section	anchor
 01	トラックと楽器	track-instrument-routing
 01	六つの工場出荷シンセプリセット	factory-synth-presets
 01	プリセットの保存と読み込み	preset-save-load
+01	意思決定の比較：サンプリング、合成、物理モデリング	instrument-path-comparison
 02	信号経路	synth-signal-chain
 02	投影可能な 9 つのパラメーター	synth-parameters
 02	6 つのファクトリープリセットのパラメーター値	synth-factory-presets
+02	意思決定の比較：減算合成、FM、ウェーブテーブル	synth-path-comparison
 03	6 つのプリセットの共通基盤	voice-common-base
 03	6 つのプリセットのパラメーター表	voice-parameter-tables
 03	Hollow Lead	voice-hollow-lead
@@ -19,6 +21,7 @@ chapter	section	anchor
 04	3 つの入口と 3 つの行き先	sfz-entry-points
 04	鍵盤範囲、ルートキー、ベロシティレイヤー	sfz-zones-velocity
 04	対応ファイルとフォールバック	sfz-file-fallback
+04	意思決定の比較：ワンショット、ループマルチサンプル、マルチマイク	sfz-sample-path-comparison
 04	サンプルライブラリ管理	sfz-library-management
 04	トラブルシューティング	sfz-troubleshooting
 05	モーダル合成の基本的な考え方	modal-basics
