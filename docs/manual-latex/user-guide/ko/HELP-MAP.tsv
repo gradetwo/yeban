@@ -1,0 +1,75 @@
+chapter	section	anchor
+01	설치와 첫 실행	getting-started-install
+01	첫 실행과 온보딩 투어	getting-started-onboarding
+01	메뉴 바와 전송 바	interface-transport
+01	가운데: 편곡 영역	interface-arrangement
+01	왼쪽: 인스펙터와 사운드 라이브러리	interface-inspector-library
+01	하단 콘솔과 가장자리	interface-console
+01	빈 프로젝트로 시작하거나 데모를 먼저 둘러보기	project-new-demo
+01	트랙 만들기, 클립 놓기, 재생하기	project-first-arrange
+01	저장과 내보내기	project-save-export
+02	File 메뉴의 일곱 항목	project-file-menu
+02	시작 프로젝트 선택기	project-startup-chooser
+02	저장은 원자적입니다	project-atomic-save
+02	프로젝트 파일과 자산 풀	project-container-assets
+02	템플릿에서 새로 만들기	project-template-new
+02	템플릿으로 저장	project-template-save
+02	최근 프로젝트와 복구	project-recent-recovery
+02	프로젝트 설정: 샘플 레이트, 템포, 박자	project-settings
+02	실행 취소가 곧 버전 관리: Time Machine	project-undo-tree
+03	트랙 유형과 트랙 헤더	tracks-types-header
+03	클립 만들기	clips-create
+03	이동, 크기 조절, 잘라내기/복사/붙여넣기	clips-move-resize
+03	늘이기, 병합, 다중 선택 편집	clips-merge-multiselect
+03	클립 파라미터와 클립 실행 매트릭스	clips-launch-matrix
+03	트랙 간 드래그와 트랙 변경	clips-cross-track
+03	VST3와 ARA: 스캔, 불러오기, 바인딩	plugins-ara-panel
+03	SFZ 및 샘플 라이브러리 관리	sfz-sample-library
+04	보기 열기와 탐색	roll-open-view
+04	확대/축소와 스크롤	roll-zoom-framing
+04	노트 그리기	roll-note-entry
+04	선택과 드래그	roll-note-drag
+04	벨로시티	roll-velocity-lane
+04	퀀타이즈와 휴머나이즈	roll-quantize-humanize
+04	스텝 편집과 코드 지원	roll-scale-step
+04	드럼 생성: 빠른 시작과 문제 해결	drum-generation
+05	녹음 흐름과 입력 레벨 확인	record-panel-input
+05	녹음이 저장되는 곳	record-landing
+05	가져오기와 배치	audio-import-place
+05	자르기와 페이드	audio-trim-fade
+05	“완료” 메시지에 속지 마세요	audio-receipt-honesty
+05	에셋 풀과 오디오 에셋 관리	audio-asset-pool
+06	레인 표시하기	automation-show-lanes
+06	커브 그리고 편집하기	automation-edit-curve
+06	네 가지 쓰기 모드	automation-write-modes
+06	파라미터 바인딩하기	automation-target-binding
+06	실제 LFO 경계	modulation-lfo-boundary
+07	채널 스트립과 인서트 체인	mixer-channel-strip
+07	장치 체인: 악기가 먼저, 효과가 다음	mixer-insert-chain
+07	센드와 보조 버스	mixer-sends-buses
+07	Control Room	mixer-control-room
+07	믹싱 매뉴얼과의 역할 분담	mixer-manual-division
+08	전체 믹스 내보내기	export-wav-dialog
+08	내보내기 영수증 읽기	export-wav-receipt
+08	스템을 사용하는 경우	export-stems-purpose
+08	단순한 “완료”가 아니라 영수증을 확인하기	export-stems-receipt
+08	프로젝트 패키징과 아카이빙	export-project-archive
+08	MIDI: 표준 SMF 가져오기 및 내보내기	export-midi-import
+08	실험적인 Logic / ALS 내보내기	export-logic-als
+09	앱 내부 도움말과 공유되는 정책 표	shortcuts-policy-table
+09	프로젝트 및 편집	shortcuts-project-edit
+09	편곡 및 클립 편집	shortcuts-arrange
+09	하단 콘솔 및 패널	shortcuts-panels
+09	녹음 및 기타	shortcuts-record-misc
+09	IME 입력 예외	shortcuts-ime-exception
+10	TUI	entry-tui
+10	도움말부터 확인하기	entry-cli-switches
+10	피처 게이트 이해하기	entry-cli-features
+10	두 가지 형태, 하나의 레지스트리	entry-mcp-forms
+10	수기로 복사한 도구 개수를 믿지 말 것	entry-mcp-tools
+11	소리가 나지 않을 때	troubleshoot-silence
+11	디바이스와 드라이버	troubleshoot-devices
+11	프로젝트가 열리지 않을 때	troubleshoot-project-open
+11	성능과 메모리 임계값	troubleshoot-performance
+11	디바이스 분리와 자동 재연결	troubleshoot-device-disconnect
+11	자원이 빠듯할 때의 최소 검증 집합	troubleshoot-verification
