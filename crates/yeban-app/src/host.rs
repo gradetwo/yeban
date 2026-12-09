@@ -19270,6 +19270,58 @@ fn apply_demo_download_event(
     }
 }
 
+/// T-FIX-2016003：把下载队列里的事件一次性排空。UI 线程回调与心跳定时器共用，
+/// 避免工作线程的唤醒失败时失败态永远停在“下载中”。
+fn drain_demo_download_events(
+    ui: &MainWindow,
+    data: &Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    search: &Rc<RefCell<String>>,
+    flags: &Rc<RefCell<std::collections::HashMap<usize, crate::demo_download::CancelFlag>>>,
+    open_after_download: &Rc<RefCell<Option<usize>>>,
+    events: &std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoDownloadUiEvent>>>,
+) {
+    let batch: Vec<DemoDownloadUiEvent> = {
+        let mut queue = events.lock().unwrap_or_else(|error| error.into_inner());
+        queue.drain(..).collect()
+    };
+    for event in batch {
+        apply_demo_download_event(ui, data, search, flags, open_after_download, event);
+    }
+}
+
+/// T-FIX-2016003：下载在飞时由 16 ms 主心跳驱动排空；下载结束（flags 空）即停。
+/// 工作线程仍会尝试 `upgrade_in_event_loop`，这里只是保证失败/进度一定有 UI 出口。
+fn start_demo_download_drain_timer(
+    ui: &MainWindow,
+    data: Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    search: Rc<RefCell<String>>,
+    flags: Rc<RefCell<std::collections::HashMap<usize, crate::demo_download::CancelFlag>>>,
+    open_after_download: Rc<RefCell<Option<usize>>>,
+    events: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoDownloadUiEvent>>>,
+    timer: &Rc<crate::ui_scheduler::UiTimer>,
+) {
+    let weak = ui.as_weak();
+    let timer_weak = Rc::downgrade(timer);
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                if let Some(timer) = timer_weak.upgrade() {
+                    timer.stop();
+                }
+                return;
+            };
+            drain_demo_download_events(&ui, &data, &search, &flags, &open_after_download, &events);
+            if flags.borrow().is_empty()
+                && let Some(timer) = timer_weak.upgrade()
+            {
+                timer.stop();
+            }
+        },
+    );
+}
+
 /// demo 打开预检的结果：立即打开了工程，还是留驻启动器等待缺音源补装。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DemoOpenOutcome {
@@ -19970,6 +20022,8 @@ fn wire_startup_chooser_with_scan(
         std::sync::Mutex<std::collections::VecDeque<DemoDownloadUiEvent>>,
     > = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
     let open_after_download: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
+    // T-FIX-2016003：下载事件由主心跳定时器兜底排空，保证失败态不依赖工作线程唤醒。
+    let download_drain_timer = Rc::new(crate::ui_scheduler::UiTimer::default());
     let untitled_for_sound = Rc::clone(&untitled);
     {
         let weak = ui.as_weak();
@@ -20080,22 +20134,14 @@ fn wire_startup_chooser_with_scan(
         let open_drain = Rc::clone(&open_after_download);
         ui.on_startup_demo_download_drain_requested(move || {
             let ui = try_upgrade_ui!(weak);
-            let batch: Vec<DemoDownloadUiEvent> = {
-                let mut queue = events_drain
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                queue.drain(..).collect()
-            };
-            for event in batch {
-                apply_demo_download_event(
-                    &ui,
-                    &data_drain,
-                    &search_drain,
-                    &flags_drain,
-                    &open_drain,
-                    event,
-                );
-            }
+            drain_demo_download_events(
+                &ui,
+                &data_drain,
+                &search_drain,
+                &flags_drain,
+                &open_drain,
+                &events_drain,
+            );
         });
     }
 
@@ -20106,6 +20152,7 @@ fn wire_startup_chooser_with_scan(
         let flags_dl = Rc::clone(&download_flags);
         let events_dl = std::sync::Arc::clone(&download_events);
         let open_dl = Rc::clone(&open_after_download);
+        let timer_dl = Rc::clone(&download_drain_timer);
         ui.on_startup_demo_download(move |index| {
             let ui = try_upgrade_ui!(weak);
             let started = std::time::Instant::now();
@@ -20166,6 +20213,15 @@ fn wire_startup_chooser_with_scan(
                 &search_dl.borrow(),
             );
             ui.set_startup_selected_entry(index);
+            start_demo_download_drain_timer(
+                &ui,
+                Rc::clone(&data_dl),
+                Rc::clone(&search_dl),
+                Rc::clone(&flags_dl),
+                Rc::clone(&open_dl),
+                std::sync::Arc::clone(&events_dl),
+                &timer_dl,
+            );
 
             let worker_weak = weak.clone();
             let worker_events = std::sync::Arc::clone(&events_dl);
