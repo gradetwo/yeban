@@ -4447,3 +4447,6 @@ msgstr "Non ouvert : l’ouverture a échoué (téléchargement des sons manquan
 
 msgid " · 引用 {} 个片段"
 msgstr " · référencé par {} clips"
+
+msgid "未命名工程"
+msgstr "Projet sans titre"

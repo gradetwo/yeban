@@ -4447,3 +4447,6 @@ msgstr "Not opened: this open failed (missing-sound download cancelled)"
 
 msgid " · 引用 {} 个片段"
 msgstr " · referenced by {} clips"
+
+msgid "未命名工程"
+msgstr "Untitled project"

@@ -4447,3 +4447,6 @@ msgstr "No abierto: la apertura falló (descarga de sonidos faltantes cancelada)
 
 msgid " · 引用 {} 个片段"
 msgstr " · referenciado por {} clips"
+
+msgid "未命名工程"
+msgstr "Proyecto sin título"

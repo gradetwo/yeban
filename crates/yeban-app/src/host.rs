@@ -16135,6 +16135,11 @@ pub fn default_project_file_name(title: &str) -> String {
     if stem.is_empty() {
         return "project.yeban".to_owned();
     }
+    // T-FIX-2016002：新建空工程的模型标题是 `Untitled`，直接拿它当文件名会让
+    // 用户看到一个英文占位名；与界面里的“未命名工程”口径对齐。
+    if stem.eq_ignore_ascii_case("untitled") {
+        stem = crate::tr!("未命名工程");
+    }
     let upper = stem.to_ascii_uppercase();
     let reserved = matches!(
         upper.as_str(),
@@ -16165,6 +16170,28 @@ pub fn default_project_file_name(title: &str) -> String {
         stem.insert(0, '_');
     }
     format!("{stem}.yeban")
+}
+
+/// **保存对话框的起始目录**：已有落点用工程所在目录；未命名工程回落到文档目录，
+/// **不能**沿用上一次“导入素材”留下的目录（T-FIX-2016002：ISS-MXFMER7J-867EF6）。
+fn project_save_start_dir(
+    current_target: Option<&std::path::Path>,
+    documents: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    current_target
+        .and_then(std::path::Path::parent)
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(std::path::Path::to_path_buf)
+        .or_else(|| default_project_save_dir_from(documents))
+}
+
+/// 文档目录下已有 `Yeban` 子目录时优先用它，否则用文档目录本身。
+fn default_project_save_dir_from(
+    documents: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    let documents = documents?;
+    let yeban = documents.join("Yeban");
+    Some(if yeban.is_dir() { yeban } else { documents })
 }
 
 /// **用户按"保存"的接线**（`ROAD-M4-008` 选项 (a) 剩下的"保存 UI"缺口）。
@@ -16216,11 +16243,7 @@ pub fn wire_save_with_engine(
         let active_target = crate::autosave::current_target();
         let was_unnamed =
             active_target.is_none() && remembered.is_none() && port.target.is_none();
-        let start_dir = active_target
-            .as_ref()
-            .and_then(|path| path.parent())
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .map(std::path::Path::to_path_buf);
+        let start_dir = project_save_start_dir(active_target.as_deref(), document_dir());
         let target = match remembered.or(active_target).or_else(|| port.target.clone()) {
             Some(path) => Some(path),
             None => {
@@ -16500,14 +16523,91 @@ fn save_as_picker_request(
         .unwrap_or_else(|| default_project_file_name(project_title));
     let mut request =
         crate::file_picker::PickerRequest::save("另存为", file_name).with_extensions(["yeban"]);
-    if let Some(dir) = current_target
-        .and_then(|path| path.parent())
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .map(std::path::Path::to_path_buf)
-    {
+    if let Some(dir) = project_save_start_dir(current_target, document_dir()) {
         request = request.in_directory(dir);
     }
     request
+}
+
+#[cfg(test)]
+mod save_picker_tests {
+    use super::{
+        default_project_file_name, default_project_save_dir_from, project_save_start_dir,
+        save_as_picker_request,
+    };
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn untitled_project_prefills_localized_file_name() {
+        assert_eq!(default_project_file_name("Untitled"), "未命名工程.yeban");
+        assert_eq!(
+            default_project_file_name("untitled.yeban"),
+            "未命名工程.yeban"
+        );
+    }
+
+    #[test]
+    fn untitled_project_save_starts_in_documents_not_import_dir() {
+        let request = save_as_picker_request(None, "Untitled");
+        assert_eq!(
+            request.file_name.as_deref(),
+            Some("未命名工程.yeban"),
+            "未命名工程必须预填中文文件名"
+        );
+        let directory = request
+            .directory
+            .expect("未命名工程保存必须显式给起始目录，不能沿用上一次导入目录");
+        assert!(
+            !directory
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .contains("fixtures"),
+            "保存起始目录不得落到导入 fixtures：{}",
+            directory.display()
+        );
+    }
+
+    #[test]
+    fn existing_target_keeps_its_project_directory() {
+        let target = PathBuf::from("work").join("MyProject.yeban");
+        let request = save_as_picker_request(Some(&target), "Untitled");
+        assert_eq!(request.file_name.as_deref(), Some("MyProject.yeban"));
+        assert_eq!(request.directory.as_deref(), Some(Path::new("work")));
+    }
+
+    #[test]
+    fn save_start_dir_prefers_existing_target_then_documents() {
+        let root = std::env::temp_dir().join(format!(
+            "yeban-save-default-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let documents = root.join("Documents");
+        std::fs::create_dir_all(&documents).unwrap();
+
+        assert_eq!(
+            project_save_start_dir(None, Some(documents.clone())),
+            Some(documents.clone())
+        );
+
+        let yeban_dir = documents.join("Yeban");
+        std::fs::create_dir_all(&yeban_dir).unwrap();
+        assert_eq!(
+            default_project_save_dir_from(Some(documents.clone())),
+            Some(yeban_dir)
+        );
+
+        let target = root.join("Work").join("Project.yeban");
+        assert_eq!(
+            project_save_start_dir(Some(&target), Some(documents)),
+            Some(root.join("Work"))
+        );
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
 
 /// 一次保存的**界面回执**：把 [`crate::save_action::SaveOutcome`] 写进状态文本。

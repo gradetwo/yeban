@@ -4447,3 +4447,6 @@ msgstr "Nicht geöffnet: Öffnen fehlgeschlagen (Download fehlender Sounds abgeb
 
 msgid " · 引用 {} 个片段"
 msgstr " · von {} Clips referenziert"
+
+msgid "未命名工程"
+msgstr "Unbenanntes Projekt"
