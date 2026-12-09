@@ -3053,12 +3053,8 @@ fn midi_entry_track<'a>(
     let is_midi = |t: &&TrackV3| t.kind == TrackKind::Midi && t.id != project.master_bus_track_id;
     selected
         .filter(|id| !id.is_empty())
-        .and_then(|id| {
-            project
-                .tracks
-                .values()
-                .find(|t| t.id.to_canonical_string() == *id)
-        })
+        .and_then(|id| id.parse::<EntityId>().ok())
+        .and_then(|id| project.tracks.get(&id))
         .filter(is_midi)
         .or_else(|| project.tracks.values().find(is_midi))
 }
@@ -5045,12 +5041,13 @@ fn scan_library_instruments(library: &std::path::Path) -> Vec<LibraryInstrument>
 /// 库内**可装**乐器的完整清单（`manifest.json` 顺序；仓库 `assets/samples/**` 里的
 struct LibraryCacheEntry {
     instruments: Vec<LibraryInstrument>,
-    names: Vec<String>,
+    names: std::sync::Arc<[String]>,
     installed: bool,
-    root_display: String,
+    root_display: std::sync::Arc<str>,
 }
 
 fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
+    use std::sync::atomic::{AtomicBool, Ordering};
     type CacheKey = (std::path::PathBuf, Option<(u64, u128)>);
     struct CachedLib {
         key: CacheKey,
@@ -5059,6 +5056,7 @@ fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
     }
     const STAT_TTL: std::time::Duration = std::time::Duration::from_secs(2);
     static CACHE: std::sync::Mutex<Option<CachedLib>> = std::sync::Mutex::new(None);
+    static REFRESH_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
     let library = crate::samples::library_root();
     let now = std::time::Instant::now();
     let mut guard = CACHE
@@ -5066,22 +5064,75 @@ fn with_library_cache<R>(f: impl FnOnce(&LibraryCacheEntry) -> R) -> R {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(cached) = guard.as_ref()
         && cached.key.0 == library
-        && now.duration_since(cached.checked_at) < STAT_TTL
     {
-        return f(&cached.entry);
+        let expired = now.duration_since(cached.checked_at) >= STAT_TTL;
+        let out = f(&cached.entry);
+        drop(guard);
+        if expired
+            && REFRESH_IN_FLIGHT
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            let bg_library = library;
+            let _ = std::thread::Builder::new()
+                .name("yeban-lib-cache-refresh".to_owned())
+                .spawn(move || {
+                    let stamp = crate::samples::stamp_signature();
+                    let checked_at = std::time::Instant::now();
+                    let key: CacheKey = (bg_library.clone(), stamp);
+                    let same_key = {
+                        let mut g = CACHE
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if let Some(c) = g.as_mut()
+                            && c.key == key
+                        {
+                            c.checked_at = checked_at;
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if !same_key {
+                        let instruments = scan_library_instruments(&bg_library);
+                        let names: std::sync::Arc<[String]> = instruments
+                            .iter()
+                            .map(|i| i.name.clone())
+                            .collect::<Vec<_>>()
+                            .into();
+                        let installed = stamp.is_some() || !names.is_empty();
+                        let root_display: std::sync::Arc<str> =
+                            bg_library.display().to_string().into();
+                        let entry = LibraryCacheEntry {
+                            instruments,
+                            names,
+                            installed,
+                            root_display,
+                        };
+                        let mut g = CACHE
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        *g = Some(CachedLib {
+                            key,
+                            checked_at,
+                            entry,
+                        });
+                    }
+                    REFRESH_IN_FLIGHT.store(false, Ordering::Release);
+                });
+        }
+        return out;
     }
     let stamp = crate::samples::stamp_signature();
     let key: CacheKey = (library.clone(), stamp);
-    if let Some(cached) = guard.as_mut()
-        && cached.key == key
-    {
-        cached.checked_at = now;
-        return f(&cached.entry);
-    }
     let instruments = scan_library_instruments(&library);
-    let names: Vec<String> = instruments.iter().map(|i| i.name.clone()).collect();
+    let names: std::sync::Arc<[String]> = instruments
+        .iter()
+        .map(|i| i.name.clone())
+        .collect::<Vec<_>>()
+        .into();
     let installed = stamp.is_some() || !names.is_empty();
-    let root_display = library.display().to_string();
+    let root_display: std::sync::Arc<str> = library.display().to_string().into();
     let entry = LibraryCacheEntry {
         instruments,
         names,
@@ -5124,7 +5175,7 @@ pub fn probe_library_instruments() -> Vec<(LibraryInstrument, InstrumentSamplePr
 /// 库内可装乐器的**显示名**（与 [`library_instruments`] 同序、同长度）。
 #[must_use]
 pub fn library_instrument_names() -> Vec<String> {
-    with_library_cache(|entry| entry.names.clone())
+    with_library_cache(|entry| entry.names.to_vec())
 }
 
 /// 乐器分类**空**时的理由 —— 逐字复用既有常量（[`INSTRUMENT_INSTALL_NO_BUILTIN_REASON`]），
@@ -5644,7 +5695,7 @@ pub struct ViewState {
     /// ⭐ 任务单 `#164`：展示轨当前乐器的显示文本 —— `"乐器：<sfz 路径>"` / `"未装乐器"`。
     pub instrument_label: String,
     /// 界面一键可装的 SFZ 乐器**显示名**（与 [`library_instruments`] 同序、同长度）。
-    pub instrument_names: Vec<String>,
+    pub instrument_names: std::sync::Arc<[String]>,
     /// "装乐器"此刻能不能用（工程里得有展示轨 **且** 库内清单里有可装乐器）。
     pub instrument_install_available: bool,
     /// "装乐器"不可用时**逐字**写出的原因（可用时是空串）。
@@ -5978,9 +6029,9 @@ impl ViewState {
         let (instrument_names, sample_library_installed, sample_library_root) =
             with_library_cache(|entry| {
                 (
-                    entry.names.clone(),
+                    std::sync::Arc::clone(&entry.names),
                     entry.installed,
-                    entry.root_display.clone(),
+                    entry.root_display.to_string(),
                 )
             });
         let sample_library_notice = if sample_library_installed {

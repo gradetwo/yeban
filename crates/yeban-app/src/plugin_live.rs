@@ -91,14 +91,10 @@ pub fn refresh_plugin_states_before_save(project: &mut YebanProjectV1) -> Refres
         match result {
             Ok(state) => {
                 let encoded = state.encode();
-                if let Some((_, track)) = project
-                    .tracks
-                    .iter_mut()
-                    .find(|(id, _)| id.to_canonical_string() == track_key)
-                    && let Some(device) = track
-                        .devices
-                        .iter_mut()
-                        .find(|d| d.id.to_canonical_string() == device_key)
+                if let Ok(track_id) = track_key.parse::<yeban_model::EntityId>()
+                    && let Ok(device_id) = device_key.parse::<yeban_model::EntityId>()
+                    && let Some(track) = project.tracks.get_mut(&track_id)
+                    && let Some(device) = track.devices.iter_mut().find(|d| d.id == device_id)
                     && let Some(binding) = device.plugin.as_mut()
                 {
                     binding.state = encoded;
