@@ -7570,7 +7570,7 @@ pub fn wire_audio_settings(
             };
             let previous_output = production.borrow().audio_output_device().map(str::to_owned);
             let previous_index = ui.get_audio_output_device_index();
-            crate::settings::save_audio_devices(
+            crate::settings::save_audio_devices_async(
                 name.as_deref(),
                 state.borrow().input_name.as_deref(),
             );
@@ -7598,7 +7598,7 @@ pub fn wire_audio_settings(
                             refresh_audio_panel(ui, &production_ok, &state_ok, &port_ok);
                         },
                         move |ui, error| {
-                            crate::settings::save_audio_devices(
+                            crate::settings::save_audio_devices_async(
                                 previous_output.as_deref(),
                                 state_err.borrow().input_name.as_deref(),
                             );
@@ -7643,7 +7643,7 @@ pub fn wire_audio_settings(
             // T-FIX-2015996：受控字段先落到用户刚点的下标；只写 settings.json
             // 而不同步 UI，会让字段保持旧设备直到关面板重开。
             ui.set_audio_input_device_index(index);
-            crate::settings::save_audio_devices(
+            crate::settings::save_audio_devices_async(
                 production.borrow().audio_output_device(),
                 name.as_deref(),
             );
@@ -7667,7 +7667,7 @@ pub fn wire_audio_settings(
                 return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
             };
             let previous = crate::settings::load().audio_buffer_size;
-            crate::settings::save_audio_buffer_size(Some(frames));
+            crate::settings::save_audio_buffer_size_async(Some(frames));
             report_pending_settings_warnings(&ui);
             ui.set_audio_buffer_size_index(index);
             ui.set_buffer_samples(frames as i32);
@@ -7699,7 +7699,7 @@ pub fn wire_audio_settings(
                             );
                         },
                         move |ui, error| {
-                            crate::settings::save_audio_buffer_size(previous);
+                            crate::settings::save_audio_buffer_size_async(previous);
                             report_pending_settings_warnings(ui);
                             let fallback = crate::settings::resolve_audio_buffer_frames(
                                 previous,
@@ -7749,7 +7749,7 @@ pub fn wire_audio_settings(
                 Some(rate)
             };
             let previous = crate::settings::load().audio_sample_rate;
-            crate::settings::save_audio_sample_rate(rate);
+            crate::settings::save_audio_sample_rate_async(rate);
             report_pending_settings_warnings(&ui);
             ui.set_audio_sample_rate_index(index);
             match port.with_project(|project| {
@@ -7784,7 +7784,7 @@ pub fn wire_audio_settings(
                             );
                         },
                         move |ui, error| {
-                            crate::settings::save_audio_sample_rate(previous);
+                            crate::settings::save_audio_sample_rate_async(previous);
                             report_pending_settings_warnings(ui);
                             ui.set_audio_sample_rate_index(audio_sample_rate_index(
                                 previous,
@@ -7858,7 +7858,7 @@ pub fn wire_audio_settings(
             let ui = upgrade_ui!(weak);
             match parse_input_latency_text(text.as_str()) {
                 Ok(ms) => {
-                    crate::settings::save_input_latency_ms(ms);
+                    crate::settings::save_input_latency_ms_async(ms);
                     report_pending_settings_warnings(&ui);
                     let message = ms.map_or_else(
                         || "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。".to_owned(),
@@ -16613,10 +16613,13 @@ impl PortOpenProject {
         let width = slint::ComponentHandle::window(ui).size().width as f32;
         ui.set_roll_scroll_x(scroll_x);
         apply_view(ui, &view, width, scroll_x);
-        if let Some(project) = self.port.try_project() {
-            spawn_missing_sounds_for_project(
+        if let Some(missing_specs) = self
+            .port
+            .with_project(crate::missing_sounds::extract_sampler_tracks)
+        {
+            spawn_missing_sounds_for_specs(
                 ui,
-                project,
+                missing_specs,
                 project_dir.map(std::path::Path::to_path_buf),
             );
         }
@@ -20081,40 +20084,78 @@ fn open_new_startup_project(
     details: crate::startup_chooser::NewProjectDetails,
     started: std::time::Instant,
 ) {
-    let project = details.build_project(yeban_model::project::now_unix_ms());
-    let archive = yeban_model::container::ProjectArchive {
-        project,
-        history_dag: Vec::new(),
-        proposals: None,
-        assets: Vec::new(),
-        embedded_presets: Vec::new(),
-        load_notes: Vec::new(),
-    };
-    match untitled.open_archive_runtime(ui, "new-project", archive, None, None) {
-        Ok(_) => {
-            ui.set_startup_creating(false);
-            ui.set_startup_empty_selected(false);
-            ui.set_startup_chooser_open(false);
-            let receipt = module_receipt(
-                "startup-chooser",
-                &[
-                    "outcome=ok".to_owned(),
-                    "via=new".to_owned(),
-                    format!("bpm={}", details.sanitized().bpm),
-                    format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
-                ],
-            );
-            finish_module_receipt(ui, &receipt, true, "startup-chooser", started);
-        }
-        Err(message) => {
-            ui.set_startup_creating(false);
-            let receipt = module_receipt(
-                "startup-chooser",
-                &module_error_fields("open-new", &message),
-            );
-            finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
-        }
+    static NEW_PROJECT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    thread_local! {
+        static PENDING_NEW_PROJECT: RefCell<Option<(u64, Rc<PortOpenProject>)>> =
+            const { RefCell::new(None) };
     }
+    let gen_id = NEW_PROJECT_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    PENDING_NEW_PROJECT.with(|slot| {
+        *slot.borrow_mut() = Some((gen_id, untitled));
+    });
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("yeban-new-project".to_owned())
+        .spawn(move || {
+            let project = details.build_project(yeban_model::project::now_unix_ms());
+            let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                &project,
+                &[],
+                None,
+                &|| NEW_PROJECT_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id,
+            );
+            let archive = yeban_model::container::ProjectArchive {
+                project,
+                history_dag: Vec::new(),
+                proposals: None,
+                assets: Vec::new(),
+                embedded_presets: Vec::new(),
+                load_notes: Vec::new(),
+            };
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if NEW_PROJECT_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                    return;
+                }
+                let Some((_, untitled)) = PENDING_NEW_PROJECT.with(|slot| slot.borrow_mut().take())
+                else {
+                    ui.set_startup_creating(false);
+                    return;
+                };
+                if !ui.get_startup_chooser_open() {
+                    ui.set_startup_creating(false);
+                    return;
+                }
+                untitled.install_prewarmed_assets(prewarmed);
+                match untitled.open_archive_runtime(&ui, "new-project", archive, None, None) {
+                    Ok(_) => {
+                        ui.set_startup_creating(false);
+                        ui.set_startup_empty_selected(false);
+                        ui.set_startup_chooser_open(false);
+                        let receipt = module_receipt(
+                            "startup-chooser",
+                            &[
+                                "outcome=ok".to_owned(),
+                                "via=new".to_owned(),
+                                format!("bpm={}", details.sanitized().bpm),
+                                format!(
+                                    "tracks={}",
+                                    slint::Model::row_count(&ui.get_track_names())
+                                ),
+                            ],
+                        );
+                        finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
+                    }
+                    Err(message) => {
+                        ui.set_startup_creating(false);
+                        let receipt = module_receipt(
+                            "startup-chooser",
+                            &module_error_fields("open-new", &message),
+                        );
+                        finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
+                    }
+                }
+            });
+        });
 }
 
 /// T-FIX-553：生产装配入口 —— 模板扫描在工作线程完成，接线返回时
@@ -20216,21 +20257,28 @@ fn wire_startup_chooser_with_scan(
                 });
             });
             let weak = ui.as_weak();
-            let timer = Rc::new(crate::ui_scheduler::UiTimer::default());
-            let timer_for_tick = Rc::clone(&timer);
-            timer.start(
-                slint::TimerMode::Repeated,
-                std::time::Duration::from_millis(100),
-                move || {
-                    let Some(ui) = weak.upgrade() else {
-                        timer_for_tick.stop();
-                        return;
-                    };
-                    if apply_pending_demo_scan(&ui) {
-                        timer_for_tick.stop();
-                    }
-                },
-            );
+            let timer_slot: Rc<RefCell<Option<crate::ui_scheduler::UiTimer>>> =
+                Rc::new(RefCell::new(Some(crate::ui_scheduler::UiTimer::default())));
+            let timer_for_tick = Rc::clone(&timer_slot);
+            if let Some(timer) = timer_slot.borrow().as_ref() {
+                timer.start(
+                    slint::TimerMode::Repeated,
+                    std::time::Duration::from_millis(100),
+                    move || {
+                        let Some(ui) = weak.upgrade() else {
+                            if let Some(timer) = timer_for_tick.borrow_mut().take() {
+                                timer.stop();
+                            }
+                            return;
+                        };
+                        if apply_pending_demo_scan(&ui)
+                            && let Some(timer) = timer_for_tick.borrow_mut().take()
+                        {
+                            timer.stop();
+                        }
+                    },
+                );
+            }
         }
     }
 
@@ -20251,21 +20299,28 @@ fn wire_startup_chooser_with_scan(
             });
         });
         let weak = ui.as_weak();
-        let timer = Rc::new(crate::ui_scheduler::UiTimer::default());
-        let timer_for_tick = Rc::clone(&timer);
-        timer.start(
-            slint::TimerMode::Repeated,
-            std::time::Duration::from_millis(100),
-            move || {
-                let Some(ui) = weak.upgrade() else {
-                    timer_for_tick.stop();
-                    return;
-                };
-                if apply_pending_template_scan(&ui) {
-                    timer_for_tick.stop();
-                }
-            },
-        );
+        let timer_slot: Rc<RefCell<Option<crate::ui_scheduler::UiTimer>>> =
+            Rc::new(RefCell::new(Some(crate::ui_scheduler::UiTimer::default())));
+        let timer_for_tick = Rc::clone(&timer_slot);
+        if let Some(timer) = timer_slot.borrow().as_ref() {
+            timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(100),
+                move || {
+                    let Some(ui) = weak.upgrade() else {
+                        if let Some(timer) = timer_for_tick.borrow_mut().take() {
+                            timer.stop();
+                        }
+                        return;
+                    };
+                    if apply_pending_template_scan(&ui)
+                        && let Some(timer) = timer_for_tick.borrow_mut().take()
+                    {
+                        timer.stop();
+                    }
+                },
+            );
+        }
     }
 
     {
@@ -20697,7 +20752,16 @@ fn wire_startup_chooser_with_scan(
                         );
                         return;
                     };
-                    let file_present = demo.path.exists();
+                    let file_present = match demo.download.as_ref() {
+                        Some(
+                            crate::startup_chooser::DemoDownloadState::NotDownloaded
+                            | crate::startup_chooser::DemoDownloadState::Downloading { .. }
+                            | crate::startup_chooser::DemoDownloadState::Failed(_),
+                        ) => false,
+                        None | Some(crate::startup_chooser::DemoDownloadState::Downloaded) => {
+                            demo.path.exists()
+                        }
+                    };
                     match crate::startup_chooser::demo_open_gate(
                         demo.download.as_ref(),
                         file_present,
@@ -27455,7 +27519,28 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
             return;
         };
-        let statuses = yeban_theory::factory_drum_style_sfz_status(crate::sfz_load::repo_root());
+        let root = crate::sfz_load::repo_root();
+        thread_local! {
+            static DRUM_STYLE_SFZ_CACHE: RefCell<
+                Option<(
+                    std::path::PathBuf,
+                    std::time::Instant,
+                    Vec<yeban_theory::DrumStyleSfzStatus>,
+                )>,
+            > = const { RefCell::new(None) };
+        }
+        let statuses = DRUM_STYLE_SFZ_CACHE.with(|slot| {
+            let now = std::time::Instant::now();
+            if let Some((cached_root, cached_at, cached)) = slot.borrow().as_ref()
+                && cached_root == root
+                && now.duration_since(*cached_at) < std::time::Duration::from_secs(2)
+            {
+                return cached.clone();
+            }
+            let fresh = yeban_theory::factory_drum_style_sfz_status(root);
+            *slot.borrow_mut() = Some((root.to_path_buf(), now, fresh.clone()));
+            fresh
+        });
         let rows: Vec<crate::ui::DrumStyleRow> = styles
             .iter()
             .enumerate()
@@ -28775,7 +28860,7 @@ fn wire_sound_library_dialog_inner(
     });
     {
         ui.on_smart_download_enabled_changed(move |on| {
-            crate::settings::save_smart_download(on);
+            crate::settings::save_smart_download_async(on);
         });
     }
 
@@ -40796,7 +40881,7 @@ pub fn apply_theme(ui: &MainWindow, theme: crate::cli::Theme) {
 /// 应用主题并写回设置（主菜单「设置 → 主题」的唯一落点）。
 pub fn apply_theme_and_save(ui: &MainWindow, theme: crate::cli::Theme) {
     apply_theme(ui, theme);
-    crate::settings::save_theme(theme);
+    crate::settings::save_theme_async(theme);
     report_pending_settings_warnings(ui);
 }
 
@@ -40858,7 +40943,7 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
 /// 用户在菜单里显式选语言的入口：先 [`apply_language`]，再把选择写回
 pub fn apply_language_and_save(ui: &MainWindow, lang: crate::cli::Language) {
     apply_language(ui, lang);
-    crate::settings::save_language(lang);
+    crate::settings::save_language_async(lang);
     report_pending_settings_warnings(ui);
 }
 
@@ -41114,7 +41199,7 @@ pub fn build_main_window_with_console_tab(
             let enabled = !crate::debug_out::enabled();
             crate::debug_out::set_enabled(enabled);
             apply_debug_output(&ui, enabled);
-            crate::settings::save_debug_output(enabled);
+            crate::settings::save_debug_output_async(enabled);
             let warnings_shown = report_pending_settings_warnings(&ui);
             println!(
                 "[yeban-app] 调试输出已{}（{}）",
@@ -43218,7 +43303,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "transport-scroll-in-play" | "toggle-scroll-in-play" => {
             let next = !ui.get_scroll_in_play();
             ui.set_scroll_in_play(next);
-            crate::settings::save_scroll_in_play(next);
+            crate::settings::save_scroll_in_play_async(next);
             update_toast(
                 ui,
                 if next {
@@ -46662,10 +46747,10 @@ fn apply_missing_sounds_items(
 
 static MISSING_SOUNDS_SCAN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// 后台扫描缺失音源，完成后在 UI 线程按代次防抖更新救援面板（避免切工程首帧阻塞于目录遍历）。
-pub fn spawn_missing_sounds_for_project(
+/// 后台按轻量采样器轨规格扫描缺失音源，完成后在 UI 线程按代次防抖更新救援面板（零整工程克隆）。
+pub fn spawn_missing_sounds_for_specs(
     ui: &MainWindow,
-    project: yeban_model::YebanProjectV1,
+    specs: Vec<crate::missing_sounds::SamplerTrackSpec>,
     project_dir: Option<std::path::PathBuf>,
 ) {
     let generation = MISSING_SOUNDS_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
@@ -46673,7 +46758,7 @@ pub fn spawn_missing_sounds_for_project(
     let _ = std::thread::Builder::new()
         .name("yeban-missing-sounds".to_owned())
         .spawn(move || {
-            let items = crate::missing_sounds::collect(&project, project_dir.as_deref());
+            let items = crate::missing_sounds::collect_from_specs(&specs, project_dir.as_deref());
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 if MISSING_SOUNDS_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
                     return;
@@ -46681,6 +46766,16 @@ pub fn spawn_missing_sounds_for_project(
                 let _ = apply_missing_sounds_items(&ui, items);
             });
         });
+}
+
+/// 后台扫描缺失音源，完成后在 UI 线程按代次防抖更新救援面板（避免切工程首帧阻塞于目录遍历）。
+pub fn spawn_missing_sounds_for_project(
+    ui: &MainWindow,
+    project: yeban_model::YebanProjectV1,
+    project_dir: Option<std::path::PathBuf>,
+) {
+    let specs = crate::missing_sounds::extract_sampler_tracks(&project);
+    spawn_missing_sounds_for_specs(ui, specs, project_dir);
 }
 
 #[must_use]

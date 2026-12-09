@@ -1067,12 +1067,12 @@ impl EngineSnapshot {
         Ok(self)
     }
 
-    /// 附上**冻结轨的烘焙 PCM**（T-FIX-2005088，冻结 S2；构造期，允许分配）。
-    pub fn with_frozen_audio(
-        mut self,
+    /// 原地附上**冻结轨的烘焙 PCM**（构造期，允许分配；失败时不消耗快照，无需克隆）。
+    pub fn insert_frozen_audio(
+        &mut self,
         track: EntityId,
         audio: FrozenAudio,
-    ) -> Result<Self, FrozenAudioError> {
+    ) -> Result<(), FrozenAudioError> {
         if audio.sample_rate() != self.sample_rate {
             return Err(FrozenAudioError::SampleRateMismatch {
                 pcm_rate: audio.sample_rate(),
@@ -1083,6 +1083,16 @@ impl EngineSnapshot {
             return Err(FrozenAudioError::TrackNotFrozen { track });
         }
         self.frozen_audio.insert(track, audio);
+        Ok(())
+    }
+
+    /// 附上**冻结轨的烘焙 PCM**（T-FIX-2005088，冻结 S2；构造期，允许分配）。
+    pub fn with_frozen_audio(
+        mut self,
+        track: EntityId,
+        audio: FrozenAudio,
+    ) -> Result<Self, FrozenAudioError> {
+        self.insert_frozen_audio(track, audio)?;
         Ok(self)
     }
 

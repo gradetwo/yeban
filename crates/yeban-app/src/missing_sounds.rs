@@ -587,12 +587,45 @@ fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
     samples
 }
 
-/// 收集"绑了 SFZ 但本地解析不到"的轨道。
+/// 缺失音源扫描所需的轻量轨道摘要（免去向后台线程深拷贝整份 `YebanProjectV1`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SamplerTrackSpec {
+    /// 显示轨序（0-based）。
+    pub track_index: i32,
+    /// 轨名。
+    pub track_name: String,
+    /// 采样器 SFZ 路径。
+    pub sampler_path: String,
+}
+
+/// 从工程借用中提取轻量采样器轨道摘要列表。
 #[must_use]
-pub fn collect(
-    project: &yeban_model::YebanProjectV1,
+pub fn extract_sampler_tracks(project: &yeban_model::YebanProjectV1) -> Vec<SamplerTrackSpec> {
+    let mut specs = Vec::new();
+    for (index, id) in project.display_track_ids().iter().enumerate() {
+        let track = some_or_continue!(project.tracks.get(id));
+        let binding = some_or_continue!(track.sampler.as_ref());
+        if binding.path.trim().is_empty() {
+            continue;
+        }
+        specs.push(SamplerTrackSpec {
+            track_index: i32::try_from(index).unwrap_or(0),
+            track_name: track.name.clone(),
+            sampler_path: binding.path.clone(),
+        });
+    }
+    specs
+}
+
+/// 基于轻量轨道摘要收集"绑了 SFZ 但本地解析不到"的轨道。
+#[must_use]
+pub fn collect_from_specs(
+    specs: &[SamplerTrackSpec],
     project_dir: Option<&Path>,
 ) -> Vec<MissingSound> {
+    if specs.is_empty() {
+        return Vec::new();
+    }
     let roots = match project_dir {
         Some(dir) => SfzRoots::under_project(dir),
         None => SfzRoots::none(),
@@ -608,13 +641,8 @@ pub fn collect(
     let mut suggestions_cache: std::collections::BTreeMap<u8, Vec<Suggestion>> =
         std::collections::BTreeMap::new();
     let mut missing = Vec::new();
-    for (index, id) in project.display_track_ids().iter().enumerate() {
-        let track = some_or_continue!(project.tracks.get(id));
-        let binding = some_or_continue!(track.sampler.as_ref());
-        if binding.path.trim().is_empty() {
-            continue;
-        }
-        let resolved = crate::sfz_load::resolve_sampler_path(&binding.path, roots);
+    for spec in specs {
+        let resolved = crate::sfz_load::resolve_sampler_path(&spec.sampler_path, roots);
         let missing_samples = match &resolved {
             Ok(sfz_path) if sfz_path.is_file() => sfz_samples_cache
                 .entry(sfz_path.clone())
@@ -628,11 +656,11 @@ pub fn collect(
         }
         let (pack_id, pack_name) = catalog
             .as_ref()
-            .and_then(|sounds| match_by_path(sounds, &binding.path))
+            .and_then(|sounds| match_by_path(sounds, &spec.sampler_path))
             .map_or((None, None), |sound| {
                 (Some(sound.id.clone()), Some(sound.name.clone()))
             });
-        let kind = infer_kind(&track.name, &binding.path);
+        let kind = infer_kind(&spec.track_name, &spec.sampler_path);
         let suggestions = catalog.as_ref().map_or_else(Vec::new, |sounds| {
             let kind_key = kind as u8;
             if let Some(cached) = suggestions_cache.get(&kind_key) {
@@ -644,9 +672,9 @@ pub fn collect(
             computed
         });
         missing.push(MissingSound {
-            track_index: i32::try_from(index).unwrap_or(0),
-            track_name: track.name.clone(),
-            path: binding.path.clone(),
+            track_index: spec.track_index,
+            track_name: spec.track_name.clone(),
+            path: spec.sampler_path.clone(),
             missing_samples,
             pack_id,
             pack_name,
@@ -655,6 +683,16 @@ pub fn collect(
         });
     }
     missing
+}
+
+/// 收集"绑了 SFZ 但本地解析不到"的轨道。
+#[must_use]
+pub fn collect(
+    project: &yeban_model::YebanProjectV1,
+    project_dir: Option<&Path>,
+) -> Vec<MissingSound> {
+    let specs = extract_sampler_tracks(project);
+    collect_from_specs(&specs, project_dir)
 }
 
 /// 路径 ⇒ 清单条目。
