@@ -2007,6 +2007,9 @@ msgstr "Cancelar"
 msgid "下载"
 msgstr "Baixar"
 
+msgid "需手动下载"
+msgstr "Download manual"
+
 msgid "下载音源包"
 msgstr "Baixar pacote de sons"
 

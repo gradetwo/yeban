@@ -2007,6 +2007,9 @@ msgstr "Annuler"
 msgid "下载"
 msgstr "Télécharger"
 
+msgid "需手动下载"
+msgstr "Téléchargement manuel"
+
 msgid "下载音源包"
 msgstr "Télécharger le pack de sons"
 

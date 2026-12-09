@@ -778,6 +778,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> sound-pack-sizes: [];
     in-out property <[string]> sound-pack-descriptions: [];
     in-out property <[bool]> sound-pack-installed: [];
+    in-out property <[bool]> sound-pack-manual: [];
     in-out property <string> sound-downloading-id: "";
     in-out property <int> sound-download-progress: -1;
     in-out property <bool> sound-download-paused: false;
@@ -4372,6 +4373,7 @@ export component MainWindow inherits Window {
             pack-sizes: root.sound-pack-sizes;
             pack-descriptions: root.sound-pack-descriptions;
             pack-installed: root.sound-pack-installed;
+            pack-manual: root.sound-pack-manual;
             downloading-id: root.sound-downloading-id;
             download-progress: root.sound-download-progress;
             download-paused: root.sound-download-paused;

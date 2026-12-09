@@ -2013,6 +2013,9 @@ msgstr "Cancel"
 msgid "下载"
 msgstr "Download"
 
+msgid "需手动下载"
+msgstr "Manual download"
+
 msgid "下载音源包"
 msgstr "Download sound pack"
 

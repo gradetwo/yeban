@@ -2007,6 +2007,9 @@ msgstr "취소"
 msgid "下载"
 msgstr "다운로드"
 
+msgid "需手动下载"
+msgstr "수동 다운로드"
+
 msgid "下载音源包"
 msgstr "사운드 팩 다운로드"
 

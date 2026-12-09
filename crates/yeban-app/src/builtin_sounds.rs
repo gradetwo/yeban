@@ -110,10 +110,12 @@ impl BuiltinSound {
             text.push_str(" · ");
             text.push_str(&self.author);
         }
-        if let Some(url) = self.archive_url() {
-            let _ = url;
-        } else if !self.source_url.is_empty() {
+        if self.archive_url().is_none() {
             text.push_str(" · 需手动下载");
+            if !self.source_url.is_empty() {
+                text.push('：');
+                text.push_str(&self.source_url);
+            }
         }
         text
     }
@@ -147,6 +149,21 @@ fn is_repo_slug(repo: &str) -> bool {
 /// 40 位十六进制 commit（GitHub 归档端点接受短 sha，但登记表钉的是全长）。
 fn is_commit_pin(pin: &str) -> bool {
     pin.len() >= 7 && pin.len() <= 40 && pin.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
+/// 内置音源 ⇒ 音源管理目录行。无自动下载地址的包也必须在列（`url` 为空 =
+/// 需手动下载，说明里带上游地址），不得静默漏掉（T-FIX-2016165）。
+#[must_use]
+pub fn catalog_pack(sound: &BuiltinSound) -> crate::sound_library::CatalogPack {
+    crate::sound_library::CatalogPack {
+        id: sound.id.clone(),
+        name: sound.name.clone(),
+        description: sound.detail(),
+        version: sound.category.clone(),
+        size_bytes: sound.total_bytes,
+        sha256: String::new(),
+        url: sound.archive_url().unwrap_or_default(),
+    }
 }
 
 /// 登记表路径（生产口径 = 仓库根下）。
@@ -660,6 +677,41 @@ fn count_files_and_bytes(
 #[cfg(test)]
 mod install_progress_tests {
     use super::*;
+
+    #[test]
+    fn tar_xz_only_pack_stays_in_catalog_as_manual_download() {
+        // T-FIX-2016165：FreePats 两款 Organ 只有 .tar.xz 归档，旧目录组装
+        // 以 archive_url()? 静默丢弃，搜 organ 得 0 行。
+        let manifest = r#"{"instruments":[
+            {"id":"freepats-drawbar-organ","name":"FreePats Drawbar Organ Emulation",
+             "category":"Organ","license":"GPL-2.0","author":"FreePats",
+             "source_url":"https://freepats.zenvoid.org/Organ/electric-organ.html",
+             "total_bytes":100,"file_count":2,"provenance_form":"archive",
+             "archive":{"url":"https://example.invalid/DrawbarOrganEmulation-SFZ-20190712.tar.xz"}},
+            {"id":"freepats-percussive-organ","name":"FreePats Percussive Organ Emulation",
+             "category":"Organ","license":"GPL-2.0","author":"FreePats",
+             "source_url":"https://freepats.zenvoid.org/Organ/electric-organ.html",
+             "total_bytes":100,"file_count":2,"provenance_form":"archive",
+             "archive":{"url":"https://example.invalid/PercussiveOrganEmulation-SFZ-20190715.tar.xz"}}
+        ]}"#;
+        let sounds = parse_manifest(manifest).expect("parse");
+        let packs: Vec<_> = sounds.iter().map(catalog_pack).collect();
+        let organ: Vec<_> = packs
+            .iter()
+            .filter(|pack| pack.name.to_lowercase().contains("organ"))
+            .collect();
+        assert_eq!(organ.len(), 2, "两款 Organ 必须都在目录里");
+        for pack in organ {
+            assert!(pack.is_manual_download(), "{} 应标手动下载", pack.id);
+            assert_eq!(pack.archive_size_bytes(), None);
+            assert!(
+                pack.description.contains("需手动下载")
+                    && pack.description.contains("freepats.zenvoid.org"),
+                "说明须带手动下载指引与上游地址：{}",
+                pack.description
+            );
+        }
+    }
 
     #[test]
     fn scan_sfz_prefers_lexicographically_first_in_root() {

@@ -27752,6 +27752,7 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
     let mut sizes = Vec::with_capacity(catalog.packs.len());
     let mut descriptions = Vec::with_capacity(catalog.packs.len());
     let mut installed_flags = Vec::with_capacity(catalog.packs.len());
+    let mut manual_flags = Vec::with_capacity(catalog.packs.len());
     let installed_ids = ui_sound_installed_library_ids(ui);
     let installed_user_ids: std::collections::HashSet<&str> = installed_ids
         .iter()
@@ -27786,6 +27787,7 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
         ));
         descriptions.push(pack.description.clone());
         installed_flags.push(installed);
+        manual_flags.push(pack.is_manual_download());
     }
     write_strings_if_changed(ui.get_sound_pack_ids(), &ids, |model| {
         ui.set_sound_pack_ids(model);
@@ -27805,6 +27807,9 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
     write_slice_if_changed(ui.get_sound_pack_installed(), &installed_flags, |model| {
         ui.set_sound_pack_installed(model);
     });
+    write_slice_if_changed(ui.get_sound_pack_manual(), &manual_flags, |model| {
+        ui.set_sound_pack_manual(model);
+    });
     set_val_if_changed(ui.get_sound_catalog_state(), 1, |v| {
         ui.set_sound_catalog_state(v);
     });
@@ -27817,18 +27822,7 @@ fn builtin_catalog() -> Result<crate::sound_library::Catalog, crate::sound_libra
         .map_err(crate::sound_library::CatalogError::Unavailable)?;
     let packs = sounds
         .iter()
-        .filter_map(|sound| {
-            let url = sound.archive_url()?;
-            Some(crate::sound_library::CatalogPack {
-                id: sound.id.clone(),
-                name: sound.name.clone(),
-                description: sound.detail(),
-                version: sound.category.clone(),
-                size_bytes: sound.total_bytes,
-                sha256: String::new(),
-                url,
-            })
-        })
+        .map(crate::builtin_sounds::catalog_pack)
         .collect();
     Ok(crate::sound_library::Catalog { packs })
 }
@@ -29830,6 +29824,13 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(true);
                 return;
             };
+            if pack.is_manual_download() {
+                ui.set_sound_library_status(
+                    format!("「{}」{}", pack.name, pack.description).into(),
+                );
+                ui.set_sound_library_status_is_error(false);
+                return;
+            }
             let Some(control) = state.begin_download() else {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::AlreadyDownloading

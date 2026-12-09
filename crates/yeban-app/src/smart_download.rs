@@ -48,7 +48,10 @@ pub fn plan(
         if packs.iter().any(|pack| pack.id == pack_id) {
             continue;
         }
-        if let Some(pack) = catalog.iter().find(|pack| pack.id == pack_id) {
+        if let Some(pack) = catalog
+            .iter()
+            .find(|pack| pack.id == pack_id && !pack.is_manual_download())
+        {
             packs.push(pack.clone());
         }
     }

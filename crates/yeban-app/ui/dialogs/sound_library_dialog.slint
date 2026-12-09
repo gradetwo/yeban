@@ -17,6 +17,7 @@ export component SoundLibraryDialog inherits Rectangle {
     in property <[string]> pack-sizes;
     in property <[string]> pack-descriptions;
     in property <[bool]> pack-installed;
+    in property <[bool]> pack-manual;
     in property <string> downloading-id: "";
     in property <int> download-progress: -1;
     in property <bool> download-paused: false;
@@ -1219,7 +1220,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 0;
                             width: parent.width;
                             height: parent.height;
-                            text: @tr("下载");
+                            text: root.pack-manual[i] ? @tr("需手动下载") : @tr("下载");
                             color: Tokens.gold-bright;
                             font-size: Tokens.font-size-xs;
                             horizontal-alignment: center;

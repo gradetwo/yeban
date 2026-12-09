@@ -2007,6 +2007,9 @@ msgstr "Abbrechen"
 msgid "下载"
 msgstr "Herunterladen"
 
+msgid "需手动下载"
+msgstr "Manueller Download"
+
 msgid "下载音源包"
 msgstr "Sound-Paket herunterladen"
 

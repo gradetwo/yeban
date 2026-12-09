@@ -116,11 +116,17 @@ impl CatalogPack {
         self.sha256.is_empty() && self.url.contains("/archive/")
     }
 
+    /// 无自动下载地址、只能手动下载（目录行仍展示，见 T-FIX-2016165）。
+    #[must_use]
+    pub fn is_manual_download(&self) -> bool {
+        self.url.trim().is_empty()
+    }
+
     /// 可当下载总量用的归档字节数：是归档字节数时返回 `Some`，是解压后总量
     /// 或未登记时返回 `None`（调用方保留「总量未知」）。
     #[must_use]
     pub fn archive_size_bytes(&self) -> Option<u64> {
-        if self.is_unpacked_total() {
+        if self.is_manual_download() || self.is_unpacked_total() {
             None
         } else {
             (self.size_bytes > 0).then_some(self.size_bytes)
@@ -1373,7 +1379,7 @@ where
             {
                 return false;
             }
-            !is_installed(pack)
+            !pack.is_manual_download() && !is_installed(pack)
         })
         .collect()
 }
@@ -1797,6 +1803,26 @@ pub fn download_percent(done: u64, total: Option<u64>) -> i32 {
 mod install_progress_tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn pending_filter_excludes_manual_download_packs() {
+        let pack = |id: &str, url: &str| CatalogPack {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            description: String::new(),
+            version: String::new(),
+            size_bytes: 1,
+            sha256: String::new(),
+            url: url.to_owned(),
+        };
+        let packs = vec![
+            pack("auto", "https://example.invalid/auto.zip"),
+            pack("manual", ""),
+        ];
+        let pending = filter_pending_packs(&packs, "", |_| false);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id, "auto");
+    }
 
     #[test]
     fn archive_install_reports_hashing_and_extracting() {
