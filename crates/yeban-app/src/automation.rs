@@ -195,6 +195,8 @@ pub struct AutomationLaneView {
     pub write_mode: AutomationWriteMode,
     /// 写模式的界面短名（`关` / `写入` / `触碰` / `锁存`）。
     pub write_label: &'static str,
+    /// 读开关的界面短名（`读开` / `读关`；T-FIX-2015934）。
+    pub read_label: &'static str,
     /// 角标文本（`读关` / `● 触碰` / `读关 · ● 触碰` / 空串），界面直接画。
     pub badge: String,
     /// 该泳道是否在实时侧没有落点（T-FIX-529）。
@@ -267,6 +269,12 @@ impl AutomationLaneView {
     #[must_use]
     pub fn write_short_in(&self, lang: Language) -> &'static str {
         write_label_in(self.write_mode, lang)
+    }
+
+    /// 本泳道读开关短名在 `lang` 下的取值（T-FIX-2015934）。
+    #[must_use]
+    pub fn read_short_in(&self, lang: Language) -> &'static str {
+        read_label_in(self.read_enabled, lang)
     }
 
     /// 本泳道角标在 `lang` 下的文本（`读关` / `● 触碰` / 组合 / 空串）。
@@ -367,6 +375,12 @@ pub fn fold_toggle_element_id(track_index: usize, target_key: &str) -> String {
     format!("track-{track_index}-automation-{target_key}-fold-toggle")
 }
 
+/// 泳道读开关的语义元素 ID（与 [`lane_element_id`] 同一套字面段，后缀 `-read-toggle`；T-FIX-2015934）。
+#[must_use]
+pub fn read_toggle_element_id(track_index: usize, target_key: &str) -> String {
+    format!("track-{track_index}-automation-{target_key}-read-toggle")
+}
+
 /// 值 → 文本（**唯一**的数值格式化口径）。
 #[must_use]
 pub fn value_text(unit: AutomationUnit, value: f32) -> String {
@@ -429,6 +443,35 @@ const READ_OFF_IN: [&str; 9] = [
     "Чтение выкл.",
     "Lesen aus",
 ];
+/// 角标/读开关按钮里的「读开」短标记（九语，顺序 = [`Language::ALL`]；T-FIX-2015934）。
+const READ_ON_IN: [&str; 9] = [
+    "读开",
+    "Read on",
+    "Lecture en cours",
+    "Lectura enc.",
+    "Leitura lig.",
+    "読みON",
+    "읽기켜짐",
+    "Чтение вкл.",
+    "Lesen ein",
+];
+
+/// 读开关短名的九语取值（[`read_label`] 是它的中文项，⛔ 不是第二份真相）。
+#[must_use]
+pub fn read_label_in(read_enabled: bool, lang: Language) -> &'static str {
+    let index = lang_index(lang);
+    if read_enabled {
+        READ_ON_IN[index]
+    } else {
+        READ_OFF_IN[index]
+    }
+}
+
+/// 读开关短名（中文）：「读开」/「读关」。
+#[must_use]
+pub fn read_label(read_enabled: bool) -> &'static str {
+    read_label_in(read_enabled, Language::ZhCn)
+}
 
 /// [`Language::ALL`] 里的下标（认不出的语言退回源语言，与 `current_language()` 同款）。
 fn lang_index(lang: Language) -> usize {
@@ -1033,6 +1076,7 @@ fn project_lane(
         read_enabled: lane.read_enabled,
         write_mode: lane.write_mode,
         write_label: write_label(lane.write_mode),
+        read_label: read_label(lane.read_enabled),
         badge,
         unapplied,
         label: lane_label(&parts),

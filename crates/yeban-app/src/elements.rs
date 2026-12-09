@@ -1261,6 +1261,16 @@ impl ElementRegistry {
                 false,
             );
             registry.add(
+                &crate::automation::read_toggle_element_id(lane.track_index, &lane.target_key),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!(
+                    "{} · {} 读开关 {}",
+                    lane.track_name, lane.target_label, lane.read_label
+                ),
+                false,
+            );
+            registry.add(
                 &crate::automation::fold_toggle_element_id(lane.track_index, &lane.target_key),
                 ElementKind::Button,
                 "arrangement.slint",

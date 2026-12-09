@@ -1434,6 +1434,11 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.automation_lane_write_labels_in(automation_lang),
         |model| ui.set_automation_lane_write_labels(model),
     );
+    write_strings_if_changed(
+        ui.get_automation_lane_read_labels(),
+        &view.automation_lane_read_labels_in(automation_lang),
+        |model| ui.set_automation_lane_read_labels(model),
+    );
     write_slice_if_changed(
         ui.get_automation_lane_unapplied(),
         &view.automation_lane_unapplied(),
@@ -3468,6 +3473,92 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                         "自动化写入模式：{} → {}（{} · {}）",
                         write_label,
                         crate::automation::write_label(next_mode),
+                        track_name,
+                        target_label
+                    ),
+                    false,
+                );
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+/// T-FIX-2015934:自动化泳道读开关按钮 → `toggle_automation_read_ops`。
+pub fn wire_automation_lane_toggle_read(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_toggle_read,
+        weak,
+        port,
+        move |lane_index: i32| {
+            let ui = try_upgrade_ui!(weak);
+            if !ui.get_automation_visible() {
+                report_rejected(&ui, "自动化读开关：泳道未显示");
+                return;
+            }
+            let Ok(lane_index) = usize::try_from(lane_index) else {
+                report_rejected(&ui, "自动化读开关：泳道序号非法");
+                return;
+            };
+            let Some(planned) = port.with_project(|project| {
+                let lanes = ok_or_return!(
+                    crate::bridge::ViewState::project_automation_lanes_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ),
+                    Err("自动化读开关：工程投影失败")
+                );
+                let lane = some_or_return!(
+                    lanes.get(lane_index),
+                    Err("自动化读开关：泳道不在当前投影里")
+                );
+                let ops = crate::bridge::toggle_automation_read_ops(project, &lane.target);
+                if ops.is_empty() {
+                    return Err("自动化读开关：目标轨不在工程里");
+                }
+                Ok((
+                    ops,
+                    lane.read_label,
+                    lane.track_name.clone(),
+                    lane.target_label.clone(),
+                ))
+            }) else {
+                return;
+            };
+            let (ops, read_label, track_name, target_label) = match planned {
+                Ok(v) => v,
+                Err(reason) => {
+                    report_rejected(&ui, reason);
+                    return;
+                }
+            };
+            let next_read = ops.iter().find_map(|op| match op {
+                yeban_model::Op::SetAutomationLane { new_lane, .. } => Some(new_lane.read_enabled),
+                yeban_model::Op::RemoveAutomationLane { .. } => Some(true),
+                _ => None,
+            });
+            if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "toggle automation read",
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "自动化读开关切换");
+                return;
+            }
+            if let Some(next_read) = next_read {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "自动化读开关：{} → {}（{} · {}）",
+                        read_label,
+                        crate::automation::read_label(next_read),
                         track_name,
                         target_label
                     ),
@@ -43077,6 +43168,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_automation_lane_cycle_curve(ui, port);
     wire_automation_lane_delete(ui, port);
     wire_automation_lane_cycle_write_mode(ui, port);
+    wire_automation_lane_toggle_read(ui, port);
     wire_automation_lane_toggle_fold(ui, port);
     wire_mixer_edit(ui, port);
     wire_device_rack(ui, port);

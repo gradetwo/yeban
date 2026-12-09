@@ -7301,6 +7301,17 @@ impl ViewState {
             .collect()
     }
 
+    view_col!("泳道的读开关短名（`读开` / `读关`）—— 与角标同源，供读开关按钮直接显示（T-FIX-2015934）。"; automation_lane_read_labels => String; automation_lanes | lane | lane.read_label.to_owned());
+
+    /// `[ViewState::automation_lane_read_labels]` 的语言化版本（T-FIX-2015934；与 `[ViewState::automation_lane_write_labels_in]` 同序）：
+    #[must_use]
+    pub fn automation_lane_read_labels_in(&self, lang: crate::cli::Language) -> Vec<String> {
+        self.automation_lanes
+            .iter()
+            .map(|lane| lane.read_short_in(lang).to_owned())
+            .collect()
+    }
+
     /// 泳道角标的语言化版本（T-FIX-2005668；与 [`ViewState::automation_lane_badges`] 同序）。
     #[must_use]
     pub fn automation_lane_badges_in(&self, lang: crate::cli::Language) -> Vec<String> {
@@ -9070,6 +9081,38 @@ pub fn cycle_automation_write_mode_ops(
     } else {
         let mut new_lane = AutomationLane::implicit(*target);
         new_lane.write_mode = AutomationWriteMode::Touch;
+        vec![Op::SetAutomationLane {
+            target: *target,
+            old_lane: None,
+            new_lane,
+        }]
+    }
+}
+
+/// 反转指定目标的自动化泳道读开关（T-FIX-2015934；G-A2 的读通对应项：读关时引擎不应用本泳道）。
+#[must_use]
+pub fn toggle_automation_read_ops(project: &YebanProjectV1, target: &AutomationTarget) -> Vec<Op> {
+    let track_id = target.track_id();
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
+
+    if let Some(lane) = track.automation_lanes.get(target) {
+        let mut new_lane = lane.clone();
+        new_lane.read_enabled = !lane.read_enabled;
+        if new_lane.is_implicit() {
+            vec![Op::RemoveAutomationLane {
+                target: *target,
+                previous_lane: lane.clone(),
+            }]
+        } else {
+            vec![Op::SetAutomationLane {
+                target: *target,
+                old_lane: Some(lane.clone()),
+                new_lane,
+            }]
+        }
+    } else {
+        let mut new_lane = AutomationLane::implicit(*target);
+        new_lane.read_enabled = false;
         vec![Op::SetAutomationLane {
             target: *target,
             old_lane: None,

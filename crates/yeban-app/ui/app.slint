@@ -546,6 +546,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> automation-lane-axis-labels: [];
     in-out property <[string]> automation-lane-badges: [];
     in-out property <[string]> automation-lane-write-labels: [];
+    in-out property <[string]> automation-lane-read-labels: [];
     in-out property <[bool]> automation-lane-unapplied: [];
     in-out property <[bool]> automation-lane-folded: [];
     in-out property <[string]> automation-lane-labels: [];
@@ -1180,6 +1181,7 @@ export component MainWindow inherits Window {
     callback automation-lane-add-point(length, length);
     callback automation-lane-click(length, length);
     callback automation-lane-cycle-write-mode(int);
+    callback automation-lane-toggle-read(int);
     callback automation-lane-toggle-fold(int);
     callback automation-lane-cycle-curve(length, length);
     callback automation-lane-delete(length, length);
@@ -2372,6 +2374,7 @@ export component MainWindow inherits Window {
                     automation-lane-read-enabled: root.automation-lane-read-enabled;
                     automation-lane-badges: root.automation-lane-badges;
                     automation-lane-write-labels: root.automation-lane-write-labels;
+                    automation-lane-read-labels: root.automation-lane-read-labels;
                     automation-lane-unapplied: root.automation-lane-unapplied;
                     automation-lane-folded: root.automation-lane-folded;
                     automation-path-commands: root.automation-path-commands;
@@ -2415,6 +2418,7 @@ export component MainWindow inherits Window {
                     automation-lane-add-point(x, y) => { root.automation-lane-add-point(x, y); }
                     automation-lane-click(x, y) => { root.automation-lane-click(x, y); }
                     automation-lane-cycle-write-mode(lane_index) => { root.automation-lane-cycle-write-mode(lane_index); }
+                    automation-lane-toggle-read(lane_index) => { root.automation-lane-toggle-read(lane_index); }
                     automation-lane-toggle-fold(lane_index) => { root.automation-lane-toggle-fold(lane_index); }
                     automation-lane-cycle-curve(x, y) => { root.automation-lane-cycle-curve(x, y); }
                     automation-lane-delete(x, y) => { root.automation-lane-delete(x, y); }

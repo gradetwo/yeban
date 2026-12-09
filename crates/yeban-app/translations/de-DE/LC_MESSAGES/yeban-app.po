@@ -332,6 +332,9 @@ msgstr "Akkordspur ein-/ausblenden"
 msgid "写入模式 {}（点击切换）"
 msgstr "Schreibmodus {} (zum Umschalten klicken)"
 
+msgid "读开关（点击切换）"
+msgstr "Leseschalter (klicken zum Umschalten)"
+
 msgid "写入模式 {}"
 msgstr "Schreibmodus {}"
 

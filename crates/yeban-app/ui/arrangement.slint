@@ -151,12 +151,14 @@ export component ArrangementViewport inherits Rectangle {
     in property <[bool]> automation-lane-read-enabled: [];
     in property <[string]> automation-lane-badges: [];
     in property <[string]> automation-lane-write-labels: [];
+    in property <[string]> automation-lane-read-labels: [];
     in property <[bool]> automation-lane-unapplied: [];
     in property <[bool]> automation-lane-folded: [];
     in property <[string]> automation-path-commands: [];
     callback automation-lane-click(length, length);
     callback automation-lane-hit(length, length) -> bool;
     callback automation-lane-cycle-write-mode(int);
+    callback automation-lane-toggle-read(int);
     callback automation-lane-toggle-fold(int);
     callback automation-lane-cycle-curve(length, length);
     callback automation-lane-add-point(length, length);
@@ -2896,12 +2898,48 @@ export component ArrangementViewport inherits Rectangle {
                                     visible: parent.lane-badge-text != "";
                                     x: 168px;
                                     y: 0px;
-                                    width: Math.max(0px, parent.width - 168px - 164px);
+                                    width: Math.max(0px, parent.width - 168px - 236px);
                                     height: parent.height;
                                     text: parent.lane-badge-text;
                                     color: root.automation-lane-read-enabled[lane_index] ? Tokens.gold-deep : Tokens.ink-2;
                                     font-size: Tokens.font-size-xs;
                                     overflow: elide;
+                                }
+
+                                Rectangle {
+                                    x: parent.width - 128px - 8px - 28px - 8px - 64px;
+                                    y: 2px;
+                                    width: 64px;
+                                    height: Math.max(20px, parent.height - 4px);
+                                    background: automation_read_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                                    border-radius: Tokens.radius-sm;
+                                    border-width: 1px;
+                                    border-color: root.automation-lane-read-enabled[lane_index] ? Theme.accent.with-alpha(0.65) : Tokens.line;
+                                    accessible-role: button;
+                                    accessible-id: "track-" + root.automation-lane-track-indexes[lane_index] + "-automation-" + root.automation-lane-target-keys[lane_index] + "-read-toggle";
+                                    accessible-label: @tr("读开关（点击切换）");
+                                    accessible-action-default => { root.automation-lane-toggle-read(lane_index); }
+
+                                    UiText {
+                                        x: 6px;
+                                        y: 0px;
+                                        width: parent.width - 12px;
+                                        height: parent.height;
+                                        text: root.automation-lane-read-labels[lane_index];
+                                        color: Tokens.ink-1;
+                                        font-size: Tokens.font-size-xs;
+                                        overflow: elide;
+                                    }
+
+                                    automation_read_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.automation-lane-toggle-read(lane_index); }
+                                    }
+                                    TooltipBubble {
+                                        text: @tr("读开关（点击切换）");
+                                        is-visible: automation_read_touch.has-hover;
+                                        tip-offset-y: 22px;
+                                    }
                                 }
 
                                 Rectangle {

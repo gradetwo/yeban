@@ -332,6 +332,9 @@ msgstr "Afficher / masquer la piste d'accords"
 msgid "写入模式 {}（点击切换）"
 msgstr "Mode d’écriture {} (cliquer pour changer)"
 
+msgid "读开关（点击切换）"
+msgstr "Commutateur de lecture (cliquer pour basculer)"
+
 msgid "写入模式 {}"
 msgstr "Mode d’écriture {}"
 

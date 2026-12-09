@@ -332,6 +332,9 @@ msgstr "Mostrar / ocultar la pista de acordes"
 msgid "写入模式 {}（点击切换）"
 msgstr "Modo de escritura {} (clic para cambiar)"
 
+msgid "读开关（点击切换）"
+msgstr "Interruptor de lectura (clic para cambiar)"
+
 msgid "写入模式 {}"
 msgstr "Modo de escritura {}"
 
