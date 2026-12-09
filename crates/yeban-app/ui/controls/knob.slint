@@ -48,6 +48,7 @@ export component Knob inherits Rectangle {
     accessible-action-set-value(v) => {
         if root.enabled && v.is-float() {
             root.set-value(v.to-float());
+            root.committed(root.value);
         }
     }
     accessible-action-increment => {
@@ -195,26 +196,32 @@ export component Knob inherits Rectangle {
             }
             if (event.text == Key.UpArrow || event.text == Key.RightArrow) {
                 root.set-value(root.value + root.step-size);
+                root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.DownArrow || event.text == Key.LeftArrow) {
                 root.set-value(root.value - root.step-size);
+                root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.PageUp) {
                 root.set-value(root.value + 10 * root.step-size);
+                root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.PageDown) {
                 root.set-value(root.value - 10 * root.step-size);
+                root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.Home) {
                 root.set-value(root.minimum);
+                root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.End) {
                 root.set-value(root.maximum);
+                root.committed(root.value);
                 return accept;
             }
             if (event.text == Key.Return || event.text == Key.Space) {
