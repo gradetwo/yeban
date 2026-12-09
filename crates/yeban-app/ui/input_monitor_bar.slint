@@ -115,7 +115,9 @@ export component InputMonitorBar inherits Rectangle {
             text: root.bus-connected ? @tr("引擎总线已接") : @tr("引擎总线未接");
             color: root.bus-connected ? Theme.status-ok : Theme.status-warn;
             font-size: 10px;
-            width: 96px;
+            width: 210px;
+            overflow: elide;
+            accessible-value: root.bus-connected ? @tr("引擎总线已接") : @tr("引擎总线未接");
         }
     }
 }
