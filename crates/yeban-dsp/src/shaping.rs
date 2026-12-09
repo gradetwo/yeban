@@ -914,3 +914,86 @@ impl Default for TransientShaper {
 fn one_pole(hz: f32, sample_rate: f32) -> f32 {
     (1.0 - libm::expf(-TAU * hz / sample_rate)).clamp(0.0, 1.0)
 }
+#[cfg(test)]
+mod transient_shaper_tests {
+    use super::*;
+    use crate::test_util::assert_close;
+
+    #[test]
+    fn default_params_pass_through_bit_exact() {
+        let mut shaper = TransientShaper::new();
+        let input_l: Vec<f32> = (0..64).map(|i| (i as f32 * 0.37).sin() * 0.8).collect();
+        let input_r: Vec<f32> = (0..64).map(|i| (i as f32 * 0.53).cos() * 0.8).collect();
+        let mut out_l = input_l.clone();
+        let mut out_r = input_r.clone();
+        shaper.process_in_place(&mut out_l, &mut out_r, TransientParams::DEFAULT, 48_000.0);
+        assert_eq!(out_l, input_l);
+        assert_eq!(out_r, input_r);
+    }
+
+    #[test]
+    fn impulse_first_sample_attack_gain_pinned() {
+        // fs 48000, attack 1: first-sample gain =
+        // 2^(8.5 * 0.1660962 * (1 - slow_coeff)) with slow_coeff =
+        // 1 - exp(-2*pi*4/48000) = 0.00052346 -> 2.6593592.
+        let mut shaper = TransientShaper::new();
+        let mut left = vec![0.0f32; 4];
+        let mut right = vec![0.0f32; 4];
+        left[0] = 1.0;
+        right[0] = 1.0;
+        let params = TransientParams {
+            attack_amt: 1.0,
+            sustain_amt: 0.0,
+        };
+        shaper.process_in_place(&mut left, &mut right, params, 48_000.0);
+        assert_close(left[0], 2.6593592, 1e-4);
+        assert_close(right[0], 2.6593592, 1e-4);
+    }
+
+    #[test]
+    fn attack_boosts_onset_and_chunked_matches_single_call() {
+        // A burst onset is boosted (gain > 1) while the detector rises.
+        let mut shaper = TransientShaper::new();
+        let params = TransientParams {
+            attack_amt: 1.0,
+            sustain_amt: 0.0,
+        };
+        let mut left = vec![1.0f32; 200];
+        let mut right = vec![1.0f32; 200];
+        shaper.process_in_place(&mut left, &mut right, params, 48_000.0);
+        assert!(left[0] > 2.6, "onset not boosted: {}", left[0]);
+        assert!(left[100] > 1.0, "mid-burst not boosted: {}", left[100]);
+        // Chunked processing must equal one single call: pins the
+        // ed7e091b2 register-resident state write-back.
+        let mut chunked = TransientShaper::new();
+        let mut cl = vec![1.0f32; 200];
+        let mut cr = vec![1.0f32; 200];
+        chunked.process_in_place(&mut cl[..100], &mut cr[..100], params, 48_000.0);
+        chunked.process_in_place(&mut cl[100..], &mut cr[100..], params, 48_000.0);
+        assert_eq!(cl, left);
+        assert_eq!(cr, right);
+    }
+
+    #[test]
+    fn sustain_cuts_falling_envelope() {
+        // The sustain branch fires only once fast falls below slow, which
+        // needs a long charge (fast/slow both near 1.0) followed by a step
+        // down to a non-zero level: fast falls fast, slow lags, diff < 0.
+        // (A short burst or a decay to zero never drives diff negative
+        // while the input is non-zero, so gain stays 1 there.)
+        let mut shaper = TransientShaper::new();
+        let params = TransientParams {
+            attack_amt: 0.0,
+            sustain_amt: 1.0,
+        };
+        let mut left = vec![1.0f32; 2000];
+        left.extend(std::iter::repeat_n(0.1f32, 2000));
+        let mut right = left.clone();
+        shaper.process_in_place(&mut left, &mut right, params, 48_000.0);
+        // Before the crossing (sample 2146) gain is exactly 1.
+        assert_eq!(left[2050], 0.1);
+        // After the crossing the tail is cut: ~0.0515 at sample 2200.
+        assert_close(left[2200], 0.0515, 0.005);
+        assert!(left[2200] > 0.0);
+    }
+}

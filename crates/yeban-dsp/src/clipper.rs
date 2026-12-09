@@ -343,3 +343,88 @@ fn process_channel(
     debug_assert_eq!(cur, n * 2);
     stages[0].downsample(&src[..cur], data, scratch);
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::assert_close;
+
+    #[test]
+    fn shape_mixed_matches_default_curve() {
+        // DEFAULT: drive 6 dB, ceiling -1 dB, knee 3 dB, mix 1.
+        // Expected values computed independently in f64 (see PREMISE.md).
+        let p = ClipperParams::DEFAULT;
+        let cases: &[(f32, f32)] = &[
+            (0.0, 0.0),
+            (0.05, 0.0997631),
+            (0.1, 0.1995262),
+            (-0.1, -0.1995262),
+            (0.25, 0.4988156),
+            (0.5, 0.8276189),
+            (-0.5, -0.8276189),
+            (1.0, 0.8898733),
+            (-1.0, -0.8898733),
+            (2.0, 0.8912503),
+        ];
+        for &(x, expected) in cases {
+            assert_close(clipper_shape_mixed(p, x), expected, 1e-5);
+        }
+    }
+
+    #[test]
+    fn shape_mixed_hard_knee_and_dry() {
+        let hard = ClipperParams {
+            drive_db: 0.0,
+            ceiling_db: -1.0,
+            knee_db: 0.0,
+            mix: 1.0,
+            oversample: 1.0,
+        };
+        assert_close(clipper_shape_mixed(hard, 0.5), 0.5, 1e-6);
+        assert_close(clipper_shape_mixed(hard, 1.0), 0.8912509, 1e-6);
+        assert_close(clipper_shape_mixed(hard, -1.5), -0.8912509, 1e-6);
+        // mix == 0 is the identity: output equals input exactly.
+        let dry = ClipperParams {
+            mix: 0.0,
+            ..ClipperParams::DEFAULT
+        };
+        assert_eq!(clipper_shape_mixed(dry, 0.5), 0.5);
+        assert_eq!(clipper_shape_mixed(dry, -1.0), -1.0);
+        // Non-finite input is silenced.
+        assert_eq!(clipper_shape_mixed(ClipperParams::DEFAULT, f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn process_mono_oversample_1_matches_shape_mixed_bit_exact() {
+        // Pins the ed7e091b2 ClipperCurve path: with oversample == 1 the
+        // block process must be bit-identical to the free function.
+        let params = ClipperParams {
+            oversample: 1.0,
+            ..ClipperParams::DEFAULT
+        };
+        let mut clipper = Clipper::new();
+        clipper.configure(48_000.0);
+        clipper.set_params(params);
+        let input: Vec<f32> = (-40..=40).map(|i| i as f32 * 0.05).collect();
+        let mut mono = input.clone();
+        clipper.process_mono(&mut mono);
+        for (i, (&got, &x)) in mono.iter().zip(&input).enumerate() {
+            let expected = clipper_shape_mixed(params, x);
+            assert_eq!(got, expected, "sample {i} (x={x}) differs");
+        }
+    }
+
+    #[test]
+    fn process_mono_clips_at_ceiling() {
+        let mut clipper = Clipper::new();
+        clipper.configure(48_000.0);
+        clipper.set_params(ClipperParams {
+            oversample: 1.0,
+            ..ClipperParams::DEFAULT
+        });
+        let mut mono = vec![10.0; 8];
+        clipper.process_mono(&mut mono);
+        for &s in &mono {
+            assert_close(s, 0.8912509, 1e-5);
+        }
+    }
+}

@@ -49,3 +49,14 @@ pub mod voice_filter;
 
 /// 采样率的合法性下限（Hz）。所有需要采样率的构造/配置入口都用它做钳制，
 pub const MIN_SAMPLE_RATE: f32 = 1_000.0;
+
+/// Shared assertions for unit tests.
+#[cfg(test)]
+pub(crate) mod test_util {
+    pub(crate) fn assert_close(actual: f32, expected: f32, tol: f32) {
+        assert!(
+            (actual - expected).abs() <= tol,
+            "actual {actual} != expected {expected} (tol {tol})"
+        );
+    }
+}

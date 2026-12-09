@@ -834,3 +834,78 @@ impl Default for Compressor {
         Self::new(CompressorParams::DEFAULT, 48_000.0)
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::assert_close;
+
+    #[test]
+    fn static_curve_default_params() {
+        // DEFAULT: threshold -12 dBFS, ratio 4:1, knee 6 dB.
+        // Expected values are exact rationals from the transfer curve.
+        let p = CompressorParams::DEFAULT;
+        let cases: &[(f32, f32)] = &[
+            (-24.0, 0.0),
+            (-18.0, 0.0),
+            (-15.0, 0.0),
+            (-12.0, -0.5625),
+            (-9.0, -2.25),
+            (-6.0, -4.5),
+            (0.0, -9.0),
+            (12.0, -18.0),
+        ];
+        for &(level, gain) in cases {
+            assert_close(gain_db_for(level, p), gain, 1e-4);
+            assert_close(output_db_for(level, p), level + gain, 1e-4);
+        }
+    }
+
+    #[test]
+    fn static_curve_hard_knee_ratio_one_and_nonfinite() {
+        let hard = CompressorParams {
+            knee_db: 0.0,
+            ..CompressorParams::DEFAULT
+        };
+        assert_close(gain_db_for(-18.0, hard), 0.0, 1e-6);
+        assert_close(gain_db_for(-12.0, hard), 0.0, 1e-6);
+        assert_close(gain_db_for(-6.0, hard), -4.5, 1e-4);
+        assert_close(gain_db_for(0.0, hard), -9.0, 1e-4);
+        let transparent = CompressorParams {
+            ratio: 1.0,
+            ..CompressorParams::DEFAULT
+        };
+        assert_close(gain_db_for(-6.0, transparent), 0.0, 1e-6);
+        assert_close(gain_db_for(0.0, transparent), 0.0, 1e-6);
+        assert_eq!(gain_db_for(f32::NAN, CompressorParams::DEFAULT), 0.0);
+        assert_eq!(
+            output_db_for(f32::NAN, CompressorParams::DEFAULT),
+            MIN_LEVEL_DB
+        );
+    }
+
+    #[test]
+    fn steady_state_gain_matches_static_curve() {
+        // Constant 0.5 stereo => mean square 0.25, level -6.0206 dBFS;
+        // static gain -4.48455 dB. 1 s at 48 kHz settles the 5 ms detector
+        // and 10 ms attack ballistics. This pins the ed7e091b2 precomputed
+        // slope / half_knee / knee_quad_coeff path against the static curve.
+        let mut comp = Compressor::new(CompressorParams::DEFAULT, 48_000.0);
+        for _ in 0..48_000 {
+            comp.process_gain(0.5, 0.5);
+        }
+        assert_close(comp.level_db(), -6.0206, 0.01);
+        assert_close(comp.gain_db(), -4.48455, 0.05);
+        assert_close(comp.max_reduction_db(), 4.48455, 0.05);
+        assert!(comp.reduction_count() > 0);
+    }
+
+    #[test]
+    fn below_threshold_stays_transparent() {
+        let mut comp = Compressor::new(CompressorParams::DEFAULT, 48_000.0);
+        for _ in 0..48_000 {
+            comp.process_gain(0.01, 0.01); // -40 dBFS, far below threshold
+        }
+        assert_close(comp.gain_db(), 0.0, 1e-6);
+        assert_eq!(comp.reduction_count(), 0);
+    }
+}
