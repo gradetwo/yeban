@@ -190,6 +190,31 @@ zweite hinzu; hören Sie auf Phase und Verstimmung, bevor Sie über Dichte sprec
 Parameter sind Hände; Hören ist das Ohr. Lassen Sie keinen Preset-Namen für sich
 hören.
 
+\section{Entscheidungsvergleich: subtraktive Synthese, FM und Wavetable}
+
+Ein Synthesizer ist nicht nur „Knöpfe drehen“. Der Syntheseweg entscheidet,
+welche Obertöne und welche Bewegung möglich sind. Fragen Sie zuerst, ob Sie
+Klassisches, Metallisches oder sich zeitlich verändernde digitale Textur brauchen.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Vorgehen} & \textbf{Vorteil} & \textbf{Kosten / Grenze} & \textbf{Branchenpräferenz und Grundlage} & \textbf{Yeban-Einstieg} \\
+\midrule
+Subtraktive Synthese & Anschauliche Struktur: Oszillator, Filter, Hüllkurve; leicht einzustellen und zu lehren. & Das Timbre bleibt vom Filter begrenzt; komplexe Obertöne brauchen Schichtung. & Üblich in klassischen Synthesizern und Pop-/Elektronik-Klängen; Grundlage ist die Rolle der subtraktiven Synthese als Grundlagenweg. & Der eingebaute Yeban-Synth geht diesen Weg; sechs Werkspresets teilen eine Engine. \\
+FM-Synthese & Wenige Operatoren erzeugen effizient metallische, glockenartige Klänge und komplexe Seitenbänder. & Parameterverhältnisse sind nicht anschaulich: Ein geändertes Verhältnis ändert den Charakter; gezieltes Feintuning ist schwer. & Üblich bei E-Pianos, Glocken und digitalen Klängen; Grundlage ist die etablierte Rolle von FM in der Geschichte der digitalen Synthese. & Keine FM-Engine eingebaut; als Auswahlwissen nutzen und durch Samples oder eine andere Klangquelle ersetzen. \\
+Wavetable-Synthese & Scannt verschiedene Wellenformen über die Zeit und erzeugt sich entwickelnde digitale Klänge. & Hängt von den Wavetable-Daten ab; schlechtes Design wird zum „Wavetable-Sweep-Effekt“. & Üblich in moderner Elektronik und Spiele-Audio; Grundlage ist die Rolle der Wavetable als Weg zu dynamischem digitalem Klang. & Der eingebaute Synth ist selbst ein Wavetable-Synth mit zwei Oszillatoren und fünf festen Tabellen (\texttt{hollow}, \texttt{organ}, \texttt{vocal}, \texttt{metallic}, \texttt{glass}); was ihm fehlt, ist das Scannen zwischen Tabellen über die Zeit — dafür Samples oder ein externes Plug-in nutzen. \\
+\bottomrule
+\end{tabular}
+\caption{Subtraktive Synthese, FM und Wavetable}
+\label{tab:inst-synth-paths}
+\end{table}
+
+\noindent\textbf{Fazit:} Yeban setzt derzeit auf den subtraktiven Weg; FM und zeitlich scannende Wavetable sind Auswahlwissen — schreiben Sie sie nicht zu eingebauten Engines um.
+
 \section{Hilfethemen-Zuordnung für dieses Kapitel}
 
 \begin{table}[htbp]
@@ -202,6 +227,7 @@ Abschnitt & Hilfe-Anker in der App \\
 Signalfluss & \texttt{synth-signal-chain} \\
 Neun projizierbare Parameter & \texttt{synth-parameters} \\
 Parameterwerte der sechs Werkspresets & \texttt{synth-factory-presets} \\
+Entscheidungsvergleich: subtraktive Synthese, FM und Wavetable & \texttt{synth-path-comparison} \\
 \hline
 \end{tabular}
 \caption{Hilfethemen-Zuordnung für Kapitel 2}

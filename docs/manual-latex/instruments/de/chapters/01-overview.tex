@@ -129,6 +129,33 @@ Timbres, keine Instrument-Presets der Benutzerbibliothek. Sie erscheinen nicht i
 Ergebnis von „Save current track as preset“ und hängen nicht von Dateien der
 Benutzerbibliothek ab.
 
+\section{Entscheidungsvergleich: Sampling, Synthese und physikalische Modellierung}
+
+Drei Wege sind keine Ablösung voneinander, sondern drei Antworten auf die Frage,
+woher der Klang kommt: Sampling leiht sich eine echte Aufnahme, Synthese erzeugt
+ihn aus Parametern, physikalische Modellierung aus Schwingungsregeln. Entscheiden
+Sie zuerst, ob Sie Realismus, Gestaltungsfreiheit oder kontinuierlichen Ausdruck
+brauchen.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Vorgehen} & \textbf{Vorteil} & \textbf{Kosten / Grenze} & \textbf{Branchenpräferenz und Grundlage} & \textbf{Yeban-Einstieg} \\
+\midrule
+Sampling-Instrumente & Bewahren Timbre und Spieldetail eines echten Instruments direkt; der Klang wirkt am ehesten „echt“. & Material ist festgelegt, Dateien sind groß; die Gestaltbarkeit jenseits von Zone und Anschlagstärke ist begrenzt, die Bearbeitung bleibt an die Aufnahme gebunden. & Üblich, wo echter akustischer Klang gebraucht wird: Pop, Film und Spiele; Grundlage ist die dominierende Rolle von Sampling für realistischen Klang. & Audiospur oder SFZ-Instrument; nach Zone, Root-Key und Anschlagstärke laden. \\
+Synthesizer & Timbre lässt sich von Grund auf entwerfen und automatisieren; kleine Dateien, großer Variationsraum. & Nicht von Natur aus realistisch; verlangt Urteilsvermögen im Sounddesign und wird leicht zu „Preset-Stapelei“. & Üblich in elektronischer Musik, Pop und eigenem Sounddesign; Grundlage ist die Rolle des Synthesizers als Hauptwerkzeug des Sounddesigns. & Eingebauter Poly-Synth und Werkspresets; im Geräte-Rack und auf den Parameterseiten einstellen. \\
+Physikalische Modellierung & Tonhöhe, Spielweise und Resonanz lassen sich stufenlos verändern; ausdrucksstark und kompakt. & Schwer zu entwerfen, weniger unmittelbar realistisch; wenige klassische Referenzklänge. & Üblich in professionellen virtuellen Instrumenten und Spezialklängen; Grundlage ist die Rolle der physikalischen Modellierung für ausdrucksstarke Instrumente. & Dieser Band erklärt Hörweise und Parameterlogik; eine eingebaute Modelling-Engine wird nicht behauptet. \\
+\bottomrule
+\end{tabular}
+\caption{Sampling, Synthese und physikalische Modellierung}
+\label{tab:inst-three-paths}
+\end{table}
+
+\noindent\textbf{Fazit:} Realismus zuerst heißt Sampling, Originalität zuerst heißt Synthese, kontinuierlicher Ausdruck zuerst heißt Modellierung; in echten Projekten werden die Wege gemischt, statt einen Weg alles tragen zu lassen.
+
 \section{Zuordnung der Hilfethemen in diesem Kapitel}
 
 \begin{table}[htbp]
@@ -142,6 +169,7 @@ Drei Signalwege & \texttt{instrument-signal-flow} \\
 Spuren und Instrumente & \texttt{track-instrument-routing} \\
 Sechs werksseitige Synthesizer-Presets & \texttt{factory-synth-presets} \\
 Presets speichern und laden & \texttt{preset-save-load} \\
+Entscheidungsvergleich: Sampling, Synthese und physikalische Modellierung & \texttt{instrument-path-comparison} \\
 \hline
 \end{tabular}
 \caption{Zuordnung der Hilfethemen für Kapitel 1}

@@ -191,6 +191,32 @@ Polyphonie.
 
 \screenshot{sample-library-picker}{Der Sound-Library-Manager ist geöffnet, installierte Instrumente sind gelistet, ein Eintrag bietet eine Aktion zum Laden auf die aktuelle Spur, und die aktuelle Spur ist MIDI.}
 
+\section{Entscheidungsvergleich: One-Shot, Loop-Multisamples und Multi-Mikrofon}
+
+Sampling ist nicht „größer ist echter“. Ein One-Shot kauft Wucht, gelooptes
+Multisampling kauft Ausdauer, Multi-Mikrofon kauft Raumwahl. Fragen Sie zuerst,
+wie lang der Klang dauern muss, ob die Spielweise wechseln soll und ob der Mix
+eine Raumwahl braucht.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Vorgehen} & \textbf{Vorteil} & \textbf{Kosten / Grenze} & \textbf{Branchenpräferenz und Grundlage} & \textbf{Yeban-Einstieg} \\
+\midrule
+One-Shot & Kurz, direkt, druckvoll; Drum-Hits, Effekte und kurze Phrasen behalten ihre Gestalt. & Kann nicht verlängert werden; Tonhöhen- und Anschlagvariation sind begrenzt, Wiederholung wird hörbar. & Üblich bei Drums, Percussion und Effekten; Grundlage ist die Basisrolle des One-Shot in der Rhythmusproduktion. & Audioclip oder Single-Zone-SFZ; nach Root-Key und Anschlagstärke spielen. \\
+Loop-Multisample & Kann ausklingen und nach Zonen und Anschlagstärke schichten; geeignet für Klavier, Streicher und gehaltene Instrumente. & Viele Dateien, komplexes Mapping; falsche Loop-Punkte oder Zonengrenzen brechen den Klang. & Üblich bei Sample-Instrumenten und Libraries; Grundlage ist die gängige Praxis des Multisample-Mappings. & SFZ-Zonen, Root-Keys und Anschlagstärke-Ebenen; Loops und Grenzen zuerst prüfen. \\
+Multi-Mikrofon-Sample & Raumgefühl und Tiefe lassen sich im Mix wählen; üblich in Film und Orchester. & Größte Dateien, schwerstes Laden; Phase und Mikrofonbalance brauchen zusätzliches Urteilsvermögen. & Üblich in Orchester- und hochwertigen Libraries; Grundlage ist die Praxis des Multi-Mikrofon-Samplings. & Verfügbarkeit hängt von Library und SFZ-Mapping ab; ohne Mapping keine Mikrofonumschaltung behaupten. \\
+\bottomrule
+\end{tabular}
+\caption{One-Shot, Loop-Multisamples und Multi-Mikrofon}
+\label{tab:inst-sample-paths}
+\end{table}
+
+\noindent\textbf{Fazit:} Kurze Hits mit One-Shot, gehaltene Instrumente mit Loop-Multisamples, Multi-Mikrofon nur für Film und Orchester; laden Sie keine Orchester-Library für einen einzelnen Drum-Hit.
+
 \section{Verwaltung der Sample-Bibliothek}
 
 Yeban verwaltet einen einzigen Root der Sample-Bibliothek außerhalb des
@@ -235,6 +261,7 @@ Was SFZ ist – und was es nicht ist & \texttt{sfz-what-it-is} \\
 Drei Einstiegspunkte, drei Ziele & \texttt{sfz-entry-points} \\
 Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen & \texttt{sfz-zones-velocity} \\
 Unterstützte Dateien und Fallbacks & \texttt{sfz-file-fallback} \\
+Entscheidungsvergleich: One-Shot, Loop-Multisamples und Multi-Mikrofon & \texttt{sfz-sample-path-comparison} \\
 Verwaltung der Sample-Bibliothek & \texttt{sfz-library-management} \\
 Fehlerbehebung & \texttt{sfz-troubleshooting} \\
 \hline
