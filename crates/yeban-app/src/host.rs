@@ -22323,6 +22323,13 @@ fn audio_import_busy_receipt(path: &std::path::Path, name: &str) -> String {
     )
 }
 
+/// 导入音频失败回执字段（T-FIX-2015995）：状态栏只放用户可读句
+/// （`user_message`，不含 `hound`／`RIFF` 等解码器原文）＋可执行下一步；
+/// 解码器原文保留在 `Display` 里，供 CLI `--import-audio` 与日志诊断。
+fn import_audio_error_fields(error: &crate::import_audio::AudioImportError) -> Vec<String> {
+    module_error_fields_with_next("import-audio", &error.user_message(), error.next_action())
+}
+
 fn audio_import_outcome_receipt(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
@@ -22348,10 +22355,7 @@ fn audio_import_outcome_receipt(
             );
         }
         crate::audio_import_async::AudioImportOutcome::Failed(error) => {
-            let receipt = module_receipt(
-                "import-audio",
-                &module_error_fields("import-audio", &error.to_string()),
-            );
+            let receipt = module_receipt("import-audio", &import_audio_error_fields(&error));
             finish_module_receipt(ui, &receipt, false, "import-audio", started);
         }
         crate::audio_import_async::AudioImportOutcome::Planned(plan) => {
@@ -22372,10 +22376,8 @@ fn audio_import_outcome_receipt(
             let report = match crate::import_audio::commit_audio_plan(port, path, plan, now_ms()) {
                 Ok(report) => report,
                 Err(error) => {
-                    let receipt = module_receipt(
-                        "import-audio",
-                        &module_error_fields("import-audio", &error.to_string()),
-                    );
+                    let receipt =
+                        module_receipt("import-audio", &import_audio_error_fields(&error));
                     finish_module_receipt(ui, &receipt, false, "import-audio", started);
                     return;
                 }
@@ -22573,10 +22575,48 @@ pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
         .and_then(|extension| extension.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    // T-FIX-2015995：音频扩展名复用 `import_audio` 的同一常量（⛔ 不手抄），
+    // 与对话框过滤器、解码门保持同一集合；无扩展名时落到 `Unsupported`
+    // （拖入不按内容猜，与 `supported_audio_import_extension` 的放行不同）。
+    if crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
+        return DropImportKind::Audio;
+    }
     match extension.as_str() {
-        "wav" => DropImportKind::Audio,
         "mid" | "midi" => DropImportKind::Midi,
         _ => DropImportKind::Unsupported,
+    }
+}
+
+#[cfg(test)]
+mod drop_import_kind_tests {
+    use super::{DropImportKind, drop_import_kind};
+    use std::path::Path;
+
+    #[test]
+    fn wave_and_wav_are_audio_mp3_is_unsupported() {
+        // T-FIX-2015995：`.wave` 与 `.wav` 同为 RIFF 容器，解码都接受；`.mp3`
+        // 拖入必须干净拒绝（解码侧的扩展名门是第二道防线）。
+        assert_eq!(
+            drop_import_kind(Path::new("tone.wav")),
+            DropImportKind::Audio
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone.WAVE")),
+            DropImportKind::Audio
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone.mp3")),
+            DropImportKind::Unsupported
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone.rf64")),
+            DropImportKind::Unsupported
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone-noext")),
+            DropImportKind::Unsupported,
+            "拖入无后缀文件不按内容猜（与规划层放行不同）"
+        );
     }
 }
 
@@ -22724,7 +22764,8 @@ pub fn wire_import_audio(
         if cancel_active_audio_import(&ui) {
             return;
         }
-        let request = crate::file_picker::PickerRequest::open("导入音频").with_extensions(["wav"]);
+        let request = crate::file_picker::PickerRequest::open("导入音频")
+            .with_extensions(crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS);
         let path = some_or_return!(picker.choose_open(&request));
         import_audio_path(&ui, Rc::clone(&port_import), &path);
     });

@@ -13,6 +13,28 @@ use crate::undo::UndoPort;
 /// 单个音频文件的**读取上限**（字节）。
 pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
+/// 解码器实测接受的音频扩展名（T-FIX-2015995；**唯一事实源**，对话框过滤器
+/// 与拖入判定都复用它，⛔ 不得各自手抄一份）。
+///
+/// `read_plain_wav` 只认 RIFF/WAVE 容器内容（`hound` 3.5.1 首选 + 宽松 RIFF
+/// 回退），后缀本身不参与解码；实测（2026-12-10，同一段 PCM 的 5 个夹具）：
+/// `.wav`/`.wave` 通过，`.rf64`/`.bw64` 与 `.mp3` 同样报
+/// `no RIFF tag found`。所以这里只列这两项——照 issue 字面列
+/// `.rf64`/`.bw64` 会重蹈本单的覆辙（对话框放行、解码失败）。
+pub const SUPPORTED_AUDIO_IMPORT_EXTENSIONS: [&str; 2] = ["wav", "wave"];
+
+/// 路径的扩展名是否在解码器接受面内；**无扩展名时返回真**（解码按内容判定，
+/// 无后缀的 RIFF WAV 仍可导入，⛔ 不能因缺后缀拒收）。
+#[must_use]
+pub fn supported_audio_import_extension(path: &Path) -> bool {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        None => true,
+        Some(extension) => {
+            SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+        }
+    }
+}
+
 /// 导入选项。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AudioImportOptions {
@@ -152,6 +174,14 @@ pub enum AudioImportError {
         /// 读取器的原样裁决。
         reason: String,
     },
+    /// 扩展名不在解码器接受面内（例如 `.mp3`）：在读盘／解码**之前**就响亮拒绝，
+    /// ⛔ 不让它走到 `hound` 再把内部错误铺到状态栏。
+    UnsupportedExtension {
+        /// 源文件路径。
+        path: PathBuf,
+        /// 小写后的扩展名（不带点）。
+        extension: String,
+    },
     /// 会话/权威拒绝提交。
     Refused(String),
 }
@@ -178,6 +208,11 @@ impl core::fmt::Display for AudioImportError {
                 "解码 `{}` 失败（只支持 PCM 或 float 格式的 WAV）: {reason}",
                 path.display()
             ),
+            Self::UnsupportedExtension { path, extension } => write!(
+                formatter,
+                "导入 `{}` 失败：`.{extension}` 不是可导入的音频格式；当前仅支持 PCM 或 float 格式的 WAV，请先转换为 WAV（推荐 48 kHz/24-bit）",
+                path.display()
+            ),
             Self::Refused(reason) => write!(formatter, "工程拒绝了这次导入: {reason}"),
         }
     }
@@ -191,6 +226,7 @@ impl std::error::Error for AudioImportError {
             | Self::TooLarge { .. }
             | Self::NoFileName { .. }
             | Self::Decode { .. }
+            | Self::UnsupportedExtension { .. }
             | Self::Refused(_) => None,
         }
     }
@@ -206,7 +242,24 @@ impl AudioImportError {
             Self::TooLarge { .. } => "换一个更小的 WAV 文件，或先在音频软件里裁剪、压缩后再导入",
             Self::NoFileName { .. } => "把文件改成带有效文件名的 .wav 后重试",
             Self::Decode { .. } => "把音频转换为 PCM 或 float 格式的 WAV 后再导入",
+            Self::UnsupportedExtension { .. } => {
+                "把音频转换为 PCM 或 float 格式的 WAV 后再导入（推荐 48 kHz/24-bit）"
+            }
             Self::Refused(_) => "先处理工程状态冲突（例如完成未结束的编辑），再重试导入",
+        }
+    }
+
+    /// 状态栏／回执用的**用户可读**消息：与 [`Self`] 的 `Display` 同义，唯独
+    /// `Decode` 去掉解码器原文（`hound`／`RIFF`／`lenient` 等内部术语不进
+    /// 状态栏；原文仍保留在 `Display` 里，供 CLI `--import-audio` 与日志诊断）。
+    #[must_use]
+    pub fn user_message(&self) -> String {
+        match self {
+            Self::Decode { path, .. } => format!(
+                "解码 `{}` 失败：当前仅支持 PCM 或 float 格式的 WAV，请先转换为 WAV（推荐 48 kHz/24-bit）",
+                path.display()
+            ),
+            other => other.to_string(),
         }
     }
 }
@@ -323,6 +376,21 @@ pub fn plan_audio_import_controlled(
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> Result<Option<AudioImportPlan>, AudioImportError> {
     progress.begin(AudioImportStage::Reading);
+    // T-FIX-2015995：扩展名门——对话框过滤器挡不住手输文件名，拖入与 CLI
+    // 也各有旁路；此处是 GUI／CLI 共用的唯一 choke 点，扩展名不在接受面内
+    // 就在读盘之前响亮拒绝，不让它走到解码器再把 `hound` 内部错误铺出来。
+    // 无扩展名时放行（解码按内容判定）。
+    if !supported_audio_import_extension(path) {
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        return Err(AudioImportError::UnsupportedExtension {
+            path: path.to_path_buf(),
+            extension,
+        });
+    }
     let metadata = std::fs::metadata(path).map_err(|source| AudioImportError::Read {
         path: path.to_path_buf(),
         source,
@@ -564,4 +632,135 @@ pub fn commit_audio_plan(
         commit,
         origin: OpOrigin::Import,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+
+    /// 最小合法 RIFF WAV 字节（16-bit 单声道 44.1 kHz，4 帧），与 §0 探针夹具同款。
+    fn minimal_wav_bytes() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&44u32.to_le_bytes());
+        bytes.extend_from_slice(b"WAVE");
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+        bytes.extend_from_slice(&44100u32.to_le_bytes());
+        bytes.extend_from_slice(&88200u32.to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&8u32.to_le_bytes());
+        bytes.extend_from_slice(&[0u8, 0, 232, 3, 24, 252, 0, 0]);
+        bytes
+    }
+
+    fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-import-2015995-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn plan(path: &Path) -> Result<Option<AudioImportPlan>, AudioImportError> {
+        let project = yeban_model::samples::demo_project();
+        plan_audio_import_controlled(
+            path,
+            &project,
+            &AudioImportOptions::default(),
+            &AudioImportProgress::default(),
+            &AtomicBool::new(false),
+        )
+    }
+
+    #[test]
+    fn supported_extensions_are_exactly_wav_and_wave() {
+        // 过滤器与拖入判定复用同一常量；此处钉住它——`.rf64`/`.bw64` 不在内
+        // 是实测结论（§0 探针：hound 3.5.1 拒读），不是疏漏。
+        assert_eq!(SUPPORTED_AUDIO_IMPORT_EXTENSIONS, ["wav", "wave"]);
+    }
+
+    #[test]
+    fn unsupported_extension_rejected_before_decode() {
+        let path = temp_file("tone.mp3", b"\xff\xfb\x90\x00garbage-not-a-wav");
+        let error = plan(&path).expect_err("mp3 必须在读盘之前就被扩展名门拒绝");
+        assert!(
+            matches!(error, AudioImportError::UnsupportedExtension { ref extension, .. } if extension == "mp3"),
+            "应为 UnsupportedExtension(mp3)，实为 {error:?}"
+        );
+        let shown = error.to_string();
+        assert!(
+            shown.contains("转换为 WAV"),
+            "用户可读句须含可行动文案：{shown}"
+        );
+        for leaked in ["hound", "RIFF", "lenient", "Ill-formed"] {
+            assert!(
+                !shown.contains(leaked),
+                "用户文案不得含解码器内部词 {leaked}：{shown}"
+            );
+        }
+        assert!(
+            error
+                .next_action()
+                .contains("转换为 PCM 或 float 格式的 WAV"),
+            "下一步须指向转换：{}",
+            error.next_action()
+        );
+    }
+
+    #[test]
+    fn wave_extension_decodes_and_rf64_extension_rejected() {
+        let wave = temp_file("tone.wave", &minimal_wav_bytes());
+        let planned = plan(&wave).expect("同为 RIFF 容器的 .wave 必须可导入");
+        assert!(planned.is_some(), ".wave 规划不应为空");
+
+        let rf64 = temp_file("tone.rf64", &minimal_wav_bytes());
+        let error = plan(&rf64).expect_err(".rf64 扩展名不在接受面内");
+        assert!(
+            matches!(error, AudioImportError::UnsupportedExtension { ref extension, .. } if extension == "rf64"),
+            "应为 UnsupportedExtension(rf64)，实为 {error:?}"
+        );
+    }
+
+    #[test]
+    fn extensionless_riff_wav_still_imports() {
+        let path = temp_file("tone-noext", &minimal_wav_bytes());
+        let planned = plan(&path).expect("无后缀的 RIFF WAV 按内容判定，必须可导入");
+        assert!(planned.is_some(), "无后缀规划不应为空");
+    }
+
+    #[test]
+    fn decode_user_message_hides_decoder_internals() {
+        let error = AudioImportError::Decode {
+            path: PathBuf::from("C:/fixtures/tone_44100_stereo.mp3"),
+            reason: "hound 失败: hound: Ill-formed WAVE file: no RIFF tag found; \
+                lenient RIFF: hound 失败: lenient RIFF: 不是 RIFF/WAVE 容器"
+                .to_owned(),
+        };
+        let shown = error.user_message();
+        for leaked in ["hound", "RIFF", "lenient", "Ill-formed", "no RIFF tag"] {
+            assert!(
+                !shown.contains(leaked),
+                "状态栏文案不得含 {leaked}：{shown}"
+            );
+        }
+        assert!(
+            shown.contains("转换为 WAV"),
+            "状态栏文案须含可行动文案：{shown}"
+        );
+        // 诊断原文仍保留在 Display 里，供 CLI 与日志使用。
+        assert!(error.to_string().contains("no RIFF tag found"));
+    }
 }
