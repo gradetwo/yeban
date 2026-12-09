@@ -87,7 +87,7 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(496px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(560px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -715,9 +715,9 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 320px;
+                y: 316px;
                 width: 200px;
-                height: 20px;
+                height: 36px;
                 text: @tr("时长 秒（全曲末端；空工程 8 秒）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
@@ -726,7 +726,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-seconds-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 340px;
+                y: 352px;
                 width: 200px;
                 height: 24px;
                 text <=> root.seconds;
@@ -813,7 +813,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 372px;
+                y: 384px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -837,7 +837,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 390px;
+                y: 402px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -859,9 +859,9 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 412px;
+                y: 438px;
                 width: parent.width - 48px;
-                height: 32px;
+                height: 48px;
                 clip: true;
                 accessible-role: text;
                 accessible-id: "export-wav-result";
@@ -881,7 +881,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 392px;
+                y: 420px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
