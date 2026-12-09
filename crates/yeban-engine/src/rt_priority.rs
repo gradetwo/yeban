@@ -5,6 +5,24 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 
 use thiserror::Error;
 
+/// cpal `realtime` feature 是否开启（编译期事实；供 app 侧录音前风险提示取信号）。
+/// 开启后 cpal 在 WASAPI/AAudio/PipeWire/JACK 回调首帧做 MMCSS/实时提权，录音采集
+/// 线程因此获得实时优先级；关闭时 Windows 录音回调以普通优先级运行。
+pub const CPAL_REALTIME_ENABLED: bool = cfg!(feature = "cpal-realtime");
+
+/// Windows MMCSS 任务名 "Pro Audio"（UTF-16 + NUL；与 cpal 的 audio_thread_priority 同款）。
+/// 只在 Windows + `device` 下使用（`windows` crate 是 `device` 的 `cfg(windows)` 可选依赖）。
+#[cfg(all(target_os = "windows", feature = "device"))]
+const MMCSS_TASK_NAME: &[u16] = &[
+    'P' as u16, 'r' as u16, 'o' as u16, ' ' as u16, 'A' as u16, 'u' as u16, 'd' as u16, 'i' as u16,
+    'o' as u16, 0,
+];
+
+#[cfg(all(target_os = "windows", feature = "device"))]
+use windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
+#[cfg(all(target_os = "windows", feature = "device"))]
+use windows::core::PCWSTR;
+
 /// Linux 实时调度策略（macOS 腿忽略此字段）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RtScheduler {
@@ -214,7 +232,37 @@ pub fn set_current_thread_realtime(spec: &RtPrioritySpec) -> Result<(), RtPriori
         Ok(())
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(all(target_os = "windows", feature = "device"))]
+    {
+        // Windows 腿（T-FIX-2015994）：MMCSS "Pro Audio"。AvSetMmThreadCharacteristicsW
+        // 只对调用线程生效；探针的 attempt_once 保证每条回调线程只尝试一次。
+        // 返回的 Avrt 句柄故意不保存：AvRevertMmThreadCharacteristics 必须在同一线程
+        // 调用，探针没有线程退出钩子；线程退出时 Windows 自动释放 MMCSS 特性。
+        // （该句柄不是内核句柄，⛔ 不得 CloseHandle，只能 AvRevert。）
+        let mut task_index: u32 = 0;
+        let result = unsafe {
+            // SAFETY: AvSetMmThreadCharacteristicsW 按公开 ABI 调用：taskname 指向
+            // 静态 NUL 结尾 UTF-16 缓冲，taskindex 指向栈上 u32；只读入参、不接管内存。
+            AvSetMmThreadCharacteristicsW(PCWSTR(MMCSS_TASK_NAME.as_ptr()), &mut task_index)
+        };
+        match result {
+            Ok(_handle) => Ok(()),
+            Err(error) => Err(RtPriorityFailure::OsError {
+                os_error: error.code().0,
+                stage: "AvSetMmThreadCharacteristicsW",
+            }),
+        }
+    }
+
+    #[cfg(all(target_os = "windows", not(feature = "device")))]
+    {
+        let _ = spec;
+        Err(RtPriorityFailure::UnsupportedPlatform {
+            platform: std::env::consts::OS,
+        })
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
         let _ = spec;
         Err(RtPriorityFailure::UnsupportedPlatform {
@@ -430,11 +478,12 @@ pub struct RtPriorityProbe {
 }
 
 impl RtPriorityProbe {
-    /// 建探针；此时回调还没跑，状态为 `Pending`（Windows 为结构化 `Failed`）。
+    /// 建探针；此时回调还没跑，状态为 `Pending`（无实时腿的平台为结构化 `Failed`；
+    /// Windows 自 T-FIX-2015994 起走 MMCSS 腿，不再构造即失败）。
     #[must_use]
     pub fn new(spec: RtPrioritySpec) -> Self {
         let cell = Arc::new(CallbackCell::new());
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
         {
             cell.failure_code.store(FAIL_UNSUPPORTED, Ordering::Relaxed);
             cell.state.store(STATE_FAILED, Ordering::Release);

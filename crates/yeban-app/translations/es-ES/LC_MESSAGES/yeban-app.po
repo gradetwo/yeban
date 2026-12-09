@@ -4530,3 +4530,21 @@ msgstr "[Dispositivo] Parámetro no encontrado: {} / {} (la pista actual no tien
 
 msgid "保存已取消：没有选择保存位置，工程仍未保存到磁盘"
 msgstr "Guardado cancelado: no se eligió una ubicación; el proyecto no se guardó en el disco"
+
+msgid "录音风险：本会话已出现 {} 次回调欠载，录音可能出现缺口"
+msgstr "Riesgo de grabación: {} underruns de callback en esta sesión; la grabación puede tener huecos"
+
+msgid "录音风险：实时优先级未开启，录音可能出现缺口"
+msgstr "Riesgo de grabación: la prioridad en tiempo real no está activada; la grabación puede tener huecos"
+
+msgid "录音风险：实时优先级设置失败，录音可能出现缺口"
+msgstr "Riesgo de grabación: no se pudo establecer la prioridad en tiempo real; la grabación puede tener huecos"
+
+msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议将音频缓冲区调至 {} 帧后重试。"
+msgstr "Calidad de grabación: {} xruns acumulados, intervalo máximo de callback {} ms; prueba a aumentar el búfer de audio a {} frames."
+
+msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或独占模式。"
+msgstr "Calidad de grabación: {} xruns acumulados, intervalo máximo de callback {} ms; ya está en el búfer máximo ({} frames), revisa la tarjeta de sonido física o el modo exclusivo."
+
+msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议增大音频缓冲区后重试。"
+msgstr "Calidad de grabación: {} xruns acumulados, intervalo máximo de callback {} ms; prueba a aumentar el búfer de audio."

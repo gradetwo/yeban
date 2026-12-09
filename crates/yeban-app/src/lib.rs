@@ -152,6 +152,7 @@ pub mod project_lock;
 pub mod proposals;
 pub mod record_device;
 pub mod record_landing;
+pub mod record_quality;
 pub mod record_wav;
 pub mod recovery;
 pub mod render_core;

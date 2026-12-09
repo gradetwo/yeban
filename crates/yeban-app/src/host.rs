@@ -13248,9 +13248,14 @@ impl RecordControl {
             if self.live_ui_active.replace(false) {
                 self.clear_record_live_status(&ui);
             }
+            // ⭐ T-FIX-2015994：空闲时每 tick 重估录音前风险（xrun 随时可能出现）。
+            self.refresh_record_risk_warning(&ui);
             return;
         };
         self.live_ui_active.set(true);
+        // ⭐ T-FIX-2015994：录音中不显示录音前风险提示（起录即视为已接受当前风险）。
+        ui.set_record_risk_warning_visible(false);
+        ui.set_record_risk_warning_text("".into());
         let count_in_visible = live.count_in_visible();
         ui.set_record_count_in_visible(count_in_visible);
         let recording_visible = !count_in_visible && live.capture_open;
@@ -13277,6 +13282,58 @@ impl RecordControl {
         }
     }
 
+    /// ⭐ **T-FIX-2015994**：空闲时评估录音前风险并写进界面（100ms 定时器驱动）。
+    /// 信号：引擎累计 xrun>0（本会话已欠载）/ cpal realtime 未开 / 实时探针失败。
+    /// 引擎正忙时跳过本 tick（下 tick 再估），⛔ 不阻塞、不 panic。
+    fn refresh_record_risk_warning(&self, ui: &MainWindow) {
+        let Some(engine) = &self.engine else {
+            ui.set_record_risk_warning_visible(false);
+            ui.set_record_risk_warning_text("".into());
+            return;
+        };
+        let Ok(engine) = engine.try_borrow() else {
+            return;
+        };
+        let cumulative_xrun = engine.engine_stats().map_or(0, |stats| stats.xrun_count);
+        let rt_probe_failed = matches!(
+            engine.device_rt_priority().map(|report| report.outcome),
+            Some(yeban_engine::rt_priority::RtPriorityOutcome::Failed)
+        );
+        let risk = crate::record_quality::record_risk(crate::record_quality::RecordRiskSignals {
+            cumulative_xrun,
+            cpal_realtime_enabled: yeban_engine::rt_priority::CPAL_REALTIME_ENABLED,
+            rt_probe_failed,
+        });
+        match risk {
+            Some(crate::record_quality::RecordRisk::PriorXrun { cumulative_xrun }) => {
+                ui.set_record_risk_warning_visible(true);
+                ui.set_record_risk_warning_text(
+                    crate::trf!(
+                        "录音风险：本会话已出现 {} 次回调欠载，录音可能出现缺口",
+                        cumulative_xrun
+                    )
+                    .into(),
+                );
+            }
+            Some(crate::record_quality::RecordRisk::RealtimeDisabled) => {
+                ui.set_record_risk_warning_visible(true);
+                ui.set_record_risk_warning_text(
+                    crate::tr!("录音风险：实时优先级未开启，录音可能出现缺口").into(),
+                );
+            }
+            Some(crate::record_quality::RecordRisk::RtProbeFailed) => {
+                ui.set_record_risk_warning_visible(true);
+                ui.set_record_risk_warning_text(
+                    crate::tr!("录音风险：实时优先级设置失败，录音可能出现缺口").into(),
+                );
+            }
+            None => {
+                ui.set_record_risk_warning_visible(false);
+                ui.set_record_risk_warning_text("".into());
+            }
+        }
+    }
+
     /// ⭐ **T-FIX-1909**：停录/起录失败时清掉 live 状态，⛔ 不让上一段的读数留在屏幕上。
     fn clear_record_live_status(&self, ui: &MainWindow) {
         self.live_ui_active.set(false);
@@ -13287,6 +13344,9 @@ impl RecordControl {
         ui.set_record_gap_total_ms(0);
         ui.set_record_gap_max_ms(0);
         ui.set_record_gap_ratio("".into());
+        // ⭐ T-FIX-2015994：风险提示也是 live 状态，随停录清掉（下一空闲 tick 重估）。
+        ui.set_record_risk_warning_visible(false);
+        ui.set_record_risk_warning_text("".into());
     }
 
     /// 录音中 ⇒ 停录并**启动后台落盘**；没在录 ⇒ 什么都不做。返回是否真的结束了一条 take。
@@ -13903,17 +13963,73 @@ impl RecordControl {
         } else if let Err(error) = &stopped {
             eprintln!("[yeban-app] 停录失败: {error}");
         }
+        // ⭐ T-FIX-2015994：录音后质量摘要（缺口已由 gap_report 覆盖，这里只补
+        // 引擎累计 xrun + 最大回调间隔 + 缓冲建议；无引擎读数时不编造）。
+        let quality_report: Option<String> = match &stopped {
+            Ok(report) if report.frames > 0 => {
+                let mut result = None;
+                if let Some(engine) = &self.engine
+                    && let Ok(engine) = engine.try_borrow()
+                    && let (Some(stats), Some(negotiated)) =
+                        (engine.engine_stats(), engine.device_negotiated())
+                {
+                    // 当前缓冲帧数取自协商配置（`BufferSize::Default` 即后端
+                    // 自选时为 `None`；此时不编造档位，推荐改用通用文案）。
+                    let buffer_frames = negotiated.buffer_frames();
+                    let summary = crate::record_quality::record_quality_summary(
+                        crate::record_quality::RecordQualitySignals {
+                            gap_count: u64::from(report.gaps.count),
+                            cumulative_xrun: stats.xrun_count,
+                            // 未知档位时传 u32::MAX：无更大档可推荐（推荐恒为 None）。
+                            buffer_frames: buffer_frames.unwrap_or(u32::MAX),
+                        },
+                    );
+                    if summary.has_issue {
+                        let max_interval_ms = crate::record_quality::frames_to_ms(
+                            stats.max_gap_frames,
+                            self.sample_rate.get(),
+                        );
+                        result = Some(match (buffer_frames, summary.recommended_buffer_frames) {
+                            (Some(_), Some(next)) => crate::trf!(
+                                "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议将音频缓冲区调至 {} 帧后重试。",
+                                stats.xrun_count,
+                                max_interval_ms,
+                                next
+                            ),
+                            (Some(current), None) => crate::trf!(
+                                "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或独占模式。",
+                                stats.xrun_count,
+                                max_interval_ms,
+                                current
+                            ),
+                            (None, _) => crate::trf!(
+                                "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议增大音频缓冲区后重试。",
+                                stats.xrun_count,
+                                max_interval_ms
+                            ),
+                        });
+                    }
+                }
+                result
+            }
+            _ => None,
+        };
         if let Some(ui) = self.ui.upgrade() {
             ui.set_recording(false);
             ui.set_is_recording(false);
             self.clear_record_live_status(&ui);
+            // ⭐ T-FIX-2015994：质量摘要追加到落点警告之后（保持 backend/gap/clip
+            // 首个命中优先的原有顺序；三者皆无时质量摘要单独成行）。
+            let capture = backend_report.or(gap_report).or(clip_skip_report);
+            let capture = match (capture, quality_report) {
+                (Some(capture), Some(quality)) => Some(format!("{capture}\n{quality}")),
+                (capture, quality) => capture.or(quality),
+            };
             let outcome_error = stopped
                 .err()
                 .map(|error| error.to_string())
                 .or(empty_report)
-                .or_else(|| {
-                    record_landing_warning(None, backend_report.or(gap_report).or(clip_skip_report))
-                });
+                .or_else(|| record_landing_warning(None, capture));
             self.outcome.report(&ui, outcome_error);
         }
     }

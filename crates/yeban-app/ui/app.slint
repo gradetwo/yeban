@@ -249,6 +249,9 @@ export component MainWindow inherits Window {
     in-out property <int> record-gap-total-ms: 0;
     in-out property <int> record-gap-max-ms: 0;
     in-out property <string> record-gap-ratio: "";
+    // ⭐ T-FIX-2015994：录音前风险提示（空闲时由 host.rs 评估，录音中隐藏）。
+    in-out property <bool> record-risk-warning-visible: false;
+    in-out property <string> record-risk-warning-text: "";
     in-out property <int> count-in-bars: 0;
     in-out property <int> launch-quantization: 1;
     in-out property <bool> is-looping: false;
@@ -2056,6 +2059,8 @@ export component MainWindow inherits Window {
                 record-gap-total-ms: root.record-gap-total-ms;
                 record-gap-max-ms: root.record-gap-max-ms;
                 record-gap-ratio: root.record-gap-ratio;
+                record-risk-warning-visible: root.record-risk-warning-visible;
+                record-risk-warning-text: root.record-risk-warning-text;
                 is-looping: root.is-looping;
                 cycle-range-readout: root.cycle-range-readout;
                 cycle-range-readout-width: root.cycle-range-readout-width;

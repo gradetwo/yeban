@@ -121,6 +121,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-record-count-in-status", Text, "预备拍剩余"),
                 ("transport-record-fixed-start-warning", Text, "走带停止 · 录音落点固定"),
                 ("transport-record-gap-warning", Text, "录音缺口警告"),
+                ("transport-record-risk-warning", Text, "录音风险警告"),
                 ("transport-overflow-persona-default-row", Button, "默认工作区"),
                 ("transport-overflow-persona-live-row", Button, "现场演出模式 (Clip 流)"),
                 ("transport-overflow-persona-arrange-row", Button, "线性编曲模式 (时间轴流)"),

@@ -22,7 +22,14 @@ default = ["device"]
 # 打开 cpal 声卡宿主 (`src/device.rs` 与 `src/rt.rs` 里的设备相关部分)。
 # `dep:windows` 只在 Windows 上真的会被构建（见下面的 target 段）：它是输出腿的
 # 自研 WASAPI 后端（T-FIX-409）的接口绑定。
-device = ["dep:cpal", "dep:windows"]
+device = ["dep:cpal", "dep:windows", "cpal-realtime"]
+# T-FIX-2015994: open cpal `realtime` feature (cpal boosts the audio callback
+# thread to realtime/MMCSS on first WASAPI/AAudio/PipeWire/JACK callback frame,
+# so the record capture thread gets realtime priority; without it the Windows
+# record callback runs at normal priority and an empty project still xruns).
+# Enabled by default via `device`; `default-features = false` consumers
+# (yeban-render) are unaffected.
+cpal-realtime = ["cpal/realtime"]
 
 [dependencies]
 # 版本全部来自根 [workspace.dependencies] 的登记, 本 crate **不**自带版本号, 也不需要 hoist。

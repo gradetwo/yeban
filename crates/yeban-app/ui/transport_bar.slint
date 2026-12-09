@@ -725,6 +725,9 @@ export component TransportHeaderBar inherits Rectangle {
     in property <int> record-gap-total-ms: 0;
     in property <int> record-gap-max-ms: 0;
     in property <string> record-gap-ratio: "";
+    // ⭐ T-FIX-2015994：录音前风险提示（由 MainWindow 传入）。
+    in property <bool> record-risk-warning-visible: false;
+    in property <string> record-risk-warning-text: "";
     in-out property <int> count-in-bars: 0;
     callback cycle-count-in();
     in-out property <bool> input-monitor-enabled: false;
@@ -1450,6 +1453,28 @@ export component TransportHeaderBar inherits Rectangle {
                             height: parent.height;
                             vertical-alignment: center;
                             text: @tr("录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）", root.record-gap-count, root.record-gap-total-ms, root.record-gap-max-ms, root.record-gap-ratio);
+                            color: Tokens.skin-text-strong;
+                            font-size: 11px;
+                        }
+                    }
+
+                    // ⭐ T-FIX-2015994：录音前风险提示（文本已由 host.rs 用 trf! 译好）。
+                    if root.record-risk-warning-visible : Rectangle {
+                        height: 24px;
+                        width: risk_warning_label.width + 16px;
+                        border-radius: 3px;
+                        background: Tokens.record-red.with-alpha(0.18);
+                        border-width: 1px;
+                        border-color: Tokens.record-red;
+                        accessible-role: text;
+                        accessible-id: "transport-record-risk-warning";
+                        accessible-label: root.record-risk-warning-text;
+                        risk_warning_label := Text {
+                            x: 8px;
+                            y: 0;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: root.record-risk-warning-text;
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
                         }

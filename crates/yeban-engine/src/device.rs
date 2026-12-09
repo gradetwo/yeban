@@ -583,6 +583,16 @@ impl NegotiatedConfig {
         self.source_rate != self.sample_rate
     }
 
+    /// ⭐ 固定缓冲帧数（T-FIX-2015994，录音后质量摘要的缓冲建议用）：
+    /// `BufferSize::Fixed` ⇒ 帧数；`BufferSize::Default`（后端自选）⇒ `None`。
+    #[must_use]
+    pub fn buffer_frames(&self) -> Option<u32> {
+        match self.buffer_size {
+            BufferSize::Fixed(frames) => Some(frames),
+            BufferSize::Default => None,
+        }
+    }
+
     /// ⭐ 缓冲模式的人读描述（T-FIX-71，控制面/状态行用）：固定缓冲 ⇒
     #[must_use]
     pub fn buffer_label(&self) -> String {
