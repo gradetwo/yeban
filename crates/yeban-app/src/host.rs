@@ -8419,7 +8419,57 @@ pub fn wire_audio_settings(
     }
 }
 
-/// `Set` / `Clear` 的**唯一**提交实现（两条回调共用，因此不可能有一份漂移的 `Op` 构造）。
+/// 采样器绑定提交的终态（调用方据此区分「已绑好」与「没绑上」，不许静默）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SamplerBindOutcome {
+    /// 已提交 `SetTrackSampler`。
+    Committed,
+    /// 目标轨本来就绑着同一路径，无需提交。
+    AlreadyBound,
+    /// 轨不存在或提交被拒绝（拒绝已由提交侧响亮报出）。
+    Failed,
+}
+
+/// 按**轨实体**提交采样器绑定的唯一实现（行号入口与装载完成回调共用，
+/// 因此不可能有一份漂移的 `Op` 构造；未绑定轨的 `old_sampler=None` 是合法旧值）。
+fn commit_sampler_binding_to(
+    ui: &MainWindow,
+    port: &UndoPort,
+    id: yeban_model::EntityId,
+    new_path: Option<&str>,
+    message: &str,
+) -> SamplerBindOutcome {
+    // 三层 Option 逐层区分：无工程 / 轨已删 / 轨存在但未绑定（内层 None 是合法旧值，
+    // 勿 flatten——那会把「未绑定」与「轨不存在」混为一谈，未绑定轨永远绑不上）。
+    let old_sampler = match port
+        .with_project(|project| project.tracks.get(&id).map(|track| track.sampler.clone()))
+    {
+        Some(Some(old_sampler)) => old_sampler,
+        Some(None) | None => return SamplerBindOutcome::Failed,
+    };
+    let new_sampler = new_path.map(|path| {
+        crate::bridge::sampler_binding_for_new_path(
+            old_sampler.as_ref(),
+            crate::samples::normalize_sampler_path_for_storage(path),
+        )
+    });
+    if old_sampler == new_sampler {
+        return SamplerBindOutcome::AlreadyBound;
+    }
+    let op = yeban_model::Op::SetTrackSampler {
+        track_id: id,
+        old_sampler,
+        new_sampler,
+    };
+    if port.commit_ops(now_ms(), message, vec![op]).is_err() {
+        report_rejected(ui, "更换音源");
+        return SamplerBindOutcome::Failed;
+    }
+    refresh_undo_window(ui, port, true);
+    SamplerBindOutcome::Committed
+}
+
+/// `Set` / `Clear` 的行号入口（解析行号后转交唯一实现）。
 fn commit_sampler_binding(
     ui: &MainWindow,
     port: &UndoPort,
@@ -8429,27 +8479,7 @@ fn commit_sampler_binding(
 ) -> bool {
     let track_id = some_or_return!(track_id_at(ui, index), false);
     let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
-    let old_sampler = some_or_return!(authoritative_sampler(port, &track_id), false);
-    let new_sampler = new_path.map(|path| {
-        crate::bridge::sampler_binding_for_new_path(
-            old_sampler.as_ref(),
-            crate::samples::normalize_sampler_path_for_storage(path),
-        )
-    });
-    if old_sampler == new_sampler {
-        return false;
-    }
-    let op = yeban_model::Op::SetTrackSampler {
-        track_id: id,
-        old_sampler,
-        new_sampler,
-    };
-    if port.commit_ops(now_ms(), message, vec![op]).is_err() {
-        report_rejected(ui, "更换音源");
-        return false;
-    }
-    refresh_undo_window(ui, port, true);
-    true
+    commit_sampler_binding_to(ui, port, id, new_path, message) == SamplerBindOutcome::Committed
 }
 
 /// ⭐ 阶段 2：八度覆盖的**六档循环**（步进一格）：自动 → −2 → −1 → 0 → +1 → +2
@@ -25724,6 +25754,9 @@ struct SfzLoadSlot {
     state: SfzLoadState,
     result: Option<LoadSfzResult>,
     worker: Option<std::thread::JoinHandle<()>>,
+    /// 音色菜单发起装载时要绑定的轨（发起时聚焦轨，装载期间切轨不改）。
+    /// 只在装载成功排空时消费；失败/取消/缺文件时清掉，绝不串到下一次装载。
+    pending_bind_track: Option<yeban_model::EntityId>,
 }
 
 impl SfzLoadSlot {
@@ -25734,6 +25767,7 @@ impl SfzLoadSlot {
             state: SfzLoadState::Idle,
             result: None,
             worker: None,
+            pending_bind_track: None,
         }
     }
 
@@ -25793,6 +25827,123 @@ impl SfzLoadSlot {
     fn store_worker(&mut self, handle: std::thread::JoinHandle<()>) {
         self.worker = Some(handle);
     }
+
+    /// 登记「装载成功后绑定到此轨」。只有 `Idle` 能登记：在途装载的绑定目标
+    /// 不许被后来者覆盖（后来者会收到 busy 响亮拒绝，本次登记返回 `false`）。
+    fn request_bind_on_load(&mut self, track: yeban_model::EntityId) -> bool {
+        if !matches!(self.state, SfzLoadState::Idle) {
+            return false;
+        }
+        self.pending_bind_track = Some(track);
+        true
+    }
+
+    /// 取走待绑定轨（排空时调用，无论成败都取走，失败不留残账）。
+    fn take_pending_bind_track(&mut self) -> Option<yeban_model::EntityId> {
+        self.pending_bind_track.take()
+    }
+
+    /// 清掉待绑定轨（缺文件等装载根本没开始时调用）。
+    /// 只在 `Idle` 时清：在途装载期间源文件消失再 invoke，不得清掉在途目标，
+    /// 否则装载成功后静默不绑。
+    fn clear_pending_bind_track(&mut self) {
+        if matches!(self.state, SfzLoadState::Idle) {
+            self.pending_bind_track = None;
+        }
+    }
+}
+
+/// 排空裁决（纯函数，可判据）：只有装载成功且乐器落槽时才绑定发起轨；
+/// 失败/取消一律不绑（原绑定保持不变）。
+fn sfz_bind_on_drain(
+    pending: Option<yeban_model::EntityId>,
+    ok: bool,
+    loaded_path: Option<&std::path::Path>,
+) -> Option<(yeban_model::EntityId, std::path::PathBuf)> {
+    match (pending, ok, loaded_path) {
+        (Some(track), true, Some(path)) => Some((track, path.to_path_buf())),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod sfz_bind_on_load_tests {
+    use super::{SfzLoadSlot, sfz_bind_on_drain};
+    use std::path::Path;
+
+    /// 红→绿判据（T-FIX-2016178）：音色菜单装载成功才绑定发起轨，
+    /// 失败不绑、无登记不绑；登记不许覆盖在途装载的目标。
+    #[test]
+    fn menu_load_binds_initiating_track_only_on_success() {
+        let track = yeban_model::EntityId::new();
+        let path = Path::new("/tmp/menu.sfz");
+        assert_eq!(
+            sfz_bind_on_drain(Some(track), true, Some(path)),
+            Some((track, path.to_path_buf())),
+            "装载成功须绑定发起轨"
+        );
+        assert_eq!(
+            sfz_bind_on_drain(Some(track), false, Some(path)),
+            None,
+            "装载失败不许绑定，原绑定保持不变"
+        );
+        assert_eq!(
+            sfz_bind_on_drain(Some(track), true, None),
+            None,
+            "乐器未落槽不许绑定"
+        );
+        assert_eq!(
+            sfz_bind_on_drain(None, true, Some(path)),
+            None,
+            "非音色菜单发起的装载不许擅自绑定"
+        );
+    }
+
+    #[test]
+    fn pending_bind_track_lifecycle() {
+        let track = yeban_model::EntityId::new();
+        let other = yeban_model::EntityId::new();
+        let mut slot = SfzLoadSlot::new();
+        assert!(slot.request_bind_on_load(track), "空闲时登记应成功");
+        assert!(slot.try_begin("/tmp/menu.sfz".into()), "登记后装载应能开始");
+        assert!(
+            !slot.request_bind_on_load(other),
+            "在途装载的绑定目标不许被覆盖"
+        );
+        assert_eq!(
+            slot.take_pending_bind_track(),
+            Some(track),
+            "排空取走的须是发起轨，不是后来者"
+        );
+        assert_eq!(slot.take_pending_bind_track(), None, "取走后不留残账");
+        // 缺文件清 pending 只许在 Idle：在途时清不得抹掉在途目标。
+        let mut busy = SfzLoadSlot::new();
+        assert!(busy.request_bind_on_load(track));
+        assert!(busy.try_begin("/tmp/menu.sfz".into()));
+        busy.clear_pending_bind_track();
+        assert_eq!(
+            busy.take_pending_bind_track(),
+            Some(track),
+            "在途装载的目标不许被缺文件分支清掉"
+        );
+        let mut idle = SfzLoadSlot::new();
+        assert!(idle.request_bind_on_load(track));
+        idle.clear_pending_bind_track();
+        assert_eq!(
+            idle.take_pending_bind_track(),
+            None,
+            "Idle 时缺文件须清掉待绑定轨"
+        );
+    }
+}
+
+/// 登记「下一次 SFZ 装载成功后绑定到此轨」（音色菜单入口用）。
+/// 返回 `false` 表示已有装载在途，本次不登记（装载入口会响亮报 busy）。
+fn request_sfz_bind_on_load(track: yeban_model::EntityId) -> bool {
+    SFZ_LOAD_SLOT
+        .lock()
+        .map(|mut slot| slot.request_bind_on_load(track))
+        .unwrap_or(false)
 }
 
 impl Default for SfzLoadSlot {
@@ -32551,6 +32702,10 @@ pub fn wire_module_actions_with_shared(
             let started = std::time::Instant::now();
             let source = paths.borrow().load_sfz.clone();
             if !source.is_file() {
+                // 装载根本没开始：清掉待绑定轨，不许串到下一次装载。
+                if let Ok(mut slot) = SFZ_LOAD_SLOT.lock() {
+                    slot.clear_pending_bind_track();
+                }
                 open_sound_library_for_missing_sfz(&ui);
                 let receipt = module_receipt(
                     "load-sfz",
@@ -32699,25 +32854,62 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         let loaded_sfz = Rc::clone(&loaded_sfz);
+        let port = port.clone();
         ui.on_load_sfz_drain_requested(move || {
             let Some(ui) = weak.upgrade() else {
                 if let Ok(mut slot) = SFZ_LOAD_SLOT.lock() {
                     let _ = slot.take_result();
+                    let _ = slot.take_pending_bind_track();
                 }
                 return;
             };
-            let result = SFZ_LOAD_SLOT
+            let (result, pending_bind) = SFZ_LOAD_SLOT
                 .lock()
-                .ok()
-                .and_then(|mut slot| slot.take_result());
+                .map(|mut slot| (slot.take_result(), slot.take_pending_bind_track()))
+                .unwrap_or((None, None));
             let result = some_or_return!(result);
+            // 音色菜单发起的装载：成功才绑定发起轨，失败/取消原绑定不变。
+            let bind = sfz_bind_on_drain(
+                pending_bind,
+                result.ok,
+                result.loaded.as_ref().map(|(_, path)| path.as_path()),
+            );
             if let Some(loaded) = result.loaded {
                 *loaded_sfz.borrow_mut() = Some(loaded);
             }
             if let Some(warning) = result.sample_warning.as_deref() {
                 report_notice(&ui, warning, true);
             }
+            // 先落装载回执，再写绑定结果：apply_module_receipt 无条件覆盖
+            // module_status/succeeded，绑定块在前会被成功回执盖掉失败状态。
             apply_module_receipt(&ui, &result.receipt, result.ok);
+            if let Some((track, path)) = bind {
+                let bound = port.as_ref().is_some_and(|port| {
+                    commit_sampler_binding_to(
+                        &ui,
+                        port,
+                        track,
+                        Some(&path.to_string_lossy()),
+                        "aether: 更换 SFZ 音色",
+                    ) != SamplerBindOutcome::Failed
+                });
+                if bound {
+                    let msg = crate::trf!(
+                        "[音色] 已加载 SFZ 并绑定到发起轨: {}",
+                        instrument_display_label(&format!("sfz:{}", path.display()))
+                    );
+                    ui.set_module_status(msg.clone().into());
+                    ui.set_module_status_succeeded(true);
+                    update_toast(&ui, msg);
+                } else {
+                    let msg = crate::tr!(
+                        "[音色] SFZ 已装载，但未能绑定到发起轨（轨已删除或提交被拒绝）；原绑定未改变"
+                    );
+                    ui.set_module_status(msg.clone().into());
+                    ui.set_module_status_succeeded(false);
+                    update_toast(&ui, msg);
+                }
+            }
             module_trace("load-sfz", result.started, &result.receipt);
         });
     }
@@ -45693,6 +45885,27 @@ pub fn commit_device_param(
     true
 }
 
+/// 音色菜单动作的目标轨解析（`sfz:default` 与 `sfz:<path>` 共用一份）：
+/// 行号轨 → 显示轨 → 工程首轨；解析出的轨必须仍在工程里。
+fn resolve_instrument_target_track(
+    ui: &MainWindow,
+    port: &UndoPort,
+    id: i32,
+) -> Option<yeban_model::EntityId> {
+    port.with_project(|project| {
+        let tid = if id > 0 {
+            track_id_at(ui, id - 1)
+                .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                .or_else(|| display_track(ui, project).map(|t| t.id))
+        } else {
+            display_track(ui, project).map(|t| t.id)
+        }
+        .or_else(|| project.tracks.keys().next().copied())?;
+        project.tracks.contains_key(&tid).then_some(tid)
+    })
+    .flatten()
+}
+
 /// 生产与无头共用的 **Aether 上下文动作层**：把需要 `UndoPort` / 引擎的 UI 回调接线。
 pub fn wire_aether_actions(
     ui: &MainWindow,
@@ -45843,6 +46056,18 @@ pub fn wire_aether_actions(
                 }
                 "sfz:default" => {
                     select_aether_track_for_action(&ui, id);
+                    // 记住发起轨：装载成功后绑定到它（期间切轨不误绑新轨）。
+                    match resolve_instrument_target_track(&ui, &port, id) {
+                        Some(track) => {
+                            let _ = request_sfz_bind_on_load(track);
+                        }
+                        None => {
+                            let msg = crate::tr!("[音色] 未找到发起轨，SFZ 将只装载不绑定");
+                            ui.set_module_status(msg.clone().into());
+                            ui.set_module_status_succeeded(false);
+                            update_toast(&ui, msg);
+                        }
+                    }
                     ui.invoke_load_sfz();
                     return;
                 }
@@ -45857,20 +46082,7 @@ pub fn wire_aether_actions(
                     update_toast(&ui, msg);
                     return;
                 }
-                let Some(tid) = port
-                    .with_project(|project| {
-                        let tid = if id > 0 {
-                            track_id_at(&ui, id - 1)
-                                .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
-                                .or_else(|| display_track(&ui, project).map(|t| t.id))
-                        } else {
-                            display_track(&ui, project).map(|t| t.id)
-                        }
-                        .or_else(|| project.tracks.keys().next().copied())?;
-                        project.tracks.contains_key(&tid).then_some(tid)
-                    })
-                    .flatten()
-                else {
+                let Some(tid) = resolve_instrument_target_track(&ui, &port, id) else {
                     return;
                 };
                 static AETHER_SFZ_PROBE_GEN: std::sync::atomic::AtomicU64 =
@@ -45938,35 +46150,14 @@ pub fn wire_aether_actions(
                             crate::bridge::InstrumentSampleProbe::Installable {
                                 decoded_samples,
                             } => {
-                                let Some(old_sampler) = port_done
-                                    .with_project(|project| {
-                                        project
-                                            .tracks
-                                            .get(&tid)
-                                            .map(|track| track.sampler.clone())
-                                    })
-                                    .flatten()
-                                else {
-                                    return;
-                                };
-                                let stored = crate::samples::normalize_sampler_path_for_storage(
-                                    &trimmed_owned,
-                                );
-                                let new_sampler = crate::bridge::sampler_binding_for_new_path(
-                                    old_sampler.as_ref(),
-                                    stored,
-                                );
-                                let op = yeban_model::Op::SetTrackSampler {
-                                    track_id: tid,
-                                    old_sampler,
-                                    new_sampler: Some(new_sampler),
-                                };
-                                if aether_commit(
+                                if commit_sampler_binding_to(
                                     &ui,
                                     &port_done,
-                                    vec![op],
+                                    tid,
+                                    Some(&trimmed_owned),
                                     "aether: 更换 SFZ 音色",
-                                ) {
+                                ) != SamplerBindOutcome::Failed
+                                {
                                     let msg = format!(
                                         "[音色] 已加载 SFZ: {} ({decoded_samples} 样本)",
                                         instrument_display_label(&inst_owned)

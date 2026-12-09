@@ -4671,3 +4671,12 @@ msgstr "Échec du changement de langue de l'interface ; conservation de {}"
 
 msgid "自动化点拖动没有生效：落点越出泳道带，已保持原值。"
 msgstr "Le déplacement du point d'automation n'a eu aucun effet : dépôt hors de la bande de la piste ; valeur d'origine conservée."
+
+msgid "[音色] 已加载 SFZ 并绑定到发起轨: {}"
+msgstr "[Timbre] SFZ chargé et lié à la piste initiatrice : {}"
+
+msgid "[音色] SFZ 已装载，但未能绑定到发起轨（轨已删除或提交被拒绝）；原绑定未改变"
+msgstr "[Timbre] SFZ chargé, mais impossible de le lier à la piste initiatrice (piste supprimée ou validation refusée) ; la liaison d'origine est inchangée"
+
+msgid "[音色] 未找到发起轨，SFZ 将只装载不绑定"
+msgstr "[Timbre] Piste initiatrice introuvable ; le SFZ sera chargé sans liaison"
