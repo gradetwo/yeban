@@ -12,7 +12,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::ui_latency::{
-    LATENCY_LOG_SCHEMA, LatencyDefectKind, LatencyLogRecord, LatencyRecordKind, monotonic_us,
+    LATENCY_LOG_SCHEMA, LatencyDefectKind, LatencyLogRecord, LatencyRecordKind, TimingCoreSink,
+    global_latency_collector, monotonic_us,
 };
 
 /// 单次采样发布的开销预算（微秒）。超过则降采样率。
@@ -150,6 +151,16 @@ enum SampleKind {
     Heartbeat = 3,
     MainTask = 4,
     AudioBlock = 5,
+    /// 采集器的一次输入到响应采样（`T-FIX-2015988` 接入）。
+    InputResponse = 6,
+    /// 采集器的一次进展刷新采样（`T-FIX-2015988` 接入）。
+    ProgressRefresh = 7,
+    /// 采集器的一次阶段变化采样（`T-FIX-2015988` 接入）。
+    PhaseChange = 8,
+    /// 采集器的一次取消四时刻汇总（`T-FIX-2015988` 接入）。
+    CancelFourPoint = 9,
+    /// 采集器的一条缺陷事件（`T-FIX-2015988` 接入）。
+    Defect = 10,
 }
 
 impl SampleKind {
@@ -160,6 +171,11 @@ impl SampleKind {
             Self::Heartbeat => "heartbeat",
             Self::MainTask => "main_task",
             Self::AudioBlock => "audio_block",
+            Self::InputResponse => "input_response",
+            Self::ProgressRefresh => "progress_refresh",
+            Self::PhaseChange => "phase_change",
+            Self::CancelFourPoint => "cancel_four_point",
+            Self::Defect => "defect",
         }
     }
 
@@ -170,6 +186,11 @@ impl SampleKind {
             3 => Some(Self::Heartbeat),
             4 => Some(Self::MainTask),
             5 => Some(Self::AudioBlock),
+            6 => Some(Self::InputResponse),
+            7 => Some(Self::ProgressRefresh),
+            8 => Some(Self::PhaseChange),
+            9 => Some(Self::CancelFourPoint),
+            10 => Some(Self::Defect),
             _ => None,
         }
     }
@@ -180,6 +201,26 @@ impl SampleKind {
             Self::Heartbeat => LatencyRecordKind::Heartbeat,
             Self::MainTask => LatencyRecordKind::MainTask,
             Self::AudioBlock => LatencyRecordKind::AudioBlock,
+            Self::InputResponse => LatencyRecordKind::InputResponse,
+            Self::ProgressRefresh => LatencyRecordKind::ProgressRefresh,
+            Self::PhaseChange => LatencyRecordKind::PhaseChange,
+            Self::CancelFourPoint => LatencyRecordKind::CancelFourPoint,
+            Self::Defect => LatencyRecordKind::Defect,
+        }
+    }
+
+    /// 采集器记录种类 → 环形缓冲采样种类（`T-FIX-2015988`：`emit_record` 的入口映射）。
+    const fn from_record_kind(kind: LatencyRecordKind) -> Self {
+        match kind {
+            LatencyRecordKind::Frame => Self::FramePaint,
+            LatencyRecordKind::Heartbeat => Self::Heartbeat,
+            LatencyRecordKind::MainTask => Self::MainTask,
+            LatencyRecordKind::AudioBlock => Self::AudioBlock,
+            LatencyRecordKind::InputResponse => Self::InputResponse,
+            LatencyRecordKind::ProgressRefresh => Self::ProgressRefresh,
+            LatencyRecordKind::PhaseChange => Self::PhaseChange,
+            LatencyRecordKind::CancelFourPoint => Self::CancelFourPoint,
+            LatencyRecordKind::Defect => Self::Defect,
         }
     }
 }
@@ -194,6 +235,17 @@ enum DefectCode {
     LongTaskEvent = 4,
     LongTaskJank = 5,
     LongTaskDefect = 6,
+    InputResponseOverP95Budget = 7,
+    InputResponseOverP99Budget = 8,
+    FirstFeedbackExceeded = 9,
+    ProgressRefreshGapExceeded = 10,
+    MissingFirstFeedback = 11,
+    PhaseChangeDisplayExceeded = 12,
+    CancelConfirmExceeded = 13,
+    CancelWorkerStopExceeded = 14,
+    CancelCleanupExceeded = 15,
+    CancelIncompleteTimestamp = 16,
+    ClockInversion = 17,
 }
 
 impl DefectCode {
@@ -206,6 +258,17 @@ impl DefectCode {
             Self::LongTaskEvent => Some(LatencyDefectKind::LongTaskEvent),
             Self::LongTaskJank => Some(LatencyDefectKind::LongTaskJank),
             Self::LongTaskDefect => Some(LatencyDefectKind::LongTaskDefect),
+            Self::InputResponseOverP95Budget => Some(LatencyDefectKind::InputResponseOverP95Budget),
+            Self::InputResponseOverP99Budget => Some(LatencyDefectKind::InputResponseOverP99Budget),
+            Self::FirstFeedbackExceeded => Some(LatencyDefectKind::FirstFeedbackExceeded),
+            Self::ProgressRefreshGapExceeded => Some(LatencyDefectKind::ProgressRefreshGapExceeded),
+            Self::MissingFirstFeedback => Some(LatencyDefectKind::MissingFirstFeedback),
+            Self::PhaseChangeDisplayExceeded => Some(LatencyDefectKind::PhaseChangeDisplayExceeded),
+            Self::CancelConfirmExceeded => Some(LatencyDefectKind::CancelConfirmExceeded),
+            Self::CancelWorkerStopExceeded => Some(LatencyDefectKind::CancelWorkerStopExceeded),
+            Self::CancelCleanupExceeded => Some(LatencyDefectKind::CancelCleanupExceeded),
+            Self::CancelIncompleteTimestamp => Some(LatencyDefectKind::CancelIncompleteTimestamp),
+            Self::ClockInversion => Some(LatencyDefectKind::ClockInversion),
         }
     }
 
@@ -218,7 +281,17 @@ impl DefectCode {
             Some(LatencyDefectKind::LongTaskEvent) => Self::LongTaskEvent,
             Some(LatencyDefectKind::LongTaskJank) => Self::LongTaskJank,
             Some(LatencyDefectKind::LongTaskDefect) => Self::LongTaskDefect,
-            Some(_) => Self::None,
+            Some(LatencyDefectKind::InputResponseOverP95Budget) => Self::InputResponseOverP95Budget,
+            Some(LatencyDefectKind::InputResponseOverP99Budget) => Self::InputResponseOverP99Budget,
+            Some(LatencyDefectKind::FirstFeedbackExceeded) => Self::FirstFeedbackExceeded,
+            Some(LatencyDefectKind::ProgressRefreshGapExceeded) => Self::ProgressRefreshGapExceeded,
+            Some(LatencyDefectKind::MissingFirstFeedback) => Self::MissingFirstFeedback,
+            Some(LatencyDefectKind::PhaseChangeDisplayExceeded) => Self::PhaseChangeDisplayExceeded,
+            Some(LatencyDefectKind::CancelConfirmExceeded) => Self::CancelConfirmExceeded,
+            Some(LatencyDefectKind::CancelWorkerStopExceeded) => Self::CancelWorkerStopExceeded,
+            Some(LatencyDefectKind::CancelCleanupExceeded) => Self::CancelCleanupExceeded,
+            Some(LatencyDefectKind::CancelIncompleteTimestamp) => Self::CancelIncompleteTimestamp,
+            Some(LatencyDefectKind::ClockInversion) => Self::ClockInversion,
         }
     }
 }
@@ -364,7 +437,8 @@ fn operation_hash(name: &str) -> u64 {
     hash | 1
 }
 
-fn intern_operation(name: &'static str) -> u8 {
+/// 操作名入表：静态字面量与运行期 `String` 共用同一实现（表有界，首次入表时泄漏一份拷贝）。
+fn intern_operation(name: &str) -> u8 {
     let hash = operation_hash(name);
     for (index, slot_hash) in OPERATION_HASHES.iter().enumerate().skip(1) {
         let current = slot_hash.load(Ordering::Relaxed);
@@ -376,7 +450,7 @@ fn intern_operation(name: &'static str) -> u8 {
                 .compare_exchange(0, hash, Ordering::AcqRel, Ordering::Relaxed)
                 .is_ok()
         {
-            lock_table()[index] = Some(name);
+            lock_table()[index] = Some(Box::leak(name.to_owned().into_boxed_str()));
             return u8::try_from(index).unwrap_or(0);
         }
     }
@@ -417,6 +491,10 @@ pub struct TimingCore {
     overhead_hits: AtomicU64,
     overhead_warned: AtomicBool,
     log_path: PathBuf,
+    /// 本进程会话 id（`T-FIX-2015988`：`pid + 启动纳秒`，写进日志会话头）。
+    session_id: String,
+    /// 本进程启动墙钟（Unix 毫秒，`T-FIX-2015988`：写进日志会话头）。
+    session_started_unix_ms: u64,
 }
 
 impl TimingCore {
@@ -434,6 +512,10 @@ impl TimingCore {
         ] {
             let _ = intern_operation(name);
         }
+        let started_nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
         Self {
             ring: Arc::new(SampleRing::new(RING_CAPACITY)),
             enabled,
@@ -442,7 +524,23 @@ impl TimingCore {
             overhead_hits: AtomicU64::new(0),
             overhead_warned: AtomicBool::new(false),
             log_path: default_log_path(),
+            session_id: format!("yeban-{}-{started_nanos:x}", std::process::id()),
+            session_started_unix_ms: u64::try_from(started_nanos / 1_000_000).unwrap_or(0),
         }
+    }
+
+    /// 会话头行（JSONL）：会话 id、进程 id、进程启动墙钟、应用版本、日志格式版本。
+    /// 落盘线程在打开日志文件后先写这一行；多进程追加写同一文件时仍能按会话切分。
+    #[must_use]
+    pub fn session_header_line(&self) -> String {
+        format!(
+            "{{\"schema\":\"yeban.ui.latency.session.v1\",\"session_id\":\"{}\",\"pid\":{},\"started_unix_ms\":{},\"app_version\":\"{}\",\"log_schema\":\"{}\"}}",
+            escape_json(&self.session_id),
+            std::process::id(),
+            self.session_started_unix_ms,
+            env!("CARGO_PKG_VERSION"),
+            LATENCY_LOG_SCHEMA,
+        )
     }
 
     /// 采样是否开启（`YEBAN_UI_TIMING=0/off/false/no` 关闭）。
@@ -472,18 +570,77 @@ impl TimingCore {
         budget_us: Option<u64>,
         defect: Option<LatencyDefectKind>,
     ) {
+        self.push_sample_full(
+            intern_operation(operation),
+            kind,
+            duration_us,
+            timestamp_us,
+            budget_us,
+            defect.is_some(),
+            defect,
+        );
+    }
+
+    /// 已编号操作的采样入环（`push_sample` 与 `emit_record` 的公共落点）。
+    /// `over_budget` 单独传参：采集器记录的超预算标记不总带缺陷码（例如输入到响应只超 p95）。
+    #[allow(clippy::too_many_arguments)]
+    fn push_sample_full(
+        &self,
+        operation: u8,
+        kind: SampleKind,
+        duration_us: u64,
+        timestamp_us: u64,
+        budget_us: Option<u64>,
+        over_budget: bool,
+        defect: Option<LatencyDefectKind>,
+    ) {
         if !self.enabled {
             return;
         }
         self.ring.push(Sample {
-            operation: intern_operation(operation),
+            operation,
             kind: kind as u8,
             timestamp_us,
             duration_us,
             budget_us: budget_us.unwrap_or(0),
-            over_budget: defect.is_some(),
+            over_budget,
             defect: DefectCode::from_kind(defect) as u8,
         });
+    }
+
+    /// 把一条采集器记录推入环形缓冲（`TimingCoreSink` 适配器的唯一入口）。
+    /// 记录的 `detail` 不进环形缓冲：输入到响应记录的到达时刻可由
+    /// `timestamp_us - duration_us` 还原；其余 `detail` 只作人阅读。
+    /// 只做原子写与一次短锁，不进实时音频线程、不落盘（落盘是后台线程的事）。
+    pub fn emit_record(&self, record: &LatencyLogRecord) {
+        let kind = SampleKind::from_record_kind(record.kind);
+        self.push_sample_full(
+            intern_operation(&record.operation),
+            kind,
+            record.duration_us,
+            record.timestamp_us,
+            record.budget_us,
+            record.over_budget,
+            record.defect,
+        );
+    }
+
+    /// 渲染通知器不可用时记一条零耗时 `frame.probe_unavailable` 样本。
+    /// 软件渲染器（`i-slint-renderer-software`）不实现 `set_rendering_notifier`，
+    /// 无 GPU 的 Windows 会落到它上面：此前安装失败只往 stderr 打印一行，
+    /// 日志里永远等不到任何 `frame` 样本却无从查证；此后失败本身也进日志。
+    pub fn record_frame_probe_unavailable(&self) {
+        if !self.enabled {
+            return;
+        }
+        self.push_sample(
+            "frame.probe_unavailable",
+            SampleKind::MainTask,
+            0,
+            monotonic_us(),
+            None,
+            None,
+        );
     }
 
     /// 记录一帧：绘制回调耗时 + 呈现时刻 + 距上一帧的间隔（第一帧无间隔）。
@@ -677,10 +834,21 @@ pub fn install_global() -> TimingGuard {
         .clone();
     let ring = Arc::clone(&core.ring);
     let path = core.log_path.clone();
+    let session_header = core.session_header_line();
+    // T-FIX-2015988：把输入延迟采集器的记录接进同一份 `ui-latency.log`。
+    // 此前 `attach_timing_core_sink` 全仓零调用，`InputResponseGuard` 的采样
+    // 只留在采集器内存里，随进程退出丢弃，日志里永远等不到 `input_response`。
+    global_latency_collector()
+        .lock()
+        .unwrap_or_else(|poisoned| {
+            eprintln!("yeban: ui-latency collector lock poisoned; recovering to attach sink");
+            poisoned.into_inner()
+        })
+        .attach_timing_core_sink(Box::new(TimingCoreSinkAdapter));
     let thread_stop = Arc::clone(&stop);
     let join = std::thread::Builder::new()
         .name("yeban-ui-timing".to_owned())
-        .spawn(move || flusher_loop(&ring, &path, &thread_stop))
+        .spawn(move || flusher_loop(&ring, &path, &thread_stop, session_header))
         .ok();
     let _ = FLUSHER_STARTED.set(());
     TimingGuard {
@@ -689,13 +857,33 @@ pub fn install_global() -> TimingGuard {
     }
 }
 
-fn flusher_loop(ring: &SampleRing, path: &std::path::Path, stop: &AtomicBool) {
+/// [`TimingCoreSink`] 的进程内适配器：把采集器的记录推入计时核心的环形缓冲，
+/// 随后台落盘线程写入同一份 `ui-latency.log`；只做原子写与一次短锁，不进实时音频线程。
+struct TimingCoreSinkAdapter;
+
+impl TimingCoreSink for TimingCoreSinkAdapter {
+    fn emit(&self, record: &LatencyLogRecord) {
+        global().emit_record(record);
+    }
+}
+
+fn flusher_loop(
+    ring: &SampleRing,
+    path: &std::path::Path,
+    stop: &AtomicBool,
+    session_header: String,
+) {
     let mut file = open_log(path);
     if file.is_none() {
         eprintln!(
             "[ui-timing] cannot open latency log {}; samples will only be aggregated in memory",
             path.display()
         );
+    }
+    // T-FIX-2015988：先写会话头（会话 id、进程 id、启动墙钟），多进程追加写同一文件时仍能按会话切分。
+    if let Some(file) = file.as_mut() {
+        let _ = writeln!(file, "{session_header}");
+        let _ = file.flush();
     }
     let mut aggregated: BTreeMap<u8, Vec<u64>> = BTreeMap::new();
     let mut last_summary = Instant::now();
@@ -815,6 +1003,17 @@ impl DefectCode {
             4 => Some(Self::LongTaskEvent),
             5 => Some(Self::LongTaskJank),
             6 => Some(Self::LongTaskDefect),
+            7 => Some(Self::InputResponseOverP95Budget),
+            8 => Some(Self::InputResponseOverP99Budget),
+            9 => Some(Self::FirstFeedbackExceeded),
+            10 => Some(Self::ProgressRefreshGapExceeded),
+            11 => Some(Self::MissingFirstFeedback),
+            12 => Some(Self::PhaseChangeDisplayExceeded),
+            13 => Some(Self::CancelConfirmExceeded),
+            14 => Some(Self::CancelWorkerStopExceeded),
+            15 => Some(Self::CancelCleanupExceeded),
+            16 => Some(Self::CancelIncompleteTimestamp),
+            17 => Some(Self::ClockInversion),
             _ => None,
         }
     }
@@ -977,6 +1176,9 @@ impl FrameProbe {
 }
 
 /// 在窗口上装 Slint 渲染通知器，采集绘制回调耗时与呈现时刻。
+/// 软件渲染器不支持通知器（`set_rendering_notifier` 返回 `Unsupported`）：
+/// 此时返回 `Err`，调用方须另记一条 `frame.probe_unavailable` 样本（见
+/// [`TimingCore::record_frame_probe_unavailable`]），不要静默接受零 `frame` 样本。
 pub fn install_frame_probe(
     window: &slint::Window,
     on_first_frame: Box<dyn FnOnce()>,
@@ -992,4 +1194,150 @@ pub fn install_frame_probe(
             }
         })
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod ui_timing_tests {
+    use super::*;
+    use crate::ui_latency::BUDGET_INPUT_P95_US;
+
+    #[test]
+    fn long_task_boundaries_match_8_50_200_ms() {
+        assert_eq!(classify_long_task(7_999), LongTaskLevel::None);
+        assert_eq!(classify_long_task(8_000), LongTaskLevel::Event);
+        assert_eq!(classify_long_task(49_999), LongTaskLevel::Event);
+        assert_eq!(classify_long_task(50_000), LongTaskLevel::Jank);
+        assert_eq!(classify_long_task(199_999), LongTaskLevel::Jank);
+        assert_eq!(classify_long_task(200_000), LongTaskLevel::Defect);
+    }
+
+    #[test]
+    fn ring_push_drain_roundtrip_keeps_order() {
+        let ring = SampleRing::new(8);
+        for index in 0..3_u64 {
+            ring.push(Sample {
+                operation: 1,
+                kind: SampleKind::Heartbeat as u8,
+                timestamp_us: 10 + index,
+                duration_us: 100 + index,
+                budget_us: HEARTBEAT_BUDGET_US,
+                over_budget: false,
+                defect: 0,
+            });
+        }
+        let mut out = Vec::new();
+        ring.drain_into(&mut out);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0].duration_us, 100);
+        assert_eq!(out[1].duration_us, 101);
+        assert_eq!(out[2].duration_us, 102);
+        out.clear();
+        ring.drain_into(&mut out);
+        assert!(out.is_empty(), "second drain must be empty");
+    }
+
+    #[test]
+    fn emit_record_forwards_input_response_with_budget_flag() {
+        // T-FIX-2015988 回归：只超 p95、不带缺陷码的输入响应记录，超预算标记不得在入环时丢掉。
+        let core = TimingCore::new();
+        let record = LatencyLogRecord {
+            schema: LATENCY_LOG_SCHEMA,
+            kind: LatencyRecordKind::InputResponse,
+            operation: "transport-play".to_owned(),
+            timestamp_us: 1_000_000,
+            duration_us: 68_426,
+            budget_us: Some(BUDGET_INPUT_P95_US),
+            over_budget: true,
+            defect: None,
+            detail: "arrival=931574us rendered=1000000us".to_owned(),
+        };
+        core.emit_record(&record);
+        let mut samples = Vec::new();
+        core.ring.drain_into(&mut samples);
+        assert_eq!(samples.len(), 1, "exactly one sample must be pushed");
+        let sample = samples[0];
+        assert_eq!(
+            SampleKind::from_code(sample.kind),
+            Some(SampleKind::InputResponse)
+        );
+        assert_eq!(sample.duration_us, 68_426);
+        assert_eq!(sample.timestamp_us, 1_000_000);
+        assert!(sample.over_budget, "over-budget flag must survive the ring");
+        assert_eq!(operation_name(sample.operation), "transport-play");
+    }
+
+    #[test]
+    fn emit_record_forwards_defect_kind() {
+        let core = TimingCore::new();
+        let record = LatencyLogRecord {
+            schema: LATENCY_LOG_SCHEMA,
+            kind: LatencyRecordKind::Defect,
+            operation: "transport-play".to_owned(),
+            timestamp_us: 2_000_000,
+            duration_us: 120_000,
+            budget_us: Some(BUDGET_INPUT_P95_US),
+            over_budget: true,
+            defect: Some(LatencyDefectKind::InputResponseOverP99Budget),
+            detail: "input-to-response 120000us exceeded p99 budget".to_owned(),
+        };
+        core.emit_record(&record);
+        let mut samples = Vec::new();
+        core.ring.drain_into(&mut samples);
+        assert_eq!(samples.len(), 1);
+        assert_eq!(
+            SampleKind::from_code(samples[0].kind),
+            Some(SampleKind::Defect)
+        );
+        assert_eq!(
+            DefectCode::from_u8(samples[0].defect).and_then(DefectCode::to_kind),
+            Some(LatencyDefectKind::InputResponseOverP99Budget)
+        );
+    }
+
+    #[test]
+    fn session_header_line_carries_session_and_start() {
+        let core = TimingCore::new();
+        let line = core.session_header_line();
+        assert!(
+            line.contains("\"schema\":\"yeban.ui.latency.session.v1\""),
+            "{line}"
+        );
+        assert!(line.contains(&core.session_id), "{line}");
+        assert!(line.contains("\"pid\":"), "{line}");
+        assert!(line.contains("\"started_unix_ms\":"), "{line}");
+    }
+
+    #[test]
+    fn frame_probe_unavailable_leaves_a_marker_sample() {
+        let core = TimingCore::new();
+        core.record_frame_probe_unavailable();
+        let mut samples = Vec::new();
+        core.ring.drain_into(&mut samples);
+        assert_eq!(samples.len(), 1);
+        assert_eq!(
+            operation_name(samples[0].operation),
+            "frame.probe_unavailable"
+        );
+        assert_eq!(
+            SampleKind::from_code(samples[0].kind),
+            Some(SampleKind::MainTask)
+        );
+    }
+
+    #[test]
+    fn timing_scope_drop_records_main_task() {
+        let operation = "test.scope.drop";
+        {
+            let _scope = TimingScope::new(operation);
+        }
+        let mut samples = Vec::new();
+        global().ring.drain_into(&mut samples);
+        assert!(
+            samples
+                .iter()
+                .any(|sample| operation_name(sample.operation) == operation
+                    && SampleKind::from_code(sample.kind) == Some(SampleKind::MainTask)),
+            "dropping a TimingScope must record one main_task sample"
+        );
+    }
 }

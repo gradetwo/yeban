@@ -933,3 +933,49 @@ impl Drop for InputResponseGuard {
         record_global_input_response(&self.operation, self.arrival_us, monotonic_us());
     }
 }
+
+#[cfg(test)]
+mod ui_latency_sink_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// 只录不落盘的测试接收器：验证采集器确实把记录递给挂接的 sink。
+    struct RecordingSink {
+        records: Arc<Mutex<Vec<LatencyLogRecord>>>,
+    }
+
+    impl TimingCoreSink for RecordingSink {
+        fn emit(&self, record: &LatencyLogRecord) {
+            self.records.lock().unwrap().push(record.clone());
+        }
+    }
+
+    #[test]
+    fn attached_sink_receives_input_response_records() {
+        // T-FIX-2015988 回归：sink 挂接后，输入响应采样必须递到接收器；
+        // 此前 `attach_timing_core_sink` 全仓零调用，采样只留在内存里。
+        let seen: Arc<Mutex<Vec<LatencyLogRecord>>> = Arc::new(Mutex::new(Vec::new()));
+        let mut collector = UiLatencyCollector::new();
+        collector.attach_timing_core_sink(Box::new(RecordingSink {
+            records: Arc::clone(&seen),
+        }));
+        let _ = collector.record_input_response("transport-play", 100, 1_100);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1, "sink must receive exactly one record");
+        assert_eq!(seen[0].kind, LatencyRecordKind::InputResponse);
+        assert_eq!(seen[0].operation, "transport-play");
+        assert_eq!(seen[0].duration_us, 1_000);
+        assert_eq!(seen[0].timestamp_us, 1_100);
+    }
+
+    #[test]
+    fn unattached_collector_keeps_records_in_memory_only() {
+        let mut collector = UiLatencyCollector::new();
+        let _ = collector.record_input_response("transport-play", 100, 1_100);
+        assert_eq!(collector.records().len(), 1);
+        assert_eq!(
+            collector.records()[0].kind,
+            LatencyRecordKind::InputResponse
+        );
+    }
+}

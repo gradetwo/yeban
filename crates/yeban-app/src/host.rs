@@ -15483,6 +15483,9 @@ pub fn wire_keys(
     });
     ui.on_key_action(move |text, shift, ctrl, alt, meta| -> bool {
         let ui = upgrade_ui!(weak, false);
+        // T-FIX-2015988：键盘输入派发入口的 RAII 计时。按键解析与动作执行都在主线程，
+        // 长任务此前只以心跳样本出现、无法归属；此后整段派发留一条 `main_task` 样本。
+        let _input_scope = crate::ui_timing::TimingScope::new("input.key_action");
         let key = match LogicalKey::from_text(text.as_str()) {
             Some(key) => key,
             None => {
@@ -31598,6 +31601,9 @@ fn apply_action(
     context: Option<&mut EngineCommandContext<'_>>,
     action: Action,
 ) -> bool {
+    // T-FIX-2015988：Action 执行入口的 RAII 计时。主线程长任务此前只有心跳样本，
+    // 68 ms 级长任务无法归属到具体操作；此后每次动作都留一条 `main_task` 样本。
+    let _action_scope = crate::ui_timing::TimingScope::new(action.timing_name());
     if !action_has_implementation(action) {
         return false;
     }

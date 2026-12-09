@@ -345,6 +345,9 @@ fn run_gui(
     ) {
         eprintln!("[ui-timing] frame probe unavailable: {error}");
         eprintln!("[startup-timing] first_frame=unavailable ({error})");
+        // T-FIX-2015988：探针装不上也记进 `ui-latency.log`。软件渲染器不支持通知器，
+        // 此前失败只往 stderr 打印一行，日志里永远等不到 `frame` 样本却无从查证。
+        yeban_app::ui_timing::global().record_frame_probe_unavailable();
     }
 
     let stored_theme = yeban_app::settings::load().theme;

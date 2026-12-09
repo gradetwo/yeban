@@ -823,6 +823,73 @@ pub enum Action {
     VerticalZoomOut,
 }
 
+impl Action {
+    /// 计时操作名（`T-FIX-2015988`）：`apply_action` 入口的
+    /// [`crate::ui_timing::TimingScope`] 用它作 `main_task` 样本的操作名。
+    /// 穷尽匹配：新增变体时编译器会强制先补名字，名字不得在别处再写第二份。
+    #[must_use]
+    pub const fn timing_name(self) -> &'static str {
+        match self {
+            Self::PlayPause => "action.play_pause",
+            Self::ResumeFromCursor => "action.resume_from_cursor",
+            Self::GoToBeginning => "action.go_to_beginning",
+            Self::ToggleView => "action.toggle_view",
+            Self::ShowView(_) => "action.show_view",
+            Self::SelectConsoleTab { .. } => "action.select_console_tab",
+            Self::Undo => "action.undo",
+            Self::Redo => "action.redo",
+            Self::OpenTimeMachine => "action.open_time_machine",
+            Self::OpenCommandPalette => "action.open_command_palette",
+            Self::Duplicate => "action.duplicate",
+            Self::CopyClipboard => "action.copy_clipboard",
+            Self::PasteClipboard => "action.paste_clipboard",
+            Self::CutClipboard => "action.cut_clipboard",
+            Self::SaveProject => "action.save_project",
+            Self::SaveProjectAs => "action.save_project_as",
+            Self::OpenProject => "action.open_project",
+            Self::ToggleRecord => "action.toggle_record",
+            Self::DeleteSelection => "action.delete_selection",
+            Self::SelectAllNotes => "action.select_all_notes",
+            Self::NudgeSelection { .. } => "action.nudge_selection",
+            Self::ResizeSelectionDuration { .. } => "action.resize_selection_duration",
+            Self::NudgeClipMs { .. } => "action.nudge_clip_ms",
+            Self::NudgeMixerChannel { .. } => "action.nudge_mixer_channel",
+            Self::ToggleTrackMute => "action.toggle_track_mute",
+            Self::ToggleTrackSolo => "action.toggle_track_solo",
+            Self::ToggleClipMute => "action.toggle_clip_mute",
+            Self::TogglePencilTool => "action.toggle_pencil_tool",
+            Self::FocusSidebarSearch => "action.focus_sidebar_search",
+            Self::ZoomToSelection => "action.zoom_to_selection",
+            Self::ZoomToFit => "action.zoom_to_fit",
+            Self::ToggleConsoleMaximize => "action.toggle_console_maximize",
+            Self::ToggleAiDrawer => "action.toggle_ai_drawer",
+            Self::SelectTrackBy(_) => "action.select_track_by",
+            Self::MoveSelectedTrackBy(_) => "action.move_selected_track_by",
+            Self::SelectTool(_) => "action.select_tool",
+            Self::AcceptAiSuggestion => "action.accept_ai_suggestion",
+            Self::ToggleMetronome => "action.toggle_metronome",
+            Self::ToggleCountIn => "action.toggle_count_in",
+            Self::Cancel => "action.cancel",
+            Self::AuditionMain => "action.audition_main",
+            Self::AuditionProposal => "action.audition_proposal",
+            Self::NewProject => "action.new_project",
+            Self::NewTrack => "action.new_track",
+            Self::BeginTrackRename => "action.begin_track_rename",
+            Self::OpenTrackContextMenu => "action.open_track_context_menu",
+            Self::SplitAtPlayhead => "action.split_at_playhead",
+            Self::ToggleMixer => "action.toggle_mixer",
+            Self::ToggleEditor => "action.toggle_editor",
+            Self::ToggleBrowser => "action.toggle_browser",
+            Self::ToggleAutomation => "action.toggle_automation",
+            Self::ToggleCycle => "action.toggle_cycle",
+            Self::ZoomIn => "action.zoom_in",
+            Self::ZoomOut => "action.zoom_out",
+            Self::VerticalZoomIn => "action.vertical_zoom_in",
+            Self::VerticalZoomOut => "action.vertical_zoom_out",
+        }
+    }
+}
+
 /// 一次按键的处置结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolution {
@@ -1089,5 +1156,49 @@ impl InputContext {
 impl Default for InputContext {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod action_timing_name_tests {
+    use super::{Action, Tool};
+
+    #[test]
+    fn timing_names_are_stable_and_prefixed() {
+        assert_eq!(Action::PlayPause.timing_name(), "action.play_pause");
+        assert_eq!(
+            Action::PasteClipboard.timing_name(),
+            "action.paste_clipboard"
+        );
+        assert_eq!(Action::Undo.timing_name(), "action.undo");
+        assert_eq!(
+            Action::SelectTool(Tool::Select).timing_name(),
+            "action.select_tool"
+        );
+        assert_eq!(
+            Action::SelectConsoleTab { index: 3 }.timing_name(),
+            "action.select_console_tab"
+        );
+        assert_eq!(
+            Action::SelectTrackBy(-1).timing_name(),
+            "action.select_track_by"
+        );
+    }
+
+    #[test]
+    fn timing_names_start_with_action_prefix() {
+        // 穷尽匹配由编译器保证；这里只抽查前缀约定，防止手写名字漏前缀。
+        for action in [
+            Action::PlayPause,
+            Action::ToggleMetronome,
+            Action::ZoomToFit,
+            Action::Cancel,
+        ] {
+            assert!(
+                action.timing_name().starts_with("action."),
+                "{}",
+                action.timing_name()
+            );
+        }
     }
 }
