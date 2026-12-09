@@ -151,11 +151,6 @@ fn lengths(values: &[f32]) -> ModelRc<f32> {
     ModelRc::new(VecModel::from(values.to_vec()))
 }
 
-/// `[int]` 属性 ← `&[i32]`（T-FIX-106 的下载行百分比与状态种类数组）。
-fn ints(values: &[i32]) -> ModelRc<i32> {
-    ModelRc::new(VecModel::from(values.to_vec()))
-}
-
 /// `[bool]` 属性 ← `&[bool]`（过载锁存：`track-meter-overs`）。
 fn booleans(values: &[bool]) -> ModelRc<bool> {
     ModelRc::new(VecModel::from(values.to_vec()))
@@ -25227,9 +25222,29 @@ fn ui_sound_installed_library_ids(ui: &MainWindow) -> Vec<String> {
         .collect()
 }
 
-/// 这件内置音源**此刻能不能直接用**（与救援面板同一条判据：`resolve_sampler_path` 解得开）。
+/// 这件内置音源**此刻能不能直接用**（复用短 TTL 批量索引缓存，O(1) 查表）。
 fn builtin_pack_usable(pack_id: &str) -> bool {
-    crate::missing_sounds::installed_path(pack_id, crate::sfz_load::SfzRoots::none()).is_some()
+    crate::missing_sounds::is_builtin_pack_usable(pack_id)
+}
+
+/// 大小写不敏感子串匹配（ASCII 路径零堆分配，非 ASCII 回退 `to_lowercase`）。
+fn contains_case_insensitive(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        let h = haystack.as_bytes();
+        let n = needle_lower.as_bytes();
+        if n.len() > h.len() {
+            return false;
+        }
+        return h.windows(n.len()).any(|w| {
+            w.iter()
+                .zip(n.iter())
+                .all(|(&a, &b)| a.to_ascii_lowercase() == b)
+        });
+    }
+    haystack.to_lowercase().contains(needle_lower)
 }
 
 /// 把一份目录写进界面（唯一写 `sound-pack-*` 的地方），并把目录态
@@ -25250,11 +25265,12 @@ fn publish_sound_row_states(
         return;
     }
     let roots = crate::sound_library::SoundRoots::production();
+    let staged_map = crate::sound_library::staged_part_lens(&roots);
     let mut labels = Vec::with_capacity(ids.len());
     let mut percents = Vec::with_capacity(ids.len());
     let mut kinds = Vec::with_capacity(ids.len());
     for id in &ids {
-        let staged = crate::sound_library::staged_part_len(&roots, id);
+        let staged = staged_map.get(id.as_str()).copied().unwrap_or(0);
         match crate::sound_library::project_row_state(
             id,
             active_pack_id,
@@ -25280,9 +25296,15 @@ fn publish_sound_row_states(
             }
         }
     }
-    ui.set_sound_pack_row_labels(strings(&labels));
-    ui.set_sound_pack_row_percents(ints(&percents));
-    ui.set_sound_pack_row_kinds(ints(&kinds));
+    write_strings_if_changed(ui.get_sound_pack_row_labels(), &labels, |model| {
+        ui.set_sound_pack_row_labels(model);
+    });
+    write_slice_if_changed(ui.get_sound_pack_row_percents(), &percents, |model| {
+        ui.set_sound_pack_row_percents(model);
+    });
+    write_slice_if_changed(ui.get_sound_pack_row_kinds(), &kinds, |model| {
+        ui.set_sound_pack_row_kinds(model);
+    });
 }
 
 /// 一位不动（否则清空搜索框就"丢包"了）。
@@ -25295,21 +25317,25 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
     let mut descriptions = Vec::with_capacity(catalog.packs.len());
     let mut installed_flags = Vec::with_capacity(catalog.packs.len());
     let installed_ids = ui_sound_installed_library_ids(ui);
+    let installed_user_ids: std::collections::HashSet<&str> = installed_ids
+        .iter()
+        .filter_map(|id| id.strip_prefix("user:"))
+        .collect();
+    let usable_builtin =
+        crate::missing_sounds::usable_builtin_pack_ids(crate::sfz_load::SfzRoots::none());
     let mut display: Vec<(&crate::sound_library::CatalogPack, bool)> =
         Vec::with_capacity(catalog.packs.len());
     for pack in &catalog.packs {
         if !needle.is_empty()
-            && !pack.id.to_lowercase().contains(&needle)
-            && !pack.name.to_lowercase().contains(&needle)
-            && !pack.version.to_lowercase().contains(&needle)
-            && !pack.description.to_lowercase().contains(&needle)
+            && !contains_case_insensitive(&pack.id, &needle)
+            && !contains_case_insensitive(&pack.name, &needle)
+            && !contains_case_insensitive(&pack.version, &needle)
+            && !contains_case_insensitive(&pack.description, &needle)
         {
             continue;
         }
-        let installed = builtin_pack_usable(&pack.id)
-            || installed_ids
-                .iter()
-                .any(|id| id == &format!("user:{}", pack.id));
+        let installed = usable_builtin.contains(pack.id.as_str())
+            || installed_user_ids.contains(pack.id.as_str());
         display.push((pack, installed));
     }
     display.sort_by_key(|(_, installed)| *installed);
@@ -25325,13 +25351,27 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
         descriptions.push(pack.description.clone());
         installed_flags.push(installed);
     }
-    ui.set_sound_pack_ids(strings(&ids));
-    ui.set_sound_pack_names(strings(&names));
-    ui.set_sound_pack_versions(strings(&versions));
-    ui.set_sound_pack_sizes(strings(&sizes));
-    ui.set_sound_pack_descriptions(strings(&descriptions));
-    ui.set_sound_pack_installed(booleans(&installed_flags));
-    ui.set_sound_catalog_state(1);
+    write_strings_if_changed(ui.get_sound_pack_ids(), &ids, |model| {
+        ui.set_sound_pack_ids(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_names(), &names, |model| {
+        ui.set_sound_pack_names(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_versions(), &versions, |model| {
+        ui.set_sound_pack_versions(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_sizes(), &sizes, |model| {
+        ui.set_sound_pack_sizes(model);
+    });
+    write_strings_if_changed(ui.get_sound_pack_descriptions(), &descriptions, |model| {
+        ui.set_sound_pack_descriptions(model);
+    });
+    write_slice_if_changed(ui.get_sound_pack_installed(), &installed_flags, |model| {
+        ui.set_sound_pack_installed(model);
+    });
+    set_val_if_changed(ui.get_sound_catalog_state(), 1, |v| {
+        ui.set_sound_catalog_state(v);
+    });
     publish_sound_row_states(ui, "", false, -1, 0, None);
 }
 
@@ -25359,6 +25399,7 @@ fn builtin_catalog() -> Result<crate::sound_library::Catalog, crate::sound_libra
 
 /// 只重算可下载列表的「已安装」标记（安装 / 删除后调用；目录本身
 fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
+    crate::missing_sounds::invalidate_usable_pack_cache();
     let ids: Vec<String> = ui
         .get_sound_pack_ids()
         .iter()
@@ -25368,16 +25409,19 @@ fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
         return;
     }
     let installed_ids = ui_sound_installed_library_ids(ui);
+    let installed_user_ids: std::collections::HashSet<&str> = installed_ids
+        .iter()
+        .filter_map(|id| id.strip_prefix("user:"))
+        .collect();
+    let usable_builtin =
+        crate::missing_sounds::usable_builtin_pack_ids(crate::sfz_load::SfzRoots::none());
     let flags: Vec<bool> = ids
         .iter()
-        .map(|id| {
-            builtin_pack_usable(id)
-                || installed_ids
-                    .iter()
-                    .any(|installed| installed == &format!("user:{id}"))
-        })
+        .map(|id| usable_builtin.contains(id.as_str()) || installed_user_ids.contains(id.as_str()))
         .collect();
-    ui.set_sound_pack_installed(booleans(&flags));
+    write_slice_if_changed(ui.get_sound_pack_installed(), &flags, |model| {
+        ui.set_sound_pack_installed(model);
+    });
 }
 
 /// `--no-default-features` 下没有 `yeban-mcp` 依赖边，预制库的领域函数不可用；
