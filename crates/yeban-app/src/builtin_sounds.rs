@@ -294,9 +294,16 @@ pub fn parse_manifest(text: &str) -> Result<Vec<BuiltinSound>, String> {
     }
     sounds.extend(community_extras());
     sounds.sort_by(|a, b| {
-        a.category
-            .cmp(&b.category)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        a.category.cmp(&b.category).then_with(|| {
+            if a.name.is_ascii() && b.name.is_ascii() {
+                a.name
+                    .bytes()
+                    .map(|byte| byte.to_ascii_lowercase())
+                    .cmp(b.name.bytes().map(|byte| byte.to_ascii_lowercase()))
+            } else {
+                a.name.to_lowercase().cmp(&b.name.to_lowercase())
+            }
+        })
     });
     Ok(sounds)
 }

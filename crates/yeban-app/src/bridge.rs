@@ -5371,6 +5371,29 @@ pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
 }
 
 /// ⭐ 左栏搜索框的**子串过滤**（大小写不敏感）—— 全仓唯一的一处匹配（任务单 `D-UI-14`）。
+/// 零分配大小写不敏感子串匹配（ASCII 字节滑窗快路径 + 非 ASCII 回退）。
+/// `needle_lower` 必须已转为小写。
+#[must_use]
+pub(crate) fn contains_case_insensitive(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        let h = haystack.as_bytes();
+        let n = needle_lower.as_bytes();
+        if n.len() > h.len() {
+            return false;
+        }
+        return h.windows(n.len()).any(|w| {
+            w.iter()
+                .zip(n.iter())
+                .all(|(&a, &b)| a.to_ascii_lowercase() == b)
+        });
+    }
+    haystack.to_lowercase().contains(needle_lower)
+}
+
+/// 按关键字过滤侧边栏分类内容（不区分大小写，空串原样返回）。
 #[must_use]
 pub fn filter_sidebar_content(
     content: &SidebarCategoryContent,
@@ -5383,7 +5406,7 @@ pub fn filter_sidebar_content(
     let items: Vec<String> = content
         .items
         .iter()
-        .filter(|name| name.to_lowercase().contains(&needle))
+        .filter(|name| contains_case_insensitive(name, &needle))
         .cloned()
         .collect();
     let empty_reason = if !items.is_empty() {
