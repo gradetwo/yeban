@@ -17640,6 +17640,7 @@ fn begin_startup_open(
     ui.set_startup_open_loading(true);
     ui.set_startup_open_progress(0.0);
     ui.set_startup_open_status("正在读取工程文件… 0%".into());
+    ui.set_startup_open_notice("".into());
     let worker_state = state.clone();
     let worker_weak = ui.as_weak();
     let options = crate::open::ProjectOpenOptions {
@@ -17736,6 +17737,12 @@ fn apply_startup_open_result(
             );
             ui.set_toast_is_error(true);
             ui.set_show_floating_toast(true);
+        }
+        // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
+        if ui.get_smart_download_open() {
+            ui.set_startup_open_notice(
+                crate::tr!("未打开：本次打开失败（缺失音源下载已取消）").into(),
+            );
         }
         let receipt = module_receipt(
             "startup-chooser",
@@ -20035,6 +20042,12 @@ fn apply_demo_sound_event(
                             format!("音源下载失败，且工程仍未打开：{message}；{open_error}").into(),
                         );
                     }
+                    // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
+                    if ui.get_smart_download_open() {
+                        ui.set_startup_open_notice(
+                            crate::tr!("未打开：本次打开失败（缺失音源下载已取消）").into(),
+                        );
+                    }
                     ui.set_toast_is_error(true);
                     ui.set_show_floating_toast(true);
                     let fields = module_error_fields("open-demo", &open_error);
@@ -20893,6 +20906,7 @@ fn wire_startup_chooser_with_scan(
         ui.set_module_status("".into());
         ui.set_module_status_text("".into());
         ui.set_module_status_succeeded(true);
+        ui.set_startup_open_notice("".into());
         close_startup_chooser(&ui);
     });
 
@@ -28758,6 +28772,7 @@ fn wire_sound_library_dialog_inner(
             }
             ui.set_smart_download_outcome("".into());
             ui.set_smart_download_outcome_is_error(false);
+            ui.set_startup_open_notice("".into());
             let started = start_pack_download_batch(&ui, &state, plan);
             ui.set_smart_download_running(started);
         });
@@ -28766,6 +28781,14 @@ fn wire_sound_library_dialog_inner(
         let ui = upgrade_ui!(weak);
         ui.set_smart_download_open(false);
         ui.set_smart_download_running(false);
+        // T-FIX-2015991：失败打开遗留的缺音源弹窗——取消后回启动选择器（demo 仍选中），
+        // 保留“未打开”提示，不弹 missing-sounds 对话框。成功打开后/会话中途的弹窗走原分支。
+        if !ui.get_startup_open_notice().is_empty() {
+            if !ui.get_startup_chooser_open() {
+                open_startup_chooser(&ui);
+            }
+            return;
+        }
         if ui.get_missing_row_count() > 0 {
             ui.set_missing_sounds_open(true);
             ui.invoke_focus_missing_sounds_dialog();

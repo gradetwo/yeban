@@ -4428,3 +4428,9 @@ msgstr "{} Audioclips übersprungen; Grund: {}"
 
 msgid "正在创建空工程…"
 msgstr "Leeres Projekt wird erstellt…"
+
+msgid "正在打开…"
+msgstr "Wird geöffnet…"
+
+msgid "未打开：本次打开失败（缺失音源下载已取消）"
+msgstr "Nicht geöffnet: Öffnen fehlgeschlagen (Download fehlender Sounds abgebrochen)"

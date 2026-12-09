@@ -1032,6 +1032,7 @@ export component MainWindow inherits Window {
     in-out property <bool> startup-creating: false;
     in-out property <float> startup-open-progress: 0.0;
     in-out property <string> startup-open-status: "";
+    in-out property <string> startup-open-notice: "";
     out property <int> startup-focused-control: startup-chooser-dialog.focused-control;
     in-out property <bool> startup-empty-selected: false;
     in-out property <bool> startup-details-open: false;
@@ -4154,6 +4155,7 @@ export component MainWindow inherits Window {
             creating: root.startup-creating;
             open-progress: root.startup-open-progress;
             open-status: root.startup-open-status;
+            open-notice: root.startup-open-notice;
             hidden-rows: root.startup-hidden-rows;
             scan-in-flight: root.startup-scan-in-flight;
             scan-warning: root.startup-scan-warning;

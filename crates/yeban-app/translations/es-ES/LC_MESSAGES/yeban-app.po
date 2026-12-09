@@ -4428,3 +4428,9 @@ msgstr "{} clips de audio omitidos; motivo: {}"
 
 msgid "正在创建空工程…"
 msgstr "Creando proyecto vacío…"
+
+msgid "正在打开…"
+msgstr "Abriendo…"
+
+msgid "未打开：本次打开失败（缺失音源下载已取消）"
+msgstr "No abierto: la apertura falló (descarga de sonidos faltantes cancelada)"
