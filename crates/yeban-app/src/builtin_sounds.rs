@@ -541,7 +541,7 @@ fn verify_extracted(
     })?;
     let files = files.saturating_sub(1);
     match scan_sfz(installed_root) {
-        SfzScan::Found => {}
+        SfzScan::Found(_) => {}
         SfzScan::Absent { seen } => {
             return Err(SoundError::BadArchive(format!(
                 "{} 装完已查 {seen} 条，里面没有任何 .sfz（这份归档不含 SFZ 乐器文件；\
@@ -581,10 +581,10 @@ fn verify_extracted(
 }
 
 /// 扫描 `.sfz` 的结论。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SfzScan {
-    /// 找到至少一个 `.sfz`。
-    Found,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SfzScan {
+    /// 找到的字典序首个 `.sfz`（先本层文件、再子目录，层内按路径排序）。
+    Found(PathBuf),
     /// 全部条目都看过，确实没有任何 `.sfz`（`seen` = 实际检查的条目数）。
     Absent { seen: usize },
     /// 条目数超过上限，**没查完**就停了（`seen` = 上限）。
@@ -594,12 +594,18 @@ enum SfzScan {
 /// 扫描条目上限（目录再深也不至于把安装线程卡死）。
 const SFZ_SCAN_LIMIT: usize = 4096;
 
-/// 递归找 `.sfz`，最多看 [`SFZ_SCAN_LIMIT`] 个条目。
-fn scan_sfz(root: &Path) -> SfzScan {
+/// 递归找字典序首个 `.sfz`，最多看 [`SFZ_SCAN_LIMIT`] 个条目。
+///
+/// 本层 `.sfz` 按路径排序后取首个，再按排序后的子目录顺序深入；
+/// `path.is_dir()` 跟随符号链接。超限返回 `Incomplete`，与真无 `.sfz`
+/// 的 `Absent` 区分，调用方不得静默当成成功。
+pub(crate) fn scan_sfz(root: &Path) -> SfzScan {
     let mut seen: usize = 0;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let entries = ok_or_continue!(std::fs::read_dir(&dir));
+        let mut files = Vec::new();
+        let mut children = Vec::new();
         for entry in entries.flatten() {
             seen += 1;
             if seen > SFZ_SCAN_LIMIT {
@@ -609,14 +615,20 @@ fn scan_sfz(root: &Path) -> SfzScan {
             }
             let path = entry.path();
             if path.is_dir() {
-                stack.push(path);
+                children.push(path);
             } else if path
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("sfz"))
             {
-                return SfzScan::Found;
+                files.push(path);
             }
         }
+        files.sort();
+        if let Some(path) = files.into_iter().next() {
+            return SfzScan::Found(path);
+        }
+        children.sort();
+        stack.extend(children.into_iter().rev());
     }
     SfzScan::Absent { seen }
 }
@@ -648,6 +660,41 @@ fn count_files_and_bytes(
 #[cfg(test)]
 mod install_progress_tests {
     use super::*;
+
+    #[test]
+    fn scan_sfz_prefers_lexicographically_first_in_root() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let programs = temp.path().join("Programs");
+        std::fs::create_dir_all(&programs).expect("mkdir");
+        std::fs::write(temp.path().join("Zebra.sfz"), "// z\n").expect("write");
+        std::fs::write(temp.path().join("Alpha.sfz"), "// a\n").expect("write");
+        std::fs::write(programs.join("Piano.sfz"), "// p\n").expect("write");
+        assert_eq!(
+            scan_sfz(temp.path()),
+            SfzScan::Found(temp.path().join("Alpha.sfz"))
+        );
+    }
+
+    #[test]
+    fn scan_sfz_visits_sibling_dirs_in_lexicographic_order() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        for dir in ["Beta", "Alpha"] {
+            let sub = temp.path().join(dir);
+            std::fs::create_dir_all(&sub).expect("mkdir");
+            std::fs::write(sub.join("Keys.sfz"), "// k\n").expect("write");
+        }
+        assert_eq!(
+            scan_sfz(temp.path()),
+            SfzScan::Found(temp.path().join("Alpha").join("Keys.sfz"))
+        );
+    }
+
+    #[test]
+    fn scan_sfz_without_sfz_is_absent_not_found() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        std::fs::write(temp.path().join("readme.txt"), "x").expect("write");
+        assert!(matches!(scan_sfz(temp.path()), SfzScan::Absent { .. }));
+    }
 
     fn fixture_sound(files: u64, bytes: u64) -> BuiltinSound {
         BuiltinSound {

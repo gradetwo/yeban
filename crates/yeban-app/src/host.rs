@@ -30496,7 +30496,8 @@ fn wire_sound_library_dialog_inner(
         let weak = ui.as_weak();
         let port = port.clone();
         let last_catalog = last_catalog.clone();
-        ui.on_sound_library_use_pack(move |pack_id| {
+        let last_installed = last_installed.clone();
+        ui.on_sound_library_use_pack(move |pack_id, from_installed| {
             let ui = upgrade_ui!(weak);
             let Some(port) = port.clone() else {
                 ui.set_sound_library_status(
@@ -30516,17 +30517,28 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(true);
                 return;
             };
-            let pack_name = last_catalog
-                .borrow()
-                .as_ref()
-                .and_then(|catalog| {
-                    catalog
-                        .packs
-                        .iter()
-                        .find(|pack| pack.id == pack_id.as_str())
-                        .map(|pack| pack.name.clone())
-                })
-                .unwrap_or_else(|| pack_id.to_string());
+            // 已装行：location 是目录，解析首个 .sfz 放工作线程（见下）；
+            // 行不在快照里时 installed_root 为 None，走 Incomplete 状态行。
+            let (pack_name, installed_root) = if from_installed {
+                match cached_installed_library(&last_installed, pack_id.as_str()) {
+                    Some((name, root)) if !name.is_empty() => (name, Some(root)),
+                    Some((_, root)) => (pack_id.to_string(), Some(root)),
+                    None => (pack_id.to_string(), None),
+                }
+            } else {
+                let name = last_catalog
+                    .borrow()
+                    .as_ref()
+                    .and_then(|catalog| {
+                        catalog
+                            .packs
+                            .iter()
+                            .find(|pack| pack.id == pack_id.as_str())
+                            .map(|pack| pack.name.clone())
+                    })
+                    .unwrap_or_else(|| pack_id.to_string());
+                (name, None)
+            };
             static USE_PACK_GEN: std::sync::atomic::AtomicU64 =
                 std::sync::atomic::AtomicU64::new(0);
             thread_local! {
@@ -30540,10 +30552,20 @@ fn wire_sound_library_dialog_inner(
             let pack_id_str = pack_id.to_string();
             let weak_done = weak.clone();
             std::thread::spawn(move || {
-                let found = crate::missing_sounds::installed_path(
-                    pack_id_str.as_str(),
-                    crate::sfz_load::SfzRoots::none(),
-                );
+                let found = if from_installed {
+                    installed_root.and_then(|root| match crate::builtin_sounds::scan_sfz(&root) {
+                        crate::builtin_sounds::SfzScan::Found(path) => {
+                            Some(path.to_string_lossy().into_owned())
+                        }
+                        crate::builtin_sounds::SfzScan::Absent { .. }
+                        | crate::builtin_sounds::SfzScan::Incomplete { .. } => None,
+                    })
+                } else {
+                    crate::missing_sounds::installed_path(
+                        pack_id_str.as_str(),
+                        crate::sfz_load::SfzRoots::none(),
+                    )
+                };
                 let _ = weak_done.upgrade_in_event_loop(move |ui| {
                     if USE_PACK_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
                         return;

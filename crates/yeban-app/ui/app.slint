@@ -1446,7 +1446,7 @@ export component MainWindow inherits Window {
     callback sound-library-pause-download();
     callback sound-library-resume-download(string);
     callback sound-library-cancel-pack-download(string);
-    callback sound-library-use-pack(string);
+    callback sound-library-use-pack(string, bool);
     callback missing-swap-suggested(int, string, string);
     callback missing-pick-local-sfz(int);
     callback missing-retry(int);
@@ -4377,7 +4377,7 @@ export component MainWindow inherits Window {
             pause-download => { root.sound-library-pause-download(); }
             resume-download(id) => { root.sound-library-resume-download(id); }
             cancel-pack-download(id) => { root.sound-library-cancel-pack-download(id); }
-            use-pack(id) => { root.sound-library-use-pack(id); }
+            use-pack(id, from-installed) => { root.sound-library-use-pack(id, from-installed); }
         }
 
         if root.ai-drawer-open : Rectangle {

@@ -924,6 +924,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("sound-library-resume-button", Button, "继续下载（从断点续传）"),
                 ("sound-library-cancel-button", Button, "取消下载（删除断点）"),
                 ("sound-library-use-button", Button, "用这件音源到当前轨"),
+                ("sound-library-use-installed-button", Button, "已装音源用到当前轨"),
                 ("sound-library-search-input", TextInput, "搜索音源输入框"),
                 ("sound-library-download-all-button", Button, "下载全部内置音源"),
             ],

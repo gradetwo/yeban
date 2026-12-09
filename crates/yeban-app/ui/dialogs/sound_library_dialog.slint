@@ -48,7 +48,7 @@ export component SoundLibraryDialog inherits Rectangle {
     callback pause-download();
     callback resume-download(string);
     callback cancel-pack-download(string);
-    callback use-pack(string);
+    callback use-pack(string, bool);
 
     property <length> list-w: Math.min(820px, root.width - 32px) - 48px;
     property <bool> retry-shown: root.status-is-error && root.retry-pack-id != "";
@@ -231,7 +231,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     UiText {
                         x: 210px;
                         y: 0;
-                        width: root.list-w - 480px;
+                        width: root.list-w - 568px;
                         height: parent.height;
                         text: root.installed-locations[i];
                         color: Tokens.ink-2;
@@ -240,7 +240,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
 
                     if root.installed-scan-failed[i] : UiText {
-                        x: root.list-w - 262px;
+                        x: root.list-w - 358px;
                         y: 1px;
                         width: 72px;
                         height: 18px;
@@ -251,7 +251,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         overflow: elide;
                     }
                     if root.installed-scan-failed[i] : UiText {
-                        x: root.list-w - 262px;
+                        x: root.list-w - 358px;
                         y: 19px;
                         width: 72px;
                         height: 18px;
@@ -263,7 +263,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     }
 
                     if !root.installed-scan-failed[i] : UiText {
-                        x: root.list-w - 262px;
+                        x: root.list-w - 358px;
                         y: 0;
                         width: 72px;
                         height: parent.height;
@@ -272,6 +272,61 @@ export component SoundLibraryDialog inherits Rectangle {
                         font-size: Tokens.font-size-xs;
                         horizontal-alignment: right;
                         overflow: elide;
+                    }
+
+
+                    if root.confirm-delete-id != root.installed-ids[i] : Rectangle {
+                        x: root.list-w - 278px;
+                        y: 8px;
+                        width: 84px;
+                        height: 28px;
+                        background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                        border-radius: Tokens.radius-sm;
+                        border-width: row-installed-use-focus.has-focus ? 2px : 1px;
+                        border-color: row-installed-use-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
+                        accessible-role: button;
+                        property <string> row-suffix: "-" + i;
+                        accessible-id: "sound-library-use-installed-button" + self.row-suffix;
+                        accessible-label: @tr("用这件音源到当前轨");
+                        accessible-action-default => { if (root.focused-row-slot == 100 + i * 10 + 7) { root.focus-first-control(); } root.use-pack(root.installed-ids[i], true); }
+
+                        row-installed-use-focus := FocusScope {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            focus-on-click: false;
+                            focus-gained(reason) => { root.focused-row-slot = 100 + i * 10 + 7; }
+                            focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 7) { root.focused-row-slot = -1; } }
+                            key-pressed(event) => {
+                                if (event.text == Key.Return || event.text == Key.Space) {
+                                    root.focus-first-control();
+                                    root.use-pack(root.installed-ids[i], true);
+                                    accept
+                                } else {
+                                    reject
+                                }
+                            }
+                        }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("用到当前轨");
+                            color: Tokens.gold-bright;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { if (root.focused-row-slot == 100 + i * 10 + 7) { root.focus-first-control(); } root.use-pack(root.installed-ids[i], true); }
+                        }
                     }
 
                     if !root.installed-deletable[i] : UiText {
@@ -945,7 +1000,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         property <string> row-suffix: "-" + i;
                         accessible-id: "sound-library-use-button" + self.row-suffix;
                         accessible-label: @tr("用这件音源到当前轨");
-                        accessible-action-default => { root.use-pack(root.pack-ids[i]); }
+                        accessible-action-default => { root.use-pack(root.pack-ids[i], false); }
 
                         row-use-focus := FocusScope {
                             x: 0;
@@ -957,7 +1012,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             focus-lost(reason) => { if (root.focused-row-slot == 400 + i * 10 + 0) { root.focused-row-slot = -1; } }
                             key-pressed(event) => {
                                 if (event.text == Key.Return || event.text == Key.Space) {
-                                    root.use-pack(root.pack-ids[i]);
+                                    root.use-pack(root.pack-ids[i], false);
                                     accept
                                 } else {
                                     reject
@@ -981,7 +1036,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             mouse-cursor: MouseCursor.pointer;
                             width: parent.width;
                             height: parent.height;
-                            clicked => { root.use-pack(root.pack-ids[i]); }
+                            clicked => { root.use-pack(root.pack-ids[i], false); }
                         }
                     }
 
