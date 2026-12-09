@@ -675,3 +675,12 @@ SFZ Doctor 体检读数、SFZ Doctor 拒绝回调与记录损坏提示、音源�
 
 读数是宿主注入的 `open-project-status`（`accessible-value` 与可见文本同源），
 不新增可翻译的进度模板；取消只上抛 `cancel-open-project`，不新增第二份实现。
+
+## 25. 删除按钮与视觉差异图例的「删除」语境拆分（T-FIX-2016040，2026-12-09）
+
+- 问题：`msgid "删除"` 被动作按钮与状态图例共用。Sound Library Manager 已装音源行的删除按钮（`ui/dialogs/sound_library_dialog.slint:327`，点击进入删除确认）英文显示过去式 `Removed`，像已完成的状态标签；同词还出现在预制库删除按钮（`preset_library.slint:572/580`）与模板删除按钮（`template_chooser.slint:354`）。图例处（`musical_pr_drawer.slint:136`，与 `+ 新增` / `↑ 微调` 并列、颜色 `diff-removed`）用 `Removed` 是正确的。
+- 拆分：词表是单键表、无 msgctxt（见本文件 §1 与各 `.po` 头注），同一中文源串无法承载两种英文语义，故按钮侧改用新源串 `移除`，图例侧保留 `删除`。三处按钮的中文显示由 `删除` 变为 `移除`（源语言显示即 msgid）；图例中文不变。
+- 新 `msgid "移除"` 八语译文：en `Remove`、de `Löschen`、es `Eliminar`、fr `Supprimer`、ja `削除`、ko `삭제`、pt `Excluir`、ru `Удалить`。译法取仓内既有动作词（`删除音源库` 的 de `löschen` / es `Eliminar` / fr `Supprimer` / pt `Excluir` / ru `Удалить`；`Remove Device {}` 等的 en `Remove`）。
+- 旧 `msgid "删除"` 八语译文原样保留（en `Removed`、de `Entfernt`、es `Eliminado`、fr `Supprimé`、ja `削除`、ko `삭제`、pt `Removido`、ru `Удалено`），现仅图例一处使用。
+- 校验：`.po` 解析 + 八份 msgid 集相等 + 零空译 + 源码 `@tr`/`tr!` 集对账（`deliver-T-FIX-2016040/verify-i18n.py`，日志 `verify-i18n.log`）。对账发现与本单无关的既有缺口：`ddae6934a`（T-FIX-2014247 自动化泳道折叠）新增的 7 条 `@tr`（`展开/折叠泳道` 等）未同步进 `.po`，另有 39 条 `.po` 词条在 `yeban-app/ui|src` 的提取范围内无对应源码调用点——两项均为活尖端既有状态，本单未动相关文件，未改动；另行立单处理。
+- 编号说明：本节按活尖端 `f38749a79` 的 §24 之后占 §25；T-FIX-2015985 交付物中亦有一份 §25（未合入），若其先合入，本节按合入顺序 renumber。

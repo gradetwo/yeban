@@ -569,7 +569,7 @@ export component PresetLibraryDialog inherits Rectangle {
                         border-color: Tokens.record-red;
                         accessible-role: button;
                         accessible-id: "preset-delete-" + row-index;
-                        accessible-label: row.name + " · " + @tr("删除");
+                        accessible-label: row.name + " · " + @tr("移除");
                         accessible-action-default => { root.delete-preset(row.id); }
 
                         UiText {
@@ -577,7 +577,7 @@ export component PresetLibraryDialog inherits Rectangle {
                             y: 0;
                             width: parent.width;
                             height: parent.height;
-                            text: @tr("删除");
+                            text: @tr("移除");
                             color: Tokens.record-red;
                             font-size: Tokens.font-size-xs;
                             horizontal-alignment: center;
