@@ -479,6 +479,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("missing-sounds-panel", Region, "缺音源救援面板主体"),
                 ("missing-sounds-close-button", Button, "先不管，关掉"),
                 ("missing-sounds-later-button", Button, "先不管"),
+                ("missing-sounds-ignore-button", Button, "忽略，不再提醒"),
                 ("missing-sounds-candidate", Button, "换成或下载这件同类音源"),
                 ("missing-sounds-download-original", Button, "下载原音源"),
                 ("missing-sounds-copy-reasons", Button, "复制这条轨的完整缺样本原因"),

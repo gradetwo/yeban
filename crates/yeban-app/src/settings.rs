@@ -127,6 +127,8 @@ pub enum SaveFailureSubject {
     FollowMode,
     /// 智能下载缺失音源开关（`save_smart_download`，T-FIX-2005008）。
     SmartDownload,
+    /// 缺音源救援面板的「不再提醒」工程清单（T-FIX-2015929）。
+    MissingSoundsDismissal,
     /// 窗口布局（`store_layout`）。
     WindowLayout,
     /// 帮助状态折入（`help_state::load`）。
@@ -157,6 +159,9 @@ impl SaveFailureSubject {
             }
             Self::SmartDownload => {
                 crate::l9!(lang => "智能下载开关"; "Smart download"; "Téléchargement intelligent"; "Descarga inteligente"; "Download inteligente"; "スマートダウンロード"; "스마트 다운로드"; "Умная загрузка"; "Intelligenter Download")
+            }
+            Self::MissingSoundsDismissal => {
+                crate::l9!(lang => "缺音源提醒忽略清单"; "Missing-sound prompt ignore list"; "Liste d'ignorance des alertes de sons manquants"; "Lista de omisión de avisos de sonidos faltantes"; "Lista de ignorar avisos de sons ausentes"; "音源欠落通知の無視リスト"; "음원 누락 알림 무시 목록"; "Список игнорирования предупреждений об отсутствующих звуках"; "Ignorierliste für fehlende Sounds")
             }
             Self::Theme => {
                 crate::l9!(lang => "主题选择"; "Theme choice"; "Choix du thème"; "Selección de tema"; "Seleção de tema"; "テーマ選択"; "테마 선택"; "Выбор темы"; "Themenauswahl")
@@ -346,6 +351,9 @@ pub struct Settings {
     pub scroll_in_play: bool,
     /// T-FIX-2005008：打开工程发现缺失音源时，是否先弹「智能下载」对话框。
     pub smart_download: Option<bool>,
+    /// T-FIX-2015929：用户点过「忽略，不再提醒」的工程（规范化绝对路径）。
+    /// 只压掉**打开工程时自动弹出的救援面板**；轨道/检查器里的缺失标记与下载入口保留。
+    pub ignored_missing_sounds_projects: Vec<String>,
     /// T-FIX-2002209：插件扫描禁用/忽略表（本机配置，不进工程）。
     pub plugin_status: Vec<PluginStatusEntry>,
     /// ⭐ T-FIX-2005295：输入延迟补偿（毫秒，本机校准值，不进工程）。
@@ -401,6 +409,51 @@ impl PluginStatusEntry {
 
 /// 最近清单的上限：超出时从尾部（最旧）丢弃。
 pub const RECENT_PROJECTS_MAX: usize = 10;
+
+/// 「缺音源提醒不再弹出」工程清单上限（T-FIX-2015929）：
+/// 防止设置文件被大量临时工程无限撑大；超出时丢最旧的一条。
+pub const IGNORED_MISSING_SOUNDS_MAX: usize = 32;
+
+/// 缺音源提醒忽略清单的工程身份：复用最近清单的规范化绝对路径口径。
+fn missing_sounds_project_identity(path: &std::path::Path) -> String {
+    recent_project_identity(path).to_string_lossy().into_owned()
+}
+
+/// 这个工程的缺音源救援面板是否已被用户「不再提醒」（T-FIX-2015929）。
+#[must_use]
+pub fn is_missing_sounds_ignored(path: &std::path::Path) -> bool {
+    let identity = missing_sounds_project_identity(path);
+    load()
+        .ignored_missing_sounds_projects
+        .iter()
+        .any(|ignored| ignored == &identity)
+}
+
+/// 记住「这个工程不再自动弹缺音源面板」（T-FIX-2015929）。
+/// 返回是否真的落盘成功；失败时走 [`SettingsWarning::SaveFailure`] 同一套可见回执。
+#[must_use]
+pub fn ignore_missing_sounds_for_project(path: &std::path::Path) -> bool {
+    let identity = missing_sounds_project_identity(path);
+    match update(|settings| {
+        settings
+            .ignored_missing_sounds_projects
+            .retain(|ignored| ignored != &identity);
+        settings
+            .ignored_missing_sounds_projects
+            .push(identity.clone());
+        let excess = settings
+            .ignored_missing_sounds_projects
+            .len()
+            .saturating_sub(IGNORED_MISSING_SOUNDS_MAX);
+        settings.ignored_missing_sounds_projects.drain(0..excess);
+    }) {
+        Ok(_) => true,
+        Err(error) => {
+            record_save_failure(SaveFailureSubject::MissingSoundsDismissal, &error);
+            false
+        }
+    }
+}
 
 /// T-FIX-310：路径身份统一为**规范化绝对路径**。
 fn recent_project_identity(path: &std::path::Path) -> std::path::PathBuf {
@@ -609,6 +662,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         smart_download: value
             .get("smart_download")
             .and_then(serde_json::Value::as_bool),
+        ignored_missing_sounds_projects: parse_ignored_missing_sounds_projects(&value),
         plugin_status: parse_plugin_status(&value),
         input_latency_ms: parse_input_latency_ms(&value),
         audio_buffer_size: parse_audio_buffer_size(&value),
@@ -654,6 +708,29 @@ pub fn resolve_audio_buffer_frames(stored: Option<u32>, project_frames: u32) -> 
     stored
         .filter(|frames| AUDIO_BUFFER_SIZE_OPTIONS.contains(frames))
         .unwrap_or(project_frames)
+}
+
+/// 解析「缺音源提醒不再弹出」的工程路径清单（T-FIX-2015929）。
+/// 逐项容错：空串/非字符串丢弃，重复项去重；保留最近写入的顺序（旧→新）。
+fn parse_ignored_missing_sounds_projects(root: &serde_json::Value) -> Vec<String> {
+    let Some(items) = root
+        .get("ignored_missing_sounds_projects")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for item in items {
+        let Some(path) = item.as_str().map(str::trim).filter(|path| !path.is_empty()) else {
+            continue;
+        };
+        if !out.iter().any(|existing| existing == path) {
+            out.push(path.to_owned());
+        }
+    }
+    let excess = out.len().saturating_sub(IGNORED_MISSING_SOUNDS_MAX);
+    out.drain(0..excess);
+    out
 }
 
 /// 解析插件禁用表（T-FIX-2002209）。逐项容错：路径为空 / 类型不对的条目丢弃；
@@ -1377,6 +1454,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if settings.smart_download == Some(false) {
         object.insert("smart_download".to_owned(), serde_json::json!(false));
     }
+    if !settings.ignored_missing_sounds_projects.is_empty() {
+        object.insert(
+            "ignored_missing_sounds_projects".to_owned(),
+            serde_json::json!(settings.ignored_missing_sounds_projects),
+        );
+    }
     if let Some(ms) = settings.input_latency_ms {
         object.insert("input_latency_ms".to_owned(), serde_json::json!(ms));
     }
@@ -1757,5 +1840,68 @@ pub fn persist_autodetected_language(
     }
     if let Err(error) = persist_autodetected_language_at(&settings_path(), cli, stored, detected) {
         record_save_failure(SaveFailureSubject::Language, &error);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_settings_path(tag: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        std::env::temp_dir().join(format!(
+            "yeban-settings-{tag}-{}-{stamp}.json",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn ignored_missing_sounds_projects_round_trip_and_dedupe() {
+        let path = temp_settings_path("ignored-missing-sounds");
+        let settings = Settings {
+            ignored_missing_sounds_projects: vec![
+                r"C:\projects\one.yeban".to_owned(),
+                r"C:\projects\two.yeban".to_owned(),
+            ],
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("write settings");
+        let loaded = load_from(&path);
+        assert_eq!(
+            loaded.ignored_missing_sounds_projects,
+            settings.ignored_missing_sounds_projects
+        );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn parse_ignored_missing_sounds_projects_drops_empty_and_duplicate_entries() {
+        let root = serde_json::json!({
+            "ignored_missing_sounds_projects": [
+                r"C:\a.yeban",
+                "",
+                "   ",
+                r"C:\a.yeban",
+                7,
+                r"C:\b.yeban"
+            ]
+        });
+        assert_eq!(
+            parse_ignored_missing_sounds_projects(&root),
+            vec![r"C:\a.yeban".to_owned(), r"C:\b.yeban".to_owned()]
+        );
+    }
+
+    #[test]
+    fn ignored_missing_sounds_projects_are_capped_at_the_oldest_end() {
+        let items: Vec<String> = (0..(IGNORED_MISSING_SOUNDS_MAX + 3))
+            .map(|index| format!(r"C:\p{index}.yeban"))
+            .collect();
+        let root = serde_json::json!({ "ignored_missing_sounds_projects": items });
+        let parsed = parse_ignored_missing_sounds_projects(&root);
+        assert_eq!(parsed.len(), IGNORED_MISSING_SOUNDS_MAX);
+        assert_eq!(parsed.first().map(String::as_str), Some(r"C:\p3.yeban"));
     }
 }

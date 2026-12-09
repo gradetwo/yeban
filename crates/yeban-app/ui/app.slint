@@ -1439,6 +1439,7 @@ export component MainWindow inherits Window {
     callback missing-browse-library(int);
     callback missing-copy-reasons(int);
     callback missing-close();
+    callback missing-dismiss();
     callback missing-open-pack(int, string, string);
     callback smart-download-confirm();
     callback smart-download-cancel();
@@ -4282,6 +4283,7 @@ export component MainWindow inherits Window {
             s3-installed: root.missing-s3-installed;
             summary: root.missing-sounds-summary;
             close => { root.missing-close(); }
+            dismiss => { root.missing-dismiss(); }
             swap-suggested(row, path, name) => { root.missing-swap-suggested(row, path, name); }
             open-pack(r, id, name) => { root.missing-open-pack(r, id, name); }
             download-original(row) => { root.missing-download-original(row); }

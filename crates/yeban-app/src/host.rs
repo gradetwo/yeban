@@ -16618,6 +16618,7 @@ impl PortOpenProject {
                 ui,
                 project,
                 project_dir.map(std::path::Path::to_path_buf),
+                source_path.map(std::path::Path::to_path_buf),
             );
         }
         let reload_outcome = self.port.with_project(|project| {
@@ -26227,6 +26228,10 @@ enum MissingSoundsNotice {
     ReasonsCopied { count: usize },
     /// 救援行「复制原因」失败：把平台/剪贴板错误原文交给用户（⛔ 不静默）。
     ReasonsCopyFailed { reason: String },
+    /// 用户点了「忽略，不再提醒」：已记住这个工程（T-FIX-2015929）。
+    IgnoredForProject,
+    /// 内置样本/未落盘工程没有可持久化的路径：忽略只对本次会话生效。
+    IgnoredForSessionOnly,
 }
 
 impl MissingSoundsNotice {
@@ -26311,6 +26316,8 @@ impl MissingSoundsNotice {
             Self::SwappedOne { name } => crate::l9!(lang; format!("已换上「{name}」，这条轨现在按播放就有声音了。"); format!("“{name}” is now on this track; press play and you'll hear it."); format!( "« {name} » est maintenant sur cette piste ; appuyez sur lecture et vous l'entendrez." ); format!("«{name}» ya está en esta pista; pulsa reproducir y ya se oirá."); format!("«{name}» já está nesta faixa; pressione reproduzir e você já o ouvirá."); format!("「{name}」に差し替えました。このトラックは今すぐ再生すれば音が鳴ります。"); format!("“{name}”으로 교체되었습니다. 이 트랙은 지금 재생하면 소리가 납니다."); format!("«{name}» поставлен на эту дорожку; нажмите воспроизведение — звук уже будет."); format!("„{name}“ ist jetzt auf dieser Spur; drücken Sie Wiedergabe und Sie hören ihn.")),
             Self::ReasonsCopied { count } => crate::l9!(lang; format!("已复制 {count} 条缺样本原因（含路径、理由和读取器原文）。"); format!("Copied {count} missing-sample reason(s), including path, reason and reader detail."); format!("{count} raison(s) de sample manquant copiée(s), avec chemin, raison et détail du lecteur."); format!("Se copiaron {count} motivo(s) de muestra faltante, con ruta, motivo y detalle del lector."); format!("{count} motivo(s) de sample ausente copiado(s), com caminho, motivo e detalhe do leitor."); format!("欠落サンプルの理由 {count} 件をコピーしました（パス・理由・リーダー原文を含む）。"); format!("누락 샘플 이유 {count}건을 복사했습니다(경로·이유·리더 원문 포함)."); format!("Скопировано причин отсутствующих сэмплов: {count} (путь, причина и текст читателя)."); format!("{count} Begründung(en) für fehlende Samples kopiert (Pfad, Grund und Reader-Text).")),
             Self::ReasonsCopyFailed { reason } => crate::l9!(lang; format!("复制原因失败：{reason}。可重试，或手动选中行内文本复制。"); format!("Couldn't copy the reasons: {reason}. Try again, or select the row text and copy it manually."); format!("Échec de la copie des raisons : {reason}. Réessayez ou sélectionnez le texte de la ligne pour le copier."); format!("No se pudieron copiar los motivos: {reason}. Reintenta o selecciona el texto de la fila para copiarlo."); format!("Falha ao copiar os motivos: {reason}. Tente de novo ou selecione o texto da linha para copiar."); format!("理由のコピーに失敗しました：{reason}。再試行するか、行内のテキストを選択してコピーしてください。"); format!("이유 복사 실패: {reason}. 다시 시도하거나 행의 텍스트를 선택해 복사하세요."); format!("Не удалось скопировать причины: {reason}. Повторите попытку или выделите текст строки и скопируйте вручную."); format!("Begründungen konnten nicht kopiert werden: {reason}. Erneut versuchen oder den Zeilentext markieren und manuell kopieren.")),
+            Self::IgnoredForProject => crate::l9!(lang; "已忽略这个工程的缺音源提醒；轨道与检查器里的标记、下载入口还在。".to_string(); "Missing-sound reminders are off for this project; the track and inspector markers and download entry are still there.".to_string(); "Les rappels de sons manquants sont désactivés pour ce projet ; les marqueurs dans les pistes et l'inspecteur, ainsi que l'entrée de téléchargement, restent visibles.".to_string(); "Los avisos de sonidos faltantes están desactivados para este proyecto; los marcadores en las pistas y el inspector, y la entrada de descarga, siguen ahí.".to_string(); "Os avisos de sons ausentes estão desativados para este projeto; os marcadores nas faixas e no inspetor, e a entrada de download, continuam lá.".to_string(); "このプロジェクトでは音源欠落の通知を表示しません。トラックとインスペクターの表示、ダウンロード入口は残っています。".to_string(); "이 프로젝트에서는 음원 누락 알림을 표시하지 않습니다. 트랙과 인스펙터의 표시 및 다운로드 입구는 그대로 남아 있습니다.".to_string(); "Напоминания об отсутствующих звуках для этого проекта отключены; маркеры на дорожках и в инспекторе и вход для загрузки остались.".to_string(); "Die Erinnerung an fehlende Sounds ist für dieses Projekt aus; die Markierungen in Spur und Inspektor sowie der Download-Einstieg bleiben sichtbar.".to_string()),
+            Self::IgnoredForSessionOnly => crate::l9!(lang; "这是内置样本，没有工程文件；忽略只对本次会话有效。".to_string(); "This is a built-in sample with no project file; the ignore applies to this session only.".to_string(); "Il s'agit d'un exemple intégré sans fichier de projet ; l'ignorance ne vaut que pour cette session.".to_string(); "Es una muestra integrada sin archivo de proyecto; la omisión solo se aplica a esta sesión.".to_string(); "Esta é uma amostra integrada sem arquivo de projeto; a omissão vale apenas para esta sessão.".to_string(); "これは内蔵サンプルでプロジェクトファイルがありません。無視は今回のセッションだけ有効です。".to_string(); "내장 샘플이라 프로젝트 파일이 없습니다. 무시는 이번 세션에만 적용됩니다.".to_string(); "Это встроенный образец без файла проекта; игнорирование действует только в этом сеансе.".to_string(); "Dies ist ein integriertes Beispiel ohne Projektdatei; das Ignorieren gilt nur für diese Sitzung.".to_string()),
         }
     }
 }
@@ -46504,6 +46511,9 @@ struct RescueSink {
     port: Rc<UndoPort>,
     rows: MissingRows,
     pending: Vec<PendingBind>,
+    /// T-FIX-2015929：当前救援面板对应的工程文件（`None` = 内置样本/未落盘），
+    /// 「忽略，不再提醒」只对真实工程路径持久化。
+    project_path: Option<std::path::PathBuf>,
 }
 
 thread_local! {
@@ -46687,23 +46697,37 @@ pub fn rescue_after_pack_installed(ui: &MainWindow, pack_id: &str) {
     });
 }
 
+/// 缺音源救援面板是否应自动打开（T-FIX-2015929 的唯一判据）：
+/// 有缺口且用户没有对这个工程选过「忽略，不再提醒」。
+#[must_use]
+pub fn should_auto_open_missing_sounds(has_gaps: bool, ignored: bool) -> bool {
+    has_gaps && !ignored
+}
+
 /// ⭐ **运行期换工程后重播缺失音源面板**（ISS-MWY4XSFK-71563F）。
 fn apply_missing_sounds_items(
     ui: &MainWindow,
     items: Vec<crate::missing_sounds::MissingSound>,
+    project_path: Option<&std::path::Path>,
 ) -> bool {
     let rows = RESCUE_SINK.with(|slot| {
         let mut guard = ok_or_return!(slot.try_borrow_mut(), None);
         let sink = guard.as_mut()?;
         *sink.rows.borrow_mut() = items;
         sink.pending.clear();
+        sink.project_path = project_path.map(std::path::Path::to_path_buf);
         Some(Rc::clone(&sink.rows))
     });
     let rows = some_or_return!(rows, false);
     publish_missing_rows(ui, &rows);
     let has_gaps = !rows.borrow().is_empty();
-    let smart_open = has_gaps && open_smart_download_if_possible(ui, &rows.borrow());
-    let open = has_gaps && !smart_open;
+    let ignored = project_path.is_some_and(crate::settings::is_missing_sounds_ignored);
+    let smart_open = should_auto_open_missing_sounds(has_gaps, ignored)
+        && open_smart_download_if_possible(ui, &rows.borrow());
+    if ignored {
+        ui.set_smart_download_open(false);
+    }
+    let open = should_auto_open_missing_sounds(has_gaps, ignored) && !smart_open;
     let was_open = ui.get_missing_sounds_open();
     ui.set_missing_sounds_open(open);
     if smart_open {
@@ -46723,6 +46747,7 @@ pub fn spawn_missing_sounds_for_project(
     ui: &MainWindow,
     project: yeban_model::YebanProjectV1,
     project_dir: Option<std::path::PathBuf>,
+    project_path: Option<std::path::PathBuf>,
 ) {
     let generation = MISSING_SOUNDS_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let weak = ui.as_weak();
@@ -46734,7 +46759,7 @@ pub fn spawn_missing_sounds_for_project(
                 if MISSING_SOUNDS_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
                     return;
                 }
-                let _ = apply_missing_sounds_items(&ui, items);
+                let _ = apply_missing_sounds_items(&ui, items, project_path.as_deref());
             });
         });
 }
@@ -46745,9 +46770,10 @@ pub fn publish_missing_sounds_for_project(
     ui: &MainWindow,
     project: &yeban_model::YebanProjectV1,
     project_dir: Option<&std::path::Path>,
+    project_path: Option<&std::path::Path>,
 ) -> bool {
     let items = crate::missing_sounds::collect(project, project_dir);
-    apply_missing_sounds_items(ui, items)
+    apply_missing_sounds_items(ui, items, project_path)
 }
 
 /// 接线：把"打开工程时发现的缺失"交给救援面板，并接管它的三个动作。
@@ -46755,10 +46781,12 @@ pub fn wire_missing_sounds_dialog(
     ui: &MainWindow,
     port: Rc<UndoPort>,
     items: Vec<crate::missing_sounds::MissingSound>,
+    project_path: Option<&std::path::Path>,
 ) {
     let rows: MissingRows = Rc::new(RefCell::new(items));
     publish_missing_rows(ui, &rows);
-    let should_open = !rows.borrow().is_empty();
+    let ignored = project_path.is_some_and(crate::settings::is_missing_sounds_ignored);
+    let should_open = should_auto_open_missing_sounds(!rows.borrow().is_empty(), ignored);
     ui.set_missing_sounds_open(should_open);
     if should_open {
         ui.invoke_focus_missing_sounds_dialog();
@@ -46768,6 +46796,7 @@ pub fn wire_missing_sounds_dialog(
             port: Rc::clone(&port),
             rows: Rc::clone(&rows),
             pending: Vec::new(),
+            project_path: project_path.map(std::path::Path::to_path_buf),
         });
     });
 
@@ -46909,6 +46938,41 @@ pub fn wire_missing_sounds_dialog(
                 return;
             }
             open_library_for_browse(&ui);
+        }
+    });
+
+    ui.on_missing_dismiss({
+        let weak = ui.as_weak();
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            let project_path = RESCUE_SINK.with(|slot| {
+                slot.try_borrow()
+                    .ok()
+                    .and_then(|guard| guard.as_ref().and_then(|sink| sink.project_path.clone()))
+            });
+            let mut persisted = false;
+            if let Some(path) = project_path.as_deref() {
+                persisted = crate::settings::ignore_missing_sounds_for_project(path);
+                report_pending_settings_warnings(&ui);
+            }
+            if persisted {
+                report_notice(
+                    &ui,
+                    &MissingSoundsNotice::IgnoredForProject.text_in(current_language()),
+                    false,
+                );
+            } else if project_path.is_none() {
+                report_notice(
+                    &ui,
+                    &MissingSoundsNotice::IgnoredForSessionOnly.text_in(current_language()),
+                    false,
+                );
+            }
+            let was_open = ui.get_missing_sounds_open();
+            ui.set_missing_sounds_open(false);
+            if was_open {
+                ui.invoke_focus_shortcut_layer();
+            }
         }
     });
 

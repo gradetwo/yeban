@@ -1153,7 +1153,12 @@ fn run_gui(
             .clone()
             .map(|id| (id, row.pack_name.clone().unwrap_or_default()))
     });
-    host::wire_missing_sounds_dialog(&ui, Rc::clone(&undo_port), missing_sounds);
+    host::wire_missing_sounds_dialog(
+        &ui,
+        Rc::clone(&undo_port),
+        missing_sounds,
+        project_path.as_deref(),
+    );
     if rescue_download_env {
         if let Some((pack_id, pack_name)) = rescue_first_pack {
             ui.invoke_missing_open_pack(0, pack_id.into(), pack_name.into());
@@ -1163,6 +1168,7 @@ fn run_gui(
             &ui,
             &project_rc.borrow(),
             project_dir.as_deref(),
+            project_path.as_deref(),
         );
     }
     host::wire_mixer_sampler_browse(&ui, Rc::new(yeban_app::file_picker::NativeFilePicker));

@@ -109,6 +109,7 @@ export component MissingSoundsDialog inherits Rectangle {
     in property <string> summary: "";
 
     callback close();
+    callback dismiss();
     callback swap-suggested(int, string, string);
     callback open-pack(int, string, string);
     callback download-original(int);
@@ -147,14 +148,26 @@ export component MissingSoundsDialog inherits Rectangle {
                     reject
                 } else if (event.text == "\u{19}" || event.modifiers.shift) {
                     if (root.focused-control == 0 || root.focused-control == -1) {
+                        root.focus-control(2);
+                        accept
+                    } else if (root.focused-control == 1) {
+                        root.focus-control(0);
+                        accept
+                    } else if (root.focused-control == 2) {
                         root.focus-control(1);
                         accept
                     } else {
                         reject
                     }
                 } else {
-                    if (root.focused-control == 1 || root.focused-control == -1) {
+                    if (root.focused-control == 2 || root.focused-control == -1) {
                         root.focus-first-control();
+                        accept
+                    } else if (root.focused-control == 0) {
+                        root.focus-control(1);
+                        accept
+                    } else if (root.focused-control == 1) {
+                        root.focus-control(2);
                         accept
                     } else {
                         reject
@@ -493,13 +506,63 @@ export component MissingSoundsDialog inherits Rectangle {
             UiText {
                 x: Tokens.space-6;
                 y: parent.height - 42px;
-                width: parent.width - 176px;
+                width: parent.width - 300px;
                 height: 30px;
                 text: @tr("换上同类音源后这条轨立刻就能发声；原来的音源以后装回来还能再改。");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 vertical-alignment: center;
                 wrap: word-wrap;
+            }
+
+            Rectangle {
+                x: parent.width - 218px;
+                y: parent.height - 38px;
+                width: 110px;
+                height: 26px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "missing-sounds-ignore-button";
+                accessible-label: @tr("忽略，不再提醒");
+                accessible-action-default => { root.dismiss(); }
+
+                missing-sounds-ignore-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.dismiss();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: 4px;
+                    y: 0;
+                    width: parent.width - 8px;
+                    height: parent.height;
+                    text: @tr("忽略，不再提醒");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.dismiss(); }
+                }
             }
 
             Rectangle {
@@ -559,6 +622,7 @@ export component MissingSoundsDialog inherits Rectangle {
         root.focused-row-slot >= 0 ? root.focused-row-slot
         : missing-sounds-close-focus.has-focus ? 0
         : missing-sounds-later-focus.has-focus ? 1
+        : missing-sounds-ignore-focus.has-focus ? 2
         : -1;
 
     out property <length> row-scroll-y: row-scroll.content-y;
@@ -586,6 +650,8 @@ export component MissingSoundsDialog inherits Rectangle {
             missing-sounds-close-focus.focus();
         } else if (index == 1) {
             missing-sounds-later-focus.focus();
+        } else if (index == 2) {
+            missing-sounds-ignore-focus.focus();
         }
     }
 

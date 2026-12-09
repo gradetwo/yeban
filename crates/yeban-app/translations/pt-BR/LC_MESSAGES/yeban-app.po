@@ -2268,6 +2268,9 @@ msgstr "Baixar {}"
 msgid "下载原音源"
 msgstr "Baixar o som original"
 
+msgid "忽略，不再提醒"
+msgstr "Ignorar, não avisar novamente"
+
 msgid "先不管"
 msgstr "Agora não"
 

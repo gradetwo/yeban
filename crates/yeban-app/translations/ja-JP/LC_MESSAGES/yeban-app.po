@@ -2268,6 +2268,9 @@ msgstr "{} をダウンロード"
 msgid "下载原音源"
 msgstr "元のサウンドをダウンロード"
 
+msgid "忽略，不再提醒"
+msgstr "無視して今後表示しない"
+
 msgid "先不管"
 msgstr "後で"
 
