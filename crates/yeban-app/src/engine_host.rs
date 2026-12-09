@@ -1624,10 +1624,20 @@ impl EngineHost {
         self.device.as_ref().map(|handle| *handle.negotiated())
     }
 
-    /// 关掉设备腿（停流并丢掉那一代运行时）。返回"之前是否活跃"。
+    /// 关掉设备腿（停流并异步丢掉那一代运行时，避免声卡 teardown 阻塞 UI 线程）。返回"之前是否活跃"。
     pub fn close_device(&mut self) -> bool {
-        self.device_health = None;
-        self.device.take().is_some()
+        let old_health = self.device_health.take();
+        let old_device = self.device.take();
+        let was_active = old_device.is_some();
+        if old_health.is_some() || old_device.is_some() {
+            let _ = std::thread::Builder::new()
+                .name("yeban-audio-close".to_owned())
+                .spawn(move || {
+                    drop(old_health);
+                    drop(old_device);
+                });
+        }
+        was_active
     }
 
     /// 设备腿的**端点健康**（T-FIX-225 / `ISS-MWTUUMJU-8BB641`）。

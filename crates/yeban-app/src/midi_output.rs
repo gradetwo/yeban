@@ -49,21 +49,129 @@ pub mod enabled {
     /// ⭐ 保存选中端口名的回调（`None` = 停用后清掉）。
     pub type SavePortFn = Box<dyn Fn(Option<&str>) -> std::io::Result<()>>;
 
+    type PendingOutEnumRx = std::sync::mpsc::Receiver<Result<Vec<String>, String>>;
+    type PendingOutOpenRx = std::sync::mpsc::Receiver<Result<MidiOutputSession, String>>;
+
     /// ⭐ 持有输出会话的状态（⭐ 会话在 `active` 里**一直开着**，直到停用）。
     pub struct MidiOutputSettings {
         backend: Ports,
         save: SavePortFn,
         ports: Vec<String>,
         active: Option<MidiOutputSession>,
+        system_async: bool,
+        refresh_gen: u64,
+        pending_refresh: Option<(u64, PendingOutEnumRx)>,
+        connect_gen: u64,
+        pending_connect: Option<(u64, String, bool, PendingOutOpenRx)>,
+        poll_timer: slint::Timer,
+    }
+
+    fn drop_midi_output_async(session: Option<MidiOutputSession>) {
+        if let Some(session) = session {
+            let _ = std::thread::Builder::new()
+                .name("yeban-midi-close".to_owned())
+                .spawn(move || drop(session));
+        }
     }
 
     impl MidiOutputSettings {
-        fn new(backend: Ports, save: SavePortFn) -> Self {
+        fn new(backend: Ports, save: SavePortFn, system_async: bool) -> Self {
             Self {
                 backend,
                 save,
                 ports: Vec::new(),
                 active: None,
+                system_async,
+                refresh_gen: 0,
+                pending_refresh: None,
+                connect_gen: 0,
+                pending_connect: None,
+                poll_timer: slint::Timer::default(),
+            }
+        }
+
+        fn has_pending_async(&self) -> bool {
+            self.pending_refresh.is_some() || self.pending_connect.is_some()
+        }
+
+        fn apply_refresh_result(&mut self, ui: &MainWindow, result: Result<Vec<String>, String>) {
+            match result {
+                Ok(ports) => {
+                    if ports.is_empty() && self.active.is_none() {
+                        ui.set_midi_output_settings_status("没有找到 MIDI 输出设备".into());
+                    }
+                    self.ports = ports;
+                    ui.set_midi_output_port_labels(ModelRc::new(VecModel::from(
+                        self.ports
+                            .iter()
+                            .map(|name| name.as_str().into())
+                            .collect::<Vec<_>>(),
+                    )));
+                }
+                Err(error) => {
+                    self.ports.clear();
+                    ui.set_midi_output_port_labels(ModelRc::default());
+                    Self::fail(ui, &format!("读取 MIDI 输出设备失败：{error}"));
+                }
+            }
+        }
+
+        fn apply_connected_session(
+            &mut self,
+            ui: &MainWindow,
+            name: &str,
+            persist: bool,
+            session: Option<MidiOutputSession>,
+        ) {
+            if let Some(session) = session {
+                let old = self.active.replace(session);
+                if self.system_async {
+                    drop_midi_output_async(old);
+                }
+            }
+            ui.set_midi_output_active_port(name.into());
+            ui.set_midi_output_settings_status(format!("MIDI 输出已连接：{name}").into());
+            if persist && let Err(error) = (self.save)(Some(name)) {
+                Self::fail(
+                    ui,
+                    &format!("MIDI 输出已连接：{name}。保存设备选择失败：{error}"),
+                );
+            }
+        }
+
+        fn poll_pending(&mut self, ui: &MainWindow) {
+            if let Some((generation, rx)) = self.pending_refresh.take() {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        if generation == self.refresh_gen {
+                            self.apply_refresh_result(ui, result);
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        self.pending_refresh = Some((generation, rx));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                }
+            }
+            if let Some((generation, name, persist, rx)) = self.pending_connect.take() {
+                match rx.try_recv() {
+                    Ok(Ok(session)) => {
+                        if generation == self.connect_gen {
+                            self.apply_connected_session(ui, &name, persist, Some(session));
+                        } else {
+                            drop_midi_output_async(Some(session));
+                        }
+                    }
+                    Ok(Err(error)) => {
+                        if generation == self.connect_gen {
+                            Self::fail(ui, &format!("连接 MIDI 输出设备「{name}」失败：{error}"));
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        self.pending_connect = Some((generation, name, persist, rx));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                }
             }
         }
 
@@ -85,25 +193,23 @@ pub mod enabled {
         }
 
         fn refresh(&mut self, ui: &MainWindow) {
-            match (self.backend.list)() {
-                Ok(ports) => {
-                    if ports.is_empty() && self.active.is_none() {
-                        ui.set_midi_output_settings_status("没有找到 MIDI 输出设备".into());
-                    }
-                    self.ports = ports;
-                    ui.set_midi_output_port_labels(ModelRc::new(VecModel::from(
-                        self.ports
-                            .iter()
-                            .map(|name| name.as_str().into())
-                            .collect::<Vec<_>>(),
-                    )));
-                }
-                Err(error) => {
-                    self.ports.clear();
-                    ui.set_midi_output_port_labels(ModelRc::default());
-                    Self::fail(ui, &format!("读取 MIDI 输出设备失败：{error}"));
-                }
+            if self.system_async {
+                self.refresh_gen = self.refresh_gen.wrapping_add(1);
+                let generation = self.refresh_gen;
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.pending_refresh = Some((generation, rx));
+                let _ = std::thread::Builder::new()
+                    .name("yeban-midi-out-enum".to_owned())
+                    .spawn(move || {
+                        let result = enumerate_output_ports()
+                            .map(|ports| ports.into_iter().map(|port| port.name).collect())
+                            .map_err(|error| error.to_string());
+                        let _ = tx.send(result);
+                    });
+                return;
             }
+            let result = (self.backend.list)();
+            self.apply_refresh_result(ui, result);
         }
 
         fn connect(&mut self, ui: &MainWindow, name: &str, persist: bool) {
@@ -112,6 +218,24 @@ pub mod enabled {
                 .as_ref()
                 .is_none_or(|active| active.port_name() != name)
             {
+                if self.system_async {
+                    self.connect_gen = self.connect_gen.wrapping_add(1);
+                    let generation = self.connect_gen;
+                    let target = name.to_owned();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.pending_connect = Some((generation, target.clone(), persist, rx));
+                    ui.set_midi_output_settings_status(
+                        format!("正在连接 MIDI 输出设备「{name}」…").into(),
+                    );
+                    let _ = std::thread::Builder::new()
+                        .name("yeban-midi-out-open".to_owned())
+                        .spawn(move || {
+                            let result =
+                                open_output_by_name(&target).map_err(|error| error.to_string());
+                            let _ = tx.send(result);
+                        });
+                    return;
+                }
                 let session = match (self.backend.open)(name) {
                     Ok(session) => session,
                     Err(error) => {
@@ -119,20 +243,19 @@ pub mod enabled {
                         return;
                     }
                 };
-                self.active = Some(session);
+                self.apply_connected_session(ui, name, persist, Some(session));
+                return;
             }
-            ui.set_midi_output_active_port(name.into());
-            ui.set_midi_output_settings_status(format!("MIDI 输出已连接：{name}").into());
-            if persist && let Err(error) = (self.save)(Some(name)) {
-                Self::fail(
-                    ui,
-                    &format!("MIDI 输出已连接：{name}。保存设备选择失败：{error}"),
-                );
-            }
+            self.apply_connected_session(ui, name, persist, None);
         }
 
         fn disconnect(&mut self, ui: &MainWindow) {
-            self.active = None;
+            self.connect_gen = self.connect_gen.wrapping_add(1);
+            self.pending_connect = None;
+            let old = self.active.take();
+            if self.system_async {
+                drop_midi_output_async(old);
+            }
             ui.set_midi_output_active_port("".into());
             ui.set_midi_output_settings_status(DISABLED.into());
         }
@@ -158,21 +281,58 @@ pub mod enabled {
         });
     }
 
+    fn ensure_poll_timer(state: &Rc<RefCell<MidiOutputSettings>>, ui: &MainWindow) {
+        let state_ref = state.borrow();
+        if !state_ref.has_pending_async() || state_ref.poll_timer.running() {
+            return;
+        }
+        let weak = ui.as_weak();
+        let poll_state = Rc::clone(state);
+        state_ref.poll_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(32),
+            move || {
+                let Some(ui) = weak.upgrade() else {
+                    return;
+                };
+                let mut s = poll_state.borrow_mut();
+                s.poll_pending(&ui);
+                if !s.has_pending_async() {
+                    s.poll_timer.stop();
+                }
+            },
+        );
+    }
+
     /// ⭐ 可注入后端的接线（⭐ 测试入口，与 `midi_settings::wire_with` 同款）。
     pub fn wire_with(
         ui: &MainWindow,
         backend: Ports,
         save: SavePortFn,
     ) -> Rc<RefCell<MidiOutputSettings>> {
+        wire_inner(ui, backend, save, false)
+    }
+
+    fn wire_inner(
+        ui: &MainWindow,
+        backend: Ports,
+        save: SavePortFn,
+        system_async: bool,
+    ) -> Rc<RefCell<MidiOutputSettings>> {
         wire_close(ui);
         ui.set_midi_output_available(true);
         ui.set_midi_output_settings_status(DISABLED.into());
-        let state = Rc::new(RefCell::new(MidiOutputSettings::new(backend, save)));
+        let state = Rc::new(RefCell::new(MidiOutputSettings::new(
+            backend,
+            save,
+            system_async,
+        )));
         let weak = ui.as_weak();
         let open_state = Rc::clone(&state);
         ui.on_open_midi_output_settings(move || {
             if let Some(ui) = weak.upgrade() {
                 open_state.borrow_mut().refresh(&ui);
+                ensure_poll_timer(&open_state, &ui);
                 ui.set_midi_output_settings_open(true);
                 ui.invoke_focus_midi_output_settings();
             }
@@ -182,6 +342,7 @@ pub mod enabled {
         ui.on_refresh_midi_output_ports(move || {
             if let Some(ui) = weak.upgrade() {
                 refresh_state.borrow_mut().refresh(&ui);
+                ensure_poll_timer(&refresh_state, &ui);
             }
         });
         let weak = ui.as_weak();
@@ -189,6 +350,7 @@ pub mod enabled {
         ui.on_select_midi_output_port(move |index| {
             if let Some(ui) = weak.upgrade() {
                 pick_state.borrow_mut().pick(&ui, index);
+                ensure_poll_timer(&pick_state, &ui);
             }
         });
         let weak = ui.as_weak();
@@ -211,7 +373,7 @@ pub mod enabled {
     /// ⭐ 接线并恢复用户上次选的输出设备（⭐ 与 `midi_settings::wire` 同款）。
     pub fn wire(ui: &MainWindow) -> Rc<RefCell<MidiOutputSettings>> {
         let stored = crate::settings::load();
-        let state = wire_with(
+        let state = wire_inner(
             ui,
             Ports::system(),
             Box::new(|name| {
@@ -220,9 +382,11 @@ pub mod enabled {
                 })
                 .map(|_| ())
             }),
+            true,
         );
         if let Some(name) = stored.midi_output_device {
             state.borrow_mut().connect(ui, &name, false);
+            ensure_poll_timer(&state, ui);
         }
         state
     }

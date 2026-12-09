@@ -102,10 +102,53 @@ mod enabled {
         }
     }
 
+    enum ActiveSource {
+        System(MidiInputSession),
+        Injected(Box<dyn LiveEventSource>),
+    }
+
+    impl LiveEventSource for ActiveSource {
+        fn pop(&mut self) -> Option<MidiEvent> {
+            match self {
+                Self::System(session) => session.pop(),
+                Self::Injected(source) => source.pop(),
+            }
+        }
+
+        fn dropped_events(&self) -> u64 {
+            match self {
+                Self::System(session) => session.dropped_events(),
+                Self::Injected(source) => source.dropped_events(),
+            }
+        }
+
+        fn unsupported_messages(&self) -> u64 {
+            match self {
+                Self::System(session) => session.unsupported_messages(),
+                Self::Injected(source) => source.unsupported_messages(),
+            }
+        }
+    }
+
     struct Connection {
         port: String,
-        source: Box<dyn LiveEventSource>,
+        source: ActiveSource,
     }
+
+    fn drop_connection_async(conn: Option<Connection>) {
+        if let Some(Connection {
+            source: ActiveSource::System(session),
+            ..
+        }) = conn
+        {
+            let _ = std::thread::Builder::new()
+                .name("yeban-midi-close".to_owned())
+                .spawn(move || drop(session));
+        }
+    }
+
+    type PendingInEnumRx = std::sync::mpsc::Receiver<Result<Vec<String>, String>>;
+    type PendingInOpenRx = std::sync::mpsc::Receiver<Result<MidiInputSession, String>>;
 
     type SavePort = Box<dyn Fn(Option<&str>) -> std::io::Result<()>>;
 
@@ -406,6 +449,13 @@ mod enabled {
         unsupported: u64,
         /// MIDI learn runtime (T-FIX-2012511): binding table + capture/drive.
         learn: LearnRuntime,
+        system_async: bool,
+        refresh_gen: u64,
+        pending_refresh: Option<(u64, PendingInEnumRx)>,
+        connect_gen: u64,
+        pending_connect: Option<(u64, String, bool, PendingInOpenRx)>,
+        pending_presence: Option<(String, PendingInEnumRx)>,
+        poll_timer: slint::Timer,
     }
 
     impl MidiInputSettings {
@@ -414,6 +464,7 @@ mod enabled {
             save: SavePort,
             learn_save: LearnSave,
             learn_bindings: Vec<MidiLearnBinding>,
+            system_async: bool,
         ) -> Self {
             Self {
                 backend,
@@ -429,16 +480,22 @@ mod enabled {
                 dropped: 0,
                 unsupported: 0,
                 learn: LearnRuntime::new(learn_save, learn_bindings),
+                system_async,
+                refresh_gen: 0,
+                pending_refresh: None,
+                connect_gen: 0,
+                pending_connect: None,
+                pending_presence: None,
+                poll_timer: slint::Timer::default(),
             }
         }
 
-        fn fail(ui: &MainWindow, message: &str) {
-            ui.set_midi_input_settings_status(message.into());
-            report_notice(ui, message, true);
+        fn has_pending_async(&self) -> bool {
+            self.pending_refresh.is_some() || self.pending_connect.is_some()
         }
 
-        fn refresh(&mut self, ui: &MainWindow) {
-            match (self.backend.list)() {
+        fn apply_refresh_result(&mut self, ui: &MainWindow, result: Result<Vec<String>, String>) {
+            match result {
                 Ok(ports) => {
                     if ports.is_empty() && self.active.is_none() {
                         ui.set_midi_input_settings_status("没有找到 MIDI 输入设备".into());
@@ -459,28 +516,25 @@ mod enabled {
             }
         }
 
-        fn connect(&mut self, ui: &MainWindow, name: &str, persist: bool) {
-            if self
-                .active
-                .as_ref()
-                .is_none_or(|active| active.port != name)
-            {
-                let source = match (self.backend.open)(name) {
-                    Ok(source) => source,
-                    Err(error) => {
-                        Self::fail(ui, &format!("连接 MIDI 输入设备「{name}」失败：{error}"));
-                        return;
-                    }
-                };
-                self.active = Some(Connection {
+        fn apply_connected_source(
+            &mut self,
+            ui: &MainWindow,
+            name: &str,
+            persist: bool,
+            source: Option<ActiveSource>,
+        ) {
+            if let Some(source) = source {
+                let old = self.active.replace(Connection {
                     port: name.to_owned(),
                     source,
                 });
+                drop_connection_async(old);
                 self.release_pending = true;
                 self.warned_target = false;
                 self.reported_loss = false;
                 self.dropped = 0;
                 self.unsupported = 0;
+                self.pending_presence = None;
                 self.next_presence_check = Instant::now() + PORT_CHECK_INTERVAL;
             }
             ui.set_midi_input_active_port(name.into());
@@ -493,8 +547,122 @@ mod enabled {
             }
         }
 
+        fn poll_pending(&mut self, ui: &MainWindow) {
+            if let Some((generation, rx)) = self.pending_refresh.take() {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        if generation == self.refresh_gen {
+                            self.apply_refresh_result(ui, result);
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        self.pending_refresh = Some((generation, rx));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                }
+            }
+            if let Some((generation, name, persist, rx)) = self.pending_connect.take() {
+                match rx.try_recv() {
+                    Ok(Ok(session)) => {
+                        if generation == self.connect_gen {
+                            self.apply_connected_source(
+                                ui,
+                                &name,
+                                persist,
+                                Some(ActiveSource::System(session)),
+                            );
+                        } else {
+                            let _ = std::thread::Builder::new()
+                                .name("yeban-midi-close".to_owned())
+                                .spawn(move || drop(session));
+                        }
+                    }
+                    Ok(Err(error)) => {
+                        if generation == self.connect_gen {
+                            Self::fail(ui, &format!("连接 MIDI 输入设备「{name}」失败：{error}"));
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        self.pending_connect = Some((generation, name, persist, rx));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                }
+            }
+        }
+
+        fn fail(ui: &MainWindow, message: &str) {
+            ui.set_midi_input_settings_status(message.into());
+            report_notice(ui, message, true);
+        }
+
+        fn refresh(&mut self, ui: &MainWindow) {
+            if self.system_async {
+                self.refresh_gen = self.refresh_gen.wrapping_add(1);
+                let generation = self.refresh_gen;
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.pending_refresh = Some((generation, rx));
+                let _ = std::thread::Builder::new()
+                    .name("yeban-midi-in-enum".to_owned())
+                    .spawn(move || {
+                        let result = enumerate_input_ports()
+                            .map(|ports| ports.into_iter().map(|port| port.name).collect())
+                            .map_err(|error| error.to_string());
+                        let _ = tx.send(result);
+                    });
+                return;
+            }
+            let result = (self.backend.list)();
+            self.apply_refresh_result(ui, result);
+        }
+
+        fn connect(&mut self, ui: &MainWindow, name: &str, persist: bool) {
+            if self
+                .active
+                .as_ref()
+                .is_none_or(|active| active.port != name)
+            {
+                if self.system_async {
+                    self.connect_gen = self.connect_gen.wrapping_add(1);
+                    let generation = self.connect_gen;
+                    let target = name.to_owned();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.pending_connect = Some((generation, target.clone(), persist, rx));
+                    ui.set_midi_input_settings_status(
+                        format!("正在连接 MIDI 输入设备「{name}」…").into(),
+                    );
+                    let _ = std::thread::Builder::new()
+                        .name("yeban-midi-in-open".to_owned())
+                        .spawn(move || {
+                            let result = open_input_by_name(&target, 0, INPUT_CAPACITY)
+                                .map_err(|error| error.to_string());
+                            let _ = tx.send(result);
+                        });
+                    return;
+                }
+                let source = match (self.backend.open)(name) {
+                    Ok(source) => source,
+                    Err(error) => {
+                        Self::fail(ui, &format!("连接 MIDI 输入设备「{name}」失败：{error}"));
+                        return;
+                    }
+                };
+                self.apply_connected_source(
+                    ui,
+                    name,
+                    persist,
+                    Some(ActiveSource::Injected(source)),
+                );
+                return;
+            }
+            self.apply_connected_source(ui, name, persist, None);
+        }
+
         fn disconnect(&mut self, ui: &MainWindow) {
-            self.active = None;
+            self.connect_gen = self.connect_gen.wrapping_add(1);
+            self.pending_connect = None;
+            self.pending_presence = None;
+            let old = self.active.take();
+            drop_connection_async(old);
             self.release_pending = true;
             ui.set_midi_input_active_port("".into());
             ui.set_midi_input_settings_status(DISABLED.into());
@@ -512,26 +680,72 @@ mod enabled {
             }
         }
 
+        fn apply_presence_result(
+            &mut self,
+            ui: &MainWindow,
+            checked_name: &str,
+            result: Result<Vec<String>, String>,
+        ) {
+            if self
+                .active
+                .as_ref()
+                .is_none_or(|active| active.port != checked_name)
+            {
+                return;
+            }
+            let warning = match result {
+                Ok(ports) => {
+                    let matches = ports
+                        .iter()
+                        .filter(|entry| entry.as_str() == checked_name)
+                        .take(2)
+                        .count();
+                    if matches == 1 {
+                        return;
+                    }
+                    format!("MIDI 输入设备「{checked_name}」已断开或名称不唯一，请重新选择")
+                }
+                Err(error) => format!("无法确认 MIDI 输入设备「{checked_name}」：{error}"),
+            };
+            self.disconnect(ui);
+            Self::fail(ui, &warning);
+        }
+
         fn check_presence(&mut self, ui: &MainWindow) {
+            if let Some((checked_name, rx)) = self.pending_presence.take() {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        self.apply_presence_result(ui, &checked_name, result);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        self.pending_presence = Some((checked_name, rx));
+                        return;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                }
+            }
             let now = Instant::now();
             if now < self.next_presence_check {
                 return;
             }
             let active = some_or_return!(&self.active);
             self.next_presence_check = now + PORT_CHECK_INTERVAL;
-            let name = &active.port;
-            let warning = match (self.backend.list)() {
-                Ok(ports) => {
-                    let matches = ports.iter().filter(|entry| *entry == name).take(2).count();
-                    if matches == 1 {
-                        return;
-                    }
-                    format!("MIDI 输入设备「{name}」已断开或名称不唯一，请重新选择")
-                }
-                Err(error) => format!("无法确认 MIDI 输入设备「{name}」：{error}"),
-            };
-            self.disconnect(ui);
-            Self::fail(ui, &warning);
+            let name = active.port.clone();
+            if self.system_async {
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.pending_presence = Some((name, rx));
+                let _ = std::thread::Builder::new()
+                    .name("yeban-midi-in-presence".to_owned())
+                    .spawn(move || {
+                        let result = enumerate_input_ports()
+                            .map(|ports| ports.into_iter().map(|port| port.name).collect())
+                            .map_err(|error| error.to_string());
+                        let _ = tx.send(result);
+                    });
+                return;
+            }
+            let result = (self.backend.list)();
+            self.apply_presence_result(ui, &name, result);
         }
 
         fn release_notes(&mut self, engine: &mut EngineHost) -> bool {
@@ -562,6 +776,9 @@ mod enabled {
 
         /// Route up to one MIDI batch from the selected device on the UI heartbeat.
         pub fn tick(&mut self, ui: &MainWindow, port: &UndoPort, engine: &RefCell<EngineHost>) {
+            if self.has_pending_async() {
+                self.poll_pending(ui);
+            }
             if self.active.is_none() && self.route.is_none() {
                 return;
             }
@@ -629,7 +846,7 @@ mod enabled {
                     format!("MIDI 输入已连接：{}", active.port).into(),
                 );
             }
-            let report = pump_once_with(active.source.as_mut(), track, |batch| {
+            let report = pump_once_with(&mut active.source, track, |batch| {
                 for event in batch {
                     if let EngineEvent::ControlChange { controller, value } = event {
                         self.learn.handle_cc(ui, port, *controller, *value);
@@ -669,12 +886,47 @@ mod enabled {
         }
     }
 
+    fn ensure_poll_timer(state: &Rc<RefCell<MidiInputSettings>>, ui: &MainWindow) {
+        let state_ref = state.borrow();
+        if !state_ref.has_pending_async() || state_ref.poll_timer.running() {
+            return;
+        }
+        let weak = ui.as_weak();
+        let poll_state = Rc::clone(state);
+        state_ref.poll_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(32),
+            move || {
+                let Some(ui) = weak.upgrade() else {
+                    return;
+                };
+                let mut s = poll_state.borrow_mut();
+                s.poll_pending(&ui);
+                if !s.has_pending_async() {
+                    s.poll_timer.stop();
+                }
+            },
+        );
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
     fn wire_with(
         ui: &MainWindow,
         backend: Ports,
         save: SavePort,
         learn_save: LearnSave,
         learn_bindings: Vec<MidiLearnBinding>,
+    ) -> Rc<RefCell<MidiInputSettings>> {
+        wire_inner(ui, backend, save, learn_save, learn_bindings, false)
+    }
+
+    fn wire_inner(
+        ui: &MainWindow,
+        backend: Ports,
+        save: SavePort,
+        learn_save: LearnSave,
+        learn_bindings: Vec<MidiLearnBinding>,
+        system_async: bool,
     ) -> Rc<RefCell<MidiInputSettings>> {
         wire_close(ui);
         ui.set_midi_input_available(true);
@@ -684,14 +936,18 @@ mod enabled {
             save,
             learn_save,
             learn_bindings,
+            system_async,
         )));
         let weak = ui.as_weak();
         let open_state = Rc::clone(&state);
         ui.on_open_midi_input_settings(move || {
             if let Some(ui) = weak.upgrade() {
-                let mut state = open_state.borrow_mut();
-                state.refresh(&ui);
-                state.learn.refresh_ui(&ui);
+                {
+                    let mut state = open_state.borrow_mut();
+                    state.refresh(&ui);
+                    state.learn.refresh_ui(&ui);
+                }
+                ensure_poll_timer(&open_state, &ui);
                 ui.set_midi_input_settings_open(true);
                 ui.invoke_focus_midi_input_settings();
             }
@@ -701,6 +957,7 @@ mod enabled {
         ui.on_refresh_midi_input_ports(move || {
             if let Some(ui) = weak.upgrade() {
                 refresh_state.borrow_mut().refresh(&ui);
+                ensure_poll_timer(&refresh_state, &ui);
             }
         });
         let weak = ui.as_weak();
@@ -708,6 +965,7 @@ mod enabled {
         ui.on_select_midi_input_port(move |index| {
             if let Some(ui) = weak.upgrade() {
                 pick_state.borrow_mut().pick(&ui, index);
+                ensure_poll_timer(&pick_state, &ui);
             }
         });
         let weak = ui.as_weak();
@@ -743,7 +1001,7 @@ mod enabled {
     /// Wire Settings and restore the user's previously selected device and
     pub fn wire(ui: &MainWindow) -> Rc<RefCell<MidiInputSettings>> {
         let stored = crate::settings::load();
-        let state = wire_with(
+        let state = wire_inner(
             ui,
             Ports::system(),
             Box::new(|name| {
@@ -759,9 +1017,11 @@ mod enabled {
                 .map(|_| ())
             }),
             stored.midi_learn_bindings.clone(),
+            true,
         );
         if let Some(name) = stored.midi_input_device {
             state.borrow_mut().connect(ui, &name, false);
+            ensure_poll_timer(&state, ui);
         }
         state
     }
