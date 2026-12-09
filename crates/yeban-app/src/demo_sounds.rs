@@ -61,35 +61,194 @@ fn download_bytes(sound: &crate::builtin_sounds::BuiltinSound) -> u64 {
     sound.release_bytes
 }
 
-/// 下载进度一句话（九语；中文态与既有回执用词一致）。
+/// 下载读数（T-FIX-2015989）：把「已下 / 总量 / 速率 / ETA」打包，避免 UI 文案函数
+/// 参数膨胀；总量未知时 `total=None`，界面必须如实显示「总量未知」。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DownloadReadout {
+    /// 已下字节。
+    pub received: u64,
+    /// 服务器 / 目录给的总量；`None` ＝ 都不知道。
+    pub total: Option<u64>,
+    /// 平滑后的速率（字节/秒）。
+    pub bytes_per_sec: Option<u64>,
+    /// 预计剩余秒数。
+    pub eta_secs: Option<u64>,
+}
+
+/// 下载进度一句话（九语；统计读数在前，超长包名在后，名称被截断也不丢总量 / ETA）。
 #[must_use]
 pub fn progress_text(
     lang: Language,
     index: usize,
     count: usize,
     name: &str,
-    received: u64,
-    total: Option<u64>,
+    readout: DownloadReadout,
 ) -> String {
-    let done = match total {
-        Some(total) if total > 0 => format!(
-            "{} / {}",
-            crate::sound_library::format_size(received),
-            crate::sound_library::format_size(total)
-        ),
-        _ => format!("已下 {}", crate::sound_library::format_size(received)),
-    };
+    let DownloadReadout {
+        received,
+        total,
+        bytes_per_sec,
+        eta_secs,
+    } = readout;
+    let total = total.filter(|total| *total > 0);
+    let percent = crate::sound_library::download_percent(received, total);
+    let mut readout_text = crate::sound_library::format_download_readout_in(
+        percent,
+        received,
+        total,
+        bytes_per_sec,
+        lang,
+    );
+    if total.is_none() {
+        readout_text = format!("{} · {readout_text}", unknown_total(lang));
+    }
+    if let Some(eta) = eta_secs.filter(|eta| *eta > 0) {
+        readout_text.push_str(&format!(" · ETA {}", eta_clock(eta)));
+    }
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
-        ZhCn => format!("正在下载音源 {index}/{count}：{name} · {done}"),
-        EnUs => format!("Downloading sound {index}/{count}: {name} · {done}"),
-        FrFr => format!("Téléchargement du son {index}/{count} : {name} · {done}"),
-        EsEs => format!("Descargando sonido {index}/{count}: {name} · {done}"),
-        PtBr => format!("Baixando som {index}/{count}: {name} · {done}"),
-        JaJp => format!("音源をダウンロード中 {index}/{count}：{name} · {done}"),
-        KoKr => format!("음원 다운로드 중 {index}/{count}: {name} · {done}"),
-        RuRu => format!("Загрузка звука {index}/{count}: {name} · {done}"),
-        DeDe => format!("Sound wird geladen {index}/{count}: {name} · {done}"),
+        ZhCn => format!("正在下载音源 {index}/{count} · {readout_text} · {name}"),
+        EnUs => format!("Downloading sound {index}/{count} · {readout_text} · {name}"),
+        FrFr => format!("Téléchargement du son {index}/{count} · {readout_text} · {name}"),
+        EsEs => format!("Descargando sonido {index}/{count} · {readout_text} · {name}"),
+        PtBr => format!("Baixando som {index}/{count} · {readout_text} · {name}"),
+        JaJp => format!("音源をダウンロード中 {index}/{count} · {readout_text} · {name}"),
+        KoKr => format!("음원 다운로드 중 {index}/{count} · {readout_text} · {name}"),
+        RuRu => format!("Загрузка звука {index}/{count} · {readout_text} · {name}"),
+        DeDe => format!("Sound wird geladen {index}/{count} · {readout_text} · {name}"),
+    }
+}
+
+/// 下载完成后的本地安装进度（T-FIX-2015989）：阶段 + 计数在前，包名在后。
+#[must_use]
+pub fn install_text(
+    lang: Language,
+    index: usize,
+    count: usize,
+    name: &str,
+    progress: crate::sound_library::InstallProgress,
+) -> String {
+    use crate::sound_library::{InstallProgress, format_size};
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let detail = match progress {
+        InstallProgress::Hashing { done, total } => {
+            let percent = crate::sound_library::download_percent(done, Some(total));
+            format!(
+                "{} {}%（{} / {}）",
+                match lang {
+                    ZhCn => "校验归档",
+                    EnUs => "hashing archive",
+                    FrFr => "vérification de l’archive",
+                    EsEs => "verificando archivo",
+                    PtBr => "verificando arquivo",
+                    JaJp => "アーカイブを検証中",
+                    KoKr => "아카이브 검증 중",
+                    RuRu => "проверка архива",
+                    DeDe => "Archiv wird geprüft",
+                },
+                percent.max(0),
+                format_size(done),
+                format_size(total)
+            )
+        }
+        InstallProgress::Extracting {
+            entries_done,
+            entries_total,
+        } => format!(
+            "{} {entries_done}/{entries_total}",
+            match lang {
+                ZhCn => "解包",
+                EnUs => "extracting",
+                FrFr => "extraction",
+                EsEs => "extrayendo",
+                PtBr => "extraindo",
+                JaJp => "展開中",
+                KoKr => "압축 해제 중",
+                RuRu => "распаковка",
+                DeDe => "Entpacken",
+            }
+        ),
+        InstallProgress::Finalizing {
+            entries_done,
+            entries_total,
+        } => format!(
+            "{} {entries_done}/{entries_total}",
+            match lang {
+                ZhCn => "落位",
+                EnUs => "installing files",
+                FrFr => "installation des fichiers",
+                EsEs => "instalando archivos",
+                PtBr => "instalando arquivos",
+                JaJp => "ファイル配置中",
+                KoKr => "파일 배치 중",
+                RuRu => "размещение файлов",
+                DeDe => "Dateien werden abgelegt",
+            }
+        ),
+        InstallProgress::Verifying {
+            files_done,
+            files_total,
+        } => {
+            let count = if files_total > 0 {
+                format!("{files_done}/{files_total}")
+            } else {
+                files_done.to_string()
+            };
+            format!(
+                "{} {count}",
+                match lang {
+                    ZhCn => "校验安装",
+                    EnUs => "verifying install",
+                    FrFr => "vérification de l’installation",
+                    EsEs => "verificando instalación",
+                    PtBr => "verificando instalação",
+                    JaJp => "インストールを検証中",
+                    KoKr => "설치 검증 중",
+                    RuRu => "проверка установки",
+                    DeDe => "Installation wird geprüft",
+                }
+            )
+        }
+    };
+    match lang {
+        ZhCn => format!("正在安装音源 {index}/{count} · {detail} · {name}"),
+        EnUs => format!("Installing sound {index}/{count} · {detail} · {name}"),
+        FrFr => format!("Installation du son {index}/{count} · {detail} · {name}"),
+        EsEs => format!("Instalando sonido {index}/{count} · {detail} · {name}"),
+        PtBr => format!("Instalando som {index}/{count} · {detail} · {name}"),
+        JaJp => format!("音源をインストール中 {index}/{count} · {detail} · {name}"),
+        KoKr => format!("음원 설치 중 {index}/{count} · {detail} · {name}"),
+        RuRu => format!("Установка звука {index}/{count} · {detail} · {name}"),
+        DeDe => format!("Sound wird installiert {index}/{count} · {detail} · {name}"),
+    }
+}
+
+/// 总量未知时界面必须直说（⛔ 不拿解包总量冒充归档大小）。
+fn unknown_total(lang: Language) -> &'static str {
+    use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "总量未知",
+        EnUs => "total unknown",
+        FrFr => "taille totale inconnue",
+        EsEs => "tamaño total desconocido",
+        PtBr => "tamanho total desconhecido",
+        JaJp => "総サイズ不明",
+        KoKr => "전체 크기 알 수 없음",
+        RuRu => "общий размер неизвестен",
+        DeDe => "Gesamtgröße unbekannt",
+    }
+}
+
+/// 秒数 → `m:ss` / `h:mm:ss`（ETA 只做粗读数，不引入日期库）。
+#[must_use]
+pub fn eta_clock(seconds: u64) -> String {
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let secs = seconds % 60;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{secs:02}")
+    } else {
+        format!("{minutes}:{secs:02}")
     }
 }
 
@@ -107,5 +266,109 @@ pub fn cancelling_text(lang: Language) -> &'static str {
         KoKr => "취소 중…",
         RuRu => "Отмена…",
         DeDe => "Wird abgebrochen…",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_text_puts_total_percent_rate_and_eta_before_name() {
+        let text = progress_text(
+            Language::ZhCn,
+            2,
+            2,
+            "VSCO 2 CE — Versilian Studios Chamber Orchestra: Community Edition",
+            DownloadReadout {
+                received: 2_000_000_000,
+                total: Some(2_281_000_000),
+                bytes_per_sec: Some(5_000_000),
+                eta_secs: Some(56),
+            },
+        );
+        assert!(text.contains("87%"), "总量已知时必须给百分比：{text}");
+        assert!(text.contains("ETA 0:56"), "有速率时必须给 ETA：{text}");
+        let eta = text.find("ETA").expect("ETA 必须存在");
+        let name = text.find("VSCO").expect("包名必须存在");
+        assert!(
+            eta < name,
+            "统计读数必须在包名之前，名称截断不能吃掉 ETA：{text}"
+        );
+    }
+
+    #[test]
+    fn progress_text_reports_unknown_total_loudly() {
+        let text = progress_text(
+            Language::ZhCn,
+            1,
+            2,
+            "VSCO 2 CE",
+            DownloadReadout {
+                received: 1_500_000_000,
+                total: None,
+                bytes_per_sec: Some(4_000_000),
+                eta_secs: None,
+            },
+        );
+        assert!(
+            text.contains("总量未知"),
+            "服务器/清单都没给总量时必须直说：{text}"
+        );
+        assert!(text.contains("1.4 GiB"), "未知总量时仍要报已下字节：{text}");
+        assert!(text.contains("3.8 MiB/s"), "未知总量时仍要报速率：{text}");
+        assert!(!text.contains('%'), "未知总量时不许编百分比：{text}");
+    }
+
+    #[test]
+    fn install_text_reports_each_phase_and_count() {
+        let name = "VSCO 2 CE — Versilian Studios Chamber Orchestra: Community Edition";
+        let hashing = install_text(
+            Language::ZhCn,
+            1,
+            2,
+            name,
+            crate::sound_library::InstallProgress::Hashing {
+                done: 1_024,
+                total: 2_048,
+            },
+        );
+        assert!(hashing.contains("校验归档 50%"), "{hashing}");
+        let extracting = install_text(
+            Language::ZhCn,
+            1,
+            2,
+            name,
+            crate::sound_library::InstallProgress::Extracting {
+                entries_done: 5,
+                entries_total: 10,
+            },
+        );
+        assert!(extracting.contains("解包 5/10"), "{extracting}");
+        let verifying = install_text(
+            Language::ZhCn,
+            1,
+            2,
+            name,
+            crate::sound_library::InstallProgress::Verifying {
+                files_done: 1200,
+                files_total: 1897,
+            },
+        );
+        assert!(verifying.contains("校验安装 1200/1897"), "{verifying}");
+        for text in [hashing, extracting, verifying] {
+            assert!(
+                text.find("VSCO").expect("包名必须存在") < text.len(),
+                "包名应保留在末尾：{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn eta_clock_is_stable() {
+        assert_eq!(eta_clock(0), "0:00");
+        assert_eq!(eta_clock(59), "0:59");
+        assert_eq!(eta_clock(60), "1:00");
+        assert_eq!(eta_clock(3_661), "1:01:01");
     }
 }

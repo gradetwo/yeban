@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::sound_library::{
-    InstalledLibrary, PACK_MARKER_FILE, SoundError, SoundRoots, format_size,
+    InstallProgress, InstalledLibrary, PACK_MARKER_FILE, SoundError, SoundRoots, format_size,
 };
 
 /// 登记表相对仓库根的路径。
@@ -334,7 +334,7 @@ pub fn download_builtin_cancellable(
     let pack = prepare_builtin_pack(sound, roots)?;
     let installed =
         crate::sound_library::download_pack_cancellable(&pack, roots, cancel, progress)?;
-    finalize_builtin_install(sound, installed)
+    finalize_builtin_install(sound, installed, &mut |_| {})
 }
 
 /// 支持暂停 / 取消 / 断点续传的 [`download_builtin`]（`T-FIX-106`）。
@@ -345,10 +345,29 @@ pub fn download_builtin_controlled(
     notes: &mut crate::sound_library::DownloadNotes,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<InstalledLibrary, SoundError> {
+    download_builtin_controlled_with(sound, roots, control, notes, progress, &mut |_| {})
+}
+
+/// [`download_builtin_controlled`] 的可观察版本（T-FIX-2015989）：下载后的解包 /
+/// 落位 / 对账阶段也逐条报给界面。
+pub fn download_builtin_controlled_with(
+    sound: &BuiltinSound,
+    roots: &SoundRoots,
+    control: &crate::sound_library::DownloadControl,
+    notes: &mut crate::sound_library::DownloadNotes,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+    install_progress: &mut dyn FnMut(InstallProgress),
+) -> Result<InstalledLibrary, SoundError> {
     let pack = prepare_builtin_pack(sound, roots)?;
-    let installed =
-        crate::sound_library::download_pack_controlled(&pack, roots, control, notes, progress)?;
-    finalize_builtin_install(sound, installed)
+    let installed = crate::sound_library::download_pack_controlled_with(
+        &pack,
+        roots,
+        control,
+        notes,
+        progress,
+        &mut *install_progress,
+    )?;
+    finalize_builtin_install(sound, installed, &mut *install_progress)
 }
 
 fn prepare_builtin_pack(
@@ -371,11 +390,12 @@ fn prepare_builtin_pack(
 fn finalize_builtin_install(
     sound: &BuiltinSound,
     installed: InstalledLibrary,
+    on_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<InstalledLibrary, SoundError> {
     if sound.needs_wrapper_flatten() {
-        flatten_wrapper_dir(&installed.location)?;
+        flatten_wrapper_dir(&installed.location, on_progress)?;
     }
-    if let Err(error) = verify_extracted(sound, &installed.location) {
+    if let Err(error) = verify_extracted(sound, &installed.location, on_progress) {
         let _ = std::fs::remove_dir_all(&installed.location);
         return Err(error);
     }
@@ -407,8 +427,11 @@ fn catalog_pack_for(sound: &BuiltinSound, url: String) -> crate::sound_library::
 }
 
 /// 抹平"只有一个子目录"的落位结果（GitHub 归档的 `<repo>-<pin>/`）。
-fn flatten_wrapper_dir(root: &Path) -> Result<(), SoundError> {
-    match flatten_wrapper_dir_inner(root) {
+fn flatten_wrapper_dir(
+    root: &Path,
+    on_progress: &mut dyn FnMut(InstallProgress),
+) -> Result<(), SoundError> {
+    match flatten_wrapper_dir_inner(root, on_progress) {
         Ok(()) => Ok(()),
         Err(error) => match std::fs::remove_dir_all(root) {
             Ok(()) => Err(error),
@@ -428,7 +451,10 @@ static FLATTEN_RENAME_FAIL_AT: std::sync::atomic::AtomicUsize =
 #[cfg(test)]
 static FLATTEN_RENAME_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-fn flatten_wrapper_dir_inner(root: &Path) -> Result<(), SoundError> {
+fn flatten_wrapper_dir_inner(
+    root: &Path,
+    on_progress: &mut dyn FnMut(InstallProgress),
+) -> Result<(), SoundError> {
     let mut entries: Vec<PathBuf> = Vec::new();
     for entry in std::fs::read_dir(root)
         .map_err(|error| SoundError::Io(format!("读 {} 失败：{error}", root.display())))?
@@ -457,6 +483,12 @@ fn flatten_wrapper_dir_inner(root: &Path) -> Result<(), SoundError> {
         })?;
         children.push(entry.path());
     }
+    let children_total = children.len();
+    let mut entries_done: usize = 0;
+    on_progress(InstallProgress::Finalizing {
+        entries_done: 0,
+        entries_total: children_total,
+    });
     for child in children {
         #[cfg(test)]
         {
@@ -473,6 +505,11 @@ fn flatten_wrapper_dir_inner(root: &Path) -> Result<(), SoundError> {
         let dest = root.join(name);
         std::fs::rename(&child, &dest)
             .map_err(|error| SoundError::Io(format!("移到 {} 失败：{error}", dest.display())))?;
+        entries_done += 1;
+        on_progress(InstallProgress::Finalizing {
+            entries_done,
+            entries_total: children_total,
+        });
     }
     std::fs::remove_dir(&wrapper)
         .map_err(|error| SoundError::Io(format!("删空壳 {} 失败：{error}", wrapper.display())))?;
@@ -480,8 +517,21 @@ fn flatten_wrapper_dir_inner(root: &Path) -> Result<(), SoundError> {
 }
 
 /// 落位后的粗对账：**至少有一个 SFZ**、**总字节不少于登记值**、**文件数不少于登记值**。
-fn verify_extracted(sound: &BuiltinSound, installed_root: &Path) -> Result<(), SoundError> {
-    let (files, bytes) = count_files_and_bytes(installed_root)?;
+fn verify_extracted(
+    sound: &BuiltinSound,
+    installed_root: &Path,
+    on_progress: &mut dyn FnMut(InstallProgress),
+) -> Result<(), SoundError> {
+    on_progress(InstallProgress::Verifying {
+        files_done: 0,
+        files_total: sound.file_count,
+    });
+    let (files, bytes) = count_files_and_bytes(installed_root, &mut |done| {
+        on_progress(InstallProgress::Verifying {
+            files_done: done.saturating_sub(1),
+            files_total: sound.file_count,
+        });
+    })?;
     let files = files.saturating_sub(1);
     match scan_sfz(installed_root) {
         SfzScan::Found => {}
@@ -565,7 +615,10 @@ fn scan_sfz(root: &Path) -> SfzScan {
 }
 
 /// 递归数文件数与总字节（读不到的条目按 0 计，⛔ 不中断）。
-fn count_files_and_bytes(root: &Path) -> Result<(u64, u64), SoundError> {
+fn count_files_and_bytes(
+    root: &Path,
+    on_file: &mut dyn FnMut(u64),
+) -> Result<(u64, u64), SoundError> {
     let mut files: u64 = 0;
     let mut bytes: u64 = 0;
     let mut stack = vec![root.to_path_buf()];
@@ -579,7 +632,97 @@ fn count_files_and_bytes(root: &Path) -> Result<(u64, u64), SoundError> {
             }
             files += 1;
             bytes = bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+            on_file(files);
         }
     }
     Ok((files, bytes))
+}
+
+#[cfg(test)]
+mod install_progress_tests {
+    use super::*;
+
+    fn fixture_sound(files: u64, bytes: u64) -> BuiltinSound {
+        BuiltinSound {
+            id: "fixture".to_owned(),
+            name: "Fixture".to_owned(),
+            category: "Test".to_owned(),
+            license: "CC0-1.0".to_owned(),
+            author: "test".to_owned(),
+            repo: "owner/name".to_owned(),
+            pin: String::new(),
+            source_url: String::new(),
+            total_bytes: bytes,
+            file_count: files,
+            bundled: false,
+            sfz: "instrument.sfz".to_owned(),
+            archive_override: String::new(),
+            release_zip: String::new(),
+            release_sha256: String::new(),
+            release_bytes: 0,
+        }
+    }
+
+    #[test]
+    fn finalize_reports_finalizing_and_verifying_without_going_silent() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().join("fixture");
+        let wrapper = root.join("wrapper");
+        std::fs::create_dir_all(&wrapper).expect("wrapper");
+        std::fs::write(root.join(PACK_MARKER_FILE), b"{}").expect("marker");
+        std::fs::write(wrapper.join("instrument.sfz"), b"<sfz/>").expect("sfz");
+        for index in 0..3 {
+            std::fs::write(wrapper.join(format!("sample-{index}.wav")), [0u8; 8]).expect("sample");
+        }
+        let installed = InstalledLibrary {
+            id: "user:fixture".to_owned(),
+            name: "Fixture".to_owned(),
+            location: root,
+            size_bytes: 0,
+            scan_errors: Vec::new(),
+            deletable: true,
+        };
+        let sound = fixture_sound(4, 32);
+        let mut phases = Vec::new();
+        let result = finalize_builtin_install(&sound, installed, &mut |phase| {
+            phases.push(phase);
+        });
+        result.expect("finalize");
+        assert!(
+            phases.iter().any(|phase| matches!(
+                phase,
+                InstallProgress::Finalizing {
+                    entries_done: 0,
+                    ..
+                }
+            )),
+            "必须发落位阶段的起点：{phases:?}"
+        );
+        assert!(
+            phases.iter().any(|phase| matches!(
+                phase,
+                InstallProgress::Finalizing {
+                    entries_done: 4,
+                    entries_total: 4,
+                }
+            )),
+            "必须发落位阶段的终点：{phases:?}"
+        );
+        assert!(
+            phases
+                .iter()
+                .any(|phase| matches!(phase, InstallProgress::Verifying { files_done: 0, .. })),
+            "必须发对账阶段的起点：{phases:?}"
+        );
+        assert!(
+            phases.iter().any(|phase| matches!(
+                phase,
+                InstallProgress::Verifying {
+                    files_done: 4,
+                    files_total: 4,
+                }
+            )),
+            "必须发对账阶段的终点：{phases:?}"
+        );
+    }
 }

@@ -597,12 +597,22 @@ pub fn fetch_catalog() -> Result<Catalog, CatalogError> {
     parse_catalog(&text)
 }
 
-/// 流式算一个文件的 SHA-256（十六进制小写）。
-fn sha256_file(path: &Path) -> Result<String, SoundError> {
+/// 流式算一个文件的 SHA-256（十六进制小写）；每读 1 MiB 报一次进度。
+fn sha256_file_with(
+    path: &Path,
+    on_progress: &mut dyn FnMut(InstallProgress),
+) -> Result<String, SoundError> {
     let mut file = fs::File::open(path)
         .map_err(|err| SoundError::Io(format!("打开 {} 失败：{err}", path.display())))?;
+    let total = file
+        .metadata()
+        .map_err(|err| SoundError::Io(format!("读 {} 大小失败：{err}", path.display())))?
+        .len();
+    on_progress(InstallProgress::Hashing { done: 0, total });
     let mut hasher = sha2::Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
+    let mut done: u64 = 0;
+    let mut reported: u64 = 0;
     loop {
         let read = file
             .read(&mut buffer)
@@ -611,6 +621,14 @@ fn sha256_file(path: &Path) -> Result<String, SoundError> {
             break;
         }
         hasher.update(&buffer[..read]);
+        done = done.saturating_add(read as u64);
+        if done.saturating_sub(reported) >= 1024 * 1024 {
+            reported = done;
+            on_progress(InstallProgress::Hashing { done, total });
+        }
+    }
+    if done != reported {
+        on_progress(InstallProgress::Hashing { done, total });
     }
     let digest = hasher.finalize();
     let mut hex = String::with_capacity(digest.len() * 2);
@@ -625,6 +643,17 @@ pub fn install_pack_archive(
     pack: &CatalogPack,
     archive_path: &Path,
     roots: &SoundRoots,
+) -> Result<InstalledLibrary, SoundError> {
+    install_pack_archive_with(pack, archive_path, roots, &mut |_| {})
+}
+
+/// [`install_pack_archive`] 的可观察版本（T-FIX-2015989）：把摘要 / 解包 / 落位 / 对账
+/// 每个阶段都报给调用方，界面不再停在最后一条「正在下载」。
+pub fn install_pack_archive_with(
+    pack: &CatalogPack,
+    archive_path: &Path,
+    roots: &SoundRoots,
+    on_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<InstalledLibrary, SoundError> {
     if !is_plain_name(&pack.id) {
         return Err(SoundError::BadArchive(format!(
@@ -641,7 +670,7 @@ pub fn install_pack_archive(
             actual: actual_size,
         });
     }
-    let actual_sha = sha256_file(archive_path)?;
+    let actual_sha = sha256_file_with(archive_path, &mut *on_progress)?;
     if !pack.sha256.trim().is_empty() && !actual_sha.eq_ignore_ascii_case(&pack.sha256) {
         return Err(SoundError::ChecksumMismatch {
             expected: pack.sha256.clone(),
@@ -668,7 +697,7 @@ pub fn install_pack_archive(
     }
     fs::create_dir_all(&staging)
         .map_err(|err| SoundError::Io(format!("建临时区 {} 失败：{err}", staging.display())))?;
-    let outcome = extract_and_place(pack, archive_path, &staging, roots);
+    let outcome = extract_and_place(pack, archive_path, &staging, roots, &mut *on_progress);
     if outcome.is_err() {
         let _ = fs::remove_dir_all(&staging);
     }
@@ -681,13 +710,19 @@ fn extract_and_place(
     archive_path: &Path,
     staging: &Path,
     roots: &SoundRoots,
+    on_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<InstalledLibrary, SoundError> {
     let file = fs::File::open(archive_path)
         .map_err(|err| SoundError::Io(format!("打开归档失败：{err}")))?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|err| SoundError::BadArchive(format!("打不开 zip 归档：{err}")))?;
+    let entries_total = archive.len();
     let mut unpacked: u64 = 0;
-    for index in 0..archive.len() {
+    on_progress(InstallProgress::Extracting {
+        entries_done: 0,
+        entries_total,
+    });
+    for index in 0..entries_total {
         let mut entry = archive
             .by_index(index)
             .map_err(|err| SoundError::BadArchive(format!("读归档条目 {index} 失败：{err}")))?;
@@ -711,6 +746,10 @@ fn extract_and_place(
         if entry.is_dir() {
             fs::create_dir_all(&dest)
                 .map_err(|err| SoundError::Io(format!("建目录 {} 失败：{err}", dest.display())))?;
+            on_progress(InstallProgress::Extracting {
+                entries_done: index + 1,
+                entries_total,
+            });
             continue;
         }
         if let Some(parent) = dest.parent() {
@@ -739,6 +778,10 @@ fn extract_and_place(
             out.write_all(&chunk[..read])
                 .map_err(|err| SoundError::Io(format!("写 {} 失败：{err}", dest.display())))?;
         }
+        on_progress(InstallProgress::Extracting {
+            entries_done: index + 1,
+            entries_total,
+        });
     }
     let marker = serde_json::json!({
         "id": pack.id,
@@ -898,6 +941,55 @@ impl DownloadNotes {
     }
 }
 
+/// 下载完成后的本地安装阶段（T-FIX-2015989）。
+///
+/// 2 GiB 级音源在解包 / 落位 / 对账上可能花几分钟；这些阶段过去一条事件都不发，
+/// 界面只能停在最后一条「正在下载」。这里把每个阶段都报给界面，⛔ 不允许静默。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstallProgress {
+    /// 在校验归档摘要（`done` / `total` 为归档字节）。
+    Hashing {
+        /// 已读字节。
+        done: u64,
+        /// 归档总字节（0 ＝ 未知）。
+        total: u64,
+    },
+    /// 正在解包（`entries_done` / `entries_total` 为 zip 条目数）。
+    Extracting {
+        /// 已解包条目数。
+        entries_done: usize,
+        /// 归档总条目数。
+        entries_total: usize,
+    },
+    /// 正在把解包结果落位（`entries_done` / `entries_total` 为顶层条目数）。
+    Finalizing {
+        /// 已落位条目数。
+        entries_done: usize,
+        /// 待落位条目总数。
+        entries_total: usize,
+    },
+    /// 正在核对安装结果（`files_done` / `files_total`，0 表示未知总数）。
+    Verifying {
+        /// 已核对文件数（不含包标记文件）。
+        files_done: u64,
+        /// 登记的文件总数（0 ＝ 未知）。
+        files_total: u64,
+    },
+}
+
+impl InstallProgress {
+    /// 阶段种类（界面只在换阶段或每 250 ms 刷一条，避免把事件队列刷爆）。
+    #[must_use]
+    pub fn kind(self) -> u8 {
+        match self {
+            Self::Hashing { .. } => 0,
+            Self::Extracting { .. } => 1,
+            Self::Finalizing { .. } => 2,
+            Self::Verifying { .. } => 3,
+        }
+    }
+}
+
 /// 暂存区根（`<library>/.incoming`）：`.part` / `.zip` 的唯一落点。
 #[must_use]
 pub fn staging_root(roots: &SoundRoots) -> std::path::PathBuf {
@@ -987,6 +1079,17 @@ pub fn range_header(resume_from: u64) -> Option<String> {
     (resume_from > 0).then(|| format!("bytes={resume_from}-"))
 }
 
+/// 从头下但**想拿总量**时发的 `Range` 头（T-FIX-2015989）：`bytes=0-` 等价于全量，
+/// 支持 Range 的服务器会回 206 + `Content-Range: bytes 0-…/总量`，界面就能算百分比 / ETA。
+#[must_use]
+pub fn range_header_want_total(resume_from: u64, want_total: bool) -> Option<String> {
+    if resume_from == 0 && want_total {
+        Some("bytes=0-".to_owned())
+    } else {
+        range_header(resume_from)
+    }
+}
+
 /// 解析 `Content-Range: bytes 100-999/1000` 的**起点**。
 #[must_use]
 pub fn parse_content_range_start(value: Option<&str>) -> Option<u64> {
@@ -1031,7 +1134,9 @@ pub fn resume_plan(
         return ResumePlan {
             start_at: 0,
             restart_from_zero: false,
-            total: None,
+            total: (status == 206)
+                .then(|| parse_content_range_total(content_range))
+                .flatten(),
         };
     }
     if status != 206 {
@@ -1238,7 +1343,15 @@ pub fn download_pack_cancellable(
 ) -> Result<InstalledLibrary, SoundError> {
     let control = DownloadControl::new();
     let mut notes = DownloadNotes::default();
-    download_pack_impl(pack, roots, &control, Some(cancel), &mut notes, progress)
+    download_pack_impl(
+        pack,
+        roots,
+        &control,
+        Some(cancel),
+        &mut notes,
+        progress,
+        &mut |_| {},
+    )
 }
 
 /// 支持暂停 / 取消 / 断点续传的 [`download_pack`]（`T-FIX-106`）。
@@ -1249,7 +1362,28 @@ pub fn download_pack_controlled(
     notes: &mut DownloadNotes,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<InstalledLibrary, SoundError> {
-    download_pack_impl(pack, roots, control, None, notes, progress)
+    download_pack_impl(pack, roots, control, None, notes, progress, &mut |_| {})
+}
+
+/// [`download_pack_controlled`] 的可观察版本（T-FIX-2015989）：下载完成后的摘要 /
+/// 解包 / 落位 / 对账阶段也逐条报给界面，⛔ 不让 2 GiB 安装变成无声长停。
+pub fn download_pack_controlled_with(
+    pack: &CatalogPack,
+    roots: &SoundRoots,
+    control: &DownloadControl,
+    notes: &mut DownloadNotes,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+    install_progress: &mut dyn FnMut(InstallProgress),
+) -> Result<InstalledLibrary, SoundError> {
+    download_pack_impl(
+        pack,
+        roots,
+        control,
+        None,
+        notes,
+        progress,
+        install_progress,
+    )
 }
 
 fn download_pack_impl(
@@ -1259,6 +1393,7 @@ fn download_pack_impl(
     cancel: Option<&crate::demo_download::CancelFlag>,
     notes: &mut DownloadNotes,
     progress: &mut dyn FnMut(u64, Option<u64>),
+    install_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<InstalledLibrary, SoundError> {
     let staging = staging_root(roots);
     fs::create_dir_all(&staging).map_err(|err| SoundError::Io(format!("建临时区失败：{err}")))?;
@@ -1276,7 +1411,7 @@ fn download_pack_impl(
                 fs::rename(&part_path, &zip_path)
                     .map_err(|err| SoundError::Io(format!("下载落盘改名失败：{err}")))
             })
-            .and_then(|()| install_pack_archive(pack, &zip_path, roots))
+            .and_then(|()| install_pack_archive_with(pack, &zip_path, roots, install_progress))
     };
     if !outcome.as_ref().is_err_and(SoundError::keeps_part) {
         let _ = fs::remove_file(&part_path);
@@ -1298,6 +1433,34 @@ fn classify_content_encoding(value: Option<&str>) -> Result<(), String> {
     }
 }
 
+/// 短超时的 HEAD 探测：服务器愿意给 `Content-Length` 时，界面开工前就知道总量。
+///
+/// 只用于「目录也没登记归档字节」的包（如 GitHub commit 归档）。HEAD 失败 / 不给长度
+/// 都不是错误：随后的 GET 会再试 `Range: bytes=0-`，仍拿不到就如实显示「总量未知」。
+fn probe_archive_size(url: &str) -> Option<u64> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(4)))
+        .timeout_per_read(Some(Duration::from_secs(4)))
+        .timeout_global(Some(Duration::from_secs(6)))
+        .max_redirects(5)
+        .build()
+        .into();
+    let response = agent.head(url).call().ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let final_url = ureq::ResponseExt::get_uri(&response).to_string();
+    if !is_https_url(&final_url) {
+        return None;
+    }
+    response
+        .headers()
+        .get("content-length")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|len| *len > 0)
+}
+
 /// [`download_pack`] 的传输段：流式写 `.part`，支持 `Range` 续传与暂停/取消。
 fn download_to_file(
     pack: &CatalogPack,
@@ -1316,8 +1479,14 @@ fn download_to_file(
     }
     let resume_from = fs::metadata(part_path).map(|meta| meta.len()).unwrap_or(0);
     let agent = http_agent(None);
+    let probe_total = if resume_from == 0 && pack.size_bytes == 0 {
+        probe_archive_size(&pack.url)
+    } else {
+        None
+    };
+    let want_total = resume_from == 0 && pack.size_bytes == 0 && probe_total.is_none();
     let mut request = agent.get(&pack.url);
-    if let Some(header) = range_header(resume_from) {
+    if let Some(header) = range_header_want_total(resume_from, want_total) {
         request = request.header("Range", &header);
     }
     let mut response = request
@@ -1350,12 +1519,15 @@ fn download_to_file(
     if plan.restart_from_zero {
         notes.restart_from_zero = Some(resume_from);
     }
-    let response_total = plan.total.or_else(|| {
-        response
-            .body()
-            .content_length()
-            .map(|len| plan.start_at + len)
-    });
+    let response_total = plan
+        .total
+        .or_else(|| {
+            response
+                .body()
+                .content_length()
+                .map(|len| plan.start_at + len)
+        })
+        .or(probe_total);
     let total = response_total.or(if pack.size_bytes > 0 {
         Some(pack.size_bytes)
     } else {
@@ -1563,5 +1735,92 @@ pub fn download_percent(done: u64, total: Option<u64>) -> i32 {
             i32::try_from(done.saturating_mul(100) / total).unwrap_or(100)
         }
         _ => -1,
+    }
+}
+
+#[cfg(test)]
+mod install_progress_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn archive_install_reports_hashing_and_extracting() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let archive_path = temp.path().join("fixture.zip");
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut cursor);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            for index in 0..3 {
+                zip.start_file(format!("sample-{index}.wav"), options)
+                    .expect("start_file");
+                zip.write_all(&[index as u8; 8]).expect("write");
+            }
+            zip.finish().expect("finish");
+        }
+        let bytes = cursor.into_inner();
+        fs::write(&archive_path, &bytes).expect("archive");
+        let roots = SoundRoots {
+            library_root: temp.path().join("library"),
+            builtin_root: temp.path().join("builtin"),
+        };
+        let pack = CatalogPack {
+            id: "fixture".to_owned(),
+            name: "Fixture".to_owned(),
+            description: String::new(),
+            version: String::new(),
+            size_bytes: 0,
+            sha256: String::new(),
+            url: "https://example.invalid/fixture.zip".to_owned(),
+        };
+        let mut phases = Vec::new();
+        install_pack_archive_with(&pack, &archive_path, &roots, &mut |phase| {
+            phases.push(phase);
+        })
+        .expect("install");
+        let archive_bytes = bytes.len() as u64;
+        assert!(
+            phases.iter().any(|phase| matches!(
+                phase,
+                InstallProgress::Hashing { done: 0, total } if *total == archive_bytes
+            )),
+            "摘要阶段必须从 0 报到总量：{phases:?}"
+        );
+        assert!(
+            phases.iter().any(|phase| matches!(
+                phase,
+                InstallProgress::Hashing { done, total }
+                    if *done == archive_bytes && *total == archive_bytes
+            )),
+            "摘要阶段必须报到 100%：{phases:?}"
+        );
+        assert!(
+            phases.iter().any(|phase| matches!(
+                phase,
+                InstallProgress::Extracting {
+                    entries_done: 0,
+                    entries_total: 3,
+                }
+            )),
+            "解包阶段必须发起点：{phases:?}"
+        );
+        assert!(
+            phases.iter().any(|phase| matches!(
+                phase,
+                InstallProgress::Extracting {
+                    entries_done: 3,
+                    entries_total: 3,
+                }
+            )),
+            "解包阶段必须发终点：{phases:?}"
+        );
+    }
+
+    #[test]
+    fn zero_start_range_response_carries_total() {
+        let plan = resume_plan(0, 206, Some("bytes 0-99/2281088764"), 0);
+        assert_eq!(plan.start_at, 0);
+        assert_eq!(plan.total, Some(2_281_088_764));
     }
 }

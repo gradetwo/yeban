@@ -19725,10 +19725,17 @@ enum DemoSoundEvent {
         received: u64,
         total: Option<u64>,
     },
+    /// 下载完成后的本地安装阶段（T-FIX-2015989）。
+    Install {
+        pack_index: usize,
+        progress: crate::sound_library::InstallProgress,
+    },
     /// 全部音源包已装完，工作线程正在后台预解码 SFZ 采样。
     Prewarming,
     /// 当前包装好了，可以进下一件。
     PackDone { pack_index: usize },
+    /// 网络读超时 / 连接中断（`.part` 已保留，面板留在原地可重试续传）。
+    Retryable { message: String },
     /// 下载 / 安装失败（响亮，不许静默跳过）。
     Failed(String),
     /// 用户取消（`.part` 已由下载腿清理，不留半成品）。
@@ -19746,6 +19753,45 @@ struct DemoPendingOpen {
     next: usize,
 }
 
+/// 下载速率读数（滑动窗口；ETA 由剩余字节 / 速率算，⛔ 不编百分比）。
+#[derive(Default)]
+struct DemoProgressMeter {
+    last: Option<(std::time::Instant, u64)>,
+    bytes_per_sec: Option<u64>,
+}
+
+impl DemoProgressMeter {
+    fn reset(&mut self) {
+        self.last = None;
+        self.bytes_per_sec = None;
+    }
+
+    fn observe(&mut self, received: u64) -> Option<u64> {
+        let now = std::time::Instant::now();
+        if let Some((at, bytes)) = self.last {
+            if received < bytes {
+                self.last = Some((now, received));
+                self.bytes_per_sec = None;
+                return None;
+            }
+            let elapsed = now.duration_since(at).as_secs_f64();
+            if elapsed >= 0.25 {
+                let instantaneous = ((received - bytes) as f64 / elapsed) as u64;
+                self.bytes_per_sec = Some(match self.bytes_per_sec {
+                    Some(previous) => {
+                        (previous.saturating_mul(3).saturating_add(instantaneous)) / 4
+                    }
+                    None => instantaneous,
+                });
+                self.last = Some((now, received));
+            }
+        } else {
+            self.last = Some((now, received));
+        }
+        self.bytes_per_sec
+    }
+}
+
 /// 音源补装的共享状态（UI 线程持有；工作线程只碰队列、预热槽与控制句柄）。
 struct DemoSoundWire {
     pending: Rc<RefCell<Option<DemoPendingOpen>>>,
@@ -19755,6 +19801,7 @@ struct DemoSoundWire {
     prewarmed: std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
     catalog: Rc<Vec<crate::builtin_sounds::BuiltinSound>>,
     roots: crate::sound_library::SoundRoots,
+    progress_meter: std::cell::RefCell<DemoProgressMeter>,
 }
 
 /// 懒建 [`DemoSoundWire`]：清单 8.7 MB，没点 demo 就不该付解析成本（demo 路径已在后台预热进 OnceLock）。
@@ -19773,6 +19820,7 @@ fn demo_sound_wire(
         prewarmed: std::sync::Arc::new(std::sync::Mutex::new(None)),
         catalog: Rc::new(catalog),
         roots: crate::sound_library::SoundRoots::production(),
+        progress_meter: std::cell::RefCell::new(DemoProgressMeter::default()),
     });
     *cell.borrow_mut() = Some(Rc::clone(&wire));
     Ok(wire)
@@ -19785,17 +19833,44 @@ fn demo_sound_progress_line(
     received: u64,
     total: Option<u64>,
 ) -> String {
+    let rate = wire.progress_meter.borrow_mut().observe(received);
     let pending = wire.pending.borrow();
     let pending = some_or_return!(pending.as_ref(), String::new());
     let pack = some_or_return!(pending.packs.get(pack_index), String::new());
     let total = total.or(Some(pack.bytes).filter(|bytes| *bytes > 0));
+    let eta = total.filter(|total| *total > received).and_then(|total| {
+        rate.filter(|rate| *rate > 0)
+            .map(|rate| (total - received) / rate)
+    });
     crate::demo_sounds::progress_text(
         current_language(),
         pack_index + 1,
         pending.packs.len(),
         &pack.name,
-        received,
-        total,
+        crate::demo_sounds::DownloadReadout {
+            received,
+            total,
+            bytes_per_sec: rate,
+            eta_secs: eta,
+        },
+    )
+}
+
+/// 安装阶段的进度行（T-FIX-2015989）：阶段 + 计数在前，包名在后。
+fn demo_sound_install_line(
+    wire: &DemoSoundWire,
+    pack_index: usize,
+    progress: crate::sound_library::InstallProgress,
+) -> String {
+    let pending = wire.pending.borrow();
+    let pending = some_or_return!(pending.as_ref(), String::new());
+    let pack = some_or_return!(pending.packs.get(pack_index), String::new());
+    crate::demo_sounds::install_text(
+        current_language(),
+        pack_index + 1,
+        pending.packs.len(),
+        &pack.name,
+        progress,
     )
 }
 
@@ -19825,6 +19900,15 @@ fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
             final_prewarm,
         )
     };
+    if crate::builtin_sounds::is_installed(&wire.roots, &pack.id) {
+        // 「重试」会把 next 归零；前面已经装好的包必须跳过，
+        // 否则 prepare_builtin_pack 会以「已经装过了」失败，重试反而打不开。
+        if let Some(pending) = wire.pending.borrow_mut().as_mut() {
+            pending.next = pending.next.saturating_add(1);
+        }
+        demo_sound_start_next(ui, wire);
+        return;
+    }
     let Some(sound) = wire.catalog.iter().find(|s| s.id == pack.id).cloned() else {
         wire.events
             .lock()
@@ -19842,6 +19926,7 @@ fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
     }
     ui.set_startup_demo_sound_failed(false);
     ui.set_startup_demo_sound_error("".into());
+    wire.progress_meter.borrow_mut().reset();
     ui.set_startup_demo_sound_progress(demo_sound_progress_line(wire, index, 0, None).into());
 
     let roots = wire.roots.clone();
@@ -19851,7 +19936,9 @@ fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
     std::thread::spawn(move || {
         let mut notes = crate::sound_library::DownloadNotes::default();
         let mut last_reported = 0u64;
-        let result = crate::builtin_sounds::download_builtin_controlled(
+        let mut last_install_kind = None;
+        let mut last_install_at = std::time::Instant::now();
+        let result = crate::builtin_sounds::download_builtin_controlled_with(
             &sound,
             &roots,
             &control,
@@ -19865,6 +19952,24 @@ fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
                             pack_index: index,
                             received,
                             total,
+                        });
+                    }
+                    let _ = weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_startup_demo_sound_drain_requested();
+                    });
+                }
+            },
+            &mut |progress| {
+                let kind = progress.kind();
+                if last_install_kind != Some(kind)
+                    || last_install_at.elapsed() >= std::time::Duration::from_millis(250)
+                {
+                    last_install_kind = Some(kind);
+                    last_install_at = std::time::Instant::now();
+                    if let Ok(mut queue) = events.lock() {
+                        queue.push_back(DemoSoundEvent::Install {
+                            pack_index: index,
+                            progress,
                         });
                     }
                     let _ = weak.upgrade_in_event_loop(|ui| {
@@ -19903,6 +20008,11 @@ fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
                 }
             }
             Err(crate::sound_library::SoundError::Cancelled) => DemoSoundEvent::Cancelled,
+            Err(error @ crate::sound_library::SoundError::Download(_)) => {
+                DemoSoundEvent::Retryable {
+                    message: error.message(),
+                }
+            }
             Err(error) => DemoSoundEvent::Failed(error.message()),
         };
         if let Ok(mut queue) = events.lock() {
@@ -20056,6 +20166,15 @@ fn apply_demo_sound_event(
                 ui.set_startup_demo_sound_progress(line.into());
             }
         }
+        DemoSoundEvent::Install {
+            pack_index,
+            progress,
+        } => {
+            let line = demo_sound_install_line(wire, pack_index, progress);
+            if !line.is_empty() {
+                ui.set_startup_demo_sound_progress(line.into());
+            }
+        }
         DemoSoundEvent::Prewarming => {
             ui.set_startup_demo_sound_progress("音源已就绪，正在预加载采样…".into());
         }
@@ -20103,6 +20222,31 @@ fn apply_demo_sound_event(
                     demo_sound_receipt(ui, started, &fields, false);
                 }
             }
+        }
+        DemoSoundEvent::Retryable { message } => {
+            *wire.control.borrow_mut() = None;
+            let pack_count = wire
+                .pending
+                .borrow()
+                .as_ref()
+                .map_or(0, |pending| pending.packs.len());
+            // 网络读超时（45 s 无数据）/ 连接断开：保留 .part，面板留在原地，
+            // 用户可以点「重试」续传，也可以手动打开工程（缺音源轨道暂时静音）。
+            ui.set_startup_demo_sound_open(true);
+            ui.set_startup_demo_sound_failed(true);
+            ui.set_startup_demo_sound_error(
+                format!(
+                    "音源下载中断：{message}；已保留断点，可点「重试」续传，\
+                     或手动打开工程（缺音源轨道暂时静音）。"
+                )
+                .into(),
+            );
+            let fields = vec![
+                "outcome=retryable".to_owned(),
+                "demo-sound-download=interrupted".to_owned(),
+                format!("packs={pack_count}"),
+            ];
+            demo_sound_receipt(ui, started, &fields, false);
         }
         DemoSoundEvent::Failed(message) => {
             *wire.control.borrow_mut() = None;
