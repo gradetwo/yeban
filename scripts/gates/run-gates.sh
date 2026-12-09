@@ -94,6 +94,12 @@ gate_docs() {
   # 断点判据只测 800–1920 的**逻辑**宽, 1920@200% 的等效逻辑宽 960 不在射程内。
   # 本判据零编译: 只读 `.slint` 文本 + 对收缩公式做 avail∈[32,4000] 的穷举越界证明。
   run "modal-shell-geometry" python3 scripts/gates/check_modal_shell_geometry.py
+  # 底部 Dock 乐器菜单滚动（T-FIX-2016154 / `ISS-MXG6J0RI-13EE39`）: 菜单列 11 行 +
+  # 标题共 362px，容器高却取 `min(Dock 高 - 44px, 内容高)`，默认 Dock 320px 时只有
+  # 276px —— 末两行（混响半露、压缩器在窗口外）无从点到，而无头判据不跑窗口几何。
+  # 本判据零编译：只读 `.slint` 文本，断言菜单列在 Flickable 内、容器上限公式未变，
+  # 并对 Dock 高 200–480px 穷举证明末行在最大滚动后仍在 Dock 内。
+  run "dock-menu-scroll" python3 scripts/gates/check_dock_menu_scroll.py
   # Linux Tier-1 golden 清单（`crates/yeban-app/tests/golden/linux/MANIFEST.txt`）: 表里那 5 行
   # `filename / sha256 / bytes` 是**手工抄写**的, 仓库里没有任何生成器写它 ⇒ 抄错不会让任何
   # Rust 测试变红（`assert_matches_golden` 只读 PNG, 从不读 MANIFEST）。这条判据拿表逐行核对

@@ -3896,54 +3896,69 @@ export component UnifiedLowerDock inherits Rectangle {
         border-color: Theme.accent;
         drop-shadow-blur: 16px;
         drop-shadow-color: Tokens.skin-scrim;
-        dock_inst_menu_col := VerticalLayout {
-            padding: 6px;
-            spacing: 2px;
-            Text {
-                text: @tr("切换轨道 #{} 音色 / 插入", root.dock-instrument-target-id > 0 ? root.dock-instrument-target-id : root.selected-track-id);
-                font-family: Tokens.font-ui;
-                font-size: 10px;
-                font-weight: 600;
-                color: Theme.accent;
-                height: 20px;
-                vertical-alignment: center;
-            }
-            for preset in [
-                { id: "synth:hollow", label: @tr("合成器 • 柔和主音 (Hollow Lead)") },
-                { id: "synth:organ", label: @tr("合成器 • 风琴键音 (Warm Organ)") },
-                { id: "synth:vocal", label: @tr("合成器 • 人声铺底 (Choir Pad)") },
-                { id: "synth:metallic", label: @tr("合成器 • 金属 FM (FM Bell)") },
-                { id: "synth:glass", label: @tr("合成器 • 水晶拨弦 (Glass Pluck)") },
-                { id: "synth:bass", label: @tr("合成器 • 次低音 (Sub Bass)") },
-                { id: "sfz:default", label: @tr("采样库 • 加载 SFZ 音色...") },
-                { id: "fx:eq", label: @tr("效果槽 • 插入 参量均衡 EQ") },
-                { id: "fx:reverb", label: @tr("效果槽 • 插入 空间混响 Reverb") },
-                { id: "fx:compressor", label: @tr("效果槽 • 插入 动态压缩 Compressor") },
-                { id: "fx:delay", label: @tr("效果槽 • 插入 乒乓延迟 Delay") },
-            ] : Rectangle {
-                height: 28px;
-                border-radius: 4px;
-                background: dock-inst-opt.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    Text {
-                        text: preset.label;
-                        font-family: Tokens.font-ui;
-                        font-size: 10px;
-                        color: dock-inst-opt.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
+        // T-FIX-2016154: 11 行 + 标题共 362px, 而菜单容器高取
+        // min(parent.height - 44px, preferred-height)，默认 Dock 320px 时只有
+        // 276px —— 末两行（混响半露、压缩器在窗口外）无从点到。把列放进纵向
+        // Flickable 里滚动（与命令面板同款写法），容器上限本身不动。
+        dock_inst_menu_flick := Flickable {
+            width: parent.width;
+            height: parent.height;
+            content-width: self.width;
+            content-height: dock_inst_menu_col.preferred-height;
+            interactive: self.content-height > self.height;
+            dock_inst_menu_col := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: self.preferred-height;
+                padding: 6px;
+                spacing: 2px;
+                Text {
+                    text: @tr("切换轨道 #{} 音色 / 插入", root.dock-instrument-target-id > 0 ? root.dock-instrument-target-id : root.selected-track-id);
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    font-weight: 600;
+                    color: Theme.accent;
+                    height: 20px;
+                    vertical-alignment: center;
                 }
-                dock-inst-opt := TouchArea {
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => {
-                        root.dock-instrument-menu-open = false;
-                        root.track-instrument-change(
-                            root.dock-instrument-target-id > 0 ? root.dock-instrument-target-id : root.selected-track-id,
-                            preset.id
-                        );
+                for preset in [
+                    { id: "synth:hollow", label: @tr("合成器 • 柔和主音 (Hollow Lead)") },
+                    { id: "synth:organ", label: @tr("合成器 • 风琴键音 (Warm Organ)") },
+                    { id: "synth:vocal", label: @tr("合成器 • 人声铺底 (Choir Pad)") },
+                    { id: "synth:metallic", label: @tr("合成器 • 金属 FM (FM Bell)") },
+                    { id: "synth:glass", label: @tr("合成器 • 水晶拨弦 (Glass Pluck)") },
+                    { id: "synth:bass", label: @tr("合成器 • 次低音 (Sub Bass)") },
+                    { id: "sfz:default", label: @tr("采样库 • 加载 SFZ 音色...") },
+                    { id: "fx:eq", label: @tr("效果槽 • 插入 参量均衡 EQ") },
+                    { id: "fx:reverb", label: @tr("效果槽 • 插入 空间混响 Reverb") },
+                    { id: "fx:compressor", label: @tr("效果槽 • 插入 动态压缩 Compressor") },
+                    { id: "fx:delay", label: @tr("效果槽 • 插入 乒乓延迟 Delay") },
+                ] : Rectangle {
+                    height: 28px;
+                    border-radius: 4px;
+                    background: dock-inst-opt.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: preset.label;
+                            font-family: Tokens.font-ui;
+                            font-size: 10px;
+                            color: dock-inst-opt.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    dock-inst-opt := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.dock-instrument-menu-open = false;
+                            root.track-instrument-change(
+                                root.dock-instrument-target-id > 0 ? root.dock-instrument-target-id : root.selected-track-id,
+                                preset.id
+                            );
+                        }
                     }
                 }
             }
