@@ -43,7 +43,7 @@ Contrabajo & Mi1--Sol4 & Fundamental y ancla de bajo; notas agudas solo para ges
 \begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[font=\small]
-    \draw[->] (0,0) -- (9.6,0) node[right] {pitch};
+    \draw[->] (0,0) -- (9.6,0) node[right] {altura};
     \foreach \x/\lab in {0/E1,1.2/C2,2.4/G3,3.6/C3,4.8/C4,6.0/C5,7.2/C6,8.4/C7,9.4/E7} {
       \draw[gray!40] (\x,0.1) -- (\x,3.6);
       \node[font=\scriptsize, rotate=60, anchor=east] at (\x,-0.12) {\lab};
@@ -53,11 +53,11 @@ Contrabajo & Mi1--Sol4 & Fundamental y ancla de bajo; notas agudas solo para ges
     \fill[yebanblue!30] (3.2,1.6) rectangle (7.6,1.9);
     \fill[yebanblue!55] (1.2,0.95) rectangle (7.0,1.25);
     \fill[gray!45] (0.0,0.3) rectangle (3.5,0.6);
-    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violin I};
-    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violin II};
+    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violín I};
+    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violín II};
     \node[font=\scriptsize, anchor=west] at (9.0,1.73) {Viola};
-    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Cello};
-    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Bass};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Violonchelo};
+    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Contrabajo};
   \end{tikzpicture}
   \caption{Rangos de trabajo de las cinco partes de cuerdas; las barras muestran dónde puede sostenerse cada parte, no una obligación de rellenar cada nota.}
   \label{fig:string-ranges}
