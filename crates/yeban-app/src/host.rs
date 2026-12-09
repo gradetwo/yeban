@@ -20519,13 +20519,25 @@ fn apply_demo_download_event(
             DemoDownloadState::Failed(message.clone()),
             Some(module_error_fields("demo-download", &message)),
         ),
-        DownloadEvent::Cancelled => (
-            DemoDownloadState::NotDownloaded,
-            Some(vec![
-                "outcome=cancelled".to_owned(),
-                "demo-download=no-part-file".to_owned(),
-            ]),
-        ),
+        DownloadEvent::Cancelled => {
+            // 取消保留 .part（T-FIX-2016164）：回执须如实写断点已保留，不再写 no-part-file。
+            let kept = match data
+                .borrow()
+                .demos
+                .get(entry_index)
+                .and_then(|entry| entry.download.as_ref())
+            {
+                Some(DemoDownloadState::Downloading { received, .. }) => *received,
+                _ => 0,
+            };
+            (
+                DemoDownloadState::NotDownloaded,
+                Some(vec![
+                    "outcome=cancelled".to_owned(),
+                    format!("demo-download=part-kept-bytes={kept}"),
+                ]),
+            )
+        }
     };
     let progress = match &state {
         DemoDownloadState::Downloading { received, total } => Some((*received, *total)),

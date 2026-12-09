@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use sha2::Digest as _;
 
+use crate::sound_library::{parse_content_range_start, range_header, resume_plan};
+
 /// 一首远程 demo 的静态描述。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DemoSpec {
@@ -210,7 +212,7 @@ pub enum DownloadEvent {
     Finished(PathBuf),
     /// 失败：人读原因（可重试）。
     Failed(String),
-    /// 已取消（半成品已清理）。
+    /// 已取消（半成品已保留，重试可续传）。
     Cancelled,
 }
 
@@ -249,7 +251,7 @@ impl DownloadError {
     }
 }
 
-/// 取消把手：`cancel()` 置位后，下载循环在下一次读块时退出并清理半成品。
+/// 取消把手：`cancel()` 置位后，下载循环在下一次读块时退出并保留半成品（重试可续传）。
 #[derive(Debug, Clone, Default)]
 pub struct CancelFlag(Arc<AtomicBool>);
 
@@ -340,7 +342,8 @@ fn hex_digest(digest: &[u8]) -> String {
     hex
 }
 
-/// `.part` 半成品的生命周期守卫：从临时文件创建起接管，任何错误返回
+/// `.part` 半成品的生命周期守卫：从临时文件创建起接管；校验失败等错误返回时删 `.part`，
+/// 取消/网络失败时调用方先 `disarm` 保留断点（重试可续传）。
 struct PartCleanup {
     path: PathBuf,
     armed: bool,
@@ -354,14 +357,6 @@ impl PartCleanup {
     /// 成功 rename 后解除守卫（`.part` 已不存在，target 不能被误删）。
     fn disarm(&mut self) {
         self.armed = false;
-    }
-
-    /// 显式清理并解除守卫；清理失败只记日志，不改变调用方正在返回的
-    fn cleanup_now(&mut self) {
-        if self.armed {
-            self.armed = false;
-            self.remove_part();
-        }
     }
 
     fn remove_part(&self) {
@@ -447,6 +442,35 @@ fn remove_empty_dirs(dirs: &[PathBuf]) {
             }
         }
     }
+}
+
+/// 续传时把已落盘的断点内容喂给 hasher（最终 SHA-256 必须覆盖全文件）。
+/// 读到的字节数必须恰好等于 `start_at`，否则断点不可信。
+fn seed_hasher_from_part(
+    part: &Path,
+    start_at: u64,
+    hasher: &mut sha2::Sha256,
+) -> Result<(), String> {
+    let mut file =
+        std::fs::File::open(part).map_err(|error| format!("断点文件无法打开：{error}"))?;
+    let mut buffer = [0u8; 64 * 1024];
+    let mut read_total: u64 = 0;
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|error| format!("断点文件读取失败：{error}"))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        read_total += read as u64;
+    }
+    if read_total != start_at {
+        return Err(format!(
+            "断点文件长度已变化（期望 {start_at} 字节，实际 {read_total} 字节）"
+        ));
+    }
+    Ok(())
 }
 
 /// 同步下载到 `target`：临时文件 → 大小/ZIP 中央目录/SHA-256 校验 → 改名。返回最终路径。
@@ -535,7 +559,8 @@ fn request_failure(error: ureq::Error, received: u64) -> (DownloadError, String)
             return (
                 DownloadError::Network,
                 format!(
-                    "请求失败：demo 服务器返回 HTTP {code}，已下载 {received} 字节；请稍后重试，或取消下载稍后再试。"
+                    "请求失败：demo 服务器返回 HTTP {code}，已下载 {received} 字节{}；请稍后重试，或取消下载稍后再试。",
+                    kept_hint(received)
                 ),
             );
         }
@@ -545,11 +570,23 @@ fn request_failure(error: ureq::Error, received: u64) -> (DownloadError, String)
     network_failure_message("请求失败", kind, received)
 }
 
+/// 失败文案里的断点保留提示：有已落盘字节时才出现（0 字节时原文案不变）。
+fn kept_hint(received: u64) -> &'static str {
+    if received > 0 {
+        "（断点已保留，重试将续传）"
+    } else {
+        ""
+    }
+}
+
 /// 统一网络失败人读文案：点名原因、已下载字节数、重试与取消指引。
 fn network_failure_message(prefix: &str, kind: &str, received: u64) -> (DownloadError, String) {
     (
         DownloadError::Network,
-        format!("{prefix}：{kind}，已下载 {received} 字节；请检查网络后重试，或取消下载稍后再试。"),
+        format!(
+            "{prefix}：{kind}，已下载 {received} 字节{}；请检查网络后重试，或取消下载稍后再试。",
+            kept_hint(received)
+        ),
     )
 }
 
@@ -601,7 +638,20 @@ where
         dir_cleanup = CreatedDirCleanup::new(missing);
     }
     let part = part_path(target);
-    let _ = std::fs::remove_file(&part);
+    // 断点续传（T-FIX-2016164）：不再无条件删 .part；现有字节数即 resume_from。
+    let mut resume_from = std::fs::metadata(&part).map_or(0, |meta| meta.len());
+    if let Some(expected) = expected_integrity
+        && resume_from > 0
+        && resume_from >= expected.size_bytes
+    {
+        // 断点已达/超过清单大小：无法续传（要么已下完未改名，要么远端已换文件），丢弃后从零重下。
+        eprintln!(
+            "demo-download: 断点 {resume_from} 字节已达/超过清单 {} 字节，无法续传，已丢弃断点从零重下",
+            expected.size_bytes
+        );
+        let _ = std::fs::remove_file(&part);
+        resume_from = 0;
+    }
     let mut part_cleanup = PartCleanup::new(part.clone());
 
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -611,38 +661,141 @@ where
         .timeout_per_read(Some(std::time::Duration::from_secs(DEMO_READ_TIMEOUT_SECS)))
         .build()
         .into();
-    let response = agent
-        .get(url)
-        .call()
-        .map_err(|error| request_failure(error, 0))?;
-    let total: Option<u64> = response
-        .headers()
-        .get("content-length")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok())
-        .or_else(|| expected_integrity.map(|expected| expected.size_bytes));
+    // 请求循环：最多两次（首次 + 一次 416/异常 206 后的无 Range 重试）。
+    let mut retried = false;
+    let (response, start_at, total) = loop {
+        let mut request = agent.get(url);
+        if let Some(range) = range_header(resume_from) {
+            request = request.header("Range", &range);
+        }
+        let response = match request.call() {
+            Ok(response) => response,
+            Err(ureq::Error::StatusCode(416)) if resume_from > 0 && !retried => {
+                // 416：服务器认为断点无效（远端已变小/不存在），丢弃旧字节从零重下。
+                eprintln!(
+                    "demo-download: 服务器返回 416（断点 {resume_from} 字节已失效），已丢弃旧字节从零重下"
+                );
+                let _ = std::fs::remove_file(&part);
+                resume_from = 0;
+                retried = true;
+                continue;
+            }
+            Err(error) => {
+                // 网络失败：保留断点，重试可续传。
+                part_cleanup.disarm();
+                return Err(request_failure(error, resume_from));
+            }
+        };
+        let status = response.status().as_u16();
+        let content_range = response
+            .headers()
+            .get("content-range")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let registry_size = expected_integrity.map_or(0, |expected| expected.size_bytes);
+        let plan = resume_plan(resume_from, status, content_range.as_deref(), registry_size);
+        let total = plan
+            .total
+            .or_else(|| {
+                response
+                    .headers()
+                    .get("content-length")
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .map(|len| plan.start_at + len)
+            })
+            .or_else(|| expected_integrity.map(|expected| expected.size_bytes));
+        if !plan.restart_from_zero {
+            break (response, plan.start_at, total);
+        }
+        if status == 200 {
+            // 服务器忽略 Range，直接给了全量：该响应体就是完整文件，可直接用。
+            eprintln!(
+                "demo-download: 服务器未按断点续传（HTTP 200，未给 206），已丢弃 {resume_from} 字节旧内容从零重下"
+            );
+            break (response, 0, total);
+        }
+        if parse_content_range_start(content_range.as_deref()) == Some(0) {
+            // 206 但起点为 0：响应体实为全量，可直接用。
+            eprintln!(
+                "demo-download: 服务器返回 206 但 Content-Range 起点为 0，已丢弃 {resume_from} 字节旧内容从零重下"
+            );
+            break (response, 0, total);
+        }
+        if !retried {
+            // 206 但 Content-Range 起点/总量不对：响应体不可用，丢弃旧字节后重新请求（无 Range）。
+            eprintln!(
+                "demo-download: 服务器未按断点续传（HTTP {status}，Content-Range {content_range:?}），已丢弃旧字节从零重下"
+            );
+            let _ = std::fs::remove_file(&part);
+            resume_from = 0;
+            retried = true;
+            continue;
+        }
+        // 已重试一次仍不对：响亮报错，不静默；旧断点已无用，随返回丢弃（守卫 armed）。
+        return Err((
+            DownloadError::Network,
+            format!("服务器多次未按断点续传（HTTP {status}），已丢弃断点，请重试。"),
+        ));
+    };
 
     let mut reader = response.into_body().into_reader();
-    let mut file = std::fs::File::create(&part).map_err(|error| {
-        log_raw_error("建临时文件失败", &error);
-        (
-            DownloadError::Io,
-            "建临时文件失败：无法写入缓存目录，请检查磁盘空间与目录权限后重试。".to_owned(),
-        )
-    })?;
+    let mut file = if start_at > 0 {
+        match std::fs::OpenOptions::new().append(true).open(&part) {
+            Ok(file) => file,
+            Err(error) => {
+                log_raw_error("打开断点文件失败", &error);
+                part_cleanup.disarm();
+                return Err((
+                    DownloadError::Io,
+                    "打开断点文件失败：无法继续写入缓存文件，请检查磁盘空间与目录权限后重试。"
+                        .to_owned(),
+                ));
+            }
+        }
+    } else {
+        match std::fs::File::create(&part) {
+            Ok(file) => file,
+            Err(error) => {
+                log_raw_error("建临时文件失败", &error);
+                part_cleanup.disarm();
+                return Err((
+                    DownloadError::Io,
+                    "建临时文件失败：无法写入缓存目录，请检查磁盘空间与目录权限后重试。".to_owned(),
+                ));
+            }
+        }
+    };
     let mut hasher = sha2::Sha256::new();
-    let mut received: u64 = 0;
+    let mut received: u64 = start_at;
+    if start_at > 0 {
+        // 把已落盘的断点内容喂给 hasher，否则最终 SHA-256 只覆盖后半段。
+        if let Err(message) = seed_hasher_from_part(&part, start_at, &mut hasher) {
+            log_raw_error("断点校验失败", &message);
+            return Err((
+                DownloadError::Io,
+                format!("{message}，已丢弃断点，请重试。"),
+            ));
+        }
+    }
     let mut buffer = [0u8; 64 * 1024];
     loop {
         if cancel.is_cancelled() {
             drop(file);
-            part_cleanup.cleanup_now();
+            // 取消保留断点，重试可续传（T-FIX-2016164）。
+            part_cleanup.disarm();
             notify(DownloadEvent::Cancelled);
             return Err((DownloadError::Cancelled, "已取消".to_owned()));
         }
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| read_failure(error, received))?;
+        let read = match reader.read(&mut buffer) {
+            Ok(read) => read,
+            Err(error) => {
+                drop(file);
+                // 网络失败保留断点，重试可续传（T-FIX-2016164）。
+                part_cleanup.disarm();
+                return Err(read_failure(error, received));
+            }
+        };
         if read == 0 {
             break;
         }
@@ -669,10 +822,12 @@ where
     if let Some(total) = total
         && received != total
     {
+        // 下载不完整但字节是有效前缀：保留断点，重试可续传（T-FIX-2016164）。
+        part_cleanup.disarm();
         return Err((
             DownloadError::Network,
             format!(
-                "下载不完整：已下载 {received} / {total} 字节；请检查网络后重试，或取消下载稍后再试。"
+                "下载不完整：已下载 {received} / {total} 字节，断点已保留，重试将续传；请检查网络后重试，或取消下载稍后再试。"
             ),
         ));
     }
@@ -947,4 +1102,28 @@ pub fn cache_root() -> PathBuf {
         xdg.as_deref(),
         appdata.as_deref(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seed_hasher_covers_whole_prefix() {
+        let dir = std::env::temp_dir().join(format!("yeban-resume-seed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("x.bin.part");
+        let prefix: Vec<u8> = (0..10_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&part, &prefix).unwrap();
+        let mut hasher = sha2::Sha256::new();
+        seed_hasher_from_part(&part, prefix.len() as u64, &mut hasher).unwrap();
+        let digest = hasher.finalize();
+        let expected = sha2::Sha256::digest(&prefix);
+        assert_eq!(digest, expected);
+        // 长度不符 ⇒ 报错（断点不可信）。
+        let mut hasher = sha2::Sha256::new();
+        assert!(seed_hasher_from_part(&part, prefix.len() as u64 + 1, &mut hasher).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
