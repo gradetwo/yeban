@@ -4527,3 +4527,6 @@ msgstr "Laden fehlgeschlagen: {}{}"
 
 msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
 msgstr "[Gerät] Parameter nicht gefunden: {} / {} (aktuelle Spur hat kein beschreibbares Ziel)"
+
+msgid "保存已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Speichern abgebrochen: Kein Speicherort ausgewählt; das Projekt wurde nicht auf der Festplatte gespeichert"

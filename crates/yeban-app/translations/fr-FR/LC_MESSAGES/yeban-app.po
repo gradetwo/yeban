@@ -4527,3 +4527,6 @@ msgstr "Échec du chargement : {}{}"
 
 msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
 msgstr "[Appareil] Paramètre introuvable : {} / {} (la piste actuelle n'a aucune cible modifiable)"
+
+msgid "保存已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Enregistrement annulé : aucun emplacement choisi ; le projet n’a pas été enregistré sur le disque"

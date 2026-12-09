@@ -16641,6 +16641,19 @@ pub fn wire_save_with_engine(
             }
         };
         let Some(target) = target else {
+            // T-FIX-2016081：无磁盘落点 + 对话框未返回路径时，旧代码只记一条
+            // 线程局部 `Cancelled` 就静默返回——无 toast、无日志、保存格不动。
+            // `None` 既可能是用户取消，也可能是当前环境根本没有可用的文件
+            // 对话框（无头 Linux 上 rfd 的 portal/zenity 双后端都不可用，
+            // `save_file()` 毫秒级直接返回 `None`，对话框从未出现）；两种
+            // 情况都必须当场给出可见反馈，不能让用户以为 Ctrl+S 没被收到。
+            let message = crate::tr!("保存已取消：没有选择保存位置，工程仍未保存到磁盘");
+            ui.set_save_status(message.as_str().into());
+            ui.set_save_succeeded(false);
+            report_notice(&ui, &message, false);
+            eprintln!(
+                "[yeban-app] 保存已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘"
+            );
             finish_save_entry(&ui, SaveEntrySignal::Cancelled);
             return;
         };

@@ -4527,3 +4527,6 @@ msgstr "Falha ao carregar: {}{}"
 
 msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
 msgstr "[Dispositivo] Parâmetro não encontrado: {} / {} (a faixa atual não tem destino gravável)"
+
+msgid "保存已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Salvamento cancelado: nenhum local foi escolhido; o projeto não foi salvo no disco"

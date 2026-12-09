@@ -4527,3 +4527,6 @@ msgstr "Load failed: {}{}"
 
 msgid "[设备] 参数未找到：{} / {}（当前轨没有可写目标）"
 msgstr "[Device] Parameter not found: {} / {} (current track has no writable target)"
+
+msgid "保存已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Save cancelled: no save location was chosen; the project has not been saved to disk"

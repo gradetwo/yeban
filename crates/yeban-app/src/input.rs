@@ -1202,3 +1202,87 @@ mod action_timing_name_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ctrl_s_resolution_tests {
+    //! T-FIX-2016081：Ctrl+S 必须解析命中 `SaveProject`。
+    //!
+    //! 断点定位（活尖端实测）：解析层无辜——`"s"` 与控制字符 `"\u{13}"` 两
+    //! 种 `event.text` 形态都命中 `SaveProject`；真正的静默点在保存回调的
+    //! picker-`None` 臂（见 `host::wire_save`）。这批判据把解析层钉死，
+    //! 防止后人把锅推回修饰键映射。
+
+    use super::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution};
+
+    #[test]
+    fn ctrl_s_letter_text_resolves_to_save_project() {
+        let ctx = InputContext::new();
+        let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
+        assert_eq!(
+            ctx.resolve_logical(key, Modifiers::ctrl()),
+            Resolution::Action(Action::SaveProject)
+        );
+    }
+
+    #[test]
+    fn ctrl_s_control_char_text_resolves_to_save_project() {
+        // 某些后端给出的 event.text 是控制字符 \u{13} 而不是 "s"。
+        assert_eq!(LogicalKey::from_text("\u{13}"), None);
+        let key =
+            LogicalKey::from_ctrl_letter_text("\u{13}").expect("\\u{13} 必须是 Ctrl+S 的字母形态");
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_logical(key, Modifiers::ctrl()),
+            Resolution::Action(Action::SaveProject)
+        );
+    }
+
+    #[test]
+    fn cmd_s_meta_resolves_to_save_project() {
+        let ctx = InputContext::new();
+        let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
+        assert_eq!(
+            ctx.resolve_logical(key, Modifiers::meta()),
+            Resolution::Action(Action::SaveProject)
+        );
+    }
+
+    #[test]
+    fn ctrl_shift_s_resolves_to_save_project_as() {
+        let ctx = InputContext::new();
+        let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
+        let mods = Modifiers {
+            ctrl: true,
+            shift: true,
+            alt: false,
+            meta: false,
+        };
+        assert_eq!(
+            ctx.resolve_logical(key, mods),
+            Resolution::Action(Action::SaveProjectAs)
+        );
+    }
+
+    #[test]
+    fn text_input_focus_passes_plain_ctrl_s_through_by_design() {
+        // 焦点在文本输入框时，普通 Ctrl+S 按设计透传给文本控件（只有
+        // Ctrl+Shift+S 例外）。本单的复现场景是主画布聚焦，故不在此臂。
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
+        assert_eq!(
+            ctx.resolve_logical(key, Modifiers::ctrl()),
+            Resolution::PassThrough
+        );
+        let mods = Modifiers {
+            ctrl: true,
+            shift: true,
+            alt: false,
+            meta: false,
+        };
+        assert_eq!(
+            ctx.resolve_logical(key, mods),
+            Resolution::Action(Action::SaveProjectAs)
+        );
+    }
+}
