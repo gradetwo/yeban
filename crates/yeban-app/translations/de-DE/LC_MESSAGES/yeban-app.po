@@ -4548,3 +4548,6 @@ msgstr "Aufnahmequalität: {} Xruns insgesamt, max. Callback-Intervall {} ms; be
 
 msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议增大音频缓冲区后重试。"
 msgstr "Aufnahmequalität: {} Xruns insgesamt, max. Callback-Intervall {} ms; versuchen Sie, den Audiopuffer zu erhöhen."
+
+msgid "保存中…"
+msgstr "Speichern…"

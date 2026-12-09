@@ -7,6 +7,8 @@ use std::rc::Rc;
 use yeban_model::ids::AssetHash;
 use yeban_model::project::YebanProjectV1;
 
+#[cfg(feature = "in-process-mcp")]
+use crate::save::{SAVE_DONE_PERCENT, SAVE_PACK_START_PERCENT, report_save_progress};
 use crate::save::{SaveError, save_archive_parts_file};
 
 #[cfg(feature = "in-process-mcp")]
@@ -204,9 +206,17 @@ pub enum SaveStage {
 }
 
 /// **用户按保存**的唯一下发点：按"谁是写者"把这次请求送到唯一正确的落点。
+///
+/// `progress`（T-FIX-2015927）：可选的保存进度钩子，收到打包/写盘阶段百分比
+/// （0..=100，单调不降）；本地路径报打包/写盘阶段，权威会话路径至少报起止。
+/// 钩子在保存 worker 线程上触发，须自行把 UI 更新发回 UI 线程。
 #[must_use]
 #[cfg_attr(not(feature = "in-process-mcp"), allow(unused_variables))]
-pub fn dispatch_save(request: &SaveRequest, authority: AuthorityParam<'_>) -> SaveOutcome {
+pub fn dispatch_save(
+    request: &SaveRequest,
+    authority: AuthorityParam<'_>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
+) -> SaveOutcome {
     let Some(target) = request.target.as_deref() else {
         return SaveOutcome::Failed {
             stage: SaveStage::NoTarget,
@@ -228,18 +238,22 @@ pub fn dispatch_save(request: &SaveRequest, authority: AuthorityParam<'_>) -> Sa
                 ),
             };
         }
+        report_save_progress(progress, SAVE_PACK_START_PERCENT);
         return match authority.save_to(target) {
-            Ok(saved) => SaveOutcome::Saved {
-                path: saved.path,
-                bytes: saved.bytes,
-                by_authority: true,
-                missing: saved
-                    .missing_samples
-                    .iter()
-                    .map(|item| format!("{}: {}", item.reason, item.detail))
-                    .collect(),
-                warning: saved.durability_warning.clone(),
-            },
+            Ok(saved) => {
+                report_save_progress(progress, SAVE_DONE_PERCENT);
+                SaveOutcome::Saved {
+                    path: saved.path,
+                    bytes: saved.bytes,
+                    by_authority: true,
+                    missing: saved
+                        .missing_samples
+                        .iter()
+                        .map(|item| format!("{}: {}", item.reason, item.detail))
+                        .collect(),
+                    warning: saved.durability_warning.clone(),
+                }
+            }
             Err(fault) => SaveOutcome::Failed {
                 stage: SaveStage::Authority,
                 message: format!(
@@ -258,6 +272,7 @@ pub fn dispatch_save(request: &SaveRequest, authority: AuthorityParam<'_>) -> Sa
             request.proposals.as_deref(),
             &request.embedded_presets,
             target,
+            progress,
         )
     });
     match outcome {

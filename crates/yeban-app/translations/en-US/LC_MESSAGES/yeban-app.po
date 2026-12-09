@@ -4548,3 +4548,6 @@ msgstr "Recording quality: {} cumulative xruns, max callback interval {} ms; alr
 
 msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议增大音频缓冲区后重试。"
 msgstr "Recording quality: {} cumulative xruns, max callback interval {} ms; try increasing the audio buffer."
+
+msgid "保存中…"
+msgstr "Saving…"

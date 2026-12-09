@@ -316,6 +316,7 @@ pub(crate) fn save_archive_parts_file(
     proposals: Option<&[u8]>,
     embedded_presets: &[(String, Vec<u8>)],
     path: impl AsRef<Path>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
 ) -> Result<SaveReport, SaveError> {
     save_archive_parts_file_with(
         project,
@@ -326,6 +327,7 @@ pub(crate) fn save_archive_parts_file(
         path.as_ref(),
         true,
         None,
+        progress,
     )
 }
 
@@ -373,7 +375,24 @@ fn save_archive_file_with(
         path,
         overwrite,
         held_lock,
+        None,
     )
+}
+
+/// 保存进度阶段百分比（T-FIX-2015927）：打包开始 5%、打包完成（写盘开始）
+/// 20%、写盘完成 100%。中间权重取自 47MB 计时（PREMISE.md）：打包 1613ms、
+/// 裸写盘＋fsync 6169ms，打包约占两成（1613/(1613+6169)≈21%，取整 20%）。
+/// 注：该计时在大服务器重载磁盘下测得，写盘份额为上限；健康磁盘上写盘更快，
+/// 进度条只是更快地走完写盘段，阶段顺序与单调性不变。
+pub(crate) const SAVE_PACK_START_PERCENT: u8 = 5;
+pub(crate) const SAVE_DONE_PERCENT: u8 = 100;
+const SAVE_PACK_DONE_PERCENT: u8 = 20;
+
+/// 有钩子时上报一个保存进度百分比；无钩子时什么都不做。
+pub(crate) fn report_save_progress(progress: Option<&(dyn Fn(u8) + Send)>, percent: u8) {
+    if let Some(hook) = progress {
+        hook(percent);
+    }
 }
 
 /// 把 `&[(AssetHash, Vec<u8>)]` 转成写出端要的 `&[(&AssetHash, &[u8])]`（T-FIX-460）。
@@ -400,12 +419,14 @@ fn save_archive_parts_file_with(
     path: &Path,
     overwrite: bool,
     held_lock: Option<&project_lock::lock::LockGuard>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
 ) -> Result<SaveReport, SaveError> {
     let borrowed_assets = borrowed_assets_deduped(assets);
     let borrowed_presets: Vec<(&str, &[u8])> = embedded_presets
         .iter()
         .map(|(name, data)| (name.as_str(), data.as_slice()))
         .collect();
+    report_save_progress(progress, SAVE_PACK_START_PERCENT);
     let bytes = yeban_model::container::write_project_container_with_proposals_borrowed(
         stamped_for_write(project).as_ref(),
         history_dag,
@@ -413,6 +434,7 @@ fn save_archive_parts_file_with(
         &borrowed_presets,
         proposals,
     )?;
+    report_save_progress(progress, SAVE_PACK_DONE_PERCENT);
     let _lock = if held_lock.is_some() {
         None
     } else {
@@ -423,7 +445,9 @@ fn save_archive_parts_file_with(
             path: path.to_path_buf(),
         });
     }
-    write_file_atomically(&bytes, path)
+    let report = write_file_atomically(&bytes, path)?;
+    report_save_progress(progress, SAVE_DONE_PERCENT);
+    Ok(report)
 }
 
 /// 取目标工程文件的**排他写**建议锁，随这次写入的生命周期持有

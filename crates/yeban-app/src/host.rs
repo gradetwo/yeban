@@ -16803,6 +16803,10 @@ pub fn wire_save_with_engine(
             report_notice(&ui, "正在后台保存工程，请稍候…", false);
             return;
         }
+        // T-FIX-2015927：点击后立即在底栏显示“保存中…”并亮起进度条；
+        // 完成/失败时由 apply_save_outcome 切回“已保存 …”/“保存失败 …”并清进度条。
+        ui.set_save_status(crate::tr!("保存中…").into());
+        ui.set_module_status_progress(0);
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
         let (worker_project, worker_graph, worker_assets) = match live {
             Some((mut project, graph, assets)) => {
@@ -16838,6 +16842,17 @@ pub fn wire_save_with_engine(
             PENDING_SAVE_ENGINE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(eng)));
         }
         report_notice(&ui, &format!("正在后台保存工程：{}…", target.display()), false);
+        // T-FIX-2015927：保存进度钩子——worker 线程上的阶段百分比经
+        // upgrade_in_event_loop 发回 UI 线程，驱动底栏进度条。
+        let save_progress_weak = save_weak.clone();
+        let save_progress_hook = move |percent: u8| {
+            let weak = save_progress_weak.clone();
+            if let Err(error) = weak.upgrade_in_event_loop(move |ui| {
+                ui.set_module_status_progress(i32::from(percent));
+            }) {
+                eprintln!("保存进度上报失败（{percent}%）: {error}");
+            }
+        };
         let prev_save_worker = take_previous_save_worker();
         let save_handle = std::thread::spawn(move || {
             if let Some(prev) = prev_save_worker {
@@ -16899,8 +16914,11 @@ pub fn wire_save_with_engine(
                     )
                     .with_proposals(proposals)
                     .with_embedded_presets(embedded_presets);
-                    let outcome =
-                        crate::save_action::dispatch_save(&request, worker_authority.as_ref());
+                    let outcome = crate::save_action::dispatch_save(
+                        &request,
+                        worker_authority.as_ref(),
+                        Some(&save_progress_hook),
+                    );
                     let saved_snapshot = match &outcome {
                         crate::save_action::SaveOutcome::Saved { .. } => {
                             Some(request.project_snapshot())
@@ -17155,6 +17173,8 @@ fn apply_save_outcome(
         ),
     };
     ui.set_save_status(status.into());
+    // T-FIX-2015927：保存结束，清掉保存进行期间的进度条（-1 = 隐藏）。
+    ui.set_module_status_progress(-1);
     ui.set_save_succeeded(ok);
     if adopt_file_stem_title
         && ok
