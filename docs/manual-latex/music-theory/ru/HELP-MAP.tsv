@@ -1,0 +1,88 @@
+chapter	section	anchor
+01	Четыре измерения звука	music-theory-sound-dimensions
+01	Названия нот и клавиатура	music-theory-note-names-keyboard
+01	Октава и полутон	music-theory-octave-semitone
+01	Научная высота тона и MIDI	music-theory-scientific-pitch-midi
+01	Равномерно-темперированный строй	music-theory-equal-temperament
+01	Ноты, сольфеджио, цифры	music-theory-solfege-numbered-notation
+01	Как это сделать в Yeban	music-theory-piano-roll-pitch
+01	Упражнения	music-theory-ch1-practice
+02	Пульс, доля и темп	music-theory-pulse-beat-tempo
+02	Размер	music-theory-time-signature
+02	Длительности	music-theory-note-values
+02	Паузы, слабые позиции, затакты	music-theory-rests-weak-beats
+02	Синкопа и бэкбит	music-theory-syncopation-backbeat
+02	Темп и грув	music-theory-groove-tempo
+02	Как это делать в Yeban	music-theory-timeline-grid
+02	Упражнения	music-theory-ch2-practice
+03	Полутон и расстояние интервала	music-theory-semitone-distance
+03	Величина и качество	music-theory-interval-quantity-quality
+03	Консонанс и диссонанс	music-theory-consonance-dissonance
+03	Обращение и энгармонизм	music-theory-inversion-enharmonic
+03	Слышать и петь интервалы	music-theory-interval-ear-training
+03	Как это делать в Yeban	music-theory-piano-roll-intervals
+03	Упражнения	music-theory-ch3-practice
+04	Гаммы и ступени	music-theory-scale-degrees
+04	Мажорная гамма	music-theory-major-scale
+04	Три минорные формы	music-theory-minor-scales
+04	Ключевые знаки и круг	music-theory-key-signature-circle
+04	Параллельные тональности	music-theory-relative-keys
+04	Пентатоника	music-theory-pentatonic
+04	Распространённые лады	music-theory-modes
+04	Как это сделать в Yeban	music-theory-piano-roll-scales
+04	Упражнения	music-theory-ch4-practice
+05	Аккорды и основные тоны	music-theory-chord-root
+05	Четыре вида трезвучий	music-theory-triads
+05	Септаккорды	music-theory-sevenths
+05	Обращения и бас	music-theory-chord-inversion
+05	Обозначения аккордов	music-theory-chord-symbols
+05	Частые прогрессии	music-theory-progressions
+05	Голосоведение и низкий регистр	music-theory-voice-leading-chords
+05	Как сделать это в Yeban	music-theory-piano-roll-chords
+05	Упражнения	music-theory-ch5-practice
+06	Функциональная гармония	music-theory-harmonic-function
+06	Каденции	music-theory-cadences
+06	Заимствованные и побочные	music-theory-borrowed-secondary
+06	Модуляция	music-theory-modulation
+06	Частые последовательности	music-theory-functional-progressions
+06	Бас и голосоведение	music-theory-bass-voicing
+06	Как это сделать в Yeban	music-theory-piano-roll-progressions
+06	Упражнения	music-theory-ch6-practice
+07	Мотив	music-theory-motive
+07	Фраза и вопрос--ответ	music-theory-phrase
+07	Повтор и секвенция	music-theory-sequence
+07	Мелодия и гармония	music-theory-melody-harmony
+07	Ритмический мотив	music-theory-rhythm-motive
+07	Как это в Yeban	music-theory-piano-roll-melody
+07	Упражнения	music-theory-ch7-practice
+08	Форма и уровни	music-theory-form
+08	Повтор и варьирование	music-theory-repetition-variation
+08	AABA	music-theory-aaba
+08	Куплет--припев	music-theory-verse-chorus
+08	Переходы	music-theory-transition
+08	Как это в Yeban	music-theory-arrangement-structure
+08	Упражнения	music-theory-ch8-practice
+09	Нотоносец и ключи	music-theory-staff
+09	Ноты и паузы	music-theory-staff-note-values
+09	Ключевые знаки, динамика, выразительность	music-theory-dynamics
+09	Цзяньпу и TAB	music-theory-jianpu-tab
+09	Партитура в пиано-ролл	music-theory-piano-roll-notation
+09	Упражнения	music-theory-ch9-practice
+10	Пентатоника и блюзовые гаммы	music-theory-blues-scale
+10	Двенадцатитактовый блюз	music-theory-12-bar-blues
+10	Характерные тоны ладов	music-theory-modal-character
+10	Аккордовые опоры ладов	music-theory-modal-vamp
+10	Как сделать в Yeban	music-theory-blues-riff
+10	Упражнения	music-theory-ch10-practice
+11	Качества септаккордов	music-theory-seventh-chords
+11	Правила голосоведения	music-theory-voice-leading
+11	Обращения и басовая линия	music-theory-inversions-bass
+11	Три приёма перегармонизации	music-theory-reharmonisation
+11	Как это делать в Yeban	music-theory-reharmonise-eight-bars
+11	Упражнения	music-theory-ch11-practice
+12	6/8 и гемиола	music-theory-compound-meter
+12	Акценты и 3:2	music-theory-groove-hemiola
+12	Фраза и мотив	music-theory-phrase-motif
+12	Задачи разделов	music-theory-section-function
+12	Как это делать в Yeban	music-theory-motif-variations
+12	Упражнения	music-theory-ch12-practice
