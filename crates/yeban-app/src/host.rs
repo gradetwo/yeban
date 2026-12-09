@@ -24709,7 +24709,7 @@ fn receipt_quoted_text(text: &str) -> String {
 }
 
 /// 装载回执里最多点名几个缺样本文件（其余只报总数，避免回执行被文件名撑爆）。
-const LOAD_SFZ_MISSING_NAMES_SHOWN: usize = 5;
+use crate::sfz_load::MISSING_NAMES_SHOWN as LOAD_SFZ_MISSING_NAMES_SHOWN;
 
 /// 装载回执里最多点名几条被跳过的 `#include`（其余靠总数/截断字段交代）。
 const LOAD_SFZ_INCLUDE_ISSUES_SHOWN: usize = 8;

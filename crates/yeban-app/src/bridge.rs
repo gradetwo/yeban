@@ -4784,7 +4784,11 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
             return display;
         }
     };
-    let report_issue = report.warnings.total > 0 || !report.include_issues.is_empty();
+    // ⭐ T-FIX-2016039：缺失样本同样是实际缺口，面板须用警示色（之前只看
+    // 解析告警/include 缺口，缺样本的轨在报告里显示为干净）。
+    let report_issue = report.warnings.total > 0
+        || !report.include_issues.is_empty()
+        || !report.missing_samples.is_empty();
     let report_lines = report.panel_lines();
     let declared_first = report
         .declared_shifts

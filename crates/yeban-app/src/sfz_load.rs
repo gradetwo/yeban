@@ -324,6 +324,9 @@ impl SfzWarningsSummary {
     }
 }
 
+/// Max missing-sample names listed in load reports and warnings.
+pub const MISSING_NAMES_SHOWN: usize = 5;
+
 /// 装载报告（形态照 `MidiImportReport`：路径／字节／区域数／探测读数／诚实字段）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct SfzLoadReport {
@@ -345,6 +348,12 @@ pub struct SfzLoadReport {
     pub include_hits: Vec<IncludeHit>,
     /// ⭐ T-FIX-485：解析告警的结构化摘要（未知 opcode / 截断事实）。
     pub warnings: SfzWarningsSummary,
+    /// ⭐ T-FIX-2016039：轻量缺失样本探针的结果（`sample=` 原文 + 可判别原因，
+    /// 与缺音源弹窗的 `RegionSampleTable::missing_reasons` **同口径分类**
+    /// ——共用 [`classify_resolve_error`]——但**不解码 PCM**：只判样本文件
+    /// 在不在磁盘上。文件在磁盘上、但解不出 PCM 的情形不在此列，仍由缺音源
+    /// 弹窗（解码口径）覆盖；两条链在「文件缺失」这一主因上口径一致。
+    pub missing_samples: Vec<MissingSample>,
     /// ⭐ 阶段 2：(b) 记法检测的**结构化报告**（命中/未命中原因 + 证据计数）。
     pub notation: Option<NotationDetection>,
     /// ⭐ 阶段 2：实际施加的**外部移位**（半音；文件自带 (a) 之外的那份）。
@@ -361,8 +370,9 @@ impl SfzLoadReport {
     /// 一行可读摘要（CLI 打印它）。
     #[must_use]
     pub fn summary(&self) -> String {
-        let missing_samples = missing_sample_refs(&self.path)
-            .map_or_else(|_| "-".to_owned(), |missing| missing.len().to_string());
+        // ⭐ T-FIX-2016039：缺失数直接读装载时算好的探针结果，不再重扫文件
+        // （与面板行同一份数据，不另起统计）。
+        let missing_samples = self.missing_samples.len().to_string();
         let include_fallback = self
             .include_hits
             .iter()
@@ -435,9 +445,39 @@ impl SfzLoadReport {
                 ));
             }
         }
+        // ⭐ T-FIX-2016039：缺失样本进面板（与缺音源弹窗同形：计数 + 文件名 +
+        // 逐条原因；弹窗关后这份面板文本仍在，鼓轨无声的原因不再只藏在弹窗里）。
+        if !self.missing_samples.is_empty() {
+            lines.push(missing_samples_panel_line(&self.missing_samples));
+        }
         lines.extend(self.notation_lines());
         lines
     }
+}
+
+/// ⭐ T-FIX-2016039：缺失样本的面板行（与缺音源弹窗 `missing_reason_detail`
+/// 同形：计数 + 文件名 + 逐条原因；多于 5 条时只列前 5 条并注明总数，
+/// 5 这一上限与 `MISSING_NAMES_SHOWN` 一致）。
+fn missing_samples_panel_line(missing: &[MissingSample]) -> String {
+    let entries: Vec<String> = missing
+        .iter()
+        .take(MISSING_NAMES_SHOWN)
+        .map(|sample| format!("{}（{}）", sample.display_name(), sample.reason_label()))
+        .collect();
+    let more = if missing.len() > MISSING_NAMES_SHOWN {
+        format!(
+            "（共 {} 个，仅列前 {MISSING_NAMES_SHOWN} 个）",
+            missing.len()
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "缺失样本 {} 件：{}{}",
+        missing.len(),
+        entries.join("、"),
+        more
+    )
 }
 
 /// ⭐ 记法适配响亮行的**唯一**文案构造（装载报告与解码报告共用）。
@@ -579,6 +619,9 @@ pub fn load_sfz_adapted(
     let key_range = instrument
         .key_range()
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    // ⭐ T-FIX-2016039：在已解析的乐器上跑轻量缺失样本探针（只判存在性、不解码
+    // PCM），一次算好供摘要与面板行共用，不在两处各扫一遍。
+    let missing_samples = missing_samples_light(&instrument, path)?;
     let probe = probe_note
         .map(|note| probe_note_energy(&instrument, note, engine_hz))
         .transpose()?;
@@ -593,6 +636,7 @@ pub fn load_sfz_adapted(
             include_issues: instrument.include_issues().to_vec(),
             include_hits: instrument.include_hits().to_vec(),
             warnings: SfzWarningsSummary::from_warnings(instrument.warnings()),
+            missing_samples,
             notation: adaptation.detection,
             notation_shift: adaptation.applied_shift,
             notation_source: adaptation.source,
@@ -1323,8 +1367,26 @@ fn resolve_sample_path(sfz_path: &Path, sample: &Path) -> Result<PathBuf, SfzErr
 }
 
 /// ⭐ **T-FIX-577**：列出这份 SFZ 里**解析不到文件**的 `sample=` 目标（去重，保持出现序）。
+/// 实现复用 [`missing_samples_light`]，与装载报告的面板行同一份探针结果。
 pub fn missing_sample_refs(path: &Path) -> Result<Vec<String>, SfzLoadError> {
     let (_, instrument) = load_sfz_with_instrument(path, None, 48_000.0)?;
+    Ok(missing_samples_light(&instrument, path)?
+        .iter()
+        .map(|missing| missing.sample.clone())
+        .collect())
+}
+
+/// ⭐ T-FIX-2016039：轻量缺失样本探针——在已解析的乐器上统计缺失样本。
+///
+/// 与 `build_region_samples`（缺音源弹窗的数据源）**同口径分类**：路径解析
+/// 失败用共用的 [`classify_resolve_error`]，文件不在磁盘上为 `NotFound`；
+/// 但**不解码 PCM**（面板投影发生在 UI 线程的 `apply_view` 里，全库解码
+/// 不可接受），所以文件在磁盘上、但解不出 PCM 的情形不在此列，仍由缺音源
+/// 弹窗（解码口径）覆盖。内建 `*silence` 与内建波形不算样本引用。
+fn missing_samples_light(
+    instrument: &SfzInstrument,
+    sfz_path: &Path,
+) -> Result<Vec<MissingSample>, SfzLoadError> {
     let samples = instrument
         .with_instrument(|parsed| {
             parsed
@@ -1337,12 +1399,28 @@ pub fn missing_sample_refs(path: &Path) -> Result<Vec<String>, SfzLoadError> {
                 .collect::<Vec<_>>()
         })
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
-    let mut missing: Vec<String> = Vec::new();
+    let mut missing: Vec<MissingSample> = Vec::new();
     for sample in samples {
-        let on_disk =
-            resolve_sample_path(path, Path::new(&sample)).is_ok_and(|resolved| resolved.is_file());
-        if !on_disk && !missing.contains(&sample) {
-            missing.push(sample);
+        if missing.iter().any(|seen| seen.sample == sample) {
+            continue;
+        }
+        match resolve_sample_path(sfz_path, Path::new(&sample)) {
+            Ok(resolved) if resolved.is_file() => {}
+            Ok(resolved) => missing.push(MissingSample {
+                sample: sample.clone(),
+                path: resolved.display().to_string(),
+                reason: SampleReadFailure::NotFound,
+                detail: format!("文件不存在：{}", resolved.display()),
+            }),
+            Err(error) => {
+                let reason = classify_resolve_error(sfz_path, &sample, &error);
+                missing.push(MissingSample {
+                    sample: sample.clone(),
+                    path: sample.clone(),
+                    reason,
+                    detail: error.to_string(),
+                });
+            }
         }
     }
     Ok(missing)
