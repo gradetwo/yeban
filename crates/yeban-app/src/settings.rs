@@ -1127,9 +1127,15 @@ fn help_to_json(state: &HelpState) -> serde_json::Value {
 
 type SettingsFileStamp = Option<(std::time::SystemTime, u64)>;
 
+/// 最近工程列表失效路径裁剪的内存缓存有效期：在 `settings.json` 元数据未变且
+/// 距离上次校验未满此窗口时，UI 线程 `settings::load()` 直接命中内存缓存，避免重复
+/// 读盘/解析 JSON 以及对网络盘或外置盘上的最近工程路径反复 `stat()`。
+const RECENT_PRUNE_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
 struct CachedSettings {
     path: PathBuf,
     stamp: SettingsFileStamp,
+    pruned_at: std::time::Instant,
     settings: Settings,
 }
 
@@ -1146,6 +1152,7 @@ fn cache_settings(path: &Path, stamp: SettingsFileStamp, settings: &Settings) {
         *slot = Some(CachedSettings {
             path: path.to_path_buf(),
             stamp,
+            pruned_at: std::time::Instant::now(),
             settings: settings.clone(),
         });
     }
@@ -1154,7 +1161,7 @@ fn cache_settings(path: &Path, stamp: SettingsFileStamp, settings: &Settings) {
 /// 从默认路径读设置（见 [`load_from`] 的容错口径）。
 ///
 /// 写盘走原子 `rename`，因此只读路径无需先抢跨进程排他写锁；仅当 `recent_projects`
-/// 确实有失效路径需要落盘裁剪时才加锁写回。无最近工程且文件元数据未变时直接命中内存缓存。
+/// 确实有失效路径需要落盘裁剪时才加锁写回。文件元数据未变且在缓存有效期内时直接命中内存缓存。
 #[must_use]
 pub fn load() -> Settings {
     let path = settings_path();
@@ -1163,7 +1170,8 @@ pub fn load() -> Settings {
         && let Some(cached) = slot.as_ref()
         && cached.path == path
         && cached.stamp == stamp
-        && cached.settings.recent_projects.is_empty()
+        && (cached.settings.recent_projects.is_empty()
+            || cached.pruned_at.elapsed() < RECENT_PRUNE_CACHE_TTL)
     {
         return cached.settings.clone();
     }

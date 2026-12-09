@@ -2297,13 +2297,37 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
         zoom_vertical_step(&ui, Some(port.as_ref()), zoom_in, None);
     });
     let weak = ui.as_weak();
+    let zoom_h_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let zoom_h_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
     on_ui!(ui, on_zoom_h_slider, weak, port, move |fraction| {
         let ui = upgrade_ui!(weak);
         let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
         let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
-        if set_roll_ticks_per_pixel(&ui, target) {
-            reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
+        if !set_roll_ticks_per_pixel(&ui, target) {
+            return;
         }
+        zoom_h_pending.set(true);
+        if zoom_h_timer.borrow().is_some() {
+            return;
+        }
+        let timer = slint::Timer::default();
+        let w = weak.clone();
+        let p = Rc::clone(&port);
+        let pending = Rc::clone(&zoom_h_pending);
+        let slot = Rc::clone(&zoom_h_timer);
+        timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(16),
+            move || {
+                *slot.borrow_mut() = None;
+                if pending.replace(false)
+                    && let Some(ui) = w.upgrade()
+                {
+                    reproject_with_scroll(&ui, &p, ui.get_roll_scroll_x());
+                }
+            },
+        );
+        *zoom_h_timer.borrow_mut() = Some(timer);
     });
     let weak = ui.as_weak();
     on_ui!(ui, on_zoom_v_slider, weak, port, move |fraction| {
@@ -2561,7 +2585,11 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_track_select, weak, port, move |index| {
         let ui = upgrade_ui!(weak);
         let track_id = some_or_return!(track_id_at(&ui, index));
-        {
+        let had_selection = ui.get_selected_note_count() > 0
+            || !ui.get_selected_clip_ulid().is_empty()
+            || slint::Model::row_count(&ui.get_selected_ulids()) > 0
+            || slint::Model::row_count(&ui.get_selected_clip_ulids()) > 0;
+        if had_selection {
             let empty = Vec::<slint::SharedString>::new();
             ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty.clone())));
             ui.set_selected_clip_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
@@ -2572,11 +2600,15 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
         // DeleteSelection 的“卷帘无音符选择”提前返回，永远删不到当前轨。
         ui.set_last_edit_surface("arrangement".into());
         let same_track = selected_track_id(&ui).as_deref() == Some(track_id.as_str());
+        let index_changed = ui.get_selected_track_index() != index + 1;
         if !same_track {
             ui.set_selected_track_id(track_id.clone().into());
         }
-        if ui.get_selected_track_index() != index + 1 {
+        if index_changed {
             ui.set_selected_track_index(index + 1);
+        }
+        if same_track && !index_changed && !had_selection {
+            return;
         }
         let Some(projected) = port.with_project(|project| {
             let res = project_with_view_state(project, &ui);
@@ -4195,73 +4227,180 @@ pub fn wire_autosave_and_recovery(
             emit_module_receipt(&ui, "autosave-recovery", &["outcome=error".to_owned(), "reason=bad-index".to_owned()], false);
             return;
         };
-        let runtime = PortOpenProject {
-            port: Rc::clone(&port),
-            production: None,
-            quanta,
-            after: Rc::new(|_, _, _| Ok(())),
-        };
-        let facts = match runtime.open_runtime_facts(&ui, &path) {
-            Ok(facts) => facts,
-            Err(message) => {
-                emit_module_receipt(&ui, "autosave-recovery", &[
-                        "outcome=error".to_owned(),
-                        format!("path={}", path.display()),
-                        format!("message={message}"),
-                    ], false);
-                return;
-            }
-        };
-        RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
-        let remaining = recovery_paths_snapshot();
-        publish_recovery_paths(&ui, &remaining);
-        ui.set_recovery_prompt_open(!remaining.is_empty());
-        if port.has_project() {
-            crate::dirty_guard::mark_saved(port.display().head);
+        static RECOVERY_OPEN_GEN: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(0);
+        thread_local! {
+            static PENDING_RECOVERY_OPEN: RefCell<Option<(u64, Rc<UndoPort>, u64)>> =
+                const { RefCell::new(None) };
         }
-        let cleanup = crate::autosave::discard(&path);
-        let draft_state = match &cleanup {
-            Ok(()) => "draft=consumed".to_owned(),
-            Err(error) => format!("draft=cleanup-error:message={error}"),
-        };
-        let receipt = module_receipt(
-            "autosave-recovery",
-            &[
-                "outcome=recovered".to_owned(),
-                format!("path={}", path.display()),
-                facts.history_status().to_owned(),
-                facts.assets_status().to_owned(),
-                draft_state,
-            ],
-        );
-        apply_module_receipt(&ui, &receipt, cleanup.is_ok());
+        let gen_id = RECOVERY_OPEN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        PENDING_RECOVERY_OPEN.with(|slot| {
+            *slot.borrow_mut() = Some((gen_id, Rc::clone(&port), quanta));
+        });
+        ui.set_recovery_prompt_open(false);
+        report_notice(&ui, &format!("正在后台恢复草稿：{}…", path.display()), false);
+        let lang = current_language();
+        let weak_done = weak.clone();
+        std::thread::spawn(move || {
+            let loaded = crate::open::open_project_document_file(
+                &path,
+                &crate::open::ProjectOpenOptions {
+                    strict_missing_assets: true,
+                    strict_preset_references: true,
+                    ..Default::default()
+                },
+            )
+            .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang));
+            let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                if RECOVERY_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                    return;
+                }
+                let Some((_, port, quanta)) =
+                    PENDING_RECOVERY_OPEN.with(|slot| slot.borrow_mut().take())
+                else {
+                    return;
+                };
+                let document = match loaded {
+                    Ok(doc) => doc,
+                    Err(message) => {
+                        let remaining = recovery_paths_snapshot();
+                        ui.set_recovery_prompt_open(!remaining.is_empty());
+                        emit_module_receipt(
+                            &ui,
+                            "autosave-recovery",
+                            &[
+                                "outcome=error".to_owned(),
+                                format!("path={}", path.display()),
+                                format!("message={message}"),
+                            ],
+                            false,
+                        );
+                        return;
+                    }
+                };
+                let runtime = PortOpenProject {
+                    port: Rc::clone(&port),
+                    production: None,
+                    quanta,
+                    after: Rc::new(|_, _, _| Ok(())),
+                };
+                let label = path.display().to_string();
+                let facts = match runtime.open_archive_runtime(
+                    &ui,
+                    &label,
+                    document.archive,
+                    path.parent(),
+                    Some(&path),
+                ) {
+                    Ok(facts) => facts,
+                    Err(message) => {
+                        let remaining = recovery_paths_snapshot();
+                        ui.set_recovery_prompt_open(!remaining.is_empty());
+                        emit_module_receipt(
+                            &ui,
+                            "autosave-recovery",
+                            &[
+                                "outcome=error".to_owned(),
+                                format!("path={}", path.display()),
+                                format!("message={message}"),
+                            ],
+                            false,
+                        );
+                        return;
+                    }
+                };
+                RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
+                let remaining = recovery_paths_snapshot();
+                publish_recovery_paths(&ui, &remaining);
+                ui.set_recovery_prompt_open(!remaining.is_empty());
+                if port.has_project() {
+                    crate::dirty_guard::mark_saved(port.display().head);
+                }
+                let weak_cleanup = ui.as_weak();
+                let history_status = facts.history_status().to_owned();
+                let assets_status = facts.assets_status().to_owned();
+                std::thread::spawn(move || {
+                    let cleanup = crate::autosave::discard(&path);
+                    let draft_state = match &cleanup {
+                        Ok(()) => "draft=consumed".to_owned(),
+                        Err(error) => format!("draft=cleanup-error:message={error}"),
+                    };
+                    let ok = cleanup.is_ok();
+                    let _ = weak_cleanup.upgrade_in_event_loop(move |ui| {
+                        let receipt = module_receipt(
+                            "autosave-recovery",
+                            &[
+                                "outcome=recovered".to_owned(),
+                                format!("path={}", path.display()),
+                                history_status,
+                                assets_status,
+                                draft_state,
+                            ],
+                        );
+                        apply_module_receipt(&ui, &receipt, ok);
+                    });
+                });
+            });
+        });
     });
 
     on_ui!(ui, on_recovery_discard, as_weak weak, move |_| {
         let ui = try_upgrade_ui!(weak);
         let paths = recovery_paths_snapshot();
-        let mut unresolved = Vec::new();
-        for path in &paths {
-            match crate::autosave::quarantine(path) {
-                Ok(target) => {
-                    emit_module_receipt(&ui, "autosave-recovery", &[
-                            "outcome=discarded".to_owned(),
-                            format!("to={}", target.display()),
-                        ], true);
-                }
-                Err(error) => {
-                    unresolved.push(path.clone());
-                    emit_module_receipt(&ui, "autosave-recovery", &[
-                            "outcome=error".to_owned(),
-                            format!("path={}", path.display()),
-                            format!("message={error}"),
-                        ], false);
+        RECOVERY_PATHS.with(|slot| slot.borrow_mut().clear());
+        publish_recovery_paths(&ui, &[]);
+        ui.set_recovery_prompt_open(false);
+        if paths.is_empty() {
+            return;
+        }
+        let weak_done = weak.clone();
+        std::thread::spawn(move || {
+            let mut results = Vec::with_capacity(paths.len());
+            let mut unresolved = Vec::new();
+            for path in paths {
+                match crate::autosave::quarantine(&path) {
+                    Ok(target) => results.push(Ok(target)),
+                    Err(error) => {
+                        unresolved.push(path.clone());
+                        results.push(Err((path, error)));
+                    }
                 }
             }
-        }
-        RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = unresolved.clone());
-        publish_recovery_paths(&ui, &unresolved);
-        ui.set_recovery_prompt_open(!unresolved.is_empty());
+            let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                for item in results {
+                    match item {
+                        Ok(target) => {
+                            emit_module_receipt(
+                                &ui,
+                                "autosave-recovery",
+                                &[
+                                    "outcome=discarded".to_owned(),
+                                    format!("to={}", target.display()),
+                                ],
+                                true,
+                            );
+                        }
+                        Err((path, error)) => {
+                            emit_module_receipt(
+                                &ui,
+                                "autosave-recovery",
+                                &[
+                                    "outcome=error".to_owned(),
+                                    format!("path={}", path.display()),
+                                    format!("message={error}"),
+                                ],
+                                false,
+                            );
+                        }
+                    }
+                }
+                if !unresolved.is_empty() {
+                    RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = unresolved.clone());
+                    publish_recovery_paths(&ui, &unresolved);
+                    ui.set_recovery_prompt_open(true);
+                }
+            });
+        });
     });
 
     let weak = ui.as_weak();
@@ -15783,7 +15922,7 @@ pub fn wire_save_with_engine(
         let ui = upgrade_ui!(weak);
         mark_save_entry(SaveEntrySignal::Started);
         if refuse_save_while_recording(&ui) {
-            mark_save_entry(SaveEntrySignal::Failed);
+            finish_save_entry(&ui, SaveEntrySignal::Failed);
             return;
         }
         #[cfg(feature = "in-process-mcp")]
@@ -15813,7 +15952,7 @@ pub fn wire_save_with_engine(
                         },
                         false,
                     );
-                    mark_save_entry(SaveEntrySignal::Failed);
+                    finish_save_entry(&ui, SaveEntrySignal::Failed);
                     return;
                 }
                 let title = live_port
@@ -15836,7 +15975,7 @@ pub fn wire_save_with_engine(
                             && path.exists()
                             && !picker.confirm_overwrite(&path)
                         {
-                            mark_save_entry(SaveEntrySignal::Cancelled);
+                            finish_save_entry(&ui, SaveEntrySignal::Cancelled);
                             return;
                         }
                         *chosen.borrow_mut() = Some(path.clone());
@@ -15847,7 +15986,7 @@ pub fn wire_save_with_engine(
             }
         };
         let Some(target) = target else {
-            mark_save_entry(SaveEntrySignal::Cancelled);
+            finish_save_entry(&ui, SaveEntrySignal::Cancelled);
             return;
         };
         let live = live_port.as_ref().and_then(|live| {
@@ -15915,7 +16054,7 @@ pub fn wire_save_with_engine(
             PENDING_SAVE_ENGINE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(eng)));
         }
         report_notice(&ui, &format!("正在后台保存工程：{}…", target.display()), false);
-        std::thread::spawn(move || {
+        let save_handle = std::thread::spawn(move || {
             #[cfg(feature = "in-process-mcp")]
             let embedded_presets = {
                 fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
@@ -16006,10 +16145,10 @@ pub fn wire_save_with_engine(
             SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
             let _ = save_weak.upgrade_in_event_loop(move |ui| {
                 apply_save_outcome(&ui, &outcome, rename_title);
-                mark_save_entry(match &outcome {
+                let signal = match &outcome {
                     crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
                     crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
-                });
+                };
                 if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
                     PENDING_SAVE_ENGINE.with(|slot| {
                         if let Some(eng) = slot.borrow_mut().take() {
@@ -16030,8 +16169,10 @@ pub fn wire_save_with_engine(
                         let _ = slot.borrow_mut().take();
                     });
                 }
+                finish_save_entry(&ui, signal);
             });
         });
+        record_save_worker(save_handle);
     });
 
     on_ui!(ui, on_save_project_as, as_weak weak, move || {
@@ -17794,8 +17935,8 @@ pub fn wire_open_project(
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
             reset_save_entry();
-            ui.invoke_save_project();
-            match take_save_entry() {
+            let start_open = Rc::clone(&start_open);
+            register_post_save(move |ui, signal| match signal {
                 SaveEntrySignal::Saved if ui.get_save_succeeded() => {
                     ui.set_open_project_confirm_open(false);
                     start_open();
@@ -17814,7 +17955,8 @@ pub fn wire_open_project(
                         .into(),
                     );
                 }
-            }
+            });
+            ui.invoke_save_project();
         });
     }
 
@@ -18096,83 +18238,134 @@ pub fn wire_new_project(
                 return;
             };
             let path = crate::file_picker::with_default_extension(path, "yeban");
-            let mut overwritten = false;
-            let write = match new_project_target(&path, |target| picker.confirm_overwrite(target)) {
+            let target_mode = new_project_target(&path, |target| picker.confirm_overwrite(target));
+            let overwritten = match target_mode {
                 NewProjectTarget::Cancelled => return,
-                NewProjectTarget::Create => {
-                    create_new_project_file(&path).map_err(|error| error.to_string())
-                }
-                NewProjectTarget::Overwrite => {
-                    overwritten = true;
-                    overwrite_new_project_file(&path)
-                }
+                NewProjectTarget::Create => false,
+                NewProjectTarget::Overwrite => true,
             };
-            let bytes = match write {
-                Ok(report) => report.bytes,
-                Err(message) => {
-                    let receipt = module_receipt(
-                        "new-project",
-                        &module_error_fields(
-                            "create",
-                            &crate::trf!("{}（当前工程一位没动）", message),
-                        ),
-                    );
-                    apply_module_receipt(&ui, &receipt, false);
-                    raise_new_project_error_toast(
-                        &ui,
-                        &format!("新建空白工程失败：{message}。当前工程一位没动。"),
-                    );
-                    module_trace("new-project", started, &receipt);
-                    return;
-                }
-            };
-            let (receipt, ok) = match runtime.open_runtime(&ui, &path) {
-                Ok(()) => {
-                    crate::settings::record_recent_project(
-                        &path,
-                        yeban_model::project::now_unix_ms(),
-                    );
-                    let mut fields = vec![
-                        "outcome=ok".to_owned(),
-                        format!("path={}", path.display()),
-                        format!("bytes={bytes}"),
-                        format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
-                    ];
-                    if overwritten {
-                        fields.push("overwrite=true".to_owned());
+            static NEW_PROJECT_GEN: std::sync::atomic::AtomicU64 =
+                std::sync::atomic::AtomicU64::new(0);
+            thread_local! {
+                static PENDING_NEW_PROJECT: RefCell<Option<(u64, Rc<dyn OpenProjectRuntime>)>> =
+                    const { RefCell::new(None) };
+            }
+            let gen_id = NEW_PROJECT_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            PENDING_NEW_PROJECT.with(|slot| {
+                *slot.borrow_mut() = Some((gen_id, Rc::clone(&runtime)));
+            });
+            report_notice(
+                &ui,
+                &format!("正在后台创建工程：{}…", path.display()),
+                false,
+            );
+            let weak_done = weak.clone();
+            let now_ms = yeban_model::project::now_unix_ms();
+            std::thread::spawn(move || {
+                let archive = new_project_archive();
+                let write = if overwritten {
+                    crate::save::save_archive_file(&archive, &path)
+                        .map_err(|error| format!("覆盖工程落盘失败: {error}"))
+                } else {
+                    crate::save::save_new_archive_file(&archive, &path).map_err(|error| match error
+                    {
+                        crate::save::SaveError::TargetExists { path } => {
+                            NewProjectError::Exists { path }.to_string()
+                        }
+                        other => NewProjectError::Refused(format!("新建工程落盘失败: {other}"))
+                            .to_string(),
+                    })
+                };
+                let outcome = match write {
+                    Ok(report) => {
+                        crate::settings::record_recent_project(&path, now_ms);
+                        Ok((report.bytes, archive))
                     }
-                    (module_receipt("new-project", &fields), true)
-                }
-                Err(message) => (
-                    module_receipt(
-                        "new-project",
-                        &module_error_fields(
-                            "swap",
-                            &crate::trf!(
-                                "已写出 `{}`（{} 字节），但换成新工程失败: {}",
-                                path.display(),
-                                bytes,
-                                message
+                    Err(message) => Err(message),
+                };
+                let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                    if NEW_PROJECT_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                        return;
+                    }
+                    let Some((_, runtime)) =
+                        PENDING_NEW_PROJECT.with(|slot| slot.borrow_mut().take())
+                    else {
+                        return;
+                    };
+                    let (bytes, archive) = match outcome {
+                        Ok(pair) => pair,
+                        Err(message) => {
+                            let receipt = module_receipt(
+                                "new-project",
+                                &module_error_fields(
+                                    "create",
+                                    &crate::trf!("{}（当前工程一位没动）", message),
+                                ),
+                            );
+                            apply_module_receipt(&ui, &receipt, false);
+                            raise_new_project_error_toast(
+                                &ui,
+                                &format!("新建空白工程失败：{message}。当前工程一位没动。"),
+                            );
+                            module_trace("new-project", started, &receipt);
+                            return;
+                        }
+                    };
+                    let label = path.display().to_string();
+                    let (receipt, ok) = match runtime.open_archive(
+                        &ui,
+                        &label,
+                        archive,
+                        path.parent(),
+                        Some(&path),
+                    ) {
+                        Ok(()) => {
+                            let mut fields = vec![
+                                "outcome=ok".to_owned(),
+                                format!("path={}", path.display()),
+                                format!("bytes={bytes}"),
+                                format!(
+                                    "tracks={}",
+                                    slint::Model::row_count(&ui.get_track_names())
+                                ),
+                            ];
+                            if overwritten {
+                                fields.push("overwrite=true".to_owned());
+                            }
+                            (module_receipt("new-project", &fields), true)
+                        }
+                        Err(message) => (
+                            module_receipt(
+                                "new-project",
+                                &module_error_fields(
+                                    "swap",
+                                    &crate::trf!(
+                                        "已写出 `{}`（{} 字节），但换成新工程失败: {}",
+                                        path.display(),
+                                        bytes,
+                                        message
+                                    ),
+                                ),
                             ),
+                            false,
                         ),
-                    ),
-                    false,
-                ),
-            };
-            if !ok {
-                raise_new_project_error_toast(
-                    &ui,
-                    &format!(
-                        "新建空白工程失败：文件已写出（{bytes} 字节），但换成新工程失败，当前工程仍在窗口里。"
-                    ),
-                );
-            }
-            if ok {
-                close_startup_chooser(&ui);
-            }
-            apply_module_receipt(&ui, &receipt, ok);
-            module_trace("new-project", started, &receipt);
-            report_pending_settings_warnings(&ui);
+                    };
+                    if !ok {
+                        raise_new_project_error_toast(
+                            &ui,
+                            &format!(
+                                "新建空白工程失败：文件已写出（{bytes} 字节），但换成新工程失败，当前工程仍在窗口里。"
+                            ),
+                        );
+                    }
+                    if ok {
+                        close_startup_chooser(&ui);
+                    }
+                    apply_module_receipt(&ui, &receipt, ok);
+                    module_trace("new-project", started, &receipt);
+                    report_pending_settings_warnings(&ui);
+                });
+            });
         }
     });
 
@@ -18201,8 +18394,8 @@ pub fn wire_new_project(
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
             reset_save_entry();
-            ui.invoke_save_project();
-            match take_save_entry() {
+            let proceed = Rc::clone(&proceed);
+            register_post_save(move |ui, signal| match signal {
                 SaveEntrySignal::Saved if ui.get_save_succeeded() => {
                     ui.set_new_project_confirm_open(false);
                     proceed();
@@ -18219,7 +18412,8 @@ pub fn wire_new_project(
                         .into(),
                     );
                 }
-            }
+            });
+            ui.invoke_save_project();
         });
     }
 
@@ -18380,17 +18574,27 @@ pub fn wire_project_templates(
             let ui = try_upgrade_ui!(weak);
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
+            reset_save_entry();
+            let proceed = Rc::clone(&proceed);
+            register_post_save(move |ui, signal| match signal {
+                SaveEntrySignal::Saved if ui.get_save_succeeded() => {
+                    ui.set_new_from_template_confirm_open(false);
+                    proceed();
+                }
+                SaveEntrySignal::Cancelled => {
+                    ui.set_save_status(
+                        "用户取消了先保存（当前工程一位没动，也未从模板新建）".into(),
+                    );
+                }
+                _ => {
+                    let status = ui.get_save_status().to_string();
+                    ui.set_save_status(
+                        format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「直接继续（放弃改动）」")
+                            .into(),
+                    );
+                }
+            });
             ui.invoke_save_project();
-            if ui.get_save_succeeded() {
-                ui.set_new_from_template_confirm_open(false);
-                proceed();
-            } else {
-                let status = ui.get_save_status().to_string();
-                ui.set_save_status(
-                    format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「直接继续（放弃改动）」")
-                        .into(),
-                );
-            }
         });
     }
 
@@ -18470,41 +18674,101 @@ pub fn wire_project_templates(
             }
             ui.set_template_chooser_open(false);
             let path = entry.path.clone();
-            let (receipt, ok) = match runtime.open_runtime(&ui, &path) {
-                Ok(()) => (
-                    module_receipt(
-                        "new-from-template",
-                        &[
-                            "outcome=ok".to_owned(),
-                            format!(
-                                "source={}",
-                                match entry.source {
-                                    crate::templates::TemplateSource::Factory => "factory",
-                                    crate::templates::TemplateSource::User => "user",
-                                }
-                            ),
-                            format!("style={}", entry.style),
-                            format!("substyle={}", entry.substyle),
-                            format!("name={}", entry.name),
-                            format!("path={}", path.display()),
-                            format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
-                        ],
-                    ),
-                    true,
-                ),
-                Err(message) => (
-                    module_receipt(
-                        "new-from-template",
-                        &module_error_fields("open-template", &message),
-                    ),
-                    false,
-                ),
-            };
-            if ok {
-                close_startup_chooser(&ui);
+            static TEMPLATE_OPEN_GEN: std::sync::atomic::AtomicU64 =
+                std::sync::atomic::AtomicU64::new(0);
+            thread_local! {
+                static PENDING_TEMPLATE_OPEN: RefCell<Option<(u64, Rc<dyn OpenProjectRuntime>)>> =
+                    const { RefCell::new(None) };
             }
-            apply_module_receipt(&ui, &receipt, ok);
-            module_trace("new-from-template", started, &receipt);
+            let gen_id = TEMPLATE_OPEN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            PENDING_TEMPLATE_OPEN.with(|slot| {
+                *slot.borrow_mut() = Some((gen_id, Rc::clone(&runtime)));
+            });
+            report_notice(&ui, &format!("正在后台加载模板：{}…", entry.name), false);
+            let lang = current_language();
+            let weak_done = weak.clone();
+            std::thread::spawn(move || {
+                let loaded = crate::open::open_project_document_file(
+                    &path,
+                    &crate::open::ProjectOpenOptions {
+                        strict_missing_assets: true,
+                        strict_preset_references: true,
+                        ..Default::default()
+                    },
+                )
+                .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang))
+                .map(|document| {
+                    let prewarmed = EngineHost::prewarm_project_assets(
+                        &document.archive.project,
+                        &document.archive.assets,
+                        path.parent(),
+                        &|| TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id,
+                    );
+                    (document, prewarmed)
+                });
+                let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                    if TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                        return;
+                    }
+                    let Some((_, runtime)) =
+                        PENDING_TEMPLATE_OPEN.with(|slot| slot.borrow_mut().take())
+                    else {
+                        return;
+                    };
+                    let label = path.display().to_string();
+                    let open_result = match loaded {
+                        Ok((document, prewarmed)) => {
+                            runtime.install_prewarmed_assets(prewarmed);
+                            runtime.open_archive(
+                                &ui,
+                                &label,
+                                document.archive,
+                                path.parent(),
+                                Some(&path),
+                            )
+                        }
+                        Err(message) => Err(message),
+                    };
+                    let (receipt, ok) = match open_result {
+                        Ok(()) => (
+                            module_receipt(
+                                "new-from-template",
+                                &[
+                                    "outcome=ok".to_owned(),
+                                    format!(
+                                        "source={}",
+                                        match entry.source {
+                                            crate::templates::TemplateSource::Factory => "factory",
+                                            crate::templates::TemplateSource::User => "user",
+                                        }
+                                    ),
+                                    format!("style={}", entry.style),
+                                    format!("substyle={}", entry.substyle),
+                                    format!("name={}", entry.name),
+                                    format!("path={}", path.display()),
+                                    format!(
+                                        "tracks={}",
+                                        slint::Model::row_count(&ui.get_track_names())
+                                    ),
+                                ],
+                            ),
+                            true,
+                        ),
+                        Err(message) => (
+                            module_receipt(
+                                "new-from-template",
+                                &module_error_fields("open-template", &message),
+                            ),
+                            false,
+                        ),
+                    };
+                    if ok {
+                        close_startup_chooser(&ui);
+                    }
+                    apply_module_receipt(&ui, &receipt, ok);
+                    module_trace("new-from-template", started, &receipt);
+                });
+            });
         });
     }
 
@@ -21239,14 +21503,52 @@ enum SaveEntrySignal {
     Failed,
 }
 
+type PostSaveCallback = Box<dyn FnOnce(&MainWindow, SaveEntrySignal)>;
+
 thread_local! {
     /// GUI 保存回调的结局只在装配它的那个线程上被读写（与 Slint 属性同一条线程约束）。
     static LAST_SAVE_ENTRY: Cell<SaveEntrySignal> =
         const { Cell::new(SaveEntrySignal::NotInvoked) };
+    /// 「先保存再打开/新建/模板/退出」挂载的一次性续跑回调：
+    /// 异步保存真正落盘（或同步取消/失败）时触发，避免异步线程尚未完成就误判失败。
+    static PENDING_POST_SAVE: RefCell<Option<PostSaveCallback>> = const { RefCell::new(None) };
 }
+
+static SAVE_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
 
 fn mark_save_entry(signal: SaveEntrySignal) {
     LAST_SAVE_ENTRY.with(|slot| slot.set(signal));
+}
+
+fn register_post_save(cb: impl FnOnce(&MainWindow, SaveEntrySignal) + 'static) {
+    PENDING_POST_SAVE.with(|slot| *slot.borrow_mut() = Some(Box::new(cb)));
+}
+
+fn finish_save_entry(ui: &MainWindow, signal: SaveEntrySignal) {
+    mark_save_entry(signal);
+    let cb = PENDING_POST_SAVE.with(|slot| slot.borrow_mut().take());
+    if let Some(cb) = cb {
+        cb(ui, signal);
+    }
+}
+
+fn record_save_worker(handle: std::thread::JoinHandle<()>) {
+    let prev = SAVE_WORKER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(handle);
+    if let Some(prev) = prev {
+        let _ = prev.join();
+    }
+}
+
+/// 窗口关闭或退出前等待正在后台落盘的保存线程完成，避免截断正在写入的工程文件。
+fn wait_for_in_flight_save() {
+    let handle = SAVE_WORKER.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
 }
 
 fn reset_save_entry() {
@@ -28530,18 +28832,24 @@ fn wire_sound_library_dialog_inner(
                 return;
             }
             let roots = crate::sound_library::SoundRoots::production();
-            let dropped = crate::sound_library::discard_staging(&roots, pack_id.as_str());
-            publish_sound_row_states(&ui, "", false, -1, 0, None);
-            let text = if dropped > 0 {
-                format!(
-                    "已取消：丢弃断点 {}（这件下次从零开始）",
-                    crate::sound_library::format_size(dropped)
-                )
-            } else {
-                "这件没有可取消的断点".to_owned()
-            };
-            ui.set_sound_library_status(text.into());
-            ui.set_sound_library_status_is_error(false);
+            let pack_id_str = pack_id.to_string();
+            let weak_done = weak.clone();
+            std::thread::spawn(move || {
+                let dropped = crate::sound_library::discard_staging(&roots, pack_id_str.as_str());
+                let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                    publish_sound_row_states(&ui, "", false, -1, 0, None);
+                    let text = if dropped > 0 {
+                        format!(
+                            "已取消：丢弃断点 {}（这件下次从零开始）",
+                            crate::sound_library::format_size(dropped)
+                        )
+                    } else {
+                        "这件没有可取消的断点".to_owned()
+                    };
+                    ui.set_sound_library_status(text.into());
+                    ui.set_sound_library_status_is_error(false);
+                });
+            });
         });
     }
 
@@ -28598,74 +28906,81 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(true);
                 return;
             }
-            let delete_timer = Rc::new(crate::ui_scheduler::UiTimer::default());
-            let timer_stop = Rc::clone(&delete_timer);
+            let delete_timer: Rc<RefCell<Option<crate::ui_scheduler::UiTimer>>> =
+                Rc::new(RefCell::new(Some(crate::ui_scheduler::UiTimer::default())));
+            let timer_slot = Rc::clone(&delete_timer);
             let weak_done = ui.as_weak();
             let state_done = state.clone();
             let installed_scan_done = installed_scan.clone();
             let last_installed_done = last_installed.clone();
-            delete_timer.start(
-                slint::TimerMode::Repeated,
-                std::time::Duration::from_millis(25),
-                move || {
-                    let result = match rx.try_recv() {
-                        Ok(res) => res,
-                        Err(std::sync::mpsc::TryRecvError::Empty) => return,
-                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                            timer_stop.stop();
-                            return;
-                        }
-                    };
-                    timer_stop.stop();
-                    let Some(ui) = weak_done.upgrade() else {
-                        return;
-                    };
-                    match result {
-                        Ok(()) if affected.is_empty() => {
-                            ui.set_sound_library_status(
-                                SoundLibraryDeleteStatus::Deleted {
-                                    name: display_name.clone(),
+            if let Some(timer) = delete_timer.borrow().as_ref() {
+                timer.start(
+                    slint::TimerMode::Repeated,
+                    std::time::Duration::from_millis(25),
+                    move || {
+                        let result = match rx.try_recv() {
+                            Ok(res) => res,
+                            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                if let Some(t) = timer_slot.borrow_mut().take() {
+                                    t.stop();
                                 }
-                                .text_in(current_language())
-                                .into(),
-                            );
-                            ui.set_sound_library_status_is_error(false);
-                        }
-                        Ok(()) => {
-                            ui.set_sound_library_search(pack_id.clone().into());
-                            ui.invoke_sound_library_filter_changed(pack_id.clone().into());
-                            ui.set_sound_library_status(
-                                SoundLibraryDeleteStatus::DeletedInUse {
-                                    name: display_name.clone(),
-                                    tracks: affected.clone(),
-                                }
-                                .text_in(current_language())
-                                .into(),
-                            );
-                            ui.set_sound_library_status_is_error(true);
-                        }
-                        Err(err) => {
-                            ui.set_sound_library_status(err.message().into());
-                            ui.set_sound_library_status_is_error(true);
-                        }
-                    }
-                    let removed = {
-                        let mut cache = last_installed_done.borrow_mut();
-                        cache.as_mut().and_then(|snapshot| {
-                            if remove_sound_installed_row(snapshot, library_id_str.as_str()) {
-                                Some(snapshot.clone())
-                            } else {
-                                None
+                                return;
                             }
-                        })
-                    };
-                    if let Some(snapshot) = removed {
-                        publish_sound_installed_snapshot(&ui, &snapshot);
-                    }
-                    request_installed_refresh(&ui, &state_done, &installed_scan_done);
-                    refresh_sound_pack_installed_flags(&ui);
-                },
-            );
+                        };
+                        if let Some(t) = timer_slot.borrow_mut().take() {
+                            t.stop();
+                        }
+                        let Some(ui) = weak_done.upgrade() else {
+                            return;
+                        };
+                        match result {
+                            Ok(()) if affected.is_empty() => {
+                                ui.set_sound_library_status(
+                                    SoundLibraryDeleteStatus::Deleted {
+                                        name: display_name.clone(),
+                                    }
+                                    .text_in(current_language())
+                                    .into(),
+                                );
+                                ui.set_sound_library_status_is_error(false);
+                            }
+                            Ok(()) => {
+                                ui.set_sound_library_search(pack_id.clone().into());
+                                ui.invoke_sound_library_filter_changed(pack_id.clone().into());
+                                ui.set_sound_library_status(
+                                    SoundLibraryDeleteStatus::DeletedInUse {
+                                        name: display_name.clone(),
+                                        tracks: affected.clone(),
+                                    }
+                                    .text_in(current_language())
+                                    .into(),
+                                );
+                                ui.set_sound_library_status_is_error(true);
+                            }
+                            Err(err) => {
+                                ui.set_sound_library_status(err.message().into());
+                                ui.set_sound_library_status_is_error(true);
+                            }
+                        }
+                        let removed = {
+                            let mut cache = last_installed_done.borrow_mut();
+                            cache.as_mut().and_then(|snapshot| {
+                                if remove_sound_installed_row(snapshot, library_id_str.as_str()) {
+                                    Some(snapshot.clone())
+                                } else {
+                                    None
+                                }
+                            })
+                        };
+                        if let Some(snapshot) = removed {
+                            publish_sound_installed_snapshot(&ui, &snapshot);
+                        }
+                        request_installed_refresh(&ui, &state_done, &installed_scan_done);
+                        refresh_sound_pack_installed_flags(&ui);
+                    },
+                );
+            }
         });
     }
 
@@ -28799,24 +29114,35 @@ fn wire_sound_library_dialog_inner(
             let ui = upgrade_ui!(weak);
             let library = cached_installed_library(&last_installed, library_id.as_str());
             if let Some((library_name, library_path)) = library {
-                match crate::sfz_doctor::mark_declined(&library_path) {
-                    Ok(()) => {
-                        ui.set_sound_library_status(
-                            DoctorDeclineStatus::Declined
-                                .text_in(&library_name, current_language())
-                                .into(),
-                        );
-                        ui.set_sound_library_status_is_error(false);
-                    }
-                    Err(err) => {
-                        ui.set_sound_library_status(
-                            DoctorDeclineStatus::DeclineSaveFailed(err.to_string())
-                                .text_in(&library_name, current_language())
-                                .into(),
-                        );
-                        ui.set_sound_library_status_is_error(true);
-                    }
-                }
+                let weak_done = weak.clone();
+                let state_done = state.clone();
+                let installed_scan_done = installed_scan.clone();
+                let lang = current_language();
+                std::thread::spawn(move || {
+                    let res = crate::sfz_doctor::mark_declined(&library_path)
+                        .map_err(|err| err.to_string());
+                    let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                        match res {
+                            Ok(()) => {
+                                ui.set_sound_library_status(
+                                    DoctorDeclineStatus::Declined
+                                        .text_in(&library_name, lang)
+                                        .into(),
+                                );
+                                ui.set_sound_library_status_is_error(false);
+                            }
+                            Err(err) => {
+                                ui.set_sound_library_status(
+                                    DoctorDeclineStatus::DeclineSaveFailed(err)
+                                        .text_in(&library_name, lang)
+                                        .into(),
+                                );
+                                ui.set_sound_library_status_is_error(true);
+                            }
+                        }
+                        request_installed_refresh(&ui, &state_done, &installed_scan_done);
+                    });
+                });
             } else {
                 ui.set_sound_library_status(
                     DoctorRunStatus::LibraryNotFound
@@ -28824,8 +29150,8 @@ fn wire_sound_library_dialog_inner(
                         .into(),
                 );
                 ui.set_sound_library_status_is_error(true);
+                request_installed_refresh(&ui, &state, &installed_scan);
             }
-            request_installed_refresh(&ui, &state, &installed_scan);
         });
     }
 
@@ -28932,6 +29258,7 @@ fn wire_sound_library_dialog_inner(
                 ui.set_smart_download_running(false);
                 ui.set_smart_download_outcome(ui.get_sound_library_status());
                 ui.set_smart_download_outcome_is_error(ui.get_sound_library_status_is_error());
+                crate::sound_library::invalidate_staged_part_lens_cache();
                 request_installed_refresh(&ui, &state, &installed_scan);
                 refresh_sound_pack_installed_flags(&ui);
                 if installed_ok {
@@ -29055,45 +29382,75 @@ fn wire_sound_library_dialog_inner(
                         .map(|pack| pack.name.clone())
                 })
                 .unwrap_or_else(|| pack_id.to_string());
-            let Some(path) = crate::missing_sounds::installed_path(
-                pack_id.as_str(),
-                crate::sfz_load::SfzRoots::none(),
-            ) else {
-                ui.set_sound_library_status(
-                    SoundLibraryUsePackStatus::Incomplete { pack_name }
-                        .text_in(current_language())
-                        .into(),
-                );
-                ui.set_sound_library_status_is_error(true);
-                return;
-            };
-            if commit_sampler_binding(&ui, &port, index, Some(path.as_str()), "use library sound") {
-                let resolved = RESCUE_SINK.with(|slot| {
-                    slot.try_borrow_mut().ok().and_then(|mut guard| {
-                        let sink = guard.as_mut()?;
-                        sink.rows
-                            .borrow_mut()
-                            .retain(|item| item.track_index != index);
-                        let empty = sink.rows.borrow().is_empty();
-                        publish_missing_rows(&ui, &sink.rows);
-                        Some(empty)
-                    })
-                });
-                if resolved == Some(true) {
-                    ui.set_missing_sounds_open(false);
-                    ui.set_engine_error(SharedString::from(""));
-                }
-                ui.set_sound_library_status(
-                    SoundLibraryUsePackStatus::Applied {
-                        pack_name,
-                        track_name,
-                    }
-                    .text_in(current_language())
-                    .into(),
-                );
-                ui.set_sound_library_status_is_error(false);
-                publish_library_target(&ui);
+            static USE_PACK_GEN: std::sync::atomic::AtomicU64 =
+                std::sync::atomic::AtomicU64::new(0);
+            thread_local! {
+                static PENDING_USE_PACK: RefCell<Option<(u64, Rc<UndoPort>)>> =
+                    const { RefCell::new(None) };
             }
+            let gen_id = USE_PACK_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            PENDING_USE_PACK.with(|slot| {
+                *slot.borrow_mut() = Some((gen_id, Rc::clone(&port)));
+            });
+            let pack_id_str = pack_id.to_string();
+            let weak_done = weak.clone();
+            std::thread::spawn(move || {
+                let found = crate::missing_sounds::installed_path(
+                    pack_id_str.as_str(),
+                    crate::sfz_load::SfzRoots::none(),
+                );
+                let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                    if USE_PACK_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                        return;
+                    }
+                    let Some((_, port)) = PENDING_USE_PACK.with(|slot| slot.borrow_mut().take())
+                    else {
+                        return;
+                    };
+                    let Some(path) = found else {
+                        ui.set_sound_library_status(
+                            SoundLibraryUsePackStatus::Incomplete { pack_name }
+                                .text_in(current_language())
+                                .into(),
+                        );
+                        ui.set_sound_library_status_is_error(true);
+                        return;
+                    };
+                    if commit_sampler_binding(
+                        &ui,
+                        &port,
+                        index,
+                        Some(path.as_str()),
+                        "use library sound",
+                    ) {
+                        let resolved = RESCUE_SINK.with(|slot| {
+                            slot.try_borrow_mut().ok().and_then(|mut guard| {
+                                let sink = guard.as_mut()?;
+                                sink.rows
+                                    .borrow_mut()
+                                    .retain(|item| item.track_index != index);
+                                let empty = sink.rows.borrow().is_empty();
+                                publish_missing_rows(&ui, &sink.rows);
+                                Some(empty)
+                            })
+                        });
+                        if resolved == Some(true) {
+                            ui.set_missing_sounds_open(false);
+                            ui.set_engine_error(SharedString::from(""));
+                        }
+                        ui.set_sound_library_status(
+                            SoundLibraryUsePackStatus::Applied {
+                                pack_name,
+                                track_name,
+                            }
+                            .text_in(current_language())
+                            .into(),
+                        );
+                        ui.set_sound_library_status_is_error(false);
+                        publish_library_target(&ui);
+                    }
+                });
+            });
         });
     }
 }
@@ -32608,9 +32965,11 @@ fn zoom_horizontal_step(
     } else {
         window_px
     };
-    let content_px = port
+    let projected_next = port
         .and_then(|p| p.with_project(|project| project_with_view_state(project, ui).ok()))
-        .flatten()
+        .flatten();
+    let content_px = projected_next
+        .as_ref()
         .and_then(|view| crate::bridge::tick_to_px(view.content_end_tick(), target_clamped).ok())
         .map_or(f32::MAX, |px| px as f32);
     let scroll_x = if let Some(anchor_px) = anchor_px {
@@ -32632,10 +32991,7 @@ fn zoom_horizontal_step(
             anchor_viewport_px,
         )
     };
-    if let Some(next) = port
-        .and_then(|p| p.with_project(|proj| project_with_view_state(proj, ui).ok()))
-        .flatten()
-    {
+    if let Some(next) = projected_next {
         apply_view(ui, &next, window_px, scroll_x);
     }
     true
@@ -43656,28 +44012,36 @@ pub fn wire_aether_actions(
                     update_toast(&ui, msg);
                     return;
                 }
-                let probe_timer = Rc::new(crate::ui_scheduler::UiTimer::default());
-                let timer_stop = Rc::clone(&probe_timer);
+                let probe_timer: Rc<RefCell<Option<crate::ui_scheduler::UiTimer>>> =
+                    Rc::new(RefCell::new(Some(crate::ui_scheduler::UiTimer::default())));
+                let timer_slot = Rc::clone(&probe_timer);
                 let weak_done = ui.as_weak();
                 let port_done = Rc::clone(&port);
-                probe_timer.start(
-                    slint::TimerMode::Repeated,
-                    std::time::Duration::from_millis(16),
-                    move || {
-                        if AETHER_SFZ_PROBE_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id
-                        {
-                            timer_stop.stop();
-                            return;
-                        }
-                        let probe = match rx.try_recv() {
-                            Ok(probe) => probe,
-                            Err(std::sync::mpsc::TryRecvError::Empty) => return,
-                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                                timer_stop.stop();
+                if let Some(timer) = probe_timer.borrow().as_ref() {
+                    timer.start(
+                        slint::TimerMode::Repeated,
+                        std::time::Duration::from_millis(16),
+                        move || {
+                            if AETHER_SFZ_PROBE_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id
+                            {
+                                if let Some(t) = timer_slot.borrow_mut().take() {
+                                    t.stop();
+                                }
                                 return;
                             }
-                        };
-                        timer_stop.stop();
+                            let probe = match rx.try_recv() {
+                                Ok(probe) => probe,
+                                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    if let Some(t) = timer_slot.borrow_mut().take() {
+                                        t.stop();
+                                    }
+                                    return;
+                                }
+                            };
+                            if let Some(t) = timer_slot.borrow_mut().take() {
+                                t.stop();
+                            }
                         let Some(ui) = weak_done.upgrade() else {
                             return;
                         };
@@ -43756,8 +44120,9 @@ pub fn wire_aether_actions(
                                 update_toast(&ui, msg);
                             }
                         }
-                    },
-                );
+                        },
+                    );
+                }
                 return;
             }
             let Some((track_name, ops_res)) = port
@@ -47420,6 +47785,7 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
 
     let quit_now = move || {
+        wait_for_in_flight_save();
         cancel_and_wait_wav_export(); // ⭐ T-FIX-2003176：三选退出与窗口关闭也必须先取消并 join 分轨 worker；
         let _ = cancel_and_wait_stems_export();
         let _ = slint::quit_event_loop();
@@ -47433,8 +47799,7 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
             ui.set_save_succeeded(false);
             ui.set_save_status(slint::SharedString::new());
             reset_save_entry();
-            ui.invoke_save_project();
-            match take_save_entry() {
+            register_post_save(move |ui, signal| match signal {
                 SaveEntrySignal::Saved if ui.get_save_succeeded() => {
                     ui.set_quit_confirm_open(false);
                     let _ = ui.window().hide();
@@ -47451,7 +47816,8 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
                         format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「直接退出（放弃改动）」").into(),
                     );
                 }
-            }
+            });
+            ui.invoke_save_project();
         });
     }
 
@@ -47489,7 +47855,9 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return slint::CloseRequestResponse::KeepWindowShown;
                 }
             }
+            wait_for_in_flight_save();
             cancel_and_wait_wav_export();
+            let _ = cancel_and_wait_stems_export();
             slint::CloseRequestResponse::HideWindow
         });
     }

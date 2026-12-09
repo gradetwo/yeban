@@ -431,9 +431,9 @@ fn run_gui(
         Some(shared) => shared,
         None => Rc::new(RefCell::new(loaded.archive.project.clone())),
     };
-    undo_port.replace_assets(loaded.archive.assets.clone());
-    undo_port.replace_embedded_presets(loaded.archive.embedded_presets.clone());
-    undo_port.replace_proposals(loaded.archive.proposals.clone());
+    undo_port.replace_assets(std::mem::take(&mut loaded.archive.assets));
+    undo_port.replace_embedded_presets(std::mem::take(&mut loaded.archive.embedded_presets));
+    undo_port.replace_proposals(loaded.archive.proposals.take());
     host::apply_undo(&ui, &undo_port);
     if let Some(path) = &options.open {
         yeban_app::settings::record_recent_project(path, yeban_model::project::now_unix_ms());
@@ -447,8 +447,14 @@ fn run_gui(
         cli::ProjectSource::File { path, .. } => Some(path.clone()),
         cli::ProjectSource::Sample(_) => None,
     };
-    let missing_sounds =
-        yeban_app::missing_sounds::collect(&project_rc.borrow(), project_dir.as_deref());
+    let rescue_download_env = std::env::var("YEBAN_UI_RESCUE_DOWNLOAD")
+        .map(|value| value.trim() == "1")
+        .unwrap_or(false);
+    let missing_sounds = if rescue_download_env {
+        yeban_app::missing_sounds::collect(&project_rc.borrow(), project_dir.as_deref())
+    } else {
+        Vec::new()
+    };
     let module_paths = host::module_paths_for_project(project_dir.as_deref());
     let mut engine = host::ProductionLoop::start_with_audio_source_and_project_dir(
         &project_rc.borrow(),
@@ -463,6 +469,13 @@ fn run_gui(
         host::ProductionLoop::without_engine()
     });
     timing.borrow_mut().mark("engine_snapshot");
+    {
+        let reader_port = Rc::clone(&undo_port);
+        engine
+            .engine_handle()
+            .borrow_mut()
+            .set_project_reader(Box::new(move || reader_port.try_project()));
+    }
     if let Some(path) = project_path.clone() {
         engine
             .engine_handle()
@@ -1141,12 +1154,16 @@ fn run_gui(
             .map(|id| (id, row.pack_name.clone().unwrap_or_default()))
     });
     host::wire_missing_sounds_dialog(&ui, Rc::clone(&undo_port), missing_sounds);
-    if std::env::var("YEBAN_UI_RESCUE_DOWNLOAD")
-        .map(|value| value.trim() == "1")
-        .unwrap_or(false)
-        && let Some((pack_id, pack_name)) = rescue_first_pack
-    {
-        ui.invoke_missing_open_pack(0, pack_id.into(), pack_name.into());
+    if rescue_download_env {
+        if let Some((pack_id, pack_name)) = rescue_first_pack {
+            ui.invoke_missing_open_pack(0, pack_id.into(), pack_name.into());
+        }
+    } else {
+        let _ = host::publish_missing_sounds_for_project(
+            &ui,
+            &project_rc.borrow(),
+            project_dir.as_deref(),
+        );
     }
     host::wire_mixer_sampler_browse(&ui, Rc::new(yeban_app::file_picker::NativeFilePicker));
     host::wire_export_wav_browse(&ui, Rc::new(yeban_app::file_picker::NativeFilePicker));
@@ -1241,6 +1258,9 @@ fn mount_in_process_mcp(
     use yeban_app::mcp_mount;
 
     let requested = options.enable_mcp_http || mcp_mount::switch_from_env();
+    if !requested {
+        return Ok(None);
+    }
     let source = match &loaded.source {
         cli::ProjectSource::File { path, .. } => {
             mcp_mount::SessionSource::WritableFile(path.clone())

@@ -1409,8 +1409,12 @@ pub struct EngineHost {
     retire_drained_observed: u64,
     /// ⭐ **A/B 盲听的分支句柄**（T-FIX-259，`[ARCH-RT-005]`）：
     audition_branch: Option<AuditionBranch>,
-    /// ⭐ 逐格激发用的**最近一版完整工程**（`reload` / `publish_project` 的唯一写者）。
+    /// ⭐ 逐格激发用的**最近一版完整工程**（仅在未注入 `project_reader` 时作后备缓存）。
     last_project: Option<YebanProjectV1>,
+    /// 按需读取当前工程的回调（注入后 `reload`/`publish_project` 无需每跳深拷贝整份工程）。
+    project_reader: Option<Box<dyn Fn() -> Option<YebanProjectV1>>>,
+    /// 已解析过的 SFZ 路径缓存 `(project_dir, raw_path) -> resolved_path`，避免 60Hz 热路径反复 `stat()`。
+    sfz_resolved_cache: std::collections::HashMap<(Option<PathBuf>, String), PathBuf>,
     /// 最近一次逐格激发的过滤投影探针（`None` ＝ 还没成功过滤过）。
     last_clip_launch_probe: Option<ClipLaunchProbe>,
     /// 最近一次发布所依据的工程标记（[`EngineHost::should_publish`] 的比较基准）。
@@ -1570,18 +1574,31 @@ impl EngineHost {
 
     /// ⭐ **写下工程文件所在目录**（任务单 `#168`）：相对 SFZ 路径的第一个候选根。
     pub fn set_project_dir(&mut self, project_dir: Option<PathBuf>) {
-        self.project_dir =
-            project_dir.map(|dir| std::path::absolute(&dir).unwrap_or_else(|_| dir.clone()));
+        let next = project_dir.map(|dir| std::path::absolute(&dir).unwrap_or_else(|_| dir.clone()));
+        if self.project_dir != next {
+            self.sfz_resolved_cache.clear();
+            self.project_dir = next;
+        }
     }
 
     /// ⭐ **写下当前工程文件的真实磁盘路径**（T-FIX-422）。
     pub fn set_project_path(&mut self, project_path: Option<PathBuf>) {
         let path =
             project_path.map(|path| std::path::absolute(&path).unwrap_or_else(|_| path.clone()));
-        self.project_dir = path
+        let next_dir = path
             .as_ref()
             .and_then(|path| path.parent().map(std::path::Path::to_path_buf));
+        if self.project_dir != next_dir {
+            self.sfz_resolved_cache.clear();
+            self.project_dir = next_dir;
+        }
         self.project_path = path;
+    }
+
+    /// 注入按需读取当前工程的回调，使 `publish_project`/`reload` 免去每跳深拷贝整份工程。
+    pub fn set_project_reader(&mut self, reader: Box<dyn Fn() -> Option<YebanProjectV1>>) {
+        self.project_reader = Some(reader);
+        self.last_project = None;
     }
 
     /// 当前工程文件的真实磁盘路径（诊断 / 导出护栏读数）。
@@ -1860,14 +1877,21 @@ impl EngineHost {
         }
         let mut prebuilt: BTreeMap<EntityId, SfzPlan> = BTreeMap::new();
         for (track, path, octave_override) in pending {
-            let resolved =
-                crate::sfz_load::resolve_sampler_path(&path, roots).map_err(|error| {
-                    crate::sfz_load::with_track_context(
-                        SfzLoadError::Read(error.to_string()),
-                        track,
-                        None,
-                    )
-                })?;
+            let cache_key = (project_dir.clone(), path.clone());
+            let resolved = if let Some(cached) = self.sfz_resolved_cache.get(&cache_key) {
+                cached.clone()
+            } else {
+                let resolved =
+                    crate::sfz_load::resolve_sampler_path(&path, roots).map_err(|error| {
+                        crate::sfz_load::with_track_context(
+                            SfzLoadError::Read(error.to_string()),
+                            track,
+                            None,
+                        )
+                    })?;
+                self.sfz_resolved_cache.insert(cache_key, resolved.clone());
+                resolved
+            };
             let key = sfz_cache_key(&resolved, octave_override);
             let plan = self
                 .sfz_cache
@@ -2231,7 +2255,9 @@ impl EngineHost {
         self.vst3_live = vst3_live;
         self.vst3_notice_seen = crate::vst3_live::Vst3LiveStatus::Healthy;
         self.snapshot_revision = revision;
-        self.last_project = Some(project.clone());
+        if self.project_reader.is_none() {
+            self.last_project = Some(project.clone());
+        }
         self.automation_last_values.clear();
         self.wall_clock_pump_last = None;
         self.wall_clock_pump_debt_frames = 0.0;
@@ -2453,7 +2479,9 @@ impl EngineHost {
         self.vst3_live = vst3_live;
         self.last_mark = Some(mark);
         self.deferred_mark = None;
-        self.last_project = Some(project.clone());
+        if self.project_reader.is_none() {
+            self.last_project = Some(project.clone());
+        }
         Ok(PublishOutcome::Published(revision))
     }
 
@@ -2581,6 +2609,20 @@ impl EngineHost {
         let mut items: Vec<(EntityId, String, String, std::path::PathBuf, Option<i32>)> =
             Vec::new();
         for (track, entry) in snapshot.sfz_pending() {
+            let cache_key = (project_dir.clone(), entry.path().to_owned());
+            if let Some(cached_resolved) = self.sfz_resolved_cache.get(&cache_key) {
+                let key = sfz_cache_key(cached_resolved, entry.octave_override());
+                if self.sfz_cache.probe(*track, &key, engine_hz) {
+                    items.push((
+                        *track,
+                        key,
+                        entry.path().to_owned(),
+                        cached_resolved.clone(),
+                        entry.octave_override(),
+                    ));
+                    continue;
+                }
+            }
             let track_name = project.track(track).ok().map(|t| t.name.as_str());
             let resolved =
                 crate::sfz_load::resolve_sampler_path(entry.path(), roots).map_err(|error| {
@@ -2610,6 +2652,7 @@ impl EngineHost {
                     )));
                 }
             }
+            self.sfz_resolved_cache.insert(cache_key, resolved.clone());
             let key = sfz_cache_key(&resolved, entry.octave_override());
             items.push((
                 *track,
@@ -3707,7 +3750,13 @@ impl EngineHost {
         quantization: LaunchQuantization,
         time_signature: TimeSignature,
     ) -> ClipLaunchDisposition {
-        let project = some_or_return!(self.last_project.clone(), ClipLaunchDisposition::NoEngine);
+        let project = some_or_return!(
+            self.project_reader
+                .as_ref()
+                .and_then(|reader| reader())
+                .or_else(|| self.last_project.clone()),
+            ClipLaunchDisposition::NoEngine
+        );
         let project = &project;
         let reading = some_or_return!(
             self.transport_mirror.as_ref().map(|mirror| mirror.read()),
