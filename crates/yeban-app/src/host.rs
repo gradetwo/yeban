@@ -821,6 +821,42 @@ fn write_strs_if_changed(
     write(static_strings(next));
 }
 
+/// 直接从投影切片按列就地比对/更新 Slint 字符串模型，避免每次 `apply_view` 分配临时 `Vec<String>`。
+fn write_str_col_if_changed<T>(
+    current: ModelRc<SharedString>,
+    items: &[T],
+    get: impl Fn(&T) -> &str,
+    write: impl FnOnce(ModelRc<SharedString>),
+) {
+    if update_model_in_place(
+        &current,
+        items,
+        |c, item| c.as_str() == get(item),
+        |item| SharedString::from(get(item)),
+    ) {
+        return;
+    }
+    let next: Vec<SharedString> = items
+        .iter()
+        .map(|item| SharedString::from(get(item)))
+        .collect();
+    write(ModelRc::new(VecModel::from(next)));
+}
+
+/// 直接从投影切片按列就地比对/更新 Slint 数值/布尔模型，避免每次 `apply_view` 分配临时 `Vec<V>`。
+fn write_val_col_if_changed<T, V: PartialEq + Clone + 'static>(
+    current: ModelRc<V>,
+    items: &[T],
+    get: impl Fn(&T) -> V,
+    write: impl FnOnce(ModelRc<V>),
+) {
+    if update_model_in_place(&current, items, |c, item| *c == get(item), &get) {
+        return;
+    }
+    let next: Vec<V> = items.iter().map(&get).collect();
+    write(ModelRc::new(VecModel::from(next)));
+}
+
 fn write_colors_if_changed(
     current: ModelRc<slint::Color>,
     next: &[RgbColor],
@@ -908,50 +944,71 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     } else if ui.get_timecode_meter_map().row_count() != 0 {
         ui.set_timecode_meter_map(slint::ModelRc::default());
     }
-    write_strings_if_changed(ui.get_track_names(), &view.track_names(), |model| {
-        ui.set_track_names(model)
-    });
+    write_str_col_if_changed(
+        ui.get_track_names(),
+        &view.tracks,
+        |track| track.name.as_str(),
+        |model| ui.set_track_names(model),
+    );
     write_strs_if_changed(ui.get_track_kinds(), &view.track_kinds(), |model| {
         ui.set_track_kinds(model)
     });
-    write_strings_if_changed(ui.get_track_ids(), &view.track_ids(), |model| {
-        ui.set_track_ids(model)
-    });
+    write_str_col_if_changed(
+        ui.get_track_ids(),
+        &view.tracks,
+        |track| track.id.as_str(),
+        |model| ui.set_track_ids(model),
+    );
     apply_row_geometry(ui, view);
     let pending_reveal = ui.get_pending_reveal_track_id().to_string();
     if !pending_reveal.is_empty() && reveal_arrangement_track(ui, &pending_reveal) {
         ui.set_pending_reveal_track_id("".into());
     }
-    write_strings_if_changed(ui.get_track_volumes(), &view.track_volumes(), |model| {
-        ui.set_track_volumes(model)
-    });
+    write_str_col_if_changed(
+        ui.get_track_volumes(),
+        &view.tracks,
+        |track| track.effective_volume_display.as_str(),
+        |model| ui.set_track_volumes(model),
+    );
     write_strings_if_changed(ui.get_track_trim_db(), &view.track_trim_db(), |model| {
         ui.set_track_trim_db(model)
     });
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_track_volume_fractions(),
-        &view.track_volume_fractions(),
+        &view.tracks,
+        |track| track.effective_volume_fraction,
         |model| ui.set_track_volume_fractions(model),
     );
-    write_strings_if_changed(ui.get_track_pans(), &view.track_pans(), |model| {
-        ui.set_track_pans(model)
-    });
-    write_strings_if_changed(
+    write_str_col_if_changed(
+        ui.get_track_pans(),
+        &view.tracks,
+        |track| track.effective_pan_display.as_str(),
+        |model| ui.set_track_pans(model),
+    );
+    write_str_col_if_changed(
         ui.get_track_automation_badges(),
-        &view.track_automation_badges(),
+        &view.tracks,
+        |track| track.automation_badge.as_str(),
         |model| ui.set_track_automation_badges(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_track_pan_values(),
-        &view.track_pan_values(),
+        &view.tracks,
+        |track| (track.effective_pan_millis as f32 / 1000.0).clamp(-1.0, 1.0),
         |model| ui.set_track_pan_values(model),
     );
-    write_slice_if_changed(ui.get_track_mutes(), &view.track_mutes(), |model| {
-        ui.set_track_mutes(model)
-    });
-    write_slice_if_changed(ui.get_track_solos(), &view.track_solos(), |model| {
-        ui.set_track_solos(model)
-    });
+    write_val_col_if_changed(
+        ui.get_track_mutes(),
+        &view.tracks,
+        |track| track.mute,
+        |model| ui.set_track_mutes(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_solos(),
+        &view.tracks,
+        |track| track.solo,
+        |model| ui.set_track_solos(model),
+    );
     let next_eq_rows = view_to_eq_rows(view);
     if !update_model_in_place(
         &ui.get_track_eq_rows(),
@@ -961,19 +1018,22 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ) {
         ui.set_track_eq_rows(ModelRc::new(VecModel::from(next_eq_rows)));
     }
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_track_sampler_paths(),
-        &view.track_sampler_paths(),
+        &view.tracks,
+        |track| track.sampler_path.as_deref().unwrap_or(""),
         |model| ui.set_track_sampler_paths(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_track_sampler_octave_auto(),
-        &view.track_sampler_octave_auto(),
+        &view.tracks,
+        |track| track.sampler_octave_override.is_none(),
         |model| ui.set_track_sampler_octave_auto(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_track_sampler_octave_values(),
-        &view.track_sampler_octave_values(),
+        &view.tracks,
+        |track| track.sampler_octave_override.unwrap_or(0),
         |model| ui.set_track_sampler_octave_values(model),
     );
     let sampler_cols = view.track_sampler_display_columns();
@@ -992,9 +1052,10 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &sampler_cols.shift_amounts,
         |model| ui.set_track_sampler_shift_amounts(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_track_sfz_report_bound(),
-        &view.track_sfz_report_bound(),
+        &view.tracks,
+        |track| track.sampler_path.is_some(),
         |model| ui.set_track_sfz_report_bound(model),
     );
     write_strings_if_changed(
@@ -1007,120 +1068,183 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &sampler_cols.report_issues,
         |model| ui.set_track_sfz_report_issues(model),
     );
-    write_strings_if_changed(ui.get_scene_names(), &view.scene_names(), |model| {
-        ui.set_scene_names(model)
-    });
+    write_str_col_if_changed(
+        ui.get_scene_names(),
+        &view.scenes,
+        |scene| scene.name.as_str(),
+        |model| ui.set_scene_names(model),
+    );
     write_colors_if_changed(ui.get_scene_colors(), &view.scene_colors(), |model| {
         ui.set_scene_colors(model)
     });
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_scene_color_labels(),
-        &view.scene_color_labels(),
+        &view.scenes,
+        |scene| scene.color_hex.as_str(),
         |model| ui.set_scene_color_labels(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_session_slot_labels(),
-        &view.session_slot_labels(),
+        &view.session_slots,
+        |slot| slot.label.as_str(),
         |model| ui.set_session_slot_labels(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_session_slot_occupied(),
-        &view.session_slot_occupied(),
+        &view.session_slots,
+        |slot| slot.occupied,
         |model| ui.set_session_slot_occupied(model),
     );
     apply_current_scene(ui, view.current_scene.as_ref());
-    write_strings_if_changed(ui.get_section_names(), &view.section_names(), |model| {
-        ui.set_section_names(model)
-    });
+    write_str_col_if_changed(
+        ui.get_section_names(),
+        &view.sections,
+        |section| section.name.as_str(),
+        |model| ui.set_section_names(model),
+    );
     write_colors_if_changed(ui.get_section_colors(), &view.section_colors(), |model| {
         ui.set_section_colors(model)
     });
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_section_color_labels(),
-        &view.section_color_labels(),
+        &view.sections,
+        |section| section.color_hex.as_str(),
         |model| ui.set_section_color_labels(model),
     );
-    write_strings_if_changed(ui.get_clip_ulids(), &view.clip_ulids(), |model| {
-        ui.set_clip_ulids(model)
-    });
-    let selected_clip_model = ui.get_selected_clip_ulids();
-    let clip_selected_flags = if selected_clip_model.row_count() == 0 {
-        vec![false; view.clips.len()]
-    } else {
-        let selected_clip_ids: Vec<String> = selected_clip_model
-            .iter()
-            .map(|id| id.to_string())
-            .collect();
-        crate::input::flags_for_ids(&selected_clip_ids, &view.clip_ulids())
-    };
-    write_slice_if_changed(
-        ui.get_clip_selected_flags(),
-        &clip_selected_flags,
-        |model| ui.set_clip_selected_flags(model),
+    write_str_col_if_changed(
+        ui.get_clip_ulids(),
+        &view.clips,
+        |clip| clip.placement_id.as_str(),
+        |model| ui.set_clip_ulids(model),
     );
-    write_strings_if_changed(ui.get_clip_labels(), &view.clip_labels(), |model| {
-        ui.set_clip_labels(model)
-    });
-    write_slice_if_changed(ui.get_clip_mutes(), &view.clip_mutes(), |model| {
-        ui.set_clip_mutes(model)
-    });
-    write_slice_if_changed(ui.get_clip_positions(), &view.clip_positions(), |model| {
-        ui.set_clip_positions(model)
-    });
-    write_slice_if_changed(ui.get_clip_widths(), &view.clip_widths(), |model| {
-        ui.set_clip_widths(model)
-    });
-    write_strings_if_changed(
+    {
+        let selected_clip_model = ui.get_selected_clip_ulids();
+        let selected_clip_count = selected_clip_model.row_count();
+        if selected_clip_count == 0 {
+            let cur_clip_sel = ui.get_clip_selected_flags();
+            let all_false = cur_clip_sel.row_count() == view.clips.len()
+                && cur_clip_sel.iter().all(|flag| !flag);
+            if !all_false {
+                ui.set_clip_selected_flags(ModelRc::new(VecModel::from(vec![
+                    false;
+                    view.clips.len()
+                ])));
+            }
+        } else if selected_clip_count > 16 {
+            let selected_set: std::collections::HashSet<SharedString> =
+                selected_clip_model.iter().collect();
+            write_val_col_if_changed(
+                ui.get_clip_selected_flags(),
+                &view.clips,
+                |clip| selected_set.contains(clip.placement_id.as_str()),
+                |model| ui.set_clip_selected_flags(model),
+            );
+        } else {
+            let selected_clip_ids: Vec<SharedString> = selected_clip_model.iter().collect();
+            write_val_col_if_changed(
+                ui.get_clip_selected_flags(),
+                &view.clips,
+                |clip| {
+                    selected_clip_ids
+                        .iter()
+                        .any(|id| id.as_str() == clip.placement_id.as_str())
+                },
+                |model| ui.set_clip_selected_flags(model),
+            );
+        }
+    }
+    write_str_col_if_changed(
+        ui.get_clip_labels(),
+        &view.clips,
+        |clip| clip.label.as_str(),
+        |model| ui.set_clip_labels(model),
+    );
+    write_val_col_if_changed(
+        ui.get_clip_mutes(),
+        &view.clips,
+        |clip| clip.muted,
+        |model| ui.set_clip_mutes(model),
+    );
+    write_val_col_if_changed(
+        ui.get_clip_positions(),
+        &view.clips,
+        |clip| clip.x,
+        |model| ui.set_clip_positions(model),
+    );
+    write_val_col_if_changed(
+        ui.get_clip_widths(),
+        &view.clips,
+        |clip| clip.width,
+        |model| ui.set_clip_widths(model),
+    );
+    write_str_col_if_changed(
         ui.get_asset_pool_names(),
-        &view.asset_pool_names(),
+        &view.asset_pool,
+        |row| row.name.as_str(),
         |model| ui.set_asset_pool_names(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_asset_pool_kinds(),
-        &view.asset_pool_kinds(),
+        &view.asset_pool,
+        |row| row.kind.as_str(),
         |model| ui.set_asset_pool_kinds(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_asset_pool_details(),
-        &view.asset_pool_details(),
+        &view.asset_pool,
+        |row| row.detail.as_str(),
         |model| ui.set_asset_pool_details(model),
     );
     inject_sidebar(ui, view, &ui.get_sidebar_search());
     set_str_if_changed(ui.get_device_track_label(), &view.device_track_label, |v| {
         ui.set_device_track_label(v)
     });
-    write_strings_if_changed(ui.get_device_names(), &view.device_names(), |model| {
-        ui.set_device_names(model)
-    });
-    write_strings_if_changed(ui.get_device_ids(), &view.device_ids(), |model| {
-        ui.set_device_ids(model)
-    });
-    write_slice_if_changed(ui.get_device_bypassed(), &view.device_bypassed(), |model| {
-        ui.set_device_bypassed(model)
-    });
-    write_strings_if_changed(
+    write_str_col_if_changed(
+        ui.get_device_names(),
+        &view.devices,
+        |row| row.name.as_str(),
+        |model| ui.set_device_names(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_ids(),
+        &view.devices,
+        |row| row.device_id.as_str(),
+        |model| ui.set_device_ids(model),
+    );
+    write_val_col_if_changed(
+        ui.get_device_bypassed(),
+        &view.devices,
+        |row| row.bypassed,
+        |model| ui.set_device_bypassed(model),
+    );
+    write_str_col_if_changed(
         ui.get_device_recognised(),
-        &view.device_recognised(),
+        &view.devices,
+        |row| row.recognised.as_str(),
         |model| ui.set_device_recognised(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_device_curve_svgs(),
-        &view.device_curve_svgs(),
+        &view.devices,
+        |row| row.curve_svg.as_str(),
         |model| ui.set_device_curve_svgs(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_device_live_notes(),
-        &view.device_live_notes(),
+        &view.devices,
+        |row| row.live_note.as_str(),
         |model| ui.set_device_live_notes(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_device_latencies(),
-        &view.device_latencies(),
+        &view.devices,
+        |row| row.latency.as_str(),
         |model| ui.set_device_latencies(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_device_unrecognised(),
-        &view.device_unrecognised(),
+        &view.devices,
+        |row| row.unrecognised.as_str(),
         |model| ui.set_device_unrecognised(model),
     );
     write_slice_if_changed(ui.get_device_params(), &view.device_params(), |model| {
@@ -1131,24 +1255,28 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.master_device_label,
         |v| ui.set_master_device_label(v),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_master_device_names(),
-        &view.master_device_names(),
+        &view.master_devices,
+        |row| row.name.as_str(),
         |model| ui.set_master_device_names(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_master_device_ids(),
-        &view.master_device_ids(),
+        &view.master_devices,
+        |row| row.device_id.as_str(),
         |model| ui.set_master_device_ids(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_master_device_recognised(),
-        &view.master_device_recognised(),
+        &view.master_devices,
+        |row| row.recognised.as_str(),
         |model| ui.set_master_device_recognised(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_master_device_unrecognised(),
-        &view.master_device_unrecognised(),
+        &view.master_devices,
+        |row| row.unrecognised.as_str(),
         |model| ui.set_master_device_unrecognised(model),
     );
     set_val_if_changed(
@@ -1161,9 +1289,10 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.master_device_insert_reason,
         |v| ui.set_master_device_insert_reason(v),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_master_device_bypassed(),
-        &view.master_device_bypassed(),
+        &view.master_devices,
+        |row| row.bypassed,
         |model| ui.set_master_device_bypassed(model),
     );
     set_val_if_changed(
@@ -1276,22 +1405,30 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.sample_library_root,
         |v| ui.set_sample_library_root(v),
     );
-    write_strings_if_changed(ui.get_send_edge_ids(), &view.send_edge_ids(), |model| {
-        ui.set_send_edge_ids(model)
-    });
-    write_strings_if_changed(
+    write_str_col_if_changed(
+        ui.get_send_edge_ids(),
+        &view.sends,
+        |row| row.edge_id.as_str(),
+        |model| ui.set_send_edge_ids(model),
+    );
+    write_str_col_if_changed(
         ui.get_send_destination_names(),
-        &view.send_destination_names(),
+        &view.sends,
+        |row| row.destination_name.as_str(),
         |model| ui.set_send_destination_names(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_send_gain_labels(),
-        &view.send_gain_labels(),
+        &view.sends,
+        |row| row.gain_display.as_str(),
         |model| ui.set_send_gain_labels(model),
     );
-    write_slice_if_changed(ui.get_send_gain_dbs(), &view.send_gain_dbs(), |model| {
-        ui.set_send_gain_dbs(model)
-    });
+    write_val_col_if_changed(
+        ui.get_send_gain_dbs(),
+        &view.sends,
+        |row| row.gain_db.unwrap_or(0.0),
+        |model| ui.set_send_gain_dbs(model),
+    );
     set_val_if_changed(ui.get_send_gain_min_db(), view.send_gain_min_db(), |v| {
         ui.set_send_gain_min_db(v)
     });
@@ -1315,9 +1452,10 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.routing_node_labels(),
         |model| ui.set_routing_node_labels(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_routing_node_ids(),
-        &view.routing_node_ids(),
+        &view.routing_nodes,
+        |node| node.id.as_str(),
         |model| ui.set_routing_node_ids(model),
     );
     write_strings_if_changed(
@@ -1325,14 +1463,16 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.routing_edge_labels(),
         |model| ui.set_routing_edge_labels(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_routing_edge_ids(),
-        &view.routing_edge_ids(),
+        &view.routing_edges,
+        |edge| edge.edge_id.as_str(),
         |model| ui.set_routing_edge_ids(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_routing_edge_kinds(),
-        &view.routing_edge_kinds(),
+        &view.routing_edges,
+        |edge| edge.kind_code(),
         |model| ui.set_routing_edge_kinds(model),
     );
     write_strings_if_changed(
@@ -1350,15 +1490,22 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.routing_source_label,
         |v| ui.set_routing_source_label(v),
     );
-    write_strings_if_changed(ui.get_macro_names(), &view.macro_names(), |model| {
-        ui.set_macro_names(model)
-    });
-    write_slice_if_changed(ui.get_macro_values(), &view.macro_values(), |model| {
-        ui.set_macro_values(model)
-    });
-    write_strings_if_changed(
+    write_str_col_if_changed(
+        ui.get_macro_names(),
+        &view.macros,
+        |row| row.name.as_str(),
+        |model| ui.set_macro_names(model),
+    );
+    write_val_col_if_changed(
+        ui.get_macro_values(),
+        &view.macros,
+        |row| row.value,
+        |model| ui.set_macro_values(model),
+    );
+    write_str_col_if_changed(
         ui.get_macro_value_labels(),
-        &view.macro_value_labels(),
+        &view.macros,
+        |row| row.value_display.as_str(),
         |model| ui.set_macro_value_labels(model),
     );
     write_strings_if_changed(
@@ -1387,14 +1534,18 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.track_delete_reason,
         |v| ui.set_routing_delete_reason(v),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_section_positions(),
-        &view.section_positions(),
+        &view.sections,
+        |section| section.x,
         |model| ui.set_section_positions(model),
     );
-    write_slice_if_changed(ui.get_section_widths(), &view.section_widths(), |model| {
-        ui.set_section_widths(model)
-    });
+    write_val_col_if_changed(
+        ui.get_section_widths(),
+        &view.sections,
+        |section| section.width,
+        |model| ui.set_section_widths(model),
+    );
     write_slice_if_changed(ui.get_bar_positions(), &view.bar_positions, |model| {
         ui.set_bar_positions(model)
     });
@@ -1425,19 +1576,22 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_colors_if_changed(ui.get_track_colors(), &view.track_colors(), |model| {
         ui.set_track_colors(model)
     });
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_track_color_labels(),
-        &view.track_color_labels(),
+        &view.tracks,
+        |track| track.color_hex.as_str(),
         |model| ui.set_track_color_labels(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_automation_lane_target_keys(),
-        &view.automation_lane_target_keys(),
+        &view.automation_lanes,
+        |lane| lane.target_key.as_str(),
         |model| ui.set_automation_lane_target_keys(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_automation_lane_track_indexes(),
-        &view.automation_lane_track_indexes(),
+        &view.automation_lanes,
+        |lane| lane.track_index as i32,
         |model| ui.set_automation_lane_track_indexes(model),
     );
     let automation_lang = current_language();
@@ -1446,14 +1600,16 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.automation_lane_labels_in(automation_lang),
         |model| ui.set_automation_lane_labels(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_automation_lane_axis_labels(),
-        &view.automation_lane_axis_labels(),
+        &view.automation_lanes,
+        |lane| lane.axis_label.as_str(),
         |model| ui.set_automation_lane_axis_labels(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_automation_lane_read_enabled(),
-        &view.automation_lane_read_enabled(),
+        &view.automation_lanes,
+        |lane| lane.read_enabled,
         |model| ui.set_automation_lane_read_enabled(model),
     );
     write_strings_if_changed(
@@ -1471,14 +1627,16 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.automation_lane_read_labels_in(automation_lang),
         |model| ui.set_automation_lane_read_labels(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_automation_lane_unapplied(),
-        &view.automation_lane_unapplied(),
+        &view.automation_lanes,
+        |lane| lane.unapplied,
         |model| ui.set_automation_lane_unapplied(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_automation_lane_folded(),
-        &view.automation_lane_folded(),
+        &view.automation_lanes,
+        |lane| lane.folded,
         |model| ui.set_automation_lane_folded(model),
     );
     apply_master(ui, view);
@@ -1876,26 +2034,35 @@ fn scene_launch_name_from_status(status: &str) -> String {
 
 /// **行几何**（`ADR-0004` S0/S1）的全部注入数组 —— [`apply_view`] 的**子集**，
 pub fn apply_row_geometry(ui: &MainWindow, view: &ViewState) {
-    write_slice_if_changed(ui.get_track_ys(), &view.track_ys(), |model| {
-        ui.set_track_ys(model)
-    });
-    write_slice_if_changed(ui.get_track_heights(), &view.track_heights(), |model| {
-        ui.set_track_heights(model)
-    });
+    write_val_col_if_changed(
+        ui.get_track_ys(),
+        &view.tracks,
+        |track| track.y,
+        |model| ui.set_track_ys(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_heights(),
+        &view.tracks,
+        |track| track.height,
+        |model| ui.set_track_heights(model),
+    );
     ui.set_arrangement_sheet_height(view.track_sheet_height().max(0.0));
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_automation_lane_band_ys(),
-        &view.automation_lane_band_ys(),
+        &view.automation_lanes,
+        |lane| lane.band_y,
         |model| ui.set_automation_lane_band_ys(model),
     );
-    write_slice_if_changed(
+    write_val_col_if_changed(
         ui.get_automation_lane_band_heights(),
-        &view.automation_lane_band_heights(),
+        &view.automation_lanes,
+        |lane| lane.band_height,
         |model| ui.set_automation_lane_band_heights(model),
     );
-    write_strings_if_changed(
+    write_str_col_if_changed(
         ui.get_automation_path_commands(),
-        &view.automation_path_commands(),
+        &view.automation_lanes,
+        |lane| lane.path_commands.as_str(),
         |model| ui.set_automation_path_commands(model),
     );
 }
