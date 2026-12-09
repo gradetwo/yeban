@@ -1477,9 +1477,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                         spacing: 5px;
                                         horizontal-stretch: 1;
                                         Rectangle {
-                                            width: 14px;
-                                            height: 14px;
-                                            border-radius: 7px;
+                                            width: 68px;
+                                            height: 20px;
+                                            border-radius: 3px;
                                             background: root.device-bypassed[idx] ? Tokens.line : Theme.accent.with-alpha(0.25);
                                             border-width: 1px;
                                             border-color: root.device-bypassed[idx] ? Tokens.line-strong : Theme.accent;
@@ -1489,9 +1489,25 @@ export component UnifiedLowerDock inherits Rectangle {
                                             accessible-checkable: true;
                                             accessible-checked: root.device-bypassed[idx];
                                             accessible-action-default => { root.device-bypass-toggle(root.device-ids[idx]); }
-                                            Rectangle {
-                                                x: 4px; y: 4px; width: 6px; height: 6px; border-radius: 3px;
-                                                background: root.device-bypassed[idx] ? Tokens.ink-2 : Theme.accent;
+                                            HorizontalLayout {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                spacing: 4px;
+                                                alignment: center;
+                                                cross-axis-alignment: center;
+                                                padding-left: 6px;
+                                                padding-right: 6px;
+                                                Rectangle {
+                                                    width: 8px; height: 8px; border-radius: 4px;
+                                                    background: root.device-bypassed[idx] ? Tokens.ink-2 : Theme.accent;
+                                                }
+                                                Text {
+                                                    text: root.device-bypassed[idx] ? @tr("启用设备") : @tr("旁通设备");
+                                                    font-family: Tokens.font-ui;
+                                                    font-size: 10px;
+                                                    color: Tokens.skin-text-body;
+                                                    vertical-alignment: center;
+                                                }
                                             }
                                             bypass_touch := TouchArea {
                                                 mouse-cursor: MouseCursor.pointer;
