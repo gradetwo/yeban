@@ -5,14 +5,30 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use yeban_model::container::ProjectArchive;
 
-/// 一次草稿写盘作业（UI 线程打包好的快照）。
+/// 草稿写盘负载：支持把 `history.dag` 编码与音频资产字节物化延后到后台线程，消除 UI 线程卡顿。
+pub enum DraftPayload {
+    /// 已经打包好的归档。
+    Archive(ProjectArchive),
+    /// UI 线程仅递交轻量工程快照、`Arc<CommitGraph>` 与 `Arc<Vec<u8>>` 资产引用，
+    /// 在后台写盘线程完成 `encode_history_dag` 与字节物化。
+    Deferred {
+        /// 工程快照。
+        project: yeban_model::YebanProjectV1,
+        /// 活会话提交图共享引用。
+        graph: Arc<yeban_model::CommitGraph>,
+        /// 过滤后的音频资产共享引用。
+        assets: Vec<(yeban_model::AssetHash, Arc<Vec<u8>>)>,
+    },
+}
+
+/// 一次草稿写盘作业（UI 线程提交的快照）。
 pub struct DraftJob {
     /// 草稿落点（`<工程>.yeban.autosave`）。
     pub path: PathBuf,
     /// 单调修订键（见 `UndoPort::revision_key`）：写成功后写回 `last_written`。
     pub revision: String,
-    /// 已经打包好的归档（资产字节已按当前引用过滤）。
-    pub archive: ProjectArchive,
+    /// 待落盘负载（预打包归档或延迟到后台组装的零拷贝引用）。
+    pub payload: DraftPayload,
     /// 提交时刻的恢复候选快照（让路门在**工作线程**上再判一次）。
     pub pending_recovery: Vec<PathBuf>,
     /// 提交时刻的保存代际（见 `autosave::save_generation`）。
@@ -166,7 +182,7 @@ pub fn submit(job: DraftJob) -> SubmitOutcome {
         state.busy = true;
         drop(state);
         if let Some(job) = job {
-            let event = run_job(&job);
+            let event = run_job(job);
             record(&event);
         }
         let mut state = lock(&slot.state);
@@ -241,7 +257,7 @@ fn worker_loop(slot: &Arc<Slot>) {
             state.busy = true;
             job
         };
-        let event = run_job(&job);
+        let event = run_job(job);
         {
             let mut state = lock(&slot.state);
             match &event {
@@ -255,9 +271,28 @@ fn worker_loop(slot: &Arc<Slot>) {
     }
 }
 
-fn run_job(job: &DraftJob) -> DraftEvent {
+fn run_job(job: DraftJob) -> DraftEvent {
+    let archive = match job.payload {
+        DraftPayload::Archive(archive) => archive,
+        DraftPayload::Deferred {
+            project,
+            graph,
+            assets,
+        } => {
+            let materialized = assets
+                .into_iter()
+                .map(|(hash, bytes)| {
+                    (
+                        hash,
+                        Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
+                    )
+                })
+                .collect();
+            crate::host::autosave_archive(project, &graph, materialized)
+        }
+    };
     match crate::autosave::save_draft_unless_recovery_pending(
-        &job.archive,
+        &archive,
         &job.path,
         &job.pending_recovery,
     ) {

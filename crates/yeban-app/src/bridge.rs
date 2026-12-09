@@ -4653,12 +4653,21 @@ struct SamplerDisplay {
     report_issue: bool,
 }
 
+/// ⭐ 后台预热一条采样器路径的显示读数，避免 UI 线程首次投影工程时同步解析 SFZ 导致卡顿。
+pub fn prewarm_sampler_display(path: &str, octave_override: Option<i32>) {
+    let _ = sampler_display_for_key(path, octave_override);
+}
+
 /// ⭐ 阶段 2：取一条轨的显示读数（进程缓存，键 ＝ `(路径原文, 覆盖)`）。
 fn sampler_display(track: &TrackView) -> SamplerDisplay {
     let path = some_or_return!(&track.sampler_path, SamplerDisplay::default());
+    sampler_display_for_key(path, track.sampler_octave_override)
+}
+
+fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerDisplay {
     static CACHE: std::sync::Mutex<BTreeMap<(String, Option<i32>), SamplerDisplay>> =
         std::sync::Mutex::new(BTreeMap::new());
-    let key = (path.clone(), track.sampler_octave_override);
+    let key = (path.to_owned(), octave_override);
     if let Ok(cache) = CACHE.lock()
         && let Some(display) = cache.get(&key)
     {
@@ -4676,7 +4685,7 @@ fn sampler_display(track: &TrackView) -> SamplerDisplay {
         &resolved,
         None,
         INSTRUMENT_PROBE_ENGINE_HZ,
-        track.sampler_octave_override,
+        octave_override,
     ) else {
         return SamplerDisplay {
             report_lines: vec![format!("装载失败：{}", path)],

@@ -511,20 +511,16 @@ fn run_gui(
                      界面、走带与电平照常可用"
                 )]);
                 ui.set_audio_output_silent(true);
+                let mut deferred_named_unavailable: Option<String> = None;
                 let text = match &error {
                     yeban_app::engine_host::EngineHostError::Device(device_error) => {
                         let available = match device_error {
                             yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
-                                ..
-                            } => yeban_engine::device::enumerate_output_devices()
-                                .map(|devices| {
-                                    devices
-                                        .iter()
-                                        .map(|device| device.name.clone())
-                                        .collect::<Vec<_>>()
-                                        .join("、")
-                                })
-                                .unwrap_or_default(),
+                                name,
+                            } => {
+                                deferred_named_unavailable = Some(name.clone());
+                                "正在后台枚举可用输出设备…".to_owned()
+                            }
                             _ => String::new(),
                         };
                         yeban_app::host::startup_device_open_failure_text(device_error, &available)
@@ -532,6 +528,33 @@ fn run_gui(
                     _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
                 };
                 ui.set_toast_message(text.into());
+                if let Some(missing_name) = deferred_named_unavailable {
+                    let weak_ui = slint::ComponentHandle::as_weak(&ui);
+                    let _ = std::thread::Builder::new()
+                        .name("yeban-startup-dev-enum".to_owned())
+                        .spawn(move || {
+                            let available = yeban_engine::device::enumerate_output_devices()
+                                .map(|devices| {
+                                    devices
+                                        .iter()
+                                        .map(|device| device.name.clone())
+                                        .collect::<Vec<_>>()
+                                        .join("、")
+                                })
+                                .unwrap_or_default();
+                            let enriched = yeban_app::host::startup_device_open_failure_text(
+                                &yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
+                                    name: missing_name,
+                                },
+                                &available,
+                            );
+                            let _ = weak_ui.upgrade_in_event_loop(move |ui| {
+                                if ui.get_show_floating_toast() {
+                                    ui.set_toast_message(enriched.into());
+                                }
+                            });
+                        });
+                }
                 ui.set_toast_is_error(false);
                 ui.set_show_floating_toast(true);
                 if yeban_app::debug_out::enabled() {

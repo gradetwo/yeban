@@ -174,14 +174,25 @@ pub type LiveVst3 = (
     u32,
 );
 
-/// 装载首台 VST3 效果器并交给快照；坏路径/装载失败 ⇒ 响亮错误。
-pub fn arm_first_vst3_effect(
-    project: &YebanProjectV1,
-    snapshot: yeban_engine::snapshot::EngineSnapshot,
-    cached: Option<&LiveVst3>,
-) -> Result<(yeban_engine::snapshot::EngineSnapshot, Option<LiveVst3>), String> {
+/// 待后台装载的首台 VST3 效果器规格（纯数据，`Send`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Vst3EffectSpec {
+    /// 目标轨。
+    pub track: yeban_model::EntityId,
+    /// 缓存键（`path|class|state_len`）。
+    pub key: String,
+    /// `.vst3` 路径。
+    pub path: String,
+    /// 可选插件类 ID。
+    pub class: Option<String>,
+    /// 插件原始状态字节。
+    pub state_bytes: Vec<u8>,
+}
+
+/// 提取工程中首台可实时执行的 VST3 效果器规格（纯内存计算，无子进程/磁盘 I/O）。
+pub fn first_vst3_effect_spec(project: &YebanProjectV1) -> Result<Option<Vst3EffectSpec>, String> {
     let Some((track, path, class, state_bytes)) = first_vst3_effect(project) else {
-        return Ok((snapshot, None));
+        return Ok(None);
     };
     let state = if state_bytes.is_empty() {
         None
@@ -198,46 +209,52 @@ pub fn arm_first_vst3_effect(
             .as_ref()
             .map_or(0, |state| state.processor.len() + state.controller.len())
     );
-    if let Some((cached_key, slot, monitor, latency)) = cached
-        && cached_key == &key
-        && slot.track() == track
-    {
-        let snapshot = snapshot
-            .with_external_effect_slot_and_latency(Arc::clone(slot), DEFAULT_BLOCK_FRAMES as u32)
-            .map_err(|error| format!("VST3 实时 PDC 重算失败（{path}）：{error}"))?;
-        return Ok((
-            snapshot,
-            Some((key, Arc::clone(slot), Arc::clone(monitor), *latency)),
-        ));
-    }
-    let plugin_path = Path::new(&path);
+    Ok(Some(Vst3EffectSpec {
+        track,
+        key,
+        path,
+        class,
+        state_bytes,
+    }))
+}
+
+/// 在后台线程启动 VST3 实时宿主进程并构造可复用的 [`LiveVst3`]。
+pub fn load_vst3_effect(spec: &Vst3EffectSpec, sample_rate: u32) -> Result<LiveVst3, String> {
+    let plugin_path = Path::new(&spec.path);
     if !plugin_path.is_file() && !plugin_path.is_dir() {
-        return Err(format!("VST3 插件路径不存在：{path}"));
+        return Err(format!("VST3 插件路径不存在：{}", spec.path));
     }
-    if snapshot.sample_rate() != 48_000 {
+    if sample_rate != 48_000 {
         return Err(format!(
-            "VST3 实时宿主固定 48000 Hz，工程采样率 {} Hz 不能装载；请把工程重采样到 48 kHz 或改用离线渲染",
-            snapshot.sample_rate()
+            "VST3 实时宿主固定 48000 Hz，工程采样率 {sample_rate} Hz 不能装载；请把工程重采样到 48 kHz 或改用离线渲染"
         ));
     }
+    let state = if spec.state_bytes.is_empty() {
+        None
+    } else {
+        Some(
+            PluginState::decode(&spec.state_bytes)
+                .map_err(|error| format!("VST3 插件状态解码失败（{}）：{error}", spec.path))?,
+        )
+    };
     let host = RealtimeHost::spawn_with_state(
-        &path,
-        class.as_deref(),
+        &spec.path,
+        spec.class.as_deref(),
         PluginKind::Effect,
         DEFAULT_BLOCK_FRAMES,
         DEFAULT_SLOTS,
         state.as_ref(),
     )
-    .map_err(|error| format!("VST3 实时宿主启动失败（{path}）：{error}"))?;
+    .map_err(|error| format!("VST3 实时宿主启动失败（{}）：{error}", spec.path))?;
     let latency = host.latency().total_samples;
-    let transport = host.latency().transport_samples;
     let monitor = Arc::new(Vst3LiveMonitor::default());
     let effect = Vst3LiveEffect {
         name: format!(
             "VST3 {}",
-            Path::new(&path)
-                .file_name()
-                .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned(),)
+            Path::new(&spec.path).file_name().map_or_else(
+                || spec.path.clone(),
+                |name| name.to_string_lossy().into_owned()
+            )
         ),
         host,
         in_l: vec![0.0; DEFAULT_BLOCK_FRAMES],
@@ -248,13 +265,38 @@ pub fn arm_first_vst3_effect(
         monitor: Arc::clone(&monitor),
     };
     let slot = Arc::new(yeban_engine::external::ExternalEffectSlot::new(
-        track,
+        spec.track,
         Box::new(effect),
         false,
     ));
+    Ok((spec.key.clone(), slot, monitor, latency))
+}
+
+/// 装载首台 VST3 效果器并交给快照；命中 `cached` 时 O(1) 复用，坏路径/装载失败 ⇒ 响亮错误。
+pub fn arm_first_vst3_effect(
+    project: &YebanProjectV1,
+    snapshot: yeban_engine::snapshot::EngineSnapshot,
+    cached: Option<&LiveVst3>,
+) -> Result<(yeban_engine::snapshot::EngineSnapshot, Option<LiveVst3>), String> {
+    let Some(spec) = first_vst3_effect_spec(project)? else {
+        return Ok((snapshot, None));
+    };
+    if let Some((cached_key, slot, monitor, latency)) = cached
+        && cached_key == &spec.key
+        && slot.track() == spec.track
+    {
+        let snapshot = snapshot
+            .with_external_effect_slot_and_latency(Arc::clone(slot), DEFAULT_BLOCK_FRAMES as u32)
+            .map_err(|error| format!("VST3 实时 PDC 重算失败（{}）：{error}", spec.path))?;
+        return Ok((
+            snapshot,
+            Some((spec.key, Arc::clone(slot), Arc::clone(monitor), *latency)),
+        ));
+    }
+    let (key, slot, monitor, latency) = load_vst3_effect(&spec, snapshot.sample_rate())?;
     let snapshot = snapshot
-        .with_external_effect_slot_and_latency(Arc::clone(&slot), transport)
-        .map_err(|error| format!("VST3 实时 PDC 重算失败（{path}）：{error}"))?;
+        .with_external_effect_slot_and_latency(Arc::clone(&slot), DEFAULT_BLOCK_FRAMES as u32)
+        .map_err(|error| format!("VST3 实时 PDC 重算失败（{}）：{error}", spec.path))?;
     Ok((snapshot, Some((key, slot, monitor, latency))))
 }
 

@@ -266,7 +266,7 @@ pub struct UndoPort {
     /// **最近一次提交的来源标记**（`OpOrigin`）。
     last_origin: RefCell<Option<OpOrigin>>,
     /// ⭐ **会话的 CAS 资产池**（容器里 `assets/{sha256}` 的字节；任务单 `#132`）。
-    assets: RefCell<Vec<(AssetHash, Vec<u8>)>>,
+    assets: RefCell<Vec<(AssetHash, Arc<Vec<u8>>)>>,
     /// ⭐ 工程包内嵌用户预制（T-FIX-806）：打开工程时随归档一起换入，供运行期
     embedded_presets: RefCell<Vec<(String, Vec<u8>)>>,
     /// ⭐ 工程容器里的未合并提案段（`proposals.json` 原始字节，T-FIX-2004527）：
@@ -334,7 +334,10 @@ impl UndoPort {
 
     /// 用一份归档资产池**替换**会话的池（打开工程 = 新会话 ⇒ 换一池）。
     pub fn replace_assets(&self, assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>) {
-        let mut pool: Vec<(AssetHash, Vec<u8>)> = assets.into_iter().collect();
+        let mut pool: Vec<(AssetHash, Arc<Vec<u8>>)> = assets
+            .into_iter()
+            .map(|(hash, bytes)| (hash, Arc::new(bytes)))
+            .collect();
         pool.sort_by(|left, right| left.0.cmp(&right.0));
         pool.dedup_by(|left, right| left.0 == right.0);
         *self.assets.borrow_mut() = pool;
@@ -346,7 +349,7 @@ impl UndoPort {
         match pool.binary_search_by(|(hash, _)| hash.cmp(&asset)) {
             Ok(_) => false,
             Err(index) => {
-                pool.insert(index, (asset, bytes));
+                pool.insert(index, (asset, Arc::new(bytes)));
                 true
             }
         }
@@ -355,7 +358,11 @@ impl UndoPort {
     /// 池的一份拷贝（保存时交给 [`yeban_model::container::ProjectArchive::assets`]）。
     #[must_use]
     pub fn assets(&self) -> Vec<(AssetHash, Vec<u8>)> {
-        self.assets.borrow().clone()
+        self.assets
+            .borrow()
+            .iter()
+            .map(|(hash, bytes)| (hash.clone(), (**bytes).clone()))
+            .collect()
     }
 
     /// 用一份归档的**内嵌用户预制**替换运行期副本（打开工程 = 新会话 ⇒ 换一表）。
@@ -390,12 +397,13 @@ impl UndoPort {
             .borrow()
             .iter()
             .find(|(hash, _)| hash == asset)
-            .map(|(_, bytes)| bytes.clone())
+            .map(|(_, bytes)| (**bytes).clone())
     }
 
-    /// ⭐ **保存用的资产池**（T-FIX-1135）：只带回**当前工程文档仍引用**的那些字节，
+    /// ⭐ **零拷贝共享版保存资产池**：仅拷贝 `Arc` 指针，把真正的字节物化留给后台保存/自动保存线程，
+    /// 避免 UI 线程在包含大音频素材时因数十至数百 MB `memcpy` 出现卡顿。
     #[must_use]
-    pub fn assets_for_save(&self) -> Vec<(AssetHash, Vec<u8>)> {
+    pub fn assets_for_save_shared(&self) -> Vec<(AssetHash, Arc<Vec<u8>>)> {
         let project = some_or_return!(self.try_project(), Vec::new());
         let mut referenced: std::collections::BTreeSet<AssetHash> =
             project.assets.keys().cloned().collect();
@@ -413,7 +421,16 @@ impl UndoPort {
             .borrow()
             .iter()
             .filter(|(hash, _)| referenced.contains(hash))
-            .cloned()
+            .map(|(hash, bytes)| (hash.clone(), Arc::clone(bytes)))
+            .collect()
+    }
+
+    /// ⭐ **保存用的资产池**（T-FIX-1135）：只带回**当前工程文档仍引用**的那些字节，
+    #[must_use]
+    pub fn assets_for_save(&self) -> Vec<(AssetHash, Vec<u8>)> {
+        self.assets_for_save_shared()
+            .into_iter()
+            .map(|(hash, bytes)| (hash, (*bytes).clone()))
             .collect()
     }
 
