@@ -2,7 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-use yeban_model::{AssetHash, ClipContent, ClipPoolEntry, EntityId, Op, OpOrigin, YebanProjectV1};
+use yeban_model::{
+    AssetHash, AssetMetadata, ClipContent, ClipPoolEntry, EntityId, MediaKind, Op, OpOrigin,
+    YebanProjectV1,
+};
 use yeban_render::wav::read_plain_wav;
 
 use crate::undo::UndoPort;
@@ -47,7 +50,8 @@ pub struct AudioImportPlan {
     pub clip: ClipPoolEntry,
     /// `true` = 池里没有同内容条目 ⇒ [`Self::ops`] 里有一条 `Op::AddClip`。
     pub clip_is_new: bool,
-    /// 待提交的操作（空 = 幂等命中，一位都不改）。
+    /// 待提交的操作（空 = 幂等命中且资产索引已声明，一位都不改；索引缺失时
+    /// 即使片段幂等命中也会带一条 `Op::SetAsset` 修索引）。
     pub ops: Vec<Op>,
 }
 
@@ -407,11 +411,27 @@ pub fn plan_audio_import_controlled(
         ),
     };
     let name = clip.name.clone();
-    let ops = if clip_is_new {
-        vec![Op::AddClip { clip: clip.clone() }]
-    } else {
-        Vec::new()
-    };
+    // ⭐ 资产索引与片段**同一提交**声明（T-FIX-2015987 / ISS-MXFM3N3S-CAC929）：
+    // 素材池行只读 `project.assets` 的 `byte_len`（`bridge.rs` 的 `asset_pool_rows`），
+    // 而本函数以前只发 `Op::AddClip`、从不声明索引 —— 导入的 WAV 在会话里永远
+    // 「字节数未知」，直到 CLI 的 `--import-audio` 在归档保存时事后补登
+    // （`cli.rs` 的 `register_audio_asset`）或重开工程。录音落点
+    // （`record_landing.rs`）与 MCP 的 `yeban_import_audio` 早已在同一批里发
+    // `Op::SetAsset`，这里按同一口径补齐：未声明才发，`old_asset: None` = 创建；
+    // 已声明（哪怕元数据与本次不同）⛔ 不静默覆盖，沿用 MCP「许可留痕」的口径。
+    // 幂等命中（片段已在池里）时索引仍可能缺失（修复前的导入所致），此时只发
+    // `Op::SetAsset` 修索引，不重复建片段。
+    let mut ops = Vec::new();
+    if !project.assets.contains_key(&asset) {
+        ops.push(Op::SetAsset {
+            asset_hash: asset.clone(),
+            old_asset: None,
+            new_asset: asset_metadata(path, &asset, &bytes, &facts),
+        });
+    }
+    if clip_is_new {
+        ops.push(Op::AddClip { clip: clip.clone() });
+    }
 
     progress.begin(AudioImportStage::Done);
     Ok(Some(AudioImportPlan {
@@ -423,6 +443,35 @@ pub fn plan_audio_import_controlled(
         clip_is_new,
         ops,
     }))
+}
+
+/// 给一次音频导入拼资产索引项（`Op::SetAsset` 的 `new_asset`）。
+///
+/// 口径与仓库既有导入一致，不新发明：`original_path` 只留**文件名**
+/// （`cli.rs` 的 `register_audio_asset` 有明文理由：写整条路径会把导入机的
+/// 临时目录结构钉进 `.yeban`，同一份内容在两台机器上产出的工程就不再逐字节
+/// 相同）；`license` 用 `user-imported`（与 `import_logic.rs` 同款）；
+/// `frames` / `sample_rate` 填本次解码的**实测**值（与 MCP 的 `yeban_import_audio`
+/// 同款；`None` 只留给未知/旧工程）。
+pub(crate) fn asset_metadata(
+    path: &Path,
+    asset: &AssetHash,
+    bytes: &[u8],
+    facts: &AudioImportFacts,
+) -> AssetMetadata {
+    AssetMetadata {
+        hash: asset.clone(),
+        original_path: path.file_name().map_or_else(
+            || "Media/Audio Files".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+        byte_len: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+        media_kind: MediaKind::Audio,
+        license: "user-imported".to_owned(),
+
+        frames: Some(facts.frames),
+        sample_rate: Some(facts.sample_rate),
+    }
 }
 
 /// 推片段名：显式名优先；否则文件 stem；空 stem ⇒ 响亮拒绝（⛔ 不猜一个名字）。

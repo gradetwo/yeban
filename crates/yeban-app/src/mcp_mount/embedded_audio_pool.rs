@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use yeban_mcp::security::Channel;
-use yeban_model::{AssetHash, AssetMetadata, ClipPlacement, LoopConfig, MediaKind, Op, TrackKind};
+use yeban_model::{AssetHash, ClipPlacement, LoopConfig, Op, TrackKind};
 use yeban_render::dither::PcmBuffer;
 use yeban_render::rf64::PcmFormat;
 use yeban_render::wav::write_plain_wav;
@@ -96,42 +96,28 @@ fn the_embedded_mount_carries_the_session_asset_pool_into_the_render() {
     let report = import_audio_file(&port, &wav, &AudioImportOptions::default(), NOW_MS)
         .expect("GUI 导入必须成功");
     port.replace_assets([(report.asset.clone(), report.bytes.clone())]);
+    // ⭐ 资产索引已由导入本身在同一提交里声明（T-FIX-2015987：以前这里要
+    // 另发一条 `Op::SetAsset` 手动补登，否则素材池永远「字节数未知」）。
     port.commit_ops(
         NOW_MS,
-        "declare audio asset and place it",
-        vec![
-            Op::SetAsset {
-                asset_hash: report.asset.clone(),
-                old_asset: None,
-                new_asset: AssetMetadata {
-                    hash: report.asset.clone(),
-                    original_path: wav.display().to_string(),
-                    byte_len: u64::try_from(report.bytes.len()).expect("字节数放得进 u64"),
-                    media_kind: MediaKind::Audio,
-                    license: "test fixture (generated in-memory)".to_owned(),
-
-                    frames: None,
-                    sample_rate: None,
-                },
+        "place imported audio clip",
+        vec![Op::AddClipPlacement {
+            track_id: track,
+            placement: ClipPlacement {
+                id: fixed(40),
+                clip_id: report.clip_id,
+                start_tick: 0,
+                duration_ticks: END_TICK,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
             },
-            Op::AddClipPlacement {
-                track_id: track,
-                placement: ClipPlacement {
-                    id: fixed(40),
-                    clip_id: report.clip_id,
-                    start_tick: 0,
-                    duration_ticks: END_TICK,
-                    loop_config: LoopConfig::default(),
-                    muted: false,
-                    offset_samples: None,
-                    fade_in_ticks: None,
-                    fade_out_ticks: None,
-                    source_start_samples: None,
-                },
-            },
-        ],
+        }],
     )
-    .expect("声明与摆放必须被接受");
+    .expect("摆放必须被接受");
 
     let result = mount_and_render(&port.project(), port.assets(), &scratch, "with-pool");
     let data = &result["data"];
@@ -163,6 +149,82 @@ peakAfter={} sha256={} digest={} rms[0,1s)={head:.4} rms[1,2s)={tail:.6}",
     assert!(
         head > 0.1,
         "前 1 秒的段 RMS 只有 {head} —— 音频片段没进母带（只报了读数）"
+    );
+}
+
+/// ⭐ 回归（T-FIX-2015987 / ISS-MXFM3N3S-CAC929）：GUI 导入 WAV 必须在同一提交里
+/// 声明资产索引，否则素材池行永远「字节数未知」（`asset_pool_rows` 只读
+/// `project.assets` 的 `byte_len`）。
+#[test]
+fn gui_audio_import_declares_the_asset_index_in_the_same_commit() {
+    let scratch = Scratch::new("292-asset-index");
+    let wav = write_asset(&scratch);
+
+    let project = empty_project();
+    let session =
+        UndoSession::open("<test:292-index>", "yeban-app", project, NOW_MS).expect("开会话");
+    let port = UndoPort::new(session);
+    let report = import_audio_file(&port, &wav, &AudioImportOptions::default(), NOW_MS)
+        .expect("GUI 导入必须成功");
+    assert!(report.created, "首次导入必须新建片段");
+    assert!(report.commit.is_some(), "新建片段必须有提交");
+
+    let project = port.project();
+    let meta = project.assets.get(&report.asset).unwrap_or_else(|| {
+        panic!(
+            "导入必须在同一提交里声明资产索引，否则素材池行永远「字节数未知」；实测索引键={:?}",
+            project.assets.keys().collect::<Vec<_>>()
+        )
+    });
+    assert_eq!(meta.hash, report.asset, "索引项必须自指");
+    assert_eq!(
+        meta.byte_len,
+        u64::try_from(report.bytes.len()).expect("字节数放得进 u64"),
+        "索引项的 byte_len 必须等于源字节长度"
+    );
+    assert_eq!(
+        meta.license, "user-imported",
+        "许可口径与 import_logic 的导入口径同款"
+    );
+    assert_eq!(
+        meta.original_path, "take.wav",
+        "original_path 只留文件名（⛔ 不把导入机的临时目录钉进工程）"
+    );
+    assert_eq!(
+        meta.frames,
+        Some(report.facts.frames),
+        "帧数填本次解码实测值"
+    );
+    assert_eq!(
+        meta.sample_rate,
+        Some(report.facts.sample_rate),
+        "采样率填本次解码实测值"
+    );
+
+    // ⭐ 幂等重导不重复建片段，但会修好修复前导入留下的缺失索引：先删索引
+    // 模拟旧工程，再导一次同一份文件。
+    let removed = meta.clone();
+    port.commit_ops(
+        NOW_MS,
+        "simulate a pre-fix project without the asset index",
+        vec![Op::RemoveAsset {
+            asset_hash: report.asset.clone(),
+            previous_asset: removed,
+        }],
+    )
+    .expect("删索引必须被接受");
+    assert!(
+        !port.project().assets.contains_key(&report.asset),
+        "索引必须已删掉"
+    );
+    let second = import_audio_file(&port, &wav, &AudioImportOptions::default(), NOW_MS)
+        .expect("重导必须成功");
+    assert!(!second.created, "同一份内容重导不得重复建片段");
+    assert!(second.commit.is_some(), "修索引本身就是一次提交");
+    assert_eq!(second.clip_id, report.clip_id, "重导必须复用同一片段");
+    assert!(
+        port.project().assets.contains_key(&report.asset),
+        "重导必须把缺失的资产索引修回来"
     );
 }
 

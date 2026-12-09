@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use yeban_model::EntityId;
 use yeban_model::container::ProjectArchive;
-use yeban_model::project::{AssetMetadata, MediaKind, SampleRate, TrackV3, YebanProjectV1};
+use yeban_model::project::{SampleRate, TrackV3, YebanProjectV1};
 use yeban_render::dither::BitDepth;
 use yeban_render::mastering::{ClipperParams, ExportPreset};
 use yeban_render::midi::MidiFormat;
@@ -6423,27 +6423,20 @@ fn register_audio_asset(
             .insert(index, (report.asset.clone(), report.bytes.clone()));
     }
 
-    // ⭐ 索引项。`original_path` 按 `AssetMetadata` 的文档"仅留痕，不参与寻址"⇒ 只取源
-    // 文件**名**：写成整条路径会把导入机的临时目录结构钉进 `.yeban`（同一份内容在两台
-    // 机器上产出的工程就不再逐字节相同，`ARCH-DET-*` 的确定性口径会破）。
-    // `license` 与 `import_logic` 的导入口径同款（`user-imported`）。
-    let original_path = report.path.file_name().map_or_else(
-        || "Media/Audio Files".to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    );
+    // ⭐ 索引项与 GUI 导入共用同一定义（`import_audio::asset_metadata`：只留源
+    // 文件名、`license` 为 `user-imported`、帧数/采样率填实测值），⛔ 不在此
+    // 另拼一份。导入本身已在同一提交声明索引时这里是幂等空操作。
     archive
         .project
         .assets
         .entry(report.asset.clone())
-        .or_insert_with(|| AssetMetadata {
-            hash: report.asset.clone(),
-            original_path,
-            byte_len: u64::try_from(report.bytes.len()).unwrap_or(u64::MAX),
-            media_kind: MediaKind::Audio,
-            license: "user-imported".to_owned(),
-
-            frames: None,
-            sample_rate: None,
+        .or_insert_with(|| {
+            crate::import_audio::asset_metadata(
+                &report.path,
+                &report.asset,
+                &report.bytes,
+                &report.facts,
+            )
         });
 }
 
