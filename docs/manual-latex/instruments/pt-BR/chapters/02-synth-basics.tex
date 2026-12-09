@@ -171,6 +171,29 @@ accent de 303; o que você pode praticar é o julgamento de ``uma linha mais um 
 A lição comum: deixe uma linha clara primeiro e depois acrescente a segunda; ouça fase e detune antes de
 falar de espessura. Parâmetros são mãos; ouvir é o ouvido. Não deixe um nome de preset ouvir por você.
 
+\section{Comparação de decisão: subtrativa, FM e wavetable}
+
+Um sintetizador não é só ``girar botões''. O caminho de síntese decide quais harmônicos e movimentos você consegue obter. Pergunte primeiro se você quer algo clássico, metálico ou uma textura digital que muda com o tempo.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limitação} & \textbf{Preferência da indústria e base} & \textbf{Entrada no Yeban} \\
+\midrule
+Síntese subtrativa & Estrutura intuitiva: oscilador, filtro, envelope; fácil de ajustar e de ensinar. & O timbre fica limitado pelo filtro; harmônicos complexos exigem empilhamento em camadas. & Comum em sintetizadores clássicos e timbres de pop/eletrônica; a base é a síntese subtrativa como caminho fundamental do sintetizador. & O sintetizador embutido do Yeban segue este caminho; os seis presets de fábrica compartilham um só mecanismo. \\
+Síntese FM & Poucos operadores já produzem metais, sinos e bandas laterais complexas com eficiência. & As relações entre parâmetros não são intuitivas; mudar uma razão muda o caráter, e é difícil afinar até o timbre desejado. & Comum em pianos elétricos, sinos e timbres digitais; a base é o lugar consagrado da FM na história da síntese digital. & O Yeban não tem mecanismo FM embutido; use-o como conhecimento de seleção e substitua por samples ou outra fonte. \\
+Wavetable & Varre formas de onda diferentes ao longo do tempo para criar texturas digitais em evolução. & Depende dos bancos de wavetable; um projeto ruim vira um efeito de varredura. & Comum em música eletrônica moderna e áudio de jogos; a base é o papel da wavetable no timbre digital dinâmico. & O sintetizador embutido é, por si só, um multi-oscilador de wavetable com cinco tabelas fixas (\texttt{hollow}, \texttt{organ}, \texttt{vocal}, \texttt{metallic}, \texttt{glass}); o que ele não tem é um mecanismo para varrer entre tabelas ao longo do tempo — nesse caso, use samples ou um plug-in externo. \\
+\bottomrule
+\end{tabular}
+\caption{Subtrativa, FM e wavetable}
+\label{tab:inst-synth-paths}
+\end{table}
+
+\noindent\textbf{Conclusão:} o Yeban hoje se concentra no caminho subtrativo; FM e wavetable com varredura temporal são conhecimento de seleção, não mecanismos embutidos.
+
 \section{Mapeamento de tópicos de ajuda deste capítulo}
 
 \begin{table}[htbp]
@@ -183,6 +206,7 @@ Seção & Âncora de ajuda no aplicativo \\
 Cadeia de sinal & \texttt{synth-signal-chain} \\
 Nove parâmetros projetáveis & \texttt{synth-parameters} \\
 Valores de parâmetros dos seis presets de fábrica & \texttt{synth-factory-presets} \\
+Comparação de decisão: subtrativa, FM e wavetable & \texttt{synth-path-comparison} \\
 \hline
 \end{tabular}
 \caption{Mapeamento de tópicos de ajuda do Capítulo 2}

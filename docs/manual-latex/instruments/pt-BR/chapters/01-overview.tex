@@ -124,6 +124,29 @@ Os seis presets de sintetizador de fábrica são combinações de parâmetros de
 integrados, não presets de instrumento na biblioteca do usuário. Eles não aparecem no resultado
 de ``Save current track as preset'' e não dependem de arquivos da biblioteca do usuário.
 
+\section{Comparação de decisão: amostragem, síntese e modelagem física}
+
+Os três não são substituições de velho por novo, e sim três respostas para ``de onde vem o som'': a amostragem toma emprestado uma gravação real, a síntese gera a partir de parâmetros e a modelagem física gera a partir de regras de vibração. Decida primeiro se você quer realismo, liberdade de projeto ou expressão contínua.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limitação} & \textbf{Preferência da indústria e base} & \textbf{Entrada no Yeban} \\
+\midrule
+Instrumento amostrado & Preserva diretamente o timbre e os detalhes de execução de um instrumento real; é o caminho mais fácil para soar ``de verdade''. & Material fixo, arquivos grandes; pouca maleabilidade além de faixa de teclas e velocidade, e a edição fica limitada pela gravação. & Comum em pop, cinema e jogos que precisam de som acústico real; a base é o domínio da amostragem no timbre realista. & Faixa de áudio ou instrumento SFZ; carregue por faixa de teclas, tecla raiz e camada de velocidade. \\
+Sintetizador & O timbre pode ser projetado do zero e os parâmetros podem ser automatizados; arquivos pequenos e grande espaço de variação. & Não é naturalmente realista; exige julgamento de sound design e facilmente vira ``empilhamento de presets''. & Comum em música eletrônica, pop e timbres originais; a base é o papel do sintetizador como ferramenta principal de sound design. & Sintetizador polifônico embutido e presets de fábrica; ajuste no rack de dispositivos e nas páginas de parâmetros. \\
+Modelagem física & Altura, articulação e relações de ressonância podem variar continuamente; expressão sutil e arquivos pequenos. & Difícil de projetar e menos imediatamente realista que a amostragem; poucos timbres clássicos de referência. & Comum em instrumentos virtuais profissionais e timbres especiais; a base é o papel da modelagem física nos instrumentos expressivos. & Este volume explica a lógica de escuta e de parâmetros; nenhum mecanismo de modelagem embutido é afirmado. \\
+\bottomrule
+\end{tabular}
+\caption{Amostragem, síntese e modelagem física}
+\label{tab:inst-three-paths}
+\end{table}
+
+\noindent\textbf{Conclusão:} amostragem para realismo, síntese para projeto original, modelagem para expressão contínua; projetos reais costumam misturar os três, e nenhum caminho deve carregar todos os timbres sozinho.
+
 \section{Mapeamento de tópicos de ajuda deste capítulo}
 
 \begin{table}[htbp]
@@ -137,6 +160,7 @@ Três caminhos de sinal & \texttt{instrument-signal-flow} \\
 Faixas e instrumentos & \texttt{track-instrument-routing} \\
 Seis presets de sintetizador de fábrica & \texttt{factory-synth-presets} \\
 Salvar e carregar presets & \texttt{preset-save-load} \\
+Comparação de decisão: amostragem, síntese e modelagem física & \texttt{instrument-path-comparison} \\
 \hline
 \end{tabular}
 \caption{Mapeamento de tópicos de ajuda do Capítulo 1}

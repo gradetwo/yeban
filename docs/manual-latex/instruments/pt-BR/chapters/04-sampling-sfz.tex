@@ -155,6 +155,29 @@ longas sobreposições de liberação devem esperar roubo em vez de polifonia in
 
 \screenshot{sample-library-picker}{O gerenciador de instrumentos está aberto, os instrumentos instalados estão listados, uma entrada tem uma ação de carregar na faixa atual e a faixa atual é MIDI.}
 
+\section{Comparação de decisão: one-shot, multisample em loop e vários microfones}
+
+Amostragem não é ``quanto maior, mais real''. O one-shot compra impacto, o multisample em loop compra sustentação e os vários microfones compram escolha de espaço. Pergunte primeiro por quanto tempo esse som precisa durar, se a articulação muda e se a mixagem precisa escolher uma sala.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limitação} & \textbf{Preferência da indústria e base} & \textbf{Entrada no Yeban} \\
+\midrule
+One-shot & Curto, direto e impactante; batidas de bateria, efeitos e frases curtas mantêm sua identidade com mais facilidade. & Não sustenta; variação limitada de altura e velocidade, e a repetição denuncia que é sempre o mesmo trecho. & Comum em baterias, percussão e efeitos sonoros; a base é o papel fundamental do one-shot na produção rítmica. & Clipe de áudio ou SFZ de zona única; toque por tecla raiz e velocidade. \\
+Multisample em loop & Sustenta e se divide em faixas de teclas e camadas de velocidade; adequado para piano, cordas e outros instrumentos sustentados. & Muitos arquivos e mapeamento complexo; um ponto de loop ou uma fronteira de faixa errados quebram o som. & Comum em instrumentos amostrados e bibliotecas de samples; a base é a prática consagrada do mapeamento multisample. & Zonas, teclas raiz e camadas de velocidade em SFZ; confira primeiro loops e fronteiras. \\
+Amostragem com vários microfones & Permite escolher a sensação de sala e a profundidade na mixagem; comum em cinema e música orquestral. & Maior volume de arquivos e carregamento mais pesado; fase e equilíbrio entre microfones exigem julgamento extra. & Comum em bibliotecas orquestrais e de alto padrão; a base é a prática de produção da amostragem com vários microfones. & A disponibilidade depende da biblioteca e do mapeamento SFZ; sem mapeamento, não finja que é possível trocar de microfone. \\
+\bottomrule
+\end{tabular}
+\caption{One-shot, multisample em loop e vários microfones}
+\label{tab:inst-sample-paths}
+\end{table}
+
+\noindent\textbf{Conclusão:} one-shot para sons curtos, multisample em loop para instrumentos sustentados e vários microfones só para cinema/orquestra; não carregue uma biblioteca orquestral inteira para uma única batida de bateria.
+
 \section{Gerenciamento da biblioteca de samples}
 
 O Yeban gerencia uma única raiz de biblioteca de samples fora do diretório do projeto. Quando nenhuma biblioteca
@@ -194,6 +217,7 @@ O que é SFZ e o que não é & \texttt{sfz-what-it-is} \\
 Três pontos de entrada, três destinos & \texttt{sfz-entry-points} \\
 Faixas de teclas, teclas raiz e camadas de velocidade & \texttt{sfz-zones-velocity} \\
 Arquivos suportados e fallbacks & \texttt{sfz-file-fallback} \\
+Comparação de decisão: one-shot, multisample em loop e vários microfones & \texttt{sfz-sample-path-comparison} \\
 Gerenciamento da biblioteca de samples & \texttt{sfz-library-management} \\
 Solução de problemas & \texttt{sfz-troubleshooting} \\
 \hline
