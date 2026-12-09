@@ -294,11 +294,12 @@ pub fn silent_snapshot(view: &ViewState) -> MeterSnapshot {
 /// 把面板上的最新电平对齐到投影出来的轨道上。
 #[must_use]
 pub fn snapshot(view: &ViewState, board: &MeterBoard, stale: bool) -> MeterSnapshot {
-    let held: Vec<(String, &MeterFrame)> = board
-        .iter()
-        .map(|(node, frame)| (node.to_canonical_string(), frame))
-        .collect();
-    let find = |id: &str| held.iter().find(|(node, _)| node == id).map(|(_, f)| *f);
+    let find = |id: &str| {
+        (!board.is_empty())
+            .then(|| id.parse::<yeban_model::EntityId>().ok())
+            .flatten()
+            .and_then(|node| board.latest(&node))
+    };
 
     let tracks = view
         .tracks
@@ -458,6 +459,10 @@ pub struct MeterRuntime {
     master_last_quantum: Option<u64>,
     /// 主总线真峰值保持（dBTP，随 `adopt` / `clear_over_latches` 清零）。
     master_true_peak_hold_dbtp: Option<f32>,
+    /// 每次有新电平帧或过期态翻转时递增，供 `pump_meters` 跳过无变化帧的 UI 重写。
+    ui_gen: u64,
+    /// 上一次已写进界面的 `(ui_gen, tracks.len(), stale)` 签名。
+    last_applied_sig: Option<(u64, usize, bool)>,
 }
 
 impl Default for MeterRuntime {
@@ -480,6 +485,8 @@ impl MeterRuntime {
             master_integrated: IntegratedLoudnessAccumulator::new(),
             master_last_quantum: None,
             master_true_peak_hold_dbtp: None,
+            ui_gen: 1,
+            last_applied_sig: None,
         }
     }
 
@@ -501,6 +508,8 @@ impl MeterRuntime {
         self.master_integrated.reset();
         self.master_last_quantum = None;
         self.master_true_peak_hold_dbtp = None;
+        self.ui_gen = self.ui_gen.wrapping_add(1);
+        self.last_applied_sig = None;
     }
 
     /// 是否有引擎在供电平。
@@ -517,6 +526,7 @@ impl MeterRuntime {
 
     /// 一轮 60Hz 抽帧：**抽干积压**、每节点只留最新、喂进面板。
     pub fn poll(&mut self, expected_nodes: usize) -> usize {
+        let was_stale = self.is_stale();
         let Some(collector) = self.collector.as_mut() else {
             return 0;
         };
@@ -526,12 +536,15 @@ impl MeterRuntime {
             self.scratch.resize(want, MeterFrame::default());
         }
         let filled = collector.drain_latest(&mut self.scratch);
-        self.board.ingest(&self.scratch[..filled]);
+        let updated = self.board.ingest(&self.scratch[..filled]);
         let after = self.board.latest_quantum();
         if after.is_some() && after == before {
             self.stale_ticks = self.stale_ticks.saturating_add(1);
         } else {
             self.stale_ticks = 0;
+        }
+        if updated > 0 || self.is_stale() != was_stale {
+            self.ui_gen = self.ui_gen.wrapping_add(1);
         }
         self.board.len()
     }
@@ -592,9 +605,25 @@ impl MeterRuntime {
 
     /// 清空过载锁存与控制室积分/真峰值保持（下一次 [`snapshot`](Self::snapshot) 从"当下"重新开始；
     pub fn clear_over_latches(&mut self) {
+        let had_latches =
+            !self.over_latched.is_empty() || self.master_true_peak_hold_dbtp.is_some();
         self.over_latched.clear();
         self.master_integrated.reset();
         self.master_last_quantum = self.board.latest_quantum();
         self.master_true_peak_hold_dbtp = None;
+        if had_latches {
+            self.ui_gen = self.ui_gen.wrapping_add(1);
+        }
+    }
+
+    /// 判断本次快照是否需要重新刷进 Slint UI（无新帧且轨道数/过期态未变时跳过）。
+    #[must_use]
+    pub fn needs_ui_apply(&self, tracks_len: usize, stale: bool) -> bool {
+        self.last_applied_sig != Some((self.ui_gen, tracks_len, stale))
+    }
+
+    /// 记录本次快照已刷进 Slint UI。
+    pub fn mark_ui_applied(&mut self, tracks_len: usize, stale: bool) {
+        self.last_applied_sig = Some((self.ui_gen, tracks_len, stale));
     }
 }

@@ -11684,7 +11684,10 @@ pub fn pump_meters(ui: &MainWindow, meters: &mut MeterRuntime, view: &ViewState)
     }
     clear_meter_pause_notice(ui);
     meters.clear_length_mismatch();
-    apply_meters(ui, &snapshot);
+    if meters.needs_ui_apply(snapshot.tracks.len(), snapshot.stale) {
+        apply_meters(ui, &snapshot);
+        meters.mark_ui_applied(snapshot.tracks.len(), snapshot.stale);
+    }
     MeterPump::Applied(snapshot)
 }
 
@@ -16102,7 +16105,11 @@ pub fn wire_save_with_engine(
             PENDING_SAVE_ENGINE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(eng)));
         }
         report_notice(&ui, &format!("正在后台保存工程：{}…", target.display()), false);
+        let prev_save_worker = take_previous_save_worker();
         let save_handle = std::thread::spawn(move || {
+            if let Some(prev) = prev_save_worker {
+                let _ = prev.join();
+            }
             #[cfg(feature = "in-process-mcp")]
             let embedded_presets = {
                 fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
@@ -21660,13 +21667,19 @@ fn finish_save_entry(ui: &MainWindow, signal: SaveEntrySignal) {
     }
 }
 
+fn take_previous_save_worker() -> Option<std::thread::JoinHandle<()>> {
+    SAVE_WORKER.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
 fn record_save_worker(handle: std::thread::JoinHandle<()>) {
     let prev = SAVE_WORKER
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .replace(handle);
     if let Some(prev) = prev {
-        let _ = prev.join();
+        std::thread::spawn(move || {
+            let _ = prev.join();
+        });
     }
 }
 
@@ -41926,10 +41939,7 @@ pub fn wire_ui_only_fallbacks(ui: &MainWindow) {
 fn flip_track_switch(ui: &MainWindow, index: i32, mute: bool) {
     let idx = ok_or_return!(usize::try_from(index));
     let tracks = ui.get_tracks();
-    let mut vec: Vec<TrackData> = (0..tracks.row_count())
-        .filter_map(|i| tracks.row_data(i))
-        .collect();
-    let t = some_or_return!(vec.get_mut(idx));
+    let mut t = some_or_return!(tracks.row_data(idx));
     let (now_on, label) = if mute {
         t.muted = !t.muted;
         (t.muted, "静音")
@@ -41943,8 +41953,14 @@ fn flip_track_switch(ui: &MainWindow, index: i32, mute: bool) {
         if now_on { "开启" } else { "关闭" }
     );
     if let Some(vm) = tracks.as_any().downcast_ref::<VecModel<TrackData>>() {
-        vm.set_row_data(idx, vec[idx].clone());
+        vm.set_row_data(idx, t);
     } else {
+        let mut vec: Vec<TrackData> = (0..tracks.row_count())
+            .filter_map(|i| tracks.row_data(i))
+            .collect();
+        if let Some(slot) = vec.get_mut(idx) {
+            *slot = t;
+        }
         ui.set_tracks(ModelRc::new(VecModel::from(vec)));
     }
     let switch_model = if mute {
@@ -46002,15 +46018,18 @@ fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
         .iter()
         .map(|trk| {
             let next_id = (trk.index + 1) as i32;
-            let clips: Vec<&crate::bridge::ClipView> = view
-                .clips
-                .iter()
-                .filter(|c| c.track_index == trk.index)
-                .collect();
-            let clip1 = clips.first().map_or("", |c| c.clip_name.as_str());
-            let clip2 = clips.get(1).map_or("", |c| c.clip_name.as_str());
-            let clip3 = clips.get(2).map_or("", |c| c.clip_name.as_str());
-            let clip4 = clips.get(3).map_or("", |c| c.clip_name.as_str());
+            let mut clip_names = [""; 4];
+            let mut found = 0usize;
+            for c in &view.clips {
+                if c.track_index == trk.index {
+                    clip_names[found] = c.clip_name.as_str();
+                    found += 1;
+                    if found == 4 {
+                        break;
+                    }
+                }
+            }
+            let [clip1, clip2, clip3, clip4] = clip_names;
 
             TrackData {
                 id: next_id,
