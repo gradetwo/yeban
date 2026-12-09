@@ -298,6 +298,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("mixer-eq-enable", Button, "装入通道 EQ"),
                 ("dock-master-fader", Slider, "主控推子 (下坞)"),
                 ("device-bypass-all-button", Button, "全部旁通设备链"),
+                ("device-rack-scroll", Region, "设备卡片横向滚动区"),
                 ("dock-master-mono", Button, "总输出单声道监听切换 [MONO]"),
                 ("dock-master-mute", Button, "总输出静音 (导出不受影响)"),
                 ("dock-master-solo", Button, "总输出独奏"),

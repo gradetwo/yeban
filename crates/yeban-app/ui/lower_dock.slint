@@ -1437,424 +1437,445 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
                 }
 
-                for dev_name[idx] in root.device-names : Rectangle {
-                    width: 240px;
-                    background: Tokens.texture-physical ? (root.device-bypassed[idx] ? Tokens.void-brush : Tokens.panel-brush) : Theme.bg-surface;
-                    border-radius: Theme.radius;
-                    border-width: 1px;
-                    border-color: root.device-bypassed[idx] ? Theme.border-subtle : Theme.accent.with-alpha(0.45);
-                    opacity: root.device-bypassed[idx] ? 0.65 : 1.0;
+                rack_device_scroll := Flickable {
+                    horizontal-stretch: 1;
+                    content-width: root.device-names.length * 240px
+                        + (root.device-names.length > 1 ? (root.device-names.length - 1) * 8px : 0px)
+                        + (root.device-names.length > 0 ? 8px : 0px) + 108px;
+                    content-height: self.height;
+                    interactive: self.content-width > self.width;
+                    accessible-role: region;
+                    accessible-id: "device-rack-scroll";
 
-                    VerticalLayout {
-                        padding: 8px;
-                        spacing: 6px;
+                    HorizontalLayout {
+                        width: rack_device_scroll.content-width;
+                        height: rack_device_scroll.height;
+                        spacing: 8px;
                         alignment: start;
 
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: space-between;
-
-                            HorizontalLayout {
-                                spacing: 5px;
-                                horizontal-stretch: 1;
-                                Rectangle {
-                                    width: 14px;
-                                    height: 14px;
-                                    border-radius: 7px;
-                                    background: root.device-bypassed[idx] ? Tokens.line : Theme.accent.with-alpha(0.25);
-                                    border-width: 1px;
-                                    border-color: root.device-bypassed[idx] ? Tokens.line-strong : Theme.accent;
-                                    accessible-role: button;
-                                    accessible-id: "device-" + idx + "-bypass-switch";
-                                    accessible-label: root.device-bypassed[idx] ? @tr("启用设备 {}", dev_name) : @tr("旁路设备 {}", dev_name);
-                                    accessible-checkable: true;
-                                    accessible-checked: root.device-bypassed[idx];
-                                    accessible-action-default => { root.device-bypass-toggle(root.device-ids[idx]); }
-                                    Rectangle {
-                                        x: 4px; y: 4px; width: 6px; height: 6px; border-radius: 3px;
-                                        background: root.device-bypassed[idx] ? Tokens.ink-2 : Theme.accent;
-                                    }
-                                    bypass_touch := TouchArea {
-                                        mouse-cursor: MouseCursor.pointer;
-                                        clicked => { root.device-bypass-toggle(root.device-ids[idx]); }
-                                    }
-                                    TooltipBubble { text: root.device-bypassed[idx] ? @tr("启用设备") : @tr("旁通设备"); is-visible: bypass_touch.has-hover; tip-offset-y: 20px; }
-                                }
-                                Text {
-                                    text: dev_name;
-                                    font-family: Tokens.font-ui;
-                                    font-size: 11px;
-                                    font-weight: 700;
-                                    color: root.device-bypassed[idx] ? Tokens.skin-text-dim : Tokens.skin-text-strong;
-                                    overflow: elide;
-                                    min-width: 64px;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                }
-                                if idx < root.device-live-notes.length && root.device-live-notes[idx] != "" : Text {
-                                    text: root.device-live-notes[idx];
-                                    font-family: Tokens.font-ui;
-                                    font-size: 9px;
-                                    font-weight: 700;
-                                    color: Tokens.skin-meter-low;
-                                    overflow: elide;
-                                    vertical-alignment: center;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 4px;
-                                Rectangle {
-                                    width: 16px;
-                                    height: 16px;
-                                    border-radius: 3px;
-                                    opacity: idx == 0 ? 0.30 : 1.0;
-                                    background: dev_up_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
-                                    border-width: 1px;
-                                    border-color: dev_up_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
-                                    accessible-role: button;
-                                    accessible-id: "device-" + idx + "-move-up";
-                                    accessible-label: @tr("上移设备 {}", dev_name);
-                                    accessible-action-default => { root.device-move(root.device-ids[idx], -1); }
-                                    Text {
-                                        text: "↑";
-                                        font-family: Tokens.font-ui;
-                                        font-size: 11px;
-                                        color: dev_up_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                    dev_up_touch := TouchArea {
-                                        mouse-cursor: MouseCursor.pointer;
-                                        clicked => { root.device-move(root.device-ids[idx], -1); }
-                                    }
-                                    TooltipBubble { text: @tr("在设备链中上移一台"); is-visible: dev_up_touch.has-hover; tip-offset-y: 20px; }
-                                }
-                                Rectangle {
-                                    width: 16px;
-                                    height: 16px;
-                                    border-radius: 3px;
-                                    opacity: idx == root.device-names.length - 1 ? 0.30 : 1.0;
-                                    background: dev_down_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
-                                    border-width: 1px;
-                                    border-color: dev_down_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
-                                    accessible-role: button;
-                                    accessible-id: "device-" + idx + "-move-down";
-                                    accessible-label: @tr("下移设备 {}", dev_name);
-                                    accessible-action-default => { root.device-move(root.device-ids[idx], 1); }
-                                    Text {
-                                        text: "↓";
-                                        font-family: Tokens.font-ui;
-                                        font-size: 11px;
-                                        color: dev_down_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                    dev_down_touch := TouchArea {
-                                        mouse-cursor: MouseCursor.pointer;
-                                        clicked => { root.device-move(root.device-ids[idx], 1); }
-                                    }
-                                    TooltipBubble { text: @tr("在设备链中下移一台"); is-visible: dev_down_touch.has-hover; tip-offset-y: 20px; }
-                                }
-                                Rectangle {
-                                    width: 16px;
-                                    height: 16px;
-                                    border-radius: 3px;
-                                    background: dev_rm_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
-                                    border-width: 1px;
-                                    border-color: dev_rm_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
-                                    accessible-role: button;
-                                    accessible-id: "device-" + idx + "-remove-button";
-                                    accessible-label: @tr("移除设备 {}", dev_name);
-                                    accessible-action-default => { root.device-remove(root.device-ids[idx]); }
-                                    Text {
-                                        text: "×";
-                                        font-family: Tokens.font-ui;
-                                        font-size: 10.5px;
-                                        color: dev_rm_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                    dev_rm_touch := TouchArea {
-                                        mouse-cursor: MouseCursor.pointer;
-                                        clicked => { root.device-remove(root.device-ids[idx]); }
-                                    }
-                                    TooltipBubble { text: @tr("从轨道设备链移除"); is-visible: dev_rm_touch.has-hover; tip-offset-y: 20px; }
-                                }
-                            }
-                        }
-
-                        if idx < root.device-recognised.length && root.device-recognised[idx] != "" : Text {
-                            text: root.device-recognised[idx];
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            color: Tokens.skin-meter-low;
-                            font-weight: 400;
-                            overflow: elide;
-                            vertical-alignment: center;
-                            accessible-id: "device-" + idx + "-recognised";
-                            accessible-role: text;
-                            accessible-label: root.device-recognised[idx];
-                        }
-                        if idx < root.device-unrecognised.length && root.device-unrecognised[idx] != "" : Text {
-                            text: root.device-unrecognised[idx];
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            color: Tokens.skin-text-dim;
-                            font-weight: 400;
-                            overflow: elide;
-                            vertical-alignment: center;
-                            accessible-id: "device-" + idx + "-unrecognised";
-                            accessible-role: text;
-                            accessible-label: root.device-unrecognised[idx];
-                        }
-
-                        if idx < root.device-params.length && root.device-params[idx].name != "" : HorizontalLayout {
-                            height: 44px;
-                            spacing: 6px;
-                            alignment: start;
-                            Knob {
-                                width: 36px;
-                                height: 36px;
-                                value: root.device-params[idx].value;
-                                minimum: root.device-params[idx].minimum;
-                                maximum: root.device-params[idx].maximum;
-                                a11y-id: "device-" + idx + "-param-knob";
-                                a11y-label: root.device-params[idx].label;
-                                a11y-value: root.device-params[idx].value + "";
-                                changed(v) => {
-                                    root.device-param-commit(
-                                        root.device-params[idx].device_id,
-                                        root.device-params[idx].name,
-                                        v,
-                                    );
-                                }
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 1px;
-                                horizontal-stretch: 1;
-                                Text {
-                                    text: root.device-params[idx].label;
-                                    font-family: Tokens.font-mono;
-                                    font-size: 9.5px;
-                                    font-weight: 600;
-                                    color: Tokens.skin-text-strong;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: root.device-params[idx].value_text;
-                                    font-family: Tokens.font-mono;
-                                    font-size: 9px;
-                                    color: Tokens.skin-text-body;
-                                    overflow: elide;
-                                }
-                            }
-                            if root.device-params[idx].second_name != "" : Knob {
-                                width: 36px;
-                                height: 36px;
-                                value: root.device-params[idx].second_value;
-                                minimum: root.device-params[idx].second_minimum;
-                                maximum: root.device-params[idx].second_maximum;
-                                a11y-id: "device-" + idx + "-param-2-knob";
-                                a11y-label: root.device-params[idx].second_label;
-                                a11y-value: root.device-params[idx].second_value + "";
-                                changed(v) => {
-                                    root.device-param-commit(
-                                        root.device-params[idx].device_id,
-                                        root.device-params[idx].second_name,
-                                        v,
-                                    );
-                                }
-                            }
-                            if root.device-params[idx].second_name != "" : VerticalLayout {
-                                alignment: center;
-                                spacing: 1px;
-                                horizontal-stretch: 1;
-                                Text {
-                                    text: root.device-params[idx].second_label;
-                                    font-family: Tokens.font-mono;
-                                    font-size: 9.5px;
-                                    font-weight: 600;
-                                    color: Tokens.skin-text-strong;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: root.device-params[idx].second_value_text;
-                                    font-family: Tokens.font-mono;
-                                    font-size: 9px;
-                                    color: Tokens.skin-text-body;
-                                    overflow: elide;
-                                }
-                            }
-                        }
-
-                        if idx < root.device-latencies.length && root.device-latencies[idx] != "" : Text {
-                            text: root.device-latencies[idx];
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            color: Tokens.gold;
-                            font-weight: 400;
-                            overflow: elide;
-                            vertical-alignment: center;
-                        }
-
-                        if !root.strip-compact : Rectangle {
-                            height: 64px;
-                            background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.bg-lane2;
-                            border-radius: 4px;
+                        for dev_name[idx] in root.device-names : Rectangle {
+                                    accessible-role: list-item;
+                                    accessible-id: "device-" + idx + "-card";
+                                    accessible-label: dev_name;
+                            width: 240px;
+                            background: Tokens.texture-physical ? (root.device-bypassed[idx] ? Tokens.void-brush : Tokens.panel-brush) : Theme.bg-surface;
+                            border-radius: Theme.radius;
                             border-width: 1px;
-                            border-color: Tokens.skin-chip;
-                            clip: true;
+                            border-color: root.device-bypassed[idx] ? Theme.border-subtle : Theme.accent.with-alpha(0.45);
+                            opacity: root.device-bypassed[idx] ? 0.65 : 1.0;
 
-                            Rectangle {
-                                x: 0;
-                                y: 32px;
-                                width: parent.width;
-                                height: 1px;
-                                background: Tokens.line;
-                            }
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 6px;
+                                alignment: start;
 
-                            Path {
-                                width: parent.width;
-                                height: parent.height;
-                                viewbox-x: 0;
-                                viewbox-y: 0;
-                                viewbox-width: 224;
-                                viewbox-height: 64;
-                                fill: Tokens.glass-reflection;
-                                stroke-width: 0px;
-                                MoveTo { x: 10; y: 0; }
-                                LineTo { x: 80; y: 0; }
-                                LineTo { x: 51; y: 64; }
-                                LineTo { x: -19; y: 64; }
-                            }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: space-between;
 
-                            Path {
-                                visible: idx < root.device-curve-svgs.length
-                                    && root.device-curve-svgs[idx] != "";
-                                x: 0;
-                                y: 15px;
-                                width: parent.width;
-                                height: 27px;
-                                viewbox-x: 0;
-                                viewbox-y: 0;
-                                viewbox-width: 420;
-                                viewbox-height: 100;
-                                fit: ImageFit.fill;
-                                commands: idx < root.device-curve-svgs.length
-                                    ? root.device-curve-svgs[idx] : "";
-                                stroke: root.selected-track-color;
-                                stroke-width: 1.6px;
-                                fill: transparent;
-                            }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        horizontal-stretch: 1;
+                                        Rectangle {
+                                            width: 14px;
+                                            height: 14px;
+                                            border-radius: 7px;
+                                            background: root.device-bypassed[idx] ? Tokens.line : Theme.accent.with-alpha(0.25);
+                                            border-width: 1px;
+                                            border-color: root.device-bypassed[idx] ? Tokens.line-strong : Theme.accent;
+                                            accessible-role: button;
+                                            accessible-id: "device-" + idx + "-bypass-switch";
+                                            accessible-label: root.device-bypassed[idx] ? @tr("启用设备 {}", dev_name) : @tr("旁路设备 {}", dev_name);
+                                            accessible-checkable: true;
+                                            accessible-checked: root.device-bypassed[idx];
+                                            accessible-action-default => { root.device-bypass-toggle(root.device-ids[idx]); }
+                                            Rectangle {
+                                                x: 4px; y: 4px; width: 6px; height: 6px; border-radius: 3px;
+                                                background: root.device-bypassed[idx] ? Tokens.ink-2 : Theme.accent;
+                                            }
+                                            bypass_touch := TouchArea {
+                                                mouse-cursor: MouseCursor.pointer;
+                                                clicked => { root.device-bypass-toggle(root.device-ids[idx]); }
+                                            }
+                                            TooltipBubble { text: root.device-bypassed[idx] ? @tr("启用设备") : @tr("旁通设备"); is-visible: bypass_touch.has-hover; tip-offset-y: 20px; }
+                                        }
+                                        Text {
+                                            text: dev_name;
+                                            font-family: Tokens.font-ui;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            color: root.device-bypassed[idx] ? Tokens.skin-text-dim : Tokens.skin-text-strong;
+                                            overflow: elide;
+                                            min-width: 64px;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                        }
+                                        if idx < root.device-live-notes.length && root.device-live-notes[idx] != "" : Text {
+                                            text: root.device-live-notes[idx];
+                                            font-family: Tokens.font-ui;
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                            color: Tokens.skin-meter-low;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                        }
+                                    }
 
-                            Text {
-                                x: 8px;
-                                y: 3px;
-                                text: idx < root.device-curve-svgs.length
-                                    && root.device-curve-svgs[idx] != ""
-                                    ? @tr("实测曲线") : @tr("未提供频响数据");
-                                font-family: Tokens.font-mono;
-                                font-size: 8px;
-                                color: Tokens.ink-2;
-                            }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        Rectangle {
+                                            width: 16px;
+                                            height: 16px;
+                                            border-radius: 3px;
+                                            opacity: idx == 0 ? 0.30 : 1.0;
+                                            background: dev_up_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
+                                            border-width: 1px;
+                                            border-color: dev_up_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
+                                            accessible-role: button;
+                                            accessible-id: "device-" + idx + "-move-up";
+                                            accessible-label: @tr("上移设备 {}", dev_name);
+                                            accessible-action-default => { root.device-move(root.device-ids[idx], -1); }
+                                            Text {
+                                                text: "↑";
+                                                font-family: Tokens.font-ui;
+                                                font-size: 11px;
+                                                color: dev_up_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            dev_up_touch := TouchArea {
+                                                mouse-cursor: MouseCursor.pointer;
+                                                clicked => { root.device-move(root.device-ids[idx], -1); }
+                                            }
+                                            TooltipBubble { text: @tr("在设备链中上移一台"); is-visible: dev_up_touch.has-hover; tip-offset-y: 20px; }
+                                        }
+                                        Rectangle {
+                                            width: 16px;
+                                            height: 16px;
+                                            border-radius: 3px;
+                                            opacity: idx == root.device-names.length - 1 ? 0.30 : 1.0;
+                                            background: dev_down_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
+                                            border-width: 1px;
+                                            border-color: dev_down_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
+                                            accessible-role: button;
+                                            accessible-id: "device-" + idx + "-move-down";
+                                            accessible-label: @tr("下移设备 {}", dev_name);
+                                            accessible-action-default => { root.device-move(root.device-ids[idx], 1); }
+                                            Text {
+                                                text: "↓";
+                                                font-family: Tokens.font-ui;
+                                                font-size: 11px;
+                                                color: dev_down_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            dev_down_touch := TouchArea {
+                                                mouse-cursor: MouseCursor.pointer;
+                                                clicked => { root.device-move(root.device-ids[idx], 1); }
+                                            }
+                                            TooltipBubble { text: @tr("在设备链中下移一台"); is-visible: dev_down_touch.has-hover; tip-offset-y: 20px; }
+                                        }
+                                        Rectangle {
+                                            width: 16px;
+                                            height: 16px;
+                                            border-radius: 3px;
+                                            background: dev_rm_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
+                                            border-width: 1px;
+                                            border-color: dev_rm_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
+                                            accessible-role: button;
+                                            accessible-id: "device-" + idx + "-remove-button";
+                                            accessible-label: @tr("移除设备 {}", dev_name);
+                                            accessible-action-default => { root.device-remove(root.device-ids[idx]); }
+                                            Text {
+                                                text: "×";
+                                                font-family: Tokens.font-ui;
+                                                font-size: 10.5px;
+                                                color: dev_rm_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            dev_rm_touch := TouchArea {
+                                                mouse-cursor: MouseCursor.pointer;
+                                                clicked => { root.device-remove(root.device-ids[idx]); }
+                                            }
+                                            TooltipBubble { text: @tr("从轨道设备链移除"); is-visible: dev_rm_touch.has-hover; tip-offset-y: 20px; }
+                                        }
+                                    }
+                                }
 
-                            HorizontalLayout {
-                                x: 8px;
-                                y: 46px;
-                                width: parent.width - 16px;
-                                alignment: space-between;
-                                Text {
-                                    text: root.device-bypassed[idx] ? @tr("已旁通") : @tr("已启用");
+                                if idx < root.device-recognised.length && root.device-recognised[idx] != "" : Text {
+                                    text: root.device-recognised[idx];
                                     font-family: Tokens.font-mono;
                                     font-size: 9px;
+                                    color: Tokens.skin-meter-low;
                                     font-weight: 400;
-                                    color: root.device-bypassed[idx] ? Tokens.skin-mute : Tokens.skin-meter-low;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                    accessible-id: "device-" + idx + "-recognised";
+                                    accessible-role: text;
+                                    accessible-label: root.device-recognised[idx];
                                 }
-                                Text {
-                                    text: @tr("第 {} 件", idx + 1);
+                                if idx < root.device-unrecognised.length && root.device-unrecognised[idx] != "" : Text {
+                                    text: root.device-unrecognised[idx];
                                     font-family: Tokens.font-mono;
                                     font-size: 9px;
                                     color: Tokens.skin-text-dim;
+                                    font-weight: 400;
                                     overflow: elide;
+                                    vertical-alignment: center;
+                                    accessible-id: "device-" + idx + "-unrecognised";
+                                    accessible-role: text;
+                                    accessible-label: root.device-unrecognised[idx];
                                 }
-                            }
-                        }
 
-                        HorizontalLayout {
-                            alignment: end;
-                            Rectangle {
-                                background: Tokens.texture-physical ? (dev_swap_touch.has-hover ? Tokens.accent-brush : Tokens.raised-brush) : (dev_swap_touch.has-hover ? Theme.accent.with-alpha(0.22) : Tokens.bg-shell);
-                                border-radius: 3px;
-                                border-width: 1px;
-                                border-color: Tokens.line;
-                                width: 64px;
-                                height: 26px;
-                                HorizontalLayout {
-                                    alignment: center;
+                                if idx < root.device-params.length && root.device-params[idx].name != "" : HorizontalLayout {
+                                    height: 44px;
+                                    spacing: 6px;
+                                    alignment: start;
+                                    Knob {
+                                        width: 36px;
+                                        height: 36px;
+                                        value: root.device-params[idx].value;
+                                        minimum: root.device-params[idx].minimum;
+                                        maximum: root.device-params[idx].maximum;
+                                        a11y-id: "device-" + idx + "-param-knob";
+                                        a11y-label: root.device-params[idx].label;
+                                        a11y-value: root.device-params[idx].value + "";
+                                        changed(v) => {
+                                            root.device-param-commit(
+                                                root.device-params[idx].device_id,
+                                                root.device-params[idx].name,
+                                                v,
+                                            );
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: root.device-params[idx].label;
+                                            font-family: Tokens.font-mono;
+                                            font-size: 9.5px;
+                                            font-weight: 600;
+                                            color: Tokens.skin-text-strong;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: root.device-params[idx].value_text;
+                                            font-family: Tokens.font-mono;
+                                            font-size: 9px;
+                                            color: Tokens.skin-text-body;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    if root.device-params[idx].second_name != "" : Knob {
+                                        width: 36px;
+                                        height: 36px;
+                                        value: root.device-params[idx].second_value;
+                                        minimum: root.device-params[idx].second_minimum;
+                                        maximum: root.device-params[idx].second_maximum;
+                                        a11y-id: "device-" + idx + "-param-2-knob";
+                                        a11y-label: root.device-params[idx].second_label;
+                                        a11y-value: root.device-params[idx].second_value + "";
+                                        changed(v) => {
+                                            root.device-param-commit(
+                                                root.device-params[idx].device_id,
+                                                root.device-params[idx].second_name,
+                                                v,
+                                            );
+                                        }
+                                    }
+                                    if root.device-params[idx].second_name != "" : VerticalLayout {
+                                        alignment: center;
+                                        spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: root.device-params[idx].second_label;
+                                            font-family: Tokens.font-mono;
+                                            font-size: 9.5px;
+                                            font-weight: 600;
+                                            color: Tokens.skin-text-strong;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: root.device-params[idx].second_value_text;
+                                            font-family: Tokens.font-mono;
+                                            font-size: 9px;
+                                            color: Tokens.skin-text-body;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+
+                                if idx < root.device-latencies.length && root.device-latencies[idx] != "" : Text {
+                                    text: root.device-latencies[idx];
+                                    font-family: Tokens.font-mono;
+                                    font-size: 9px;
+                                    color: Tokens.gold;
+                                    font-weight: 400;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+
+                                if !root.strip-compact : Rectangle {
+                                    height: 64px;
+                                    background: Tokens.texture-physical ? Tokens.glass-brush : Tokens.bg-lane2;
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: Tokens.skin-chip;
+                                    clip: true;
+
+                                    Rectangle {
+                                        x: 0;
+                                        y: 32px;
+                                        width: parent.width;
+                                        height: 1px;
+                                        background: Tokens.line;
+                                    }
+
+                                    Path {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        viewbox-x: 0;
+                                        viewbox-y: 0;
+                                        viewbox-width: 224;
+                                        viewbox-height: 64;
+                                        fill: Tokens.glass-reflection;
+                                        stroke-width: 0px;
+                                        MoveTo { x: 10; y: 0; }
+                                        LineTo { x: 80; y: 0; }
+                                        LineTo { x: 51; y: 64; }
+                                        LineTo { x: -19; y: 64; }
+                                    }
+
+                                    Path {
+                                        visible: idx < root.device-curve-svgs.length
+                                            && root.device-curve-svgs[idx] != "";
+                                        x: 0;
+                                        y: 15px;
+                                        width: parent.width;
+                                        height: 27px;
+                                        viewbox-x: 0;
+                                        viewbox-y: 0;
+                                        viewbox-width: 420;
+                                        viewbox-height: 100;
+                                        fit: ImageFit.fill;
+                                        commands: idx < root.device-curve-svgs.length
+                                            ? root.device-curve-svgs[idx] : "";
+                                        stroke: root.selected-track-color;
+                                        stroke-width: 1.6px;
+                                        fill: transparent;
+                                    }
+
                                     Text {
-                                        text: @tr("切换");
-                                        font-family: Tokens.font-ui;
-                                        font-size: 10px;
-                                        font-weight: 600;
-                                        color: Tokens.skin-text-body;
-                                        vertical-alignment: center;
+                                        x: 8px;
+                                        y: 3px;
+                                        text: idx < root.device-curve-svgs.length
+                                            && root.device-curve-svgs[idx] != ""
+                                            ? @tr("实测曲线") : @tr("未提供频响数据");
+                                        font-family: Tokens.font-mono;
+                                        font-size: 8px;
+                                        color: Tokens.ink-2;
+                                    }
+
+                                    HorizontalLayout {
+                                        x: 8px;
+                                        y: 46px;
+                                        width: parent.width - 16px;
+                                        alignment: space-between;
+                                        Text {
+                                            text: root.device-bypassed[idx] ? @tr("已旁通") : @tr("已启用");
+                                            font-family: Tokens.font-mono;
+                                            font-size: 9px;
+                                            font-weight: 400;
+                                            color: root.device-bypassed[idx] ? Tokens.skin-mute : Tokens.skin-meter-low;
+                                        }
+                                        Text {
+                                            text: @tr("第 {} 件", idx + 1);
+                                            font-family: Tokens.font-mono;
+                                            font-size: 9px;
+                                            color: Tokens.skin-text-dim;
+                                            overflow: elide;
+                                        }
                                     }
                                 }
-                                dev_swap_touch := TouchArea {
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => {
-                                        root.dock-instrument-target-id = root.selected-track-id;
-                                        root.dock-instrument-menu-open = true;
+
+                                HorizontalLayout {
+                                    alignment: end;
+                                    Rectangle {
+                                        background: Tokens.texture-physical ? (dev_swap_touch.has-hover ? Tokens.accent-brush : Tokens.raised-brush) : (dev_swap_touch.has-hover ? Theme.accent.with-alpha(0.22) : Tokens.bg-shell);
+                                        border-radius: 3px;
+                                        border-width: 1px;
+                                        border-color: Tokens.line;
+                                        width: 64px;
+                                        height: 26px;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Text {
+                                                text: @tr("切换");
+                                                font-family: Tokens.font-ui;
+                                                font-size: 10px;
+                                                font-weight: 600;
+                                                color: Tokens.skin-text-body;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        dev_swap_touch := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => {
+                                                root.dock-instrument-target-id = root.selected-track-id;
+                                                root.dock-instrument-menu-open = true;
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                }
-                Rectangle {
-                    width: 108px;
-                    height: 120px;
-                    background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
-                    border-radius: Theme.radius;
-                    border-width: 1px;
-                    border-color: Theme.border-subtle;
-                    accessible-role: button;
-                    accessible-id: "device-bypass-all-button";
-                    accessible-label: @tr("全部旁通设备");
-                    accessible-action-default => { root.device-bypass-all(); }
+                        Rectangle {
+                            width: 108px;
+                            height: 120px;
+                            background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
+                            border-radius: Theme.radius;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            accessible-role: button;
+                            accessible-id: "device-bypass-all-button";
+                            accessible-label: @tr("全部旁通设备");
+                            accessible-action-default => { root.device-bypass-all(); }
 
-                    VerticalLayout {
-                        padding: 8px;
-                        spacing: 4px;
-                        alignment: center;
-                        UiText {
-                            text: @tr("全部旁通");
-                            color: Tokens.skin-text-strong;
-                            font-size: Tokens.font-size-xs;
-                            wrap: word-wrap;
-                            horizontal-alignment: center;
-                        }
-                        UiText {
-                            text: @tr("一次撤销复原");
-                            color: Tokens.skin-text-dim;
-                            font-size: 9px;
-                            wrap: word-wrap;
-                            horizontal-alignment: center;
-                        }
-                    }
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 4px;
+                                alignment: center;
+                                UiText {
+                                    text: @tr("全部旁通");
+                                    color: Tokens.skin-text-strong;
+                                    font-size: Tokens.font-size-xs;
+                                    wrap: word-wrap;
+                                    horizontal-alignment: center;
+                                }
+                                UiText {
+                                    text: @tr("一次撤销复原");
+                                    color: Tokens.skin-text-dim;
+                                    font-size: 9px;
+                                    wrap: word-wrap;
+                                    horizontal-alignment: center;
+                                }
+                            }
 
-                    Rectangle {
-                        x: 0;
-                        y: 0;
-                        width: parent.width;
-                        height: parent.height;
-                        background: all_bypass_touch.has-hover ? Theme.accent.with-alpha(0.12) : transparent;
-                        border-radius: Theme.radius;
-                        all_bypass_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.device-bypass-all(); }
+                            Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                background: all_bypass_touch.has-hover ? Theme.accent.with-alpha(0.12) : transparent;
+                                border-radius: Theme.radius;
+                                all_bypass_touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.device-bypass-all(); }
+                                }
+                            }
                         }
                     }
                 }
