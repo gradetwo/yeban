@@ -5520,6 +5520,9 @@ fn browser_category_projection(
 /// 左栏统一浏览器的投影（真实来源 ∪ 搜索串 ⇒ 行 + 标签计数 + 空态理由）。
 #[must_use]
 pub fn browser_projection(view: &ViewState, query: &str) -> BrowserProjection {
+    // T-FIX-2016151：与 `filter_sidebar_content` 同口径去首尾空白，
+    // 否则“全部”空态理由会写 raw 查询（带尾空格），与各分类理由不一致。
+    let query = query.trim();
     let (instrument_rows, instrument_reason) = browser_category_projection(view, 0, query);
     let (sample_rows, sample_reason) = browser_category_projection(view, 1, query);
     let (_preset_rows, preset_reason) = browser_category_projection(view, 2, query);
@@ -5571,11 +5574,15 @@ pub(crate) fn contains_case_insensitive(haystack: &str, needle_lower: &str) -> b
 }
 
 /// 按关键字过滤侧边栏分类内容（不区分大小写，空串原样返回）。
+/// 首尾空白不参与匹配（T-FIX-2016151：搜索框里的空格是用户敲进去的
+/// 文本，尾空格按原样进子串会把列表清空，用户看到的就是“空格被吞”；
+/// 过滤按去首尾空白后的串算，文本本身不动，词内空格仍按子串算）。
 #[must_use]
 pub fn filter_sidebar_content(
     content: &SidebarCategoryContent,
     query: &str,
 ) -> SidebarCategoryContent {
+    let query = query.trim();
     if query.is_empty() {
         return content.clone();
     }
@@ -10108,5 +10115,114 @@ mod tests {
                 ("鼓", "内置乐器发声，无需 SFZ 采样器", false, true),
             ]
         );
+    }
+
+    /// T-FIX-2016151：侧栏过滤夹具（4 条；第 4 条无空格，用于区分
+    /// “全空格查询”去空白后应回全部、而非仅回含空格的 3 条）。
+    fn sidebar_filter_fixture() -> SidebarCategoryContent {
+        SidebarCategoryContent {
+            items: vec![
+                "Salamander Grand Piano".to_string(),
+                "Virtuoso Drums — Basic Kit".to_string(),
+                "909 鼓组".to_string(),
+                "Flute".to_string(),
+            ],
+            empty_reason: String::new(),
+        }
+    }
+
+    /// T-FIX-2016151：尾空格不参与匹配——“a ”与“a”同结果。
+    /// （根因：此前原样进子串，“a ”无一匹配，列表清空，用户看到的就是“空格被吞”。）
+    #[test]
+    fn filter_sidebar_trailing_space_matches_like_trimmed() {
+        let content = sidebar_filter_fixture();
+        let plain = filter_sidebar_content(&content, "a");
+        let spaced = filter_sidebar_content(&content, "a ");
+        assert_eq!(
+            plain.items,
+            vec![
+                "Salamander Grand Piano".to_string(),
+                "Virtuoso Drums — Basic Kit".to_string(),
+            ]
+        );
+        assert_eq!(spaced.items, plain.items);
+        assert_eq!(spaced.empty_reason, "");
+    }
+
+    /// T-FIX-2016151：首空格不参与匹配——“ a”与“a”同结果。
+    #[test]
+    fn filter_sidebar_leading_space_matches_like_trimmed() {
+        let content = sidebar_filter_fixture();
+        assert_eq!(
+            filter_sidebar_content(&content, " a").items,
+            filter_sidebar_content(&content, "a").items
+        );
+    }
+
+    /// T-FIX-2016151：全是空格的查询等同空串——回全部 4 条（含无空格的 Flute）。
+    /// （此前“ ”只回含空格的 3 条，尾空格查询直接清空是同一根因。）
+    #[test]
+    fn filter_sidebar_all_spaces_returns_everything() {
+        let content = sidebar_filter_fixture();
+        let shown = filter_sidebar_content(&content, " ");
+        assert_eq!(shown.items.len(), 4);
+        assert_eq!(shown.empty_reason, "");
+    }
+
+    /// T-FIX-2016151：首尾都有空格——“  a  ”与“a”同结果。
+    #[test]
+    fn filter_sidebar_surrounding_spaces_matches_like_trimmed() {
+        let content = sidebar_filter_fixture();
+        assert_eq!(
+            filter_sidebar_content(&content, "  a  ").items,
+            filter_sidebar_content(&content, "a").items
+        );
+    }
+
+    /// T-FIX-2016151：词内空格仍按字面子串算——“grand piano”只命中 Salamander。
+    #[test]
+    fn filter_sidebar_interior_space_stays_literal_substring() {
+        let content = sidebar_filter_fixture();
+        assert_eq!(
+            filter_sidebar_content(&content, "grand piano").items,
+            vec!["Salamander Grand Piano".to_string()]
+        );
+    }
+
+    /// T-FIX-2016151：无匹配时理由写去空白后的查询——“Z ”的理由是「Z」不是「Z 」。
+    #[test]
+    fn filter_sidebar_no_match_reason_shows_trimmed_query() {
+        let content = sidebar_filter_fixture();
+        let shown = filter_sidebar_content(&content, "Z ");
+        assert!(shown.items.is_empty());
+        assert_eq!(shown.empty_reason, sidebar_no_match_reason("Z", 4));
+        assert!(!shown.empty_reason.contains("Z 」"));
+    }
+
+    /// T-FIX-2016151：词内空格无匹配时仍为空（本单不做分词匹配，只修首尾空白）。
+    #[test]
+    fn filter_sidebar_interior_space_without_match_stays_empty() {
+        let content = sidebar_filter_fixture();
+        let shown = filter_sidebar_content(&content, "a b");
+        assert!(shown.items.is_empty());
+    }
+
+    /// T-FIX-2016151：全角空格同样去空白——“a　”（U+3000）与“a”同结果。
+    #[test]
+    fn filter_sidebar_full_width_space_trims_like_ascii() {
+        let content = sidebar_filter_fixture();
+        assert_eq!(
+            filter_sidebar_content(&content, "a\u{3000}").items,
+            filter_sidebar_content(&content, "a").items
+        );
+    }
+
+    /// T-FIX-2016151：空串原样返回全部（既有行为守卫）。
+    #[test]
+    fn filter_sidebar_empty_query_returns_everything() {
+        let content = sidebar_filter_fixture();
+        let shown = filter_sidebar_content(&content, "");
+        assert_eq!(shown.items.len(), 4);
+        assert_eq!(shown.empty_reason, "");
     }
 }
