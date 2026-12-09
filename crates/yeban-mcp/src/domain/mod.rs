@@ -8012,11 +8012,17 @@ fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
     }
 }
 
+/// 提案只在活跃工程内存里；结束会话前必须落盘，否则提案随会话丢失（ISS-MXG1TQ3E-45BC1F）。
+const PROPOSAL_PERSISTENCE_HINT: &str = "提案只在活跃工程内存里，结束会话即丢失：先 yeban_merge_proposal 合并，再 yeban_save_project 落盘";
+
 /// ⭐ T-FIX-563：成功回执统一带的 `nextStep`（下一步建议，只建议，不自动执行额外副作用）。
+/// 待合并的提案**须** `yeban_save_project` 才持久化（与合并回执的落盘口径同文，T-FIX-2016143）。
 fn next_step_to_merge(proposal_id: EntityId) -> Value {
     serde_json::json!({
+        "action": PROPOSAL_PERSISTENCE_HINT,
         "tool": "yeban_merge_proposal",
         "proposalId": proposal_id.to_canonical_string(),
+        "saveTool": "yeban_save_project",
     })
 }
 

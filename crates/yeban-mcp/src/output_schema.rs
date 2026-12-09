@@ -473,11 +473,13 @@ fn resolved_ids_schema() -> Value {
 fn next_step_schema() -> Value {
     json!({
         "type": "object",
-        "description": "下一步建议（T-FIX-563）：提案待合并时给合并工具与 `proposalId`；改动已落 main 时给建议的 render 下一步。只建议，不自动执行额外副作用",
+        "description": "下一步建议（T-FIX-563）：提案待合并时给合并工具与 `proposalId`，并带落盘提示（提案只在内存里，须 `yeban_save_project` 才持久化，T-FIX-2016143）；改动已落 main 时给建议的 render 下一步。只建议，不自动执行额外副作用",
         "required": ["tool"],
         "properties": {
             "tool": {"type": "string"},
-            "proposalId": {"type": "string"}
+            "proposalId": {"type": "string"},
+            "action": {"type": "string", "description": "人话提示：待合并提案须 yeban_save_project 落盘，否则结束会话即丢失"},
+            "saveTool": {"type": "string", "description": "落盘工具名（恒 `yeban_save_project`）"}
         },
         "additionalProperties": false
     })

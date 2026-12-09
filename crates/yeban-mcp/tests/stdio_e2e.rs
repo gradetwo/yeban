@@ -426,6 +426,28 @@ fn a_new_project_can_be_created_over_stdio_and_reaches_a_rendered_master() {
         res[1]
     );
 
+    // T-FIX-2016143 / ISS-MXG1TQ3E-45BC1F：提案只在内存里，回执必须写明须保存才持久化。
+    let proposed = &res[1]["result"]["data"];
+    let next_step = &proposed["nextStep"];
+    assert_eq!(
+        next_step["tool"], "yeban_merge_proposal",
+        "待合并提案的 nextStep 仍须指向合并工具: {proposed}"
+    );
+    assert!(
+        next_step["proposalId"].is_string(),
+        "nextStep 必须带 proposalId: {proposed}"
+    );
+    assert_eq!(
+        next_step["saveTool"], "yeban_save_project",
+        "提案须保存才持久化，nextStep 必须点名落盘工具: {proposed}"
+    );
+    assert!(
+        next_step["action"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("yeban_save_project")),
+        "落盘提示必须点明 yeban_save_project 且说明会话结束即丢失: {proposed}"
+    );
+
     let midi = &res[2]["result"]["data"];
     assert_eq!(res[2]["result"]["status"], "success", "{midi}");
     assert!(midi["notes"].as_u64().unwrap_or(0) > 0, "{midi}");
