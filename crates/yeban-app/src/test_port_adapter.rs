@@ -2444,3 +2444,55 @@ fn every_interactive_node_in_the_live_tree_carries_a_non_empty_accessible_name()
         "宿主必须注册新 UI 桥接层"
     );
 }
+
+/// 回归判据：点击轨道头后，`last-edit-surface` 必须切回 arrangement；随后 Del
+/// 必须删除当前轨，而不是被残留的 `roll` 分支提前返回。
+#[test]
+fn delete_after_track_header_click_deletes_the_selected_track() {
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("filled_project 必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let size = Size::new(scene.viewport_width, scene.viewport_height);
+    let port_live = LivePort::new(size, Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 平台 + 主窗口");
+    let ui = port_live.ui();
+
+    let session = yeban_app::undo::UndoSession::open("track-delete-probe", "ui-test", project, 1)
+        .expect("测试工程必须能开会话");
+    let undo = Rc::new(yeban_app::undo::UndoPort::new(session));
+    host::wire_track_select(ui, &undo);
+
+    let context = Rc::new(RefCell::new(yeban_app::input::InputContext::new()));
+    host::wire_keys(ui, Rc::clone(&context), Some(Rc::clone(&undo)), None, None);
+
+    // 复现原 issue 的前置：上一个编辑面停留在钢琴卷帘。
+    ui.set_last_edit_surface("roll".into());
+    let before = undo
+        .with_project(|project| project.tracks.len())
+        .expect("端口必须有活跃工程");
+    ui.invoke_track_select(0);
+
+    assert_eq!(
+        ui.get_last_edit_surface().as_str(),
+        "arrangement",
+        "点击轨道头必须把编辑面切回 arrangement"
+    );
+    assert_eq!(
+        ui.get_selected_clip_ulid().as_str(),
+        "",
+        "点击轨道头必须清掉片段选中，避免 Del 误删片段"
+    );
+
+    let handled = ui.invoke_key_action("\u{7f}".into(), false, false, false, false);
+    assert!(handled, "轨道已选中且无片段/音符选区时，Del 必须被消费");
+    let after = undo
+        .with_project(|project| project.tracks.len())
+        .expect("端口必须有活跃工程");
+    assert_eq!(
+        after,
+        before - 1,
+        "Del 必须删除当前选中的轨道（before={before}, after={after}）"
+    );
+}

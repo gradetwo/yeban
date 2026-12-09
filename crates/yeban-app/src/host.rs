@@ -2557,10 +2557,15 @@ pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
         let ui = upgrade_ui!(weak);
         let track_id = some_or_return!(track_id_at(&ui, index));
         {
-            let empty: Vec<slint::SharedString> = Vec::new();
-            ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
+            let empty = Vec::<slint::SharedString>::new();
+            ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty.clone())));
+            ui.set_selected_clip_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
+            ui.set_selected_clip_ulid("".into());
             ui.set_selected_note_count(0);
         }
+        // 轨道头点击后编辑面是 arrangement；若沿用上一次的 roll，Del 会走
+        // DeleteSelection 的“卷帘无音符选择”提前返回，永远删不到当前轨。
+        ui.set_last_edit_surface("arrangement".into());
         let same_track = selected_track_id(&ui).as_deref() == Some(track_id.as_str());
         if !same_track {
             ui.set_selected_track_id(track_id.clone().into());
