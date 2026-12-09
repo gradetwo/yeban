@@ -234,6 +234,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("inspector-scroll-groove", Slider, "左栏检查器滚动条拖动面"),
                 ("inspector-inserts", List, "当前通道 INSERTS 插槽区"),
                 ("sfz-load-report-panel", Text, "SFZ 装载报告面板（警告与缺口明细）"),
+                ("browser-search-input", TextInput, "浏览器搜索输入框"),
             ],
         ),
         (

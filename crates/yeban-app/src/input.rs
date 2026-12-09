@@ -908,6 +908,28 @@ pub struct InputContext {
     composing: bool,
 }
 
+/// 文本焦点下仍需交给宿主的组合键（T-FIX-2015964）。
+fn text_input_global_shortcut(key: LogicalKey, modifiers: Modifiers) -> bool {
+    use LogicalKey as Key;
+    if key == Key::Escape {
+        return true;
+    }
+    if matches!(
+        key,
+        Key::UpArrow | Key::DownArrow | Key::LeftArrow | Key::RightArrow
+    ) {
+        return false;
+    }
+    if modifiers.command()
+        && !modifiers.alt
+        && let Key::Character(ch) = key
+        && matches!(ch, 'c' | 'v' | 'x' | 'a' | 'z' | 'y')
+    {
+        return false;
+    }
+    modifiers.command() || modifiers.alt
+}
+
 impl InputContext {
     /// 创建一个"画布聚焦、非合成态"的上下文 —— 启动时的状态。
     #[must_use]
@@ -960,17 +982,16 @@ impl InputContext {
         use LogicalKey as Key;
 
         if self.focus == Focus::TextInput {
-            return if self.composing {
-                Resolution::ConsumedByIme
-            } else if key == Key::Character('s')
-                && modifiers.command()
-                && modifiers.shift
-                && !modifiers.alt
-            {
-                Resolution::Action(Action::SaveProjectAs)
-            } else {
-                Resolution::PassThrough
-            };
+            if self.composing {
+                return Resolution::ConsumedByIme;
+            }
+            // 文本焦点不能吞掉应用级组合键：浏览器搜索框聚焦后，此前所有
+            // Cmd/Ctrl 快捷键都被这里直接 PassThrough，同键无法关闭、Esc 无法退出。
+            // 只放行“不会用来编辑文本”的组合键；C/V/X/A/Z/Y 与方向键仍归文本框，
+            // 保证输入、撤销、全选、光标移动不被宿主抢走。
+            if !text_input_global_shortcut(key, modifiers) {
+                return Resolution::PassThrough;
+            }
         }
 
         // T-FIX-2016150：`F5`/`F6` 必须站在 TextInput 焦点门之后。此前它
@@ -1268,15 +1289,15 @@ mod ctrl_s_resolution_tests {
     }
 
     #[test]
-    fn text_input_focus_passes_plain_ctrl_s_through_by_design() {
-        // 焦点在文本输入框时，普通 Ctrl+S 按设计透传给文本控件（只有
-        // Ctrl+Shift+S 例外）。本单的复现场景是主画布聚焦，故不在此臂。
+    fn text_input_focus_plain_ctrl_s_reaches_save() {
+        // T-FIX-2015964 后，文本焦点下全局组合键交宿主：普通 Ctrl+S
+        // 不再透传给文本控件，与 Ctrl+Shift+S 一样命中保存。
         let mut ctx = InputContext::new();
         ctx.set_focus(Focus::TextInput);
         let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
         assert_eq!(
             ctx.resolve_logical(key, Modifiers::ctrl()),
-            Resolution::PassThrough
+            Resolution::Action(Action::SaveProject)
         );
         let mods = Modifiers {
             ctrl: true,
@@ -1375,5 +1396,78 @@ mod f5_f6_text_input_focus_tests {
             ctx.resolve_logical(LogicalKey::F7, Modifiers::none()),
             Resolution::PassThrough
         );
+    }
+}
+
+#[cfg(test)]
+mod text_focus_shortcut_tests {
+    use super::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution};
+
+    fn text_focus() -> InputContext {
+        let mut context = InputContext::new();
+        context.set_focus(Focus::TextInput);
+        context
+    }
+
+    fn mods(ctrl: bool, shift: bool, alt: bool, meta: bool) -> Modifiers {
+        Modifiers {
+            ctrl,
+            shift,
+            alt,
+            meta,
+        }
+    }
+
+    #[test]
+    fn browser_toggle_survives_search_focus() {
+        assert_eq!(
+            text_focus()
+                .resolve_logical(LogicalKey::Character('b'), mods(true, true, false, false)),
+            Resolution::Action(Action::ToggleBrowser)
+        );
+    }
+
+    #[test]
+    fn escape_from_search_reaches_cancel() {
+        assert_eq!(
+            text_focus().resolve_logical(LogicalKey::Escape, mods(false, false, false, false)),
+            Resolution::Action(Action::Cancel)
+        );
+    }
+
+    #[test]
+    fn view_function_keys_pass_through_search_focus() {
+        assert_eq!(
+            text_focus().resolve_logical(LogicalKey::F5, mods(false, false, false, false)),
+            Resolution::PassThrough
+        );
+        assert_eq!(
+            text_focus().resolve_logical(LogicalKey::F6, mods(false, false, false, false)),
+            Resolution::PassThrough
+        );
+    }
+
+    #[test]
+    fn text_editing_keys_stay_in_the_input() {
+        for key in [
+            LogicalKey::Character('a'),
+            LogicalKey::Character('c'),
+            LogicalKey::Character('v'),
+            LogicalKey::Character('x'),
+            LogicalKey::Character('z'),
+            LogicalKey::Character('y'),
+            LogicalKey::UpArrow,
+            LogicalKey::Backspace,
+            LogicalKey::Delete,
+            LogicalKey::Enter,
+        ] {
+            for ctrl in [false, true] {
+                assert_eq!(
+                    text_focus().resolve_logical(key, mods(ctrl, false, false, false)),
+                    Resolution::PassThrough,
+                    "key={key:?} ctrl={ctrl}"
+                );
+            }
+        }
     }
 }

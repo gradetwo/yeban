@@ -1712,6 +1712,7 @@ export component ArrangementViewport inherits Rectangle {
                                             arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + self.mouse-y,
                                         );
                                     } else if event.kind == PointerEventKind.down {
+                                        root.request-focus-shortcut-layer();
                                         root.track-select(idx);
                                         if self.mouse-y < self.height - 6px {
                                             root.track-reorder-grab(idx, root.track-ys[idx] + self.mouse-y);
@@ -2168,6 +2169,7 @@ export component ArrangementViewport inherits Rectangle {
                                 double-clicked => { root.clip-create(); }
                                 pointer-event(event) => {
                                     if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                        root.request-focus-shortcut-layer();
                                         root.hover-lane-x = self.mouse-x;
                                         root.hover-lane-active = true;
                                         root.marquee-x0 = self.mouse-x + root.timeline-origin-x;
@@ -2271,6 +2273,7 @@ export component ArrangementViewport inherits Rectangle {
                                     property <length> drag-point-grab-y: 0px;
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                            root.request-focus-shortcut-layer();
                                             let hit = root.clip-ulid-at(
                                                 self.mouse-x + root.scroll-x,
                                                 root.automation-lane-band-ys[lane_index] + self.mouse-y);

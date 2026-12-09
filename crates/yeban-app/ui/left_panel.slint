@@ -310,6 +310,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     property <string> current-device: root.selected-track-inserts.length > 0 && root.selected-track-inserts[0] != "" ? root.selected-track-inserts[0] : @tr("无乐器设备");
 
     callback switch-tab(string);
+    callback key-action(string, bool, bool, bool, bool) -> bool;
     callback region-fade-step(string, int);
     callback region-fade-clear(string);
     callback region-loop-toggle();
@@ -1976,8 +1977,31 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             color: Tokens.skin-text-strong;
                             vertical-alignment: center;
                             single-line: true;
+                            accessible-role: text-input;
+                            accessible-id: "browser-search-input";
+                            accessible-label: @tr("搜索音色、插件、采样包");
                             edited => {
                                 root.search-changed(self.text);
+                            }
+                            // T-FIX-2015964：搜索框不能成为快捷键黑洞。组合键/功能键先问宿主；
+                            // 只有宿主认领的“非文本编辑”键才 accept，其余 reject 后
+                            // 仍由 TextInput 正常插入/删除/移动光标。
+                            key-pressed(event) => {
+                                let shortcut-like = event.modifiers.control
+                                    || event.modifiers.meta
+                                    || event.modifiers.alt
+                                    || event.text == Key.Escape
+                                    || event.text == Key.F2
+                                    || event.text == Key.F3
+                                    || (event.text >= Key.F5 && event.text <= Key.F10);
+                                let handled = shortcut-like && root.key-action(
+                                    event.text,
+                                    event.modifiers.shift,
+                                    event.modifiers.control,
+                                    event.modifiers.alt,
+                                    event.modifiers.meta,
+                                );
+                                handled ? accept : reject
                             }
                         }
                     }

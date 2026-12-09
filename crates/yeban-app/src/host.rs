@@ -33363,6 +33363,23 @@ fn report_punch_rejection(ui: &MainWindow, rejection: PunchRejection) {
     ui.set_show_floating_toast(true);
 }
 
+/// 统一浏览器：真开/真关，并把键盘焦点还给画布层（T-FIX-2015964）。
+/// 打开时不再把焦点留在搜索框；关闭后同键可再次打开，Esc 也能走同一条路径。
+fn toggle_browser(ui: &MainWindow) -> bool {
+    let browser_focused = ui.get_show_left_inspector() && ui.get_left_panel_tab() == "browser";
+    if browser_focused {
+        ui.set_show_left_inspector(false);
+    } else {
+        if !ui.get_show_left_inspector() {
+            ui.set_show_left_inspector(true);
+        }
+        ui.set_left_panel_tab("browser".into());
+    }
+    ui.invoke_zone_toggle("inspector".into());
+    ui.invoke_focus_shortcut_layer();
+    true
+}
+
 fn apply_action(
     ui: &MainWindow,
     undo: Option<&Rc<UndoPort>>,
@@ -33457,6 +33474,11 @@ fn apply_action(
             }
             if ui.get_macro_panel_open() {
                 ui.set_macro_panel_open(false);
+                return true;
+            }
+            if ui.get_show_left_inspector() && ui.get_left_panel_tab() == "browser" {
+                // Esc 是浏览器唯一不依赖修饰键的出口：先收起面板、再把键盘交还画布。
+                toggle_browser(ui);
                 return true;
             }
             let height = cancel_track_height_drag(ui, undo);
@@ -33800,14 +33822,7 @@ fn apply_action(
             ui.invoke_open_cmd_palette();
             true
         }
-        Action::ToggleBrowser => {
-            if !ui.get_show_left_inspector() {
-                ui.set_show_left_inspector(true);
-                ui.invoke_zone_toggle("inspector".into());
-            }
-            ui.set_left_panel_tab("browser".into());
-            true
-        }
+        Action::ToggleBrowser => toggle_browser(ui),
         Action::ToggleAutomation => {
             let current = ui.get_automation_visible();
             ui.set_automation_visible(!current);
@@ -44478,11 +44493,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
             ui.invoke_zone_toggle("inspector".into());
         }
         "toggle-browser" => {
-            if !ui.get_show_left_inspector() {
-                ui.set_show_left_inspector(true);
-                ui.invoke_zone_toggle("inspector".into());
-            }
-            ui.set_left_panel_tab("browser".into());
+            toggle_browser(ui);
         }
         "grid-strength-light" | "grid-strength-normal" | "grid-strength-strong" => {
             let level = match cmd {

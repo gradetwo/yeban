@@ -2224,6 +2224,9 @@ export component MainWindow inherits Window {
                     eq-curve-svg: root.eq-curve-svg;
                     comp-curve-svg: root.comp-curve-svg;
                     switch-tab(t) => { root.left-panel-tab = t; }
+                    key-action(text, shift, control, alt, meta) => {
+                        return root.key-action(text, shift, control, alt, meta);
+                    }
                     selected-track-id: root.selected-track-index;
                     selected-track-color: root.tracks.length > 0 ? root.tracks[root.safe-selected-idx].color : Theme.track-synth;
                     selected-track-name: root.tracks.length > 0 ? root.tracks[root.safe-selected-idx].name : "";
