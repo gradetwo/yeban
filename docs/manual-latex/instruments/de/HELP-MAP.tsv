@@ -1,0 +1,67 @@
+chapter	section	anchor
+01	Drei Signalwege	instrument-signal-flow
+01	Spuren und Instrumente	track-instrument-routing
+01	Sechs werksseitige Synthesizer-Presets	factory-synth-presets
+01	Presets speichern und laden	preset-save-load
+02	Signalfluss	synth-signal-chain
+02	Neun projizierbare Parameter	synth-parameters
+02	Parameterwerte der sechs Werkspresets	synth-factory-presets
+03	Die gemeinsame Basis der sechs Presets	voice-common-base
+03	Parametertabellen der sechs Presets	voice-parameter-tables
+03	Hollow Lead	voice-hollow-lead
+03	Warm Organ	voice-warm-organ
+03	Choir Pad	voice-choir-pad
+03	FM Bell	voice-fm-bell
+03	Glass Pluck	voice-glass-pluck
+03	Sub Bass	voice-sub-bass
+03	Preset-Auswahl und Grenzen des Speicherns	voice-preset-boundary
+04	Was SFZ ist – und was es nicht ist	sfz-what-it-is
+04	Drei Einstiegspunkte, drei Ziele	sfz-entry-points
+04	Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen	sfz-zones-velocity
+04	Unterstützte Dateien und Fallbacks	sfz-file-fallback
+04	Verwaltung der Sample-Bibliothek	sfz-library-management
+04	Fehlerbehebung	sfz-troubleshooting
+05	Die Grundidee der modalen Synthese	modal-basics
+05	Vier Modelle	modal-four-models
+05	Gemeinsame Parameter	modal-shared-params
+05	Anregung und Stimmen	modal-excitation-voices
+05	Aktueller Stand: nur der DSP-Kern	modal-current-status
+05	Wann es wichtig wird	modal-use-cases
+06	Zwei Klangwege	drum-families
+06	Wie die Drum-Klänge synthetisiert werden	drum-voice-synthesis
+06	Step-Sequencing	drum-step-sequencing
+06	Drum-Presets und was die Generierung erzeugt	drum-presets-generation
+06	Verwendung des Dialogs	drum-dialog
+06	Was Yeban nicht hat	drum-current-limits
+07	Unterstützter Umfang	plugin-formats
+07	Einstieg und Scannen	plugin-scan
+07	Ladevertrag	plugin-load-contract
+07	Ausführung: VST3 nicht live, nur Export	plugin-execution
+07	Verwendung des Panels	plugin-workflow
+07	ARA ist kein Plugin-Instrument	plugin-ara-boundary
+07	Grenzen und Risiken	plugin-limits
+08	Neun Parameter vor den Übungen	exercise-common-base
+08	Pad-Übung	exercise-pad
+08	Lead-Übung	exercise-lead
+08	Bass-Übung	exercise-bass
+08	Drei-Spur-Audition und Prüfungen	exercise-three-tracks
+08	Fehlerbehebungsreihenfolge	exercise-troubleshooting
+09	Vier Dimensionen des Hörens	iconic-listening
+09	TR-808	iconic-drum-808
+09	TR-909	iconic-drum-909
+09	TR-707	iconic-drum-707
+09	LinnDrum	iconic-drum-linn
+09	MPC	iconic-drum-mpc
+09	TB-303	iconic-synth-303
+09	Minimoog	iconic-synth-minimoog
+09	DX7	iconic-synth-dx7
+09	Juno	iconic-synth-juno
+09	Prophet-5	iconic-synth-prophet
+09	Mellotron	iconic-synth-mellotron
+09	Rhodes	iconic-electric-rhodes
+09	Wurlitzer	iconic-electric-wurlitzer
+09	Hammond	iconic-electric-hammond
+09	Sechs „Warums“	iconic-why
+09	Yeban-Zuordnungstabelle	iconic-yeban-map
+09	Hörübungen	iconic-exercises
+09	Quellengrenzen und weiterführende Literatur	iconic-sources
