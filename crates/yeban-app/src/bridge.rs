@@ -5962,9 +5962,9 @@ impl ViewState {
         }
 
         let mut scenes = Vec::with_capacity(project.scenes.len());
-        let mut scene_entities = Vec::with_capacity(project.scenes.len());
-        for (index, (&scene_id, scene)) in project.scenes.iter().enumerate() {
-            scene_entities.push(scene_id);
+        let mut scene_refs = Vec::with_capacity(project.scenes.len());
+        for (index, scene) in project.scenes.values().enumerate() {
+            scene_refs.push(scene);
             scenes.push(scene_view(scene, index));
         }
 
@@ -5975,14 +5975,10 @@ impl ViewState {
             tracks.iter().zip(track_entities.iter()).enumerate()
         {
             let track_ref = project.tracks.get(&track_entity);
-            for (scene_index, (scene, &scene_entity)) in
-                scenes.iter().zip(scene_entities.iter()).enumerate()
+            for (scene_index, (scene, scene_ref)) in
+                scenes.iter().zip(scene_refs.iter()).enumerate()
             {
-                let placement_id = project
-                    .scenes
-                    .get(&scene_entity)
-                    .and_then(|scene| scene.slots.get(&track_entity))
-                    .copied();
+                let placement_id = scene_ref.slots.get(&track_entity).copied();
                 let placement =
                     placement_id.and_then(|id| track_ref.and_then(|track| track.clips.get(&id)));
                 let label = placement
@@ -6007,7 +6003,8 @@ impl ViewState {
         let (device_track_label, devices, eq_low_gain) = device_rack_projection(display);
         let eq_device = display.and_then(channel_eq_device);
         let (eq_params, eq_cutoff) = extract_eq_params_from_device(eq_device);
-        let (eq_curve_svg, eq_curve_fill_svg, eq_curve_info) = eq_curve_projection(display);
+        let (eq_curve_svg, eq_curve_fill_svg, eq_curve_info) =
+            eq_curve_projection_from_params(eq_device.is_some(), &eq_params, eq_cutoff);
         let (sidechain_key_label, sidechain_available) = project_sidechain_info(project, display);
         let (compressor_info, compressor_available) = project_compressor_info(project, display);
         let compressor_curve_svg = project_compressor_curve(project, display);
@@ -8673,10 +8670,18 @@ pub fn channel_eq_band_ops(
 pub fn eq_curve_projection(track: Option<&TrackV3>) -> (String, String, String) {
     let eq_device = track.and_then(channel_eq_device);
     let (params, cutoff) = extract_eq_params_from_device(eq_device);
-    let curve_svg = calculate_eq_curve_svg(&params, cutoff);
+    eq_curve_projection_from_params(eq_device.is_some(), &params, cutoff)
+}
+
+fn eq_curve_projection_from_params(
+    has_eq_device: bool,
+    params: &yeban_dsp::shaping::EqParams,
+    cutoff: Option<f32>,
+) -> (String, String, String) {
+    let curve_svg = calculate_eq_curve_svg(params, cutoff);
     let fill_svg = calculate_eq_curve_fill_svg(&curve_svg);
-    let info = if eq_device.is_some() {
-        format_eq_curve_info(&params, cutoff)
+    let info = if has_eq_device {
+        format_eq_curve_info(params, cutoff)
     } else {
         crate::tr!("平坦响应 (0 dB · 20 Hz – 20 kHz)")
     };
@@ -8727,17 +8732,22 @@ pub fn calculate_eq_curve_svg(
     cutoff: Option<f32>,
 ) -> String {
     use std::fmt::Write as _;
-    type EqCacheKey = (u32, u32, u32, u32, u32, u32, u32, Option<u32>);
+    type EqCacheKey = ([u32; 10], Option<u32>);
     static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<EqCacheKey, String>>> =
         std::sync::OnceLock::new();
     let key: EqCacheKey = (
-        params.low_freq.to_bits(),
-        params.low_gain.to_bits(),
-        params.mid_freq.to_bits(),
-        params.mid_gain.to_bits(),
-        params.mid_q.to_bits(),
-        params.high_freq.to_bits(),
-        params.high_gain.to_bits(),
+        [
+            params.low_freq.to_bits(),
+            params.low_gain.to_bits(),
+            params.mid_freq.to_bits(),
+            params.mid_gain.to_bits(),
+            params.mid_q.to_bits(),
+            params.mid2_freq.to_bits(),
+            params.mid2_gain.to_bits(),
+            params.mid2_q.to_bits(),
+            params.high_freq.to_bits(),
+            params.high_gain.to_bits(),
+        ],
         cutoff.map(f32::to_bits),
     );
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()));

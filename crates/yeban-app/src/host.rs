@@ -14703,25 +14703,49 @@ pub fn clip_marquee_hits(view: &ViewState, x1: f32, y1: f32, x2: f32, y2: f32) -
 /// 按界面上的选区集重算 `timeline-block-selected` 与 `timeline-block-primary`
 pub fn refresh_timeline_block_selected(ui: &MainWindow) {
     use slint::Model as _;
-    let selected: Vec<String> = ui
-        .get_selected_clip_ulids()
-        .iter()
-        .map(|id| id.to_string())
-        .collect();
-    let primary = ui.get_selected_clip_ulid().to_string();
-    let ids: Vec<String> = ui
-        .get_timeline_blocks()
-        .iter()
-        .map(|block| block.clip_ulid.to_string())
-        .collect();
-    let flags = crate::input::flags_for_ids(&selected, &ids);
+    let selected_model = ui.get_selected_clip_ulids();
+    let selected_count = selected_model.row_count();
+    let primary = ui.get_selected_clip_ulid();
+    let primary_str = primary.as_str();
+    let blocks = ui.get_timeline_blocks();
+    let block_count = blocks.row_count();
+
+    if selected_count == 0 && primary_str.is_empty() {
+        let cur_sel = ui.get_timeline_block_selected();
+        let sel_all_false = cur_sel.row_count() == block_count && cur_sel.iter().all(|flag| !flag);
+        if !sel_all_false {
+            let flags = vec![false; block_count];
+            ui.set_timeline_block_selected(ModelRc::new(VecModel::from(flags)));
+        }
+        let cur_pri = ui.get_timeline_block_primary();
+        let pri_all_false = cur_pri.row_count() == block_count && cur_pri.iter().all(|flag| !flag);
+        if !pri_all_false {
+            let flags = vec![false; block_count];
+            ui.set_timeline_block_primary(ModelRc::new(VecModel::from(flags)));
+        }
+        return;
+    }
+
+    let mut flags = Vec::with_capacity(block_count);
+    let mut primary_flags = Vec::with_capacity(block_count);
+    if selected_count > 16 {
+        let selected_set: std::collections::HashSet<slint::SharedString> =
+            selected_model.iter().collect();
+        for block in blocks.iter() {
+            flags.push(selected_set.contains(&block.clip_ulid));
+            primary_flags.push(!primary_str.is_empty() && block.clip_ulid.as_str() == primary_str);
+        }
+    } else {
+        let selected: Vec<slint::SharedString> = selected_model.iter().collect();
+        for block in blocks.iter() {
+            let id = block.clip_ulid.as_str();
+            flags.push(selected.iter().any(|candidate| candidate.as_str() == id));
+            primary_flags.push(!primary_str.is_empty() && id == primary_str);
+        }
+    }
     write_slice_if_changed(ui.get_timeline_block_selected(), &flags, |model| {
         ui.set_timeline_block_selected(model)
     });
-    let primary_flags: Vec<bool> = ids
-        .iter()
-        .map(|id| !primary.is_empty() && id == &primary)
-        .collect();
     write_slice_if_changed(ui.get_timeline_block_primary(), &primary_flags, |model| {
         ui.set_timeline_block_primary(model)
     });
@@ -27116,7 +27140,7 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
         .filter_map(|id| id.strip_prefix("user:"))
         .collect();
     let usable_builtin =
-        crate::missing_sounds::usable_builtin_pack_ids(crate::sfz_load::SfzRoots::none());
+        crate::missing_sounds::usable_builtin_pack_ids_shared(crate::sfz_load::SfzRoots::none());
     let mut display: Vec<(&crate::sound_library::CatalogPack, bool)> =
         Vec::with_capacity(catalog.packs.len());
     for pack in &catalog.packs {
@@ -27208,7 +27232,7 @@ fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
         .filter_map(|id| id.strip_prefix("user:"))
         .collect();
     let usable_builtin =
-        crate::missing_sounds::usable_builtin_pack_ids(crate::sfz_load::SfzRoots::none());
+        crate::missing_sounds::usable_builtin_pack_ids_shared(crate::sfz_load::SfzRoots::none());
     let flags: Vec<bool> = ids
         .iter()
         .map(|id| usable_builtin.contains(id.as_str()) || installed_user_ids.contains(id.as_str()))
