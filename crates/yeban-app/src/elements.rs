@@ -482,6 +482,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("missing-sounds-ignore-button", Button, "忽略，不再提醒"),
                 ("missing-sounds-candidate", Button, "换成或下载这件同类音源"),
                 ("missing-sounds-download-original", Button, "下载原音源"),
+                ("missing-sounds-pick-local", Button, "选择本地 SFZ（T-FIX-2016042）"),
+                ("missing-sounds-retry", Button, "重试扫描这条轨（T-FIX-2016042）"),
                 ("missing-sounds-copy-reasons", Button, "复制这条轨的完整缺样本原因"),
                 ("missing-sounds-browse", Button, "去音源管理"),
             ],

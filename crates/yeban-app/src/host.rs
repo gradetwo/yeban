@@ -27042,6 +27042,12 @@ enum MissingSoundsNotice {
     IgnoredForProject,
     /// 内置样本/未落盘工程没有可持久化的路径：忽略只对本次会话生效。
     IgnoredForSessionOnly,
+    /// T-FIX-2016042：点了「重试」后这条轨的音源找到了，已从缺失列表里去掉。
+    RetryResolved { track_name: String },
+    /// T-FIX-2016042：点了「重试」后这条轨的音源还是没找到。
+    RetryStillMissing { track_name: String },
+    /// T-FIX-2016042：点了「选择本地 SFZ」，选中的文件与当前绑定的是同一条路径。
+    LocalPickSamePath { name: String },
 }
 
 impl MissingSoundsNotice {
@@ -27128,6 +27134,9 @@ impl MissingSoundsNotice {
             Self::ReasonsCopyFailed { reason } => crate::l9!(lang; format!("复制原因失败：{reason}。可重试，或手动选中行内文本复制。"); format!("Couldn't copy the reasons: {reason}. Try again, or select the row text and copy it manually."); format!("Échec de la copie des raisons : {reason}. Réessayez ou sélectionnez le texte de la ligne pour le copier."); format!("No se pudieron copiar los motivos: {reason}. Reintenta o selecciona el texto de la fila para copiarlo."); format!("Falha ao copiar os motivos: {reason}. Tente de novo ou selecione o texto da linha para copiar."); format!("理由のコピーに失敗しました：{reason}。再試行するか、行内のテキストを選択してコピーしてください。"); format!("이유 복사 실패: {reason}. 다시 시도하거나 행의 텍스트를 선택해 복사하세요."); format!("Не удалось скопировать причины: {reason}. Повторите попытку или выделите текст строки и скопируйте вручную."); format!("Begründungen konnten nicht kopiert werden: {reason}. Erneut versuchen oder den Zeilentext markieren und manuell kopieren.")),
             Self::IgnoredForProject => crate::l9!(lang; "已忽略这个工程的缺音源提醒；轨道与检查器里的标记、下载入口还在。".to_string(); "Missing-sound reminders are off for this project; the track and inspector markers and download entry are still there.".to_string(); "Les rappels de sons manquants sont désactivés pour ce projet ; les marqueurs dans les pistes et l'inspecteur, ainsi que l'entrée de téléchargement, restent visibles.".to_string(); "Los avisos de sonidos faltantes están desactivados para este proyecto; los marcadores en las pistas y el inspector, y la entrada de descarga, siguen ahí.".to_string(); "Os avisos de sons ausentes estão desativados para este projeto; os marcadores nas faixas e no inspetor, e a entrada de download, continuam lá.".to_string(); "このプロジェクトでは音源欠落の通知を表示しません。トラックとインスペクターの表示、ダウンロード入口は残っています。".to_string(); "이 프로젝트에서는 음원 누락 알림을 표시하지 않습니다. 트랙과 인스펙터의 표시 및 다운로드 입구는 그대로 남아 있습니다.".to_string(); "Напоминания об отсутствующих звуках для этого проекта отключены; маркеры на дорожках и в инспекторе и вход для загрузки остались.".to_string(); "Die Erinnerung an fehlende Sounds ist für dieses Projekt aus; die Markierungen in Spur und Inspektor sowie der Download-Einstieg bleiben sichtbar.".to_string()),
             Self::IgnoredForSessionOnly => crate::l9!(lang; "这是内置样本，没有工程文件；忽略只对本次会话有效。".to_string(); "This is a built-in sample with no project file; the ignore applies to this session only.".to_string(); "Il s'agit d'un exemple intégré sans fichier de projet ; l'ignorance ne vaut que pour cette session.".to_string(); "Es una muestra integrada sin archivo de proyecto; la omisión solo se aplica a esta sesión.".to_string(); "Esta é uma amostra integrada sem arquivo de projeto; a omissão vale apenas para esta sessão.".to_string(); "これは内蔵サンプルでプロジェクトファイルがありません。無視は今回のセッションだけ有効です。".to_string(); "내장 샘플이라 프로젝트 파일이 없습니다. 무시는 이번 세션에만 적용됩니다.".to_string(); "Это встроенный образец без файла проекта; игнорирование действует только в этом сеансе.".to_string(); "Dies ist ein integriertes Beispiel ohne Projektdatei; das Ignorieren gilt nur für diese Sitzung.".to_string()),
+            Self::RetryResolved { track_name } => crate::l9!(lang; format!("重试后「{track_name}」的音源找到了，已从缺失列表里去掉，按播放就有声音。"); format!("Retrying found the sound for “{track_name}”; it's off the missing list now, so press play and you'll hear it."); format!("Après un nouvel essai, le son de « {track_name} » a été trouvé ; il n'est plus dans la liste des sons manquants, appuyez sur lecture et vous l'entendrez."); format!("Al reintentarlo se encontró el sonido de «{track_name}»; ya no está en la lista de faltantes, pulsa reproducir y ya se oirá."); format!("Ao tentar novamente, o som de «{track_name}» foi encontrado; ele saiu da lista de ausentes, então pressione reproduzir e você já o ouvirá."); format!("再試行で「{track_name}」の音源が見つかり、欠落リストから外れました。再生すれば音が鳴ります。"); format!("다시 시도해서 “{track_name}” 음원을 찾았습니다. 누락 목록에서 빠졌으니 재생하면 소리가 납니다."); format!("Повторная попытка нашла звук для «{track_name}»; он убран из списка отсутствующих — нажмите воспроизведение, и звук будет."); format!("Ein erneuter Versuch hat den Sound für „{track_name}“ gefunden; er steht nicht mehr auf der Liste der fehlenden Sounds — drücken Sie Wiedergabe und Sie hören ihn.")),
+            Self::RetryStillMissing { track_name } => crate::l9!(lang; format!("「{track_name}」的音源还是没找到。可以先选本地 SFZ，或去音源管理装好后再重试。"); format!("The sound for “{track_name}” is still missing. Pick a local SFZ first, or install it in the Sound Library and retry."); format!("Le son de « {track_name} » est toujours manquant. Choisissez d'abord un SFZ local, ou installez-le dans la bibliothèque de sons puis réessayez."); format!("El sonido de «{track_name}» sigue faltando. Elige primero un SFZ local, o instálalo en la biblioteca de sonidos y reintenta."); format!("O som de «{track_name}» continua ausente. Escolha primeiro um SFZ local, ou instale-o na biblioteca de sons e tente novamente."); format!("「{track_name}」の音源はまだ見つかりません。まずローカル SFZ を選ぶか、音源ライブラリにインストールしてから再試行してください。"); format!("“{track_name}” 음원을 아직 찾지 못했습니다. 먼저 로컬 SFZ를 선택하거나 음원 라이브러리에 설치한 뒤 다시 시도하세요."); format!("Звук для «{track_name}» по-прежнему не найден. Сначала выберите локальный SFZ или установите его в библиотеке и повторите попытку."); format!("Der Sound für „{track_name}“ fehlt weiterhin. Wählen Sie zuerst eine lokale SFZ, oder installieren Sie ihn in der Soundbibliothek und versuchen Sie es erneut.")),
+            Self::LocalPickSamePath { name } => crate::l9!(lang; format!("选的就是原来那条路径「{name}」，仍未找到音源。请换一件本地 SFZ，或先下载/装好再回来。"); format!("That's the same path as before (“{name}”), and the sound is still missing. Pick a different local SFZ, or download and install it first."); format!("C'est le même chemin qu'avant (« {name} »), et le son est toujours manquant. Choisissez un autre SFZ local, ou téléchargez-le et installez-le d'abord."); format!("Es la misma ruta que antes («{name}»), y el sonido sigue faltando. Elige otro SFZ local, o descárgalo e instálalo primero."); format!("É o mesmo caminho de antes («{name}»), e o som continua ausente. Escolha outro SFZ local, ou baixe e instale-o primeiro."); format!("選んだのは元のパス「{name}」と同じで、音源はまだ見つかりません。別のローカル SFZ を選ぶか、まずダウンロードしてインストールしてください。"); format!("선택한 경로는 이전과 같은 “{name}”이며 음원을 아직 찾지 못했습니다. 다른 로컬 SFZ를 선택하거나 먼저 다운로드해 설치하세요."); format!("Это тот же путь, что и раньше («{name}»), а звук по-прежнему не найден. Выберите другой локальный SFZ или сначала скачайте и установите его."); format!("Das ist derselbe Pfad wie zuvor („{name}“), und der Sound fehlt weiterhin. Wählen Sie eine andere lokale SFZ, oder laden Sie ihn zuerst herunter und installieren Sie ihn.")),
         }
     }
 }
@@ -46807,21 +46816,32 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
     let items = rows.borrow();
     let mut track_names = Vec::with_capacity(items.len());
     let mut details = Vec::with_capacity(items.len());
+    // T-FIX-2016042：弹窗必须显示**实际缺失路径**（之前只给 SFZ 名主干）。
+    let mut paths = Vec::with_capacity(items.len());
     let mut reason_details = Vec::with_capacity(items.len());
     let mut hints = Vec::with_capacity(items.len());
     let mut can_download = Vec::with_capacity(items.len());
-    let (mut s1_name, mut s1_path, mut s1_on, mut s1_id) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let (mut s2_name, mut s2_path, mut s2_on, mut s2_id) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let (mut s3_name, mut s3_path, mut s3_on, mut s3_id) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    // T-FIX-2016042：原包的下载大小（空串 = 对不上清单或清单没登记大小）。
+    let mut download_sizes = Vec::with_capacity(items.len());
+    let (mut s1_name, mut s1_path, mut s1_on, mut s1_id, mut s1_size) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut s2_name, mut s2_path, mut s2_on, mut s2_id, mut s2_size) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut s3_name, mut s3_path, mut s3_on, mut s3_id, mut s3_size) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut ready = 0usize;
     let mut browse_only = 0usize;
     for item in items.iter() {
         track_names.push(SharedString::from(item.track_name.as_str()));
         details.push(SharedString::from(missing_detail(item)));
+        paths.push(SharedString::from(item.path.as_str()));
         reason_details.push(SharedString::from(missing_reason_detail(item)));
+        download_sizes.push(SharedString::from(
+            item.pack_total_bytes
+                .filter(|bytes| *bytes > 0)
+                .map(crate::sound_library::format_size)
+                .unwrap_or_default(),
+        ));
         let installed = item
             .suggestions
             .iter()
@@ -46836,24 +46856,51 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
         hints.push(SharedString::from(missing_row_hint(item, installed)));
         can_download.push(item.pack_id.is_some());
         let mut slots = [
-            (&mut s1_name, &mut s1_path, &mut s1_on, &mut s1_id),
-            (&mut s2_name, &mut s2_path, &mut s2_on, &mut s2_id),
-            (&mut s3_name, &mut s3_path, &mut s3_on, &mut s3_id),
+            (
+                &mut s1_name,
+                &mut s1_path,
+                &mut s1_on,
+                &mut s1_id,
+                &mut s1_size,
+            ),
+            (
+                &mut s2_name,
+                &mut s2_path,
+                &mut s2_on,
+                &mut s2_id,
+                &mut s2_size,
+            ),
+            (
+                &mut s3_name,
+                &mut s3_path,
+                &mut s3_on,
+                &mut s3_id,
+                &mut s3_size,
+            ),
         ];
         for (index, slot) in slots.iter_mut().enumerate() {
-            let (name, path, on, id) = slot;
+            let (name, path, on, id, size) = slot;
             match item.suggestions.get(index) {
                 Some(suggestion) => {
                     name.push(SharedString::from(suggestion.name.as_str()));
                     path.push(SharedString::from(suggestion.path.as_str()));
                     on.push(suggestion.installed);
                     id.push(SharedString::from(suggestion.id.as_str()));
+                    // 已装好的候选不用下载，不标大小；未登记大小（0）时也不硬编。
+                    size.push(SharedString::from(
+                        if suggestion.installed || suggestion.total_bytes == 0 {
+                            String::new()
+                        } else {
+                            crate::sound_library::format_size(suggestion.total_bytes)
+                        },
+                    ));
                 }
                 None => {
                     name.push(SharedString::from(""));
                     path.push(SharedString::from(""));
                     on.push(false);
                     id.push(SharedString::from(""));
+                    size.push(SharedString::from(""));
                 }
             }
         }
@@ -46863,9 +46910,11 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
     ui.set_missing_row_count(i32::try_from(items.len()).unwrap_or(0));
     ui.set_missing_track_names(ModelRc::new(VecModel::from(track_names)));
     ui.set_missing_details(ModelRc::new(VecModel::from(details)));
+    ui.set_missing_paths(ModelRc::new(VecModel::from(paths)));
     ui.set_missing_reason_details(ModelRc::new(VecModel::from(reason_details)));
     ui.set_missing_hints(ModelRc::new(VecModel::from(hints)));
     ui.set_missing_can_download(ModelRc::new(VecModel::from(can_download)));
+    ui.set_missing_download_sizes(ModelRc::new(VecModel::from(download_sizes)));
     ui.set_missing_s1_name(ModelRc::new(VecModel::from(s1_name)));
     ui.set_missing_s1_path(ModelRc::new(VecModel::from(s1_path)));
     ui.set_missing_s1_installed(ModelRc::new(VecModel::from(s1_on)));
@@ -46878,6 +46927,9 @@ fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
     ui.set_missing_s1_id(ModelRc::new(VecModel::from(s1_id)));
     ui.set_missing_s2_id(ModelRc::new(VecModel::from(s2_id)));
     ui.set_missing_s3_id(ModelRc::new(VecModel::from(s3_id)));
+    ui.set_missing_s1_size(ModelRc::new(VecModel::from(s1_size)));
+    ui.set_missing_s2_size(ModelRc::new(VecModel::from(s2_size)));
+    ui.set_missing_s3_size(ModelRc::new(VecModel::from(s3_size)));
 }
 
 /// 路径 ⇒ 只留文件名主干（`samples/bass/ebass_rel.sfz` ⇒ `ebass_rel`）。
@@ -46942,76 +46994,86 @@ fn missing_row_hint(item: &crate::missing_sounds::MissingSound, installed: usize
     missing_row_hint_in(item, installed, current_language())
 }
 
-/// 在 `lang` 下的一行提示。中文态与旧实现逐字相同；其余八语不得残留中文。
+/// 按轨名推断的乐器大类只是**推测**（T-FIX-2016042）：`infer_kind` 只看了轨名与
+/// 文件名，弹窗提示里必须写明是推测，不能把它当成确定的修复依据。
+#[must_use]
+fn kind_guess_in(kind: crate::missing_sounds::Kind, lang: Language) -> String {
+    let kind = kind.label_in(lang);
+    crate::l9!(lang; format!("按轨道名推测，可能是「{kind}」"); format!("Guessing from the track name, this is probably a “{kind}” instrument"); format!("D'après le nom de la piste, il s'agit probablement d'un instrument de type « {kind} »"); format!("Por el nombre de la pista, probablemente sea un instrumento de tipo «{kind}»"); format!("Pelo nome da faixa, provavelmente é um instrumento do tipo «{kind}»"); format!("トラック名から推測すると、「{kind}」の楽器と思われます"); format!("트랙 이름으로 추측하면 “{kind}” 악기일 가능성이 높습니다"); format!("Судя по названию дорожки, это, вероятно, инструмент типа «{kind}»"); format!("Dem Spurnamen nach handelt es sich vermutlich um ein Instrument vom Typ „{kind}“"))
+}
+
+/// 在 `lang` 下的一行提示。其余八语不得残留中文。
+/// T-FIX-2016042：推断类别一律按推测口径写（旧文案"认作/是"把它说成了事实），
+/// 中文态因此与旧实现不同——是有意改动，不是回归。
 fn missing_row_hint_in(
     item: &crate::missing_sounds::MissingSound,
     installed: usize,
     lang: Language,
 ) -> String {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
-    let kind = item.kind.label_in(lang);
+    let guess = kind_guess_in(item.kind, lang);
     if item.suggestions.is_empty() {
         return match lang {
             ZhCn if item.pack_id.is_some() => format!(
-                "这件的乐器类型是「{kind}」，但这台机器和清单里都没有可替换的同类。可以下载原音源，或去音源管理装好一件再回来。"
+                "这件{guess}，但这台机器和清单里都没有可替换的同类。可以下载原音源，或去音源管理装好一件再回来。"
             ),
             ZhCn => format!(
-                "这件的乐器类型是「{kind}」，但这台机器和清单里都没有可替换的同类。先去音源管理装好一件，或先用别的音源顶一下。"
+                "这件{guess}，但这台机器和清单里都没有可替换的同类。先去音源管理装好一件，或先用别的音源顶一下。"
             ),
             EnUs if item.pack_id.is_some() => format!(
-                "This is a “{kind}” instrument, but neither this machine nor the catalog has a similar replacement. Download the original sound, or install one in the Sound Library and come back."
+                "{guess}, but neither this machine nor the catalog has a similar replacement. Download the original sound, or install one in the Sound Library and come back."
             ),
             EnUs => format!(
-                "This is a “{kind}” instrument, but neither this machine nor the catalog has a similar replacement. Install one in the Sound Library first, or use another sound for now."
+                "{guess}, but neither this machine nor the catalog has a similar replacement. Install one in the Sound Library first, or use another sound for now."
             ),
             FrFr if item.pack_id.is_some() => format!(
-                "Cet instrument est de type « {kind} », mais ni cette machine ni le catalogue n'ont d'équivalent. Téléchargez le son d'origine, ou installez-en un dans la bibliothèque de sons puis revenez."
+                "{guess}, mais ni cette machine ni le catalogue n'ont d'équivalent. Téléchargez le son d'origine, ou installez-en un dans la bibliothèque de sons puis revenez."
             ),
             FrFr => format!(
-                "Cet instrument est de type « {kind} », mais ni cette machine ni le catalogue n'ont d'équivalent. Installez-en un dans la bibliothèque de sons, ou utilisez un autre son en attendant."
+                "{guess}, mais ni cette machine ni le catalogue n'ont d'équivalent. Installez-en un dans la bibliothèque de sons, ou utilisez un autre son en attendant."
             ),
             EsEs if item.pack_id.is_some() => format!(
-                "Este instrumento es de tipo «{kind}», pero ni esta máquina ni el catálogo tienen un reemplazo similar. Descarga el sonido original o instala uno en la biblioteca de sonidos y vuelve."
+                "{guess}, pero ni esta máquina ni el catálogo tienen un reemplazo similar. Descarga el sonido original o instala uno en la biblioteca de sonidos y vuelve."
             ),
             EsEs => format!(
-                "Este instrumento es de tipo «{kind}», pero ni esta máquina ni el catálogo tienen un reemplazo similar. Instala uno en la biblioteca de sonidos o usa otro sonido mientras tanto."
+                "{guess}, pero ni esta máquina ni el catálogo tienen un reemplazo similar. Instala uno en la biblioteca de sonidos o usa otro sonido mientras tanto."
             ),
             PtBr if item.pack_id.is_some() => format!(
-                "Este instrumento é do tipo «{kind}», mas nem esta máquina nem o catálogo têm um substituto semelhante. Baixe o som original ou instale um na biblioteca de sons e volte."
+                "{guess}, mas nem esta máquina nem o catálogo têm um substituto semelhante. Baixe o som original ou instale um na biblioteca de sons e volte."
             ),
             PtBr => format!(
-                "Este instrumento é do tipo «{kind}», mas nem esta máquina nem o catálogo têm um substituto semelhante. Instale um na biblioteca de sons ou use outro som por enquanto."
+                "{guess}, mas nem esta máquina nem o catálogo têm um substituto semelhante. Instale um na biblioteca de sons ou use outro som por enquanto."
             ),
             JaJp if item.pack_id.is_some() => format!(
-                "この楽器の種類は「{kind}」ですが、このマシンにもカタログにも同類の代替音源がありません。元の音源をダウンロードするか、音源ライブラリで一件インストールしてから戻ってください。"
+                "{guess}が、このマシンにもカタログにも同類の代替音源がありません。元の音源をダウンロードするか、音源ライブラリで一件インストールしてから戻ってください。"
             ),
             JaJp => format!(
-                "この楽器の種類は「{kind}」ですが、このマシンにもカタログにも同類の代替音源がありません。まず音源ライブラリで一件インストールするか、別の音源で代用してください。"
+                "{guess}が、このマシンにもカタログにも同類の代替音源がありません。まず音源ライブラリで一件インストールするか、別の音源で代用してください。"
             ),
             KoKr if item.pack_id.is_some() => format!(
-                "이 악기의 종류는 “{kind}”이지만, 이 컴퓨터와 카탈로그 모두에 비슷한 대체 음원이 없습니다. 원본 음원을 다운로드하거나 음원 라이브러리에서 하나 설치한 뒤 돌아오세요."
+                "{guess}만, 이 컴퓨터와 카탈로그 모두에 비슷한 대체 음원이 없습니다. 원본 음원을 다운로드하거나 음원 라이브러리에서 하나 설치한 뒤 돌아오세요."
             ),
             KoKr => format!(
-                "이 악기의 종류는 “{kind}”이지만, 이 컴퓨터와 카탈로그 모두에 비슷한 대체 음원이 없습니다. 먼저 음원 라이브러리에서 하나 설치하거나 다른 음원으로 대신하세요."
+                "{guess}만, 이 컴퓨터와 카탈로그 모두에 비슷한 대체 음원이 없습니다. 먼저 음원 라이브러리에서 하나 설치하거나 다른 음원으로 대신하세요."
             ),
             RuRu if item.pack_id.is_some() => format!(
-                "Тип инструмента — «{kind}», но ни на этом компьютере, ни в каталоге нет похожей замены. Скачайте исходный звук или установите звук в библиотеке и вернитесь."
+                "{guess}, но ни на этом компьютере, ни в каталоге нет похожей замены. Скачайте исходный звук или установите звук в библиотеке и вернитесь."
             ),
             RuRu => format!(
-                "Тип инструмента — «{kind}», но ни на этом компьютере, ни в каталоге нет похожей замены. Сначала установите звук в библиотеке или используйте другой звук."
+                "{guess}, но ни на этом компьютере, ни в каталоге нет похожей замены. Сначала установите звук в библиотеке или используйте другой звук."
             ),
             DeDe if item.pack_id.is_some() => format!(
-                "Dieses Instrument ist vom Typ „{kind}“, aber weder dieser Rechner noch der Katalog haben einen ähnlichen Ersatz. Laden Sie den Original-Sound herunter oder installieren Sie einen Sound in der Soundbibliothek und kommen Sie zurück."
+                "{guess}, aber weder dieser Rechner noch der Katalog haben einen ähnlichen Ersatz. Laden Sie den Original-Sound herunter oder installieren Sie einen Sound in der Soundbibliothek und kommen Sie zurück."
             ),
             DeDe => format!(
-                "Dieses Instrument ist vom Typ „{kind}“, aber weder dieser Rechner noch der Katalog haben einen ähnlichen Ersatz. Installieren Sie zuerst einen Sound in der Soundbibliothek oder verwenden Sie vorerst einen anderen Sound."
+                "{guess}, aber weder dieser Rechner noch der Katalog haben einen ähnlichen Ersatz. Installieren Sie zuerst einen Sound in der Soundbibliothek oder verwenden Sie vorerst einen anderen Sound."
             ),
         };
     }
     if installed == 0 {
-        return crate::l9!(lang; format!("认作「{kind}」。同类音源本机还没装，选一件下载后就能立刻换上。"); format!( "Recognized as “{kind}”. No similar sound is installed yet; pick one to download and it will be swapped in immediately." ); format!( "Reconnu comme « {kind} ». Aucun son similaire n'est encore installé ; choisissez-en un à télécharger et il sera remplacé immédiatement." ); format!( "Reconocido como «{kind}». Aún no hay ningún sonido similar instalado; elige uno para descargar y se cambiará al instante." ); format!( "Reconhecido como «{kind}». Ainda não há nenhum som semelhante instalado; escolha um para baixar e ele será trocado na hora." ); format!( "「{kind}」と認識しました。同類の音源はまだインストールされていません。ダウンロードするものを選ぶと、すぐに差し替えられます。" ); format!( "“{kind}”으로 인식했습니다. 비슷한 음원이 아직 설치되어 있지 않습니다. 다운로드할 항목을 고르면 바로 교체됩니다." ); format!( "Определено как «{kind}». Похожий звук ещё не установлен; выберите звук для загрузки, и он сразу будет заменён." ); format!( "Erkannt als „{kind}“. Ein ähnlicher Sound ist noch nicht installiert; wählen Sie einen zum Herunterladen aus, und er wird sofort ausgetauscht." ));
+        return crate::l9!(lang; format!("{guess}。同类音源本机还没装，选一件下载后就能立刻换上。"); format!( "{guess}. No similar sound is installed yet; pick one to download and it will be swapped in immediately." ); format!( "{guess}. Aucun son similaire n'est encore installé ; choisissez-en un à télécharger et il sera remplacé immédiatement." ); format!( "{guess}. Aún no hay ningún sonido similar instalado; elige uno para descargar y se cambiará al instante." ); format!( "{guess}. Ainda não há nenhum som semelhante instalado; escolha um para baixar e ele será trocado na hora." ); format!( "{guess}。同類の音源はまだインストールされていません。ダウンロードするものを選ぶと、すぐに差し替えられます。" ); format!( "{guess}. 비슷한 음원이 아직 설치되어 있지 않습니다. 다운로드할 항목을 고르면 바로 교체됩니다." ); format!( "{guess}. Похожий звук ещё не установлен; выберите звук для загрузки, и он сразу будет заменён." ); format!( "{guess}. Ein ähnlicher Sound ist noch nicht installiert; wählen Sie einen zum Herunterladen aus, und er wird sofort ausgetauscht." ));
     }
-    crate::l9!(lang; format!( "认作「{kind}」。{} 件同类候选里有 {installed} 件都在这台机器上，点一下立刻换上。", item.suggestions.len() ); format!( "Recognized as “{kind}”. {installed} of {} similar candidates are already on this machine; tap one to swap immediately.", item.suggestions.len() ); format!( "Reconnu comme « {kind} ». {installed} des {} candidats similaires sont déjà sur cette machine ; cliquez pour remplacer immédiatement.", item.suggestions.len() ); format!( "Reconocido como «{kind}». {installed} de {} candidatos similares ya están en esta máquina; pulsa uno para cambiar al instante.", item.suggestions.len() ); format!( "Reconhecido como «{kind}». {installed} de {} candidatos semelhantes já estão nesta máquina; toque em um para trocar na hora.", item.suggestions.len() ); format!( "「{kind}」と認識しました。同類候補 {} 件のうち {installed} 件がこのマシンにあります。選ぶとすぐに差し替えます。", item.suggestions.len() ); format!( "“{kind}”으로 인식했습니다. 비슷한 후보 {}개 중 {installed}개가 이 컴퓨터에 있습니다. 하나를 선택하면 바로 교체됩니다.", item.suggestions.len() ); format!( "Определено как «{kind}». {installed} из {} похожих кандидатов уже на этом компьютере; нажмите, чтобы сразу заменить.", item.suggestions.len() ); format!( "Erkannt als „{kind}“. {installed} von {} ähnlichen Kandidaten sind bereits auf diesem Rechner; tippen Sie einen an, um sofort zu tauschen.", item.suggestions.len() ))
+    crate::l9!(lang; format!( "{guess}。{} 件同类候选里有 {installed} 件都在这台机器上，点一下立刻换上。", item.suggestions.len() ); format!( "{guess}. {installed} of {} similar candidates are already on this machine; tap one to swap immediately.", item.suggestions.len() ); format!( "{guess}. {installed} des {} candidats similaires sont déjà sur cette machine ; cliquez pour remplacer immédiatement.", item.suggestions.len() ); format!( "{guess}. {installed} de {} candidatos similares ya están en esta máquina; pulsa uno para cambiar al instante.", item.suggestions.len() ); format!( "{guess}. {installed} de {} candidatos semelhantes já estão nesta máquina; toque em um para trocar na hora.", item.suggestions.len() ); format!( "{guess}。同類候補 {} 件のうち {installed} 件がこのマシンにあります。選ぶとすぐに差し替えます。", item.suggestions.len() ); format!( "{guess}. 비슷한 후보 {}개 중 {installed}개가 이 컴퓨터에 있습니다. 하나를 선택하면 바로 교체됩니다.", item.suggestions.len() ); format!( "{guess}. {installed} из {} похожих кандидатов уже на этом компьютере; нажмите, чтобы сразу заменить.", item.suggestions.len() ); format!( "{guess}. {installed} von {} ähnlichen Kandidaten sind bereits auf diesem Rechner; tippen Sie einen an, um sofort zu tauschen.", item.suggestions.len() ))
 }
 
 /// 救援面板摘要（空表 / 全部已装 / 部分可换 / 无同类 / 只能去音源管理）。
@@ -47656,12 +47718,44 @@ pub fn publish_missing_sounds_for_project(
     apply_missing_sounds_items(ui, items, project_path)
 }
 
-/// 接线：把"打开工程时发现的缺失"交给救援面板，并接管它的三个动作。
+/// 救援行已解决（换上/重试找回）：把行移出、重播，空了就关面板。
+/// 返回 `true` = 列表已空（面板已关）；通知由调用方按解决方式自己报。
+/// T-FIX-2016042：换上、选本地 SFZ、重试三条腿共用这一处收尾。
+fn resolve_missing_row(
+    ui: &MainWindow,
+    rows: &MissingRows,
+    track_index: i32,
+    focused_before: i32,
+    removed_index: i32,
+) -> bool {
+    rows.borrow_mut()
+        .retain(|item| item.track_index != track_index);
+    let empty = rows.borrow().is_empty();
+    publish_missing_rows(ui, rows);
+    if !empty && focused_before >= 100 {
+        let row = (focused_before - 100) / 10;
+        let cell = (focused_before - 100) % 10;
+        if row > removed_index {
+            ui.invoke_rebase_missing_sounds_focused_row_slot(100 + (row - 1) * 10 + cell);
+        }
+    }
+    if empty {
+        ui.set_missing_sounds_open(false);
+        ui.set_engine_error(SharedString::from(""));
+        ui.invoke_focus_shortcut_layer();
+    }
+    empty
+}
+
+/// 接线：把"打开工程时发现的缺失"交给救援面板，并接管它的全部动作。
+/// T-FIX-2016042：新增"选择本地 SFZ"与"重试"两条腿（文件选择走既有的
+/// `FilePicker`，重试走既有的 `collect_from_specs` 轻量重扫）。
 pub fn wire_missing_sounds_dialog(
     ui: &MainWindow,
     port: Rc<UndoPort>,
     items: Vec<crate::missing_sounds::MissingSound>,
     project_path: Option<&std::path::Path>,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
 ) {
     let rows: MissingRows = Rc::new(RefCell::new(items));
     publish_missing_rows(ui, &rows);
@@ -47728,22 +47822,13 @@ pub fn wire_missing_sounds_dialog(
             if !swap_track_sampler(&ui, &port, row.track_index, path.as_str(), name.as_str()) {
                 return;
             }
-            let focused_before = ui.get_missing_sounds_focused_control();
-            rows.borrow_mut()
-                .retain(|item| item.track_index != row.track_index);
-            let empty = rows.borrow().is_empty();
-            publish_missing_rows(&ui, &rows);
-            if !empty && focused_before >= 100 {
-                let row = (focused_before - 100) / 10;
-                let cell = (focused_before - 100) % 10;
-                if row > index {
-                    ui.invoke_rebase_missing_sounds_focused_row_slot(100 + (row - 1) * 10 + cell);
-                }
-            }
-            if empty {
-                ui.set_missing_sounds_open(false);
-                ui.set_engine_error(SharedString::from(""));
-                ui.invoke_focus_shortcut_layer();
+            if resolve_missing_row(
+                &ui,
+                &rows,
+                row.track_index,
+                ui.get_missing_sounds_focused_control(),
+                index,
+            ) {
                 report_notice(
                     &ui,
                     &MissingSoundsNotice::AllSwapped.text_in(current_language()),
@@ -47818,6 +47903,191 @@ pub fn wire_missing_sounds_dialog(
                 return;
             }
             open_library_for_browse(&ui);
+        }
+    });
+
+    ui.on_missing_pick_local_sfz({
+        let weak = ui.as_weak();
+        let rows = Rc::clone(&rows);
+        let port = Rc::clone(&port);
+        let picker = Rc::clone(&picker);
+        move |index| {
+            let ui = upgrade_ui!(weak);
+            let row = some_or_return!(
+                rows.borrow()
+                    .get(usize::try_from(index).unwrap_or(usize::MAX))
+                    .cloned()
+            );
+            let request = crate::file_picker::PickerRequest::open("选择 SFZ 音色文件")
+                .with_extensions(["sfz"]);
+            let picked = some_or_return!(picker.choose_open(&request));
+            let picked = picked.to_string_lossy().into_owned();
+            if !commit_sampler_binding(
+                &ui,
+                &port,
+                row.track_index,
+                Some(picked.as_str()),
+                "pick local sfz for missing sound",
+            ) {
+                // 提交错已由 commit 侧报出；这里只补"选的就是原来那条路径"的情形。
+                let same = track_id_at(&ui, row.track_index)
+                    .and_then(|track_id| authoritative_sampler(&port, &track_id))
+                    .is_some_and(|old| {
+                        old.is_some_and(|binding| {
+                            binding.path
+                                == crate::samples::normalize_sampler_path_for_storage(
+                                    picked.as_str(),
+                                )
+                        })
+                    });
+                if same {
+                    report_notice(
+                        &ui,
+                        &MissingSoundsNotice::LocalPickSamePath {
+                            name: missing_file_label(picked.as_str()),
+                        }
+                        .text_in(current_language()),
+                        true,
+                    );
+                }
+                return;
+            }
+            if resolve_missing_row(
+                &ui,
+                &rows,
+                row.track_index,
+                ui.get_missing_sounds_focused_control(),
+                index,
+            ) {
+                report_notice(
+                    &ui,
+                    &MissingSoundsNotice::AllSwapped.text_in(current_language()),
+                    false,
+                );
+            } else {
+                report_notice(
+                    &ui,
+                    &MissingSoundsNotice::SwappedOne {
+                        name: missing_file_label(picked.as_str()),
+                    }
+                    .text_in(current_language()),
+                    false,
+                );
+            }
+        }
+    });
+
+    ui.on_missing_retry({
+        let weak = ui.as_weak();
+        move |index| {
+            let ui = upgrade_ui!(weak);
+            let row = RESCUE_SINK.with(|slot| {
+                slot.try_borrow()
+                    .ok()
+                    .and_then(|guard| guard.as_ref().map(|sink| Rc::clone(&sink.rows)))
+            });
+            let Some(rows) = row else {
+                return;
+            };
+            let row = some_or_return!(
+                rows.borrow()
+                    .get(usize::try_from(index).unwrap_or(usize::MAX))
+                    .cloned()
+            );
+            let project_dir = RESCUE_SINK.with(|slot| {
+                slot.try_borrow().ok().and_then(|guard| {
+                    guard.as_ref().and_then(|sink| {
+                        sink.project_path
+                            .as_deref()
+                            .and_then(std::path::Path::parent)
+                            .map(std::path::Path::to_path_buf)
+                    })
+                })
+            });
+            let spec = crate::missing_sounds::SamplerTrackSpec {
+                track_index: row.track_index,
+                track_name: row.track_name.clone(),
+                sampler_path: row.path.clone(),
+            };
+            let weak_retry = ui.as_weak();
+            let retry_track = row.track_name.clone();
+            // 磁盘重扫放后台线程做；只把 `Send` 的结果带回 UI 线程再合入
+            // （`MissingRows` 是 `Rc`，不能跨线程搬）。
+            let spawn_result = std::thread::Builder::new()
+                .name("yeban-missing-sounds-retry".to_owned())
+                .spawn(move || {
+                    let refreshed =
+                        crate::missing_sounds::collect_from_specs(&[spec], project_dir.as_deref());
+                    let _ = weak_retry.upgrade_in_event_loop(move |ui| {
+                        let rows = RESCUE_SINK.with(|slot| {
+                            slot.try_borrow()
+                                .ok()
+                                .and_then(|guard| guard.as_ref().map(|sink| Rc::clone(&sink.rows)))
+                        });
+                        let Some(rows) = rows else {
+                            return;
+                        };
+                        // 期间行已被换走/删掉 ⇒ 这次重试的结果已过期，直接丢弃。
+                        if !rows
+                            .borrow()
+                            .iter()
+                            .any(|item| item.track_index == row.track_index)
+                        {
+                            return;
+                        }
+                        match refreshed.into_iter().next() {
+                            None => {
+                                let _ = resolve_missing_row(
+                                    &ui,
+                                    &rows,
+                                    row.track_index,
+                                    ui.get_missing_sounds_focused_control(),
+                                    index,
+                                );
+                                report_notice(
+                                    &ui,
+                                    &MissingSoundsNotice::RetryResolved {
+                                        track_name: row.track_name,
+                                    }
+                                    .text_in(current_language()),
+                                    false,
+                                );
+                            }
+                            Some(item) => {
+                                if let Some(slot) = rows
+                                    .borrow_mut()
+                                    .iter_mut()
+                                    .find(|slot| slot.track_index == row.track_index)
+                                {
+                                    *slot = item;
+                                }
+                                publish_missing_rows(&ui, &rows);
+                                report_notice(
+                                    &ui,
+                                    &MissingSoundsNotice::RetryStillMissing {
+                                        track_name: row.track_name,
+                                    }
+                                    .text_in(current_language()),
+                                    true,
+                                );
+                            }
+                        }
+                    });
+                });
+            if let Err(error) = spawn_result {
+                eprintln!("missing-sounds retry thread spawn failed: {error}");
+                report_notice(
+                    &ui,
+                    &format!(
+                        "{} ({error})",
+                        MissingSoundsNotice::RetryStillMissing {
+                            track_name: retry_track,
+                        }
+                        .text_in(current_language())
+                    ),
+                    true,
+                );
+            }
         }
     });
 

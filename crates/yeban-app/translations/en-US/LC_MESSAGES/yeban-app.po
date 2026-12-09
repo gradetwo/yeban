@@ -2278,6 +2278,15 @@ msgstr "Download {}"
 msgid "下载原音源"
 msgstr "Download the original sound"
 
+msgid "选择本地 SFZ"
+msgstr "Choose a local SFZ"
+
+msgid "下载 {} · {}"
+msgstr "Download {} · {}"
+
+msgid "下载原音源 · {}"
+msgstr "Download the original sound · {}"
+
 msgid "忽略，不再提醒"
 msgstr "Ignore, don't remind again"
 

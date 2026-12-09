@@ -795,6 +795,8 @@ export component MainWindow inherits Window {
     in-out property <string> missing-sounds-summary: "";
     in-out property <[string]> missing-track-names: [];
     in-out property <[string]> missing-details: [];
+    in-out property <[string]> missing-paths: [];
+    in-out property <[string]> missing-download-sizes: [];
     in-out property <[string]> missing-reason-details: [];
     in-out property <[string]> missing-hints: [];
     in-out property <[bool]> missing-can-download: [];
@@ -807,6 +809,9 @@ export component MainWindow inherits Window {
     in-out property <[string]> missing-s1-id: [];
     in-out property <[string]> missing-s2-id: [];
     in-out property <[string]> missing-s3-id: [];
+    in-out property <[string]> missing-s1-size: [];
+    in-out property <[string]> missing-s2-size: [];
+    in-out property <[string]> missing-s3-size: [];
     in-out property <[bool]> missing-s1-installed: [];
     in-out property <[bool]> missing-s2-installed: [];
     in-out property <[bool]> missing-s3-installed: [];
@@ -1438,6 +1443,8 @@ export component MainWindow inherits Window {
     callback sound-library-cancel-pack-download(string);
     callback sound-library-use-pack(string);
     callback missing-swap-suggested(int, string, string);
+    callback missing-pick-local-sfz(int);
+    callback missing-retry(int);
     callback missing-download-original(int);
     callback missing-browse-library(int);
     callback missing-copy-reasons(int);
@@ -4271,6 +4278,8 @@ export component MainWindow inherits Window {
             height: root.height;
             track-names: root.missing-track-names;
             details: root.missing-details;
+            paths: root.missing-paths;
+            download-sizes: root.missing-download-sizes;
             reason-details: root.missing-reason-details;
             hints: root.missing-hints;
             can-download: root.missing-can-download;
@@ -4278,18 +4287,23 @@ export component MainWindow inherits Window {
             s1-path: root.missing-s1-path;
             s1-id: root.missing-s1-id;
             s1-installed: root.missing-s1-installed;
+            s1-size: root.missing-s1-size;
             s2-name: root.missing-s2-name;
             s2-path: root.missing-s2-path;
             s2-id: root.missing-s2-id;
             s2-installed: root.missing-s2-installed;
+            s2-size: root.missing-s2-size;
             s3-name: root.missing-s3-name;
             s3-path: root.missing-s3-path;
             s3-id: root.missing-s3-id;
             s3-installed: root.missing-s3-installed;
+            s3-size: root.missing-s3-size;
             summary: root.missing-sounds-summary;
             close => { root.missing-close(); }
             dismiss => { root.missing-dismiss(); }
             swap-suggested(row, path, name) => { root.missing-swap-suggested(row, path, name); }
+            pick-local-sfz(row) => { root.missing-pick-local-sfz(row); }
+            retry(row) => { root.missing-retry(row); }
             open-pack(r, id, name) => { root.missing-open-pack(r, id, name); }
             download-original(row) => { root.missing-download-original(row); }
             browse-library(row) => { root.missing-browse-library(row); }

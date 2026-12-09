@@ -2272,6 +2272,15 @@ msgstr "{} herunterladen"
 msgid "下载原音源"
 msgstr "Original-Sound herunterladen"
 
+msgid "选择本地 SFZ"
+msgstr "Lokale SFZ wählen"
+
+msgid "下载 {} · {}"
+msgstr "{} herunterladen · {}"
+
+msgid "下载原音源 · {}"
+msgstr "Original-Sound herunterladen · {}"
+
 msgid "忽略，不再提醒"
 msgstr "Ignorieren, nicht mehr erinnern"
 

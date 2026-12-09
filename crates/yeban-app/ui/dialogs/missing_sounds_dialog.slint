@@ -8,6 +8,7 @@ component CandidateButton inherits Rectangle {
     in property <string> pack-id: "";
     in property <string> path: "";
     in property <bool> installed: true;
+    in property <string> size: "";
     in property <int> pending-focus-slot: -1;
 
     callback swap(int, string, string);
@@ -34,7 +35,7 @@ component CandidateButton inherits Rectangle {
     accessible-role: button;
     property <string> id-suffix: "-" + row-index + "-" + slot;
     accessible-id: "missing-sounds-candidate" + self.id-suffix;
-    accessible-label: installed ? @tr("换成 {}", root.name) : @tr("下载 {}", root.name);
+    accessible-label: root.installed ? @tr("换成 {}", root.name) : (root.size == "" ? @tr("下载 {}", root.name) : @tr("下载 {} · {}", root.name, root.size));
     accessible-action-default => { root.activate(); }
 
     candidate-focus := FocusScope {
@@ -72,7 +73,7 @@ component CandidateButton inherits Rectangle {
         y: 0;
         width: parent.width - 16px;
         height: parent.height;
-        text: root.installed ? @tr("换成 {}", root.name) : @tr("下载 {}", root.name);
+        text: root.installed ? @tr("换成 {}", root.name) : (root.size == "" ? @tr("下载 {}", root.name) : @tr("下载 {} · {}", root.name, root.size));
         color: root.installed ? Tokens.ink-1 : Tokens.gold-bright;
         font-size: Tokens.font-size-xs;
         horizontal-alignment: center;
@@ -91,6 +92,8 @@ component CandidateButton inherits Rectangle {
 export component MissingSoundsDialog inherits Rectangle {
     in property <[string]> track-names;
     in property <[string]> details;
+    in property <[string]> paths;
+    in property <[string]> download-sizes;
     in property <[string]> reason-details;
     in property <[string]> hints;
     in property <[bool]> can-download;
@@ -98,19 +101,24 @@ export component MissingSoundsDialog inherits Rectangle {
     in property <[string]> s1-path;
     in property <[string]> s1-id;
     in property <[bool]> s1-installed;
+    in property <[string]> s1-size;
     in property <[string]> s2-name;
     in property <[string]> s2-path;
     in property <[string]> s2-id;
     in property <[bool]> s2-installed;
+    in property <[string]> s2-size;
     in property <[string]> s3-name;
     in property <[string]> s3-path;
     in property <[string]> s3-id;
     in property <[bool]> s3-installed;
+    in property <[string]> s3-size;
     in property <string> summary: "";
 
     callback close();
     callback dismiss();
     callback swap-suggested(int, string, string);
+    callback pick-local-sfz(int);
+    callback retry(int);
     callback open-pack(int, string, string);
     callback download-original(int);
     callback browse-library(int);
@@ -118,7 +126,7 @@ export component MissingSoundsDialog inherits Rectangle {
 
     in property <int> row-count: 0;
     property <length> panel-w: Math.min(760px, root.width - 32px);
-    property <length> panel-h: Math.min(Math.min(520px, root.height - 24px), Math.max(240px, 84px + row-count * 102px + 56px));
+    property <length> panel-h: Math.min(Math.min(520px, root.height - 24px), Math.max(240px, 84px + row-count * 146px + 56px));
 
 
     background: Tokens.mask-black.with-alpha(0.66);
@@ -269,13 +277,13 @@ export component MissingSoundsDialog inherits Rectangle {
                 y: 84px;
                 width: parent.width - 2 * Tokens.space-4;
                 height: Math.max(0px, parent.height - 84px - 52px);
-                content-height: row-count * 102px + 4px;
+                content-height: row-count * 146px + 4px;
 
                 for row-title[i] in root.track-names : Rectangle {
                     x: 2px;
-                    y: i * 102px + 2px;
+                    y: i * 146px + 2px;
                     width: parent.width - 4px;
-                    height: 96px;
+                    height: 140px;
                     background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
                     border-radius: Tokens.radius-md;
                     border-width: 1px;
@@ -328,9 +336,20 @@ export component MissingSoundsDialog inherits Rectangle {
                             }
                         }
 
-                        if root.reason-details[i] != "" : UiText {
+                        UiText {
                             x: Tokens.space-4;
                             y: 25px;
+                            width: parent.width - 2 * Tokens.space-4 - 80px;
+                            height: 14px;
+                            text: root.paths[i];
+                            color: Tokens.ink-1;
+                            font-size: Tokens.font-size-xs;
+                            overflow: elide;
+                        }
+
+                        if root.reason-details[i] != "" : UiText {
+                            x: Tokens.space-4;
+                            y: 42px;
                             width: parent.width - 2 * Tokens.space-4 - 80px;
                             height: 14px;
                             text: root.reason-details[i];
@@ -341,7 +360,7 @@ export component MissingSoundsDialog inherits Rectangle {
 
                         UiText {
                             x: Tokens.space-4;
-                            y: 41px;
+                            y: 59px;
                             width: parent.width - 2 * Tokens.space-4;
                             height: 14px;
                             text: root.hints[i];
@@ -352,7 +371,7 @@ export component MissingSoundsDialog inherits Rectangle {
 
                         HorizontalLayout {
                             x: Tokens.space-4;
-                            y: 58px;
+                            y: 76px;
                             height: 26px;
                             spacing: 6px;
 
@@ -363,6 +382,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 pack-id: root.s1-id[i];
                                 path: root.s1-path[i];
                                 installed: root.s1-installed[i];
+                                size: root.s1-size[i];
                                 pending-focus-slot: root.pending-focus-slot;
                                 swap(r, p, n) => { if (root.focused-row-slot >= 100 + i * 10 && root.focused-row-slot < 100 + (i + 1) * 10) { root.focus-first-control(); } root.swap-suggested(r, p, n); }
                                 open-pack(r, id, n) => { root.open-pack(r, id, n); }
@@ -377,6 +397,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 pack-id: root.s2-id[i];
                                 path: root.s2-path[i];
                                 installed: root.s2-installed[i];
+                                size: root.s2-size[i];
                                 pending-focus-slot: root.pending-focus-slot;
                                 swap(r, p, n) => { if (root.focused-row-slot >= 100 + i * 10 && root.focused-row-slot < 100 + (i + 1) * 10) { root.focus-first-control(); } root.swap-suggested(r, p, n); }
                                 open-pack(r, id, n) => { root.open-pack(r, id, n); }
@@ -391,6 +412,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 pack-id: root.s3-id[i];
                                 path: root.s3-path[i];
                                 installed: root.s3-installed[i];
+                                size: root.s3-size[i];
                                 pending-focus-slot: root.pending-focus-slot;
                                 swap(r, p, n) => { if (root.focused-row-slot >= 100 + i * 10 && root.focused-row-slot < 100 + (i + 1) * 10) { root.focus-first-control(); } root.swap-suggested(r, p, n); }
                                 open-pack(r, id, n) => { root.open-pack(r, id, n); }
@@ -399,7 +421,7 @@ export component MissingSoundsDialog inherits Rectangle {
                             }
 
                             if root.can-download[i] : Rectangle {
-                                width: 104px;
+                                width: root.download-sizes[i] == "" ? 104px : 168px;
                                 height: 26px;
                                 background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                                 border-radius: Tokens.radius-sm;
@@ -408,7 +430,7 @@ export component MissingSoundsDialog inherits Rectangle {
                                 accessible-role: button;
                                 property <string> row-suffix: "-" + i;
                                 accessible-id: "missing-sounds-download-original" + self.row-suffix;
-                                accessible-label: @tr("下载原音源");
+                                accessible-label: root.download-sizes[i] == "" ? @tr("下载原音源") : @tr("下载原音源 · {}", root.download-sizes[i]);
                                 accessible-action-default => { root.download-original(i); }
 
                                 download-original-focus := FocusScope {
@@ -434,12 +456,13 @@ export component MissingSoundsDialog inherits Rectangle {
                                     y: 0;
                                     width: parent.width - 8px;
                                     height: parent.height;
-                                    text: @tr("下载原音源");
+                                    text: root.download-sizes[i] == "" ? @tr("下载原音源") : @tr("下载原音源 · {}", root.download-sizes[i]);
                                     color: Tokens.gold-bright;
                                     font-size: Tokens.font-size-xs;
                                     wrap: word-wrap;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
+                                    overflow: elide;
                                 }
                                 TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
@@ -497,6 +520,115 @@ export component MissingSoundsDialog inherits Rectangle {
                                     width: parent.width;
                                     height: parent.height;
                                     clicked => { root.browse-library(i); }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            x: Tokens.space-4;
+                            y: 108px;
+                            height: 26px;
+                            spacing: 6px;
+
+                            Rectangle {
+                                width: 110px;
+                                height: 26px;
+                                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                                border-radius: Tokens.radius-sm;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                property <string> row-suffix: "-" + i;
+                                accessible-role: button;
+                                accessible-id: "missing-sounds-pick-local" + self.row-suffix;
+                                accessible-label: @tr("选择本地 SFZ");
+                                accessible-action-default => { root.pick-local-sfz(i); }
+
+                                pick-local-focus := FocusScope {
+                                    x: 0;
+                                    y: 0;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    focus-on-click: false;
+                                    focus-gained(reason) => { root.focused-row-slot = 100 + i * 10 + 6; root.scroll-row-into-view(i); }
+                                    focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 6) { root.focused-row-slot = -1; } }
+                                    key-pressed(event) => {
+                                        if (event.text == Key.Return || event.text == Key.Space) {
+                                            root.pick-local-sfz(i);
+                                            accept
+                                        } else {
+                                            reject
+                                        }
+                                    }
+                                }
+
+                                UiText {
+                                    x: 4px;
+                                    y: 0;
+                                    width: parent.width - 8px;
+                                    height: parent.height;
+                                    text: @tr("选择本地 SFZ");
+                                    color: Tokens.ink-1;
+                                    font-size: Tokens.font-size-xs;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { root.pick-local-sfz(i); }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 64px;
+                                height: 26px;
+                                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                                border-radius: Tokens.radius-sm;
+                                border-width: 1px;
+                                border-color: Tokens.line;
+                                property <string> row-suffix: "-" + i;
+                                accessible-role: button;
+                                accessible-id: "missing-sounds-retry" + self.row-suffix;
+                                accessible-label: @tr("重试");
+                                accessible-action-default => { root.retry(i); }
+
+                                retry-focus := FocusScope {
+                                    x: 0;
+                                    y: 0;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    focus-on-click: false;
+                                    focus-gained(reason) => { root.focused-row-slot = 100 + i * 10 + 7; root.scroll-row-into-view(i); }
+                                    focus-lost(reason) => { if (root.focused-row-slot == 100 + i * 10 + 7) { root.focused-row-slot = -1; } }
+                                    key-pressed(event) => {
+                                        if (event.text == Key.Return || event.text == Key.Space) {
+                                            root.retry(i);
+                                            accept
+                                        } else {
+                                            reject
+                                        }
+                                    }
+                                }
+
+                                UiText {
+                                    x: 4px;
+                                    y: 0;
+                                    width: parent.width - 8px;
+                                    height: parent.height;
+                                    text: @tr("重试");
+                                    color: Tokens.ink-1;
+                                    font-size: Tokens.font-size-xs;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { root.retry(i); }
                                 }
                             }
                         }
@@ -628,15 +760,15 @@ export component MissingSoundsDialog inherits Rectangle {
     out property <length> row-scroll-y: row-scroll.content-y;
 
     function scroll-row-into-view(row: int) {
-        if (row * 102px + 2px < -row-scroll.content-y) {
+        if (row * 146px + 2px < -row-scroll.content-y) {
             row-scroll.content-y = Math.max(
                 Math.min(0px, row-scroll.height - row-scroll.content-height),
-                Math.min(0px, -(row * 102px + 2px))
+                Math.min(0px, -(row * 146px + 2px))
             );
-        } else if (row * 102px + 98px > -row-scroll.content-y + row-scroll.height) {
+        } else if (row * 146px + 142px > -row-scroll.content-y + row-scroll.height) {
             row-scroll.content-y = Math.max(
                 Math.min(0px, row-scroll.height - row-scroll.content-height),
-                Math.min(0px, -(row * 102px + 98px - row-scroll.height))
+                Math.min(0px, -(row * 146px + 142px - row-scroll.height))
             );
         }
     }

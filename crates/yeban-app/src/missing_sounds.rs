@@ -21,6 +21,10 @@ pub struct MissingSound {
     pub pack_id: Option<String>,
     /// 能对上内置清单时：显示名。
     pub pack_name: Option<String>,
+    /// 能对上内置清单时：原包的全部文件字节数（`BuiltinSound.total_bytes`；
+    /// `None` = 对不上清单、`Some(0)` = 清单没登记大小）。
+    /// T-FIX-2016042：「下载原音源」按钮要在弹窗里显示这个包的大小。
+    pub pack_total_bytes: Option<u64>,
     /// 这条轨**大概是哪种乐器**（按轨名与路径推，见 [`infer_kind`]）。
     pub kind: Kind,
     /// 可以一键换上的同类音源（至多 3 件；空 = 清单里连同类都没有）。
@@ -193,6 +197,9 @@ pub struct Suggestion {
     pub path: String,
     /// 本地是否已经有了（`true` = 点了立刻能响；`false` = 还要先下载）。
     pub installed: bool,
+    /// 清单登记的全部文件字节数（`BuiltinSound.total_bytes`；`0` = 未知）。
+    /// T-FIX-2016042：下载建议要在弹窗里显示大小，数据从这里来。
+    pub total_bytes: u64,
 }
 
 /// 按轨名 + 路径猜乐器大类。
@@ -335,6 +342,7 @@ fn suggest_with_index(
                     name: sound.name.clone(),
                     path,
                     installed,
+                    total_bytes: sound.total_bytes,
                 },
                 sound.total_bytes,
             ))
@@ -689,11 +697,15 @@ pub fn collect_from_specs(
             Ok(sfz_path) if sfz_path.is_file() && missing_samples.is_empty() => continue,
             _ => {}
         }
-        let (pack_id, pack_name) = catalog
+        let (pack_id, pack_name, pack_total_bytes) = catalog
             .as_ref()
             .and_then(|sounds| match_by_path(sounds, &spec.sampler_path))
-            .map_or((None, None), |sound| {
-                (Some(sound.id.clone()), Some(sound.name.clone()))
+            .map_or((None, None, None), |sound| {
+                (
+                    Some(sound.id.clone()),
+                    Some(sound.name.clone()),
+                    Some(sound.total_bytes),
+                )
             });
         let kind = infer_kind(&spec.track_name, &spec.sampler_path);
         let suggestions = catalog.as_ref().map_or_else(Vec::new, |sounds| {
@@ -713,6 +725,7 @@ pub fn collect_from_specs(
             missing_samples,
             pack_id,
             pack_name,
+            pack_total_bytes,
             kind,
             suggestions,
         });

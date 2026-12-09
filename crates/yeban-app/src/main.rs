@@ -1177,6 +1177,7 @@ fn run_gui(
         Rc::clone(&undo_port),
         missing_sounds,
         project_path.as_deref(),
+        Rc::new(yeban_app::file_picker::NativeFilePicker),
     );
     if rescue_download_env {
         if let Some((pack_id, pack_name)) = rescue_first_pack {
