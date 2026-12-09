@@ -513,21 +513,37 @@ pub fn build_chooser_rows(
     build_chooser_rows_matching(entries, lang, "")
 }
 
+fn entry_matches_lower(
+    entry: &TemplateEntry,
+    lang: crate::cli::Language,
+    needle_lower: &str,
+) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    let group_label = entry.source.group_label_for(lang);
+    if crate::bridge::contains_case_insensitive(group_label, needle_lower)
+        || crate::bridge::contains_case_insensitive(&entry.style, needle_lower)
+        || crate::bridge::contains_case_insensitive(&entry.substyle, needle_lower)
+        || crate::bridge::contains_case_insensitive(&entry.name, needle_lower)
+    {
+        return true;
+    }
+    if needle_lower.contains(' ') {
+        let haystack = format!(
+            "{} {} {} {}",
+            group_label, entry.style, entry.substyle, entry.name
+        );
+        return crate::bridge::contains_case_insensitive(&haystack, needle_lower);
+    }
+    false
+}
+
 /// 一条模板是否命中搜索串（T-FIX-293：选择器按来源 / 曲风 / 子曲风 / 模板名过滤）。
 #[must_use]
 pub fn entry_matches_query(entry: &TemplateEntry, lang: crate::cli::Language, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    if query.is_empty() {
-        return true;
-    }
-    let haystack = format!(
-        "{} {} {} {}",
-        entry.source.group_label_for(lang),
-        entry.style,
-        entry.substyle,
-        entry.name
-    );
-    haystack.to_lowercase().contains(&query)
+    let needle = query.trim().to_lowercase();
+    entry_matches_lower(entry, lang, &needle)
 }
 
 /// 把模板清单摊平成选择器的分组列表行模型（带搜索过滤；T-FIX-293）。
@@ -537,12 +553,13 @@ pub fn build_chooser_rows_matching(
     lang: crate::cli::Language,
     query: &str,
 ) -> Vec<ChooserRow> {
+    let needle = query.trim().to_lowercase();
     let mut rows = Vec::new();
     let mut current_source: Option<TemplateSource> = None;
     let mut current_style: Option<(TemplateSource, &str)> = None;
     let mut current_substyle: Option<(TemplateSource, &str, &str)> = None;
     for (index, entry) in entries.iter().enumerate() {
-        if !entry_matches_query(entry, lang, query) {
+        if !entry_matches_lower(entry, lang, &needle) {
             continue;
         }
         if current_source != Some(entry.source) {

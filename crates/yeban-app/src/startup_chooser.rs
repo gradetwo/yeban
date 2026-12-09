@@ -1213,11 +1213,24 @@ fn header(kind: ChooserRowKind, label: String) -> ChooserRow {
     }
 }
 
-/// 搜索串的子串匹配（T-FIX-293）：空串命中全部；非空时不区分大小写、子串匹配。
+/// 搜索串的子串匹配（T-FIX-293）：`needle_lower` 为空命中全部；非空时零分配逐字段匹配，
+/// 仅当查询含空格且单字段未命中时回退拼接匹配以保持跨字段子串语义。
 #[must_use]
-fn query_matches(haystack: &str, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    query.is_empty() || haystack.to_lowercase().contains(&query)
+fn fields_match_lower(fields: &[&str], needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if fields
+        .iter()
+        .any(|field| crate::bridge::contains_case_insensitive(field, needle_lower))
+    {
+        return true;
+    }
+    if needle_lower.contains(' ') {
+        let joined = fields.join(" ");
+        return crate::bridge::contains_case_insensitive(&joined, needle_lower);
+    }
+    false
 }
 
 /// 「最近」分类的行模型：一条一工程，副文字 = 路径 + 相对时间；
@@ -1234,10 +1247,14 @@ pub fn recent_rows_matching(
     now_ms: u64,
     query: &str,
 ) -> Vec<ChooserRow> {
+    let needle = query.trim().to_lowercase();
     let mut rows = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        if !query_matches(&format!("{} {}", entry.name, entry.path.display()), query) {
-            continue;
+        if !needle.is_empty() {
+            let path_cow = entry.path.to_string_lossy();
+            if !fields_match_lower(&[entry.name.as_str(), path_cow.as_ref()], &needle) {
+                continue;
+            }
         }
         let detail = if entry.exists {
             format!(
@@ -1291,11 +1308,12 @@ pub fn demo_rows_matching_with_blocked(
     lang: Language,
     query: &str,
 ) -> Vec<ChooserRow> {
-    let mut rows = demo_rows_matching_entries(entries, lang, query);
+    let needle = query.trim().to_lowercase();
+    let mut rows = demo_rows_matching_entries_lower(entries, lang, &needle);
     for blocked_entry in blocked {
-        if !query_matches(
-            &format!("{} {}", blocked_entry.label, blocked_entry.reason),
-            query,
+        if !fields_match_lower(
+            &[blocked_entry.label.as_str(), blocked_entry.reason.as_str()],
+            &needle,
         ) {
             continue;
         }
@@ -1341,20 +1359,16 @@ pub fn demo_rows_matching_with_blocked(
     rows
 }
 
-fn demo_rows_matching_entries(
+fn demo_rows_matching_entries_lower(
     entries: &[DemoEntry],
     lang: Language,
-    query: &str,
+    needle: &str,
 ) -> Vec<ChooserRow> {
     let mut rows = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        if !query_matches(
-            &format!(
-                "{} {}",
-                entry.title,
-                entry.genre.clone().unwrap_or_default()
-            ),
-            query,
+        if !fields_match_lower(
+            &[entry.title.as_str(), entry.genre.as_deref().unwrap_or("")],
+            needle,
         ) {
             continue;
         }

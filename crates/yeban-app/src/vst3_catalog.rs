@@ -180,13 +180,13 @@ impl Catalog {
         self.plugins
             .iter()
             .filter(|entry| {
-                entry.name.to_lowercase().contains(&needle)
-                    || entry.developer.to_lowercase().contains(&needle)
-                    || entry.category.to_lowercase().contains(&needle)
+                crate::bridge::contains_case_insensitive(&entry.name, &needle)
+                    || crate::bridge::contains_case_insensitive(&entry.developer, &needle)
+                    || crate::bridge::contains_case_insensitive(&entry.category, &needle)
                     || entry
                         .tags
                         .iter()
-                        .any(|tag| tag.to_lowercase().contains(&needle))
+                        .any(|tag| crate::bridge::contains_case_insensitive(tag, &needle))
             })
             .collect()
     }

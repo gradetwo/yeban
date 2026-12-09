@@ -1311,10 +1311,10 @@ where
         .iter()
         .filter(|pack| {
             if !needle.is_empty()
-                && !pack.id.to_lowercase().contains(&needle)
-                && !pack.name.to_lowercase().contains(&needle)
-                && !pack.version.to_lowercase().contains(&needle)
-                && !pack.description.to_lowercase().contains(&needle)
+                && !crate::bridge::contains_case_insensitive(&pack.id, &needle)
+                && !crate::bridge::contains_case_insensitive(&pack.name, &needle)
+                && !crate::bridge::contains_case_insensitive(&pack.version, &needle)
+                && !crate::bridge::contains_case_insensitive(&pack.description, &needle)
             {
                 return false;
             }

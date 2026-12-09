@@ -338,34 +338,56 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
         ui.get_piano_roll_grid_height(),
         crate::bridge::NOTE_BLOCK_HEIGHT_PX,
     );
-    let selected_ulids: Vec<String> = {
+    let single_selected_ulid: Option<slint::SharedString> = {
         use slint::Model as _;
-        ui.get_selected_ulids()
-            .iter()
-            .map(|id| id.to_string())
-            .collect()
-    };
-    let selected_set: Option<std::collections::HashSet<&str>> =
-        (selected_ulids.len() > 16).then(|| selected_ulids.iter().map(String::as_str).collect());
-    let is_selected = |id: &str| -> bool {
-        if let Some(ref set) = selected_set {
-            set.contains(id)
+        let selected_model = ui.get_selected_ulids();
+        let selected_count = selected_model.row_count();
+        let single = if selected_count == 1 {
+            selected_model.row_data(0)
         } else {
-            selected_ulids.iter().any(|s| s.as_str() == id)
+            None
+        };
+        if selected_count == 0 {
+            let cur_note_sel = ui.get_note_selected();
+            let all_false =
+                cur_note_sel.row_count() == indices.len() && cur_note_sel.iter().all(|flag| !flag);
+            if !all_false {
+                let flags = vec![false; indices.len()];
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
+        } else if selected_count > 16 {
+            let selected_set: std::collections::HashSet<slint::SharedString> =
+                selected_model.iter().collect();
+            if !update_model_in_place(
+                &ui.get_note_selected(),
+                &indices,
+                |c, &idx| *c == selected_set.contains(view.notes[idx].id.as_str()),
+                |&idx| selected_set.contains(view.notes[idx].id.as_str()),
+            ) {
+                let flags: Vec<bool> = indices
+                    .iter()
+                    .map(|&idx| selected_set.contains(view.notes[idx].id.as_str()))
+                    .collect();
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
+        } else {
+            let selected_ulids: Vec<slint::SharedString> = selected_model.iter().collect();
+            let is_selected = |id: &str| selected_ulids.iter().any(|s| s.as_str() == id);
+            if !update_model_in_place(
+                &ui.get_note_selected(),
+                &indices,
+                |c, &idx| *c == is_selected(view.notes[idx].id.as_str()),
+                |&idx| is_selected(view.notes[idx].id.as_str()),
+            ) {
+                let flags: Vec<bool> = indices
+                    .iter()
+                    .map(|&idx| is_selected(view.notes[idx].id.as_str()))
+                    .collect();
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
         }
+        single
     };
-    if !update_model_in_place(
-        &ui.get_note_selected(),
-        &indices,
-        |c, &idx| *c == is_selected(view.notes[idx].id.as_str()),
-        |&idx| is_selected(view.notes[idx].id.as_str()),
-    ) {
-        let flags: Vec<bool> = indices
-            .iter()
-            .map(|&idx| is_selected(view.notes[idx].id.as_str()))
-            .collect();
-        ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
-    }
     let prev_scroll_x = ui.get_roll_scroll_x();
     let scroll_dx = left - prev_scroll_x.max(0.0);
     set_val_if_changed(prev_scroll_x.to_bits(), scroll_x.to_bits(), |_| {
@@ -438,7 +460,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .collect();
         ui.set_note_velocities(lengths(&vals));
     }
-    let text = selected_velocity_number_text(view, &selected_ulids);
+    let text = selected_velocity_number_text(view, single_selected_ulid.as_deref());
     if ui.get_velocity_number_text().as_str() != text {
         ui.set_velocity_number_text(text.into());
     }
@@ -503,13 +525,13 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
 }
 
 /// 力度数值框应显示的文本：唯一选中音符的**权威**力度（0–127）。
-fn selected_velocity_number_text(view: &ViewState, selected_ulids: &[String]) -> String {
-    if selected_ulids.len() != 1 {
+fn selected_velocity_number_text(view: &ViewState, single_selected: Option<&str>) -> String {
+    let Some(selected) = single_selected else {
         return String::new();
-    }
+    };
     view.notes
         .iter()
-        .find(|note| note.id == selected_ulids[0])
+        .find(|note| note.id == selected)
         .map(|note| note.velocity.to_string())
         .unwrap_or_default()
 }
@@ -14680,20 +14702,16 @@ pub fn apply_proposal_drawer(
 pub fn clip_marquee_hits(view: &ViewState, x1: f32, y1: f32, x2: f32, y2: f32) -> Vec<String> {
     let (rx0, rx1) = (x1.min(x2), x1.max(x2));
     let (ry0, ry1) = (y1.min(y2), y1.max(y2));
-    let ys = view.track_ys();
-    let heights = view.track_heights();
     view.clips
         .iter()
         .filter(|clip| {
-            let (Some(&top), Some(&height)) =
-                (ys.get(clip.track_index), heights.get(clip.track_index))
-            else {
+            let Some(track) = view.tracks.get(clip.track_index) else {
                 return false;
             };
             let bx0 = clip.x.max(0.0);
             let bx1 = bx0 + clip.width.max(12.0);
-            let by0 = top + 4.0;
-            let by1 = by0 + (height - 8.0).max(52.0);
+            let by0 = track.y + 4.0;
+            let by1 = by0 + (track.height - 8.0).max(52.0);
             bx0 < rx1 && rx0 < bx1 && by0 < ry1 && ry0 < by1
         })
         .map(|clip| clip.placement_id.clone())
@@ -27047,22 +27065,7 @@ fn builtin_pack_usable(pack_id: &str) -> bool {
 
 /// 大小写不敏感子串匹配（ASCII 路径零堆分配，非 ASCII 回退 `to_lowercase`）。
 fn contains_case_insensitive(haystack: &str, needle_lower: &str) -> bool {
-    if needle_lower.is_empty() {
-        return true;
-    }
-    if haystack.is_ascii() && needle_lower.is_ascii() {
-        let h = haystack.as_bytes();
-        let n = needle_lower.as_bytes();
-        if n.len() > h.len() {
-            return false;
-        }
-        return h.windows(n.len()).any(|w| {
-            w.iter()
-                .zip(n.iter())
-                .all(|(&a, &b)| a.to_ascii_lowercase() == b)
-        });
-    }
-    haystack.to_lowercase().contains(needle_lower)
+    crate::bridge::contains_case_insensitive(haystack, needle_lower)
 }
 
 /// 把一份目录写进界面（唯一写 `sound-pack-*` 的地方），并把目录态
