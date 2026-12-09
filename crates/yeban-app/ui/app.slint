@@ -411,6 +411,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> automation-path-commands: [];
     in-out property <length> arrangement-sheet-height: 0px;
     in-out property <length> arrangement-scroll-y: 0px;
+    in-out property <string> pending-reveal-track-id: "";
+    out property <length> arrangement-lanes-viewport-height: 0px;
 
     in-out property <[string]> track-names: [];
     in-out property <[string]> track-kinds: [];
@@ -2367,6 +2369,7 @@ export component MainWindow inherits Window {
                     track-reorder-preview-index: root.track-reorder-preview-index;
                     track-reorder-preview-y: root.track-reorder-preview-y;
                     sheet-height: root.arrangement-sheet-height;
+                    lanes-viewport-height-changed(height) => { root.arrangement-lanes-viewport-height = height; }
                     scroll-y <=> root.arrangement-scroll-y;
                     automation-visible: root.automation-visible;
                     automation-lane-target-keys: root.automation-lane-target-keys;

@@ -896,6 +896,10 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         ui.set_track_ids(model)
     });
     apply_row_geometry(ui, view);
+    let pending_reveal = ui.get_pending_reveal_track_id().to_string();
+    if !pending_reveal.is_empty() && reveal_arrangement_track(ui, &pending_reveal) {
+        ui.set_pending_reveal_track_id("".into());
+    }
     write_strings_if_changed(ui.get_track_volumes(), &view.track_volumes(), |model| {
         ui.set_track_volumes(model)
     });
@@ -10376,6 +10380,41 @@ fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
     true
 }
 
+/// 把指定轨头完整滚进编曲视口：新建/选中后必须能看见 M/S/R，而不是半截标题。
+/// 只改运行时 `arrangement-scroll-y`，不写工程。
+fn reveal_arrangement_track(ui: &MainWindow, track_id: &str) -> bool {
+    use slint::Model as _;
+    let ids = ui.get_track_ids();
+    let Some(row) = (0..ids.row_count())
+        .find(|&row| ids.row_data(row).is_some_and(|id| id.as_str() == track_id))
+    else {
+        return false;
+    };
+    let ys = ui.get_track_ys();
+    let heights = ui.get_track_heights();
+    if row >= ys.row_count() || row >= heights.row_count() {
+        return false;
+    }
+    let (Some(top), Some(height)) = (ys.row_data(row), heights.row_data(row)) else {
+        return false;
+    };
+    let viewport = ui.get_arrangement_lanes_viewport_height();
+    if !viewport.is_finite() || viewport <= 0.0 || !top.is_finite() || !height.is_finite() {
+        return false;
+    }
+    let current = ui.get_arrangement_scroll_y().max(0.0);
+    let bottom = top + height;
+    let next = if bottom > current + viewport {
+        bottom - viewport
+    } else if top < current {
+        top
+    } else {
+        return true;
+    };
+    ui.set_arrangement_scroll_y(next.max(0.0));
+    true
+}
+
 /// 建轨手势的唯一实现体（三个按钮共用；`kind` 是唯一的自变量）。
 fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge::NewTrackKind) {
     let Some((before, ops_res)) = port.with_project(|project| {
@@ -10411,18 +10450,24 @@ fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge::NewTrackK
                 Some((id, track.name.clone(), index))
             })
             .flatten();
+        let mut reveal_id = None;
         match created {
             Some((id, name, index)) => {
                 ui.set_selected_track_id(id.to_string().into());
                 if let Some(index) = index {
                     ui.set_selected_track_index(index);
                 }
+                reveal_id = Some(id.to_string());
                 toast_track(
                     ui,
                     &format!("已新建轨道：{name}（Ctrl+Z 撤销，Del 删除当前轨）"),
                 );
             }
             None => toast_track(ui, "已新建轨道（Ctrl+Z 撤销，Del 删除当前轨）"),
+        }
+        if let Some(id) = reveal_id {
+            // 轨道几何由下一次 `apply_view` 给出；先把 id 挂起，几何到位后立刻滚。
+            ui.set_pending_reveal_track_id(id.into());
         }
     }
     refresh_undo_window(ui, port, true);

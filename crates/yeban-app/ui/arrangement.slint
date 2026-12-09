@@ -94,6 +94,9 @@ export component ArrangementViewport inherits Rectangle {
     in-out property <length> sheet-height: 0px;
     in-out property <length> scroll-x: 0px;
     in-out property <length> scroll-y: 0px;
+    out property <length> lanes-viewport-height: arr_lanes_container.height;
+    callback lanes-viewport-height-changed(length);
+    changed lanes-viewport-height => { root.lanes-viewport-height-changed(root.lanes-viewport-height); }
     in property <length> content-px: 0px;
     in-out property <string> selected-clip-ulid: "";
     in property <[string]> selected-clip-ulids: [];
