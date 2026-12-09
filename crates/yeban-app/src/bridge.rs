@@ -6811,6 +6811,9 @@ impl ViewState {
         }
         let end_blocks = end.div_ceil(NOTE_BLOCK_SIZE);
         let start_block = self.note_block_prefix_max[..end_blocks].partition_point(|&m| m < left);
+        if start_block == end_blocks {
+            return Vec::new();
+        }
         let mut hits: Vec<usize> =
             Vec::with_capacity((end - start_block * NOTE_BLOCK_SIZE).min(1024));
         for block in start_block..end_blocks {
@@ -9742,5 +9745,23 @@ pub fn selection_combine<T: Ord + Clone>(
         SelectionCombineMode::Replace => hits,
         SelectionCombineMode::Union => old.iter().cloned().chain(hits).collect(),
         SelectionCombineMode::Subtract => old.difference(&hits).cloned().collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_visible_in_window_past_last_note_is_empty_and_does_not_panic() {
+        let view = ViewState::demo();
+        assert!(!view.notes.is_empty(), "demo 夹具必须含音符");
+        assert!(view.notes_visible_in(1.0e9, 0.0).is_empty());
+    }
+
+    #[test]
+    fn notes_visible_in_whole_timeline_returns_all_notes() {
+        let view = ViewState::demo();
+        assert_eq!(view.notes_visible_in(0.0, f32::MAX).len(), view.notes.len());
     }
 }
