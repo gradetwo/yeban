@@ -2249,7 +2249,7 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
         }
         all_settled = false;
         let parsed = ok_or_continue!(yeban_model::AssetHash::parse(hash.clone()));
-        if let Some(bytes) = port.asset_bytes(&parsed) {
+        if let Some(bytes) = port.asset_bytes_shared(&parsed) {
             jobs.push((hash, bytes));
         }
     }
@@ -2258,7 +2258,7 @@ pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
             "[yeban-app] 波形分析：起一批 {} 条（资产字节来自会话池）",
             jobs.len()
         );
-        crate::waveform_cache::spawn_batch(jobs);
+        crate::waveform_cache::spawn_batch_shared(jobs);
     } else if all_settled {
         SETTLED_REV.with(|cell| *cell.borrow_mut() = rev);
     }
@@ -5963,6 +5963,11 @@ struct AudioPanelEnumSnapshot {
     supported_rates: Vec<u32>,
 }
 
+type PendingInputTestRx =
+    std::sync::mpsc::Receiver<Result<Box<dyn crate::record_wav::InputSource + Send>, String>>;
+type PendingTestToneRx =
+    std::sync::mpsc::Receiver<Result<yeban_engine::device::TestToneHandle, String>>;
+
 /// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
 struct AudioPanelState {
     /// 输出清单的平行设备名（[`refresh_audio_panel`] 每次刷新重写）。
@@ -5985,6 +5990,14 @@ struct AudioPanelState {
     refresh_generation: u64,
     /// 进行中的后台音频设备枚举通道（由 50 ms 定时器非阻塞 `try_recv` 回收）。
     pending_enum: Option<(u64, std::sync::mpsc::Receiver<AudioPanelEnumSnapshot>)>,
+    /// 异步输入测试流代际（丢弃过期的后台输入流打开结果）。
+    input_test_generation: u64,
+    /// 进行中的后台输入测试流打开通道（避免切换输入或打开面板阻塞 UI）。
+    pending_input_test: Option<(u64, PendingInputTestRx)>,
+    /// 异步测试音播放代际。
+    test_tone_generation: u64,
+    /// 进行中的后台测试音打开通道（避免点击测试音在蓝牙/外置声卡上卡顿）。
+    pending_test_tone: Option<(u64, PendingTestToneRx)>,
 }
 
 /// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
@@ -6828,29 +6841,35 @@ fn refresh_audio_input_language(ui: &MainWindow) {
     }
 }
 
-/// （重）开面板的临时输入测试流（T-FIX-71）：经**录音那条真设备工厂**
+/// （重）开面板的临时输入测试流（T-FIX-71）：经后台线程打开，避免打开音频设置或切换输入设备阻塞 UI。
 fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<AudioPanelState>>) {
-    let input_name = state.borrow().input_name.clone();
-    let factory = crate::record_device::DeviceInputFactory::with_device_name(input_name);
-    let opened = <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
-        &factory,
-        &crate::record_wav::RecordOptions::default(),
-    );
-    match opened {
-        Ok(source) => {
-            state.borrow_mut().input_test = Some(source);
-            ui.set_audio_input_level(0.0);
-            ui.set_audio_input_level_text(audio_input_waiting_text_in(current_language()).into());
-        }
-        Err(error) => {
-            state.borrow_mut().input_test = None;
-            ui.set_audio_input_level(0.0);
-            let error_text = error.to_string();
-            ui.set_audio_input_level_text(
-                audio_input_error_text_in(&error_text, current_language()).into(),
-            );
-        }
+    let (input_name, generation, old_input) = {
+        let mut state_mut = state.borrow_mut();
+        state_mut.input_test_generation = state_mut.input_test_generation.wrapping_add(1);
+        let generation = state_mut.input_test_generation;
+        let old_input = state_mut.input_test.take();
+        (state_mut.input_name.clone(), generation, old_input)
+    };
+    if let Some(old) = old_input {
+        let _ = std::thread::Builder::new()
+            .name("yeban-input-close".to_owned())
+            .spawn(move || drop(old));
     }
+    ui.set_audio_input_level(0.0);
+    ui.set_audio_input_level_text(audio_input_waiting_text_in(current_language()).into());
+    let (tx, rx) = std::sync::mpsc::channel();
+    state.borrow_mut().pending_input_test = Some((generation, rx));
+    let _ = std::thread::Builder::new()
+        .name("yeban-input-test".to_owned())
+        .spawn(move || {
+            let factory = crate::record_device::DeviceInputFactory::with_device_name(input_name);
+            let opened = <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
+                &factory,
+                &crate::record_wav::RecordOptions::default(),
+            )
+            .map_err(|error| error.to_string());
+            let _ = tx.send(opened);
+        });
 }
 
 /// ⭐ **「设置 → 音频」面板接线**（T-FIX-71）：设备选择（输出/输入）、
@@ -6896,6 +6915,10 @@ pub fn wire_audio_settings(
         timer: crate::ui_scheduler::UiTimer::default(),
         refresh_generation: 0,
         pending_enum: None,
+        input_test_generation: 0,
+        pending_input_test: None,
+        test_tone_generation: 0,
+        pending_test_tone: None,
     }));
 
     {
@@ -6949,6 +6972,122 @@ pub fn wire_audio_settings(
                     if let Some(snap) = enum_snapshot {
                         apply_audio_panel_devices(&ui, &tick_production, &state, &tick_port, snap);
                     }
+                    let input_test_ready = {
+                        let mut state_mut = state.borrow_mut();
+                        let ready = state_mut.pending_input_test.as_ref().and_then(
+                            |(req_gen, rx)| match rx.try_recv() {
+                                Ok(result) => Some((*req_gen, Some(result))),
+                                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    Some((*req_gen, None))
+                                }
+                            },
+                        );
+                        match ready {
+                            Some((req_gen, Some(result))) => {
+                                state_mut.pending_input_test = None;
+                                if req_gen == state_mut.input_test_generation {
+                                    Some(result)
+                                } else {
+                                    if let Ok(stale_source) = result {
+                                        let _ = std::thread::Builder::new()
+                                            .name("yeban-input-close".to_owned())
+                                            .spawn(move || drop(stale_source));
+                                    }
+                                    None
+                                }
+                            }
+                            Some((_, None)) => {
+                                state_mut.pending_input_test = None;
+                                None
+                            }
+                            None => None,
+                        }
+                    };
+                    if let Some(result) = input_test_ready {
+                        match result {
+                            Ok(source) => {
+                                let old = state.borrow_mut().input_test.replace(source);
+                                if let Some(old) = old {
+                                    let _ = std::thread::Builder::new()
+                                        .name("yeban-input-close".to_owned())
+                                        .spawn(move || drop(old));
+                                }
+                                ui.set_audio_input_level(0.0);
+                                ui.set_audio_input_level_text(
+                                    audio_input_waiting_text_in(current_language()).into(),
+                                );
+                            }
+                            Err(error_text) => {
+                                state.borrow_mut().input_test = None;
+                                ui.set_audio_input_level(0.0);
+                                ui.set_audio_input_level_text(
+                                    audio_input_error_text_in(&error_text, current_language())
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                    let test_tone_ready = {
+                        let mut state_mut = state.borrow_mut();
+                        let ready =
+                            state_mut
+                                .pending_test_tone
+                                .as_ref()
+                                .and_then(|(req_gen, rx)| match rx.try_recv() {
+                                    Ok(result) => Some((*req_gen, Some(result))),
+                                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                        Some((*req_gen, None))
+                                    }
+                                });
+                        match ready {
+                            Some((req_gen, Some(result))) => {
+                                state_mut.pending_test_tone = None;
+                                if req_gen == state_mut.test_tone_generation {
+                                    Some(result)
+                                } else {
+                                    if let Ok(stale_tone) = result {
+                                        let _ = std::thread::Builder::new()
+                                            .name("yeban-audio-close".to_owned())
+                                            .spawn(move || drop(stale_tone));
+                                    }
+                                    None
+                                }
+                            }
+                            Some((_, None)) => {
+                                state_mut.pending_test_tone = None;
+                                None
+                            }
+                            None => None,
+                        }
+                    };
+                    if let Some(result) = test_tone_ready {
+                        match result {
+                            Ok(handle) => {
+                                let text = format!(
+                                    "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒",
+                                    handle.device_name()
+                                );
+                                let old = state
+                                    .borrow_mut()
+                                    .test_tone
+                                    .replace((handle, std::time::Instant::now()));
+                                if let Some((old_tone, _)) = old {
+                                    let _ = std::thread::Builder::new()
+                                        .name("yeban-audio-close".to_owned())
+                                        .spawn(move || drop(old_tone));
+                                }
+                                report_export_success(&ui, &text);
+                            }
+                            Err(error) => {
+                                let text = format!("播放测试音失败：{error}");
+                                ui.set_toast_message(text.into());
+                                ui.set_toast_is_error(true);
+                                ui.set_show_floating_toast(true);
+                            }
+                        }
+                    }
                     let mut peak = 0.0_f32;
                     let mut has_source = false;
                     let mut tone_finished = false;
@@ -7000,11 +7139,22 @@ pub fn wire_audio_settings(
             let ui = upgrade_ui!(weak);
             let was_open = ui.get_audio_settings_open();
             ui.set_audio_settings_open(false);
-            {
+            let (old_input, old_tone) = {
                 let mut state_mut = state.borrow_mut();
                 state_mut.timer.stop();
-                state_mut.input_test = None;
-                state_mut.test_tone = None;
+                state_mut.input_test_generation = state_mut.input_test_generation.wrapping_add(1);
+                state_mut.pending_input_test = None;
+                state_mut.test_tone_generation = state_mut.test_tone_generation.wrapping_add(1);
+                state_mut.pending_test_tone = None;
+                (state_mut.input_test.take(), state_mut.test_tone.take())
+            };
+            if old_input.is_some() || old_tone.is_some() {
+                let _ = std::thread::Builder::new()
+                    .name("yeban-audio-close".to_owned())
+                    .spawn(move || {
+                        drop(old_input);
+                        drop(old_tone);
+                    });
             }
             if was_open {
                 ui.invoke_focus_shortcut_layer();
@@ -7397,26 +7547,27 @@ pub fn wire_audio_settings(
         ui.on_audio_play_test_tone(move || {
             let ui = upgrade_ui!(weak);
             let name = production.borrow().audio_output_device().map(str::to_owned);
-            let fail = |ui: &MainWindow, error: &dyn std::fmt::Display| {
-                let text = format!("播放测试音失败：{error}");
-                ui.set_toast_message(text.into());
-                ui.set_toast_is_error(true);
-                ui.set_show_floating_toast(true);
+            let generation = {
+                let mut state_mut = state.borrow_mut();
+                state_mut.test_tone_generation = state_mut.test_tone_generation.wrapping_add(1);
+                state_mut.test_tone_generation
             };
-            match yeban_engine::device::play_test_tone(name.as_deref()) {
-                Ok(handle) => match handle.play() {
-                    Ok(()) => {
-                        let text = format!(
-                            "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒",
-                            handle.device_name()
-                        );
-                        state.borrow_mut().test_tone = Some((handle, std::time::Instant::now()));
-                        report_export_success(&ui, &text);
-                    }
-                    Err(error) => fail(&ui, &error),
-                },
-                Err(error) => fail(&ui, &error),
-            }
+            ui.set_audio_device_status("正在启动测试音…".into());
+            let (tx, rx) = std::sync::mpsc::channel();
+            state.borrow_mut().pending_test_tone = Some((generation, rx));
+            let _ = std::thread::Builder::new()
+                .name("yeban-test-tone".to_owned())
+                .spawn(move || {
+                    let result = yeban_engine::device::play_test_tone(name.as_deref())
+                        .map_err(|error| error.to_string())
+                        .and_then(|handle| {
+                            handle
+                                .play()
+                                .map(|()| handle)
+                                .map_err(|error| error.to_string())
+                        });
+                    let _ = tx.send(result);
+                });
         });
     }
     {
@@ -10458,6 +10609,13 @@ pub struct ProductionLoop {
     end_stop_fired: bool,
     /// ⭐ `T-FIX-268`：最近一次**已经投到界面**（或已确认为空）的音频注入报告修订号。
     last_audio_clip_report_revision: Option<u64>,
+    /// 后台进行中的音频设备自动重连任务（避免 60Hz 心跳阻塞 UI 线程）。
+    pending_reopen: Option<(
+        crate::engine_host::PendingDeviceCommit,
+        std::sync::mpsc::Receiver<
+            Result<yeban_engine::device::OutputStreamHandle, EngineHostError>,
+        >,
+    )>,
 }
 
 /// 端点看护状态（T-FIX-225）。全部是**控制面**数字，不进实时路径。
@@ -10633,6 +10791,7 @@ impl ProductionLoop {
             scene_applied_seen: 0,
             end_stop_fired: false,
             last_audio_clip_report_revision: None,
+            pending_reopen: None,
         })
     }
 
@@ -10653,6 +10812,7 @@ impl ProductionLoop {
             scene_applied_seen: 0,
             end_stop_fired: false,
             last_audio_clip_report_revision: None,
+            pending_reopen: None,
         }
     }
 
@@ -10690,6 +10850,7 @@ impl ProductionLoop {
         self.device_watch.failures = 0;
         self.device_watch.next_attempt = None;
         self.device_watch.last_rt_priority = None;
+        self.pending_reopen = None;
         opening
     }
 
@@ -10716,6 +10877,10 @@ impl ProductionLoop {
 
     /// **端点看护**（T-FIX-225 / `ISS-MWTUUMJU-8BB641`）：每次心跳调一次，
     pub fn watch_device(&mut self, ui: &MainWindow, now: std::time::Instant) {
+        self.poll_pending_reopen(ui, now);
+        if self.pending_reopen.is_some() {
+            return;
+        }
         if self
             .device_watch
             .last_check
@@ -10780,23 +10945,25 @@ impl ProductionLoop {
         self.reopen_device(ui, config, now);
     }
 
-    /// 端点看护的**重开一步**（T-FIX-2003138）：退避检查 + `open_device` +
-    fn reopen_device(
-        &mut self,
-        ui: &MainWindow,
-        config: yeban_engine::device::EngineConfig,
-        now: std::time::Instant,
-    ) {
-        if self.device_watch.next_attempt.is_some_and(|at| now < at) {
+    /// 非阻塞回收后台音频重连结果（60Hz 心跳顶部调用，避免 `open_device` 阻塞 UI）。
+    fn poll_pending_reopen(&mut self, ui: &MainWindow, now: std::time::Instant) {
+        let Some((_, rx)) = self.pending_reopen.as_ref() else {
             return;
-        }
-        match self.open_device(config) {
-            Ok(opening) => {
-                let success_line =
-                    device_reopen_success_line(&opening, self.device_watch.failures + 1);
+        };
+        let outcome = match rx.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(EngineHostError::NoEngine),
+        };
+        let Some((commit, _)) = self.pending_reopen.take() else {
+            return;
+        };
+        match outcome {
+            Ok(handle) => {
+                let attempt = self.device_watch.failures + 1;
+                let opening = self.commit_opened_device(commit, handle);
+                let success_line = device_reopen_success_line(&opening, attempt);
                 eprintln!("{success_line}");
-                self.device_watch.failures = 0;
-                self.device_watch.next_attempt = None;
                 self.device_watch.unknown_streak = 0;
                 self.device_watch.change_streak = 0;
                 self.device_watch.stalled = 0;
@@ -10805,20 +10972,60 @@ impl ProductionLoop {
                 apply_device_watch_notice(ui, &self.engine, notice.as_ref());
                 self.device_watch.last_reported = None;
             }
-            Err(error) => {
-                self.device_watch.failures = self.device_watch.failures.saturating_add(1);
-                let backoff = device_watch_backoff(self.device_watch.failures);
-                eprintln!(
-                    "DEVICE-ENDPOINT action=reopen ok=0 failures={} retry_in_ms={} error={}",
-                    self.device_watch.failures,
-                    backoff.as_millis(),
-                    device_log_token(&error.to_string()),
-                );
-                let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=0");
-                apply_device_watch_notice(ui, &self.engine, notice.as_ref());
-                self.device_watch.next_attempt = Some(now + backoff);
-            }
+            Err(error) => self.record_reopen_failure(ui, &error, now),
         }
+    }
+
+    fn record_reopen_failure(
+        &mut self,
+        ui: &MainWindow,
+        error: &EngineHostError,
+        now: std::time::Instant,
+    ) {
+        self.device_watch.failures = self.device_watch.failures.saturating_add(1);
+        let backoff = device_watch_backoff(self.device_watch.failures);
+        eprintln!(
+            "DEVICE-ENDPOINT action=reopen ok=0 failures={} retry_in_ms={} error={}",
+            self.device_watch.failures,
+            backoff.as_millis(),
+            device_log_token(&error.to_string()),
+        );
+        let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=0");
+        apply_device_watch_notice(ui, &self.engine, notice.as_ref());
+        self.device_watch.next_attempt = Some(now + backoff);
+    }
+
+    /// 端点看护的**重开一步**（T-FIX-2003138）：退避检查 + 后台线程异步重连声卡（不阻塞 UI 线程）。
+    fn reopen_device(
+        &mut self,
+        ui: &MainWindow,
+        config: yeban_engine::device::EngineConfig,
+        now: std::time::Instant,
+    ) {
+        if self.pending_reopen.is_some()
+            || self.device_watch.next_attempt.is_some_and(|at| now < at)
+        {
+            return;
+        }
+        let (task, commit) = match self.prepare_device_open(config) {
+            Ok(pair) => pair,
+            Err(error) => {
+                self.record_reopen_failure(ui, &error, now);
+                return;
+            }
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        if let Err(error) = std::thread::Builder::new()
+            .name("yeban-audio-reopen".to_owned())
+            .spawn(move || {
+                let _ = tx.send(task.execute());
+            })
+        {
+            let err = EngineHostError::ExternalPlugin(format!("无法启动音频重连线程：{error}"));
+            self.record_reopen_failure(ui, &err, now);
+            return;
+        }
+        self.pending_reopen = Some((commit, rx));
     }
 
     /// 端点看护的**只读**读数 `(连续失败次数, 下一次允许重试的时刻)`（判据用）。
@@ -16055,20 +16262,133 @@ impl PortOpenProject {
                                 .borrow_mut()
                                 .announce_audio_clip_skips(ui, project);
                             if device_was_active {
+                                thread_local! {
+                                    static PROJECT_OPEN_AUDIO_GEN: std::cell::Cell<u64> =
+                                        const { std::cell::Cell::new(0) };
+                                    static PROJECT_OPEN_AUDIO_TIMER: RefCell<Option<slint::Timer>> =
+                                        const { RefCell::new(None) };
+                                }
                                 let config = apply_stored_sample_rate(apply_stored_buffer_size(
                                     yeban_engine::device::EngineConfig::from_project(project),
                                 ));
-                                let opened = production.borrow_mut().open_device(config);
-                                match opened {
-                                    Ok(opening) => {
-                                        ui.set_audio_output_silent(false);
-                                        crate::cli::emit(&[opening.status_line()]);
+                                let saved_tick =
+                                    project.transport.playhead_ticks.filter(|tick| *tick > 0);
+                                let next_gen = PROJECT_OPEN_AUDIO_GEN.with(|cell| {
+                                    let g = cell.get().wrapping_add(1);
+                                    cell.set(g);
+                                    g
+                                });
+                                let prepared = production.borrow_mut().prepare_device_open(config);
+                                match prepared {
+                                    Ok((task, commit)) => {
+                                        let (tx, rx) = std::sync::mpsc::channel();
+                                        let spawned = std::thread::Builder::new()
+                                            .name("yeban-audio-open".to_owned())
+                                            .spawn(move || {
+                                                let _ = tx.send(task.execute());
+                                            });
+                                        if let Err(error) = spawned {
+                                            ui.set_audio_output_silent(true);
+                                            let text = format!(
+                                                "已打开 `{label}`，但无法启动音频设备线程（{error}）：                                                 播放将无声；编辑与导出不受影响"
+                                            );
+                                            eprintln!("[yeban-app] {text}");
+                                            ui.set_toast_message(text.into());
+                                            ui.set_toast_is_error(false);
+                                            ui.set_show_floating_toast(true);
+                                        } else {
+                                            let commit_slot = Rc::new(RefCell::new(Some(commit)));
+                                            let prod_cb = Rc::clone(production);
+                                            let eng_cb = Rc::clone(&engine);
+                                            let weak_ui = ui.as_weak();
+                                            let label_owned = label.to_owned();
+                                            let timer = slint::Timer::default();
+                                            timer.start(
+                                                slint::TimerMode::Repeated,
+                                                std::time::Duration::from_millis(16),
+                                                move || {
+                                                    let stale = PROJECT_OPEN_AUDIO_GEN
+                                                        .with(|cell| cell.get() != next_gen);
+                                                    match rx.try_recv() {
+                                                        Ok(Ok(handle)) => {
+                                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                                *slot.borrow_mut() = None;
+                                                            });
+                                                            if stale {
+                                                                let _ = std::thread::Builder::new()
+                                                                    .name("yeban-audio-close".to_owned())
+                                                                    .spawn(move || drop(handle));
+                                                                return;
+                                                            }
+                                                            if let Some(commit) =
+                                                                commit_slot.borrow_mut().take()
+                                                            {
+                                                                let opening = prod_cb
+                                                                    .borrow_mut()
+                                                                    .commit_opened_device(
+                                                                        commit, handle,
+                                                                    );
+                                                                crate::cli::emit(&[
+                                                                    opening.status_line(),
+                                                                ]);
+                                                                if let Some(saved) = saved_tick {
+                                                                    let _ = eng_cb
+                                                                        .borrow_mut()
+                                                                        .seek_nonblocking(saved);
+                                                                }
+                                                                if let Some(ui) = weak_ui.upgrade() {
+                                                                    ui.set_audio_output_silent(
+                                                                        false,
+                                                                    );
+                                                                }
+                                                            }
+                                                        }
+                                                        Ok(Err(error)) => {
+                                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                                *slot.borrow_mut() = None;
+                                                            });
+                                                            if stale {
+                                                                return;
+                                                            }
+                                                            if let Some(ui) = weak_ui.upgrade() {
+                                                                ui.set_audio_output_silent(true);
+                                                                let text = format!(
+                                                                    "已打开 `{label_owned}`，但音频设备未接线（{error}）：                                                                     播放将无声；编辑与导出不受影响"
+                                                                );
+                                                                eprintln!("[yeban-app] {text}");
+                                                                ui.set_toast_message(text.into());
+                                                                ui.set_toast_is_error(false);
+                                                                ui.set_show_floating_toast(true);
+                                                            }
+                                                        }
+                                                        Err(std::sync::mpsc::TryRecvError::Empty) => {
+                                                            if stale {
+                                                                PROJECT_OPEN_AUDIO_TIMER.with(
+                                                                    |slot| {
+                                                                        *slot.borrow_mut() = None;
+                                                                    },
+                                                                );
+                                                            }
+                                                        }
+                                                        Err(
+                                                            std::sync::mpsc::TryRecvError::Disconnected,
+                                                        ) => {
+                                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                                *slot.borrow_mut() = None;
+                                                            });
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                *slot.borrow_mut() = Some(timer);
+                                            });
+                                        }
                                     }
                                     Err(error) => {
                                         ui.set_audio_output_silent(true);
                                         let text = format!(
-                                            "已打开 `{label}`，但音频设备未接线（{error}）：\
-                                         播放将无声；编辑与导出不受影响"
+                                            "已打开 `{label}`，但音频设备未接线（{error}）：                                             播放将无声；编辑与导出不受影响"
                                         );
                                         eprintln!("[yeban-app] {text}");
                                         ui.set_toast_message(text.into());
@@ -20027,21 +20347,18 @@ fn save_template_from_dialog(
         return;
     }
     let live = live_port.as_ref().and_then(|port| {
-        port.try_project()
-            .map(|project| (project, port.assets_for_save(), port.embedded_presets()))
+        port.try_project().map(|project| {
+            (
+                project,
+                port.assets_for_save_shared(),
+                port.embedded_presets(),
+            )
+        })
     });
-    let Some((project, assets, embedded_presets)) = live else {
+    let Some((project, assets_shared, embedded_presets)) = live else {
         in_flight.store(false, std::sync::atomic::Ordering::SeqCst);
         ui.set_template_save_error("没有活会话可存为模板（本装配没有注入工程端口）".into());
         return;
-    };
-    let archive = yeban_model::container::ProjectArchive {
-        project,
-        history_dag: Vec::new(),
-        proposals: None,
-        assets,
-        embedded_presets,
-        load_notes: Vec::new(),
     };
     ui.set_template_save_error("正在保存模板…".into());
     let weak = ui.as_weak();
@@ -20049,6 +20366,23 @@ fn save_template_from_dialog(
     let last_bg = std::sync::Arc::clone(last_category);
     let in_flight_bg = std::sync::Arc::clone(in_flight);
     std::thread::spawn(move || {
+        let assets = assets_shared
+            .into_iter()
+            .map(|(hash, bytes)| {
+                (
+                    hash,
+                    std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
+                )
+            })
+            .collect();
+        let archive = yeban_model::container::ProjectArchive {
+            project,
+            history_dag: Vec::new(),
+            proposals: None,
+            assets,
+            embedded_presets,
+            load_notes: Vec::new(),
+        };
         let outcome = crate::templates::save_template_archive(
             &user_root_bg,
             &style,
@@ -29541,7 +29875,7 @@ pub fn wire_module_actions_with_shared(
             };
             let target = paths.borrow().export_als.clone();
             ensure_default_parent_dir(&target);
-            let bake_assets: Vec<_> = project
+            let bake_assets_shared: Vec<_> = project
                 .clip_pool
                 .values()
                 .filter_map(|entry| match &entry.content {
@@ -29550,10 +29884,19 @@ pub fn wire_module_actions_with_shared(
                 })
                 .collect::<std::collections::BTreeSet<_>>()
                 .into_iter()
-                .filter_map(|asset| port.asset_bytes(&asset).map(|bytes| (asset, bytes)))
+                .filter_map(|asset| port.asset_bytes_shared(&asset).map(|bytes| (asset, bytes)))
                 .collect();
             let weak2 = weak.clone();
             let worker = std::thread::spawn(move || {
+                let bake_assets: Vec<_> = bake_assets_shared
+                    .into_iter()
+                    .map(|(asset, bytes)| {
+                        (
+                            asset,
+                            std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
+                        )
+                    })
+                    .collect();
                 let mut bake_lines: Vec<String> = Vec::new();
                 let (receipt, ok, success_line) = match crate::cli::als_bake_sidecars(
                     &project,
@@ -40187,7 +40530,7 @@ fn audio_clip_duration_ticks_from_port(port: &UndoPort, clip_id: Option<&str>) -
             Some((asset, project.bpm))
         })
         .flatten()?;
-    let bytes = port.asset_bytes(&asset)?;
+    let bytes = port.asset_bytes_shared(&asset)?;
     let (frames, sample_rate) =
         yeban_render::wav::probe_plain_wav_frames_from_bytes(&bytes).ok()?;
     yeban_model::time_math::frames_to_ticks_ceil(frames, yeban_model::ids::PPQ, bpm, sample_rate)

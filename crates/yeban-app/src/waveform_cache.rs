@@ -198,6 +198,15 @@ pub fn take_finished() -> bool {
 
 /// 起一批后台分析（一批一个线程；⛔ 不并发两批，泵会先问 [`is_idle`]）。
 pub fn spawn_batch(jobs: Vec<(String, Vec<u8>)>) {
+    let shared = jobs
+        .into_iter()
+        .map(|(asset, bytes)| (asset, std::sync::Arc::new(bytes)))
+        .collect();
+    spawn_batch_shared(shared);
+}
+
+/// 零拷贝共享版后台波形分析批次：UI 线程仅传 `Arc<Vec<u8>>` 指针，避免拷贝数十 MB 音频素材。
+pub fn spawn_batch_shared(jobs: Vec<(String, std::sync::Arc<Vec<u8>>)>) {
     if jobs.is_empty() {
         return;
     }

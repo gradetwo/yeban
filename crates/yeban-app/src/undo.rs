@@ -390,14 +390,20 @@ impl UndoPort {
         self.proposals.borrow().clone()
     }
 
-    /// 池里某个哈希的字节（判据 / 渲染读回用；不在池里 ⇒ `None`）。
+    /// 池里某个哈希的零拷贝共享引用（UI 线程只读探测 / 交给后台线程分析或导出，避免大音频 `memcpy`）。
     #[must_use]
-    pub fn asset_bytes(&self, asset: &AssetHash) -> Option<Vec<u8>> {
+    pub fn asset_bytes_shared(&self, asset: &AssetHash) -> Option<Arc<Vec<u8>>> {
         self.assets
             .borrow()
             .iter()
             .find(|(hash, _)| hash == asset)
-            .map(|(_, bytes)| (**bytes).clone())
+            .map(|(_, bytes)| Arc::clone(bytes))
+    }
+
+    /// 池里某个哈希的字节（判据 / 渲染读回用；不在池里 ⇒ `None`）。
+    #[must_use]
+    pub fn asset_bytes(&self, asset: &AssetHash) -> Option<Vec<u8>> {
+        self.asset_bytes_shared(asset).map(|bytes| (*bytes).clone())
     }
 
     /// ⭐ **零拷贝共享版保存资产池**：仅拷贝 `Arc` 指针，把真正的字节物化留给后台保存/自动保存线程，

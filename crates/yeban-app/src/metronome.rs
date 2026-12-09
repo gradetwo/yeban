@@ -73,7 +73,7 @@ fn apply_transport_config(
 ) -> Result<MetronomeOutcome, EngineHostError> {
     let before = TransportSnapshot::from_reading(&host.transport());
 
-    host.stop();
+    host.stop_nonblocking();
 
     let mut next = project.clone();
     mutate(&mut next);
@@ -81,13 +81,13 @@ fn apply_transport_config(
 
     match before.state {
         TransportState::Playing => {
-            host.play();
+            host.play_nonblocking();
         }
         TransportState::Stopped | TransportState::Recording => {}
     }
-    host.seek(before.position_ticks);
+    host.seek_nonblocking(before.position_ticks);
 
-    let after_reading = host.transport();
+    let after_reading = host.gui_transport_frame().reading;
     let after = TransportSnapshot::from_reading(&after_reading);
     Ok(MetronomeOutcome {
         before,

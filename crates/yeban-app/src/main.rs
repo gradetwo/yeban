@@ -483,6 +483,83 @@ fn run_gui(
         }
         engine.announce_audio_clip_skips(&ui, &project_rc.borrow());
     }
+    type PendingStartupAudio = (
+        yeban_engine::device::EngineConfig,
+        yeban_app::engine_host::PendingDeviceCommit,
+        std::sync::mpsc::Receiver<
+            Result<
+                yeban_engine::device::OutputStreamHandle,
+                yeban_app::engine_host::EngineHostError,
+            >,
+        >,
+    );
+    let report_startup_device_open_error =
+        |ui: &yeban_app::ui::MainWindow,
+         config: &yeban_engine::device::EngineConfig,
+         error: &yeban_app::engine_host::EngineHostError| {
+            cli::emit(&[format!(
+                "音频设备: **未接线**（{error}）⇒ 降级为控制面驱动：墙钟泵送按真实时间推量子（无声）；\
+             界面、走带与电平照常可用"
+            )]);
+            ui.set_audio_output_silent(true);
+            let mut deferred_named_unavailable: Option<String> = None;
+            let text = match error {
+                yeban_app::engine_host::EngineHostError::Device(device_error) => {
+                    let available = match device_error {
+                        yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
+                            name,
+                        } => {
+                            deferred_named_unavailable = Some(name.clone());
+                            "正在后台枚举可用输出设备…".to_owned()
+                        }
+                        _ => String::new(),
+                    };
+                    yeban_app::host::startup_device_open_failure_text(device_error, &available)
+                }
+                _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
+            };
+            ui.set_toast_message(text.into());
+            if let Some(missing_name) = deferred_named_unavailable {
+                let weak_ui = slint::ComponentHandle::as_weak(ui);
+                let _ = std::thread::Builder::new()
+                    .name("yeban-startup-dev-enum".to_owned())
+                    .spawn(move || {
+                        let available = yeban_engine::device::enumerate_output_devices()
+                            .map(|devices| {
+                                devices
+                                    .iter()
+                                    .map(|device| device.name.clone())
+                                    .collect::<Vec<_>>()
+                                    .join("、")
+                            })
+                            .unwrap_or_default();
+                        let enriched = yeban_app::host::startup_device_open_failure_text(
+                            &yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
+                                name: missing_name,
+                            },
+                            &available,
+                        );
+                        let _ = weak_ui.upgrade_in_event_loop(move |ui| {
+                            if ui.get_show_floating_toast() {
+                                ui.set_toast_message(enriched.into());
+                            }
+                        });
+                    });
+            }
+            ui.set_toast_is_error(false);
+            ui.set_show_floating_toast(true);
+            if yeban_app::debug_out::enabled() {
+                let cfg_copy = *config;
+                let _ = std::thread::Builder::new()
+                    .name("yeban-debug-neg-trace".to_owned())
+                    .spawn(move || {
+                        yeban_app::debug_out::emit(
+                            &yeban_app::debug_out::output_negotiation_trace_lines(&cfg_copy),
+                        );
+                    });
+            }
+        };
+    let mut pending_startup_audio: Option<PendingStartupAudio> = None;
     if engine.has_engine() {
         engine.set_audio_output_device(yeban_app::settings::load().audio_output_device);
         let config =
@@ -490,78 +567,24 @@ fn run_gui(
                 yeban_engine::device::EngineConfig::from_project(&project_rc.borrow()),
             ));
         if yeban_app::debug_out::enabled() {
-            yeban_app::debug_out::emit(&yeban_app::debug_out::device_enumeration_lines());
+            let _ = std::thread::Builder::new()
+                .name("yeban-debug-dev-enum".to_owned())
+                .spawn(move || {
+                    yeban_app::debug_out::emit(&yeban_app::debug_out::device_enumeration_lines());
+                });
         }
-        match engine.open_device(config) {
-            Ok(opening) => {
-                ui.set_audio_output_silent(false);
-                cli::emit(&[opening.status_line()]);
-                if yeban_app::debug_out::enabled() {
-                    let trace: Vec<String> = opening
-                        .negotiation_trace
-                        .iter()
-                        .map(|line| format!("[debug] {line}"))
-                        .collect();
-                    yeban_app::debug_out::emit(&trace);
-                }
+        match engine.prepare_device_open(config) {
+            Ok((task, pending)) => {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let _ = std::thread::Builder::new()
+                    .name("yeban-startup-audio-open".to_owned())
+                    .spawn(move || {
+                        let _ = tx.send(task.execute());
+                    });
+                pending_startup_audio = Some((config, pending, rx));
             }
             Err(error) => {
-                cli::emit(&[format!(
-                    "音频设备: **未接线**（{error}）⇒ 降级为控制面驱动：墙钟泵送按真实时间推量子（无声）；\
-                     界面、走带与电平照常可用"
-                )]);
-                ui.set_audio_output_silent(true);
-                let mut deferred_named_unavailable: Option<String> = None;
-                let text = match &error {
-                    yeban_app::engine_host::EngineHostError::Device(device_error) => {
-                        let available = match device_error {
-                            yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
-                                name,
-                            } => {
-                                deferred_named_unavailable = Some(name.clone());
-                                "正在后台枚举可用输出设备…".to_owned()
-                            }
-                            _ => String::new(),
-                        };
-                        yeban_app::host::startup_device_open_failure_text(device_error, &available)
-                    }
-                    _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
-                };
-                ui.set_toast_message(text.into());
-                if let Some(missing_name) = deferred_named_unavailable {
-                    let weak_ui = slint::ComponentHandle::as_weak(&ui);
-                    let _ = std::thread::Builder::new()
-                        .name("yeban-startup-dev-enum".to_owned())
-                        .spawn(move || {
-                            let available = yeban_engine::device::enumerate_output_devices()
-                                .map(|devices| {
-                                    devices
-                                        .iter()
-                                        .map(|device| device.name.clone())
-                                        .collect::<Vec<_>>()
-                                        .join("、")
-                                })
-                                .unwrap_or_default();
-                            let enriched = yeban_app::host::startup_device_open_failure_text(
-                                &yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
-                                    name: missing_name,
-                                },
-                                &available,
-                            );
-                            let _ = weak_ui.upgrade_in_event_loop(move |ui| {
-                                if ui.get_show_floating_toast() {
-                                    ui.set_toast_message(enriched.into());
-                                }
-                            });
-                        });
-                }
-                ui.set_toast_is_error(false);
-                ui.set_show_floating_toast(true);
-                if yeban_app::debug_out::enabled() {
-                    yeban_app::debug_out::emit(
-                        &yeban_app::debug_out::output_negotiation_trace_lines(&config),
-                    );
-                }
+                report_startup_device_open_error(&ui, &config, &error);
             }
         }
     }
@@ -625,6 +648,32 @@ fn run_gui(
             std::time::Duration::from_millis(HEARTBEAT_PERIOD_MS),
             move || {
                 let _heartbeat_scope = yeban_app::ui_timing::TimingScope::heartbeat();
+                if let Some((cfg, pending, rx)) = pending_startup_audio.take() {
+                    match rx.try_recv() {
+                        Ok(Ok(handle)) => {
+                            let opening = production_tick
+                                .borrow_mut()
+                                .commit_opened_device(pending, handle);
+                            ui_tick.set_audio_output_silent(false);
+                            cli::emit(&[opening.status_line()]);
+                            if yeban_app::debug_out::enabled() {
+                                let trace: Vec<String> = opening
+                                    .negotiation_trace
+                                    .iter()
+                                    .map(|line| format!("[debug] {line}"))
+                                    .collect();
+                                yeban_app::debug_out::emit(&trace);
+                            }
+                        }
+                        Ok(Err(open_error)) => {
+                            report_startup_device_open_error(&ui_tick, &cfg, &open_error);
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => {
+                            pending_startup_audio = Some((cfg, pending, rx));
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+                    }
+                }
                 yeban_app::ui_scheduler::pump();
                 #[cfg(feature = "in-process-mcp")]
                 if let Some(handle) = mcp_activity_tick.as_ref() {
