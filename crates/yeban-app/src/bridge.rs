@@ -1,6 +1,6 @@
 //! `YebanProjectV1` → 视图状态的**投影层**（纯函数，零 Slint 依赖）。
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use yeban_dsp::filter::LadderFilter;
@@ -106,7 +106,7 @@ use yeban_model::project::{
     RoutingEdge, RoutingKind, SceneV3, SectionV3, TimeSignature, TrackKind, TrackV3,
     YebanProjectV1,
 };
-use yeban_model::{EntityId, Op, SamplerBinding};
+use yeban_model::{AssetHash, EntityId, Op, SamplerBinding};
 
 /// 960 PPQ 整数时钟（`[MODEL-AST-001]`）—— 从模型层再导出，避免两处各写一个字面量。
 pub use yeban_model::PPQ;
@@ -7896,12 +7896,71 @@ fn scene_view(scene: &SceneV3, index: usize) -> SceneView {
     }
 }
 
-/// 把 `clip_pool` 投影成素材池面板的行（`BTreeMap` 键序 = 身份升序）。
+/// 音频片段在素材池里的**内容身份**：名 + 资产 + 增益 + 拉伸 + 移调。
+///
+/// 粘贴产生的副本与原件在这些字段上逐字节相同（[`crate::host::clipboard_paste_ops_for_entry`]
+/// 只换新身份、照抄内容），折叠后摆放行为不变；任一字段不同（如改过增益）
+/// 即为另一行，不会被吞掉。浮点字段按位比较——副本是逐位拷贝，同一副本
+/// 必然同位；不同位模式（如 `NaN` 的两种写法）分行是安全的保守侧。
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct AssetPoolAudioKey {
+    /// 显示名。
+    name: String,
+    /// 资产哈希（CAS 键）。
+    asset: AssetHash,
+    /// 增益的位模式。
+    gain_db_bits: u32,
+    /// 拉伸比的位模式。
+    stretch_ratio_bits: u32,
+    /// 移调的位模式。
+    pitch_shift_cents_bits: u32,
+}
+
+/// 素材池的行源：把 `clip_pool` 折叠成去重后的（代表条目，折叠进该行的片段数）序列。
+///
+/// 音频片段按 [`AssetPoolAudioKey`] 折叠——粘贴副本与原件同行，行内记数；
+/// MIDI 片段没有资产可认，每条各占一行。顺序 = 代表条目的 `BTreeMap` 键序
+/// （首次出现序），是 [`asset_pool_rows`] 与 [`asset_pool_clip_id_at`] 的
+/// **唯一**键序来源（T-FIX-2015986：此前两处各自遍历 `clip_pool`，一行一
+/// 副本，素材计数随粘贴次数膨胀）。
+fn asset_pool_entries(project: &YebanProjectV1) -> Vec<(&ClipPoolEntry, usize)> {
+    let mut rows: Vec<(&ClipPoolEntry, usize)> = Vec::with_capacity(project.clip_pool.len());
+    let mut audio_seen: HashMap<AssetPoolAudioKey, usize> = HashMap::new();
+    for entry in project.clip_pool.values() {
+        if let ClipContent::Audio {
+            asset,
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+        } = &entry.content
+        {
+            let key = AssetPoolAudioKey {
+                name: entry.name.clone(),
+                asset: asset.clone(),
+                gain_db_bits: gain_db.to_bits(),
+                stretch_ratio_bits: stretch_ratio.to_bits(),
+                pitch_shift_cents_bits: pitch_shift_cents.to_bits(),
+            };
+            if let Some(&index) = audio_seen.get(&key) {
+                rows[index].1 += 1;
+                continue;
+            }
+            audio_seen.insert(key, rows.len());
+        }
+        rows.push((entry, 1));
+    }
+    rows
+}
+
+/// 把 `clip_pool` 投影成素材池面板的行（代表条目的 `BTreeMap` 键序 = 身份升序）。
+///
+/// 同一音频资产的粘贴副本只占一行（T-FIX-2015986：此前一行一副本，1 导入 +
+/// 4 粘贴显示 6 条、5 条同名）；折叠数大于 1 时行内注明引用数。
 fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
     use std::fmt::Write as _;
     let mut rows = Vec::with_capacity(project.clip_pool.len());
-    for entry in project.clip_pool.values() {
-        let (kind, detail) = match &entry.content {
+    for (entry, copies) in asset_pool_entries(project) {
+        let (kind, mut detail) = match &entry.content {
             ClipContent::Audio { asset, gain_db, .. } => {
                 let mut detail = String::with_capacity(48);
                 match project.assets.get(asset) {
@@ -7919,6 +7978,9 @@ fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
             }
             ClipContent::Midi { notes } => ("MIDI".to_owned(), format!("音符 {} 条", notes.len())),
         };
+        if copies > 1 {
+            detail.push_str(&crate::trf!(" · 引用 {} 个片段", copies));
+        }
         let label = format!("{} · {} · {}", entry.name, kind, detail);
         rows.push(AssetPoolRowView {
             clip_id: entry.id.to_canonical_string(),
@@ -7931,14 +7993,15 @@ fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
     rows
 }
 
-/// 素材池面板第 `index` 行对应的片段身份（与 [`asset_pool_rows`] **同一键序**）。
+/// 素材池面板第 `index` 行对应的片段身份（与 [`asset_pool_rows`] **同一键序**，
+/// 即 [`asset_pool_entries`] 的折叠序列；折叠行的代表是该组键序最小的条目，
+/// 也就是最早创建的那份——粘贴副本的身份更新，不会抢走代表位）。
 #[must_use]
 pub fn asset_pool_clip_id_at(project: &YebanProjectV1, index: usize) -> Option<String> {
-    project
-        .clip_pool
-        .keys()
+    asset_pool_entries(project)
+        .into_iter()
         .nth(index)
-        .map(EntityId::to_canonical_string)
+        .map(|(entry, _)| entry.id.to_canonical_string())
 }
 
 /// **兜底**展示轨 —— 身份序（`BTreeMap` 键序）第一条**非主总线**轨。

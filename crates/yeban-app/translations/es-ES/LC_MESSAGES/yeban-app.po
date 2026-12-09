@@ -4437,3 +4437,6 @@ msgstr "Abriendo…"
 
 msgid "未打开：本次打开失败（缺失音源下载已取消）"
 msgstr "No abierto: la apertura falló (descarga de sonidos faltantes cancelada)"
+
+msgid " · 引用 {} 个片段"
+msgstr " · referenciado por {} clips"
