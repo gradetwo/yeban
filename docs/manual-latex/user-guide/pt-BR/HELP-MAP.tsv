@@ -1,0 +1,75 @@
+chapter	section	anchor
+01	Instalação e primeira execução	getting-started-install
+01	Tour de integração	getting-started-onboarding
+01	Barra de menus e barra de transporte	interface-transport
+01	Área de arranjo	interface-arrangement
+01	Inspetor e biblioteca de sons	interface-inspector-library
+01	Console inferior e bordas	interface-console
+01	Novo projeto / projeto de demonstração	project-new-demo
+01	Faixa, clip e reprodução	project-first-arrange
+01	Salvar e exportar	project-save-export
+02	Sete entradas no menu Arquivo	project-file-menu
+02	Seletor de projeto inicial	project-startup-chooser
+02	Salvar é atômico	project-atomic-save
+02	Arquivos de projeto e pool de assets	project-container-assets
+02	Novo a partir de modelo	project-template-new
+02	Salvar como modelo	project-template-save
+02	Projetos recentes e recuperação	project-recent-recovery
+02	Configurações do projeto	project-settings
+02	Desfazer é versionar: Time Machine	project-undo-tree
+03	Tipos de faixa / cabeçalho da faixa	tracks-types-header
+03	Criar clips	clips-create
+03	Mover, redimensionar, recortar/copiar/colar	clips-move-resize
+03	Mesclar e edição com multisseleção	clips-merge-multiselect
+03	Parâmetros de clip / matriz de disparo	clips-launch-matrix
+03	Arraste entre faixas e mudança de faixa	clips-cross-track
+03	Plugins e ARA: escanear, carregar, vincular	plugins-ara-panel
+03	SFZ e biblioteca de samples	sfz-sample-library
+04	Abrir o Piano Roll / duas dimensões	roll-open-view
+04	Zoom e rolagem	roll-zoom-framing
+04	Desenhar notas e seleção	roll-note-entry
+04	Selecionar e arrastar (arrastar uma nota / grupo pelo teclado)	roll-note-drag
+04	Pista de velocidade	roll-velocity-lane
+04	Quantizar e humanizar	roll-quantize-humanize
+04	Ferramentas de escala / edição por passos	roll-scale-step
+04	Geração de bateria: início rápido e solução de problemas	drum-generation
+05	Painel de gravação / monitoração de entrada	record-panel-input
+05	Onde as gravações vão parar	record-landing
+05	Importar e colocar	audio-import-place
+05	Cortar e aplicar fade	audio-trim-fade
+05	Não se deixe enganar por ``complete''	audio-receipt-honesty
+05	Pool de assets e assets de áudio	audio-asset-pool
+06	Mostrar as pistas	automation-show-lanes
+06	Desenhar e editar a curva	automation-edit-curve
+06	Modos de escrita	automation-write-modes
+06	Vincular um parâmetro	automation-target-binding
+06	Limite do LFO	modulation-lfo-boundary
+07	Abrir o Mixer / channel strip	mixer-channel-strip
+07	Ordem da cadeia de inserts	mixer-insert-chain
+07	Sends e buses auxiliares	mixer-sends-buses
+07	Sala de Controle	mixer-control-room
+07	Divisão com o manual de mixagem	mixer-manual-division
+08	Mixagem completa / opções da caixa de diálogo	export-wav-dialog
+08	Ler o recibo WAV	export-wav-receipt
+08	Quando usar stems	export-stems-purpose
+08	Confira o recibo, não apenas ``complete''	export-stems-receipt
+08	Empacotamento e arquivamento de projetos	export-project-archive
+08	Exportação MIDI (SMF)	export-midi-import
+08	Exportação experimental de Logic e ALS	export-logic-als
+09	Tabela de política compartilhada / notação	shortcuts-policy-table
+09	Projetos e edição	shortcuts-project-edit
+09	Arranjar e clips	shortcuts-arrange
+09	Console e painéis	shortcuts-panels
+09	Gravação e outros	shortcuts-record-misc
+09	Exceção do IME	shortcuts-ime-exception
+10	TUI	entry-tui
+10	CLI: ajuda / chaves comuns	entry-cli-switches
+10	CLI: recursos condicionais	entry-cli-features
+10	MCP: duas formas	entry-mcp-forms
+10	MCP: contagens de ferramentas e provedores	entry-mcp-tools
+11	Sem som	troubleshoot-silence
+11	Dispositivos e drivers	troubleshoot-devices
+11	Um projeto não abre	troubleshoot-project-open
+11	Desempenho e limites de memória	troubleshoot-performance
+11	Desconexão de dispositivo e reconexão automática	troubleshoot-device-disconnect
+11	Verificação mínima e veredito do CI	troubleshoot-verification
