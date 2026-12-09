@@ -182,6 +182,29 @@ La lección común: primero haz clara una línea y luego añade la segunda; escu
 fase y la desafinación antes de hablar de grosor. Los parámetros son las manos; la
 escucha es el oído. No dejes que el nombre de un preset escuche por ti.
 
+\section{Comparación de decisiones: sustractiva, FM y tabla de ondas}
+
+Un sintetizador no es solo «girar mandos». La ruta de síntesis determina qué armónicos y qué movimiento puedes obtener. Pregúntate primero si buscas un timbre clásico, metálico o una textura digital que evolucione con el tiempo.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia de la industria y fundamento} & \textbf{Entrada en Yeban} \\
+\midrule
+Síntesis sustractiva & Estructura intuitiva: oscilador, filtro y envolvente; fácil de ajustar y de enseñar. & El filtro limita el contorno del timbre; los armónicos complejos exigen apilar capas. & Frecuente en los sintes clásicos y en los timbres pop y electrónicos; su fundamento es la síntesis sustractiva como ruta básica del sintetizador. & El sintetizador integrado de Yeban sigue esta ruta; los seis presets de fábrica comparten un mismo motor. \\
+Síntesis FM & Pocos operadores bastan para producir bandas laterales metálicas, de campana y complejas; muy eficiente. & Las relaciones entre parámetros no son intuitivas; cambiar una relación cambia el carácter y es difícil afinar hasta el timbre objetivo. & Frecuente en pianos eléctricos, campanas y timbres digitales; su fundamento es el lugar habitual de la FM en la historia de la síntesis digital. & Yeban no tiene un motor FM integrado; úsala como conocimiento de selección y sustitúyela por muestras u otra fuente. \\
+Tabla de ondas & Recorre distintas formas de onda a lo largo del tiempo para crear texturas digitales que evolucionan. & Depende de las tablas de ondas disponibles; un mal diseño se convierte en un efecto de barrido. & Frecuente en la electrónica moderna y en el audio de videojuegos; su fundamento es el papel de la tabla de ondas en el timbre digital dinámico. & El sinte integrado es en sí un multioscilador wavetable con cinco tablas fijas (\texttt{hollow}, \texttt{organ}, \texttt{vocal}, \texttt{metallic}, \texttt{glass}); lo que no tiene motor es el recorrido entre tablas a lo largo del tiempo, así que usa muestras o un plugin externo cuando lo necesites. \\
+\bottomrule
+\end{tabular}
+\caption{Sustractiva, FM y tabla de ondas}
+\label{tab:inst-synth-paths-es}
+\end{table}
+
+\noindent\textbf{Conclusión:} Yeban se centra hoy en la ruta sustractiva; la FM y el barrido de tabla de ondas son conocimiento de selección, no motores integrados.
+
 \section{Mapa de temas de ayuda de este capítulo}
 
 \begin{table}[htbp]
@@ -194,6 +217,7 @@ Sección & Ancla de ayuda en la aplicación \\
 Cadena de señal & \texttt{synth-signal-chain} \\
 Nueve parámetros proyectables & \texttt{synth-parameters} \\
 Valores de los parámetros de los seis presets de fábrica & \texttt{synth-factory-presets} \\
+Comparación de decisiones: sustractiva, FM y tabla de ondas & \texttt{synth-path-comparison} \\
 \hline
 \end{tabular}
 \caption{Mapa de temas de ayuda del capítulo 2}

@@ -132,6 +132,29 @@ integrados, no presets de instrumento de la biblioteca del usuario. No aparecen 
 el resultado de ``Guardar la pista actual como preset'' y no dependen de archivos
 de la biblioteca del usuario.
 
+\section{Comparación de decisiones: muestreo, síntesis y modelado físico}
+
+No son tres generaciones que se sustituyan, sino tres respuestas a «¿de dónde viene el sonido?»: el muestreo toma una grabación real, la síntesis genera a partir de parámetros y el modelado físico genera a partir de reglas de vibración. Decide primero si buscas realismo, capacidad de diseño o expresión continua.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Enfoque} & \textbf{Ventaja} & \textbf{Coste / límite} & \textbf{Preferencia de la industria y fundamento} & \textbf{Entrada en Yeban} \\
+\midrule
+Instrumento muestreado & Conserva directamente el timbre y los detalles de interpretación de un instrumento real; es la vía más fácil para que suene «real». & Material fijo y archivos grandes; poca capacidad de modelado más allá de la zona y la velocidad, y la edición está limitada por la grabación. & Frecuente en el pop, el cine y los videojuegos que necesitan sonido acústico real; su fundamento es el predominio del muestreo en el timbre realista. & Pista de audio o instrumento SFZ; carga por zona, tecla raíz y capa de velocidad. \\
+Sintetizador & El timbre puede diseñarse desde cero y los parámetros pueden automatizarse; archivos pequeños y gran margen de variación. & No suena realista por naturaleza; exige criterio de diseño sonoro y fácilmente se convierte en un apilamiento de presets. & Frecuente en la electrónica, el pop y el diseño sonoro original; su fundamento es el sintetizador como herramienta principal de diseño sonoro. & Polisintetizador integrado y presets de fábrica; se ajusta en el rack de dispositivos y en las páginas de parámetros. \\
+Modelado físico & La altura, la articulación y la resonancia pueden variar de forma continua; expresivo y compacto. & Difícil de diseñar y menos inmediatamente realista; pocos timbres clásicos de referencia. & Frecuente en instrumentos virtuales profesionales y sonidos especiales; su fundamento es el papel del modelado físico en los instrumentos expresivos. & Este volumen explica la escucha y la lógica de los parámetros; no se afirma que haya un motor de modelado integrado. \\
+\bottomrule
+\end{tabular}
+\caption{Muestreo, síntesis y modelado físico}
+\label{tab:inst-three-paths-es}
+\end{table}
+
+\noindent\textbf{Conclusión:} muestreo para el realismo, síntesis para el diseño original y modelado para la expresión continua; en los proyectos reales se suelen mezclar, no pidas a una sola vía que haga todos los timbres.
+
 \section{Mapa de temas de ayuda de este capítulo}
 
 \begin{table}[htbp]
@@ -145,6 +168,7 @@ Tres rutas de señal & \texttt{instrument-signal-flow} \\
 Pistas e instrumentos & \texttt{track-instrument-routing} \\
 Seis presets de sintetizador de fábrica & \texttt{factory-synth-presets} \\
 Guardar y cargar presets & \texttt{preset-save-load} \\
+Comparación de decisiones: muestreo, síntesis y modelado físico & \texttt{instrument-path-comparison} \\
 \hline
 \end{tabular}
 \caption{Mapa de temas de ayuda del capítulo 1}
