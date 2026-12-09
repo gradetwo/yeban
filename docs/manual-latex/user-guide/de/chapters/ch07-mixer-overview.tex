@@ -83,7 +83,7 @@ automatisieren: Klappen Sie eine Automationsspur im Arrangierbereich
 Parameteränderungen über die Zeit werden mit dem Projekt aufgezeichnet und beim Export
 angewendet (Kapitel 6).
 
-Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick verschiebt genau ein Gerät und zählt als ein widerrufbarer Schritt, ein Rückgängig stellt die vorherige Reihenfolge wieder her. Verschoben wird über die Geräteidentität, nicht über die Zeile, in der es gerade steht. Steht ein Gerät schon am Anfang oder Ende, wird die passende Taste blasser und der Klick meldet eine Ablehnung (das Gerät steht bereits an diesem Ende und kann nicht weiter bewegt werden), die Kette bleibt unverändert. Die Gerätekette des Hauptbusses nutzt dieselben Tasten und lässt sich genauso umordnen.
+Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick verschiebt genau ein Gerät und zählt als ein widerrufbarer Schritt, ein Rückgängig stellt die vorherige Reihenfolge wieder her. Verschoben wird über die Geräteidentität, nicht über die Zeile, in der es gerade steht. Steht ein Gerät schon am Anfang oder Ende, wird die passende Taste blasser und der Klick meldet eine Ablehnung (das Gerät steht bereits an diesem Ende und kann nicht weiter bewegt werden), die Kette bleibt unverändert. Die Gerätekette des Master-Busses nutzt dieselben Tasten und lässt sich genauso umordnen.
 
 \begin{figure}[htbp]
 \centering
@@ -106,14 +106,14 @@ Ordne die Kette mit den ↑/↓-Tasten auf der Gerätekarte um: ein Klick versch
 
 Der hier gezeigte Fader ist \texttt{volume\_db} (Spurlautstärke), Bereich $-60$ bis $+6$ dB; er multipliziert das Signal vor der Insert-Kette, daher ändert sein Verschieben den Pegel, den der Kompressor sieht. \texttt{output\_gain\_db} ist etwas anderes: der Ausgangs-Gain des Kanalstreifens als letzte Stufe, Bereich $-60$ bis $+24$ dB, ohne Anzeige oder Bedienelement in der Oberfläche; nur Automation oder MCP können ihn schreiben. Beide nicht als denselben Fader lesen.
 
-\subsection{Gerätekette des Hauptbusses}
+\subsection{Gerätekette des Master-Busses}
 
 Der Geräte-Rack der Konsole (F9) hat zwei Hälften: oben die gewählte Spur, unten immer
-der Hauptbus, überschrieben mit „主总线 Master · 设备链“ (eine verbatim projizierte
+der Master-Bus, überschrieben mit „主总线 Master · 设备链“ (eine verbatim projizierte
 Zeichenkette, in jeder UI-Sprache chinesisch). Das ist eine zweite, eigene Kette: Wer
-dort ein Gerät hinzufügt oder entfernt, ändert nur den Hauptbus, nie eine Spur.
+dort ein Gerät hinzufügt oder entfernt, ändert nur den Master-Bus, nie eine Spur.
 
-Auf den Hauptbus lassen sich nur zwei eingebaute Effekte laden: die Schaltflächen „EQ
+Auf den Master-Bus lassen sich nur zwei eingebaute Effekte laden: die Schaltflächen „EQ
 laden“ und „Reverb laden“ (vierbändiger Formungs-EQ und eingefügter Freeverb). Neue
 Geräte werden immer ans Kettenende gehängt. Jede Einheit lässt sich einzeln bypassen,
 nach oben oder unten verschieben und löschen; diese Schaltflächen adressieren das Gerät
@@ -123,12 +123,12 @@ Griff also nie auf der Nachbareinheit landen. Die EQ-Zelle ist ein ziehbarer
 Programm erfindet keinen zweiten.
 
 Die Reihenfolge in der Kette ist fest: EQ $\to$ Reverb $\to$ Faltung – dieselbe
-Insert-Kette wie bei Export und Offline-Rendering. Der Hauptbus bewahrt Links/Rechts-Unterschiede: Auch mit einer scharfen Einheit wird er nicht auf Mono heruntergemischt, hart gepanntes Material klingt also unverändert. Wer keine Busbearbeitung braucht, sollte die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
+Insert-Kette wie bei Export und Offline-Rendering. Der Master-Bus bewahrt Links/Rechts-Unterschiede: Auch mit einer scharfen Einheit wird er nicht auf Mono heruntergemischt, hart gepanntes Material klingt also unverändert. Wer keine Busbearbeitung braucht, sollte die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
 
-Hat das Projekt keinen Hauptbus, tut diese Spalte nicht so: Titel und die Schaltflächen
+Hat das Projekt keinen Master-Bus, tut diese Spalte nicht so: Titel und die Schaltflächen
 „EQ laden / Reverb laden“ nennen den Grund verbatim („工程没有主总线，无法给主总线装设备“ –
-das Projekt hat keinen Hauptbus, also lassen sich dort keine Geräte laden), und das
-Löschen sagt dasselbe über Geräte am Hauptbus. Keine leere Spalte mit ausgegrauten
+das Projekt hat keinen Master-Bus, also lassen sich dort keine Geräte laden), und das
+Löschen sagt dasselbe über Geräte am Master-Bus. Keine leere Spalte mit ausgegrauten
 Schaltflächen ohne Begründung.
 
 \subsection{Bypass und „Alle bypassen“}
@@ -136,7 +136,7 @@ Schaltflächen ohne Begründung.
 Jeder Effekt lässt sich einzeln bypassen. Die Projektion speist den Bypass-Zustand je
 Gerät ein, die Gerätekarte zeigt ihn direkt: eine umgangene Karte wird als Ganzes
 gedimmt, ihr Schalter bleibt in Aus-Stellung, der Tooltip wird „Gerät aktivieren“.
-Spur-Kette und Hauptbus-Kette führen getrennte Bypass-Bits und beeinflussen einander
+Spur-Kette und Master-Bus-Kette führen getrennte Bypass-Bits und beeinflussen einander
 nie.
 
 „Alle bypassen“ sitzt im Geräterack und gilt für die ganze Kette der \textbf{angezeigten
@@ -147,7 +147,7 @@ wieder her, nicht ein Gerät. Bei leerer oder bereits vollständig umgangener Ke
 gelingt der Klick nicht stillschweigend: das Fenster nennt den Grund, das Projekt
 bleibt unverändert.
 
-Der Geltungsbereich zählt: Der Hauptbus gehört nicht zu diesem Knopf; seine Geräte
+Der Geltungsbereich zählt: Der Master-Bus gehört nicht zu diesem Knopf; seine Geräte
 werden weiterhin einzeln umgeschaltet.
 
 \section{Sends, Busse und der Kontrollraum}
