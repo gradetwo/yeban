@@ -4450,3 +4450,9 @@ msgstr " · referenciado por {} clips"
 
 msgid "未命名工程"
 msgstr "Proyecto sin título"
+
+msgid "文件不含任何 <region>（0 regions），无法发声：请确认文件是有效的 SFZ 乐器"
+msgstr "El archivo no contiene ninguna <region> (0 regions) y no puede sonar: comprueba que sea un instrumento SFZ válido"
+
+msgid "装载失败：{}{}"
+msgstr "Error al cargar: {}{}"

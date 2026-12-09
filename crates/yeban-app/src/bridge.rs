@@ -4707,8 +4707,9 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
     {
         return entry.display.clone();
     }
-    let failed_display = |path: &str| SamplerDisplay {
-        report_lines: vec![format!("装载失败：{path}")],
+    // ⭐ T-FIX-2016037：装载失败的报告行带上失败原因（0 region 等），只写路径用户看不出修什么。
+    let failed_display = |path: &str, detail: &str| SamplerDisplay {
+        report_lines: vec![crate::trf!("装载失败：{}{}", path, detail)],
         report_issue: true,
         ..SamplerDisplay::default()
     };
@@ -4716,7 +4717,7 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
         match crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none()) {
             Ok(resolved) => resolved,
             Err(_) => {
-                let display = failed_display(path);
+                let display = failed_display(path, "");
                 if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
                     cache.insert(
                         key,
@@ -4729,23 +4730,26 @@ fn sampler_display_for_key(path: &str, octave_override: Option<i32>) -> SamplerD
                 return display;
             }
         };
-    let Ok((report, _instrument)) = crate::sfz_load::load_sfz_adapted(
+    let (report, _instrument) = match crate::sfz_load::load_sfz_adapted(
         &resolved,
         None,
         INSTRUMENT_PROBE_ENGINE_HZ,
         octave_override,
-    ) else {
-        let display = failed_display(path);
-        if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
-            cache.insert(
-                key,
-                CachedSamplerDisplay {
-                    display: display.clone(),
-                    failed_at: Some(std::time::Instant::now()),
-                },
-            );
+    ) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            let display = failed_display(path, &format!("：{error}"));
+            if let Ok(mut cache) = SAMPLER_DISPLAY_CACHE.lock() {
+                cache.insert(
+                    key,
+                    CachedSamplerDisplay {
+                        display: display.clone(),
+                        failed_at: Some(std::time::Instant::now()),
+                    },
+                );
+            }
+            return display;
         }
-        return display;
     };
     let report_issue = report.warnings.total > 0 || !report.include_issues.is_empty();
     let report_lines = report.panel_lines();

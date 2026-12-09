@@ -4450,3 +4450,9 @@ msgstr " · 클립 {}개에서 참조"
 
 msgid "未命名工程"
 msgstr "제목 없는 프로젝트"
+
+msgid "文件不含任何 <region>（0 regions），无法发声：请确认文件是有效的 SFZ 乐器"
+msgstr "파일에 <region>이 없습니다(0 regions). 소리를 낼 수 없습니다. 유효한 SFZ 악기인지 확인하세요"
+
+msgid "装载失败：{}{}"
+msgstr "불러오기 실패: {}{}"

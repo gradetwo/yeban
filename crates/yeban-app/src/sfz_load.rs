@@ -545,6 +545,15 @@ pub fn load_sfz_adapted(
         _ => SfzInstrument::load(text, &limits),
     }
     .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    // ⭐ T-FIX-2016037：0 region 的 SFZ 不能发声——解析器照单全收（无 region、无告警），
+    // 装载报告随之显示“无装载告警”，用户直到播放才发现无声。默认不能静默：在权威加载层
+    // 直接拒绝，全部调用方（GUI 装载报告、load-sfz、CLI、解码）共用这一裁决；纯
+    // `<control>`/`<group>` 头文件与非 SFZ 文本同样 0 region，一并拒绝（它们都不含可发声的区域）。
+    if instrument.region_count() == 0 {
+        return Err(SfzLoadError::Parse(crate::tr!(
+            "文件不含任何 <region>（0 regions），无法发声：请确认文件是有效的 SFZ 乐器"
+        )));
+    }
     let root_cache = std::cell::RefCell::new(BTreeMap::<PathBuf, Option<i32>>::new());
     let adaptation = instrument
         .adapt_notation(
