@@ -1,0 +1,152 @@
+chapter	section	anchor
+00	Cómo está organizado este volumen	arrangement-plan
+00	Mapa de los diecinueve capítulos	arrangement-chapter-map
+00	Tres rutas de aprendizaje	arrangement-learning-paths
+00	Convenciones de escritura y revisión	arrangement-conventions
+00	Términos nuevos de este volumen	arrangement-glossary
+01	Qué arregla realmente el arreglo	arrangement-what-is-arrangement
+01	La tarjeta de rol	arrangement-role-card
+01	Arreglar primero, mezclar después	arrangement-before-mixing
+01	Ver las cuatro capas en Yeban	arrangement-yeban-demo
+01	El método de tres pasadas	arrangement-three-pass
+01	La energía no es solo una octava más arriba	arrangement-energy
+01	Errores comunes y soluciones	arrangement-common-mistakes
+01	Ejercicio	arrangement-overview-exercise
+02	La estructura no es una fórmula; es un mapa de energía	arrangement-structure-map
+02	El trabajo de seis secciones	arrangement-section-functions
+02	Dibujar la energía como una curva	arrangement-energy-curve
+02	El presupuesto de instrumentación	arrangement-instrumentation-budget
+02	Cuatro formas de unir secciones	arrangement-transitions
+02	Realizarlo en Yeban	arrangement-structure-yeban
+02	Errores comunes y soluciones	arrangement-structure-mistakes
+02	Ejercicio	arrangement-structure-exercise
+03	De qué es responsable la sección rítmica	arrangement-rhythm-job
+03	Tres trabajos: ancla, impulso, color	arrangement-rhythm-layers
+03	Batería: esqueleto, luego densidad	arrangement-drums
+03	Bajo: primero las fundamentales	arrangement-bass
+03	Acompañamiento: comprime los acordes	arrangement-comping
+03	Alinear las tres partes	arrangement-rhythm-align
+03	Realizarlo en Yeban	arrangement-rhythm-yeban
+03	Errores comunes y soluciones	arrangement-rhythm-mistakes
+03	Ejercicio	arrangement-rhythm-exercise
+04	Qué hace la capa armónica	arrangement-harmony-job
+04	Ritmo armónico	arrangement-harmonic-rhythm
+04	Disposición: cerrada, abierta, invertida	arrangement-voicing
+04	Tres texturas	arrangement-textures
+04	Escribir un pad	arrangement-pad
+04	Escribir un arpegio	arrangement-arpeggio
+04	Realizarlo en Yeban	arrangement-harmony-yeban
+04	Errores comunes y soluciones	arrangement-harmony-mistakes
+04	Ejercicio	arrangement-harmony-exercise
+05	Qué debe hacer una melodía	arrangement-melody-job
+05	Motivo: corto, memorable, variable	arrangement-motif
+05	Frase: antecedente, consecuente, respiración	arrangement-phrase
+05	Contorno y notas objetivo	arrangement-contour
+05	Ritmo: acentos, espacio y letra	arrangement-melody-rhythm
+05	Contrapunto	arrangement-counterpoint
+05	Realizarlo en Yeban	arrangement-melody-yeban
+05	Errores comunes y soluciones	arrangement-melody-mistakes
+05	Ejercicio	arrangement-melody-exercise
+06	La sección de cuerdas es un equipo	arrangement-string-section
+06	Registro	arrangement-string-ranges
+06	El esqueleto	arrangement-string-skeleton
+06	Espaciado	arrangement-string-spacing
+06	Arco y textura	arrangement-string-bowing
+06	Realizarlo en Yeban	arrangement-string-yeban
+06	Errores comunes y soluciones	arrangement-string-mistakes
+06	Ejercicio	arrangement-string-exercise
+07	Dos familias, dos trabajos	arrangement-winds-jobs
+07	Vientos de madera: cuatro colores, cuatro líneas	arrangement-woodwinds
+07	Metales: declaración, acento, peso	arrangement-brass
+07	Registro y proyección	arrangement-winds-ranges
+07	Combinación	arrangement-winds-combination
+07	Realizarlo en Yeban	arrangement-winds-yeban
+07	Errores comunes y soluciones	arrangement-winds-mistakes
+07	Ejercicio	arrangement-winds-exercise
+08	Un timbre electrónico es una pila	arrangement-electronic-layers
+08	Parámetros de sintetizador	arrangement-synth-params
+08	Roles de frecuencia	arrangement-frequency-roles
+08	Estratificación de timbres	arrangement-timbre-layering
+08	Muestras y loops	arrangement-sample-loop
+08	Capas electrónicas en una canción pop	arrangement-pop-layers
+08	Realizarlo en Yeban	arrangement-electronic-yeban
+08	Errores comunes y soluciones	arrangement-electronic-mistakes
+08	Ejercicio	arrangement-electronic-exercise
+09	Las voces son un reparto	arrangement-vocal-roles
+09	Voz principal: haz clara la letra	arrangement-lead-vocal
+09	Doble	arrangement-vocal-double
+09	Armonía	arrangement-vocal-harmony
+09	Apilado y ad-lib	arrangement-vocal-stack
+09	Realizarlo en Yeban	arrangement-vocal-yeban
+09	Errores comunes y soluciones	arrangement-vocal-mistakes
+09	Ejercicio	arrangement-vocal-exercise
+10	El objetivo	arrangement-walkthrough-goal
+10	Demo uno: folk	arrangement-folk-demo
+10	Demo dos: pop	arrangement-pop-demo
+10	Recorrido guiado en ocho pasos	arrangement-walkthrough-steps
+10	Lista de comprobación del recorrido	arrangement-walkthrough-checklist
+10	Guardar, exportar y entregar	arrangement-walkthrough-delivery
+10	Errores comunes y soluciones	arrangement-walkthrough-mistakes
+10	Ejercicio	arrangement-walkthrough-exercise
+11	Por qué los géneros tienen su propio capítulo	arrangement-genres-why
+11	Rango y transposición	arrangement-genres-range
+11	Densidad de voces y espacio	arrangement-genres-density
+11	Contrapunto y llamada y respuesta	arrangement-genres-counterpoint
+11	Tipos de textura	arrangement-genres-texture
+11	Comparación lado a lado y ejercicio	arrangement-genres-compare
+12	Qué es el pop	arrangement-genre-pop-what
+12	Del gramófono a la lista de reproducción	arrangement-genre-pop-history
+12	Arreglo: un trabajo por capa	arrangement-genre-pop-craft
+12	Cuatro canciones, solo arreglo	arrangement-genre-pop-cases
+12	El esqueleto en Yeban	arrangement-genre-pop-yeban
+12	Ejercicios	arrangement-genre-pop-practice
+12	Lecturas adicionales	arrangement-genre-pop-reading
+13	Qué es el rock	arrangement-genre-rock-what
+13	Del garaje al estadio	arrangement-genre-rock-history
+13	Arreglo: cada instrumento muerde el mismo esqueleto	arrangement-genre-rock-craft
+13	Cuatro canciones, solo arreglo	arrangement-genre-rock-cases
+13	El esqueleto en Yeban	arrangement-genre-rock-yeban
+13	Ejercicios	arrangement-genre-rock-practice
+13	Lecturas adicionales	arrangement-genre-rock-reading
+14	Qué es la EDM	arrangement-genre-edm-what
+14	De Chicago al escenario principal	arrangement-genre-edm-history
+14	Arreglar	arrangement-genre-edm-craft
+14	Cuatro pistas, desarmadas	arrangement-genre-edm-cases
+14	El flujo de trabajo en la aplicación	arrangement-genre-edm-yeban
+14	Práctica	arrangement-genre-edm-practice
+14	Lecturas adicionales	arrangement-genre-edm-reading
+15	Qué es el hip-hop	arrangement-genre-hiphop-what
+15	La ruta	arrangement-genre-hiphop-history
+15	Arreglo	arrangement-genre-hiphop-craft
+15	Cuatro canciones	arrangement-genre-hiphop-cases
+15	Esqueleto en Yeban	arrangement-genre-hiphop-yeban
+15	Ejercicios	arrangement-genre-hiphop-practice
+15	Lecturas adicionales	arrangement-genre-hiphop-reading
+16	Qué es el jazz	arrangement-genre-jazz-what
+16	De Nueva Orleans al mundo	arrangement-genre-jazz-history
+16	Instrumentación: sección rítmica y línea frontal	arrangement-genre-jazz-craft
+16	Cuatro piezas, arregladas	arrangement-genre-jazz-cases
+16	Boceto en Yeban	arrangement-genre-jazz-yeban
+16	Ejercicios	arrangement-genre-jazz-practice
+16	Lecturas adicionales	arrangement-genre-jazz-reading
+17	Qué es el folk	arrangement-genre-folk-what
+17	La ruta	arrangement-genre-folk-history
+17	Arreglo	arrangement-genre-folk-craft
+17	Cuatro canciones	arrangement-genre-folk-cases
+17	Esqueleto en Yeban	arrangement-genre-folk-yeban
+17	Ejercicios	arrangement-genre-folk-practice
+17	Lecturas adicionales	arrangement-genre-folk-reading
+18	Qué es una banda sonora	arrangement-genre-film-what
+18	De los pianistas de la era muda al streaming	arrangement-genre-film-history
+18	Arreglar para la narrativa	arrangement-genre-film-craft
+18	Cuatro partituras, desarmadas	arrangement-genre-film-cases
+18	El flujo de trabajo en la aplicación	arrangement-genre-film-yeban
+18	Práctica	arrangement-genre-film-practice
+18	Lecturas adicionales	arrangement-genre-film-reading
+19	Qué es el guofeng	arrangement-genre-guofeng-what
+19	De las partituras antiguas al pop guofeng	arrangement-genre-guofeng-history
+19	Instrumentación: cada instrumento folk tiene un trabajo	arrangement-genre-guofeng-craft
+19	Cuatro piezas, arregladas	arrangement-genre-guofeng-cases
+19	Boceto en Yeban	arrangement-genre-guofeng-yeban
+19	Ejercicios	arrangement-genre-guofeng-practice
+19	Lecturas adicionales	arrangement-genre-guofeng-reading
