@@ -197,8 +197,8 @@ pub enum ArmOutcome {
         track: EntityId,
         /// 逐轨缓存键。
         cache_key: String,
-        /// 烘焙 PCM 或错误原因。
-        result: Result<yeban_engine::snapshot::FrozenAudio, String>,
+        /// 烘焙 PCM ＋ 预计算摘要，或错误原因。
+        result: Result<(yeban_engine::snapshot::FrozenAudio, String), String>,
     },
     /// CLAP 插件装载结果。
     ClapEffect {
@@ -393,6 +393,10 @@ fn run_job(job: ArmJob) -> ArmOutcome {
                 now_ms,
                 &assets,
             )
+            .map(|audio| {
+                let digest = crate::freeze_bake::frozen_audio_digest(&audio);
+                (audio, digest)
+            })
             .map_err(|error| error.to_string()),
         },
         ArmJob::ClapEffect { spec, sample_rate } => ArmOutcome::ClapEffect {

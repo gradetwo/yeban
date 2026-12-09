@@ -120,12 +120,7 @@ impl std::error::Error for FreezeBakeError {}
 /// 一份烘焙 PCM（平面立体声）的位级摘要（十六进制）。
 #[must_use]
 pub fn frozen_audio_digest(audio: &FrozenAudio) -> String {
-    let mut interleaved = Vec::with_capacity(audio.frames().saturating_mul(2));
-    for (left, right) in audio.left().iter().zip(audio.right().iter()) {
-        interleaved.push(*left);
-        interleaved.push(*right);
-    }
-    hex_digest(&RenderOutput::digest_of(&interleaved))
+    hex_digest(&RenderOutput::digest_of_stereo(audio.left(), audio.right()))
 }
 
 /// 工程字节的摘要（烘焙缓存的键）。

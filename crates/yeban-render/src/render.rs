@@ -658,6 +658,33 @@ impl RenderOutput {
         }
         digest
     }
+
+    /// 零堆分配流式计算双声道交错 PCM 的 SHA-256 摘要（与先交错再 [`Self::digest_of`] 逐位一致）。
+    #[must_use]
+    pub fn digest_of_stereo(left: &[f32], right: &[f32]) -> [u8; 32] {
+        const CHUNK_FRAMES: usize = 512;
+        let frames = left.len().min(right.len());
+        let mut hasher = Sha256::new();
+        let mut buf = [0u8; CHUNK_FRAMES * 8];
+        let mut start = 0usize;
+        while start < frames {
+            let end = (start + CHUNK_FRAMES).min(frames);
+            let mut offset = 0usize;
+            for (&l, &r) in left[start..end].iter().zip(&right[start..end]) {
+                buf[offset..offset + 4].copy_from_slice(&l.to_bits().to_le_bytes());
+                buf[offset + 4..offset + 8].copy_from_slice(&r.to_bits().to_le_bytes());
+                offset += 8;
+            }
+            hasher.update(&buf[..offset]);
+            start = end;
+        }
+        let output = hasher.finalize();
+        let mut digest = [0u8; 32];
+        for (slot, byte) in digest.iter_mut().zip(output.iter()) {
+            *slot = *byte;
+        }
+        digest
+    }
 }
 
 /// 从模型层的设备链累加每个轨道自身引入的处理延迟（帧）[ARCH-PDC-001]。
