@@ -9566,6 +9566,16 @@ pub fn automation_lane_drag_hit(
     Some((target, *existing))
 }
 
+/// 拖动落点是否仍在源泳道带内（T-FIX-2016163）：越界必须拒绝，不得钳到值域端点。
+#[must_use]
+pub fn automation_lane_drop_in_band(drop_local_y: f32, height_px: f32) -> bool {
+    drop_local_y.is_finite()
+        && height_px.is_finite()
+        && height_px > 0.0
+        && drop_local_y >= 0.0
+        && drop_local_y <= height_px
+}
+
 /// 把一次既有点拖动折成**一条** `SetAutomationPoint`（T-FIX-1437）。
 #[must_use]
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
@@ -9595,6 +9605,9 @@ pub fn automation_lane_drag_ops(
         crate::automation::nth_lane_domain(project, lane_index),
         Vec::new()
     );
+    if !automation_lane_drop_in_band(drop.1, height_px) {
+        return Vec::new();
+    }
     let abs_x = (drop.0 + scroll_x_px).max(0.0);
     let tick = snap_tick(
         px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
@@ -10224,5 +10237,57 @@ mod tests {
         let shown = filter_sidebar_content(&content, "");
         assert_eq!(shown.items.len(), 4);
         assert_eq!(shown.empty_reason, "");
+    }
+
+    #[test]
+    fn automation_drag_rejects_out_of_band_drop_and_keeps_in_band_drop() {
+        let project = demo_project();
+        let mut volume_lane = None;
+        for idx in 0..32 {
+            let Some((target, min, max)) = crate::automation::nth_lane_domain(&project, idx) else {
+                break;
+            };
+            if matches!(target, AutomationTarget::TrackVolume { .. }) && min < -8.0 && max > -8.0 {
+                volume_lane = Some((idx, min, max));
+                break;
+            }
+        }
+        let (lane_idx, min, max) = volume_lane.expect("demo 工程必须含 -60..12 dB 音量泳道");
+        let height = 40.0;
+        let axis = crate::automation::AutomationAxis::new(min, max, height);
+        let x = 64.0f32; // tick 1920 / DEFAULT_TICKS_PER_PIXEL(30) = 64 px
+        let grab = (x, axis.y_offset(-8.0));
+
+        let in_band = automation_lane_drag_ops(
+            &project,
+            lane_idx,
+            grab,
+            (x, axis.y_offset(-9.0)),
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+            0,
+        );
+        assert_eq!(in_band.len(), 1, "带内拖动必须产生一条 SetAutomationPoint");
+
+        let out_of_band = automation_lane_drag_ops(
+            &project,
+            lane_idx,
+            grab,
+            (x, height + 0.1),
+            0.0,
+            DEFAULT_TICKS_PER_PIXEL,
+            height,
+            0,
+        );
+        assert!(
+            out_of_band.is_empty(),
+            "越过泳道带下沿必须拒绝，不能钳到 -60 dB 后提交"
+        );
+
+        assert!(automation_lane_drop_in_band(0.0, height));
+        assert!(automation_lane_drop_in_band(height, height));
+        assert!(!automation_lane_drop_in_band(height + 0.1, height));
+        assert!(!automation_lane_drop_in_band(-0.1, height));
     }
 }

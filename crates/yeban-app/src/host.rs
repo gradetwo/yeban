@@ -3728,12 +3728,15 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ui = try_upgrade_ui!(weak);
             let scroll_x = ui.get_roll_scroll_x();
             let snap_ticks = roll_snap_ticks_from_ui(&ui);
-            let Some(ops) = port
+            let Some(projected) = port
                 .with_project(|project| {
                     let (lane_idx, grab_local_y, height, lane_top) =
                         automation_lane_at_ui_or_project(&ui, project, grab_y)?;
                     let drop_local_y = drop_y - lane_top;
-                    Some(crate::bridge::automation_lane_drag_ops(
+                    if !crate::bridge::automation_lane_drop_in_band(drop_local_y, height) {
+                        return Some(Err(()));
+                    }
+                    Some(Ok(crate::bridge::automation_lane_drag_ops(
                         project,
                         lane_idx,
                         (grab_x, grab_local_y),
@@ -3742,11 +3745,23 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                         crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                         height,
                         snap_ticks,
-                    ))
+                    )))
                 })
                 .flatten()
             else {
                 return;
+            };
+            let ops = match projected {
+                Ok(ops) => ops,
+                Err(()) => {
+                    crate::etr!("[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值");
+                    report_notice(
+                        &ui,
+                        &crate::tr!("自动化点拖动没有生效：落点越出泳道带，已保持原值。"),
+                        true,
+                    );
+                    return;
+                }
             };
             if !ops.is_empty()
                 && port

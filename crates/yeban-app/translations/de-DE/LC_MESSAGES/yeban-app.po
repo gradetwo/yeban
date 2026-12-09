@@ -4668,3 +4668,6 @@ msgstr "Monitoring ein · Engine-Bus verbunden"
 
 msgid "界面语言切换失败，已保持{}"
 msgstr "Sprachwechsel der Oberfläche fehlgeschlagen; {} bleibt"
+
+msgid "自动化点拖动没有生效：落点越出泳道带，已保持原值。"
+msgstr "Ziehen des Automationspunkts ohne Wirkung: Ziel außerhalb des Spurbandes; Originalwert beibehalten."
