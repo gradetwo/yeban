@@ -920,24 +920,53 @@ pub fn staged_part_len(roots: &SoundRoots, pack_id: &str) -> u64 {
 
 /// 一次性扫描暂存区里所有 `.zip.part` 的已下字节数（无暂存目录时仅 1 次 syscall 直接返回空表），
 /// 避免在搜索过滤和下载进度刷新时对目录下每个包逐一 `fs::metadata`。
+type StagedLensCacheEntry = (
+    std::path::PathBuf,
+    std::time::Instant,
+    std::collections::HashMap<String, u64>,
+);
+
+static STAGED_PART_LENS_CACHE: std::sync::Mutex<Option<StagedLensCacheEntry>> =
+    std::sync::Mutex::new(None);
+
+const STAGED_PART_LENS_TTL: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// 主动失效暂存区断点大小缓存（丢弃断点或下载结束时调用）。
+pub fn invalidate_staged_part_lens_cache() {
+    if let Ok(mut guard) = STAGED_PART_LENS_CACHE.lock() {
+        *guard = None;
+    }
+}
+
+/// 统计暂存区里所有 `.zip.part` 断点的字节长度（带 2 秒 TTL 内存缓存）。
 #[must_use]
 pub fn staged_part_lens(roots: &SoundRoots) -> std::collections::HashMap<String, u64> {
+    let dir = staging_root(roots);
+    if let Ok(guard) = STAGED_PART_LENS_CACHE.lock()
+        && let Some((cached_dir, cached_at, cached_map)) = guard.as_ref()
+        && *cached_dir == dir
+        && cached_at.elapsed() < STAGED_PART_LENS_TTL
+    {
+        return cached_map.clone();
+    }
     let mut out = std::collections::HashMap::new();
-    let Ok(entries) = fs::read_dir(staging_root(roots)) else {
-        return out;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(name_str) = name.to_str() else {
-            continue;
-        };
-        let Some(pack_id) = name_str.strip_suffix(".zip.part") else {
-            continue;
-        };
-        let len = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
-        if len > 0 {
-            out.insert(pack_id.to_owned(), len);
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name_str) = name.to_str() else {
+                continue;
+            };
+            let Some(pack_id) = name_str.strip_suffix(".zip.part") else {
+                continue;
+            };
+            let len = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+            if len > 0 {
+                out.insert(pack_id.to_owned(), len);
+            }
         }
+    }
+    if let Ok(mut guard) = STAGED_PART_LENS_CACHE.lock() {
+        *guard = Some((dir, std::time::Instant::now(), out.clone()));
     }
     out
 }
@@ -947,6 +976,7 @@ pub fn discard_staging(roots: &SoundRoots, pack_id: &str) -> u64 {
     let part = staged_part_path(roots, pack_id);
     let dropped = fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
     let _ = fs::remove_file(&part);
+    invalidate_staged_part_lens_cache();
     let _ = fs::remove_file(staging_root(roots).join(format!("{pack_id}.zip")));
     dropped
 }

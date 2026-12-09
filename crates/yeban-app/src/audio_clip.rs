@@ -1,9 +1,7 @@
 //! 音频片段音源：把工程里**已摆放**的 `ClipContent::Audio` 从归档资产池搬进离线母带。
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use yeban_engine::mixer::{PanLaw, pan_gains};
 use yeban_engine::synth::{samples_per_tick, tick_to_sample};
@@ -13,7 +11,7 @@ use yeban_model::{AssetHash, AudioClipTransform, ClipContent, EntityId, YebanPro
 use yeban_render::automation::centered_pan_gains;
 use yeban_render::dither::{BitDepth, PcmBuffer};
 use yeban_render::render::db_to_linear;
-use yeban_render::wav::read_plain_wav;
+use yeban_render::wav::read_plain_wav_bytes;
 
 /// 音频资产 + 弹性参数位型：离线渲染缓存键（`stretch` / `pitch` 按位区分）。
 type AudioTransformKey = (AssetHash, u32, u32);
@@ -863,58 +861,19 @@ fn decode_wav_bytes(bytes: &[u8]) -> Result<DecodedAsset, String> {
     })
 }
 
-/// 把资产字节写进唯一临时文件、用 `hound` 的 `read_plain_wav` 解码、随即删除。
+/// 直接在内存里通过 `read_plain_wav_bytes` 解码 WAV 字节，避免临时文件落盘与回读。
 fn decode_wav_bytes_via_plain_reader(bytes: &[u8]) -> Result<DecodedAsset, String> {
-    use std::io::Write;
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut last_error = String::new();
-    for _ in 0..8 {
-        let serial = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "yeban-audio-clip-{}-{serial}.wav",
-            std::process::id()
-        ));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(mut file) => {
-                let _guard = TempFile(path.clone());
-                file.write_all(bytes)
-                    .map_err(|error| format!("写临时 WAV 失败: {error}"))?;
-                drop(file);
-                let (format, buffer) =
-                    read_plain_wav(&path).map_err(|error| format!("读临时 WAV 失败: {error}"))?;
-                let samples = normalize_samples(&buffer);
-                let source_channels = format.channels.max(1);
-                let frames =
-                    u64::try_from(samples.len() / usize::from(source_channels)).unwrap_or(0);
-                return Ok(DecodedAsset {
-                    samples,
-                    source_channels,
-                    sample_rate: format.sample_rate,
-                    frames,
-                });
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                last_error = error.to_string();
-                continue;
-            }
-            Err(error) => return Err(format!("创建临时 WAV 失败: {error}")),
-        }
-    }
-    Err(format!("创建临时 WAV 失败（连续重名）: {last_error}"))
-}
-
-/// 临时文件的删除守卫（`Drop` 时删除，成功失败都不留垃圾）。
-struct TempFile(PathBuf);
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
+    let (format, buffer) =
+        read_plain_wav_bytes(bytes).map_err(|error| format!("内存 WAV 解码失败: {error}"))?;
+    let samples = normalize_samples(&buffer);
+    let source_channels = format.channels.max(1);
+    let frames = u64::try_from(samples.len() / usize::from(source_channels)).unwrap_or(0);
+    Ok(DecodedAsset {
+        samples,
+        source_channels,
+        sample_rate: format.sample_rate,
+        frames,
+    })
 }
 
 /// 交织 PCM ⇒ 归一化 `f32`（**保留声道数**）。
