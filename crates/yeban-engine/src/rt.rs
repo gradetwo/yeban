@@ -19,9 +19,9 @@ use crate::input_monitor::{
     discard_input_monitor, drain_input_monitor,
 };
 use crate::insert::{
-    ChannelStrip, ChannelStripParams, CompressorParams, ConvolutionReverb, ConvolutionReverbParams,
-    Delay, DelayParams, Modulation, Reverb, ReverbParams, SampleDelay, SampleDelayParams,
-    TapeParams, TapeSaturation,
+    ChannelStrip, ChannelStripParams, Clipper, CompressorParams, ConvolutionReverb,
+    ConvolutionReverbParams, Delay, DelayParams, Modulation, Reverb, ReverbParams, SampleDelay,
+    SampleDelayParams, TapeParams, TapeSaturation,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -29,7 +29,9 @@ use crate::metronome::{MetronomeVoice, render_quantum as render_metronome_quantu
 use crate::mixer::{BusLimiter, MonitorControls, PanLaw, apply_monitor, apply_monitor_bus};
 use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, ParamTable, SEND_GAIN_SLOT, SEND_SLOTS,
-    STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT,
+    STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_clipper_field,
+    decode_conv_field, decode_delay_field, decode_midi_cc, decode_mod_field, decode_reverb_field,
+    decode_sample_delay_field, decode_strip_field, decode_tape_field,
 };
 use crate::record::RecordReceiver;
 use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS, TransportCommand};
@@ -801,6 +803,7 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let reverbs = &share.armed_reverbs[..*share.armed_reverb_slots];
     let convs = &share.armed_convs[..*share.armed_conv_slots];
     let tapes = &share.armed_tapes[..*share.armed_tape_slots];
+    let clippers = &share.armed_clippers[..*share.armed_clipper_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
     strips[track_slot_range(strips, track)]
         .iter()
@@ -812,6 +815,9 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || tapes[track_slot_range(tapes, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || clippers[track_slot_range(clippers, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || delays[track_slot_range(delays, track)]
@@ -885,6 +891,9 @@ struct BranchShare<'a> {
     tape_pool: &'a mut [TapeSaturation],
     armed_tapes: &'a mut [(EntityId, bool)],
     armed_tape_slots: &'a mut usize,
+    clipper_pool: &'a mut [Clipper],
+    armed_clippers: &'a mut [(EntityId, bool)],
+    armed_clipper_slots: &'a mut usize,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 `reverb_scratch` 同款）。
     tape_io: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]; 2],
     /// 磁带饱和的过采样工作缓冲：`2 × 量子长度`（器件接口要求，见 `TapeSaturation::process`）。
@@ -1134,6 +1143,22 @@ fn process_insert_chain(
                     (share.tape_io[0][frame] + share.tape_io[1][frame]) * 0.5;
             }
             *share.insert_tape_frames = share.insert_tape_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    for index in track_slot_range(&share.armed_clippers[..*share.armed_clipper_slots], track) {
+        if !share.armed_clippers[index].1 {
+            continue;
+        }
+        let clipper = &mut share.clipper_pool[index];
+        if clipper.is_active() && stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            clipper.process(left, right);
+        } else if clipper.is_active() {
+            clipper.process_mono(&mut share.track_scratch[..frames]);
         }
     }
 
@@ -2581,6 +2606,12 @@ pub struct EngineRuntime {
     armed_tapes: Box<[(EntityId, bool)]>,
     /// 本快照武装的磁带饱和条数（前 `n` 项有效）。
     armed_tape_slots: usize,
+    /// 实时削波器池（构造期预配置缓冲，音频回调零分配）。
+    clipper_pool: Box<[Clipper]>,
+    /// 本快照武装的削波器 `(轨道, 是否武装)`；前 [`Self::armed_clipper_slots`] 项有效。
+    armed_clippers: Box<[(EntityId, bool)]>,
+    /// 本快照已武装的削波器条目数（`<= INSERT_SLOTS`）。
+    armed_clipper_slots: usize,
     /// 磁带饱和池上一次武装的采样率（采样率变了武装期 `configure`，
     armed_tape_sample_rate: u32,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 [`Self::reverb_scratch`] 同款）。
@@ -2876,6 +2907,13 @@ impl EngineRuntime {
             tape_pool.push(tape);
         }
         let tape_pool = tape_pool.into_boxed_slice();
+        let mut clipper_pool: Vec<Clipper> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            let mut clipper = Clipper::new();
+            clipper.configure(armed_reverb_sample_rate as f32);
+            clipper_pool.push(clipper);
+        }
+        let clipper_pool = clipper_pool.into_boxed_slice();
         let sample_delay_capacity = slot
             .current()
             .inserts()
@@ -3158,6 +3196,12 @@ impl EngineRuntime {
             put!(armed_reverb_sample_rate, armed_reverb_sample_rate);
             put!(reverb_scratch, [[0.0; DEFAULT_BLOCK_FRAMES]; 2]);
             put!(tape_pool, tape_pool);
+            put!(clipper_pool, clipper_pool);
+            put!(
+                armed_clippers,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_clipper_slots, 0);
             put!(
                 armed_tapes,
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
@@ -4493,6 +4537,9 @@ impl EngineRuntime {
             tape_pool,
             armed_tapes,
             armed_tape_slots,
+            clipper_pool,
+            armed_clippers,
+            armed_clipper_slots,
             armed_tape_sample_rate,
             tape_io,
             tape_upsampled,
@@ -4733,6 +4780,126 @@ impl EngineRuntime {
                     } else {
                         let _ = params.accept(target, value, *armed_master);
                     }
+                } else if let Some(field) = decode_strip_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_strips[..*armed_insert_slots], target.entity)
+                        {
+                            if let Some((_, Some(strip))) = armed_strips.get_mut(idx) {
+                                let mut p = strip.params();
+                                field.store(&mut p, value);
+                                strip.set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_reverb_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_reverbs[..*armed_reverb_slots], target.entity)
+                        {
+                            if armed_reverbs[idx].1 {
+                                let mut p = reverb_pool[idx].params();
+                                field.store(&mut p, value);
+                                reverb_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_conv_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_convs[..*armed_conv_slots], target.entity)
+                        {
+                            if armed_convs[idx].1 {
+                                let mut p = conv_pool[idx].params();
+                                field.store(&mut p, value);
+                                conv_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_delay_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_delays[..*armed_delay_slots], target.entity)
+                        {
+                            if armed_delays[idx].1 {
+                                let p = &mut armed_delay_params[idx];
+                                let clean = field.sanitise(value);
+                                match field {
+                                    yeban_dsp::device_param::DelayField::TimeS => {
+                                        p.time_s = clean;
+                                    }
+                                    yeban_dsp::device_param::DelayField::Feedback => {
+                                        p.feedback = clean;
+                                    }
+                                    yeban_dsp::device_param::DelayField::Mix => {
+                                        p.mix = clean;
+                                    }
+                                    yeban_dsp::device_param::DelayField::Damp => {
+                                        p.damp = clean;
+                                    }
+                                    yeban_dsp::device_param::DelayField::PingPong => {
+                                        p.ping_pong = clean >= 0.5;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_mod_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_modulations[..*armed_modulation_slots],
+                            target.entity,
+                        ) {
+                            if armed_modulations[idx].1 {
+                                let mut p = modulation_pool[idx].params();
+                                field.store(&mut p, value);
+                                modulation_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_sample_delay_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_sample_delays[..*armed_sample_delay_slots],
+                            target.entity,
+                        ) {
+                            if armed_sample_delays[idx].1 {
+                                let mut p = sample_delay_pool[idx].params();
+                                field.store(&mut p, value);
+                                sample_delay_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_tape_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_tapes[..*armed_tape_slots], target.entity)
+                        {
+                            if armed_tapes[idx].1 {
+                                let mut p = tape_pool[idx].params();
+                                field.store(&mut p, value);
+                                tape_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_clipper_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_clippers[..*armed_clipper_slots], target.entity)
+                        {
+                            if armed_clippers[idx].1 {
+                                let mut p = clipper_pool[idx].params();
+                                field.store(&mut p, value);
+                                clipper_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(cc) = decode_midi_cc(target.slot) {
+                    let sfz = current_snapshot.and_then(|snap| {
+                        snap.sfz().get(&target.entity).map(|plan| plan.prepared())
+                    });
+                    let _ = synth.set_track_cc(target.entity, cc, value, sfz);
                 } else {
                     let _ = params.accept(target, value, *armed_master);
                 }
@@ -5211,6 +5378,19 @@ impl EngineRuntime {
                 }
                 *armed_tape_sample_rate = current.sample_rate();
 
+                *armed_clipper_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.clipper().iter().copied() {
+                        if *armed_clipper_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_clipper_slots;
+                        clipper_pool[slot].set_params(params);
+                        armed_clippers[slot] = (*id, true);
+                        *armed_clipper_slots += 1;
+                    }
+                }
+
                 *armed_delay_slots = 0;
                 if current.sample_rate() == *armed_delay_sample_rate {
                     for (id, insert) in master_last(current) {
@@ -5608,6 +5788,9 @@ impl EngineRuntime {
                     tape_io: &mut *tape_io,
                     tape_upsampled: &mut *tape_upsampled,
                     tape_scratch: &mut *tape_scratch,
+                    clipper_pool: &mut *clipper_pool,
+                    armed_clippers: &mut *armed_clippers,
+                    armed_clipper_slots: &mut *armed_clipper_slots,
                     sample_delay_pool: &mut *sample_delay_pool,
                     armed_sample_delays: &mut *armed_sample_delays,
                     armed_sample_delay_slots: &mut *armed_sample_delay_slots,

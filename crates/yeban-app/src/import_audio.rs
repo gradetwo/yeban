@@ -13,15 +13,13 @@ use crate::undo::UndoPort;
 /// 单个音频文件的**读取上限**（字节）。
 pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
-/// 解码器实测接受的音频扩展名（T-FIX-2015995；**唯一事实源**，对话框过滤器
-/// 与拖入判定都复用它，⛔ 不得各自手抄一份）。
+/// 解码器实测接受的音频扩展名（**唯一事实源**，对话框过滤器与拖入判定都复用它，
+/// ⛔ 不得各自手抄一份）。
 ///
-/// `read_plain_wav` 只认 RIFF/WAVE 容器内容（`hound` 3.5.1 首选 + 宽松 RIFF
-/// 回退），后缀本身不参与解码；实测（2026-12-10，同一段 PCM 的 5 个夹具）：
-/// `.wav`/`.wave` 通过，`.rf64`/`.bw64` 与 `.mp3` 同样报
-/// `no RIFF tag found`。所以这里只列这两项——照 issue 字面列
-/// `.rf64`/`.bw64` 会重蹈本单的覆辙（对话框放行、解码失败）。
-pub const SUPPORTED_AUDIO_IMPORT_EXTENSIONS: [&str; 2] = ["wav", "wave"];
+/// 统一经 `yeban-decode`（symphonia：WAV / FLAC / Ogg Vorbis）解码，WAV 同时保留
+/// `read_plain_wav` 宽松 RIFF 回退；不在 `yeban-decode` 编解码集内的扩展名（如
+/// `.mp3` / `.rf64` / `.bw64`）在读盘前即响亮拒绝。
+pub const SUPPORTED_AUDIO_IMPORT_EXTENSIONS: [&str; 4] = ["wav", "wave", "flac", "ogg"];
 
 /// 路径的扩展名是否在解码器接受面内；**无扩展名时返回真**（解码按内容判定，
 /// 无后缀的 RIFF WAV 仍可导入，⛔ 不能因缺后缀拒收）。
@@ -205,12 +203,12 @@ impl core::fmt::Display for AudioImportError {
             ),
             Self::Decode { path, reason } => write!(
                 formatter,
-                "解码 `{}` 失败（只支持 PCM 或 float 格式的 WAV）: {reason}",
+                "解码 `{}` 失败（支持 WAV / FLAC / OGG 音频格式）: {reason}",
                 path.display()
             ),
             Self::UnsupportedExtension { path, extension } => write!(
                 formatter,
-                "导入 `{}` 失败：`.{extension}` 不是可导入的音频格式；当前仅支持 PCM 或 float 格式的 WAV，请先转换为 WAV（推荐 48 kHz/24-bit）",
+                "导入 `{}` 失败：`.{extension}` 不是可导入的音频格式；当前支持 WAV / FLAC / OGG，请先转换为 WAV（推荐 48 kHz/24-bit）",
                 path.display()
             ),
             Self::Refused(reason) => write!(formatter, "工程拒绝了这次导入: {reason}"),
@@ -238,12 +236,14 @@ impl AudioImportError {
     pub const fn next_action(&self) -> &'static str {
         match self {
             Self::Read { .. } => "检查文件路径是否正确、文件是否存在以及是否有读取权限，然后重试",
-            Self::NotAFile { .. } => "请选择一个 WAV 文件，而不是文件夹或其他类型",
-            Self::TooLarge { .. } => "换一个更小的 WAV 文件，或先在音频软件里裁剪、压缩后再导入",
-            Self::NoFileName { .. } => "把文件改成带有效文件名的 .wav 后重试",
-            Self::Decode { .. } => "把音频转换为 PCM 或 float 格式的 WAV 后再导入",
+            Self::NotAFile { .. } => {
+                "请选择一个音频文件（WAV / FLAC / OGG），而不是文件夹或其他类型"
+            }
+            Self::TooLarge { .. } => "换一个更小的音频文件，或先在音频软件里裁剪、压缩后再导入",
+            Self::NoFileName { .. } => "把文件改成带有效文件名（如 .wav / .flac / .ogg）后重试",
+            Self::Decode { .. } => "确认文件未损坏，或转换为 PCM 或 float 格式的 WAV 后再导入",
             Self::UnsupportedExtension { .. } => {
-                "把音频转换为 PCM 或 float 格式的 WAV 后再导入（推荐 48 kHz/24-bit）"
+                "把音频转换为 WAV / FLAC / OGG 后再导入（推荐 48 kHz/24-bit WAV）"
             }
             Self::Refused(_) => "先处理工程状态冲突（例如完成未结束的编辑），再重试导入",
         }
@@ -256,7 +256,7 @@ impl AudioImportError {
     pub fn user_message(&self) -> String {
         match self {
             Self::Decode { path, .. } => format!(
-                "解码 `{}` 失败：当前仅支持 PCM 或 float 格式的 WAV，请先转换为 WAV（推荐 48 kHz/24-bit）",
+                "解码 `{}` 失败：当前支持 WAV / FLAC / OGG，请确认文件完整或先转换为 WAV（推荐 48 kHz/24-bit）",
                 path.display()
             ),
             other => other.to_string(),
@@ -431,24 +431,11 @@ pub fn plan_audio_import_controlled(
         progress.begin(AudioImportStage::Done);
         return Ok(None);
     }
-    let (format, buffer) = read_plain_wav(path).map_err(|error| AudioImportError::Decode {
-        path: path.to_path_buf(),
-        reason: error.to_string(),
-    })?;
+    let facts = decode_audio_facts(path, &bytes)?;
     if is_cancelled(cancelled) {
         progress.begin(AudioImportStage::Done);
         return Ok(None);
     }
-    let channels = format.channels.max(1);
-    #[allow(clippy::cast_possible_truncation)]
-    let frames = (buffer.len() as u64) / u64::from(channels);
-    let facts = AudioImportFacts {
-        frames,
-        sample_rate: format.sample_rate,
-        channels: format.channels,
-        bits_per_sample: format.bits_per_sample,
-        is_float: format.is_float,
-    };
 
     let name = import_name(path, options)?;
 
@@ -511,6 +498,52 @@ pub fn plan_audio_import_controlled(
         clip_is_new,
         ops,
     }))
+}
+
+/// 统一解码入口：优先走 `yeban-decode`（支持 WAV / FLAC / Ogg Vorbis，直接复用意读字节，
+/// 避免二次读盘），WAV 扩展名或无后缀文件在 symphonia 失败时回退到 `read_plain_wav`
+/// 以兼容宽松 RIFF 头。
+fn decode_audio_facts(path: &Path, bytes: &[u8]) -> Result<AudioImportFacts, AudioImportError> {
+    let options = yeban_decode::DecodeOptions {
+        verify_declared_duration: false,
+        ..yeban_decode::DecodeOptions::default()
+    };
+    match yeban_decode::decode_bytes(bytes, &options) {
+        Ok(decoded) => {
+            let d = decoded.facts();
+            let bits_per_sample = d
+                .declared_bit_depth
+                .unwrap_or_else(|| d.pcm_format.bit_depth());
+            Ok(AudioImportFacts {
+                frames: decoded.frame_count(),
+                sample_rate: d.sample_rate,
+                channels: d.channels,
+                bits_per_sample,
+                is_float: d.pcm_format.is_float(),
+            })
+        }
+        Err(primary_err) => {
+            let allow_wav_fallback = match path.extension().and_then(|e| e.to_str()) {
+                None => true,
+                Some(ext) => ext.eq_ignore_ascii_case("wav") || ext.eq_ignore_ascii_case("wave"),
+            };
+            if allow_wav_fallback && let Ok((format, buffer)) = read_plain_wav(path) {
+                let channels = format.channels.max(1);
+                let frames = (buffer.len() as u64) / u64::from(channels);
+                return Ok(AudioImportFacts {
+                    frames,
+                    sample_rate: format.sample_rate,
+                    channels: format.channels,
+                    bits_per_sample: format.bits_per_sample,
+                    is_float: format.is_float,
+                });
+            }
+            Err(AudioImportError::Decode {
+                path: path.to_path_buf(),
+                reason: primary_err.to_string(),
+            })
+        }
+    }
 }
 
 /// 给一次音频导入拼资产索引项（`Op::SetAsset` 的 `new_asset`）。
@@ -686,10 +719,34 @@ mod tests {
     }
 
     #[test]
-    fn supported_extensions_are_exactly_wav_and_wave() {
-        // 过滤器与拖入判定复用同一常量；此处钉住它——`.rf64`/`.bw64` 不在内
-        // 是实测结论（§0 探针：hound 3.5.1 拒读），不是疏漏。
-        assert_eq!(SUPPORTED_AUDIO_IMPORT_EXTENSIONS, ["wav", "wave"]);
+    fn supported_extensions_include_wav_wave_flac_and_ogg() {
+        assert_eq!(
+            SUPPORTED_AUDIO_IMPORT_EXTENSIONS,
+            ["wav", "wave", "flac", "ogg"]
+        );
+    }
+
+    #[test]
+    fn ogg_vorbis_imports_through_yeban_decode() {
+        // 用 yeban-render::lossy 现成编码器生成一段合法 Ogg Vorbis 音频并实测导入。
+        let samples: Vec<f32> = (0..4096)
+            .map(|i| ((i as f32) * 0.05).sin() * 0.25)
+            .collect();
+        let ogg_bytes = yeban_render::lossy::encode_ogg(
+            &samples,
+            44_100,
+            1,
+            yeban_render::lossy::LossySettings::default(),
+        )
+        .expect("生成测试用 OGG 必须成功");
+        let path = temp_file("synth.ogg", &ogg_bytes);
+        let planned = plan(&path)
+            .expect(".ogg 必须能通过 yeban-decode 成功导入")
+            .expect("未取消时规划不应为空");
+        assert_eq!(planned.facts.sample_rate, 44_100);
+        assert_eq!(planned.facts.channels, 1);
+        assert!(planned.facts.frames > 0);
+        assert_eq!(planned.name, "synth");
     }
 
     #[test]
@@ -712,9 +769,7 @@ mod tests {
             );
         }
         assert!(
-            error
-                .next_action()
-                .contains("转换为 PCM 或 float 格式的 WAV"),
+            error.next_action().contains("WAV"),
             "下一步须指向转换：{}",
             error.next_action()
         );

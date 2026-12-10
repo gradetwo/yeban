@@ -487,8 +487,7 @@ fn apply_punch_interval(
     placed.placement.duration_ticks = out_tick - in_tick;
     placed.placement.source_start_samples = (skip_frames > 0).then_some(skip_frames);
 
-    let mut removals = Vec::new();
-    let mut partial = Vec::new();
+    let mut ops = Vec::new();
     if let Some(track) = project.tracks.get(&placed.track_id) {
         for (id, old) in track.clips.iter() {
             if old.muted || old.duration_ticks == 0 {
@@ -498,21 +497,44 @@ fn apply_punch_interval(
             if old_end <= in_tick || out_tick <= old.start_tick {
                 continue;
             }
-            if old.start_tick >= in_tick && old_end <= out_tick {
-                removals.push(Op::RemoveClipPlacement {
+            // 先移除被 punch 区间覆盖或部分重叠的旧摆放，再按左右残段补回（原子且可撤销）。
+            ops.push(Op::RemoveClipPlacement {
+                track_id: placed.track_id,
+                placement_id: *id,
+                previous_placement: *old,
+            });
+            // 左残段：[old.start_tick, in_tick)
+            if old.start_tick < in_tick {
+                let mut left = *old;
+                left.id = EntityId::new();
+                left.duration_ticks = in_tick - old.start_tick;
+                left.fade_out_ticks = None;
+                ops.push(Op::AddClipPlacement {
                     track_id: placed.track_id,
-                    placement_id: *id,
-                    previous_placement: *old,
+                    placement: left,
                 });
-            } else {
-                partial.push(*id);
+            }
+            // 右残段：[out_tick, old_end)（按 tempo 推算需跳过的源帧数，推进 source_start_samples）
+            if old_end > out_tick {
+                let skip_old_frames = tempo
+                    .frames_between_ticks(old.start_tick, out_tick, PPQ, plan.facts.sample_rate)
+                    .ok_or(RecordLandingError::PunchTicks)?;
+                let mut right = *old;
+                right.id = EntityId::new();
+                right.start_tick = out_tick;
+                right.duration_ticks = old_end - out_tick;
+                let base_src = old.source_start_samples.unwrap_or(0);
+                let new_src = base_src.saturating_add(skip_old_frames);
+                right.source_start_samples = (new_src > 0).then_some(new_src);
+                right.fade_in_ticks = None;
+                ops.push(Op::AddClipPlacement {
+                    track_id: placed.track_id,
+                    placement: right,
+                });
             }
         }
     }
-    if !partial.is_empty() {
-        return Err(RecordLandingError::PunchPartialOverlap { conflicts: partial });
-    }
-    Ok(removals)
+    Ok(ops)
 }
 
 /// ⭐⭐ **停录成功之后的唯一落地函数**（任务单 `#132` 的 L2＋L3，`#134` 补上 L5）。

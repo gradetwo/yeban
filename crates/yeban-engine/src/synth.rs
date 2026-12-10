@@ -1429,6 +1429,8 @@ struct TrackSlot {
     live_drum: bool,
     /// ⭐ **实时 CC64 的踏板状态**（T-FIX-274）。
     pedal_down: bool,
+    /// 每轨实时 MIDI CC（0..=127）状态表（零分配定长数组）。
+    cc_values: [u8; 128],
     /// ⭐ 踏板踩下期间**已经松开**的键（T-FIX-274）：踏板抬起时逐个 `note_off`。
     pedal_pending: [bool; 128],
 }
@@ -1450,6 +1452,12 @@ impl TrackSlot {
             live_sfz: false,
             live_drum: false,
             pedal_down: false,
+            cc_values: {
+                let mut cc = [0u8; 128];
+                cc[7] = 127;
+                cc[11] = 127;
+                cc
+            },
             pedal_pending: [false; 128],
         }
     }
@@ -2054,6 +2062,37 @@ impl SynthEngine {
             }
         }
         released
+    }
+
+    /// 实时写入指定轨的 MIDI CC（`0..=127`，零分配）：CC64 同步驱动延音踏板，
+    /// 其余 CC 写入轨状态表供合成/监听使用。
+    pub fn set_track_cc(
+        &mut self,
+        track: EntityId,
+        cc: u8,
+        value: f32,
+        sfz: Option<&PreparedSfz>,
+    ) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        let cc_idx = usize::from(cc & 0x7F);
+        let quantized = value.clamp(0.0, 127.0).round() as u8;
+        let Some(index) = self.slot_index(track) else {
+            return false;
+        };
+        self.slots[index].cc_values[cc_idx] = quantized;
+        if cc_idx == 64 {
+            let _ = self.set_sustain_pedal(track, quantized >= 64, sfz);
+        }
+        true
+    }
+
+    /// 读取指定轨当前实时 MIDI CC 值（`0..=127`）。
+    #[must_use]
+    pub fn track_cc(&self, track: EntityId, cc: u8) -> Option<u8> {
+        let index = self.slot_index(track)?;
+        Some(self.slots[index].cc_values[usize::from(cc & 0x7F)])
     }
 
     /// ⭐ **延音踏板（CC64）**（本片）：设状态，并在 **down → up** 时放掉被踏板挂住的键。

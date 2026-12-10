@@ -7,6 +7,7 @@ pub use yeban_dsp::channel_strip::{
     ChannelStrip, ChannelStripParams, FilterParams, MAX_CUTOFF_HZ, MAX_GAIN_DB, MIN_CUTOFF_HZ,
     MIN_GAIN_DB,
 };
+pub use yeban_dsp::clipper::{Clipper, ClipperParams};
 pub use yeban_dsp::compressor::{Compressor, CompressorParams};
 pub use yeban_dsp::convolution_reverb::ConvolutionReverb as DspConvolutionReverb;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
@@ -42,6 +43,8 @@ pub struct InsertParams {
     sample_delay: Vec<SampleDelayParams>,
     /// 本轨的**调制效果参数**（合唱 / 镶边 / 颤音；按设备链顺序）。
     modulation: Vec<ModulationParams>,
+    /// 本轨的**削波器参数**（按设备链顺序；空 = 本轨没有削波器，实时侧跳过）。
+    clipper: Vec<ClipperParams>,
 }
 
 /// 设备链里**通道条来源**的下标（`None` = 整条链没有通道条来源）。
@@ -62,6 +65,7 @@ impl InsertParams {
             delay: Vec::new(),
             sample_delay: Vec::new(),
             modulation: Vec::new(),
+            clipper: Vec::new(),
         }
     }
     /// 从模型层的设备链投影（**构造期**；见模块文档 §4、§8 与 §9 的规则表）。
@@ -76,6 +80,7 @@ impl InsertParams {
             delay: p.delay,
             sample_delay: p.sample_delay,
             modulation: p.modulation,
+            clipper: p.clipper,
         }
     }
 
@@ -121,6 +126,12 @@ impl InsertParams {
         &self.modulation
     }
 
+    /// 本轨的**削波器参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn clipper(&self) -> &[ClipperParams] {
+        &self.clipper
+    }
+
     /// 本轨通道条的**动态级**参数（`ChannelStripParams::compressor` 的直读）。
     #[must_use]
     pub fn compressor(&self) -> Option<CompressorParams> {
@@ -137,6 +148,7 @@ impl InsertParams {
             && self.delay.is_empty()
             && self.sample_delay.is_empty()
             && self.modulation.is_empty()
+            && self.clipper.is_empty()
     }
 }
 

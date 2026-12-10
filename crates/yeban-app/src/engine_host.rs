@@ -24,6 +24,8 @@ use yeban_engine::mixer::{MonitorBus, MonitorControls, PanLaw, centered_pan_gain
 use yeban_engine::param::{
     MASTER_GAIN_SLOT, MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, PARAM_SLOTS, SEND_GAIN_SLOT,
     SEND_SLOTS, STRIP_OUTPUT_GAIN_SLOT, TRACK_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT,
+    encode_clipper_field, encode_conv_field, encode_delay_field, encode_midi_cc, encode_mod_field,
+    encode_reverb_field, encode_sample_delay_field, encode_strip_field, encode_tape_field,
 };
 use yeban_engine::ring::{EngineEvent, EventSender, ParamAddress, TransportCommand, event_channel};
 use yeban_engine::routing::edge_carries_audio;
@@ -523,27 +525,58 @@ fn send_gain_lands(project: &YebanProjectV1, edge_id: EntityId) -> bool {
         })
 }
 
-/// ⭐ **`output_gain_db` 在实时侧有没有落点**（S1 第一片的谓词，采样与 gauge 共用）。
+/// 解析任意内置效果器参数在实时引擎中的槽位号（`None` = 实时侧暂无执行落点）。
 #[must_use]
-fn strip_output_gain_lands(
+fn realtime_device_param_slot(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    slot_index: usize,
+    param_index: usize,
+) -> Option<u16> {
+    let track = project.tracks.get(&track_id)?;
+    let device = track.devices.get(slot_index)?;
+    if device.bypassed || device.kind != yeban_model::DeviceKind::InternalEffect {
+        return None;
+    }
+    let name = device.params.get(param_index)?.name.as_str();
+    if strip_source_index(&track.devices) == Some(slot_index)
+        && let Some(field) = StripField::from_name(name)
+    {
+        return Some(encode_strip_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::ReverbField::from_name(name) {
+        return Some(encode_reverb_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::ConvolutionField::from_name(name) {
+        return Some(encode_conv_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::DelayField::from_name(name) {
+        return encode_delay_field(field);
+    }
+    if let Some((_, field)) = yeban_dsp::device_param::ModulationField::from_name(name) {
+        return Some(encode_mod_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::SampleDelayField::from_name(name) {
+        return Some(encode_sample_delay_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::TapeField::from_name(name) {
+        return Some(encode_tape_field(field));
+    }
+    if let Some(field) = yeban_dsp::device_param::ClipperField::from_name(name) {
+        return Some(encode_clipper_field(field));
+    }
+    None
+}
+
+/// ⭐ 设备参数在实时侧有没有落点（采样与未落地诊断共用）。
+#[must_use]
+fn device_param_lands_in_realtime(
     project: &YebanProjectV1,
     track_id: EntityId,
     slot_index: usize,
     param_index: usize,
 ) -> bool {
-    let track = some_or_return!(project.tracks.get(&track_id), false);
-    if strip_source_index(&track.devices) != Some(slot_index) {
-        return false;
-    }
-    let name = some_or_return!(
-        track
-            .devices
-            .get(slot_index)
-            .and_then(|device| device.params.get(param_index))
-            .map(|param| param.name.as_str()),
-        false
-    );
-    StripField::from_name(name) == Some(StripField::OutputGainDb)
+    realtime_device_param_slot(project, track_id, slot_index, param_index).is_some()
 }
 
 /// 预编译的实时自动化目标类型（避免 60Hz 心跳重复查轨/判槽/算静态增益）。
@@ -564,6 +597,14 @@ enum RealtimeAutomationKind {
     },
     StripOutputGain {
         track_id: EntityId,
+    },
+    DeviceParam {
+        track_id: EntityId,
+        slot: u16,
+    },
+    MidiCc {
+        track_id: EntityId,
+        cc: u8,
     },
 }
 
@@ -716,28 +757,57 @@ impl RealtimeAutomationPlan {
             }
 
             for lane in track.automation_lanes.values() {
-                let AutomationTarget::DeviceParam {
-                    track_id: lane_track,
-                    slot_index,
-                    param_index,
-                } = lane.target
-                else {
-                    continue;
-                };
-                if !lane.read_enabled
-                    || !strip_output_gain_lands(project, lane_track, slot_index, param_index)
-                {
+                if !lane.read_enabled {
                     continue;
                 }
-                if let Some(compiled) = CompiledRealtimeTarget::new(
-                    project,
-                    &lane.target,
-                    RealtimeAutomationKind::StripOutputGain {
+                match lane.target {
+                    AutomationTarget::DeviceParam {
                         track_id: lane_track,
-                    },
-                    &mut cascades,
-                ) {
-                    targets.push(compiled);
+                        slot_index,
+                        param_index,
+                    } => {
+                        let Some(slot) = realtime_device_param_slot(
+                            project,
+                            lane_track,
+                            slot_index,
+                            param_index,
+                        ) else {
+                            continue;
+                        };
+                        let kind = if slot == STRIP_OUTPUT_GAIN_SLOT {
+                            RealtimeAutomationKind::StripOutputGain {
+                                track_id: lane_track,
+                            }
+                        } else {
+                            RealtimeAutomationKind::DeviceParam {
+                                track_id: lane_track,
+                                slot,
+                            }
+                        };
+                        if let Some(compiled) =
+                            CompiledRealtimeTarget::new(project, &lane.target, kind, &mut cascades)
+                        {
+                            targets.push(compiled);
+                        }
+                    }
+                    AutomationTarget::MidiCc {
+                        track_id: lane_track,
+                        controller,
+                        ..
+                    } => {
+                        if let Some(compiled) = CompiledRealtimeTarget::new(
+                            project,
+                            &lane.target,
+                            RealtimeAutomationKind::MidiCc {
+                                track_id: lane_track,
+                                cc: controller,
+                            },
+                            &mut cascades,
+                        ) {
+                            targets.push(compiled);
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
@@ -767,13 +837,34 @@ impl RealtimeAutomationPlan {
                     slot_index,
                     param_index,
                 } => {
-                    if !strip_output_gain_lands(project, track_id, slot_index, param_index) {
+                    let Some(slot) =
+                        realtime_device_param_slot(project, track_id, slot_index, param_index)
+                    else {
                         continue;
+                    };
+                    let kind = if slot == STRIP_OUTPUT_GAIN_SLOT {
+                        RealtimeAutomationKind::StripOutputGain { track_id }
+                    } else {
+                        RealtimeAutomationKind::DeviceParam { track_id, slot }
+                    };
+                    if let Some(compiled) =
+                        CompiledRealtimeTarget::new(project, &target, kind, &mut cascades)
+                    {
+                        targets.push(compiled);
                     }
+                }
+                AutomationTarget::MidiCc {
+                    track_id,
+                    controller,
+                    ..
+                } => {
                     if let Some(compiled) = CompiledRealtimeTarget::new(
                         project,
                         &target,
-                        RealtimeAutomationKind::StripOutputGain { track_id },
+                        RealtimeAutomationKind::MidiCc {
+                            track_id,
+                            cc: controller,
+                        },
                         &mut cascades,
                     ) {
                         targets.push(compiled);
@@ -869,6 +960,28 @@ impl RealtimeAutomationPlan {
                     };
                     len += 1;
                 }
+                RealtimeAutomationKind::DeviceParam { track_id, slot } => {
+                    if !raw.is_finite() || len == batch_capacity {
+                        dropped += 1;
+                        continue;
+                    }
+                    self.batch[len] = EngineEvent::SetParam {
+                        target: ParamAddress::new(track_id, slot),
+                        value: raw,
+                    };
+                    len += 1;
+                }
+                RealtimeAutomationKind::MidiCc { track_id, cc } => {
+                    if !raw.is_finite() || len == batch_capacity {
+                        dropped += 1;
+                        continue;
+                    }
+                    self.batch[len] = EngineEvent::SetParam {
+                        target: ParamAddress::new(track_id, encode_midi_cc(cc)),
+                        value: raw.clamp(0.0, 127.0),
+                    };
+                    len += 1;
+                }
             }
         }
         (len, dropped)
@@ -898,8 +1011,9 @@ fn macro_lane_lands_in_realtime(
                 track_id,
                 slot_index,
                 param_index,
-            } => strip_output_gain_lands(project, track_id, slot_index, param_index),
-            AutomationTarget::Macro { .. } | AutomationTarget::MidiCc { .. } => false,
+            } => device_param_lands_in_realtime(project, track_id, slot_index, param_index),
+            AutomationTarget::MidiCc { .. } => true,
+            AutomationTarget::Macro { .. } => false,
         }
     })
 }
@@ -916,13 +1030,14 @@ pub fn automation_lane_is_unapplied(project: &YebanProjectV1, lane: &AutomationL
             track_id,
             slot_index,
             param_index,
-        } => !strip_output_gain_lands(project, track_id, slot_index, param_index),
+        } => !device_param_lands_in_realtime(project, track_id, slot_index, param_index),
         AutomationTarget::Macro {
             track_id,
             macro_index,
         } => !macro_lane_lands_in_realtime(project, lane, track_id, macro_index),
-        AutomationTarget::MidiCc { .. } => true,
-        AutomationTarget::TrackVolume { .. } | AutomationTarget::TrackPan { .. } => false,
+        AutomationTarget::MidiCc { .. }
+        | AutomationTarget::TrackVolume { .. }
+        | AutomationTarget::TrackPan { .. } => false,
     }
 }
 

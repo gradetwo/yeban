@@ -297,14 +297,6 @@ pub(crate) fn resolve_track_clips(
                     continue;
                 };
                 let transform = segment_entry.content.audio_transform().unwrap_or_default();
-                if !transform.is_identity() && placement.loop_repeat().is_some() {
-                    skipped.push(format!(
-                        "take 组 {} 的片段 {}：循环 ＋ 非恒等弹性变换暂不支持（已跳过该段）",
-                        placement.id.to_canonical_string(),
-                        segment_entry.name
-                    ));
-                    continue;
-                }
                 let clip_gain_db = if gain_db.is_finite() { *gain_db } else { 0.0 };
                 let gain = db_to_linear(clip_gain_db + track_volume_db);
                 let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
@@ -397,14 +389,6 @@ pub(crate) fn resolve_track_clips(
             continue;
         };
         let transform = entry.content.audio_transform().unwrap_or_default();
-        if !transform.is_identity() && placement.loop_repeat().is_some() {
-            skipped.push(format!(
-                "片段 {}（{}）：循环 ＋ 非恒等弹性变换暂不支持（已跳过）",
-                entry.name,
-                asset.as_str()
-            ));
-            continue;
-        }
         if !audible {
             skipped.push(format!(
                 "轨 {track_id} 被 mute/solo 门控：音频片段 {} 不发声",
@@ -491,24 +475,35 @@ pub(crate) fn resolve_track_clips(
             .or_insert_with(|| (Arc::clone(&transformed), Vec::new()));
         if let Some(repeat) = placement.loop_repeat() {
             let base_start_frames = tick_frame(placement.start_tick, &tempo, sample_rate);
-            let region_start_frames = tick_frame(
+            let raw_region_start = tick_frame(
                 placement.start_tick.saturating_add(repeat.start_tick),
                 &tempo,
                 sample_rate,
             );
-            let region_end_frames = tick_frame(
+            let raw_region_end = tick_frame(
                 placement.start_tick.saturating_add(repeat.end_tick),
                 &tempo,
                 sample_rate,
             );
-            let period_frames = region_end_frames.saturating_sub(region_start_frames);
-            let base_end_frames = tick_frame(
+            let raw_base_end = tick_frame(
                 placement
                     .start_tick
                     .saturating_add(placement.duration_ticks),
                 &tempo,
                 sample_rate,
             );
+            let region_start_frames = base_start_frames.saturating_add(scale_clip_frames(
+                raw_region_start.saturating_sub(base_start_frames),
+                transform.stretch_ratio,
+            ));
+            let period_frames = scale_clip_frames(
+                raw_region_end.saturating_sub(raw_region_start),
+                transform.stretch_ratio,
+            );
+            let base_end_frames = base_start_frames.saturating_add(scale_clip_frames(
+                raw_base_end.saturating_sub(base_start_frames),
+                transform.stretch_ratio,
+            ));
             if period_frames == 0 {
                 entry.1.push(ClipSpan {
                     start: base_start,

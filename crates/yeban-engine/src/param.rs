@@ -29,6 +29,253 @@ pub const MASTER_PAN_LEFT_SLOT: u16 = 6;
 /// **主总线声相右增益**的槽位号（与 [`MASTER_PAN_LEFT_SLOT`] 成对，语义相同）。
 pub const MASTER_PAN_RIGHT_SLOT: u16 = 7;
 
+/// 通道条通用字段自动化槽位基址（`0x1000..0x1040`，覆盖全部 [`yeban_dsp::device_param::StripField`]）。
+pub const STRIP_FIELD_SLOT_BASE: u16 = 0x1000;
+/// 混响字段自动化槽位基址（`0x1100..0x1110`）。
+pub const REVERB_FIELD_SLOT_BASE: u16 = 0x1100;
+/// 卷积混响字段自动化槽位基址（`0x1200..0x1210`）。
+pub const CONV_FIELD_SLOT_BASE: u16 = 0x1200;
+/// 乒乓延迟字段自动化槽位基址（`0x1300..0x1310`）。
+pub const DELAY_FIELD_SLOT_BASE: u16 = 0x1300;
+/// 调制效果字段自动化槽位基址（`0x1400..0x1410`）。
+pub const MOD_FIELD_SLOT_BASE: u16 = 0x1400;
+/// 采样延迟字段自动化槽位基址（`0x1500..0x1510`）。
+pub const SAMPLE_DELAY_FIELD_SLOT_BASE: u16 = 0x1500;
+/// 磁带饱和字段自动化槽位基址（`0x1600..0x1620`）。
+pub const TAPE_FIELD_SLOT_BASE: u16 = 0x1600;
+/// 削波器字段自动化槽位基址（`0x1700..0x1710`）。
+pub const CLIPPER_FIELD_SLOT_BASE: u16 = 0x1700;
+/// 实时 MIDI CC 自动化槽位基址（`0x2000..0x2080`，对应 CC 0..=127）。
+pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
+
+const STRIP_FIELDS: [yeban_dsp::device_param::StripField; 35] = {
+    use yeban_dsp::device_param::StripField as F;
+    [
+        F::InputGainDb,
+        F::OutputGainDb,
+        F::EqEnabled,
+        F::FilterEnabled,
+        F::EqLowGain,
+        F::EqLowFreq,
+        F::EqMidGain,
+        F::EqMidFreq,
+        F::EqMidQ,
+        F::EqMid2Gain,
+        F::EqMid2Freq,
+        F::EqMid2Q,
+        F::EqHighGain,
+        F::EqHighFreq,
+        F::CutoffHz,
+        F::Resonance,
+        F::Drive,
+        F::CompressorEnabled,
+        F::ThresholdDb,
+        F::Ratio,
+        F::KneeDb,
+        F::DetectorS,
+        F::AttackS,
+        F::ReleaseS,
+        F::MakeupDb,
+        F::HpfHz,
+        F::DynEqFreq,
+        F::DynEqThresholdDb,
+        F::DynEqMaxCutDb,
+        F::DynEqQ,
+        F::DynEqRatio,
+        F::Width,
+        F::MonoBelowHz,
+        F::MsMidGainDb,
+        F::MsMidFreqHz,
+    ]
+};
+
+const REVERB_FIELDS: [yeban_dsp::device_param::ReverbField; 6] = {
+    use yeban_dsp::device_param::ReverbField as F;
+    [F::Size, F::Damp, F::Wet, F::Predelay, F::Kind, F::Decay]
+};
+
+const CONV_FIELDS: [yeban_dsp::device_param::ConvolutionField; 4] = {
+    use yeban_dsp::device_param::ConvolutionField as F;
+    [F::PreDelay, F::Dry, F::Wet, F::IrGainDb]
+};
+
+const DELAY_DIRECT_FIELDS: [yeban_dsp::device_param::DelayField; 5] = {
+    use yeban_dsp::device_param::DelayField as F;
+    [F::TimeS, F::Feedback, F::Mix, F::Damp, F::PingPong]
+};
+
+const MOD_FIELDS: [yeban_dsp::device_param::ModulationField; 6] = {
+    use yeban_dsp::device_param::ModulationField as F;
+    [
+        F::RateHz,
+        F::DepthMs,
+        F::DelayMs,
+        F::Feedback,
+        F::Mix,
+        F::StereoPhase,
+    ]
+};
+
+const SAMPLE_DELAY_FIELDS: [yeban_dsp::device_param::SampleDelayField; 2] = {
+    use yeban_dsp::device_param::SampleDelayField as F;
+    [F::Samples, F::Invert]
+};
+
+const TAPE_FIELDS: [yeban_dsp::device_param::TapeField; 10] = {
+    use yeban_dsp::device_param::TapeField as F;
+    [
+        F::Drive,
+        F::Mix,
+        F::TrimDb,
+        F::HfHz,
+        F::Asym,
+        F::WowRateHz,
+        F::WowDepthMs,
+        F::FlutterRateHz,
+        F::FlutterDepthMs,
+        F::Seed,
+    ]
+};
+
+/// 将通道条字段编码为实时参数槽位号（`OutputGainDb` 保持旧槽位 [`STRIP_OUTPUT_GAIN_SLOT`]）。
+#[must_use]
+pub fn encode_strip_field(field: yeban_dsp::device_param::StripField) -> u16 {
+    if field == yeban_dsp::device_param::StripField::OutputGainDb {
+        return STRIP_OUTPUT_GAIN_SLOT;
+    }
+    let idx = STRIP_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    STRIP_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码通道条通用字段（不含旧 [`STRIP_OUTPUT_GAIN_SLOT`]）。
+#[must_use]
+pub fn decode_strip_field(slot: u16) -> Option<yeban_dsp::device_param::StripField> {
+    let offset = slot.checked_sub(STRIP_FIELD_SLOT_BASE)?;
+    STRIP_FIELDS.get(usize::from(offset)).copied()
+}
+
+/// 将混响字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_reverb_field(field: yeban_dsp::device_param::ReverbField) -> u16 {
+    let idx = REVERB_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    REVERB_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码混响字段。
+#[must_use]
+pub fn decode_reverb_field(slot: u16) -> Option<yeban_dsp::device_param::ReverbField> {
+    let offset = slot.checked_sub(REVERB_FIELD_SLOT_BASE)?;
+    REVERB_FIELDS.get(usize::from(offset)).copied()
+}
+
+/// 将卷积混响字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_conv_field(field: yeban_dsp::device_param::ConvolutionField) -> u16 {
+    let idx = CONV_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    CONV_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码卷积混响字段。
+#[must_use]
+pub fn decode_conv_field(slot: u16) -> Option<yeban_dsp::device_param::ConvolutionField> {
+    let offset = slot.checked_sub(CONV_FIELD_SLOT_BASE)?;
+    CONV_FIELDS.get(usize::from(offset)).copied()
+}
+
+/// 将延迟直接字段编码为实时参数槽位号（`Sync*` 同步字段暂不直写实时 `DelayParams`）。
+#[must_use]
+pub fn encode_delay_field(field: yeban_dsp::device_param::DelayField) -> Option<u16> {
+    let idx = DELAY_DIRECT_FIELDS.iter().position(|&f| f == field)?;
+    Some(DELAY_FIELD_SLOT_BASE + (idx as u16))
+}
+
+/// 从槽位号解码延迟直接字段。
+#[must_use]
+pub fn decode_delay_field(slot: u16) -> Option<yeban_dsp::device_param::DelayField> {
+    let offset = slot.checked_sub(DELAY_FIELD_SLOT_BASE)?;
+    DELAY_DIRECT_FIELDS.get(usize::from(offset)).copied()
+}
+
+/// 将调制效果字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_mod_field(field: yeban_dsp::device_param::ModulationField) -> u16 {
+    let idx = MOD_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    MOD_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码调制效果字段。
+#[must_use]
+pub fn decode_mod_field(slot: u16) -> Option<yeban_dsp::device_param::ModulationField> {
+    let offset = slot.checked_sub(MOD_FIELD_SLOT_BASE)?;
+    MOD_FIELDS.get(usize::from(offset)).copied()
+}
+
+/// 将采样延迟字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_sample_delay_field(field: yeban_dsp::device_param::SampleDelayField) -> u16 {
+    let idx = SAMPLE_DELAY_FIELDS
+        .iter()
+        .position(|&f| f == field)
+        .unwrap_or(0);
+    SAMPLE_DELAY_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码采样延迟字段。
+#[must_use]
+pub fn decode_sample_delay_field(slot: u16) -> Option<yeban_dsp::device_param::SampleDelayField> {
+    let offset = slot.checked_sub(SAMPLE_DELAY_FIELD_SLOT_BASE)?;
+    SAMPLE_DELAY_FIELDS.get(usize::from(offset)).copied()
+}
+
+/// 将磁带饱和字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_tape_field(field: yeban_dsp::device_param::TapeField) -> u16 {
+    let idx = TAPE_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    TAPE_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码磁带饱和字段。
+#[must_use]
+pub fn decode_tape_field(slot: u16) -> Option<yeban_dsp::device_param::TapeField> {
+    let offset = slot.checked_sub(TAPE_FIELD_SLOT_BASE)?;
+    TAPE_FIELDS.get(usize::from(offset)).copied()
+}
+
+const CLIPPER_FIELDS: [yeban_dsp::device_param::ClipperField; 5] = {
+    use yeban_dsp::device_param::ClipperField as F;
+    [F::DriveDb, F::CeilingDb, F::KneeDb, F::Mix, F::Oversample]
+};
+
+/// 将削波器字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_clipper_field(field: yeban_dsp::device_param::ClipperField) -> u16 {
+    let idx = CLIPPER_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    CLIPPER_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码削波器字段。
+#[must_use]
+pub fn decode_clipper_field(slot: u16) -> Option<yeban_dsp::device_param::ClipperField> {
+    let offset = slot.checked_sub(CLIPPER_FIELD_SLOT_BASE)?;
+    CLIPPER_FIELDS.get(usize::from(offset)).copied()
+}
+
+/// 将 MIDI CC（`0..=127`）编码为实时参数槽位号。
+#[must_use]
+pub const fn encode_midi_cc(cc: u8) -> u16 {
+    MIDI_CC_SLOT_BASE + ((cc & 0x7F) as u16)
+}
+
+/// 从槽位号解码 MIDI CC 编号（`0..=127`）。
+#[must_use]
+pub const fn decode_midi_cc(slot: u16) -> Option<u8> {
+    if slot >= MIDI_CC_SLOT_BASE && slot < MIDI_CC_SLOT_BASE + 128 {
+        Some((slot - MIDI_CC_SLOT_BASE) as u8)
+    } else {
+        None
+    }
+}
+
 /// 发送量槽位表的容量（`#261` 裁决 1）。///
 pub const SEND_SLOTS: usize = 64;
 
