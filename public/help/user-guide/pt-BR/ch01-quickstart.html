@@ -43,17 +43,17 @@ cargo build --release -p yeban-app</code></pre>
 <p>Execute com <code>cargo run --release -p yeban-app</code>; adicione <code>-- --headless</code> em
 uma máquina sem monitor. Em uma máquina com pouca memória, compile com
 <code>cargo build --profile release-small -p yeban-app</code>.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Instalador / compilação</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Primeira execução</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Tour de integração</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Faixa + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Ouvir</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Exportar WAV</span></div><figcaption>O caminho prático: instalar <span class="math-inline">→</span> executar <span class="math-inline">→</span> tour <span class="math-inline">→</span> arranjar <span class="math-inline">→</span> ouvir <span class="math-inline">→</span> exportar</figcaption></figure>
-<h3>Primeira execução e o tour de integração</h3>
-<p>Na primeira execução, o aplicativo <em>não</em> abre automaticamente o tour de integração: se o
-seletor de inicialização estiver aberto, o tour é suprimido, e fechá-lo não o traz de volta;
-com <code>--open</code> ele é ignorado por projeto. Para vê-lo, abra-o manualmente em
-Ajuda <span class="math-inline">→</span> Tour de integração. O tour percorre a página de boas-vindas, a barra de transporte,
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Instalador / compilação</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Primeira execução</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Visita guiada</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Faixa + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Ouvir</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Exportar WAV</span></div><figcaption>O caminho prático: instalar <span class="math-inline">→</span> executar <span class="math-inline">→</span> visita guiada <span class="math-inline">→</span> arranjar <span class="math-inline">→</span> ouvir <span class="math-inline">→</span> exportar</figcaption></figure>
+<h3>Primeira execução e a visita guiada</h3>
+<p>Na primeira execução, o aplicativo <em>não</em> abre automaticamente a visita guiada: se o
+seletor de inicialização estiver aberto, a visita é suprimida, e fechá-lo não a traz de volta;
+com <code>--open</code> ela é ignorada por projeto. Para vê-la, abra-a manualmente em
+Ajuda <span class="math-inline">→</span> Visita guiada. A visita percorre a página de boas-vindas, a barra de transporte,
 a área de arranjo, o Piano Roll e o console do Mixer, terminando com o inspetor e a
 biblioteca de sons. Dos sete passos, apenas os do Piano Roll e do Mixer trocam a aba da
 console inferior; o passo do inspetor só o abre se ele ainda não estiver visível; os demais
 apenas movem o cartão.</p>
-<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="O cartão aberto manualmente em Ajuda → Tour de integração, parado no passo da “barra de transporte”" loading="lazy"><figcaption>O cartão aberto manualmente em Ajuda <span class="math-inline">→</span> Tour de integração, parado no passo da “barra de transporte”</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="O cartão aberto manualmente em Ajuda → Visita guiada, parado no passo da “barra de transporte”" loading="lazy"><figcaption>O cartão aberto manualmente em Ajuda <span class="math-inline">→</span> Visita guiada, parado no passo da “barra de transporte”</figcaption></figure>
 <h2>Visão geral da interface</h2>
 <h3>Barra de menus e barra de transporte</h3>
 <p>A barra de menus tem nove grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir,
@@ -98,7 +98,7 @@ música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as a
 <h3>Comece vazio, ou conheça a demonstração primeiro</h3>
 <p>Um projeto usa a extensão <code>.yeban</code> e é o único formato de projeto: um
 contêiner guarda faixas, clips, notas, cadeias de dispositivos e os assets que eles usam.</p>
-<p>Arquivo <span class="math-inline">→</span> Novo projeto vazio oferece um projeto apenas com o master bus. Se você
+<p>Arquivo <span class="math-inline">→</span> Novo projeto em branco oferece um projeto apenas com o master bus. Se você
 executar sem especificar um projeto, o seletor de projeto inicial aparece primeiro;
 a demonstração é uma de suas categorias — selecione-a para abrir uma das 8 músicas oficiais disponíveis para baixar ou um demo local em arquivo, para você explorar primeiro;
 ela não é o seu arquivo de trabalho, então editá-la não pode fazer você perder nada seu.</p>
@@ -120,7 +120,7 @@ um índice <code>stems-manifest.json</code> mais um recibo de exportação de um
 <figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="A caixa de diálogo de exportação e o recibo/mensagem resultante" loading="lazy"><figcaption>A caixa de diálogo de exportação e o recibo/mensagem resultante</figcaption></figure>
 <p>Um clipe também pode ser <strong>silenciado sozinho</strong>: selecione-o e pressione <code>Cmd+M</code> (<code>Ctrl+M</code> no Windows/Linux) para silenciar apenas esse clipe sem afetar a pista. Veja <em>Mudo do clipe</em> no capítulo 3.</p>
 <h2>Mapeamento de tópicos de ajuda</h2>
-<table><caption>Seções deste capítulo <span class="math-inline">→</span> tópicos de ajuda (a maioria fora do aplicativo)</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>Instalação e primeira execução</td><td><code>getting-started-install</code></td></tr><tr><td>Tour de integração</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Barra de menus e barra de transporte</td><td><code>interface-transport</code></td></tr><tr><td>Área de arranjo</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspetor e biblioteca de sons</td><td><code>interface-inspector-library</code></td></tr><tr><td>Console inferior e bordas</td><td><code>interface-console</code></td></tr><tr><td>Novo projeto / projeto de demonstração</td><td><code>project-new-demo</code></td></tr><tr><td>Faixa, clip e reprodução</td><td><code>project-first-arrange</code></td></tr><tr><td>Salvar e exportar</td><td><code>project-save-export</code></td></tr></tbody></table>
+<table><caption>Seções deste capítulo <span class="math-inline">→</span> tópicos de ajuda (a maioria fora do aplicativo)</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>Instalação e primeira execução</td><td><code>getting-started-install</code></td></tr><tr><td>Visita guiada</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Barra de menus e barra de transporte</td><td><code>interface-transport</code></td></tr><tr><td>Área de arranjo</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspetor e biblioteca de sons</td><td><code>interface-inspector-library</code></td></tr><tr><td>Console inferior e bordas</td><td><code>interface-console</code></td></tr><tr><td>Novo projeto / projeto de demonstração</td><td><code>project-new-demo</code></td></tr><tr><td>Faixa, clip e reprodução</td><td><code>project-first-arrange</code></td></tr><tr><td>Salvar e exportar</td><td><code>project-save-export</code></td></tr></tbody></table>
 <p><strong>O que você será capaz de fazer</strong> Completar todo o fluxo — instalar, executar, criar uma faixa, colocar um clip, reproduzir e exportar — e nomear as cinco áreas principais da interface.</p>
 <p><strong>O ajuste em uma frase</strong> 
 O arranjo e o piano roll têm, cada um, um interruptor de ajuste e uma precisão de grade: com o ajuste ligado, um arrasto é arredondado para a grade escolhida (1/1 a 1/64, sete passos, padrão 1/16); desligado, o arrasto é livre e sem arredondamento; o ajuste desligado também anula o deslocamento «uma grade» pelas setas.</p>
