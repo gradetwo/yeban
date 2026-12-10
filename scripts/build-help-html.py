@@ -31,6 +31,10 @@ from pathlib import Path
 LANGS = ["zh", "en", "es", "pt-BR", "ru", "ko", "de", "ja", "fr"]
 BOOKS = ["user-guide", "instruments", "music-theory", "arrangement", "mixing"]
 
+# Google Tag Manager (Wang 2026-12-10: restore GTM-5WC4DS5B to the site).
+GTM_HEAD = "<!-- Google Tag Manager --><script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-5WC4DS5B');</script><!-- End Google Tag Manager -->\n"
+GTM_BODY = '<!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5WC4DS5B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><!-- End Google Tag Manager (noscript) -->\n'
+
 HTML_LANG = {
     "zh": "zh-Hans",
     "en": "en",
@@ -1296,9 +1300,12 @@ def build_chapter_page(
         "<!DOCTYPE html>\n"
         f'<html lang="{HTML_LANG[lang]}">\n'
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{html.escape(title)} — {html.escape(book_title)} — 夜半 Yeban</title>\n"
+        + GTM_HEAD
+        + f"<title>{html.escape(title)} — {html.escape(book_title)} — 夜半 Yeban</title>\n"
         '<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>\n'
-        '<body><div class="manual-shell">\n'
+        "<body>"
+        + GTM_BODY
+        + '<div class="manual-shell">\n'
         f'<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">{html.escape(CHAPTER_NAV_LABEL[lang])}</button>\n'
         f"{sidebar_html(book, lang, chapters, stem)}\n"
         '<main class="manual-page">\n'
@@ -1318,9 +1325,12 @@ def build_index_page(book: str, lang: str, chapters: list[tuple[str, str]]) -> s
         "<!DOCTYPE html>\n"
         f'<html lang="{HTML_LANG[lang]}">\n'
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{html.escape(book_title)} — 夜半 Yeban</title>\n"
+        + GTM_HEAD
+        + f"<title>{html.escape(book_title)} — 夜半 Yeban</title>\n"
         '<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>\n'
-        '<body><div class="manual-shell">\n'
+        "<body>"
+        + GTM_BODY
+        + '<div class="manual-shell">\n'
         f'<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">{html.escape(CHAPTER_NAV_LABEL[lang])}</button>\n'
         f"{sidebar_html(book, lang, chapters, None)}\n"
         '<main class="manual-page">\n'
