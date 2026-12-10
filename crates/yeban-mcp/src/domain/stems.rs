@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{Map, Value, json};
 use yeban_model::path_limits::{WindowsPathLength, windows_path_limit_violation};
 use yeban_model::{EntityId, RoutingKind, TrackKind, YebanProjectV1};
+use yeban_render::inserts::{ignored_strip_slots, strip_param_names, strip_source_slot};
 
 use super::error::Fault;
 use super::{render, store};
@@ -364,6 +365,62 @@ impl StemRow {
     }
 }
 
+/// 被忽略的通道条（T-FIX-2016253）：轨上首台通道条来源之后的通道条设备。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IgnoredStrip {
+    /// 设备在轨设备链中的下标（0 起）。
+    pub slot: usize,
+    /// 设备显示名（原样）。
+    pub device: String,
+    /// 该设备上被忽略的通道条参数名（原样，设备内顺序）。
+    pub params: Vec<String>,
+}
+
+impl IgnoredStrip {
+    /// JSON 读数（manifest / MCP 响应共用）。
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        json!({
+            "slot": self.slot,
+            "device": self.device,
+            "params": self.params,
+        })
+    }
+}
+
+/// 逐轨的通道条忽略警告（T-FIX-2016253）：手册 ch08 承诺的 `stripWarning`——
+/// 首台通道条来源之后的设备参数没有离线执行路径，会被忽略。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StripWarning {
+    /// 轨身份。
+    pub track_id: EntityId,
+    /// 轨名（原样）。
+    pub name: String,
+    /// 首台通道条来源的设备链下标（0 起）。
+    pub source_slot: usize,
+    /// 首台通道条来源的设备显示名（原样；手册救济措施“把参数并进该轨首台设备”
+    /// 的合并目标）。
+    pub source_device: String,
+    /// 被忽略的通道条（设备链顺序）。
+    pub ignored_strips: Vec<IgnoredStrip>,
+}
+
+impl StripWarning {
+    /// JSON 读数（manifest / MCP 响应 / 预览共用）。
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        json!({
+            "trackId": self.track_id.to_canonical_string(),
+            "name": self.name,
+            "sourceStrip": {
+                "slot": self.source_slot,
+                "device": self.source_device,
+            },
+            "ignoredStrips": self.ignored_strips.iter().map(IgnoredStrip::to_value).collect::<Vec<_>>(),
+        })
+    }
+}
+
 /// `export` 的产物：全部字节在内存里，只差落盘。
 #[derive(Debug)]
 pub struct StemBatch {
@@ -383,6 +440,9 @@ pub struct StemBatch {
     pub streamed: bool,
     /// T-FIX-691：本批落盘时各文件的持久化警告（`rename` 成功但刷目录失败 =
     pub durability_warnings: Vec<String>,
+    /// T-FIX-2016253：本批计划导出轨的通道条忽略警告（首台通道条来源之后的设备；
+    /// 取消批次为空——取消时零提交，没有分轨落盘）。
+    pub strip_warnings: Vec<StripWarning>,
     /// T-FIX-2003176：本批是否被**用户取消**（只可能来自可取消的流式入口；
     pub cancelled: bool,
     /// T-FIX-2003176：取消 / 写失败时**没进本批**的轨身份（工程内确定序）。
@@ -455,6 +515,7 @@ impl StemBatch {
             object.insert("stemIndexGaps".to_owned(), json!(gaps));
         }
         insert_durability_warnings(&mut value, durability_warnings);
+        insert_strip_warnings(&mut value, &self.strip_warnings);
         if self.cancelled {
             value["cancelled"] = json!(true);
         }
@@ -505,7 +566,9 @@ impl StemBatch {
         );
         map.insert("willWrite".to_owned(), json!(true));
         map.insert("written".to_owned(), json!(false));
-        Value::Object(map)
+        let mut value = Value::Object(map);
+        insert_strip_warnings(&mut value, &self.strip_warnings);
+        value
     }
 
     /// 成功落盘后的响应 `data`（D5：`partial:false`）。
@@ -549,6 +612,7 @@ impl StemBatch {
         );
         let mut value = Value::Object(map);
         insert_durability_warnings(&mut value, durability_warnings);
+        insert_strip_warnings(&mut value, &self.strip_warnings);
         if self.cancelled {
             value["cancelled"] = json!(true);
             value["partial"] = json!(true);
@@ -626,6 +690,76 @@ fn insert_durability_warnings(value: &mut Value, warnings: &[String]) {
             );
         }
     }
+}
+
+/// 批次级通道条忽略警告槽位（T-FIX-2016253）的**唯一**拼装点（空 = 不写键，
+/// 与 `insert_durability_warnings` 同口径）。
+fn insert_strip_warnings(value: &mut Value, warnings: &[StripWarning]) {
+    if warnings.is_empty() {
+        return;
+    }
+    let Some(object) = value.as_object_mut() else {
+        return;
+    };
+    object.insert(
+        "stripWarning".to_owned(),
+        Value::Array(warnings.iter().map(StripWarning::to_value).collect()),
+    );
+}
+
+/// 计划导出轨的通道条忽略警告（T-FIX-2016253）：只算计划轨；被跳过的轨与主总线轨
+/// 不产生分轨，无静默丢弃可报。检测复用渲染引擎的唯一定义
+/// （`ignored_strip_slots` + `strip_param_names`）。
+#[must_use]
+pub fn strip_warnings_for_project(
+    project: &YebanProjectV1,
+    planned_ids: &[EntityId],
+) -> Vec<StripWarning> {
+    let mut warnings = Vec::new();
+    for track_id in planned_ids {
+        let Some(track) = project.tracks.get(track_id) else {
+            continue;
+        };
+        let slots = ignored_strip_slots(track);
+        if slots.is_empty() {
+            continue;
+        }
+        let Some(source_slot) = strip_source_slot(track) else {
+            continue;
+        };
+        let ignored_strips = slots
+            .iter()
+            .map(|&slot| {
+                let device = &track.devices[slot];
+                IgnoredStrip {
+                    slot,
+                    device: device.name.clone(),
+                    params: strip_param_names(device),
+                }
+            })
+            .collect();
+        warnings.push(StripWarning {
+            track_id: *track_id,
+            name: track.name.clone(),
+            source_slot,
+            source_device: track.devices[source_slot].name.clone(),
+            ignored_strips,
+        });
+    }
+    warnings
+}
+
+/// 从一批警告里只留 `ids` 内轨的（部分成功回执口径）。
+#[must_use]
+pub fn strip_warnings_for_ids(
+    warnings: &[StripWarning],
+    ids: &BTreeSet<EntityId>,
+) -> Vec<StripWarning> {
+    warnings
+        .iter()
+        .filter(|warning| ids.contains(&warning.track_id))
+        .cloned()
+        .collect()
 }
 
 /// 批次级成本读数（D6）的**唯一**拼装点。
@@ -875,6 +1009,8 @@ fn cancelled_batch(
         sample_rate,
         streamed: true,
         durability_warnings,
+        // T-FIX-2016253：取消时零提交，没有分轨落盘，stripWarning 为空。
+        strip_warnings: Vec::new(),
         cancelled,
         missing_track_ids,
     }
@@ -1132,6 +1268,9 @@ fn export_with_sink(
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
         .collect::<Vec<_>>();
+    // T-FIX-2016253：计划导出轨的通道条忽略警告（只算计划轨；取消路径不用它，
+    // `cancelled_batch` 的 stripWarning 为空）。
+    let strip_warnings = strip_warnings_for_project(project, &planned_ids);
     if is_cancelled(cancel) {
         return Ok(cancelled_batch(
             request,
@@ -1333,6 +1472,7 @@ fn export_with_sink(
                         project.sample_rate().hz(),
                         &remaining,
                         &durability_warnings,
+                        &strip_warnings,
                     );
                     return Err(write_failed(
                         request,
@@ -1346,6 +1486,7 @@ fn export_with_sink(
                         &temp_path,
                         position + 1,
                         &durability_warnings,
+                        &strip_warnings,
                     ));
                 }
             }
@@ -1378,6 +1519,7 @@ fn export_with_sink(
         sample_rate: project.sample_rate().hz(),
         streamed: sink.is_some(),
         durability_warnings,
+        strip_warnings,
         cancelled,
         missing_track_ids,
     })
@@ -1480,6 +1622,11 @@ fn manifest_failed(batch: &StemBatch, fault: &Fault, durability_warnings: &[Stri
     };
     let mut data = Value::Object(data);
     insert_durability_warnings(&mut data, durability_warnings);
+    let completed_ids: BTreeSet<EntityId> = completed.iter().map(|row| row.track_id).collect();
+    insert_strip_warnings(
+        &mut data,
+        &strip_warnings_for_ids(&batch.strip_warnings, &completed_ids),
+    );
     Fault::domain_with_data(failed_code, message, data)
 }
 
@@ -1523,6 +1670,7 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
                     batch.sample_rate,
                     &remaining,
                     &warnings,
+                    &batch.strip_warnings,
                 );
                 // T-FIX-2016182：非流式 `write` 直接写最终文件，无暂存；
                 // 失败路径即最终路径（保持旧 orphaned 语义），位置沿用旧口径。
@@ -1538,6 +1686,7 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
                     &row.path,
                     position + 1,
                     &warnings,
+                    &batch.strip_warnings,
                 ));
             }
         }
@@ -1560,6 +1709,7 @@ fn write_partial_manifest_on_write_failure(
     sample_rate: u32,
     remaining: &[EntityId],
     durability_warnings: &[String],
+    strip_warnings: &[StripWarning],
 ) {
     // T-FIX-2016182：零提交写失败同样不覆盖旧 manifest。
     if completed.is_empty() {
@@ -1591,6 +1741,11 @@ fn write_partial_manifest_on_write_failure(
         },
     });
     insert_durability_warnings(&mut value, durability_warnings);
+    let completed_ids: BTreeSet<EntityId> = completed.iter().map(|row| row.track_id).collect();
+    insert_strip_warnings(
+        &mut value,
+        &strip_warnings_for_ids(strip_warnings, &completed_ids),
+    );
     let Ok(mut text) = serde_json::to_string_pretty(&value) else {
         return;
     };
@@ -1615,6 +1770,7 @@ fn write_failed(
     failed_temp_path: &Path,
     failed_position: usize,
     durability_warnings: &[String],
+    strip_warnings: &[StripWarning],
 ) -> Fault {
     let (failed_reason, inner_data) = match fault {
         Fault::Domain { message, data, .. } => (message.clone(), data.clone()),
@@ -1704,6 +1860,11 @@ fn write_failed(
     data.insert("rollback".to_owned(), json!(rollback));
     let mut data = Value::Object(data);
     insert_durability_warnings(&mut data, durability_warnings);
+    let completed_ids: BTreeSet<EntityId> = completed.iter().map(|row| row.track_id).collect();
+    insert_strip_warnings(
+        &mut data,
+        &strip_warnings_for_ids(strip_warnings, &completed_ids),
+    );
     Fault::io_error(message, data)
 }
 

@@ -25263,6 +25263,13 @@ fn stems_export_receipt_fields(
             report.durability_warnings[0]
         ));
     }
+    if !report.strip_warnings.is_empty() {
+        fields.push(format!("strip_warnings={}", report.strip_warnings.len()));
+        fields.push(format!(
+            "strip_warning=\"{}\"",
+            crate::export_stems::strip_warning_line(&report.strip_warnings[0])
+        ));
+    }
     fields
 }
 
@@ -43863,9 +43870,8 @@ pub fn build_main_window_with_console_tab(
         let weak = ui.as_weak();
         move || {
             let ui = try_upgrade_ui!(weak);
-            let enabled = !crate::settings::resolve_github_proxy(
-                crate::settings::load().github_proxy,
-            );
+            let enabled =
+                !crate::settings::resolve_github_proxy(crate::settings::load().github_proxy);
             crate::settings::save_github_proxy_async(enabled);
             apply_github_proxy(&ui, enabled);
             let warnings_shown = report_pending_settings_warnings(&ui);

@@ -4778,3 +4778,6 @@ msgstr "Chemin trop long : la cible d'export `{}` avec le nom de fichier tempora
 
 msgid "正在准备界面… {}%"
 msgstr "Préparation de l'interface… {}%"
+
+msgid "通道条忽略警告 {} 条，首条：{}"
+msgstr "Avertissements de tranches de canal ignorées : {}, premier : {}"

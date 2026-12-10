@@ -19,6 +19,9 @@ use yeban_model::{DeviceDefinition, DeviceKind, EntityId, TrackV3, YebanProjectV
 
 pub use yeban_mix::ConvolutionPlan;
 pub use yeban_mix::convolution_ir_frames;
+/// T-FIX-2016253：通道条参数名识别（`StripField::SPELLINGS` 唯一名字表），
+/// 供分轨回执的被忽略通道条清单复用。
+pub use yeban_mix::strip_param_names;
 
 /// 一条轨的**插入链投影**（通道条、调制、瞬态塑形、磁带、比特碾碎、削波、Freeverb、
 #[derive(Clone, Debug, PartialEq)]
@@ -668,12 +671,34 @@ fn is_supported_param(name: &str) -> bool {
         || yeban_engine::synth::CONSUMED_INSTRUMENT_PARAMS.contains(&name)
 }
 
+/// 设备是否可作通道条来源（T-FIX-2016253：与 `strip_source_slot` 同一谓词；
+/// 首台来源与被忽略来源都用它，⛔ 不另写第二份判定）。
+fn is_strip_source(device: &DeviceDefinition) -> bool {
+    !device.bypassed && device.kind == DeviceKind::InternalEffect && strip_of(device).is_some()
+}
+
 /// 本轨通道条的**来源设备下标**：`from_devices` 的"首个含已识别通道条名字的设备"规则。
 #[must_use]
 pub fn strip_source_slot(track: &TrackV3) -> Option<usize> {
-    track.devices.iter().position(|device| {
-        !device.bypassed && device.kind == DeviceKind::InternalEffect && strip_of(device).is_some()
-    })
+    track.devices.iter().position(is_strip_source)
+}
+
+/// 本轨被忽略的通道条设备下标（T-FIX-2016253）：首台通道条来源之后的全部通道条
+/// 来源（设备链顺序）；没有首台来源时为空——bypass 的设备不是来源，不入列。
+#[must_use]
+pub fn ignored_strip_slots(track: &TrackV3) -> Vec<usize> {
+    let mut slots: Vec<usize> = track
+        .devices
+        .iter()
+        .enumerate()
+        .filter(|(_, device)| is_strip_source(device))
+        .map(|(index, _)| index)
+        .collect();
+    if slots.is_empty() {
+        return Vec::new();
+    }
+    slots.remove(0);
+    slots
 }
 
 /// 本轨通道条**来源设备**的投影参数（已 `sanitised`，与 `from_devices` 交给器件的同一份）。

@@ -4778,3 +4778,6 @@ msgstr "Ruta demasiado larga: el destino de exportación `{}` con el nombre de a
 
 msgid "正在准备界面… {}%"
 msgstr "Preparando la interfaz… {}%"
+
+msgid "通道条忽略警告 {} 条，首条：{}"
+msgstr "Avisos de tiras de canal ignoradas: {}, primero: {}"

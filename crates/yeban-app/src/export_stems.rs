@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 use yeban_mcp::domain::error::Fault;
-use yeban_mcp::domain::stems::{self, StemBatch, StemProgress};
+use yeban_mcp::domain::stems::{self, StemBatch, StemProgress, StripWarning};
 use yeban_model::{AssetHash, YebanProjectV1};
 
 /// 回执前缀（稳定前缀，判据与脚本据此切片）。
@@ -16,6 +16,8 @@ pub const STEM_LINE_PREFIX: &str = "stem:";
 pub const SKIPPED_LINE_PREFIX: &str = "stem-skipped:";
 /// 主总线跳过原因的字面量（`SkippedLine::reason` 与 manifest 共用；回执
 pub const MASTER_BUS_SKIP_REASON: &str = "masterBusTrack";
+/// 每条通道条忽略警告的回执前缀（T-FIX-2016253：手册 ch08 承诺的 `stripWarning`）。
+pub const STRIP_WARNING_PREFIX: &str = "stripWarning:";
 /// 有可见序号空档时的说明行前缀（序号规则本身由汇总行的 `stemIndexRule=` 声明）。
 pub const INDEX_GAPS_PREFIX: &str = "stem-index-gaps:";
 
@@ -78,6 +80,9 @@ pub struct ExportStemsReport {
     pub manifest_path: PathBuf,
     /// T-FIX-691：本批落盘的持久化警告（分轨文件 + manifest 自身；`rename` 成功但
     pub durability_warnings: Vec<String>,
+    /// T-FIX-2016253：本批计划导出轨的通道条忽略警告（与 `StemBatch.strip_warnings`
+    /// 同值；取消批次为空）。
+    pub strip_warnings: Vec<StripWarning>,
     /// T-FIX-2003176：用户取消（只可能来自 GUI 的可取消入口）。
     pub cancelled: bool,
     /// T-FIX-2003176：取消 / 写失败时没进本批的轨（ULID 文本，manifest 同值）。
@@ -114,6 +119,9 @@ impl ExportStemsReport {
         for warning in &self.durability_warnings {
             lines.push(format!("committed=true durability=warning {warning}"));
         }
+        for warning in &self.strip_warnings {
+            lines.push(strip_warning_line(warning));
+        }
         if let Some(gaps) =
             stems::stem_index_gaps(self.stems.iter().map(|stem| stem.file_name.as_str()))
         {
@@ -146,6 +154,32 @@ impl ExportStemsReport {
     }
 }
 
+/// 一条通道条忽略警告的文本行（T-FIX-2016253：`lines()` 与 GUI 回执字段共用同一拼装）。
+#[must_use]
+pub fn strip_warning_line(warning: &StripWarning) -> String {
+    let ignored = warning
+        .ignored_strips
+        .iter()
+        .map(|strip| {
+            format!(
+                "{}:{}[{}]",
+                strip.slot,
+                strip.device,
+                strip.params.join(",")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    format!(
+        "{STRIP_WARNING_PREFIX} track={} trackId={} sourceStrip={}:{} ignoredStrips={}",
+        warning.name,
+        warning.track_id.to_canonical_string(),
+        warning.source_slot,
+        warning.source_device,
+        ignored
+    )
+}
+
 /// 分轨导出 toast 的**纯文案**（T-FIX-418：GUI 与 CLI 共用同一条判定，判据不
 #[must_use]
 pub fn toast_message(report: &ExportStemsReport, dir: &std::path::Path) -> String {
@@ -158,6 +192,13 @@ pub fn toast_message(report: &ExportStemsReport, dir: &std::path::Path) -> Strin
             "持久化警告 {} 条，首条：{}",
             report.durability_warnings.len(),
             report.durability_warnings[0]
+        ));
+    }
+    if !report.strip_warnings.is_empty() {
+        clauses.push(crate::trf!(
+            "通道条忽略警告 {} 条，首条：{}",
+            report.strip_warnings.len(),
+            strip_warning_line(&report.strip_warnings[0])
         ));
     }
     if clauses.is_empty() {
@@ -452,6 +493,7 @@ pub fn export_stems_with_progress_cancellable(
         audio_clips_skipped: batch.audio_clips_skipped(),
         manifest_path,
         durability_warnings,
+        strip_warnings: batch.strip_warnings.clone(),
         cancelled: batch.cancelled,
         missing_tracks: batch
             .missing_track_ids
@@ -670,5 +712,118 @@ mod tests {
             "被换成的目录目标应仍为目录"
         );
         assert_no_temp_files(&out_dir);
+    }
+
+    /// T-FIX-2016253 判据（红对照）：含两台通道条的轨导出后，第二台须出现在被忽略清单。
+    ///
+    /// 红对照写法：只用已存在的 API（manifest JSON + 文本回执）断言，修复前 manifest
+    /// 无 `stripWarning`，本测试在运行时失败；修复后通过。
+    #[test]
+    fn second_channel_strip_appears_in_ignored_list() {
+        use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let project_path = temp.path();
+        let mut project = crate::bridge::demo_project();
+        let control_dir = temp.path().join("control");
+        let control = control_export(&project, project_path, &control_dir);
+        assert!(
+            !control.stems.is_empty(),
+            "演示工程至少应导出 1 条分轨，实际 0 条"
+        );
+        let target_id = control.stems[0].track_id.clone();
+        let target_name = control.stems[0].track.clone();
+        let track = project
+            .tracks
+            .values_mut()
+            .find(|track| track.id.to_canonical_string() == target_id)
+            .expect("对照首条分轨的轨应在工程内");
+        track.devices.push(DeviceDefinition {
+            name: "T-FIX-2016253-first-strip".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            params: vec![ParameterValue {
+                name: "trim_db".to_owned(),
+                value: 1.0,
+                unit: None,
+            }],
+            ..Default::default()
+        });
+        track.devices.push(DeviceDefinition {
+            name: "T-FIX-2016253-second-strip".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            params: vec![
+                ParameterValue {
+                    name: "eq_low_gain".to_owned(),
+                    value: 2.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "threshold_db".to_owned(),
+                    value: -12.0,
+                    unit: None,
+                },
+            ],
+            ..Default::default()
+        });
+        let out_dir = temp.path().join("out");
+        let report = super::export_stems(
+            &project,
+            project_path,
+            &out_dir,
+            None,
+            &yeban_model::samples::filled_project_assets(),
+        )
+        .expect("含两台通道条的导出应成功");
+        assert_eq!(
+            report.stems.len(),
+            control.stems.len(),
+            "追加通道条设备不应改变导出分轨数"
+        );
+        // manifest 断言：stripWarning 逐轨列出被忽略的第二台。
+        let manifest_text = std::fs::read_to_string(out_dir.join(stems::STEMS_MANIFEST_FILE_NAME))
+            .expect("读 manifest");
+        let manifest: Value = serde_json::from_str(&manifest_text).expect("解析 manifest");
+        let warnings = manifest
+            .get("stripWarning")
+            .and_then(Value::as_array)
+            .expect("manifest 应含 stripWarning 数组");
+        let warning = warnings
+            .iter()
+            .find(|warning| {
+                warning.get("trackId").and_then(Value::as_str) == Some(target_id.as_str())
+            })
+            .expect("stripWarning 应含目标轨");
+        assert_eq!(
+            warning.get("name").and_then(Value::as_str),
+            Some(target_name.as_str()),
+            "stripWarning 应回显轨名"
+        );
+        let ignored = warning
+            .get("ignoredStrips")
+            .and_then(Value::as_array)
+            .expect("stripWarning 应含 ignoredStrips 数组");
+        let second = ignored
+            .iter()
+            .find(|strip| {
+                strip.get("device").and_then(Value::as_str) == Some("T-FIX-2016253-second-strip")
+            })
+            .expect("被忽略清单应含第二台通道条设备");
+        let params = second
+            .get("params")
+            .and_then(Value::as_array)
+            .expect("被忽略条目应含 params 数组");
+        let param_names: Vec<&str> = params.iter().filter_map(Value::as_str).collect();
+        assert!(
+            param_names.contains(&"eq_low_gain") && param_names.contains(&"threshold_db"),
+            "第二台的被忽略参数应含 eq_low_gain 与 threshold_db，实际 {param_names:?}"
+        );
+        // 文本回执断言：stripWarning 行在位。
+        assert!(
+            report
+                .lines()
+                .iter()
+                .any(|line| line.starts_with("stripWarning:")),
+            "文本回执应含 stripWarning 行"
+        );
     }
 }

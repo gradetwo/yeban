@@ -4778,3 +4778,6 @@ msgstr "Caminho longo demais: o destino de exportação `{}` com o nome de arqui
 
 msgid "正在准备界面… {}%"
 msgstr "Preparando a interface… {}%"
+
+msgid "通道条忽略警告 {} 条，首条：{}"
+msgstr "Avisos de tiras de canal ignoradas: {}, primeiro: {}"

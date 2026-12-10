@@ -4778,3 +4778,6 @@ msgstr "Pfad zu lang: Das Exportziel `{}` wird mit dem temporären Dateinamen zu
 
 msgid "正在准备界面… {}%"
 msgstr "Oberfläche wird vorbereitet… {}%"
+
+msgid "通道条忽略警告 {} 条，首条：{}"
+msgstr "Warnungen zu ignorierten Kanalzügen: {}, erste: {}"

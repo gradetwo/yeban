@@ -685,6 +685,21 @@ pub fn strip_source_index(devices: &[DeviceDefinition]) -> Option<usize> {
     })
 }
 
+/// 单台设备上被识别为通道条参数的参数名（T-FIX-2016253：`StripField::SPELLINGS`
+/// 是“哪个名字能落点”的唯一名字表，与 `StripProjection::apply` 逐字同集；
+/// ⛔ 不另写第二份名字白名单）。
+///
+/// 返回原样参数名（设备内顺序）；未识别的名字不入列。
+#[must_use]
+pub fn strip_param_names(device: &DeviceDefinition) -> Vec<String> {
+    device
+        .params
+        .iter()
+        .filter(|param| StripField::from_name(&param.name).is_some())
+        .map(|param| param.name.clone())
+        .collect()
+}
+
 /// 单台设备 → 混响参数。用 dsp `ReverbField`（与历史手写白名单逐字等集）。
 #[must_use]
 pub fn reverb_of(device: &DeviceDefinition) -> Option<ReverbParams> {
@@ -1049,4 +1064,51 @@ fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
         }
     }
     touched.then_some(params)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_model::ParameterValue;
+
+    /// T-FIX-2016253：`strip_param_names` 与 `strip_of` 的识别集必须一致——
+    /// 对 `StripField::SPELLINGS` 的每一个名字，单参数设备须同时被两者识别；
+    /// 对不在表里的名字，两者都须说不。
+    #[test]
+    fn strip_param_names_agrees_with_strip_of() {
+        assert_eq!(StripField::SPELLINGS.len(), 67, "通道条识别名表应为 67 项");
+        for (spelling, _) in StripField::SPELLINGS {
+            let device = DeviceDefinition {
+                kind: DeviceKind::InternalEffect,
+                params: vec![ParameterValue {
+                    name: (*spelling).to_owned(),
+                    value: 3.5,
+                    unit: None,
+                }],
+                ..Default::default()
+            };
+            assert!(strip_of(&device).is_some(), "strip_of 应识别 {spelling}");
+            assert_eq!(
+                strip_param_names(&device),
+                vec![(*spelling).to_owned()],
+                "strip_param_names 应原样返回 {spelling}"
+            );
+        }
+        for name in ["reverb_mix", "delay_time_s", "not_a_strip_param", "gain"] {
+            let device = DeviceDefinition {
+                kind: DeviceKind::InternalEffect,
+                params: vec![ParameterValue {
+                    name: name.to_owned(),
+                    value: 3.5,
+                    unit: None,
+                }],
+                ..Default::default()
+            };
+            assert!(strip_of(&device).is_none(), "strip_of 不应识别 {name}");
+            assert!(
+                strip_param_names(&device).is_empty(),
+                "strip_param_names 不应返回 {name}"
+            );
+        }
+    }
 }
