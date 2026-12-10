@@ -64,14 +64,16 @@ uma máquina sem monitor. Em uma máquina com pouca memória, compile com
 
 \subsection{Primeira execução e o tour de integração}
 
-Na primeira execução, o aplicativo abre automaticamente o tour de integração (somente quando
-o estado persistido indica que deve: ele não reabre depois de dispensado com ``não mostrar
-novamente'' ou concluído). O tour percorre a página de boas-vindas, a barra de transporte,
+Na primeira execução, o aplicativo \emph{não} abre automaticamente o tour de integração: se o
+seletor de inicialização estiver aberto, o tour é suprimido, e fechá-lo não o traz de volta;
+com \texttt{--open} ele é ignorado por projeto. Para vê-lo, abra-o manualmente em
+Ajuda $\to$ Tour de integração. O tour percorre a página de boas-vindas, a barra de transporte,
 a área de arranjo, o Piano Roll e o console do Mixer, terminando com o inspetor e a
-biblioteca de sons. Cada passo navega a interface até a área que descreve. Para vê-lo
-novamente, use Ajuda $\to$ Tour de integração.
+biblioteca de sons. Dos sete passos, apenas os do Piano Roll e do Mixer trocam a aba da
+console inferior; o passo do inspetor só o abre se ele ainda não estiver visível; os demais
+apenas movem o cartão.
 
-\screenshot{ch01-onboarding-tour}{O cartão de integração na primeira execução, parado no passo da ``barra de transporte''}
+\screenshot{ch01-onboarding-tour}{O cartão aberto manualmente em Ajuda $\to$ Tour de integração, parado no passo da ``barra de transporte''}
 
 \section{Visão geral da interface}
 

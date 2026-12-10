@@ -3182,7 +3182,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；52 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；55 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)

@@ -66,15 +66,16 @@ en una máquina sin pantalla. En una máquina con poca memoria, compila con
 
 \subsection{Primer arranque y la visita guiada}
 
-En el primer arranque la aplicación abre automáticamente la visita guiada (solo
-cuando el estado guardado indica que debe hacerlo: no se volverá a abrir una vez
-descartada con «No volver a mostrar» o completada). La visita recorre la página de
-bienvenida, la barra de transporte, el área de arreglo, el Piano Roll y la consola
-del mezclador, y termina con el inspector y la biblioteca de sonidos. Cada paso
-navega por la interfaz hasta la zona que describe. Para verla de nuevo, usa
-Ayuda $\to$ Visita guiada.
+En el primer arranque la aplicación \emph{no} abre automáticamente la visita guiada: si el
+selector de arranque está abierto, la visita se suprime, y cerrarlo no la hace aparecer;
+con \texttt{--open} se omite por diseño. Para verla, ábrela manualmente con
+Ayuda $\to$ Visita guiada. La visita recorre la página de bienvenida, la barra de transporte,
+el área de arreglo, el Piano Roll y la consola del mezclador, y termina con el inspector y la
+biblioteca de sonidos. De los siete pasos, solo los de Piano Roll y mezclador cambian la
+pestaña de la consola inferior; el paso del inspector lo abre únicamente si aún no está
+visible; los demás solo mueven la tarjeta.
 
-\screenshot{ch01-onboarding-tour}{La tarjeta de la visita guiada en el primer arranque, detenida en el paso «barra de transporte»}
+\screenshot{ch01-onboarding-tour}{La tarjeta abierta manualmente desde Ayuda $\to$ Visita guiada, detenida en el paso «barra de transporte»}
 
 \section{Vista general de la interfaz}
 
@@ -170,9 +171,10 @@ usan.
 
 Archivo $\to$ Nuevo proyecto vacío te da un proyecto con solo el bus maestro. Si
 arrancas sin especificar un proyecto, aparece primero el selector de proyectos al
-arrancar; el proyecto de demostración es una de sus categorías — elígela para abrir un
-proyecto de demostración (batería, bajo, pad, lead, cuerdas, percusión) para que puedas mirar antes; no es tu
-archivo de trabajo, así que editarlo no puede hacerte perder nada tuyo.
+arrancar; la categoría de demostraciones es una de sus secciones: ofrece ocho canciones de
+demostración oficiales descargables; al elegir una se descarga y se abre como copia sin
+nombre, para que puedas mirar antes; no es tu archivo de trabajo, así que editarla no puede
+hacerte perder nada tuyo.
 
 \subsection{Crear una pista, colocar un clip, reproducir}
 
