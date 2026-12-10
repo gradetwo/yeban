@@ -39,6 +39,16 @@ pub fn env_implies_software_gl(
     forced || gallium
 }
 
+/// 空白 `SLINT_BACKEND`（`""`、`"   "`）等于未设：只有非空白值才算用户显式指定。
+///
+/// 选择（[`backend_override`]）与诊断读数（[`renderer_readout`]）必须同口径，
+/// 否则会出现"选择按未设处理、读数却报 explicit-backend 且 backend 为空串"
+/// （ISS-MXHRN5ZL-216353）。
+#[must_use]
+fn non_blank(value: Option<&str>) -> Option<&str> {
+    value.filter(|value| !value.trim().is_empty())
+}
+
 /// **纯判定**：是否把渲染后端改成软件渲染器（`None` = 不动）。
 ///
 /// - `explicit`：用户已设的 `SLINT_BACKEND`（尊重用户，永不被覆盖）；
@@ -54,13 +64,33 @@ pub fn backend_override(
     drm_render_node: bool,
     drm_inference: bool,
 ) -> Option<&'static str> {
-    if explicit.is_some_and(|value| !value.trim().is_empty()) {
+    if non_blank(explicit).is_some() {
         return None;
     }
     if software_gl || (drm_inference && !drm_render_node) {
         return Some(SOFTWARE_BACKEND);
     }
     None
+}
+
+/// **纯读数**：`RENDERER-CHOICE` 那一行的 `backend` 与 `reason`。
+///
+/// 抽出来是为了让"选了什么 / 为什么"可以单测：启动期只做打印与环境变量写入，
+/// 判定全部集中在这里与 [`backend_override`]。
+#[must_use]
+pub fn renderer_readout<'a>(
+    chosen: Option<&'a str>,
+    explicit: Option<&'a str>,
+    software_gl: bool,
+) -> (&'a str, &'static str) {
+    let explicit = non_blank(explicit);
+    let reason = match (chosen.is_some(), explicit.is_some(), software_gl) {
+        (false, true, _) => "explicit-backend",
+        (false, false, _) => "hardware-gl",
+        (true, _, true) => "software-gl-env",
+        (true, _, false) => "no-drm-render-node",
+    };
+    (chosen.or(explicit).unwrap_or("slint-default"), reason)
 }
 
 /// 本机是否有 DRM 渲染节点（`/dev/dri/renderD128` 之类）。
@@ -90,15 +120,9 @@ pub fn apply_at_startup() {
     // T-FIX-2016302（裁决 3364）：缺 DRM 推断仅限 Linux；非 Linux 保持原渲染器选择。
     let drm_inference = cfg!(target_os = "linux");
     let chosen = backend_override(explicit.as_deref(), software_gl, drm, drm_inference);
-    let reason = match (chosen.is_some(), explicit.as_deref(), software_gl) {
-        (false, Some(_), _) => "explicit-backend",
-        (false, None, _) => "hardware-gl",
-        (true, _, true) => "software-gl-env",
-        (true, _, false) => "no-drm-render-node",
-    };
+    let (backend, reason) = renderer_readout(chosen, explicit.as_deref(), software_gl);
     eprintln!(
-        "RENDERER-CHOICE backend={} reason={reason} drm_render_node={drm} drm_inference={drm_inference} software_gl={software_gl}",
-        chosen.or(explicit.as_deref()).unwrap_or("slint-default")
+        "RENDERER-CHOICE backend={backend} reason={reason} drm_render_node={drm} drm_inference={drm_inference} software_gl={software_gl}",
     );
     if let Some(backend) = chosen {
         // SAFETY: 建窗前、单线程启动期，此时还没有别的线程读环境变量。
@@ -108,7 +132,7 @@ pub fn apply_at_startup() {
 
 #[cfg(test)]
 mod tests {
-    use super::{SOFTWARE_BACKEND, backend_override, env_implies_software_gl};
+    use super::{SOFTWARE_BACKEND, backend_override, env_implies_software_gl, renderer_readout};
 
     #[test]
     fn explicit_backend_is_never_overridden() {
@@ -159,6 +183,35 @@ mod tests {
         assert!(!env_implies_software_gl(Some(""), None));
         assert!(!env_implies_software_gl(None, Some("radeonsi")));
         assert!(!env_implies_software_gl(None, None));
+    }
+
+    // T-FIX-2016408（ISS-MXHRN5ZL-216353）：空白 `SLINT_BACKEND` 在
+    // `backend_override` 里已按未设处理，读数必须同口径——否则 diagnostics 会打出
+    // `backend=   reason=explicit-backend`，把"没设"说成"用户显式指定了空后端"。
+    #[test]
+    fn blank_explicit_reads_like_unset() {
+        let unset = renderer_readout(None, None, false);
+        assert_eq!(unset, ("slint-default", "hardware-gl"));
+        for raw in [Some(""), Some("   "), Some("\t\n")] {
+            assert_eq!(
+                renderer_readout(None, raw, false),
+                unset,
+                "空/空白 SLINT_BACKEND 必须与未设读数一致：{raw:?}"
+            );
+        }
+        // 有 DRM（真 GPU）同理：不覆盖、不说 explicit。
+        for raw in [None, Some(""), Some("  ")] {
+            assert_eq!(
+                renderer_readout(None, raw, false),
+                ("slint-default", "hardware-gl"),
+                "有 DRM 节点时不应读出 explicit：{raw:?}"
+            );
+        }
+        // 真正显式指定的值仍要报出来。
+        assert_eq!(
+            renderer_readout(None, Some("winit-femtovg"), false),
+            ("winit-femtovg", "explicit-backend")
+        );
     }
 
     // T-FIX-2016302（裁决 3364）：缺 DRM 推断限 Linux。非 Linux 上即使
