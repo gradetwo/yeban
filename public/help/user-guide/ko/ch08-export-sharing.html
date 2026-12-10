@@ -91,9 +91,7 @@
  0001부터 시작합니다. 번호는 최소 4자리이고 트랙 수에 따라 자릿수가 늘어납니다
  (트랙이 10,000개 이상이면 5자리).</li><li><strong>빠진 번호는 정상입니다</strong>: <code>trackIds</code>로 걸러지거나 건너뛴 트랙이
  있어도 나머지 번호는 다시 매겨지지 않으므로, 파일 번호가 이어지지 않을 수
- 있습니다(<code>0001</code>, <code>0003</code>, …). 영수증과 매니페스트에는 빠진
- 번호가 <code>stemIndexGaps</code>로 보고됩니다. 빠진 번호는 파일이 누락된 것이
- 아닙니다.</li><li><strong>정리</strong>: 트랙 이름은 유니코드 문자와 숫자, 그리고 <code>.</code>、<code>_</code>、
+ 있습니다(<code>0001</code>, <code>0003</code>, …). 빠진 번호는 세 가지 표기가 있다. 텍스트 영수증의 <code>stem-index-gaps:</code> 줄, GUI 영수증의 <code>stem_index_gaps</code> 필드, manifest와 MCP의 <code>stemIndexGaps</code> 키이다. 빠진 번호는 파일이 누락된 것이 아닙니다.</li><li><strong>정리</strong>: 트랙 이름은 유니코드 문자와 숫자, 그리고 <code>.</code>、<code>_</code>、
  <code>-</code>만 유지하고, 그 밖의 문자는 한 글자씩 <code>_</code>로 바뀝니다. 앞뒤의
  <code>.</code>와 <code>_</code>는 제거되고, 결과가 비면 <code>track</code>으로 대체되며,
  파일 이름 전체는 255바이트까지로 제한됩니다(문자 경계에서 자릅니다).</li><li><strong>파일 이름은 안정적인 ID가 아닙니다</strong>: 같은 트랙이라도 프로젝트 안에서의
@@ -145,13 +143,13 @@
 트랙 단위의 “건너뜀” 횟수뿐만 아니라 <strong>오디오 클립</strong> 차원의 렌더링/건너뜀 횟수도 확인해야 한다.
 어떤 스템 안의 오디오 클립이 모두 건너뛰어졌다면, 메시지는 단순히 “스템 완료”라고만 표시하는 대신 경고로
 격하되어야 한다. “완료”가 표시되더라도 영수증의 클립 수를 교차 확인하는 습관을 들이는 것이 좋다. 영수증의 각 <code>stem:</code> 줄에는 <code>path=</code>, <code>fileName=</code>, <code>bytes=</code>도 들어 있어 manifest를 열지 않고도 디스크에 기록된 파일을 바로 확인할 수 있다. manifest에는 각 스템의 <code>sha256</code>과 전체 <code>bytesTotal</code>이 추가로 들어 있어 두 증거가 서로 보완한다.</p>
-<p>GUI 상주 영수증은 <strong>한 줄</strong>의 구조화 줄 <code>module:action=export-stems:outcome=ok:...</code>이며 <code>dir</code>, <code>stems</code>, <code>skipped</code>, <code>bytes</code>, <code>renders</code>, <code>manifest</code>, <code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>, <code>stem_index_rule</code>(필요 시 <code>skipped_master</code>, <code>stem_index_gaps</code>, <code>missing</code>)을 담는다. 트랙을 개별로 나열하지 않는다. <code>skippedTracks</code> 트랙별 지정은 MCP/CLI 영수증에만 있고 GUI는 수만 보고한다.</p>
+<p>GUI 상주 영수증은 <strong>한 줄</strong>의 구조화 줄 <code>module:action=export-stems:outcome=ok:...</code>이며 <code>dir</code>, <code>stems</code>, <code>skipped</code>, <code>bytes</code>, <code>renders</code>, <code>manifest</code>, <code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>, <code>stem_index_rule</code>(필요 시 <code>skipped_master</code>, <code>stem_index_gaps</code>, <code>missing</code>; 경고가 있으면 <code>durability_warnings</code>와 <code>durability_warning</code>, <code>strip_warnings</code>와 <code>strip_warning</code>도 포함)을 담는다. 지속성 경고는 세 곳에 나타난다. 텍스트 영수증의 <code>committed=true durability=warning</code> 줄, GUI 영수증의 <code>durability_warnings</code>와 <code>durability_warning</code> 필드, manifest와 MCP의 <code>durabilityWarnings</code> 키이다. 경고가 없으면 트랙을 개별로 나열하지 않는다. <code>skippedTracks</code> 트랙별 지정은 MCP/CLI 영수증에만 있고 GUI는 수만 보고한다. <code>stripWarning</code>이 있으면 GUI 영수증의 <code>strip_warning</code>이 첫 번째 경고 트랙의 트랙 이름과 <code>trackId</code>를 지목한다.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">경로 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">백그라운드 렌더</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">기록 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">영수증으로 검증</span></div><figcaption>내보내기 흐름: 경로 선택 <span class="math-inline">→</span> 렌더링 <span class="math-inline">→</span> 기록 <span class="math-inline">→</span> 영수증으로 검증</figcaption></figure>
 <p>CLI에서도 스템을 내보낼 수 있다. <code>yeban-app --open X.yeban --export-stems stems/</code>를 실행하면
-창도 MCP 세션도 필요 없다. CLI 영수증은 <code>exported-stems:</code> 줄과 트랙별 <code>stem:</code>/<code>stem-skipped:</code> 줄(CLI/MCP 전용, GUI는 구조화된 <code>module:action=export-stems</code>... 줄).</p>
+창도 MCP 세션도 필요 없다. CLI 영수증은 <code>exported-stems:</code> 줄과 기록된 스템마다 한 줄의 <code>stem:</code>, 건너뛴 트랙마다 한 줄의 <code>stem-skipped:</code>(CLI/MCP 전용, GUI는 구조화된 <code>module:action=export-stems</code>... 줄).</p>
 <h3>내보내는 중: 진행률과 취소</h3>
 <p>스템 내보내기가 시작되면 먼저「스템을 내보내는 중…」이라는 한 줄이 나타나고, 스템이 하나씩 완료될 때마다「스템 내보내기 완료/전체 · 트랙 이름」으로 새로고침되므로 몇 개가 완료되었고 어느 트랙이 방금 완료되었는지 항상 볼 수 있다.</p>
-<p>스템 내보내기가 진행 중일 때는 트랜스포트 바의 내보내기 버튼이 그 자리에서 STOP(「스템 내보내기 취소」)으로 바뀐다. 클릭하면 취소된다.「스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)」이 표시된다. 취소는 다음 검사점에서만 효력을 발휘하며, 이미 완전히 기록된 스템은 유지되고 manifest에는 <code>cancelled:true</code>와 누락된 트랙 목록 <code>missingTracks</code>가 기록되며, 최종 줄은「스템 내보내기가 취소되었습니다 · 완료 N개, 누락 M개 · 출력 디렉터리」라고 읽힌다. 실행 중인 내보내기가 없을 때 중지를 누르면「스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다.」라고 표시된다.</p>
+<p>스템 내보내기가 진행 중일 때는 트랜스포트 바의 내보내기 버튼이 그 자리에서 STOP(「스템 내보내기 취소」)으로 바뀐다. 클릭하면 취소된다.「스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)」이 표시된다. 취소는 다음 검사점에서만 효력을 발휘하며, 이미 완전히 기록된 스템은 유지되고 manifest에는 <code>cancelled:true</code>와 누락된 트랙 목록 <code>missingTracks</code>가 기록되며, 최종 줄은「스템 내보내기가 취소되었습니다 · 완료 N개, 누락 M개 · 기존 파일이 변경되지 않았습니다 · 출력 디렉터리」라고 읽힌다. 실행 중인 내보내기가 없을 때 중지를 누르면「스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다.」라고 표시된다.</p>
 <p>내보내기가 진행 중일 때 다시 내보내기를 시작하면 크게 거부된다: 「스템 내보내기가 이미 진행 중입니다. 완료될 때까지 기다리거나 먼저 취소하세요.」</p>
 <p>취소는 GUI에서만 사용할 수 있으며, 명령줄과 MCP는 취소 없는 경로를 사용하고 동작은 바뀌지 않는다.</p>
 <h2>MIDI, Logic, ALS: 다른 DAW와의 교환</h2>

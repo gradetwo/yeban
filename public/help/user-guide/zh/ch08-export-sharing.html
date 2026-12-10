@@ -82,8 +82,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 规则是固定的，同一工程每次导出得到相同的文件名：</p>
 <ul><li><strong>序号</strong>：工程非 master 轨序（<code>globalTrackOrder</code>），从 0001
  开始。序号至少 4 位，随轨数加宽（轨数达到 10000 条及以上时用 5 位）。</li><li><strong>缺口是正常的</strong>：被 <code>trackIds</code> 过滤或跳过的轨不参与重排，
- 因此文件序号可能不连续（<code>0001</code>、<code>0003</code>、……）。回执与
- manifest 以 <code>stemIndexGaps</code> 报出缺失的序号；缺口不是丢文件。</li><li><strong>清洗</strong>：轨名只保留 Unicode 字母数字与 <code>.</code>、<code>_</code>、
+ 因此文件序号可能不连续（<code>0001</code>、<code>0003</code>、……）。缺失的序号有三面拼法：文本回执里是 <code>stem-index-gaps:</code> 行、GUI 回执里是 <code>stem_index_gaps</code> 字段、manifest 与 MCP 里是 <code>stemIndexGaps</code> 键；缺口不是丢文件。</li><li><strong>清洗</strong>：轨名只保留 Unicode 字母数字与 <code>.</code>、<code>_</code>、
  <code>-</code>，其余字符逐个换成 <code>_</code>；首尾的 <code>.</code> 与
  <code>_</code> 剥掉，空结果回退为 <code>track</code>，整个文件名封顶 255 字节
  （按字符边界截断）。</li><li><strong>文件名不是稳定 ID</strong>：同一条轨只有在其工程内位置不变时才保持同名。
@@ -125,14 +124,14 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 <p>分轨回执是一组结构化字段（outcome/dir/stems/skipped/bytes/manifest 与音频片段计数……），人话行读作「分轨导出完成 · N 条（跳过 M 条） → 输出目录」；<code>exported-stems:</code> 前缀只出现在命令行回执里，界面回执不用它。除了轨级的「跳过几条」，还应看<strong>音频片段</strong>维度的渲染/跳过
 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。回执里每条 <code>stem:</code> 行还自带 <code>path=</code>、<code>fileName=</code>、<code>bytes=</code>，不用打开 manifest 就能直接核对落盘文件；manifest 里另有每条分轨的 <code>sha256</code> 与总字节数 <code>bytesTotal</code>，两份证据互补。</p>
-<p>GUI 的常驻回执是<strong>一条</strong>结构化单行 <code>module:action=export-stems:outcome=ok:...</code>，字段为 <code>dir</code>、<code>stems</code>、<code>skipped</code>、<code>bytes</code>、<code>renders</code>、<code>manifest</code>、<code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>、<code>stem_index_rule</code>（按需再带 <code>skipped_master</code>、<code>stem_index_gaps</code>、<code>missing</code>）。它不逐轨点名：逐轨的 <code>skippedTracks</code> 只在 MCP/CLI 回执里，GUI 只报跳过条数。</p>
+<p>GUI 的常驻回执是<strong>一条</strong>结构化单行 <code>module:action=export-stems:outcome=ok:...</code>，字段为 <code>dir</code>、<code>stems</code>、<code>skipped</code>、<code>bytes</code>、<code>renders</code>、<code>manifest</code>、<code>audio_clips_rendered</code>/<code>audio_clips_skipped</code>、<code>stem_index_rule</code>（按需再带 <code>skipped_master</code>、<code>stem_index_gaps</code>、<code>missing</code>；有警告时再带 <code>durability_warnings</code> 与 <code>durability_warning</code>、<code>strip_warnings</code> 与 <code>strip_warning</code>）。持久化警告有三面：文本回执里一行 <code>committed=true durability=warning</code>、GUI 回执里 <code>durability_warnings</code> 与 <code>durability_warning</code> 两字段、manifest 与 MCP 里 <code>durabilityWarnings</code> 键。无警告时它不逐轨点名：逐轨的 <code>skippedTracks</code> 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 <code>stripWarning</code> 时 GUI 回执的 <code>strip_warning</code> 会点名首条警告轨的轨名与 <code>trackId</code>。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选出口</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">后台渲染</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">落盘 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">读回执核对</span></div><figcaption>导出流程：选出口 <span class="math-inline">→</span> 渲染 <span class="math-inline">→</span> 落盘 <span class="math-inline">→</span> 核对</figcaption></figure>
 <p>GUI 的目录选择与固定落点见上文「GUI 输出目录」一节。</p>
 <p>命令行同样可以导出分轨：<code>yeban-app --open X.yeban --export-stems stems/</code>；
 不开窗口、不建 MCP 会话。CLI 回执是 <code>exported-stems:</code> 汇总行，加每条分轨一行 <code>stem:</code>、每条跳过轨一行 <code>stem-skipped:</code>（仅 CLI/MCP；GUI 用的是结构化 <code>module:action=export-stems</code> 单行）。</p>
 <h3>导出进行中：进度与取消</h3>
 <p>分轨导出开始时先出现一行「正在导出分轨…」；每完成一条分轨，这行就刷新成「正在导出分轨 已完成/总数 · 刚完成的轨名」，让你随时看到导了几条、正在导哪条。</p>
-<p>导出进行中，顶栏的导出按钮会原地变成 STOP（「取消分轨导出」）。点它就是取消：会出现「正在取消分轨导出…（已完成的文件会保留）」，取消只在下一个检查点生效；已经完整落盘的分轨会保留，manifest 里写上 <code>cancelled:true</code> 与缺失轨清单 <code>missingTracks</code>，终局行读作「分轨导出已取消 · 已完成 N 条，缺少 M 条 · 输出目录」。导出已经结束时再按停止，会提示「分轨导出已经结束，没有可取消的任务。」</p>
+<p>导出进行中，顶栏的导出按钮会原地变成 STOP（「取消分轨导出」）。点它就是取消：会出现「正在取消分轨导出…（已完成的文件会保留）」，取消只在下一个检查点生效；已经完整落盘的分轨会保留，manifest 里写上 <code>cancelled:true</code> 与缺失轨清单 <code>missingTracks</code>，终局行读作「分轨导出已取消 · 已完成 N 条，缺少 M 条 · 旧文件未改动 · 输出目录」。导出已经结束时再按停止，会提示「分轨导出已经结束，没有可取消的任务。」</p>
 <p>导出进行中再触发一次导出，会被响亮拒绝：「分轨导出正在进行中，请等这次完成或先取消。」</p>
 <p>取消只在界面里可用；命令行与 MCP 走无取消入口，行为不变。</p>
 <h2>MIDI、Logic 与 ALS：与别的 DAW 交换</h2>
