@@ -49,9 +49,9 @@ chapter	section	anchor
 06	Yeban에서 하는 법	music-theory-piano-roll-progressions
 06	연습 문제	music-theory-ch6-practice
 07	모티브: 기억할 수 있는 최소 단위	music-theory-motive
-07	프레이즈와 질문--대답: 4마디가 하나로 묶이는 원리	music-theory-phrase
+07	악구와 질문--대답: 4마디가 하나로 묶이는 원리	music-theory-phrase
 07	반복, 동형진행, 변주: 모티브 키우기	music-theory-sequence
-07	멜로디와 화성: 언제 코드 톤에 착지하고 언제 텐션 톤을 쓸 것인가	music-theory-melody-harmony
+07	멜로디와 화성: 언제 화음 톤에 착지하고 언제 텐션 톤을 쓸 것인가	music-theory-melody-harmony
 07	리듬 모티브: 같은 음높이, 다른 리듬, 또 다른 문장	music-theory-rhythm-motive
 07	Yeban에서 실습하기	music-theory-piano-roll-melody
 07	연습문제	music-theory-ch7-practice
@@ -68,7 +68,7 @@ chapter	section	anchor
 09	숫자보와 타브 악보는 왜 있는가	music-theory-jianpu-tab
 09	악보를 피아노 롤로 옮기기	music-theory-piano-roll-notation
 09	연습	music-theory-ch9-practice
-10	펜타토닉은 ``두 음을 뺀 장음계''가 아니다	music-theory-blues-scale
+10	오음 음계는 ``두 음을 뺀 장음계''가 아니다	music-theory-blues-scale
 10	12마디 블루스: 골격과 대체	music-theory-12-bar-blues
 10	모달 작법: 특징음을 찾고, 그다음 화음 바닥을 정한다	music-theory-modal-character
 10	모달 작법: 특징음을 찾고, 그다음 화음 바닥을 정한다	music-theory-modal-vamp
