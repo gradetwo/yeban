@@ -1,0 +1,882 @@
+//! `host` 单元测试模块集。
+
+#[allow(unused_imports)]
+use super::*;
+
+#[cfg(test)]
+mod demo_cover_stamp_tests {
+    use super::{DEMO_COVER_STAMP_READS, demo_cover_stamp_snapshot};
+
+    #[test]
+    fn mtime_snapshot_is_read_once_and_survives_file_rewrite() {
+        let path = std::env::temp_dir().join(format!(
+            "yeban-cover-snapshot-{}-{}.png",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, b"first").unwrap();
+        DEMO_COVER_STAMP_READS.with(|reads| reads.set(0));
+        let first = demo_cover_stamp_snapshot(&path);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&path, b"second").unwrap();
+        let second = demo_cover_stamp_snapshot(&path);
+        assert_eq!(first, second, "snapshot must freeze mtime for this launch");
+        let reads = DEMO_COVER_STAMP_READS.with(std::cell::Cell::get);
+        assert_eq!(reads, 1, "second resolve must not stat the file again");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn startup_search_never_reresolves_cover_models() {
+        let source = include_str!("host.rs");
+        let callback = source
+            .split_once("ui.on_startup_search_changed(move |query| {")
+            .expect("search callback must exist")
+            .1;
+        let body = callback
+            .split_once("\n        });")
+            .expect("search callback must close")
+            .0;
+        assert!(
+            !body.contains("resolve_demo_cover_states"),
+            "search filtering must rebuild rows only, never cover models"
+        );
+    }
+}
+
+pub(super) static NEXT_DROP_MIDI_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+thread_local! {
+    pub(super) static PENDING_SAVE_ENGINE: std::cell::RefCell<Option<Rc<RefCell<EngineHost>>>> =
+        const { std::cell::RefCell::new(None) };
+    pub(super) static PENDING_DROP_MIDI_PORTS: std::cell::RefCell<std::collections::BTreeMap<u64, Rc<UndoPort>>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+pub(super) fn clipboard_paste_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    if !port.has_project() {
+        return false;
+    }
+    match paste_route(
+        note_clipboard_has_content(),
+        automation_clipboard_has_content(),
+    ) {
+        PasteRoute::Notes => {
+            let count = clipboard_paste_notes_from_port(ui, port);
+            if count > 0 {
+                report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+            } else if let Some(reason) =
+                port.with_project(|project| note_paste_failure_reason(project, ui))
+            {
+                report_note_paste_failure(ui, reason);
+            }
+            count > 0
+        }
+        PasteRoute::Automation => clipboard_paste_automation_from_port(ui, port) > 0,
+        PasteRoute::Clip => {
+            let ok = clipboard_paste_clip_from_port(ui, port);
+            report_clipboard(ui, ClipboardVerb::Paste, ok);
+            ok
+        }
+    }
+}
+
+pub(super) fn clipboard_paste_clip_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let mut entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    if entries.is_empty() {
+        return false;
+    }
+    let track_id = some_or_return!(
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok()),
+        false
+    );
+    let valid_track = port
+        .with_project(|project| {
+            track_id != project.master_bus_track_id && project.tracks.contains_key(&track_id)
+        })
+        .unwrap_or(false);
+    if !valid_track {
+        return false;
+    }
+    entries.sort_by_key(|(_, placement)| placement.start_tick);
+    let first_start = entries
+        .first()
+        .map(|(_, placement)| placement.start_tick)
+        .unwrap_or(0);
+    let playhead = playhead_tick(ui);
+    let mut ops = Vec::new();
+    let mut new_ids = Vec::new();
+    for (entry, base) in &entries {
+        let start_tick = playhead.saturating_add(base.start_tick.saturating_sub(first_start));
+        let (mut entry_ops, placement_id) =
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
+        new_ids.push(placement_id.to_string());
+        ops.append(&mut entry_ops);
+    }
+    if ops.is_empty() || port.commit_ops(now_ms(), "paste clip", ops).is_err() {
+        return false;
+    }
+    let primary = new_ids.first().cloned().unwrap_or_default();
+    apply_clip_selection(ui, &new_ids, &primary);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+pub(super) fn clipboard_paste_notes_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usize {
+    let notes = some_or_return!(NOTE_CLIPBOARD.with(|cell| cell.borrow().clone()), 0);
+    let target = ui.get_selected_clip_ulid().to_string();
+    let tick = playhead_tick(ui);
+    let (ops, ids) = some_or_return!(
+        port.with_project(|project| note_paste_ops_for(project, &notes, target.trim(), tick)),
+        0
+    );
+    if ops.is_empty() {
+        return 0;
+    }
+    if port.commit_ops(now_ms(), "paste notes", ops).is_err() {
+        report_rejected(ui, "粘贴音符");
+        return 0;
+    }
+    let selected: Vec<slint::SharedString> = ids
+        .iter()
+        .map(|id| id.to_canonical_string().into())
+        .collect();
+    let count = i32::try_from(selected.len()).unwrap_or(i32::MAX);
+    set_selected_ulids_in_place(ui, selected);
+    ui.set_selected_note_count(count);
+    refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
+    ids.len()
+}
+
+pub(super) fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    if !port.has_project() {
+        return false;
+    }
+    if let Some(selected) = selected_note_ids_for_ops(ui) {
+        let selected: Vec<String> = selected.iter().map(ToString::to_string).collect();
+        let (notes, ops) = some_or_return!(
+            port.with_project(|project| note_cut_payload_for(project, &selected)),
+            false
+        );
+        if notes.is_empty() || ops.is_empty() {
+            report_note_clipboard(ui, NoteClipboardVerb::Cut, 0);
+            return false;
+        }
+        if port.commit_ops(now_ms(), "cut notes", ops).is_err() {
+            report_rejected(ui, "剪切音符");
+            report_note_clipboard(ui, NoteClipboardVerb::Cut, 0);
+            return false;
+        }
+        let count = notes.len();
+        NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
+        CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+        AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+        ui.set_clipboard_has_notes(true);
+        ui.set_clipboard_has_clip(false);
+        ui.set_clipboard_has_automation(false);
+        ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(Vec::<
+            slint::SharedString,
+        >::new())));
+        ui.set_selected_note_count(0);
+        refresh_undo_window(ui, port, true);
+        crate::help::refresh_active_lesson(ui, port);
+        report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
+        return count > 0;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    let ops = some_or_return!(
+        port.with_project(|project| {
+            if !clipboard_copy_selected(ui, project) {
+                return Vec::new();
+            }
+            clip_delete_ops_for_many(project, &selected)
+        }),
+        false
+    );
+    let ok = !ops.is_empty() && port.commit_ops(now_ms(), "cut clip", ops).is_ok();
+    if ok {
+        apply_clip_selection(ui, &[], "");
+        clear_region_card(ui);
+        refresh_undo_window(ui, port, true);
+    }
+    report_clipboard(ui, ClipboardVerb::Cut, ok);
+    ok
+}
+
+#[cfg(test)]
+mod backend_errors_notice_tests {
+    use super::*;
+
+    #[test]
+    fn growth_notice_without_first_error_keeps_old_text() {
+        assert_eq!(
+            backend_errors_growth_notice(0, 25, None),
+            Some(("音频后端报错 25 次（详情见调试输出）".to_owned(), true))
+        );
+    }
+
+    #[test]
+    fn growth_notice_with_first_error_names_kind_and_message() {
+        let (text, is_error) =
+            backend_errors_growth_notice(24, 25, Some(("DeviceNotAvailable", "device unplugged")))
+                .expect("count grew: notice expected");
+        assert!(is_error);
+        assert!(text.contains("25 次"), "actual: {text}");
+        assert!(text.contains("DeviceNotAvailable"), "actual: {text}");
+        assert!(text.contains("device unplugged"), "actual: {text}");
+        assert!(text.contains("详情见调试输出"), "actual: {text}");
+    }
+
+    #[test]
+    fn growth_notice_with_first_error_but_empty_message_names_kind_only() {
+        let (text, _) = backend_errors_growth_notice(0, 1, Some(("StreamError", "")))
+            .expect("count grew: notice expected");
+        assert!(text.contains("首错：StreamError"), "actual: {text}");
+        assert!(
+            !text.contains("  "),
+            "no double space from empty message: {text}"
+        );
+    }
+
+    #[test]
+    fn no_notice_when_count_does_not_grow() {
+        assert_eq!(backend_errors_growth_notice(25, 25, None), None);
+        assert_eq!(backend_errors_growth_notice(26, 25, None), None);
+    }
+
+    #[test]
+    fn status_segment_without_first_error_keeps_old_text() {
+        assert_eq!(
+            backend_errors_status_segment(Some(25), None).as_deref(),
+            Some("后端口错误 25")
+        );
+        assert_eq!(backend_errors_status_segment(None, None), None);
+    }
+
+    #[test]
+    fn status_segment_with_first_error_names_kind() {
+        assert_eq!(
+            backend_errors_status_segment(
+                Some(25),
+                Some(("DeviceNotAvailable", "device unplugged"))
+            )
+            .as_deref(),
+            Some("后端口错误 25（首错 DeviceNotAvailable）")
+        );
+    }
+
+    #[test]
+    fn backend_error_texts_localize_without_chinese_residue() {
+        // T-FIX-2016014：英文界面 toast/状态行不得残留中文。
+        let (notice, _) =
+            backend_errors_growth_notice_in(Language::EnUs, 0, 26, None).expect("notice");
+        assert_eq!(
+            notice,
+            "Audio backend reported 26 errors (see debug output for details)"
+        );
+        assert_eq!(
+            backend_errors_status_segment_in(Language::EnUs, Some(26), None).as_deref(),
+            Some("Backend errors 26")
+        );
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            let (text, _) = backend_errors_growth_notice_in(lang, 0, 1, Some(("StreamError", "x")))
+                .expect("notice");
+            assert!(
+                !text.contains('报') && !text.contains('错'),
+                "{lang:?}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn input_monitor_texts_localize_without_chinese_residue() {
+        assert_eq!(
+            input_monitor_view_text_in(Language::EnUs, false, None, false, false, false).0,
+            "Monitoring Off"
+        );
+        assert_eq!(
+            input_monitor_view_text_in(Language::ZhCn, false, None, false, false, false).0,
+            "监听关"
+        );
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            for (enabled, probe, lost, bus, armed) in [
+                (false, None, false, false, false),
+                (true, Some("no device"), false, false, false),
+                (true, None, true, false, false),
+                (true, None, false, false, false),
+                (true, None, false, true, false),
+                (true, None, false, true, true),
+            ] {
+                let (status, reason, _) =
+                    input_monitor_view_text_in(lang, enabled, probe, lost, bus, armed);
+                assert!(
+                    !status.contains('监') && !reason.contains('监'),
+                    "{lang:?}: {status} / {reason}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn reselect_only_when_language_or_bundled_selection_differs() {
+        // 已勾选语言再点一次：不重选词表（202 ms 全量失效的根因）。
+        assert!(!language_reselect_needed(
+            Language::EnUs,
+            Some(Language::EnUs),
+            Language::EnUs
+        ));
+        // 当前记录已是目标但词表没选到它（启动预选失败/只写记录）：必须选。
+        assert!(language_reselect_needed(
+            Language::EnUs,
+            None,
+            Language::EnUs
+        ));
+        assert!(language_reselect_needed(
+            Language::EnUs,
+            Some(Language::ZhCn),
+            Language::EnUs
+        ));
+        assert!(language_reselect_needed(
+            Language::ZhCn,
+            Some(Language::ZhCn),
+            Language::EnUs
+        ));
+    }
+}
+
+#[cfg(test)]
+mod t2016008_humanize_tests {
+    use super::humanize_module_receipt;
+
+    /// T-FIX-2016008：失败提示必须带对象/原因，或不常驻。以下回执都不得
+    /// 渲染成无对象的“上一步操作没做成”。
+
+    #[test]
+    fn retryable_demo_sound_receipt_names_action_reason_and_next() {
+        let text = humanize_module_receipt(
+            "module:action=startup-chooser:outcome=retryable:\
+             demo-sound-download=interrupted:packs=2:\
+             message=\"音源下载中断：连接超时\":\
+             next=\"可点「重试」续传，或手动打开工程\"",
+        );
+        assert!(text.contains("启动选择器"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("音源下载中断：连接超时"), "actual: {text}");
+        assert!(text.contains("下一步：可点「重试」续传"), "actual: {text}");
+    }
+
+    #[test]
+    fn degraded_demo_sound_receipt_names_action_and_reason() {
+        let text = humanize_module_receipt(
+            "module:action=startup-chooser:outcome=degraded:via=demo:source=demo:\
+             demo-sound-download=unavailable reason=catalog-fetch-failed:\
+             message=\"演示音源不可用：catalog-fetch-failed，工程仍会打开\"",
+        );
+        assert!(text.contains("启动选择器"), "actual: {text}");
+        assert!(text.contains("演示音源不可用"), "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_failure_names_action_and_message() {
+        // T-FIX-2016176：草稿写盘真失败时，回执必须带动作名“自动保存”与原因，
+        // 不得落到无对象兜底。
+        let text = humanize_module_receipt(
+            "module:action=autosave:outcome=error:message=\"草稿写盘失败：磁盘已满\"",
+        );
+        assert!(text.contains("自动保存"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("草稿写盘失败：磁盘已满"), "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_recovery_recovered_receipt_is_success_with_action_name() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=recovered:\
+             path=C:\\work\\song.yeb:history=loaded:assets=restored:draft=consumed",
+        );
+        assert_eq!(text, "草稿恢复 完成", "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_recovery_bad_index_receipt_carries_reason() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=error:reason=bad-index:\
+             message=\"恢复条目不存在（列表已变化），请重新选择\"",
+        );
+        assert!(text.contains("草稿恢复"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("恢复条目不存在"), "actual: {text}");
+        assert_ne!(text, "上一步操作没做成", "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_recovery_cleanup_error_is_loud_not_success() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=recovered:\
+             draft=cleanup-error:message=\"草稿清理失败：文件被占用\"",
+        );
+        assert!(text.contains("草稿恢复"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("草稿清理失败：文件被占用"), "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_recovery_discarded_receipt_is_success_with_action_name() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=discarded:\
+             to=C:\\work\\backup.yeb",
+        );
+        assert_eq!(text, "草稿恢复 已丢弃", "actual: {text}");
+    }
+
+    #[test]
+    fn unknown_action_failure_falls_back_to_receipt_detail_never_bare() {
+        let text =
+            humanize_module_receipt("module:action=mystery-action:outcome=error:reason=weird-code");
+        assert!(text.contains("weird-code"), "actual: {text}");
+        assert_ne!(text, "上一步操作没做成", "actual: {text}");
+
+        let text = humanize_module_receipt("module:action=mystery-action:outcome=retryable");
+        assert!(text.contains("retryable"), "actual: {text}");
+
+        let text = humanize_module_receipt("module:action=:outcome=error");
+        assert!(text.contains("未知操作"), "actual: {text}");
+    }
+
+    #[test]
+    fn new_project_failure_names_action_and_message() {
+        let text = humanize_module_receipt(
+            "module:action=new-project:outcome=error:error=io:message=\"写入失败\"",
+        );
+        assert!(text.contains("新建工程"), "actual: {text}");
+        assert!(text.contains("写入失败"), "actual: {text}");
+    }
+
+    #[test]
+    fn known_action_success_still_renders() {
+        assert_eq!(
+            humanize_module_receipt("module:action=export-wav:outcome=ok"),
+            "导出 WAV 完成"
+        );
+    }
+}
+
+#[cfg(test)]
+mod stems_start_progress_tests {
+    use super::{stems_progress_preparing_label, stems_progress_text};
+    use crate::cli::Language;
+
+    #[test]
+    fn start_progress_shows_zero_over_total_and_stage_in_all_nine_languages() {
+        for lang in Language::ALL {
+            let stage = stems_progress_preparing_label(lang);
+            let text = stems_progress_text(lang, 0, 3, Some(stage));
+            assert!(text.contains("0/3"), "missing 0/3: {lang:?} {text}");
+            assert!(text.contains(stage), "missing stage: {lang:?} {text}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod stems_overwrite_language_tests {
+    use super::stems_overwrite_cancelled_message;
+    use crate::cli::Language;
+
+    #[test]
+    fn overwrite_cancel_receipt_is_non_empty_and_localized_in_all_nine_languages() {
+        for lang in Language::ALL {
+            let text = stems_overwrite_cancelled_message(lang);
+            assert!(!text.trim().is_empty(), "empty text: {lang:?}");
+            if matches!(
+                lang,
+                Language::EnUs
+                    | Language::FrFr
+                    | Language::EsEs
+                    | Language::PtBr
+                    | Language::RuRu
+                    | Language::DeDe
+            ) {
+                assert!(
+                    !text.chars().any(crate::i18n::is_cjk),
+                    "CJK residue: {lang:?} {text}"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod t2016179_missing_sample_receipt_tests {
+    use super::{humanize_module_receipt, module_receipt, sfz_missing_samples_failure};
+    use crate::sfz_load::{MissingSample, RegionSampleTable, SampleReadFailure};
+
+    /// 构造 1 条缺样本的表：`sample=` 原文为相对路径，`path` 为绝对路径，
+    /// `detail` 为 hound/RIFF 底层错误原文。
+    fn one_missing_table() -> RegionSampleTable {
+        RegionSampleTable {
+            samples: std::sync::Arc::new(std::collections::BTreeMap::new()),
+            describe: String::new(),
+            missing: vec![(
+                "Samples/does-not-exist.wav".to_owned(),
+                "hound: bad RIFF header".to_owned(),
+            )],
+            missing_reasons: vec![MissingSample {
+                sample: "Samples/does-not-exist.wav".to_owned(),
+                path: "/data/sfz/Samples/does-not-exist.wav".to_owned(),
+                reason: SampleReadFailure::NotFound,
+                detail: "hound: bad RIFF header (lenient parse failed)".to_owned(),
+            }],
+        }
+    }
+
+    fn message_field(fields: &[String]) -> String {
+        fields
+            .iter()
+            .find(|field| field.starts_with("message="))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn reasons_field(fields: &[String]) -> String {
+        fields
+            .iter()
+            .find(|field| field.starts_with("missing_sample_reasons="))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// T-FIX-2016179：横幅“下一步”只出现一次（唯一来源 = 结构化 next 字段）。
+    #[test]
+    fn next_step_appears_exactly_once_in_banner() {
+        let (_message, fields) = sfz_missing_samples_failure(&one_missing_table());
+        let message = message_field(&fields);
+        assert!(
+            !message.contains("下一步"),
+            "message must not carry 下一步: {message}"
+        );
+        let next_fields: Vec<_> = fields.iter().filter(|f| f.starts_with("next=")).collect();
+        assert_eq!(next_fields.len(), 1, "exactly one next field: {fields:?}");
+        let receipt = module_receipt("load-sfz", &fields);
+        let text = humanize_module_receipt(&receipt);
+        assert_eq!(
+            text.matches("下一步").count(),
+            1,
+            "banner must show 下一步 once: {text}"
+        );
+        assert!(
+            text.contains("下载采样库"),
+            "banner must keep the next action: {text}"
+        );
+    }
+
+    /// T-FIX-2016179：详情只放短文件名＋简短原因，不含整段解析错误，截断明示。
+    #[test]
+    fn details_show_short_name_and_reason_without_full_diagnostic() {
+        let (_message, fields) = sfz_missing_samples_failure(&one_missing_table());
+        let reasons = reasons_field(&fields);
+        assert!(reasons.contains("does-not-exist.wav"), "reasons: {reasons}");
+        assert!(reasons.contains("文件不存在"), "reasons: {reasons}");
+        assert!(
+            !reasons.contains("/data/sfz/"),
+            "reasons must not contain absolute path: {reasons}"
+        );
+        assert!(
+            !reasons.contains("hound"),
+            "reasons must not contain parse error: {reasons}"
+        );
+        assert!(
+            !reasons.contains("RIFF"),
+            "reasons must not contain parse error: {reasons}"
+        );
+        assert!(
+            reasons.contains("（底层错误已截断）"),
+            "truncation must be explicit: {reasons}"
+        );
+        let message = message_field(&fields);
+        assert!(
+            !message.contains("/data/sfz/"),
+            "message must not contain absolute path: {message}"
+        );
+        assert!(
+            !message.contains("hound"),
+            "message must not contain parse error: {message}"
+        );
+        let receipt = module_receipt("load-sfz", &fields);
+        let details = crate::sfz_load_details::from_receipt(&receipt).expect("details");
+        let missing_row = details
+            .rows
+            .iter()
+            .find(|row| row.label == "缺失样本")
+            .expect("缺失样本 row");
+        assert!(
+            missing_row.value.contains("does-not-exist.wav"),
+            "row: {}",
+            missing_row.value
+        );
+        assert!(
+            !missing_row.value.contains("hound"),
+            "row must not contain parse error: {}",
+            missing_row.value
+        );
+        assert!(
+            !missing_row.value.contains("/data/sfz/"),
+            "row must not contain absolute path: {}",
+            missing_row.value
+        );
+        let reason_row = details
+            .rows
+            .iter()
+            .find(|row| row.label == "失败原因")
+            .expect("失败原因 row");
+        assert!(
+            !reason_row.value.contains("hound"),
+            "reason row must not contain parse error: {}",
+            reason_row.value
+        );
+    }
+
+    /// T-FIX-2016179：6 条缺失（走 >PREVIEW 分支）时 message 仍不得带“下一步”。
+    #[test]
+    fn many_missing_still_dedups_next_step() {
+        let mut table = one_missing_table();
+        for i in 1..6 {
+            table
+                .missing
+                .push((format!("Samples/missing-{i}.wav"), String::new()));
+            table.missing_reasons.push(MissingSample {
+                sample: format!("Samples/missing-{i}.wav"),
+                path: format!("/data/sfz/Samples/missing-{i}.wav"),
+                reason: SampleReadFailure::NotFound,
+                detail: String::new(),
+            });
+        }
+        let (_message, fields) = sfz_missing_samples_failure(&table);
+        let message = message_field(&fields);
+        assert!(!message.contains("下一步"), "message: {message}");
+        assert!(message.contains("原因（首条）"), "message: {message}");
+        let receipt = module_receipt("load-sfz", &fields);
+        let text = humanize_module_receipt(&receipt);
+        assert_eq!(text.matches("下一步").count(), 1, "banner: {text}");
+    }
+}
+
+#[cfg(test)]
+mod stems_overwrite_gate_tests {
+    use super::StemsOverwriteGate;
+    use std::path::PathBuf;
+
+    fn p(name: &str) -> PathBuf {
+        PathBuf::from(name)
+    }
+
+    #[test]
+    fn confirmation_for_default_dir_does_not_authorize_picked_dir() {
+        let mut gate = StemsOverwriteGate::new();
+        let default = p("/tmp/default");
+        let picked = p("/tmp/picked");
+        let default_files = vec![p("/tmp/default/01 Kick.wav")];
+        let picked_files = vec![p("/tmp/picked/01 Kick.wav")];
+
+        assert!(gate.request(&default, default_files.clone()).is_err());
+        gate.confirm();
+        assert!(gate.request(&default, default_files).is_ok());
+
+        // 确认默认目录后再改选另一目录：必须重新挂起确认，不能静默放行。
+        assert_eq!(
+            gate.request(&picked, picked_files.clone()),
+            Err(picked_files.clone())
+        );
+        assert!(gate.request(&picked, picked_files).is_err());
+    }
+
+    #[test]
+    fn confirmation_for_selected_dir_expires_after_repick_or_file_set_change() {
+        let mut gate = StemsOverwriteGate::new();
+        let a = p("/tmp/a");
+        let b = p("/tmp/b");
+        let a_files = vec![p("/tmp/a/01 Kick.wav")];
+        let b_files = vec![p("/tmp/b/01 Kick.wav")];
+
+        assert!(gate.request(&a, a_files.clone()).is_err());
+        gate.confirm();
+        assert!(gate.request(&a, a_files.clone()).is_ok());
+
+        // 确认只单次有效；再次改选另一目录必须重新确认。
+        assert!(gate.request(&b, b_files).is_err());
+        gate.confirm();
+        // 同一目录但文件集多了一个文件，也必须重新确认。
+        assert!(
+            gate.request(&a, vec![p("/tmp/a/01 Kick.wav"), p("/tmp/a/02 Snare.wav")])
+                .is_err()
+        );
+        gate.confirm();
+        assert!(gate.request(&a, a_files).is_err());
+    }
+
+    #[test]
+    fn confirmation_for_a_then_direct_request_for_b_requires_reconfirmation() {
+        let mut gate = StemsOverwriteGate::new();
+        let a = p("/tmp/a");
+        let b = p("/tmp/b");
+        let a_files = vec![p("/tmp/a/01 Kick.wav")];
+        let b_files = vec![p("/tmp/b/01 Kick.wav")];
+
+        assert!(gate.request(&a, a_files).is_err());
+        gate.confirm();
+        assert_eq!(gate.authorized_dir(), Some(a));
+        // 确认 A 后下一请求即 B：不得消费 A 的授权，必须重新确认 B。
+        assert_eq!(gate.request(&b, b_files.clone()), Err(b_files.clone()));
+        assert_eq!(gate.authorized_dir(), None);
+        assert!(gate.request(&b, b_files).is_err());
+    }
+
+    #[test]
+    fn cancel_drops_pending_and_authorization() {
+        let mut gate = StemsOverwriteGate::new();
+        let dir = p("/tmp/x");
+        let files = vec![p("/tmp/x/01 Kick.wav")];
+        assert!(gate.request(&dir, files.clone()).is_err());
+        gate.confirm();
+        gate.cancel();
+        assert!(gate.request(&dir, files).is_err());
+    }
+}
+
+/// 切换工程撤销树活动分支并返回目标分支 HEAD 提交身份。
+pub fn switch_undo_branch(
+    graph: &mut yeban_model::CommitGraph,
+    branch_name: &str,
+) -> Result<yeban_model::EntityId, yeban_model::ModelError> {
+    graph.switch_branch(branch_name)
+}
+
+/// 非阻塞轮询音频资产热重载监听器，返回待提示的热重载变更事件。
+#[must_use]
+pub fn poll_audio_asset_hot_reload(
+    watcher: &mut crate::import_audio::AssetHotReloadWatcher,
+) -> Option<yeban_services::ReloadPrompt> {
+    watcher.poll_prompt()
+}
+
+/// 在工程指定轨的钢琴卷帘表情/CC 泳道写入一个归一化点并返回对应 `Op` 列表。
+pub fn apply_expression_lane_point(
+    project: &yeban_model::YebanProjectV1,
+    track_id: yeban_model::EntityId,
+    lane: crate::bridge::PianoRollExpressionLane,
+    tick: u64,
+    normalized: f32,
+) -> Result<Vec<yeban_model::Op>, &'static str> {
+    crate::bridge::expression_lane_point_ops(project, track_id, lane, tick, normalized)
+}
+
+/// 对单声道人声执行噪声门清理、气口检测与逐音符 EQ 渲染。
+#[must_use]
+pub fn run_vocal_polish_mono(
+    input: &[f32],
+    sample_rate: u32,
+    gate_params: yeban_dsp::gate::NoiseGateParams,
+    breath_gaps_s: &[(f64, f64)],
+    notes: &[yeban_dsp::vocal_refine::RefinedNote],
+    note_eq_bands: &[yeban_dsp::vocal_per_note_eq::NoteEqBand],
+) -> (Vec<f32>, crate::audio_slicer::VocalPolishReport) {
+    crate::audio_slicer::polish_vocal_mono(
+        input,
+        sample_rate,
+        gate_params,
+        breath_gaps_s,
+        notes,
+        note_eq_bands,
+    )
+}
+
+#[cfg(test)]
+mod timeline_window_tests {
+    use super::{TimelineBlockData, clip_in_horizontal_window, timeline_blocks_by_track};
+    use slint::{Color, ModelRc, VecModel};
+
+    fn block(index: i32, track_id: i32) -> TimelineBlockData {
+        TimelineBlockData {
+            index,
+            track_id,
+            clip_ulid: format!("clip-{index}").into(),
+            label: "clip".into(),
+            start_px: index as f32,
+            width_px: 10.0,
+            is_audio: false,
+            gain_label: "0 dB".into(),
+            color: Color::from_rgb_u8(0, 0, 0),
+            base_color: Color::from_rgb_u8(0, 0, 0),
+            text_color: Color::from_rgb_u8(255, 255, 255),
+            guide_color: Color::from_rgb_u8(0, 0, 0),
+            marker_color: Color::from_rgb_u8(0, 0, 0),
+            fade_color: Color::from_rgb_u8(0, 0, 0),
+            note_count: 0,
+            waveform_peaks: ModelRc::new(VecModel::from(Vec::<f32>::new())),
+            fade_in_ticks: 0,
+            fade_out_ticks: 0,
+        }
+    }
+
+    #[test]
+    fn horizontal_window_keeps_only_intersecting_clips() {
+        assert!(!clip_in_horizontal_window(1000.0, 100.0, 0.0, 800.0));
+        assert!(clip_in_horizontal_window(1000.0, 100.0, 500.0, 1300.0));
+        assert!(clip_in_horizontal_window(0.0, 20.0, 0.0, 800.0));
+        assert!(clip_in_horizontal_window(790.0, 20.0, 0.0, 800.0));
+        assert!(!clip_in_horizontal_window(810.0, 20.0, 0.0, 800.0));
+    }
+
+    #[test]
+    fn grouping_keeps_global_indices_and_skips_unknown_tracks() {
+        let blocks = [block(0, 1), block(1, 2), block(2, 1), block(3, 5)];
+        let rows = timeline_blocks_by_track(3, &blocks);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].iter().map(|b| b.index).collect::<Vec<_>>(), [0, 2]);
+        assert_eq!(rows[1].iter().map(|b| b.index).collect::<Vec<_>>(), [1]);
+        assert!(rows[2].is_empty());
+    }
+}
+
+#[cfg(test)]
+mod navigation_anchor_tests {
+    use super::{horizontal_scroll_for_anchor, row_anchor, vertical_scroll_for_anchor};
+
+    #[test]
+    fn horizontal_zoom_keeps_anchor_tick_at_same_screen_x() {
+        assert_eq!(
+            horizontal_scroll_for_anchor(3000, 500.0, 2, 6000.0, 1000.0),
+            1000.0
+        );
+        assert_eq!(
+            horizontal_scroll_for_anchor(3000, 500.0, 8, 6000.0, 1000.0),
+            0.0
+        );
+    }
+
+    #[test]
+    fn row_anchor_clamps_to_first_and_last_row() {
+        let rows = [(0.0, 100.0), (100.0, 50.0)];
+        assert_eq!(row_anchor(&rows, -1.0), (0, 0.0));
+        assert_eq!(row_anchor(&rows, 20.0), (0, 0.2));
+        assert_eq!(row_anchor(&rows, 150.0), (1, 1.0));
+    }
+
+    #[test]
+    fn vertical_zoom_keeps_pointer_row_fraction() {
+        let new_rows = [(0.0, 200.0), (200.0, 100.0)];
+        assert_eq!(
+            vertical_scroll_for_anchor(10.0, 40.0, 1, 0.5, &new_rows),
+            220.0
+        );
+    }
+}

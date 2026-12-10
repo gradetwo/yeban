@@ -1,0 +1,8833 @@
+//! 工程保存、打开/新建、模板、启动选择器、拖放导入与音频素材池接线。
+
+#[allow(unused_imports)]
+use super::*;
+
+/// **用户按"保存"的接线**（`ROAD-M4-008` 选项 (a) 剩下的"保存 UI"缺口）。
+pub fn wire_save(
+    ui: &MainWindow,
+    port: SaveStatus,
+    live_port: Option<Rc<UndoPort>>,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    #[cfg(feature = "in-process-mcp")] authority: Option<crate::mcp_mount::ProjectAuthorityHandle>,
+    #[cfg(not(feature = "in-process-mcp"))]
+    #[cfg_attr(not(feature = "in-process-mcp"), allow(unused_variables))]
+    authority: Option<crate::save_action::AuthorityHandle>,
+) {
+    wire_save_with_engine(ui, port, live_port, picker, authority, None);
+}
+
+/// 与 [`wire_save`] 相同，但**知道这一代的引擎**：落盘成功后把
+pub fn wire_save_with_engine(
+    ui: &MainWindow,
+    port: SaveStatus,
+    live_port: Option<Rc<UndoPort>>,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    #[cfg(feature = "in-process-mcp")] authority: Option<crate::mcp_mount::ProjectAuthorityHandle>,
+    #[cfg(not(feature = "in-process-mcp"))]
+    #[cfg_attr(not(feature = "in-process-mcp"), allow(unused_variables))]
+    authority: Option<crate::save_action::AuthorityHandle>,
+    engine: Option<Rc<RefCell<EngineHost>>>,
+) {
+    crate::autosave::set_current_target(port.target.clone());
+    let chosen: std::rc::Rc<std::cell::RefCell<Option<std::path::PathBuf>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let picker_save_as = std::rc::Rc::clone(&picker);
+    let chosen_save_as = std::rc::Rc::clone(&chosen);
+    let title_project_save_as = std::rc::Rc::clone(&port.project);
+    let title_live_save_as = live_port.clone();
+    let weak = ui.as_weak();
+    ui.on_save_project(move || {
+        let ui = upgrade_ui!(weak);
+        mark_save_entry(SaveEntrySignal::Started);
+        if refuse_save_while_recording(&ui) {
+            finish_save_entry(&ui, SaveEntrySignal::Failed);
+            return;
+        }
+        #[cfg(feature = "in-process-mcp")]
+        let authority = authority.as_ref();
+        #[cfg(not(feature = "in-process-mcp"))]
+        let authority = None;
+        let remembered = chosen.borrow().clone();
+        let active_target = crate::autosave::current_target();
+        let was_unnamed =
+            active_target.is_none() && remembered.is_none() && port.target.is_none();
+        let start_dir = project_save_start_dir(active_target.as_deref(), document_dir());
+        let target = match remembered.or(active_target).or_else(|| port.target.clone()) {
+            Some(path) => Some(path),
+            None => {
+                if !picker.can_prompt() {
+                    apply_save_outcome(
+                        &ui,
+                        &crate::save_action::SaveOutcome::Failed {
+                            stage: crate::save_action::SaveStage::NoTarget,
+                            message: "这个工程还没有磁盘落点，而本装配没有可用的文件对话框；\
+                                      请在带对话框的窗口操作，或先用 `--save-as <path>` 指定落点"
+                                .to_owned(),
+                        },
+                        false,
+                    );
+                    finish_save_entry(&ui, SaveEntrySignal::Failed);
+                    return;
+                }
+                let title = live_port
+                    .as_ref()
+                    .and_then(|live| live.with_project(|project| project.title.clone()))
+                    .unwrap_or_else(|| port.project.borrow().title.clone());
+                let mut request = crate::file_picker::PickerRequest::save(
+                    "另存为",
+                    default_project_file_name(&title),
+                )
+                .with_extensions(["yeban"]);
+                if let Some(dir) = start_dir.clone() {
+                    request = request.in_directory(dir);
+                }
+                let picked = picker.choose_save(&request);
+                match picked {
+                    Some(path) => {
+                        let path = crate::file_picker::with_default_extension(path, "yeban");
+                        let Some(path) = normalize_save_target_with_notice(&ui, path) else {
+                            finish_save_entry(&ui, SaveEntrySignal::Failed);
+                            return;
+                        };
+                        if port.target.as_deref() != Some(path.as_path())
+                            && path.exists()
+                            && !picker.confirm_overwrite(&path)
+                        {
+                            finish_save_entry(&ui, SaveEntrySignal::Cancelled);
+                            return;
+                        }
+                        *chosen.borrow_mut() = Some(path.clone());
+                        Some(path)
+                    }
+                    None => None,
+                }
+            }
+        };
+        let Some(target) = target else {
+            // T-FIX-2016081：无磁盘落点 + 对话框未返回路径时，旧代码只记一条
+            // 线程局部 `Cancelled` 就静默返回——无 toast、无日志、保存格不动。
+            // `None` 既可能是用户取消，也可能是当前环境根本没有可用的文件
+            // 对话框（无头 Linux 上 rfd 的 portal/zenity 双后端都不可用，
+            // `save_file()` 毫秒级直接返回 `None`，对话框从未出现）；两种
+            // 情况都必须当场给出可见反馈，不能让用户以为 Ctrl+S 没被收到。
+            let message = crate::tr!("保存已取消：没有选择保存位置，工程仍未保存到磁盘");
+            report_save_not_saved(
+                &ui,
+                &message,
+                "保存已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘",
+            );
+            finish_save_entry(&ui, SaveEntrySignal::Cancelled);
+            return;
+        };
+        let live = live_port.as_ref().and_then(|live| {
+            live.try_project().map(|project| {
+                (project, live.graph_arc(), live.assets_for_save_shared())
+            })
+        });
+        #[cfg(feature = "in-process-mcp")]
+        let raw_embedded_entries = live_port
+            .as_ref()
+            .map_or_else(Vec::new, |live| live.embedded_presets());
+        #[cfg(not(feature = "in-process-mcp"))]
+        let embedded_presets: Vec<(String, Vec<u8>)> = {
+            eprintln!(
+                "[yeban-app] 内嵌预制需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预制"
+            );
+            Vec::new()
+        };
+        static SAVE_IN_FLIGHT: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if SAVE_IN_FLIGHT
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            )
+            .is_err()
+        {
+            announce_save_in_progress(&ui, "正在后台保存工程，请稍候…");
+            return;
+        }
+        // T-FIX-2015927：点击后立即在底栏显示“保存中…”并亮起进度条；
+        // 完成/失败时由 apply_save_outcome 切回“已保存 …”/“保存失败 …”并清进度条。
+        ui.set_save_status(crate::tr!("保存中…").into());
+        ui.set_module_status_progress(0);
+        let proposals = live_port.as_ref().and_then(|live| live.proposals());
+        let (worker_project, worker_graph, worker_assets) = match live {
+            Some((mut project, graph, assets)) => {
+                let refresh = crate::plugin_live::refresh_plugin_states_before_save(&mut project);
+                if refresh.refreshed > 0 {
+                    report_notice(
+                        &ui,
+                        &format!("已重抓 {} 台插件的最新状态", refresh.refreshed),
+                        false,
+                    );
+                }
+                for (device_name, error) in &refresh.failures {
+                    report_notice(
+                        &ui,
+                        &format!(
+                            "插件状态重抓失败（{device_name}）：{error}。该设备按装载时旧快照保存，工程其余部分不受影响。"
+                        ),
+                        true,
+                    );
+                }
+                project.transport.playhead_ticks = Some(playhead_tick(&ui));
+                (project, Some(graph), assets)
+            }
+            None => (port.project.borrow().clone(), None, Vec::new()),
+        };
+        let head = live_port.as_ref().and_then(|live| live.display().head);
+        let fingerprint = live_port.as_ref().and_then(|live| live.fingerprint());
+        let rename_title = was_unnamed && !ui.get_project_title_explicit();
+        let saved_at = yeban_model::project::now_unix_ms();
+        let worker_authority = authority.cloned();
+        let save_weak = weak.clone();
+        if let Some(eng) = engine.as_ref() {
+            PENDING_SAVE_ENGINE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(eng)));
+        }
+        announce_save_in_progress(
+            &ui,
+            &format!("正在后台保存工程：{}…", target.display()),
+        );
+        // T-FIX-2015927：保存进度钩子——worker 线程上的阶段百分比经
+        // upgrade_in_event_loop 发回 UI 线程，驱动底栏进度条。
+        let save_progress_weak = save_weak.clone();
+        let save_progress_hook = move |percent: u8| {
+            let weak = save_progress_weak.clone();
+            if let Err(error) = weak.upgrade_in_event_loop(move |ui| {
+                ui.set_module_status_progress(i32::from(percent));
+            }) {
+                eprintln!("保存进度上报失败（{percent}%）: {error}");
+            }
+        };
+        let prev_save_worker = take_previous_save_worker();
+        let save_handle = std::thread::spawn(move || {
+            if let Some(prev) = prev_save_worker {
+                let _ = prev.join();
+            }
+            #[cfg(feature = "in-process-mcp")]
+            let embedded_presets = {
+                fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
+                    match error {
+                        yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
+                        yeban_mcp::domain::error::Fault::Impl { error } => error.message.clone(),
+                    }
+                }
+                let collected = (|| -> Result<Vec<(String, Vec<u8>)>, String> {
+                    let embedded = if raw_embedded_entries.is_empty() {
+                        std::collections::BTreeMap::new()
+                    } else {
+                        yeban_mcp::domain::preset::parse_embedded_presets(&raw_embedded_entries)
+                            .map_err(|error| preset_fault_text(&error))?
+                    };
+                    yeban_mcp::domain::preset::collect_embedded_presets(
+                        &embedded,
+                        &worker_project,
+                        true,
+                    )
+                    .map_err(|error| preset_fault_text(&error))
+                })();
+                match collected {
+                    Ok(presets) => Ok(presets),
+                    Err(message) => Err(crate::save_action::SaveOutcome::Failed {
+                        stage: crate::save_action::SaveStage::EmbeddedPresets,
+                        message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
+                    }),
+                }
+            };
+            #[cfg(not(feature = "in-process-mcp"))]
+            let embedded_presets: Result<Vec<(String, Vec<u8>)>, crate::save_action::SaveOutcome> =
+                Ok(embedded_presets);
+            let (outcome, saved_snapshot) = match embedded_presets {
+                Ok(embedded_presets) => {
+                    let history_dag = worker_graph
+                        .as_ref()
+                        .map_or_else(Vec::new, |g| yeban_model::commit::encode_history_dag(g));
+                    let request =
+                        crate::save_action::SaveRequest::with_history_dag_and_shared_assets(
+                            target,
+                            worker_project,
+                            history_dag,
+                            worker_assets,
+                        )
+                    .with_proposals(proposals)
+                    .with_embedded_presets(embedded_presets);
+                    let outcome = crate::save_action::dispatch_save(
+                        &request,
+                        worker_authority.as_ref(),
+                        Some(&save_progress_hook),
+                    );
+                    let saved_snapshot = match &outcome {
+                        crate::save_action::SaveOutcome::Saved { .. } => {
+                            Some(request.project_snapshot())
+                        }
+                        crate::save_action::SaveOutcome::Failed { .. } => None,
+                    };
+                    (outcome, saved_snapshot)
+                }
+                Err(failed) => (failed, None),
+            };
+            let mut warnings = Vec::new();
+            if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
+                if let Err(message) = crate::autosave::note_saved(path) {
+                    warnings.push(format!(
+                        "工程已保存，但{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
+                    ));
+                }
+                if let Err(message) = crate::recovery::discard(path) {
+                    warnings.push(format!(
+                        "工程已保存，但{message}。下次启动会显示恢复副本过期提示；请手动删除它或检查目录权限。"
+                    ));
+                }
+                if let Err(message) = crate::autosave::discard_for_project(path) {
+                    warnings.push(format!(
+                        "工程已保存，但{message}；下次启动会按主文件时间忽略这份草稿。"
+                    ));
+                }
+                crate::settings::record_recent_project(path, saved_at);
+            }
+            SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+            let _ = save_weak.upgrade_in_event_loop(move |ui| {
+                apply_save_outcome(&ui, &outcome, rename_title);
+                let signal = match &outcome {
+                    crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
+                    crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
+                };
+                if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
+                    PENDING_SAVE_ENGINE.with(|slot| {
+                        if let Some(eng) = slot.borrow_mut().take() {
+                            eng.borrow_mut().set_project_path(Some(path.clone()));
+                        }
+                    });
+                    crate::autosave::set_current_target(Some(path.clone()));
+                    if let Some(snapshot) = &saved_snapshot {
+                        remember_saved_project(snapshot);
+                    }
+                    crate::dirty_guard::mark_saved(head);
+                    crate::dirty_guard::mark_saved_fingerprint(fingerprint);
+                    for warning in warnings {
+                        report_notice(&ui, &warning, true);
+                    }
+                } else {
+                    PENDING_SAVE_ENGINE.with(|slot| {
+                        let _ = slot.borrow_mut().take();
+                    });
+                }
+                finish_save_entry(&ui, signal);
+            });
+        });
+        record_save_worker(save_handle);
+    });
+
+    on_ui!(ui, on_save_project_as, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        if refuse_save_while_recording(&ui) {
+            return;
+        }
+        let title = title_live_save_as
+            .as_ref()
+            .and_then(|live| live.with_project(|project| project.title.clone()))
+            .unwrap_or_else(|| title_project_save_as.borrow().title.clone());
+        let current_target = crate::autosave::current_target();
+        // T-FIX-2016162：本装配没有可用的文件对话框时，`choose_save` 不会弹框、
+        // 直接返回 `None`——旧代码经 `some_or_return!` 静默返回，与 T-FIX-2016081
+        // 修过的 Ctrl+S 臂相反，这里无 toast、无日志、保存格不动，用户以为
+        // “另存为”根本没被收到。先判 `can_prompt`，把“没对话框”与“用户取消”
+        // 区分开，两种情况都当场给出可见反馈。
+        if !picker_save_as.can_prompt() {
+            let message =
+                crate::tr!("另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘");
+            report_save_not_saved(
+                &ui,
+                &message,
+                "另存为失败：当前环境没有可用的文件对话框；工程仍未保存到磁盘",
+            );
+            return;
+        }
+        let request = save_as_picker_request(current_target.as_deref(), &title);
+        let picked = picker_save_as.choose_save(&request);
+        let Some(path) = picked else {
+            // T-FIX-2016162：对话框未返回路径（用户取消，或 rfd 后端在当前环境
+            // 静默返回 `None`）时，旧代码只 `some_or_return!` 就静默返回——无
+            // toast、无日志、保存格不动。两种情况都必须当场给出可见反馈，不能
+            // 让用户以为“另存为”没被收到（与 T-FIX-2016081 的 Ctrl+S 臂同款）。
+            let message = crate::tr!("另存为已取消：没有选择保存位置，工程仍未保存到磁盘");
+            report_save_not_saved(
+                &ui,
+                &message,
+                "另存为已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘",
+            );
+            return;
+        };
+        let path = crate::file_picker::with_default_extension(path, "yeban");
+        let Some(path) = normalize_save_target_with_notice(&ui, path) else {
+            return;
+        };
+        if current_target.as_deref() != Some(path.as_path())
+            && path.exists()
+            && !picker_save_as.confirm_overwrite(&path)
+        {
+            return;
+        }
+        *chosen_save_as.borrow_mut() = Some(path);
+        ui.invoke_save_project();
+    });
+}
+
+/// ⭐ T-FIX-2006516：构造「另存为」保存对话框请求（纯函数，单测与生产共用）。
+pub(super) fn save_as_picker_request(
+    current_target: Option<&std::path::Path>,
+    project_title: &str,
+) -> crate::file_picker::PickerRequest {
+    let file_name = current_target
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| default_project_file_name(project_title));
+    let mut request =
+        crate::file_picker::PickerRequest::save("另存为", file_name).with_extensions(["yeban"]);
+    if let Some(dir) = project_save_start_dir(current_target, document_dir()) {
+        request = request.in_directory(dir);
+    }
+    request
+}
+
+#[cfg(test)]
+mod save_picker_tests {
+    use super::{
+        default_project_file_name, default_project_save_dir_from, project_save_start_dir,
+        save_as_picker_request,
+    };
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn untitled_project_prefills_localized_file_name() {
+        assert_eq!(default_project_file_name("Untitled"), "未命名工程.yeban");
+        assert_eq!(
+            default_project_file_name("untitled.yeban"),
+            "未命名工程.yeban"
+        );
+    }
+
+    #[test]
+    fn untitled_project_save_starts_in_documents_not_import_dir() {
+        let request = save_as_picker_request(None, "Untitled");
+        assert_eq!(
+            request.file_name.as_deref(),
+            Some("未命名工程.yeban"),
+            "未命名工程必须预填中文文件名"
+        );
+        let directory = request
+            .directory
+            .expect("未命名工程保存必须显式给起始目录，不能沿用上一次导入目录");
+        assert!(
+            !directory
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .contains("fixtures"),
+            "保存起始目录不得落到导入 fixtures：{}",
+            directory.display()
+        );
+    }
+
+    #[test]
+    fn existing_target_keeps_its_project_directory() {
+        let target = PathBuf::from("work").join("MyProject.yeban");
+        let request = save_as_picker_request(Some(&target), "Untitled");
+        assert_eq!(request.file_name.as_deref(), Some("MyProject.yeban"));
+        assert_eq!(request.directory.as_deref(), Some(Path::new("work")));
+    }
+
+    #[test]
+    fn save_start_dir_prefers_existing_target_then_documents() {
+        let root = std::env::temp_dir().join(format!(
+            "yeban-save-default-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let documents = root.join("Documents");
+        std::fs::create_dir_all(&documents).unwrap();
+
+        assert_eq!(
+            project_save_start_dir(None, Some(documents.clone())),
+            Some(documents.clone())
+        );
+
+        let yeban_dir = documents.join("Yeban");
+        std::fs::create_dir_all(&yeban_dir).unwrap();
+        assert_eq!(
+            default_project_save_dir_from(Some(documents.clone())),
+            Some(yeban_dir)
+        );
+
+        let target = root.join("Work").join("Project.yeban");
+        assert_eq!(
+            project_save_start_dir(Some(&target), Some(documents)),
+            Some(root.join("Work"))
+        );
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+/// 一次保存的**界面回执**：把 [`crate::save_action::SaveOutcome`] 写进状态文本。
+pub(super) fn saved_status_text(
+    path: &std::path::Path,
+    bytes: usize,
+    by_authority: bool,
+    missing: &[String],
+    warning: Option<&str>,
+) -> String {
+    if missing.is_empty() {
+        if let Some(warning) = warning {
+            return format!(
+                "已保存（持久化警告：{warning}）· {bytes} 字节 → {}（{}）",
+                path.display(),
+                if by_authority {
+                    "经控制面会话写盘（唯一写者）"
+                } else {
+                    "本地原子写"
+                }
+            );
+        }
+        return format!(
+            "已保存 {bytes} 字节 → {}（{}）",
+            path.display(),
+            if by_authority {
+                "经控制面会话写盘（唯一写者）"
+            } else {
+                "本地原子写"
+            }
+        );
+    }
+    format!(
+        "缺失 {} 件样本，首条原因：{} · 已保存 {bytes} 字节 → {}（{}）",
+        missing.len(),
+        missing[0],
+        path.display(),
+        if by_authority {
+            "经控制面会话写盘（唯一写者）"
+        } else {
+            "本地原子写"
+        }
+    )
+}
+
+thread_local! {
+    /// T-FIX-2016207：本次保存**自己**写进模块回执行的那条「正在后台保存…」原文。
+    /// 收尾时只换逐字相同的那条，保存期间由别的流程写的新回执一律不动。
+    pub(super) static SAVE_IN_PROGRESS_RECEIPT: std::cell::RefCell<Option<slint::SharedString>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 保存开始时把「正在后台保存…」写进模块回执行，并登记原文（[`SAVE_IN_PROGRESS_RECEIPT`]）。
+pub fn announce_save_in_progress(ui: &MainWindow, text: &str) {
+    report_notice(ui, text, false);
+    SAVE_IN_PROGRESS_RECEIPT
+        .with(|slot| *slot.borrow_mut() = Some(slint::SharedString::from(text)));
+}
+
+/// 保存结束时的回执行结果行（与状态栏同口径：字节数与落点都在）。
+#[must_use]
+pub(super) fn save_receipt_result_line(outcome: &crate::save_action::SaveOutcome) -> String {
+    match outcome {
+        crate::save_action::SaveOutcome::Saved { path, bytes, .. } => {
+            crate::trf!("保存工程 完成：已写出 {} 字节 → {}", bytes, path.display())
+        }
+        crate::save_action::SaveOutcome::Failed { message, .. } => {
+            crate::trf!("保存工程 失败：{} · 工程仍在内存中，未写盘", message)
+        }
+    }
+}
+
+/// 保存结束的**唯一**收尾点（状态栏保存格 + 进度条 + 模块回执行三处）。
+pub fn apply_save_outcome(
+    ui: &MainWindow,
+    outcome: &crate::save_action::SaveOutcome,
+    adopt_file_stem_title: bool,
+) {
+    let (status, ok) = match outcome {
+        crate::save_action::SaveOutcome::Saved {
+            path,
+            bytes,
+            by_authority,
+            missing,
+            warning,
+        } => (
+            saved_status_text(path, *bytes, *by_authority, missing, warning.as_deref()),
+            true,
+        ),
+        crate::save_action::SaveOutcome::Failed { message, .. } => (
+            format!(
+                "保存失败：{message} · 下一步：先关掉可能占用这个文件的程序（同名工程/网盘同步）再按一次保存；如果还不行，用「另存为」换个名字或换个目录存。"
+            ),
+            false,
+        ),
+    };
+    ui.set_save_status(status.into());
+    // T-FIX-2015927：保存结束，清掉保存进行期间的进度条（-1 = 隐藏）。
+    ui.set_module_status_progress(-1);
+    ui.set_save_succeeded(ok);
+    // T-FIX-2016207：保存开始时那条「正在后台保存工程…」是**这次保存自己**写的，收尾必须
+    // 由它自己换掉；内容已不是它（保存期间别的流程写了更新的回执）就原样留着，不覆盖。
+    let own = SAVE_IN_PROGRESS_RECEIPT.with(|slot| slot.borrow_mut().take());
+    if let Some(own) = own
+        && ui.get_module_status_text() == own
+    {
+        let result_line = save_receipt_result_line(outcome);
+        ui.set_module_status(result_line.clone().into());
+        ui.set_module_status_text(result_line.into());
+        ui.set_module_status_succeeded(ok);
+    }
+    if adopt_file_stem_title
+        && ok
+        && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome
+    {
+        let title = path.file_stem().map_or_else(
+            || path.to_string_lossy().into_owned(),
+            |stem| stem.to_string_lossy().into_owned(),
+        );
+        ui.set_window_title(title.into());
+    }
+}
+
+/// ⭐ T-FIX-798：打开/新建工程成功后刷新状态栏的保存格，让它指向**当前**工程。
+#[inline]
+pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path::Path>) {
+    match path {
+        Some(path) => {
+            ui.set_save_status(format!("已打开：{}", path.display()).into());
+            ui.set_save_succeeded(true);
+        }
+        None => {
+            ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
+            ui.set_save_succeeded(false);
+        }
+    }
+}
+
+/// T-FIX-2005212：工程编辑后把保存格从“已保存/已打开”翻成“有未保存改动”。
+pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
+    if !crate::dirty_guard::is_installed() {
+        return;
+    }
+    let display = port.display();
+    let head = display.head;
+    let saved = crate::dirty_guard::saved_head();
+    let fp = if display.undone == 0 && head != saved {
+        None
+    } else {
+        type EditFingerprintCache = Option<(Option<yeban_model::EntityId>, usize, Option<String>)>;
+        thread_local! {
+            static LAST_FP: std::cell::RefCell<EditFingerprintCache> =
+                const { std::cell::RefCell::new(None) };
+        }
+        let cached = LAST_FP.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .filter(|(h, u, _)| *h == head && *u == display.undone)
+                .map(|(_, _, fp)| fp.clone())
+        });
+        match cached {
+            Some(fp) => fp,
+            None => {
+                let fresh = port.fingerprint();
+                LAST_FP.with(|cell| {
+                    *cell.borrow_mut() = Some((head, display.undone, fresh.clone()));
+                });
+                fresh
+            }
+        }
+    };
+    crate::dirty_guard::set_current_fingerprint(fp);
+    if crate::dirty_guard::current_is_dirty(head) {
+        ui.set_save_status("有未保存改动（尚未写盘）".into());
+        ui.set_save_succeeded(false);
+        return;
+    }
+    match crate::autosave::current_target() {
+        Some(path) => {
+            ui.set_save_status(format!("已保存：{}", path.display()).into());
+            ui.set_save_succeeded(true);
+        }
+        None => {
+            ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
+            ui.set_save_succeeded(false);
+        }
+    }
+}
+
+/// ⭐ **「打开一个已经挑好的路径」的能力面**（[`wire_open_project`] 的装配输入）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenArchiveFacts {
+    /// 归档里带没带 `history.dag`（撤销栈能否继续）；`None` ⇒ 读不到（如实写 unknown）。
+    pub history_restored: Option<bool>,
+    /// 归档里有没有内嵌资产字节；`None` ⇒ 读不到（如实写 unknown）。
+    pub assets_included: Option<bool>,
+}
+
+impl OpenArchiveFacts {
+    /// 事实不可得（测试替身 / 非产品实现）：回执如实写 `unknown`。
+    pub const UNKNOWN: Self = Self {
+        history_restored: None,
+        assets_included: None,
+    };
+
+    /// 回执行：`history=restored` / `history=absent` / `history=unknown`。
+    #[must_use]
+    pub const fn history_status(self) -> &'static str {
+        match self.history_restored {
+            Some(true) => "history=restored",
+            Some(false) => "history=absent",
+            None => "history=unknown",
+        }
+    }
+
+    /// 回执行：`assets=included` / `assets=absent` / `assets=unknown`。
+    #[must_use]
+    pub const fn assets_status(self) -> &'static str {
+        match self.assets_included {
+            Some(true) => "assets=included",
+            Some(false) => "assets=absent",
+            None => "assets=unknown",
+        }
+    }
+}
+
+/// 「打开一个工程」的可替换入口。
+pub trait OpenProjectRuntime {
+    /// 打开**已经挑好**的那个路径。
+    fn open_runtime(&self, ui: &MainWindow, path: &std::path::Path) -> Result<(), String>;
+
+    /// 与 [`Self::open_runtime`] 同一动作，另外**带回**回执要用的归档事实（LAT-B09）。
+    fn open_runtime_facts(
+        &self,
+        ui: &MainWindow,
+        path: &std::path::Path,
+    ) -> Result<OpenArchiveFacts, String> {
+        self.open_runtime(ui, path)?;
+        Ok(OpenArchiveFacts::UNKNOWN)
+    }
+
+    /// 把一份**已经在手里的归档**换进界面（T-FIX-428：后台加载的排空腿）。
+    fn open_archive(
+        &self,
+        ui: &MainWindow,
+        label: &str,
+        archive: yeban_model::container::ProjectArchive,
+        project_dir: Option<&std::path::Path>,
+        source_path: Option<&std::path::Path>,
+    ) -> Result<(), String>;
+
+    /// 在 `open_archive` 之前灌入后台线程预解码好的 SFZ / 音频素材，避免 UI 线程阻塞。
+    fn install_prewarmed_assets(&self, _prewarmed: crate::engine_host::PrewarmedProjectAssets) {}
+}
+
+/// 换工程之后**装配方最后一跳**的签名：`(ui, 新落点, 新投影)`。
+pub type OpenProjectAfter =
+    Rc<dyn Fn(&MainWindow, &std::path::Path, &ViewState) -> Result<(), String>>;
+
+/// ⭐ T-FIX-193 D3：新工程打开时的**默认选中轨** —— 身份序第一条**有 MIDI 音符**
+pub(super) fn default_selected_track_id(
+    project: &yeban_model::YebanProjectV1,
+) -> Option<yeban_model::EntityId> {
+    let has_notes = |track: &yeban_model::project::TrackV3| {
+        track.clips.values().any(|placement| {
+            project
+                .clip_pool
+                .get(&placement.clip_id)
+                .is_some_and(|entry| {
+                    matches!(&entry.content, yeban_model::project::ClipContent::Midi { notes } if !notes.is_empty())
+                })
+        })
+    };
+    project
+        .tracks
+        .values()
+        .filter(|track| track.id != project.master_bus_track_id)
+        .find(|track| has_notes(track))
+        .map(|track| track.id)
+}
+
+/// 自动保存草稿的归档（T-FIX-1485）：工程 + **活会话的 `history.dag`**。
+#[must_use]
+pub fn autosave_archive(
+    project: yeban_model::YebanProjectV1,
+    graph: &yeban_model::CommitGraph,
+    assets: Vec<(yeban_model::AssetHash, Vec<u8>)>,
+) -> yeban_model::container::ProjectArchive {
+    yeban_model::container::ProjectArchive {
+        project,
+        history_dag: yeban_model::commit::encode_history_dag(graph),
+        proposals: None,
+        assets,
+        embedded_presets: Vec::new(),
+        load_notes: Vec::new(),
+    }
+}
+
+/// 恢复回执里的历史状态行（T-FIX-1485）：草稿究竟带没带 `history.dag`。
+#[must_use]
+pub fn recovery_history_status(archive: &yeban_model::container::ProjectArchive) -> &'static str {
+    if archive.history_dag.is_empty() {
+        "history=absent"
+    } else {
+        "history=restored"
+    }
+}
+
+/// **产品形态**的「打开工程」：工程的权威是那个 [`UndoPort`]（打开 = 换掉它里面的会话）。
+pub struct PortOpenProject {
+    /// 工程的**唯一可变权威**（`run_gui` 那个 `Rc<UndoPort>` 的**同一份**，不是克隆出来的第二份）。
+    pub port: Rc<UndoPort>,
+    /// 产品心跳那一代（`None` ⇒ 这个装配没有产品心跳；只重投影界面）。
+    pub production: Option<Rc<RefCell<ProductionLoop>>>,
+    /// `reload` 的量子数（与装配时给 [`ProductionLoop::start`] 的那一个同源）。
+    pub quanta: u64,
+    /// **装配方自己的最后一跳**（`(ui, 新落点, 新投影)`；新工程由它自己从端口里
+    pub after: OpenProjectAfter,
+}
+
+impl OpenProjectRuntime for PortOpenProject {
+    fn open_runtime(&self, ui: &MainWindow, path: &std::path::Path) -> Result<(), String> {
+        self.open_runtime_facts(ui, path).map(|_| ())
+    }
+
+    fn open_runtime_facts(
+        &self,
+        ui: &MainWindow,
+        path: &std::path::Path,
+    ) -> Result<OpenArchiveFacts, String> {
+        let document = crate::open::open_project_document_file(
+            path,
+            &crate::open::ProjectOpenOptions {
+                strict_missing_assets: true,
+                strict_preset_references: true,
+                ..Default::default()
+            },
+        )
+        .map_err(|error| crate::open::open_failure_message_in(path, &error, current_language()))?;
+        let label = path.display().to_string();
+        self.open_archive_runtime(ui, &label, document.archive, path.parent(), Some(path))
+    }
+
+    fn open_archive(
+        &self,
+        ui: &MainWindow,
+        label: &str,
+        archive: yeban_model::container::ProjectArchive,
+        project_dir: Option<&std::path::Path>,
+        source_path: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        self.open_archive_runtime(ui, label, archive, project_dir, source_path)
+            .map(|_| ())
+    }
+
+    fn install_prewarmed_assets(&self, prewarmed: crate::engine_host::PrewarmedProjectAssets) {
+        PortOpenProject::install_prewarmed_assets(self, prewarmed);
+    }
+}
+
+impl PortOpenProject {
+    /// 将后台线程预解码好的 SFZ 摊平表与音频素材灌入生产引擎缓存，使 `reload` 直接命中。
+    pub fn install_prewarmed_assets(&self, prewarmed: crate::engine_host::PrewarmedProjectAssets) {
+        if prewarmed.is_empty() {
+            return;
+        }
+        if let Some(production) = self.production.as_ref() {
+            let engine = production.borrow().engine_handle();
+            engine.borrow_mut().install_prewarmed_assets(prewarmed);
+        }
+    }
+
+    /// ⭐ **「打开一份已经在手里的归档」**（line/startup-chooser 补的
+    pub fn open_archive_runtime(
+        &self,
+        ui: &MainWindow,
+        label: &str,
+        archive: yeban_model::container::ProjectArchive,
+        project_dir: Option<&std::path::Path>,
+        source_path: Option<&std::path::Path>,
+    ) -> Result<OpenArchiveFacts, String> {
+        if crate::host::recording_in_progress() {
+            let message = "录音进行中，已拒绝切换工程（当前工程与录音都未动）。请先按录音键停录，让这条 take 落到当前工程后再打开/新建工程。";
+            ui.set_module_status(message.into());
+            ui.set_module_status_text(message.into());
+            ui.set_module_status_succeeded(false);
+            ui.set_toast_message(message.into());
+            ui.set_toast_is_error(true);
+            ui.set_show_floating_toast(true);
+            return Err(message.to_owned());
+        }
+        let facts = OpenArchiveFacts {
+            history_restored: Some(!archive.history_dag.is_empty()),
+            assets_included: Some(!archive.assets.is_empty()),
+        };
+        let yeban_model::container::ProjectArchive {
+            project,
+            assets,
+            history_dag,
+            embedded_presets,
+            proposals,
+            ..
+        } = archive;
+        let selected_track = default_selected_track_id(&project);
+        let scroll_x = selected_track
+            .and_then(|track_id| first_note_tick_on_track(&project, track_id))
+            .map_or(0.0, |tick| roll_scroll_for_tick(ui, tick));
+        ui.set_selected_track_id(
+            selected_track
+                .map_or_else(String::new, |id| id.to_canonical_string())
+                .into(),
+        );
+        let view = project_with_view_state(&project, ui)
+            .map_err(|error| format!("`{label}` 投影失败（当前工程一位没动）: {error}"))?;
+        self.port.open_project_session(
+            format!("open {label}"),
+            project,
+            assets,
+            &history_dag,
+            now_ms(),
+        )?;
+        self.port.replace_embedded_presets(embedded_presets);
+        self.port.replace_proposals(proposals);
+        crate::dirty_guard::mark_saved(self.port.display().head);
+        self.port.with_project(remember_saved_project);
+        crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
+        apply_opened_project_save_status(ui, source_path);
+        reset_plugin_panel_for_project_switch(ui);
+        reset_session_view_state_for_project_switch(ui);
+        ui.set_roll_framed_scope("".into());
+        let width = slint::ComponentHandle::window(ui).size().width as f32;
+        ui.set_roll_scroll_x(scroll_x);
+        apply_view(ui, &view, width, scroll_x);
+        if let Some(missing_specs) = self
+            .port
+            .with_project(crate::missing_sounds::extract_sampler_tracks)
+        {
+            spawn_missing_sounds_for_specs(
+                ui,
+                missing_specs,
+                project_dir.map(std::path::Path::to_path_buf),
+                source_path.map(std::path::Path::to_path_buf),
+            );
+        }
+        // T-FIX-2016038：换工程是否刷新了引擎状态（reload 成功，或无主总线
+        // 时重置了引擎）。只在这两种情形下清上一工程的引擎错误横幅——
+        // 引擎缺席未动时（如启动即无引擎），旧横幅仍指向真实故障，不得清。
+        let engine_refreshed = std::cell::Cell::new(false);
+        let reload_outcome = self.port.with_project(|project| {
+            let mut reload_error = None;
+            if let Some(production) = self.production.as_ref() {
+                let engine = production.borrow().engine_handle();
+                engine
+                    .borrow_mut()
+                    .set_project_path(source_path.map(std::path::Path::to_path_buf));
+                engine
+                    .borrow_mut()
+                    .set_project_dir(project_dir.map(std::path::Path::to_path_buf));
+                let has_engine = engine.borrow().has_engine();
+                if view.master.is_none() {
+                    if has_engine {
+                        let _ = engine.borrow_mut().close_device();
+                        *engine.borrow_mut() = EngineHost::new();
+                        engine.borrow_mut().set_quiet_diagnostics(true);
+                        engine_refreshed.set(true);
+                    }
+                    production.borrow_mut().forget_audio_clip_report_tracking();
+                    let reading = engine.borrow().transport();
+                    apply_transport(ui, reading);
+                } else if has_engine {
+                    {
+                        let audio_port = Rc::clone(&self.port);
+                        engine
+                            .borrow_mut()
+                            .set_audio_asset_source(Box::new(move |hash| {
+                                audio_port.asset_bytes(hash)
+                            }));
+                    }
+                    let device_was_active = engine.borrow().device_active();
+                    let rebuild = engine.borrow_mut().reload(project, self.quanta);
+                    match rebuild {
+                        Ok(rebuild) => {
+                            engine_refreshed.set(true);
+                            production
+                                .borrow_mut()
+                                .meters_mut()
+                                .adopt(rebuild.collector);
+                            engine.borrow_mut().stop_nonblocking();
+                            production
+                                .borrow_mut()
+                                .announce_audio_clip_skips(ui, project);
+                            if device_was_active {
+                                thread_local! {
+                                    static PROJECT_OPEN_AUDIO_GEN: std::cell::Cell<u64> =
+                                        const { std::cell::Cell::new(0) };
+                                    static PROJECT_OPEN_AUDIO_TIMER: RefCell<Option<slint::Timer>> =
+                                        const { RefCell::new(None) };
+                                }
+                                let config = apply_stored_sample_rate(apply_stored_buffer_size(
+                                    yeban_engine::device::EngineConfig::from_project(project),
+                                ));
+                                let saved_tick =
+                                    project.transport.playhead_ticks.filter(|tick| *tick > 0);
+                                let next_gen = PROJECT_OPEN_AUDIO_GEN.with(|cell| {
+                                    let g = cell.get().wrapping_add(1);
+                                    cell.set(g);
+                                    g
+                                });
+                                let prepared = production.borrow_mut().prepare_device_open(config);
+                                match prepared {
+                                    Ok((task, commit)) => {
+                                        let (tx, rx) = std::sync::mpsc::channel();
+                                        let spawned = std::thread::Builder::new()
+                                            .name("yeban-audio-open".to_owned())
+                                            .spawn(move || {
+                                                let _ = tx.send(task.execute());
+                                            });
+                                        if let Err(error) = spawned {
+                                            ui.set_audio_output_silent(true);
+                                            let text = format!(
+                                                "已打开 `{label}`，但无法启动音频设备线程（{error}）：                                                 播放将无声；编辑与导出不受影响"
+                                            );
+                                            eprintln!("[yeban-app] {text}");
+                                            ui.set_toast_message(text.into());
+                                            ui.set_toast_is_error(false);
+                                            ui.set_show_floating_toast(true);
+                                        } else {
+                                            let commit_slot = Rc::new(RefCell::new(Some(commit)));
+                                            let prod_cb = Rc::clone(production);
+                                            let eng_cb = Rc::clone(&engine);
+                                            let weak_ui = ui.as_weak();
+                                            let label_owned = label.to_owned();
+                                            let timer = slint::Timer::default();
+                                            timer.start(
+                                                slint::TimerMode::Repeated,
+                                                std::time::Duration::from_millis(16),
+                                                move || {
+                                                    let stale = PROJECT_OPEN_AUDIO_GEN
+                                                        .with(|cell| cell.get() != next_gen);
+                                                    match rx.try_recv() {
+                                                        Ok(Ok(handle)) => {
+                                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                                *slot.borrow_mut() = None;
+                                                            });
+                                                            if stale {
+                                                                let _ = std::thread::Builder::new()
+                                                                    .name("yeban-audio-close".to_owned())
+                                                                    .spawn(move || drop(handle));
+                                                                return;
+                                                            }
+                                                            if let Some(commit) =
+                                                                commit_slot.borrow_mut().take()
+                                                            {
+                                                                let opening = prod_cb
+                                                                    .borrow_mut()
+                                                                    .commit_opened_device(
+                                                                        commit, handle,
+                                                                    );
+                                                                crate::cli::emit(&[
+                                                                    opening.status_line(),
+                                                                ]);
+                                                                if let Some(saved) = saved_tick {
+                                                                    let _ = eng_cb
+                                                                        .borrow_mut()
+                                                                        .seek_nonblocking(saved);
+                                                                }
+                                                                if let Some(ui) = weak_ui.upgrade() {
+                                                                    ui.set_audio_output_silent(
+                                                                        false,
+                                                                    );
+                                                                }
+                                                            }
+                                                        }
+                                                        Ok(Err(error)) => {
+                                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                                *slot.borrow_mut() = None;
+                                                            });
+                                                            if stale {
+                                                                return;
+                                                            }
+                                                            if let Some(ui) = weak_ui.upgrade() {
+                                                                ui.set_audio_output_silent(true);
+                                                                let text = format!(
+                                                                    "已打开 `{label_owned}`，但音频设备未接线（{error}）：                                                                     播放将无声；编辑与导出不受影响"
+                                                                );
+                                                                eprintln!("[yeban-app] {text}");
+                                                                ui.set_toast_message(text.into());
+                                                                ui.set_toast_is_error(false);
+                                                                ui.set_show_floating_toast(true);
+                                                            }
+                                                        }
+                                                        Err(std::sync::mpsc::TryRecvError::Empty) => {
+                                                            if stale {
+                                                                PROJECT_OPEN_AUDIO_TIMER.with(
+                                                                    |slot| {
+                                                                        *slot.borrow_mut() = None;
+                                                                    },
+                                                                );
+                                                            }
+                                                        }
+                                                        Err(
+                                                            std::sync::mpsc::TryRecvError::Disconnected,
+                                                        ) => {
+                                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                                *slot.borrow_mut() = None;
+                                                            });
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                            PROJECT_OPEN_AUDIO_TIMER.with(|slot| {
+                                                *slot.borrow_mut() = Some(timer);
+                                            });
+                                        }
+                                    }
+                                    Err(error) => {
+                                        ui.set_audio_output_silent(true);
+                                        let text = format!(
+                                            "已打开 `{label}`，但音频设备未接线（{error}）：                                             播放将无声；编辑与导出不受影响"
+                                        );
+                                        eprintln!("[yeban-app] {text}");
+                                        ui.set_toast_message(text.into());
+                                        ui.set_toast_is_error(false);
+                                        ui.set_show_floating_toast(true);
+                                    }
+                                }
+                            }
+                            if let Some(saved) =
+                                project.transport.playhead_ticks.filter(|tick| *tick > 0)
+                            {
+                                let _ = engine.borrow_mut().seek_nonblocking(saved);
+                            }
+                            let reading = engine.borrow().transport();
+                            apply_transport(ui, reading);
+                        }
+                        Err(error) => reload_error = Some(error.to_string()),
+                    }
+                }
+            }
+            reload_error
+        });
+        let reload_error = match reload_outcome {
+            Some(error) => error,
+            None => {
+                return Err(format!(
+                    "`{label}` 换会话后端口没有活工程（引擎换代无法进行）"
+                ));
+            }
+        };
+        if let Err(error) = (self.after)(
+            ui,
+            source_path.unwrap_or_else(|| std::path::Path::new(label)),
+            &view,
+        ) {
+            let message = format!(
+                "{OPEN_PROJECT_UI_SWAPPED_PREFIX}{label}`，但装配收尾失败（界面已是新工程，保存落点 / 走带 / 按键快照可能仍是上一版）：{error}。请重新打开这个工程；若仍失败，请打开「诊断」查看详情。"
+            );
+            ui.set_toast_message(message.clone().into());
+            ui.set_toast_is_error(true);
+            ui.set_show_floating_toast(true);
+            return Err(message);
+        }
+        if let Some(error) = reload_error {
+            let recovery = if error.contains("SFZ") || error.contains("sfz") {
+                "请先在缺失音源面板里「换成…」或「下载原音源」，装好 / 换好后重新打开这个工程。"
+            } else {
+                "请打开「诊断」查看详情并重新打开工程；若仍失败，请换回上一个工程。"
+            };
+            let message = format!(
+                "{OPEN_PROJECT_UI_SWAPPED_PREFIX}{label}`，但引擎换代失败（播放侧仍是上一版）。{recovery}错误：{error}"
+            );
+            apply_engine_error(ui, EnginePublishOutcome::Failed(&error));
+            ui.set_toast_message(message.clone().into());
+            ui.set_toast_is_error(true);
+            ui.set_show_floating_toast(true);
+            return Err(message);
+        }
+        if engine_refreshed.get() {
+            // T-FIX-2016038：换工程成功后清掉上一工程残留的引擎错误横幅。
+            // reload 已把新快照装进引擎，但 `after` 的 mark_applied 会让
+            // 下一跳判定“已应用”而不发布，横幅若只靠 Published 清理就会
+            // 永远残留；新工程若真有问题，后续发布失败会重新置横幅。
+            apply_engine_error(ui, EnginePublishOutcome::Published);
+        }
+        if let Some(path) = source_path {
+            retarget_autosave_target(ui, path);
+        }
+        Ok(facts)
+    }
+}
+
+/// T-FIX-917：`OpenProjectRuntime` 在「界面已换、播放侧未换」时写出的错误前缀。
+pub(super) const OPEN_PROJECT_UI_SWAPPED_PREFIX: &str = "界面已换成 `";
+
+/// T-FIX-917：打开工程的错误是否属于「界面已经换了、只有播放引擎换代失败」。
+pub(super) fn open_project_error_left_ui_swapped(message: &str) -> bool {
+    message.starts_with(OPEN_PROJECT_UI_SWAPPED_PREFIX) && message.contains("但引擎换代失败")
+}
+
+/// 关掉「启动工程选择器」（幂等）。
+pub fn close_startup_chooser(ui: &MainWindow) {
+    ui.set_startup_chooser_open(false);
+    ui.invoke_focus_shortcut_layer();
+}
+
+/// 打开启动选择器，并把焦点送进面板的第一个动作（T-FIX-1480）。
+pub fn open_startup_chooser(ui: &MainWindow) {
+    if ui.get_onboarding_open() {
+        ui.set_onboarding_open(false);
+    }
+    ui.set_startup_chooser_open(true);
+    ui.invoke_focus_startup_chooser();
+}
+
+/// ⭐ **后台打开一次工程的结果**（T-FIX-428：工作线程交回、UI 线程排空）。
+pub enum OpenProjectLoadOutcome {
+    /// 读盘 / 解码 / 资产核对全过：归档在手里，等 UI 线程一次换入。
+    Loaded(Box<crate::open::OpenedProject>),
+    /// 打开失败：给用户看的完整原因（**非空**）。三处 GUI 拼装统一走
+    Failed(String),
+    /// 用户在加载中途点了取消：⛔ 不是失败（当前工程一位不动）。
+    Cancelled,
+}
+
+/// **后台打开的进度读数**（T-FIX-428：判据与界面共读的一份快照）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenProjectLoadProgress {
+    /// 当前阶段（读盘 / 解码 / 核对）。
+    pub phase: crate::open::OpenLoadPhase,
+    /// 0.0..=1.0 —— **阶段锚点**，不是实测字节比（解码 / 核对是单次不透明调用，
+    pub fraction: f32,
+    /// 这一轮读到的文件字节数（`read_capped` 回来的）；`None` = 还没开始读。
+    pub file_bytes: Option<u64>,
+    /// 读盘 / 解码跑在哪条线程上（工作线程在第一个阶段回调里写下；判据用它
+    pub load_thread: Option<std::thread::ThreadId>,
+}
+
+impl Default for OpenProjectLoadProgress {
+    fn default() -> Self {
+        Self {
+            phase: crate::open::OpenLoadPhase::Reading,
+            fraction: 0.0,
+            file_bytes: None,
+            load_thread: None,
+        }
+    }
+}
+
+/// 一次加载的**上下文**（UI 线程在 `begin` 里写下，排空时读出 —— 回执与
+#[derive(Debug, Clone, Default)]
+pub(super) struct OpenProjectLoadContext {
+    pub(super) path: Option<std::path::PathBuf>,
+    pub(super) started: Option<std::time::Instant>,
+    pub(super) save_first: bool,
+}
+
+/// ⭐ **后台打开工程的跨线程状态**（T-FIX-428）—— 与 [`MidiInState`] 同一条形状：
+#[derive(Clone, Default)]
+pub struct OpenProjectLoadState {
+    pub(super) in_flight: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(super) slot: std::sync::Arc<std::sync::Mutex<Option<OpenProjectLoadOutcome>>>,
+    pub(super) prewarmed: std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
+    pub(super) worker: std::sync::Arc<std::sync::Mutex<Option<std::thread::JoinHandle<()>>>>,
+    pub(super) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(super) progress: std::sync::Arc<std::sync::Mutex<OpenProjectLoadProgress>>,
+    pub(super) context: std::sync::Arc<std::sync::Mutex<OpenProjectLoadContext>>,
+}
+
+impl OpenProjectLoadState {
+    /// 开始一次加载：占住单飞位、记下路径 / 开始时刻 / `save_first`、清掉上一轮
+    pub fn begin(&self, path: std::path::PathBuf, save_first: bool) -> bool {
+        if self
+            .in_flight
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return false;
+        }
+        if let Ok(mut slot) = self.slot.lock() {
+            *slot = None;
+        }
+        if let Ok(mut prewarmed) = self.prewarmed.lock() {
+            *prewarmed = None;
+        }
+        if let Ok(mut progress) = self.progress.lock() {
+            *progress = OpenProjectLoadProgress::default();
+        }
+        self.cancel
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut context) = self.context.lock() {
+            *context = OpenProjectLoadContext {
+                path: Some(path),
+                started: Some(std::time::Instant::now()),
+                save_first,
+            };
+        }
+        true
+    }
+
+    /// 这一刻有没有加载在飞。
+    pub fn is_in_flight(&self) -> bool {
+        self.in_flight.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 用户点了取消（加载行的按钮）：只置标志 —— 工作线程在阶段之间检查它，
+    pub fn request_cancel(&self) {
+        self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// 取消标志此刻是不是已置（工作线程在交回前最后再看一眼 —— 见
+    pub fn cancel_requested(&self) -> bool {
+        self.cancel.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 取消标志的句柄（传给 `open_project_document_file_stepwise`）。
+    pub(crate) fn cancel_flag(&self) -> &std::sync::atomic::AtomicBool {
+        &self.cancel
+    }
+
+    /// 写一格进度（**工作线程**调）：阶段 + 锚点分数 + 文件字节数；同时记下
+    pub fn set_progress(
+        &self,
+        phase: crate::open::OpenLoadPhase,
+        fraction: f32,
+        file_bytes: Option<u64>,
+    ) {
+        if let Ok(mut progress) = self.progress.lock() {
+            progress.phase = phase;
+            progress.fraction = fraction;
+            progress.file_bytes = file_bytes;
+            progress.load_thread = Some(std::thread::current().id());
+        }
+    }
+
+    /// 进度快照（判据与 UI 线程共读）。
+    pub fn progress(&self) -> OpenProjectLoadProgress {
+        self.progress
+            .lock()
+            .ok()
+            .map(|progress| progress.clone())
+            .unwrap_or_default()
+    }
+
+    /// 存入后台线程预解码好的 SFZ / 音频资产（**工作线程**调，须在 `finish` 之前）。
+    pub(crate) fn set_prewarmed(&self, assets: crate::engine_host::PrewarmedProjectAssets) {
+        if let Ok(mut slot) = self.prewarmed.lock() {
+            *slot = Some(assets);
+        }
+    }
+
+    /// 取出后台线程预解码好的资产（UI 线程排空时调）。
+    pub(crate) fn take_prewarmed(&self) -> Option<crate::engine_host::PrewarmedProjectAssets> {
+        self.prewarmed.lock().ok().and_then(|mut slot| slot.take())
+    }
+
+    /// 交回一次结果（**工作线程**调）：放进槽、松开单飞位。
+    pub fn finish(&self, outcome: OpenProjectLoadOutcome) {
+        if let Ok(mut slot) = self.slot.lock() {
+            *slot = Some(outcome);
+        }
+        self.in_flight
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// 记下工作线程的句柄（UI 线程调；判据用它 join —— 见
+    pub fn set_worker(&self, handle: std::thread::JoinHandle<()>) {
+        if let Ok(mut worker) = self.worker.lock() {
+            *worker = Some(handle);
+        }
+    }
+
+    /// 取出本次加载的上下文（排空时读回执字段用）。
+    pub(super) fn load_context(&self) -> OpenProjectLoadContext {
+        self.context
+            .lock()
+            .ok()
+            .map(|context| context.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// ⭐ **确定性等待**：等当前工作线程**真的结束**（join），⛔ 不用 sleep、⛔ 不用轮询。
+pub fn wait_for_pending_open_project(state: &OpenProjectLoadState) -> bool {
+    let handle = state
+        .worker
+        .lock()
+        .ok()
+        .and_then(|mut worker| worker.take());
+    handle.is_some_and(|handle| handle.join().is_ok())
+}
+
+/// 插件装载超时阈值（T-FIX-340）。
+pub const PLUGIN_LOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// 一次插件装载的结局（工作线程算好，UI 线程只排空）。
+#[derive(Debug)]
+pub enum PluginLoadOutcome {
+    /// 验证加载成功：落进工程的设备定义（实例已在工作线程内丢弃）。
+    Loaded(yeban_model::DeviceDefinition),
+    /// 验证加载失败：`load_device`／`load_device_with_jsfx` 的错误原文。
+    Failed(String),
+    /// 用户取消：⛔ 不是失败（当前工程一位不动）。
+    Cancelled,
+    /// 超时：阈值内未完成，标记失败。
+    TimedOut {
+        /// 超时阈值秒数。
+        seconds: u64,
+    },
+}
+
+/// 一次插件装载的上下文（UI 线程在 `begin` 里写下，排空时读出）。
+#[derive(Debug, Clone, Default)]
+pub(super) struct PluginLoadContext {
+    pub(super) track_id: Option<yeban_model::EntityId>,
+    pub(super) slot_index: usize,
+    pub(super) track_name: String,
+    pub(super) generation: u64,
+}
+
+/// ⭐ 后台装载插件的跨线程状态（T-FIX-340）。
+#[derive(Clone)]
+pub struct PluginLoadState {
+    pub(super) in_flight: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(super) epoch: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(super) generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(super) slot: std::sync::Arc<(
+        std::sync::Mutex<Option<PluginLoadOutcome>>,
+        std::sync::Condvar,
+    )>,
+    pub(super) worker: std::sync::Arc<std::sync::Mutex<Option<std::thread::JoinHandle<()>>>>,
+    pub(super) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(super) timeout_ms: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(super) context: std::sync::Arc<std::sync::Mutex<PluginLoadContext>>,
+}
+
+impl Default for PluginLoadState {
+    fn default() -> Self {
+        Self {
+            in_flight: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            epoch: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            generation: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            slot: std::sync::Arc::new((std::sync::Mutex::new(None), std::sync::Condvar::new())),
+            worker: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            timeout_ms: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(
+                PLUGIN_LOAD_TIMEOUT.as_millis() as u64,
+            )),
+            context: std::sync::Arc::new(std::sync::Mutex::new(PluginLoadContext::default())),
+        }
+    }
+}
+
+impl PluginLoadState {
+    /// 开始一次装载：占住单飞位、记下目标轨／槽位／代际、清掉上一轮结果；
+    pub fn begin(
+        &self,
+        track_id: yeban_model::EntityId,
+        slot_index: usize,
+        track_name: String,
+    ) -> Option<u64> {
+        use std::sync::atomic::Ordering;
+        let mut slot = self.slot.0.lock().ok()?;
+        if self.in_flight.load(Ordering::SeqCst) || slot.is_some() {
+            return None;
+        }
+        self.in_flight.store(true, Ordering::SeqCst);
+        *slot = None;
+        self.cancel.store(false, Ordering::SeqCst);
+        if let Ok(mut context) = self.context.lock() {
+            *context = PluginLoadContext {
+                track_id: Some(track_id),
+                slot_index,
+                track_name,
+                generation: self.generation.load(Ordering::SeqCst),
+            };
+        }
+        Some(self.epoch.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    /// 交回一次结局；只认自己那一轮的 epoch，且只在在飞时收。
+    pub fn finish(&self, epoch: u64, outcome: PluginLoadOutcome) -> bool {
+        use std::sync::atomic::Ordering;
+        let mut slot = ok_or_return!(self.slot.0.lock(), false);
+        if self.epoch.load(Ordering::SeqCst) != epoch {
+            return false;
+        }
+        if !self.in_flight.swap(false, Ordering::SeqCst) {
+            return false;
+        }
+        *slot = Some(outcome);
+        self.slot.1.notify_all();
+        true
+    }
+
+    /// 是否在飞。
+    #[must_use]
+    pub fn is_in_flight(&self) -> bool {
+        self.in_flight.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 置取消标志。
+    pub fn request_cancel(&self) {
+        self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// 取消标志是否已置。
+    #[must_use]
+    pub fn cancel_requested(&self) -> bool {
+        self.cancel.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 工程已切换：代际 +1 并置取消。
+    pub fn note_project_switched(&self) {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.request_cancel();
+    }
+
+    /// 当前工程代际。
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 超时阈值。
+    #[must_use]
+    pub fn timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.timeout_ms.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    /// 改超时阈值（只给判据改短；生产不动）。
+    pub fn set_timeout(&self, timeout: std::time::Duration) {
+        self.timeout_ms.store(
+            timeout.as_millis() as u64,
+            std::sync::atomic::Ordering::SeqCst,
+        );
+    }
+
+    /// 记下工作线程句柄（判据 join 用）。
+    pub fn set_worker(&self, handle: std::thread::JoinHandle<()>) {
+        if let Ok(mut worker) = self.worker.lock() {
+            *worker = Some(handle);
+        }
+    }
+
+    pub(super) fn take_outcome(&self) -> Option<PluginLoadOutcome> {
+        self.slot.0.lock().ok().and_then(|mut slot| slot.take())
+    }
+
+    pub(super) fn load_context(&self) -> PluginLoadContext {
+        self.context
+            .lock()
+            .map(|context| context.clone())
+            .unwrap_or_default()
+    }
+
+    /// 确定性等结局进槽（Condvar，⛔ 不用 sleep 轮询）。
+    pub fn wait_for_plugin_load_outcome(&self, timeout: std::time::Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        let mut slot = ok_or_return!(self.slot.0.lock(), false);
+        loop {
+            if slot.is_some() {
+                return true;
+            }
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                return false;
+            }
+            slot = match self.slot.1.wait_timeout(slot, deadline - now) {
+                Ok((guard, _)) => guard,
+                Err(poisoned) => poisoned.into_inner().0,
+            };
+        }
+    }
+}
+
+/// 确定性等待：等当前工作线程真的结束（join）。
+pub fn wait_for_pending_plugin_load(state: &PluginLoadState) -> bool {
+    let handle = state
+        .worker
+        .lock()
+        .ok()
+        .and_then(|mut worker| worker.take());
+    handle.is_some_and(|handle| handle.join().is_ok())
+}
+
+/// ⭐ 把已交回的装载结果落到界面上 —— 唯一提交 `Op::InsertDevice` 的地方。
+pub fn apply_pending_plugin_load(
+    ui: &MainWindow,
+    state: &PluginLoadState,
+    port: Option<&UndoPort>,
+) -> bool {
+    let outcome = some_or_return!(state.take_outcome(), false);
+    let context = state.load_context();
+    ui.set_plugin_loading(false);
+    if context.generation != state.generation() {
+        ui.set_plugin_notice("".into());
+        return false;
+    }
+    let track_id = some_or_return!(context.track_id, false);
+    let lang = current_language();
+    match outcome {
+        PluginLoadOutcome::Loaded(device) => {
+            let Some(port) = port else {
+                ui.set_plugin_error("没有撤销会话，插件装载未提交".into());
+                ui.set_plugin_notice("".into());
+                return false;
+            };
+            let device_name = device.name.clone();
+            let ops = vec![yeban_model::Op::InsertDevice {
+                track_id,
+                slot_index: context.slot_index,
+                device,
+            }];
+            let commit_label = format!("load plugin: {device_name} -> {}", context.track_name);
+            match port.commit_ops(now_ms(), &commit_label, ops) {
+                Ok(_) => {
+                    ui.set_plugin_error("".into());
+                    ui.set_plugin_notice(
+                        format!(
+                            "已装载 {device_name} → {}（{}）",
+                            context.track_name,
+                            crate::plugin_panel::PLUGIN_REGISTRATION_NOTE
+                        )
+                        .into(),
+                    );
+                    ui.set_plugin_target_label(context.track_name.clone().into());
+                    refresh_undo_window(ui, port, true);
+                }
+                Err(error) => {
+                    ui.set_plugin_error(format!("插件装载提交被拒绝: {error}").into());
+                    ui.set_plugin_notice("".into());
+                }
+            }
+        }
+        PluginLoadOutcome::Failed(message) => {
+            ui.set_plugin_error(message.into());
+            ui.set_plugin_notice("".into());
+        }
+        PluginLoadOutcome::Cancelled => {
+            ui.set_plugin_error("".into());
+            ui.set_plugin_notice(PluginLoadText::Cancelled.text_in(lang).into());
+        }
+        PluginLoadOutcome::TimedOut { seconds } => {
+            ui.set_plugin_error(PluginLoadText::TimedOut { seconds }.text_in(lang).into());
+            ui.set_plugin_notice("".into());
+        }
+    }
+    true
+}
+
+/// 插件后台装载的文案闭集；九语模板表由单测逐语看守。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum PluginLoadText {
+    Loading,
+    Cancelling,
+    Busy,
+    TimedOut { seconds: u64 },
+    Cancelled,
+}
+
+impl PluginLoadText {
+    #[must_use]
+    pub(super) fn text_in(self, lang: crate::cli::Language) -> String {
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        match self {
+            Self::Loading => crate::l9!(lang; "正在验证加载插件…".to_string(); "Verifying and loading plugin…".to_string(); "Vérification et chargement du plugin…".to_string(); "Verificando y cargando el plugin…".to_string(); "Verificando e carregando o plugin…".to_string(); "プラグインを検証して読み込んでいます…".to_string(); "플러그인을 확인하고 불러오는 중…".to_string(); "Проверка и загрузка плагина…".to_string(); "Plugin wird geprüft und geladen…".to_string()),
+            Self::Cancelling => crate::l9!(lang; "正在取消…".to_string(); "Cancelling…".to_string(); "Annulation…".to_string(); "Cancelando…".to_string(); "Cancelando…".to_string(); "キャンセル中…".to_string(); "취소하는 중…".to_string(); "Отмена…".to_string(); "Wird abgebrochen…".to_string()),
+            Self::Busy => match lang {
+                ZhCn => "已有插件正在装载，请等它完成或取消".to_string(),
+                EnUs => {
+                    "A plugin is already loading; please wait for it to finish or cancel it"
+                        .to_string()
+                }
+                FrFr => {
+                    "Un plugin est déjà en cours de chargement ; attendez la fin ou annulez"
+                        .to_string()
+                }
+                EsEs => {
+                    "Ya se está cargando un plugin; espere a que termine o cancélelo".to_string()
+                }
+                PtBr => "Já há um plugin carregando; aguarde o término ou cancele".to_string(),
+                JaJp => {
+                    "すでにプラグインを読み込み中です。完了するまで待つか、キャンセルしてください"
+                        .to_string()
+                }
+                KoKr => {
+                    "이미 플러그인을 불러오는 중입니다. 완료될 때까지 기다리거나 취소하세요"
+                        .to_string()
+                }
+                RuRu => {
+                    "Плагин уже загружается; дождитесь завершения или отмените загрузку"
+                        .to_string()
+                }
+                DeDe => {
+                    "Ein Plugin wird bereits geladen; bitte warten Sie bis zum Abschluss oder brechen Sie ab"
+                        .to_string()
+                }
+            },
+            Self::TimedOut { seconds } => crate::l9!(lang; format!("插件装载超时（{seconds} 秒未完成），已取消（当前工程一位不动）"); format!( "Plugin load timed out (not finished within {seconds} seconds); cancelled (the current project is untouched)" ); format!( "Délai de chargement du plugin dépassé (non terminé en {seconds} secondes) ; annulé (le projet actuel est intact)" ); format!( "Se agotó el tiempo de carga del plugin (no terminó en {seconds} segundos); cancelado (el proyecto actual no se ha modificado)" ); format!( "Tempo de carregamento do plugin esgotado (não concluído em {seconds} segundos); cancelado (o projeto atual não foi alterado)" ); format!( "プラグインの読み込みがタイムアウトしました（{seconds} 秒以内に完了しませんでした）。キャンセルしました（現在のプロジェクトは変更されていません）" ); format!( "플러그인 불러오기 시간 초과({seconds}초 안에 완료되지 않음). 취소했습니다(현재 프로젝트는 변경되지 않았습니다)" ); format!( "Время загрузки плагина истекло (не завершено за {seconds} с); отменено (текущий проект не изменён)" ); format!( "Zeitüberschreitung beim Laden des Plugins (nicht innerhalb von {seconds} Sekunden abgeschlossen); abgebrochen (das aktuelle Projekt ist unverändert)" )),
+            Self::Cancelled => match lang {
+                ZhCn => "已取消插件装载（当前工程一位不动）".to_string(),
+                EnUs => "Plugin load cancelled (the current project is untouched)".to_string(),
+                FrFr => "Chargement du plugin annulé (le projet actuel est intact)".to_string(),
+                EsEs => {
+                    "Carga del plugin cancelada (el proyecto actual no se ha modificado)"
+                        .to_string()
+                }
+                PtBr => {
+                    "Carregamento do plugin cancelado (o projeto atual não foi alterado)"
+                        .to_string()
+                }
+                JaJp => {
+                    "プラグインの読み込みをキャンセルしました（現在のプロジェクトは変更されていません）"
+                        .to_string()
+                }
+                KoKr => {
+                    "플러그인 불러오기를 취소했습니다(현재 프로젝트는 변경되지 않았습니다)"
+                        .to_string()
+                }
+                RuRu => "Загрузка плагина отменена (текущий проект не изменён)".to_string(),
+                DeDe => {
+                    "Laden des Plugins abgebrochen (das aktuelle Projekt ist unverändert)"
+                        .to_string()
+                }
+            },
+        }
+    }
+}
+
+/// 阶段的人话（加载行与判据共读的一份文案；与 [`crate::open::OpenLoadPhase`] 的
+pub(super) fn open_load_phase_label(phase: crate::open::OpenLoadPhase) -> &'static str {
+    match phase {
+        crate::open::OpenLoadPhase::Reading => "正在读取工程文件…",
+        crate::open::OpenLoadPhase::Decoding => "正在解码工程容器…",
+        crate::open::OpenLoadPhase::Auditing => "正在核对资产…",
+    }
+}
+
+/// ⭐ **把状态里的进度写进 Slint 属性**（⛔ 只能在 UI 线程上调）。
+pub(super) fn apply_open_project_progress(ui: &MainWindow, state: &OpenProjectLoadState) {
+    let progress = state.progress();
+    ui.set_open_project_loading(true);
+    ui.set_open_project_progress(progress.fraction);
+    ui.set_open_project_status(
+        format!(
+            "{} {:.0}%",
+            open_load_phase_label(progress.phase),
+            progress.fraction * 100.0
+        )
+        .into(),
+    );
+}
+
+/// ⭐ **把已交回的加载结果落到界面上** —— 唯一写 `module-status` 回执的地方。
+pub fn apply_pending_open_project(
+    ui: &MainWindow,
+    state: &OpenProjectLoadState,
+    runtime: &std::rc::Rc<dyn OpenProjectRuntime>,
+) -> bool {
+    let context = state.load_context();
+    let (Some(path), Some(started)) = (context.path.clone(), context.started) else {
+        return false;
+    };
+    let outcome = some_or_return!(
+        state.slot.lock().ok().and_then(|mut slot| slot.take()),
+        false
+    );
+    let mut ui_swapped = false;
+    let mut compatibility_notice: Option<String> = None;
+    let (receipt, ok) = match outcome {
+        OpenProjectLoadOutcome::Loaded(document) => {
+            if let Some(prewarmed) = state.take_prewarmed() {
+                runtime.install_prewarmed_assets(prewarmed);
+            }
+            let label = path.display().to_string();
+            compatibility_notice = crate::open::open_compatibility_notice(
+                &document.archive.project,
+                &document.archive.load_notes,
+                current_language(),
+            );
+            match runtime.open_archive(ui, &label, document.archive, path.parent(), Some(&path)) {
+                Ok(()) => {
+                    ui_swapped = true;
+                    crate::settings::record_recent_project_async(
+                        &path,
+                        yeban_model::project::now_unix_ms(),
+                    );
+                    (
+                        module_receipt(
+                            "open-project",
+                            &[
+                                "outcome=ok".to_owned(),
+                                format!("path={}", path.display()),
+                                format!(
+                                    "tracks={}",
+                                    slint::Model::row_count(&ui.get_track_names())
+                                ),
+                                format!("savedFirst={}", context.save_first),
+                            ],
+                        ),
+                        true,
+                    )
+                }
+                Err(message) => {
+                    ui_swapped = open_project_error_left_ui_swapped(&message);
+                    (
+                        module_receipt(
+                            "open-project",
+                            &module_error_fields("open-project", &message),
+                        ),
+                        false,
+                    )
+                }
+            }
+        }
+        OpenProjectLoadOutcome::Failed(message) => (
+            module_receipt(
+                "open-project",
+                &module_error_fields("open-project", &message),
+            ),
+            false,
+        ),
+        OpenProjectLoadOutcome::Cancelled => (
+            module_receipt(
+                "open-project",
+                &[
+                    "outcome=cancelled".to_owned(),
+                    format!("path={}", path.display()),
+                    "error=cancelled".to_owned(),
+                    "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
+                ],
+            ),
+            false,
+        ),
+    };
+    ui.set_open_project_loading(false);
+    ui.set_open_project_progress(if ok { 1.0 } else { 0.0 });
+    ui.set_open_project_status(String::new().into());
+    if ok || ui_swapped {
+        close_startup_chooser(ui);
+    }
+    apply_module_receipt(ui, &receipt, ok);
+    module_trace("open-project", started, &receipt);
+    if ok && let Some(text) = compatibility_notice {
+        ui.set_toast_message(text.into());
+        ui.set_toast_is_error(false);
+        ui.set_show_floating_toast(true);
+    }
+    report_pending_settings_warnings(ui);
+    true
+}
+
+/// 启动选择器三条打开路径的**去向**：决定成功后用哪个换入入口、写哪条回执。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StartupOpenVia {
+    /// 「最近工程」：命名工程，成功后记最近清单。
+    Recent,
+    /// 「工程模板 / 我的模板」：未命名副本，不回写模板、不记最近。
+    Template,
+    /// 「打开已有工程…」文件选择器：命名工程，成功后记最近清单。
+    File,
+    /// 演示工程：未命名副本，排空时走音源预检（T-FIX-2005006）。
+    Demo,
+}
+
+impl StartupOpenVia {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Recent => "recent",
+            Self::Template => "template",
+            Self::File => "file",
+            Self::Demo => "demo",
+        }
+    }
+
+    pub(super) fn error_code(self) -> &'static str {
+        match self {
+            Self::Recent => "open-recent",
+            Self::Template => "open-template",
+            Self::File => "open-file",
+            Self::Demo => "load-demo",
+        }
+    }
+
+    /// 命名工程（会记最近清单、走 `titled` 的换入路径）。
+    pub(super) fn is_titled(self) -> bool {
+        matches!(self, Self::Recent | Self::File)
+    }
+}
+
+/// 一次启动器后台打开的身份：去向 + 原路径（原字节，⛔ 不 lossy） + 开始时刻。
+pub(super) struct StartupOpenRequest {
+    pub(super) via: StartupOpenVia,
+    pub(super) path: std::path::PathBuf,
+    pub(super) started: std::time::Instant,
+}
+
+/// 启动选择器的**后台打开状态**（T-FIX-428 同一套 `OpenProjectLoadState`）。
+#[derive(Clone)]
+pub struct StartupOpenLoad {
+    pub(super) state: OpenProjectLoadState,
+    pub(super) pending: Rc<RefCell<Option<StartupOpenRequest>>>,
+    pub(super) titled: Rc<dyn OpenProjectRuntime>,
+    pub(super) untitled: Rc<PortOpenProject>,
+    pub(super) demo_sound: Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
+}
+
+impl StartupOpenLoad {
+    /// 等当前工作线程真的结束（判据用；生产路径不调用）。
+    pub fn wait(&self) -> bool {
+        wait_for_pending_open_project(&self.state)
+    }
+
+    /// 这一刻有没有加载在飞。
+    pub fn is_in_flight(&self) -> bool {
+        self.state.is_in_flight()
+    }
+
+    /// 进度快照（判据断言读盘线程不是 UI 线程）。
+    pub fn progress(&self) -> OpenProjectLoadProgress {
+        self.state.progress()
+    }
+
+    /// 在 UI 线程落一次已交回的结果（判据用；生产路径由排空回调调同一段）。
+    pub fn apply(&self, ui: &MainWindow) -> bool {
+        apply_startup_open_result(
+            ui,
+            &self.state,
+            &self.pending,
+            &self.titled,
+            &self.untitled,
+            &self.demo_sound,
+        )
+    }
+}
+
+/// 把启动器后台加载的进度写进启动选择器自己的三格（对话框盖住主界面时也可见）。
+pub(super) fn apply_startup_open_progress(ui: &MainWindow, state: &OpenProjectLoadState) {
+    let progress = state.progress();
+    ui.set_startup_open_loading(true);
+    ui.set_startup_open_progress(progress.fraction);
+    ui.set_startup_open_status(
+        format!(
+            "{} {:.0}%",
+            open_load_phase_label(progress.phase),
+            progress.fraction * 100.0
+        )
+        .into(),
+    );
+}
+
+/// 起一次启动器后台打开：单飞检查 ⇒ 写下三格中间态 ⇒ 工作线程读盘 / 解码 / 核对。
+pub(super) fn begin_startup_open(
+    ui: &MainWindow,
+    state: &OpenProjectLoadState,
+    pending: &Rc<RefCell<Option<StartupOpenRequest>>>,
+    via: StartupOpenVia,
+    path: std::path::PathBuf,
+) -> bool {
+    if !state.begin(path.clone(), false) {
+        report_module_failure(
+            ui,
+            "startup-chooser",
+            "busy",
+            "已有工程正在打开（不并发、不排队），请等它完成或取消。",
+            None,
+        );
+        return false;
+    }
+    *pending.borrow_mut() = Some(StartupOpenRequest {
+        via,
+        path: path.clone(),
+        started: std::time::Instant::now(),
+    });
+    ui.set_startup_open_loading(true);
+    ui.set_startup_open_progress(0.0);
+    ui.set_startup_open_status("正在读取工程文件… 0%".into());
+    ui.set_startup_open_notice("".into());
+    let worker_state = state.clone();
+    let worker_weak = ui.as_weak();
+    let options = crate::open::ProjectOpenOptions {
+        strict_missing_assets: true,
+        strict_preset_references: true,
+        ..Default::default()
+    };
+    let handle = std::thread::spawn(move || {
+        let mut on_phase =
+            |phase: crate::open::OpenLoadPhase, fraction: f32, file_bytes: Option<u64>| {
+                worker_state.set_progress(phase, fraction, file_bytes);
+                let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                    ui.invoke_startup_open_progress_requested();
+                });
+            };
+        let loaded = crate::open::open_project_document_file_stepwise(
+            &path,
+            &options,
+            worker_state.cancel_flag(),
+            &mut on_phase,
+        );
+        let outcome =
+            if worker_state.cancel_requested() {
+                OpenProjectLoadOutcome::Cancelled
+            } else {
+                match loaded {
+                    Ok(Some(document)) => {
+                        if matches!(via, StartupOpenVia::Demo) {
+                            let _ = crate::builtin_sounds::load_builtin_sounds();
+                        }
+                        if worker_state.cancel_requested() {
+                            OpenProjectLoadOutcome::Cancelled
+                        } else {
+                            let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                                &document.archive.project,
+                                &document.archive.assets,
+                                path.parent(),
+                                &|| worker_state.cancel_requested(),
+                            );
+                            if worker_state.cancel_requested() {
+                                OpenProjectLoadOutcome::Cancelled
+                            } else {
+                                worker_state.set_prewarmed(prewarmed);
+                                OpenProjectLoadOutcome::Loaded(Box::new(document))
+                            }
+                        }
+                    }
+                    Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                    Err(error) => OpenProjectLoadOutcome::Failed(
+                        crate::open::open_failure_message_in(&path, &error, current_language()),
+                    ),
+                }
+            };
+        worker_state.finish(outcome);
+        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_startup_open_drain_requested();
+        });
+    });
+    state.set_worker(handle);
+    true
+}
+
+/// 落一次启动器后台打开的结果（生产排空与判据共用这一段）。
+pub(super) fn apply_startup_open_result(
+    ui: &MainWindow,
+    state: &OpenProjectLoadState,
+    pending: &Rc<RefCell<Option<StartupOpenRequest>>>,
+    titled: &Rc<dyn OpenProjectRuntime>,
+    untitled: &Rc<PortOpenProject>,
+    demo_sound: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
+) -> bool {
+    let outcome = some_or_return!(
+        state.slot.lock().ok().and_then(|mut slot| slot.take()),
+        false
+    );
+    let request = some_or_return!(pending.borrow_mut().take(), false);
+    ui.set_startup_open_loading(false);
+    ui.set_startup_open_progress(0.0);
+    ui.set_startup_open_status(String::new().into());
+    let path = request.path;
+    let display = path.display().to_string();
+    let fail = |ui: &MainWindow, message: &str, via: StartupOpenVia| {
+        let ui_swapped = open_project_error_left_ui_swapped(message);
+        if ui_swapped {
+            close_startup_chooser(ui);
+            // 失败不写「最近」：这条路径虽然已经把画面换成了新工程，但引擎没换成新工程，
+            // 用户看到的是失败提示；把失败工程写进最近会让下次启动再次踩同一个坑。
+            apply_engine_error(ui, EnginePublishOutcome::Failed(message));
+            ui.set_toast_message(
+                format!(
+                    "工程已打开，但播放引擎没换成新工程：{message}；编辑与导出不受影响。请在「音源管理」或「诊断」里修复后重新打开。"
+                )
+                .into(),
+            );
+            ui.set_toast_is_error(true);
+            ui.set_show_floating_toast(true);
+        }
+        // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
+        if ui.get_smart_download_open() {
+            ui.set_startup_open_notice(
+                crate::tr!("未打开：本次打开失败（缺失音源下载已取消）").into(),
+            );
+        }
+        let receipt = module_receipt(
+            "startup-chooser",
+            &module_error_fields(via.error_code(), message),
+        );
+        apply_module_receipt(ui, &receipt, false);
+        module_trace("startup-chooser", request.started, &receipt);
+        if ui_swapped {
+            report_pending_settings_warnings(ui);
+        }
+    };
+    let prewarmed = state.take_prewarmed();
+    match outcome {
+        OpenProjectLoadOutcome::Loaded(document) => {
+            let archive = document.archive;
+            let label = display.clone();
+            let result = match request.via {
+                StartupOpenVia::Template => {
+                    if let Some(prewarmed) = prewarmed {
+                        untitled.install_prewarmed_assets(prewarmed);
+                    }
+                    untitled
+                        .open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
+                        .map(|_| DemoOpenOutcome::Opened)
+                }
+                StartupOpenVia::Recent | StartupOpenVia::File => {
+                    if let Some(prewarmed) = prewarmed {
+                        titled.install_prewarmed_assets(prewarmed);
+                    }
+                    titled
+                        .open_archive(ui, &label, archive, path.parent(), Some(&path))
+                        .map(|()| DemoOpenOutcome::Opened)
+                }
+                StartupOpenVia::Demo => {
+                    let mut archive = archive;
+                    archive
+                        .project
+                        .record_creation_time(yeban_model::project::now_unix_ms());
+                    open_demo_with_sound_precheck(
+                        ui,
+                        untitled,
+                        demo_sound,
+                        format!("file:{}", path.display()),
+                        archive,
+                        path.parent().map(std::path::Path::to_path_buf),
+                        Some(path.clone()),
+                        prewarmed,
+                    )
+                }
+            };
+            match result {
+                Ok(DemoOpenOutcome::Opened) => {
+                    if request.via.is_titled() {
+                        crate::settings::record_recent_project_async(
+                            &path,
+                            yeban_model::project::now_unix_ms(),
+                        );
+                    }
+                    close_startup_chooser(ui);
+                    let receipt = emit_module_receipt(
+                        ui,
+                        "startup-chooser",
+                        &[
+                            "outcome=ok".to_owned(),
+                            format!("via={}", request.via.label()),
+                            format!("path={display}"),
+                            format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+                        ],
+                        true,
+                    );
+                    module_trace("startup-chooser", request.started, &receipt);
+                    if request.via.is_titled() {
+                        report_pending_settings_warnings(ui);
+                    }
+                }
+                Ok(DemoOpenOutcome::DownloadingSounds) => {
+                    // 缺内置音源正在弹窗补装：保持启动器打开让 `demo-sound-open` 面板可见，
+                    // 等音源全部下完再由 `apply_demo_sound_event` 收尾并关闭启动器。
+                }
+                Err(message) => fail(ui, &message, request.via),
+            }
+        }
+        OpenProjectLoadOutcome::Failed(message) => fail(ui, &message, request.via),
+        OpenProjectLoadOutcome::Cancelled => {
+            let receipt = emit_module_receipt(
+                ui,
+                "startup-chooser",
+                &[
+                    "outcome=cancelled".to_owned(),
+                    format!("via={}", request.via.label()),
+                    format!("path={display}"),
+                    "error=cancelled".to_owned(),
+                    "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
+                ],
+                false,
+            );
+            module_trace("startup-chooser", request.started, &receipt);
+        }
+    }
+    true
+}
+
+/// ⭐ **运行期「打开工程」的唯一接线**：`.slint` 的 `open-project` 回调 ⇒ 对话框 ⇒
+pub fn wire_open_project(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    runtime: Rc<dyn OpenProjectRuntime>,
+    save_first: bool,
+    port: Option<&Rc<UndoPort>>,
+) -> OpenProjectLoadState {
+    let state = OpenProjectLoadState::default();
+    let drain_state = state.clone();
+    let drain_runtime = Rc::clone(&runtime);
+    let drain_weak = ui.as_weak();
+    ui.on_open_project_drain_requested(move || {
+        let weak = drain_weak.clone();
+        let state = drain_state.clone();
+        let runtime = Rc::clone(&drain_runtime);
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            let ui = try_upgrade_ui!(weak);
+            apply_pending_open_project(&ui, &state, &runtime);
+        });
+    });
+    let progress_state = state.clone();
+    let progress_weak = ui.as_weak();
+    ui.on_open_project_progress_requested(move || {
+        let ui = try_upgrade_ui!(progress_weak);
+        apply_open_project_progress(&ui, &progress_state);
+    });
+    let cancel_state = state.clone();
+    let cancel_weak = ui.as_weak();
+    ui.on_cancel_open_project(move || {
+        cancel_state.request_cancel();
+        if let Some(ui) = cancel_weak.upgrade() {
+            ui.set_open_project_status("正在取消…".into());
+        }
+    });
+    let pending = Rc::new(Cell::new(false));
+    let open_state = state.clone();
+    let open_picker = Rc::clone(&picker);
+    let weak = ui.as_weak();
+    let save_first_for_load = port.is_none() && save_first;
+    let start_open: Rc<dyn Fn()> = Rc::new({
+        let weak = weak.clone();
+        let open_state = open_state.clone();
+        let open_picker = Rc::clone(&open_picker);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            if pending.get() || open_state.is_in_flight() {
+                let receipt = module_receipt(
+                    "open-project",
+                    &module_error_fields(
+                        "busy",
+                        &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "open-project", started);
+                return;
+            }
+            pending.set(true);
+            let guard = Rc::clone(&pending);
+            let state = open_state.clone();
+            let picker = Rc::clone(&open_picker);
+            let weak = weak.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    begin_open_project(&ui, picker, &state, save_first_for_load);
+                }
+                guard.set(false);
+            });
+        }
+    });
+
+    {
+        let start_open = Rc::clone(&start_open);
+        let port = port.map(Rc::clone);
+        let weak = weak.clone();
+        ui.on_open_project(move || {
+            let ui = upgrade_ui!(weak);
+            if let Some(port) = &port {
+                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                    ui.set_open_project_confirm_open(true);
+                    return;
+                }
+            }
+            start_open();
+        });
+    }
+
+    {
+        let start_open = Rc::clone(&start_open);
+        let w = ui.as_weak();
+        ui.on_open_project_save_and_continue(move || {
+            let ui = try_upgrade_ui!(w);
+            ui.set_save_succeeded(false);
+            ui.set_save_status(slint::SharedString::new());
+            reset_save_entry();
+            let start_open = Rc::clone(&start_open);
+            register_post_save(move |ui, signal| match signal {
+                SaveEntrySignal::Saved if ui.get_save_succeeded() => {
+                    ui.set_open_project_confirm_open(false);
+                    start_open();
+                }
+                SaveEntrySignal::Cancelled => {
+                    ui.set_save_status(
+                        "用户取消了先保存（当前工程一位没动，也未打开新工程）".into(),
+                    );
+                }
+                _ => {
+                    let status = ui.get_save_status().to_string();
+                    ui.set_save_status(
+                        format!(
+                            "{status} · 下一步：先关掉占用工程文件的程序再试，或选「放弃并打开」"
+                        )
+                        .into(),
+                    );
+                }
+            });
+            ui.invoke_save_project();
+        });
+    }
+
+    {
+        let start_open = Rc::clone(&start_open);
+        let weak = weak.clone();
+        ui.on_open_project_discard_and_continue(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_open_project_confirm_open(false);
+            }
+            start_open();
+        });
+    }
+
+    {
+        let weak = weak.clone();
+        ui.on_open_project_cancel(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_open_project_confirm_open(false);
+            }
+        });
+    }
+    state
+}
+
+/// [`wire_open_project`] 的 Timer 一跳：对话框 ⇒ 单飞检查 ⇒ 先保存 ⇒ 起工作线程。
+pub(super) fn begin_open_project(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    open_state: &OpenProjectLoadState,
+    save_first: bool,
+) {
+    let started = std::time::Instant::now();
+    let picked = picker.choose_open(
+        &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
+    );
+    let Some(path) = picked else {
+        return;
+    };
+    let path = match crate::path_normalize::normalize_picked_path(&path) {
+        Ok(path) => path,
+        Err(error) => {
+            let receipt = module_receipt(
+                "open-project",
+                &module_error_fields("path", &error.to_string()),
+            );
+            finish_module_receipt(ui, &receipt, false, "open-project", started);
+            return;
+        }
+    };
+    if open_state.is_in_flight() {
+        let receipt = module_receipt(
+            "open-project",
+            &module_error_fields(
+                "busy",
+                &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
+            ),
+        );
+        finish_module_receipt(ui, &receipt, false, "open-project", started);
+        return;
+    }
+    if save_first {
+        match save_first_through_the_existing_entry(ui) {
+            SaveFirstOutcome::Saved => {}
+            SaveFirstOutcome::Cancelled => {
+                let receipt = module_receipt(
+                    "open-project",
+                    &[
+                        "outcome=cancelled".to_owned(),
+                        "error=cancelled".to_owned(),
+                        "message=\"用户取消了先保存（当前工程一位没动，也未打开新工程）\""
+                            .to_owned(),
+                    ],
+                );
+                finish_module_receipt(ui, &receipt, true, "open-project", started);
+                return;
+            }
+            SaveFirstOutcome::Failed(message) => {
+                let receipt =
+                    module_receipt("open-project", &module_error_fields("save-first", &message));
+                finish_module_receipt(ui, &receipt, false, "open-project", started);
+                return;
+            }
+        }
+    }
+    if !open_state.begin(path.clone(), save_first) {
+        let receipt = module_receipt(
+            "open-project",
+            &module_error_fields(
+                "busy",
+                &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
+            ),
+        );
+        finish_module_receipt(ui, &receipt, false, "open-project", started);
+        return;
+    }
+    ui.set_open_project_loading(true);
+    ui.set_open_project_progress(0.0);
+    ui.set_open_project_status("正在读取工程文件… 0%".into());
+    let worker_state = open_state.clone();
+    let worker_weak = ui.as_weak();
+    let options = crate::open::ProjectOpenOptions {
+        strict_missing_assets: true,
+        strict_preset_references: true,
+        ..Default::default()
+    };
+    let handle = std::thread::spawn(move || {
+        let mut on_phase =
+            |phase: crate::open::OpenLoadPhase, fraction: f32, file_bytes: Option<u64>| {
+                worker_state.set_progress(phase, fraction, file_bytes);
+                let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                    ui.invoke_open_project_progress_requested();
+                });
+            };
+        let loaded = crate::open::open_project_document_file_stepwise(
+            &path,
+            &options,
+            worker_state.cancel_flag(),
+            &mut on_phase,
+        );
+        let outcome =
+            if worker_state.cancel_requested() {
+                OpenProjectLoadOutcome::Cancelled
+            } else {
+                match loaded {
+                    Ok(Some(document)) => {
+                        let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                            &document.archive.project,
+                            &document.archive.assets,
+                            path.parent(),
+                            &|| worker_state.cancel_requested(),
+                        );
+                        if worker_state.cancel_requested() {
+                            OpenProjectLoadOutcome::Cancelled
+                        } else {
+                            worker_state.set_prewarmed(prewarmed);
+                            OpenProjectLoadOutcome::Loaded(Box::new(document))
+                        }
+                    }
+                    Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                    Err(error) => OpenProjectLoadOutcome::Failed(
+                        crate::open::open_failure_message_in(&path, &error, current_language()),
+                    ),
+                }
+            };
+        worker_state.finish(outcome);
+        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_open_project_drain_requested();
+        });
+    });
+    open_state.set_worker(handle);
+}
+
+/// ⭐ **一份"新建工程"的归档**（任务单 `#129`）= 模型侧的规范空工程 + 空图谱 + 空资产池。
+#[must_use]
+pub fn new_project_archive() -> yeban_model::container::ProjectArchive {
+    new_project_archive_with_clock(yeban_model::project::now_unix_ms)
+}
+
+/// [`new_project_archive`] 的**可注入时钟**形态：新建工程的创建时刻从 `clock` 取
+#[must_use]
+pub fn new_project_archive_with_clock(
+    clock: impl FnOnce() -> u64,
+) -> yeban_model::container::ProjectArchive {
+    let mut project = yeban_model::samples::default_project();
+    project.id = yeban_model::EntityId::new();
+    project.record_creation_time(clock());
+    yeban_model::container::ProjectArchive {
+        project,
+        history_dag: Vec::new(),
+        proposals: None,
+        assets: Vec::new(),
+        embedded_presets: Vec::new(),
+        load_notes: Vec::new(),
+    }
+}
+
+/// ⭐ **新建工程落盘的分类型错误**（T-FIX-308）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewProjectError {
+    /// 目标路径已存在；**一个字节都没写**。
+    Exists {
+        /// 已存在的目标路径。
+        path: std::path::PathBuf,
+    },
+    /// 其它失败（容器被拒 / `.yeban.lock` 被占 / I/O）；原文给用户看。
+    Refused(String),
+}
+
+impl core::fmt::Display for NewProjectError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Exists { path } => write!(
+                formatter,
+                "目标工程已存在 `{}` ⇒ 新建工程不会覆盖它（请换一个文件名，或在确认后显式覆盖）",
+                path.display()
+            ),
+            Self::Refused(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl core::error::Error for NewProjectError {}
+
+/// ⭐ **「把一个空工程写到 `path`」的纯函数部分**（任务单 `#129`）—— 无界面、无对话框。
+pub fn create_new_project_file(
+    path: impl AsRef<std::path::Path>,
+) -> Result<crate::save::SaveReport, NewProjectError> {
+    crate::save::save_new_archive_file(&new_project_archive(), path).map_err(|error| match error {
+        crate::save::SaveError::TargetExists { path } => NewProjectError::Exists { path },
+        other => NewProjectError::Refused(format!("新建工程落盘失败: {other}")),
+    })
+}
+
+/// ⭐ **覆盖写一个空白工程**（T-FIX-308）：**只**在用户对"目标已存在"做过显式确认后调用。
+pub fn overwrite_new_project_file(
+    path: impl AsRef<std::path::Path>,
+) -> Result<crate::save::SaveReport, String> {
+    crate::save::save_archive_file(&new_project_archive(), path)
+        .map_err(|error| format!("覆盖工程落盘失败: {error}"))
+}
+
+/// ⭐ **新建落点的裁决**（T-FIX-308；纯函数、无对话框）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewProjectTarget {
+    /// 目标不存在 ⇒ 走新建（不覆盖）路径。
+    Create,
+    /// 目标存在且用户确认 ⇒ 走显式覆盖路径。
+    Overwrite,
+    /// 目标存在但用户取消 ⇒ 什么都不做。
+    Cancelled,
+}
+
+/// 见 [`NewProjectTarget`]：`confirm` 只在目标已存在时被调用一次。
+pub fn new_project_target(
+    path: &std::path::Path,
+    confirm: impl FnOnce(&std::path::Path) -> bool,
+) -> NewProjectTarget {
+    if !path.exists() {
+        return NewProjectTarget::Create;
+    }
+    if confirm(path) {
+        NewProjectTarget::Overwrite
+    } else {
+        NewProjectTarget::Cancelled
+    }
+}
+
+/// ⭐ **运行期「新建工程」的唯一接线**（任务单 `#129`）：`.slint` 的 `new-project` 回调 ⇒
+pub fn wire_new_project(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    runtime: Rc<dyn OpenProjectRuntime>,
+    port: Option<&Rc<UndoPort>>,
+) {
+    let weak = ui.as_weak();
+    let port = port.map(Rc::clone);
+    let proceed: Rc<dyn Fn()> = Rc::new({
+        let weak = weak.clone();
+        let picker = Rc::clone(&picker);
+        let runtime = Rc::clone(&runtime);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            if !picker.can_prompt() {
+                let receipt = module_receipt(
+                    "new-project",
+                    &module_error_fields(
+                        "no-picker",
+                        &crate::tr!(
+                            "新建工程需要先问『新工程存到哪里』，但本装配没有可用的文件对话框\
+                     （`FilePicker::can_prompt() = false`）⇒ 拒绝创建（⛔ 不静默、\
+                     ⛔ 不猜一个文件名，当前工程一位没动）"
+                        ),
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                raise_new_project_error_toast(
+                    &ui,
+                    "新建空白工程失败：没有可用的文件对话框，当前工程一位没动。",
+                );
+                module_trace("new-project", started, &receipt);
+                return;
+            }
+            let picked = picker.choose_save(
+                &crate::file_picker::PickerRequest::save("新建工程", "project.yeban")
+                    .with_extensions(["yeban"]),
+            );
+            let Some(path) = picked else {
+                return;
+            };
+            let path = crate::file_picker::with_default_extension(path, "yeban");
+            let target_mode = new_project_target(&path, |target| picker.confirm_overwrite(target));
+            let overwritten = match target_mode {
+                NewProjectTarget::Cancelled => return,
+                NewProjectTarget::Create => false,
+                NewProjectTarget::Overwrite => true,
+            };
+            static NEW_PROJECT_GEN: std::sync::atomic::AtomicU64 =
+                std::sync::atomic::AtomicU64::new(0);
+            thread_local! {
+                static PENDING_NEW_PROJECT: RefCell<Option<(u64, Rc<dyn OpenProjectRuntime>)>> =
+                    const { RefCell::new(None) };
+            }
+            let gen_id = NEW_PROJECT_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            PENDING_NEW_PROJECT.with(|slot| {
+                *slot.borrow_mut() = Some((gen_id, Rc::clone(&runtime)));
+            });
+            report_notice(
+                &ui,
+                &format!("正在后台创建工程：{}…", path.display()),
+                false,
+            );
+            let weak_done = weak.clone();
+            let now_ms = yeban_model::project::now_unix_ms();
+            std::thread::spawn(move || {
+                let archive = new_project_archive();
+                let write = if overwritten {
+                    crate::save::save_archive_file(&archive, &path)
+                        .map_err(|error| format!("覆盖工程落盘失败: {error}"))
+                } else {
+                    crate::save::save_new_archive_file(&archive, &path).map_err(|error| match error
+                    {
+                        crate::save::SaveError::TargetExists { path } => {
+                            NewProjectError::Exists { path }.to_string()
+                        }
+                        other => NewProjectError::Refused(format!("新建工程落盘失败: {other}"))
+                            .to_string(),
+                    })
+                };
+                let outcome = match write {
+                    Ok(report) => {
+                        crate::settings::record_recent_project(&path, now_ms);
+                        Ok((report.bytes, archive))
+                    }
+                    Err(message) => Err(message),
+                };
+                let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                    if NEW_PROJECT_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                        return;
+                    }
+                    let Some((_, runtime)) =
+                        PENDING_NEW_PROJECT.with(|slot| slot.borrow_mut().take())
+                    else {
+                        return;
+                    };
+                    let (bytes, archive) = match outcome {
+                        Ok(pair) => pair,
+                        Err(message) => {
+                            let receipt = module_receipt(
+                                "new-project",
+                                &module_error_fields(
+                                    "create",
+                                    &crate::trf!("{}（当前工程一位没动）", message),
+                                ),
+                            );
+                            apply_module_receipt(&ui, &receipt, false);
+                            raise_new_project_error_toast(
+                                &ui,
+                                &format!("新建空白工程失败：{message}。当前工程一位没动。"),
+                            );
+                            module_trace("new-project", started, &receipt);
+                            return;
+                        }
+                    };
+                    let label = path.display().to_string();
+                    let (receipt, ok) = match runtime.open_archive(
+                        &ui,
+                        &label,
+                        archive,
+                        path.parent(),
+                        Some(&path),
+                    ) {
+                        Ok(()) => {
+                            let mut fields = vec![
+                                "outcome=ok".to_owned(),
+                                format!("path={}", path.display()),
+                                format!("bytes={bytes}"),
+                                format!(
+                                    "tracks={}",
+                                    slint::Model::row_count(&ui.get_track_names())
+                                ),
+                            ];
+                            if overwritten {
+                                fields.push("overwrite=true".to_owned());
+                            }
+                            (module_receipt("new-project", &fields), true)
+                        }
+                        Err(message) => (
+                            module_receipt(
+                                "new-project",
+                                &module_error_fields(
+                                    "swap",
+                                    &crate::trf!(
+                                        "已写出 `{}`（{} 字节），但换成新工程失败: {}",
+                                        path.display(),
+                                        bytes,
+                                        message
+                                    ),
+                                ),
+                            ),
+                            false,
+                        ),
+                    };
+                    if !ok {
+                        raise_new_project_error_toast(
+                            &ui,
+                            &format!(
+                                "新建空白工程失败：文件已写出（{bytes} 字节），但换成新工程失败，当前工程仍在窗口里。"
+                            ),
+                        );
+                    }
+                    if ok {
+                        close_startup_chooser(&ui);
+                    }
+                    apply_module_receipt(&ui, &receipt, ok);
+                    module_trace("new-project", started, &receipt);
+                    report_pending_settings_warnings(&ui);
+                });
+            });
+        }
+    });
+
+    {
+        let proceed = Rc::clone(&proceed);
+        let port = port.clone();
+        let weak = weak.clone();
+        ui.on_new_project(move || {
+            let ui = upgrade_ui!(weak);
+            if let Some(port) = &port {
+                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                    ui.set_new_project_confirm_open(true);
+                    return;
+                }
+            }
+            proceed();
+        });
+    }
+
+    {
+        let w = weak.clone();
+        let proceed = Rc::clone(&proceed);
+        ui.on_new_project_save_and_continue(move || {
+            let Some(ui) = w.upgrade() else { return };
+            ui.set_save_succeeded(false);
+            ui.set_save_status(slint::SharedString::new());
+            reset_save_entry();
+            let proceed = Rc::clone(&proceed);
+            register_post_save(move |ui, signal| match signal {
+                SaveEntrySignal::Saved if ui.get_save_succeeded() => {
+                    ui.set_new_project_confirm_open(false);
+                    proceed();
+                }
+                SaveEntrySignal::Cancelled => {
+                    ui.set_save_status("用户取消了先保存（当前工程一位没动，也未新建工程）".into());
+                }
+                _ => {
+                    let status = ui.get_save_status().to_string();
+                    ui.set_save_status(
+                        format!(
+                            "{status} · 下一步：先关掉占用工程文件的程序再试，或选「放弃并新建」"
+                        )
+                        .into(),
+                    );
+                }
+            });
+            ui.invoke_save_project();
+        });
+    }
+
+    {
+        let w = weak.clone();
+        let proceed = Rc::clone(&proceed);
+        ui.on_new_project_discard_and_continue(move || {
+            if let Some(ui) = w.upgrade() {
+                ui.set_new_project_confirm_open(false);
+            }
+            proceed();
+        });
+    }
+
+    {
+        let w = weak.clone();
+        ui.on_new_project_cancel(move || {
+            if let Some(ui) = w.upgrade() {
+                ui.set_new_project_confirm_open(false);
+            }
+        });
+    }
+}
+
+/// 新建失败的浮动 toast（T-FIX-927：失败也要被看见）。
+pub(super) fn raise_new_project_error_toast(ui: &MainWindow, text: &str) {
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(true);
+    ui.set_show_floating_toast(true);
+}
+
+/// 把模板选择器的行模型写进窗口（T-FIX-293：全量写入 + 搜索过滤）。
+pub(super) fn apply_template_chooser_rows(
+    ui: &MainWindow,
+    listing: &crate::templates::TemplateListing,
+    query: &str,
+) {
+    let rows =
+        crate::templates::build_chooser_rows_matching(&listing.entries, current_language(), query);
+    let model: Vec<crate::ui::TemplateChooserRow> = rows
+        .iter()
+        .map(|row| crate::ui::TemplateChooserRow {
+            kind: row.kind.code(),
+            label: row.label.clone().into(),
+            entry_index: row.entry_index.map(|index| index as i32).unwrap_or(-1),
+            enabled: row.enabled,
+            invalid_reason: row.invalid_reason.clone().into(),
+            manageable: row.manageable,
+        })
+        .collect();
+    if !update_model_in_place(
+        &ui.get_template_chooser_rows(),
+        &model,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
+        ui.set_template_chooser_rows(ModelRc::new(VecModel::from(model)));
+    }
+    let scan_summary = if listing.diagnostics.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "[模板] 扫描诊断 {} 条：{}",
+            listing.diagnostics.len(),
+            listing.diagnostics.join("；")
+        )
+    };
+    ui.set_template_chooser_scan_summary(scan_summary.into());
+    ui.set_template_chooser_hidden_rows(0);
+}
+
+/// ⭐ **工程模板的运行期接线**（照 Logic Pro 的模板机制，Wang 2026-11-17 定案）：
+pub fn wire_project_templates(
+    ui: &MainWindow,
+    live_port: Option<Rc<UndoPort>>,
+    runtime: Rc<dyn OpenProjectRuntime>,
+    roots: crate::templates::TemplateRoots,
+) {
+    let entries: std::sync::Arc<std::sync::Mutex<crate::templates::TemplateListing>> =
+        std::sync::Arc::new(std::sync::Mutex::new(crate::templates::TemplateListing {
+            entries: Vec::new(),
+            diagnostics: Vec::new(),
+        }));
+    let last_category: std::sync::Arc<std::sync::Mutex<(String, String)>> =
+        std::sync::Arc::new(std::sync::Mutex::new((String::new(), String::new())));
+    let search_query: std::sync::Arc<std::sync::Mutex<String>> =
+        std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let scan_gen: std::sync::Arc<std::sync::atomic::AtomicU64> =
+        std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let save_in_flight: std::sync::Arc<std::sync::atomic::AtomicBool> =
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+    let proceed_from_template: Rc<dyn Fn()> = Rc::new({
+        let weak = ui.as_weak();
+        let entries_open = std::sync::Arc::clone(&entries);
+        let roots_open = roots.clone();
+        let search_open = std::sync::Arc::clone(&search_query);
+        let scan_gen_open = std::sync::Arc::clone(&scan_gen);
+        move || {
+            let ui = upgrade_ui!(weak);
+            {
+                let cached = entries_open.lock().unwrap_or_else(|e| e.into_inner());
+                let query = search_open.lock().unwrap_or_else(|e| e.into_inner());
+                apply_template_chooser_rows(&ui, &cached, &query);
+            }
+            ui.set_template_chooser_open(true);
+            let generation = scan_gen_open.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let entries_bg = std::sync::Arc::clone(&entries_open);
+            let search_bg = std::sync::Arc::clone(&search_open);
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_open);
+            let roots_bg = roots_open.clone();
+            std::thread::spawn(move || {
+                let listing = crate::templates::list_templates(&roots_bg);
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| {
+                    if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                        return;
+                    }
+                    if !listing.diagnostics.is_empty() {
+                        ui.set_toast_message(
+                            format!(
+                                "[模板] 扫描诊断 {} 条：{}",
+                                listing.diagnostics.len(),
+                                listing.diagnostics.join("；")
+                            )
+                            .into(),
+                        );
+                    }
+                    let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    apply_template_chooser_rows(&ui, &listing, &query);
+                    *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
+                });
+            });
+        }
+    });
+
+    {
+        let weak = ui.as_weak();
+        let port = live_port.clone();
+        let proceed = Rc::clone(&proceed_from_template);
+        ui.on_new_from_template(move || {
+            let ui = upgrade_ui!(weak);
+            if let Some(port) = &port {
+                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                    ui.set_new_from_template_confirm_open(true);
+                    return;
+                }
+            }
+            proceed();
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let proceed = Rc::clone(&proceed_from_template);
+        ui.on_new_from_template_save_and_continue(move || {
+            let ui = try_upgrade_ui!(weak);
+            ui.set_save_succeeded(false);
+            ui.set_save_status(slint::SharedString::new());
+            reset_save_entry();
+            let proceed = Rc::clone(&proceed);
+            register_post_save(move |ui, signal| match signal {
+                SaveEntrySignal::Saved if ui.get_save_succeeded() => {
+                    ui.set_new_from_template_confirm_open(false);
+                    proceed();
+                }
+                SaveEntrySignal::Cancelled => {
+                    ui.set_save_status(
+                        "用户取消了先保存（当前工程一位没动，也未从模板新建）".into(),
+                    );
+                }
+                _ => {
+                    let status = ui.get_save_status().to_string();
+                    ui.set_save_status(
+                        format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「直接继续（放弃改动）」")
+                            .into(),
+                    );
+                }
+            });
+            ui.invoke_save_project();
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let proceed = Rc::clone(&proceed_from_template);
+        ui.on_new_from_template_discard_and_continue(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_new_from_template_confirm_open(false);
+            }
+            proceed();
+        });
+    }
+
+    on_ui!(ui, on_new_from_template_cancel, as_weak weak, move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_new_from_template_confirm_open(false);
+        }
+    });
+
+    {
+        let weak = ui.as_weak();
+        let entries_search = std::sync::Arc::clone(&entries);
+        let search_search = std::sync::Arc::clone(&search_query);
+        ui.on_template_search_changed(move |query| {
+            let ui = upgrade_ui!(weak);
+            *search_search.lock().unwrap_or_else(|e| e.into_inner()) = query.to_string();
+            let listing = entries_search.lock().unwrap_or_else(|e| e.into_inner());
+            apply_template_chooser_rows(&ui, &listing, &query);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let entries_pick = std::sync::Arc::clone(&entries);
+        ui.on_template_selected(move |index| {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let entry = entries_pick
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entries
+                .get(usize::try_from(index).unwrap_or(usize::MAX))
+                .cloned();
+            let Some(entry) = entry else {
+                let receipt = module_receipt(
+                    "new-from-template",
+                    &module_error_fields(
+                        "template-index",
+                        &crate::trf!(
+                            "选择器给的下标 {} 在当前模板清单里不存在（当前工程一位没动）",
+                            index
+                        ),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "new-from-template", started);
+                return;
+            };
+            if !entry.valid {
+                let reason = entry
+                    .invalid_reason
+                    .clone()
+                    .unwrap_or_else(|| "工程容器预检未通过".to_owned());
+                let receipt = module_receipt(
+                    "new-from-template",
+                    &module_error_fields(
+                        "template-preflight",
+                        &crate::trf!(
+                            "模板 `{}` 未通过工程容器预检：{}（当前工程一位没动）",
+                            entry.name,
+                            reason
+                        ),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "new-from-template", started);
+                return;
+            }
+            ui.set_template_chooser_open(false);
+            let path = entry.path.clone();
+            static TEMPLATE_OPEN_GEN: std::sync::atomic::AtomicU64 =
+                std::sync::atomic::AtomicU64::new(0);
+            thread_local! {
+                static PENDING_TEMPLATE_OPEN: RefCell<Option<(u64, Rc<dyn OpenProjectRuntime>)>> =
+                    const { RefCell::new(None) };
+            }
+            let gen_id = TEMPLATE_OPEN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            PENDING_TEMPLATE_OPEN.with(|slot| {
+                *slot.borrow_mut() = Some((gen_id, Rc::clone(&runtime)));
+            });
+            report_notice(&ui, &format!("正在后台加载模板：{}…", entry.name), false);
+            let lang = current_language();
+            let weak_done = weak.clone();
+            std::thread::spawn(move || {
+                let loaded = crate::open::open_project_document_file(
+                    &path,
+                    &crate::open::ProjectOpenOptions {
+                        strict_missing_assets: true,
+                        strict_preset_references: true,
+                        ..Default::default()
+                    },
+                )
+                .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang))
+                .map(|document| {
+                    let prewarmed = EngineHost::prewarm_project_assets(
+                        &document.archive.project,
+                        &document.archive.assets,
+                        path.parent(),
+                        &|| TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id,
+                    );
+                    (document, prewarmed)
+                });
+                let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                    if TEMPLATE_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                        return;
+                    }
+                    let Some((_, runtime)) =
+                        PENDING_TEMPLATE_OPEN.with(|slot| slot.borrow_mut().take())
+                    else {
+                        return;
+                    };
+                    let label = path.display().to_string();
+                    let open_result = match loaded {
+                        Ok((document, prewarmed)) => {
+                            runtime.install_prewarmed_assets(prewarmed);
+                            runtime.open_archive(
+                                &ui,
+                                &label,
+                                document.archive,
+                                path.parent(),
+                                Some(&path),
+                            )
+                        }
+                        Err(message) => Err(message),
+                    };
+                    let (receipt, ok) = match open_result {
+                        Ok(()) => (
+                            module_receipt(
+                                "new-from-template",
+                                &[
+                                    "outcome=ok".to_owned(),
+                                    format!(
+                                        "source={}",
+                                        match entry.source {
+                                            crate::templates::TemplateSource::Factory => "factory",
+                                            crate::templates::TemplateSource::User => "user",
+                                        }
+                                    ),
+                                    format!("style={}", entry.style),
+                                    format!("substyle={}", entry.substyle),
+                                    format!("name={}", entry.name),
+                                    format!("path={}", path.display()),
+                                    format!(
+                                        "tracks={}",
+                                        slint::Model::row_count(&ui.get_track_names())
+                                    ),
+                                ],
+                            ),
+                            true,
+                        ),
+                        Err(message) => (
+                            module_receipt(
+                                "new-from-template",
+                                &module_error_fields("open-template", &message),
+                            ),
+                            false,
+                        ),
+                    };
+                    if ok {
+                        close_startup_chooser(&ui);
+                    }
+                    apply_module_receipt(&ui, &receipt, ok);
+                    module_trace("new-from-template", started, &receipt);
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let entries_manage = std::sync::Arc::clone(&entries);
+        let roots_manage = roots.clone();
+        let search_manage = std::sync::Arc::clone(&search_query);
+        let scan_gen_del = std::sync::Arc::clone(&scan_gen);
+        ui.on_template_manage_delete(move |index| {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let entry = entries_manage
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entries
+                .get(usize::try_from(index).unwrap_or(usize::MAX))
+                .cloned();
+            let Some(entry) = entry else {
+                let receipt = module_receipt(
+                    "template-manage",
+                    &module_error_fields(
+                        "template-index",
+                        &format!("删除用户模板：选择器下标 {index} 不在当前清单里"),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "template-manage", started);
+                return;
+            };
+            let generation = scan_gen_del.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let entries_bg = std::sync::Arc::clone(&entries_manage);
+            let search_bg = std::sync::Arc::clone(&search_manage);
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_del);
+            let roots_bg = roots_manage.clone();
+            std::thread::spawn(move || {
+                let outcome = crate::templates::delete_user_template(&roots_bg.user, &entry)
+                    .map(|()| crate::templates::list_templates(&roots_bg));
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| match outcome {
+                    Ok(listing) => {
+                        if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) == generation {
+                            let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            apply_template_chooser_rows(&ui, &listing, &query);
+                            *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
+                        }
+                        ui.set_toast_message(
+                            format!("[模板] 已删除用户模板 `{}`", entry.name).into(),
+                        );
+                    }
+                    Err(message) => {
+                        let receipt = module_receipt(
+                            "template-manage",
+                            &module_error_fields("delete-template", &message),
+                        );
+                        finish_module_receipt(&ui, &receipt, false, "template-manage", started);
+                    }
+                });
+            });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let entries_manage = std::sync::Arc::clone(&entries);
+        let roots_manage = roots.clone();
+        let search_manage = std::sync::Arc::clone(&search_query);
+        let scan_gen_ren = std::sync::Arc::clone(&scan_gen);
+        ui.on_template_manage_rename(move |index, new_name| {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let entry = entries_manage
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entries
+                .get(usize::try_from(index).unwrap_or(usize::MAX))
+                .cloned();
+            let Some(entry) = entry else {
+                let receipt = module_receipt(
+                    "template-manage",
+                    &module_error_fields(
+                        "template-index",
+                        &format!("重命名用户模板：选择器下标 {index} 不在当前清单里"),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "template-manage", started);
+                return;
+            };
+            let generation = scan_gen_ren.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let entries_bg = std::sync::Arc::clone(&entries_manage);
+            let search_bg = std::sync::Arc::clone(&search_manage);
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_ren);
+            let roots_bg = roots_manage.clone();
+            let new_name_owned = new_name.to_string();
+            std::thread::spawn(move || {
+                let outcome =
+                    crate::templates::rename_user_template(&roots_bg.user, &entry, &new_name_owned)
+                        .map(|path| (path, crate::templates::list_templates(&roots_bg)));
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| match outcome {
+                    Ok((path, listing)) => {
+                        if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) == generation {
+                            let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            apply_template_chooser_rows(&ui, &listing, &query);
+                            *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
+                        }
+                        ui.set_toast_message(
+                            format!(
+                                "[模板] 已把用户模板 `{}` 改名为 `{}`（{}）",
+                                entry.name,
+                                path.file_stem()
+                                    .and_then(std::ffi::OsStr::to_str)
+                                    .unwrap_or("?"),
+                                path.display()
+                            )
+                            .into(),
+                        );
+                    }
+                    Err(message) => {
+                        let receipt = module_receipt(
+                            "template-manage",
+                            &module_error_fields("rename-template", &message),
+                        );
+                        finish_module_receipt(&ui, &receipt, false, "template-manage", started);
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let roots_save = roots.clone();
+        let last_open = std::sync::Arc::clone(&last_category);
+        let scan_gen_save = std::sync::Arc::clone(&scan_gen);
+        ui.on_save_as_template(move || {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let (style, substyle) = last_open.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            ui.set_template_save_hint("正在扫描已有分类…".into());
+            ui.set_template_save_style(style.into());
+            ui.set_template_save_substyle(substyle.into());
+            ui.set_template_save_name(String::new().into());
+            ui.set_template_save_error(String::new().into());
+            ui.set_template_save_exists(false);
+            ui.set_template_save_open(true);
+            ui.invoke_focus_template_save_dialog();
+            let generation = scan_gen_save.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let weak_bg = weak.clone();
+            let roots_bg = roots_save.clone();
+            let scan_gen_bg = std::sync::Arc::clone(&scan_gen_save);
+            std::thread::spawn(move || {
+                let outcome = crate::templates::ensure_user_template_root(&roots_bg.user)
+                    .map(|()| crate::templates::list_templates(&roots_bg));
+                let _ = weak_bg.upgrade_in_event_loop(move |ui| {
+                    if scan_gen_bg.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                        return;
+                    }
+                    match outcome {
+                        Ok(listing) => {
+                            let pairs = crate::templates::user_category_hint(&listing.entries);
+                            let scan_warning = if listing.diagnostics.is_empty() {
+                                String::new()
+                            } else {
+                                format!(
+                                    "模板扫描警告（{} 条诊断）：{}",
+                                    listing.diagnostics.len(),
+                                    listing.diagnostics.join("；")
+                                )
+                            };
+                            let hint = if pairs.is_empty() {
+                                "已有分类：无（填入的名字将新建分类）".to_owned()
+                            } else {
+                                format!("已有分类：{}", pairs.join("、"))
+                            };
+                            ui.set_template_save_hint(hint.into());
+                            ui.set_template_save_error(scan_warning.into());
+                        }
+                        Err(message) => {
+                            ui.set_template_save_open(false);
+                            let receipt = module_receipt(
+                                "save-as-template",
+                                &module_error_fields("template-dir", &message),
+                            );
+                            finish_module_receipt(
+                                &ui,
+                                &receipt,
+                                false,
+                                "save-as-template",
+                                started,
+                            );
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let port_confirm = live_port.clone();
+        let roots_confirm = roots.clone();
+        let last_confirm = std::sync::Arc::clone(&last_category);
+        let in_flight_confirm = std::sync::Arc::clone(&save_in_flight);
+        ui.on_confirm_save_as_template(move || {
+            let ui = upgrade_ui!(weak);
+            save_template_from_dialog(
+                &ui,
+                &port_confirm,
+                &roots_confirm.user,
+                &last_confirm,
+                &in_flight_confirm,
+                false,
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port_overwrite = live_port;
+        let roots_overwrite = roots;
+        let last_overwrite = last_category;
+        let in_flight_overwrite = save_in_flight;
+        ui.on_confirm_template_overwrite(move || {
+            let ui = upgrade_ui!(weak);
+            save_template_from_dialog(
+                &ui,
+                &port_overwrite,
+                &roots_overwrite.user,
+                &last_overwrite,
+                &in_flight_overwrite,
+                true,
+            );
+        });
+    }
+}
+
+/// 启动选择器的分类编码（与 `ui/dialogs/startup_chooser.slint`
+pub(super) const STARTUP_CATEGORY_NEW: i32 = 0;
+/// 「最近」分类编码。
+pub(super) const STARTUP_CATEGORY_RECENT: i32 = 1;
+/// 「演示工程」分类编码。
+pub(super) const STARTUP_CATEGORY_DEMOS: i32 = 2;
+/// 「工程模板」（工厂目录）分类编码。
+pub(super) const STARTUP_CATEGORY_FACTORY: i32 = 3;
+/// 「我的模板」（用户目录）分类编码。
+pub(super) const STARTUP_CATEGORY_USER: i32 = 4;
+
+/// 拍号分母的步进表（模型合法集 {1,2,4,8,16,32}，界面按下标步进）。
+pub(super) const STARTUP_TIME_DENOMINATORS: [u8; 6] = [1, 2, 4, 8, 16, 32];
+
+/// 后台演示扫描 → 界面的搬运上下文（线程本地：只有 UI 线程读它）。
+pub(super) struct DemoScanCtx {
+    pub(super) queue: std::sync::Arc<std::sync::Mutex<Vec<crate::startup_chooser::DemoScan>>>,
+    pub(super) data: Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    pub(super) search: Rc<RefCell<String>>,
+}
+
+thread_local! {
+    pub(super) static DEMO_SCAN_CTX: RefCell<Option<DemoScanCtx>> = const { RefCell::new(None) };
+}
+
+/// T-FIX-553：模板扫描的 UI 侧取件槽。工作线程只交 [`TemplateListing`]
+pub(super) struct TemplateScanCtx {
+    pub(super) queue: std::sync::Arc<std::sync::Mutex<Vec<crate::templates::TemplateListing>>>,
+    pub(super) data: Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    pub(super) search: Rc<RefCell<String>>,
+}
+
+thread_local! {
+    pub(super) static TEMPLATE_SCAN_CTX: RefCell<Option<TemplateScanCtx>> = const { RefCell::new(None) };
+}
+
+/// 把后台线程已经交回来的扫描结果搬进界面（没有结果 ⇒ `false`，不动界面）。
+pub(super) fn apply_pending_demo_scan(ui: &MainWindow) -> bool {
+    let scanned = DEMO_SCAN_CTX.with(|slot| {
+        let borrowed = slot.borrow();
+        let ctx = borrowed.as_ref()?;
+        match ctx.queue.lock() {
+            Ok(mut queue) => queue
+                .pop()
+                .map(|scan| (scan, Rc::clone(&ctx.data), Rc::clone(&ctx.search))),
+            Err(_) => None,
+        }
+    });
+    let Some((scan, data, search)) = scanned else {
+        return false;
+    };
+    {
+        let mut borrowed = data.borrow_mut();
+        crate::startup_chooser::apply_scanned_demos(&mut borrowed, scan);
+        resolve_demo_cover_states(&mut borrowed);
+        if let Some(first) = borrowed.blocked_demos.first() {
+            let message = format!(
+                "{} 条演示未进清单；首条 `{}`: {}",
+                borrowed.blocked_demos.len(),
+                first.path.display(),
+                first.reason
+            );
+            let receipt = module_receipt(
+                "startup-chooser",
+                &module_error_fields("demo-scan", &message),
+            );
+            module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        }
+    }
+    let error_texts: Vec<slint::SharedString> = data
+        .borrow()
+        .blocked_demos
+        .iter()
+        .map(|blocked| format!("{} · {}", blocked.reason, blocked.path.display()).into())
+        .collect();
+    ui.set_startup_errors(ModelRc::new(VecModel::from(error_texts)));
+    let warning_texts: Vec<slint::SharedString> = data
+        .borrow()
+        .warnings
+        .iter()
+        .cloned()
+        .map(slint::SharedString::from)
+        .collect();
+    ui.set_startup_warnings(ModelRc::new(VecModel::from(warning_texts)));
+    if ui.get_startup_category() == STARTUP_CATEGORY_DEMOS {
+        apply_startup_category(ui, &data.borrow(), STARTUP_CATEGORY_DEMOS, &search.borrow());
+    }
+    true
+}
+
+/// 判据用：手动把一次后台扫描结果搬进界面（无事件循环的集成测试里代替心跳）。
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn poll_startup_demo_scan_for_test(ui: &MainWindow) -> bool {
+    apply_pending_demo_scan(ui)
+}
+
+/// 把后台模板扫描结果搬进界面（生产由 100 ms 心跳调用，判据手动排空）。
+pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
+    let scanned = TEMPLATE_SCAN_CTX.with(|slot| {
+        let borrowed = slot.borrow();
+        let ctx = borrowed.as_ref()?;
+        match ctx.queue.lock() {
+            Ok(mut queue) => queue
+                .pop()
+                .map(|listing| (listing, Rc::clone(&ctx.data), Rc::clone(&ctx.search))),
+            Err(_) => None,
+        }
+    });
+    let Some((listing, data, search)) = scanned else {
+        return false;
+    };
+    let entries = listing.entries.len();
+    let warnings = listing.diagnostics.len();
+    let first_warning = listing.diagnostics.first().cloned();
+    {
+        let mut borrowed = data.borrow_mut();
+        borrowed.templates = listing.entries;
+        borrowed.template_diagnostics = listing.diagnostics;
+    }
+    ui.set_startup_scan_in_flight(false);
+    if let Some(first) = first_warning {
+        let message = format!(
+            "模板扫描完成：{entries} 条，{warnings} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+        );
+        let receipt = module_receipt(
+            "startup-chooser",
+            &module_error_fields("template-scan", &format!("{message}；首条 {first}")),
+        );
+        module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        ui.set_startup_scan_status(message.into());
+        ui.set_startup_scan_warning(true);
+    } else {
+        let message = format!("模板扫描完成：{entries} 条");
+        let receipt = module_receipt(
+            "startup-chooser",
+            &["outcome=ok".to_owned(), format!("templates={entries}")],
+        );
+        module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        ui.set_startup_scan_status(message.into());
+        ui.set_startup_scan_warning(false);
+    }
+    let category = ui.get_startup_category();
+    if category == STARTUP_CATEGORY_FACTORY || category == STARTUP_CATEGORY_USER {
+        apply_startup_category(ui, &data.borrow(), category, &search.borrow());
+    }
+    true
+}
+
+/// 判据用：手动把一次后台模板扫描结果搬进界面（无事件循环的集成测试里
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn poll_startup_template_scan_for_test(ui: &MainWindow) -> bool {
+    apply_pending_template_scan(ui)
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static DEMO_COVER_STAMP_READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+thread_local! {
+    /// 封面解码缓存：路径 ⇒ (mtime 纳秒, 已解码图像)。
+    pub(super) static DEMO_COVER_CACHE: RefCell<std::collections::HashMap<std::path::PathBuf, (u64, slint::Image)>> =
+        RefCell::new(std::collections::HashMap::new());
+    /// 本次启动首次解析时冻结的封面 mtime 快照：搜索与分类切换不再碰文件系统。
+    pub(super) static DEMO_COVER_STAMPS: RefCell<std::collections::HashMap<std::path::PathBuf, u64>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    pub(super) static DEMO_COVER_DECODES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// 判据用：本线程累计的**真实**封面解码次数（缓存命中不计）。
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn demo_cover_decode_count_for_test() -> u64 {
+    DEMO_COVER_DECODES.with(std::cell::Cell::get)
+}
+
+/// 判据用：把封面解码计数清零（每条判据开头调一次）。
+#[cfg(any(test, feature = "test-support"))]
+pub fn reset_demo_cover_decode_count_for_test() {
+    DEMO_COVER_DECODES.with(|count| count.set(0));
+}
+
+pub(super) fn demo_cover_stamp(path: &std::path::Path) -> u64 {
+    #[cfg(test)]
+    DEMO_COVER_STAMP_READS.with(|reads| reads.set(reads.get() + 1));
+    std::fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+/// 首次见到某封面时记录 mtime，此后只读快照；同一次启动内文件改动不再触发逐键探测。
+pub(super) fn demo_cover_stamp_snapshot(path: &std::path::Path) -> u64 {
+    DEMO_COVER_STAMPS.with(|stamps| {
+        if let Some(stamp) = stamps.borrow().get(path).copied() {
+            return stamp;
+        }
+        let stamp = demo_cover_stamp(path);
+        stamps.borrow_mut().insert(path.to_path_buf(), stamp);
+        stamp
+    })
+}
+
+pub(super) fn demo_cover_image(path: &std::path::Path) -> Result<slint::Image, String> {
+    let stamp = demo_cover_stamp_snapshot(path);
+    if let Some((cached_stamp, image)) =
+        DEMO_COVER_CACHE.with(|cache| cache.borrow().get(path).cloned())
+        && cached_stamp == stamp
+    {
+        return Ok(image);
+    }
+    let image = slint::Image::load_from_path(path).map_err(|error| error.to_string())?;
+    #[cfg(any(test, feature = "test-support"))]
+    DEMO_COVER_DECODES.with(|count| count.set(count.get() + 1));
+    DEMO_COVER_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 64 {
+            cache.clear();
+        }
+        cache.insert(path.to_path_buf(), (stamp, image.clone()));
+    });
+    Ok(image)
+}
+
+thread_local! {
+    /// 本次重灌前刚解码成功的封面（路径 ⇒ 图像）。`resolve_demo_cover_states`
+    pub(super) static DEMO_COVER_IMAGES: RefCell<std::collections::HashMap<std::path::PathBuf, slint::Image>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+/// 把「封面解码成功 / 失败」落进数据本身（T-FIX-541）：成功 ⇒ 图像进
+pub(super) fn resolve_demo_cover_states(data: &mut crate::startup_chooser::ChooserData) {
+    use crate::startup_chooser::DemoCover;
+    DEMO_COVER_IMAGES.with(|images| images.borrow_mut().clear());
+    for entry in &mut data.demos {
+        let DemoCover::Ready(path) = &entry.cover else {
+            continue;
+        };
+        let path = path.clone();
+        match demo_cover_image(&path) {
+            Ok(image) => {
+                DEMO_COVER_IMAGES.with(|images| {
+                    images.borrow_mut().insert(path, image);
+                });
+            }
+            Err(error) => {
+                let message = format!("演示封面 `{}` 加载失败: {error}", path.display());
+                eprintln!("startup-chooser: {message}");
+                let receipt = module_receipt(
+                    "startup-chooser",
+                    &module_error_fields("cover-load", &message),
+                );
+                module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+                entry.cover = DemoCover::Failed {
+                    path,
+                    reason: error.to_string(),
+                };
+            }
+        }
+    }
+}
+
+/// ⭐ T-FIX-1097：把一条演示条目的下载态写进下载条三格（唯一写者口径）。
+pub(super) fn apply_demo_download_panel(ui: &MainWindow, entry: Option<&crate::startup_chooser::DemoEntry>) {
+    let download = entry.and_then(|entry| entry.download.as_ref());
+    ui.set_startup_demo_download_state(
+        download.map_or(0, crate::startup_chooser::DemoDownloadState::code),
+    );
+    ui.set_startup_demo_download_progress(
+        download
+            .map_or_else(String::new, |state| state.progress_text())
+            .into(),
+    );
+    ui.set_startup_demo_download_title(
+        entry
+            .map_or_else(String::new, |entry| entry.title.clone())
+            .into(),
+    );
+}
+
+/// 分类重建后是否保留选中项（T-FIX-1097 返工）。
+#[must_use]
+pub(super) fn startup_selection_survives_rebuild(previous_category: i32, category: i32, chosen: bool) -> bool {
+    previous_category == category && chosen
+}
+
+/// 把某个分类的行模型写进窗口（行构造的纯逻辑在
+pub(super) fn apply_startup_category(
+    ui: &MainWindow,
+    data: &crate::startup_chooser::ChooserData,
+    category: i32,
+    query: &str,
+) {
+    // 每个分类只展示自己的扫描警告：演示读取警告进演示页，模板诊断进模板页，
+    // 「最近」和「新建」不背别的分类的警告。
+    let warnings: Vec<slint::SharedString> = match category {
+        STARTUP_CATEGORY_DEMOS => data.warnings.iter().cloned().map(Into::into).collect(),
+        STARTUP_CATEGORY_FACTORY | STARTUP_CATEGORY_USER => data
+            .template_diagnostics
+            .iter()
+            .cloned()
+            .map(Into::into)
+            .collect(),
+        _ => Vec::new(),
+    };
+    ui.set_startup_warnings(ModelRc::new(VecModel::from(warnings)));
+    let lang = current_language();
+    let rows = match category {
+        STARTUP_CATEGORY_RECENT => crate::startup_chooser::recent_rows_matching(
+            &data.recent,
+            lang,
+            yeban_model::project::now_unix_ms(),
+            query,
+        ),
+        STARTUP_CATEGORY_DEMOS => crate::startup_chooser::demo_rows_matching_with_blocked(
+            &data.demos,
+            &data.blocked_demos,
+            data.demos_loading,
+            lang,
+            query,
+        ),
+        STARTUP_CATEGORY_FACTORY => crate::startup_chooser::template_rows_matching(
+            &data.templates,
+            crate::templates::TemplateSource::Factory,
+            lang,
+            query,
+        ),
+        STARTUP_CATEGORY_USER => crate::startup_chooser::template_rows_matching(
+            &data.templates,
+            crate::templates::TemplateSource::User,
+            lang,
+            query,
+        ),
+        _ => Vec::new(),
+    };
+    let model: Vec<crate::ui::StartupChooserRow> = rows
+        .iter()
+        .map(|row| {
+            let cover = match &row.cover {
+                Some(path) => DEMO_COVER_IMAGES.with(|images| images.borrow().get(path).cloned()),
+                None => None,
+            };
+            let has_cover = cover.is_some();
+            let cover = cover.unwrap_or_default();
+            crate::ui::StartupChooserRow {
+                kind: row.kind.code(),
+                label: row.label.clone().into(),
+                detail: row.detail.clone().into(),
+                genre: row.genre.clone().into(),
+                bpm_label: row.bpm_label.clone().into(),
+                size_label: row.size_label.clone().into(),
+                details: row.details.clone().into(),
+                detail_rows: ModelRc::new(VecModel::from(
+                    row.detail_rows
+                        .iter()
+                        .map(|detail_row| crate::ui::StartupChooserDetailRow {
+                            label: detail_row.label.clone().into(),
+                            value: detail_row.value.clone().into(),
+                        })
+                        .collect::<Vec<_>>(),
+                )),
+                details_height: row.details_height_px as f32,
+                details_height_compact: row.details_height_compact_px as f32,
+                details_enabled: row.details_available,
+                entry_index: row.entry_index.map(|index| index as i32).unwrap_or(-1),
+                enabled: row.enabled,
+                has_cover,
+                cover,
+                cover_tint: demo_cover_tint(&row.label),
+                cover_initial: demo_cover_initial(&row.label).into(),
+                cover_error: row.cover_error.clone().unwrap_or_default().into(),
+                download_state: row
+                    .download
+                    .as_ref()
+                    .map_or(0, crate::startup_chooser::DemoDownloadState::code),
+                download_progress: row
+                    .download
+                    .as_ref()
+                    .map_or_else(String::new, |state| state.progress_text())
+                    .into(),
+            }
+        })
+        .collect();
+    ui.set_startup_rows(ModelRc::new(VecModel::from(model)));
+    ui.set_startup_hidden_rows(0);
+    let previous_category = ui.get_startup_category();
+    ui.set_startup_category(category);
+    let selected = ui.get_startup_selected_entry();
+    let chosen = rows
+        .iter()
+        .find(|row| row.entry_index == Some(usize::try_from(selected).unwrap_or(usize::MAX)));
+    let chosen_entry = chosen
+        .and_then(|row| row.entry_index)
+        .and_then(|index| data.demos.get(index));
+    apply_demo_download_panel(ui, chosen_entry);
+    if !startup_selection_survives_rebuild(previous_category, category, chosen.is_some()) {
+        ui.set_startup_selected_entry(-1);
+    }
+    ui.set_startup_empty_selected(false);
+}
+
+/// 速度文本的规范写法（整数不带小数尾巴，其余一位小数）。
+pub(super) fn format_startup_bpm(bpm: f64) -> String {
+    if bpm.fract().abs() < f64::EPSILON {
+        format!("{bpm:.0}")
+    } else {
+        format!("{bpm:.1}")
+    }
+}
+
+/// T-FIX-951：工作线程交给 UI 线程的一条 demo 下载事件。
+#[derive(Debug, Clone)]
+pub(super) struct DemoDownloadUiEvent {
+    pub(super) entry_index: usize,
+    pub(super) event: crate::demo_download::DownloadEvent,
+}
+
+/// T-FIX-951：在 UI 线程把一条下载事件落进演示卡片与常驻回执。
+pub(super) fn apply_demo_download_event(
+    ui: &MainWindow,
+    data: &Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    search: &Rc<RefCell<String>>,
+    flags: &Rc<RefCell<std::collections::HashMap<usize, crate::demo_download::CancelFlag>>>,
+    open_after_download: &Rc<RefCell<Option<usize>>>,
+    incoming: DemoDownloadUiEvent,
+) {
+    use crate::demo_download::DownloadEvent;
+    use crate::startup_chooser::DemoDownloadState;
+
+    let started = std::time::Instant::now();
+    let entry_index = incoming.entry_index;
+    let demo_title = data
+        .borrow()
+        .demos
+        .get(entry_index)
+        .map_or_else(String::new, |entry| entry.title.clone());
+    let mut finished_size = None;
+    let (state, terminal_fields): (DemoDownloadState, Option<Vec<String>>) = match incoming.event {
+        DownloadEvent::Progress { received, total } => {
+            (DemoDownloadState::Downloading { received, total }, None)
+        }
+        DownloadEvent::Finished(path) => {
+            finished_size = std::fs::metadata(&path).ok().map(|metadata| metadata.len());
+            (
+                DemoDownloadState::Downloaded,
+                Some(vec![
+                    "outcome=ok".to_owned(),
+                    format!("path={}", path.display()),
+                    "demo-download=finished".to_owned(),
+                ]),
+            )
+        }
+        DownloadEvent::Failed(message) => (
+            DemoDownloadState::Failed(message.clone()),
+            Some(module_error_fields("demo-download", &message)),
+        ),
+        DownloadEvent::Cancelled => {
+            // 取消保留 .part（T-FIX-2016164）：回执须如实写断点已保留，不再写 no-part-file。
+            let kept = match data
+                .borrow()
+                .demos
+                .get(entry_index)
+                .and_then(|entry| entry.download.as_ref())
+            {
+                Some(DemoDownloadState::Downloading { received, .. }) => *received,
+                _ => 0,
+            };
+            (
+                DemoDownloadState::NotDownloaded,
+                Some(vec![
+                    "outcome=cancelled".to_owned(),
+                    format!("demo-download=part-kept-bytes={kept}"),
+                ]),
+            )
+        }
+    };
+    let progress = match &state {
+        DemoDownloadState::Downloading { received, total } => Some((*received, *total)),
+        _ => None,
+    };
+    {
+        let mut guard = data.borrow_mut();
+        let Some(entry) = guard.demos.get_mut(entry_index) else {
+            let message = format!("下载回执指向不存在的演示条目 #{entry_index}");
+            let receipt = module_receipt(
+                "startup-chooser",
+                &module_error_fields("demo-download", &message),
+            );
+            finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
+            return;
+        };
+        entry.download = Some(state);
+        if let Some(size) = finished_size {
+            entry.size_bytes = Some(size);
+        }
+    }
+    if let Some((received, total)) = progress {
+        let (receipt, human) = demo_download_in_progress_status(&demo_title, received, total);
+        if ui.get_module_status_text().as_str() != human {
+            ui.set_module_status(receipt.into());
+            ui.set_module_status_text(human.into());
+            ui.set_module_status_succeeded(true);
+        }
+    }
+    if terminal_fields.is_some() {
+        flags.borrow_mut().remove(&entry_index);
+    }
+    let selected = ui.get_startup_selected_entry();
+    apply_startup_category(
+        ui,
+        &data.borrow(),
+        ui.get_startup_category(),
+        &search.borrow(),
+    );
+    ui.set_startup_selected_entry(selected);
+    if let Some(fields) = terminal_fields {
+        let ok = fields.iter().any(|field| field == "outcome=ok");
+        if !ok && open_after_download.borrow().as_ref() == Some(&entry_index) {
+            *open_after_download.borrow_mut() = None;
+        }
+        let receipt = module_receipt("startup-chooser", &fields);
+        apply_module_receipt(ui, &receipt, ok);
+        module_trace("startup-chooser", started, &receipt);
+        if crate::startup_chooser::download_settles_open(
+            *open_after_download.borrow(),
+            entry_index,
+            ok,
+        ) {
+            *open_after_download.borrow_mut() = None;
+            ui.set_startup_open_status("demo 已下载，正在打开…".into());
+            ui.invoke_startup_entry_activated(entry_index as i32);
+        }
+    }
+}
+
+/// T-FIX-2016003：把下载队列里的事件一次性排空。UI 线程回调与心跳定时器共用，
+/// 避免工作线程的唤醒失败时失败态永远停在“下载中”。
+pub(super) fn drain_demo_download_events(
+    ui: &MainWindow,
+    data: &Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    search: &Rc<RefCell<String>>,
+    flags: &Rc<RefCell<std::collections::HashMap<usize, crate::demo_download::CancelFlag>>>,
+    open_after_download: &Rc<RefCell<Option<usize>>>,
+    events: &std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoDownloadUiEvent>>>,
+) {
+    let batch: Vec<DemoDownloadUiEvent> = {
+        let mut queue = events.lock().unwrap_or_else(|error| error.into_inner());
+        queue.drain(..).collect()
+    };
+    for event in batch {
+        apply_demo_download_event(ui, data, search, flags, open_after_download, event);
+    }
+}
+
+/// T-FIX-2016003：下载在飞时由 16 ms 主心跳驱动排空；下载结束（flags 空）即停。
+/// 工作线程仍会尝试 `upgrade_in_event_loop`，这里只是保证失败/进度一定有 UI 出口。
+pub(super) fn start_demo_download_drain_timer(
+    ui: &MainWindow,
+    data: Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    search: Rc<RefCell<String>>,
+    flags: Rc<RefCell<std::collections::HashMap<usize, crate::demo_download::CancelFlag>>>,
+    open_after_download: Rc<RefCell<Option<usize>>>,
+    events: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoDownloadUiEvent>>>,
+    timer: &Rc<crate::ui_scheduler::UiTimer>,
+) {
+    let weak = ui.as_weak();
+    let timer_weak = Rc::downgrade(timer);
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                if let Some(timer) = timer_weak.upgrade() {
+                    timer.stop();
+                }
+                return;
+            };
+            drain_demo_download_events(&ui, &data, &search, &flags, &open_after_download, &events);
+            if flags.borrow().is_empty()
+                && let Some(timer) = timer_weak.upgrade()
+            {
+                timer.stop();
+            }
+        },
+    );
+}
+
+/// demo 打开预检的结果：立即打开了工程，还是留驻启动器等待缺音源补装。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DemoOpenOutcome {
+    Opened,
+    DownloadingSounds,
+}
+
+/// ⭐ T-FIX-2005006：demo 工程打开前补装音源时，工作线程交回 UI 线程的一条事件。
+#[derive(Debug, Clone)]
+pub(super) enum DemoSoundEvent {
+    /// 当前包已下字节（`total` 未知时只报已下）。
+    Progress {
+        pack_index: usize,
+        received: u64,
+        total: Option<u64>,
+    },
+    /// 下载完成后的本地安装阶段（T-FIX-2015989）。
+    Install {
+        pack_index: usize,
+        progress: crate::sound_library::InstallProgress,
+    },
+    /// 全部音源包已装完，工作线程正在后台预解码 SFZ 采样。
+    Prewarming,
+    /// 当前包装好了，可以进下一件。
+    PackDone { pack_index: usize },
+    /// 网络读超时 / 连接中断（`.part` 已保留，面板留在原地可重试续传）。
+    Retryable { message: String },
+    /// 下载 / 安装失败（响亮，不许静默跳过）。
+    Failed(String),
+    /// 用户取消（`.part` 已由下载腿清理，不留半成品）。
+    Cancelled,
+}
+
+/// 一件「工程已就位、等音源下完再打开」的挂起请求。
+pub(super) struct DemoPendingOpen {
+    pub(super) label: String,
+    pub(super) archive: Option<yeban_model::container::ProjectArchive>,
+    pub(super) project_dir: Option<std::path::PathBuf>,
+    pub(super) source_path: Option<std::path::PathBuf>,
+    pub(super) prewarmed: Option<crate::engine_host::PrewarmedProjectAssets>,
+    pub(super) packs: Vec<crate::demo_sounds::NeededPack>,
+    pub(super) next: usize,
+}
+
+/// 下载速率读数（滑动窗口；ETA 由剩余字节 / 速率算，⛔ 不编百分比）。
+#[derive(Default)]
+pub(super) struct DemoProgressMeter {
+    pub(super) last: Option<(std::time::Instant, u64)>,
+    pub(super) bytes_per_sec: Option<u64>,
+}
+
+impl DemoProgressMeter {
+    pub(super) fn reset(&mut self) {
+        self.last = None;
+        self.bytes_per_sec = None;
+    }
+
+    pub(super) fn observe(&mut self, received: u64) -> Option<u64> {
+        let now = std::time::Instant::now();
+        if let Some((at, bytes)) = self.last {
+            if received < bytes {
+                self.last = Some((now, received));
+                self.bytes_per_sec = None;
+                return None;
+            }
+            let elapsed = now.duration_since(at).as_secs_f64();
+            if elapsed >= 0.25 {
+                let instantaneous = ((received - bytes) as f64 / elapsed) as u64;
+                self.bytes_per_sec = Some(match self.bytes_per_sec {
+                    Some(previous) => {
+                        (previous.saturating_mul(3).saturating_add(instantaneous)) / 4
+                    }
+                    None => instantaneous,
+                });
+                self.last = Some((now, received));
+            }
+        } else {
+            self.last = Some((now, received));
+        }
+        self.bytes_per_sec
+    }
+}
+
+/// 音源补装的共享状态（UI 线程持有；工作线程只碰队列、预热槽与控制句柄）。
+pub(super) struct DemoSoundWire {
+    pub(super) pending: Rc<RefCell<Option<DemoPendingOpen>>>,
+    /// 当前包的取消句柄（跨线程）；无下载在跑时为 `None`。
+    pub(super) control: Rc<RefCell<Option<crate::sound_library::DownloadControl>>>,
+    pub(super) events: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoSoundEvent>>>,
+    pub(super) prewarmed: std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
+    pub(super) catalog: Rc<Vec<crate::builtin_sounds::BuiltinSound>>,
+    pub(super) roots: crate::sound_library::SoundRoots,
+    pub(super) progress_meter: std::cell::RefCell<DemoProgressMeter>,
+}
+
+/// 懒建 [`DemoSoundWire`]：清单 8.7 MB，没点 demo 就不该付解析成本（demo 路径已在后台预热进 OnceLock）。
+pub(super) fn demo_sound_wire(
+    cell: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
+) -> Result<Rc<DemoSoundWire>, String> {
+    if let Some(wire) = cell.borrow().clone() {
+        return Ok(wire);
+    }
+    let catalog = crate::builtin_sounds::load_builtin_sounds()
+        .map_err(|reason| format!("内置音源清单读不出来（{}）", reason.trim()))?;
+    let wire = Rc::new(DemoSoundWire {
+        pending: Rc::new(RefCell::new(None)),
+        control: Rc::new(RefCell::new(None)),
+        events: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
+        prewarmed: std::sync::Arc::new(std::sync::Mutex::new(None)),
+        catalog: Rc::new(catalog),
+        roots: crate::sound_library::SoundRoots::production(),
+        progress_meter: std::cell::RefCell::new(DemoProgressMeter::default()),
+    });
+    *cell.borrow_mut() = Some(Rc::clone(&wire));
+    Ok(wire)
+}
+
+/// 把「当前第几件」写成面板上的进度行（第几件 / 包名 / 已下 / 总量）。
+pub(super) fn demo_sound_progress_line(
+    wire: &DemoSoundWire,
+    pack_index: usize,
+    received: u64,
+    total: Option<u64>,
+) -> String {
+    let rate = wire.progress_meter.borrow_mut().observe(received);
+    let pending = wire.pending.borrow();
+    let pending = some_or_return!(pending.as_ref(), String::new());
+    let pack = some_or_return!(pending.packs.get(pack_index), String::new());
+    let total = total.or(Some(pack.bytes).filter(|bytes| *bytes > 0));
+    let eta = total.filter(|total| *total > received).and_then(|total| {
+        rate.filter(|rate| *rate > 0)
+            .map(|rate| (total - received) / rate)
+    });
+    crate::demo_sounds::progress_text(
+        current_language(),
+        pack_index + 1,
+        pending.packs.len(),
+        &pack.name,
+        crate::demo_sounds::DownloadReadout {
+            received,
+            total,
+            bytes_per_sec: rate,
+            eta_secs: eta,
+        },
+    )
+}
+
+/// 安装阶段的进度行（T-FIX-2015989）：阶段 + 计数在前，包名在后。
+pub(super) fn demo_sound_install_line(
+    wire: &DemoSoundWire,
+    pack_index: usize,
+    progress: crate::sound_library::InstallProgress,
+) -> String {
+    let pending = wire.pending.borrow();
+    let pending = some_or_return!(pending.as_ref(), String::new());
+    let pack = some_or_return!(pending.packs.get(pack_index), String::new());
+    crate::demo_sounds::install_text(
+        current_language(),
+        pack_index + 1,
+        pending.packs.len(),
+        &pack.name,
+        progress,
+    )
+}
+
+/// 起下一件（或发现全部完成时请求排空去收尾）。
+pub(super) fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
+    let (index, pack, control, final_prewarm) = {
+        let pending = wire.pending.borrow();
+        let pending = some_or_return!(pending.as_ref());
+        let Some(pack) = pending.packs.get(pending.next).cloned() else {
+            ui.invoke_startup_demo_sound_drain_requested();
+            return;
+        };
+        let is_last = pending.next + 1 >= pending.packs.len();
+        let final_prewarm = if is_last {
+            pending.archive.as_ref().map(|archive| {
+                let (engine_hz, specs) =
+                    crate::engine_host::EngineHost::extract_sfz_prewarm_specs(&archive.project);
+                (engine_hz, specs, pending.project_dir.clone())
+            })
+        } else {
+            None
+        };
+        (
+            pending.next,
+            pack,
+            crate::sound_library::DownloadControl::new(),
+            final_prewarm,
+        )
+    };
+    if crate::builtin_sounds::is_installed(&wire.roots, &pack.id) {
+        // 「重试」会把 next 归零；前面已经装好的包必须跳过，
+        // 否则 prepare_builtin_pack 会以「已经装过了」失败，重试反而打不开。
+        if let Some(pending) = wire.pending.borrow_mut().as_mut() {
+            pending.next = pending.next.saturating_add(1);
+        }
+        demo_sound_start_next(ui, wire);
+        return;
+    }
+    let Some(sound) = wire.catalog.iter().find(|s| s.id == pack.id).cloned() else {
+        wire.events
+            .lock()
+            .expect("demo sound queue poisoned")
+            .push_back(DemoSoundEvent::Failed(format!(
+                "内置音源清单里找不到「{}」（{}），无法继续自动下载",
+                pack.name, pack.id
+            )));
+        ui.invoke_startup_demo_sound_drain_requested();
+        return;
+    };
+    *wire.control.borrow_mut() = Some(control.clone());
+    if let Ok(mut slot) = wire.prewarmed.lock() {
+        *slot = None;
+    }
+    ui.set_startup_demo_sound_failed(false);
+    ui.set_startup_demo_sound_error("".into());
+    wire.progress_meter.borrow_mut().reset();
+    ui.set_startup_demo_sound_progress(demo_sound_progress_line(wire, index, 0, None).into());
+
+    let roots = wire.roots.clone();
+    let events = std::sync::Arc::clone(&wire.events);
+    let prewarmed_slot = std::sync::Arc::clone(&wire.prewarmed);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut notes = crate::sound_library::DownloadNotes::default();
+        let mut last_reported = 0u64;
+        let mut last_install_kind = None;
+        let mut last_install_at = std::time::Instant::now();
+        let result = crate::builtin_sounds::download_builtin_controlled_with(
+            &sound,
+            &roots,
+            &control,
+            &mut notes,
+            &mut |received, total| {
+                let at_end = total.is_some_and(|total| received >= total);
+                if received == 0 || at_end || received.saturating_sub(last_reported) >= 128 * 1024 {
+                    last_reported = received;
+                    if let Ok(mut queue) = events.lock() {
+                        queue.push_back(DemoSoundEvent::Progress {
+                            pack_index: index,
+                            received,
+                            total,
+                        });
+                    }
+                    let _ = weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_startup_demo_sound_drain_requested();
+                    });
+                }
+            },
+            &mut |progress| {
+                let kind = progress.kind();
+                if last_install_kind != Some(kind)
+                    || last_install_at.elapsed() >= std::time::Duration::from_millis(250)
+                {
+                    last_install_kind = Some(kind);
+                    last_install_at = std::time::Instant::now();
+                    if let Ok(mut queue) = events.lock() {
+                        queue.push_back(DemoSoundEvent::Install {
+                            pack_index: index,
+                            progress,
+                        });
+                    }
+                    let _ = weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_startup_demo_sound_drain_requested();
+                    });
+                }
+            },
+        );
+        let event = match result {
+            Ok(_) => {
+                if let Some((engine_hz, specs, project_dir)) = final_prewarm
+                    && !specs.is_empty()
+                {
+                    if let Ok(mut queue) = events.lock() {
+                        queue.push_back(DemoSoundEvent::Prewarming);
+                    }
+                    let _ = weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_startup_demo_sound_drain_requested();
+                    });
+                    let prewarmed = crate::engine_host::EngineHost::prewarm_sfz_specs(
+                        &specs,
+                        engine_hz,
+                        project_dir.as_deref(),
+                        &|| control.signal() == crate::sound_library::DownloadSignal::Cancel,
+                    );
+                    if control.signal() == crate::sound_library::DownloadSignal::Cancel {
+                        DemoSoundEvent::Cancelled
+                    } else {
+                        if let Ok(mut slot) = prewarmed_slot.lock() {
+                            *slot = Some(prewarmed);
+                        }
+                        DemoSoundEvent::PackDone { pack_index: index }
+                    }
+                } else {
+                    DemoSoundEvent::PackDone { pack_index: index }
+                }
+            }
+            Err(crate::sound_library::SoundError::Cancelled) => DemoSoundEvent::Cancelled,
+            Err(error @ crate::sound_library::SoundError::Download(_)) => {
+                DemoSoundEvent::Retryable {
+                    message: error.message(),
+                }
+            }
+            Err(error) => DemoSoundEvent::Failed(error.message()),
+        };
+        if let Ok(mut queue) = events.lock() {
+            queue.push_back(event);
+        }
+        let _ = weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_startup_demo_sound_drain_requested();
+        });
+    });
+}
+
+/// 打开一份挂起的 demo 归档（成功 / 手动两条腿共用）。
+pub(super) fn demo_sound_open_pending(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    pending: DemoPendingOpen,
+) -> Result<(), String> {
+    let archive = some_or_return!(
+        pending.archive,
+        Err("这次打开的归档已经被取走，无法再次打开".to_owned())
+    );
+    untitled
+        .open_archive_runtime(
+            ui,
+            &pending.label,
+            archive,
+            pending.project_dir.as_deref(),
+            pending.source_path.as_deref(),
+        )
+        .map(|_| ())
+}
+
+/// 写一条 `startup-chooser` 回执（成功 / 失败都走同一个通道）。
+pub(super) fn demo_sound_receipt(ui: &MainWindow, started: std::time::Instant, fields: &[String], ok: bool) {
+    let receipt = module_receipt("startup-chooser", fields);
+    apply_module_receipt(ui, &receipt, ok);
+    module_trace("startup-chooser", started, &receipt);
+}
+
+/// ⭐ T-FIX-2005006：demo 打开前的音源预检。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn open_demo_with_sound_precheck(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    cell: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
+    label: String,
+    archive: yeban_model::container::ProjectArchive,
+    project_dir: Option<std::path::PathBuf>,
+    source_path: Option<std::path::PathBuf>,
+    prewarmed: Option<crate::engine_host::PrewarmedProjectAssets>,
+) -> Result<DemoOpenOutcome, String> {
+    let started = std::time::Instant::now();
+    let wire = match demo_sound_wire(cell) {
+        Ok(wire) => wire,
+        Err(reason) => {
+            if let Some(prewarmed) = prewarmed {
+                untitled.install_prewarmed_assets(prewarmed);
+            }
+            untitled.open_archive_runtime(
+                ui,
+                &label,
+                archive,
+                project_dir.as_deref(),
+                source_path.as_deref(),
+            )?;
+            close_startup_chooser(ui);
+            let fields = vec![
+                "outcome=degraded".to_owned(),
+                "via=demo".to_owned(),
+                format!("source={label}"),
+                format!("demo-sound-download=unavailable reason={reason}"),
+                // T-FIX-2016008：此前无 message，失败条无对象；补上原因。
+                format!(
+                    "message=\"演示音源不可用：{}，工程仍会打开\"",
+                    reason.replace('"', "'").replace('\n', " ")
+                ),
+            ];
+            demo_sound_receipt(ui, started, &fields, false);
+            return Ok(DemoOpenOutcome::Opened);
+        }
+    };
+    let packs = crate::demo_sounds::plan_for_project(
+        &archive.project,
+        project_dir.as_deref(),
+        &wire.catalog,
+        &wire.roots,
+    );
+    if packs.is_empty() {
+        if let Some(prewarmed) = prewarmed {
+            untitled.install_prewarmed_assets(prewarmed);
+        }
+        untitled.open_archive_runtime(
+            ui,
+            &label,
+            archive,
+            project_dir.as_deref(),
+            source_path.as_deref(),
+        )?;
+        close_startup_chooser(ui);
+        let fields = vec![
+            "outcome=ok".to_owned(),
+            "via=demo".to_owned(),
+            format!("source={label}"),
+            "demo-sound-download=not-needed".to_owned(),
+            format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+        ];
+        demo_sound_receipt(ui, started, &fields, true);
+        return Ok(DemoOpenOutcome::Opened);
+    }
+    let pack_count = packs.len();
+    let known_bytes: u64 = packs.iter().map(|pack| pack.bytes).sum();
+    let unknown_bytes = packs.iter().filter(|pack| pack.bytes == 0).count();
+    *wire.pending.borrow_mut() = Some(DemoPendingOpen {
+        label: label.clone(),
+        archive: Some(archive),
+        project_dir,
+        source_path,
+        prewarmed,
+        packs,
+        next: 0,
+    });
+    ui.set_startup_demo_confirm_open(false);
+    ui.set_startup_demo_sound_failed(false);
+    ui.set_startup_demo_sound_error("".into());
+    ui.set_startup_demo_sound_open(true);
+    demo_sound_start_next(ui, &wire);
+    let fields = vec![
+        "outcome=ok".to_owned(),
+        "via=demo".to_owned(),
+        "demo-sound-download=started".to_owned(),
+        format!("packs={pack_count}"),
+        format!("bytes_known={known_bytes}"),
+        format!("bytes_unknown={unknown_bytes}"),
+        format!("source={label}"),
+    ];
+    demo_sound_receipt(ui, started, &fields, true);
+    Ok(DemoOpenOutcome::DownloadingSounds)
+}
+
+/// 在 UI 线程消化一条音源补装事件（终态才换工程 / 收面板）。
+pub(super) fn apply_demo_sound_event(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    wire: &Rc<DemoSoundWire>,
+    event: DemoSoundEvent,
+) {
+    let started = std::time::Instant::now();
+    match event {
+        DemoSoundEvent::Progress {
+            pack_index,
+            received,
+            total,
+        } => {
+            let line = demo_sound_progress_line(wire, pack_index, received, total);
+            if !line.is_empty() {
+                ui.set_startup_demo_sound_progress(line.into());
+            }
+        }
+        DemoSoundEvent::Install {
+            pack_index,
+            progress,
+        } => {
+            let line = demo_sound_install_line(wire, pack_index, progress);
+            if !line.is_empty() {
+                ui.set_startup_demo_sound_progress(line.into());
+            }
+        }
+        DemoSoundEvent::Prewarming => {
+            ui.set_startup_demo_sound_progress("音源已就绪，正在预加载采样…".into());
+        }
+        DemoSoundEvent::PackDone { pack_index } => {
+            *wire.control.borrow_mut() = None;
+            let finished = {
+                let mut pending = wire.pending.borrow_mut();
+                let pending = some_or_return!(pending.as_mut());
+                if pending.next != pack_index {
+                    return;
+                }
+                pending.next += 1;
+                pending.next >= pending.packs.len()
+            };
+            if !finished {
+                demo_sound_start_next(ui, wire);
+                return;
+            }
+            let mut pending = some_or_return!(wire.pending.borrow_mut().take());
+            let mut merged = pending.prewarmed.take().unwrap_or_default();
+            if let Some(fresh) = wire.prewarmed.lock().ok().and_then(|mut slot| slot.take()) {
+                merged.merge(fresh);
+            }
+            if !merged.is_empty() {
+                untitled.install_prewarmed_assets(merged);
+            }
+            ui.set_startup_demo_sound_open(false);
+            let pack_count = pending.packs.len();
+            let label = pending.label.clone();
+            match demo_sound_open_pending(ui, untitled, pending) {
+                Ok(()) => {
+                    close_startup_chooser(ui);
+                    let fields = vec![
+                        "outcome=ok".to_owned(),
+                        "via=demo".to_owned(),
+                        "demo-sound-download=finished".to_owned(),
+                        format!("packs={pack_count}"),
+                        format!("source={label}"),
+                        format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+                    ];
+                    demo_sound_receipt(ui, started, &fields, true);
+                }
+                Err(message) => {
+                    let fields = module_error_fields("open-demo", &message);
+                    demo_sound_receipt(ui, started, &fields, false);
+                }
+            }
+        }
+        DemoSoundEvent::Retryable { message } => {
+            *wire.control.borrow_mut() = None;
+            let pack_count = wire
+                .pending
+                .borrow()
+                .as_ref()
+                .map_or(0, |pending| pending.packs.len());
+            // 网络读超时（45 s 无数据）/ 连接断开：保留 .part，面板留在原地，
+            // 用户可以点「重试」续传，也可以手动打开工程（缺音源轨道暂时静音）。
+            ui.set_startup_demo_sound_open(true);
+            ui.set_startup_demo_sound_failed(true);
+            ui.set_startup_demo_sound_error(
+                format!(
+                    "音源下载中断：{message}；已保留断点，可点「重试」续传，\
+                     或手动打开工程（缺音源轨道暂时静音）。"
+                )
+                .into(),
+            );
+            let fields = vec![
+                "outcome=retryable".to_owned(),
+                "demo-sound-download=interrupted".to_owned(),
+                format!("packs={pack_count}"),
+                // T-FIX-2016008：此前无 message/next，失败条只剩无对象的
+                // “上一步操作没做成”；把面板同款原因与下一步写进回执。
+                format!(
+                    "message=\"音源下载中断：{}\"",
+                    message.replace('"', "'").replace('\n', " ")
+                ),
+                "next=\"可点「重试」续传，或手动打开工程\"".to_owned(),
+            ];
+            demo_sound_receipt(ui, started, &fields, false);
+        }
+        DemoSoundEvent::Failed(message) => {
+            *wire.control.borrow_mut() = None;
+            ui.set_startup_demo_sound_failed(true);
+            ui.set_startup_demo_sound_error(
+                format!("音源下载失败：{message}；工程仍会打开，缺音源的轨道暂时静音，可在「音源管理」补装。")
+                    .into(),
+            );
+            // 音源补装失败不是「工程打不开」：归档已经在手里，先让工程进得去，
+            // 缺的音色按现有缺音源路径静音并亮面板。否则用户会在 55% 后回到内置工程。
+            let pending = wire.pending.borrow_mut().take();
+            let Some(pending) = pending else {
+                let fields = module_error_fields("demo-sound-download", &message);
+                demo_sound_receipt(ui, started, &fields, false);
+                return;
+            };
+            ui.set_startup_demo_sound_open(false);
+            let pack_count = pending.packs.len();
+            let label = pending.label.clone();
+            let warning = format!(
+                "音源下载失败，已继续打开工程：{message}；缺音源的轨道暂时静音，可在「音源管理」补装。"
+            );
+            match demo_sound_open_pending(ui, untitled, pending) {
+                Ok(()) => {
+                    ui.set_startup_chooser_open(false);
+                    ui.set_toast_message(warning.into());
+                    ui.set_toast_is_error(true);
+                    ui.set_show_floating_toast(true);
+                    let mut fields = vec![
+                        "outcome=degraded".to_owned(),
+                        "via=demo".to_owned(),
+                        "open=ok".to_owned(),
+                        "demo-sound-download=failed".to_owned(),
+                        format!("packs={pack_count}"),
+                        format!("source={label}"),
+                    ];
+                    fields.push(format!(
+                        "message=\"{}\"",
+                        message.replace('"', "'").replace('\n', " ")
+                    ));
+                    demo_sound_receipt(ui, started, &fields, false);
+                }
+                Err(open_error) => {
+                    let swapped = open_project_error_left_ui_swapped(&open_error);
+                    if swapped {
+                        close_startup_chooser(ui);
+                        ui.set_toast_message(
+                            format!("音源下载失败；工程已打开，但播放引擎没换成新工程：{open_error}；编辑与导出不受影响。")
+                                .into(),
+                        );
+                    } else {
+                        ui.set_toast_message(
+                            format!("音源下载失败，且工程仍未打开：{message}；{open_error}").into(),
+                        );
+                    }
+                    // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
+                    if ui.get_smart_download_open() {
+                        ui.set_startup_open_notice(
+                            crate::tr!("未打开：本次打开失败（缺失音源下载已取消）").into(),
+                        );
+                    }
+                    ui.set_toast_is_error(true);
+                    ui.set_show_floating_toast(true);
+                    let fields = module_error_fields("open-demo", &open_error);
+                    demo_sound_receipt(ui, started, &fields, false);
+                }
+            }
+        }
+        DemoSoundEvent::Cancelled => {
+            *wire.control.borrow_mut() = None;
+            let cancelled = wire.pending.borrow_mut().take();
+            ui.set_startup_demo_sound_open(false);
+            ui.set_startup_demo_sound_failed(false);
+            ui.set_startup_demo_sound_error("".into());
+            let fields = vec![
+                "outcome=cancelled".to_owned(),
+                "demo-sound-download=cancelled".to_owned(),
+                format!(
+                    "packs={}",
+                    cancelled.map_or(0, |pending| pending.packs.len())
+                ),
+            ];
+            demo_sound_receipt(ui, started, &fields, false);
+        }
+    }
+}
+
+/// ⭐ **运行期「启动工程选择器」的唯一接线**（line/startup-chooser）：
+pub fn wire_startup_chooser(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    titled: Rc<dyn OpenProjectRuntime>,
+    untitled: Rc<PortOpenProject>,
+    roots: crate::templates::TemplateRoots,
+    initial_details: crate::startup_chooser::NewProjectDetails,
+) -> StartupOpenLoad {
+    wire_startup_chooser_with_scan(ui, picker, titled, untitled, roots, initial_details, false)
+}
+
+/// T-FIX-2015999：空工程构建/换会话的实际重活。调用方先落 `startup-creating`，
+/// 让 UI 画出进度态后再在下一拍进入这里，避免 1 秒级同步工作把反馈一起吞掉。
+pub(super) fn open_new_startup_project(
+    ui: &MainWindow,
+    untitled: Rc<PortOpenProject>,
+    details: crate::startup_chooser::NewProjectDetails,
+    started: std::time::Instant,
+) {
+    static NEW_PROJECT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    thread_local! {
+        static PENDING_NEW_PROJECT: RefCell<Option<(u64, Rc<PortOpenProject>)>> =
+            const { RefCell::new(None) };
+    }
+    let gen_id = NEW_PROJECT_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    PENDING_NEW_PROJECT.with(|slot| {
+        *slot.borrow_mut() = Some((gen_id, untitled));
+    });
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("yeban-new-project".to_owned())
+        .spawn(move || {
+            let project = details.build_project(yeban_model::project::now_unix_ms());
+            let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                &project,
+                &[],
+                None,
+                &|| NEW_PROJECT_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id,
+            );
+            let archive = yeban_model::container::ProjectArchive {
+                project,
+                history_dag: Vec::new(),
+                proposals: None,
+                assets: Vec::new(),
+                embedded_presets: Vec::new(),
+                load_notes: Vec::new(),
+            };
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if NEW_PROJECT_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                    return;
+                }
+                let Some((_, untitled)) = PENDING_NEW_PROJECT.with(|slot| slot.borrow_mut().take())
+                else {
+                    ui.set_startup_creating(false);
+                    return;
+                };
+                if !ui.get_startup_chooser_open() {
+                    ui.set_startup_creating(false);
+                    return;
+                }
+                untitled.install_prewarmed_assets(prewarmed);
+                match untitled.open_archive_runtime(&ui, "new-project", archive, None, None) {
+                    Ok(_) => {
+                        ui.set_startup_creating(false);
+                        ui.set_startup_empty_selected(false);
+                        ui.set_startup_chooser_open(false);
+                        let receipt = module_receipt(
+                            "startup-chooser",
+                            &[
+                                "outcome=ok".to_owned(),
+                                "via=new".to_owned(),
+                                format!("bpm={}", details.sanitized().bpm),
+                                format!(
+                                    "tracks={}",
+                                    slint::Model::row_count(&ui.get_track_names())
+                                ),
+                            ],
+                        );
+                        finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
+                    }
+                    Err(message) => {
+                        ui.set_startup_creating(false);
+                        let receipt = module_receipt(
+                            "startup-chooser",
+                            &module_error_fields("open-new", &message),
+                        );
+                        finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
+                    }
+                }
+            });
+        });
+}
+
+/// T-FIX-553：生产装配入口 —— 模板扫描在工作线程完成，接线返回时
+pub fn wire_startup_chooser_async(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    titled: Rc<dyn OpenProjectRuntime>,
+    untitled: Rc<PortOpenProject>,
+    roots: crate::templates::TemplateRoots,
+    initial_details: crate::startup_chooser::NewProjectDetails,
+) -> StartupOpenLoad {
+    wire_startup_chooser_with_scan(ui, picker, titled, untitled, roots, initial_details, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn wire_startup_chooser_with_scan(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    titled: Rc<dyn OpenProjectRuntime>,
+    untitled: Rc<PortOpenProject>,
+    roots: crate::templates::TemplateRoots,
+    initial_details: crate::startup_chooser::NewProjectDetails,
+    async_template_scan: bool,
+) -> StartupOpenLoad {
+    let open_load = OpenProjectLoadState::default();
+    let open_pending: Rc<RefCell<Option<StartupOpenRequest>>> = Rc::new(RefCell::new(None));
+    let demo_sound_state: Rc<RefCell<Option<Rc<DemoSoundWire>>>> = Rc::new(RefCell::new(None));
+    {
+        let weak = ui.as_weak();
+        let state_progress = open_load.clone();
+        ui.on_startup_open_progress_requested(move || {
+            let ui = try_upgrade_ui!(weak);
+            apply_startup_open_progress(&ui, &state_progress);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_drain = open_load.clone();
+        let pending_drain = Rc::clone(&open_pending);
+        let titled_drain = Rc::clone(&titled);
+        let untitled_drain = Rc::clone(&untitled);
+        let demo_sound_drain = Rc::clone(&demo_sound_state);
+        ui.on_startup_open_drain_requested(move || {
+            let ui = try_upgrade_ui!(weak);
+            apply_startup_open_result(
+                &ui,
+                &state_drain,
+                &pending_drain,
+                &titled_drain,
+                &untitled_drain,
+                &demo_sound_drain,
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_cancel = open_load.clone();
+        ui.on_cancel_startup_open(move || {
+            let ui = try_upgrade_ui!(weak);
+            state_cancel.request_cancel();
+            if state_cancel.is_in_flight() {
+                ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
+            }
+        });
+    }
+    let load_for_cancel = open_load.clone();
+
+    let data: Rc<RefCell<crate::startup_chooser::ChooserData>> =
+        Rc::new(RefCell::new(if async_template_scan {
+            ui.set_startup_scan_in_flight(true);
+            ui.set_startup_scan_warning(false);
+            ui.set_startup_scan_status("正在扫描模板…".into());
+            crate::startup_chooser::gather_static_shell(&crate::settings::load())
+        } else {
+            crate::startup_chooser::gather_static(&crate::settings::load(), &roots)
+        }));
+    ui.set_startup_errors(ModelRc::default());
+    let taps: Rc<RefCell<Vec<u64>>> = Rc::new(RefCell::new(Vec::new()));
+    let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+
+    {
+        let demos_dir = std::env::var_os(crate::startup_chooser::DEMOS_DIR_ENV)
+            .filter(|dir| !dir.is_empty())
+            .map(std::path::PathBuf::from);
+        if let Some(dir) = demos_dir {
+            let queue: std::sync::Arc<std::sync::Mutex<Vec<crate::startup_chooser::DemoScan>>> =
+                std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let queue_push = std::sync::Arc::clone(&queue);
+            crate::startup_chooser::spawn_demo_scan(dir, move |scan| {
+                if let Ok(mut slot) = queue_push.lock() {
+                    slot.push(scan);
+                }
+            });
+            DEMO_SCAN_CTX.with(|slot| {
+                *slot.borrow_mut() = Some(DemoScanCtx {
+                    queue,
+                    data: Rc::clone(&data),
+                    search: Rc::clone(&search_query),
+                });
+            });
+            let weak = ui.as_weak();
+            let timer_slot: Rc<RefCell<Option<crate::ui_scheduler::UiTimer>>> =
+                Rc::new(RefCell::new(Some(crate::ui_scheduler::UiTimer::default())));
+            let timer_for_tick = Rc::clone(&timer_slot);
+            if let Some(timer) = timer_slot.borrow().as_ref() {
+                timer.start(
+                    slint::TimerMode::Repeated,
+                    std::time::Duration::from_millis(100),
+                    move || {
+                        let Some(ui) = weak.upgrade() else {
+                            if let Some(timer) = timer_for_tick.borrow_mut().take() {
+                                timer.stop();
+                            }
+                            return;
+                        };
+                        if apply_pending_demo_scan(&ui)
+                            && let Some(timer) = timer_for_tick.borrow_mut().take()
+                        {
+                            timer.stop();
+                        }
+                    },
+                );
+            }
+        }
+    }
+
+    if async_template_scan {
+        let queue: std::sync::Arc<std::sync::Mutex<Vec<crate::templates::TemplateListing>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let queue_push = std::sync::Arc::clone(&queue);
+        crate::templates::spawn_template_scan(roots, move |listing| {
+            if let Ok(mut slot) = queue_push.lock() {
+                slot.push(listing);
+            }
+        });
+        TEMPLATE_SCAN_CTX.with(|slot| {
+            *slot.borrow_mut() = Some(TemplateScanCtx {
+                queue,
+                data: Rc::clone(&data),
+                search: Rc::clone(&search_query),
+            });
+        });
+        let weak = ui.as_weak();
+        let timer_slot: Rc<RefCell<Option<crate::ui_scheduler::UiTimer>>> =
+            Rc::new(RefCell::new(Some(crate::ui_scheduler::UiTimer::default())));
+        let timer_for_tick = Rc::clone(&timer_slot);
+        if let Some(timer) = timer_slot.borrow().as_ref() {
+            timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(100),
+                move || {
+                    let Some(ui) = weak.upgrade() else {
+                        if let Some(timer) = timer_for_tick.borrow_mut().take() {
+                            timer.stop();
+                        }
+                        return;
+                    };
+                    if apply_pending_template_scan(&ui)
+                        && let Some(timer) = timer_for_tick.borrow_mut().take()
+                    {
+                        timer.stop();
+                    }
+                },
+            );
+        }
+    }
+
+    {
+        let weak = ui.as_weak();
+        let data_selection = Rc::clone(&data);
+        ui.on_startup_demo_selection_changed(move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let idx = usize::try_from(index).unwrap_or(usize::MAX);
+            let entry = data_selection.borrow().demos.get(idx).cloned();
+            apply_demo_download_panel(&ui, entry.as_ref());
+        });
+    }
+
+    let download_flags: Rc<
+        RefCell<std::collections::HashMap<usize, crate::demo_download::CancelFlag>>,
+    > = Rc::new(RefCell::new(std::collections::HashMap::new()));
+    let download_events: std::sync::Arc<
+        std::sync::Mutex<std::collections::VecDeque<DemoDownloadUiEvent>>,
+    > = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
+    let open_after_download: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
+    // T-FIX-2016003：下载事件由主心跳定时器兜底排空，保证失败态不依赖工作线程唤醒。
+    let download_drain_timer = Rc::new(crate::ui_scheduler::UiTimer::default());
+    let untitled_for_sound = Rc::clone(&untitled);
+    {
+        let weak = ui.as_weak();
+        let state_drain = Rc::clone(&demo_sound_state);
+        let untitled_drain = Rc::clone(&untitled_for_sound);
+        ui.on_startup_demo_sound_drain_requested(move || {
+            let ui = try_upgrade_ui!(weak);
+            let wire = some_or_return!(state_drain.borrow().clone());
+            loop {
+                let next = wire
+                    .events
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .pop_front();
+                let Some(event) = next else { break };
+                apply_demo_sound_event(&ui, &untitled_drain, &wire, event);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_cancel = Rc::clone(&demo_sound_state);
+        ui.on_startup_demo_sound_cancel(move || {
+            let ui = try_upgrade_ui!(weak);
+            let wire = some_or_return!(state_cancel.borrow().clone());
+            let control = wire.control.borrow().clone();
+            match control {
+                Some(control) => {
+                    control.cancel();
+                    ui.set_startup_demo_sound_progress(
+                        crate::demo_sounds::cancelling_text(current_language()).into(),
+                    );
+                }
+                None => {
+                    let cancelled = wire.pending.borrow_mut().take();
+                    ui.set_startup_demo_sound_open(false);
+                    ui.set_startup_demo_sound_failed(false);
+                    ui.set_startup_demo_sound_error("".into());
+                    let fields = vec![
+                        "outcome=cancelled".to_owned(),
+                        "demo-sound-download=aborted".to_owned(),
+                        format!(
+                            "packs={}",
+                            cancelled.map_or(0, |pending| pending.packs.len())
+                        ),
+                    ];
+                    demo_sound_receipt(&ui, std::time::Instant::now(), &fields, false);
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_retry = Rc::clone(&demo_sound_state);
+        ui.on_startup_demo_sound_retry(move || {
+            let ui = try_upgrade_ui!(weak);
+            let wire = some_or_return!(state_retry.borrow().clone());
+            {
+                let mut pending = wire.pending.borrow_mut();
+                let pending = some_or_return!(pending.as_mut());
+                pending.next = 0;
+            }
+            ui.set_startup_demo_sound_failed(false);
+            ui.set_startup_demo_sound_error("".into());
+            demo_sound_start_next(&ui, &wire);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state_manual = Rc::clone(&demo_sound_state);
+        let untitled_manual = Rc::clone(&untitled_for_sound);
+        ui.on_startup_demo_sound_manual(move || {
+            let ui = try_upgrade_ui!(weak);
+            let wire = some_or_return!(state_manual.borrow().clone());
+            let mut pending = some_or_return!(wire.pending.borrow_mut().take());
+            if let Some(prewarmed) = pending.prewarmed.take() {
+                untitled_manual.install_prewarmed_assets(prewarmed);
+            }
+            ui.set_startup_demo_sound_open(false);
+            ui.set_startup_demo_sound_failed(false);
+            ui.set_startup_demo_sound_error("".into());
+            let label = pending.label.clone();
+            match demo_sound_open_pending(&ui, &untitled_manual, pending) {
+                Ok(()) => {
+                    close_startup_chooser(&ui);
+                    let fields = vec![
+                        "outcome=ok".to_owned(),
+                        "via=demo-sound-manual".to_owned(),
+                        format!("source={label}"),
+                        "demo-sound-download=skipped".to_owned(),
+                    ];
+                    demo_sound_receipt(&ui, std::time::Instant::now(), &fields, true);
+                }
+                Err(message) => {
+                    let fields = module_error_fields("open-demo", &message);
+                    demo_sound_receipt(&ui, std::time::Instant::now(), &fields, false);
+                }
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let data_drain = Rc::clone(&data);
+        let search_drain = Rc::clone(&search_query);
+        let flags_drain = Rc::clone(&download_flags);
+        let events_drain = std::sync::Arc::clone(&download_events);
+        let open_drain = Rc::clone(&open_after_download);
+        ui.on_startup_demo_download_drain_requested(move || {
+            let ui = try_upgrade_ui!(weak);
+            drain_demo_download_events(
+                &ui,
+                &data_drain,
+                &search_drain,
+                &flags_drain,
+                &open_drain,
+                &events_drain,
+            );
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let data_dl = Rc::clone(&data);
+        let search_dl = Rc::clone(&search_query);
+        let flags_dl = Rc::clone(&download_flags);
+        let events_dl = std::sync::Arc::clone(&download_events);
+        let open_dl = Rc::clone(&open_after_download);
+        let timer_dl = Rc::clone(&download_drain_timer);
+        ui.on_startup_demo_download(move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let fail = |ui: &MainWindow, message: &str| {
+                let receipt = module_receipt(
+                    "startup-chooser",
+                    &module_error_fields("demo-download", message),
+                );
+                finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
+            };
+            let idx = usize::try_from(index).unwrap_or(usize::MAX);
+            let Some(entry) = data_dl.borrow().demos.get(idx).cloned() else {
+                fail(&ui, "演示条目下标越界");
+                return;
+            };
+            let Some(state) = &entry.download else {
+                fail(&ui, "这条不是官方 demo，没有下载入口");
+                return;
+            };
+            if matches!(
+                *state,
+                crate::startup_chooser::DemoDownloadState::Downloading { .. }
+            ) {
+                fail(&ui, "这首 demo 正在下载中");
+                return;
+            }
+            if flags_dl.borrow().contains_key(&idx) {
+                fail(&ui, "已有下载在进行，请先等它结束或取消");
+                return;
+            }
+            let target = &entry.path;
+            let root = crate::demo_download::cache_root();
+            let Some(spec) = crate::demo_download::DEMOS
+                .iter()
+                .find(|spec| crate::demo_download::cached_project(&root, spec) == *target)
+            else {
+                fail(&ui, "固定清单里找不到这首 demo");
+                return;
+            };
+            let url = crate::demo_download::project_url(&crate::demo_download::remote_base(), spec);
+            let cancel = crate::demo_download::CancelFlag::new();
+            *open_dl.borrow_mut() = Some(idx);
+            flags_dl.borrow_mut().insert(idx, cancel.clone());
+
+            {
+                let mut guard = data_dl.borrow_mut();
+                if let Some(entry) = guard.demos.get_mut(idx) {
+                    entry.download = Some(crate::startup_chooser::DemoDownloadState::Downloading {
+                        received: 0,
+                        total: None,
+                    });
+                }
+            }
+            apply_startup_category(
+                &ui,
+                &data_dl.borrow(),
+                ui.get_startup_category(),
+                &search_dl.borrow(),
+            );
+            ui.set_startup_selected_entry(index);
+            start_demo_download_drain_timer(
+                &ui,
+                Rc::clone(&data_dl),
+                Rc::clone(&search_dl),
+                Rc::clone(&flags_dl),
+                Rc::clone(&open_dl),
+                std::sync::Arc::clone(&events_dl),
+                &timer_dl,
+            );
+
+            let worker_weak = weak.clone();
+            let worker_events = std::sync::Arc::clone(&events_dl);
+            let worker_cancel = cancel.clone();
+            let worker_target = target.clone();
+            let _ = std::thread::spawn(move || {
+                let _ = crate::demo_download::download_to(
+                    &url,
+                    spec,
+                    &worker_target,
+                    &worker_cancel,
+                    |event| {
+                        let mut queue = worker_events
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner());
+                        queue.push_back(DemoDownloadUiEvent {
+                            entry_index: idx,
+                            event,
+                        });
+                        drop(queue);
+                        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                            ui.invoke_startup_demo_download_drain_requested();
+                        });
+                    },
+                );
+            });
+        });
+    }
+
+    on_ui!(ui, on_startup_demo_confirm_download, as_weak weak, move |index| {
+        let ui = try_upgrade_ui!(weak);
+        let idx = usize::try_from(index).unwrap_or(usize::MAX);
+        ui.set_startup_demo_confirm_open(false);
+        ui.set_startup_selected_entry(index);
+        ui.invoke_startup_demo_download(index);
+        let title = slint::Model::row_data(&ui.get_startup_rows(), idx)
+            .map_or_else(String::new, |row| row.label.to_string());
+        emit_module_receipt(&ui, "startup-chooser", &[
+                "outcome=ok".to_owned(),
+                "demo-confirm=download".to_owned(),
+                format!("demo={title}"),
+                "demo-download=started".to_owned(),
+            ], true);
+    });
+    on_ui!(ui, on_startup_demo_confirm_cancel, as_weak weak, move || {
+        let ui = try_upgrade_ui!(weak);
+        ui.set_startup_demo_confirm_open(false);
+        emit_module_receipt(&ui, "startup-chooser", &[
+                "outcome=ok".to_owned(),
+                "demo-confirm=declined".to_owned(),
+                "demo-download=not-started".to_owned(),
+            ], true);
+    });
+
+    {
+        let weak = ui.as_weak();
+        let flags_cancel = Rc::clone(&download_flags);
+        ui.on_startup_demo_cancel_download(move |index| {
+            let ui = try_upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let idx = usize::try_from(index).unwrap_or(usize::MAX);
+            let Some(flag) = flags_cancel.borrow().get(&idx).cloned() else {
+                let receipt = module_receipt(
+                    "startup-chooser",
+                    &module_error_fields(
+                        "demo-download",
+                        ModuleFailureText::DownloadCancelNoInFlight.message(current_language()),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
+                return;
+            };
+            flag.cancel();
+            let receipt = module_receipt(
+                "startup-chooser",
+                &[
+                    "outcome=cancelled".to_owned(),
+                    "demo-download=cancel-requested".to_owned(),
+                ],
+            );
+            finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
+        });
+    }
+
+    ui.set_startup_tempo_text(format_startup_bpm(initial_details.bpm).into());
+    ui.set_startup_key_index(crate::startup_chooser::key_choice_index(
+        initial_details.key_signature,
+    ));
+    ui.set_startup_key_label(
+        crate::startup_chooser::key_signature_label(
+            initial_details.key_signature,
+            current_language(),
+        )
+        .into(),
+    );
+    ui.set_startup_time_num(initial_details.time_signature.numerator as i32);
+    ui.set_startup_time_den_index(
+        STARTUP_TIME_DENOMINATORS
+            .iter()
+            .position(|den| *den == initial_details.time_signature.denominator)
+            .unwrap_or(2) as i32,
+    );
+    ui.set_startup_rate_index(
+        yeban_model::project::SampleRate::ALL
+            .iter()
+            .position(|rate| *rate == initial_details.sample_rate)
+            .unwrap_or(1) as i32,
+    );
+    resolve_demo_cover_states(&mut data.borrow_mut());
+    apply_startup_category(ui, &data.borrow(), STARTUP_CATEGORY_NEW, "");
+
+    {
+        let weak = ui.as_weak();
+        let data_nav = Rc::clone(&data);
+        let search_nav = Rc::clone(&search_query);
+        ui.on_startup_category_selected(move |category| {
+            let ui = upgrade_ui!(weak);
+            resolve_demo_cover_states(&mut data_nav.borrow_mut());
+            apply_startup_category(&ui, &data_nav.borrow(), category, &search_nav.borrow());
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let data_search = Rc::clone(&data);
+        let search_search = Rc::clone(&search_query);
+        ui.on_startup_search_changed(move |query| {
+            let ui = upgrade_ui!(weak);
+            *search_search.borrow_mut() = query.to_string();
+            apply_startup_category(
+                &ui,
+                &data_search.borrow(),
+                ui.get_startup_category(),
+                &query,
+            );
+        });
+    }
+
+    let untitled_for_new = Rc::clone(&untitled);
+    let untitled_for_return = Rc::clone(&untitled);
+    {
+        let weak = ui.as_weak();
+        let data_open = Rc::clone(&data);
+        let open_load_entry = open_load.clone();
+        let open_pending_entry = Rc::clone(&open_pending);
+        ui.on_startup_entry_activated(move |index| {
+            let ui = upgrade_ui!(weak);
+            let started = std::time::Instant::now();
+            let category = ui.get_startup_category();
+            let fail = |ui: &MainWindow, code: &str, message: &str| {
+                if open_project_error_left_ui_swapped(message) {
+                    ui.set_startup_chooser_open(false);
+                }
+                let receipt =
+                    module_receipt("startup-chooser", &module_error_fields(code, message));
+                finish_module_receipt(ui, &receipt, false, "startup-chooser", started);
+            };
+            let idx = usize::try_from(index).unwrap_or(usize::MAX);
+            match category {
+                STARTUP_CATEGORY_RECENT => {
+                    let entry = data_open.borrow().recent.get(idx).cloned();
+                    let Some(entry) = entry else {
+                        fail(
+                            &ui,
+                            "recent-index",
+                            &format!("最近清单里没有下标 {index}（当前工程一位没动）"),
+                        );
+                        return;
+                    };
+                    if !entry.exists {
+                        match crate::settings::forget_recent_project(&entry.path) {
+                            Ok(()) => fail(
+                                &ui,
+                                "recent-missing",
+                                &format!(
+                                    "`{}` 已不存在，不能打开（当前工程一位没动）；已从最近清单移除",
+                                    entry.path.display()
+                                ),
+                            ),
+                            Err(reason) => fail(
+                                &ui,
+                                "recent-remove-failed",
+                                &format!(
+                                    "`{}` 已不存在，不能打开（当前工程一位没动）；从最近清单移除失败（清单未变）：{reason}",
+                                    entry.path.display()
+                                ),
+                            ),
+                        }
+                        return;
+                    }
+                    let path = entry.path.clone();
+                    let open_load_recent = open_load_entry.clone();
+                    let open_pending_recent = Rc::clone(&open_pending_entry);
+                    if !begin_startup_open(
+                        &ui,
+                        &open_load_recent,
+                        &open_pending_recent,
+                        StartupOpenVia::Recent,
+                        path,
+                    ) {}
+                }
+                STARTUP_CATEGORY_DEMOS => {
+                    let demo = data_open.borrow().demos.get(idx).cloned();
+                    let Some(demo) = demo else {
+                        fail(
+                            &ui,
+                            "demo-index",
+                            &format!("演示清单里没有下标 {index}（当前工程一位没动）"),
+                        );
+                        return;
+                    };
+                    let file_present = match demo.download.as_ref() {
+                        Some(
+                            crate::startup_chooser::DemoDownloadState::NotDownloaded
+                            | crate::startup_chooser::DemoDownloadState::Downloading { .. }
+                            | crate::startup_chooser::DemoDownloadState::Failed(_),
+                        ) => false,
+                        None | Some(crate::startup_chooser::DemoDownloadState::Downloaded) => {
+                            demo.path.exists()
+                        }
+                    };
+                    match crate::startup_chooser::demo_open_gate(
+                        demo.download.as_ref(),
+                        file_present,
+                    ) {
+                        crate::startup_chooser::DemoOpenGate::ConfirmDownload => {
+                            ui.set_startup_demo_confirm_index(index);
+                            ui.set_startup_demo_confirm_open(true);
+                            ui.set_startup_selected_entry(index);
+                            let receipt = module_receipt(
+                                "startup-chooser",
+                                &[
+                                    "outcome=ok".to_owned(),
+                                    "demo-open=confirm-download".to_owned(),
+                                    "demo-download=not-started".to_owned(),
+                                ],
+                            );
+                            finish_module_receipt(&ui, &receipt, true, "startup-chooser", started);
+                            return;
+                        }
+                        crate::startup_chooser::DemoOpenGate::Downloading => {
+                            fail(
+                                &ui,
+                                "demo-downloading",
+                                "这首 demo 正在下载，进度与取消在底部下载条；完成会自动打开工程",
+                            );
+                            return;
+                        }
+                        crate::startup_chooser::DemoOpenGate::Open => {}
+                    }
+                    let path = demo.path.clone();
+                    if !begin_startup_open(
+                        &ui,
+                        &open_load_entry,
+                        &open_pending_entry,
+                        StartupOpenVia::Demo,
+                        path,
+                    ) {}
+                }
+                STARTUP_CATEGORY_FACTORY | STARTUP_CATEGORY_USER => {
+                    let entry = data_open.borrow().templates.get(idx).cloned();
+                    let Some(entry) = entry else {
+                        fail(
+                            &ui,
+                            "template-index",
+                            &format!("模板清单里没有下标 {index}（当前工程一位没动）"),
+                        );
+                        return;
+                    };
+                    let path = entry.path.clone();
+                    let open_load_template = open_load_entry.clone();
+                    let open_pending_template = Rc::clone(&open_pending_entry);
+                    if !begin_startup_open(
+                        &ui,
+                        &open_load_template,
+                        &open_pending_template,
+                        StartupOpenVia::Template,
+                        path,
+                    ) {}
+                }
+                _ => {
+                    fail(
+                        &ui,
+                        "category",
+                        "当前分类没有可打开的条目（新建工程走「创建新工程」）",
+                    );
+                }
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let untitled = untitled_for_new;
+        ui.on_startup_new_project(move || {
+            let ui = upgrade_ui!(weak);
+            if ui.get_startup_creating() {
+                return;
+            }
+            let started = std::time::Instant::now();
+            let tempo_text = ui.get_startup_tempo_text();
+            let Ok(bpm) = tempo_text.trim().parse::<f64>() else {
+                let receipt = module_receipt(
+                    "startup-chooser",
+                    &module_error_fields(
+                        "tempo",
+                        &crate::trf!(
+                            "速度「{}」不是数字，新工程没有创建（当前工程一位没动）",
+                            tempo_text
+                        ),
+                    ),
+                );
+                finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
+                return;
+            };
+            let den_index = usize::try_from(ui.get_startup_time_den_index()).unwrap_or(2);
+            let rate_index = usize::try_from(ui.get_startup_rate_index()).unwrap_or(1);
+            let details = crate::startup_chooser::NewProjectDetails {
+                bpm,
+                key_signature: crate::startup_chooser::key_choice(ui.get_startup_key_index()),
+                time_signature: yeban_model::project::TimeSignature {
+                    numerator: ui.get_startup_time_num().clamp(1, 32) as u8,
+                    denominator: STARTUP_TIME_DENOMINATORS
+                        .get(den_index)
+                        .copied()
+                        .unwrap_or(4),
+                },
+                sample_rate: yeban_model::project::SampleRate::ALL
+                    .get(rate_index)
+                    .copied()
+                    .unwrap_or(yeban_model::project::SampleRate::Hz48000),
+            };
+            let details = match details.validate() {
+                Ok(valid) => valid,
+                Err(error) => {
+                    let receipt =
+                        module_receipt("startup-chooser", &module_error_fields("tempo", &error));
+                    finish_module_receipt(&ui, &receipt, false, "startup-chooser", started);
+                    return;
+                }
+            };
+            // 先同步落进度态并禁用按钮；重活放到下一拍，保证这一拍能先绘制。
+            ui.set_startup_creating(true);
+            let weak = ui.as_weak();
+            let untitled_for_create = Rc::clone(&untitled);
+            slint::Timer::single_shot(std::time::Duration::from_millis(16), move || {
+                let ui = try_upgrade_ui!(weak);
+                if !ui.get_startup_chooser_open() {
+                    ui.set_startup_creating(false);
+                    return;
+                }
+                open_new_startup_project(&ui, Rc::clone(&untitled_for_create), details, started);
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let open_load_file = open_load.clone();
+        let open_pending_file = Rc::clone(&open_pending);
+        ui.on_startup_open_existing(move || {
+            let ui = upgrade_ui!(weak);
+            let picked = picker.choose_open(
+                &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
+            );
+            let Some(path) = picked else {
+                return;
+            };
+            if !begin_startup_open(
+                &ui,
+                &open_load_file,
+                &open_pending_file,
+                StartupOpenVia::File,
+                path,
+            ) {}
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let taps_tap = Rc::clone(&taps);
+        ui.on_startup_tap_tempo(move || {
+            let ui = upgrade_ui!(weak);
+            taps_tap
+                .borrow_mut()
+                .push(yeban_model::project::now_unix_ms());
+            if let Some(bpm) = crate::startup_chooser::tap_tempo_bpm(&taps_tap.borrow()) {
+                ui.set_startup_tempo_text(format_startup_bpm(bpm).into());
+            }
+        });
+    }
+
+    on_ui!(ui, on_startup_cycle_key, as_weak weak, move |delta| {
+        let ui = upgrade_ui!(weak);
+        let next = (ui.get_startup_key_index() + delta)
+            .rem_euclid(crate::startup_chooser::KEY_CHOICE_COUNT);
+        ui.set_startup_key_index(next);
+        ui.set_startup_key_label(
+            crate::startup_chooser::key_signature_label(
+                crate::startup_chooser::key_choice(next),
+                current_language(),
+            )
+            .into(),
+        );
+    });
+
+    on_ui!(ui, on_startup_cancel, as_weak weak, move || {
+        let ui = upgrade_ui!(weak);
+        if load_for_cancel.is_in_flight() {
+            load_for_cancel.request_cancel();
+            ui.set_startup_open_status("正在取消…（当前工程一位没动）".into());
+            return;
+        }
+        ui.set_module_status("".into());
+        ui.set_module_status_text("".into());
+        ui.set_module_status_succeeded(true);
+        ui.set_startup_open_notice("".into());
+        close_startup_chooser(&ui);
+    });
+
+    StartupOpenLoad {
+        state: open_load,
+        pending: open_pending,
+        titled,
+        untitled: untitled_for_return,
+        demo_sound: Rc::clone(&demo_sound_state),
+    }
+}
+
+/// 「另存为模板」的提交段：读对话框三格 ⇒ 校验 ⇒ 组装活会话归档 ⇒ 落盘。
+pub(super) fn save_template_from_dialog(
+    ui: &MainWindow,
+    live_port: &Option<Rc<UndoPort>>,
+    user_root: &std::path::Path,
+    last_category: &std::sync::Arc<std::sync::Mutex<(String, String)>>,
+    in_flight: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    overwrite: bool,
+) {
+    let started = std::time::Instant::now();
+    let style =
+        match crate::templates::validate_template_segment("曲风", &ui.get_template_save_style()) {
+            Ok(style) => style,
+            Err(message) => {
+                ui.set_template_save_error(message.into());
+                return;
+            }
+        };
+    let substyle = match crate::templates::validate_template_segment(
+        "子曲风",
+        &ui.get_template_save_substyle(),
+    ) {
+        Ok(substyle) => substyle,
+        Err(message) => {
+            ui.set_template_save_error(message.into());
+            return;
+        }
+    };
+    let name = match crate::templates::validate_template_name(&ui.get_template_save_name()) {
+        Ok(name) => name,
+        Err(message) => {
+            ui.set_template_save_error(message.into());
+            return;
+        }
+    };
+    if in_flight
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        ui.set_template_save_error("正在保存模板，请稍候…".into());
+        return;
+    }
+    let live = live_port.as_ref().and_then(|port| {
+        port.try_project().map(|project| {
+            (
+                project,
+                port.assets_for_save_shared(),
+                port.embedded_presets(),
+            )
+        })
+    });
+    let Some((project, assets_shared, embedded_presets)) = live else {
+        in_flight.store(false, std::sync::atomic::Ordering::SeqCst);
+        ui.set_template_save_error("没有活会话可存为模板（本装配没有注入工程端口）".into());
+        return;
+    };
+    ui.set_template_save_error("正在保存模板…".into());
+    let weak = ui.as_weak();
+    let user_root_bg = user_root.to_path_buf();
+    let last_bg = std::sync::Arc::clone(last_category);
+    let in_flight_bg = std::sync::Arc::clone(in_flight);
+    std::thread::spawn(move || {
+        let outcome = crate::templates::save_template_parts(
+            &user_root_bg,
+            &style,
+            &substyle,
+            &name,
+            &project,
+            &assets_shared,
+            &embedded_presets,
+            overwrite,
+        );
+        let in_flight_ui = std::sync::Arc::clone(&in_flight_bg);
+        let scheduled = weak.upgrade_in_event_loop(move |ui| {
+            in_flight_ui.store(false, std::sync::atomic::Ordering::SeqCst);
+            match outcome {
+                Ok(report) => {
+                    *last_bg.lock().unwrap_or_else(|e| e.into_inner()) =
+                        (style.clone(), substyle.clone());
+                    ui.set_template_save_exists(false);
+                    ui.set_template_save_error(String::new().into());
+                    ui.set_template_save_open(false);
+                    let receipt = module_receipt(
+                        "save-as-template",
+                        &[
+                            "outcome=ok".to_owned(),
+                            format!("style={style}"),
+                            format!("substyle={substyle}"),
+                            format!("name={name}"),
+                            format!("path={}", report.path.display()),
+                            format!("bytes={}", report.bytes),
+                            format!("assets={}", report.assets),
+                            format!("presets={}", report.presets),
+                            format!("undo={}", report.undo_entries),
+                            format!("overwrite={overwrite}"),
+                        ],
+                    );
+                    finish_module_receipt(&ui, &receipt, true, "save-as-template", started);
+                }
+                Err(crate::templates::SaveTemplateError::Exists(_)) => {
+                    ui.set_template_save_error(String::new().into());
+                    ui.set_template_save_exists(true);
+                }
+                Err(error) => {
+                    ui.set_template_save_error(error.to_string().into());
+                }
+            }
+        });
+        if scheduled.is_err() {
+            in_flight_bg.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
+}
+
+thread_local! {
+    pub(super) static ACTIVE_AUDIO_IMPORT: std::cell::RefCell<Option<Rc<std::cell::RefCell<ActiveAudioImport>>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+pub(super) struct ActiveAudioImport {
+    pub(super) dispatch: std::sync::Arc<crate::audio_import_async::AudioImportDispatch>,
+    pub(super) outcome:
+        std::sync::Arc<std::sync::Mutex<Option<crate::audio_import_async::AudioImportOutcome>>>,
+    pub(super) path: std::path::PathBuf,
+    pub(super) name: String,
+    pub(super) started: std::time::Instant,
+    /// 开工时的工程指纹；完成时不一致 ⇒ 丢弃结果，⛔ 不往新工程里塞旧片段。
+    pub(super) started_fingerprint: Option<String>,
+    /// 拖入空态时成功后要顺手落一条片段；对话框导入为 `false`。
+    pub(super) place_after: bool,
+    pub(super) timer: crate::ui_scheduler::UiTimer,
+}
+
+/// 取消当前后台导入；`true` = 本来确实有一次在跑。
+pub fn cancel_active_audio_import(ui: &MainWindow) -> bool {
+    let live = some_or_return!(
+        ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow().clone()),
+        false
+    );
+    let live = live.borrow();
+    live.dispatch.request_cancel();
+    ui.set_module_status_text(format!("正在取消导入 {}…", live.name).into());
+    true
+}
+
+pub(super) fn audio_import_busy_receipt(path: &std::path::Path, name: &str) -> String {
+    module_receipt(
+        "import-audio",
+        &[
+            "outcome=busy".to_owned(),
+            "stage=reading".to_owned(),
+            format!("name={name}"),
+            format!("path={}", path.display()),
+            "message=\"正在后台导入；再次点「导入」或拖入新文件可取消\"".to_owned(),
+        ],
+    )
+}
+
+/// 导入音频失败回执字段（T-FIX-2015995）：状态栏只放用户可读句
+/// （`user_message`，不含 `hound`／`RIFF` 等解码器原文）＋可执行下一步；
+/// 解码器原文保留在 `Display` 里，供 CLI `--import-audio` 与日志诊断。
+pub(super) fn import_audio_error_fields(error: &crate::import_audio::AudioImportError) -> Vec<String> {
+    module_error_fields_with_next("import-audio", &error.user_message(), error.next_action())
+}
+
+pub(super) fn audio_import_outcome_receipt(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    path: &std::path::Path,
+    outcome: crate::audio_import_async::AudioImportOutcome,
+    started_fingerprint: Option<&str>,
+    started: std::time::Instant,
+    place_after: bool,
+) {
+    match outcome {
+        crate::audio_import_async::AudioImportOutcome::Cancelled => {
+            let fields = vec![
+                "outcome=cancelled".to_owned(),
+                "stage=done".to_owned(),
+                format!("path={}", path.display()),
+                "message=\"已取消导入，工程未改\"".to_owned(),
+            ];
+            apply_module_receipt(ui, &module_receipt("import-audio", &fields), false);
+            module_trace(
+                "import-audio",
+                started,
+                &module_receipt("import-audio", &fields),
+            );
+        }
+        crate::audio_import_async::AudioImportOutcome::Failed(error) => {
+            let receipt = module_receipt("import-audio", &import_audio_error_fields(&error));
+            finish_module_receipt(ui, &receipt, false, "import-audio", started);
+        }
+        crate::audio_import_async::AudioImportOutcome::Planned(plan) => {
+            let current = port.fingerprint();
+            if current.as_deref() != started_fingerprint {
+                let receipt = module_receipt(
+                    "import-audio",
+                    &[
+                        "outcome=error".to_owned(),
+                        "code=project-changed".to_owned(),
+                        format!("path={}", path.display()),
+                        "message=\"工程在导入期间已切换，本次结果已丢弃（工程未改）\"".to_owned(),
+                    ],
+                );
+                finish_module_receipt(ui, &receipt, false, "import-audio", started);
+                return;
+            }
+            let report = match crate::import_audio::commit_audio_plan(port, path, plan, now_ms()) {
+                Ok(report) => report,
+                Err(error) => {
+                    let receipt =
+                        module_receipt("import-audio", &import_audio_error_fields(&error));
+                    finish_module_receipt(ui, &receipt, false, "import-audio", started);
+                    return;
+                }
+            };
+            let asset_bytes = report.bytes.len();
+            let asset_registered = port.insert_asset(report.asset.clone(), report.bytes);
+            let fields = vec![
+                "outcome=ok".to_owned(),
+                format!("path={}", report.path.display()),
+                format!("name={}", report.name),
+                format!("asset={}", report.asset),
+                format!("frames={}", report.facts.frames),
+                format!("rate={}", report.facts.sample_rate),
+                format!("channels={}", report.facts.channels),
+                format!("bits={}", report.facts.bits_per_sample),
+                format!("float={}", report.facts.is_float),
+                format!("asset_bytes={asset_bytes}"),
+                format!("clip={}", report.clip_id.to_canonical_string()),
+                format!("created={}", report.created),
+                format!(
+                    "commit={}",
+                    report
+                        .commit
+                        .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string())
+                ),
+                format!("asset_registered={asset_registered}"),
+                format!(
+                    "message=\"已加入素材池，尚未摆放到轨道 · 双击素材池条目，或点下方「放当前轨」/「新轨+播放头」 · {}（{}）\"",
+                    report.name,
+                    report.path.display()
+                ),
+            ];
+            refresh_undo_window(ui, port, true);
+            let receipt = module_receipt("import-audio", &fields);
+            apply_module_receipt(ui, &receipt, true);
+            ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
+            ui.set_module_audio_placement_available(true);
+            if place_after {
+                place_imported_audio_clip(ui, port, AudioPlacementMode::NewTrack);
+                report_notice(
+                    ui,
+                    &format!("已从拖入音频创建片段：{}", path.display()),
+                    false,
+                );
+            }
+            module_trace("import-audio", started, &receipt);
+        }
+    }
+}
+
+/// 50 ms 一跳：读进度原子、取一次结果；完成时在 UI 线程提交。
+pub(super) fn poll_audio_import(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    state: &Rc<std::cell::RefCell<ActiveAudioImport>>,
+) {
+    let (label, done, path, started, fingerprint, place_after) = {
+        let live = state.borrow();
+        let label = crate::audio_import_async::progress_label(&live.name, &live.dispatch.progress);
+        let done = live.outcome.lock().ok().and_then(|mut guard| guard.take());
+        (
+            label,
+            done,
+            live.path.clone(),
+            live.started,
+            live.started_fingerprint.clone(),
+            live.place_after,
+        )
+    };
+    let Some(outcome) = done else {
+        ui.set_module_status_text(label.into());
+        return;
+    };
+    state.borrow().timer.stop();
+    ACTIVE_AUDIO_IMPORT.with(|slot| {
+        let is_current = slot
+            .borrow()
+            .as_ref()
+            .is_some_and(|current| Rc::ptr_eq(current, state));
+        if is_current {
+            *slot.borrow_mut() = None;
+        }
+    });
+    audio_import_outcome_receipt(
+        ui,
+        port,
+        &path,
+        outcome,
+        fingerprint.as_deref(),
+        started,
+        place_after,
+    );
+}
+
+/// ⭐ **运行期「导入音频」的唯一接线**：`.slint` 的 `import-audio` 回调（素材池面板
+pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::Path) {
+    import_audio_path_with_placement(ui, port, path, false);
+}
+
+/// [`import_audio_path`] 的内部形态；`place_after` 只由空态拖入使用。
+pub(super) fn import_audio_path_with_placement(
+    ui: &MainWindow,
+    port: Rc<UndoPort>,
+    path: &std::path::Path,
+    place_after: bool,
+) {
+    let started = std::time::Instant::now();
+    if let Some(previous) = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow_mut().take()) {
+        previous.borrow().dispatch.request_cancel();
+    }
+
+    let name = path
+        .file_stem()
+        .and_then(std::ffi::OsStr::to_str)
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or("音频")
+        .to_owned();
+    let busy = audio_import_busy_receipt(path, &name);
+    apply_module_receipt(ui, &busy, false);
+    ui.set_module_status_text(format!("正在导入 {name} · 准备读取…").into());
+
+    let Some(project) = port.try_project() else {
+        let receipt = module_receipt(
+            "import-audio",
+            &module_error_fields("import-audio", "撤销端口此刻没有活跃工程"),
+        );
+        finish_module_receipt(ui, &receipt, false, "import-audio", started);
+        return;
+    };
+    let started_fingerprint = port.fingerprint();
+    let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let outcome_for_worker = std::sync::Arc::clone(&outcome);
+    let dispatch = match crate::audio_import_async::spawn_audio_import(
+        path.to_path_buf(),
+        project,
+        crate::import_audio::AudioImportOptions::default(),
+        Box::new(move |outcome| {
+            if let Ok(mut slot) = outcome_for_worker.lock() {
+                *slot = Some(outcome);
+            }
+        }),
+    ) {
+        Ok(dispatch) => dispatch,
+        Err(error) => {
+            let receipt = module_receipt(
+                "import-audio",
+                &module_error_fields("import-audio", &error.to_string()),
+            );
+            finish_module_receipt(ui, &receipt, false, "import-audio", started);
+            return;
+        }
+    };
+
+    let state = Rc::new(std::cell::RefCell::new(ActiveAudioImport {
+        dispatch: std::sync::Arc::clone(&dispatch),
+        outcome,
+        path: path.to_path_buf(),
+        name,
+        started,
+        started_fingerprint,
+        place_after,
+        timer: crate::ui_scheduler::UiTimer::default(),
+    }));
+    let tick_weak = ui.as_weak();
+    let tick_state = Rc::downgrade(&state);
+    let tick_port = Rc::clone(&port);
+    state.borrow().timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || {
+            let ui = try_upgrade_ui!(tick_weak);
+            let state = try_upgrade_ui!(tick_state);
+            poll_audio_import(&ui, &tick_port, &state);
+        },
+    );
+    ACTIVE_AUDIO_IMPORT.with(|slot| *slot.borrow_mut() = Some(state));
+}
+
+/// T-FIX-2005342：空态拖入文件的分派类别。后缀判定只有这一张表，
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropImportKind {
+    /// PCM / float WAV（`import_audio` 唯一支持的音频格式）。
+    Audio,
+    /// 标准 MIDI 文件（`.mid` / `.midi`）。
+    Midi,
+    /// 其它类型：响亮拒绝并给出原因。
+    Unsupported,
+}
+
+#[must_use]
+/// 按扩展名判定拖入路径的导入种类（音频 / MIDI / 工程 / 未知）。
+pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    // T-FIX-2015995：音频扩展名复用 `import_audio` 的同一常量（⛔ 不手抄），
+    // 与对话框过滤器、解码门保持同一集合；无扩展名时落到 `Unsupported`
+    // （拖入不按内容猜，与 `supported_audio_import_extension` 的放行不同）。
+    if crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
+        return DropImportKind::Audio;
+    }
+    match extension.as_str() {
+        "mid" | "midi" => DropImportKind::Midi,
+        _ => DropImportKind::Unsupported,
+    }
+}
+
+#[cfg(test)]
+mod drop_import_kind_tests {
+    use super::{DropImportKind, drop_import_kind};
+    use std::path::Path;
+
+    #[test]
+    fn wave_and_wav_are_audio_mp3_is_unsupported() {
+        // T-FIX-2015995：`.wave` 与 `.wav` 同为 RIFF 容器，解码都接受；`.mp3`
+        // 拖入必须干净拒绝（解码侧的扩展名门是第二道防线）。
+        assert_eq!(
+            drop_import_kind(Path::new("tone.wav")),
+            DropImportKind::Audio
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone.WAVE")),
+            DropImportKind::Audio
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone.mp3")),
+            DropImportKind::Unsupported
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone.rf64")),
+            DropImportKind::Unsupported
+        );
+        assert_eq!(
+            drop_import_kind(Path::new("tone-noext")),
+            DropImportKind::Unsupported,
+            "拖入无后缀文件不按内容猜（与规划层放行不同）"
+        );
+    }
+}
+
+/// T-FIX-2005342：把一个拖入路径落成工程里的片段（或无理由不静默地拒绝）。
+pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::Path) {
+    match drop_import_kind(path) {
+        DropImportKind::Audio => {
+            import_audio_path_with_placement(ui, Rc::clone(port), path, true);
+            report_notice(
+                ui,
+                &format!("已开始后台导入拖入音频：{}", path.display()),
+                false,
+            );
+        }
+        DropImportKind::Midi => {
+            let source = path.to_path_buf();
+            let weak = ui.as_weak();
+            let job_id = NEXT_DROP_MIDI_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            PENDING_DROP_MIDI_PORTS.with(|map| {
+                map.borrow_mut().insert(job_id, Rc::clone(port));
+            });
+            report_notice(
+                ui,
+                &format!("正在后台解析拖入 MIDI：{}…", source.display()),
+                false,
+            );
+            std::thread::spawn(move || {
+                let parsed_res = std::fs::read(&source)
+                    .map_err(|error| format!("读取 `{}` 失败: {error}", source.display()))
+                    .and_then(|bytes| {
+                        yeban_midi::midi::parse_smf(&bytes).map_err(|error| error.to_string())
+                    });
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let port = PENDING_DROP_MIDI_PORTS.with(|map| map.borrow_mut().remove(&job_id));
+                    let Some(port) = port else {
+                        return;
+                    };
+                    match parsed_res {
+                        Ok(parsed) => {
+                            let options = crate::import_midi::MidiImportOptions::default();
+                            match crate::import_midi::import_midi_parsed(
+                                &port,
+                                &parsed,
+                                &options,
+                                now_ms(),
+                            ) {
+                                Ok(report) => {
+                                    refresh_undo_window(&ui, &port, true);
+                                    report_notice(
+                                        &ui,
+                                        &format!(
+                                            "已从拖入 MIDI 创建片段：{}（{} 音符）",
+                                            source.display(),
+                                            report.notes
+                                        ),
+                                        false,
+                                    );
+                                }
+                                Err(error) => {
+                                    report_notice(
+                                        &ui,
+                                        &format!("[MIDI] 拖入导入失败：{error}"),
+                                        true,
+                                    );
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            report_notice(&ui, &format!("[MIDI] 拖入导入失败：{error}"), true);
+                        }
+                    }
+                });
+            });
+        }
+        DropImportKind::Unsupported => {
+            report_notice(
+                ui,
+                &format!(
+                    "不支持拖入的文件类型：{}；仅支持 WAV 音频与 .mid/.midi MIDI",
+                    path.display()
+                ),
+                true,
+            );
+        }
+    }
+}
+
+/// T-FIX-2005342：`DropArea::dropped` 的宿主落点。Slint 的 `data-transfer`
+pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_drop_files(
+        move |data: slint::private_unstable_api::re_exports::DataTransfer| {
+            let ui = try_upgrade_ui!(weak);
+            let paths: Vec<_> = match data.file_paths() {
+                Ok(iter) => iter.collect(),
+                Err(_) => {
+                    report_notice(&ui, "拖入内容里没有可导入的文件路径", true);
+                    return;
+                }
+            };
+            if paths.is_empty() {
+                report_notice(&ui, "拖入内容里没有可导入的文件路径", true);
+                return;
+            }
+            for path in paths {
+                drop_import_path(&ui, &port, path);
+            }
+        },
+    );
+}
+
+/// T-FIX-2005213：素材池双击与导入回执两个动作的接线。
+pub fn wire_asset_pool_placement(ui: &MainWindow, port: Rc<UndoPort>) {
+    let weak_current = ui.as_weak();
+    let port_current = Rc::clone(&port);
+    ui.on_module_audio_place_current(move || {
+        let ui = upgrade_ui!(weak_current);
+        place_imported_audio_clip(&ui, &port_current, AudioPlacementMode::Current);
+    });
+    let weak_new_track = ui.as_weak();
+    let port_new_track = Rc::clone(&port);
+    ui.on_module_audio_place_new_track(move || {
+        let ui = upgrade_ui!(weak_new_track);
+        place_imported_audio_clip(&ui, &port_new_track, AudioPlacementMode::NewTrack);
+    });
+
+    let weak_pool = ui.as_weak();
+    ui.on_asset_pool_place(move |index| {
+        let ui = upgrade_ui!(weak_pool);
+        place_asset_pool_clip(&ui, &port, index);
+    });
+}
+
+/// T-FIX-2002002：问一次对话框后把选中的 WAV 交给 `import_audio_path`。
+pub fn wire_import_audio(
+    ui: &MainWindow,
+    port: Rc<UndoPort>,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+) {
+    let weak = ui.as_weak();
+    let port_import = Rc::clone(&port);
+    ui.on_import_audio(move || {
+        let ui = upgrade_ui!(weak);
+        if cancel_active_audio_import(&ui) {
+            return;
+        }
+        let request = crate::file_picker::PickerRequest::open("导入音频")
+            .with_extensions(crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS);
+        let path = some_or_return!(picker.choose_open(&request));
+        import_audio_path(&ui, Rc::clone(&port_import), &path);
+    });
+    wire_asset_pool_placement(ui, port);
+}
+
+/// 「先保存」读到的**保存入口结局**。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SaveEntrySignal {
+    /// 本次「先保存」还没有调用保存回调（⇒ 入口未接线）。
+    NotInvoked,
+    /// 回调已进入，但还没有登记结局（⇒ 有分支没有说明结果，必须响亮）。
+    Started,
+    Saved,
+    Cancelled,
+    Failed,
+}
+
+pub(super) type PostSaveCallback = Box<dyn FnOnce(&MainWindow, SaveEntrySignal)>;
+
+thread_local! {
+    /// GUI 保存回调的结局只在装配它的那个线程上被读写（与 Slint 属性同一条线程约束）。
+    pub(super) static LAST_SAVE_ENTRY: Cell<SaveEntrySignal> =
+        const { Cell::new(SaveEntrySignal::NotInvoked) };
+    /// 「先保存再打开/新建/模板/退出」挂载的一次性续跑回调：
+    /// 异步保存真正落盘（或同步取消/失败）时触发，避免异步线程尚未完成就误判失败。
+    pub(super) static PENDING_POST_SAVE: RefCell<Option<PostSaveCallback>> = const { RefCell::new(None) };
+}
+
+pub(super) static SAVE_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
+
+pub(super) fn mark_save_entry(signal: SaveEntrySignal) {
+    LAST_SAVE_ENTRY.with(|slot| slot.set(signal));
+}
+
+pub(super) fn register_post_save(cb: impl FnOnce(&MainWindow, SaveEntrySignal) + 'static) {
+    PENDING_POST_SAVE.with(|slot| *slot.borrow_mut() = Some(Box::new(cb)));
+}
+
+pub(super) fn finish_save_entry(ui: &MainWindow, signal: SaveEntrySignal) {
+    mark_save_entry(signal);
+    let cb = PENDING_POST_SAVE.with(|slot| slot.borrow_mut().take());
+    if let Some(cb) = cb {
+        cb(ui, signal);
+    }
+}
+
+pub(super) fn take_previous_save_worker() -> Option<std::thread::JoinHandle<()>> {
+    SAVE_WORKER.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+pub(super) fn record_save_worker(handle: std::thread::JoinHandle<()>) {
+    let prev = SAVE_WORKER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(handle);
+    if let Some(prev) = prev {
+        std::thread::spawn(move || {
+            let _ = prev.join();
+        });
+    }
+}
+
+/// 窗口关闭或退出前等待正在后台落盘的保存线程完成，避免截断正在写入的工程文件。
+pub(super) fn wait_for_in_flight_save() {
+    let handle = SAVE_WORKER.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
+}
+
+pub(super) fn reset_save_entry() {
+    mark_save_entry(SaveEntrySignal::NotInvoked);
+}
+
+pub(super) fn take_save_entry() -> SaveEntrySignal {
+    LAST_SAVE_ENTRY.with(|slot| slot.replace(SaveEntrySignal::NotInvoked))
+}
+
+/// [`save_first_through_the_existing_entry`] 的三态结局。
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum SaveFirstOutcome {
+    Saved,
+    Cancelled,
+    Failed(String),
+}
+
+/// 「打开之前先保存」——**复用**已有的保存入口（`save-project` 回调 / [`wire_save`]）。
+pub(super) fn save_first_through_the_existing_entry(ui: &MainWindow) -> SaveFirstOutcome {
+    ui.set_save_succeeded(false);
+    ui.set_save_status(SharedString::new());
+    reset_save_entry();
+    ui.invoke_save_project();
+    match take_save_entry() {
+        SaveEntrySignal::Saved if ui.get_save_succeeded() => SaveFirstOutcome::Saved,
+        SaveEntrySignal::Saved => SaveFirstOutcome::Failed(
+            "保存入口报告已落盘，但界面没有给出成功读数 ⇒ 拒绝换工程（当前工程一位没动）"
+                .to_owned(),
+        ),
+        SaveEntrySignal::Cancelled => SaveFirstOutcome::Cancelled,
+        SaveEntrySignal::Failed => {
+            let status = ui.get_save_status().to_string();
+            SaveFirstOutcome::Failed(if status.is_empty() {
+                "保存入口报告失败但没有写出原因 ⇒ 拒绝换工程（当前工程一位没动）".to_owned()
+            } else {
+                format!("{status} ⇒ 拒绝换工程（当前工程一位没动）")
+            })
+        }
+        SaveEntrySignal::NotInvoked => SaveFirstOutcome::Failed(
+            "先保存当前工程**没有落盘**：本装配的保存入口未接线 ⇒ 拒绝换工程（当前工程一位没动）"
+                .to_owned(),
+        ),
+        SaveEntrySignal::Started => SaveFirstOutcome::Failed(
+            "保存入口返回时没有登记结局（有分支没有说明结果）⇒ 拒绝换工程（当前工程一位没动）"
+                .to_owned(),
+        ),
+    }
+}
+
+/// **模块入口的目标路径／参数** —— `host::wire_module_actions` 的唯一装配输入。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModulePaths {
+    /// `导出 WAV` 的落盘路径。
+    pub export_wav: std::path::PathBuf,
+    /// ⭐ `导出 MIDI` 的落盘路径（`SMF 1`；与 CLI 的 `--export-midi` 同一条落盘实现）。
+    pub export_midi: std::path::PathBuf,
+    /// ⭐ T-FIX-1029：`导出 Ableton Live Set` 的落盘路径（实验特性 `.als`）。
+    pub export_als: std::path::PathBuf,
+    /// ⭐ T-FIX-1029：`导出 Logic Pro 工程` 的目标**目录**（实验特性 `.logicx`）；
+    pub export_logic: std::path::PathBuf,
+    /// `导入 MIDI` 的来源文件。
+    pub import_midi: std::path::PathBuf,
+    /// `导入 MusicXML` 的来源文件。
+    pub import_musicxml: std::path::PathBuf,
+    /// `装载 SFZ` 的来源文件。
+    pub load_sfz: std::path::PathBuf,
+    /// `录音` 的落盘路径。
+    pub record_wav: std::path::PathBuf,
+    /// `录音` 的秒数（`record_wav::RecordOptions::seconds`）。
+    pub record_seconds: f32,
+    /// ⭐ `硬件 MIDI 输入` 的目标端口（`midi_in::capture_messages` 的第一个参数）。
+    pub midi_in_port: String,
+    /// ⭐ `硬件 MIDI 输入` 的采集时长（秒；`midi_in::capture_messages` 的第二个参数）。
+    pub midi_in_seconds: f32,
+}
+
+impl Default for ModulePaths {
+    fn default() -> Self {
+        Self {
+            export_wav: std::path::PathBuf::from("ui-export.wav"),
+            export_midi: std::path::PathBuf::from("ui-export.mid"),
+            export_als: std::path::PathBuf::from("ui-export.als"),
+            export_logic: std::path::PathBuf::from("ui-export.logicx"),
+            import_midi: std::path::PathBuf::from("ui-import.mid"),
+            import_musicxml: std::path::PathBuf::from("ui-import.musicxml"),
+            load_sfz: std::path::PathBuf::from("ui-instrument.sfz"),
+            record_wav: std::path::PathBuf::from("ui-record.wav"),
+            record_seconds: 8.0,
+            midi_in_port: "0".to_owned(),
+            midi_in_seconds: crate::midi_in::DEFAULT_SECONDS,
+        }
+    }
+}
+
+/// 用户文档目录（`dirs::document_dir` 的口径，不引新依赖：三个平台各几行 env
+pub(super) fn document_dir() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("USERPROFILE").map(|home| std::path::PathBuf::from(home).join("Documents"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join("Documents"))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Some(dir) = std::env::var_os("XDG_DOCUMENTS_DIR")
+            && !dir.is_empty()
+        {
+            return Some(std::path::PathBuf::from(dir));
+        }
+        std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join("Documents"))
+    }
+}
+
+/// GUI 模块入口的无工程缺省根：文档目录下的 `Yeban` 子目录。
+pub(super) fn yeban_documents_dir() -> Option<std::path::PathBuf> {
+    document_dir().map(|dir| dir.join("Yeban"))
+}
+
+/// 缺省绝对路径的父目录（文档目录 `Yeban/`）不存在时建出来 —— **只**对缺省
+pub fn ensure_default_parent_dir(target: &std::path::Path) {
+    if let Some(parent) = target.parent()
+        && Some(parent) == yeban_documents_dir().as_deref()
+    {
+        let _ = std::fs::create_dir_all(parent);
+    }
+}
+
+/// ⭐ T-FIX-919：把 Windows `canonicalize` 产生的扩展长度前缀从**用户可见路径**
+#[must_use]
+pub fn user_visible_path(path: &std::path::Path) -> std::path::PathBuf {
+    let text = path.to_string_lossy();
+    let stripped = if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        (!rest.is_empty()).then(|| format!(r"\\{rest}"))
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        let bytes = rest.as_bytes();
+        let is_drive = bytes.len() >= 2
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes.len() == 2 || bytes[2] == b'\\' || bytes[2] == b'/');
+        is_drive.then(|| rest.to_owned())
+    } else {
+        None
+    };
+    match stripped {
+        Some(visible) if visible.chars().count() < crate::path_normalize::LEGACY_MAX_PATH => {
+            std::path::PathBuf::from(visible)
+        }
+        _ => path.to_path_buf(),
+    }
+}
+
+/// ⭐ T-FIX-919：导出 WAV 弹窗打开时播默认路径/归一化已填路径。
+pub fn seed_export_wav_path(ui: &MainWindow, default: &std::path::Path) {
+    let current_path = ui.get_export_wav_path().to_string();
+    let trimmed = current_path.trim();
+    let legacy_cwd_default = is_legacy_export_wav_default(std::path::Path::new(trimmed));
+    if trimmed.is_empty() || legacy_cwd_default {
+        let visible = user_visible_path(default);
+        ui.set_export_wav_path(visible.to_string_lossy().to_string().into());
+    } else {
+        let visible = user_visible_path(std::path::Path::new(trimmed));
+        if visible.to_string_lossy() != trimmed {
+            ui.set_export_wav_path(visible.to_string_lossy().to_string().into());
+        }
+    }
+}
+
+/// 旧版 `ModulePaths::default().export_wav` 的裸相对名；只用于升级时播种。
+pub(super) fn is_legacy_export_wav_default(path: &std::path::Path) -> bool {
+    path.file_name() == Some(std::ffi::OsStr::new("ui-export.wav"))
+        && path
+            .parent()
+            .is_none_or(|parent| parent.as_os_str().is_empty())
+}
+
+impl ModulePaths {
+    /// 从环境变量读覆盖值；未设的项用 [`ModulePaths::default`]。
+    #[must_use]
+    pub fn from_env() -> Self {
+        Self::from_env_for_project(None)
+    }
+
+    /// 与 [`from_env`](Self::from_env) 相同，但 `export_wav` 与 `export_midi`
+    #[must_use]
+    pub fn from_env_for_project(project_dir: Option<&std::path::Path>) -> Self {
+        let defaults = Self::default();
+        let read = |name: &str| {
+            std::env::var(name)
+                .ok()
+                .filter(|value| !value.is_empty())
+                .map(std::path::PathBuf::from)
+        };
+        let seconds_from = |name: &str, fallback: f32| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse::<f32>().ok())
+                .filter(|value| value.is_finite() && *value > 0.0)
+                .unwrap_or(fallback)
+        };
+        let record_seconds = seconds_from("YEBAN_UI_RECORD_SECONDS", defaults.record_seconds);
+        let midi_in_seconds = seconds_from("YEBAN_UI_MIDI_IN_SECONDS", defaults.midi_in_seconds);
+        let tiered_absolute =
+            |env_name: &str, file_name: &str, default: std::path::PathBuf| match read(env_name) {
+                Some(path) => path,
+                None => match project_dir {
+                    Some(dir) => {
+                        let base = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+                        base.join(file_name)
+                    }
+                    None => yeban_documents_dir()
+                        .map(|dir| dir.join(file_name))
+                        .unwrap_or(default),
+                },
+            };
+        let export_wav = tiered_absolute(
+            "YEBAN_UI_EXPORT_WAV_PATH",
+            "ui-export.wav",
+            defaults.export_wav,
+        );
+        let export_midi = tiered_absolute(
+            "YEBAN_UI_EXPORT_MIDI_PATH",
+            "ui-export.mid",
+            defaults.export_midi,
+        );
+        let export_als = tiered_absolute(
+            "YEBAN_UI_EXPORT_ALS_PATH",
+            "ui-export.als",
+            defaults.export_als,
+        );
+        let export_logic = tiered_absolute(
+            "YEBAN_UI_EXPORT_LOGIC_DIR",
+            "ui-export.logicx",
+            defaults.export_logic,
+        );
+        Self {
+            export_wav,
+            export_midi,
+            export_als,
+            export_logic,
+            import_midi: tiered_absolute(
+                "YEBAN_UI_IMPORT_MIDI_PATH",
+                "ui-import.mid",
+                defaults.import_midi,
+            ),
+            import_musicxml: tiered_absolute(
+                "YEBAN_UI_IMPORT_MUSICXML_PATH",
+                "ui-import.musicxml",
+                defaults.import_musicxml,
+            ),
+            load_sfz: tiered_absolute(
+                "YEBAN_UI_LOAD_SFZ_PATH",
+                "ui-instrument.sfz",
+                defaults.load_sfz,
+            ),
+            record_wav: tiered_absolute(
+                "YEBAN_UI_RECORD_WAV_PATH",
+                "ui-record.wav",
+                defaults.record_wav,
+            ),
+            record_seconds,
+            midi_in_port: std::env::var("YEBAN_UI_MIDI_IN_PORT")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or(defaults.midi_in_port),
+            midi_in_seconds,
+        }
+    }
+}
+
+/// T-FIX-2005098：手动导出路径的扩展名归一化。
+pub(super) fn ensure_wav_extension(mut path: std::path::PathBuf) -> std::path::PathBuf {
+    if path
+        .extension()
+        .is_none_or(|extension| extension.is_empty())
+    {
+        path.set_extension("wav");
+    }
+    path
+}
+
+/// 工程**可闻末端**的秒数（向上取整到毫秒）——「导出 WAV」时长格的缺省播种值。
+#[must_use]
+pub(super) fn audible_end_seconds(port: Option<&Rc<UndoPort>>, _ui: &MainWindow) -> Option<f64> {
+    port?.with_project(crate::export_wav::project_audible_end_seconds)?
+}
+
+/// 导出对话框选项解析出的覆盖参数（`None` = 用后端缺省）。
+pub(super) type WavExportOverrides = (
+    Option<yeban_model::project::SampleRate>,
+    Option<yeban_render::dither::BitDepth>,
+    Option<f32>,
+    Option<usize>,
+);
+
+/// 把 WAV 导出对话框的选项解析成
+pub fn export_format_requires_bw64(format: &str, adm_dir: Option<&str>) -> Result<bool, String> {
+    let has_adm = adm_dir.is_some_and(|dir| !dir.trim().is_empty());
+    match format.trim().to_ascii_lowercase().as_str() {
+        "wav" if has_adm => {
+            Err("WAV 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
+        }
+        "wav" => Ok(false),
+        "bw64" if !has_adm => {
+            Err("BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV".to_owned())
+        }
+        "bw64" => Ok(true),
+        "flac" | "mp3" | "ogg" if has_adm => {
+            Err("该格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
+        }
+        "flac" | "mp3" | "ogg" => Ok(false),
+        other => Err(format!(
+            "未知导出格式 {other}；只接受 wav、bw64、flac、mp3 或 ogg"
+        )),
+    }
+}
+
+pub(super) fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverrides, String> {
+    let sample_rate_text = ui.get_export_wav_sample_rate();
+    let sample_rate_text = sample_rate_text.trim();
+    let sample_rate =
+        if sample_rate_text.is_empty() || sample_rate_text.eq_ignore_ascii_case("auto") {
+            None
+        } else {
+            let hz: u32 = sample_rate_text
+                .parse()
+                .map_err(|_| format!("采样率必须是整数 Hz 或 auto：{sample_rate_text}"))?;
+            let rate = yeban_model::project::SampleRate::from_hz(hz)
+                .map_err(|error| format!("采样率 {hz} Hz 不被接受：{error}"))?;
+            Some(rate)
+        };
+
+    let bit_depth_text = ui.get_export_wav_bit_depth();
+    let bit_depth_text = bit_depth_text.trim();
+    let bit_depth = if bit_depth_text.is_empty() {
+        None
+    } else {
+        match crate::export_wav::parse_wav_bit_depth_token(bit_depth_text) {
+            Some(depth) => Some(depth),
+            None => {
+                return Err(format!(
+                    "位深只接受 {}：{bit_depth_text}（32 位只有浮点一种容器，写 32f，32 是歧义的）",
+                    crate::export_wav::WAV_BIT_DEPTH_CHOICES
+                ));
+            }
+        }
+    };
+
+    let seconds_text = ui.get_export_wav_seconds();
+    let seconds_text = seconds_text.trim();
+    let seconds = if seconds_text.is_empty() {
+        None
+    } else {
+        let value: f32 = seconds_text
+            .parse()
+            .map_err(|_| format!("时长必须是正数秒：{seconds_text}"))?;
+        if !value.is_finite() || value <= 0.0 {
+            return Err(format!("时长必须是有限正数秒：{seconds_text}"));
+        }
+        Some(value)
+    };
+
+    let channels = parse_wav_export_channels_text(ui.get_export_wav_channels().as_str())?;
+
+    Ok((sample_rate, bit_depth, seconds, channels))
+}
+
+/// 声道选项文本 → 声道数：只接受闭合集 `1`（单声道）/ `2`（立体声）。
+pub(super) fn parse_wav_export_channels_text(text: &str) -> Result<Option<usize>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    match text {
+        "1" => Ok(Some(1)),
+        "2" => Ok(Some(2)),
+        _ => Err(format!(
+            "声道只接受 1 / 2：{text}（1 = 单声道，2 = 立体声）"
+        )),
+    }
+}
+
+/// 工程 `audio_config.bit_depth`（模型枚举）→ 对话框位深文本。
+#[must_use]
+pub fn wav_bit_depth_token(bit_depth: yeban_model::project::BitDepth) -> &'static str {
+    match bit_depth {
+        yeban_model::project::BitDepth::Int16 => "16",
+        yeban_model::project::BitDepth::Int24 => "24",
+        yeban_model::project::BitDepth::Float32 => "32f",
+    }
+}
+
+/// 工程名 → 默认导出文件名（`T-FIX-2006155`）。
+#[must_use]
+pub fn default_export_wav_file_name(title: &str) -> String {
+    let sanitized: String = title
+        .chars()
+        .map(|ch| {
+            if matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || ch.is_control()
+            {
+                '-'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let stem = sanitized.trim().trim_end_matches(['.', ' ']);
+    if stem.is_empty() {
+        return "ui-export.wav".to_owned();
+    }
+    let stem: String = stem.chars().take(100).collect();
+    format!("{stem}.wav")
+}
+
+/// 缺省导出目标（`ModulePaths::export_wav`）→ 按工程名派生文件名的目标。
+#[must_use]
+pub fn export_wav_default_target(
+    default: &std::path::Path,
+    title: Option<&str>,
+) -> std::path::PathBuf {
+    if default
+        .file_name()
+        .is_none_or(|name| name != "ui-export.wav")
+    {
+        return default.to_path_buf();
+    }
+    let title = some_or_return!(title, default.to_path_buf());
+    let file_name = default_export_wav_file_name(title);
+    if file_name == "ui-export.wav" {
+        return default.to_path_buf();
+    }
+    default.with_file_name(file_name)
+}
+
+/// 导出范围三选一（与 `export_wav_range_mode` 的字符串一一对应）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ExportRangeMode {
+    Full,
+    Cycle,
+    Selection,
+}
+
+impl ExportRangeMode {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Cycle => "cycle",
+            Self::Selection => "selection",
+        }
+    }
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Full => "全曲",
+            Self::Cycle => "循环",
+            Self::Selection => "选中片段",
+        }
+    }
+
+    pub(super) fn from_text(text: &str) -> Option<Self> {
+        match text {
+            "full" => Some(Self::Full),
+            "cycle" => Some(Self::Cycle),
+            "selection" => Some(Self::Selection),
+            _ => None,
+        }
+    }
+}
+
+/// 一次导出范围的**解析结果**：起点 / 帧数 / 标签，全部来自既有的 tick 事实源。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ExportRangeSelection {
+    pub(super) mode: ExportRangeMode,
+    pub(super) start_frame: u64,
+    pub(super) frames: u64,
+    pub(super) start_seconds: f64,
+    pub(super) duration_seconds: f64,
+    pub(super) label: String,
+}
+
+/// 当前走带栏的循环区间（`cycle-enabled` ⇔ 有效区间）；`None` = 不可用。
+pub(super) fn cycle_tick_span(ui: &MainWindow) -> Option<(u64, u64)> {
+    if !ui.get_cycle_enabled() {
+        return None;
+    }
+    let start = u64::try_from(ui.get_cycle_start_ticks()).ok()?;
+    let end = u64::try_from(ui.get_cycle_end_ticks()).ok()?;
+    (end > start).then_some((start, end))
+}
+
+/// 当前选中片段的 tick 并集；复用 `ViewState::clip_selection_tick_span`，
+pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> Option<(u64, u64)> {
+    let ids = selected_clip_ulids_or_primary(ui);
+    if ids.is_empty() {
+        return None;
+    }
+    let view = ViewState::from_project(project).ok()?;
+    view.clip_selection_tick_span(&ids)
+}
+
+pub(super) fn range_label(prefix: &str, start_frame: u64, frames: u64, sample_rate_hz: u32) -> String {
+    let start_seconds = start_frame as f64 / f64::from(sample_rate_hz);
+    let duration_seconds = frames as f64 / f64::from(sample_rate_hz);
+    format!(
+        "{prefix} {start_seconds:.3}–{:.3} 秒（{duration_seconds:.3} 秒）",
+        start_seconds + duration_seconds
+    )
+}
+
+pub(super) fn range_from_ticks(
+    mode: ExportRangeMode,
+    span: (u64, u64),
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<ExportRangeSelection, String> {
+    let (start_tick, end_tick) = span;
+    let start_frame = project
+        .tempo()
+        .frames_at_tick(start_tick, yeban_model::PPQ, sample_rate_hz)
+        .ok_or_else(|| "范围的起点 tick 无法换算成采样帧（请检查速度/采样率）".to_owned())?;
+    let end_frame = project
+        .tempo()
+        .frames_at_tick(end_tick, yeban_model::PPQ, sample_rate_hz)
+        .ok_or_else(|| "范围的终点 tick 无法换算成采样帧（请检查速度/采样率）".to_owned())?;
+    if end_frame <= start_frame {
+        return Err(format!(
+            "范围换算后只有 {} 帧（必须先有可导出的非零区间）",
+            end_frame.saturating_sub(start_frame)
+        ));
+    }
+    let frames = end_frame - start_frame;
+    Ok(ExportRangeSelection {
+        mode,
+        start_frame,
+        frames,
+        start_seconds: start_frame as f64 / f64::from(sample_rate_hz),
+        duration_seconds: frames as f64 / f64::from(sample_rate_hz),
+        label: range_label(mode.label(), start_frame, frames, sample_rate_hz),
+    })
+}
+
+pub(super) fn full_range_readout(project: &YebanProjectV1) -> String {
+    crate::export_wav::project_audible_end_seconds(project).map_or_else(
+        || "全曲（空工程 / 无可播内容）".to_owned(),
+        |seconds| format!("全曲 0.000–{seconds:.3} 秒（{seconds:.3} 秒）"),
+    )
+}
+
+pub(super) fn mode_range(
+    mode: ExportRangeMode,
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<ExportRangeSelection, String> {
+    match mode {
+        ExportRangeMode::Full => Ok(ExportRangeSelection {
+            mode,
+            start_frame: 0,
+            frames: 0,
+            start_seconds: 0.0,
+            duration_seconds: 0.0,
+            label: "全曲".to_owned(),
+        }),
+        ExportRangeMode::Cycle => {
+            let span = cycle_tick_span(ui).ok_or_else(|| {
+                "当前没有有效的循环区间：先在走带栏按「按选区设循环」设置起止，或改选全曲。"
+                    .to_owned()
+            })?;
+            range_from_ticks(mode, span, project, sample_rate_hz)
+        }
+        ExportRangeMode::Selection => {
+            let span = selection_tick_span(ui, project)
+                .ok_or_else(|| "当前没有选中片段：先在编曲区选中片段，或改选全曲。".to_owned())?;
+            range_from_ticks(mode, span, project, sample_rate_hz)
+        }
+    }
+}
+
+pub(super) fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, String> {
+    let text = ui.get_export_wav_range_mode();
+    ExportRangeMode::from_text(text.trim()).ok_or_else(|| {
+        format!(
+            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段，不静默回落全曲。",
+            text.trim()
+        )
+    })
+}
+
+/// 解析本次导出范围；循环/选中范围在缺范围时**响亮失败**（⛔ 不回落全曲）。
+pub(super) fn resolve_export_range(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<ExportRangeSelection, String> {
+    let mode = range_mode_from_ui(ui)?;
+    mode_range(mode, ui, project, sample_rate_hz)
+}
+
+pub(super) fn readout_for_mode(
+    mode: ExportRangeMode,
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> String {
+    match mode {
+        ExportRangeMode::Full => full_range_readout(project),
+        ExportRangeMode::Cycle => mode_range(mode, ui, project, sample_rate_hz)
+            .map(|range| range.label)
+            .unwrap_or_else(|reason| format!("循环：{reason}")),
+        ExportRangeMode::Selection => mode_range(mode, ui, project, sample_rate_hz)
+            .map(|range| range.label)
+            .unwrap_or_else(|reason| format!("选中片段：{reason}")),
+    }
+}
+
+pub(super) fn project_sample_rate_hz(ui: &MainWindow, project: &YebanProjectV1) -> u32 {
+    parse_wav_export_options(ui)
+        .ok()
+        .and_then(|(sample_rate, _, _, _)| sample_rate)
+        .unwrap_or_else(|| project.sample_rate())
+        .hz()
+}
+
+/// 打开弹窗 / 范围变化后刷新三格按钮可用性与读数。
+pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProjectV1) {
+    let cycle_available = cycle_tick_span(ui).is_some();
+    let selection_available = selection_tick_span(ui, project).is_some();
+    ui.set_export_wav_cycle_range_available(cycle_available);
+    ui.set_export_wav_selection_range_available(selection_available);
+    let original = range_mode_from_ui(ui).ok();
+    let mode = original.unwrap_or(ExportRangeMode::Full);
+    let mode = match mode {
+        ExportRangeMode::Cycle if !cycle_available => ExportRangeMode::Full,
+        ExportRangeMode::Selection if !selection_available => ExportRangeMode::Full,
+        other => other,
+    };
+    if Some(mode) != original {
+        ui.set_export_wav_range_mode(mode.as_str().into());
+    }
+    let hz = project_sample_rate_hz(ui, project);
+    ui.set_export_wav_range_readout(readout_for_mode(mode, ui, project, hz).into());
+}
+
+/// 选范围后把时长格播种成**自动算出的秒数**；用户此后手改会通过 `edited` 关掉 auto。
+pub(super) fn seed_seconds_for_range(ui: &MainWindow, project: &YebanProjectV1, range: &ExportRangeSelection) {
+    let text = match range.mode {
+        ExportRangeMode::Full => crate::export_wav::project_audible_end_seconds(project)
+            .map(|seconds| format!("{seconds:.3}"))
+            .unwrap_or_default(),
+        _ => format!("{:.3}", range.duration_seconds),
+    };
+    ui.set_export_wav_seconds(text.as_str().into());
+    ui.set_export_wav_seconds_auto(true);
+}
+
+/// 用户点范围按钮：校验、落 mode、播种时长、刷新读数。
+pub(super) fn choose_export_range(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    requested: &str,
+) -> Result<(), String> {
+    let mode = ExportRangeMode::from_text(requested)
+        .ok_or_else(|| format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段。"))?;
+    let hz = project_sample_rate_hz(ui, project);
+    let range = mode_range(mode, ui, project, hz)?;
+    ui.set_export_wav_range_mode(mode.as_str().into());
+    seed_seconds_for_range(ui, project, &range);
+    ui.set_export_wav_range_readout(readout_for_mode(mode, ui, project, hz).into());
+    Ok(())
+}
+
+/// 模块入口的回执前缀 —— 成功与失败**共用**，因此"这一次是谁的回执"永远可判。
+pub(super) const MODULE_RECEIPT_PREFIX: &str = "module";
+
+/// 已装载的 SFZ 乐器（`load-sfz` 写、`export-wav` 读）。
+pub(super) type LoadedSfz = Rc<
+    RefCell<
+        Option<(
+            std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+            std::path::PathBuf,
+        )>,
+    >,
+>;
+
+/// 一行回执：`module:action=<动作>:outcome=ok:…` 或
+pub(super) fn module_receipt(action: &str, fields: &[String]) -> String {
+    let mut out = format!("{MODULE_RECEIPT_PREFIX}:action={action}");
+    for field in fields {
+        out.push(':');
+        out.push_str(field);
+    }
+    out
+}
+
+/// 失败回执的字段（`outcome=error` + 稳定码 + 原文）。
+pub const NO_ACTIVE_PROJECT_CODE: &str = "no-active-project";
+
+/// 实时 MIDI 腿的**落点解析**（音轨 ＋ 片段）：`None` = 这一刻没有落点。
+#[must_use]
+pub fn live_note_target_of(
+    port: Option<&UndoPort>,
+    track_hint: Option<yeban_model::EntityId>,
+) -> Option<(yeban_model::EntityId, yeban_model::EntityId)> {
+    port?.with_project(|project| crate::midi_notes::live_destination(project, track_hint).ok())?
+}
+
+/// 界面当前选中的音轨 （`selected-track-ulid`）→ 实体身份；解析不出就是 `None`。
+#[must_use]
+pub fn selected_track_entity(ui: &MainWindow) -> Option<yeban_model::EntityId> {
+    selected_track_id(ui).and_then(|id| id.parse().ok())
+}
+
+pub(super) fn module_error_fields(code: &str, message: &str) -> Vec<String> {
+    let message = crate::i18n::module_error_message(code, message);
+    vec![
+        "outcome=error".to_owned(),
+        format!("error={code}"),
+        format!("message=\"{message}\""),
+    ]
+}
+
+/// 失败回执的**结构化下一步**：在既有原因字段之后追加 `next="…"`。
+pub(super) fn module_error_fields_with_next(code: &str, message: &str, next: &str) -> Vec<String> {
+    let mut fields = module_error_fields(code, message);
+    let next = next.replace('"', "'").replace('\n', " ");
+    let next = crate::i18n::module_error_next(&next);
+    fields.push(format!("next=\"{next}\""));
+    fields
+}
+
+/// T-FIX-2005997：本单三类失败回执的九语文案。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ModuleFailureText {
+    DownloadCancelNoInFlight,
+    UndoPortMissing,
+    InstrumentLoadBusy,
+}
+
+/// 三行 × 九语；行序与 [`ModuleFailureText`] 的判别值一致。
+pub(super) const MODULE_FAILURE_TEXTS: [[&str; 9]; 3] = [
+    [
+        "没有在飞的下载可取消",
+        "No download is in flight to cancel",
+        "Aucun téléchargement en cours à annuler",
+        "No hay ninguna descarga en curso que cancelar",
+        "Nenhum download em andamento para cancelar",
+        "キャンセルできる進行中のダウンロードはありません",
+        "취소할 진행 중인 다운로드가 없습니다",
+        "Нет активной загрузки, которую можно отменить",
+        "Kein laufender Download zum Abbrechen",
+    ],
+    [
+        "没有撤销端口 ⇒ 拿不到当前工程的权威读数",
+        "No undo port: cannot obtain the authoritative project reading",
+        "Aucun port d'annulation : impossible d'obtenir la lecture de référence du projet",
+        "No hay puerto de deshacer: no se puede obtener la lectura autorizada del proyecto",
+        "Sem porta de desfazer: não é possível obter a leitura autoritativa do projeto",
+        "アンドゥポートがないため、現在のプロジェクトの正規の読み取りを取得できません",
+        "실행 취소 포트가 없어 현재 프로젝트의 공식 읽기를 가져올 수 없습니다",
+        "Нет порта отмены — невозможно получить достоверные данные текущего проекта",
+        "Kein Undo-Port: die verbindliche Projektlesung ist nicht verfügbar",
+    ],
+    [
+        "已有音源装载正在进行中，请稍候",
+        "A sound-source load is already in progress; please wait",
+        "Un chargement de source sonore est déjà en cours ; veuillez patienter",
+        "Ya hay una carga de fuente de sonido en curso; espera por favor",
+        "Já há um carregamento de fonte sonora em andamento; aguarde",
+        "音源の読み込みがすでに進行中です。しばらくお待ちください",
+        "음원 로딩이 이미 진행 중입니다. 잠시 기다리십시오",
+        "Загрузка источника звука уже выполняется; подождите",
+        "Eine Klangquellen-Ladung läuft bereits; bitte warten",
+    ],
+];
+
+impl ModuleFailureText {
+    /// 当前语言下的失败原因；中文逐字等于本单改前的回执原文。
+    pub(super) fn message(self, lang: crate::cli::Language) -> &'static str {
+        let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
+        MODULE_FAILURE_TEXTS[self as usize][lang_index]
+    }
+}
+
+/// 导出侧“先打开或新建工程”的九语下一步；`target_format` 是 `WAV` / `MIDI`
+pub(super) fn export_open_project_next_in(lang: crate::cli::Language, target_format: &str) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => format!("先打开或新建一个工程，再导出 {target_format}。"),
+        EnUs => format!("Open or create a project first, then export {target_format}."),
+        FrFr => format!("Ouvrez ou créez d'abord un projet, puis exportez {target_format}."),
+        EsEs => format!("Abre o crea primero un proyecto y luego exporta {target_format}."),
+        PtBr => format!("Abra ou crie um projeto primeiro e depois exporte {target_format}."),
+        JaJp => format!(
+            "先にプロジェクトを開くか新規作成してから、{target_format} を書き出してください。"
+        ),
+        KoKr => format!("먼저 프로젝트를 열거나 새로 만든 뒤 {target_format}를 내보내십시오."),
+        RuRu => {
+            format!("Сначала откройте или создайте проект, затем экспортируйте {target_format}.")
+        }
+        DeDe => format!(
+            "Öffnen oder erstellen Sie zuerst ein Projekt und exportieren Sie dann {target_format}."
+        ),
+    }
+}
+
+/// 提示条句末标点：中日文用全角句号，其余语言用 ASCII 句点。
+pub(super) fn sentence_terminal_in(lang: crate::cli::Language) -> &'static str {
+    match lang {
+        crate::cli::Language::ZhCn | crate::cli::Language::JaJp => "。",
+        _ => ".",
+    }
+}
+
+/// T-FIX-1147：导出失败回执在人类可读文案之外一并带冻结 `code=`，
+#[cfg_attr(
+    not(any(
+        feature = "experimental-als-export",
+        feature = "experimental-logic-export"
+    )),
+    allow(dead_code)
+)]
+pub(super) fn export_error_fields(action: &str, code: &str, message: &str) -> Vec<String> {
+    let mut fields = module_error_fields(action, message);
+    fields.push(format!("code={code}"));
+    fields
+}
+
+/// 同上，保留结构化 `next=`：导出臂里已有下一步指引的调用点用它。
+pub(super) fn export_error_fields_with_next(
+    action: &str,
+    code: &str,
+    message: &str,
+    next: &str,
+) -> Vec<String> {
+    let mut fields = module_error_fields_with_next(action, message, next);
+    fields.push(format!("code={code}"));
+    fields
+}
+
+/// ⭐ **SFZ 拒绝的下一步**：与 `WavExportError::Sfz` 正文同一方向。
+pub(super) const WAV_EXPORT_SFZ_NEXT: &str = "先修 sample= 相对路径并确认样本字节已按 \
+     assets/samples/manifest.json 外取或下载样本；或把该轨的采样器解绑，再重新导出。";
+
+/// WAV 导出失败的**结构化下一步**：按 [`crate::export_wav::WavExportError`] 变体分支。
+pub(super) fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> String {
+    match error {
+        crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT.to_owned(),
+        crate::export_wav::WavExportError::SampleRateMismatch { .. } => {
+            "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。".to_owned()
+        }
+        crate::export_wav::WavExportError::TargetExists { .. } => {
+            "更换导出文件名或路径后重试。".to_owned()
+        }
+        crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {
+            crate::tr!("检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。")
+        }
+        _ => crate::tr!("检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。"),
+    }
+}
+
+/// 把一条回执写进界面（**唯一**的写入点：成功与失败都从这里过）。
+pub(super) fn finish_module_receipt(
+    ui: &MainWindow,
+    receipt: &str,
+    ok: bool,
+    label: &str,
+    started: std::time::Instant,
+) {
+    apply_module_receipt(ui, receipt, ok);
+    module_trace(label, started, receipt);
+}
+
+pub(super) fn emit_module_receipt(ui: &MainWindow, module: &str, fields: &[String], ok: bool) -> String {
+    let receipt = module_receipt(module, fields);
+    apply_module_receipt(ui, &receipt, ok);
+    receipt
+}
+
+pub(super) fn apply_module_receipt(ui: &MainWindow, receipt: &str, ok: bool) {
+    apply_module_receipt_with_alerts(ui, receipt, ok, "", "");
+}
+
+/// ⭐ **失败也要被看见**：一次用户手势被模型拒绝时的统一回执。
+pub fn report_rejected(ui: &MainWindow, action: &str) {
+    crate::etr!("[yeban-app] {} 提交被拒绝（工程未改）", action);
+    report_notice(
+        ui,
+        &format!(
+            "{action}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+        ),
+        true,
+    );
+}
+
+/// 与 [`report_rejected`] **同一个出口**，但把模型给的原样原因带进可见文案。
+pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) {
+    eprintln!("[yeban-app] {action} 被拒绝：{reason}");
+    let display_reason = crate::bridge::clip_create_reason_in(reason, current_language());
+    report_notice(
+        ui,
+        &format!("{action}没有生效：{display_reason}。工程没有变化，界面已按工程里的实况重画。"),
+        true,
+    );
+}
+
+/// T-FIX-914：四处混音／音色／音符提交拒绝的**闭集动作**。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CommitRejectionAction {
+    Fader,
+    Pan,
+    Instrument,
+    Note,
+}
+
+/// 动作名的九语表；下标顺序与 [`crate::cli::Language::ALL`] 一致。
+pub(super) const COMMIT_REJECTION_LABELS: [[&str; 9]; 4] = [
+    [
+        "推子提交",
+        "Fader change",
+        "Changement de fader",
+        "Cambio de fader",
+        "Alteração do fader",
+        "フェーダー変更",
+        "페이더 변경",
+        "Изменение фейдера",
+        "Fader-Änderung",
+    ],
+    [
+        "声像提交",
+        "Pan change",
+        "Changement de panoramique",
+        "Cambio de panorámica",
+        "Alteração do pan",
+        "パン変更",
+        "팬 변경",
+        "Изменение панорамы",
+        "Pan-Änderung",
+    ],
+    [
+        "切换音色",
+        "Instrument switch",
+        "Changement d'instrument",
+        "Cambio de instrumento",
+        "Troca de instrumento",
+        "音色の切り替え",
+        "악기 전환",
+        "Смена инструмента",
+        "Instrumentwechsel",
+    ],
+    [
+        "新建音符",
+        "Note creation",
+        "Création de note",
+        "Creación de nota",
+        "Criação de nota",
+        "ノート作成",
+        "노트 생성",
+        "Создание ноты",
+        "Notenerstellung",
+    ],
+];
+
+impl CommitRejectionAction {
+    /// 动作名的当前语言文本。
+    pub(super) fn label(self, lang: crate::cli::Language) -> &'static str {
+        let lang_index = crate::l9!(lang; 0; 1; 2; 3; 4; 5; 6; 7; 8);
+        COMMIT_REJECTION_LABELS[self as usize][lang_index]
+    }
+
+    /// 主文案：发生了什么、工程没变、下一步。技术原因只进 stderr。
+    pub(super) fn message(self, lang: crate::cli::Language) -> String {
+        let action = self.label(lang);
+        crate::l9!(lang; format!( "{action}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。" ); format!( "{action} didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now." ); format!( "{action} n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé. Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment." ); format!( "{action} no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora." ); format!( "{action} não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento." ); format!( "{action}は反映されませんでした：モデルがこの操作を拒否したため、プロジェクトは変更されていません。もう一度お試しください。それでも失敗する場合は、この操作は現在利用できません。" ); format!( "{action}이 적용되지 않았습니다: 모델이 이 단계를 거부하여 프로젝트가 변경되지 않았습니다. 다시 시도하세요. 계속 실패하면 이 작업은 현재 사용할 수 없습니다." ); format!( "Не удалось выполнить: {action}. Проект не изменён. Повторите попытку; если снова не получится, это действие сейчас недоступно." ); format!( "{action} wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar." ))
+    }
+}
+
+/// 四处提交拒绝的唯一落点：提示条（错误级常驻）＋模块回执行同一句。
+pub(super) fn report_commit_rejected(ui: &MainWindow, action: CommitRejectionAction) {
+    let lang = current_language();
+    let text = action.message(lang);
+    eprintln!(
+        "[yeban-app] {} 提交被拒绝（工程未改）",
+        action.label(crate::cli::Language::ZhCn)
+    );
+    report_notice(ui, &text, true);
+}
+
+/// 卷帘内的提交拒绝：`report_commit_rejected` 后再把同一句写进卷帘状态行
+pub(super) fn report_commit_rejected_in_roll(ui: &MainWindow, action: CommitRejectionAction) {
+    report_commit_rejected(ui, action);
+    let text = ui.get_toast_message();
+    ui.set_roll_edit_status(text);
+}
+
+/// ⭐ `T-FIX-268`：把一次音频注入报告里的**跳过原因**写成一条用户能读的提示。
+#[must_use]
+pub fn audio_clip_skip_notice(
+    project: &yeban_model::YebanProjectV1,
+    report: &AudioClipReport,
+) -> Option<String> {
+    if report.skipped.is_empty() {
+        return None;
+    }
+    let mut asset_level = Vec::new();
+    let mut clip_level = Vec::new();
+    for skip in &report.skipped {
+        let label = audio_clip_label(project, &skip.asset);
+        let line = format!("{label}：{}", skip.reason);
+        if is_asset_level_audio_skip(&skip.reason) {
+            asset_level.push(line);
+        } else {
+            clip_level.push(line);
+        }
+    }
+    let mut parts = Vec::new();
+    if !asset_level.is_empty() {
+        parts.push(format!(
+            "音频素材无法解码或格式不受支持（整份素材都不会发声）：{}。请重新导入或换一份素材。",
+            asset_level.join("；")
+        ));
+    }
+    if !clip_level.is_empty() {
+        parts.push(format!(
+            "音频片段缺少可播放的字节或重采样失败（片段仍在时间线上，但这次播放不会有声音）：{}。\
+             请检查会话素材池，或重新导入这份素材。",
+            clip_level.join("；")
+        ));
+    }
+    Some(format!(
+        "音频注入有 {} 份素材未发声：{}（报告 revision {}）",
+        report.skipped.len(),
+        parts.join("；"),
+        report.revision
+    ))
+}
+
+/// 一条跳过的素材在界面上的名字：优先列出引用它的片段名（确定性键序）。
+pub(super) fn audio_clip_label(project: &yeban_model::YebanProjectV1, asset: &str) -> String {
+    let names: Vec<String> = project
+        .clip_pool
+        .values()
+        .filter(|entry| {
+            matches!(
+                &entry.content,
+                yeban_model::project::ClipContent::Audio { asset: hash, .. }
+                    if hash.as_str() == asset
+            )
+        })
+        .map(|entry| {
+            if entry.name.trim().is_empty() {
+                "未命名音频片段".to_owned()
+            } else {
+                entry.name.clone()
+            }
+        })
+        .collect();
+    let short: String = asset.chars().take(12).collect();
+    if names.is_empty() {
+        format!("素材 {short}")
+    } else {
+        format!("「{}」（素材 {short}）", names.join("、"))
+    }
+}
+
+/// 跳过原因是"整份素材不可播放"还是"这一份素材本次没拿到字节/没重采样成"。
+pub(super) fn is_asset_level_audio_skip(reason: &str) -> bool {
+    let lower = reason.to_ascii_lowercase();
+    reason.starts_with("解码失败")
+        || reason.contains("声道")
+        || reason.contains("半帧")
+        || reason.contains("采样率")
+        || lower.contains("channel count")
+        || lower.contains("interleaved")
+        || lower.contains("sample rate")
+}
+
+/// 通用可见回执（**唯一落点**：提示条 ＋ 模块回执行同时写，⛔ 不各写一份）。
+pub(super) fn open_output_directory(directory: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(directory)
+            .spawn()?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(directory).spawn()?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(directory)
+            .spawn()?;
+    }
+    Ok(())
+}
+
+/// 切语言时重标轴标签后缀：只替换 [`AutomationDomainState`] 的两个状态词，
+pub(super) fn relabel_automation_axis_label(text: &str, previous: Language, next: Language) -> Option<String> {
+    use crate::automation::AutomationDomainState;
+    for state in [
+        AutomationDomainState::Adaptive,
+        AutomationDomainState::Degenerate,
+    ] {
+        let old_suffix = state.axis_suffix_in(previous);
+        if let Some(prefix) = text.strip_suffix(old_suffix.as_str()) {
+            return Some(format!("{prefix}{}", state.axis_suffix_in(next)));
+        }
+    }
+    None
+}
+
+/// 自动化点编辑成功的回执；模板走 `i18n` 词表，值格式在调用点固定为两位小数。
+pub(super) fn automation_point_notice(tick: u64, old_value: f32, new_value: f32) -> String {
+    crate::trf!(
+        "已修改自动化点（tick={}，值 {} → {}）",
+        tick,
+        format!("{old_value:.2}"),
+        format!("{new_value:.2}")
+    )
+}
+
+/// 切语言时重标 EQ 读数里的四个频段标签与平坦响应兜底；数值原样保留。
+pub(super) fn relabel_eq_curve_info(text: &str, previous: Language, next: Language) -> Option<String> {
+    let mut out = text.to_owned();
+    let mut changed = false;
+    for msgid in ["低架", "中频", "高架", "低通"] {
+        let old = crate::i18n::tr_in(previous, msgid);
+        let new = crate::i18n::tr_in(next, msgid);
+        if old != new
+            && let Some(pos) = out.find(old.as_str())
+        {
+            out.replace_range(pos..pos + old.len(), &new);
+            changed = true;
+        }
+    }
+    let old_flat = crate::i18n::tr_in(previous, crate::bridge::EQ_FLAT_RESPONSE_MSGID);
+    let new_flat = crate::i18n::tr_in(next, crate::bridge::EQ_FLAT_RESPONSE_MSGID);
+    if out == old_flat && old_flat != new_flat {
+        out = new_flat;
+        changed = true;
+    }
+    changed.then_some(out)
+}
+
+/// 写一条**模块级**提示（成功/错误共用状态栏；`error = true` 时同时把成功位清零）。
+pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
+    ui.set_module_status(text.into());
+    ui.set_module_status_text(text.into());
+    ui.set_module_status_succeeded(!error);
+    ui.set_module_audio_placement_available(false);
+    ui.set_module_audio_placement_clip("".into());
+    ui.set_toast_action_visible(false);
+    ui.set_toast_action_label("".into());
+    ui.set_toast_action_opens_stems_dir(false);
+    ui.set_toast_action_opens_midi_settings(false);
+    ui.set_toast_action_copies_details(false);
+    ui.set_toast_detail_text("".into());
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(error);
+    ui.set_show_floating_toast(true);
+}
+
+/// ISS-MX4ODDR1-B73574：起播时**当场**告诉用户“实时不执行外置插件”。
+pub fn announce_offline_only_plugins(
+    ui: &MainWindow,
+    project: Option<&std::rc::Rc<std::cell::RefCell<YebanProjectV1>>>,
+) {
+    let project = some_or_return!(project);
+    let has_external_plugin = {
+        let project = project.borrow();
+        project.tracks.values().any(|track| {
+            track.devices.iter().any(|device| {
+                matches!(
+                    device.kind,
+                    yeban_model::DeviceKind::ExternalInstrument
+                        | yeban_model::DeviceKind::ExternalEffect
+                )
+            })
+        })
+    };
+    if !has_external_plugin {
+        return;
+    }
+    let note = crate::plugin_panel::plugin_registration_note_in(current_language());
+    ui.set_toast_message(format!("播放提示：{note}").into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// T-FIX-912：分轨导出「没有活跃工程」的完整主文案（九语闭集）。
+pub fn stems_no_project_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "分轨导出没有开始：当前没有打开工程。请先打开或新建工程，再回来导出分轨。",
+        EnUs => {
+            "Stem export didn't start: no project is open. Open or create a project, then export stems again."
+        }
+        FrFr => {
+            "L'export des stems n'a pas démarré : aucun projet n'est ouvert. Ouvrez ou créez un projet, puis relancez l'export des stems."
+        }
+        EsEs => {
+            "La exportación de stems no comenzó: no hay ningún proyecto abierto. Abre o crea un proyecto y vuelve a exportar los stems."
+        }
+        PtBr => {
+            "A exportação de stems não começou: nenhum projeto está aberto. Abra ou crie um projeto e exporte os stems novamente."
+        }
+        JaJp => {
+            "ステム書き出しは開始されませんでした：プロジェクトが開かれていません。プロジェクトを開くか新規作成してから、もう一度ステムを書き出してください。"
+        }
+        KoKr => {
+            "스템 내보내기가 시작되지 않았습니다. 열린 프로젝트가 없습니다. 프로젝트를 열거나 새로 만든 뒤 다시 스템을 내보내세요."
+        }
+        RuRu => {
+            "Экспорт стемов не начался: проект не открыт. Откройте или создайте проект, затем снова запустите экспорт стемов."
+        }
+        DeDe => {
+            "Stem-Export nicht gestartet: Kein Projekt geöffnet. Öffne oder erstelle ein Projekt und starte den Stem-Export erneut."
+        }
+    }
+}
+
+/// T-FIX-912：分轨渲染失败的主文案（九语闭集）。
+pub fn stems_render_failure_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => {
+            "分轨导出没有完成：工程和原文件没有被改动。请先重试；若仍失败，可先导出 WAV 检查，或确认分轨输出目录可写。"
+        }
+        EnUs => {
+            "Stem export didn't finish: the project and source files were not changed. Try again; if it still fails, export a WAV to check, or make sure the stems output folder is writable."
+        }
+        FrFr => {
+            "L'export des stems n'a pas abouti : le projet et les fichiers sources n'ont pas été modifiés. Réessayez ; si l'échec persiste, exportez un WAV pour vérifier ou assurez-vous que le dossier de sortie des stems est accessible en écriture."
+        }
+        EsEs => {
+            "La exportación de stems no terminó: el proyecto y los archivos originales no se modificaron. Reinténtalo; si sigue fallando, exporta un WAV para comprobarlo o asegúrate de que la carpeta de salida de stems tenga permiso de escritura."
+        }
+        PtBr => {
+            "A exportação de stems não foi concluída: o projeto e os arquivos originais não foram alterados. Tente novamente; se ainda falhar, exporte um WAV para verificar ou confirme se a pasta de saída dos stems permite gravação."
+        }
+        JaJp => {
+            "ステム書き出しは完了しませんでした：プロジェクトと元ファイルは変更されていません。もう一度試してください。それでも失敗する場合は、WAV を書き出して確認するか、ステムの出力先フォルダーに書き込み権限があるか確認してください。"
+        }
+        KoKr => {
+            "스템 내보내기가 완료되지 않았습니다. 프로젝트와 원본 파일은 변경되지 않았습니다. 다시 시도하세요. 계속 실패하면 WAV로 내보내 확인하거나 스템 출력 폴더에 쓰기 권한이 있는지 확인하세요."
+        }
+        RuRu => {
+            "Экспорт стемов не завершён: проект и исходные файлы не изменены. Повторите попытку; если ошибка остаётся, экспортируйте WAV для проверки или убедитесь, что папка вывода стемов доступна для записи."
+        }
+        DeDe => {
+            "Stem-Export nicht abgeschlossen: Projekt und Quelldateien wurden nicht verändert. Versuche es erneut; falls es weiter fehlschlägt, exportiere eine WAV zur Kontrolle oder prüfe, ob der Stem-Ausgabeordner beschreibbar ist."
+        }
+    }
+}
+
+/// T-FIX-2005079：分轨落点冲突的人话主文案（九语闭集）。
+#[must_use]
+pub fn stems_conflict_message(
+    lang: crate::cli::Language,
+    first_conflict: &str,
+    count: usize,
+    dir: &std::path::Path,
+) -> String {
+    let dir = dir.display();
+    crate::l9!(lang; format!( "分轨导出没有完成：输出目录里已有同名文件，没有覆盖、也没有写半成品。首个冲突：{first_conflict}（共 {count} 个）。请先移走这些文件，或换一个空目录后重试。输出目录：{dir}" ); format!( "Stem export didn't finish: the output folder already has files with the same names. Nothing was overwritten and no partial batch was written. First conflict: {first_conflict} ({count} total). Move those files away, or pick an empty folder and retry. Output folder: {dir}" ); format!( "L'export des stems n'a pas abouti : le dossier de sortie contient déjà des fichiers portant les mêmes noms. Rien n'a été écrasé et aucune demi-bonne n'a été écrite. Premier conflit : {first_conflict} ({count} au total). Déplacez ces fichiers ou choisissez un dossier vide, puis réessayez. Dossier de sortie : {dir}" ); format!( "La exportación de stems no terminó: la carpeta de salida ya contiene archivos con los mismos nombres. No se sobrescribió nada ni se escribió un lote parcial. Prima conflicto: {first_conflict} ({count} en total). Mueve esos archivos o elige una carpeta vacía y reinténtalo. Carpeta de salida: {dir}" ); format!( "A exportação de stems não foi concluída: a pasta de saída já tem arquivos com os mesmos nomes. Nada foi sobrescrito e nenhum lote parcial foi gravado. Primeiro conflito: {first_conflict} ({count} no total). Mova esses arquivos ou escolha uma pasta vazia e tente novamente. Pasta de saída: {dir}" ); format!( "ステム書き出しは完了しませんでした：出力先フォルダーに同名ファイルがあります。上書きも中途半端な書き込みもしていません。最初の衝突：{first_conflict}（全 {count} 件）。これらのファイルを移すか、空のフォルダーを選んで再試行してください。出力先：{dir}" ); format!( "스템 내보내기가 완료되지 않았습니다: 출력 폴더에 같은 이름의 파일이 이미 있습니다. 덮어쓰지 않았고 일부만 기록하지도 않았습니다. 첫 충돌: {first_conflict} (총 {count}개). 해당 파일을 옮기거나 빈 폴더를 골라 다시 시도하세요. 출력 폴더: {dir}" ); format!( "Экспорт стемов не завершён: в папке вывода уже есть файлы с теми же именами. Ничего не перезаписано и частичный набор не записан. Первый конфликт: {first_conflict} (всего {count}). Перенесите эти файлы или выберите пустую папку и повторите. Папка вывода: {dir}" ); format!( "Stem-Export nicht abgeschlossen: Im Ausgabeordner liegen bereits Dateien mit denselben Namen. Nichts wurde überschrieben, kein Teilbatch geschrieben. Erster Konflikt: {first_conflict} ({count} insgesamt). Verschiebe diese Dateien oder wähle einen leeren Ordner und versuche es erneut. Ausgabeordner: {dir}" ))
+}
+
+/// T-FIX-2005079：冲突横幅上「打开分轨输出目录」的按钮文案（九语闭集）。
+#[must_use]
+pub fn stems_open_dir_action_label(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "打开分轨目录"; "Open stems folder"; "Ouvrir le dossier"; "Abrir carpeta"; "Abrir pasta"; "出力先を開く"; "출력 폴더 열기"; "Открыть папку"; "Ordner öffnen")
+}
+
+/// T-FIX-2005079：冲突失败的结构化回执字段（纯函数；判据见同名单元测试）。
+pub(super) fn stems_conflict_receipt_fields(
+    details: &crate::export_stems::StemConflictDetails,
+    dir: &std::path::Path,
+    code: &str,
+    human: &str,
+) -> Vec<String> {
+    let field = |value: &str| value.replace('"', "'").replace('\n', " ");
+    vec![
+        "outcome=error".to_owned(),
+        format!("error={code}"),
+        format!("message=\"{}\"", field(human)),
+        format!("dir={}", dir.display()),
+        format!("conflicts={}", details.count),
+        format!(
+            "conflicting_paths=\"{}\"",
+            field(&details.paths.join(" | "))
+        ),
+        format!(
+            "first_conflict=\"{}\"",
+            field(details.paths.first().map_or("", String::as_str))
+        ),
+        format!("hint=\"{}\"", field(&details.hint)),
+        format!("why=\"{}\"", field(&details.why)),
+    ]
+}
+
+/// T-FIX-2016186：首条分轨完成前显示 0/N 的当前阶段（九语闭集）。
+pub fn stems_progress_preparing_label(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "准备中"; "Preparing"; "Préparation"; "Preparando"; "Preparando"; "準備中"; "준비 중"; "Подготовка"; "Vorbereitung")
+}
+
+/// T-FIX-936：分轨导出在途进度的计数读数（九语闭集；动态拼串）。
+#[must_use]
+pub fn stems_progress_text(
+    lang: crate::cli::Language,
+    done: usize,
+    total: usize,
+    current: Option<&str>,
+) -> String {
+    let base = crate::l9!(lang; format!("正在导出分轨 {done}/{total}"); format!("Exporting stems {done}/{total}"); format!("Export des stems {done}/{total}"); format!("Exportando stems {done}/{total}"); format!("Exportando stems {done}/{total}"); format!("ステム書き出し中 {done}/{total}"); format!("스템 내보내기 {done}/{total}"); format!("Экспорт стемов {done}/{total}"); format!("Stem-Export {done}/{total}"));
+    match current {
+        Some(name) => format!("{base} · {name}"),
+        None => base,
+    }
+}
+
+/// T-FIX-2003176：分轨导出在途时再次触发的拒绝文案（九语闭集）。
+pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "分轨导出正在进行中，请等这次完成或先取消。",
+        EnUs => "A stem export is already in progress. Wait for it to finish or cancel it first.",
+        FrFr => "Un export de stems est déjà en cours. Attendez la fin ou annulez-le d'abord.",
+        EsEs => {
+            "Ya hay una exportación de stems en curso. Espera a que termine o cancélala primero."
+        }
+        PtBr => "Já existe uma exportação de stems em andamento. Aguarde ou cancele primeiro.",
+        JaJp => "ステム書き出しは実行中です。完了を待つか、先にキャンセルしてください。",
+        KoKr => "스템 내보내기가 이미 진행 중입니다. 완료될 때까지 기다리거나 먼저 취소하세요.",
+        RuRu => "Экспорт стемов уже выполняется. Дождитесь завершения или сначала отмените его.",
+        DeDe => "Ein Stem-Export läuft bereits. Warte auf das Ende oder brich ihn zuerst ab.",
+    }
+}
+
+/// T-FIX-2003176：用户按下停止后的中性在途文案（九语闭集）。
+pub fn stems_cancel_requested_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "正在取消分轨导出…（已完成的文件会保留）"; "Cancelling stem export… (finished stems will be kept)"; "Annulation de l'export des stems… (les stems terminés seront conservés)"; "Cancelando la exportación de stems… (los stems terminados se conservarán)"; "Cancelando a exportação de stems… (os stems concluídos serão mantidos)"; "ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）"; "스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)"; "Отмена экспорта стемов… (завершённые стемы сохранятся)"; "Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)")
+}
+
+/// T-FIX-2003176：无在途批次时按停止的提示（九语闭集）。
+pub fn stems_not_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "分轨导出已经结束，没有可取消的任务。"; "The stem export has already ended; there is nothing to cancel."; "L'export des stems est déjà terminé ; rien à annuler."; "La exportación de stems ya terminó; no hay nada que cancelar."; "A exportação de stems já terminou; não há nada para cancelar."; "ステム書き出しはすでに終了しています。キャンセルする処理はありません。"; "스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다."; "Экспорт стемов уже завершён; отменять нечего."; "Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.")
+}
+
+/// T-FIX-2016185：分轨覆盖确认被取消后的常驻回执（九语闭集）。
+pub fn stems_overwrite_cancelled_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "已取消分轨导出：未覆盖任何文件，原有文件保持不变。"; "Stem export cancelled: no files were overwritten; existing files are unchanged."; "Export des stems annulé : aucun fichier n'a été remplacé ; les fichiers existants sont inchangés."; "Exportación de stems cancelada: no se sobrescribió ningún archivo; los archivos existentes no cambiaron."; "Exportação de stems cancelada: nenhum arquivo foi sobrescrito; os arquivos existentes permanecem inalterados."; "ステム書き出しをキャンセルしました：ファイルは上書きされず、既存ファイルはそのままです。"; "스템 내보내기를 취소했습니다: 파일을 덮어쓰지 않았으며 기존 파일은 그대로입니다."; "Экспорт стемов отменён: ни один файл не перезаписан, существующие файлы не изменены."; "Stem-Export abgebrochen: Es wurden keine Dateien überschrieben; vorhandene Dateien bleiben unverändert.")
+}
+
+/// T-FIX-2005130：分轨导出成功后的常驻人话行（九语闭集，动态拼数）。
+pub fn stems_success_message(
+    lang: crate::cli::Language,
+    stems: usize,
+    skipped: usize,
+    dir: &std::path::Path,
+) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let d = dir.display();
+    match lang {
+        ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d}"),
+        EnUs => format!("Stem export complete · {stems} stems ({skipped} skipped) → {d}"),
+        FrFr => {
+            format!("Export des stems terminé · {stems} stems ({skipped} ignorés) → {d}")
+        }
+        EsEs => {
+            format!("Exportación de stems completada · {stems} stems ({skipped} omitidos) → {d}")
+        }
+        PtBr => {
+            format!("Exportação de stems concluída · {stems} stems ({skipped} ignorados) → {d}")
+        }
+        JaJp => format!("ステム書き出し完了 · {stems} 件（スキップ {skipped} 件） → {d}"),
+        KoKr => format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d}"),
+        RuRu => format!("Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d}"),
+        DeDe => format!("Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d}"),
+    }
+}
+
+/// T-FIX-2005130：分轨导出失败的人话行（九语闭集；在既有完整失败文案后补
+pub fn stems_failure_message(lang: crate::cli::Language, reason: &str) -> String {
+    let one_line = reason.replace(['\n', '\r'], " ");
+    let mut short: String = one_line.chars().take(240).collect();
+    if one_line.chars().count() > 240 {
+        short.push('…');
+    }
+    let base = stems_render_failure_message(lang);
+    let label = crate::l9!(lang => "原因"; "Reason"; "Cause"; "Causa"; "Causa"; "原因"; "원인"; "Причина"; "Grund");
+    format!("{base} {label}：{short}")
+}
+
+/// T-FIX-2003176：取消终局的人话行（九语闭集，动态拼数）。
+/// T-FIX-2016182：取消时本批零提交，文案明写“旧文件未改动”。
+pub fn stems_cancelled_message(
+    lang: crate::cli::Language,
+    completed: usize,
+    missing: usize,
+    dir: &std::path::Path,
+) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let d = dir.display();
+    match lang {
+        ZhCn => format!(
+            "分轨导出已取消 · 已完成 {completed} 条，缺少 {missing} 条 · 旧文件未改动 · {d}"
+        ),
+        EnUs => format!(
+            "Stem export cancelled · {completed} completed, {missing} missing · existing files unchanged · {d}"
+        ),
+        FrFr => {
+            format!(
+                "Export des stems annulé · {completed} terminés, {missing} manquants · fichiers existants inchangés · {d}"
+            )
+        }
+        EsEs => format!(
+            "Exportación de stems cancelada · {completed} completados, {missing} faltantes · archivos existentes sin cambios · {d}"
+        ),
+        PtBr => format!(
+            "Exportação de stems cancelada · {completed} concluídos, {missing} ausentes · ficheiros existentes inalterados · {d}"
+        ),
+        JaJp => format!(
+            "ステム書き出しをキャンセルしました · 完了 {completed} 件、未完了 {missing} 件 · 既存ファイルは変更されていません · {d}"
+        ),
+        KoKr => {
+            format!(
+                "스템 내보내기가 취소되었습니다 · 완료 {completed}개, 누락 {missing}개 · 기존 파일이 변경되지 않았습니다 · {d}"
+            )
+        }
+        RuRu => format!(
+            "Экспорт стемов отменён · готово {completed}, отсутствует {missing} · существующие файлы не изменены · {d}"
+        ),
+        DeDe => format!(
+            "Stem-Export abgebrochen · {completed} fertig, {missing} fehlend · bestehende Dateien unverändert · {d}"
+        ),
+    }
+}
+
+/// WAV 导出在途的起始文案（九语闭集）。
+pub fn wav_progress_start_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "正在导出 WAV…"; "Exporting WAV…"; "Export WAV en cours…"; "Exportando WAV…"; "Exportando WAV…"; "WAV を書き出し中…"; "WAV 내보내는 중…"; "Экспорт WAV…"; "WAV-Export läuft…")
+}
+
+/// WAV 渲染进行中的"已耗时"人话文案（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半，九语闭集）。
+pub fn wav_progress_elapsed_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "正在导出 WAV…（已进行 {} 秒）"; "Exporting WAV… ({} s elapsed)"; "Export WAV en cours… ({} s écoulées)"; "Exportando WAV… ({} s transcurridos)"; "Exportando WAV… ({} s decorridos)"; "WAV を書き出し中…（経過 {} 秒）"; "WAV 내보내는 중… ({}초 경과)"; "Экспорт WAV… (прошло {} с)"; "WAV-Export läuft… ({} s vergangen)")
+}
+
+/// WAV 渲染期的省时进度 ticker（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半）。
+pub(super) fn spawn_wav_progress_ticker(
+    weak: slint::Weak<MainWindow>,
+    target: std::path::PathBuf,
+    stop: std::sync::Arc<ProgressStop>,
+    progress: std::sync::Arc<crate::export_wav::WavRenderProgress>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let tick = std::time::Duration::from_secs(2);
+        let mut elapsed = 0u64;
+        let mut last_report = std::time::Instant::now();
+        loop {
+            let guard = stop
+                .stopped
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard {
+                break;
+            }
+            let remaining = tick.saturating_sub(last_report.elapsed());
+            let (guard, _) = stop
+                .wake
+                .wait_timeout(guard, remaining.max(std::time::Duration::from_millis(1)))
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard {
+                break;
+            }
+            drop(guard);
+            if last_report.elapsed() < tick {
+                continue;
+            }
+            last_report = std::time::Instant::now();
+            elapsed += 2;
+            let target = target.clone();
+            let lang = current_language();
+            let percent = progress.percent();
+            let elapsed_line =
+                wav_progress_elapsed_message(lang).replace("{}", &elapsed.to_string());
+            let line = match percent {
+                Some(percent) => format!("{elapsed_line} · {percent}% · {}", target.display()),
+                None => format!("{elapsed_line} · {}", target.display()),
+            };
+            let receipt = wav_progress_receipt(&target, percent);
+            let percent_for_ui = percent.map_or(-1, i32::from);
+            if weak
+                .upgrade_in_event_loop(move |ui| {
+                    ui.set_module_status_text(line.into());
+                    ui.set_module_status(receipt.into());
+                    ui.set_export_wav_progress(percent_for_ui);
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+}
+
+/// L-09：WAV 进度 ticker 的停止/唤醒状态（Mutex + Condvar，替代 50 ms 轮询）。
+#[derive(Default)]
+pub(super) struct ProgressStop {
+    pub(super) stopped: std::sync::Mutex<bool>,
+    pub(super) wake: std::sync::Condvar,
+}
+
+impl ProgressStop {
+    pub(super) fn stop(&self) {
+        let mut stopped = self
+            .stopped
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *stopped = true;
+        self.wake.notify_all();
+    }
+}
+
+/// 导出 WAV 正在进行中时的重复点击文案（九语闭集）。
+pub fn wav_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "导出 WAV 正在进行中，请等这次完成后再导出。",
+        EnUs => {
+            "A WAV export is already in progress. Wait for it to finish before exporting again."
+        }
+        FrFr => "Un export WAV est déjà en cours. Attendez sa fin avant d'en relancer un.",
+        EsEs => {
+            "Ya hay una exportación WAV en curso. Espera a que termine antes de exportar de nuevo."
+        }
+        PtBr => {
+            "Já há uma exportação WAV em andamento. Aguarde a conclusão antes de exportar novamente."
+        }
+        JaJp => "WAV の書き出しが進行中です。完了してからもう一度実行してください。",
+        KoKr => "WAV 내보내기가 진행 중입니다. 완료된 뒤 다시 내보내세요.",
+        RuRu => "Экспорт WAV уже выполняется. Дождитесь завершения и повторите.",
+        DeDe => {
+            "Ein WAV-Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst."
+        }
+    }
+}
+
+/// WAV 导出在途结构化回执（T-FIX-2006354）。
+#[must_use]
+pub fn wav_progress_receipt(target: &std::path::Path, percent: Option<u8>) -> String {
+    let mut fields = vec![
+        "outcome=in-progress".to_owned(),
+        "stage=rendering".to_owned(),
+        format!("path={}", target.display()),
+    ];
+    if let Some(percent) = percent {
+        fields.push(format!("percent={percent}"));
+    }
+    module_receipt("export-wav", &fields)
+}
+
+/// WAV 导出的**在途**写点（T-FIX-1163，与 [`report_stems_progress`] 同款口径）。
+pub fn report_wav_progress(ui: &MainWindow, target: &std::path::Path) {
+    let receipt = wav_progress_receipt(target, Some(0));
+    ui.set_module_status(receipt.into());
+    ui.set_module_status_text(
+        format!(
+            "{} · {}",
+            wav_progress_start_message(current_language()),
+            target.display()
+        )
+        .into(),
+    );
+    ui.set_module_status_succeeded(true);
+}
+
+/// T-FIX-2003920：MIDI 导出的在途结构化回执（纯函数，判据直接断言它）。
+#[must_use]
+pub fn midi_export_progress_receipt(target: &std::path::Path) -> String {
+    module_receipt(
+        "export-midi",
+        &[
+            "outcome=in-progress".to_owned(),
+            "stage=serializing".to_owned(),
+            format!("path={}", target.display()),
+        ],
+    )
+}
+
+/// MIDI 导出的**在途**写点：结构化回执 ＋ 可见人话行（九语闭集）。
+pub fn report_midi_export_progress(ui: &MainWindow, target: &std::path::Path) {
+    ui.set_module_status(midi_export_progress_receipt(target).into());
+    ui.set_module_status_text(
+        format!(
+            "{} · {}",
+            midi_progress_start_message(current_language()),
+            target.display()
+        )
+        .into(),
+    );
+    ui.set_module_status_succeeded(true);
+}
+
+/// 在途人话行（九语闭集）。
+#[must_use]
+pub fn midi_progress_start_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "正在导出 MIDI…"; "Exporting MIDI…"; "Export MIDI en cours…"; "Exportando MIDI…"; "Exportando MIDI…"; "MIDI を書き出し中…"; "MIDI 내보내는 중…"; "Экспорт MIDI…"; "MIDI-Export läuft…")
+}
+
+/// MIDI 导出已在途时的重复点击文案（九语闭集）：说明状态 ＋ 下一步，⛔ 不静默丢弃。
+#[must_use]
+pub fn midi_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "导出 MIDI 正在进行中，请等这次完成后再导出。",
+        EnUs => {
+            "A MIDI export is already in progress. Wait for it to finish before exporting again."
+        }
+        FrFr => "Un export MIDI est déjà en cours. Attendez sa fin avant d'en relancer un.",
+        EsEs => {
+            "Ya hay una exportación MIDI en curso. Espera a que termine antes de exportar de nuevo."
+        }
+        PtBr => {
+            "Já há uma exportação MIDI em andamento. Aguarde a conclusão antes de exportar novamente."
+        }
+        JaJp => "MIDI の書き出しが進行中です。完了してからもう一度実行してください。",
+        KoKr => "MIDI 내보내기가 진행 중입니다. 완료된 뒤 다시 내보내세요.",
+        RuRu => "Экспорт MIDI уже выполняется. Дождитесь завершения и повторите.",
+        DeDe => {
+            "Ein MIDI-Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst."
+        }
+    }
+}
+
+/// T-FIX-936：分轨输出目录建不出来的主文案（九语闭集）。
+pub fn stems_mkdir_failure_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "分轨导出没有开始：无法创建分轨输出目录。请确认输出目录可写，或换一个位置再试。",
+        EnUs => {
+            "Stem export didn't start: the stems output folder couldn't be created. Make sure the output folder is writable, or try another location."
+        }
+        FrFr => {
+            "L'export des stems n'a pas démarré : impossible de créer le dossier de sortie des stems. Vérifiez que le dossier de sortie est accessible en écriture, ou essayez un autre emplacement."
+        }
+        EsEs => {
+            "La exportación de stems no comenzó: no se pudo crear la carpeta de salida de stems. Asegúrate de que la carpeta de salida tenga permiso de escritura o prueba otra ubicación."
+        }
+        PtBr => {
+            "A exportação de stems não começou: não foi possível criar a pasta de saída de stems. Confirme se a pasta de saída permite escrita ou tente outro local."
+        }
+        JaJp => {
+            "ステム書き出しは開始されませんでした：ステムの出力先フォルダーを作成できませんでした。出力先フォルダーに書き込み権限があるか確認するか、別の場所をお試しください。"
+        }
+        KoKr => {
+            "스템 내보내기가 시작되지 않았습니다. 스템 출력 폴더를 만들 수 없습니다. 출력 폴더에 쓰기 권한이 있는지 확인하거나 다른 위치를 시도하세요."
+        }
+        RuRu => {
+            "Экспорт стемов не начался: не удалось создать папку вывода стемов. Убедитесь, что папка вывода доступна для записи, или попробуйте другое место."
+        }
+        DeDe => {
+            "Stem-Export nicht gestartet: Der Stem-Ausgabeordner konnte nicht erstellt werden. Prüfe, ob der Ausgabeordner beschreibbar ist, oder versuche einen anderen Ort."
+        }
+    }
+}
+
+/// ⭐ T-FIX-1081：一条下载中的**全局在途状态**（纯函数，判据钉文案与字段）。
+#[must_use]
+pub fn demo_download_in_progress_status(
+    title: &str,
+    received: u64,
+    total: Option<u64>,
+) -> (String, String) {
+    use crate::startup_chooser::DemoDownloadState;
+    let progress = DemoDownloadState::Downloading { received, total }.progress_text();
+    let human = format!("正在下载演示工程「{title}」：{progress}（回到演示分类选中该条目可取消）");
+    let field_title = title.replace(':', "_").replace('"', "'");
+    let total_field = total.map_or_else(|| "unknown".to_owned(), |bytes| bytes.to_string());
+    let receipt = module_receipt(
+        "demo-download",
+        &[
+            "outcome=in-progress".to_owned(),
+            format!("demo={field_title}"),
+            format!("received={received}"),
+            format!("total={total_field}"),
+            "cancel=startup-demo-cancel-download-button".to_owned(),
+        ],
+    );
+    (receipt, human)
+}
+
+/// 分轨导出在途进度写点（T-FIX-936：常驻状态行 ＋ 结构化回执，⛔ 不走 toast）。
+pub fn report_stems_progress(ui: &MainWindow, text: &str, done: usize, total: usize) {
+    // T-FIX-2015912：百分比复用 StemProgress::percent（总数 0 时 -1，进度条
+    // 隐藏）；文本后追加百分比，回执字段不动（百分比由 done/total 导出）。
+    let percent = yeban_mcp::domain::stems::StemProgress {
+        done,
+        total,
+        current: None,
+    }
+    .percent();
+    let receipt = module_receipt(
+        "export-stems",
+        &[
+            "outcome=in-progress".to_owned(),
+            format!("done={done}"),
+            format!("total={total}"),
+        ],
+    );
+    ui.set_module_status(receipt.into());
+    if percent >= 0 {
+        ui.set_module_status_text(format!("{text} · {percent}%").into());
+    } else {
+        ui.set_module_status_text(text.into());
+    }
+    ui.set_module_status_progress(percent);
+    ui.set_module_status_succeeded(true);
+}
+
+/// T-FIX-912：模块失败的**唯一写点**（结构化回执 ＋ 人话回执行 ＋ 常驻错误提示条）。
+pub fn report_module_failure(
+    ui: &MainWindow,
+    action: &str,
+    code: &str,
+    human: &str,
+    detail: Option<&str>,
+) {
+    let mut fields = module_error_fields(code, human);
+    if let Some(detail) = detail {
+        let escaped = detail.replace('"', "'").replace('\n', " ");
+        fields.push(format!("detail=\"{escaped}\""));
+    }
+    let receipt = module_receipt(action, &fields);
+    apply_module_receipt(ui, &receipt, false);
+    ui.set_module_status_text(human.into());
+    ui.set_toast_message(human.into());
+    ui.set_toast_is_error(true);
+    ui.set_show_floating_toast(true);
+    if let Some(detail) = detail {
+        eprintln!("[yeban-app] {receipt}\n  detail: {detail}");
+    } else {
+        eprintln!("[yeban-app] {receipt}");
+    }
+}
+
+/// 把设置模块攒下的待发警告（写回失败 / 设置文件损坏，T-FIX-299）一次
+pub fn report_pending_settings_warnings(ui: &MainWindow) -> usize {
+    let warnings = crate::settings::take_pending_warnings();
+    let shown = warnings.len();
+    for warning in warnings {
+        report_notice(ui, &warning.message_in(current_language()), true);
+    }
+    shown
+}
+
+/// 导出成功的**可见**回执（`T-FIX-57`）：在 `apply_module_receipt*` 写完状态栏
+pub fn report_export_success(ui: &MainWindow, text: &str) {
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 把结构化回执翻译成一句人话（**唯一**翻译点：所有回执都从这里过）。
+pub(super) fn humanize_module_receipt(receipt: &str) -> String {
+    let rest = some_or_return!(receipt.strip_prefix("module:"), receipt.to_owned());
+    let field = |key: &str| -> Option<String> {
+        let start = rest.find(&format!("{key}="))? + key.len() + 1;
+        let tail = &rest[start..];
+        let raw = if let Some(quoted) = tail.strip_prefix('"') {
+            let end = quoted.find('"').unwrap_or(quoted.len());
+            &quoted[..end]
+        } else {
+            let end = tail.find(':').unwrap_or(tail.len());
+            &tail[..end]
+        };
+        Some(raw.trim().trim_matches('"').to_owned())
+    };
+    let action = field("action").unwrap_or_default();
+    let action_zh = match action.as_str() {
+        "export-wav" => "导出 WAV",
+        "export-midi" => "导出 MIDI",
+        "export-stems" => "导出分轨",
+        "export-als" => "导出 Ableton Live Set",
+        "export-logic" => "导出 Logic Pro 工程",
+        "import-midi" => "导入 MIDI",
+        "import-musicxml" => "导入 MusicXML",
+        "import-audio" => "导入音频",
+        "open-project" => "打开工程",
+        "load-sfz" => "装载音源",
+        "audition" => "试听",
+        "undo" => "撤销",
+        "redo" => "重做",
+        "record-wav" => "生成测试音 WAV（非麦克风）",
+        "midi-in" => "硬件 MIDI 输入",
+        // T-FIX-2016008：启动选择器与新建工程的失败回执此前落到无对象兜底
+        // （“上一步操作没做成”）；补上映射，失败条带上对象。
+        // T-FIX-2016176：`autosave` 进映射——例行自动保存回执（saved /
+        // skipped / discarded / queued）已不再写模块回执行，剩下的
+        // autosave 回执只有真实失败（草稿写盘失败），必须带上动作名如实显示。
+        // T-FIX-2016214：`autosave-recovery` 的成功态用 outcome=recovered；
+        // 映射动作名后必须同时把 recovered / discarded 视为成功，否则成功
+        // 会被渲染成“没做成”。草稿清理失败（draft=cleanup-error）仍走失败态。
+        // `transport` 仍刻意不进映射：它的成功回执高频触发，改文案会让状态栏
+        // 每分钟翻一次。
+        "startup-chooser" => "启动选择器",
+        "new-project" => "新建工程",
+        "autosave" => "自动保存",
+        "autosave-recovery" => "草稿恢复",
+        _ => "",
+    };
+    if field("outcome").as_deref() == Some("cancelled") {
+        // ⭐ T-FIX-2016177：取消带上动作名（「装载音源 已取消」），与
+        // 打开工程取消同口径；无动作映射时退回旧文案。
+        return if action_zh.is_empty() {
+            "已取消（未做改动）".to_owned()
+        } else {
+            format!("{action_zh} 已取消（未做改动）")
+        };
+    }
+    if field("outcome").as_deref() == Some("pending") {
+        return if action_zh.is_empty() {
+            "正在处理…".to_owned()
+        } else {
+            format!("{action_zh} 加载中…")
+        };
+    }
+    let outcome = field("outcome").unwrap_or_default();
+    let cleanup_failed =
+        action == "autosave-recovery" && field("draft").as_deref() == Some("cleanup-error");
+    let ok = outcome == "ok"
+        || (action == "autosave-recovery" && outcome == "recovered" && !cleanup_failed)
+        || (action == "autosave-recovery" && outcome == "discarded" && !cleanup_failed);
+    let message = field("message").unwrap_or_default();
+    let next_clause = if ok {
+        String::new()
+    } else {
+        field("next")
+            .map(|next| format!(" · 下一步：{next}"))
+            .unwrap_or_default()
+    };
+    let durability_clause = match (ok, field("durability_warning")) {
+        (true, Some(warning)) => format!("（持久化警告：{warning}）"),
+        _ => String::new(),
+    };
+    let sample_clause = if ok && action == "load-sfz" {
+        if field("samples_checked").as_deref() == Some("no") {
+            "（样本未核对：samples_checked=no）".to_owned()
+        } else {
+            let missing = field("samples_missing")
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            if missing == 0 {
+                String::new()
+            } else {
+                let first = field("samples_missing_first").unwrap_or_default();
+                if first.is_empty() {
+                    format!("（缺 {missing} 个样本，已回退 440 Hz 正弦）")
+                } else {
+                    format!("（缺 {missing} 个样本，已回退 440 Hz 正弦：{first}）")
+                }
+            }
+        }
+    } else {
+        String::new()
+    };
+    let include_clause = if ok && action == "load-sfz" {
+        let skipped = field("includeIssues")
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0);
+        if skipped == 0 {
+            String::new()
+        } else {
+            let first = field("includeIssueList").unwrap_or_default();
+            if first.is_empty() || first == "-" {
+                format!("（{skipped} 个 #include 被跳过）")
+            } else {
+                format!("（{skipped} 个 #include 被跳过：{first}）")
+            }
+        }
+    } else {
+        String::new()
+    };
+    let master_clause = if ok && action == "export-stems" {
+        let skipped_master = field("skipped_master")
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0);
+        if skipped_master == 0 {
+            String::new()
+        } else {
+            "（主总线已排除）".to_owned()
+        }
+    } else {
+        String::new()
+    };
+    let reason_clause = if !ok && (action == "undo" || action == "redo") && message.is_empty() {
+        field("reason")
+            .map(|reason| format!(" · {reason}"))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let verdict = if !ok {
+        "没做成"
+    } else if action == "autosave-recovery" && outcome == "discarded" {
+        "已丢弃"
+    } else {
+        "完成"
+    };
+    if action_zh.is_empty() {
+        return if ok {
+            format!("上一步操作完成{durability_clause}{sample_clause}")
+        } else if message.is_empty() {
+            // T-FIX-2016008：兜底——失败提示绝不允许无对象常驻：回退到回执
+            // 自带的 reason / outcome / action 字段，仍无可用字段时标“未知操作”。
+            let detail = field("reason")
+                .filter(|reason| !reason.is_empty())
+                .or_else(|| {
+                    field("outcome").filter(|outcome| !outcome.is_empty() && outcome != "error")
+                })
+                .or_else(|| (!action.is_empty()).then_some(action.clone()))
+                .unwrap_or_else(|| "未知操作".to_owned());
+            format!("上一步操作没做成 · {detail}{next_clause}")
+        } else {
+            format!("上一步操作没做成 · {message}{next_clause}")
+        };
+    }
+    if message.is_empty() {
+        format!(
+            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause}{reason_clause}{next_clause}"
+        )
+    } else {
+        format!(
+            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
+        )
+    }
+}
+
+/// 与 [`apply_module_receipt`] 相同，但**同一次**写入里带上削波警示行的文本。
+pub(super) fn apply_module_receipt_with_clipping_warning(
+    ui: &MainWindow,
+    receipt: &str,
+    ok: bool,
+    clipping_warning: &str,
+) {
+    apply_module_receipt_with_alerts(ui, receipt, ok, clipping_warning, "");
+}
+
+/// 两条专用行的**同一次**写入（互斥：每次动作都给两条赋值，没给的那条是空串）。
+pub(super) fn apply_module_receipt_with_alerts(
+    ui: &MainWindow,
+    receipt: &str,
+    ok: bool,
+    clipping_warning: &str,
+    import_losses: &str,
+) {
+    ui.set_module_status(receipt.into());
+    ui.set_module_status_text(humanize_module_receipt(receipt).into());
+    ui.set_module_status_succeeded(ok);
+    ui.set_module_clipping_warning(clipping_warning.into());
+    ui.set_module_import_losses(import_losses.into());
+    sync_sfz_load_details(ui, receipt);
+    ui.set_module_audio_placement_available(false);
+    ui.set_module_audio_placement_clip("".into());
+}
+
+/// SFZ 装载详情只从已有 `module-status` 回执解析（T-FIX-2005131）।
+pub(super) fn sync_sfz_load_details(ui: &MainWindow, receipt: &str) {
+    let Some(details) = crate::sfz_load_details::from_receipt(receipt) else {
+        ui.set_sfz_load_details_available(false);
+        ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(Vec::new())));
+        return;
+    };
+    let rows: Vec<UiSfzLoadDetailRow> = details
+        .rows
+        .iter()
+        .map(|row| UiSfzLoadDetailRow {
+            label: SharedString::from(row.label),
+            value: SharedString::from(row.value.as_str()),
+            warn: row.warn,
+        })
+        .collect();
+    if !update_model_in_place(
+        &ui.get_sfz_load_details_rows(),
+        &rows,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
+        ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(rows)));
+    }
+    ui.set_sfz_load_details_available(true);
+}
+
+/// 母带削波警示行的**可见短句**（`""` = 不削波 ⇒ 不显示）。
+pub(super) fn clipping_warning_line(clipped_samples: u64, suggested_trim_db: f32) -> String {
+    format!(
+        "⚠ 母带削波：{clipped_samples} 个样本，建议减 {:.1} dB",
+        suggested_trim_db.abs()
+    )
+}
+
+/// T-FIX-990：MIDI 导出成功回执的字段（纯函数；判据见同名单元测试）。
+pub(super) fn midi_export_receipt_fields(report: &crate::export_midi::MidiExportReport) -> Vec<String> {
+    let mut fields = vec![
+        "outcome=ok".to_owned(),
+        format!("path={}", report.path.display()),
+        format!("bytes={}", report.bytes),
+        format!("ppq={}", report.ppq),
+        format!(
+            "format={}",
+            match report.format {
+                yeban_midi::midi::MidiFormat::SingleTrack => "single-track",
+                yeban_midi::midi::MidiFormat::Parallel => "parallel",
+            }
+        ),
+        format!("tracks={}", report.tracks),
+        format!("notes={}", report.notes),
+        format!("tempos={}", report.tempos),
+        format!("controlChanges={}", report.control_changes),
+        format!(
+            "controlChangesByController={}",
+            crate::export_midi::cc_distribution_text(&report.control_changes_by_controller)
+        ),
+        format!("controlChangesSkipped={}", report.control_changes_skipped),
+        format!(
+            "controlChangesSkippedByReason={}",
+            crate::export_midi::cc_skips_text(&report.control_changes_skipped_by_reason)
+        ),
+        format!("overwritten={}", report.overwritten),
+    ];
+    if let Some(warning) = report.durability_warning.as_deref() {
+        fields.push(format!("durability_warning=\"{warning}\""));
+    }
+    if report.cc_channel_conflicts > 0 {
+        fields.push(format!(
+            "cc_channel_conflicts={}",
+            report.cc_channel_conflicts
+        ));
+    }
+    fields
+}
+
+/// T-FIX-990：MIDI 导出成功提示条（纯函数）。
+pub(super) fn midi_export_success_line(report: &crate::export_midi::MidiExportReport) -> String {
+    match report.durability_warning.as_deref() {
+        Some(warning) => format!(
+            "导出 MIDI 完成（持久化警告：{warning}）· {}",
+            report.path.display()
+        ),
+        None => format!("导出 MIDI 完成 · {}", report.path.display()),
+    }
+}
+
+/// T-FIX-2004992：`导出 MIDI` 保存框的**建议文件名** —— `<工程标题>.mid`。
+pub(super) fn midi_export_suggested_name(title: &str) -> String {
+    format!("{}.mid", midi_export_name_stem(title))
+}
+
+/// 建议文件名里的**工程标题分量**：保留字母/数字（含中文）/空格/`-`/`_`，其余字符
+pub(super) fn midi_export_name_stem(title: &str) -> String {
+    let mut stem = String::with_capacity(title.len());
+    for ch in title.chars().take(64) {
+        if ch.is_alphanumeric() || matches!(ch, ' ' | '-' | '_') {
+            stem.push(ch);
+        } else {
+            stem.push('-');
+        }
+    }
+    let stem = stem.trim_matches(|c: char| c == ' ' || c == '-').to_owned();
+    if stem.is_empty() {
+        "yeban".to_owned()
+    } else {
+        stem
+    }
+}
+
+/// T-FIX-990：分轨导出成功回执的字段（纯函数；判据见同名单元测试）。
+#[cfg(feature = "in-process-mcp")]
+pub(super) fn stems_export_receipt_fields(
+    report: &crate::export_stems::ExportStemsReport,
+    dir: &std::path::Path,
+) -> Vec<String> {
+    let mut fields = vec![
+        if report.cancelled {
+            "outcome=cancelled".to_owned()
+        } else {
+            "outcome=ok".to_owned()
+        },
+        format!("dir={}", dir.display()),
+        format!("stems={}", report.stems.len()),
+        format!("skipped={}", report.skipped.len()),
+        format!("bytes={}", report.bytes_total),
+        format!("renders={}", report.renders),
+        format!("manifest={}", report.manifest_path.display()),
+        format!("audio_clips_rendered={}", report.audio_clips_rendered),
+        format!("audio_clips_skipped={}", report.audio_clips_skipped),
+        format!(
+            "stem_index_rule={}",
+            yeban_mcp::domain::stems::STEM_INDEX_RULE
+        ),
+    ];
+    let skipped_master = report
+        .skipped
+        .iter()
+        .filter(|skipped| skipped.reason == crate::export_stems::MASTER_BUS_SKIP_REASON)
+        .count();
+    if skipped_master > 0 {
+        fields.push(format!("skipped_master={skipped_master}"));
+    }
+    if let Some(gaps) = yeban_mcp::domain::stems::stem_index_gaps(
+        report.stems.iter().map(|stem| stem.file_name.as_str()),
+    ) {
+        fields.push(format!("stem_index_gaps={gaps}"));
+    }
+    if report.cancelled || !report.missing_tracks.is_empty() {
+        fields.push(format!("missing={}", report.missing_tracks.len()));
+    }
+    if !report.durability_warnings.is_empty() {
+        fields.push(format!(
+            "durability_warnings={}",
+            report.durability_warnings.len()
+        ));
+        fields.push(format!(
+            "durability_warning=\"{}\"",
+            report.durability_warnings[0]
+        ));
+    }
+    if !report.strip_warnings.is_empty() {
+        fields.push(format!("strip_warnings={}", report.strip_warnings.len()));
+        fields.push(format!(
+            "strip_warning=\"{}\"",
+            crate::export_stems::strip_warning_line(&report.strip_warnings[0])
+        ));
+    }
+    fields
+}
+
+/// T-FIX-1029：把多条持久化警告压成一个引号字段，供 `durability_warning=` 复用。
+#[cfg(feature = "experimental-logic-export")]
+pub(super) fn join_durability_warnings(warnings: &[String]) -> String {
+    warnings
+        .iter()
+        .map(|warning| {
+            warning
+                .replace('"', "'")
+                .replace('\n', " ")
+                .trim()
+                .to_owned()
+        })
+        .filter(|warning| !warning.is_empty())
+        .collect::<Vec<_>>()
+        .join("；")
+}
+
+/// T-FIX-1029：ALS 导出成功回执字段（纯函数；判据见同名单元测试）。
+#[cfg(feature = "experimental-als-export")]
+pub(super) fn als_export_receipt_fields(report: &crate::export_als::AlsExportReport) -> Vec<String> {
+    let mut fields = vec![
+        "outcome=ok".to_owned(),
+        format!("path={}", report.path.display()),
+        format!("bytes={}", report.bytes),
+        format!("tracks={}", report.mapped_tracks),
+        format!("clips={}", report.mapped_clips),
+        format!("notes={}", report.mapped_notes),
+        format!("losses={}", report.losses.len()),
+    ];
+    if let Some(warning) = report.durability_warning.as_deref() {
+        fields.push(format!(
+            "durability_warning=\"{}\"",
+            warning.replace('"', "'").replace('\n', " ")
+        ));
+    }
+    fields
+}
+
+/// T-FIX-1029：ALS 导出成功提示条（纯函数）。警告写在路径之前，理由同
+#[cfg(feature = "experimental-als-export")]
+pub(super) fn als_export_success_line(report: &crate::export_als::AlsExportReport) -> String {
+    match report.durability_warning.as_deref() {
+        Some(warning) => format!(
+            "导出 Ableton Live Set 完成（持久化警告：{warning}）· {}",
+            report.path.display()
+        ),
+        None => format!("导出 Ableton Live Set 完成 · {}", report.path.display()),
+    }
+}
+
+/// T-FIX-1029：Logic 导出成功回执字段（纯函数）。
+#[cfg(feature = "experimental-logic-export")]
+pub(super) fn logic_export_receipt_fields(report: &crate::export_logic::LogicExportReport) -> Vec<String> {
+    let mut fields = vec![
+        "outcome=ok".to_owned(),
+        format!("path={}", report.directory.display()),
+        format!("files={}", report.files.len()),
+        format!("regions={}", report.mapped_regions),
+        format!("notes={}", report.mapped_notes),
+        format!("losses={}", report.losses.len()),
+    ];
+    if !report.durability_warnings.is_empty() {
+        fields.push(format!(
+            "durability_warnings={}",
+            report.durability_warnings.len()
+        ));
+        fields.push(format!(
+            "durability_warning=\"{}\"",
+            join_durability_warnings(&report.durability_warnings)
+        ));
+    }
+    fields
+}
+
+/// T-FIX-1029：Logic 导出成功提示条（纯函数）。多条警告全部进这一条；
+#[cfg(feature = "experimental-logic-export")]
+pub(super) fn logic_export_success_line(report: &crate::export_logic::LogicExportReport) -> String {
+    if report.durability_warnings.is_empty() {
+        format!("导出 Logic Pro 工程 完成 · {}", report.directory.display())
+    } else {
+        format!(
+            "导出 Logic Pro 工程 完成（持久化警告：{}）· {}",
+            join_durability_warnings(&report.durability_warnings),
+            report.directory.display()
+        )
+    }
+}
+
+/// SFZ 解码读数的**汇总计数**（只从 `WavExportReport.sfz_decoded` 抄数，
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct SfzExportCounts {
+    pub(super) tracks: usize,
+    pub(super) regions: usize,
+    pub(super) decoded_samples: usize,
+    pub(super) silent_regions: usize,
+    pub(super) builtin_silent_regions: usize,
+    pub(super) missing_samples: usize,
+    pub(super) not_loaded_samples: usize,
+    pub(super) unreadable_samples: usize,
+    pub(super) unreadable_not_found: usize,
+    pub(super) unreadable_unsupported: usize,
+    pub(super) unreadable_other: usize,
+    /// ⭐ T-FIX-1137：沙箱拒绝的样本（理由 = `SampleReadFailure::Escape`）——
+    pub(super) unreadable_escape: usize,
+    pub(super) unmatched_notes: usize,
+}
+
+pub(super) fn sfz_export_counts(decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)]) -> SfzExportCounts {
+    let mut counts = SfzExportCounts::default();
+    for (_, report) in decoded {
+        counts.tracks += 1;
+        counts.regions += report.regions;
+        counts.decoded_samples += report.decoded_samples;
+        counts.silent_regions += report.silent_region_count;
+        counts.builtin_silent_regions += report.builtin_silent_region_count;
+        counts.missing_samples += report.missing_sample_paths.len();
+        counts.not_loaded_samples += report.not_loaded_sample_paths.len();
+        counts.unreadable_samples += report.unreadable_samples.len();
+        counts.unreadable_not_found += report.unreadable_not_found_count();
+        counts.unreadable_unsupported += report.unreadable_unsupported_format_count();
+        counts.unreadable_other += report.unreadable_other_count();
+        counts.unreadable_escape += report.unreadable_escape_count();
+        counts.unmatched_notes += report.unmatched_note_count;
+    }
+    counts
+}
+
+/// GUI 导出回执里的 SFZ 字段：**只在走了模型 SFZ 链条时追加**。
+pub(super) fn sfz_export_receipt_fields(counts: SfzExportCounts) -> Vec<String> {
+    if counts.tracks == 0 {
+        return Vec::new();
+    }
+    vec![
+        format!("sfz_tracks={}", counts.tracks),
+        format!("sfz_regions={}", counts.regions),
+        format!("sfz_samples={}", counts.decoded_samples),
+        format!("sfz_silent_regions={}", counts.silent_regions),
+        format!(
+            "sfz_builtin_silent_regions={}",
+            counts.builtin_silent_regions
+        ),
+        format!("sfz_missing={}", counts.missing_samples),
+        format!("sfz_not_loaded={}", counts.not_loaded_samples),
+        format!("sfz_unreadable={}", counts.unreadable_samples),
+        format!("sfz_unreadable_not_found={}", counts.unreadable_not_found),
+        format!(
+            "sfz_unreadable_unsupported={}",
+            counts.unreadable_unsupported
+        ),
+        format!("sfz_unreadable_other={}", counts.unreadable_other),
+        format!("sfz_unreadable_escape={}", counts.unreadable_escape),
+        format!("sfz_unmatched_notes={}", counts.unmatched_notes),
+    ]
+}
+
+/// T-FIX-1883：把任意自由文本放进单引号回执字段（`"` → `'`、换行 → 空格）。
+pub(super) fn receipt_quoted_text(text: &str) -> String {
+    text.replace('"', "'").replace('\n', " ").trim().to_owned()
+}
+
+/// 装载回执里最多点名几个缺样本文件（其余只报总数，避免回执行被文件名撑爆）。
+use crate::sfz_load::MISSING_NAMES_SHOWN as LOAD_SFZ_MISSING_NAMES_SHOWN;
+
+/// 装载回执里最多点名几条被跳过的 `#include`（其余靠总数/截断字段交代）。
+pub(super) const LOAD_SFZ_INCLUDE_ISSUES_SHOWN: usize = 8;
+
+/// GUI `load-sfz` 成功时的 `#include` 容错记录（T-FIX-2003194）。
+pub(super) fn sfz_load_include_issue_fields(issues: &[yeban_sfz::parser::IncludeIssue]) -> Vec<String> {
+    let total = issues.len();
+    let shown = total.min(LOAD_SFZ_INCLUDE_ISSUES_SHOWN);
+    let preview = if shown == 0 {
+        "-".to_owned()
+    } else {
+        let text = issues
+            .iter()
+            .take(shown)
+            .map(|issue| format!("{}:{}", issue.line, issue.path))
+            .collect::<Vec<_>>()
+            .join(";");
+        format!("\"{}\"", receipt_quoted_text(&text))
+    };
+    vec![
+        format!("includeIssues={total}"),
+        format!("includeIssueList={preview}"),
+        format!(
+            "includeIssuesTruncated={}",
+            if total > shown { "yes" } else { "no" }
+        ),
+        format!(
+            "includeIssuesKept={shown} includeIssuesDropped={}",
+            total - shown
+        ),
+    ]
+}
+
+/// GUI `load-sfz` 成功时的**样本核对**字段（T-FIX-2002189）。
+pub(super) fn sfz_load_sample_health_fields(
+    table: &crate::sfz_load::RegionSampleTable,
+    regions: usize,
+) -> Vec<String> {
+    if regions > 0 && table.samples.is_empty() {
+        return vec!["samples_checked=no".to_owned()];
+    }
+    let mut fields = vec![
+        "samples_checked=yes".to_owned(),
+        format!("samples_missing={}", table.missing.len()),
+    ];
+    if !table.missing.is_empty() {
+        let names = table
+            .missing
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .map(|(raw, _)| raw.as_str())
+            .collect::<Vec<_>>()
+            .join(";");
+        fields.push(format!(
+            "samples_missing_first=\"{}\"",
+            receipt_quoted_text(&names)
+        ));
+        fields.push("samples_fallback=440hz-sine".to_owned());
+    }
+    fields
+}
+
+/// GUI `load-sfz` 成功时的**可见警告**（T-FIX-2002189）。
+pub(super) fn sfz_load_sample_warning(
+    table: &crate::sfz_load::RegionSampleTable,
+    regions: usize,
+) -> Option<String> {
+    if regions > 0 && table.samples.is_empty() {
+        return Some("⚠ 装载失败：样本表为空，未能核对采样（samples_checked=no）".to_owned());
+    }
+    if table.missing.is_empty() {
+        return None;
+    }
+    let names = table
+        .missing
+        .iter()
+        .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+        .map(|(raw, _)| raw.as_str())
+        .collect::<Vec<_>>()
+        .join("；");
+    let more = if table.missing.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
+        format!(
+            "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
+            table.missing.len()
+        )
+    } else {
+        String::new()
+    };
+    let reason = table
+        .missing
+        .first()
+        .map_or_else(String::new, |(sample, detail)| {
+            format!("。原因：{sample}：{detail}")
+        });
+    Some(format!(
+        "⚠ 装载失败：{} 个采样读不到（音色无法装载）：{names}{more}{reason}",
+        table.missing.len()
+    ))
+}
+
+/// 缺样本失败的人话行 + 回执字段（纯函数；判据见同名单元测试）。
+pub(super) fn sfz_missing_samples_failure(
+    table: &crate::sfz_load::RegionSampleTable,
+) -> (String, Vec<String>) {
+    const PREVIEW: usize = 5;
+    let missing_total = table.missing.len();
+    let preview = table
+        .missing
+        .iter()
+        .take(PREVIEW)
+        .map(|(sample, _)| sample.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    // T-FIX-2016179：详情只放短文件名＋简短原因（display_name（reason_label）），
+    // 整段诊断（含绝对路径与 hound/RIFF 底层错误）不再进回执字段；截断处明示。
+    // 完整诊断仍由救援面板「复制原因」（missing_reasons_text）提供。
+    let mut reasons = table
+        .missing_reasons
+        .iter()
+        .take(PREVIEW)
+        .map(|missing| missing.short_label())
+        .collect::<Vec<_>>()
+        .join("; ");
+    if table
+        .missing_reasons
+        .iter()
+        .any(|missing| !missing.detail.trim().is_empty())
+    {
+        reasons.push_str(&crate::tr!("（底层错误已截断）"));
+    }
+    let reason_clause = table.missing_reasons.first().map(|first| {
+        let short = first.short_label();
+        if missing_total > PREVIEW {
+            format!("原因（首条）：{short}（其余见详情）。")
+        } else {
+            format!("原因：{short}。")
+        }
+    });
+    let next = "下载采样库 / 修正 sample= 路径 / 更换音源";
+    // T-FIX-2016179：“下一步”只保留结构化 next 字段一处来源（humanize 统一渲染）；
+    // message 不再自带“下一步：{next}”，否则横幅重复两遍。
+    let message = if missing_total == 0 {
+        format!(
+            "SFZ 样本不可用：{} 份样本都没解出 PCM。",
+            table.samples.len()
+        )
+    } else if missing_total > PREVIEW {
+        format!(
+            "SFZ 样本不全：缺 {missing_total} 个文件；前 {PREVIEW} 个：{preview}。{}",
+            reason_clause.as_deref().unwrap_or("")
+        )
+    } else {
+        format!(
+            "SFZ 样本不全：缺 {missing_total} 个文件：{preview}。{}",
+            reason_clause.as_deref().unwrap_or("")
+        )
+    };
+    let mut fields = module_error_fields_with_next("sfz-missing-samples", &message, next);
+    fields.push(format!("missing_samples={missing_total}"));
+    if !preview.is_empty() {
+        fields.push(format!(
+            "missing_sample_files=\"{}\"",
+            receipt_quoted_text(&preview)
+        ));
+    }
+    if !reasons.is_empty() {
+        fields.push(format!(
+            "missing_sample_reasons=\"{}\"",
+            receipt_quoted_text(&reasons)
+        ));
+    }
+    (message, fields)
+}
+
+/// 缺样本/静音区域的**可见警告**（`None` = 不需要显示）。
+pub(super) fn sfz_export_warning(counts: SfzExportCounts) -> Option<String> {
+    if counts.tracks == 0 {
+        return None;
+    }
+    let unreadable_not_missing = counts
+        .unreadable_samples
+        .saturating_sub(counts.unreadable_not_found);
+    let missing_or_unreadable =
+        counts.missing_samples + counts.not_loaded_samples + unreadable_not_missing;
+    let unexpected_silent = counts
+        .silent_regions
+        .saturating_sub(counts.builtin_silent_regions);
+    if missing_or_unreadable == 0 && unexpected_silent == 0 {
+        return None;
+    }
+    let mut details = Vec::new();
+    if missing_or_unreadable != 0 {
+        details.push(format!("{missing_or_unreadable} 个样本缺失/不可读"));
+    }
+    if unexpected_silent != 0 {
+        details.push(format!("{unexpected_silent} 个区域静音"));
+    }
+    Some(format!(
+        "⚠ SFZ 解码缺样本：{}（{} 份解码报告）",
+        details.join("，"),
+        counts.tracks
+    ))
+}
+
+/// T-FIX-2003884：收集 SFZ 解码报告里缺样本/不可读样本的**受影响轨道列表**与**缺失文件名列表**。
+pub(super) fn sfz_export_missing_targets(
+    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+    track_names: &std::collections::BTreeMap<EntityId, String>,
+) -> (Vec<String>, Vec<String>) {
+    let mut affected_tracks = Vec::new();
+    let mut missing_files = Vec::new();
+    for (track_id, report) in decoded {
+        let mut track_files: Vec<&str> = Vec::new();
+        for p in &report.missing_sample_paths {
+            track_files.push(p.as_str());
+        }
+        for p in &report.not_loaded_sample_paths {
+            if !track_files.contains(&p.as_str()) {
+                track_files.push(p.as_str());
+            }
+        }
+        for p in &report.unreadable_samples {
+            if !track_files.contains(&p.as_str()) {
+                track_files.push(p.as_str());
+            }
+        }
+        if !track_files.is_empty() {
+            let id_str = track_id.to_canonical_string();
+            let track_label = match track_names
+                .get(track_id)
+                .map(String::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+            {
+                Some(name) => format!("{name}({id_str})"),
+                None => id_str,
+            };
+            if !affected_tracks.contains(&track_label) {
+                affected_tracks.push(track_label);
+            }
+            for file in track_files {
+                let owned = file.to_owned();
+                if !missing_files.contains(&owned) {
+                    missing_files.push(owned);
+                }
+            }
+        }
+    }
+    (affected_tracks, missing_files)
+}
+
+/// T-FIX-2003884：GUI 导出回执里的 SFZ 缺样本明细字段（**只在缺样本/不可读非空时追加**，
+pub(super) fn sfz_export_missing_detail_fields(
+    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+    track_names: &std::collections::BTreeMap<EntityId, String>,
+) -> Vec<String> {
+    let (tracks, files) = sfz_export_missing_targets(decoded, track_names);
+    if tracks.is_empty() && files.is_empty() {
+        return Vec::new();
+    }
+    let mut fields = Vec::new();
+    if !tracks.is_empty() {
+        let joined = tracks
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(";");
+        fields.push(format!(
+            "sfz_missing_tracks=\"{}\"",
+            receipt_quoted_text(&joined)
+        ));
+    }
+    if !files.is_empty() {
+        let joined = files
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(";");
+        fields.push(format!(
+            "sfz_missing_files=\"{}\"",
+            receipt_quoted_text(&joined)
+        ));
+    }
+    fields
+}
+
+/// T-FIX-2003884：带受影响轨道名与缺失文件名的 SFZ 导出可见警告（前缀复用 [`sfz_export_warning`]）。
+pub(super) fn sfz_export_warning_with_details(
+    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+    track_names: &std::collections::BTreeMap<EntityId, String>,
+) -> Option<String> {
+    let mut base = sfz_export_warning(sfz_export_counts(decoded))?;
+    let (tracks, files) = sfz_export_missing_targets(decoded, track_names);
+    if !tracks.is_empty() {
+        let shown: Vec<&str> = tracks
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .map(String::as_str)
+            .collect();
+        base.push_str(&format!("；受影响轨道：{}", shown.join("、")));
+    }
+    if !files.is_empty() {
+        let shown: Vec<&str> = files
+            .iter()
+            .take(LOAD_SFZ_MISSING_NAMES_SHOWN)
+            .map(String::as_str)
+            .collect();
+        let more = if files.len() > LOAD_SFZ_MISSING_NAMES_SHOWN {
+            format!(
+                "（共 {} 个，仅列前 {LOAD_SFZ_MISSING_NAMES_SHOWN}）",
+                files.len()
+            )
+        } else {
+            String::new()
+        };
+        base.push_str(&format!("；缺样本文件：{}{more}", shown.join("；")));
+    }
+    Some(base)
+}
+
+/// 导出成功后的**实测行**：真峰值 / 积分响度 / 响度范围。
+pub(super) fn export_measurement_line(
+    true_peak_dbtp: Option<f32>,
+    integrated_lufs: Option<f32>,
+    loudness_range_lu: Option<f32>,
+) -> String {
+    let true_peak = true_peak_dbtp.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} dBTP"));
+    let integrated =
+        integrated_lufs.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} LUFS"));
+    let range = loudness_range_lu.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} LU"));
+    format!("实测 · 真峰值 {true_peak} · 积分响度 {integrated} · LRA {range}")
+}
+
+/// 导出**失败**后的实测行：必须把上一轮的成功读数替换成“未测 + 原因”，
+pub(super) fn export_failure_measurement(reason: &str, next: &str) -> String {
+    format!("未测 · 导出失败：{reason} · 下一步：{next}")
+}
+
+/// `T-FIX-1138`：完成结果区。路径 / 范围 / 真峰值 / LUFS/LRA 一次写全，
+pub(super) fn export_result_line(
+    path: &std::path::Path,
+    range: &ExportRangeSelection,
+    report: &crate::export_wav::WavExportReport,
+) -> String {
+    let actual_seconds = report.frames as f64 / f64::from(report.sample_rate);
+    let range_text = if range.mode == ExportRangeMode::Full {
+        format!("全曲 0.000–{actual_seconds:.3} 秒")
+    } else {
+        format!("{} · 实际 {actual_seconds:.3} 秒", range.label)
+    };
+    let peak = report
+        .true_peak_dbtp
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBFS"));
+    let lufs = report
+        .integrated_lufs
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} LUFS"));
+    let lra = report
+        .loudness_range_lu
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:.1} LU"));
+    format!(
+        "结果：{}\n范围：{range_text} · 真峰值 {peak} · 积分响度 {lufs} · LRA {lra}\n参数：{} Hz · {} bit · {} 声道 · {} 帧（{actual_seconds:.3} 秒）",
+        path.display(),
+        report.sample_rate,
+        report.bits,
+        report.channels,
+        report.frames,
+    )
+}
+
+/// `YEBAN_UI_MODULE_TRACE=1` 时把每一步的墙钟读数打到 stderr。
+pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &str) {
+    if std::env::var_os("YEBAN_UI_MODULE_TRACE").is_none() {
+        return;
+    }
+    eprintln!(
+        "[yeban-app] ui-module-trace: action={action} elapsed_ms={:.3} receipt={receipt}",
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+}
+

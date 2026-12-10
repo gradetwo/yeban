@@ -140,12 +140,12 @@ fn clip_frame_span(
 
 /// 解析一条轨道上全部**可渲染**的音频摆放。
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn resolve_track_clips(
+pub(crate) fn resolve_track_clips<B: AsRef<[u8]>>(
     project: &YebanProjectV1,
     track_id: EntityId,
     sample_rate: u32,
     out_channels: usize,
-    assets: &[(AssetHash, Vec<u8>)],
+    assets: &[(AssetHash, B)],
     cache: &mut BTreeMap<AssetHash, AssetResolution>,
     skipped: &mut Vec<String>,
     static_pan_suppressed: bool,
@@ -636,10 +636,10 @@ fn transformed_asset(
 }
 
 /// 解析一个资产：先查缓存，再校验哈希，再解码，最后查采样率。
-fn resolve_asset(
+fn resolve_asset<B: AsRef<[u8]>>(
     hash: &AssetHash,
     target_rate: u32,
-    assets: &[(AssetHash, Vec<u8>)],
+    assets: &[(AssetHash, B)],
     cache: &mut BTreeMap<AssetHash, AssetResolution>,
 ) -> AssetResolution {
     if let Some(cached) = cache.get(hash) {
@@ -649,7 +649,7 @@ fn resolve_asset(
         None => AssetResolution::Skipped(
             "归档资产池里没有这份字节（工程引用了它，但池里没有）".to_owned(),
         ),
-        Some((_, bytes)) => match decode_checked(hash, bytes, target_rate) {
+        Some((_, bytes)) => match decode_checked(hash, bytes.as_ref(), target_rate) {
             Ok(asset) => AssetResolution::Ready(Arc::new(asset)),
             Err(reason) => AssetResolution::Skipped(reason),
         },

@@ -1,0 +1,2605 @@
+//! 投影结果 + 电平读数 → Slint `MainWindow` 的**单向注入**（本文件是唯一的注入实现）。
+
+use crate::ui::{EqTrackData, RulerTick, TimelineBlockData, TrackData};
+use slint::ComponentHandle as _;
+use slint::Model as _;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use slint::{ModelRc, SharedString, VecModel};
+use yeban_engine::metronome::MetronomePlan;
+use yeban_engine::mixer::MonitorBus;
+use yeban_engine::transport::TransportReading;
+use yeban_model::{EntityId, LaunchQuantization, YebanProjectV1};
+
+use crate::audio_inject::AudioClipReport;
+use crate::bridge::{
+    CurrentScene, DEFAULT_TRACK_COLOR, RgbColor, TrackHeightLayout, ViewState, midi_pitch_name,
+};
+use crate::cli::Language;
+use crate::engine_host::{
+    AuditionOutcome, DeviceOpening, EditMark, EngineHost, EngineHostError, HeartbeatReadings,
+    PublishOutcome, SceneLaunchRequest, TransportDispatch,
+};
+use crate::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, View};
+use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
+use crate::scene::DemoScene;
+use crate::startup_chooser::key_signature_label;
+use crate::ui::{
+    BrowserItemData, ImeState, MainWindow, MarkerListItem, SfzLoadDetailRow as UiSfzLoadDetailRow,
+    TextureMode, ThemeState, Tokens, YebanTheme,
+};
+use crate::undo::{ActionOutcome, DiagnosticsExport, DiagnosticsExportSink, UiAction, UndoPort};
+
+macro_rules! try_upgrade_ui {
+    ($weak:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => return,
+        }
+    };
+    ($weak:expr, $ret:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => return $ret,
+        }
+    };
+}
+
+macro_rules! unwrap_ops_or_reject {
+    ($res:expr, $ui:expr, $port:expr, $label:expr) => {
+        match $res {
+            Ok(ops) => ops,
+            Err(reason) => {
+                report_rejected_with_reason($ui, $label, reason);
+                refresh_undo_window($ui, $port, true);
+                return;
+            }
+        }
+    };
+}
+
+macro_rules! on_ui {
+    ($ui:expr, $on:ident, as_weak $weak:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $ui.as_weak();
+            $cb
+        });
+    };
+    ($ui:expr, $on:ident, as_weak $weak:ident, $port:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $ui.as_weak();
+            let $port = Rc::clone(&$port);
+            $cb
+        });
+    };
+    ($ui:expr, $on:ident, $weak:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $weak.clone();
+            $cb
+        });
+    };
+    ($ui:expr, $on:ident, $weak:ident, $port:ident, $cb:expr) => {
+        $ui.$on({
+            let $weak = $weak.clone();
+            let $port = Rc::clone(&$port);
+            $cb
+        });
+    };
+}
+
+macro_rules! upgrade_ui {
+    ($weak:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            }
+        }
+    };
+    ($weak:expr, $ret:expr) => {
+        match $weak.upgrade() {
+            Some(ui) => ui,
+            None => {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return $ret;
+            }
+        }
+    };
+}
+
+/// [`wire_save`] 的**装配输入**：保存到哪 + 拿不到活会话时用哪一份工程。
+#[derive(Debug, Clone)]
+pub struct SaveStatus {
+    /// 保存目标（`None` = 这个会话没有磁盘对应物，保存会从此如实报错）。
+    pub target: Option<std::path::PathBuf>,
+    /// 与活会话共享的那一份工程（只在没有活会话可读、且没有控制面权威时被
+    pub project: Rc<RefCell<YebanProjectV1>>,
+}
+
+/// 换工程后重接保存 / 走带 / 按键用的共享工程句柄（`main.rs` 的 `make_after`
+pub fn shared_project_for_session(
+    port: &Rc<UndoPort>,
+    fallback_project: &YebanProjectV1,
+) -> Rc<RefCell<YebanProjectV1>> {
+    port.project_shared()
+        .unwrap_or_else(|| Rc::new(RefCell::new(fallback_project.clone())))
+}
+
+/// `[string]` 属性 ← `&[String]`。
+fn strings(values: &[String]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(
+        values
+            .iter()
+            .map(|value| SharedString::from(value.as_str()))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// `[string]` 属性 ← `&[&str]`（`ViewState::track_kinds()` 返回静态串切片）。
+fn static_strings(values: &[&str]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(
+        values
+            .iter()
+            .map(|value| SharedString::from(*value))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// `[length]` 属性 ← `&[f32]`（Slint 的 `length` 在 Rust 侧就是 `f32`）。
+fn lengths(values: &[f32]) -> ModelRc<f32> {
+    ModelRc::new(VecModel::from(values.to_vec()))
+}
+
+/// `[bool]` 属性 ← `&[bool]`（过载锁存：`track-meter-overs`）。
+fn booleans(values: &[bool]) -> ModelRc<bool> {
+    ModelRc::new(VecModel::from(values.to_vec()))
+}
+
+/// `[int]` 属性 ← `&[i32]`。
+fn integers(values: &[i32]) -> ModelRc<i32> {
+    ModelRc::new(VecModel::from(values.to_vec()))
+}
+
+/// `[color]` 属性 ← `&[RgbColor]`。
+fn colors(values: &[RgbColor]) -> ModelRc<slint::Color> {
+    ModelRc::new(VecModel::from(
+        values
+            .iter()
+            .map(|color| to_color(*color))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// 已解析的 RGB → Slint 颜色（**唯一**的转换点）。
+fn to_color(color: RgbColor) -> slint::Color {
+    slint::Color::from_rgb_u8(color.red, color.green, color.blue)
+}
+
+/// T-FIX-1094：无封面 demo 的占位区分色（按标题字节确定性取色）。
+fn demo_cover_tint(label: &str) -> slint::Color {
+    const TINTS: [(u8, u8, u8); 8] = [
+        (0x6a, 0x8f, 0xb8),
+        (0xb8, 0x7a, 0x6a),
+        (0x7a, 0xb8, 0x8f),
+        (0xa8, 0x7a, 0xb8),
+        (0xb8, 0xa8, 0x6a),
+        (0x6a, 0xb8, 0xb4),
+        (0x9c, 0x6a, 0xb8),
+        (0xb8, 0x6a, 0x8f),
+    ];
+    let hash = label.as_bytes().iter().fold(0u64, |hash, &byte| {
+        hash.wrapping_mul(31).wrapping_add(u64::from(byte))
+    });
+    let (red, green, blue) = TINTS[(hash as usize) % TINTS.len()];
+    slint::Color::from_rgb_u8(red, green, blue)
+}
+
+/// T-FIX-1094：占位盘面中央显示的首字（标题的第一个 Unicode 标量）。
+fn demo_cover_initial(label: &str) -> String {
+    label
+        .chars()
+        .next()
+        .map_or_else(String::new, |c| c.to_string())
+}
+
+/// 标尺要画的小节数与一小节的像素宽（`ViewState::bar_positions` 的读数）。
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+/// ⭐ T-FIX-494：**只重写依赖横向偏移**的那一组属性（滚动快路径与整份重投影共用）。
+pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll_x: f32) {
+    let meter_label = format!(
+        "{}/{}",
+        view.time_signature_numerator, view.time_signature_denominator
+    );
+    set_str_if_changed(ui.get_roll_meter_label(), &meter_label, |v| {
+        ui.set_roll_meter_label(v)
+    });
+    let (bar_start, bar_count, bar_width_px) =
+        bar_ruler_readout(&view.bar_positions, viewport_width, scroll_x);
+    set_val_if_changed(ui.get_bar_start_index(), bar_start, |v| {
+        ui.set_bar_start_index(v)
+    });
+    set_val_if_changed(ui.get_bar_count(), bar_count, |v| ui.set_bar_count(v));
+    set_val_if_changed(
+        ui.get_bar_width_px().to_bits(),
+        bar_width_px.to_bits(),
+        |_| ui.set_bar_width_px(bar_width_px),
+    );
+    let density = grid_density(bar_width_px, i32::from(view.time_signature_numerator));
+    let ruler_ticks = arrangement_ruler_ticks(
+        &view.bar_positions,
+        bar_start,
+        bar_count,
+        bar_width_px,
+        density,
+        i32::from(view.time_signature_numerator),
+    );
+    if !update_model_in_place(
+        &ui.get_ruler_ticks(),
+        &ruler_ticks,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
+        ui.set_ruler_ticks(slint::ModelRc::new(slint::VecModel::from(ruler_ticks)));
+    }
+    set_val_if_changed(ui.get_grid_label_stride(), density.label_stride_bars, |v| {
+        ui.set_grid_label_stride(v)
+    });
+    set_val_if_changed(ui.get_grid_line_unit(), density.line_unit_bars, |v| {
+        ui.set_grid_line_unit(v)
+    });
+    set_val_if_changed(
+        ui.get_grid_show_beat_ticks(),
+        density.show_beat_ticks,
+        |v| ui.set_grid_show_beat_ticks(v),
+    );
+    set_val_if_changed(
+        ui.get_grid_show_lane_beats(),
+        density.show_lane_beats,
+        |v| ui.set_grid_show_lane_beats(v),
+    );
+    set_val_if_changed(
+        ui.get_grid_subdiv_per_beat(),
+        density.subdiv_per_beat,
+        |v| ui.set_grid_subdiv_per_beat(v),
+    );
+    let beat_ticks = view
+        .ppq
+        .saturating_mul(4)
+        .checked_div(u64::from(view.time_signature_denominator))
+        .unwrap_or(0)
+        .max(1);
+    let step_ticks = roll_grid_step_ticks(view.ppq, beat_ticks, view.ticks_per_pixel);
+    let first_tick = roll_grid_first_tick(scroll_x, view.ticks_per_pixel, step_ticks);
+    set_val_if_changed(
+        ui.get_roll_grid_step_ticks(),
+        tick_to_i32_saturating(step_ticks),
+        |v| ui.set_roll_grid_step_ticks(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_grid_first_tick(),
+        tick_to_i32_saturating(first_tick),
+        |v| ui.set_roll_grid_first_tick(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_grid_bar_ticks(),
+        tick_to_i32_saturating(view.bar_length_ticks),
+        |v| ui.set_roll_grid_bar_ticks(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_grid_beat_ticks(),
+        tick_to_i32_saturating(beat_ticks),
+        |v| ui.set_roll_grid_beat_ticks(v),
+    );
+    let grid_px = (step_ticks as f32 / view.ticks_per_pixel.max(1) as f32).max(1.0);
+    let grid_line_count = if viewport_width.is_finite() && viewport_width > 0.0 {
+        ((viewport_width / grid_px).ceil() as i32)
+            .saturating_add(3)
+            .clamp(0, 4096)
+    } else {
+        0
+    };
+    set_val_if_changed(ui.get_roll_grid_line_count(), grid_line_count, |v| {
+        ui.set_roll_grid_line_count(v)
+    });
+    let roll_viewport_width = {
+        let grid_width = ui.get_piano_roll_grid_width();
+        if grid_width.is_finite() && grid_width > 0.0 {
+            (grid_width - crate::bridge::NOTE_ORIGIN_X_PX).max(0.0)
+        } else {
+            viewport_width
+        }
+    };
+    let pitch_range = roll_visible_pitch_window(ui);
+    let scope = roll_scope(ui, view);
+    let roll_base = roll_base_pitch(ui);
+    let allowed_clips: Option<std::collections::BTreeSet<&str>> = if scope.is_some() {
+        None
+    } else {
+        view.selected_track
+            .as_deref()
+            .and_then(|id| view.tracks.iter().position(|track| track.id == id))
+            .map(|index| {
+                view.clips
+                    .iter()
+                    .filter(|clip| clip.track_index == index)
+                    .map(|clip| clip.clip_id.as_str())
+                    .collect()
+            })
+    };
+    let left = scroll_x.max(0.0);
+    let indices = view.visible_note_indices_scoped_with_base_and_clips_boxed(
+        scroll_x,
+        roll_viewport_width,
+        scope,
+        allowed_clips.as_ref(),
+        Some(pitch_range),
+        roll_base,
+        ui.get_piano_roll_grid_height(),
+        crate::bridge::NOTE_BLOCK_HEIGHT_PX,
+    );
+    let single_selected_ulid: Option<slint::SharedString> = {
+        use slint::Model as _;
+        let selected_model = ui.get_selected_ulids();
+        let selected_count = selected_model.row_count();
+        let single = if selected_count == 1 {
+            selected_model.row_data(0)
+        } else {
+            None
+        };
+        if selected_count == 0 {
+            let cur_note_sel = ui.get_note_selected();
+            let all_false =
+                cur_note_sel.row_count() == indices.len() && cur_note_sel.iter().all(|flag| !flag);
+            if !all_false {
+                let flags = vec![false; indices.len()];
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
+        } else if selected_count > 16 {
+            let selected_set: std::collections::HashSet<slint::SharedString> =
+                selected_model.iter().collect();
+            if !update_model_in_place(
+                &ui.get_note_selected(),
+                &indices,
+                |c, &idx| *c == selected_set.contains(view.notes[idx].id.as_str()),
+                |&idx| selected_set.contains(view.notes[idx].id.as_str()),
+            ) {
+                let flags: Vec<bool> = indices
+                    .iter()
+                    .map(|&idx| selected_set.contains(view.notes[idx].id.as_str()))
+                    .collect();
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
+        } else {
+            let selected_ulids: Vec<slint::SharedString> = selected_model.iter().collect();
+            let is_selected = |id: &str| selected_ulids.iter().any(|s| s.as_str() == id);
+            if !update_model_in_place(
+                &ui.get_note_selected(),
+                &indices,
+                |c, &idx| *c == is_selected(view.notes[idx].id.as_str()),
+                |&idx| is_selected(view.notes[idx].id.as_str()),
+            ) {
+                let flags: Vec<bool> = indices
+                    .iter()
+                    .map(|&idx| is_selected(view.notes[idx].id.as_str()))
+                    .collect();
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
+        }
+        single
+    };
+    let prev_scroll_x = ui.get_roll_scroll_x();
+    let scroll_dx = left - prev_scroll_x.max(0.0);
+    set_val_if_changed(prev_scroll_x.to_bits(), scroll_x.to_bits(), |_| {
+        ui.set_roll_scroll_x(scroll_x)
+    });
+    publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
+    // T-FIX-2014623: published bounds are the window's tick bounds, not the
+    // keyboard-clipped grid width; note culling above still uses the clipped width.
+    let (min_tick, max_tick) = view.visible_tick_range(scroll_x, viewport_width);
+    set_val_if_changed(
+        ui.get_roll_min_tick(),
+        tick_to_i32_saturating(min_tick),
+        |v| ui.set_roll_min_tick(v),
+    );
+    set_val_if_changed(
+        ui.get_roll_max_tick(),
+        tick_to_i32_saturating(max_tick),
+        |v| ui.set_roll_max_tick(v),
+    );
+    let ulids_model = ui.get_note_ulids();
+    let labels_model = ui.get_note_labels();
+    let same_note_set = ulids_model.row_count() == indices.len()
+        && labels_model.row_count() == indices.len()
+        && indices.iter().enumerate().all(|(i, &idx)| {
+            ulids_model
+                .row_data(i)
+                .is_some_and(|cur| cur.as_str() == view.notes[idx].id.as_str())
+        });
+    let pos_model = ui.get_note_positions();
+    let width_model = ui.get_note_widths();
+    let y_model = ui.get_note_ys();
+    let pure_pan = same_note_set
+        && pos_model.row_count() == indices.len()
+        && width_model.row_count() == indices.len()
+        && y_model.row_count() == indices.len()
+        && indices.iter().enumerate().all(|(i, &idx)| {
+            let n = &view.notes[idx];
+            pos_model
+                .row_data(i)
+                .is_some_and(|p| (p - (n.x - left) - scroll_dx).abs() < 0.01)
+                && width_model
+                    .row_data(i)
+                    .is_some_and(|w| w.to_bits() == n.width.to_bits())
+                && y_model
+                    .row_data(i)
+                    .is_some_and(|y| y.to_bits() == view.note_y_with_base(idx, roll_base).to_bits())
+        });
+    if !same_note_set
+        && !update_model_in_place(
+            &ulids_model,
+            &indices,
+            |c, &idx| c.as_str() == view.notes[idx].id.as_str(),
+            |&idx| SharedString::from(view.notes[idx].id.as_str()),
+        )
+    {
+        let ulids: Vec<SharedString> = indices
+            .iter()
+            .map(|&idx| SharedString::from(view.notes[idx].id.as_str()))
+            .collect();
+        ui.set_note_ulids(ModelRc::new(VecModel::from(ulids)));
+    }
+    if !update_model_in_place(
+        &ui.get_note_velocities(),
+        &indices,
+        |c, &idx| c.to_bits() == view.notes[idx].velocity_normalized.to_bits(),
+        |&idx| view.notes[idx].velocity_normalized,
+    ) {
+        let vals: Vec<f32> = indices
+            .iter()
+            .map(|&idx| view.notes[idx].velocity_normalized)
+            .collect();
+        ui.set_note_velocities(lengths(&vals));
+    }
+    let text = selected_velocity_number_text(view, single_selected_ulid.as_deref());
+    if ui.get_velocity_number_text().as_str() != text {
+        ui.set_velocity_number_text(text.into());
+    }
+    if !update_model_in_place(
+        &ui.get_note_positions(),
+        &indices,
+        |c, &idx| c.to_bits() == (view.notes[idx].x - left).to_bits(),
+        |&idx| view.notes[idx].x - left,
+    ) {
+        let vals: Vec<f32> = indices
+            .iter()
+            .map(|&idx| view.notes[idx].x - left)
+            .collect();
+        ui.set_note_positions(lengths(&vals));
+    }
+    if !update_model_in_place(
+        &ui.get_note_widths(),
+        &indices,
+        |c, &idx| c.to_bits() == view.notes[idx].width.to_bits(),
+        |&idx| view.notes[idx].width,
+    ) {
+        let vals: Vec<f32> = indices.iter().map(|&idx| view.notes[idx].width).collect();
+        ui.set_note_widths(lengths(&vals));
+    }
+    if !update_model_in_place(
+        &ui.get_note_ys(),
+        &indices,
+        |c, &idx| c.to_bits() == view.note_y_with_base(idx, roll_base).to_bits(),
+        |&idx| view.note_y_with_base(idx, roll_base),
+    ) {
+        let vals: Vec<f32> = indices
+            .iter()
+            .map(|&idx| view.note_y_with_base(idx, roll_base))
+            .collect();
+        ui.set_note_ys(lengths(&vals));
+    }
+    if !update_model_in_place(
+        &ui.get_note_has_micro_timing(),
+        &indices,
+        |c, &idx| *c == view.notes[idx].has_micro_timing,
+        |&idx| view.notes[idx].has_micro_timing,
+    ) {
+        let vals: Vec<bool> = indices
+            .iter()
+            .map(|&idx| view.notes[idx].has_micro_timing)
+            .collect();
+        ui.set_note_has_micro_timing(booleans(&vals));
+    }
+    if !pure_pan {
+        let grid = view.timecode_grid();
+        let labels: Vec<String> = indices
+            .iter()
+            .map(|&idx| {
+                let n = &view.notes[idx];
+                crate::bridge::note_accessible_label_in(
+                    n.pitch,
+                    n.start_tick,
+                    n.duration_ticks,
+                    grid,
+                    current_language(),
+                )
+            })
+            .collect();
+        if !update_string_model_in_place(&labels_model, &labels) {
+            ui.set_note_labels(strings(&labels));
+        }
+    }
+}
+
+/// 力度数值框应显示的文本：唯一选中音符的**权威**力度（0–127）。
+fn selected_velocity_number_text(view: &ViewState, single_selected: Option<&str>) -> String {
+    let Some(selected) = single_selected else {
+        return String::new();
+    };
+    view.notes
+        .iter()
+        .find(|note| note.id == selected)
+        .map(|note| note.velocity.to_string())
+        .unwrap_or_default()
+}
+
+/// 力度文本（UIA `SetValue` / 数值框回车）的唯一解析口径：整数 0–127。
+fn parse_velocity_text(text: &str) -> Result<u8, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(crate::tr!("力度不能为空：请输入 0–127 的整数"));
+    }
+    let value: i32 = trimmed
+        .parse()
+        .map_err(|_| crate::trf!("力度必须是 0–127 的整数：收到 {}", format!("{trimmed:?}")))?;
+    if !(0..=i32::from(yeban_model::music::MIDI_VELOCITY_MAX)).contains(&value) {
+        return Err(crate::trf!("力度必须在 0–127 之间：收到 {}", value));
+    }
+    Ok(value as u8)
+}
+
+/// T-FIX-920：把排列 / 钢琴卷帘共用的横向视口回到 tick 0（标尺起点与可见剪辑一起回来）。
+fn reset_horizontal_view_to_start(ui: &MainWindow, undo: Option<&UndoPort>) {
+    let Some(project) = undo.and_then(UndoPort::try_project) else {
+        ui.set_roll_scroll_x(0.0);
+        ui.set_bar_start_index(0);
+        return;
+    };
+    match ViewState::from_project(&project) {
+        Ok(view) => apply_scroll_view(ui, &view, arrangement_viewport_px(ui), 0.0),
+        Err(_) => {
+            ui.set_roll_scroll_x(0.0);
+            ui.set_bar_start_index(0);
+        }
+    }
+}
+
+/// L-07：把编曲标尺的可见刻度（小节 / 拍 / 细分）扁平化成 `RulerTick` 模型。
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn arrangement_ruler_ticks(
+    bar_positions: &[f32],
+    bar_start: i32,
+    bar_count: i32,
+    bar_width_px: f32,
+    density: GridDensity,
+    beats_per_bar: i32,
+) -> Vec<RulerTick> {
+    if bar_count <= 0 || bar_width_px <= 0.0 || !bar_width_px.is_finite() {
+        return Vec::new();
+    }
+    let beats = beats_per_bar.max(1);
+    let mut ticks = Vec::new();
+    for offset in 0..bar_count {
+        let absolute = bar_start.saturating_add(offset);
+        if absolute % density.line_unit_bars.max(1) != 0 {
+            continue;
+        }
+        let index = usize::try_from(absolute).unwrap_or(usize::MAX);
+        let bar_x = bar_positions
+            .get(index)
+            .copied()
+            .filter(|x| x.is_finite())
+            .unwrap_or(absolute as f32 * bar_width_px);
+        ticks.push(RulerTick { x: bar_x, kind: 0 });
+        if !density.show_beat_ticks {
+            continue;
+        }
+        let beat_px = bar_width_px / beats as f32;
+        for beat in 1..beats {
+            ticks.push(RulerTick {
+                x: bar_x + beat as f32 * beat_px,
+                kind: 1,
+            });
+        }
+        if density.subdiv_per_beat > 0 {
+            let subdiv = density.subdiv_per_beat as f32;
+            for beat in 0..beats {
+                for sub in 1..density.subdiv_per_beat {
+                    ticks.push(RulerTick {
+                        x: bar_x + beat as f32 * beat_px + sub as f32 * beat_px / subdiv,
+                        kind: 2,
+                    });
+                }
+            }
+        }
+    }
+    ticks
+}
+
+fn bar_ruler_readout(bar_positions: &[f32], viewport_width: f32, scroll_x: f32) -> (i32, i32, f32) {
+    let bar_width = match bar_positions {
+        [first, second, ..] => (second - first).max(0.0),
+        _ => 0.0,
+    };
+    if bar_width <= 0.0 {
+        return (
+            0,
+            i32::try_from(bar_positions.len()).unwrap_or(i32::MAX),
+            bar_width,
+        );
+    }
+    let start = if scroll_x.is_finite() && scroll_x > 0.0 {
+        ((scroll_x / bar_width).floor().clamp(0.0, 1_000_000.0) as usize).min(bar_positions.len())
+    } else {
+        0
+    };
+    let fit = if viewport_width.is_finite() && viewport_width > 0.0 {
+        ((viewport_width / bar_width).ceil().clamp(0.0, 4096.0) as usize).saturating_add(2)
+    } else {
+        bar_positions.len()
+    };
+    let count = bar_positions.len().saturating_sub(start).min(fit);
+    (
+        i32::try_from(start).unwrap_or(i32::MAX),
+        i32::try_from(count).unwrap_or(i32::MAX),
+        bar_width,
+    )
+}
+
+/// 编曲网格的**密度读数**（五版自适应，Wang 2026-11-17 14:37 按 Logic Pro
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GridDensity {
+    /// 小节编号步长（小节数，2 的幂）：绝对小节索引 `% label_stride_bars == 0`
+    pub label_stride_bars: i32,
+    /// 线条单位（小节数，2 的幂）：绝对小节索引 `% line_unit_bars == 0`
+    pub line_unit_bars: i32,
+    /// 标尺拍刻度可见（单位 = 1 且每拍 >= 8px）。
+    pub show_beat_ticks: bool,
+    /// 车道／空置行拍线可见（单位 = 1 且每拍 >= 24px）。
+    pub show_lane_beats: bool,
+    /// 每拍细分刻度份数：0（不画）／2／4。
+    pub subdiv_per_beat: i32,
+}
+
+/// 见 [`GridDensity`] 的规则说明。`bar_width_px <= 0` 或非有限（投影尚无
+pub fn grid_density(bar_width_px: f32, beats_per_bar: i32) -> GridDensity {
+    if !bar_width_px.is_finite() || bar_width_px <= 0.0 {
+        return GridDensity {
+            label_stride_bars: 1,
+            line_unit_bars: 1,
+            show_beat_ticks: false,
+            show_lane_beats: false,
+            subdiv_per_beat: 0,
+        };
+    }
+    let beats = f32::from(i16::try_from(beats_per_bar.clamp(1, 32)).unwrap_or(4));
+    let px_per_beat = bar_width_px / beats;
+    let mut label_stride_bars: i32 = 1;
+    while label_stride_bars < (1 << 20)
+        && f64::from(label_stride_bars) * f64::from(bar_width_px) < 96.0
+    {
+        label_stride_bars *= 2;
+    }
+    let mut line_unit_bars: i32 = 1;
+    while line_unit_bars < (1 << 20) && f64::from(line_unit_bars) * f64::from(bar_width_px) < 15.0 {
+        line_unit_bars *= 2;
+    }
+    let unit_is_single = line_unit_bars == 1;
+    let show_beat_ticks = unit_is_single && px_per_beat >= 8.0;
+    let show_lane_beats = unit_is_single && px_per_beat >= 24.0;
+    let subdiv_per_beat = if !show_beat_ticks {
+        0
+    } else if px_per_beat / 4.0 >= 8.0 {
+        4
+    } else if px_per_beat / 2.0 >= 8.0 {
+        2
+    } else {
+        0
+    };
+    GridDensity {
+        label_stride_bars,
+        line_unit_bars,
+        show_beat_ticks,
+        show_lane_beats,
+        subdiv_per_beat,
+    }
+}
+
+/// 获取窗口当前逻辑宽；若窗口尚未布局（宽度 <= 0，如冷启动首帧），退回传入兜底宽度。
+fn viewport_width_or_fallback(ui: &MainWindow, fallback: f32) -> f32 {
+    let w = ui.window().size().width as f32;
+    if w.is_finite() && w > 0.0 {
+        w
+    } else {
+        fallback
+    }
+}
+
+/// 把窗口**逻辑高**单向注入 `MainWindow.window-h`，窗口尺寸变化时刷新。
+fn install_window_height_signal(ui: &MainWindow) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    thread_local! {
+        static WINDOW_H_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
+    }
+
+    let weak = ui.as_weak();
+    let push = Rc::new(move || {
+        let ui = try_upgrade_ui!(weak);
+        let scale = ui.window().scale_factor();
+        let h = ui.window().size().height as f32 / if scale > 0.01 { scale } else { 1.0 };
+        if h.is_finite() && h > 0.0 && (ui.get_window_h() - h).abs() > 0.5 {
+            ui.set_window_h(h);
+        }
+    });
+    push();
+
+    let tick = Rc::clone(&push);
+    let timer = crate::ui_scheduler::UiTimer::default();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(300),
+        move || tick(),
+    );
+    WINDOW_H_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
+}
+
+/// `TimelineBlockData` 内嵌 `waveform_peaks: ModelRc<f32>`，`ModelRc` 的
+fn timeline_block_equal(a: &TimelineBlockData, b: &TimelineBlockData) -> bool {
+    use slint::Model as _;
+    a.index == b.index
+        && a.track_id == b.track_id
+        && a.clip_ulid == b.clip_ulid
+        && a.label == b.label
+        && a.start_px == b.start_px
+        && a.width_px == b.width_px
+        && a.is_audio == b.is_audio
+        && a.gain_label == b.gain_label
+        && a.color == b.color
+        && a.base_color == b.base_color
+        && a.text_color == b.text_color
+        && a.guide_color == b.guide_color
+        && a.marker_color == b.marker_color
+        && a.fade_color == b.fade_color
+        && a.note_count == b.note_count
+        && a.fade_in_ticks == b.fade_in_ticks
+        && a.fade_out_ticks == b.fade_out_ticks
+        && a.waveform_peaks.row_count() == b.waveform_peaks.row_count()
+        && (0..b.waveform_peaks.row_count())
+            .all(|j| a.waveform_peaks.row_data(j) == b.waveform_peaks.row_data(j))
+}
+
+/// T-FIX-1019：写前逐行 diff。`apply_view` 的稳定数组只有在内容真变时才换
+fn model_content_equal<T: PartialEq + Clone + 'static>(current: &ModelRc<T>, next: &[T]) -> bool {
+    if current.row_count() != next.len() {
+        return false;
+    }
+    (0..next.len()).all(|i| current.row_data(i).as_ref() == next.get(i))
+}
+
+/// 内容有变化才写；候选切片不相等时才分配新的 `VecModel` ⇒ 稳态重投影
+fn write_slice_if_changed<T: PartialEq + Clone + 'static>(
+    current: ModelRc<T>,
+    next: &[T],
+    write: impl FnOnce(ModelRc<T>),
+) {
+    if update_model_in_place(&current, next, |c, v| c == v, Clone::clone) {
+        return;
+    }
+    if !model_content_equal(&current, next) {
+        write(ModelRc::new(VecModel::from(next.to_vec())));
+    }
+}
+
+fn write_strings_if_changed(
+    current: ModelRc<SharedString>,
+    next: &[String],
+    write: impl FnOnce(ModelRc<SharedString>),
+) {
+    if update_string_model_in_place(&current, next) {
+        return;
+    }
+    write(strings(next));
+}
+
+fn write_strs_if_changed(
+    current: ModelRc<SharedString>,
+    next: &[&str],
+    write: impl FnOnce(ModelRc<SharedString>),
+) {
+    if update_model_in_place(
+        &current,
+        next,
+        |c, v| c.as_str() == *v,
+        |v| SharedString::from(*v),
+    ) {
+        return;
+    }
+    write(static_strings(next));
+}
+
+/// 直接从投影切片按列就地比对/更新 Slint 字符串模型，避免每次 `apply_view` 分配临时 `Vec<String>`。
+fn write_str_col_if_changed<T>(
+    current: ModelRc<SharedString>,
+    items: &[T],
+    get: impl Fn(&T) -> &str,
+    write: impl FnOnce(ModelRc<SharedString>),
+) {
+    if update_model_in_place(
+        &current,
+        items,
+        |c, item| c.as_str() == get(item),
+        |item| SharedString::from(get(item)),
+    ) {
+        return;
+    }
+    let next: Vec<SharedString> = items
+        .iter()
+        .map(|item| SharedString::from(get(item)))
+        .collect();
+    write(ModelRc::new(VecModel::from(next)));
+}
+
+/// 直接从投影切片按列就地比对/更新 Slint 数值/布尔模型，避免每次 `apply_view` 分配临时 `Vec<V>`。
+fn write_val_col_if_changed<T, V: PartialEq + Clone + 'static>(
+    current: ModelRc<V>,
+    items: &[T],
+    get: impl Fn(&T) -> V,
+    write: impl FnOnce(ModelRc<V>),
+) {
+    if update_model_in_place(&current, items, |c, item| *c == get(item), &get) {
+        return;
+    }
+    let next: Vec<V> = items.iter().map(&get).collect();
+    write(ModelRc::new(VecModel::from(next)));
+}
+
+fn write_colors_if_changed(
+    current: ModelRc<slint::Color>,
+    next: &[RgbColor],
+    write: impl FnOnce(ModelRc<slint::Color>),
+) {
+    if update_model_in_place(&current, next, |c, v| *c == to_color(*v), |v| to_color(*v)) {
+        return;
+    }
+    write(colors(next));
+}
+
+fn set_str_if_changed(current: SharedString, next: &str, write: impl FnOnce(SharedString)) {
+    if current.as_str() != next {
+        write(SharedString::from(next));
+    }
+}
+
+fn set_val_if_changed<T: PartialEq>(current: T, next: T, write: impl FnOnce(T)) {
+    if current != next {
+        write(next);
+    }
+}
+
+/// 卷帘当前纵向音高窗口（**唯一**口径）。
+fn roll_visible_pitch_window(ui: &MainWindow) -> (u8, u8) {
+    crate::bridge::visible_pitch_range_for(roll_base_pitch(ui), ROLL_LANE_COUNT)
+}
+
+/// 设备插入后的**只投影展示轨设备架**：避免为了多一张卡而重建整份工程视图。
+fn inject_display_device_rack(
+    ui: &MainWindow,
+    label: &str,
+    devices: &[crate::bridge::DeviceRowView],
+    eq: Option<&crate::bridge::DeviceEqView>,
+    insert_available: bool,
+    insert_reason: &str,
+) {
+    let params = crate::bridge::device_params_for_rows(devices);
+    set_str_if_changed(ui.get_device_track_label(), label, |v| {
+        ui.set_device_track_label(v)
+    });
+    write_str_col_if_changed(
+        ui.get_device_names(),
+        devices,
+        |row| row.name.as_str(),
+        |model| ui.set_device_names(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_ids(),
+        devices,
+        |row| row.device_id.as_str(),
+        |model| ui.set_device_ids(model),
+    );
+    write_val_col_if_changed(
+        ui.get_device_bypassed(),
+        devices,
+        |row| row.bypassed,
+        |model| ui.set_device_bypassed(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_recognised(),
+        devices,
+        |row| row.recognised.as_str(),
+        |model| ui.set_device_recognised(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_curve_svgs(),
+        devices,
+        |row| row.curve_svg.as_str(),
+        |model| ui.set_device_curve_svgs(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_live_notes(),
+        devices,
+        |row| row.live_note.as_str(),
+        |model| ui.set_device_live_notes(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_latencies(),
+        devices,
+        |row| row.latency.as_str(),
+        |model| ui.set_device_latencies(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_unrecognised(),
+        devices,
+        |row| row.unrecognised.as_str(),
+        |model| ui.set_device_unrecognised(model),
+    );
+    write_slice_if_changed(ui.get_device_params(), &params, |model| {
+        ui.set_device_params(model)
+    });
+    let eq_gain = eq.map_or(0.0, |eq| eq.value_db);
+    set_val_if_changed(ui.get_device_eq_available(), eq.is_some(), |v| {
+        ui.set_device_eq_available(v)
+    });
+    set_val_if_changed(ui.get_device_eq_gain_db(), eq_gain, |v| {
+        ui.set_device_eq_gain_db(v)
+    });
+    if eq.is_some() {
+        set_val_if_changed(ui.get_eq_low_gain_db(), eq_gain, |v| {
+            ui.set_eq_low_gain_db(v)
+        });
+    }
+    set_val_if_changed(
+        ui.get_device_eq_min_db(),
+        eq.map_or(0.0, |eq| eq.min_db),
+        |v| ui.set_device_eq_min_db(v),
+    );
+    set_val_if_changed(
+        ui.get_device_eq_max_db(),
+        eq.map_or(0.0, |eq| eq.max_db),
+        |v| ui.set_device_eq_max_db(v),
+    );
+    set_str_if_changed(
+        ui.get_device_eq_device_id(),
+        eq.map_or("", |eq| eq.device_id.as_str()),
+        |v| ui.set_device_eq_device_id(v),
+    );
+    set_val_if_changed(ui.get_device_insert_available(), insert_available, |v| {
+        ui.set_device_insert_available(v)
+    });
+    set_str_if_changed(ui.get_device_insert_reason(), insert_reason, |v| {
+        ui.set_device_insert_reason(v)
+    });
+}
+
+/// 重新投影展示轨设备架（提交参数/插入设备后的快速路径）。
+fn refresh_display_device_rack(ui: &MainWindow, port: &UndoPort) {
+    if let Some((label, devices, eq, insert_available, insert_reason)) =
+        port.with_project(|project| {
+            let track = display_track(ui, project);
+            let (label, devices, eq) =
+                crate::bridge::device_rack_projection_in(track, current_language());
+            let (insert_available, insert_reason) =
+                crate::bridge::device_insert_availability_on(track);
+            (label, devices, eq, insert_available, insert_reason)
+        })
+    {
+        inject_display_device_rack(
+            ui,
+            &label,
+            &devices,
+            eq.as_ref(),
+            insert_available,
+            &insert_reason,
+        );
+    } else {
+        report_notice(ui, "[设备] 无法读取当前工程，设备架未刷新", true);
+    }
+}
+
+/// 工程投影 → Slint 主窗口（唯一注入入口）。
+/// 域级增量投影掩码（`ADR-0075` P3）：按 UI 功能域切分投影更新，避免局部编辑/滚动/波形刷新触发全量模型遍历。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProjectionDirtyDomains(u8);
+
+impl ProjectionDirtyDomains {
+    /// 走带、BPM、调号、拍号与时间码网格域。
+    pub const TRANSPORT: Self = Self(1 << 0);
+    /// 轨道列表、行几何、混音台推子/声相/静音/独奏/EQ/采样器报告域。
+    pub const TRACKS_MIXER: Self = Self(1 << 1);
+    /// Session 场景格、段落、片段列表与资产池域。
+    pub const SESSION_CLIPS: Self = Self(1 << 2);
+    /// 轨级/母线器件机架、EQ 曲线、动态/侧链、乐器、发送与路由宏域。
+    pub const DEVICES_ROUTING: Self = Self(1 << 3);
+    /// 时间轴滚动视口、小节刻度、波形/钢琴卷帘与自动化泳道域。
+    pub const TIMELINE_AUTOMATION: Self = Self(1 << 4);
+    /// 全部域（全量投影）。
+    pub const ALL: Self = Self(0b0001_1111);
+
+    /// 合并两组脏域掩码。
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// 检查目标域是否需要刷新。
+    #[must_use]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+}
+
+/// 全量投影入口：等价于 [`apply_view_domains`] 传入 [`ProjectionDirtyDomains::ALL`]。
+pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll_x: f32) {
+    apply_view_domains(ui, view, viewport_width, scroll_x, ProjectionDirtyDomains::ALL);
+}
+
+/// ⭐ 域级增量投影（`ADR-0075` P3）：仅对 `domains` 标记为脏的 UI 域执行模型比对与更新。
+pub fn apply_view_domains(
+    ui: &MainWindow,
+    view: &ViewState,
+    viewport_width: f32,
+    scroll_x: f32,
+    domains: ProjectionDirtyDomains,
+) {
+    if domains.contains(ProjectionDirtyDomains::TRANSPORT) {
+    set_str_if_changed(ui.get_window_title(), &view.title, |v| {
+        ui.set_window_title(v)
+    });
+    if !ui.get_bpm_field_editing() {
+        set_str_if_changed(ui.get_bpm_display(), &view.bpm_display, |v| {
+            ui.set_bpm_display(v)
+        });
+    }
+    set_val_if_changed(
+        ui.get_bpm_val(),
+        i32::try_from((view.bpm_millis + 500) / 1000).unwrap_or(0),
+        |v| ui.set_bpm_val(v),
+    );
+    let scale_label = key_signature_label(view.key_signature, current_language());
+    set_str_if_changed(ui.get_scale_text(), &scale_label, |v| ui.set_scale_text(v));
+    set_str_if_changed(
+        ui.get_scale_key_token(),
+        &scale_key_token(view.key_signature),
+        |v| ui.set_scale_key_token(v),
+    );
+    set_str_if_changed(
+        ui.get_scale_next_key_token(),
+        &scale_key_token(crate::startup_chooser::next_key_choice(view.key_signature)),
+        |v| ui.set_scale_next_key_token(v),
+    );
+    set_val_if_changed(ui.get_count_in_bars(), i32::from(view.count_in_bars), |v| {
+        ui.set_count_in_bars(v)
+    });
+    set_val_if_changed(
+        ui.get_launch_quantization(),
+        launch_quantization_index(view.launch_quantization),
+        |v| ui.set_launch_quantization(v),
+    );
+    let grid = if view.has_meter_changes && view.bar_grid.is_none() {
+        None
+    } else {
+        view.timecode_grid()
+    };
+    set_val_if_changed(
+        ui.get_timecode_ticks_beat(),
+        grid.map_or(0, |grid| i32::try_from(grid.ticks_per_beat()).unwrap_or(0)),
+        |v| ui.set_timecode_ticks_beat(v),
+    );
+    set_val_if_changed(
+        ui.get_timecode_ticks_bar(),
+        grid.map_or(0, |grid| i32::try_from(grid.ticks_per_bar()).unwrap_or(0)),
+        |v| ui.set_timecode_ticks_bar(v),
+    );
+    if view.has_meter_changes {
+        let meter_map = view
+            .bar_grid
+            .as_ref()
+            .map(|grid| slint::ModelRc::new(TransportMeterMap(std::sync::Arc::clone(grid))));
+        ui.set_timecode_meter_map(meter_map.unwrap_or_default());
+    } else if ui.get_timecode_meter_map().row_count() != 0 {
+        ui.set_timecode_meter_map(slint::ModelRc::default());
+    }
+    }
+    if domains.contains(ProjectionDirtyDomains::TRACKS_MIXER) {
+    write_str_col_if_changed(
+        ui.get_track_names(),
+        &view.tracks,
+        |track| track.name.as_str(),
+        |model| ui.set_track_names(model),
+    );
+    write_strs_if_changed(ui.get_track_kinds(), &view.track_kinds(), |model| {
+        ui.set_track_kinds(model)
+    });
+    write_str_col_if_changed(
+        ui.get_track_ids(),
+        &view.tracks,
+        |track| track.id.as_str(),
+        |model| ui.set_track_ids(model),
+    );
+    apply_row_geometry(ui, view);
+    let pending_reveal = ui.get_pending_reveal_track_id().to_string();
+    if !pending_reveal.is_empty() && reveal_arrangement_track(ui, &pending_reveal) {
+        ui.set_pending_reveal_track_id("".into());
+    }
+    write_str_col_if_changed(
+        ui.get_track_volumes(),
+        &view.tracks,
+        |track| track.effective_volume_display.as_str(),
+        |model| ui.set_track_volumes(model),
+    );
+    write_strings_if_changed(ui.get_track_trim_db(), &view.track_trim_db(), |model| {
+        ui.set_track_trim_db(model)
+    });
+    write_val_col_if_changed(
+        ui.get_track_volume_fractions(),
+        &view.tracks,
+        |track| track.effective_volume_fraction,
+        |model| ui.set_track_volume_fractions(model),
+    );
+    write_str_col_if_changed(
+        ui.get_track_pans(),
+        &view.tracks,
+        |track| track.effective_pan_display.as_str(),
+        |model| ui.set_track_pans(model),
+    );
+    write_str_col_if_changed(
+        ui.get_track_automation_badges(),
+        &view.tracks,
+        |track| track.automation_badge.as_str(),
+        |model| ui.set_track_automation_badges(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_pan_values(),
+        &view.tracks,
+        |track| (track.effective_pan_millis as f32 / 1000.0).clamp(-1.0, 1.0),
+        |model| ui.set_track_pan_values(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_mutes(),
+        &view.tracks,
+        |track| track.mute,
+        |model| ui.set_track_mutes(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_solos(),
+        &view.tracks,
+        |track| track.solo,
+        |model| ui.set_track_solos(model),
+    );
+    let next_eq_rows = view_to_eq_rows(view);
+    if !update_model_in_place(
+        &ui.get_track_eq_rows(),
+        &next_eq_rows,
+        |c, v| c == v,
+        Clone::clone,
+    ) {
+        ui.set_track_eq_rows(ModelRc::new(VecModel::from(next_eq_rows)));
+    }
+    write_str_col_if_changed(
+        ui.get_track_sampler_paths(),
+        &view.tracks,
+        |track| track.sampler_path.as_deref().unwrap_or(""),
+        |model| ui.set_track_sampler_paths(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_sampler_octave_auto(),
+        &view.tracks,
+        |track| track.sampler_octave_override.is_none(),
+        |model| ui.set_track_sampler_octave_auto(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_sampler_octave_values(),
+        &view.tracks,
+        |track| track.sampler_octave_override.unwrap_or(0),
+        |model| ui.set_track_sampler_octave_values(model),
+    );
+    let sampler_cols = view.track_sampler_display_columns();
+    write_strings_if_changed(
+        ui.get_track_sampler_key_ranges(),
+        &sampler_cols.key_ranges,
+        |model| ui.set_track_sampler_key_ranges(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sampler_shift_kinds(),
+        &sampler_cols.shift_kinds,
+        |model| ui.set_track_sampler_shift_kinds(model),
+    );
+    write_strings_if_changed(
+        ui.get_track_sampler_shift_amounts(),
+        &sampler_cols.shift_amounts,
+        |model| ui.set_track_sampler_shift_amounts(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_sfz_report_bound(),
+        &view.tracks,
+        |track| track.sampler_path.is_some(),
+        |model| ui.set_track_sfz_report_bound(model),
+    );
+    write_strings_if_changed(
+        ui.get_track_sfz_report_lines(),
+        &sampler_cols.report_lines,
+        |model| ui.set_track_sfz_report_lines(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sfz_report_issues(),
+        &sampler_cols.report_issues,
+        |model| ui.set_track_sfz_report_issues(model),
+    );
+    // T-FIX-2016008：SFZ 报告行的“未绑定原因”与绑定/试听入口可用性。
+    write_strings_if_changed(
+        ui.get_track_sfz_report_unbound_reasons(),
+        &view.track_sfz_report_unbound_reasons(),
+        |model| ui.set_track_sfz_report_unbound_reasons(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sfz_report_can_bind(),
+        &view.track_sfz_report_can_bind(),
+        |model| ui.set_track_sfz_report_can_bind(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sfz_report_can_audition(),
+        &view.track_sfz_report_can_audition(),
+        |model| ui.set_track_sfz_report_can_audition(model),
+    );
+    }
+    let clip_ids_match = if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS)
+        || domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION)
+    {
+        timeline_block_ids_match(ui, view)
+    } else {
+        true
+    };
+    if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS) {
+    write_str_col_if_changed(
+        ui.get_scene_names(),
+        &view.scenes,
+        |scene| scene.name.as_str(),
+        |model| ui.set_scene_names(model),
+    );
+    write_colors_if_changed(ui.get_scene_colors(), &view.scene_colors(), |model| {
+        ui.set_scene_colors(model)
+    });
+    write_str_col_if_changed(
+        ui.get_scene_color_labels(),
+        &view.scenes,
+        |scene| scene.color_hex.as_str(),
+        |model| ui.set_scene_color_labels(model),
+    );
+    write_str_col_if_changed(
+        ui.get_session_slot_labels(),
+        &view.session_slots,
+        |slot| slot.label.as_str(),
+        |model| ui.set_session_slot_labels(model),
+    );
+    write_val_col_if_changed(
+        ui.get_session_slot_occupied(),
+        &view.session_slots,
+        |slot| slot.occupied,
+        |model| ui.set_session_slot_occupied(model),
+    );
+    apply_current_scene(ui, view.current_scene.as_ref());
+    write_str_col_if_changed(
+        ui.get_section_names(),
+        &view.sections,
+        |section| section.name.as_str(),
+        |model| ui.set_section_names(model),
+    );
+    write_colors_if_changed(ui.get_section_colors(), &view.section_colors(), |model| {
+        ui.set_section_colors(model)
+    });
+    write_str_col_if_changed(
+        ui.get_section_color_labels(),
+        &view.sections,
+        |section| section.color_hex.as_str(),
+        |model| ui.set_section_color_labels(model),
+    );
+    // 这些平行数组只承载 id / 标签 / 哑音 / 几何快照，`.slint` 侧不读；
+    // 片段 id 顺序不变时（缩放、滚动、选轨）跳过 4802 行重写，避免整片失效。
+    // 选中标志不在此列：选段不改 id，必须每次按选中集刷新。
+    if !clip_ids_match {
+        write_str_col_if_changed(
+            ui.get_clip_ulids(),
+            &view.clips,
+            |clip| clip.placement_id.as_str(),
+            |model| ui.set_clip_ulids(model),
+        );
+        write_str_col_if_changed(
+            ui.get_clip_labels(),
+            &view.clips,
+            |clip| clip.label.as_str(),
+            |model| ui.set_clip_labels(model),
+        );
+        write_val_col_if_changed(
+            ui.get_clip_mutes(),
+            &view.clips,
+            |clip| clip.muted,
+            |model| ui.set_clip_mutes(model),
+        );
+        write_val_col_if_changed(
+            ui.get_clip_positions(),
+            &view.clips,
+            |clip| clip.x,
+            |model| ui.set_clip_positions(model),
+        );
+        write_val_col_if_changed(
+            ui.get_clip_widths(),
+            &view.clips,
+            |clip| clip.width,
+            |model| ui.set_clip_widths(model),
+        );
+    }
+    {
+        let selected_clip_model = ui.get_selected_clip_ulids();
+        let selected_clip_count = selected_clip_model.row_count();
+        if selected_clip_count == 0 {
+            let cur_clip_sel = ui.get_clip_selected_flags();
+            let all_false = cur_clip_sel.row_count() == view.clips.len()
+                && cur_clip_sel.iter().all(|flag| !flag);
+            if !all_false {
+                ui.set_clip_selected_flags(ModelRc::new(VecModel::from(vec![
+                    false;
+                    view.clips.len()
+                ])));
+            }
+        } else if selected_clip_count > 16 {
+            let selected_set: std::collections::HashSet<SharedString> =
+                selected_clip_model.iter().collect();
+            write_val_col_if_changed(
+                ui.get_clip_selected_flags(),
+                &view.clips,
+                |clip| selected_set.contains(clip.placement_id.as_str()),
+                |model| ui.set_clip_selected_flags(model),
+            );
+        } else {
+            let selected_clip_ids: Vec<SharedString> = selected_clip_model.iter().collect();
+            write_val_col_if_changed(
+                ui.get_clip_selected_flags(),
+                &view.clips,
+                |clip| {
+                    selected_clip_ids
+                        .iter()
+                        .any(|id| id.as_str() == clip.placement_id.as_str())
+                },
+                |model| ui.set_clip_selected_flags(model),
+            );
+        }
+    }
+    write_str_col_if_changed(
+        ui.get_asset_pool_names(),
+        &view.asset_pool,
+        |row| row.name.as_str(),
+        |model| ui.set_asset_pool_names(model),
+    );
+    write_str_col_if_changed(
+        ui.get_asset_pool_kinds(),
+        &view.asset_pool,
+        |row| row.kind.as_str(),
+        |model| ui.set_asset_pool_kinds(model),
+    );
+    write_str_col_if_changed(
+        ui.get_asset_pool_details(),
+        &view.asset_pool,
+        |row| row.detail.as_str(),
+        |model| ui.set_asset_pool_details(model),
+    );
+    inject_sidebar(ui, view, &ui.get_sidebar_search());
+    }
+    if domains.contains(ProjectionDirtyDomains::DEVICES_ROUTING) {
+    set_str_if_changed(ui.get_device_track_label(), &view.device_track_label, |v| {
+        ui.set_device_track_label(v)
+    });
+    write_str_col_if_changed(
+        ui.get_device_names(),
+        &view.devices,
+        |row| row.name.as_str(),
+        |model| ui.set_device_names(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_ids(),
+        &view.devices,
+        |row| row.device_id.as_str(),
+        |model| ui.set_device_ids(model),
+    );
+    write_val_col_if_changed(
+        ui.get_device_bypassed(),
+        &view.devices,
+        |row| row.bypassed,
+        |model| ui.set_device_bypassed(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_recognised(),
+        &view.devices,
+        |row| row.recognised.as_str(),
+        |model| ui.set_device_recognised(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_curve_svgs(),
+        &view.devices,
+        |row| row.curve_svg.as_str(),
+        |model| ui.set_device_curve_svgs(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_live_notes(),
+        &view.devices,
+        |row| row.live_note.as_str(),
+        |model| ui.set_device_live_notes(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_latencies(),
+        &view.devices,
+        |row| row.latency.as_str(),
+        |model| ui.set_device_latencies(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_unrecognised(),
+        &view.devices,
+        |row| row.unrecognised.as_str(),
+        |model| ui.set_device_unrecognised(model),
+    );
+    write_slice_if_changed(ui.get_device_params(), &view.device_params(), |model| {
+        ui.set_device_params(model)
+    });
+    set_str_if_changed(
+        ui.get_master_device_label(),
+        &view.master_device_label,
+        |v| ui.set_master_device_label(v),
+    );
+    write_str_col_if_changed(
+        ui.get_master_device_names(),
+        &view.master_devices,
+        |row| row.name.as_str(),
+        |model| ui.set_master_device_names(model),
+    );
+    write_str_col_if_changed(
+        ui.get_master_device_ids(),
+        &view.master_devices,
+        |row| row.device_id.as_str(),
+        |model| ui.set_master_device_ids(model),
+    );
+    write_str_col_if_changed(
+        ui.get_master_device_recognised(),
+        &view.master_devices,
+        |row| row.recognised.as_str(),
+        |model| ui.set_master_device_recognised(model),
+    );
+    write_str_col_if_changed(
+        ui.get_master_device_unrecognised(),
+        &view.master_devices,
+        |row| row.unrecognised.as_str(),
+        |model| ui.set_master_device_unrecognised(model),
+    );
+    set_val_if_changed(
+        ui.get_master_device_insert_available(),
+        view.master_device_insert_available,
+        |v| ui.set_master_device_insert_available(v),
+    );
+    set_str_if_changed(
+        ui.get_master_device_insert_reason(),
+        &view.master_device_insert_reason,
+        |v| ui.set_master_device_insert_reason(v),
+    );
+    write_val_col_if_changed(
+        ui.get_master_device_bypassed(),
+        &view.master_devices,
+        |row| row.bypassed,
+        |model| ui.set_master_device_bypassed(model),
+    );
+    set_val_if_changed(
+        ui.get_master_device_eq_available(),
+        view.master_device_eq_available(),
+        |v| ui.set_master_device_eq_available(v),
+    );
+    set_val_if_changed(
+        ui.get_master_device_eq_gain_db(),
+        view.master_device_eq_gain_db(),
+        |v| ui.set_master_device_eq_gain_db(v),
+    );
+    set_val_if_changed(
+        ui.get_master_device_eq_min_db(),
+        view.master_device_eq_min_db(),
+        |v| ui.set_master_device_eq_min_db(v),
+    );
+    set_val_if_changed(
+        ui.get_master_device_eq_max_db(),
+        view.master_device_eq_max_db(),
+        |v| ui.set_master_device_eq_max_db(v),
+    );
+    set_str_if_changed(
+        ui.get_master_device_eq_reason(),
+        &view.master_device_eq_reason,
+        |v| ui.set_master_device_eq_reason(v),
+    );
+    set_str_if_changed(
+        ui.get_master_device_eq_device_id(),
+        &view.master_device_eq_device_id(),
+        |v| ui.set_master_device_eq_device_id(v),
+    );
+    set_val_if_changed(
+        ui.get_device_eq_available(),
+        view.device_eq_available(),
+        |v| ui.set_device_eq_available(v),
+    );
+    set_val_if_changed(ui.get_device_eq_gain_db(), view.device_eq_gain_db(), |v| {
+        ui.set_device_eq_gain_db(v)
+    });
+    if view.device_eq_available() {
+        set_val_if_changed(ui.get_eq_low_gain_db(), view.device_eq_gain_db(), |v| {
+            ui.set_eq_low_gain_db(v)
+        });
+    }
+    set_val_if_changed(ui.get_device_eq_min_db(), view.device_eq_min_db(), |v| {
+        ui.set_device_eq_min_db(v)
+    });
+    set_val_if_changed(ui.get_device_eq_max_db(), view.device_eq_max_db(), |v| {
+        ui.set_device_eq_max_db(v)
+    });
+    set_str_if_changed(
+        ui.get_device_eq_device_id(),
+        &view.device_eq_device_id(),
+        |v| ui.set_device_eq_device_id(v),
+    );
+    apply_eq_curve(ui, view);
+    apply_dynamics_and_sidechain(ui, view);
+    set_val_if_changed(
+        ui.get_device_insert_available(),
+        view.device_insert_available,
+        |v| ui.set_device_insert_available(v),
+    );
+    set_str_if_changed(
+        ui.get_device_insert_reason(),
+        &view.device_insert_reason,
+        |v| ui.set_device_insert_reason(v),
+    );
+    set_val_if_changed(
+        ui.get_clip_create_available(),
+        view.clip_create_available,
+        |v| ui.set_clip_create_available(v),
+    );
+    set_str_if_changed(ui.get_clip_create_reason(), &view.clip_create_reason, |v| {
+        ui.set_clip_create_reason(v)
+    });
+    write_strings_if_changed(ui.get_instrument_names(), &view.instrument_names, |model| {
+        ui.set_instrument_names(model)
+    });
+    set_str_if_changed(ui.get_instrument_label(), &view.instrument_label, |v| {
+        ui.set_instrument_label(v)
+    });
+    set_val_if_changed(
+        ui.get_instrument_install_available(),
+        view.instrument_install_available,
+        |v| ui.set_instrument_install_available(v),
+    );
+    set_str_if_changed(
+        ui.get_instrument_install_reason(),
+        &view.instrument_install_reason,
+        |v| ui.set_instrument_install_reason(v),
+    );
+    set_val_if_changed(
+        ui.get_sample_library_installed(),
+        view.sample_library_installed,
+        |v| ui.set_sample_library_installed(v),
+    );
+    set_str_if_changed(
+        ui.get_sample_library_notice(),
+        &view.sample_library_notice,
+        |v| ui.set_sample_library_notice(v),
+    );
+    set_val_if_changed(
+        ui.get_sample_library_download_visible(),
+        view.sample_library_download_visible,
+        |v| ui.set_sample_library_download_visible(v),
+    );
+    set_str_if_changed(
+        ui.get_sample_library_root(),
+        &view.sample_library_root,
+        |v| ui.set_sample_library_root(v),
+    );
+    write_str_col_if_changed(
+        ui.get_send_edge_ids(),
+        &view.sends,
+        |row| row.edge_id.as_str(),
+        |model| ui.set_send_edge_ids(model),
+    );
+    write_str_col_if_changed(
+        ui.get_send_destination_names(),
+        &view.sends,
+        |row| row.destination_name.as_str(),
+        |model| ui.set_send_destination_names(model),
+    );
+    write_str_col_if_changed(
+        ui.get_send_gain_labels(),
+        &view.sends,
+        |row| row.gain_display.as_str(),
+        |model| ui.set_send_gain_labels(model),
+    );
+    write_val_col_if_changed(
+        ui.get_send_gain_dbs(),
+        &view.sends,
+        |row| row.gain_db.unwrap_or(0.0),
+        |model| ui.set_send_gain_dbs(model),
+    );
+    set_val_if_changed(ui.get_send_gain_min_db(), view.send_gain_min_db(), |v| {
+        ui.set_send_gain_min_db(v)
+    });
+    set_val_if_changed(ui.get_send_gain_max_db(), view.send_gain_max_db(), |v| {
+        ui.set_send_gain_max_db(v)
+    });
+    let (available, reason) = apply_send_destination(ui, view);
+    set_val_if_changed(ui.get_send_create_available(), available, |v| {
+        ui.set_send_create_available(v)
+    });
+    set_val_if_changed(
+        ui.get_send_create_onestep(),
+        view.send_create_onestep,
+        |v| ui.set_send_create_onestep(v),
+    );
+    set_str_if_changed(ui.get_send_create_reason(), reason, |v| {
+        ui.set_send_create_reason(v)
+    });
+    write_strings_if_changed(
+        ui.get_routing_node_labels(),
+        &view.routing_node_labels(),
+        |model| ui.set_routing_node_labels(model),
+    );
+    write_str_col_if_changed(
+        ui.get_routing_node_ids(),
+        &view.routing_nodes,
+        |node| node.id.as_str(),
+        |model| ui.set_routing_node_ids(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_edge_labels(),
+        &view.routing_edge_labels(),
+        |model| ui.set_routing_edge_labels(model),
+    );
+    write_str_col_if_changed(
+        ui.get_routing_edge_ids(),
+        &view.routing_edges,
+        |edge| edge.edge_id.as_str(),
+        |model| ui.set_routing_edge_ids(model),
+    );
+    write_str_col_if_changed(
+        ui.get_routing_edge_kinds(),
+        &view.routing_edges,
+        |edge| edge.kind_code(),
+        |model| ui.set_routing_edge_kinds(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_destination_ids(),
+        &view.routing_destination_ids,
+        |model| ui.set_routing_destination_ids(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_destination_names(),
+        &view.routing_destination_names,
+        |model| ui.set_routing_destination_names(model),
+    );
+    set_str_if_changed(
+        ui.get_routing_source_label(),
+        &view.routing_source_label,
+        |v| ui.set_routing_source_label(v),
+    );
+    write_str_col_if_changed(
+        ui.get_macro_names(),
+        &view.macros,
+        |row| row.name.as_str(),
+        |model| ui.set_macro_names(model),
+    );
+    write_val_col_if_changed(
+        ui.get_macro_values(),
+        &view.macros,
+        |row| row.value,
+        |model| ui.set_macro_values(model),
+    );
+    write_str_col_if_changed(
+        ui.get_macro_value_labels(),
+        &view.macros,
+        |row| row.value_display.as_str(),
+        |model| ui.set_macro_value_labels(model),
+    );
+    write_strings_if_changed(
+        ui.get_macro_mapping_summaries(),
+        &view.macro_mapping_summaries(),
+        |model| ui.set_macro_mapping_summaries(model),
+    );
+    set_str_if_changed(ui.get_routing_count_label(), &view.track_count_label, |v| {
+        ui.set_routing_count_label(v)
+    });
+    set_val_if_changed(
+        ui.get_routing_create_available(),
+        view.track_create_available,
+        |v| ui.set_routing_create_available(v),
+    );
+    set_str_if_changed(ui.get_routing_master_label(), &view.master_bus_label, |v| {
+        ui.set_routing_master_label(v)
+    });
+    set_val_if_changed(
+        ui.get_routing_delete_available(),
+        view.track_delete_available,
+        |v| ui.set_routing_delete_available(v),
+    );
+    set_str_if_changed(
+        ui.get_routing_delete_reason(),
+        &view.track_delete_reason,
+        |v| ui.set_routing_delete_reason(v),
+    );
+    }
+    if domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION) {
+    write_val_col_if_changed(
+        ui.get_section_positions(),
+        &view.sections,
+        |section| section.x,
+        |model| ui.set_section_positions(model),
+    );
+    write_val_col_if_changed(
+        ui.get_section_widths(),
+        &view.sections,
+        |section| section.width,
+        |model| ui.set_section_widths(model),
+    );
+    write_slice_if_changed(ui.get_bar_positions(), &view.bar_positions, |model| {
+        ui.set_bar_positions(model)
+    });
+    set_val_if_changed(
+        ui.get_beats_per_bar(),
+        i32::from(view.time_signature_numerator),
+        |v| ui.set_beats_per_bar(v),
+    );
+    set_str_if_changed(
+        ui.get_time_signature_display(),
+        &view.time_signature_display,
+        |v| ui.set_time_signature_display(v),
+    );
+    reframe_roll_pitch_if_scope_changed(ui, view);
+    let (min_pitch, max_pitch) = roll_visible_pitch_window(ui);
+    set_val_if_changed(ui.get_roll_min_pitch(), i32::from(min_pitch), |v| {
+        ui.set_roll_min_pitch(v)
+    });
+    set_val_if_changed(ui.get_roll_max_pitch(), i32::from(max_pitch), |v| {
+        ui.set_roll_max_pitch(v)
+    });
+    apply_scroll_view(ui, view, viewport_width, scroll_x);
+    let content_px = crate::bridge::tick_to_px(view.content_end_tick(), roll_ticks_per_pixel(ui))
+        .map_or(0.0, |px| px as f32);
+    set_val_if_changed(ui.get_arrangement_content_px(), content_px, |v| {
+        ui.set_arrangement_content_px(v)
+    });
+    write_colors_if_changed(ui.get_track_colors(), &view.track_colors(), |model| {
+        ui.set_track_colors(model)
+    });
+    write_str_col_if_changed(
+        ui.get_track_color_labels(),
+        &view.tracks,
+        |track| track.color_hex.as_str(),
+        |model| ui.set_track_color_labels(model),
+    );
+    write_str_col_if_changed(
+        ui.get_automation_lane_target_keys(),
+        &view.automation_lanes,
+        |lane| lane.target_key.as_str(),
+        |model| ui.set_automation_lane_target_keys(model),
+    );
+    write_val_col_if_changed(
+        ui.get_automation_lane_track_indexes(),
+        &view.automation_lanes,
+        |lane| lane.track_index as i32,
+        |model| ui.set_automation_lane_track_indexes(model),
+    );
+    let automation_lang = current_language();
+    write_strings_if_changed(
+        ui.get_automation_lane_labels(),
+        &view.automation_lane_labels_in(automation_lang),
+        |model| ui.set_automation_lane_labels(model),
+    );
+    write_str_col_if_changed(
+        ui.get_automation_lane_axis_labels(),
+        &view.automation_lanes,
+        |lane| lane.axis_label.as_str(),
+        |model| ui.set_automation_lane_axis_labels(model),
+    );
+    write_val_col_if_changed(
+        ui.get_automation_lane_read_enabled(),
+        &view.automation_lanes,
+        |lane| lane.read_enabled,
+        |model| ui.set_automation_lane_read_enabled(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_lane_badges(),
+        &view.automation_lane_badges_in(automation_lang),
+        |model| ui.set_automation_lane_badges(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_lane_write_labels(),
+        &view.automation_lane_write_labels_in(automation_lang),
+        |model| ui.set_automation_lane_write_labels(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_lane_read_labels(),
+        &view.automation_lane_read_labels_in(automation_lang),
+        |model| ui.set_automation_lane_read_labels(model),
+    );
+    write_val_col_if_changed(
+        ui.get_automation_lane_unapplied(),
+        &view.automation_lanes,
+        |lane| lane.unapplied,
+        |model| ui.set_automation_lane_unapplied(model),
+    );
+    write_val_col_if_changed(
+        ui.get_automation_lane_folded(),
+        &view.automation_lanes,
+        |lane| lane.folded,
+        |model| ui.set_automation_lane_folded(model),
+    );
+    }
+    if domains.contains(ProjectionDirtyDomains::TRACKS_MIXER) {
+        apply_master(ui, view);
+        apply_meters(ui, &silent_snapshot(view));
+        let next_tracks = view_to_tracks(view);
+        if !update_model_in_place(&ui.get_tracks(), &next_tracks, |c, v| c == v, Clone::clone) {
+            ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));
+        }
+    }
+    publish_status_bar(ui, view);
+    if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS)
+        || domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION)
+    {
+        // 导航（缩放/选中/滚动）只改几何或选中态，片段 id 集不变，扁平模型
+        // 只作为全量长度与选中数组的索引骨架，无需为 4802 个片段重建。
+        if !clip_ids_match {
+            let next_blocks = view_to_timeline_blocks(view);
+            if !update_model_in_place(
+                &ui.get_timeline_blocks(),
+                &next_blocks,
+                timeline_block_equal,
+                Clone::clone,
+            ) {
+                ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
+            }
+        }
+        publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
+        refresh_timeline_block_selected(ui);
+    }
+}
+
+/// 鼓机目标说明的唯一文案表（按当前 UI 语言取词）。
+fn drum_gen_target_text(preset_name: &str, start_bar: u32) -> String {
+    use crate::cli::Language;
+    match current_language() {
+        Language::ZhCn => {
+            format!("目标：新建鼓轨「{preset_name} Drums」 · 第 {start_bar} 小节起 · 保留工程 BPM")
+        }
+        Language::EnUs => format!(
+            "Target: new drum track “{preset_name} Drums” · from bar {start_bar} · keep project BPM"
+        ),
+        Language::FrFr => format!(
+            "Cible : nouvelle piste de batterie « {preset_name} Drums » · à partir de la mesure {start_bar} · conserver le BPM du projet"
+        ),
+        Language::EsEs => format!(
+            "Destino: nueva pista de batería «{preset_name} Drums» · desde el compás {start_bar} · conservar el BPM del proyecto"
+        ),
+        Language::PtBr => format!(
+            "Destino: nova pista de bateria «{preset_name} Drums» · a partir do compasso {start_bar} · manter o BPM do projeto"
+        ),
+        Language::JaJp => format!(
+            "ターゲット：ドラムトラック「{preset_name} Drums」を新規作成 · 第{start_bar}小節から · プロジェクトBPMを維持"
+        ),
+        Language::KoKr => format!(
+            "대상: 드럼 트랙 “{preset_name} Drums” 새로 만들기 · {start_bar}마디부터 · 프로젝트 BPM 유지"
+        ),
+        Language::RuRu => format!(
+            "Цель: создать дорожку ударных «{preset_name} Drums» · с такта {start_bar} · сохранить BPM проекта"
+        ),
+        Language::DeDe => format!(
+            "Ziel: neue Drum-Spur „{preset_name} Drums“ anlegen · ab Takt {start_bar} · Projekt-BPM beibehalten"
+        ),
+    }
+}
+
+/// 鼓机落点从第 1 小节开始（`drum_gen_ops` 的 `AddClipPlacement` 固定 tick 0）。
+const DRUM_GEN_START_BAR: u32 = 1;
+
+/// ⭐ 任务单 `#283`：**当前场景**的唯一写者（Session View 的高亮 + 无障碍选中态）。
+pub fn apply_current_scene(ui: &MainWindow, current: Option<&CurrentScene>) {
+    set_val_if_changed(
+        ui.get_current_scene_index(),
+        current.map_or(-1, CurrentScene::ui_index),
+        |v| ui.set_current_scene_index(v),
+    );
+    let name = current.map_or("", |scene| scene.name.as_str());
+    set_str_if_changed(ui.get_current_scene_name(), name, |v| {
+        ui.set_current_scene_name(v)
+    });
+    if current.is_none() {
+        set_str_if_changed(ui.get_scene_launch_status(), "", |v| {
+            ui.set_scene_launch_status(v)
+        });
+    }
+}
+
+fn apply_send_destination<'a>(ui: &MainWindow, view: &'a ViewState) -> (bool, &'a str) {
+    if ui.get_send_aux_project_id().as_str() != view.project_id {
+        ui.set_send_aux_project_id(view.project_id.as_str().into());
+        ui.set_send_aux_selected_id(SharedString::default());
+    }
+    write_strings_if_changed(ui.get_send_aux_ids(), &view.send_aux_ids, |model| {
+        ui.set_send_aux_ids(model);
+    });
+    write_strings_if_changed(ui.get_send_aux_names(), &view.send_aux_names, |model| {
+        ui.set_send_aux_names(model);
+    });
+
+    let mut selected = ui.get_send_aux_selected_id();
+    if selected.is_empty()
+        && let Some(first) = view.send_aux_ids.first()
+    {
+        selected = first.as_str().into();
+        ui.set_send_aux_selected_id(selected.clone());
+    }
+    let index = if selected.is_empty() {
+        None
+    } else {
+        view.send_aux_ids
+            .iter()
+            .position(|id| id == selected.as_str())
+    };
+    let (index, available, reason) = match index {
+        Some(index) => {
+            let reason = view.send_aux_reasons[index];
+            (index as i32, reason.is_empty(), reason)
+        }
+        None if selected.is_empty() => (
+            0,
+            view.send_create_available,
+            view.send_create_reason.as_str(),
+        ),
+        None => (-1, false, crate::bridge::SEND_CREATE_INVALID_AUX_REASON),
+    };
+    ui.set_send_aux_index(index);
+    (available, reason)
+}
+
+/// ⭐ G-E1 / G-E2：EQ 频响曲线及读数文本的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
+pub fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
+    set_str_if_changed(ui.get_eq_curve_svg(), view.eq_curve_svg(), |v| {
+        ui.set_eq_curve_svg(v)
+    });
+    set_str_if_changed(ui.get_eq_curve_fill_svg(), view.eq_curve_fill_svg(), |v| {
+        ui.set_eq_curve_fill_svg(v)
+    });
+    let info = view.eq_curve_info_in(current_language());
+    set_str_if_changed(ui.get_eq_curve_info(), &info, |v| ui.set_eq_curve_info(v));
+}
+
+/// ⭐ G-S1 / G-D4 / G-D5 / G-D6：动态与侧链控制扩展的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
+pub fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
+    set_str_if_changed(
+        ui.get_sidechain_key_label(),
+        view.sidechain_key_label(),
+        |v| ui.set_sidechain_key_label(v),
+    );
+    set_val_if_changed(
+        ui.get_sidechain_available(),
+        view.sidechain_available(),
+        |v| ui.set_sidechain_available(v),
+    );
+    set_str_if_changed(ui.get_compressor_info(), view.compressor_info(), |v| {
+        ui.set_compressor_info(v)
+    });
+    set_str_if_changed(ui.get_comp_curve_svg(), view.compressor_curve_svg(), |v| {
+        ui.set_comp_curve_svg(v)
+    });
+    set_val_if_changed(
+        ui.get_compressor_available(),
+        view.compressor_available(),
+        |v| ui.set_compressor_available(v),
+    );
+    set_str_if_changed(ui.get_limiter_info(), view.limiter_info(), |v| {
+        ui.set_limiter_info(v)
+    });
+    set_val_if_changed(ui.get_limiter_available(), view.limiter_available(), |v| {
+        ui.set_limiter_available(v)
+    });
+    set_str_if_changed(ui.get_shaper_info(), view.shaper_info(), |v| {
+        ui.set_shaper_info(v)
+    });
+    set_val_if_changed(ui.get_shaper_available(), view.shaper_available(), |v| {
+        ui.set_shaper_available(v)
+    });
+}
+
+
+// ============================================================================
+// 子模块拆分（T2-2：保持 crate::host::* 全部公共与 crate 级接口 100% 兼容）
+// ============================================================================
+
+mod tracks_mixer;
+#[allow(unused_imports)]
+use tracks_mixer::*;
+pub use tracks_mixer::wire_scene_launch;
+pub use tracks_mixer::wire_clip_launch;
+pub use tracks_mixer::apply_row_geometry;
+pub use tracks_mixer::track_height_layout;
+pub use tracks_mixer::set_track_height_override;
+pub use tracks_mixer::set_track_height_percent;
+pub use tracks_mixer::roll_ticks_per_pixel;
+pub use tracks_mixer::set_roll_ticks_per_pixel;
+pub use tracks_mixer::project_with_view_state;
+pub use tracks_mixer::refresh_view_after_project_change;
+pub use tracks_mixer::dragged_track_base_px;
+pub use tracks_mixer::wire_track_height_drag;
+pub use tracks_mixer::end_track_height_drag;
+pub use tracks_mixer::reproject_now;
+pub use tracks_mixer::pump_waveform_analysis;
+pub use tracks_mixer::pump_waveform_analysis_budgeted;
+pub use tracks_mixer::wire_zoom_controls;
+pub use tracks_mixer::wire_track_reorder;
+pub use tracks_mixer::cancel_track_reorder;
+pub use tracks_mixer::wire_arrangement_wheel;
+pub use tracks_mixer::wire_arrangement_hscroll;
+pub use tracks_mixer::wire_track_select;
+pub use tracks_mixer::wire_track_folders;
+pub use tracks_mixer::wire_track_rename;
+pub use tracks_mixer::wire_clip_gain_apply;
+pub use tracks_mixer::wire_clip_rename;
+pub use tracks_mixer::wire_track_arm;
+pub use tracks_mixer::wire_automation_lane_toggle_fold;
+pub use tracks_mixer::wire_automation_lane_click;
+pub use tracks_mixer::wire_automation_lane_add_point;
+pub use tracks_mixer::wire_automation_lane_drag;
+pub use tracks_mixer::wire_automation_lane_cycle_curve;
+pub use tracks_mixer::wire_automation_lane_cycle_write_mode;
+pub use tracks_mixer::wire_automation_lane_toggle_read;
+pub use tracks_mixer::wire_automation_lane_delete;
+pub use tracks_mixer::retarget_autosave_target;
+pub use tracks_mixer::poll_autosave_events;
+pub use tracks_mixer::DraftTick;
+pub use tracks_mixer::autosave_draft_tick;
+pub use tracks_mixer::wire_autosave_and_recovery;
+pub use tracks_mixer::MIXER_FADER_TRAVEL_PX;
+pub use tracks_mixer::MIXER_PAN_TRAVEL_PX;
+pub use tracks_mixer::dragged_fader_fraction;
+pub use tracks_mixer::fader_db_from_fraction;
+pub use tracks_mixer::dragged_fader_db;
+pub use tracks_mixer::MIXER_FADER_FINE_DB_PER_PX;
+pub use tracks_mixer::dragged_fader_db_fine;
+pub use tracks_mixer::fader_db_from_text;
+pub use tracks_mixer::TRIM_MIN_DB;
+pub use tracks_mixer::TRIM_MAX_DB;
+pub use tracks_mixer::trim_db_from_text;
+pub use tracks_mixer::dragged_pan;
+pub use tracks_mixer::pan_from_set_value;
+pub use tracks_mixer::FADER_A11Y_STEP_DB;
+pub use tracks_mixer::stepped_fader_db;
+pub use tracks_mixer::fader_db_from_set_value;
+pub use tracks_mixer::wire_mixer_edit;
+pub use tracks_mixer::wire_mixer_sampler_browse;
+pub use tracks_mixer::wire_plugin_jsfx_browse;
+pub use tracks_mixer::wire_export_wav_browse;
+pub use tracks_mixer::AudioDeviceChoices;
+pub use tracks_mixer::audio_device_choices;
+pub use tracks_mixer::audio_output_index_for_device;
+pub use tracks_mixer::audio_device_status_line;
+pub use tracks_mixer::audio_buffer_size_labels;
+pub use tracks_mixer::apply_stored_buffer_size;
+pub use tracks_mixer::apply_stored_sample_rate;
+pub use tracks_mixer::audio_sample_rate_labels;
+pub use tracks_mixer::audio_sample_rate_labels_in;
+pub use tracks_mixer::audio_sample_rate_index;
+pub use tracks_mixer::audio_sample_rate_text;
+pub use tracks_mixer::audio_sample_rate_notice;
+pub use tracks_mixer::audio_sample_rate_notice_in;
+pub use tracks_mixer::audio_sample_rate_unsupported_text;
+pub use tracks_mixer::audio_sample_rate_unsupported_text_in;
+pub use tracks_mixer::device_watch_user_notice;
+pub use tracks_mixer::backend_errors_status_segment;
+pub use tracks_mixer::backend_errors_status_segment_in;
+pub use tracks_mixer::backend_errors_growth_notice;
+pub use tracks_mixer::backend_errors_growth_notice_in;
+pub use tracks_mixer::input_monitor_runtime_enabled;
+pub use tracks_mixer::input_monitor_probe_open_count;
+pub use tracks_mixer::set_input_monitor_port;
+pub use tracks_mixer::input_monitor_view_text;
+pub use tracks_mixer::input_monitor_view_text_in;
+pub use tracks_mixer::refresh_input_monitor_view;
+pub use tracks_mixer::toggle_input_monitor;
+pub use tracks_mixer::wire_input_monitor;
+pub use tracks_mixer::wire_audio_settings;
+pub use tracks_mixer::next_octave_override;
+pub use tracks_mixer::MixerSwitch;
+pub use tracks_mixer::InstrumentProbeState;
+pub use tracks_mixer::wait_for_pending_instrument_probe;
+pub use tracks_mixer::apply_pending_instrument_probe;
+mod devices_transport;
+#[allow(unused_imports)]
+use devices_transport::*;
+pub use devices_transport::wire_device_rack;
+pub use devices_transport::wire_clip_create;
+pub use devices_transport::wire_send_strip;
+pub use devices_transport::wire_routing_graph;
+pub use devices_transport::wire_macro_panel;
+pub use devices_transport::wire_track_strip;
+pub use devices_transport::apply_meters;
+pub use devices_transport::ProductionTick;
+pub use devices_transport::EnginePublishOutcome;
+pub use devices_transport::apply_engine_error;
+pub use devices_transport::startup_device_open_failure_text;
+pub use devices_transport::startup_device_open_kind_text;
+pub use devices_transport::MeterPump;
+pub use devices_transport::ProductionLoop;
+#[allow(unused_imports)]
+pub(crate) use devices_transport::METER_PAUSE_NOTICE_MARK;
+#[allow(unused_imports)]
+pub(crate) use devices_transport::METER_SETTLING_NOTICE_MARK;
+pub use devices_transport::METER_SETTLING_NOTICE;
+pub use devices_transport::MeterNotice;
+pub use devices_transport::meter_pause_notice_text;
+pub use devices_transport::meter_pause_notice;
+pub use devices_transport::is_meter_notice;
+pub use devices_transport::pump_meters;
+pub use devices_transport::apply_transport;
+pub use devices_transport::restore_startup_playhead;
+pub use devices_transport::HeadCommand;
+pub use devices_transport::HEAD_DOUBLE_TAP_WINDOW;
+pub use devices_transport::head_command;
+pub use devices_transport::head_command_at_end;
+pub use devices_transport::playback_end_reached;
+pub use devices_transport::wire_transport;
+pub use devices_transport::wire_transport_with_record;
+pub use devices_transport::RecordWiring;
+pub use devices_transport::UiRecordOutcome;
+pub use devices_transport::record_count_in;
+pub use devices_transport::record_count_in_ticks;
+pub use devices_transport::resolve_record_gate;
+pub use devices_transport::recording_in_progress;
+pub use devices_transport::finish_recording_before_exit;
+pub use devices_transport::wire_record;
+pub use devices_transport::wire_record_at;
+pub use devices_transport::CountInPrior;
+pub use devices_transport::EngineCountInPort;
+pub use devices_transport::input_monitor_status_text;
+pub use devices_transport::wire_view_callbacks;
+pub use devices_transport::wire_sidebar_contents;
+pub use devices_transport::AUDITION_TOAST_NO_PROPOSAL;
+pub use devices_transport::AUDITION_TOAST_STARTED;
+pub use devices_transport::AUDITION_TOAST_STOPPED;
+pub use devices_transport::AUDITION_TOAST_UNAVAILABLE;
+pub use devices_transport::AUDITION_TOAST_SAME_AS_SAVED;
+pub use devices_transport::AUDITION_TOAST_NO_SAVED_STATE;
+pub use devices_transport::AUDITION_DEFAULT_PROPOSAL_TITLE;
+pub use devices_transport::remember_saved_project;
+pub use devices_transport::saved_project_snapshot;
+pub use devices_transport::forget_saved_project;
+pub use devices_transport::DefaultProposal;
+pub use devices_transport::default_proposal_for;
+pub use devices_transport::wire_audition_toggle;
+pub use devices_transport::wire_proposal_drawer;
+pub use devices_transport::DrawerIntent;
+pub use devices_transport::apply_proposal_drawer;
+pub use devices_transport::clip_marquee_hits;
+pub use devices_transport::refresh_timeline_block_selected;
+pub use devices_transport::apply_clip_selection;
+pub use devices_transport::apply_clip_selection_with_region;
+pub use devices_transport::current_loop_plan;
+pub use devices_transport::loop_range_is_valid;
+pub use devices_transport::wire_marker_actions;
+pub use devices_transport::wire_clip_scope;
+pub use devices_transport::ruler_seek_tick;
+pub use devices_transport::ruler_seek_tick_on_grid;
+pub use devices_transport::ruler_seek_tick_with_scroll;
+pub use devices_transport::ruler_step_tick;
+pub use devices_transport::ruler_bar_tick;
+pub use devices_transport::ruler_seek_tick_from_text;
+pub use devices_transport::timecode_commit_tick_from_text;
+pub use devices_transport::ruler_span_ticks;
+pub use devices_transport::wire_ruler_seek;
+pub use devices_transport::wire_section_seek;
+pub use devices_transport::wire_input;
+pub use devices_transport::wire_bpm_commit;
+pub use devices_transport::wire_timecode_commit;
+pub use devices_transport::parse_time_signature_text;
+pub use devices_transport::TimeSignatureCommitError;
+pub use devices_transport::time_signature_commit_ops_for;
+pub use devices_transport::wire_time_signature_commit;
+pub use devices_transport::action_needs_engine;
+pub use devices_transport::wire_keys;
+pub use devices_transport::default_project_file_name;
+mod project_io;
+#[allow(unused_imports)]
+use project_io::*;
+pub use project_io::wire_save;
+pub use project_io::wire_save_with_engine;
+pub use project_io::announce_save_in_progress;
+pub use project_io::apply_save_outcome;
+pub use project_io::apply_opened_project_save_status;
+pub use project_io::refresh_save_status_after_edit;
+pub use project_io::OpenArchiveFacts;
+pub use project_io::OpenProjectAfter;
+pub use project_io::autosave_archive;
+pub use project_io::recovery_history_status;
+pub use project_io::PortOpenProject;
+pub use project_io::close_startup_chooser;
+pub use project_io::open_startup_chooser;
+pub use project_io::OpenProjectLoadOutcome;
+pub use project_io::OpenProjectLoadProgress;
+pub use project_io::OpenProjectLoadState;
+pub use project_io::wait_for_pending_open_project;
+pub use project_io::PLUGIN_LOAD_TIMEOUT;
+pub use project_io::PluginLoadOutcome;
+pub use project_io::PluginLoadState;
+pub use project_io::wait_for_pending_plugin_load;
+pub use project_io::apply_pending_plugin_load;
+pub use project_io::apply_pending_open_project;
+pub use project_io::StartupOpenLoad;
+pub use project_io::wire_open_project;
+pub use project_io::new_project_archive;
+pub use project_io::new_project_archive_with_clock;
+pub use project_io::NewProjectError;
+pub use project_io::create_new_project_file;
+pub use project_io::overwrite_new_project_file;
+pub use project_io::NewProjectTarget;
+pub use project_io::new_project_target;
+pub use project_io::wire_new_project;
+pub use project_io::wire_project_templates;
+#[cfg(any(test, feature = "test-support"))]
+pub use project_io::poll_startup_demo_scan_for_test;
+#[cfg(any(test, feature = "test-support"))]
+pub use project_io::poll_startup_template_scan_for_test;
+#[cfg(any(test, feature = "test-support"))]
+pub use project_io::demo_cover_decode_count_for_test;
+#[cfg(any(test, feature = "test-support"))]
+pub use project_io::reset_demo_cover_decode_count_for_test;
+pub use project_io::wire_startup_chooser;
+pub use project_io::wire_startup_chooser_async;
+pub use project_io::cancel_active_audio_import;
+pub use project_io::import_audio_path;
+pub use project_io::DropImportKind;
+pub use project_io::drop_import_kind;
+pub use project_io::drop_import_path;
+pub use project_io::wire_drop_import;
+pub use project_io::wire_asset_pool_placement;
+pub use project_io::wire_import_audio;
+pub use project_io::ModulePaths;
+pub use project_io::ensure_default_parent_dir;
+pub use project_io::user_visible_path;
+pub use project_io::seed_export_wav_path;
+pub use project_io::export_format_requires_bw64;
+pub use project_io::wav_bit_depth_token;
+pub use project_io::default_export_wav_file_name;
+pub use project_io::export_wav_default_target;
+pub use project_io::NO_ACTIVE_PROJECT_CODE;
+pub use project_io::live_note_target_of;
+pub use project_io::selected_track_entity;
+pub use project_io::report_rejected;
+pub use project_io::report_rejected_with_reason;
+pub use project_io::audio_clip_skip_notice;
+pub use project_io::report_notice;
+pub use project_io::announce_offline_only_plugins;
+pub use project_io::stems_no_project_message;
+pub use project_io::stems_render_failure_message;
+pub use project_io::stems_conflict_message;
+pub use project_io::stems_open_dir_action_label;
+pub use project_io::stems_progress_preparing_label;
+pub use project_io::stems_progress_text;
+pub use project_io::stems_export_in_progress_message;
+pub use project_io::stems_cancel_requested_message;
+pub use project_io::stems_not_in_progress_message;
+pub use project_io::stems_overwrite_cancelled_message;
+pub use project_io::stems_success_message;
+pub use project_io::stems_failure_message;
+pub use project_io::stems_cancelled_message;
+pub use project_io::wav_progress_start_message;
+pub use project_io::wav_progress_elapsed_message;
+pub use project_io::wav_export_in_progress_message;
+pub use project_io::wav_progress_receipt;
+pub use project_io::report_wav_progress;
+pub use project_io::midi_export_progress_receipt;
+pub use project_io::report_midi_export_progress;
+pub use project_io::midi_progress_start_message;
+pub use project_io::midi_export_in_progress_message;
+pub use project_io::stems_mkdir_failure_message;
+pub use project_io::demo_download_in_progress_status;
+pub use project_io::report_stems_progress;
+pub use project_io::report_module_failure;
+pub use project_io::report_pending_settings_warnings;
+pub use project_io::report_export_success;
+mod exports_library;
+#[allow(unused_imports)]
+use exports_library::*;
+pub use exports_library::wire_module_actions;
+pub use exports_library::wire_module_actions_for_project;
+pub use exports_library::module_paths_for_project;
+pub use exports_library::set_module_project_dir;
+pub use exports_library::wire_module_actions_for_project_shared;
+pub use exports_library::midi_export_in_flight;
+pub use exports_library::reset_midi_export_in_flight_for_test;
+pub use exports_library::cancel_wav_export;
+pub use exports_library::cancel_and_wait_wav_export;
+pub use exports_library::wav_export_in_flight;
+pub use exports_library::wait_for_pending_export;
+pub use exports_library::stems_export_in_flight;
+pub use exports_library::cancel_stems_export;
+pub use exports_library::cancel_and_wait_stems_export;
+pub use exports_library::SfzLoadOutcome;
+pub use exports_library::SfzLoadState;
+pub use exports_library::load_sfz_in_flight;
+pub use exports_library::sfz_load_state;
+pub use exports_library::request_sfz_load_cancel;
+pub use exports_library::sfz_load_progress;
+pub use exports_library::wait_for_pending_load_sfz;
+pub use exports_library::drain_pending_load_sfz;
+pub use exports_library::wire_module_actions_with;
+pub use exports_library::wire_humanize_dialog;
+pub use exports_library::SoundInstalledSnapshot;
+pub use exports_library::SoundInstalledScanRun;
+pub use exports_library::SoundCatalogHook;
+pub use exports_library::SoundInstalledScanHook;
+#[cfg(not(feature = "in-process-mcp"))]
+pub use exports_library::wire_preset_library;
+pub use exports_library::preset_scope_for_track;
+#[cfg(feature = "in-process-mcp")]
+pub use exports_library::PresetListHook;
+#[cfg(feature = "in-process-mcp")]
+pub use exports_library::set_preset_list_hook;
+#[cfg(feature = "in-process-mcp")]
+pub use exports_library::wire_preset_library;
+pub use exports_library::wire_drum_gen_dialog;
+pub use exports_library::wire_vst3_catalog;
+pub use exports_library::wire_sound_library_dialog;
+pub use exports_library::wire_sound_library_dialog_with;
+pub use exports_library::wire_sound_library_dialog_with_installed_scan;
+pub use exports_library::MidiInCapture;
+pub use exports_library::wire_module_actions_with_capture;
+pub use exports_library::wire_rename_project;
+pub use exports_library::wire_project_info;
+pub use exports_library::wire_module_actions_with_shared;
+pub use exports_library::MidiInState;
+pub use exports_library::LiveNoteCommit;
+pub use exports_library::LiveNoteCommitReport;
+pub use exports_library::live_note_commit_status;
+pub use exports_library::wait_for_pending_midi_in;
+pub use exports_library::apply_pending_midi_in;
+pub use exports_library::action_has_implementation;
+pub use exports_library::EngineCommandContext;
+pub use exports_library::apply_engine_command;
+#[allow(unused_imports)]
+pub(crate) use exports_library::apply_action_for_criteria;
+pub use exports_library::next_count_in_bars;
+pub use exports_library::zoom_fit_track_height_percent;
+pub use exports_library::zoom_h_fraction;
+pub use exports_library::zoom_h_ticks_per_pixel;
+pub use exports_library::zoom_v_fraction;
+pub use exports_library::zoom_v_percent;
+pub use exports_library::reorder_insertion_index;
+pub use exports_library::track_index_at_y;
+pub use exports_library::tick_at_content_px;
+pub use exports_library::horizontal_scroll_for_anchor;
+pub use exports_library::row_anchor;
+pub use exports_library::vertical_scroll_for_anchor;
+pub use exports_library::apply_metronome_mirror;
+pub use exports_library::undo_refusal_feedback;
+pub use exports_library::apply_undo;
+pub use exports_library::apply_branch_name;
+pub use exports_library::UNDO_TREE_MAX_NODES;
+mod roll_editing;
+#[allow(unused_imports)]
+use roll_editing::*;
+pub use roll_editing::wire_undo;
+pub use roll_editing::wire_tool_select;
+pub use roll_editing::PENCIL_NO_CLIP_ON_DISPLAYED_TRACK_REASON;
+pub use roll_editing::PENCIL_NO_PLAN_REASON;
+pub use roll_editing::PENCIL_NO_DISPLAYED_TRACK_REASON;
+pub use roll_editing::PENCIL_NO_PROJECTION_REASON;
+pub use roll_editing::PENCIL_NOTE_ALREADY_EXISTS_REASON;
+pub use roll_editing::PENCIL_EXISTING_NOTE_SELECTED_STATUS;
+pub use roll_editing::PencilRefusal;
+pub use roll_editing::pencil_op_for;
+pub use roll_editing::pencil_attempt_for;
+pub use roll_editing::pencil_attempt_for_selected;
+pub use roll_editing::pencil_attempt_for_selected_with_base;
+pub use roll_editing::PENCIL_TOOL_DIGIT;
+pub use roll_editing::ROLL_SNAP_GRID_TICKS;
+pub use roll_editing::ROLL_GRID_NOTE_COUNT;
+pub use roll_editing::RollGridMode;
+pub use roll_editing::roll_grid_ticks_for;
+pub use roll_editing::roll_grid_ticks_from_ui;
+pub use roll_editing::roll_snap_ticks_for;
+pub use roll_editing::roll_snap_ticks_from_ui;
+pub use roll_editing::roll_grid_base_ticks;
+pub use roll_editing::roll_grid_step_ticks;
+pub use roll_editing::roll_grid_first_tick;
+pub use roll_editing::apply_roll_grid_selection;
+pub use roll_editing::wire_roll_grid;
+pub use roll_editing::now_ms;
+pub use roll_editing::delete_ops_for;
+pub use roll_editing::split_ops_for;
+pub use roll_editing::duplicate_ops_for;
+pub use roll_editing::mixer_nudge_delta_for;
+pub use roll_editing::mixer_nudge_ops_for;
+pub use roll_editing::toggle_track_switch_ops_for;
+pub use roll_editing::toggle_track_polarity_ops_for;
+pub use roll_editing::nudge_delta_for;
+pub use roll_editing::nudge_delta_for_with_grid;
+pub use roll_editing::nudge_ops_for;
+pub use roll_editing::resize_duration_delta_for;
+pub use roll_editing::resize_duration_delta_for_with_grid;
+pub use roll_editing::resize_duration_ops_for;
+pub use roll_editing::wire_roll_edit;
+pub use roll_editing::roll_marquee_hits;
+pub use roll_editing::note_move_delta_for;
+pub use roll_editing::move_note_op_for;
+pub use roll_editing::note_bounds_extension_op_for;
+pub use roll_editing::clip_extension_ops_for_notes;
+pub use roll_editing::note_drag_move_ops_for;
+pub use roll_editing::note_drag_resize_ops_for;
+pub use roll_editing::velocity_op_for;
+pub use roll_editing::velocity_drag_ops_for;
+pub use roll_editing::velocity_restore_default_ops_for;
+pub use roll_editing::cancel_note_drag;
+pub use roll_editing::cancel_velocity_drag;
+pub use roll_editing::clip_drag_target_tick_with_grid;
+pub use roll_editing::clip_drag_target_tick;
+pub use roll_editing::arr_snap_ticks_from_ui;
+pub use roll_editing::clip_drag_preview_dx_px;
+pub use roll_editing::wire_clip_loop;
+pub use roll_editing::clip_delete_ops_for;
+pub use roll_editing::clip_delete_ops_for_many;
+pub use roll_editing::clip_move_ops_for_many;
+pub use roll_editing::humanize_clip_ops_for;
+pub use roll_editing::quantize_clip_ops_for;
+pub use roll_editing::quantize_clip_ops_for_with_swing;
+pub use roll_editing::clear_micro_timing_ops_for;
+pub use roll_editing::quantize_tick_with_swing;
+pub use roll_editing::duplicate_clip_placement_ops_for;
+pub use roll_editing::merge_clip_ops_for;
+pub use roll_editing::stems_output_dir;
+pub use roll_editing::stems_project_path;
+pub use roll_editing::ClipboardVerb;
+pub use roll_editing::report_clipboard;
+pub use roll_editing::clipboard_copy_selected;
+pub use roll_editing::clipboard_paste;
+pub use roll_editing::clipboard_copy_from_context;
+pub use roll_editing::PasteRoute;
+pub use roll_editing::paste_route;
+pub use roll_editing::clipboard_paste_from_context;
+pub use roll_editing::clipboard_cut_from_context;
+pub use roll_editing::clipboard_paste_ops_for_entry;
+pub use roll_editing::clipboard_cut;
+pub use roll_editing::note_clipboard_notes_for;
+pub use roll_editing::note_cut_payload_for;
+pub use roll_editing::note_paste_ops_for;
+pub use roll_editing::NoteClipboardVerb;
+pub use roll_editing::report_note_clipboard;
+pub use roll_editing::NotePasteFailure;
+pub use roll_editing::note_paste_failure_text;
+pub use roll_editing::note_paste_failure_reason;
+pub use roll_editing::report_note_paste_failure;
+pub use roll_editing::note_paste_locate_tick;
+pub use roll_editing::note_clipboard_has_content;
+pub use roll_editing::automation_clipboard_has_content;
+pub use roll_editing::clipboard_copy_automation;
+pub use roll_editing::clipboard_paste_automation;
+pub use roll_editing::clipboard_paste_automation_from_port;
+pub use roll_editing::clipboard_copy_notes;
+pub use roll_editing::clipboard_paste_notes;
+pub use roll_editing::clipboard_cut_notes;
+pub use roll_editing::clip_split_ops_for;
+pub use roll_editing::clip_split_ops_for_many;
+pub use roll_editing::clip_mute_ops_for;
+pub use roll_editing::clip_mute_ops_for_many;
+pub use roll_editing::clip_duration_ops_for_many;
+pub use roll_editing::ClipLoopEdit;
+pub use roll_editing::clip_loop_ops_for_many;
+pub use roll_editing::ClipFadeContainmentNotice;
+pub use roll_editing::clip_fade_containment_notices;
+pub use roll_editing::ClipFadeSide;
+pub use roll_editing::clip_fade_ops_for_many;
+pub use roll_editing::CLIP_FADE_STEP_TICKS;
+pub use roll_editing::clip_fade_ticks_for_drag;
+pub use roll_editing::wire_clip_fade;
+pub use roll_editing::wire_clip_audio_transform;
+pub use roll_editing::clip_ms_nudge_ops_for_many;
+pub use roll_editing::clip_duration_ops_for;
+pub use roll_editing::ClipTrimEdge;
+pub use roll_editing::clip_trim_ops_for;
+pub use roll_editing::clip_trim_target_duration;
+pub use roll_editing::clip_ms_nudge_ops_for;
+pub use roll_editing::ClipEditRefusal;
+pub use roll_editing::ClipFadeMenu;
+pub use roll_editing::clip_fade_ops_for;
+pub use roll_editing::clip_trim_to_playhead_ops_for;
+pub use roll_editing::cancel_clip_drag;
+pub use roll_editing::cancel_clip_trim;
+pub use roll_editing::cancel_clip_fade_drag;
+pub use roll_editing::wire_clip_drag;
+pub use roll_editing::STATUS_SELECTION_EMPTY;
+pub use roll_editing::STATUS_SELECTION_EMPTY_EN;
+pub use roll_editing::STATUS_DEVICE_SILENT;
+pub use roll_editing::McpStatusView;
+pub use roll_editing::publish_mcp_status;
+pub use roll_editing::publish_mcp_activity;
+pub use roll_editing::note_tail_hit;
+pub use roll_editing::debug_tools_flag;
+pub use roll_editing::build_main_window;
+pub use roll_editing::apply_theme;
+pub use roll_editing::apply_theme_and_save;
+pub use roll_editing::language_reselect_needed;
+pub use roll_editing::prepare_startup_language;
+pub use roll_editing::apply_language;
+pub use roll_editing::apply_language_and_save;
+pub use roll_editing::apply_debug_output;
+pub use roll_editing::apply_github_proxy;
+pub use roll_editing::apply_window_layout;
+pub use roll_editing::snapshot_window_layout;
+pub use roll_editing::save_window_layout;
+pub use roll_editing::reset_window_layout;
+pub use roll_editing::fit_window_to_work_area;
+pub use roll_editing::current_language;
+pub use roll_editing::set_current_language;
+pub use roll_editing::apply_platform_labels;
+pub use roll_editing::apply_texture;
+pub use roll_editing::build_main_window_with_console_tab;
+pub use roll_editing::midi_entry_feedback;
+pub use roll_editing::roll_nudge_rejected_message;
+pub use roll_editing::roll_note_drag_identity_message;
+pub use roll_editing::roll_note_drag_bounds_message;
+pub use roll_editing::report_roll_edit_rejected;
+pub use roll_editing::PITCH_NAMES;
+mod aether_help;
+#[allow(unused_imports)]
+use aether_help::*;
+pub use aether_help::wire_ui_only_fallbacks;
+pub use aether_help::wire_aether_callbacks;
+pub use aether_help::sync_aether_display;
+pub use aether_help::wire_trigger_shortcut;
+pub use aether_help::wire_meter_over_clear;
+pub use aether_help::wire_clip_fade_handle;
+pub use aether_help::wire_edit_surfaces;
+pub use aether_help::rewire_aether_actions_after_project_switch;
+pub use aether_help::commit_device_param;
+pub use aether_help::wire_aether_actions;
+pub use aether_help::wire_help_system;
+pub use aether_help::rescue_after_pack_installed;
+pub use aether_help::should_auto_open_missing_sounds;
+pub use aether_help::spawn_missing_sounds_for_specs;
+pub use aether_help::spawn_missing_sounds_for_project;
+pub use aether_help::publish_missing_sounds_for_project;
+pub use aether_help::wire_missing_sounds_dialog;
+#[cfg(debug_assertions)]
+pub use aether_help::AraBindCallbackProbe;
+pub use aether_help::reset_plugin_panel_for_project_switch;
+pub use aether_help::seed_plugin_panel_rows;
+pub use aether_help::wire_plugin_panel;
+pub use aether_help::wire_quit_guard;
+
+mod tests;
+#[allow(unused_imports)]
+use tests::*;
+pub use tests::switch_undo_branch;
+pub use tests::poll_audio_asset_hot_reload;
+pub use tests::apply_expression_lane_point;
+pub use tests::run_vocal_polish_mono;
+pub use devices_transport::RecordOutcomePort;
+pub use devices_transport::CountInEnginePort;
+pub use project_io::OpenProjectRuntime;

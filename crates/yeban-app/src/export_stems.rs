@@ -406,16 +406,25 @@ pub fn export_stems_with_progress(
     )
 }
 
+/// 零拷贝只读资产池适配器（直接借用调用方的 `Vec<u8>` 或 `Arc<Vec<u8>>` 切片）。
+struct BorrowedAssetStore<'a>(BTreeMap<AssetHash, &'a [u8]>);
+
+impl yeban_mcp::domain::render::AssetStore for BorrowedAssetStore<'_> {
+    fn asset(&self, hash: &AssetHash) -> Option<&[u8]> {
+        self.0.get(hash).copied()
+    }
+}
+
 /// T-FIX-2003176：带取消令牌的分轨导出（GUI 专用入口）。
 /// T-FIX-2016182：`overwrite_existing` 为 `true` 时允许覆盖已存在的目标
 /// （仅 GUI 的 host.rs worker 传 `true`）；其余入口传 `false`。
 #[allow(clippy::too_many_arguments)]
-pub fn export_stems_with_progress_cancellable(
+pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
     project: &YebanProjectV1,
     project_path: &Path,
     out_dir: &Path,
     track_ids: Option<&[String]>,
-    assets: &[(AssetHash, Vec<u8>)],
+    assets: &[(AssetHash, B)],
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     progress: &mut dyn FnMut(&StemProgress),
     overwrite_existing: bool,
@@ -432,7 +441,12 @@ pub fn export_stems_with_progress_cancellable(
         );
     }
     let request = stems::validate(&arguments)?;
-    let pool: BTreeMap<AssetHash, Vec<u8>> = assets.iter().cloned().collect();
+    let pool = BorrowedAssetStore(
+        assets
+            .iter()
+            .map(|(hash, bytes)| (hash.clone(), bytes.as_ref()))
+            .collect(),
+    );
     let batch: StemBatch = stems::export_streaming_with_progress_cancellable(
         project,
         project_path,

@@ -386,14 +386,14 @@ pub fn render_project_f32_with_plans_under(
 
 /// 与 [`render_project_f32_with_plans_under`] 相同，但额外接受取消令牌。
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn render_project_f32_with_plans_under_cancellable(
+pub(crate) fn render_project_f32_with_plans_under_cancellable<B: AsRef<[u8]>>(
     project: &YebanProjectV1,
     options: WavExportOptions,
     sfz: Option<(
         std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
         Option<PathBuf>,
     )>,
-    assets: &[(AssetHash, Vec<u8>)],
+    assets: &[(AssetHash, B)],
     plans: BTreeMap<EntityId, yeban_engine::sfz_instrument::SfzPlan>,
     project_dir: Option<&Path>,
     start_frame: u64,
@@ -422,14 +422,14 @@ fn project_has_isolated_plugins(project: &YebanProjectV1) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_project_f32_with_plans_under_impl(
+fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     project: &YebanProjectV1,
     options: WavExportOptions,
     sfz: Option<(
         std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
         Option<PathBuf>,
     )>,
-    assets: &[(AssetHash, Vec<u8>)],
+    assets: &[(AssetHash, B)],
     plans: BTreeMap<EntityId, yeban_engine::sfz_instrument::SfzPlan>,
     project_dir: Option<&Path>,
     start_frame: u64,
