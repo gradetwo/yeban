@@ -4442,3 +4442,64 @@ mod prewarm_tests {
         );
     }
 }
+
+#[cfg(all(test, feature = "in-process-mcp"))]
+mod frozen_zero_copy_tests {
+    use super::*;
+    use std::sync::Arc;
+    use yeban_engine::snapshot::FrozenAudio;
+
+    #[test]
+    fn cached_frozen_bake_reuses_digest_and_pcm_without_rehash_or_sample_clone() {
+        let mut project = yeban_model::samples::filled_project();
+        let track_id = project
+            .tracks
+            .values()
+            .find(|track| track.id != project.master_bus_track_id)
+            .expect("filled project 至少一条非主总线轨")
+            .id;
+        project
+            .tracks
+            .get_mut(&track_id)
+            .expect("目标轨存在")
+            .frozen = Some(true);
+
+        let pcm = FrozenAudio::new(
+            Arc::from([0.25f32, -0.5, 0.75, -1.0]),
+            Arc::from([-0.25f32, 0.5, -0.75, 1.0]),
+            project.audio_config.sample_rate.hz(),
+        )
+        .expect("等长立体声 PCM");
+        let key = crate::freeze_bake::bake_cache_key_for_track(&project, track_id)
+            .expect("冻结轨必须能算出逐轨缓存键");
+        let sentinel_digest = "sentinel:not-recomputed".to_owned();
+
+        let mut host = EngineHost::new();
+        host.frozen_bake_cache
+            .insert(track_id, (key, pcm.clone(), sentinel_digest.clone()));
+        let snapshot = EngineSnapshot::from_project(&project, 0).expect("快照");
+        let injected = host.arm_frozen_tracks_into_snapshot(&project, snapshot);
+
+        assert_eq!(
+            host.frozen_bake_report.from_cache, 1,
+            "命中缓存必须走 from_cache 路径"
+        );
+        assert_eq!(
+            host.frozen_bake_report.baked[0].digest, sentinel_digest,
+            "缓存路径不得重算摘要；若重算会得到真实摘要而不是哨兵"
+        );
+        let applied = injected
+            .frozen_audio(&track_id)
+            .expect("注入后的快照持有冻结 PCM");
+        assert_eq!(
+            applied.left().as_ptr(),
+            pcm.left().as_ptr(),
+            "左声道必须复用同一 Arc 分配，不得复制采样"
+        );
+        assert_eq!(
+            applied.right().as_ptr(),
+            pcm.right().as_ptr(),
+            "右声道必须复用同一 Arc 分配，不得复制采样"
+        );
+    }
+}
