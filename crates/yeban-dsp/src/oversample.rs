@@ -80,13 +80,31 @@ impl Oversampler2x {
             let w: &[f32; OS_CENTRE + 1] = (&scratch[i..i + OS_CENTRE + 1])
                 .try_into()
                 .expect("window len == OS_CENTRE + 1");
-            let mut even = 0.0f32;
-            for j in 0..HALF_EVEN {
-                even += OS_H[2 * j] * (w[OS_CENTRE - j] + w[j]);
+            // 4 路独立累加器展开（HALF_EVEN = 16），解除 FP 串行依赖链便于 LLVM 自动向量化
+            let (mut e0, mut e1, mut e2, mut e3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+            let mut j = 0;
+            while j + 4 <= HALF_EVEN {
+                e0 += OS_H[2 * j] * (w[OS_CENTRE - j] + w[j]);
+                e1 += OS_H[2 * (j + 1)] * (w[OS_CENTRE - (j + 1)] + w[j + 1]);
+                e2 += OS_H[2 * (j + 2)] * (w[OS_CENTRE - (j + 2)] + w[j + 2]);
+                e3 += OS_H[2 * (j + 3)] * (w[OS_CENTRE - (j + 3)] + w[j + 3]);
+                j += 4;
             }
-            let mut odd = OS_H[OS_CENTRE] * w[OS_CENTRE - HALF_ODD];
-            for j in 0..HALF_ODD {
+            let even = (e0 + e1) + (e2 + e3);
+
+            let (mut o0, mut o1, mut o2, mut o3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+            let mut j = 0;
+            while j + 4 <= HALF_ODD {
+                o0 += OS_H[2 * j + 1] * (w[OS_CENTRE - j] + w[j + 1]);
+                o1 += OS_H[2 * (j + 1) + 1] * (w[OS_CENTRE - (j + 1)] + w[j + 2]);
+                o2 += OS_H[2 * (j + 2) + 1] * (w[OS_CENTRE - (j + 2)] + w[j + 3]);
+                o3 += OS_H[2 * (j + 3) + 1] * (w[OS_CENTRE - (j + 3)] + w[j + 4]);
+                j += 4;
+            }
+            let mut odd = OS_H[OS_CENTRE] * w[OS_CENTRE - HALF_ODD] + ((o0 + o1) + (o2 + o3));
+            while j < HALF_ODD {
                 odd += OS_H[2 * j + 1] * (w[OS_CENTRE - j] + w[j + 1]);
+                j += 1;
             }
             pair[0] = 2.0 * even;
             pair[1] = 2.0 * odd;
@@ -107,9 +125,19 @@ impl Oversampler2x {
             let w: &[f32; OS_TAPS] = (&scratch[2 * i..2 * i + OS_TAPS])
                 .try_into()
                 .expect("window len == OS_TAPS");
-            let mut acc = OS_H[OS_CENTRE] * w[OS_CENTRE];
-            for k in 0..OS_CENTRE {
+            let (mut a0, mut a1, mut a2, mut a3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+            let mut k = 0;
+            while k + 4 <= OS_CENTRE {
+                a0 += OS_H[k] * (w[OS_TAPS - 1 - k] + w[k]);
+                a1 += OS_H[k + 1] * (w[OS_TAPS - 2 - k] + w[k + 1]);
+                a2 += OS_H[k + 2] * (w[OS_TAPS - 3 - k] + w[k + 2]);
+                a3 += OS_H[k + 3] * (w[OS_TAPS - 4 - k] + w[k + 3]);
+                k += 4;
+            }
+            let mut acc = OS_H[OS_CENTRE] * w[OS_CENTRE] + ((a0 + a1) + (a2 + a3));
+            while k < OS_CENTRE {
                 acc += OS_H[k] * (w[OS_TAPS - 1 - k] + w[k]);
+                k += 1;
             }
             *slot = acc;
         }

@@ -617,6 +617,8 @@ pub struct EngineSnapshot {
     inserts: BTreeMap<EntityId, InsertParams>,
     /// ⭐ T-FIX-2005304：**GUI 外置插件（CLAP）实时执行槽**。
     external_effects: Vec<std::sync::Arc<crate::external::ExternalEffectSlot>>,
+    /// **GUI 外置乐器插件（CLAP/VST3）实时执行槽**（MIDI → 立体声）。
+    external_instruments: Vec<std::sync::Arc<crate::external::ExternalInstrumentSlot>>,
     /// 每轨的**鼓机音源**（`yeban_dsp::drums`）[ARCH-RT-001, ARCH-RT-004, ARCH-DSP-001]。
     drums: BTreeMap<EntityId, DrumsParams>,
     /// 每轨的 **SFZ 音源**（摊平后的区域表 ＋ PCM）[ARCH-RT-001, ROAD-M2-005]。
@@ -925,6 +927,7 @@ impl EngineSnapshot {
             bar_grid: None,
             audio_clips: BTreeMap::new(),
             external_effects: Vec::new(),
+            external_instruments: Vec::new(),
             frozen_audio: BTreeMap::new(),
             lane_chains: BTreeMap::new(),
             lane_schedules: BTreeMap::new(),
@@ -1069,6 +1072,53 @@ impl EngineSnapshot {
     #[must_use]
     pub fn external_effects(&self) -> &[std::sync::Arc<crate::external::ExternalEffectSlot>] {
         &self.external_effects
+    }
+
+    /// 挂入一台已激活的外置乐器槽（替换同轨旧乐器槽，供实时 MIDI 轨发声）。
+    #[must_use]
+    pub fn with_external_instrument_slot(
+        mut self,
+        slot: std::sync::Arc<crate::external::ExternalInstrumentSlot>,
+    ) -> Self {
+        self.external_instruments
+            .retain(|existing| existing.track() != slot.track());
+        self.external_instruments.push(slot);
+        self
+    }
+
+    /// 追加挂入一台已激活的外置乐器槽（不覆盖异轨槽位，替换同轨旧槽位）。
+    #[must_use]
+    pub fn with_additional_external_instrument_slot(
+        mut self,
+        slot: std::sync::Arc<crate::external::ExternalInstrumentSlot>,
+    ) -> Self {
+        let track = slot.track();
+        self.external_instruments
+            .retain(|existing| existing.track() != track);
+        self.external_instruments.push(slot);
+        self
+    }
+
+    /// 本快照挂载的全部外置乐器槽。
+    #[must_use]
+    pub fn external_instruments(
+        &self,
+    ) -> &[std::sync::Arc<crate::external::ExternalInstrumentSlot>] {
+        &self.external_instruments
+    }
+
+    /// 按轨查找已挂载且未旁通的外置乐器槽（无外置乐器时 O(1) 空切片直返 `None`）。
+    #[must_use]
+    pub fn external_instrument_for(
+        &self,
+        track: &EntityId,
+    ) -> Option<&std::sync::Arc<crate::external::ExternalInstrumentSlot>> {
+        if self.external_instruments.is_empty() {
+            return None;
+        }
+        self.external_instruments
+            .iter()
+            .find(|slot| slot.track() == *track && !slot.is_bypassed())
     }
 
     /// 某个节点是否挂了外置效果器。

@@ -731,3 +731,125 @@ fn parallel_bus_wave_is_bit_identical_to_serial() {
         );
     }
 }
+
+#[test]
+fn external_instrument_slot_dispatches_midi_and_isolates_faults() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+    use yeban_engine::external::{
+        EXTERNAL_EFFECT_PROCESS_FAILED, ExternalEffectError, ExternalInstrument,
+        ExternalInstrumentSlot, ExternalMidiEvent, ExternalMidiKind,
+    };
+
+    struct MockInstrument {
+        received: Arc<Mutex<Vec<ExternalMidiEvent>>>,
+        should_fail: Arc<AtomicBool>,
+        active: bool,
+    }
+
+    impl ExternalInstrument for MockInstrument {
+        fn name(&self) -> &str {
+            "MockCLAPSynth"
+        }
+
+        fn process_instrument(
+            &mut self,
+            frames: usize,
+            events: &[ExternalMidiEvent],
+            left: &mut [f32],
+            right: &mut [f32],
+        ) -> Result<(), ExternalEffectError> {
+            if self.should_fail.load(Ordering::Relaxed) {
+                return Err(ExternalEffectError::from_display(
+                    EXTERNAL_EFFECT_PROCESS_FAILED,
+                    "mock fault",
+                    &"simulated plugin error",
+                ));
+            }
+            if let Ok(mut log) = self.received.lock() {
+                log.extend_from_slice(events);
+            }
+            for ev in events {
+                match ev.kind {
+                    ExternalMidiKind::NoteOn => self.active = true,
+                    ExternalMidiKind::NoteOff => self.active = false,
+                }
+            }
+            let val = if self.active { 0.25_f32 } else { 0.0_f32 };
+            for i in 0..frames {
+                left[i] = val;
+                right[i] = -val;
+            }
+            Ok(())
+        }
+    }
+
+    let project = build_multitrack_project(1);
+    let track_id = *project
+        .tracks
+        .iter()
+        .find(|(_, t)| t.kind == TrackKind::Midi)
+        .unwrap()
+        .0;
+
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let should_fail = Arc::new(AtomicBool::new(false));
+    let slot = Arc::new(ExternalInstrumentSlot::new(
+        track_id,
+        Box::new(MockInstrument {
+            received: Arc::clone(&received),
+            should_fail: Arc::clone(&should_fail),
+            active: false,
+        }),
+        false,
+    ));
+
+    let snapshot = EngineSnapshot::from_project(&project, 1)
+        .expect("snapshot")
+        .with_external_instrument_slot(Arc::clone(&slot));
+    assert!(snapshot.external_instrument_for(&track_id).is_some());
+
+    let snap_slot = Arc::new(SnapshotSlot::new(snapshot));
+    let (retire_tx, _retire_rx) = retire_channel(64);
+    let (mut event_tx, event_rx) = event_channel(64);
+    let (meter_tx, _meter_rx) = meter_channel(4096);
+    let mut rt = EngineRuntime::new(&snap_slot, retire_tx, event_rx, meter_tx);
+    assert_eq!(
+        event_tx.publish(&[EngineEvent::Transport {
+            command: TransportCommand::Play,
+        }]),
+        1
+    );
+
+    let mut out = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * 2];
+    let mut saw_stereo_polarity = false;
+    for _ in 0..4 {
+        rt.process_quantum(&mut out, 2);
+        for pair in out.chunks_exact(2) {
+            if pair[0] > 1e-4 && pair[1] < -1e-4 {
+                saw_stereo_polarity = true;
+            }
+        }
+    }
+
+    let events_logged = received.lock().unwrap().clone();
+    assert!(
+        events_logged
+            .iter()
+            .any(|e| e.kind == ExternalMidiKind::NoteOn && e.pitch == 48),
+        "外部乐器应收到 NoteOn(pitch=48)，实际事件: {events_logged:?}"
+    );
+    assert!(
+        saw_stereo_polarity,
+        "外部乐器输出的反相立体声信号应经实时管线直出"
+    );
+    assert!(!slot.has_failed());
+
+    // 触发故障隔离：不应 panic，槽位转为 faulted 且输出静音
+    should_fail.store(true, Ordering::Relaxed);
+    out.fill(0.0);
+    rt.process_quantum(&mut out, 2);
+    assert!(slot.has_failed(), "外部乐器报错后应自动进入故障隔离状态");
+}

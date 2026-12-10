@@ -224,3 +224,175 @@ impl PartialEq for ExternalEffectSlot {
             && std::ptr::eq(self.effect.get(), other.effect.get())
     }
 }
+
+
+/// 实时音频块内送给外置乐器插件的 MIDI 事件类型（`Copy`，零分配）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExternalMidiKind {
+    /// 音符起音。
+    NoteOn,
+    /// 音符释音。
+    NoteOff,
+}
+
+/// 实时音频块内送给外置乐器插件的单条 MIDI 事件（零堆分配）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExternalMidiEvent {
+    /// 块内采样偏移（`0..frames`）。
+    pub sample_offset: u32,
+    /// MIDI 通道（`0..16`）。
+    pub channel: u8,
+    /// MIDI 音高（`0..128`）。
+    pub pitch: u8,
+    /// 归一化力度（`0.0..=1.0`）。
+    pub velocity: f32,
+    /// 事件种类（NoteOn / NoteOff）。
+    pub kind: ExternalMidiKind,
+}
+
+/// 一个可在音频线程按块执行的外置插件乐器（MIDI 事件输入 → 立体声输出）。
+pub trait ExternalInstrument: Send {
+    /// 显示名（诊断／报错用；不参与逐样本路径）。
+    fn name(&self) -> &str;
+
+    /// 根据本块 `events` 合成 `frames` 帧立体声音频到 `left`/`right`。
+    #[allow(clippy::result_large_err)]
+    fn process_instrument(
+        &mut self,
+        frames: usize,
+        events: &[ExternalMidiEvent],
+        left: &mut [f32],
+        right: &mut [f32],
+    ) -> Result<(), ExternalEffectError>;
+}
+
+/// 快照里的外置乐器槽位：`track` 是它挂载的 MIDI 轨。
+pub struct ExternalInstrumentSlot {
+    track: yeban_model::EntityId,
+    instrument: UnsafeCell<Box<dyn ExternalInstrument>>,
+    bypassed: bool,
+    failed: std::sync::atomic::AtomicBool,
+    error_code: std::sync::atomic::AtomicU32,
+    error: UnsafeCell<ExternalEffectError>,
+    name: String,
+}
+
+// SAFETY: `process` 的 `&mut` 仅由音频线程独占调用；失败标志与错误码通过 Acquire/Release 原子同步；
+// `name` 与 `track` 构造后只读不变。
+unsafe impl Sync for ExternalInstrumentSlot {}
+
+impl ExternalInstrumentSlot {
+    /// 包装一台已就绪的外置乐器实例。
+    #[must_use]
+    pub fn new(
+        track: yeban_model::EntityId,
+        instrument: Box<dyn ExternalInstrument>,
+        bypassed: bool,
+    ) -> Self {
+        let name = instrument.name().to_owned();
+        Self {
+            track,
+            instrument: UnsafeCell::new(instrument),
+            bypassed,
+            failed: std::sync::atomic::AtomicBool::new(false),
+            error_code: std::sync::atomic::AtomicU32::new(0),
+            error: UnsafeCell::new(ExternalEffectError::new(0, "")),
+            name,
+        }
+    }
+
+    /// 挂载目标轨 ID。
+    #[must_use]
+    pub const fn track(&self) -> yeban_model::EntityId {
+        self.track
+    }
+
+    /// 乐器显示名。
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// 是否旁通。
+    #[must_use]
+    pub const fn is_bypassed(&self) -> bool {
+        self.bypassed
+    }
+
+    /// 是否已故障熔断。
+    #[must_use]
+    pub fn has_failed(&self) -> bool {
+        self.failed.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// 首次故障详情（控制面读；未故障时返回 `None`）。
+    #[must_use]
+    pub fn last_error(&self) -> Option<String> {
+        let code = self.error_code.load(std::sync::atomic::Ordering::Acquire);
+        if code == 0 {
+            return None;
+        }
+        // SAFETY: `error_code` 非零时，音频线程已完成对 `self.error` 的唯一一次写入并 Release 发布。
+        let record = unsafe { *self.error.get() };
+        let detail = record.detail_str();
+        if detail.is_empty() {
+            Some(format!("{}（{}，错误码 {}）", self.name, record.kind, code))
+        } else {
+            Some(format!(
+                "{}（{}，错误码 {}）：{}",
+                self.name, record.kind, code, detail
+            ))
+        }
+    }
+
+    /// 音频线程入口：合成一块立体声；旁通或已故障时保持静音直出；首次失败则熔断并记录错误。
+    pub fn process(
+        &self,
+        frames: usize,
+        events: &[ExternalMidiEvent],
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        if self.bypassed || self.failed.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        // SAFETY: 实时音频线程唯一持有并调用本槽位的 `process`。
+        let result = unsafe { (*self.instrument.get()).process_instrument(frames, events, left, right) };
+        if let Err(err) = result {
+            let code = if err.code == 0 {
+                EXTERNAL_EFFECT_PROCESS_FAILED
+            } else {
+                err.code
+            };
+            // SAFETY: 仅在首次失败路径写入一次，随后通过 Release 屏障对控制面可见。
+            unsafe {
+                *self.error.get() = err;
+            }
+            self.error_code
+                .store(code, std::sync::atomic::Ordering::Release);
+            self.failed
+                .store(true, std::sync::atomic::Ordering::Release);
+            let n_l = frames.min(left.len());
+            let n_r = frames.min(right.len());
+            left[..n_l].fill(0.0);
+            right[..n_r].fill(0.0);
+        }
+    }
+}
+
+impl std::fmt::Debug for ExternalInstrumentSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExternalInstrumentSlot")
+            .field("track", &self.track)
+            .field("name", &self.name)
+            .field("bypassed", &self.bypassed)
+            .field("failed", &self.has_failed())
+            .finish()
+    }
+}
+
+impl PartialEq for ExternalInstrumentSlot {
+    fn eq(&self, other: &Self) -> bool {
+        self.track == other.track && self.name == other.name && self.bypassed == other.bypassed
+    }
+}

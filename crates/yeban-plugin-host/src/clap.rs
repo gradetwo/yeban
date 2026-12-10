@@ -758,6 +758,22 @@ impl ClapInstance {
         }
         self.run(&[], out_l.len(), Some((&[], &[])), true, out_l, out_r)
     }
+
+    /// 实时执行一台 CLAP 乐器：向插件送入本块 MIDI 事件，并在 `out_l`/`out_r` 写出立体声输出。
+    pub fn process_instrument_with_events(
+        &mut self,
+        events: &[MidiEvent],
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+    ) -> Result<(), HostError> {
+        if self.kind != PluginKind::Instrument {
+            return Err(HostError::NotAnInstrument(format!(
+                "CLAP 类 `{}` 不是乐器",
+                self.name
+            )));
+        }
+        self.run(events, out_l.len(), None, false, out_l, out_r)
+    }
 }
 
 fn audio_channels(plugin: *const Plugin, is_input: bool) -> Option<u32> {

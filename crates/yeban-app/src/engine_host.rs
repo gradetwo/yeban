@@ -1489,6 +1489,7 @@ pub struct PrewarmedProjectAssets {
         String,
     )>,
     clap_live: Vec<crate::clap_live::LiveClap>,
+    clap_live_instruments: Vec<crate::clap_live::LiveClapInstrument>,
     vst3_live: Vec<crate::vst3_live::LiveVst3>,
 }
 
@@ -1504,6 +1505,7 @@ impl PrewarmedProjectAssets {
             && self.audio_outcomes.is_empty()
             && frozen_empty
             && self.clap_live.is_empty()
+            && self.clap_live_instruments.is_empty()
             && self.vst3_live.is_empty()
     }
 
@@ -1526,6 +1528,7 @@ impl PrewarmedProjectAssets {
         #[cfg(feature = "in-process-mcp")]
         self.frozen_bakes.extend(other.frozen_bakes);
         self.clap_live.extend(other.clap_live);
+        self.clap_live_instruments.extend(other.clap_live_instruments);
         self.vst3_live.extend(other.vst3_live);
     }
 }
@@ -1536,6 +1539,8 @@ pub struct EngineHost {
     generation: u64,
     /// ⭐ T-FIX-2005304 / 多槽升级：已激活的全部 CLAP 效果器列表（增量发布按 key/track 复用）。
     clap_live: Vec<crate::clap_live::LiveClap>,
+    /// 已激活的全部 CLAP 外部乐器列表（增量发布按 key/track 复用）。
+    clap_live_instruments: Vec<crate::clap_live::LiveClapInstrument>,
     /// ⭐ T-FIX-2012319 / 多槽升级：已激活的全部 VST3 效果器列表（增量发布按 key/track 复用）。
     vst3_live: Vec<crate::vst3_live::LiveVst3>,
     /// 可选覆盖实时多核并行子图调度池工作线程数（`None` 表示使用引擎默认自动探测值）。
@@ -1978,6 +1983,14 @@ impl EngineHost {
                 out.clap_live.push(live);
             }
         }
+        for spec in crate::clap_live::all_clap_instrument_specs(project) {
+            if is_cancelled() {
+                break;
+            }
+            if let Ok(live) = crate::clap_live::load_clap_instrument(&spec, target_rate) {
+                out.clap_live_instruments.push(live);
+            }
+        }
         if let Ok(specs) = crate::vst3_live::all_vst3_effect_specs(project) {
             for spec in specs {
                 if is_cancelled() {
@@ -2013,6 +2026,9 @@ impl EngineHost {
         if !prewarmed.clap_live.is_empty() {
             self.clap_arm_failures.clear();
             self.clap_live = prewarmed.clap_live;
+        }
+        if !prewarmed.clap_live_instruments.is_empty() {
+            self.clap_live_instruments = prewarmed.clap_live_instruments;
         }
         if !prewarmed.vst3_live.is_empty() {
             self.vst3_arm_failures.clear();
@@ -2383,6 +2399,12 @@ impl EngineHost {
         let (snapshot, clap_live) =
             crate::clap_live::arm_all_clap_effects(project, snapshot, &self.clap_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
+        let (snapshot, clap_live_instruments) = crate::clap_live::arm_all_clap_instruments(
+            project,
+            snapshot,
+            &self.clap_live_instruments,
+        )
+        .map_err(EngineHostError::ExternalPlugin)?;
         let (snapshot, vst3_live) =
             crate::vst3_live::arm_all_vst3_effects(project, snapshot, &self.vst3_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
@@ -2442,6 +2464,7 @@ impl EngineHost {
         self.pending_expectation = None;
         self.generation = generation;
         self.clap_live = clap_live;
+        self.clap_live_instruments = clap_live_instruments;
         self.vst3_live = vst3_live;
         self.vst3_notice_seen = crate::vst3_live::Vst3LiveStatus::Healthy;
         self.snapshot_revision = revision;
@@ -2650,6 +2673,12 @@ impl EngineHost {
         let (snapshot, clap_live) =
             crate::clap_live::arm_all_clap_effects(project, snapshot, &self.clap_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
+        let (snapshot, clap_live_instruments) = crate::clap_live::arm_all_clap_instruments(
+            project,
+            snapshot,
+            &self.clap_live_instruments,
+        )
+        .map_err(EngineHostError::ExternalPlugin)?;
         let (snapshot, vst3_live) =
             crate::vst3_live::arm_all_vst3_effects(project, snapshot, &self.vst3_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
@@ -2667,6 +2696,7 @@ impl EngineHost {
         }
         self.snapshot_revision = revision;
         self.clap_live = clap_live;
+        self.clap_live_instruments = clap_live_instruments;
         self.vst3_live = vst3_live;
         self.last_mark = Some(mark);
         self.deferred_mark = None;

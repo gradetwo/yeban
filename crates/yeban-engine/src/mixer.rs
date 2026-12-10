@@ -87,13 +87,34 @@ pub fn centered_pan_gains(pan: f32, law: PanLaw) -> (f32, f32) {
 
 /// ⭐⭐ **SFZ 立体声级**（声像族建模补全片）：对一对立体声缓冲**原地**施加
 pub fn apply_stereo_width_position(left: &mut [f32], right: &mut [f32], width: f32, position: f32) {
+    let n = left.len().min(right.len());
+    let left = &mut left[..n];
+    let right = &mut right[..n];
     if width.is_finite() && width != 100.0 {
         let nu = (width / 100.0).clamp(-1.0, 1.0);
         let w = (nu + 1.0) * 0.5;
         let angle = w * core::f32::consts::FRAC_PI_2;
         let coeff1 = libm::cosf(angle);
         let coeff2 = libm::sinf(angle);
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        let mut l_chunks = left.chunks_exact_mut(4);
+        let mut r_chunks = right.chunks_exact_mut(4);
+        for (lc, rc) in l_chunks.by_ref().zip(r_chunks.by_ref()) {
+            let (l0, l1, l2, l3) = (lc[0], lc[1], lc[2], lc[3]);
+            let (r0, r1, r2, r3) = (rc[0], rc[1], rc[2], rc[3]);
+            lc[0] = l0 * coeff2 + r0 * coeff1;
+            rc[0] = l0 * coeff1 + r0 * coeff2;
+            lc[1] = l1 * coeff2 + r1 * coeff1;
+            rc[1] = l1 * coeff1 + r1 * coeff2;
+            lc[2] = l2 * coeff2 + r2 * coeff1;
+            rc[2] = l2 * coeff1 + r2 * coeff2;
+            lc[3] = l3 * coeff2 + r3 * coeff1;
+            rc[3] = l3 * coeff1 + r3 * coeff2;
+        }
+        for (l, r) in l_chunks
+            .into_remainder()
+            .iter_mut()
+            .zip(r_chunks.into_remainder().iter_mut())
+        {
             let (lv, rv) = (*l, *r);
             *l = lv * coeff2 + rv * coeff1;
             *r = lv * coeff1 + rv * coeff2;
@@ -101,7 +122,23 @@ pub fn apply_stereo_width_position(left: &mut [f32], right: &mut [f32], width: f
     }
     if position.is_finite() && position != 0.0 {
         let (gain_l, gain_r) = pan_gains(position / 100.0, PanLaw::ConstantPowerMinus3dB);
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        let mut l_chunks = left.chunks_exact_mut(4);
+        let mut r_chunks = right.chunks_exact_mut(4);
+        for (lc, rc) in l_chunks.by_ref().zip(r_chunks.by_ref()) {
+            lc[0] *= gain_l;
+            lc[1] *= gain_l;
+            lc[2] *= gain_l;
+            lc[3] *= gain_l;
+            rc[0] *= gain_r;
+            rc[1] *= gain_r;
+            rc[2] *= gain_r;
+            rc[3] *= gain_r;
+        }
+        for (l, r) in l_chunks
+            .into_remainder()
+            .iter_mut()
+            .zip(r_chunks.into_remainder().iter_mut())
+        {
             *l *= gain_l;
             *r *= gain_r;
         }
@@ -300,22 +337,81 @@ pub fn apply_monitor(left: &mut [f32], right: &mut [f32], dim: bool, mono: bool,
     if !dim && !mono && !side {
         return;
     }
+    let n = left.len().min(right.len());
+    let left = &mut left[..n];
+    let right = &mut right[..n];
     if side {
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        let mut l_chunks = left.chunks_exact_mut(4);
+        let mut r_chunks = right.chunks_exact_mut(4);
+        for (lc, rc) in l_chunks.by_ref().zip(r_chunks.by_ref()) {
+            let s0 = lc[0] - rc[0];
+            let s1 = lc[1] - rc[1];
+            let s2 = lc[2] - rc[2];
+            let s3 = lc[3] - rc[3];
+            lc[0] = s0;
+            rc[0] = s0;
+            lc[1] = s1;
+            rc[1] = s1;
+            lc[2] = s2;
+            rc[2] = s2;
+            lc[3] = s3;
+            rc[3] = s3;
+        }
+        for (l, r) in l_chunks
+            .into_remainder()
+            .iter_mut()
+            .zip(r_chunks.into_remainder().iter_mut())
+        {
             let s = *l - *r;
             *l = s;
             *r = s;
         }
     }
     if mono {
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        let mut l_chunks = left.chunks_exact_mut(4);
+        let mut r_chunks = right.chunks_exact_mut(4);
+        for (lc, rc) in l_chunks.by_ref().zip(r_chunks.by_ref()) {
+            let m0 = (lc[0] + rc[0]) * 0.5;
+            let m1 = (lc[1] + rc[1]) * 0.5;
+            let m2 = (lc[2] + rc[2]) * 0.5;
+            let m3 = (lc[3] + rc[3]) * 0.5;
+            lc[0] = m0;
+            rc[0] = m0;
+            lc[1] = m1;
+            rc[1] = m1;
+            lc[2] = m2;
+            rc[2] = m2;
+            lc[3] = m3;
+            rc[3] = m3;
+        }
+        for (l, r) in l_chunks
+            .into_remainder()
+            .iter_mut()
+            .zip(r_chunks.into_remainder().iter_mut())
+        {
             let m = (*l + *r) * 0.5;
             *l = m;
             *r = m;
         }
     }
     if dim {
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+        let mut l_chunks = left.chunks_exact_mut(4);
+        let mut r_chunks = right.chunks_exact_mut(4);
+        for (lc, rc) in l_chunks.by_ref().zip(r_chunks.by_ref()) {
+            lc[0] *= MONITOR_DIM_GAIN;
+            lc[1] *= MONITOR_DIM_GAIN;
+            lc[2] *= MONITOR_DIM_GAIN;
+            lc[3] *= MONITOR_DIM_GAIN;
+            rc[0] *= MONITOR_DIM_GAIN;
+            rc[1] *= MONITOR_DIM_GAIN;
+            rc[2] *= MONITOR_DIM_GAIN;
+            rc[3] *= MONITOR_DIM_GAIN;
+        }
+        for (l, r) in l_chunks
+            .into_remainder()
+            .iter_mut()
+            .zip(r_chunks.into_remainder().iter_mut())
+        {
             *l *= MONITOR_DIM_GAIN;
             *r *= MONITOR_DIM_GAIN;
         }

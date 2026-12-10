@@ -1774,6 +1774,7 @@ fn render_branch(
             }
             let track = *id;
             if current.frozen_audio(&track).is_some()
+                || current.external_instrument_for(&track).is_some()
                 || (!share.lane_active_tracks.is_empty()
                     && share.lane_active_tracks.contains(&track))
             {
@@ -1844,7 +1845,9 @@ fn render_branch(
             && current
                 .audio_clip_schedule(&track)
                 .is_some_and(|schedule| schedule.has_stereo_pcm());
-        let pair_track = stereo_track || lane_active || clip_stereo || frozen;
+        let external_instrument = current.external_instrument_for(&track);
+        let pair_track =
+            stereo_track || lane_active || clip_stereo || frozen || external_instrument.is_some();
 
         if let Some(bake) = frozen_bake {
             if running {
@@ -1856,6 +1859,61 @@ fn render_branch(
             } else {
                 share.track_scratch[..frames].fill(0.0);
                 share.track_scratch_r[..frames].fill(0.0);
+            }
+        } else if let Some(ext_inst) = external_instrument {
+            share.track_scratch[..frames].fill(0.0);
+            share.track_scratch_r[..frames].fill(0.0);
+            if running {
+                const MAX_EXT_MIDI_EVENTS: usize = 64;
+                let mut midi_events = [crate::external::ExternalMidiEvent {
+                    sample_offset: 0,
+                    channel: 0,
+                    pitch: 0,
+                    velocity: 0.0,
+                    kind: crate::external::ExternalMidiKind::NoteOn,
+                }; MAX_EXT_MIDI_EVENTS];
+                let mut midi_count = 0usize;
+                let block_end_frame = block_start_frame.saturating_add(frames as u64);
+                if let Some(schedule) = current.schedule(&track) {
+                    let notes = schedule.notes();
+                    let start_idx = schedule.first_sounding_index(block_start_frame);
+                    for note in &notes[start_idx..] {
+                        if note.start_sample() >= block_end_frame {
+                            break;
+                        }
+                        if note.start_sample() >= block_start_frame
+                            && midi_count < MAX_EXT_MIDI_EVENTS
+                        {
+                            midi_events[midi_count] = crate::external::ExternalMidiEvent {
+                                sample_offset: (note.start_sample() - block_start_frame) as u32,
+                                channel: 0,
+                                pitch: note.pitch(),
+                                velocity: f32::from(note.velocity()) / 127.0,
+                                kind: crate::external::ExternalMidiKind::NoteOn,
+                            };
+                            midi_count += 1;
+                        }
+                        if note.end_sample() >= block_start_frame
+                            && note.end_sample() < block_end_frame
+                            && midi_count < MAX_EXT_MIDI_EVENTS
+                        {
+                            midi_events[midi_count] = crate::external::ExternalMidiEvent {
+                                sample_offset: (note.end_sample() - block_start_frame) as u32,
+                                channel: 0,
+                                pitch: note.pitch(),
+                                velocity: 0.0,
+                                kind: crate::external::ExternalMidiKind::NoteOff,
+                            };
+                            midi_count += 1;
+                        }
+                    }
+                }
+                ext_inst.process(
+                    frames,
+                    &midi_events[..midi_count],
+                    &mut share.track_scratch[..frames],
+                    &mut share.track_scratch_r[..frames],
+                );
             }
         } else if lane_active {
             render_lane_track_source(

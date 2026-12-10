@@ -220,3 +220,166 @@ pub fn arm_all_clap_effects(
     }
     Ok((snapshot, armed))
 }
+
+
+/// `ClapInstance` 的实时乐器适配器（预分配 MIDI 事件缓冲，音频线程零分配）。
+struct ClapLiveInstrument {
+    name: String,
+    instance: ClapInstance,
+    midi_buf: Vec<yeban_plugin_host::MidiEvent>,
+}
+
+impl yeban_engine::external::ExternalInstrument for ClapLiveInstrument {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[allow(clippy::result_large_err)]
+    fn process_instrument(
+        &mut self,
+        _frames: usize,
+        events: &[yeban_engine::external::ExternalMidiEvent],
+        left: &mut [f32],
+        right: &mut [f32],
+    ) -> Result<(), ExternalEffectError> {
+        self.midi_buf.clear();
+        let limit = self.midi_buf.capacity();
+        for ev in events.iter().take(limit) {
+            let kind = match ev.kind {
+                yeban_engine::external::ExternalMidiKind::NoteOn => {
+                    yeban_plugin_host::MidiEventKind::NoteOn {
+                        channel: ev.channel,
+                        pitch: ev.pitch,
+                        velocity: ev.velocity,
+                        note_id: -1,
+                    }
+                }
+                yeban_engine::external::ExternalMidiKind::NoteOff => {
+                    yeban_plugin_host::MidiEventKind::NoteOff {
+                        channel: ev.channel,
+                        pitch: ev.pitch,
+                        velocity: ev.velocity,
+                        note_id: -1,
+                    }
+                }
+            };
+            self.midi_buf.push(yeban_plugin_host::MidiEvent {
+                sample_offset: ev.sample_offset,
+                kind,
+            });
+        }
+        self.instance
+            .process_instrument_with_events(&self.midi_buf, left, right)
+            .map_err(|error| {
+                ExternalEffectError::from_display(
+                    yeban_engine::external::EXTERNAL_EFFECT_PROCESS_FAILED,
+                    "CLAP 实时乐器处理失败",
+                    &error,
+                )
+            })
+    }
+}
+
+/// 已激活的 CLAP 乐器实例（缓存键 + 乐器槽），供增量发布复用。
+pub type LiveClapInstrument = (
+    String,
+    std::sync::Arc<yeban_engine::external::ExternalInstrumentSlot>,
+);
+
+/// 提取工程中全部可实时执行的 CLAP 乐器规格列表（纯内存扫描）。
+#[must_use]
+pub fn all_clap_instrument_specs(project: &YebanProjectV1) -> Vec<ClapEffectSpec> {
+    let mut out = Vec::new();
+    for (track_id, track) in &project.tracks {
+        for device in &track.devices {
+            if !matches!(device.kind, yeban_model::DeviceKind::ExternalInstrument) {
+                continue;
+            }
+            let Some(binding) = &device.plugin else {
+                continue;
+            };
+            if !binding.path.to_ascii_lowercase().ends_with(".clap") {
+                continue;
+            }
+            let key = format!(
+                "{}|{}",
+                binding.path,
+                binding.class.as_deref().unwrap_or("")
+            );
+            out.push(ClapEffectSpec {
+                track: *track_id,
+                key,
+                path: binding.path.clone(),
+                class: binding.class.clone(),
+                bypassed: device.bypassed,
+            });
+        }
+    }
+    out
+}
+
+/// 在后台/控制线程装载并激活单台 CLAP 乐器。
+pub fn load_clap_instrument(
+    spec: &ClapEffectSpec,
+    sample_rate: u32,
+) -> Result<LiveClapInstrument, String> {
+    if !Path::new(&spec.path).is_file() {
+        return Err(format!("CLAP 乐器插件路径不存在：{}", spec.path));
+    }
+    let module = ClapModule::load(&spec.path)
+        .map_err(|error| format!("CLAP 乐器模块装载失败（{}）：{error}", spec.path))?;
+    let mut instance = ClapInstance::open(&module, spec.class.as_deref(), PluginKind::Instrument)
+        .map_err(|error| format!("CLAP 乐器实例化失败（{}）：{error}", spec.path))?;
+    instance
+        .activate(
+            f64::from(sample_rate),
+            yeban_engine::block::DEFAULT_BLOCK_FRAMES,
+        )
+        .map_err(|error| format!("CLAP 乐器激活失败（{}）：{error}", spec.path))?;
+    let name = instance.name().to_owned();
+    let slot = std::sync::Arc::new(yeban_engine::external::ExternalInstrumentSlot::new(
+        spec.track,
+        Box::new(ClapLiveInstrument {
+            name,
+            instance,
+            midi_buf: Vec::with_capacity(64),
+        }),
+        spec.bypassed,
+    ));
+    Ok((spec.key.clone(), slot))
+}
+
+/// 装载并激活工程中全部 CLAP 乐器；命中 `cached` 时 O(1) 复用。
+pub fn arm_all_clap_instruments(
+    project: &YebanProjectV1,
+    mut snapshot: yeban_engine::snapshot::EngineSnapshot,
+    cached: &[LiveClapInstrument],
+) -> Result<
+    (
+        yeban_engine::snapshot::EngineSnapshot,
+        Vec<LiveClapInstrument>,
+    ),
+    String,
+> {
+    let specs = all_clap_instrument_specs(project);
+    let mut armed = Vec::with_capacity(specs.len());
+    let mut used = vec![false; cached.len()];
+    for spec in specs {
+        if let Some((idx, (_, slot))) = cached
+            .iter()
+            .enumerate()
+            .find(|(i, (k, s))| !used[*i] && k == &spec.key && s.track() == spec.track)
+        {
+            used[idx] = true;
+            let slot = std::sync::Arc::clone(slot);
+            snapshot =
+                snapshot.with_additional_external_instrument_slot(std::sync::Arc::clone(&slot));
+            armed.push((spec.key, slot));
+            continue;
+        }
+        let (key, slot) = load_clap_instrument(&spec, snapshot.sample_rate())?;
+        snapshot = snapshot.with_additional_external_instrument_slot(std::sync::Arc::clone(&slot));
+        armed.push((key, slot));
+    }
+    Ok((snapshot, armed))
+}
