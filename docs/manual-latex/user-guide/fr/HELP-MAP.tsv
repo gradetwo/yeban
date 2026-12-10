@@ -8,22 +8,22 @@ chapter	section	anchor
 01	Nouveau projet vide, ou visite de la démo d'abord	project-new-demo
 01	Créer une piste, placer un clip, jouer	project-first-arrange
 01	Enregistrer et exporter	project-save-export
-02	Five entries in the File menu	project-file-menu
-02	Startup project chooser	project-startup-chooser
-02	Saving is atomic	project-atomic-save
-02	Project files and asset pool	project-container-assets
-02	New from template	project-template-new
-02	Save as template	project-template-save
-02	Recent projects and recovery	project-recent-recovery
-02	Project settings	project-settings
-02	Undo is versioning: Time Machine	project-undo-tree
+02	Sept entrées dans le menu Fichier	project-file-menu
+02	Le choix du projet de démarrage	project-startup-chooser
+02	Sauver est atomique	project-atomic-save
+02	Fichiers de projet et le groupe d'actifs	project-container-assets
+02	Nouveau à partir d'un modèle	project-template-new
+02	Enregistrer comme modèle	project-template-save
+02	Projets récents et redressement	project-recent-recovery
+02	Paramètres du projet : taux d'échantillonnage, tempo, chiffrage de mesure	project-settings
+02	Annuler, c'est versionner : la machine à remonter le temps des versions	project-undo-tree
 03	Trois types de pistes / en-tête de piste	tracks-types-header
 03	Créer des clips	clips-create
 03	Déplacer, étirer et couper/copier/coller	clips-move-resize
 03	Étirement, fusion et multi-sélection	clips-merge-multiselect
-03	Paramètres du clip / matrice de lancement Clip	clips-launch-matrix
+03	Paramètres du clip / matrice de lancement de clips	clips-launch-matrix
 03	Glisser-déposer inter-pistes et changement de piste	clips-cross-track
-03	Plugins et ARA : balayage, chargement et liaison	plugins-ara-panel
+03	Plugins et ARA : analyse, chargement et liaison	plugins-ara-panel
 03	SFZ et gestion de la bibliothèque d'échantillons	sfz-sample-library
 04	Ouvrir le rouleau / deux dimensions	roll-open-view
 04	Zoom et cadrage	roll-zoom-framing

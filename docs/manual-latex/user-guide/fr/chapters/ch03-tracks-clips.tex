@@ -89,7 +89,7 @@ La pastille de section est sur la barre de section de la vue Arrangement (\textt
 
 \subsection{Créer un clip}
 
-Une fois un clip créé sur une piste, il apparaît sur la timeline. Son contenu dépend du type de piste : des notes sur une piste MIDI (à écrire dans le piano roll, chapitre 4), du matériau audio sur une piste audio. Un clip MIDI vide mesure par défaut quatre mesures, sa longueur en ticks étant calculée à partir de la signature temporelle du projet ; si la signature temporelle est invalide, l'application signale « 拍号非法，无法计算片段长度 » (texte de l'interface en chinois) au lieu d'inventer une longueur.
+Une fois un clip créé sur une piste, il apparaît sur la timeline. Son contenu dépend du type de piste : des notes sur une piste MIDI (à écrire dans le piano roll, chapitre 4), du matériau audio sur une piste audio. Un clip MIDI vide mesure par défaut quatre mesures, sa longueur en ticks étant calculée à partir du chiffrage de mesure du projet ; si le chiffrage de mesure est invalide, l'application signale « 拍号非法，无法计算片段长度 » (texte de l'interface en chinois) au lieu d'inventer une longueur.
 
 \subsection{Affichage et zoom de la forme d'onde des clips audio}
 
@@ -139,8 +139,8 @@ Faites un clic droit sur un clip dans l'arrangement pour ouvrir son menu context
   \item \textbf{Rogner la fin jusqu'à la tête de lecture} : déplace la fin du clip jusqu'à la tête de lecture.
   \item \textbf{Fondu d'entrée 1 temps} : règle le fondu d'entrée sur 1 temps (960 ticks) et laisse le fondu de sortie inchangé.
   \item \textbf{Fondu de sortie 1 temps} : règle le fondu de sortie sur 1 temps (960 ticks) et laisse le fondu d'entrée inchangé.
-  \item \textbf{Fondu d'entrée 1 mesure} : règle le fondu d'entrée sur 1 mesure, convertie selon le chiffrage actuel ; si la grille de mesure est indisponible, l'entrée refuse bruyamment.
-  \item \textbf{Fondu de sortie 1 mesure} : règle le fondu de sortie sur 1 mesure, convertie selon le chiffrage actuel ; si la grille de mesure est indisponible, l'entrée refuse bruyamment.
+  \item \textbf{Fondu d'entrée 1 mesure} : règle le fondu d'entrée sur 1 mesure, convertie selon le chiffrage de mesure actuel ; si la grille de mesure est indisponible, l'entrée refuse bruyamment.
+  \item \textbf{Fondu de sortie 1 mesure} : règle le fondu de sortie sur 1 mesure, convertie selon le chiffrage de mesure actuel ; si la grille de mesure est indisponible, l'entrée refuse bruyamment.
   \item \textbf{Supprimer les fondus} : supprime les fondus des deux extrémités à la fois.
   \item \textbf{Normaliser le pic (-1 dB)} et \textbf{Gain du clip (dB)} : voir la sous-section « Normalisation de crête du clip et étiquette de gain » ; réservés aux clips audio. « Gain du clip (dB) » est un champ numérique : saisissez une valeur puis appuyez sur « Appliquer le gain du clip » pour la soumettre ; une valeur invalide est refusée bruyamment.
 \end{itemize}
@@ -151,7 +151,7 @@ Le muet du clip ne figure pas dans ce menu : le muet ne se bascule qu'avec \text
 
 \subsection{Densité de la grille d'arrangement}
 
-La grille d'arrangement n'est pas une règle à pixels fixes : elle change de cran selon la largeur d'une mesure en pixels et le numérateur de la signature rythmique, et ses subdivisions ne prennent que trois valeurs --- 0, 2 ou 4.
+La grille d'arrangement n'est pas une règle à pixels fixes : elle change de cran selon la largeur d'une mesure en pixels et le numérateur du chiffrage de mesure, et ses subdivisions ne prennent que trois valeurs --- 0, 2 ou 4.
 
 \begin{itemize}
   \item Numéros de mesure : le pas de numérotation part de 1 et double jusqu'à ce que pas $\times$ largeur de mesure atteigne 96 px ; l'unité des lignes de mesure double de la même façon à partir de 1 jusqu'à 15 px.
@@ -159,7 +159,7 @@ La grille d'arrangement n'est pas une règle à pixels fixes : elle change de cr
   \item Subdivisions : 4 par temps (doubles-croches) à partir de 32 px par temps, 2 par temps (croches) à partir de 16 px, rien en dessous.
 \end{itemize}
 
-Le nombre de temps est le numérateur de la signature du projet --- 4/4 n'est pas codé en dur. Tant que la largeur de mesure n'est pas connue (première image au démarrage à froid, par exemple), la grille retombe sur le cran le plus prudent : pas et unité à 1, aucune graduation de temps, aucune subdivision.
+Le nombre de temps est le numérateur du chiffrage de mesure du projet --- 4/4 n'est pas codé en dur. Tant que la largeur de mesure n'est pas connue (première image au démarrage à froid, par exemple), la grille retombe sur le cran le plus prudent : pas et unité à 1, aucune graduation de temps, aucune subdivision.
 
 \subsection{Accrochage lors du déplacement des clips : l'interrupteur et la grille}
 La barre d'outils de l'arrangement porte sa propre paire de contrôles : l'interrupteur d'accrochage (\texttt{arr-snap-enabled}, actif par défaut, libellé « Accrocher ») et la précision de grille (\texttt{arr-grid-note}, 0..6 pour 1/1..1/64, défaut 4 = 1/16 ; chaque clic passe à la valeur suivante).
@@ -181,11 +181,11 @@ fusionné et rien n'est discrètement dégradé en fusion approximative.
 
 Avec plusieurs clips sélectionnés, copier, couper et supprimer s'appliquent à l'ensemble du groupe. Si seulement une partie d'un groupe est sélectionnée, l'opération suit la sélection et ne touche pas les clips non sélectionnés.
 
-\section{Paramètres du clip et matrice de lancement du clip}
+\section{Paramètres du clip et matrice de lancement de clips}
 
-Sélectionner un clip montre son identité (nom, piste d'appartenance) et les paramètres modifiables dans la zone inspecteur / paramètres du clip. Appuyez sur Tab pour ouvrir la \textbf{Matrice de lancement Clip} (vue Session) : l'interface devient une grille de clips ; cliquez sur une cellule pour déclencher le clip correspondant, ce qui convient au lancement en direct et aux arrangements improvisés. F5 bascule aussi vers la vue Session ; F6 revient à la vue Arrangement (arrangement linéaire).
+Sélectionner un clip montre son identité (nom, piste d'appartenance) et les paramètres modifiables dans la zone inspecteur / paramètres du clip. Appuyez sur Tab pour ouvrir la \textbf{Matrice de lancement de clips} (vue Session) : l'interface devient une grille de clips ; cliquez sur une cellule pour déclencher le clip correspondant, ce qui convient au lancement en direct et aux arrangements improvisés. F5 bascule aussi vers la vue Session ; F6 revient à la vue Arrangement (arrangement linéaire).
 
-\screenshot{ch03-clip-matrix}{La matrice de lancement Clip, avec des cellules disposées par piste, dont une en cours de déclenchement}
+\screenshot{ch03-clip-matrix}{La matrice de lancement de clips, avec des cellules disposées par piste, dont une en cours de déclenchement}
 
 \section{Boucle du clip}
 
@@ -294,34 +294,34 @@ ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'aff
 
 \section{Plugins, SFZ et bibliothèque d'échantillons}
 
-\subsection{VST3 et ARA : balayage, chargement et liaison}
+\subsection{VST3 et ARA : analyse, chargement et liaison}
 
 L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plugins » de la ligne d'action locale, ou « + Plugins et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plugins et ARA » ouvert, VST3 est à gauche et ARA à droite :
 
 \begin{enumerate}
-  \item \textbf{Balayage} : dans « Répertoires de balayage supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Balayer ». L'application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n'interrompt pas tout le balayage : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
+  \item \textbf{Analyser} : dans « Répertoires d'analyse supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Analyser ». L'application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n'interrompt pas toute l'analyse : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
   \item \textbf{Chargement} : sélectionnez une ligne « Disponible », puis cliquez sur « Charger sur la piste courante ». Le chargement effectue un chargement de validation ; en cas d'échec, le message d'erreur d'origine s'affiche sur une ligne d'erreur rouge, sans qu'un autre plugin par défaut soit substitué.
   \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) » (\texttt{crates/yeban-app/src/plugin\_panel.rs:66}). Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin.
   \item \textbf{ARA} : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d'entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l'état de l'analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.
 \end{enumerate}
 
-Dans cette version, l'entrée de balayage et de chargement VST3 n'existe que dans le panneau « Plugins et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
+Dans cette version, l'entrée d'analyse et de chargement VST3 n'existe que dans le panneau « Plugins et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
 
-La ligne d'état au-dessus de la liste résume chaque balayage en chiffres :
-« N classes balayées : X disponibles, Y en échec, Z ignorées
+La ligne d'état au-dessus de la liste résume chaque analyse en chiffres :
+« N classes analysées : X disponibles, Y en échec, Z ignorées
 (contrôleurs/compatibilité), W désactivées ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin
 est désactivé, les deux apparaissent ensemble (le nombre d'ignorées peut être 0) ; les répertoires de
-balayage supplémentaires inexistants sont nommés un par un.
+d'analyse supplémentaires inexistants sont nommés un par un.
 
 \textbf{Désactiver et réactiver} : chaque ligne « disponible » a un commutateur
 « Désactiver ». Une entrée désactivée devient « désactivée », ne compte plus comme
 disponible et ne peut plus être chargée ; un clic sur « Activer » sur une ligne
-désactivée relance aussitôt un balayage pour qu'elle compte de nouveau.
+désactivée relance aussitôt une analyse pour qu'elle compte de nouveau.
 
-\textbf{Balayer à nouveau} : il n'y a pas de bouton « Rebalayer » séparé — appuyer
-de nouveau sur « Balayer » après avoir changé les répertoires, c'est le nouveau
-balayage. Si un balayage est encore en cours, le second clic est refusé avec
-« balayage pas encore terminé… » ; la demande n'est ni mise en file ni perdue
+\textbf{Analyser à nouveau} : il n'y a pas de bouton « Analyser à nouveau » séparé — appuyer
+de nouveau sur « Analyser » après avoir changé les répertoires, c'est la nouvelle
+analyse. Si une analyse est encore en cours, le second clic est refusé avec
+« analyse pas encore terminée… » ; la demande n'est ni mise en file ni perdue
 silencieusement.
 
 \textbf{À quoi ressemble un plugin inutilisable} : charger une ligne « en échec »
@@ -345,7 +345,7 @@ restauration échouée est un échec bruyant, jamais un rendu silencieux avec l'
 
 \subsection{Modifier les paramètres des plug-ins et le contrat des paramètres}
 
-Les paramètres d'un plug-in ne se modifient pas dans le panneau « Plug-ins et ARA » : le panneau n'a pas de commandes de paramètres, seulement les entrées de balayage, de chargement et de liaison (voir le sous-paragraphe précédent). Pour modifier les paramètres propres d'un plug-in, ouvrez la fenêtre d'édition native du plug-in : l'entrée disponible dans cette version est la ligne de commande \texttt{--open-plugin-editor <chemin du plug-in>} (elle ouvre la fenêtre d'édition native d'un plug-in VST3, macOS phase 1).
+Les paramètres d'un plug-in ne se modifient pas dans le panneau « Plug-ins et ARA » : le panneau n'a pas de commandes de paramètres, seulement les entrées d'analyse, de chargement et de liaison (voir le sous-paragraphe précédent). Pour modifier les paramètres propres d'un plug-in, ouvrez la fenêtre d'édition native du plug-in : l'entrée disponible dans cette version est la ligne de commande \texttt{--open-plugin-editor <chemin du plug-in>} (elle ouvre la fenêtre d'édition native d'un plug-in VST3, macOS phase 1).
 
 La liste, l'application, l'enregistrement sous un autre nom et le contournement des préréglages ne sont pas répétés ici : la description de référence figure dans la section « Bibliothèque de préréglages native » du chapitre 7 (« Fichier $\rightarrow$ Bibliothèque de préréglages native... »), à laquelle cette section se contente de renvoyer.
 
@@ -505,13 +505,13 @@ Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand i
         octets d'échantillons, sans possibilité d'annulation. Si des pistes du projet
         l'utilisent, le reçu nomme ces pistes et avertit qu'elles deviendront muettes,
         filtre la liste de téléchargement sur ce paquet et propose de le réinstaller.
-        Un nouveau balayage en arrière-plan suit.
+        Une nouvelle analyse en arrière-plan suit.
   \item \textbf{SFZ Doctor} : une source sonore non officielle incite à un contrôle ;
         après confirmation, SFZ Doctor inspecte et tente une réparation automatique ;
         un refus de contrôle est conservé et ne sera plus redemandé.
 \end{itemize}
 
-Un SFZ seul a deux autres entrées : « Fichier $\to$ Charger la bibliothèque de sons SFZ... »
+Un SFZ seul a deux autres entrées : « Fichier $\to$ Charger une banque de sons SFZ… »
 charge un SFZ, rapporte le nombre de régions et sonde une note ; la zone de chemin SFZ
 de la tranche de console permet de saisir un chemin puis de lier avec SET, ou de délier
 avec CLR. L'entrée de menu lit le chemin du module (par défaut
@@ -592,15 +592,15 @@ Trois types de pistes / en-tête de piste & \texttt{tracks-types-header} \\
 Créer des clips & \texttt{clips-create} \\
 Déplacer, étirer et couper/copier/coller & \texttt{clips-move-resize} \\
 Étirement, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
-Paramètres du clip / matrice de lancement Clip & \texttt{clips-launch-matrix} \\
+Paramètres du clip / matrice de lancement de clips & \texttt{clips-launch-matrix} \\
 Glisser-déposer inter-pistes et changement de piste & \texttt{clips-cross-track} \\
-Plugins et ARA : balayage, chargement et liaison & \texttt{plugins-ara-panel} \\
+Plugins et ARA : analyse, chargement et liaison & \texttt{plugins-ara-panel} \\
 SFZ et gestion de la bibliothèque d'échantillons & \texttt{sfz-sample-library} \\
 \hline
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Créer les trois types de pistes, placer et couper les clips pour obtenir la structure voulue, déclencher des clips depuis la matrice de lancement Clip, et savoir utiliser le glisser-déposer inter-pistes pour changer de piste (y compris le changement de piste d'un groupe multi-sélectionné et le repli en cas de dépassement).
+\paragraph{Ce que vous pourrez faire} Créer les trois types de pistes, placer et couper les clips pour obtenir la structure voulue, déclencher des clips depuis la matrice de lancement de clips, et savoir utiliser le glisser-déposer inter-pistes pour changer de piste (y compris le changement de piste d'un groupe multi-sélectionné et le repli en cas de dépassement).
 
 \begin{exercise}
 Créez une piste synthé MIDI et une piste audio ; créez un clip MIDI de quatre mesures, copiez-le avec Cmd/Ctrl+D, ouvrez « Région » dans l’inspecteur de gauche et cliquez sur « Première moitié » dans la carte « Zone de boucle » (0–7680 ticks) ; la boucle est active et la plage est affichée ; coupez-le à la tête de lecture avec Cmd/Ctrl+T ; appuyez sur Tab pour passer en vue Session et déclenchez une cellule ; enfin, appuyez sur F6 pour revenir en vue Arrangement et vérifiez que les clips sont toujours là.

@@ -24,8 +24,8 @@ Le menu Fichier comporte sept éléments liés au projet :
 
 \begin{itemize}
   \item \textbf{Nouveau projet vide}: un projet avec seulement le bus maître.
-  \item \textbf{Nouveau depuis Template...}: ouvre le sélecteur de gabarit à partir d'un modèle d'usine ou d'utilisateur.
-  \item \textbf{Ouvrir / restaurer le projet...}: choisir une \texttt{.yeban} fichier dans la boîte de dialogue de fichier.
+  \item \textbf{Nouveau à partir d'un modèle…} : ouvre le sélecteur de gabarit à partir d'un modèle d'usine ou d'utilisateur.
+  \item \textbf{Ouvrir / Restaurer un projet…} : choisir une \texttt{.yeban} fichier dans la boîte de dialogue de fichier.
   \item \textbf{Enregistrer le projet (Cmd/Ctrl+S)}: écrire le projet actuel dans son fichier.
   \item \textbf{Enregistrer sous (Cmd/Ctrl+Shift+S)}: enregistrer sous un autre nom ou emplacement.
   \item \textbf{Enregistrer comme modèle...} : enregistre le projet courant comme modèle utilisateur.
@@ -34,7 +34,7 @@ Le menu Fichier comporte sept éléments liés au projet :
 
 Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{yeban-app --open <path>}.
 
-\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau du modèle, Ouvrir/Restaurer, Enregistrer, Enregistrer sous, Enregistrer comme modèle et Renommer le projet}
+\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle et Renommer le projet}
 
 \subsection{Renommer le projet}
 
@@ -113,16 +113,16 @@ Pistes / clips / notes & Données d'arrangement \\
 Chaînes d'appareils & La séquence d'appareils de chaque piste \\
 DAG d'historique & La chaîne d'annulation, enregistrée avec le projet \\
 Matériaux utilisés & Réserve d'assets, adressée par empreinte de contenu \\
-Réglages du projet & Tempo / tonalité / signature rythmique / taux d'échantillonnage \\
+Réglages du projet & Tempo / tonalité / chiffrage de mesure / taux d'échantillonnage \\
 \hline
 \end{tabular}
 \end{table}
 
-\section{Modèles: Nouveau depuis le modèle, Enregistrer sous, Factory Directory}
+\section{Modèles : Nouveau à partir d'un modèle, Enregistrer comme modèle, répertoire d'usine}
 
-\subsection{Nouveau depuis le modèle}
+\subsection{Nouveau à partir d'un modèle}
 
-Fichier $\to$ Nouveau depuis Template... ouvre le sélecteur de gabarit, en énumérant deux types :
+Fichier $\to$ Nouveau à partir d'un modèle… ouvre le sélecteur de gabarit, en énumérant deux types :
 \textbf{modèles d'usine} (livré avec l'application) et \textbf{modèles d'utilisateur} (les
 vous avez sauvé). La sélection d'un projet crée un nouveau projet à partir de ce squelette.
 Le sélecteur regroupe les entrées par source, puis style, puis sous-style, et propose un
@@ -131,7 +131,7 @@ n'est replié ; une longue liste défile au lieu de perdre des entrées.
 
 \subsection{Enregistrer comme modèle}
 
-Fichier $\to$ Enregistrer sous modèle... ouvre une boîte de dialogue à trois champs à
+Fichier $\to$ Enregistrer comme modèle… ouvre une boîte de dialogue à trois champs à
 remplir : Style (catégorie de premier niveau), Sous-style (catégorie de deuxième niveau)
 et Nom du modèle. Les trois forment ensemble le chemin du modèle dans le répertoire des
 modèles d'utilisateur ; deux modèles ne se heurtent que si les trois correspondent. Si un
@@ -153,7 +153,7 @@ Les modèles utilisateur peuvent être renommés ou supprimés directement dans 
 \section{Projets récents et redressement}
 
 Seuls les projets ayant un emplacement sur disque entrent dans Projets récents ; les modèles et les projets de démonstration s'ouvrent comme copies sans nom et ne sont pas enregistrés. Les ouvrir par chemin (dans le sélectionneur de démarrage via « Projets récents » ou le sélecteur de fichiers, ou avec \texttt{--open} en ligne de commande) et les créer dans le menu Fichier en les écrivant sur disque (ou en les enregistrant) les enregistrent. Tu le trouves sous la
-onglet ``Projets récents'' du sélectionneur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir » du pied de page l'ouvre ; la liste
+onglet ``Projets récents'' du sélectionneur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir un projet » du pied de page l'ouvre ; la liste
 n'offre aucune entrée de suppression par enregistrement. Projets récents, langue
 et la mise en page partagent un magasin de paramètres locaux, donc changer la langue ou la mise en page ne
 repousser les projets récents.
@@ -161,11 +161,11 @@ repousser les projets récents.
 Détails de l'enregistrement automatique : le brouillon se trouve dans le même répertoire que le projet ; son nom est celui du projet avec la dernière extension remplacée par \texttt{yeban.autosave} (\texttt{song.yeban} $\to$ \texttt{song.yeban.autosave}), il n'y a qu'un seul fichier, réécrit à chaque fois, aucun \texttt{.bak} n'est créé et ce n'est pas un historique multiversion. Les brouillons sont écrits toutes les 60 secondes par défaut ; l'intervalle peut être modifié avec la variable d'environnement \texttt{YEBAN_AUTOSAVE_INTERVAL_SECS} (alias \texttt{YEBAN_AUTOSAVE_INTERVAL}), plage valide de 5 à 3600 secondes, valeurs hors plage ramenées à la borne la plus proche et valeurs illisibles repliées sur 60 secondes. À la réouverture d'un projet, l'application balaie le répertoire du projet et trie ce qu'elle trouve : les brouillons corrompus sont mis en quarantaine (\texttt{<name>.yeban.autosave.corrupt}, numérotés en cas de conflit) ; les brouillons périmés (le projet réel a été mis à jour depuis) sont supprimés ; les fichiers temporaires restants de ce projet ne sont supprimés qu'après une triple vérification (préfixe du nom de fichier de ce projet, forme d'identifiant plausible et date de modification d'au moins 60 secondes) ; les fichiers temporaires non confirmables et les fichiers appartenant à d'autres projets sont seulement signalés, jamais supprimés, et ne deviennent jamais des candidats à la récupération ; un brouillon identique octet par octet au projet enregistré est ignoré et n'est jamais listé ; un ancien fichier annexe \texttt{.recover} lisible et non périmé est aussi listé comme candidat ; un fichier illisible est conservé et seulement signalé ; un fichier périmé (le projet réel a été mis à jour depuis) est supprimé si possible — la suppression est tentée d'abord et réussit silencieusement, seul un échec de suppression est conservé et signalé comme « périmé et nettoyage échoué ». L'invite de récupération s'ouvre aussi quand il n'y a que des notifications et aucun brouillon récupérable. Dans le panneau, chaque brouillon a son propre bouton ``Restaurer le brouillon'' ; accepter l'ouvre comme une nouvelle session, laisse le projet d'origine intact et supprime le brouillon consommé aussitôt ; ``Abandonner et isoler le brouillon'' est un bouton unique qui met en quarantaine tous les candidats listés à la fois (sans les supprimer), et un candidat dont la mise en quarantaine échoue reste en place et continue de bloquer l'enregistrement automatique. Une session ouverte depuis un brouillon n'a pas d'emplacement de projet officiel, donc l'enregistrement automatique est suspendu jusqu'à ce que vous l'enregistriez comme un vrai projet ; quitter normalement ou enregistrer avec succès supprime le brouillon. Il n'y a qu'un seul brouillon par projet (\texttt{<name>.yeban.autosave}) ; chaque écriture toutes les 60 secondes écrase le même fichier ; il n'y a pas de sauvegarde tournante multi-version.
 Avant chaque écriture de l'enregistrement automatique, le minuteur franchit cinq portes de saut dans l'ordre ; si l'une d'elles s'applique, le pas est sauté et aucun brouillon n'est écrit. Aucun de ces sauts n'écrit de reçu de module : la porte d'enregistrement revient en silence, les portes « sans emplacement » et « récupération en attente » ne laissent qu'une ligne dans la barre d'état via l'indication d'état, et les portes de génération après enregistrement et d'empreinte renvoient SkippedUnchanged sans reçu — un saut silencieux délibéré, pas un échec : (1) protection d'enregistrement — aucun brouillon n'est écrit pendant un enregistrement ; (2) saut sans emplacement — sans emplacement actuel du projet (projet sans nom ou session restaurée depuis un brouillon), rien n'est écrit, et le minuteur ne revient jamais au chemin de démarrage ; (3) porte de génération après enregistrement (\texttt{autosave::note_saved}) — chaque enregistrement réussi incrémente la génération et supprime le brouillon, et quand le minuteur voit le changement de génération, il ne fait que relire la base au lieu de réécrire le contenu qui vient d'être enregistré comme brouillon ; (4) porte d'empreinte (\texttt{autosave::draft_needs_write}) — rien n'est écrit quand l'empreinte du projet n'a pas changé ou ne peut pas être calculée ; (5) porte de récupération en attente (\texttt{autosave::save_draft_unless_recovery_pending}) — quand le panneau de récupération contient un candidat non traité, tout le pas s'efface et les octets du candidat restent intacts.
 
-Ouvrir / restaurer le projet... est également utilisé pour la récupération: après avoir sélectionné un conteneur
+Ouvrir / Restaurer un projet… est également utilisé pour la récupération: après avoir sélectionné un conteneur
 
 fichier, l'application restaure la scène de l'historique DAG et le pool d'actifs enregistré dans elle.
 
-\section{Paramètres du projet : taux d'échantillonnage, tempo, signature temporelle}
+\section{Paramètres du projet : taux d'échantillonnage, tempo, chiffrage de mesure}
 
 Sur l'onglet ``Nouveau Projet'' du sélecteur de démarrage, vous pouvez définir quelques bases pour le
 projet vide; ils sont inscrits dans le nouveau projet:
@@ -173,32 +173,32 @@ projet vide; ils sont inscrits dans le nouveau projet:
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors gamme ou invalide est rejetée avec un message d'erreur (aucun nouveau projet n'est créé, l'erreur est écrite dans le reçu), et non ramenée silencieusement dans le domaine autorisé.
   \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$.
-  \item \textbf{Signature temporelle}: numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
+  \item \textbf{Chiffrage de mesure} : numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
   \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste de l'onglet « Nouveau Projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
-Ces conversions plus tard: la longueur de la barre vient de la signature de temps, et la
-grille de timecode depuis la signature du projet. Lorsqu'une signature temporelle est invalide,
+Ces conversions plus tard: la longueur de la barre vient du chiffrage de mesure, et la
+grille de timecode depuis le chiffrage de mesure du projet. Lorsqu'un chiffrage de mesure est invalide,
 l'application rapporte littéralement la raison (par exemple\ ``Signature temporelle invalide, impossible de calculer la longueur du clip'', localisé selon la langue de l'interface (le journal garde l'original chinois)) au lieu de remplacer discrètement un défaut.
 
-Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). La conversion du timecode dépend de la projection TimecodeGrid : lorsque la signature temporelle est invalide ou qu'il n'y a pas de projection, le timecode revient au texte en ticks et n'invente jamais une lecture en 4/4.
+Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link/MIDI Clock). La conversion du timecode dépend de la projection TimecodeGrid : lorsque le chiffrage de mesure est invalide ou qu'il n'y a pas de projection, le timecode revient au texte en ticks et n'invente jamais une lecture en 4/4.
 
-Après l'ouverture d'un projet, il y a deux moyens de modifier la signature temporelle : la lecture de la signature temporelle dans la barre de transport (cliquer pour modifier, saisir numérateur/dénominateur, par exemple 3/4 ; les barres de mesure se réorganisent selon la nouvelle signature tandis que les clips existants conservent leurs ticks) et MCP : \texttt{setTimeSignature} (signature temporelle de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte des signatures temporelles).
+Après l'ouverture d'un projet, il y a deux moyens de modifier le chiffrage de mesure : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier, saisir numérateur/dénominateur, par exemple 3/4 ; les barres de mesure se réorganisent selon le nouveau chiffrage tandis que les clips existants conservent leurs ticks) et MCP : \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte des chiffrages de mesure).
 
-\subsection{Changements de signature rythmique et limite du panorama}
+\subsection{Changements de chiffrage de mesure et limite du panorama}
 
-Un projet utilise la signature rythmique de niveau supérieur au tick 0 ; les points de
+Un projet utilise le chiffrage de mesure de niveau supérieur au tick 0 ; les points de
 \texttt{time\_signature\_map} au tick $>0$ changent la mesure à partir de ce tick. Les
 barres de mesure et le timecode lisent \texttt{BarGrid} segment par segment : après un
 passage de 4/4 à 3/4, la longueur de mesure et le timecode suivent la nouvelle mesure à
 partir de ce point. L'indicateur supérieur et l'étiquette de mesure du piano roll
-affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture de la signature temporelle dans la barre de transport (cliquer pour modifier --- la signature de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (signature de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet vide ; un projet non vide les rejette entièrement) et un import Logic. Un changement de mesure ne modifie pas la durée audio ni la
+affichent toujours la valeur supérieure ; les changements de mesure s'écrivent par quatre voies : la lecture du chiffrage de mesure dans la barre de transport (cliquer pour modifier --- le chiffrage de niveau supérieur change avec elle, et le point de changement tombe juste après la barre de mesure suivante après la mesure de la tête de lecture), les appels MCP \texttt{setTimeSignature} (chiffrage de mesure de niveau supérieur) et \texttt{setTimeSignaturePoint} (un point de la carte), un import MIDI (les points de mesure ne sont adoptés que dans un projet vide ; un projet non vide les rejette entièrement) et un import Logic. Un changement de mesure ne modifie pas la durée audio ni la
 longueur des clips, et ne déplace pas les notes ou clips existants. L'axe des temps du
 panorama utilise encore la mesure supérieure ; une carte non vide affiche un avis sur la lacune de mesure. C'est une limitation enregistrée, pas une panne.
 
 Les lectures de timecode sont à largeur fixe : 3 chiffres pour la mesure (dès 1), 2 pour le temps (dès 1) et 3 pour le tick dans le temps (dès 0), séparés par des points --- « 001.02.240 » désigne mesure 1, temps 2, tick 240. Un numéro de mesure de plus de trois chiffres est écrit en entier, sans troncature.
 
-D'où peut venir l'erreur de signature invalide : dans l'onglet Nouveau projet, la signature est un pas-à-pas --- le numérateur est borné à 1--32 et le dénominateur ne parcourt que 1, 2, 4, 8, 16 et 32 --- donc « invalid time signature, cannot compute clip length » ne peut pas être déclenchée par le flux de création lui-même. Elle vient de fichiers de projet modifiés à la main, d'écritures via une API externe ou de la création de clips, c'est-à-dire d'entrées autres que le formulaire de création.
+D'où peut venir l'erreur de chiffrage de mesure invalide : dans l'onglet Nouveau projet, le chiffrage de mesure est un pas-à-pas --- le numérateur est borné à 1--32 et le dénominateur ne parcourt que 1, 2, 4, 8, 16 et 32 --- donc « invalid time signature, cannot compute clip length » ne peut pas être déclenchée par le flux de création lui-même. Elle vient de fichiers de projet modifiés à la main, d'écritures via une API externe ou de la création de clips, c'est-à-dire d'entrées autres que le formulaire de création.
 
 \subsection{Carte de tempo et transport temps réel}
 
@@ -213,7 +213,7 @@ le temps entendu et le temps affiché restent alignés.
 
 Le taux d'échantillonnage du projet n'est pas celui de l'export. Dans la boîte d'export WAV de la GUI, le champ du taux d'échantillonnage suit le projet tant qu'il est vide ou vaut \texttt{auto} (\texttt{project.sample\_rate()}) ; une valeur en Hz concrète remplace le taux de cet export (avec rééchantillonnage s'il diffère). Ce remplacement ne concerne que cette sortie et n'est jamais réécrit dans le projet, donc le taux audio du projet reste inchangé. L'outil MCP \texttt{yeban\_render\_master} emploie un \texttt{sampleRate} explicite par la même voie.
 
-\screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, armature, signature temporelle et taux d'échantillonnage}
+\screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, armature, chiffrage de mesure et taux d'échantillonnage}
 
 \section{Thèmes et apparence}
 
@@ -231,13 +231,13 @@ Au démarrage, le thème est décidé dans cet ordre : l'argument de lancement \
 Ce qui n'existe pas, inutile de le chercher : pas de bascule sombre / clair en un clic — une palette claire est seulement enregistrée, on ne peut pas y passer à l'exécution — et pas de réglage de taille de police. Notez aussi que \texttt{--theme} choisit une palette d'exécution, un niveau différent du style Slint choisi à la compilation (fixé à la construction par \texttt{SLINT_STYLE}) ; l'un ne remplace pas l'autre.
 
 
-\section{Annuler, c'est versionner : la machine à remonter le temps}
+\section{Annuler, c'est versionner : la machine à remonter le temps des versions}
 
 Yeban n'a pas de fonction « historique des versions » à part : chaque modification est un commit, et annuler comme refaire ne font que déplacer le long de cette chaîne de commits.
 
 \begin{itemize}
   \item \textbf{Annuler} : Cmd/Ctrl+Z ; \textbf{Refaire} : Cmd/Ctrl+Shift+Z (sous Windows/Linux, Ctrl+Y refait aussi).
-  \item \textbf{Machine à remonter le temps (arbre d'annulation)}: Édition $\to$ Machine à remonter le temps (arbre d'annulation)…; Cmd/Ctrl+Shift+H l'ouvre également.
+  \item \textbf{Machine à remonter le temps des versions (Undo Tree)} : Édition $\to$ Machine à remonter le temps des versions (Undo Tree)…; Cmd/Ctrl+Shift+H l'ouvre également.
 \end{itemize}
 
 Quand il n'y a rien à annuler ni rien à refaire, les boutons \textbf{Annuler} et \textbf{Refaire} de la barre de transport s'assombrissent et ne sont pas cliquables : l'état actif utilise la couleur d'accent du thème, l'état inactif le ton atténué (\texttt{skin-text-dim}) ; l'action par défaut d'accessibilité est également bloquée, si bien qu'un lecteur d'écran ne la déclenche pas tant que le bouton est désactivé. L'état n'est pas deviné par l'interface : après chaque commit, l'hôte écrit les deux booléens « annulation possible » et « rétablissement possible » à partir de la lecture de la pile d'annulation, et les boutons ne suivent que ces valeurs. Les étiquettes de lecteur d'écran sont ``Annuler (Cmd/Ctrl+Z) et ``Refaire (Cmd/Ctrl+Shift+Z / Ctrl+Y).
@@ -302,7 +302,7 @@ Undo is versioning: Time Machine & \texttt{project-undo-tree} \\
 \paragraph{Ce que vous pourrez faire} Créer, ouvrir, enregistrer et réutiliser un projet, revenir à n'importe quelle version historique avec la machine Time, et expliquer \texttt{.yeban} porte-conteneurs.
 
 \begin{exercise}
-Créez un projet à partir d'un modèle, définissez le tempo à 96 BPM et la signature de temps 3/4; enregistrez-le, puis enregistrez-le en tant que modèle; effectuez plusieurs modifications, annulez Cmd/Ctrl+Z et sautez à la version la plus ancienne avec la Time Machine; enfin quittez, rouvrez à partir de Projets Récents dans le sélecteur de démarrage et vérifiez que les paramètres ont survécu.
+Créez un projet à partir d'un modèle, définissez le tempo à 96 BPM et le chiffrage de mesure 3/4; enregistrez-le, puis enregistrez-le en tant que modèle; effectuez plusieurs modifications, annulez Cmd/Ctrl+Z et sautez à la version la plus ancienne avec la Time Machine; enfin quittez, rouvrez à partir de Projets Récents dans le sélecteur de démarrage et vérifiez que les paramètres ont survécu.
 \end{exercise}
 
 \section*{Lectures complémentaires}
