@@ -894,40 +894,58 @@ fn inject_display_device_rack(
     insert_available: bool,
     insert_reason: &str,
 ) {
-    let names: Vec<String> = devices.iter().map(|row| row.name.clone()).collect();
-    let ids: Vec<String> = devices.iter().map(|row| row.device_id.clone()).collect();
-    let bypassed: Vec<bool> = devices.iter().map(|row| row.bypassed).collect();
-    let recognised: Vec<String> = devices.iter().map(|row| row.recognised.clone()).collect();
-    let curve_svgs: Vec<String> = devices.iter().map(|row| row.curve_svg.clone()).collect();
-    let live_notes: Vec<String> = devices.iter().map(|row| row.live_note.clone()).collect();
-    let latencies: Vec<String> = devices.iter().map(|row| row.latency.clone()).collect();
-    let unrecognised: Vec<String> = devices.iter().map(|row| row.unrecognised.clone()).collect();
     let params = crate::bridge::device_params_for_rows(devices);
     set_str_if_changed(ui.get_device_track_label(), label, |v| {
         ui.set_device_track_label(v)
     });
-    write_strings_if_changed(ui.get_device_names(), &names, |model| {
-        ui.set_device_names(model)
-    });
-    write_strings_if_changed(ui.get_device_ids(), &ids, |model| ui.set_device_ids(model));
-    write_slice_if_changed(ui.get_device_bypassed(), &bypassed, |model| {
-        ui.set_device_bypassed(model)
-    });
-    write_strings_if_changed(ui.get_device_recognised(), &recognised, |model| {
-        ui.set_device_recognised(model)
-    });
-    write_strings_if_changed(ui.get_device_curve_svgs(), &curve_svgs, |model| {
-        ui.set_device_curve_svgs(model)
-    });
-    write_strings_if_changed(ui.get_device_live_notes(), &live_notes, |model| {
-        ui.set_device_live_notes(model)
-    });
-    write_strings_if_changed(ui.get_device_latencies(), &latencies, |model| {
-        ui.set_device_latencies(model)
-    });
-    write_strings_if_changed(ui.get_device_unrecognised(), &unrecognised, |model| {
-        ui.set_device_unrecognised(model)
-    });
+    write_str_col_if_changed(
+        ui.get_device_names(),
+        devices,
+        |row| row.name.as_str(),
+        |model| ui.set_device_names(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_ids(),
+        devices,
+        |row| row.device_id.as_str(),
+        |model| ui.set_device_ids(model),
+    );
+    write_val_col_if_changed(
+        ui.get_device_bypassed(),
+        devices,
+        |row| row.bypassed,
+        |model| ui.set_device_bypassed(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_recognised(),
+        devices,
+        |row| row.recognised.as_str(),
+        |model| ui.set_device_recognised(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_curve_svgs(),
+        devices,
+        |row| row.curve_svg.as_str(),
+        |model| ui.set_device_curve_svgs(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_live_notes(),
+        devices,
+        |row| row.live_note.as_str(),
+        |model| ui.set_device_live_notes(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_latencies(),
+        devices,
+        |row| row.latency.as_str(),
+        |model| ui.set_device_latencies(model),
+    );
+    write_str_col_if_changed(
+        ui.get_device_unrecognised(),
+        devices,
+        |row| row.unrecognised.as_str(),
+        |model| ui.set_device_unrecognised(model),
+    );
     write_slice_if_changed(ui.get_device_params(), &params, |model| {
         ui.set_device_params(model)
     });
