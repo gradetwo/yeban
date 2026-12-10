@@ -33,9 +33,9 @@
   }
   \foreach \i in {0,2,...,12} {\node[below=2pt,font=\tiny,text=black!55] at (\i,0) {\i};}
   \draw[decorate,decoration={brace,amplitude=3pt}] (0,-0.35) -- (4,-0.35)
-    node[midway,below=4pt] {major third: 4};
+    node[midway,below=4pt] {장3도: 4};
   \draw[decorate,decoration={brace,amplitude=3pt}] (0,-1.05) -- (7,-1.05)
-    node[midway,below=4pt] {perfect fifth: 7};
+    node[midway,below=4pt] {완전5도: 7};
 \end{tikzpicture}
 
 \small 그림 3-1. C4에서 C5까지의 반음 자. 두 눈금마다 아래에 적힌 숫자는 반음 개수다. 도수는 양 끝을 포함해 세고, 성질은 같은 도수 안에서의 반음 수를 비교한다.
@@ -109,16 +109,16 @@
   \node[above] at (0,2.2) {C4};
   \node[above] at (3,2.2) {E4};
   \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (0,1.0) -- (3,1.0)
-    node[midway,below=3pt] {major third (4 semitones)};
+    node[midway,below=3pt] {장3도 (4반음)};
 
   \draw[->,thick] (3.6,1.6) -- (4.35,1.6);
-  \node[below=1pt,font=\tiny] at (3.98,1.45) {up an octave};
+  \node[below=1pt,font=\tiny] at (3.98,1.45) {한 옥타브 위로};
   \draw[thick] (5,2.2) -- (5,1.0);
   \draw[thick] (9,2.2) -- (9,1.0);
   \node[above] at (5,2.2) {E4};
   \node[above] at (9,2.2) {C5};
   \draw[decorate,decoration={brace,amplitude=3pt},yshift=-2pt] (5,1.0) -- (9,1.0)
-    node[midway,below=3pt] {minor sixth (8 semitones)};
+    node[midway,below=3pt] {단6도 (8반음)};
 \end{tikzpicture}
 
 \small 그림 3-2. C4--E4(장3도)를 자리바꿈하면 E4--C5(단6도)가 된다. 도수의 합은 3 + 6 = 9, 반음 수의 합은 4 + 8 = 12다.
@@ -158,7 +158,7 @@
 \begin{itemize}
   \item \textbf{Judy Garland, ``Over the Rainbow''}: 첫 단어 ``Some-where''를 상행 \textbf{완전8도(옥타브)} 도약으로 열어젖히며 수직 공간과 동경의 감정을 단숨에 펼친다.
   \item \textbf{John Williams, ``Jaws'' 테마}: 저음역의 단일 \textbf{단2도}(반음 1개)를 왕복하며 점점 가속해, 가장 좁은 음정이 가장 날카로운 긴장을 만들 수 있음을 보여 준다.
-  \item \textbf{John Williams, ``Star Wars'' 메인 테마}: 상행 \textbf{완전5도}(C$\rightarrow$G)로 출발해 단 두 음만으로 영웅적인 선명함을 세운다.
+  \item \textbf{John Williams, ``Star Wars'' 메인 테마}: 상행 \textbf{완전5도}(B\flatsym$\rightarrow$F; 이 장의 C 장조 틀에서는 C$\rightarrow$G로 표기)로 출발해 단 두 음만으로 영웅적인 선명함을 세운다.
 \end{itemize}
 
 \section{연습문제}
