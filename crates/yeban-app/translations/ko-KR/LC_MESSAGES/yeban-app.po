@@ -2806,8 +2806,8 @@ msgstr "초안 복원"
 msgid "放弃草稿并隔离"
 msgstr "초안을 버리고 격리"
 
-msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线"
-msgstr "클릭: 오토메이션 포인트 수정/추가 · Shift+클릭: 포인트 추가 · Ctrl+클릭: 커브 전환"
+msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
+msgstr "클릭: 오토메이션 포인트 수정/추가 · Shift+클릭: 포인트 추가 · Ctrl+클릭: 커브 전환 · Alt+클릭: 포인트 삭제"
 # T-FIX-983: zoom shortcut hints share one key spelling across Help/capsule/status bar.
 msgid "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"
 msgstr "가로 확대 (= 또는 Shift+Alt+휠) [= / Cmd/Ctrl+=]"

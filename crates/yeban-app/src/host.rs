@@ -4015,6 +4015,11 @@ pub fn wire_automation_lane_toggle_read(ui: &MainWindow, port: &Rc<UndoPort>) {
 }
 
 /// 连接自动化泳道「Alt+单击删除单个点」(T-FIX-1436 / ISS-MX0GK0ON-A65904)。
+///
+/// T-FIX-2015932：未命中不是“被模型拒绝”——根本没有可提交的 ops，`report_rejected`
+/// 的通用文案（“被模型拒绝了……再试一次”）既把句子拼坏（“此处没有可删除的点没有生效”），
+/// 又误导用户在同一个空位置重试。三条未命中分支改走 [`report_rejected_with_reason`]，
+/// 把具体原因直接放进 toast；只有真正提交失败那一条仍走 `report_rejected`。
 pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
@@ -4026,7 +4031,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
         move |click_x, click_y| {
             let ui = try_upgrade_ui!(weak);
             if !ui.get_automation_visible() {
-                report_rejected(&ui, "自动化点删除：泳道未显示");
+                report_rejected_with_reason(&ui, "自动化点删除", "泳道未显示");
                 return;
             }
             let scroll_x = ui.get_roll_scroll_x();
@@ -4034,7 +4039,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
                 let Some((lane_idx, _, _, _)) =
                     automation_lane_at_ui_or_project(&ui, project, click_y)
                 else {
-                    return Err(Some("自动化点删除：点击不在泳道带内"));
+                    return Err(Some("点击不在泳道带内"));
                 };
                 Ok(crate::bridge::delete_automation_point_ops(
                     project,
@@ -4049,13 +4054,13 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ops = match projected {
                 Ok(ops) => ops,
                 Err(Some(reason)) => {
-                    report_rejected(&ui, reason);
+                    report_rejected_with_reason(&ui, "自动化点删除", reason);
                     return;
                 }
                 Err(None) => return,
             };
             if ops.is_empty() {
-                report_rejected(&ui, "自动化点删除：此处没有可删除的点");
+                report_rejected_with_reason(&ui, "自动化点删除", "此处没有可删除的点");
                 return;
             }
             if port
