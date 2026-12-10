@@ -78,13 +78,13 @@ To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, fall
 
 \subsection{Track Grouping and Folding}
 
-Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation is a \textbf{display parent-child relation} only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (\texttt{crates/yeban-model/src/project.rs:1616}).
+Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation is a \textbf{display parent-child relation} only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (\texttt{crates/yeban-model/src/project.rs:1616}). ``Unaffected'' describes the parent-child relation itself, though: the folder-level \textbf{M} and \textbf{S} buttons in the track header are a different thing, and clicking one writes the target value to the folder and to every descendant track in the same undo batch, so a lit M on the parent silences the whole group (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs:1374}).
 
 The display parent lives in the track's \texttt{folder\_id} field (\texttt{project.rs:1616}); \texttt{None} means the track is not folded into any folder, i.e. it is a root track. Setting or clearing the parent uses the model operation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}): it writes only the \texttt{folder\_id} field and touches no audio-semantics field (\texttt{ops.rs:4193}). Each track has at most one parent, so the parent-child relations always form a forest.
 
 An illegal parent is rejected loudly and never saved silently: a missing parent reports \texttt{TrackNotFound}; a parent that is the track itself reports \texttt{FolderCycle}; walking up the parent chain back to the track itself (an indirect cycle) reports the same \texttt{FolderCycle} (precondition at \texttt{ops.rs:2195}; dangling check at \texttt{project.rs:2503-2506}, cycle check at \texttt{:2666}).
 
-The current version has interface entries for setting a parent: the track context menu offers folder operations (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), and the track header has a fold-toggle button (\texttt{track-<idx>-folder-toggle}) to collapse or expand a folder. This section documents both the model behaviour and the interface entries that have already landed.
+The current version has interface entries for setting a parent: the track context menu offers folder operations (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), and the track header has a fold-toggle button (\texttt{track-<idx>-folder-toggle}) to collapse or expand a folder. The collapsed state lives in \texttt{folder\_collapsed} (\texttt{project.rs:1619}) and is saved with the project; a missing key reads as expanded. This section documents both the model behaviour and the interface entries that have already landed.
 
 \section{Create, Move, Copy and Split Clips}
 
@@ -579,11 +579,15 @@ While a track is frozen, the model rejects \textbf{content changes}: adding,
 deleting, moving or changing the velocity of notes; creating, moving, trimming,
 splitting, merging or deleting clips; routing edges that touch the track; and
 deleting the track itself. The mixer switches \textbf{Mute and Solo} remain
-allowed, as does freezing and unfreezing. A rejected edit names the lock and tells
-you to unfreeze first.
+allowed, as does freezing and unfreezing. Read the other way round it is clearer:
+freezing locks content changes and the device-parameter, macro and MIDI CC
+automation targets, while track volume, pan, send gain, mute and solo stay
+adjustable (\texttt{crates/yeban-model/src/ops.rs:2689-2697}) --- which is why the
+fader of a frozen track is not greyed out in the mixer. A rejected edit names the
+lock and tells you to unfreeze first.
 
-The GUI has freeze and unfreeze entries: the menu item ``Freeze/Unfreeze Current
-Track'' and the FRZ button on the transport bar
+The GUI has freeze and unfreeze entries: the menu item ``Freeze / unfreeze current
+track'' and the FRZ button on the transport bar
 (\texttt{workspace-freeze-track-button}); both toggle the freeze state of the
 currently selected track. A project containing \texttt{frozen:true} opens
 normally and can also be unfrozen from the interface. The MCP tools
