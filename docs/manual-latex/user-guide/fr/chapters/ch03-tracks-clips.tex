@@ -227,7 +227,7 @@ en dB, puis convertit en gain linéaire. L'étiquette de la timeline affiche le 
 Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Sélectionnez le clip et appuyez sur \texttt{Cmd+M} (\texttt{Ctrl+M} sous Windows/Linux) pour basculer le muet.
+\item Sélectionnez le clip et appuyez sur \texttt{Cmd/Ctrl+M} pour basculer le muet.
 \item Un clip muet ne se distingue que par l'étiquette de gain \texttt{Muted} (\texttt{crates/yeban-app/src/bridge.rs:8529}) : le nom ne reçoit aucun suffixe et l'en-tête n'a pas de fond propre au muet ; l'annulation retire l'étiquette.
 \item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
 \end{itemize}

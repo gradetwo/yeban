@@ -252,7 +252,7 @@ clip shows Muted, and a MIDI clip shows no dB value at all.
 Clip mute acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Select a clip and press \texttt{Cmd+M} (\texttt{Ctrl+M} on Windows/Linux) to toggle mute.
+\item Select a clip and press \texttt{Cmd/Ctrl+M} to toggle mute.
 \item The clip header shows no mute mark: no mute suffix on the name and no mute-specific background. The only visible sign of a muted clip is the gain label, which reads \texttt{Muted} (it hides automatically when the block is narrower than 110 px).
 \item Clip mute is a project field (\texttt{ClipPlacement::muted}) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.
 \end{itemize}

@@ -253,7 +253,7 @@ und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (
 Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Clip auswählen und \texttt{Cmd+M} (\texttt{Ctrl+M} unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen.
+\item Clip auswählen und \texttt{Cmd/Ctrl+M} drücken, um stummzuschalten bzw. wieder hörbar zu machen.
 Ein stummer Clip hat keine eigene Markierung: Der Name erhält kein Suffix, und es gibt keinen stummspezifischen Hintergrund; das einzige sichtbare Zeichen ist das Gain-Label, das \texttt{Muted} liest (unter 110 px Blockbreite automatisch verborgen); Rückgängig entfernt das Label.
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}

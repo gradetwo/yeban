@@ -223,7 +223,7 @@ F6 回到 Arrangement（线性编曲）视图。
 片段静音只作用于\textbf{单个片段}，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。
 
 \begin{itemize}[leftmargin=1.5em]
-\item 选中片段后按 \texttt{Cmd+M}（Windows/Linux 为 \texttt{Ctrl+M}）切换静音。
+\item 选中片段后按 \texttt{Cmd/Ctrl+M} 切换静音。
 \item 静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 \texttt{Muted}，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs:8529）；撤销后标签随之消失。
 \item 片段静音是工程字段（\texttt{ClipPlacement::muted}），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。
 \end{itemize}
