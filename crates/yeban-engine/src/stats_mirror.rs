@@ -203,6 +203,11 @@ pub struct EngineStatsMirror {
     input_monitor_stale_frames_discarded: AtomicU64,
     release_thread_is_main: AtomicBool,
     foreign_drains: AtomicU64,
+    parallel_worker_count: AtomicU32,
+    parallel_waves_dispatched: AtomicU64,
+    dfd_active_slots: AtomicU32,
+    dfd_underruns: AtomicU64,
+    dfd_frames_streamed: AtomicU64,
 }
 
 impl EngineStatsMirror {
@@ -313,6 +318,11 @@ impl EngineStatsMirror {
             input_monitor_stale_frames_discarded: AtomicU64::new(0),
             release_thread_is_main: AtomicBool::new(true),
             foreign_drains: AtomicU64::new(0),
+            parallel_worker_count: AtomicU32::new(0),
+            parallel_waves_dispatched: AtomicU64::new(0),
+            dfd_active_slots: AtomicU32::new(0),
+            dfd_underruns: AtomicU64::new(0),
+            dfd_frames_streamed: AtomicU64::new(0),
         }
     }
 
@@ -529,6 +539,16 @@ impl EngineStatsMirror {
             .store(stats.release_thread_is_main, Ordering::Relaxed);
         self.foreign_drains
             .store(stats.foreign_drains, Ordering::Relaxed);
+        self.parallel_worker_count
+            .store(stats.parallel_worker_count, Ordering::Relaxed);
+        self.parallel_waves_dispatched
+            .store(stats.parallel_waves_dispatched, Ordering::Relaxed);
+        self.dfd_active_slots
+            .store(stats.dfd_active_slots, Ordering::Relaxed);
+        self.dfd_underruns
+            .store(stats.dfd_underruns, Ordering::Relaxed);
+        self.dfd_frames_streamed
+            .store(stats.dfd_frames_streamed, Ordering::Relaxed);
     }
 
     /// 读出一份 [`EngineStats`]（任意线程；零分配零锁零 I/O）。
@@ -665,6 +685,11 @@ impl EngineStatsMirror {
                 .load(Ordering::Relaxed),
             release_thread_is_main: self.release_thread_is_main.load(Ordering::Relaxed),
             foreign_drains: self.foreign_drains.load(Ordering::Relaxed),
+            parallel_worker_count: self.parallel_worker_count.load(Ordering::Relaxed),
+            parallel_waves_dispatched: self.parallel_waves_dispatched.load(Ordering::Relaxed),
+            dfd_active_slots: self.dfd_active_slots.load(Ordering::Relaxed),
+            dfd_underruns: self.dfd_underruns.load(Ordering::Relaxed),
+            dfd_frames_streamed: self.dfd_frames_streamed.load(Ordering::Relaxed),
         }
     }
 }

@@ -429,3 +429,70 @@ mod tests {
         assert!(body.contains("copy_from_slice"), "必须走预分配平面拷贝");
     }
 }
+
+/// 提取工程中全部可实时执行的 VST3 效果器规格列表（多槽并行挂载用，纯内存计算）。
+pub fn all_vst3_effect_specs(project: &YebanProjectV1) -> Result<Vec<Vst3EffectSpec>, String> {
+    let mut out = Vec::new();
+    for (track, path, class, state_bytes) in all_vst3_effects(project) {
+        let state = if state_bytes.is_empty() {
+            None
+        } else {
+            Some(
+                PluginState::decode(&state_bytes)
+                    .map_err(|error| format!("VST3 插件状态解码失败（{path}）：{error}"))?,
+            )
+        };
+        let key = format!(
+            "{path}|{}|{}",
+            class.as_deref().unwrap_or(""),
+            state
+                .as_ref()
+                .map_or(0, |state| state.processor.len() + state.controller.len())
+        );
+        out.push(Vst3EffectSpec {
+            track,
+            key,
+            path,
+            class,
+            state_bytes,
+        });
+    }
+    Ok(out)
+}
+
+/// 装载并激活工程中全部 VST3 效果器；命中 `cached` 时 O(1) 复用，失败返回响亮错误。
+pub fn arm_all_vst3_effects(
+    project: &YebanProjectV1,
+    mut snapshot: yeban_engine::snapshot::EngineSnapshot,
+    cached: &[LiveVst3],
+) -> Result<(yeban_engine::snapshot::EngineSnapshot, Vec<LiveVst3>), String> {
+    let specs = all_vst3_effect_specs(project)?;
+    let mut armed = Vec::with_capacity(specs.len());
+    let mut used = vec![false; cached.len()];
+    for spec in specs {
+        if let Some((idx, (_, slot, monitor, latency))) = cached
+            .iter()
+            .enumerate()
+            .find(|(i, (k, s, _, _))| !used[*i] && k == &spec.key && s.track() == spec.track)
+        {
+            used[idx] = true;
+            snapshot = snapshot
+                .with_additional_external_effect_slot_and_latency(
+                    Arc::clone(slot),
+                    DEFAULT_BLOCK_FRAMES as u32,
+                )
+                .map_err(|error| format!("VST3 实时 PDC 重算失败（{}）：{error}", spec.path))?;
+            armed.push((spec.key, Arc::clone(slot), Arc::clone(monitor), *latency));
+            continue;
+        }
+        let (key, slot, monitor, latency) = load_vst3_effect(&spec, snapshot.sample_rate())?;
+        snapshot = snapshot
+            .with_additional_external_effect_slot_and_latency(
+                Arc::clone(&slot),
+                DEFAULT_BLOCK_FRAMES as u32,
+            )
+            .map_err(|error| format!("VST3 实时 PDC 重算失败（{}）：{error}", spec.path))?;
+        armed.push((key, slot, monitor, latency));
+    }
+    Ok((snapshot, armed))
+}

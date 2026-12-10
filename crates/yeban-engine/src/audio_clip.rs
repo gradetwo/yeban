@@ -546,7 +546,7 @@ pub fn project_audio_clips_with_tempo(
                         transform.stretch_ratio,
                     ));
                     let gain = track_gain(*gain_db) * track_gain_scale;
-                    let send_gain = track_gain(mix.send_db);
+                    let send_gain = if mix.send_db <= -60.0 { 0.0 } else { track_gain(mix.send_db) };
                     let source_start_raw =
                         base_source.saturating_add(seg_start.saturating_sub(placement_start));
                     let source_offset =
@@ -576,11 +576,6 @@ pub fn project_audio_clips_with_tempo(
             };
             let transform = entry.content.audio_transform().unwrap_or_default();
             let mix = entry.content.audio_mix().unwrap_or_default();
-            if !transform.is_identity() && placement.loop_repeat().is_some() {
-                placements = placements.saturating_add(1);
-                dropped_spans = dropped_spans.saturating_add(1);
-                continue;
-            }
             let Some(start) = timebase.sample_at(placement.start_tick) else {
                 continue;
             };
@@ -596,7 +591,7 @@ pub fn project_audio_clips_with_tempo(
                 transform.stretch_ratio,
             ));
             let gain = track_gain(*gain_db) * track_gain_scale;
-            let send_gain = track_gain(mix.send_db);
+            let send_gain = if mix.send_db <= -60.0 { 0.0 } else { track_gain(mix.send_db) };
             let pan = mix.pan;
             let source_start_raw = placement.source_start_samples.unwrap_or(0);
             let source_start = scale_frames(source_start_raw, transform.stretch_ratio);
@@ -658,24 +653,39 @@ pub fn project_audio_clips_with_tempo(
                                 .saturating_add(placement.duration_ticks),
                         )
                         .unwrap_or(end);
-                    if period == 0 {
+                    let scaled_period = scale_frames(period, transform.stretch_ratio);
+                    if period == 0 || scaled_period == 0 {
                         push(&mut spans, start, end, source_start, source_start_raw);
                     } else {
-                        if region_start > start {
-                            push(&mut spans, start, region_start, source_start, source_start_raw);
+                        let pre_raw = region_start.saturating_sub(start);
+                        let scaled_region_start =
+                            start.saturating_add(scale_frames(pre_raw, transform.stretch_ratio));
+                        let scaled_base_end = start.saturating_add(scale_frames(
+                            base_end.saturating_sub(start),
+                            transform.stretch_ratio,
+                        ));
+                        if scaled_region_start > start {
+                            push(
+                                &mut spans,
+                                start,
+                                scaled_region_start,
+                                source_start,
+                                source_start_raw,
+                            );
                         }
+                        let raw_offset = source_start_raw.saturating_add(pre_raw);
                         let source_offset =
-                            source_start.saturating_add(region_start.saturating_sub(start));
-                        let raw_offset =
-                            source_start_raw.saturating_add(region_start.saturating_sub(start));
+                            scale_frames(raw_offset, transform.stretch_ratio);
                         let mut iteration = 0u64;
                         loop {
-                            let span_start =
-                                region_start.saturating_add(iteration.saturating_mul(period));
-                            if span_start >= base_end || iteration >= repeat.iterations {
+                            let span_start = scaled_region_start
+                                .saturating_add(iteration.saturating_mul(scaled_period));
+                            if span_start >= scaled_base_end || iteration >= repeat.iterations {
                                 break;
                             }
-                            let span_end = span_start.saturating_add(period).min(base_end);
+                            let span_end = span_start
+                                .saturating_add(scaled_period)
+                                .min(scaled_base_end);
                             push(&mut spans, span_start, span_end, source_offset, raw_offset);
                             iteration = iteration.saturating_add(1);
                         }
