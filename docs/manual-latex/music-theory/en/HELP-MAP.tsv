@@ -1,0 +1,88 @@
+chapter	section	anchor
+01	Four dimensions of a sound	music-theory-sound-dimensions
+01	Note names and the piano keyboard	music-theory-note-names-keyboard
+01	Octave and semitone	music-theory-octave-semitone
+01	Scientific pitch notation and MIDI	music-theory-scientific-pitch-midi
+01	Twelve-tone equal temperament	music-theory-equal-temperament
+01	Note names, solfège, and numbered notation	music-theory-solfege-numbered-notation
+01	How to do it in Yeban	music-theory-piano-roll-pitch
+01	Exercises	music-theory-ch1-practice
+02	Pulse, beat, and tempo	music-theory-pulse-beat-tempo
+02	Time signature: beats per bar and the beat unit	music-theory-time-signature
+02	Note values: from whole note to sixteenth	music-theory-note-values
+02	Rests, weak positions, and pickups	music-theory-rests-weak-beats
+02	Syncopation and backbeat	music-theory-syncopation-backbeat
+02	Tempo, groove, and style	music-theory-groove-tempo
+02	How to do it in Yeban	music-theory-timeline-grid
+02	Exercises	music-theory-ch2-practice
+03	Semitone: the distance unit of intervals	music-theory-semitone-distance
+03	Counting the quantity and fixing the quality	music-theory-interval-quantity-quality
+03	Consonance and dissonance	music-theory-consonance-dissonance
+03	Inversion and enharmonic spelling	music-theory-inversion-enharmonic
+03	Hearing and singing intervals	music-theory-interval-ear-training
+03	How to do it in Yeban	music-theory-piano-roll-intervals
+03	Exercises	music-theory-ch3-practice
+04	Scales: semitones arranged as a hierarchy	music-theory-scale-degrees
+04	The major scale	music-theory-major-scale
+04	Minor scales: natural, harmonic, melodic	music-theory-minor-scales
+04	Key signatures and the circle of fifths	music-theory-key-signature-circle
+04	Relative keys	music-theory-relative-keys
+04	The pentatonic scale	music-theory-pentatonic
+04	Common modes	music-theory-modes
+04	How to do it in Yeban	music-theory-piano-roll-scales
+04	Exercises	music-theory-ch4-practice
+05	Chords and roots	music-theory-chord-root
+05	The four triads	music-theory-triads
+05	Seventh chords	music-theory-sevenths
+05	Inversions and the bass	music-theory-chord-inversion
+05	Chord symbols: from letters to Roman numerals	music-theory-chord-symbols
+05	Common progressions	music-theory-progressions
+05	Voice leading and low register	music-theory-voice-leading-chords
+05	How to do it in Yeban	music-theory-piano-roll-chords
+05	Exercises	music-theory-ch5-practice
+06	Functional harmony: three roles, not three labels	music-theory-harmonic-function
+06	Cadences: punctuation at the end of a phrase	music-theory-cadences
+06	Borrowed and secondary dominants	music-theory-borrowed-secondary
+06	Modulation: moving the centre	music-theory-modulation
+06	Common progressions: functions as loops	music-theory-functional-progressions
+06	Bass and voicing	music-theory-bass-voicing
+06	How to do it in Yeban	music-theory-piano-roll-progressions
+06	Exercises	music-theory-ch6-practice
+07	Motive: the smallest memorable unit	music-theory-motive
+07	Phrase and question–answer: how four bars hold together	music-theory-phrase
+07	Repetition, sequence, and variation	music-theory-sequence
+07	Melody and harmony	music-theory-melody-harmony
+07	Rhythmic motive	music-theory-rhythm-motive
+07	How to do it in Yeban	music-theory-piano-roll-melody
+07	Exercises	music-theory-ch7-practice
+08	Form: dividing time into memorable levels	music-theory-form
+08	Repetition and variation: four basic tools	music-theory-repetition-variation
+08	Common form one: AABA	music-theory-aaba
+08	Common form two: verse–chorus	music-theory-verse-chorus
+08	Transitions: giving the next section a reason to start	music-theory-transition
+08	How to do it in Yeban	music-theory-arrangement-structure
+08	Exercises	music-theory-ch8-practice
+09	The staff: lines and spaces are not decoration	music-theory-staff
+09	Notes, rests, and durations	music-theory-staff-note-values
+09	Key signatures, dynamics, and expression	music-theory-dynamics
+09	Why jianpu and TAB exist	music-theory-jianpu-tab
+09	Translating a score into the piano roll	music-theory-piano-roll-notation
+09	Exercises	music-theory-ch9-practice
+10	Pentatonic and blues scales	music-theory-blues-scale
+10	Twelve-bar blues	music-theory-12-bar-blues
+10	Modal character tones	music-theory-modal-character
+10	Modal chord foundations	music-theory-modal-vamp
+10	How to do it in Yeban	music-theory-blues-riff
+10	Exercises	music-theory-ch10-practice
+11	Seventh chord qualities	music-theory-seventh-chords
+11	Voice-leading rules	music-theory-voice-leading
+11	Inversions and the bass line	music-theory-inversions-bass
+11	Reharmonisation: three routes	music-theory-reharmonisation
+11	How to do it in Yeban	music-theory-reharmonise-eight-bars
+11	Exercises	music-theory-ch11-practice
+12	6/8 and hemiola	music-theory-compound-meter
+12	Accents and 3:2	music-theory-groove-hemiola
+12	Phrase and motive	music-theory-phrase-motif
+12	Section functions	music-theory-section-function
+12	How to do it in Yeban	music-theory-motif-variations
+12	Exercises	music-theory-ch12-practice
