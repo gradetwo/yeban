@@ -6,7 +6,8 @@
 Yeban's "drum machine" has two entries: a \textbf{generation path} (pick a style, generate a new clip) and a \textbf{16-step grid editor} (edit an existing drum pattern). On the generation path you choose a style, set complexity/intensity/swing/bars/seed, and it generates an editable MIDI drum pattern, installing the kit and effect chain along the way. There are two timbre routes: the acoustic family binds an SFZ sampled kit, and the electronic family installs a built-in synth drum machine. This chapter first explains drum timbre and step sequencing, then what Yeban can actually do and what it cannot.
 
 \begin{itemize}
-  \item \textbf{T-FIX-2005552 correction}: there are \textbf{26} factory styles (not the old 14), registered in \texttt{FACTORY\_SOURCES}. The family table lists all 26; the 12 newer styles are anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage and tech-house.
+  \item \textbf{Factory styles}: Yeban ships with \textbf{26} factory styles (7 acoustic + 19 electronic), listed in full in Table~\ref{tab:drum-families}.
+  \item \textbf{Per-lane real-time inserts and PDC}: each drum lane supports its own real-time effect insert pool and per-lane delay compensation (up to 2048 frames), so adding effects to one drum piece does not skew kit phase alignment.
   \item Landing rule: GUI/TUI drum generation \textbf{always creates a new drum track} (project BPM preserved, no SetTempo in the batch). "Selected MIDI track receives the result" is obsolete; only MCP with an explicit \texttt{trackId} lands on an existing MIDI track.
   \item Under the style list the dialog has a row of \textbf{loop-role buttons} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) deciding which loop phrase is generated.
 \end{itemize}

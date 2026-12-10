@@ -54,9 +54,28 @@ A rap lead vocal must stay intelligible, rhythmic and close to the listener with
   \item \textbf{Ad-lib contrast}: Keep the lead vocal centred and mostly dry; pan ad-libs left/right, narrow their bandwidth, and send them to Yeban's \textbf{ping-pong delay} or \textbf{Freeverb} for wide call-and-response depth.
 \end{enumerate}
 
-\section{Bus soft clipping and loudness translation}
+\section{Bus soft clipping, parallel drums, and loudness translation}
 
-Sharp hip-hop drum transients can trigger heavy limiter pumping if left unchecked. Placing light \textbf{soft clipping} (trimming 1--2 dB of stray peaks) before final loudness verification on Yeban's master bus preserves punch while keeping export loudness competitive and mono-safe.
+Sharp hip-hop drum transients can trigger heavy limiter pumping if left unchecked. A reliable production workflow combines parallel drum reinforcement, light master-bus soft clipping (trimming 1--2 dB of stray peaks), and measured loudness normalization:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.26\linewidth}p{0.48\linewidth}@{}}
+\toprule
+Track / bus & Yeban device \& parameters & Starting point and goal \\
+\midrule
+808 sub track & Channel strip \texttt{mono\_below\_hz} + tape \texttt{tape\_drive} / \texttt{tape\_asym} & Set \texttt{mono\_below\_hz=120} to lock sub energy dead-centre; \texttt{tape\_drive=0.25}, \texttt{tape\_mix=0.4}, \texttt{tape\_asym=0.2} adds 150--400 Hz even harmonics so the 808 translates on phone speakers. \\
+Lead vocal & Noise gate \texttt{gate.threshold\_db} + 4-band EQ + compressor & Gate around $-48$ to $-42$ dB to clean between-line room noise; high-pass at 90 Hz; compress at 4:1, 8 ms attack, 70 ms release for 4--6 dB gain reduction. \\
+Parallel drum return & Aux return + compressor (or transient shaper) & Send kick and snare post-fader into an aux return compressed at 8:1, 10 ms attack, 50 ms release; raise return from $-20$ dB until the kit thickens without dulling transients. \\
+Master bus & Soft clipper \texttt{clipper\_*} + CLI/MCP loudness target & Clip 1--2 dB of isolated peaks with \texttt{clipper\_ceiling\_db=-1}, \texttt{clipper\_knee\_db=3}, \texttt{clipper\_oversample=4}; export with \texttt{--loudness-target -9} to \texttt{-11} LUFS (or \texttt{-14} LUFS for streaming) and \texttt{--true-peak-ceiling -1} dBTP. \\
+\bottomrule
+\end{tabular}
+\caption{Yeban starting parameters for hip-hop and rap mixing}
+\label{tab:hiphop-yeban-params}
+\end{table}
+
+Before exporting, toggle MONO in the Control Room (F4) to confirm kick/808 phase and lead-vocal presence stay solid; on the CLI you can combine \texttt{--mastering-clipper}, \texttt{--loudness-target}, and \texttt{--true-peak-ceiling} and verify the measured loudness and true-peak readings in the export receipt.
 
 \section{Reference tracks and mixing-engineer tips}
 

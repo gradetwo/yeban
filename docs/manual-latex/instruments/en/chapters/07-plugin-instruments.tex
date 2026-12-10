@@ -3,7 +3,7 @@
 
 \classquote{它山之石，可以攻玉。}{《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"}{third-party plugin instruments bring outside sound sources in — but first understand the boundaries of scanning, loading, and offline rendering.}[Stones from another hill can polish jade.]
 
-A plugin instrument brings a third-party sound source into Yeban: you scan local VST3 and CLAP plugins, choose an instrument class, load it onto the current MIDI track, and the project gains an "external instrument" device. It is not the same implementation as the built-in synth or SFZ sampler: its parameters are not on Yeban's device card; VST3 instruments do not run in real time and sound only in offline export/full-song preview, while a CLAP effect may run live as described below. This chapter follows that real path and does not turn "it can scan" into "it can play live".
+A plugin instrument brings a third-party sound source into Yeban: you scan local VST3 and CLAP plugins, choose an instrument class, load it onto the current MIDI track, and the project gains an "external instrument" device. It is not the same implementation as the built-in synth or SFZ sampler: internal plugin parameters are not mapped onto Yeban's standard device-card knobs. The current build supports live real-time execution for VST3 instruments, VST3 effects, and CLAP effects—including VST3 MIDI CC routing via \texttt{IMidiMapping} and \texttt{IParameterChanges}—while offline export and full-song preview run VST3 in out-of-process isolation. This chapter covers the complete scan, load, real-time, and offline contract.
 
 \section{Supported scope}
 
@@ -14,9 +14,9 @@ A plugin instrument brings a third-party sound source into Yeban: you scan local
 \hline
 Format & Scan & Load & Execution \\
 \hline
-VST3 instrument & Yes & Yes, as \texttt{ExternalInstrument} & Not in real time; offline export/full-song preview runs the first one \\
-VST3 effect & Yes & Yes, as \texttt{ExternalEffect} & Offline GUI: every non-bypassed bound effect runs in device order; MCP legacy path still first-effect wins \\
-CLAP & Yes & Yes, as \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI second format; a live CLAP effect runs first per track; VST3 stays registration-only \\
+VST3 instrument & Yes & Yes, as \texttt{ExternalInstrument} & Live real-time execution with MIDI CC routing; offline export/preview runs the first bound instrument in out-of-process isolation \\
+VST3 effect & Yes & Yes, as \texttt{ExternalEffect} & Live real-time execution; offline GUI chains every non-bypassed bound effect in device order \\
+CLAP & Yes & Yes, as \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI second format; a live CLAP effect runs first per track \\
 AU / Audio Unit & Not provided & Not provided & Panel lists VST3 + CLAP; AU is not provided \\
 \hline
 \end{tabular}
@@ -65,16 +65,18 @@ VST3 loading is not "put a file path into the project"; it passes three gates:
 
 Only then does validation loading run: the host opens the module, activates the class (or the first instrument class when no class is named), and returns the original error on failure — never falling back to a default plugin. CLAP takes a separate gate: the path must end in \texttt{.clap}, exist as a regular file and canonicalize; it is not checked against VST3 roots. On success the project gets an \texttt{ExternalInstrument} device:
 
-- device name = plugin instance name;
-- \texttt{latency\_samples} = latency reported by the plugin, included in track PDC;
-- \texttt{plugin} binding = path, class name, and a state snapshot taken at load time;
-- \texttt{params} empty — Yeban does not map plugin parameters into its own DeviceParams.
+\begin{itemize}
+  \item device name = plugin instance name;
+  \item \texttt{latency\_samples} = latency reported by the plugin, included in track PDC;
+  \item \texttt{plugin} binding = path, class name, and a state snapshot taken at load time;
+  \item \texttt{params} empty — Yeban does not map plugin parameters into its own DeviceParams.
+\end{itemize}
 
 The state snapshot is captured at load: processor state and controller blob are encoded into the binding. A failed capture rejects the load loudly; Yeban never saves an empty state and never reopens at the plugin default. A corrupt state during render fails loudly instead of silently rendering defaults.
 
-\section{Execution: VST3 not live, only export}
+\section{Execution: real-time playback and isolated offline export}
 
-This is the chapter's most important boundary: \textbf{VST3 loading only registers; real-time playback does not execute VST3}. The one exception is a CLAP effect: the GUI loads and activates the first one per track on the control thread, and the engine executes it live. The real-time engine has no lock-free VST3 instance lifecycle; if a track has only an external VST3 instrument and no built-in source parameters, real-time monitoring plays the default poly synth, not the plugin — do not judge the plugin by live monitoring.
+The current build supports \textbf{real-time execution for VST3 instruments, VST3 effects, and CLAP effects}: after loading, the control thread arms and activates the live slot so notes and MIDI CC automation (routed through VST3 \texttt{IMidiMapping} and \texttt{IParameterChanges}) drive the plugin directly. If an external plugin fails to load or is bypassed, the real-time path reports the status loudly or falls back only according to remaining active track devices rather than pretending the plugin is sounding.
 
 Offline export and full-song preview do execute the plugin chain: the first non-bypassed, bound external instrument on the track wins over the engine synth and sampler binding; every non-bypassed bound external effect then runs in device order. A second bound instrument and unbound devices do not silently take over — they go into the render receipt as "第二台绑定设备，首台胜出" (second bound device, first wins) or "未绑定插件" (unbound plugin). A bound device that fails to load makes rendering fail loudly, without falling back to a built-in source.
 
@@ -84,7 +86,7 @@ Offline export and full-song preview do execute the plugin chain: the first non-
   \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {usable row\\pick instrument};
   \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {path gate\\validate load};
   \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\binding + latency + state};
-  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {real time: not executed\\built-in source plays};
+  \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {real time\\VST3/CLAP armed live};
   \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {offline export/full preview\\all effects in order};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
@@ -117,7 +119,7 @@ A plugin you do not want can be disabled from the panel: toggle the selected row
 \section{Boundaries and risks}
 
 \begin{itemize}
-  \item \textbf{No real-time VST3 execution.} VST3 plugins run only in offline export/full-song preview; real-time monitoring plays a built-in source, possibly the default poly synth. The exception is a CLAP effect, which runs first per track live.
+  \item \textbf{Real-time vs. offline isolation.} Live VST3 and CLAP instances run armed in-process during real-time playback (with MIDI CC routing), whereas offline VST3 export and full-song preview execute in an isolated child process.
   \item \textbf{No resident plugin editor (inside the GUI).} The panel only scans, loads, and snapshots state; the plugin's own GUI does not appear, and Yeban has no parameter mapping. You cannot "open the plugin and tweak it" after loading. On macOS, the command line can open a modal editor with \texttt{--open-plugin-editor <plugin path>} (the plugin's real VST3 GUI; macOS only in phase one); on other platforms the flag fails loudly. A plugin window resizes only when the plugin requests it and the host accepts it; you cannot resize it by hand.
   \item \textbf{State captured only at load.} Internal plugin changes after loading are not written back automatically; reload or wait for a later editor.
   \item \textbf{Isolation is live for offline VST3 render, not for scan.} Offline VST3 export/full-song preview runs in a child process: audio buffers travel through shared memory, control through stdin/stdout, and a watchdog kills a hung/crashed child; there is no silent fallback to the in-process host. Scanning and GUI validation loading still run in-process. CLAP GUI instances stay in-process. A bad plugin during scan can still affect the application process; do not treat the whole app as a sandbox.
@@ -139,7 +141,7 @@ Section & Help anchor \\
 Supported scope & \texttt{plugin-formats} \\
 Entry and scanning & \texttt{plugin-scan} \\
 Load contract & \texttt{plugin-load-contract} \\
-Execution: VST3 not live, only export & \texttt{plugin-execution} \\
+Execution: real-time playback and isolated offline export & \texttt{plugin-execution} \\
 Using the panel & \texttt{plugin-workflow} \\
 ARA is not a plugin instrument & \texttt{plugin-ara-boundary} \\
 Boundaries and risks & \texttt{plugin-limits} \\

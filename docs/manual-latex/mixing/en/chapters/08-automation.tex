@@ -356,7 +356,7 @@ Target & Live monitoring & Offline export \\
 \texttt{SendGain} & applies when the edge carries audio & sidechain or missing edges do not apply; bus- or non-renderable-source edges apply only in export \\
 \texttt{DeviceParam} & only \texttt{output\_gain\_db} on the channel-strip source applies & insert-chain scalar parameters apply; unknown names do not \\
 \texttt{Macro} & does not apply & applies when the conditions hold: the macro exists, has at least one mapping, and every mapping target lands \\
-\texttt{MidiCc} & does not apply & applies \\
+\texttt{MidiCc} & applies to armed live VST3 plugins and built-in controller routing & applies \\
 \hline
 \end{tabular}
 \caption{Where automation lands in monitoring and export}

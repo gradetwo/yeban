@@ -79,7 +79,7 @@ Boundaries: Yeban currently has no sixteen-pad MPC screen and no MPC swing knob.
 
 \section{Supported files and fallbacks}
 
-Yeban dispatches samples by suffix: \texttt{.wav}/\texttt{.wave} go through PCM/float WAV decoding; other common formats (FLAC, OGG, and so on) go through the general decoder. Both legs preserve channels, and samples with more than two channels are explicitly rejected rather than silently folded to mono.
+Yeban dispatches samples by suffix: \texttt{.wav}/\texttt{.wave} go through PCM/float WAV decoding, and other common formats (AIFF, FLAC, OGG, and so on) go through the general decoder. Both legs preserve channels, and samples with more than two channels are explicitly rejected rather than silently folded to mono. For large long samples, the SFZ sampler supports \textbf{DFD (Direct-From-Disk) streaming} (covering WAV, AIFF, and FLAC): only the initial preload buffer stays in RAM while a background thread streams remaining frames on demand, dramatically reducing memory footprint for large libraries.
 
 \begin{table}[htbp]
 \centering
@@ -88,7 +88,7 @@ Yeban dispatches samples by suffix: \texttt{.wav}/\texttt{.wave} go through PCM/
 \hline
 Situation & Yeban's behavior \\
 \hline
-Mono/stereo WAV, FLAC, OGG, etc. & Decodes normally; stereo keeps left and right \\
+Mono/stereo WAV, AIFF, FLAC, OGG, etc. & Decodes normally (large WAV/AIFF/FLAC support DFD disk streaming); stereo keeps left and right \\
 Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\
 Sample missing or unreadable & Falls back to a 440 Hz in-memory sine and lists the path under missing; not a silent success \\
 More than two channels & Explicitly rejects that sample \\

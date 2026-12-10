@@ -87,7 +87,7 @@ The partial ceiling is 64 per resonator. Configuration fills from low index upwa
 
 \section{Current state: DSP core only}
 
-Checked before writing: `yeban-dsp/src/modal.rs` has \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, two-resonator coupling, and the 64-partial-per-resonator ceiling. But `yeban-app`, `yeban-engine`, `yeban-model`, and `yeban-mcp` contain no reference to \texttt{yeban\_dsp::modal} or \texttt{ModalModel}. That means:
+The current \texttt{yeban-dsp} crate implements \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}, \texttt{ModalParams}, \texttt{ModalVoice}, two-resonator coupling, and the 64-partial-per-resonator ceiling, but this modal synthesizer is not yet wired into track instrument slots or GUI/MCP controls (by contrast, the related \texttt{CombFilter} resonator is wired into both real-time and offline insert chains via \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}). For the modal instrument itself, that means:
 
 \begin{itemize}
   \item there is no "physical-modeling instrument" device or source type that can be placed on a track;

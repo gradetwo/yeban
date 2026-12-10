@@ -61,14 +61,14 @@ determinism and handles internal plug-in delay compensation; for latency-sensiti
 work, check the buffer-size selector in Settings $\to$ Audio first rather than hunting for interface switches.
 
 In the status line ``Current output: <device> $\cdot$ N Hz $\cdot$ M channels $\cdot$ buffer
-...'', the Hz value is the sample rate the device **actually negotiated**, not the project
+...'', the Hz value is the sample rate the device \textbf{actually negotiated}, not the project
 rate. The project rate is a separate matter: when the two differ and the device can still
 play, the line gains a trailing ``project X Hz, converting in real time'', meaning the audio
 is converted just before output. Settings $\to$ Audio holds a sample-rate selector: the first
 entry, ``Follow project (X Hz)'', clears the override and requests the project rate; the
 other entries are the standard rates the device reports.
 
-Choosing a sample rate only changes the **device-side** requested rate, never the project's
+Choosing a sample rate only changes the \textbf{device-side} requested rate, never the project's
 \texttt{audio\_config.sample\_rate}; if the device cannot deliver the chosen rate, the app
 falls back to the device's preferred rate and switches to real-time conversion instead of
 refusing to open the device. The readout reads ``Project X $\cdot$ Device Y'', and when they
@@ -80,7 +80,7 @@ places back together — the device entry in the settings file, the live value o
 output, and the selected index in the panel — and reports ``Failed to switch output device: ...'' (the return to the previous output device is announced alongside it). A failed switch therefore never leaves you in
 the half-state where the settings say A while B is actually playing.
 
-The buffer milliseconds in the status line are a **nominal** value (negotiated buffer frames
+The buffer milliseconds in the status line are a \textbf{nominal} value (negotiated buffer frames
 $\div$ sample rate), not a measured round-trip latency; a measured round trip needs a
 loopback measurement.
 
@@ -179,8 +179,7 @@ fields in \texttt{git.txt} say the literal \texttt{unavailable}. Project files a
 \subsection{Know the threshold}
 
 The app test target is heavy: on an 8\,GB machine, \texttt{cargo test -p yeban-app}
-has been observed to run out of memory (OOM, recorded in
-\texttt{docs/ledger/T-FIX-940-piano-roll-ui-sim.md}), so practical app-side verification
+has been observed to run out of memory (OOM), so practical app-side verification
 needs at least 8\,GB; below it, app-side work can only be static changes — do not claim
 tests were run. Wall-clock and peak-memory figures vary with the machine and the toolchain
 version, so this chapter deliberately does not pin any other numbers.
