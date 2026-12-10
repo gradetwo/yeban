@@ -135,8 +135,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
   \item \textbf{序号}：工程非 master 轨序（\texttt{globalTrackOrder}），从 0001
         开始。序号至少 4 位，随轨数加宽（轨数达到 10000 条及以上时用 5 位）。
   \item \textbf{缺口是正常的}：被 \texttt{trackIds} 过滤或跳过的轨不参与重排，
-        因此文件序号可能不连续（\texttt{0001}、\texttt{0003}、……）。回执与
-        manifest 以 \texttt{stemIndexGaps} 报出缺失的序号；缺口不是丢文件。
+        因此文件序号可能不连续（\texttt{0001}、\texttt{0003}、……）。缺失的序号有三面拼法：文本回执里是 \texttt{stem-index-gaps:} 行、GUI 回执里是 \texttt{stem\_index\_gaps} 字段、manifest 与 MCP 里是 \texttt{stemIndexGaps} 键；缺口不是丢文件。
   \item \textbf{清洗}：轨名只保留 Unicode 字母数字与 \texttt{.}、\texttt{\_}、
         \texttt{-}，其余字符逐个换成 \texttt{\_}；首尾的 \texttt{.} 与
         \texttt{\_} 剥掉，空结果回退为 \texttt{track}，整个文件名封顶 255 字节
@@ -205,7 +204,7 @@ GUI 里开始分轨导出时，如果默认分轨文件夹里已有同名目标�
 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。回执里每条 \texttt{stem:} 行还自带 \texttt{path=}、\texttt{fileName=}、\texttt{bytes=}，不用打开 manifest 就能直接核对落盘文件；manifest 里另有每条分轨的 \texttt{sha256} 与总字节数 \texttt{bytesTotal}，两份证据互补。
 
-GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}）。它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数。
+GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}；有警告时再带 \texttt{durability\_warnings} 与 \texttt{durability\_warning}、\texttt{strip\_warnings} 与 \texttt{strip\_warning}）。持久化警告有三面：文本回执里一行 \texttt{committed=true durability=warning}、GUI 回执里 \texttt{durability\_warnings} 与 \texttt{durability\_warning} 两字段、manifest 与 MCP 里 \texttt{durabilityWarnings} 键。无警告时它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数；有 \texttt{stripWarning} 时 GUI 回执的 \texttt{strip\_warning} 会点名首条警告轨的轨名与 \texttt{trackId}。
 
 \begin{figure}[htbp]
 \centering
@@ -230,7 +229,7 @@ GUI 的目录选择与固定落点见上文「GUI 输出目录」一节。
 
 分轨导出开始时先出现一行「正在导出分轨…」；每完成一条分轨，这行就刷新成「正在导出分轨 已完成/总数 · 刚完成的轨名」，让你随时看到导了几条、正在导哪条。
 
-导出进行中，顶栏的导出按钮会原地变成 STOP（「取消分轨导出」）。点它就是取消：会出现「正在取消分轨导出…（已完成的文件会保留）」，取消只在下一个检查点生效；已经完整落盘的分轨会保留，manifest 里写上 \texttt{cancelled:true} 与缺失轨清单 \texttt{missingTracks}，终局行读作「分轨导出已取消 · 已完成 N 条，缺少 M 条 · 输出目录」。导出已经结束时再按停止，会提示「分轨导出已经结束，没有可取消的任务。」
+导出进行中，顶栏的导出按钮会原地变成 STOP（「取消分轨导出」）。点它就是取消：会出现「正在取消分轨导出…（已完成的文件会保留）」，取消只在下一个检查点生效；已经完整落盘的分轨会保留，manifest 里写上 \texttt{cancelled:true} 与缺失轨清单 \texttt{missingTracks}，终局行读作「分轨导出已取消 · 已完成 N 条，缺少 M 条 · 旧文件未改动 · 输出目录」。导出已经结束时再按停止，会提示「分轨导出已经结束，没有可取消的任务。」
 
 导出进行中再触发一次导出，会被响亮拒绝：「分轨导出正在进行中，请等这次完成或先取消。」
 

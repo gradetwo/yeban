@@ -144,9 +144,7 @@ WAV 내보내기가 진행 중일 때 다시 내보내기를 클릭하면 크게
         (트랙이 10,000개 이상이면 5자리).
   \item \textbf{빠진 번호는 정상입니다}: \texttt{trackIds}로 걸러지거나 건너뛴 트랙이
         있어도 나머지 번호는 다시 매겨지지 않으므로, 파일 번호가 이어지지 않을 수
-        있습니다(\texttt{0001}, \texttt{0003}, \ldots). 영수증과 매니페스트에는 빠진
-        번호가 \texttt{stemIndexGaps}로 보고됩니다. 빠진 번호는 파일이 누락된 것이
-        아닙니다.
+        있습니다(\texttt{0001}, \texttt{0003}, \ldots). 빠진 번호는 세 가지 표기가 있다. 텍스트 영수증의 \texttt{stem-index-gaps:} 줄, GUI 영수증의 \texttt{stem\_index\_gaps} 필드, manifest와 MCP의 \texttt{stemIndexGaps} 키이다. 빠진 번호는 파일이 누락된 것이 아닙니다.
   \item \textbf{정리}: 트랙 이름은 유니코드 문자와 숫자, 그리고 \texttt{.}、\texttt{\_}、
         \texttt{-}만 유지하고, 그 밖의 문자는 한 글자씩 \texttt{\_}로 바뀝니다. 앞뒤의
         \texttt{.}와 \texttt{\_}는 제거되고, 결과가 비면 \texttt{track}으로 대체되며,
@@ -225,7 +223,7 @@ GUI에서 기본 스템 폴더에 스템 대상 파일이 이미 존재하는 �
 어떤 스템 안의 오디오 클립이 모두 건너뛰어졌다면, 메시지는 단순히 ``스템 완료''라고만 표시하는 대신 경고로
 격하되어야 한다. ``완료''가 표시되더라도 영수증의 클립 수를 교차 확인하는 습관을 들이는 것이 좋다. 영수증의 각 \texttt{stem:} 줄에는 \texttt{path=}, \texttt{fileName=}, \texttt{bytes=}도 들어 있어 manifest를 열지 않고도 디스크에 기록된 파일을 바로 확인할 수 있다. manifest에는 각 스템의 \texttt{sha256}과 전체 \texttt{bytesTotal}이 추가로 들어 있어 두 증거가 서로 보완한다.
 
-GUI 상주 영수증은 \textbf{한 줄}의 구조화 줄 \texttt{module:action=export-stems:outcome=ok:...}이며 \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule}(필요 시 \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing})을 담는다. 트랙을 개별로 나열하지 않는다. \texttt{skippedTracks} 트랙별 지정은 MCP/CLI 영수증에만 있고 GUI는 수만 보고한다.
+GUI 상주 영수증은 \textbf{한 줄}의 구조화 줄 \texttt{module:action=export-stems:outcome=ok:...}이며 \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule}(필요 시 \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; 경고가 있으면 \texttt{durability\_warnings}와 \texttt{durability\_warning}, \texttt{strip\_warnings}와 \texttt{strip\_warning}도 포함)을 담는다. 지속성 경고는 세 곳에 나타난다. 텍스트 영수증의 \texttt{committed=true durability=warning} 줄, GUI 영수증의 \texttt{durability\_warnings}와 \texttt{durability\_warning} 필드, manifest와 MCP의 \texttt{durabilityWarnings} 키이다. 경고가 없으면 트랙을 개별로 나열하지 않는다. \texttt{skippedTracks} 트랙별 지정은 MCP/CLI 영수증에만 있고 GUI는 수만 보고한다. \texttt{stripWarning}이 있으면 GUI 영수증의 \texttt{strip\_warning}이 첫 번째 경고 트랙의 트랙 이름과 \texttt{trackId}를 지목한다.
 
 \begin{figure}[htbp]
 \centering
@@ -242,13 +240,13 @@ GUI 상주 영수증은 \textbf{한 줄}의 구조화 줄 \texttt{module:action=
 \end{figure}
 
 CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --export-stems stems/}를 실행하면
-창도 MCP 세션도 필요 없다. CLI 영수증은 \texttt{exported-stems:} 줄과 트랙별 \texttt{stem:}/\texttt{stem-skipped:} 줄(CLI/MCP 전용, GUI는 구조화된 \texttt{module:action=export-stems}... 줄).
+창도 MCP 세션도 필요 없다. CLI 영수증은 \texttt{exported-stems:} 줄과 기록된 스템마다 한 줄의 \texttt{stem:}, 건너뛴 트랙마다 한 줄의 \texttt{stem-skipped:}(CLI/MCP 전용, GUI는 구조화된 \texttt{module:action=export-stems}... 줄).
 
 \subsection{내보내는 중: 진행률과 취소}
 
 스템 내보내기가 시작되면 먼저「스템을 내보내는 중…」이라는 한 줄이 나타나고, 스템이 하나씩 완료될 때마다「스템 내보내기 완료/전체 · 트랙 이름」으로 새로고침되므로 몇 개가 완료되었고 어느 트랙이 방금 완료되었는지 항상 볼 수 있다.
 
-스템 내보내기가 진행 중일 때는 트랜스포트 바의 내보내기 버튼이 그 자리에서 STOP(「스템 내보내기 취소」)으로 바뀐다. 클릭하면 취소된다.「스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)」이 표시된다. 취소는 다음 검사점에서만 효력을 발휘하며, 이미 완전히 기록된 스템은 유지되고 manifest에는 \texttt{cancelled:true}와 누락된 트랙 목록 \texttt{missingTracks}가 기록되며, 최종 줄은「스템 내보내기가 취소되었습니다 · 완료 N개, 누락 M개 · 출력 디렉터리」라고 읽힌다. 실행 중인 내보내기가 없을 때 중지를 누르면「스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다.」라고 표시된다.
+스템 내보내기가 진행 중일 때는 트랜스포트 바의 내보내기 버튼이 그 자리에서 STOP(「스템 내보내기 취소」)으로 바뀐다. 클릭하면 취소된다.「스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)」이 표시된다. 취소는 다음 검사점에서만 효력을 발휘하며, 이미 완전히 기록된 스템은 유지되고 manifest에는 \texttt{cancelled:true}와 누락된 트랙 목록 \texttt{missingTracks}가 기록되며, 최종 줄은「스템 내보내기가 취소되었습니다 · 완료 N개, 누락 M개 · 기존 파일이 변경되지 않았습니다 · 출력 디렉터리」라고 읽힌다. 실행 중인 내보내기가 없을 때 중지를 누르면「스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다.」라고 표시된다.
 
 내보내기가 진행 중일 때 다시 내보내기를 시작하면 크게 거부된다: 「스템 내보내기가 이미 진행 중입니다. 완료될 때까지 기다리거나 먼저 취소하세요.」
 
