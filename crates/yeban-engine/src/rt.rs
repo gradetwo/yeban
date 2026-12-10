@@ -10,7 +10,7 @@ use yeban_model::EntityId;
 use yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES;
 
 use crate::block::{AudioBlock, DEFAULT_BLOCK_FRAMES};
-use crate::cc_state::ControlChangeState;
+use crate::cc_state::{ControlChangeState, TrackControlChangeBank};
 use crate::fpu::{self, FtzDazOutcome};
 use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
 use crate::input_monitor::{
@@ -19,9 +19,10 @@ use crate::input_monitor::{
     discard_input_monitor, drain_input_monitor,
 };
 use crate::insert::{
-    ChannelStrip, ChannelStripParams, Clipper, CompressorParams, ConvolutionReverb,
-    ConvolutionReverbParams, Delay, DelayParams, Modulation, NoiseGate, NoiseGateParams, Reverb,
-    ReverbParams, SampleDelay, SampleDelayParams, TapeParams, TapeSaturation,
+    BitCrusher, ChannelStrip, ChannelStripParams, Clipper, CompressorParams, ConvolutionReverb,
+    ConvolutionReverbParams, CrushParams, Delay, DelayParams, InsertLimiter, LimiterParams,
+    Modulation, NoiseGate, NoiseGateParams, NoiseParams, NoiseSource, Reverb, ReverbParams,
+    SampleDelay, SampleDelayParams, TapeParams, TapeSaturation, TransientParams, TransientShaper,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -815,6 +816,10 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let tapes = &share.armed_tapes[..*share.armed_tape_slots];
     let clippers = &share.armed_clippers[..*share.armed_clipper_slots];
     let delays = &share.armed_delays[..*share.armed_delay_slots];
+    let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
+    let transients = &share.armed_transients[..*share.armed_transient_slots];
+    let crushers = &share.armed_crushers[..*share.armed_crusher_slots];
+    let noises = &share.armed_noises[..*share.armed_noise_slots];
     strips[track_slot_range(strips, track)]
         .iter()
         .any(|(_, strip)| strip.is_some())
@@ -833,10 +838,82 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
         || delays[track_slot_range(delays, track)]
             .iter()
             .any(|(_, armed)| *armed)
+        || limiters[track_slot_range(limiters, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || transients[track_slot_range(transients, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || crushers[track_slot_range(crushers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || noises[track_slot_range(noises, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
         || share
             .external_effects
             .iter()
             .any(|slot| slot.track() == track && !slot.is_bypassed())
+}
+
+/// 判断 `node` 的已武装插入器件是否**仅包含**无侧链键的 `ChannelStrip`（可安全纳入多核波次并行）。
+fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
+    let track = *node;
+    let strips = &share.armed_strips[..*share.armed_insert_slots];
+    let has_strip = strips[track_slot_range(strips, track)]
+        .iter()
+        .any(|(_, strip)| strip.is_some());
+    if !has_strip {
+        return false;
+    }
+    let sample_delays = &share.armed_sample_delays[..*share.armed_sample_delay_slots];
+    let modulations = &share.armed_modulations[..*share.armed_modulation_slots];
+    let reverbs = &share.armed_reverbs[..*share.armed_reverb_slots];
+    let convs = &share.armed_convs[..*share.armed_conv_slots];
+    let tapes = &share.armed_tapes[..*share.armed_tape_slots];
+    let clippers = &share.armed_clippers[..*share.armed_clipper_slots];
+    let delays = &share.armed_delays[..*share.armed_delay_slots];
+    let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
+    let transients = &share.armed_transients[..*share.armed_transient_slots];
+    let crushers = &share.armed_crushers[..*share.armed_crusher_slots];
+    let noises = &share.armed_noises[..*share.armed_noise_slots];
+    !(sample_delays[track_slot_range(sample_delays, track)]
+        .iter()
+        .any(|(_, armed)| *armed)
+        || modulations[track_slot_range(modulations, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || reverbs[track_slot_range(reverbs, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || convs[track_slot_range(convs, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || tapes[track_slot_range(tapes, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || clippers[track_slot_range(clippers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || delays[track_slot_range(delays, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || limiters[track_slot_range(limiters, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || transients[track_slot_range(transients, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || crushers[track_slot_range(crushers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || noises[track_slot_range(noises, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || share
+            .external_effects
+            .iter()
+            .any(|slot| slot.track() == track && !slot.is_bypassed()))
 }
 
 /// **一条出边**有没有收到过被接受的发送量目标（任务单 `#261`）。
@@ -869,15 +946,148 @@ fn edges_share_one_shift(
     true
 }
 
+
+/// 实时逐件并行 PDC 延迟池槽位上限（预分配于构造期，实时回调零堆分配；ADR-0078 D5）。
+const LANE_PDC_SLOTS: usize = 64;
+/// 实时逐件并行 PDC 单槽最大延迟帧数（覆盖 2x/4x/8x 过采样磁带/削波/限制器组合）。
+const LANE_PDC_MAX_FRAMES: usize = 512;
+
+#[derive(Clone)]
+struct LanePdcSlot {
+    key: Option<(EntityId, Option<u8>)>,
+    delay_frames: usize,
+    write: usize,
+    left: [f32; LANE_PDC_MAX_FRAMES],
+    right: [f32; LANE_PDC_MAX_FRAMES],
+}
+
+impl LanePdcSlot {
+    fn empty() -> Self {
+        Self {
+            key: None,
+            delay_frames: 0,
+            write: 0,
+            left: [0.0; LANE_PDC_MAX_FRAMES],
+            right: [0.0; LANE_PDC_MAX_FRAMES],
+        }
+    }
+
+    fn reset(&mut self) {
+        self.write = 0;
+        self.left.fill(0.0);
+        self.right.fill(0.0);
+    }
+}
+
+/// ⭐ 实时逐件（lane）并行延迟对齐池（ADR-0078 D5）：
+/// 将同一条鼓轨内较短的 lane 组与余量源补齐至 `max_lane_latency` 帧，与离线 `LaneSplitSource` 同构。
+struct LanePdcBank {
+    slots: Box<[LanePdcSlot]>,
+    active_len: usize,
+}
+
+impl LanePdcBank {
+    fn preallocated() -> Self {
+        let mut slots = Vec::with_capacity(LANE_PDC_SLOTS);
+        for _ in 0..LANE_PDC_SLOTS {
+            slots.push(LanePdcSlot::empty());
+        }
+        Self {
+            slots: slots.into_boxed_slice(),
+            active_len: 0,
+        }
+    }
+
+    fn rearm_from_snapshot(&mut self, current: &EngineSnapshot) {
+        let mut next_keys: [Option<(EntityId, Option<u8>, usize)>; LANE_PDC_SLOTS] =
+            [None; LANE_PDC_SLOTS];
+        let mut count = 0usize;
+        for (&track_id, groups) in current.lane_chains() {
+            let max_lat = groups
+                .iter()
+                .map(|g| g.latency_frames())
+                .max()
+                .unwrap_or(0);
+            if max_lat == 0 {
+                continue;
+            }
+            for group in groups {
+                let Some(&first_key) = group.keys().first() else {
+                    continue;
+                };
+                let pad = (max_lat.saturating_sub(group.latency_frames()) as usize)
+                    .min(LANE_PDC_MAX_FRAMES);
+                if pad > 0 && count < LANE_PDC_SLOTS {
+                    next_keys[count] = Some((track_id, Some(first_key), pad));
+                    count += 1;
+                }
+            }
+            let rem_pad = (max_lat as usize).min(LANE_PDC_MAX_FRAMES);
+            if rem_pad > 0 && count < LANE_PDC_SLOTS {
+                next_keys[count] = Some((track_id, None, rem_pad));
+                count += 1;
+            }
+        }
+        for (idx, item) in next_keys[..count].iter().enumerate() {
+            let Some((track_id, lane_key, pad)) = *item else {
+                continue;
+            };
+            let target_key = Some((track_id, lane_key));
+            let slot = &mut self.slots[idx];
+            if slot.key != target_key || slot.delay_frames != pad {
+                slot.key = target_key;
+                slot.delay_frames = pad;
+                slot.reset();
+            }
+        }
+        for slot in &mut self.slots[count..self.active_len.max(count)] {
+            slot.key = None;
+            slot.delay_frames = 0;
+        }
+        self.active_len = count;
+    }
+
+    fn apply_pair(
+        &mut self,
+        track: EntityId,
+        lane_key: Option<u8>,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let target = Some((track, lane_key));
+        let Some(slot) = self.slots[..self.active_len]
+            .iter_mut()
+            .find(|s| s.key == target && s.delay_frames > 0)
+        else {
+            return;
+        };
+        let delay = slot.delay_frames;
+        let frames = left.len().min(right.len());
+        for frame in 0..frames {
+            let in_l = left[frame];
+            let in_r = right[frame];
+            left[frame] = slot.left[slot.write];
+            right[frame] = slot.right[slot.write];
+            slot.left[slot.write] = in_l;
+            slot.right[slot.write] = in_r;
+            slot.write += 1;
+            if slot.write == delay {
+                slot.write = 0;
+            }
+        }
+    }
+}
+
 struct BranchShare<'a> {
     pdc: &'a mut CompensationBank,
     /// ⭐ **stage 26**：**逐边**补偿延迟池（键是 `(源, 目的)`）。
     edge_pdc: &'a mut EdgeBank,
+    lane_pdc: &'a mut LanePdcBank,
     /// 手动相位对齐第一层：逐轨延时＋极性反转池（与 `pdc` 同款借用视图）。
     phase_bank: &'a mut PhaseBank,
     params: &'a mut ParamTable,
     /// ⭐ **只读**的 MIDI CC 会话运行态（任务单 `#107`）。
-    control_change: &'a ControlChangeState,
+    control_change: &'a TrackControlChangeBank,
     /// ⭐ T-FIX-2005304：CLAP 外置效果器槽（只读；实时插入链末尾调用）。
     external_effects: &'a [std::sync::Arc<crate::external::ExternalEffectSlot>],
     bank: &'a mut MeterBank<SCRATCH_METERS>,
@@ -907,6 +1117,22 @@ struct BranchShare<'a> {
     gate_pool: &'a mut [NoiseGate],
     armed_gates: &'a mut [(EntityId, bool)],
     armed_gate_slots: &'a mut usize,
+    limiter_pool: &'a mut [InsertLimiter],
+    armed_limiters: &'a mut [(EntityId, bool)],
+    armed_limiter_slots: &'a mut usize,
+    transient_pool: &'a mut [TransientShaper],
+    armed_transients: &'a mut [(EntityId, bool)],
+    armed_transient_slots: &'a mut usize,
+    armed_transient_params: &'a mut [TransientParams],
+    crusher_pool: &'a mut [BitCrusher],
+    armed_crushers: &'a mut [(EntityId, bool)],
+    armed_crusher_slots: &'a mut usize,
+    armed_crusher_params: &'a mut [CrushParams],
+    noise_pool: &'a mut [NoiseSource],
+    armed_noises: &'a mut [(EntityId, bool)],
+    armed_noise_slots: &'a mut usize,
+    armed_noise_params: &'a mut [NoiseParams],
+    insert_sample_rate: f32,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 `reverb_scratch` 同款）。
     tape_io: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]; 2],
     /// 磁带饱和的过采样工作缓冲：`2 × 量子长度`（器件接口要求，见 `TapeSaturation::process`）。
@@ -1058,6 +1284,38 @@ fn process_insert_chain(
             share.insert_sample_delay_frames.wrapping_add(frames as u64);
     }
 
+    for index in track_slot_range(&share.armed_noises[..*share.armed_noise_slots], track) {
+        if !share.armed_noises[index].1 {
+            continue;
+        }
+        let params = share.armed_noise_params[index];
+        if params.is_identity() {
+            continue;
+        }
+        let noise = &mut share.noise_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            noise.process_in_place(left, right, params, share.insert_sample_rate);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            noise.process_in_place(
+                &mut left[0][..frames],
+                &mut right[0][..frames],
+                params,
+                share.insert_sample_rate,
+            );
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
+        }
+    }
+
     for index in track_slot_range(&share.armed_strips[..*share.armed_insert_slots], track) {
         let (_, Some(strip)) = &mut share.armed_strips[index] else {
             continue;
@@ -1130,6 +1388,35 @@ fn process_insert_chain(
         }
     }
 
+    for index in track_slot_range(&share.armed_transients[..*share.armed_transient_slots], track) {
+        if !share.armed_transients[index].1 {
+            continue;
+        }
+        let params = share.armed_transient_params[index];
+        let transient = &mut share.transient_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            transient.process_in_place(left, right, params, share.insert_sample_rate);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            transient.process_in_place(
+                &mut left[0][..frames],
+                &mut right[0][..frames],
+                params,
+                share.insert_sample_rate,
+            );
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
+        }
+    }
+
     for index in track_slot_range(&share.armed_tapes[..*share.armed_tape_slots], track) {
         if !share.armed_tapes[index].1 {
             continue;
@@ -1192,6 +1479,35 @@ fn process_insert_chain(
             gate.process_mono_with_key(&mut share.track_scratch[..frames], key_l);
         } else {
             gate.process_mono(&mut share.track_scratch[..frames]);
+        }
+    }
+
+    for index in track_slot_range(&share.armed_crushers[..*share.armed_crusher_slots], track) {
+        if !share.armed_crushers[index].1 {
+            continue;
+        }
+        let params = share.armed_crusher_params[index];
+        let crusher = &mut share.crusher_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            crusher.process_in_place(left, right, params, share.insert_sample_rate);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            crusher.process_in_place(
+                &mut left[0][..frames],
+                &mut right[0][..frames],
+                params,
+                share.insert_sample_rate,
+            );
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
         }
     }
 
@@ -1293,6 +1609,29 @@ fn process_insert_chain(
                     (share.delay_scratch[0][frame] + share.delay_scratch[1][frame]) * 0.5;
             }
             *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    for index in track_slot_range(&share.armed_limiters[..*share.armed_limiter_slots], track) {
+        if !share.armed_limiters[index].1 {
+            continue;
+        }
+        let limiter = &mut share.limiter_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            limiter.process_stereo(left, right);
+        } else {
+            share.reverb_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.reverb_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.reverb_scratch.split_at_mut(1);
+            limiter.process_stereo(&mut left[0][..frames], &mut right[0][..frames]);
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
+            }
         }
     }
 
@@ -1620,6 +1959,12 @@ fn render_lane_track_source(
                 }
             }
         }
+        share.lane_pdc.apply_pair(
+            track,
+            Some(first_key),
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
         if let Some(pan) = group.pan() {
             let (gain_l, gain_r) = crate::mixer::centered_pan_gains(pan, PanLaw::default());
             if (gain_l, gain_r) != (1.0, 1.0) {
@@ -1649,6 +1994,12 @@ fn render_lane_track_source(
             &mut share.lane_scratch_r[..frames],
         );
         synth.render_track_stereo_with_cc(track, Some(remainder), prepared_sfz, left, right, cc);
+        share.lane_pdc.apply_pair(
+            track,
+            None,
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
         for frame in 0..frames {
             share.track_scratch[frame] += share.lane_scratch[frame];
             share.track_scratch_r[frame] += share.lane_scratch_r[frame];
@@ -1741,18 +2092,7 @@ fn render_branch(
     let mut insert_current_db = 0.0f32;
     let mut insert_detector_db = f32::NEG_INFINITY;
     let mut insert_current_seen = false;
-    let cc_state: &ControlChangeState = share.control_change;
-    let cc_probe = |controller: u8| cc_state.value(controller);
-    let cc: Option<&dyn Fn(u8) -> u8> = if cc_state.is_armed() {
-        Some(&cc_probe)
-    } else {
-        None
-    };
-    let cc_sync: Option<&(dyn Fn(u8) -> u8 + Sync)> = if cc_state.is_armed() {
-        Some(&cc_probe)
-    } else {
-        None
-    };
+    let cc_bank: &TrackControlChangeBank = share.control_change;
 
     // ⭐ 多核并行子图调度：当存在 ≥ 2 条可并行独立轨道且工作池已启用时，
     // 在零分配预分配槽上并行渲染各轨合成器/SFZ/鼓机/音频片段，随后按确定性轨序汇入总线与主输出。
@@ -1806,7 +2146,7 @@ fn render_branch(
                 share.parallel_scratch_l,
                 share.parallel_scratch_r,
                 frames,
-                cc_sync,
+                Some(cc_bank),
                 share.rt_pool,
             );
         } else {
@@ -1864,7 +2204,7 @@ fn render_branch(
             share.track_scratch[..frames].fill(0.0);
             share.track_scratch_r[..frames].fill(0.0);
             if running {
-                const MAX_EXT_MIDI_EVENTS: usize = 64;
+                const MAX_EXT_MIDI_EVENTS: usize = 256;
                 let mut midi_events = [crate::external::ExternalMidiEvent {
                     sample_offset: 0,
                     channel: 0,
@@ -1873,6 +2213,24 @@ fn render_branch(
                     kind: crate::external::ExternalMidiKind::NoteOn,
                 }; MAX_EXT_MIDI_EVENTS];
                 let mut midi_count = 0usize;
+                if !current.macro_midi_cc().is_empty() {
+                    for (&(_, controller), &val) in current
+                        .macro_midi_cc()
+                        .range((track, 0u8)..=(track, 127u8))
+                    {
+                        if midi_count >= MAX_EXT_MIDI_EVENTS {
+                            break;
+                        }
+                        midi_events[midi_count] = crate::external::ExternalMidiEvent {
+                            sample_offset: 0,
+                            channel: 0,
+                            pitch: controller,
+                            velocity: val.clamp(0.0, 1.0),
+                            kind: crate::external::ExternalMidiKind::ControlChange,
+                        };
+                        midi_count += 1;
+                    }
+                }
                 let block_end_frame = block_start_frame.saturating_add(frames as u64);
                 if let Some(schedule) = current.schedule(&track) {
                     let notes = schedule.notes();
@@ -1916,6 +2274,12 @@ fn render_branch(
                 );
             }
         } else if lane_active {
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             render_lane_track_source(
                 share,
                 synth,
@@ -1924,7 +2288,7 @@ fn render_branch(
                 track,
                 frames,
                 block_start_frame,
-                cc,
+                track_cc,
                 &mut insert_current_db,
                 &mut insert_detector_db,
                 &mut insert_current_seen,
@@ -1947,13 +2311,19 @@ fn render_branch(
                 &mut share.track_scratch[..frames],
                 &mut share.track_scratch_r[..frames],
             );
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             synth.render_track_stereo_with_cc(
                 track,
                 current.schedule(&track),
                 prepared_sfz,
                 left,
                 right,
-                cc,
+                track_cc,
             );
             if let Some(clips) = current.audio_clip_schedule(&track) {
                 crate::audio_clip::mix_into(
@@ -1965,12 +2335,18 @@ fn render_branch(
             }
             *share.stereo_track_frames = share.stereo_track_frames.wrapping_add(frames as u64);
         } else if running {
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             synth.render_track_with_cc(
                 track,
                 current.schedule(&track),
                 prepared_sfz,
                 &mut share.track_scratch[..frames],
-                cc,
+                track_cc,
             );
             if let Some(clips) = current.audio_clip_schedule(&track) {
                 if clip_stereo {
@@ -1984,11 +2360,17 @@ fn render_branch(
                 );
             }
         } else if synth.has_active_live_voices(track) {
+            let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+            let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                Some(&track_cc_probe)
+            } else {
+                None
+            };
             synth.render_live_voices_with_sources(
                 track,
                 current.sfz_plan(&track).map(|plan| plan.prepared()),
                 &mut share.track_scratch[..frames],
-                cc,
+                track_cc,
             );
         } else {
             share.track_scratch[..frames].fill(0.0);
@@ -2475,6 +2857,93 @@ fn render_branch(
                     bus_wave_count = 0;
                 }
             }
+            // ⭐ 多核并行子图调度（processing_bus 插入链波次）：当同波次内存在 ≥ 2 条仅挂载独立 ChannelStrip
+            // 的处理总线时，跨核并发执行每条总线的立体声 ChannelStrip，再按严格波次顺序合并统计量。
+            let mut proc_bus_jobs = [(0usize, 0usize, 0usize); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut proc_bus_stats = [(0u64, 0u64, 0.0f32, 0.0f32, 0.0f32, false); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut proc_bus_count = 0usize;
+            if share.rt_pool.worker_count() > 0 && wave.len() >= 2 {
+                let max_jobs = crate::synth::MAX_PARALLEL_TRACK_JOBS;
+                let strips_len = *share.armed_insert_slots;
+                for &index in wave {
+                    if proc_bus_count >= max_jobs {
+                        break;
+                    }
+                    let node = &slots[index];
+                    if routing.routes(node).is_empty()
+                        || !routing.has_incoming_audio(node)
+                        || current.frozen_audio(node).is_some()
+                        || routing.key_route(node).is_some()
+                        || !is_strip_only_insert(share, node)
+                    {
+                        continue;
+                    }
+                    let range = track_slot_range(&share.armed_strips[..strips_len], *node);
+                    if !range.is_empty() {
+                        proc_bus_jobs[proc_bus_count] = (index, range.start, range.end);
+                        proc_bus_count += 1;
+                    }
+                }
+                if proc_bus_count >= 2 {
+                    struct ProcSendMutPtr<T>(*mut T);
+                    impl<T> ProcSendMutPtr<T> {
+                        #[inline]
+                        fn ptr(&self) -> *mut T {
+                            self.0
+                        }
+                    }
+                    // SAFETY: 每个 job 的 `bus_index` 唯一，且 `strip_start..strip_end` 在已按 `EntityId` 排序的
+                    // `armed_strips` 中严格互不重叠；`proc_bus_stats[job_idx]` 按唯一 `job_idx` 写入。
+                    unsafe impl<T: Send> Sync for ProcSendMutPtr<T> {}
+                    unsafe impl<T: Send> Send for ProcSendMutPtr<T> {}
+
+                    let buses_ptr = ProcSendMutPtr(share.routing_buses.as_mut_ptr());
+                    let strips_ptr = ProcSendMutPtr(share.armed_strips.as_mut_ptr());
+                    let stats_ptr = ProcSendMutPtr(proc_bus_stats.as_mut_ptr());
+                    let jobs_slice = &proc_bus_jobs[..proc_bus_count];
+
+                    share.rt_pool.execute_wave(proc_bus_count, |job_idx| {
+                        let (bus_index, strip_start, strip_end) = jobs_slice[job_idx];
+                        // SAFETY: `bus_index` 与 `strip_start..strip_end` 在同波次各 job 间严格互不重叠。
+                        let (bus_left, bus_right) = unsafe {
+                            (*buses_ptr.ptr().add(bus_index)).stereo_mut()
+                        };
+                        let mut reduced = 0u64;
+                        let mut processed = 0u64;
+                        let mut max_red = 0.0f32;
+                        let mut cur_db = 0.0f32;
+                        let mut det_db = f32::NEG_INFINITY;
+                        let mut seen = false;
+                        for s_idx in strip_start..strip_end {
+                            // SAFETY: `s_idx` 属于当前 job 独占区间。
+                            let slot = unsafe { &mut *strips_ptr.ptr().add(s_idx) };
+                            if let (_, Some(strip)) = slot {
+                                let before_red = strip.gain_reduction_count();
+                                let before_fr = strip.processed_frames();
+                                strip.process_stereo(&mut bus_left[..frames], &mut bus_right[..frames]);
+                                reduced = reduced.wrapping_add(
+                                    strip.gain_reduction_count().saturating_sub(before_red),
+                                );
+                                processed = processed.wrapping_add(
+                                    strip.processed_frames().saturating_sub(before_fr),
+                                );
+                                max_red = max_red.max(strip.max_gain_reduction_db());
+                                cur_db = cur_db.max(strip.current_gain_reduction_db());
+                                det_db = det_db.max(strip.detector_level_db());
+                                seen = true;
+                            }
+                        }
+                        // SAFETY: `job_idx < proc_bus_count` 且各工作线程唯一。
+                        unsafe {
+                            *stats_ptr.ptr().add(job_idx) =
+                                (reduced, processed, max_red, cur_db, det_db, seen);
+                        }
+                    });
+                } else {
+                    proc_bus_count = 0;
+                }
+            }
+            let mut proc_bus_cursor = 0usize;
             let mut bus_wave_cursor = 0usize;
 
             for &index in wave {
@@ -2490,27 +2959,57 @@ fn render_branch(
                     && has_armed_insert_devices(share, node)
                     && current.frozen_audio(node).is_none();
                 if processing_bus {
-                    {
+                    let precomputed_proc_bus = proc_bus_cursor < proc_bus_count
+                        && proc_bus_jobs[proc_bus_cursor].0 == index;
+                    if precomputed_proc_bus {
+                        let (reduced, processed, max_red, cur_db, det_db, seen) =
+                            proc_bus_stats[proc_bus_cursor];
+                        proc_bus_cursor += 1;
+                        *share.insert_gain_reductions =
+                            share.insert_gain_reductions.wrapping_add(reduced);
+                        *share.insert_strip_frames =
+                            share.insert_strip_frames.wrapping_add(processed);
+                        if max_red > *share.insert_max_reduction_db {
+                            *share.insert_max_reduction_db = max_red;
+                        }
+                        if cur_db > insert_current_db {
+                            insert_current_db = cur_db;
+                        }
+                        if det_db > insert_detector_db {
+                            insert_detector_db = det_db;
+                        }
+                        if seen {
+                            insert_current_seen = true;
+                        }
+                        *share.bus_insert_frames =
+                            share.bus_insert_frames.wrapping_add(frames as u64);
                         let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
                         share.track_scratch[..frames].copy_from_slice(&bus_left[..frames]);
                         share.track_scratch_r[..frames].copy_from_slice(&bus_right[..frames]);
-                    }
-                    if process_insert_chain(
-                        share,
-                        *node,
-                        frames,
-                        &mut insert_current_db,
-                        &mut insert_detector_db,
-                        routing.key_route(node),
-                        true, // ⭐ stage 15：总线插入链走立体声
-                    ) {
-                        insert_current_seen = true;
-                    }
-                    *share.bus_insert_frames = share.bus_insert_frames.wrapping_add(frames as u64);
-                    {
-                        let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
-                        bus_left[..frames].copy_from_slice(&share.track_scratch[..frames]);
-                        bus_right[..frames].copy_from_slice(&share.track_scratch_r[..frames]);
+                    } else {
+                        {
+                            let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                            share.track_scratch[..frames].copy_from_slice(&bus_left[..frames]);
+                            share.track_scratch_r[..frames].copy_from_slice(&bus_right[..frames]);
+                        }
+                        if process_insert_chain(
+                            share,
+                            *node,
+                            frames,
+                            &mut insert_current_db,
+                            &mut insert_detector_db,
+                            routing.key_route(node),
+                            true, // ⭐ stage 15：总线插入链走立体声
+                        ) {
+                            insert_current_seen = true;
+                        }
+                        *share.bus_insert_frames =
+                            share.bus_insert_frames.wrapping_add(frames as u64);
+                        {
+                            let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                            bus_left[..frames].copy_from_slice(&share.track_scratch[..frames]);
+                            bus_right[..frames].copy_from_slice(&share.track_scratch_r[..frames]);
+                        }
                     }
                     if produced < track_budget {
                         for frame in 0..frames {
@@ -2731,7 +3230,7 @@ pub struct EngineRuntime {
     handoffs_applied: u64,
     events: EventReceiver,
     /// ⭐ **MIDI CC 的会话运行态**（任务单 `#107`）。
-    control_change: ControlChangeState,
+    control_change: TrackControlChangeBank,
     meters: MeterPublisher,
     block: AudioBlock<DEFAULT_BLOCK_FRAMES>,
     /// ⭐ **频段独奏监听滤波器（Songmap follow-ons (a)）**：Alt+点总览图频段行时
@@ -2794,6 +3293,7 @@ pub struct EngineRuntime {
     pdc: CompensationBank,
     /// ⭐ **stage 26**：逐边补偿池（与 `pdc` 同形，键是 `(源, 目的)`）。
     edge_pdc: EdgeBank,
+    lane_pdc: LanePdcBank,
     /// 见 [`EngineStats::pdc_unarmed_nodes`]。
     pdc_unarmed_nodes: u64,
     /// 见 [`EngineStats::pdc_edge_unarmed_edges`]。
@@ -2926,6 +3426,25 @@ pub struct EngineRuntime {
     armed_gates: Box<[(EntityId, bool)]>,
     /// 本快照已武装的噪声门条目数（`<= INSERT_SLOTS`）。
     armed_gate_slots: usize,
+    /// 轨级插入式限制器预分配池。
+    limiter_pool: Box<[InsertLimiter]>,
+    armed_limiters: Box<[(EntityId, bool)]>,
+    armed_limiter_slots: usize,
+    /// 瞬态塑形器预分配池。
+    transient_pool: Box<[TransientShaper]>,
+    armed_transients: Box<[(EntityId, bool)]>,
+    armed_transient_slots: usize,
+    armed_transient_params: Box<[TransientParams]>,
+    /// 比特碾碎器预分配池。
+    crusher_pool: Box<[BitCrusher]>,
+    armed_crushers: Box<[(EntityId, bool)]>,
+    armed_crusher_slots: usize,
+    armed_crusher_params: Box<[CrushParams]>,
+    /// 噪声源预分配池。
+    noise_pool: Box<[NoiseSource]>,
+    armed_noises: Box<[(EntityId, bool)]>,
+    armed_noise_slots: usize,
+    armed_noise_params: Box<[NoiseParams]>,
     /// 磁带饱和池上一次武装的采样率（采样率变了武装期 `configure`，
     armed_tape_sample_rate: u32,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 [`Self::reverb_scratch`] 同款）。
@@ -3247,6 +3766,20 @@ impl EngineRuntime {
             ));
         }
         let gate_pool = gate_pool.into_boxed_slice();
+        let mut limiter_pool: Vec<InsertLimiter> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            limiter_pool.push(InsertLimiter::with_config(
+                LimiterParams::default().config(armed_reverb_sample_rate as f32),
+            ));
+        }
+        let limiter_pool = limiter_pool.into_boxed_slice();
+        let transient_pool = vec![TransientShaper::new(); INSERT_SLOTS].into_boxed_slice();
+        let crusher_pool = vec![BitCrusher::new(); INSERT_SLOTS].into_boxed_slice();
+        let mut noise_pool: Vec<NoiseSource> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            noise_pool.push(NoiseSource::new(NoiseParams::default()));
+        }
+        let noise_pool = noise_pool.into_boxed_slice();
         let sample_delay_capacity = slot
             .current()
             .inserts()
@@ -3373,7 +3906,7 @@ impl EngineRuntime {
             put!(pending_handoff, None);
             put!(handoffs_applied, 0);
             put!(events, events);
-            put!(control_change, ControlChangeState::new());
+            put!(control_change, TrackControlChangeBank::new());
             put!(meters, meters);
             put!(block, AudioBlock::new());
             put!(
@@ -3445,6 +3978,7 @@ impl EngineRuntime {
                 edge_pdc,
                 EdgeBank::preallocated(PDC_SLOTS, MAX_PDC_DELAY_FRAMES)
             );
+            put!(lane_pdc, LanePdcBank::preallocated());
             put!(pdc_unarmed_nodes, 0);
             put!(pdc_edge_unarmed_edges, 0);
             put!(pdc_edge_clamped_frames, 0);
@@ -3552,6 +4086,42 @@ impl EngineRuntime {
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
             );
             put!(armed_gate_slots, 0);
+            put!(limiter_pool, limiter_pool);
+            put!(
+                armed_limiters,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_limiter_slots, 0);
+            put!(transient_pool, transient_pool);
+            put!(
+                armed_transients,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_transient_slots, 0);
+            put!(
+                armed_transient_params,
+                vec![TransientParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(crusher_pool, crusher_pool);
+            put!(
+                armed_crushers,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_crusher_slots, 0);
+            put!(
+                armed_crusher_params,
+                vec![CrushParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(noise_pool, noise_pool);
+            put!(
+                armed_noises,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_noise_slots, 0);
+            put!(
+                armed_noise_params,
+                vec![NoiseParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
             put!(
                 armed_tapes,
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
@@ -3831,12 +4401,24 @@ impl EngineRuntime {
     /// 当前这一代的 MIDI CC 会话表（只读快照；`Copy`，144 B）。
     #[must_use]
     pub const fn control_change_state(&self) -> ControlChangeState {
-        self.control_change
+        *self.control_change.global()
     }
 
     /// 把宿主持有的 CC 会话表恢复到这一代运行时（T-FIX-2003135）。
     pub fn restore_control_change_state(&mut self, state: ControlChangeState) {
-        self.control_change = state;
+        self.control_change.restore_global(state);
+    }
+
+    /// ⭐ 逐轨 CC 读数（HD-65：本轨优先，否则回退到会话级全局 CC）。
+    #[must_use]
+    pub fn track_control_change(&self, track: EntityId, controller: u8) -> Option<u8> {
+        self.control_change.received_for(track, controller)
+    }
+
+    /// ⭐ 逐轨 CC 是否已 armed（HD-65）。
+    #[must_use]
+    pub fn track_control_change_armed(&self, track: EntityId) -> bool {
+        self.control_change.is_armed_for(track)
     }
 
     /// 离线渲染旁通（T-FIX-190）：`true` ⇒ `process_quantum` 跳过监听级。
@@ -4522,19 +5104,19 @@ impl EngineRuntime {
     /// ⭐ **读一个 MIDI CC 的当前值**（任务单 `#107`；会话运行态）。
     #[must_use]
     pub const fn control_change(&self, controller: u8) -> Option<u8> {
-        self.control_change.received(controller)
+        self.control_change.global().received(controller)
     }
 
-    /// ⭐ **整张 CC 表是否已 armed**（＝ 至少收到过一条 CC 事件；任务单 `#107`）。
+    /// ⭐ **整张全局 CC 表是否已 armed**（＝ 至少收到过一条全局 CC 事件；任务单 `#107`）。
     #[must_use]
     pub const fn control_change_armed(&self) -> bool {
-        self.control_change.is_armed()
+        self.control_change.global().is_armed()
     }
 
-    /// 收到过事件的**控制器个数**（读数：分母 128；任务单 `#107`）。
+    /// 全局 CC 表收到过事件的**控制器个数**（读数：分母 128；任务单 `#107`）。
     #[must_use]
     pub const fn control_change_received_count(&self) -> u32 {
-        self.control_change.received_count()
+        self.control_change.global().received_count()
     }
 
     /// **本量子**已计量的节点次数
@@ -4903,6 +5485,21 @@ impl EngineRuntime {
             gate_pool,
             armed_gates,
             armed_gate_slots,
+            limiter_pool,
+            armed_limiters,
+            armed_limiter_slots,
+            transient_pool,
+            armed_transients,
+            armed_transient_slots,
+            armed_transient_params,
+            crusher_pool,
+            armed_crushers,
+            armed_crusher_slots,
+            armed_crusher_params,
+            noise_pool,
+            armed_noises,
+            armed_noise_slots,
+            armed_noise_params,
             armed_tape_sample_rate,
             tape_io,
             tape_upsampled,
@@ -4996,6 +5593,7 @@ impl EngineRuntime {
             strip_output_gain_value_rejects,
             pdc,
             edge_pdc,
+            lane_pdc,
             pdc_unarmed_nodes,
             pdc_edge_unarmed_edges,
             pdc_edge_clamped_frames,
@@ -5064,7 +5662,7 @@ impl EngineRuntime {
 
         let mut applied = 0usize;
         let mut pedal_transition: Option<bool> = None;
-        let mut cc_crossings = [(0u8, 0u8, 0u8); 8];
+        let mut cc_crossings: [(Option<EntityId>, u8, u8, u8); 8] = [(None, 0, 0, 0); 8];
         let mut cc_crossing_count = 0usize;
         let mut seeked = false;
         let mut event_idx = 0usize;
@@ -5330,20 +5928,21 @@ impl EngineRuntime {
                 synth.set_live_pitch_bend(track, wheel);
             }
             if let EngineEvent::ControlChange { controller, value } = event {
+                let global_cc = control_change.global();
                 let pedal_before = if controller & 0x7F == 64 {
-                    control_change.is_received(64) && control_change.value(64) >= 64
+                    global_cc.is_received(64) && global_cc.value(64) >= 64
                 } else {
                     false
                 };
-                let cc_old = if control_change.is_received(controller & 0x7F) {
-                    control_change.value(controller & 0x7F)
+                let cc_old = if global_cc.is_received(controller & 0x7F) {
+                    global_cc.value(controller & 0x7F)
                 } else {
                     0
                 };
-                let _ = control_change.apply(controller, value);
+                let _ = control_change.apply_global(controller, value);
                 let cc_new = value & 0x7F;
                 if cc_old != cc_new && cc_crossing_count < cc_crossings.len() {
-                    cc_crossings[cc_crossing_count] = (controller & 0x7F, cc_old, cc_new);
+                    cc_crossings[cc_crossing_count] = (None, controller & 0x7F, cc_old, cc_new);
                     cc_crossing_count += 1;
                 }
                 if controller & 0x7F == 64 {
@@ -5351,6 +5950,21 @@ impl EngineRuntime {
                     if pedal_before != pedal_after {
                         pedal_transition = Some(pedal_after);
                     }
+                }
+            }
+            if let EngineEvent::TrackControlChange {
+                track,
+                controller,
+                value,
+            } = event
+            {
+                let cc_old = control_change.received_for(track, controller & 0x7F).unwrap_or(0);
+                let _ = control_change.apply_track(track, controller, value);
+                let cc_new = value & 0x7F;
+                if cc_old != cc_new && cc_crossing_count < cc_crossings.len() {
+                    cc_crossings[cc_crossing_count] =
+                        (Some(track), controller & 0x7F, cc_old, cc_new);
+                    cc_crossing_count += 1;
                 }
             }
             if let EngineEvent::SceneLaunch {
@@ -5434,13 +6048,14 @@ impl EngineRuntime {
                 self.armed_sample_rate = current.sample_rate();
                 *armed_revision = Some(revision);
 
-                for plan in current.sfz().values() {
+                control_change.retain_tracks(|id| current.tracks().contains_key(&id));
+                for (&track_id, plan) in current.sfz() {
                     let seeds = plan.prepared().cc_seeds();
                     if seeds.is_empty() {
                         continue;
                     }
                     seeds.for_each(|cc, value| {
-                        let _ = control_change.seed(cc, value);
+                        let _ = control_change.seed_track(track_id, cc, value);
                     });
                 }
 
@@ -5471,6 +6086,7 @@ impl EngineRuntime {
                 *pdc_unarmed_nodes = pdc_unarmed_nodes.wrapping_add(shortfall.unarmed_nodes as u64);
                 *pdc_clamped_frames = pdc_clamped_frames.wrapping_add(shortfall.clamped_frames);
                 let edge_shortfall = edge_pdc.rearm(current.pdc());
+                lane_pdc.rearm_from_snapshot(current);
                 *pdc_edge_unarmed_edges =
                     pdc_edge_unarmed_edges.wrapping_add(edge_shortfall.unarmed_nodes as u64);
                 *pdc_edge_clamped_frames =
@@ -5789,6 +6405,72 @@ impl EngineRuntime {
                         gate_pool[slot].set_params(params);
                         armed_gates[slot] = (*id, true);
                         *armed_gate_slots += 1;
+                    }
+                }
+                let snap_rate_f32 = current.sample_rate() as f32;
+                *armed_limiter_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.limiter().iter().copied() {
+                        if *armed_limiter_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_limiter_slots;
+                        let (existing, was_armed) = armed_limiters[slot];
+                        if existing != *id || !was_armed {
+                            limiter_pool[slot].reset();
+                        }
+                        limiter_pool[slot].configure(params.config(snap_rate_f32));
+                        armed_limiters[slot] = (*id, true);
+                        *armed_limiter_slots += 1;
+                    }
+                }
+                *armed_transient_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.transient().iter().copied() {
+                        if *armed_transient_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_transient_slots;
+                        let (existing, was_armed) = armed_transients[slot];
+                        if existing != *id || !was_armed {
+                            transient_pool[slot] = TransientShaper::new();
+                        }
+                        armed_transient_params[slot] = params;
+                        armed_transients[slot] = (*id, true);
+                        *armed_transient_slots += 1;
+                    }
+                }
+                *armed_crusher_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.crusher().iter().copied() {
+                        if *armed_crusher_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_crusher_slots;
+                        let (existing, was_armed) = armed_crushers[slot];
+                        if existing != *id || !was_armed {
+                            crusher_pool[slot] = BitCrusher::new();
+                        }
+                        armed_crusher_params[slot] = params;
+                        armed_crushers[slot] = (*id, true);
+                        *armed_crusher_slots += 1;
+                    }
+                }
+                *armed_noise_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.noise().iter().copied() {
+                        if *armed_noise_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_noise_slots;
+                        let (existing, was_armed) = armed_noises[slot];
+                        if existing != *id || !was_armed {
+                            noise_pool[slot].reset();
+                            noise_pool[slot].reseed(params.seed_u32());
+                        }
+                        armed_noise_params[slot] = params;
+                        armed_noises[slot] = (*id, true);
+                        *armed_noise_slots += 1;
                     }
                 }
 
@@ -6118,29 +6800,30 @@ impl EngineRuntime {
 
             let running = transport.is_playing();
             {
-                let cc_ref: &ControlChangeState = &*control_change;
-                let cc_probe = |controller: u8| cc_ref.value(controller);
-                let cc: Option<&dyn Fn(u8) -> u8> = if cc_ref.is_armed() {
-                    Some(&cc_probe)
-                } else {
-                    None
-                };
+                let cc_bank: &TrackControlChangeBank = &*control_change;
                 for &event in &scratch_events[post_seek_start..drained] {
                     if let EngineEvent::NoteOn {
                         track,
                         pitch,
                         velocity,
                     } = event
-                        && synth.note_on_with_sources(
+                    {
+                        let track_cc_probe = |controller: u8| cc_bank.value_for(track, controller);
+                        let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(track) {
+                            Some(&track_cc_probe)
+                        } else {
+                            None
+                        };
+                        if synth.note_on_with_sources(
                             track,
                             pitch,
                             velocity,
                             current.sfz_plan(&track).map(|plan| plan.prepared()),
-                            cc,
+                            track_cc,
                             running,
-                        )
-                    {
-                        *note_steals = note_steals.wrapping_add(1);
+                        ) {
+                            *note_steals = note_steals.wrapping_add(1);
+                        }
                     }
                     if let EngineEvent::NoteOff { track, pitch } = event
                         && !synth.note_off_with_sources(
@@ -6153,15 +6836,26 @@ impl EngineRuntime {
                         *orphan_note_offs = orphan_note_offs.wrapping_add(1);
                     }
                 }
-                for &(controller, old, new) in &cc_crossings[..cc_crossing_count] {
+                for &(scope_track, controller, old, new) in &cc_crossings[..cc_crossing_count] {
                     for (track, plan) in current.sfz() {
+                        if let Some(target) = scope_track
+                            && target != *track
+                        {
+                            continue;
+                        }
+                        let track_cc_probe = |c: u8| cc_bank.value_for(*track, c);
+                        let track_cc: Option<&dyn Fn(u8) -> u8> = if cc_bank.is_armed_for(*track) {
+                            Some(&track_cc_probe)
+                        } else {
+                            None
+                        };
                         synth.trigger_cc(
                             *track,
                             plan.prepared(),
                             controller,
                             old,
                             new,
-                            cc,
+                            track_cc,
                             running,
                         );
                     }
@@ -6173,6 +6867,7 @@ impl EngineRuntime {
                 let mut share = BranchShare {
                     pdc: &mut *pdc,
                     edge_pdc: &mut *edge_pdc,
+                    lane_pdc: &mut *lane_pdc,
                     phase_bank: &mut *phase_bank,
                     params: &mut *params,
                     control_change: &*control_change,
@@ -6196,6 +6891,22 @@ impl EngineRuntime {
                     gate_pool: &mut *gate_pool,
                     armed_gates: &mut *armed_gates,
                     armed_gate_slots: &mut *armed_gate_slots,
+                    limiter_pool: &mut *limiter_pool,
+                    armed_limiters: &mut *armed_limiters,
+                    armed_limiter_slots: &mut *armed_limiter_slots,
+                    transient_pool: &mut *transient_pool,
+                    armed_transients: &mut *armed_transients,
+                    armed_transient_slots: &mut *armed_transient_slots,
+                    armed_transient_params: &mut *armed_transient_params,
+                    crusher_pool: &mut *crusher_pool,
+                    armed_crushers: &mut *armed_crushers,
+                    armed_crusher_slots: &mut *armed_crusher_slots,
+                    armed_crusher_params: &mut *armed_crusher_params,
+                    noise_pool: &mut *noise_pool,
+                    armed_noises: &mut *armed_noises,
+                    armed_noise_slots: &mut *armed_noise_slots,
+                    armed_noise_params: &mut *armed_noise_params,
+                    insert_sample_rate: current.sample_rate() as f32,
                     sample_delay_pool: &mut *sample_delay_pool,
                     armed_sample_delays: &mut *armed_sample_delays,
                     armed_sample_delay_slots: &mut *armed_sample_delay_slots,

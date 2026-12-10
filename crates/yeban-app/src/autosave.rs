@@ -150,6 +150,24 @@ pub fn save_draft_unless_recovery_pending(
     crate::save::save_archive_file(archive, draft_path).map(DraftSaveOutcome::Written)
 }
 
+/// 零深拷贝借用资产写自动保存草稿，恢复候选未决时整跳跳过（P1-B）。
+pub(crate) fn save_draft_parts_unless_recovery_pending<B: crate::save::AssetBytes>(
+    project: &yeban_model::YebanProjectV1,
+    history_dag: &[u8],
+    assets: &[(yeban_model::ids::AssetHash, B)],
+    draft_path: &Path,
+    pending_recovery: &[PathBuf],
+) -> Result<DraftSaveOutcome, crate::save::SaveError> {
+    if pending_recovery
+        .iter()
+        .any(|candidate| candidate == draft_path)
+    {
+        return Ok(DraftSaveOutcome::Deferred);
+    }
+    crate::save::save_archive_parts_file(project, history_dag, assets, None, &[], draft_path, None)
+        .map(DraftSaveOutcome::Written)
+}
+
 /// 是否是自动保存草稿文件。
 #[must_use]
 pub fn is_draft(path: &Path) -> bool {

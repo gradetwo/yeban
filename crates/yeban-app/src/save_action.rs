@@ -39,8 +39,8 @@ pub struct SaveRequest {
     history_dag: Vec<u8>,
     /// 提案段（`proposals.json`）的原始字节；`None` = 容器里没有提案段。
     proposals: Option<Vec<u8>>,
-    /// 会话资产池，`(AssetHash, 字节)` 的序列，按哈希升序。
-    assets: Vec<(AssetHash, Vec<u8>)>,
+    /// 会话资产池，`(AssetHash, 共享字节)` 的序列，按哈希升序（P1-B 零深拷贝直传）。
+    assets: Vec<(AssetHash, std::sync::Arc<Vec<u8>>)>,
     /// 内嵌的用户预制，`(名, 字节)` 的序列，按名升序。
     embedded_presets: Vec<(String, Vec<u8>)>,
 }
@@ -121,6 +121,25 @@ impl SaveRequest {
         project: YebanProjectV1,
         history_dag: Vec<u8>,
         assets: Vec<(AssetHash, Vec<u8>)>,
+    ) -> Self {
+        Self::with_history_dag_and_shared_assets(
+            target,
+            project,
+            history_dag,
+            assets
+                .into_iter()
+                .map(|(hash, bytes)| (hash, std::sync::Arc::new(bytes)))
+                .collect(),
+        )
+    }
+
+    /// ⭐ P1-B 零深拷贝共享资产形态：直接借用 `Arc<Vec<u8>>` 写出，避免保存热路径克隆音频字节。
+    #[must_use]
+    pub fn with_history_dag_and_shared_assets(
+        target: PathBuf,
+        project: YebanProjectV1,
+        history_dag: Vec<u8>,
+        assets: Vec<(AssetHash, std::sync::Arc<Vec<u8>>)>,
     ) -> Self {
         Self {
             target: Some(target),

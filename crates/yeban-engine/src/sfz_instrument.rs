@@ -4090,7 +4090,7 @@ impl PreparedSfz {
     /// 摊平后的区域表（**只读**；判据与控制侧读数用）。
     #[must_use]
     /// ⭐ 本表有没有**可跑的总线器件**（`ADR-0077` D1/D3）。
-    pub(crate) fn has_effect_buses(&self) -> bool {
+    pub fn has_effect_buses(&self) -> bool {
         self.buses.iter().any(Option::is_some)
     }
 
@@ -4267,6 +4267,17 @@ impl PreparedSfz {
     ) -> usize {
         let n = note as usize;
         let mut written = 0usize;
+        let mut bank = if self.has_effect_buses() && !out.is_empty() {
+            Some(BusBank::new(
+                self.bus_orders(),
+                self.bus_tone(),
+                self.bus_offsets(),
+                out.len(),
+                self.engine_hz,
+            ))
+        } else {
+            None
+        };
         for &region_idx in self.key_index.note_on_for(note) {
             let region = &self.regions[usize::from(region_idx)];
             if !region.accepts(note, velocity) {
@@ -4316,6 +4327,8 @@ impl PreparedSfz {
             let mut loop_wraps = 0u32;
             let mut count_plays = 0u32;
             let restart_position = position;
+            let sends = self.region_effect_sends(region_idx);
+            let mut bus_send = bank.as_mut().and_then(|b| b.send_for(sends, out.len()));
             let region_written = mix_span_into(
                 pcm,
                 usize::from(sample.channels().max(1)),
@@ -4349,10 +4362,17 @@ impl PreparedSfz {
                 ),
                 region.resonance_cc_delta_db(cc),
                 Filter2Modulation::from_region(region, note, velocity, cc),
-                None,
+                bus_send.as_mut(),
                 out,
             );
             written = written.max(region_written);
+        }
+        if let Some(mut bank) = bank {
+            bank.tune(cc);
+            bank.apply(out);
+            if written > 0 {
+                written = out.len();
+            }
         }
         written
     }

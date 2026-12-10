@@ -1018,7 +1018,51 @@ fn refresh_display_device_rack(ui: &MainWindow, port: &UndoPort) {
 }
 
 /// 工程投影 → Slint 主窗口（唯一注入入口）。
+/// 域级增量投影掩码（`ADR-0075` P3）：按 UI 功能域切分投影更新，避免局部编辑/滚动/波形刷新触发全量模型遍历。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProjectionDirtyDomains(u8);
+
+impl ProjectionDirtyDomains {
+    /// 走带、BPM、调号、拍号与时间码网格域。
+    pub const TRANSPORT: Self = Self(1 << 0);
+    /// 轨道列表、行几何、混音台推子/声相/静音/独奏/EQ/采样器报告域。
+    pub const TRACKS_MIXER: Self = Self(1 << 1);
+    /// Session 场景格、段落、片段列表与资产池域。
+    pub const SESSION_CLIPS: Self = Self(1 << 2);
+    /// 轨级/母线器件机架、EQ 曲线、动态/侧链、乐器、发送与路由宏域。
+    pub const DEVICES_ROUTING: Self = Self(1 << 3);
+    /// 时间轴滚动视口、小节刻度、波形/钢琴卷帘与自动化泳道域。
+    pub const TIMELINE_AUTOMATION: Self = Self(1 << 4);
+    /// 全部域（全量投影）。
+    pub const ALL: Self = Self(0b0001_1111);
+
+    /// 合并两组脏域掩码。
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// 检查目标域是否需要刷新。
+    #[must_use]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+}
+
+/// 全量投影入口：等价于 [`apply_view_domains`] 传入 [`ProjectionDirtyDomains::ALL`]。
 pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll_x: f32) {
+    apply_view_domains(ui, view, viewport_width, scroll_x, ProjectionDirtyDomains::ALL);
+}
+
+/// ⭐ 域级增量投影（`ADR-0075` P3）：仅对 `domains` 标记为脏的 UI 域执行模型比对与更新。
+pub fn apply_view_domains(
+    ui: &MainWindow,
+    view: &ViewState,
+    viewport_width: f32,
+    scroll_x: f32,
+    domains: ProjectionDirtyDomains,
+) {
+    if domains.contains(ProjectionDirtyDomains::TRANSPORT) {
     set_str_if_changed(ui.get_window_title(), &view.title, |v| {
         ui.set_window_title(v)
     });
@@ -1076,6 +1120,8 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     } else if ui.get_timecode_meter_map().row_count() != 0 {
         ui.set_timecode_meter_map(slint::ModelRc::default());
     }
+    }
+    if domains.contains(ProjectionDirtyDomains::TRACKS_MIXER) {
     write_str_col_if_changed(
         ui.get_track_names(),
         &view.tracks,
@@ -1216,6 +1262,15 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.track_sfz_report_can_audition(),
         |model| ui.set_track_sfz_report_can_audition(model),
     );
+    }
+    let clip_ids_match = if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS)
+        || domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION)
+    {
+        timeline_block_ids_match(ui, view)
+    } else {
+        true
+    };
+    if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS) {
     write_str_col_if_changed(
         ui.get_scene_names(),
         &view.scenes,
@@ -1262,7 +1317,6 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // 这些平行数组只承载 id / 标签 / 哑音 / 几何快照，`.slint` 侧不读；
     // 片段 id 顺序不变时（缩放、滚动、选轨）跳过 4802 行重写，避免整片失效。
     // 选中标志不在此列：选段不改 id，必须每次按选中集刷新。
-    let clip_ids_match = timeline_block_ids_match(ui, view);
     if !clip_ids_match {
         write_str_col_if_changed(
             ui.get_clip_ulids(),
@@ -1350,6 +1404,8 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         |model| ui.set_asset_pool_details(model),
     );
     inject_sidebar(ui, view, &ui.get_sidebar_search());
+    }
+    if domains.contains(ProjectionDirtyDomains::DEVICES_ROUTING) {
     set_str_if_changed(ui.get_device_track_label(), &view.device_track_label, |v| {
         ui.set_device_track_label(v)
     });
@@ -1688,6 +1744,8 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.track_delete_reason,
         |v| ui.set_routing_delete_reason(v),
     );
+    }
+    if domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION) {
     write_val_col_if_changed(
         ui.get_section_positions(),
         &view.sections,
@@ -1793,29 +1851,35 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         |lane| lane.folded,
         |model| ui.set_automation_lane_folded(model),
     );
-    apply_master(ui, view);
-    apply_meters(ui, &silent_snapshot(view));
-    publish_status_bar(ui, view);
-
-    let next_tracks = view_to_tracks(view);
-    if !update_model_in_place(&ui.get_tracks(), &next_tracks, |c, v| c == v, Clone::clone) {
-        ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));
     }
-    // 导航（缩放/选中/滚动）只改几何或选中态，片段 id 集不变，扁平模型
-    // 只作为全量长度与选中数组的索引骨架，无需为 4802 个片段重建。
-    if !clip_ids_match {
-        let next_blocks = view_to_timeline_blocks(view);
-        if !update_model_in_place(
-            &ui.get_timeline_blocks(),
-            &next_blocks,
-            timeline_block_equal,
-            Clone::clone,
-        ) {
-            ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
+    if domains.contains(ProjectionDirtyDomains::TRACKS_MIXER) {
+        apply_master(ui, view);
+        apply_meters(ui, &silent_snapshot(view));
+        let next_tracks = view_to_tracks(view);
+        if !update_model_in_place(&ui.get_tracks(), &next_tracks, |c, v| c == v, Clone::clone) {
+            ui.set_tracks(ModelRc::new(VecModel::from(next_tracks)));
         }
     }
-    publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
-    refresh_timeline_block_selected(ui);
+    publish_status_bar(ui, view);
+    if domains.contains(ProjectionDirtyDomains::SESSION_CLIPS)
+        || domains.contains(ProjectionDirtyDomains::TIMELINE_AUTOMATION)
+    {
+        // 导航（缩放/选中/滚动）只改几何或选中态，片段 id 集不变，扁平模型
+        // 只作为全量长度与选中数组的索引骨架，无需为 4802 个片段重建。
+        if !clip_ids_match {
+            let next_blocks = view_to_timeline_blocks(view);
+            if !update_model_in_place(
+                &ui.get_timeline_blocks(),
+                &next_blocks,
+                timeline_block_equal,
+                Clone::clone,
+            ) {
+                ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
+            }
+        }
+        publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
+        refresh_timeline_block_selected(ui);
+    }
 }
 
 /// 鼓机目标说明的唯一文案表（按当前 UI 语言取词）。
@@ -2607,7 +2671,13 @@ fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
             .flatten()
     );
     let width = slint::ComponentHandle::window(ui).size().width as f32;
-    apply_view(ui, &view, width, next.max(0.0));
+    apply_view_domains(
+        ui,
+        &view,
+        width,
+        next.max(0.0),
+        ProjectionDirtyDomains::TIMELINE_AUTOMATION.union(ProjectionDirtyDomains::SESSION_CLIPS),
+    );
 }
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
@@ -17219,22 +17289,13 @@ pub fn wire_save_with_engine(
                     let history_dag = worker_graph
                         .as_ref()
                         .map_or_else(Vec::new, |g| yeban_model::commit::encode_history_dag(g));
-                    let worker_assets = worker_assets
-                        .into_iter()
-                        .map(|(hash, bytes)| {
-                            (
-                                hash,
-                                std::sync::Arc::try_unwrap(bytes)
-                                    .unwrap_or_else(|arc| (*arc).clone()),
-                            )
-                        })
-                        .collect();
-                    let request = crate::save_action::SaveRequest::with_history_dag_and_assets(
-                        target,
-                        worker_project,
-                        history_dag,
-                        worker_assets,
-                    )
+                    let request =
+                        crate::save_action::SaveRequest::with_history_dag_and_shared_assets(
+                            target,
+                            worker_project,
+                            history_dag,
+                            worker_assets,
+                        )
                     .with_proposals(proposals)
                     .with_embedded_presets(embedded_presets);
                     let outcome = crate::save_action::dispatch_save(
@@ -22520,29 +22581,14 @@ fn save_template_from_dialog(
     let last_bg = std::sync::Arc::clone(last_category);
     let in_flight_bg = std::sync::Arc::clone(in_flight);
     std::thread::spawn(move || {
-        let assets = assets_shared
-            .into_iter()
-            .map(|(hash, bytes)| {
-                (
-                    hash,
-                    std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
-                )
-            })
-            .collect();
-        let archive = yeban_model::container::ProjectArchive {
-            project,
-            history_dag: Vec::new(),
-            proposals: None,
-            assets,
-            embedded_presets,
-            load_notes: Vec::new(),
-        };
-        let outcome = crate::templates::save_template_archive(
+        let outcome = crate::templates::save_template_parts(
             &user_root_bg,
             &style,
             &substyle,
             &name,
-            &archive,
+            &project,
+            &assets_shared,
+            &embedded_presets,
             overwrite,
         );
         let in_flight_ui = std::sync::Arc::clone(&in_flight_bg);

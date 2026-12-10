@@ -166,6 +166,15 @@ pub enum MidiEventKind {
         /// 归一化弯音值（0.0..=1.0；0.5＝中心）。
         value: f64,
     },
+    /// 连续控制器（MIDI CC 0..=127）。
+    ControlChange {
+        /// MIDI 通道（0..=15）。
+        channel: u8,
+        /// 控制器编号（0..=127）。
+        controller: u8,
+        /// 控制器值（0..=127）。
+        value: u8,
+    },
 }
 
 /// 插件参数的一条描述（来自控制器 `getParameterInfo`）。

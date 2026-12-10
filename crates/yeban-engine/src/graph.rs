@@ -90,7 +90,7 @@ impl LatencyTable {
         Self::from_tracks(&project.tracks)
     }
 
-    /// 从工程音轨集合投影出延迟表 [ARCH-PDC-001]。
+    /// 从工程音轨集合投影出延迟表 [ARCH-PDC-001]（仅声明值）。
     #[must_use]
     pub fn from_tracks(tracks: &BTreeMap<EntityId, TrackV3>) -> Self {
         let mut table = Self::new();
@@ -101,6 +101,34 @@ impl LatencyTable {
                     node_latency = node_latency.saturating_add(device.latency_samples);
                 }
             }
+            table.set(*id, node_latency);
+        }
+        table
+    }
+
+    /// ⭐ 统一实时/离线 PDC 延迟表（`ADR-0078`）：在声明延迟基础上叠加内置器件推导延迟
+    /// （限制器前瞻、磁带过采样/调制中心延迟、软削波过采样级联）以及逐件 `lane_chains` 并行最大延迟。
+    #[must_use]
+    pub fn from_project_with_derived(project: &YebanProjectV1) -> Self {
+        Self::from_tracks_with_derived(&project.tracks, project.sample_rate().hz())
+    }
+
+    /// 同 [`Self::from_project_with_derived`]，按显式采样率推导。
+    #[must_use]
+    pub fn from_tracks_with_derived(
+        tracks: &BTreeMap<EntityId, TrackV3>,
+        sample_rate: u32,
+    ) -> Self {
+        let mut table = Self::new();
+        for (id, track) in tracks {
+            let mut node_latency = derived_devices_latency(&track.devices, sample_rate);
+            let max_lane = track
+                .lane_chains
+                .iter()
+                .map(|chain| derived_devices_latency(&chain.devices, sample_rate))
+                .max()
+                .unwrap_or(0);
+            node_latency = node_latency.saturating_add(max_lane);
             table.set(*id, node_latency);
         }
         table
@@ -1027,4 +1055,41 @@ impl PhaseBank {
             .ok()
             .map(|index| &self.entries[index].1)
     }
+}
+
+pub(crate) fn derived_devices_latency(
+    devices: &[yeban_model::project::DeviceDefinition],
+    sample_rate: u32,
+) -> u32 {
+    let mut total = 0u32;
+    for device in devices.iter().filter(|device| !device.bypassed) {
+        total = total.saturating_add(device.latency_samples);
+        if device.kind != yeban_model::project::DeviceKind::InternalEffect {
+            continue;
+        }
+        if let Some(params) = yeban_mix::limiter_of(device) {
+            total = total.saturating_add(params.latency_frames());
+        }
+        if let Some(params) = yeban_mix::tape_of(device) {
+            let mut state = yeban_dsp::tape::TapeSaturation::new();
+            state.configure(sample_rate as f32);
+            state.set_params(params);
+            if state.is_active() {
+                let frames = state.latency_samples() + state.modulation_latency_samples();
+                total = total.saturating_add(u32::try_from(frames).unwrap_or(u32::MAX));
+            }
+        }
+        if let Some(params) = yeban_mix::clipper_of(device) {
+            let params = params.sanitised();
+            if !params.is_identity() {
+                let stages = params.oversample_stages();
+                if stages > 0 {
+                    let denom = 1u32 << stages;
+                    let numerator = 2 * yeban_dsp::oversample::OS_LATENCY as u32 * (denom - 1);
+                    total = total.saturating_add((numerator + denom / 2) / denom);
+                }
+            }
+        }
+    }
+    total
 }

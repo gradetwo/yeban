@@ -62,6 +62,24 @@ pub enum ArmJobKey {
         /// 引擎采样率。
         sample_rate: u32,
     },
+    /// CLAP 外部乐器后台装载。
+    ClapInstrument {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
+    /// VST3 外部乐器后台装载。
+    Vst3Instrument {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
 }
 
 /// 交给 worker 的一件工作（纯数据，`Send`）。
@@ -124,6 +142,20 @@ pub enum ArmJob {
         /// 引擎采样率。
         sample_rate: u32,
     },
+    /// CLAP 外部乐器动态库加载、实例化与激活（后台工作线程运行）。
+    ClapInstrument {
+        /// 乐器规格。
+        spec: crate::clap_live::ClapEffectSpec,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
+    /// VST3 外部乐器加载、实例化与激活（后台工作线程运行）。
+    Vst3Instrument {
+        /// 乐器规格。
+        spec: crate::vst3_live::Vst3InstrumentSpec,
+        /// 引擎采样率。
+        sample_rate: u32,
+    },
 }
 
 impl ArmJob {
@@ -160,6 +192,16 @@ impl ArmJob {
                 sample_rate: *sample_rate,
             },
             Self::Vst3Effect { spec, sample_rate } => ArmJobKey::Vst3Effect {
+                track: spec.track,
+                key: spec.key.clone(),
+                sample_rate: *sample_rate,
+            },
+            Self::ClapInstrument { spec, sample_rate } => ArmJobKey::ClapInstrument {
+                track: spec.track,
+                key: spec.key.clone(),
+                sample_rate: *sample_rate,
+            },
+            Self::Vst3Instrument { spec, sample_rate } => ArmJobKey::Vst3Instrument {
                 track: spec.track,
                 key: spec.key.clone(),
                 sample_rate: *sample_rate,
@@ -222,6 +264,28 @@ pub enum ArmOutcome {
         /// 已激活的 VST3 实例或错误文本。
         result: Result<crate::vst3_live::LiveVst3, String>,
     },
+    /// CLAP 外部乐器装载结果。
+    ClapInstrument {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+        /// 已激活的 CLAP 乐器实例或错误文本。
+        result: Result<crate::clap_live::LiveClapInstrument, String>,
+    },
+    /// VST3 外部乐器装载结果。
+    Vst3Instrument {
+        /// 目标轨。
+        track: EntityId,
+        /// 缓存键。
+        key: String,
+        /// 引擎采样率。
+        sample_rate: u32,
+        /// 已激活的 VST3 乐器实例或错误文本。
+        result: Result<crate::vst3_live::LiveVst3Instrument, String>,
+    },
 }
 
 /// 一件工作的**失败形态**（worker panic 时用；文本如实说是内部失败，⛔ 不伪装）。
@@ -268,6 +332,18 @@ fn failure_outcome(job: &ArmJob) -> ArmOutcome {
             key: spec.key.clone(),
             sample_rate: *sample_rate,
             result: Err("后台 VST3 装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+        },
+        ArmJob::ClapInstrument { spec, sample_rate } => ArmOutcome::ClapInstrument {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err("后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
+        },
+        ArmJob::Vst3Instrument { spec, sample_rate } => ArmOutcome::Vst3Instrument {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err("后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）".to_owned()),
         },
     }
 }
@@ -321,6 +397,22 @@ fn unavailable_outcome(job: &ArmJob) -> ArmOutcome {
             sample_rate: *sample_rate,
             result: Err(
                 "后台装载线程不可用，VST3 装载未执行（工作线程启动失败或已退出）".to_owned(),
+            ),
+        },
+        ArmJob::ClapInstrument { spec, sample_rate } => ArmOutcome::ClapInstrument {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err(
+                "后台装载线程不可用，CLAP 乐器装载未执行（工作线程启动失败或已退出）".to_owned(),
+            ),
+        },
+        ArmJob::Vst3Instrument { spec, sample_rate } => ArmOutcome::Vst3Instrument {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate: *sample_rate,
+            result: Err(
+                "后台装载线程不可用，VST3 乐器装载未执行（工作线程启动失败或已退出）".to_owned(),
             ),
         },
     }
@@ -410,6 +502,18 @@ fn run_job(job: ArmJob) -> ArmOutcome {
             key: spec.key.clone(),
             sample_rate,
             result: crate::vst3_live::load_vst3_effect(&spec, sample_rate),
+        },
+        ArmJob::ClapInstrument { spec, sample_rate } => ArmOutcome::ClapInstrument {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate,
+            result: crate::clap_live::load_clap_instrument(&spec, sample_rate),
+        },
+        ArmJob::Vst3Instrument { spec, sample_rate } => ArmOutcome::Vst3Instrument {
+            track: spec.track,
+            key: spec.key.clone(),
+            sample_rate,
+            result: crate::vst3_live::load_vst3_instrument(&spec, sample_rate),
         },
     }
 }
@@ -659,6 +763,26 @@ fn outcome_key(outcome: &ArmOutcome) -> ArmJobKey {
             sample_rate,
             ..
         } => ArmJobKey::Vst3Effect {
+            track: *track,
+            key: key.clone(),
+            sample_rate: *sample_rate,
+        },
+        ArmOutcome::ClapInstrument {
+            track,
+            key,
+            sample_rate,
+            ..
+        } => ArmJobKey::ClapInstrument {
+            track: *track,
+            key: key.clone(),
+            sample_rate: *sample_rate,
+        },
+        ArmOutcome::Vst3Instrument {
+            track,
+            key,
+            sample_rate,
+            ..
+        } => ArmJobKey::Vst3Instrument {
             track: *track,
             key: key.clone(),
             sample_rate: *sample_rate,

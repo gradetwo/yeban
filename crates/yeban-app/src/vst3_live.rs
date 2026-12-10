@@ -496,3 +496,206 @@ pub fn arm_all_vst3_effects(
     }
     Ok((snapshot, armed))
 }
+
+/// 实时回调中的 VST3 外部乐器适配器（MIDI 事件 → 立体声输出，预分配 256 事件槽零 RT 分配）。
+pub struct Vst3LiveInstrument {
+    name: String,
+    instance: Box<dyn yeban_plugin_host::PluginInstance>,
+    midi_buf: Vec<yeban_plugin_host::MidiEvent>,
+}
+
+impl yeban_engine::external::ExternalInstrument for Vst3LiveInstrument {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[allow(clippy::result_large_err)]
+    fn process_instrument(
+        &mut self,
+        frames: usize,
+        events: &[yeban_engine::external::ExternalMidiEvent],
+        left: &mut [f32],
+        right: &mut [f32],
+    ) -> Result<(), ExternalEffectError> {
+        let frames = frames.min(DEFAULT_BLOCK_FRAMES).min(left.len()).min(right.len());
+        if frames == 0 {
+            return Ok(());
+        }
+        self.midi_buf.clear();
+        let limit = self.midi_buf.capacity();
+        for ev in events.iter().take(limit) {
+            let kind = match ev.kind {
+                yeban_engine::external::ExternalMidiKind::NoteOn => {
+                    yeban_plugin_host::MidiEventKind::NoteOn {
+                        channel: ev.channel,
+                        pitch: ev.pitch,
+                        velocity: ev.velocity,
+                        note_id: -1,
+                    }
+                }
+                yeban_engine::external::ExternalMidiKind::NoteOff => {
+                    yeban_plugin_host::MidiEventKind::NoteOff {
+                        channel: ev.channel,
+                        pitch: ev.pitch,
+                        velocity: ev.velocity,
+                        note_id: -1,
+                    }
+                }
+                yeban_engine::external::ExternalMidiKind::ControlChange => {
+                    yeban_plugin_host::MidiEventKind::ControlChange {
+                        channel: ev.channel,
+                        controller: ev.pitch & 0x7F,
+                        value: (ev.velocity.clamp(0.0, 1.0) * 127.0).round() as u8,
+                    }
+                }
+                yeban_engine::external::ExternalMidiKind::PitchBend => {
+                    yeban_plugin_host::MidiEventKind::PitchBend {
+                        channel: ev.channel,
+                        value: f64::from(ev.velocity.clamp(0.0, 1.0)),
+                    }
+                }
+            };
+            self.midi_buf.push(yeban_plugin_host::MidiEvent {
+                sample_offset: ev.sample_offset,
+                kind,
+            });
+        }
+        self.instance
+            .process(&self.midi_buf, frames, &mut left[..frames], &mut right[..frames])
+            .map_err(|error| {
+                ExternalEffectError::from_display(
+                    yeban_engine::external::EXTERNAL_EFFECT_PROCESS_FAILED,
+                    "VST3 实时乐器处理失败",
+                    &error,
+                )
+            })
+    }
+}
+
+/// 工程中一台待武装的 VST3 外部乐器规格（纯内存扫描）。
+#[derive(Clone, Debug)]
+pub struct Vst3InstrumentSpec {
+    /// 所属轨道 ID。
+    pub track: yeban_model::EntityId,
+    /// 缓存复用键。
+    pub key: String,
+    /// 插件包/动态库路径。
+    pub path: String,
+    /// 可选类标识。
+    pub class: Option<String>,
+    /// 可选恢复状态块。
+    pub state_bytes: Vec<u8>,
+    /// 旁通标志。
+    pub bypassed: bool,
+}
+
+/// 已激活的 VST3 乐器实例（缓存键 + 乐器槽），供增量发布复用。
+pub type LiveVst3Instrument = (
+    String,
+    Arc<yeban_engine::external::ExternalInstrumentSlot>,
+);
+
+/// 提取工程中全部可实时执行的 `.vst3` 外部乐器规格列表（纯内存扫描）。
+#[must_use]
+pub fn all_vst3_instrument_specs(project: &YebanProjectV1) -> Vec<Vst3InstrumentSpec> {
+    let mut out = Vec::new();
+    for (track_id, track) in &project.tracks {
+        for device in &track.devices {
+            if !matches!(device.kind, yeban_model::DeviceKind::ExternalInstrument) {
+                continue;
+            }
+            let Some(binding) = &device.plugin else {
+                continue;
+            };
+            if !binding.path.to_ascii_lowercase().ends_with(".vst3")
+                && !binding.path.starts_with("stub:")
+            {
+                continue;
+            }
+            let state_bytes = binding.state.clone();
+            let key = format!(
+                "{}|{}|{}",
+                binding.path,
+                binding.class.as_deref().unwrap_or(""),
+                state_bytes.len()
+            );
+            out.push(Vst3InstrumentSpec {
+                track: *track_id,
+                key,
+                path: binding.path.clone(),
+                class: binding.class.clone(),
+                state_bytes,
+                bypassed: device.bypassed,
+            });
+        }
+    }
+    out
+}
+
+/// 在后台/控制线程装载并激活单台 VST3 外部乐器。
+pub fn load_vst3_instrument(
+    spec: &Vst3InstrumentSpec,
+    sample_rate: u32,
+) -> Result<LiveVst3Instrument, String> {
+    if !spec.path.starts_with("stub:") && !Path::new(&spec.path).exists() {
+        return Err(format!("VST3 乐器插件路径不存在：{}", spec.path));
+    }
+    let mut instance = yeban_plugin_host::Host::load(&spec.path, spec.class.as_deref())
+        .map_err(|error| format!("VST3 乐器装载失败（{}）：{error}", spec.path))?;
+    if !spec.state_bytes.is_empty() {
+        let state = PluginState {
+            processor: spec.state_bytes.clone(),
+            controller: Vec::new(),
+        };
+        let _ = instance.restore_state(&state);
+    }
+    instance
+        .activate(f64::from(sample_rate), DEFAULT_BLOCK_FRAMES)
+        .map_err(|error| format!("VST3 乐器激活失败（{}）：{error}", spec.path))?;
+    let name = instance.name().to_owned();
+    let slot = Arc::new(yeban_engine::external::ExternalInstrumentSlot::new(
+        spec.track,
+        Box::new(Vst3LiveInstrument {
+            name,
+            instance,
+            midi_buf: Vec::with_capacity(256),
+        }),
+        spec.bypassed,
+    ));
+    Ok((spec.key.clone(), slot))
+}
+
+/// 装载并激活工程中全部 VST3 外部乐器；命中 `cached` 时 O(1) 复用并同步旁通标志。
+pub fn arm_all_vst3_instruments(
+    project: &YebanProjectV1,
+    mut snapshot: yeban_engine::snapshot::EngineSnapshot,
+    cached: &[LiveVst3Instrument],
+) -> Result<
+    (
+        yeban_engine::snapshot::EngineSnapshot,
+        Vec<LiveVst3Instrument>,
+    ),
+    String,
+> {
+    let specs = all_vst3_instrument_specs(project);
+    let mut armed = Vec::with_capacity(specs.len());
+    let mut used = vec![false; cached.len()];
+    for spec in specs {
+        if let Some((idx, (_, slot))) = cached
+            .iter()
+            .enumerate()
+            .find(|(i, (k, s))| !used[*i] && k == &spec.key && s.track() == spec.track)
+        {
+            used[idx] = true;
+            let slot = Arc::clone(slot);
+            slot.set_bypassed(spec.bypassed);
+            snapshot = snapshot.with_additional_external_instrument_slot(Arc::clone(&slot));
+            armed.push((spec.key, slot));
+            continue;
+        }
+        let (key, slot) = load_vst3_instrument(&spec, snapshot.sample_rate())?;
+        snapshot = snapshot.with_additional_external_instrument_slot(Arc::clone(&slot));
+        armed.push((key, slot));
+    }
+    Ok((snapshot, armed))
+}

@@ -481,9 +481,10 @@ impl Compressor {
         let mut processed = self.processed;
 
         if !ratio_active && gain_lin == 1.0 {
-            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
-                let l = finite_or_zero(*l_slot);
-                let r = finite_or_zero(*r_slot);
+            let n = left.len().min(right.len());
+            for (&l_raw, &r_raw) in left[..n].iter().zip(right[..n].iter()) {
+                let l = finite_or_zero(l_raw);
+                let r = finite_or_zero(r_raw);
                 let ms_in = (l * l).max(r * r);
                 let ms = mean_square + alpha_detector * (ms_in - mean_square);
                 mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
@@ -491,10 +492,28 @@ impl Compressor {
                 } else {
                     0.0
                 };
-                processed = processed.saturating_add(1);
-                if makeup_gain != 1.0 {
-                    *l_slot *= makeup_gain;
-                    *r_slot *= makeup_gain;
+            }
+            processed = processed.saturating_add(n as u64);
+            if makeup_gain != 1.0 {
+                let mut lc = left[..n].chunks_exact_mut(4);
+                let mut rc = right[..n].chunks_exact_mut(4);
+                for (l4, r4) in lc.by_ref().zip(rc.by_ref()) {
+                    l4[0] *= makeup_gain;
+                    l4[1] *= makeup_gain;
+                    l4[2] *= makeup_gain;
+                    l4[3] *= makeup_gain;
+                    r4[0] *= makeup_gain;
+                    r4[1] *= makeup_gain;
+                    r4[2] *= makeup_gain;
+                    r4[3] *= makeup_gain;
+                }
+                for (l, r) in lc
+                    .into_remainder()
+                    .iter_mut()
+                    .zip(rc.into_remainder().iter_mut())
+                {
+                    *l *= makeup_gain;
+                    *r *= makeup_gain;
                 }
             }
         } else {

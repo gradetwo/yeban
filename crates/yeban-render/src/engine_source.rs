@@ -595,6 +595,7 @@ impl AudioSource for EngineTrackSource {
                 plan.regions_with_pan() > 0
                     || plan.regions_with_cc_pan() > 0
                     || plan.has_multichannel_samples()
+                    || plan.has_effect_buses()
             });
         if source_panned {
             const CHUNK: usize = 128;
@@ -831,12 +832,68 @@ fn adopt_unchained_choke_keys(
     effective
 }
 
+/// 逐件并行 lane 延迟对齐环缓冲（`ADR-0078` D5）：把较短 lane 延时 `max_lane - own_lane` 帧。
+struct LaneDelayLine {
+    delay_frames: usize,
+    channels: usize,
+    buf: Vec<f32>,
+    write: usize,
+}
+
+impl LaneDelayLine {
+    fn new(delay_frames: usize) -> Self {
+        Self {
+            delay_frames,
+            channels: 0,
+            buf: Vec::new(),
+            write: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.buf.fill(0.0);
+        self.write = 0;
+    }
+
+    fn process(&mut self, data: &mut [f32], channels: usize) {
+        if self.delay_frames == 0 || channels == 0 {
+            return;
+        }
+        let frames = data.len() / channels;
+        if frames == 0 {
+            return;
+        }
+        let needed = self.delay_frames * channels;
+        if self.channels != channels || self.buf.len() != needed {
+            self.channels = channels;
+            self.buf.clear();
+            self.buf.resize(needed, 0.0);
+            self.write = 0;
+        }
+        for frame in 0..frames {
+            let base = frame * channels;
+            let ring_base = self.write * channels;
+            for ch in 0..channels {
+                let incoming = data[base + ch];
+                data[base + ch] = self.buf[ring_base + ch];
+                self.buf[ring_base + ch] = incoming;
+            }
+            self.write += 1;
+            if self.write == self.delay_frames {
+                self.write = 0;
+            }
+        }
+    }
+}
+
 /// [`LaneSplitSource`] 的一个 lane 组：过滤调度表的引擎源 ＋ 本组链的
 struct LaneGroup {
     /// 本组的引擎源（调度表只含本组键的音符；声相恒 `(1.0, 1.0)`，
     source: EngineTrackSource,
     /// 本组插入链运行态（由 `InsertChain::from_devices` 投影构造，
     runtime: Option<InsertRuntime>,
+    /// 本组相对同轨最慢 lane 的并行延迟对齐线（`None` = 无需补齐）。
+    delay_line: Option<LaneDelayLine>,
     /// 组声相增益（`LaneChainDef::pan` 经 [`lane_pan_gains`] 换算；
     pan: Option<(f32, f32)>,
     /// 组增益线性系数（`LaneChainDef::gain_db` 经
@@ -865,6 +922,8 @@ pub struct LaneSplitSource {
     groups: Vec<LaneGroup>,
     /// 余量源（不属于任何 lane 组的键；不加链）。
     remainder: EngineTrackSource,
+    /// 余量源的并行延迟对齐线（当存在非零延迟 lane 时将余量对齐到最慢 lane）。
+    remainder_delay_line: Option<LaneDelayLine>,
     /// 余量源的声部窃取句柄。
     remainder_steals: Arc<AtomicU64>,
     /// 累加用的暂存缓冲（第一份直接写入 `out`，其余份先写这里再累加）。
@@ -910,8 +969,13 @@ impl LaneSplitSource {
         }
         let sample_rate = snapshot.sample_rate();
         let schedule = snapshot.schedules().get(&track).cloned();
+        let lane_latencies: Vec<u32> = effective_chains
+            .iter()
+            .map(|chain| crate::inserts::devices_derived_latency_frames(&chain.devices, sample_rate))
+            .collect();
+        let max_lane_latency = lane_latencies.iter().copied().max().unwrap_or(0);
         let mut groups = Vec::with_capacity(effective_chains.len());
-        for chain in &effective_chains {
+        for (chain, own_latency) in effective_chains.iter().zip(lane_latencies) {
             let filtered = schedule
                 .as_ref()
                 .map(|full| filter_schedule(full, |pitch| chain.keys.contains(&pitch)));
@@ -924,9 +988,12 @@ impl LaneSplitSource {
             let projection = InsertChain::from_devices(&chain.devices, sample_rate, bpm);
             let runtime = (!projection.is_empty())
                 .then(|| InsertRuntime::new(&projection, sample_rate, L1_BLOCK_SIZE));
+            let pad = max_lane_latency.saturating_sub(own_latency) as usize;
+            let delay_line = (pad > 0).then(|| LaneDelayLine::new(pad));
             groups.push(LaneGroup {
                 source,
                 runtime,
+                delay_line,
                 pan: chain.pan.map(lane_pan_gains),
                 gain: chain.gain_db.map(db_to_gain),
                 has_notes,
@@ -942,11 +1009,14 @@ impl LaneSplitSource {
         });
         let remainder =
             EngineTrackSource::new(Arc::clone(&snapshot), track)?.with_schedule(remainder_filtered);
+        let remainder_delay_line = (max_lane_latency > 0)
+            .then(|| LaneDelayLine::new(max_lane_latency as usize));
         let remainder_steals = remainder.steal_counter();
         Ok(Self {
             track,
             groups,
             remainder,
+            remainder_delay_line,
             remainder_steals,
             scratch: Vec::new(),
             key_routes: Vec::new(),
@@ -1006,6 +1076,7 @@ impl LaneSplitSource {
     fn render_part(
         source: &mut EngineTrackSource,
         runtime: Option<&mut InsertRuntime>,
+        delay_line: Option<&mut LaneDelayLine>,
         pan: Option<(f32, f32)>,
         gain: Option<f32>,
         has_notes: bool,
@@ -1025,6 +1096,9 @@ impl LaneSplitSource {
                 runtime.process(&mut buf[offset * channels..(offset + chunk) * channels]);
                 offset += chunk;
             }
+        }
+        if let Some(delay_line) = delay_line {
+            delay_line.process(&mut buf[..frames * channels], channels);
         }
         if let Some((gain_l, gain_r)) = pan
             && (gain_l != 1.0 || gain_r != 1.0)
@@ -1110,11 +1184,17 @@ impl LaneSplitSource {
         if started {
             self.remainder
                 .render_block(context, &mut self.scratch[..width])?;
+            if let Some(delay_line) = &mut self.remainder_delay_line {
+                delay_line.process(&mut self.scratch[..width], channels);
+            }
             for (slot, sample) in out[..width].iter_mut().zip(&self.scratch[..width]) {
                 *slot += *sample;
             }
         } else {
             self.remainder.render_block(context, &mut out[..width])?;
+            if let Some(delay_line) = &mut self.remainder_delay_line {
+                delay_line.process(&mut out[..width], channels);
+            }
         }
         let (gain_l, gain_r) = self.pan;
         if gain_l != 1.0 || gain_r != 1.0 {
@@ -1178,6 +1258,9 @@ fn fill_group_keyed(
             offset += chunk;
         }
     }
+    if let Some(delay_line) = &mut group.delay_line {
+        delay_line.process(&mut target[..width], channels);
+    }
     if let Some((gain_l, gain_r)) = group.pan
         && (gain_l != 1.0 || gain_r != 1.0)
     {
@@ -1228,6 +1311,12 @@ impl AudioSource for LaneSplitSource {
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
         for group in &mut self.groups {
             group.source.seek_to(frame)?;
+            if let Some(delay_line) = &mut group.delay_line {
+                delay_line.reset();
+            }
+        }
+        if let Some(delay_line) = &mut self.remainder_delay_line {
+            delay_line.reset();
         }
         self.remainder.seek_to(frame)
     }
@@ -1251,6 +1340,7 @@ impl AudioSource for LaneSplitSource {
                 Self::render_part(
                     &mut group.source,
                     group.runtime.as_mut(),
+                    group.delay_line.as_mut(),
                     group.pan,
                     group.gain,
                     group.has_notes,
@@ -1264,6 +1354,7 @@ impl AudioSource for LaneSplitSource {
                 Self::render_part(
                     &mut group.source,
                     group.runtime.as_mut(),
+                    group.delay_line.as_mut(),
                     group.pan,
                     group.gain,
                     group.has_notes,
@@ -1276,11 +1367,17 @@ impl AudioSource for LaneSplitSource {
         if started {
             self.remainder
                 .render_block(context, &mut self.scratch[..width])?;
+            if let Some(delay_line) = &mut self.remainder_delay_line {
+                delay_line.process(&mut self.scratch[..width], channels);
+            }
             for (slot, sample) in out[..width].iter_mut().zip(&self.scratch[..width]) {
                 *slot += *sample;
             }
         } else {
             self.remainder.render_block(context, &mut out[..width])?;
+            if let Some(delay_line) = &mut self.remainder_delay_line {
+                delay_line.process(&mut out[..width], channels);
+            }
         }
         let (gain_l, gain_r) = self.pan;
         if gain_l != 1.0 || gain_r != 1.0 {

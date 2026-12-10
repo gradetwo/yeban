@@ -95,6 +95,7 @@ struct AudioBuffer {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 struct EventHeader {
     size: u32,
     time: u32,
@@ -104,6 +105,7 @@ struct EventHeader {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 struct EventNote {
     header: EventHeader,
     note_id: i32,
@@ -120,8 +122,26 @@ struct InputEvents {
     get: Option<unsafe extern "C" fn(*const InputEvents, u32) -> *const EventHeader>,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct EventMidi {
+    header: EventHeader,
+    port_index: u16,
+    data: [u8; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+union ClapEvent {
+    header: EventHeader,
+    note: EventNote,
+    midi: EventMidi,
+}
+
+const CLAP_EVENT_MIDI: u16 = 10;
+
 struct EventList {
-    events: Vec<EventNote>,
+    events: Vec<ClapEvent>,
 }
 
 #[repr(C)]
@@ -224,7 +244,7 @@ unsafe extern "C" fn events_get(list: *const InputEvents, index: u32) -> *const 
     events
         .events
         .get(index as usize)
-        .map_or(ptr::null(), |event| &event.header)
+        .map_or(ptr::null(), |event| unsafe { &event.header })
 }
 unsafe extern "C" fn host_extension(_h: *const Host, _id: *const c_char) -> *const c_void {
     ptr::null()
@@ -618,34 +638,91 @@ impl ClapInstance {
             events: events
                 .iter()
                 .map(|event| {
-                    let (event_type, channel, key, velocity, note_id) = match event.kind {
+                    let time = event.sample_offset.min(frames as u32 - 1);
+                    match event.kind {
                         MidiEventKind::NoteOn {
                             channel,
                             pitch,
                             velocity,
                             note_id,
-                        } => (0_u16, channel, pitch, f64::from(velocity), note_id),
+                        } => ClapEvent {
+                            note: EventNote {
+                                header: EventHeader {
+                                    size: std::mem::size_of::<EventNote>() as u32,
+                                    time,
+                                    space_id: 0,
+                                    event_type: 0_u16,
+                                    flags: 0,
+                                },
+                                note_id,
+                                port_index: -1,
+                                channel: i16::from(channel),
+                                key: i16::from(pitch),
+                                velocity: f64::from(velocity),
+                            },
+                        },
                         MidiEventKind::NoteOff {
                             channel,
                             pitch,
                             velocity,
                             note_id,
-                        } => (1_u16, channel, pitch, f64::from(velocity), note_id),
-                        MidiEventKind::PitchBend { channel, .. } => (1_u16, channel, 0, 0.0, -1),
-                    };
-                    EventNote {
-                        header: EventHeader {
-                            size: std::mem::size_of::<EventNote>() as u32,
-                            time: event.sample_offset.min(frames as u32 - 1),
-                            space_id: 0,
-                            event_type,
-                            flags: 0,
+                        } => ClapEvent {
+                            note: EventNote {
+                                header: EventHeader {
+                                    size: std::mem::size_of::<EventNote>() as u32,
+                                    time,
+                                    space_id: 0,
+                                    event_type: 1_u16,
+                                    flags: 0,
+                                },
+                                note_id,
+                                port_index: -1,
+                                channel: i16::from(channel),
+                                key: i16::from(pitch),
+                                velocity: f64::from(velocity),
+                            },
                         },
-                        note_id,
-                        port_index: -1,
-                        channel: i16::from(channel),
-                        key: i16::from(key),
-                        velocity,
+                        MidiEventKind::PitchBend { channel, value } => {
+                            let raw = (value.clamp(0.0, 1.0) * 16_383.0).round() as u16;
+                            ClapEvent {
+                                midi: EventMidi {
+                                    header: EventHeader {
+                                        size: std::mem::size_of::<EventMidi>() as u32,
+                                        time,
+                                        space_id: 0,
+                                        event_type: CLAP_EVENT_MIDI,
+                                        flags: 0,
+                                    },
+                                    port_index: 0,
+                                    data: [
+                                        0xE0 | (channel & 0x0F),
+                                        (raw & 0x7F) as u8,
+                                        ((raw >> 7) & 0x7F) as u8,
+                                    ],
+                                },
+                            }
+                        }
+                        MidiEventKind::ControlChange {
+                            channel,
+                            controller,
+                            value,
+                        } => ClapEvent {
+                            midi: EventMidi {
+                                header: EventHeader {
+                                    size: std::mem::size_of::<EventMidi>() as u32,
+                                    time,
+                                    space_id: 0,
+                                    event_type: CLAP_EVENT_MIDI,
+                                    flags: 0,
+                                },
+                                port_index: 0,
+                                data: [
+                                    0xB0 | (channel & 0x0F),
+                                    controller & 0x7F,
+                                    value & 0x7F,
+                                ],
+                            },
+                        },
                     }
                 })
                 .collect(),

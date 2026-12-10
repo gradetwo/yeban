@@ -763,6 +763,7 @@ fn external_instrument_slot_dispatches_midi_and_isolates_faults() {
                 match ev.kind {
                     ExternalMidiKind::NoteOn => self.active = true,
                     ExternalMidiKind::NoteOff => self.active = false,
+                    ExternalMidiKind::ControlChange | ExternalMidiKind::PitchBend => {}
                 }
             }
             let val = if self.active { 0.25_f32 } else { 0.0_f32 };
@@ -840,4 +841,781 @@ fn external_instrument_slot_dispatches_midi_and_isolates_faults() {
     out.fill(0.0);
     rt.process_quantum(&mut out, 2);
     assert!(slot.has_failed(), "外部乐器报错后应自动进入故障隔离状态");
+}
+
+
+#[test]
+fn parallel_processing_bus_channel_strip_bit_identical_to_serial() {
+    use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
+
+    let master_id = EntityId::new();
+    let mut project = YebanProjectV1 {
+        master_bus_track_id: master_id,
+        ..YebanProjectV1::default()
+    };
+    project.audio_config.sample_rate = SampleRate::Hz48000;
+    project.tracks.clear();
+    project.clip_pool.clear();
+
+    let mut nodes = vec![master_id];
+    let mut edges = BTreeMap::new();
+    project.tracks.insert(
+        master_id,
+        TrackV3 {
+            id: master_id,
+            name: "Master".to_owned(),
+            kind: TrackKind::Master,
+            ..TrackV3::default()
+        },
+    );
+
+    // 3 条并行处理 Bus，每条挂载 ChannelStrip 插入效果器（无侧链键），各由 1 条 MIDI 轨喂入。
+    for idx in 0..3usize {
+        let bus_id = EntityId::new();
+        let strip = DeviceDefinition {
+            id: EntityId::new(),
+            kind: DeviceKind::InternalEffect,
+            name: "ChannelStrip".to_owned(),
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "hpf_hz".to_owned(),
+                    value: 60.0 + (idx as f32 * 20.0),
+                    unit: Some("Hz".to_owned()),
+                },
+                ParameterValue {
+                    name: "comp_ratio".to_owned(),
+                    value: 3.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "comp_threshold_db".to_owned(),
+                    value: -18.0,
+                    unit: Some("dB".to_owned()),
+                },
+            ],
+            plugin: None,
+            latency_samples: 0,
+            ir_asset: None,
+        };
+        project.tracks.insert(
+            bus_id,
+            TrackV3 {
+                id: bus_id,
+                name: format!("Bus {idx}"),
+                kind: TrackKind::AuxReturn,
+                volume_db: -3.0,
+                devices: vec![strip],
+                ..TrackV3::default()
+            },
+        );
+        nodes.push(bus_id);
+        let bus_to_master = EntityId::new();
+        edges.insert(
+            bus_to_master,
+            RoutingEdge {
+                id: bus_to_master,
+                source_node: bus_id,
+                destination_node: master_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: Some(0.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+
+        let track_id = EntityId::new();
+        let clip_id = EntityId::new();
+        let placement_id = EntityId::new();
+        let mut notes = BTreeMap::new();
+        let note_id = EntityId::new();
+        let mut note = MidiNote::new(note_id, 0, 52 + (idx as u8 * 5), 960);
+        note.velocity = 110;
+        notes.insert(note_id, note);
+        project.clip_pool.insert(
+            clip_id,
+            ClipPoolEntry {
+                id: clip_id,
+                name: format!("BusClip {idx}"),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut clips = BTreeMap::new();
+        clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 1_920,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                name: format!("Src {idx}"),
+                kind: TrackKind::Midi,
+                volume_db: -4.0,
+                clips,
+                ..TrackV3::default()
+            },
+        );
+        nodes.push(track_id);
+        let trk_to_bus = EntityId::new();
+        edges.insert(
+            trk_to_bus,
+            RoutingEdge {
+                id: trk_to_bus,
+                source_node: track_id,
+                destination_node: bus_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: Some(0.0),
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+    }
+    project.routing_graph = RoutingGraph {
+        nodes,
+        edges,
+        ..RoutingGraph::default()
+    };
+
+    let quanta = 32;
+    let (serial_out, _) = render_project_with_workers(&project, 0, quanta);
+    let (parallel_out, parallel_stats) = render_project_with_workers(&project, 3, quanta);
+
+    let peak = serial_out
+        .iter()
+        .fold(0.0f32, |acc, &s| acc.max(s.abs()));
+    assert!(peak > 0.005, "含 ChannelStrip 的并行 Bus 输出应非静音，peak={peak}");
+    for (i, (&s, &p)) in serial_out.iter().zip(parallel_out.iter()).enumerate() {
+        assert_eq!(
+            s.to_bits(),
+            p.to_bits(),
+            "并行 processing_bus 输出在样本 {i} 处与单线程不逐位一致: serial={s} parallel={p}"
+        );
+    }
+    // 每量子应派发 2 波：音轨波 + processing_bus 波。
+    assert_eq!(
+        parallel_stats.waves_dispatched,
+        (quanta * 2) as u64,
+        "每量子应包含音轨并行波与纯 ChannelStrip 处理总线并行波"
+    );
+}
+
+#[test]
+fn macro_midi_cc_and_atomic_bypass_on_external_instrument() {
+    use std::sync::Mutex;
+    use yeban_engine::external::{
+        ExternalEffectError, ExternalInstrument, ExternalInstrumentSlot, ExternalMidiEvent,
+        ExternalMidiKind,
+    };
+
+    struct CcCaptureInstrument {
+        received: Arc<Mutex<Vec<ExternalMidiEvent>>>,
+    }
+
+    impl ExternalInstrument for CcCaptureInstrument {
+        fn name(&self) -> &str {
+            "MockCcSynth"
+        }
+
+        fn process_instrument(
+            &mut self,
+            frames: usize,
+            events: &[ExternalMidiEvent],
+            left: &mut [f32],
+            right: &mut [f32],
+        ) -> Result<(), ExternalEffectError> {
+            if let Ok(mut log) = self.received.lock() {
+                log.extend_from_slice(events);
+            }
+            for i in 0..frames {
+                left[i] = 0.2;
+                right[i] = 0.2;
+            }
+            Ok(())
+        }
+    }
+
+    let mut project = build_multitrack_project(1);
+    let track_id = *project
+        .tracks
+        .iter()
+        .find(|(_, t)| t.kind == TrackKind::Midi)
+        .unwrap()
+        .0;
+
+    if let Some(track) = project.tracks.get_mut(&track_id) {
+        track.macros = vec![yeban_model::MacroParameter {
+            name: "Filter Cutoff".to_owned(),
+            value: 0.75,
+            mappings: vec![yeban_model::MacroMapping {
+                target: yeban_model::AutomationTarget::MidiCc { track_id, controller: 74, channel: None },
+                depth: 1.0,
+            }],
+        }];
+    }
+
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let slot = Arc::new(ExternalInstrumentSlot::new(
+        track_id,
+        Box::new(CcCaptureInstrument {
+            received: Arc::clone(&received),
+        }),
+        false,
+    ));
+
+    let snapshot = EngineSnapshot::from_project(&project, 1)
+        .expect("snapshot")
+        .with_external_instrument_slot(Arc::clone(&slot));
+    assert!(
+        (snapshot.macro_midi_cc().get(&(track_id, 74)).copied().unwrap_or(0.0) - 0.75).abs() < 1e-4,
+        "快照应携带 Macro -> MidiCc(74) 的调制值 0.75"
+    );
+
+    let snap_slot = Arc::new(SnapshotSlot::new(snapshot));
+    let (retire_tx, _retire_rx) = retire_channel(64);
+    let (mut event_tx, event_rx) = event_channel(64);
+    let (meter_tx, _meter_rx) = meter_channel(4096);
+    let mut rt = EngineRuntime::new(&snap_slot, retire_tx, event_rx, meter_tx);
+    assert_eq!(
+        event_tx.publish(&[EngineEvent::Transport {
+            command: TransportCommand::Play,
+        }]),
+        1
+    );
+
+    let mut out = vec![0.0_f32; DEFAULT_BLOCK_FRAMES * 2];
+    rt.process_quantum(&mut out, 2);
+
+    let peak_active = out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+    assert!(peak_active > 0.01, "未旁通时外部乐器应出声，peak={peak_active}");
+
+    let events_logged = received.lock().unwrap().clone();
+    assert!(
+        events_logged.iter().any(|e| {
+            e.kind == ExternalMidiKind::ControlChange
+                && e.pitch == 74
+                && (e.velocity - 0.75).abs() < 0.02
+        }),
+        "外部乐器应收到 Macro 映射的 CC74(~95) 事件，实际事件: {events_logged:?}"
+    );
+
+    // 实时原子旁通：无需重建快照即可立即静音
+    slot.set_bypassed(true);
+    out.fill(0.0);
+    rt.process_quantum(&mut out, 2);
+    let peak_bypassed = out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+    assert!(
+        peak_bypassed < 1e-6,
+        "原子旁通后外部乐器应立即静音，实际 peak={peak_bypassed}"
+    );
+
+    // 解除旁通恢复出声
+    slot.set_bypassed(false);
+    out.fill(0.0);
+    rt.process_quantum(&mut out, 2);
+    let peak_resumed = out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+    assert!(
+        peak_resumed > 0.01,
+        "解除原子旁通后外部乐器应恢复出声，实际 peak={peak_resumed}"
+    );
+}
+
+#[test]
+fn sfz_dfd_flac_streaming_reads_preload_and_disk_accurately() {
+    let total_frames = 16_000usize;
+    let preload_frames = 4_096usize;
+    let uid = EntityId::new();
+    let wav_path = std::env::temp_dir().join(format!("yeban_dfd_flac_src_{}_{}.wav", std::process::id(), uid));
+    let flac_path = std::env::temp_dir().join(format!("yeban_dfd_flac_{}_{}.flac", std::process::id(), uid));
+
+    let (expected_l, expected_r) = write_stereo_pcm16_wav(&wav_path, total_frames);
+
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-i",
+            wav_path.to_str().unwrap(),
+            flac_path.to_str().unwrap(),
+        ])
+        .status();
+    let _ = std::fs::remove_file(&wav_path);
+    let Ok(st) = status else {
+        return; // 环境无 ffmpeg 时跳过编码验证
+    };
+    assert!(st.success(), "ffmpeg 编码测试 FLAC 应成功");
+
+    let desc = DfdSampleDesc::probe_audio(&flac_path, preload_frames)
+        .expect("probe_audio 应成功解析 FLAC")
+        .expect("FLAC 应被识别为可 DFD 流式读取文件");
+    assert_eq!(desc.total_frames(), total_frames);
+    assert_eq!(desc.preload_frames(), preload_frames);
+    assert_eq!(desc.channels(), 2);
+
+    let head = desc.read_preload_head().expect("应能读取 FLAC 预加载头");
+    assert_eq!(head.len(), preload_frames * 2);
+
+    let sample = InMemorySample {
+        pcm: Arc::from(head),
+        channels: 2,
+        sample_hz: 48_000.0,
+        loop_points: None,
+        dfd: Some(Arc::new(desc)),
+    };
+
+    let sfz_text = "<region> sample=long.flac key=60 amp_veltrack=0 ampeg_attack=0 ampeg_release=0.01\n";
+    let inst = SfzInstrument::load(sfz_text.to_owned(), &ParseLimits::default()).expect("SFZ 解析应成功");
+    let prepared = PreparedSfz::prepare_with_samples(&inst, &[("long.flac".to_owned(), sample)], 48_000.0)
+        .expect("PreparedSfz 构建应成功");
+
+    let streamer = Arc::new(DfdStreamer::new());
+    let mut pool = SfzVoicePool::new(48_000.0);
+    pool.set_dfd_streamer(Arc::clone(&streamer));
+    pool.trigger_note(&prepared, 60, 127, u64::MAX, 1.0, None);
+    std::thread::sleep(Duration::from_millis(40));
+
+    let render_blocks = 80usize; // 10,240 帧 > 4,096 帧预加载头
+    let mut rendered_l = Vec::with_capacity(render_blocks * DEFAULT_BLOCK_FRAMES);
+    let mut rendered_r = Vec::with_capacity(render_blocks * DEFAULT_BLOCK_FRAMES);
+    let mut block_l = [0.0f32; DEFAULT_BLOCK_FRAMES];
+    let mut block_r = [0.0f32; DEFAULT_BLOCK_FRAMES];
+
+    for blk in 0..render_blocks {
+        block_l.fill(0.0);
+        block_r.fill(0.0);
+        let pos = (blk * DEFAULT_BLOCK_FRAMES) as u64;
+        pool.render_into_stereo_with_probes(&prepared, pos, &mut block_l, &mut block_r, None, None);
+        rendered_l.extend_from_slice(&block_l);
+        rendered_r.extend_from_slice(&block_r);
+        if blk % 12 == 0 {
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    let mut max_err_streamed = 0.0f32;
+    let mut peak_l = 0.0f32;
+    for i in 5_000..9_000 {
+        peak_l = peak_l.max(rendered_l[i].abs());
+        max_err_streamed = max_err_streamed
+            .max((rendered_l[i] - expected_l[i]).abs())
+            .max((rendered_r[i] - expected_r[i]).abs());
+    }
+    assert!(peak_l > 0.3, "FLAC 磁盘流区应非静音，peak_l={peak_l}");
+    assert!(
+        max_err_streamed < 1e-4,
+        "FLAC DFD 流式解码区（帧 5000..9000）无损还原误差过大: {max_err_streamed}"
+    );
+    assert_eq!(streamer.stats().underruns, 0, "FLAC DFD 播放期间不应欠载");
+
+    pool.silence();
+    let _ = std::fs::remove_file(&flac_path);
+}
+
+
+#[test]
+fn realtime_insert_chain_supports_noise_transient_crusher_and_limiter() {
+    use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
+
+    let base_project = build_multitrack_project(1);
+    let track_id = *base_project
+        .tracks
+        .iter()
+        .find(|(_, t)| t.kind == TrackKind::Midi)
+        .unwrap()
+        .0;
+
+    let (dry_out, _) = render_project_with_workers(&base_project, 0, 16);
+    let dry_peak = dry_out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+    assert!(dry_peak > 0.05, "基线干声应非静音，peak={dry_peak}");
+
+    // 1. NoiseSource（在静音/正常音轨上注入可测噪声底）
+    let mut noise_proj = base_project.clone();
+    noise_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
+        id: EntityId::new(),
+        name: "NoiseSource".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: vec![
+            ParameterValue {
+                name: "noise_level".to_owned(),
+                value: 0.25,
+                unit: Some("dB".to_owned()),
+            },
+            ParameterValue {
+                name: "noise_color".to_owned(),
+                value: 0.0,
+                unit: None,
+            },
+        ],
+        plugin: None,
+        latency_samples: 0,
+        ir_asset: None,
+    });
+    let (noise_out, _) = render_project_with_workers(&noise_proj, 0, 16);
+    let noise_diff = dry_out
+        .iter()
+        .zip(noise_out.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(noise_diff > 0.01, "实时 NoiseSource 应对信号产生可测噪声注入，diff={noise_diff}");
+
+    // 2. TransientShaper（增强起音）
+    let mut trans_proj = base_project.clone();
+    trans_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
+        id: EntityId::new(),
+        name: "TransientShaper".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: vec![
+            ParameterValue {
+                name: "transient_attack".to_owned(),
+                value: 12.0,
+                unit: Some("dB".to_owned()),
+            },
+            ParameterValue {
+                name: "transient_sustain".to_owned(),
+                value: -6.0,
+                unit: Some("dB".to_owned()),
+            },
+        ],
+        plugin: None,
+        latency_samples: 0,
+        ir_asset: None,
+    });
+    let (trans_out, _) = render_project_with_workers(&trans_proj, 0, 16);
+    let trans_diff = dry_out
+        .iter()
+        .zip(trans_out.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(trans_diff > 0.005, "实时 TransientShaper 应对信号产生可测塑形，diff={trans_diff}");
+
+    // 3. BitCrusher（4-bit 量化 + 降采样）
+    let mut crush_proj = base_project.clone();
+    crush_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
+        id: EntityId::new(),
+        name: "BitCrusher".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: vec![
+            ParameterValue {
+                name: "crush_bits".to_owned(),
+                value: 4.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "crush_down".to_owned(),
+                value: 8.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "mix".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+        ],
+        plugin: None,
+        latency_samples: 0,
+        ir_asset: None,
+    });
+    let (crush_out, _) = render_project_with_workers(&crush_proj, 0, 16);
+    let crush_diff = dry_out
+        .iter()
+        .zip(crush_out.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(crush_diff > 0.01, "实时 BitCrusher 应对信号产生可测量化失真，diff={crush_diff}");
+
+    // 4. InsertLimiter（轨级限幅：低门限压低峰值）
+    let mut lim_proj = base_project.clone();
+    lim_proj.tracks.get_mut(&track_id).unwrap().volume_db = 0.0;
+    let (loud_out, _) = render_project_with_workers(&lim_proj, 0, 16);
+    let loud_peak = loud_out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+    lim_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
+        id: EntityId::new(),
+        name: "Limiter".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: vec![
+            ParameterValue {
+                name: "limiter_ceiling_db".to_owned(),
+                value: -24.0,
+                unit: Some("dB".to_owned()),
+            },
+            ParameterValue {
+                name: "limiter_threshold_db".to_owned(),
+                value: -24.0,
+                unit: Some("dB".to_owned()),
+            },
+        ],
+        plugin: None,
+        latency_samples: 0,
+        ir_asset: None,
+    });
+    let (lim_out, _) = render_project_with_workers(&lim_proj, 0, 16);
+    let lim_peak = lim_out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+    assert!(
+        lim_peak < loud_peak * 0.75,
+        "实时轨级 InsertLimiter 应显著压低峰值: loud={loud_peak} limited={lim_peak}"
+    );
+}
+
+#[test]
+fn sfz_offline_render_block_applies_effect_bus_reverb() {
+    let mut impulse = vec![0.0f32; 64];
+    for (i, s) in impulse.iter_mut().enumerate() {
+        *s = (1.0 - (i as f32 / 64.0)) * 0.9;
+    }
+    let sample = InMemorySample {
+        pcm: Arc::from(impulse),
+        channels: 1,
+        sample_hz: 48_000.0,
+        loop_points: None,
+        dfd: None,
+    };
+    let sfz_text = concat!(
+        "<effect> bus=fx1 type=reverb param1=80 param2=30\n",
+        "<region> sample=imp.wav key=60 amp_veltrack=0 ampeg_attack=0 effect1=80\n",
+    );
+    let inst = SfzInstrument::load(sfz_text.to_owned(), &ParseLimits::default()).expect("SFZ 解析");
+    let prepared = PreparedSfz::prepare_with_samples(&inst, &[("imp.wav".to_owned(), sample)], 48_000.0)
+        .expect("PreparedSfz 构建");
+    assert!(prepared.has_effect_buses(), "应解析出 SFZ 效果总线");
+
+    let mut out = vec![0.0f32; 4_096];
+    let written = prepared.render_block_into(60, 127, &mut out);
+    assert_eq!(written, 4_096);
+    let tail_peak = out[512..4_096]
+        .iter()
+        .fold(0.0f32, |a, &b| a.max(b.abs()));
+    assert!(
+        tail_peak > 1e-3,
+        "SFZ 离线 render_block_into 应产出可测的 <effect> 混响尾音，tail_peak={tail_peak}"
+    );
+}
+
+#[test]
+fn per_track_control_change_isolates_tracks_without_cross_talk() {
+    let project = build_multitrack_project(2);
+    let mut track_ids: Vec<EntityId> = project
+        .tracks
+        .keys()
+        .copied()
+        .filter(|id| *id != project.master_bus_track_id)
+        .collect();
+    let track_a = track_ids.remove(0);
+    let track_b = track_ids.remove(0);
+
+    let snapshot =
+        EngineSnapshot::from_project(&project, 1).expect("build snapshot for CC isolation");
+    let slot = Arc::new(SnapshotSlot::new(snapshot));
+    let (retire_prod, _retire_cons) = retire_channel(64);
+    let (mut sender, receiver) = event_channel(64);
+    let (meter_pub, _meter_cons) = meter_channel(64);
+    let mut runtime = EngineRuntime::new(&slot, retire_prod, receiver, meter_pub);
+
+    let written = sender.publish(&[EngineEvent::TrackControlChange {
+        track: track_a,
+        controller: 1,
+        value: 96,
+    }]);
+    assert_eq!(written, 1);
+
+    let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
+    runtime.process_quantum(&mut out, 2);
+
+    assert_eq!(
+        runtime.track_control_change(track_a, 1),
+        Some(96),
+        "Track A must observe its own CC1=96"
+    );
+    assert_eq!(
+        runtime.track_control_change(track_b, 1),
+        None,
+        "Track B must NOT inherit Track A's TrackControlChange"
+    );
+    assert!(
+        !runtime.track_control_change_armed(track_b),
+        "Track B must remain unarmed when only Track A received CC"
+    );
+    assert_eq!(
+        runtime.control_change(1),
+        None,
+        "Global CC table must remain untouched by TrackControlChange"
+    );
+}
+
+#[test]
+fn unified_derived_pdc_includes_track_and_lane_tape_latency() {
+    use yeban_model::project::{DeviceDefinition, DeviceKind, LaneChainDef, ParameterValue};
+
+    let mut project = build_multitrack_project(1);
+    let drum_track_id = project
+        .tracks
+        .keys()
+        .copied()
+        .find(|id| *id != project.master_bus_track_id)
+        .expect("at least one non-master track");
+
+    let lane_tape = DeviceDefinition {
+        id: EntityId::new(),
+        name: "Lane Tape".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        latency_samples: 0,
+        params: vec![
+            ParameterValue {
+                name: "tape_drive".to_owned(),
+                value: 0.6,
+                unit: None,
+            },
+            ParameterValue {
+                name: "tape_mix".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+        ],
+        plugin: None,
+        ir_asset: None,
+    };
+    project
+        .tracks
+        .get_mut(&drum_track_id)
+        .unwrap()
+        .lane_chains
+        .push(LaneChainDef {
+            name: "Kick Lane".to_owned(),
+            keys: vec![36],
+            devices: vec![lane_tape],
+            pan: None,
+            gain_db: None,
+        });
+
+    let derived = yeban_engine::graph::LatencyTable::from_project_with_derived(&project);
+    let lane_latency = derived.get(&drum_track_id);
+    assert!(
+        lane_latency >= 31,
+        "Unified derived PDC must include lane_chain TapeSaturation 2x OS latency (>= 31 frames), got {lane_latency}"
+    );
+
+    let snapshot =
+        EngineSnapshot::from_project(&project, 1).expect("build snapshot with unified derived PDC");
+    let track_lat = snapshot
+        .tracks()
+        .get(&drum_track_id)
+        .map(|t| t.latency_samples())
+        .unwrap_or(0);
+    assert!(
+        track_lat >= 31,
+        "EngineSnapshot track latency must carry unified derived lane latency (>= 31), got {track_lat}"
+    );
+    assert!(
+        snapshot.pdc().total_latency() >= 31,
+        "EngineSnapshot RT PdcPlan total_latency must reflect derived lane tape latency (>= 31), got {}",
+        snapshot.pdc().total_latency()
+    );
+}
+
+#[test]
+fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
+    use yeban_model::project::{DeviceDefinition, DeviceKind, LaneChainDef, ParameterValue};
+
+    // Baseline: Snare note (key 38) at tick 0 with 0-latency lanes
+    let mut base_project = build_multitrack_project(1);
+    let drum_id = base_project
+        .tracks
+        .keys()
+        .copied()
+        .find(|id| *id != base_project.master_bus_track_id)
+        .unwrap();
+    // Place a single snare note (pitch 38) at tick 0
+    for clip in base_project.clip_pool.values_mut() {
+        if let ClipContent::Midi { notes, .. } = &mut clip.content {
+            notes.clear();
+            let note_id = EntityId::new();
+            let mut note = MidiNote::new(note_id, 0, 38, 480);
+            note.velocity = 110;
+            notes.insert(note_id, note);
+        }
+    }
+    base_project
+        .tracks
+        .get_mut(&drum_id)
+        .unwrap()
+        .lane_chains
+        .push(LaneChainDef {
+            name: "Snare Lane".to_owned(),
+            keys: vec![38],
+            devices: vec![],
+            pan: None,
+            gain_db: None,
+        });
+    let (dry_out, _) = render_project_with_workers(&base_project, 0, 4);
+    let dry_onset = dry_out
+        .chunks_exact(2)
+        .position(|lr| lr[0].abs() > 1e-4 || lr[1].abs() > 1e-4)
+        .expect("baseline snare lane must produce audio");
+
+    // Now add a parallel Kick lane (key 36) carrying TapeSaturation (31 frames derived latency).
+    // Even though Snare lane has 0-latency devices, real-time LanePdcBank must delay Snare by 31 frames!
+    let mut aligned_project = base_project.clone();
+    let lane_tape = DeviceDefinition {
+        id: EntityId::new(),
+        name: "Kick Tape".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        latency_samples: 0,
+        params: vec![
+            ParameterValue {
+                name: "tape_drive".to_owned(),
+                value: 0.6,
+                unit: None,
+            },
+            ParameterValue {
+                name: "tape_mix".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+        ],
+        plugin: None,
+        ir_asset: None,
+    };
+    aligned_project
+        .tracks
+        .get_mut(&drum_id)
+        .unwrap()
+        .lane_chains
+        .insert(
+            0,
+            LaneChainDef {
+                name: "Kick Lane".to_owned(),
+                keys: vec![36],
+                devices: vec![lane_tape],
+                pan: None,
+                gain_db: None,
+            },
+        );
+    let (aligned_out, _) = render_project_with_workers(&aligned_project, 0, 4);
+    let aligned_onset = aligned_out
+        .chunks_exact(2)
+        .position(|lr| lr[0].abs() > 1e-4 || lr[1].abs() > 1e-4)
+        .expect("aligned snare lane must produce audio");
+
+    assert_eq!(
+        aligned_onset,
+        dry_onset + 31,
+        "实时 LanePdcBank 应将 0 延迟 Snare lane 精确对齐延时 31 帧以匹配并行 Tape Kick lane (dry={dry_onset}, aligned={aligned_onset})"
+    );
 }

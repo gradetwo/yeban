@@ -134,6 +134,7 @@ impl PluginTrackSource {
                     MidiEventKind::NoteOff { .. } => 0,
                     MidiEventKind::NoteOn { .. } => 1,
                     MidiEventKind::PitchBend { .. } => 2,
+                    MidiEventKind::ControlChange { .. } => 3,
                 },
             )
         });

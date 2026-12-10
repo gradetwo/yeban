@@ -2224,6 +2224,7 @@ impl PluginInstance for Vst3Instance {
                 MidiEventKind::PitchBend { channel, value } => {
                     bends.push((channel, event.sample_offset, value));
                 }
+                MidiEventKind::ControlChange { .. } => {}
             }
         }
         vst_events.sort_by_key(|event| {

@@ -786,7 +786,7 @@ pub fn template_snapshot(
         .assets
         .retain(|hash, _metadata| referenced.contains(hash));
 
-    let embedded_presets = referenced_embedded_presets(archive)?;
+    let embedded_presets = referenced_embedded_presets(&archive.project, &archive.embedded_presets)?;
     Ok(yeban_model::container::ProjectArchive {
         project,
         history_dag: Vec::new(),
@@ -819,7 +819,8 @@ fn referenced_user_preset_ids(project: &yeban_model::YebanProjectV1) -> Vec<Stri
 
 #[cfg(feature = "in-process-mcp")]
 fn referenced_embedded_presets(
-    archive: &yeban_model::container::ProjectArchive,
+    project: &yeban_model::YebanProjectV1,
+    embedded_presets: &[(String, Vec<u8>)],
 ) -> Result<Vec<(String, Vec<u8>)>, SaveTemplateError> {
     use yeban_mcp::domain::error::Fault;
     fn message(fault: Fault) -> String {
@@ -828,9 +829,8 @@ fn referenced_embedded_presets(
             Fault::Impl { error } => error.message,
         }
     }
-    let ids = referenced_user_preset_ids(&archive.project);
-    let entries: Vec<(String, Vec<u8>)> = archive
-        .embedded_presets
+    let ids = referenced_user_preset_ids(project);
+    let entries: Vec<(String, Vec<u8>)> = embedded_presets
         .iter()
         .filter(|(entry_name, _)| {
             yeban_model::preset::preset_id_from_embedded_entry(entry_name)
@@ -844,23 +844,24 @@ fn referenced_embedded_presets(
         yeban_mcp::domain::preset::parse_embedded_presets(&entries)
             .map_err(|fault| SaveTemplateError::Preset(message(fault)))?
     };
-    yeban_mcp::domain::preset::collect_embedded_presets(&embedded, &archive.project, true)
+    yeban_mcp::domain::preset::collect_embedded_presets(&embedded, project, true)
         .map_err(|fault| SaveTemplateError::Preset(message(fault)))
 }
 
 /// `--no-default-features` 的同义本地实现（没有 `yeban-mcp` 依赖边）。
 #[cfg(not(feature = "in-process-mcp"))]
 fn referenced_embedded_presets(
-    archive: &yeban_model::container::ProjectArchive,
+    project: &yeban_model::YebanProjectV1,
+    embedded_presets: &[(String, Vec<u8>)],
 ) -> Result<Vec<(String, Vec<u8>)>, SaveTemplateError> {
     use yeban_model::preset::{
         PRESET_MAX_BYTES, Preset, embedded_entry_name, is_factory_preset,
         preset_id_from_embedded_entry, user_preset_library_dir,
     };
     const USER_PRESET_READ_MAX_BYTES: u64 = 16 * 1024 * 1024;
-    let ids = referenced_user_preset_ids(&archive.project);
+    let ids = referenced_user_preset_ids(project);
     let mut embedded: BTreeMap<String, Preset> = BTreeMap::new();
-    for (entry_name, bytes) in &archive.embedded_presets {
+    for (entry_name, bytes) in embedded_presets {
         let id = some_or_continue!(preset_id_from_embedded_entry(entry_name));
         if !ids.contains(&id) {
             continue;
@@ -968,6 +969,93 @@ pub fn save_template_archive(
         assets: snapshot.assets.len(),
         undo_entries: 0,
         presets: snapshot.embedded_presets.len(),
+    })
+}
+
+/// 零深拷贝借用资产把活会话保存为用户模板（P1-B）。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn save_template_parts<B: crate::save::AssetBytes>(
+    user_root: &Path,
+    style: &str,
+    substyle: &str,
+    name: &str,
+    source_project: &yeban_model::YebanProjectV1,
+    source_assets: &[(AssetHash, B)],
+    source_embedded_presets: &[(String, Vec<u8>)],
+    overwrite: bool,
+) -> Result<TemplateSaveReport, SaveTemplateError> {
+    validate_user_template_root(user_root).map_err(SaveTemplateError::Invalid)?;
+    let style = validate_template_segment("曲风", style).map_err(SaveTemplateError::Invalid)?;
+    let substyle =
+        validate_template_segment("子曲风", substyle).map_err(SaveTemplateError::Invalid)?;
+    let name = validate_template_name(name).map_err(SaveTemplateError::Invalid)?;
+    let target = template_target_path(user_root, &style, &substyle, &name);
+    if target.exists() && !overwrite {
+        return Err(SaveTemplateError::Exists(target));
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            SaveTemplateError::Io(format!(
+                "创建模板分类目录 `{}` 失败: {error}",
+                parent.display()
+            ))
+        })?;
+    }
+    let mut referenced: BTreeSet<AssetHash> = BTreeSet::new();
+    for clip in source_project.clip_pool.values() {
+        if let ClipContent::Audio { asset, .. } = &clip.content {
+            referenced.insert(asset.clone());
+        }
+    }
+    for hash in source_project.embedded_samples.values() {
+        if let Ok(hash) = AssetHash::parse(hash.clone()) {
+            referenced.insert(hash);
+        }
+    }
+    let mut project = source_project.clone();
+    project
+        .assets
+        .retain(|hash, _metadata| referenced.contains(hash));
+    let embedded_presets = referenced_embedded_presets(source_project, source_embedded_presets)?;
+    let borrowed_assets: Vec<(AssetHash, &B)> = source_assets
+        .iter()
+        .filter(|(hash, _bytes)| referenced.contains(hash))
+        .map(|(hash, bytes)| (hash.clone(), bytes))
+        .collect();
+    let report = if overwrite {
+        crate::save::save_archive_parts_file(
+            &project,
+            &[],
+            &borrowed_assets,
+            None,
+            &embedded_presets,
+            &target,
+            None,
+        )
+        .map_err(|error| SaveTemplateError::Io(format!("模板落盘失败: {error}")))
+    } else {
+        crate::save::save_new_archive_parts_file(
+            &project,
+            &[],
+            &borrowed_assets,
+            None,
+            &embedded_presets,
+            &target,
+            None,
+        )
+        .map_err(|error| match error {
+            crate::save::SaveError::TargetExists { .. } | crate::save::SaveError::Locked(_) => {
+                SaveTemplateError::Exists(target.clone())
+            }
+            error => SaveTemplateError::Io(format!("模板落盘失败: {error}")),
+        })
+    }?;
+    Ok(TemplateSaveReport {
+        path: target,
+        bytes: report.bytes,
+        assets: borrowed_assets.len(),
+        undo_entries: 0,
+        presets: embedded_presets.len(),
     })
 }
 
