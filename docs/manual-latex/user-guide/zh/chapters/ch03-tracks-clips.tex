@@ -26,6 +26,8 @@
   \item \textbf{新建辅助总线轨}：接收其他轨的发送，用于汇总与分组处理。
 \end{itemize}
 
+模型里还有一条内置主总线轨（\texttt{TrackKind::Master}）；它不在新建入口之列，不能从菜单创建。
+
 「删除当前选中轨道」从菜单移除选中的轨。
 
 \subsection{轨道头}
@@ -36,7 +38,7 @@
 
 录音准备（Arm）只对音频轨有效：轨道头里，静音/独奏右侧、音量读数左侧是一小块 Arm 按钮，未准备时空白，点一下变红并显示 \texttt{R}，表示这条音频轨会接收录音；再点一下取消。一次点按是一条可撤销的编辑，随工程落盘；MIDI 轨与辅助轨的同一位置不改变任何状态。Arm 没有自己的快捷键：单独按 \texttt{R} 是走带栏的录音键（起录/停录），不是这个按钮。
 
-声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2462-2497）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs:9907）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host.rs:4246）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:669），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:1163-1188）。
+声像在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs:8384）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host.rs:4889）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的触摸区按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:765-785）。
 
 轨道头的最左缘还有一条 3.5px 宽的色条（选中时 5px），用这条轨道的工程色；它就是下面要讲的「轨道色标」。
 
@@ -69,11 +71,11 @@
 
 \section{片段的创建、移动、复制与分割}
 
-改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs:4236}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
+改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs:1082}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
 
-轨道类型只用文字徽标与色带表示：轨道头左侧是类型色块（MIDI 金、AUD 深金、AUX 强调色），旁边叠 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标（\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}、\texttt{:883}），没有另配图标字形。
+轨道头不显示类型色条与 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标：轨道类型靠轨道内容与新建轨道菜单项区分。没有另配图标字形。
 
-场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement\_view.slint:559}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}）；写入同样只经 MCP（\texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段，\texttt{notes.rs:3054}、\texttt{:3104}），界面不可改。
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）；写入同样只经 MCP（\texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段，\texttt{notes.rs:1438}、\texttt{:1469}），界面不可改。
 
 \subsection{创建片段}
 
@@ -118,7 +120,7 @@
 
 \subsection{重命名片段}
 
-在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 \texttt{Op::SetClipName} 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（\texttt{crates/yeban-app/src/host.rs:2918}，\texttt{crates/yeban-app/src/elements.rs:6173}、\texttt{:6180}）
+在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 \texttt{Op::SetClipName} 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（\texttt{crates/yeban-app/src/host.rs:3435}，\texttt{crates/yeban-app/src/elements.rs:367}、\texttt{:366}）
 
 \subsection{编曲区片段右键菜单}
 
@@ -191,7 +193,7 @@ F6 回到 Arrangement（线性编曲）视图。
 
 三个入口一次只编辑一个片段：选中多个片段时入口会报「请选择一个片段编辑循环区间」并且什么都不做。非法区间同样响亮报错：起点必须小于终点，终点不得超出摆放时值；用非法区间开循环也会被拒绝。拒绝时界面会把原因报出来，不会静默失败。
 
-片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）只是界面状态（\texttt{cycle\_start/end\_ticks} + 开关），它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时，「当前循环区间」选项不可选（灰化），导出按钮本身永不因此禁用（export_wav_dialog.slint:1259 的运行按钮无 enabled 绑定；被灰化的是区间选择器里的「当前循环区间」选项，:899-921），也不会静默回落到全曲。
+片段循环与走带循环是两套概念。片段循环是模型字段，随工程文件与撤销栈走；走带循环（cycle）只是界面状态（\texttt{cycle\_start/end\_ticks} + 开关），它让播放头在走带区间里反复播放，不写进片段。导出时范围三选一里的「当前循环区间」用的就是走带循环；走带循环不可用时，「当前循环区间」选项不可选（灰化），导出按钮本身永不因此禁用（crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068 的运行按钮无 enabled 绑定；被灰化的是区间选择器里的「当前循环区间」选项，:690-732），也不会静默回落到全曲。
 
 播放与导出里的重复按同一份循环展开计划渲染：区间内的音符每遍都按区间末端裁断，最后一遍再裁到摆放末端；音频同样按遍展开。因此听到的重复与导出的 WAV 一致——循环展开是渲染结果的一部分，不是只在播放时才有的效果。
 
@@ -208,7 +210,7 @@ F6 回到 Arrangement（线性编曲）视图。
 \subsection{片段增益}
 
 片段增益只对音频片段有意义：MIDI 片段没有这个参数，对 MIDI 片段发设置增益的请求
-会被明确拒绝，不会静默当成 0 dB。写入入口是 MCP 的 \texttt{yeban\_edit\_notes}：
+会被明确拒绝，不会静默当成 0 dB。写入入口有两个，最终都经 \texttt{Op::SetClipGain}：GUI 的片段右键菜单项「片段增益（dB）」（上文所述仅音频入口）与 MCP 的 \texttt{yeban\_edit\_notes}：
 在提案的 \texttt{ops} 里放一条 \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}}，
 提案合并后才落到工程。
 
@@ -222,11 +224,11 @@ F6 回到 Arrangement（线性编曲）视图。
 
 \begin{itemize}[leftmargin=1.5em]
 \item 选中片段后按 \texttt{Cmd+M}（Windows/Linux 为 \texttt{Ctrl+M}）切换静音。
-\item 静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 \texttt{Muted}，块宽不足 110 px 时自动隐藏（arrangement.slint:3039-3040；bridge.rs:10079）；撤销后标签随之消失。
+\item 静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 \texttt{Muted}，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs:8529）；撤销后标签随之消失。
 \item 片段静音是工程字段（\texttt{ClipPlacement::muted}），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。
 \end{itemize}
 
-开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:948-953}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:36654-36668}），模型拒绝即放弃、不重试。
+开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:1279-1284}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:40993-40998}），模型拒绝即放弃、不重试。
 
 \subsection{整行场景启动与槽位}
 
@@ -281,7 +283,7 @@ Session 不保存、也不调用混音台快照；工程只保存场景名、速
         而是以红色「失败」行留在列表里，并给出失败原因。
   \item \textbf{装载}：选中一条「可用」行，点「装载到当前轨」。装载会做验证
         加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。
-  \item \textbf{实时播放的限制}：面板会明示「CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）」（plugin_panel.rs:54）。不要把「装载成功」理解成
+  \item \textbf{实时播放的限制}：面板会明示「CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）」（plugin_panel.rs:31）。不要把「装载成功」理解成
         实时演奏已经经过该插件。
   \item \textbf{ARA}：在右栏填插件路径与输入 WAV 路径、速度（BPM）、循环次数，
         需要时勾选静音，点「绑定」；选中会话可「查询」分析状态、区域与
@@ -462,7 +464,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
         GitHub 归档直链。发布包有 SHA-256 就硬校验；commit 归档没有上游
         摘要，只做结构校验，并在落位后按文件数/总字节对账。非 zip 归档
         （如 \texttt{.tar.xz}）标为「需手动下载」。
-  \item \textbf{删除}：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（sound_library_dialog.slint:427、:491；host.rs:34560 的 on_sound_library_delete 直接调 delete_library，:34593）；确认后递归删除
+  \item \textbf{删除}：内置 id 不可删；用户库删除只有一次确认：点「删除」只是挂起待确认，点「确认」才调 delete-library（crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357、:416；host.rs:30960 的 on_sound_library_delete 直接调 delete_library，:30999）；确认后递归删除
         库根下的整个目录，采样字节一并移除，不能撤销。若工程里有轨正在
         用它，回执会列出这些轨名并提示会没声，同时把下载列表筛到该包，
         可重新下载；删除后后台重扫。
@@ -477,8 +479,7 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 工程落点时退回文档目录 \texttt{Yeban/ui-instrument.sfz}）。要挑任意文件，走
 混音台的路径框与浏览按钮更直接。
 
-SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写「SFZ 样本不全：缺 N 个
-文件（前 8 个逐条点名）」，并给出下一步「下载采样库 / 修正 sample= 路径 / 更换
+SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写「缺失样本 N 件：<名>（共 N 个，仅列前 5 个）」，并给出下一步「下载采样库 / 修正 sample= 路径 / 更换
 音源」；半残音色不会挂到轨上，也不会让整个工程打不开。装载前的探测试音用的是
 440 Hz 内存正弦，只回答「这个音符会不会发声」，不代表真实音色。
 
@@ -501,7 +502,7 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 开关位置：本版用设置项 \texttt{scroll\_in\_play}（\texttt{false} = 经典 Catch，缺省；\texttt{true} = Scroll in Play）选择模式，切换后写入设置文件。当前界面尚未提供可直接点的开关，也没有快捷键——手册不臆造位置，界面入口补齐后在此处更新。
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
 
-轨道的 \texttt{frozen} 字段是\textbf{三态}：缺键表示未冻结，\texttt{true} 表示已冻结，显式 \texttt{false} 与缺键同义，即未冻结。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs:2220）。
+轨道的 \texttt{frozen} 字段是\textbf{三态}：缺键表示未冻结，\texttt{true} 表示已冻结，显式 \texttt{false} 与缺键同义，即未冻结。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs:1682）。
 
 冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
 轨道仍然发声，但内容按已冻结处理。
@@ -511,11 +512,11 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 混音台的\textbf{静音与独奏}仍然放行，冻结/解冻操作本身也放行。被拒绝时，
 错误会点名锁定原因，并提示先解冻。
 
-\textbf{当前界面的陷阱：}GUI 还没有冻结/解冻按钮。含
-\texttt{frozen:true} 的工程可以正常打开，但无法从界面解冻。GUI 入口补齐前，
-请用 MCP 工具 \texttt{yeban\_unfreeze\_track} 解冻、用
-\texttt{yeban\_freeze\_track} 冻结；两者都会自行读取旧状态，调用不匹配时
-给出明确提示并拒绝。
+GUI 已有冻结/解冻入口：菜单「冻结/解冻当前轨」与走带条 FRZ 按钮
+（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换冻结状态。
+含 \texttt{frozen:true} 的工程可以正常打开，也可从界面解冻。MCP 工具
+\texttt{yeban\_unfreeze\_track} 与 \texttt{yeban\_freeze\_track} 同样可用；
+两者都会自行读取旧状态，调用不匹配时给出明确提示并拒绝。
 
 \textbf{烘焙失败：}离线烘焙产不出来时，不会注入任何烘焙。轨道会回退到实时
 声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
@@ -524,13 +525,13 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 
 \section{轨道分组与折叠}
 
-每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs:1994}）。
+每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs:1616}）。
 
-显示父级存在轨道的 \texttt{folder\_id} 字段里（\texttt{project.rs:2106}），\texttt{None} 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs:1485}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs:5367}）。每条轨道至多一个父级，父子关系始终是一片森林。
+显示父级存在轨道的 \texttt{folder\_id} 字段里（\texttt{project.rs:1616}），\texttt{None} 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs:4193}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs:4193}）。每条轨道至多一个父级，父子关系始终是一片森林。
 
-非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs:3208} 前置条件；\texttt{project.rs:3137} 悬空检查、\texttt{:3232} 判环）。
+非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs:2195} 前置条件；\texttt{project.rs:2503-2506} 悬空检查、\texttt{:2666} 判环）。
 
-当前版本还没有设置父级的界面入口：没有分组菜单、按钮或折叠箭头，MCP 工具面也没有对应的形态；入口与折叠箭头行为待 T-FIX-2005609 落地后补写。本节只写已经落地的模型行为。
+设置父级已有界面入口：轨道右键菜单提供分组操作（\texttt{folder-create}、\texttt{folder-move-in}、\texttt{folder-move-out}），轨道头另有折叠切换按钮（\texttt{track-<idx>-folder-toggle}），可折叠/展开分组。本节同时写已经落地的模型行为与界面入口。
 
 \section{帮助主题映射}
 

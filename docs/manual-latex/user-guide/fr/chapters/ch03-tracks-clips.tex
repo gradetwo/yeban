@@ -25,6 +25,8 @@ Le menu Track propose trois entrées de création :
   \item \textbf{Nouvelle piste de bus auxiliaire} : reçoit des envois d'autres pistes pour la sommation et le traitement de groupe.
 \end{itemize}
 
+Le modèle possède aussi une piste de bus master intégrée (\texttt{TrackKind::Master}) ; elle n'est pas proposée comme entrée de création et ne peut pas être créée depuis le menu.
+
 « Supprimer la piste sélectionnée » retire la piste sélectionnée du menu.
 
 \subsection{L'en-tête de piste}
@@ -36,7 +38,7 @@ l'enregistrement, insérer des effets) sont dans le menu contextuel de l'en-têt
 
 La préparation à l'enregistrement (Arm) ne concerne que les pistes audio. Dans l'en-tête, à droite de Mute/Solo et à gauche du volume, se trouve un petit bouton Arm : vide à l'arrêt ; un clic le passe au rouge et affiche \texttt{R}, ce qui indique que cette piste audio recevra l'enregistrement ; un second clic l'annule. Chaque clic est une édition annulable, enregistrée avec le projet. Au même endroit sur une piste MIDI ou aux, aucun état ne change. Arm n'a pas de raccourci propre : la touche \texttt{R} seule est la touche d'enregistrement de la barre de transport (démarrer/arrêter), pas ce bouton.
 
-La panoramique (pan) est placée dans l'en-tête de piste de l'arrangement : un repère « P » suivi de la valeur de panoramique ; faites-la glisser horizontalement pour changer la panoramique et double-cliquez pour revenir à « C » (arrangement.slint:2462-2497). La bande de canal du mixer (chapitre 7) affiche la même lecture. Sous le nom de la piste, la bande affiche toujours une valeur telle que \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50} : \texttt{C} est le centre, \texttt{L}/\texttt{R} la gauche/la droite, et le nombre le pourcentage d'écart par rapport au centre (0--100, calculé depuis la valeur de panoramique en millièmes du projet). Appuyez sur cette valeur et faites glisser horizontalement pour changer la panoramique (l'appui sélectionne aussi la piste) ; environ 36 pixels couvrent toute la plage (MIXER_PAN_TRAVEL_PX=36.0, host.rs:4246) et les extrémités sont bloquées. Le changement n'est validé qu'au relâchement, comme une édition annulable ; un double-clic sur la valeur ramène à \texttt{C}. La valeur est aussi un curseur d'accessibilité réglable directement de -100 à 100.
+La panoramique (pan) est placée dans l'en-tête de piste de l'arrangement : un repère « P » suivi de la valeur de panoramique ; faites-la glisser horizontalement pour changer la panoramique et double-cliquez pour revenir à « C » (arrangement.slint:2025-2068). La bande de canal du mixer (chapitre 7) affiche la même lecture. Sous le nom de la piste, la bande affiche toujours une valeur telle que \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50} : \texttt{C} est le centre, \texttt{L}/\texttt{R} la gauche/la droite, et le nombre le pourcentage d'écart par rapport au centre (0--100, calculé depuis la valeur de panoramique en millièmes du projet). Appuyez sur cette valeur et faites glisser horizontalement pour changer la panoramique (l'appui sélectionne aussi la piste) ; environ 36 pixels couvrent toute la plage (MIXER_PAN_TRAVEL_PX=36.0, host.rs:4889) et les extrémités sont bloquées. Le changement n'est validé qu'au relâchement, comme une édition annulable ; un double-clic sur la valeur ramène à \texttt{C}. La valeur est aussi un curseur d'accessibilité réglable directement de -100 à 100.
 
 Le bord gauche de l'en-tête porte aussi une barre de couleur de 3,5 px (5 px lorsque la piste est sélectionnée), dans la couleur de projet de la piste : c'est l'« étiquette de couleur de piste » décrite ci-dessous.
 
@@ -69,21 +71,21 @@ Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null}
 
 \subsection{Regroupement et repli des pistes}
 
-Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs:1994}).
+Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs:1616}).
 
-La piste parente d'affichage vit dans le champ \texttt{folder\_id} de la piste (\texttt{project.rs:2106}) ; \texttt{None} signifie que la piste n'est repliée dans aucun dossier, c'est-à-dire qu'il s'agit d'une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1485}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs:5367}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment toujours une forêt.
+La piste parente d'affichage vit dans le champ \texttt{folder\_id} de la piste (\texttt{project.rs:1616}) ; \texttt{None} signifie que la piste n'est repliée dans aucun dossier, c'est-à-dire qu'il s'agit d'une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs:4193}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment toujours une forêt.
 
-Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition dans \texttt{ops.rs:3208} ; contrôle de référence pendante dans \texttt{project.rs:3137}, contrôle de cycle dans \texttt{:3232}).
+Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition dans \texttt{ops.rs:2195} ; contrôle de référence pendante dans \texttt{project.rs:2503-2506}, contrôle de cycle dans \texttt{:2666}).
 
-La version actuelle n'a aucune entrée d'interface pour définir une piste parente : ni menu de regroupement, ni bouton, ni flèche de repli, et la surface d'outils MCP n'a pas non plus de formulaire pour cela ; l'entrée et le comportement de la flèche de repli seront documentés une fois T-FIX-2005609 livré. Cette section documente uniquement le comportement de modèle déjà livré.
+La version actuelle possède des entrées d'interface pour définir une piste parente : le menu contextuel de piste offre des opérations de dossier (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), et l'en-tête de piste a un bouton de bascule de repli (\texttt{track-<idx>-folder-toggle}) pour replier ou déplier un dossier. Cette section documente à la fois le comportement de modèle et les entrées d'interface déjà livrés.
 
 \section{Créer, déplacer, copier et diviser des clips}
 
-Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme \texttt{setTrackColor} dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
+Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme \texttt{setTrackColor} dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:1082}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
 
 L'en-tête de piste n'affiche ni pastille de type ni badge de type : le type de piste se distingue par le contenu de la piste et par l'entrée du menu de création de piste.
 
-Les pastilles de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : celle de scène est sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}) ; l'interface ne peut pas les modifier.
+La pastille de section est sur la barre de section de la vue Arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/arrangement.slint:812}). Les pastilles de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : celle de scène est sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:1438}, \texttt{:1469}) ; l'interface ne peut pas les modifier.
 
 \subsection{Créer un clip}
 
@@ -124,7 +126,7 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 
 \subsection{Renommer un clip}
 
-Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host.rs:2926}, \texttt{crates/yeban-app/src/elements.rs:6179}, \texttt{:6186})
+Clic droit sur un clip dans l'arrangement puis « Renommer le clip » : une zone de saisie apparaît sur le clip (l'ancien nom est sélectionné, la frappe le remplace). Entrée confirme ; le renommage est soumis en une seule opération \texttt{Op::SetClipName} et s'annule donc en une seule étape. Échap ou un clic ailleurs annule sans rien modifier. Un nom vide est autorisé dans l'état actuel du modèle --- le modèle n'exige pas de nom non vide et aucune contrainte de ce type n'est ajoutée ici ; si le nom est inchangé, rien n'est soumis. (\texttt{crates/yeban-app/src/host.rs:3435}, \texttt{crates/yeban-app/src/elements.rs:367}, \texttt{:366})
 
 \subsection{Menu contextuel du clip dans l'arrangement}
 
@@ -193,7 +195,7 @@ La carte « Région » de l'inspecteur propose trois entrées sous « Zone de bo
 
 Les trois entrées ne modifient qu'un seul clip à la fois : avec plusieurs clips sélectionnés, une entrée signale qu'il faut « sélectionner un seul clip pour modifier la zone de boucle » et ne fait rien. Les plages illégales sont signalées tout aussi bruyamment : le début doit être inférieur à la fin, et la fin ne doit pas dépasser la durée du placement ; activer une boucle avec une plage illégale est également refusé. Un refus affiche toujours son motif à l'écran ; rien n'échoue en silence.
 
-La boucle de clip et la boucle de transport sont deux choses différentes. La boucle de clip est un champ du modèle : elle voyage avec le fichier de projet et la pile d'annulation. La boucle de transport (cycle) n'est qu'un état d'interface (\texttt{cycle\_start/end\_ticks} plus un interrupteur) : elle fait répéter la tête de lecture sur la plage de transport et n'est jamais écrite dans un clip. Le choix « zone de boucle actuelle » du sélecteur de plage d'export désigne la boucle de transport ; quand aucune boucle de transport n'est disponible, le choix « zone de boucle actuelle » est indisponible (grisé) et le bouton d'export n'est jamais désactivé pour cette raison (le bouton d'exécution, export_wav_dialog.slint:1259, ne porte aucune liaison enabled ; l'élément grisé est l'option de plage de cycle, :899-921) ; l'export ne retombe jamais silencieusement sur le morceau entier.
+La boucle de clip et la boucle de transport sont deux choses différentes. La boucle de clip est un champ du modèle : elle voyage avec le fichier de projet et la pile d'annulation. La boucle de transport (cycle) n'est qu'un état d'interface (\texttt{cycle\_start/end\_ticks} plus un interrupteur) : elle fait répéter la tête de lecture sur la plage de transport et n'est jamais écrite dans un clip. Le choix « zone de boucle actuelle » du sélecteur de plage d'export désigne la boucle de transport ; quand aucune boucle de transport n'est disponible, le choix « zone de boucle actuelle » est indisponible (grisé) et le bouton d'export n'est jamais désactivé pour cette raison (le bouton d'exécution, crates/yeban-app/ui/dialogs/export_wav_dialog.slint:1068, ne porte aucune liaison enabled ; l'élément grisé est l'option de plage de cycle, :690-732) ; l'export ne retombe jamais silencieusement sur le morceau entier.
 
 Les répétitions en lecture et en export sont rendues à partir du même plan d'expansion de boucle : les notes à l'intérieur de la plage sont coupées à la fin de la plage à chaque passage, et le dernier passage est coupé une seconde fois à la fin du placement ; l'audio est étendu passage par passage de la même façon. Ce que vous entendez est donc ce que le WAV exporté contient — l'expansion de la boucle fait partie du résultat rendu, pas un effet limité à la lecture.
 
@@ -211,7 +213,7 @@ Les entrées refusent bruyamment (la notification indique la raison) au lieu d'i
 
 Le gain de clip n'a de sens que pour les clips audio : un clip MIDI n'a pas ce paramètre,
 et une demande de gain visant un clip MIDI est refusée explicitement, jamais traitée
-silencieusement comme 0 dB. Le point d'écriture est l'outil MCP \texttt{yeban\_edit\_notes} :
+silencieusement comme 0 dB. Il y a deux points d'écriture, tous deux in fine via \texttt{Op::SetClipGain} : l'élément de menu contextuel du clip de la GUI « Gain du clip (dB) » (l'entrée audio uniquement décrite ci-dessus) et l'outil MCP \texttt{yeban\_edit\_notes} :
 placez une opération \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} dans
 les \texttt{ops} de la proposition ; la valeur n'atteint le projet qu'après fusion.
 
@@ -226,11 +228,11 @@ Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que 
 
 \begin{itemize}[leftmargin=1.5em]
 \item Sélectionnez le clip et appuyez sur \texttt{Cmd+M} (\texttt{Ctrl+M} sous Windows/Linux) pour basculer le muet.
-\item Un clip muet ne se distingue que par l'étiquette de gain \texttt{Muted} (\texttt{crates/yeban-app/src/bridge.rs:10077}) : le nom ne reçoit aucun suffixe et l'en-tête n'a pas de fond propre au muet ; l'annulation retire l'étiquette.
+\item Un clip muet ne se distingue que par l'étiquette de gain \texttt{Muted} (\texttt{crates/yeban-app/src/bridge.rs:8529}) : le nom ne reçoit aucun suffixe et l'en-tête n'a pas de fond propre au muet ; l'annulation retire l'étiquette.
 \item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
 \end{itemize}
 
-Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:958-959} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:36654-36668}) ; si le modèle refuse, l'application ne réessaie pas.
+Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:1279-1284} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:40993-40998}) ; si le modèle refuse, l'application ne réessaie pas.
 
 \subsection{Mettre un clip en sourdine}
 
@@ -287,7 +289,7 @@ d'emplacements. L'état de la table de mixage n'en fait pas partie.
 
 Glisser un clip ne change pas seulement sa position horizontale : le glisser verticalement sur une autre piste effectue le changement de piste. Avec plusieurs clips sélectionnés, tout le groupe change de piste ensemble — le groupe se déplace d'un même décalage en gardant les espacements internes ; si un seul membre dépasserait la plage des pistes, le groupe entier ne change pas de piste et un accusé visible est affiché, sans qu'un clip change de piste pendant qu'un autre reste en place. Si l'interface ne peut pas lire la géométrie des lignes de piste, le comportement retombe sur un déplacement purement horizontal, sans changement de piste. Pour déplacer un groupe entier sur une autre piste, sélectionnez d'abord les clips à déplacer dans une même sélection, puis glissez verticalement l'un d'entre eux.
 
-Quand le groupe est refusé, la barre d'état en donne la raison (texte de l'interface en chinois, \texttt{crates/yeban-app/src/host.rs:48734}, \texttt{:48736}) : si un membre sortirait de la plage des pistes, « 整组拖动被拒：有成员会越出轨道范围（已保持原轨原位） » ; si un membre franchirait le début de la timeline, « 整组拖动被拒：有成员会越过时间轴起点（已保持组内间距） », avec le texte d'état « 整组未移动 » (\texttt{host.rs:48739}) en style d'échec, et non un silence. Sans géométrie des lignes, le décalage de ligne est
+Quand le groupe est refusé, la barre d'état en donne la raison (texte de l'interface en chinois, \texttt{crates/yeban-app/src/host.rs:42625}, \texttt{:42627}) : si un membre sortirait de la plage des pistes, « 整组拖动被拒：有成员会越出轨道范围（已保持原轨原位） » ; si un membre franchirait le début de la timeline, « 整组拖动被拒：有成员会越过时间轴起点（已保持组内间距） », avec le texte d'état « 整组未移动 » (\texttt{host.rs:42630}) en style d'échec, et non un silence. Sans géométrie des lignes, le décalage de ligne est
 ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'affiche. Le critère est que les indices de ligne des pistes membres doivent tous pouvoir être lus : s'il manque ne serait-ce qu'un seul indice de ligne, le décalage vertical est ramené à zéro.
 
 \section{Plugins, SFZ et bibliothèque d'échantillons}
@@ -498,7 +500,7 @@ Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand i
         total d'octets après installation. Les archives non zip (par exemple
         \texttt{.tar.xz}) sont marquées « téléchargement manuel ».
   \item \textbf{Suppression} : les id intégrés ne sont pas supprimables. Une
-        bibliothèque utilisateur ne demande qu'une confirmation : cliquer sur Supprimer ne fait que préparer la suppression, et cliquer sur Confirmer appelle delete-library (sound_library_dialog.slint:427, :491 ; host.rs:34560) ; ensuite tout le dossier
+        bibliothèque utilisateur ne demande qu'une confirmation : cliquer sur Supprimer ne fait que préparer la suppression, et cliquer sur Confirmer appelle delete-library (crates/yeban-app/ui/dialogs/sound_library_dialog.slint:357, :416 ; host.rs:30960) ; ensuite tout le dossier
         sous la racine de la bibliothèque est supprimé récursivement, y compris les
         octets d'échantillons, sans possibilité d'annulation. Si des pistes du projet
         l'utilisent, le reçu nomme ces pistes et avertit qu'elles deviendront muettes,
@@ -519,8 +521,7 @@ avec CLR. L'entrée de menu lit le chemin du module (par défaut
 fichier quelconque, la zone de chemin et son bouton de navigation sont plus directs.
 
 Quand des échantillons référencés par un SFZ sont manquants, l'entrée de chargement
-\textbf{refuse le chargement} : le reçu indique « échantillons SFZ incomplets : N fichiers
-manquants (les 8 premiers sont nommés) » et propose « télécharger la bibliothèque
+\textbf{refuse le chargement} : le reçu indique « échantillons manquants N : <noms> (N au total, les 5 premiers sont nommés) » et propose « télécharger la bibliothèque
 d'échantillons / corriger les chemins sample= / changer d'instrument » ; un instrument
 à moitié cassé n'est jamais attaché à la piste, et le projet s'ouvre toujours. La sonde
 avant chargement joue une sinusoïde 440 Hz en mémoire : elle répond seulement « cette
@@ -545,7 +546,7 @@ Les étiquettes de voies d'automation suivent aussi la tête de lecture : la « 
 Où se trouve le commutateur : cette version choisit le mode par le réglage \texttt{scroll\_in\_play} (\texttt{false} = Catch classique, par défaut ; \texttt{true} = Scroll in Play) et l'écrit dans le fichier de réglages. L'interface actuelle n'offre ni commutateur cliquable ni raccourci : ce manuel n'invente pas d'emplacement et mettra ce paragraphe à jour dès qu'une entrée d'interface existera.
 \section{Geler une piste : ce qui est verrouillé et ce qui continue}
 
-Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs:2220). Un ancien projet sans cette clé
+Le champ \texttt{frozen} d'une piste est \textbf{à trois états} : absent, la piste n'est pas gelée ; \texttt{true} signifie gelée ; un \texttt{false} explicite équivaut à absent, c'est-à-dire non gelée (\texttt{TrackV3::is\_frozen()}, project.rs:1682). Un ancien projet sans cette clé
 est lu comme \emph{non gelé} (\texttt{TrackV3::is\_frozen()}).
 
 Le gel rend la piste hors ligne dans un signal audio précalculé (bake). La
@@ -559,11 +560,14 @@ de routing qui touchent la piste ; et la suppression de la piste elle-même. Les
 commandes de mixage \textbf{Mute et Solo} restent autorisées, ainsi que le gel et
 le dégel. L'erreur nomme le verrou et demande de dégeler d'abord.
 
-\textbf{Piège de l'interface actuelle :} la GUI n'a pas encore de bouton pour
-geler ou dégeler. Un projet contenant \texttt{frozen:true} s'ouvre normalement,
-mais ne peut pas être dégelé depuis l'interface. En attendant l'entrée GUI,
-utilisez les outils MCP \texttt{yeban\_unfreeze\_track} pour dégeler et
-\texttt{yeban\_freeze\_track} pour geler ; les deux lisent l'état précédent
+La GUI possède des entrées pour geler et dégeler : l'entrée de menu « Geler/Dégeler
+la piste courante » et le bouton FRZ de la barre de transport
+(\texttt{workspace-freeze-track-button}) ; les deux basculent l'état de gel de la
+piste sélectionnée. Un projet contenant \texttt{frozen:true} s'ouvre normalement
+et peut aussi être dégelé depuis l'interface. Les outils MCP
+\texttt{yeban\_unfreeze\_track} et \texttt{yeban\_freeze\_track} restent
+disponibles ; les deux lisent l'état précédent par eux-mêmes et refusent un appel
+incohérent avec une indication claire.
 eux-mêmes et refusent un appel incohérent avec une indication claire.
 
 \textbf{Échec du bake :} si le bake hors ligne ne peut pas être produit, aucun

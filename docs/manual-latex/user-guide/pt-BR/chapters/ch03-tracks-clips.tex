@@ -27,6 +27,8 @@ O menu Faixa oferece três entradas de criação:
   \item \textbf{Nova faixa de bus auxiliar}: recebe sends de outras faixas para soma e processamento em grupo.
 \end{itemize}
 
+O modelo também tem uma faixa de bus master integrada (\texttt{TrackKind::Master}); ela não é oferecida como entrada de criação e não pode ser criada pelo menu.
+
 A entrada Excluir faixa selecionada remove a faixa selecionada.
 
 \subsection{O cabeçalho da faixa}
@@ -71,21 +73,21 @@ Para mudar uma cor, use \texttt{setTrackColor} do MCP (\texttt{null} limpa e cai
 
 \subsection{Agrupamento e recolhimento de faixas}
 
-Cada faixa tem uma faixa pai de exibição (\texttt{folder\_id}): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (\texttt{crates/yeban-model/src/project.rs:1994}).
+Cada faixa tem uma faixa pai de exibição (\texttt{folder\_id}): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (\texttt{crates/yeban-model/src/project.rs:1616}).
 
-A faixa pai de exibição vive no campo \texttt{folder\_id} da faixa (\texttt{project.rs:2106}); \texttt{None} significa que a faixa não está recolhida em nenhuma pasta, ou seja, é uma faixa raiz. Definir ou limpar a faixa pai usa a operação de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1485}): ela só escreve o campo \texttt{folder\_id} e não toca nenhum campo com semântica de áudio (\texttt{ops.rs:5361-5367}). Cada faixa tem no máximo uma faixa pai, de modo que as relações pai-filha sempre formam uma floresta.
+A faixa pai de exibição vive no campo \texttt{folder\_id} da faixa (\texttt{project.rs:1616}); \texttt{None} significa que a faixa não está recolhida em nenhuma pasta, ou seja, é uma faixa raiz. Definir ou limpar a faixa pai usa a operação de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}): ela só escreve o campo \texttt{folder\_id} e não toca nenhum campo com semântica de áudio (\texttt{ops.rs:4193}). Cada faixa tem no máximo uma faixa pai, de modo que as relações pai-filha sempre formam uma floresta.
 
-Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma faixa pai inexistente informa \texttt{TrackNotFound}; uma faixa pai que é a própria faixa informa \texttt{FolderCycle}; subir pela cadeia de pais e voltar à própria faixa (um ciclo indireto) informa o mesmo \texttt{FolderCycle} (pré-condição em \texttt{ops.rs:3208-3236}; verificação de referência pendente em \texttt{project.rs:3137-3140}, verificação de ciclo em \texttt{:3229-3232}).
+Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma faixa pai inexistente informa \texttt{TrackNotFound}; uma faixa pai que é a própria faixa informa \texttt{FolderCycle}; subir pela cadeia de pais e voltar à própria faixa (um ciclo indireto) informa o mesmo \texttt{FolderCycle} (pré-condição em \texttt{ops.rs:2195}; verificação de referência pendente em \texttt{project.rs:2503-2506}, verificação de ciclo em \texttt{:2666}).
 
-A versão atual não tem nenhuma entrada de interface para definir uma faixa pai: nem menu de agrupamento, nem botão, nem seta de recolhimento, e a superfície de ferramentas MCP também não tem um formulário para isso; a entrada e o comportamento da seta de recolhimento serão documentados quando T-FIX-2005609 aterrissar. Esta seção documenta apenas o comportamento de modelo que já aterrissou.
+A versão atual tem entradas de interface para definir uma faixa pai: o menu de contexto da faixa oferece operações de pasta (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), e o cabeçalho da faixa tem um botão de alternância de recolhimento (\texttt{track-<idx>-folder-toggle}) para recolher ou expandir uma pasta. Esta seção documenta tanto o comportamento de modelo quanto as entradas de interface que já aterrissaram.
 
 \section{Criar, mover, copiar e dividir clips}
 
-Recolorir só passa pelo MCP: a cor é gravada pela forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4236}). \texttt{color} é obrigatório e \texttt{null} limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».
+Recolorir só passa pelo MCP: a cor é gravada pela forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:1082}). \texttt{color} é obrigatório e \texttt{null} limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».
 
-O tipo de faixa aparece só como badge de texto e faixa de cor: o cabeçalho da faixa traz uma pastilha de tipo (MIDI dourado, AUD dourado escuro, AUX cor de destaque) com um badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} por cima (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); não existe glifo de ícone separado.
+O cabeçalho da faixa não exibe faixa de cor de tipo nem badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}: o tipo de faixa se distingue pelo conteúdo da faixa e pela entrada do menu de criação de faixas. Não existe glifo de ícone separado.
 
-As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), a de cena na linha de cena da vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}) e a de master na tira master do mixer (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Gravá-las também é só via MCP (campo \texttt{color} das cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}); a interface não as altera.
+As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), a de cena na linha de cena da vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}) e a de master na tira master do mixer (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Gravá-las também é só via MCP (campo \texttt{color} das cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:1438}, \texttt{:1469}); a interface não as altera.
 
 \subsection{Criar um clip}
 
@@ -132,7 +134,7 @@ arraste sem deixar um estado pela metade.
 
 \subsection{Renomear um clipe}
 
-Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação \texttt{Op::SetClipName} e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo --- o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (\texttt{crates/yeban-app/src/host.rs:2926}, \texttt{crates/yeban-app/src/elements.rs:6180}, \texttt{:6187})
+Clique com o botão direito em um clipe no arranjo e escolha «Renomear clipe»: uma caixa de texto em linha aparece sobre o clipe (o nome antigo fica selecionado, então digitar o substitui). Pressione Enter para confirmar; a renomeação é enviada como uma única operação \texttt{Op::SetClipName} e, portanto, é desfeita com um só passo de desfazer. Esc ou clicar fora cancela sem alterar nada. Um nome vazio é permitido no estado atual do modelo --- o modelo não exige um nome não vazio e nenhuma restrição desse tipo é inventada aqui; se o nome não mudar, nada é enviado. (\texttt{crates/yeban-app/src/host.rs:3435}, \texttt{crates/yeban-app/src/elements.rs:367}, \texttt{:366})
 
 \subsection{Menu de contexto do clipe no arranjo}
 
@@ -229,8 +231,7 @@ Na extremidade direita do bloco do clipe na linha do tempo (à direita do títul
 
 O ganho de clipe só faz sentido para clipes de áudio: um clipe MIDI não tem esse
 parâmetro, e um pedido de ganho dirigido a um clipe MIDI é recusado de forma explícita,
-nunca tratado em silêncio como 0 dB. A entrada de escrita é a ferramenta MCP
-\texttt{yeban\_edit\_notes}: coloque uma operação
+nunca tratado em silêncio como 0 dB. Há duas entradas de escrita, ambas em última instância por \texttt{Op::SetClipGain}: o item de menu de contexto do clipe da GUI «Ganho do clipe (dB)» (a entrada somente de áudio descrita acima) e a ferramenta MCP \texttt{yeban\_edit\_notes}: coloque uma operação
 \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} nas \texttt{ops} da
 proposta; o valor só chega ao projeto quando a proposta é mesclada.
 
@@ -249,7 +250,7 @@ O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o 
 \item O mudo do clipe é um campo do projeto (\texttt{ClipPlacement::muted}) e acompanha o arquivo do projeto e a pilha de desfazer; não altera o conteúdo do clipe, nem o nível, nem os envios.
 \end{itemize}
 
-Nota para desenvolvimento: \texttt{clip-mutes} é uma \textbf{projeção somente leitura} (\texttt{host.rs:948-953}: o único escritor é \texttt{host::apply\_view}, a interface nunca escreve, mesma família de \texttt{track-mutes}); o \texttt{old\_muted} de \texttt{SetClipPlacementMuted} é lido \textbf{valor por valor} do documento atual (\texttt{host.rs:36654-36668}); se o modelo recusar, não há nova tentativa.
+Nota para desenvolvimento: \texttt{clip-mutes} é uma \textbf{projeção somente leitura} (\texttt{host.rs:1279-1284}: o único escritor é \texttt{host::apply\_view}, a interface nunca escreve, mesma família de \texttt{track-mutes}); o \texttt{old\_muted} de \texttt{SetClipPlacementMuted} é lido \textbf{valor por valor} do documento atual (\texttt{host.rs:40993-40998}); se o modelo recusar, não há nova tentativa.
 
 \subsection{Disparo de cena por linha e slots}
 
@@ -294,11 +295,9 @@ mixagem não faz parte dele.
 
 Arrastar um clip não muda apenas sua posição horizontal: arrastá-lo verticalmente para outra faixa muda sua faixa. Com vários clips selecionados, todo o grupo muda de faixa junto — move-se com um mesmo deslocamento e mantém seus espaçamentos internos; se algum membro sair do intervalo de faixas, todo o grupo permanece em sua faixa e mostra um comprovante visível, de modo que nunca um clip muda de faixa e outro fica para trás. Se a interface não conseguir ler a geometria das linhas de faixa, o gesto se reduz a um movimento puramente horizontal, sem mudança de faixa. Para mover todo um grupo para outra faixa, selecione primeiro os clips a mover em uma mesma seleção e arraste verticalmente um deles.
 
-Quando o grupo é recusado, a barra de status informa o motivo: se um membro sairia do
-intervalo de faixas, "Arraste do grupo recusado: um membro sairia do intervalo de faixas
-(todos os clips ficam onde estavam)"; se um membro cruzaria o início da linha do tempo,
-"Arraste do grupo recusado: um membro cruzaria o início da linha do tempo (espaçamentos
-internos mantidos)", com o texto de status "Grupo não movido" no estilo de falha, e não
+Quando o grupo é recusado, a barra de status informa o motivo (o texto da interface está em chinês): se um membro sairia do
+intervalo de faixas, "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）"(um membro sairia do intervalo de faixas; todos os clips ficam onde estavam); se um membro cruzaria o início da linha do tempo,
+"整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"(um membro cruzaria o início da linha do tempo; os espaçamentos internos são mantidos), com o texto de status "整组未移动"(o grupo não se moveu) no estilo de falha, e não
 um silêncio. Sem geometria das linhas, o deslocamento de linha é fixado em 0 (só o recorte
 horizontal se aplica) e o mesmo comprovante aparece. O critério é que todos os índices de linha das faixas membro devem poder ser lidos: se faltar um único índice de linha, o deslocamento vertical é zerado.
 
@@ -545,8 +544,7 @@ por \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH}; sem local de projeto, volta a
 arquivo, o campo de caminho do mixer e seu botão de procurar são mais diretos.
 
 Se faltarem samples referenciados por um SFZ, a entrada de carregamento \textbf{recusa
-o carregamento}: o recibo diz «samples SFZ incompletos: faltam N arquivos (os 8
-primeiros são nomeados)» e oferece «baixar a biblioteca de samples / corrigir os
+o carregamento}: o recibo diz «amostras ausentes N: <nomes> (N no total, as 5 primeiras são nomeadas)» e oferece «baixar a biblioteca de samples / corrigir os
 caminhos sample= / trocar de instrumento»; um instrumento pela metade nunca é preso a
 uma faixa, e o projeto continua abrindo. O teste antes do carregamento usa uma senoide
 de 440 Hz em memória: responde só «esta nota vai soar?», não ao timbre real.
@@ -572,7 +570,7 @@ Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\
 
 O campo \texttt{frozen} de uma faixa é \textbf{de dois estados}: ausente ou \texttt{false} significa
 não congelada; \texttt{true} significa congelada. Um projeto antigo sem essa chave
-é lido como \emph{não congelado} (\texttt{TrackV3::is\_frozen()}, \texttt{crates/yeban-model/src/project.rs:2214}).
+é lido como \emph{não congelado} (\texttt{TrackV3::is\_frozen()}, \texttt{crates/yeban-model/src/project.rs:1682}).
 
 Congelar renderiza a faixa offline em um áudio pré-renderizado (bake). A
 reprodução passa a ler esse bake: a faixa continua soando, mas seu conteúdo é
@@ -585,11 +583,14 @@ excluir a própria faixa. Os controles de mixagem \textbf{Mute e Solo} continuam
 permitidos, assim como congelar e descongelar. O erro nomeia o bloqueio e pede
 para descongelar primeiro.
 
-\textbf{Armadilha da interface atual:} a GUI ainda não tem botão para congelar ou
-descongelar. Um projeto com \texttt{frozen:true} abre normalmente, mas não pode
-ser descongelado pela interface. Até a entrada GUI chegar, use as ferramentas MCP
-\texttt{yeban\_unfreeze\_track} para descongelar e \texttt{yeban\_freeze\_track}
-para congelar; ambas leem o estado anterior e recusam uma chamada incoerente com
+A GUI já tem entradas para congelar e descongelar: a entrada de menu
+«Congelar/Descongelar faixa atual» e o botão FRZ da barra de transporte
+(\texttt{workspace-freeze-track-button}); ambas alternam o estado de
+congelamento da faixa selecionada. Um projeto com \texttt{frozen:true} abre
+normalmente e também pode ser descongelado pela interface. As ferramentas MCP
+\texttt{yeban\_unfreeze\_track} e \texttt{yeban\_freeze\_track} continuam
+disponíveis; ambas leem o estado anterior por conta própria e recusam uma chamada
+incompatível com uma indicação clara.
 uma indicação clara.
 
 \textbf{Falha do bake:} se o bake offline não puder ser produzido, nenhum bake é

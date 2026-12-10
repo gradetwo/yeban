@@ -28,6 +28,8 @@ Das Spurmenü bietet drei Erstellungseinträge:
   \item \textbf{Neue Aux-Bus-Spur}: empfängt Sends von anderen Spuren zum Summieren und zur Gruppenbearbeitung.
 \end{itemize}
 
+Das Modell hat außerdem eine eingebaute Master-Bus-Spur (\texttt{TrackKind::Master}); sie wird nicht als Erstellungseintrag angeboten und kann nicht aus dem Menü erstellt werden.
+
 Der Eintrag „Ausgewählte Spur löschen" entfernt die ausgewählte Spur.
 
 \subsection{Der Spur-Header}
@@ -42,7 +44,7 @@ schaltet die Spur stumm. Solo bedeutet nicht „nur sie hören“: Sobald eine S
 
 Die Aufnahmebereitschaft (Arm) gilt nur für Audiospuren. Im Header, rechts von Stumm/Solo und links von der Lautstärkeanzeige, sitzt eine kleine Arm-Schaltfläche: leer im Ruhezustand; ein Klick färbt sie rot und zeigt \texttt{R}, womit diese Audiospur die Aufnahme annimmt; ein weiterer Klick hebt sie auf. Jeder Klick ist eine rückgängig machbare, mit dem Projekt gespeicherte Bearbeitung. An derselben Stelle einer MIDI- oder Aux-Spur ändert sich nichts. Arm hat keine eigene Tastenkombination: Die bloße Taste \texttt{R} ist die Aufnahmetaste der Transportleiste (Start/Stopp), nicht diese Schaltfläche.
 
-Die Panoramaeinstellung sitzt im Arrangement-Spur-Header: Anzeige („P“ + Wert) und Ziehfläche derselben Spur befinden sich im Header selbst. Der Header zeigt stets einen Wert wie \texttt{PAN C}, \texttt{PAN L50} oder \texttt{PAN R50}: \texttt{C} ist die Mitte, \texttt{L}/\texttt{R} links/rechts, und die Zahl der Prozentabstand von der Mitte (0--100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf \texttt{C} zurück. Der Mischpult-Kanalzug (Kapitel 7) zeigt die PAN-Anzeige und einen Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann; seine Berührungsfläche wählt die Spur aus, sie zieht nicht das Panorama.
+Die Panoramaeinstellung sitzt im Arrangement-Spur-Header: Anzeige („P“ + Wert) und Ziehfläche derselben Spur befinden sich im Header selbst. Der Header zeigt stets einen Wert wie \texttt{PAN C}, \texttt{PAN L50} oder \texttt{PAN R50}: \texttt{C} ist die Mitte, \texttt{L}/\texttt{R} links/rechts, und die Zahl der Prozentabstand von der Mitte (0--100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf \texttt{C} zurück. Der Mischpult-Kanalzug (Kapitel 7) zeigt die PAN-Anzeige und einen Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann; seine Berührungsfläche wählt die Spur aus und zieht zugleich das Panorama (Drücken: \texttt{mixer-pan-grab}, Ziehen: \texttt{mixer-pan-drag}, Loslassen: \texttt{mixer-pan-release}, Doppelklick: zurück auf \texttt{C}).
 
 Am linken Rand des Headers sitzt außerdem ein 3,5 px breiter Farbbalken (5 px bei ausgewählter Spur) in der Projektfarbe der Spur: die unten beschriebene Spur-Farbmarke.
 
@@ -75,21 +77,21 @@ Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fä
 
 \subsection{Spurgruppierung und Einklappen}
 
-Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs:1988}).
+Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs:1616}).
 
-Die Anzeige-Elternspur steht im Feld \texttt{folder\_id} der Spur (\texttt{project.rs:2100}); \texttt{None} bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1485}): Sie schreibt nur das Feld \texttt{folder\_id} und berührt kein Feld mit Audiosemantik (\texttt{ops.rs:5342}). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.
+Die Anzeige-Elternspur steht im Feld \texttt{folder\_id} der Spur (\texttt{project.rs:1616}); \texttt{None} bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:4193}): Sie schreibt nur das Feld \texttt{folder\_id} und berührt kein Feld mit Audiosemantik (\texttt{ops.rs:4193}). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.
 
-Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung in \texttt{ops.rs:3188}; Prüfung hängender Verweise in \texttt{project.rs:3131}, Zyklusprüfung in \texttt{:3226}, Definition \texttt{folder\_cycle\_path} in \texttt{:3353}).
+Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung in \texttt{ops.rs:2195}; Prüfung hängender Verweise in \texttt{project.rs:2503-2506}, Zyklusprüfung in \texttt{:2666}, Definition \texttt{folder\_cycle\_path} in \texttt{:2666}).
 
-Die aktuelle Version hat keinen Oberflächeneinstieg zum Setzen einer Elternspur: kein Gruppierungsmenü, keine Schaltfläche, keinen Klapp-Pfeil, und auch die MCP-Werkzeugfläche hat keine Form dafür; Einstieg und Klapp-Pfeil-Verhalten werden dokumentiert, sobald T-FIX-2005609 landet. Dieser Abschnitt beschreibt nur das bereits gelandete Modellverhalten.
+Die aktuelle Version hat Oberflächeneinstiege zum Setzen einer Elternspur: Das Spur-Kontextmenü bietet Ordneroperationen (\texttt{folder-create}, \texttt{folder-move-in}, \texttt{folder-move-out}), und der Spurkopf hat eine Klapp-Umschaltfläche (\texttt{track-<idx>-folder-toggle}) zum Ein- und Ausklappen eines Ordners. Dieser Abschnitt beschreibt sowohl das bereits gelandete Modellverhalten als auch die Oberflächeneinstiege.
 
 \section{Clips erstellen, verschieben, kopieren und teilen}
 
-Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form \texttt{setTrackColor} in \texttt{ops[]} von \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4236}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
+Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form \texttt{setTrackColor} in \texttt{ops[]} von \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:1082}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
 
-Der Spurztyp wird nur durch ein Text-Badge und einen Farbstreifen gezeigt: Der Spurkopf trägt ein Typ-Feld (MIDI Gold, AUD dunkles Gold, AUX Akzentfarbe), darüber ein \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}-Badge (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); ein eigenes Icon-Glyph gibt es nicht.
+Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurztyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
 
-Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1250}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs:3054}, \texttt{:3104}); die Oberfläche kann sie nicht ändern.
+Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs:1438}, \texttt{:1469}); die Oberfläche kann sie nicht ändern.
 
 \subsection{Einen Clip erstellen}
 
@@ -136,7 +138,7 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 
 \subsection{Clip umbenennen}
 
-Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host.rs:2918}, \texttt{crates/yeban-app/src/elements.rs:6173}, \texttt{:6180})
+Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges \texttt{Op::SetClipName} übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig --- das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (\texttt{crates/yeban-app/src/host.rs:3435}, \texttt{crates/yeban-app/src/elements.rs:367}, \texttt{:366})
 
 \subsection{Kontextmenü des Clips im Arrangement}
 
@@ -237,7 +239,7 @@ Am rechten Ende des Clip-Blocks in der Arrangieransicht (rechts neben dem Titel)
 
 Clip-Gain gilt nur für Audioclips: MIDI-Clips kennen diesen Parameter nicht, und eine
 Gain-Anforderung an einen MIDI-Clip wird ausdrücklich abgelehnt, nicht stillschweigend
-als 0 dB behandelt. Der Schreibweg ist das MCP-Werkzeug \texttt{yeban\_edit\_notes}: eine
+als 0 dB behandelt. Es gibt zwei Schreibwege, beide letztlich über \texttt{Op::SetClipGain}: den Menüeintrag „Clip-Gain (dB)" im Clip-Kontextmenü der GUI (der oben beschriebene Nur-Audio-Eintrag) und das MCP-Werkzeug \texttt{yeban\_edit\_notes}: eine
 Operation \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} in die
 \texttt{ops} des Vorschlags legen; der Wert erreicht das Projekt erst mit dem Merge.
 
@@ -252,19 +254,11 @@ Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht d
 
 \begin{itemize}[leftmargin=1.5em]
 \item Clip auswählen und \texttt{Cmd+M} (\texttt{Ctrl+M} unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen.
-\item Ein stummer Clip wird mit \textbf{abgesenktem Hintergrund} gezeichnet; die Kennzeichnung \texttt{(Stumm)} erscheint nur in der Barrierefreiheits-Bezeichnung, nicht als sichtbarer Text im Clip-Kopf; Rückgängig entfernt beides.
+Ein stummer Clip hat keine eigene Markierung: Der Name erhält kein Suffix, und es gibt keinen stummspezifischen Hintergrund; das einzige sichtbare Zeichen ist das Gain-Label, das \texttt{Muted} liest (unter 110 px Blockbreite automatisch verborgen); Rückgängig entfernt das Label.
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
 
-Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:958-959}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:36654-36668}); lehnt das Modell ab, wird nicht wiederholt.
-
-\subsection{Clips stummschalten}
-
-Mit einem ausgewählten Clip schaltet \texttt{Cmd/Ctrl+M} diesen Clip stumm; ein zweiter Druck hebt die Stummschaltung wieder auf. Die Taste wirkt nur in der Arrangement-Ansicht (in der Session-Ansicht ist die Auswahl nur der zuletzt hinterlassene Stand der anderen Ansicht, und der Kurzbefehl ändert kein Objekt, das man gerade nicht sieht). Bei Mehrfachauswahl kippt jeder Clip von seinem eigenen aktuellen Wert aus, die ganze Charge wird atomar übergeben und in einem Schritt rückgängig gemacht; die Auswahl bleibt bestehen (Stumm ist nicht Löschen), ein zweiter Druck hebt sie also wieder auf.
-
-Der Zustand ist in der Arrangement-Ansicht sichtbar: Der Hintergrund des Clip-Kopfs wird dunkler; die Kennzeichnung "(stumm)" erscheint nur in der Barrierefreiheits-Bezeichnung, nicht als sichtbarer Text in der Namenszeile. Clip-Stummschaltung ist unabhängig von Spur-Stumm/Solo: Spur-Stumm schaltet die ganze Spur stumm, Clip-Stumm nur diese eine Platzierung, die übrigen Clips der Spur klingen weiter; beides lässt sich kombinieren, und jede Änderung hat ihren eigenen Rückgängig-Schritt.
-
-Die Markierung in der Oberfläche ist nur eine schreibgeschützte Projektion: Einzige Quelle der Wahrheit ist \texttt{ClipPlacement::muted} im Projekt, die Oberfläche führt keine zweite Kopie; beim Übergeben von \texttt{SetClipPlacementMuted} muss \texttt{old\_muted} Wert für Wert dem aktuellen Projektstand entsprechen (in einer Charge jeder Clip seinem eigenen), sonst würde ein einzelnes Rückgängig den falschen Zustand kippen.
+Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:1279-1284}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:40993-40998}); lehnt das Modell ab, wird nicht wiederholt.
 
 \subsection{Szenenstart pro Zeile und Slots}
 
@@ -568,9 +562,8 @@ Mixer-Kanalzug bindet mit SET und löst mit CLR. Der Menüeintrag liest den Modu
 sind das Pfadfeld im Mixer und seine Schaltfläche zum Durchsuchen direkter.
 
 Fehlen von einem SFZ referenzierte Samples, \textbf{verweigert der Ladeingang das
-Laden}: der Bericht sagt „装不了：{name} 缺样本（{total} 个文件：{paths}……）——
-点右侧“下载采样库”补齐后重试“ (chinesischer UI-Text, ohne deutsche Übersetzung;
-die ersten 8 fehlenden Dateien werden namentlich genannt) und bietet als einzigen
+Laden}: der Bericht sagt „缺失样本 N 件：<名>（共 N 个，仅列前 5 个）“ (chinesischer UI-Text, ohne deutsche Übersetzung;
+die ersten 5 fehlenden Dateien werden namentlich genannt) und bietet als einzigen
 nächsten Schritt den Download der Sample-Bibliothek über die Schaltfläche rechts an; ein halbes Instrument wird nie an eine Spur
 gehängt, und das Projekt lässt sich weiter öffnen. Die Probe vor dem Laden spielt eine
 440-Hz-Sinuswelle im Speicher; sie beantwortet nur „Wird dieser Ton klingen?“, nicht
