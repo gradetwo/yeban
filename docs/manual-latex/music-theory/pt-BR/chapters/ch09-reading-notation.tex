@@ -9,7 +9,7 @@
 \begin{itemize}
   \item Ler a clave, a fórmula de compasso e a armadura de clave de uma pauta e dizer a altura de uma nota numa dada linha ou espaço.
   \item Converter notas, pausas, pontos e ligaduras comuns em batidas e durações, em vez de adivinhar pela forma.
-  \item Reconhecer dinâmicas, andamento e marcas de expressão comuns e saber aproximadamente o que pedem a quem toca.
+  \item Reconhecer dinâmicas, tempo e marcas de expressão comuns e saber aproximadamente o que pedem a quem toca.
   \item Traduzir uma partitura simples em nomes de notas, números MIDI e fileiras do Piano Roll, e então inseri-la no Yeban à mão.
 \end{itemize}
 
@@ -86,11 +86,11 @@ Semínima pontuada & 1.5 & --- & Acrescenta metade; em geral vem junto com uma c
 Tabela 9-1. Notas e pausas comuns e seus valores em 4/4. Pontos e ligaduras mudam o comprimento sonoro; conte-os separadamente ao ler.
 \end{center}
 
-A fórmula de compasso fica no início da pauta: o número de cima é a quantidade de batidas por compasso, o número de baixo é a unidade de batida. 4/4 significa quatro batidas por compasso com a semínima como uma batida; 6/8 significa seis batidas por compasso com a colcheia como uma batida. A fórmula de compasso não é o andamento; o andamento vem do BPM ou de uma marcação de andamento. 120 BPM em 4/4 significa 120 semínimas por minuto; 120 BPM em 6/8 significa 240 colcheias por minuto. O Yeban sempre conta o BPM em semínimas.
+A fórmula de compasso fica no início da pauta: o número de cima é a quantidade de batidas por compasso, o número de baixo é a unidade de batida. 4/4 significa quatro batidas por compasso com a semínima como uma batida; 6/8 significa seis batidas por compasso com a colcheia como uma batida. A fórmula de compasso não é o tempo; o tempo vem do BPM ou de uma marcação de tempo. 120 BPM em 4/4 significa 120 semínimas por minuto; 120 BPM em 6/8 significa 240 colcheias por minuto. O Yeban sempre conta o BPM em semínimas.
 
 \section{Armaduras de clave, dinâmica e expressão}
 
-Uma armadura de clave fica ao lado da fórmula de compasso e usa sustenidos ou bemóis para dizer quais notas são elevadas ou abaixadas. Um sustenido é em geral F\sharpsym, correspondendo a sol maior ou mi menor; um bemol é em geral B\flatsym, correspondendo a fá maior ou ré menor. A armadura de clave só altera os graus marcados da escala; ela não eleva todas as notas da escala. A relação entre armaduras, escalas e modos é tratada no Capítulo 4.
+Uma armadura de clave fica ao lado da fórmula de compasso e usa sustenidos ou bemóis para dizer quais notas são elevadas ou abaixadas. Um sustenido é em geral F\sharpsym, correspondendo a sol maior ou mi menor; um bemol é em geral B\flatsym, correspondendo a fá maior ou ré menor. A armadura de clave só altera os graus marcados da escala; ela não eleva todas as notas da escala. A relação entre armaduras de clave, escalas e modos é tratada no Capítulo 4.
 
 As marcas de dinâmica ficam abaixo das notas ou entre as pautas. $p$ (piano) é suave, $mp$ (mezzo-piano) meio suave, $mf$ (mezzo-forte) meio forte, $f$ (forte) é forte; uma forma $<$ é um crescendo e uma forma $>$ é um diminuendo, ambas mudando continuamente ao longo de uma passagem. A dinâmica é um nível relativo dentro da mesma peça, não um ajuste absoluto de volume; o mesmo $mf$ pode soar bem diferente numa passagem calma e numa passagem intensa.
 
@@ -137,7 +137,7 @@ O Yeban atualmente não tem visualização de pauta embutida, mas a importação
 
 \screenshot{piano-roll-staff-mapping}{Fileiras de altura e teclado do Piano Roll}{Fileiras de altura e teclado do Piano Roll}
 
-\textbf{Nota de escopo:} o Yeban não tem exibição de pauta, jianpu ou TAB, nem reconhecimento automático de partituras, mas a importação de MusicXML está disponível (linha de comando ou menu Arquivo); o Piano Roll mostra apenas fileiras de altura, durações e velocidade, não claves, armaduras de clave, dinâmicas ou ligaduras. Você precisa fazer a tradução sozinho; o aplicativo não vai decidir se uma nota deve ser elevada pela armadura de clave, e não vai transformar staccato em notas curtas automaticamente.
+\textbf{Nota de escopo:} o Yeban não tem exibição de pauta, jianpu ou TAB, nem reconhecimento automático de partituras, mas a importação de MusicXML está disponível (linha de comando ou menu Arquivo); o Piano Roll mostra apenas fileiras de altura, durações e velocidade, não claves, armadura de claves de clave, dinâmicas ou ligaduras. Você precisa fazer a tradução sozinho; o aplicativo não vai decidir se uma nota deve ser elevada pela armadura de clave, e não vai transformar staccato em notas curtas automaticamente.
 
 \section{Notação e Piano Roll em músicas reais}
 
