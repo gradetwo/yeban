@@ -42,11 +42,8 @@ cargo build --release -p yeban-app</code></pre>
 <code>cargo build --profile release-small -p yeban-app</code>。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">安装包 / 源码构建</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">首次启动</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">新手引导</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">建轨与放片段</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放试听</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">导出 WAV</span></div><figcaption>第一章的动手路线：安装 <span class="math-inline">→</span> 启动 <span class="math-inline">→</span> 引导 <span class="math-inline">→</span> 编排 <span class="math-inline">→</span> 试听 <span class="math-inline">→</span> 导出</figcaption></figure>
 <h3>首次启动与新手引导</h3>
-<p>第一次启动时，应用会自动打开新手引导（落盘状态判定为「该弹」才弹；点过「不再
-显示」或已走完一遍就不会再自动出现）。引导带你认界面：欢迎页、走带栏、轨道区、
-钢琴卷帘、混音控制台，最后是检查器与音色库。每一步都会把界面切到正在讲的那一区。
-之后想再看，从「帮助 <span class="math-inline">→</span> 新手引导」重开。</p>
-<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="首次启动自动弹出的新手引导卡片，停留在「走带栏」一步" loading="lazy"><figcaption>首次启动自动弹出的新手引导卡片，停留在「走带栏」一步</figcaption></figure>
+<p>第一次启动时，应用<em>不会</em>自动打开新手引导：启动选择器开着时会抑制它，关闭后也不会补弹；用 <code>--open</code> 启动时按设计跳过。想看引导请从「帮助 <span class="math-inline">→</span> 新手引导」手动打开。引导带你认界面：欢迎页、走带栏、轨道区、钢琴卷帘、混音控制台，最后是检查器与音色库。共 7 步，只有钢琴卷帘与混音控制台两步会真的切换下琴台页签；检查器步只在左侧检查器未显示时才打开它；其余步骤只移动导览卡片，不切换界面。</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="从「帮助 → 新手引导」手动打开的新手引导卡片，停留在「走带栏」一步" loading="lazy"><figcaption>从「帮助 <span class="math-inline">→</span> 新手引导」手动打开的新手引导卡片，停留在「走带栏」一步</figcaption></figure>
 <h2>界面总览</h2>
 <h3>菜单栏与走带栏</h3>
 <p>顶部菜单栏共九组：文件、编辑、轨道、走带、混音、视图、诊断、设置、帮助。走带栏在

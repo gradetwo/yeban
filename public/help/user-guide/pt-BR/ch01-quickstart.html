@@ -45,13 +45,15 @@ uma máquina sem monitor. Em uma máquina com pouca memória, compile com
 <code>cargo build --profile release-small -p yeban-app</code>.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Instalador / compilação</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Primeira execução</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Tour de integração</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Faixa + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Ouvir</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Exportar WAV</span></div><figcaption>O caminho prático: instalar <span class="math-inline">→</span> executar <span class="math-inline">→</span> tour <span class="math-inline">→</span> arranjar <span class="math-inline">→</span> ouvir <span class="math-inline">→</span> exportar</figcaption></figure>
 <h3>Primeira execução e o tour de integração</h3>
-<p>Na primeira execução, o aplicativo abre automaticamente o tour de integração (somente quando
-o estado persistido indica que deve: ele não reabre depois de dispensado com “não mostrar
-novamente” ou concluído). O tour percorre a página de boas-vindas, a barra de transporte,
+<p>Na primeira execução, o aplicativo <em>não</em> abre automaticamente o tour de integração: se o
+seletor de inicialização estiver aberto, o tour é suprimido, e fechá-lo não o traz de volta;
+com <code>--open</code> ele é ignorado por projeto. Para vê-lo, abra-o manualmente em
+Ajuda <span class="math-inline">→</span> Tour de integração. O tour percorre a página de boas-vindas, a barra de transporte,
 a área de arranjo, o Piano Roll e o console do Mixer, terminando com o inspetor e a
-biblioteca de sons. Cada passo navega a interface até a área que descreve. Para vê-lo
-novamente, use Ajuda <span class="math-inline">→</span> Tour de integração.</p>
-<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="O cartão de integração na primeira execução, parado no passo da “barra de transporte”" loading="lazy"><figcaption>O cartão de integração na primeira execução, parado no passo da “barra de transporte”</figcaption></figure>
+biblioteca de sons. Dos sete passos, apenas os do Piano Roll e do Mixer trocam a aba da
+console inferior; o passo do inspetor só o abre se ele ainda não estiver visível; os demais
+apenas movem o cartão.</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="O cartão aberto manualmente em Ajuda → Tour de integração, parado no passo da “barra de transporte”" loading="lazy"><figcaption>O cartão aberto manualmente em Ajuda <span class="math-inline">→</span> Tour de integração, parado no passo da “barra de transporte”</figcaption></figure>
 <h2>Visão geral da interface</h2>
 <h3>Barra de menus e barra de transporte</h3>
 <p>A barra de menus tem nove grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir,

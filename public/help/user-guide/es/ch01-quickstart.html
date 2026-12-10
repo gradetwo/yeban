@@ -47,14 +47,15 @@ en una máquina sin pantalla. En una máquina con poca memoria, compila con
 <code>cargo build --profile release-small -p yeban-app</code>.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Instalador / compilación</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Primer arranque</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Visita guiada</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Pista + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Escuchar</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Exportar WAV</span></div><figcaption>La ruta práctica: instalar <span class="math-inline">→</span> arrancar <span class="math-inline">→</span> visita guiada <span class="math-inline">→</span> arreglar <span class="math-inline">→</span> escuchar <span class="math-inline">→</span> exportar WAV</figcaption></figure>
 <h3>Primer arranque y la visita guiada</h3>
-<p>En el primer arranque la aplicación abre automáticamente la visita guiada (solo
-cuando el estado guardado indica que debe hacerlo: no se volverá a abrir una vez
-descartada con «No volver a mostrar» o completada). La visita recorre la página de
-bienvenida, la barra de transporte, el área de arreglo, el Piano Roll y la consola
-del mezclador, y termina con el inspector y la biblioteca de sonidos. Cada paso
-navega por la interfaz hasta la zona que describe. Para verla de nuevo, usa
-Ayuda <span class="math-inline">→</span> Visita guiada.</p>
-<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="La tarjeta de la visita guiada en el primer arranque, detenida en el paso «barra de transporte»" loading="lazy"><figcaption>La tarjeta de la visita guiada en el primer arranque, detenida en el paso «barra de transporte»</figcaption></figure>
+<p>En el primer arranque la aplicación <em>no</em> abre automáticamente la visita guiada: si el
+selector de arranque está abierto, la visita se suprime, y cerrarlo no la hace aparecer;
+con <code>--open</code> se omite por diseño. Para verla, ábrela manualmente con
+Ayuda <span class="math-inline">→</span> Visita guiada. La visita recorre la página de bienvenida, la barra de transporte,
+el área de arreglo, el Piano Roll y la consola del mezclador, y termina con el inspector y la
+biblioteca de sonidos. De los siete pasos, solo los de Piano Roll y mezclador cambian la
+pestaña de la consola inferior; el paso del inspector lo abre únicamente si aún no está
+visible; los demás solo mueven la tarjeta.</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="La tarjeta abierta manualmente desde Ayuda → Visita guiada, detenida en el paso «barra de transporte»" loading="lazy"><figcaption>La tarjeta abierta manualmente desde Ayuda <span class="math-inline">→</span> Visita guiada, detenida en el paso «barra de transporte»</figcaption></figure>
 <h2>Vista general de la interfaz</h2>
 <h3>Barra de menús y barra de transporte</h3>
 <p>La barra de menús tiene nueve grupos: Archivo, Editar, Pista, Transporte, Mezcla,
@@ -107,9 +108,10 @@ contenedor guarda pistas, clips, notas, cadenas de dispositivos y los recursos q
 usan.</p>
 <p>Archivo <span class="math-inline">→</span> Nuevo proyecto vacío te da un proyecto con solo el bus maestro. Si
 arrancas sin especificar un proyecto, aparece primero el selector de proyectos al
-arrancar; el proyecto de demostración es una de sus categorías — elígela para abrir un
-proyecto de demostración (batería, bajo, pad, lead, cuerdas, percusión) para que puedas mirar antes; no es tu
-archivo de trabajo, así que editarlo no puede hacerte perder nada tuyo.</p>
+arrancar; la categoría de demostraciones es una de sus secciones: ofrece ocho canciones de
+demostración oficiales descargables; al elegir una se descarga y se abre como copia sin
+nombre, para que puedas mirar antes; no es tu archivo de trabajo, así que editarla no puede
+hacerte perder nada tuyo.</p>
 <h3>Crear una pista, colocar un clip, reproducir</h3>
 <p>En un proyecto vacío, crea una pista de audio desde el menú de pista; elige un preset
 o un instrumento SFZ en la biblioteca de sonidos y coloca un clip de audio en la

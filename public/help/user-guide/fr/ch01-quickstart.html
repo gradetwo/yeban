@@ -47,14 +47,15 @@ machine sans écran, ajoutez <code>-- --headless</code>. Si la mémoire est limi
 construisez avec <code>cargo build --profile release-small -p yeban-app</code>.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installation / compilation</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Premier lancement</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Visite guidée</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Piste + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Écoute</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Exporter WAV</span></div><figcaption>Le parcours pratique de ce chapitre : installation <span class="math-inline">→</span> lancement <span class="math-inline">→</span> visite guidée <span class="math-inline">→</span> arrangement <span class="math-inline">→</span> écoute <span class="math-inline">→</span> exportation</figcaption></figure>
 <h3>Premier lancement et visite guidée</h3>
-<p>Au premier lancement, l&#x27;application ouvre automatiquement la visite guidée
-(seulement si l&#x27;état persistant indique qu&#x27;elle doit s&#x27;afficher : elle ne se
-rouvrira pas une fois fermée avec « ne plus afficher » ou une fois terminée). La
-visite vous fait découvrir l&#x27;interface : page d&#x27;accueil, barre de transport, zone
-d&#x27;arrangement, rouleau de piano et console de mixage, pour finir par l&#x27;inspecteur
-et la bibliothèque de sons. Chaque étape amène l&#x27;interface sur la zone qu&#x27;elle
-décrit. Pour la revoir ensuite, utilisez Aide <span class="math-inline">→</span> Visite guidée.</p>
-<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="La carte de la visite guidée affichée automatiquement au premier lancement, arrêtée à l&amp;#x27;étape « barre de transport »" loading="lazy"><figcaption>La carte de la visite guidée affichée automatiquement au premier lancement, arrêtée à l&#x27;étape « barre de transport »</figcaption></figure>
+<p>Au premier lancement, l&#x27;application n&#x27;ouvre <em>pas</em> automatiquement la visite guidée :
+si le sélecteur de démarrage est ouvert, la visite est supprimée, et le refermer ne la fait
+pas revenir ; avec <code>--open</code>, elle est ignorée par conception. Pour la voir, ouvrez-la
+manuellement via Aide <span class="math-inline">→</span> Visite guidée. La visite présente la page d&#x27;accueil, la barre de
+transport, la zone d&#x27;arrangement, le rouleau de piano et la console de mixage, pour finir par
+l&#x27;inspecteur et la bibliothèque de sons. Sur les sept étapes, seules celles du rouleau de
+piano et du mixage changent l&#x27;onglet de la console inférieure ; l&#x27;étape de l&#x27;inspecteur ne
+l&#x27;ouvre que s&#x27;il n&#x27;est pas déjà visible ; les autres déplacent seulement la carte.</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="La carte ouverte manuellement via Aide → Visite guidée, arrêtée à l&amp;#x27;étape « barre de transport »" loading="lazy"><figcaption>La carte ouverte manuellement via Aide <span class="math-inline">→</span> Visite guidée, arrêtée à l&#x27;étape « barre de transport »</figcaption></figure>
 <h2>Aperçu de l&#x27;interface</h2>
 <h3>Barre de menus et barre de transport</h3>
 <p>La barre de menus comprend neuf groupes : Fichier, Édition, Piste, Transport,

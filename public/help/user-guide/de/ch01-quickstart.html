@@ -46,14 +46,16 @@ Rechner ohne Bildschirm <code>-- --headless</code> hinzu. Bauen Sie auf einem Re
 Arbeitsspeicher mit <code>cargo build --profile release-small -p yeban-app</code>.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installation / Build</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Erster Start</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Einführungstour</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Spur + Clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Anhören</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">WAV exportieren</span></div><figcaption>Der praktische Weg: Installieren <span class="math-inline">→</span> Starten <span class="math-inline">→</span> Tour <span class="math-inline">→</span> Arrangieren <span class="math-inline">→</span> Anhören <span class="math-inline">→</span> Exportieren</figcaption></figure>
 <h3>Erster Start und die Geführte Tour</h3>
-<p>Beim ersten Start öffnet die Anwendung automatisch die Geführte Tour (nur wenn der
-gespeicherte Zustand es verlangt: Sie öffnet sich nicht erneut, sobald sie mit “Nicht mehr
-anzeigen” geschlossen oder abgeschlossen wurde). Die Tour führt durch die Willkommensseite,
-die Transportleiste, den Arrangierbereich, die Piano-Rolle und das Mischpult und endet
-beim Inspektor und der Klangbibliothek. Jeder Schritt navigiert die Benutzeroberfläche zu
-dem Bereich, den er beschreibt. Um sie erneut zu sehen, wählen Sie Hilfe <span class="math-inline">→</span>
-Geführte Tour.</p>
-<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="Die Einführungskarte beim ersten Start, angehalten beim Schritt “Transportleiste”" loading="lazy"><figcaption>Die Einführungskarte beim ersten Start, angehalten beim Schritt “Transportleiste”</figcaption></figure>
+<p>Beim ersten Start öffnet die Anwendung die Geführte Tour <em>nicht</em> automatisch: Ist der
+Startauswahldialog offen, wird sie unterdrückt, und nach dessen Schließen wird sie nicht
+nachgeholt; bei einem Start mit <code>--open</code> wird sie designgemäß übersprungen. Wollen Sie
+sie sehen, öffnen Sie sie manuell über Hilfe <span class="math-inline">→</span> Geführte Tour. Die Tour führt durch die
+Willkommensseite, die Transportleiste, den Arrangierbereich, die Piano-Rolle und das
+Mischpult und endet beim Inspektor und der Klangbibliothek. Von den sieben Schritten
+schalten nur die Piano-Rollen- und die Mischpult-Schritte den Tab der unteren Konsole um;
+der Inspektor-Schritt öffnet den Inspektor nur, wenn er noch nicht sichtbar ist; alle
+übrigen Schritte bewegen nur die Karte.</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="Die über Hilfe → Geführte Tour geöffnete Karte, angehalten beim Schritt “Transportleiste”" loading="lazy"><figcaption>Die über Hilfe <span class="math-inline">→</span> Geführte Tour geöffnete Karte, angehalten beim Schritt “Transportleiste”</figcaption></figure>
 <h2>Überblick über die Benutzeroberfläche</h2>
 <h3>Menüleiste und Transportleiste</h3>
 <p>Die Menüleiste hat neun Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose,
