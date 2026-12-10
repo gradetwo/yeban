@@ -27,7 +27,7 @@ offers:
   \item \textbf{Output path}: browse with Cmd/Ctrl+O.
   \item \textbf{Sample rate}: \texttt{auto} (the project's rate), or a fixed rate --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. A fixed rate must match the project's rate; a different rate is refused loudly with \texttt{SampleRateMismatch} and no file is written, never silently resampled.
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, following the current project's bit depth (24 when no project is open).
-  \item \textbf{Duration}: in seconds.
+  \item \textbf{Export Duration (Seconds)}: the length to render, in seconds.
   \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
   \item \textbf{Channels}: \texttt{1} (mono) / \texttt{2} (stereo), stereo by default.
   \item \textbf{Export range}: full mix, cycle range or selection, full mix by default (cycle and selection are available only when a cycle or a selection exists).
@@ -346,7 +346,7 @@ The \texttt{.yeban} file is itself the package: tracks, clips, notes, device cha
 the materials they use all live in one container, and saving is atomic (Chapter 2).
 So "sharing a project" means sending that single \texttt{.yeban} file: the materials are already embedded in the container by content hash, so opening it on another machine does not turn it silent. Saving refuses to write when a referenced asset is missing and lists the missing hashes.
 
-Diagnostics $\to$ Export Project Diagnostic Bundle produces a troubleshooting bundle,
+Diagnostics $\to$ Export Project Diagnostics Bundle produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.
 
 

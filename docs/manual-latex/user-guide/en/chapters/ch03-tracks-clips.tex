@@ -377,7 +377,7 @@ failure, never a silent render with default state.
 
 Plug-in parameters are not edited in the ``Plugins and ARA'' panel: the panel has no parameter controls, only the scan, load and bind entries (see the previous subsection). To change a plug-in's own parameters, open the plug-in's own editor window: the entry available in this build is the command line \texttt{--open-plugin-editor <plugin path>} (opens a VST3 plug-in's native editor window, macOS phase 1).
 
-Listing, applying, saving-as and bypassing presets are not repeated here: the authoritative description is in the ``Native Preset Library'' section of Chapter 7 (``File $\rightarrow$ Native Preset Library...''), which this section only cross-references.
+Listing, applying, saving-as and bypassing presets are not repeated here: the authoritative description is in the ``Native presets'' section of Chapter 7 (``File $\rightarrow$ Native presets...''), which this section only cross-references.
 
 The names, units and ranges of effect parameters are governed by \texttt{crates/yeban-mcp/src/effect\_params.rs} --- the same contract also feeds MCP's \texttt{insertDevice} and the read-back \texttt{recognisedParams}/\texttt{unrecognisedParams}. The table below summarises that contract. A range is a clamp domain, not a rejection domain: writing an out-of-range value is not an error; the engine clamps it to the endpoint.
 
@@ -535,7 +535,7 @@ Settings $\to$ Sound Library Manager... separates installed content from downloa
         is remembered and is not prompted again.
 \end{itemize}
 
-A single SFZ has two more entries: File $\to$ Load SFZ Instrument... loads one SFZ,
+A single SFZ has two more entries: File $\to$ Load SFZ Library... loads one SFZ,
 reports the region count and probes one note; the mixer channel strip's SFZ path
 field binds with SET and unbinds with CLR. The menu entry reads the module path
 (default \texttt{ui-instrument.sfz} in the project directory, overridable with

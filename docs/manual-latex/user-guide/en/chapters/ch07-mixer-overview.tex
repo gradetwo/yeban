@@ -186,7 +186,7 @@ The send strip lives in the bottom Device Rack tab (F9): one row per send, showi
 
 \subsection{Control Room}
 
-Mix $\to$ Show/Hide Control Room (shortcut F4) opens a separate master-monitoring
+Mix $\to$ Toggle Control Room (shortcut F4) opens a separate master-monitoring
 area: master-bus level and loudness readings. To set overall volume, use the master fader (dock-master-fader) on the bottom mixer console — the Control Room itself has no continuous fader, only a reset button. It is distinct from the bottom mixer console: the former
 governs "what you hear overall", the latter "how each track is balanced".
 
@@ -271,9 +271,9 @@ Reverb & Pre-delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 
 EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 1000), high 1000…16000 Hz (default 4000); mid Q is 0.3…6.0 (default 0.9). The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
 
-\section{Native Preset Library}
+\section{Native presets}
 
-``File $\rightarrow$ Native Preset Library...'' opens a standalone preset panel. The panel does
+``File $\rightarrow$ Native presets...'' opens a standalone preset panel. The panel does
 four things: list presets (factory presets and the user library side by side), apply one to the
 current track, save the current track as a preset, and bypass the preset on the current track.
 Applying first takes a snapshot of the current track; bypass only affects the current track,

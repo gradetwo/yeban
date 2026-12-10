@@ -50,7 +50,7 @@ machine without a display. On a memory-tight machine, build with
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {Installer / build};
   \node[box, right=of a] (b) {First launch};
-  \node[box, right=of b] (c) {Onboarding tour};
+  \node[box, right=of b] (c) {Guided Tour};
   \node[box, right=of c] (d) {Track + clip};
   \node[box, right=of d] (e) {Audition};
   \node[box, right=of e] (f) {Export WAV};
@@ -61,19 +61,19 @@ machine without a display. On a memory-tight machine, build with
 \label{fig:ch01-flow}
 \end{figure}
 
-\subsection{First launch and the onboarding tour}
+\subsection{First launch and the Guided Tour}
 
 If you launch without specifying a project, the startup project chooser opens first.
-The onboarding tour opens automatically only when that chooser is not open and persisted state says it should;
+The Guided Tour opens automatically only when that chooser is not open and persisted state says it should;
 it will not reopen once dismissed with ``don't show again'' or completed, and
 launching with \texttt{--open} skips it. The tour walks through the welcome page,
 transport bar, arrangement area, piano roll and mixer console, and ends with the
 inspector and sound library plus a closing card. Only the piano-roll and mixer-console
 steps switch the bottom tab; the inspector step makes sure the left column is visible;
 the other steps just move the card to the area they describe. To see it again, use Help
-$\to$ Onboarding Tour.
+$\to$ Guided Tour.
 
-\screenshot{ch01-onboarding-tour}{The onboarding card opened by hand from Help $\to$ Onboarding Tour, stopped at the ``transport bar'' step}
+\screenshot{ch01-onboarding-tour}{The Guided Tour card opened by hand from Help $\to$ Guided Tour, stopped at the ``transport bar'' step}
 
 \section{Interface Overview}
 
@@ -210,7 +210,7 @@ A clip can also be \textbf{muted on its own}: select it and press \texttt{Cmd+M}
 Section & Help topic \\
 \hline
 Installation and first launch & \texttt{getting-started-install} \\
-Onboarding tour & \texttt{getting-started-onboarding} \\
+Guided Tour & \texttt{getting-started-onboarding} \\
 Menu bar and transport bar & \texttt{interface-transport} \\
 Arrangement area & \texttt{interface-arrangement} \\
 Inspector and sound library & \texttt{interface-inspector-library} \\
