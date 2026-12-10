@@ -6,6 +6,7 @@ use yeban_model::{DeviceDefinition, DeviceKind};
 
 pub use yeban_dsp::channel_strip::ChannelStripParams;
 pub use yeban_dsp::clipper::ClipperParams;
+use yeban_dsp::comb::CombParams;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 pub use yeban_dsp::delay::DelayParams;
 use yeban_dsp::gate::{GateMode, NoiseGateParams};
@@ -288,6 +289,7 @@ pub struct InsertProjection {
     pub gate: Vec<NoiseGateParams>,
     pub transient: Vec<TransientParams>,
     pub crusher: Vec<CrushParams>,
+    pub comb: Vec<CombParams>,
     pub noise: Vec<NoiseParams>,
     pub modulation: Vec<ModulationParams>,
 }
@@ -308,6 +310,7 @@ impl InsertProjection {
             gate: Vec::new(),
             transient: Vec::new(),
             crusher: Vec::new(),
+            comb: Vec::new(),
             noise: Vec::new(),
             modulation: Vec::new(),
         }
@@ -352,6 +355,7 @@ impl InsertProjection {
         let mut gate = Vec::new();
         let mut transient = Vec::new();
         let mut crusher = Vec::new();
+        let mut comb = Vec::new();
         let mut noise = Vec::new();
         let mut modulation = Vec::new();
         for device in devices {
@@ -399,6 +403,9 @@ impl InsertProjection {
             if let Some(params) = crusher_of(device) {
                 crusher.push(params.sanitised());
             }
+            if let Some(params) = comb_of(device) {
+                comb.push(params.sanitised());
+            }
             if let Some(params) = noise_of(device) {
                 noise.push(params.sanitised());
             }
@@ -418,6 +425,7 @@ impl InsertProjection {
             gate,
             transient,
             crusher,
+            comb,
             noise,
             modulation,
         }
@@ -436,6 +444,7 @@ impl InsertProjection {
             && self.clipper.is_empty()
             && self.transient.is_empty()
             && self.crusher.is_empty()
+            && self.comb.is_empty()
             && self.noise.is_empty()
             && self.modulation.is_empty()
     }
@@ -1111,4 +1120,32 @@ mod tests {
             );
         }
     }
+}
+
+/// 从单台设备投影梳状滤波器参数（含 `comb_freq_hz` / `comb_resonance` / `comb_mix` 任一字段即识别）。
+#[must_use]
+pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
+    let mut freq_hz = None;
+    let mut resonance = None;
+    let mut mix = None;
+    for p in &device.params {
+        match p.name.as_str() {
+            "comb_freq_hz" | "comb_freq" => freq_hz = Some(p.value),
+            "comb_resonance" | "comb_feedback" => resonance = Some(p.value),
+            "comb_mix" | "mix" => mix = Some(p.value),
+            _ => {}
+        }
+    }
+    if freq_hz.is_none() && resonance.is_none() && mix.is_none() {
+        return None;
+    }
+    let defaults = CombParams::default();
+    Some(
+        CombParams {
+            freq_hz: freq_hz.unwrap_or(defaults.freq_hz),
+            resonance: resonance.unwrap_or(defaults.resonance),
+            mix: mix.unwrap_or(defaults.mix),
+        }
+        .sanitised(),
+    )
 }

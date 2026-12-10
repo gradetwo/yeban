@@ -11,7 +11,59 @@ pub const MAX_SR: f32 = 96_000.0;
 /// 缓冲区样本数上限。
 pub const MAX_LEN: usize = (MAX_SR / MIN_FREQ_HZ) as usize + 4;
 
+/// 反馈梳状滤波器插入参数（RT/Offline 共用）[ARCH-DSP-001]。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CombParams {
+    /// 梳状谐振基频（Hz，夹在 `30.0..=18_000.0`）。
+    pub freq_hz: f32,
+    /// 反馈谐振度（`0.0..=1.0`）。
+    pub resonance: f32,
+    /// 干湿比（`0.0..=1.0`，`0.0` 为直通）。
+    pub mix: f32,
+}
+
+impl Default for CombParams {
+    fn default() -> Self {
+        Self {
+            freq_hz: 220.0,
+            resonance: 0.6,
+            mix: 0.5,
+        }
+    }
+}
+
+impl CombParams {
+    /// 清洗非有限数并夹紧到安全范围。
+    #[must_use]
+    pub fn sanitised(self) -> Self {
+        Self {
+            freq_hz: if self.freq_hz.is_finite() {
+                self.freq_hz.clamp(MIN_FREQ_HZ, 18_000.0)
+            } else {
+                220.0
+            },
+            resonance: if self.resonance.is_finite() {
+                self.resonance.clamp(0.0, 1.0)
+            } else {
+                0.6
+            },
+            mix: if self.mix.is_finite() {
+                self.mix.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+        }
+    }
+
+    /// 湿声为 0 时是否恒等直通。
+    #[must_use]
+    pub fn is_identity(self) -> bool {
+        self.mix <= 1e-6
+    }
+}
+
 /// 反馈梳状滤波器。
+#[derive(Clone)]
 pub struct CombFilter {
     /// 延迟线，长度 = 缓冲区**容量**（[`CombFilter::prepare`] 按采样率定，此后只增长）。
     buf: Vec<f32>,
@@ -174,6 +226,66 @@ impl CombFilter {
                 index = 0;
             }
             *slot = delayed;
+        }
+        self.damp_state = damp_state;
+        self.dc = dc;
+        self.index = index;
+    }
+
+    /// 原地干湿混合处理单声道块（零分配，供 RT/Offline 插入链复用）。
+    #[inline]
+    pub fn process_in_place_mix(&mut self, samples: &mut [f32], mix: f32) {
+        if !self.is_prepared() || samples.is_empty() || mix <= 1e-6 {
+            return;
+        }
+        let mix = mix.clamp(0.0, 1.0);
+        let dry = 1.0 - mix;
+        if self.idle_silent {
+            if samples.iter().all(|&s| s.to_bits() == 0) {
+                let cap = self.buf.len();
+                self.index = (self.index + samples.len()) % cap;
+                return;
+            }
+            self.idle_silent = false;
+        }
+        let len = self.len.max(2);
+        let capacity = self.buf.len();
+        debug_assert!(len <= capacity, "读抽头距离不得超过缓冲容量");
+        let damp = self.damp;
+        let one_minus_damp = 1.0 - damp;
+        let feedback = self.feedback;
+        let mut damp_state = self.damp_state;
+        let mut dc = self.dc;
+        let mut index = self.index;
+        let buf = self.buf.as_mut_slice();
+        for slot in samples.iter_mut() {
+            let sample = finite_or_zero(*slot);
+            let read = if index >= len {
+                index - len
+            } else {
+                index + capacity - len
+            };
+            let delayed = buf[read];
+            let ds = delayed * one_minus_damp + damp_state * damp;
+            damp_state = if ds.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                ds
+            };
+            let next_dc = dc + (sample - dc) * 0.0005;
+            dc = if next_dc.abs() < f32::MIN_POSITIVE {
+                0.0
+            } else {
+                next_dc
+            };
+            let x = sample - dc;
+            let w = x + damp_state * feedback;
+            buf[index] = if w.abs() < f32::MIN_POSITIVE { 0.0 } else { w };
+            index += 1;
+            if index >= capacity {
+                index = 0;
+            }
+            *slot = sample * dry + delayed * mix;
         }
         self.damp_state = damp_state;
         self.dc = dc;

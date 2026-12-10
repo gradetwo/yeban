@@ -1731,3 +1731,64 @@ fn realtime_lane_insert_chain_supports_clipper_gate_limiter_transient_crusher_an
         "实时 lane InsertLimiter(-24 dB) 应显著压低峰值 (dry={dry_peak}, limited={lim_peak})"
     );
 }
+
+#[test]
+fn realtime_track_and_lane_comb_filter_resonates() {
+    use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
+    let dry_project = build_multitrack_project(1);
+    let track_id = dry_project
+        .tracks
+        .keys()
+        .copied()
+        .find(|id| *id != dry_project.master_bus_track_id)
+        .expect("应存在一条源轨");
+
+    let (dry_out, _) = render_project_with_workers(&dry_project, 0, 16);
+
+    let mut comb_project = dry_project.clone();
+    comb_project
+        .tracks
+        .get_mut(&track_id)
+        .unwrap()
+        .devices
+        .push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "Comb".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            latency_samples: 0,
+            params: vec![
+                ParameterValue {
+                    name: "comb_freq_hz".to_owned(),
+                    value: 440.0,
+                    unit: Some("Hz".to_owned()),
+                },
+                ParameterValue {
+                    name: "comb_resonance".to_owned(),
+                    value: 0.85,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mix".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            plugin: None,
+            ir_asset: None,
+        });
+    let (comb_out, _) = render_project_with_workers(&comb_project, 0, 16);
+    assert!(
+        comb_out.iter().all(|s| s.is_finite()),
+        "CombFilter 输出必须全部有限"
+    );
+    let diff = dry_out
+        .iter()
+        .zip(comb_out.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        diff > 0.01,
+        "实时轨级 CombFilter 应对信号产生可测谐振差异 (diff={diff})"
+    );
+}

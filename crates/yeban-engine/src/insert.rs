@@ -8,6 +8,7 @@ pub use yeban_dsp::channel_strip::{
     MIN_GAIN_DB,
 };
 pub use yeban_dsp::clipper::{Clipper, ClipperParams};
+pub use yeban_dsp::comb::{CombFilter, CombParams};
 pub use yeban_dsp::compressor::{Compressor, CompressorParams};
 pub use yeban_dsp::convolution_reverb::ConvolutionReverb as DspConvolutionReverb;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
@@ -57,6 +58,8 @@ pub struct InsertParams {
     transient: Vec<TransientParams>,
     /// 本轨的**比特碾碎参数**（按设备链顺序）。
     crusher: Vec<CrushParams>,
+    /// 本轨的**反馈梳状滤波器参数**（按设备链顺序）。
+    comb: Vec<CombParams>,
     /// 本轨的**噪声源参数**（按设备链顺序）。
     noise: Vec<NoiseParams>,
 }
@@ -84,6 +87,7 @@ impl InsertParams {
             limiter: Vec::new(),
             transient: Vec::new(),
             crusher: Vec::new(),
+            comb: Vec::new(),
             noise: Vec::new(),
         }
     }
@@ -128,6 +132,7 @@ impl InsertParams {
             limiter: p.limiter,
             transient: p.transient,
             crusher: p.crusher,
+            comb: p.comb,
             noise: p.noise,
         }
     }
@@ -204,6 +209,12 @@ impl InsertParams {
         &self.crusher
     }
 
+    /// 本轨的**反馈梳状滤波器参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn comb(&self) -> &[CombParams] {
+        &self.comb
+    }
+
     /// 本轨的**噪声源参数**（按设备链顺序；空 = 整段跳过）。
     #[must_use]
     pub fn noise(&self) -> &[NoiseParams] {
@@ -231,6 +242,7 @@ impl InsertParams {
             && self.limiter.is_empty()
             && self.transient.is_empty()
             && self.crusher.is_empty()
+            && self.comb.is_empty()
             && self.noise.is_empty()
     }
 }

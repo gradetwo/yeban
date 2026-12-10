@@ -19,7 +19,8 @@ use crate::input_monitor::{
     discard_input_monitor, drain_input_monitor,
 };
 use crate::insert::{
-    BitCrusher, ChannelStrip, ChannelStripParams, Clipper, CompressorParams, ConvolutionReverb,
+    BitCrusher, ChannelStrip, ChannelStripParams, Clipper, CombFilter, CombParams,
+    CompressorParams, ConvolutionReverb,
     ConvolutionReverbParams, CrushParams, Delay, DelayParams, InsertLimiter, LimiterParams,
     Modulation, NoiseGate, NoiseGateParams, NoiseParams, NoiseSource, Reverb, ReverbParams,
     SampleDelay, SampleDelayParams, TapeParams, TapeSaturation, TransientParams, TransientShaper,
@@ -819,6 +820,7 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
     let transients = &share.armed_transients[..*share.armed_transient_slots];
     let crushers = &share.armed_crushers[..*share.armed_crusher_slots];
+    let combs = &share.armed_combs[..*share.armed_comb_slots];
     let noises = &share.armed_noises[..*share.armed_noise_slots];
     strips[track_slot_range(strips, track)]
         .iter()
@@ -845,6 +847,9 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || crushers[track_slot_range(crushers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || combs[track_slot_range(combs, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || noises[track_slot_range(noises, track)]
@@ -876,6 +881,7 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
     let limiters = &share.armed_limiters[..*share.armed_limiter_slots];
     let transients = &share.armed_transients[..*share.armed_transient_slots];
     let crushers = &share.armed_crushers[..*share.armed_crusher_slots];
+    let combs = &share.armed_combs[..*share.armed_comb_slots];
     let noises = &share.armed_noises[..*share.armed_noise_slots];
     !(sample_delays[track_slot_range(sample_delays, track)]
         .iter()
@@ -905,6 +911,9 @@ fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .iter()
             .any(|(_, armed)| *armed)
         || crushers[track_slot_range(crushers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || combs[track_slot_range(combs, track)]
             .iter()
             .any(|(_, armed)| *armed)
         || noises[track_slot_range(noises, track)]
@@ -1128,6 +1137,10 @@ struct BranchShare<'a> {
     armed_crushers: &'a mut [(EntityId, bool)],
     armed_crusher_slots: &'a mut usize,
     armed_crusher_params: &'a mut [CrushParams],
+    comb_pool: &'a mut [[CombFilter; 2]],
+    armed_combs: &'a mut [(EntityId, bool)],
+    armed_comb_slots: &'a mut usize,
+    armed_comb_params: &'a mut [CombParams],
     noise_pool: &'a mut [NoiseSource],
     armed_noises: &'a mut [(EntityId, bool)],
     armed_noise_slots: &'a mut usize,
@@ -1239,6 +1252,12 @@ struct BranchShare<'a> {
     armed_lane_crushers: &'a mut [bool],
     /// 各统一槽位的 lane 位压碎参数。
     armed_lane_crusher_params: &'a mut [CrushParams],
+    /// lane 梳状滤波器池（统一槽位同下标，立体声 `[L, R]`）。
+    lane_comb_pool: &'a mut [[CombFilter; 2]],
+    /// 各统一槽位的 lane 梳状滤波器是否武装。
+    armed_lane_combs: &'a mut [bool],
+    /// 各统一槽位的 lane 梳状滤波器参数。
+    armed_lane_comb_params: &'a mut [CombParams],
     /// lane 噪声发生器池（统一槽位同下标）。
     lane_noise_pool: &'a mut [NoiseSource],
     /// 各统一槽位的 lane 噪声发生器是否武装。
@@ -1538,6 +1557,21 @@ fn process_insert_chain(
                 share.track_scratch[frame] =
                     (share.reverb_scratch[0][frame] + share.reverb_scratch[1][frame]) * 0.5;
             }
+        }
+    }
+
+    for index in track_slot_range(&share.armed_combs[..*share.armed_comb_slots], track) {
+        if !share.armed_combs[index].1 {
+            continue;
+        }
+        let params = share.armed_comb_params[index].sanitised();
+        if params.is_identity() {
+            continue;
+        }
+        let [comb_l, comb_r] = &mut share.comb_pool[index];
+        comb_l.process_in_place_mix(&mut share.track_scratch[..frames], params.mix);
+        if stereo {
+            comb_r.process_in_place_mix(&mut share.track_scratch_r[..frames], params.mix);
         }
     }
 
@@ -1844,6 +1878,15 @@ fn process_lane_insert_chain(
             &mut share.lane_scratch_r[..frames],
         );
         crusher.process_in_place(left, right, params, share.insert_sample_rate);
+    }
+
+    if share.armed_lane_combs.get(slot).copied().unwrap_or(false) {
+        let params = share.armed_lane_comb_params[slot].sanitised();
+        if !params.is_identity() {
+            let [comb_l, comb_r] = &mut share.lane_comb_pool[slot];
+            comb_l.process_in_place_mix(&mut share.lane_scratch[..frames], params.mix);
+            comb_r.process_in_place_mix(&mut share.lane_scratch_r[..frames], params.mix);
+        }
     }
 
     if share.armed_lane_clippers.get(slot).copied().unwrap_or(false) {
@@ -3536,6 +3579,11 @@ pub struct EngineRuntime {
     armed_crushers: Box<[(EntityId, bool)]>,
     armed_crusher_slots: usize,
     armed_crusher_params: Box<[CrushParams]>,
+    /// 反馈梳状滤波器预分配池（立体声 `[L, R]`，构建期按 `MAX_SR` 预备，RT 零分配）。
+    comb_pool: Box<[[CombFilter; 2]]>,
+    armed_combs: Box<[(EntityId, bool)]>,
+    armed_comb_slots: usize,
+    armed_comb_params: Box<[CombParams]>,
     /// 噪声源预分配池。
     noise_pool: Box<[NoiseSource]>,
     armed_noises: Box<[(EntityId, bool)]>,
@@ -3685,6 +3733,12 @@ pub struct EngineRuntime {
     armed_lane_crushers: Box<[bool]>,
     /// 各统一槽位的 lane 位压碎参数。
     armed_lane_crusher_params: Box<[CrushParams]>,
+    /// lane 梳状滤波器池（统一槽位同下标，立体声 `[L, R]`）。
+    lane_comb_pool: Box<[[CombFilter; 2]]>,
+    /// 各统一槽位的 lane 梳状滤波器是否武装。
+    armed_lane_combs: Box<[bool]>,
+    /// 各统一槽位的 lane 梳状滤波器参数。
+    armed_lane_comb_params: Box<[CombParams]>,
     /// lane 噪声发生器池（统一槽位同下标）。
     lane_noise_pool: Box<[NoiseSource]>,
     /// 各统一槽位的 lane 噪声发生器是否武装。
@@ -3901,6 +3955,15 @@ impl EngineRuntime {
         let limiter_pool = limiter_pool.into_boxed_slice();
         let transient_pool = vec![TransientShaper::new(); INSERT_SLOTS].into_boxed_slice();
         let crusher_pool = vec![BitCrusher::new(); INSERT_SLOTS].into_boxed_slice();
+        let mut comb_pool: Vec<[CombFilter; 2]> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            let mut l = CombFilter::new();
+            l.prepare(yeban_dsp::comb::MAX_SR);
+            let mut r = CombFilter::new();
+            r.prepare(yeban_dsp::comb::MAX_SR);
+            comb_pool.push([l, r]);
+        }
+        let comb_pool = comb_pool.into_boxed_slice();
         let mut noise_pool: Vec<NoiseSource> = Vec::with_capacity(INSERT_SLOTS);
         for _ in 0..INSERT_SLOTS {
             noise_pool.push(NoiseSource::new(NoiseParams::default()));
@@ -4013,6 +4076,15 @@ impl EngineRuntime {
         let lane_limiter_pool = lane_limiter_pool.into_boxed_slice();
         let lane_transient_pool = vec![TransientShaper::new(); LANE_INSERT_SLOTS].into_boxed_slice();
         let lane_crusher_pool = vec![BitCrusher::new(); LANE_INSERT_SLOTS].into_boxed_slice();
+        let mut lane_comb_pool: Vec<[CombFilter; 2]> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            let mut l = CombFilter::new();
+            l.prepare(yeban_dsp::comb::MAX_SR);
+            let mut r = CombFilter::new();
+            r.prepare(yeban_dsp::comb::MAX_SR);
+            lane_comb_pool.push([l, r]);
+        }
+        let lane_comb_pool = lane_comb_pool.into_boxed_slice();
         let mut lane_noise_pool: Vec<NoiseSource> = Vec::with_capacity(LANE_INSERT_SLOTS);
         for _ in 0..LANE_INSERT_SLOTS {
             lane_noise_pool.push(NoiseSource::new(NoiseParams::default()));
@@ -4267,6 +4339,16 @@ impl EngineRuntime {
                 armed_crusher_params,
                 vec![CrushParams::default(); INSERT_SLOTS].into_boxed_slice()
             );
+            put!(comb_pool, comb_pool);
+            put!(
+                armed_combs,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_comb_slots, 0);
+            put!(
+                armed_comb_params,
+                vec![CombParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
             put!(noise_pool, noise_pool);
             put!(
                 armed_noises,
@@ -4419,6 +4501,15 @@ impl EngineRuntime {
             put!(
                 armed_lane_crusher_params,
                 vec![CrushParams::default(); LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_comb_pool, lane_comb_pool);
+            put!(
+                armed_lane_combs,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(
+                armed_lane_comb_params,
+                vec![CombParams::default(); LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(lane_noise_pool, lane_noise_pool);
             put!(
@@ -5693,6 +5784,10 @@ impl EngineRuntime {
             armed_crushers,
             armed_crusher_slots,
             armed_crusher_params,
+            comb_pool,
+            armed_combs,
+            armed_comb_slots,
+            armed_comb_params,
             noise_pool,
             armed_noises,
             armed_noise_slots,
@@ -5760,6 +5855,9 @@ impl EngineRuntime {
             lane_crusher_pool,
             armed_lane_crushers,
             armed_lane_crusher_params,
+            lane_comb_pool,
+            armed_lane_combs,
+            armed_lane_comb_params,
             lane_noise_pool,
             armed_lane_noises,
             armed_lane_noise_params,
@@ -6668,6 +6766,34 @@ impl EngineRuntime {
                         *armed_crusher_slots += 1;
                     }
                 }
+                *armed_comb_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.comb().iter().copied() {
+                        if *armed_comb_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_comb_slots;
+                        let (existing, was_armed) = armed_combs[slot];
+                        let sanitised = params.sanitised();
+                        if existing != *id || !was_armed {
+                            comb_pool[slot][0].reset();
+                            comb_pool[slot][1].reset();
+                        }
+                        comb_pool[slot][0].tune(
+                            current.sample_rate() as f32,
+                            sanitised.freq_hz,
+                            sanitised.resonance,
+                        );
+                        comb_pool[slot][1].tune(
+                            current.sample_rate() as f32,
+                            sanitised.freq_hz,
+                            sanitised.resonance,
+                        );
+                        armed_comb_params[slot] = sanitised;
+                        armed_combs[slot] = (*id, true);
+                        *armed_comb_slots += 1;
+                    }
+                }
                 *armed_noise_slots = 0;
                 for (id, insert) in master_last(current) {
                     for params in insert.noise().iter().copied() {
@@ -6985,6 +7111,30 @@ impl EngineRuntime {
                                     armed_lane_crushers[slot] = false;
                                 }
                             }
+                            match insert.comb().first().copied() {
+                                Some(params) => {
+                                    let sanitised = params.sanitised();
+                                    if !same_identity || !armed_lane_combs[slot] {
+                                        lane_comb_pool[slot][0].reset();
+                                        lane_comb_pool[slot][1].reset();
+                                    }
+                                    lane_comb_pool[slot][0].tune(
+                                        current.sample_rate() as f32,
+                                        sanitised.freq_hz,
+                                        sanitised.resonance,
+                                    );
+                                    lane_comb_pool[slot][1].tune(
+                                        current.sample_rate() as f32,
+                                        sanitised.freq_hz,
+                                        sanitised.resonance,
+                                    );
+                                    armed_lane_comb_params[slot] = sanitised;
+                                    armed_lane_combs[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_combs[slot] = false;
+                                }
+                            }
                             match insert.noise().first().copied() {
                                 Some(params) => {
                                     if !same_identity || !armed_lane_noises[slot] {
@@ -7190,6 +7340,10 @@ impl EngineRuntime {
                     armed_crushers: &mut *armed_crushers,
                     armed_crusher_slots: &mut *armed_crusher_slots,
                     armed_crusher_params: &mut *armed_crusher_params,
+                    comb_pool: &mut *comb_pool,
+                    armed_combs: &mut *armed_combs,
+                    armed_comb_slots: &mut *armed_comb_slots,
+                    armed_comb_params: &mut *armed_comb_params,
                     noise_pool: &mut *noise_pool,
                     armed_noises: &mut *armed_noises,
                     armed_noise_slots: &mut *armed_noise_slots,
@@ -7275,6 +7429,9 @@ impl EngineRuntime {
                     lane_crusher_pool: &mut *lane_crusher_pool,
                     armed_lane_crushers: &mut *armed_lane_crushers,
                     armed_lane_crusher_params: &mut *armed_lane_crusher_params,
+                    lane_comb_pool: &mut *lane_comb_pool,
+                    armed_lane_combs: &mut *armed_lane_combs,
+                    armed_lane_comb_params: &mut *armed_lane_comb_params,
                     lane_noise_pool: &mut *lane_noise_pool,
                     armed_lane_noises: &mut *armed_lane_noises,
                     armed_lane_noise_params: &mut *armed_lane_noise_params,
