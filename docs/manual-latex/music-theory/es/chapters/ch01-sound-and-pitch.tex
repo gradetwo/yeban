@@ -32,7 +32,7 @@ Lo que oímos como «una nota» tiene al menos cuatro dimensiones independientes
   \node[blue!65!black,anchor=west] at (4.7,1.18) {\scriptsize 440 Hz (A4)};
   \node[red!65!black,anchor=west] at (9.16,-0.95) {\scriptsize 220 Hz (A3)};
   \draw[decorate,decoration={brace,amplitude=4pt},yshift=-2pt] (0,-1.35) -- (2.272,-1.35)
-    node[midway,below=4pt] {\scriptsize one period = 2.27 ms};
+    node[midway,below=4pt] {\scriptsize one period = 2,27 ms};
 \end{tikzpicture}
 
 \small Figura 1-1. Al reducir la frecuencia a la mitad, el periodo se duplica; 220 Hz y 440 Hz están a una octava de distancia. El eje vertical es la amplitud normalizada, no el nivel de presión sonora.
@@ -43,6 +43,8 @@ Pulsa a la vez una cuerda de 440 Hz y una de 220 Hz y oirás «la misma nota, so
 \section{Nombres de nota y el teclado del piano}
 
 Las siete teclas blancas de un piano forman un grupo, nombradas C, D, E, F, G, A, B en orden. Las teclas negras se sitúan entre las blancas y toman un nombre con sostenido (\sharpsym) o bemol (\flatsym): C\sharpsym{} y D\flatsym{} son dos nombres para la misma tecla, un par enarmónico.
+
+En la interfaz de Yeban, los nombres de nota usan una ortografía mixta: C\sharpsym, E\flatsym, F\sharpsym, A\flatsym, B\flatsym — C\sharpsym y F\sharpsym se mantienen con sostenido; solo D\sharpsym, G\sharpsym y A\sharpsym se muestran como E\flatsym, A\flatsym y B\flatsym.
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
@@ -87,14 +89,14 @@ Aquí \(n\) es el número MIDI y \(f\) la frecuencia en Hz. La ecuación \eqref{
 Si una octava es exactamente 2:1, dividirla en doce semitonos iguales exige que cada semitono multiplique la frecuencia por:
 
 \begin{equation}
-  r = 2^{1/12} \approx 1.059463.
+  r = 2^{1/12} \approx 1{,}059463.
   \label{eq:semitone-ratio}
 \end{equation}
 
 Un semitono por encima de A4 = 440 Hz es A\sharpsym4/B\flatsym4:
 
 \[
-  440 \times 2^{1/12} \approx 466.16\ \text{Hz}.
+  440 \times 2^{1/12} \approx 466{,}16\ \text{Hz}.
 \]
 
 Este sistema es el temperamento igual de 12 tonos. Permite transportar libremente en cualquier tonalidad con una forma de teclado uniforme; el precio es que, salvo la octava, la mayoría de los intervalos se desvían ligeramente de las proporciones enteras simples de la afinación justa. El pop, el rock, el jazz y el sistema de alturas predeterminado de Yeban lo suponen.
@@ -108,7 +110,7 @@ Este sistema es el temperamento igual de 12 tonos. Permite transportar librement
 Nota & C4 & D4 & E4 & F4 & G4 & A4 & B4 \\
 \midrule
 MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
-Frecuencia/Hz & 261.63 & 293.66 & 329.63 & 349.23 & 392.00 & 440.00 & 493.88 \\
+Frecuencia/Hz & 261,63 & 293,66 & 329,63 & 349,23 & 392,00 & 440,00 & 493,88 \\
 \bottomrule
 \end{tabular}
 \end{table}
