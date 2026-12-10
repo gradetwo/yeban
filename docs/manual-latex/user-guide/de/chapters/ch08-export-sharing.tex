@@ -151,9 +151,7 @@ dieselben Dateinamen erzeugt:
         5 Stellen).
   \item \textbf{Lücken sind normal}: Spuren, die durch \texttt{trackIds} herausgefiltert
         oder übersprungen wurden, werden nicht neu nummeriert, sodass die Dateinummern
-        nicht aufeinanderfolgen müssen (\texttt{0001}, \texttt{0003}, \ldots). Quittung
-        und Manifest melden die fehlenden Nummern als \texttt{stemIndexGaps}; eine Lücke
-        ist keine fehlende Datei.
+        nicht aufeinanderfolgen müssen (\texttt{0001}, \texttt{0003}, \ldots). Die fehlenden Nummern haben drei Schreibweisen: eine Zeile \texttt{stem-index-gaps:} in der Textquittung, ein Feld \texttt{stem\_index\_gaps} in der GUI-Quittung und den Schlüssel \texttt{stemIndexGaps} in Manifest und MCP; eine Lücke ist keine fehlende Datei.
   \item \textbf{Bereinigung}: Spurnamen behalten Unicode-Buchstaben und -Ziffern sowie
         \texttt{.}, \texttt{\_} und \texttt{-}; jedes andere Zeichen wird einzeln zu
         \texttt{\_}. Führende und abschließende \texttt{.} und \texttt{\_} werden entfernt,
@@ -240,7 +238,7 @@ die Meldung zu einer Warnung herabgestuft werden, statt weiterhin nur „Stems
 fertig“ zu sagen. Wenn „fertig“ erscheint, ist ein Gegencheck der Clip-Anzahlen
 in der Quittung gute Praxis. Jede \texttt{stem:}-Zeile der Quittung trägt zusätzlich \texttt{path=}, \texttt{fileName=} und \texttt{bytes=}, sodass sich die geschriebenen Dateien auch ohne Öffnen des Manifests prüfen lassen; das Manifest enthält zusätzlich je Stem \texttt{sha256} und insgesamt \texttt{bytesTotal} — beide Nachweise ergänzen einander.
 
-Die dauerhafte GUI-Quittung ist \textbf{eine} strukturierte Zeile \texttt{module:action=export-stems:outcome=ok:...} mit den Feldern \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule} (bei Bedarf \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). Sie nennt keine Spur einzeln: die namentliche Liste \texttt{skippedTracks} gibt es nur in MCP/CLI-Quittungen, die GUI meldet nur Zaehler.
+Die dauerhafte GUI-Quittung ist \textbf{eine} strukturierte Zeile \texttt{module:action=export-stems:outcome=ok:...} mit den Feldern \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule} (bei Bedarf \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; bei Warnungen zusätzlich \texttt{durability\_warnings} und \texttt{durability\_warning}, \texttt{strip\_warnings} und \texttt{strip\_warning}). Eine Persistenzwarnung zeigt sich auf drei Flächen: einer Zeile \texttt{committed=true durability=warning} in der Textquittung, den Feldern \texttt{durability\_warnings} und \texttt{durability\_warning} in der GUI-Quittung und dem Schlüssel \texttt{durabilityWarnings} in Manifest und MCP. Ohne Warnungen nennt sie keine Spur einzeln: die namentliche Liste \texttt{skippedTracks} gibt es nur in MCP/CLI-Quittungen, die GUI meldet nur Zaehler; bei einer \texttt{stripWarning} nennt das \texttt{strip\_warning} der GUI-Quittung den Namen und die \texttt{trackId} der ersten gewarnten Spur.
 
 \begin{figure}[htbp]
 \centering
@@ -257,13 +255,13 @@ Die dauerhafte GUI-Quittung ist \textbf{eine} strukturierte Zeile \texttt{module
 \end{figure}
 
 Die CLI kann ebenfalls Stems exportieren: \texttt{yeban-app --open X.yeban --export-stems stems/};
-kein Fenster, keine MCP-Sitzung. Ihre Quittung ist die Zeile \texttt{exported-stems:} plus je einer Zeile \texttt{stem:} und \texttt{stem-skipped:} pro Spur (nur CLI/MCP; die GUI nutzt die strukturierte Zeile \texttt{module:action=export-stems}...).
+kein Fenster, keine MCP-Sitzung. Ihre Quittung ist die Zeile \texttt{exported-stems:} plus je einer Zeile \texttt{stem:} pro geschriebenem Stem und \texttt{stem-skipped:} pro übersprungener Spur (nur CLI/MCP; die GUI nutzt die strukturierte Zeile \texttt{module:action=export-stems}...).
 
 \subsection{Während des Exports: Fortschritt und Abbrechen}
 
 Zu Beginn eines Stem-Exports erscheint zuerst eine Zeile: „Stem-Export läuft…“; mit jedem fertigen Stem aktualisiert sie sich zu „Stem-Export fertig/gesamt · Trackname“, sodass jederzeit zu sehen ist, wie viele fertig sind und welcher Track gerade fertig wurde.
 
-Während ein Stem-Export läuft, wird die Export-Schaltfläche in der Transportleiste vor Ort zu Stopp („Stem-Export abbrechen“). Ein Klick darauf bricht ab: „Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)“ erscheint. Der Abbruch greift erst am nächsten Prüfpunkt; bereits vollständig geschriebene Stems bleiben erhalten, das Manifest vermerkt \texttt{cancelled:true} und die Liste fehlender Tracks \texttt{missingTracks}, und die Abschlusszeile lautet „Stem-Export abgebrochen · N fertig, M fehlend · Ausgabeverzeichnis“. Läuft kein Export, meldet das Stoppen: „Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.“
+Während ein Stem-Export läuft, wird die Export-Schaltfläche in der Transportleiste vor Ort zu Stopp („Stem-Export abbrechen“). Ein Klick darauf bricht ab: „Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)“ erscheint. Der Abbruch greift erst am nächsten Prüfpunkt; bereits vollständig geschriebene Stems bleiben erhalten, das Manifest vermerkt \texttt{cancelled:true} und die Liste fehlender Tracks \texttt{missingTracks}, und die Abschlusszeile lautet „Stem-Export abgebrochen · N fertig, M fehlend · bestehende Dateien unverändert · Ausgabeverzeichnis“. Läuft kein Export, meldet das Stoppen: „Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.“
 
 Ein erneutes Auslösen während eines laufenden Exports wird laut abgelehnt: „Ein Stem-Export läuft bereits. Warte auf das Ende oder brich ihn zuerst ab.“
 

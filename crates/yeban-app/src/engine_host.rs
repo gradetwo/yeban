@@ -1533,7 +1533,8 @@ impl PrewarmedProjectAssets {
         self.clap_live_instruments
             .extend(other.clap_live_instruments);
         self.vst3_live.extend(other.vst3_live);
-        self.vst3_live_instruments.extend(other.vst3_live_instruments);
+        self.vst3_live_instruments
+            .extend(other.vst3_live_instruments);
     }
 }
 
@@ -3180,10 +3181,9 @@ impl EngineHost {
                 .retain(|k, _| live_keys.contains(k));
             for spec in clap_inst_specs {
                 let live_key = (spec.track, spec.key.clone(), target_rate);
-                let cached_hit = self
-                    .clap_live_instruments
-                    .iter()
-                    .any(|(cached_key, slot)| cached_key == &spec.key && slot.track() == spec.track);
+                let cached_hit = self.clap_live_instruments.iter().any(|(cached_key, slot)| {
+                    cached_key == &spec.key && slot.track() == spec.track
+                });
                 if !cached_hit {
                     if let Some(error) = self.clap_inst_arm_failures.get(&live_key) {
                         return Err(EngineHostError::ExternalPlugin(error.clone()));
@@ -3215,10 +3215,9 @@ impl EngineHost {
                 .retain(|k, _| live_keys.contains(k));
             for spec in vst3_inst_specs {
                 let live_key = (spec.track, spec.key.clone(), target_rate);
-                let cached_hit = self
-                    .vst3_live_instruments
-                    .iter()
-                    .any(|(cached_key, slot)| cached_key == &spec.key && slot.track() == spec.track);
+                let cached_hit = self.vst3_live_instruments.iter().any(|(cached_key, slot)| {
+                    cached_key == &spec.key && slot.track() == spec.track
+                });
                 if !cached_hit {
                     if let Some(error) = self.vst3_inst_arm_failures.get(&live_key) {
                         return Err(EngineHostError::ExternalPlugin(error.clone()));
@@ -3466,7 +3465,6 @@ impl EngineHost {
             .vst3_live
             .iter()
             .map(|(_, _, monitor, _)| monitor.status())
-
             .find(|&s| s != crate::vst3_live::Vst3LiveStatus::Healthy)
             .unwrap_or(crate::vst3_live::Vst3LiveStatus::Healthy);
         if status == self.vst3_notice_seen {
@@ -3482,7 +3480,6 @@ impl EngineHost {
         self.vst3_live
             .iter()
             .map(|(_, _, _, latency)| *latency)
-
             .max()
     }
 

@@ -1,25 +1,25 @@
 \clearpage
-\chapter{Notation de lecture et d'écriture}
+\chapter{Lecture et écriture de la notation}
 
-\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi · Encouraging Learning}{Il n'y a pas de raccourci pour lire la notation : apprenez une mesure à la fois, les emplacements et les durées chaque jour, et la page se transforme lentement en mouvement dans vos mains. Précision d'abord, vitesse seconde ; traduisez la page dans le piano-roll avant d'essayer de la lire à vue.}
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi · Encouraging Learning}{Il n'y a pas de raccourci pour lire la notation : apprenez chaque jour les hauteurs et les durées d'une mesure, et la page se transforme lentement en mouvement dans vos mains. La précision d'abord, la vitesse ensuite ; traduisez la page dans le piano-roll avant d'essayer de la lire à vue.}[Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.]
 
 \label{sec:reading-notation}
 
 \section*{Ce que vous pouvez faire après ce chapitre}
 \begin{itemize}
-\item Lisez la clé, la signature rythmique et la signature de clé, et indiquez le pas sur une ligne ou un espace donné.
-\item Convertissez les notes communes, les reposes, les points et les liens en rythmes et en durées au lieu de deviner de la forme.
-\item Reconnaître les signes dynamiques, tempo et d'expression commune et savoir à peu près ce qu'ils demandent à un interprète.
-\item Traduire une partition simple en noms de note, numéros MIDI, et lignes de piano-roll, puis entrer dans Yeban à la main.
+\item Lisez la clé, le chiffrage et l'armure, et nommez la hauteur portée par une ligne ou un interligne donné.
+\item Convertissez les notes, les silences, les points et les liaisons courants en temps et en durées au lieu de deviner d'après la forme.
+\item Reconnaissez les signes de nuance, de tempo et d'expression courants, et sachez à peu près ce qu'ils demandent à un interprète.
+\item Traduisez une partition simple en noms de notes, numéros MIDI et lignes du piano-roll, puis saisissez-la dans Yeban à la main.
 \end{itemize}
 
-\section{La portée : les lignes et les espaces ne sont pas décoratives}
+\section{La portée : les lignes et les interlignes ne sont pas décoratifs}
 
-Une portée a cinq lignes horizontales parallèles. Les espaces sont appelés espaces. Du bas vers le haut, les cinq lignes et quatre espaces représentent chacune un degré diatonique ; les lignes ou espaces voisins diffèrent par un degré naturel, et non par deux demi-tons fixes. La clé fixe à partir de quel degré commence ce jeu de positions, donc la même ligne signifie une note complètement différente dans les clés de sol et de fa.
+Une portée compte cinq lignes horizontales parallèles. Les intervalles entre elles s'appellent des interlignes. De bas en haut, les cinq lignes et les quatre interlignes correspondent chacun à un degré diatonique ; deux positions voisines diffèrent d'un degré de la gamme, et non de deux demi-tons fixes. La clé fixe le degré de départ de cet ensemble de positions ; une même ligne désigne donc une note complètement différente en clé de sol et en clé de fa.
 
-La clé de sol est la plus courante. Ses cinq lignes, de bas en haut, sont E4, G4, B4, D5 et F5 ; ses quatre espaces sont F4, A4, C5 et E5. Une aide mémoire simple est ``E G B D F'' de bas en haut, avec des espaces ``F A C E''. Le milieu C (C4) n'est pas à l'intérieur des cinq lignes ; il se trouve sur une courte ligne supplémentaire sous la portée en clé de sol. D4 est dans l'espace au-dessus du milieu C, et E4 revient sur la première ligne.
+La clé de sol est la plus courante. Ses cinq lignes, de bas en haut, sont E4, G4, B4, D5 et F5 ; ses quatre interlignes sont F4, A4, C5 et E5. Pour s'en souvenir : ``E G B D F'' de bas en haut, et ``F A C E'' pour les interlignes. Le do central (C4) ne se trouve pas à l'intérieur des cinq lignes ; il est placé sur une courte ligne supplémentaire sous la portée en clé de sol. D4 est dans l'interligne au-dessus du do central, et E4 revient sur la première ligne.
 
-Les cinq lignes de la clé de basse, de bas en haut, sont G2, B2, D3, F3 et A3 ; ses quatre espaces sont A2, C3, E3 et G3. Le milieu C est sur la première ligne supplémentaire au-dessus de la portée de basse. Une grande portée place les portées en clé de sol et en clé de fa l'une au-dessus de l'autre, avec le milieu C entre elles ; en lisant une grande portée, regardez d'abord à quelle portée appartient la note, puis utilisez cette clé.
+Les cinq lignes de la clé de fa, de bas en haut, sont G2, B2, D3, F3 et A3 ; ses quatre interlignes sont A2, C3, E3 et G3. Le do central est sur la première ligne supplémentaire au-dessus de la portée en clé de fa. Une grande portée superpose les portées en clé de sol et en clé de fa, avec le do central entre les deux ; en lisant une grande portée, regardez d'abord à quelle portée appartient la note, puis utilisez la clé correspondante.
 
 \begin{center}
 \begin{minipage}{0.96\linewidth}
@@ -37,19 +37,19 @@ Les cinq lignes de la clé de basse, de bas en haut, sont G2, B2, D3, F3 et A3 ;
   }
 \end{tikzpicture}
 
-Figure 9-1 : lignes et espaces de la clé de sol, avec le milieu C sur sa ligne supplémentaire. Les lignes et espaces adjacents forment un degré diatonique ; E--F et B--C ne sont séparés que d'un demi-ton, tandis que les autres degrés adjacents valent deux demi-tons.
+Figure 9-1 : lignes et interlignes de la clé de sol, avec le do central sur sa ligne supplémentaire. Les lignes et interlignes voisins forment un degré diatonique ; E--F et B--C ne sont séparés que d'un demi-ton, tandis que les autres degrés voisins valent deux demi-tons.
 \end{minipage}
 \end{center}
 
-Ne pas lire en comptant chaque ligne de la première note. Trouvez d'abord les ancres : centre C, première ligne E4 et troisième ligne B4 en clé de sol ; centre C, première ligne G2 et troisième ligne D3 en clé de basse. Une fois les ancres fixées, d'autres notes sont à proximité des lignes et des espaces, ce qui est beaucoup plus rapide.
+Ne lisez pas en comptant chaque ligne à partir de la première note. Trouvez d'abord les points de repère : do central, première ligne E4 et troisième ligne B4 en clé de sol ; do central, première ligne G2 et troisième ligne D3 en clé de fa. Une fois ces repères fixés, les autres notes se trouvent sur des lignes ou des interlignes proches, ce qui est beaucoup plus rapide.
 
-\section{Notes, repos et durées}
+\section{Notes, silences et durées}
 
-La forme d'une note montre la durée, pas le pas. Une note entière est ovale creux; une demi-note ajoute une tige; une note de quart est remplie et a une tige; une huitième note ajoute un drapeau; une seizième ajoute deux drapeaux. Plus de drapeaux signifie une valeur plus courte; chaque drapeau supplémentaire réduit de moitié la durée.
+La forme d'une note indique sa durée, et non sa hauteur. Une ronde est un ovale creux ; une blanche ajoute une hampe ; une noire est pleine et porte une hampe ; une croche ajoute un crochet ; une double-croche en ajoute deux. Plus il y a de crochets, plus la valeur est courte ; chaque crochet supplémentaire divise la durée par deux.
 
-En 4/4, une ronde dure quatre temps, une blanche deux temps, une noire un temps, une croche un demi-temps et une double-croche un quart de temps. Un point allonge une note de moitié sa valeur : une blanche pointée vaut trois temps, une noire pointée un temps et demi. Une liaison relie des notes adjacentes de même hauteur en un son plus long sans réattaquer ; les liaisons qui traversent les barres de mesure sont les plus courantes.
+En 4/4, une ronde dure quatre temps, une blanche deux temps, une noire un temps, une croche un demi-temps et une double-croche un quart de temps. Un point prolonge une note de la moitié de sa valeur : une blanche pointée vaut trois temps, une noire pointée un temps et demi. Une liaison relie des notes voisines de même hauteur en un son plus long, sans réattaque ; les liaisons qui traversent les barres de mesure sont les plus courantes.
 
-Un repos signifie « pas de son ici », avec des durées correspondant aux noms de note : repos entier, demi-repos, quart de repos, huitième repos, seizième repos. Un repos n'est pas une note manquante ; il fait partie du rythme. La musique sans repos se sent constamment pressée et manque de salle de respiration.
+Un silence signifie « pas de son ici », avec des durées qui correspondent aux noms des notes : pause, demi-pause, soupir, demi-soupir, quart de soupir. Un silence n'est pas une note manquante ; il fait partie du rythme. Une musique sans silences semble constamment pressée et manque d'espace pour respirer.
 
 \begin{center}
 \begin{minipage}{0.94\linewidth}
@@ -74,27 +74,27 @@ Figure 9-2 : durées proportionnelles de quatre valeurs courantes en 4/4. La lon
 \toprule
 Note & Temps en 4/4 & Silence & Remarque \\
 \midrule
-Ronde & 4 & Silence entier & L'unité de base d'une mesure \\
-Blanche & 2 & Demi-silence & Deux blanches remplissent une mesure \\
-Noire & 1 & Silence d'un temps & L'unité de temps la plus courante \\
-Croche & 0,5 & Silence d'une croche & Deux croches valent une noire \\
-Double-croche & 0,25 & Silence d'une double-croche & Quatre double-croches valent une noire \\
+Ronde & 4 & Pause & L'unité de base d'une mesure \\
+Blanche & 2 & Demi-pause & Deux blanches remplissent une mesure \\
+Noire & 1 & Soupir & L'unité de temps la plus courante \\
+Croche & 0,5 & Demi-soupir & Deux croches valent une noire \\
+Double-croche & 0,25 & Quart de soupir & Quatre double-croches valent une noire \\
 Noire pointée & 1,5 & --- & Ajoute la moitié ; souvent associée à une croche \\
 \bottomrule
 \end{tabular}
 
-Tableau 9-1: notes communes, repos et leurs valeurs en 4/4. Les points et les liens changent la longueur du son; les compter séparément lors de la lecture.
+Tableau 9-1: notes courantes, silences et leurs valeurs en 4/4. Les points et les liaisons modifient la durée du son ; comptez-les séparément lors de la lecture.
 \end{center}
 
-Une signature de temps est au début de l'équipe : le numéro supérieur est beats par barre, le numéro inférieur est l'unité beat. 4/4 signifie quatre battements par barre avec la note de quart comme un battement; 6/8 signifie six battements par barre avec la huitième note comme un battement. La signature de temps n'est pas le tempo; le tempo vient de BPM ou d'une marque de tempo. 120 BPM en 4/4 signifie 120 quarts de notes par minute; 120 BPM en 6/8 signifie 240 huitièmes notes par minute. Yeban compte toujours les BPM en noires (quarts de note).
+Le chiffrage se place au début de la portée : le chiffre du haut indique le nombre de temps par mesure, celui du bas l'unité de temps. 4/4 signifie quatre temps par mesure, la noire valant un temps ; 6/8 signifie six temps par mesure, la croche valant un temps. Le chiffrage n'est pas le tempo ; le tempo vient des BPM ou d'une indication de tempo. 120 BPM en 4/4 signifie 120 noires par minute ; 120 BPM en 6/8 signifie 240 croches par minute. Yeban compte toujours les BPM en noires.
 
-\section{Signatures, dynamique et expression clés}
+\section{Armures, nuances et expression}
 
-Une signature de clé se trouve à côté de la signature de temps et utilise des pointes ou des plats pour vous dire quelles notes sont levées ou abaissées. Un pointu est généralement F\sharpsym, correspondant à G majeur ou E mineur; un plat est généralement B\flatsym, correspondant à F majeur ou D mineur. La signature de la clé ne modifie que les degrés marqués de l'échelle; elle ne soulève pas chaque note de l'échelle. La relation entre les signatures, les échelles et les modes est traitée au chapitre 4.
+Une armure se place à côté du chiffrage et utilise des dièses ou des bémols pour indiquer quelles notes sont haussées ou abaissées. Un dièse est généralement F\sharpsym, ce qui correspond à sol majeur ou mi mineur ; un bémol est généralement B\flatsym, ce qui correspond à fa majeur ou ré mineur. L'armure ne modifie que les degrés marqués de la gamme ; elle ne hausse pas chaque note de la gamme. La relation entre armures, gammes et modes est traitée au chapitre 4.
 
-Les marques dynamiques sont placées sous les notes ou entre les portées. $p$ (piano) est doux, $mp$ (mezzo-piano) moyennement doux, $mf$ (mezzo-forte) moyennement fort, $f$ (forte) fort ; une forme $<$ est un crescendo et une forme $>$ est un diminuendo, tous deux changeant en continu sur un passage. Les dynamiques sont des niveaux relatifs dans la même pièce, pas des paramètres absolus de volume; le même $mf$ peut sembler très différent dans un passage calme et un passage violent.
+Les signes de nuance se placent sous les notes ou entre les portées. $p$ (piano) signifie doux, $mp$ (mezzo-piano) moyennement doux, $mf$ (mezzo-forte) moyennement fort, $f$ (forte) fort ; un signe $<$ est un crescendo et un signe $>$ est un diminuendo, qui évoluent tous deux en continu sur un passage. Les nuances sont des niveaux relatifs au sein d'une même pièce, et non des réglages absolus de volume ; un même $mf$ peut sonner très différemment dans un passage calme et dans un passage violent.
 
-Les marques d'expression et d'articulation déterminent comment une note est jouée. Une liaison signifie un passage lié ; staccato signifie court et détaché ; un accent signifie que la note doit se démarquer ; une fermata signifie tenir la note ou le silence. Ils n'ont pas de valeurs universelles millisecondes; les interprètes les interprètent par style. Lors de la lecture, d'abord reconnaître le signe, puis traduire son intention en durée, vitesse et timbre.
+Les signes d'expression et d'articulation déterminent la façon dont une note est jouée. Une liaison indique un passage lié ; le staccato, une note courte et détachée ; un accent, une note qui doit se détacher ; une fermata, une note ou un silence à tenir. Ils n'ont pas de valeurs universelles en millisecondes ; les interprètes les adaptent selon le style. En lisant, reconnaissez d'abord le signe, puis traduisez son intention en durée, en vélocité et en timbre.
 
 \begin{center}
 \small
@@ -102,48 +102,49 @@ Les marques d'expression et d'articulation déterminent comment une note est jou
 \toprule
 Signe & Nom & Première chose à faire en lisant \\
 \midrule
-$p$ / $mf$ / $f$ & doux / moyennement fort / fort & Fixer le niveau dynamique du passage ; ne pas sauter de note en note \\
+$p$ / $mf$ / $f$ & doux / moyennement fort / fort & Fixer le niveau de nuance du passage ; ne pas sauter de note en note \\
 $<$ / $>$ & crescendo / diminuendo & Changer en continu sur tout le passage, et pas seulement sur la dernière note \\
 Point sur la tête de note & staccato & Raccourcir la note et laisser un silence \\
-Petit trait au-dessus de la note & tenuto & Tenir la note entière, éventuellement un peu plus longtemps \\
+Petit trait au-dessus de la note & tenuto & Tenir la note en entier, éventuellement un peu plus longtemps \\
 Accent angulaire au-dessus de la note & accent & Renforcer l'attaque et le poids de la note \\
 Courbe sur plusieurs notes & liaison & Jouer legato ; ne pas réattaquer entre les notes \\
 Demi-cercle au-dessus de la note & fermata & Tenir la note ou le silence ; la durée est décidée par l'interprète ou le chef \\
 \bottomrule
 \end{tabular}
 
+Tableau 9-2 : signes courants de nuance et d'expression. Reconnaissez d'abord le symbole, puis décidez de la durée, de la nuance et du timbre — ne vous contentez pas de mémoriser le nom.
 \end{center}
 
-\section{Pourquoi jianpu et TAB existent}
+\section{Pourquoi le jianpu et la tablature existent}
 
-Jianpu utilise 1-7 pour les sept degrés d'échelle naturelle et 0 pour un repos; un point au-dessus ou au-dessous du nombre élève ou abaisse l'octave, et une ligne sous le nombre réduit de moitié la durée. Il est bon pour l'instruction du chant, la musique folklorique, et les graphiques rapides: les chiffres carte directement au solfège, et la transposition est facile à voir. Sa faiblesse est qu'il lui manque les positions fixes de hauteur de la portée et l'information sur les voix ; les renversements, l'harmonie dense et les voix multiples sont plus difficiles à lire que sur une portée.
+Le jianpu utilise les chiffres 1 à 7 pour les sept degrés de la gamme naturelle, et 0 pour un silence ; un point au-dessus ou au-dessous du chiffre monte ou descend d'une octave, et un trait sous le chiffre divise la durée par deux. Il convient à l'enseignement du chant, à la musique folklorique et aux partitions rapides : les chiffres correspondent directement au solfège, et la transposition se voit facilement. Sa faiblesse est l'absence de hauteurs fixes et d'informations sur les voix qu'offre la portée ; les renversements, les harmonies denses et les voix multiples y sont plus difficiles à lire que sur une portée.
 
-TAB (guitar tablature) utilise des cordes et des frettes : six lignes pour les six cordes d'une guitare à six cordes (la basse utilise quatre ou cinq lignes), avec un nombre sur chaque ligne donnant la frette. Il est bon pour les guitaristes car il dit où mettre un doigt, mais il ne donne pas directement des noms de pas, de registre, ou de fonction harmonique, et les instruments avec différents réglages ne peuvent pas partager un TAB. TAB n'est pas une portée plus simple, c'est une autre coordination de jeu.
+La tablature, ou TAB, utilise cordes et cases : six lignes pour les six cordes d'une guitare (quatre ou cinq lignes pour la basse), avec un chiffre sur chaque ligne indiquant la case. Elle convient aux guitaristes car elle dit où poser les doigts, mais elle ne donne pas directement les noms des hauteurs, le registre ou la fonction harmonique, et des instruments accordés différemment ne peuvent pas partager une même tablature. La tablature n'est pas une portée simplifiée : c'est un autre système de repérage pour le jeu.
 
-Aucun des trois ne remplace les autres : la portée est la meilleure pour les hauteurs fixes et les voix multiples, le jianpu pour le solfège et l'enseignement, le TAB pour le doigté propre à l'instrument. En écrivant, vous pourriez dessiner une mélodie en jianpu, vérifier l'harmonie sur une portée, et donner au guitariste un TAB ; dans Yeban, tout devient rangées du piano-roll et durées.
+Aucun des trois ne remplace les autres : la portée est la meilleure pour les hauteurs fixes et les voix multiples, le jianpu pour le solfège et l'enseignement, la tablature pour le doigté propre à l'instrument. En écrivant, vous pourriez esquisser une mélodie en jianpu, vérifier l'harmonie sur une portée et donner une tablature au guitariste ; dans Yeban, tout finit en lignes de hauteur et en durées dans le piano-roll.
 
-\section{Transmettre une partition dans le roll pour piano}
+\section{Traduire une partition dans le piano-roll}
 
-Yeban n'a actuellement aucune vue de portée intégrée, mais l'importation MusicXML est disponible : en ligne de commande avec \texttt{--import-musicxml <fichier>} ou dans l'interface via le menu Fichier, \texttt{Importer un fichier MusicXML...} ; les notes importées arrivent dans la première piste non master vide. Sans fichier MusicXML, la lecture se fait sur papier ou dans une partition externe, puis vous copiez la hauteur, la durée et la vitesse dans le piano-roll à la main. L'ordre de traduction est:
+Yeban n'a actuellement aucune vue de portée intégrée, mais l'importation MusicXML est disponible : en ligne de commande avec \texttt{--import-musicxml <fichier>} ou dans l'interface via le menu Fichier, \texttt{Importer un fichier MusicXML...} ; dans l'interface, l'importation utilise la piste sélectionnée ; sans destination explicite, les notes importées arrivent sur la première piste non master qui contient déjà des clips MIDI et fusionnent avec le clip MIDI existant ; s'il n'y en a aucune, la solution de repli prend la première piste non master vide et crée un nouveau clip « Imported MusicXML » ; s'il n'y a que la piste master, elle crée une piste « MIDI 1 » ; si toutes les pistes non master ont déjà des clips, elle signale une erreur. Sans fichier MusicXML, la lecture se fait sur papier ou dans une partition externe, puis vous copiez la hauteur, la durée et la vélocité dans le piano-roll à la main. L'ordre de traduction est :
 
 \begin{enumerate}
-\item Lisez d'abord le clef pour fixer ce que signifie chaque ligne; puis la signature de la clé pour se souvenir des notes qui sont levées ou abaissées; puis la signature de temps pour connaître les beats par barre.
+\item Lisez d'abord la clé pour fixer ce que signifie chaque ligne, puis l'armure pour vous rappeler les notes haussées ou abaissées, puis le chiffrage pour connaître le nombre de temps par mesure.
 \item Transformez les positions des notes en noms de notes, puis en numéros MIDI : C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, A4 = 69, B4 = 71, C5 = 72.
-\item Rappelez-vous que les lignes et espaces adjacents de la portée sont des degrés diatoniques, et non des demi-tons fixes. E--F et B--C ne valent qu'un demi-ton, donc ils sont à une rangée d'écart dans le piano-roll ; C--D, D--E, F--G, G--A et A--B valent deux demi-tons, donc ils sont à deux rangées d'écart. Recherchez le numéro MIDI par nom de note ; ne multipliez pas le nombre de lignes par deux.
-\item Convertir les durées en beats, puis en cellules en rouleau. À 4/4 et 120 BPM, un quart de note est un battement; si la grille de roulis est basée sur la seizième note, un quart de note prend quatre cellules. Les points, les liens et les barres transversales ont besoin d'une longueur supplémentaire; ne jugez pas seulement par la forme de la note.
-\item Convertir la dynamique en vitesse; écrire crescendo/diminuendo comme un changement progressif sur un passage; raccourcir les notes staccato et laisser des lacunes ; faire se chevaucher les notes legato, ou au moins les relier. Le rouleau ne lit pas les marques de notation, donc tout cela est manuel.
+\item Souvenez-vous que les lignes et interlignes voisins de la portée sont des degrés diatoniques, et non des demi-tons fixes. E--F et B--C ne valent qu'un demi-ton, donc ils sont séparés d'une seule rangée dans le piano-roll ; C--D, D--E, F--G, G--A et A--B valent deux demi-tons, donc ils sont séparés de deux rangées. Cherchez le numéro MIDI d'après le nom de la note ; ne multipliez pas le nombre de lignes par deux.
+\item Convertissez les durées en temps, puis en cases du piano-roll. À 4/4 et 120 BPM, une noire vaut un temps ; si la grille du piano-roll est réglée sur la double-croche, une noire occupe quatre cases. Les points, les liaisons et les notes tenues à cheval sur une barre de mesure demandent une longueur supplémentaire ; ne jugez pas seulement d'après la forme de la note.
+\item Convertissez les nuances en vélocité ; écrivez les crescendos et diminuendos comme un changement progressif sur un passage ; raccourcissez les notes staccato et laissez des espaces ; faites se chevaucher les notes liées, ou au moins reliez-les. Le piano-roll ne lit pas les signes de notation : tout cela se fait à la main.
 \end{enumerate}
 
 \screenshot{piano-roll-staff-mapping}{Lignes de hauteur et clavier du piano-roll}{Lignes de hauteur et clavier du piano-roll}
 
-\textbf{Note de la portée :} Yeban n'a pas d'affichage de portée, de jianpu ou de TAB, ni de reconnaissance automatique des partitions, mais l'importation MusicXML existe (en ligne de commande ou par le menu Fichier) ; le piano-roll affiche seulement les lignes de pas, les durées et la vitesse, pas les clés, les signatures clés, la dynamique ou les liaisons. Vous devez faire la traduction vous-même ; l'application ne décidera pas si une note doit être élevée par la signature de clé, et elle ne transformera pas staccato automatiquement en petites notes.
+\textbf{Remarque sur le périmètre :} Yeban n'affiche ni portée, ni jianpu, ni tablature, et ne reconnaît pas automatiquement les partitions, mais l'importation MusicXML existe (en ligne de commande ou par le menu Fichier) ; le piano-roll n'affiche que les lignes de hauteur, les durées et la vélocité, et non les clés, les armures, les nuances ou les liaisons. Vous devez faire la traduction vous-même : l'application ne décidera pas si une note doit être haussée par l'armure, et elle ne transformera pas automatiquement un staccato en petites notes.
 
-\section{Notation et roll pour piano dans les chansons réelles}
+\section{Notation et piano-roll dans les chansons réelles}
 
 \begin{itemize}
-\item \textbf{Beethoven, ``Ode to Joy''}: Utilise cinq degrés d'échelle adjacents, ce qui le rend idéal pour comparer la notation numérotée, les marches de cinq lignes et la hauteur Yeban piano-roule côte à côte.
-\item \textbf{``Twinkle, Twinkle, Little Star''}: L'ouverture répétée tonique et ascendant cinquième se présentent visuellement comme un saut clair de la portée et un saut 7-semitone sur le rouleau de piano.
-\item \textbf{Teresa Teng, ``La Lune représente mon cœur''} : Rythmes pointés et notes liées sur la portée se traduisent directement par des notes allongées dans le piano-roll d'Yeban.
+\item \textbf{Beethoven, « Ode à la joie »} : utilise cinq degrés voisins de la gamme, ce qui le rend idéal pour comparer la notation chiffrée, les degrés de la portée et la hauteur dans le piano-roll de Yeban, côte à côte.
+\item \textbf{« Twinkle, Twinkle, Little Star »} : la tonique répétée au début et la quinte ascendante se voient comme un saut clair sur la portée et un saut de 7 demi-tons sur le piano-roll.
+\item \textbf{Teresa Teng, « La Lune représente mon cœur »} : les rythmes pointés et les notes liées sur la portée se traduisent directement par des barres de notes allongées dans le piano-roll de Yeban.
 \end{itemize}
 
 \section{Exercices}
@@ -151,30 +152,30 @@ Yeban n'a actuellement aucune vue de portée intégrée, mais l'importation Musi
 
 \begin{exercise}
 \begin{enumerate}
-\item Dans la clé de sol, quels sont les emplacements de la première ligne, de la troisième ligne et du milieu C ? Donnez leurs numéros MIDI.
-\par\noindent Réponse : première ligne E4 (64), troisième ligne B4 (71), milieu C C4 (60, sur la ligne supplémentaire au-dessous de la portée).
-\item En 4/4, combien de beats sont une demi-note pointillée et une quart de note pointillée ? Combien de quartiers en pointillés correspondent à un bar ?
-\par\noindent  Réponse : demi-trois battements pointillés; quart 1,5 battements pointillés; deux quarts pointillés prennent trois battements et un quart prend le reste, de sorte que trois quarts pointillés (4,5 battements) ne correspondent pas.
-\item Une signature avec une touche nette correspond habituellement à laquelle deux touches, et quelle note est relevée?
-\par\noindent Réponse : G majeur ou mineur E; F est élevé à F\sharpsym.
-\item Traduire C4-D4--E4--F4--G4 en numéros MIDI et indiquer combien de lignes séparent chaque paire dans le rouleau.
-\par\noindent Réponse : 60, 62, 64, 65, 67; C--D deux lignes, D--E deux lignes, E--F une ligne, F--G deux lignes (compte des lignes semi-tonnes).
-\item Dans Yeban, copiez un exemple de quatre notes C4, E4, G4, C5 comme des notes de quart et faites la dernière note plus douce. Donnez votre ordre d'opération.
-\par\noindent Réponse : créez un projet 4/4 et ouvrez le rouleau de piano ; trouvez les lignes par C4=60, E4=64, G4=67, C5=72 ; écrivez chaque note comme un seul battement ; sélectionnez la dernière note et réduisez sa vitesse ; revenez vérifier le pas et les battements.
+\item En clé de sol, quelles hauteurs se trouvent sur la première ligne, la troisième ligne et le do central ? Donnez leurs numéros MIDI.
+\par\noindent Réponse : première ligne E4 (64), troisième ligne B4 (71), do central C4 (60, sur la ligne supplémentaire sous la portée).
+\item En 4/4, combien de temps valent une blanche pointée et une noire pointée ? Combien de noires pointées tiennent dans une mesure ?
+\par\noindent  Réponse : une blanche pointée vaut 3 temps ; une noire pointée vaut 1,5 temps ; deux noires pointées font trois temps et une noire occupe le temps restant, donc trois noires pointées (4,5 temps) ne tiennent pas dans une mesure.
+\item Une armure avec un dièse correspond habituellement à quelles deux tonalités, et quelle note est haussée ?
+\par\noindent Réponse : sol majeur ou mi mineur ; F est haussé en F\sharpsym.
+\item Traduisez C4--D4--E4--F4--G4 en numéros MIDI et indiquez de combien de rangées chaque paire est séparée dans le piano-roll.
+\par\noindent Réponse : 60, 62, 64, 65, 67 ; C--D deux rangées, D--E deux rangées, E--F une rangée, F--G deux rangées (en comptant les rangées de demi-tons).
+\item Dans Yeban, recopiez un exemple de quatre notes, C4, E4, G4 et C5, en noires, et rendez la dernière note plus douce. Indiquez votre ordre d'opérations.
+\par\noindent Réponse : créez un projet 4/4 et ouvrez le piano-roll ; trouvez les rangées avec C4=60, E4=64, G4=67, C5=72 ; écrivez chaque note comme un temps ; sélectionnez la dernière note et baissez sa vélocité ; relisez pour vérifier les hauteurs et les temps.
 \end{enumerate}
 \end{exercise}
 
-\section{Aide à la cartographie de sujets}
+\section{Table des sujets d'aide}
 
 \begin{center}
 \small
 \begin{tabular}{p{0.28\linewidth}p{0.46\linewidth}p{0.18\linewidth}}
 \toprule
-Section & Ancre d'aide dans l'application & Note \\
+Section & Ancre d'aide & Note \\
 \midrule
 Portée et clés & \texttt{music-theory-staff} & Figure 9-1 \\
 Notes et silences & \texttt{music-theory-staff-note-values} & Tableau 9-1 \\
-Tonalité, dynamique, expression & \texttt{music-theory-dynamics} & Tableau 9-2 \\
+Armure, nuance, expression & \texttt{music-theory-dynamics} & Tableau 9-2 \\
 Jianpu et TAB & \texttt{music-theory-jianpu-tab} & notion \\
 De la partition au piano-roll & \texttt{music-theory-piano-roll-notation} & opération \\
 Exercices & \texttt{music-theory-ch9-practice} & réponses en fin de chapitre \\
@@ -184,7 +185,6 @@ Exercices & \texttt{music-theory-ch9-practice} & réponses en fin de chapitre \\
 
 \section*{Lectures complémentaires}
 \begin{itemize}
-\item \textbf{Open Music Theory, -Notation basique. -} \url{https://openmusictheory.github.io/basicNotation.html} — un passage systématique sur la portée, les clés, les notes et les repos.
-\item \textbf{YouTube, -Comment lire la partition musicale de Scratch.-} \url{https://www.youtube.com/watch?v=6aj-mI_J3ww} — commence à partir de la portée et de la clé et démontre la lecture d'une mélodie simple.
+\item \textbf{Open Music Theory, « Basic Notation ».} \url{https://openmusictheory.github.io/basicNotation.html} — un parcours systématique de la portée, des clés, des notes et des silences.
+\item \textbf{YouTube, « How to Read Sheet Music from Scratch ».} \url{https://www.youtube.com/watch?v=6aj-mI_J3ww} — part de la portée et de la clé et montre comment lire une mélodie simple.
 \end{itemize}
-

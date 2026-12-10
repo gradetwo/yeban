@@ -244,7 +244,11 @@ unsafe extern "C" fn events_get(list: *const InputEvents, index: u32) -> *const 
     events
         .events
         .get(index as usize)
-        .map_or(ptr::null(), |event| unsafe { &event.header })
+        .map_or(ptr::null(), |event| {
+            // SAFETY: 本实例构造的每个 Event 联合体都初始化了 header 字段（见事件构造处），
+            // 且 index 已由 get 做边界检查，返回的指针在 EventList 存活期内有效。
+            unsafe { &event.header }
+        })
 }
 unsafe extern "C" fn host_extension(_h: *const Host, _id: *const c_char) -> *const c_void {
     ptr::null()
@@ -716,11 +720,7 @@ impl ClapInstance {
                                     flags: 0,
                                 },
                                 port_index: 0,
-                                data: [
-                                    0xB0 | (channel & 0x0F),
-                                    controller & 0x7F,
-                                    value & 0x7F,
-                                ],
+                                data: [0xB0 | (channel & 0x0F), controller & 0x7F, value & 0x7F],
                             },
                         },
                     }

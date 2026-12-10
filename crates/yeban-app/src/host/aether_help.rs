@@ -737,7 +737,11 @@ pub(super) fn parse_chord_quality(quality: &str, chord: &str) -> Result<Vec<i32>
     Ok(intervals)
 }
 
-pub(super) fn ensure_chord_seventh(intervals: &mut Vec<i32>, has_seventh: &mut bool, major_seventh: bool) {
+pub(super) fn ensure_chord_seventh(
+    intervals: &mut Vec<i32>,
+    has_seventh: &mut bool,
+    major_seventh: bool,
+) {
     if !*has_seventh {
         intervals.push(if major_seventh { 11 } else { 10 });
         *has_seventh = true;
@@ -914,7 +918,10 @@ pub(super) fn frame_roll_pitch_to_range(ui: &MainWindow, lo: u8, hi: u8) {
 }
 
 /// 当前卷帘作用域的**取景键 + 音高范围**：作用域优先级与 `apply_view` 的音符
-pub(super) fn roll_scope_key_and_range(ui: &MainWindow, view: &ViewState) -> (String, Option<(u8, u8)>) {
+pub(super) fn roll_scope_key_and_range(
+    ui: &MainWindow,
+    view: &ViewState,
+) -> (String, Option<(u8, u8)>) {
     let (key, allowed): (String, Option<std::collections::BTreeSet<&str>>) =
         if let Some(scope) = roll_scope(ui, view) {
             (
@@ -1150,7 +1157,10 @@ pub(super) fn track_audibility_warning(
     None
 }
 
-pub(super) fn track_can_play_pitches(track: &yeban_model::project::TrackV3, pitches: &[u8]) -> bool {
+pub(super) fn track_can_play_pitches(
+    track: &yeban_model::project::TrackV3,
+    pitches: &[u8],
+) -> bool {
     if track.mute || track.volume_db <= -60.0 {
         return false;
     }
@@ -1804,7 +1814,12 @@ pub(super) fn aether_note_ref(
 }
 
 /// 提交一批真实 Op 并重投影(与 `wire_mixer_edit` 的松手提交同一条模型路径)。
-pub(super) fn aether_commit(ui: &MainWindow, port: &UndoPort, ops: Vec<yeban_model::Op>, label: &str) -> bool {
+pub(super) fn aether_commit(
+    ui: &MainWindow,
+    port: &UndoPort,
+    ops: Vec<yeban_model::Op>,
+    label: &str,
+) -> bool {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64);
@@ -3468,21 +3483,11 @@ pub fn wire_aether_actions(
                                             // 否则仍保留最后一条“Exporting stems n/m”进度文本。
                                             ui.set_module_status_text(cancelled_line.into());
                                         } else {
-                                            ui.set_module_status_text(
-                                                stems_success_message(
-                                                    lang,
-                                                    report.stems.len(),
-                                                    report.skipped.len(),
-                                                    &out_for_msg,
-                                                )
-                                                .into(),
-                                            );
-                                            report_export_success(
+                                            report_stems_export_success(
                                                 &ui,
-                                                &crate::export_stems::toast_message(
-                                                    &report,
-                                                    &out_for_msg,
-                                                ),
+                                                lang,
+                                                &report,
+                                                &out_for_msg,
                                             );
                                         }
                                         ui.set_module_receipt_open_folder_visible(
@@ -4792,7 +4797,12 @@ pub(super) fn view_to_timeline_blocks_window(
         .collect()
 }
 
-pub(super) fn clip_in_horizontal_window(clip_x: f32, clip_width: f32, left: f32, right: f32) -> bool {
+pub(super) fn clip_in_horizontal_window(
+    clip_x: f32,
+    clip_width: f32,
+    left: f32,
+    right: f32,
+) -> bool {
     let clip_left = clip_x.max(0.0);
     let clip_right = clip_left + clip_width.max(0.0);
     clip_right >= left && clip_left <= right
@@ -4855,7 +4865,8 @@ pub(super) fn publish_timeline_blocks_window(
 }
 
 /// 面板里的行（宿主持有：换掉一件就把那一行摘掉，列表越点越短）。
-pub(super) type MissingRows = std::rc::Rc<std::cell::RefCell<Vec<crate::missing_sounds::MissingSound>>>;
+pub(super) type MissingRows =
+    std::rc::Rc<std::cell::RefCell<Vec<crate::missing_sounds::MissingSound>>>;
 
 /// 把当前行状态重播进界面（平行数组；三项候选各自 name / path / installed）。
 pub(super) fn publish_missing_rows(ui: &MainWindow, rows: &MissingRows) {
@@ -5036,7 +5047,10 @@ pub(super) fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
 }
 
 /// 一行下面那句提示：说清"这条轨是哪种乐器、有几种走法"。
-pub(super) fn missing_row_hint(item: &crate::missing_sounds::MissingSound, installed: usize) -> String {
+pub(super) fn missing_row_hint(
+    item: &crate::missing_sounds::MissingSound,
+    installed: usize,
+) -> String {
     missing_row_hint_in(item, installed, current_language())
 }
 
@@ -5717,7 +5731,8 @@ pub(super) fn apply_missing_sounds_items(
     true
 }
 
-pub(super) static MISSING_SOUNDS_SCAN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(super) static MISSING_SOUNDS_SCAN_GEN: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 
 /// 后台按轻量采样器轨规格扫描缺失音源，完成后在 UI 线程按代次防抖更新救援面板（零整工程克隆）。
 pub fn spawn_missing_sounds_for_specs(
@@ -7192,4 +7207,3 @@ pub(super) fn selected_ulids_vec(ui: &MainWindow) -> Vec<String> {
         .map(|id| id.to_string())
         .collect()
 }
-

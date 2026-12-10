@@ -862,10 +862,7 @@ pub fn clipper_latency_frames(track: &TrackV3) -> u32 {
 
 /// 任意设备列表（轨级 `track.devices` 或逐件 `lane_chain.devices`）的**声明 + 离线推导延迟**之和（帧）[ADR-0078 D5]。
 #[must_use]
-pub fn devices_derived_latency_frames(
-    devices: &[DeviceDefinition],
-    sample_rate: u32,
-) -> u32 {
+pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate: u32) -> u32 {
     let mut total = 0u32;
     for device in devices.iter().filter(|device| !device.bypassed) {
         total = total.saturating_add(device.latency_samples);

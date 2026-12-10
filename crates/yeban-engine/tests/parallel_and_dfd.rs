@@ -843,7 +843,6 @@ fn external_instrument_slot_dispatches_midi_and_isolates_faults() {
     assert!(slot.has_failed(), "外部乐器报错后应自动进入故障隔离状态");
 }
 
-
 #[test]
 fn parallel_processing_bus_channel_strip_bit_identical_to_serial() {
     use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
@@ -992,10 +991,11 @@ fn parallel_processing_bus_channel_strip_bit_identical_to_serial() {
     let (serial_out, _) = render_project_with_workers(&project, 0, quanta);
     let (parallel_out, parallel_stats) = render_project_with_workers(&project, 3, quanta);
 
-    let peak = serial_out
-        .iter()
-        .fold(0.0f32, |acc, &s| acc.max(s.abs()));
-    assert!(peak > 0.005, "含 ChannelStrip 的并行 Bus 输出应非静音，peak={peak}");
+    let peak = serial_out.iter().fold(0.0f32, |acc, &s| acc.max(s.abs()));
+    assert!(
+        peak > 0.005,
+        "含 ChannelStrip 的并行 Bus 输出应非静音，peak={peak}"
+    );
     for (i, (&s, &p)) in serial_out.iter().zip(parallel_out.iter()).enumerate() {
         assert_eq!(
             s.to_bits(),
@@ -1059,7 +1059,11 @@ fn macro_midi_cc_and_atomic_bypass_on_external_instrument() {
             name: "Filter Cutoff".to_owned(),
             value: 0.75,
             mappings: vec![yeban_model::MacroMapping {
-                target: yeban_model::AutomationTarget::MidiCc { track_id, controller: 74, channel: None },
+                target: yeban_model::AutomationTarget::MidiCc {
+                    track_id,
+                    controller: 74,
+                    channel: None,
+                },
                 depth: 1.0,
             }],
         }];
@@ -1078,7 +1082,14 @@ fn macro_midi_cc_and_atomic_bypass_on_external_instrument() {
         .expect("snapshot")
         .with_external_instrument_slot(Arc::clone(&slot));
     assert!(
-        (snapshot.macro_midi_cc().get(&(track_id, 74)).copied().unwrap_or(0.0) - 0.75).abs() < 1e-4,
+        (snapshot
+            .macro_midi_cc()
+            .get(&(track_id, 74))
+            .copied()
+            .unwrap_or(0.0)
+            - 0.75)
+            .abs()
+            < 1e-4,
         "快照应携带 Macro -> MidiCc(74) 的调制值 0.75"
     );
 
@@ -1098,7 +1109,10 @@ fn macro_midi_cc_and_atomic_bypass_on_external_instrument() {
     rt.process_quantum(&mut out, 2);
 
     let peak_active = out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
-    assert!(peak_active > 0.01, "未旁通时外部乐器应出声，peak={peak_active}");
+    assert!(
+        peak_active > 0.01,
+        "未旁通时外部乐器应出声，peak={peak_active}"
+    );
 
     let events_logged = received.lock().unwrap().clone();
     assert!(
@@ -1136,8 +1150,16 @@ fn sfz_dfd_flac_streaming_reads_preload_and_disk_accurately() {
     let total_frames = 16_000usize;
     let preload_frames = 4_096usize;
     let uid = EntityId::new();
-    let wav_path = std::env::temp_dir().join(format!("yeban_dfd_flac_src_{}_{}.wav", std::process::id(), uid));
-    let flac_path = std::env::temp_dir().join(format!("yeban_dfd_flac_{}_{}.flac", std::process::id(), uid));
+    let wav_path = std::env::temp_dir().join(format!(
+        "yeban_dfd_flac_src_{}_{}.wav",
+        std::process::id(),
+        uid
+    ));
+    let flac_path = std::env::temp_dir().join(format!(
+        "yeban_dfd_flac_{}_{}.flac",
+        std::process::id(),
+        uid
+    ));
 
     let (expected_l, expected_r) = write_stereo_pcm16_wav(&wav_path, total_frames);
 
@@ -1175,10 +1197,13 @@ fn sfz_dfd_flac_streaming_reads_preload_and_disk_accurately() {
         dfd: Some(Arc::new(desc)),
     };
 
-    let sfz_text = "<region> sample=long.flac key=60 amp_veltrack=0 ampeg_attack=0 ampeg_release=0.01\n";
-    let inst = SfzInstrument::load(sfz_text.to_owned(), &ParseLimits::default()).expect("SFZ 解析应成功");
-    let prepared = PreparedSfz::prepare_with_samples(&inst, &[("long.flac".to_owned(), sample)], 48_000.0)
-        .expect("PreparedSfz 构建应成功");
+    let sfz_text =
+        "<region> sample=long.flac key=60 amp_veltrack=0 ampeg_attack=0 ampeg_release=0.01\n";
+    let inst =
+        SfzInstrument::load(sfz_text.to_owned(), &ParseLimits::default()).expect("SFZ 解析应成功");
+    let prepared =
+        PreparedSfz::prepare_with_samples(&inst, &[("long.flac".to_owned(), sample)], 48_000.0)
+            .expect("PreparedSfz 构建应成功");
 
     let streamer = Arc::new(DfdStreamer::new());
     let mut pool = SfzVoicePool::new(48_000.0);
@@ -1223,7 +1248,6 @@ fn sfz_dfd_flac_streaming_reads_preload_and_disk_accurately() {
     let _ = std::fs::remove_file(&flac_path);
 }
 
-
 #[test]
 fn realtime_insert_chain_supports_noise_transient_crusher_and_limiter() {
     use yeban_model::{DeviceDefinition, DeviceKind, ParameterValue};
@@ -1242,128 +1266,157 @@ fn realtime_insert_chain_supports_noise_transient_crusher_and_limiter() {
 
     // 1. NoiseSource（在静音/正常音轨上注入可测噪声底）
     let mut noise_proj = base_project.clone();
-    noise_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
-        id: EntityId::new(),
-        name: "NoiseSource".to_owned(),
-        kind: DeviceKind::InternalEffect,
-        bypassed: false,
-        params: vec![
-            ParameterValue {
-                name: "noise_level".to_owned(),
-                value: 0.25,
-                unit: Some("dB".to_owned()),
-            },
-            ParameterValue {
-                name: "noise_color".to_owned(),
-                value: 0.0,
-                unit: None,
-            },
-        ],
-        plugin: None,
-        latency_samples: 0,
-        ir_asset: None,
-    });
+    noise_proj
+        .tracks
+        .get_mut(&track_id)
+        .unwrap()
+        .devices
+        .push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "NoiseSource".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "noise_level".to_owned(),
+                    value: 0.25,
+                    unit: Some("dB".to_owned()),
+                },
+                ParameterValue {
+                    name: "noise_color".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                },
+            ],
+            plugin: None,
+            latency_samples: 0,
+            ir_asset: None,
+        });
     let (noise_out, _) = render_project_with_workers(&noise_proj, 0, 16);
     let noise_diff = dry_out
         .iter()
         .zip(noise_out.iter())
         .map(|(a, b)| (a - b).abs())
         .fold(0.0f32, f32::max);
-    assert!(noise_diff > 0.01, "实时 NoiseSource 应对信号产生可测噪声注入，diff={noise_diff}");
+    assert!(
+        noise_diff > 0.01,
+        "实时 NoiseSource 应对信号产生可测噪声注入，diff={noise_diff}"
+    );
 
     // 2. TransientShaper（增强起音）
     let mut trans_proj = base_project.clone();
-    trans_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
-        id: EntityId::new(),
-        name: "TransientShaper".to_owned(),
-        kind: DeviceKind::InternalEffect,
-        bypassed: false,
-        params: vec![
-            ParameterValue {
-                name: "transient_attack".to_owned(),
-                value: 12.0,
-                unit: Some("dB".to_owned()),
-            },
-            ParameterValue {
-                name: "transient_sustain".to_owned(),
-                value: -6.0,
-                unit: Some("dB".to_owned()),
-            },
-        ],
-        plugin: None,
-        latency_samples: 0,
-        ir_asset: None,
-    });
+    trans_proj
+        .tracks
+        .get_mut(&track_id)
+        .unwrap()
+        .devices
+        .push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "TransientShaper".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "transient_attack".to_owned(),
+                    value: 12.0,
+                    unit: Some("dB".to_owned()),
+                },
+                ParameterValue {
+                    name: "transient_sustain".to_owned(),
+                    value: -6.0,
+                    unit: Some("dB".to_owned()),
+                },
+            ],
+            plugin: None,
+            latency_samples: 0,
+            ir_asset: None,
+        });
     let (trans_out, _) = render_project_with_workers(&trans_proj, 0, 16);
     let trans_diff = dry_out
         .iter()
         .zip(trans_out.iter())
         .map(|(a, b)| (a - b).abs())
         .fold(0.0f32, f32::max);
-    assert!(trans_diff > 0.005, "实时 TransientShaper 应对信号产生可测塑形，diff={trans_diff}");
+    assert!(
+        trans_diff > 0.005,
+        "实时 TransientShaper 应对信号产生可测塑形，diff={trans_diff}"
+    );
 
     // 3. BitCrusher（4-bit 量化 + 降采样）
     let mut crush_proj = base_project.clone();
-    crush_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
-        id: EntityId::new(),
-        name: "BitCrusher".to_owned(),
-        kind: DeviceKind::InternalEffect,
-        bypassed: false,
-        params: vec![
-            ParameterValue {
-                name: "crush_bits".to_owned(),
-                value: 4.0,
-                unit: None,
-            },
-            ParameterValue {
-                name: "crush_down".to_owned(),
-                value: 8.0,
-                unit: None,
-            },
-            ParameterValue {
-                name: "mix".to_owned(),
-                value: 1.0,
-                unit: None,
-            },
-        ],
-        plugin: None,
-        latency_samples: 0,
-        ir_asset: None,
-    });
+    crush_proj
+        .tracks
+        .get_mut(&track_id)
+        .unwrap()
+        .devices
+        .push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "BitCrusher".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "crush_bits".to_owned(),
+                    value: 4.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "crush_down".to_owned(),
+                    value: 8.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mix".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            plugin: None,
+            latency_samples: 0,
+            ir_asset: None,
+        });
     let (crush_out, _) = render_project_with_workers(&crush_proj, 0, 16);
     let crush_diff = dry_out
         .iter()
         .zip(crush_out.iter())
         .map(|(a, b)| (a - b).abs())
         .fold(0.0f32, f32::max);
-    assert!(crush_diff > 0.01, "实时 BitCrusher 应对信号产生可测量化失真，diff={crush_diff}");
+    assert!(
+        crush_diff > 0.01,
+        "实时 BitCrusher 应对信号产生可测量化失真，diff={crush_diff}"
+    );
 
     // 4. InsertLimiter（轨级限幅：低门限压低峰值）
     let mut lim_proj = base_project.clone();
     lim_proj.tracks.get_mut(&track_id).unwrap().volume_db = 0.0;
     let (loud_out, _) = render_project_with_workers(&lim_proj, 0, 16);
     let loud_peak = loud_out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
-    lim_proj.tracks.get_mut(&track_id).unwrap().devices.push(DeviceDefinition {
-        id: EntityId::new(),
-        name: "Limiter".to_owned(),
-        kind: DeviceKind::InternalEffect,
-        bypassed: false,
-        params: vec![
-            ParameterValue {
-                name: "limiter_ceiling_db".to_owned(),
-                value: -24.0,
-                unit: Some("dB".to_owned()),
-            },
-            ParameterValue {
-                name: "limiter_threshold_db".to_owned(),
-                value: -24.0,
-                unit: Some("dB".to_owned()),
-            },
-        ],
-        plugin: None,
-        latency_samples: 0,
-        ir_asset: None,
-    });
+    lim_proj
+        .tracks
+        .get_mut(&track_id)
+        .unwrap()
+        .devices
+        .push(DeviceDefinition {
+            id: EntityId::new(),
+            name: "Limiter".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "limiter_ceiling_db".to_owned(),
+                    value: -24.0,
+                    unit: Some("dB".to_owned()),
+                },
+                ParameterValue {
+                    name: "limiter_threshold_db".to_owned(),
+                    value: -24.0,
+                    unit: Some("dB".to_owned()),
+                },
+            ],
+            plugin: None,
+            latency_samples: 0,
+            ir_asset: None,
+        });
     let (lim_out, _) = render_project_with_workers(&lim_proj, 0, 16);
     let lim_peak = lim_out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
     assert!(
@@ -1390,16 +1443,15 @@ fn sfz_offline_render_block_applies_effect_bus_reverb() {
         "<region> sample=imp.wav key=60 amp_veltrack=0 ampeg_attack=0 effect1=80\n",
     );
     let inst = SfzInstrument::load(sfz_text.to_owned(), &ParseLimits::default()).expect("SFZ 解析");
-    let prepared = PreparedSfz::prepare_with_samples(&inst, &[("imp.wav".to_owned(), sample)], 48_000.0)
-        .expect("PreparedSfz 构建");
+    let prepared =
+        PreparedSfz::prepare_with_samples(&inst, &[("imp.wav".to_owned(), sample)], 48_000.0)
+            .expect("PreparedSfz 构建");
     assert!(prepared.has_effect_buses(), "应解析出 SFZ 效果总线");
 
     let mut out = vec![0.0f32; 4_096];
     let written = prepared.render_block_into(60, 127, &mut out);
     assert_eq!(written, 4_096);
-    let tail_peak = out[512..4_096]
-        .iter()
-        .fold(0.0f32, |a, &b| a.max(b.abs()));
+    let tail_peak = out[512..4_096].iter().fold(0.0f32, |a, &b| a.max(b.abs()));
     assert!(
         tail_peak > 1e-3,
         "SFZ 离线 render_block_into 应产出可测的 <effect> 混响尾音，tail_peak={tail_peak}"
@@ -1619,7 +1671,6 @@ fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
         "实时 LanePdcBank 应将 0 延迟 Snare lane 精确对齐延时 31 帧以匹配并行 Tape Kick lane (dry={dry_onset}, aligned={aligned_onset})"
     );
 }
-
 
 #[test]
 fn realtime_lane_insert_chain_supports_clipper_gate_limiter_transient_crusher_and_noise() {

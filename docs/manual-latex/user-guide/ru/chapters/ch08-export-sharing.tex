@@ -147,9 +147,7 @@ BWF или ADM; глубина в квитанции — только точно
         (при 10\,000 дорожек и более — 5 цифр).
   \item \textbf{Пропуски — это нормально}: дорожки, отфильтрованные через
         \texttt{trackIds} или пропущенные, не перенумеровывают остальные, поэтому номера
-        файлов могут идти не подряд (\texttt{0001}, \texttt{0003}, \ldots). Квитанция и
-        манифест сообщают недостающие номера как \texttt{stemIndexGaps}; пропуск — это не
-        потерянный файл.
+        файлов могут идти не подряд (\texttt{0001}, \texttt{0003}, \ldots). Недостающие номера записываются тремя способами: строкой \texttt{stem-index-gaps:} в текстовой квитанции, полем \texttt{stem\_index\_gaps} в квитанции GUI и ключом \texttt{stemIndexGaps} в манифесте и MCP; пропуск — это не потерянный файл.
   \item \textbf{Очистка}: в именах дорожек сохраняются буквы и цифры Unicode, а также
         \texttt{.}, \texttt{\_} и \texttt{-}; любой другой символ по одному заменяется на
         \texttt{\_}. Начальные и конечные \texttt{.} и \texttt{\_} отбрасываются, пустой
@@ -231,7 +229,7 @@ CLI/MCP (\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds},
 должно понизиться до предупреждения, а не продолжать говорить просто «стемы готовы».
 Когда видите «готово», сверка счётчиков клипов в квитанции — хорошая привычка. Каждая строка \texttt{stem:} в квитанции дополнительно несёт \texttt{path=}, \texttt{fileName=} и \texttt{bytes=}, поэтому файлы на диске можно сверить, не открывая manifest; в manifest дополнительно есть \texttt{sha256} каждого стема и общий \texttt{bytesTotal} — два свидетельства дополняют друг друга.
 
-Постоянная квитанция GUI — \textbf{одна} структурированная строка \texttt{module:action=export-stems:outcome=ok:...} с полями \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} и \texttt{stem\_index\_rule} (при необходимости \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). Она не перечисляет дорожки поимённо: список \texttt{skippedTracks} есть только в квитанциях MCP/CLI, GUI сообщает только счётчики.
+Постоянная квитанция GUI — \textbf{одна} структурированная строка \texttt{module:action=export-stems:outcome=ok:...} с полями \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} и \texttt{stem\_index\_rule} (при необходимости \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; при предупреждениях также \texttt{durability\_warnings} и \texttt{durability\_warning}, \texttt{strip\_warnings} и \texttt{strip\_warning}). Предупреждение о сохраняемости показывается в трёх местах: строкой \texttt{committed=true durability=warning} в текстовой квитанции, полями \texttt{durability\_warnings} и \texttt{durability\_warning} в квитанции GUI и ключом \texttt{durabilityWarnings} в манифесте и MCP. Без предупреждений она не перечисляет дорожки поимённо: список \texttt{skippedTracks} есть только в квитанциях MCP/CLI, GUI сообщает только счётчики; при наличии \texttt{stripWarning} поле \texttt{strip\_warning} квитанции GUI называет имя и \texttt{trackId} первой предупреждённой дорожки.
 
 \begin{figure}[htbp]
 \centering
@@ -248,13 +246,13 @@ CLI/MCP (\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds},
 \end{figure}
 
 CLI тоже умеет экспортировать стемы: \texttt{yeban-app --open X.yeban --export-stems stems/};
-без окна и без сессии MCP. Её квитанция — строка \texttt{exported-stems:} плюс строки \texttt{stem:} и \texttt{stem-skipped:} на каждую дорожку (только CLI/MCP; GUI использует структурированную строку \texttt{module:action=export-stems}...).
+без окна и без сессии MCP. Её квитанция — строка \texttt{exported-stems:} плюс по одной строке \texttt{stem:} на каждый записанный стем и \texttt{stem-skipped:} на каждую пропущенную дорожку (только CLI/MCP; GUI использует структурированную строку \texttt{module:action=export-stems}...).
 
 \subsection{Во время экспорта: прогресс и отмена}
 
 При запуске экспорта стемов сначала появляется строка: «Экспорт стемов…»; с каждым готовым стемом она обновляется до «Экспорт стемов готово/всего · имя дорожки», так что всегда видно, сколько готово и какая дорожка только что завершилась.
 
-Пока идёт экспорт стемов, кнопка экспорта в панели транспорта превращается на месте в STOP («Отменить экспорт стемов»). Щелчок по ней отменяет экспорт: появляется «Отмена экспорта стемов… (завершённые стемы сохранятся)». Отмена вступает в силу только на следующей контрольной точке; уже полностью записанные стемы сохраняются, в manifest записываются \texttt{cancelled:true} и список недостающих дорожек \texttt{missingTracks}, а итоговая строка гласит: «Экспорт стемов отменён · готово N, отсутствует M · выходной каталог». Если экспорт не выполняется, нажатие остановки сообщает: «Экспорт стемов уже завершён; отменять нечего.»
+Пока идёт экспорт стемов, кнопка экспорта в панели транспорта превращается на месте в STOP («Отменить экспорт стемов»). Щелчок по ней отменяет экспорт: появляется «Отмена экспорта стемов… (завершённые стемы сохранятся)». Отмена вступает в силу только на следующей контрольной точке; уже полностью записанные стемы сохраняются, в manifest записываются \texttt{cancelled:true} и список недостающих дорожек \texttt{missingTracks}, а итоговая строка гласит: «Экспорт стемов отменён · готово N, отсутствует M · существующие файлы не изменены · выходной каталог». Если экспорт не выполняется, нажатие остановки сообщает: «Экспорт стемов уже завершён; отменять нечего.»
 
 Повторный запуск экспорта во время выполняющегося громко отклоняется: «Экспорт стемов уже выполняется. Дождитесь завершения или сначала отмените его.»
 

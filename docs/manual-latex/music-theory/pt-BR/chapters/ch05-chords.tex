@@ -18,7 +18,7 @@ Poetry states the intent; song prolongs the words; the voice follows the song; t
 
 Um acorde não é ``quaisquer notas soando juntas''. É um conjunto de notas construído a partir de uma fundamental em intervalos fixos. O mais comum é a tríade: fundamental, terça e quinta. A terça decide maior ou menor, a quinta decide justa, diminuta ou aumentada, e a fundamental decide a função do acorde na tonalidade.
 
-Para soletrar um acorde, fixe primeiro a fundamental e conte os semitons para cima. A partir de C:
+Para formar um acorde, fixe primeiro a fundamental e conte os semitons para cima. A partir de C:
 
 \[
 \mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
@@ -54,7 +54,7 @@ A tríade diminuta abaixa tanto a terça quanto a quinta; a tríade aumentada el
   \foreach \y/\lab in {0/C4,3/E\flatsym4 (+3),4/E4 (+4),7/G4 (+7)} {
     \node[left,font=\tiny] at (-0.08,\y) {\lab};
   }
-  \foreach \x/\lab in {1.0/major triad,2.5/minor triad} {
+  \foreach \x/\lab in {1.0/tríade maior,2.5/tríade menor} {
     \draw[gray] (\x,-0.3) -- (\x,7.4);
     \node[above=3pt,font=\tiny] at (\x,7.4) {\lab};
   }
@@ -119,9 +119,9 @@ A inversão não muda o conjunto de alturas, apenas o baixo e o voicing. Seu val
     \draw[thick] (8,\y) -- (8.75,\y);
     \node[left=2pt] at (8,\y) {\n};
   }
-  \node[below=4pt,font=\tiny] at (0,-0.5) {bass C};
-  \node[below=4pt,font=\tiny] at (4,-0.5) {bass E};
-  \node[below=4pt,font=\tiny] at (8,-0.5) {bass G};
+  \node[below=4pt,font=\tiny] at (0,-0.5) {baixo C};
+  \node[below=4pt,font=\tiny] at (4,-0.5) {baixo E};
+  \node[below=4pt,font=\tiny] at (8,-0.5) {baixo G};
   \node[above=6pt,font=\tiny] at (0,16.5) {C};
   \node[above=6pt,font=\tiny] at (4,16.5) {C/E};
   \node[above=6pt,font=\tiny] at (8,16.5) {C/G};
@@ -138,8 +138,8 @@ A notação de lead sheet e de jazz usa uma letra de fundamental mais um sufixo 
 \begin{itemize}
   \item \texttt{C} tríade maior; \texttt{Cm} tríade menor; \texttt{Cdim} diminuta; \texttt{Caug} aumentada.
   \item \texttt{C7} sétima de dominante; \texttt{Cmaj7} sétima maior; \texttt{Cm7} sétima menor; \texttt{Cm7\flatsym5} meio-diminuta; \texttt{Cdim7} sétima diminuta.
-  \item A letra após a barra é o baixo, como em \texttt{C/E} ou \texttt{C/G}; ela muda a inversão, não a qualidade do acorde.
-  \item As extensões 9, 11 e 13 seguem a qualidade, como em \texttt{Cm9} ou \texttt{Fm11}; elas empilham mais notas acima da sétima, e seu efeito depende do voicing e do contexto.
+  \item A letra após a barra é o baixo, como em \texttt{C/E} ou \texttt{C/G}; ela muda a inversão, não a qualidade do acorde. É apenas uma noção de notação: a audição não admite baixos com barra.
+  \item As extensões 9, 11 e 13 seguem a qualidade, como em \texttt{Cm9} ou \texttt{Fm11}; elas empilham mais notas acima da sétima, e seu efeito depende do voicing e do contexto. Em um acorde com 13, a 11 é omitida por convenção: C13 soa C E G B\flatsym{} D A.
 \end{itemize}
 
 A análise funcional usa algarismos romanos: em maior, I, ii, iii, IV, V, vi, vii°; o menor tem dois sistemas:
@@ -158,7 +158,7 @@ Três progressões que vale a pena praticar primeiro:
 \begin{itemize}
   \item \textbf{I–V–vi–IV} (C–G–Am–F): um dos loops mais comuns do pop; tônica, dominante, submediante, subdominante, indo do estável ao brilhante e de volta ao suave.
   \item \textbf{ii–V–I} (Dm–G–C): a espinha dorsal do jazz e da harmonia funcional; ii prepara, V cria tensão, I resolve. Em menor, escreve-se normalmente ii°–V–i (notação de jazz: iiø–V–i), sem confundir com o ii–V–I maior.
-  \item \textbf{i–VI–iv–V} (Cm–Ab–Fm–G): uma progressão menor épica/pop; a demonstração da faixa de acordes do Yeban é exatamente desta família (Cm9, AbMaj7, Fm11, G7\sharpsym9, Cm11).
+  \item \textbf{i–VI–iv–V} (Cm–A\flatsym–Fm–G): uma progressão menor épica/pop; a demonstração da faixa de acordes do Yeban é exatamente desta família (Cm9, A\flatsym Maj7, Fm11, G7\sharpsym9, Cm11).
 \end{itemize}
 
 Duas regras governam a ligação: manter as notas comuns quando possível e mover o resto pela menor distância prática. Isso é condução de vozes. De C para Am, o C e o E de C podem ficar em C e E de Am enquanto G se move para A. De C para F, mantenha o C comum, mova E para F e G para A, e mova o baixo de C para F; não faça todas as vozes saltarem ao mesmo tempo.
@@ -178,7 +178,7 @@ O registro grave precisa de cuidado: fundamental e quinta graves podem ancorar a
 
 \screenshot{piano-roll-c-major-triad}{Três notas sustentadas simultâneas (a disposição da tríade de dó maior)}{Três notas sustentadas simultâneas (a disposição da tríade de dó maior)}
 
-\textbf{Nota de escopo:} A limitação ``sem reconhecimento de acordes, sem edição da faixa de acordes e sem ação de soletrar um acorde pelo nome'' aplica-se apenas à GUI do Yeban: a GUI não tem reconhecimento de acordes nem ação que soletre um acorde pelo nome; os cinco blocos da faixa de acordes continuam sendo dados fixos de demonstração, e a audição envia NoteOn/Off ao motor. O analisador de audição continua interpretando o símbolo completo (extensões 9/11/13, \sharpsym9, 6/9 e sus), e a audição faz soar todas as classes de altura do rótulo; não trate o rótulo como dados completos do acorde. No lado MCP, existem recursos de acordes: \texttt{yeban\_propose\_section}, no caminho \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir um acorde a partir das 3--5 classes de altura de um fragmento de material (âncoras \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro da ferramenta \texttt{crates/yeban-mcp/src/tools.rs:990}), e pode gerar uma progressão de acordes a partir da progressão; \texttt{yeban\_edit\_notes} com \texttt{addChord} pode escrever numa chamada as notas do acorde no mesmo ataque (âncora \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}).
+\textbf{Nota de escopo:} A limitação ``sem reconhecimento de acordes, sem edição da faixa de acordes e sem ação de formar um acorde pelo nome'' aplica-se apenas à GUI do Yeban: a GUI não tem reconhecimento de acordes nem ação que forme um acorde pelo nome; os cinco blocos da faixa de acordes continuam sendo dados fixos de demonstração, e a audição envia NoteOn/Off ao motor. O analisador de audição continua interpretando o símbolo completo (extensões 9/11/13, \sharpsym9, 6/9 e sus), e a audição faz soar todas as classes de altura do rótulo; não trate o rótulo como dados completos do acorde. No lado MCP, existem recursos de acordes: \texttt{yeban\_propose\_section}, no caminho \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir um acorde a partir das 3--5 classes de altura de um fragmento de material (âncoras \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro da ferramenta \texttt{crates/yeban-mcp/src/tools.rs:997}), e pode gerar uma progressão de acordes a partir da progressão; \texttt{yeban\_edit\_notes} com \texttt{addChord} pode escrever numa chamada as notas do acorde no mesmo ataque (âncora \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). Se não existir nenhuma faixa MIDI utilizável, a primeira audição cria primeiro uma faixa MIDI e instala um instrumento nela.
 
 \section{Cor de acorde em músicas reais}
 
@@ -218,7 +218,7 @@ O registro grave precisa de cuidado: fundamental e quinta graves podem ancorar a
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
 \toprule
-Seção & Âncora de ajuda no aplicativo & Nota \\
+Seção & Âncora de ajuda & Nota \\
 \midrule
 \endhead
 Acordes e fundamentais & \texttt{music-theory-chord-root} & conceito \\

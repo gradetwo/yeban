@@ -82,9 +82,9 @@ O modo de acompanhamento não tem atalho: o Catch clássico é o padrão e o Scr
 \subsection{Console inferior e painéis}
 
 \begin{description}
-  \item[P / F7] Piano Roll (P apenas troca a aba; F7 abre a console e muda para o Piano Roll); X / F8 console do Mixer; D / F9 rack de dispositivos (D abre a console e muda para o rack; F9 apenas troca a aba); F3 pilha de dispositivos do console.
+  \item[P / F7] Piano Roll (P é um interruptor: se a console mostra o Piano Roll, P a recolhe; senão, abre a console na aba do Piano Roll. F7 abre a console e muda para o Piano Roll); X / F8 console do Mixer (X é um interruptor: se a console mostra o Mixer, X a recolhe; senão, abre a console na aba do Mixer. F8 abre a console e muda para a aba do Mixer); D / F9 rack de dispositivos (ambas abrem a console e mudam para o rack); F3 abre a console na aba da pilha de dispositivos.
   \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9).
-  \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room; tecla direta da camada de interface, não é uma entrada da tabela de política).
+  \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room) e o medidor de loudness (tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[I] Alternar o inspetor esquerdo.
   \item[Cmd/Ctrl+F] Focar o campo de pesquisa do inspetor esquerdo.
   \item[Cmd/Ctrl+Shift+A] Mostrar pistas de automação.
@@ -110,7 +110,7 @@ O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (po
 \clearpage
 \subsection{Teclas comuns (44)}
 
-A tabela enumera, com o critério completo da edição em inglês, as 44 vinculações já implementadas; as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
+A tabela de política tem 86 vinculações já implementadas no total; a tabela enumera 44 delas (as demais estão nas seções de fluxo de trabalho acima); as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{44 teclas comuns adicionadas a este capítulo}\label{tab:ch09-common}\\
@@ -171,7 +171,7 @@ Tecla & Ação \\
 
 \subsection{A exceção do IME}
 
-Na entrada de texto e no modo de composição do IME, todas as teclas, exceto F5/F6, são
+Na entrada de texto e no modo de composição do IME, todas as teclas, incluindo F5/F6, são
 absorvidas pelo método de entrada e não disparam as ações acima — deliberadamente, para que
 digitar não dispare atalhos. A tabela de política tem colunas separadas explicando ``foco
 no canvas'' versus ``entrada de texto + composição do IME''.
@@ -195,9 +195,9 @@ Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar 
 
 \subsection{Volume do metrônomo e níveis da contagem regressiva}
 
-Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout} / \texttt{-up}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:473}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo.
+Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout} / \texttt{-up}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo.
 
-A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:38205-38211}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
+A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
 
 \section{Mapeamento de tópicos de ajuda}
 
@@ -216,6 +216,7 @@ Projetos e edição & \texttt{shortcuts-project-edit} \\
 Arranjar e clips & \texttt{shortcuts-arrange} \\
 Console e painéis & \texttt{shortcuts-panels} \\
 Gravação e outros & \texttt{shortcuts-record-misc} \\
+Teclas comuns (44) & \texttt{shortcuts-policy-table} \\
 Exceção do IME & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}

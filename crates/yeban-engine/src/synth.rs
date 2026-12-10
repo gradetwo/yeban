@@ -3249,14 +3249,14 @@ impl SynthEngine {
             }
             if slot_idx != usize::MAX {
                 let drum_map = drum_slots[slot_idx].map(|(_, params)| params.notes());
-                let track_cc_probe = |controller: u8| {
-                    cc.map_or(0, |bank| bank.value_for(job.track, controller))
-                };
-                let cc_ref: Option<&dyn Fn(u8) -> u8> = if cc.is_some_and(|b| b.is_armed_for(job.track)) {
-                    Some(&track_cc_probe)
-                } else {
-                    None
-                };
+                let track_cc_probe =
+                    |controller: u8| cc.map_or(0, |bank| bank.value_for(job.track, controller));
+                let cc_ref: Option<&dyn Fn(u8) -> u8> =
+                    if cc.is_some_and(|b| b.is_armed_for(job.track)) {
+                        Some(&track_cc_probe)
+                    } else {
+                        None
+                    };
                 // SAFETY: 上文已校验 `slot_indices[..count]` 互不相等且 `< assigned_len <= slots.len()`。
                 let (slot, drum_machine, armed_count) = unsafe {
                     (

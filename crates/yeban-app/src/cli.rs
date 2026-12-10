@@ -322,7 +322,10 @@ pub fn usage_text() -> String {
                            来源标记是 `OpOrigin::MidiInput`; 在导出与 --save-as **之前**执行
                            (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
                            多轨拆分时新建音轨自动连 master (单位增益), 无需手动接线即可出声
-  --import-musicxml <path> 把 MusicXML / .mxl 文件里的音符导入**第一条非 master 音轨**,
+  --import-musicxml <path> 把 MusicXML / .mxl 文件里的音符导入目标轨: 未指定目标时取第一条
+                           **已有 MIDI 摆放**的非主轨并入已有 MIDI 片段, 没有则兜底取第一条
+                           **空的**非主轨新建 “Imported MusicXML” 片段, 只有 master 轨时新建
+                           “MIDI 1” 轨; 非主轨都有片段时响亮拒绝; GUI 导入用当前选中轨;
                            来源标记是 `OpOrigin::Import`; 在导出与 --save-as **之前**执行
                            (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
                            速度/拍号随文件落进工程; 只在**无窗口路径**上执行
@@ -4698,7 +4701,7 @@ fn shortcut_label_for_platform(label: &str) -> String {
 pub fn shortcut_lines() -> Vec<String> {
     let mut lines = vec![
         "# 快捷键策略表 (yeban-app scaffold)".to_owned(),
-        "# 第三列是 [UI-A11Y-002] 的核心: 合成态下所有非 F5/F6 的键都必须被输入法吞掉".to_owned(),
+        "# 第三列是 [UI-A11Y-002] 的核心: 合成态下所有键（含 F5/F6）都必须被输入法吞掉".to_owned(),
         format!(
             "# {UNIMPLEMENTED_MARKER} = 键已绑定、解析得出动作, 但宿主尚无落地实现 (按下被 reject, 不是键坏了)"
         ),

@@ -47,7 +47,8 @@ mod demo_cover_stamp_tests {
     }
 }
 
-pub(super) static NEXT_DROP_MIDI_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+pub(super) static NEXT_DROP_MIDI_JOB: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
 
 thread_local! {
     pub(super) static PENDING_SAVE_ENGINE: std::cell::RefCell<Option<Rc<RefCell<EngineHost>>>> =

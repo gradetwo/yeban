@@ -2,7 +2,7 @@
 
 本仓库 21 个 crate。每个 crate 的说明摘编自其 `Cargo.toml` 的 `description`（行文有删节）；
 入口测试命令从仓库根目录执行。`yeban-app` 的测试编译需 ≥ 8 GB 内存（见 `AGENTS.md` §5）。
-工具链钉在 `1.99.0`（`rust-toolchain.toml`，L1 声学确定性要求 ARCH-DET-001）；最低支持版本（MSRV）为 `1.92`（工作区 `Cargo.toml` 的 `rust-version`，由 slint 1.18.1 决定）。两者不同：前者是开发与 CI 实际使用的工具链版本，后者是代码兼容的最低 Rust 版本。
+工具链钉在 `1.100.1`（`rust-toolchain.toml`，L1 声学确定性要求 ARCH-DET-001）；最低支持版本（MSRV）为 `1.92`（工作区 `Cargo.toml` 的 `rust-version`，由 slint 1.18.1 决定）。两者不同：前者是开发与 CI 实际使用的工具链版本，后者是代码兼容的最低 Rust 版本。
 
 | crate | 说明 | 入口测试命令 |
 | :-- | :-- | :-- |

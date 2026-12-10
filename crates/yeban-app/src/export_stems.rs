@@ -103,8 +103,16 @@ impl ExportStemsReport {
                 self.manifest_path.display(),
             ));
         }
+        // T-FIX-2016300：有通道条忽略时在汇总行补双计数（轨级警告数 / 被忽略设备数），
+        // 与 manifest 的 `stripWarningCount`/`ignoredStripCount`、GUI 回执同一口径。
+        let (strip_tracks, strip_devices) = stems::strip_warning_counts(&self.strip_warnings);
+        let strip_counts = if strip_tracks == 0 {
+            String::new()
+        } else {
+            format!(" stripWarnings={strip_tracks} ignoredStrips={strip_devices}")
+        };
         lines.push(format!(
-            "{RECEIPT_PREFIX} dir={} stems={} skipped={} bytes={} renders={} sampleRate={} bitDepth=32 audioClipsRendered={} audioClipsSkipped={} manifest={} stemIndexRule={}",
+            "{RECEIPT_PREFIX} dir={} stems={} skipped={} bytes={} renders={} sampleRate={} bitDepth=32 audioClipsRendered={} audioClipsSkipped={} manifest={} stemIndexRule={}{strip_counts}",
             self.dir.display(),
             self.stems.len(),
             self.skipped.len(),
@@ -155,6 +163,7 @@ impl ExportStemsReport {
 }
 
 /// 一条通道条忽略警告的文本行（T-FIX-2016253：`lines()` 与 GUI 回执字段共用同一拼装）。
+/// T-FIX-2016300：补机读 `reason`（稳定枚举串）与设备条目计数，四面同源。
 #[must_use]
 pub fn strip_warning_line(warning: &StripWarning) -> String {
     let ignored = warning
@@ -171,12 +180,77 @@ pub fn strip_warning_line(warning: &StripWarning) -> String {
         .collect::<Vec<_>>()
         .join(";");
     format!(
-        "{STRIP_WARNING_PREFIX} track={} trackId={} sourceStrip={}:{} ignoredStrips={}",
+        "{STRIP_WARNING_PREFIX} track={} trackId={} sourceStrip={}:{} reason={} ignoredStrips={} ignoredStripCount={}",
         warning.name,
         warning.track_id.to_canonical_string(),
         warning.source_slot,
         warning.source_device,
-        ignored
+        warning.reason,
+        ignored,
+        warning.ignored_strips.len(),
+    )
+}
+
+/// 通道条忽略的**双计数短摘要**（T-FIX-2016300：toast 只放这一句，整条明细不再塞进
+/// 310px 单行；与常驻状态行、GUI 回执同一计数口径 `stems::strip_warning_counts`）。
+#[must_use]
+pub fn strip_warning_summary(lang: crate::cli::Language, warnings: &[StripWarning]) -> String {
+    let (tracks, devices) = stems::strip_warning_counts(warnings);
+    crate::l9!(lang;
+        format!("通道条忽略 {tracks} 轨 / {devices} 台设备（原因：无离线执行路径）");
+        format!("Channel strip ignored on {tracks} track(s) / {devices} device(s) (reason: no offline strip path)");
+        format!("Bande de canal ignorée : {tracks} piste(s) / {devices} appareil(s) (raison : pas de chemin hors ligne)");
+        format!("Tira de canal ignorada: {tracks} pista(s) / {devices} dispositivo(s) (motivo: sin ruta sin conexión)");
+        format!("Tira de canal ignorada: {tracks} faixa(s) / {devices} dispositivo(s) (motivo: sem caminho offline)");
+        format!("チャンネルストリップを {tracks} トラック / {devices} 台で無視（理由：オフライン実行経路なし）");
+        format!("{tracks}개 트랙 / {devices}대 장치에서 채널 스트립 무시됨 (이유: 오프라인 실행 경로 없음)");
+        format!("Канальная полоса проигнорирована: {tracks} дор. / {devices} устр. (причина: нет офлайн-пути)");
+        format!("Kanalzug ignoriert: {tracks} Spur(en) / {devices} Gerät(e) (Grund: kein Offline-Pfad)")
+    )
+}
+
+/// 被忽略设备的**名字清单**（设备链顺序、按名去重；超过 3 台折成“等 N 台”）。
+/// T-FIX-2016300：2 台以上设备也要能在常驻状态行看到设备名。
+#[must_use]
+fn ignored_device_names(warnings: &[StripWarning]) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for warning in warnings {
+        for strip in &warning.ignored_strips {
+            if !names.contains(&strip.device.as_str()) {
+                names.push(&strip.device);
+            }
+        }
+    }
+    let total = names.len();
+    let head = names.iter().take(3).copied().collect::<Vec<_>>().join("、");
+    if total > 3 {
+        format!("{head} 等 {total} 台")
+    } else {
+        head
+    }
+}
+
+/// 常驻状态行里的通道条忽略后缀（空警告 = 空串；与 [`strip_warning_summary`] 同源）。
+#[must_use]
+pub fn strip_warning_status_clause(
+    lang: crate::cli::Language,
+    warnings: &[StripWarning],
+) -> String {
+    if warnings.is_empty() {
+        return String::new();
+    }
+    let summary = strip_warning_summary(lang, warnings);
+    let names = ignored_device_names(warnings);
+    crate::l9!(lang;
+        format!(" · {summary} · 被忽略设备：{names}");
+        format!(" · {summary} · ignored devices: {names}");
+        format!(" · {summary} · appareils ignorés : {names}");
+        format!(" · {summary} · dispositivos omitidos: {names}");
+        format!(" · {summary} · dispositivos ignorados: {names}");
+        format!(" · {summary} · 無視されたデバイス: {names}");
+        format!(" · {summary} · 무시된 장치: {names}");
+        format!(" · {summary} · проигнорированные устройства: {names}");
+        format!(" · {summary} · ignorierte Geräte: {names}")
     )
 }
 
@@ -195,10 +269,12 @@ pub fn toast_message(report: &ExportStemsReport, dir: &std::path::Path) -> Strin
         ));
     }
     if !report.strip_warnings.is_empty() {
+        // T-FIX-2016300：toast 只放双计数短摘要；逐台明细走「复制详情」与常驻状态行。
+        let (tracks, devices) = stems::strip_warning_counts(&report.strip_warnings);
         clauses.push(crate::trf!(
-            "通道条忽略警告 {} 条，首条：{}",
-            report.strip_warnings.len(),
-            strip_warning_line(&report.strip_warnings[0])
+            "通道条忽略 {} 轨 / {} 台设备（无离线路径）",
+            tracks,
+            devices
         ));
     }
     if clauses.is_empty() {
@@ -208,9 +284,18 @@ pub fn toast_message(report: &ExportStemsReport, dir: &std::path::Path) -> Strin
             report.skipped.len(),
             dir.display(),
         )
+    } else if !report.strip_warnings.is_empty() {
+        // T-FIX-2016300：有通道条忽略时，可见 toast 只放摘要（不再塞路径与逐台明细，
+        // 否则 310/560px 单行必被 elide）；路径、跳过数与逐台参数在常驻状态行、
+        // GUI 回执、manifest 与「复制详情」里。
+        format!(
+            "[导出] {} · 分轨 {} 条",
+            clauses.join("；"),
+            report.stems.len()
+        )
     } else {
         format!(
-            "[导出] 分轨警告：{} 条（{}；跳过 {}）→ {}",
+            "[导出] 分轨完成：{} 条（{}；跳过 {}）→ {}",
             report.stems.len(),
             clauses.join("；"),
             report.skipped.len(),

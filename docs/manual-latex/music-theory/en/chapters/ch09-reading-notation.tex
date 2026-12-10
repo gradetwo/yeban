@@ -1,7 +1,7 @@
 \clearpage
 \chapter{Reading and Writing Notation}
 
-\classquote{读书百遍，而义自见。}{Records of the Three Kingdoms, "Biography of Wang Su"}{Notation becomes fluent through repeated reading at the keyboard, not through memorising symbols once.}[Read a book a hundred times, and its meaning becomes clear of itself.]
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi · Encouraging Learning}{There is no shortcut to reading notation: learn the pitches and durations of one bar each day, and the page slowly turns into movement in your hands. Accuracy first, then speed; translate the page into the piano roll before you try to sight-read.}[Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.]
 
 \label{sec:reading-notation}
 
@@ -125,7 +125,7 @@ None of the three replaces the others: the staff is best for fixed pitch and mul
 
 \section{Translating a score into the piano roll}
 
-Yeban currently has no built-in staff view, but MusicXML import is available: from the command line with \texttt{--import-musicxml <file>} or in the GUI via the File menu, \texttt{Import MusicXML File...}; imported notes land on the first empty non-master track. Without a MusicXML file, reading still happens on paper or in an external score, then you copy pitch, duration, and velocity into the piano roll by hand. The translation order is:
+Yeban currently has no built-in staff view, but MusicXML import is available: from the command line with \texttt{--import-musicxml <file>} or in the GUI via the File menu, \texttt{Import MusicXML File...}; In the GUI the import uses the currently selected track; without an explicit destination, imported notes land on the first non-master track that already has MIDI clips, merging into the existing MIDI clip; with no such track, the fallback takes the first empty non-master track and creates a new “Imported MusicXML” clip; with only the master track present it creates a new “MIDI 1” track; if every non-master track already has clips it reports an error. Without a MusicXML file, reading still happens on paper or in an external score, then you copy pitch, duration, and velocity into the piano roll by hand. The translation order is:
 
 \begin{enumerate}
   \item Read the clef first to fix what each line means; then the key signature to remember which notes are raised or lowered; then the time signature to know beats per bar.

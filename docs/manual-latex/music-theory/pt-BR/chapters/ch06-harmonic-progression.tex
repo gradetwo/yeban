@@ -1,8 +1,8 @@
 \clearpage
 \chapter{Progressão harmônica e função}
 
-\classquote{乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。\\
-Music is the harmony of heaven and earth; ritual is the order of heaven and earth. Because of harmony, all things are transformed; because of order, all things are distinguished.}{The Book of Rites · The Record of Music, “Discourse on Music”}{Uma progressão precisa tanto de ``harmonia'' quanto de ``ordem'': os acordes devem resolver a tensão e também seguir um caminho funcional previsível. Só harmonia deriva; só ordem enrijece. Uma cadência é como uma frase musical ganha seu ponto final.}
+\classquote{声以和乐，律以平声。\\
+Os sons harmonizam a música; os tubos de afinação equilibram os sons.}{Discursos dos Estados, “Discursos de Zhou II”}{A função harmônica é um equilíbrio entre tensão e resolução; uma progressão é ouvida como movimento, não como uma lista de nomes de acordes.}
 
 \label{sec:harmonic-progression}
 
@@ -49,13 +49,13 @@ Função não é o mesmo que grau da escala. Um algarismo romano apenas marca a 
 \begin{minipage}{0.82\linewidth}
 \centering
 \begin{tikzpicture}[font=\small,every node/.style={align=center}]
-  \node (T) at (0,1.7) {\textbf{T}\\ tonic};
-  \node (S) at (-2.1,-1.0) {\textbf{S}\\ subdominant};
-  \node (D) at (2.1,-1.0) {\textbf{D}\\ dominant};
-  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{prepare} (S);
-  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{push} (D);
-  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{resolve} (T);
-  \node[font=\tiny] at (0,-2.0) {stable → leave → tension → home};
+  \node (T) at (0,1.7) {\textbf{T}\\ tônica};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ subdominante};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ dominante};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{preparar} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{empurrar} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{resolver} (T);
+  \node[font=\tiny] at (0,-2.0) {estável → sair → tensão → casa};
 \end{tikzpicture}
 
 Figura 6-1. O ciclo funcional. T estabelece o centro, S afasta e D puxa de volta para T.
@@ -139,10 +139,10 @@ De dó maior para sol maior:
   \draw[->,thick] (c) -- (am);
   \draw[->,thick] (am) -- (d7);
   \draw[->,thick] (d7) -- (g);
-  \node at (0,-1.0) {C major};
-  \node at (8.1,-1.0) {G major};
-  \node[font=\tiny] at (2.7,0.8) {pivot};
-  \node[font=\tiny] at (5.4,0.8) {new dominant};
+  \node at (0,-1.0) {dó maior};
+  \node at (8.1,-1.0) {sol maior};
+  \node[font=\tiny] at (2.7,0.8) {pivô};
+  \node[font=\tiny] at (5.4,0.8) {nova dominante};
 \end{tikzpicture}
 
 Figura 6-2. O caminho de modulação C→G. Am funciona nas duas tonalidades, D7 traz a sensível de sol e G se torna a nova tônica.
@@ -216,9 +216,9 @@ Híbrido & O verso empurra funcionalmente, o refrão repousa em um modo; direç�
 \section{Progressões de acordes em músicas reais}
 
 \begin{itemize}
-  \item \textbf{Adele, ``Someone Like You''} (lá maior): O chorus percorre \textbf{I--V--vi--IV} (A--E--F$\sharp$m--D), equilibrando estabilidade, elevação, dor e liberação em quatro compassos.
+  \item \textbf{Adele, ``Someone Like You''} (lá maior): O refrão percorre \textbf{I--V--vi--IV} (A--E--F$\sharp$m--D), equilibrando estabilidade, elevação, dor e liberação em quatro compassos.
   \item \textbf{Bart Howard, ``Fly Me to the Moon''}: Encadeia uma sequência descendente de quintas (\textbf{vi--ii--V--I}) de modo que cada acorde caia naturalmente no seguinte, como a gravidade.
-  \item \textbf{Jay Chou, ``Common Jasmine Orange'' (七里香)}: Usa um loop principal \textbf{vi-IV-V-I} (Am--F--G--C em dó maior) que impulsiona o chorus de Mandopop e o mantém fluindo sem esforço.
+  \item \textbf{Jay Chou, ``Common Jasmine Orange'' (七里香)}: Usa um loop principal \textbf{vi-IV-V-I} (Am--F--G--C em dó maior) que impulsiona o refrão de Mandopop e o mantém fluindo sem esforço.
 \end{itemize}
 
 \section{Exercícios}

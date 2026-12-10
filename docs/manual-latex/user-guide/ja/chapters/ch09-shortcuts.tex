@@ -80,9 +80,9 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 \subsection{下部コンソールとパネル}
 
 \begin{description}
-  \item[P / F7] ピアノロール（P と F7 はタブだけを切り替える）；X / F8 ミキサーコンソール；D / F9 デバイスラック（D はコンソールを開いてラックに切り替え、F9 はタブだけを切り替える）；F3 コンソール・デバイススタック。
+  \item[P / F7] ピアノロール（P はトグル：ピアノロール表示中なら下コンソールを畳み、そうでなければコンソールを開いてピアノロールタブに切り替える。F7 はコンソールを開いてピアノロールに切り替える）；X / F8 ミキサーコンソール（X はトグル：ミキサー表示中なら下コンソールを畳み、そうでなければコンソールを開いてミキサータブに切り替える。F8 はコンソールを開いてミキサータブに切り替える）；D / F9 デバイスラック（どちらもコンソールを開いてラックに切り替える）；F3 はコンソールを開いてデバイススタックタブに切り替える。
   \item[Alt+S / Shift+Tab] Alt+S デバイススタック（F3 と同じ）；Shift+Tab デバイスラック（F9 と同じ）。
-  \item[F4] 右側のモニタリングコンソール（Control Room）を表示／非表示（界面層直達キー、ポリシー表の項目ではない）。
+  \item[F4] 右側のモニタリングコンソール（Control Room）とラウドネスメーターを表示／非表示（界面層直達キー、ポリシー表の項目ではない）。
   \item[I] 左インスペクターの表示切替。
   \item[Cmd/Ctrl+F] 左インスペクターの検索欄にフォーカスする。
   \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示。
@@ -108,7 +108,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 \clearpage
 \subsection{よく使うキー（44）}
 
-本表は英語版と同じ完全な収録方針で、実装済みの 44 件のキー割り当てをすべて列挙します。本文ですでに説明したキーも参照しやすさのため再掲します。キー名はポリシー表の正規表記を保ち、プラットフォーム別の折り畳み規則は上記と同じです。完全な一覧と実装状況はアプリ内リファレンスが正本です。
+ポリシー表には実装済みのキー割り当てが合計 86 件あります。本表はそのうち 44 件を列挙します（残りは上記のワークフロー各節にあります）。本文ですでに説明したキーも参照しやすさのため再掲します。キー名はポリシー表の正規表記を保ち、プラットフォーム別の折り畳み規則は上記と同じです。完全な一覧と実装状況はアプリ内リファレンスが正本です。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{この章の常用 44 キー}\label{tab:ch09-common}\\
@@ -169,7 +169,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 
 \subsection{IME の例外}
 
-テキスト入力および IME 変換中（コンポジションモード）では、F5／F6 を除くすべてのキーが入力メソッドに
+テキスト入力および IME 変換中（コンポジションモード）では、F5／F6 を含むすべてのキーが入力メソッドに
 吸収され、上記のアクションは発動しない——文字入力中にショートカットが誤爆するのを防ぐための意図的な
 設計である。「キャンバスフォーカス」と「テキスト入力＋IME 変換中」の2列があるのは印刷出力表だけで、アプリ内一覧にはキー・動作・実装状況の3列しかない。
 
@@ -192,9 +192,9 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 
 \subsection{メトロノーム音量とカウントインの段階}
 
-トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout} / \texttt{-up}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{crates/yeban-model/src/project.rs:473}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。
+トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout} / \texttt{-up}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{crates/yeban-model/src/project.rs}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。
 
-カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs:38356}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
+カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
 
 \section{ヘルプトピック対応表}
 
@@ -213,6 +213,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 アレンジとクリップ & \texttt{shortcuts-arrange} \\
 コンソールとパネル & \texttt{shortcuts-panels} \\
 録音とその他 & \texttt{shortcuts-record-misc} \\
+よく使うキー（44） & \texttt{shortcuts-policy-table} \\
 IME の例外 & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}

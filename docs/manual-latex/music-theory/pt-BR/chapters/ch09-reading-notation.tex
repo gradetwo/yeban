@@ -1,8 +1,7 @@
 \clearpage
 \chapter{Leitura e escrita de notação}
 
-\classquote{不积跬步，无以至千里；不积小流，无以成江海。\\
-Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.}{Xunzi · Encouraging Learning}{Não há atalho para ler notação: aprenda as alturas e as durações de um compasso por dia, e a página aos poucos vira movimento em suas mãos. Primeiro a precisão, depois a velocidade; traduza a página para o Piano Roll antes de tentar ler à primeira vista.}
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi · Encouraging Learning}{Não há atalho para ler notação: aprenda as alturas e as durações de um compasso por dia, e a página aos poucos vira movimento em suas mãos. Primeiro a precisão, depois a velocidade; traduza a página para o Piano Roll antes de tentar ler à primeira vista.}[Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.]
 
 \label{sec:reading-notation}
 
@@ -28,10 +27,10 @@ As cinco linhas da clave de fá, de baixo para cima, são G2, B2, D3, F3 e A3; s
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
   \foreach \y in {0,1,2,3,4} {\draw[gray] (0,\y) -- (10,\y);}
   \draw[gray] (0,-1) -- (10,-1);
-  \node[left,font=\tiny] at (0,4) {fifth line};
-  \node[left,font=\tiny] at (0,0) {first line};
-  \node[left,font=\tiny] at (0,-1) {ledger};
-  \node[below,font=\tiny] at (0.3,-1.55) {treble clef};
+  \node[left,font=\tiny] at (0,4) {quinta linha};
+  \node[left,font=\tiny] at (0,0) {primeira linha};
+  \node[left,font=\tiny] at (0,-1) {linha suplementar};
+  \node[below,font=\tiny] at (0.3,-1.55) {clave de sol};
   \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/B4,9.3/2.5/C5} {
     \fill (\x,\y) ellipse (0.10 and 0.07);
     \node[above=1pt,font=\tiny] at (\x,\y) {\n};
@@ -56,13 +55,13 @@ Uma pausa significa ``nenhum som aqui'', com durações correspondentes aos nome
 \begin{minipage}{0.94\linewidth}
 \centering
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
-  \foreach \r/\lab/\w in {0/whole/4,1/half/2,2/quarter/1,3/eighth/0.5} {
+  \foreach \r/\lab/\w in {0/semibreve/4,1/mínima/2,2/semínima/1,3/colcheia/0.5} {
     \draw[fill=gray!10] (0,-\r*0.8) rectangle ++(\w,0.45);
     \node[left,font=\tiny] at (0,-\r*0.8+0.22) {\lab};
-    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} beat(s)};
+    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} tempo(s)};
   }
   \foreach \x in {0,1,2,3,4} {\draw[gray!35] (\x,0.1) -- (\x,-2.5);}
-  \node[below,font=\tiny] at (2,-2.55) {4/4, four beats per bar};
+  \node[below,font=\tiny] at (2,-2.55) {4/4, quatro tempos por compasso};
 \end{tikzpicture}
 
 Figura 9-2. Comprimentos proporcionais de quatro valores comuns em 4/4. O comprimento segue a contagem de batidas, não o tamanho visual da cabeça da nota.
@@ -126,7 +125,7 @@ Nenhuma das três substitui as outras: a pauta é melhor para altura fixa e vár
 
 \section{Traduzindo uma partitura para o Piano Roll}
 
-O Yeban atualmente não tem visualização de pauta embutida, mas a importação de MusicXML está disponível: pela linha de comando com \texttt{--import-musicxml <arquivo>} ou na interface pelo menu Arquivo, \texttt{Importar arquivo MusicXML...}; as notas importadas vão para a primeira faixa vazia que não é a master. Sem um arquivo MusicXML, a leitura ainda acontece no papel ou numa partitura externa, e depois você copia altura, duração e velocidade para o Piano Roll à mão. A ordem da tradução é:
+O Yeban atualmente não tem visualização de pauta embutida, mas a importação de MusicXML está disponível: pela linha de comando com \texttt{--import-musicxml <arquivo>} ou na interface pelo menu Arquivo, \texttt{Importar arquivo MusicXML...}; Na interface, a importação usa a faixa selecionada; sem destino explícito, as notas importadas vão para a primeira faixa não master que já tem clipes MIDI e se fundem ao clipe MIDI existente; se não houver nenhuma, o caminho alternativo toma a primeira faixa não master vazia e cria um novo clipe “Imported MusicXML”; se só existir a faixa master, cria uma faixa nova “MIDI 1”; se todas as faixas não master já tiverem clipes, informa um erro. Sem um arquivo MusicXML, a leitura ainda acontece no papel ou numa partitura externa, e depois você copia altura, duração e velocidade para o Piano Roll à mão. A ordem da tradução é:
 
 \begin{enumerate}
   \item Leia primeiro a clave para fixar o que cada linha significa; depois a armadura de clave, para lembrar quais notas são elevadas ou abaixadas; depois a fórmula de compasso, para saber as batidas por compasso.
@@ -172,7 +171,7 @@ O Yeban atualmente não tem visualização de pauta embutida, mas a importação
 \small
 \begin{tabular}{p{0.28\linewidth}p{0.46\linewidth}p{0.18\linewidth}}
 \toprule
-Seção & Âncora de ajuda no aplicativo & Nota \\
+Seção & Âncora de ajuda & Nota \\
 \midrule
 Pauta e claves & \texttt{music-theory-staff} & Figura 9-1 \\
 Notas e pausas & \texttt{music-theory-staff-note-values} & Tabela 9-1 \\

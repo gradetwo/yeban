@@ -66,15 +66,16 @@ construisez avec \texttt{cargo build --profile release-small -p yeban-app}.
 
 \subsection{Premier lancement et visite guidée}
 
-Au premier lancement, l'application ouvre automatiquement la visite guidée
-(seulement si l'état persistant indique qu'elle doit s'afficher : elle ne se
-rouvrira pas une fois fermée avec « ne plus afficher » ou une fois terminée). La
-visite vous fait découvrir l'interface : page d'accueil, barre de transport, zone
-d'arrangement, rouleau de piano et console de mixage, pour finir par l'inspecteur
-et la bibliothèque de sons. Chaque étape amène l'interface sur la zone qu'elle
-décrit. Pour la revoir ensuite, utilisez Aide $\to$ Visite guidée.
+Au premier lancement, l'application n'ouvre \emph{pas} automatiquement la visite guidée :
+si le sélecteur de démarrage est ouvert, la visite est supprimée, et le refermer ne la fait
+pas revenir ; avec \texttt{--open}, elle est ignorée par conception. Pour la voir, ouvrez-la
+manuellement via Aide $\to$ Visite guidée. La visite présente la page d'accueil, la barre de
+transport, la zone d'arrangement, le rouleau de piano et la console de mixage, pour finir par
+l'inspecteur et la bibliothèque de sons. Sur les sept étapes, seules celles du rouleau de
+piano et du mixage changent l'onglet de la console inférieure ; l'étape de l'inspecteur ne
+l'ouvre que s'il n'est pas déjà visible ; les autres déplacent seulement la carte.
 
-\screenshot{ch01-onboarding-tour}{La carte de la visite guidée affichée automatiquement au premier lancement, arrêtée à l'étape « barre de transport »}
+\screenshot{ch01-onboarding-tour}{La carte ouverte manuellement via Aide $\to$ Visite guidée, arrêtée à l'étape « barre de transport »}
 
 \section{Aperçu de l'interface}
 

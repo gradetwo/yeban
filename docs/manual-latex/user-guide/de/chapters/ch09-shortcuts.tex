@@ -81,9 +81,9 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll i
 \subsection{Untere Konsole und Panels}
 
 \begin{description}
-  \item[P / F7] Piano-Rolle (P wechselt nur den Tab; F7 öffnet die Konsole und wechselt zur Piano-Rolle); X / F8 Mixer-Konsole; D / F9 Geräte-Rack (D öffnet die Konsole und wechselt zum Rack; F9 wechselt nur den Tab); F3 Konsole-Geräte-Stapel.
+  \item[P / F7] Piano-Rolle (P ist ein Schalter: Zeigt die Konsole die Piano-Rolle, klappt P sie ein, sonst öffnet P die Konsole auf dem Piano-Rollen-Tab; F7 öffnet die Konsole und wechselt zur Piano-Rolle); X / F8 Mixer-Konsole (X ist ein Schalter: Zeigt die Konsole den Mixer, klappt X sie ein, sonst öffnet X die Konsole auf dem Mixer-Tab; F8 öffnet die Konsole und wechselt zum Mixer-Tab); D / F9 Geräte-Rack (beide öffnen die Konsole und wechseln zum Rack); F3 öffnet die Konsole auf dem Geräte-Stapel-Tab.
   \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9).
-  \item[F4] Rechte Monitoring-Konsole (Control Room) ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
+  \item[F4] Rechte Monitoring-Konsole (Control Room) und Lautheitsmesser ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[T] Schwebende Funktionshinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[Cmd/Ctrl+F] Suchfeld des linken Inspektors fokussieren.
@@ -110,7 +110,7 @@ Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001
 \clearpage
 \subsection{Häufige Tasten (44)}
 
-Die Tabelle listet nach der vollständigen Konvention der englischen Ausgabe alle 44 implementierten Bindungen auf; bereits im Kapitel genannte Tasten werden zur besseren Nachschlagbarkeit erneut aufgeführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
+Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet 44 davon auf (die übrigen stehen in den Arbeitsablauf-Abschnitten oben); bereits im Kapitel genannte Tasten werden zur besseren Nachschlagbarkeit erneut aufgeführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{44 häufige Tasten, die in dieses Kapitel aufgenommen wurden}\label{tab:ch09-common}\\
@@ -171,7 +171,7 @@ Taste & Aktion \\
 
 \subsection{Die IME-Ausnahme}
 
-Im Texteingabe- und IME-Kompositionsmodus wird jede Taste außer F5/F6 von der
+Im Texteingabe- und IME-Kompositionsmodus wird jede Taste einschließlich F5/F6 von der
 Eingabemethode verschluckt und löst die obigen Aktionen nicht aus — absichtlich, damit Tippen keine
 Kurzbefehle auslöst. Die Richtlinientabelle hat getrennte Spalten, die „Canvas-Fokus“
 gegen „Texteingabe + IME-Komposition“ erklären.
@@ -195,9 +195,9 @@ Bei Texteingabe ohne IME-Komposition löst Cmd/Ctrl+Shift+S weiterhin „Speiche
 
 \subsection{Metronom-Lautstärke und Count-in-Stufen}
 
-Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: \texttt{-} links, die Anzeige in der Mitte, \texttt{+} rechts (Barrierefreiheits-IDs \texttt{transport-metronome-volume} samt \texttt{-down} / \texttt{-readout} / \texttt{-up}). Die Anzeige reicht von \textbf{0--100} (Prozent), Standard \textbf{100}; jeder Druck verschiebt um $\pm$5, der Host klemmt Ausreißer noch einmal. Die Lautstärke ist nur ein Projektfeld (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:473}); Änderungen laufen über dieselbe \texttt{Op::SetTransportConfig}-Konstruktionsstelle und sind damit \textbf{rückgängig machbar und im Projekt gespeichert}. Sie tauscht keine Engine und stoppt den Transport nicht — der Engine-Snapshot multipliziert den Prozentwert in den Metronom-Plan.
+Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: \texttt{-} links, die Anzeige in der Mitte, \texttt{+} rechts (Barrierefreiheits-IDs \texttt{transport-metronome-volume} samt \texttt{-down} / \texttt{-readout} / \texttt{-up}). Die Anzeige reicht von \textbf{0--100} (Prozent), Standard \textbf{100}; jeder Druck verschiebt um $\pm$5, der Host klemmt Ausreißer noch einmal. Die Lautstärke ist nur ein Projektfeld (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); Änderungen laufen über dieselbe \texttt{Op::SetTransportConfig}-Konstruktionsstelle und sind damit \textbf{rückgängig machbar und im Projekt gespeichert}. Sie tauscht keine Engine und stoppt den Transport nicht — der Engine-Snapshot multipliziert den Prozentwert in den Metronom-Plan.
 
-Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host.rs:37502-37508}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
+Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
 
 \section{Zuordnung zu Hilfethemen}
 
@@ -216,6 +216,7 @@ Projekte und Bearbeiten & \texttt{shortcuts-project-edit} \\
 Arrangieren und Clips & \texttt{shortcuts-arrange} \\
 Konsole und Panels & \texttt{shortcuts-panels} \\
 Aufnahme und Sonstiges & \texttt{shortcuts-record-misc} \\
+Häufige Tasten (44) & \texttt{shortcuts-policy-table} \\
 IME-Ausnahme & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}

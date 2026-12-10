@@ -147,8 +147,7 @@ produces the same names:
         track count (a project with 10,000 tracks or more uses 5 digits).
   \item \textbf{Gaps are normal}: tracks filtered out by \texttt{trackIds} or skipped
         do not renumber the rest, so file numbers can be non-consecutive
-        (\texttt{0001}, \texttt{0003}, \ldots). The receipt and the manifest report
-        the missing numbers as \texttt{stemIndexGaps}; a gap is not a missing file.
+        (\texttt{0001}, \texttt{0003}, \ldots). The missing numbers are spelled three ways: a \texttt{stem-index-gaps:} line in the text receipt, a \texttt{stem\_index\_gaps} field in the GUI receipt, and the \texttt{stemIndexGaps} key in the manifest and MCP; a gap is not a missing file.
   \item \textbf{Cleaning}: track names keep Unicode letters and digits plus
         \texttt{.}, \texttt{\_} and \texttt{-}; every other character becomes
         \texttt{\_} one by one. Leading and trailing \texttt{.} and \texttt{\_}
@@ -232,7 +231,7 @@ a stem was skipped, the message should downgrade to a warning rather than still 
 merely ``stems complete''. When you see ``complete'', cross-checking the clip counts
 in the receipt is a good habit. Each \texttt{stem:} line in the receipt also carries \texttt{path=}, \texttt{fileName=} and \texttt{bytes=}, so you can check the files on disk without opening the manifest; the manifest additionally holds each stem's \texttt{sha256} and the total \texttt{bytesTotal} — the two records complement each other.
 
-The persistent GUI receipt is \textbf{one} structured line \texttt{module:action=export-stems:outcome=ok:...} carrying \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} and \texttt{stem\_index\_rule} (optionally \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). It names no track individually: the per-track \texttt{skippedTracks} list exists only in MCP/CLI receipts, the GUI reports counts only.
+The persistent GUI receipt is \textbf{one} structured line \texttt{module:action=export-stems:outcome=ok:...} carrying \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} and \texttt{stem\_index\_rule} (optionally \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; with warnings, also \texttt{durability\_warnings} and \texttt{durability\_warning}, \texttt{strip\_warnings} and \texttt{strip\_warning}). A durability warning shows on three surfaces: one \texttt{committed=true durability=warning} line in the text receipt, the \texttt{durability\_warnings} and \texttt{durability\_warning} fields in the GUI receipt, and the \texttt{durabilityWarnings} key in the manifest and MCP. With no warnings it names no track individually: the per-track \texttt{skippedTracks} list exists only in MCP/CLI receipts, the GUI reports counts only; with a \texttt{stripWarning}, the GUI receipt's \texttt{strip\_warning} names the first warned track's name and \texttt{trackId}.
 
 \begin{figure}[htbp]
 \centering
@@ -249,13 +248,13 @@ The persistent GUI receipt is \textbf{one} structured line \texttt{module:action
 \end{figure}
 
 The CLI can export stems too: \texttt{yeban-app --open X.yeban --export-stems stems/};
-no window and no MCP session. Its receipt is the \texttt{exported-stems:} line plus one \texttt{stem:} and one \texttt{stem-skipped:} line per track (CLI/MCP only; the GUI uses the structured \texttt{module:action=export-stems}... line).
+no window and no MCP session. Its receipt is the \texttt{exported-stems:} line plus one \texttt{stem:} line per written stem and one \texttt{stem-skipped:} line per skipped track (CLI/MCP only; the GUI uses the structured \texttt{module:action=export-stems}... line).
 
 \subsection{While exporting: progress and cancel}
 
 When a stem export starts, one line appears first: ``Exporting stems…''; as each stem finishes, the line refreshes to ``Exporting stems done/total · track name'', so you always see how many are done and which track just finished.
 
-While a stem export is running, the export button in the transport bar turns into STOP (``Cancel stem export''). Clicking it cancels: ``Cancelling stem export… (finished stems will be kept)'' appears. Cancelling only takes effect at the next checkpoint; stems already written in full are kept, the manifest records \texttt{cancelled:true} and the missing-track list \texttt{missingTracks}, and the final line reads ``Stem export cancelled · N completed, M missing · output directory''. If no export is running, pressing stop reports ``The stem export has already ended; there is nothing to cancel.''
+While a stem export is running, the export button in the transport bar turns into STOP (``Cancel stem export''). Clicking it cancels: ``Cancelling stem export… (finished stems will be kept)'' appears. Cancelling only takes effect at the next checkpoint; stems already written in full are kept, the manifest records \texttt{cancelled:true} and the missing-track list \texttt{missingTracks}, and the final line reads ``Stem export cancelled · N completed, M missing · existing files unchanged · output directory''. If no export is running, pressing stop reports ``The stem export has already ended; there is nothing to cancel.''
 
 Triggering another export while one is in progress is loudly refused: ``A stem export is already in progress. Wait for it to finish or cancel it first.''
 

@@ -4781,3 +4781,6 @@ msgstr "Oberfläche wird vorbereitet… {}%"
 
 msgid "通道条忽略警告 {} 条，首条：{}"
 msgstr "Warnungen zu ignorierten Kanalzügen: {}, erste: {}"
+
+msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
+msgstr "Kanalzug ignoriert: {} Spur(en) / {} Gerät(e) (Grund: kein Offline-Pfad)"

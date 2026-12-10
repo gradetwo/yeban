@@ -17,6 +17,32 @@ Una mezcla debe satisfacer tres cosas a la vez:
 
 «Suena bien» es un juicio estético. «Inteligible, equilibrada, controlada» son objetivos de ingeniería que pueden comprobarse uno por uno. Satisface primero estos últimos y después discute el estilo.
 
+\subsection{Vocentrismo: deja que la voz se afirme primero}
+
+Las tres ideas de las dos subsecciones de este capítulo y del Capítulo 5 vienen del teórico francés del sonido Michel Chion, en \emph{Audio-Vision: Sound on Screen} (1994, prólogo de Walter Murch), reescritas aquí en el lenguaje de mezcla de Yeban, no citadas. La primera es el vocentrismo: en una canción con letra, el nivel y la inteligibilidad de la voz van primero y todo lo demás retrocede; no es que la voz sea siempre lo más fuerte, sino que cuando voz y acompañamiento pelean por la misma banda, el acompañamiento cede.
+
+El enmascaramiento es físico: los formantes, las consonantes y la energía que lleva la inteligibilidad de la voz viven sobre todo en 300 Hz--3 kHz, donde guitarras, teclados y cajas también ponen su energía; cuando ambos suenan a la vez, la voz se emborrona primero. Prueba tres maneras de ceder, en este orden:
+
+\begin{itemize}
+  \item \term{Recorte de EQ}: corta con precisión en el acompañamiento donde la voz es más fuerte (normalmente 2--4 kHz, primero 2--3 dB hacia abajo) en vez de empujar la voz otros 2--3 dB hacia arriba; deja que la voz aparezca, no que grite por encima.
+  \item \term{Ducking por sidechain}: deja que la voz comande un compresor sidechain en el bus de acompañamiento, para que el apoyo caiga 1--2 dB mientras la voz canta y vuelva cuando para; es más útil en las juntas antes de un estribillo y entre frases.
+  \item \term{Automatización}: baja el fader del acompañamiento 1--3 dB solo en las líneas de letra densas, y súbelo de nuevo en cuanto termina la línea; no claves el acompañamiento durante toda la canción, o la dinámica se va con él.
+\end{itemize}
+
+La prueba es una sola frase: cada línea de letra debe estar clara sin esfuerzo. Si una línea exige forzar el oído, corta primero el acompañamiento y toca la voz después; el detalle del acompañamiento cede ante la inteligibilidad de la voz. En pasajes sin voz, esta regla no se aplica: juzga por los tres objetivos del inicio de este capítulo (inteligible, equilibrada, controlada).
+
+\subsection{Tres escuchas: una autocomprobación de mezcla}
+
+La segunda idea son tres maneras de escuchar. Escucha el mismo pasaje tres veces, una pregunta por pasada, y no mezcles las pasadas:
+
+\begin{itemize}
+  \item \term{Escucha causal}: ¿está clara la fuente de cada sonido? ¿La caja suena a caja, el bajo a bajo, la voz a voz, o todo se emborrona en una sola masa? Si las fuentes se emborronan, revisa primero el enmascaramiento de EQ y el solapamiento de panorama.
+  \item \term{Escucha semántica}: ¿se entiende la letra? ¿Puede seguirse el sentido de cada línea sin la hoja de la letra? Si no, revisa los tres movimientos de cesión vocal (recorte de EQ, ducking por sidechain, automatización).
+  \item \term{Escucha reducida}: escucha solo el timbre y el equilibrio de frecuencias, y olvida fuentes y letra. ¿Los graves están firmes? ¿Los medios están bloqueados? ¿Los agudos son ásperos? Cuando las palabras son solo «fangoso», «emborronado» o «áspero», corrige EQ y dinámica; no pienses de quién es el sonido.
+\end{itemize}
+
+Cada pasada registra solo su tipo de problema y de corrección: los problemas causales cambian panorama y EQ, los semánticos cambian la cesión vocal, los reducidos cambian EQ y dinámica. La autocomprobación solo termina cuando las tres pasadas aprueban.
+
 \section{La ruta de señal de Yeban}
 
 En Yeban, cada pista pasa por su propia cadena de dispositivos, luego por su fader y su panorama, y después entra en un bus auxiliar o en el bus maestro. El bus maestro envía la señal final a la sala de control. El orden de la cadena de dispositivos es el orden del flujo de señal: primero el instrumento y después los efectos.
@@ -92,6 +118,7 @@ Cada paso resuelve una clase de problema. Si un paso empeora las cosas, deshazlo
   \item Toma una sección de 8 compases y sigue el orden «balance preliminar $\to$ estructura de ganancia $\to$ EQ $\to$ dinámica $\to$ espacio $\to$ automatización $\to$ acabado de bus»; anota una decisión por paso.
   \item Usa la misma pista de referencia en la sala de control en normal, DIM, MONO y SIDE; escribe al menos tres diferencias. No juzgues tu nivel por la sonoridad de la referencia.
   \item Pon el orden de siete pasos en una nota del proyecto; si se omitió un paso, escribe por qué. No lo dejes en blanco.
+  \item Ejercicio de las tres escuchas: toma una de tus mezclas y escucha la mezcla completa tres veces —causal, semántica, reducida— anotando un problema y una corrección por pasada; no uses solo, mute ni bypass durante esas pasadas. Solo después de que una pasada localice un problema, usa solo, mute o bypass pista por pista para investigar: solo para confirmar fuentes, mute en el acompañamiento para confirmar la letra, bypass en los efectos para comparar el sonido seco y el equilibrio de frecuencias.
 \end{enumerate}
 \end{exercise}
 

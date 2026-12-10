@@ -447,7 +447,10 @@ pub(super) fn track_id_at(ui: &MainWindow, index: i32) -> Option<String> {
 }
 
 /// 行高视图态变了之后的**轻量几何重投影**（跳过音符/片段/设备/SVG/文件系统，120Hz 拖拽与纵向缩放零卡顿）。
-pub(super) fn apply_row_geometry_fast(ui: &MainWindow, geom: &crate::bridge::RowGeometryProjection) {
+pub(super) fn apply_row_geometry_fast(
+    ui: &MainWindow,
+    geom: &crate::bridge::RowGeometryProjection,
+) {
     write_slice_if_changed(ui.get_track_ys(), &geom.track_ys, |model| {
         ui.set_track_ys(model)
     });
@@ -2436,9 +2439,14 @@ pub(super) fn apply_recovery_scan_outcome(
     outcome.complete
 }
 
-pub(super) static RECOVERY_SCAN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(super) static RECOVERY_SCAN_GEN: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 
-pub(super) fn spawn_recovery_scan(ui: &MainWindow, project_path: &std::path::Path, log_retarget: bool) {
+pub(super) fn spawn_recovery_scan(
+    ui: &MainWindow,
+    project_path: &std::path::Path,
+    log_retarget: bool,
+) {
     let generation = RECOVERY_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let path_owned = project_path.to_path_buf();
     let language = current_language();
@@ -3411,13 +3419,20 @@ pub(super) struct MixerTrackState {
 }
 
 /// **开始**一次混音手势：把记录写进宿主，最后写"进行中"标志。
-pub(super) fn begin_mixer_gesture(ui: &MainWindow, gesture: &Rc<RefCell<MixerGesture>>, next: MixerGesture) {
+pub(super) fn begin_mixer_gesture(
+    ui: &MainWindow,
+    gesture: &Rc<RefCell<MixerGesture>>,
+    next: MixerGesture,
+) {
     *gesture.borrow_mut() = next;
     ui.set_mixer_drag_active(true);
 }
 
 /// **一次混音手势的收尾**（松开 / 指针离开窗口 / `Escape` 三条路径的唯一落点）。
-pub(super) fn end_mixer_gesture(ui: &MainWindow, gesture: &Rc<RefCell<MixerGesture>>) -> MixerGesture {
+pub(super) fn end_mixer_gesture(
+    ui: &MainWindow,
+    gesture: &Rc<RefCell<MixerGesture>>,
+) -> MixerGesture {
     if !ui.get_mixer_drag_active() {
         *gesture.borrow_mut() = MixerGesture::Idle;
         return MixerGesture::Idle;
@@ -4741,8 +4756,10 @@ pub(super) fn live_audio_device_status_line(engine: &Rc<RefCell<EngineHost>>) ->
 
 /// 后台线程枚举的音频设备与采样率快照（避免 OS `cpal` 枚举阻塞 UI 线程 100–800 ms）。
 pub(super) struct AudioPanelEnumSnapshot {
-    pub(super) output_result: Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
-    pub(super) input_result: Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
+    pub(super) output_result:
+        Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
+    pub(super) input_result:
+        Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
     pub(super) supported_rates: Vec<u32>,
 }
 
@@ -4784,7 +4801,9 @@ pub(super) struct AudioPanelState {
 }
 
 /// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
-pub(super) fn degraded_device_pairs(devices: &[yeban_engine::device::DeviceInfo]) -> Vec<(&str, &str)> {
+pub(super) fn degraded_device_pairs(
+    devices: &[yeban_engine::device::DeviceInfo],
+) -> Vec<(&str, &str)> {
     devices
         .iter()
         .filter_map(|device| {
@@ -5436,7 +5455,8 @@ pub fn input_monitor_probe_open_count() -> u32 {
 }
 
 /// 打开本机输入设备作为常驻电平表的源。与录音/面板测试流同一个
-pub(super) fn open_input_monitor_probe() -> Result<Box<dyn crate::record_wav::InputSource + Send>, String> {
+pub(super) fn open_input_monitor_probe()
+-> Result<Box<dyn crate::record_wav::InputSource + Send>, String> {
     let stored = crate::settings::load();
     let factory = crate::record_device::DeviceInputFactory::with_device_name(
         stored.audio_input_device.clone(),
@@ -5452,7 +5472,9 @@ thread_local! {
     pub(super) static INPUT_MONITOR_SCRATCH: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
 }
 
-pub(super) fn read_input_monitor_peak(source: &mut (dyn crate::record_wav::InputSource + Send)) -> f32 {
+pub(super) fn read_input_monitor_peak(
+    source: &mut (dyn crate::record_wav::InputSource + Send),
+) -> f32 {
     let channels = usize::from(source.channels().max(1));
     INPUT_MONITOR_SCRATCH.with(|scratch| {
         let mut buffer = scratch.borrow_mut();
@@ -6774,7 +6796,11 @@ pub(super) fn solo_safe_index_from_ui_id(id: i32) -> Option<i32> {
 }
 
 /// 轨道头「SS」独奏安全开关（T-FIX-2005645 / 审计 201 F2）。
-pub(super) fn wire_track_solo_safe(ui: &MainWindow, port: &Rc<UndoPort>, weak: &slint::Weak<MainWindow>) {
+pub(super) fn wire_track_solo_safe(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    weak: &slint::Weak<MainWindow>,
+) {
     let weak = weak.clone();
     let port = Rc::clone(port);
     ui.on_track_solo_safe_toggle(move |id: i32| {
@@ -6899,7 +6925,8 @@ pub(super) struct SampleLibraryDownloadState {
 #[derive(Default)]
 pub(super) struct SampleLibraryDownloadSlot {
     pub(super) in_flight: bool,
-    pub(super) outcome: Option<Result<crate::samples::DownloadOutcome, crate::samples::DownloadError>>,
+    pub(super) outcome:
+        Option<Result<crate::samples::DownloadOutcome, crate::samples::DownloadError>>,
     /// 最新一条阶段进度（`T-FIX-554`）；UI 线程排空后写进状态行。
     pub(super) progress: Option<String>,
     /// 当前下载的取消把手。
@@ -7079,7 +7106,9 @@ impl InstrumentProbeState {
     }
 
     /// 取走"请求 ＋ 结果"这一对（没有结果 / 没开始过 ⇒ `None`）。
-    pub(super) fn take(&self) -> Option<(InstrumentProbeRequest, crate::bridge::InstrumentSampleProbe)> {
+    pub(super) fn take(
+        &self,
+    ) -> Option<(InstrumentProbeRequest, crate::bridge::InstrumentSampleProbe)> {
         let mut slot = self
             .slot
             .lock()
@@ -7183,4 +7212,3 @@ pub fn apply_pending_instrument_probe(
     }
     true
 }
-

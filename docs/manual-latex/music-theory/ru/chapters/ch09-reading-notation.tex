@@ -1,8 +1,7 @@
 \clearpage
 \chapter{Чтение и запись нотации}
 
-\classquote{不积跬步，无以至千里；不积小流，无以成江海。\\
-Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.}{Xunzi · Encouraging Learning}{В чтении нотации нет короткого пути: каждый день разбирайте высоты и длительности одного такта, и страница постепенно станет движением в ваших руках. Сначала точность, потом скорость; переведите страницу в пиано-ролл, прежде чем пытаться читать с листа.}
+\classquote{不积跬步，无以至千里；不积小流，无以成江海。}{Xunzi · Encouraging Learning}{В чтении нотации нет короткого пути: каждый день разбирайте высоты и длительности одного такта, и страница постепенно станет движением в ваших руках. Сначала точность, потом скорость; переведите страницу в пиано-ролл, прежде чем пытаться читать с листа.}[Without accumulating single steps, one cannot reach a thousand li; without accumulating small streams, one cannot form rivers and seas.]
 
 \label{sec:reading-notation}
 
@@ -28,10 +27,10 @@ Without accumulating single steps, one cannot reach a thousand li; without accum
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
   \foreach \y in {0,1,2,3,4} {\draw[gray] (0,\y) -- (10,\y);}
   \draw[gray] (0,-1) -- (10,-1);
-  \node[left,font=\tiny] at (0,4) {fifth line};
-  \node[left,font=\tiny] at (0,0) {first line};
-  \node[left,font=\tiny] at (0,-1) {ledger};
-  \node[below,font=\tiny] at (0.3,-1.55) {treble clef};
+  \node[left,font=\tiny] at (0,4) {пятая линия};
+  \node[left,font=\tiny] at (0,0) {первая линия};
+  \node[left,font=\tiny] at (0,-1) {добавочная линия};
+  \node[below,font=\tiny] at (0.3,-1.55) {скрипичный ключ};
   \foreach \x/\y/\n in {1.2/-1/C4,2.4/-0.5/D4,3.6/0/E4,4.8/0.5/F4,6.0/1/G4,7.2/1.5/A4,8.4/2/B4,9.3/2.5/C5} {
     \fill (\x,\y) ellipse (0.10 and 0.07);
     \node[above=1pt,font=\tiny] at (\x,\y) {\n};
@@ -56,13 +55,13 @@ Without accumulating single steps, one cannot reach a thousand li; without accum
 \begin{minipage}{0.94\linewidth}
 \centering
 \begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
-  \foreach \r/\lab/\w in {0/whole/4,1/half/2,2/quarter/1,3/eighth/0.5} {
+  \foreach \r/\lab/\w in {0/целая/4,1/половинная/2,2/четвертная/1,3/восьмая/0.5} {
     \draw[fill=gray!10] (0,-\r*0.8) rectangle ++(\w,0.45);
     \node[left,font=\tiny] at (0,-\r*0.8+0.22) {\lab};
-    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} beat(s)};
+    \node[right,font=\tiny] at (\w,-\r*0.8+0.22) {\w{} доли};
   }
   \foreach \x in {0,1,2,3,4} {\draw[gray!35] (\x,0.1) -- (\x,-2.5);}
-  \node[below,font=\tiny] at (2,-2.55) {4/4, four beats per bar};
+  \node[below,font=\tiny] at (2,-2.55) {4/4, четыре доли в такте};
 \end{tikzpicture}
 
 Рисунок 9-2: пропорциональные длины четырёх обычных значений в 4/4. Длина следует количеству долей, а не визуальному размеру головки ноты.
@@ -126,7 +125,7 @@ TAB (гитарная табулатура) использует струны и
 
 \section{Перевод партитуры в пиано-ролл}
 
-В Yeban сейчас нет встроенного вида нотоносца, но импорт MusicXML доступен: из командной строки с помощью \texttt{--import-musicxml <файл>} или в интерфейсе через меню «Файл», \texttt{Импортировать файл MusicXML...}; импортированные ноты попадают на первую пустую дорожку, не являющуюся мастер-дорожкой. Без файла MusicXML чтение по-прежнему происходит на бумаге или во внешней партитуре, затем вы вручную переносите высоту тона, длительность и velocity в пиано-ролл. Порядок перевода:
+В Yeban сейчас нет встроенного вида нотоносца, но импорт MusicXML доступен: из командной строки с помощью \texttt{--import-musicxml <файл>} или в интерфейсе через меню «Файл», \texttt{Импортировать файл MusicXML...}; В интерфейсе импорт использует выбранную дорожку; без явного назначения импортированные ноты попадают на первую не мастер-дорожку, на которой уже есть MIDI-клипы, и объединяются с существующим MIDI-клипом; если такой дорожки нет, запасной путь берёт первую пустую не мастер-дорожку и создаёт новый клип «Imported MusicXML»; если есть только мастер-дорожка, создаётся новая дорожка «MIDI 1»; если на всех не мастер-дорожках уже есть клипы, выдаётся ошибка. Без файла MusicXML чтение по-прежнему происходит на бумаге или во внешней партитуре, затем вы вручную переносите высоту тона, длительность и velocity в пиано-ролл. Порядок перевода:
 
 \begin{enumerate}
   \item Сначала прочитайте ключ, чтобы определить значение каждой линейки; затем ключевые знаки, чтобы помнить, какие ноты повышены или понижены; затем размер, чтобы знать количество долей в такте.
@@ -172,7 +171,7 @@ TAB (гитарная табулатура) использует струны и
 \small
 \begin{tabular}{p{0.28\linewidth}p{0.46\linewidth}p{0.18\linewidth}}
 \toprule
-Раздел & Якорь справки в приложении & Примечание \\
+Раздел & Якорь справки & Примечание \\
 \midrule
 Нотоносец и ключи & \texttt{music-theory-staff} & Рисунок 9-1 \\
 Ноты и паузы & \texttt{music-theory-staff-note-values} & Таблица 9-1 \\

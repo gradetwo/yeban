@@ -1,8 +1,8 @@
 \clearpage
 \chapter{Progresión armónica y función}
 
-\classquote{乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。\\
-Music is the harmony of heaven and earth; ritual is the order of heaven and earth. Because of harmony, all things are transformed; because of order, all things are distinguished.}{The Book of Rites · The Record of Music, “Discourse on Music”}{«Una progresión necesita “armonía” y “orden”: los acordes deben resolver la tensión, y también deben seguir un camino funcional predecible. Solo armonía, deriva; solo orden, rigidez. Una cadencia es como el punto final de una frase musical.»}
+\classquote{声以和乐，律以平声。\\
+Los sonidos armonizan la música; los tubos de afinación equilibran los sonidos.}{Discursos de los Estados, “Discursos de Zhou II”}{La función armónica es un equilibrio entre tensión y resolución; una progresión se escucha como movimiento, no como una lista de nombres de acordes.}
 
 \label{sec:harmonic-progression}
 
@@ -49,13 +49,13 @@ La función no es lo mismo que un grado de la escala. Un número romano solo mar
 \begin{minipage}{0.82\linewidth}
 \centering
 \begin{tikzpicture}[font=\small,every node/.style={align=center}]
-  \node (T) at (0,1.7) {\textbf{T}\\ tonic};
-  \node (S) at (-2.1,-1.0) {\textbf{S}\\ subdominant};
-  \node (D) at (2.1,-1.0) {\textbf{D}\\ dominant};
-  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{prepare} (S);
-  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{push} (D);
-  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{resolve} (T);
-  \node[font=\tiny] at (0,-2.0) {stable → leave → tension → home};
+  \node (T) at (0,1.7) {\textbf{T}\\ tónica};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ subdominante};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ dominante};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{preparar} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{empujar} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{resolver} (T);
+  \node[font=\tiny] at (0,-2.0) {estable → salir → tensión → casa};
 \end{tikzpicture}
 
 Figura 6-1. El ciclo funcional. T establece el centro, S se aleja, y D tira de vuelta a T.
@@ -139,10 +139,10 @@ De do mayor a sol mayor:
   \draw[->,thick] (c) -- (am);
   \draw[->,thick] (am) -- (d7);
   \draw[->,thick] (d7) -- (g);
-  \node at (0,-1.0) {C major};
-  \node at (8.1,-1.0) {G major};
-  \node[font=\tiny] at (2.7,0.8) {pivot};
-  \node[font=\tiny] at (5.4,0.8) {new dominant};
+  \node at (0,-1.0) {do mayor};
+  \node at (8.1,-1.0) {sol mayor};
+  \node[font=\tiny] at (2.7,0.8) {pivote};
+  \node[font=\tiny] at (5.4,0.8) {nueva dominante};
 \end{tikzpicture}
 
 Figura 6-2. El camino de modulación de do a sol. Am funciona en ambas tonalidades, D7 saca a la luz la nota sensible de sol, y G se convierte en la nueva tónica.

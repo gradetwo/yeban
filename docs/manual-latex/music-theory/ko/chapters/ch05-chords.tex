@@ -18,7 +18,7 @@
 
 화음은 “아무 음이나 함께 울리는 것”이 아니다. 근음에서 정해진 음정으로 쌓은 음의 집합이다. 가장 흔한 것은 삼화음으로, 근음, 3음, 5음으로 이루어진다. 3음이 장/단을, 5음이 완전/감/증을 결정하고, 근음이 조성 안에서 화음의 기능을 결정한다.
 
-화음을 철자로 쓰려면 근음을 먼저 정하고 위로 반음을 세어 올라간다. C에서:
+화음을 구성하려면 근음을 먼저 정하고 위로 반음을 세어 올라간다. C에서:
 
 \[
 \mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
@@ -138,15 +138,15 @@ C--E는 장3도(4반음), E--G는 단3도(3반음)이므로 C--E--G는 장삼화
 \begin{itemize}
   \item \texttt{C} 장삼화음; \texttt{Cm} 단삼화음; \texttt{Cdim} 감삼화음; \texttt{Caug} 증삼화음.
   \item \texttt{C7} 속7화음; \texttt{Cmaj7} 장7화음; \texttt{Cm7} 단7화음; \texttt{Cm7♭5} 반감7화음; \texttt{Cdim7} 감7화음.
-  \item 슬래시 뒤의 문자는 베이스다. \texttt{C/E}나 \texttt{C/G}처럼 쓰며, 화음 성질이 아니라 전위를 바꾼다.
-  \item 9, 11, 13 확장은 성질 뒤에 붙인다. \texttt{Cm9}나 \texttt{Fm11}처럼 쓰며, 7음 위에 음을 더 쌓는다. 효과는 배열과 문맥에 달려 있다.
+  \item 슬래시 뒤의 문자는 베이스다. \texttt{C/E}나 \texttt{C/G}처럼 쓰며, 화음 성질이 아니라 전위를 바꾼다. 이것은 표기상의 개념일 뿐이다. 시청은 슬래시 베이스를 지원하지 않는다.
+  \item 9, 11, 13 확장은 성질 뒤에 붙인다. \texttt{Cm9}나 \texttt{Fm11}처럼 쓰며, 7음 위에 음을 더 쌓는다. 효과는 배열과 문맥에 달려 있다. 13이 있는 화음에서는 관례상 11음을 생략한다. C13은 C E G B♭ D A로 울린다.
 \end{itemize}
 
 기능 분석은 로마 숫자를 쓴다. 장조에서는 I, ii, iii, IV, V, vi, vii°; 단조는 두 체계로 나뉜다:
 \begin{center}
 \begin{tabular}{ll}
-자연 단음계 & i, ii°, III, iv, v, VI, VII(VII은 \flatsym VII, C 단조에서는 B\flatsym)\\
-화성 단음계 & i, ii°, III+, iv, V, VI, vii°(V는 장삼화음, vii°는 감삼화음)\\
+자연 단음계 & i, ii°, III, iv, v, VI, VII (VII은 \flatsym VII, C 단조에서는 B\flatsym)\\
+화성 단음계 & i, ii°, III+, iv, V, VI, vii° (V는 장삼화음, vii°는 감삼화음)\\
 \end{tabular}
 \end{center}
 C 장조에서 I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim이다. 로마 숫자는 화음이 으뜸, 속, 하속 중 무엇인지 한눈에 보여 주므로, 화음 이름만 외우는 것보다 유용하다.
@@ -178,7 +178,7 @@ C 장조에서 I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim이
 
 \screenshot{piano-roll-c-major-triad}{동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}{동시에 지속되는 세 음(다장조 삼화음의 성부 배치)}
 
-\textbf{범위 주의:} “화음 인식, 화음 레인 편집, 이름으로 화음 철자 쓰기 동작이 없다”는 제한은 예반 GUI에만 해당한다. GUI에는 화음 인식이 없고 이름으로 화음을 철자하는 동작도 없다. 다섯 화음 레인 블록은 고정 데모 데이터이며, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 완전한 기호를 계속 해석하며(확장음 9/11/13, \sharpsym9, 6/9, sus 포함), 시청은 라벨의 모든 음급을 소리낸다. 라벨을 완전한 화음 데이터로 취급하지 말 것. MCP 쪽에는 화음 기능이 있다: \texttt{yeban\_propose\_section}은 \texttt{materialSource:"project"} 경로에서 \texttt{Chord::from\_voicing}을 사용해 자료 조각의 3--5개 음급에서 화음을 역추론하고(앵커 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, 도구 등록 \texttt{crates/yeban-mcp/src/tools.rs:990}), progression으로 화음 진행을 생성할 수 있다. \texttt{yeban\_edit\_notes}의 \texttt{addChord}는 같은 시작점의 화음음을 한 번에 쓸 수 있다(앵커 \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}).
+\textbf{범위 주의:} “화음 인식, 화음 레인 편집, 이름으로 화음을 구성하는 동작이 없다”는 제한은 예반 GUI에만 해당한다. GUI에는 화음 인식이 없고 이름으로 화음을 구성하는 동작도 없다. 다섯 화음 레인 블록은 고정 데모 데이터이며, 시청은 엔진에 NoteOn/Off를 보낸다. 시청 파서는 완전한 기호를 계속 해석하며(확장음 9/11/13, \sharpsym9, 6/9, sus 포함), 시청은 라벨의 모든 음급을 소리낸다. 라벨을 완전한 화음 데이터로 취급하지 말 것. MCP 쪽에는 화음 기능이 있다: \texttt{yeban\_propose\_section}은 \texttt{materialSource:"project"} 경로에서 \texttt{Chord::from\_voicing}을 사용해 자료 조각의 3--5개 음급에서 화음을 역추론하고(앵커 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, 도구 등록 \texttt{crates/yeban-mcp/src/tools.rs:997}), progression으로 화음 진행을 생성할 수 있다. \texttt{yeban\_edit\_notes}의 \texttt{addChord}는 같은 시작점의 화음음을 한 번에 쓸 수 있다(앵커 \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). 사용 가능한 MIDI 트랙이 없으면, 첫 시청에서 먼저 MIDI 트랙을 만들고 악기를 설치한다.
 
 \section{실제 곡에서의 화음 색채}
 
@@ -218,7 +218,7 @@ C 장조에서 I = C, ii = Dm, iii = Em, IV = F, V = G, vi = Am, vii° = Bdim이
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
 \toprule
-섹션 & 앱 내 도움말 앵커 & 비고 \\
+섹션 & 도움말 앵커 & 비고 \\
 \midrule
 \endhead
 화음과 근음 & \texttt{music-theory-chord-root} & 개념 \\

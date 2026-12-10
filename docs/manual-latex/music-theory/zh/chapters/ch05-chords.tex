@@ -137,8 +137,8 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 \begin{itemize}
   \item \texttt{C} 大三和弦；\texttt{Cm} 小三和弦；\texttt{Cdim} 减三；\texttt{Caug} 增三。
   \item \texttt{C7} 属七；\texttt{Cmaj7} 大七；\texttt{Cm7} 小七；\texttt{Cm7\flatsym5} 半减七；\texttt{Cdim7} 减七。
-  \item 斜杠后的字母是低音，如 \texttt{C/E}、\texttt{C/G}；它不改变和弦性质，只改变转位。
-  \item 扩展音 9、11、13 写在性质后，如 \texttt{Cm9}、\texttt{Fm11}；它们是在七和弦上继续叠音，具体听感取决于排列与语境。
+  \item 斜杠后的字母是低音，如 \texttt{C/E}、\texttt{C/G}；它不改变和弦性质，只改变转位。这只是记谱概念，试听不支持斜杠低音。
+  \item 扩展音 9、11、13 写在性质后，如 \texttt{Cm9}、\texttt{Fm11}；它们是在七和弦上继续叠音，具体听感取决于排列与语境。13 和弦按惯例省略 11 音：C13 发声为 C E G B\flatsym D A。
 \end{itemize}
 
 功能分析用罗马数字：大调里 I、ii、iii、IV、V、vi、vii°；小调分两套：
@@ -177,7 +177,7 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
 
 \screenshot{piano-roll-c-major-triad}{三条同时长音（C 大三和弦的声位）}
 
-\textbf{范围说明：}“没有和弦识别、和弦轨编辑或按和弦名自动铺音”只适用于夜半 GUI：GUI 里没有和弦识别，也没有按和弦名拼和弦的动作；和弦轨的五块仍是固定演示数据，试听走引擎 NoteOn/Off。试听解析仍会解析完整符号（含扩展音 9/11/13、变化音 \sharpsym9、6/9 与 sus），试听发出标签的全部音级；不要把标签当成完整和弦数据。MCP 侧则提供和弦能力：\texttt{yeban\_propose\_section} 在 \texttt{materialSource:"project"} 路径会用 \texttt{Chord::from\_voicing} 从材料片段的 3--5 个音类反查和弦（锚点 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}，工具注册 \texttt{crates/yeban-mcp/src/tools.rs:990}），并可按 progression 生成和弦走向；\texttt{yeban\_edit\_notes} 的 \texttt{addChord} 可一次写入同一起点的和弦音（锚点 \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}）。
+\textbf{范围说明：}“没有和弦识别、和弦轨编辑或按和弦名自动铺音”只适用于夜半 GUI：GUI 里没有和弦识别，也没有按和弦名拼和弦的动作；和弦轨的五块仍是固定演示数据，试听走引擎 NoteOn/Off。试听解析仍会解析完整符号（含扩展音 9/11/13、变化音 \sharpsym9、6/9 与 sus），试听发出标签的全部音级；不要把标签当成完整和弦数据。MCP 侧则提供和弦能力：\texttt{yeban\_propose\_section} 在 \texttt{materialSource:"project"} 路径会用 \texttt{Chord::from\_voicing} 从材料片段的 3--5 个音类反查和弦（锚点 \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}，工具注册 \texttt{crates/yeban-mcp/src/tools.rs:997}），并可按 progression 生成和弦走向；\texttt{yeban\_edit\_notes} 的 \texttt{addChord} 可一次写入同一起点的和弦音（锚点 \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}）。若无可用 MIDI 轨，首次试听会先建一条 MIDI 轨并装上乐器。
 
 \section{名曲里的和弦明暗}
 
@@ -205,7 +205,8 @@ C–E 是大三度（4 个半音），E–G 是小三度（3 个半音），合�
   \emph{答案：}Dm–G–C；ii–V–I；G 的根音 G 同时是 C 的五音，可以保留；G 的三音 B 到 C 的根音 C 只差半音，G 的五音 D 到 C 的三音 E 差一个全音。
 
   \item 在夜半里叠出 C/E（E4–G4–C5），再与 C 原位（C4–E4–G4）对比；听到的低音变化是什么？\\
-  \emph{提示：}先确认 C4 行、E4 行、G4 行；把 C4 用 \texttt{Shift+↑} 移到 C5，最低音变成 E4；低音从 C 变成 E，和弦音集仍是 C、E、G。
+  \emph{提示：}先确认 C4 行、E4 行、G4 行；把 C4 用 \texttt{Shift+↑} 移到 C5，最低音变成 E4；低音从 C 变成 E，和弦音集仍是 C、E、G。\\
+  \emph{答案：}低音从 C 变成 E；和弦音集仍是 C、E、G。
 \end{enumerate}
 \end{exercise}
 

@@ -65,15 +65,17 @@ Arbeitsspeicher mit \texttt{cargo build --profile release-small -p yeban-app}.
 
 \subsection{Erster Start und die Geführte Tour}
 
-Beim ersten Start öffnet die Anwendung automatisch die Geführte Tour (nur wenn der
-gespeicherte Zustand es verlangt: Sie öffnet sich nicht erneut, sobald sie mit ``Nicht mehr
-anzeigen'' geschlossen oder abgeschlossen wurde). Die Tour führt durch die Willkommensseite,
-die Transportleiste, den Arrangierbereich, die Piano-Rolle und das Mischpult und endet
-beim Inspektor und der Klangbibliothek. Jeder Schritt navigiert die Benutzeroberfläche zu
-dem Bereich, den er beschreibt. Um sie erneut zu sehen, wählen Sie Hilfe $\to$
-Geführte Tour.
+Beim ersten Start öffnet die Anwendung die Geführte Tour \emph{nicht} automatisch: Ist der
+Startauswahldialog offen, wird sie unterdrückt, und nach dessen Schließen wird sie nicht
+nachgeholt; bei einem Start mit \texttt{--open} wird sie designgemäß übersprungen. Wollen Sie
+sie sehen, öffnen Sie sie manuell über Hilfe $\to$ Geführte Tour. Die Tour führt durch die
+Willkommensseite, die Transportleiste, den Arrangierbereich, die Piano-Rolle und das
+Mischpult und endet beim Inspektor und der Klangbibliothek. Von den sieben Schritten
+schalten nur die Piano-Rollen- und die Mischpult-Schritte den Tab der unteren Konsole um;
+der Inspektor-Schritt öffnet den Inspektor nur, wenn er noch nicht sichtbar ist; alle
+übrigen Schritte bewegen nur die Karte.
 
-\screenshot{ch01-onboarding-tour}{Die Einführungskarte beim ersten Start, angehalten beim Schritt ``Transportleiste''}
+\screenshot{ch01-onboarding-tour}{Die über Hilfe $\to$ Geführte Tour geöffnete Karte, angehalten beim Schritt ``Transportleiste''}
 
 \section{Überblick über die Benutzeroberfläche}
 

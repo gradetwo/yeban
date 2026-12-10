@@ -494,7 +494,12 @@ impl DeviceTarget {
     }
 }
 /// 切换一台设备旁通的**唯一**实现体（展示轨与主总线共用；`target` ＋ `device_id` 是
-pub(super) fn bypass_device(ui: &MainWindow, port: &UndoPort, target: DeviceTarget, device_id: EntityId) {
+pub(super) fn bypass_device(
+    ui: &MainWindow,
+    port: &UndoPort,
+    target: DeviceTarget,
+    device_id: EntityId,
+) {
     let Some(ops) = port.with_project(|project| match target {
         DeviceTarget::DisplayTrack => {
             crate::bridge::device_bypass_ops_on(display_track(ui, project), device_id)
@@ -596,7 +601,11 @@ pub(super) struct DeviceEqWiring {
 }
 
 impl DeviceEqWiring {
-    pub(super) fn new(port: Rc<UndoPort>, target: DeviceTarget, set_gain: fn(&MainWindow, f32)) -> Self {
+    pub(super) fn new(
+        port: Rc<UndoPort>,
+        target: DeviceTarget,
+        set_gain: fn(&MainWindow, f32),
+    ) -> Self {
         Self {
             port,
             target,
@@ -2215,7 +2224,10 @@ pub(super) fn update_model_in_place<T: Clone + 'static, V>(
     true
 }
 
-pub(super) fn update_string_model_in_place(model: &ModelRc<SharedString>, values: &[String]) -> bool {
+pub(super) fn update_string_model_in_place(
+    model: &ModelRc<SharedString>,
+    values: &[String],
+) -> bool {
     update_model_in_place(
         model,
         values,
@@ -2281,7 +2293,8 @@ pub fn apply_engine_error(ui: &MainWindow, outcome: EnginePublishOutcome<'_>) {
 }
 
 /// 设备类提示是否**已经播过**（见 [`apply_engine_error`] 的说明）。
-pub(super) static DEVICE_HINT_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(super) static DEVICE_HINT_SHOWN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// ⭐ **把引擎错误翻译成一句人话**（设计原则见 `docs/UX-错误与提醒设计原则.md`）。
 pub(super) fn humanize_engine_error(raw: &str) -> String {
@@ -3839,7 +3852,10 @@ impl RecordOutcomePort for UiRecordOutcome {
     }
 }
 
-pub(super) fn record_landing_warning(landing: Option<String>, capture: Option<String>) -> Option<String> {
+pub(super) fn record_landing_warning(
+    landing: Option<String>,
+    capture: Option<String>,
+) -> Option<String> {
     match (landing, capture) {
         (Some(landing), Some(capture)) => Some(format!("{landing}\n{capture}")),
         (landing, capture) => landing.or(capture),
@@ -4377,7 +4393,10 @@ pub(super) fn publish_record_risk_warning(ui: &MainWindow, warning: Option<slint
 
 impl RecordControl {
     /// ⭐ T-FIX-2003599：**起录这一刻**读当前工程的采样率。
-    pub(super) fn current_project_sample_rate(&self, frozen: Option<&YebanProjectV1>) -> Result<u32, String> {
+    pub(super) fn current_project_sample_rate(
+        &self,
+        frozen: Option<&YebanProjectV1>,
+    ) -> Result<u32, String> {
         if let Some(rate) = self
             .undo
             .as_deref()
@@ -5529,7 +5548,12 @@ impl RecordControl {
     }
 
     /// 把一对"显示顺序的 id ＋ 待录"同时写进缓存与 Slint 数组。
-    pub(super) fn write_track_arms(&self, ui: &MainWindow, ids: &[yeban_model::EntityId], arms: &[bool]) {
+    pub(super) fn write_track_arms(
+        &self,
+        ui: &MainWindow,
+        ids: &[yeban_model::EntityId],
+        arms: &[bool],
+    ) {
         {
             let mut cache = self.track_arms.borrow_mut();
             cache.clear();
@@ -5549,7 +5573,11 @@ impl RecordControl {
     }
 
     /// ⭐ T-FIX-2006051：按模型算"有已武装音频轨"（监听出声的武装条件）。
-    pub(super) fn any_armed_audio_track(&self, ids: &[yeban_model::EntityId], arms: &[bool]) -> bool {
+    pub(super) fn any_armed_audio_track(
+        &self,
+        ids: &[yeban_model::EntityId],
+        arms: &[bool],
+    ) -> bool {
         if let Some(any) = self.undo.as_ref().and_then(|port| {
             port.with_project(|project| {
                 ids.iter().zip(arms.iter()).any(|(id, armed)| {
@@ -5923,12 +5951,18 @@ pub fn wire_sidebar_contents(ui: &MainWindow, view: Rc<RefCell<ViewState>>) {
 }
 
 /// 第 `category` 类的侧栏投影（**过滤前**的全量；越界由取数口兜底，这里只再钳一次负数）。
-pub(super) fn sidebar_category_at(view: &ViewState, category: i32) -> crate::bridge::SidebarCategoryContent {
+pub(super) fn sidebar_category_at(
+    view: &ViewState,
+    category: i32,
+) -> crate::bridge::SidebarCategoryContent {
     crate::bridge::sidebar_category_content(view, category.max(0) as usize)
 }
 
 /// 画面**此刻**该看到的那一份（当前分类 ∩ 当前搜索串）—— 读侧的口径。
-pub(super) fn sidebar_shown(ui: &MainWindow, view: &ViewState) -> crate::bridge::SidebarCategoryContent {
+pub(super) fn sidebar_shown(
+    ui: &MainWindow,
+    view: &ViewState,
+) -> crate::bridge::SidebarCategoryContent {
     crate::bridge::filter_sidebar_content(
         &sidebar_category_at(view, ui.get_sidebar_category()),
         &ui.get_sidebar_search(),
@@ -6549,7 +6583,11 @@ pub(super) fn persist_cycle_range(
 }
 
 /// 「按选区设循环」的落点：把选中剪辑的 tick 跨度写进 `cycle-start/end-ticks`。
-pub(super) fn apply_loop_range_from_selection(ui: &MainWindow, view: &ViewState, port: Option<&UndoPort>) {
+pub(super) fn apply_loop_range_from_selection(
+    ui: &MainWindow,
+    view: &ViewState,
+    port: Option<&UndoPort>,
+) {
     use slint::Model as _;
     let selected: Vec<String> = ui
         .get_selected_clip_ulids()
@@ -7232,7 +7270,12 @@ pub fn ruler_span_ticks(bar_lines: usize, bar_length_ticks: u64) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
-pub(super) fn ruler_step_tick_grid(current: u64, steps: i32, grid: &yeban_model::BarGrid, span: u64) -> u64 {
+pub(super) fn ruler_step_tick_grid(
+    current: u64,
+    steps: i32,
+    grid: &yeban_model::BarGrid,
+    span: u64,
+) -> u64 {
     if steps == 0 {
         return current.min(span);
     }
@@ -7273,7 +7316,12 @@ pub(super) fn ruler_span_ticks_grid(bar_lines: usize, bar_grid: &yeban_model::Ba
 }
 
 /// 走带定位的**唯一提交口**（标尺点击 / 无障碍步进 / 章节跳转共用）。
-pub(super) fn commit_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick: u64, source: &str) {
+pub(super) fn commit_seek(
+    ui: &MainWindow,
+    engine: &Rc<RefCell<EngineHost>>,
+    tick: u64,
+    source: &str,
+) {
     let _input_latency = crate::ui_latency::InputResponseGuard::start("transport-seek");
     let Ok(mut engine) = engine.try_borrow_mut() else {
         eprintln!("[yeban-app] 忽略 {source}：引擎正被同一线程借用（重入）⇒ 本次定位无效");
@@ -7867,4 +7915,3 @@ pub(super) fn report_save_not_saved(ui: &MainWindow, message: &str, log: &str) {
     report_notice(ui, message, false);
     eprintln!("[yeban-app] {log}");
 }
-

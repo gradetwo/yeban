@@ -1236,7 +1236,8 @@ pub(super) struct OpenProjectLoadContext {
 pub struct OpenProjectLoadState {
     pub(super) in_flight: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) slot: std::sync::Arc<std::sync::Mutex<Option<OpenProjectLoadOutcome>>>,
-    pub(super) prewarmed: std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
+    pub(super) prewarmed:
+        std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
     pub(super) worker: std::sync::Arc<std::sync::Mutex<Option<std::thread::JoinHandle<()>>>>,
     pub(super) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) progress: std::sync::Arc<std::sync::Mutex<OpenProjectLoadProgress>>,
@@ -3604,7 +3605,10 @@ pub(super) fn resolve_demo_cover_states(data: &mut crate::startup_chooser::Choos
 }
 
 /// ⭐ T-FIX-1097：把一条演示条目的下载态写进下载条三格（唯一写者口径）。
-pub(super) fn apply_demo_download_panel(ui: &MainWindow, entry: Option<&crate::startup_chooser::DemoEntry>) {
+pub(super) fn apply_demo_download_panel(
+    ui: &MainWindow,
+    entry: Option<&crate::startup_chooser::DemoEntry>,
+) {
     let download = entry.and_then(|entry| entry.download.as_ref());
     ui.set_startup_demo_download_state(
         download.map_or(0, crate::startup_chooser::DemoDownloadState::code),
@@ -3623,7 +3627,11 @@ pub(super) fn apply_demo_download_panel(ui: &MainWindow, entry: Option<&crate::s
 
 /// 分类重建后是否保留选中项（T-FIX-1097 返工）。
 #[must_use]
-pub(super) fn startup_selection_survives_rebuild(previous_category: i32, category: i32, chosen: bool) -> bool {
+pub(super) fn startup_selection_survives_rebuild(
+    previous_category: i32,
+    category: i32,
+    chosen: bool,
+) -> bool {
     previous_category == category && chosen
 }
 
@@ -4017,7 +4025,8 @@ pub(super) struct DemoSoundWire {
     /// 当前包的取消句柄（跨线程）；无下载在跑时为 `None`。
     pub(super) control: Rc<RefCell<Option<crate::sound_library::DownloadControl>>>,
     pub(super) events: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoSoundEvent>>>,
-    pub(super) prewarmed: std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
+    pub(super) prewarmed:
+        std::sync::Arc<std::sync::Mutex<Option<crate::engine_host::PrewarmedProjectAssets>>>,
     pub(super) catalog: Rc<Vec<crate::builtin_sounds::BuiltinSound>>,
     pub(super) roots: crate::sound_library::SoundRoots,
     pub(super) progress_meter: std::cell::RefCell<DemoProgressMeter>,
@@ -4265,7 +4274,12 @@ pub(super) fn demo_sound_open_pending(
 }
 
 /// 写一条 `startup-chooser` 回执（成功 / 失败都走同一个通道）。
-pub(super) fn demo_sound_receipt(ui: &MainWindow, started: std::time::Instant, fields: &[String], ok: bool) {
+pub(super) fn demo_sound_receipt(
+    ui: &MainWindow,
+    started: std::time::Instant,
+    fields: &[String],
+    ok: bool,
+) {
     let receipt = module_receipt("startup-chooser", fields);
     apply_module_receipt(ui, &receipt, ok);
     module_trace("startup-chooser", started, &receipt);
@@ -5637,7 +5651,9 @@ pub(super) fn audio_import_busy_receipt(path: &std::path::Path, name: &str) -> S
 /// 导入音频失败回执字段（T-FIX-2015995）：状态栏只放用户可读句
 /// （`user_message`，不含 `hound`／`RIFF` 等解码器原文）＋可执行下一步；
 /// 解码器原文保留在 `Display` 里，供 CLI `--import-audio` 与日志诊断。
-pub(super) fn import_audio_error_fields(error: &crate::import_audio::AudioImportError) -> Vec<String> {
+pub(super) fn import_audio_error_fields(
+    error: &crate::import_audio::AudioImportError,
+) -> Vec<String> {
     module_error_fields_with_next("import-audio", &error.user_message(), error.next_action())
 }
 
@@ -6649,7 +6665,12 @@ pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> 
     view.clip_selection_tick_span(&ids)
 }
 
-pub(super) fn range_label(prefix: &str, start_frame: u64, frames: u64, sample_rate_hz: u32) -> String {
+pub(super) fn range_label(
+    prefix: &str,
+    start_frame: u64,
+    frames: u64,
+    sample_rate_hz: u32,
+) -> String {
     let start_seconds = start_frame as f64 / f64::from(sample_rate_hz);
     let duration_seconds = frames as f64 / f64::from(sample_rate_hz);
     format!(
@@ -6793,7 +6814,11 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
 }
 
 /// 选范围后把时长格播种成**自动算出的秒数**；用户此后手改会通过 `edited` 关掉 auto。
-pub(super) fn seed_seconds_for_range(ui: &MainWindow, project: &YebanProjectV1, range: &ExportRangeSelection) {
+pub(super) fn seed_seconds_for_range(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    range: &ExportRangeSelection,
+) {
     let text = match range.mode {
         ExportRangeMode::Full => crate::export_wav::project_audible_end_seconds(project)
             .map(|seconds| format!("{seconds:.3}"))
@@ -6933,7 +6958,10 @@ impl ModuleFailureText {
 }
 
 /// 导出侧“先打开或新建工程”的九语下一步；`target_format` 是 `WAV` / `MIDI`
-pub(super) fn export_open_project_next_in(lang: crate::cli::Language, target_format: &str) -> String {
+pub(super) fn export_open_project_next_in(
+    lang: crate::cli::Language,
+    target_format: &str,
+) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
         ZhCn => format!("先打开或新建一个工程，再导出 {target_format}。"),
@@ -7021,7 +7049,12 @@ pub(super) fn finish_module_receipt(
     module_trace(label, started, receipt);
 }
 
-pub(super) fn emit_module_receipt(ui: &MainWindow, module: &str, fields: &[String], ok: bool) -> String {
+pub(super) fn emit_module_receipt(
+    ui: &MainWindow,
+    module: &str,
+    fields: &[String],
+    ok: bool,
+) -> String {
     let receipt = module_receipt(module, fields);
     apply_module_receipt(ui, &receipt, ok);
     receipt
@@ -7247,7 +7280,11 @@ pub(super) fn open_output_directory(directory: &std::path::Path) -> std::io::Res
 }
 
 /// 切语言时重标轴标签后缀：只替换 [`AutomationDomainState`] 的两个状态词，
-pub(super) fn relabel_automation_axis_label(text: &str, previous: Language, next: Language) -> Option<String> {
+pub(super) fn relabel_automation_axis_label(
+    text: &str,
+    previous: Language,
+    next: Language,
+) -> Option<String> {
     use crate::automation::AutomationDomainState;
     for state in [
         AutomationDomainState::Adaptive,
@@ -7272,7 +7309,11 @@ pub(super) fn automation_point_notice(tick: u64, old_value: f32, new_value: f32)
 }
 
 /// 切语言时重标 EQ 读数里的四个频段标签与平坦响应兜底；数值原样保留。
-pub(super) fn relabel_eq_curve_info(text: &str, previous: Language, next: Language) -> Option<String> {
+pub(super) fn relabel_eq_curve_info(
+    text: &str,
+    previous: Language,
+    next: Language,
+) -> Option<String> {
     let mut out = text.to_owned();
     let mut changed = false;
     for msgid in ["低架", "中频", "高架", "低通"] {
@@ -7504,15 +7545,18 @@ pub fn stems_overwrite_cancelled_message(lang: crate::cli::Language) -> &'static
 }
 
 /// T-FIX-2005130：分轨导出成功后的常驻人话行（九语闭集，动态拼数）。
+/// T-FIX-2016300：通道条忽略的双计数与设备名清单由
+/// [`crate::export_stems::strip_warning_status_clause`] 追加（同一口径，单一定义）。
 pub fn stems_success_message(
     lang: crate::cli::Language,
     stems: usize,
     skipped: usize,
     dir: &std::path::Path,
+    strip_warnings: &[yeban_mcp::domain::stems::StripWarning],
 ) -> String {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let d = dir.display();
-    match lang {
+    let base = match lang {
         ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d}"),
         EnUs => format!("Stem export complete · {stems} stems ({skipped} skipped) → {d}"),
         FrFr => {
@@ -7528,7 +7572,46 @@ pub fn stems_success_message(
         KoKr => format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d}"),
         RuRu => format!("Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d}"),
         DeDe => format!("Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d}"),
+    };
+    format!(
+        "{base}{}",
+        crate::export_stems::strip_warning_status_clause(lang, strip_warnings)
+    )
+}
+
+/// T-FIX-2016300：分轨导出成功后的**唯一**可见反馈——常驻状态行写双计数与设备名，
+/// toast 只放短摘要，「复制详情」按钮携带整条通道条忽略明细（reason + 每台参数）。
+/// 状态行/toast/明细三处都来自 [`crate::export_stems`] 的同一批纯函数。
+pub fn report_stems_export_success(
+    ui: &MainWindow,
+    lang: crate::cli::Language,
+    report: &crate::export_stems::ExportStemsReport,
+    dir: &std::path::Path,
+) {
+    ui.set_module_status_text(
+        stems_success_message(
+            lang,
+            report.stems.len(),
+            report.skipped.len(),
+            dir,
+            &report.strip_warnings,
+        )
+        .into(),
+    );
+    report_export_success(ui, &crate::export_stems::toast_message(report, dir));
+    if report.strip_warnings.is_empty() {
+        return;
     }
+    let detail = report
+        .strip_warnings
+        .iter()
+        .map(crate::export_stems::strip_warning_line)
+        .collect::<Vec<_>>()
+        .join("\n");
+    ui.set_toast_action_label(crate::tr!("复制详情").into());
+    ui.set_toast_action_visible(true);
+    ui.set_toast_action_copies_details(true);
+    ui.set_toast_detail_text(detail.into());
 }
 
 /// T-FIX-2005130：分轨导出失败的人话行（九语闭集；在既有完整失败文案后补
@@ -8152,7 +8235,9 @@ pub(super) fn clipping_warning_line(clipped_samples: u64, suggested_trim_db: f32
 }
 
 /// T-FIX-990：MIDI 导出成功回执的字段（纯函数；判据见同名单元测试）。
-pub(super) fn midi_export_receipt_fields(report: &crate::export_midi::MidiExportReport) -> Vec<String> {
+pub(super) fn midi_export_receipt_fields(
+    report: &crate::export_midi::MidiExportReport,
+) -> Vec<String> {
     let mut fields = vec![
         "outcome=ok".to_owned(),
         format!("path={}", report.path.display()),
@@ -8278,7 +8363,12 @@ pub(super) fn stems_export_receipt_fields(
         ));
     }
     if !report.strip_warnings.is_empty() {
-        fields.push(format!("strip_warnings={}", report.strip_warnings.len()));
+        // T-FIX-2016300：双计数（轨级警告数 / 被忽略设备条目数），与 manifest、toast、
+        // 常驻状态行同一口径；`strip_warning` 明细内含机读 reason 与每轨条目数。
+        let (warnings, ignored) =
+            yeban_mcp::domain::stems::strip_warning_counts(&report.strip_warnings);
+        fields.push(format!("strip_warnings={warnings}"));
+        fields.push(format!("ignored_strips={ignored}"));
         fields.push(format!(
             "strip_warning=\"{}\"",
             crate::export_stems::strip_warning_line(&report.strip_warnings[0])
@@ -8306,7 +8396,9 @@ pub(super) fn join_durability_warnings(warnings: &[String]) -> String {
 
 /// T-FIX-1029：ALS 导出成功回执字段（纯函数；判据见同名单元测试）。
 #[cfg(feature = "experimental-als-export")]
-pub(super) fn als_export_receipt_fields(report: &crate::export_als::AlsExportReport) -> Vec<String> {
+pub(super) fn als_export_receipt_fields(
+    report: &crate::export_als::AlsExportReport,
+) -> Vec<String> {
     let mut fields = vec![
         "outcome=ok".to_owned(),
         format!("path={}", report.path.display()),
@@ -8339,7 +8431,9 @@ pub(super) fn als_export_success_line(report: &crate::export_als::AlsExportRepor
 
 /// T-FIX-1029：Logic 导出成功回执字段（纯函数）。
 #[cfg(feature = "experimental-logic-export")]
-pub(super) fn logic_export_receipt_fields(report: &crate::export_logic::LogicExportReport) -> Vec<String> {
+pub(super) fn logic_export_receipt_fields(
+    report: &crate::export_logic::LogicExportReport,
+) -> Vec<String> {
     let mut fields = vec![
         "outcome=ok".to_owned(),
         format!("path={}", report.directory.display()),
@@ -8394,7 +8488,9 @@ pub(super) struct SfzExportCounts {
     pub(super) unmatched_notes: usize,
 }
 
-pub(super) fn sfz_export_counts(decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)]) -> SfzExportCounts {
+pub(super) fn sfz_export_counts(
+    decoded: &[(EntityId, crate::sfz_load::SfzDecodeReport)],
+) -> SfzExportCounts {
     let mut counts = SfzExportCounts::default();
     for (_, report) in decoded {
         counts.tracks += 1;
@@ -8454,7 +8550,9 @@ use crate::sfz_load::MISSING_NAMES_SHOWN as LOAD_SFZ_MISSING_NAMES_SHOWN;
 pub(super) const LOAD_SFZ_INCLUDE_ISSUES_SHOWN: usize = 8;
 
 /// GUI `load-sfz` 成功时的 `#include` 容错记录（T-FIX-2003194）。
-pub(super) fn sfz_load_include_issue_fields(issues: &[yeban_sfz::parser::IncludeIssue]) -> Vec<String> {
+pub(super) fn sfz_load_include_issue_fields(
+    issues: &[yeban_sfz::parser::IncludeIssue],
+) -> Vec<String> {
     let total = issues.len();
     let shown = total.min(LOAD_SFZ_INCLUDE_ISSUES_SHOWN);
     let preview = if shown == 0 {
@@ -8830,4 +8928,3 @@ pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &
         started.elapsed().as_secs_f64() * 1000.0
     );
 }
-

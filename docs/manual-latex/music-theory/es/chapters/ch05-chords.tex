@@ -16,9 +16,9 @@ Poetry states the intent; song prolongs the words; the voice follows the song; t
 
 \section{Acordes: tres o más notas como una unidad funcional}
 
-Un acorde no es «cualquieras notas que suenan juntas». Es un conjunto de notas construidas desde una fundamental a intervalos fijos. La más común es la tríada: fundamental, tercera y quinta. La tercera decide mayor o menor, la quinta decide justa, disminuida o aumentada, y la fundamental decide la función del acorde en la tonalidad.
+Un acorde no es «cualesquiera notas que suenan juntas». Es un conjunto de notas construidas desde una fundamental a intervalos fijos. La más común es la tríada: fundamental, tercera y quinta. La tercera decide mayor o menor, la quinta decide justa, disminuida o aumentada, y la fundamental decide la función del acorde en la tonalidad.
 
-Para deletrear un acorde, fija primero la fundamental y cuenta semitonos hacia arriba. Desde C:
+Para formar un acorde, fija primero la fundamental y cuenta semitonos hacia arriba. Desde C:
 
 \[
 \mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
@@ -85,7 +85,7 @@ Séptima disminuida & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym
 \bottomrule
 \end{tabular}
 
-Tabla 5-2. Cinco acordes de séptima comunes. La séptima de la séptima de dominante está un semitono por debajo de la séptima mayor; esa es la diferencia directa entre C7 y Cmaj7.
+Tabla 5-2. Cinco acordes de séptima comunes. La séptima del acorde de séptima de dominante está un semitono por debajo de la séptima mayor; esa es la diferencia directa entre C7 y Cmaj7.
 \end{center}
 
 La séptima de dominante (0, 4, 7, 10) es la unidad de tensión y resolución más común de la armonía funcional: su tercera tiende hacia la tónica y su séptima tiende hacia la tercera del acorde de tónica, así que de V7 a I suena natural. La séptima mayor sube la séptima a 11 y suena más brillante y más suspendida; la séptima menor baja la tercera y es común en tonalidades menores y en jazz; los acordes de séptima semidisminuida y disminuida son menos estables.
@@ -138,7 +138,7 @@ La notación de lead sheet y de jazz usa una letra de fundamental más un sufijo
 \begin{itemize}
   \item \texttt{C} tríada mayor; \texttt{Cm} tríada menor; \texttt{Cdim} disminuida; \texttt{Caug} aumentada.
   \item \texttt{C7} séptima de dominante; \texttt{Cmaj7} séptima mayor; \texttt{Cm7} séptima menor; \texttt{Cm7\flatsym5} semidisminuida; \texttt{Cdim7} séptima disminuida.
-  \item La letra tras la barra es el bajo, como en \texttt{C/E} o \texttt{C/G}; cambia la inversión, no la cualidad del acorde.
+  \item La letra tras la barra es el bajo, como en \texttt{C/E} o \texttt{C/G}; cambia la inversión, no la cualidad del acorde. Es solo una noción de notación: la audición no admite bajos con barra.
   \item Las extensiones 9, 11 y 13 siguen a la cualidad, como en \texttt{Cm9} o \texttt{Fm11}; apilan más notas por encima de la séptima, y su efecto depende de la disposición y del contexto. En un acorde con 13, la 11 se omite por convención: C13 suena C E G B\flatsym{} D A.
 \end{itemize}
 
@@ -178,7 +178,7 @@ El registro grave necesita cuidado: la fundamental y la quinta graves pueden anc
 
 \screenshot{piano-roll-c-major-triad}{Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}{Tres notas sostenidas simultáneas (la disposición de la tríada de do mayor)}
 
-\textbf{Nota de alcance:} La limitación «sin reconocimiento de acordes, sin edición del carril de acordes y sin acción para deletrear un acorde por su nombre» se aplica solo a la GUI de Yeban: la GUI no tiene reconocimiento de acordes ni ninguna acción que deletree un acorde por su nombre; los cinco bloques del carril de acordes siguen siendo datos de demostración fijos, y la audición envía NoteOn/Off al motor. El analizador de audición sigue interpretando el símbolo completo (extensiones 9/11/13, \sharpsym9, 6/9 y sus), y la audición hace sonar todas las clases de altura de la etiqueta; no trates la etiqueta como datos completos del acorde. En el lado MCP sí existen capacidades de acordes: \texttt{yeban\_propose\_section}, en la ruta \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir un acorde a partir de las 3--5 clases de altura de un fragmento de material (anclas \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro de la herramienta \texttt{crates/yeban-mcp/src/tools.rs:990}), y puede generar una progresión de acordes a partir de la progresión; \texttt{yeban\_edit\_notes} con \texttt{addChord} puede escribir en una llamada las notas del acorde con el mismo ataque (ancla \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}).
+\textbf{Nota de alcance:} La limitación «sin reconocimiento de acordes, sin edición del carril de acordes y sin acción para formar un acorde a partir de su nombre» se aplica solo a la GUI de Yeban: la GUI no tiene reconocimiento de acordes ni ninguna acción que forme un acorde a partir de su nombre; los cinco bloques del carril de acordes siguen siendo datos de demostración fijos, y la audición envía NoteOn/Off al motor. El analizador de audición sigue interpretando el símbolo completo (extensiones 9/11/13, \sharpsym9, 6/9 y sus), y la audición hace sonar todas las clases de altura de la etiqueta; no trates la etiqueta como datos completos del acorde. En el lado MCP sí existen capacidades de acordes: \texttt{yeban\_propose\_section}, en la ruta \texttt{materialSource:"project"}, usa \texttt{Chord::from\_voicing} para inferir un acorde a partir de las 3--5 clases de altura de un fragmento de material (anclas \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, registro de la herramienta \texttt{crates/yeban-mcp/src/tools.rs:997}), y puede generar una progresión de acordes a partir de la progresión; \texttt{yeban\_edit\_notes} con \texttt{addChord} puede escribir en una llamada las notas del acorde con el mismo ataque (ancla \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). Si no existe ninguna pista MIDI utilizable, la primera audición crea primero una pista MIDI e instala un instrumento en ella.
 
 \section{Color de acorde en canciones reales}
 
@@ -218,7 +218,7 @@ El registro grave necesita cuidado: la fundamental y la quinta graves pueden anc
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
 \toprule
-Sección & Ancla de ayuda en la app & Nota \\
+Sección & Ancla de ayuda & Nota \\
 \midrule
 \endhead
 Acordes y fundamentales & \texttt{music-theory-chord-root} & concepto \\

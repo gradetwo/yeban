@@ -971,7 +971,9 @@ impl LaneSplitSource {
         let schedule = snapshot.schedules().get(&track).cloned();
         let lane_latencies: Vec<u32> = effective_chains
             .iter()
-            .map(|chain| crate::inserts::devices_derived_latency_frames(&chain.devices, sample_rate))
+            .map(|chain| {
+                crate::inserts::devices_derived_latency_frames(&chain.devices, sample_rate)
+            })
             .collect();
         let max_lane_latency = lane_latencies.iter().copied().max().unwrap_or(0);
         let mut groups = Vec::with_capacity(effective_chains.len());
@@ -1009,8 +1011,8 @@ impl LaneSplitSource {
         });
         let remainder =
             EngineTrackSource::new(Arc::clone(&snapshot), track)?.with_schedule(remainder_filtered);
-        let remainder_delay_line = (max_lane_latency > 0)
-            .then(|| LaneDelayLine::new(max_lane_latency as usize));
+        let remainder_delay_line =
+            (max_lane_latency > 0).then(|| LaneDelayLine::new(max_lane_latency as usize));
         let remainder_steals = remainder.steal_counter();
         Ok(Self {
             track,

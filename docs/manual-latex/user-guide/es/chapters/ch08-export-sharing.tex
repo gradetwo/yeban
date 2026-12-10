@@ -150,9 +150,7 @@ produce los mismos nombres:
         5 dígitos).
   \item \textbf{Los huecos son normales}: las pistas filtradas por \texttt{trackIds} u
         omitidas no renumeran al resto, así que los números de archivo pueden no ser
-        consecutivos (\texttt{0001}, \texttt{0003}, \ldots). El recibo y el manifiesto
-        informan los números que faltan como \texttt{stemIndexGaps}; un hueco no es un
-        archivo perdido.
+        consecutivos (\texttt{0001}, \texttt{0003}, \ldots). Los números que faltan se escriben de tres formas: una línea \texttt{stem-index-gaps:} en el recibo de texto, un campo \texttt{stem\_index\_gaps} en el recibo de la GUI y la clave \texttt{stemIndexGaps} en el manifiesto y MCP; un hueco no es un archivo perdido.
   \item \textbf{Limpieza}: los nombres de pista conservan letras y dígitos Unicode además
         de \texttt{.}, \texttt{\_} y \texttt{-}; cualquier otro carácter se convierte en
         \texttt{\_} uno a uno. Los \texttt{.} y \texttt{\_} iniciales y finales se eliminan,
@@ -236,7 +234,7 @@ el mensaje debería rebajarse a una advertencia en lugar de seguir diciendo solo
 «stems completos». Cuando veas «completo», contrastar los recuentos de clips del
 recibo es un buen hábito. Cada línea \texttt{stem:} del recibo también lleva \texttt{path=}, \texttt{fileName=} y \texttt{bytes=}, así que puedes comprobar los archivos en disco sin abrir el manifest; el manifest añade además el \texttt{sha256} de cada stem y el total \texttt{bytesTotal}: ambas evidencias se complementan.
 
-El recibo persistente de la GUI es \textbf{una} línea estructurada \texttt{module:action=export-stems:outcome=ok:...} con los campos \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} y \texttt{stem\_index\_rule} (opcionalmente \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). No nombra ninguna pista individualmente: la lista por pista \texttt{skippedTracks} solo existe en recibos MCP/CLI; la GUI informa solo recuentos.
+El recibo persistente de la GUI es \textbf{una} línea estructurada \texttt{module:action=export-stems:outcome=ok:...} con los campos \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} y \texttt{stem\_index\_rule} (opcionalmente \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; con advertencias, también \texttt{durability\_warnings} y \texttt{durability\_warning}, \texttt{strip\_warnings} y \texttt{strip\_warning}). Una advertencia de persistencia se muestra en tres superficies: una línea \texttt{committed=true durability=warning} en el recibo de texto, los campos \texttt{durability\_warnings} y \texttt{durability\_warning} en el recibo de la GUI y la clave \texttt{durabilityWarnings} en el manifiesto y MCP. Sin advertencias no nombra ninguna pista individualmente: la lista por pista \texttt{skippedTracks} solo existe en recibos MCP/CLI; la GUI informa solo recuentos; con una \texttt{stripWarning}, el \texttt{strip\_warning} del recibo de la GUI nombra el nombre y el \texttt{trackId} de la primera pista advertida.
 
 \begin{figure}[htbp]
 \centering
@@ -253,13 +251,13 @@ El recibo persistente de la GUI es \textbf{una} línea estructurada \texttt{modu
 \end{figure}
 
 La CLI también puede exportar stems: \texttt{yeban-app --open X.yeban --export-stems stems/};
-sin ventana y sin sesión MCP. Su recibo es la línea \texttt{exported-stems:} más una línea \texttt{stem:} y una \texttt{stem-skipped:} por pista (solo CLI/MCP; la GUI usa la línea estructurada \texttt{module:action=export-stems}...).
+sin ventana y sin sesión MCP. Su recibo es la línea \texttt{exported-stems:} más una línea \texttt{stem:} por stem escrito y una \texttt{stem-skipped:} por pista omitida (solo CLI/MCP; la GUI usa la línea estructurada \texttt{module:action=export-stems}...).
 
 \subsection{Durante la exportación: progreso y cancelación}
 
 Al iniciar una exportación de stems aparece primero una línea: «Exportando stems…»; con cada stem terminado, la línea se actualiza a «Exportando stems terminados/total · nombre de pista», de modo que siempre se ve cuántos van y cuál acaba de terminar.
 
-Mientras se ejecuta una exportación de stems, el botón de exportación de la barra de transporte se convierte en STOP («Cancelar exportación de stems»). Hacer clic en él cancela: aparece «Cancelando la exportación de stems… (los stems terminados se conservarán)». La cancelación solo surte efecto en el siguiente punto de control; los stems ya escritos por completo se conservan, el manifest registra \texttt{cancelled:true} y la lista de pistas faltantes \texttt{missingTracks}, y la línea final dice «Exportación de stems cancelada · N completados, M faltantes · directorio de salida». Si no hay ninguna exportación en curso, pulsar detener informa: «La exportación de stems ya terminó; no hay nada que cancelar.»
+Mientras se ejecuta una exportación de stems, el botón de exportación de la barra de transporte se convierte en STOP («Cancelar exportación de stems»). Hacer clic en él cancela: aparece «Cancelando la exportación de stems… (los stems terminados se conservarán)». La cancelación solo surte efecto en el siguiente punto de control; los stems ya escritos por completo se conservan, el manifest registra \texttt{cancelled:true} y la lista de pistas faltantes \texttt{missingTracks}, y la línea final dice «Exportación de stems cancelada · N completados, M faltantes · archivos existentes sin cambios · directorio de salida». Si no hay ninguna exportación en curso, pulsar detener informa: «La exportación de stems ya terminó; no hay nada que cancelar.»
 
 Volver a lanzar una exportación mientras hay una en curso se rechaza en voz alta: «Ya hay una exportación de stems en curso. Espera a que termine o cancélala primero.»
 
