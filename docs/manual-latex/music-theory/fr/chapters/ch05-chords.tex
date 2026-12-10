@@ -1,7 +1,8 @@
 \clearpage
 \chapter{Accords}
 
-\classquote{诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。}{The Book of Documents · Canon of Shun}{La poésie, la chanson, la voix et le pas se déplient l'un de l'autre, et le but est que les huit instruments soient en accord sans qu'un autre ne s'en empare. Un accord est le même problème en miniature : plusieurs notes différentes sonnent à la fois sans s'enterrer ou se battre.}
+\classquote{诗言志，歌永言，声依永，律和声。八音克谐，无相夺伦，神人以和。\\
+La poésie exprime l'intention ; le chant prolonge les paroles ; la voix suit le chant ; les tubes de hauteur accordent la voix. Quand les huit instruments sont en accord et qu'aucun n'outrepasse son ordre, dieux et humains sont en paix.}{The Book of Documents · Canon of Shun}{La poésie, la chanson, la voix et la hauteur se déploient l'un de l'autre, et le but est que les huit instruments soient en accord sans qu'aucun ne prenne la place d'un autre. Un accord est le même problème en miniature : plusieurs notes différentes sonnent à la fois sans s'enterrer ou se battre.}
 
 \label{sec:chords}
 
@@ -17,7 +18,7 @@
 
 Un accord n'est pas « n'importe quelles notes sonnant ensemble ». C'est un ensemble de notes construites à partir d'une fondamentale, à des intervalles fixes. La forme la plus courante est la triade : fondamentale, tierce et quinte. La tierce décide du majeur ou du mineur, la quinte décide du juste, du diminué ou de l'augmenté, et la fondamentale décide de la fonction de l'accord dans la tonalité.
 
-Pour épeler un accord, fixez d'abord la fondamentale et comptez les demi-tons vers le haut. À partir de do :
+Pour construire un accord, fixez d'abord la fondamentale et comptez les demi-tons vers le haut. À partir de do :
 
 \[
 \mathrm{C4 \xrightarrow{+4} E4 \xrightarrow{+3} G4}
@@ -84,7 +85,7 @@ Septième diminuée & 0, 3, 6, 9 & C E\flatsym{} G\flatsym{} B\flatsym{}\flatsym
 \bottomrule
 \end{tabular}
 
-Tableau 5-2. Cinq accords de septième courants. La septième de la septième de dominante est un demi-ton plus basse que celle de la septième majeure ; c'est la différence directe entre C7 et Cmaj7.
+Tableau 5-2. Cinq accords de septième courants. La septième de l'accord de septième de dominante est un demi-ton plus basse que celle de la septième majeure ; c'est la différence directe entre C7 et Cmaj7.
 \end{center}
 
 La septième de dominante (0, 4, 7, 10) est l'unité de tension et de résolution la plus courante de l'harmonie fonctionnelle : sa tierce tend vers la tonique et sa septième tend vers la tierce de l'accord de tonique, si bien que V7 vers I sonne naturel. La septième majeure élève la septième à 11 et sonne plus claire et plus suspendue ; la septième mineure abaisse la tierce et est courante dans les tonalités mineures et le jazz ; les accords de septième demi-diminuée et diminuée sont moins stables.
@@ -138,7 +139,7 @@ La notation lead-sheet et jazz utilise une lettre de fondamentale plus un suffix
 \item Triade majeure \texttt{C} ; triade mineure \texttt{Cm} ; \texttt{Cdim} diminué ; \texttt{Caug} augmenté.
 \item Septième de dominante \texttt{C7} ; septième majeure \texttt{Cmaj7} ; septième mineure \texttt{Cm7} ; \texttt{Cm7\flatsym5} demi-diminué ; \texttt{Cdim7} septième diminuée.
 \item La lettre après une barre oblique est la basse, comme dans \texttt{C/E} ou \texttt{C/G} ; elle change le renversement, pas la qualité de l'accord. Il s'agit d'une notion de notation uniquement : l'écoute ne prend pas en charge les basses en slash.
-\item Les extensions 9, 11 et 13 suivent la qualité, comme dans \texttt{Cm9} ou \texttt{Fm11} ; elles empilent d'autres notes au-dessus de la septième, et leur effet dépend de la disposition et du contexte.
+\item Les extensions 9, 11 et 13 suivent la qualité, comme dans \texttt{Cm9} ou \texttt{Fm11} ; elles empilent d'autres notes au-dessus de la septième, et leur effet dépend de la disposition et du contexte. Dans un accord avec 13, la 11 est omise par convention : C13 sonne C E G B\flatsym{} D A.
 \end{itemize}
 
 L'analyse fonctionnelle utilise des chiffres romains : en majeur, I, ii, iii, IV, V, vi, vii° ; le mineur a deux systèmes :
@@ -177,7 +178,7 @@ Le registre grave demande du soin : une fondamentale et une quinte graves peuven
 
 \screenshot{piano-roll-c-major-triad}{Trois notes tenues simultanées (la disposition de l'accord parfait de do majeur)}{Trois notes tenues simultanées (la disposition de l'accord parfait de do majeur)}
 
-\textbf{Note de portée :} La limitation « pas de reconnaissance d'accords, pas d'édition de la piste d'accords et pas d'action pour épeler un accord par son nom » ne concerne que l'interface graphique de Yeban : l'interface n'a pas de reconnaissance d'accords et aucune action n'épelle un accord par son nom ; les cinq blocs de la piste d'accords restent des données de démonstration fixes, et l'écoute envoie des NoteOn/Off au moteur. L'analyseur d'écoute analyse toujours le symbole complet (extensions 9/11/13, \sharpsym9, 6/9 et sus), et l'écoute fait sonner toutes les classes de hauteur du libellé ; ne traitez pas le libellé comme des données d'accord complètes. Côté MCP, des capacités d'accord existent : \texttt{yeban\_propose\_section}, sur le chemin \texttt{materialSource:"project"}, utilise \texttt{Chord::from\_voicing} pour déduire un accord à partir des 3--5 classes de hauteur d'un fragment de matériau (ancrages \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, enregistrement de l'outil \texttt{crates/yeban-mcp/src/tools.rs:990}), et peut générer une progression d'accords à partir d'une progression ; \texttt{yeban\_edit\_notes} avec \texttt{addChord} peut écrire en un appel les notes d'accord de même attaque (ancre \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). Les basses en slash (comme \texttt{C/E} ou \texttt{C/G}) relèvent de la notation uniquement : l'écoute ne les prend pas en charge. Si aucune piste MIDI utilisable n'existe, la première écoute crée d'abord une piste MIDI et y installe un instrument.
+\textbf{Note de portée :} La limitation « pas de reconnaissance d'accords, pas d'édition de la piste d'accords et pas d'action pour construire un accord à partir de son nom » ne concerne que l'interface graphique de Yeban : l'interface n'a pas de reconnaissance d'accords et aucune action ne construit un accord à partir de son nom ; les cinq blocs de la piste d'accords restent des données de démonstration fixes, et l'écoute envoie des NoteOn/Off au moteur. L'analyseur d'écoute analyse toujours le symbole complet (extensions 9/11/13, \sharpsym9, 6/9 et sus), et l'écoute fait sonner toutes les classes de hauteur du libellé ; ne traitez pas le libellé comme des données d'accord complètes. Côté MCP, des capacités d'accord existent : \texttt{yeban\_propose\_section}, sur le chemin \texttt{materialSource:"project"}, utilise \texttt{Chord::from\_voicing} pour déduire un accord à partir des 3--5 classes de hauteur d'un fragment de matériau (ancrages \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}, enregistrement de l'outil \texttt{crates/yeban-mcp/src/tools.rs:997}), et peut générer une progression d'accords à partir d'une progression ; \texttt{yeban\_edit\_notes} avec \texttt{addChord} peut écrire en un appel les notes d'accord de même attaque (ancre \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}). Les basses en slash (comme \texttt{C/E} ou \texttt{C/G}) relèvent de la notation uniquement : l'écoute ne les prend pas en charge. Si aucune piste MIDI utilisable n'existe, la première écoute crée d'abord une piste MIDI et y installe un instrument.
 
 \section{La couleur des accords dans des chansons réelles}
 
@@ -210,14 +211,14 @@ Le registre grave demande du soin : une fondamentale et une quinte graves peuven
 \end{enumerate}
 \end{exercise}
 
-\section{Aide à la cartographie de sujets}
+\section{Carte des sujets d'aide}
 
 \begin{center}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
 \toprule
-Section & Ancre d'aide intégrée & Note \\
+Section & Ancre d'aide & Note \\
 \midrule
 \endhead
 Accords et fondamentales & \texttt{music-theory-chord-root} & concept \\

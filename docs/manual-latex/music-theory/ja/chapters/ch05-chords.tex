@@ -53,7 +53,7 @@ C--E は長三度（半音 4 個）、E--G は短三度（半音 3 個）なの�
   \foreach \y/\lab in {0/C4,3/E\flatsym4 (+3),4/E4 (+4),7/G4 (+7)} {
     \node[left,font=\tiny] at (-0.08,\y) {\lab};
   }
-  \foreach \x/\lab in {1.0/major triad,2.5/minor triad} {
+  \foreach \x/\lab in {1.0/長三和音,2.5/短三和音} {
     \draw[gray] (\x,-0.3) -- (\x,7.4);
     \node[above=3pt,font=\tiny] at (\x,7.4) {\lab};
   }
@@ -118,9 +118,9 @@ C--E は長三度（半音 4 個）、E--G は短三度（半音 3 個）なの�
     \draw[thick] (8,\y) -- (8.75,\y);
     \node[left=2pt] at (8,\y) {\n};
   }
-  \node[below=4pt,font=\tiny] at (0,-0.5) {bass C};
-  \node[below=4pt,font=\tiny] at (4,-0.5) {bass E};
-  \node[below=4pt,font=\tiny] at (8,-0.5) {bass G};
+  \node[below=4pt,font=\tiny] at (0,-0.5) {低音 C};
+  \node[below=4pt,font=\tiny] at (4,-0.5) {低音 E};
+  \node[below=4pt,font=\tiny] at (8,-0.5) {低音 G};
   \node[above=6pt,font=\tiny] at (0,16.5) {C};
   \node[above=6pt,font=\tiny] at (4,16.5) {C/E};
   \node[above=6pt,font=\tiny] at (8,16.5) {C/G};
@@ -137,8 +137,8 @@ C--E は長三度（半音 4 個）、E--G は短三度（半音 3 個）なの�
 \begin{itemize}
   \item \texttt{C} 長三和音；\texttt{Cm} 短三和音；\texttt{Cdim} 減三和音；\texttt{Caug} 増三和音。
   \item \texttt{C7} 属七和音；\texttt{Cmaj7} 長七和音；\texttt{Cm7} 短七和音；\texttt{Cm7\flatsym5} 半減七和音；\texttt{Cdim7} 減七和音。
-  \item スラッシュの後の文字は低音を表す。\texttt{C/E} や \texttt{C/G} など。和音の性質ではなく転回形が変わる。
-  \item 9・11・13 のテンション音は性質の後に続く。\texttt{Cm9} や \texttt{Fm11} など。七度の上にさらに音を積み、その効果は声部の配置と文脈に依存する。
+  \item スラッシュの後の文字は低音を表す。\texttt{C/E} や \texttt{C/G} など。和音の性質ではなく転回形が変わる。これは記譜上の概念にすぎない。試聴はスラッシュベースに対応していない。
+  \item 9・11・13 のテンション音は性質の後に続く。\texttt{Cm9} や \texttt{Fm11} など。七度の上にさらに音を積み、その効果は声部の配置と文脈に依存する。13 の和音では慣習として 11 度が省略される。C13 は C E G B\flatsym D A と鳴る。
 \end{itemize}
 
 機能分析ではローマ数字を使う。長調では I, ii, iii, IV, V, vi, vii°。短調は二系統ある：
@@ -157,7 +157,7 @@ C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = B
 \begin{itemize}
   \item \textbf{I–V–vi–IV}（C–G–Am–F）：ポップでもっとも一般的なループの一つ。主・属・下中・下属が、安定→明るい→柔らかいへと動く。
   \item \textbf{ii–V–I}（Dm–G–C）：ジャズと機能和声の背骨。ii が準備し、V が緊張を作り、I が解決する。短調では ii°–V–i（ジャズ記法では iiø–V–i）として現れることが多く、長調の ii–V–I と混同しない。
-  \item \textbf{i–VI–iv–V}（Cm–A\flatsym–Fm–G）：荘厳さやポップ感のある短調の進行。Yeban のコードレーンのデモはまさにこの系統（Cm9、A\flatsym Maj7、Fm11、G7\#9、Cm11）である。
+  \item \textbf{i–VI–iv–V}（Cm–A\flatsym–Fm–G）：荘厳さやポップ感のある短調の進行。Yeban のコードレーンのデモはまさにこの系統（Cm9、A\flatsym Maj7、Fm11、G7\sharpsym9、Cm11）である。
 \end{itemize}
 
 つながりを支配する二つの規則がある。可能なときは共通音を保持し、残りの音はできるだけ小さく動かす。これが声部進行である。C から Am へは、C の C と E を Am の C と E に残し、G を A へ動かせる。C から F へは、共通の C を残し、E を F へ、G を A へ、低音 C を F へ動かす。すべての声部が一度に跳ね上がるようにしてはいけない。
@@ -168,7 +168,7 @@ C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = B
 
 \begin{enumerate}
   \item 「表示」メニューで「コードトラックを表示／非表示」メニュー項目（またはトラックヘッダー上のコード展開／折りたたみトグル）を使う。グローバルなコードレーンが現れる。
-  \item このレーンは固定の五ブロックのデモである：\texttt{Cm9}（i9）、\texttt{AbMaj7}（VI7）、\texttt{Fm11}（iv11）、\texttt{G7\#9}（V7\sharpsym9）、\texttt{Cm11}（i11）。ブロックをクリックすると試聴のために NoteOn/Off がエンジンへ送られる。プロジェクト全体は再生されない。
+  \item このレーンは固定の五ブロックのデモである：\texttt{Cm9}（i9）、\texttt{AbMaj7}（VI7）、\texttt{Fm11}（iv11）、\texttt{G7\sharpsym9}（V7\sharpsym9）、\texttt{Cm11}（i11）。ブロックをクリックすると試聴のために NoteOn/Off がエンジンへ送られる。プロジェクト全体は再生されない。
   \item 自分の和音を書くには、ピアノロール（\texttt{P}/\texttt{F7}）を開き、同じ拍に半音距離に対応する行へ根音・第三音・第五音を置く。C の長三和音なら C4 行、E4 行（+4）、G4 行（+7）。C の短三和音なら E4 の代わりに E\flatsym4（+3）を使う。
   \item 第 1 転回形にするには、いちばん低い C4 を \texttt{Shift+↑} で一オクターブ上げて C5 にする。音は E4--G4--C5 になり、低音が C から E へ移る。第 2 転回形はさらに E4 を一オクターブ上げて G4--C5--E5 にする。
   \item \texttt{Space} を押し、まず低音だけを、次に第三音と第五音を聞く。基本形と転回形を比べるには、小節をコピーして最低音だけを変え、他は固定しておく。
@@ -177,7 +177,7 @@ C 長調では I = C、ii = Dm、iii = Em、IV = F、V = G、vi = Am、vii° = B
 
 \screenshot{piano-roll-c-major-triad}{同時に鳴る三つの持続音（C 長三和音の声位）}{同時に鳴る三つの持続音（C 長三和音の声位）}
 
-\textbf{範囲に関する注意：}「和音認識・コードレーンの編集・名前から和音を書き表す操作がない」という制限は Yeban の GUI にのみ当てはまる。GUI には和音認識も、名前から和音を綴る操作もない。五つのコードレーンのブロックは固定のデモデータのままで、試聴は NoteOn/Off をエンジンへ送る。試聴パーサーは完全な記号を解析し（テンション 9/11/13、変化音 \sharpsym9、6/9、sus を含む）、試聴ではラベルのすべての音級が鳴る。ラベルを完全な和音データとして扱ってはならない。MCP 側には和音機能がある：\texttt{yeban\_propose\_section} は \texttt{materialSource:"project"} の経路で \texttt{Chord::from\_voicing} を使い、素材断片の 3--5 個の音級から和音を逆引きし（アンカー \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}、ツール登録 \texttt{crates/yeban-mcp/src/tools.rs:990}）、progression から和音進行を生成できる。\texttt{yeban\_edit\_notes} の \texttt{addChord} は同じ開始位置の和音音を一度に書き込める（アンカー \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}）。
+\textbf{範囲に関する注意：}「和音認識・コードレーンの編集・名前から和音を書き表す操作がない」という制限は Yeban の GUI にのみ当てはまる。GUI には和音認識も、名前から和音を綴る操作もない。五つのコードレーンのブロックは固定のデモデータのままで、試聴は NoteOn/Off をエンジンへ送る。試聴パーサーは完全な記号を解析し（テンション 9/11/13、変化音 \sharpsym9、6/9、sus を含む）、試聴ではラベルのすべての音級が鳴る。ラベルを完全な和音データとして扱ってはならない。MCP 側には和音機能がある：\texttt{yeban\_propose\_section} は \texttt{materialSource:"project"} の経路で \texttt{Chord::from\_voicing} を使い、素材断片の 3--5 個の音級から和音を逆引きし（アンカー \texttt{crates/yeban-mcp/src/domain/section\_build.rs:1893}、ツール登録 \texttt{crates/yeban-mcp/src/tools.rs:997}）、progression から和音進行を生成できる。\texttt{yeban\_edit\_notes} の \texttt{addChord} は同じ開始位置の和音音を一度に書き込める（アンカー \texttt{crates/yeban-mcp/src/domain/notes.rs} \texttt{ADD\_CHORD\_KIND}）。使用可能な MIDI トラックがなければ、最初の試聴でまず MIDI トラックを作成し、楽器を割り当てる。
 
 \section{実際の曲における和音の色彩}
 
