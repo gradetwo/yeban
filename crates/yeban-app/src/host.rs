@@ -29237,12 +29237,14 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             return;
         };
         ui.set_drum_gen_style_index(index);
+        // 换风格只选中，不立即生成（生成由「生成」按钮显式触发）；
+        // 且不重置角色：保留当前角色序号（各风格均为 8 个乐句，序号通用）。
+        let loop_index = ui.get_drum_gen_loop_index();
         seed_loop_rows(&ui, preset);
+        ui.set_drum_gen_loop_index(crate::bridge::drum_gen_preserved_loop_index(loop_index));
         ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
         ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
         ui.set_drum_gen_target_label(drum_gen_target_label(preset).into());
-        ui.set_drum_gen_preview_once(true);
-        ui.invoke_apply_drum_gen();
     });
     on_ui!(ui, on_drum_gen_loop_picked, as_weak weak, move |index| {
         let ui = upgrade_ui!(weak);
@@ -29253,9 +29255,8 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_drum_gen_error(format!("乐句下标 {index} 越界，未生成").into());
             return;
         }
+        // 选角色只选中，不立即生成（生成由「生成」按钮显式触发）。
         ui.set_drum_gen_loop_index(index);
-        ui.set_drum_gen_preview_once(true);
-        ui.invoke_apply_drum_gen();
     });
     on_ui!(ui, on_close_drum_gen, as_weak weak, move || {
         let ui = upgrade_ui!(weak);
@@ -29449,24 +29450,12 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ui.set_drum_gen_intensity_value(value);
         ui.set_drum_gen_intensity(format!("{value:.0}").into());
     });
-    on_ui!(ui, on_drum_gen_complexity_knob_committed, as_weak weak, move |_value| {
-        let ui = upgrade_ui!(weak);
-        ui.set_drum_gen_preview_once(true);
-        ui.invoke_apply_drum_gen();
-    });
-    on_ui!(ui, on_drum_gen_intensity_knob_committed, as_weak weak, move |_value| {
-        let ui = upgrade_ui!(weak);
-        ui.set_drum_gen_preview_once(true);
-        ui.invoke_apply_drum_gen();
-    });
     {
         let weak = ui.as_weak();
         let port = port.clone();
         let draft_for_apply = Rc::clone(&draft);
         ui.on_apply_drum_gen(move || {
             let ui = upgrade_ui!(weak);
-            let preview_once = ui.get_drum_gen_preview_once();
-            ui.set_drum_gen_preview_once(false);
             let Some(port) = port.as_ref() else {
                 ui.set_drum_gen_error("没有撤销会话，无法生成".into());
                 return;
@@ -29545,7 +29534,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return;
             };
             let target: Option<yeban_model::TrackV3> = None;
-            let target_name = format!("{} Drums", preset.name);
+            let target_name = crate::bridge::drum_gen_track_name(preset, role);
             let fill = ui.get_drum_gen_fill();
             let Some(planned) = port.with_project(|project| {
                 let ops = crate::bridge::drum_gen_ops_for_role(
@@ -29616,9 +29605,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ),
                 false,
             );
-            if !preview_once {
-                ui.invoke_close_drum_gen();
-            }
+            // 显式生成后不关闭对话框：便于不重开对比多角色，且草稿清理机制持续有效。
             reproject_now(&ui, port);
         });
     }

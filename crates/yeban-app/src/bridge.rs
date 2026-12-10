@@ -3837,6 +3837,29 @@ pub fn clip_create_ops_on(
     ])
 }
 
+/// 鼓机生成轨的显示名：风格 + 角色（与片段名约定一致：MainA 不加角色后缀）。
+#[must_use]
+pub fn drum_gen_track_name(
+    preset: &yeban_theory::DrumStylePreset,
+    role: yeban_theory::DrumLoopRole,
+) -> String {
+    if role == yeban_theory::DrumLoopRole::MainA {
+        format!("{} Drums", preset.name)
+    } else {
+        format!("{} {} Drums", preset.name, preset.drum_loop(role).name)
+    }
+}
+
+/// 换风格时保留角色选择：当前序号在乐句范围内则保留，否则回 MainA。
+#[must_use]
+pub fn drum_gen_preserved_loop_index(current: i32) -> i32 {
+    if (0..yeban_theory::DrumLoopRole::ALL.len() as i32).contains(&current) {
+        current
+    } else {
+        yeban_theory::DrumLoopRole::MainA as i32
+    }
+}
+
 /// 生成片段的显示名：风格 + 五个关键参数，便于在片段池/时间线上回溯。
 fn drum_gen_clip_name(
     preset: &yeban_theory::DrumStylePreset,
@@ -3956,7 +3979,7 @@ pub fn drum_gen_ops_for_role(
             ops.push(Op::AddTrack {
                 track: TrackV3 {
                     id: track_id,
-                    name: format!("{} Drums", preset.name),
+                    name: drum_gen_track_name(preset, role),
                     kind: TrackKind::Midi,
                     volume_db: levels.track_volume_db,
                     ..TrackV3::default()
@@ -10435,5 +10458,116 @@ mod tests {
         assert!(automation_lane_drop_in_band(height, height));
         assert!(!automation_lane_drop_in_band(height + 0.1, height));
         assert!(!automation_lane_drop_in_band(-0.1, height));
+    }
+
+    /// T-FIX-2016188 判据 1：生成轨名含角色（MainA 不加后缀，与片段名约定一致）。
+    #[test]
+    fn drum_gen_track_name_includes_role_except_main_a() {
+        let styles = yeban_theory::factory_drum_styles().expect("出厂风格预置必须可读");
+        let preset = &styles[0];
+        let main_a = drum_gen_track_name(preset, yeban_theory::DrumLoopRole::MainA);
+        assert_eq!(main_a, format!("{} Drums", preset.name));
+        let mut names = vec![main_a];
+        for role in yeban_theory::DrumLoopRole::ALL {
+            if role == yeban_theory::DrumLoopRole::MainA {
+                continue;
+            }
+            let name = drum_gen_track_name(preset, role);
+            assert!(
+                name.contains(preset.drum_loop(role).name.as_str()),
+                "轨名 {name} 必须含角色英文名 {}",
+                preset.drum_loop(role).name
+            );
+            assert_ne!(name, format!("{} Drums", preset.name));
+            names.push(name);
+        }
+        let mut unique = names.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), 8, "八角色轨名必须互不相同");
+    }
+
+    /// T-FIX-2016188 判据 1b：ops 批次里的新建轨名与片段名均含角色。
+    #[test]
+    fn drum_gen_ops_for_role_track_and_clip_names_include_role() {
+        let styles = yeban_theory::factory_drum_styles().expect("出厂风格预置必须可读");
+        let preset = &styles[0];
+        let project = demo_project();
+        let params = yeban_theory::DrumGenParams::default();
+        let role = yeban_theory::DrumLoopRole::FillPhrase;
+        let ops = drum_gen_ops_for_role(&project, preset, &params, None, role)
+            .expect("默认参数在 demo 工程上必须可生成");
+        let track_name = ops
+            .iter()
+            .find_map(|op| match op {
+                Op::AddTrack { track, .. } if track.kind == TrackKind::Midi => {
+                    Some(track.name.clone())
+                }
+                _ => None,
+            })
+            .expect("生成批次必须含新建 MIDI 轨");
+        assert!(
+            track_name.contains(preset.drum_loop(role).name.as_str()),
+            "轨名 {track_name} 必须含角色英文名 {}",
+            preset.drum_loop(role).name
+        );
+        let (clip_name, _) = drum_gen_clip_summary(&ops).expect("生成批次必须含新片段");
+        assert!(
+            clip_name.contains(preset.drum_loop(role).name.as_str()),
+            "片段名 {clip_name} 必须含角色英文名 {}",
+            preset.drum_loop(role).name
+        );
+    }
+
+    /// T-FIX-2016188 判据 2：换风格保留角色序号，越界序号回 MainA。
+    #[test]
+    fn drum_gen_preserved_loop_index_keeps_valid_role() {
+        let main_a = yeban_theory::DrumLoopRole::MainA as i32;
+        assert_eq!(drum_gen_preserved_loop_index(0), 0);
+        assert_eq!(drum_gen_preserved_loop_index(3), 3);
+        assert_eq!(drum_gen_preserved_loop_index(7), 7);
+        assert_eq!(drum_gen_preserved_loop_index(-1), main_a);
+        assert_eq!(drum_gen_preserved_loop_index(8), main_a);
+        assert_eq!(drum_gen_preserved_loop_index(100), main_a);
+    }
+
+    /// T-FIX-2016188 判据 3：显式生成替换上一条草稿——清理批次移除旧轨与旧片段，不累积。
+    #[test]
+    fn drum_gen_draft_cleanup_removes_previous_draft_track_and_clip() {
+        let styles = yeban_theory::factory_drum_styles().expect("出厂风格预置必须可读");
+        let preset = &styles[0];
+        let params = yeban_theory::DrumGenParams::default();
+        let project = demo_project();
+        let ops = drum_gen_ops_for_role(
+            &project,
+            preset,
+            &params,
+            None,
+            yeban_theory::DrumLoopRole::MainA,
+        )
+        .expect("默认参数在 demo 工程上必须可生成");
+        let draft = drum_gen_draft_from_ops(&ops).expect("生成批次必须能提取预听草稿");
+        // 把批次落到工程复本上：复用模型 Op::apply，不手工折叠。
+        // （apply_ops.rs 的 apply_ops 是 CLI 文件/NoteOp 入口，不适用于模型 Op 批次。）
+        let mut after = project.clone();
+        for op in &ops {
+            op.apply(&mut after).expect("生成批次必须能落到工程复本");
+        }
+        let cleanup =
+            drum_gen_draft_cleanup_ops(&after, &draft).expect("草稿未被改动时清理必须成功");
+        assert!(
+            cleanup.iter().any(|op| matches!(
+                op,
+                Op::RemoveTrack { track_id, .. } if draft.track_ids.contains(track_id)
+            )),
+            "清理批次必须移除上一条草稿的轨"
+        );
+        assert!(
+            cleanup.iter().any(|op| matches!(
+                op,
+                Op::RemoveClip { clip_id, .. } if *clip_id == draft.clip_id
+            )),
+            "清理批次必须移除上一条草稿的片段"
+        );
     }
 }

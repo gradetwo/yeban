@@ -24,7 +24,6 @@ export component DrumGenDialog inherits Rectangle {
         : "";
     in-out property <string> error: "";
     in-out property <string> kit-note: "";
-    in-out property <bool> preview-once: false;
 
     callback style-picked(int);
     callback loop-picked(int);
@@ -35,8 +34,6 @@ export component DrumGenDialog inherits Rectangle {
     callback intensity-text-edited(string);
     callback complexity-knob-changed(float);
     callback intensity-knob-changed(float);
-    callback complexity-knob-committed(float);
-    callback intensity-knob-committed(float);
 
     function pick-style(i: int) {
 
@@ -311,9 +308,6 @@ export component DrumGenDialog inherits Rectangle {
                 changed(v) => {
                     root.complexity-knob-changed(v);
                 }
-                committed(v) => {
-                    root.complexity-knob-committed(v);
-                }
             }
 
             UiText {
@@ -359,9 +353,6 @@ export component DrumGenDialog inherits Rectangle {
                 a11y-value: root.intensity;
                 changed(v) => {
                     root.intensity-knob-changed(v);
-                }
-                committed(v) => {
-                    root.intensity-knob-committed(v);
                 }
             }
 
