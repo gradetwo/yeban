@@ -56,6 +56,7 @@ pub mod block;
 pub mod cc_state;
 #[cfg(feature = "device")]
 pub mod device;
+pub mod dfd;
 pub mod drums;
 pub mod external;
 pub mod fpu;
@@ -73,6 +74,7 @@ pub mod resample;
 pub mod ring;
 pub mod routing;
 pub mod rt;
+pub mod rt_pool;
 pub mod rt_priority;
 pub mod rt_probe;
 pub mod sfz_instrument;

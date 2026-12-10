@@ -3088,7 +3088,7 @@ impl SynthEngine {
         schedule: Option<&NoteSchedule>,
         sfz: Option<&PreparedSfz>,
         out: &mut [f32],
-        mut out_r: Option<&mut [f32]>,
+        out_r: Option<&mut [f32]>,
         cc: Option<&dyn Fn(u8) -> u8>,
     ) {
         out.fill(0.0);
@@ -3127,11 +3127,7 @@ impl SynthEngine {
             return;
         }
 
-        let position = self.position;
-        let end = position.saturating_add(out.len() as u64);
-        let tables: &PolySynthTables = &self.tables;
-        let notes_triggered = &mut self.notes_triggered;
-        let drum_hits = &mut self.drum_hits;
+
         let drum_map: Option<DrumNoteMap> = match bank {
             SlotBank::Track => self.drum_slots[index].map(|(_, params)| params.notes()),
             SlotBank::Group => self.group_drum_slots[index].map(|(_, params)| params.notes()),
@@ -3148,45 +3144,323 @@ impl SynthEngine {
                 &mut self.group_armed_sources[index],
             ),
         };
-        *armed_count = 1u8
-            .saturating_add(u8::from(drum_map.is_some()))
-            .saturating_add(u8::from(sfz.is_some()));
+        let (dn, dd) = render_slot_core(
+            slot,
+            drum_machine,
+            armed_count,
+            drum_map,
+            &self.tables,
+            self.position,
+            matches!(bank, SlotBank::Track),
+            schedule,
+            sfz,
+            out,
+            out_r,
+            cc,
+        );
+        self.notes_triggered = self.notes_triggered.saturating_add(dn);
+        self.drum_hits = self.drum_hits.saturating_add(dd);
+    }
 
-        if let (SlotBank::Track, Some(plan)) = (bank, sfz) {
-            slot.sfz.warm_buses(plan, out.len());
+    /// 实时多核并行渲染一批互不依赖的轨道音源与音频片段（零堆分配、确定性归约）。
+    ///
+    /// 调用方须保证 `jobs` 中每条轨道的 `track` 身份互不重复，且 `out_lefts.len() >= jobs.len()`、
+    /// `out_rights.len() >= jobs.len()`。波次屏障返回后才会将统计增量确定性汇总至 `self`。
+    pub fn render_tracks_parallel(
+        &mut self,
+        jobs: &[ParallelTrackJob<'_>],
+        out_lefts: &mut [[f32; crate::block::DEFAULT_BLOCK_FRAMES]],
+        out_rights: &mut [[f32; crate::block::DEFAULT_BLOCK_FRAMES]],
+        frames: usize,
+        cc: Option<&(dyn Fn(u8) -> u8 + Sync)>,
+        pool: &crate::rt_pool::RtSubgraphPool,
+    ) {
+        let count = jobs
+            .len()
+            .min(out_lefts.len())
+            .min(out_rights.len())
+            .min(MAX_PARALLEL_TRACK_JOBS);
+        if count == 0 || frames == 0 {
+            return;
+        }
+        let frames = frames.min(crate::block::DEFAULT_BLOCK_FRAMES);
+
+        // 1. 栈上解析每条任务的槽位下标并校验两两互斥（零堆分配）。
+        let mut slot_indices = [usize::MAX; MAX_PARALLEL_TRACK_JOBS];
+        let assigned_len = self.assigned_len;
+        for (job_idx, job) in jobs[..count].iter().enumerate() {
+            if let Some(idx) = self.slot_ids[..assigned_len]
+                .iter()
+                .position(|&id| id == job.track)
+                && self.slots[idx].present
+                && !slot_indices[..job_idx].contains(&idx)
+            {
+                slot_indices[job_idx] = idx;
+            }
         }
 
-        if let Some(schedule) = schedule {
-            let notes = schedule.notes();
-            if drum_map.is_none()
-                && let Some(plan) = sfz
-            {
-                let bend_probe = |shape: u16, local: u64| schedule.cents_at(shape, local);
-                let pitch_probe: Option<&dyn Fn(u16, u64) -> f32> = if schedule.has_pitch_shapes() {
-                    Some(&bend_probe as &dyn Fn(u16, u64) -> f32)
-                } else {
-                    None
+        let mut note_deltas = [0u64; MAX_PARALLEL_TRACK_JOBS];
+        let mut drum_deltas = [0u64; MAX_PARALLEL_TRACK_JOBS];
+
+        struct SendMutPtr<T>(*mut T);
+        impl<T> SendMutPtr<T> {
+            #[inline]
+            fn ptr(&self) -> *mut T {
+                self.0
+            }
+        }
+        // SAFETY: 各工作线程仅通过严格互异的 `slot_indices[job_idx]` 或 `job_idx` 访问互不重叠的元素，
+        // 且整个波次在 `execute_wave` 返回前完成屏障同步。
+        unsafe impl<T: Send> Sync for SendMutPtr<T> {}
+        unsafe impl<T: Send> Send for SendMutPtr<T> {}
+
+        let slots_ptr = SendMutPtr(self.slots.as_mut_ptr());
+        let drums_ptr = SendMutPtr(self.drums.as_mut_ptr());
+        let armed_ptr = SendMutPtr(self.armed_sources.as_mut_ptr());
+        let out_l_ptr = SendMutPtr(out_lefts.as_mut_ptr());
+        let out_r_ptr = SendMutPtr(out_rights.as_mut_ptr());
+        let dn_ptr = SendMutPtr(note_deltas.as_mut_ptr());
+        let dd_ptr = SendMutPtr(drum_deltas.as_mut_ptr());
+
+        let drum_slots: &[Option<(EntityId, DrumsParams)>] = &self.drum_slots;
+        let tables: &PolySynthTables = &self.tables;
+        let position = self.position;
+
+        pool.execute_wave(count, |job_idx| {
+            let slot_idx = slot_indices[job_idx];
+            // SAFETY: `job_idx < count <= out_lefts.len().min(out_rights.len())`，每个 `job_idx` 唯一。
+            let (out_l, out_r) = unsafe {
+                (
+                    core::slice::from_raw_parts_mut(
+                        out_l_ptr.ptr().add(job_idx).cast::<f32>(),
+                        frames,
+                    ),
+                    core::slice::from_raw_parts_mut(
+                        out_r_ptr.ptr().add(job_idx).cast::<f32>(),
+                        frames,
+                    ),
+                )
+            };
+            out_l.fill(0.0);
+            let job = &jobs[job_idx];
+            if job.stereo_track || job.clip_stereo {
+                out_r.fill(0.0);
+            }
+            if slot_idx != usize::MAX {
+                let drum_map = drum_slots[slot_idx].map(|(_, params)| params.notes());
+                let cc_ref: Option<&dyn Fn(u8) -> u8> = cc.map(|f| f as &dyn Fn(u8) -> u8);
+                // SAFETY: 上文已校验 `slot_indices[..count]` 互不相等且 `< assigned_len <= slots.len()`。
+                let (slot, drum_machine, armed_count) = unsafe {
+                    (
+                        &mut *slots_ptr.ptr().add(slot_idx),
+                        &mut *drums_ptr.ptr().add(slot_idx),
+                        &mut *armed_ptr.ptr().add(slot_idx),
+                    )
                 };
-                let mut offset = 0usize;
-                let mut cursor_frame = position;
-                loop {
-                    while let Some(note) = notes.get(slot.cursor) {
-                        if note.start_sample >= end {
-                            break;
+                let (dn, dd) = render_slot_core(
+                    slot,
+                    drum_machine,
+                    armed_count,
+                    drum_map,
+                    tables,
+                    position,
+                    true,
+                    job.schedule,
+                    job.sfz,
+                    out_l,
+                    if job.stereo_track {
+                        Some(&mut out_r[..frames])
+                    } else {
+                        None
+                    },
+                    cc_ref,
+                );
+                // SAFETY: `job_idx < count <= MAX_PARALLEL_TRACK_JOBS`，每个 `job_idx` 独占写入。
+                unsafe {
+                    *dn_ptr.ptr().add(job_idx) = dn;
+                    *dd_ptr.ptr().add(job_idx) = dd;
+                }
+            }
+            if let Some(clips) = job.clips {
+                if !job.stereo_track && job.clip_stereo {
+                    out_r[..frames].copy_from_slice(&out_l[..frames]);
+                }
+                crate::audio_clip::mix_into(clips, job.block_start_frame, out_l, out_r);
+            }
+        });
+
+        for i in 0..count {
+            self.notes_triggered = self.notes_triggered.saturating_add(note_deltas[i]);
+            self.drum_hits = self.drum_hits.saturating_add(drum_deltas[i]);
+        }
+    }
+}
+
+/// 单次多核并行波次支持的最大并行轨道任务数（栈上定长，零堆分配）。
+pub const MAX_PARALLEL_TRACK_JOBS: usize = 64;
+
+/// 多核并行子图调度中的单条独立轨道渲染任务描述（纯只读引用，零堆分配）。
+#[derive(Clone, Copy)]
+pub struct ParallelTrackJob<'a> {
+    /// 轨道身份。
+    pub track: EntityId,
+    /// 本轨的音符调度表（若有）。
+    pub schedule: Option<&'a NoteSchedule>,
+    /// 本轨已摊平的 SFZ 乐器（若有）。
+    pub sfz: Option<&'a PreparedSfz>,
+    /// 本轨的音频片段调度表（若有）。
+    pub clips: Option<&'a crate::audio_clip::AudioClipSchedule>,
+    /// 本量子起始绝对帧号（供音频片段定位）。
+    pub block_start_frame: u64,
+    /// 本轨音源是否走立体声双缓冲渲染。
+    pub stereo_track: bool,
+    /// 本轨音频片段是否含立体声 PCM。
+    pub clip_stereo: bool,
+}
+
+/// 单槽渲染内核：仅可变借用单条轨道的槽位/鼓机/计数，供单线程与多核并行波次共用。
+#[allow(clippy::too_many_arguments)]
+fn render_slot_core(
+    slot: &mut TrackSlot,
+    drum_machine: &mut DrumMachine<DRUM_SLOTS>,
+    armed_count: &mut u8,
+    drum_map: Option<DrumNoteMap>,
+    tables: &PolySynthTables,
+    position: u64,
+    warm_sfz_buses: bool,
+    schedule: Option<&NoteSchedule>,
+    sfz: Option<&PreparedSfz>,
+    out: &mut [f32],
+    mut out_r: Option<&mut [f32]>,
+    cc: Option<&dyn Fn(u8) -> u8>,
+) -> (u64, u64) {
+    let end = position.saturating_add(out.len() as u64);
+    let mut notes_triggered = 0u64;
+    let mut drum_hits = 0u64;
+    *armed_count = 1u8
+        .saturating_add(u8::from(drum_map.is_some()))
+        .saturating_add(u8::from(sfz.is_some()));
+
+    if warm_sfz_buses && let Some(plan) = sfz {
+        slot.sfz.warm_buses(plan, out.len());
+    }
+
+    if let Some(schedule) = schedule {
+        let notes = schedule.notes();
+        if drum_map.is_none()
+            && let Some(plan) = sfz
+        {
+            let bend_probe = |shape: u16, local: u64| schedule.cents_at(shape, local);
+            let pitch_probe: Option<&dyn Fn(u16, u64) -> f32> = if schedule.has_pitch_shapes() {
+                Some(&bend_probe as &dyn Fn(u16, u64) -> f32)
+            } else {
+                None
+            };
+            let mut offset = 0usize;
+            let mut cursor_frame = position;
+            loop {
+                while let Some(note) = notes.get(slot.cursor) {
+                    if note.start_sample >= end {
+                        break;
+                    }
+                    if note.start_sample > cursor_frame {
+                        break;
+                    }
+                    if note.end_sample > cursor_frame
+                        && {
+                            slot.sfz.set_held_notes(Some(held_before(
+                                notes,
+                                slot.cursor,
+                                note.start_sample,
+                            )));
+                            true
                         }
-                        if note.start_sample > cursor_frame {
-                            break;
-                        }
-                        if note.end_sample > cursor_frame
-                            && {
-                                slot.sfz.set_held_notes(Some(held_before(
-                                    notes,
-                                    slot.cursor,
-                                    note.start_sample,
-                                )));
-                                true
+                        && slot.sfz.trigger_note_with_pitch(
+                            plan,
+                            note.pitch,
+                            note.velocity,
+                            note.start_sample,
+                            note.end_sample,
+                            schedule.track_gain(),
+                            cc,
+                            note.pitch_shape,
+                            schedule.tune_cents(),
+                        ) > 0
+                    {
+                        notes_triggered = notes_triggered.saturating_add(1);
+                    }
+                    slot.cursor += 1;
+                }
+                let boundary = match notes.get(slot.cursor) {
+                    Some(note) if note.start_sample < end => note.start_sample.max(cursor_frame),
+                    _ => end,
+                };
+                if boundary > cursor_frame {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let length = (boundary - cursor_frame) as usize;
+                    let length = length.min(out.len().saturating_sub(offset));
+                    if length == 0 {
+                        break;
+                    }
+                    match out_r.as_mut() {
+                        Some(right) => slot.sfz.render_into_stereo_with_probes(
+                            plan,
+                            cursor_frame,
+                            &mut out[offset..offset + length],
+                            &mut right[offset..offset + length],
+                            cc,
+                            pitch_probe,
+                        ),
+                        None => slot.sfz.render_into_with_probes(
+                            plan,
+                            cursor_frame,
+                            &mut out[offset..offset + length],
+                            cc,
+                            pitch_probe,
+                        ),
+                    }
+                    offset += length;
+                    cursor_frame = boundary;
+                }
+                if cursor_frame >= end || offset >= out.len() {
+                    break;
+                }
+            }
+            mix_live_poly_voices(&mut slot.synth, tables, position, out);
+            slot.live_position = slot.live_position.max(end);
+            if !slot.sfz.has_active_voices() {
+                slot.live_sfz = false;
+            }
+            return (notes_triggered, drum_hits);
+        }
+        while let Some(note) = notes.get(slot.cursor) {
+            if note.start_sample >= end {
+                break;
+            }
+            if note.end_sample > position {
+                match drum_map {
+                    Some(map) => {
+                        if let Some(voice) = map.voice_for(note.pitch) {
+                            let mut hit = DrumHit::new(voice, note.start_sample, note.gain);
+                            if matches!(voice, DrumVoice::Cowbell | DrumVoice::Bass808) {
+                                let cents = schedule.cents_at(note.pitch_shape(), 0);
+                                if cents != 0.0 {
+                                    hit = hit.with_pitch_ratio(tune_ratio_from_cents(cents));
+                                }
                             }
-                            && slot.sfz.trigger_note_with_pitch(
+                            drum_machine.trigger(hit);
+                            drum_hits = drum_hits.saturating_add(1);
+                            notes_triggered = notes_triggered.saturating_add(1);
+                        }
+                    }
+                    None => match sfz {
+                        Some(plan) => {
+                            slot.sfz.set_held_notes(Some(held_before(
+                                notes,
+                                slot.cursor,
+                                note.start_sample,
+                            )));
+                            if slot.sfz.trigger_note_with_pitch(
                                 plan,
                                 note.pitch,
                                 note.velocity,
@@ -3197,200 +3471,113 @@ impl SynthEngine {
                                 note.pitch_shape,
                                 schedule.tune_cents(),
                             ) > 0
-                        {
-                            *notes_triggered = notes_triggered.saturating_add(1);
-                        }
-                        slot.cursor += 1;
-                    }
-                    let boundary = match notes.get(slot.cursor) {
-                        Some(note) if note.start_sample < end => {
-                            note.start_sample.max(cursor_frame)
-                        }
-                        _ => end,
-                    };
-                    if boundary > cursor_frame {
-                        #[allow(clippy::cast_possible_truncation)]
-                        let length = (boundary - cursor_frame) as usize;
-                        let length = length.min(out.len().saturating_sub(offset));
-                        if length == 0 {
-                            break;
-                        }
-                        match out_r.as_mut() {
-                            Some(right) => slot.sfz.render_into_stereo_with_probes(
-                                plan,
-                                cursor_frame,
-                                &mut out[offset..offset + length],
-                                &mut right[offset..offset + length],
-                                cc,
-                                pitch_probe,
-                            ),
-                            None => slot.sfz.render_into_with_probes(
-                                plan,
-                                cursor_frame,
-                                &mut out[offset..offset + length],
-                                cc,
-                                pitch_probe,
-                            ),
-                        }
-                        offset += length;
-                        cursor_frame = boundary;
-                    }
-                    if cursor_frame >= end || offset >= out.len() {
-                        break;
-                    }
-                }
-                mix_live_poly_voices(&mut slot.synth, tables, position, out);
-                slot.live_position = slot.live_position.max(end);
-                if !slot.sfz.has_active_voices() {
-                    slot.live_sfz = false;
-                }
-                return;
-            }
-            while let Some(note) = notes.get(slot.cursor) {
-                if note.start_sample >= end {
-                    break;
-                }
-                if note.end_sample > position {
-                    match drum_map {
-                        Some(map) => {
-                            if let Some(voice) = map.voice_for(note.pitch) {
-                                let mut hit = DrumHit::new(voice, note.start_sample, note.gain);
-                                if matches!(voice, DrumVoice::Cowbell | DrumVoice::Bass808) {
-                                    let cents = schedule.cents_at(note.pitch_shape(), 0);
-                                    if cents != 0.0 {
-                                        hit = hit.with_pitch_ratio(tune_ratio_from_cents(cents));
-                                    }
-                                }
-                                drum_machine.trigger(hit);
-                                *drum_hits = drum_hits.saturating_add(1);
-                                *notes_triggered = notes_triggered.saturating_add(1);
+                            {
+                                notes_triggered = notes_triggered.saturating_add(1);
                             }
                         }
-                        None => match sfz {
-                            Some(plan) => {
-                                slot.sfz.set_held_notes(Some(held_before(
-                                    notes,
-                                    slot.cursor,
-                                    note.start_sample,
-                                )));
-                                if slot.sfz.trigger_note_with_pitch(
-                                    plan,
-                                    note.pitch,
-                                    note.velocity,
+                        None if slot.modal.armed() => {
+                            let velocity_gain = velocity_gain(note.velocity());
+                            let output_gain = if velocity_gain > 0.0 {
+                                note.gain() / velocity_gain
+                            } else {
+                                0.0
+                            };
+                            let _ = slot.modal.note_on(
+                                note.end_sample(),
+                                note.pitch(),
+                                note.velocity(),
+                                note.freq_hz(),
+                                output_gain,
+                            );
+                            if note.velocity() > 0 && output_gain > 0.0 {
+                                notes_triggered = notes_triggered.saturating_add(1);
+                            }
+                        }
+                        None => {
+                            slot.synth.note_on(
+                                NoteEvent::new(
                                     note.start_sample,
                                     note.end_sample,
-                                    schedule.track_gain(),
-                                    cc,
-                                    note.pitch_shape,
-                                    schedule.tune_cents(),
-                                ) > 0
-                                {
-                                    *notes_triggered = notes_triggered.saturating_add(1);
-                                }
-                            }
-                            None if slot.modal.armed() => {
-                                let velocity_gain = velocity_gain(note.velocity());
-                                let output_gain = if velocity_gain > 0.0 {
-                                    note.gain() / velocity_gain
-                                } else {
-                                    0.0
-                                };
-                                let _ = slot.modal.note_on(
-                                    note.end_sample(),
-                                    note.pitch(),
-                                    note.velocity(),
-                                    note.freq_hz(),
-                                    output_gain,
-                                );
-                                if note.velocity() > 0 && output_gain > 0.0 {
-                                    *notes_triggered = notes_triggered.saturating_add(1);
-                                }
-                            }
-                            None => {
-                                slot.synth.note_on(
-                                    NoteEvent::new(
-                                        note.start_sample,
-                                        note.end_sample,
-                                        note.freq_hz,
-                                        note.gain,
-                                    )
-                                    .with_pitch_shape(note.pitch_shape),
-                                    tables,
-                                );
-                                *notes_triggered = notes_triggered.saturating_add(1);
-                            }
-                        },
-                    }
-                }
-                slot.cursor += 1;
-            }
-        }
-
-        let mut drum_stereo_written = false;
-        match drum_map {
-            Some(_) => {
-                slot.sfz.silence();
-                slot.modal.silence();
-                match out_r.as_deref_mut() {
-                    Some(right) if !has_live_poly_voice(&slot.synth) => {
-                        drum_machine.render_stereo(position, out, right);
-                        drum_stereo_written = true;
-                    }
-                    _ => drum_machine.render(position, out),
-                }
-            }
-            None => match sfz {
-                Some(plan) => {
-                    slot.modal.silence();
-                    let bend_probe = |shape: u16, local: u64| {
-                        schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
-                    };
-                    let pitch_probe: Option<&dyn Fn(u16, u64) -> f32> = match schedule {
-                        Some(schedule) if schedule.has_pitch_shapes() => {
-                            Some(&bend_probe as &dyn Fn(u16, u64) -> f32)
-                        }
-                        _ => None,
-                    };
-                    slot.sfz
-                        .render_into_with_probes(plan, position, out, cc, pitch_probe);
-                }
-                None if slot.modal.armed() => {
-                    slot.sfz.silence();
-                    slot.modal.render(position, out);
-                }
-                None => {
-                    slot.sfz.silence();
-                    match schedule {
-                        Some(schedule) if schedule.has_pitch_shapes() => {
-                            let probe = |shape: u16, local: u64| schedule.cents_at(shape, local);
-                            slot.synth.render_with_pitch(
+                                    note.freq_hz,
+                                    note.gain,
+                                )
+                                .with_pitch_shape(note.pitch_shape),
                                 tables,
-                                position,
-                                out,
-                                Some(&probe as &dyn Fn(u16, u64) -> f32),
                             );
+                            notes_triggered = notes_triggered.saturating_add(1);
                         }
-                        _ => slot.synth.render(tables, position, out),
-                    }
+                    },
                 }
-            },
-        }
-        if drum_map.is_some() || sfz.is_some() {
-            mix_live_poly_voices(&mut slot.synth, tables, position, out);
-        }
-        slot.live_position = slot.live_position.max(end);
-        if !slot.sfz.has_active_voices() {
-            slot.live_sfz = false;
-        }
-        if drum_machine.active_slots() == 0 {
-            slot.live_drum = false;
-        }
-        if let Some(right) = out_r
-            && !drum_stereo_written
-        {
-            right.copy_from_slice(out);
+            }
+            slot.cursor += 1;
         }
     }
+
+    let mut drum_stereo_written = false;
+    match drum_map {
+        Some(_) => {
+            slot.sfz.silence();
+            slot.modal.silence();
+            match out_r.as_deref_mut() {
+                Some(right) if !has_live_poly_voice(&slot.synth) => {
+                    drum_machine.render_stereo(position, out, right);
+                    drum_stereo_written = true;
+                }
+                _ => drum_machine.render(position, out),
+            }
+        }
+        None => match sfz {
+            Some(plan) => {
+                slot.modal.silence();
+                let bend_probe = |shape: u16, local: u64| {
+                    schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
+                };
+                let pitch_probe: Option<&dyn Fn(u16, u64) -> f32> = match schedule {
+                    Some(schedule) if schedule.has_pitch_shapes() => {
+                        Some(&bend_probe as &dyn Fn(u16, u64) -> f32)
+                    }
+                    _ => None,
+                };
+                slot.sfz
+                    .render_into_with_probes(plan, position, out, cc, pitch_probe);
+            }
+            None if slot.modal.armed() => {
+                slot.sfz.silence();
+                slot.modal.render(position, out);
+            }
+            None => {
+                slot.sfz.silence();
+                match schedule {
+                    Some(schedule) if schedule.has_pitch_shapes() => {
+                        let probe = |shape: u16, local: u64| schedule.cents_at(shape, local);
+                        slot.synth.render_with_pitch(
+                            tables,
+                            position,
+                            out,
+                            Some(&probe as &dyn Fn(u16, u64) -> f32),
+                        );
+                    }
+                    _ => slot.synth.render(tables, position, out),
+                }
+            }
+        },
+    }
+    if drum_map.is_some() || sfz.is_some() {
+        mix_live_poly_voices(&mut slot.synth, tables, position, out);
+    }
+    slot.live_position = slot.live_position.max(end);
+    if !slot.sfz.has_active_voices() {
+        slot.live_sfz = false;
+    }
+    if drum_machine.active_slots() == 0 {
+        slot.live_drum = false;
+    }
+    if let Some(right) = out_r
+        && !drum_stereo_written
+    {
+        right.copy_from_slice(out);
+    }
+    (notes_triggered, drum_hits)
 }
 
 /// 检查某轨复音池内是否存在由实时 `EngineEvent::NoteOn` 触发的活跃试听声部（`end_sample == u64::MAX`）。

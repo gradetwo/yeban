@@ -302,6 +302,9 @@ pub struct InMemorySample {
     pub sample_hz: f32,
     /// ⭐ **文件自带的循环点**（任务单 `#331`；`None` ＝ 文件里没有 loop，
     pub loop_points: Option<SampleLoop>,
+    /// ⭐ **磁盘流式读取（DFD）元数据**（`None` ＝ 全量驻留内存；`Some` ＝ 仅头部预载在 `pcm`，
+    /// 超过 `preload_frames` 的区段由实时 DFD 流式读取器按需从磁盘流式供数）。
+    pub dfd: Option<Arc<crate::dfd::DfdSampleDesc>>,
 }
 
 impl InMemorySample {
@@ -319,19 +322,31 @@ impl InMemorySample {
             channels: 1,
             sample_hz,
             loop_points: None,
+            dfd: None,
         }
     }
 
-    /// 帧数（`pcm.len() / channels`；声道数按至少 1 计 ⇒ 手工构造的
+    /// 帧数（DFD 样本返回磁盘总帧数；全量内存样本返回 `pcm.len() / channels`）。
     #[must_use]
     pub fn frames(&self) -> usize {
-        self.pcm.len() / usize::from(self.channels.max(1))
+        if let Some(ref dfd) = self.dfd {
+            dfd.total_frames()
+        } else {
+            self.pcm.len() / usize::from(self.channels.max(1))
+        }
     }
 
     /// ⭐ **挂上文件自带的循环点**（构造期链式调用；`#331`）。
     #[must_use]
     pub fn with_loop_points(mut self, loop_points: Option<SampleLoop>) -> Self {
         self.loop_points = loop_points;
+        self
+    }
+
+    /// ⭐ **挂上磁盘流式读取（DFD）元数据**（构造期链式调用）。
+    #[must_use]
+    pub fn with_dfd(mut self, dfd: Arc<crate::dfd::DfdSampleDesc>) -> Self {
+        self.dfd = Some(dfd);
         self
     }
 }
@@ -901,6 +916,7 @@ impl SfzInstrument {
                     &source.pcm,
                     usize::from(source.channels.max(1)),
                     source_channel.min(usize::from(source.channels.max(1)) - 1),
+                    None,
                     &mut position,
                     rate,
                     rate,
@@ -3489,6 +3505,8 @@ pub struct PreparedSample {
     sample_hz: f32,
     /// ⭐ **文件自带的循环点**（任务单 `#331`；`None` ＝ 没有）。
     loop_points: Option<SampleLoop>,
+    /// ⭐ **磁盘流式读取（DFD）元数据**（`None` ＝ 全量驻留内存）。
+    dfd: Option<Arc<crate::dfd::DfdSampleDesc>>,
 }
 
 impl PreparedSample {
@@ -3522,10 +3540,32 @@ impl PreparedSample {
         self.loop_points
     }
 
-    /// 帧数（`pcm.len() / channels`；立体声一帧仍算一帧 —— 与装载侧
+    /// 样本逻辑总帧数（DFD 样本返回磁盘总帧数，全量样本返回 `pcm.len() / channels`）。
     #[must_use]
     pub fn frames(&self) -> usize {
+        if let Some(ref dfd) = self.dfd {
+            dfd.total_frames()
+        } else {
+            self.pcm.len() / usize::from(self.channels.max(1))
+        }
+    }
+
+    /// 当前常驻内存的预载头部帧数（全量样本等于 `frames()`）。
+    #[must_use]
+    pub fn preload_frames(&self) -> usize {
         self.pcm.len() / usize::from(self.channels.max(1))
+    }
+
+    /// 是否启用了磁盘流式读取（DFD）。
+    #[must_use]
+    pub const fn is_dfd(&self) -> bool {
+        self.dfd.is_some()
+    }
+
+    /// 获取 DFD 磁盘定位元数据（若启用）。
+    #[must_use]
+    pub fn dfd(&self) -> Option<&Arc<crate::dfd::DfdSampleDesc>> {
+        self.dfd.as_ref()
     }
 
     /// PCM 字节数（⛔ 不含 `path` 文本）。
@@ -3542,6 +3582,7 @@ impl PreparedSample {
             channels: source.channels,
             sample_hz: source.sample_hz,
             loop_points: source.loop_points,
+            dfd: source.dfd.as_ref().map(Arc::clone),
         }
     }
 }
@@ -4279,6 +4320,7 @@ impl PreparedSfz {
                 pcm,
                 usize::from(sample.channels().max(1)),
                 0,
+                None,
                 &mut position,
                 rate,
                 rate,
@@ -5110,11 +5152,20 @@ fn resonance_target(
     }
 }
 
+/// `mix_span_into` 的可选 DFD 流式读取上下文（实时零分配）。
+#[derive(Clone, Copy)]
+pub(crate) struct DfdReadCtx<'a> {
+    pub(crate) streamer: &'a crate::dfd::DfdStreamer,
+    pub(crate) handle: crate::dfd::DfdStreamHandle,
+    pub(crate) desc: &'a Arc<crate::dfd::DfdSampleDesc>,
+}
+
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn mix_span_into<'a>(
+pub(crate) fn mix_span_into<'a, 'b>(
     pcm: &[f32],
     src_channels: usize,
     src_channel: usize,
+    dfd: Option<DfdReadCtx<'b>>,
     position: &mut f32,
     rate: f32,
     rate_end: f32,
@@ -5153,7 +5204,19 @@ pub(crate) fn mix_span_into<'a>(
     let reverse = rate < 0.0;
     let travel_bound = source_end as f32;
     let stride = src_channels.max(1);
-    let frames = pcm.len() / stride;
+    let preload_frames = pcm.len() / stride;
+    let frames = dfd.map_or(preload_frames, |ctx| ctx.desc.total_frames());
+    let read_sample = |frame_idx: usize| -> f32 {
+        if frame_idx < preload_frames {
+            pcm[frame_idx * stride + src_channel]
+        } else if let Some(ctx) = dfd {
+            ctx.streamer
+                .read_frame(ctx.handle, ctx.desc, frame_idx, src_channel)
+                .unwrap_or(0.0)
+        } else {
+            0.0
+        }
+    };
     let tail_clamp = if reverse {
         frames.checked_sub(1)
     } else {
@@ -5173,7 +5236,8 @@ pub(crate) fn mix_span_into<'a>(
     let mut last_fil_mult: f32 = 1.0;
     let mut last_pitch_cents_bits: u32 = 0.0_f32.to_bits();
     let mut last_pitch_mult: f32 = 1.0;
-    if !reverse
+    if dfd.is_none()
+        && !reverse
         && loop_bounds.is_none()
         && plays_total <= 1
         && !lfo_active
@@ -5392,8 +5456,7 @@ pub(crate) fn mix_span_into<'a>(
             pitch_mult *= last_pitch_mult;
         }
         let frac = *position - index as f32;
-        let sample = pcm[index * stride + src_channel] * (1.0 - frac)
-            + pcm[next * stride + src_channel] * frac;
+        let sample = read_sample(index) * (1.0 - frac) + read_sample(next) * frac;
         let sample = if crossfade_frames > 0
             && !reverse
             && let Some((loop_start, loop_len)) = loop_bounds
@@ -5407,8 +5470,8 @@ pub(crate) fn mix_span_into<'a>(
             let head_index = head_pos as usize;
             let head_frac = head_pos - head_index as f32;
             let head_next = head_index.saturating_add(1).min(frames.saturating_sub(1));
-            let head = pcm[head_index * stride + src_channel] * (1.0 - head_frac)
-                + pcm[head_next * stride + src_channel] * head_frac;
+            let head = read_sample(head_index) * (1.0 - head_frac)
+                + read_sample(head_next) * head_frac;
             sample * libm::sqrtf(1.0 - t) + head * libm::sqrtf(t)
         } else {
             sample
@@ -5426,8 +5489,8 @@ pub(crate) fn mix_span_into<'a>(
             let tail_index = tail_pos as usize;
             let tail_frac = tail_pos - tail_index as f32;
             let tail_next = tail_index.saturating_add(1).min(frames.saturating_sub(1));
-            let tail = pcm[tail_index * stride + src_channel] * (1.0 - tail_frac)
-                + pcm[tail_next * stride + src_channel] * tail_frac;
+            let tail = read_sample(tail_index) * (1.0 - tail_frac)
+                + read_sample(tail_next) * tail_frac;
             sample * libm::sqrtf(1.0 - t) + tail * libm::sqrtf(t)
         } else {
             sample
@@ -5492,6 +5555,8 @@ pub struct SfzVoice {
     source_end: u64,
     /// **引擎侧终点**（绝对样本位置）：来自 [`crate::synth::ScheduledNote::end_sample`]。
     end_sample: u64,
+    /// ⭐ **DFD 磁盘流槽句柄**（`DfdStreamHandle::NONE` 表示全量内存样本）。
+    dfd_handle: crate::dfd::DfdStreamHandle,
 }
 
 impl SfzVoice {
@@ -5509,6 +5574,7 @@ impl SfzVoice {
         region_index: 0,
         source_end: 0,
         end_sample: 0,
+        dfd_handle: crate::dfd::DfdStreamHandle::NONE,
     };
 
     /// 组装一个**在发声**的声部（**触发期**调用；⛔ 逐样本路径不调用）。
@@ -5538,6 +5604,7 @@ impl SfzVoice {
             region_index,
             source_end,
             end_sample,
+            dfd_handle: crate::dfd::DfdStreamHandle::NONE,
         }
     }
 
@@ -5738,6 +5805,10 @@ pub struct SfzVoicePool {
     lfo_states: [LfoVoiceState; SFZ_VOICES_PER_TRACK],
     /// 是否曾经触发过声部或踏板挂起（`false` 时 `silence()` 直接 O(1) 返回，避免非 SFZ 轨每量子清空 ~18KB 状态）。
     dirty: bool,
+    /// 可选自定义 DFD 流式读取器（`None` 时按需使用进程共享 `DfdStreamer::shared()`）。
+    dfd_streamer: Option<Arc<crate::dfd::DfdStreamer>>,
+    /// 立体声左声道渲染期间暂缓释放 DFD 流槽，待右声道渲染完毕后再释放。
+    defer_dfd_release: bool,
 }
 
 /// ⭐ **立体声双跑的槽状态快照**（立体声样本通路片）。
@@ -6038,6 +6109,26 @@ impl SfzVoicePool {
             eg_states: [(EgVoiceState::INERT, EgVoiceState::INERT); SFZ_VOICES_PER_TRACK],
             lfo_states: [LfoVoiceState::INERT; SFZ_VOICES_PER_TRACK],
             dirty: false,
+            dfd_streamer: None,
+            defer_dfd_release: false,
+        }
+    }
+
+    /// 注入自定义 DFD 流式读取器（用于测试隔离或自定义流槽容量）。
+    pub fn set_dfd_streamer(&mut self, streamer: Arc<crate::dfd::DfdStreamer>) {
+        self.dfd_streamer = Some(streamer);
+    }
+
+    fn active_dfd_streamer(&self) -> &crate::dfd::DfdStreamer {
+        match self.dfd_streamer.as_deref() {
+            Some(s) => s,
+            None => crate::dfd::DfdStreamer::shared().as_ref(),
+        }
+    }
+
+    fn release_dfd_handle(&self, handle: crate::dfd::DfdStreamHandle) {
+        if !self.defer_dfd_release && handle.is_valid() {
+            self.active_dfd_streamer().release_slot(handle);
         }
     }
 
@@ -6303,7 +6394,7 @@ impl SfzVoicePool {
                 * region.amp_random_gain(rand.unwrap_or(0.0))
                 * region.rt_decay_gain(held_seconds);
             let delay_frames = region.delay_frames(cc, plan.engine_hz());
-            let voice = SfzVoice::new(
+            let mut voice = SfzVoice::new(
                 note,
                 velocity,
                 rate,
@@ -6314,6 +6405,12 @@ impl SfzVoicePool {
                 source_end,
                 end_sample,
             );
+            if let Some(dfd_desc) = sample.dfd() {
+                let initial_start = (source_start.max(0.0) as usize).max(sample.preload_frames());
+                if let Some(handle) = self.active_dfd_streamer().claim_slot(dfd_desc, initial_start) {
+                    voice.dfd_handle = handle;
+                }
+            }
             self.enforce_note_polyphony(
                 plan,
                 note,
@@ -6552,6 +6649,7 @@ impl SfzVoicePool {
         delay_frames: u32,
     ) {
         let Some(victim) = self.select_victim() else {
+            self.release_dfd_handle(voice.dfd_handle);
             self.dropped = self.dropped.saturating_add(1);
             return;
         };
@@ -6560,6 +6658,7 @@ impl SfzVoicePool {
         let fade = FadeRamp::new(self.steal_fade_frames);
         self.stolen = self.stolen.saturating_add(1);
         if !fade.is_fading() {
+            self.release_dfd_handle(self.voices[victim].dfd_handle);
             self.voices[victim] = voice;
             self.ampeg_shapes[victim] = AmpegShape::EMPTY;
             self.pitch_shape[victim] = pitch_shape;
@@ -6596,6 +6695,7 @@ impl SfzVoicePool {
             return;
         }
         if self.pending_active[victim] {
+            self.release_dfd_handle(self.pending[victim].dfd_handle);
             self.dropped = self.dropped.saturating_add(1);
         }
         self.pending[victim] = voice;
@@ -6712,6 +6812,7 @@ impl SfzVoicePool {
                     let bus = bank
                         .as_deref_mut()
                         .and_then(|bank| bank.send_for_scaled(sends, frames, 0.5));
+                    self.defer_dfd_release = true;
                     self.render_slot(
                         index,
                         plan,
@@ -6724,6 +6825,7 @@ impl SfzVoicePool {
                     );
                     let after_left = self.snapshot_slot(index);
                     self.restore_slot(index, &before);
+                    self.defer_dfd_release = false;
                     let bus = bank
                         .as_deref_mut()
                         .and_then(|bank| bank.send_for_scaled(sends, frames, 0.5));
@@ -6881,10 +6983,20 @@ impl SfzVoicePool {
                     }),
                 plan.engine_hz(),
             );
+            let dfd_streamer_ref = self.dfd_streamer.as_deref();
+            let dfd_ctx = sample.dfd().and_then(|desc| {
+                voice.dfd_handle.is_valid().then(|| DfdReadCtx {
+                    streamer: dfd_streamer_ref
+                        .unwrap_or_else(|| crate::dfd::DfdStreamer::shared().as_ref()),
+                    handle: voice.dfd_handle,
+                    desc,
+                })
+            });
             let written = mix_span_into(
                 sample.pcm(),
                 usize::from(sample.channels().max(1)),
                 fetch_channel,
+                dfd_ctx,
                 &mut local,
                 readings.rate,
                 readings.rate,
@@ -6940,7 +7052,9 @@ impl SfzVoicePool {
             victim_stopped = written < limit;
         }
         if self.pending_active[index] && (!self.fade[index].is_fading() || victim_stopped) {
+            self.release_dfd_handle(self.voices[index].dfd_handle);
             self.voices[index] = self.pending[index];
+            self.pending[index].dfd_handle = crate::dfd::DfdStreamHandle::NONE;
             self.ampeg_shapes[index] = AmpegShape::EMPTY;
             self.pitch_shape[index] = self.pending_pitch_shape[index];
             self.note_start[index] = self.pending_note_start[index];
@@ -7105,10 +7219,20 @@ impl SfzVoicePool {
             self.silence_slot(index);
             return;
         }
+        let dfd_streamer_ref = self.dfd_streamer.as_deref();
+        let dfd_ctx = sample.dfd().and_then(|desc| {
+            voice.dfd_handle.is_valid().then(|| DfdReadCtx {
+                streamer: dfd_streamer_ref
+                    .unwrap_or_else(|| crate::dfd::DfdStreamer::shared().as_ref()),
+                handle: voice.dfd_handle,
+                desc,
+            })
+        });
         let written = mix_span_into(
             sample.pcm(),
             usize::from(sample.channels().max(1)),
             fetch_channel,
+            dfd_ctx,
             &mut local,
             rate,
             rate_end,
@@ -7269,6 +7393,10 @@ impl SfzVoicePool {
 
     /// 释放**一个**槽：声部与挂起者一起退休（淡出状态归 [`FadeRamp::NONE`]）。
     fn silence_slot(&mut self, index: usize) {
+        self.release_dfd_handle(self.voices[index].dfd_handle);
+        self.release_dfd_handle(self.pending[index].dfd_handle);
+        self.voices[index].dfd_handle = crate::dfd::DfdStreamHandle::NONE;
+        self.pending[index].dfd_handle = crate::dfd::DfdStreamHandle::NONE;
         self.voices[index].silence();
         self.pitch_shape[index] = NO_PITCH_SHAPE;
         self.pending_pitch_shape[index] = NO_PITCH_SHAPE;

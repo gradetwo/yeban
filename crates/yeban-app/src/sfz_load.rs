@@ -107,6 +107,7 @@ fn builtin_waveform_sample_data(waveform: BuiltinWaveform, keycenter: i32) -> In
             start: 0,
             end: BUILTIN_WAVEFORM_FRAMES as u32,
         }),
+        dfd: None,
     }
 }
 
@@ -809,6 +810,37 @@ fn unsupported_channel_count(path: &Path, channels: u16) -> UnreadableSample {
 
 /// **WAV 腿**（任务单 `#79`／`#83` 的形状；⭐ 立体声样本通路片改走保声道读法）。
 fn decode_with_hound(path: &Path) -> Result<(InMemorySample, u64, String), UnreadableSample> {
+    // 大于 DFD 阈值的 PCM/Float WAV 自动启用磁盘流式读取（仅预载头部帧进内存，后续由实时 DFD 后台流式供数）
+    if let Ok(Some(dfd_desc)) = yeban_engine::dfd::DfdSampleDesc::probe_wav(
+        path,
+        yeban_engine::dfd::DEFAULT_DFD_PRELOAD_FRAMES,
+    ) && dfd_desc.total_frames() > yeban_engine::dfd::DEFAULT_DFD_THRESHOLD_FRAMES
+        && let Ok(head_pcm) = dfd_desc.read_preload_head()
+    {
+        let channels = dfd_desc.channels();
+        let sample_rate = dfd_desc.sample_rate();
+        let total_frames = dfd_desc.total_frames() as u64;
+        let describe = format!(
+            "wav-dfd({} ch, {} Hz, {}, preload={}/{})",
+            channels,
+            sample_rate,
+            dfd_desc.format().label(),
+            dfd_desc.preload_frames(),
+            dfd_desc.total_frames()
+        );
+        return Ok((
+            InMemorySample {
+                pcm: Arc::new(head_pcm),
+                channels,
+                sample_hz: sample_rate as f32,
+                loop_points: read_wav_smpl_loop(path),
+                dfd: Some(Arc::new(dfd_desc)),
+            },
+            total_frames,
+            describe,
+        ));
+    }
+
     match yeban_render::wav::read_plain_wav_f32(path) {
         Ok((pcm, channels, sample_rate, describe)) => {
             if channels > 2 {
@@ -822,6 +854,7 @@ fn decode_with_hound(path: &Path) -> Result<(InMemorySample, u64, String), Unrea
                     channels,
                     sample_hz: sample_rate as f32,
                     loop_points: read_wav_smpl_loop(path),
+                    dfd: None,
                 },
                 frames,
                 describe,
@@ -865,6 +898,7 @@ fn decode_with_yeban_decode(
                     channels,
                     sample_hz: sample_rate as f32,
                     loop_points: None,
+                    dfd: None,
                 },
                 frames,
                 describe,
@@ -1243,6 +1277,7 @@ pub fn build_region_samples_cancellable(
                 channels: 1,
                 sample_hz: 48_000.0,
                 loop_points: None,
+                dfd: None,
             }
         } else {
             // ⭐ T-FIX-2016177：每解码一份文件样本前检查取消——大 SFZ
@@ -1409,6 +1444,7 @@ pub fn region_sample_for(
                 channels: 1,
                 sample_hz: 48_000.0,
                 loop_points: None,
+                dfd: None,
             },
             BUILTIN_SILENCE_SOURCE.to_owned(),
         )));
@@ -1894,6 +1930,7 @@ fn decode_sfz_plan_core(
                     channels: generated.channels,
                     sample_hz: generated.sample_hz,
                     loop_points: generated.loop_points,
+                    dfd: None,
                 }
             };
             jobs.push(SampleJob::Builtin {
@@ -1972,6 +2009,7 @@ fn decode_sfz_plan_core(
                                         channels: sample.channels,
                                         sample_hz: sample.sample_hz,
                                         loop_points: sample.loop_points,
+                                        dfd: None,
                                     }
                                 }
                             });
@@ -2012,6 +2050,7 @@ fn decode_sfz_plan_core(
                         channels: sample.channels,
                         sample_hz: sample.sample_hz,
                         loop_points: sample.loop_points,
+                        dfd: None,
                     }
                 }
             });
