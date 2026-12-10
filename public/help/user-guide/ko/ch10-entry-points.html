@@ -23,7 +23,7 @@
 <p>동일한 프로젝트를 네 가지 진입점으로 조작할 수 있다. 데스크톱 GUI, 터미널 TUI 및 명령줄 CLI, 그리고 AI 에이전트를 위한 MCP 도구 표면이다. 이들은 하나의 프로젝트 모델과 백엔드를 공유하므로 상호작용 방식만 다를 뿐 동일한 작업을 수행한다. 이 장에서는 각 진입점을 절별로 다루고 언제 어느 것을 사용할지 설명한다.</p>
 <h2>TUI</h2>
 <p>Yeban은 터미널 사용자 인터페이스(TUI) 진입점을 제공하며, 소스 코드는 <code>crates/yeban-tui</code>에 있다. 그래픽 데스크톱이 없는 환경이나 창을 열지 않고 터미널에서 작업하기를 선호하는 사용자를 위한 진입점이다. 실제로 제공하는 패널과 키는 해당 진입점 자체의 도움말에 문서화되어 있으며, 내용이 낡을 수 있으므로 여기에 수기로 옮겨 적지 않는다.</p>
-<p><code>yeban-tui [프로젝트.yeban]</code>로 실행한다(인수 없으면 데모 프로젝트가 열린다). <code>yeban-tui --write-demo &lt;경로&gt;</code>는 내장 데모 프로젝트를 <code>.yeban</code> 파일로 써넣고 종료한다. <code>yeban-tui --help</code>는 사용법과 키 요약을 보여 주며, 전체 키맵 표는 해당 크레이트의 README에 있다. TUI는 GUI와 엔진 호스트, 프로젝트 읽기/쓰기, 단축키 정책 표를 공유하고, 표현 계층만 다르다.</p>
+<p><code>yeban-tui [프로젝트.yeban]</code>로 실행한다(인수 없으면 데모 프로젝트가 열린다). <code>yeban-tui --write-demo &lt;경로&gt;</code>는 내장 데모 프로젝트를 <code>.yeban</code> 파일로 쓰고 종료한다. <code>yeban-tui --help</code>는 사용법과 키 요약을 보여 주며, 전체 키맵 표는 해당 크레이트의 README에 있다. TUI는 GUI와 엔진 호스트, 프로젝트 읽기/쓰기, 단축키 정책 표를 공유하고, 표현 계층만 다르다.</p>
 <table><caption>각 진입점에 적합한 용도</caption><thead><tr><th>진입점</th><th>적합한 작업</th></tr></thead><tbody><tr><td>데스크톱 GUI</td><td>일상적인 편곡, 노트 편집, 믹싱, 시각적 피드백</td></tr><tr><td>TUI</td><td>터미널 환경, 그래픽 데스크톱이 없는 환경, 원격 셸</td></tr><tr><td>CLI</td><td>배치 작업, 스크립트, 내보내기, CI</td></tr><tr><td>MCP</td><td>도구 호출을 통해 편집하고 조회하는 AI 에이전트</td></tr></tbody></table>
 <h2>CLI</h2>
 <h3>도움말부터 확인하기</h3>

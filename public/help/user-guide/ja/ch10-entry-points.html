@@ -29,7 +29,7 @@
 <code>crates/yeban-tui</code> にある。グラフィカルデスクトップがない環境や、ウィンドウを開かずに
 ターミナル内で作業したいユーザーに向けたものである。実際に提供されるパネルやキーバインドは
 その入口自身のヘルプで文書化されており、古くなりやすい手書きの一覧はここには転記しない。</p>
-<p><code>yeban-tui [プロジェクト.yeban]</code> で起動する（引数なしではデモプロジェクトが開く）。<code>yeban-tui --write-demo &lt;パス&gt;</code> は内蔵デモプロジェクトを <code>.yeban</code> ファイルとして書き出して終了する。<code>yeban-tui --help</code> で使い方とキーの概要が表示され、完全なキーマップ表はその crate の README にある。TUI は GUI とエンジンホスト、プロジェクトの読み書き、ショートカットポリシー表を共有し、表示層だけが異なる。</p>
+<p><code>yeban-tui [プロジェクト.yeban]</code> で起動する（引数なしではデモプロジェクトが開く）。<code>yeban-tui --write-demo &lt;パス&gt;</code> は内蔵デモプロジェクトを <code>.yeban</code> ファイルに書き出して終了する。<code>yeban-tui --help</code> で使い方とキーの概要が表示され、完全なキーマップ表はその crate の README にある。TUI は GUI とエンジンホスト、プロジェクトの読み書き、ショートカットポリシー表を共有し、表示層だけが異なる。</p>
 <table><caption>各入口に適した用途</caption><thead><tr><th>入口</th><th>適した用途</th></tr></thead><tbody><tr><td>デスクトップ GUI</td><td>日常のアレンジ、ノート編集、ミキシング、視覚的フィードバック</td></tr><tr><td>TUI</td><td>ターミナル環境、グラフィカルデスクトップなし、リモートシェル</td></tr><tr><td>CLI</td><td>バッチ処理、スクリプト、書き出し、CI</td></tr><tr><td>MCP</td><td>AI エージェントによるツール呼び出しを介した編集とクエリ</td></tr></tbody></table>
 <h2>CLI</h2>
 <h3>まずヘルプを読む</h3>

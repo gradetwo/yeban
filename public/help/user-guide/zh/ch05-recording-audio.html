@@ -96,7 +96,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 <p>「谱面有反应」与「声音有反应」是两件事：只有 <code>--midi-in-write-notes</code> 动工程，只有 <code>--midi-in-render</code> 出声。</p>
 <h2>音频片段的裁剪、淡入淡出与交叉淡化</h2>
 <h3>导入与摆放</h3>
-<p>「文件 <span class="math-inline">→</span> 导入音频文件...」把音频读进工程；「轨道 <span class="math-inline">→</span> 将最新导入音频
+<p>「文件 <span class="math-inline">→</span> 导入音频文件...」把音频读进工程；可导入的音频扩展名是 <code>.wav</code>、<code>.wave</code>、<code>.flac</code>、<code>.ogg</code>、<code>.aif</code>、<code>.aiff</code>、<code>.aifc</code>。 <code>.mp3</code> 不能导入（只作导出格式），拖入或导入 <code>.mp3</code> 会被明确拒绝。「轨道 <span class="math-inline">→</span> 将最新导入音频
 摆放到当前音频轨」把它放到当前音频轨的时间轴上。片段的落点由播放头与当前
 选中轨决定，所以摆放前先确认播放头位置和选中轨，避免片段落到错误的轨或
 位置。</p>
