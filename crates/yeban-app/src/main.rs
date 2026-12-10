@@ -345,6 +345,12 @@ fn run_gui(
         }
     };
 
+    if options.open.is_some() {
+        ui.set_open_project_loading(true);
+        ui.set_open_project_progress(0.08);
+        ui.set_open_project_status(yeban_app::tr!("正在打开工程").into());
+    }
+
     let _timing_guard = yeban_app::ui_timing::install_global();
     let timing_for_frame = Rc::clone(&timing);
     if let Err(error) = yeban_app::ui_timing::install_frame_probe(
@@ -391,6 +397,7 @@ fn run_gui(
     }
 
     host::report_pending_settings_warnings(&ui);
+    timing.borrow_mut().mark("ui_settings");
 
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1266,6 +1273,7 @@ fn run_gui(
         Rc::new(yeban_app::file_picker::NativeFilePicker),
     );
     host::wire_quit_guard(&ui, &undo_port);
+    timing.borrow_mut().mark("wired");
 
     let opened_explicit_project = project_path.is_some();
     host::wire_autosave_and_recovery(&ui, &undo_port, project_path, 0);
@@ -1291,6 +1299,26 @@ fn run_gui(
             mirror
         }
         None => None,
+    };
+
+    let _loading_timer = if options.open.is_some() {
+        ui.set_open_project_progress(0.9);
+        ui.set_open_project_status(yeban_app::trf!("正在准备界面… {}%", 90).into());
+        let loading_ui = slint::ComponentHandle::as_weak(&ui);
+        let loading_timer = slint::Timer::default();
+        loading_timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(700),
+            move || {
+                if let Some(ui) = loading_ui.upgrade() {
+                    ui.set_open_project_loading(false);
+                    ui.set_open_project_progress(0.0);
+                }
+            },
+        );
+        Some(loading_timer)
+    } else {
+        None
     };
 
     match slint::ComponentHandle::run(&ui) {

@@ -50,6 +50,7 @@ export component ArrangementViewport inherits Rectangle {
     }
     in property <[string]> track-volumes: [];
     in-out property <[TimelineBlockData]> timeline-blocks;
+    in-out property <[[TimelineBlockData]]> timeline-blocks-by-track;
     in-out property <int> selected-track-id: 1;
     in property <int> playhead-ticks: 0;
     in property <int> ticks-per-pixel: 30;
@@ -2417,17 +2418,17 @@ export component ArrangementViewport inherits Rectangle {
                                     tip-offset-y: 22px;
                                 }
                             }
-                            for blk[blk_idx] in root.timeline-blocks : Rectangle {
+                            for blk in root.timeline-blocks-by-track[idx] : Rectangle {
                                 property <length> blk-raw-x: blk.start_px - root.scroll-x
-                                    + (root.drag-preview-in-group(blk.clip_ulid, blk_idx) ? root.clip-drag-preview-dx * 1px : 0px)
+                                    + (root.drag-preview-in-group(blk.clip_ulid, blk.index) ? root.clip-drag-preview-dx * 1px : 0px)
                                     + (root.clip-trim-ulid == blk.clip_ulid && root.clip-trim-edge == "left" ? root.clip-trim-preview-px * 1px : 0px);
                                 property <length> blk-draw-width: Math.max(2px, blk.width_px
                                     - (root.clip-trim-ulid == blk.clip_ulid ? root.clip-trim-preview-px * 1px : 0px));
                                 property <length> blk-vis-x: Math.max(blk-raw-x, 0px);
                                 property <length> blk-vis-r: Math.min(blk-raw-x + blk-draw-width, root.width);
                                 if blk.track_id == trk.id && blk-vis-r > blk-vis-x : Rectangle {
-                                    property <bool> blk-is-primary: root.block-is-primary(blk.clip_ulid, blk_idx);
-                                    property <bool> blk-is-selected: root.block-is-selected(blk.clip_ulid, blk_idx);
+                                    property <bool> blk-is-primary: root.block-is-primary(blk.clip_ulid, blk.index);
+                                    property <bool> blk-is-selected: root.block-is-selected(blk.clip_ulid, blk.index);
                                     x: blk-vis-x;
                                     y: 4px;
                                     width: Math.max(2px, blk-vis-r - blk-vis-x);
@@ -2600,7 +2601,7 @@ export component ArrangementViewport inherits Rectangle {
 
 
                                     Rectangle {
-                                        x: root.drag-preview-in-group(blk.clip_ulid, blk_idx) ? 0px - root.clip-drag-preview-dx * 1px : 0px;
+                                        x: root.drag-preview-in-group(blk.clip_ulid, blk.index) ? 0px - root.clip-drag-preview-dx * 1px : 0px;
                                         y: 0px;
                                         width: parent.width;
                                         height: parent.height;

@@ -393,6 +393,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     set_val_if_changed(prev_scroll_x.to_bits(), scroll_x.to_bits(), |_| {
         ui.set_roll_scroll_x(scroll_x)
     });
+    publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
     // T-FIX-2014623: published bounds are the window's tick bounds, not the
     // keyboard-clipped grid width; note culling above still uses the clipped width.
     let (min_tick, max_tick) = view.visible_tick_range(scroll_x, viewport_width);
@@ -757,7 +758,8 @@ fn install_window_height_signal(ui: &MainWindow) {
 /// `TimelineBlockData` 内嵌 `waveform_peaks: ModelRc<f32>`，`ModelRc` 的
 fn timeline_block_equal(a: &TimelineBlockData, b: &TimelineBlockData) -> bool {
     use slint::Model as _;
-    a.track_id == b.track_id
+    a.index == b.index
+        && a.track_id == b.track_id
         && a.clip_ulid == b.clip_ulid
         && a.label == b.label
         && a.start_px == b.start_px
@@ -1802,6 +1804,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ) {
         ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
     }
+    publish_timeline_blocks_window(ui, view, viewport_width, scroll_x);
     refresh_timeline_block_selected(ui);
 }
 
@@ -49087,47 +49090,134 @@ fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
     )
 }
 
+fn timeline_block_data(
+    view: &ViewState,
+    clip: &crate::bridge::ClipView,
+    index: usize,
+) -> TimelineBlockData {
+    let track_id = (clip.track_index + 1) as i32;
+    let track_rgb = view
+        .tracks
+        .get(clip.track_index)
+        .map(|t| t.color_rgb)
+        .unwrap_or(crate::bridge::DEFAULT_TRACK_COLOR);
+    let col = to_color(track_rgb);
+    let base_rgb = crate::bridge::clip_base_color(track_rgb);
+    let marker_rgb = crate::bridge::clip_marker_color(track_rgb);
+    let fade_rgb = crate::bridge::clip_fade_color(track_rgb);
+    let is_audio = clip.content == "audio";
+    let note_count = if is_audio {
+        0
+    } else {
+        i32::try_from(clip.note_count).unwrap_or(i32::MAX)
+    };
+    TimelineBlockData {
+        index: i32::try_from(index).unwrap_or(i32::MAX),
+        track_id,
+        clip_ulid: clip.placement_id.clone().into(),
+        label: clip.label.clone().into(),
+        start_px: clip.x.max(0.0),
+        width_px: clip.width.max(12.0),
+        is_audio,
+        gain_label: crate::bridge::clip_gain_label_text(clip.muted, clip.gain_db).into(),
+        color: col,
+        base_color: to_color(base_rgb),
+        text_color: to_color(crate::bridge::clip_text_color(base_rgb)),
+        guide_color: to_color(marker_rgb),
+        marker_color: to_color(marker_rgb),
+        fade_color: to_color(fade_rgb),
+        note_count,
+        waveform_peaks: ModelRc::new(VecModel::from(waveform_peaks_for(clip))),
+        fade_in_ticks: i32::try_from(clip.fade_in_ticks).unwrap_or(i32::MAX),
+        fade_out_ticks: i32::try_from(clip.fade_out_ticks).unwrap_or(i32::MAX),
+    }
+}
+
 fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
     view.clips
         .iter()
-        .map(|clip| {
-            let track_id = (clip.track_index + 1) as i32;
-            let track_rgb = view
-                .tracks
-                .get(clip.track_index)
-                .map(|t| t.color_rgb)
-                .unwrap_or(crate::bridge::DEFAULT_TRACK_COLOR);
-            let col = to_color(track_rgb);
-            let base_rgb = crate::bridge::clip_base_color(track_rgb);
-            let marker_rgb = crate::bridge::clip_marker_color(track_rgb);
-            let fade_rgb = crate::bridge::clip_fade_color(track_rgb);
-            let is_audio = clip.content == "audio";
-            let note_count = if is_audio {
-                0
-            } else {
-                i32::try_from(clip.note_count).unwrap_or(i32::MAX)
-            };
-            TimelineBlockData {
-                track_id,
-                clip_ulid: clip.placement_id.clone().into(),
-                label: clip.label.clone().into(),
-                start_px: clip.x.max(0.0),
-                width_px: clip.width.max(12.0),
-                is_audio,
-                gain_label: crate::bridge::clip_gain_label_text(clip.muted, clip.gain_db).into(),
-                color: col,
-                base_color: to_color(base_rgb),
-                text_color: to_color(crate::bridge::clip_text_color(base_rgb)),
-                guide_color: to_color(marker_rgb),
-                marker_color: to_color(marker_rgb),
-                fade_color: to_color(fade_rgb),
-                note_count,
-                waveform_peaks: ModelRc::new(VecModel::from(waveform_peaks_for(clip))),
-                fade_in_ticks: i32::try_from(clip.fade_in_ticks).unwrap_or(i32::MAX),
-                fade_out_ticks: i32::try_from(clip.fade_out_ticks).unwrap_or(i32::MAX),
-            }
-        })
+        .enumerate()
+        .map(|(index, clip)| timeline_block_data(view, clip, index))
         .collect()
+}
+
+/// 只构造横向视口（含两侧余量）内的片段块；`index` 仍是全量顺序，选中标志照旧按它索引。
+fn view_to_timeline_blocks_window(
+    view: &ViewState,
+    viewport_width: f32,
+    scroll_x: f32,
+) -> Vec<TimelineBlockData> {
+    const OVERSCAN_PX: f32 = 64.0;
+    let left = scroll_x.max(0.0) - OVERSCAN_PX;
+    let right = scroll_x.max(0.0) + viewport_width.max(0.0) + OVERSCAN_PX;
+    view.clips
+        .iter()
+        .enumerate()
+        .filter(|(_, clip)| clip_in_horizontal_window(clip.x, clip.width, left, right))
+        .map(|(index, clip)| timeline_block_data(view, clip, index))
+        .collect()
+}
+
+fn clip_in_horizontal_window(clip_x: f32, clip_width: f32, left: f32, right: f32) -> bool {
+    let clip_left = clip_x.max(0.0);
+    let clip_right = clip_left + clip_width.max(0.0);
+    clip_right >= left && clip_left <= right
+}
+
+/// 按轨道下标分组同一批片段块：UI 每条轨只遍历自己的片段，避免 42×4802 的空判。
+fn timeline_blocks_by_track(
+    track_count: usize,
+    blocks: &[TimelineBlockData],
+) -> Vec<Vec<TimelineBlockData>> {
+    let mut rows: Vec<Vec<TimelineBlockData>> = (0..track_count).map(|_| Vec::new()).collect();
+    for block in blocks {
+        let Some(row) = usize::try_from(block.track_id - 1)
+            .ok()
+            .and_then(|index| rows.get_mut(index))
+        else {
+            eprintln!(
+                "[yeban-app] 时间轴片段 {} 的轨道下标 {} 不在 {} 条轨道内，已跳过该片段",
+                block.index, block.track_id, track_count
+            );
+            continue;
+        };
+        row.push(block.clone());
+    }
+    rows
+}
+
+fn timeline_blocks_by_track_equal(
+    current: &ModelRc<ModelRc<TimelineBlockData>>,
+    next: &[Vec<TimelineBlockData>],
+) -> bool {
+    use slint::Model as _;
+    current.row_count() == next.len()
+        && current.iter().zip(next).all(|(row, expected)| {
+            row.row_count() == expected.len()
+                && expected.iter().enumerate().all(|(index, block)| {
+                    row.row_data(index)
+                        .is_some_and(|got| timeline_block_equal(&got, block))
+                })
+        })
+}
+
+/// 把横向视口内的片段按轨发布给 UI；滚动与整份重投影共用这一条写入口。
+fn publish_timeline_blocks_window(
+    ui: &MainWindow,
+    view: &ViewState,
+    viewport_width: f32,
+    scroll_x: f32,
+) {
+    let blocks = view_to_timeline_blocks_window(view, viewport_width, scroll_x);
+    let by_track = timeline_blocks_by_track(view.tracks.len(), &blocks);
+    if timeline_blocks_by_track_equal(&ui.get_timeline_blocks_by_track(), &by_track) {
+        return;
+    }
+    let rows: Vec<ModelRc<TimelineBlockData>> = by_track
+        .into_iter()
+        .map(|row| ModelRc::new(VecModel::from(row)))
+        .collect();
+    ui.set_timeline_blocks_by_track(ModelRc::new(VecModel::from(rows)));
 }
 
 /// 面板里的行（宿主持有：换掉一件就把那一行摘掉，列表越点越短）。
@@ -52263,4 +52353,52 @@ pub fn run_vocal_polish_mono(
         notes,
         note_eq_bands,
     )
+}
+
+#[cfg(test)]
+mod timeline_window_tests {
+    use super::{TimelineBlockData, clip_in_horizontal_window, timeline_blocks_by_track};
+    use slint::{Color, ModelRc, VecModel};
+
+    fn block(index: i32, track_id: i32) -> TimelineBlockData {
+        TimelineBlockData {
+            index,
+            track_id,
+            clip_ulid: format!("clip-{index}").into(),
+            label: "clip".into(),
+            start_px: index as f32,
+            width_px: 10.0,
+            is_audio: false,
+            gain_label: "0 dB".into(),
+            color: Color::from_rgb_u8(0, 0, 0),
+            base_color: Color::from_rgb_u8(0, 0, 0),
+            text_color: Color::from_rgb_u8(255, 255, 255),
+            guide_color: Color::from_rgb_u8(0, 0, 0),
+            marker_color: Color::from_rgb_u8(0, 0, 0),
+            fade_color: Color::from_rgb_u8(0, 0, 0),
+            note_count: 0,
+            waveform_peaks: ModelRc::new(VecModel::from(Vec::<f32>::new())),
+            fade_in_ticks: 0,
+            fade_out_ticks: 0,
+        }
+    }
+
+    #[test]
+    fn horizontal_window_keeps_only_intersecting_clips() {
+        assert!(!clip_in_horizontal_window(1000.0, 100.0, 0.0, 800.0));
+        assert!(clip_in_horizontal_window(1000.0, 100.0, 500.0, 1300.0));
+        assert!(clip_in_horizontal_window(0.0, 20.0, 0.0, 800.0));
+        assert!(clip_in_horizontal_window(790.0, 20.0, 0.0, 800.0));
+        assert!(!clip_in_horizontal_window(810.0, 20.0, 0.0, 800.0));
+    }
+
+    #[test]
+    fn grouping_keeps_global_indices_and_skips_unknown_tracks() {
+        let blocks = [block(0, 1), block(1, 2), block(2, 1), block(3, 5)];
+        let rows = timeline_blocks_by_track(3, &blocks);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].iter().map(|b| b.index).collect::<Vec<_>>(), [0, 2]);
+        assert_eq!(rows[1].iter().map(|b| b.index).collect::<Vec<_>>(), [1]);
+        assert!(rows[2].is_empty());
+    }
 }
