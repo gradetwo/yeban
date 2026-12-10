@@ -1634,8 +1634,8 @@ impl Vst3Instance {
         self.kind
     }
 
-    /// 某通道的弯音参数 id（`IMidiMapping::getMidiControllerAssignment`，
-    fn midi_param_id(&self, channel: u8) -> Option<u32> {
+    /// 某通道、某控制器号的 MIDI 参数 id（`IMidiMapping::getMidiControllerAssignment`）。
+    fn midi_controller_param_id(&self, channel: u8, controller: i16) -> Option<u32> {
         let mapping = self.midi_mapping?;
         // SAFETY: `mapping` 是 `open` 时查询到的有效 `IMidiMapping` 指针。
         let vtbl = unsafe { vtbl::<MidiMappingVtbl>(mapping) };
@@ -1646,11 +1646,40 @@ impl Vst3Instance {
                 mapping,
                 0,
                 i16::from(channel),
-                MIDI_CC_PITCH_BEND,
+                controller,
                 &mut id,
             )
         };
         if code != RESULT_OK { None } else { Some(id) }
+    }
+
+    /// 某通道的弯音参数 id（`IMidiMapping::getMidiControllerAssignment`，
+    fn midi_param_id(&self, channel: u8) -> Option<u32> {
+        self.midi_controller_param_id(channel, MIDI_CC_PITCH_BEND)
+    }
+
+    /// 把 MIDI CC 事件映射为 VST3 `IParameterChanges` 队列（与弯音队列统一合并送入 `process`）。
+    fn cc_param_queues(
+        &self,
+        ccs: &[(u8, u32, u8, u8)],
+        frames: usize,
+    ) -> Vec<ParamQueueData> {
+        let queues = midi_cc_queues(ccs, frames, &|channel, controller| {
+            self.midi_controller_param_id(channel, i16::from(controller))
+        });
+        queues
+            .into_iter()
+            .map(|(param_id, points)| ParamQueueData {
+                param_id,
+                points: points
+                    .into_iter()
+                    .map(|(offset, value)| ParamPoint {
+                        sample_offset: offset as i32,
+                        value,
+                    })
+                    .collect(),
+            })
+            .collect()
     }
 
     /// 从弯音事件装配参数变化队列（纯所有权数据，无自引用裸指针；
@@ -2192,6 +2221,7 @@ impl PluginInstance for Vst3Instance {
         }
         let mut vst_events = Vec::with_capacity(events.len());
         let mut bends: Vec<(u8, u32, f64)> = Vec::new();
+        let mut ccs: Vec<(u8, u32, u8, u8)> = Vec::new();
         for event in events {
             if (event.sample_offset as usize) >= frames {
                 continue; // 越界事件丢弃（调用方应保证窗口内；不响亮失败是为容错）。
@@ -2224,7 +2254,13 @@ impl PluginInstance for Vst3Instance {
                 MidiEventKind::PitchBend { channel, value } => {
                     bends.push((channel, event.sample_offset, value));
                 }
-                MidiEventKind::ControlChange { .. } => {}
+                MidiEventKind::ControlChange {
+                    channel,
+                    controller,
+                    value,
+                } => {
+                    ccs.push((channel, event.sample_offset, controller, value));
+                }
             }
         }
         vst_events.sort_by_key(|event| {
@@ -2239,7 +2275,22 @@ impl PluginInstance for Vst3Instance {
         });
         let mut event_list = HostEventList::new(&vst_events);
         let event_ptr = (&mut event_list) as *mut HostEventList as *mut c_void;
-        let bend_queues = self.bend_param_queues(&bends, frames);
+        let mut bend_queues = self.bend_param_queues(&bends, frames);
+        if !ccs.is_empty() {
+            let cc_queues = self.cc_param_queues(&ccs, frames);
+            for cc_queue in cc_queues {
+                if let Some(existing) = bend_queues
+                    .iter_mut()
+                    .find(|q| q.param_id == cc_queue.param_id)
+                {
+                    existing.points.extend(cc_queue.points);
+                    existing.points.sort_by_key(|p| p.sample_offset);
+                } else {
+                    bend_queues.push(cc_queue);
+                }
+            }
+            bend_queues.sort_by_key(|q| q.param_id);
+        }
         match self.sample_size {
             SAMPLE_32 => {
                 let mut in_ptrs: [*mut f32; 2] = if self.has_audio_in {
@@ -2612,4 +2663,63 @@ pub(crate) fn inspect_loaded_module(
         }
     }
     Ok((vendor, classes))
+}
+
+/// 将 MIDI CC `(channel, sample_offset, controller, value)` 经 `IMidiMapping` 映射为
+/// 确定性排序的 `(param_id, Vec<(sample_offset, normalized_value)>)` 队列。
+#[must_use]
+pub fn midi_cc_queues(
+    ccs: &[(u8, u32, u8, u8)],
+    frames: usize,
+    resolve: &dyn Fn(u8, u8) -> Option<u32>,
+) -> Vec<(u32, Vec<(u32, f64)>)> {
+    if ccs.is_empty() || frames == 0 {
+        return Vec::new();
+    }
+    let last = frames.saturating_sub(1) as u32;
+    let mut grouped: std::collections::BTreeMap<u32, Vec<(u32, f64)>> =
+        std::collections::BTreeMap::new();
+    for &(channel, offset, controller, value) in ccs {
+        let Some(param_id) = resolve(channel & 0x0F, controller & 0x7F) else {
+            continue;
+        };
+        let norm = (f64::from(value.min(127)) / 127.0).clamp(0.0, 1.0);
+        grouped
+            .entry(param_id)
+            .or_default()
+            .push((offset.min(last), norm));
+    }
+    for points in grouped.values_mut() {
+        points.sort_by_key(|(offset, _)| *offset);
+    }
+    grouped.into_iter().collect()
+}
+
+#[cfg(test)]
+mod vst3_midi_cc_tests {
+    use super::midi_cc_queues;
+
+    #[test]
+    fn midi_cc_queues_maps_normalizes_and_orders_deterministically() {
+        let ccs = vec![
+            (0_u8, 64_u32, 1_u8, 127_u8),
+            (0_u8, 16_u32, 1_u8, 0_u8),
+            (1_u8, 32_u32, 64_u8, 64_u8),
+            (0_u8, 10_u32, 99_u8, 50_u8),
+            (0_u8, 999_u32, 11_u8, 127_u8),
+        ];
+        let queues = midi_cc_queues(&ccs, 128, &|ch, cc| match (ch, cc) {
+            (0, 1) => Some(1001),
+            (1, 64) => Some(2064),
+            (0, 11) => Some(1011),
+            _ => None,
+        });
+        assert_eq!(queues.len(), 3);
+        assert_eq!(queues[0].0, 1001);
+        assert_eq!(queues[0].1, vec![(16, 0.0), (64, 1.0)]);
+        assert_eq!(queues[1].0, 1011);
+        assert_eq!(queues[1].1, vec![(127, 1.0)]);
+        assert_eq!(queues[2].0, 2064);
+        assert!((queues[2].1[0].1 - (64.0 / 127.0)).abs() < 1e-12);
+    }
 }

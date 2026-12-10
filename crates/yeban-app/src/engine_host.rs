@@ -3054,7 +3054,7 @@ impl EngineHost {
             self.frozen_bake_failures
                 .retain(|(track, _), _| frozen.contains(track));
             if !frozen.is_empty() {
-                let mut lazy_assets: Option<BTreeMap<AssetHash, Vec<u8>>> = None;
+                let mut lazy_assets: Option<std::sync::Arc<BTreeMap<AssetHash, Vec<u8>>>> = None;
                 let project_path = self.bake_project_path();
                 let now_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -3084,9 +3084,11 @@ impl EngineHost {
                         cache_key: cache_key.clone(),
                     };
                     if !self.arm_worker.in_flight(&job_key) {
-                        let assets = lazy_assets
-                            .get_or_insert_with(|| self.bake_asset_map(project))
-                            .clone();
+                        let assets = std::sync::Arc::clone(
+                            lazy_assets.get_or_insert_with(|| {
+                                std::sync::Arc::new(self.bake_asset_map(project))
+                            }),
+                        );
                         self.arm_worker.dispatch(ArmJob::FreezeBake {
                             track,
                             cache_key,

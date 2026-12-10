@@ -19,6 +19,9 @@ pub const MAX_RT_WORKERS: usize = 16;
 /// 工作线程在进入 `thread::park()` 之前的自旋次数（覆盖连续音频量子间隔，避免频繁内核唤醒）。
 const WORKER_SPIN_ITERS: usize = 512;
 
+/// 音频主线程在波次屏障上连续自旋多少次后让出时间片，避免优先级反转时饿死被抢占的工作线程。
+const BARRIER_SPIN_BEFORE_YIELD: u32 = 2048;
+
 /// 单次波次统计快照（诊断与压测观测用）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RtPoolStats {
@@ -32,6 +35,10 @@ pub struct RtPoolStats {
     pub tasks_executed_inline: u64,
     /// 成功提升至 OS 实时调度优先级的工作线程数（无权限环境为 0，绝不阻断渲染）。
     pub workers_rt_promoted: usize,
+    /// OS 实时调度优先级提升失败的工作线程数（便于诊断权限不足或优先级反转风险）。
+    pub workers_rt_promotion_failed: usize,
+    /// 波次屏障因等待工作线程而触发有界让出（`yield_now`）的累计次数。
+    pub barrier_yields: u64,
 }
 
 type TrampolineFn = unsafe fn(*const (), usize);
@@ -61,6 +68,10 @@ struct SharedState {
     tasks_executed_inline: AtomicU64,
     /// 诊断：成功提升至 OS 实时调度优先级的工作线程数。
     workers_rt_promoted: AtomicUsize,
+    /// 诊断：提升至 OS 实时调度优先级失败的工作线程数。
+    workers_rt_promotion_failed: AtomicUsize,
+    /// 诊断：波次屏障有界自旋后让出时间片的累计次数。
+    barrier_yields: AtomicU64,
 }
 
 // SAFETY: `SharedState` 内部所有字段均为原子类型或只读 `Box<[AtomicBool]>`；
@@ -105,6 +116,8 @@ impl RtSubgraphPool {
             tasks_executed_on_workers: AtomicU64::new(0),
             tasks_executed_inline: AtomicU64::new(0),
             workers_rt_promoted: AtomicUsize::new(0),
+            workers_rt_promotion_failed: AtomicUsize::new(0),
+            barrier_yields: AtomicU64::new(0),
         });
 
         let mut workers = Vec::with_capacity(count);
@@ -153,6 +166,11 @@ impl RtSubgraphPool {
                 .load(Ordering::Relaxed),
             tasks_executed_inline: self.shared.tasks_executed_inline.load(Ordering::Relaxed),
             workers_rt_promoted: self.shared.workers_rt_promoted.load(Ordering::Relaxed),
+            workers_rt_promotion_failed: self
+                .shared
+                .workers_rt_promotion_failed
+                .load(Ordering::Relaxed),
+            barrier_yields: self.shared.barrier_yields.load(Ordering::Relaxed),
         }
     }
 
@@ -222,9 +240,17 @@ impl RtSubgraphPool {
             self.shared.remaining.fetch_sub(1, Ordering::Release);
         }
 
-        // 等待全部工作线程结束本波次任务。
+        // 等待全部工作线程结束本波次任务（有界自旋 + 让出时间片，防优先级反转活锁，同时严守确定性屏障）。
+        let mut spins = 0_u32;
         while self.shared.remaining.load(Ordering::Acquire) != 0 {
-            core::hint::spin_loop();
+            if spins < BARRIER_SPIN_BEFORE_YIELD {
+                spins += 1;
+                core::hint::spin_loop();
+            } else {
+                self.shared.barrier_yields.fetch_add(1, Ordering::Relaxed);
+                thread::yield_now();
+                spins = 0;
+            }
         }
 
         // 屏障已达，清空作用域指针后再退出。
@@ -274,6 +300,10 @@ fn worker_loop(worker_id: usize, shared: Arc<SharedState>) {
     // 尝试将并行音频工作线程提升至 OS 实时调度优先级（失败不阻断，结构化计数可观测）。
     if crate::rt_priority::set_current_thread_realtime(&worker_rt_spec()).is_ok() {
         shared.workers_rt_promoted.fetch_add(1, Ordering::Relaxed);
+    } else {
+        shared
+            .workers_rt_promotion_failed
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     let mut seen_epoch = shared.epoch.load(Ordering::Acquire);

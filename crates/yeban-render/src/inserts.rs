@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams, MONO_BELOW_BYPASS_HZ};
 use yeban_dsp::clipper::{Clipper, ClipperParams};
+use yeban_dsp::comb::{CombFilter, CombParams};
 use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::gate::{NoiseGate, NoiseGateParams};
@@ -50,6 +51,8 @@ pub struct InsertChain {
     transient: Vec<TransientParams>,
     /// 比特碾碎参数；空 = 本轨没有比特碾碎（D4 接线）。
     crusher: Vec<CrushParams>,
+    /// 反馈梳状滤波器参数；空 = 本轨没有梳状滤波器。
+    comb: Vec<CombParams>,
     /// 噪声源参数；空 = 本轨没有噪声源（D5 新器件）。
     noise: Vec<NoiseParams>,
     /// **编译期强制实例化通道条**（任务单 `#266`）。
@@ -93,6 +96,7 @@ impl InsertChain {
             gate: Vec::new(),
             transient: Vec::new(),
             crusher: Vec::new(),
+            comb: Vec::new(),
             noise: Vec::new(),
             force_strip: false,
             force_saturation: false,
@@ -141,6 +145,7 @@ impl InsertChain {
             gate: p.gate,
             transient: p.transient,
             crusher: p.crusher,
+            comb: p.comb,
             noise: p.noise,
             force_strip: false,
             force_saturation: false,
@@ -303,6 +308,12 @@ impl InsertChain {
         &self.crusher
     }
 
+    /// 本链的反馈梳状滤波器参数（读数用；已 sanitised；按设备链顺序）。
+    #[must_use]
+    pub fn comb(&self) -> &[CombParams] {
+        &self.comb
+    }
+
     /// 置"强制实例化噪声源"位（与 `#293` 同理）。见 [`Self::force_noise`]。
     #[must_use]
     pub const fn with_forced_noise(mut self, force: bool) -> Self {
@@ -350,6 +361,7 @@ impl InsertChain {
             && self.gate.is_empty()
             && self.transient.is_empty()
             && self.crusher.is_empty()
+            && self.comb.is_empty()
             && self.noise.is_empty()
     }
 
@@ -1174,6 +1186,10 @@ pub(crate) struct InsertRuntime {
     crusher: Vec<BitCrusher>,
     /// 比特碾碎当前参数（块边界自动化改这一份；器件按块读它）。
     crusher_params: Vec<CrushParams>,
+    /// 反馈梳状滤波器立体声状态。
+    comb: Vec<[CombFilter; 2]>,
+    /// 反馈梳状滤波器参数。
+    comb_params: Vec<CombParams>,
     /// 噪声源状态；`None` = 不动（参数恒等且未强制，或本轨没有噪声源）。
     noise: Vec<NoiseSource>,
     /// 噪声源当前参数（块边界自动化改这一份；器件按块读它，种子变化
@@ -1386,6 +1402,18 @@ impl InsertRuntime {
             crusher.push(BitCrusher::new());
             crusher_params.push(params);
         }
+        let mut comb = Vec::new();
+        let mut comb_params = Vec::new();
+        for &params in &chain.comb {
+            let mut l = CombFilter::new();
+            let mut r = CombFilter::new();
+            l.prepare(sample_rate_f32);
+            r.prepare(sample_rate_f32);
+            l.tune(sample_rate_f32, params.freq_hz, params.resonance);
+            r.tune(sample_rate_f32, params.freq_hz, params.resonance);
+            comb.push([l, r]);
+            comb_params.push(params);
+        }
         let mut noise = Vec::new();
         let mut noise_params = Vec::new();
         let noise_source: Vec<NoiseParams> = if chain.noise.is_empty() && chain.is_forced_noise() {
@@ -1419,6 +1447,8 @@ impl InsertRuntime {
             transient_params,
             crusher,
             crusher_params,
+            comb,
+            comb_params,
             noise,
             noise_params,
             sample_rate: sample_rate_f32,
@@ -1468,6 +1498,10 @@ impl InsertRuntime {
         }
         for crusher in &mut self.crusher {
             crusher.reset();
+        }
+        for [l, r] in &mut self.comb {
+            l.reset();
+            r.reset();
         }
         for noise in &mut self.noise {
             noise.reset();
@@ -1601,6 +1635,8 @@ impl InsertRuntime {
             transient_params,
             crusher,
             crusher_params,
+            comb,
+            comb_params,
             noise,
             noise_params,
             sample_rate,
@@ -1687,6 +1723,10 @@ impl InsertRuntime {
                 *params,
                 *sample_rate,
             );
+        }
+        for (pair, params) in comb.iter_mut().zip(comb_params.iter()) {
+            pair[0].process_in_place_mix(&mut left[..frames], params.mix);
+            pair[1].process_in_place_mix(&mut right[..frames], params.mix);
         }
         for clipper in clipper {
             clipper.process(&mut left[..frames], &mut right[..frames]);

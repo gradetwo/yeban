@@ -107,6 +107,10 @@ struct Active {
     saved_proposals_digest: String,
     /// 会话 CAS 资产池（`assets/{sha256}` 的**字节**，`BTreeMap` 保证键序确定）。
     assets: BTreeMap<AssetHash, Vec<u8>>,
+    /// 本会话已通过 SHA-256 校验的不可变资产哈希集合（增量保存免重复哈希）。
+    verified_asset_hashes: std::collections::BTreeSet<AssetHash>,
+    /// 最近一次落盘写出的容器字节数（未变更快速跳过保存时直接回显）。
+    last_saved_bytes: Option<usize>,
     /// 持有的锁（内存会话没有工程文件时为 `None`）。
     lock: Option<AcquiredLock>,
     /// 本工程是否是 MCP 为 `sample`-only 打开自动物化的临时副本。
@@ -850,6 +854,9 @@ impl Domain {
             )
             .map_err(undo_refusal_to_fault)?;
         }
+        let last_saved_bytes = std::fs::metadata(&seed.path)
+            .ok()
+            .and_then(|meta| usize::try_from(meta.len()).ok());
         self.active = Some(Active {
             path: seed.path,
             read_only: seed.read_only,
@@ -857,6 +864,8 @@ impl Domain {
             cached_digest: std::cell::RefCell::new(Some(seed.digest.clone())),
             saved_digest: seed.digest,
             saved_proposals_digest: self.proposals_segment_digest(),
+            verified_asset_hashes: seed.assets.keys().cloned().collect(),
+            last_saved_bytes,
             assets: seed.assets,
             lock: seed.lock,
             ephemeral_sample_copy: seed.ephemeral_sample_copy,
@@ -1026,8 +1035,10 @@ pub enum Plan {
         path: PathBuf,
         /// 是否**另存为**（`path` 与活跃工程路径不同）。
         save_as: bool,
-        /// 将要写出的**容器字节**（`ARCH-SEC-003`；由 `write_project_container` 产出）。
+        /// 将要写出的**容器字节**（`ARCH-SEC-003`；由 `write_project_container` 产出；未变更跳过时为空）。
         bytes: Vec<u8>,
+        /// 容器字节长度（跳过打包时回显磁盘/缓存字节数）。
+        bytes_len: usize,
         /// 将要写出的工程内容摘要（规范化 JSON 的 SHA-256）。
         digest: String,
         /// 是否强制落盘。
@@ -1743,6 +1754,7 @@ impl Plan {
                 path,
                 save_as,
                 bytes,
+                bytes_len: _,
                 digest,
                 force,
                 changed,
@@ -3117,19 +3129,20 @@ fn plan_save(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 "path": target.display().to_string(),));
     }
     let include_user_presets = arg_bool(call, "includeUserPresets", true);
-    let material = save_material(domain, include_user_presets)
+    let force = arg_bool(call, "force", false);
+    let material = save_material(domain, include_user_presets, !force && !save_as)
         .map_err(|fault| with_unsaved_change_stats(domain, fault))?;
     Ok(Plan::Save {
         path: target,
         save_as,
-        changed: material.digest != active.saved_digest
-            || material.proposals_digest != active.saved_proposals_digest,
+        changed: material.changed,
         assets: material.assets,
         history_commits: material.history_commits,
+        bytes_len: material.bytes_len,
         bytes: material.bytes,
         digest: material.digest,
         embedded: material.embedded,
-        force: arg_bool(call, "force", false),
+        force,
         embedded_preset_count: material.embedded_preset_count,
         embedded_preset_bytes: material.embedded_preset_bytes,
         include_user_presets,
@@ -3175,8 +3188,12 @@ fn with_unsaved_change_stats(domain: &Domain, fault: Fault) -> Fault {
 
 /// [`save_material`] 的产物：一次保存要写出的全部实测数字（容器字节 ＋ 摘要 ＋
 struct SaveMaterial {
-    /// 容器字节（`ARCH-SEC-003`）。
+    /// 容器字节（`ARCH-SEC-003`；未变更快速跳过时为空）。
     bytes: Vec<u8>,
+    /// 容器字节数（未变更快速跳过时为缓存/磁盘字节数）。
+    bytes_len: usize,
+    /// 相对上次落盘是否有实质变更。
+    changed: bool,
     /// 工程内容摘要（规范化 JSON 的 SHA-256）。
     digest: String,
     /// 写进容器的 CAS 资产数。
@@ -3194,40 +3211,59 @@ struct SaveMaterial {
 }
 
 /// "这份工程现在会写出哪些字节 / 摘要 / 条目数" —— `yeban_save_project` 与
-fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMaterial, Fault> {
+fn save_material(
+    domain: &Domain,
+    include_user_presets: bool,
+    skip_container_if_unchanged: bool,
+) -> Result<SaveMaterial, Fault> {
     let active = domain.active.as_ref().ok_or_else(no_active_project)?;
     let missing = store::missing_audio_assets(&active.project, &active.assets);
     if !missing.is_empty() {
         return Err(store::missing_audio_assets_fault(&missing));
     }
     let collected = embed_samples::collect(&active.project, &active.path, &active.assets)?;
-    let mut project = active.project.clone();
-    project.embedded_samples.clone_from(&collected.map);
-    let mut assets = active.assets.clone();
-    for (hash, bytes) in &collected.added {
-        assets.insert(hash.clone(), bytes.clone());
+    // 零克隆组装借用资产视图：过滤被裁剪项并叠加新增项，避免大工程保存时深拷贝全部音频字节。
+    let pruned_set: std::collections::BTreeSet<&AssetHash> = collected.pruned.iter().collect();
+    let mut borrowed_map: BTreeMap<&AssetHash, &[u8]> = BTreeMap::new();
+    for (hash, data) in &active.assets {
+        if !pruned_set.contains(hash) {
+            borrowed_map.insert(hash, data.as_slice());
+        }
     }
-    for hash in &collected.pruned {
-        assets.remove(hash);
+    for (hash, data) in &collected.added {
+        borrowed_map.insert(hash, data.as_slice());
     }
-    let json = store::serialize_project(&project)?;
-    let digest = store::digest_of(json.as_bytes());
-    let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
-        fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")
-    })?;
+    let borrowed_assets: Vec<(&AssetHash, &[u8])> = borrowed_map.into_iter().collect();
+    let asset_count = borrowed_assets.len();
+
+    let (digest, project_for_pack) = if active.project.embedded_samples == collected.map {
+        let digest = if let Some(cached) = active.cached_digest.borrow().as_ref() {
+            cached.clone()
+        } else {
+            let computed = store::digest_of_project(&active.project)?;
+            *active.cached_digest.borrow_mut() = Some(computed.clone());
+            computed
+        };
+        (digest, None)
+    } else {
+        let mut project = active.project.clone();
+        project.embedded_samples.clone_from(&collected.map);
+        let computed = store::digest_of_project(&project)?;
+        (computed, Some(project))
+    };
+    let project_ref = project_for_pack.as_ref().unwrap_or(&active.project);
+
     let proposals = domain
         .proposals_segment()
         .map_err(|error| Fault::io_msg(format!("序列化未合并提案段失败: {error}")))?;
     let proposals_digest = proposals
         .as_deref()
         .map_or_else(|| store::digest_of(&[]), store::digest_of);
-    embed_samples::check_container_limits(
-        json.len(),
-        history_dag.len(),
-        proposals.as_ref().map_or(0, Vec::len),
-        &assets,
-        &ContainerLimits::default(),
-    )?;
+    let changed = digest != active.saved_digest
+        || proposals_digest != active.saved_proposals_digest
+        || !collected.added.is_empty()
+        || !collected.pruned.is_empty();
+
     let embedded = preset::collect_embedded_presets(
         &domain.embedded_presets,
         &active.project,
@@ -3235,18 +3271,63 @@ fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMate
     )?;
     let embedded_preset_count = embedded.len();
     let embedded_preset_bytes = embedded.iter().map(|(_, data)| data.len()).sum();
-    let bytes = store::container_bytes_with_proposals(
-        &active.path,
-        &project,
-        &domain.graph,
-        &assets,
-        &embedded,
-        proposals.as_deref(),
+
+    if skip_container_if_unchanged && !changed {
+        let cached_len = active
+            .last_saved_bytes
+            .or_else(|| {
+                std::fs::metadata(&active.path)
+                    .ok()
+                    .and_then(|meta| usize::try_from(meta.len()).ok())
+            })
+            .unwrap_or(0);
+        return Ok(SaveMaterial {
+            bytes: Vec::new(),
+            bytes_len: cached_len,
+            changed: false,
+            digest,
+            assets: asset_count,
+            history_commits: domain.graph.commit_count(),
+            embedded: collected,
+            embedded_preset_count,
+            embedded_preset_bytes,
+            proposals_digest,
+        });
+    }
+
+    let compact_json = serde_json::to_vec(project_ref).map_err(|error| {
+        Fault::io_msg(format!("序列化工程失败: {error}"))
+    })?;
+    let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
+        fault_json!(io_error, format!("序列化提交图谱失败: {error}"), "specId": "ARCH-OPS-002")
+    })?;
+    embed_samples::check_container_limits_borrowed(
+        compact_json.len(),
+        history_dag.len(),
+        proposals.as_ref().map_or(0, Vec::len),
+        &borrowed_assets,
+        &ContainerLimits::default(),
     )?;
+    let borrowed_presets: Vec<(&str, &[u8])> = embedded
+        .iter()
+        .map(|(name, data)| (name.as_str(), data.as_slice()))
+        .collect();
+    let bytes = store::container_bytes_preencoded_verified(
+        &active.path,
+        &compact_json,
+        &history_dag,
+        &borrowed_assets,
+        &borrowed_presets,
+        proposals.as_deref(),
+        &active.verified_asset_hashes,
+    )?;
+    let bytes_len = bytes.len();
     Ok(SaveMaterial {
         bytes,
+        bytes_len,
+        changed,
         digest,
-        assets: assets.len(),
+        assets: asset_count,
         history_commits: domain.graph.commit_count(),
         embedded: collected,
         embedded_preset_count,
@@ -3260,10 +3341,11 @@ fn plan_close(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let active = domain.active.as_ref().ok_or_else(no_active_project)?;
     let save_first = arg_bool(call, "saveFirst", true);
     let save = if save_first && !active.read_only {
-        let material = save_material(domain, true)?;
+        let material = save_material(domain, true, false)?;
         Some(Box::new(Plan::Save {
             path: active.path.clone(),
             save_as: false,
+            bytes_len: material.bytes_len,
             bytes: material.bytes,
             digest: material.digest,
             force: false,
@@ -6723,13 +6805,14 @@ pub fn host_save_project(
                 active.path.display()
             )));
         }
-        let material = save_material(domain, true)?;
-        let changed = material.digest != active.saved_digest
-            || material.proposals_digest != active.saved_proposals_digest;
+        let material = save_material(domain, true, !force && target == active.path.as_path())?;
+        let changed = material.changed;
         (material, changed, active.path.clone())
     };
     let SaveMaterial {
         bytes,
+        bytes_len,
+        changed: _,
         digest,
         assets,
         history_commits,
@@ -6742,7 +6825,7 @@ pub fn host_save_project(
     if !force && !changed {
         return Ok(HostSaveOutcome {
             path: target.to_path_buf(),
-            bytes: bytes.len(),
+            bytes: bytes_len,
             skipped: true,
             assets,
             history_commits,
@@ -6767,10 +6850,13 @@ pub fn host_save_project(
         active.saved_proposals_digest.clone_from(&proposals_digest);
         active.project.embedded_samples = embedded.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
-        for (hash, bytes) in embedded.added {
-            active.assets.insert(hash, bytes);
+        active.last_saved_bytes = Some(bytes.len());
+        for (hash, data) in embedded.added {
+            active.verified_asset_hashes.insert(hash.clone());
+            active.assets.insert(hash, data);
         }
         for hash in embedded.pruned {
+            active.verified_asset_hashes.remove(&hash);
             active.assets.remove(&hash);
         }
     }
@@ -6963,6 +7049,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             path,
             save_as,
             bytes,
+            bytes_len,
             digest,
             force,
             changed,
@@ -6976,6 +7063,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             domain,
             &path,
             &bytes,
+            bytes_len,
             digest,
             force,
             changed,
@@ -7769,6 +7857,7 @@ fn apply_save(
     domain: &mut Domain,
     path: &Path,
     bytes: &[u8],
+    bytes_len: usize,
     digest: String,
     force: bool,
     changed: bool,
@@ -7787,7 +7876,7 @@ fn apply_save(
             "skipped": true,
             "reason": "内存状态与磁盘一致; 传 force: true 可强制落盘",
             "path": path.display().to_string(),
-            "bytes": bytes.len(),
+            "bytes": bytes_len,
             "format": store::DOCUMENT_FORMAT,
             "projectDigest": digest,
             "embeddedPresets": embedded_presets,
@@ -7831,10 +7920,13 @@ fn apply_save(
             .clone_from(&embeds.proposals_digest);
         active.project.embedded_samples = embeds.samples.map;
         *active.cached_digest.borrow_mut() = Some(digest.clone());
-        for (hash, bytes) in embeds.samples.added {
-            active.assets.insert(hash, bytes);
+        active.last_saved_bytes = Some(bytes.len());
+        for (hash, data) in embeds.samples.added {
+            active.verified_asset_hashes.insert(hash.clone());
+            active.assets.insert(hash, data);
         }
         for hash in embeds.samples.pruned {
+            active.verified_asset_hashes.remove(&hash);
             active.assets.remove(&hash);
         }
     }
@@ -7907,6 +7999,7 @@ fn apply_close(
         bytes,
         digest,
         force,
+        bytes_len,
         changed,
         embedded,
         embedded_preset_count,
@@ -7920,6 +8013,7 @@ fn apply_close(
             domain,
             &save_path,
             &bytes,
+            bytes_len,
             digest,
             force,
             changed,

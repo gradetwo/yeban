@@ -710,13 +710,24 @@ fn is_aiff_suffix(path: &Path) -> bool {
         })
 }
 
+fn is_flac_suffix(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("flac"))
+}
+
 fn decode_sample_classified_raw(
     path: &Path,
 ) -> Result<(InMemorySample, u64, String), UnreadableSample> {
     if is_wav_suffix(path) {
         decode_with_hound(path)
-    } else if is_aiff_suffix(path) {
-        if let Ok(Some(dfd_desc)) = yeban_engine::dfd::DfdSampleDesc::probe_aiff(
+    } else if is_aiff_suffix(path) || is_flac_suffix(path) {
+        let label = if is_flac_suffix(path) {
+            "flac-dfd"
+        } else {
+            "aiff-dfd"
+        };
+        if let Ok(Some(dfd_desc)) = yeban_engine::dfd::DfdSampleDesc::probe_audio(
             path,
             yeban_engine::dfd::DEFAULT_DFD_PRELOAD_FRAMES,
         ) && dfd_desc.total_frames() > yeban_engine::dfd::DEFAULT_DFD_THRESHOLD_FRAMES
@@ -726,7 +737,7 @@ fn decode_sample_classified_raw(
             let sample_rate = dfd_desc.sample_rate();
             let total_frames = dfd_desc.total_frames() as u64;
             let describe = format!(
-                "aiff-dfd({} ch, {} Hz, {}, preload={}/{})",
+                "{label}({} ch, {} Hz, {}, preload={}/{})",
                 channels,
                 sample_rate,
                 dfd_desc.format().label(),
