@@ -370,10 +370,10 @@ mod mpe_live_tests {
                 pressure: 96
             }
         );
-        let mapped = engine_event_for(ev, yeban_model::EntityId::from_raw(1));
+        let mapped = engine_event_for(ev, EntityId::new());
         assert!(matches!(
             mapped,
-            Some(yeban_engine::EngineEvent::MpeExpression {
+            Some(EngineEvent::MpeExpression {
                 channel: 2,
                 pressure,
                 ..

@@ -24852,12 +24852,15 @@ fn humanize_module_receipt(receipt: &str) -> String {
         // T-FIX-2016176：`autosave` 进映射——例行自动保存回执（saved /
         // skipped / discarded / queued）已不再写模块回执行，剩下的
         // autosave 回执只有真实失败（草稿写盘失败），必须带上动作名如实显示。
-        // `autosave-recovery` / `transport` 仍刻意不进映射：前者的成功回执
-        // 用 outcome=recovered（映射后会把成功渲染成失败，另案处理），
-        // 后者的成功回执高频触发，改文案会让状态栏每分钟翻一次。
+        // T-FIX-2016214：`autosave-recovery` 的成功态用 outcome=recovered；
+        // 映射动作名后必须同时把 recovered / discarded 视为成功，否则成功
+        // 会被渲染成“没做成”。草稿清理失败（draft=cleanup-error）仍走失败态。
+        // `transport` 仍刻意不进映射：它的成功回执高频触发，改文案会让状态栏
+        // 每分钟翻一次。
         "startup-chooser" => "启动选择器",
         "new-project" => "新建工程",
         "autosave" => "自动保存",
+        "autosave-recovery" => "草稿恢复",
         _ => "",
     };
     if field("outcome").as_deref() == Some("cancelled") {
@@ -24876,7 +24879,12 @@ fn humanize_module_receipt(receipt: &str) -> String {
             format!("{action_zh} 加载中…")
         };
     }
-    let ok = field("outcome").as_deref() == Some("ok");
+    let outcome = field("outcome").unwrap_or_default();
+    let cleanup_failed =
+        action == "autosave-recovery" && field("draft").as_deref() == Some("cleanup-error");
+    let ok = outcome == "ok"
+        || (action == "autosave-recovery" && outcome == "recovered" && !cleanup_failed)
+        || (action == "autosave-recovery" && outcome == "discarded" && !cleanup_failed);
     let message = field("message").unwrap_or_default();
     let next_clause = if ok {
         String::new()
@@ -24946,7 +24954,13 @@ fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
-    let verdict = if ok { "完成" } else { "没做成" };
+    let verdict = if !ok {
+        "没做成"
+    } else if action == "autosave-recovery" && outcome == "discarded" {
+        "已丢弃"
+    } else {
+        "完成"
+    };
     if action_zh.is_empty() {
         return if ok {
             format!("上一步操作完成{durability_clause}{sample_clause}")
@@ -51500,13 +51514,44 @@ mod t2016008_humanize_tests {
     }
 
     #[test]
+    fn autosave_recovery_recovered_receipt_is_success_with_action_name() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=recovered:\
+             path=C:\\work\\song.yeb:history=loaded:assets=restored:draft=consumed",
+        );
+        assert_eq!(text, "草稿恢复 完成", "actual: {text}");
+    }
+
+    #[test]
     fn autosave_recovery_bad_index_receipt_carries_reason() {
         let text = humanize_module_receipt(
             "module:action=autosave-recovery:outcome=error:reason=bad-index:\
              message=\"恢复条目不存在（列表已变化），请重新选择\"",
         );
+        assert!(text.contains("草稿恢复"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
         assert!(text.contains("恢复条目不存在"), "actual: {text}");
         assert_ne!(text, "上一步操作没做成", "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_recovery_cleanup_error_is_loud_not_success() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=recovered:\
+             draft=cleanup-error:message=\"草稿清理失败：文件被占用\"",
+        );
+        assert!(text.contains("草稿恢复"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("草稿清理失败：文件被占用"), "actual: {text}");
+    }
+
+    #[test]
+    fn autosave_recovery_discarded_receipt_is_success_with_action_name() {
+        let text = humanize_module_receipt(
+            "module:action=autosave-recovery:outcome=discarded:\
+             to=C:\\work\\backup.yeb",
+        );
+        assert_eq!(text, "草稿恢复 已丢弃", "actual: {text}");
     }
 
     #[test]
