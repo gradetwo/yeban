@@ -43,7 +43,7 @@
     \node[above=2pt] at (\i,\h) {\n};
   }
   \draw[very thick] (0,0)--(1,3)--(2,5)--(3,6)--(4,7)--(5,10)--(6,12);
-  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 blue note};
+  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 ブルーノート};
 \end{tikzpicture}
 \caption*{図 10-1：C マイナーブルーススケール。\(\flat\)5 は 5 の直前に位置する最も目立つ緊張点であり、長い着地音ではなく経過音として使うのが基本である。}
 \end{figure}
@@ -80,7 +80,7 @@ I7、IV7、V7 はいずれも機能和声の I--IV--V の三和音ではなく�
 \end{tabular}
 \end{table}
 
-Yeban での手順：12小節を作成し、コード参照トラック上で上記の小節位置に C7・F7・G7 を配置します。旋律は C マイナーブルースで書き、強拍に C・E・G・B\(\flat\) を着地させ、E\(\flat\) や G\(\flat\) は弱拍に置きます。響きが散漫に感じたら、まず \(\flat\)5 を抜いて \(\flat\)3 と \(\flat\)7 だけに絞ってください。
+Yeban での手順：12小節を作成し、和弦トラックを展開して、固定のデモコード Cm9・AbMaj7・Fm11・G7\#9・Cm11 を1つずつクリックして試聴し、上の12小節ブルース進行と聴き比べてください（和弦トラックは試聴専用で、コードを配置することはできません）。旋律は C マイナーブルースで書き、強拍に C・E・G・B\(\flat\) を着地させ、E\(\flat\) や G\(\flat\) は弱拍に置きます。響きが散漫に感じたら、まず \(\flat\)5 を抜いて \(\flat\)3 と \(\flat\)7 だけに絞ってください。
 
 \section{旋法作曲：まず特徴音を見つけ、次にコードの土台を選ぶ}
 
@@ -111,11 +111,11 @@ Yeban での手順：12小節を作成し、コード参照トラック上で上
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \draw[->,thick] (0,0) circle (1.8);
-  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat6, 347/Locrian/{\flat2, \flat5}, 39/Ionian/7} {
+  \foreach \a/\m/\t in {90/ドリアン/6, 141/リディアン/\sharp4, 193/ミクソリディアン/\flat7, 244/フリジアン/\flat2, 296/エオリアン/\flat6, 347/ロクリアン/{\flat2, \flat5}, 39/イオニアン/7} {
     \node at (\a:3.0) {\m};
     \node[gray] at (\a:1.45) {$\t$};
   }
-  \node at (0,0) {characteristic};
+  \node at (0,0) {特徴音};
 \end{tikzpicture}
 \caption*{図 10-2：旋法の身分証はその特徴音にある。主音からどの音程が異なるかを掴んでから、コードの土台を選ぶ。}
 \end{figure}

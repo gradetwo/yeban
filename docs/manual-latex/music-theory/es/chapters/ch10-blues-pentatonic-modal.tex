@@ -42,7 +42,7 @@ Inserta \(\flat\)5 en la pentatónica menor (1, \(\flat\)3, 4, 5, \(\flat\)7). E
     \node[above=2pt] at (\i,\h) {\n};
   }
   \draw[very thick] (0,0)--(1,3)--(2,5)--(3,6)--(4,7)--(5,10)--(6,12);
-  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 blue note};
+  \node[fill=white,inner sep=1.5pt] at (2.45,7.35) {\(\flat\)5 nota blue};
 \end{tikzpicture}
 \caption*{Figura 10-1: escala de blues menor de do. \(\flat\)5 se sitúa justo antes de 5; es el punto de tensión más visible y pertenece al paso, no a un aterrizaje largo.}
 \end{figure}
@@ -79,7 +79,7 @@ Forma completa & todas séptimas de dominante & sustituir algunas I7 por i7 o I6
 \end{tabular}
 \end{table}
 
-En Yeban: crea 12 compases, coloca C7, F7 y G7 en la pista de referencia de acordes, en las posiciones de compás anteriores; escribe la melodía en blues menor de do, aterrizando C, E, G, B\(\flat\) en los tiempos fuertes y poniendo E\(\flat\)/G\(\flat\) en los tiempos débiles. Si suena demasiado suelto, quita primero \(\flat\)5 y conserva solo \(\flat\)3 y \(\flat\)7.
+En Yeban: crea 12 compases, despliega la pista de acordes y pulsa sus cinco acordes fijos de demostración, Cm9, AbMaj7, Fm11, G7\#9 y Cm11, uno por uno para escucharlos, comparando sus colores con la progresión de blues de 12 compases anterior (la pista de acordes solo sirve para escuchar; no se pueden colocar acordes en ella); escribe la melodía en blues menor de do, aterrizando C, E, G, B\(\flat\) en los tiempos fuertes y poniendo E\(\flat\)/G\(\flat\) en los tiempos débiles. Si suena demasiado suelto, quita primero \(\flat\)5 y conserva solo \(\flat\)3 y \(\flat\)7.
 
 \section{Escritura modal: encuentra el tono característico y luego el colchón de acordes}
 
@@ -110,11 +110,11 @@ La diferencia clave respecto a la escritura funcional: la armonía funcional fij
 \centering
 \begin{tikzpicture}[font=\scriptsize]
   \draw[->,thick] (0,0) circle (1.8);
-  \foreach \a/\m/\t in {90/Dorian/6, 141/Lydian/\sharp4, 193/Mixolydian/\flat7, 244/Phrygian/\flat2, 296/Aeolian/\flat6, 347/Locrian/{\flat2, \flat5}, 39/Ionian/7} {
+  \foreach \a/\m/\t in {90/Dórico/6, 141/Lidio/\sharp4, 193/Mixolidio/\flat7, 244/Frigio/\flat2, 296/Eólico/\flat6, 347/Locrio/{\flat2, \flat5}, 39/Jónico/7} {
     \node at (\a:3.0) {\m};
     \node[gray] at (\a:1.45) {$\t$};
   }
-  \node at (0,0) {characteristic};
+  \node at (0,0) {característico};
 \end{tikzpicture}
 \caption*{Figura 10-2: la tarjeta de identidad de un modo es su tono característico. Aprende qué intervalo difiere de la tónica y luego elige el colchón de acordes.}
 \end{figure}
