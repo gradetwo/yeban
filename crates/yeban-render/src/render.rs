@@ -2,7 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
@@ -1341,6 +1344,20 @@ impl RenderPlan {
         sources: BTreeMap<EntityId, Box<dyn AudioSource>>,
         progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
     ) -> Result<RenderOutput, RenderError> {
+        self.execute_with_progress_cancellable(sources, progress, None)
+    }
+
+    /// 与 [`Self::execute_with_progress`] 相同，但每完成一块（单线程）或一批
+    /// （并行）后检查取消令牌（T-FIX-2016184：分轨导出的单条渲染本身可长达数十
+    /// 秒，令牌只在分轨之间检查时，取消收尾要等整条渲完；逐块检查把收尾压到
+    /// 一块以内）。置位时返回 [`RenderError::Cancelled`]，输出是不完整的，
+    /// ⛔ 不得落盘。
+    pub fn execute_with_progress_cancellable(
+        &mut self,
+        sources: BTreeMap<EntityId, Box<dyn AudioSource>>,
+        progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<RenderOutput, RenderError> {
         let channels = self.options.channels;
         let block_size = self.options.block_size;
         let total_frames = self.options.frames;
@@ -1443,6 +1460,11 @@ impl RenderPlan {
             let layer_key_orders = &self.layer_key_orders;
             let master_slot = self.master_slot;
             for block_index in 0..blocks {
+                // T-FIX-2016184：每块检查一次取消令牌（块长 128 帧，约 2.7ms
+                // @48kHz），取消收尾压到一块以内，而不是等整条渲染结束。
+                if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                    return Err(RenderError::Cancelled);
+                }
                 let first_frame = start_frame + block_index * block_size as u64;
                 let frames =
                     ((total_frames - block_index * block_size as u64) as usize).min(block_size);
@@ -1517,6 +1539,11 @@ impl RenderPlan {
 
                 let mut chunk_start = 0u64;
                 while chunk_start < blocks {
+                    // T-FIX-2016184：每批检查一次取消令牌（与单线程路径同口径；
+                    // 一批至多 256 块 @128 帧，约 0.68s @48kHz）。
+                    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                        return Err(RenderError::Cancelled);
+                    }
                     let chunk_len = ((blocks - chunk_start) as usize).min(chunk_blocks);
                     for (layer, &(start, end)) in layers.iter().enumerate() {
                         if let Some(order) = layer_key_orders.get(&layer) {

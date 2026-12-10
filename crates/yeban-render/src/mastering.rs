@@ -1,5 +1,7 @@
 //! 母带导出：**LRA（响度范围）测量**与**响度归一化导出预设**。
 
+use std::sync::atomic::AtomicBool;
+
 use crate::dither::{BitDepth, DitherRng, quantize};
 use crate::loudness::{ABSOLUTE_GATE_LUFS, GatedLoudness, LUFS_OFFSET_DB};
 use crate::render::{RenderOutput, db_to_linear};
@@ -529,6 +531,25 @@ pub fn measure_master(sample_rate: u32, left: &[f32], right: &[f32]) -> Option<M
     measure_master_at(sample_rate, left, right, MASTERING_TRUE_PEAK_OVERSAMPLING)
 }
 
+/// 与 [`measure_master`] 相同，但渲染中途取消时中途返回 `None`
+/// （T-FIX-2016184：16× 真峰值检测是离线导出里最贵的逐样本环节；
+/// 调用方凭令牌区分“取消”与“测不出”）。
+#[must_use]
+pub fn measure_master_cancellable(
+    sample_rate: u32,
+    left: &[f32],
+    right: &[f32],
+    cancel: Option<&AtomicBool>,
+) -> Option<MasterLoudness> {
+    measure_master_cancellable_at(
+        sample_rate,
+        left,
+        right,
+        MASTERING_TRUE_PEAK_OVERSAMPLING,
+        cancel,
+    )
+}
+
 /// 与 [`measure_master`] 相同, 但**显式指定**真峰值过采样倍数。
 #[must_use]
 pub fn measure_master_at(
@@ -536,6 +557,19 @@ pub fn measure_master_at(
     left: &[f32],
     right: &[f32],
     oversampling: TruePeakOversampling,
+) -> Option<MasterLoudness> {
+    measure_master_cancellable_at(sample_rate, left, right, oversampling, None)
+}
+
+/// 与 [`measure_master_at`] 相同，但真峰值检测按块检查取消令牌
+/// （T-FIX-2016184）。置位时返回 `None`。
+#[must_use]
+pub fn measure_master_cancellable_at(
+    sample_rate: u32,
+    left: &[f32],
+    right: &[f32],
+    oversampling: TruePeakOversampling,
+    cancel: Option<&AtomicBool>,
 ) -> Option<MasterLoudness> {
     let rate = sample_rate as f32;
     let scan = scan_short_term(rate, left, right)?;
@@ -547,9 +581,9 @@ pub fn measure_master_at(
         .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
 
     let frames = left.len().min(right.len());
-    detector_left.process(&left[..frames]);
-    detector_right.process(&right[..frames]);
-    let true_peak = detector_left.true_peak().max(detector_right.true_peak());
+    let left_peak = detector_left.process_cancellable(&left[..frames], cancel)?;
+    let right_peak = detector_right.process_cancellable(&right[..frames], cancel)?;
+    let true_peak = left_peak.max(right_peak);
 
     Some(MasterLoudness {
         integrated_lufs,

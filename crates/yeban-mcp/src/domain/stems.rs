@@ -818,18 +818,7 @@ pub fn export_streaming_with_progress_cancellable(
     std::fs::create_dir_all(&request.out_dir)
         .map_err(|error| super::error::from_io("创建分轨输出目录", &error))?;
     if cancel.is_some_and(|token| token.load(Ordering::SeqCst)) {
-        let missing = project
-            .tracks
-            .iter()
-            .filter(|(id, _)| **id != project.master_bus_track_id)
-            .filter(|(id, _)| {
-                request
-                    .track_ids
-                    .as_ref()
-                    .is_none_or(|ids| ids.contains(id))
-            })
-            .map(|(id, _)| *id)
-            .collect::<Vec<_>>();
+        let missing = missing_ids_for_cancel(project, request);
         return Ok(cancelled_batch(
             request,
             Vec::new(),
@@ -857,6 +846,23 @@ pub fn export_streaming_with_progress_cancellable(
 /// T-FIX-2003176：令牌是否已置位（`None` = 不可取消入口）。
 fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
     cancel.is_some_and(|token| token.load(Ordering::SeqCst))
+}
+
+/// T-FIX-2016184：取消时缺失的轨（本次请求范围内的全部非主总线轨；
+//  渲染中途取消时计划表尚未算出，用它与入口预检共用同一口径）。
+fn missing_ids_for_cancel(project: &YebanProjectV1, request: &StemRequest) -> Vec<EntityId> {
+    project
+        .tracks
+        .iter()
+        .filter(|(id, _)| **id != project.master_bus_track_id)
+        .filter(|(id, _)| {
+            request
+                .track_ids
+                .as_ref()
+                .is_none_or(|ids| ids.contains(id))
+        })
+        .map(|(id, _)| *id)
+        .collect()
 }
 
 /// T-FIX-2003176：构造「用户取消」的批次结果（T-FIX-2016182：零提交——
@@ -1027,7 +1033,32 @@ fn export_with_sink(
     }
     let basis_project = project_without_audition(project);
     let basis_request = stem_render_request(&basis_project, None, None);
-    let basis = render::build(&basis_project, project_path, &basis_request, now_ms, assets)?;
+    // T-FIX-2016184：基线渲染本身就是一次全工程渲染，取消令牌须在渲染块
+    // 内生效；否则取消要等整条基线渲完才停。取消时零提交（计划表尚未算出，
+    // 缺失按请求范围计）。
+    let basis = match render::build_cancellable(
+        &basis_project,
+        project_path,
+        &basis_request,
+        now_ms,
+        assets,
+        cancel,
+    ) {
+        Ok(basis) => basis,
+        Err(fault) if fault.is_render_cancelled() => {
+            return Ok(cancelled_batch(
+                request,
+                Vec::new(),
+                Vec::new(),
+                0,
+                0,
+                project.sample_rate().hz(),
+                missing_ids_for_cancel(project, request),
+                Vec::new(),
+            ));
+        }
+        Err(fault) => return Err(fault),
+    };
     let source_nodes = basis.source_nodes.iter().copied().collect::<BTreeSet<_>>();
     let content_bus_nodes = bus_source_nodes(project);
     let mut planned: Vec<(EntityId, String, String, PathBuf, StemKind)> =
@@ -1215,14 +1246,37 @@ fn export_with_sink(
         });
         // T-FIX-2016182：渲染失败时零提交——先删全部已暂存再返错；目标在渲染
         // 前被换成目录时 guard 先失败，若用问号直返会漏删暂存（判据 3 命中此路）。
-        let artifact =
-            match render::build(&stem_project, project_path, &stem_request, now_ms, assets) {
-                Ok(artifact) => artifact,
-                Err(fault) => {
-                    discard_staged_temps(&staged);
-                    return Err(fault);
-                }
-            };
+        // T-FIX-2016184：单条分轨渲染本身可长达数十秒，取消令牌须在渲染
+        // 块内生效；否则取消要等整条分轨渲完才停。
+        let artifact = match render::build_cancellable(
+            &stem_project,
+            project_path,
+            &stem_request,
+            now_ms,
+            assets,
+            cancel,
+        ) {
+            Ok(artifact) => artifact,
+            Err(fault) if fault.is_render_cancelled() => {
+                // 取消时零提交——删全部暂存，不返回已暂存的分轨，
+                // 缺失为全部计划轨（旧文件未改动）。
+                discard_staged_temps(&staged);
+                return Ok(cancelled_batch(
+                    request,
+                    Vec::new(),
+                    skipped,
+                    renders,
+                    basis.frames,
+                    project.sample_rate().hz(),
+                    planned_ids.clone(),
+                    durability_warnings,
+                ));
+            }
+            Err(fault) => {
+                discard_staged_temps(&staged);
+                return Err(fault);
+            }
+        };
         renders = renders.saturating_add(1);
         if is_cancelled(cancel) {
             // T-FIX-2016182：取消时零提交——删全部暂存，不返回已暂存的分轨，

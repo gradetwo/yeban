@@ -236,6 +236,8 @@ export component MainWindow inherits Window {
     in-out property <bool> show-control-room: Theme.persona == PersonaMode.CubasePro;
     in-out property <bool> experimental-als-export-available: false;
     in-out property <bool> export-stems-exporting: false;
+    // T-FIX-2016184：取消已受理、正在收尾（渲染块内停下前，按钮置灰防重复点）。
+    in-out property <bool> export-stems-cancelling: false;
     in-out property <bool> export-stems-overwrite-prompt: false;
     in-out property <string> export-stems-overwrite-files: "";
     callback confirm-export-stems-overwrite();
@@ -2150,6 +2152,7 @@ export component MainWindow inherits Window {
                 export-stems() => { root.command-execute("export-stems"); }
                 freeze-track() => { root.command-execute("freeze-track"); }
                 export-stems-exporting: root.export-stems-exporting;
+                export-stems-cancelling: root.export-stems-cancelling;
                 cancel-stems-export() => { root.command-execute("cancel-stems-export"); }
                 change-bpm(b) => { root.transport-set-bpm(b); }
                 bpm-commit(text) => { root.bpm-commit(text); }
@@ -2951,9 +2954,11 @@ export component MainWindow inherits Window {
                     accessible-role: button;
                     accessible-id: "module-stems-cancel";
                     accessible-label: @tr("取消分轨导出");
-                    accessible-action-default => { root.command-execute("cancel-stems-export"); }
+                    // T-FIX-2016184：取消受理后置灰——重复点击不再发取消指令。
+                    opacity: root.export-stems-cancelling ? 0.45 : 1.0;
+                    accessible-action-default => { if (!root.export-stems-cancelling) { root.command-execute("cancel-stems-export"); } }
                     TouchArea {
-                        clicked => { root.command-execute("cancel-stems-export"); }
+                        clicked => { if (!root.export-stems-cancelling) { root.command-execute("cancel-stems-export"); } }
                     }
                 }
 

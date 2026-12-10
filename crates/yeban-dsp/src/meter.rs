@@ -693,4 +693,26 @@ impl TruePeakDetector {
         }
         block_peak
     }
+
+    /// 与 [`Self::process`] 相同，但每 4096 样本检查一次取消令牌
+    /// （T-FIX-2016184：16× 真峰值检测是离线母带/分轨导出里最贵的逐样本
+    /// 环节，长音频可达数秒；取消须在块内停下而不是等整段测完）。
+    /// 置位时返回 `None`（已喂入的块仍计入 [`true_peak`](Self::true_peak)，
+    /// 调用方凭令牌区分“取消”与“测不出”）。分块复用 [`Self::process`]，
+    /// 逐块峰值取最大与整段一次调用等价。
+    pub fn process_cancellable(
+        &mut self,
+        samples: &[f32],
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Option<f32> {
+        const CHUNK_SAMPLES: usize = 4096;
+        let mut peak = 0.0f32;
+        for chunk in samples.chunks(CHUNK_SAMPLES) {
+            if cancel.is_some_and(|token| token.load(std::sync::atomic::Ordering::Relaxed)) {
+                return None;
+            }
+            peak = peak.max(self.process(chunk));
+        }
+        Some(peak)
+    }
 }

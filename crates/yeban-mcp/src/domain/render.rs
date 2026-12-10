@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use serde_json::{Map, Value};
 
@@ -140,7 +140,14 @@ pub const NORMALIZE_TRUE_PEAK_CEILING_DBTP: f32 = 0.0;
 const NORMALIZE_TRUE_PEAK_SAFETY_MARGIN_DB: f32 = 0.01;
 
 /// 在**当前**（已改增益的）浮点母带上按母带口径（16×）测真峰值（dBTP）。
-fn true_peak_dbtp_of(sample_rate: u32, samples: &[f32]) -> Option<f32> {
+/// 真峰值检测按块检查取消令牌（T-FIX-2016184：16× 真峰值检测是离线导出里
+/// 最贵的逐样本环节，长音频可达数秒）。置位时返回 `None`——与“测不出”
+/// 同形，调用方凭令牌区分。
+fn true_peak_dbtp_of_cancellable(
+    sample_rate: u32,
+    samples: &[f32],
+    cancel: Option<&AtomicBool>,
+) -> Option<f32> {
     let frames = samples.len() / MASTER_CHANNELS;
     let mut left = Vec::with_capacity(frames);
     let mut right = Vec::with_capacity(frames);
@@ -148,7 +155,7 @@ fn true_peak_dbtp_of(sample_rate: u32, samples: &[f32]) -> Option<f32> {
         left.push(samples[index * MASTER_CHANNELS]);
         right.push(samples[index * MASTER_CHANNELS + 1]);
     }
-    mastering::measure_master(sample_rate, &left, &right)
+    mastering::measure_master_cancellable(sample_rate, &left, &right, cancel)
         .map(|master| master.true_peak_dbtp)
         .filter(|peak| peak.is_finite())
 }
@@ -2789,6 +2796,21 @@ pub fn build(
     now_ms: u64,
     assets: &dyn AssetStore,
 ) -> Result<RenderArtifact, Fault> {
+    build_cancellable(project, project_path, request, now_ms, assets, None)
+}
+
+/// 与 [`build`] 相同，但渲染执行期间按块检查取消令牌（T-FIX-2016184：
+/// 分轨导出的单条渲染本身可长达数十秒，令牌只在分轨之间检查时，取消收尾
+/// 要等整条渲完）。置位时返回 [`Fault::render_cancelled`]，输出不完整，
+/// ⛔ 不得落盘。
+pub fn build_cancellable(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+    cancel: Option<&AtomicBool>,
+) -> Result<RenderArtifact, Fault> {
     let sample_rate = request.sample_rate.hz();
     let path = request.output_path(project_path)?;
     store::guard_file_output(&path, Some(project_path), request.format())?;
@@ -3202,8 +3224,14 @@ pub fn build(
         );
     }
     let mut output = plan
-        .execute(registry)
-        .map_err(|error| render_error("渲染执行", &error))?;
+        .execute_with_progress_cancellable(registry, None, cancel)
+        .map_err(|error| {
+            if matches!(error, RenderError::Cancelled) {
+                Fault::render_cancelled()
+            } else {
+                render_error("渲染执行", &error)
+            }
+        })?;
     if let Some(automation) = master_pan_automation.as_mut() {
         let frames = output.samples.len() / MASTER_CHANNELS;
         automation.apply_pan_block(
@@ -3234,7 +3262,8 @@ pub fn build(
             let gain = math::normalize_gain(peak_before, NORMALIZE_TARGET);
             math::scale_in_place(&mut output.samples, gain);
             normalize_applied = true;
-            if let Some(true_peak) = true_peak_dbtp_of(sample_rate, &output.samples)
+            if let Some(true_peak) =
+                true_peak_dbtp_of_cancellable(sample_rate, &output.samples, cancel)
                 && true_peak > NORMALIZE_TRUE_PEAK_CEILING_DBTP
             {
                 let trim_db = NORMALIZE_TRUE_PEAK_CEILING_DBTP
@@ -3249,6 +3278,11 @@ pub fn build(
         }
     }
     let mut loudness_outcome: Option<mastering::NormalizeOutcome> = None;
+    // T-FIX-2016184：渲染执行刚结束时查一次令牌——置位时直接按取消终局
+    // 返回，不再进后面数秒的真峰值/响度测量（输出反正要丢弃）。
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return Err(Fault::render_cancelled());
+    }
     if let Some(target) = request.target_lufs() {
         let frames = output.samples.len() / MASTER_CHANNELS;
         let mut left = Vec::with_capacity(frames);
@@ -3275,7 +3309,12 @@ pub fn build(
     }
     let peak_after = math::peak_of(&output.samples);
     let clipped_samples = math::clipped_sample_count(&output.samples);
-    let true_peak_dbtp = true_peak_dbtp_of(sample_rate, &output.samples);
+    let true_peak_dbtp = true_peak_dbtp_of_cancellable(sample_rate, &output.samples, cancel);
+    // T-FIX-2016184：真峰值测量本身可达数秒，置位时按取消终局返回
+    // （`None` 在此只表示取消，测不出时令牌未置位，照常走后面的流程）。
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return Err(Fault::render_cancelled());
+    }
     let headroom_db = true_peak_dbtp.map(|peak| -peak);
     let warnings: Vec<Value> = clipping_warning(
         clipped_samples,
@@ -4317,11 +4356,7 @@ fn transformed_prepared(
         return Ok(Arc::clone(asset));
     }
     let channels = usize::from(asset.source_channels);
-    let total_frames = if channels == 0 {
-        0
-    } else {
-        asset.samples.len() / channels
-    };
+    let total_frames = asset.samples.len().checked_div(channels).unwrap_or(0);
     let raw_start = raw_start.min(total_frames);
     let raw_end = raw_start.saturating_add(raw_len).min(total_frames);
     let start_sample = raw_start.saturating_mul(channels);
@@ -4994,10 +5029,8 @@ fn build_source(
                     sample_rate,
                 );
                 let base_frames = base_end.saturating_sub(base_start);
-                let base_end = base_start.saturating_add(scale_clip_frames(
-                    base_frames,
-                    transform.stretch_ratio,
-                ));
+                let base_end = base_start
+                    .saturating_add(scale_clip_frames(base_frames, transform.stretch_ratio));
                 let (base_start, base_end) = (shift(base_start), shift(base_end));
                 // P0 区间变换：反推本摆放引用的原始源帧数（变换后时长 ÷ stretch，向上取整）。
                 let (raw_region_start, raw_region_len) = if transform.is_identity() {

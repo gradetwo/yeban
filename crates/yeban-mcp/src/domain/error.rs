@@ -65,6 +65,28 @@ impl Fault {
         Self::domain_with_data(ErrorCode::RenderFailed, message, data)
     }
 
+    /// 用户取消的渲染（T-FIX-2016184）：与渲染失败区分开，调用方按取消终局
+    /// 处理（零提交、旧文件未改动），而不是按失败报错。结构化 `reason` 是
+    /// 判据的**唯一**来源，⛔ 不从文案里正则抠。
+    pub(crate) fn render_cancelled() -> Self {
+        Self::domain_with_data(
+            ErrorCode::RenderFailed,
+            "渲染已取消",
+            serde_json::json!({ "reason": "renderCancelled" }),
+        )
+    }
+
+    /// 是否为用户取消的渲染（与渲染失败区分；分轨导出据此走取消终局）。
+    #[must_use]
+    pub fn is_render_cancelled(&self) -> bool {
+        match self {
+            Self::Domain {
+                data: Some(data), ..
+            } => data.get("reason").and_then(Value::as_str) == Some("renderCancelled"),
+            _ => false,
+        }
+    }
+
     pub(crate) fn entity_not_found(message: impl Into<String>, data: Value) -> Self {
         Self::domain_with_data(ErrorCode::EntityNotFound, message, data)
     }

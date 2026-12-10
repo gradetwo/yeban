@@ -25815,6 +25815,12 @@ pub fn cancel_and_wait_wav_export() {
 static STEMS_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// T-FIX-2016184：最近一次分轨进度快照（done/total/当前轨名），由导出 worker
+/// 的进度回调写；取消受理时状态行据此保留“n/m · 当前轨”而不是回落到 0/0。
+/// 只在离线导出 worker 线程写、UI 事件循环读，⛔ 不在实时音频回调里用。
+static LAST_STEMS_PROGRESS: std::sync::Mutex<Option<(usize, usize, Option<String>)>> =
+    std::sync::Mutex::new(None);
+
 /// ⭐ T-FIX-2003176：在途分轨导出的取消令牌。与在途标志分开：
 static STEMS_EXPORT_CANCEL: std::sync::Mutex<
     Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -25933,6 +25939,20 @@ fn set_export_stems_exporting(ui: &MainWindow, exporting: bool) {
     ui.set_export_stems_exporting(exporting);
 }
 
+/// T-FIX-2016184：同步刷新两个取消按钮的"取消受理中"置灰态。
+fn set_export_stems_cancelling(ui: &MainWindow, cancelling: bool) {
+    ui.set_export_stems_cancelling(cancelling);
+}
+
+/// T-FIX-2016184：读最近一次分轨进度快照（无快照时 0/0/无当前轨）。
+fn last_stems_progress() -> (usize, usize, Option<String>) {
+    LAST_STEMS_PROGRESS
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .unwrap_or((0, 0, None))
+}
+
 /// 只置取消令牌，不 join；返回 `true` = 当前确有在途批次受理了取消。
 pub fn cancel_stems_export() -> bool {
     if !stems_export_in_flight() {
@@ -25942,6 +25962,7 @@ pub fn cancel_stems_export() -> bool {
         && let Some(token) = slot.as_ref()
     {
         token.store(true, std::sync::atomic::Ordering::SeqCst);
+        // T-FIX-2016184：受理即置灰——重复点击由 Slint 侧拦截，不再重复发指令。
         return true;
     }
     false
@@ -25956,6 +25977,7 @@ pub fn cancel_and_wait_stems_export() -> bool {
         .and_then(|mut worker| worker.take());
     let joined = handle.is_some_and(|handle| handle.join().is_ok());
     STEMS_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    // T-FIX-2016184：终局清掉取消受理态（下一次导出重新开始）。
     if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock() {
         *slot = None;
     }
@@ -47621,6 +47643,11 @@ pub fn wire_aether_actions(
                         // !cancelled 显示）；此处同时清掉上一次成功残留的可见态。
                         ui.set_module_receipt_open_folder_visible(false);
                         set_export_stems_exporting(&ui, true);
+                        // T-FIX-2016184：新一批开始时清掉上一批的取消受理态与进度快照。
+                        set_export_stems_cancelling(&ui, false);
+                        if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
+                            *slot = None;
+                        }
                         let worker = w.clone();
                         let weak_progress = w.clone();
                         let out_for_msg = out_dir.clone();
@@ -47670,6 +47697,11 @@ pub fn wire_aether_actions(
                                 );
                                 let done = sample.done;
                                 let total = sample.total;
+                                // T-FIX-2016184：记下最近一次进度——取消受理后状态行
+                                // 保留“n/m · 当前轨”，而不是回落到 0/0。
+                                if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
+                                    *slot = Some((done, total, sample.current.clone()));
+                                }
                                 let _ = weak_progress.upgrade_in_event_loop(move |ui| {
                                     report_stems_progress(&ui, &text, done, total);
                                 });
@@ -47780,6 +47812,8 @@ pub fn wire_aether_actions(
                                     }
                                 }
                                 set_export_stems_exporting(&ui, false);
+                                // T-FIX-2016184：终局（成功/取消/失败）一律清掉取消受理态。
+                                set_export_stems_cancelling(&ui, false);
                                 // T-FIX-2015912：终局（成功/取消/失败）一律藏起分轨进度条。
                                 ui.set_module_status_progress(-1);
                                 STEMS_EXPORT_IN_FLIGHT
@@ -47795,6 +47829,7 @@ pub fn wire_aether_actions(
                             if upgrade.is_err() {
                                 STEMS_EXPORT_IN_FLIGHT
                                     .store(false, std::sync::atomic::Ordering::SeqCst);
+                                // T-FIX-2016184：事件循环已不在时同样清掉取消受理态。
                                 if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock()
                                     && slot.as_ref().is_some_and(|token| {
                                         std::sync::Arc::ptr_eq(token, &cancel_fallback)
@@ -47811,9 +47846,21 @@ pub fn wire_aether_actions(
                     "cancel-stems-export" => {
                         let lang = current_language();
                         if cancel_stems_export() {
-                            report_stems_progress(&ui, stems_cancel_requested_message(lang), 0, 0);
+                            // T-FIX-2016184：受理后置灰两个取消按钮；状态行保留
+                            // 最近一次进度（n/m · 当前轨），不再回落到 0/0。
+                            set_export_stems_cancelling(&ui, true);
+                            let (done, total, current) = last_stems_progress();
+                            let mut text = stems_cancel_requested_message(lang).to_owned();
+                            if total > 0 {
+                                text = format!("{text} · {done}/{total}");
+                                if let Some(current) = &current {
+                                    text = format!("{text} · {current}");
+                                }
+                            }
+                            report_stems_progress(&ui, &text, done, total);
                         } else {
                             set_export_stems_exporting(&ui, false);
+                            set_export_stems_cancelling(&ui, false);
                             update_toast(&ui, stems_not_in_progress_message(lang));
                         }
                     }
@@ -47828,6 +47875,7 @@ pub fn wire_aether_actions(
                             cancel_and_wait_wav_export(); // ⭐ T-FIX-2003176：退出前先取消并 join 分轨 worker，
                             let _ = cancel_and_wait_stems_export();
                             set_export_stems_exporting(&ui, false);
+                            set_export_stems_cancelling(&ui, false);
                             let _ = ui.window().hide();
                             if let Err(err) = slint::quit_event_loop() {
                                 ui.set_toast_message(

@@ -699,10 +699,10 @@ impl AssetHotReloadWatcher {
                         std::thread::sleep(std::time::Duration::from_millis(100));
                     }
                     let changes = watcher.poll();
-                    if let Some(prompt) = yeban_services::ReloadPrompt::new(changes) {
-                        if tx.send(prompt).is_err() {
-                            return;
-                        }
+                    if let Some(prompt) = yeban_services::ReloadPrompt::new(changes)
+                        && tx.send(prompt).is_err()
+                    {
+                        return;
                     }
                 }
             });

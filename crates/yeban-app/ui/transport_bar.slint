@@ -752,6 +752,8 @@ export component TransportHeaderBar inherits Rectangle {
     callback freeze-track();
     callback cancel-stems-export();
     in-out property <bool> export-stems-exporting: false;
+    // T-FIX-2016184：取消已受理、正在收尾（渲染块内停下前，按钮置灰防重复点）。
+    in-out property <bool> export-stems-cancelling: false;
 
     height: 48px;
     background: Tokens.texture-physical ? Tokens.panel-brush : Theme.header-bg;
@@ -1804,12 +1806,15 @@ export component TransportHeaderBar inherits Rectangle {
                 border-radius: Theme.radius;
                 border-width: 1px;
                 border-color: Tokens.line;
+                // T-FIX-2016184：取消受理后置灰——重复点击不再发取消指令。
+                opacity: (root.export-stems-exporting && root.export-stems-cancelling) ? 0.45 : 1.0;
                 accessible-role: button;
                 accessible-id: "workspace-export-stems-button";
                 accessible-label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)...");
-                accessible-action-default => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } }
+                // T-FIX-2016184：取消受理后按钮置灰——重复点击不再发取消指令。
+                accessible-action-default => { if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } }
                 Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
-                export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } } }
+                export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
                 TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
             }
             Rectangle {
