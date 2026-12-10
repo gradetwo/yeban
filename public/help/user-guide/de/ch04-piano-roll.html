@@ -48,13 +48,11 @@ vertikal und <code>Shift+Alt+Rad</code> zoomt horizontal.</p>
 horizontal verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie ein
 <code>1:1</code>-Zurücksetzen. Das vertikale Zoomen ändert hier die Zeilenhöhe der Tonhöhenspuren
 (<code>1,0</code> bis <code>2,0</code>, Schritte von <code>0,25</code>); die Spurenhöhe im Arrangement bleibt
-unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht und hat, anders als die übrigen
-Schaltflächen, kein Tastaturkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
+unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht (nur die Zoomstufen, nicht die Scrollposition oder die Referenztonhöhe) und hat, anders als die übrigen Schaltflächen, kein Tastaturkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
 das Fenster wandert durch den gesamten MIDI-Bereich, und die Zahl der sichtbaren Zeilen richtet sich
 nach der Panelhöhe — sechzehn Zeilen sind keine feste Grenze. Sichtbare Scrollbalken gibt es in der
 Rolle nicht: <code>Shift+Rad</code> oder eine horizontale Trackpad-Geste scrollt die Zeit, das einfache Rad
-verschiebt das Tonhöhenfenster, Ziehen auf einer leeren Spur scrollt seitwärts, und die
-Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.</p>
+verschiebt das Tonhöhenfenster, mit dem Auswahlwerkzeug (1) zieht man auf einer leeren Spur einen Auswahlrahmen, mit einem anderen Werkzeug scrollt man seitwärts, und die Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.</p>
 <h3>Der Abspielkopf folgt der Engine</h3>
 <p>Der Abspielkopf ist die senkrechte Linie unter dem Zeitlineal der Rolle. Seine
 Position ist keine von der Oberfläche berechnete Animation: der Host schreibt sie
@@ -144,10 +142,7 @@ angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizit
 <h2>Überblick: häufige Aktionen</h2>
 <p>Die vier Aktionen, die beim täglichen Schreiben am häufigsten gebraucht werden, sind
 hier gesammelt; die Details stehen in den genannten Abschnitten.</p>
-<ul><li><strong>Zoomen und Scrollen.</strong> Das Mausrad scrollt vertikal; Shift+Mausrad
- scrollt horizontal, Alt+Mausrad zoomt vertikal und Shift+Alt+Mausrad zoomt horizontal. Zusätzlich zoomt
- Cmd/Ctrl+Pfeil oben/unten die Spuren vertikal und Cmd/Ctrl+=/– die Timeline
- horizontal; siehe sec:ch04-zoom.</li><li><strong>Transponieren.</strong> Wählen Sie die Noten aus; Shift+Pfeil oben/unten
+<ul><li><strong>Zoomen und Scrollen.</strong> Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Alt+Mausrad zoomt horizontal; die horizontalen Zoom-Schaltflächen, Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe sec:ch04-zoom.</li><li><strong>Transponieren.</strong> Wählen Sie die Noten aus; Shift+Pfeil oben/unten
  verschiebt die Auswahl um eine Oktave. Einzelheiten zum Auswählen und Ziehen
  stehen in sec:ch04-note-drag.</li><li><strong>Velocity ändern.</strong> Ziehen Sie den Balken einer Note in der unteren
  Velocity-Bahn nach oben oder unten; siehe sec:ch04-velocity.</li><li><strong>Clip kopieren.</strong> Wählen Sie im Arrangement einen fertigen MIDI-Clip und

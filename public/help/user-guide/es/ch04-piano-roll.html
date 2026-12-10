@@ -45,8 +45,7 @@ desplaza en vertical, <code>Shift+rueda</code> desplaza la línea de tiempo en h
 <p><strong>En el piano roll</strong> El extremo derecho de la regla del roll tiene cinco botones: alejar y
 acercar en horizontal, alejar y acercar en vertical, y un reinicio <code>1:1</code>. Aquí el zoom vertical
 cambia la altura de fila de los carriles de altura tonal (<code>1,0</code> a <code>2,0</code>, pasos de
-<code>0,25</code>); no cambia la altura de las pistas del arreglo. El reinicio devuelve ambos ejes a la
-vista predeterminada y, a diferencia de los demás botones, no tiene atajo. El roll muestra una ventana
+<code>0,25</code>); no cambia la altura de las pistas del arreglo. El reinicio devuelve ambos ejes a la vista predeterminada (solo los niveles de zoom, no la posición de desplazamiento ni el tono de referencia) y, a diferencia de los demás botones, no tiene atajo. El roll muestra una ventana
 de dieciséis semitonos anclada en C4 y que llega a Eb5; la ventana recorre todo el ámbito MIDI y el
 número de filas visibles depende de la altura del panel, así que no está fijado en dieciséis filas. El
 roll no tiene barras de desplazamiento visibles: <code>Shift+rueda</code> o el gesto horizontal del trackpad
@@ -138,10 +137,7 @@ puede generar un clip de batería a partir de estilo, complejidad y semilla.</p>
 <h2>Resumen: acciones frecuentes</h2>
 <p>Las cuatro acciones que más se usan al escribir día a día están reunidas aquí; los
 detalles quedan en las secciones indicadas.</p>
-<ul><li><strong>Zoom y desplazamiento.</strong> La rueda del ratón desplaza verticalmente;
- Shift+rueda desplaza horizontalmente y Alt+rueda hace zoom horizontal. Además,
- Cmd/Ctrl+Flecha arriba/abajo hace zoom vertical de las pistas y Cmd/Ctrl+=/–
- zoom horizontal de la línea de tiempo; véase sec:ch04-zoom.</li><li><strong>Transponer.</strong> Selecciona las notas; Shift+Flecha arriba/abajo desplaza
+<ul><li><strong>Zoom y desplazamiento.</strong> La rueda normal mueve la ventana de alturas, Shift+rueda desplaza el tiempo en horizontal y Alt+rueda hace zoom horizontal; los botones de zoom horizontal, Alt+rueda y los atajos Cmd/Ctrl+= / Cmd/Ctrl+- comparten la misma entrada de zoom; véase sec:ch04-zoom.</li><li><strong>Transponer.</strong> Selecciona las notas; Shift+Flecha arriba/abajo desplaza
  la selección una octava. Los detalles de selección y arrastre están en
  sec:ch04-note-drag.</li><li><strong>Cambiar la velocidad.</strong> Arrastra la barra de una nota hacia arriba o
  hacia abajo en el carril de velocidad inferior; véase sec:ch04-velocity.</li><li><strong>Copiar un clip.</strong> En el área de arreglo, selecciona un clip MIDI ya escrito
