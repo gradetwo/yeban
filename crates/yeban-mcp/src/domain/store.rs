@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use yeban_model::container::{
     ContainerError, ContainerLimits, MAX_ENTRY_NAME_BYTES, read_project_container,
-    write_project_container_with_proposals_borrowed,
+    write_project_container_preencoded_verified, write_project_container_with_proposals_borrowed,
 };
 use yeban_model::project::ClipContent;
 use yeban_model::{AssetHash, CommitGraph, EntityId, YebanProjectV1};
@@ -666,6 +666,27 @@ pub fn container_bytes_with_proposals(
         &borrowed_assets,
         &borrowed_presets,
         proposals,
+    )
+    .map_err(|error| container_fault(path, &error))
+}
+
+/// 零克隆 + 免重复编码/哈希的增量容器打包入口（大工程高频保存快路径）。
+pub fn container_bytes_preencoded_verified(
+    path: &Path,
+    project_json: &[u8],
+    history_dag: &[u8],
+    assets: &[(&AssetHash, &[u8])],
+    presets: &[(&str, &[u8])],
+    proposals: Option<&[u8]>,
+    verified_asset_hashes: &std::collections::BTreeSet<AssetHash>,
+) -> Result<Vec<u8>, Fault> {
+    write_project_container_preencoded_verified(
+        project_json,
+        history_dag,
+        assets,
+        presets,
+        proposals,
+        verified_asset_hashes,
     )
     .map_err(|error| container_fault(path, &error))
 }

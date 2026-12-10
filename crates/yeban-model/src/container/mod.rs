@@ -578,25 +578,48 @@ pub fn write_project_container_with_proposals_borrowed(
         serde_json::to_vec(project).map_err(|error| ContainerError::ContainerSerialization {
             detail: error.to_string(),
         })?;
+    let empty_verified = std::collections::BTreeSet::new();
+    write_project_container_preencoded_verified(
+        &json,
+        history_dag,
+        assets,
+        presets,
+        proposals,
+        &empty_verified,
+    )
+}
 
+/// 增量持久化快路径：调用方已序列化 `project_json` 与 `history_dag`，并提供本会话已通过
+/// SHA-256 校验的不可变资产哈希集合 `verified_asset_hashes`；命中集合的资产免重复哈希，
+/// 未命中或新增资产仍严格全量校验，写出字节与 [`write_project_container_with_proposals_borrowed`] 逐位一致。
+pub fn write_project_container_preencoded_verified(
+    project_json: &[u8],
+    history_dag: &[u8],
+    assets: &[(&AssetHash, &[u8])],
+    presets: &[(&str, &[u8])],
+    proposals: Option<&[u8]>,
+    verified_asset_hashes: &std::collections::BTreeSet<AssetHash>,
+) -> Result<Vec<u8>, ContainerError> {
     let mut ordered: Vec<(&AssetHash, &[u8])> = assets.to_vec();
     ordered.sort_by(|left, right| left.0.cmp(right.0));
 
     let mut names: Vec<String> = Vec::with_capacity(ordered.len());
     for &(hash, data) in &ordered {
-        let actual = AssetHash::of_bytes(data);
-        if &actual != hash {
-            return Err(ContainerError::AssetHashMismatch {
-                declared: hash.to_string(),
-                actual: actual.to_string(),
-            });
+        if !verified_asset_hashes.contains(hash) {
+            let actual = AssetHash::of_bytes(data);
+            if &actual != hash {
+                return Err(ContainerError::AssetHashMismatch {
+                    declared: hash.to_string(),
+                    actual: actual.to_string(),
+                });
+            }
         }
         names.push(asset_entry_name(hash));
     }
 
     let mut entries: Vec<(&str, &[u8])> =
         Vec::with_capacity(2 + ordered.len() + presets.len() + usize::from(proposals.is_some()));
-    entries.push((PROJECT_JSON_NAME, json.as_slice()));
+    entries.push((PROJECT_JSON_NAME, project_json));
     entries.push((HISTORY_DAG_NAME, history_dag));
     if let Some(proposals) = proposals {
         entries.push((PROPOSALS_JSON_NAME, proposals));

@@ -6838,6 +6838,135 @@ impl ViewState {
         })
     }
 
+    /// P3 按域增量刷新心跳投影副本：当轨道拓扑、剪辑/段落数量、缩放与拍号图未变时，
+    /// 原地仅刷新走带标量、`content_end_tick`、轨道/主总线混音视图与自动化泳道，
+    /// 跳过全量重建 `notes` / `clips` / `session_slots` / `asset_pool` / SVG 曲线与音色库扫描；
+    /// 拓扑或缩放变化时自动回退到全量重建，保持与全量投影完全等价。
+    pub fn refresh_heartbeat_domains_in_place(
+        &mut self,
+        project: &YebanProjectV1,
+        ticks_per_pixel: u64,
+        cursor_tick: u64,
+        layout: &TrackHeightLayout,
+        selected: Option<&str>,
+        folded: &HashSet<String>,
+    ) -> Result<bool, BridgeError> {
+        if ticks_per_pixel == 0 {
+            return Err(BridgeError::ZeroTicksPerPixel);
+        }
+        let bar_ticks = bar_length_ticks(project.time_signature)?;
+        let display_ids = project.display_track_ids();
+        let total_clips: usize = display_ids
+            .iter()
+            .filter_map(|id| project.tracks.get(id))
+            .map(|t| t.clips.len())
+            .sum();
+        let topology_unchanged = self.project_id == project.id.to_canonical_string()
+            && self.ticks_per_pixel == ticks_per_pixel
+            && self.bar_length_ticks == bar_ticks
+            && !self.has_meter_changes
+            && project.time_signature_map.is_empty()
+            && self.tracks.len() == display_ids.len()
+            && self.clips.len() == total_clips
+            && self.sections.len() == project.sections.len()
+            && self
+                .tracks
+                .iter()
+                .zip(display_ids.iter())
+                .all(|(tv, id)| tv.id == id.to_canonical_string());
+
+        if !topology_unchanged {
+            *self = Self::from_project_with_zoom_cursor_layout_and_selection(
+                project,
+                ticks_per_pixel,
+                cursor_tick,
+                layout,
+                selected,
+                folded,
+            )?;
+            return Ok(false);
+        }
+
+        // 1. 走带与内容终点标量（O(clips + sections)，零 ClipView/NoteView 分配）
+        if (self.bpm - project.bpm).abs() > f64::EPSILON {
+            self.bpm = project.bpm;
+            self.bpm_millis = bpm_millis(project.bpm);
+            self.bpm_display = format!("{:.2}", project.bpm);
+        }
+        self.key_signature = project.key_signature;
+        self.count_in_bars = project.transport.count_in_bars;
+        self.launch_quantization = project.transport.launch_quantization;
+        let mut end_tick = 0_u64;
+        for id in &display_ids {
+            if let Some(track) = project.tracks.get(id) {
+                for placement in track.clips.values() {
+                    let clip_end = placement.start_tick.saturating_add(placement.duration_ticks);
+                    if clip_end > end_tick {
+                        end_tick = clip_end;
+                    }
+                }
+            }
+        }
+        for section in project.sections.values() {
+            let sec_end = section.end_tick;
+            if sec_end > end_tick {
+                end_tick = sec_end;
+            }
+        }
+        self.content_end_tick = end_tick;
+
+        // 2. 轨道与主总线混音视图原地更新
+        let rows = track_rows_with_layout(project, layout);
+        let parent_has_children: HashSet<EntityId> = project
+            .tracks
+            .values()
+            .filter_map(|track| track.folder_id)
+            .collect();
+        let bus_names = build_track_bus_name_index(project);
+        if let Some(track) = project.tracks.get(&project.master_bus_track_id) {
+            self.master = Some(track_view(
+                project,
+                track,
+                0,
+                true,
+                None,
+                "Master".to_owned(),
+                cursor_tick,
+                parent_has_children.contains(&track.id),
+            ));
+        }
+        for (index, id) in display_ids.iter().enumerate() {
+            if let Some(track) = project.tracks.get(id) {
+                let row = rows.get(index).copied();
+                let bus_name = bus_names
+                    .get(&track.id)
+                    .cloned()
+                    .unwrap_or_else(|| "Unrouted".to_owned());
+                self.tracks[index] = track_view(
+                    project,
+                    track,
+                    index,
+                    false,
+                    row,
+                    bus_name,
+                    cursor_tick,
+                    parent_has_children.contains(&track.id),
+                );
+            }
+        }
+        self.collapsed = self.tracks.iter().map(|t| t.folder_collapsed).collect();
+
+        // 3. 自动化泳道（仅在工程或当前视图含泳道时刷新）
+        self.automation_lanes = crate::automation::project_lanes_with_rows_folded(
+            project,
+            &rows,
+            ticks_per_pixel,
+            cursor_tick,
+            folded,
+        )?;
+        Ok(true)
+    }
+
     /// 演示工程（`src/scene.rs` 的夹具事实源）的投影。
     #[must_use]
     pub fn demo() -> Self {

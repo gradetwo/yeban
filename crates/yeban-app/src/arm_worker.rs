@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{
-    Arc, Mutex,
+    Arc,
     atomic::{AtomicU64, Ordering},
     mpsc::{Receiver, Sender, channel},
 };
@@ -125,8 +125,8 @@ pub enum ArmJob {
         project_path: PathBuf,
         /// 当前时间戳（毫秒）。
         now_ms: u64,
-        /// 会话 CAS 音频素材字节表。
-        assets: BTreeMap<AssetHash, Vec<u8>>,
+        /// 会话 CAS 音频素材字节表（`Arc` 共享，多轨并发烘焙零克隆）。
+        assets: Arc<BTreeMap<AssetHash, Vec<u8>>>,
     },
     /// CLAP 插件动态库加载、实例化与激活（后台工作线程运行，消除 UI 线程卡死）。
     ClapEffect {
@@ -518,18 +518,9 @@ fn run_job(job: ArmJob) -> ArmOutcome {
     }
 }
 
-/// 一条常驻工作线程的主循环（两条线程共用同一条任务通道）。
-fn worker_loop(job_receiver: Arc<Mutex<Receiver<ArmJob>>>, outcome_sender: Sender<ArmOutcome>) {
-    loop {
-        let job = {
-            let guard = job_receiver
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            guard.recv()
-        };
-        let Ok(job) = job else {
-            break;
-        };
+/// 一条常驻工作线程的主循环（每条线程独占无锁 `Receiver`，避免持锁阻塞 `recv`）。
+fn worker_loop(job_receiver: Receiver<ArmJob>, outcome_sender: Sender<ArmOutcome>) {
+    while let Ok(job) = job_receiver.recv() {
         let fallback = failure_outcome(&job);
         let outcome = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_job(job)))
         {
@@ -547,8 +538,12 @@ fn worker_loop(job_receiver: Arc<Mutex<Receiver<ArmJob>>>, outcome_sender: Sende
 
 /// ⭐ 宿主私有的后台装载线程（L-03：启动期常驻 1–2 条、任务队列、代际取消）。
 pub struct ArmWorker {
-    /// 工作通道发送端（`None` = 线程不可用 ⇒ 派发改走响亮失败）。
-    job_sender: Option<Sender<ArmJob>>,
+    /// 每条常驻工作线程各自独立的工作通道发送端（空 = 线程不可用 ⇒ 派发改走响亮失败）。
+    job_senders: Vec<Sender<ArmJob>>,
+    /// 轮询派发游标（在多条独立 worker 通道间均衡派发）。
+    next_worker: usize,
+    /// 常驻工作线程句柄，[`Drop`] 时先断开通道再安全 `join` 回收。
+    worker_handles: Vec<std::thread::JoinHandle<()>>,
     /// 结果通道接收端。
     outcome_receiver: Receiver<ArmOutcome>,
     /// 结果通道发送端（`new` 时建对，克隆一份给每条工作线程）。
@@ -565,6 +560,16 @@ pub struct ArmWorker {
     sfz_load_generation: BTreeMap<EntityId, Arc<AtomicU64>>,
 }
 
+impl Drop for ArmWorker {
+    fn drop(&mut self) {
+        // 先清空全部发送端，使每条工作线程的 `recv()` 立即收到断开信号退出。
+        self.job_senders.clear();
+        for handle in self.worker_handles.drain(..) {
+            let _ = handle.join();
+        }
+    }
+}
+
 impl Default for ArmWorker {
     fn default() -> Self {
         Self::new()
@@ -576,10 +581,10 @@ impl ArmWorker {
     #[must_use]
     pub fn new() -> Self {
         let (outcome_sender, outcome_receiver) = channel();
-        let (job_sender, job_receiver) = channel::<ArmJob>();
-        let job_receiver = Arc::new(Mutex::new(job_receiver));
         let mut worker = Self {
-            job_sender: None,
+            job_senders: Vec::with_capacity(RESIDENT_WORKER_THREADS),
+            next_worker: 0,
+            worker_handles: Vec::with_capacity(RESIDENT_WORKER_THREADS),
             outcome_receiver,
             outcome_sender,
             in_flight: BTreeSet::new(),
@@ -588,37 +593,33 @@ impl ArmWorker {
             worker_threads: 0,
             sfz_load_generation: BTreeMap::new(),
         };
-        worker.spawn_resident_threads(job_sender, job_receiver);
+        worker.spawn_resident_threads();
         worker
     }
 
-    /// 拉起常驻工作线程（启动期调用；能起几条就几条，⛔ 不为起不来的重试）。
-    fn spawn_resident_threads(
-        &mut self,
-        job_sender: Sender<ArmJob>,
-        job_receiver: Arc<Mutex<Receiver<ArmJob>>>,
-    ) {
-        let mut spawned = 0usize;
+    /// 拉起常驻工作线程（启动期调用；每条独立 channel，能起几条就几条，⛔ 不为起不来的重试）。
+    fn spawn_resident_threads(&mut self) {
         for index in 0..RESIDENT_WORKER_THREADS {
-            let receiver = Arc::clone(&job_receiver);
-            let sender = self.outcome_sender.clone();
+            let (job_sender, job_receiver) = channel::<ArmJob>();
+            let outcome_sender = self.outcome_sender.clone();
             match std::thread::Builder::new()
                 .name(format!("yeban-arm-{index}"))
-                .spawn(move || worker_loop(receiver, sender))
+                .spawn(move || worker_loop(job_receiver, outcome_sender))
             {
-                Ok(_handle) => spawned += 1,
+                Ok(handle) => {
+                    self.job_senders.push(job_sender);
+                    self.worker_handles.push(handle);
+                }
                 Err(error) => {
                     eprintln!(
-                        "[yeban-app] 后台装载线程 yeban-arm-{index} 启动失败（{error}），\
-                         剩余线程继续工作"
+                        "[yeban-app] 后台装载线程 yeban-arm-{index} 启动失败（{error}），剩余线程继续工作"
                     );
                 }
             }
         }
-        self.worker_threads = spawned;
-        if spawned > 0 {
+        self.worker_threads = self.job_senders.len();
+        if self.worker_threads > 0 {
             self.worker_available = true;
-            self.job_sender = Some(job_sender);
         } else {
             eprintln!(
                 "[yeban-app] 后台装载线程全部启动失败，解码改走响亮失败（发布不挂死，⛔ 不内联执行）"
@@ -671,25 +672,33 @@ impl ArmWorker {
             self.unavailable_done.push(unavailable_outcome(&job));
             return;
         }
-        let Some(sender) = &self.job_sender else {
+        if self.job_senders.is_empty() {
             self.unavailable_done.push(unavailable_outcome(&job));
             return;
-        };
-        match sender.send(job) {
-            Ok(()) => {
-                self.in_flight.insert(key);
-            }
-            Err(error) => {
-                eprintln!(
-                    "[yeban-app] 后台装载通道断裂，{key:?} 未执行（改走响亮失败，⛔ 不阻塞主线程）"
-                );
-                self.job_sender = None;
-                self.worker_available = false;
-                self.worker_threads = 0;
-                self.in_flight.clear();
-                self.unavailable_done.push(unavailable_outcome(&error.0));
+        }
+        let mut pending = job;
+        while !self.job_senders.is_empty() {
+            let idx = self.next_worker % self.job_senders.len();
+            self.next_worker = idx.wrapping_add(1);
+            match self.job_senders[idx].send(pending) {
+                Ok(()) => {
+                    self.in_flight.insert(key);
+                    return;
+                }
+                Err(error) => {
+                    self.job_senders.swap_remove(idx);
+                    self.worker_threads = self.job_senders.len();
+                    pending = error.0;
+                }
             }
         }
+        eprintln!(
+            "[yeban-app] 后台装载通道全部断裂，{key:?} 未执行（改走响亮失败，⛔ 不阻塞主线程）"
+        );
+        self.worker_available = false;
+        self.worker_threads = 0;
+        self.in_flight.clear();
+        self.unavailable_done.push(unavailable_outcome(&pending));
     }
 
     /// 收走全部已就绪的结果（非阻塞）。在飞集合同步清掉对应键。
@@ -706,7 +715,7 @@ impl ArmWorker {
                             self.in_flight.len()
                         );
                         self.in_flight.clear();
-                        self.job_sender = None;
+                        self.job_senders.clear();
                         self.worker_available = false;
                         self.worker_threads = 0;
                     }

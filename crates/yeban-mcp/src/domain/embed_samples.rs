@@ -138,6 +138,60 @@ pub fn collect(
 }
 
 /// 保存前容器上限预检。
+pub fn check_container_limits_borrowed(
+    json_len: usize,
+    history_len: usize,
+    proposals_len: usize,
+    assets: &[(&AssetHash, &[u8])],
+    limits: &ContainerLimits,
+) -> Result<(), Fault> {
+    for &(hash, bytes) in assets {
+        let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if len > limits.max_entry_bytes {
+            return Err(Fault::io_msg(format!(
+                "内嵌资产 `assets/{hash}` 有 {len} 字节，超过单条目上限 {} 字节（容器上限；保存被拒绝，⛔ 不截断）",
+                limits.max_entry_bytes
+            )));
+        }
+    }
+    let proposals_len_u64 = u64::try_from(proposals_len).unwrap_or(u64::MAX);
+    if proposals_len_u64 > limits.max_entry_bytes {
+        return Err(Fault::io_msg(format!(
+            "未合并提案段 `proposals.json` 有 {proposals_len_u64} 字节，超过单条目上限 {} 字节（容器上限；保存被拒绝，⛔ 不截断）",
+            limits.max_entry_bytes
+        )));
+    }
+    let total = u64::try_from(json_len)
+        .unwrap_or(u64::MAX)
+        .saturating_add(u64::try_from(history_len).unwrap_or(u64::MAX))
+        .saturating_add(proposals_len_u64)
+        .saturating_add(
+            assets
+                .iter()
+                .map(|(_, bytes)| u64::try_from(bytes.len()).unwrap_or(u64::MAX))
+                .sum::<u64>(),
+        );
+    if total > limits.max_total_bytes {
+        return Err(Fault::io_msg(format!(
+            "容器总字节数 {total} 超过上限 {} 字节（project.json {json_len} 字节 ＋ history.dag {history_len} 字节 ＋ proposals.json {proposals_len} 字节 ＋ {count} 条资产；保存被拒绝，⛔ 不截断）",
+            limits.max_total_bytes,
+            count = assets.len(),
+        )));
+    }
+    let entries = 2usize
+        .saturating_add(usize::from(proposals_len > 0))
+        .saturating_add(assets.len());
+    if entries > limits.max_entries {
+        return Err(Fault::io_msg(format!(
+            "容器条目数 {entries} 超过上限 {}（project.json ＋ history.dag ＋ proposals.json（若有）＋ {} 条资产；保存被拒绝，⛔ 不截断）",
+            limits.max_entries,
+            assets.len(),
+        )));
+    }
+    Ok(())
+}
+
+/// 容器体积上限检查（拥有 `BTreeMap` 资产集合的兼容入口）。
 pub fn check_container_limits(
     json_len: usize,
     history_len: usize,

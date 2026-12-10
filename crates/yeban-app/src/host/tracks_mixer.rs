@@ -350,11 +350,16 @@ pub fn refresh_view_after_project_change(
     project: &yeban_model::YebanProjectV1,
     view: &mut ViewState,
 ) -> bool {
-    match project_with_view_state(project, ui) {
-        Ok(fresh) => {
-            *view = fresh;
-            true
-        }
+    let selected = selected_track_id(ui);
+    match view.refresh_heartbeat_domains_in_place(
+        project,
+        roll_ticks_per_pixel(ui),
+        playhead_tick(ui),
+        &track_height_layout(ui),
+        selected.as_deref(),
+        &automation_folded_element_ids(ui),
+    ) {
+        Ok(_) => true,
         Err(error) => {
             eprintln!("[yeban-app] 工程编辑后刷新心跳投影失败: {error}");
             false

@@ -482,22 +482,18 @@ pub fn sync_aether_display(ui: &MainWindow) {
     if ui.get_timecode_text() != timecode {
         ui.set_timecode_text(timecode);
     }
-    thread_local! {
-        static BPM_DISPLAY_CACHE: std::cell::RefCell<(SharedString, i32)> =
-            std::cell::RefCell::new((SharedString::new(), 120));
-    }
-    let bpm_display = ui.get_bpm_display();
-    let bpm = BPM_DISPLAY_CACHE.with(|cache| {
-        let mut slot = cache.borrow_mut();
-        if slot.0 != bpm_display {
-            let parsed = bpm_display.as_str().parse::<f32>().unwrap_or(120.0) as i32;
-            slot.0 = bpm_display;
-            slot.1 = parsed;
+    // `apply_view_domains` 已直接从数值 `view.bpm_millis` 写入 `bpm_val`；
+    // 仅在尚未写入（`<= 0`）时兜底回退，消除心跳热路径上的字符串解析往返。
+    if ui.get_bpm_val() <= 0 {
+        let bpm = ui
+            .get_bpm_display()
+            .as_str()
+            .parse::<f32>()
+            .unwrap_or(120.0)
+            .round() as i32;
+        if bpm > 0 {
+            ui.set_bpm_val(bpm);
         }
-        slot.1
-    });
-    if ui.get_bpm_val() != bpm {
-        ui.set_bpm_val(bpm);
     }
 }
 
