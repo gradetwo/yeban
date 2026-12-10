@@ -26,9 +26,9 @@ chapter	section	anchor
 03	Plugins et ARA : analyse, chargement et liaison	plugins-ara-panel
 03	SFZ et gestion de la bibliothèque d'échantillons	sfz-sample-library
 04	Ouvrir le rouleau / deux dimensions	roll-open-view
-04	Zoom et cadrage	roll-zoom-framing
+04	Zoom et défilement	roll-zoom-framing
 04	Dessiner des notes et sélection	roll-note-entry
-04	Sélectionner et glisser (limite d'une seule note)	roll-note-drag
+04	Sélectionner et glisser (glisser une note d'un groupe / déplacement du groupe)	roll-note-drag
 04	Piste de vélocité	roll-velocity-lane
 04	Quantification et humanisation	roll-quantize-humanize
 04	Outils de gamme / édition par pas	roll-scale-step
@@ -47,7 +47,7 @@ chapter	section	anchor
 07	Ouvrir la console de mixage / Tranche de console	mixer-channel-strip
 07	Chaîne d'appareils : instruments d'abord, effets après	mixer-insert-chain
 07	Envois et bus auxiliaires	mixer-sends-buses
-07	Salle de contrôle	mixer-control-room
+07	Régie d'écoute	mixer-control-room
 07	Division du travail avec le manuel de mixage	mixer-manual-division
 08	Exportation du mixage complet / options de la boîte de dialogue	export-wav-dialog
 08	Lire le reçu WAV	export-wav-receipt
