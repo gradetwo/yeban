@@ -41,6 +41,14 @@ impl Default for DecodeOptions {
 pub fn decode_path(path: &Path, options: &DecodeOptions) -> DecodeResult<DecodedAsset> {
     let len = std::fs::metadata(path)?.len();
     limits::check_input_len(len, &options.budget)?;
+    if let Some(ext) = path.extension().and_then(|e| e.to_str())
+        && (ext.eq_ignore_ascii_case("aif")
+            || ext.eq_ignore_ascii_case("aiff")
+            || ext.eq_ignore_ascii_case("aifc"))
+    {
+        let bytes = std::fs::read(path)?;
+        return crate::aiff::decode_aiff_bytes(&bytes, options);
+    }
     let file = File::open(path)?;
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
@@ -141,6 +149,9 @@ pub fn decode_mono_channel0(path: &Path, options: &DecodeOptions) -> DecodeResul
 pub fn decode_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<DecodedAsset> {
     let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     limits::check_input_len(len, &options.budget)?;
+    if crate::aiff::is_aiff_bytes(bytes) {
+        return crate::aiff::decode_aiff_bytes(bytes, options);
+    }
     decode_source(Box::new(Cursor::new(bytes)), &Hint::new(), options)
 }
 

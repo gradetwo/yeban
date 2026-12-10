@@ -13,6 +13,7 @@ pub use yeban_dsp::convolution_reverb::ConvolutionReverb as DspConvolutionReverb
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 pub use yeban_dsp::delay::Delay as DspDelay;
 pub use yeban_dsp::delay::{Delay, DelayParams};
+pub use yeban_dsp::gate::{GateMode, NoiseGate, NoiseGateParams};
 pub use yeban_dsp::modulation::{Modulation, ModulationKind, ModulationParams};
 pub use yeban_dsp::reverb::Reverb as DspReverb;
 pub use yeban_dsp::reverb::{Reverb, ReverbParams};
@@ -45,6 +46,8 @@ pub struct InsertParams {
     modulation: Vec<ModulationParams>,
     /// 本轨的**削波器参数**（按设备链顺序；空 = 本轨没有削波器，实时侧跳过）。
     clipper: Vec<ClipperParams>,
+    /// 本轨的**噪声门 / 侧链闪避器参数**（按设备链顺序）。
+    gate: Vec<NoiseGateParams>,
 }
 
 /// 设备链里**通道条来源**的下标（`None` = 整条链没有通道条来源）。
@@ -66,6 +69,7 @@ impl InsertParams {
             sample_delay: Vec::new(),
             modulation: Vec::new(),
             clipper: Vec::new(),
+            gate: Vec::new(),
         }
     }
     /// 从模型层的设备链投影（**构造期**；见模块文档 §4、§8 与 §9 的规则表）。
@@ -81,6 +85,7 @@ impl InsertParams {
             sample_delay: p.sample_delay,
             modulation: p.modulation,
             clipper: p.clipper,
+            gate: p.gate,
         }
     }
 
@@ -132,6 +137,12 @@ impl InsertParams {
         &self.clipper
     }
 
+    /// 本轨的**噪声门 / 侧链闪避器参数**（按设备链顺序；空 = 整段跳过）。
+    #[must_use]
+    pub fn gate(&self) -> &[NoiseGateParams] {
+        &self.gate
+    }
+
     /// 本轨通道条的**动态级**参数（`ChannelStripParams::compressor` 的直读）。
     #[must_use]
     pub fn compressor(&self) -> Option<CompressorParams> {
@@ -149,6 +160,7 @@ impl InsertParams {
             && self.sample_delay.is_empty()
             && self.modulation.is_empty()
             && self.clipper.is_empty()
+            && self.gate.is_empty()
     }
 }
 

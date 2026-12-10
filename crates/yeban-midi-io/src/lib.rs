@@ -14,7 +14,9 @@ pub use input::{
 #[cfg(feature = "midi-input")]
 pub use input::{MidiInputSession, enumerate_input_ports, open_input};
 
-pub use output::{LoopbackSink, MidiOutputError, MidiOutputMessage, MidiOutputSink};
+pub use output::{
+    LoopbackSink, MidiClockMaster, MidiOutputError, MidiOutputMessage, MidiOutputSink,
+};
 
 #[cfg(feature = "midi-output")]
 pub use output::{MidiOutputSession, enumerate_output_ports, open_output, open_output_by_name};

@@ -472,3 +472,106 @@ fn connect_output(
         Box::new(MidirOutputSink { connection }),
     ))
 }
+
+/// 零分配 24-PPQN MIDI Clock Master 脉冲发生器：按 BPM 与微秒推进向外部硬件输出时钟与走带消息。
+#[derive(Debug, Clone)]
+pub struct MidiClockMaster {
+    running: bool,
+    accum_us: f64,
+    pulses_sent: u64,
+}
+
+impl Default for MidiClockMaster {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MidiClockMaster {
+    /// 构造空闲态 MIDI Clock Master。
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            running: false,
+            accum_us: 0.0,
+            pulses_sent: 0,
+        }
+    }
+
+    /// 启动外部硬件走带（发送 `0xFA`）。
+    pub fn start<S: MidiOutputSink>(&mut self, sink: &mut S) -> Result<(), MidiOutputError> {
+        self.running = true;
+        self.accum_us = 0.0;
+        self.pulses_sent = 0;
+        sink.send(&[0xFA])
+    }
+
+    /// 继续外部硬件走带（发送 `0xFB`）。
+    pub fn continue_play<S: MidiOutputSink>(
+        &mut self,
+        sink: &mut S,
+    ) -> Result<(), MidiOutputError> {
+        self.running = true;
+        sink.send(&[0xFB])
+    }
+
+    /// 停止外部硬件走带（发送 `0xFC`）。
+    pub fn stop<S: MidiOutputSink>(&mut self, sink: &mut S) -> Result<(), MidiOutputError> {
+        self.running = false;
+        self.accum_us = 0.0;
+        sink.send(&[0xFC])
+    }
+
+    /// 按经过的微秒数与当前 BPM 推进并发送应触发的 `0xF8` 时钟脉冲，返回本次发送脉冲数。
+    pub fn advance_us<S: MidiOutputSink>(
+        &mut self,
+        elapsed_us: u64,
+        bpm: f64,
+        sink: &mut S,
+    ) -> Result<u64, MidiOutputError> {
+        if !self.running || !bpm.is_finite() || bpm <= 0.0 {
+            return Ok(0);
+        }
+        let us_per_pulse = 60_000_000.0 / (24.0 * bpm);
+        self.accum_us += elapsed_us as f64;
+        let mut sent = 0_u64;
+        while self.accum_us >= us_per_pulse {
+            self.accum_us -= us_per_pulse;
+            sink.send(&[0xF8])?;
+            self.pulses_sent = self.pulses_sent.saturating_add(1);
+            sent += 1;
+        }
+        Ok(sent)
+    }
+
+    /// 是否处于运行态。
+    #[must_use]
+    pub const fn is_running(&self) -> bool {
+        self.running
+    }
+
+    /// 累计已发送的 `0xF8` 脉冲数。
+    #[must_use]
+    pub const fn pulses_sent(&self) -> u64 {
+        self.pulses_sent
+    }
+}
+
+#[cfg(test)]
+mod midi_clock_master_tests {
+    use super::*;
+
+    #[test]
+    fn emits_24_pulses_per_beat_at_120_bpm() {
+        let mut master = MidiClockMaster::new();
+        let mut sink = LoopbackSink::new();
+        master.start(&mut sink).expect("start");
+        let sent = master
+            .advance_us(500_000, 120.0, &mut sink)
+            .expect("advance");
+        assert_eq!(sent, 24);
+        assert_eq!(master.pulses_sent(), 24);
+        master.stop(&mut sink).expect("stop");
+        assert!(!master.is_running());
+    }
+}

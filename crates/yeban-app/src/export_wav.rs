@@ -1912,8 +1912,15 @@ fn write_interleaved_wav_to_target_with_adm(
             write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
         }
         ExportContainer::Flac => {
-            let flac_bytes = yeban_render::flac::encode_flac_pcm16(samples, sample_rate, channels)
-                .map_err(|error| WavExportError::Write(error.to_string()))?;
+            let flac_bytes = match bit_depth {
+                BitDepth::Int24 => {
+                    yeban_render::flac::encode_flac_pcm24(samples, sample_rate, channels)
+                }
+                BitDepth::Int16 | BitDepth::Float32 => {
+                    yeban_render::flac::encode_flac_pcm16(samples, sample_rate, channels)
+                }
+            }
+            .map_err(|error| WavExportError::Write(error.to_string()))?;
             write_lossy_to_target(target, &flac_bytes)?
         }
         ExportContainer::Mp3 | ExportContainer::Ogg => {

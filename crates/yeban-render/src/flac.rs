@@ -102,7 +102,14 @@ pub fn encode_flac_pcm16(
     while offset_frames < total_frames_usize {
         let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
         let frame_start = out.len();
-        write_frame_header(&mut out, block_frames, sample_rate, channels, frame_index);
+        write_frame_header(
+            &mut out,
+            block_frames,
+            sample_rate,
+            channels,
+            16,
+            frame_index,
+        );
 
         // Subframes: verbatim (type = 0b000001 -> header byte 0x02, no wasted bits)
         for c in 0..ch {
@@ -124,11 +131,97 @@ pub fn encode_flac_pcm16(
     Ok(out)
 }
 
+/// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 24-bit PCM 的标准 FLAC 字节流。
+pub fn encode_flac_pcm24(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+) -> Result<Vec<u8>, FlacError> {
+    if !(1..=2).contains(&channels) {
+        return Err(FlacError::UnsupportedChannels(channels));
+    }
+    if sample_rate == 0 || sample_rate > 655_350 {
+        return Err(FlacError::UnsupportedSampleRate(sample_rate));
+    }
+    let ch = usize::from(channels);
+    if interleaved.is_empty() {
+        return Err(FlacError::EmptyInput);
+    }
+    if !interleaved.len().is_multiple_of(ch) {
+        return Err(FlacError::MisalignedSamples);
+    }
+    let total_frames = (interleaved.len() / ch) as u64;
+    let mut pcm24 = Vec::with_capacity(interleaved.len());
+    for &s in interleaved {
+        let clamped = if s.is_finite() {
+            s.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let q = (f64::from(clamped) * 8_388_607.0).round() as i32;
+        pcm24.push(q.clamp(-8_388_608, 8_388_607));
+    }
+
+    let mut out =
+        Vec::with_capacity(42 + pcm24.len() * 3 + (total_frames as usize / BLOCK_SIZE + 2) * 16);
+    out.extend_from_slice(b"fLaC");
+    out.push(0x80);
+    out.extend_from_slice(&[0x00, 0x00, 34]);
+
+    let min_block = (total_frames.min(BLOCK_SIZE as u64)) as u16;
+    let max_block = min_block;
+    out.extend_from_slice(&min_block.to_be_bytes());
+    out.extend_from_slice(&max_block.to_be_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+    let bps_minus_1: u64 = 23; // 24-bit
+    let ch_minus_1: u64 = u64::from(channels - 1);
+    let packed: u64 = ((u64::from(sample_rate) & 0xF_FFFF) << 44)
+        | ((ch_minus_1 & 0x7) << 41)
+        | ((bps_minus_1 & 0x1F) << 36)
+        | (total_frames & 0xF_FFFF_FFFF);
+    out.extend_from_slice(&packed.to_be_bytes());
+    out.extend_from_slice(&[0u8; 16]);
+
+    let mut frame_index: u64 = 0;
+    let mut offset_frames: usize = 0;
+    let total_frames_usize = total_frames as usize;
+    while offset_frames < total_frames_usize {
+        let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
+        let frame_start = out.len();
+        write_frame_header(
+            &mut out,
+            block_frames,
+            sample_rate,
+            channels,
+            24,
+            frame_index,
+        );
+
+        for c in 0..ch {
+            out.push(0x02);
+            for f in 0..block_frames {
+                let sample = pcm24[(offset_frames + f) * ch + c];
+                let bytes = sample.to_be_bytes();
+                out.extend_from_slice(&bytes[1..4]);
+            }
+        }
+
+        let crc16 = flac_crc16(&out[frame_start..]);
+        out.extend_from_slice(&crc16.to_be_bytes());
+
+        offset_frames += block_frames;
+        frame_index += 1;
+    }
+
+    Ok(out)
+}
+
 fn write_frame_header(
     out: &mut Vec<u8>,
     block_frames: usize,
     sample_rate: u32,
     channels: u16,
+    bits_per_sample: u8,
     frame_index: u64,
 ) {
     let start = out.len();
@@ -158,7 +251,8 @@ fn write_frame_header(
 
     // Channel assignment (4 bits: 0=mono, 1=independent stereo) + sample size (3 bits: 0b100 = 16-bit) + reserved (0)
     let ch_code: u8 = if channels == 1 { 0x00 } else { 0x01 };
-    out.push((ch_code << 4) | (0x04 << 1));
+    let ss_code: u8 = if bits_per_sample == 24 { 0x06 } else { 0x04 };
+    out.push((ch_code << 4) | (ss_code << 1));
 
     // UTF-8 coded frame number
     write_utf8_u64(out, frame_index);
@@ -259,5 +353,15 @@ mod tests {
             encode_flac_pcm16(&[0.0; 6], 48_000, 3),
             Err(FlacError::UnsupportedChannels(3))
         );
+    }
+
+    #[test]
+    fn encodes_deterministic_valid_24bit_flac() {
+        let samples: Vec<f32> = (0..512).map(|i| ((i as f32) * 0.03).sin() * 0.8).collect();
+        let a = encode_flac_pcm24(&samples, 48_000, 2).expect("24-bit stereo FLAC");
+        let b = encode_flac_pcm24(&samples, 48_000, 2).expect("24-bit stereo FLAC");
+        assert_eq!(a, b);
+        assert_eq!(&a[..4], b"fLaC");
+        assert_eq!(a[4], 0x80);
     }
 }

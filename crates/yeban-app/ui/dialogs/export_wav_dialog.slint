@@ -275,9 +275,9 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
             Rectangle {
-                x: parent.width - 48px - 76px;
+                x: parent.width - 48px - 140px;
                 y: 100px;
-                width: 76px;
+                width: 64px;
                 height: 16px;
                 background: root.format == "bw64"
                     ? Tokens.gold-deep
@@ -300,6 +300,34 @@ export component ExportWavDialog inherits Rectangle {
                 TouchArea {
                     width: parent.width; height: parent.height;
                     clicked => { root.format = "bw64"; }
+                }
+            }
+            Rectangle {
+                x: parent.width - 48px - 70px;
+                y: 100px;
+                width: 70px;
+                height: 16px;
+                background: root.format == "flac"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-width: 1px;
+                border-color: root.format == "flac" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-format-flac";
+                accessible-label: "FLAC";
+                accessible-checkable: true;
+                accessible-checked: root.format == "flac";
+                accessible-action-default => { root.format = "flac"; }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "FLAC";
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height;
+                    clicked => { root.format = "flac"; }
                 }
             }
 

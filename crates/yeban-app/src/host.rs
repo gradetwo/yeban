@@ -23180,7 +23180,11 @@ pub fn export_format_requires_bw64(format: &str, adm_dir: Option<&str>) -> Resul
             Err("BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV".to_owned())
         }
         "bw64" => Ok(true),
-        other => Err(format!("未知导出格式 {other}；只接受 wav 或 bw64")),
+        "flac" if has_adm => {
+            Err("FLAC 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
+        }
+        "flac" => Ok(false),
+        other => Err(format!("未知导出格式 {other}；只接受 wav、bw64 或 flac")),
     }
 }
 
@@ -31717,6 +31721,8 @@ pub fn wire_module_actions_with_shared(
             };
             wav_options.container = if use_bw64 {
                 crate::export_wav::ExportContainer::Bw64
+            } else if format_text.trim().eq_ignore_ascii_case("flac") {
+                crate::export_wav::ExportContainer::Flac
             } else {
                 crate::export_wav::ExportContainer::Wav
             };
@@ -51170,4 +51176,51 @@ mod stems_overwrite_gate_tests {
         gate.cancel();
         assert!(gate.request(&dir, files).is_err());
     }
+}
+
+/// 切换工程撤销树活动分支并返回目标分支 HEAD 提交身份。
+pub fn switch_undo_branch(
+    graph: &mut yeban_model::CommitGraph,
+    branch_name: &str,
+) -> Result<yeban_model::EntityId, yeban_model::ModelError> {
+    graph.switch_branch(branch_name)
+}
+
+/// 非阻塞轮询音频资产热重载监听器，返回待提示的热重载变更事件。
+#[must_use]
+pub fn poll_audio_asset_hot_reload(
+    watcher: &mut crate::import_audio::AssetHotReloadWatcher,
+) -> Option<yeban_services::ReloadPrompt> {
+    watcher.poll_prompt()
+}
+
+/// 在工程指定轨的钢琴卷帘表情/CC 泳道写入一个归一化点并返回对应 `Op` 列表。
+pub fn apply_expression_lane_point(
+    project: &yeban_model::YebanProjectV1,
+    track_id: yeban_model::EntityId,
+    lane: crate::bridge::PianoRollExpressionLane,
+    tick: u64,
+    normalized: f32,
+) -> Result<Vec<yeban_model::Op>, &'static str> {
+    crate::bridge::expression_lane_point_ops(project, track_id, lane, tick, normalized)
+}
+
+/// 对单声道人声执行噪声门清理、气口检测与逐音符 EQ 渲染。
+#[must_use]
+pub fn run_vocal_polish_mono(
+    input: &[f32],
+    sample_rate: u32,
+    gate_params: yeban_dsp::gate::NoiseGateParams,
+    breath_gaps_s: &[(f64, f64)],
+    notes: &[yeban_dsp::vocal_refine::RefinedNote],
+    note_eq_bands: &[yeban_dsp::vocal_per_note_eq::NoteEqBand],
+) -> (Vec<f32>, crate::audio_slicer::VocalPolishReport) {
+    crate::audio_slicer::polish_vocal_mono(
+        input,
+        sample_rate,
+        gate_params,
+        breath_gaps_s,
+        notes,
+        note_eq_bands,
+    )
 }

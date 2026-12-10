@@ -216,3 +216,101 @@ fn parse_target(name: &str) -> Option<LearnTarget> {
         _ => None,
     }
 }
+
+/// 任意自动化目标的 MIDI Learn 硬件映射（支持通道过滤与物理值域线性映射）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct AutomationLearnBinding {
+    /// MIDI 通道（`0..=15`；`None` 表示全通道响应）。
+    pub channel: Option<u8>,
+    /// MIDI CC 控制器编号（`0..=127`）。
+    pub controller: u8,
+    /// 映射到的工程自动化目标（音轨/效果器参数/宏旋钮等）。
+    pub target: yeban_model::AutomationTarget,
+    /// `value = 0` 时对应的物理参数下限。
+    pub min_value: f32,
+    /// `value = 127` 时对应的物理参数上限。
+    pub max_value: f32,
+}
+
+impl AutomationLearnBinding {
+    /// 将 7-bit CC 数值线性映射到 `[min_value, max_value]`。
+    #[must_use]
+    pub fn map_value(&self, cc_value: u8) -> f32 {
+        let t = f32::from(cc_value & 0x7F) / 127.0;
+        self.min_value + (self.max_value - self.min_value) * t
+    }
+}
+
+/// 统一自动化 MIDI Learn 映射表：武装学习捕获下一条 CC，并将实时 CC 路由到 `AutomationTarget`。
+#[derive(Debug, Clone, Default)]
+pub struct AutomationLearnTable {
+    armed: Option<(yeban_model::AutomationTarget, f32, f32)>,
+    bindings: Vec<AutomationLearnBinding>,
+}
+
+impl AutomationLearnTable {
+    /// 构造空的自动化 MIDI Learn 表。
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            armed: None,
+            bindings: Vec::new(),
+        }
+    }
+
+    /// 武装学习模式：等待下一条进来的 MIDI CC 消息并绑定到 `target`。
+    pub fn arm(&mut self, target: yeban_model::AutomationTarget, min_value: f32, max_value: f32) {
+        self.armed = Some((target, min_value, max_value));
+    }
+
+    /// 取消学习武装。
+    pub fn disarm(&mut self) {
+        self.armed = None;
+    }
+
+    /// 当前是否处于学习武装态。
+    #[must_use]
+    pub const fn is_armed(&self) -> bool {
+        self.armed.is_some()
+    }
+
+    /// 查看当前全部自动化映射。
+    #[must_use]
+    pub fn bindings(&self) -> &[AutomationLearnBinding] {
+        &self.bindings
+    }
+
+    /// 喂入一条原始 `MidiEvent`：武装态下完成绑定，否则解析匹配的 `(target, value)`。
+    pub fn handle_event(
+        &mut self,
+        event: yeban_midi_io::MidiEvent,
+    ) -> Option<(yeban_model::AutomationTarget, f32)> {
+        if (event.status & 0xF0) != 0xB0 {
+            return None;
+        }
+        let channel = event.status & 0x0F;
+        let controller = event.data1 & 0x7F;
+        let cc_value = event.data2 & 0x7F;
+
+        if let Some((target, min_value, max_value)) = self.armed.take() {
+            self.bindings.retain(|b| {
+                !(b.controller == controller && (b.channel.is_none() || b.channel == Some(channel)))
+            });
+            let binding = AutomationLearnBinding {
+                channel: Some(channel),
+                controller,
+                target: target.clone(),
+                min_value,
+                max_value,
+            };
+            let mapped = binding.map_value(cc_value);
+            self.bindings.push(binding);
+            return Some((target, mapped));
+        }
+
+        self.bindings
+            .iter()
+            .find(|b| b.controller == controller && b.channel.is_none_or(|ch| ch == channel))
+            .map(|b| (b.target.clone(), b.map_value(cc_value)))
+    }
+}

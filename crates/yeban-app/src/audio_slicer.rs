@@ -658,3 +658,88 @@ pub fn polish_vocal_mono(
     };
     (out, report)
 }
+
+/// 音频转 MIDI 提取出的量化音符（960 PPQ）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExtractedMidiNote {
+    /// 起点（960 PPQ Tick）。
+    pub start_tick: u64,
+    /// 时值（960 PPQ Tick，至少 1 Tick）。
+    pub duration_ticks: u64,
+    /// MIDI 音高（`0..=127`）。
+    pub pitch: u8,
+    /// 由段落 RMS 能量换算的 MIDI 力度（`1..=127`）。
+    pub velocity: u8,
+    /// 基频提取置信度（`0.0..=1.0`）。
+    pub confidence: f64,
+}
+
+/// 音频转 MIDI：基于 `yeban_dsp::vocal_refine::refine_note` 逐段提取单音基频、起止时间与力度。
+#[must_use]
+pub fn audio_to_midi_notes(
+    mono: &[f32],
+    sample_rate: u32,
+    bpm: f64,
+    coarse_onsets_s: &[f64],
+) -> Vec<ExtractedMidiNote> {
+    if mono.is_empty()
+        || sample_rate == 0
+        || !bpm.is_finite()
+        || bpm <= 0.0
+        || coarse_onsets_s.is_empty()
+    {
+        return Vec::new();
+    }
+    let total_s = mono.len() as f64 / f64::from(sample_rate);
+    let ticks_per_sec = (bpm / 60.0) * yeban_model::PPQ as f64;
+    let mut notes = Vec::with_capacity(coarse_onsets_s.len());
+
+    for (idx, &onset_s) in coarse_onsets_s.iter().enumerate() {
+        let prev_bound = if idx == 0 {
+            0.0
+        } else {
+            coarse_onsets_s[idx - 1]
+        };
+        let next_bound = coarse_onsets_s.get(idx + 1).copied().unwrap_or(total_s);
+        let refined = yeban_dsp::vocal_refine::refine_note(
+            mono,
+            sample_rate,
+            onset_s,
+            prev_bound,
+            next_bound,
+        );
+        if !refined.anchored || refined.f0_median_hz <= 0.0 || refined.off_s <= refined.pre_s {
+            continue;
+        }
+        let midi_f = 69.0 + 12.0 * (refined.f0_median_hz / 440.0).log2();
+        if !midi_f.is_finite() {
+            continue;
+        }
+        let pitch = midi_f.round().clamp(0.0, 127.0) as u8;
+        let start_tick = (refined.pre_s.max(0.0) * ticks_per_sec).round() as u64;
+        let end_tick = (refined.off_s.max(refined.pre_s) * ticks_per_sec).round() as u64;
+        let duration_ticks = end_tick.saturating_sub(start_tick).max(1);
+
+        let s0 = ((refined.pre_s.max(0.0) * f64::from(sample_rate)) as usize).min(mono.len());
+        let s1 =
+            ((refined.off_s.max(refined.pre_s) * f64::from(sample_rate)) as usize).min(mono.len());
+        let rms = if s1 > s0 {
+            let sum_sq: f64 = mono[s0..s1]
+                .iter()
+                .map(|&x| f64::from(x) * f64::from(x))
+                .sum();
+            (sum_sq / (s1 - s0) as f64).sqrt()
+        } else {
+            0.25
+        };
+        let velocity = (rms.sqrt() * 127.0).round().clamp(1.0, 127.0) as u8;
+        notes.push(ExtractedMidiNote {
+            start_tick,
+            duration_ticks,
+            pitch,
+            velocity,
+            confidence: refined.confidence,
+        });
+    }
+    notes
+}

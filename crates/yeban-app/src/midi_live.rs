@@ -283,100 +283,42 @@ pub fn pump_available(
     }
 }
 
-/// 一条 MIDI Learn 硬件映射：把 `(channel, controller)` 绑定到任意自动化目标与物理值域。
-#[derive(Debug, Clone, PartialEq)]
-pub struct MidiLearnBinding {
-    /// MIDI 通道（`0..=15`；`None` 表示全通道响应）。
-    pub channel: Option<u8>,
-    /// MIDI CC 控制器编号（`0..=127`）。
-    pub controller: u8,
-    /// 映射到的工程自动化目标（音轨/效果器参数/宏旋钮等）。
-    pub target: yeban_model::AutomationTarget,
-    /// `value = 0` 时对应的物理参数下限。
-    pub min_value: f32,
-    /// `value = 127` 时对应的物理参数上限。
-    pub max_value: f32,
-}
-
-impl MidiLearnBinding {
-    /// 将 7-bit CC 数值线性映射到 `[min_value, max_value]`。
-    #[must_use]
-    pub fn map_value(&self, cc_value: u8) -> f32 {
-        let t = f32::from(cc_value & 0x7F) / 127.0;
-        self.min_value + (self.max_value - self.min_value) * t
-    }
-}
-
-/// 硬件控制器 MIDI Learn 映射表：支持武装学习（捕获下一条 CC）与实时路由解析。
+/// 实时 MIDI 时钟与自动化学习泵结果。
 #[derive(Debug, Clone, Default)]
-pub struct MidiLearnTable {
-    armed: Option<(yeban_model::AutomationTarget, f32, f32)>,
-    bindings: Vec<MidiLearnBinding>,
+pub struct LiveMidiSyncReport {
+    /// 外部时钟检测到的最新 BPM（若本次收到时钟脉冲）。
+    pub clock_bpm: Option<f64>,
+    /// 外部时钟走带状态变化（`Some(true)` 启动/继续，`Some(false)` 停止）。
+    pub clock_running: Option<bool>,
+    /// 本次触发的自动化学习映射 `(目标, 映射后物理值)`。
+    pub learned_updates: Vec<(yeban_model::AutomationTarget, f32)>,
 }
 
-impl MidiLearnTable {
-    /// 构造空的 MIDI Learn 表。
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            armed: None,
-            bindings: Vec::new(),
+/// 在实时 MIDI 泵中同步驱动外部 24-PPQN 时钟跟踪器与自动化 MIDI Learn 表。
+pub fn process_live_sync_and_learn(
+    events: &[MidiEvent],
+    clock: &mut yeban_midi_io::MidiClockTracker,
+    learn: &mut crate::midi_learn::AutomationLearnTable,
+) -> LiveMidiSyncReport {
+    let mut report = LiveMidiSyncReport::default();
+    for &event in events {
+        if let Some(msg) = clock.observe(event) {
+            match msg {
+                yeban_midi_io::MidiClockMessage::Start
+                | yeban_midi_io::MidiClockMessage::Continue => {
+                    report.clock_running = Some(true);
+                }
+                yeban_midi_io::MidiClockMessage::Stop => {
+                    report.clock_running = Some(false);
+                }
+                yeban_midi_io::MidiClockMessage::TimingClock => {
+                    report.clock_bpm = clock.bpm();
+                }
+            }
+        }
+        if let Some(update) = learn.handle_event(event) {
+            report.learned_updates.push(update);
         }
     }
-
-    /// 武装学习模式：等待下一条进来的 MIDI CC 消息并绑定到 `target`。
-    pub fn arm(&mut self, target: yeban_model::AutomationTarget, min_value: f32, max_value: f32) {
-        self.armed = Some((target, min_value, max_value));
-    }
-
-    /// 取消学习武装。
-    pub fn disarm(&mut self) {
-        self.armed = None;
-    }
-
-    /// 当前是否处于学习武装态。
-    #[must_use]
-    pub const fn is_armed(&self) -> bool {
-        self.armed.is_some()
-    }
-
-    /// 查看当前全部映射。
-    #[must_use]
-    pub fn bindings(&self) -> &[MidiLearnBinding] {
-        &self.bindings
-    }
-
-    /// 喂入一条原始 `MidiEvent`：若处于武装态且收到 CC 则完成绑定，否则解析匹配的 `(target, value)`。
-    pub fn handle_event(
-        &mut self,
-        event: MidiEvent,
-    ) -> Option<(yeban_model::AutomationTarget, f32)> {
-        if (event.status & 0xF0) != 0xB0 {
-            return None;
-        }
-        let channel = event.status & 0x0F;
-        let controller = event.data1 & 0x7F;
-        let cc_value = event.data2 & 0x7F;
-
-        if let Some((target, min_value, max_value)) = self.armed.take() {
-            self.bindings.retain(|b| {
-                !(b.controller == controller && (b.channel.is_none() || b.channel == Some(channel)))
-            });
-            let binding = MidiLearnBinding {
-                channel: Some(channel),
-                controller,
-                target: target.clone(),
-                min_value,
-                max_value,
-            };
-            let mapped = binding.map_value(cc_value);
-            self.bindings.push(binding);
-            return Some((target, mapped));
-        }
-
-        self.bindings
-            .iter()
-            .find(|b| b.controller == controller && b.channel.is_none_or(|ch| ch == channel))
-            .map(|b| (b.target.clone(), b.map_value(cc_value)))
-    }
+    report
 }

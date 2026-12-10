@@ -84,6 +84,19 @@ pub enum EngineEvent {
         /// 7 位轮值（`0..=127`；`64` ⇒ 音分 `0`）。
         wheel: u8,
     },
+    /// MPE 每通道/每音符多维表达（弯音半音偏移、压力与 CC74 滑音）。
+    MpeExpression {
+        /// 目标音轨。
+        track: EntityId,
+        /// MPE 成员通道（`0..=15`）。
+        channel: u8,
+        /// 弯音半音偏移（典型范围 `-48.0..=48.0`）。
+        pitch_bend_semitones: f32,
+        /// 通道压力 / 触后（`0.0..=1.0`）。
+        pressure: f32,
+        /// 滑音 / 音色（CC74，`0.0..=1.0`）。
+        slide: f32,
+    },
     /// ⭐ **MIDI 控制改变（CC）**（任务单 `#107`）：把会话运行态的 CC 表推进一步。
     ControlChange {
         /// MIDI 控制器号（`0..=127`）。

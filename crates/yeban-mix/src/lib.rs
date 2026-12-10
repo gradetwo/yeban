@@ -8,6 +8,7 @@ pub use yeban_dsp::channel_strip::ChannelStripParams;
 pub use yeban_dsp::clipper::ClipperParams;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 pub use yeban_dsp::delay::DelayParams;
+use yeban_dsp::gate::{GateMode, NoiseGateParams};
 pub use yeban_dsp::limiter::LimiterParams;
 pub use yeban_dsp::modulation::{ModulationKind, ModulationParams};
 pub use yeban_dsp::noise_source::NoiseParams;
@@ -138,6 +139,7 @@ pub struct InsertProjection {
     pub sample_delay: Vec<SampleDelayParams>,
     pub limiter: Vec<LimiterParams>,
     pub clipper: Vec<ClipperParams>,
+    pub gate: Vec<NoiseGateParams>,
     pub transient: Vec<TransientParams>,
     pub crusher: Vec<CrushParams>,
     pub noise: Vec<NoiseParams>,
@@ -157,6 +159,7 @@ impl InsertProjection {
             sample_delay: Vec::new(),
             limiter: Vec::new(),
             clipper: Vec::new(),
+            gate: Vec::new(),
             transient: Vec::new(),
             crusher: Vec::new(),
             noise: Vec::new(),
@@ -175,6 +178,7 @@ impl InsertProjection {
         let mut sample_delay = Vec::new();
         let mut limiter = Vec::new();
         let mut clipper = Vec::new();
+        let mut gate = Vec::new();
         let mut transient = Vec::new();
         let mut crusher = Vec::new();
         let mut noise = Vec::new();
@@ -207,6 +211,9 @@ impl InsertProjection {
             if let Some(params) = clipper_of(device) {
                 clipper.push(params.sanitised());
             }
+            if let Some(params) = gate_of(device) {
+                gate.push(params.sanitised());
+            }
             if let Some(params) = transient_of(device) {
                 transient.push(params.sanitised());
             }
@@ -229,6 +236,7 @@ impl InsertProjection {
             sample_delay,
             limiter,
             clipper,
+            gate,
             transient,
             crusher,
             noise,
@@ -750,4 +758,47 @@ pub fn modulation_of(device: &DeviceDefinition) -> Option<ModulationParams> {
     } else {
         None
     }
+}
+
+fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
+    let mut touched = false;
+    let mut params = NoiseGateParams::default();
+    for param in &device.params {
+        match param.name.as_str() {
+            "gate.threshold_db" => {
+                params.threshold_db = param.value;
+                touched = true;
+            }
+            "gate.range_db" => {
+                params.range_db = param.value;
+                touched = true;
+            }
+            "gate.ratio" => {
+                params.ratio = param.value;
+                touched = true;
+            }
+            "gate.attack_s" => {
+                params.attack_s = param.value;
+                touched = true;
+            }
+            "gate.hold_s" => {
+                params.hold_s = param.value;
+                touched = true;
+            }
+            "gate.release_s" => {
+                params.release_s = param.value;
+                touched = true;
+            }
+            "gate.mode" => {
+                params.mode = match param.value.round() as i32 {
+                    1 => GateMode::Expander,
+                    2 => GateMode::Ducker,
+                    _ => GateMode::Gate,
+                };
+                touched = true;
+            }
+            _ => {}
+        }
+    }
+    touched.then_some(params)
 }

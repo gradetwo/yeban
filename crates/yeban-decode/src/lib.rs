@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod aiff;
 pub mod asset;
 pub mod decode;
 pub mod duration;

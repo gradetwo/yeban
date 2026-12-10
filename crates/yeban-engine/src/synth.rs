@@ -1402,6 +1402,17 @@ impl ModalVoicePool {
 }
 
 /// 一个轨道槽：身份 + 游标 + 本轨音色参数 + **DSP 器件实例**（每轨一台合成器）。
+/// 单通道 MPE 实时表达状态（定长 Copy，零分配）。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MpeChannelState {
+    /// 弯音半音偏移（默认 `0.0`）。
+    pub pitch_bend_semitones: f32,
+    /// 通道压力 / 触后（`0.0..=1.0`）。
+    pub pressure: f32,
+    /// CC74 滑音 / 音色表达（`0.0..=1.0`）。
+    pub slide: f32,
+}
+
 #[derive(Debug)]
 struct TrackSlot {
     /// 是否已被某条轨道占用（占用后**不释放**：轨道身份与槽位一一绑定，
@@ -1431,6 +1442,8 @@ struct TrackSlot {
     pedal_down: bool,
     /// 每轨实时 MIDI CC（0..=127）状态表（零分配定长数组）。
     cc_values: [u8; 128],
+    /// 每轨 16 通道 MPE 实时表达状态（零分配）。
+    mpe_channels: [MpeChannelState; 16],
     /// ⭐ 踏板踩下期间**已经松开**的键（T-FIX-274）：踏板抬起时逐个 `note_off`。
     pedal_pending: [bool; 128],
 }
@@ -1458,6 +1471,7 @@ impl TrackSlot {
                 cc[11] = 127;
                 cc
             },
+            mpe_channels: [MpeChannelState::default(); 16],
             pedal_pending: [false; 128],
         }
     }
@@ -2093,6 +2107,50 @@ impl SynthEngine {
     pub fn track_cc(&self, track: EntityId, cc: u8) -> Option<u8> {
         let index = self.slot_index(track)?;
         Some(self.slots[index].cc_values[usize::from(cc & 0x7F)])
+    }
+
+    /// 写入指定轨某 MPE 通道的实时多维表达（零分配），同时同步更新轨弯音与 CC74。
+    pub fn set_mpe_expression(
+        &mut self,
+        track: EntityId,
+        channel: u8,
+        pitch_bend_semitones: f32,
+        pressure: f32,
+        slide: f32,
+    ) -> bool {
+        let Some(index) = self.slot_index(track) else {
+            return false;
+        };
+        let ch = usize::from(channel & 0x0F);
+        let bend = if pitch_bend_semitones.is_finite() {
+            pitch_bend_semitones.clamp(-48.0, 48.0)
+        } else {
+            0.0
+        };
+        let press = if pressure.is_finite() {
+            pressure.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let sl = if slide.is_finite() {
+            slide.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.slots[index].mpe_channels[ch] = MpeChannelState {
+            pitch_bend_semitones: bend,
+            pressure: press,
+            slide: sl,
+        };
+        self.slots[index].cc_values[74] = (sl * 127.0).round() as u8;
+        true
+    }
+
+    /// 读取指定轨某 MPE 通道的当前表达状态。
+    #[must_use]
+    pub fn mpe_expression(&self, track: EntityId, channel: u8) -> Option<MpeChannelState> {
+        let index = self.slot_index(track)?;
+        Some(self.slots[index].mpe_channels[usize::from(channel & 0x0F)])
     }
 
     /// ⭐ **延音踏板（CC64）**（本片）：设状态，并在 **down → up** 时放掉被踏板挂住的键。

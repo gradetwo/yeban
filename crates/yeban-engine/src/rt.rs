@@ -20,8 +20,8 @@ use crate::input_monitor::{
 };
 use crate::insert::{
     ChannelStrip, ChannelStripParams, Clipper, CompressorParams, ConvolutionReverb,
-    ConvolutionReverbParams, Delay, DelayParams, Modulation, Reverb, ReverbParams, SampleDelay,
-    SampleDelayParams, TapeParams, TapeSaturation,
+    ConvolutionReverbParams, Delay, DelayParams, Modulation, NoiseGate, NoiseGateParams, Reverb,
+    ReverbParams, SampleDelay, SampleDelayParams, TapeParams, TapeSaturation,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -894,6 +894,9 @@ struct BranchShare<'a> {
     clipper_pool: &'a mut [Clipper],
     armed_clippers: &'a mut [(EntityId, bool)],
     armed_clipper_slots: &'a mut usize,
+    gate_pool: &'a mut [NoiseGate],
+    armed_gates: &'a mut [(EntityId, bool)],
+    armed_gate_slots: &'a mut usize,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 `reverb_scratch` 同款）。
     tape_io: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]; 2],
     /// 磁带饱和的过采样工作缓冲：`2 × 量子长度`（器件接口要求，见 `TapeSaturation::process`）。
@@ -1143,6 +1146,36 @@ fn process_insert_chain(
                     (share.tape_io[0][frame] + share.tape_io[1][frame]) * 0.5;
             }
             *share.insert_tape_frames = share.insert_tape_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    let gate_key_pair = key_slot
+        .filter(|&slot| share.key_tap_filled[slot])
+        .map(|slot| {
+            (
+                &share.key_taps[slot][..frames],
+                &share.key_taps_r[slot][..frames],
+            )
+        });
+    for index in track_slot_range(&share.armed_gates[..*share.armed_gate_slots], track) {
+        if !share.armed_gates[index].1 {
+            continue;
+        }
+        let gate = &mut share.gate_pool[index];
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            if let Some((key_l, key_r)) = gate_key_pair {
+                gate.process_stereo_with_key(left, right, key_l, key_r);
+            } else {
+                gate.process_stereo(left, right);
+            }
+        } else if let Some((key_l, _)) = gate_key_pair {
+            gate.process_mono_with_key(&mut share.track_scratch[..frames], key_l);
+        } else {
+            gate.process_mono(&mut share.track_scratch[..frames]);
         }
     }
 
@@ -2612,6 +2645,12 @@ pub struct EngineRuntime {
     armed_clippers: Box<[(EntityId, bool)]>,
     /// 本快照已武装的削波器条目数（`<= INSERT_SLOTS`）。
     armed_clipper_slots: usize,
+    /// 噪声门 / 侧链闪避器预分配池。
+    gate_pool: Box<[NoiseGate]>,
+    /// 本快照武装的噪声门 `(轨道, 是否武装)`；前 [`Self::armed_gate_slots`] 项有效。
+    armed_gates: Box<[(EntityId, bool)]>,
+    /// 本快照已武装的噪声门条目数（`<= INSERT_SLOTS`）。
+    armed_gate_slots: usize,
     /// 磁带饱和池上一次武装的采样率（采样率变了武装期 `configure`，
     armed_tape_sample_rate: u32,
     /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 [`Self::reverb_scratch`] 同款）。
@@ -2914,6 +2953,14 @@ impl EngineRuntime {
             clipper_pool.push(clipper);
         }
         let clipper_pool = clipper_pool.into_boxed_slice();
+        let mut gate_pool: Vec<NoiseGate> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            gate_pool.push(NoiseGate::new(
+                NoiseGateParams::default(),
+                armed_reverb_sample_rate as f32,
+            ));
+        }
+        let gate_pool = gate_pool.into_boxed_slice();
         let sample_delay_capacity = slot
             .current()
             .inserts()
@@ -3202,6 +3249,12 @@ impl EngineRuntime {
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
             );
             put!(armed_clipper_slots, 0);
+            put!(gate_pool, gate_pool);
+            put!(
+                armed_gates,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_gate_slots, 0);
             put!(
                 armed_tapes,
                 vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
@@ -4540,6 +4593,9 @@ impl EngineRuntime {
             clipper_pool,
             armed_clippers,
             armed_clipper_slots,
+            gate_pool,
+            armed_gates,
+            armed_gate_slots,
             armed_tape_sample_rate,
             tape_io,
             tape_upsampled,
@@ -4939,6 +4995,17 @@ impl EngineRuntime {
                     seeked = true;
                     metronome.request_resync(transport.position_ticks());
                 }
+            }
+            if let EngineEvent::MpeExpression {
+                track,
+                channel,
+                pitch_bend_semitones,
+                pressure,
+                slide,
+            } = event
+            {
+                let _ =
+                    synth.set_mpe_expression(track, channel, pitch_bend_semitones, pressure, slide);
             }
             if let EngineEvent::PitchBend { track, wheel } = event {
                 synth.set_live_pitch_bend(track, wheel);
@@ -5390,6 +5457,18 @@ impl EngineRuntime {
                         *armed_clipper_slots += 1;
                     }
                 }
+                *armed_gate_slots = 0;
+                for (id, insert) in master_last(current) {
+                    for params in insert.gate().iter().copied() {
+                        if *armed_gate_slots >= PDC_SLOTS && *id != master {
+                            continue;
+                        }
+                        let slot = *armed_gate_slots;
+                        gate_pool[slot].set_params(params);
+                        armed_gates[slot] = (*id, true);
+                        *armed_gate_slots += 1;
+                    }
+                }
 
                 *armed_delay_slots = 0;
                 if current.sample_rate() == *armed_delay_sample_rate {
@@ -5791,6 +5870,9 @@ impl EngineRuntime {
                     clipper_pool: &mut *clipper_pool,
                     armed_clippers: &mut *armed_clippers,
                     armed_clipper_slots: &mut *armed_clipper_slots,
+                    gate_pool: &mut *gate_pool,
+                    armed_gates: &mut *armed_gates,
+                    armed_gate_slots: &mut *armed_gate_slots,
                     sample_delay_pool: &mut *sample_delay_pool,
                     armed_sample_delays: &mut *armed_sample_delays,
                     armed_sample_delay_slots: &mut *armed_sample_delay_slots,

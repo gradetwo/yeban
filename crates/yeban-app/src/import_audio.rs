@@ -19,7 +19,8 @@ pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
 /// 统一经 `yeban-decode`（symphonia：WAV / FLAC / Ogg Vorbis）解码，WAV 同时保留
 /// `read_plain_wav` 宽松 RIFF 回退；不在 `yeban-decode` 编解码集内的扩展名（如
 /// `.mp3` / `.rf64` / `.bw64`）在读盘前即响亮拒绝。
-pub const SUPPORTED_AUDIO_IMPORT_EXTENSIONS: [&str; 4] = ["wav", "wave", "flac", "ogg"];
+pub const SUPPORTED_AUDIO_IMPORT_EXTENSIONS: [&str; 7] =
+    ["wav", "wave", "flac", "ogg", "aif", "aiff", "aifc"];
 
 /// 路径的扩展名是否在解码器接受面内；**无扩展名时返回真**（解码按内容判定，
 /// 无后缀的 RIFF WAV 仍可导入，⛔ 不能因缺后缀拒收）。
@@ -743,7 +744,7 @@ mod tests {
     fn supported_extensions_include_wav_wave_flac_and_ogg() {
         assert_eq!(
             SUPPORTED_AUDIO_IMPORT_EXTENSIONS,
-            ["wav", "wave", "flac", "ogg"]
+            ["wav", "wave", "flac", "ogg", "aif", "aiff", "aifc"]
         );
     }
 

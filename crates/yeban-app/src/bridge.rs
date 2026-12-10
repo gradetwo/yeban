@@ -3165,6 +3165,36 @@ pub fn expression_lane_point_ops(
     Ok(ops)
 }
 
+/// 音轨冻结 / 原地并轨（Freeze / Bounce in Place）：将已渲染好的音频片段放置到目标音频轨，
+/// 并在同一批可撤销操作里自动静音源轨道。
+pub fn freeze_track_bounce_ops(
+    project: &YebanProjectV1,
+    source_track_id: EntityId,
+    bounce_track_id: EntityId,
+    bounce_placement: yeban_model::ClipPlacement,
+) -> Result<Vec<Op>, &'static str> {
+    let source = project
+        .tracks
+        .get(&source_track_id)
+        .ok_or("源音轨不在当前工程里")?;
+    if !project.tracks.contains_key(&bounce_track_id) {
+        return Err("目标并轨音频轨不在当前工程里");
+    }
+    let mut ops = Vec::with_capacity(2);
+    if !source.mute {
+        ops.push(Op::SetTrackMute {
+            track_id: source_track_id,
+            old_mute: source.mute,
+            new_mute: true,
+        });
+    }
+    ops.push(Op::AddClipPlacement {
+        track_id: bounce_track_id,
+        placement: bounce_placement,
+    });
+    Ok(ops)
+}
+
 /// "装设备"不可用时的**逐字**原因：工程里没有可显示的音轨（展示轨不存在）。
 pub const DEVICE_INSERT_NO_TRACK_REASON: &str = "没有可显示的音轨，无法装设备";
 
