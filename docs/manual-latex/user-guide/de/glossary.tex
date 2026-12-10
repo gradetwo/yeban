@@ -11,6 +11,7 @@
   \item[Spur] Eine Zeile / ein Weg im Arrangierbereich, die Clips und eine Gerätekette trägt. 轨道。
   \item[Master-Bus] Die besondere Spur, auf die alle Spuren summiert werden; beim Stem-Export entsteht keine Datei, sie wird aber in der Übersprungen-Liste genannt. 主总线。
   \item[Clip] Ein Abschnitt von MIDI-Noten oder Audio auf der Zeitleiste. 片段。
+  \item[Abschnitt (Section)] Ein Abschnitt der Arrangierstruktur; das Modell ist \texttt{SectionV3}. 节。
   \item[Piano-Rolle] Ein MIDI-Noten-Editor mit Zeit auf der horizontalen Achse und Tonhöhe auf der vertikalen Achse. 钢琴卷帘。
   \item[Note] Ein MIDI-Ereignis in der Rolle, mit Tonhöhe, Velocity und Start- und Endzeit. 音符。
   \item[Velocity (Anschlagstärke)] Der Stärkewert einer Note. 力度。
@@ -22,6 +23,7 @@
   \item[Transportleiste] Die obere Leiste mit Abspielen/Pause, Stopp, Rückkehr zum Anfang, Loop, Metronom und Tempo-Steuerung. 走带栏。
   \item[Loop] Wiederholtes Abspielen eines gewählten Bereichs; Taste C. 循环。
   \item[Metronom / Count-in] Ein Takt-Hinweis vor der Aufnahme. 节拍器与预备拍。
+  \item[Punch-in / Punch-out] Der Punch-Bereich in der Transportleiste: Die Aufnahme beginnt am Punch-in-Punkt und endet am Punch-out-Punkt; \texttt{punch-in-ticks} = -1 bedeutet kein Punch. 打点入 / 打点出。
   \item[Tempo] Die Abspielgeschwindigkeit in BPM. 速度。
   \item[Sample-Rate] Die Abtastrate des Audiosignals in Hertz; sie gehört zu den Projekteinstellungen. 采样率。
   \item[Taktart] Die Anzahl der Schläge pro Takt und der Schlagwert. 拍号。
@@ -41,6 +43,7 @@
   \item[Filter] Ein Synthesizer-Modul, das das Spektrum formt. 滤波器。
   \item[Hüllkurve] Eine Parameterkontur über die Zeit, z.\,B. eine Amplitudenhüllkurve. 包络。
   \item[LFO (Niederfrequenzoszillator)] Ein Niederfrequenzoszillator für Vibrato, Filter-Sweep und andere periodische Modulation. 低频振荡器。
+  \item[Drumcomputer] Schritt-Grid-Editor: Schlagzeugnoten werden Zelle für Zelle eingegeben; die Pattern-Länge bestimmt die Loop-Länge. 鼓机。
   \item[Preset] Eine speicherbare und ladbare Kombination von Geräteparametern. 预设。
   \item[SFZ] Ein Beschreibungsformat für Sample-Instrumente; Yeban kann SFZ-Dateien laden. SFZ。
   \item[MIDI] Das Protokoll für Noten- und Steuerdaten; Clips und Spuren tragen MIDI-Noten. MIDI。
@@ -52,11 +55,14 @@
   \item[Send] Eine Kopie des Signals eines Wegs, die an einen Bus geroutet wird. 发送。
   \item[Bus] Ein Weg, der mehrere Sends empfängt und summiert. 总线。
   \item[Kontrollraum] Ein rechtes Panel mit Master-Monitoring und Lautheitsanzeige; F4 schaltet ihn um. 监听控制室。
+  \item[Eingangsmitschnitt (Input Monitoring)] Schalter für das Echtzeit-Mithören des Aufnahmeeingangs; er gibt den gewählten Eingangsport wieder. 输入监听。
   \item[Lautheit] Die wahrgenommene Lautstärke eines Signals; der Kontrollraum zeigt Lautheitswerte an (englisch: Loudness). 响度。
+  \item[Latenzkompensation (PDC)] Gleicht die von Plugins und Gerätekette eingeführte Latenz aus, damit alle Signalwege zeitlich ausgerichtet sind. 延迟补偿。
   \item[Stumm / Solo] Die zwei Schalter im Spur-Header: die Spur stumm schalten / nur diese Spur hören. 静音 / 独奏。
   \item[Automation] Eine aufgezeichnete und wiedergegebene Parameterkurve über die Zeit; Cmd/Ctrl+Shift+A zeigt ihre Spur. 自动化。
   \item[Lane] Eine Zeile für Automationskurven oder Tonhöhen im Editor; eine Spur hat eine Lautstärke- oder Panorama-Lane. 车道。
   \item[Szene] Eine Zeile in der Session-Ansicht, die mehrere Clips gemeinsam startet. 场景。
+  \item[Take] Eine Clip-Version aus einem Aufnahmedurchlauf; das Modell ist \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
   \item[Slot] Eine Zelle der Clip-Launch-Matrix, die einen Clip aufnehmen kann. 槽位。
   \item[Clip-Launch-Matrix] Eine Session-Ansicht, die Clips aus einem Raster auslöst; Tab / F5 schaltet um. Clip 激发矩阵。
   \item[Zeitmaschine (Time Machine)] Ein Panel, das die Undo-Commit-Kette als Graph zeichnet und zu einer beliebigen Version zurückkehrt. 时光机。
@@ -72,6 +78,7 @@
   \item[Zuletzt geöffnet] Die lokal aufgezeichnete Liste der zuletzt geöffneten Projekte. 最近打开。
   \item[MissingSample] Ein Sample, das von SFZ referenziert wird, aber im Asset-Pool fehlt; es wird registriert und die Spur beim Speichern übersprungen, während das Speichern fortgesetzt wird. 缺失样本。
   \item[Quittung] Die gemessene Zusammenfassung, die nach einer Operation ausgegeben wird, z.\,B. eine Stem-Export-Quittung. 回执。
+  \item[Testkriterium] Prüfbarer Prüfpunkt für die automatisierte Abnahme. 判据。
   \item[TUI] Der Einstiegspunkt der Terminal-Benutzeroberfläche. TUI。
   \item[CLI] Der Kommandozeilen-Einstiegspunkt, z.\,B. \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI。
   \item[MCP] Der Einstiegspunkt des Model-Context-Protokolls, der Yebans \texttt{yeban_*}-Toolset bereitstellt. MCP。

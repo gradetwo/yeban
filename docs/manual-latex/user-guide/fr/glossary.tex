@@ -48,7 +48,6 @@
   \item[boîte à rythmes] Un éditeur en grille de pas pour les notes de percussion ; la longueur de pattern définit la longueur de la boucle. 鼓机。
   \item[preset] Une combinaison de paramètres d'appareils enregistrable et rechargeable. 预设。
   \item[matrice de modulation] Une table de routage qui relie les sources de modulation aux paramètres cibles. 调制矩阵。
-  \item[préréglage] Une combinaison de paramètres d'appareils enregistrable et rechargeable. 预设。
   \item[SFZ] Un format de description d'instrument échantillonné ; Yeban peut charger des fichiers SFZ. SFZ。
   \item[plug-in] Un module externe d'instrument ou d'effet. 插件。
   \item[ARA] Audio Random Access : l'interface qui permet à un plug-in de lire et d'écrire directement l'audio de l'hôte ; voir le panneau des plug-ins. ARA。
@@ -63,7 +62,6 @@
   \item[automatisation] Une courbe de paramètre enregistrée et rejouée dans le temps ; Cmd/Ctrl+Shift+A affiche les voies d'automatisation. 自动化。
   \item[matrice de lancement de clips] Le Live Launch Workspace (vue Session), qui déclenche des clips depuis une grille ; Tab change de vue quand le canevas principal a le focus, F5 affiche seulement la vue Session. Clip 激发矩阵。
   \item[voie (lane)] Une rangée horizontale pour un seul paramètre, par exemple une voie d'automatisation ou la voie de vélocité ; chaque voie trace une seule courbe. 泳道。
-  \item[matrice de lancement du clip] Une vue Session qui déclenche des clips depuis une grille ; Tab / F5 permet de basculer. Clip 激发矩阵。
   \item[emplacement (slot)] Une cellule (scène, piste) de la vue Session ; elle ne conserve qu'une référence vers un clip, jamais une copie. 槽位。
   \item[Machine à remonter le temps des versions] Un panneau qui dessine la chaîne de commits d'annulation sous forme de graphe et revient à n'importe quelle version. 时光机。
   \item[graphe d'historique] Le graphe orienté acyclique formé par chaque commit d'édition. 提交图谱。
@@ -77,11 +75,11 @@
   \item[compensation de latence / PDC] La compensation du délai introduit par les plug-ins et les chaînes d'appareils, pour garder les chemins alignés dans le temps. 延迟补偿。
   \item[archivage de projet] L'empaquetage d'un projet avec les matériaux dont il a besoin. 工程打包。
   \item[importation] La lecture d'un fichier MIDI ou audio externe dans le projet, comme clip ou comme ressource. 导入。
-  \item[archive de projet] L'empaquetage d'un projet avec les matériaux dont il a besoin. 工程打包。
   \item[modèle] Un squelette de projet réutilisable, pour créer un projet à partir d'un modèle ou enregistrer un projet comme modèle. 模板。
   \item[projets récents] La liste des projets ouverts récemment, enregistrée localement. 最近打开。
   \item[MissingSample] Un fichier SFZ ou un échantillon sur le disque introuvable lors de l'enregistrement ou de l'exportation (fichier absent, illisible, chemin en évasion, format non pris en charge), ou un échec de réutilisation d'un ancien mappage de chemins ; enregistré comme sfz_missing / sample_missing, l'enregistrement n'est pas refusé et le reçu indique le nombre d'éléments manquants et la première raison. 缺失样本。
   \item[reçu] La synthèse des mesures produite après une opération, par exemple un reçu d'exportation de stems. 回执。
+  \item[critère de test] Vérification assertable utilisée pour la recette automatisée. 判据。
   \item[TUI] Le point d'entrée de l'interface utilisateur en terminal. TUI。
   \item[CLI] Le point d'entrée en ligne de commande, par exemple \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI。
   \item[MCP] Le point d'entrée du protocole de contexte de modèle, qui expose l'ensemble d'outils \texttt{yeban_*} de Yeban. MCP。

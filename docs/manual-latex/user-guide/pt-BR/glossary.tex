@@ -11,6 +11,7 @@
   \item[faixa] Uma linha/caminho na área de arranjo, contendo clipes e uma cadeia de dispositivos. 轨道.
   \item[master bus] A faixa especial para a qual todas as faixas convergem; não gera arquivo na exportação de stems, mas é nomeada na lista de ignorados. 主总线.
   \item[clipe] Um segmento de notas MIDI ou áudio na linha do tempo. 片段.
+  \item[seção] Um trecho da estrutura de arranjo; o modelo é \texttt{SectionV3}. 节。
   \item[piano roll] Um editor de notas MIDI com tempo no eixo horizontal e altura no eixo vertical. 钢琴卷帘.
   \item[nota] Um evento MIDI com altura, velocidade e tempo de início/fim. 音符.
   \item[MIDI] O padrão para representar e trocar eventos de notas e controladores entre instrumentos e software. MIDI.
@@ -24,6 +25,7 @@
   \item[timecode] A exibição de posição somente-leitura no formato compasso.batida.tick, mostrada no LCD da barra de transporte. 时间码.
   \item[ciclo / loop] Reprodução repetida de um intervalo selecionado; tecla C. 循环.
   \item[metrônomo / contagem] Uma referência de batida dada antes da gravação. 节拍器与预备拍.
+  \item[punch-in / punch-out] O trecho de punch da barra de transporte: a gravação começa no ponto de punch-in e termina no de punch-out; \texttt{punch-in-ticks} = -1 indica punch não definido. 打点入 / 打点出。
   \item[andamento] Velocidade de reprodução expressa em BPM. 速度.
   \item[taxa de amostragem] O número de amostras de áudio por segundo (Hz); uma configuração de áudio do projeto. 采样率.
   \item[fórmula de compasso] Batidas por compasso e o valor da batida. 拍号.
@@ -42,6 +44,7 @@
   \item[filtro] Um módulo de sintetizador que modela o espectro. 滤波器.
   \item[envelope] Uma curva de parâmetro ao longo do tempo, por exemplo um envelope de amplitude. 包络.
   \item[LFO] Um oscilador de baixa frequência usado para vibrato, varredura de filtro e outras modulações periódicas. 低频振荡器.
+  \item[caixa de ritmos] Editor de grade por passos: as notas de percussão entram passo a passo; o comprimento do padrão define o do loop. 鼓机。
   \item[preset] Uma combinação de parâmetros de dispositivo salva e recarregável. 预设.
   \item[SFZ] Um formato de descrição de instrumento amostrado; o Yeban pode carregar arquivos SFZ. SFZ.
   \item[plugin] Um módulo de instrumento ou efeito externo. 插件.
@@ -52,12 +55,15 @@
   \item[envio] Uma cópia do sinal de um caminho roteada para um barramento. 发送.
   \item[barramento] Um caminho que recebe e soma vários envios. 总线.
   \item[sala de controle] Um painel direito com monitoração master e leituras de loudness; F4 alterna. 监听控制室.
+  \item[monitoração de entrada] Chave de escuta em tempo real da entrada de gravação; reproduz a porta de entrada selecionada. 输入监听。
   \item[loudness] O volume percebido; exibido na sala de controle. 响度.
+  \item[compensação de latência (PDC)] Compensa a latência introduzida por plugins e pela cadeia de dispositivos para alinhar os sinais no tempo. 延迟补偿。
   \item[mudo / solo] Interruptores no cabeçalho da faixa: silenciar a faixa / ouvir apenas a faixa. 静音 / 独奏.
   \item[automação] Uma curva de parâmetro ao longo do tempo gravada e reproduzida; Cmd/Ctrl+Shift+A mostra a faixa. 自动化.
   \item[pista] Uma linha de automação ou do piano roll; distinta de faixa, a linha da área de arranjo. 泳道.
   \item[matriz de disparo de clips] Uma visão Session que dispara clipes a partir de uma grade; Tab / F5 alterna. Clip 激发矩阵.
   \item[cena] Uma linha da matriz de disparo de clips; um conjunto de clipes disparados juntos. 场景.
+  \item[take] Uma versão de clipe produzida por uma passada de gravação; o modelo é \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
   \item[slot] Uma célula da matriz de disparo de clips, no cruzamento de uma cena com uma faixa. 槽位.
   \item[Máquina do Tempo] Um painel que desenha a cadeia de commits de desfazer como grafo e retorna a qualquer versão. 时光机.
   \item[DAG de histórico] O grafo direcionado acíclico formado por cada commit de edição. 提交图谱.
@@ -72,6 +78,7 @@
   \item[projetos recentes] A lista registrada localmente de projetos abertos recentemente. 最近打开.
   \item[MissingSample] Uma amostra referenciada por SFZ mas ausente do pool de ativos; é registrada e a faixa é ignorada enquanto a gravação continua. 缺失样本.
   \item[recibo] A saída de resumo medido produzida após uma operação, por exemplo um recibo de exportação de stems. 回执.
+  \item[critério de teste] Verificação assertável usada na aceitação automatizada. 判据。
   \item[TUI] O ponto de entrada da interface de usuário de terminal. TUI.
   \item[CLI] O ponto de entrada de linha de comando, por exemplo yeban-app --open X.yeban --export-stems stems/. CLI.
   \item[MCP] O ponto de entrada Model Context Protocol que expõe o conjunto de ferramentas yeban_* do Yeban. MCP.

@@ -11,6 +11,7 @@
   \item[pista] Una fila / un camino en el área de arreglo, que lleva clips y una cadena de dispositivos. 轨道。
   \item[bus maestro] La pista especial a la que se suman todas las pistas; no produce ningún archivo en la exportación por stems, pero se nombra en la lista de elementos omitidos. 主总线。
   \item[clip] Un segmento de notas MIDI o de audio en la línea de tiempo. 片段。
+  \item[sección] Un tramo de la estructura de arreglo; el modelo es \texttt{SectionV3}. 节。
   \item[piano roll] Un editor de notas MIDI con el tiempo en el eje horizontal y la altura en el eje vertical. 钢琴卷帘。
   \item[nota] Un evento MIDI en el piano roll, con altura, velocidad y tiempos de inicio y fin. 音符。
   \item[velocidad] El valor de intensidad de una nota. 力度。
@@ -22,6 +23,7 @@
   \item[barra de transporte] La barra superior con los controles de reproducción/pausa, parada, retorno al inicio, bucle, metrónomo y tempo. 走带栏。
   \item[bucle] La reproducción repetida de un rango seleccionado; tecla C. 循环。
   \item[metrónomo / cuenta atrás] Una señal de pulso dada antes de la grabación. 节拍器与预备拍。
+  \item[punch-in / punch-out] El tramo de punch de la barra de transporte: la grabación empieza en el punto de punch-in y termina en el de punch-out; \texttt{punch-in-ticks} = -1 indica que no hay punch. 打点入 / 打点出。
   \item[tempo] La velocidad de reproducción expresada en BPM. 速度。
   \item[frecuencia de muestreo] La frecuencia de muestreo de la señal de audio, en hercios; forma parte de los ajustes del proyecto. 采样率。
   \item[indicación de compás] El número de pulsos por compás y el valor del pulso. 拍号。
@@ -41,6 +43,7 @@
   \item[filtro] Un módulo de sintetizador que da forma al espectro. 滤波器。
   \item[envolvente] Un contorno de parámetro en el tiempo, por ejemplo una envolvente de amplitud. 包络。
   \item[LFO] Un oscilador de baja frecuencia usado para el vibrato, el barrido de filtro y otras modulaciones periódicas. 低频振荡器。
+  \item[caja de ritmos] Editor de rejilla por pasos: las notas de percusión se introducen paso a paso; la longitud del patrón determina la del bucle. 鼓机。
   \item[preset] Una combinación de parámetros de dispositivos que se puede guardar y cargar. 预设。
   \item[SFZ] Un formato de descripción de instrumento muestreado; Yeban puede cargar archivos SFZ. SFZ。
   \item[MIDI] El protocolo de datos de notas y control; los clips y las pistas llevan notas MIDI. MIDI。
@@ -52,11 +55,14 @@
   \item[envío] Una copia de la señal de un camino enrutada hacia un bus. 发送。
   \item[bus] Un camino que recibe y suma varios envíos. 总线。
   \item[sala de control] Un panel a la derecha con la escucha principal y las lecturas de sonoridad; F4 lo muestra o lo oculta. 监听控制室。
+  \item[monitorización de entrada] Interruptor de escucha en tiempo real de la entrada de grabación; reproduce el puerto de entrada seleccionado. 输入监听。
   \item[sonoridad] La intensidad percibida de una señal; la sala de control muestra lecturas de sonoridad. 响度。
+  \item[compensación de latencia (PDC)] Compensa la latencia que introducen los plugins y la cadena de dispositivos para alinear en el tiempo todas las señales. 延迟补偿。
   \item[silencio / solo] Los dos interruptores de la cabecera de pista: silenciar la pista / escuchar solo esa pista. 静音 / 独奏。
   \item[automatización] Una curva de parámetro grabada y reproducida en el tiempo; Cmd/Ctrl+Shift+A muestra su carril. 自动化。
   \item[carril] Una fila para las curvas de automatización o para las alturas en el editor; una pista tiene un carril de volumen o de panorama. 车道。
   \item[escena] Una fila de la vista de sesión que dispara varios clips a la vez. 场景。
+  \item[toma (take)] Una versión de clip producida por una pasada de grabación; el modelo es \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
   \item[ranura] Una celda de la matriz de lanzamiento de clips, que puede contener un clip. 槽位。
   \item[matriz de lanzamiento de clips] Una vista de sesión que dispara clips desde una rejilla; Tab / F5 permite cambiar. Clip 激发矩阵。
   \item[Máquina del tiempo de versiones] Un panel que dibuja la cadena de commits de deshacer como un grafo y vuelve a cualquier versión. 时光机。
@@ -72,6 +78,7 @@
   \item[proyectos recientes] La lista de proyectos abiertos recientemente, registrada localmente. 最近打开。
   \item[MissingSample] Una muestra referenciada por SFZ pero ausente del banco de recursos; se registra, la pista se omite y el guardado continúa. 缺失样本。
   \item[recibo] La síntesis de medidas producida tras una operación, por ejemplo un recibo de exportación de stems. 回执。
+  \item[criterio de prueba] Comprobación verificable empleada en la aceptación automatizada. 判据。
   \item[TUI] El punto de entrada de la interfaz de usuario en terminal. TUI。
   \item[CLI] El punto de entrada de la línea de comandos, por ejemplo \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI。
   \item[MCP] El punto de entrada del protocolo de contexto de modelo, que expone el conjunto de herramientas \texttt{yeban_*} de Yeban. MCP。
