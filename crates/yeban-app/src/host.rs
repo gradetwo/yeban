@@ -22581,29 +22581,14 @@ fn save_template_from_dialog(
     let last_bg = std::sync::Arc::clone(last_category);
     let in_flight_bg = std::sync::Arc::clone(in_flight);
     std::thread::spawn(move || {
-        let assets = assets_shared
-            .into_iter()
-            .map(|(hash, bytes)| {
-                (
-                    hash,
-                    std::sync::Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
-                )
-            })
-            .collect();
-        let archive = yeban_model::container::ProjectArchive {
-            project,
-            history_dag: Vec::new(),
-            proposals: None,
-            assets,
-            embedded_presets,
-            load_notes: Vec::new(),
-        };
-        let outcome = crate::templates::save_template_archive(
+        let outcome = crate::templates::save_template_parts(
             &user_root_bg,
             &style,
             &substyle,
             &name,
-            &archive,
+            &project,
+            &assets_shared,
+            &embedded_presets,
             overwrite,
         );
         let in_flight_ui = std::sync::Arc::clone(&in_flight_bg);

@@ -66,3 +66,4 @@ ADR-0062 与 `tape.rs` / `clipper.rs` 模块文档中「设备作者须把过采
 ## 2026-12-10 补充落地（实时/离线统一 PDC + 逐件 Lane 并行对齐）
 - **离线逐件 Lane 并行对齐（消除 D5 缺口）**：`yeban-render/src/inserts.rs` 新增 `devices_derived_latency_frames` / `lane_chains_max_latency_frames`，`track_latencies` 汇总最慢 lane 延迟；`LaneSplitSource` 为各 lane 及余量源配备 `LaneDelayLine`，将较短并行通路补齐至 `max_lane_latency` 帧。
 - **实时与离线 PDC 统一**：`yeban-engine/src/graph.rs` 新增 `LatencyTable::from_project_with_derived` / `from_tracks_with_derived` 并在 `EngineSnapshot` 构建路径接入，使实时 `PdcPlan` 与离线 `track_latencies` 对内置限制器、磁带、软削波及逐件 `lane_chains` 采用完全一致的推导延迟账。
+- **实时逐件 Lane 内部并行对齐（补齐 100% 统一 PDC 图）**：`EngineSnapshot` 的 `LaneGroupParams` 携带推导延迟 `latency_frames`，`yeban-engine/src/rt.rs` 新增预分配零堆分配的 `LanePdcBank`（`64` 槽 × `512` 帧环缓），在 `render_lane_track_source` 中将同轨内较短 lane 与余量通路精确延时对齐至该轨最慢 lane，实测 `realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane` 与 `rt_zero_alloc` 全部通过。

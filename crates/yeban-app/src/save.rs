@@ -278,12 +278,15 @@ fn audio_clip_count(project: &YebanProjectV1) -> usize {
 }
 
 /// 归档入口的跨层核对（T-FIX-329）：Audio 片段引用的哈希必须同时在
-fn missing_audio_assets(archive: &ProjectArchive) -> BTreeSet<AssetHash> {
-    let cas: BTreeSet<&AssetHash> = archive.assets.iter().map(|(hash, _)| hash).collect();
+fn missing_audio_assets_borrowed<B: AssetBytes>(
+    project: &YebanProjectV1,
+    assets: &[(AssetHash, B)],
+) -> BTreeSet<AssetHash> {
+    let cas: BTreeSet<&AssetHash> = assets.iter().map(|(hash, _)| hash).collect();
     let mut missing = BTreeSet::new();
-    for entry in archive.project.clip_pool.values() {
+    for entry in project.clip_pool.values() {
         if let ClipContent::Audio { asset, .. } = &entry.content {
-            let in_index = archive.project.assets.contains_key(asset);
+            let in_index = project.assets.contains_key(asset);
             let in_cas = cas.contains(asset);
             if !in_index || !in_cas {
                 missing.insert(asset.clone());
@@ -344,6 +347,12 @@ impl AssetBytes for std::sync::Arc<Vec<u8>> {
     }
 }
 
+impl<T: AssetBytes> AssetBytes for &T {
+    fn as_bytes(&self) -> &[u8] {
+        (*self).as_bytes()
+    }
+}
+
 pub(crate) fn save_archive_parts_file<B: AssetBytes>(
     project: &YebanProjectV1,
     history_dag: &[u8],
@@ -366,6 +375,28 @@ pub(crate) fn save_archive_parts_file<B: AssetBytes>(
     )
 }
 
+pub(crate) fn save_new_archive_parts_file<B: AssetBytes>(
+    project: &YebanProjectV1,
+    history_dag: &[u8],
+    assets: &[(AssetHash, B)],
+    proposals: Option<&[u8]>,
+    embedded_presets: &[(String, Vec<u8>)],
+    path: impl AsRef<Path>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
+) -> Result<SaveReport, SaveError> {
+    save_archive_parts_file_with(
+        project,
+        history_dag,
+        assets,
+        proposals,
+        embedded_presets,
+        path.as_ref(),
+        false,
+        None,
+        progress,
+    )
+}
+
 /// ⭐ **新建专用**（T-FIX-308）：与 [`save_archive_file`] 同一条原子写，但
 pub fn save_new_archive_file(
     archive: &ProjectArchive,
@@ -381,12 +412,6 @@ fn save_archive_file_with(
     overwrite: bool,
     held_lock: Option<&project_lock::lock::LockGuard>,
 ) -> Result<SaveReport, SaveError> {
-    let missing = missing_audio_assets(archive);
-    if !missing.is_empty() {
-        return Err(SaveError::MissingAsset {
-            missing: Box::new(missing),
-        });
-    }
     if let Some(guard) = held_lock
         && (guard.project_path() != path || !guard.mode().is_exclusive())
     {
@@ -456,6 +481,12 @@ fn save_archive_parts_file_with<B: AssetBytes>(
     held_lock: Option<&project_lock::lock::LockGuard>,
     progress: Option<&(dyn Fn(u8) + Send)>,
 ) -> Result<SaveReport, SaveError> {
+    let missing = missing_audio_assets_borrowed(project, assets);
+    if !missing.is_empty() {
+        return Err(SaveError::MissingAsset {
+            missing: Box::new(missing),
+        });
+    }
     let borrowed_assets = borrowed_assets_deduped(assets);
     let borrowed_presets: Vec<(&str, &[u8])> = embedded_presets
         .iter()

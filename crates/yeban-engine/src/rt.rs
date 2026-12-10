@@ -946,10 +946,143 @@ fn edges_share_one_shift(
     true
 }
 
+
+/// 实时逐件并行 PDC 延迟池槽位上限（预分配于构造期，实时回调零堆分配；ADR-0078 D5）。
+const LANE_PDC_SLOTS: usize = 64;
+/// 实时逐件并行 PDC 单槽最大延迟帧数（覆盖 2x/4x/8x 过采样磁带/削波/限制器组合）。
+const LANE_PDC_MAX_FRAMES: usize = 512;
+
+#[derive(Clone)]
+struct LanePdcSlot {
+    key: Option<(EntityId, Option<u8>)>,
+    delay_frames: usize,
+    write: usize,
+    left: [f32; LANE_PDC_MAX_FRAMES],
+    right: [f32; LANE_PDC_MAX_FRAMES],
+}
+
+impl LanePdcSlot {
+    fn empty() -> Self {
+        Self {
+            key: None,
+            delay_frames: 0,
+            write: 0,
+            left: [0.0; LANE_PDC_MAX_FRAMES],
+            right: [0.0; LANE_PDC_MAX_FRAMES],
+        }
+    }
+
+    fn reset(&mut self) {
+        self.write = 0;
+        self.left.fill(0.0);
+        self.right.fill(0.0);
+    }
+}
+
+/// ⭐ 实时逐件（lane）并行延迟对齐池（ADR-0078 D5）：
+/// 将同一条鼓轨内较短的 lane 组与余量源补齐至 `max_lane_latency` 帧，与离线 `LaneSplitSource` 同构。
+struct LanePdcBank {
+    slots: Box<[LanePdcSlot]>,
+    active_len: usize,
+}
+
+impl LanePdcBank {
+    fn preallocated() -> Self {
+        let mut slots = Vec::with_capacity(LANE_PDC_SLOTS);
+        for _ in 0..LANE_PDC_SLOTS {
+            slots.push(LanePdcSlot::empty());
+        }
+        Self {
+            slots: slots.into_boxed_slice(),
+            active_len: 0,
+        }
+    }
+
+    fn rearm_from_snapshot(&mut self, current: &EngineSnapshot) {
+        let mut next_keys: [Option<(EntityId, Option<u8>, usize)>; LANE_PDC_SLOTS] =
+            [None; LANE_PDC_SLOTS];
+        let mut count = 0usize;
+        for (&track_id, groups) in current.lane_chains() {
+            let max_lat = groups
+                .iter()
+                .map(|g| g.latency_frames())
+                .max()
+                .unwrap_or(0);
+            if max_lat == 0 {
+                continue;
+            }
+            for group in groups {
+                let Some(&first_key) = group.keys().first() else {
+                    continue;
+                };
+                let pad = (max_lat.saturating_sub(group.latency_frames()) as usize)
+                    .min(LANE_PDC_MAX_FRAMES);
+                if pad > 0 && count < LANE_PDC_SLOTS {
+                    next_keys[count] = Some((track_id, Some(first_key), pad));
+                    count += 1;
+                }
+            }
+            let rem_pad = (max_lat as usize).min(LANE_PDC_MAX_FRAMES);
+            if rem_pad > 0 && count < LANE_PDC_SLOTS {
+                next_keys[count] = Some((track_id, None, rem_pad));
+                count += 1;
+            }
+        }
+        for (idx, item) in next_keys[..count].iter().enumerate() {
+            let Some((track_id, lane_key, pad)) = *item else {
+                continue;
+            };
+            let target_key = Some((track_id, lane_key));
+            let slot = &mut self.slots[idx];
+            if slot.key != target_key || slot.delay_frames != pad {
+                slot.key = target_key;
+                slot.delay_frames = pad;
+                slot.reset();
+            }
+        }
+        for slot in &mut self.slots[count..self.active_len.max(count)] {
+            slot.key = None;
+            slot.delay_frames = 0;
+        }
+        self.active_len = count;
+    }
+
+    fn apply_pair(
+        &mut self,
+        track: EntityId,
+        lane_key: Option<u8>,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let target = Some((track, lane_key));
+        let Some(slot) = self.slots[..self.active_len]
+            .iter_mut()
+            .find(|s| s.key == target && s.delay_frames > 0)
+        else {
+            return;
+        };
+        let delay = slot.delay_frames;
+        let frames = left.len().min(right.len());
+        for frame in 0..frames {
+            let in_l = left[frame];
+            let in_r = right[frame];
+            left[frame] = slot.left[slot.write];
+            right[frame] = slot.right[slot.write];
+            slot.left[slot.write] = in_l;
+            slot.right[slot.write] = in_r;
+            slot.write += 1;
+            if slot.write == delay {
+                slot.write = 0;
+            }
+        }
+    }
+}
+
 struct BranchShare<'a> {
     pdc: &'a mut CompensationBank,
     /// ⭐ **stage 26**：**逐边**补偿延迟池（键是 `(源, 目的)`）。
     edge_pdc: &'a mut EdgeBank,
+    lane_pdc: &'a mut LanePdcBank,
     /// 手动相位对齐第一层：逐轨延时＋极性反转池（与 `pdc` 同款借用视图）。
     phase_bank: &'a mut PhaseBank,
     params: &'a mut ParamTable,
@@ -1826,6 +1959,12 @@ fn render_lane_track_source(
                 }
             }
         }
+        share.lane_pdc.apply_pair(
+            track,
+            Some(first_key),
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
         if let Some(pan) = group.pan() {
             let (gain_l, gain_r) = crate::mixer::centered_pan_gains(pan, PanLaw::default());
             if (gain_l, gain_r) != (1.0, 1.0) {
@@ -1855,6 +1994,12 @@ fn render_lane_track_source(
             &mut share.lane_scratch_r[..frames],
         );
         synth.render_track_stereo_with_cc(track, Some(remainder), prepared_sfz, left, right, cc);
+        share.lane_pdc.apply_pair(
+            track,
+            None,
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
         for frame in 0..frames {
             share.track_scratch[frame] += share.lane_scratch[frame];
             share.track_scratch_r[frame] += share.lane_scratch_r[frame];
@@ -3148,6 +3293,7 @@ pub struct EngineRuntime {
     pdc: CompensationBank,
     /// ⭐ **stage 26**：逐边补偿池（与 `pdc` 同形，键是 `(源, 目的)`）。
     edge_pdc: EdgeBank,
+    lane_pdc: LanePdcBank,
     /// 见 [`EngineStats::pdc_unarmed_nodes`]。
     pdc_unarmed_nodes: u64,
     /// 见 [`EngineStats::pdc_edge_unarmed_edges`]。
@@ -3832,6 +3978,7 @@ impl EngineRuntime {
                 edge_pdc,
                 EdgeBank::preallocated(PDC_SLOTS, MAX_PDC_DELAY_FRAMES)
             );
+            put!(lane_pdc, LanePdcBank::preallocated());
             put!(pdc_unarmed_nodes, 0);
             put!(pdc_edge_unarmed_edges, 0);
             put!(pdc_edge_clamped_frames, 0);
@@ -5446,6 +5593,7 @@ impl EngineRuntime {
             strip_output_gain_value_rejects,
             pdc,
             edge_pdc,
+            lane_pdc,
             pdc_unarmed_nodes,
             pdc_edge_unarmed_edges,
             pdc_edge_clamped_frames,
@@ -5938,6 +6086,7 @@ impl EngineRuntime {
                 *pdc_unarmed_nodes = pdc_unarmed_nodes.wrapping_add(shortfall.unarmed_nodes as u64);
                 *pdc_clamped_frames = pdc_clamped_frames.wrapping_add(shortfall.clamped_frames);
                 let edge_shortfall = edge_pdc.rearm(current.pdc());
+                lane_pdc.rearm_from_snapshot(current);
                 *pdc_edge_unarmed_edges =
                     pdc_edge_unarmed_edges.wrapping_add(edge_shortfall.unarmed_nodes as u64);
                 *pdc_edge_clamped_frames =
@@ -6718,6 +6867,7 @@ impl EngineRuntime {
                 let mut share = BranchShare {
                     pdc: &mut *pdc,
                     edge_pdc: &mut *edge_pdc,
+                    lane_pdc: &mut *lane_pdc,
                     phase_bank: &mut *phase_bank,
                     params: &mut *params,
                     control_change: &*control_change,

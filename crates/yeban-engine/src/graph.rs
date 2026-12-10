@@ -1057,7 +1057,7 @@ impl PhaseBank {
     }
 }
 
-fn derived_devices_latency(
+pub(crate) fn derived_devices_latency(
     devices: &[yeban_model::project::DeviceDefinition],
     sample_rate: u32,
 ) -> u32 {

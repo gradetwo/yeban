@@ -371,6 +371,8 @@ pub struct LaneGroupParams {
     gain: Option<f32>,
     /// 本组作侧链**目的**时是否静态武装（链投影的通道条 `compressor_enabled`）。
     key_armed: bool,
+    /// 本组逐件链的声明 + 推导延迟（帧；用于实时逐件并行对齐，ADR-0078 D5）。
+    latency_frames: u32,
 }
 
 impl LaneGroupParams {
@@ -396,12 +398,14 @@ impl LaneGroupParams {
             .strip()
             .iter()
             .any(|params| params.compressor_enabled);
+        let latency_frames = crate::graph::derived_devices_latency(&chain.devices, sample_rate);
         Self {
             keys: chain.keys.clone(),
             insert,
             pan: chain.pan,
             gain: chain.gain_db.map(db_to_gain),
             key_armed,
+            latency_frames,
         }
     }
 
@@ -439,6 +443,12 @@ impl LaneGroupParams {
     #[must_use]
     pub const fn key_armed(&self) -> bool {
         self.key_armed
+    }
+
+    /// 本组逐件链的声明 + 推导延迟（帧；用于实时逐件并行对齐，ADR-0078 D5）。
+    #[must_use]
+    pub const fn latency_frames(&self) -> u32 {
+        self.latency_frames
     }
 }
 

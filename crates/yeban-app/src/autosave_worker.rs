@@ -272,30 +272,28 @@ fn worker_loop(slot: &Arc<Slot>) {
 }
 
 fn run_job(job: DraftJob) -> DraftEvent {
-    let archive = match job.payload {
-        DraftPayload::Archive(archive) => archive,
+    let outcome = match job.payload {
+        DraftPayload::Archive(archive) => crate::autosave::save_draft_unless_recovery_pending(
+            &archive,
+            &job.path,
+            &job.pending_recovery,
+        ),
         DraftPayload::Deferred {
             project,
             graph,
             assets,
         } => {
-            let materialized = assets
-                .into_iter()
-                .map(|(hash, bytes)| {
-                    (
-                        hash,
-                        Arc::try_unwrap(bytes).unwrap_or_else(|arc| (*arc).clone()),
-                    )
-                })
-                .collect();
-            crate::host::autosave_archive(project, &graph, materialized)
+            let history_dag = yeban_model::commit::encode_history_dag(&graph);
+            crate::autosave::save_draft_parts_unless_recovery_pending(
+                &project,
+                &history_dag,
+                &assets,
+                &job.path,
+                &job.pending_recovery,
+            )
         }
     };
-    match crate::autosave::save_draft_unless_recovery_pending(
-        &archive,
-        &job.path,
-        &job.pending_recovery,
-    ) {
+    match outcome {
         Ok(crate::autosave::DraftSaveOutcome::Written(report)) => DraftEvent::Written {
             path: report.path,
             revision: job.revision.clone(),

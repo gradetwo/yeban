@@ -1527,3 +1527,95 @@ fn unified_derived_pdc_includes_track_and_lane_tape_latency() {
         snapshot.pdc().total_latency()
     );
 }
+
+#[test]
+fn realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane() {
+    use yeban_model::project::{DeviceDefinition, DeviceKind, LaneChainDef, ParameterValue};
+
+    // Baseline: Snare note (key 38) at tick 0 with 0-latency lanes
+    let mut base_project = build_multitrack_project(1);
+    let drum_id = base_project
+        .tracks
+        .keys()
+        .copied()
+        .find(|id| *id != base_project.master_bus_track_id)
+        .unwrap();
+    // Place a single snare note (pitch 38) at tick 0
+    for clip in base_project.clip_pool.values_mut() {
+        if let ClipContent::Midi { notes, .. } = &mut clip.content {
+            notes.clear();
+            let note_id = EntityId::new();
+            let mut note = MidiNote::new(note_id, 0, 38, 480);
+            note.velocity = 110;
+            notes.insert(note_id, note);
+        }
+    }
+    base_project
+        .tracks
+        .get_mut(&drum_id)
+        .unwrap()
+        .lane_chains
+        .push(LaneChainDef {
+            name: "Snare Lane".to_owned(),
+            keys: vec![38],
+            devices: vec![],
+            pan: None,
+            gain_db: None,
+        });
+    let (dry_out, _) = render_project_with_workers(&base_project, 0, 4);
+    let dry_onset = dry_out
+        .chunks_exact(2)
+        .position(|lr| lr[0].abs() > 1e-4 || lr[1].abs() > 1e-4)
+        .expect("baseline snare lane must produce audio");
+
+    // Now add a parallel Kick lane (key 36) carrying TapeSaturation (31 frames derived latency).
+    // Even though Snare lane has 0-latency devices, real-time LanePdcBank must delay Snare by 31 frames!
+    let mut aligned_project = base_project.clone();
+    let lane_tape = DeviceDefinition {
+        id: EntityId::new(),
+        name: "Kick Tape".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        latency_samples: 0,
+        params: vec![
+            ParameterValue {
+                name: "tape_drive".to_owned(),
+                value: 0.6,
+                unit: None,
+            },
+            ParameterValue {
+                name: "tape_mix".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+        ],
+        plugin: None,
+        ir_asset: None,
+    };
+    aligned_project
+        .tracks
+        .get_mut(&drum_id)
+        .unwrap()
+        .lane_chains
+        .insert(
+            0,
+            LaneChainDef {
+                name: "Kick Lane".to_owned(),
+                keys: vec![36],
+                devices: vec![lane_tape],
+                pan: None,
+                gain_db: None,
+            },
+        );
+    let (aligned_out, _) = render_project_with_workers(&aligned_project, 0, 4);
+    let aligned_onset = aligned_out
+        .chunks_exact(2)
+        .position(|lr| lr[0].abs() > 1e-4 || lr[1].abs() > 1e-4)
+        .expect("aligned snare lane must produce audio");
+
+    assert_eq!(
+        aligned_onset,
+        dry_onset + 31,
+        "实时 LanePdcBank 应将 0 延迟 Snare lane 精确对齐延时 31 帧以匹配并行 Tape Kick lane (dry={dry_onset}, aligned={aligned_onset})"
+    );
+}
