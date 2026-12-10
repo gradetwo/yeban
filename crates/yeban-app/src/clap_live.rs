@@ -221,7 +221,6 @@ pub fn arm_all_clap_effects(
     Ok((snapshot, armed))
 }
 
-
 /// `ClapInstance` 的实时乐器适配器（预分配 MIDI 事件缓冲，音频线程零分配）。
 struct ClapLiveInstrument {
     name: String,

@@ -2036,8 +2036,8 @@ mod macro_cascade_chain_tests {
     use super::*;
     use std::collections::BTreeMap;
     use yeban_model::{
-        AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, EntityId, CurveType, MacroMapping, MacroParameter, SampleRate,
-        TrackKind, TrackV3, YebanProjectV1,
+        AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, CurveType,
+        EntityId, MacroMapping, MacroParameter, SampleRate, TrackKind, TrackV3, YebanProjectV1,
     };
 
     #[test]

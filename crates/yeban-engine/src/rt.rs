@@ -2382,8 +2382,8 @@ fn render_branch(
             // ⭐ 多核并行子图调度（Bus 波次）：当同波次内存在 ≥ 2 条互不依赖的纯汇总总线且工作池已启用时，
             // 跨核并行执行每条总线的输出级（gate/gain/pan）与 node_stash 叠加，结果写入互不重叠的
             // `parallel_scratch_l/r[job_idx]`，随后主线程仍按严格确定性波次顺序执行计量、PDC 与下游路由。
-            let mut bus_wave_jobs =
-                [(0usize, crate::snapshot::BusOutputStage::default()); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut bus_wave_jobs = [(0usize, crate::snapshot::BusOutputStage::default());
+                crate::synth::MAX_PARALLEL_TRACK_JOBS];
             let mut bus_wave_count = 0usize;
             if share.rt_pool.worker_count() > 0 && wave.len() >= 2 {
                 let max_jobs = crate::synth::MAX_PARALLEL_TRACK_JOBS
@@ -2397,10 +2397,11 @@ fn render_branch(
                     if routing.routes(node).is_empty() || !routing.has_incoming_audio(node) {
                         continue;
                     }
-                    let processing_bus =
-                        has_armed_insert_devices(share, node) && current.frozen_audio(node).is_none();
+                    let processing_bus = has_armed_insert_devices(share, node)
+                        && current.frozen_audio(node).is_none();
                     if !processing_bus {
-                        let bus_output = current.bus_output_stage(index).copied().unwrap_or_default();
+                        let bus_output =
+                            current.bus_output_stage(index).copied().unwrap_or_default();
                         bus_wave_jobs[bus_wave_count] = (index, bus_output);
                         bus_wave_count += 1;
                     }
@@ -2533,8 +2534,8 @@ fn render_branch(
                         }
                     }
                 }
-                let precomputed_bus = bus_wave_cursor < bus_wave_count
-                    && bus_wave_jobs[bus_wave_cursor].0 == index;
+                let precomputed_bus =
+                    bus_wave_cursor < bus_wave_count && bus_wave_jobs[bus_wave_cursor].0 == index;
                 if precomputed_bus {
                     let (first, second) = share.reverb_scratch.split_at_mut(1);
                     first[0][..frames]

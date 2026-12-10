@@ -57,15 +57,14 @@ pub fn is_github_url(url: &str) -> bool {
     if host.is_empty() {
         return false;
     }
-    GITHUB_HOSTS.iter().any(|suffix| {
-        host == *suffix || host.ends_with(&format!(".{suffix}"))
-    })
+    GITHUB_HOSTS
+        .iter()
+        .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
 }
 
 /// URL 是否已经带过代理前缀（幂等保护）。
 fn already_proxied(url: &str) -> bool {
-    url.to_ascii_lowercase()
-        .starts_with(GH_PROXY_PRIMARY)
+    url.to_ascii_lowercase().starts_with(GH_PROXY_PRIMARY)
         || url.to_ascii_lowercase().starts_with(GH_PROXY_FALLBACK)
 }
 
@@ -114,8 +113,7 @@ pub fn accelerate_if_enabled(url: &str) -> String {
 mod tests {
     use super::*;
 
-    const RELEASE: &str =
-        "https://github.com/owner/repo/releases/download/v1.0/piano.zip";
+    const RELEASE: &str = "https://github.com/owner/repo/releases/download/v1.0/piano.zip";
     const RAW: &str = "https://raw.githubusercontent.com/owner/repo/main/catalog.json";
     const MEDIA: &str =
         "https://media.githubusercontent.com/media/owner/repo/main/demos/song/yeban.yeban";
@@ -159,7 +157,10 @@ mod tests {
             format!("{GH_PROXY_PRIMARY}{RELEASE}")
         );
         assert_eq!(accelerate(RAW, true), format!("{GH_PROXY_PRIMARY}{RAW}"));
-        assert_eq!(accelerate(MEDIA, true), format!("{GH_PROXY_PRIMARY}{MEDIA}"));
+        assert_eq!(
+            accelerate(MEDIA, true),
+            format!("{GH_PROXY_PRIMARY}{MEDIA}")
+        );
     }
 
     #[test]

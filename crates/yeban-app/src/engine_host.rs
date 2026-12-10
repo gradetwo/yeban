@@ -1528,7 +1528,8 @@ impl PrewarmedProjectAssets {
         #[cfg(feature = "in-process-mcp")]
         self.frozen_bakes.extend(other.frozen_bakes);
         self.clap_live.extend(other.clap_live);
-        self.clap_live_instruments.extend(other.clap_live_instruments);
+        self.clap_live_instruments
+            .extend(other.clap_live_instruments);
         self.vst3_live.extend(other.vst3_live);
     }
 }

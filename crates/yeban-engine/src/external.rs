@@ -225,7 +225,6 @@ impl PartialEq for ExternalEffectSlot {
     }
 }
 
-
 /// 实时音频块内送给外置乐器插件的 MIDI 事件类型（`Copy`，零分配）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExternalMidiKind {
@@ -357,7 +356,8 @@ impl ExternalInstrumentSlot {
             return;
         }
         // SAFETY: 实时音频线程唯一持有并调用本槽位的 `process`。
-        let result = unsafe { (*self.instrument.get()).process_instrument(frames, events, left, right) };
+        let result =
+            unsafe { (*self.instrument.get()).process_instrument(frames, events, left, right) };
         if let Err(err) = result {
             let code = if err.code == 0 {
                 EXTERNAL_EFFECT_PROCESS_FAILED

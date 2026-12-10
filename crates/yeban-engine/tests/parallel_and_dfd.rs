@@ -544,10 +544,7 @@ fn write_aiff_pcm16be(path: &std::path::Path, sample_rate: u32, samples: &[i16])
 
 #[test]
 fn dfd_probe_audio_decodes_aiff_big_endian_accurately() {
-    let dir = std::env::temp_dir().join(format!(
-        "yeban_dfd_aiff_test_{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("yeban_dfd_aiff_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create temp dir");
     let aiff_path = dir.join("tone_48k.aiff");
 
