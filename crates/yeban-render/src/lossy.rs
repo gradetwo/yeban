@@ -150,6 +150,11 @@ pub fn encode_ogg_vorbis(
             sample_rate,
         });
     }
+    if channels == 1 {
+        // rusty_vorbis::VorbisEncoder 只内置立体声 setup，单声道走
+        // encode_ogg_vorbis_mono（T-FIX-2016292）。
+        return encode_ogg_vorbis_mono(interleaved, sample_rate, settings);
+    }
     let frames = interleaved.len() / usize::from(channels);
     let mut encoder = VorbisEncoder::new(VorbisEncoderConfig {
         quality: quality01_from_vorbis_q(f64::from(settings.ogg_quality.clamp(-1.0, 10.0))),
@@ -173,6 +178,105 @@ pub fn encode_ogg_vorbis(
             Err(rusty_vorbis::Error::Eof) => break,
             Err(error) => return Err(encoder_error(error)),
         }
+    }
+    if packets.len() < 3 {
+        return Err(LossyError::Encoder(format!(
+            "Ogg Vorbis 编码器只产出 {} 个包头包（至少需要 3 个）",
+            packets.len()
+        )));
+    }
+    Ok(mux_ogg(
+        &packets[0].data,
+        &packets[1].data,
+        &packets[2].data,
+        &packets[3..],
+        frames as i64,
+    ))
+}
+
+/// 单声道 Vorbis setup 包（q4，见 `setup_q4_mono.bin`）。
+///
+/// 由 `rusty_vorbis` 内置立体声 setup `SETUP_Q4_STEREO` 派生：两处 mapping 的
+/// coupling 段（各 10 位：8 位计数 + mag/angle）被清除、标志位清零，其余位
+/// 原样左移。立体声模板的 coupling（mag=0, angle=1）在单声道下无合法取值，
+/// `parse_setup` 会以 `bad coupling channels` 拒绝（T-FIX-2016292 根因）。
+/// 派生过程与位级校验见任务工单（开发期脚本，未随产品发布）；本文件内的
+/// `mono_setup_packet_parses_without_coupling` 永久守住该包：须对 1 声道
+/// 解析成功、两处 mapping 均无 coupling、码本/层/残差/模式计数与立体声
+/// 模板一致。
+const SETUP_Q4_MONO: &[u8] = include_bytes!("setup_q4_mono.bin");
+
+/// 编码单声道 Ogg Vorbis。
+///
+/// `rusty_vorbis::VorbisEncoder` 只内置立体声 setup（`SETUP_Q4_STEREO`），
+/// 对 1 声道调用 `parse_setup` 即失败。本路径直接驱动该 crate 公开的
+/// 通用模块：`setup::parse_setup` 解析单声道 setup，公开的
+/// `write_ident_header` / `write_comment_header` 产包头，
+/// `frame::encode_long_packet` 逐块编码；块切分（N=2048、HOP=1024、尾部
+/// 零垫）与颗粒计数与 `VorbisEncoder::produce_all` 完全一致，复用现有
+/// `mux_ogg` 封装。立体声路径不变。
+fn encode_ogg_vorbis_mono(
+    interleaved: &[f32],
+    sample_rate: u32,
+    settings: LossySettings,
+) -> Result<Vec<u8>, LossyError> {
+    let frames = interleaved.len();
+    let quality = quality01_from_vorbis_q(f64::from(settings.ogg_quality.clamp(-1.0, 10.0)));
+    let setup = rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error)?;
+    let pad_frames = ogg_tail_padding_frames(frames);
+    let mut padded = Vec::with_capacity(interleaved.len() + pad_frames);
+    padded.extend_from_slice(interleaved);
+    padded.extend(std::iter::repeat_n(0.0f32, pad_frames));
+    let mut packets = vec![
+        rusty_vorbis::EncodedPacket {
+            data: rusty_vorbis::write_ident_header(
+                1,
+                sample_rate,
+                rusty_vorbis::BS0_LOG2,
+                rusty_vorbis::BS1_LOG2,
+                rusty_vorbis::BITRATE_NOMINAL,
+            ),
+            pts: 0,
+            duration: 0,
+        },
+        rusty_vorbis::EncodedPacket {
+            data: rusty_vorbis::write_comment_header("remade_ffmpeg_rs (rff-codec-vorbis)", &[]),
+            pts: 0,
+            duration: 0,
+        },
+        rusty_vorbis::EncodedPacket {
+            data: SETUP_Q4_MONO.to_vec(),
+            pts: 0,
+            duration: 0,
+        },
+    ];
+    const N: usize = 2048;
+    const HOP: usize = 1024;
+    let mut granule: i64 = 0;
+    let mut pos = 0usize;
+    while pos + N <= padded.len() {
+        let block = padded[pos..pos + N].to_vec();
+        let data = rusty_vorbis::frame::encode_long_packet(&setup, &[block], sample_rate, quality)
+            .map_err(encoder_error)?;
+        granule += HOP as i64;
+        packets.push(rusty_vorbis::EncodedPacket {
+            data,
+            pts: granule,
+            duration: HOP as i64,
+        });
+        pos += HOP;
+    }
+    if pos < padded.len() {
+        let mut block = padded[pos..].to_vec();
+        block.resize(N, 0.0);
+        let data = rusty_vorbis::frame::encode_long_packet(&setup, &[block], sample_rate, quality)
+            .map_err(encoder_error)?;
+        granule += HOP as i64;
+        packets.push(rusty_vorbis::EncodedPacket {
+            data,
+            pts: granule,
+            duration: HOP as i64,
+        });
     }
     if packets.len() < 3 {
         return Err(LossyError::Encoder(format!(
@@ -476,6 +580,59 @@ fn the_ogg_round_trips_through_an_independent_decoder() {
     assert!(
         frames.abs_diff(expected) <= 2 * VORBIS_HOP,
         "解码帧数 {frames} 必须落在 {expected} ± {} 之内（实测多出的是补零尾巴）",
+        2 * VORBIS_HOP
+    );
+}
+
+#[test]
+fn mono_setup_packet_parses_without_coupling() {
+    // 守住随产品发布的单声道 setup 包（T-FIX-2016292）：对 1 声道解析成功，
+    // 两处 mapping 均无 coupling，计数与立体声模板一致。
+    let mono = rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).expect("单声道 setup 必须解析");
+    assert_eq!(mono.codebooks.len(), 42, "码本数须与立体声模板一致");
+    assert_eq!(mono.floors.len(), 2, "floor 数须与立体声模板一致");
+    assert_eq!(mono.residues.len(), 2, "residue 数须与立体声模板一致");
+    assert_eq!(mono.mappings.len(), 2, "mapping 数须与立体声模板一致");
+    assert_eq!(mono.modes.len(), 2, "mode 数须与立体声模板一致");
+    assert!(
+        mono.mappings
+            .iter()
+            .all(|mapping| mapping.coupling.is_empty()),
+        "单声道 mapping 必须没有任何 coupling"
+    );
+}
+
+#[test]
+fn the_mono_ogg_round_trips_through_an_independent_decoder() {
+    let sample_rate = 44_100u32;
+    let frames = 4096usize;
+    let input: Vec<f32> = (0..frames)
+        .map(|index| (index as f32 * 0.05).sin() * 0.25)
+        .collect();
+    let bytes = encode_ogg_vorbis(&input, sample_rate, 1, LossySettings::default())
+        .expect("单声道 Ogg 编码");
+    let again =
+        encode_ogg_vorbis(&input, sample_rate, 1, LossySettings::default()).expect("第二次编码");
+    assert_eq!(bytes, again, "单声道 Ogg 编码必须是确定性的");
+    assert_eq!(&bytes[..4], b"OggS", "Ogg 文件必须以捕获模式 OggS 开始");
+    assert_eq!(bytes[4], 0, "Ogg 版本必须是 0");
+    assert_eq!(bytes[5] & OGG_FLAG_BOS, OGG_FLAG_BOS, "第一页必须是 BOS");
+    let last_page = bytes
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .expect("至少一页");
+    assert_eq!(
+        bytes[last_page + 5] & OGG_FLAG_EOS,
+        OGG_FLAG_EOS,
+        "最后一页必须带 EOS 标志"
+    );
+    let granule = i64::from_le_bytes(bytes[last_page + 6..last_page + 14].try_into().unwrap());
+    assert_eq!(granule, frames as i64, "末页 granule 必须等于输入帧数");
+    let (decoded_frames, channels) = decode_ogg(&bytes);
+    assert_eq!(channels, 1, "必须解回单声道");
+    assert!(
+        decoded_frames.abs_diff(frames) <= 2 * VORBIS_HOP,
+        "解码帧数 {decoded_frames} 必须落在 {frames} ± {} 之内（实测多出的是补零尾巴）",
         2 * VORBIS_HOP
     );
 }
