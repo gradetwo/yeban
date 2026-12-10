@@ -4743,3 +4743,9 @@ msgstr "Projeto salvo: {} bytes gravados → {}"
 
 msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
 msgstr "Falha ao salvar o projeto: {} · O projeto continua na memória e não foi gravado no disco"
+
+msgid "取消装载"
+msgstr "Cancelar carregamento"
+
+msgid "收起这条提示（装载继续在后台进行）"
+msgstr "Ocultar este aviso (o carregamento continua em segundo plano)"

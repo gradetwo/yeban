@@ -4743,3 +4743,9 @@ msgstr "Save project complete: wrote {} bytes → {}"
 
 msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
 msgstr "Save project failed: {} · The project is still in memory and was not written to disk"
+
+msgid "取消装载"
+msgstr "Cancel load"
+
+msgid "收起这条提示（装载继续在后台进行）"
+msgstr "Dismiss this notice (loading continues in the background)"

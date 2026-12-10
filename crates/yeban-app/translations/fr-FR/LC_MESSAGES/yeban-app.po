@@ -4743,3 +4743,9 @@ msgstr "Projet enregistré : {} octets écrits → {}"
 
 msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
 msgstr "Échec de l'enregistrement du projet : {} · Le projet est toujours en mémoire et n'a pas été écrit sur le disque"
+
+msgid "取消装载"
+msgstr "Annuler le chargement"
+
+msgid "收起这条提示（装载继续在后台进行）"
+msgstr "Masquer cet avis (le chargement continue en arrière-plan)"

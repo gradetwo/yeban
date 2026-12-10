@@ -24861,7 +24861,13 @@ fn humanize_module_receipt(receipt: &str) -> String {
         _ => "",
     };
     if field("outcome").as_deref() == Some("cancelled") {
-        return "已取消（未做改动）".to_owned();
+        // ⭐ T-FIX-2016177：取消带上动作名（「装载音源 已取消」），与
+        // 打开工程取消同口径；无动作映射时退回旧文案。
+        return if action_zh.is_empty() {
+            "已取消（未做改动）".to_owned()
+        } else {
+            format!("{action_zh} 已取消（未做改动）")
+        };
     }
     if field("outcome").as_deref() == Some("pending") {
         return if action_zh.is_empty() {
@@ -25950,6 +25956,8 @@ struct LoadSfzResult {
     receipt: String,
     ok: bool,
     sample_warning: Option<String>,
+    /// ⭐ T-FIX-2016177：用户取消而非失败——排空时不绑定、不报失败。
+    cancelled: bool,
 }
 
 /// SFZ 装载的终态口径：回执 `outcome=` 字段的**唯一**来源。
@@ -26000,17 +26008,29 @@ struct SfzLoadSlot {
     /// 音色菜单发起装载时要绑定的轨（发起时聚焦轨，装载期间切轨不改）。
     /// 只在装载成功排空时消费；失败/取消/缺文件时清掉，绝不串到下一次装载。
     pending_bind_track: Option<yeban_model::EntityId>,
+    /// ⭐ T-FIX-2016177：代际计数器——`try_begin` 与 `request_cancel`
+    /// 都推进它；工作线程持有的代际过期即停。
+    cancel_counter: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// 本次装载的代际期望值（`try_begin` 时记下计数器新值）。
+    generation: u64,
+    /// ⭐ T-FIX-2016177：最新进度快照（工作线程写、UI 线程读）。
+    progress: std::sync::Arc<std::sync::Mutex<crate::sfz_load::SfzLoadProgress>>,
 }
 
 impl SfzLoadSlot {
     /// 空槽（`Idle`，无结果、无句柄）。
     #[must_use]
-    const fn new() -> Self {
+    fn new() -> Self {
         Self {
             state: SfzLoadState::Idle,
             result: None,
             worker: None,
             pending_bind_track: None,
+            cancel_counter: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            generation: 0,
+            progress: std::sync::Arc::new(std::sync::Mutex::new(
+                crate::sfz_load::SfzLoadProgress::default(),
+            )),
         }
     }
 
@@ -26037,8 +26057,52 @@ impl SfzLoadSlot {
         if !matches!(self.state, SfzLoadState::Idle) {
             return false;
         }
+        // ⭐ T-FIX-2016177：新代际（旧代际的工作线程若还在跑，下一份样本
+        // 前即停）；进度清零，上一轮的份数不得串进来。
+        self.generation = self
+            .cancel_counter
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            .wrapping_add(1);
+        if let Ok(mut progress) = self.progress.lock() {
+            *progress = crate::sfz_load::SfzLoadProgress::default();
+        }
         self.state = SfzLoadState::Loading { path };
         true
+    }
+
+    /// 本次装载的代际令牌（工作线程持有；`request_cancel` 推进计数器即
+    /// 作废它）。只在 `Loading` 时有效，调用方须在 `try_begin` 成功后取。
+    #[must_use]
+    fn generation(&self) -> crate::sfz_load::SfzLoadGeneration {
+        crate::sfz_load::SfzLoadGeneration::new(
+            std::sync::Arc::clone(&self.cancel_counter),
+            self.generation,
+        )
+    }
+
+    /// 用户点了「取消装载」：推进代际计数器，工作线程在下一份样本前停下；
+    /// 不在 `Loading` 时静默无操作（按钮只在装载中可见，本分支防误触）。
+    fn request_cancel(&self) {
+        if matches!(self.state, SfzLoadState::Loading { .. }) {
+            self.cancel_counter
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// 写一格进度（工作线程调；UI 线程读快照）。
+    fn set_progress(&self, progress: crate::sfz_load::SfzLoadProgress) {
+        if let Ok(mut slot) = self.progress.lock() {
+            *slot = progress;
+        }
+    }
+
+    /// 当前进度快照（UI 线程读；锁坏时返回空快照，不谎报数字）。
+    #[must_use]
+    fn progress_snapshot(&self) -> crate::sfz_load::SfzLoadProgress {
+        self.progress
+            .lock()
+            .map(|slot| slot.clone())
+            .unwrap_or_default()
     }
 
     /// 工作线程完成时存入结果，状态 → `Ready`（终态由结果的 `ok` 决定）。
@@ -26096,6 +26160,56 @@ impl SfzLoadSlot {
     }
 }
 
+/// ⭐ T-FIX-2016177：工作线程向 UI 线程投递装载进度的最小间隔（100ms；
+/// 解码本身不被节流，只节流跨线程投递，6000 样本也不至于刷爆事件循环）。
+const PROGRESS_PUSH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// ⭐ T-FIX-2016177：用户取消装载的回执（`outcome=cancelled`；
+/// `humanize_module_receipt` 渲染为「装载音源 已取消（未做改动）」，
+/// 排空时不绑定、不改原音色、不报失败）。
+fn cancelled_load_sfz_receipt(source: &std::path::Path) -> String {
+    module_receipt(
+        "load-sfz",
+        &[
+            "outcome=cancelled".to_owned(),
+            format!("path={}", source.display()),
+            "error=cancelled".to_owned(),
+            "message=\"用户取消了 SFZ 装载\"".to_owned(),
+        ],
+    )
+}
+
+/// ⭐ T-FIX-2016177：把槽里的 SFZ 装载进度写到模块回执横幅（工作线程节流后
+/// 经 `load-sfz-progress-requested` 投递；harness 里可直接 invoke）。
+/// 用户已收起提示（`module-status-text` 为空）时不重现横幅——收起是明确
+/// 手势；完成／取消排空时回执仍会正常出现。
+fn apply_sfz_load_progress(ui: &MainWindow) {
+    if !matches!(sfz_load_state(), SfzLoadState::Loading { .. }) {
+        return;
+    }
+    let progress = sfz_load_progress();
+    if progress.total == 0 {
+        return;
+    }
+    if ui.get_module_status_text().is_empty() {
+        return;
+    }
+    let lang = current_language();
+    let text = crate::l9!(lang;
+        format!("装载音源 {}/{}（{}%）· 当前：{}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("Loading sound source {}/{} ({}%) · Now: {}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("Chargement de la source sonore {}/{} ({} %) · En cours : {}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("Cargando fuente de sonido {}/{} ({} %) · Ahora: {}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("Carregando fonte sonora {}/{} ({} %) · Agora: {}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("音源を読み込み中 {}/{}（{}%）· 現在：{}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("음원 로딩 중 {}/{} ({}%) · 현재: {}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("Загрузка источника звука {}/{} ({} %) · Сейчас: {}", progress.decoded, progress.total, progress.percent(), progress.current_file);
+        format!("Klangquelle wird geladen {}/{} ({} %) · Aktuell: {}", progress.decoded, progress.total, progress.percent(), progress.current_file)
+    );
+    ui.set_module_status_text(text.into());
+    ui.set_module_status_progress(i32::try_from(progress.percent()).unwrap_or(100));
+}
+
 /// 排空裁决（纯函数，可判据）：只有装载成功且乐器落槽时才绑定发起轨；
 /// 失败/取消一律不绑（原绑定保持不变）。
 fn sfz_bind_on_drain(
@@ -26111,7 +26225,7 @@ fn sfz_bind_on_drain(
 
 #[cfg(test)]
 mod sfz_bind_on_load_tests {
-    use super::{SfzLoadSlot, sfz_bind_on_drain};
+    use super::{LoadSfzResult, SfzLoadSlot, sfz_bind_on_drain};
     use std::path::Path;
 
     /// 红→绿判据（T-FIX-2016178）：音色菜单装载成功才绑定发起轨，
@@ -26178,6 +26292,67 @@ mod sfz_bind_on_load_tests {
             "Idle 时缺文件须清掉待绑定轨"
         );
     }
+
+    #[test]
+    fn cancel_generation_invalidates_in_flight_load() {
+        let mut slot = SfzLoadSlot::new();
+        assert!(slot.try_begin("/tmp/menu.sfz".into()), "空闲时装载应能开始");
+        let generation = slot.generation();
+        assert!(!generation.is_cancelled(), "刚开始的代际不得已取消");
+        slot.request_cancel();
+        assert!(
+            generation.is_cancelled(),
+            "取消后在途代际须过期，工作线程下一份样本前须停"
+        );
+        assert!(
+            !slot.try_begin("/tmp/other.sfz".into()),
+            "在途装载未排空前不得再开始（busy 口径不变）"
+        );
+        // 排空后新代际干净：取消不得串到下一次装载。
+        slot.finish(LoadSfzResult {
+            started: std::time::Instant::now(),
+            loaded: None,
+            receipt: String::new(),
+            ok: false,
+            sample_warning: None,
+            cancelled: true,
+        });
+        let _ = slot.take_result();
+        assert!(slot.try_begin("/tmp/other.sfz".into()), "排空后应能再装载");
+        assert!(
+            !slot.generation().is_cancelled(),
+            "新装载的代际不得继承上一轮的取消"
+        );
+    }
+
+    #[test]
+    fn cancel_is_noop_when_idle() {
+        let slot = SfzLoadSlot::new();
+        slot.request_cancel();
+        assert!(
+            !slot.generation().is_cancelled(),
+            "Idle 时取消不得污染下一轮的代际"
+        );
+    }
+
+    #[test]
+    fn progress_snapshot_roundtrip() {
+        let slot = SfzLoadSlot::new();
+        assert_eq!(
+            slot.progress_snapshot(),
+            crate::sfz_load::SfzLoadProgress::default(),
+            "开始前进度须为空快照"
+        );
+        slot.set_progress(crate::sfz_load::SfzLoadProgress {
+            decoded: 12,
+            total: 6000,
+            current_file: "s0012.wav".to_owned(),
+        });
+        let snapshot = slot.progress_snapshot();
+        assert_eq!((snapshot.decoded, snapshot.total), (12, 6000));
+        assert_eq!(snapshot.current_file, "s0012.wav");
+        assert_eq!(snapshot.percent(), 0, "12/6000 不足 1%，向下取整为 0");
+    }
 }
 
 /// 登记「下一次 SFZ 装载成功后绑定到此轨」（音色菜单入口用）。
@@ -26196,7 +26371,9 @@ impl Default for SfzLoadSlot {
 }
 
 /// 后台 `load-sfz` 的唯一共享槽（见 [`SfzLoadSlot`]）。
-static SFZ_LOAD_SLOT: std::sync::Mutex<SfzLoadSlot> = std::sync::Mutex::new(SfzLoadSlot::new());
+/// ⭐ T-FIX-2016177：槽内含 `Arc`，不再是 `const` 可构造，改走 `LazyLock`。
+static SFZ_LOAD_SLOT: std::sync::LazyLock<std::sync::Mutex<SfzLoadSlot>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(SfzLoadSlot::new()));
 
 /// `load-sfz` 后台装载是否正在进行（在途或等待 UI 排空）。
 #[must_use]
@@ -26214,6 +26391,30 @@ pub fn sfz_load_state() -> SfzLoadState {
         .lock()
         .map(|slot| slot.snapshot())
         .unwrap_or(SfzLoadState::Idle)
+}
+
+/// ⭐ T-FIX-2016177：请求取消正在进行的 SFZ 装载（「取消装载」按钮用；
+/// 无在途装载时静默无操作——按钮只在装载中可见）。
+pub fn request_sfz_load_cancel() {
+    if let Ok(slot) = SFZ_LOAD_SLOT.lock() {
+        slot.request_cancel();
+    }
+}
+
+/// ⭐ T-FIX-2016177：当前 SFZ 装载的进度快照（UI 线程读；锁坏时返回空快照）。
+#[must_use]
+pub fn sfz_load_progress() -> crate::sfz_load::SfzLoadProgress {
+    SFZ_LOAD_SLOT
+        .lock()
+        .map(|slot| slot.progress_snapshot())
+        .unwrap_or_default()
+}
+
+/// ⭐ T-FIX-2016177：写一格 SFZ 装载进度（工作线程调；UI 线程读快照）。
+fn set_sfz_load_progress(progress: crate::sfz_load::SfzLoadProgress) {
+    if let Ok(slot) = SFZ_LOAD_SLOT.lock() {
+        slot.set_progress(progress);
+    }
 }
 
 /// 确定性等待最近一次后台 `load-sfz` 工作线程完成；返回 `true` 表示确实 join 到一个工作线程。
@@ -32927,6 +33128,26 @@ pub fn wire_module_actions_with_shared(
     }
 
     {
+        // ⭐ T-FIX-2016177：「取消装载」按钮——只置代际取消标志，工作线程
+        // 在下一份样本前停下并以 cancelled 回执排空；busy 随排空释放。
+        ui.on_cancel_sfz_load(|| {
+            request_sfz_load_cancel();
+        });
+    }
+
+    {
+        // ⭐ T-FIX-2016177：工作线程节流后投递的进度刷新（harness 里可直接
+        // invoke，见 t2016177）。
+        let weak = ui.as_weak();
+        ui.on_load_sfz_progress_requested(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            apply_sfz_load_progress(&ui);
+        });
+    }
+
+    {
         let weak = ui.as_weak();
         let paths = Rc::clone(&paths);
         ui.on_load_sfz(move || {
@@ -32981,20 +33202,69 @@ pub fn wire_module_actions_with_shared(
                 ],
             );
             apply_module_receipt(&ui, &pending_receipt, true);
+            // ⭐ T-FIX-2016177：横幅进入装载态——取消按钮可见、进度条归零。
+            ui.set_sfz_load_in_flight(true);
+            ui.set_module_status_progress(0);
+            let generation = SFZ_LOAD_SLOT
+                .lock()
+                .map(|slot| slot.generation())
+                .unwrap_or_else(|_| {
+                    // 锁坏时给一个已作废的代际：工作线程立即以取消收尾，
+                    // 不静默跑完一次无人认领的装载。
+                    let counter =
+                        std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1));
+                    crate::sfz_load::SfzLoadGeneration::new(counter, 0)
+                });
             let worker_weak = weak.clone();
             let handle = std::thread::spawn(move || {
-                let (loaded, receipt, ok, sample_warning) = 'load: {
+                // ⭐ T-FIX-2016177：进度回调——每份样本都写槽快照；向 UI
+                // 线程的投递节流到 100ms 一次，不拖慢解码。
+                let last_push =
+                    std::cell::Cell::new(std::time::Instant::now() - PROGRESS_PUSH_INTERVAL);
+                let push_weak = worker_weak.clone();
+                let on_progress = |progress: crate::sfz_load::SfzLoadProgress| {
+                    set_sfz_load_progress(progress.clone());
+                    if last_push.get().elapsed() >= PROGRESS_PUSH_INTERVAL {
+                        last_push.set(std::time::Instant::now());
+                        let _ = push_weak.upgrade_in_event_loop(|ui| {
+                            ui.invoke_load_sfz_progress_requested();
+                        });
+                    }
+                };
+                let (loaded, receipt, ok, sample_warning, cancelled) = 'load: {
                     match crate::sfz_load::load_sfz_with_instrument(
                         &source,
                         Some(crate::sfz_load::DEFAULT_PROBE_NOTE),
                         48_000.0,
                     ) {
                         Ok((report, instrument)) => {
-                            let sample_table = match crate::sfz_load::build_region_samples(
+                            // 解析阶段也可能被取消：解码开始前再看一眼代际，
+                            // 不让已取消的装载继续烧掉几十秒解码。
+                            if generation.is_cancelled() {
+                                break 'load (
+                                    None,
+                                    cancelled_load_sfz_receipt(&source),
+                                    false,
+                                    None,
+                                    true,
+                                );
+                            }
+                            let sample_table = match crate::sfz_load::build_region_samples_cancellable(
                                 &instrument,
                                 &report.path,
+                                &generation,
+                                &on_progress,
                             ) {
                                 Ok(table) => table,
+                                Err(crate::sfz_load::SfzLoadError::Cancelled(_)) => {
+                                    break 'load (
+                                        None,
+                                        cancelled_load_sfz_receipt(&source),
+                                        false,
+                                        None,
+                                        true,
+                                    );
+                                }
                                 Err(error) => {
                                     let reason = error.to_string();
                                     break 'load (
@@ -33005,6 +33275,7 @@ pub fn wire_module_actions_with_shared(
                                         ),
                                         false,
                                         Some(format!("SFZ 装载失败：{reason}")),
+                                        false,
                                     );
                                 }
                             };
@@ -33021,6 +33292,7 @@ pub fn wire_module_actions_with_shared(
                                     module_receipt("load-sfz", &fields),
                                     false,
                                     sample_warning,
+                                    false,
                                 );
                             }
                             let loaded =
@@ -33049,7 +33321,13 @@ pub fn wire_module_actions_with_shared(
                             fields.extend(sample_fields);
                             fields.extend(report.warnings.receipt_fields());
                             fields.extend(sfz_load_include_issue_fields(&report.include_issues));
-                            (loaded, module_receipt("load-sfz", &fields), true, sample_warning)
+                            (
+                                loaded,
+                                module_receipt("load-sfz", &fields),
+                                true,
+                                sample_warning,
+                                false,
+                            )
                         }
                         Err(error) => {
                             let reason = error.to_string();
@@ -33061,6 +33339,7 @@ pub fn wire_module_actions_with_shared(
                                 ),
                                 false,
                                 Some(format!("SFZ 装载失败：{reason}")),
+                                false,
                             )
                         }
                     }
@@ -33072,6 +33351,7 @@ pub fn wire_module_actions_with_shared(
                         receipt,
                         ok,
                         sample_warning,
+                        cancelled,
                     });
                 }
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
@@ -33101,11 +33381,16 @@ pub fn wire_module_actions_with_shared(
                 .unwrap_or((None, None));
             let result = some_or_return!(result);
             // 音色菜单发起的装载：成功才绑定发起轨，失败/取消原绑定不变。
-            let bind = sfz_bind_on_drain(
-                pending_bind,
-                result.ok,
-                result.loaded.as_ref().map(|(_, path)| path.as_path()),
-            );
+            // ⭐ T-FIX-2016177：取消时纵使 ok 位异常也不绑——取消是终态裁决。
+            let bind = if result.cancelled {
+                None
+            } else {
+                sfz_bind_on_drain(
+                    pending_bind,
+                    result.ok,
+                    result.loaded.as_ref().map(|(_, path)| path.as_path()),
+                )
+            };
             if let Some(loaded) = result.loaded {
                 *loaded_sfz.borrow_mut() = Some(loaded);
             }
@@ -33115,6 +33400,10 @@ pub fn wire_module_actions_with_shared(
             // 先落装载回执，再写绑定结果：apply_module_receipt 无条件覆盖
             // module_status/succeeded，绑定块在前会被成功回执盖掉失败状态。
             apply_module_receipt(&ui, &result.receipt, result.ok);
+            // ⭐ T-FIX-2016177：装载终态——取消按钮撤下、进度条归位（取消
+            // 时回执已明示「已取消」，不再另弹提示）。
+            ui.set_sfz_load_in_flight(false);
+            ui.set_module_status_progress(-1);
             if let Some((track, path)) = bind {
                 let bound = port.as_ref().is_some_and(|port| {
                     commit_sampler_binding_to(

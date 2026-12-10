@@ -4743,3 +4743,9 @@ msgstr "Proyecto guardado: se escribieron {} bytes → {}"
 
 msgid "保存工程 失败：{} · 工程仍在内存中，未写盘"
 msgstr "Error al guardar el proyecto: {} · El proyecto sigue en memoria y no se escribió en disco"
+
+msgid "取消装载"
+msgstr "Cancelar la carga"
+
+msgid "收起这条提示（装载继续在后台进行）"
+msgstr "Ocultar este aviso (la carga continúa en segundo plano)"
