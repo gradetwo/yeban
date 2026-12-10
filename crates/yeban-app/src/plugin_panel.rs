@@ -781,6 +781,7 @@ pub fn load_device_with_jsfx(
             class: Some(class.map_or(instance_name, str::to_owned)),
             state,
         }),
+        ir_asset: None,
     })
 }
 
@@ -838,6 +839,7 @@ pub fn load_device(
             class: Some(class.map_or(instance_name, str::to_owned)),
             state,
         }),
+        ir_asset: None,
     })
 }
 

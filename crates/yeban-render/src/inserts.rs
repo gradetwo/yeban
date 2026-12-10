@@ -104,7 +104,23 @@ impl InsertChain {
     /// 从模型层的设备链投影（**构造期**，允许分配：卷积的 IR 在这里合成）。
     #[must_use]
     pub fn from_devices(devices: &[DeviceDefinition], sample_rate: u32, bpm: f64) -> Self {
-        let p = yeban_mix::InsertProjection::from_devices(devices, sample_rate, bpm);
+        Self::from_devices_with_ir(devices, sample_rate, bpm, &|_| None)
+    }
+
+    /// 带真实 IR 解析的投影（P1 真实 IR）：`ir_resolver(hash) -> WAV/AIFF 字节`。
+    #[must_use]
+    pub fn from_devices_with_ir(
+        devices: &[DeviceDefinition],
+        sample_rate: u32,
+        bpm: f64,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Self {
+        let p = yeban_mix::InsertProjection::from_devices_with_ir(
+            devices,
+            sample_rate,
+            bpm,
+            ir_resolver,
+        );
         Self {
             strip: p.strip,
             saturation: p.saturation,
@@ -487,21 +503,38 @@ pub fn project_inserts_with_forced_instances(
     bpm: f64,
     forced: &ForcedInsertInstances,
 ) -> BTreeMap<EntityId, InsertChain> {
+    project_inserts_with_forced_instances_and_ir(tracks, sample_rate, bpm, forced, &|_| None)
+}
+
+/// 同 [`project_inserts_with_forced_instances`]，但带真实 IR 解析（P1 真实 IR）。
+#[must_use]
+pub fn project_inserts_with_forced_instances_and_ir(
+    tracks: &BTreeMap<EntityId, TrackV3>,
+    sample_rate: u32,
+    bpm: f64,
+    forced: &ForcedInsertInstances,
+    ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> BTreeMap<EntityId, InsertChain> {
     tracks
         .iter()
         .filter_map(|(&id, track)| {
-            let chain = InsertChain::from_devices(&track.devices, sample_rate, bpm)
-                .with_forced_strip(forced.strip.contains(&id))
-                .with_forced_saturation(forced.saturation.contains(&id))
-                .with_forced_reverb(forced.reverb.contains(&id))
-                .with_forced_convolution(forced.convolution.contains(&id))
-                .with_forced_delay(forced.delay.contains(&id))
-                .with_forced_limiter(forced.limiter.contains(&id))
-                .with_forced_clipper(forced.clipper.contains(&id))
-                .with_forced_transient(forced.transient.contains(&id))
-                .with_forced_crusher(forced.crusher.contains(&id))
-                .with_forced_noise(forced.noise.contains(&id))
-                .with_forced_sample_delay(forced.sample_delay.contains(&id));
+            let chain = InsertChain::from_devices_with_ir(
+                &track.devices,
+                sample_rate,
+                bpm,
+                ir_resolver,
+            )
+            .with_forced_strip(forced.strip.contains(&id))
+            .with_forced_saturation(forced.saturation.contains(&id))
+            .with_forced_reverb(forced.reverb.contains(&id))
+            .with_forced_convolution(forced.convolution.contains(&id))
+            .with_forced_delay(forced.delay.contains(&id))
+            .with_forced_limiter(forced.limiter.contains(&id))
+            .with_forced_clipper(forced.clipper.contains(&id))
+            .with_forced_transient(forced.transient.contains(&id))
+            .with_forced_crusher(forced.crusher.contains(&id))
+            .with_forced_noise(forced.noise.contains(&id))
+            .with_forced_sample_delay(forced.sample_delay.contains(&id));
             if chain.is_empty() {
                 None
             } else {

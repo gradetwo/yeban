@@ -326,6 +326,17 @@ pub enum Op {
         /// 修改后的插件绑定（`None` = 解绑）。
         new_binding: Option<PluginBinding>,
     },
+    /// 设置**卷积混响设备的真实 IR 资产哈希**（P1 真实 IR；[`crate::DeviceDefinition::ir_asset`]）。
+    SetDeviceIrAsset {
+        /// 目标音轨（设备的容器）。
+        track_id: EntityId,
+        /// 目标设备身份。
+        device_id: EntityId,
+        /// 修改前的 IR 资产哈希（`None` = 原本用合成 IR）。
+        old_ir_asset: Option<String>,
+        /// 修改后的 IR 资产哈希（`None` = 回退到合成 IR）。
+        new_ir_asset: Option<String>,
+    },
     /// 设置**设备显示名**（[`DeviceDefinition::name`]）。
     SetDeviceName {
         /// 目标音轨（设备的容器）。
@@ -1158,6 +1169,7 @@ impl Op {
             Self::SetDeviceName { .. } => "SetDeviceName",
             Self::SetDeviceBypassed { .. } => "SetDeviceBypassed",
             Self::SetPluginBinding { .. } => "SetPluginBinding",
+            Self::SetDeviceIrAsset { .. } => "SetDeviceIrAsset",
             Self::SetParam { .. } => "SetParam",
             Self::SetTrackMute { .. } => "SetTrackMute",
             Self::SetTrackName { .. } => "SetTrackName",
@@ -2560,6 +2572,13 @@ impl Op {
                 self.reject_if(current.label != *old_label)?;
                 Ok(())
             }
+            Self::SetDeviceIrAsset { new_ir_asset, .. } => {
+                // IR 资产哈希必须是规范的 64 位小写 SHA-256；None = 回退合成 IR。
+                if let Some(hash) = new_ir_asset {
+                    AssetHash::parse(hash.clone())?;
+                }
+                Ok(())
+            }
             Self::Batch { .. } => Ok(()),
         }
     }
@@ -2635,6 +2654,7 @@ impl Op {
             | Self::SetClipTakes { track_id, .. }
             | Self::SetDeviceBypassed { track_id, .. }
             | Self::SetPluginBinding { track_id, .. }
+            | Self::SetDeviceIrAsset { track_id, .. }
             | Self::SetDeviceName { track_id, .. }
             | Self::InsertDevice { track_id, .. }
             | Self::RemoveDevice { track_id, .. }
@@ -3182,6 +3202,17 @@ impl Op {
                 device_id: *device_id,
                 old_binding: new_binding.clone(),
                 new_binding: old_binding.clone(),
+            },
+            Self::SetDeviceIrAsset {
+                track_id,
+                device_id,
+                old_ir_asset,
+                new_ir_asset,
+            } => Self::SetDeviceIrAsset {
+                track_id: *track_id,
+                device_id: *device_id,
+                old_ir_asset: new_ir_asset.clone(),
+                new_ir_asset: old_ir_asset.clone(),
             },
             Self::InsertDevice {
                 track_id,
@@ -4050,6 +4081,24 @@ impl Op {
                         track.devices.len(),
                     ))?;
                 track.devices[index].plugin = new_binding.clone();
+                Ok(())
+            }
+            Self::SetDeviceIrAsset {
+                track_id,
+                device_id,
+                new_ir_asset,
+                ..
+            } => {
+                let track = doc.track_mut(track_id)?;
+                let index = track
+                    .devices
+                    .iter()
+                    .position(|existing| existing.id == *device_id)
+                    .ok_or(ModelError::device_slot_out_of_range(
+                        track.devices.len(),
+                        track.devices.len(),
+                    ))?;
+                track.devices[index].ir_asset = new_ir_asset.clone();
                 Ok(())
             }
             Self::InsertDevice {

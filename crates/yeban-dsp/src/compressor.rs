@@ -908,4 +908,32 @@ mod tests {
         assert_close(comp.gain_db(), 0.0, 1e-6);
         assert_eq!(comp.reduction_count(), 0);
     }
+    #[test]
+    fn external_key_triggers_duck() {
+        // 侧链 ducking 的核心判据：压缩器用**外部 key**（如人声）检波。
+        // 强 key ⇒ 低增益（把吉他压下去）；弱 key ⇒ 单位增益。
+        let mut comp = Compressor::new(CompressorParams::DEFAULT, 48_000.0);
+        let mut last_gain = 1.0_f32;
+        for _ in 0..48_000 {
+            // key = 强信号 (0 dBFS)，program 增益由调用方施加。
+            last_gain = comp.process_gain_with_key(1.0, 1.0);
+        }
+        assert!(
+            last_gain < 0.7,
+            "外部强 key 应触发 ducking（增益 < 0.7），实际 {last_gain}"
+        );
+        assert!(comp.reduction_count() > 0, "应记录到增益衰减");
+
+        // 对照：弱 key ⇒ 不压缩。
+        let mut comp2 = Compressor::new(CompressorParams::DEFAULT, 48_000.0);
+        let mut gain2 = 1.0_f32;
+        for _ in 0..48_000 {
+            gain2 = comp2.process_gain_with_key(0.001, 0.001);
+        }
+        assert!(
+            (gain2 - 1.0).abs() < 1e-6,
+            "弱 key 不应触发压缩，实际 {gain2}"
+        );
+    }
+
 }

@@ -27,7 +27,8 @@ use yeban_render::engine_source::{
 };
 use yeban_render::inserts::{
     hosted_external_device_indices_for_chain, lane_chain_has_unhandled_dsp,
-    project_inserts_with_forced_instances, resolve_device_param, track_has_unhandled_dsp_for_chain,
+    project_inserts_with_forced_instances_and_ir, resolve_device_param,
+    track_has_unhandled_dsp_for_chain,
 };
 use yeban_render::loudness::GatedLoudness;
 use yeban_render::mastering;
@@ -2835,14 +2836,16 @@ pub fn build(
     let mut unsupported: BTreeSet<&'static str> = BTreeSet::new();
     let mut counts: BTreeMap<&'static str, u64> = BTreeMap::new();
     let any_solo = project.any_solo_excluding_master();
-    if project
+    // 侧链路由（RoutingKind::Sidechain）已由 RenderPlan 的 key 路由完整支持：
+    // render.rs 的 attach_key_armed_nodes 建立 key_routes/key_buffer，
+    // 通道条压缩器用 process_stereo_with_key 按外部 key 检波（见 DSP 单测
+    // external_key_triggers_duck）。此处旧版把它记入 unsupported 仅是历史
+    // 诊断口径，不再重复标记，避免误导为"不支持"。
+    let _sidechain_edges_present = project
         .routing_graph
         .edges
         .values()
-        .any(|edge| edge.kind == RoutingKind::Sidechain)
-    {
-        note_unsupported(&mut unsupported, &mut counts, "sidechainRouting");
-    }
+        .any(|edge| edge.kind == RoutingKind::Sidechain);
     let mut report_source_nodes = all_source_nodes.clone();
     report_source_nodes.extend(bus_source_nodes.iter().copied());
     let automation =
@@ -3090,8 +3093,20 @@ pub fn build(
         Some(threads) => options.with_threads(threads),
         None => options,
     };
-    let inserts =
-        project_inserts_with_forced_instances(&project.tracks, sample_rate, project.bpm, &forced);
+    // P1 真实 IR：卷积设备的 ir_asset 哈希经 AssetStore 解析成 WAV/AIFF 字节后烘焙。
+    let ir_resolver = |hash: &str| {
+        AssetHash::parse(hash)
+            .ok()
+            .and_then(|h| assets.asset(&h))
+            .map(<[u8]>::to_vec)
+    };
+    let inserts = project_inserts_with_forced_instances_and_ir(
+        &project.tracks,
+        sample_rate,
+        project.bpm,
+        &forced,
+        &ir_resolver,
+    );
     let mut plan = RenderPlan::compile_with_latencies_and_inserts_and_phase(
         &project.routing_graph,
         project.master_bus_track_id,
@@ -4286,21 +4301,39 @@ fn prepare_sampler_track(
     Ok((ArmedSamplerTrack { load, decoded }, samples, sfz_text))
 }
 
-/// 按片段参数把已解码素材整段变成新 PCM（离线/控制线程一次性）。
+/// 按片段参数把已解码素材的**指定源区间**变成新 PCM（离线/控制线程一次性）。
+///
+/// **区间变换**（P0）：只变换 `[raw_start, raw_start + raw_len)` 这段源区间，
+/// 使「同一长素材切成 N 段、各段不同 stretch」的开销从 `N × 整段` 降为 `Σ 各段`。
+/// 输出 PCM 从区间头开始，调用方须把 `source_offset` 改为区间内偏移。
 fn transformed_prepared(
     asset: &Arc<PreparedAsset>,
     transform: AudioClipTransform,
     sample_rate: u32,
+    raw_start: usize,
+    raw_len: usize,
 ) -> Result<Arc<PreparedAsset>, Fault> {
     if transform.is_identity() {
         return Ok(Arc::clone(asset));
     }
-    let samples = yeban_render::audio_clip_transform::render_transformed_pcm(
-        &asset.samples,
+    let channels = usize::from(asset.source_channels);
+    let total_frames = if channels == 0 {
+        0
+    } else {
+        asset.samples.len() / channels
+    };
+    let raw_start = raw_start.min(total_frames);
+    let raw_end = raw_start.saturating_add(raw_len).min(total_frames);
+    let start_sample = raw_start.saturating_mul(channels);
+    let end_sample = raw_end.saturating_mul(channels).min(asset.samples.len());
+    let region = &asset.samples[start_sample..end_sample];
+    let samples = yeban_render::audio_clip_transform::render_transformed_pcm_ex(
+        region,
         asset.source_channels,
         sample_rate,
         transform.stretch_ratio,
         transform.pitch_shift_cents,
+        transform.reverse,
     )
     .map_err(|error| {
         render_failed(
@@ -4949,12 +4982,10 @@ fn build_source(
                     ));
                 };
                 let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
-                let source_start = scale_clip_frames(
-                    i64::try_from(placement.source_start_samples.unwrap_or(0))
-                        .unwrap_or(i64::MAX)
-                        .max(0),
-                    transform.stretch_ratio,
-                );
+                let source_start_raw = i64::try_from(placement.source_start_samples.unwrap_or(0))
+                    .unwrap_or(i64::MAX)
+                    .max(0);
+                let source_start = scale_clip_frames(source_start_raw, transform.stretch_ratio);
                 let (base_start, base_end) = clip_math::clip_frame_span_with_tempo(
                     placement.start_tick,
                     placement.duration_ticks,
@@ -4962,23 +4993,55 @@ fn build_source(
                     &tempo,
                     sample_rate,
                 );
+                let base_frames = base_end.saturating_sub(base_start);
                 let base_end = base_start.saturating_add(scale_clip_frames(
-                    base_end.saturating_sub(base_start),
+                    base_frames,
                     transform.stretch_ratio,
                 ));
                 let (base_start, base_end) = (shift(base_start), shift(base_end));
+                // P0 区间变换：反推本摆放引用的原始源帧数（变换后时长 ÷ stretch，向上取整）。
+                let (raw_region_start, raw_region_len) = if transform.is_identity() {
+                    (source_start_raw, base_frames)
+                } else {
+                    let needed = if transform.stretch_ratio == 1.0 {
+                        base_frames
+                    } else {
+                        let v = (base_frames as f64 / f64::from(transform.stretch_ratio)).ceil();
+                        if !v.is_finite() || v <= 0.0 {
+                            1
+                        } else {
+                            v as i64
+                        }
+                    }
+                    .max(1);
+                    (source_start_raw, needed)
+                };
                 let key = (
                     asset.clone(),
                     transform.stretch_ratio.to_bits(),
                     transform.pitch_shift_cents.to_bits(),
+                    raw_region_start,
+                    raw_region_len,
                 );
                 let transformed = match transform_cache.get(&key) {
                     Some(asset) => Arc::clone(asset),
                     None => {
-                        let transformed = transformed_prepared(&prepared, transform, sample_rate)?;
+                        let transformed = transformed_prepared(
+                            &prepared,
+                            transform,
+                            sample_rate,
+                            usize::try_from(raw_region_start).unwrap_or(usize::MAX),
+                            usize::try_from(raw_region_len).unwrap_or(usize::MAX),
+                        )?;
                         transform_cache.insert(key.clone(), Arc::clone(&transformed));
                         transformed
                     }
+                };
+                // 区间变换后 PCM 从区间头开始 → 区间内读取偏移归零；恒等时保留原偏移。
+                let source_in_region = if transform.is_identity() {
+                    source_start
+                } else {
+                    0
                 };
                 let entry = per_asset
                     .entry(key)
@@ -5053,7 +5116,7 @@ fn build_source(
                     entry.1.push(ClipSpan {
                         start: base_start,
                         end: base_end,
-                        source_offset: source_start,
+                        source_offset: source_in_region,
                         gain_l,
                         gain_r,
                         fade_window: fade_window.clone(),
@@ -5360,5 +5423,7 @@ fn render_error(context: &str, error: &RenderError) -> Fault {
     )
 }
 
-/// 音频资产 + 弹性参数位型：离线渲染缓存键（`stretch` / `pitch` 按位区分）。
-type AudioTransformKey = (AssetHash, u32, u32);
+/// 音频资产 + 弹性参数位型 + 源区间：离线渲染缓存键。
+/// 第 4/5 元是**变换前原始素材**的起点与长度（帧）；区间变换（P0）据此只变换
+/// 每条摆放实际引用的那段源区间，而非整段素材。相同区间+变换才共享缓存。
+type AudioTransformKey = (AssetHash, u32, u32, i64, i64);

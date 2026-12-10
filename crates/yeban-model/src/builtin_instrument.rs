@@ -143,6 +143,7 @@ pub fn builtin_modal_device(id: EntityId) -> DeviceDefinition {
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 
@@ -178,6 +179,7 @@ pub fn builtin_instrument_device(id: EntityId) -> DeviceDefinition {
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 

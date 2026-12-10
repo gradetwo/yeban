@@ -575,6 +575,10 @@
                       "description": "Plugin state container bytes (`YBPGST01` encoding); empty = no saved state"
                     }
                   }
+                },
+                "ir_asset": {
+                  "type": "string",
+                  "description": "Convolution reverb真实IR资产哈希 (SHA-256 hex); absent = use parametric synthetic IR"
                 }
               }
             }

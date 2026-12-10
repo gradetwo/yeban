@@ -769,6 +769,7 @@ fn preset_device(
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 
@@ -1637,6 +1638,7 @@ mod tests {
                 .collect(),
             latency_samples: 0,
             plugin: None,
+            ir_asset: None,
         }
     }
 

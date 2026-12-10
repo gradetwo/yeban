@@ -183,6 +183,7 @@ pub fn tuned_project(notes: &[NoteSpec], mix: MixSpec) -> Fixture {
             ],
             latency_samples: 0,
             plugin: None,
+            ir_asset: None,
         }];
     }
     fixture
@@ -608,6 +609,7 @@ fn rebind_project(
         params: Vec::new(),
         latency_samples: PDC_REBIND_LATENCY,
         plugin: None,
+        ir_asset: None,
     }];
     tracks.insert(slow, slow_track);
     tracks.insert(

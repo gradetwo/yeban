@@ -132,6 +132,7 @@ pub fn default_drum_device(id: crate::EntityId) -> DeviceDefinition {
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 

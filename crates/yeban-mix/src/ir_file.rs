@@ -143,13 +143,27 @@ pub fn bake_impulse_response(
         });
     }
     let bytes = fs::read(path).map_err(|error| IrImportError::Io(error.to_string()))?;
+    bake_impulse_response_bytes(&bytes, sample_rate)
+}
+
+/// 从**内存字节**烘焙一条真实 IR（P1 真实 IR）。
+///
+/// 与 [`bake_impulse_response`] 共用解析与烘焙逻辑，但直接吃 WAV/AIFF 字节，
+/// 供工程资产（`.yeban` ZIP 内的 `assets/<hash>`）按哈希解析后烘焙。
+pub fn bake_impulse_response_bytes(
+    bytes: &[u8],
+    sample_rate: u32,
+) -> Result<BakedImpulseResponse, IrImportError> {
+    if sample_rate == 0 {
+        return Err(IrImportError::Unsupported("工程采样率为 0".to_owned()));
+    }
     if bytes.len() as u64 > MAX_IR_FILE_BYTES {
         return Err(IrImportError::TooLarge {
             bytes: bytes.len() as u64,
             limit: MAX_IR_FILE_BYTES,
         });
     }
-    let raw = parse_ir(&bytes)?;
+    let raw = parse_ir(bytes)?;
     bake_raw_ir(raw, sample_rate)
 }
 

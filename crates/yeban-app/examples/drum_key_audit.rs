@@ -88,6 +88,7 @@ fn build_project(kit: &KitChoice, key: u8) -> (YebanProjectV1, EntityId) {
                     .collect(),
                 latency_samples: 0,
                 plugin: None,
+                ir_asset: None,
             },
         }),
     }

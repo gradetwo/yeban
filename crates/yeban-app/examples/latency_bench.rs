@@ -452,6 +452,7 @@ fn project_with_64_tracks() -> yeban_model::YebanProjectV1 {
                 }],
                 latency_samples: u32::from(slot) * 16,
                 plugin: None,
+                ir_asset: None,
             });
         }
 

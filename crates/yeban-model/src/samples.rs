@@ -153,6 +153,7 @@ pub fn filled_project() -> YebanProjectV1 {
         ],
         latency_samples: 32,
         plugin: None,
+        ir_asset: None,
     }];
     lead.macros = vec![MacroParameter {
         name: "Brightness".to_owned(),
@@ -1166,6 +1167,7 @@ pub fn demo_track_devices(slot: usize) -> Vec<crate::project::DeviceDefinition> 
         }],
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }]
 }
 

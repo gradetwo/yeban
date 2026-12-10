@@ -1910,6 +1910,7 @@ fn insert_effect(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 
@@ -2044,6 +2045,7 @@ fn instrument_device(name: &str, params: &[(&str, f32)]) -> DeviceDefinition {
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 
@@ -3274,6 +3276,7 @@ fn scenario_bus_insert(report: &mut Report) {
                 ],
                 latency_samples: 0,
                 plugin: None,
+                ir_asset: None,
             }],
             ..TrackV3::default()
         },
@@ -3379,6 +3382,7 @@ fn scenario_master_insert(report: &mut Report) {
             ],
             latency_samples: 0,
             plugin: None,
+            ir_asset: None,
         },
         DeviceDefinition {
             id: EntityId::new(),
@@ -3399,6 +3403,7 @@ fn scenario_master_insert(report: &mut Report) {
             ],
             latency_samples: 0,
             plugin: None,
+            ir_asset: None,
         },
         DeviceDefinition {
             id: EntityId::new(),
@@ -3412,6 +3417,7 @@ fn scenario_master_insert(report: &mut Report) {
             }],
             latency_samples: 0,
             plugin: None,
+            ir_asset: None,
         },
     ];
     let snapshot = EngineSnapshot::from_project(&project, 1).expect("夹具必须能编译成快照");

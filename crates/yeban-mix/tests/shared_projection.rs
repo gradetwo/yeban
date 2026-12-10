@@ -26,6 +26,7 @@ fn effect(params: &[(&str, f32)]) -> DeviceDefinition {
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 
@@ -183,4 +184,61 @@ fn mix3_recipe_is_opt_in_and_old_devices_stay_bit_exact() {
     assert!((energy - 1.0).abs() < 1e-3, "投影出的 IR 也应能量归一化");
     assert_eq!(plan.params().wet, 0.11);
     assert_eq!(plan.params().dry, 1.0);
+}
+
+#[test]
+fn real_ir_asset_overrides_synthetic_ir() {
+    // 内联构造一段 16-bit mono WAV IR（0.25s，指数衰减噪声），无需外部文件。
+    fn wav_ir(frames: usize, rate: u32) -> Vec<u8> {
+        let mut samples = Vec::with_capacity(frames);
+        let mut state = 12345u32;
+        for i in 0..frames {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            let noise = (state >> 16) as f32 / 32768.0 - 1.0;
+            let env = (-((i as f32) / (frames as f32 / 5.0))).exp();
+            samples.push((noise * env * 0.7 * 32767.0) as i16);
+        }
+        let data_len = (samples.len() * 2) as u32;
+        let mut w = Vec::new();
+        w.extend_from_slice(b"RIFF");
+        w.extend_from_slice(&(36u32 + data_len).to_le_bytes());
+        w.extend_from_slice(b"WAVEfmt ");
+        w.extend_from_slice(&16u32.to_le_bytes()); // fmt chunk size
+        w.extend_from_slice(&1u16.to_le_bytes());  // PCM
+        w.extend_from_slice(&1u16.to_le_bytes());  // mono
+        w.extend_from_slice(&rate.to_le_bytes());
+        w.extend_from_slice(&(rate * 2).to_le_bytes());
+        w.extend_from_slice(&2u16.to_le_bytes());
+        w.extend_from_slice(&16u16.to_le_bytes());
+        w.extend_from_slice(b"data");
+        w.extend_from_slice(&data_len.to_le_bytes());
+        for s in samples {
+            w.extend_from_slice(&s.to_le_bytes());
+        }
+        w
+    }
+
+    // 一台卷积设备：复用 mix3 配方参数 + ir_asset 引用。
+    let hash = "aabbccdd"; // resolver 按字符串匹配即可（model 层才强校验 hash）
+    let mut dev = effect(&[
+        ("conv_dry", 1.0),
+        ("conv_wet", 0.2),
+        ("conv_ir_seed", 21.0),
+    ]);
+    dev.ir_asset = Some(hash.to_owned());
+
+    let wav = wav_ir(12_000, SR); // 0.25s
+    let resolver = |h: &str| (h == hash).then(|| wav.clone());
+
+    // 无 resolver：走合成 IR（0.1s ≈ 4800 帧 @48k）。
+    let plain = InsertProjection::from_devices(&[dev.clone()], SR, BPM);
+    assert_eq!(plain.convolution.len(), 1);
+    let plain_frames = plain.convolution[0].ir_frames();
+
+    // 有 resolver：走真实 IR（12000 帧），帧数不同 ⇒ 真实 IR 确实覆盖了合成 IR。
+    let real = InsertProjection::from_devices_with_ir(&[dev], SR, BPM, &resolver);
+    assert_eq!(real.convolution.len(), 1);
+    let real_frames = real.convolution[0].ir_frames();
+    assert_ne!(real_frames, plain_frames, "真实 IR 应覆盖合成 IR: real={real_frames} plain={plain_frames}");
+    assert!(real_frames >= 11_000, "真实 IR 应保留 WAV 长度(经裁剪/重采样): {real_frames}");
 }

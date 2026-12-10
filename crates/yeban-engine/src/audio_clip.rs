@@ -118,8 +118,14 @@ pub struct AudioClipSpan {
     pcm: Option<Arc<AudioPcm>>,
     /// T-FIX-374：本摆放的等功率淡入淡出窗口（绝对帧）。
     fade_window: Option<Arc<ClipFadeWindow>>,
-    /// 本 span 从素材的**第几帧**开始读（`#249` / `[ADR-0010 D4]`）。
+    /// 本 span 从素材的**第几帧**开始读（变换后坐标系；`#249` / `[ADR-0010 D4]`）。
     source_offset: u64,
+    /// 本 span 在**变换前原始素材**里的起点帧（区间变换裁剪用；`source_offset = scale_frames(source_start_raw, stretch)`）。
+    /// 恒等变换时等于 `source_offset`。
+    source_start_raw: u64,
+    /// 本 span 在已注入 PCM 内的读取起点帧（区间变换后为 `0`，恒等时为 `source_offset`）。
+    /// 与 `source_offset` 分离，使区间裁剪只改动读取口径、不动时间轴投影口径。
+    pcm_read_offset: u64,
     /// 本摆放所属音频片段的弹性参数（控制线程注入时按它选择已渲染 PCM）。
     transform: AudioClipTransform,
     /// 逐片段等功率声像（`-1.0` 全左 / `0.0` 居中 / `1.0` 全右）。
@@ -178,10 +184,22 @@ impl AudioClipSpan {
         self.send_gain
     }
 
-    /// 本 span 从素材的第几帧开始读（`#249`；未裁剪/旧工程为 `0`）。
+    /// 本 span 从素材的第几帧开始读（变换后坐标系；`#249`；未裁剪/旧工程为 `0`）。
     #[must_use]
     pub const fn source_offset(&self) -> u64 {
         self.source_offset
+    }
+
+    /// 本 span 在变换前原始素材里的起点帧（区间变换裁剪用）。
+    #[must_use]
+    pub const fn source_start_raw(&self) -> u64 {
+        self.source_start_raw
+    }
+
+    /// 本 span 在已注入 PCM 内的读取起点帧。
+    #[must_use]
+    pub const fn pcm_read_offset(&self) -> u64 {
+        self.pcm_read_offset
     }
 
     /// 已注入的 PCM（`None` ＝ 尚未注入）。
@@ -261,49 +279,89 @@ impl AudioClipSchedule {
         self.attach_pcm_transformed(asset, pcm).unwrap_or(0)
     }
 
-    /// 与 [`Self::attach_pcm`] 相同，但按每条 span 的 [`AudioClipTransform`]
+    /// 与 [`Self::attach_pcm`] 相同，但按每条 span 的 [`AudioClipTransform`]。
+    ///
+    /// **区间变换**（P0）：只对每条 span 实际引用的源区间
+    /// `[source_start_raw, source_start_raw + raw_len)` 做一次弹性变换，而不是对
+    /// 整段素材变换。这使「同一长素材被切成 N 段、每段不同 stretch」的开销从
+    /// `N × 整段` 降为 `Σ 各段`，从根本上避免长素材多片段时的内存/时间爆炸。
+    /// 变换结果从区间头开始读，故 `pcm_read_offset = 0`；`source_offset` 仍保留
+    /// 变换后时间轴口径，供投影/排序/外部读取使用。
     pub fn attach_pcm_transformed(
         &mut self,
         asset: &AssetHash,
         pcm: &Arc<AudioPcm>,
     ) -> Result<usize, AudioClipError> {
-        let mut cache: BTreeMap<(u32, u32, bool), Arc<AudioPcm>> = BTreeMap::new();
+        // 缓存 key 含源起点与源长度 ⇒ 区间不同也各算一次，但相同区间+变换共享。
+        // 同一 schedule 内共享；重复区间（如同一素材同一段被多轨引用）由各 schedule
+        // 各自命中一次，仍远优于整段变换。
+        let mut cache: BTreeMap<(u64, u64, u32, u32, bool), Arc<AudioPcm>> = BTreeMap::new();
+        let channels = usize::from(pcm.channels());
+        let pcm_frames = pcm.frames();
         let mut attached = 0usize;
         for span in &mut self.spans {
             if span.asset != *asset {
                 continue;
             }
             let transform = span.transform;
-            let selected = if transform.is_identity() {
-                Arc::clone(pcm)
+            if transform.is_identity() {
+                span.pcm = Some(Arc::clone(pcm));
+                span.pcm_read_offset = span.source_offset;
+                attached = attached.saturating_add(1);
+                continue;
+            }
+            // 变换后的播放帧数 = end - start；反推原始源帧数（向上取整，保证覆盖）。
+            let out_frames = span.end.saturating_sub(span.start);
+            let raw_len = if transform.stretch_ratio == 1.0 {
+                out_frames
             } else {
-                let key = (
-                    transform.stretch_ratio.to_bits(),
-                    transform.pitch_shift_cents.to_bits(),
-                    transform.reverse,
-                );
-                if let Some(cached) = cache.get(&key) {
-                    Arc::clone(cached)
+                let needed = (out_frames as f64 / f64::from(transform.stretch_ratio)).ceil();
+                if !needed.is_finite() || needed <= 0.0 {
+                    1
+                } else if needed >= pcm_frames as f64 {
+                    pcm_frames
                 } else {
-                    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm_ex(
-                        pcm.samples(),
-                        pcm.channels(),
-                        pcm.sample_rate(),
-                        transform.stretch_ratio,
-                        transform.pitch_shift_cents,
-                        transform.reverse,
-                    )
-                    .map_err(|error| AudioClipError::AudioTransform(error.to_string()))?;
-                    let transformed = Arc::new(AudioPcm::new(
-                        Arc::from(samples),
-                        pcm.channels(),
-                        pcm.sample_rate(),
-                    )?);
-                    cache.insert(key, Arc::clone(&transformed));
-                    transformed
+                    needed as u64
                 }
+            }
+            .max(1)
+            .min(pcm_frames.saturating_sub(span.source_start_raw).max(1));
+            let raw_start = span.source_start_raw.min(pcm_frames);
+            let key = (
+                raw_start,
+                raw_len,
+                transform.stretch_ratio.to_bits(),
+                transform.pitch_shift_cents.to_bits(),
+                transform.reverse,
+            );
+            let selected = if let Some(cached) = cache.get(&key) {
+                Arc::clone(cached)
+            } else {
+                let start_sample = (raw_start as usize).saturating_mul(channels);
+                let end_sample = (raw_start.saturating_add(raw_len) as usize)
+                    .min(pcm.samples().len())
+                    .max(start_sample);
+                let slice = &pcm.samples()[start_sample..end_sample];
+                let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm_ex(
+                    slice,
+                    pcm.channels(),
+                    pcm.sample_rate(),
+                    transform.stretch_ratio,
+                    transform.pitch_shift_cents,
+                    transform.reverse,
+                )
+                .map_err(|error| AudioClipError::AudioTransform(error.to_string()))?;
+                let transformed = Arc::new(AudioPcm::new(
+                    Arc::from(samples),
+                    pcm.channels(),
+                    pcm.sample_rate(),
+                )?);
+                cache.insert(key, Arc::clone(&transformed));
+                transformed
             };
+            // 区间变换后的 PCM 从区间头开始 → 读取偏移归零。
             span.pcm = Some(selected);
+            span.pcm_read_offset = 0;
             attached = attached.saturating_add(1);
         }
         self.stereo_spans = self
@@ -489,10 +547,10 @@ pub fn project_audio_clips_with_tempo(
                     ));
                     let gain = track_gain(*gain_db) * track_gain_scale;
                     let send_gain = track_gain(mix.send_db);
-                    let source_offset = scale_frames(
-                        base_source.saturating_add(seg_start.saturating_sub(placement_start)),
-                        transform.stretch_ratio,
-                    );
+                    let source_start_raw =
+                        base_source.saturating_add(seg_start.saturating_sub(placement_start));
+                    let source_offset =
+                        scale_frames(source_start_raw, transform.stretch_ratio);
                     spans.push(AudioClipSpan {
                         start: shift(mapped_start),
                         end: shift(mapped_end),
@@ -500,6 +558,8 @@ pub fn project_audio_clips_with_tempo(
                         asset: asset.clone(),
                         pcm: None,
                         source_offset,
+                        source_start_raw,
+                        pcm_read_offset: source_offset,
                         transform,
                         fade_window: fade_window.clone(),
                         pan: mix.pan,
@@ -538,10 +598,8 @@ pub fn project_audio_clips_with_tempo(
             let gain = track_gain(*gain_db) * track_gain_scale;
             let send_gain = track_gain(mix.send_db);
             let pan = mix.pan;
-            let source_start = scale_frames(
-                placement.source_start_samples.unwrap_or(0),
-                transform.stretch_ratio,
-            );
+            let source_start_raw = placement.source_start_samples.unwrap_or(0);
+            let source_start = scale_frames(source_start_raw, transform.stretch_ratio);
             let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
             let offset = i64::from(placement.offset_samples.unwrap_or(0));
             let shift = |frame: u64| -> u64 {
@@ -553,37 +611,42 @@ pub fn project_audio_clips_with_tempo(
                 )
                 .unwrap_or(0)
             };
-            let mut push =
-                |spans: &mut Vec<AudioClipSpan>, start: u64, end: u64, source_offset: u64| {
-                    if spans.len() >= MAX_AUDIO_SPANS_PER_TRACK {
-                        dropped_spans = dropped_spans.saturating_add(1);
-                        return;
-                    }
-                    spans.push(AudioClipSpan {
-                        start: shift(start),
-                        end: shift(end),
-                        gain,
-                        asset: asset.clone(),
-                        pcm: None,
-                        source_offset,
-                        transform,
-                        fade_window: fade_window.clone(),
-                        pan,
-                        send_gain,
-                    });
-                };
+            let mut push = |spans: &mut Vec<AudioClipSpan>,
+                            start: u64,
+                            end: u64,
+                            source_offset: u64,
+                            source_start_raw: u64| {
+                if spans.len() >= MAX_AUDIO_SPANS_PER_TRACK {
+                    dropped_spans = dropped_spans.saturating_add(1);
+                    return;
+                }
+                spans.push(AudioClipSpan {
+                    start: shift(start),
+                    end: shift(end),
+                    gain,
+                    asset: asset.clone(),
+                    pcm: None,
+                    source_offset,
+                    source_start_raw,
+                    pcm_read_offset: source_offset,
+                    transform,
+                    fade_window: fade_window.clone(),
+                    pan,
+                    send_gain,
+                });
+            };
             match placement.loop_repeat() {
-                None => push(&mut spans, start, end, source_start),
+                None => push(&mut spans, start, end, source_start, source_start_raw),
                 Some(repeat) => {
                     let region_start_tick = placement.start_tick.saturating_add(repeat.start_tick);
                     let region_end_tick = placement.start_tick.saturating_add(repeat.end_tick);
                     let Some(region_start) = timebase.sample_at(region_start_tick) else {
-                        push(&mut spans, start, end, source_start);
+                        push(&mut spans, start, end, source_start, source_start_raw);
                         placements = placements.saturating_add(1);
                         continue;
                     };
                     let Some(region_end) = timebase.sample_at(region_end_tick) else {
-                        push(&mut spans, start, end, source_start);
+                        push(&mut spans, start, end, source_start, source_start_raw);
                         placements = placements.saturating_add(1);
                         continue;
                     };
@@ -596,13 +659,15 @@ pub fn project_audio_clips_with_tempo(
                         )
                         .unwrap_or(end);
                     if period == 0 {
-                        push(&mut spans, start, end, source_start);
+                        push(&mut spans, start, end, source_start, source_start_raw);
                     } else {
                         if region_start > start {
-                            push(&mut spans, start, region_start, source_start);
+                            push(&mut spans, start, region_start, source_start, source_start_raw);
                         }
                         let source_offset =
                             source_start.saturating_add(region_start.saturating_sub(start));
+                        let raw_offset =
+                            source_start_raw.saturating_add(region_start.saturating_sub(start));
                         let mut iteration = 0u64;
                         loop {
                             let span_start =
@@ -611,7 +676,7 @@ pub fn project_audio_clips_with_tempo(
                                 break;
                             }
                             let span_end = span_start.saturating_add(period).min(base_end);
-                            push(&mut spans, span_start, span_end, source_offset);
+                            push(&mut spans, span_start, span_end, source_offset, raw_offset);
                             iteration = iteration.saturating_add(1);
                         }
                     }
@@ -685,7 +750,7 @@ pub fn mix_into(
         for frame in from..to {
             let asset_frame = frame
                 .saturating_sub(span.start)
-                .saturating_add(span.source_offset);
+                .saturating_add(span.pcm_read_offset);
             if asset_frame >= frames {
                 break;
             }
@@ -715,5 +780,127 @@ pub fn mix_into(
             left[offset] += left_value * pan_l + wet_l;
             right[offset] += right_value * pan_r + wet_r;
         }
+    }
+}
+
+#[cfg(test)]
+mod p0_interval_transform_tests {
+    use super::*;
+
+    fn pcm(n: usize) -> Arc<AudioPcm> {
+        let samples: Vec<f32> = (0..n).map(|i| (i as f32) / 100.0).collect();
+        Arc::new(AudioPcm::new(Arc::from(samples), 1, 48000).unwrap())
+    }
+
+    fn span(source_start_raw: u64, out_frames: u64, transform: AudioClipTransform) -> AudioClipSpan {
+        let source_offset = scale_frames(source_start_raw, transform.stretch_ratio);
+        AudioClipSpan {
+            start: 0,
+            end: out_frames,
+            gain: 1.0,
+            asset: AssetHash::of_bytes(b"p0-fixture"),
+            pcm: None,
+            source_offset,
+            source_start_raw,
+            pcm_read_offset: source_offset,
+            transform,
+            fade_window: None,
+            pan: 0.0,
+            send_gain: 0.0,
+        }
+    }
+
+    fn schedule(spans: Vec<AudioClipSpan>) -> AudioClipSchedule {
+        let placements = spans.len();
+        AudioClipSchedule {
+            spans,
+            placements,
+            dropped_spans: 0,
+            stereo_spans: 0,
+        }
+    }
+
+    #[test]
+    fn identity_uses_whole_pcm_and_keeps_offset() {
+        // 恒等变换：整段 PCM 直接用，读取偏移 = source_offset（旧行为不变）。
+        let asset = AssetHash::of_bytes(b"p0-fixture");
+        let p = pcm(1000);
+        let mut sch = schedule(vec![span(100, 200, AudioClipTransform::default())]);
+        let n = sch.attach_pcm_transformed(&asset, &p).unwrap();
+        assert_eq!(n, 1);
+        let s = &sch.spans()[0];
+        assert_eq!(s.pcm().unwrap().frames(), 1000, "恒等变换不裁剪");
+        assert_eq!(s.pcm_read_offset(), 100, "恒等读取偏移 = source_offset");
+    }
+
+    #[test]
+    fn stretched_span_only_transforms_its_own_region() {
+        // 两段引用同一长素材的不同区间 + 不同 stretch：各自只变换自己的源区间，
+        // 变换后 PCM 长度 ≈ 源区间长度 × stretch，且从区间头读（pcm_read_offset=0）。
+        let asset = AssetHash::of_bytes(b"p0-fixture");
+        let p = pcm(10_000); // 222s 级长素材的缩小版
+        let t1 = AudioClipTransform {
+            stretch_ratio: 2.0,
+            ..AudioClipTransform::default()
+        };
+        let t2 = AudioClipTransform {
+            stretch_ratio: 0.5,
+            ..AudioClipTransform::default()
+        };
+        // span1: 源 [0,100) ×2 → 200 帧；span2: 源 [5000,5100) ×0.5 → 50 帧
+        let mut sch = schedule(vec![span(0, 200, t1), span(5000, 50, t2)]);
+        let n = sch.attach_pcm_transformed(&asset, &p).unwrap();
+        assert_eq!(n, 2);
+        let s0 = &sch.spans()[0];
+        let s1 = &sch.spans()[1];
+        assert_eq!(s0.pcm_read_offset(), 0, "区间变换后从区间头读");
+        assert_eq!(s1.pcm_read_offset(), 0);
+        // 关键 P0：变换后的 PCM 是"区间"而非整段 → 帧数远小于原始 10000。
+        assert!(s0.pcm().unwrap().frames() <= 260, "span1 只变换约 100 帧源区间, 实际 {}", s0.pcm().unwrap().frames());
+        assert!(s1.pcm().unwrap().frames() <= 110, "span2 只变换约 100 帧源区间, 实际 {}", s1.pcm().unwrap().frames());
+        assert!(s0.pcm().unwrap().frames() < p.frames() / 10);
+    }
+
+    #[test]
+    fn identical_region_and_transform_share_cache() {
+        // 相同源区间 + 相同变换的两个 span 必须共享同一份变换 PCM（Arc 指针相同）。
+        let asset = AssetHash::of_bytes(b"p0-fixture");
+        let p = pcm(4000);
+        let t = AudioClipTransform {
+            stretch_ratio: 1.5,
+            ..AudioClipTransform::default()
+        };
+        let mut sch = schedule(vec![span(1000, 300, t), span(1000, 300, t)]);
+        sch.attach_pcm_transformed(&asset, &p).unwrap();
+        let a = sch.spans()[0].pcm().unwrap();
+        let b = sch.spans()[1].pcm().unwrap();
+        assert!(
+            std::ptr::eq(a.samples().as_ptr(), b.samples().as_ptr()),
+            "相同区间+变换应命中缓存共享同一份 PCM"
+        );
+    }
+
+    #[test]
+    fn distinct_offsets_do_not_share_cache() {
+        // 不同源起点的两个 span 即使变换相同也不得共享（否则会读错区间）。
+        let asset = AssetHash::of_bytes(b"p0-fixture");
+        let p = pcm(4000);
+        let t = AudioClipTransform {
+            stretch_ratio: 2.0,
+            ..AudioClipTransform::default()
+        };
+        let mut sch = schedule(vec![span(0, 200, t), span(1000, 200, t)]);
+        sch.attach_pcm_transformed(&asset, &p).unwrap();
+        let a = sch.spans()[0].pcm().unwrap();
+        let b = sch.spans()[1].pcm().unwrap();
+        assert!(
+            !std::ptr::eq(a.samples().as_ptr(), b.samples().as_ptr()),
+            "不同源区间必须各自变换"
+        );
+        // 区间内容应来自各自起点：两段的整体能量/内容显著不同（stretch 会插值首样本，
+        // 故不比较单点，而比较区间整体）。
+        let ea: f64 = a.samples().iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+        let eb: f64 = b.samples().iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+        assert!(ea > 0.0 && eb > ea * 3.0, "第二段（源值更大）能量应显著高于第一段: ea={ea} eb={eb}");
     }
 }

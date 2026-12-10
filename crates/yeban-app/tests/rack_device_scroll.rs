@@ -44,6 +44,7 @@ fn effect_device(id: &str, name: &str, param_name: &str, value: f32) -> DeviceDe
         }],
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 

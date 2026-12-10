@@ -282,6 +282,16 @@
         },
         {
           "required": [
+            "SetDeviceIrAsset"
+          ],
+          "properties": {
+            "SetDeviceIrAsset": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetDeviceName"
           ],
           "properties": {

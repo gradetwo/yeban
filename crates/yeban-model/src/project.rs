@@ -474,6 +474,13 @@ pub struct DeviceDefinition {
     /// 插件绑定（ADR-0069 D4；`None` = 无绑定，旧文档逐字可读）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<PluginBinding>,
+    /// 卷积混响设备引用的**真实 IR WAV 资产哈希**（P1 真实 IR）。
+    ///
+    /// `Some(hash)` 时，卷积设备从工程资产里读取该 WAV 并烘焙为 IR
+    /// （`bake_impulse_response` + `convolution_of_baked`），覆盖参数化的合成 IR；
+    /// `None`（缺省）时保持原有的 mix3 配方合成 IR，旧工程逐字兼容。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ir_asset: Option<String>,
 }
 
 impl Default for DeviceDefinition {
@@ -486,6 +493,7 @@ impl Default for DeviceDefinition {
             params: Vec::new(),
             latency_samples: 0,
             plugin: None,
+            ir_asset: None,
         }
     }
 }

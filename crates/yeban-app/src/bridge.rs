@@ -2980,6 +2980,7 @@ pub fn instrument_preset_ops(
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     };
     ops.push(Op::InsertDevice {
         track_id,
@@ -3666,6 +3667,7 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
         params,
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     })
 }
 
@@ -4168,6 +4170,7 @@ pub fn drum_gen_ops_for_role(
                                     .collect(),
                                 latency_samples: 0,
                                 plugin: None,
+                                ir_asset: None,
                             },
                         });
                     }
@@ -4266,6 +4269,7 @@ pub fn drum_gen_ops_for_role(
                             .collect(),
                         latency_samples: 0,
                         plugin: None,
+                        ir_asset: None,
                     },
                 });
                 let kit_param_names: Vec<String> =
@@ -4653,6 +4657,7 @@ fn drum_spec_device(spec: yeban_theory::DrumFxDeviceSpec) -> DeviceDefinition {
             .collect(),
         latency_samples: 0,
         plugin: None,
+        ir_asset: None,
     }
 }
 

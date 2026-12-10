@@ -999,6 +999,18 @@ pub const SET_CLIP_AUDIO_EXTRAS_FIELDS: [&str; 5] = [
     SET_CLIP_AUDIO_EXTRAS_SEND_FIELD,
 ];
 
+/// `ops[].kind` 的**设置卷积设备真实 IR 资产**形态名（写 [`Op::SetDeviceIrAsset`]）。
+pub const SET_DEVICE_IR_ASSET_KIND: &str = "setDeviceIrAsset";
+/// 真实 IR 形态的**资产哈希**字段（`ops[].irAsset`，字符串；`null` = 回退合成 IR）。
+pub const SET_DEVICE_IR_ASSET_FIELD: &str = "irAsset";
+/// 真实 IR 形态允许出现的**全部**键（复用 setDeviceName 的 track/device 字段）。
+pub const SET_DEVICE_IR_ASSET_FIELDS: [&str; 4] = [
+    "kind",
+    DEVICE_TRACK_FIELD,
+    DEVICE_ID_FIELD,
+    SET_DEVICE_IR_ASSET_FIELD,
+];
+
 /// `ops[].kind` 的**设置设备名**形态名（写 [`Op::SetDeviceName`]）。
 pub const SET_DEVICE_NAME_KIND: &str = "setDeviceName";
 
@@ -2094,6 +2106,15 @@ pub enum NoteOp {
         /// 修改后的混响送量 dB（缺省保留当前值）。
         new_send_db: Option<f32>,
     },
+    /// 设置卷积设备的真实 IR 资产哈希（[`Op::SetDeviceIrAsset`]）。
+    SetDeviceIrAsset {
+        /// 目标音轨（设备的容器）。
+        track_id: EntityId,
+        /// 目标设备身份。
+        device_id: EntityId,
+        /// 修改后的 IR 资产哈希（`None` = 回退合成 IR）。
+        new_ir_asset: Option<String>,
+    },
     /// 设置摆放**长度**（[`Op::SetClipPlacementDuration`]，寻址到一条音轨上的一个摆放）。
     SetClipPlacementDuration {
         /// 目标音轨（摆放的容器）。
@@ -2370,6 +2391,7 @@ impl NoteOp {
             Self::SetClipName { .. } => SET_CLIP_NAME_KIND,
             Self::SetClipGain { .. } => SET_CLIP_GAIN_KIND,
             Self::SetClipAudioExtras { .. } => SET_CLIP_AUDIO_EXTRAS_KIND,
+            Self::SetDeviceIrAsset { .. } => SET_DEVICE_IR_ASSET_KIND,
             Self::SetDeviceName { .. } => SET_DEVICE_NAME_KIND,
             Self::SetDeviceBypassed { .. } => SET_DEVICE_BYPASSED_KIND,
             Self::SetClipPlacementMuted { .. } => SET_CLIP_PLACEMENT_MUTED_KIND,
@@ -3458,6 +3480,28 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 new_reverse,
                 new_pan,
                 new_send_db,
+            })
+        }
+        SET_DEVICE_IR_ASSET_KIND => {
+            reject_unknown_keys(
+                object,
+                &SET_DEVICE_IR_ASSET_FIELDS,
+                SET_DEVICE_IR_ASSET_KIND,
+                "unknownSetDeviceIrAssetField",
+            )?;
+            let new_ir_asset = match object.get(SET_DEVICE_IR_ASSET_FIELD) {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::String(s)) => Some(s.clone()),
+                Some(v) => {
+                    return Err(Fault::invalid_param_msg(format!(
+                        "`{SET_DEVICE_IR_ASSET_FIELD}` 必须是字符串或 null, 实际收到 {v}"
+                    )));
+                }
+            };
+            Ok(NoteOp::SetDeviceIrAsset {
+                track_id: read_id(object, DEVICE_TRACK_FIELD)?,
+                device_id: read_id(object, DEVICE_ID_FIELD)?,
+                new_ir_asset,
             })
         }
         SET_TRACK_NAME_KIND => {
@@ -4663,6 +4707,7 @@ fn parse_device(
         params,
         latency_samples,
         plugin: None,
+        ir_asset: None,
     };
     reject_incomplete_drum_note_map(&device)?;
     Ok((device, derive_device_id))
@@ -7197,6 +7242,29 @@ fn compile_inner(
                     new_reverse: new_reverse.unwrap_or(*reverse),
                     new_pan: new_pan.unwrap_or(*pan),
                     new_send_db: new_send_db.unwrap_or(*send_db),
+                }
+            }
+            NoteOp::SetDeviceIrAsset {
+                track_id,
+                device_id,
+                new_ir_asset,
+            } => {
+                let track = project
+                    .tracks
+                    .get(track_id)
+                    .ok_or_else(|| Fault::invalid_param_msg(format!("音轨不存在: {track_id}")))?;
+                let device = track
+                    .devices
+                    .iter()
+                    .find(|d| d.id == *device_id)
+                    .ok_or_else(|| {
+                        Fault::invalid_param_msg(format!("设备不存在: {device_id}"))
+                    })?;
+                Op::SetDeviceIrAsset {
+                    track_id: *track_id,
+                    device_id: *device_id,
+                    old_ir_asset: device.ir_asset.clone(),
+                    new_ir_asset: new_ir_asset.clone(),
                 }
             }
             NoteOp::SetAuthor { new_author, .. } => Op::SetAuthor {
