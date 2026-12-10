@@ -330,6 +330,9 @@ fn run_gui(
     );
     host::prepare_startup_language(startup_lang);
 
+    // T-FIX-2016191：建窗前定渲染后端（软件 GL 上 GL 后端每帧重绘整窗，20 fps）。
+    yeban_app::render_backend::apply_at_startup();
+
     let ui = match host::build_main_window(&view, &scene) {
         Ok(ui) => {
             timing.borrow_mut().mark("window_build");

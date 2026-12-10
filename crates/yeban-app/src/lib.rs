@@ -157,6 +157,7 @@ pub mod record_landing;
 pub mod record_quality;
 pub mod record_wav;
 pub mod recovery;
+pub mod render_backend;
 pub mod render_core;
 pub mod sample_editor;
 pub mod samples;
