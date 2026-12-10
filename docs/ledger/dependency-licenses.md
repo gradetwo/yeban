@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `2f78f20d620f1a33`
+- `Cargo.lock` SHA-256（前 16 位）: `e36e502bd5f6e350`
 - 外部依赖包数: **744**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -595,7 +595,7 @@
 | `subtle` | `2.6.1` | `BSD-3-Clause` | 传递 | — |
 | `svgtypes` | `0.16.1` | `Apache-2.0 OR MIT` | 传递 | — |
 | `swash` | `0.2.10` | `Apache-2.0 OR MIT` | 传递 | — |
-| `symphonia` | `0.6.1` | `MPL-2.0` | 直接 | `yeban-decode` |
+| `symphonia` | `0.6.1` | `MPL-2.0` | 直接 | `yeban-decode`, `yeban-engine` |
 | `symphonia-bundle-flac` | `0.6.1` | `MPL-2.0` | 传递 | — |
 | `symphonia-codec-adpcm` | `0.6.1` | `MPL-2.0` | 传递 | — |
 | `symphonia-codec-pcm` | `0.6.1` | `MPL-2.0` | 传递 | — |
