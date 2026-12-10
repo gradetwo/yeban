@@ -80,6 +80,12 @@ pub enum SavePathError {
         /// 实际字符数。
         chars: usize,
     },
+    /// Windows 传统保存对话框/路径总长度已到 `MAX_PATH` 边界；对话框可能
+    /// 已经把用户输入的文件名截短，必须拒绝写盘而不是保存一个改名文件。
+    PathTooLong {
+        /// 实际字符数。
+        chars: usize,
+    },
 }
 
 impl fmt::Display for SavePathError {
@@ -122,6 +128,14 @@ impl fmt::Display for SavePathError {
             Self::TooLong { name, chars } => write!(
                 f,
                 "文件名 `{name}` 过长（{chars} 个字符，上限 255）。请缩短文件名后再试。"
+            ),
+            Self::PathTooLong { chars } => write!(
+                f,
+                "{}",
+                crate::trf!(
+                    "保存路径总长度 {} 个字符，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。",
+                    chars
+                )
             ),
         }
     }
@@ -200,6 +214,7 @@ fn finish_parts(
         return Err(SavePathError::MissingFileName(input.to_owned()));
     }
     validate_file_name(file_name)?;
+    validate_total_path_length(&normalized)?;
 
     let directory = match prefix {
         p if p.ends_with(":\\") => {
@@ -243,6 +258,19 @@ fn finish_parts(
 
 fn non_empty_parts(input: &str) -> Vec<&str> {
     input.split('\\').filter(|part| !part.is_empty()).collect()
+}
+
+/// Windows 传统路径总长度门禁（T-FIX-2016205）。
+///
+/// 公共保存对话框返回的路径如果已经到 `MAX_PATH`，有可能它已经把用户输入
+/// 的尾部截掉；此时不能拿返回值继续写盘。已显式带 `\\?\` 的扩展长度路径
+/// 不受此限。
+fn validate_total_path_length(normalized: &str) -> Result<(), SavePathError> {
+    let chars = normalized.chars().count();
+    if chars >= crate::path_normalize::LEGACY_MAX_PATH && !normalized.starts_with(r"\\?\") {
+        return Err(SavePathError::PathTooLong { chars });
+    }
+    Ok(())
 }
 
 /// 保留开头的 UNC `\\`，其余连续分隔符压成一个。

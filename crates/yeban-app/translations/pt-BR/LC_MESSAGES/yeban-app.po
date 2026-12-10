@@ -4719,3 +4719,21 @@ msgstr "Salvar como cancelado: nenhum local de salvamento foi escolhido; o proje
 
 msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
 msgstr "Falha em Salvar como: nenhum diálogo de arquivo disponível neste ambiente; o projeto não foi salvo no disco"
+
+msgid "`{}` 没有文件名，无法规范化路径"
+msgstr "`{}` não tem nome de arquivo; o caminho não pode ser normalizado"
+
+msgid "路径 `{}` 不存在或父目录不可用；请重新选择已有目录"
+msgstr "O caminho `{}` não existe ou sua pasta pai está indisponível; escolha novamente uma pasta existente"
+
+msgid "规范化路径 `{}` 失败: {}"
+msgstr "Falha ao normalizar o caminho `{}`: {}"
+
+msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
+msgstr "O destino de salvamento `{}` não pode ser resolvido para seu nome longo do Windows ⇒ escrita recusada (para evitar renomear um nome de arquivo longo para um nome curto 8.3): {}"
+
+msgid "保存路径总长度 {} 个字符，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "O caminho de salvamento tem {} caracteres e atinge o limite clássico de caminhos do Windows de 260. A caixa de diálogo de salvamento pode ter truncado o nome do arquivo; nada foi escrito. Encurte a pasta ou o nome do arquivo e tente novamente."
+
+msgid "保存落点不可用：{}"
+msgstr "Destino de salvamento indisponível: {}"

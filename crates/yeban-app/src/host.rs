@@ -16743,6 +16743,24 @@ fn refuse_save_while_recording(ui: &MainWindow) -> bool {
     true
 }
 
+/// T-FIX-2016205：保存对话框返回后，先还原 8.3 短名/补长名前缀，再进入覆盖
+/// 判断与后台写盘。失败必须当场响亮报出，不能带着短名继续写。
+fn normalize_save_target_with_notice(
+    ui: &MainWindow,
+    path: std::path::PathBuf,
+) -> Option<std::path::PathBuf> {
+    match crate::path_normalize::normalize_save_target(&path) {
+        Ok(path) => Some(path),
+        Err(error) => {
+            let message = crate::trf!("保存落点不可用：{}", error);
+            ui.set_save_status(message.as_str().into());
+            ui.set_save_succeeded(false);
+            report_notice(ui, &message, true);
+            None
+        }
+    }
+}
+
 /// 另存为 / 未命名工程保存的**默认文件名**：取工程标题，清洗成跨平台可用的文件名。
 #[must_use]
 pub fn default_project_file_name(title: &str) -> String {
@@ -16918,6 +16936,10 @@ pub fn wire_save_with_engine(
                 match picked {
                     Some(path) => {
                         let path = crate::file_picker::with_default_extension(path, "yeban");
+                        let Some(path) = normalize_save_target_with_notice(&ui, path) else {
+                            finish_save_entry(&ui, SaveEntrySignal::Failed);
+                            return;
+                        };
                         if port.target.as_deref() != Some(path.as_path())
                             && path.exists()
                             && !picker.confirm_overwrite(&path)
@@ -17197,6 +17219,9 @@ pub fn wire_save_with_engine(
             return;
         };
         let path = crate::file_picker::with_default_extension(path, "yeban");
+        let Some(path) = normalize_save_target_with_notice(&ui, path) else {
+            return;
+        };
         if current_target.as_deref() != Some(path.as_path())
             && path.exists()
             && !picker_save_as.confirm_overwrite(&path)
@@ -19106,6 +19131,17 @@ fn begin_open_project(
     );
     let Some(path) = picked else {
         return;
+    };
+    let path = match crate::path_normalize::normalize_picked_path(&path) {
+        Ok(path) => path,
+        Err(error) => {
+            let receipt = module_receipt(
+                "open-project",
+                &module_error_fields("path", &error.to_string()),
+            );
+            finish_module_receipt(ui, &receipt, false, "open-project", started);
+            return;
+        }
     };
     if open_state.is_in_flight() {
         let receipt = module_receipt(
@@ -23076,7 +23112,6 @@ pub fn ensure_default_parent_dir(target: &std::path::Path) {
 /// ⭐ T-FIX-919：把 Windows `canonicalize` 产生的扩展长度前缀从**用户可见路径**
 #[must_use]
 pub fn user_visible_path(path: &std::path::Path) -> std::path::PathBuf {
-    const MAX_PATH_CHARS: usize = 260;
     let text = path.to_string_lossy();
     let stripped = if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
         (!rest.is_empty()).then(|| format!(r"\\{rest}"))
@@ -23091,7 +23126,7 @@ pub fn user_visible_path(path: &std::path::Path) -> std::path::PathBuf {
         None
     };
     match stripped {
-        Some(visible) if visible.chars().count() < MAX_PATH_CHARS => {
+        Some(visible) if visible.chars().count() < crate::path_normalize::LEGACY_MAX_PATH => {
             std::path::PathBuf::from(visible)
         }
         _ => path.to_path_buf(),

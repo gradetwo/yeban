@@ -4719,3 +4719,21 @@ msgstr "Speichern unter abgebrochen: Kein Speicherort ausgewählt; das Projekt w
 
 msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
 msgstr "Speichern unter fehlgeschlagen: In dieser Umgebung ist kein Dateidialog verfügbar; das Projekt wurde nicht auf der Festplatte gespeichert"
+
+msgid "`{}` 没有文件名，无法规范化路径"
+msgstr "`{}` hat keinen Dateinamen; der Pfad kann nicht normalisiert werden"
+
+msgid "路径 `{}` 不存在或父目录不可用；请重新选择已有目录"
+msgstr "Pfad `{}` existiert nicht oder sein übergeordneter Ordner ist nicht verfügbar; bitte wählen Sie erneut einen vorhandenen Ordner"
+
+msgid "规范化路径 `{}` 失败: {}"
+msgstr "Pfad `{}` konnte nicht normalisiert werden: {}"
+
+msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
+msgstr "Speicherziel `{}` kann nicht in seinen Windows-Langnamen aufgelöst werden ⇒ Schreiben verweigert (um zu vermeiden, dass ein langer Dateiname in einen 8.3-Kurznamen umbenannt wird): {}"
+
+msgid "保存路径总长度 {} 个字符，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "Der Speicherpfad ist {} Zeichen lang und erreicht die klassische Windows-Pfadgrenze von 260. Der Speicherdialog hat den Dateinamen möglicherweise gekürzt; es wurde nichts geschrieben. Kürzen Sie Ordner oder Dateiname und versuchen Sie es erneut."
+
+msgid "保存落点不可用：{}"
+msgstr "Speicherziel nicht verfügbar: {}"

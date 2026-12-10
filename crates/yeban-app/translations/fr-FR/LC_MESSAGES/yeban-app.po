@@ -4719,3 +4719,21 @@ msgstr "Enregistrer sous annulé : aucun emplacement de sauvegarde choisi ; le p
 
 msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
 msgstr "Échec de Enregistrer sous : aucun dialogue de fichier disponible dans cet environnement ; le projet n'a pas été enregistré sur le disque"
+
+msgid "`{}` 没有文件名，无法规范化路径"
+msgstr "`{}` n'a pas de nom de fichier ; le chemin ne peut pas être normalisé"
+
+msgid "路径 `{}` 不存在或父目录不可用；请重新选择已有目录"
+msgstr "Le chemin `{}` n'existe pas ou son dossier parent est indisponible ; veuillez choisir à nouveau un dossier existant"
+
+msgid "规范化路径 `{}` 失败: {}"
+msgstr "Échec de la normalisation du chemin `{}` : {}"
+
+msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
+msgstr "La cible d'enregistrement `{}` ne peut pas être résolue en son nom long Windows ⇒ écriture refusée (pour éviter de renommer un nom de fichier long en nom court 8.3) : {}"
+
+msgid "保存路径总长度 {} 个字符，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "Le chemin d'enregistrement compte {} caractères et atteint la limite classique des chemins Windows de 260. La boîte de dialogue d'enregistrement a peut-être tronqué le nom de fichier ; rien n'a été écrit. Raccourcissez le dossier ou le nom de fichier, puis réessayez."
+
+msgid "保存落点不可用：{}"
+msgstr "Destination d'enregistrement indisponible : {}"

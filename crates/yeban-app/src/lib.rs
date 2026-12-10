@@ -144,6 +144,7 @@ pub mod missing_sounds;
 pub mod open;
 #[cfg(feature = "in-process-mcp")]
 pub mod otcp_gui;
+pub mod path_normalize;
 #[cfg(feature = "in-process-mcp")]
 pub mod phase_align_gui;
 pub mod plugin_live;

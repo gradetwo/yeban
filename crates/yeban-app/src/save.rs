@@ -143,6 +143,13 @@ pub enum SaveError {
         /// 缺失的资产哈希（去重升序；装在 `Box` 里控制错误值尺寸，
         missing: Box<BTreeSet<AssetHash>>,
     },
+    /// 目标路径无法规范化成 Windows 长名（T-FIX-2016205）；绝不拿 8.3 别名写盘。
+    Path {
+        /// 调用方给的原始路径。
+        path: PathBuf,
+        /// 规范化失败原因（装箱避免撑大 `SaveError`/CLI 错误枚举）。
+        source: Box<crate::path_normalize::PathNormalizeError>,
+    },
 }
 
 /// [`SaveError::Locked`] 的诊断载荷（谁占着、占用的是哪个锁文件）。
@@ -172,7 +179,8 @@ impl SaveError {
             | Self::Locked(_)
             | Self::LockUnsupported { .. }
             | Self::RequiresArchive { .. }
-            | Self::MissingAsset { .. } => None,
+            | Self::MissingAsset { .. }
+            | Self::Path { .. } => None,
         }
     }
 }
@@ -225,6 +233,15 @@ impl core::fmt::Display for SaveError {
                 missing.len(),
                 missing
             ),
+            Self::Path { path, source } => write!(
+                formatter,
+                "{}",
+                crate::trf!(
+                    "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}",
+                    path.display(),
+                    source
+                )
+            ),
         }
     }
 }
@@ -234,6 +251,7 @@ impl core::error::Error for SaveError {
         match self {
             Self::Container(error) => Some(error),
             Self::Io { source, .. } => Some(source),
+            Self::Path { source, .. } => Some(source.as_ref()),
             Self::NoFileName { .. }
             | Self::TargetExists { .. }
             | Self::Locked(_)
@@ -490,7 +508,13 @@ pub fn write_file_atomically(
     bytes: &[u8],
     path: impl AsRef<Path>,
 ) -> Result<SaveReport, SaveError> {
-    let path = path.as_ref().to_path_buf();
+    let raw_path = path.as_ref().to_path_buf();
+    let path = crate::path_normalize::normalize_save_target(&raw_path).map_err(|source| {
+        SaveError::Path {
+            path: raw_path.clone(),
+            source: Box::new(source),
+        }
+    })?;
     let file_name = file_name_of(&path)?;
 
     let temp_name = format!(
