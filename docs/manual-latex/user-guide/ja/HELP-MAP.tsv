@@ -14,7 +14,7 @@ chapter	section	anchor
 02	プロジェクトファイルとアセットプール	project-container-assets
 02	テンプレートから新規作成	project-template-new
 02	テンプレートとして保存	project-template-save
-02	最近開いたプロジェクトと復元	project-recent-recovery
+02	最近開いた項目と復元	project-recent-recovery
 02	プロジェクト設定	project-settings
 02	取り消し＝バージョン管理：タイムマシン	project-undo-tree
 03	トラック種別／トラックヘッダー	tracks-types-header

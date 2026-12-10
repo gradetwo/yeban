@@ -23,7 +23,7 @@ chapter	section	anchor
 03	Fusionar y editar con multiselección	clips-merge-multiselect
 03	Parámetros de clip / matriz de lanzamiento	clips-launch-matrix
 03	Arrastre entre pistas y cambio de pista	clips-cross-track
-03	Plugins y ARA: escanear, cargar, vincular	plugins-ara-panel
+03	Plug-in y ARA: escanear, cargar, vincular	plugins-ara-panel
 03	SFZ y biblioteca de samples	sfz-sample-library
 04	Abrir el rollo / dos dimensiones	roll-open-view
 04	Zoom y desplazamiento	roll-zoom-framing

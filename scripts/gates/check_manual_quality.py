@@ -341,6 +341,189 @@ def check_user_guide_names(root: Path) -> list[str]:
     return failures
 
 
+OUTLINE_LANGS = ("zh", "en")
+INDEX_MARKER = "INDEX-EMPTY-INTENTIONAL"
+SECTION_TITLE_RE = re.compile(r"(?<!\\)\\section\{([^{}]*)\}")
+CHAPTER_TITLE_RE = re.compile(r"(?<!\\)\\chapter\{([^{}]*)\}")
+HELP_ROW_RE = re.compile(r"^([^\n&]*?)&\s*\\texttt\{([a-z0-9-]+)\}\s*\\\\", re.MULTILINE)
+INDEXED_RE = re.compile(r"(?<!\\)\\index\{")
+
+
+def _titles(text: str, pattern: re.Pattern[str]) -> list[str]:
+    """Section/chapter titles with collapsed whitespace, in document order."""
+    return [" ".join(t.split()) for t in pattern.findall(text)]
+
+
+def _help_map_rows(
+    path: Path, failures: list[str] | None = None, label: str = ""
+) -> list[tuple[str, str, str]]:
+    rows: list[tuple[str, str, str]] = []
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.split("\t")[0].strip() == "chapter":
+            continue
+        cells = line.split("\t")
+        if len(cells) == 3 and cells[0].strip().isdigit():
+            rows.append((cells[0].strip(), cells[1].strip(), cells[2].strip()))
+        elif failures is not None:
+            failures.append(f"{label or path.name}:{lineno}: malformed HELP-MAP row {line!r}")
+    return rows
+
+
+def check_user_guide_outlines(root: Path) -> list[str]:
+    """zh/en outline.tex must list their own chapters section by section (裁决 3377 F-06)."""
+    guide = root / "user-guide"
+    failures: list[str] = []
+    for lang in OUTLINE_LANGS:
+        outline = guide / lang / "outline.tex"
+        chapters = sorted((guide / lang / "chapters").glob("ch*.tex"))
+        if not outline.is_file() or not chapters:
+            failures.append(f"{lang}: outline.tex or chapters missing under {guide / lang}")
+            continue
+        blocks = re.split(r"(?<!\\)\\chapter\{", outline.read_text(encoding="utf-8"))[1:]
+        if len(blocks) != len(chapters):
+            failures.append(
+                f"{lang}: outline.tex has {len(blocks)} chapters, chapters/ has {len(chapters)}"
+            )
+        for block, chapter in zip(blocks, chapters):
+            body = chapter.read_text(encoding="utf-8")
+            outline_title = " ".join(block.split("}", 1)[0].split())
+            body_chapter = _titles(body, CHAPTER_TITLE_RE)
+            if body_chapter and outline_title != body_chapter[0]:
+                failures.append(
+                    f"{lang}/{chapter.name}: outline chapter {outline_title!r} "
+                    f"!= chapter heading {body_chapter[0]!r}"
+                )
+            outline_sections = _titles(block, SECTION_TITLE_RE)
+            body_sections = _titles(body, SECTION_TITLE_RE)
+            for title in body_sections:
+                if title not in outline_sections:
+                    failures.append(
+                        f"{lang}/{chapter.name}: outline misses section {title!r}"
+                    )
+            for title in outline_sections:
+                if title not in body_sections:
+                    failures.append(
+                        f"{lang}/{chapter.name}: outline lists section {title!r} "
+                        "that the chapter does not have"
+                    )
+            if (
+                outline_sections != body_sections
+                and not set(body_sections) - set(outline_sections)
+                and not set(outline_sections) - set(body_sections)
+            ):
+                failures.append(
+                    f"{lang}/{chapter.name}: outline section order differs from the chapter"
+                )
+    return failures
+
+
+def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
+    """Chapter-end help tables, per-language HELP-MAP.tsv and the root table must agree.
+
+    The root table is the chapter/anchor registry; a chapter table may not invent,
+    drop, duplicate or mis-target an anchor, and a localized table may not relabel
+    a row away from the label its chapter prints (裁决 3377 F-06/F-07).
+    """
+    guide = root / "user-guide"
+    failures: list[str] = []
+    root_rows = _help_map_rows(guide / "HELP-MAP.tsv", failures, "HELP-MAP.tsv")
+    registry: dict[str, list[str]] = {}
+    root_labels: dict[tuple[str, str], str] = {}
+    for chapter, label, anchor in root_rows:
+        registry.setdefault(chapter, []).append(anchor)
+        if (chapter, anchor) in root_labels:
+            failures.append(f"HELP-MAP.tsv: duplicate anchor {anchor!r} in chapter {chapter}")
+        root_labels[(chapter, anchor)] = label
+    for chapter, anchors in registry.items():
+        if len(set(anchors)) != len(anchors):
+            failures.append(f"HELP-MAP.tsv: chapter {chapter} repeats an anchor")
+
+    for lang in LANGUAGES:
+        chapter_dir = guide / lang / "chapters"
+        chapters = sorted(chapter_dir.glob("ch*.tex"))
+        if not chapters:
+            failures.append(f"{lang}/chapters: no chapter files under {chapter_dir}")
+            continue
+        table_labels: dict[tuple[str, str], str] = {}
+        for chapter in chapters:
+            number = chapter.name[2:4]
+            expected = registry.get(number, [])
+            rows = HELP_ROW_RE.findall(chapter.read_text(encoding="utf-8"))
+            anchors = [anchor for _, anchor in rows]
+            seen: set[str] = set()
+            for label, anchor in rows:
+                clean = " ".join(label.strip().rstrip("\\").split())
+                if anchor in seen:
+                    failures.append(
+                        f"{lang}/{chapter.name}: help table repeats anchor {anchor!r}"
+                    )
+                seen.add(anchor)
+                if anchor not in expected:
+                    failures.append(
+                        f"{lang}/{chapter.name}: anchor {anchor!r} is not registered "
+                        f"for chapter {number} in HELP-MAP.tsv"
+                    )
+                table_labels[(number, anchor)] = clean
+            missing = [a for a in expected if a not in seen]
+            if missing:
+                failures.append(
+                    f"{lang}/{chapter.name}: help table misses {missing} from chapter {number}"
+                )
+        localized = guide / lang / "HELP-MAP.tsv"
+        if not localized.is_file():
+            if lang != "zh":
+                failures.append(f"{lang}/HELP-MAP.tsv: localized help map missing")
+            continue
+        for chapter, label, anchor in _help_map_rows(
+            localized, failures, f"{lang}/HELP-MAP.tsv"
+        ):
+            if (chapter, anchor) not in root_labels:
+                failures.append(
+                    f"{lang}/HELP-MAP.tsv: {anchor!r} is not a root row of chapter {chapter}"
+                )
+                continue
+            printed = table_labels.get((chapter, anchor))
+            if printed is not None and printed != label:
+                failures.append(
+                    f"{lang}/HELP-MAP.tsv: {anchor!r} is {label!r}, "
+                    f"chapter {chapter} prints {printed!r}"
+                )
+    return failures
+
+
+def check_user_guide_index_intent(root: Path) -> list[str]:
+    """A volume must ship a real index or state loudly that the index is empty (裁决 3377 F-07)."""
+    guide = root / "user-guide"
+    failures: list[str] = []
+    for lang in LANGUAGES:
+        main_tex = guide / lang / "main.tex"
+        if not main_tex.is_file():
+            failures.append(f"{lang}/main.tex: missing")
+            continue
+        text = main_tex.read_text(encoding="utf-8")
+        chapters = "\n".join(
+            p.read_text(encoding="utf-8") for p in (guide / lang / "chapters").glob("ch*.tex")
+        )
+        has_marks = bool(INDEXED_RE.search(chapters))
+        has_makeindex = any(
+            "\\makeindex" in line.split("%", 1)[0] for line in text.splitlines()
+        )
+        has_printindex = any(
+            line.strip() == "\\printindex" for line in text.splitlines()
+        )
+        documented = INDEX_MARKER in text
+        if has_marks and has_makeindex and has_printindex:
+            continue
+        if documented and not has_printindex:
+            continue
+        failures.append(
+            f"{lang}/main.tex: index marks={has_marks}, makeindex={has_makeindex}, "
+            f"printindex={has_printindex}, documented={documented}; "
+            "ship a working index or keep the INDEX-EMPTY-INTENTIONAL note and drop the empty page"
+        )
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Yeban LaTeX manual quality gates.")
     parser.add_argument("--root", default="docs/manual-latex", help="Manual LaTeX root")
@@ -411,6 +594,19 @@ def main() -> int:
     name_failures = check_user_guide_names(root)
     print(f"[names] failures={len(name_failures)}")
     failures.extend(name_failures)
+
+    # 3c. Outline and help-topic cross references (T-FIX-2016329, 裁决 3377 F-06/F-07)
+    outline_failures = check_user_guide_outlines(root)
+    print(f"[outline] failures={len(outline_failures)}")
+    failures.extend(outline_failures)
+
+    crossref_failures = check_user_guide_help_map_crossrefs(root)
+    print(f"[help-map] cross-reference failures={len(crossref_failures)}")
+    failures.extend(crossref_failures)
+
+    index_failures = check_user_guide_index_intent(root)
+    print(f"[index] failures={len(index_failures)}")
+    failures.extend(index_failures)
 
     # 4. User-guide epigraph coverage
     citation_failures = check_user_guide_epigraphs(root)

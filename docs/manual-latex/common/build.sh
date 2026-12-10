@@ -24,7 +24,7 @@ fi
 cd "$DIR"
 export TEXINPUTS="../../common:${TEXINPUTS:-}"
 xelatex -interaction=nonstopmode -halt-on-error main.tex
-makeindex main.idx || true
+if [ -f main.idx ]; then makeindex main.idx || true; fi
 xelatex -interaction=nonstopmode -halt-on-error main.tex
 xelatex -interaction=nonstopmode -halt-on-error main.tex
 

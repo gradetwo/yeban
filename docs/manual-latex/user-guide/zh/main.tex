@@ -20,5 +20,8 @@
 \input{chapters/ch11-troubleshooting}
 \input{glossary}
 
-\printindex
+% 索引（有意为空）：本卷正文尚未插入 \index{} 条目，故不调用 \makeindex、不输出空白索引页；
+% 需要索引时，在正文加 \index{...}，并把这里换回 makeindex/printindex 组合。
+% INDEX-EMPTY-INTENTIONAL: no \index{} entries in this volume yet — see docs/manual-latex/README.md.
+
 \end{document}

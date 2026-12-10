@@ -76,7 +76,7 @@ On the desktop interface an illegal or missing value always falls back to the br
 
 To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}.
 
-\subsection{Track Grouping and Folding}
+\section{Track Grouping and Folding}
 
 Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation is a \textbf{display parent-child relation} only: it exists for tree folding in the interface and changes no audio signal — mute, solo, volume, routing and clips are all unaffected by it (\texttt{crates/yeban-model/src/project.rs}). ``Unaffected'' describes the parent-child relation itself, though: the folder-level \textbf{M} and \textbf{S} buttons in the track header are a different thing, and clicking one writes the target value to the folder and to every descendant track in the same undo batch, so a lit M on the parent silences the whole group (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}).
 

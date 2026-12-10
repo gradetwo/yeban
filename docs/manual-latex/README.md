@@ -27,5 +27,13 @@ Volumes: `user-guide`, `instruments`, `music-theory`, `arrangement`,
   help system.
 - Product claims must match the live tip. Unimplemented features are
   omitted or marked as not yet available.
+- Index: no volume carries `\index{}` marks yet, so no `main.tex` calls
+  `\makeindex`; the empty `\printindex` page was dropped and the decision is
+  recorded in each `main.tex` by the `INDEX-EMPTY-INTENTIONAL` comment. Add
+  marks, then restore the `makeindex`/`printindex` pair and delete the comment
+  (gated by `scripts/gates/check_manual_quality.py`).
+- `zh/outline.tex` and `en/outline.tex` are the full-book outlines: they must
+  list every numbered section of their own chapters, with the same titles in
+  the same order (gated as well).
 - Writers deliver source only; management compiles PDFs on a TeX
   machine and reports missing packages instead of forking the style.
