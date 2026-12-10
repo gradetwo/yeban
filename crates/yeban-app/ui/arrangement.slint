@@ -2647,9 +2647,16 @@ export component ArrangementViewport inherits Rectangle {
                                                     if self.covered-point-drag {
                                                         let covered_x = blk-vis-x + self.mouse-x;
                                                         let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
-                                                        // 与泳道手势区同理：Ctrl/Cmd+单击点住既有点且未拖动
-                                                        //（4px 内）时切换曲线（T-FIX-2015935）；拖动时仍是拖点。
-                                                        if (event.modifiers.control || event.modifiers.meta)
+                                                        // 与泳道手势区同理：Alt+单击点住既有点且未拖动
+                                                        //（4px 内）时删除该点（T-FIX-2016160）；此前覆盖区
+                                                        //的 Alt+单击只走拖点释放，点删不掉。Ctrl/Cmd+单击
+                                                        //点住既有点且未拖动时切换曲线（T-FIX-2015935）；
+                                                        //拖动时仍是拖点。
+                                                        if event.modifiers.alt
+                                                            && Math.abs(covered_x - self.covered-grab-x) <= 4px
+                                                            && Math.abs(covered_y - self.covered-grab-y) <= 4px {
+                                                            root.automation-lane-delete(covered_x, covered_y);
+                                                        } else if (event.modifiers.control || event.modifiers.meta)
                                                             && Math.abs(covered_x - self.covered-grab-x) <= 4px
                                                             && Math.abs(covered_y - self.covered-grab-y) <= 4px {
                                                             root.automation-lane-cycle-curve(covered_x, covered_y);
