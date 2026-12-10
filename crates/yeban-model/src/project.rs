@@ -910,7 +910,10 @@ pub enum ClipContent {
         pan: f32,
         /// 逐片段混响送量（dB；`-60.0` 及以下 = 不送，越过片段进入轨道效果链）。
         /// 默认 `-60.0`（不送）。
-        #[serde(default = "default_audio_send_db", skip_serializing_if = "is_muted_send")]
+        #[serde(
+            default = "default_audio_send_db",
+            skip_serializing_if = "is_muted_send"
+        )]
         send_db: f32,
     },
 }
@@ -1070,10 +1073,7 @@ impl ClipContent {
                     ));
                 }
                 if !pan.is_finite() || pan.abs() > 1.0 {
-                    return Err(ModelError::non_finite(
-                        "clip.audio.pan",
-                        f64::from(*pan),
-                    ));
+                    return Err(ModelError::non_finite("clip.audio.pan", f64::from(*pan)));
                 }
                 if !send_db.is_finite() || *send_db > 24.0 {
                     return Err(ModelError::non_finite(

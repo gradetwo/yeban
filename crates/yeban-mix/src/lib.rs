@@ -186,7 +186,8 @@ pub fn synthesise_impulse_response_mix3(
         Biquad::lowpass(sample_rate as f32, lowpass_hz.clamp(10.0, nyquist * 0.98)).apply(&mut ir);
     }
     if highpass_hz > 0.0 && highpass_hz.is_finite() {
-        Biquad::highpass(sample_rate as f32, highpass_hz.clamp(10.0, nyquist * 0.98)).apply(&mut ir);
+        Biquad::highpass(sample_rate as f32, highpass_hz.clamp(10.0, nyquist * 0.98))
+            .apply(&mut ir);
     }
     // 前置静音（预延迟）：把尾部挤掉同等帧数，保持总长 frames 不变。
     let pre = if predelay_s > 0.0 && predelay_s.is_finite() {
@@ -198,7 +199,9 @@ pub fn synthesise_impulse_response_mix3(
         ir.rotate_right(pre);
     }
     // L2 能量归一化（Σ ir² = 1）；全零时原样返回（静音 IR，卷积系数会拒绝）。
-    let energy: f64 = ir.iter().fold(0.0f64, |acc, value| acc + f64::from(*value) * f64::from(*value));
+    let energy: f64 = ir.iter().fold(0.0f64, |acc, value| {
+        acc + f64::from(*value) * f64::from(*value)
+    });
     if energy > 0.0 && energy.is_finite() {
         let inv = (1.0 / energy.sqrt()) as f32;
         for value in &mut ir {
@@ -404,6 +407,8 @@ impl InsertProjection {
 }
 
 /// 布尔参数取值口径：非零即真（与两侧历史 `flag` 同式）。
+pub type ConvolutionParamsTuple = (ConvolutionReverbParams, f32, u32, bool, f32, f32, f32, f32);
+
 fn flag(value: f32) -> bool {
     value != 0.0
 }
@@ -680,9 +685,7 @@ pub fn tape_of(device: &DeviceDefinition) -> Option<TapeParams> {
 /// 元组字段：`(标量参数, IR 衰减秒, IR 种子, 立体声开关, IR 长度秒, 低通 Hz, 高通 Hz, 预延迟秒)`。
 /// 后四项是 mix3 人声空间配方；缺省（`len_s <= 0`）表示走旧版合成，保持历史工程不变。
 #[must_use]
-pub fn convolution_projection(
-    device: &DeviceDefinition,
-) -> Option<(ConvolutionReverbParams, f32, u32, bool, f32, f32, f32, f32)> {
+pub fn convolution_projection(device: &DeviceDefinition) -> Option<ConvolutionParamsTuple> {
     let mut params = ConvolutionReverbParams::default();
     let mut decay_s = CONV_IR_DEFAULT_DECAY_S;
     let mut seed = CONV_IR_DEFAULT_SEED as u32;
@@ -733,7 +736,16 @@ pub fn convolution_projection(
         }
     }
     if seen {
-        Some((params, decay_s, seed, stereo, len_s, lowpass_hz, highpass_hz, predelay_s))
+        Some((
+            params,
+            decay_s,
+            seed,
+            stereo,
+            len_s,
+            lowpass_hz,
+            highpass_hz,
+            predelay_s,
+        ))
     } else {
         None
     }

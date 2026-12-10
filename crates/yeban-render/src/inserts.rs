@@ -686,8 +686,7 @@ pub fn convolution_source_slot(track: &TrackV3) -> Option<usize> {
 #[must_use]
 pub fn convolution_source_params(track: &TrackV3) -> Option<ConvolutionReverbParams> {
     let slot = convolution_source_slot(track)?;
-    convolution_projection(&track.devices[slot])
-        .map(|(params, _, _, _, _, _, _, _)| params)
+    convolution_projection(&track.devices[slot]).map(|(params, _, _, _, _, _, _, _)| params)
 }
 
 /// 本轨 **乒乓延迟来源设备**的下标（`from_devices` 的“首个含已识别延迟名字的设备”）。
@@ -981,9 +980,7 @@ fn tape_of(device: &DeviceDefinition) -> Option<TapeParams> {
 
 /// 单台设备 → 卷积的**投影中间态**：
 /// `(标量参数, IR 衰减秒, IR 种子, IR 立体声开关, IR 长度秒, 低通 Hz, 高通 Hz, 预延迟秒)`。
-fn convolution_projection(
-    device: &DeviceDefinition,
-) -> Option<(ConvolutionReverbParams, f32, u32, bool, f32, f32, f32, f32)> {
+fn convolution_projection(device: &DeviceDefinition) -> Option<yeban_mix::ConvolutionParamsTuple> {
     yeban_mix::convolution_projection(device)
 }
 

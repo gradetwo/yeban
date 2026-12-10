@@ -23,8 +23,8 @@ pub use yeban_dsp::shaping::EqParams;
 pub use yeban_dsp::tape::{TapeParams, TapeSaturation};
 use yeban_mix as projection;
 pub use yeban_mix::ConvolutionPlan;
-pub use yeban_mix::convolution_ir_frames;
 pub use yeban_mix::convolution_ir_capacity_frames;
+pub use yeban_mix::convolution_ir_frames;
 #[doc(hidden)]
 pub use yeban_mix::synthesise_impulse_response;
 

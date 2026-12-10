@@ -515,7 +515,13 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .iter()
             .map(|&idx| {
                 let n = &view.notes[idx];
-                crate::bridge::note_accessible_label(n.pitch, n.start_tick, n.duration_ticks, grid)
+                crate::bridge::note_accessible_label_in(
+                    n.pitch,
+                    n.start_tick,
+                    n.duration_ticks,
+                    grid,
+                    current_language(),
+                )
             })
             .collect();
         if !update_string_model_in_place(&labels_model, &labels) {
@@ -989,7 +995,8 @@ fn refresh_display_device_rack(ui: &MainWindow, port: &UndoPort) {
     if let Some((label, devices, eq, insert_available, insert_reason)) =
         port.with_project(|project| {
             let track = display_track(ui, project);
-            let (label, devices, eq) = crate::bridge::device_rack_projection(track);
+            let (label, devices, eq) =
+                crate::bridge::device_rack_projection_in(track, current_language());
             let (insert_available, insert_reason) =
                 crate::bridge::device_insert_availability_on(track);
             (label, devices, eq, insert_available, insert_reason)
@@ -2612,6 +2619,12 @@ pub fn pump_waveform_analysis_budgeted(
         static SETTLED_REV: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
         /// 有一批波形刚结束、重投影尚未执行（推迟留痕，下一跳重试）。
         static REPROJECT_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        /// 本次待重投影由语言切换触发（日志口径与波形批次区分，T-FIX-2016199）。
+        static LANGUAGE_REPROJECT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if LANGUAGE_REPROJECT_PENDING.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        REPROJECT_PENDING.with(|pending| pending.set(true));
+        LANGUAGE_REPROJECT.with(|flag| flag.set(true));
     }
     if crate::waveform_cache::take_finished() {
         REPROJECT_PENDING.with(|pending| pending.set(true));
@@ -2622,7 +2635,12 @@ pub fn pump_waveform_analysis_budgeted(
         } else {
             REPROJECT_PENDING.with(|pending| pending.set(false));
             SETTLED_REV.with(|cell| *cell.borrow_mut() = None);
-            eprintln!("[yeban-app] 波形分析：一批结束 ⇒ 重投影一次");
+            let reason = if LANGUAGE_REPROJECT.with(|flag| flag.replace(false)) {
+                "语言切换"
+            } else {
+                "波形分析：一批结束"
+            };
+            eprintln!("[yeban-app] {reason} ⇒ 重投影一次");
             let _scope = crate::ui_timing::TimingScope::new("heartbeat-waveform-reproject");
             reproject_now(ui, port);
         }
@@ -3971,7 +3989,7 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                     &format!(
                         "自动化写入模式：{} → {}（{} · {}）",
                         write_label,
-                        crate::automation::write_label(next_mode),
+                        crate::automation::write_label_in(next_mode, current_language()),
                         track_name,
                         target_label
                     ),
@@ -4057,7 +4075,7 @@ pub fn wire_automation_lane_toggle_read(ui: &MainWindow, port: &Rc<UndoPort>) {
                     &format!(
                         "自动化读开关：{} → {}（{} · {}）",
                         read_label,
-                        crate::automation::read_label(next_read),
+                        crate::automation::read_label_in(next_read, current_language()),
                         track_name,
                         target_label
                     ),
@@ -10673,9 +10691,14 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(Some(choice_opt)) = port.with_project(|project| {
                 let track = display_track(&ui, project)?;
                 Some(
-                    crate::bridge::macro_mapping_choices(project, track, macro_index)
-                        .into_iter()
-                        .find(|choice| choice.key == key.as_str()),
+                    crate::bridge::macro_mapping_choices_in(
+                        project,
+                        track,
+                        macro_index,
+                        current_language(),
+                    )
+                    .into_iter()
+                    .find(|choice| choice.key == key.as_str()),
                 )
             }) else {
                 return;
@@ -10732,10 +10755,17 @@ fn refresh_macro_mapping_editor(ui: &MainWindow, port: &UndoPort) {
         let track = display_track(ui, project)?;
         let macro_parameter = track.macros.get(macro_index)?;
         let mappings = &macro_parameter.mappings;
-        let choice_rows = crate::bridge::macro_mapping_choices(project, track, macro_index);
+        let choice_rows = crate::bridge::macro_mapping_choices_in(
+            project,
+            track,
+            macro_index,
+            current_language(),
+        );
         let labels = mappings
             .iter()
-            .map(|mapping| crate::bridge::automation_target_display(&mapping.target))
+            .map(|mapping| {
+                crate::bridge::automation_target_display_in(&mapping.target, current_language())
+            })
             .collect::<Vec<_>>();
         let depth_labels = mappings
             .iter()
@@ -40304,6 +40334,7 @@ pub fn clip_split_ops_for(
             gain_db,
             stretch_ratio,
             pitch_shift_cents,
+            ..
         } => (
             yeban_model::project::ClipContent::Audio {
                 asset: asset.clone(),
@@ -43044,6 +43075,9 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
     }
     if select_bundled_language(lang) {
         set_current_language(lang);
+        if previous != lang {
+            LANGUAGE_REPROJECT_PENDING.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         ui.set_language_code(lang.name().into());
         ui.set_language_name(lang.self_name().into());
         let axis_labels = ui.get_automation_lane_axis_labels();
@@ -43262,6 +43296,12 @@ pub fn fit_window_to_work_area(ui: &MainWindow) {
 /// 当前界面语言的进程内记录（[`apply_language`] 是唯一写者，默认 zh-CN）。
 static CURRENT_LANGUAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+/// 语言切换后待重投影（T-FIX-2016199）：[`apply_language`] 在运行期切语成功后置位，
+/// 心跳泵 [`pump_waveform_analysis_budgeted`] 下一跳消费并触发一次重投影，
+/// 使 `tr!` 与 `_in` 投影按新语言重算。启动期调用也可能置位——首跳一次多余重投影，无害。
+static LANGUAGE_REPROJECT_PENDING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// 当前界面语言（从未调用过 [`apply_language`] 或
 #[must_use]
 pub fn current_language() -> crate::cli::Language {
@@ -43275,6 +43315,19 @@ pub fn current_language() -> crate::cli::Language {
 /// 仅写全局语言记录，不构造窗口、不重标 Slint 属性。
 pub fn set_current_language(lang: crate::cli::Language) {
     CURRENT_LANGUAGE.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod language_reproject_pending_tests {
+    use super::LANGUAGE_REPROJECT_PENDING;
+
+    #[test]
+    fn pending_flag_round_trip() {
+        LANGUAGE_REPROJECT_PENDING.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(!LANGUAGE_REPROJECT_PENDING.swap(true, std::sync::atomic::Ordering::SeqCst));
+        assert!(LANGUAGE_REPROJECT_PENDING.swap(false, std::sync::atomic::Ordering::SeqCst));
+        assert!(!LANGUAGE_REPROJECT_PENDING.swap(false, std::sync::atomic::Ordering::SeqCst));
+    }
 }
 
 /// 把 CLI 的质感选择写进界面（`line/ui-skeuo-theme` 一期）：[`apply_theme`] 的

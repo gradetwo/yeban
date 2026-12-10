@@ -136,7 +136,10 @@ fn mix3_ir_recipe_yields_long_energy_normalised_deterministic_ir() {
     // 长度：0.85s @ 48k，钳到容量内。
     let frames = convolution_ir_frames_for(0.85, SR);
     assert_eq!(frames, (0.85 * SR as f64).round() as usize);
-    assert!(frames > convolution_ir_frames(SR), "长 IR 应明显超过旧版 0.1s");
+    assert!(
+        frames > convolution_ir_frames(SR),
+        "长 IR 应明显超过旧版 0.1s"
+    );
     assert!(frames <= convolution_ir_capacity_frames(SR));
 
     // mix3 人声配方：decay = dur/4.5 ≈ 0.189, lp≈4100, hp=200, predelay=0.014。

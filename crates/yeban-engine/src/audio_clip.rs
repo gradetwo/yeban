@@ -673,10 +673,8 @@ pub fn mix_into(
             continue;
         }
         // 逐片段声像（等功率 −3 dB）；pan == 0 时 (1,1)，无额外开销。
-        let (pan_l, pan_r) = crate::mixer::centered_pan_gains(
-            span.pan,
-            crate::mixer::PanLaw::ConstantPowerMinus3dB,
-        );
+        let (pan_l, pan_r) =
+            crate::mixer::centered_pan_gains(span.pan, crate::mixer::PanLaw::ConstantPowerMinus3dB);
         // 混响送量并入该片段送入轨道效果链的信号：send 越高，插入式混响
         // 对该片段贡献的湿声越多。dry 仍按 1.0 保留（send 是附加量）。
         let send = span.send_gain;

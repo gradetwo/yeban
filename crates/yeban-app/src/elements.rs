@@ -953,6 +953,32 @@ fn register_static_elements(registry: &mut ElementRegistry) {
     }
 }
 
+/// 泳道写模式开关标签里的“写入模式”九语词（顺序 = [`crate::cli::Language::ALL`]；
+/// T-FIX-2016199 新撰）。
+const WRITE_MODE_WORD_IN: [&str; 9] = [
+    "写入模式",
+    "Write mode",
+    "Mode d'écriture",
+    "Modo de escritura",
+    "Modo de gravação",
+    "書き込みモード",
+    "쓰기 모드",
+    "Режим записи",
+    "Schreibmodus",
+];
+/// 见 [`WRITE_MODE_WORD_IN`]（读开关标签里的“读开关”）。
+const READ_TOGGLE_WORD_IN: [&str; 9] = [
+    "读开关",
+    "Read toggle",
+    "Bascule de lecture",
+    "Conmutador de lectura",
+    "Chave de leitura",
+    "読み取り切替",
+    "읽기 전환",
+    "Переключатель чтения",
+    "Lese-Schalter",
+];
+
 impl ElementRegistry {
     /// 按 `ui/` 下 `.slint` 文件里**实际写着**的 `accessible-id` 构建演示注册表。
     #[must_use]
@@ -1251,6 +1277,8 @@ impl ElementRegistry {
             );
         }
 
+        let lang = crate::host::current_language();
+        let lang_index = lang.index();
         for lane in &view.automation_lanes {
             registry.add(
                 &lane.element_id,
@@ -1264,8 +1292,11 @@ impl ElementRegistry {
                 ElementKind::Button,
                 "arrangement.slint",
                 &format!(
-                    "{} · {} 写入模式 {}",
-                    lane.track_name, lane.target_label, lane.write_label
+                    "{} · {} {} {}",
+                    lane.track_name,
+                    lane.target_label,
+                    WRITE_MODE_WORD_IN[lang_index],
+                    lane.write_label
                 ),
                 false,
             );
@@ -1274,8 +1305,11 @@ impl ElementRegistry {
                 ElementKind::Button,
                 "arrangement.slint",
                 &format!(
-                    "{} · {} 读开关 {}",
-                    lane.track_name, lane.target_label, lane.read_label
+                    "{} · {} {} {}",
+                    lane.track_name,
+                    lane.target_label,
+                    READ_TOGGLE_WORD_IN[lang_index],
+                    lane.read_label
                 ),
                 false,
             );
@@ -1283,7 +1317,12 @@ impl ElementRegistry {
                 &crate::automation::fold_toggle_element_id(lane.track_index, &lane.target_key),
                 ElementKind::Button,
                 "arrangement.slint",
-                &format!("{} · {} 折叠泳道", lane.track_name, lane.target_label),
+                &format!(
+                    "{} · {} {}",
+                    lane.track_name,
+                    lane.target_label,
+                    crate::tr!("折叠泳道")
+                ),
                 false,
             );
         }

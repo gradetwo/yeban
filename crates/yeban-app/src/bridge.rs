@@ -1920,20 +1920,58 @@ impl MacroRowView {
     }
 }
 
+/// 发送增益的九语短名（顺序 = [`crate::cli::Language::ALL`]；T-FIX-2016199 新撰，
+/// 非 `.po` 词条——`automation.rs` 的 `TARGET_SEND_IN` 带边身份，此处通用名不带）。
+const SEND_GAIN_IN: [&str; 9] = [
+    "发送增益",
+    "Send gain",
+    "Gain d'envoi",
+    "Ganancia de envío",
+    "Ganho de envio",
+    "送信ゲイン",
+    "전송 게인",
+    "Усиление посыла",
+    "Send-Gain",
+];
+
 /// 自动化目标的一行显示名（界面层**唯一**实现）。
 #[must_use]
 pub fn automation_target_display(target: &AutomationTarget) -> String {
+    automation_target_display_in(target, crate::host::current_language())
+}
+
+/// [`automation_target_display`] 的语言化版本（T-FIX-2016199）：Volume / Pan /
+/// DeviceParam / Macro / MidiCc 复用 [`crate::automation::AutomationTargetDisplay::label_in`]
+///（`name: None` 保通用形，不取文档名——行文与旧版一致）；SendGain 用 [`SEND_GAIN_IN`]。
+#[must_use]
+pub fn automation_target_display_in(
+    target: &AutomationTarget,
+    lang: crate::cli::Language,
+) -> String {
+    use crate::automation::AutomationTargetDisplay;
     match target {
-        AutomationTarget::TrackVolume { .. } => "音量".to_owned(),
-        AutomationTarget::TrackPan { .. } => "声相".to_owned(),
-        AutomationTarget::SendGain { .. } => "发送增益".to_owned(),
+        AutomationTarget::TrackVolume { .. } => AutomationTargetDisplay::Volume.label_in(lang),
+        AutomationTarget::TrackPan { .. } => AutomationTargetDisplay::Pan.label_in(lang),
+        AutomationTarget::SendGain { .. } => SEND_GAIN_IN[lang.index()].to_owned(),
         AutomationTarget::DeviceParam {
             slot_index,
             param_index,
             ..
-        } => format!("设备 {slot_index} 参数 {param_index}"),
-        AutomationTarget::Macro { macro_index, .. } => format!("宏 {macro_index}"),
-        AutomationTarget::MidiCc { controller, .. } => format!("CC {controller}"),
+        } => AutomationTargetDisplay::DeviceParam {
+            slot: *slot_index,
+            param: *param_index,
+            name: None,
+        }
+        .label_in(lang),
+        AutomationTarget::Macro { macro_index, .. } => AutomationTargetDisplay::Macro {
+            index: *macro_index,
+            name: None,
+        }
+        .label_in(lang),
+        AutomationTarget::MidiCc { controller, .. } => AutomationTargetDisplay::MidiCc {
+            controller: *controller,
+        }
+        .label_in(lang),
     }
 }
 
@@ -1975,6 +2013,57 @@ pub struct MacroTargetChoice {
     pub target: AutomationTarget,
 }
 
+/// 宏映射选择器“发送 → {名}”的九语模板（顺序 = [`crate::cli::Language::ALL`]；
+/// T-FIX-2016199 新撰；`{1}` = 去向轨名，用户数据不译）。
+const SEND_TO_IN: [&str; 9] = [
+    "发送 → {1}",
+    "Send → {1}",
+    "Envoi → {1}",
+    "Envío → {1}",
+    "Envio → {1}",
+    "送信 → {1}",
+    "전송 → {1}",
+    "Отправка → {1}",
+    "Send → {1}",
+];
+/// 宏映射选择器设备 fallback 词（顺序 = [`crate::cli::Language::ALL`]；词取
+/// `automation.rs` 的 `TARGET_DEVICE_IN`，T-FIX-2016199）。
+const DEVICE_WORD_IN: [&str; 9] = [
+    "设备",
+    "device",
+    "appareil",
+    "dispositivo",
+    "dispositivo",
+    "デバイス",
+    "장치",
+    "устройство",
+    "Gerät",
+];
+/// 见 [`DEVICE_WORD_IN`]（参数 fallback 词）。
+const PARAM_WORD_IN: [&str; 9] = [
+    "参数",
+    "param",
+    "paramètre",
+    "parámetro",
+    "parâmetro",
+    "パラメータ",
+    "파라미터",
+    "параметр",
+    "Parameter",
+];
+/// 见 [`DEVICE_WORD_IN`]（宏 fallback 词；取 `TARGET_MACRO_IN`）。
+const MACRO_WORD_IN: [&str; 9] = [
+    "宏",
+    "macro",
+    "macro",
+    "macro",
+    "macro",
+    "マクロ",
+    "매크로",
+    "макрос",
+    "Makro",
+];
+
 /// 展示轨上可被宏映射的目标（音量 / 声相 / 每条发送 / 每个设备参数 / 其它宏）。
 #[must_use]
 pub fn macro_mapping_choices(
@@ -1982,6 +2071,23 @@ pub fn macro_mapping_choices(
     track: &TrackV3,
     editing_macro: usize,
 ) -> Vec<MacroTargetChoice> {
+    macro_mapping_choices_in(
+        project,
+        track,
+        editing_macro,
+        crate::host::current_language(),
+    )
+}
+
+/// [`macro_mapping_choices`] 的语言化版本（T-FIX-2016199）。
+#[must_use]
+pub fn macro_mapping_choices_in(
+    project: &YebanProjectV1,
+    track: &TrackV3,
+    editing_macro: usize,
+    lang: crate::cli::Language,
+) -> Vec<MacroTargetChoice> {
+    let index = lang.index();
     let mut choices: Vec<MacroTargetChoice> = Vec::new();
     let mut push = |target: AutomationTarget, label: String| {
         choices.push(MacroTargetChoice {
@@ -1992,19 +2098,24 @@ pub fn macro_mapping_choices(
     };
     push(
         AutomationTarget::TrackVolume { track_id: track.id },
-        "音量".to_owned(),
+        crate::automation::AutomationTargetDisplay::Volume.label_in(lang),
     );
     push(
         AutomationTarget::TrackPan { track_id: track.id },
-        "声相".to_owned(),
+        crate::automation::AutomationTargetDisplay::Pan.label_in(lang),
     );
     for edge in project.routing_graph.edges.values() {
         if edge.kind != RoutingKind::SendToAux || edge.source_node != track.id {
             continue;
         }
         let destination = project.tracks.get(&edge.destination_node).map_or_else(
-            || format!("发送 {}", edge.id.to_canonical_string()),
-            |destination| format!("发送 → {}", destination.name),
+            || {
+                crate::automation::AutomationTargetDisplay::Send {
+                    edge_id: edge.id.to_canonical_string(),
+                }
+                .label_in(lang)
+            },
+            |destination| crate::automation::fill(SEND_TO_IN[index], &[&destination.name]),
         );
         push(
             AutomationTarget::SendGain {
@@ -2016,13 +2127,13 @@ pub fn macro_mapping_choices(
     }
     for (slot_index, device) in track.devices.iter().enumerate() {
         let device_name = if device.name.is_empty() {
-            format!("设备 {slot_index}")
+            format!("{} {slot_index}", DEVICE_WORD_IN[index])
         } else {
             device.name.clone()
         };
         for (param_index, param) in device.params.iter().enumerate() {
             let param_name = if param.name.is_empty() {
-                format!("参数 {param_index}")
+                format!("{} {param_index}", PARAM_WORD_IN[index])
             } else {
                 param.name.clone()
             };
@@ -2045,7 +2156,10 @@ pub fn macro_mapping_choices(
                 track_id: track.id,
                 macro_index,
             },
-            format!("宏 {macro_index} · {}", macro_parameter.name),
+            format!(
+                "{} {macro_index} · {}",
+                MACRO_WORD_IN[index], macro_parameter.name
+            ),
         );
     }
     choices
@@ -2675,11 +2789,34 @@ pub fn master_bus_label(project: &YebanProjectV1) -> String {
     }
 }
 
+/// 主总线设备链标题九语模板（顺序 = [`crate::cli::Language::ALL`]；T-FIX-2016199 新撰；
+/// `{1}` = 主总线轨名，用户数据不译）。
+const MASTER_LABEL_IN: [&str; 9] = [
+    "主总线 {1} · 设备链",
+    "Master bus {1} · Device chain",
+    "Bus master {1} · Chaîne d'appareils",
+    "Bus maestro {1} · Cadena de dispositivos",
+    "Barramento mestre {1} · Cadeia de dispositivos",
+    "マスターバス {1} · デバイスチェーン",
+    "마스터 버스 {1} · 장치 체인",
+    "Мастер-шина {1} · Цепочка устройств",
+    "Master-Bus {1} · Gerätekette",
+];
+
 /// ⭐ 任务单 `#180`：主总线设备链那一栏的标题（**投影给界面看**，不是界面自己拼的）。
 #[must_use]
 pub fn master_device_track_label(project: &YebanProjectV1) -> String {
+    master_device_track_label_in(project, crate::host::current_language())
+}
+
+/// [`master_device_track_label`] 的语言化版本（T-FIX-2016199；无主总线分支沿用共享常量）。
+#[must_use]
+pub fn master_device_track_label_in(
+    project: &YebanProjectV1,
+    lang: crate::cli::Language,
+) -> String {
     match master_device_track(project) {
-        Some(master) => format!("主总线 {} · 设备链", master.name),
+        Some(master) => crate::automation::fill(MASTER_LABEL_IN[lang.index()], &[&master.name]),
         None => MASTER_DEVICE_INSERT_NO_MASTER_REASON.to_owned(),
     }
 }
@@ -5166,7 +5303,36 @@ fn gcd(mut a: u64, mut b: u64) -> u64 {
     a.max(1)
 }
 
-/// 音符无障碍标签：`音符 {音高} 第{小节}小节第{拍}拍 时值{音符值}`。
+/// 音符无障碍标签“音符”九语词（顺序 = [`crate::cli::Language::ALL`]；T-FIX-2016199 新撰）。
+const NOTE_WORD_IN: [&str; 9] = [
+    "音符", "Note", "Note", "Nota", "Nota", "音符", "음표", "Нота", "Note",
+];
+/// 见 [`NOTE_WORD_IN`]（`{1}` = 小节，`{2}` = 拍）。
+const BAR_BEAT_IN: [&str; 9] = [
+    "第{1}小节第{2}拍",
+    "bar {1} beat {2}",
+    "mesure {1} temps {2}",
+    "compás {1} pulso {2}",
+    "compasso {1} tempo {2}",
+    "第{1}小節第{2}拍",
+    "제{1}마디 제{2}박",
+    "такт {1} доля {2}",
+    "Takt {1} Schlag {2}",
+];
+/// 见 [`NOTE_WORD_IN`]（“时值”词；空格按语言进表，中文输出与现行逐字节一致）。
+const DURATION_WORD_IN: [&str; 9] = [
+    " 时值",
+    " duration ",
+    " durée ",
+    " duración ",
+    " duração ",
+    " 長さ",
+    " 길이 ",
+    " длительность ",
+    " Dauer ",
+];
+
+/// 音符无障碍标签：`音符 {音高} 第{小节}小节第{拍}拍 时值{音符值}`（中文形；余语见 [`note_accessible_label_in`]）。
 #[must_use]
 pub fn note_accessible_label(
     pitch: u8,
@@ -5174,28 +5340,53 @@ pub fn note_accessible_label(
     duration_ticks: u64,
     grid: Option<TimecodeGrid>,
 ) -> String {
+    note_accessible_label_in(
+        pitch,
+        start_tick,
+        duration_ticks,
+        grid,
+        crate::host::current_language(),
+    )
+}
+
+/// [`note_accessible_label`] 的语言化版本（T-FIX-2016199）。
+#[must_use]
+pub fn note_accessible_label_in(
+    pitch: u8,
+    start_tick: u64,
+    duration_ticks: u64,
+    grid: Option<TimecodeGrid>,
+    lang: crate::cli::Language,
+) -> String {
     use std::fmt::Write as _;
+    let index = lang.index();
     const NAMES: [&str; 12] = [
         "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
     ];
     let name = NAMES[usize::from(pitch % 12)];
     let octave = i32::from(pitch / 12) - 1;
     let mut out = String::with_capacity(48);
-    let _ = write!(out, "音符 {name}{octave} ");
+    let _ = write!(out, "{} {name}{octave} ", NOTE_WORD_IN[index]);
     match grid {
         None => {
-            let _ = write!(out, "tick {start_tick} 时值");
+            let _ = write!(out, "tick {start_tick}{}", DURATION_WORD_IN[index]);
         }
         Some(grid) => {
             let bar = start_tick / grid.ticks_per_bar() + 1;
             let in_bar = start_tick % grid.ticks_per_bar();
             let beat = in_bar / grid.ticks_per_beat() + 1;
             let in_beat = in_bar % grid.ticks_per_beat();
-            let _ = write!(out, "第{bar}小节第{beat}拍");
+            let bar_s = bar.to_string();
+            let beat_s = beat.to_string();
+            let _ = write!(
+                out,
+                "{}",
+                crate::automation::fill(BAR_BEAT_IN[index], &[&bar_s, &beat_s])
+            );
             if in_beat != 0 {
                 let _ = write!(out, "+{in_beat}tick");
             }
-            out.push_str(" 时值");
+            out.push_str(DURATION_WORD_IN[index]);
         }
     }
     if duration_ticks == 0 {
@@ -8410,6 +8601,7 @@ fn asset_pool_entries(project: &YebanProjectV1) -> Vec<(&ClipPoolEntry, usize)> 
             gain_db,
             stretch_ratio,
             pitch_shift_cents,
+            ..
         } = &entry.content
         {
             let key = AssetPoolAudioKeyRef {
@@ -8658,13 +8850,51 @@ fn synth_param_spec(
     }
 }
 
+/// 设备链标题九语模板（顺序 = [`crate::cli::Language::ALL`]；T-FIX-2016199 新撰；
+/// `{1}` = 轨名，用户数据不译）。
+const TRACK_LABEL_IN: [&str; 9] = [
+    "轨 {1} · 设备链",
+    "Track {1} · Device chain",
+    "Piste {1} · Chaîne d'appareils",
+    "Pista {1} · Cadena de dispositivos",
+    "Faixa {1} · Cadeia de dispositivos",
+    "トラック {1} · デバイスチェーン",
+    "트랙 {1} · 장치 체인",
+    "Дорожка {1} · Цепочка устройств",
+    "Spur {1} · Gerätekette",
+];
+/// 见 [`TRACK_LABEL_IN`]（无轨 fallback）。
+const NO_TRACK_IN: [&str; 9] = [
+    "没有可显示的音轨",
+    "No track to display",
+    "Aucune piste à afficher",
+    "No hay pista para mostrar",
+    "Nenhuma faixa para exibir",
+    "表示できるトラックがありません",
+    "표시할 트랙이 없습니다",
+    "Нет дорожки для отображения",
+    "Keine Spur zum Anzeigen",
+];
+
 /// 设备链 + EQ 旋钮的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
 #[must_use]
-#[allow(clippy::cast_possible_truncation)]
 pub fn device_rack_projection(
     track: Option<&TrackV3>,
 ) -> (String, Vec<DeviceRowView>, Option<DeviceEqView>) {
-    let track = some_or_return!(track, ("没有可显示的音轨".to_owned(), Vec::new(), None));
+    device_rack_projection_in(track, crate::host::current_language())
+}
+
+/// [`device_rack_projection`] 的语言化版本（T-FIX-2016199）。
+#[must_use]
+#[allow(clippy::cast_possible_truncation)]
+pub fn device_rack_projection_in(
+    track: Option<&TrackV3>,
+    lang: crate::cli::Language,
+) -> (String, Vec<DeviceRowView>, Option<DeviceEqView>) {
+    let track = some_or_return!(
+        track,
+        (NO_TRACK_IN[lang.index()].to_owned(), Vec::new(), None)
+    );
     let mut devices = Vec::with_capacity(track.devices.len());
     let mut eq_low_gain: Option<DeviceEqView> = None;
     for (slot_index, device) in track.devices.iter().enumerate() {
@@ -8760,7 +8990,11 @@ pub fn device_rack_projection(
             second_writable,
         });
     }
-    (format!("轨 {} · 设备链", track.name), devices, eq_low_gain)
+    (
+        crate::automation::fill(TRACK_LABEL_IN[lang.index()], &[&track.name]),
+        devices,
+        eq_low_gain,
+    )
 }
 
 /// ⭐ 任务单 `#173`：**主总线**上的设备链投影（设备架面板的第二段事实源）。

@@ -89,7 +89,14 @@ pub fn render_transformed_pcm(
     stretch_ratio: f32,
     pitch_shift_cents: f32,
 ) -> Result<Vec<f32>, AudioClipTransformError> {
-    render_transformed_pcm_ex(input, channels, sample_rate, stretch_ratio, pitch_shift_cents, false)
+    render_transformed_pcm_ex(
+        input,
+        channels,
+        sample_rate,
+        stretch_ratio,
+        pitch_shift_cents,
+        false,
+    )
 }
 
 /// 完整变换：拉伸 / 变调 / 反转。

@@ -529,7 +529,7 @@ pub enum AutomationTargetDisplay {
 }
 
 /// 把模板里的 `{1}` / `{2}` / `{3}` 换成实参（模板只有这三种占位）。
-fn fill(template: &str, args: &[&str]) -> String {
+pub(crate) fn fill(template: &str, args: &[&str]) -> String {
     let mut text = template.to_owned();
     for (index, arg) in args.iter().enumerate() {
         text = text.replace(&format!("{{{}}}", index + 1), arg);
@@ -763,11 +763,6 @@ fn badge_in(read_enabled: bool, write_mode: AutomationWriteMode, lang: Language)
     badge
 }
 
-/// 拼标签：`"{轨道} · {目标} 自动化 {状态}"`，录制臂另起一段。
-fn lane_label(parts: &LabelParts<'_>) -> String {
-    lane_label_in(parts, Language::ZhCn)
-}
-
 /// 标签主句与录制臂后缀的九语模板（顺序 = [`Language::ALL`]；
 const LABEL_TEMPLATE_IN: [&str; 9] = [
     "{1} · {2} 自动化 {3}",
@@ -793,7 +788,7 @@ const LABEL_ARMED_IN: [&str; 9] = [
     " · Aufnahme scharf {1}",
 ];
 
-/// [`lane_label`] 的语言化实现（唯一实现：中文项也走这里）。
+/// 拼泳道标签的语言化实现（唯一实现：中文项也走这里）。
 fn lane_label_in(parts: &LabelParts<'_>, lang: Language) -> String {
     let index = lang_index(lang);
     let state = label_state_in(parts, lang);
@@ -1026,6 +1021,7 @@ fn project_lane(
     cursor_tick: u64,
     folded: bool,
 ) -> Result<AutomationLaneView, BridgeError> {
+    let lang = crate::host::current_language();
     let ordered = lane.points_in_tick_order();
     let (domain_min, domain_max, domain_adaptive, domain_state) = lane_domain(lane, &ordered);
     let axis = AutomationAxis::new(domain_min, domain_max, band_height);
@@ -1041,7 +1037,7 @@ fn project_lane(
         .flatten();
     let static_value = target.static_value(project).ok();
     let target_display = AutomationTargetDisplay::from_target(track, target);
-    let target_short = target_display.label_zh();
+    let target_short = target_display.label_in(lang);
     let parts = LabelParts {
         track_name: &track.name,
         target_label: &target_short,
@@ -1053,7 +1049,7 @@ fn project_lane(
         has_points: !ordered.is_empty(),
         write_mode: lane.write_mode,
     };
-    let badge = badge_in(lane.read_enabled, lane.write_mode, Language::ZhCn);
+    let badge = badge_in(lane.read_enabled, lane.write_mode, lang);
     let unapplied = crate::engine_host::automation_lane_is_unapplied(project, lane);
     let commands = path_commands(&samples);
     Ok(AutomationLaneView {
@@ -1075,11 +1071,11 @@ fn project_lane(
         axis_label: axis_label(&unit_symbol, domain_min, domain_max, domain_state),
         read_enabled: lane.read_enabled,
         write_mode: lane.write_mode,
-        write_label: write_label(lane.write_mode),
-        read_label: read_label(lane.read_enabled),
+        write_label: write_label_in(lane.write_mode, lang),
+        read_label: read_label_in(lane.read_enabled, lang),
         badge,
         unapplied,
-        label: lane_label(&parts),
+        label: lane_label_in(&parts, lang),
         cursor_tick,
         value_at_cursor,
         static_value,
