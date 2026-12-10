@@ -96,7 +96,7 @@ pub trait ExternalEffect: Send {
 pub struct ExternalEffectSlot {
     track: yeban_model::EntityId,
     effect: UnsafeCell<Box<dyn ExternalEffect>>,
-    bypassed: bool,
+    bypassed: std::sync::atomic::AtomicBool,
     failed: std::sync::atomic::AtomicBool,
     /// 原子错误码（0 = 未失败；首次失败时由音频线程写入，控制面可读）。
     error_code: std::sync::atomic::AtomicU32,
@@ -124,7 +124,7 @@ impl ExternalEffectSlot {
         Self {
             track,
             effect: UnsafeCell::new(effect),
-            bypassed,
+            bypassed: std::sync::atomic::AtomicBool::new(bypassed),
             failed: std::sync::atomic::AtomicBool::new(false),
             error_code: std::sync::atomic::AtomicU32::new(0),
             error: UnsafeCell::new(ExternalEffectError::new(0, "")),
@@ -140,8 +140,14 @@ impl ExternalEffectSlot {
 
     /// 旁通（工程字段 `DeviceDefinition::bypassed`）。
     #[must_use]
-    pub const fn is_bypassed(&self) -> bool {
+    pub fn is_bypassed(&self) -> bool {
+        self.bypassed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// 实时无锁切换外置效果器旁通态（控制线程写，音频线程读）。
+    pub fn set_bypassed(&self, bypassed: bool) {
         self.bypassed
+            .store(bypassed, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// 处理是否曾经失败（控制面可读）。
@@ -176,7 +182,7 @@ impl ExternalEffectSlot {
 
     /// 音频线程入口。零分配、零锁、零 I/O。
     pub fn process(&self, frames: usize, left: &mut [f32], right: &mut [f32]) -> bool {
-        if self.bypassed {
+        if self.is_bypassed() {
             return false;
         }
         if self.failed.load(std::sync::atomic::Ordering::Relaxed) {
@@ -211,7 +217,7 @@ impl std::fmt::Debug for ExternalEffectSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ExternalEffectSlot")
             .field("track", &self.track)
-            .field("bypassed", &self.bypassed)
+            .field("bypassed", &self.is_bypassed())
             .field("failed", &self.has_failed())
             .finish_non_exhaustive()
     }
@@ -220,7 +226,7 @@ impl std::fmt::Debug for ExternalEffectSlot {
 impl PartialEq for ExternalEffectSlot {
     fn eq(&self, other: &Self) -> bool {
         self.track == other.track
-            && self.bypassed == other.bypassed
+            && self.is_bypassed() == other.is_bypassed()
             && std::ptr::eq(self.effect.get(), other.effect.get())
     }
 }
@@ -232,6 +238,10 @@ pub enum ExternalMidiKind {
     NoteOn,
     /// 音符释音。
     NoteOff,
+    /// 连续控制器（`pitch` 存放控制器编号 `0..=127`，`velocity` 存放归一化值 `0.0..=1.0`）。
+    ControlChange,
+    /// 弯音（`velocity` 存放归一化值 `0.0..=1.0`，`0.5` 为中心）。
+    PitchBend,
 }
 
 /// 实时音频块内送给外置乐器插件的单条 MIDI 事件（零堆分配）。
@@ -269,7 +279,7 @@ pub trait ExternalInstrument: Send {
 pub struct ExternalInstrumentSlot {
     track: yeban_model::EntityId,
     instrument: UnsafeCell<Box<dyn ExternalInstrument>>,
-    bypassed: bool,
+    bypassed: std::sync::atomic::AtomicBool,
     failed: std::sync::atomic::AtomicBool,
     error_code: std::sync::atomic::AtomicU32,
     error: UnsafeCell<ExternalEffectError>,
@@ -292,7 +302,7 @@ impl ExternalInstrumentSlot {
         Self {
             track,
             instrument: UnsafeCell::new(instrument),
-            bypassed,
+            bypassed: std::sync::atomic::AtomicBool::new(bypassed),
             failed: std::sync::atomic::AtomicBool::new(false),
             error_code: std::sync::atomic::AtomicU32::new(0),
             error: UnsafeCell::new(ExternalEffectError::new(0, "")),
@@ -314,8 +324,14 @@ impl ExternalInstrumentSlot {
 
     /// 是否旁通。
     #[must_use]
-    pub const fn is_bypassed(&self) -> bool {
+    pub fn is_bypassed(&self) -> bool {
+        self.bypassed.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// 实时安全更新旁通标志（控制线程写，音频线程无锁读）。
+    pub fn set_bypassed(&self, bypassed: bool) {
         self.bypassed
+            .store(bypassed, std::sync::atomic::Ordering::Release);
     }
 
     /// 是否已故障熔断。
@@ -352,7 +368,9 @@ impl ExternalInstrumentSlot {
         left: &mut [f32],
         right: &mut [f32],
     ) {
-        if self.bypassed || self.failed.load(std::sync::atomic::Ordering::Relaxed) {
+        if self.bypassed.load(std::sync::atomic::Ordering::Relaxed)
+            || self.failed.load(std::sync::atomic::Ordering::Relaxed)
+        {
             return;
         }
         // SAFETY: 实时音频线程唯一持有并调用本槽位的 `process`。
@@ -393,6 +411,8 @@ impl std::fmt::Debug for ExternalInstrumentSlot {
 
 impl PartialEq for ExternalInstrumentSlot {
     fn eq(&self, other: &Self) -> bool {
-        self.track == other.track && self.name == other.name && self.bypassed == other.bypassed
+        self.track == other.track
+            && self.name == other.name
+            && self.is_bypassed() == other.is_bypassed()
     }
 }

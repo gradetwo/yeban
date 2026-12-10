@@ -619,6 +619,8 @@ pub struct EngineSnapshot {
     external_effects: Vec<std::sync::Arc<crate::external::ExternalEffectSlot>>,
     /// **GUI 外置乐器插件（CLAP/VST3）实时执行槽**（MIDI → 立体声）。
     external_instruments: Vec<std::sync::Arc<crate::external::ExternalInstrumentSlot>>,
+    /// 经由实时宏映射产生的初始 MIDI CC 偏移（`(track_id, cc_num) -> normalized 0.0..=1.0`）。
+    macro_midi_cc: BTreeMap<(EntityId, u8), f32>,
     /// 每轨的**鼓机音源**（`yeban_dsp::drums`）[ARCH-RT-001, ARCH-RT-004, ARCH-DSP-001]。
     drums: BTreeMap<EntityId, DrumsParams>,
     /// 每轨的 **SFZ 音源**（摊平后的区域表 ＋ PCM）[ARCH-RT-001, ROAD-M2-005]。
@@ -763,13 +765,25 @@ impl EngineSnapshot {
         tempo: &TempoMap,
         ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<Self, SnapshotError> {
-        let project_cow = apply_track_macros(project);
-        let project = project_cow.as_ref();
+        let macro_overrides = compute_macro_overrides(project);
+        let effective_routing: std::borrow::Cow<'_, RoutingGraph> =
+            if macro_overrides.send_gain_db.is_empty() {
+                std::borrow::Cow::Borrowed(&project.routing_graph)
+            } else {
+                let mut g = project.routing_graph.clone();
+                for (&edge_id, &gain_db) in &macro_overrides.send_gain_db {
+                    if let Some(edge) = g.edges.get_mut(&edge_id) {
+                        edge.gain_db = Some(gain_db);
+                    }
+                }
+                std::borrow::Cow::Owned(g)
+            };
+        let routing_graph = effective_routing.as_ref();
         let master = project.master_bus_track_id;
-        if master.is_nil() || !project.routing_graph.nodes.contains(&master) {
+        if master.is_nil() || !routing_graph.nodes.contains(&master) {
             return Err(SnapshotError::NoMasterBus);
         }
-        project.routing_graph.validate()?;
+        routing_graph.validate()?;
 
         let mut tracks: BTreeMap<EntityId, TrackParams> = BTreeMap::new();
         let mut tones: BTreeMap<EntityId, ToneParams> = BTreeMap::new();
@@ -779,10 +793,35 @@ impl EngineSnapshot {
         let mut sfz_pending: BTreeMap<EntityId, PendingSfz> = BTreeMap::new();
         let sample_rate = project.audio_config.sample_rate.hz();
         for (id, track) in &project.tracks {
-            tracks.insert(*id, TrackParams::from_track(track, latencies.get(id)));
-            tones.insert(*id, ToneParams::from_devices(&track.devices));
+            let mut tp = TrackParams::from_track(track, latencies.get(id));
+            if let Some(&vol) = macro_overrides.track_volume_db.get(id) {
+                tp.volume_db = vol;
+            }
+            if let Some(&pan) = macro_overrides.track_pan.get(id) {
+                tp.pan = pan;
+            }
+            tracks.insert(*id, tp);
+            let effective_devices: std::borrow::Cow<'_, [_]> =
+                if macro_overrides.has_device_override_for(id) {
+                    let mut devs = track.devices.clone();
+                    for (&(tid, slot_idx, param_idx), &val) in &macro_overrides.device_param {
+                        if tid == *id {
+                            if let Some(param) = devs
+                                .get_mut(slot_idx)
+                                .and_then(|d| d.params.get_mut(param_idx))
+                            {
+                                param.value = val;
+                            }
+                        }
+                    }
+                    std::borrow::Cow::Owned(devs)
+                } else {
+                    std::borrow::Cow::Borrowed(track.devices.as_slice())
+                };
+            let devices = effective_devices.as_ref();
+            tones.insert(*id, ToneParams::from_devices(devices));
             let insert = InsertParams::from_devices_with_ir(
-                &track.devices,
+                devices,
                 sample_rate,
                 project.bpm,
                 ir_resolver,
@@ -790,7 +829,7 @@ impl EngineSnapshot {
             if !insert.is_empty() {
                 inserts.insert(*id, insert);
             }
-            if let Some(params) = DrumsParams::from_devices(&track.devices) {
+            if let Some(params) = DrumsParams::from_devices(devices) {
                 drums.insert(*id, params);
             }
             if !track.lane_chains.is_empty() {
@@ -838,12 +877,13 @@ impl EngineSnapshot {
             2,
             master,
             tracks,
-            &project.routing_graph,
+            routing_graph,
             latencies,
         )
         .map(|snapshot| {
             snapshot
-                .with_lane_chains(lane_chains, &project.routing_graph)
+                .with_macro_midi_cc(macro_overrides.midi_cc)
+                .with_lane_chains(lane_chains, routing_graph)
                 .with_schedules(schedules, dropped)
                 .with_scene_slots(
                     project
@@ -928,6 +968,7 @@ impl EngineSnapshot {
             audio_clips: BTreeMap::new(),
             external_effects: Vec::new(),
             external_instruments: Vec::new(),
+            macro_midi_cc: BTreeMap::new(),
             frozen_audio: BTreeMap::new(),
             lane_chains: BTreeMap::new(),
             lane_schedules: BTreeMap::new(),
@@ -1107,6 +1148,19 @@ impl EngineSnapshot {
         &self.external_instruments
     }
 
+    /// 附上由实时宏计算得到的 MIDI CC 映射表。
+    #[must_use]
+    pub fn with_macro_midi_cc(mut self, macro_midi_cc: BTreeMap<(EntityId, u8), f32>) -> Self {
+        self.macro_midi_cc = macro_midi_cc;
+        self
+    }
+
+    /// 读取实时宏计算得到的 MIDI CC 映射表（`(track_id, controller) -> 0.0..=1.0`）。
+    #[must_use]
+    pub fn macro_midi_cc(&self) -> &BTreeMap<(EntityId, u8), f32> {
+        &self.macro_midi_cc
+    }
+
     /// 按轨查找已挂载且未旁通的外置乐器槽（无外置乐器时 O(1) 空切片直返 `None`）。
     #[must_use]
     pub fn external_instrument_for(
@@ -1119,6 +1173,11 @@ impl EngineSnapshot {
         self.external_instruments
             .iter()
             .find(|slot| slot.track() == *track && !slot.is_bypassed())
+            .or_else(|| {
+                self.external_instruments
+                    .iter()
+                    .find(|slot| slot.track() == *track)
+            })
     }
 
     /// 某个节点是否挂了外置效果器。
@@ -2483,8 +2542,29 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// 将工程中各轨的 `MacroParameter` 映射（含宏→宏级联，防环上限 8 层）求值并应用到目标参数，
 /// 使实时音频引擎（`EngineSnapshot`）与离线导出（`yeban-render`）保持一致的宏偏移语义。
 ///
-/// 无任何有效宏映射时零拷贝直返 `Cow::Borrowed(project)`。
-fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanProjectV1> {
+/// 轻量级宏覆盖表：仅记录被宏调制修改的轨道音量/声相、发送增益、设备参数与 MIDI CC，
+/// 彻底避免实时快照编译时克隆整棵 `YebanProjectV1`（含所有片段池与 MIDI 音符）。
+#[derive(Default)]
+struct MacroOverrides {
+    track_volume_db: BTreeMap<EntityId, f32>,
+    track_pan: BTreeMap<EntityId, f32>,
+    send_gain_db: BTreeMap<EntityId, f32>,
+    device_param: BTreeMap<(EntityId, usize, usize), f32>,
+    midi_cc: BTreeMap<(EntityId, u8), f32>,
+}
+
+impl MacroOverrides {
+    #[inline]
+    fn has_device_override_for(&self, track_id: &EntityId) -> bool {
+        self.device_param
+            .range((*track_id, 0, 0)..=(*track_id, usize::MAX, usize::MAX))
+            .next()
+            .is_some()
+    }
+}
+
+fn compute_macro_overrides(project: &YebanProjectV1) -> MacroOverrides {
+    let mut out = MacroOverrides::default();
     let has_active_macro = project.tracks.values().any(|track| {
         track.macros.iter().any(|m| {
             m.value.is_finite()
@@ -2496,10 +2576,8 @@ fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanPro
         })
     });
     if !has_active_macro {
-        return std::borrow::Cow::Borrowed(project);
+        return out;
     }
-
-    let mut effective = project.clone();
 
     let mut macro_values: BTreeMap<(EntityId, usize), f32> = BTreeMap::new();
     for (&track_id, track) in &project.tracks {
@@ -2575,19 +2653,31 @@ fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanPro
                 let delta = val * mapping.depth;
                 match mapping.target {
                     yeban_model::AutomationTarget::TrackVolume { track_id } => {
-                        if let Some(t) = effective.tracks.get_mut(&track_id) {
-                            t.volume_db = (t.volume_db + delta).clamp(-96.0, 12.0);
+                        if let Some(t) = project.tracks.get(&track_id) {
+                            let cur = out
+                                .track_volume_db
+                                .get(&track_id)
+                                .copied()
+                                .unwrap_or(t.volume_db);
+                            out.track_volume_db
+                                .insert(track_id, (cur + delta).clamp(-96.0, 12.0));
                         }
                     }
                     yeban_model::AutomationTarget::TrackPan { track_id } => {
-                        if let Some(t) = effective.tracks.get_mut(&track_id) {
-                            t.pan = (t.pan + delta).clamp(-1.0, 1.0);
+                        if let Some(t) = project.tracks.get(&track_id) {
+                            let cur = out.track_pan.get(&track_id).copied().unwrap_or(t.pan);
+                            out.track_pan.insert(track_id, (cur + delta).clamp(-1.0, 1.0));
                         }
                     }
                     yeban_model::AutomationTarget::SendGain { edge_id, .. } => {
-                        if let Some(edge) = effective.routing_graph.edges.get_mut(&edge_id) {
-                            let base = edge.gain_db.unwrap_or(0.0);
-                            edge.gain_db = Some((base + delta).clamp(-96.0, 12.0));
+                        if let Some(edge) = project.routing_graph.edges.get(&edge_id) {
+                            let cur = out
+                                .send_gain_db
+                                .get(&edge_id)
+                                .copied()
+                                .unwrap_or_else(|| edge.gain_db.unwrap_or(0.0));
+                            out.send_gain_db
+                                .insert(edge_id, (cur + delta).clamp(-96.0, 12.0));
                         }
                     }
                     yeban_model::AutomationTarget::DeviceParam {
@@ -2595,24 +2685,42 @@ fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanPro
                         slot_index,
                         param_index,
                     } => {
-                        if let Some(param) = effective
+                        if let Some(base_param) = project
                             .tracks
-                            .get_mut(&track_id)
-                            .and_then(|t| t.devices.get_mut(slot_index))
-                            .and_then(|d| d.params.get_mut(param_index))
+                            .get(&track_id)
+                            .and_then(|t| t.devices.get(slot_index))
+                            .and_then(|d| d.params.get(param_index))
                         {
-                            let updated = param.value + delta;
+                            let key = (track_id, slot_index, param_index);
+                            let cur = out
+                                .device_param
+                                .get(&key)
+                                .copied()
+                                .unwrap_or(base_param.value);
+                            let updated = cur + delta;
                             if updated.is_finite() {
-                                param.value = updated;
+                                out.device_param.insert(key, updated);
                             }
                         }
                     }
-                    yeban_model::AutomationTarget::Macro { .. }
-                    | yeban_model::AutomationTarget::MidiCc { .. } => {}
+                    yeban_model::AutomationTarget::MidiCc {
+                        track_id,
+                        controller,
+                        ..
+                    } => {
+                        let cc = controller & 0x7F;
+                        let key = (track_id, cc);
+                        let cur = out.midi_cc.get(&key).copied().unwrap_or(0.0);
+                        let updated = (cur + delta).clamp(0.0, 1.0);
+                        if updated.is_finite() {
+                            out.midi_cc.insert(key, updated);
+                        }
+                    }
+                    yeban_model::AutomationTarget::Macro { .. } => {}
                 }
             }
         }
     }
 
-    std::borrow::Cow::Owned(effective)
+    out
 }

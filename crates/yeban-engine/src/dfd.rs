@@ -38,14 +38,14 @@ pub const DEFAULT_DFD_REFILL_CHUNK_FRAMES: usize = 16_384;
 pub const DEFAULT_DFD_LOW_WATERMARK_FRAMES: usize = 24_576;
 
 /// 默认并发 DFD 流式声部槽数量（预分配）。
-pub const DEFAULT_DFD_STREAM_SLOTS: usize = 64;
+pub const DEFAULT_DFD_STREAM_SLOTS: usize = 128;
 
 /// 无锁请求队列容量（必须为 2 的幂）。
-const REQUEST_QUEUE_CAPACITY: usize = 256;
+const REQUEST_QUEUE_CAPACITY: usize = 512;
 const REQUEST_QUEUE_MASK: usize = REQUEST_QUEUE_CAPACITY - 1;
 
 /// 后台 I/O 线程文件句柄 LRU 缓存容量。
-const FILE_CACHE_CAPACITY: usize = 16;
+const FILE_CACHE_CAPACITY: usize = 64;
 
 const SLOT_FREE: u8 = 0;
 const SLOT_ACTIVE: u8 = 1;
@@ -73,6 +73,8 @@ pub enum DfdPcmFormat {
     Pcm32Be,
     /// 32-bit IEEE 754 大端浮点 PCM（AIFC `fl32`/`FL32`）。
     Float32Be,
+    /// 无损压缩 FLAC（通过 symphonia 精确 seek 流式解码）。
+    Flac,
 }
 
 impl DfdPcmFormat {
@@ -83,6 +85,7 @@ impl DfdPcmFormat {
             Self::Pcm16Le | Self::Pcm16Be => 2,
             Self::Pcm24Le | Self::Pcm24Be => 3,
             Self::Pcm32Le | Self::Float32Le | Self::Pcm32Be | Self::Float32Be => 4,
+            Self::Flac => 0,
         }
     }
 
@@ -98,6 +101,7 @@ impl DfdPcmFormat {
             Self::Pcm24Be => "pcm24be",
             Self::Pcm32Be => "pcm32be",
             Self::Float32Be => "f32be",
+            Self::Flac => "flac",
         }
     }
 }
@@ -346,12 +350,172 @@ impl DfdSampleDesc {
         }))
     }
 
-    /// 统一 O(1) 探测支持磁盘流式直读的无压缩音频格式（WAV 与 AIFF/AIFC）。
+    /// 探测无损压缩 FLAC 文件元数据（仅校验 `fLaC` 魔数与 STREAMINFO，零全量解码）。
+    pub fn probe_flac(path: &Path, preload_frames: usize) -> io::Result<Option<Self>> {
+        let mut magic = [0u8; 4];
+        let mut file = File::open(path)?;
+        if file.read_exact(&mut magic).is_err() || &magic != b"fLaC" {
+            return Ok(None);
+        }
+        file.seek(SeekFrom::Start(0))?;
+        let mss = symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
+        let mut hint = symphonia::core::formats::probe::Hint::new();
+        hint.with_extension("flac");
+        let Ok(reader) = symphonia::default::get_probe().probe(
+            &hint,
+            mss,
+            symphonia::core::formats::FormatOptions::default(),
+            symphonia::core::meta::MetadataOptions::default(),
+        ) else {
+            return Ok(None);
+        };
+        let Some(track) = reader.default_track(symphonia::core::formats::TrackType::Audio) else {
+            return Ok(None);
+        };
+        let Some(audio) = track.codec_params.as_ref().and_then(|p| p.audio()) else {
+            return Ok(None);
+        };
+        let sample_rate = audio.sample_rate.unwrap_or(0);
+        let channels = audio
+            .channels
+            .as_ref()
+            .map(|c| c.count() as u16)
+            .unwrap_or(0);
+        let total_frames = track.num_frames.unwrap_or(0) as usize;
+        if sample_rate == 0 || channels == 0 || channels > 2 || total_frames == 0 {
+            return Ok(None);
+        }
+        let actual_preload = preload_frames.min(total_frames);
+        let data_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        Ok(Some(Self {
+            file_path: path.to_path_buf(),
+            data_offset: 0,
+            data_bytes,
+            total_frames,
+            preload_frames: actual_preload,
+            channels,
+            sample_rate,
+            format: DfdPcmFormat::Flac,
+        }))
+    }
+
+    /// 统一探测支持磁盘流式读取的音频格式（WAV、AIFF/AIFC 与 FLAC）。
     pub fn probe_audio(path: &Path, preload_frames: usize) -> io::Result<Option<Self>> {
         if let Some(desc) = Self::probe_wav(path, preload_frames)? {
             return Ok(Some(desc));
         }
-        Self::probe_aiff(path, preload_frames)
+        if let Some(desc) = Self::probe_aiff(path, preload_frames)? {
+            return Ok(Some(desc));
+        }
+        Self::probe_flac(path, preload_frames)
+    }
+
+    fn read_frames_from_flac(
+        &self,
+        start_frame: usize,
+        out_interleaved: &mut [f32],
+    ) -> io::Result<usize> {
+        let ch = usize::from(self.channels.max(1));
+        let max_out_frames = out_interleaved.len() / ch;
+        let target_frames = max_out_frames.min(self.total_frames.saturating_sub(start_frame));
+        if target_frames == 0 {
+            return Ok(0);
+        }
+        let file = File::open(&self.file_path)?;
+        let mss = symphonia::core::io::MediaSourceStream::new(Box::new(file), Default::default());
+        let mut hint = symphonia::core::formats::probe::Hint::new();
+        hint.with_extension("flac");
+        let mut reader = symphonia::default::get_probe()
+            .probe(
+                &hint,
+                mss,
+                symphonia::core::formats::FormatOptions::default(),
+                symphonia::core::meta::MetadataOptions::default(),
+            )
+            .map_err(|e| io::Error::other(format!("FLAC DFD probe failed: {e}")))?;
+        let (track_id, audio_params) = {
+            let track = reader
+                .default_track(symphonia::core::formats::TrackType::Audio)
+                .ok_or_else(|| io::Error::other("FLAC DFD missing audio track"))?;
+            let audio = track
+                .codec_params
+                .as_ref()
+                .and_then(|p| p.audio())
+                .cloned()
+                .ok_or_else(|| io::Error::other("FLAC DFD missing audio codec params"))?;
+            (track.id, audio)
+        };
+        let mut decoder = symphonia::default::get_codecs()
+            .make_audio_decoder(
+                &audio_params,
+                &symphonia::core::codecs::audio::AudioDecoderOptions::default(),
+            )
+            .map_err(|e| io::Error::other(format!("FLAC DFD decoder init failed: {e}")))?;
+
+        let mut cur_frame = 0usize;
+        if start_frame > 0 {
+            if let Ok(seeked) = reader.seek(
+                symphonia::core::formats::SeekMode::Accurate,
+                symphonia::core::formats::SeekTo::Timestamp {
+                    ts: symphonia::core::units::Timestamp::new(start_frame as i64),
+                    track_id,
+                },
+            ) {
+                cur_frame = seeked.actual_ts.get().max(0) as usize;
+            }
+        }
+
+        let mut written_frames = 0usize;
+        let mut pkt_buf: Vec<f32> = Vec::new();
+        while written_frames < target_frames {
+            let packet = match reader.next_packet() {
+                Ok(Some(pkt)) => pkt,
+                Ok(None) => break,
+                Err(_) => break,
+            };
+            if packet.track_id != track_id {
+                continue;
+            }
+            let Ok(buffer) = decoder.decode(&packet) else {
+                continue;
+            };
+            let buf_frames = buffer.frames();
+            let total_samples = buffer.samples_interleaved();
+            if buf_frames == 0 || total_samples == 0 {
+                continue;
+            }
+            if pkt_buf.len() < total_samples {
+                pkt_buf.resize(total_samples, 0.0);
+            }
+            buffer.copy_to_slice_interleaved(&mut pkt_buf[..total_samples]);
+            let buf_ch = (total_samples / buf_frames).max(1);
+            let pkt_end = cur_frame.saturating_add(buf_frames);
+            if pkt_end <= start_frame {
+                cur_frame = pkt_end;
+                continue;
+            }
+            let skip_in_pkt = start_frame.saturating_sub(cur_frame);
+            let avail = buf_frames.saturating_sub(skip_in_pkt);
+            let take = avail.min(target_frames - written_frames);
+            if buf_ch == ch {
+                let src_start = skip_in_pkt * ch;
+                let dst_start = written_frames * ch;
+                let count = take * ch;
+                out_interleaved[dst_start..dst_start + count]
+                    .copy_from_slice(&pkt_buf[src_start..src_start + count]);
+            } else {
+                for f in 0..take {
+                    let src_f = (skip_in_pkt + f) * buf_ch;
+                    let dst_f = (written_frames + f) * ch;
+                    for c in 0..ch {
+                        out_interleaved[dst_f + c] = pkt_buf[src_f + c.min(buf_ch - 1)];
+                    }
+                }
+            }
+            written_frames += take;
+            cur_frame = pkt_end;
+        }
+        Ok(written_frames)
     }
 
     /// 磁盘文件路径。
@@ -431,6 +595,10 @@ impl DfdSampleDesc {
         let frames_to_read = max_out_frames.min(self.total_frames - start_frame);
         if frames_to_read == 0 {
             return Ok(0);
+        }
+
+        if self.format == DfdPcmFormat::Flac {
+            return self.read_frames_from_flac(start_frame, out_interleaved);
         }
 
         let bps = self.format.bytes_per_sample();
@@ -522,6 +690,7 @@ fn decode_pcm_bytes(format: DfdPcmFormat, raw: &[u8], out: &mut [f32]) {
                 *dst = if v.is_finite() { v } else { 0.0 };
             }
         }
+        DfdPcmFormat::Flac => {}
     }
 }
 

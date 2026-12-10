@@ -357,7 +357,7 @@ impl PluginInstance for StubInstrument {
                     MidiEventKind::NoteOff { note_id, .. } => {
                         self.voices.remove(&note_id);
                     }
-                    MidiEventKind::PitchBend { .. } => {}
+                    MidiEventKind::PitchBend { .. } | MidiEventKind::ControlChange { .. } => {}
                 }
                 next += 1;
             }

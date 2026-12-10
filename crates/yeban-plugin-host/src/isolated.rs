@@ -114,6 +114,13 @@ fn encode_events(events: &[MidiEvent]) -> String {
             MidiEventKind::PitchBend { channel, value } => {
                 format!("b,{value},{channel}")
             }
+            MidiEventKind::ControlChange {
+                channel,
+                controller,
+                value,
+            } => {
+                format!("c,{controller},{value},{channel}")
+            }
         };
         out.push_str(&format!("{}:{}", event.sample_offset, payload));
     }

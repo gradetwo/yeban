@@ -839,6 +839,50 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
             .any(|slot| slot.track() == track && !slot.is_bypassed())
 }
 
+/// 判断 `node` 的已武装插入器件是否**仅包含**无侧链键的 `ChannelStrip`（可安全纳入多核波次并行）。
+fn is_strip_only_insert(share: &BranchShare<'_>, node: &EntityId) -> bool {
+    let track = *node;
+    let strips = &share.armed_strips[..*share.armed_insert_slots];
+    let has_strip = strips[track_slot_range(strips, track)]
+        .iter()
+        .any(|(_, strip)| strip.is_some());
+    if !has_strip {
+        return false;
+    }
+    let sample_delays = &share.armed_sample_delays[..*share.armed_sample_delay_slots];
+    let modulations = &share.armed_modulations[..*share.armed_modulation_slots];
+    let reverbs = &share.armed_reverbs[..*share.armed_reverb_slots];
+    let convs = &share.armed_convs[..*share.armed_conv_slots];
+    let tapes = &share.armed_tapes[..*share.armed_tape_slots];
+    let clippers = &share.armed_clippers[..*share.armed_clipper_slots];
+    let delays = &share.armed_delays[..*share.armed_delay_slots];
+    !(sample_delays[track_slot_range(sample_delays, track)]
+        .iter()
+        .any(|(_, armed)| *armed)
+        || modulations[track_slot_range(modulations, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || reverbs[track_slot_range(reverbs, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || convs[track_slot_range(convs, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || tapes[track_slot_range(tapes, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || clippers[track_slot_range(clippers, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || delays[track_slot_range(delays, track)]
+            .iter()
+            .any(|(_, armed)| *armed)
+        || share
+            .external_effects
+            .iter()
+            .any(|slot| slot.track() == track && !slot.is_bypassed()))
+}
+
 /// **一条出边**有没有收到过被接受的发送量目标（任务单 `#261`）。
 fn send_armed(share: &BranchShare<'_>, route: &RouteTarget) -> bool {
     route
@@ -1864,7 +1908,7 @@ fn render_branch(
             share.track_scratch[..frames].fill(0.0);
             share.track_scratch_r[..frames].fill(0.0);
             if running {
-                const MAX_EXT_MIDI_EVENTS: usize = 64;
+                const MAX_EXT_MIDI_EVENTS: usize = 256;
                 let mut midi_events = [crate::external::ExternalMidiEvent {
                     sample_offset: 0,
                     channel: 0,
@@ -1873,6 +1917,24 @@ fn render_branch(
                     kind: crate::external::ExternalMidiKind::NoteOn,
                 }; MAX_EXT_MIDI_EVENTS];
                 let mut midi_count = 0usize;
+                if !current.macro_midi_cc().is_empty() {
+                    for (&(_, controller), &val) in current
+                        .macro_midi_cc()
+                        .range((track, 0u8)..=(track, 127u8))
+                    {
+                        if midi_count >= MAX_EXT_MIDI_EVENTS {
+                            break;
+                        }
+                        midi_events[midi_count] = crate::external::ExternalMidiEvent {
+                            sample_offset: 0,
+                            channel: 0,
+                            pitch: controller,
+                            velocity: val.clamp(0.0, 1.0),
+                            kind: crate::external::ExternalMidiKind::ControlChange,
+                        };
+                        midi_count += 1;
+                    }
+                }
                 let block_end_frame = block_start_frame.saturating_add(frames as u64);
                 if let Some(schedule) = current.schedule(&track) {
                     let notes = schedule.notes();
@@ -2475,6 +2537,93 @@ fn render_branch(
                     bus_wave_count = 0;
                 }
             }
+            // ⭐ 多核并行子图调度（processing_bus 插入链波次）：当同波次内存在 ≥ 2 条仅挂载独立 ChannelStrip
+            // 的处理总线时，跨核并发执行每条总线的立体声 ChannelStrip，再按严格波次顺序合并统计量。
+            let mut proc_bus_jobs = [(0usize, 0usize, 0usize); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut proc_bus_stats = [(0u64, 0u64, 0.0f32, 0.0f32, 0.0f32, false); crate::synth::MAX_PARALLEL_TRACK_JOBS];
+            let mut proc_bus_count = 0usize;
+            if share.rt_pool.worker_count() > 0 && wave.len() >= 2 {
+                let max_jobs = crate::synth::MAX_PARALLEL_TRACK_JOBS;
+                let strips_len = *share.armed_insert_slots;
+                for &index in wave {
+                    if proc_bus_count >= max_jobs {
+                        break;
+                    }
+                    let node = &slots[index];
+                    if routing.routes(node).is_empty()
+                        || !routing.has_incoming_audio(node)
+                        || current.frozen_audio(node).is_some()
+                        || routing.key_route(node).is_some()
+                        || !is_strip_only_insert(share, node)
+                    {
+                        continue;
+                    }
+                    let range = track_slot_range(&share.armed_strips[..strips_len], *node);
+                    if !range.is_empty() {
+                        proc_bus_jobs[proc_bus_count] = (index, range.start, range.end);
+                        proc_bus_count += 1;
+                    }
+                }
+                if proc_bus_count >= 2 {
+                    struct ProcSendMutPtr<T>(*mut T);
+                    impl<T> ProcSendMutPtr<T> {
+                        #[inline]
+                        fn ptr(&self) -> *mut T {
+                            self.0
+                        }
+                    }
+                    // SAFETY: 每个 job 的 `bus_index` 唯一，且 `strip_start..strip_end` 在已按 `EntityId` 排序的
+                    // `armed_strips` 中严格互不重叠；`proc_bus_stats[job_idx]` 按唯一 `job_idx` 写入。
+                    unsafe impl<T: Send> Sync for ProcSendMutPtr<T> {}
+                    unsafe impl<T: Send> Send for ProcSendMutPtr<T> {}
+
+                    let buses_ptr = ProcSendMutPtr(share.routing_buses.as_mut_ptr());
+                    let strips_ptr = ProcSendMutPtr(share.armed_strips.as_mut_ptr());
+                    let stats_ptr = ProcSendMutPtr(proc_bus_stats.as_mut_ptr());
+                    let jobs_slice = &proc_bus_jobs[..proc_bus_count];
+
+                    share.rt_pool.execute_wave(proc_bus_count, |job_idx| {
+                        let (bus_index, strip_start, strip_end) = jobs_slice[job_idx];
+                        // SAFETY: `bus_index` 与 `strip_start..strip_end` 在同波次各 job 间严格互不重叠。
+                        let (bus_left, bus_right) = unsafe {
+                            (*buses_ptr.ptr().add(bus_index)).stereo_mut()
+                        };
+                        let mut reduced = 0u64;
+                        let mut processed = 0u64;
+                        let mut max_red = 0.0f32;
+                        let mut cur_db = 0.0f32;
+                        let mut det_db = f32::NEG_INFINITY;
+                        let mut seen = false;
+                        for s_idx in strip_start..strip_end {
+                            // SAFETY: `s_idx` 属于当前 job 独占区间。
+                            let slot = unsafe { &mut *strips_ptr.ptr().add(s_idx) };
+                            if let (_, Some(strip)) = slot {
+                                let before_red = strip.gain_reduction_count();
+                                let before_fr = strip.processed_frames();
+                                strip.process_stereo(&mut bus_left[..frames], &mut bus_right[..frames]);
+                                reduced = reduced.wrapping_add(
+                                    strip.gain_reduction_count().saturating_sub(before_red),
+                                );
+                                processed = processed.wrapping_add(
+                                    strip.processed_frames().saturating_sub(before_fr),
+                                );
+                                max_red = max_red.max(strip.max_gain_reduction_db());
+                                cur_db = cur_db.max(strip.current_gain_reduction_db());
+                                det_db = det_db.max(strip.detector_level_db());
+                                seen = true;
+                            }
+                        }
+                        // SAFETY: `job_idx < proc_bus_count` 且各工作线程唯一。
+                        unsafe {
+                            *stats_ptr.ptr().add(job_idx) =
+                                (reduced, processed, max_red, cur_db, det_db, seen);
+                        }
+                    });
+                } else {
+                    proc_bus_count = 0;
+                }
+            }
+            let mut proc_bus_cursor = 0usize;
             let mut bus_wave_cursor = 0usize;
 
             for &index in wave {
@@ -2490,27 +2639,57 @@ fn render_branch(
                     && has_armed_insert_devices(share, node)
                     && current.frozen_audio(node).is_none();
                 if processing_bus {
-                    {
+                    let precomputed_proc_bus = proc_bus_cursor < proc_bus_count
+                        && proc_bus_jobs[proc_bus_cursor].0 == index;
+                    if precomputed_proc_bus {
+                        let (reduced, processed, max_red, cur_db, det_db, seen) =
+                            proc_bus_stats[proc_bus_cursor];
+                        proc_bus_cursor += 1;
+                        *share.insert_gain_reductions =
+                            share.insert_gain_reductions.wrapping_add(reduced);
+                        *share.insert_strip_frames =
+                            share.insert_strip_frames.wrapping_add(processed);
+                        if max_red > *share.insert_max_reduction_db {
+                            *share.insert_max_reduction_db = max_red;
+                        }
+                        if cur_db > insert_current_db {
+                            insert_current_db = cur_db;
+                        }
+                        if det_db > insert_detector_db {
+                            insert_detector_db = det_db;
+                        }
+                        if seen {
+                            insert_current_seen = true;
+                        }
+                        *share.bus_insert_frames =
+                            share.bus_insert_frames.wrapping_add(frames as u64);
                         let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
                         share.track_scratch[..frames].copy_from_slice(&bus_left[..frames]);
                         share.track_scratch_r[..frames].copy_from_slice(&bus_right[..frames]);
-                    }
-                    if process_insert_chain(
-                        share,
-                        *node,
-                        frames,
-                        &mut insert_current_db,
-                        &mut insert_detector_db,
-                        routing.key_route(node),
-                        true, // ⭐ stage 15：总线插入链走立体声
-                    ) {
-                        insert_current_seen = true;
-                    }
-                    *share.bus_insert_frames = share.bus_insert_frames.wrapping_add(frames as u64);
-                    {
-                        let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
-                        bus_left[..frames].copy_from_slice(&share.track_scratch[..frames]);
-                        bus_right[..frames].copy_from_slice(&share.track_scratch_r[..frames]);
+                    } else {
+                        {
+                            let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                            share.track_scratch[..frames].copy_from_slice(&bus_left[..frames]);
+                            share.track_scratch_r[..frames].copy_from_slice(&bus_right[..frames]);
+                        }
+                        if process_insert_chain(
+                            share,
+                            *node,
+                            frames,
+                            &mut insert_current_db,
+                            &mut insert_detector_db,
+                            routing.key_route(node),
+                            true, // ⭐ stage 15：总线插入链走立体声
+                        ) {
+                            insert_current_seen = true;
+                        }
+                        *share.bus_insert_frames =
+                            share.bus_insert_frames.wrapping_add(frames as u64);
+                        {
+                            let (bus_left, bus_right) = share.routing_buses[index].stereo_mut();
+                            bus_left[..frames].copy_from_slice(&share.track_scratch[..frames]);
+                            bus_right[..frames].copy_from_slice(&share.track_scratch_r[..frames]);
+                        }
                     }
                     if produced < track_budget {
                         for frame in 0..frames {

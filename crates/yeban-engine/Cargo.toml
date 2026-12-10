@@ -74,6 +74,7 @@ yeban-model.workspace = true
 # 为何不重：`yeban-sfz` 的外部依赖只有 `thiserror`（见其 Cargo.toml）⇒ 不引入重依赖。
 yeban-sfz.workspace = true
 yeban-record.workspace = true
+symphonia = { workspace = true, features = ["flac"] }
 
 # Windows 输出腿的自研 WASAPI 后端（T-FIX-409，`src/device/wasapi_output.rs`）。
 #

@@ -7511,6 +7511,7 @@ dependencies = [
  "libc",
  "libm",
  "rtrb",
+ "symphonia",
  "thiserror 2.0.21",
  "windows",
  "yeban-dsp",

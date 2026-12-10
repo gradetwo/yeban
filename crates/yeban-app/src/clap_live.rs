@@ -210,6 +210,7 @@ pub fn arm_all_clap_effects(
         {
             used[idx] = true;
             let slot = std::sync::Arc::clone(slot);
+            slot.set_bypassed(spec.bypassed);
             snapshot = snapshot.with_additional_external_effect_slot(std::sync::Arc::clone(&slot));
             armed.push((spec.key, slot));
             continue;
@@ -259,6 +260,19 @@ impl yeban_engine::external::ExternalInstrument for ClapLiveInstrument {
                         pitch: ev.pitch,
                         velocity: ev.velocity,
                         note_id: -1,
+                    }
+                }
+                yeban_engine::external::ExternalMidiKind::ControlChange => {
+                    yeban_plugin_host::MidiEventKind::ControlChange {
+                        channel: ev.channel,
+                        controller: ev.pitch & 0x7F,
+                        value: (ev.velocity.clamp(0.0, 1.0) * 127.0).round() as u8,
+                    }
+                }
+                yeban_engine::external::ExternalMidiKind::PitchBend => {
+                    yeban_plugin_host::MidiEventKind::PitchBend {
+                        channel: ev.channel,
+                        value: f64::from(ev.velocity.clamp(0.0, 1.0)),
                     }
                 }
             };
@@ -341,7 +355,7 @@ pub fn load_clap_instrument(
         Box::new(ClapLiveInstrument {
             name,
             instance,
-            midi_buf: Vec::with_capacity(64),
+            midi_buf: Vec::with_capacity(256),
         }),
         spec.bypassed,
     ));
