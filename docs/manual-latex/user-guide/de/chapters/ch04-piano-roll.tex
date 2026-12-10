@@ -197,25 +197,6 @@ Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zi
 
 \paragraph{Fehlerbehebung Trommelgenerierung} Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „Keine Rückgängig-Session, Generierung nicht möglich\". Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel 11: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.
 
-\section{Schritt-Editing und Akkordhilfe}
-
-„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
-schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie
-das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegenerator.
-
-Für Akkorde besteht der verfügbare Weg darin, mehrere Tonhöhen zum selben Zeitpunkt
-übereinander zu zeichnen und mit dem Gehör zu prüfen; automatische
-Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird nicht als
-verfügbar beschrieben.
-
-\section{Drum-Machine-Schnellstart}
-
-Das generierte Drum-Pattern lässt sich über \texttt{Datei $\to$ Drum-Step-Raster (Pattern)...} im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt $\times$ 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.
-
-
-
-Bearbeiten $\to$ Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter \texttt{trackId} nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.
-
 \section{Überblick: häufige Aktionen}
 
 Die vier Aktionen, die beim täglichen Schreiben am häufigsten gebraucht werden, sind
@@ -236,6 +217,25 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
   hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
   verändern. Zurück in die Rolle führt \ref{sec:ch04-open}.
 \end{itemize}
+
+\section{Schritt-Editing und Akkordhilfe}
+
+„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
+schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie
+das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegenerator.
+
+Für Akkorde besteht der verfügbare Weg darin, mehrere Tonhöhen zum selben Zeitpunkt
+übereinander zu zeichnen und mit dem Gehör zu prüfen; automatische
+Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird nicht als
+verfügbar beschrieben.
+
+\section{Drum-Machine-Schnellstart}
+
+Das generierte Drum-Pattern lässt sich über \texttt{Datei $\to$ Drum-Step-Raster (Pattern)...} im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt $\times$ 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.
+
+
+
+Bearbeiten $\to$ Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter \texttt{trackId} nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.
 
 \section{Zuordnung der Hilfethemen}
 

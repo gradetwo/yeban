@@ -14,7 +14,7 @@
 
 Dieses Kapitel folgt einem Signal von einer Spur bis zum Master-Bus: was ein Kanalzug
 enthält, in welcher Reihenfolge Inserts wirken, wie Sends und Busse verdrahtet sind und wo
-man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören nicht hierher.
+man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören nicht hierher; die vollständige Registrierung steht in Kapitel 3.
 
 \section{Kanalzüge und Insert-Ketten}
 
@@ -255,7 +255,7 @@ in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.
 \section{Geräteparameter auf einen Blick}
 
 Die folgende Tabelle nennt nur die beim Mischen häufigsten Parameter, nicht die
-vollständige Geräteregistrierung. Die Namen sind die kanonischen Namen, die Engine
+vollständige Geräteregistrierung. Die vollständige Registrierung ist der Effektparameter-Kontrakt in Kapitel 3 (Tabelle~\ref{tab:ch03-effect-params}). Die Namen sind die kanonischen Namen, die Engine
 und Automationsspuren verstehen (Groß-/Kleinschreibung ist irrelevant); Einheit,
 Bereich und Standardwert sind aus \texttt{crates/yeban-mcp/src/effect\_params.rs}
 übernommen. Werte außerhalb des Bereichs werden von der Engine auf den Endpunkt
@@ -332,7 +332,7 @@ Der Host projiziert Zeilen aus \texttt{list\_presets\_json("all", None)}; die Ob
 Dieses Kapitel ist nur eine Übersicht: wo man Steuerelemente findet, grob wie ein
 Signal fließt und wie Sends und Busse verdrahtet sind. Parameter, Bereiche und typische
 Verwendungen jedes Effekts gehören in das separate Handbuch für Mischung und Effekte,
-das sie anhand der echten Parameternamen im Code dokumentiert. Beide stimmen in der
+das sie anhand der echten Parameternamen im Code dokumentiert. Die vollständige Registrierung der Effektparameter steht in Kapitel 3. Beide stimmen in der
 Herangehensweise überein: Dieses Kapitel sagt „wo", jener Band sagt „wie man einstellt".
 
 \section{Zuordnung der Hilfethemen}

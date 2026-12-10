@@ -15,7 +15,7 @@
 Este capítulo sigue una señal desde una pista hasta el bus maestro: qué contiene una
 tira de canal, en qué orden surten efecto las inserciones, cómo se cablean los envíos
 y los buses, y dónde mirar la monitorización maestra y la sonoridad. Los parámetros
-individuales de cada efecto quedan fuera de alcance.
+individuales de cada efecto quedan fuera de alcance; el registro completo está en el capítulo 3.
 
 \section{Tiras de canal y cadenas de inserción}
 
@@ -258,7 +258,7 @@ innecesariamente el flujo de señal.
 \section{Parámetros de dispositivo de un vistazo}
 
 La tabla siguiente solo recoge los parámetros que más se tocan al mezclar, no el
-registro completo de dispositivos. Los nombres son los canónicos que entienden el
+registro completo de dispositivos; ese registro es la tabla de contrato de parámetros de efectos del capítulo 3 (tabla~\ref{tab:ch03-effect-params}). Los nombres son los canónicos que entienden el
 motor y los carriles de automatización (no distinguen mayúsculas de minúsculas);
 unidad, rango y valor predeterminado se copian de
 \texttt{crates/yeban-mcp/src/effect\_params.rs}. El motor recorta al extremo los
@@ -334,7 +334,7 @@ El host proyecta las filas desde \texttt{list\_presets\_json("all", None)}; la i
 Este capítulo es solo una vista general: dónde encontrar los controles, a grandes
 rasgos cómo fluye una señal y cómo se cablean los envíos y los buses. Los parámetros,
 rangos y usos típicos de cada efecto pertenecen al manual separado de mezcla y
-efectos, que los documenta con los nombres reales de parámetro del código. Ambos
+efectos, que los documenta con los nombres reales de parámetro del código. El registro completo de parámetros de efectos está en el capítulo 3. Ambos
 coinciden en el enfoque: este capítulo dice «dónde», ese volumen dice «cómo ajustar».
 
 \section{Mapa de temas de ayuda}

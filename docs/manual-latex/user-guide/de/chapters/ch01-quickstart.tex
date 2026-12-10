@@ -105,7 +105,7 @@ Akkordspur und die Automationsspuren aufklappen. Tab wechselt die Ansicht (nur w
 
 Abschnitte lassen sich derzeit nur über MCP-Vorschläge erstellen, umbenennen und löschen (yeban\_propose\_section / yeban\_edit\_notes); die Oberfläche bietet keinen direkten Eintrag und kann nur einen Vorschlag im Vorschlags-Drawer übernehmen. Abschnittskarten dienen nur der Anzeige: Ein Klick darauf positioniert nicht; nutzen Sie das Taktlineal, das auf Taktgrenzen einrastet. Der Menüpunkt Zum Loop-Anfang springen im Transport-Menü setzt den Abspielkopf an den Anfang des Loop-Bereichs.
 
-Mit einem ausgewählten Clip schaltet \texttt{Cmd/Ctrl+M} ihn stumm (der Clip-Header dunkelt dabei ab: seine Hintergrundfarbe sinkt von \texttt{bg-raised} auf \texttt{bg-void}); das ist unabhängig von Spur-Stumm/Solo, siehe Kapitel 3.
+Mit einem ausgewählten Clip schaltet \texttt{Cmd/Ctrl+M} ihn stumm (der Clip-Header dunkelt dabei ab: seine Hintergrundfarbe sinkt von \texttt{bg-raised} auf \texttt{bg-void}); das ist unabhängig von Spur-Stumm/Solo.
 
 \subsection{Links: Inspektor und Klangbibliothek}
 
@@ -224,3 +224,8 @@ Speichern und Exportieren & \texttt{project-save-export} \\
 Arrangement und Klavierrolleneditor haben je einen Snap-Schalter plus Rastergenauigkeit: ist Snapping an, rundet ein Zug auf das gewählte Raster (1/1 bis 1/64, sieben Stufen, Standard 1/16); ist es aus, läuft der Zug frei und ohne Rundung; ausgeschaltetes Snapping legt auch das Tasten-Nicken „ein Raster“ lahm.
 
 \paragraph{Praktische Übung} Erstellen Sie ein leeres Projekt, importieren Sie eine Audiodatei (oder erzeugen Sie über „Datei $\to$ Testton-WAV erzeugen...“ einen Testton als WAV) und legen Sie diesen Clip auf Spur 1; wählen Sie den Clip, klicken Sie in der Transportleiste auf „Loop aus Auswahl setzen", um seinen Bereich zu setzen (die Leiste zeigt den Bereich an); der Standardbereich ist 0..0 — C allein bewirkt keine Wiederholung. Drücken Sie dann die Leertaste zum Abspielen und C zum Umschalten des Loops; speichern Sie mit Cmd/Ctrl+S; exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich über Datei $\to$ Öffnen / Wiederherstellen erneut und prüfen Sie, ob der Clip noch vorhanden ist.
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \url{https://www.soundonsound.com/techniques}——Sound On Sound, Rubrik Technik: Hintergrund zu Spuraufbau, Abhöre und Export entlang des ganzen Produktionsablaufs — hilft zu entscheiden, worauf man bei jedem Schritt hört.
+\end{itemize}
