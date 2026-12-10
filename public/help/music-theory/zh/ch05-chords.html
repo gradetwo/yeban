@@ -51,10 +51,10 @@ minipage</figcaption></figure>
 <p>功能分析用罗马数字：大调里 I、ii、iii、IV、V、vi、vii°；小调分两套：</p>
 <table><thead><tr><th>自然小调</th><th>i、ii°、III、iv、v、VI、VII（VII 为♭ VII，C 小调为 B♭）</th></tr></thead><tbody><tr><td>和声小调</td><td>i、ii°、III+、iv、V、VI、vii°（V 为大三和弦，vii° 为减三和弦）</td></tr></tbody></table>
 <p>以 C 大调为例：I = C，ii = Dm，iii = Em，IV = F，V = G，vi = Am，vii° = Bdim。罗马数字让你一眼看出“这是主、属还是下属”，比死记和弦名更有用。</p>
-<h2>常用进行与声部连接</h2>
+<h2>常用进行与声部进行</h2>
 <p>三个最值得先练的进行：</p>
 <ul><li><strong>I–V–vi–IV</strong>（C–G–Am–F）：流行歌最常用的循环之一，主—属—下中音—下属，情绪从稳定到明亮再回到柔和。</li><li><strong>ii–V–I</strong>（Dm–G–C）：爵士与功能和的骨架；ii 先准备，V 制造紧张，I 解决。小调里常写成 ii°–V–i（爵士记法可写 iiø–V–i），不要与大调的 ii–V–I 混淆。</li><li><strong>i–VI–iv–V</strong>（Cm–A♭–Fm–G）：小调的史诗/流行走向，夜半和弦轨的示例正是这一组（Cm9、A♭ Maj7、Fm11、G7♯9、Cm11）。</li></ul>
-<p>连接时先守着两条：能不动就不动（共同音保留），必须动就就近动（尽量小跳）。这就是声部连接（voice leading）。例如 C → Am，C 和弦的 C、E 可以留在 Am 的 C、E 上，只把 G 移到 A；C → F 时，共同音 C 保留，E 移到 F、G 移到 A，低音 C 移到 F。不要让所有声部同时大跳。</p>
+<p>连接时先守着两条：能不动就不动（共同音保留），必须动就就近动（尽量小跳）。这就是声部进行（voice leading）。例如 C → Am，C 和弦的 C、E 可以留在 Am 的 C、E 上，只把 G 移到 A；C → F 时，共同音 C 保留，E 移到 F、G 移到 A，低音 C 移到 F。不要让所有声部同时大跳。</p>
 <p>低音区要特别小心：把根音和五音放在低音区能稳住和声，但不要把三音也塞到很低的位置，否则低频会浑浊；三音、七音、扩展音更适合放在中高音区。具体频率下限没有唯一标准，以监听不糊、低频不打架为准。</p>
 <h2>在夜半里怎么做</h2>
 <ol><li>在视图菜单里选“显示 / 隐藏和弦轨”（或点轨道头上方的“和弦展开”开关），编曲区会出现一条全局和弦轨。</li><li>和弦轨是演示用的固定五块：<code>Cm9</code>（i9）、<code>AbMaj7</code>（VI7）、<code>Fm11</code>（iv11）、<code>G7♯9</code>（V7♯9）、<code>Cm11</code>（i11）。点任意一块会向引擎发 NoteOn/Off 试听，不是播放整个工程。</li><li>要写自己的和弦，打开钢琴卷帘（<code>P</code>/<code>F7</code>），在同一个拍点把根音、三音、五音放在相邻行距对应的行上。以 C 大三和弦为例：C4 行、E4 行（+4）、G4 行（+7）；小三和弦把 E4 换成 E♭4（+3）。</li><li>写第一转位：把最低的 C4 用 <code>Shift+↑</code> 升高一个八度到 C5，音符变成 E4–G4–C5；听低音从 C 变成 E。第二转位同理，把 E4 再升八度，得到 G4–C5–E5。</li><li>用 <code>Space</code> 播放，先只听低音，再听三音/五音；要对比原位与转位，复制同一小节，只改最低音，其他音保持不动。</li><li>写进行时按小节分块：第 1 小节 C，第 2 小节 G，第 3 小节 Am，第 4 小节 F；每块先用原位，再试把 F 改成 F/A 或 C/E，听低音线是否更顺。</li></ol>
@@ -72,7 +72,7 @@ minipage</figcaption></figure>
  <em>答案：</em>低音从 C 变成 E；和弦音集仍是 C、E、G。</li></ol></aside>
 <h2>帮助主题映射</h2>
 <p>3pt</p>
-<table><thead><tr><th>本章小节</th><th>帮助锚点</th><th>备注</th></tr></thead><tbody><tr><td>和弦与根音</td><td><code>music-theory-chord-root</code></td><td>概念</td></tr><tr><td>四种三和弦</td><td><code>music-theory-triads</code></td><td>表 5-1</td></tr><tr><td>七和弦</td><td><code>music-theory-sevenths</code></td><td>表 5-2</td></tr><tr><td>转位与低音</td><td><code>music-theory-chord-inversion</code></td><td>图 5-2</td></tr><tr><td>和弦标记</td><td><code>music-theory-chord-symbols</code></td><td>记号</td></tr><tr><td>常用进行</td><td><code>music-theory-progressions</code></td><td>功能</td></tr><tr><td>声部连接与低频</td><td><code>music-theory-voice-leading-chords</code></td><td>编配</td></tr><tr><td>在夜半里怎么做</td><td><code>music-theory-piano-roll-chords</code></td><td>操作</td></tr><tr><td>练习</td><td><code>music-theory-ch5-practice</code></td><td>答案在章末</td></tr></tbody></table>
+<table><thead><tr><th>本章小节</th><th>帮助锚点</th><th>备注</th></tr></thead><tbody><tr><td>和弦与根音</td><td><code>music-theory-chord-root</code></td><td>概念</td></tr><tr><td>四种三和弦</td><td><code>music-theory-triads</code></td><td>表 5-1</td></tr><tr><td>七和弦</td><td><code>music-theory-sevenths</code></td><td>表 5-2</td></tr><tr><td>转位与低音</td><td><code>music-theory-chord-inversion</code></td><td>图 5-2</td></tr><tr><td>和弦标记</td><td><code>music-theory-chord-symbols</code></td><td>记号</td></tr><tr><td>常用进行</td><td><code>music-theory-progressions</code></td><td>功能</td></tr><tr><td>声部进行与低频</td><td><code>music-theory-voice-leading-chords</code></td><td>编配</td></tr><tr><td>在夜半里怎么做</td><td><code>music-theory-piano-roll-chords</code></td><td>操作</td></tr><tr><td>练习</td><td><code>music-theory-ch5-practice</code></td><td>答案在章末</td></tr></tbody></table>
 <h2>延伸阅读</h2>
 <ul><li><strong>Open Music Theory, “Triads and seventh chords.”</strong> <a href="https://openmusictheory.github.io/triads.html">https://openmusictheory.github.io/triads.html</a> —— 把三和弦、七和弦的构成与转位一次讲全，补本章的命名与写法。</li><li><strong>YouTube, “What are the triads (chords) that appear in the major scale?”</strong> <a href="https://www.youtube.com/watch?v=E1ke56nbAeg">https://www.youtube.com/watch?v=E1ke56nbAeg</a> —— 在大调音阶里逐个搭出七种三和弦，补“为什么这些和弦能一起用”。</li></ul>
 <nav class="manual-pager"><a href="ch04-scales-and-modes.html">← 音阶与调式</a><a href="ch06-harmonic-progression.html">和声进行与功能 →</a></nav>
