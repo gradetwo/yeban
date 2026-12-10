@@ -147,6 +147,8 @@ die Bind-Adresse.
   \item \textbf{Fehler wörtlich festhalten}: Wenn die App einen Fehlercode oder eine Fehlliste meldet, notieren Sie den Originaltext; ersetzen Sie keine Messung durch „es sieht aus wie das gleiche Problem wie letztes Mal“. Fehlercodes sind in der Codetabelle in Abschnitt 7.2.1 des Architekturdokuments (\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}) nachzuschlagen (Bedeutung, Auslöser und Behandlungsvorschlag je Code; maßgebliche Liste: \texttt{ErrorCode::ALL}).
 \end{enumerate}
 
+Beenden, Anlegen oder Öffnen eines anderen Projekts mit ungespeicherten Änderungen zeigt zuerst die Ebene „Es gibt ungespeicherte Änderungen“ (siehe den Abschnitt zum atomaren Speichern in Kapitel 2); eine Verwerfen-Wahl wirft die Änderungen weg, und die Wiederherstellung behandelt nur Entwürfe aus Abstürzen und Stromausfällen.
+
 \subsection{Was das Diagnosepaket enthält}
 
 Das Paket landet im temporären Verzeichnis des Betriebssystems und heißt

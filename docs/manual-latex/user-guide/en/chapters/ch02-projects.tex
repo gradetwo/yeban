@@ -43,8 +43,8 @@ You can also open directly from the command line: \texttt{yeban-app --open <path
 \subsection{The startup project chooser}
 
 When you launch without specifying a project, the startup project chooser appears.
-It groups entry points into \textbf{Recent Projects}, \textbf{Demo Projects},
-\textbf{Factory Templates}, \textbf{User Templates}, and an empty-project entry left
+It groups entry points into \textbf{Recent}, \textbf{Demo Projects},
+\textbf{Project Templates}, \textbf{My Templates}, and an empty-project entry left
 on the ``New Project'' tab. A demo must be downloaded first (40--122 MB) — an undownloaded demo asks for confirmation in a download dialog before downloading; once downloaded it opens automatically and lets you look around without touching your work;
 a recent project returns you to where you left off.
 
@@ -150,10 +150,10 @@ User templates can be renamed or deleted directly in the template chooser: renam
 
 \screenshot{ch02-template-dialog}{The Save As Template dialog showing the three fields, hint line and same-name confirmation state}
 
-\section{Recent Projects and Recovery}
+\section{``Recent'' and Recovery}
 
-Only projects with a location on disk go into Recent Projects; templates and demo projects open as untitled copies and are not recorded. Opening by path (the startup chooser's ``Recent Projects'' or file-picker entry, or \texttt{--open} on the command line) and creating a project in the File menu and writing it to disk (or saving it) all record it. You find it under the
-``Recent Projects'' tab of the startup chooser: a single click only selects it — double-click, Enter, or the footer ``Open'' button opens it; the list
+Only projects with a location on disk go into Recent; templates and demo projects open as untitled copies and are not recorded. Opening by path (the startup chooser's ``Recent'' or file-picker entry, or \texttt{--open} on the command line) and creating a project in the File menu and writing it to disk (or saving it) all record it. You find it under the
+``Recent'' tab of the startup chooser: a single click only selects it — double-click, Enter, or the footer ``Open'' button opens it; the list
 offers no per-record removal entry. Recent projects, language
 and layout share one local settings store, so changing language or layout does not
 push recent projects out.
@@ -289,7 +289,7 @@ Saving is atomic & \texttt{project-atomic-save} \\
 Project files and asset pool & \texttt{project-container-assets} \\
 New from template & \texttt{project-template-new} \\
 Save as template & \texttt{project-template-save} \\
-Recent projects and recovery & \texttt{project-recent-recovery} \\
+``Recent'' and Recovery & \texttt{project-recent-recovery} \\
 Project settings & \texttt{project-settings} \\
 Undo is versioning: Time Machine & \texttt{project-undo-tree} \\
 \hline
@@ -299,7 +299,7 @@ Undo is versioning: Time Machine & \texttt{project-undo-tree} \\
 \paragraph{What you will be able to do} Create, open, save and reuse a project, return to any reachable historical version with the Time Machine, and explain what a \texttt{.yeban} container holds.
 
 \begin{exercise}
-Create a project from a template, set tempo to 96 BPM and time signature 3/4; save it, then save it as a template; make several edits, undo with Cmd/Ctrl+Z and jump back to the earliest version with the Time Machine; finally quit, reopen from Recent Projects in the startup chooser and verify the settings survived.
+Create a project from a template, set tempo to 96 BPM and time signature 3/4; save it, then save it as a template; make several edits, undo with Cmd/Ctrl+Z and jump back to the earliest version with the Time Machine; finally quit, reopen from Recent in the startup chooser and verify the settings survived.
 \end{exercise}
 
 \section*{Further Reading}

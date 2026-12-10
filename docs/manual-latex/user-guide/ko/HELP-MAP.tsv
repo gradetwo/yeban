@@ -14,7 +14,7 @@ chapter	section	anchor
 02	프로젝트 파일과 자산 풀	project-container-assets
 02	템플릿에서 새로 만들기	project-template-new
 02	템플릿으로 저장	project-template-save
-02	최근 프로젝트와 복구	project-recent-recovery
+02	「최근 항목」과 복구	project-recent-recovery
 02	프로젝트 설정	project-settings
 02	실행 취소가 곧 버전 관리: 편곡 버전 타임머신	project-undo-tree
 03	트랙 유형 / 트랙 헤더	tracks-types-header
