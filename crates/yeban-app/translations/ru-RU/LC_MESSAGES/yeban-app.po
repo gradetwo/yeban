@@ -2117,6 +2117,9 @@ msgstr "Фактура"
 msgid "调试输出"
 msgstr "Отладочный вывод"
 
+msgid "GitHub 代理加速"
+msgstr "Ускорение через прокси GitHub"
+
 # --- app.slint + dialogs/help_*.slint + dialogs/lessons_drawer.slint + dialogs/onboarding_overlay.slint (line/fix-onboarding-i18n) ---
 msgid "帮助"
 msgstr "Справка"

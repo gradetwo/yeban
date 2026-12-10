@@ -608,8 +608,10 @@ pub fn fetch_catalog() -> Result<Catalog, CatalogError> {
         )));
     }
     let agent = http_agent(Some(Duration::from_secs(30)));
+    // GitHub 代理加速（开关打开时才改写；非 GitHub 域名原样返回）。
+    let accelerated = crate::github_proxy::accelerate_if_enabled(&url);
     let mut response = agent
-        .get(&url)
+        .get(&accelerated)
         .call()
         .map_err(|err| CatalogError::Unavailable(err.to_string()))?;
     let final_url = ureq::ResponseExt::get_uri(&response).to_string();
@@ -1506,7 +1508,8 @@ fn probe_archive_size(url: &str) -> Option<u64> {
         .max_redirects(5)
         .build()
         .into();
-    let response = agent.head(url).call().ok()?;
+    let accelerated = crate::github_proxy::accelerate_if_enabled(url);
+    let response = agent.head(&accelerated).call().ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -1546,7 +1549,8 @@ fn download_to_file(
         None
     };
     let want_total = resume_from == 0 && pack.size_bytes == 0 && probe_total.is_none();
-    let mut request = agent.get(&pack.url);
+    let accelerated = crate::github_proxy::accelerate_if_enabled(&pack.url);
+    let mut request = agent.get(&accelerated);
     if let Some(header) = range_header_want_total(resume_from, want_total) {
         request = request.header("Range", &header);
     }

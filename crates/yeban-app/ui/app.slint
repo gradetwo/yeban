@@ -286,6 +286,7 @@ export component MainWindow inherits Window {
     in-out property <string> language-name: "中文";
     in-out property <string> last-edit-surface: "arrangement";
     in-out property <bool> debug-output: false;
+    in-out property <bool> github-proxy-enabled: false;
     in-out property <bool> song-overview-fullscreen: false;
     property <bool> dock-tab-sync-guard: false;
     in-out property <bool> control-room-dim: false;
@@ -404,6 +405,7 @@ export component MainWindow inherits Window {
     callback clear-punch();
     callback select-language(string);
     callback toggle-debug-output();
+    callback toggle-github-proxy();
     callback reset-window-layout();
     callback select-texture(string);
     callback select-theme(string);
@@ -1791,6 +1793,7 @@ export component MainWindow inherits Window {
                 MenuItem { title: (ThemeState.theme == YebanTheme.native ? "✓ " : "") + @tr("原生"); activated => { root.select-theme("native"); } }
             }
             MenuItem { title: (root.debug-output ? "✓ " : "") + @tr("调试输出"); activated => { root.toggle-debug-output(); } }
+            MenuItem { title: (root.github-proxy-enabled ? "✓ " : "") + @tr("GitHub 代理加速"); activated => { root.toggle-github-proxy(); } }
             MenuItem { title: @tr("恢复默认布局"); activated => { root.reset-window-layout(); } }
             MenuSeparator {}
             MenuItem { title: @tr("音频..."); activated => { root.command-execute("open-audio-settings"); } }

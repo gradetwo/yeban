@@ -278,7 +278,9 @@ where
             .and_then(|ext| ext.to_str())
             .unwrap_or("download")
     ));
-    let response = ureq::get(&target.url)
+    // GitHub 代理加速（VST3 安装包多为 GitHub releases 直链）。
+    let accelerated = crate::github_proxy::accelerate_if_enabled(&target.url);
+    let response = ureq::get(&accelerated)
         .call()
         .map_err(|error| InstallFailure {
             message: format!("下载失败（{}）: {error}", target.url),

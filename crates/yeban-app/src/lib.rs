@@ -112,6 +112,7 @@ pub mod export_wav;
 pub mod file_picker;
 #[cfg(feature = "in-process-mcp")]
 pub mod freeze_bake;
+pub mod github_proxy;
 pub mod headless_idle;
 pub mod help;
 pub mod help_state;

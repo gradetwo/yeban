@@ -43496,6 +43496,11 @@ pub fn apply_debug_output(ui: &MainWindow, enabled: bool) {
     ui.set_debug_output(enabled);
 }
 
+/// GitHub 代理加速开关的界面侧**唯一**写入口：只写设置菜单的勾选态。
+pub fn apply_github_proxy(ui: &MainWindow, enabled: bool) {
+    ui.set_github_proxy_enabled(enabled);
+}
+
 /// 窗口布局（line/ui-window-state）的**唯一**写入口，与 [`apply_language`]
 pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayout) {
     ui.set_left_panel_width(layout.left_panel_width);
@@ -43772,7 +43777,32 @@ pub fn build_main_window_with_console_tab(
             }
         }
     });
+    ui.on_toggle_github_proxy({
+        let weak = ui.as_weak();
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            let enabled = !crate::settings::resolve_github_proxy(
+                crate::settings::load().github_proxy,
+            );
+            crate::settings::save_github_proxy_async(enabled);
+            apply_github_proxy(&ui, enabled);
+            let warnings_shown = report_pending_settings_warnings(&ui);
+            println!(
+                "[yeban-app] GitHub 代理加速已{}（{}）",
+                if enabled { "开启" } else { "关闭" },
+                if warnings_shown == 0 {
+                    "已存入设置，下次启动继续生效"
+                } else {
+                    "写回设置失败，下次启动会回到旧值"
+                },
+            );
+        }
+    });
     apply_debug_output(&ui, crate::debug_out::enabled());
+    apply_github_proxy(
+        &ui,
+        crate::settings::resolve_github_proxy(crate::settings::load().github_proxy),
+    );
     ui.set_timecode(scene.timecode.clone().into());
     ui.set_branch_name(scene.branch_name.clone().into());
     ui.set_arrangement_view(scene.arrangement_by_default);

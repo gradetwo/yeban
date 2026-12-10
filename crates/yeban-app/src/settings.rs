@@ -127,6 +127,8 @@ pub enum SaveFailureSubject {
     FollowMode,
     /// 智能下载缺失音源开关（`save_smart_download`，T-FIX-2005008）。
     SmartDownload,
+    /// GitHub 代理加速开关（`save_github_proxy`）。
+    GitHubProxy,
     /// 缺音源救援面板的「不再提醒」工程清单（T-FIX-2015929）。
     MissingSoundsDismissal,
     /// 窗口布局（`store_layout`）。
@@ -159,6 +161,9 @@ impl SaveFailureSubject {
             }
             Self::SmartDownload => {
                 crate::l9!(lang => "智能下载开关"; "Smart download"; "Téléchargement intelligent"; "Descarga inteligente"; "Download inteligente"; "スマートダウンロード"; "스마트 다운로드"; "Умная загрузка"; "Intelligenter Download")
+            }
+            Self::GitHubProxy => {
+                crate::l9!(lang => "GitHub 代理加速开关"; "GitHub proxy acceleration"; "Accélération proxy GitHub"; "Aceleración de proxy de GitHub"; "Aceleração de proxy do GitHub"; "GitHub プロキシ高速化"; "GitHub 프록시 가속"; "Ускорение через прокси GitHub"; "GitHub-Proxy-Beschleunigung")
             }
             Self::MissingSoundsDismissal => {
                 crate::l9!(lang => "缺音源提醒忽略清单"; "Missing-sound prompt ignore list"; "Liste d'ignorance des alertes de sons manquants"; "Lista de omisión de avisos de sonidos faltantes"; "Lista de ignorar avisos de sons ausentes"; "音源欠落通知の無視リスト"; "음원 누락 알림 무시 목록"; "Список игнорирования предупреждений об отсутствующих звуках"; "Ignorierliste für fehlende Sounds")
@@ -351,6 +356,9 @@ pub struct Settings {
     pub scroll_in_play: bool,
     /// T-FIX-2005008：打开工程发现缺失音源时，是否先弹「智能下载」对话框。
     pub smart_download: Option<bool>,
+    /// GitHub 代理加速开关：打开后，下载 GitHub 音源/资源时前置 gh-proxy 加速域名
+    /// （解决国内跨境链路超时/龟速）。`None` = 从未设置过（默认关闭）。
+    pub github_proxy: Option<bool>,
     /// T-FIX-2015929：用户点过「忽略，不再提醒」的工程（规范化绝对路径）。
     /// 只压掉**打开工程时自动弹出的救援面板**；轨道/检查器里的缺失标记与下载入口保留。
     pub ignored_missing_sounds_projects: Vec<String>,
@@ -368,6 +376,13 @@ pub struct Settings {
 #[must_use]
 pub fn resolve_smart_download(stored: Option<bool>) -> bool {
     stored.unwrap_or(true)
+}
+
+/// GitHub 代理加速开关的启动判决（纯函数）。从未存过 ⇒ **默认关闭**：
+/// 代理是可选的网络优化，且第三方代理有隐私/可用性取舍，交由用户显式开启。
+#[must_use]
+pub fn resolve_github_proxy(stored: Option<bool>) -> bool {
+    stored.unwrap_or(false)
 }
 
 /// 一条「最近打开工程」记录：路径 + 最近一次打开时刻。
@@ -688,6 +703,9 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .unwrap_or(false),
         smart_download: value
             .get("smart_download")
+            .and_then(serde_json::Value::as_bool),
+        github_proxy: value
+            .get("github_proxy")
             .and_then(serde_json::Value::as_bool),
         ignored_missing_sounds_projects: parse_ignored_missing_sounds_projects(&value),
         plugin_status: parse_plugin_status(&value),
@@ -1619,6 +1637,10 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if settings.smart_download == Some(false) {
         object.insert("smart_download".to_owned(), serde_json::json!(false));
     }
+    // 代理加速默认关闭：只在显式开启时落键，缺省即关闭。
+    if settings.github_proxy == Some(true) {
+        object.insert("github_proxy".to_owned(), serde_json::json!(true));
+    }
     if !settings.ignored_missing_sounds_projects.is_empty() {
         object.insert(
             "ignored_missing_sounds_projects".to_owned(),
@@ -1767,6 +1789,14 @@ pub fn save_smart_download(enabled: bool) {
     }
 }
 
+/// 存下「GitHub 代理加速」勾选状态：默认关闭，只有显式开启才落 `Some(true)`。
+pub fn save_github_proxy(enabled: bool) {
+    let stored = enabled.then_some(true);
+    if let Err(error) = update(|settings| settings.github_proxy = stored) {
+        record_save_failure(SaveFailureSubject::GitHubProxy, &error);
+    }
+}
+
 /// 启动调试输出决策（纯函数，单测钉死）：`--debug`、`--log-file`、
 #[must_use]
 pub fn resolve_debug_output(cli_debug: bool, log_file_given: bool, stored: bool) -> bool {
@@ -1873,6 +1903,14 @@ pub fn save_smart_download_async(enabled: bool) {
     let stored = (!enabled).then_some(false);
     enqueue_settings_save(SaveFailureSubject::SmartDownload, move |settings| {
         settings.smart_download = stored;
+    });
+}
+
+/// 异步后台串行落盘「GitHub 代理加速」开关（立即更新内存缓存，不阻塞 UI 线程）。
+pub fn save_github_proxy_async(enabled: bool) {
+    let stored = enabled.then_some(true);
+    enqueue_settings_save(SaveFailureSubject::GitHubProxy, move |settings| {
+        settings.github_proxy = stored;
     });
 }
 

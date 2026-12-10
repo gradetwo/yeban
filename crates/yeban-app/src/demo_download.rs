@@ -662,9 +662,11 @@ where
         .build()
         .into();
     // 请求循环：最多两次（首次 + 一次 416/异常 206 后的无 Range 重试）。
+    // GitHub 代理加速（开关打开时才改写；demo 走的 media.githubusercontent.com 在白名单内）。
+    let accelerated = crate::github_proxy::accelerate_if_enabled(url);
     let mut retried = false;
     let (response, start_at, total) = loop {
-        let mut request = agent.get(url);
+        let mut request = agent.get(&accelerated);
         if let Some(range) = range_header(resume_from) {
             request = request.header("Range", &range);
         }

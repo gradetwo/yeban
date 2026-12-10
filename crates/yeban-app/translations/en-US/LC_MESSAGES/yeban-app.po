@@ -2123,6 +2123,9 @@ msgstr "Texture"
 msgid "调试输出"
 msgstr "Debug Output"
 
+msgid "GitHub 代理加速"
+msgstr "GitHub Proxy Acceleration"
+
 # --- app.slint + dialogs/help_*.slint + dialogs/lessons_drawer.slint + dialogs/onboarding_overlay.slint (line/fix-onboarding-i18n) ---
 msgid "帮助"
 msgstr "Help"
