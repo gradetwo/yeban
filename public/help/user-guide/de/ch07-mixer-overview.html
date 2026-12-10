@@ -136,7 +136,7 @@ die Oberfläche den Grund, statt still zu scheitern.</p>
 <p>Der Master-Zug im Mischpult (X): Ziehen Sie den Master-Fader vertikal für die Gesamtlautstärke; ein Doppelklick stellt ihn auf 0 dB zurück — derselbe Commit wie Mix <span class="math-inline">→</span> Master-Fader auf 0 dB zurücksetzen. Der Panorama-Regler daneben wird horizontal gezogen; ein Doppelklick stellt ihn auf Mitte zurück. Die Pegelanzeige ist nur lesbar. Eine Aux-Bus-Spur legen Sie über Spur <span class="math-inline">→</span> + Neue Aux-Bus-Spur an; solange noch keine Aux-Bus-Spur existiert, wird die Schaltfläche „Neuer Send“ auf der Send-Leiste zu „Neuer Send (Aux-Return automatisch)“ und legt Spur an und verdrahtet den Send in einem Schritt.</p>
 <p>Die Send-Leiste liegt in der unteren Registerkarte Geräte-Rack (F9): eine Zeile je Send mit Zielbus (<span class="math-inline">→</span> Zielname), Gain-Fader und Löschen-Schaltfläche (<span class="math-inline">×</span>); der Erstellungsbereich hat einen Ziel-Auswähler und die Schaltfläche „Neuer Send“, und das Panel nennt den Grund, wenn die Bedingungen für das Erstellen nicht erfüllt sind.</p>
 <h3>Kontrollraum</h3>
-<p>Mix <span class="math-inline">→</span> Kontrollraum ein-/ausblenden (Tastenkürzel F4) öffnet einen separaten
+<p>Mix <span class="math-inline">→</span> Control Room ein-/ausblenden (Tastaturkürzel F4) öffnet einen separaten
 Master-Abhörbereich: Master-Bus-Pegel und Lautheitswerte. Um die Gesamtlautstärke einzustellen, verwenden Sie den Master-Fader (dock-master-fader) am unteren Mischpult — der Kontrollraum selbst hat keinen stufenlosen Fader, nur eine Rücksetztaste. Er unterscheidet
 sich vom unteren Mischpult: Ersteres bestimmt „was Sie insgesamt hören&quot;, Letzteres „wie
 jede Spur ausbalanciert ist&quot;.</p>
@@ -179,8 +179,8 @@ Send-Verstärkung mit <code>GainOutOfRange</code>, Pan mit
 folgt <code>reverb_size</code>. Der normierte Name für die Hall-Feuchte ist
 <code>reverb_wet</code>, nicht <code>reverb_mix</code>. Eine vollständige, nach Gerät
 gegliederte Liste steht in <code>crates/yeban-mcp/src/effect_params.rs</code>.</p>
-<h2>Native Preset-Bibliothek</h2>
-<p>„Datei <span class="math-inline">→</span> Native Preset-Bibliothek...“ öffnet ein eigenständiges Preset-Panel. Das Panel
+<h2>Native Presets</h2>
+<p>„Datei <span class="math-inline">→</span> Native Presets...“ öffnet ein eigenständiges Preset-Panel. Das Panel
 kann vier Dinge: Presets auflisten (Werks-Presets und Benutzerbibliothek nebeneinander), eines auf
 die aktuelle Spur anwenden, die aktuelle Spur als Preset speichern und das Preset der aktuellen
 Spur umgehen (Bypass). Vor dem Anwenden wird ein Schnappschuss der aktuellen Spur gemacht; der

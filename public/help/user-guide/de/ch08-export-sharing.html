@@ -28,9 +28,9 @@ bedeutet nicht, dass der Export korrekt war.</p>
 <h3>Den Gesamtmix exportieren</h3>
 <p>Datei <span class="math-inline">→</span> Audio exportieren (WAV)... mischt das gesamte Werk in eine WAV-Datei.
 Der Dialog bietet:</p>
-<ul><li><strong>Ausgabepfad</strong>: mit Cmd/Ctrl+O durchsuchen.</li><li><strong>Sample-Rate</strong>: <code>auto</code> (die Rate des Projekts) oder eine feste Rate — <code>44100</code> / <code>48000</code> / <code>88200</code> / <code>96000</code> / <code>192000</code> Hz. Eine feste Rate muss der Rate des Projekts entsprechen; eine abweichende Rate wird mit <code>SampleRateMismatch</code> laut abgelehnt und es wird keine Datei geschrieben, niemals still resampelt.</li><li><strong>Bittiefe</strong>: <code>16</code> / <code>24</code> / <code>32f</code>, folgt der Bittiefe des aktuellen Projekts (24, wenn kein Projekt geöffnet ist).</li><li><strong>Dauer</strong>: in Sekunden.</li><li><strong>Master-Limiter</strong>: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.</li><li><strong>Kanäle</strong>: <code>1</code> (Mono) / <code>2</code> (Stereo), standardmäßig Stereo.</li><li><strong>Exportbereich</strong>: Gesamtmix, Cycle-Bereich oder Auswahl, standardmäßig Gesamtmix (Cycle und Auswahl nur verfügbar, wenn ein Cycle bzw. eine Auswahl existiert).</li><li><strong>ADM-Datenverzeichnis</strong>: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien <code>axml</code> / <code>bxml</code> / <code>sxml</code> / <code>chna</code> angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Das Format wird über den expliziten WAV-/BW64-Auswahlschalter bestimmt, nicht danach, ob dieses Verzeichnis leer ist.</li></ul>
+<ul><li><strong>Ausgabepfad</strong>: mit Cmd/Ctrl+O durchsuchen.</li><li><strong>Abtastrate</strong>: <code>auto</code> (die Rate des Projekts) oder eine feste Rate — <code>44100</code> / <code>48000</code> / <code>88200</code> / <code>96000</code> / <code>192000</code> Hz. Eine feste Rate muss der Rate des Projekts entsprechen; eine abweichende Rate wird mit <code>SampleRateMismatch</code> laut abgelehnt und es wird keine Datei geschrieben, niemals still resampelt.</li><li><strong>Bittiefe</strong>: <code>16</code> / <code>24</code> / <code>32f</code>, folgt der Bittiefe des aktuellen Projekts (24, wenn kein Projekt geöffnet ist).</li><li><strong>Exportdauer</strong>: in Sekunden.</li><li><strong>Master-Limiter</strong>: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.</li><li><strong>Kanäle</strong>: <code>1</code> (Mono) / <code>2</code> (Stereo), standardmäßig Stereo.</li><li><strong>Exportbereich</strong>: Gesamtmix, Cycle-Bereich oder Auswahl, standardmäßig Gesamtmix (Cycle und Auswahl nur verfügbar, wenn ein Cycle bzw. eine Auswahl existiert).</li><li><strong>ADM-Datenverzeichnis</strong>: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien <code>axml</code> / <code>bxml</code> / <code>sxml</code> / <code>chna</code> angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Das Format wird über den expliziten WAV-/BW64-Auswahlschalter bestimmt, nicht danach, ob dieses Verzeichnis leer ist.</li></ul>
 <p>Der Dialog bietet eine explizite Auswahl WAV / BW64. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Die Dateiendung wählt weiterhin <code>.mp3</code> (MPEG-1/2 Layer III, CBR 192 kbps) und <code>.ogg</code> (Ogg Vorbis, Qualität 4.0); nur die Endung ändern wählt BW64 nicht. Bittiefe und TPDF-Dither gelten nur für WAV. Die Optionen 88.2/96/192 kHz gelten für WAV und OGG; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP <code>yeban_render_master</code> akzeptiert fünf Formate: <code>wav</code>, <code>rf64</code>, <code>bw64</code>, <code>mp3</code>, <code>ogg</code>.</p>
-<figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Sample-Rate, Bittiefe, Dauer und Limiter-Schalter" loading="lazy"><figcaption>Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Sample-Rate, Bittiefe, Dauer und Limiter-Schalter</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Abtastrate, Bittiefe, Exportdauer und Limiter-Schalter" loading="lazy"><figcaption>Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Abtastrate, Bittiefe, Exportdauer und Limiter-Schalter</figcaption></figure>
 <h3>Format, Bittiefe und Dither</h3>
 <ul><li><strong>Format/Container</strong>: explizite Auswahl WAV / BW64. WAV verlangt ein
  leeres ADM-Verzeichnis, BW64 ein gefülltes, und jede Abweichung wird vor
@@ -85,7 +85,7 @@ der übersprungenen Spuren (<code>skippedTracks</code>) genannt — das ist kein
 <p>Der Export läuft in einem Hintergrundthread, damit die Oberfläche responsiv
 bleibt; nach Abschluss meldet die Statusmeldung, wie viele Stems geschrieben,
 wie viele übersprungen wurden und wohin. Jeder Stem ist eine 32-Bit-Float-WAV-Datei
-mit der Sample-Rate des Projekts und einem nummerierten Dateinamenpräfix; ein
+mit der Abtastrate des Projekts und einem nummerierten Dateinamenpräfix; ein
 <code>stems-manifest.json</code>-Index im Ausgabeverzeichnis zeichnet Spur-Identität,
 Namen, Byteanzahl und Hash jeder Datei auf.</p>
 <figure class="manual-fig"><img src="figures/ch08-stems-toast.png" alt="Die Abschlussmeldung des Stem-Exports mit Anzahl der geschriebenen und übersprungenen Stems sowie dem Ausgabeverzeichnis" loading="lazy"><figcaption>Die Abschlussmeldung des Stem-Exports mit Anzahl der geschriebenen und übersprungenen Stems sowie dem Ausgabeverzeichnis</figcaption></figure>
@@ -137,7 +137,7 @@ ignorierten Parameter; führen Sie die Parameter in das erste Gerät der Spur zu
 Ordnerdialog öffnet sich im unten stehenden festen Standardverzeichnis, und Sie können
 einen anderen Ordner wählen. Ein Abbruch des Dialogs bricht den Export lautlos ab — es
 wird nichts geschrieben und kein Fehler gemeldet. Stems haben keinen Dialog für Format,
-Bittiefe oder Sample-Rate (anders als der Gesamtmix-WAV-Export); die einzigen Parameter
+Bittiefe oder Abtastrate (anders als der Gesamtmix-WAV-Export); die einzigen Parameter
 leben auf dem CLI-/MCP-Pfad (<code>--export-stems</code>, <code>--stems-track-ids</code>,
 <code>trackIds</code>, <code>dryRun</code>).</p>
 <p>Wenn kein Ordnerdialog verfügbar ist (Headless-Builds und MCP-gesteuerte Läufe), fällt
@@ -182,7 +182,7 @@ kein Fenster, keine MCP-Sitzung. Ihre Quittung ist die Zeile <code>exported-stem
 <p>Die <code>.yeban</code>-Datei ist selbst das Paket: Spuren, Clips, Noten, Geräteketten
 und die von ihnen verwendeten Materialien liegen alle in einem Container; das
 Speichern ist atomar (Kapitel 2). „Ein Projekt weitergeben“ bedeutet daher, nur diese eine <code>.yeban</code>-Datei zu senden: die Materialien sind per Content-Hash im Container eingebettet, sodass das Projekt beim Öffnen anderswo nicht stumm wird. Fehlt ein referenziertes Asset, verweigert das Speichern den Schreibvorgang und listet die fehlenden Hashes.</p>
-<p>Diagnose <span class="math-inline">→</span> Projekt-Diagnosepaket exportieren erzeugt ein Fehlerdiagnosepaket,
+<p>Diagnose <span class="math-inline">→</span> Projektdiagnose-Paket exportieren erzeugt ein Fehlerdiagnosepaket,
 kein Audio des Werks; hängen Sie es an, wenn Sie jemanden bitten, ein defektes
 Projekt zu prüfen.</p>
 <h2>Entscheidungsvergleich: WAV, Stems und Projektarchiv</h2>

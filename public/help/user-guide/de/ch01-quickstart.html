@@ -86,11 +86,11 @@ Ansichtsoperationen der Arrangement-Zone; die eigenen Operationen dieser Spur
 Spur-Headers.</p>
 <h3>Untere Konsole und Ränder</h3>
 <p>Die untere Konsole hat fünf Registerkarten: Piano-Rolle (P / F7), Mischpult (X / F8),
-Geräte-Rack (F9), Geräte-Stapel (F3) und Routing-Graph (kein eigenes Tastenkürzel;
+Geräte-Rack (F9), Geräte-Stapel (F3) und Routing-Graph (kein eigenes Tastaturkürzel;
 Ansicht <span class="math-inline">→</span> Routing-Graph); Cmd/Ctrl+Alt+M maximiert die Konsole bzw. stellt sie
 wieder her. Rechts können Sie den Control Room (F4)
 öffnen, der Master-Abhöre und Lautheitswerte zeigt. Die Statusleiste unten zeigt
-Auswahlinformationen, Akkordzelle (derzeit immer „(none)“), Tastenkürzel-Hinweise und die
+Auswahlinformationen, Akkordzelle (derzeit immer „(none)“), Tastaturkürzel-Hinweise und die
 Audiokonfiguration des Projekts (Samplerate / Bittiefe) — also die Vorgabe des Projekts,
 nicht das ausgehandelte Geräteergebnis; echter Gerätename und Aushandlung stehen in den
 Einstellungen auf der Seite Audio;
@@ -128,7 +128,7 @@ einen <code>stems-manifest.json</code>-Index sowie einen einzeiligen Exportbeleg
 <p><strong>Was Sie danach können</strong> Den gesamten Ablauf abschließen — installieren, starten, eine Spur erstellen, einen Clip platzieren, abspielen und exportieren — und die fünf Hauptbereiche der Benutzeroberfläche benennen.</p>
 <p><strong>Snapping in einem Satz</strong> 
 Arrangement und Klavierrolleneditor haben je einen Snap-Schalter plus Rastergenauigkeit: ist Snapping an, rundet ein Zug auf das gewählte Raster (1/1 bis 1/64, sieben Stufen, Standard 1/16); ist es aus, läuft der Zug frei und ohne Rundung; ausgeschaltetes Snapping legt auch das Tasten-Nicken „ein Raster“ lahm.</p>
-<p><strong>Praktische Übung</strong> Erstellen Sie ein leeres Projekt, importieren Sie eine Audiodatei (oder erzeugen Sie einen Testton als WAV) und legen Sie diesen Clip auf Spur 1; wählen Sie den Clip, klicken Sie in der Transportleiste auf „Loop aus Auswahl setzen&quot;, um seinen Bereich zu setzen (die Leiste zeigt den Bereich an); der Standardbereich ist 0..0 — C allein bewirkt keine Wiederholung. Drücken Sie dann die Leertaste zum Abspielen und C zum Umschalten des Loops; speichern Sie mit Cmd/Ctrl+S; exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich über Datei <span class="math-inline">→</span> Öffnen / Wiederherstellen erneut und prüfen Sie, ob der Clip noch vorhanden ist.</p>
+<p><strong>Praktische Übung</strong> Erstellen Sie ein leeres Projekt, importieren Sie eine Audiodatei (oder erzeugen Sie über „Datei <span class="math-inline">→</span> Testton-WAV erzeugen...“ einen Testton als WAV) und legen Sie diesen Clip auf Spur 1; wählen Sie den Clip, klicken Sie in der Transportleiste auf „Loop aus Auswahl setzen&quot;, um seinen Bereich zu setzen (die Leiste zeigt den Bereich an); der Standardbereich ist 0..0 — C allein bewirkt keine Wiederholung. Drücken Sie dann die Leertaste zum Abspielen und C zum Umschalten des Loops; speichern Sie mit Cmd/Ctrl+S; exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich über Datei <span class="math-inline">→</span> Öffnen / Wiederherstellen erneut und prüfen Sie, ob der Clip noch vorhanden ist.</p>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">Projekte →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
