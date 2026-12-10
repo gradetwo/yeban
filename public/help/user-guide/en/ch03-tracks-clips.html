@@ -30,14 +30,16 @@ a piece of material into the arrangement you want.</p>
 <p>Delete Selected Track removes the selected track from the menu.</p>
 <h3>The track header</h3>
 <p>Each track&#x27;s left side is the header: name, mute/solo switches, volume, and the Track
-Menu button at the very front (collecting that track&#x27;s operations). Mute silences the
+Menu button at the very front (for new-track and arrangement-view commands). This
+track&#x27;s own operations (rename, delete, record-arm, insert effects) are in the header&#x27;s
+context menu; Rename the current track is also on F2. Mute silences the
 track. Solo does not mean “listen only to this track”: when any track is soloed, every
 track that is neither soloed nor solo-safe is muted. The SS button in the header toggles
 solo-safe — that track keeps sounding while others solo — and MIDI import may turn it on
 for a track, in which case click SS to switch it off. Several tracks can be soloed at once and all of them sound; mute wins over solo. Both mute and solo also work in the
 mixer console (Chapter 7).</p>
 <p>Record-ready (Arm) applies only to audio tracks. In the header, to the right of Mute/Solo and to the left of the volume readout, sits a small Arm button: blank when off; one click turns it red and shows <code>R</code>, meaning this audio track will receive recording; another click clears it. Each click is one undoable edit, saved with the project. The same spot on a MIDI or aux track changes no state. Arm has no shortcut of its own: a bare <code>R</code> is the transport record key (start/stop recording), not this button.</p>
-<p>Pan is not placed in the arrangement track header; the same track&#x27;s pan readout and drag surface live in the mixer channel strip (Chapter 7). Below the track name, the strip always shows a value such as <code>PAN C</code>, <code>PAN L50</code>, or <code>PAN R50</code>: <code>C</code> is centre, <code>L</code>/<code>R</code> is left/right, and the number is the percentage away from centre (0–100, derived from the project&#x27;s per-mille pan value). Press on that readout and drag horizontally to change pan; about 36 pixels cover the full range and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to <code>C</code>. The readout is also an accessibility slider that can be set directly from -100 to 100.</p>
+<p>Pan sits in the arrangement track header: a “P” readout next to the track name shows the pan value; drag it left or right to change pan and double-click it to return to “C” (arrangement.slint:2462-2497). The mixer channel strip (Chapter 7) shows the same readout below the track name, as a value such as <code>PAN C</code>, <code>PAN L50</code>, or <code>PAN R50</code>: <code>C</code> is centre, <code>L</code>/<code>R</code> is left/right, and the number is the percentage away from centre (0–100, derived from the project&#x27;s per-mille pan value, pan_display at bridge.rs:9907). Press on that readout and drag horizontally to change pan (pressing it also selects the track); about 36 pixels cover the full range (MIXER_PAN_TRAVEL_PX=36.0, host.rs:4246) and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to <code>C</code>. The readout is also an accessibility slider that can be set directly from -100 to 100.</p>
 <p>The far left edge of the header also carries a 3.5 px color bar (5 px when the track is selected) in the track&#x27;s project color: this is the track color tag described below.</p>
 <figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="Close-up of a track header labelling the left-edge color bar, Track Menu button, name, mute/solo and volume" loading="lazy"><figcaption>Close-up of a track header labelling the left-edge color bar, Track Menu button, name, mute/solo and volume</figcaption></figure>
 <h3>Track height</h3>
@@ -58,9 +60,9 @@ mixer console (Chapter 7).</p>
 <p>An illegal parent is rejected loudly and never saved silently: a missing parent reports <code>TrackNotFound</code>; a parent that is the track itself reports <code>FolderCycle</code>; walking up the parent chain back to the track itself (an indirect cycle) reports the same <code>FolderCycle</code> (precondition at <code>ops.rs:3135</code>; dangling check at <code>project.rs:3131</code>, cycle check at <code>:3223</code>).</p>
 <p>The current version has no interface entry for setting a parent: no grouping menu, button or fold arrow, and the MCP tool surface has no form for it either; the entry and the fold-arrow behaviour will be documented once T-FIX-2005609 lands. This section documents only the model behaviour that has already landed.</p>
 <h2>Create, Move, Copy and Split Clips</h2>
-<p>Recolouring goes through MCP only: the colour is written by the <code>setTrackColor</code> form inside <code>ops[]</code> of <code>yeban_edit_notes</code> (<code>crates/yeban-mcp/src/domain/notes.rs:4224</code>). <code>color</code> is required, and <code>null</code> clears it back to the theme default. The interface has no colour picker and no &quot;change colour&quot; button.</p>
-<p>Track type is shown by a text badge and a colour strip only: the track header carries a type swatch (MIDI gold, AUD deep gold, AUX accent) with a <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> badge on top (<code>crates/yeban-app/ui/workspace/arrangement_view.slint:864</code>, <code>:883</code>); there is no separate icon glyph.</p>
-<p>Section, scene and master swatches share the same rule (display only, same colour-string syntax): the section swatch sits on the section bar in the arrangement (<code>section-{i}-color-swatch</code>, <code>arrangement_view.slint:559</code>), the scene swatch on the scene row in the Session view (<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:267</code>), and the master swatch on the mixer master strip (<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:1250</code>). Writing them, too, is MCP-only (<code>color</code> field of the <code>setSection</code> / <code>setScene</code> payloads, <code>notes.rs:3054</code>, <code>:3104</code>); the interface cannot change them.</p>
+<p>Recolouring goes through MCP only: the colour is written by the <code>setTrackColor</code> form inside <code>ops[]</code> of <code>yeban_edit_notes</code> (<code>crates/yeban-mcp/src/domain/notes.rs:4236</code>). <code>color</code> is required, and <code>null</code> clears it back to the theme default. The interface has no colour picker and no &quot;change colour&quot; button.</p>
+<p>The track header shows no type colour strip and no <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> badge: track type is told apart by the track&#x27;s content and by the new-track menu entry. There is no separate icon glyph either.</p>
+<p>Scene and master swatches share the same rule (display only, same colour-string syntax): the scene swatch sits on the scene row in the Session view (<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:267</code>), and the master swatch on the mixer master strip (<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:1250</code>). Writing them, too, is MCP-only (<code>color</code> field of the <code>setSection</code> / <code>setScene</code> payloads, <code>notes.rs:3054</code>, <code>:3104</code>); the interface cannot change them.</p>
 <h3>Create a clip</h3>
 <p>Once a clip is created on a track it appears on the timeline. Its content depends on
 the track type: notes on a MIDI track (written in the piano roll, Chapter 4), audio
@@ -117,7 +119,7 @@ view; F6 returns to the Arrangement view.</p>
 <p>A clip loop is a field stored on the placement (<code>loop_config</code>: a switch plus start/end ticks, relative to the placement start). When it is on and the range lies strictly inside the placement, the material inside the range repeats to fill the rest of the placement; material before the range plays once (pickup); notes starting at or after the range end are not played. If the range covers the whole placement (end at or beyond the placement duration), nothing rewinds and the clip plays once.</p>
 <p>The inspector&#x27;s Region card offers three entries under “Loop Region”: the <strong>loop switch</strong> only flips the switch and never guesses a range—to turn a loop on you must already have a legal range stored, otherwise the entry reports that no legal loop range exists yet and points you at <code>:clipedit loop &lt;start&gt; &lt;end&gt;</code> (TUI only); <strong>First half</strong> sets the range to <code>Range(0, duration/2)</code>—for a four-bar clip in 4/4 that is exactly 0–7680 ticks, and a clip shorter than 2 ticks is loudly refused; <strong>start/end stepping</strong> moves one edge by 960 ticks per click, and stepping below 0 ticks is refused instead of silently clamped.</p>
 <p>The three entries edit one clip at a time: with several clips selected, an entry reports “select a single clip to edit the loop range” and does nothing. Illegal ranges are reported just as loudly: the start must be smaller than the end, and the end must not exceed the placement duration; turning a loop on with an illegal range is refused too. A refusal always states its reason on screen; nothing fails silently.</p>
-<p>A clip loop and the transport loop are two different things. The clip loop is a model field: it travels with the project file and the undo stack. The transport loop (cycle) is only interface state (<code>cycle_start/end_ticks</code> plus a switch): it makes the playhead repeat over the transport range and is never written into a clip. The “current loop range” choice in the export range picker refers to the transport loop; when no transport loop is available the export button is disabled instead of silently falling back to the full song.</p>
+<p>A clip loop and the transport loop are two different things. The clip loop is a model field: it travels with the project file and the undo stack. The transport loop (cycle) is only interface state (<code>cycle_start/end_ticks</code> plus a switch): it makes the playhead repeat over the transport range and is never written into a clip. The “current loop range” choice in the export range picker refers to the transport loop; when no transport loop is available the “current loop range” choice is unavailable (greyed out) while the export button itself is never disabled for this reason (the run button at export_wav_dialog.slint:1259 carries no enabled binding; the greyed-out item is the cycle-range option, :899-921); the export never silently falls back to the full song.</p>
 <p>Repeats in playback and in export are rendered from the same loop-expansion plan: notes inside the range are cut at the range end on every pass, and the last pass is cut again at the placement end; audio is expanded pass by pass the same way. What you hear is therefore what the exported WAV contains—the loop expansion is part of the rendered result, not a playback-only effect.</p>
 <p>The exercise at the end of this chapter already uses “First half”: it sets a four-bar clip&#x27;s loop to 0–7680 ticks.</p>
 <h3>Clip Peak Normalization and the Gain Label</h3>
@@ -138,8 +140,8 @@ gain. The timeline label shows the clip&#x27;s real gain (for example <code>-1.5
 clip shows Muted, and a MIDI clip shows no dB value at all.</p>
 <h2>Clip Mute</h2>
 <p>Clip mute acts on <strong>one clip only</strong>. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.</p>
-<ul><li>Select a clip and press <code>Cmd+M</code> (<code>Ctrl+M</code> on Windows/Linux) to toggle mute.</li><li>A muted clip is drawn with a <strong>sunken background</strong>, and the name in the clip header gets a <code>(Muted)</code> label; undo removes both.</li><li>Clip mute is a project field (<code>ClipPlacement::muted</code>) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.</li></ul>
-<p>Developer note: <code>clip-mutes</code> is a <strong>read-only projection</strong> (<code>host.rs:953-960</code>: the only writer is <code>host::apply_view</code>, the UI never writes it, same family as <code>track-mutes</code>); the <code>old_muted</code> of <code>SetClipPlacementMuted</code> is taken <strong>value by value</strong> from the current document (<code>host.rs:45835-45849</code>); if the model rejects the op, the app gives up instead of retrying.</p>
+<ul><li>Select a clip and press <code>Cmd+M</code> (<code>Ctrl+M</code> on Windows/Linux) to toggle mute.</li><li>The clip header shows no mute mark: no mute suffix on the name and no mute-specific background. The only visible sign of a muted clip is the gain label, which reads <code>Muted</code> (it hides automatically when the block is narrower than 110 px).</li><li>Clip mute is a project field (<code>ClipPlacement::muted</code>) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.</li></ul>
+<p>Developer note: <code>clip-mutes</code> is a <strong>read-only projection</strong> (<code>host.rs:953-960</code>: the only writer is <code>host::apply_view</code>, the UI never writes it, same family as <code>track-mutes</code>); the <code>old_muted</code> of <code>SetClipPlacementMuted</code> is taken <strong>value by value</strong> from the current document (<code>host.rs:36654-36668</code>); if the model rejects the op, the app gives up instead of retrying.</p>
 <h3>Row-level scene launch and slots</h3>
 <p>The Session matrix uses tracks as columns and scenes as rows. The Scene column sits to
 the right of the matrix, with one Scene button per row. Clicking that button launches the
@@ -177,11 +179,10 @@ visible receipt, so you never get one clip moved and another left behind. If the
 interface cannot read track row geometry, the gesture degrades to horizontal-only
 movement with no track change. To move a group onto another track, first select the
 clips into the same selection, then drag one of them vertically.</p>
-<p>When the group is refused, the status bar names the reason: if a member would leave the
-track range it reads &quot;Group drag refused: a member would leave the track range (all clips
-kept in place)&quot;; if a member would cross the timeline start it reads &quot;Group drag refused:
-a member would cross the timeline start (group spacing kept)&quot;, with the status text
-&quot;Group not moved&quot; in the failure style rather than a silent no-op. When row geometry is
+<p>When the group is refused, the status bar names the reason in Chinese (the UI text is Chinese): if a member would leave the
+track range it reads &quot;整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）&quot;; if a member would cross the timeline start it reads
+&quot;整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）&quot;, with the status text
+&quot;整组未移动&quot; in the failure style rather than a silent no-op. When row geometry is
 unavailable the row offset is clamped to 0 (horizontal clamping only) and the same
 receipt path applies. The criterion is that the row indices of the member tracks must all be readable: if even one member track&#x27;s row index is unreadable, the vertical offset is zeroed.</p>
 <h2>Plugins, SFZ and the Sample Library</h2>
@@ -194,10 +195,7 @@ panel puts VST3 on the left and ARA on the right:</p>
  standard VST3 locations; a broken module does not abort the whole scan but
  stays in the list as a red Failed row with its reason.</li><li><strong>Load</strong>: select a Usable row and click Load to current track. Loading
  performs a validation load; the original error appears in the red error row
- and no other default plugin is substituted.</li><li><strong>Real-time limit</strong>: the panel states: &quot;Registration only: this plugin
- is not executed during live playback; offline export and full-song preview run
- the loaded plugin chain (one instrument + all effects per track).&quot; Do not read
- &quot;loaded&quot; as &quot;already processing your live performance&quot;.</li><li><strong>ARA</strong>: on the right, fill the plugin path, input WAV path, tempo
+ and no other default plugin is substituted.</li><li><strong>Real-time limit</strong>: the panel states: &quot;CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track).&quot; Do not read &quot;loaded&quot; as &quot;already processing your live performance&quot;.</li><li><strong>ARA</strong>: on the right, fill the plugin path, input WAV path, tempo
  (BPM), loop count and optional mute, then click Bind. Select a session and
  click Query to see analysis status, regions, head/tail and note count. Set
  an output path and block size, then Render to WAV; progress and results stay
@@ -258,8 +256,7 @@ failure, never a silent render with default state.</p>
  GitHub archive links. A release package with a SHA-256 is hard-verified; a
  commit archive has no upstream digest, so it gets structural validation plus
  a post-install file-count/total-byte reconciliation. Non-zip archives
- (for example <code>.tar.xz</code>) are marked Manual download.</li><li><strong>Delete</strong>: built-in ids cannot be deleted. A user library uses a
- two-step confirmation; confirming recursively removes the whole directory
+ (for example <code>.tar.xz</code>) are marked Manual download.</li><li><strong>Delete</strong>: built-in ids cannot be deleted. A user library uses a single confirmation: clicking Delete only stages the library for deletion, and clicking Confirm then calls delete-library (sound_library_dialog.slint:427, :491; host.rs:34560); confirming recursively removes the whole directory
  under the library root, including its sample bytes, and cannot be undone.
  If tracks in the project use it, the receipt names those tracks and warns
  they will be silent, filters the download list to that pack, and offers
@@ -274,7 +271,7 @@ field binds with SET and unbinds with CLR. The menu entry reads the module path
 <code>Yeban/ui-instrument.sfz</code> under the documents directory). To pick an
 arbitrary file, the mixer path field and its browse button are more direct.</p>
 <p>If samples referenced by an SFZ are missing, the load entry <strong>refuses the load</strong>:
-the receipt says “SFZ samples incomplete: N files missing (the first 5 are named)”
+the receipt says “SFZ samples incomplete: N files missing (the first 8 are named)”
 and offers the next step “download the sample library / fix the sample= paths /
 switch instruments”; a half-broken instrument is never attached to the track, and
 the project still opens. The pre-load probe plays a 440 Hz in-memory sine; it only
@@ -288,8 +285,7 @@ answers “will this note sound”, not what the real timbre is.</p>
 <p>Automation lane labels follow the playhead too: each lane&#x27;s current value is recomputed on every step from the engine reading, and after a seek it follows the engine&#x27;s actual reading rather than the project start or a stale value.</p>
 <p>Where the switch lives: this version selects the mode through the setting <code>scroll_in_play</code> (<code>false</code> = Classic Catch, the default; <code>true</code> = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists.</p>
 <h2>Track Freeze: What Is Locked and What Still Moves</h2>
-<p>A track&#x27;s <code>frozen</code> field is <strong>three-state</strong>: absent means not frozen,
-and <code>true</code> means frozen. An older project without the key loads as
+<p>A track&#x27;s <code>frozen</code> field is <strong>three-state</strong>: absent means not frozen, <code>true</code> means frozen, and an explicit <code>false</code> means the same as absent, i.e. not frozen (<code>TrackV3::is_frozen()</code>, project.rs:2220). An older project without the key loads as
 <em>not frozen</em> (<code>TrackV3::is_frozen()</code>).</p>
 <p>Freezing renders the track offline into a baked audio signal. Playback then reads
 that bake: the track still sounds, but its content is treated as locked.</p>

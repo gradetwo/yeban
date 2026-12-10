@@ -28,8 +28,8 @@
 <p>发送式从源轨取一份信号送到辅助返回轨（Aux Return），返回轨自己装混响，处理完再回总线。多条轨可以共用同一个返回轨，发送增益就是“每轨送多少进去”。它适合鼓组、和声组、整段乐器的统一空间；缺点是返回轨的混响参数是共享的，单轨不能要不同的房间。</p>
 <p>夜半的界面两条路都开了：选中的轨上可以“装混响”，主总线上也可以“装混响”；发送条里可以“新建发送”，目的地可在工程的辅助返回轨中择一（默认第一条），发送增益范围 −60…+12 dB。设备机架的“+ 辅助返回”可以建返回轨。发送进返回轨后，还会经过返回轨自己的插入链——所以返回轨上装什么，送进来的信号就吃什么。</p>
 <h2>夜半真正提供的三种空间器件</h2>
-<table><caption>夜半的空间器件与真实入口</caption><thead><tr><th>器件</th><th>DSP</th><th>界面可达性</th></tr></thead><tbody><tr><td>Freeverb 混响</td><td>8 梳状 + 4 全通/声道，单声道输入取中值，湿路立体声展宽</td><td>“装混响”一键装到选中轨；主总线也有“装混响”。参数只读显示，无旋钮</td></tr><tr><td>卷积混响</td><td>按衰减时间与种子合成 IR，再做卷积；不是加载外部 IR 文件</td><td>无“装卷积”按钮；只能经工程/MCP 的通用插设备写入，设备卡可显示已识别参数</td></tr><tr><td>乒乓延迟</td><td>左右交替回声，反馈上限 0.95，链尾、卷积之后</td><td>无手工“装延迟”按钮；鼓机工厂风格会按风格自动追加一台，或经 MCP 写入</td></tr></tbody></table>
-<p>插入链的顺序是固定的：通道条 → 磁带饱和 → Freeverb → 卷积混响 → 乒乓延迟。也就是说，延迟永远在混响之后；混响和卷积都吃通道条与磁带处理过的信号。这个顺序不是建议，是器件投影的实际顺序。</p>
+<table><caption>夜半的空间器件与真实入口</caption><thead><tr><th>器件</th><th>DSP</th><th>界面可达性</th></tr></thead><tbody><tr><td>Freeverb 混响</td><td>8 梳状 + 4 全通/声道，单声道输入取中值，湿路立体声展宽</td><td>“装混响”一键装到选中轨；主总线也有“装混响”。参数只读显示，无旋钮</td></tr><tr><td>卷积混响</td><td>按衰减时间与种子合成 IR，再做卷积；不是加载外部 IR 文件</td><td>无“装卷积”按钮；只能经工程/MCP 的通用插设备写入，设备卡可显示已识别参数</td></tr><tr><td>乒乓延迟</td><td>左右交替回声，反馈上限 0.95，卷积之后的最后一件空间器件，其后限制器仍会执行</td><td>无手工“装延迟”按钮；鼓机工厂风格会按风格自动追加一台，或经 MCP 写入</td></tr></tbody></table>
+<p>插入链的顺序是固定的：采样延迟 → 噪声源 → 通道条 → 瞬态 → 磁带饱和 → 碾碎 → 削波 → Freeverb → 卷积混响 → 乒乓延迟 → 限制器。也就是说，延迟永远在混响之后，限制器永远最后执行；混响和卷积都吃通道条、瞬态、磁带饱和、碾碎与削波处理过的信号。这个顺序不是建议，是器件投影的实际顺序。</p>
 <h2>Freeverb 的参数</h2>
 <table><caption>Freeverb 参数契约（插入式）</caption><thead><tr><th>参数</th><th>含义</th><th>范围</th><th>默认</th></tr></thead><tbody><tr><td><code>reverb_size</code></td><td>衰减长度（旧归一化旋钮）</td><td>0–1</td><td>0.45</td></tr><tr><td><code>reverb_kind</code></td><td>0 Room / 1 Plate / 2 Hall / 3 Spring</td><td>0–3</td><td>0</td></tr><tr><td><code>reverb_decay_s</code></td><td>T60 混响时间（秒）；0 = 未设，走 size</td><td>0–10</td><td>0</td></tr><tr><td><code>reverb_damp</code></td><td>尾巴里的高频阻尼</td><td>0–1</td><td>0.35</td></tr><tr><td><code>reverb_wet</code></td><td>湿路电平；干路 = 1 − wet</td><td>0–1</td><td>0.25</td></tr><tr><td><code>reverb_predelay</code></td><td>湿路预延迟（秒）</td><td>0–0.1</td><td>0.012</td></tr></tbody></table>
 <p><code>reverb_size</code> 与 <code>reverb_decay_s</code> 不是叠加关系：<code>decay_s &gt; 0</code> 时反馈由 T60 标定决定，<code>size</code> 不参与；<code>decay_s = 0</code> 时才走 <code>size</code> 的旧公式。想按秒设混响时间，就把 <code>decay_s</code> 写成一个正数，不要再用 <code>size</code> 去“补”。</p>
@@ -41,12 +41,21 @@
 <p>卷积混响的 IR 不是外部文件，而是引擎按 <code>conv_ir_decay_s</code> 与 <code>conv_ir_seed</code> 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。三个 IR 形状参数——<code>conv_ir_decay_s</code>、<code>conv_ir_seed</code>、<code>conv_ir_stereo</code>——全部在构造期烘焙，不可自动化：前两者定义合成 IR 的衰减与随机细节，后者决定左右用同一份 IR（0）还是让右声道用 seed + 黄金比例常数派生第二份（非 0）。改其中任何一个都要重建器件。</p>
 <p>界面没有“装卷积”按钮，所以这条参数表目前是给工程/MCP 写入和后续接线用的，不是给用户在设备卡上拧的。设备卡能显示已经存在的卷积器件及其已识别参数，但不会凭空造出一台。</p>
 <h2>乒乓延迟的参数</h2>
-<table><caption>乒乓延迟参数契约（插入式，链尾）</caption><thead><tr><th>参数</th><th>含义</th><th>范围</th><th>默认</th></tr></thead><tbody><tr><td><code>delay_time_s</code></td><td>延迟时间（秒）</td><td>0.001–2</td><td>0.3</td></tr><tr><td><code>delay_feedback</code></td><td>反馈量</td><td>0–0.95</td><td>0.3</td></tr><tr><td><code>delay_mix</code></td><td>湿路电平；0 = 整级不建</td><td>0–1</td><td>0</td></tr><tr><td><code>delay_damp</code></td><td>反馈回路高频阻尼</td><td>0–1</td><td>0</td></tr><tr><td><code>delay_ping_pong</code></td><td>乒乓开关（非零即真）</td><td>0/1</td><td>1</td></tr><tr><td><code>delay_sync_enabled</code></td><td>音符同步开关</td><td>0/1</td><td>0</td></tr><tr><td><code>delay_sync_num</code></td><td>同步分子（拍）</td><td>1–16</td><td>3</td></tr><tr><td><code>delay_sync_den</code></td><td>同步分母（拍）</td><td>1–16</td><td>8</td></tr><tr><td><code>delay_sync_dotted</code></td><td>附点开关（时长 ×1.5）</td><td>0/1</td><td>1</td></tr></tbody></table>
+<table><caption>乒乓延迟参数契约（插入式，最后一件空间器件；其后有限制器）</caption><thead><tr><th>参数</th><th>含义</th><th>范围</th><th>默认</th></tr></thead><tbody><tr><td><code>delay_time_s</code></td><td>延迟时间（秒）</td><td>0.001–2</td><td>0.3</td></tr><tr><td><code>delay_feedback</code></td><td>反馈量</td><td>0–0.95</td><td>0.3</td></tr><tr><td><code>delay_mix</code></td><td>湿路电平；0 = 整级不建</td><td>0–1</td><td>0</td></tr><tr><td><code>delay_damp</code></td><td>反馈回路高频阻尼</td><td>0–1</td><td>0</td></tr><tr><td><code>delay_ping_pong</code></td><td>乒乓开关（非零即真）</td><td>0/1</td><td>1</td></tr><tr><td><code>delay_sync_enabled</code></td><td>音符同步开关</td><td>0/1</td><td>0</td></tr><tr><td><code>delay_sync_num</code></td><td>同步分子（拍）</td><td>1–16</td><td>3</td></tr><tr><td><code>delay_sync_den</code></td><td>同步分母（拍）</td><td>1–16</td><td>8</td></tr><tr><td><code>delay_sync_dotted</code></td><td>附点开关（时长 ×1.5）</td><td>0/1</td><td>1</td></tr></tbody></table>
 <p><code>delay_mix = 0</code> 时整级不建，这是“缺省关闭”的语义，不是旁通。<code>delay_sync_enabled = 1</code> 时，延迟时间由工程拍速在投影期换算，<code>delay_time_s</code> 不再直接生效；换算结果超过 2.0 s 会被钳制。<code>delay_sync_dotted = 1</code> 会把时长乘 1.5，所以“3/8 附点”不是 3/8 拍，而是 3/8 × 1.5 拍。</p>
 <h2>怎么在夜半调一个空间</h2>
 <ol><li>先决定插入还是发送。单轨要一个独立空间，选轨后点“装混响”；整组鼓、整组合唱要共享空间，先点“+ 辅助返回”建返回轨，在返回轨上装混响，再在源轨点“新建发送”。</li><li>插入式先设 <code>reverb_wet</code>，让原声和尾巴的比例合理；发送式先设发送增益，再在返回轨上设混响的 wet。两种方式的“湿干比”落点不同，不要拿一个数去套另一个。</li><li>再设 <code>reverb_predelay</code>：短预延迟让尾巴紧贴原声，长预延迟让原声先出来；它只推湿路，不会把整条轨往后挪。</li><li>衰减优先用 <code>reverb_decay_s</code> 按秒写；如果只想快速试听，再用 <code>reverb_size</code> 拉长短。两者不要同时当“叠加”用。</li><li>最后用 <code>reverb_damp</code> 压高频。尾巴亮而硬时加大 damp；尾巴闷而短时减小 damp，不要用 wet 去补亮度。</li></ol>
 <figure class="manual-fig"><img src="figures/device-rack-reverb-installed.png" alt="设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。" loading="lazy"><figcaption>设备机架里选中一条轨，设备卡显示一台 Reverb 及已识别参数读数；下方是发送条，没有混响旋钮。</figcaption></figure>
 <figure class="manual-fig"><img src="figures/send-aux-reverb.png" alt="源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。" loading="lazy"><figcaption>源轨的发送条显示一条“发送 → Aux”行与增益滑块；辅助返回轨上装有 Reverb。</figcaption></figure>
+<aside class="note"><p><strong>增值：空间给干声加了画面里没有的信息。</strong>第一章介绍的希翁第三个概念：
+混响、延迟、饱和与空间不是装饰——它们给干声添加了画面里没有的距离、情绪与
+叙事信息。同一段干声人声，换一个空间，听众感知的场景就跟着变：短房间、
+预延迟 0.012 s、湿声 0.25，听起来像贴耳的排练房；换成长厅、衰减 2 s、湿声
+0.4，同一句歌词就退到了舞台深处，情绪也随之变大。可复现的对照是：同一干声，
+只改空间参数各导出一版，逐句对比场景感与情绪变化；过量时的代价是可懂度下降——
+尾巴一长，辅音先被盖住，歌词就听不清了，判据仍是第一章那句：每句听得清且不用费力。<br>
+<strong>夜半落地</strong>：用人声发送到辅助返回轨的 Freeverb 做对照，逐一旁通返回轨的
+混响、在干声与湿声之间切换；先定空间，再按第一章的三招把伴奏让给人声。</p></aside>
 <h2>决策对比：插入式空间与发送式空间</h2>
 <p>混响和延迟可以装在轨里，也可以做成共享返回。前者买“独立”，后者买“统一”。先问这条轨是需要自己的房间，还是需要和一组人待在同一个房间。</p>
 <table><caption>插入式与发送式空间</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>插入式空间</td><td>每条轨独立控制，湿干比直接；适合主唱、军鼓等“这条轨就要这个空间”。</td><td>每轨各占一台混响；多条轨空间不统一，改增益会连带改湿声。</td><td>常见于单轨特色空间；依据是插入式效果作为轨道专属处理的通行做法。</td><td>选轨后点“装混响”，在轨的插入链里设 wet。</td></tr><tr><td>发送式空间</td><td>多条轨共用一台返回，空间统一、成本低；发送增益可逐轨调。</td><td>返回参数共享，单轨不能要不同房间；要多一层路由与增益检查。</td><td>常见于鼓组、和声组和整段乐器；依据是发送—辅助返回的共享空间实践。</td><td>“+ 辅助返回”建返回轨，在返回轨装混响，源轨“新建发送”。</td></tr><tr><td>插入 + 发送混合</td><td>主唱可有独立空间，鼓组与伴唱共享另一空间；层次最灵活。</td><td>路由最复杂，容易重复计算湿声；需要逐轨核对发送与插入。</td><td>常见于密集制作：关键轨插入、群体轨发送；依据是商业混音的混合空间布局。</td><td>两种入口同时用；先定共享空间，再给关键轨补独立空间。</td></tr></tbody></table>
@@ -56,7 +65,7 @@
 <h2>名曲拆解与混音师实战 Tip</h2>
 <p><strong>参考名曲：Adele《Hello》</strong>。主歌人声近距离、空间克制，进入副歌后混响瞬间撑开大厅纵深，情绪随之放大，而咬字依然清楚不发糊。</p>
 <aside class="note"><p><strong>Manny Marroquin / Serban Ghenea 实战思路</strong>（出处：<em>Sound On Sound</em> 混音师公开访谈）：混响之所以容易把混音弄脏，往往不是湿声太多，而是混响尾音里的低频与刺耳高频堆叠在一起；在混响返回轨前后用 EQ 切掉多余低频与尖锐高频（所谓“Abbey Road 混响滤波”思路），空间立刻干净。<br>
-<strong>夜半落地</strong>：把人声发送到独立辅助轨的 Freeverb 或卷积混响，在该辅助轨串接夜半四段塑形 EQ 衰减低频与过亮高频，再调发送量。</p></aside>
+<strong>夜半落地</strong>：把人声发送到独立辅助轨的 Freeverb 或卷积混响，用该辅助轨通道条的 EQ 衰减低频与过亮高频——设备卡上唯一可编辑的滑块是 <code>eq_low_gain</code>，其余频段只能经工程文件或 MCP 写入——再调发送量。</p></aside>
 <h2>练习</h2>
 <aside class="note"><ol><li>选一条人声，分别用插入式混响与辅助返回发送做同一空间；保持干声不变，比较两种湿声的融合度。</li><li>把 <code>reverb_predelay</code> 从 0 改到 0.03 s（有工程/MCP 写入入口时），听直达声与尾巴的分离；不要假装设备卡上有旋钮。</li><li>在密集段落缩短 <code>reverb_decay_s</code> 或降低 <code>reverb_wet</code>，比较“空间变小”和“只是变轻”的差别。</li></ol></aside>
 <h2>帮助主题映射</h2>

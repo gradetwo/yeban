@@ -24,14 +24,15 @@
 <h2>音频导出（WAV / MP3 / OGG）</h2>
 <h3>导出整轨混音</h3>
 <p>「文件 <span class="math-inline">→</span> 导出音频 (WAV)...」把整首作品混成一份 WAV 文件。对话框里可以设：</p>
-<ul><li><strong>输出路径</strong>：可用 Cmd/Ctrl+O 浏览选择。</li><li><strong>采样率</strong>：不可指定，恒为工程采样率（界面显示 <code>auto</code>）。</li><li><strong>位深</strong>：可选 <code>16</code> / <code>24</code> / <code>32f</code>，默认 24 位。</li><li><strong>导出时长</strong>：以秒计。</li><li><strong>母线限制器</strong>：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。</li><li><strong>ADM 数据目录</strong>：留空 = 导出普通 WAV；填写目录 = 导出 BW64，并读该目录下的 <code>axml</code> / <code>bxml</code> / <code>sxml</code> / <code>chna</code> 四个文件（文件名即块名）。</li></ul>
-<p>输出文件的后缀决定容器：除 WAV 外还支持 <code>.mp3</code>（MPEG-1/2 Layer III，CBR 192 kbps）和 <code>.ogg</code>（Ogg Vorbis，quality 4.0）。对话框没有格式选择器；因为浏览只能生成 <code>.wav</code>，需要在路径栏手工改后缀。位深与 TPDF 抖动，以及 88.2/96/192 kHz 采样率选项只适用于 WAV；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 <code>yeban_render_master</code> 接受 <code>wav</code>、<code>rf64</code>、<code>bw64</code>、<code>mp3</code>、<code>ogg</code> 五种格式。</p>
+<ul><li><strong>输出路径</strong>：可用 Cmd/Ctrl+O 浏览选择。</li><li><strong>采样率</strong>：<code>auto</code>（跟随工程采样率），或固定档 <code>44100</code> / <code>48000</code> / <code>88200</code> / <code>96000</code> / <code>192000</code> Hz。固定档必须与工程采样率一致；选了不同的采样率会以 <code>SampleRateMismatch</code> 响亮拒绝且不写文件，绝不静默重采样。</li><li><strong>位深</strong>：可选 <code>16</code> / <code>24</code> / <code>32f</code>，跟随当前工程位深（无工程打开时为 24 位）。</li><li><strong>导出时长</strong>：以秒计。</li><li><strong>母线限制器</strong>：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。</li><li><strong>声道</strong>：<code>1</code>（单声道）/ <code>2</code>（立体声），默认立体声。</li><li><strong>导出范围</strong>：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。</li><li><strong>ADM 数据目录</strong>：选 BW64 时填写包含 <code>axml</code> / <code>bxml</code> / <code>sxml</code> / <code>chna</code> 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。</li></ul>
+<p>输出文件的后缀选择有损编码：除 WAV 外还支持 <code>.mp3</code>（MPEG-1/2 Layer III，CBR 192 kbps）和 <code>.ogg</code>（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍只生成 <code>.wav</code>，<code>.mp3</code> / <code>.ogg</code> 需在路径栏手工改后缀。位深与 TPDF 抖动只适用于 WAV；88.2/96/192 kHz 采样率选项适用于 WAV 与 OGG，44.1/48 kHz 适用于三种格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 <code>yeban_render_master</code> 接受 <code>wav</code>、<code>rf64</code>、<code>bw64</code>、<code>mp3</code>、<code>ogg</code> 五种格式。</p>
 <figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关" loading="lazy"><figcaption>导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关</figcaption></figure>
 <h3>格式、位深与抖动</h3>
-<ul><li><strong>格式/容器</strong>：没有格式下拉框。输出路径以 <code>.mp3</code> / <code>.ogg</code>
- 结尾时按后缀走对应有损编码；其余路径为无损：ADM 数据目录留空导出
- WAV，填写则导出 BW64（不是靠改后缀选 BW64）。</li><li><strong>位深</strong>：可选 <code>16</code> / <code>24</code> / <code>32f</code>，默认
- <code>24</code>。裸写 <code>32</code> 会被拒绝：32 位在本产品只有浮点一种
+<ul><li><strong>格式/容器</strong>：无损容器用 WAV / BW64 格式选择器显式选择。WAV
+ 要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前
+ 响亮拒绝。输出路径以 <code>.mp3</code> / <code>.ogg</code> 结尾时按后缀走对应
+ 有损编码，只改后缀不会选 BW64。</li><li><strong>位深</strong>：可选 <code>16</code> / <code>24</code> / <code>32f</code>，默认
+ 跟随当前工程位深（无工程打开时为 24 位）。裸写 <code>32</code> 会被拒绝：32 位在本产品只有浮点一种
  容器，<code>32f</code> 才是无歧义写法。</li><li><strong>抖动</strong>：16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
  <code>32f</code> 原样透传，不加抖动。</li><li><strong>ADM</strong>：只能写进 BW64；目标后缀是 <code>.mp3</code> / <code>.ogg</code>
  时会响亮拒绝，一个字节都不落。</li></ul>
@@ -41,6 +42,10 @@
 会报错且不偷偷重采样；OGG 接受不超过 192 kHz 的采样率。有损没有位深、抖动、
 BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当母带交付。</p>
 <p>这类工程请选 <code>wav</code>（任意工程采样率）或 <code>ogg</code>（Vorbis 接受 1 Hz 至 192 kHz）。</p>
+<h3>目标已存在时会发生什么</h3>
+<p>在图形界面里点「导出」时，如果输出路径上已经有一个同名文件，程序不会直接覆盖，也不会悄悄改名——先弹一层确认：标题是「目标文件已存在」，下面写着解析后的完整目标路径，并问「是否用这次导出覆盖它？」。这层确认在渲染开始之前弹出：没点确认之前，一个字节都不会写。</p>
+<ul><li>点「覆盖并导出」：确认只对这一次、这一个目标有效；程序重进导出，先把音频渲染到同目录的临时文件，写完并落盘后再改名覆盖目标（原子发布），旧文件只在发布那一刻被替换。</li><li>点「取消」：什么都不发生——不渲染、不写盘，目标文件一位不动；回执记一条 <code>outcome=cancelled</code>，并提示「WAV 导出已取消（未写入目标文件）」。</li></ul>
+<p>确认是一次性的：同一个目标下一次再导出，还要再问一次；在确认层开着时改了路径，新目标也要重新确认。命令行 <code>--export-wav</code> 没有覆盖开关：目标已存在就直接报错<code>导出目标已存在：&lt;path&gt;。请更换文件名或路径。</code>，一个字节都不写。分轨导出见本章分轨一节：MCP 与命令行在目标文件已存在时整批拒绝；GUI 在默认目录下会先弹出覆盖确认，确认后删除已存在的文件再继续；GUI 里另选目录时跳过这次前置检查，改由后端整批拒绝。任何出口都不会自动加序号改名——想保留旧文件，请先自己换个名字或路径。</p>
 <h3>读懂导出回执</h3>
 <p>导出回执给出实测读数：帧数、真峰值与限制器的工作量，以及输出位置。这些
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
@@ -69,7 +74,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 输出目录。每条分轨是 32-bit Float WAV，采样率取自工程；文件名带序号前缀，
 并在输出目录里写一份 <code>stems-manifest.json</code> 索引，记下每份文件的轨身份、
 文件名、字节数与哈希。</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>分轨导出完成后的状态提示，显示导出条数、跳过条数与输出目录</figcaption><p class="fig-reason">暂无实机截图：分轨导出当前无独立可见 UI / 完成提示条（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
+<figure class="manual-fig"><img src="figures/ch08-stems-toast.png" alt="分轨导出完成后的状态提示，显示导出条数、跳过条数与输出目录" loading="lazy"><figcaption>分轨导出完成后的状态提示，显示导出条数、跳过条数与输出目录</figcaption></figure>
 <h3>文件名：精确命名规则</h3>
 <p>分轨文件命名为 <code>&lt;序号&gt;.&lt;轨名&gt;.wav</code>，例如 <code>0001.Drums.wav</code>。
 规则是固定的，同一工程每次导出得到相同的文件名：</p>
@@ -88,6 +93,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 不留半批文件。Windows 上，完整输出路径在渲染开始前先过传统
 <code>MAX_PATH</code> 上限（259 个 UTF-16 单元）预检，长输出目录会立刻失败，
 而不会写到第 <span class="math-inline">k</span> 条才报错。</p>
+<p>上述整批拒绝是命令行与 MCP 的口径：图形界面里目标文件已存在时，会先弹出确认层，列出冲突文件，只有确认后才继续导出。确认后，图形界面先删掉已有文件再重跑导出——这不是单文件 WAV 的原子 Replace 发布；重跑失败时，已删的旧文件不会恢复。</p>
 <h3>分轨里有什么：效果范围</h3>
 <p>分轨没有干声/效果声开关：每条分轨都是克隆工程、只留目标轨可闻、再复用母带
 渲染器渲出来的。也就是说，分轨包含该轨自己的设备链（轨内插入效果在文件里），
@@ -103,11 +109,16 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 也不报错。分轨没有格式/位深/采样率选项对话框（与整轨混音 WAV 导出不同）；
 参数只存在于 CLI/MCP 路径（<code>--export-stems</code>、<code>--stems-track-ids</code>、
 <code>trackIds</code>、<code>dryRun</code>）。</p>
-<p>没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录：</p>
+<p>没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录。MCP 工具 <code>yeban_export_stems</code> 不用这个回退：缺 <code>outDir</code> 时响亮拒绝并报错。</p>
+<p>固定目录是：</p>
 <ul><li>有 <code>USERPROFILE</code> 的 Windows：
  <code>%USERPROFILE%\textbackslash Documents\textbackslash Yeban\textbackslash stems</code>。</li><li>其余所有情况，包括 macOS 与 Linux：系统临时目录下的
  <code>yeban-stems</code> 文件夹。系统清理可能删掉里面的文件，需要保留的分轨
  请及时移走。</li></ul>
+<h3>分轨目标已存在时：覆盖确认</h3>
+<p>GUI 里开始分轨导出时，如果默认分轨文件夹里已有同名目标文件，会先弹出确认框，再打开文件夹选择器。确认框标题是「分轨目标文件已存在」，列出已存在的文件，并问「以下分轨文件已存在，确认覆盖？」。</p>
+<ul><li>点「确认覆盖」：列出的旧文件先被删除，导出继续进入文件夹选择器。本次启动内确认一次即可——之后再分轨导出不再重复询问，直到重启应用。</li><li>点「取消」：什么都不写，导出中止；重新开始导出时会再次询问。</li></ul>
+<p>没有同名目标文件时，导出直接进入文件夹选择器，不弹框。确认框只管默认分轨文件夹：在选择器里另选文件夹、而该文件夹里已有同名目标时，不会再有第二次确认——后端会以冲突错误整批拒绝。</p>
 <h3>核对回执，别只看「完成」</h3>
 <p>分轨回执是一组结构化字段（outcome/dir/stems/skipped/bytes/manifest 与音频片段计数……），人话行读作「分轨导出完成 · N 条（跳过 M 条） → 输出目录」；<code>exported-stems:</code> 前缀只出现在命令行回执里，界面回执不用它。除了轨级的「跳过几条」，还应看<strong>音频片段</strong>维度的渲染/跳过
 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
@@ -131,9 +142,14 @@ conductor 轨在 tick 0 写速度与拍号基准，并写入工程 <code>tempo_m
 channel 逐条保留，只有未指定 channel 的音符回退到轨槽位，鼓轨强制 ch9；
 PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；需要完整工程时
 继续用 <code>.yeban</code> 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程署名 → FF 02）；空串不传。</p>
-<p>GUI 这条入口没有文件选择框，按模块路径约定落盘：已保存工程优先写工程目录，
-未保存工程写文档目录下的 <code>Yeban/</code>，文件名 <code>ui-export.mid</code>；
-可用 <code>YEBAN_UI_EXPORT_MIDI_PATH</code> 覆盖。要指定任意路径，走命令行
+<p>GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
+字母、数字、空格、<code>-</code>、<code>_</code>，其余字符折成 <code>-</code>，空标题回落到
+<code>yeban</code>，截到 64 个字符），默认扩展名 <code>.mid</code>，用户删掉后缀时自动补上；
+取消则一位不写，状态行也不改。无头或装配期已定路径（NoPicker）才回落到模块路径
+约定：环境变量 <code>YEBAN_UI_EXPORT_MIDI_PATH</code> 最高优先，其次是工程目录，
+新建未保存工程落文档目录下的 <code>Yeban/</code>，文件名 <code>ui-export.mid</code>。目标
+文件已存在时，对话框装配会先问一次原生覆盖确认；NoPicker 装配按拒绝覆盖处理，
+与命令行 <code>--export-midi</code> 同一策略。要明确指定任意路径，走命令行
 <code>--export-midi &lt;path&gt;</code>；命令行不给 <code>--open</code> 时导出的是演示工程。</p>
 <p>导入侧，「文件 <span class="math-inline">→</span> 导入 MIDI 文件...」先弹原生文件选择框（<code>.mid</code>/
 <code>.midi</code>），取消则不写工程；无头/测试（NoPicker）才回落到模块路径（默认
@@ -143,8 +159,7 @@ PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；
 MIDI 片段与摆放；只有工程里根本没有非主轨（真正的空工程）才自建 MIDI 轨、片段
 与连线；非主轨都有摆放却没有一条 MIDI 摆放时，导入响亮拒绝，不会悄悄新建音轨。
 <strong>默认按文件里的 MTrk 拆轨</strong>：从第二条含音符的 MTrk 起，每条各新建音轨、
-MIDI 片段、摆放并接到主总线；同一 MTrk 的不同 MIDI 通道仍进同一片段，
-通道值逐音符保留（不按通道拆）。GUI 与命令行都用这个默认，没有关闭拆分的
+MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、且音符跨多个通道的文件：它改按通道拆轨——首通道留在目标轨上（轨名补上“Channel 1”后缀），其余每个通道各新建一条音轨，轨名带通道号（“Channel 2”依此类推）。多 MTrk 的文件仍按 MTrk 拆、不按通道拆，通道值逐音符保留；只有单通道的文件不拆轨。GUI 与命令行都用这个默认，没有关闭拆分的
 开关；只有 MCP 的 <code>yeban_import_midi</code> 可显式设
 <code>splitTracks=false</code> 让全部音符落进目标片段。导入是可撤销编辑，
 界面会显示丢失摘要。
@@ -154,9 +169,14 @@ MIDI 片段、摆放并接到主总线；同一 MTrk 的不同 MIDI 通道仍进
 速度改变。拍号不同——只在空工程采纳。要直接指定来源文件，用
 <code>--open X.yeban --import-midi take.mid --save-as X.yeban</code>。</p>
 <h3>实验性的 Logic 与 ALS 导出</h3>
-<p>这两条都只有命令行出口，且都在非默认特性后面；默认构建里给开关会被当作
-用法错误（退出码 2），错误信息会点名要启用的特性。它们都会把映射损失表
-逐条打到 stdout，不要只看「导出完成」。</p>
+<p>这两条都有 GUI 入口：编译了对应特性的构建里，「文件」菜单会出现「导出 Ableton
+Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落盘沿用模块路径
+（环境变量 <code>YEBAN_UI_EXPORT_ALS_PATH</code> / <code>YEBAN_UI_EXPORT_LOGIC_DIR</code>
+最高优先，其次是工程目录，新建未保存工程落文档目录下的 <code>Yeban/</code>），GUI
+不放保存框。两条也都有命令行出口与 MCP 工具（<code>yeban_export_logic</code> / <code>yeban_export_als</code>），且都在非默认特性后面：未编译特性的构建里菜单项
+根本不实例化（看不到也点不到），命令面板或脚本绕过菜单时动作层仍会以「此版本不支持
+该导出」拒绝；命令行里给开关会被当作用法错误（退出码 2），错误信息会点名要启用的
+特性。它们都会把映射损失表逐条打到 stdout，不要只看「导出完成」。</p>
 <ul><li><code>--export-logic &lt;dir&gt;</code>：写出 Logic Pro 工程 bundle
  （<code>.logicx</code> 是一个目录）。路径缺 <code>.logicx</code> 后缀会自动补；
  已有后缀不重复加。产物在 Logic Pro 12.2 上做过 3 轨人工验收，但不要

@@ -7,7 +7,7 @@
  *   H2 每册每语都有 index.html + PDF；索引里的章节链接全部落地。
  *   H3 每册每语的章节 HTML 数一致，页面都含 6 语选择器，且切换时保留 FILE + hash。
  *   H4 每册每语的 figures/ 内所有图片都被至少一个章节引用；章节引用的图片全部存在。
- *   H5 每册每语引用图片数一致（当前为 80），且与 docs/manual-latex/<volume>/figures 计数一致（若源码树可用）。
+ *   H5 每册每语引用图片数一致（当前为 83），且与 docs/manual-latex/<volume>/figures 计数一致（若源码树可用）。
  *   H6 根入口 5 个册卡片的「整卡可热区」与「PDF 小链接独立」样式存在。
  *   H7 每册每语 PDF 非空且可被 pdfinfo 读出页数。
  *   H10 章节页语言路由显式地址优先（fromPath），且无旧 SITE 覆盖脚本。
@@ -133,6 +133,6 @@ if (failures.length) {
   for (const f of failures) console.error(f);
   process.exit(1);
 }
-if (totalImages !== 80) fail('H5', `全站去重图片引用 ${totalImages} != 80`);
+if (totalImages !== 83) fail('H5', `全站去重图片引用 ${totalImages} != 83`);
 if (failures.length) { console.error(`help checks: ${checks} passed, ${failures.length} failed`); for (const f of failures) console.error(f); process.exit(1); }
 console.log(`help checks OK: ${checks} checks, ${BOOKS.length} volumes × ${LANGS.length} languages, ${totalImages} image references`);

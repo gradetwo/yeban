@@ -31,18 +31,19 @@ ne sont pas signés) : un MSI pour Windows x86_64, des images DMG pour macOS (Ap
 Silicon et Intel) et des paquets DEB pour Linux (x86_64 et arm64). Les archives
 <code>.tar.gz</code> portables et les <code>SHA256SUMS</code> se trouvent sur la page des
 versions nightly.</p>
-<p><strong>Compiler à partir des sources</strong> Il faut Rust 1.99.0 (fixé par
+<p><strong>Compiler à partir des sources</strong> Il faut Rust 1.100.1 (fixé par
 <code>rust-toolchain.toml</code> ; <code>rustup</code> l&#x27;installe automatiquement), un
-compilateur C++ et <code>libclang</code> (<code>yeban-dsp</code> génère les liaisons avec
+compilateur C++ et <code>libclang</code> (<code>vendor/signalsmith-stretch</code> génère les liaisons C++ avec
 bindgen). Dépendances et commandes de construction sous Ubuntu/Debian :</p>
 <pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app</code></pre>
+<p>Sous macOS, exécutez d&#x27;abord <code>xcode-select --install</code>, puis clonez avec <code>git clone https://github.com/gradetwo/yeban.git</code> et construisez avec <code>cargo build --release -p yeban-app</code>. Sous Windows, installez LLVM et définissez <code>LIBCLANG_PATH</code> sur le répertoire contenant <code>libclang.dll</code>, puis clonez et construisez de la même façon.</p>
 <p>Pour l&#x27;exécuter, utilisez <code>cargo run --release -p yeban-app</code> ; sur une
 machine sans écran, ajoutez <code>-- --headless</code>. Si la mémoire est limitée,
 construisez avec <code>cargo build --profile release-small -p yeban-app</code>.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installer / build</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">First launch</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Onboarding tour</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Track + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Export WAV</span></div><figcaption>Le parcours pratique de ce chapitre : installation <span class="math-inline">→</span> lancement <span class="math-inline">→</span> visite guidée <span class="math-inline">→</span> arrangement <span class="math-inline">→</span> écoute <span class="math-inline">→</span> exportation</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installation / compilation</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Premier lancement</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Visite guidée</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Piste + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Écoute</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Exporter WAV</span></div><figcaption>Le parcours pratique de ce chapitre : installation <span class="math-inline">→</span> lancement <span class="math-inline">→</span> visite guidée <span class="math-inline">→</span> arrangement <span class="math-inline">→</span> écoute <span class="math-inline">→</span> exportation</figcaption></figure>
 <h3>Premier lancement et visite guidée</h3>
 <p>Au premier lancement, l&#x27;application ouvre automatiquement la visite guidée
 (seulement si l&#x27;état persistant indique qu&#x27;elle doit s&#x27;afficher : elle ne se
@@ -60,6 +61,7 @@ tout en haut du contenu de la fenêtre (sous macOS/Windows, la barre de menus es
 dans la barre de menus système et n&#x27;occupe pas de place dans la fenêtre) :
 lecture / pause (Espace), arrêt, retour à <code>001.01.000</code>, bascule de la
 Le code temporel de l&#x27;afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
+Lorsque le projet comporte des cartes de tempo ou de signature temporelle, le timecode du transport est produit par le formateur de grille du projet (<code>grid.timecode_at</code>) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
 lecture en boucle (C), métronome et décompte, ainsi que l&#x27;affichage du tempo (BPM),
 modifiable par clic (cliquer sur l&#x27;affichage, saisir une valeur, valider avec
 Entrée). Le tap tempo n&#x27;est pas dans la barre de transport : il se trouve dans
@@ -88,7 +90,9 @@ affiche la tranche de console et les paramètres des appareils de la piste
 sélectionnée ; on l&#x27;affiche ou on le masque avec I. La moitié inférieure est la
 bibliothèque de sons, où l&#x27;on parcourt les préréglages et les bibliothèques SFZ.
 Le premier bouton de la rangée d&#x27;outils de l&#x27;en-tête de piste est le bouton
-« Menu de piste », qui regroupe toutes les opérations pour cette piste.</p>
+« Menu de piste », qui sert à créer des pistes et à commander la vue d&#x27;arrangement ; les
+opérations propres à cette piste (renommer, supprimer, armer l&#x27;enregistrement, insérer des
+effets) sont dans le menu contextuel de l&#x27;en-tête.</p>
 <h3>Console inférieure et bords</h3>
 <p>La console inférieure comporte cinq onglets : rouleau de piano (P / F7),
 console de mixage (X / F8), rack d&#x27;appareils (F9), pile d&#x27;appareils (F3) et
@@ -101,7 +105,7 @@ sélection, la case d&#x27;accords (sans lecture pour l&#x27;instant : elle affi
 et la configuration audio du projet (fréquence d&#x27;échantillonnage / profondeur de
 bits) — il s&#x27;agit des réglages du projet, et non des valeurs négociées avec la
 carte son ; le nom réel de l&#x27;appareil et le résultat de la négociation se
-consultent dans l&#x27;onglet audio du panneau des paramètres. En dessous se trouve le
+consultent dans l&#x27;onglet audio du panneau des paramètres. Au-dessus de la barre d&#x27;état se trouve le
 panneau de vue d&#x27;ensemble du morceau, qui montre l&#x27;énergie et la structure du
 morceau entier en un seul graphique. Survoler un contrôle affiche une info-bulle ;
 T active / désactive l&#x27;ensemble des info-bulles. Quand des notes sont sélectionnées, la case de sélection se lit « Sélection nombre·hauteur[–hauteur]·piste début – fin » ; par exemple, « Sélection 3·60–67·Piano 001.01.000 – 002.01.000 » signifie 3 notes sélectionnées, hauteurs MIDI de 60 à 67, sur la piste Piano, du timecode 001.01.000 au 002.01.000 ; un nom de piste de plus de 16 caractères est tronqué avec des points de suspension.</p>
@@ -150,7 +154,7 @@ sélectionnez le clip, cliquez sur « Définir la boucle depuis la sélection »
 Cmd/Ctrl+S ; exportez une fois le mix complet en WAV et une fois les stems ;
 enfin, rouvrez le projet via « Fichier <span class="math-inline">→</span> Ouvrir / Restaurer le projet » et
 vérifiez que le clip est toujours là.</p></aside>
-<h2>Further Reading</h2>
+<h2>Lectures complémentaires</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Rubrique Techniques de Sound On Sound : elle complète le contexte sur la création de pistes, l&#x27;écoute et l&#x27;exportation en suivant le flux de production complet, pour vous aider à juger ce qu&#x27;il faut écouter à chaque étape.</li></ul>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">Projets →</a></nav>
 </main></div><script>

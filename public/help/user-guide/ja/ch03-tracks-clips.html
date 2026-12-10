@@ -25,9 +25,9 @@
 <ul><li><strong>新規 MIDI シンセトラック（Cmd/Ctrl+Shift+N）</strong>：内蔵シンセサイザーまたはプラグイン楽器で発音し、MIDI クリップを格納します。</li><li><strong>新規オーディオトラック</strong>：録音または読み込んだオーディオクリップを格納します。</li><li><strong>新規 AUX バストラック</strong>：他のトラックからのセンドを受け、合算（サミング）とグループ処理に使います。</li></ul>
 <p>「選択中のトラックを削除」はメニューから選択中のトラックを取り除きます。</p>
 <h3>トラックヘッダー</h3>
-<p>各トラックの左側がヘッダーです。名前、ミュート／ソロのスイッチ、音量、そして先頭にある「トラックメニュー」ボタン（そのトラックの操作をまとめています）があります。ミュートはそのトラックを消音します。ソロは「そのトラックだけを聴く」という意味ではありません。いずれかのトラックがソロのとき、ソロでもソロセーフでもないトラックはすべて消音されます。ヘッダーの SS ボタンでソロセーフを切り替えると、ほかのトラックがソロでもそのトラックは鳴り続けます。MIDI インポートで自動的にオンになる場合があり、そのときは SS をクリックしてオフにします。複数のトラックを同時にソロにでき、すべて鳴ります。ミュートはソロより優先されます。ミュートとソロはミキサーコンソール（第7章）からも操作できます。</p>
+<p>各トラックの左側がヘッダーです。名前、ミュート／ソロのスイッチ、音量、そして先頭にある「トラックメニュー」ボタン（トラックの新規作成とアレンジ表示の操作）があります。そのトラック自身の操作（名前変更、削除、録音アーム、エフェクト挿入）はヘッダーの右クリックメニューにあり、「選択中のトラック名を変更」は F2 でも開けます。ミュートはそのトラックを消音します。ソロは「そのトラックだけを聴く」という意味ではありません。いずれかのトラックがソロのとき、ソロでもソロセーフでもないトラックはすべて消音されます。ヘッダーの SS ボタンでソロセーフを切り替えると、ほかのトラックがソロでもそのトラックは鳴り続けます。MIDI インポートで自動的にオンになる場合があり、そのときは SS をクリックしてオフにします。複数のトラックを同時にソロにでき、すべて鳴ります。ミュートはソロより優先されます。ミュートとソロはミキサーコンソール（第7章）からも操作できます。</p>
 <p>録音準備（Arm）はオーディオトラックだけに有効です。トラックヘッダーではミュート／ソロの右、音量表示の左に小さな Arm ボタンがあり、未準備では空欄、クリックすると赤くなって <code>R</code> が表示され、そのオーディオトラックが録音を受け取る状態になります。もう一度クリックすると解除されます。1回のクリックは取り消し可能な1回の編集で、プロジェクトに保存されます。MIDI トラックや AUX トラックの同じ位置をクリックしても状態は変わりません。Arm に専用のショートカットはありません。<code>R</code> の単独押下はトランスポートの録音キー（録音の開始／停止）であり、このボタンではありません。</p>
-<p>パンは編曲ビューのトラックヘッダーには置かれていません。同じトラックのパンの読み出し値とドラッグ面はミキサーのチャンネルストリップ（第7章）にあります。チャンネルストリップのトラック名の下には <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> のような値が常時表示されます。<code>C</code> は中央、<code>L</code>／<code>R</code> は左／右、数字は中央からのずれの割合（0–100、プロジェクトのパン値の千分の一単位から求めた整数）です。この表示を押して左右にドラッグするとパンが変わり、約36ピクセルで全範囲を移動し、端では止まります。変更は離した時点で取り消し可能な1回の編集として確定します。表示をダブルクリックすると <code>C</code> に戻ります。表示はアクセシビリティのスライダーでもあり、-100～100を直接設定できます。</p>
+<p>パンは編曲ビューのトラックヘッダーにあります。同じトラックのパンの読み出し値（「P」＋値）とドラッグ面はヘッダーそのものにあります。ヘッダーのトラック名の下には <code>PAN C</code>、<code>PAN L50</code>、<code>PAN R50</code> のような値が常時表示されます。<code>C</code> は中央、<code>L</code>／<code>R</code> は左／右、数字は中央からのずれの割合（0–100、プロジェクトのパン値の千分の一単位から求めた整数）です。この表示を押して左右にドラッグするとパンが変わり、約36ピクセルで全範囲を移動し、端では止まります。変更は離した時点で取り消し可能な1回の編集として確定します。表示をダブルクリックすると <code>C</code> に戻ります。ミキサーのチャンネルストリップ（第7章）にも PAN の読み出し値と -100～100 のアクセシビリティスライダーがありますが、そのタッチ面はトラックを選択するためのもので、パンをドラッグするものではありません。</p>
 <p>ヘッダーの左端には、トラックのプロジェクト色で塗られた幅 3.5 px のカラーバー（選択時は 5 px）もあります。これが下で説明する「トラック色標識」です。</p>
 <figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="トラックヘッダーの拡大図。左端のカラーバー、トラックメニューボタン、名前、ミュート／ソロ、音量にラベルを付けたもの" loading="lazy"><figcaption>トラックヘッダーの拡大図。左端のカラーバー、トラックメニューボタン、名前、ミュート／ソロ、音量にラベルを付けたもの</figcaption></figure>
 <h3>トラックの高さ</h3>
@@ -44,13 +44,13 @@
 <p>色を変えるには MCP の <code>setTrackColor</code>（<code>null</code> でクリアし、<code>#2C3A63</code> に戻る）を使うか、<code>project.json</code> の該当トラックの <code>TrackV3.color</code> を直接編集します。</p>
 <h3>トラックのグループ化と折りたたみ</h3>
 <p>各トラックには表示上の親トラック（<code>folder_id</code>）があります。これを別のトラックに向けると、そのトラックは親トラックの下に折りたたまれます。親子関係はインターフェースのツリー折りたたみのためだけにあり、オーディオ信号は一切変わりません——ミュート、ソロ、音量、ルーティング、クリップのいずれも親子関係の影響を受けません（<code>crates/yeban-model/src/project.rs:1988</code>）。</p>
-<p>表示上の親トラックはトラックの <code>folder_id</code> フィールドにあります（<code>project.rs:2100</code>）。<code>None</code> はどのフォルダーにも折りたたまれていないこと、すなわちルートトラックであることを意味します。親の設定と解除にはモデル操作 <code>SetTrackFolder</code> を使います（<code>crates/yeban-model/src/ops.rs:1462</code>）。これは <code>folder_id</code> フィールドだけを書き、オーディオの意味を持つフィールドには一切触れません（<code>ops.rs:5222</code>）。各トラックの親は最大で1つなので、親子関係は常にフォレスト（森）になります。</p>
-<p>不正な親は大声で拒否され、黙って保存されることはありません。存在しない親は <code>TrackNotFound</code> を報告し、親が自分自身である場合は <code>FolderCycle</code> を報告し、親チェーンをさかのぼって自分自身に戻る場合（間接的なサイクル）も同じ <code>FolderCycle</code> を報告します（<code>ops.rs:3129</code> の前提条件、<code>project.rs:3131</code> のダングリング参照チェック、<code>:3223</code> のサイクルチェック）。</p>
+<p>表示上の親トラックはトラックの <code>folder_id</code> フィールドにあります（<code>project.rs:2100</code>）。<code>None</code> はどのフォルダーにも折りたたまれていないこと、すなわちルートトラックであることを意味します。親の設定と解除にはモデル操作 <code>SetTrackFolder</code> を使います（<code>crates/yeban-model/src/ops.rs:1485</code>）。これは <code>folder_id</code> フィールドだけを書き、オーディオの意味を持つフィールドには一切触れません（<code>ops.rs:5342</code>）。各トラックの親は最大で1つなので、親子関係は常にフォレスト（森）になります。</p>
+<p>不正な親は大声で拒否され、黙って保存されることはありません。存在しない親は <code>TrackNotFound</code> を報告し、親が自分自身である場合は <code>FolderCycle</code> を報告し、親チェーンをさかのぼって自分自身に戻る場合（間接的なサイクル）も同じ <code>FolderCycle</code> を報告します（<code>ops.rs:3188</code> の前提条件、<code>project.rs:3131</code> のダングリング参照チェック、<code>:3223</code> のサイクルチェック）。</p>
 <p>現在のバージョンには親を設定するインターフェースの入口がありません。グループ化メニューもボタンも折りたたみ矢印もなく、MCP ツール面にも対応する形態がありません。入口と折りたたみ矢印の挙動は T-FIX-2005609 が着地してから追記します。本節では、すでに着地しているモデル動作だけを書きます。</p>
 <h2>クリップの作成・移動・コピー・分割</h2>
-<p>色の変更は MCP 経由のみです。色は <code>yeban_edit_notes</code> の <code>ops[]</code> にある <code>setTrackColor</code> 形態で書き込みます（<code>crates/yeban-mcp/src/domain/notes.rs:4224</code>）。<code>color</code> は必須で、<code>null</code> はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。</p>
+<p>色の変更は MCP 経由のみです。色は <code>yeban_edit_notes</code> の <code>ops[]</code> にある <code>setTrackColor</code> 形態で書き込みます（<code>crates/yeban-mcp/src/domain/notes.rs:4236</code>）。<code>color</code> は必須で、<code>null</code> はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。</p>
 <p>トラック種別は文字バッジと色帯だけで示します。トラックヘッダーには種別の色ブロック（MIDI は金、AUD は濃い金、AUX はアクセント色）があり、その上に <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> のバッジを重ねます（<code>crates/yeban-app/ui/workspace/arrangement_view.slint:864</code>、<code>:883</code>）。独立したアイコンの字形はありません。</p>
-<p>セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（<code>section-{i}-color-swatch</code>、<code>arrangement_view.slint:559</code>）、シーン色標は Session ビューのシーン行（<code>scene-{i}-color-swatch</code>、<code>crates/yeban-app/ui/workspace/session_view.slint:267</code>）、マスター色標はミキサーのマスター帯（<code>mixer-master-color-swatch</code>、<code>crates/yeban-app/ui/console/mixer_console.slint:1217</code>）に表示されます。書き込みも MCP のみです（<code>setSection</code> / <code>setScene</code> の <code>color</code> フィールド、<code>notes.rs:3054</code>、<code>:3104</code>）。画面からは変更できません。</p>
+<p>セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（<code>section-{i}-color-swatch</code>、<code>arrangement_view.slint:559</code>）、シーン色標は Session ビューのシーン行（<code>scene-{i}-color-swatch</code>、<code>crates/yeban-app/ui/workspace/session_view.slint:267</code>）、マスター色標はミキサーのマスター帯（<code>mixer-master-color-swatch</code>、<code>crates/yeban-app/ui/console/mixer_console.slint:1250</code>）に表示されます。書き込みも MCP のみです（<code>setSection</code> / <code>setScene</code> の <code>color</code> フィールド、<code>notes.rs:3054</code>、<code>:3104</code>）。画面からは変更できません。</p>
 <h3>クリップを作成する</h3>
 <p>トラック上にクリップを作成すると、タイムライン上に現れます。その内容はトラック種別によって異なり、MIDI トラックではノート（ピアノロールで記述、第4章）、オーディオトラックではオーディオ素材となります。空の MIDI クリップは既定で4小節で、そのティック長はプロジェクトの拍子から算出されます。拍子が不正な場合、アプリは長さをでっち上げるのではなく「拍号非法，无法计算片段长度」（中国語 UI の表示）と報告します。</p>
 <h3>オーディオクリップの波形表示とズーム</h3>
@@ -59,9 +59,9 @@
 <h3>移動・サイズ変更・カット／コピー／貼り付け</h3>
 <ul><li><strong>移動</strong>：ドラッグして位置を変更。いずれかの端をドラッグして長さを変更。</li><li><strong>コピー／貼り付け／カット</strong>：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X。「編集」メニューのグループと同じです。貼り付けは、現在選択中のトラックの再生ヘッド位置に落ちます：最初のコピーが再生ヘッドに乗り、残りは元の起点の差で順に並び、相対オフセットはそのまま保たれます。貼り付ける前に、対象トラックを選択し、再生ヘッドを落とし位置へ移してください。マスターバスは貼り付けを受け付けません。</li><li><strong>分割</strong>：クリップを選択して Cmd/Ctrl+T を押すと、再生ヘッド位置で切られます。</li></ul>
 <p>ドラッグ中は移動先がプレビューされ、離してから実際に確定します。ドラッグの途中で取り消せば、中途半端な状態は残りません。</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">作成</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">配置／サイズ変更</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">その場でコピー/Duplicate<br>（Cmd/Ctrl+D）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ループ区間を設定<br>（インスペクター）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">再生ヘッドで分割</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ロールでノートを書く</span></div><figcaption>クリップの一般的な流れ：作成 <span class="math-inline">→</span> 配置 <span class="math-inline">→</span> コピー <span class="math-inline">→</span> ループ区間を設定 <span class="math-inline">→</span> 分割 <span class="math-inline">→</span> ノートを書く</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">作成</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">配置／サイズ変更</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">直後に複製/Duplicate<br>（Cmd/Ctrl+D）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ループ区間を設定<br>（インスペクター）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">再生ヘッドで分割</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ロールでノートを書く</span></div><figcaption>クリップの一般的な流れ：作成 <span class="math-inline">→</span> 配置 <span class="math-inline">→</span> コピー <span class="math-inline">→</span> ループ区間を設定 <span class="math-inline">→</span> 分割 <span class="math-inline">→</span> ノートを書く</figcaption></figure>
 <h3>クリップ名を変更する</h3>
-<p>アレンジメントでクリップを右クリックし「クリップ名を変更」を選ぶと、クリップ上にインライン入力欄が現れる（旧名は全選択状態なので、入力すれば置き換わる）。Enter で確定する。名前変更は <code>Op::SetClipName</code> 1 件として送信されるため、取り消しは 1 ステップで戻る。Esc または他の場所のクリックでキャンセルされ、何も変わらない。空の名前は現行モデルで許されている——モデルは空名を検査しないため、ここで非空の制約を新たに設けることはしない。名前が変わらなければ何も送信されない。（<code>crates/yeban-app/src/host.rs:2918</code>、<code>crates/yeban-app/src/elements.rs:6041</code>、<code>:6048</code>）</p>
+<p>アレンジメントでクリップを右クリックし「クリップ名を変更」を選ぶと、クリップ上にインライン入力欄が現れる（旧名は全選択状態なので、入力すれば置き換わる）。Enter で確定する。名前変更は <code>Op::SetClipName</code> 1 件として送信されるため、取り消しは 1 ステップで戻る。Esc または他の場所のクリックでキャンセルされ、何も変わらない。空の名前は現行モデルで許されている——モデルは空名を検査しないため、ここで非空の制約を新たに設けることはしない。名前が変わらなければ何も送信されない。（<code>crates/yeban-app/src/host.rs:2918</code>、<code>crates/yeban-app/src/elements.rs:6173</code>、<code>:6180</code>）</p>
 <h3>アレンジメントのクリップ右クリックメニュー</h3>
 <p>アレンジメントでクリップを右クリックすると、クリップの右クリックメニューが開きます。右クリックでまずそのクリップが選択され、メニューの操作はすべてそのクリップに適用されます。メニューはマウスの右ボタンのみで開き、キーボードからの操作はありません。メニューの外側の任意の場所をクリックすると閉じます。メニューは上から順に次の項目です。</p>
 <ul><li><strong>クリップ名を変更</strong>：前の小節を参照。名前変更は <code>Op::SetClipName</code> 1 件として送信されます。</li><li><strong>再生ヘッド位置で分割</strong>：再生ヘッドの位置でクリップを 2 つに分割します。再生ヘッドがクリップの内部になければ、入口ははっきり拒否します。</li><li><strong>先頭を再生ヘッドまでトリム</strong>：クリップの先頭を再生ヘッドの位置まで移動します。</li><li><strong>終端を再生ヘッドまでトリム</strong>：クリップの終端を再生ヘッドの位置まで移動します。</li><li><strong>1拍のフェードイン</strong>：フェードインを 1 拍（960 tick）に設定し、フェードアウトは変更しません。</li><li><strong>1拍のフェードアウト</strong>：フェードアウトを 1 拍（960 tick）に設定し、フェードインは変更しません。</li><li><strong>1小節のフェードイン</strong>：フェードインを 1 小節に設定します。現在の拍子から換算し、拍子グリッドが使えない場合ははっきり拒否します。</li><li><strong>1小節のフェードアウト</strong>：フェードアウトを 1 小節に設定します。現在の拍子から換算し、拍子グリッドが使えない場合ははっきり拒否します。</li><li><strong>フェードを削除</strong>：両端のフェードを同時に消します。</li><li><strong>ピークを正規化（-1 dB）</strong>と<strong>クリップゲイン（dB）</strong>：「クリップのピーク正規化とゲインラベル」節を参照。オーディオクリップ専用です。「クリップゲイン（dB）」は数値入力欄で、入力して「クリップゲインを適用」を押すと送信されます。無効な入力ははっきり拒否されます。</li></ul>
@@ -91,7 +91,7 @@
 <p>クリップループは配置に保存されるフィールドです（<code>loop_config</code>：スイッチと開始・終了ティック、配置開始位置からの相対値）。有効で、範囲が配置の内部に厳密に収まっている場合、範囲内の内容が繰り返されて配置の残りを埋めます。範囲より前の内容は一度だけ再生されます（ピックアップ）。範囲の終端以降に始まるノートは再生されません。範囲が配置全体を覆う場合（終端が配置の長さ以上）は巻き戻らず、一度だけ再生されます。</p>
 <p>インスペクターの「領域」カードには「ループ区間」の下に3つの入口があります。<strong>ループスイッチ</strong>はスイッチを切り替えるだけで、範囲を推測しません。ループを有効にするには有効な範囲がすでに保存されている必要があり、なければ「有効なループ区間がまだありません」と報告され、<code>:clipedit loop &lt;start&gt; &lt;end&gt;</code>（TUIのみ）へ誘導されます。<strong>前半</strong>は範囲を <code>Range(0, duration/2)</code> に設定します。4/4の4小節クリップではちょうど0–7680ティックで、2ティック未満のクリップははっきり拒否されます。<strong>開始／終了ステップ</strong>は1クリックで片側を960ティック移動し、0ティック未満へ進むことは黙ってクランプされるのではなく拒否されます。</p>
 <p>3つの入口は一度に1つのクリップだけを編集します。複数のクリップが選択されている場合、入口は「ループ区間を編集するにはクリップを1つ選択してください」と報告して何もしません。不正な範囲も同じようにはっきり報告されます。開始は終了より小さくなければならず、終了は配置の長さを超えてはなりません。不正な範囲でループを有効にすることも拒否されます。拒否は常に理由を画面に表示します。黙って失敗することはありません。</p>
-<p>クリップループとトランスポートループは別物です。クリップループはモデルフィールドで、プロジェクトファイルと取り消しスタックとともに移動します。トランスポートループ（サイクル）はインターフェースの状態にすぎません（<code>cycle_start/end_ticks</code>とスイッチ）。再生ヘッドをトランスポート区間で繰り返し再生させるもので、クリップには書き込まれません。エクスポートの範囲選択にある「現在のループ区間」はトランスポートループのことです。トランスポートループが利用できない場合、エクスポートボタンは無効になり、黙って全曲へフォールバックすることはありません。</p>
+<p>クリップループとトランスポートループは別物です。クリップループはモデルフィールドで、プロジェクトファイルと取り消しスタックとともに移動します。トランスポートループ（サイクル）はインターフェースの状態にすぎません（<code>cycle_start/end_ticks</code>とスイッチ）。再生ヘッドをトランスポート区間で繰り返し再生させるもので、クリップには書き込まれません。エクスポートの範囲選択にある「現在のループ区間」はトランスポートループのことです。トランスポートループが利用できない場合、範囲選択の「現在のループ区間」はグレーアウト（利用不可）になり、黙って全曲へフォールバックすることはありません。エクスポートボタンはこの理由で無効になることはありません。</p>
 <p>再生とエクスポートの繰り返しは同じループ展開プランからレンダリングされます。範囲内のノートは各パスで範囲の終端で切り取られ、最後のパスは配置の終端でもう一度切り取られます。オーディオも同じようにパスごとに展開されます。したがって聞こえる繰り返しとエクスポートされたWAVの内容は一致します。ループ展開はレンダリング結果の一部であり、再生だけの効果ではありません。</p>
 <p>本章末尾の練習ではすでに「前半」を使っています。4小節クリップのループを0–7680ティックに設定します。</p>
 <h3>クリップのピーク正規化とゲインラベル</h3>
@@ -112,8 +112,8 @@
 dB 値を表示しません。</p>
 <h2>クリップのミュート</h2>
 <p>クリップのミュートは<strong>1 つのクリップ</strong>だけに作用します。トラックのミュートとは別物です。トラックのミュートはトラック全体を鳴らなくし、クリップのミュートは選択したクリップだけを鳴らなくします。</p>
-<ul><li>クリップを選択して <code>Cmd+M</code>（Windows/Linux では <code>Ctrl+M</code>）で切り替えます。</li><li>ミュートされたクリップは<strong>沈んだ背景</strong>で描かれ、ヘッダー名の後ろに <code>（ミュート）</code> が付きます。元に戻すと両方とも消えます。</li><li>クリップのミュートはプロジェクトのフィールド（<code>ClipPlacement::muted</code>）で、プロジェクトファイルと元に戻す履歴に沿って保存されます。クリップの中身、レベル、センドは変わりません。</li></ul>
-<p>開発者向け注記：<code>clip-mutes</code> は<strong>読み取り専用の投影</strong>です（<code>host.rs:948-953</code>：書き込みは <code>host::apply_view</code> のみ、UI は書きません。<code>track-mutes</code> と同じ系列）。<code>SetClipPlacementMuted</code> の <code>old_muted</code> は現在のドキュメントから<strong>値ごとに</strong>読みます（<code>host.rs:43352-43370</code>）。モデルが拒否した場合は再試行しません。</p>
+<ul><li>クリップを選択して <code>Cmd+M</code>（Windows/Linux では <code>Ctrl+M</code>）で切り替えます。</li><li>ミュートされたクリップは<strong>沈んだ背景</strong>で描かれます。<code>（ミュート）</code> の表示はアクセシビリティラベルにのみ現れ、ヘッダーの可視テキストではありません。元に戻すと両方とも消えます。</li><li>クリップのミュートはプロジェクトのフィールド（<code>ClipPlacement::muted</code>）で、プロジェクトファイルと元に戻す履歴に沿って保存されます。クリップの中身、レベル、センドは変わりません。</li></ul>
+<p>開発者向け注記：<code>clip-mutes</code> は<strong>読み取り専用の投影</strong>です（<code>host.rs:948-953</code>：書き込みは <code>host::apply_view</code> のみ、UI は書きません。<code>track-mutes</code> と同じ系列）。<code>SetClipPlacementMuted</code> の <code>old_muted</code> は現在のドキュメントから<strong>値ごとに</strong>読みます（<code>host.rs:36654-36668</code>）。モデルが拒否した場合は再試行しません。</p>
 <h3>行単位のシーン起動とスロット</h3>
 <p>Session マトリクスはトラックを列、シーンを行として並べます。右端の「シーン」列には
 1 行ごとにシーンボタンがあります。これを押すとシーン全体の起動要求になり、ホストは
@@ -158,10 +158,11 @@ dB 値を表示しません。</p>
  標準の VST3 位置も読みます。壊れたモジュールはスキャン全体を中断せず、
  理由付きの赤い「失敗」行として一覧に残ります。</li><li><strong>読み込み</strong>: 「利用可能」行を選び、「現在のトラックに読み込む」を
  押します。読み込みは検証読み込みを行い、元のエラーは赤いエラー行に
- 出ます。別の既定プラグインで置き換えることはありません。</li><li><strong>リアルタイムの制限</strong>: パネルは「登録のみ：リアルタイム再生では
- このプラグインを実行しません。オフライン書き出しと全体プレビューでは
- 読み込んだチェーンを実行します」と明示します。「読み込んだ」は
- 「ライブ演奏がすでにこのプラグインを通っている」ではありません。</li><li><strong>ARA</strong>: 右側にプラグインのパス、入力 WAV、テンポ（BPM）、ループ
+ 出ます。別の既定プラグインで置き換えることはありません。</li><li><strong>リアルタイムの制限</strong>: パネルは「CLAP エフェクトはリアルタイム
+ 再生中に実行されます（各トラックの先頭のみ）。VST3 は登録のみでリアル
+ タイム実行されません。オフライン書き出しと曲全体のプレビューでは、読み
+ 込まれたプラグインチェーン（トラックごとに1つの楽器＋すべてのエフェク
+ ト）を実行します」と明示します。</li><li><strong>ARA</strong>: 右側にプラグインのパス、入力 WAV、テンポ（BPM）、ループ
  回数、必要ならミュートを入れ、「バインド」を押します。セッションを選び
  「照会」で解析状態、リージョン、先頭/末尾、ノート数を確認できます。
  出力パスとブロックサイズを入れて「レンダー」で WAV にし、進捗と結果は
@@ -222,7 +223,7 @@ X 利用可能、Y 失敗、Z スキップ（コントローラー／互換ク�
  しません。各項目は GitHub アーカイブの直リンクを出します。リリース
  パッケージに SHA-256 があれば厳密検証し、commit アーカイブは上流ダイジェスト
  がないため構造検証と配置後のファイル数・総バイト照合だけを行います。
- zip 以外（<code>.tar.xz</code> など）は「手動ダウンロード」と表示します。</li><li><strong>削除</strong>: 内蔵 id は削除できません。ユーザーライブラリは二段階確認の
+ zip 以外（<code>.tar.xz</code> など）は「手動ダウンロード」と表示します。</li><li><strong>削除</strong>: 内蔵 id は削除できません。ユーザーライブラリは一度の確認の
  後、ライブラリルート下のディレクトリ全体を再帰的に削除し、サンプル
  バイトも消えて元に戻せません。プロジェクト内で使用中のトラックがあれば、
  結果に各トラック名と「無音になる」警告を出し、ダウンロード一覧をその
@@ -239,7 +240,7 @@ X 利用可能、Y 失敗、Z スキップ（コントローラー／互換ク�
 <code>Yeban/ui-instrument.sfz</code> に戻る）。任意のファイルを選ぶなら、ミキサーの
 パス欄と参照ボタンのほうが直接です。</p>
 <p>SFZ が参照するサンプルが欠けていると、読み込み入口は<strong>読み込みを拒否</strong>します。
-結果は「SFZ サンプル不足: N ファイル欠落（先頭 5 件を列挙）」と表示し、「サンプル
+結果は「SFZ サンプル不足: N ファイル欠落（先頭 8 件を列挙）」と表示し、「サンプル
 ライブラリをダウンロード / sample= パスを修正 / 音源を変更」を次の手として示します。
 不完全な音源はトラックに載らず、プロジェクトも開けなくなりません。読み込み前の
 試奏は 440 Hz のメモリ内正弦波で、「この音が出るか」だけを答え、実際の音色は
@@ -254,7 +255,8 @@ X 利用可能、Y 失敗、Z スキップ（コントローラー／互換ク�
 <p>スイッチの位置：本バージョンでは設定項目 <code>scroll_in_play</code>（<code>false</code> = クラシック Catch（既定）、<code>true</code> = Scroll in Play）でモードを選び、設定ファイルに保存します。現在のインターフェースにはクリックできるスイッチもショートカットもないため、本マニュアルは位置を捏造せず、UI の入口ができた時点でこの段落を更新します。</p>
 <h2>トラックの凍結：何がロックされ、何が動き続けるか</h2>
 <p>トラックの <code>frozen</code> フィールドは<strong>三状態</strong>です。キーが無い場合は
-未凍結、<code>true</code> は凍結を意味します。このキーを持たない古いプロジェクトは
+未凍結、明示的な <code>false</code> もキーが無い場合と同じく未凍結、
+<code>true</code> は凍結を意味します。このキーを持たない古いプロジェクトは
 読み込み時に<em>未凍結</em>として扱われます（<code>TrackV3::is_frozen()</code>）。</p>
 <p>凍結すると、Yeban はトラックをオフラインでベイク済み音声にレンダリングします。
 再生はその後そのベイクを読みます。トラックは引き続き鳴りますが、内容は
@@ -272,12 +274,12 @@ GUI 入口が入るまでは、MCP ツール <code>yeban_unfreeze_track</code> �
 <p><strong>ベイク失敗：</strong> オフラインのベイクを作れない場合、ベイクは注入されません。
 トラックは無音にならずライブ音源へ戻り、レポートがトラック名と正確な理由を
 示します。ベイク欠落は可視状態であり、静かなデータ損失ではありません。</p>
-<h2>トラックのグループ化と折りたたみ</h2>
-<p>トラックのグループ化は**表示上の親子関係**（<code>TrackV3.folder_id</code>）だけを変え、音声的な意味はありません。ミュート・ソロ・音量・ルーティング・クリップには触れません。モデル層は <code>Op::SetTrackFolder</code> で親を設定または解除し、親は存在しかつ自分自身であってはなりません。親の欠落と循環は書き込み前にそれぞれ <code>TrackNotFound</code>、<code>FolderCycle</code> として拒否されます。GUI の入口は未実装です（T-FIX-2005609 の完了後に本節へ入口を追記します）。</p>
 <h2>ヘルプトピックの対応</h2>
 <table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>トラック種別／トラックヘッダー</td><td><code>tracks-types-header</code></td></tr><tr><td>クリップの作成</td><td><code>clips-create</code></td></tr><tr><td>移動・サイズ変更・カット／コピー／貼り付け</td><td><code>clips-move-resize</code></td></tr><tr><td>伸縮・結合・複数選択編集</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>クリップパラメータ／ローンチマトリクス</td><td><code>clips-launch-matrix</code></td></tr><tr><td>トラック間のドラッグとトラック変更</td><td><code>clips-cross-track</code></td></tr><tr><td>プラグインと ARA：スキャン、読み込み、バインド</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ とサンプルライブラリの管理</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
 <p><strong>この章でできるようになること</strong> 3つのトラック種別を作成し、クリップを配置・切断し、ローンチマトリクスからクリップを発動させ、トラック間のドラッグでトラックを変更できることを把握できます。</p>
 <p><strong>実践課題</strong> MIDI シンセトラックとオーディオトラックを1つずつ作成します。4小節の MIDI クリップを作り、Cmd/Ctrl+D でコピーし、左インスペクターの「領域」を開いて「ループ区間」カードの「前半」を押します（0–7680 ティック）。ループが有効になり範囲が表示されます。Cmd/Ctrl+T で再生ヘッド位置を切ります。Tab でセッションビューに入りセルを発動させます。最後に F6 でアレンジビューへ戻り、クリップが残っていることを確認します。</p>
+<h2>さらに読む</h2>
+<ul><li><a href="https://sfzformat.com/opcodes/">https://sfzformat.com/opcodes/</a>——SFZ の opcode リファレンス。独自のサンプル楽器を書くとき、リージョン・ループ・フィルター各パラメータの実際の意味を確認できます。</li></ul>
 <nav class="manual-pager"><a href="ch02-projects.html">← プロジェクト</a><a href="ch04-piano-roll.html">ピアノロール →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();

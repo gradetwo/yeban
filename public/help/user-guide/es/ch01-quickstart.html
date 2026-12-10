@@ -31,18 +31,19 @@ funcionalidades que existen de verdad.</p>
 x86_64, imágenes DMG para macOS (Apple Silicon e Intel) y paquetes DEB para Linux
 (x86_64 y arm64). Los archivos portables <code>.tar.gz</code> y <code>SHA256SUMS</code>
 están en la página de la versión nocturna.</p>
-<p><strong>Compilar desde el código fuente</strong> requiere Rust 1.99.0 (fijado por
+<p><strong>Compilar desde el código fuente</strong> requiere Rust 1.100.1 (fijado por
 <code>rust-toolchain.toml</code>; <code>rustup</code> lo instala automáticamente), un
-compilador de C++ y <code>libclang</code> (<code>yeban-dsp</code> genera los enlaces con
+compilador de C++ y <code>libclang</code> (<code>vendor/signalsmith-stretch</code> genera los enlaces con
 bindgen). En Ubuntu/Debian:</p>
 <pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app</code></pre>
+<p>En macOS, ejecute primero <code>xcode-select --install</code> y luego clone con <code>git clone https://github.com/gradetwo/yeban.git</code> y compile con <code>cargo build --release -p yeban-app</code>. En Windows, instale LLVM y establezca <code>LIBCLANG_PATH</code> en el directorio que contiene <code>libclang.dll</code>, y luego clone y compile de la misma forma.</p>
 <p>Ejecútalo con <code>cargo run --release -p yeban-app</code>; añade <code>-- --headless</code>
 en una máquina sin pantalla. En una máquina con poca memoria, compila con
 <code>cargo build --profile release-small -p yeban-app</code>.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installer / build</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">First launch</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Onboarding tour</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Track + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Export WAV</span></div><figcaption>La ruta práctica: instalar <span class="math-inline">→</span> arrancar <span class="math-inline">→</span> visita guiada <span class="math-inline">→</span> arreglar <span class="math-inline">→</span> escuchar <span class="math-inline">→</span> exportar WAV</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Instalador / compilación</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Primer arranque</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Visita guiada</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Pista + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Escuchar</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Exportar WAV</span></div><figcaption>La ruta práctica: instalar <span class="math-inline">→</span> arrancar <span class="math-inline">→</span> visita guiada <span class="math-inline">→</span> arreglar <span class="math-inline">→</span> escuchar <span class="math-inline">→</span> exportar WAV</figcaption></figure>
 <h3>Primer arranque y la visita guiada</h3>
 <p>En el primer arranque la aplicación abre automáticamente la visita guiada (solo
 cuando el estado guardado indica que debe hacerlo: no se volverá a abrir una vez
@@ -57,13 +58,13 @@ Ayuda <span class="math-inline">→</span> Visita guiada.</p>
 <p>La barra de menús tiene nueve grupos: Archivo, Editar, Pista, Transporte, Mezcla,
 Vista, Diagnóstico, Ajustes y Ayuda. La barra de transporte, en la parte superior, tiene
 reproducir/pausa (Espacio), detener, volver a <code>001.01.000</code>, conmutador de
-El código de tiempo de la LCD es BBB.BB.TTT: compás (3 cifras), pulso (2 cifras) y tick dentro del pulso (3 cifras), cada uno rellenado con ceros; compás y pulso empiezan en 1, el tick en 0.
-ciclo (C) y metrónomo, además de la pantalla de tempo (BPM) y la
-entrada por pulsación (tap). La cuenta de entrada se cicla con el botón de cuenta de entrada de la barra de
+ciclo (C) y metrónomo, además de la pantalla de tempo (BPM). La pantalla de BPM se puede editar con un clic; la entrada por pulsación (tap) está solo en el selector de inicio. La cuenta de entrada se cicla con el botón de cuenta de entrada de la barra de
 transporte (0/1/2 compases) o desde el menú «Transporte» (Cmd/Ctrl+Alt+D); al grabar, aquí solo se muestra el
 tiempo restante. Junto al interruptor del metrónomo está el volumen del metrónomo (botón <span class="math-inline">-</span>, lectura en porcentaje, botón <span class="math-inline">+</span>, paso 5, rango 0–100, valor por defecto 100); con la barra estrecha pasa al menú «…». A su derecha está el selector de espacio de trabajo:
 Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador.
 El selector de áreas de trabajo no tiene atajo numérico; las teclas 1–5 solas cambian de herramienta en el piano roll (1 Selección, 2 Lápiz, 3 Tijeras, 4 Velocidad, 5 Borrador).</p>
+<p>El código de tiempo de la LCD es BBB.BB.TTT: compás (3 cifras), pulso (2 cifras) y tick dentro del pulso (3 cifras), cada uno rellenado con ceros; compás y pulso empiezan en 1, el tick en 0.
+Cuando el proyecto lleva mapas de tempo o compás, el código de tiempo del transporte lo genera el formateador de la rejilla del proyecto (<code>grid.timecode_at</code>), no la fórmula fija anterior; la fórmula fija se usa solo si no hay rejilla.</p>
 <p>Justo a la derecha del tempo está la lectura de <strong>indicación de compás</strong> (valor por omisión del proyecto: <code>4/4</code>): haz clic para editar, escribe «numerador/denominador» (por ejemplo <code>3/4</code>) y confirma con Intro, o cancela con Esc; el numerador va de 1 a 32 y el denominador solo admite 1, 2, 4, 8, 16 o 32. Al confirmar, las líneas de compás se recalculan con la nueva indicación, mientras que los ticks absolutos de los clips existentes no cambian ni se mueven; una entrada fuera de esos límites no se confirma.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados" loading="lazy"><figcaption>La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados</figcaption></figure>
 <h3>Centro: el área de arreglo</h3>
@@ -81,10 +82,13 @@ sesión) y disparar clips desde su cuadrícula.</p>
 de la pista seleccionada y los parámetros de dispositivo; I lo conmuta. El panel
 inferior izquierdo es la biblioteca de sonidos, donde exploras presets y bibliotecas
 SFZ. El primer botón de la fila de herramientas de la cabecera de pista es el menú
-de pista, que reúne todas las operaciones de esa pista.</p>
+de pista, para crear pistas y operar la vista del arreglo; las operaciones propias de esa
+pista (renombrar, eliminar, armar grabación, insertar efectos) están en el menú contextual
+de la cabecera.</p>
 <h3>Consola inferior y bordes</h3>
-<p>La consola inferior tiene cuatro pestañas: Piano Roll (P / F7), consola del mezclador
-(X / F8), rack de dispositivos (F9) y pila de dispositivos (F3); Cmd/Ctrl+Alt+M
+<p>La consola inferior tiene cinco pestañas: Piano Roll (P / F7), consola del mezclador
+(X / F8), rack de dispositivos (F9), pila de dispositivos (F3) y Grafo de ruteo
+(sin atajo dedicado; menú Ver <span class="math-inline">→</span> Grafo de ruteo); Cmd/Ctrl+Alt+M
 maximiza/restaura la consola. A la derecha puedes abrir la
 sala de control (F4), que muestra la monitorización maestra y las lecturas de
 sonoridad. La barra de estado inferior muestra información de selección,
@@ -92,7 +96,7 @@ reconocimiento de acordes en vivo, sugerencias de atajos y la configuración de 
 del proyecto (frecuencia de muestreo / profundidad de bits) — lo que pide el proyecto,
 no lo que negoció el dispositivo; el nombre real del dispositivo y el resultado negociado
 están en Ajustes, página Audio; debajo está el panel de resumen de la canción. Al pasar el cursor sobre un
-control aparece un tooltip; T los conmuta. Con notas seleccionadas, la celda de selección se lee «Selección número·altura[–altura]·pista inicio – fin»; por ejemplo, «Selección 3·C4–E4·Piano 001.01.000 – 002.01.000» significa 3 notas seleccionadas, alturas de C4 a E4, en la pista Piano, desde el timecode 001.01.000 hasta el 002.01.000; un nombre de pista de más de 16 caracteres se trunca con puntos suspensivos.</p>
+control aparece un tooltip; T los conmuta. Con notas seleccionadas, la celda de selección se lee «Selección número·altura[–altura]·pista inicio – fin»; por ejemplo, «Selección 3·60–67·Piano 001.01.000 – 002.01.000» significa 3 notas seleccionadas, alturas MIDI de 60 a 67, en la pista Piano, desde el timecode 001.01.000 hasta el 002.01.000; un nombre de pista de más de 16 caracteres se trunca con puntos suspensivos.</p>
 <table><caption>Teclas usadas en este capítulo (etiquetas canónicas; Cmd+ en macOS, Cmd/Ctrl+ en el resto)</caption><thead><tr><th>Tecla</th><th>Acción</th></tr></thead><tbody><tr><td>Espacio</td><td>Reproducir / pausar</td></tr><tr><td>Mayús+Espacio</td><td>Igual que Espacio (reproducir / pausar); la reanudación desde el cursor no está implementada por separado</td></tr><tr><td>C</td><td>Conmutador de reproducción en ciclo</td></tr><tr><td>Intro</td><td>Volver al inicio</td></tr><tr><td>Tab / F5</td><td>Cambio de vista / vista de sesión</td></tr><tr><td>F6</td><td>Vista de arreglo</td></tr><tr><td>P / F7</td><td>Piano Roll</td></tr><tr><td>X / F8</td><td>Consola del mezclador</td></tr><tr><td>F9</td><td>Rack de dispositivos</td></tr><tr><td>I</td><td>Conmutar el inspector izquierdo</td></tr><tr><td>Cmd/Ctrl+S</td><td>Guardar proyecto</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Guardar como</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Deshacer / rehacer</td></tr><tr><td>Cmd/Ctrl+T</td><td>Dividir el clip seleccionado en el cabezal de reproducción</td></tr></tbody></table>
 <h2>Tu primer proyecto</h2>
 <h3>Empezar vacío, o recorrer primero la demostración</h3>

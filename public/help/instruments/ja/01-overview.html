@@ -57,9 +57,13 @@ Yeban PolySynth を導入し、そのトラックがマスターバスへのル�
 <p>六つの工場出荷シンセプリセットは、内蔵音色のパラメータの組み合わせであり、
 ユーザーライブラリの楽器プリセットではない。「現在のトラックをプリセットとして保存」の
 結果には現れず、ユーザーライブラリのファイルにも依存しない。</p>
+<h2>意思決定の比較：サンプリング、合成、物理モデリング</h2>
+<p>三つの手法は新旧の置き換えではなく、「音はどこから来るのか」に対する三つの答えである。サンプリングは実際の録音を借り、合成はパラメーターから生成し、物理モデリングは振動の規則から生成する。まず、自分が求めるのが写実性か、設計の自由か、連続した表現かを見定める。</p>
+<table><caption>サンプリング、合成、物理モデリング</caption><thead><tr><th><strong>手法</strong></th><th><strong>利点</strong></th><th><strong>代償／制約</strong></th><th><strong>業界の嗜好と根拠</strong></th><th><strong>Yeban での入口</strong></th></tr></thead><tbody><tr><td>サンプリング楽器</td><td>実際の楽器の音色と演奏の細部をそのまま残す。聴感が最も「本物らしく」なりやすい。</td><td>素材は固定され、容量は大きい。音域とベロシティの外側の可塑性は限られ、編集は録音に縛られる。</td><td>リアルな原音を求めるポップス、映画、ゲーム制作で一般的。根拠は、写実的な音色におけるサンプリングの主導的な地位である。</td><td>オーディオトラックまたは SFZ サンプリング楽器。音域、ルートキー、ベロシティレイヤーごとに読み込む。</td></tr><tr><td>シンセサイザー</td><td>音色を一から設計でき、パラメーターをオートメーションできる。容量は小さく、変化の幅は広い。</td><td>生来の写実性はない。サウンドデザインの判断が要り、「プリセットの積み重ね」になりやすい。</td><td>エレクトロニック、ポップス、オリジナルの音色で一般的。根拠は、シンセサイザーがサウンドデザインの主道具であること。</td><td>内蔵ポリシンセとファクトリープリセット。デバイスラックとパラメーターページで調整する。</td></tr><tr><td>物理モデリング</td><td>音高、奏法、共鳴の関係を連続的に変化させられ、表現は繊細で容量も小さい。</td><td>設計が難しく、音色はサンプリングほど直観的ではない。参考にできる代表的な音色が少ない。</td><td>専門的なバーチャル楽器や特殊な音色で一般的。根拠は、表現力のある楽器における物理モデリングの位置づけである。</td><td>本巻では聴感とパラメーターの考え方を説明する。内蔵のモデリングエンジンがあるとは宣伝しない。</td></tr></tbody></table>
+<p><strong>結論：</strong>写実性を求めるならサンプリング、オリジナリティを求めるなら合成、連続した表現を求めるならモデリング。実際のプロジェクトでは混ぜて使うのが常であり、1 つの手法にすべての音色を背負わせてはならない。</p>
 <h2>本章のヘルプトピック対応</h2>
-<table><caption>第1章のヘルプトピック対応</caption><thead><tr><th>節</th><th>アプリ内ヘルプのアンカー</th></tr></thead><tbody><tr><td>三つの信号経路</td><td><code>instrument-signal-flow</code></td></tr><tr><td>トラックと楽器</td><td><code>track-instrument-routing</code></td></tr><tr><td>六つの工場出荷シンセプリセット</td><td><code>factory-synth-presets</code></td></tr><tr><td>プリセットの保存と読み込み</td><td><code>preset-save-load</code></td></tr></tbody></table>
-<h2>さらに読む</h2>
+<table><caption>第1章のヘルプトピック対応</caption><thead><tr><th>節</th><th>アプリ内ヘルプのアンカー</th></tr></thead><tbody><tr><td>三つの信号経路</td><td><code>instrument-signal-flow</code></td></tr><tr><td>トラックと楽器</td><td><code>track-instrument-routing</code></td></tr><tr><td>六つの工場出荷シンセプリセット</td><td><code>factory-synth-presets</code></td></tr><tr><td>プリセットの保存と読み込み</td><td><code>preset-save-load</code></td></tr><tr><td>意思決定の比較：サンプリング、合成、物理モデリング</td><td><code>instrument-path-comparison</code></td></tr></tbody></table>
+<h2>さらに学ぶために</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事：本章で触れたシンセシス、サンプリング、ドラムプログラミングの背景にある工学的な細部を補える。</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — ヤマハの楽器ガイド：アコースティック楽器の構造と発音の仕組みから逆算して、トラック・楽器・音源の階層を理解できる。</li></ul>
 <nav class="manual-pager"><span></span><a href="02-synth-basics.html">シンセサイザーの基礎 →</a></nav>
 </main></div><script>

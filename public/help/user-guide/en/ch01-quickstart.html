@@ -29,25 +29,29 @@ you from installation to your first export, using only features that actually ex
 (they track <code>main</code> and are unsigned): an MSI for Windows x86_64, DMG images for
 macOS (Apple Silicon and Intel), and DEB packages for Linux (x86_64 and arm64).
 Portable <code>.tar.gz</code> archives and <code>SHA256SUMS</code> are on the nightly release page.</p>
-<p><strong>Building from source</strong> requires Rust 1.99.0 (pinned by
+<p><strong>Building from source</strong> requires Rust 1.100.1 (pinned by
 <code>rust-toolchain.toml</code>; <code>rustup</code> installs it automatically), a C++
-compiler and <code>libclang</code> (<code>yeban-dsp</code> generates bindings with bindgen).
+compiler and <code>libclang</code> (<code>vendor/signalsmith-stretch</code> generates C++ bindings with bindgen).
 On Ubuntu/Debian:</p>
 <pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app</code></pre>
+<p>On macOS, run <code>xcode-select --install</code> first, then clone with <code>git clone https://github.com/gradetwo/yeban.git</code> and build with <code>cargo build --release -p yeban-app</code>. On Windows, install LLVM and set <code>LIBCLANG_PATH</code> to the directory containing <code>libclang.dll</code>, then clone and build the same way.</p>
 <p>Run it with <code>cargo run --release -p yeban-app</code>; add <code>-- --headless</code> on a
 machine without a display. On a memory-tight machine, build with
 <code>cargo build --profile release-small -p yeban-app</code>.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installer / build</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">First launch</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Onboarding tour</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Track + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Export WAV</span></div><figcaption>The hands-on route: install <span class="math-inline">→</span> launch <span class="math-inline">→</span> tour <span class="math-inline">→</span> arrange <span class="math-inline">→</span> audition <span class="math-inline">→</span> export</figcaption></figure>
 <h3>First launch and the onboarding tour</h3>
-<p>On first launch the app automatically opens the onboarding tour (only when persisted
-state says it should: it will not reopen once dismissed with “don&#x27;t show again” or
-completed). The tour walks through the welcome page, transport bar, arrangement area,
-piano roll and mixer console, ending with the inspector and sound library. Each step
-navigates the interface to the area it describes. To see it again, use Help <span class="math-inline">→</span>
-Onboarding Tour.</p>
+<p>If you launch without specifying a project, the startup project chooser opens first.
+The onboarding tour opens automatically only when that chooser is not open and persisted state says it should;
+it will not reopen once dismissed with “don&#x27;t show again” or completed, and
+launching with <code>--open</code> skips it. The tour walks through the welcome page,
+transport bar, arrangement area, piano roll and mixer console, and ends with the
+inspector and sound library plus a closing card. Only the piano-roll and mixer-console
+steps switch the bottom tab; the inspector step makes sure the left column is visible;
+the other steps just move the card to the area they describe. To see it again, use Help
+<span class="math-inline">→</span> Onboarding Tour.</p>
 <figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="The onboarding card on first launch, stopped at the “transport bar” step" loading="lazy"><figcaption>The onboarding card on first launch, stopped at the “transport bar” step</figcaption></figure>
 <h2>Interface Overview</h2>
 <h3>Menu bar and transport bar</h3>
@@ -55,9 +59,12 @@ Onboarding Tour.</p>
 Settings and Help. The transport bar sits at the top of the window content (on macOS and
 Windows the menu bar lives in the system menu bar and takes no space inside the window) and
 has play/pause (Space), stop, return to
-<code>001.01.000</code>, cycle toggle (C) and metronome, plus the tempo (BPM)
-The LCD timecode is BBB.BB.TTT: bar (3 digits), beat (2 digits), tick within the beat (3 digits), each zero-padded; bar and beat start at 1, the tick at 0.
-display with click-to-edit (click the readout, type a value, press Enter to commit). Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in can be cycled by clicking the count-in button in the transport bar
+<code>001.01.000</code>, cycle toggle (C) and metronome, plus the tempo (BPM) display with
+click-to-edit (click the readout, type a value, press Enter to commit). The LCD timecode
+is BBB.BB.TTT: bar (3 digits), beat (2 digits), tick within the beat (3 digits), each
+zero-padded; bar and beat start at 1, the tick at 0.
+When the project carries tempo or time-signature maps, the transport timecode is formatted by the project grid formatter (<code>grid.timecode_at</code>) rather than the fixed formula above; the fixed formula applies only when no grid is present.
+Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in can be cycled by clicking the count-in button in the transport bar
 (0/1/2 bars) or from the Transport menu (Cmd/Ctrl+Alt+D); while recording, only the
 remaining seconds are shown here. Next to the metronome switch sits the metronome volume control (a <span class="math-inline">-</span> button, a percentage readout and a <span class="math-inline">+</span> button, step 5, range 0–100, default 100); on a narrow transport bar it moves into the “…” popup.
 On its right is the workspace switcher: Default Workspace, Live Performance Mode
@@ -71,21 +78,25 @@ clips sit on the timeline to its right. Clips can be dragged, resized by their e
 copied (Cmd/Ctrl+C / Cmd/Ctrl+V), cut (Cmd/Ctrl+X) and deleted. Above are the bar ruler
 and section markers; below you can expand the chord track and automation lanes. Press
 Tab to open the Clip Launch Matrix (Session view) and fire clips from its grid.</p>
-<p>Sections can currently be created, renamed and deleted only through MCP proposals (yeban_propose_section / yeban_edit_notes); the GUI has no direct entry and can only merge a proposal from the proposal drawer. Section cards are display-only: clicking one does not seek; use the bar ruler to position the playhead (it snaps to bar lines). The Transport menu item Jump to loop start moves the playhead to the start of the loop range.</p>
+<p>Sections can currently be created, renamed and deleted only through MCP proposals (yeban_propose_section / yeban_edit_notes); the GUI has no direct entry and can only merge a proposal from the proposal drawer. The section band contains labels, not buttons: clicking a section card does nothing. Click or drag the bar ruler to move the playhead (it snaps to bar lines). The Transport menu item Jump to loop start moves the playhead to the start of the loop range.</p>
 <h3>Left: inspector and sound library</h3>
 <p>The upper-left pane is the channel inspector, showing the selected track&#x27;s channel
 strip and device parameters; I toggles it. The lower-left pane is the sound library,
 where you browse presets and SFZ libraries. The first button in the track-header tool
-row is the Track Menu, collecting all operations for that track.</p>
+row is the Track Menu for new-track and arrangement-view commands; this track&#x27;s own
+operations (rename, delete, record-arm, insert effects) are in the track-header context menu.</p>
 <h3>Bottom console and edges</h3>
-<p>The bottom console has four tabs: piano roll (P / F7), mixer console (X / F8),
-device rack (F9) and device stack (F3); Cmd/Ctrl+Alt+M maximises/restores the console.
+<p>The bottom console has five tabs: piano roll (P / F7), mixer console (X / F8),
+device rack (F9), device stack (F3) and routing map (no dedicated shortcut; View
+menu <span class="math-inline">→</span> Routing Map); Cmd/Ctrl+Alt+M maximises/restores the console.
 On the right you can open the Control Room (F4),
 showing master monitoring and loudness readings. The status bar at the bottom shows
-selection info, live chord recognition, shortcut hints and the project audio
+selection info, the chord cell (it currently shows (none): chord recognition is a
+registered capability gap, not a live reading), the shortcut hint or the latest save
+receipt (the same cell shows the hint until you save, then the result), and the project audio
 configuration (sample rate / bit depth) — what the project asks for, not what the
-device negotiated; the real name and negotiated result of the OUTPUT device are on the Audio page of the Settings panel; the input side shows only the device name and live level, not a negotiated result. Below
-it is the song-overview panel. Hovering over a control shows a tooltip; T toggles them. When notes are selected, the selection cell reads “Selection count·pitch[–pitch]·track start – end” — for example, “Selection 3·C4–E4·Piano 001.01.000 – 002.01.000” means 3 notes selected, pitches C4 to E4, on the Piano track, from timecode 001.01.000 to 002.01.000; a track name longer than 16 characters is truncated with an ellipsis. When the project has a non-empty <code>time_signature_map</code>, the overview carries a
+device negotiated; the real name and negotiated result of the OUTPUT device are on the Audio page of the Settings panel; the input side shows only the device name and live level, not a negotiated result. Above
+the status bar is the song-overview panel. Hovering over a control shows a tooltip; T toggles them. When notes are selected, the selection cell reads “Selection count·pitch[–pitch]·track start – end” — for example, “Selection 3·60–67·Piano 001.01.000 – 002.01.000” means 3 notes selected, MIDI pitches 60 to 67, on the Piano track, from timecode 001.01.000 to 002.01.000; when several tracks are selected their names are joined with “/” and the whole track field is capped at 16 characters, ending in an ellipsis. When the project has a non-empty <code>time_signature_map</code>, the overview carries a
 “meter gap” notice: the note beat axis still uses the top-level meter and bar
 membership after a change is not recomputed with the new meter. This is a registered
 limitation, not a failure.</p>
@@ -96,12 +107,15 @@ limitation, not a failure.</p>
 container holds tracks, clips, notes, device chains and the assets they use.</p>
 <p>File <span class="math-inline">→</span> New Empty Project gives you a project with only the master bus. If you
 launch without specifying a project, the startup project chooser appears first;
-the demo project is one of its categories — pick it to open a demo project (drums,
-bass, pad, lead, strings, percussion) so you can look around first; it is not your work file, so
+its Demo Projects category lists eight official demos to download on demand, and also
+merges local <code>.yeban</code> demo files already on disk. Pick one to download and open
+as an unnamed copy so you can look around first; it is not your work file, so
 editing it cannot lose anything of yours.</p>
 <h3>Create a track, place a clip, play</h3>
-<p>In an empty project, create an audio track from the Track Menu; pick a preset or SFZ
-instrument in the sound library and place an audio clip on the timeline. Press Space to
+<p>In an empty project, create a MIDI synth track from the Track Menu, pick a preset or SFZ
+instrument in the sound library, and write notes in the piano roll. Alternatively,
+create an audio track (the “+ Audio” button in the device rack), import or generate an
+audio file, and place it as a clip on the timeline. Press Space to
 play — the transport shows position and tempo. To loop a passage, press C and select a
 range. If a clip lands in the wrong place, drag it or drag its edge to resize; to split
 it at the playhead, select it and press Cmd/Ctrl+T.</p>

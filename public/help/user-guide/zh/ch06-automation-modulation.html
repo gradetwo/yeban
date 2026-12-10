@@ -29,10 +29,10 @@
 <figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="编曲区展开的自动化泳道，显示一条带顶点的参数曲线" loading="lazy"><figcaption>编曲区展开的自动化泳道，显示一条带顶点的参数曲线</figcaption></figure>
 <h3>画曲线与改顶点</h3>
 <p>泳道里的曲线由若干顶点按时间顺序组成。相邻两点之间由一段曲线连接，每段曲线的形状是四种之一——线性（直线）、指数、对数或 S 形（缓入缓出），新建的点默认为线性。添加顶点即在某个时间点给参数定一个值。拖动顶点可以改变它的时间或数值；删除顶点则让曲线在
-相邻两点之间重新连起来。曲线随工程保存；导出时只对在导出落点表里有落点的目标生效。播放时，只有已落地的泳道（读开关打开、目标已接入实时引擎）才按这条曲线驱动参数；未落地的泳道会标为「未落地（仅导出）」，播放时不驱动参数。 Macro 与 MIDI CC 目标的自动化泳道在实时播放中读开时标为「未落地（仅导出）」，只影响导出，不驱动实时参数；读关时显示「读关」角标，不标「未落地」。</p>
+相邻两点之间重新连起来。曲线随工程保存；导出时只对在导出落点表里有落点的目标生效。播放时，只有已落地的泳道（读开关打开、目标已接入实时引擎）才按这条曲线驱动参数；未落地的泳道会标为「未落地（仅导出）」，播放时不驱动参数。MIDI CC、音量、声相目标的泳道在实时播放里算落地、不标「未落地」；Macro 泳道是否标「未落地（仅导出）」要看级联条件（见下面「宏面板与级联映射」），条件不成立才标；读关时显示「读关」，不标「未落地」。</p>
 <p>播放时，泳道的当前值标签随播放头逐跳更新，读数取播放头所在 tick 的自动化值。</p>
 <p>在泳道上操作顶点时，按键决定动作；命中既有顶点按 8 像素容差判定：</p>
-<table><caption>泳道上的手势</caption><thead><tr><th>手势</th><th>动作</th></tr></thead><tbody><tr><td>单击顶点</td><td>原位改该点的值（同一 tick，曲线不变），并写一条改值回执；点在空白处则新增一个点（直线插值）</td></tr><tr><td>拖动顶点</td><td>一次改动该点的时间与值，松手时一次提交，撤销回到原点</td></tr><tr><td>Shift+单击</td><td>无条件新增一个点，即使点在既有顶点附近也不改其值</td></tr><tr><td>Alt+单击</td><td>删除容差内最近的顶点；附近没有顶点时什么也不做</td></tr><tr><td>Ctrl+单击</td><td>循环切换该点的曲线：直线 <span class="math-inline">→</span> 指数 <span class="math-inline">→</span> 对数 <span class="math-inline">→</span> S 形 <span class="math-inline">→</span> 直线（只改曲线）</td></tr></tbody></table>
+<table><caption>泳道上的手势</caption><thead><tr><th>手势</th><th>动作</th></tr></thead><tbody><tr><td>单击顶点</td><td>原位改该点的值（同一 tick，曲线不变），并写一条改值回执；点在空白处则新增一个点（直线插值）</td></tr><tr><td>拖动顶点</td><td>一次改动该点的时间与值，松手时一次提交，撤销回到原点</td></tr><tr><td>Shift+单击</td><td>无条件新增一个点，即使点在既有顶点附近也不改其值</td></tr><tr><td>Alt+单击</td><td>删除容差内最近的顶点；附近没有顶点时什么也不做</td></tr><tr><td>Cmd/Ctrl+单击</td><td>循环切换该点的曲线：直线 <span class="math-inline">→</span> 指数 <span class="math-inline">→</span> 对数 <span class="math-inline">→</span> S 形 <span class="math-inline">→</span> 直线（只改曲线）</td></tr></tbody></table>
 <p>顶点没有可见标记：曲线是一条 1.5 px 描边的路径，顶点只是拐点，没有圆点或手柄；命中仍按
 8 像素容差，点按要凭位置。回执也不对称：只有单击改值成功会写 tick 与「旧值 <span class="math-inline">→</span> 新值」，
 拖动、删点、切曲线成功时不写回执，仅失败提示。泳道头的轴标签是「单位 + 量程」，固定值域无
@@ -40,9 +40,9 @@
 <p>在空白处按下并拖动不是顶点的手势，而是开始框选片段。</p>
 <h3>四种写入模式</h3>
 <p>夜半的模型定义了四种自动化写入模式，理解它们能避免「录了一堆没用的曲线」：</p>
-<dl><dt>Off（不录制）</dt><dd><p>默认值。播放时不写入任何自动化；手动改参数不会改动曲线。</p></dd><dt>Write（写到底）</dt><dd><p>模型里有这个模式，但当前界面只在 Off 与 Touch 之间循环；旧工程里读出的 Write 没有真实行为，按 Touch 处理。</p></dd><dt>Touch（触碰写入）</dt><dd><p>只在你正手动触碰该参数时写入，松手即停。适合「推一下再放开」的修正。</p></dd><dt>Latch（锁存写入）</dt><dd><p>与 Write 相同：模型里有这个模式，但当前界面不提供；旧工程里读出的 Latch 没有真实行为，按 Touch 处理。</p></dd></dl>
-<table><caption>四种写入模式对照</caption><thead><tr><th>模式</th><th>松手后的行为</th></tr></thead><tbody><tr><td>Off</td><td>不写入</td></tr><tr><td>Write</td><td>无真实行为（按 Touch 处理）</td></tr><tr><td>Touch</td><td>立即停</td></tr><tr><td>Latch</td><td>无真实行为（按 Touch 处理）</td></tr></tbody></table>
-<p>Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。</p>
+<dl><dt>Off（不录制）</dt><dd><p>默认值。播放时不写入任何自动化；手动改参数不会改动曲线。</p></dd><dt>Write（写到底）</dt><dd><p>模型里有这个模式，但当前界面只在 Off 与 Touch 之间循环；旧工程里读出的 Write 没有真实行为，按 Touch 处理。Write 与 Latch 只是状态相同——两者均模型定义、界面不提供、旧工程读回按 Touch——但它们是不同的模式。</p></dd><dt>Touch（触碰写入）</dt><dd><p>松手时在播放头位置写一个点（tick、值）。须已有泳道、写入模式非 Off、正在播放。适合「推一下再放开」的修正。</p></dd><dt>Latch（锁存写入）</dt><dd><p>与 Write 状态相同，而非行为相同：模型里有这个模式，但当前界面不提供；旧工程里读出的 Latch 没有真实行为，按 Touch 处理。（模型里两者不同：Write 是走带时参数一动就写，Latch 是一直写到显式停止。）</p></dd></dl>
+<table><caption>四种写入模式对照</caption><thead><tr><th>模式</th><th>松手后的行为</th></tr></thead><tbody><tr><td>Off</td><td>不写入</td></tr><tr><td>Write</td><td>无真实行为（按 Touch 处理）</td></tr><tr><td>Touch</td><td>松手时写一个点</td></tr><tr><td>Latch</td><td>无真实行为（按 Touch 处理）</td></tr></tbody></table>
+<p>Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。 平移时每个顶点逐点钳制在增益的名义范围（<code>NOMINAL_GAIN_MIN_DB</code> = <span class="math-inline">-60</span> dB 到 <code>NOMINAL_GAIN_MAX_DB</code> = <span class="math-inline">+12</span> dB）：已经贴边的顶点不会走满整个推子位移。</p>
 <h2>参数绑定与 LFO</h2>
 <h3>参数绑定</h3>
 <p>自动化泳道绑定的是具体轨道上的具体参数，目标在泳道创建时就已固定，泳道里
@@ -53,16 +53,22 @@
 不能在界面上更改，想自动化另一个参数，需要为那个参数另建一条泳道。参数改动
 与自动化写入共用同一条提交路径，因此撤销可以逐步还原，不会出现「曲线改了
 但工程没记」的情况。</p>
-<p>设备参数的范围要说清：这里只指内置设备（通道条、EQ、压缩、混响等）；外部 VST3/CLAP 插件参数在模型里没有自动化地址，永远不能成为目标。可录制手势也只有 EQ 低架增益；其余设备参数只能在 MCP 写入自动化点。
+<p>设备参数的范围要说清：这里只指内置设备（通道条、EQ、压缩、混响等）；外部 VST3/CLAP 插件参数在模型里没有自动化地址，永远不能成为目标。可录制手势也只有 EQ 低架增益；设备参数泳道一旦存在，界面泳道手势就能编辑其点，只有非 EQ 设备参数的第一个点须经 MCP 写入。
 导出也不是无条件：只有目标在导出落点表里有落点时才生效；侧链或查不到的发送边、未知参数名等没有导出落点，导出里也不生效。</p>
+<h3>宏面板与级联映射</h3>
+<p>宏是挂在一条轨上的旋钮：每个宏有一个名字和一个 0 到 1 的位置，拖动它会按它名下的映射同时推动多个目标参数。在设备机架点「宏 (N)」打开宏面板，面板上每个宏一行，显示名字、当前位置和它映射到的目标摘要；没有映射的宏显示「无映射」。</p>
+<p>宏面板只做两件事：推宏的值，和改宏的映射。推宏的值就是拖滑块，宏位置改变后级联去向按映射展开。改映射有三种操作——新增、改绑、删除——全部经 <code>Op::SetMacroMappings</code> 一次提交整张映射表：提交时带旧表校验，旧表与工程现值不一致就拒绝。新增是先点「新增」再点一个候选目标；改绑是先选中一条映射再点另一个目标；删除是删掉选中的那条映射。每次手势恰好提交一次，撤销按次还原。</p>
+<p>宏本身不在面板里新建或删除：操作全集里没有新建/删除宏的命令。宏随音轨预置而来，应用预置时落到轨上；一条轨没有宏时面板只显示「这条轨没有宏」，映射编辑也无从谈起。</p>
+<p>一条映射由目标和深度组成，深度用目标自己的单位。宏走到 1.0 时，目标在原值上偏移一个深度——例如增益目标深度 6.0，宏推满就是 +6 dB；宏在 0 时映射不产生偏移。</p>
+<p>实时播放的边界分两层。角标（落地判定）不是一刀切：MIDI CC、音量、声相目标的泳道算落地、不标「未落地」；Macro 泳道要有至少一个点、该宏存在、且至少一条深度非零的映射指向落地目标（音量/声相/MIDI CC 恒落地，发送看边是否落地，设备参数看实时落点，Macro→Macro 一律不落地），条件成立即不标「未落地（仅导出）」，不成立才标。声音这一层不受角标影响：面板顶部仍标着「仅导出：实时监听尚未执行宏」，推宏、画 Macro 泳道的求值只在导出（与 MCP 渲染）里按映射级联展开，实时监听里听不到。</p>
 <h3>LFO 的真实边界</h3>
 <p>夜半的 DSP 核心里确实实现了一个<strong>全局 LFO</strong>（低频振荡器）：所有声部共用
-一份，按块求值，波形可选；它<strong>已经接进合成器的调制入口</strong>，通过四个设备
+一份，波形可选；其相位按发声帧推进，Pitch 与 Cutoff 在 64 采样网格应用，Amplitude 按采样应用；它<strong>已经接进合成器的调制入口</strong>，通过四个设备
 参数控制：<code>lfo_wave</code>（波形）、<code>lfo_rate_hz</code>（速率，默认
 5.0 Hz）、<code>lfo_depth</code>（深度，默认 0.0，即关闭）、<code>lfo_target</code>
 （目标）。目标有三种：<code>Pitch</code>（颤音，深度单位为音分，0–1200）、
-<code>Amplitude</code>（震音）、<code>Cutoff</code>（滤波摆动）；深度大于 0 时 LFO
-生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code> 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（<code>crates/yeban-engine/src/synth.rs:447-450</code>）。</p>
+<code>Amplitude</code>（震音，深度为线性增益分数，通常 0–1）、<code>Cutoff</code>（滤波摆动，深度单位为八度，通常 0–4）；深度大于 0 时 LFO
+生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code> 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（<code>crates/yeban-engine/src/synth.rs:465</code>）。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选自动化目标</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">选写入模式</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">画曲线/边播边写</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放按曲线驱动</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO：已接合成器（工程 JSON/预置键）</span></div><figcaption>自动化流程与 LFO 边界：实线为当前可用路径；LFO 经工程 JSON 设备音色键或预置接入，没有专用旋钮</figcaption></figure>
 <p>因此，本章把「颤音」「滤波摆动」写成经工程 JSON 设备音色键或预置提供的功能；界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code>，要打开调制请在工程 JSON 或预置里设置 <code>lfo_depth</code> 等键，不是你漏看了控件。</p>
 <h2>帮助主题映射</h2>

@@ -42,9 +42,7 @@ o trabalho do outro.</p>
 <p>O pan da faixa é limitado a <span class="math-inline">-1</span>–<span class="math-inline">+1</span>: <span class="math-inline">-1</span> é totalmente à esquerda, <span class="math-inline">0</span>
 é o centro, <span class="math-inline">+1</span> é totalmente à direita. A interface converte o inteiro
 em milésimos em leituras como <code>C</code>, <code>L50</code> e <code>R50</code>: o
-centro mostra <code>C</code>, valores negativos mostram <code>L</code> mais uma
-porcentagem inteira, valores positivos mostram <code>R</code> mais uma
-porcentagem. A célula de pan da faixa do Mixer, o inspetor e o arranjo
+<code>C</code> aparece somente quando esse inteiro é exatamente <span class="math-inline">0</span>; valores negativos mostram <code>L</code> mais uma porcentagem inteira, positivos <code>R</code> mais uma porcentagem, e nunca <code>C</code> só porque a porcentagem arredonda para <span class="math-inline">0%</span> (por exemplo, <span class="math-inline">-5</span> mostra <code>L0</code> e <span class="math-inline">+5</span> mostra <code>R0</code>). A célula de pan da faixa do Mixer, o inspetor e o arranjo
 compartilham um só valor.</p>
 <p>O pan não é um simples par de ganhos esquerdo/direito. Ele segue a
 <code>audio_config.pan_law</code> do projeto. O Yeban tem quatro leis:</p>
@@ -61,8 +59,7 @@ que o MCP hoje não tem um escritor para ela.</p>
 <p>No centro exato, o Yeban não usa o centro da curva. Ele usa identidade:</p>
 <p><code>centered_pan_gains(pan, law)</code>:
 <span class="math-inline">textttpan=0</span> or non-finite <span class="math-inline">⇒ (1.0,1.0)</span>; otherwise <code>pan_gains</code>.</p>
-<p>Assim, uma faixa lendo <code>C</code> multiplica os dois lados por um, e a
-monitoração e a exportação concordam bit a bit. Assim que o pan sai do
+<p>Assim, somente quando o pan subjacente é exatamente <span class="math-inline">0,0</span> — a leitura é então <code>C</code> — a faixa multiplica os dois lados por um, e a monitoração e a exportação concordam bit a bit. Assim que o pan sai do
 centro, ele cai na curva selecionada. Para a lei padrão de <span class="math-inline">-3</span> dB,
 <span class="math-inline"><span class="math-text">pan</span>=±ε</span> dá cerca de <span class="math-inline">0,7071</span> em cada lado, <span class="math-inline">3,01</span> dB
 abaixo do centro; o degrau é de <span class="math-inline">6,02</span> dB para a lei linear, cerca de
@@ -70,10 +67,7 @@ abaixo do centro; o degrau é de <span class="math-inline">6,02</span> dB para a
 existente do Yeban, não um erro de digitação: o centro precisa se alinhar
 com o caso offline de “pan intocado”, e o preço é um degrau audível
 entre o centro exato e um pan não zero minúsculo.</p>
-<p>A leitura da interface arredonda para milésimos, então um pan não zero
-muito pequeno pode exibir <code>C</code> enquanto o processamento já segue a
-curva. Não infira “identidade” de um <code>C</code> exibido; para restaurar
-com exatidão, escreva o valor de volta para <span class="math-inline">0</span>.</p>
+<p>A interface quantiza o pan em milésimos inteiros; somente o valor <span class="math-inline">0</span> exibe <code>C</code>. Valores <span class="math-inline">-1</span> a <span class="math-inline">-9</span> exibem <code>L0</code> e <span class="math-inline">+1</span> a <span class="math-inline">+9</span> exibem <code>R0</code>, e o processamento já saiu do centro para a lei escolhida. <code>C</code> é o zero exato; para identidade DSP, escreva o pan subjacente de volta para <span class="math-inline">0,0</span> e não trate <code>L0</code>/<code>R0</code> como “quase centralizado”.</p>
 <h3>Faixas, buses e automação</h3>
 <p>Faixas, buses auxiliares e o master carregam, cada um, um <code>pan</code>, e
 todos usam o mesmo <code>centered_pan_gains</code>. O pan do master não é
@@ -150,9 +144,7 @@ porcentagem:</p>
 a voz de um sample mono não entra no caminho de canais divididos e os
 valores não são aplicados. A combinação padrão (<code>width=100</code>,
 <code>position=0</code>) faz um curto-circuito bit a bit e não executa nenhum
-trabalho de ponto flutuante. Os três são limitados a <span class="math-inline">-100</span>–<span class="math-inline">100</span> no
-carregamento; valores fora da faixa levantam um aviso
-<code>ClampedStaticValue</code>.</p>
+trabalho de ponto flutuante. Com <code>width=0</code>, o estágio de largura estéreo envia os dois canais para <span class="math-inline">(L+R)·√2/2</span>: mono somado com compensação de soma de <span class="math-inline">+3</span> dB embutida, ao contrário da largura <span class="math-inline">0</span> do channel strip, que mantém apenas o mid <span class="math-inline">0,5(L+R)</span>. Os três são limitados a <span class="math-inline">-100</span>–<span class="math-inline">100</span> no carregamento; valores fora da faixa levantam um aviso <code>ClampedStaticValue</code>. No entanto, na versão atual os samples SFZ são achatados para PCM mono e este caminho estéreo de width/position não está conectado, de modo que a fórmula é apenas o contrato do dispositivo e não é audível atualmente para as regiões SFZ.</p>
 <p>O Yeban consegue ler arquivos de sample mono e estéreo, mas a interface
 não tem editor de imagem de região SFZ; esses valores existem somente no
 arquivo SFZ. A versão atual <strong>não oferece</strong> um editor gráfico para
@@ -187,7 +179,7 @@ uma chave manual de monitoração, não um analisador; ele não vai dizer
 “esta faixa perdeu 3 dB em mono”. O caminho de exportação desvia dessas
 chaves, então não julgue o nível de exportação com <code>MONO</code> ligado.</p>
 <h2>Erros comuns</h2>
-<table><caption>Erros comuns sobre pan e estéreo</caption><thead><tr><th>Erro</th><th>Comportamento real</th></tr></thead><tbody><tr><td>“Pan é largura”</td><td>O pan move a faixa inteira; a largura escala apenas o side, deixando o mid sozinho</td></tr><tr><td>“Centro significa 0 dB na curva”</td><td>O centro é identidade a 0 dB; sair do centro cai na curva, um degrau de <span class="math-inline">3,01</span> dB para a lei padrão</td></tr><tr><td>“Largura 0 é o mesmo que mono-maker em 120 Hz”</td><td>Largura 0 é mono de banda total; o mono-maker só atenua o side de baixas frequências em segunda ordem</td></tr><tr><td>“Se um arquivo SFZ diz width, ele precisa ser audível”</td><td>Aplica-se apenas a samples estéreo; samples mono o ignoram</td></tr><tr><td>“MONO também deixa a exportação mono”</td><td>As chaves de monitoração desviam da exportação</td></tr><tr><td>“A largura do channel strip pode ser arrastada como um fader”</td><td>Não existe botão de largura; use parâmetros de dispositivo/MCP ou o arquivo do projeto</td></tr></tbody></table>
+<table><caption>Erros comuns sobre pan e estéreo</caption><thead><tr><th>Erro</th><th>Comportamento real</th></tr></thead><tbody><tr><td>“Pan é largura”</td><td>O pan move a faixa inteira; a largura escala apenas o side, deixando o mid sozinho</td></tr><tr><td>“Centro significa 0 dB na curva”</td><td>O centro é identidade a 0 dB; sair do centro cai na curva, um degrau de <span class="math-inline">3,01</span> dB para a lei padrão</td></tr><tr><td>“Largura 0 é o mesmo que mono-maker em 120 Hz”</td><td>Largura 0 é mono de banda total; o mono-maker só atenua o side de baixas frequências em segunda ordem</td></tr><tr><td>“Se um arquivo SFZ diz width, ele precisa ser audível”</td><td>Na versão atual, todos os samples SFZ são PCM mono, então width/position nunca se aplicam às regiões SFZ; a fórmula é apenas o contrato do dispositivo, não um efeito audível</td></tr><tr><td>“MONO também deixa a exportação mono”</td><td>As chaves de monitoração desviam da exportação</td></tr><tr><td>“A largura do channel strip pode ser arrastada como um fader”</td><td>Não existe botão de largura; use parâmetros de dispositivo/MCP ou o arquivo do projeto</td></tr></tbody></table>
 <h2>Faixa de referência e dica de engenheiro de mixagem</h2>
 <p><strong>Faixa de referência: Michael Jackson, “Thriller”.</strong> Bumbo, baixo
 e vocal principal ancoram o centro como aço, enquanto sintetizadores,
@@ -201,7 +193,7 @@ que contrastes seletivos com pan extremo realmente abram o campo estéreo.<br>
 vocal principal centralizado, faça pan amplo em guitarras dobradas ou
 harmonias, e verifique em mono.</p></aside>
 <h2>Exercício</h2>
-<aside class="note"><ol><li>Mova o pan de uma faixa de <code>C</code> para <code>L50</code>, e depois para <code>R50</code>; volte à mixagem completa depois de cada movimento e ouça o centro e os lados.</li><li>Escreva o pan de volta para um <span class="math-inline">0</span> verdadeiro e confirme que a exibição lê <code>C</code>. Não infira processamento de identidade de uma exibição “C”.</li><li>Verifique a faixa com MONO/SIDE da sala de controle; registre o que se perde em mono, e não use o nível de monitoração como o nível de exportação.</li></ol></aside>
+<aside class="note"><ol><li>Mova o pan de uma faixa do zero exato (leitura <code>C</code>) para <code>L50</code>, e depois para <code>R50</code>; volte à mixagem completa depois de cada movimento e ouça o centro e os lados.</li><li>Escreva o pan subjacente de volta para <span class="math-inline">0,0</span> e confirme que a exibição lê <code>C</code>; se ler <code>L0</code> ou <code>R0</code>, o valor é não zero e o processamento já saiu do centro, então não o trate como centralizado.</li><li>Verifique a faixa com MONO/SIDE da sala de controle; registre o que se perde em mono, e não use o nível de monitoração como o nível de exportação.</li></ol></aside>
 <h2>Mapeamento de tópicos de ajuda</h2>
 <table><caption>Mapeamento de tópicos de ajuda do Capítulo 7</caption><thead><tr><th>Seção</th><th>Âncora de ajuda no aplicativo</th></tr></thead><tbody><tr><td>Três camadas</td><td><code>stereo-layers</code></td></tr><tr><td>Pan da faixa e quatro leis</td><td><code>track-pan-laws</code></td></tr><tr><td>Identidade no centro e o degrau</td><td><code>pan-center-identity</code></td></tr><tr><td>Largura e parâmetros M/S</td><td><code>channel-strip-width</code></td></tr><tr><td>mono-maker</td><td><code>mono-maker</code></td></tr><tr><td>Família de imagem da região SFZ</td><td><code>sfz-pan-family</code></td></tr><tr><td>Verificação de compatibilidade mono</td><td><code>mono-compatibility</code></td></tr><tr><td>Erros comuns</td><td><code>stereo-mistakes</code></td></tr></tbody></table>
 <h2>Leitura complementar</h2>

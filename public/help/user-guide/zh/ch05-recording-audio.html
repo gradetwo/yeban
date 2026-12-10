@@ -48,16 +48,15 @@ dB，所以接近满刻度时看起来变化很小。</p>
 接进工程，应用只落盘、不假装提交过；这是无头或诊断形态的既有行为。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选输入设备</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + 电平表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">录音 / 停录</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">字节进资产池</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">片段上时间轴</span></div><figcaption>录音链路：设备 <span class="math-inline">→</span> 输入电平确认 <span class="math-inline">→</span> 录/停 <span class="math-inline">→</span> 资产池 <span class="math-inline">→</span> 时间轴</figcaption></figure>
 <h3>多轨同时录音</h3>
-<p>可以同时把多条音频轨置于待录状态：逐条点各轨轨道头上的「录音准备 (Arm)」按钮即可，Arm 一轨不会取消其他轨的待录状态；只有音频轨可以待录，MIDI 轨、辅助总线与主总线点 Arm 会被直接拒绝。</p>
+<p>可以同时把多条音频轨置于待录状态：逐条点各轨轨道头上的「录音准备 (Arm)」按钮即可，Arm 一轨不会取消其他轨的待录状态；只有音频轨可以待录，MIDI 轨、辅助总线与主总线点 Arm 会被响亮拒绝并弹出通知，状态不变。</p>
 <p>一次录音只产生一份 take：只用一个输入流、同一台输入设备，同一份 take 落到全部待录轨，各轨得到的不是各自独立的输入，而是同一段音频；各轨的片段共享同一个素材编号与同一起点。</p>
 <p>落点按以下优先级决定，第一条命中的胜出：待录的音频轨；选中的音频轨；工程里恰好只有一条音频轨；否则响亮拒绝，不会悄悄落到第一条轨上。拒绝有三种情形：工程里没有音频轨；有多条音频轨但既无待录也无选中；任一待录轨在落点区间已有未静音的片段——此时整次落地都会被拒绝，不做半批提交。打点规则与多轨可以叠加，打点区间内的旧片段替换按每条待录轨各自执行。</p>
 <h3>打点录音（Punch-in / Punch-out）</h3>
 <p>走带条上有三个打点按钮：<code>IN</code>、<code>OUT</code> 和清除（×）。<code>IN</code> 把当前播放头
 记为 Punch-in，<code>OUT</code> 把当前播放头记为 Punch-out；清除同时去掉两个打点
-（只有设了打点时才出现）。打点是工程走带配置的一部分，随工程保存。</p>
+（只有设了打点时才出现）。打点是工程走带配置的一部分，随工程保存。循环区间（走带循环）与打点区间不同：它是界面状态，随工程关闭丢失，不随工程保存；片段循环与走带循环的区别见第 3 章「片段循环」一节。</p>
 <p>区间规则：只有 IN 和 OUT 都设好、且 OUT 晚于 IN 时才构成一段合法的 punch 区间。
-只设 IN 不构成替换区间——落盘不做区间裁剪与旧片段替换，也不自动停录。设 OUT 之前
-必须先设 IN；IN 必须早于已有的 OUT，否则操作会被拒绝，状态栏与错误提示会说明原因。</p>
+只设 IN 不构成替换区间——落盘不做区间裁剪与旧片段替换，也不自动停录。设 OUT 之前必须先设 IN。双向约束：<strong>R1</strong>——设 OUT 时 OUT 必须晚于已有的 IN，否则操作被拒绝；<strong>R2</strong>——设 IN 时 IN 必须早于已有的 OUT，否则操作被拒绝。被拒绝的操作会在状态栏与错误提示中说明原因。</p>
 <p>录音进行中不能改打点：按下录音键之后再点 IN、OUT 或清除都会被拒绝。起录时
 punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；落盘时 take 被裁剪成
 [IN, OUT)，区间内整条旧片段由同一次提交替换（一步撤销可恢复），区间外的音频不进
@@ -81,7 +80,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 <p>界面入口：「设置 <span class="math-inline">→</span> MIDI 输入...」打开「MIDI 输入设置」对话框，可刷新并选择一个
 物理 MIDI 输入端口；选中即连接，设备名会记住并在下次启动时恢复，选「停用 MIDI 输入」
 断开。连接期间事件在到达时送入引擎，可直接听到；模块栏的「MIDI 输入（硬件）」按钮
-另做一次默认 3 秒的采集，把配对出的音符写进第一条非主总线音轨。</p>
+另做一次默认 3 秒的采集，把配对出的音符写进第一条带 MIDI 片段的非主总线音轨；若工程里没有带 MIDI 片段的非主总线音轨，则响亮拒绝并说明原因。</p>
 <p>平台后端：物理 MIDI 输入由 <code>midir</code> 库提供。Windows 上用 midir 默认的 Windows
 后端，macOS 上用 CoreMIDI，Linux 上用 ALSA；设备须先被操作系统看到，才能出现在端口
 列表里。</p>
@@ -106,11 +105,11 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 <p>淡化入口是固定的：音频片段左右两端各有 8 px 手柄，位于裁剪边缘上方。手柄不拖动、直接单击 = 该侧淡值设为恰好 24 tick（绝对新值，不是加 24；已经是 24 时再点无动作）；按住横向拖动则按像素连续改值，松手一次提交；到上限后不再增长（单侧不超过片段时值，淡入 + 淡出不超过时值）。</p>
 <p>在片段上右键，选“淡入 1 拍 / 淡出 1 拍 / 淡入 1 小节 / 淡出 1 小节”会按当前拍号设置对应一侧并保留另一侧，“移除淡入淡出”把两端清零。淡化只作用于音频片段；MIDI 片段会明确拒绝，不是假开关。</p>
 <p>淡化在音频片段上操作：片段左右边缘靠近上角处各有一个 8 px 宽的淡化手柄；单击一次把该侧设为 24 tick（绝对新值，不是累加），拖动则连续调整。</p>
-<p>两条步进并不相同：检查器片段卡上的淡入/淡出步进按钮一次走 120 tick（480 PPQ 下的 1/4 拍，<code>CLIP_FADE_STEP_TICKS</code>），片段淡化手柄单击一次是 24 tick（绝对值）。两条路径不通用，界面也不提供换算。</p>
-<p>界面只画手柄本身：不画独立的淡化曲线，也不显示淡化时长读数——片段上能看到的是手柄、波形峰值柱与 0 dB 基准线。淡化是否生效，请以听感和右侧检查器的数值确认。淡入/淡出只对音频片段生效；MIDI 片段不参与渲染，也不会接受淡值。淡入与淡出之和不得超过片段长度；达到上限后继续点不再增加，越界写入会被明确拒绝。</p>
+<p>两条步进并不相同：检查器片段卡上的淡入/淡出步进按钮一次走 120 tick（960 PPQ 下的 1/8 拍，<code>CLIP_FADE_STEP_TICKS</code>），片段淡化手柄单击一次是 24 tick（绝对值）。两条路径不通用，界面也不提供换算。</p>
+<p>界面在手柄之外还用淡化区底色标出淡入/淡出覆盖的范围：范围宽度按淡化时长与当前缩放换算，拖动中跟随预览值；仍不画独立的淡化曲线。片段上能看到的是手柄、淡化区、波形峰值柱与 0 dB 基准线。淡化是否生效，请以听感和右侧检查器的数值确认。淡入/淡出只对音频片段生效；MIDI 片段不参与渲染，也不会接受淡值。淡入与淡出之和不得超过片段长度；达到上限后继续点不再增加，越界写入会被明确拒绝。</p>
 <p>交叉淡化固定为等功率曲线：淡入按 <span class="math-inline">√(t)</span> 升、淡出按 <span class="math-inline">√(1-t)</span> 降，两条素材在重叠区的功率和恒为 1；不是线性淡化，重叠中点不会掉电平。</p>
 <p>淡化只改变增益包络，不改动资产池里的原始字节。</p>
-<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="一个音频片段，标出左右可拖边缘与淡化手柄" loading="lazy"><figcaption>一个音频片段，标出左右可拖边缘与淡化手柄</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="一个音频片段（左右可拖边缘与淡化手柄见正文说明）" loading="lazy"><figcaption>一个音频片段（左右可拖边缘与淡化手柄见正文说明）</figcaption></figure>
 <h3>不要被「完成」提示误导</h3>
 <p>导出分轨时，量的是实际渲染与跳过情况；如果某条分轨里的音频片段全被跳过，
 回执应如实给出片段跳过计数并将提示降级，而不是仍然只说「分轨完成」。看到
@@ -121,7 +120,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 不会变成无声。</p>
 <figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="资产池面板，列出工程内音频资产与内容哈希" loading="lazy"><figcaption>资产池面板，列出工程内音频资产与内容哈希</figcaption></figure>
 <h2>帮助主题映射</h2>
-<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用内章节或应用外主题）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>开始录音 / 输入监测</td><td><code>03-tracks-clips</code></td></tr><tr><td>录音落地</td><td><code>record-landing</code></td></tr><tr><td>导入与摆放</td><td><code>audio-import-place</code></td></tr><tr><td>裁剪与淡化</td><td><code>audio-trim-fade</code></td></tr><tr><td>不要被「完成」提示误导</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>素材池与音频资产管理</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用内章节或应用外主题）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>开始录音 / 输入监测</td><td><code>record-panel-input</code></td></tr><tr><td>录音落地</td><td><code>record-landing</code></td></tr><tr><td>导入与摆放</td><td><code>audio-import-place</code></td></tr><tr><td>裁剪与淡化</td><td><code>audio-trim-fade</code></td></tr><tr><td>不要被「完成」提示误导</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>素材池与音频资产管理</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 完成一次录音并让片段落到目标轨上，导入音频、裁掉首尾、加淡入淡出，并通过回执核对导出结果。</p>
 <aside class="note"><p>新建一条音频轨，把播放头放到 001.01.000；先在「设置 <span class="math-inline">→</span> 音频...」确认输入设备与输入电平，给该轨点「录音准备 (Arm)」按钮（armed 时按钮显示 R；R 是录音键，不是 Arm 的快捷键），再按走带栏录音键录两小节、再按一次停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。</p></aside>
 <h2>延伸阅读</h2>

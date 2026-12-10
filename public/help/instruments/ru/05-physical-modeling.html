@@ -52,7 +52,8 @@
 балки; мембрана и пластина двумерны и перечисляют <span class="math-inline">(m,n)</span>, а аспектное отношение
 меняет шаг между двумя направлениями.</p>
 <h2>Общие параметры</h2>
-<table><caption>Общие параметры модального резонатора</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Диапазон</th><th>По умолчанию</th></tr></thead><tbody><tr><td><code>damping</code></td><td>Базовое отношение затухания <span class="math-inline">zeta<sub>0</sub></span></td><td>0.0001–1</td><td>0.005</td></tr><tr><td><code>damping_slope</code></td><td>Наклон затухания к отношению частот <span class="math-inline">zeta<sub>1</sub></span></td><td>0–10</td><td>0.02</td></tr><tr><td><code>stiffness</code></td><td>Жёсткость струны <span class="math-inline">B</span></td><td>0–1</td><td>0.0005</td></tr><tr><td><code>mix</code></td><td>Смешение струна<span class="math-inline">↔</span>балка <span class="math-inline">b</span></td><td>0–1</td><td>0</td></tr><tr><td><code>aspect</code></td><td>Аспектное отношение 2D <span class="math-inline">a</span></td><td><span class="math-inline">ge0.01</span></td><td>1</td></tr><tr><td><code>excitation_x</code> / <code>excitation_y</code></td><td>Позиция возбуждения (нормализованная)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>pickup_x</code> / <code>pickup_y</code></td><td>Позиция звукоснимателя (нормализованная)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>coupling</code></td><td>Связь двух резонаторов <span class="math-inline">k</span></td><td>0–0.2</td><td>0</td></tr><tr><td><code>coupling_ratio</code></td><td>Отношение высоты второго резонатора</td><td>0.25–4</td><td>1.0</td></tr></tbody></table>
+<table><caption>Общие параметры модального резонатора</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Рекомендуемый диапазон</th><th>По умолчанию</th></tr></thead><tbody><tr><td><code>damping</code></td><td>Базовое отношение затухания <span class="math-inline">zeta<sub>0</sub></span></td><td>0.0001–1</td><td>0.005</td></tr><tr><td><code>damping_slope</code></td><td>Наклон затухания к отношению частот <span class="math-inline">zeta<sub>1</sub></span></td><td>0–10</td><td>0.02</td></tr><tr><td><code>stiffness</code></td><td>Жёсткость струны <span class="math-inline">B</span></td><td>0–1</td><td>0.0005</td></tr><tr><td><code>mix</code></td><td>Смешение струна<span class="math-inline">↔</span>балка <span class="math-inline">b</span></td><td>0–1</td><td>0</td></tr><tr><td><code>aspect</code></td><td>Аспектное отношение 2D <span class="math-inline">a</span></td><td><span class="math-inline">ge0.01</span></td><td>1</td></tr><tr><td><code>excitation_x</code> / <code>excitation_y</code></td><td>Позиция возбуждения (нормализованная)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>pickup_x</code> / <code>pickup_y</code></td><td>Позиция звукоснимателя (нормализованная)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>coupling</code></td><td>Связь двух резонаторов <span class="math-inline">k</span></td><td>0–0.2</td><td>0</td></tr><tr><td><code>coupling_ratio</code></td><td>Отношение высоты второго резонатора</td><td>0.25–4</td><td>1.0</td></tr></tbody></table>
+<p>Диапазоны в этой таблице — рекомендуемые рабочие диапазоны, а не навязанные пределы: DSP не ограничивает верхние границы <code>damping</code>, <code>damping_slope</code> и <code>stiffness</code> (применяется только нижняя граница); диапазоны остальных строк ограничены в коде.</p>
 <p>Затухание отвечает на вопрос «как долго звенит»: большее <span class="math-inline">zeta<sub>0</sub></span> затухает
 быстрее, а <span class="math-inline">zeta<sub>1</sub></span> заставляет высокие партиалы затухать быстрее низких.
 Позиции возбуждения и звукоснимателя взвешиваются формой моды: точка точно на узле
@@ -73,9 +74,9 @@
 задаётся при note-on; путь по сэмплам только сглаживает её. Семя шума
 фиксировано, поэтому один и тот же вход дважды рендерится бит-в-бит идентично —
 это полезно для проверок, но не меняется случайно при каждом ударе.</p>
-<p>Потолок партиалов — 64. Конфигурация заполняется от низкого индекса вверх и
+<p>Потолок партиалов — 64 на резонатор. Конфигурация заполняется от низкого индекса вверх и
 останавливается, когда частота достигает <span class="math-inline">0.495×</span> частоты дискретизации,
-поэтому активное число обычно ниже 64; двумерные модели перечисляют в
+поэтому активное число на резонатор обычно ниже 64; при связи двух резонаторов голос может содержать всего до <span class="math-inline">2times64</span> партиалов; двумерные модели перечисляют в
 детерминированном порядке <span class="math-inline">(1,1),(2,1),(2,2),(3,1),…</span>. Потолок компенсации
 усиления мембраны — 64, у остальных трёх — 32; это ограничение компенсации для
 длинных затуханий, а не «только 32 партиала».</p>
@@ -83,10 +84,10 @@
 <p>Проверено перед написанием: в `yeban-dsp/src/modal.rs` есть
 <code>ModalModel::String/Beam/Membrane/Plate</code>,
 <code>ModalParams</code>, <code>ModalVoice</code>, связь двух резонаторов и потолок
-64 партиалов. Но `yeban-app`, `yeban-engine`, `yeban-model` и `yeban-mcp` не
+64 партиалов на резонатор. Но `yeban-app`, `yeban-engine`, `yeban-model` и `yeban-mcp` не
 содержат ссылки на <code>yeban_dsp::modal</code> или <code>ModalModel</code>. Это
 значит:</p>
-<ul><li>нет устройства или типа источника «инструмент физического моделирования», который можно поместить на дорожку;</li><li>нет поверхности параметров GUI; в интерфейсе нет ручек damping/stiffness/aspect;</li><li>нет заводских пресетов и идентичности инструмента для «сохранить как пресет»;</li><li>доступные инструменты остаются полисинтезатором, сэмплером SFZ и drum machine; физического моделирования среди них нет.</li></ul>
+<ul><li>нет устройства или типа источника «инструмент физического моделирования», который можно поместить на дорожку;</li><li>нет поверхности параметров GUI; в интерфейсе нет ручек damping/stiffness/aspect;</li><li>нет заводских пресетов и идентичности инструмента для «сохранить как пресет»;</li><li>встроенные инструменты — только полисинтезатор, сэмплер SFZ и drum machine; VST3-плагины инструментов также можно загрузить через GUI; физического моделирования по-прежнему нет во встроенном списке.</li></ul>
 <p>Поэтому эта глава не может быть руководством по эксплуатации. У входа
 инструментов в рэке устройств нет категории «физическое моделирование»; если
 появится что-то похожее, сначала проверьте, не является ли это другим

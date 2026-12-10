@@ -29,11 +29,14 @@ das man möchte.</p>
 <p>Der Eintrag „Ausgewählte Spur löschen&quot; entfernt die ausgewählte Spur.</p>
 <h3>Der Spur-Header</h3>
 <p>Die linke Seite jeder Spur ist der Header: Name, Stumm-/Solo-Schalter, Lautstärke und
-die Spurmenü-Schaltfläche ganz vorne (die die Operationen dieser Spur sammelt). Stumm
+die Spurmenü-Schaltfläche ganz vorne (für neue Spuren und Ansichtsoperationen der
+Arrangement-Zone). Die eigenen Operationen dieser Spur (Umbenennen, Löschen,
+Aufnahme-Schalter, Effekte einfügen) liegen im Kontextmenü des Headers; „Aktuelle Spur
+umbenennen“ geht auch über F2. Stumm
 schaltet die Spur stumm. Solo bedeutet nicht „nur sie hören“: Sobald eine Spur solo geschaltet ist, werden alle Spuren stumm, die weder solo noch solo-sicher sind. Die SS-Taste im Header schaltet die Solo-Sicherheit um — die Spur klingt weiter, während andere solo sind — und ein MIDI-Import kann sie automatisch einschalten; dann schaltet ein Klick auf SS sie wieder aus. Mehrere Spuren können gleichzeitig solo geschaltet sein und alle klingen; Stumm hat Vorrang vor Solo. Beides lässt sich auch im Mischpult bedienen
 (Kapitel 7).</p>
 <p>Die Aufnahmebereitschaft (Arm) gilt nur für Audiospuren. Im Header, rechts von Stumm/Solo und links von der Lautstärkeanzeige, sitzt eine kleine Arm-Schaltfläche: leer im Ruhezustand; ein Klick färbt sie rot und zeigt <code>R</code>, womit diese Audiospur die Aufnahme annimmt; ein weiterer Klick hebt sie auf. Jeder Klick ist eine rückgängig machbare, mit dem Projekt gespeicherte Bearbeitung. An derselben Stelle einer MIDI- oder Aux-Spur ändert sich nichts. Arm hat keine eigene Tastenkombination: Die bloße Taste <code>R</code> ist die Aufnahmetaste der Transportleiste (Start/Stopp), nicht diese Schaltfläche.</p>
-<p>Die Panoramaeinstellung sitzt nicht im Arrangement-Spur-Header; Anzeige und Ziehfläche derselben Spur befinden sich im Mischpult-Kanalzug (Kapitel 7). Unter dem Spurnamen zeigt der Kanalzug stets einen Wert wie <code>PAN C</code>, <code>PAN L50</code> oder <code>PAN R50</code>: <code>C</code> ist die Mitte, <code>L</code>/<code>R</code> links/rechts, und die Zahl der Prozentabstand von der Mitte (0–100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf <code>C</code> zurück. Die Anzeige ist zugleich ein Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann.</p>
+<p>Die Panoramaeinstellung sitzt im Arrangement-Spur-Header: Anzeige („P“ + Wert) und Ziehfläche derselben Spur befinden sich im Header selbst. Der Header zeigt stets einen Wert wie <code>PAN C</code>, <code>PAN L50</code> oder <code>PAN R50</code>: <code>C</code> ist die Mitte, <code>L</code>/<code>R</code> links/rechts, und die Zahl der Prozentabstand von der Mitte (0–100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf <code>C</code> zurück. Der Mischpult-Kanalzug (Kapitel 7) zeigt die PAN-Anzeige und einen Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann; seine Berührungsfläche wählt die Spur aus, sie zieht nicht das Panorama.</p>
 <p>Am linken Rand des Headers sitzt außerdem ein 3,5 px breiter Farbbalken (5 px bei ausgewählter Spur) in der Projektfarbe der Spur: die unten beschriebene Spur-Farbmarke.</p>
 <figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="Nahaufnahme eines Spur-Headers mit Beschriftung des Farbbalkens am linken Rand, der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke" loading="lazy"><figcaption>Nahaufnahme eines Spur-Headers mit Beschriftung des Farbbalkens am linken Rand, der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke</figcaption></figure>
 <h3>Spurhöhe</h3>
@@ -50,13 +53,13 @@ schaltet die Spur stumm. Solo bedeutet nicht „nur sie hören“: Sobald eine S
 <p>Zum Ändern nutzen Sie MCP <code>setTrackColor</code> (<code>null</code> löscht und fällt auf <code>#2C3A63</code> zurück) oder bearbeiten <code>TrackV3.color</code> der Spur in <code>project.json</code>.</p>
 <h3>Spurgruppierung und Einklappen</h3>
 <p>Jede Spur hat eine Anzeige-Elternspur (<code>folder_id</code>): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (<code>crates/yeban-model/src/project.rs:1988</code>).</p>
-<p>Die Anzeige-Elternspur steht im Feld <code>folder_id</code> der Spur (<code>project.rs:2100</code>); <code>None</code> bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation <code>SetTrackFolder</code> (<code>crates/yeban-model/src/ops.rs:1462</code>): Sie schreibt nur das Feld <code>folder_id</code> und berührt kein Feld mit Audiosemantik (<code>ops.rs:5222</code>). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.</p>
-<p>Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet <code>TrackNotFound</code>; eine Elternspur, die die Spur selbst ist, meldet <code>FolderCycle</code>; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben <code>FolderCycle</code> (Vorbedingung in <code>ops.rs:3129</code>; Prüfung hängender Verweise in <code>project.rs:3131</code>, Zyklusprüfung in <code>:3223</code>).</p>
+<p>Die Anzeige-Elternspur steht im Feld <code>folder_id</code> der Spur (<code>project.rs:2100</code>); <code>None</code> bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation <code>SetTrackFolder</code> (<code>crates/yeban-model/src/ops.rs:1485</code>): Sie schreibt nur das Feld <code>folder_id</code> und berührt kein Feld mit Audiosemantik (<code>ops.rs:5342</code>). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.</p>
+<p>Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet <code>TrackNotFound</code>; eine Elternspur, die die Spur selbst ist, meldet <code>FolderCycle</code>; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben <code>FolderCycle</code> (Vorbedingung in <code>ops.rs:3188</code>; Prüfung hängender Verweise in <code>project.rs:3131</code>, Zyklusprüfung in <code>:3226</code>, Definition <code>folder_cycle_path</code> in <code>:3353</code>).</p>
 <p>Die aktuelle Version hat keinen Oberflächeneinstieg zum Setzen einer Elternspur: kein Gruppierungsmenü, keine Schaltfläche, keinen Klapp-Pfeil, und auch die MCP-Werkzeugfläche hat keine Form dafür; Einstieg und Klapp-Pfeil-Verhalten werden dokumentiert, sobald T-FIX-2005609 landet. Dieser Abschnitt beschreibt nur das bereits gelandete Modellverhalten.</p>
 <h2>Clips erstellen, verschieben, kopieren und teilen</h2>
-<p>Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form <code>setTrackColor</code> in <code>ops[]</code> von <code>yeban_edit_notes</code> (<code>crates/yeban-mcp/src/domain/notes.rs:4224</code>). <code>color</code> ist Pflicht, <code>null</code> löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.</p>
+<p>Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form <code>setTrackColor</code> in <code>ops[]</code> von <code>yeban_edit_notes</code> (<code>crates/yeban-mcp/src/domain/notes.rs:4236</code>). <code>color</code> ist Pflicht, <code>null</code> löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.</p>
 <p>Der Spurztyp wird nur durch ein Text-Badge und einen Farbstreifen gezeigt: Der Spurkopf trägt ein Typ-Feld (MIDI Gold, AUD dunkles Gold, AUX Akzentfarbe), darüber ein <code>MIDI</code> / <code>AUD</code> / <code>AUX</code>-Badge (<code>crates/yeban-app/ui/workspace/arrangement_view.slint:864</code>, <code>:883</code>); ein eigenes Icon-Glyph gibt es nicht.</p>
-<p>Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (<code>section-{i}-color-swatch</code>, <code>arrangement_view.slint:559</code>), das Szenenfeld auf der Szenenzeile der Session-Ansicht (<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:267</code>), das Master-Feld am Master-Streifen des Mixers (<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:1217</code>). Auch sie werden nur über MCP geschrieben (<code>color</code>-Feld der <code>setSection</code>- / <code>setScene</code>-Ladung, <code>notes.rs:3054</code>, <code>:3104</code>); die Oberfläche kann sie nicht ändern.</p>
+<p>Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (<code>section-{i}-color-swatch</code>, <code>arrangement_view.slint:559</code>), das Szenenfeld auf der Szenenzeile der Session-Ansicht (<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:267</code>), das Master-Feld am Master-Streifen des Mixers (<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:1250</code>). Auch sie werden nur über MCP geschrieben (<code>color</code>-Feld der <code>setSection</code>- / <code>setScene</code>-Ladung, <code>notes.rs:3054</code>, <code>:3104</code>); die Oberfläche kann sie nicht ändern.</p>
 <h3>Einen Clip erstellen</h3>
 <p>Sobald ein Clip auf einer Spur erstellt ist, erscheint er auf der Zeitleiste. Sein Inhalt
 hängt vom Spurtyp ab: Noten auf einer MIDI-Spur (geschrieben in der Piano-Rolle, Kapitel 4),
@@ -71,9 +74,9 @@ Länge zu erfinden.</p>
 <ul><li><strong>Verschieben</strong>: Ziehen zum Neupositionieren; an einer der Kanten ziehen, um die Größe zu ändern.</li><li><strong>Kopieren / Einfügen / Ausschneiden</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, passend zur Gruppe Bearbeiten im Menü. Einfügen landet an der Abspielposition auf der gerade ausgewählten Spur: die früheste Kopie landet auf der Abspielposition, die übrigen folgen ihren Ursprungsabständen und behalten ihre relativen Abstände; wählen Sie zuerst die Zielspur und setzen Sie die Abspielposition auf den Landepunkt; der Master-Bus nimmt kein Einfügen an.</li><li><strong>Teilen</strong>: Einen Clip auswählen und Cmd/Ctrl+T drücken, um ihn an der Abspielposition zu teilen.</li></ul>
 <p>Das Ziehen zeigt vor dem Loslassen eine Vorschau des Ziels; man kann mitten im Ziehen
 abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.</p>
-<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Create</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Place / resize</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Duplicate (Cmd/Ctrl+D)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Loop-Bereich setzen<br> (Inspektor)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Split at playhead</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write notes in roll</span></div><figcaption>Gängiger Clip-Ablauf: Erstellen <span class="math-inline">→</span> Platzieren <span class="math-inline">→</span> Kopieren <span class="math-inline">→</span> Loop-Bereich setzen <span class="math-inline">→</span> Teilen <span class="math-inline">→</span> Noten schreiben</figcaption></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Erstellen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Platzieren / Größe ändern</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Duplizieren<br> (Cmd/Ctrl+D)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Loop-Bereich setzen<br> (Inspektor)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Am Abspielkopf teilen</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Noten im Roll schreiben</span></div><figcaption>Gängiger Clip-Ablauf: Erstellen <span class="math-inline">→</span> Platzieren <span class="math-inline">→</span> Kopieren <span class="math-inline">→</span> Loop-Bereich setzen <span class="math-inline">→</span> Teilen <span class="math-inline">→</span> Noten schreiben</figcaption></figure>
 <h3>Clip umbenennen</h3>
-<p>Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges <code>Op::SetClipName</code> übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig — das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (<code>crates/yeban-app/src/host.rs:2918</code>, <code>crates/yeban-app/src/elements.rs:6041</code>, <code>:6048</code>)</p>
+<p>Rechtsklick auf einen Clip im Arrangement und „Clip umbenennen“ wählen: Auf dem Clip erscheint ein Eingabefeld (der alte Name ist markiert, Tippen ersetzt ihn). Enter bestätigt; die Umbenennung wird als ein einziges <code>Op::SetClipName</code> übergeben und ist mit einem einzigen Undo-Schritt rückgängig. Esc oder ein Klick daneben bricht ab, ohne etwas zu ändern. Ein leerer Name ist nach dem aktuellen Modellstand zulässig — das Modell verlangt keinen nicht-leeren Namen, und hier wird keine solche Bedingung erfunden; bleibt der Name unverändert, wird nichts übergeben. (<code>crates/yeban-app/src/host.rs:2918</code>, <code>crates/yeban-app/src/elements.rs:6173</code>, <code>:6180</code>)</p>
 <h3>Kontextmenü des Clips im Arrangement</h3>
 <p>Ein Rechtsklick auf einen Clip im Arrangement öffnet dessen Kontextmenü: Der Rechtsklick wählt zuerst den Clip aus, und alle Menüaktionen wirken auf diesen Clip. Das Menü reagiert nur auf die rechte Maustaste — es gibt keinen Tastaturweg; ein Klick an eine beliebige Stelle außerhalb des Menüs schließt es. Von oben nach unten enthält das Menü:</p>
 <ul><li><strong>Clip umbenennen</strong>: siehe den vorangehenden Abschnitt; die Umbenennung wird als ein einziges <code>Op::SetClipName</code> übergeben.</li><li><strong>Am Abspielkopf teilen</strong>: teilt den Clip am Abspielkopf in zwei Teile; der Abspielkopf muss innerhalb des Clips liegen, sonst verweigert der Eintrag laut.</li><li><strong>Anfang am Abspielkopf trimmen</strong>: verschiebt den Clip-Anfang an den Abspielkopf.</li><li><strong>Ende am Abspielkopf trimmen</strong>: verschiebt das Clip-Ende an den Abspielkopf.</li><li><strong>1 Schlag einblenden</strong>: setzt das Einblenden auf 1 Schlag (960 Ticks) und lässt das Ausblenden unverändert.</li><li><strong>1 Schlag ausblenden</strong>: setzt das Ausblenden auf 1 Schlag (960 Ticks) und lässt das Einblenden unverändert.</li><li><strong>1 Takt einblenden</strong>: setzt das Einblenden auf 1 Takt, umgerechnet aus der aktuellen Taktart; ist das Taktraster nicht verfügbar, verweigert der Eintrag laut.</li><li><strong>1 Takt ausblenden</strong>: setzt das Ausblenden auf 1 Takt, umgerechnet aus der aktuellen Taktart; ist das Taktraster nicht verfügbar, verweigert der Eintrag laut.</li><li><strong>Fades entfernen</strong>: entfernt die Fades an beiden Enden zugleich.</li><li><strong>Peak normalisieren (-1 dB)</strong> und <strong>Clip-Verstärkung (dB)</strong>: siehe den Abschnitt „Peak-Normalisierung und Gain-Label des Clips&quot;; nur für Audioclips. „Clip-Verstärkung (dB)&quot; ist ein Zahlenfeld: Wert eingeben und „Clip-Verstärkung anwenden&quot; drücken, um ihn zu übergeben; ein ungültiger Wert wird laut verweigert.</li></ul>
@@ -92,29 +95,32 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.</p>
 das relative Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um
 benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
 Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
-Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden, und der Eintrag meldet den Grund, wenn die Bedingungen nicht erfüllt sind.</p>
+Rückgängig stellt sie wieder her. Zusammenführen funktioniert nur bei einfachen MIDI-Platzierungen, die auf derselben Spur direkt aneinander anschließen; Audio-Platzierungen und Platzierungen mit Loop, Stummschaltung, Ein- oder Ausblendung, Verschiebung oder clipinternem Start können nicht zusammengeführt werden; sind die Bedingungen nicht erfüllt, lehnt der Eintrag nur mit der allgemeinen Meldung ab: „合并片段没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。“ — welche Bedingung im Einzelnen fehlt, nennt sie nicht.</p>
 <p>Zusammengeführt wird nicht beliebig: Die Aktion gilt nur für einfache MIDI-Platzierungen
 auf derselben Spur, mindestens zwei an der Zahl, mit strikt aneinanderliegenden Grenzen
 (das Ende des einen Clips ist genau der Anfang des nächsten). Jede Platzierung mit Loop,
 Mute, Ein-/Ausblendungen, Sample-Offset oder einem Startpunkt innerhalb des Materials
 wird abgelehnt, und Audioclips lassen sich gar nicht zusammenführen. Sind die
-Bedingungen nicht erfüllt, passiert nichts – es wird auch nicht stillschweigend zu einer
-&quot;ungefähren&quot; Zusammenführung abgeschwächt.</p>
+Bedingungen nicht erfüllt, erscheint die allgemeine Ablehnung (siehe oben) statt
+einer stillen Nichtreaktion; stillschweigend zu einer &quot;ungefähren&quot; Zusammenführung wird
+nicht abgeschwächt.</p>
 <p>Sind mehrere Clips ausgewählt, gelten Kopieren, Ausschneiden und Löschen für die ganze
 Gruppe. Ist nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswahl und
 berührt keine nicht ausgewählten Clips.</p>
 <h2>Clip-Parameter und die Clip-Launch-Matrix</h2>
 <p>Das Auswählen eines Clips zeigt seine Identität (Name, besitzende Spur) und bearbeitbare
-Parameter im Inspektor-/Clip-Parameterbereich. Drücken Sie Tab, um die <strong>Clip-Launch-Matrix</strong>
-(Session-Ansicht) zu öffnen: Die Oberfläche wird zu einem Raster aus Clips; klicken Sie
-auf eine Zelle, um diesen Clip zu starten — geeignet für Live-Starts und improvisierte
-Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangieransicht zurück.</p>
+Parameter im Inspektor-/Clip-Parameterbereich. Die Session-Ansicht ist ein Raster aus
+Clips (die <strong>Clip-Launch-Matrix</strong>): Klicken Sie auf eine Zelle, um diesen Clip zu
+starten — geeignet für Live-Starts und improvisierte Arrangements. Tab schaltet nur
+dann zwischen Arrangement- und Session-Ansicht um, wenn der Hauptarbeitsbereich
+(Canvas) den Fokus hat; liegt der Fokus anderswo (etwa im Inspektor), tut Tab
+nichts. F5 öffnet die Session-Ansicht direkt, F6 kehrt zur Arrangieransicht zurück.</p>
 <figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade" loading="lazy"><figcaption>Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade</figcaption></figure>
 <h2>Clip-Loop</h2>
 <p>Ein Clip-Loop ist ein Feld, das auf der Platzierung liegt (<code>loop_config</code>: ein Schalter plus Start- und End-Ticks, relativ zum Platzierungsbeginn). Ist er eingeschaltet und liegt der Bereich strikt innerhalb der Platzierung, wiederholt sich der Inhalt des Bereichs, bis der Rest der Platzierung gefüllt ist; Inhalt vor dem Bereich wird nur einmal gespielt (Auftakt); Noten, die an oder nach dem Bereichsende einsetzen, werden nicht gespielt. Deckt der Bereich die ganze Platzierung ab (Ende gleich oder größer als die Platzierungsdauer), wird nichts zurückgespult und der Clip spielt einmal.</p>
 <p>Die Karte »Bereich« im Inspektor bietet unter »Loop-Bereich« drei Eingänge: Der <strong>Loop-Schalter</strong> schaltet nur um und rät nie einen Bereich — zum Einschalten eines Loops muss bereits ein gültiger Bereich gespeichert sein, sonst meldet der Eingang, dass noch kein gültiger Loop-Bereich existiert, und verweist auf <code>:clipedit loop &lt;start&gt; &lt;end&gt;</code> (nur TUI); <strong>Erste Hälfte</strong> setzt den Bereich auf <code>Range(0, duration/2)</code> — für einen viertaktigen Clip in 4/4 sind das genau 0–7680 Ticks, und ein Clip kürzer als 2 Ticks wird laut abgelehnt; das <strong>Schrittweise Start/Ende</strong> verschiebt eine Kante um 960 Ticks pro Klick, und unter 0 Ticks zu gehen wird abgelehnt statt still zu klemmen.</p>
-<p>Die drei Eingänge bearbeiten jeweils nur einen Clip: Bei mehreren ausgewählten Clips meldet ein Eingang, man solle »einen einzelnen Clip wählen, um den Loop-Bereich zu bearbeiten«, und tut nichts. Ungültige Bereiche werden ebenso laut gemeldet: Der Start muss kleiner als das Ende sein, und das Ende darf die Platzierungsdauer nicht überschreiten; einen Loop mit ungültigem Bereich einzuschalten wird ebenfalls abgelehnt. Eine Ablehnung nennt immer ihren Grund auf dem Bildschirm; nichts schlägt still fehl.</p>
-<p>Clip-Loop und Transport-Loop sind zwei verschiedene Dinge. Der Clip-Loop ist ein Modellfeld: Er reist mit der Projektdatei und dem Undo-Stapel. Der Transport-Loop (Cycle) ist nur Oberflächenzustand (<code>cycle_start/end_ticks</code> plus Schalter): Er lässt den Abspielkopf über den Transportbereich wiederholen und wird nie in einen Clip geschrieben. Die Auswahl »aktueller Loop-Bereich« in der Export-Bereichsauswahl meint den Transport-Loop; ist kein Transport-Loop verfügbar, wird der Export-Knopf deaktiviert, statt still auf den ganzen Song zurückzufallen.</p>
+<p>Die drei Eingänge bearbeiten jeweils nur einen Clip: Bei mehreren ausgewählten Clips erscheint die Loop-Karte im Inspektor gar nicht — der Inspektor zeigt stattdessen die Mehrfachauswahl-Zusammenfassung („多选 / 已选 N 个片段 · 逐条轨名与位置见编曲区“); die Eingänge lassen sich dann nicht betätigen und tun nichts. Eine solche Meldung existiert in der Oberfläche nicht; eine dennoch ausgelöste Eingabe meldet „请选择一个片段编辑循环区间“. Ungültige Bereiche werden ebenso laut gemeldet: Der Start muss kleiner als das Ende sein, und das Ende darf die Platzierungsdauer nicht überschreiten; einen Loop mit ungültigem Bereich einzuschalten wird ebenfalls abgelehnt. Eine Ablehnung nennt immer ihren Grund auf dem Bildschirm; nichts schlägt still fehl.</p>
+<p>Clip-Loop und Transport-Loop sind zwei verschiedene Dinge. Der Clip-Loop ist ein Modellfeld: Er reist mit der Projektdatei und dem Undo-Stapel. Der Transport-Loop (Cycle) ist nur Oberflächenzustand (<code>cycle_start/end_ticks</code> plus Schalter): Er lässt den Abspielkopf über den Transportbereich wiederholen und wird nie in einen Clip geschrieben. Die Auswahl »aktueller Loop-Bereich« in der Export-Bereichsauswahl meint den Transport-Loop; ist kein Transport-Loop verfügbar, wird die Option »aktueller Loop-Bereich« in der Bereichsauswahl ausgegraut (nicht verfügbar), statt still auf den ganzen Song zurückzufallen. Der Export-Knopf wird aus diesem Grund nie deaktiviert.</p>
 <p>Wiederholungen in Wiedergabe und Export werden aus demselben Loop-Expansionsplan gerendert: Noten innerhalb des Bereichs werden bei jedem Durchlauf am Bereichsende geschnitten, und der letzte Durchlauf wird zusätzlich am Platzierungsende geschnitten; Audio wird Durchlauf für Durchlauf gleich erweitert. Was man hört, ist also das, was das exportierte WAV enthält — die Loop-Expansion ist Teil des gerenderten Ergebnisses, kein reiner Wiedergabe-Effekt.</p>
 <p>Die Übung am Ende dieses Kapitels nutzt »Erste Hälfte« bereits: Sie setzt den Loop eines viertaktigen Clips auf 0–7680 Ticks.</p>
 <h3>Peak-Normalisierung und Gain-Label des Clips</h3>
@@ -133,11 +139,11 @@ und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (
 <code>-1.5dB</code>); ein stummgeschalteter Clip zeigt Muted, ein MIDI-Clip gar keinen dB-Wert.</p>
 <h2>Clip-Stummschaltung</h2>
 <p>Die Clip-Stummschaltung wirkt auf <strong>einen einzelnen Clip</strong>. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.</p>
-<ul><li>Clip auswählen und <code>Cmd+M</code> (<code>Ctrl+M</code> unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen.</li><li>Ein stummer Clip wird mit <strong>abgesenktem Hintergrund</strong> gezeichnet, hinter dem Namen im Clip-Kopf steht <code>(Stumm)</code>; Rückgängig entfernt beides.</li><li>Die Clip-Stummschaltung ist ein Projektfeld (<code>ClipPlacement::muted</code>) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.</li></ul>
-<p>Entwicklernotiz: <code>clip-mutes</code> ist eine <strong>Nur-Lese-Projektion</strong> (<code>host.rs:948-953</code>: einziger Schreiber ist <code>host::apply_view</code>, die Oberfläche schreibt nie, gleiche Familie wie <code>track-mutes</code>); <code>old_muted</code> von <code>SetClipPlacementMuted</code> wird <strong>Wert für Wert</strong> aus dem aktuellen Dokument gelesen (<code>host.rs:43352-43370</code>); lehnt das Modell ab, wird nicht wiederholt.</p>
+<ul><li>Clip auswählen und <code>Cmd+M</code> (<code>Ctrl+M</code> unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen.</li><li>Ein stummer Clip wird mit <strong>abgesenktem Hintergrund</strong> gezeichnet; die Kennzeichnung <code>(Stumm)</code> erscheint nur in der Barrierefreiheits-Bezeichnung, nicht als sichtbarer Text im Clip-Kopf; Rückgängig entfernt beides.</li><li>Die Clip-Stummschaltung ist ein Projektfeld (<code>ClipPlacement::muted</code>) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.</li></ul>
+<p>Entwicklernotiz: <code>clip-mutes</code> ist eine <strong>Nur-Lese-Projektion</strong> (<code>host.rs:958-959</code>: einziger Schreiber ist <code>host::apply_view</code>, die Oberfläche schreibt nie, gleiche Familie wie <code>track-mutes</code>); <code>old_muted</code> von <code>SetClipPlacementMuted</code> wird <strong>Wert für Wert</strong> aus dem aktuellen Dokument gelesen (<code>host.rs:36654-36668</code>); lehnt das Modell ab, wird nicht wiederholt.</p>
 <h3>Clips stummschalten</h3>
 <p>Mit einem ausgewählten Clip schaltet <code>Cmd/Ctrl+M</code> diesen Clip stumm; ein zweiter Druck hebt die Stummschaltung wieder auf. Die Taste wirkt nur in der Arrangement-Ansicht (in der Session-Ansicht ist die Auswahl nur der zuletzt hinterlassene Stand der anderen Ansicht, und der Kurzbefehl ändert kein Objekt, das man gerade nicht sieht). Bei Mehrfachauswahl kippt jeder Clip von seinem eigenen aktuellen Wert aus, die ganze Charge wird atomar übergeben und in einem Schritt rückgängig gemacht; die Auswahl bleibt bestehen (Stumm ist nicht Löschen), ein zweiter Druck hebt sie also wieder auf.</p>
-<p>Der Zustand ist in der Arrangement-Ansicht sichtbar: Der Hintergrund des Clip-Kopfs wird dunkler, und an die Namenszeile wird &quot;(stumm)&quot; angehängt. Clip-Stummschaltung ist unabhängig von Spur-Stumm/Solo: Spur-Stumm schaltet die ganze Spur stumm, Clip-Stumm nur diese eine Platzierung, die übrigen Clips der Spur klingen weiter; beides lässt sich kombinieren, und jede Änderung hat ihren eigenen Rückgängig-Schritt.</p>
+<p>Der Zustand ist in der Arrangement-Ansicht sichtbar: Der Hintergrund des Clip-Kopfs wird dunkler; die Kennzeichnung &quot;(stumm)&quot; erscheint nur in der Barrierefreiheits-Bezeichnung, nicht als sichtbarer Text in der Namenszeile. Clip-Stummschaltung ist unabhängig von Spur-Stumm/Solo: Spur-Stumm schaltet die ganze Spur stumm, Clip-Stumm nur diese eine Platzierung, die übrigen Clips der Spur klingen weiter; beides lässt sich kombinieren, und jede Änderung hat ihren eigenen Rückgängig-Schritt.</p>
 <p>Die Markierung in der Oberfläche ist nur eine schreibgeschützte Projektion: Einzige Quelle der Wahrheit ist <code>ClipPlacement::muted</code> im Projekt, die Oberfläche führt keine zweite Kopie; beim Übergeben von <code>SetClipPlacementMuted</code> muss <code>old_muted</code> Wert für Wert dem aktuellen Projektstand entsprechen (in einer Charge jeder Clip seinem eigenen), sonst würde ein einzelnes Rückgängig den falschen Zustand kippen.</p>
 <h3>Szenenstart pro Zeile und Slots</h3>
 <p>Die Session-Matrix ordnet Spuren als Spalten und Szenen als Zeilen an. Die Spalte
@@ -174,11 +180,13 @@ nur Szenenname, Tempo-Override, Farbe und Slot-Referenzen. Der Mixer-Zustand geh
 nicht dazu.</p>
 <h2>Spurübergreifendes Ziehen und Spurwechsel</h2>
 <p>Das Ziehen eines Clips ändert nicht nur seine horizontale Position: Zieht man ihn vertikal auf eine andere Spur, wechselt er die Spur. Bei mehreren ausgewählten Clips wechselt die ganze Gruppe gemeinsam die Spur — sie bewegt sich um denselben Versatz und behält ihre internen Abstände; würde ein Mitglied den Spurbereich verlassen, bleibt die ganze Gruppe auf ihrer Spur und zeigt einen sichtbaren Beleg, sodass nie ein Clip wechselt und ein anderer zurückbleibt. Kann die Oberfläche die Zeilenposition der Spuren nicht lesen, fällt die Geste auf eine rein horizontale Bewegung zurück, ohne Spurwechsel. Um eine ganze Gruppe auf eine andere Spur zu verschieben, wählen Sie zuerst alle zu verschiebenden Clips in eine Auswahl und ziehen dann einen von ihnen vertikal.</p>
-<p>Wird die Gruppe abgelehnt, nennt die Statuszeile den Grund: „Gruppenziehen abgelehnt:
-ein Mitglied würde den Spurenbereich verlassen (alle Clips bleiben an Ort und Stelle)“
-bzw. „Gruppenziehen abgelehnt: ein Mitglied würde den Timeline-Anfang überschreiten
-(Abstände innerhalb der Gruppe bleiben erhalten)“; der Statustext lautet „Gruppe nicht
-bewegt“ und erscheint im Fehlerstil, nicht als stumme Nichtreaktion. Ohne Zeilen-Geometrie
+<p>Wird die Gruppe abgelehnt, nennt die Statuszeile den Grund (chinesischer UI-Text, ohne
+deutsche Übersetzung): „整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）“ (ein
+Mitglied würde den Spurenbereich verlassen; alle Clips bleiben an Ort und Stelle) bzw.
+„整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）“ (ein Mitglied würde den
+Timeline-Anfang überschreiten; die Abstände innerhalb der Gruppe bleiben erhalten); der
+Statustext lautet „整组未移动“ (Gruppe nicht bewegt) und erscheint im Fehlerstil, nicht
+als stumme Nichtreaktion. Der Hinweis erscheint nur, wenn die Gruppe abgelehnt wurde. Ohne Zeilen-Geometrie
 wird der Zeilenversatz auf 0 gesetzt (nur horizontales Klemmen) und derselbe Hinweis
 erscheint. Das Kriterium dafür ist, dass sich die Zeilenindizes der Mitgliedsspuren alle lesen lassen müssen: Fehlt auch nur ein einziger Zeilenindex, wird der vertikale Versatz auf null gesetzt.</p>
 <h2>Plugins, SFZ und die Sample-Bibliothek</h2>
@@ -193,10 +201,11 @@ Dialog „Plugins und ARA“ zeigt links VST3 und rechts ARA.</p>
  Grund in der Liste.</li><li><strong>Laden</strong>: eine Zeile „Verfügbar“ auswählen und „Auf aktuelle Spur
  laden“ drücken. Das Laden macht ein Validierungsladen; der Originalfehler
  erscheint in der roten Fehlerzeile, und kein anderes Standard-Plugin wird
- ersetzt.</li><li><strong>Echtzeit-Grenze</strong>: das Panel sagt „Nur registriert: Echtzeit-
- Wiedergabe führt dieses Plugin nicht aus; Offline-Export und
- Gesamtvorschau führen die geladene Kette aus“. „Geladen“ heißt nicht,
- dass die Live-Wiedergabe schon durch das Plugin läuft.</li><li><strong>ARA</strong>: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
+ ersetzt.</li><li><strong>Echtzeit-Grenze</strong>: das Panel sagt „CLAP-Effekte werden
+ während der Live-Wiedergabe ausgeführt (der erste pro Spur); VST3 wird
+ nur registriert und nicht live ausgeführt; Offline-Export und Vorschau
+ führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte
+ pro Spur)“.</li><li><strong>ARA</strong>: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
  optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
  „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
  Ausgabepfad und Blockgröße „Rendern“ nach WAV; Fortschritt und Ergebnis
@@ -216,8 +225,8 @@ deaktivierten Zeile startet sofort einen neuen Scan, damit der Eintrag wieder in
 die Zählung eingeht.</p>
 <p><strong>Erneut scannen</strong>: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
 geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.
-Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „Scan noch nicht
-beendet…“; die Anfrage wird weder eingereiht noch stillschweigend verworfen.</p>
+Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „扫描尚未结束…“ (chinesischer
+UI-Text, ohne deutsche Übersetzung); die Anfrage wird weder eingereiht noch stillschweigend verworfen.</p>
 <p><strong>Wie ein unbrauchbares Plugin aussieht</strong>: das Laden einer Zeile
 „Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
 „Plugin nicht verfügbar, Laden abgelehnt: …“, und kein anderes Plugin springt
@@ -265,7 +274,7 @@ Wiederherstellung ist ein lauter Fehler, nie ein stilles Rendern mit Standardzus
  Strukturprüfung und danach eine Prüfung von Dateizahl und Gesamtbytes.
  Nicht-Zip-Archive (zum Beispiel <code>.tar.xz</code>) sind als „manuell
  herunterladen“ markiert.</li><li><strong>Löschen</strong>: eingebaute IDs sind nicht löschbar. Eine Nutzerbibliothek
- braucht eine zweistufige Bestätigung; danach wird das ganze Verzeichnis unter
+ braucht eine Bestätigung; danach wird das ganze Verzeichnis unter
  der Bibliothekswurzel rekursiv entfernt, einschließlich der Sample-Bytes, und
  das ist nicht rückgängig zu machen. Wenn Spuren im Projekt sie verwenden,
  nennt der Bericht diese Spuren und warnt, dass sie stumm werden, filtert die
@@ -281,9 +290,10 @@ Mixer-Kanalzug bindet mit SET und löst mit CLR. Der Menüeintrag liest den Modu
 <code>Yeban/ui-instrument.sfz</code> im Dokumentenverzeichnis). Für eine beliebige Datei
 sind das Pfadfeld im Mixer und seine Schaltfläche zum Durchsuchen direkter.</p>
 <p>Fehlen von einem SFZ referenzierte Samples, <strong>verweigert der Ladeingang das
-Laden</strong>: der Bericht sagt „SFZ-Samples unvollständig: N Dateien fehlen (die ersten 5
-werden genannt)“ und bietet „Sample-Bibliothek herunterladen / sample=-Pfade
-korrigieren / anderes Instrument wählen“; ein halbes Instrument wird nie an eine Spur
+Laden</strong>: der Bericht sagt „装不了：name 缺样本（total 个文件：paths……）——
+点右侧“下载采样库”补齐后重试“ (chinesischer UI-Text, ohne deutsche Übersetzung;
+die ersten 8 fehlenden Dateien werden namentlich genannt) und bietet als einzigen
+nächsten Schritt den Download der Sample-Bibliothek über die Schaltfläche rechts an; ein halbes Instrument wird nie an eine Spur
 gehängt, und das Projekt lässt sich weiter öffnen. Die Probe vor dem Laden spielt eine
 440-Hz-Sinuswelle im Speicher; sie beantwortet nur „Wird dieser Ton klingen?“, nicht
 den echten Klang.</p>
@@ -297,7 +307,9 @@ den echten Klang.</p>
 <p>Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung <code>scroll_in_play</code> (<code>false</code> = klassisches Catch, Vorgabe; <code>true</code> = Scroll in Play) und schreibt sie in die Einstellungsdatei. Die aktuelle Oberfläche bietet weder einen anklickbaren Schalter noch eine Tastenkombination; dieses Handbuch erfindet keinen Ort und aktualisiert den Absatz, sobald ein UI-Einstieg existiert.</p>
 <h2>Spur einfrieren: was gesperrt wird, was weiterläuft</h2>
 <p>Das Feld <code>frozen</code> einer Spur ist <strong>dreiwertig</strong>: fehlt es, ist die Spur
-nicht eingefroren; <code>true</code> bedeutet eingefroren. Ein älteres Projekt ohne
+nicht eingefroren; ein ausdrückliches <code>false</code> bedeutet dasselbe wie das
+Fehlen (nicht eingefroren); <code>true</code> bedeutet eingefroren. Ein älteres
+Projekt ohne
 diesen Schlüssel wird beim Laden als <em>nicht eingefroren</em> gelesen
 (<code>TrackV3::is_frozen()</code>).</p>
 <p>Beim Einfrieren rendert Yeban die Spur offline in ein gebackenes Audiosignal.
@@ -309,22 +321,22 @@ anlegen, verschieben, kürzen, teilen, zusammenführen oder löschen; Routing-Ka
 die die Spur berühren; und das Löschen der Spur. Zulässig bleiben die
 Mixer-Schalter <strong>Mute und Solo</strong> sowie das Einfrieren/Auftauen selbst.
 Der Fehler nennt die Sperre und den Hinweis, zuerst aufzutauen.</p>
-<p><strong>Falle in der aktuellen Oberfläche:</strong> Die GUI hat noch keinen Knopf zum
-Ein-/Auftauen. Ein Projekt mit <code>frozen:true</code> lässt sich normal öffnen,
-aber in der Oberfläche nicht auftauen. Bis der GUI-Einstieg nachgeliefert ist,
-gehen Sie über die MCP-Werkzeuge <code>yeban_unfreeze_track</code> (auftauen) und
-<code>yeban_freeze_track</code> (einfrieren); beide lesen den alten Zustand selbst
-und lehnen einen unpassenden Aufruf mit einem klaren Hinweis ab.</p>
+<p><strong>Einfrieren in der Oberfläche:</strong> Die GUI hat einen Ein-/Auftauen-Einstieg: die
+Schaltfläche „FRZ“ in der Transportleiste (sowie der Menüeintrag „冻结/解冻当前轨“ im
+Datei-Menü). Ein Projekt mit <code>frozen:true</code> lässt sich normal öffnen und in der
+Oberfläche auftauen. Als paralleler Weg bleiben die MCP-Werkzeuge
+<code>yeban_unfreeze_track</code> (auftauen) und <code>yeban_freeze_track</code> (einfrieren);
+beide lesen den alten Zustand selbst und lehnen einen unpassenden Aufruf mit einem klaren Hinweis ab.</p>
 <p><strong>Bake-Fehler:</strong> Kann der Offline-Bake nicht erzeugt werden, wird kein Bake
 injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
 geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
 ist also ein sichtbarer Zustand, kein stiller Datenverlust.</p>
-<h2>Pistenordner und Ein-/Ausklappen</h2>
-<p>Die Pistenordnergruppierung ändert nur die **Anzeige-Elternbeziehung** (<code>TrackV3.folder_id</code>) und hat keine Audio-Semantik: Sie berührt weder Mute, Solo, Lautstärke, Routing noch Clips. Die Modellebene setzt oder löscht einen Elternteil mit <code>Op::SetTrackFolder</code>; der Elternteil muss existieren und darf nicht die Piste selbst sein; fehlender Elternteil bzw. Zyklus werden vor dem Schreiben als <code>TrackNotFound</code> bzw. <code>FolderCycle</code> abgewiesen. Der GUI-Einstieg ist noch nicht umgesetzt (der Pfad wird nach T-FIX-2005609 ergänzt).</p>
 <h2>Zuordnung der Hilfethemen</h2>
 <table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfethemen-Anker in der Anwendung</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Spurtypen / Spur-Header</td><td><code>tracks-types-header</code></td></tr><tr><td>Clips erstellen</td><td><code>clips-create</code></td></tr><tr><td>Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen</td><td><code>clips-move-resize</code></td></tr><tr><td>Zusammenführen und Bearbeiten mit Mehrfachauswahl</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>Clip-Parameter / Launch-Matrix</td><td><code>clips-launch-matrix</code></td></tr><tr><td>Spurübergreifendes Ziehen und Spurwechsel</td><td><code>clips-cross-track</code></td></tr><tr><td>Plugins und ARA: scannen, laden, binden</td><td><code>plugins-ara-panel</code></td></tr><tr><td>SFZ und Sample-Bibliothek</td><td><code>sfz-sample-library</code></td></tr></tbody></table>
 <p><strong>Was Sie danach können</strong> Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und wissen, wie das spurübergreifende Ziehen funktioniert.</p>
-<p><strong>Praktische Übung</strong> Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn mit Cmd/Ctrl+D, öffnen Sie „Bereich&quot; im linken Inspektor und klicken Sie in der Karte „Loop-Bereich&quot; auf „Erste Hälfte&quot; (0–7680 Ticks); der Loop ist aktiv und der Bereich wird angezeigt; teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; drücken Sie Tab für die Session-Ansicht und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.</p>
+<p><strong>Praktische Übung</strong> Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn mit Cmd/Ctrl+D, öffnen Sie „Bereich&quot; im linken Inspektor und klicken Sie in der Karte „Loop-Bereich&quot; auf „Erste Hälfte&quot; (0–7680 Ticks); der Loop ist aktiv und der Bereich wird angezeigt; teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; öffnen Sie die Session-Ansicht mit F5 (oder drücken Sie Tab, während der Canvas den Fokus hat) und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.</p>
+<h2>Weiterführende Literatur</h2>
+<ul><li><a href="https://sfzformat.com/opcodes/">https://sfzformat.com/opcodes/</a>——SFZ-Opcode-Referenz: Hier schlagen Sie die Bedeutung von Region-, Loop- und Filterparametern nach, wenn Sie ein eigenes Sample-Instrument schreiben.</li></ul>
 <nav class="manual-pager"><a href="ch02-projects.html">← Projekte</a><a href="ch04-piano-roll.html">Die Piano-Rolle →</a></nav>
 </main></div><script>
 (function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();

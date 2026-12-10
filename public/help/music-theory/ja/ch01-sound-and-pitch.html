@@ -23,11 +23,12 @@
 <ul><li>音名（C4、A4、F♯3 など）が与えられたとき、ピアノの鍵盤と Yeban のピアノロールの音高行でその位置を特定できる。</li><li>振動数公式を使って、音名・振動数・MIDI 番号の相互変換ができる。基準点 A4 = 440 Hz、中央 C = C4、MIDI 60 = C4 を知る。</li><li>オクターブ、半音、12 平均律がそれぞれ何を解決するのかを、音名・ solfège（唱名）・簡譜（番号譜）を混同せずに説明できる。</li></ul>
 <h3>音の四つの次元</h3>
 <p>私たちが「一つの音」として聴くものには、少なくとも四つの独立した次元がある。楽理は主に最初の二つを、録音とミキシングは主に最後の二つを扱う。</p>
-<dl><dt>音高（Pitch）</dt><dd><p>音がどれだけ高いか低いかを表す。基本振動数で決まり、振動数が高いほど音高が高い。単位はヘルツ（Hz）、1 秒あたりの振動回数。</p></dd><dt>時値（Duration）</dt><dd><p>音がどれだけ続くか。音の開始と終了で決まり、リズムと拍子の素材となる。</p></dd><dt>音量大（Loudness）</dt><dd><p>音がどれだけ大きく聴こえるか。振幅、スペクトル分布、モニタリング環境に関係する。Yeban では音量、ベロシティ、フェーダーに対応する。</p></dd><dt>音色（Timbre）</dt><dd><p>同じ音高・音量でもピアノとバイオリンが違って聴こえる理由。倍音の比率とエンベロープが異なるためである。</p></dd></dl>
+<dl><dt>音高（Pitch）</dt><dd><p>音がどれだけ高いか低いかを表す。基本振動数で決まり、振動数が高いほど音高が高い。単位はヘルツ（Hz）、1 秒あたりの振動回数。</p></dd><dt>時値（Duration）</dt><dd><p>音がどれだけ続くか。音の開始と終了で決まり、リズムと拍子の素材となる。</p></dd><dt>音量（Loudness）</dt><dd><p>音がどれだけ大きく聴こえるか。振幅、スペクトル分布、モニタリング環境に関係する。Yeban では音量、ベロシティ、フェーダーに対応する。</p></dd><dt>音色（Timbre）</dt><dd><p>同じ音高・音量でもピアノとバイオリンが違って聴こえる理由。倍音の比率とエンベロープが異なるためである。</p></dd></dl>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">440 Hz (A4)</span><span class="diagram-chip">220 Hz (A3)</span></div><figcaption>図 1-1。振動数が半分になると周期は二倍になる。220 Hz と 440 Hz は 1 オクターブ離れている。縦軸は正規化された振幅であり、音圧レベルではない。</figcaption></figure>
 <p>440 Hz の弦と 220 Hz の弦を同時に弾くと、「同じ音が高い方と低い方に鳴っている」のであって、無関係な二つの音には聴こえない。耳は 2:1 の振動数比を同じ音高クラスとしてまとめる。だから音名は繰り返される。</p>
 <h3>音名とピアノの鍵盤</h3>
 <p>ピアノの七つの白鍵が一つのグループをなし、順に C、D、E、F、G、A、B と呼ばれる。黒鍵は白鍵の間にあり、シャープ（♯）またはフラット（♭）の名前を取る。C♯ と D♭ は同じ鍵の二つの呼び名で、異名同音（エンハーモニック）の対である。</p>
+<p>Yeban のインターフェースでは、音名は混合表記です：C♯、E♭、F♯、A♭、B♭。C♯ と F♯ はシャープのままで、D♯、G♯、A♯ だけがそれぞれ E♭、A♭、B♭ と表示されます。</p>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">MIDI</span><span class="diagram-chip">白鍵：C D E F G A B</span><span class="diagram-chip">黒鍵：5 個、♯/♭ で名付ける</span><span class="diagram-chip">C4 = 中央 C（MIDI 60）</span><span class="diagram-chip">A4 = 440 Hz（MIDI 69）</span></div><figcaption>図 1-2。1 オクターブにわたる音名と MIDI 番号。Yeban のピアノロールはこの鍵盤と同じ C4 = 60 の規約を使う。</figcaption></figure>
 <p>隣り合う二つの鍵（黒鍵を含む）の間の距離が半音である。半音二つで全音になる。C から次の C までには八つの白鍵と十二の半音があり、これが 1 オクターブである。ピアノでは E と F の間、B と C の間に黒鍵がない。これらの対はすでに半音離れており、他の隣り合う白鍵は全音離れている。</p>
 <h3>科学音高記法と MIDI 番号</h3>
@@ -47,24 +48,26 @@
 <h3>音名・唱名・番号譜</h3>
 <p>一つの音高は四つの一般的な体系で呼ばれ、それぞれ用途が異なる。</p>
 <ul><li><strong>音名</strong>：C、D、E などは固定された名前で、調によって変わらない。Yeban のロールのラベル、MIDI ファイル、コードシンボルはこれを使う。</li><li><strong>唱名（solfège）</strong>：do、re、mi、fa、sol、la、si。固定ドでは C が常に do だが、 movable-do では主音が do となり、調が変わると音節が指す音高が変わる。</li><li><strong>番号譜（簡譜）</strong>：1〜7 で音階の度を表し、1 が主音である。「1 = C」は C が主音であることを意味する。旋律の速記には向くが、正確なコードの転回形には向かない。</li><li><strong>音級（scale degree）</strong>：ローマ数字 I、II、III やアラビア数字で音階内の位置を表す。和声機能を語る際の一般的な言語である。</li></ul>
-<p>初心者が最もよく混同するのは音名と唱名である。音名は絶対的、唱名は相対的である。C4 を見てまず思い浮かべるべきは「中央 C、MIDI 60、261.63 Hz」であって、自動的に「do」ではない。C を do と歌うのは、固定ドで C メジャーの場合だけである。</p>
+<p>初心者が最もよく混同するのは音名と唱名である。音名は絶対的、唱名は相対的である。C4 を見てまず思い浮かべるべきは「中央 C、MIDI 60、261.63 Hz」であって、自動的に「do」ではない。固定ドでは C はどの調でも do である。movable-do で C が do になるのは、主音が C のときだけである。</p>
 <h3>Yeban での操作手順</h3>
-<ol><li><code>P</code> または <code>F7</code> を押してピアノロールを開く。下部コンソールの最初のタブである。</li><li><p>縦軸は音高行からなる。既定の表示では 16 行（C4〜E♭5）が示され、左側には C の行だけにラベルが付く。上下にスクロールすると高い／低いオクターブへ移る。行の高さと音名は同じ音高マッピングから来るので、行が C4 に見えながら別の音が鳴る、といった第二の座標系は存在しない。</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">音高 ↑</span><span class="diagram-chip">時間 →</span></div><figcaption>図 1-3。Yeban のピアノロールの音高行。時間が横方向、音高が縦方向。ここでは C4〜B4 のみを示すが、既定の表示は 16 行（C4〜E♭5）である。</figcaption></figure></li><li>編曲エリアで MIDI クリップを選び、描画ツール（数字キー <code>2</code>）を選んで C4 の行をクリックすると C4 のノートが書ける。ドラッグすると長くできる。</li><li>ノートを選択した状態で <code>↑</code>/<code>↓</code> は半音、<code>Shift+↑</code>/<code>Shift+↓</code> は 1 オクターブ移調する。音名と振動数は式 (1) に従う。</li><li><code>Space</code> で再生する。A4 = 440 Hz の基準と比べると、C4 はその 9 半音下（60 対 69）にあるはずである。</li></ol>
+<ol><li><code>P</code> または <code>F7</code> を押してピアノロールを開く。下部コンソールの最初のタブである。</li><li><p>縦軸は音高行からなる。表示される行数は下部コンソールの高さによって決まり（最少 3 行）、最初の 16 行は C4〜E♭5 に対応し、左側には C の行だけにラベルが付く。上下にスクロールすると高い／低いオクターブへ移る。行の高さと音名は同じ音高マッピングから来るので、行が C4 に見えながら別の音が鳴る、といった第二の座標系は存在しない。</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">音高 ↑</span><span class="diagram-chip">時間 →</span></div><figcaption>図 1-3。Yeban のピアノロールの音高行。時間が横方向、音高が縦方向。ここでは C4〜B4 のみを示すが、最初の 16 行は C4〜E♭5 に対応する。</figcaption></figure></li><li>編曲エリアで MIDI クリップを選び、描画ツール（数字キー <code>2</code>）を選ぶ。まず C4 の行が表示されていることを確認する。表示されていない場合は、下部ドックを高くするか、スクロールするか、オクターブ- を使う。そのうえで C4 の行をクリックすると C4 のノートが書ける。ドラッグすると長くできる。</li><li>ノートを選択した状態で <code>↑</code>/<code>↓</code> は半音、<code>Shift+↑</code>/<code>Shift+↓</code> は 1 オクターブ移調する。音名と振動数は式 (1) に従う。</li><li><code>Space</code> で再生する。A4 = 440 Hz の基準と比べると、C4 はその 9 半音下（60 対 69）にあるはずである。</li></ol>
 <figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="ピアノロールの音高ラベルとピアノ鍵盤の対応" loading="lazy"><figcaption>ピアノロールの音高ラベルとピアノ鍵盤の対応</figcaption></figure>
 <p>ピアノロールの音高ラベルとピアノ鍵盤の対応</p>
-<p><strong>まだ利用できない機能：</strong>この巻では、Yeban が現在提供していないスペクトルアナライザーや自動音高検出には触れない。将来のバージョンで追加された場合は、存在しないボタンを示すのではなく、その機能へのリンクを張る。</p>
+<p><strong>本章では扱わない内容：</strong>音高校正については本章では詳しく扱わない。Yeban にはすでに「編集 <span class="math-inline">→</span> 音高校正 (OTCP)」と <code>yeban_correct_pitch</code> MCP ツールがある。スペクトル表示はまだ提供されていない。将来のバージョンで追加された場合は、存在しないボタンを示すのではなく、その機能へのリンクを張る。</p>
+<h3>実際の曲における音高と音域</h3>
+<ul><li><strong>Queen「Bohemian Rhapsody」</strong>：冒頭のバラードは、温かみのある中音域のピアノと歌声に留まり、オペラの場面ではファルセットの高音と深い合唱の低音へと一気に跳躍し、音域の広がりだけで劇的な対比を生み出している。</li><li><strong>Adele「Someone Like You」</strong>（A メジャー）：ピアノのアルペジオが低中音域の土台を支え、歌声はヴァースでは親密な中音域に留まり、コーラスでは上中音域へと上がり、音高の中心の移動だけで感情を高めている。</li><li><strong>Jay Chou「Sunny Day」（晴天）</strong>（G メジャー）：高音フレットのクリーンなアコースティックギターのハーモニクスが、すぐに明るいフックを作り、歌声は親しみやすい中音域で入ってくる。</li></ul>
 <h3>練習問題</h3>
 <aside class="note"><ol><li>MIDI 番号 60、64、67、69 の音名を答えよ。<br>
  <em>解答：</em>C4、E4、G4、A4。</li><li>A4 = 440 Hz として、A3 と C5 の振動数を求めよ。<br>
  <em>ヒント：</em>A3 は A4 の 1 オクターブ下なので振動数を半分にする。C5 は C4（約 261.63 Hz）の 1 オクターブ上である。<br>
  <em>解答：</em>A3 = 220 Hz、C5 <span class="math-inline">≈</span> 523.25 Hz。</li><li>C4 から G4 まで何半音あるか。<br>
  <em>解答：</em>7 半音。C–C♯–D–D♯–E–F–F♯–G。</li><li>なぜ E と F の間に黒鍵がないのか。<br>
- <em>解答：</em>自然音階で E–F はすでに半音だから。黒鍵は全音の内側の半音を埋めるためのものである。</li><li>Yeban で C4–D4–E4–G4–G4–F4–E4–D4 を書き、<code>Space</code> で再生し、最後の二音を <code>↑</code> で半音上げて変化を聴け。<br>
- <em>ヒント：</em>まず C4 の行に合わせ、描画ツールでセルを一つずつクリックする。ドラッグで音高を推測しないこと。</li></ol></aside>
+ <em>解答：</em>自然音階で E–F はすでに半音だから。黒鍵は全音の内側の半音を埋めるためのものである。</li><li>Yeban で C4–D4–E4–G4–G4–F4–E4–D4 を書き、<code>Space</code> で再生し、先に最後の二音を選択し、そのあと <code>↑</code> で半音上げて変化を聴け。<br>
+ <em>ヒント：</em>まず C4 の行が表示されていることを確認する。表示されていない場合は、下部ドックを高くするか、スクロールするか、オクターブ- を使う。そのうえで C4 の行に合わせ、描画ツールでセルを一つずつクリックする。ドラッグで音高を推測しないこと。</li></ol></aside>
 <h3>ヘルプトピック対応表</h3>
 <p>3pt</p>
-<table><thead><tr><th>節</th><th>アプリ内ヘルプアンカー</th><th>備考</th></tr></thead><tbody><tr><td>音の四つの次元</td><td><code>music-theory-sound-dimensions</code></td><td>概念</td></tr><tr><td>音名と鍵盤</td><td><code>music-theory-note-names-keyboard</code></td><td>図 1-2</td></tr><tr><td>オクターブと半音</td><td><code>music-theory-octave-semitone</code></td><td>図 1-2</td></tr><tr><td>科学音高と MIDI</td><td><code>music-theory-scientific-pitch-midi</code></td><td>式 (1)</td></tr><tr><td>平均律</td><td><code>music-theory-equal-temperament</code></td><td>表 1-1</td></tr><tr><td>音名・唱名・番号譜</td><td><code>music-theory-solfege-numbered-notation</code></td><td>概念</td></tr><tr><td>Yeban での操作</td><td><code>music-theory-piano-roll-pitch</code></td><td>手順</td></tr><tr><td>練習問題</td><td><code>music-theory-ch1-practice</code></td><td>上記解答</td></tr></tbody></table>
+<table><thead><tr><th>節</th><th>ヘルプアンカー</th><th>備考</th></tr></thead><tbody><tr><td>音の四つの次元</td><td><code>music-theory-sound-dimensions</code></td><td>概念</td></tr><tr><td>音名と鍵盤</td><td><code>music-theory-note-names-keyboard</code></td><td>図 1-2</td></tr><tr><td>オクターブと半音</td><td><code>music-theory-octave-semitone</code></td><td>図 1-2</td></tr><tr><td>科学音高と MIDI</td><td><code>music-theory-scientific-pitch-midi</code></td><td>式 (1)</td></tr><tr><td>平均律</td><td><code>music-theory-equal-temperament</code></td><td>表 1-1</td></tr><tr><td>音名・唱名・番号譜</td><td><code>music-theory-solfege-numbered-notation</code></td><td>概念</td></tr><tr><td>Yeban での操作</td><td><code>music-theory-piano-roll-pitch</code></td><td>手順</td></tr><tr><td>練習問題</td><td><code>music-theory-ch1-practice</code></td><td>上記解答</td></tr></tbody></table>
 <h3>参考文献</h3>
 <ul><li><strong>Open Music Theory, “Pitches.”</strong> <a href="https://openmusictheory.github.io/pitches.html">https://openmusictheory.github.io/pitches.html</a> — 音高、音高クラス、振動数、オクターブを区別し、本章の物理的な直感を補う。</li><li><strong>YouTube, “The Harmonic Series The Language of Sound.”</strong> <a href="https://www.youtube.com/watch?v=NBB47aLlj88">https://www.youtube.com/watch?v=NBB47aLlj88</a> — 一つの音の内部で倍音がどのように重なるかを示し、音高と音色を結びつける。</li></ul>
 <nav class="manual-pager"><span></span><a href="ch02-rhythm-and-meter.html">リズムと拍子 →</a></nav>

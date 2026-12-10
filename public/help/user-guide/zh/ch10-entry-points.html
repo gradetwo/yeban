@@ -18,20 +18,20 @@
 <option value="fr">Français</option></select></label></nav>
 <h1>终端与自动化入口</h1>
 <blockquote class="classquote"><p>天下同归而殊涂，一致而百虑。</p><cite>《周易·系辞下》</cite><p class="gloss">图形界面、终端与 MCP 是不同入口，通向的是同一个工程。</p></blockquote>
-<p>同一份工程可以从三个入口操作：桌面 GUI、终端 TUI、命令行 CLI，此外还有给
+<p>同一份工程可以从四个入口操作：桌面 GUI、终端 TUI、命令行 CLI，以及给
 AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所以做的是同一件事，
 只是交互方式不同。这一章各给一节，告诉你什么时候用哪个。</p>
 <h2>TUI</h2>
 <p>夜半提供一个终端用户界面（TUI）入口，源码在 <code>crates/yeban-tui</code>。它给没有
 图形桌面、或习惯在终端里工作的场景使用，不必开窗口；具体可用的面板与键位以
 该入口自身的帮助为准，本章不在此手抄一份可能过期的清单。</p>
-<p>启动时敲 <code>yeban-tui [工程文件.yeban]</code>（无参数打开演示工程）；<code>yeban-tui --help</code> 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。</p>
+<p>启动时敲 <code>yeban-tui [工程文件.yeban]</code>（无参数打开演示工程）；<code>yeban-tui --write-demo &lt;路径&gt;</code> 把内置演示工程写成 <code>.yeban</code> 文件后退出；<code>yeban-tui --help</code> 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。</p>
 <table><caption>四种入口各适合什么</caption><thead><tr><th>入口</th><th>适合的场景</th></tr></thead><tbody><tr><td>桌面 GUI</td><td>日常编曲、写音符、混音、看界面</td></tr><tr><td>TUI</td><td>终端环境、无图形桌面、远程终端</td></tr><tr><td>CLI</td><td>批处理、脚本、导出、CI</td></tr><tr><td>MCP</td><td>AI agent 通过工具调用编辑与查询</td></tr></tbody></table>
 <h2>CLI</h2>
 <h3>先看帮助</h3>
 <p>完整的开关与退出码以 <code>yeban-app --help</code> 为准；文档只是导览，不替代帮助
 输出。几个常用入口：</p>
-<dl><dt><code>--open &lt;路径&gt;</code></dt><dd><p>直接打开指定工程（GUI 或批处理都可接）。</p></dd><dt><code>--export-wav</code></dt><dd><p>导出整轨 WAV，可配 <code>--loudness-target</code> 与 <code>--true-peak-ceiling</code> 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 <code>bound=TruePeakCeiling</code>——绝不静默降级。</p></dd><dt><code>--export-stems &lt;目录&gt;</code></dt><dd><p>用与 MCP 同一份后端导出分轨；可配选轨开关只导点名的轨。</p></dd><dt><code>--apply-ops</code></dt><dd><p>把一份编辑操作文件当作一个批次提交。</p></dd><dt><code>--export-song-overview</code></dt><dd><p>导出整曲概览（实现列序：情绪张力、疏密、频段，另附异常摘要）。</p></dd><dt><code>--print-shortcuts</code></dt><dd><p>打印快捷键策略表（与 GUI「帮助 → 快捷键速查」同为一份快捷键策略表的判定结果）。</p></dd><dt><code>--headless</code></dt><dd><p>无显示器机器上运行。</p></dd></dl>
+<dl><dt><code>--open &lt;路径&gt;</code></dt><dd><p>直接打开指定工程（GUI 或批处理都可接）。</p></dd><dt><code>--export-wav</code></dt><dd><p>导出整轨 WAV，可配 <code>--loudness-target</code> 与 <code>--true-peak-ceiling</code> 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 <code>bound=TruePeakCeiling</code>——绝不静默降级。</p></dd><dt><code>--export-stems &lt;目录&gt;</code></dt><dd><p>用与 MCP 同一份后端导出分轨；可配选轨开关（<code>--stems-track-ids</code>）只导按 ULID 列出的轨。</p></dd><dt><code>--apply-ops</code></dt><dd><p>把一份编辑操作文件当作一个批次提交。</p></dd><dt><code>--export-song-overview</code></dt><dd><p>导出整曲概览（JSON 字段顺序：情绪张力、疏密、频段，另附异常摘要）。</p></dd><dt><code>--print-shortcuts</code></dt><dd><p>打印快捷键策略表（与 GUI「帮助 <span class="math-inline">→</span> 快捷键速查」同为一份快捷键策略表的判定结果）。</p></dd><dt><code>--headless</code></dt><dd><p>无显示器机器上运行。</p></dd></dl>
 <h3>feature 门控要知道</h3>
 <p>有些开关由编译 feature 门控。缺省构建里与 MCP 相关的 <code>in-process-mcp</code>
 默认开，但「编译进来」不等于「正在监听」：运行时还需要 <code>--enable-mcp-http</code>
@@ -44,7 +44,7 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 <p>MCP 有两形态，共用同一份 <code>TOOLS</code> 注册表与同一个领域实现：</p>
 <dl><dt>形态 A（库形态）</dt><dd><p>由 <code>yeban-app</code> 进程内托管，AI agent 在正在运行的 DAW 上工作；传输为环回 HTTP（<strong>仅</strong> <code>127.0.0.1</code>）。</p></dd><dt>形态 B（二进制形态）</dt><dd><p>独立 <code>yeban-mcp</code> 二进制走 stdio 批处理，无 GUI 环境也能用。</p></dd></dl>
 <p>网络监听只绑环回地址，不绑 <code>0.0.0.0</code>——这是安全红线。<code>yeban-mcp</code> 自身的 <code>mcp-http</code> 绝不进它的默认 feature：要开必须先用 <code>--features mcp-http</code> 显式构建，运行时再给 <code>--enable-mcp-http</code> 开关——二进制自带这个开关；形态 A 由 <code>yeban-app</code> 挂载时同样受宿主开关控制。</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch10-mcp-modes"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>MCP 两形态示意：GUI 进程内挂载走环回 HTTP，独立二进制走 stdio</figcaption><p class="fig-reason">暂无实机截图：产品界面内当前无独立的 MCP 模式切换面板（SCREENSHOT-STATUS.md 登记为 blocked）。</p></figure>
+<figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载" loading="lazy"><figcaption>MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">同一份 TOOLS 注册表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 A：app 内挂载</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 B：独立二进制</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">环回 HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio 批处理</span></div><figcaption>MCP 两形态共用一份注册表；网络监听只绑环回地址</figcaption></figure>
 <h3>工具数量别信文档里的手抄值</h3>
 <p>工具数以 crates/yeban-mcp/src/tools.rs 的三个常量与

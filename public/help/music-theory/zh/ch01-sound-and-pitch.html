@@ -27,6 +27,7 @@
 <p>把 440 Hz 的弦和 220 Hz 的弦同时拨响，你会听到“同一个音，只是高低不同”，而不是两个毫不相干的音——这就是八度关系。人耳把频率成 2:1 的两个音归为同一“音级”，所以音名会循环。</p>
 <h2>音名与钢琴键盘</h2>
 <p>钢琴上七个白键为一组，音名依次是 C、D、E、F、G、A、B；黑键夹在白键之间，用升号（♯）或降号（♭）表示，例如 C♯（读“升 C”）与 D♭（读“降 D”）是同一个键的两个名字，称为等音（enharmonic）。</p>
+<p>夜半界面音名采用混合拼写：C♯、E♭、F♯、A♭、B♭——C♯ 与 F♯ 仍用升号，只有 D♯、G♯、A♯ 分别显示为 E♭、A♭、B♭。</p>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">MIDI</span><span class="diagram-chip">白键：C D E F G A B</span><span class="diagram-chip">黑键：五个，按升/降号命名</span><span class="diagram-chip">C4 = 中央 C（MIDI 60）</span><span class="diagram-chip">A4 = 440 Hz（MIDI 69）</span></div><figcaption>图 1-2：一个八度内的音名与 MIDI 编号。夜半钢琴卷帘沿用“C4=60”的口径，和这张键盘图一致。</figcaption></figure>
 <p>相邻两个键（含黑键）之间的距离叫半音（semitone）；两个半音等于一个全音（whole tone）。从 C 到下一组 C 有八个白键、十二个半音，构成一个八度（octave）。在钢琴上，E–F 与 B–C 之间没有黑键，所以它们天然只隔一个半音；其余相邻白键之间隔一个全音。</p>
 <h2>科学音高记法与 MIDI 编号</h2>
@@ -46,12 +47,12 @@
 <h2>音名、唱名与简谱</h2>
 <p>同一个音高有四套常见“叫法”，用途不同：</p>
 <ul><li><strong>音名</strong>：C、D、E……是音的固定名字，不随调改变。夜半卷帘左侧的音名、MIDI 文件、和弦标记都用它。</li><li><strong>唱名</strong>：do、re、mi、fa、sol、la、si。固定唱名法（fixed-do）里 C 永远唱 do；首调唱名法（movable-do）里主音唱 do，调一变，唱名对应的音高就变。</li><li><strong>简谱</strong>：用 1–7 表示 scale degrees（音级），1 代表主音；1=C 表示 C 是主音。它适合快速记旋律，但不适合精确描述和弦转位。</li><li><strong>音级</strong>：罗马数字 I、II、III……或阿拉伯数字，表示音阶中的第几级，讨论和声功能时最常用。</li></ul>
-<p>初学阶段最容易混的是“音名”和“唱名”：音名是绝对的，唱名是相对的。看到 C4，应该先想到“中央 C、MIDI 60、261.63 Hz”，而不是条件反射地唱 do——只有在 C 调、且使用固定唱名时，C 才唱 do。</p>
+<p>初学阶段最容易混的是“音名”和“唱名”：音名是绝对的，唱名是相对的。看到 C4，应该先想到“中央 C、MIDI 60、261.63 Hz”，而不是条件反射地唱 do——使用固定唱名时，C 在任何调里都唱 do；只有使用首调唱名、且主音为 C 时，C 才唱 do。</p>
 <h2>在夜半里怎么做</h2>
-<ol><li>按 <code>P</code> 或 <code>F7</code> 打开钢琴卷帘；它在底部控制台的第一个页签。</li><li><p>卷帘纵轴是音高行，默认显示 16 行（C4–E♭5），左侧只标 C 音锚点；向上/向下滚动可以看到更高或更低的八度。行高与音名由同一套音高映射投影，不存在“看着是 C4、实际响的是别的音”的第二套坐标。</p>
-<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">音高 ↑</span><span class="diagram-chip">时间 →</span></div><figcaption>图 1-3：夜半钢琴卷帘的音高行示意。格子横轴是时间，纵轴是音高；这里只画出 C4–B4 七行，实际默认视图是 16 行（C4–E♭5）。</figcaption></figure></li><li>先在编曲区选中一个 MIDI 片段，再选绘制工具（数字键 <code>2</code>），在 C4 行点一下，就写入一个 C4 音符；按住拖动可以拉长时值。</li><li>选中音符后，<code>↑</code>/<code>↓</code> 按半音移调，<code>Shift+↑</code>/<code>Shift+↓</code> 按整个八度移调；移调后音名会跟着变，频率也按式 (1) 改变。</li><li>按 <code>Space</code> 播放。用 A4=440 Hz 的参考音对照，确认你写的 C4 与它相差 9 个半音（60 与 69 的差）。</li></ol>
+<ol><li>按 <code>P</code> 或 <code>F7</code> 打开钢琴卷帘；它在底部控制台的第一个页签。</li><li><p>卷帘纵轴是音高行，可见行数随下坞高度动态计算（最少 3 行），前 16 行映射 C4–E♭5，左侧只标 C 音锚点；向上/向下滚动可以看到更高或更低的八度。行高与音名由同一套音高映射投影，不存在“看着是 C4、实际响的是别的音”的第二套坐标。</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">音高 ↑</span><span class="diagram-chip">时间 →</span></div><figcaption>图 1-3：夜半钢琴卷帘的音高行示意。格子横轴是时间，纵轴是音高；这里只画出 C4–B4 七行，前 16 行映射 C4–E♭5。</figcaption></figure></li><li>先在编曲区选中一个 MIDI 片段，再选绘制工具（数字键 <code>2</code>）。先确认 C4 行可见；若不可见，拉高下坞或滚动/用 八-。然后在 C4 行点一下，就写入一个 C4 音符；按住拖动可以拉长时值。</li><li>选中音符后，<code>↑</code>/<code>↓</code> 按半音移调，<code>Shift+↑</code>/<code>Shift+↓</code> 按整个八度移调；移调后音名会跟着变，频率也按式 (1) 改变。</li><li>按 <code>Space</code> 播放。用 A4=440 Hz 的参考音对照，确认你写的 C4 与它相差 9 个半音（60 与 69 的差）。</li></ol>
 <figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="钢琴卷帘音高标签与钢琴键盘对照" loading="lazy"><figcaption>钢琴卷帘音高标签与钢琴键盘对照</figcaption></figure>
-<p><strong>尚未提供的部分：</strong>本册不写“频谱分析仪”“自动音高检测”之类夜半当前没有的功能；若后续版本加入，会在此节补链接，而不是先画一个不存在的按钮。</p>
+<p><strong>本章不展开的部分：</strong>音高校正不在本章展开——夜半已有入口，见“编辑 <span class="math-inline">→</span> 音高校正 (OTCP)”与 <code>yeban_correct_pitch</code> MCP 工具。频谱显示仍未提供；若后续版本加入，会在此节补链接，而不是先画一个不存在的按钮。</p>
 <h2>名曲里的音高与音域感受</h2>
 <ul><li><strong>Queen《Bohemian Rhapsody》</strong>：主歌钢琴与人声落在温暖的中音区，歌剧段迅速拉高到假声高音再跌入低沉合唱，用音域跨度直接制造戏剧反差，而不是靠加更多乐器。</li><li><strong>Adele《Someone Like You》</strong>（A 大调）：钢琴分解和弦守在中低音区，人声在主歌克制低吟、副歌跨入中高音区爆发，同一把嗓音只靠音高重心上移就完成了情绪抬升。</li><li><strong>周杰伦《晴天》</strong>（G 大调）：前奏原声吉他用干净的泛音与高把位分解建立清亮记忆点，人声随后进入贴耳的中音区，让听众立刻听出校园叙事的亲近感。</li></ul>
 <h2>练习</h2>
@@ -60,8 +61,8 @@
  <em>提示：</em>A3 比 A4 低一个八度，频率减半；C5 比 C4 高一个八度，C4 约 261.63 Hz。<br>
  <em>答案：</em>A3=220 Hz；C5≈523.25 Hz。</li><li>C4 到 G4 是多少个半音？<br>
  <em>答案：</em>7 个半音（C–C♯–D–D♯–E–F–F♯–G）。</li><li>为什么 E–F 之间没有黑键？<br>
- <em>答案：</em>自然音阶中 E–F 本身就是半音关系；黑键只填补全音之间的半音。</li><li>在夜半里写 C4–D4–E4–G4–G4–F4–E4–D4，用 <code>Space</code> 播放，再把最后两个音用 <code>↑</code> 各升一个半音听变化。<br>
- <em>提示：</em>先对准 C4 行，再用绘制工具逐格点；不要用鼠标拖着猜音高。</li></ol></aside>
+ <em>答案：</em>自然音阶中 E–F 本身就是半音关系；黑键只填补全音之间的半音。</li><li>在夜半里写 C4–D4–E4–G4–G4–F4–E4–D4，用 <code>Space</code> 播放，先选中最后两个音，再用 <code>↑</code> 各升一个半音听变化。<br>
+ <em>提示：</em>先确认 C4 行可见；若不可见，拉高下坞或滚动/用 八-。再对准 C4 行，用绘制工具逐格点；不要用鼠标拖着猜音高。</li></ol></aside>
 <h2>帮助主题映射</h2>
 <p>3pt</p>
 <table><thead><tr><th>本章小节</th><th>帮助锚点</th><th>备注</th></tr></thead><tbody><tr><td>声音的四个维度</td><td><code>music-theory-sound-dimensions</code></td><td>概念</td></tr><tr><td>音名与钢琴键盘</td><td><code>music-theory-note-names-keyboard</code></td><td>图 1-2</td></tr><tr><td>八度与半音</td><td><code>music-theory-octave-semitone</code></td><td>图 1-2</td></tr><tr><td>科学音高记法与 MIDI</td><td><code>music-theory-scientific-pitch-midi</code></td><td>式 (1)</td></tr><tr><td>十二平均律</td><td><code>music-theory-equal-temperament</code></td><td>表 1-1</td></tr><tr><td>音名、唱名与简谱</td><td><code>music-theory-solfege-numbered-notation</code></td><td>概念</td></tr><tr><td>在夜半里怎么做</td><td><code>music-theory-piano-roll-pitch</code></td><td>操作</td></tr><tr><td>练习</td><td><code>music-theory-ch1-practice</code></td><td>答案在章末</td></tr></tbody></table>

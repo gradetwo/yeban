@@ -30,7 +30,7 @@ the panel is open) to confirm a signal is coming in. Then arm the target track w
 the Arm button (the button shows R while armed; R itself is the record key, not an Arm shortcut) in its track header. Finally press the record button () in the
 transport bar to start recording, and press it again to stop. There is currently no input-monitoring switch: Arm only changes the armed state and does not enable monitoring; the input level is just a level-meter reading, not monitoring. The recording path uses
 the project&#x27;s sample rate (48 kHz by default). Transport keys are recording-aware:
-stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File → Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.</p>
+stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File <span class="math-inline">→</span> Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.</p>
 <figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="The Settings → Audio dialog with input-device selection and a live input-level meter (there is no Arm switch; Arm lives in the track header)" loading="lazy"><figcaption>The Settings <span class="math-inline">→</span> Audio dialog with input-device selection and a live input-level meter (there is no Arm switch; Arm lives in the track header)</figcaption></figure>
 <h3>Reading the input level meter</h3>
 <p>The audition meter refreshes every 50 ms, and each reading is the sample peak over at
@@ -43,8 +43,8 @@ judge clipping from the clipped-sample count and suggested trim in the export re
 There is no input-gain control on the recording panel or in Settings <span class="math-inline">→</span> Audio...;
 adjust gain at the channel strip&#x27;s input gain (the first stage of the insert chain).</p>
 <p><strong>About input monitoring: the engine has a path, and the monitor bar has a switch</strong> 
-The engine does contain an input-monitor path: the tap pushes frames only when “monitor on + armed + device present”, mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under <code>monitor_bypass</code> — so monitored sound <strong>never reaches the export</strong>. The switch on the input monitor bar is wired up: <code>wire_input_monitor</code> (<code>host.rs:6844</code>) writes <code>EngineHost::set_input_monitor_enabled</code> in the same beat (<code>host.rs:6875</code>), and armed is derived from the armed tracks (<code>host.rs:6810</code>); the switch defaults to off. Turning it on only opens the resident probe and its level meter — it is not the same as hearing the input; whether sound is actually heard from the engine input bus is the engine side&#x27;s job (T-FIX-2005372). To confirm the input carries a signal, watch the monitor bar&#x27;s resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings <span class="math-inline">→</span> Audio: it <strong>meters only, it does not sound</strong>, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).</p>
-<p>When the Settings → Audio... panel opens, the app opens a temporary input test
+The engine does contain an input-monitor path: the tap pushes frames only when “monitor on + armed + device present”, mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under <code>monitor_bypass</code> — so monitored sound <strong>never reaches the export</strong>. The switch on the input monitor bar is wired up: <code>wire_input_monitor</code> (<code>host.rs:7217</code>) writes <code>EngineHost::set_input_monitor_enabled</code> in the same beat (<code>host.rs:7248</code>), and armed is derived from the armed tracks (<code>host.rs:7080</code>); the switch defaults to off. Turning it on only opens the resident probe and its level meter — it is not the same as hearing the input; whether sound is actually heard from the engine input bus is the engine side&#x27;s job. To confirm the input carries a signal, watch the monitor bar&#x27;s resident level meter (it keeps running even with the panel closed), or use the input level meter in Settings <span class="math-inline">→</span> Audio: it <strong>meters only, it does not sound</strong>, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).</p>
+<p>When the Settings <span class="math-inline">→</span> Audio... panel opens, the app opens a temporary input test
 stream for the selected input, and the readout first shows “Input test running
 · -∞ dBFS”: -∞ means no peak has been read yet, not that there is no signal;
 the numeric readout appears once the first peak is read. If the input cannot
@@ -69,12 +69,11 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.</
 <code>IN</code> records the current playhead as the punch-in point, <code>OUT</code> records it
 as the punch-out point; Clear removes both markers at once (it only appears once a
 marker is set). The markers are part of the project&#x27;s transport configuration and are
-saved with the project.</p>
+saved with the project. The loop range (transport cycle) is different from the punch range: it is UI state, lost when the project closes, and is not saved with the project; the difference between clip loop and transport cycle is explained in Chapter 3, the “Clip Loop” section.</p>
 <p>Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
 later than IN. IN alone does not define a replacement interval — landing does no
 interval trimming or old-clip replacement and recording does not stop by itself. OUT
-cannot be set before IN, and IN must be earlier than an existing OUT; a rejected press
-is explained in the status bar and an error toast.</p>
+cannot be set before IN. Two-way constraints: <strong>R1</strong> — when setting OUT, OUT must be later than an existing IN, otherwise the press is refused; <strong>R2</strong> — when setting IN, IN must be earlier than an existing OUT, otherwise the press is refused. A rejected press is explained in the status bar and an error toast.</p>
 <p>Markers cannot be changed while recording: once the record button is pressed, IN, OUT
 and Clear are all refused. At record start, audio before punch-in is not captured; when
 punch-out is reached the pass finishes by itself; at landing the take is trimmed to
@@ -111,7 +110,7 @@ can refresh and select a physical MIDI input port. Selecting a port connects imm
 the device name is remembered and restored on the next launch. Disable MIDI Input
 disconnects it. While connected, events are sent to the engine as they arrive and can be
 heard directly. The MIDI Input (Hardware) button in the module rail performs a separate
-3-second capture and writes the paired notes to the first non-master track.</p>
+3-second capture and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.</p>
 <p>Platform backends: physical MIDI input is provided by the <code>midir</code> library. On
 Windows it uses midir&#x27;s default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
 device must be visible to the operating system before it can appear in the port list.</p>
@@ -128,6 +127,9 @@ Imported Audio on Current Audio Track puts it on the current audio track&#x27;s 
 The landing point follows the playhead and the selected track, so check both before
 placing to avoid putting material on the wrong track or at the wrong position.</p>
 <h3>Trim and fade</h3>
+<p>Once placed, dragging a clip&#x27;s left or right edge changes its time span: trimming
+leading silence or trailing excess is the most common audio cleanup. A fade-in brings
+the head up from silence; a fade-out lets the tail die away; an automatic crossfade across the overlap of two adjacent clips removes an abrupt seam only when at least one placement on the same track already has an explicit fade-in or fade-out; otherwise the overlap is summed hard.</p>
 <h3>What a fade actually is</h3>
 <p>A fade is not a gain-envelope curve you can freely draw: each audio clip has exactly two
 windows, fade-in and fade-out, whose lengths come from the fade-in/fade-out durations in
@@ -135,17 +137,13 @@ ticks; the curve is fixed to equal power, and the interface offers no control to
 it. When the windows of two adjacent clips overlap, the renderer completes the crossfade
 on the same equal-power curve. A fade changes only playback gain and never touches the
 original bytes in the asset pool.</p>
-<p>Once placed, dragging a clip&#x27;s left or right edge changes its time span: trimming
-leading silence or trailing excess is the most common audio cleanup. A fade-in brings
-the head up from silence; a fade-out lets the tail die away; an automatic crossfade across the overlap of two adjacent clips removes an abrupt seam only when at least one placement on the same track already has an explicit fade-in or fade-out; otherwise the overlap is summed hard.</p>
 <p>Fade entry points are fixed: each audio clip has an 8 px handle at its left and right end, above the trim edge. A click without dragging sets that side to exactly 24 ticks (a new absolute value, not an increment; clicking again when it is already 24 does nothing); a horizontal drag changes it continuously by pixels and commits once on release. The value stops at the cap (one side <span class="math-inline">≤</span> clip duration; fade-in + fade-out <span class="math-inline">≤</span> duration).</p>
 <p>Right-click the clip and choose Fade In 1 Beat / Fade Out 1 Beat / Fade In 1 Bar / Fade Out 1 Bar; each sets that side from the current meter and keeps the other side, while Remove Fades clears both. Fades apply to audio clips only; a MIDI clip is refused explicitly, not given a fake switch.</p>
-<p>Fades are edited on audio clips: an 8 px handle sits near the top corner of each clip&#x27;s left and right edge. A single click sets that side to 24 ticks (an absolute value, not an increment); dragging adjusts it continuously.</p>
-<p>Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (a quarter note at 480 PPQ, <code>CLIP_FADE_STEP_TICKS</code>), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.</p>
-<p>The UI draws only the handle itself: there is no separate fade curve and no fade-length readout — what the clip shows is the handle, the waveform peak bars and the 0 dB reference line. Confirm that a fade took effect by listening and by the values in the inspector on the right. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.</p>
+<p>Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (1/8 of a beat at 960 PPQ, <code>CLIP_FADE_STEP_TICKS</code>), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.</p>
+<p>Besides the handle, the UI shades the fade-in/fade-out range: the shaded width follows the fade length at the current zoom, and follows the preview value while dragging; there is still no separate fade curve. What the clip shows is the handle, the shaded fade range, the waveform peak bars and the 0 dB reference line. Confirm that a fade took effect by listening and by the values in the inspector on the right. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.</p>
 <p>Crossfades use a fixed equal-power curve: fade-in rises as <span class="math-inline">√(t)</span>, fade-out falls as <span class="math-inline">√(1-t)</span>, so the two sources&#x27; powers always sum to 1 across the overlap; this is not a linear fade, and the midpoint does not dip in level.</p>
 <p>Fades change only the gain envelope, never the original bytes in the asset pool.</p>
-<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="An audio clip with draggable left/right edges and fade handles labelled" loading="lazy"><figcaption>An audio clip with draggable left/right edges and fade handles labelled</figcaption></figure>
+<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="An audio clip (draggable left/right edges and fade handles are explained in the text)" loading="lazy"><figcaption>An audio clip (draggable left/right edges and fade handles are explained in the text)</figcaption></figure>
 <h3>Don&#x27;t be misled by a &quot;complete&quot; message</h3>
 <p>Stem export measures what was actually rendered and skipped. If every audio clip in a
 stem was skipped, the receipt should give the clip-skip count and downgrade the
@@ -158,7 +156,7 @@ file and the sounds it uses travel with the container, so opening it on another
 machine does not turn it silent.</p>
 <figure class="manual-fig"><img src="figures/ch05-asset-pool.png" alt="The asset pool panel listing a project&amp;#x27;s audio assets and content hashes" loading="lazy"><figcaption>The asset pool panel listing a project&#x27;s audio assets and content hashes</figcaption></figure>
 <h2>Help Topic Mapping</h2>
-<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (in-app chapter or external theme)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Start recording / input monitoring</td><td><code>03-tracks-clips</code></td></tr><tr><td>Where recordings land</td><td><code>record-landing</code></td></tr><tr><td>Import and place</td><td><code>audio-import-place</code></td></tr><tr><td>Trim and fade</td><td><code>audio-trim-fade</code></td></tr><tr><td>Don&#x27;t be misled by “complete”</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Asset pool and audio assets</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<table><caption>Sections of this chapter <span class="math-inline">→</span> help topics (in-app chapter or external theme)</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>Start recording / input monitoring</td><td><code>record-panel-input</code></td></tr><tr><td>Where recordings land</td><td><code>record-landing</code></td></tr><tr><td>Import and place</td><td><code>audio-import-place</code></td></tr><tr><td>Trim and fade</td><td><code>audio-trim-fade</code></td></tr><tr><td>Don&#x27;t be misled by “complete”</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Asset pool and audio assets</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
 <p><strong>What you will be able to do</strong> Record and land a clip on the intended track, import and trim audio, add fades, and verify an export against the receipt.</p>
 <aside class="note"><p>Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings <span class="math-inline">→</span> Audio..., arm the track with its Arm button (showing R while armed), then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.</p></aside>
 <h2>Further Reading</h2>

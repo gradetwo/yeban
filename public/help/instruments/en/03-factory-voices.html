@@ -31,7 +31,7 @@ left library and the arrangement; use the preset ID and engine name as the sourc
 of truth.</p>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
 <p>None of the six contains an adjustable ADSR, LFO, modulation matrix, or
-separate envelope stages. There are only nine parameters:</p>
+separate envelope stages. There are only nine editable preset parameters:</p>
 <ul><li>Filter: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Two oscillator branches: <code>osc1_wave</code>, <code>osc2_wave</code>,
  <code>osc1_level</code>, <code>osc1_detune_cents</code>,
  <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
@@ -111,10 +111,12 @@ one preset to cover the whole bass design.</p>
 <h2>Preset selection and saving boundaries</h2>
 <p>The six factory presets are parameter combinations of the built-in synth, not
 instrument presets in the user library. A built-in synth track has no portable
-instrument identity and cannot be saved as an instrument preset through “Save
-current track as preset”. To keep a whole-track setup, use a track snapshot or
-“Save as Template”. Chapter 1 covered this boundary; this chapter does not repeat
-it in detail.</p>
+instrument identity and cannot be saved as an Instrument preset. “Save
+current track as preset” still works on such a track: the button picks the
+scope from the track&#x27;s actual content, so the track (with its device chain) is
+saved as a Track snapshot. “Save as Template” is the other way to keep a
+whole-track setup. Chapter 1 covered this boundary; this chapter does not
+repeat it in detail.</p>
 <h2>Help-topic mapping for this chapter</h2>
 <table><caption>Help-topic mapping for Chapter 3</caption><thead><tr><th>Section</th><th>Help anchor</th></tr></thead><tbody><tr><td>The common base of the six presets</td><td><code>voice-common-base</code></td></tr><tr><td>Parameter tables for the six presets</td><td><code>voice-parameter-tables</code></td></tr><tr><td>Hollow Lead</td><td><code>voice-hollow-lead</code></td></tr><tr><td>Warm Organ</td><td><code>voice-warm-organ</code></td></tr><tr><td>Choir Pad</td><td><code>voice-choir-pad</code></td></tr><tr><td>FM Bell</td><td><code>voice-fm-bell</code></td></tr><tr><td>Glass Pluck</td><td><code>voice-glass-pluck</code></td></tr><tr><td>Sub Bass</td><td><code>voice-sub-bass</code></td></tr><tr><td>Preset selection and saving boundaries</td><td><code>voice-preset-boundary</code></td></tr></tbody></table>
 <h2>Further Reading</h2>

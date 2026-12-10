@@ -30,7 +30,7 @@ gauche de la bibliothèque et l&#x27;arrangement; utiliser l&#x27;ID prédéfini
 de vérité.</p>
 <figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
 <p>Aucun des six ne contient de matrice de modulation, de DAM, de DAM ou de DAM réglable.
-les étapes séparées de l&#x27;enveloppe. Il n&#x27;y a que neuf paramètres :</p>
+les étapes séparées de l&#x27;enveloppe. Il n&#x27;y a que neuf paramètres de préréglage modifiables :</p>
 <ul><li>Filtre  : <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Deux branches oscillatrices: <code>osc1_wave</code>, <code>osc2_wave</code>,
  <code>osc1_level</code>, <code>osc1_detune_cents</code>,
  <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
@@ -109,10 +109,12 @@ lignes de basse complexes, résoudre dans l&#x27;arrangement MIDI et effets plut
 un préréglage pour couvrir la conception de la basse entière.</p>
 <h2>Choix et limites de sauvegarde des préréglages</h2>
 <p>Les six préréglages d&#x27;usine sont des combinaisons de paramètres du synthé intégré, non
-préréglages d&#x27;instruments dans la bibliothèque utilisateur. Une piste de synthé intégrée n&#x27;a pas de portable
-identité de l&#x27;instrument et ne peut pas être sauvegardé comme un instrument prédéfini par “Save
-La piste actuelle est preset”. Pour conserver une configuration de piste entière, utilisez un instantané de piste ou
-« Enregistrer comme modèle ». Le chapitre 1 couvrait cette limite; ce chapitre ne se répète pas
+préréglages d&#x27;instruments dans la bibliothèque utilisateur. Une piste de synthé intégrée n&#x27;a pas d&#x27;identité
+d&#x27;instrument portable et ne peut pas être sauvegardée comme un préréglage d&#x27;instrument. « Enregistrer
+la piste actuelle comme préréglage » fonctionne quand même sur une telle piste : le bouton choisit la
+portée selon le contenu réel de la piste, donc la piste (avec sa chaîne d&#x27;effets) est sauvegardée
+comme un instantané de piste. « Enregistrer comme modèle » est l&#x27;autre moyen de conserver une
+configuration de piste entière. Le chapitre 1 couvrait cette limite; ce chapitre ne se répète pas
 - En détail.</p>
 <h2>Mappage topique d&#x27;aide pour ce chapitre</h2>
 <table><caption>Help-topic mapping for Chapter 3</caption><thead><tr><th>Section</th><th>In-app help anchor</th></tr></thead><tbody><tr><td>The common base of the six presets</td><td><code>voice-common-base</code></td></tr><tr><td>Parameter tables for the six presets</td><td><code>voice-parameter-tables</code></td></tr><tr><td>Hollow Lead</td><td><code>voice-hollow-lead</code></td></tr><tr><td>Warm Organ</td><td><code>voice-warm-organ</code></td></tr><tr><td>Choir Pad</td><td><code>voice-choir-pad</code></td></tr><tr><td>FM Bell</td><td><code>voice-fm-bell</code></td></tr><tr><td>Glass Pluck</td><td><code>voice-glass-pluck</code></td></tr><tr><td>Sub Bass</td><td><code>voice-sub-bass</code></td></tr><tr><td>Preset selection and saving boundaries</td><td><code>voice-preset-boundary</code></td></tr></tbody></table>
