@@ -39,7 +39,7 @@ dB，所以接近满刻度时看起来变化很小。</p>
 请看导出报告里的削波样本数与建议减量。录音面板和「设置 <span class="math-inline">→</span> 音频...」里都没有
 输入增益控件，增益要到通道条的输入增益（插入链最前一格）里调。</p>
 <p><strong>关于输入监听：引擎有通路，监听条上有开关</strong> 
-引擎里确实有一条输入监听通路：抽头只在「监听开 + 已武装 + 未丢设备」时推帧，混入监听级（受 DIM / MONO / SIDE 与总线 trim 影响），离线渲染走 <code>monitor_bypass</code> 整段跳过，所以监听的声<strong>不会进导出</strong>。输入监听条上的开关已经接线：<code>wire_input_monitor</code>（<code>host/tracks_mixer.rs:5719</code>）在同一拍写 <code>EngineHost::set_input_monitor_enabled</code>（<code>engine_host.rs:3849</code>），armed 由已武装轨派生（<code>host/tracks_mixer.rs:5501</code>）；开关默认关闭。开关打开只打开常驻探针与电平——不等于「已听到」，输入声是不是真的从引擎输入总线听到，是引擎侧（T-FIX-2005372）的事。想确认输入有没有信号，可以看监听条常驻电平（面板关着也继续），也可以用「设置 <span class="math-inline">→</span> 音频...」面板里的输入电平表：它<strong>只计量、不发声</strong>，而且只在面板打开期间存在（面板关掉就没有后台监听，临时输入流随之拆除）。</p>
+引擎里确实有一条输入监听通路：抽头只在「监听开 + 已武装 + 未丢设备」时推帧，混入监听级（受 DIM / MONO / SIDE 与总线 trim 影响），离线渲染走 <code>monitor_bypass</code> 整段跳过，所以监听的声<strong>不会进导出</strong>。输入监听条上的开关已经接线：<code>wire_input_monitor</code>（<code>host/tracks_mixer.rs</code>）在同一拍写 <code>EngineHost::set_input_monitor_enabled</code>（<code>engine_host.rs</code>），armed 由已武装轨派生（<code>host/tracks_mixer.rs</code>）；开关默认关闭。开关打开只打开常驻探针与电平——不等于「已听到」，输入声是不是真的从引擎输入总线听到，是引擎侧（T-FIX-2005372）的事。想确认输入有没有信号，可以看监听条常驻电平（面板关着也继续），也可以用「设置 <span class="math-inline">→</span> 音频...」面板里的输入电平表：它<strong>只计量、不发声</strong>，而且只在面板打开期间存在（面板关掉就没有后台监听，临时输入流随之拆除）。</p>
 <p>刚打开「设置 <span class="math-inline">→</span> 音频...」面板时，应用会按当前输入选择打开一条临时输入测试流，读数行先显示「输入测试中 · -∞ dBFS」：-∞
 表示尚未读到峰值，不是无信号；读到第一个峰值后才显示数字。若输入打不开，电平表停在
 0，读数行显示「输入不可用：」加设备报错原文（原文保留不改写）。没有独立的输入测试按钮：测试随面板打开自动进行，要确认信号只看面板里的实时电平表。</p>

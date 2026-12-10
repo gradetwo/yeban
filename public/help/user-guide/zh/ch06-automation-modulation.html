@@ -70,7 +70,7 @@
 5.0 Hz）、<code>lfo_depth</code>（深度，默认 0.0，即关闭）、<code>lfo_target</code>
 （目标）。目标有三种：<code>Pitch</code>（颤音，深度单位为音分，0–1200）、
 <code>Amplitude</code>（震音，深度为线性增益分数，通常 0–1）、<code>Cutoff</code>（滤波摆动，深度单位为八度，通常 0–4）；深度大于 0 时 LFO
-生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code> 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（<code>crates/yeban-engine/src/synth.rs:465</code>）。</p>
+生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code> 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（<code>crates/yeban-engine/src/synth.rs</code>）。</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">选自动化目标</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">选写入模式</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">画曲线/边播边写</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">播放按曲线驱动</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO：已接合成器（工程 JSON/预置键）</span></div><figcaption>自动化流程与 LFO 边界：实线为当前可用路径；LFO 经工程 JSON 设备音色键或预置接入，没有专用旋钮</figcaption></figure>
 <p>因此，本章把「颤音」「滤波摆动」写成经工程 JSON 设备音色键或预置提供的功能；界面上没有专门的 LFO 旋钮，设备面板也够不着 <code>lfo_*</code>，要打开调制请在工程 JSON 或预置里设置 <code>lfo_depth</code> 等键，不是你漏看了控件。</p>
 <h2>帮助主题映射</h2>

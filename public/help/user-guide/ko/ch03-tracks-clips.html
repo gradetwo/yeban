@@ -52,14 +52,14 @@
 <p>데스크톱 화면에서는 잘못되었거나 빠진 값이 항상 브랜드 분기의 짙은 청회색 <code>#2C3A63</code>(<code>Tokens.line-strong</code>의 brand 분기)으로 떨어집니다. 기본 yeban 테마의 line-strong은 <code>#3B3E42</code>/<code>#525963</code>이며 이와 다릅니다. TUI는 같은 해석기를 쓰지만 값이 없거나 잘못되면 6색 슬롯 팔레트로 떨어지고 <code>#2C3A63</code>으로 돌아가지 않습니다.</p>
 <p>색을 바꾸려면 MCP의 <code>setTrackColor</code>를 쓰거나(<code>null</code>은 지우며 <code>#2C3A63</code>으로 돌아감), <code>project.json</code>에서 해당 트랙의 <code>TrackV3.color</code>를 직접 고칩니다.</p>
 <h3>트랙 묶음과 접기</h3>
-<p>각 트랙에는 표시용 부모 트랙(<code>folder_id</code>)이 있습니다. 이를 다른 트랙으로 지정하면 해당 트랙은 그 트랙 아래에 접힙니다. 부모-자식 관계는 인터페이스의 트리 접기를 위해서만 존재하며, 오디오 신호는 전혀 바뀌지 않습니다. 음소거, 솔로, 볼륨, 라우팅, 클립은 모두 부모-자식 관계의 영향을 받지 않습니다(<code>crates/yeban-model/src/project.rs:1616</code>). 다만 &quot;영향을 받지 않습니다&quot;는 부모-자식 관계 자체에 대한 말입니다. 트랙 헤더의 폴더 단위 <strong>M</strong>/<strong>S</strong> 버튼은 다른 것으로, 누르면 목표 값을 폴더 자신과 모든 하위 트랙에 같은 실행 취소 배치로 기록하므로 부모의 M이 켜지면 그룹 전체가 음소거됩니다(<code>crates/yeban-app/src/host/tracks_mixer.rs:1374</code>).</p>
-<p>표시용 부모 트랙은 트랙의 <code>folder_id</code> 필드에 있습니다(<code>project.rs:1616</code>). <code>None</code>은 어떤 폴더에도 접혀 있지 않다는 뜻, 즉 루트 트랙이라는 뜻입니다. 부모를 설정하거나 지우려면 모델 연산 <code>SetTrackFolder</code>를 사용합니다(<code>crates/yeban-model/src/ops.rs:4193</code>). 이는 <code>folder_id</code> 필드만 쓰고 오디오 의미를 가진 필드에는 일절 손대지 않습니다(<code>ops.rs:4193</code>). 각 트랙의 부모는 최대 하나이므로, 부모-자식 관계는 항상 숲을 이룹니다.</p>
-<p>잘못된 부모는 큰 소리로 거부되며 조용히 저장되지 않습니다. 존재하지 않는 부모는 <code>TrackNotFound</code>를 보고하고, 부모가 자기 자신인 경우는 <code>FolderCycle</code>을 보고하며, 부모 체인을 따라 올라가 자기 자신으로 돌아오는 경우(간접 사이클)에도 같은 <code>FolderCycle</code>을 보고합니다(<code>ops.rs:2195</code> 전제 조건, <code>project.rs:2503-2506</code> 매달린 참조 검사, <code>:2666</code> 사이클 검사).</p>
-<p>현재 버전에는 부모를 설정하는 인터페이스 진입점이 있습니다. 트랙 오른쪽 클릭 메뉴에 묶음 작업(<code>folder-create</code>, <code>folder-move-in</code>, <code>folder-move-out</code>)이 있고, 트랙 헤더에는 접기 전환 버튼(<code>track-&lt;idx&gt;-folder-toggle</code>)이 있어 그룹을 접거나 펼칠 수 있습니다. 접힘 상태는 <code>folder_collapsed</code>(<code>project.rs:1619</code>)에 기록되어 프로젝트와 함께 저장되며, 키가 없으면 펼침으로 읽습니다. 이 절에서는 이미 착지한 모델 동작과 인터페이스 진입점을 함께 적습니다.</p>
+<p>각 트랙에는 표시용 부모 트랙(<code>folder_id</code>)이 있습니다. 이를 다른 트랙으로 지정하면 해당 트랙은 그 트랙 아래에 접힙니다. 부모-자식 관계는 인터페이스의 트리 접기를 위해서만 존재하며, 오디오 신호는 전혀 바뀌지 않습니다. 음소거, 솔로, 볼륨, 라우팅, 클립은 모두 부모-자식 관계의 영향을 받지 않습니다(<code>crates/yeban-model/src/project.rs</code>). 다만 &quot;영향을 받지 않습니다&quot;는 부모-자식 관계 자체에 대한 말입니다. 트랙 헤더의 폴더 단위 <strong>M</strong>/<strong>S</strong> 버튼은 다른 것으로, 누르면 목표 값을 폴더 자신과 모든 하위 트랙에 같은 실행 취소 배치로 기록하므로 부모의 M이 켜지면 그룹 전체가 음소거됩니다(<code>crates/yeban-app/src/host/tracks_mixer.rs</code>).</p>
+<p>표시용 부모 트랙은 트랙의 <code>folder_id</code> 필드에 있습니다(<code>project.rs</code>). <code>None</code>은 어떤 폴더에도 접혀 있지 않다는 뜻, 즉 루트 트랙이라는 뜻입니다. 부모를 설정하거나 지우려면 모델 연산 <code>SetTrackFolder</code>를 사용합니다(<code>crates/yeban-model/src/ops.rs</code>). 이는 <code>folder_id</code> 필드만 쓰고 오디오 의미를 가진 필드에는 일절 손대지 않습니다(<code>ops.rs</code>). 각 트랙의 부모는 최대 하나이므로, 부모-자식 관계는 항상 숲을 이룹니다.</p>
+<p>잘못된 부모는 큰 소리로 거부되며 조용히 저장되지 않습니다. 존재하지 않는 부모는 <code>TrackNotFound</code>를 보고하고, 부모가 자기 자신인 경우는 <code>FolderCycle</code>을 보고하며, 부모 체인을 따라 올라가 자기 자신으로 돌아오는 경우(간접 사이클)에도 같은 <code>FolderCycle</code>을 보고합니다(<code>ops.rs</code> 전제 조건, <code>project.rs</code> 매달린 참조 검사 사이클 검사).</p>
+<p>현재 버전에는 부모를 설정하는 인터페이스 진입점이 있습니다. 트랙 오른쪽 클릭 메뉴에 묶음 작업(<code>folder-create</code>, <code>folder-move-in</code>, <code>folder-move-out</code>)이 있고, 트랙 헤더에는 접기 전환 버튼(<code>track-&lt;idx&gt;-folder-toggle</code>)이 있어 그룹을 접거나 펼칠 수 있습니다. 접힘 상태는 <code>folder_collapsed</code>(<code>project.rs</code>)에 기록되어 프로젝트와 함께 저장되며, 키가 없으면 펼침으로 읽습니다. 이 절에서는 이미 착지한 모델 동작과 인터페이스 진입점을 함께 적습니다.</p>
 <h2>클립 만들기, 이동, 복사, 분할</h2>
-<p>색 변경은 MCP로만 가능합니다. 색은 <code>yeban_edit_notes</code>의 <code>ops[]</code> 안에 있는 <code>setTrackColor</code> 형태로 기록됩니다(<code>crates/yeban-mcp/src/domain/notes.rs:1082</code>). <code>color</code>는 필수이며 <code>null</code>은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 &#x27;색 변경&#x27; 버튼이 없습니다.</p>
+<p>색 변경은 MCP로만 가능합니다. 색은 <code>yeban_edit_notes</code>의 <code>ops[]</code> 안에 있는 <code>kind</code>가 <code>setTrackColor</code>인 형태로 기록됩니다(<code>crates/yeban-mcp/src/domain/notes.rs</code>). <code>color</code>는 필수이며 <code>null</code>은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 &#x27;색 변경&#x27; 버튼이 없습니다.</p>
 <p>트랙 헤더에는 유형 색 띠도 <code>MIDI</code> / <code>AUD</code> / <code>AUX</code> 배지도 표시되지 않습니다. 트랙 유형은 트랙 내용과 새 트랙 메뉴 항목으로 구분합니다. 별도 아이콘 글리프는 없습니다.</p>
-<p>섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(<code>section-{i}-color-swatch</code>, <code>arrangement.slint:812</code>), 씬 색은 Session 보기의 씬 행에(<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:187</code>), 마스터 색은 믹서 마스터 스트립에(<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:843</code>) 표시됩니다. 기록도 MCP로만 합니다(<code>setSection</code> / <code>setScene</code> 페이로드의 <code>color</code> 필드, <code>notes.rs:1438</code>, <code>:1469</code>). 화면에서는 바꿀 수 없습니다.</p>
+<p>섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(<code>section-{i}-color-swatch</code>, <code>arrangement.slint:812</code>), 씬 색은 Session 보기의 씬 행에(<code>scene-{i}-color-swatch</code>, <code>crates/yeban-app/ui/workspace/session_view.slint:187</code>), 마스터 색은 믹서 마스터 스트립에(<code>mixer-master-color-swatch</code>, <code>crates/yeban-app/ui/console/mixer_console.slint:843</code>) 표시됩니다. 기록도 MCP로만 합니다(<code>setSection</code> / <code>setScene</code> 페이로드의 <code>color</code> 필드, <code>notes.rs</code>). 화면에서는 바꿀 수 없습니다.</p>
 <h3>클립 만들기</h3>
 <p>트랙에 클립을 만들면 타임라인에 나타난다. 내용은 트랙 유형에 따라 달라진다:
 MIDI 트랙에는 노트(피아노 롤에서 작성, 제4장), 오디오 트랙에는 오디오 소재가
@@ -74,7 +74,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제4장), 오디오 트랙�
 중간에 멈춘 상태를 남기지 않는다.</p>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">만들기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">배치 / 크기 조절</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">바로 뒤에 복제/Duplicate<br> (Cmd/Ctrl+D)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">루프 구간 설정<br> (인스펙터)</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">재생 헤드에서 분할</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">롤에서 노트 작성</span></div><figcaption>일반적인 클립 흐름: 만들기 <span class="math-inline">→</span> 배치 <span class="math-inline">→</span> 복사 <span class="math-inline">→</span> 루프 구간 설정 <span class="math-inline">→</span> 분할 <span class="math-inline">→</span> 노트 작성</figcaption></figure>
 <h3>클립 이름 바꾸기</h3>
-<p>어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 <code>Op::SetClipName</code> 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (<code>crates/yeban-app/src/host/tracks_mixer.rs:1520</code>, <code>crates/yeban-app/src/elements.rs:367</code>, <code>:366</code>)</p>
+<p>어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 <code>Op::SetClipName</code> 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (<code>crates/yeban-app/src/host/tracks_mixer.rs</code>, <code>crates/yeban-app/src/elements.rs</code>)</p>
 <h3>어레인지먼트 클립 오른쪽 클릭 메뉴</h3>
 <p>어레인지먼트에서 클립을 오른쪽 클릭하면 클립 오른쪽 클릭 메뉴가 열립니다. 오른쪽 클릭을 하면 해당 클립이 먼저 선택되고, 메뉴의 모든 동작은 그 클립에 적용됩니다. 메뉴는 마우스 오른쪽 버튼으로만 열리며, 키보드로 여는 방법은 없습니다. 메뉴 밖 아무 곳이나 클릭하면 닫힙니다. 메뉴 항목은 위에서 아래로 다음과 같습니다.</p>
 <ul><li><strong>클립 이름 바꾸기</strong>：앞 절을 참조하십시오. 이름 변경은 <code>Op::SetClipName</code> 한 건으로 제출됩니다.</li><li><strong>재생 헤드에서 분할</strong>：재생 헤드 위치에서 클립을 둘로 나눕니다. 재생 헤드가 클립 안에 없으면 진입점이 이유를 알려주며 거부합니다.</li><li><strong>시작점을 재생 헤드까지 자르기</strong>：클립 시작점을 재생 헤드 위치로 옮깁니다.</li><li><strong>끝점을 재생 헤드까지 자르기</strong>：클립 끝점을 재생 헤드 위치로 옮깁니다.</li><li><strong>1박 페이드 인</strong>：페이드 인을 1박(960 tick)으로 설정하고, 페이드 아웃은 그대로 둡니다.</li><li><strong>1박 페이드 아웃</strong>：페이드 아웃을 1박(960 tick)으로 설정하고, 페이드 인은 그대로 둡니다.</li><li><strong>1마디 페이드 인</strong>：페이드 인을 1마디로 설정합니다. 현재 박자표에 따라 환산하며, 박자 그리드를 쓸 수 없으면 이유를 알려주며 거부합니다.</li><li><strong>1마디 페이드 아웃</strong>：페이드 아웃을 1마디로 설정합니다. 현재 박자표에 따라 환산하며, 박자 그리드를 쓸 수 없으면 이유를 알려주며 거부합니다.</li><li><strong>페이드 제거</strong>：양쪽 끝의 페이드를 한 번에 지웁니다.</li><li><strong>피크 정규화(-1 dB)</strong>와 <strong>클립 게인(dB)</strong>：「클립 피크 정규화와 게인 레이블」 절을 참조하십시오. 오디오 클립 전용입니다. 「클립 게인(dB)」은 숫자 입력란이며, 값을 입력하고 「클립 게인 적용」을 눌러야 제출됩니다. 잘못된 입력은 이유를 알려주며 거부됩니다.</li></ul>
@@ -131,7 +131,7 @@ MIDI 클립에 대한 게인 설정 요청은 명시적으로 거부되며 조�
 <h2>클립 음소거</h2>
 <p>클립 음소거는 <strong>클립 하나</strong>에만 적용됩니다. 트랙 음소거와는 다릅니다. 트랙 음소거는 트랙 전체를 소리 나지 않게 하고, 클립 음소거는 선택한 클립만 소리 나지 않게 합니다.</p>
 <ul><li>클립을 선택하고 <code>Cmd/Ctrl+M</code>을 눌러 전환합니다.</li><li>음소거된 클립은 클립 오른쪽 끝의 게인 레이블에 <code>Muted</code>가 표시됩니다(헤더 이름 뒤에 별도 접미사가 붙거나 가라앉은 배경으로 바뀌지는 않습니다). 실행 취소하면 <code>Muted</code> 표시가 사라집니다.</li><li>클립 음소거는 프로젝트 필드(<code>ClipPlacement::muted</code>)이며 프로젝트 파일과 실행 취소 스택을 따라 저장됩니다. 클립 내용, 레벨, 센드는 바뀌지 않습니다.</li></ul>
-<p>개발자 주석: <code>clip-mutes</code>는 <strong>읽기 전용 투영</strong>입니다(<code>host/mod.rs:1340-1345</code>: 유일한 기록자는 <code>host::apply_view</code>이고 UI는 쓰지 않습니다. <code>track-mutes</code>와 같은 계열). <code>SetClipPlacementMuted</code>의 <code>old_muted</code>는 현재 문서에서 <strong>값마다</strong> 읽습니다(<code>host/roll_editing.rs:5598-5603</code>). 모델이 거부하면 재시도하지 않습니다.</p>
+<p>개발자 주석: <code>clip-mutes</code>는 <strong>읽기 전용 투영</strong>입니다(<code>host/mod.rs</code>: 유일한 기록자는 <code>host::apply_view</code>이고 UI는 쓰지 않습니다. <code>track-mutes</code>와 같은 계열). <code>SetClipPlacementMuted</code>의 <code>old_muted</code>는 현재 문서에서 <strong>값마다</strong> 읽습니다(<code>host/roll_editing.rs</code>). 모델이 거부하면 재시도하지 않습니다.</p>
 <h3>행 단위 장면 실행과 슬롯</h3>
 <p>Session 매트릭스는 트랙을 열, 장면을 행으로 배치합니다. 오른쪽의 «장면» 열에는 행마다
 장면 버튼이 하나씩 있습니다. 이 버튼을 누르면 장면 전체 실행 요청이 되고, 호스트는
@@ -176,7 +176,7 @@ VST3, 오른쪽이 ARA입니다.</p>
  망가진 모듈은 전체 스캔을 중단하지 않고 이유가 붙은 빨간 &quot;실패&quot; 줄로
  목록에 남습니다.</li><li><strong>불러오기</strong>: &quot;사용 가능&quot; 줄을 고르고 &quot;현재 트랙에 불러오기&quot;를
  누릅니다. 불러오기는 검증 불러오기를 하며, 원래 오류는 빨간 오류 줄에
- 나옵니다. 다른 기본 플러그인으로 대신하지 않습니다.</li><li><strong>실시간 한계</strong>: 패널은 &quot;CLAP 효과는 실시간 재생 중에 실행됩니다(트랙당 첫 번째만). VST3는 등록만 되며 실시간으로 실행되지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 악기 1개 + 모든 이펙트)을 실행합니다&quot;라고 밝힙니다(<code>plugin_panel.rs:78</code>). &quot;불러옴&quot;은 두 형식에 같은 뜻이 아닙니다: 불러온 CLAP은 이미 라이브로 소리가 나고, 불러온 VST3은 오프라인 내보내기와 전체 미리보기에서만 실행됩니다.</li><li><strong>ARA</strong>: 오른쪽에 플러그인 경로, 입력 WAV, 템포(BPM), 반복 횟수,
+ 나옵니다. 다른 기본 플러그인으로 대신하지 않습니다.</li><li><strong>실시간 한계</strong>: 패널은 &quot;CLAP 효과는 실시간 재생 중에 실행됩니다(트랙당 첫 번째만). VST3는 등록만 되며 실시간으로 실행되지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 악기 1개 + 모든 이펙트)을 실행합니다&quot;라고 밝힙니다(<code>plugin_panel.rs</code>). &quot;불러옴&quot;은 두 형식에 같은 뜻이 아닙니다: 불러온 CLAP은 이미 라이브로 소리가 나고, 불러온 VST3은 오프라인 내보내기와 전체 미리보기에서만 실행됩니다.</li><li><strong>ARA</strong>: 오른쪽에 플러그인 경로, 입력 WAV, 템포(BPM), 반복 횟수,
  필요하면 음소거를 넣고 &quot;바인딩&quot;을 누릅니다. 세션을 골라 &quot;조회&quot;하면 분석
  상태, 리전, 머리/꼬리, 노트 수가 보입니다. 출력 경로와 블록 크기를 넣고
  &quot;렌더&quot;로 WAV를 만들며, 진행과 결과는 패널에 남습니다.</li></ol>
@@ -264,14 +264,14 @@ SFZ 경로 칸은 경로를 넣고 SET로 묶거나 CLR로 풉니다. 메뉴 입
 <h2>트랙 고정(동결): 무엇이 잠기고 무엇이 계속 움직이는가</h2>
 <p>트랙의 <code>frozen</code> 필드는 <strong>두 가지 상태</strong>입니다. 키가 없거나
 <code>false</code>이면 고정되지 않은 것이고, <code>true</code>는 고정을 뜻합니다. 이 키가 없는 예전 프로젝트는
-불러올 때 <em>고정되지 않음</em>으로 읽힙니다(<code>TrackV3::is_frozen()</code>, <code>crates/yeban-model/src/project.rs:1682</code>).</p>
+불러올 때 <em>고정되지 않음</em>으로 읽힙니다(<code>TrackV3::is_frozen()</code>, <code>crates/yeban-model/src/project.rs</code>).</p>
 <p>고정하면 Yeban은 트랙을 오프라인으로 구운 오디오(bake)로 렌더링합니다. 재생은
 그 뒤 이 bake를 읽습니다. 트랙은 계속 소리가 나지만 내용은 잠긴 것으로
 취급됩니다.</p>
 <p>트랙이 고정된 동안 모델은 <strong>내용 변경</strong>을 거부합니다. 노트 추가·삭제·이동·
 벨로시티 변경, 클립 생성·이동·자르기·분할·병합·삭제, 트랙에 닿는 라우팅
 엣지, 트랙 자체 삭제가 여기에 해당합니다. 믹서의 <strong>뮤트와 솔로</strong>, 그리고
-고정/해제는 계속 허용됩니다. 반대로 읽으면 더 분명합니다. 고정이 잠그는 것은 내용 변경과 장치 파라미터·매크로·MIDI CC 세 가지 자동화 대상이며, 트랙의 볼륨·패닝·센드 게인·뮤트·솔로는 계속 조정할 수 있습니다(<code>crates/yeban-model/src/ops.rs:2689-2697</code>). 고정된 트랙의 페이더가 믹서에서 회색으로 바뀌지 않는 이유가 이것입니다. 거부 시 잠금 이름과 &quot;먼저 해제하라&quot;는 안내가
+고정/해제는 계속 허용됩니다. 반대로 읽으면 더 분명합니다. 고정이 잠그는 것은 내용 변경과 장치 파라미터·매크로·MIDI CC 세 가지 자동화 대상이며, 트랙의 볼륨·패닝·센드 게인·뮤트·솔로는 계속 조정할 수 있습니다(<code>crates/yeban-model/src/ops.rs</code>). 고정된 트랙의 페이더가 믹서에서 회색으로 바뀌지 않는 이유가 이것입니다. 거부 시 잠금 이름과 &quot;먼저 해제하라&quot;는 안내가
 표시됩니다.</p>
 <p>GUI에는 고정/해제 진입점이 있습니다. 메뉴 「현재 트랙 고정 / 해제」와 전송 바의 FRZ 버튼
 (<code>workspace-freeze-track-button</code>)으로, 둘 다 현재 선택된 트랙의 고정 상태를

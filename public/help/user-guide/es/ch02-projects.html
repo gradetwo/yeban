@@ -112,8 +112,7 @@ historial y del banco de recursos registrados en él.</p>
 <p>En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos datos
 básicos para el proyecto vacío; se escriben en el proyecto nuevo:</p>
 <ul><li><strong>Tempo (BPM)</strong>: rango aceptado de 20–999; una entrada fuera de rango o no válida se rechaza de forma explícita (no se crea ningún proyecto nuevo y el error queda en el recibo), no se repliega silenciosamente al dominio legal.</li><li><strong>Armadura</strong>: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de <span class="math-inline">-7</span> a <span class="math-inline">+7</span>.</li><li><strong>Indicación de compás</strong>: numerador de 1–32; denominador solo 1, 2, 4, 8, 16 o 32.</li><li><strong>Frecuencia de muestreo</strong>: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla.</li></ul>
-<p>Estos datos rigen las conversiones posteriores: la longitud del compás procede de la
-indicación de compás, y la rejilla de código de tiempo, de la indicación de compás
+<p>Estos datos rigen las conversiones posteriores: la longitud del compás procede de la indicación de compás (<code>BarGrid</code>), y la rejilla de código de tiempo, de la indicación de compás
 del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
 del motivo literalmente (p. ej. «indicación de compás no válida, no se puede calcular la longitud del clip», localizado al idioma de la interfaz (el registro conserva el original chino)) en lugar de sustituir un valor por defecto en
 silencio.</p>
