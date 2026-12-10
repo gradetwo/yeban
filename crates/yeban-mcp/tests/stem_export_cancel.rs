@@ -73,11 +73,13 @@ fn cancel_during_basis_render_returns_quickly_with_zero_commit() {
         "对照应在输出目录落盘 3 个 WAV"
     );
 
-    // 取消跑：500ms 后置位——此时基线渲染正在进行（基线约占对照的 1/4）。
+    // 取消跑：在对照耗时的 1/10（上限 500ms）后置位——既适配并行导出后的更短对照耗时，
+    // 又保证仍在基线渲染阶段内触发取消。
+    let cancel_delay = (control_elapsed / 10).clamp(Duration::from_millis(20), Duration::from_millis(500));
     let cancel = Arc::new(AtomicBool::new(false));
     let setter = Arc::clone(&cancel);
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(cancel_delay);
         setter.store(true, Ordering::SeqCst);
     });
     let (batch, cancelled_elapsed) = export(&project, &cancelled_dir, Some(&cancel));
@@ -116,6 +118,33 @@ fn cancel_during_basis_render_returns_quickly_with_zero_commit() {
         expected_missing,
         "取消时缺失应为请求范围内的全部非主总线轨"
     );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn parallel_stems_export_is_deterministic_and_ordered() {
+    let project = samples::demo_project();
+    let root = std::env::temp_dir().join(format!("yeban-t2-1-det-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let dir_a = root.join("run_a");
+    let dir_b = root.join("run_b");
+
+    let (batch_a, _) = export(&project, &dir_a, None);
+    let (batch_b, _) = export(&project, &dir_b, None);
+
+    assert_eq!(batch_a.stems.len(), 3);
+    assert_eq!(batch_a.stems.len(), batch_b.stems.len());
+    for (a, b) in batch_a.stems.iter().zip(batch_b.stems.iter()) {
+        assert_eq!(a.track_id, b.track_id);
+        assert_eq!(a.file_name, b.file_name);
+        assert_eq!(a.bytes_len, b.bytes_len);
+        assert_eq!(a.artifact.sha256, b.artifact.sha256);
+        assert_eq!(a.duplicate_of, b.duplicate_of);
+        let bytes_a = std::fs::read(&a.path).expect("读取分轨 A");
+        let bytes_b = std::fs::read(&b.path).expect("读取分轨 B");
+        assert_eq!(bytes_a, bytes_b, "并行分轨导出必须逐字节确定");
+    }
 
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -1,0 +1,7181 @@
+//! Session 发射、轨道几何/分组、自动化泳道、自动保存与混音/音频面板接线。
+
+#[allow(unused_imports)]
+use super::*;
+
+/// ⭐ 任务单 `#283`：把 **Session View 的场景按钮**接到引擎的量化启动上。
+pub fn wire_scene_launch(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    view: Rc<RefCell<ViewState>>,
+) {
+    let weak = slint::ComponentHandle::as_weak(ui);
+    let engine_for_handoff = Rc::clone(&engine);
+    let view_for_handoff = Rc::clone(&view);
+    ui.on_scene_launch(move |scene_index| {
+        let ui = upgrade_ui!(weak);
+        let Ok(index) = usize::try_from(scene_index) else {
+            set_scene_launch_status(&ui, "场景下标非法：没有启动任何场景");
+            return;
+        };
+        let request = {
+            let view = view.borrow();
+            let Some(scene) = view.scenes.get(index) else {
+                set_scene_launch_status(&ui, "这个场景已经不在当前工程里（投影之后被删？）");
+                return;
+            };
+            SceneLaunchRequest {
+                scene_id: scene.id.parse().ok(),
+                tempo_bpm: scene.tempo.unwrap_or(view.bpm),
+                quantization: view.launch_quantization,
+                time_signature: yeban_model::TimeSignature {
+                    numerator: view.time_signature_numerator,
+                    denominator: view.time_signature_denominator,
+                },
+            }
+        };
+        let (disposition, name, was_stopped) = {
+            let mut engine = engine.borrow_mut();
+            let was_stopped = !engine.transport().state.is_running();
+            let disposition = engine.queue_scene_launch(request);
+            let name = view
+                .borrow()
+                .scenes
+                .get(index)
+                .map(|scene| scene.name.clone());
+            (disposition, name, was_stopped)
+        };
+        if !disposition.is_delivered() {
+            let reason = match disposition {
+                crate::engine_host::SceneLaunchDisposition::EventQueueFull => {
+                    "事件环满：这次启动没有送到引擎（再按一次）"
+                }
+                crate::engine_host::SceneLaunchDisposition::NoEngine => {
+                    "引擎没起来：这次启动没有送到引擎"
+                }
+                _ => "启动没有送到引擎",
+            };
+            set_scene_launch_status(&ui, reason);
+            return;
+        }
+        let Some(name) = name else {
+            return;
+        };
+        {
+            let mut view = view.borrow_mut();
+            let id = view.scenes[index].id.clone();
+            view.current_scene = Some(CurrentScene {
+                index,
+                id,
+                name: name.clone(),
+            });
+            apply_current_scene(&ui, view.current_scene.as_ref());
+        }
+        if was_stopped {
+            set_scene_launch_status(&ui, &format!("已开始：{name}（到量化点起播）"));
+        } else {
+            set_scene_launch_status(&ui, &format!("已排队：{name}"));
+        }
+    });
+    ui.on_back_to_arrangement({
+        let weak = slint::ComponentHandle::as_weak(ui);
+        let engine = engine_for_handoff;
+        let view = view_for_handoff;
+        move || {
+            let ui = upgrade_ui!(weak);
+            let (is_running, position_ticks, quantization, time_signature) = {
+                let engine = engine.borrow();
+                let reading = engine.transport();
+                let view = view.borrow();
+                (
+                    reading.state.is_running(),
+                    reading.position_ticks,
+                    view.launch_quantization,
+                    yeban_model::TimeSignature {
+                        numerator: view.time_signature_numerator,
+                        denominator: view.time_signature_denominator,
+                    },
+                )
+            };
+            let at_tick = if is_running {
+                yeban_engine::transport::next_launch_quantization_tick(
+                    position_ticks,
+                    quantization,
+                    time_signature,
+                )
+            } else {
+                position_ticks
+            };
+            {
+                let mut engine = engine.borrow_mut();
+                engine.send_transport_nonblocking(&[
+                    yeban_engine::ring::TransportCommand::HandoffToTimeline { at_tick },
+                ]);
+            }
+            ui.set_arrangement_view(true);
+        }
+    });
+}
+
+/// [`wire_scene_launch`] 的状态行（**如实**报告"送到没有"）。
+pub(super) fn set_scene_launch_status(ui: &MainWindow, text: &str) {
+    ui.set_scene_launch_status(text.into());
+}
+
+/// ⭐ **逐格片段激发**的宿主回调（Session 矩阵格 → `EngineHost::queue_clip_launch`）。
+pub fn wire_clip_launch(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    view: Rc<RefCell<ViewState>>,
+) {
+    let weak = slint::ComponentHandle::as_weak(ui);
+    ui.on_clip_launch(move |track_index, scene_index| {
+        let ui = upgrade_ui!(weak);
+        let (Ok(track_index), Ok(scene_index)) =
+            (usize::try_from(track_index), usize::try_from(scene_index))
+        else {
+            set_clip_launch_status(&ui, "格子下标非法：没有激发任何片段");
+            return;
+        };
+        let slot = view
+            .borrow()
+            .session_slot_at(track_index, scene_index)
+            .cloned();
+        let Some(slot) = slot else {
+            set_clip_launch_status(&ui, "这个格子已经不在当前工程里（投影之后被删？）");
+            return;
+        };
+        if !slot.occupied {
+            set_clip_launch_status(
+                &ui,
+                &format!(
+                    "空槽位：{} · 场景 {} 没有片段，没有激发",
+                    slot.track_id, slot.scene_id
+                ),
+            );
+            return;
+        }
+        let (Some(track_id), Some(placement_id)) = (
+            slot.track_id.parse::<EntityId>().ok(),
+            slot.placement_id
+                .as_deref()
+                .and_then(|id| id.parse::<EntityId>().ok()),
+        ) else {
+            set_clip_launch_status(&ui, "格子身份解析失败：没有激发任何片段");
+            return;
+        };
+        let (quantization, time_signature) = {
+            let view = view.borrow();
+            (
+                view.launch_quantization,
+                yeban_model::TimeSignature {
+                    numerator: view.time_signature_numerator,
+                    denominator: view.time_signature_denominator,
+                },
+            )
+        };
+        let disposition = engine.borrow_mut().queue_clip_launch(
+            track_id,
+            placement_id,
+            quantization,
+            time_signature,
+        );
+        if !disposition.is_delivered() {
+            let reason = match disposition {
+                crate::engine_host::ClipLaunchDisposition::EventQueueFull => {
+                    "事件环满：这次激发没有送到引擎（再按一次）"
+                }
+                crate::engine_host::ClipLaunchDisposition::NoEngine => {
+                    "引擎没起来：这次激发没有送到引擎"
+                }
+                crate::engine_host::ClipLaunchDisposition::NoBranch => {
+                    "引擎的第二分支还没挂上：这次激发没有送到引擎"
+                }
+                crate::engine_host::ClipLaunchDisposition::Busy => {
+                    "引擎正在盲听或激发另一格：这次激发没有送出"
+                }
+                crate::engine_host::ClipLaunchDisposition::EmptySpan => {
+                    "这个片段时值为零：没有可激发的播放区间"
+                }
+                crate::engine_host::ClipLaunchDisposition::SlotNotFound => {
+                    "格子的片段已经不在工程里：没有激发"
+                }
+                crate::engine_host::ClipLaunchDisposition::ProjectionError => {
+                    "片段投影失败：这次激发没有送到引擎"
+                }
+                _ => "激发没有送到引擎",
+            };
+            set_clip_launch_status(&ui, reason);
+            return;
+        }
+        let label = slot.label.clone();
+        ui.set_session_selected_track_index(i32::try_from(track_index).unwrap_or(-1));
+        ui.set_session_selected_scene_index(i32::try_from(scene_index).unwrap_or(-1));
+        set_clip_launch_status(&ui, &format!("已排队：{label}（到量化点触发）"));
+    });
+}
+
+/// 逐格激发的状态行（唯一写者：本文件的 `wire_clip_launch` / 心跳收尾）。
+pub(super) fn set_clip_launch_status(ui: &MainWindow, text: &str) {
+    ui.set_session_clip_launch_status(text.into());
+}
+
+/// 从“已排队：名字”/“已开始：名字（…）”里取出场景名，供“已生效”回执复用。
+pub(super) fn scene_launch_name_from_status(status: &str) -> String {
+    status
+        .split_once('：')
+        .map(|(_, rest)| rest.split('（').next().unwrap_or(rest).trim())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("场景")
+        .to_owned()
+}
+
+/// **行几何**（`ADR-0004` S0/S1）的全部注入数组 —— [`apply_view`] 的**子集**，
+pub fn apply_row_geometry(ui: &MainWindow, view: &ViewState) {
+    write_val_col_if_changed(
+        ui.get_track_ys(),
+        &view.tracks,
+        |track| track.y,
+        |model| ui.set_track_ys(model),
+    );
+    write_val_col_if_changed(
+        ui.get_track_heights(),
+        &view.tracks,
+        |track| track.height,
+        |model| ui.set_track_heights(model),
+    );
+    ui.set_arrangement_sheet_height(view.track_sheet_height().max(0.0));
+    write_val_col_if_changed(
+        ui.get_automation_lane_band_ys(),
+        &view.automation_lanes,
+        |lane| lane.band_y,
+        |model| ui.set_automation_lane_band_ys(model),
+    );
+    write_val_col_if_changed(
+        ui.get_automation_lane_band_heights(),
+        &view.automation_lanes,
+        |lane| lane.band_height,
+        |model| ui.set_automation_lane_band_heights(model),
+    );
+    write_str_col_if_changed(
+        ui.get_automation_path_commands(),
+        &view.automation_lanes,
+        |lane| lane.path_commands.as_str(),
+        |model| ui.set_automation_path_commands(model),
+    );
+}
+
+/// 轨道高度的**会话/视图态**读入口（`ADR-0004` S1 / Q4-A）—— **唯一**的一处
+#[must_use]
+pub fn track_height_layout(ui: &MainWindow) -> TrackHeightLayout {
+    TrackHeightLayout::from_view_state(
+        &read_strings(&ui.get_track_height_override_ids()),
+        &read_lengths(&ui.get_track_height_override_pxs()),
+        ui.get_track_height_percent(),
+    )
+}
+
+/// 把一份布局写回窗口的三个属性（**唯一**的写点）。
+pub(super) fn write_track_height_layout(ui: &MainWindow, layout: &TrackHeightLayout) {
+    let ids: Vec<String> = layout.overrides().keys().cloned().collect();
+    #[allow(clippy::cast_precision_loss)] // ≤ u32：Slint 的 `length` 就是 f32
+    let pxs: Vec<f32> = layout.overrides().values().map(|px| *px as f32).collect();
+    ui.set_track_height_override_ids(strings(&ids));
+    ui.set_track_height_override_pxs(lengths(&pxs));
+    ui.set_track_height_percent(i32::try_from(layout.percent()).unwrap_or(i32::MAX));
+}
+
+/// 设置一条轨道的**每轨基准高**（整数逻辑像素）—— S1 唯一的"设高度"入口。
+pub fn set_track_height_override(ui: &MainWindow, track_id: &str, px: u32) -> bool {
+    let mut layout = track_height_layout(ui);
+    if !layout.set_track_px(track_id, px) {
+        return false;
+    }
+    write_track_height_layout(ui, &layout);
+    true
+}
+
+/// 设置**全局高度缩放级**（百分比，100 = 不缩放）—— S1 的第二个旋钮。
+pub fn set_track_height_percent(ui: &MainWindow, percent: u32) -> bool {
+    let mut layout = track_height_layout(ui);
+    if !layout.set_percent(percent) {
+        return false;
+    }
+    write_track_height_layout(ui, &layout);
+    ui.set_zoom_v_fraction(zoom_v_fraction(percent));
+    true
+}
+
+/// 时间轴当前的横向缩放（`ticks_per_pixel`）—— 窗口属性的**唯一读点**。
+#[must_use]
+pub fn roll_ticks_per_pixel(ui: &MainWindow) -> u64 {
+    let raw = ui.get_roll_ticks_per_pixel();
+    match u64::try_from(raw) {
+        Ok(value) if value > 0 => crate::bridge::clamp_ticks_per_pixel(value),
+        _ => crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+    }
+}
+
+/// 写时间轴横向缩放（整数 tick / 逻辑像素）—— 唯一的写点。
+pub fn set_roll_ticks_per_pixel(ui: &MainWindow, ticks_per_pixel: u64) -> bool {
+    let clamped = crate::bridge::clamp_ticks_per_pixel(ticks_per_pixel);
+    let value = ok_or_return!(i32::try_from(clamped), false);
+    if ui.get_roll_ticks_per_pixel() == value {
+        return false;
+    }
+    ui.set_roll_ticks_per_pixel(value);
+    ui.set_zoom_h_fraction(zoom_h_fraction(clamped));
+    true
+}
+
+/// **窗口的视图态 → 一份投影**（唯一的"从窗口造投影"入口）。
+pub fn project_with_view_state(
+    project: &yeban_model::YebanProjectV1,
+    ui: &MainWindow,
+) -> Result<ViewState, crate::bridge::BridgeError> {
+    let selected = selected_track_id(ui);
+    ViewState::from_project_with_zoom_cursor_layout_and_selection(
+        project,
+        roll_ticks_per_pixel(ui),
+        playhead_tick(ui),
+        &track_height_layout(ui),
+        selected.as_deref(),
+        &automation_folded_element_ids(ui),
+    )
+}
+
+/// 工程编辑后刷新心跳持有的投影副本。
+pub fn refresh_view_after_project_change(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    view: &mut ViewState,
+) -> bool {
+    match project_with_view_state(project, ui) {
+        Ok(fresh) => {
+            *view = fresh;
+            true
+        }
+        Err(error) => {
+            eprintln!("[yeban-app] 工程编辑后刷新心跳投影失败: {error}");
+            false
+        }
+    }
+}
+
+/// 走带位置（窗口属性 `playhead-ticks`）—— 自动化"当前值"的求值 tick。
+#[must_use]
+pub(super) fn playhead_tick(ui: &MainWindow) -> u64 {
+    u64::try_from(ui.get_playhead_ticks()).unwrap_or(0)
+}
+
+/// ⭐ 任务单 `#192`：窗口上的**选中轨原文**（编辑器视图态）—— 唯一的读点。
+#[must_use]
+pub(super) fn selected_track_id(ui: &MainWindow) -> Option<String> {
+    let id = ui.get_selected_track_id();
+    if id.is_empty() {
+        None
+    } else {
+        Some(id.to_string())
+    }
+}
+
+/// T-FIX-1481：轨道头键盘动作的**目标轨下标**（0-based）。
+pub(super) fn keyboard_track_index(ui: &MainWindow) -> Option<usize> {
+    let track_ids = read_strings(&ui.get_track_ids());
+    if track_ids.is_empty() {
+        return None;
+    }
+    let focused = ui.get_arrangement_focused_track_header();
+    if let Ok(index) = usize::try_from(focused)
+        && index < track_ids.len()
+    {
+        return Some(index);
+    }
+    selected_track_id(ui)
+        .and_then(|id| track_ids.iter().position(|track| track == &id))
+        .or(Some(0))
+}
+
+/// ⭐ `[UI-NOTE-001]` 卷帘作用域：选中的剪辑**摆放身份** → 片段池条目身份。
+#[must_use]
+pub(super) fn roll_scope<'a>(ui: &MainWindow, view: &'a ViewState) -> Option<&'a str> {
+    view.clip_scope_for_placement(ui.get_selected_clip_ulid().as_str())
+}
+
+/// ⭐ 任务单 `#192`：面板服务的那条轨 —— 宿主侧**唯一**的解析点。
+pub(super) fn display_track<'a>(
+    ui: &MainWindow,
+    project: &'a yeban_model::YebanProjectV1,
+) -> Option<&'a yeban_model::project::TrackV3> {
+    let selected = selected_track_id(ui);
+    crate::bridge::display_track(project, selected.as_deref())
+}
+
+/// 拖拽手势的**像素换算**（纯函数，可判据）：把"从按下点开始的指针纵向位移"换算成这一轨的
+#[must_use]
+pub fn dragged_track_base_px(start_px: u32, delta_px: f32, percent: u32) -> u32 {
+    #[allow(clippy::cast_precision_loss)] // ≤ u32：Slint 的 `length` 与它同为 f32
+    let start = start_px as f32;
+    let scaled = if percent == 0 {
+        delta_px
+    } else {
+        #[allow(clippy::cast_precision_loss)]
+        let percent = percent as f32;
+        delta_px * 100.0 / percent
+    };
+    let target = (start + scaled).round();
+    if !target.is_finite() {
+        return start_px.max(1);
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let px = target.max(1.0) as u32;
+    px.max(1)
+}
+
+/// 第 `index` 条轨道的**身份**（[`crate::bridge::TrackView::id`]，26 字符 `EntityId` 文本）。
+pub(super) fn track_id_at(ui: &MainWindow, index: i32) -> Option<String> {
+    let index = usize::try_from(index).ok()?;
+    read_strings(&ui.get_track_ids())
+        .into_iter()
+        .nth(index)
+        .filter(|id| !id.is_empty())
+}
+
+/// 行高视图态变了之后的**轻量几何重投影**（跳过音符/片段/设备/SVG/文件系统，120Hz 拖拽与纵向缩放零卡顿）。
+pub(super) fn apply_row_geometry_fast(ui: &MainWindow, geom: &crate::bridge::RowGeometryProjection) {
+    write_slice_if_changed(ui.get_track_ys(), &geom.track_ys, |model| {
+        ui.set_track_ys(model)
+    });
+    write_slice_if_changed(ui.get_track_heights(), &geom.track_heights, |model| {
+        ui.set_track_heights(model)
+    });
+    ui.set_arrangement_sheet_height(geom.track_sheet_height.max(0.0));
+    write_slice_if_changed(
+        ui.get_automation_lane_band_ys(),
+        &geom.automation_lane_band_ys,
+        |model| ui.set_automation_lane_band_ys(model),
+    );
+    write_slice_if_changed(
+        ui.get_automation_lane_band_heights(),
+        &geom.automation_lane_band_heights,
+        |model| ui.set_automation_lane_band_heights(model),
+    );
+    write_strings_if_changed(
+        ui.get_automation_path_commands(),
+        &geom.automation_path_commands,
+        |model| ui.set_automation_path_commands(model),
+    );
+}
+
+/// 行高视图态变了之后的**重投影**（**唯一**一处，拖拽的每一次 move 与 `Escape` 的收尾都用它）。
+pub(super) fn reproject_track_heights(ui: &MainWindow, port: &UndoPort) {
+    let tpp = roll_ticks_per_pixel(ui);
+    let cursor = playhead_tick(ui);
+    let layout = track_height_layout(ui);
+    let folded = automation_folded_element_ids(ui);
+    let projected = some_or_return!(port.with_project(|project| {
+        crate::bridge::project_row_geometry(project, tpp, cursor, &layout, &folded)
+    }));
+    match projected {
+        Ok(geom) => apply_row_geometry_fast(ui, &geom),
+        Err(error) => {
+            eprintln!("[yeban-app] 轨道高度重投影失败: {error}");
+        }
+    }
+}
+
+/// **轨道高度拖拽手势的宿主侧接线**（`ADR-0004` S1 的纵向入口，唯一实现）。
+pub fn wire_track_height_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let drag_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let drag_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
+    on_ui!(ui, on_track_height_grab, weak, move |index, pointer_y| {
+        let ui = upgrade_ui!(weak);
+        begin_track_height_drag(&ui, index, pointer_y);
+    });
+    {
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        let drag_pending = Rc::clone(&drag_pending);
+        let drag_timer = Rc::clone(&drag_timer);
+        ui.on_track_height_drag(move |index, pointer_y| {
+            let ui = upgrade_ui!(weak);
+            let Some((track_id, px)) = track_height_drag_target_px(&ui, index, pointer_y) else {
+                return;
+            };
+            if !set_track_height_override(&ui, &track_id, px) {
+                return;
+            }
+            drag_pending.set(true);
+            if drag_timer.borrow().is_some() {
+                return;
+            }
+            let timer = slint::Timer::default();
+            let w = weak.clone();
+            let p = Rc::clone(&port);
+            let pending = Rc::clone(&drag_pending);
+            let slot = Rc::clone(&drag_timer);
+            timer.start(
+                slint::TimerMode::SingleShot,
+                std::time::Duration::from_millis(16),
+                move || {
+                    *slot.borrow_mut() = None;
+                    if pending.replace(false)
+                        && let Some(ui) = w.upgrade()
+                    {
+                        reproject_track_heights(&ui, &p);
+                    }
+                },
+            );
+            *drag_timer.borrow_mut() = Some(timer);
+        });
+    }
+    {
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        ui.on_track_height_release(move |_index| {
+            let ui = upgrade_ui!(weak);
+            *drag_timer.borrow_mut() = None;
+            if drag_pending.replace(false) {
+                reproject_track_heights(&ui, &port);
+            }
+            end_track_height_drag(&ui, false);
+        });
+    }
+}
+
+/// 开始一次拖拽：记下这一拖的**行身份 / 起点基准高 / 起点指针 y**。
+pub(super) fn begin_track_height_drag(ui: &MainWindow, index: i32, pointer_y: f32) {
+    let track_id = some_or_return!(track_id_at(ui, index));
+    let start_px = track_height_layout(ui).base_px(&track_id);
+    ui.set_track_height_drag_track(track_id.into());
+    ui.set_track_height_drag_start_px(i32::try_from(start_px).unwrap_or(i32::MAX));
+    ui.set_track_height_drag_start_y(pointer_y);
+    ui.set_track_height_drag_active(true);
+}
+
+/// 一次 move 的目标基准像素（`None` = 这个 move 不属于当前手势 ⇒ 调用方什么都不做）。
+pub(super) fn track_height_drag_target_px(
+    ui: &MainWindow,
+    index: i32,
+    pointer_y: f32,
+) -> Option<(String, u32)> {
+    if !ui.get_track_height_drag_active() {
+        return None;
+    }
+    let track_id = ui.get_track_height_drag_track().to_string();
+    if track_id_at(ui, index).as_deref() != Some(track_id.as_str()) {
+        return None;
+    }
+    let delta_px = ui.get_track_height_drag_start_y() - pointer_y;
+    let start_px = u32::try_from(ui.get_track_height_drag_start_px()).unwrap_or(0);
+    let percent = u32::try_from(ui.get_track_height_percent()).unwrap_or(0);
+    Some((track_id, dragged_track_base_px(start_px, delta_px, percent)))
+}
+
+/// **一次拖拽手势的收尾**（松手 / 指针离开窗口 / `Escape` 三条路径的唯一落点）。
+pub fn end_track_height_drag(ui: &MainWindow, revert: bool) -> bool {
+    if !ui.get_track_height_drag_active() {
+        return false;
+    }
+    let track_id = ui.get_track_height_drag_track().to_string();
+    let start_px = u32::try_from(ui.get_track_height_drag_start_px()).unwrap_or(0);
+    ui.set_track_height_drag_active(false);
+    ui.set_track_height_drag_track("".into());
+    ui.set_track_height_drag_start_px(0);
+    ui.set_track_height_drag_start_y(0.0);
+    if revert && start_px > 0 && !track_id.is_empty() {
+        set_track_height_override(ui, &track_id, start_px);
+    }
+    true
+}
+
+/// `Escape`（`Action::Cancel`）在**有手势在手**时的收尾：取消这一拖（写回起点高度）并重投影。
+pub(super) fn cancel_track_height_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>) -> bool {
+    if !end_track_height_drag(ui, true) {
+        return false;
+    }
+    if let Some(port) = port {
+        reproject_track_heights(ui, port);
+    }
+    true
+}
+
+/// `Window.size()` 是外框；根组件宽比它小一圈（LivePort / 系统装饰，本机实测 16px）。
+pub(super) const WINDOW_ROOT_INSET_PX: f32 = 16.0;
+
+/// 把一个像素长度收敛成**有限且非负**的值。
+pub(super) fn sanitize_px(value: f32) -> f32 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        0.0
+    }
+}
+
+/// 内容宽与视口宽（都先收敛成有限非负）⇒ 允许的最大横向偏移。
+pub(super) fn max_scroll_px(content_px: f32, viewport_px: f32) -> f32 {
+    (sanitize_px(content_px) - sanitize_px(viewport_px)).max(0.0)
+}
+
+/// 横向滚动目标的**唯一夹紧口径**：下界 0、上界 `content − viewport`。
+pub(super) fn clamp_hscroll_target(target: f32, content_px: f32, viewport_px: f32) -> f32 {
+    let max = max_scroll_px(content_px, viewport_px);
+    if target.is_nan() {
+        0.0
+    } else {
+        target.clamp(0.0, max)
+    }
+}
+
+/// 横向滚动用的时间轴视口宽。
+pub(super) fn arrangement_scroll_viewport_px(ui: &MainWindow) -> f32 {
+    let reported = ui.get_arrangement_timeline_px();
+    if reported.is_finite() && reported > 0.0 {
+        return reported;
+    }
+    let window_width = slint::ComponentHandle::window(ui).size().width as f32;
+    let headers = sanitize_px(ui.get_track_headers_width());
+    sanitize_px(window_width - headers - 5.0 - WINDOW_ROOT_INSET_PX)
+}
+
+/// 用**给定的**横向偏移重投影（全量重投影入口）。
+pub(super) fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
+    let view = some_or_return!(
+        port.with_project(|project| project_with_view_state(project, ui).ok())
+            .flatten()
+    );
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    apply_view_domains(
+        ui,
+        &view,
+        width,
+        next.max(0.0),
+        ProjectionDirtyDomains::TIMELINE_AUTOMATION.union(ProjectionDirtyDomains::SESSION_CLIPS),
+    );
+}
+
+/// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
+pub fn reproject_now(ui: &MainWindow, port: &Rc<UndoPort>) {
+    reproject_with_scroll(ui, port, ui.get_roll_scroll_x());
+}
+
+/// 波形峰值缓存的**驱动泵**（ADR-0076 B1 第二步）。
+pub fn pump_waveform_analysis(ui: &MainWindow, port: &Rc<UndoPort>) {
+    pump_waveform_analysis_budgeted(ui, port, std::time::Instant::now());
+}
+
+/// 预算版波形泵（T-FIX-2015992）：`tick_started` 是本心跳跳开始时刻。
+/// 波形批结束后的重投影是全量视图重建（`reproject_now`），单步可达 120ms；
+/// 本跳已超心跳预算（4ms）时推迟到下一跳（`REPROJECT_PENDING` 留痕，不丢工作）。
+pub fn pump_waveform_analysis_budgeted(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    tick_started: std::time::Instant,
+) {
+    thread_local! {
+        static SETTLED_REV: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+        /// 有一批波形刚结束、重投影尚未执行（推迟留痕，下一跳重试）。
+        static REPROJECT_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        /// 本次待重投影由语言切换触发（日志口径与波形批次区分，T-FIX-2016199）。
+        static LANGUAGE_REPROJECT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if LANGUAGE_REPROJECT_PENDING.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        REPROJECT_PENDING.with(|pending| pending.set(true));
+        LANGUAGE_REPROJECT.with(|flag| flag.set(true));
+    }
+    if crate::waveform_cache::take_finished() {
+        REPROJECT_PENDING.with(|pending| pending.set(true));
+    }
+    if REPROJECT_PENDING.with(|pending| pending.get()) {
+        if crate::ui_timing::heartbeat_heavy_step_over_budget(tick_started) {
+            // 本跳已超预算：重投影推迟到下一跳，不清 pending、不丢工作。
+        } else {
+            REPROJECT_PENDING.with(|pending| pending.set(false));
+            SETTLED_REV.with(|cell| *cell.borrow_mut() = None);
+            let reason = if LANGUAGE_REPROJECT.with(|flag| flag.replace(false)) {
+                "语言切换"
+            } else {
+                "波形分析：一批结束"
+            };
+            eprintln!("[yeban-app] {reason} ⇒ 重投影一次");
+            let _scope = crate::ui_timing::TimingScope::new("heartbeat-waveform-reproject");
+            reproject_now(ui, port);
+        }
+    }
+    if !crate::waveform_cache::is_idle() {
+        return;
+    }
+    let rev = port.revision_key();
+    if let Some(ref key) = rev
+        && SETTLED_REV.with(|cell| cell.borrow().as_deref() == Some(key.as_str()))
+    {
+        return;
+    }
+    let needed = some_or_return!(port.with_project(audio_asset_hashes));
+    let mut jobs = Vec::new();
+    let mut all_settled = true;
+    for hash in needed {
+        if crate::waveform_cache::is_cached(&hash) || crate::waveform_cache::is_failed(&hash) {
+            continue;
+        }
+        all_settled = false;
+        let parsed = ok_or_continue!(yeban_model::AssetHash::parse(hash.clone()));
+        if let Some(bytes) = port.asset_bytes_shared(&parsed) {
+            jobs.push((hash, bytes));
+        }
+    }
+    if !jobs.is_empty() {
+        eprintln!(
+            "[yeban-app] 波形分析：起一批 {} 条（资产字节来自会话池）",
+            jobs.len()
+        );
+        crate::waveform_cache::spawn_batch_shared(jobs);
+    } else if all_settled {
+        SETTLED_REV.with(|cell| *cell.borrow_mut() = rev);
+    }
+}
+
+/// 工程里被**音频片段**引用的资产哈希（去重、升序）。
+pub(super) fn audio_asset_hashes(project: &yeban_model::YebanProjectV1) -> Vec<String> {
+    let mut hashes: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for track in project.tracks.values() {
+        for placement in track.clips.values() {
+            if let Some(entry) = project.clip_pool.get(&placement.clip_id)
+                && let yeban_model::ClipContent::Audio { asset, .. } = &entry.content
+            {
+                hashes.insert(asset.to_string());
+            }
+        }
+    }
+    hashes.into_iter().collect()
+}
+
+/// 把编曲视图的缩放控件接到宿主（2026-11-07 ①：可见控件路）。
+pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_zoom_h_step, weak, port, move |zoom_in| {
+        let ui = upgrade_ui!(weak);
+        zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_zoom_v_step, weak, port, move |zoom_in| {
+        let ui = upgrade_ui!(weak);
+        zoom_vertical_step(&ui, Some(port.as_ref()), zoom_in, None);
+    });
+    let weak = ui.as_weak();
+    let zoom_h_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let zoom_h_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
+    on_ui!(ui, on_zoom_h_slider, weak, port, move |fraction| {
+        let ui = upgrade_ui!(weak);
+        let max_tpp = zoom_horizontal_max_ticks_per_pixel(&ui, Some(port.as_ref()));
+        let target = zoom_h_ticks_per_pixel(fraction).min(max_tpp);
+        if !set_roll_ticks_per_pixel(&ui, target) {
+            return;
+        }
+        zoom_h_pending.set(true);
+        if zoom_h_timer.borrow().is_some() {
+            return;
+        }
+        let timer = slint::Timer::default();
+        let w = weak.clone();
+        let p = Rc::clone(&port);
+        let pending = Rc::clone(&zoom_h_pending);
+        let slot = Rc::clone(&zoom_h_timer);
+        timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(16),
+            move || {
+                *slot.borrow_mut() = None;
+                if pending.replace(false)
+                    && let Some(ui) = w.upgrade()
+                {
+                    reproject_with_scroll(&ui, &p, ui.get_roll_scroll_x());
+                }
+            },
+        );
+        *zoom_h_timer.borrow_mut() = Some(timer);
+    });
+    let weak = ui.as_weak();
+    let zoom_v_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let zoom_v_timer: Rc<RefCell<Option<slint::Timer>>> = Rc::new(RefCell::new(None));
+    on_ui!(ui, on_zoom_v_slider, weak, port, move |fraction| {
+        let ui = upgrade_ui!(weak);
+        if !set_track_height_percent(&ui, zoom_v_percent(fraction)) {
+            return;
+        }
+        zoom_v_pending.set(true);
+        if zoom_v_timer.borrow().is_some() {
+            return;
+        }
+        let timer = slint::Timer::default();
+        let w = weak.clone();
+        let p = Rc::clone(&port);
+        let pending = Rc::clone(&zoom_v_pending);
+        let slot = Rc::clone(&zoom_v_timer);
+        timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(16),
+            move || {
+                *slot.borrow_mut() = None;
+                if pending.replace(false)
+                    && let Some(ui) = w.upgrade()
+                {
+                    reproject_track_heights(&ui, &p);
+                }
+            },
+        );
+        *zoom_v_timer.borrow_mut() = Some(timer);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_roll_zoom_step, weak, port, move |axis, zoom_in| {
+        let ui = upgrade_ui!(weak);
+        if axis == 0 {
+            zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+            return;
+        }
+        step_roll_y_zoom(&ui, zoom_in);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_roll_zoom_reset, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_roll_y_zoom(1.0);
+        if set_roll_ticks_per_pixel(&ui, crate::bridge::DEFAULT_TICKS_PER_PIXEL) {
+            reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
+        }
+    });
+}
+
+/// 把一轨沿显示顺序移动 `direction` 格并提交（移轨三路的**唯一**提交点）。
+pub(super) fn commit_move_track_by_id(
+    ui: &MainWindow,
+    port: &UndoPort,
+    track_id: &str,
+    direction: i32,
+) -> bool {
+    let ids = read_strings(&ui.get_track_ids());
+    let position = some_or_return!(ids.iter().position(|id| id.as_str() == track_id), false);
+    let target = position as i32 + direction;
+    if target < 0 || target as usize >= ids.len() {
+        return false;
+    }
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
+    let op = yeban_model::Op::MoveTrack {
+        track_id: id,
+        old_index: position,
+        new_index: target as usize,
+    };
+    if port.commit_ops(now_ms(), "move track", vec![op]).is_err() {
+        report_rejected(ui, "移动轨道");
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 重排拖动的阈值（逻辑像素）：指针越过它才进入重排拖（与剪辑拖拽的 4px 同款口径，
+pub(super) const TRACK_REORDER_DRAG_THRESHOLD_PX: f32 = 4.0;
+
+/// 把轨道头重排手势接到宿主（2026-11-07 ②：手势路）。
+pub fn wire_track_reorder(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_track_reorder_grab, weak, move |index, pointer_y| {
+        let ui = upgrade_ui!(weak);
+        let track_id = some_or_return!(track_id_at(&ui, index));
+        ui.set_track_reorder_active(true);
+        ui.set_track_reorder_index(index);
+        ui.set_track_reorder_track(track_id.into());
+        ui.set_track_reorder_start_y(pointer_y);
+        ui.set_track_reorder_preview_index(-1);
+        ui.set_track_reorder_preview_y(0.0);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_track_reorder_drag, weak, move |index, pointer_y| {
+        let ui = upgrade_ui!(weak);
+        if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
+            return;
+        }
+        if (pointer_y - ui.get_track_reorder_start_y()).abs() < TRACK_REORDER_DRAG_THRESHOLD_PX {
+            ui.set_track_reorder_preview_index(-1);
+            return;
+        }
+        use slint::Model as _;
+        let tops: Vec<f32> = ui.get_track_ys().iter().collect();
+        let heights: Vec<f32> = ui.get_track_heights().iter().collect();
+        let insertion = reorder_insertion_index(&tops, &heights, pointer_y);
+        ui.set_track_reorder_preview_index(i32::try_from(insertion).unwrap_or(i32::MAX));
+        let line_y = if insertion < tops.len() {
+            tops[insertion]
+        } else {
+            tops.last().copied().unwrap_or(0.0) + heights.last().copied().unwrap_or(0.0)
+        };
+        ui.set_track_reorder_preview_y(line_y);
+    });
+    let weak = ui.as_weak();
+    on_ui!(ui, on_track_reorder_release, weak, port, move |index| {
+        let ui = upgrade_ui!(weak);
+        if !ui.get_track_reorder_active() || ui.get_track_reorder_index() != index {
+            return;
+        }
+        let preview = ui.get_track_reorder_preview_index();
+        let track_id = ui.get_track_reorder_track().to_string();
+        ui.set_track_reorder_active(false);
+        ui.set_track_reorder_preview_index(-1);
+        if preview < 0 {
+            return;
+        }
+        let insertion = preview as usize;
+        let ids = read_strings(&ui.get_track_ids());
+        let position = some_or_return!(ids.iter().position(|id| id.as_str() == track_id));
+        if insertion == position || insertion == position + 1 {
+            return;
+        }
+        let new_index = if insertion > position {
+            insertion - 1
+        } else {
+            insertion
+        };
+        let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+        let op = yeban_model::Op::MoveTrack {
+            track_id: id,
+            old_index: position,
+            new_index,
+        };
+        if port.commit_ops(now_ms(), "move track", vec![op]).is_err() {
+            report_rejected(&ui, "移动轨道");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
+    let weak = ui.as_weak();
+    on_ui!(
+        ui,
+        on_track_reorder_step,
+        weak,
+        port,
+        move |index, direction| {
+            let ui = upgrade_ui!(weak);
+            let track_id = some_or_return!(track_id_at(&ui, index));
+            commit_move_track_by_id(&ui, &port, &track_id, direction);
+        }
+    );
+}
+
+/// `Escape`（`Action::Cancel`）在**有重排手势在手**时的收尾：丢弃草稿（⛔ 不提交）。
+pub fn cancel_track_reorder(ui: &MainWindow) -> bool {
+    if !ui.get_track_reorder_active() {
+        return false;
+    }
+    ui.set_track_reorder_active(false);
+    ui.set_track_reorder_preview_index(-1);
+    true
+}
+
+/// 把编曲视图的滚轮接到宿主（2026-11-07 ①③：滚轮路）。
+#[allow(clippy::type_complexity)]
+pub(super) fn scroll_arrangement_fast(
+    ui: &MainWindow,
+    port: &UndoPort,
+    next: f32,
+    cache: &Rc<std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>>,
+) {
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let zoom = ui.get_roll_ticks_per_pixel() as f32;
+    let key = port.revision_key();
+    let cached = {
+        let borrow = cache.borrow();
+        if let Some((cached_key, cached_width, cached_zoom, view)) = borrow.as_ref()
+            && *cached_key == key
+            && (*cached_width - width).abs() < 0.5
+            && (*cached_zoom - zoom).abs() < f32::EPSILON
+        {
+            Some(Rc::clone(view))
+        } else {
+            None
+        }
+    };
+    let view = match cached {
+        Some(view) => view,
+        None => {
+            let fresh = some_or_return!(
+                port.with_project(|project| project_with_view_state(project, ui).ok())
+                    .flatten()
+            );
+            let view = Rc::new(fresh);
+            *cache.borrow_mut() = Some((key, width, zoom, Rc::clone(&view)));
+            view
+        }
+    };
+    apply_scroll_view(ui, &view, width, next.max(0.0));
+}
+
+/// 编曲视图滚轮接线（水平滚动走缓存投影快路径，Option/Alt 走缩放）。
+pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    #[allow(clippy::type_complexity)]
+    let scroll_cache: Rc<
+        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
+    > = Rc::new(std::cell::RefCell::new(None));
+    ui.on_arrangement_wheel({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        let scroll_cache = Rc::clone(&scroll_cache);
+        move |delta_x, delta_y, shift, alt, anchor_px, anchor_row_y, scroll_y| {
+            let _input_latency = crate::ui_latency::InputResponseGuard::start("arrangement-wheel");
+            let ui = upgrade_ui!(weak);
+            if shift && alt {
+                let delta = if delta_y != 0.0 { delta_y } else { delta_x };
+                zoom_horizontal_step(&ui, Some(port.as_ref()), delta > 0.0, Some(anchor_px));
+            } else if alt {
+                let delta = if delta_y != 0.0 { delta_y } else { delta_x };
+                zoom_vertical_step(
+                    &ui,
+                    Some(port.as_ref()),
+                    delta > 0.0,
+                    Some((anchor_row_y, scroll_y)),
+                );
+            } else {
+                let horiz_delta = if shift && delta_y != 0.0 {
+                    delta_y
+                } else {
+                    delta_x
+                };
+                if horiz_delta != 0.0 {
+                    let next = advance_scroll(ui.get_roll_scroll_x(), -horiz_delta);
+                    scroll_arrangement_fast(&ui, &port, next, &scroll_cache);
+                }
+            }
+        }
+    });
+}
+
+/// 把编曲视图底部的横向滚动条接到宿主（2026-11-07 ③：按钮路）。
+pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    #[allow(clippy::type_complexity)]
+    let scroll_cache: Rc<
+        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
+    > = Rc::new(std::cell::RefCell::new(None));
+    ui.on_arrangement_scroll_to({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        let scroll_cache = Rc::clone(&scroll_cache);
+        move |target_px| {
+            let ui = upgrade_ui!(weak);
+            let content_px = ui.get_arrangement_content_px();
+            let viewport = arrangement_scroll_viewport_px(&ui);
+            let next = clamp_hscroll_target(target_px, content_px, viewport);
+            scroll_arrangement_fast(&ui, &port, next, &scroll_cache);
+        }
+    });
+}
+
+/// ⭐ 任务单 `#192`：轨道头点击 → **选中那条轨**（唯一写点），然后重投影。
+pub fn wire_track_select(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_track_select, weak, port, move |index| {
+        let _input_latency = crate::ui_latency::InputResponseGuard::start("track-select");
+        let ui = upgrade_ui!(weak);
+        let track_id = some_or_return!(track_id_at(&ui, index));
+        let had_selection = ui.get_selected_note_count() > 0
+            || !ui.get_selected_clip_ulid().is_empty()
+            || slint::Model::row_count(&ui.get_selected_ulids()) > 0
+            || slint::Model::row_count(&ui.get_selected_clip_ulids()) > 0;
+        if had_selection {
+            let empty = Vec::<slint::SharedString>::new();
+            ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(empty.clone())));
+            ui.set_selected_clip_ulids(slint::ModelRc::new(slint::VecModel::from(empty)));
+            ui.set_selected_clip_ulid("".into());
+            ui.set_selected_note_count(0);
+        }
+        // 轨道头点击后编辑面是 arrangement；若沿用上一次的 roll，Del 会走
+        // DeleteSelection 的“卷帘无音符选择”提前返回，永远删不到当前轨。
+        ui.set_last_edit_surface("arrangement".into());
+        let same_track = selected_track_id(&ui).as_deref() == Some(track_id.as_str());
+        let index_changed = ui.get_selected_track_index() != index + 1;
+        if !same_track {
+            ui.set_selected_track_id(track_id.clone().into());
+        }
+        if index_changed {
+            ui.set_selected_track_index(index + 1);
+        }
+        if same_track && !index_changed && !had_selection {
+            return;
+        }
+        let Some(projected) = port.with_project(|project| {
+            let res = project_with_view_state(project, &ui);
+            if res.is_ok() {
+                let _ = roll_focus_on_track(&ui, project, track_id.as_str());
+            }
+            res
+        }) else {
+            eprintln!("[yeban-app] 选轨：权威会话此刻没有活跃工程（选中态已记下）");
+            return;
+        };
+        match projected {
+            Ok(view) => {
+                let width =
+                    viewport_width_or_fallback(&ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
+                let scroll_x = ui.get_roll_scroll_x();
+                apply_view_domains(
+                    &ui,
+                    &view,
+                    width,
+                    scroll_x,
+                    ProjectionDirtyDomains::TRACKS_MIXER
+                        .union(ProjectionDirtyDomains::DEVICES_ROUTING)
+                        .union(ProjectionDirtyDomains::SESSION_CLIPS)
+                        .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+                );
+                publish_status_bar(&ui, &view);
+            }
+            Err(error) => {
+                eprintln!("[yeban-app] 选轨后重新投影失败: {error}");
+            }
+        }
+    });
+}
+
+/// T-FIX-2006437：轨道文件夹的写入口（创建 / 移入 / 移出 / 折叠 / 文件夹级 M/S）。
+pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+
+    ui.on_track_folder_create({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            let ui = some_or_return!(weak.upgrade());
+            let Some(selected_id) =
+                selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
+            else {
+                if port.has_project() {
+                    report_rejected(&ui, "新建文件夹轨");
+                }
+                return;
+            };
+            let ops = some_or_return!(port.with_project(|project| {
+                let selected = project.tracks.get(&selected_id)?;
+                let position = project
+                    .display_track_ids()
+                    .iter()
+                    .position(|id| *id == selected_id)?;
+                let mut ops =
+                    crate::bridge::track_create_ops(project, crate::bridge::NewTrackKind::Folder)
+                        .ok()?;
+                let mut folder_id = None;
+                for op in &mut ops {
+                    if let yeban_model::ops::Op::AddTrack { track, index } = op {
+                        *index = Some(position);
+                        folder_id = Some(track.id);
+                    }
+                }
+                let folder_id = folder_id?;
+                let old_parent = selected.folder_id;
+                if old_parent.is_some() {
+                    ops.push(yeban_model::ops::Op::SetTrackFolder {
+                        track_id: folder_id,
+                        old_folder: None,
+                        new_folder: old_parent,
+                    });
+                }
+                ops.push(yeban_model::ops::Op::SetTrackFolder {
+                    track_id: selected_id,
+                    old_folder: old_parent,
+                    new_folder: Some(folder_id),
+                });
+                if old_parent
+                    .and_then(|id| project.tracks.get(&id))
+                    .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
+                {
+                    ops.push(yeban_model::ops::Op::SetTrackCollapsed {
+                        track_id: old_parent.expect("已确认父级存在"),
+                        old_collapsed: true,
+                        new_collapsed: false,
+                    });
+                }
+                Some(ops)
+            }));
+            let Some(ops) = ops else {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            };
+            if port
+                .commit_ops(now_ms(), "create folder track", ops)
+                .is_err()
+            {
+                report_rejected(&ui, "新建文件夹轨");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_move_in({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            let ui = some_or_return!(weak.upgrade());
+            let Some(track_id) =
+                selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
+            else {
+                if port.has_project() {
+                    report_rejected(&ui, "移入文件夹");
+                }
+                return;
+            };
+            let plan = some_or_return!(port.with_project(|project| {
+                let track = project.tracks.get(&track_id)?;
+                let order = project.display_track_ids();
+                let position = order.iter().position(|id| *id == track_id)?;
+                let parent_id = order[..position].iter().rev().copied().find(|candidate| {
+                    project
+                        .tracks
+                        .values()
+                        .any(|item| item.folder_id == Some(*candidate))
+                })?;
+                if track.folder_id == Some(parent_id) {
+                    return Some(Vec::new());
+                }
+                let mut ops = vec![yeban_model::ops::Op::SetTrackFolder {
+                    track_id,
+                    old_folder: track.folder_id,
+                    new_folder: Some(parent_id),
+                }];
+                if project
+                    .tracks
+                    .get(&parent_id)
+                    .is_some_and(|parent| parent.folder_collapsed.unwrap_or(false))
+                {
+                    ops.push(yeban_model::ops::Op::SetTrackCollapsed {
+                        track_id: parent_id,
+                        old_collapsed: true,
+                        new_collapsed: false,
+                    });
+                }
+                Some(ops)
+            }));
+            let Some(ops) = plan else {
+                report_rejected(&ui, "移入文件夹");
+                return;
+            };
+            if ops.is_empty() {
+                return;
+            }
+            if port
+                .commit_ops(now_ms(), "move track into folder", ops)
+                .is_err()
+            {
+                report_rejected(&ui, "移入文件夹");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_move_out({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            let ui = some_or_return!(weak.upgrade());
+            let Some(track_id) =
+                selected_track_id(&ui).and_then(|text| text.parse::<EntityId>().ok())
+            else {
+                if port.has_project() {
+                    report_rejected(&ui, "移出文件夹");
+                }
+                return;
+            };
+            let track_folder = some_or_return!(port.with_project(|project| {
+                project.tracks.get(&track_id).map(|track| track.folder_id)
+            }));
+            let Some(old_parent) = track_folder else {
+                report_rejected(&ui, "移出文件夹");
+                return;
+            };
+            let old_parent = some_or_return!(old_parent);
+            let op = yeban_model::ops::Op::SetTrackFolder {
+                track_id,
+                old_folder: Some(old_parent),
+                new_folder: None,
+            };
+            if port
+                .commit_ops(now_ms(), "move track out of folder", vec![op])
+                .is_err()
+            {
+                report_rejected(&ui, "移出文件夹");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_toggle({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |id: i32| {
+            let ui = some_or_return!(weak.upgrade());
+            let track_id = some_or_return!(track_id_at(&ui, id.saturating_sub(1)));
+            let track_id = ok_or_return!(track_id.parse::<EntityId>());
+            let old_collapsed = some_or_return!(
+                port.with_project(|project| {
+                    project
+                        .tracks
+                        .get(&track_id)
+                        .map(|track| track.folder_collapsed.unwrap_or(false))
+                })
+                .flatten()
+            );
+            let op = yeban_model::ops::Op::SetTrackCollapsed {
+                track_id,
+                old_collapsed,
+                new_collapsed: !old_collapsed,
+            };
+            if port
+                .commit_ops(now_ms(), "toggle folder collapse", vec![op])
+                .is_err()
+            {
+                report_rejected(&ui, "折叠文件夹");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    ui.on_track_folder_toggle_mute({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |id: i32| {
+            if let Some(ui) = weak.upgrade() {
+                toggle_folder_switch(&ui, &port, id, true);
+            }
+        }
+    });
+    ui.on_track_folder_toggle_solo({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |id: i32| {
+            if let Some(ui) = weak.upgrade() {
+                toggle_folder_switch(&ui, &port, id, false);
+            }
+        }
+    });
+}
+
+/// 文件夹级 M/S：把目标值一次性写到文件夹自身与全部后代轨（同一撤销批）。
+pub(super) fn toggle_folder_switch(ui: &MainWindow, port: &UndoPort, id: i32, mute: bool) {
+    let track_id = some_or_return!(track_id_at(ui, id.saturating_sub(1)));
+    let track_id = ok_or_return!(track_id.parse::<EntityId>());
+    let ops = some_or_return!(
+        port.with_project(|project| {
+            let folder = project.tracks.get(&track_id)?;
+            let target = if mute { !folder.mute } else { !folder.solo };
+            let mut targets = vec![track_id];
+            let mut cursor = 0;
+            while cursor < targets.len() {
+                let parent = targets[cursor];
+                for (child_id, child) in &project.tracks {
+                    if child.folder_id == Some(parent) && !targets.contains(child_id) {
+                        targets.push(*child_id);
+                    }
+                }
+                cursor += 1;
+            }
+            let mut ops = Vec::new();
+            for id in targets {
+                let track = some_or_continue!(project.tracks.get(&id));
+                if mute && track.mute != target {
+                    ops.push(yeban_model::ops::Op::SetTrackMute {
+                        track_id: id,
+                        old_mute: track.mute,
+                        new_mute: target,
+                    });
+                } else if !mute && track.solo != target {
+                    ops.push(yeban_model::ops::Op::SetTrackSolo {
+                        track_id: id,
+                        old_solo: track.solo,
+                        new_solo: target,
+                    });
+                }
+            }
+            Some(ops)
+        })
+        .flatten()
+    );
+    if ops.is_empty() {
+        return;
+    }
+    let label = if mute { "folder mute" } else { "folder solo" };
+    if port.commit_ops(now_ms(), label, ops).is_err() {
+        report_rejected(
+            ui,
+            if mute {
+                "文件夹静音"
+            } else {
+                "文件夹独奏"
+            },
+        );
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// 轨道重命名：从界面（编曲视图或混音台）提交 `Op::SetTrackName`。
+pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_track_rename(move |index: i32, new_name: slint::SharedString| {
+        let ui = try_upgrade_ui!(weak);
+        let track_id = some_or_return!(track_id_at(&ui, index));
+        let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+        let Some(Some(old_name)) =
+            port.with_project(|project| project.tracks.get(&id).map(|track| track.name.clone()))
+        else {
+            return;
+        };
+        let new_name = new_name.to_string();
+        if old_name == new_name {
+            return;
+        }
+        let op = yeban_model::ops::Op::SetTrackName {
+            track_id: id,
+            old_name,
+            new_name,
+        };
+        if port.commit_ops(now_ms(), "rename track", vec![op]).is_err() {
+            report_rejected(&ui, "轨道重命名");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
+}
+
+/// 峰值 → 归一化后的片段增益（dB）：`old + (-1.0 - 20·log10(peak))`。
+pub(super) fn normalized_gain_db_for_peak(peak: f32, old_gain_db: f32) -> Option<f32> {
+    if !peak.is_finite() || peak <= 0.0 || !old_gain_db.is_finite() {
+        return None;
+    }
+    let candidate = old_gain_db + (-1.0 - 20.0 * peak.log10());
+    candidate.is_finite().then_some(candidate)
+}
+
+/// 增益文本 → 有限 `f32` dB；允许尾缀 `dB`（大小写不敏感）与首尾空白。
+pub(super) fn parse_clip_gain_db(text: &str) -> Option<f32> {
+    let trimmed = text.trim();
+    let numeric = trimmed
+        .strip_suffix("dB")
+        .or_else(|| trimmed.strip_suffix("db"))
+        .unwrap_or(trimmed)
+        .trim();
+    numeric
+        .parse::<f32>()
+        .ok()
+        .filter(|value| value.is_finite())
+}
+
+/// T-FIX-2005576：片段右键菜单的数值增益入口。
+pub fn wire_clip_gain_apply(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_clip_gain_apply(
+        move |clip_ulid: slint::SharedString, gain_text: slint::SharedString| {
+            let ui = try_upgrade_ui!(weak);
+            clip_menu_set_gain(&ui, &port, clip_ulid.as_str(), gain_text.as_str());
+        },
+    );
+}
+
+/// 片段重命名：从编曲区片段右键菜单提交 `Op::SetClipName`。
+pub fn wire_clip_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_clip_rename(
+        move |clip_ulid: slint::SharedString, new_name: slint::SharedString| {
+            let ui = try_upgrade_ui!(weak);
+            let placement_id = ok_or_return!(clip_ulid.parse::<yeban_model::EntityId>());
+            let Some(Some((clip_id, old_name))) = port.with_project(|project| {
+                let clip_id = project.tracks.values().find_map(|track| {
+                    track
+                        .clips
+                        .get(&placement_id)
+                        .map(|placement| placement.clip_id)
+                })?;
+                let entry = project.clip_pool.get(&clip_id)?;
+                Some((clip_id, entry.name.clone()))
+            }) else {
+                return;
+            };
+            let new_name = new_name.to_string();
+            if old_name == new_name {
+                return;
+            }
+            let op = yeban_model::ops::Op::SetClipName {
+                clip_id,
+                old_name,
+                new_name,
+            };
+            if port.commit_ops(now_ms(), "rename clip", vec![op]).is_err() {
+                report_rejected(&ui, "片段重命名");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        },
+    );
+}
+
+/// 录音就绪 (Arm) 开关切换。
+pub fn wire_track_arm(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    ui.on_track_arm_toggle(move |index: i32| {
+        let ui = try_upgrade_ui!(weak);
+        let index = some_or_return!(usize::try_from(index).ok());
+        let handled = RECORD_CONTROL_FOR_ARM.with(|slot| {
+            let control = some_or_return!(slot.borrow().as_ref().map(Rc::clone), false);
+            control.toggle_track_arm(&ui, index);
+            true
+        });
+        if handled {
+            return;
+        }
+        let mut arms: Vec<bool> = ui.get_track_arms().iter().collect();
+        let track_count = ui.get_track_ids().iter().count();
+        if arms.len() < track_count {
+            arms.resize(track_count, false);
+        }
+        if index < arms.len() {
+            arms[index] = !arms[index];
+        }
+        ui.set_track_arms(booleans(&arms));
+    });
+}
+
+/// 折叠的自动化泳道元素 ID 集（T-FIX-2014247）—— 窗口折叠数组的**唯一**读点。
+#[must_use]
+pub(super) fn automation_folded_element_ids(ui: &MainWindow) -> std::collections::HashSet<String> {
+    let folded: Vec<bool> = ui.get_automation_lane_folded().iter().collect();
+    let indexes: Vec<i32> = ui.get_automation_lane_track_indexes().iter().collect();
+    let keys: Vec<String> = ui
+        .get_automation_lane_target_keys()
+        .iter()
+        .map(|key| key.to_string())
+        .collect();
+    folded
+        .iter()
+        .zip(indexes.iter())
+        .zip(keys.iter())
+        .filter_map(|((is_folded, index), key)| {
+            if !*is_folded {
+                return None;
+            }
+            Some(crate::automation::lane_element_id(
+                usize::try_from(*index).unwrap_or(usize::MAX),
+                key,
+            ))
+        })
+        .collect()
+}
+
+/// 连接自动化泳道单条折叠开关（T-FIX-2014247）。
+pub fn wire_automation_lane_toggle_fold(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_automation_lane_toggle_fold({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |lane_index| {
+            let ui = some_or_return!(weak.upgrade());
+            let Ok(index) = usize::try_from(lane_index) else {
+                eprintln!("[yeban-app] 折叠泳道：泳道下标非法");
+                return;
+            };
+            let result = port.with_project(|project| {
+                let mut folded: Vec<bool> = ui.get_automation_lane_folded().iter().collect();
+                let Some(slot) = folded.get_mut(index) else {
+                    eprintln!(
+                        "[yeban-app] 折叠泳道：下标 {index} 超出当前泳道数 {}（投影已换、界面未及刷新）",
+                        folded.len()
+                    );
+                    return;
+                };
+                *slot = !*slot;
+                if !update_bool_model_in_place(&ui.get_automation_lane_folded(), &folded) {
+                    ui.set_automation_lane_folded(ModelRc::new(VecModel::from(folded)));
+                }
+                match project_with_view_state(project, &ui) {
+                    Ok(view) => {
+                        let width = viewport_width_or_fallback(
+                            &ui,
+                            crate::scene::DEMO_VIEWPORT_WIDTH as f32,
+                        );
+                        let scroll_x = ui.get_roll_scroll_x();
+                        apply_view_domains(
+                            &ui,
+                            &view,
+                            width,
+                            scroll_x,
+                            ProjectionDirtyDomains::TRACKS_MIXER
+                                .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+                        );
+                    }
+                    Err(error) => {
+                        eprintln!("[yeban-app] 折叠泳道后重新投影失败: {error}");
+                    }
+                }
+            });
+            if result.is_none() {
+                eprintln!("[yeban-app] 折叠泳道：权威会话此刻没有活跃工程");
+            }
+        }
+    });
+}
+
+/// 连接自动化车道点击与编辑 (G-A1)。
+pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_click,
+        weak,
+        port,
+        move |click_x, click_y| {
+            let ui = try_upgrade_ui!(weak);
+            if !ui.get_automation_visible() {
+                return;
+            }
+            let scroll_x = ui.get_roll_scroll_x();
+            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            let Some(Some(ops)) = port.with_project(|project| {
+                let (lane_idx, local_y, height_px, _) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)?;
+                Some(crate::bridge::automation_lane_click_ops(
+                    project,
+                    lane_idx,
+                    click_x,
+                    local_y,
+                    scroll_x,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    height_px,
+                    snap_ticks,
+                ))
+            }) else {
+                return;
+            };
+            if !ops.is_empty() {
+                let modified = match ops.first() {
+                    Some(yeban_model::Op::SetAutomationPoint {
+                        old_point: Some(old),
+                        new_point,
+                        ..
+                    }) => Some((new_point.tick, old.value, new_point.value)),
+                    _ => None,
+                };
+                if port
+                    .commit_ops_with_origin(
+                        now_ms(),
+                        yeban_model::OpOrigin::UserUi,
+                        "add/edit automation point",
+                        ops,
+                    )
+                    .is_err()
+                {
+                    report_rejected(&ui, "自动化点编辑");
+                } else if let Some((tick, old_value, new_value)) = modified {
+                    report_notice(
+                        &ui,
+                        &automation_point_notice(tick, old_value, new_value),
+                        false,
+                    );
+                }
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    );
+    on_ui!(ui, on_automation_lane_hit, weak, move |_x, y| {
+        let ui = try_upgrade_ui!(weak, false);
+        if !ui.get_automation_visible() {
+            return false;
+        }
+        let tops = ui.get_automation_lane_band_ys();
+        let heights = ui.get_automation_lane_band_heights();
+        let count = tops.row_count().min(heights.row_count());
+        (0..count).any(|index| {
+            let top = some_or_return!(tops.row_data(index), false);
+            let height = some_or_return!(heights.row_data(index), false);
+            let lane_top = top - 42.0;
+            y >= lane_top && y < lane_top + height
+        })
+    });
+}
+
+/// 连接自动化车道「Shift+单击新增点」(T-FIX-1438 / ISS-MX0GK216-F9EEDA)。
+pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_add_point,
+        weak,
+        port,
+        move |click_x, click_y| {
+            let ui = try_upgrade_ui!(weak);
+            if !ui.get_automation_visible() {
+                return;
+            }
+            let scroll_x = ui.get_roll_scroll_x();
+            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            let Some(Some(ops)) = port.with_project(|project| {
+                let (lane_idx, local_y, height_px, _) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)?;
+                Some(crate::bridge::automation_lane_add_point_ops(
+                    project,
+                    lane_idx,
+                    click_x,
+                    local_y,
+                    scroll_x,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    height_px,
+                    snap_ticks,
+                ))
+            }) else {
+                return;
+            };
+            if !ops.is_empty() {
+                if port
+                    .commit_ops_with_origin(
+                        now_ms(),
+                        yeban_model::OpOrigin::UserUi,
+                        "add automation point",
+                        ops,
+                    )
+                    .is_err()
+                {
+                    report_rejected(&ui, "自动化点新增");
+                }
+                refresh_undo_window(&ui, &port, true);
+            }
+        }
+    );
+}
+
+/// 由内容帧 y 找到所在泳道，返回 `(泳道序号, 带内局部 y, 带高)`。
+pub(super) fn automation_lane_at_ui_or_project(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    y: f32,
+) -> Option<(usize, f32, f32, f32)> {
+    use slint::Model as _;
+    let tops = ui.get_automation_lane_band_ys();
+    let heights = ui.get_automation_lane_band_heights();
+    let count = tops.row_count().min(heights.row_count());
+    if count > 0 {
+        for idx in 0..count {
+            let band_y = tops.row_data(idx)?;
+            let height = heights.row_data(idx)?;
+            let top = band_y - 42.0;
+            if y >= top && y < top + height {
+                return Some((idx, y - top, height, top));
+            }
+        }
+        return None;
+    }
+    let lanes = crate::bridge::ViewState::project_automation_lanes_with_folded(
+        project,
+        &automation_folded_element_ids(ui),
+    )
+    .ok()?;
+    for (idx, lane) in lanes.iter().enumerate() {
+        let top = lane.band_y - 42.0;
+        if y >= top && y < top + lane.band_height {
+            return Some((idx, y - top, lane.band_height, top));
+        }
+    }
+    None
+}
+
+/// 连接自动化泳道**既有点拖动**（T-FIX-1437）：一次手势一次提交、可撤销。
+pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_drag_hit,
+        weak,
+        port,
+        move |x, y| -> bool {
+            let ui = try_upgrade_ui!(weak, false);
+            if !ui.get_automation_visible() {
+                return false;
+            }
+            let scroll_x = ui.get_roll_scroll_x();
+            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            port.with_project(|project| {
+                let Some((lane_idx, local_y, height, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, y)
+                else {
+                    return false;
+                };
+                crate::bridge::automation_lane_drag_hit(
+                    project,
+                    lane_idx,
+                    x,
+                    local_y,
+                    scroll_x,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    height,
+                    snap_ticks,
+                )
+                .is_some()
+            })
+            .unwrap_or(false)
+        }
+    );
+    on_ui!(
+        ui,
+        on_automation_lane_drag_release,
+        weak,
+        port,
+        move |grab_x, grab_y, drop_x, drop_y| {
+            let ui = try_upgrade_ui!(weak);
+            let scroll_x = ui.get_roll_scroll_x();
+            let snap_ticks = roll_snap_ticks_from_ui(&ui);
+            let Some(projected) = port
+                .with_project(|project| {
+                    let (lane_idx, grab_local_y, height, lane_top) =
+                        automation_lane_at_ui_or_project(&ui, project, grab_y)?;
+                    let drop_local_y = drop_y - lane_top;
+                    if !crate::bridge::automation_lane_drop_in_band(drop_local_y, height) {
+                        return Some(Err(()));
+                    }
+                    let ops = crate::bridge::automation_lane_drag_ops(
+                        project,
+                        lane_idx,
+                        (grab_x, grab_local_y),
+                        (drop_x, drop_local_y),
+                        scroll_x,
+                        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                        height,
+                        snap_ticks,
+                    );
+                    // T-FIX-2016161：空 op 有两种完全不同的原因 —— 点还在、只是没挪动
+                    // （0 像素或同一取值，静默是对的）；点已经不在原处（按下后被别的
+                    // 写者改过 / 泳道被折叠），那是真的没生效，必须响亮报出来，
+                    // 否则用户只会看到"拖了但没反应、撤销也没得撤"。
+                    let grabbed = !ops.is_empty()
+                        || crate::bridge::automation_lane_drag_hit(
+                            project,
+                            lane_idx,
+                            grab_x,
+                            grab_local_y,
+                            scroll_x,
+                            crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                            height,
+                            snap_ticks,
+                        )
+                        .is_some();
+                    Some(Ok((ops, grabbed)))
+                })
+                .flatten()
+            else {
+                // 释放时已经找不到按下那个泳道（工程被换掉 / 泳道被折叠）——
+                // 这条回调只在"点住既有点"的手势里触发，所以这是真没生效。
+                crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时找不到按下时的泳道");
+                report_notice(
+                    &ui,
+                    &crate::tr!("自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"),
+                    true,
+                );
+                return;
+            };
+            let (ops, grabbed) = match projected {
+                Ok(projected) => projected,
+                Err(()) => {
+                    crate::etr!("[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值");
+                    report_notice(
+                        &ui,
+                        &crate::tr!("自动化点拖动没有生效：落点越出泳道带，已保持原值。"),
+                        true,
+                    );
+                    return;
+                }
+            };
+            if !grabbed {
+                crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值");
+                report_notice(
+                    &ui,
+                    &crate::tr!(
+                        "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
+                    ),
+                    true,
+                );
+                refresh_undo_window(&ui, &port, true);
+                return;
+            }
+            if !ops.is_empty()
+                && port
+                    .commit_ops_with_origin(
+                        now_ms(),
+                        yeban_model::OpOrigin::UserUi,
+                        "drag automation point",
+                        ops,
+                    )
+                    .is_err()
+            {
+                report_rejected(&ui, "自动化点拖动");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+/// 连接自动化车道「修饰键单击切换曲线」(T-FIX-715)。
+pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_cycle_curve,
+        weak,
+        port,
+        move |click_x, click_y| {
+            let ui = try_upgrade_ui!(weak);
+            if !ui.get_automation_visible() {
+                report_rejected(&ui, "自动化曲线切换：泳道未显示");
+                return;
+            }
+            let scroll_x = ui.get_roll_scroll_x();
+            let Some(projected) = port.with_project(|project| {
+                let Some((lane_idx, _, _, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)
+                else {
+                    return Err(Some("自动化曲线切换：点击不在泳道带内"));
+                };
+                Ok(crate::bridge::cycle_automation_curve_ops(
+                    project,
+                    lane_idx,
+                    click_x,
+                    scroll_x,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                ))
+            }) else {
+                return;
+            };
+            let ops = match projected {
+                Ok(ops) => ops,
+                Err(Some(reason)) => {
+                    report_rejected(&ui, reason);
+                    return;
+                }
+                Err(None) => return,
+            };
+            if ops.is_empty() {
+                report_rejected(&ui, "自动化曲线切换：容差内没有既有点");
+                return;
+            }
+            if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "cycle automation point curve",
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "自动化曲线切换");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+/// T-FIX-2003633：自动化泳道写模式按钮 → `cycle_automation_write_mode_ops`。
+pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_cycle_write_mode,
+        weak,
+        port,
+        move |lane_index: i32| {
+            let ui = try_upgrade_ui!(weak);
+            if !ui.get_automation_visible() {
+                report_rejected(&ui, "自动化写入模式：泳道未显示");
+                return;
+            }
+            let Ok(lane_index) = usize::try_from(lane_index) else {
+                report_rejected(&ui, "自动化写入模式：泳道序号非法");
+                return;
+            };
+            let Some(planned) = port.with_project(|project| {
+                let lanes = ok_or_return!(
+                    crate::bridge::ViewState::project_automation_lanes_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ),
+                    Err("自动化写入模式：工程投影失败")
+                );
+                let lane = some_or_return!(
+                    lanes.get(lane_index),
+                    Err("自动化写入模式：泳道不在当前投影里")
+                );
+                let ops = crate::bridge::cycle_automation_write_mode_ops(project, &lane.target);
+                if ops.is_empty() {
+                    return Err("自动化写入模式：目标轨不在工程里");
+                }
+                Ok((
+                    ops,
+                    lane.write_label,
+                    lane.track_name.clone(),
+                    lane.target_label.clone(),
+                ))
+            }) else {
+                return;
+            };
+            let (ops, write_label, track_name, target_label) = match planned {
+                Ok(v) => v,
+                Err(reason) => {
+                    report_rejected(&ui, reason);
+                    return;
+                }
+            };
+            let next_mode = ops.iter().find_map(|op| match op {
+                yeban_model::Op::SetAutomationLane { new_lane, .. } => Some(new_lane.write_mode),
+                yeban_model::Op::RemoveAutomationLane { .. } => {
+                    Some(yeban_model::AutomationWriteMode::Off)
+                }
+                _ => None,
+            });
+            if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "cycle automation write mode",
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "自动化写入模式切换");
+                return;
+            }
+            if let Some(next_mode) = next_mode {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "自动化写入模式：{} → {}（{} · {}）",
+                        write_label,
+                        crate::automation::write_label_in(next_mode, current_language()),
+                        track_name,
+                        target_label
+                    ),
+                    false,
+                );
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+/// T-FIX-2015934:自动化泳道读开关按钮 → `toggle_automation_read_ops`。
+pub fn wire_automation_lane_toggle_read(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_toggle_read,
+        weak,
+        port,
+        move |lane_index: i32| {
+            let ui = try_upgrade_ui!(weak);
+            if !ui.get_automation_visible() {
+                report_rejected(&ui, "自动化读开关：泳道未显示");
+                return;
+            }
+            let Ok(lane_index) = usize::try_from(lane_index) else {
+                report_rejected(&ui, "自动化读开关：泳道序号非法");
+                return;
+            };
+            let Some(planned) = port.with_project(|project| {
+                let lanes = ok_or_return!(
+                    crate::bridge::ViewState::project_automation_lanes_with_folded(
+                        project,
+                        &automation_folded_element_ids(&ui),
+                    ),
+                    Err("自动化读开关：工程投影失败")
+                );
+                let lane = some_or_return!(
+                    lanes.get(lane_index),
+                    Err("自动化读开关：泳道不在当前投影里")
+                );
+                let ops = crate::bridge::toggle_automation_read_ops(project, &lane.target);
+                if ops.is_empty() {
+                    return Err("自动化读开关：目标轨不在工程里");
+                }
+                Ok((
+                    ops,
+                    lane.read_label,
+                    lane.track_name.clone(),
+                    lane.target_label.clone(),
+                ))
+            }) else {
+                return;
+            };
+            let (ops, read_label, track_name, target_label) = match planned {
+                Ok(v) => v,
+                Err(reason) => {
+                    report_rejected(&ui, reason);
+                    return;
+                }
+            };
+            let next_read = ops.iter().find_map(|op| match op {
+                yeban_model::Op::SetAutomationLane { new_lane, .. } => Some(new_lane.read_enabled),
+                yeban_model::Op::RemoveAutomationLane { .. } => Some(true),
+                _ => None,
+            });
+            if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "toggle automation read",
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "自动化读开关切换");
+                return;
+            }
+            if let Some(next_read) = next_read {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "自动化读开关：{} → {}（{} · {}）",
+                        read_label,
+                        crate::automation::read_label_in(next_read, current_language()),
+                        track_name,
+                        target_label
+                    ),
+                    false,
+                );
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+/// 连接自动化泳道「Alt+单击删除单个点」(T-FIX-1436 / ISS-MX0GK0ON-A65904)。
+///
+/// T-FIX-2015932：未命中不是“被模型拒绝”——根本没有可提交的 ops，`report_rejected`
+/// 的通用文案（“被模型拒绝了……再试一次”）既把句子拼坏（“此处没有可删除的点没有生效”），
+/// 又误导用户在同一个空位置重试。三条未命中分支改走 [`report_rejected_with_reason`]，
+/// 把具体原因直接放进 toast；只有真正提交失败那一条仍走 `report_rejected`。
+pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    on_ui!(
+        ui,
+        on_automation_lane_delete,
+        weak,
+        port,
+        move |click_x, click_y| {
+            let ui = try_upgrade_ui!(weak);
+            if !ui.get_automation_visible() {
+                report_rejected_with_reason(&ui, "自动化点删除", "泳道未显示");
+                return;
+            }
+            let scroll_x = ui.get_roll_scroll_x();
+            let Some(projected) = port.with_project(|project| {
+                let Some((lane_idx, _, _, _)) =
+                    automation_lane_at_ui_or_project(&ui, project, click_y)
+                else {
+                    return Err(Some("点击不在泳道带内"));
+                };
+                Ok(crate::bridge::delete_automation_point_ops(
+                    project,
+                    lane_idx,
+                    click_x,
+                    scroll_x,
+                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                ))
+            }) else {
+                return;
+            };
+            let ops = match projected {
+                Ok(ops) => ops,
+                Err(Some(reason)) => {
+                    report_rejected_with_reason(&ui, "自动化点删除", reason);
+                    return;
+                }
+                Err(None) => return,
+            };
+            if ops.is_empty() {
+                report_rejected_with_reason(&ui, "自动化点删除", "此处没有可删除的点");
+                return;
+            }
+            if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "delete automation point",
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "自动化点删除");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+thread_local! {
+    /// 恢复入口当前列出的草稿（`on_recovery_accept` 按序号取它）。
+    pub(super) static RECOVERY_PATHS: std::cell::RefCell<Vec<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 恢复面板当前列出的候选快照（定时器只读它，不在闭包里长期持有）。
+pub(super) fn recovery_paths_snapshot() -> Vec<std::path::PathBuf> {
+    RECOVERY_PATHS.with(|slot| slot.borrow().clone())
+}
+
+/// 把恢复清单写回界面模型（accept 成功一支 / discard 部分失败时保持同步）。
+pub(super) fn publish_recovery_paths(ui: &MainWindow, paths: &[std::path::PathBuf]) {
+    ui.set_recovery_paths(slint::ModelRc::new(slint::VecModel::from(
+        paths
+            .iter()
+            .map(|path| slint::SharedString::from(path.display().to_string()))
+            .collect::<Vec<_>>(),
+    )));
+}
+
+/// 扫描 `project_path` 所在目录并按结果更新恢复面板（草稿清单 / 告警 / 提示语）。
+pub(super) const RECOVERY_NOTICE_AVAILABLE_IN: [&str; 9] = [
+    "发现旧版恢复副本（20 s 旁挂，当前版本不再写出）: {1}，可从本面板恢复",
+    "Legacy recovery copy found (20 s sidecar, no longer written by this version): {1}; it can be recovered from this panel.",
+    "Copie de récupération héritée détectée (sidecar 20 s, plus écrite par cette version) : {1} ; récupérable depuis ce panneau.",
+    "Copia de recuperación heredada detectada (sidecar de 20 s, esta versión ya no la escribe): {1}; se puede recuperar desde este panel.",
+    "Cópia de recuperação herdada detectada (sidecar de 20 s, esta versão não a escreve mais): {1}; pode ser recuperada neste painel.",
+    "旧版の復元コピーを検出（20 秒サイドカー、現行版は書き出しません）：{1} · このパネルから復元できます。",
+    "이전 버전 복구 사본을 찾았습니다(20초 사이드카, 현재 버전은 쓰지 않음): {1} · 이 패널에서 복구할 수 있습니다.",
+    "Найдена копия восстановления прежней версии (сайдкар 20 с, текущая версия его не пишет): {1}; восстановление доступно из этой панели.",
+    "Altbestand-Wiederherstellungskopie gefunden (20-s-Sidecar, von dieser Version nicht mehr geschrieben): {1}; über dieses Panel wiederherstellbar.",
+];
+/// 见 [`RECOVERY_NOTICE_AVAILABLE_IN`]。
+pub(super) const RECOVERY_NOTICE_INVALID_IN: [&str; 9] = [
+    "发现旧版恢复副本但无法读取: {1}（{2}）· 已保留现场，未自动删除；请手工检查或删除它。",
+    "Legacy recovery copy found but unreadable: {1} ({2}) · Left in place, not deleted automatically; inspect or delete it manually.",
+    "Copie de récupération héritée trouvée mais illisible : {1} ({2}) · Laissée en place, pas de suppression automatique ; inspectez-la ou supprimez-la à la main.",
+    "Copia de recuperación heredada encontrada pero ilegible: {1} ({2}) · Se dejó intacta, sin borrado automático; revísela o bórrela a mano.",
+    "Cópia de recuperação herdada encontrada mas ilegível: {1} ({2}) · Mantida no lugar, sem exclusão automática; inspecione ou exclua manualmente.",
+    "旧版の復元コピーは見つかりましたが読み取れません：{1}（{2}） · そのまま残し、自動削除はしていません。手動で確認または削除してください。",
+    "이전 버전 복구 사본을 찾았지만 읽을 수 없습니다: {1} ({2}) · 그대로 보존했으며 자동 삭제하지 않았습니다. 직접 확인하거나 삭제하세요.",
+    "Копия восстановления прежней версии найдена, но не читается: {1} ({2}) · Оставлена на месте, автоматически не удалялась; проверьте или удалите вручную.",
+    "Altbestand-Wiederherstellungskopie gefunden, aber nicht lesbar: {1} ({2}) · Bleibt liegen, keine automatische Löschung; bitte prüfen oder von Hand löschen.",
+];
+/// 见 [`RECOVERY_NOTICE_AVAILABLE_IN`]。
+pub(super) const RECOVERY_NOTICE_STALE_IN: [&str; 9] = [
+    "发现已过期的旧版恢复副本但清理失败: {1}（{2}）· 主文件更新，不会用它恢复；请手动删除它或检查目录权限。",
+    "Stale legacy recovery copy found and cleanup failed: {1} ({2}) · The main file is newer, this copy will not be used; delete it manually or check directory permissions.",
+    "Copie de récupération héritée périmée détectée, nettoyage échoué : {1} ({2}) · Le fichier principal est plus récent, cette copie ne sera pas utilisée ; supprimez-la à la main ou vérifiez les droits du dossier.",
+    "Copia de recuperación heredada obsoleta detectada y limpieza fallida: {1} ({2}) · El archivo principal es más reciente, esta copia no se usará; bórrela a mano o revise los permisos del directorio.",
+    "Cópia de recuperação herdada obsoleta detectada e limpeza falhou: {1} ({2}) · O arquivo principal é mais recente, esta cópia não será usada; exclua-a manualmente ou verifique as permissões do diretório.",
+    "期限切れの旧版復元コピーを検出しましたが削除に失敗：{1}（{2}） · 本体ファイルが新しいため、このコピーは使いません。手動で削除するか、フォルダの権限を確認してください。",
+    "만료된 이전 버전 복구 사본이 발견되었지만 정리에 실패했습니다: {1} ({2}) · 본 파일이 더 최신이라 이 사본은 사용하지 않습니다. 직접 삭제하거나 폴더 권한을 확인하세요.",
+    "Устаревшая копия восстановления прежней версии найдена, но очистка не удалась: {1} ({2}) · Основной файл новее, эта копия не будет использована; удалите вручную или проверьте права каталога.",
+    "Veraltete Altbestand-Wiederherstellungskopie gefunden, Aufräumen fehlgeschlagen: {1} ({2}) · Die Hauptdatei ist neuer, diese Kopie wird nicht verwendet; bitte von Hand löschen oder die Ordnerrechte prüfen.",
+];
+
+/// 按**当前语言**填一条恢复面板模板（`{1}` 路径、`{2}` 原因）。
+pub(super) fn fill_recovery_template(
+    template: [&str; 9],
+    args: &[&str],
+    lang: crate::cli::Language,
+) -> String {
+    let index = crate::cli::Language::ALL
+        .iter()
+        .position(|candidate| *candidate == lang)
+        .unwrap_or(0);
+    let mut text = template[index].to_owned();
+    for (position, arg) in args.iter().enumerate() {
+        text = text.replace(&format!("{{{}}}", position + 1), arg);
+    }
+    text
+}
+
+pub(super) struct RecoveryScanOutcome {
+    pub(super) complete: Vec<std::path::PathBuf>,
+    pub(super) notices: Vec<String>,
+    pub(super) own_attention: bool,
+    pub(super) foreign_count: usize,
+}
+
+pub(super) fn scan_recovery_on_disk(
+    project_path: &std::path::Path,
+    language: crate::cli::Language,
+) -> RecoveryScanOutcome {
+    let dir = project_path.parent().unwrap_or(std::path::Path::new("."));
+    let report = crate::autosave::sweep(dir, project_path);
+    let mut notices: Vec<String> = Vec::new();
+    for pending in &report.pending_temps {
+        notices.push(format!(
+            "未处理（不能确认是残留，可能另一进程正在保存）: {}",
+            pending.display()
+        ));
+    }
+    for foreign in &report.foreign {
+        notices.push(format!("未处理（不属于当前工程）: {}", foreign.display()));
+    }
+    let mut own_attention = false;
+    for corrupt in &report.corrupt_drafts {
+        own_attention = true;
+        match crate::autosave::quarantine(corrupt) {
+            Ok(target) => notices.push(format!(
+                "残缺草稿已隔离: {} → {}",
+                corrupt.display(),
+                target.display()
+            )),
+            Err(error) => notices.push(format!(
+                "残缺草稿隔离失败: {}（{error}）",
+                corrupt.display()
+            )),
+        }
+    }
+    for stale in &report.stale_drafts {
+        own_attention = true;
+        match crate::autosave::discard(stale) {
+            Ok(()) => notices.push(format!("过期自动保存草稿已清理: {}", stale.display())),
+            Err(error) => notices.push(error),
+        }
+    }
+    for temp in &report.stale_temps {
+        match std::fs::remove_file(temp) {
+            Ok(()) => notices.push(format!("残留临时文件已清理: {}", temp.display())),
+            Err(error) => notices.push(format!(
+                "残留临时文件清理失败: {}（{error}）",
+                temp.display()
+            )),
+        }
+    }
+    let mut complete = report.complete_drafts.clone();
+    match crate::recovery::detect(project_path) {
+        crate::recovery::RecoveryState::Available { sidecar } => {
+            notices.push(fill_recovery_template(
+                RECOVERY_NOTICE_AVAILABLE_IN,
+                &[&sidecar.display().to_string()],
+                language,
+            ));
+            complete.push(sidecar);
+        }
+        crate::recovery::RecoveryState::Invalid { sidecar, reason } => {
+            own_attention = true;
+            notices.push(fill_recovery_template(
+                RECOVERY_NOTICE_INVALID_IN,
+                &[&sidecar.display().to_string(), &reason],
+                language,
+            ));
+        }
+        crate::recovery::RecoveryState::Stale { sidecar, reason } => {
+            own_attention = true;
+            notices.push(fill_recovery_template(
+                RECOVERY_NOTICE_STALE_IN,
+                &[&sidecar.display().to_string(), &reason],
+                language,
+            ));
+        }
+        crate::recovery::RecoveryState::None => {}
+    }
+    RecoveryScanOutcome {
+        complete,
+        notices,
+        own_attention,
+        foreign_count: report.foreign.len(),
+    }
+}
+
+pub(super) fn apply_recovery_scan_outcome(
+    ui: &MainWindow,
+    project_path: &std::path::Path,
+    outcome: RecoveryScanOutcome,
+) -> Vec<std::path::PathBuf> {
+    RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = outcome.complete.clone());
+    ui.set_recovery_paths(slint::ModelRc::new(slint::VecModel::from(
+        outcome
+            .complete
+            .iter()
+            .map(|path| slint::SharedString::from(path.display().to_string()))
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_recovery_notices(slint::ModelRc::new(slint::VecModel::from(
+        outcome
+            .notices
+            .iter()
+            .map(|notice| slint::SharedString::from(notice.as_str()))
+            .collect::<Vec<_>>(),
+    )));
+    let foreign_note = if outcome.foreign_count == 0 {
+        String::new()
+    } else {
+        format!(
+            "另有 {} 个文件像是别的工程的草稿/临时文件，已列出但未处理。",
+            outcome.foreign_count
+        )
+    };
+    ui.set_recovery_message(slint::SharedString::from(format!(
+        "工程 {} 旁发现 {} 份可恢复草稿（仅本工程）；恢复后作为新会话打开，原正式工程不动。{}",
+        project_path.display(),
+        outcome.complete.len(),
+        foreign_note
+    )));
+    ui.set_recovery_prompt_open(!outcome.complete.is_empty() || outcome.own_attention);
+    outcome.complete
+}
+
+pub(super) static RECOVERY_SCAN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(super) fn spawn_recovery_scan(ui: &MainWindow, project_path: &std::path::Path, log_retarget: bool) {
+    let generation = RECOVERY_SCAN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let path_owned = project_path.to_path_buf();
+    let language = current_language();
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("yeban-recovery-scan".to_owned())
+        .spawn(move || {
+            let outcome = scan_recovery_on_disk(&path_owned, language);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if RECOVERY_SCAN_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                    return;
+                }
+                let complete = apply_recovery_scan_outcome(&ui, &path_owned, outcome);
+                if log_retarget {
+                    eprintln!(
+                        "AUTOSAVE-TARGET action=retarget path={} drafts={}",
+                        path_owned.display(),
+                        complete.len()
+                    );
+                }
+            });
+        });
+}
+
+/// ⭐ T-FIX-2003156：当前工程换了 ⇒ 两套自动保存的落点与恢复面板一起跟着换。
+pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
+    if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
+        crate::autosave::set_current_target(None);
+        announce_autosave_notice(
+            ui,
+            format!(
+                "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+            ),
+        );
+        return;
+    }
+    crate::autosave::set_current_target(Some(path.to_path_buf()));
+    clear_autosave_pause_status(ui);
+    spawn_recovery_scan(ui, path, true);
+}
+
+/// ⭐ T-FIX-2003154：60 s 草稿定时器是否要为录音让路。
+pub(super) fn autosave_draft_should_skip_for_recording() -> bool {
+    recording_in_progress()
+}
+
+/// 恢复候选未处置时的跳过回执：点名候选路径，让用户知道这一跳为什么没写，
+pub fn poll_autosave_events(
+    ui: &MainWindow,
+    last_written: &std::rc::Rc<std::cell::RefCell<Option<String>>>,
+) -> usize {
+    let mut handled = 0;
+    for event in crate::autosave_worker::drain_events() {
+        handled += 1;
+        match event {
+            crate::autosave_worker::DraftEvent::Written {
+                path,
+                revision,
+                bytes: _,
+                generation,
+            } => {
+                if generation != crate::autosave::save_generation() {
+                    // T-FIX-2016176：例行草稿丢弃不写模块回执——回执行是用户
+                    // 动作的回执，自动保存的家务事不得覆盖它（"autosave" 回执
+                    // outcome != "ok"，会被 humanize 渲染成泛化失败并清掉
+                    // SFZ 详情）。丢弃本身已在 revision 层记录。
+                    let _ = crate::autosave::discard(&path);
+                    continue;
+                }
+                last_written.borrow_mut().replace(revision);
+                // T-FIX-2016176：草稿写完是例行家务，不写模块回执（同上：
+                // outcome=saved 会被渲染成“上一步操作没做成 · saved”并清详情）。
+            }
+            crate::autosave_worker::DraftEvent::Deferred { path, .. } => {
+                announce_deferred_recovery(ui, &path);
+            }
+            crate::autosave_worker::DraftEvent::Failed {
+                path,
+                revision,
+                generation,
+                message,
+            } => {
+                let _ = (&path, &revision, generation);
+                emit_module_receipt(
+                    ui,
+                    "autosave",
+                    &["outcome=error".to_owned(), format!("message={message}")],
+                    false,
+                );
+                ui.set_module_status(slint::SharedString::from(format!(
+                    "自动保存草稿失败: {message}"
+                )));
+                ui.set_module_status_succeeded(false);
+            }
+        }
+    }
+    handled
+}
+
+/// 自动保存「已暂停」常驻提示的固定前缀（T-FIX-2005072，返工 T-FIX-2005336）。
+pub(super) const AUTOSAVE_PAUSED_STATUS_PREFIX: &str = "自动保存已暂停：";
+
+/// 自动保存常驻提示的唯一可见路由（pack256 核实）：`module-status` 原文在
+/// UI 上无显示面，可见行只读 `module-status-text`。提示写进原文留痕；回执
+/// 行为空时同步写进可见行，已有用户动作回执时不覆盖（下一跳回执已收起
+/// 则补上），既不静默也不重演 T-FIX-2016176 的覆盖。
+pub(super) fn announce_autosave_notice(ui: &MainWindow, text: String) {
+    ui.set_module_status(slint::SharedString::from(text.clone()));
+    ui.set_module_status_succeeded(true);
+    if ui.get_module_status_text().is_empty() {
+        ui.set_module_status_text(slint::SharedString::from(text));
+    }
+}
+
+/// 恢复候选未处置的常驻提示（poll 与 tick 两处共用单份定义）。
+pub(super) fn announce_deferred_recovery(ui: &MainWindow, path: &std::path::Path) {
+    announce_autosave_notice(
+        ui,
+        format!(
+            "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+            path.display()
+        ),
+    );
+}
+
+/// 把「自动保存已暂停 + 原因」写进模块状态行（T-FIX-2005072，返工 T-FIX-2005336）。
+pub(super) fn announce_autosave_paused(ui: &MainWindow) {
+    announce_autosave_notice(
+        ui,
+        format!(
+            "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+        ),
+    );
+}
+
+/// 落点确立时清掉 [`announce_autosave_paused`] 写的那条提示（T-FIX-2005072，返工 T-FIX-2005336）。
+pub(super) fn clear_autosave_pause_status(ui: &MainWindow) {
+    if ui
+        .get_module_status()
+        .as_str()
+        .starts_with(AUTOSAVE_PAUSED_STATUS_PREFIX)
+    {
+        ui.set_module_status(slint::SharedString::from(""));
+        ui.set_module_status_succeeded(true);
+        if ui
+            .get_module_status_text()
+            .as_str()
+            .starts_with(AUTOSAVE_PAUSED_STATUS_PREFIX)
+        {
+            ui.set_module_status_text(slint::SharedString::from(""));
+        }
+    }
+}
+
+/// 一次草稿写出的结果（T-FIX-2005072，返工 T-FIX-2005336）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DraftTick {
+    /// 写出成功（含落盘路径）。
+    Written(std::path::PathBuf),
+    /// 没有落点（`--open` 之外、也还没保存过的会话）⇒ 响亮跳过。
+    SkippedNoTarget,
+    /// 录音中 ⇒ 跳过（既有口径）。
+    SkippedRecording,
+    /// 指纹未变 / 刚保存过（代际已抬）/ 指纹算不出 ⇒ 草稿已是最新，无需写。
+    SkippedUnchanged,
+    /// 恢复候选未处置（T-FIX-2005335）⇒ 整跳让路，候选字节原样保留（⛔ 不是失败）。
+    DeferredRecoveryPending,
+    /// L-02：快照已投给后台写盘线程（写盘结果稍后经心跳轮询回执）。
+    Queued,
+    /// L-02：上一份还在写 ⇒ 本跳跳过（⛔ 不排队堆积）。
+    SkippedInFlight,
+    /// 写盘失败（消息面向用户）。
+    Failed(String),
+}
+
+/// ⭐ T-FIX-2005072（返工 T-FIX-2005336）：60 s 草稿定时器的**一跳**（唯一实现）。
+#[must_use]
+pub fn autosave_draft_tick(
+    ui: &MainWindow,
+    port: &std::rc::Rc<UndoPort>,
+    last_written: &std::rc::Rc<std::cell::RefCell<Option<String>>>,
+    last_generation: &std::rc::Rc<std::cell::Cell<u64>>,
+) -> DraftTick {
+    let _input_latency = crate::ui_latency::InputResponseGuard::start("autosave-draft");
+    if autosave_draft_should_skip_for_recording() {
+        // T-FIX-2016176：录音中跳过不写模块回执（同上；例行跳过不占用回执行）。
+        return DraftTick::SkippedRecording;
+    }
+    let Some(draft_path) = crate::autosave::current_draft_path() else {
+        // T-FIX-2016176：无落点时不写模块回执（同上）；暂停原因仍由
+        // announce_autosave_paused 走常驻提示可见路由。
+        announce_autosave_paused(ui);
+        return DraftTick::SkippedNoTarget;
+    };
+    if !port.has_project() {
+        // T-FIX-2016176：无工程时不写模块回执（同上）。
+        announce_autosave_paused(ui);
+        return DraftTick::SkippedNoTarget;
+    }
+    let revision = port.revision_key();
+    if crate::autosave::save_generation() != last_generation.get() {
+        last_written.borrow_mut().clone_from(&revision);
+        last_generation.set(crate::autosave::save_generation());
+        return DraftTick::SkippedUnchanged;
+    }
+    let revision = some_or_return!(revision, DraftTick::SkippedUnchanged);
+    if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &revision) {
+        return DraftTick::SkippedUnchanged;
+    }
+    let pending_recovery = recovery_paths_snapshot();
+    if pending_recovery
+        .iter()
+        .any(|candidate| candidate == &draft_path)
+    {
+        announce_deferred_recovery(ui, &draft_path);
+        return DraftTick::DeferredRecoveryPending;
+    }
+    if crate::autosave_worker::is_in_flight() {
+        crate::autosave_worker::note_skipped_in_flight();
+        // T-FIX-2016176：写盘进行中跳过不写模块回执（同上）。
+        return DraftTick::SkippedInFlight;
+    }
+    let project = some_or_return!(port.try_project(), DraftTick::SkippedNoTarget);
+    let graph = port.graph_arc();
+    let assets = port.assets_for_save_shared();
+    let job = crate::autosave_worker::DraftJob {
+        path: draft_path.clone(),
+        revision: revision.clone(),
+        payload: crate::autosave_worker::DraftPayload::Deferred {
+            project,
+            graph,
+            assets,
+        },
+        pending_recovery,
+        generation: crate::autosave::save_generation(),
+    };
+    let outcome = crate::autosave_worker::submit(job);
+    // T-FIX-2016176：草稿入队不写模块回执（同上；outcome=queued 会被
+    // 渲染成“上一步操作没做成 · queued”并清详情）。
+    match outcome {
+        crate::autosave_worker::SubmitOutcome::SkippedInFlight => DraftTick::SkippedInFlight,
+        _ => DraftTick::Queued,
+    }
+}
+
+/// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
+pub fn wire_autosave_and_recovery(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project_path: Option<std::path::PathBuf>,
+    quanta: u64,
+) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    thread_local! {
+        static AUTOSAVE_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
+        static AUTOSAVE_EVENTS_TIMER: RefCell<Option<crate::ui_scheduler::UiTimer>> = const { RefCell::new(None) };
+    }
+
+    let active_target = project_path;
+    if let Some(path) = active_target.as_ref() {
+        crate::autosave::set_current_target(Some(path.clone()));
+        spawn_recovery_scan(ui, path, false);
+    } else {
+        crate::autosave::set_current_target(None);
+        announce_autosave_paused(ui);
+    }
+    let interval = crate::autosave::interval_setting();
+    if let Some(notice) = interval.notice.as_deref() {
+        report_notice(ui, notice, true);
+    }
+
+    on_ui!(ui, on_recovery_accept, as_weak weak, port, move |index| {
+        let ui = try_upgrade_ui!(weak);
+        let path = RECOVERY_PATHS.with(|slot| {
+            let slot = slot.borrow();
+            usize::try_from(index)
+                .ok()
+                .and_then(|i| slot.get(i).cloned())
+        });
+        let Some(path) = path else {
+            // T-FIX-2016008：此前无 message，失败条无对象；补上原因。
+            emit_module_receipt(
+                &ui,
+                "autosave-recovery",
+                &[
+                    "outcome=error".to_owned(),
+                    "reason=bad-index".to_owned(),
+                    "message=\"恢复条目不存在（列表已变化），请重新选择\"".to_owned(),
+                ],
+                false,
+            );
+            return;
+        };
+        static RECOVERY_OPEN_GEN: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(0);
+        thread_local! {
+            static PENDING_RECOVERY_OPEN: RefCell<Option<(u64, Rc<UndoPort>, u64)>> =
+                const { RefCell::new(None) };
+        }
+        let gen_id = RECOVERY_OPEN_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        PENDING_RECOVERY_OPEN.with(|slot| {
+            *slot.borrow_mut() = Some((gen_id, Rc::clone(&port), quanta));
+        });
+        ui.set_recovery_prompt_open(false);
+        report_notice(&ui, &format!("正在后台恢复草稿：{}…", path.display()), false);
+        let lang = current_language();
+        let weak_done = weak.clone();
+        std::thread::spawn(move || {
+            let loaded = crate::open::open_project_document_file(
+                &path,
+                &crate::open::ProjectOpenOptions {
+                    strict_missing_assets: true,
+                    strict_preset_references: true,
+                    ..Default::default()
+                },
+            )
+            .map_err(|error| crate::open::open_failure_message_in(&path, &error, lang));
+            let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                if RECOVERY_OPEN_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
+                    return;
+                }
+                let Some((_, port, quanta)) =
+                    PENDING_RECOVERY_OPEN.with(|slot| slot.borrow_mut().take())
+                else {
+                    return;
+                };
+                let document = match loaded {
+                    Ok(doc) => doc,
+                    Err(message) => {
+                        let remaining = recovery_paths_snapshot();
+                        ui.set_recovery_prompt_open(!remaining.is_empty());
+                        emit_module_receipt(
+                            &ui,
+                            "autosave-recovery",
+                            &[
+                                "outcome=error".to_owned(),
+                                format!("path={}", path.display()),
+                                format!("message={message}"),
+                            ],
+                            false,
+                        );
+                        return;
+                    }
+                };
+                let runtime = PortOpenProject {
+                    port: Rc::clone(&port),
+                    production: None,
+                    quanta,
+                    after: Rc::new(|_, _, _| Ok(())),
+                };
+                let label = path.display().to_string();
+                let facts = match runtime.open_archive_runtime(
+                    &ui,
+                    &label,
+                    document.archive,
+                    path.parent(),
+                    Some(&path),
+                ) {
+                    Ok(facts) => facts,
+                    Err(message) => {
+                        let remaining = recovery_paths_snapshot();
+                        ui.set_recovery_prompt_open(!remaining.is_empty());
+                        emit_module_receipt(
+                            &ui,
+                            "autosave-recovery",
+                            &[
+                                "outcome=error".to_owned(),
+                                format!("path={}", path.display()),
+                                format!("message={message}"),
+                            ],
+                            false,
+                        );
+                        return;
+                    }
+                };
+                RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
+                let remaining = recovery_paths_snapshot();
+                publish_recovery_paths(&ui, &remaining);
+                ui.set_recovery_prompt_open(!remaining.is_empty());
+                if port.has_project() {
+                    crate::dirty_guard::mark_saved(port.display().head);
+                }
+                let weak_cleanup = ui.as_weak();
+                let history_status = facts.history_status().to_owned();
+                let assets_status = facts.assets_status().to_owned();
+                std::thread::spawn(move || {
+                    let cleanup = crate::autosave::discard(&path);
+                    let draft_state = match &cleanup {
+                        Ok(()) => "draft=consumed".to_owned(),
+                        Err(error) => format!("draft=cleanup-error:message={error}"),
+                    };
+                    let ok = cleanup.is_ok();
+                    let _ = weak_cleanup.upgrade_in_event_loop(move |ui| {
+                        let receipt = module_receipt(
+                            "autosave-recovery",
+                            &[
+                                "outcome=recovered".to_owned(),
+                                format!("path={}", path.display()),
+                                history_status,
+                                assets_status,
+                                draft_state,
+                            ],
+                        );
+                        apply_module_receipt(&ui, &receipt, ok);
+                    });
+                });
+            });
+        });
+    });
+
+    on_ui!(ui, on_recovery_discard, as_weak weak, move |_| {
+        let ui = try_upgrade_ui!(weak);
+        let paths = recovery_paths_snapshot();
+        RECOVERY_PATHS.with(|slot| slot.borrow_mut().clear());
+        publish_recovery_paths(&ui, &[]);
+        ui.set_recovery_prompt_open(false);
+        if paths.is_empty() {
+            return;
+        }
+        let weak_done = weak.clone();
+        std::thread::spawn(move || {
+            let mut results = Vec::with_capacity(paths.len());
+            let mut unresolved = Vec::new();
+            for path in paths {
+                match crate::autosave::quarantine(&path) {
+                    Ok(target) => results.push(Ok(target)),
+                    Err(error) => {
+                        unresolved.push(path.clone());
+                        results.push(Err((path, error)));
+                    }
+                }
+            }
+            let _ = weak_done.upgrade_in_event_loop(move |ui| {
+                for item in results {
+                    match item {
+                        Ok(target) => {
+                            emit_module_receipt(
+                                &ui,
+                                "autosave-recovery",
+                                &[
+                                    "outcome=discarded".to_owned(),
+                                    format!("to={}", target.display()),
+                                ],
+                                true,
+                            );
+                        }
+                        Err((path, error)) => {
+                            emit_module_receipt(
+                                &ui,
+                                "autosave-recovery",
+                                &[
+                                    "outcome=error".to_owned(),
+                                    format!("path={}", path.display()),
+                                    format!("message={error}"),
+                                ],
+                                false,
+                            );
+                        }
+                    }
+                }
+                if !unresolved.is_empty() {
+                    RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = unresolved.clone());
+                    publish_recovery_paths(&ui, &unresolved);
+                    ui.set_recovery_prompt_open(true);
+                }
+            });
+        });
+    });
+
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    let last_written: Rc<std::cell::RefCell<Option<String>>> =
+        Rc::new(std::cell::RefCell::new(port.revision_key()));
+    let last_generation = Rc::new(std::cell::Cell::new(crate::autosave::save_generation()));
+    let heartbeat_written = Rc::clone(&last_written);
+    let timer = crate::ui_scheduler::UiTimer::default();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(interval.secs),
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            poll_autosave_events(&ui, &last_written);
+            if let DraftTick::Failed(message) =
+                autosave_draft_tick(&ui, &port, &last_written, &last_generation)
+            {
+                ui.set_module_status(slint::SharedString::from(format!(
+                    "自动保存草稿失败: {message}"
+                )));
+                ui.set_module_status_succeeded(false);
+            }
+        },
+    );
+    AUTOSAVE_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
+
+    let weak = ui.as_weak();
+    let events_timer = crate::ui_scheduler::UiTimer::default();
+    events_timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(250),
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            poll_autosave_events(&ui, &heartbeat_written);
+        },
+    );
+    AUTOSAVE_EVENTS_TIMER.with(|slot| *slot.borrow_mut() = Some(events_timer));
+}
+
+/// 推子面的**像素行程**（逻辑像素）。
+pub const MIXER_FADER_TRAVEL_PX: f32 = 88.0;
+
+/// 声相面的**像素行程**（逻辑像素）＝ `mixer_console.slint` 里声相 `TouchArea` 的宽度。
+pub const MIXER_PAN_TRAVEL_PX: f32 = 36.0;
+
+/// 一次混音手势**寻址的目标** —— 通道条（下标 ＋ 身份）或主控通道条（只有身份）。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum MixerTarget {
+    /// 通道条：下标（写视图态那一格用）＋ 身份（提交用）。
+    Track {
+        /// 本次手势按下那一轨的**下标**（`track-volumes` / `track-pans` 的索引集）。
+        index: i32,
+        /// 本次手势按下那一轨的身份（26 字符 `EntityId` 文本）。
+        track_id: String,
+    },
+    /// 主控通道条：**只有身份**（理由见本枚举的文档）。
+    Master {
+        /// `master_bus_track_id` 的 26 字符 `EntityId` 文本。
+        track_id: String,
+    },
+}
+
+/// 一次混音手势（推子 / 声相）的状态。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum MixerGesture {
+    /// 没有进行中的手势。
+    Idle,
+    /// 推子拖动中。
+    Fader {
+        /// 本次手势寻址的目标（通道条 / 主控）。
+        target: MixerTarget,
+        /// 手势开始时的音量 (dB) —— 提交时的 `old_val`。
+        start_db: f32,
+        /// 按下时的指针 y（推子面坐标系）。
+        start_y: f32,
+        /// 最后一次 `drag` 算出来的音量（提交时的 `new_val`）。
+        last_db: f32,
+        /// 这一拖是否**真的动过**（收到过至少一个 `drag`）。
+        moved: bool,
+    },
+    /// 声相拖动中。
+    Pan {
+        /// 本次手势寻址的目标（理由同 [`MixerGesture::Fader::target`]）。
+        target: MixerTarget,
+        /// 手势开始时的声相 -1.0..=1.0 —— 提交时的 `old_val`。
+        start_pan: f32,
+        /// 按下时的指针 x（声相面坐标系）。
+        start_x: f32,
+        /// 最后一次 `drag` 算出来的声相（提交时的 `new_val`；理由同
+        last_pan: f32,
+        /// 这一拖是否真的动过（理由同 [`MixerGesture::Fader::moved`]）。
+        moved: bool,
+    },
+}
+
+/// 推子：起点**位置**（0.0–1.0）与纵向位移 ⇒ 新位置（纯函数，可单独判据）。
+#[must_use]
+pub fn dragged_fader_fraction(start_fraction: f32, delta_px: f32) -> f32 {
+    let start = start_fraction.clamp(0.0, 1.0);
+    if delta_px == 0.0 {
+        return start;
+    }
+    if !delta_px.is_finite() {
+        return start;
+    }
+    (start + delta_px / MIXER_FADER_TRAVEL_PX).clamp(0.0, 1.0)
+}
+
+/// 推子**位置 → dB**（`[`FADER_MIN_DB`, `FADER_MAX_DB`]` 上线性）。
+#[must_use]
+pub fn fader_db_from_fraction(fraction: f32) -> f32 {
+    crate::bridge::FADER_MIN_DB
+        + fraction.clamp(0.0, 1.0) * (crate::bridge::FADER_MAX_DB - crate::bridge::FADER_MIN_DB)
+}
+
+/// 推子：从起点 dB 与**纵向位移**算新的 dB（[`dragged_fader_fraction`] 的 dB 形态）。
+#[must_use]
+pub fn dragged_fader_db(start_db: f32, delta_px: f32) -> f32 {
+    let start_fraction = crate::bridge::volume_fraction(start_db);
+    let fraction = dragged_fader_fraction(start_fraction, delta_px);
+    if fraction.to_bits() == start_fraction.to_bits() {
+        return start_db.clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB);
+    }
+    fader_db_from_fraction(fraction)
+}
+
+/// T-FIX-2004160：**Shift 细调**的每像素 dB（粗拖是 66 ÷ 88 = 0.75 dB/px）。
+pub const MIXER_FADER_FINE_DB_PER_PX: f32 = 0.1;
+
+/// 推子**细调**：从起点 dB 与纵向位移算新的 dB。
+#[must_use]
+pub fn dragged_fader_db_fine(start_db: f32, delta_px: f32) -> f32 {
+    let clamped = start_db.clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB);
+    if !start_db.is_finite() || !delta_px.is_finite() || delta_px == 0.0 {
+        return clamped;
+    }
+    quantize_fader_db(
+        (start_db + delta_px * MIXER_FADER_FINE_DB_PER_PX)
+            .clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB),
+    )
+}
+
+/// 数值输入框的文本 → dB（`None` = 拒绝，调用方必须响亮报错，⛔ 不猜）。
+#[must_use]
+pub fn fader_db_from_text(text: &str) -> Option<f32> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let ascii = trimmed.to_ascii_lowercase();
+    let body = if ascii.ends_with("db") {
+        trimmed.get(..trimmed.len() - 2)?.trim()
+    } else {
+        trimmed
+    };
+    body.parse::<f32>().ok().and_then(fader_db_from_set_value)
+}
+
+/// 通道条链首 trim（`input_gain_db`）的 dB 域，与 DSP
+pub const TRIM_MIN_DB: f32 = -60.0;
+/// trim dB 域上端（与 `TRIM_MIN_DB` 同组）。
+pub const TRIM_MAX_DB: f32 = 24.0;
+
+/// trim 数值输入文本 → `(落点 dB, 是否钳位)`。
+#[must_use]
+pub fn trim_db_from_text(text: &str) -> Option<(f32, bool)> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let ascii = trimmed.to_ascii_lowercase();
+    let body = if ascii.ends_with("db") {
+        trimmed.get(..trimmed.len() - 2)?.trim()
+    } else {
+        trimmed
+    };
+    let value = body.parse::<f32>().ok()?;
+    if !value.is_finite() {
+        return None;
+    }
+    let clamped = value.clamp(TRIM_MIN_DB, TRIM_MAX_DB);
+    Some((clamped, clamped != value))
+}
+
+/// 声相：从起点 `pan` 与**横向位移**算新的 `pan`（纯函数，可单独判据）。
+#[must_use]
+pub fn dragged_pan(start_pan: f32, delta_px: f32) -> f32 {
+    let start = if start_pan.is_finite() {
+        start_pan.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    if delta_px == 0.0 || !delta_px.is_finite() {
+        return start;
+    }
+    (start + delta_px / MIXER_PAN_TRAVEL_PX * 2.0).clamp(-1.0, 1.0)
+}
+
+/// 声相 UIA `SetValue` 的纯函数：百分比（`-100..=100`，与 `accessible-value-minimum/
+#[must_use]
+pub fn pan_from_set_value(value: f32) -> Option<f32> {
+    if !value.is_finite() {
+        return None;
+    }
+    Some((value / 100.0).clamp(-1.0, 1.0))
+}
+
+/// 声相 `f32` → 千分之一整数（**唯一**口径，与投影同源：`bridge.rs:2093`）。
+pub(super) fn pan_millis_of(pan: f32) -> i32 {
+    (f64::from(pan) * 1000.0).round() as i32
+}
+
+/// 音量 dB → 界面文本（**唯一**口径，与投影同源：`bridge.rs:2114` 的 `{:.1}`）。
+pub(super) fn volume_display_of(volume_db: f32) -> String {
+    format!("{volume_db:.1}")
+}
+
+/// 把某一轨的**视图态预览**写进界面（拖动期唯一的写入面）。
+pub(super) fn preview_track_volume(ui: &MainWindow, index: i32, volume_db: f32) {
+    let index = ok_or_return!(usize::try_from(index));
+    let volumes_model = ui.get_track_volumes();
+    let fractions_model = ui.get_track_volume_fractions();
+    if index >= volumes_model.row_count() || index >= fractions_model.row_count() {
+        return;
+    }
+    let display = volume_display_of(volume_db);
+    let fraction = crate::bridge::volume_fraction(volume_db);
+    if let Some(vec_model) = volumes_model
+        .as_any()
+        .downcast_ref::<VecModel<slint::SharedString>>()
+    {
+        vec_model.set_row_data(index, display.into());
+    } else {
+        let mut volumes = read_strings(&volumes_model);
+        volumes[index] = display;
+        ui.set_track_volumes(strings(&volumes));
+    }
+    if let Some(vec_model) = fractions_model.as_any().downcast_ref::<VecModel<f32>>() {
+        vec_model.set_row_data(index, fraction);
+    } else {
+        let mut fractions = read_lengths(&fractions_model);
+        fractions[index] = fraction;
+        ui.set_track_volume_fractions(lengths(&fractions));
+    }
+    let rounded_db = (volume_db * 10.0).round() / 10.0;
+    let tracks_model = ui.get_tracks();
+    if let Some(vec_model) = tracks_model
+        .as_any()
+        .downcast_ref::<VecModel<crate::ui::TrackData>>()
+        && let Some(mut row) = vec_model.row_data(index)
+    {
+        row.volume_db = rounded_db;
+        vec_model.set_row_data(index, row);
+    }
+}
+
+/// 播放期的**推子跟随**写入面：把每一轨的当前 dB 一次写进三个消费面
+pub(super) fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
+    let volumes_model = ui.get_track_volumes();
+    let fractions_model = ui.get_track_volume_fractions();
+    if volumes_model.row_count() != volumes_db.len()
+        || fractions_model.row_count() != volumes_db.len()
+    {
+        return;
+    }
+    let tracks_model = ui.get_tracks();
+    let tracks = some_or_return!(
+        tracks_model
+            .as_any()
+            .downcast_ref::<VecModel<crate::ui::TrackData>>()
+    );
+    if tracks.row_count() != volumes_db.len() {
+        return;
+    }
+    if let (Some(volumes_vec), Some(fractions_vec)) = (
+        volumes_model
+            .as_any()
+            .downcast_ref::<VecModel<slint::SharedString>>(),
+        fractions_model.as_any().downcast_ref::<VecModel<f32>>(),
+    ) {
+        for (index, volume_db) in volumes_db.iter().enumerate() {
+            if !volume_db.is_finite() {
+                continue;
+            }
+            let display = volume_display_of(*volume_db);
+            if volumes_vec
+                .row_data(index)
+                .is_none_or(|cur| cur.as_str() != display)
+            {
+                volumes_vec.set_row_data(index, display.into());
+            }
+            let fraction = crate::bridge::volume_fraction(*volume_db);
+            if fractions_vec
+                .row_data(index)
+                .is_none_or(|cur| cur.to_bits() != fraction.to_bits())
+            {
+                fractions_vec.set_row_data(index, fraction);
+            }
+            let Some(mut row) = tracks.row_data(index) else {
+                continue;
+            };
+            if row.volume_db.to_bits() != volume_db.to_bits() {
+                row.volume_db = *volume_db;
+                tracks.set_row_data(index, row);
+            }
+        }
+        return;
+    }
+    let mut volumes = read_strings(&volumes_model);
+    let mut fractions = read_lengths(&fractions_model);
+    let mut strings_changed = false;
+    let mut fractions_changed = false;
+    for (index, volume_db) in volumes_db.iter().enumerate() {
+        if !volume_db.is_finite() {
+            continue;
+        }
+        let display = volume_display_of(*volume_db);
+        if volumes[index] != display {
+            volumes[index] = display;
+            strings_changed = true;
+        }
+        let fraction = crate::bridge::volume_fraction(*volume_db);
+        if fractions[index].to_bits() != fraction.to_bits() {
+            fractions[index] = fraction;
+            fractions_changed = true;
+        }
+        let Some(mut row) = tracks.row_data(index) else {
+            continue;
+        };
+        if row.volume_db.to_bits() != volume_db.to_bits() {
+            row.volume_db = *volume_db;
+            tracks.set_row_data(index, row);
+        }
+    }
+    if strings_changed {
+        ui.set_track_volumes(strings(&volumes));
+    }
+    if fractions_changed {
+        ui.set_track_volume_fractions(lengths(&fractions));
+    }
+}
+
+/// 同 [`preview_track_volume`]，写声相数组（文本与千分位整数同源）。
+pub(super) fn preview_track_pan(ui: &MainWindow, index: i32, pan: f32) {
+    let index = ok_or_return!(usize::try_from(index));
+    let pans_model = ui.get_track_pans();
+    if index >= pans_model.row_count() {
+        return;
+    }
+    let clamped = pan.clamp(-1.0, 1.0);
+    let pan_label = crate::bridge::pan_display(pan_millis_of(clamped));
+    if let Some(vec_model) = pans_model
+        .as_any()
+        .downcast_ref::<VecModel<slint::SharedString>>()
+    {
+        vec_model.set_row_data(index, pan_label.as_str().into());
+    } else {
+        let mut pans = read_strings(&pans_model);
+        pans[index] = pan_label.clone();
+        ui.set_track_pans(strings(&pans));
+    }
+    let pan_values_model = ui.get_track_pan_values();
+    if index < pan_values_model.row_count() {
+        if let Some(vec_model) = pan_values_model.as_any().downcast_ref::<VecModel<f32>>() {
+            vec_model.set_row_data(index, clamped);
+        } else {
+            let mut pan_values = read_lengths(&pan_values_model);
+            pan_values[index] = clamped;
+            ui.set_track_pan_values(lengths(&pan_values));
+        }
+    }
+    let tracks_model = ui.get_tracks();
+    if let Some(vec_model) = tracks_model
+        .as_any()
+        .downcast_ref::<VecModel<crate::ui::TrackData>>()
+        && let Some(mut row) = vec_model.row_data(index)
+    {
+        row.pan = pan_label.into();
+        vec_model.set_row_data(index, row);
+    }
+}
+
+/// **主控通道条**的视图态预览（音量）：只写那两个**标量**属性。
+pub(super) fn preview_master_volume(ui: &MainWindow, volume_db: f32) {
+    ui.set_master_volume_display(volume_display_of(volume_db).into());
+    ui.set_master_volume_fraction(crate::bridge::volume_fraction(volume_db));
+}
+
+/// **主控通道条**的视图态预览（声相）：写 `master-pan`（口径同 [`preview_track_pan`]）。
+pub(super) fn preview_master_pan(ui: &MainWindow, pan: f32) {
+    ui.set_master_pan(crate::bridge::pan_display(pan_millis_of(pan)).into());
+    ui.set_master_pan_value(pan.clamp(-1.0, 1.0));
+}
+
+/// 按**目标**分派音量预览（[`cancel_mixer_gesture`] 与收尾路径的唯一入口）。
+pub(super) fn preview_target_volume(ui: &MainWindow, target: &MixerTarget, volume_db: f32) {
+    match target {
+        MixerTarget::Track { index, .. } => preview_track_volume(ui, *index, volume_db),
+        MixerTarget::Master { .. } => preview_master_volume(ui, volume_db),
+    }
+}
+
+/// 按**目标**分派声相预览（理由同 [`preview_target_volume`]）。
+pub(super) fn preview_target_pan(ui: &MainWindow, target: &MixerTarget, pan: f32) {
+    match target {
+        MixerTarget::Track { index, .. } => preview_track_pan(ui, *index, pan),
+        MixerTarget::Master { .. } => preview_master_pan(ui, pan),
+    }
+}
+
+/// 权威工程里**主总线**的身份文本（26 字符 `EntityId`）。
+pub(super) fn master_track_id(port: &UndoPort) -> Option<String> {
+    port.with_project(|project| {
+        let id = project.master_bus_track_id;
+        if id.is_nil() {
+            return None;
+        }
+        project.tracks.get(&id)?;
+        Some(id.to_canonical_string())
+    })
+    .flatten()
+}
+
+/// **推子拖动**的唯一实现（粗拖与 Shift 细调共用）。
+pub(super) fn apply_track_fader_drag(
+    ui: &MainWindow,
+    gesture: &RefCell<MixerGesture>,
+    index: i32,
+    pointer_y: f32,
+    fine: bool,
+) {
+    if !ui.get_mixer_drag_active() {
+        return;
+    }
+    let (gesture_index, track_id, start_db, start_y) = match &*gesture.borrow() {
+        MixerGesture::Fader {
+            target:
+                MixerTarget::Track {
+                    index: gesture_index,
+                    track_id,
+                },
+            start_db,
+            start_y,
+            ..
+        } => (*gesture_index, track_id.clone(), *start_db, *start_y),
+        _ => return,
+    };
+    if gesture_index != index {
+        return;
+    }
+    if track_id_at(ui, index).as_deref() != Some(track_id.as_str()) {
+        return;
+    }
+    let next_db = if fine {
+        dragged_fader_db_fine(start_db, start_y - pointer_y)
+    } else {
+        dragged_fader_db(start_db, start_y - pointer_y)
+    };
+    {
+        let mut state = gesture.borrow_mut();
+        if let MixerGesture::Fader { last_db, moved, .. } = &mut *state {
+            *moved = true;
+            *last_db = next_db;
+        }
+    }
+    preview_track_volume(ui, index, next_db);
+}
+
+/// 权威工程里按**身份文本**取音轨的音量 / 声相 / 静音 / 独奏读数。
+pub(super) fn mixer_track_state(port: &UndoPort, track_id: &str) -> Option<MixerTrackState> {
+    let parsed = track_id.parse::<yeban_model::EntityId>().ok()?;
+    port.with_project(|project| {
+        project.tracks.get(&parsed).map(|track| MixerTrackState {
+            volume_db: track.volume_db,
+            pan: track.pan,
+            mute: track.mute,
+            solo: track.solo,
+            solo_safe: track.solo_safe,
+            invert_polarity: track.invert_polarity.unwrap_or(false),
+        })
+    })
+    .flatten()
+}
+
+/// [`mixer_track_state`] 的读数（四格，全是模型字段的原文）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct MixerTrackState {
+    /// `TrackV3::volume_db`。
+    pub(super) volume_db: f32,
+    /// `TrackV3::pan`。
+    pub(super) pan: f32,
+    /// `TrackV3::mute`。
+    pub(super) mute: bool,
+    /// `TrackV3::solo`。
+    pub(super) solo: bool,
+    /// `TrackV3::solo_safe`（T-FIX-2005645）。
+    pub(super) solo_safe: bool,
+    /// `TrackV3::invert_polarity`（T-FIX-2012329；`None` 解出 `false`）。
+    pub(super) invert_polarity: bool,
+}
+
+/// **开始**一次混音手势：把记录写进宿主，最后写"进行中"标志。
+pub(super) fn begin_mixer_gesture(ui: &MainWindow, gesture: &Rc<RefCell<MixerGesture>>, next: MixerGesture) {
+    *gesture.borrow_mut() = next;
+    ui.set_mixer_drag_active(true);
+}
+
+/// **一次混音手势的收尾**（松开 / 指针离开窗口 / `Escape` 三条路径的唯一落点）。
+pub(super) fn end_mixer_gesture(ui: &MainWindow, gesture: &Rc<RefCell<MixerGesture>>) -> MixerGesture {
+    if !ui.get_mixer_drag_active() {
+        *gesture.borrow_mut() = MixerGesture::Idle;
+        return MixerGesture::Idle;
+    }
+    let taken = std::mem::replace(&mut *gesture.borrow_mut(), MixerGesture::Idle);
+    ui.set_mixer_drag_active(false);
+    taken
+}
+
+/// `Escape`（`Action::Cancel`）在**有混音手势在手**时的收尾：取消这一拖并写回起点值。
+pub(super) fn cancel_mixer_gesture(ui: &MainWindow, gesture: &Rc<RefCell<MixerGesture>>) -> bool {
+    match end_mixer_gesture(ui, gesture) {
+        MixerGesture::Idle => false,
+        MixerGesture::Fader {
+            target, start_db, ..
+        } => {
+            preview_target_volume(ui, &target, start_db);
+            true
+        }
+        MixerGesture::Pan {
+            target, start_pan, ..
+        } => {
+            preview_target_pan(ui, &target, start_pan);
+            true
+        }
+    }
+}
+
+/// **双击复位**要写回中性的那个**字段**（推子 vs 声相）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum MixerResetField {
+    /// `TrackV3::volume_db` → `0 dB`。
+    Volume,
+    /// `TrackV3::pan` → 中央。
+    Pan,
+}
+
+/// **双击复位**的落点（四个 `on_mixer_*_reset` 回调共用的**唯一**实现）。
+pub const FADER_A11Y_STEP_DB: f32 = 0.1;
+
+/// 推子无障碍步进：方向键 / PageUp/PageDown 的纯函数（可单独判据）。
+#[must_use]
+pub fn stepped_fader_db(start_db: f32, units: i32) -> f32 {
+    if !start_db.is_finite() {
+        return start_db;
+    }
+    let delta = units as f32 * FADER_A11Y_STEP_DB;
+    quantize_fader_db(
+        (start_db + delta).clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB),
+    )
+}
+
+/// 推子 UIA `set-value` 的纯函数：非有限值 ⇒ `None`（调用方响亮拒绝）；
+#[must_use]
+pub fn fader_db_from_set_value(value: f32) -> Option<f32> {
+    if !value.is_finite() {
+        return None;
+    }
+    Some(quantize_fader_db(value.clamp(
+        crate::bridge::FADER_MIN_DB,
+        crate::bridge::FADER_MAX_DB,
+    )))
+}
+
+/// 0.1 dB 量化（与界面 `{:.1}` 文本同一精度；避免 UIA 读回与工程值差最后一位）。
+pub(super) fn quantize_fader_db(value: f32) -> f32 {
+    (value * 10.0).round() / 10.0
+}
+
+pub(super) fn commit_mixer_reset(
+    ui: &MainWindow,
+    port: &UndoPort,
+    target: &MixerTarget,
+    field: MixerResetField,
+) {
+    let track_id = match target {
+        MixerTarget::Track { track_id, .. } | MixerTarget::Master { track_id } => track_id.clone(),
+    };
+    let Some(state) = mixer_track_state(port, &track_id) else {
+        return;
+    };
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+    let (current, automation_target, field_name) = match field {
+        MixerResetField::Volume => (
+            state.volume_db,
+            yeban_model::AutomationTarget::TrackVolume { track_id: id },
+            "volume",
+        ),
+        MixerResetField::Pan => (
+            state.pan,
+            yeban_model::AutomationTarget::TrackPan { track_id: id },
+            "pan",
+        ),
+    };
+    if current.to_bits() == 0.0_f32.to_bits() {
+        return;
+    }
+    let owner = match target {
+        MixerTarget::Track { .. } => "track",
+        MixerTarget::Master { .. } => "master",
+    };
+    let label = format!("mixer: reset {owner} {field_name}");
+    let op = yeban_model::Op::SetParam {
+        target: automation_target,
+        old_val: current,
+        new_val: 0.0,
+    };
+    if port.commit_ops(now_ms(), &label, vec![op]).is_err() {
+        report_rejected(ui, "复位到默认值");
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// 双击复位与 UIA 步进 / set-value 共用的**单次音量提交**（唯一工程写入路径）。
+pub(super) fn commit_mixer_fader_volume(
+    ui: &MainWindow,
+    port: &UndoPort,
+    target: &MixerTarget,
+    old_db: f32,
+    new_db: f32,
+    commit_label: &str,
+    reject_label: &str,
+) -> bool {
+    if old_db.to_bits() == new_db.to_bits() {
+        return true;
+    }
+    let track_id = match target {
+        MixerTarget::Track { track_id, .. } | MixerTarget::Master { track_id } => track_id,
+    };
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
+    let automation_target = yeban_model::AutomationTarget::TrackVolume { track_id: id };
+    let mut ops = vec![yeban_model::Op::SetParam {
+        target: automation_target,
+        old_val: old_db,
+        new_val: new_db,
+    }];
+    let mut is_auto_record = false;
+    if matches!(target, MixerTarget::Track { .. }) && ui.get_playing() {
+        let tick = playhead_tick(ui);
+        let auto_ops = port
+            .with_project(|project| {
+                crate::bridge::record_automation_touch_ops(
+                    project,
+                    &automation_target,
+                    tick,
+                    new_db,
+                )
+            })
+            .unwrap_or_default();
+        if !auto_ops.is_empty() {
+            ops.extend(auto_ops);
+            is_auto_record = true;
+        }
+    }
+    if !is_auto_record
+        && let Some(lane_op) = port
+            .with_project(|project| {
+                crate::bridge::fader_shift_volume_lane_op(
+                    project,
+                    automation_target,
+                    old_db,
+                    new_db,
+                )
+            })
+            .flatten()
+    {
+        ops.push(lane_op);
+    }
+    let res = if is_auto_record {
+        port.commit_ops_with_origin(
+            now_ms(),
+            yeban_model::OpOrigin::AutomationRecord,
+            "record automation: track volume",
+            ops,
+        )
+    } else {
+        port.commit_ops(now_ms(), commit_label, ops)
+    };
+    if res.is_err() {
+        report_rejected(ui, reject_label);
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 拖动收尾与 UIA `SetValue` 共用的**单次声相提交**（唯一工程写入路径）。
+pub(super) fn commit_mixer_pan(
+    ui: &MainWindow,
+    port: &UndoPort,
+    target: &MixerTarget,
+    old_pan: f32,
+    new_pan: f32,
+    commit_label: &str,
+    reject_label: &str,
+) -> bool {
+    if old_pan.to_bits() == new_pan.to_bits() {
+        return true;
+    }
+    let track_id = match target {
+        MixerTarget::Track { track_id, .. } | MixerTarget::Master { track_id } => track_id,
+    };
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
+    let automation_target = yeban_model::AutomationTarget::TrackPan { track_id: id };
+    let mut ops = vec![yeban_model::Op::SetParam {
+        target: automation_target,
+        old_val: old_pan,
+        new_val: new_pan,
+    }];
+    let mut is_auto_record = false;
+    if matches!(target, MixerTarget::Track { .. }) && ui.get_playing() {
+        let tick = playhead_tick(ui);
+        let auto_ops = port
+            .with_project(|project| {
+                crate::bridge::record_automation_touch_ops(
+                    project,
+                    &automation_target,
+                    tick,
+                    new_pan,
+                )
+            })
+            .unwrap_or_default();
+        if !auto_ops.is_empty() {
+            ops.extend(auto_ops);
+            is_auto_record = true;
+        }
+    }
+    let res = if is_auto_record {
+        port.commit_ops_with_origin(
+            now_ms(),
+            yeban_model::OpOrigin::AutomationRecord,
+            "record automation: track pan",
+            ops,
+        )
+    } else {
+        port.commit_ops(now_ms(), commit_label, ops)
+    };
+    if res.is_err() {
+        report_rejected(ui, reject_label);
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// **混音台写入面的接线**（唯一实现；`main.rs` 与 `live_surface` 调的是同一个函数）。
+pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let gesture = Rc::new(RefCell::new(MixerGesture::Idle));
+
+    ui.on_mixer_fader_grab({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |index, pointer_y| {
+            let ui = upgrade_ui!(weak);
+            let Some(track_id) = track_id_at(&ui, index) else {
+                end_mixer_gesture(&ui, &gesture);
+                return;
+            };
+            match mixer_track_state(&port, &track_id) {
+                Some(state) => begin_mixer_gesture(
+                    &ui,
+                    &gesture,
+                    MixerGesture::Fader {
+                        target: MixerTarget::Track { index, track_id },
+                        start_db: state.volume_db,
+                        start_y: pointer_y,
+                        last_db: state.volume_db,
+                        moved: false,
+                    },
+                ),
+                None => {
+                    end_mixer_gesture(&ui, &gesture);
+                }
+            }
+        }
+    });
+    ui.on_mixer_fader_drag({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        move |index, pointer_y| {
+            let ui = upgrade_ui!(weak);
+            apply_track_fader_drag(&ui, &gesture, index, pointer_y, false);
+        }
+    });
+    ui.on_mixer_fader_drag_shift({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        move |index, pointer_y, fine| {
+            let ui = upgrade_ui!(weak);
+            apply_track_fader_drag(&ui, &gesture, index, pointer_y, fine);
+        }
+    });
+    ui.on_mixer_fader_release({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |index| {
+            let ui = upgrade_ui!(weak);
+            let taken = end_mixer_gesture(&ui, &gesture);
+            let MixerGesture::Fader {
+                target:
+                    MixerTarget::Track {
+                        index: gesture_index,
+                        track_id,
+                    },
+                start_db,
+                last_db,
+                moved,
+                ..
+            } = taken
+            else {
+                return;
+            };
+            if !moved {
+                return;
+            }
+            if gesture_index != index {
+                return;
+            }
+            if track_id_at(&ui, index).as_deref() != Some(track_id.as_str()) {
+                return;
+            }
+            if last_db.to_bits() == start_db.to_bits() {
+                return;
+            }
+            let target = MixerTarget::Track {
+                index: gesture_index,
+                track_id,
+            };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                start_db,
+                last_db,
+                "mixer: set track volume",
+                "音量调整",
+            );
+        }
+    });
+    on_ui!(ui, on_mixer_fader_text, weak, port, move |index, text| {
+        let ui = upgrade_ui!(weak);
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "音量输入");
+            return;
+        };
+        let Some(state) = mixer_track_state(&port, &track_id) else {
+            report_rejected(&ui, "音量输入");
+            return;
+        };
+        let Some(next_db) = fader_db_from_text(&text) else {
+            report_rejected(&ui, "音量输入");
+            return;
+        };
+        let target = MixerTarget::Track { index, track_id };
+        commit_mixer_fader_volume(
+            &ui,
+            &port,
+            &target,
+            state.volume_db,
+            next_db,
+            "mixer: set track volume",
+            "音量输入",
+        );
+    });
+
+    on_ui!(ui, on_mixer_trim_set, weak, port, move |index, text| {
+        let ui = upgrade_ui!(weak);
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "输入增益");
+            return;
+        };
+        let Some((value, was_clamped)) = trim_db_from_text(&text) else {
+            report_rejected(&ui, "输入增益");
+            return;
+        };
+        if was_clamped {
+            let reason = format!(
+                "输入增益超出 {}…{} dB，已钳到 {value:.1} dB",
+                TRIM_MIN_DB, TRIM_MAX_DB
+            );
+            eprintln!("[yeban-app] WARN: {reason}");
+            report_notice(&ui, &reason, false);
+        }
+        let Some(resolved) = port.with_project(|project| {
+            let track = some_or_return!(
+                track_id
+                    .parse::<yeban_model::EntityId>()
+                    .ok()
+                    .and_then(|id| project.tracks.get(&id)),
+                Err(None)
+            );
+            let canonical_id = track.id;
+            match find_device_param_exact(track, "channel strip", "input_gain_db", false) {
+                Some((slot_index, param_index, old_val)) => {
+                    Ok((canonical_id, slot_index, param_index, old_val))
+                }
+                None => Err(Some(
+                    "这条轨没有通道条输入增益参数（Channel Strip / input_gain_db）",
+                )),
+            }
+        }) else {
+            report_rejected(&ui, "输入增益");
+            return;
+        };
+        let (canonical_id, slot_index, param_index, old_val) = match resolved {
+            Ok(v) => v,
+            Err(Some(reason)) => {
+                report_rejected_with_reason(&ui, "输入增益", reason);
+                return;
+            }
+            Err(None) => {
+                report_rejected(&ui, "输入增益");
+                return;
+            }
+        };
+        let op = yeban_model::Op::SetParam {
+            target: yeban_model::project::AutomationTarget::DeviceParam {
+                track_id: canonical_id,
+                slot_index,
+                param_index,
+            },
+            old_val,
+            new_val: value,
+        };
+        aether_commit(&ui, &port, vec![op], "aether: 通道条输入增益");
+    });
+
+    ui.on_mixer_pan_grab({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |index, pointer_x| {
+            let ui = upgrade_ui!(weak);
+            let Some(track_id) = track_id_at(&ui, index) else {
+                end_mixer_gesture(&ui, &gesture);
+                return;
+            };
+            match mixer_track_state(&port, &track_id) {
+                Some(state) => begin_mixer_gesture(
+                    &ui,
+                    &gesture,
+                    MixerGesture::Pan {
+                        target: MixerTarget::Track { index, track_id },
+                        start_pan: state.pan,
+                        start_x: pointer_x,
+                        last_pan: state.pan,
+                        moved: false,
+                    },
+                ),
+                None => {
+                    end_mixer_gesture(&ui, &gesture);
+                }
+            }
+        }
+    });
+    ui.on_mixer_pan_drag({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        move |index, pointer_x| {
+            let ui = upgrade_ui!(weak);
+            if !ui.get_mixer_drag_active() {
+                return;
+            }
+            let (gesture_index, track_id, start_pan, start_x) = match &*gesture.borrow() {
+                MixerGesture::Pan {
+                    target:
+                        MixerTarget::Track {
+                            index: gesture_index,
+                            track_id,
+                        },
+                    start_pan,
+                    start_x,
+                    ..
+                } => (*gesture_index, track_id.clone(), *start_pan, *start_x),
+                _ => return,
+            };
+            if gesture_index != index {
+                return;
+            }
+            if track_id_at(&ui, index).as_deref() != Some(track_id.as_str()) {
+                return;
+            }
+            let next_pan = dragged_pan(start_pan, pointer_x - start_x);
+            {
+                let mut state = gesture.borrow_mut();
+                if let MixerGesture::Pan {
+                    last_pan, moved, ..
+                } = &mut *state
+                {
+                    *moved = true;
+                    *last_pan = next_pan;
+                }
+            }
+            preview_track_pan(&ui, index, next_pan);
+        }
+    });
+    ui.on_mixer_pan_release({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |index| {
+            let ui = upgrade_ui!(weak);
+            let taken = end_mixer_gesture(&ui, &gesture);
+            let MixerGesture::Pan {
+                target:
+                    MixerTarget::Track {
+                        index: gesture_index,
+                        track_id,
+                    },
+                start_pan,
+                last_pan,
+                moved,
+                ..
+            } = taken
+            else {
+                return;
+            };
+            if !moved {
+                return;
+            }
+            if gesture_index != index {
+                return;
+            }
+            if track_id_at(&ui, index).as_deref() != Some(track_id.as_str()) {
+                return;
+            }
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                start_pan,
+                last_pan,
+                "mixer: set track pan",
+                "声相调整",
+            );
+        }
+    });
+
+    ui.on_mixer_master_fader_grab({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |pointer_y| {
+            let ui = upgrade_ui!(weak);
+            let Some(track_id) = master_track_id(&port) else {
+                end_mixer_gesture(&ui, &gesture);
+                return;
+            };
+            match mixer_track_state(&port, &track_id) {
+                Some(state) => begin_mixer_gesture(
+                    &ui,
+                    &gesture,
+                    MixerGesture::Fader {
+                        target: MixerTarget::Master { track_id },
+                        start_db: state.volume_db,
+                        start_y: pointer_y,
+                        last_db: state.volume_db,
+                        moved: false,
+                    },
+                ),
+                None => {
+                    end_mixer_gesture(&ui, &gesture);
+                }
+            }
+        }
+    });
+    ui.on_mixer_master_fader_drag({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        move |pointer_y| {
+            let ui = upgrade_ui!(weak);
+            if !ui.get_mixer_drag_active() {
+                return;
+            }
+            let (start_db, start_y) = match &*gesture.borrow() {
+                MixerGesture::Fader {
+                    target: MixerTarget::Master { .. },
+                    start_db,
+                    start_y,
+                    ..
+                } => (*start_db, *start_y),
+                _ => return,
+            };
+            let next_db = dragged_fader_db(start_db, start_y - pointer_y);
+            {
+                let mut state = gesture.borrow_mut();
+                if let MixerGesture::Fader { last_db, moved, .. } = &mut *state {
+                    *moved = true;
+                    *last_db = next_db;
+                }
+            }
+            preview_master_volume(&ui, next_db);
+        }
+    });
+    ui.on_mixer_master_fader_release({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let taken = end_mixer_gesture(&ui, &gesture);
+            let MixerGesture::Fader {
+                target: MixerTarget::Master { track_id },
+                start_db,
+                last_db,
+                moved,
+                ..
+            } = taken
+            else {
+                return;
+            };
+            if !moved {
+                return;
+            }
+            if last_db.to_bits() == start_db.to_bits() {
+                return;
+            }
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                start_db,
+                last_db,
+                "mixer: set master volume",
+                "主控音量调整",
+            );
+        }
+    });
+
+    on_ui!(
+        ui,
+        on_mixer_fader_a11y_step,
+        weak,
+        port,
+        move |index, units| {
+            let ui = upgrade_ui!(weak);
+            let track_id = some_or_return!(track_id_at(&ui, index));
+            let state = some_or_return!(mixer_track_state(&port, &track_id));
+            let next_db = stepped_fader_db(state.volume_db, units);
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set track volume",
+                "音量调整",
+            );
+        }
+    );
+    on_ui!(
+        ui,
+        on_mixer_fader_a11y_set_value,
+        weak,
+        port,
+        move |index, value| {
+            let ui = upgrade_ui!(weak);
+            let track_id = some_or_return!(track_id_at(&ui, index));
+            let state = some_or_return!(mixer_track_state(&port, &track_id));
+            let Some(next_db) = fader_db_from_set_value(value) else {
+                report_rejected(&ui, "音量设置");
+                return;
+            };
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set track volume",
+                "音量设置",
+            );
+        }
+    );
+    on_ui!(
+        ui,
+        on_mixer_pan_a11y_set_value,
+        weak,
+        port,
+        move |index, value| {
+            let ui = upgrade_ui!(weak);
+            let track_id = some_or_return!(track_id_at(&ui, index));
+            let state = some_or_return!(mixer_track_state(&port, &track_id));
+            let Some(next_pan) = pan_from_set_value(value) else {
+                report_rejected(&ui, "声相设置");
+                return;
+            };
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                state.pan,
+                next_pan,
+                "mixer: set track pan",
+                "声相设置",
+            );
+        }
+    );
+    on_ui!(
+        ui,
+        on_mixer_master_fader_a11y_step,
+        weak,
+        port,
+        move |units| {
+            let ui = upgrade_ui!(weak);
+            let track_id = some_or_return!(master_track_id(&port));
+            let state = some_or_return!(mixer_track_state(&port, &track_id));
+            let next_db = stepped_fader_db(state.volume_db, units);
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set master volume",
+                "主控音量调整",
+            );
+        }
+    );
+    on_ui!(
+        ui,
+        on_mixer_master_fader_a11y_set_value,
+        weak,
+        port,
+        move |value| {
+            let ui = upgrade_ui!(weak);
+            let track_id = some_or_return!(master_track_id(&port));
+            let state = some_or_return!(mixer_track_state(&port, &track_id));
+            let Some(next_db) = fader_db_from_set_value(value) else {
+                report_rejected(&ui, "主控音量设置");
+                return;
+            };
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &target,
+                state.volume_db,
+                next_db,
+                "mixer: set master volume",
+                "主控音量设置",
+            );
+        }
+    );
+
+    on_ui!(
+        ui,
+        on_mixer_master_pan_a11y_set_value,
+        weak,
+        port,
+        move |value| {
+            let ui = upgrade_ui!(weak);
+            let track_id = some_or_return!(master_track_id(&port));
+            let state = some_or_return!(mixer_track_state(&port, &track_id));
+            let Some(next_pan) = pan_from_set_value(value) else {
+                report_rejected(&ui, "主控声相设置");
+                return;
+            };
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                state.pan,
+                next_pan,
+                "mixer: set master pan",
+                "主控声相设置",
+            );
+        }
+    );
+    ui.on_mixer_master_pan_grab({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |pointer_x| {
+            let ui = upgrade_ui!(weak);
+            let Some(track_id) = master_track_id(&port) else {
+                end_mixer_gesture(&ui, &gesture);
+                return;
+            };
+            match mixer_track_state(&port, &track_id) {
+                Some(state) => begin_mixer_gesture(
+                    &ui,
+                    &gesture,
+                    MixerGesture::Pan {
+                        target: MixerTarget::Master { track_id },
+                        start_pan: state.pan,
+                        start_x: pointer_x,
+                        last_pan: state.pan,
+                        moved: false,
+                    },
+                ),
+                None => {
+                    end_mixer_gesture(&ui, &gesture);
+                }
+            }
+        }
+    });
+    ui.on_mixer_master_pan_drag({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        move |pointer_x| {
+            let ui = upgrade_ui!(weak);
+            if !ui.get_mixer_drag_active() {
+                return;
+            }
+            let (start_pan, start_x) = match &*gesture.borrow() {
+                MixerGesture::Pan {
+                    target: MixerTarget::Master { .. },
+                    start_pan,
+                    start_x,
+                    ..
+                } => (*start_pan, *start_x),
+                _ => return,
+            };
+            let next_pan = dragged_pan(start_pan, pointer_x - start_x);
+            {
+                let mut state = gesture.borrow_mut();
+                if let MixerGesture::Pan {
+                    last_pan, moved, ..
+                } = &mut *state
+                {
+                    *moved = true;
+                    *last_pan = next_pan;
+                }
+            }
+            preview_master_pan(&ui, next_pan);
+        }
+    });
+    ui.on_mixer_master_pan_release({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            let taken = end_mixer_gesture(&ui, &gesture);
+            let MixerGesture::Pan {
+                target: MixerTarget::Master { track_id },
+                start_pan,
+                last_pan,
+                moved,
+                ..
+            } = taken
+            else {
+                return;
+            };
+            if !moved {
+                return;
+            }
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                start_pan,
+                last_pan,
+                "mixer: set master pan",
+                "主控声相调整",
+            );
+        }
+    });
+
+    ui.on_mixer_fader_reset({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |index| {
+            let ui = upgrade_ui!(weak);
+            end_mixer_gesture(&ui, &gesture);
+            let track_id = some_or_return!(track_id_at(&ui, index));
+            commit_mixer_reset(
+                &ui,
+                &port,
+                &MixerTarget::Track { index, track_id },
+                MixerResetField::Volume,
+            );
+        }
+    });
+    ui.on_mixer_pan_reset({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move |index| {
+            let ui = upgrade_ui!(weak);
+            end_mixer_gesture(&ui, &gesture);
+            let track_id = some_or_return!(track_id_at(&ui, index));
+            commit_mixer_reset(
+                &ui,
+                &port,
+                &MixerTarget::Track { index, track_id },
+                MixerResetField::Pan,
+            );
+        }
+    });
+    ui.on_mixer_master_fader_reset({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            end_mixer_gesture(&ui, &gesture);
+            let Some(track_id) = master_track_id(&port) else {
+                return;
+            };
+            commit_mixer_reset(
+                &ui,
+                &port,
+                &MixerTarget::Master { track_id },
+                MixerResetField::Volume,
+            );
+        }
+    });
+    ui.on_mixer_master_pan_reset({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            end_mixer_gesture(&ui, &gesture);
+            let track_id = some_or_return!(master_track_id(&port));
+            commit_mixer_reset(
+                &ui,
+                &port,
+                &MixerTarget::Master { track_id },
+                MixerResetField::Pan,
+            );
+        }
+    });
+
+    ui.on_mixer_cancel_gesture({
+        let weak = weak.clone();
+        let gesture = Rc::clone(&gesture);
+        move || -> bool {
+            let ui = upgrade_ui!(weak, false);
+            cancel_mixer_gesture(&ui, &gesture)
+        }
+    });
+
+    wire_mixer_switch(ui, port, &weak, MixerSwitch::Mute);
+    wire_mixer_switch(ui, port, &weak, MixerSwitch::Solo);
+    wire_track_solo_safe(ui, port, &weak);
+    wire_mixer_polarity_toggle(ui, port, &weak);
+    wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Mute);
+    wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Solo);
+
+    wire_mixer_eq(ui, port);
+
+    wire_mixer_sampler(ui, port);
+}
+
+/// ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的**写入面**。
+pub(super) fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_mixer_eq_enable, weak, port, move |index| -> bool {
+        let ui = upgrade_ui!(weak, false);
+        let Some(track_id_text) = track_id_at(&ui, index) else {
+            report_rejected_with_reason(&ui, "装入通道 EQ", "轨道下标在投影里不存在");
+            return false;
+        };
+        let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+            report_rejected_with_reason(&ui, "装入通道 EQ", "轨道身份不是合法 ULID");
+            return false;
+        };
+        let ops = port.with_project(|project| {
+            let track = some_or_return!(
+                project.tracks.get(&track_id),
+                Err("轨道在权威工程里不存在".to_owned())
+            );
+            if crate::bridge::channel_eq_device(track).is_some() {
+                return Err("这条轨已经有通道 EQ 设备（未重复装入）".to_owned());
+            }
+            crate::bridge::device_insert_ops_on(Some(track), crate::bridge::BuiltinEffect::Eq)
+                .map_err(ToOwned::to_owned)
+        });
+        let ops = match ops {
+            Some(Ok(ops)) => ops,
+            Some(Err(reason)) => {
+                report_rejected_with_reason(&ui, "装入通道 EQ", &reason);
+                return false;
+            }
+            None => {
+                report_rejected_with_reason(&ui, "装入通道 EQ", "没有活跃工程");
+                return false;
+            }
+        };
+        if port
+            .commit_ops(now_ms(), "insert mixer channel eq", ops)
+            .is_err()
+        {
+            report_rejected(&ui, "装入通道 EQ");
+            return false;
+        }
+        refresh_undo_window(&ui, &port, true);
+        reproject_now(&ui, &port);
+        true
+    });
+    on_ui!(ui, on_mixer_eq_band_apply, weak, port, move |index,
+                                                         band,
+                                                         gain_text,
+                                                         freq_text,
+                                                         q_text|
+          -> bool {
+        let ui = upgrade_ui!(weak, false);
+        let Some(track_id_text) = track_id_at(&ui, index) else {
+            report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道下标在投影里不存在");
+            return false;
+        };
+        let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+            report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道身份不是合法 ULID");
+            return false;
+        };
+        let band = match usize::try_from(band) {
+            Ok(band) if band < crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() => band,
+            _ => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 4 段）");
+                return false;
+            }
+        };
+        let gain = match parse_eq_number("增益（dB）", gain_text.as_str()) {
+            Ok(value) => value,
+            Err(reason) => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                return false;
+            }
+        };
+        let freq = match parse_eq_number("频率（Hz）", freq_text.as_str()) {
+            Ok(value) => value,
+            Err(reason) => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                return false;
+            }
+        };
+        let q_name = crate::bridge::CHANNEL_EQ_BAND_PARAMS[band].2;
+        let q = if q_name.is_some() {
+            match parse_eq_number("Q", q_text.as_str()) {
+                Ok(value) => Some(value),
+                Err(reason) => {
+                    report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                    return false;
+                }
+            }
+        } else {
+            None
+        };
+        let result = port.with_project(|project| {
+            crate::bridge::channel_eq_band_ops(project, track_id, band, gain, freq, q)
+        });
+        let ops = match result {
+            Some(Ok(ops)) => ops,
+            Some(Err(reason)) => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                return false;
+            }
+            None => {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "没有活跃工程");
+                return false;
+            }
+        };
+        if ops.is_empty() {
+            eprintln!("[yeban-app] 通道 EQ 第 {} 段读数未变 ⇒ 没有提交", band + 1);
+            return true;
+        }
+        if port
+            .commit_ops(
+                now_ms(),
+                &format!("set mixer channel eq band {}", band + 1),
+                ops,
+            )
+            .is_err()
+        {
+            report_rejected(&ui, "通道 EQ 写入");
+            return false;
+        }
+        refresh_undo_window(&ui, &port, true);
+        reproject_now(&ui, &port);
+        true
+    });
+}
+
+/// 把界面文本框里的 EQ 读数解析成有限 `f32`；空串 / 非数字 / 非有限都响亮报错。
+pub(super) fn parse_eq_number(label: &str, text: &str) -> Result<f32, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(format!("通道 EQ {label} 是空的"));
+    }
+    let value = trimmed
+        .parse::<f32>()
+        .map_err(|_| format!("通道 EQ {label} `{trimmed}` 不是数字"))?;
+    if !value.is_finite() {
+        return Err(format!("通道 EQ {label} 不是有限数"));
+    }
+    Ok(value)
+}
+
+/// ⭐ **SFZ 采样器绑定**的接线（任务单 `#82`）—— 两条回调的**唯一**实现。
+pub(super) fn wire_mixer_sampler(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_mixer_sampler_set, weak, port, move |index, path| {
+        let ui = upgrade_ui!(weak);
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            eprintln!("[yeban-app] SFZ 路径是空的 ⇒ 没有提交（解绑请用 Clear）");
+            return;
+        }
+        commit_sampler_binding(&ui, &port, index, Some(trimmed), "set track sampler");
+    });
+    on_ui!(ui, on_mixer_sampler_clear, weak, port, move |index| {
+        let ui = upgrade_ui!(weak);
+        commit_sampler_binding(&ui, &port, index, None, "clear track sampler");
+    });
+    on_ui!(
+        ui,
+        on_mixer_sampler_octave_step,
+        weak,
+        port,
+        move |index, delta| {
+            let ui = upgrade_ui!(weak);
+            commit_sampler_octave(&ui, &port, index, delta);
+        }
+    );
+}
+
+/// ⭐ **③ 选 SFZ 路径 —— 原生对话框那一条入口**（任务单 `#86` 乙）。
+pub fn wire_mixer_sampler_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker::FilePicker>) {
+    let weak = ui.as_weak();
+    ui.on_mixer_sampler_browse(move |index| {
+        let ui = upgrade_ui!(weak);
+        let request =
+            crate::file_picker::PickerRequest::open("选择 SFZ 音色文件").with_extensions(["sfz"]);
+        let path = some_or_return!(picker.choose_open(&request));
+        let text = SharedString::from(path.to_string_lossy().as_ref());
+        let mut paths: Vec<SharedString> = {
+            use slint::Model as _;
+            ui.get_track_sampler_paths().iter().collect()
+        };
+        let slot = some_or_return!(usize::try_from(index).ok().and_then(|i| paths.get_mut(i)));
+        *slot = text;
+        if !update_model_in_place(
+            &ui.get_track_sampler_paths(),
+            &paths,
+            |c, v| c == v,
+            Clone::clone,
+        ) {
+            ui.set_track_sampler_paths(ModelRc::new(VecModel::from(paths)));
+        }
+    });
+}
+
+/// GUI 专用：为 ysfx 挑一个 `.jsfx` 文件并填进插件面板的输入框。
+pub fn wire_plugin_jsfx_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker::FilePicker>) {
+    let weak = ui.as_weak();
+    ui.on_pick_plugin_jsfx(move || {
+        let ui = upgrade_ui!(weak);
+        let request = crate::file_picker::PickerRequest::open("选择 ysfx 的 JSFX 文件")
+            .with_extensions(["jsfx"]);
+        let path = some_or_return!(picker.choose_open(&request));
+        ui.set_plugin_jsfx_path(SharedString::from(path.to_string_lossy().as_ref()));
+    });
+}
+
+/// ⭐ `[PATCH UI-WIRING-01]`：**WAV 导出对话框 `Ctrl/Cmd+O` 路径浏览的唯一接线**。
+pub fn wire_export_wav_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker::FilePicker>) {
+    let weak = ui.as_weak();
+    ui.on_browse_export_wav_path(move || {
+        let ui = upgrade_ui!(weak);
+        let current = ui.get_export_wav_path().to_string();
+        let trimmed = current.trim();
+        let (name, directory) = if trimmed.is_empty() {
+            ("ui-export.wav".to_owned(), None)
+        } else {
+            let path = std::path::Path::new(trimmed);
+            let name = path
+                .file_name()
+                .map(|part| part.to_string_lossy().into_owned())
+                .filter(|part| !part.is_empty())
+                .unwrap_or_else(|| "ui-export.wav".to_owned());
+            let directory = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .map(std::path::Path::to_path_buf);
+            (name, directory)
+        };
+        let mut request = crate::file_picker::PickerRequest::save("选择 WAV 导出路径", name)
+            .with_extensions(["wav"]);
+        if let Some(directory) = directory {
+            request = request.in_directory(directory);
+        }
+        let path = some_or_return!(picker.choose_save(&request));
+        let path = crate::file_picker::with_default_extension(path, "wav");
+        let visible = user_visible_path(&path);
+        ui.set_export_wav_path(SharedString::from(visible.to_string_lossy().as_ref()));
+    });
+}
+
+/// ⭐ **音频设置面板的选择器清单**（T-FIX-71）：标签与设备名两条平行数组
+pub struct AudioDeviceChoices {
+    /// 给界面看的标签（第一项恒为「系统默认」）。
+    pub labels: Vec<String>,
+    /// 与标签平行的设备名（`None` = 系统默认）。
+    pub names: Vec<Option<String>>,
+    /// 当前选择在清单里的下标。
+    pub selected: usize,
+}
+
+/// ⭐ **纯函数**（T-FIX-71）：由枚举到的设备名与当前选择拼选择器清单。
+#[must_use]
+pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> AudioDeviceChoices {
+    let mut labels = Vec::with_capacity(enumerated.len() + 2);
+    let mut names: Vec<Option<String>> = Vec::with_capacity(enumerated.len() + 2);
+    labels.push(crate::tr!("系统默认"));
+    names.push(None);
+    for name in enumerated {
+        labels.push(name.clone());
+        names.push(Some(name.clone()));
+    }
+    let selected_index = match selected {
+        None => 0,
+        Some(want) => match names.iter().position(|name| name.as_deref() == Some(want)) {
+            Some(index) => index,
+            None => {
+                labels.push(crate::trf!("{}（未连接）", want));
+                names.push(Some(want.to_owned()));
+                names.len() - 1
+            }
+        },
+    };
+    AudioDeviceChoices {
+        labels,
+        names,
+        selected: selected_index,
+    }
+}
+
+/// ⭐ T-FIX-2006221：按**实际设备名**在下拉表里反查选择器下标（纯函数）。
+#[must_use]
+pub fn audio_output_index_for_device(
+    names: &[Option<String>],
+    device: Option<&str>,
+    fallback: i32,
+) -> i32 {
+    names
+        .iter()
+        .position(|name| name.as_deref() == device)
+        .map_or(fallback, |index| index as i32)
+}
+
+/// ⭐ **纯函数**（T-FIX-71）：音频设置面板的**状态行** —— 实际打开的那台
+#[must_use]
+pub fn audio_device_status_line(
+    device_name: Option<&str>,
+    negotiated: Option<yeban_engine::device::NegotiatedConfig>,
+) -> String {
+    let (Some(name), Some(negotiated)) = (device_name, negotiated) else {
+        return crate::tr!("音频输出未接线（控制面驱动：编辑与导出照常，播放无声）");
+    };
+    let mut line = crate::trf!(
+        "当前输出：{} · {} Hz · {} 声道 · 缓冲 {}",
+        name,
+        negotiated.sample_rate,
+        negotiated.channels,
+        negotiated.buffer_label()
+    );
+    if let Some(ms) = negotiated.nominal_latency_ms() {
+        line.push_str(&crate::trf!("（约 {} ms，名义值）", format!("{ms:.1}")));
+    }
+    if negotiated.resampling() {
+        line.push_str(&crate::trf!(
+            " · 工程 {} Hz 实时转换中",
+            negotiated.source_rate
+        ));
+    }
+    line
+}
+
+/// 回调实时优先级的状态段（T-FIX-2014087）：用户状态行与控制面日志共用同一份读数。
+pub(super) fn rt_priority_status_segment(
+    report: Option<yeban_engine::rt_priority::RtPriorityReport>,
+) -> Option<String> {
+    use yeban_engine::rt_priority::{RtPriorityOutcome, RtScheduler};
+    let report = report?;
+    Some(match report.outcome {
+        RtPriorityOutcome::Pending => "回调实时优先级：等待首帧自检".to_owned(),
+        RtPriorityOutcome::Applied => format!(
+            "回调实时优先级：{} {}",
+            match report.scheduler {
+                RtScheduler::Fifo => "FIFO",
+                RtScheduler::RoundRobin => "RR",
+            },
+            report.priority
+        ),
+        RtPriorityOutcome::Failed => {
+            let reason = report
+                .failure
+                .as_ref()
+                .map_or_else(|| "未给原因".to_owned(), ToString::to_string);
+            format!("回调实时优先级失败：{reason}")
+        }
+    })
+}
+
+/// 静音排查清单专用：从引擎宿主的活读数取当前输出状态行。
+pub(super) fn live_audio_device_status_line(engine: &Rc<RefCell<EngineHost>>) -> String {
+    let engine = engine.borrow();
+    let mut line = audio_device_status_line(engine.device_name(), engine.device_negotiated());
+    if let Some(segment) = rt_priority_status_segment(engine.device_rt_priority()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
+    line
+}
+
+/// 后台线程枚举的音频设备与采样率快照（避免 OS `cpal` 枚举阻塞 UI 线程 100–800 ms）。
+pub(super) struct AudioPanelEnumSnapshot {
+    pub(super) output_result: Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
+    pub(super) input_result: Result<Vec<yeban_engine::device::DeviceInfo>, yeban_engine::device::DeviceError>,
+    pub(super) supported_rates: Vec<u32>,
+}
+
+pub(super) type PendingInputTestRx =
+    std::sync::mpsc::Receiver<Result<Box<dyn crate::record_wav::InputSource + Send>, String>>;
+pub(super) type PendingTestToneRx =
+    std::sync::mpsc::Receiver<Result<yeban_engine::device::TestToneHandle, String>>;
+
+/// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
+pub(super) struct AudioPanelState {
+    /// 输出清单的平行设备名（[`refresh_audio_panel`] 每次刷新重写）。
+    pub(super) output_names: Vec<Option<String>>,
+    /// 输入清单的平行设备名（同上）。
+    pub(super) input_names: Vec<Option<String>>,
+    /// 当前输入选择（活值；输出选择的活值在 [`ProductionLoop`] 里，
+    pub(super) input_name: Option<String>,
+    /// 最近一次枚举的降级/失败提示（枚举错误、设备默认配置降级）。
+    pub(super) panel_notice: String,
+    /// ⭐ T-FIX-2005424：当前输出设备支持的标准采样率
+    pub(super) sample_rates: Vec<u32>,
+    /// 正在播的测试音句柄 + 起播时刻（定时器到点丢弃句柄收尾）。
+    pub(super) test_tone: Option<(yeban_engine::device::TestToneHandle, std::time::Instant)>,
+    /// 面板打开期间的临时输入源（喂输入电平表；关面板即拆）。
+    pub(super) input_test: Option<Box<dyn crate::record_wav::InputSource + Send>>,
+    /// 面板打开期间的 50 ms 定时器（抽输入电平 + 回收后台设备枚举 + 测试音收尾）。
+    pub(super) timer: crate::ui_scheduler::UiTimer,
+    /// 异步设备枚举代际（丢弃过期的后台枚举结果）。
+    pub(super) refresh_generation: u64,
+    /// 进行中的后台音频设备枚举通道（由 50 ms 定时器非阻塞 `try_recv` 回收）。
+    pub(super) pending_enum: Option<(u64, std::sync::mpsc::Receiver<AudioPanelEnumSnapshot>)>,
+    /// 异步输入测试流代际（丢弃过期的后台输入流打开结果）。
+    pub(super) input_test_generation: u64,
+    /// 进行中的后台输入测试流打开通道（避免切换输入或打开面板阻塞 UI）。
+    pub(super) pending_input_test: Option<(u64, PendingInputTestRx)>,
+    /// 异步测试音播放代际。
+    pub(super) test_tone_generation: u64,
+    /// 进行中的后台测试音打开通道（避免点击测试音在蓝牙/外置声卡上卡顿）。
+    pub(super) pending_test_tone: Option<(u64, PendingTestToneRx)>,
+}
+
+/// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
+pub(super) fn degraded_device_pairs(devices: &[yeban_engine::device::DeviceInfo]) -> Vec<(&str, &str)> {
+    devices
+        .iter()
+        .filter_map(|device| {
+            device
+                .degraded
+                .as_deref()
+                .map(|reason| (device.name.as_str(), reason))
+        })
+        .collect()
+}
+
+/// 降级提示的唯一拼法：点名最多 3 台设备 + 首条原因；余下用数量概括。
+pub(super) fn degraded_device_notice(direction: &str, devices: &[(&str, &str)]) -> String {
+    let shown = devices
+        .iter()
+        .take(3)
+        .map(|(name, _)| format!("\"{name}\""))
+        .collect::<Vec<_>>()
+        .join("、");
+    let rest = if devices.len() > 3 {
+        format!("等 {} 台", devices.len())
+    } else {
+        String::new()
+    };
+    let reason = devices.first().map(|(_, reason)| *reason).unwrap_or("");
+    format!(
+        "{direction}设备降级：{shown}{rest} 默认配置不可读（{reason}），已按支持范围/名称列出（详情见调试输出）"
+    )
+}
+
+/// 枚举错误的唯一可见化入口：输入/输出任一方向失败都要进面板状态行，
+pub(super) fn audio_panel_enumeration_notice(
+    output: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
+    input: Result<&[yeban_engine::device::DeviceInfo], &yeban_engine::device::DeviceError>,
+) -> String {
+    let mut notes = Vec::new();
+    match output {
+        Ok(devices) => {
+            let degraded = degraded_device_pairs(devices);
+            if !degraded.is_empty() {
+                notes.push(degraded_device_notice("输出", &degraded));
+            }
+        }
+        Err(error) => notes.push(format!("输出设备枚举失败：{error}")),
+    }
+    match input {
+        Ok(devices) => {
+            let degraded = degraded_device_pairs(devices);
+            if !degraded.is_empty() {
+                notes.push(degraded_device_notice("输入", &degraded));
+            }
+        }
+        Err(error) => notes.push(format!("输入设备枚举失败：{error}")),
+    }
+    notes.join(" · ")
+}
+
+/// 刷新面板供数（T-FIX-71）：重新枚举两个方向、重拼清单、刷新状态行。
+#[must_use]
+pub fn audio_buffer_size_labels() -> Vec<String> {
+    crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+        .iter()
+        .map(|frames| format!("{frames} smp"))
+        .collect()
+}
+
+/// ⭐ T-FIX-2005100：按已存缓冲档位修正 `EngineConfig`（三处开设备腿共用：
+#[must_use]
+pub fn apply_stored_buffer_size(
+    mut config: yeban_engine::device::EngineConfig,
+) -> yeban_engine::device::EngineConfig {
+    config.block_frames = crate::settings::resolve_audio_buffer_frames(
+        crate::settings::load().audio_buffer_size,
+        config.block_frames,
+    );
+    config
+}
+
+/// ⭐ T-FIX-2005424：按已存采样率覆盖修正 `EngineConfig`（四处开设备腿共用：
+#[must_use]
+pub fn apply_stored_sample_rate(
+    mut config: yeban_engine::device::EngineConfig,
+) -> yeban_engine::device::EngineConfig {
+    if let Some(rate) = crate::settings::load().audio_sample_rate
+        && yeban_model::SampleRate::ALL
+            .iter()
+            .any(|known| known.hz() == rate)
+    {
+        config.sample_rate = rate;
+    }
+    config
+}
+
+/// ⭐ T-FIX-2005424：采样率选择器的选项显示文本（纯函数）。首项恒为
+#[must_use]
+pub fn audio_sample_rate_labels(supported: &[u32], project_rate: u32) -> Vec<String> {
+    let mut labels = vec![crate::trf!("跟随工程（{} Hz）", project_rate)];
+    labels.extend(supported.iter().map(|rate| format!("{rate} Hz")));
+    labels
+}
+
+/// 指定语言版本（定向测试用；线上路径走 [`audio_sample_rate_labels`] 的当前语言）。
+#[must_use]
+pub fn audio_sample_rate_labels_in(
+    supported: &[u32],
+    project_rate: u32,
+    lang: Language,
+) -> Vec<String> {
+    let mut labels = vec![crate::i18n::render(
+        &crate::i18n::tr_in(lang, "跟随工程（{} Hz）"),
+        &[project_rate.to_string()],
+    )];
+    labels.extend(supported.iter().map(|rate| format!("{rate} Hz")));
+    labels
+}
+
+/// ⭐ T-FIX-2005424：已存采样率覆盖在选择器里的下标（纯函数）。已存率在
+#[must_use]
+pub fn audio_sample_rate_index(stored: Option<u32>, supported: &[u32]) -> usize {
+    stored
+        .and_then(|rate| supported.iter().position(|known| *known == rate))
+        .map(|position| position + 1)
+        .unwrap_or(0)
+}
+
+/// ⭐ T-FIX-2005424：采样率读数行（纯函数）—— 工程声明率与设备实际率并列。
+#[must_use]
+pub fn audio_sample_rate_text(project_rate: Option<u32>, device_rate: Option<u32>) -> String {
+    let project = project_rate
+        .map(|rate| format!("{rate} Hz"))
+        .unwrap_or_else(|| "—".to_owned());
+    let device = device_rate
+        .map(|rate| format!("{rate} Hz"))
+        .unwrap_or_else(|| crate::tr!("未接线"));
+    crate::trf!("工程 {} · 设备 {}", project, device)
+}
+
+/// ⭐ T-FIX-2005424：采样率不一致的响亮提示（纯函数）。两侧率都到齐且
+#[must_use]
+pub fn audio_sample_rate_notice(project_rate: Option<u32>, device_rate: Option<u32>) -> String {
+    match (project_rate, device_rate) {
+        (Some(project), Some(device)) if project != device => {
+            crate::trf!(
+                "采样率不一致：工程 {} Hz，设备 {} Hz，正在实时转换",
+                project,
+                device
+            )
+        }
+        _ => String::new(),
+    }
+}
+
+/// 指定语言版本（定向测试用；线上路径走 [`audio_sample_rate_notice`] 的当前语言）。
+#[must_use]
+pub fn audio_sample_rate_notice_in(
+    project_rate: Option<u32>,
+    device_rate: Option<u32>,
+    lang: Language,
+) -> String {
+    match (project_rate, device_rate) {
+        (Some(project), Some(device)) if project != device => crate::i18n::render(
+            &crate::i18n::tr_in(lang, "采样率不一致：工程 {} Hz，设备 {} Hz，正在实时转换"),
+            &[project.to_string(), device.to_string()],
+        ),
+        _ => String::new(),
+    }
+}
+
+/// ⭐ T-FIX-2005424：“不支持切换”文案（纯函数）。无输出设备 ⇒ 点名无设备；
+#[must_use]
+pub fn audio_sample_rate_unsupported_text(has_device: bool, supported_count: usize) -> String {
+    if !has_device {
+        crate::tr!("无输出设备，无法切换采样率")
+    } else if supported_count < 2 {
+        crate::tr!("此设备不支持切换采样率")
+    } else {
+        String::new()
+    }
+}
+
+/// 指定语言版本（定向测试用；线上路径走 [`audio_sample_rate_unsupported_text`] 的当前语言）。
+#[must_use]
+pub fn audio_sample_rate_unsupported_text_in(
+    has_device: bool,
+    supported_count: usize,
+    lang: Language,
+) -> String {
+    if !has_device {
+        crate::i18n::tr_in(lang, "无输出设备，无法切换采样率")
+    } else if supported_count < 2 {
+        crate::i18n::tr_in(lang, "此设备不支持切换采样率")
+    } else {
+        String::new()
+    }
+}
+
+pub(super) fn apply_audio_panel_fast(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    state: &Rc<RefCell<AudioPanelState>>,
+    port: &Rc<UndoPort>,
+) {
+    let effective_buffer = {
+        let project_frames = port.with_project(|project| project.audio_config.block_size.frames());
+        crate::settings::resolve_audio_buffer_frames(
+            crate::settings::load().audio_buffer_size,
+            project_frames.unwrap_or(yeban_engine::device::EngineConfig::default().block_frames),
+        )
+    };
+    ui.set_audio_buffer_size_labels(strings(&audio_buffer_size_labels()));
+    ui.set_audio_buffer_size_index(
+        crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+            .iter()
+            .position(|frames| *frames == effective_buffer)
+            .unwrap_or(1) as i32,
+    );
+    ui.set_buffer_samples(effective_buffer as i32);
+    let (project_rate, device_rate) = {
+        let project_rate = port.with_project(|project| project.audio_config.sample_rate.hz());
+        let engine = production.borrow().engine_handle();
+        let engine = engine.borrow();
+        (
+            project_rate,
+            engine
+                .device_negotiated()
+                .map(|negotiated| negotiated.sample_rate),
+        )
+    };
+    ui.set_audio_sample_rate_text(audio_sample_rate_text(project_rate, device_rate).into());
+    ui.set_audio_sample_rate_notice(audio_sample_rate_notice(project_rate, device_rate).into());
+    let notice = state.borrow().panel_notice.clone();
+    refresh_audio_status_line(ui, production, &notice);
+}
+
+pub(super) fn apply_audio_panel_devices(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    state: &Rc<RefCell<AudioPanelState>>,
+    port: &Rc<UndoPort>,
+    snapshot: AudioPanelEnumSnapshot,
+) {
+    let output_names: Vec<String> = match &snapshot.output_result {
+        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+        Err(_) => Vec::new(),
+    };
+    let input_names: Vec<String> = match &snapshot.input_result {
+        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+        Err(_) => Vec::new(),
+    };
+    let panel_notice = audio_panel_enumeration_notice(
+        snapshot
+            .output_result
+            .as_ref()
+            .map(|devices| devices.as_slice()),
+        snapshot
+            .input_result
+            .as_ref()
+            .map(|devices| devices.as_slice()),
+    );
+    let (output_selected, input_selected) = {
+        let production = production.borrow();
+        let state_ref = state.borrow();
+        (
+            production.audio_output_device().map(str::to_owned),
+            state_ref.input_name.clone(),
+        )
+    };
+    let output_choices = audio_device_choices(&output_names, output_selected.as_deref());
+    let input_choices = audio_device_choices(&input_names, input_selected.as_deref());
+    ui.set_audio_output_device_labels(strings(&output_choices.labels));
+    ui.set_audio_output_device_index(output_choices.selected as i32);
+    ui.set_audio_input_device_labels(strings(&input_choices.labels));
+    ui.set_audio_input_device_index(input_choices.selected as i32);
+    let (project_rate, device_rate, has_device) = {
+        let project_rate = port.with_project(|project| project.audio_config.sample_rate.hz());
+        let engine = production.borrow().engine_handle();
+        let engine = engine.borrow();
+        (
+            project_rate,
+            engine
+                .device_negotiated()
+                .map(|negotiated| negotiated.sample_rate),
+            engine.device_name().is_some(),
+        )
+    };
+    let supported = snapshot.supported_rates;
+    let effective_project_rate =
+        project_rate.unwrap_or(yeban_engine::device::EngineConfig::default().sample_rate);
+    if supported.len() >= 2 {
+        ui.set_audio_sample_rate_labels(strings(&audio_sample_rate_labels(
+            &supported,
+            effective_project_rate,
+        )));
+        ui.set_audio_sample_rate_index(audio_sample_rate_index(
+            crate::settings::load().audio_sample_rate,
+            &supported,
+        ) as i32);
+    } else {
+        ui.set_audio_sample_rate_labels(strings(&[]));
+        ui.set_audio_sample_rate_index(0);
+    }
+    ui.set_audio_sample_rate_text(audio_sample_rate_text(project_rate, device_rate).into());
+    ui.set_audio_sample_rate_notice(audio_sample_rate_notice(project_rate, device_rate).into());
+    ui.set_audio_sample_rate_unsupported(
+        audio_sample_rate_unsupported_text(has_device, supported.len()).into(),
+    );
+    {
+        let mut state_mut = state.borrow_mut();
+        state_mut.output_names = output_choices.names;
+        state_mut.input_names = input_choices.names;
+        state_mut.panel_notice = panel_notice.clone();
+        state_mut.sample_rates = supported;
+    }
+    refresh_audio_status_line(ui, production, &panel_notice);
+}
+
+pub(super) fn refresh_audio_panel(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    state: &Rc<RefCell<AudioPanelState>>,
+    port: &Rc<UndoPort>,
+) {
+    apply_audio_panel_fast(ui, production, state, port);
+    let output_device = production.borrow().audio_output_device().map(str::to_owned);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut state_mut = state.borrow_mut();
+    state_mut.refresh_generation = state_mut.refresh_generation.wrapping_add(1);
+    let generation = state_mut.refresh_generation;
+    state_mut.pending_enum = Some((generation, rx));
+    drop(state_mut);
+    let _ = std::thread::Builder::new()
+        .name("yeban-audio-enum".to_owned())
+        .spawn(move || {
+            let output_result = yeban_engine::device::enumerate_output_devices();
+            let input_result = yeban_engine::device::enumerate_input_devices();
+            let supported_rates = yeban_engine::device::output_device_supported_sample_rates(
+                output_device.as_deref(),
+            );
+            let _ = tx.send(AudioPanelEnumSnapshot {
+                output_result,
+                input_result,
+                supported_rates,
+            });
+        });
+}
+
+/// T-FIX-2002207：端点看护给用户看的**非阻断**提示。
+#[must_use]
+pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
+    if machine_line.contains("action=reopen ok=1") {
+        return Some((
+            crate::tr!("音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）"),
+            false,
+        ));
+    }
+    if machine_line.contains("action=reopen ok=0") {
+        return Some((
+            crate::tr!("音频设备重连失败，已按退避重试（编辑与导出不受影响）"),
+            true,
+        ));
+    }
+    if machine_line.contains("state=device-gone") {
+        return Some((crate::tr!("音频设备已断开，正在自动重连…"), false));
+    }
+    if machine_line.contains("state=default-changed") {
+        return Some((crate::tr!("系统默认音频设备已变化，正在切换输出…"), false));
+    }
+    if machine_line.contains("state=invalidated") || machine_line.contains("state=stalled") {
+        return Some((crate::tr!("音频输出连接失效，正在自动恢复…"), false));
+    }
+    None
+}
+
+/// T-FIX-2003133：后端错误计数的**状态行片段**。
+/// T-FIX-2015992：有首错时带上首错种类（`first` 为首错的种类名与原始消息；
+/// 种类名足以定位，消息原文进调试输出的 `BACKEND-ERRORS` 行）。
+#[must_use]
+pub fn backend_errors_status_segment(
+    backend_errors: Option<u64>,
+    first: Option<(&str, &str)>,
+) -> Option<String> {
+    backend_errors_status_segment_in(current_language(), backend_errors, first)
+}
+
+/// [`backend_errors_status_segment`] 的指定语言核（T-FIX-2016014：
+/// 此前硬编码中文，英文界面状态行残留中文）。
+#[must_use]
+pub fn backend_errors_status_segment_in(
+    lang: Language,
+    backend_errors: Option<u64>,
+    first: Option<(&str, &str)>,
+) -> Option<String> {
+    let count = backend_errors?;
+    match first {
+        Some((kind, _)) => Some(crate::i18n::trf_in(
+            lang,
+            "后端口错误 {}（首错 {}）",
+            &[count.to_string(), kind.to_owned()],
+        )),
+        None => Some(crate::i18n::trf_in(
+            lang,
+            "后端口错误 {}",
+            &[count.to_string()],
+        )),
+    }
+}
+
+/// T-FIX-2003133：后端错误计数**增长**时给用户看的提示。
+/// T-FIX-2015992：`first` 有值时把首错种类与截断后的原始消息写进提示；
+/// 无首错时保持旧文案。提示里的“详情见调试输出”对应 `watch_device` 在
+/// 增长时打出的 `BACKEND-ERRORS` 机器行（见 `BackendErrorCounts::machine_line`）。
+#[must_use]
+pub fn backend_errors_growth_notice(
+    previous: u64,
+    current: u64,
+    first: Option<(&str, &str)>,
+) -> Option<(String, bool)> {
+    backend_errors_growth_notice_in(current_language(), previous, current, first)
+}
+
+/// [`backend_errors_growth_notice`] 的指定语言核（T-FIX-2016014：
+/// 此前硬编码中文，英文界面 toast 残留中文）。
+#[must_use]
+pub fn backend_errors_growth_notice_in(
+    lang: Language,
+    previous: u64,
+    current: u64,
+    first: Option<(&str, &str)>,
+) -> Option<(String, bool)> {
+    if current <= previous {
+        return None;
+    }
+    let text = match first {
+        Some((kind, message)) if !message.is_empty() => {
+            let short: String = message.chars().take(24).collect();
+            crate::i18n::trf_in(
+                lang,
+                "音频后端报错 {} 次（首错：{} {}；详情见调试输出）",
+                &[current.to_string(), kind.to_owned(), short],
+            )
+        }
+        Some((kind, _)) => crate::i18n::trf_in(
+            lang,
+            "音频后端报错 {} 次（首错：{}；详情见调试输出）",
+            &[current.to_string(), kind.to_owned()],
+        ),
+        None => crate::i18n::trf_in(
+            lang,
+            "音频后端报错 {} 次（详情见调试输出）",
+            &[current.to_string()],
+        ),
+    };
+    Some((text, true))
+}
+
+/// T-FIX-2002207：端点看护把状态变化写到界面（状态行 + floating toast）。
+pub(super) fn apply_device_watch_notice(
+    ui: &MainWindow,
+    engine: &Rc<RefCell<EngineHost>>,
+    notice: Option<&(String, bool)>,
+) {
+    let engine_ref = engine.borrow();
+    let negotiated = engine_ref.device_negotiated();
+    let silent = engine_ref.device_name().is_none() || negotiated.is_none();
+    let mut line = audio_device_status_line(engine_ref.device_name(), negotiated);
+    if let (Some(stats), Some(negotiated)) = (engine_ref.engine_stats(), negotiated) {
+        line.push_str(" · ");
+        line.push_str(&yeban_engine::device::audio_callback_health_line(
+            &stats,
+            negotiated.sample_rate,
+        ));
+    }
+    if let Some(counts) = engine_ref.device_backend_error_counts() {
+        let first = counts.first;
+        let first_detail = first
+            .as_ref()
+            .map(|info| (info.kind_name(), info.message()));
+        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+            line.push_str(" · ");
+            line.push_str(&segment);
+        }
+    }
+    if let Some(segment) = rt_priority_status_segment(engine_ref.device_rt_priority()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
+    if let Some((text, _)) = notice {
+        line.push_str(" · ");
+        line.push_str(text);
+    }
+    drop(engine_ref);
+    ui.set_audio_output_silent(silent);
+    ui.set_audio_device_status(line.into());
+    if let Some((text, is_error)) = notice {
+        ui.set_toast_message(text.as_str().into());
+        ui.set_toast_is_error(*is_error);
+        ui.set_show_floating_toast(true);
+    }
+}
+
+/// 只刷新状态行（T-FIX-71）：读引擎宿主的活读数（实际设备名 + 协商结果），
+/// 格式化音频设置面板的并行线程档位标签。
+pub(super) fn format_parallel_workers_label(setting: Option<u32>) -> String {
+    match setting {
+        None => "并行：自动".to_owned(),
+        Some(0) => "并行：单线程".to_owned(),
+        Some(n) => format!("并行：{n} 核"),
+    }
+}
+
+/// 切换到下一档多核并行工作线程设置。
+pub(super) fn next_parallel_workers_option(current: Option<u32>) -> Option<u32> {
+    let opts = crate::settings::AUDIO_PARALLEL_WORKER_OPTIONS;
+    let pos = opts.iter().position(|opt| *opt == current).unwrap_or(0);
+    opts[(pos + 1) % opts.len()]
+}
+
+/// 将 `EngineStats` 中的多核并行调度与 SFZ DFD 遥测格式化为状态行片段。
+pub(super) fn parallel_and_dfd_status_segment(stats: &yeban_engine::rt::EngineStats) -> String {
+    let mut parts = Vec::new();
+    if stats.parallel_worker_count > 0 {
+        parts.push(format!(
+            "并行 {} 核（{} 波）",
+            stats.parallel_worker_count, stats.parallel_waves_dispatched
+        ));
+    } else {
+        parts.push("单线程".to_owned());
+    }
+    if stats.dfd_active_slots > 0 || stats.dfd_frames_streamed > 0 || stats.dfd_underruns > 0 {
+        let mut dfd = format!(
+            "DFD {} 槽/{} 帧",
+            stats.dfd_active_slots, stats.dfd_frames_streamed
+        );
+        if stats.dfd_underruns > 0 {
+            dfd.push_str(&format!("/欠载 {}", stats.dfd_underruns));
+        }
+        parts.push(dfd);
+    }
+    parts.join(" · ")
+}
+
+pub(super) fn refresh_audio_status_line(
+    ui: &MainWindow,
+    production: &Rc<RefCell<ProductionLoop>>,
+    panel_notice: &str,
+) {
+    let engine = production.borrow().engine_handle();
+    let engine = engine.borrow();
+    let negotiated = engine.device_negotiated();
+    let mut line = audio_device_status_line(engine.device_name(), negotiated);
+    if let Some(stats) = engine.engine_stats() {
+        if let Some(negotiated) = negotiated {
+            line.push_str(" · ");
+            line.push_str(&yeban_engine::device::audio_callback_health_line(
+                &stats,
+                negotiated.sample_rate,
+            ));
+        }
+        let runtime_seg = parallel_and_dfd_status_segment(&stats);
+        if !runtime_seg.is_empty() {
+            line.push_str(" · ");
+            line.push_str(&runtime_seg);
+        }
+    }
+    if let Some(counts) = engine.device_backend_error_counts() {
+        let first = counts.first;
+        let first_detail = first
+            .as_ref()
+            .map(|info| (info.kind_name(), info.message()));
+        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+            line.push_str(" · ");
+            line.push_str(&segment);
+        }
+    }
+    if let Some(segment) = rt_priority_status_segment(engine.device_rt_priority()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
+    }
+    if !panel_notice.is_empty() {
+        line.push_str(" · ");
+        line.push_str(panel_notice);
+    }
+    ui.set_audio_output_silent(engine.device_name().is_none() || negotiated.is_none());
+    ui.set_audio_device_status(line.into());
+}
+
+/// 输入测试等待态读数（T-FIX-1014）：模板按当前语言渲染，dBFS 单位不译。
+pub(super) fn audio_input_waiting_text_in(lang: Language) -> &'static str {
+    crate::l9!(lang => "输入测试中 · -∞ dBFS"; "Input test running · -∞ dBFS"; "Test d'entrée en cours · -∞ dBFS"; "Prueba de entrada en curso · -∞ dBFS"; "Teste de entrada em execução · -∞ dBFS"; "入力テスト中 · -∞ dBFS"; "입력 테스트 중 · -∞ dBFS"; "Проверка входа · -∞ dBFS"; "Eingangstest läuft · -∞ dBFS")
+}
+
+/// 输入打不开时的错误前缀（按语言）。
+pub(super) fn audio_input_error_prefix_in(lang: Language) -> &'static str {
+    crate::l9!(lang => "输入不可用："; "Input unavailable: "; "Entrée indisponible : "; "Entrada no disponible: "; "Entrada indisponível: "; "入力不可用: "; "입력 사용 불가: "; "Вход недоступен: "; "Eingang nicht verfügbar: ")
+}
+
+/// 输入打不开时的读数（T-FIX-1014）：前缀按语言，设备错误原文保留。
+pub(super) fn audio_input_error_text_in(error: &str, lang: Language) -> String {
+    format!("{}{error}", audio_input_error_prefix_in(lang))
+}
+
+/// 语言切换时重标已显示的输入读数（不重开设备、不丢错误原文）。
+pub(super) fn relabel_audio_input_level_text(text: &str, lang: Language) -> Option<String> {
+    for source_lang in Language::ALL {
+        if text == audio_input_waiting_text_in(source_lang) {
+            return Some(audio_input_waiting_text_in(lang).to_owned());
+        }
+        if let Some(error) = text.strip_prefix(audio_input_error_prefix_in(source_lang)) {
+            return Some(audio_input_error_text_in(error, lang));
+        }
+    }
+    None
+}
+
+/// 输入监听 A 的窗口级运行态（T-FIX-2005371）。
+pub(super) struct InputMonitorRuntime {
+    pub(super) enabled: bool,
+    /// 常驻电平表的输入源；与音频设置面板里那次临时测试流**同一条**设备工厂，
+    pub(super) probe: Option<Box<dyn crate::record_wav::InputSource + Send>>,
+    /// 最近一次打开输入设备失败的人话原因；成功即清空。
+    pub(super) probe_error: Option<String>,
+    pub(super) level: f32,
+    pub(super) timer: crate::ui_scheduler::UiTimer,
+}
+
+thread_local! {
+    /// 进程内唯一一份输入监听 UI 态。`wire_input_monitor` 覆盖旧的（旧 Timer 随
+    pub(super) static INPUT_MONITOR_RUNTIME: RefCell<Option<Rc<RefCell<InputMonitorRuntime>>>> =
+        const { RefCell::new(None) };
+    /// 当前撤销端口。换工程后由 [`set_input_monitor_port`] 换代；Timer 每拍现读，
+    pub(super) static INPUT_MONITOR_PORT: RefCell<Option<Rc<UndoPort>>> = const { RefCell::new(None) };
+    /// ⭐ T-FIX-2013907：probe 打开尝试计数。判据用它断言走带栏入口确实走了
+    pub(super) static INPUT_MONITOR_PROBE_OPENS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 常驻条的运行态是否已接线（`wire_input_monitor` 跑过）。
+pub(super) fn input_monitor_runtime_wired() -> bool {
+    INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().is_some())
+}
+
+/// ⭐ T-FIX-2013907：判据用真实运行态读口（`None` = 常驻条未接线）。
+pub fn input_monitor_runtime_enabled() -> Option<bool> {
+    INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(|rt| rt.borrow().enabled))
+}
+
+/// ⭐ T-FIX-2013907：probe 打开尝试次数（走带栏入口是否真走了开流路径）。
+pub fn input_monitor_probe_open_count() -> u32 {
+    INPUT_MONITOR_PROBE_OPENS.with(|count| count.get())
+}
+
+/// 打开本机输入设备作为常驻电平表的源。与录音/面板测试流同一个
+pub(super) fn open_input_monitor_probe() -> Result<Box<dyn crate::record_wav::InputSource + Send>, String> {
+    let stored = crate::settings::load();
+    let factory = crate::record_device::DeviceInputFactory::with_device_name(
+        stored.audio_input_device.clone(),
+    );
+    <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
+        &factory,
+        &crate::record_wav::RecordOptions::default(),
+    )
+    .map_err(|error| format!("输入设备打不开：{error}"))
+}
+
+thread_local! {
+    pub(super) static INPUT_MONITOR_SCRATCH: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(super) fn read_input_monitor_peak(source: &mut (dyn crate::record_wav::InputSource + Send)) -> f32 {
+    let channels = usize::from(source.channels().max(1));
+    INPUT_MONITOR_SCRATCH.with(|scratch| {
+        let mut buffer = scratch.borrow_mut();
+        if buffer.len() < 4096 {
+            buffer.resize(4096, 0.0);
+        }
+        let buffer = buffer.as_mut_slice();
+        let mut peak = 0.0_f32;
+        for _ in 0..8 {
+            let max_frames = (buffer.len() / channels).min(2048);
+            let frames = source.next_block(max_frames, buffer);
+            if frames == 0 {
+                break;
+            }
+            for sample in &buffer[..frames * channels] {
+                peak = peak.max(sample.abs());
+            }
+        }
+        peak
+    })
+}
+
+/// 工程里是否至少有一条**音频轨**处于录音准备（Arm）——引擎 `armed` 的聚合口径。
+pub(super) fn input_monitor_armed_from_current_port() -> bool {
+    let port = INPUT_MONITOR_PORT.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+    port.is_some_and(|port| {
+        port.with_project(|project| {
+            project
+                .tracks
+                .values()
+                .any(|track| track.kind == yeban_model::TrackKind::Audio && track.is_armed())
+        })
+        .unwrap_or(false)
+    })
+}
+
+/// 换工程后把输入监听读 Arm 的端口换成新端口（由
+pub fn set_input_monitor_port(port: &Rc<UndoPort>) {
+    INPUT_MONITOR_PORT.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::clone(port));
+    });
+}
+
+/// 把一次读数映射成界面三格：状态、人话原因、是否给恢复入口。
+pub fn input_monitor_view_text(
+    enabled: bool,
+    probe_error: Option<&str>,
+    engine_lost: bool,
+    bus_connected: bool,
+    armed: bool,
+) -> (String, String, bool) {
+    input_monitor_view_text_in(
+        current_language(),
+        enabled,
+        probe_error,
+        engine_lost,
+        bus_connected,
+        armed,
+    )
+}
+
+/// [`input_monitor_view_text`] 的指定语言核（T-FIX-2016014：此前整组
+/// 硬编码中文，英文界面常驻条残留「监听关」等；词表已有「监听关」
+/// 条目却被绕过）。
+#[must_use]
+pub fn input_monitor_view_text_in(
+    lang: Language,
+    enabled: bool,
+    probe_error: Option<&str>,
+    engine_lost: bool,
+    bus_connected: bool,
+    armed: bool,
+) -> (String, String, bool) {
+    use crate::i18n::{tr_in, trf_in};
+    if !enabled {
+        return (tr_in(lang, "监听关"), String::new(), false);
+    }
+    if let Some(error) = probe_error {
+        let bus_suffix = if bus_connected {
+            String::new()
+        } else {
+            tr_in(lang, "；此外没有音频引擎输入总线，监听不会出声。")
+        };
+        return (
+            trf_in(lang, "输入设备不可用 · {}", &[error.to_owned()]),
+            trf_in(
+                lang,
+                "{}。修好设备或改选输入后点“重试”。{}",
+                &[error.to_owned(), bus_suffix],
+            ),
+            true,
+        );
+    }
+    if engine_lost {
+        let bus_suffix = if bus_connected {
+            String::new()
+        } else {
+            tr_in(lang, "；且没有音频引擎输入总线，监听不会出声。")
+        };
+        return (
+            tr_in(lang, "输入设备丢失"),
+            trf_in(
+                lang,
+                "引擎报告输入设备已丢失：监听已静默；检查连接或改选输入后点“重试”。{}",
+                &[bus_suffix],
+            ),
+            true,
+        );
+    }
+    if !bus_connected {
+        return (
+            tr_in(lang, "监听开 · 引擎总线未接"),
+            tr_in(
+                lang,
+                "没有可用的音频引擎输入总线：监听不会出声；下面的电平只反映本机输入设备。",
+            ),
+            false,
+        );
+    }
+    if !armed {
+        return (
+            tr_in(lang, "监听开 · 等待音频轨 Arm"),
+            tr_in(
+                lang,
+                "没有已录音准备的音频轨：引擎不会把输入送到监听；先给一条音频轨点 R。",
+            ),
+            false,
+        );
+    }
+    (tr_in(lang, "监听开 · 引擎总线已接"), String::new(), false)
+}
+
+/// 把当前输入监听态写进常驻条。公开给判据按拍驱动；生产由 50 ms Timer 调。
+pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<EngineHost>>>) {
+    let runtime = INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+    let runtime = some_or_return!(runtime);
+    let (enabled, probe_error, level, engine_lost, bus_connected) = {
+        let mut state = runtime.borrow_mut();
+        let mut level = state.level;
+        if state.enabled
+            && let Some(source) = state.probe.as_mut()
+        {
+            level = read_input_monitor_peak(source.as_mut());
+        }
+        let mut lost = false;
+        let mut bus = false;
+        if let Some(engine) = engine {
+            let engine = engine.borrow();
+            bus = engine.has_engine();
+            lost = engine.input_monitor_controls().device_lost();
+        }
+        (state.enabled, state.probe_error.clone(), level, lost, bus)
+    };
+    let armed = input_monitor_armed_from_current_port();
+    if let Some(engine) = engine {
+        engine.borrow().set_input_monitor_armed(armed);
+    }
+    let (status, reason, retry_visible) = input_monitor_view_text(
+        enabled,
+        probe_error.as_deref(),
+        engine_lost,
+        bus_connected,
+        armed,
+    );
+    let level_text = if !enabled || probe_error.is_some() {
+        "—".to_owned()
+    } else if level > 0.0 {
+        format!("{:.1} dBFS", 20.0 * f64::from(level).log10())
+    } else {
+        "-∞ dBFS".to_owned()
+    };
+    if ui.get_input_monitor_enabled() != enabled {
+        ui.set_input_monitor_enabled(enabled);
+    }
+    if ui.get_input_monitor_armed() != armed {
+        ui.set_input_monitor_armed(armed);
+    }
+    if (ui.get_input_monitor_level() - level).abs() > f32::EPSILON {
+        ui.set_input_monitor_level(level);
+    }
+    if ui.get_input_monitor_level_text().as_str() != level_text {
+        ui.set_input_monitor_level_text(level_text.into());
+    }
+    if ui.get_input_monitor_status().as_str() != status {
+        ui.set_input_monitor_status(status.into());
+    }
+    if ui.get_input_monitor_reason().as_str() != reason {
+        ui.set_input_monitor_reason(reason.into());
+    }
+    if ui.get_input_monitor_bus_connected() != bus_connected {
+        ui.set_input_monitor_bus_connected(bus_connected);
+    }
+    if ui.get_input_monitor_retry_visible() != retry_visible {
+        ui.set_input_monitor_retry_visible(retry_visible);
+    }
+    runtime.borrow_mut().level = level;
+}
+
+/// ⭐ T-FIX-2013907：输入监听开关的**唯一写者**（顶部常驻条与走带栏共用）。
+pub fn toggle_input_monitor(
+    ui: &MainWindow,
+    engine: Option<&Rc<RefCell<EngineHost>>>,
+) -> Result<bool, String> {
+    let runtime = INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+    let runtime = some_or_return!(runtime, Err("输入监听运行态未接线".to_owned()));
+    let enabled = {
+        let mut state = runtime.borrow_mut();
+        state.enabled = !state.enabled;
+        state.enabled
+    };
+    if let Some(engine) = engine {
+        engine.borrow().set_input_monitor_enabled(enabled);
+    }
+    let outcome = if enabled {
+        INPUT_MONITOR_PROBE_OPENS.with(|count| count.set(count.get().saturating_add(1)));
+        let opened = open_input_monitor_probe();
+        let mut state = runtime.borrow_mut();
+        match opened {
+            Ok(source) => {
+                state.probe = Some(source);
+                state.probe_error = None;
+                Ok(true)
+            }
+            Err(error) => {
+                state.probe = None;
+                state.probe_error = Some(error.clone());
+                Err(error)
+            }
+        }
+    } else {
+        let mut state = runtime.borrow_mut();
+        state.probe = None;
+        state.probe_error = None;
+        state.level = 0.0;
+        Ok(false)
+    };
+    refresh_input_monitor_view(ui, engine);
+    outcome
+}
+
+/// 输入监听常驻条的宿主接线（T-FIX-2005371）。
+pub fn wire_input_monitor(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    engine: Option<Rc<RefCell<EngineHost>>>,
+) {
+    set_input_monitor_port(port);
+    let runtime = Rc::new(RefCell::new(InputMonitorRuntime {
+        enabled: false,
+        probe: None,
+        probe_error: None,
+        level: 0.0,
+        timer: crate::ui_scheduler::UiTimer::default(),
+    }));
+    INPUT_MONITOR_RUNTIME.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::clone(&runtime));
+    });
+
+    {
+        let weak = ui.as_weak();
+        let engine_for_toggle = engine.clone();
+        ui.on_input_monitor_toggle(move || {
+            let ui = try_upgrade_ui!(weak);
+            match toggle_input_monitor(&ui, engine_for_toggle.as_ref()) {
+                Ok(true) => report_notice(&ui, "输入监听：已开启（电平表常驻）", false),
+                Ok(false) => report_notice(&ui, "输入监听：已关闭", false),
+                Err(error) => report_notice(&ui, &format!("输入监听未接通：{error}"), true),
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let runtime = Rc::clone(&runtime);
+        let engine = engine.clone();
+        ui.on_input_monitor_retry(move || {
+            let ui = try_upgrade_ui!(weak);
+            let enabled = runtime.borrow().enabled;
+            if !enabled {
+                report_notice(&ui, "输入监听是关的；先打开监听再重试输入设备", true);
+                return;
+            }
+            if let Some(engine) = engine.as_ref() {
+                engine.borrow().set_input_monitor_device_lost(false);
+            }
+            match open_input_monitor_probe() {
+                Ok(source) => {
+                    let mut state = runtime.borrow_mut();
+                    state.probe = Some(source);
+                    state.probe_error = None;
+                    report_notice(&ui, "输入监听：已重新探测到输入设备", false);
+                }
+                Err(error) => {
+                    let mut state = runtime.borrow_mut();
+                    state.probe = None;
+                    state.probe_error = Some(error.clone());
+                    report_notice(&ui, &format!("输入监听仍未接通：{error}"), true);
+                }
+            }
+            refresh_input_monitor_view(&ui, engine.as_ref());
+        });
+    }
+
+    let tick_weak = ui.as_weak();
+    let tick_runtime = Rc::downgrade(&runtime);
+    let tick_engine = engine.clone();
+    runtime.borrow().timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || {
+            let ui = try_upgrade_ui!(tick_weak);
+            let runtime = try_upgrade_ui!(tick_runtime);
+            if !runtime.borrow().enabled {
+                return;
+            }
+            refresh_input_monitor_view(&ui, tick_engine.as_ref());
+        },
+    );
+    refresh_input_monitor_view(ui, engine.as_ref());
+}
+
+/// 语言切换时只重标正在显示的输入读数；面板没开或已是数字 ⇒ 不动。
+pub(super) fn refresh_audio_input_language(ui: &MainWindow) {
+    if !ui.get_audio_settings_open() {
+        return;
+    }
+    let current = ui.get_audio_input_level_text().to_string();
+    if let Some(localized) = relabel_audio_input_level_text(&current, current_language()) {
+        ui.set_audio_input_level_text(localized.into());
+    }
+}
+
+/// （重）开面板的临时输入测试流（T-FIX-71）：经后台线程打开，避免打开音频设置或切换输入设备阻塞 UI。
+pub(super) fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<AudioPanelState>>) {
+    let (input_name, generation, old_input) = {
+        let mut state_mut = state.borrow_mut();
+        state_mut.input_test_generation = state_mut.input_test_generation.wrapping_add(1);
+        let generation = state_mut.input_test_generation;
+        let old_input = state_mut.input_test.take();
+        (state_mut.input_name.clone(), generation, old_input)
+    };
+    if let Some(old) = old_input {
+        let _ = std::thread::Builder::new()
+            .name("yeban-input-close".to_owned())
+            .spawn(move || drop(old));
+    }
+    ui.set_audio_input_level(0.0);
+    ui.set_audio_input_level_text(audio_input_waiting_text_in(current_language()).into());
+    let (tx, rx) = std::sync::mpsc::channel();
+    state.borrow_mut().pending_input_test = Some((generation, rx));
+    let _ = std::thread::Builder::new()
+        .name("yeban-input-test".to_owned())
+        .spawn(move || {
+            let factory = crate::record_device::DeviceInputFactory::with_device_name(input_name);
+            let opened = <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
+                &factory,
+                &crate::record_wav::RecordOptions::default(),
+            )
+            .map_err(|error| error.to_string());
+            let _ = tx.send(opened);
+        });
+}
+
+/// ⭐ **「设置 → 音频」面板接线**（T-FIX-71）：设备选择（输出/输入）、
+pub(super) fn format_input_latency_text(ms: Option<f32>) -> String {
+    ms.map_or_else(String::new, |ms| format!("{ms:?}"))
+}
+
+/// ⭐ T-FIX-2005295：解析手填输入延迟（毫秒）。
+pub(super) fn parse_input_latency_text(text: &str) -> Result<Option<f32>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let ms = text
+        .parse::<f32>()
+        .map_err(|_| format!("输入延迟“{text}”不是数字（单位是毫秒）"))?;
+    if !ms.is_finite() || ms < 0.0 || ms > crate::settings::MAX_INPUT_LATENCY_MS {
+        return Err(format!(
+            "输入延迟 {ms} ms 越界；只接受 0…{} ms 的有限值",
+            crate::settings::MAX_INPUT_LATENCY_MS
+        ));
+    }
+    Ok(Some(ms))
+}
+
+/// 音频设置面板的接线（T-FIX-71；T-FIX-2005295 扩输入延迟校准）。
+pub fn wire_audio_settings(
+    ui: &MainWindow,
+    production: Rc<RefCell<ProductionLoop>>,
+    port: Rc<UndoPort>,
+) {
+    let stored = crate::settings::load();
+    ui.set_scroll_in_play(stored.scroll_in_play);
+    ui.set_audio_input_latency_text(format_input_latency_text(stored.input_latency_ms).into());
+    ui.set_audio_parallel_workers_text(
+        format_parallel_workers_label(stored.audio_parallel_workers).into(),
+    );
+    {
+        let engine = production.borrow().engine_handle();
+        engine
+            .borrow_mut()
+            .set_parallel_workers(stored.audio_parallel_workers.map(|n| n as usize));
+    }
+    let state = Rc::new(RefCell::new(AudioPanelState {
+        output_names: vec![None],
+        input_names: vec![None],
+        input_name: stored.audio_input_device.clone(),
+        panel_notice: String::new(),
+        sample_rates: Vec::new(),
+        test_tone: None,
+        input_test: None,
+        timer: crate::ui_scheduler::UiTimer::default(),
+        refresh_generation: 0,
+        pending_enum: None,
+        input_test_generation: 0,
+        pending_input_test: None,
+        test_tone_generation: 0,
+        pending_test_tone: None,
+    }));
+
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
+        ui.on_open_audio_settings(move || {
+            let ui = upgrade_ui!(weak);
+            refresh_audio_panel(&ui, &production, &state, &port);
+            restart_audio_input_test(&ui, &state);
+            ui.set_audio_settings_open(true);
+            ui.invoke_focus_audio_settings_dialog();
+            let tick_weak = weak.clone();
+            let tick_state = Rc::downgrade(&state);
+            let tick_production = Rc::clone(&production);
+            let tick_port = Rc::clone(&port);
+            let mut meter_buf = vec![0.0_f32; 4096];
+            let mut status_tick_counter: u32 = 0;
+            state.borrow().timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(50),
+                move || {
+                    let ui = try_upgrade_ui!(tick_weak);
+                    if !ui.get_audio_settings_open() {
+                        return;
+                    }
+                    let state = try_upgrade_ui!(tick_state);
+                    let enum_snapshot = {
+                        let mut state_mut = state.borrow_mut();
+                        let ready = state_mut.pending_enum.as_ref().and_then(|(req_gen, rx)| {
+                            match rx.try_recv() {
+                                Ok(snap) => Some((*req_gen, Some(snap))),
+                                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    Some((*req_gen, None))
+                                }
+                                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                            }
+                        });
+                        match ready {
+                            Some((req_gen, Some(snap))) => {
+                                state_mut.pending_enum = None;
+                                (req_gen == state_mut.refresh_generation).then_some(snap)
+                            }
+                            Some((_, None)) => {
+                                state_mut.pending_enum = None;
+                                None
+                            }
+                            None => None,
+                        }
+                    };
+                    if let Some(snap) = enum_snapshot {
+                        apply_audio_panel_devices(&ui, &tick_production, &state, &tick_port, snap);
+                    }
+                    let input_test_ready = {
+                        let mut state_mut = state.borrow_mut();
+                        let ready = state_mut.pending_input_test.as_ref().and_then(
+                            |(req_gen, rx)| match rx.try_recv() {
+                                Ok(result) => Some((*req_gen, Some(result))),
+                                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    Some((*req_gen, None))
+                                }
+                            },
+                        );
+                        match ready {
+                            Some((req_gen, Some(result))) => {
+                                state_mut.pending_input_test = None;
+                                if req_gen == state_mut.input_test_generation {
+                                    Some(result)
+                                } else {
+                                    if let Ok(stale_source) = result {
+                                        let _ = std::thread::Builder::new()
+                                            .name("yeban-input-close".to_owned())
+                                            .spawn(move || drop(stale_source));
+                                    }
+                                    None
+                                }
+                            }
+                            Some((_, None)) => {
+                                state_mut.pending_input_test = None;
+                                None
+                            }
+                            None => None,
+                        }
+                    };
+                    if let Some(result) = input_test_ready {
+                        match result {
+                            Ok(source) => {
+                                let old = state.borrow_mut().input_test.replace(source);
+                                if let Some(old) = old {
+                                    let _ = std::thread::Builder::new()
+                                        .name("yeban-input-close".to_owned())
+                                        .spawn(move || drop(old));
+                                }
+                                ui.set_audio_input_level(0.0);
+                                ui.set_audio_input_level_text(
+                                    audio_input_waiting_text_in(current_language()).into(),
+                                );
+                            }
+                            Err(error_text) => {
+                                state.borrow_mut().input_test = None;
+                                ui.set_audio_input_level(0.0);
+                                ui.set_audio_input_level_text(
+                                    audio_input_error_text_in(&error_text, current_language())
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                    let test_tone_ready = {
+                        let mut state_mut = state.borrow_mut();
+                        let ready =
+                            state_mut
+                                .pending_test_tone
+                                .as_ref()
+                                .and_then(|(req_gen, rx)| match rx.try_recv() {
+                                    Ok(result) => Some((*req_gen, Some(result))),
+                                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                        Some((*req_gen, None))
+                                    }
+                                });
+                        match ready {
+                            Some((req_gen, Some(result))) => {
+                                state_mut.pending_test_tone = None;
+                                if req_gen == state_mut.test_tone_generation {
+                                    Some(result)
+                                } else {
+                                    if let Ok(stale_tone) = result {
+                                        let _ = std::thread::Builder::new()
+                                            .name("yeban-audio-close".to_owned())
+                                            .spawn(move || drop(stale_tone));
+                                    }
+                                    None
+                                }
+                            }
+                            Some((_, None)) => {
+                                state_mut.pending_test_tone = None;
+                                None
+                            }
+                            None => None,
+                        }
+                    };
+                    if let Some(result) = test_tone_ready {
+                        match result {
+                            Ok(handle) => {
+                                let text = format!(
+                                    "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒",
+                                    handle.device_name()
+                                );
+                                let old = state
+                                    .borrow_mut()
+                                    .test_tone
+                                    .replace((handle, std::time::Instant::now()));
+                                if let Some((old_tone, _)) = old {
+                                    let _ = std::thread::Builder::new()
+                                        .name("yeban-audio-close".to_owned())
+                                        .spawn(move || drop(old_tone));
+                                }
+                                report_export_success(&ui, &text);
+                            }
+                            Err(error) => {
+                                let text = format!("播放测试音失败：{error}");
+                                ui.set_toast_message(text.into());
+                                ui.set_toast_is_error(true);
+                                ui.set_show_floating_toast(true);
+                            }
+                        }
+                    }
+                    let mut peak = 0.0_f32;
+                    let mut has_source = false;
+                    let mut tone_finished = false;
+                    {
+                        let mut state_mut = state.borrow_mut();
+                        if let Some(source) = state_mut.input_test.as_mut() {
+                            has_source = true;
+                            let channels = usize::from(source.channels().max(1));
+                            for _ in 0..8 {
+                                let frames = source.next_block(2048, &mut meter_buf);
+                                if frames == 0 {
+                                    break;
+                                }
+                                for sample in &meter_buf[..frames * channels] {
+                                    peak = peak.max(sample.abs());
+                                }
+                            }
+                        }
+                        if let Some((_, started)) = &state_mut.test_tone
+                            && started.elapsed() >= std::time::Duration::from_millis(1300)
+                        {
+                            state_mut.test_tone = None;
+                            tone_finished = true;
+                        }
+                    }
+                    if has_source {
+                        ui.set_audio_input_level(peak);
+                        ui.set_audio_input_level_text(
+                            if peak > 0.0 {
+                                format!("{:.1} dBFS", 20.0 * f64::from(peak).log10())
+                            } else {
+                                "-∞ dBFS".to_owned()
+                            }
+                            .into(),
+                        );
+                    }
+                    status_tick_counter = status_tick_counter.wrapping_add(1);
+                    if tone_finished || status_tick_counter.is_multiple_of(10) {
+                        let notice = state.borrow().panel_notice.clone();
+                        refresh_audio_status_line(&ui, &tick_production, &notice);
+                    }
+                },
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        ui.on_audio_cycle_parallel_workers(move || {
+            let ui = upgrade_ui!(weak);
+            let current = crate::settings::load().audio_parallel_workers;
+            let next = next_parallel_workers_option(current);
+            crate::settings::save_audio_parallel_workers_async(next);
+            report_pending_settings_warnings(&ui);
+            ui.set_audio_parallel_workers_text(format_parallel_workers_label(next).into());
+            {
+                let engine = production.borrow().engine_handle();
+                engine
+                    .borrow_mut()
+                    .set_parallel_workers(next.map(|n| n as usize));
+            }
+            let notice = state.borrow().panel_notice.clone();
+            refresh_audio_status_line(&ui, &production, &notice);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_close_audio_settings(move || {
+            let ui = upgrade_ui!(weak);
+            let was_open = ui.get_audio_settings_open();
+            ui.set_audio_settings_open(false);
+            let (old_input, old_tone) = {
+                let mut state_mut = state.borrow_mut();
+                state_mut.timer.stop();
+                state_mut.input_test_generation = state_mut.input_test_generation.wrapping_add(1);
+                state_mut.pending_input_test = None;
+                state_mut.test_tone_generation = state_mut.test_tone_generation.wrapping_add(1);
+                state_mut.pending_test_tone = None;
+                (state_mut.input_test.take(), state_mut.test_tone.take())
+            };
+            if old_input.is_some() || old_tone.is_some() {
+                let _ = std::thread::Builder::new()
+                    .name("yeban-audio-close".to_owned())
+                    .spawn(move || {
+                        drop(old_input);
+                        drop(old_tone);
+                    });
+            }
+            if was_open {
+                ui.invoke_focus_shortcut_layer();
+            }
+        });
+    }
+
+    #[derive(Clone)]
+    struct AudioOpenDriver {
+        gen_cell: Rc<std::cell::Cell<u64>>,
+        timer_slot: Rc<RefCell<Option<slint::Timer>>>,
+        production: Rc<RefCell<ProductionLoop>>,
+    }
+
+    let audio_open_driver = AudioOpenDriver {
+        gen_cell: Rc::new(std::cell::Cell::new(0)),
+        timer_slot: Rc::new(RefCell::new(None)),
+        production: Rc::clone(&production),
+    };
+
+    fn spawn_async_audio_device_open<FOk, FErr>(
+        ui: &MainWindow,
+        weak: slint::Weak<MainWindow>,
+        driver: &AudioOpenDriver,
+        config: yeban_engine::device::EngineConfig,
+        pending_status: &str,
+        on_ok: FOk,
+        on_err: FErr,
+    ) where
+        FOk: FnOnce(&MainWindow) + 'static,
+        FErr: FnOnce(&MainWindow, EngineHostError) + 'static,
+    {
+        let next_gen = driver.gen_cell.get().wrapping_add(1);
+        driver.gen_cell.set(next_gen);
+        ui.set_audio_device_status(pending_status.into());
+        let prepared = driver.production.borrow_mut().prepare_device_open(config);
+        let (task, commit) = match prepared {
+            Ok(pair) => pair,
+            Err(error) => {
+                on_err(ui, error);
+                return;
+            }
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        if let Err(error) = std::thread::Builder::new()
+            .name("yeban-audio-open".to_owned())
+            .spawn(move || {
+                let _ = tx.send(task.execute());
+            })
+        {
+            on_err(
+                ui,
+                EngineHostError::ExternalPlugin(format!("无法启动音频切换线程：{error}")),
+            );
+            return;
+        }
+        let commit_slot = Rc::new(RefCell::new(Some(commit)));
+        let on_ok_slot = Rc::new(RefCell::new(Some(on_ok)));
+        let on_err_slot = Rc::new(RefCell::new(Some(on_err)));
+        let production_cb = Rc::clone(&driver.production);
+        let gen_cb = Rc::clone(&driver.gen_cell);
+        let timer_slot_cb = Rc::clone(&driver.timer_slot);
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(16),
+            move || {
+                let stale = gen_cb.get() != next_gen;
+                match rx.try_recv() {
+                    Ok(Ok(handle)) => {
+                        *timer_slot_cb.borrow_mut() = None;
+                        if stale {
+                            let _ = std::thread::Builder::new()
+                                .name("yeban-audio-close".to_owned())
+                                .spawn(move || drop(handle));
+                            return;
+                        }
+                        if let Some(commit) = commit_slot.borrow_mut().take() {
+                            let _ = production_cb
+                                .borrow_mut()
+                                .commit_opened_device(commit, handle);
+                        }
+                        if let Some(ui) = weak.upgrade()
+                            && let Some(cb) = on_ok_slot.borrow_mut().take()
+                        {
+                            cb(&ui);
+                        }
+                    }
+                    Ok(Err(error)) => {
+                        *timer_slot_cb.borrow_mut() = None;
+                        if stale {
+                            return;
+                        }
+                        if let Some(ui) = weak.upgrade()
+                            && let Some(cb) = on_err_slot.borrow_mut().take()
+                        {
+                            cb(&ui, error);
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        if stale {
+                            *timer_slot_cb.borrow_mut() = None;
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        *timer_slot_cb.borrow_mut() = None;
+                        if !stale
+                            && let Some(ui) = weak.upgrade()
+                            && let Some(cb) = on_err_slot.borrow_mut().take()
+                        {
+                            cb(&ui, EngineHostError::NoEngine);
+                        }
+                    }
+                }
+            },
+        );
+        *driver.timer_slot.borrow_mut() = Some(timer);
+    }
+
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
+        let audio_open_driver = audio_open_driver.clone();
+        ui.on_audio_output_picked(move |index| {
+            let ui = upgrade_ui!(weak);
+            let name = {
+                let state_ref = state.borrow();
+                let Some(entry) = state_ref.output_names.get(index as usize) else {
+                    return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
+                };
+                entry.clone()
+            };
+            let previous_output = production.borrow().audio_output_device().map(str::to_owned);
+            let previous_index = ui.get_audio_output_device_index();
+            crate::settings::save_audio_devices_async(
+                name.as_deref(),
+                state.borrow().input_name.as_deref(),
+            );
+            report_pending_settings_warnings(&ui);
+            let picked_name = name.clone();
+            production.borrow_mut().set_audio_output_device(name);
+            match port.with_project(|project| {
+                apply_stored_sample_rate(apply_stored_buffer_size(
+                    yeban_engine::device::EngineConfig::from_project(project),
+                ))
+            }) {
+                Some(config) => {
+                    let production_ok = Rc::clone(&production);
+                    let state_ok = Rc::clone(&state);
+                    let port_ok = Rc::clone(&port);
+                    let production_err = Rc::clone(&production);
+                    let state_err = Rc::clone(&state);
+                    let port_err = Rc::clone(&port);
+                    spawn_async_audio_device_open(
+                        &ui,
+                        weak.clone(),
+                        &audio_open_driver,
+                        config,
+                        "正在切换音频输出设备…",
+                        move |ui| {
+                            refresh_audio_panel(ui, &production_ok, &state_ok, &port_ok);
+                        },
+                        move |ui, error| {
+                            crate::settings::save_audio_devices_async(
+                                previous_output.as_deref(),
+                                state_err.borrow().input_name.as_deref(),
+                            );
+                            report_pending_settings_warnings(ui);
+                            production_err
+                                .borrow_mut()
+                                .set_audio_output_device(previous_output.clone());
+                            let rollback_index = audio_output_index_for_device(
+                                &state_err.borrow().output_names,
+                                previous_output.as_deref(),
+                                previous_index,
+                            );
+                            refresh_audio_panel(ui, &production_err, &state_err, &port_err);
+                            ui.set_audio_output_device_index(rollback_index);
+                            let detail = crate::device_switch_text::output_switch_failure_detail(
+                                picked_name.as_deref(),
+                                previous_output.as_deref(),
+                                &error,
+                            );
+                            let toast = crate::device_switch_text::output_switch_failure_toast(
+                                picked_name.as_deref(),
+                                previous_output.as_deref(),
+                                &error,
+                            );
+                            eprintln!("{detail}");
+                            ui.set_audio_device_status(toast.clone().into());
+                            ui.set_toast_message(toast.into());
+                            ui.set_toast_is_error(true);
+                            ui.set_toast_action_label(crate::tr!("复制详情").into());
+                            ui.set_toast_action_visible(true);
+                            ui.set_toast_action_copies_details(true);
+                            ui.set_toast_detail_text(detail.into());
+                            ui.set_show_floating_toast(true);
+                        },
+                    );
+                }
+                None => {
+                    refresh_audio_panel(&ui, &production, &state, &port);
+                }
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        ui.on_audio_input_picked(move |index| {
+            let ui = upgrade_ui!(weak);
+            let name = {
+                let state_ref = state.borrow();
+                let entry = some_or_return!(state_ref.input_names.get(index as usize));
+                entry.clone()
+            };
+            state.borrow_mut().input_name = name.clone();
+            // T-FIX-2015996：受控字段先落到用户刚点的下标；只写 settings.json
+            // 而不同步 UI，会让字段保持旧设备直到关面板重开。
+            ui.set_audio_input_device_index(index);
+            crate::settings::save_audio_devices_async(
+                production.borrow().audio_output_device(),
+                name.as_deref(),
+            );
+            report_pending_settings_warnings(&ui);
+            restart_audio_input_test(&ui, &state);
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
+        let audio_open_driver = audio_open_driver.clone();
+        ui.on_audio_buffer_size_picked(move |index| {
+            let ui = upgrade_ui!(weak);
+            let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                .get(index as usize)
+                .copied()
+            else {
+                return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
+            };
+            let previous = crate::settings::load().audio_buffer_size;
+            crate::settings::save_audio_buffer_size_async(Some(frames));
+            report_pending_settings_warnings(&ui);
+            ui.set_audio_buffer_size_index(index);
+            ui.set_buffer_samples(frames as i32);
+            match port.with_project(|project| {
+                (
+                    apply_stored_sample_rate(yeban_engine::device::EngineConfig::from_project(
+                        project,
+                    )),
+                    project.audio_config.block_size.frames(),
+                )
+            }) {
+                Some((mut config, project_block_frames)) => {
+                    config.block_frames = frames;
+                    let production_ok = Rc::clone(&production);
+                    let state_ok = Rc::clone(&state);
+                    spawn_async_audio_device_open(
+                        &ui,
+                        weak.clone(),
+                        &audio_open_driver,
+                        config,
+                        &format!("正在切换缓冲大小为 {frames} 帧…"),
+                        move |ui| {
+                            let notice = state_ok.borrow().panel_notice.clone();
+                            refresh_audio_status_line(ui, &production_ok, &notice);
+                            report_notice(
+                                ui,
+                                &format!("缓冲大小已切换为 {frames} 帧（已生效并保存）。"),
+                                false,
+                            );
+                        },
+                        move |ui, error| {
+                            crate::settings::save_audio_buffer_size_async(previous);
+                            report_pending_settings_warnings(ui);
+                            let fallback = crate::settings::resolve_audio_buffer_frames(
+                                previous,
+                                project_block_frames,
+                            );
+                            ui.set_audio_buffer_size_index(
+                                crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                                    .iter()
+                                    .position(|value| *value == fallback)
+                                    .unwrap_or(1) as i32,
+                            );
+                            ui.set_buffer_samples(fallback as i32);
+                            let text = format!("切换缓冲大小失败：{error}；已回退到原档位");
+                            ui.set_audio_device_status(text.clone().into());
+                            ui.set_toast_message(text.into());
+                            ui.set_toast_is_error(true);
+                            ui.set_show_floating_toast(true);
+                        },
+                    );
+                }
+                None => {
+                    report_notice(
+                        &ui,
+                        &format!("缓冲大小已保存为 {frames} 帧（下次打开工程时生效）。"),
+                        false,
+                    );
+                }
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
+        let audio_open_driver = audio_open_driver.clone();
+        ui.on_audio_sample_rate_picked(move |index| {
+            let ui = upgrade_ui!(weak);
+            let rate = if index == 0 {
+                None
+            } else {
+                let state_ref = state.borrow();
+                let Some(rate) = state_ref.sample_rates.get(index as usize - 1).copied() else {
+                    return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
+                };
+                Some(rate)
+            };
+            let previous = crate::settings::load().audio_sample_rate;
+            crate::settings::save_audio_sample_rate_async(rate);
+            report_pending_settings_warnings(&ui);
+            ui.set_audio_sample_rate_index(index);
+            match port.with_project(|project| {
+                (
+                    apply_stored_sample_rate(apply_stored_buffer_size(
+                        yeban_engine::device::EngineConfig::from_project(project),
+                    )),
+                    project.audio_config.sample_rate.hz(),
+                )
+            }) {
+                Some((config, project_rate_hz)) => {
+                    let production_ok = Rc::clone(&production);
+                    let state_ok = Rc::clone(&state);
+                    let port_ok = Rc::clone(&port);
+                    let state_err = Rc::clone(&state);
+                    spawn_async_audio_device_open(
+                        &ui,
+                        weak.clone(),
+                        &audio_open_driver,
+                        config,
+                        "正在切换采样率…",
+                        move |ui| {
+                            refresh_audio_panel(ui, &production_ok, &state_ok, &port_ok);
+                            let picked = rate.map_or_else(
+                                || crate::trf!("跟随工程（{} Hz）", project_rate_hz),
+                                |rate| format!("{rate} Hz"),
+                            );
+                            report_notice(
+                                ui,
+                                &crate::trf!("采样率已切换为 {}（已生效并保存）。", picked),
+                                false,
+                            );
+                        },
+                        move |ui, error| {
+                            crate::settings::save_audio_sample_rate_async(previous);
+                            report_pending_settings_warnings(ui);
+                            ui.set_audio_sample_rate_index(audio_sample_rate_index(
+                                previous,
+                                &state_err.borrow().sample_rates,
+                            ) as i32);
+                            let text = crate::trf!("切换采样率失败：{}；已回退到原采样率", error);
+                            ui.set_audio_device_status(text.clone().into());
+                            ui.set_toast_message(text.into());
+                            ui.set_toast_is_error(true);
+                            ui.set_show_floating_toast(true);
+                        },
+                    );
+                }
+                None => {
+                    let picked =
+                        rate.map_or_else(|| crate::tr!("跟随工程"), |rate| format!("{rate} Hz"));
+                    report_notice(
+                        &ui,
+                        &crate::trf!("采样率已保存为 {}（下次打开工程时生效）。", picked),
+                        false,
+                    );
+                }
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
+        ui.on_audio_refresh_devices(move || {
+            let ui = upgrade_ui!(weak);
+            refresh_audio_panel(&ui, &production, &state, &port);
+            restart_audio_input_test(&ui, &state);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        ui.on_audio_play_test_tone(move || {
+            let ui = upgrade_ui!(weak);
+            let name = production.borrow().audio_output_device().map(str::to_owned);
+            let generation = {
+                let mut state_mut = state.borrow_mut();
+                state_mut.test_tone_generation = state_mut.test_tone_generation.wrapping_add(1);
+                state_mut.test_tone_generation
+            };
+            ui.set_audio_device_status("正在启动测试音…".into());
+            let (tx, rx) = std::sync::mpsc::channel();
+            state.borrow_mut().pending_test_tone = Some((generation, rx));
+            let _ = std::thread::Builder::new()
+                .name("yeban-test-tone".to_owned())
+                .spawn(move || {
+                    let result = yeban_engine::device::play_test_tone(name.as_deref())
+                        .map_err(|error| error.to_string())
+                        .and_then(|handle| {
+                            handle
+                                .play()
+                                .map(|()| handle)
+                                .map_err(|error| error.to_string())
+                        });
+                    let _ = tx.send(result);
+                });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_audio_input_latency_edited(move |text: slint::SharedString| {
+            let ui = upgrade_ui!(weak);
+            match parse_input_latency_text(text.as_str()) {
+                Ok(ms) => {
+                    crate::settings::save_input_latency_ms_async(ms);
+                    report_pending_settings_warnings(&ui);
+                    let message = ms.map_or_else(
+                        || "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。".to_owned(),
+                        |ms| format!("输入延迟已保存：{ms} ms（下次录音起生效）。"),
+                    );
+                    report_notice(&ui, &message, false);
+                }
+                Err(error) => report_notice(&ui, &error, true),
+            }
+        });
+    }
+}
+
+/// 采样器绑定提交的终态（调用方据此区分「已绑好」与「没绑上」，不许静默）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SamplerBindOutcome {
+    /// 已提交 `SetTrackSampler`。
+    Committed,
+    /// 目标轨本来就绑着同一路径，无需提交。
+    AlreadyBound,
+    /// 轨不存在或提交被拒绝（拒绝已由提交侧响亮报出）。
+    Failed,
+}
+
+/// 按**轨实体**提交采样器绑定的唯一实现（行号入口与装载完成回调共用，
+/// 因此不可能有一份漂移的 `Op` 构造；未绑定轨的 `old_sampler=None` 是合法旧值）。
+pub(super) fn commit_sampler_binding_to(
+    ui: &MainWindow,
+    port: &UndoPort,
+    id: yeban_model::EntityId,
+    new_path: Option<&str>,
+    message: &str,
+) -> SamplerBindOutcome {
+    // 三层 Option 逐层区分：无工程 / 轨已删 / 轨存在但未绑定（内层 None 是合法旧值，
+    // 勿 flatten——那会把「未绑定」与「轨不存在」混为一谈，未绑定轨永远绑不上）。
+    let old_sampler = match port
+        .with_project(|project| project.tracks.get(&id).map(|track| track.sampler.clone()))
+    {
+        Some(Some(old_sampler)) => old_sampler,
+        Some(None) | None => return SamplerBindOutcome::Failed,
+    };
+    let new_sampler = new_path.map(|path| {
+        crate::bridge::sampler_binding_for_new_path(
+            old_sampler.as_ref(),
+            crate::samples::normalize_sampler_path_for_storage(path),
+        )
+    });
+    if old_sampler == new_sampler {
+        return SamplerBindOutcome::AlreadyBound;
+    }
+    let op = yeban_model::Op::SetTrackSampler {
+        track_id: id,
+        old_sampler,
+        new_sampler,
+    };
+    if port.commit_ops(now_ms(), message, vec![op]).is_err() {
+        report_rejected(ui, "更换音源");
+        return SamplerBindOutcome::Failed;
+    }
+    refresh_undo_window(ui, port, true);
+    SamplerBindOutcome::Committed
+}
+
+/// `Set` / `Clear` 的行号入口（解析行号后转交唯一实现）。
+pub(super) fn commit_sampler_binding(
+    ui: &MainWindow,
+    port: &UndoPort,
+    index: i32,
+    new_path: Option<&str>,
+    message: &str,
+) -> bool {
+    let track_id = some_or_return!(track_id_at(ui, index), false);
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>(), false);
+    commit_sampler_binding_to(ui, port, id, new_path, message) == SamplerBindOutcome::Committed
+}
+
+/// ⭐ 阶段 2：八度覆盖的**六档循环**（步进一格）：自动 → −2 → −1 → 0 → +1 → +2
+#[must_use]
+pub fn next_octave_override(current: Option<i32>, delta: i32) -> Option<i32> {
+    const STEPS: [Option<i32>; 6] = [None, Some(-24), Some(-12), Some(0), Some(12), Some(24)];
+    let index = STEPS.iter().position(|step| *step == current).unwrap_or(0);
+    let next = (i32::try_from(index).unwrap_or(0) + delta.signum()).rem_euclid(6);
+    STEPS[usize::try_from(next).unwrap_or(0)]
+}
+
+/// ⭐ 阶段 2：八度覆盖步进的提交（路径**逐字保留**，只改覆盖一格）。
+pub(super) fn commit_sampler_octave(ui: &MainWindow, port: &UndoPort, index: i32, delta: i32) {
+    let track_id = some_or_return!(track_id_at(ui, index));
+    let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+    let Some(Some(old_binding)) = authoritative_sampler(port, &track_id) else {
+        return;
+    };
+    let next = next_octave_override(old_binding.note_octave_override, delta);
+    if next == old_binding.note_octave_override {
+        return;
+    }
+    let new_sampler = Some(yeban_model::SamplerBinding {
+        note_octave_override: next,
+        path: old_binding.path.clone(),
+    });
+    let op = yeban_model::Op::SetTrackSampler {
+        track_id: id,
+        old_sampler: Some(old_binding),
+        new_sampler,
+    };
+    if port
+        .commit_ops(now_ms(), "set track sampler octave override", vec![op])
+        .is_err()
+    {
+        report_rejected(ui, "音源八度");
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// 权威工程里某轨的 `TrackV3::sampler` **原值**。
+pub(super) fn authoritative_sampler(
+    port: &UndoPort,
+    track_id: &str,
+) -> Option<Option<yeban_model::SamplerBinding>> {
+    let parsed = track_id.parse::<yeban_model::EntityId>().ok()?;
+    port.with_project(|project| {
+        project
+            .tracks
+            .get(&parsed)
+            .map(|track| track.sampler.clone())
+    })?
+}
+
+/// 装乐器被拒绝时**唯一**的 stderr 写法（⛔ 不散在回调里）。
+pub(super) fn warn_install_rejected(reason: &str, path: &str) {
+    eprintln!("{INSTALL_REJECTED_STDERR_PREFIX}{reason}（{path}）");
+}
+
+/// 混音台上的两个**布尔开关**（静音 / 独奏）—— 除了目标字段不同，接线逐字相同。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MixerSwitch {
+    /// `TrackV3::mute`。
+    Mute,
+    /// `TrackV3::solo`。
+    Solo,
+}
+
+/// 静音 / 独奏两个开关的**唯一**提交消息（撤销树节点标签）。
+pub(super) fn mixer_switch_commit_message(switch: MixerSwitch) -> &'static str {
+    match switch {
+        MixerSwitch::Mute => "toggle track mute",
+        MixerSwitch::Solo => "toggle track solo",
+    }
+}
+
+/// 一个开关的**唯一**接线实现。
+pub(super) fn wire_mixer_master_switch(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    weak: &slint::Weak<MainWindow>,
+    which: MixerSwitch,
+) {
+    let weak = weak.clone();
+    let port = Rc::clone(port);
+    let handler = move || {
+        let ui = upgrade_ui!(weak);
+        let Some(Some((id, old_mute, old_solo))) = port.with_project(|project| {
+            crate::bridge::master_device_track(project)
+                .map(|master| (master.id, master.mute, master.solo))
+        }) else {
+            return;
+        };
+        let (op, message) = match which {
+            MixerSwitch::Mute => (
+                yeban_model::Op::SetTrackMute {
+                    track_id: id,
+                    old_mute,
+                    new_mute: !old_mute,
+                },
+                mixer_switch_commit_message(which),
+            ),
+            MixerSwitch::Solo => (
+                yeban_model::Op::SetTrackSolo {
+                    track_id: id,
+                    old_solo,
+                    new_solo: !old_solo,
+                },
+                mixer_switch_commit_message(which),
+            ),
+        };
+        if port.commit_ops(now_ms(), message, vec![op]).is_err() {
+            report_rejected(&ui, "主控静音/独奏");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    };
+    match which {
+        MixerSwitch::Mute => ui.on_mixer_master_mute_toggle(handler),
+        MixerSwitch::Solo => ui.on_mixer_master_solo_toggle(handler),
+    }
+}
+
+/// 界面 1 起 `TrackData.id` → 宿主 0 起轨道下标。
+pub(super) fn solo_safe_index_from_ui_id(id: i32) -> Option<i32> {
+    id.checked_sub(1).filter(|index| *index >= 0)
+}
+
+/// 轨道头「SS」独奏安全开关（T-FIX-2005645 / 审计 201 F2）。
+pub(super) fn wire_track_solo_safe(ui: &MainWindow, port: &Rc<UndoPort>, weak: &slint::Weak<MainWindow>) {
+    let weak = weak.clone();
+    let port = Rc::clone(port);
+    ui.on_track_solo_safe_toggle(move |id: i32| {
+        let ui = upgrade_ui!(weak);
+        let Some(index) = solo_safe_index_from_ui_id(id) else {
+            report_rejected(&ui, "独奏安全");
+            return;
+        };
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "独奏安全");
+            return;
+        };
+        let Some(state) = mixer_track_state(&port, &track_id) else {
+            report_rejected(&ui, "独奏安全");
+            return;
+        };
+        let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
+            report_rejected(&ui, "独奏安全");
+            return;
+        };
+        let op = yeban_model::Op::SetTrackSoloSafe {
+            track_id: id,
+            old_solo_safe: state.solo_safe,
+            new_solo_safe: !state.solo_safe,
+        };
+        if port
+            .commit_ops(now_ms(), "toggle track solo safe", vec![op])
+            .is_err()
+        {
+            report_rejected(&ui, "独奏安全");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
+}
+
+/// Ø 极性反转（T-FIX-2012329）：与 [`wire_track_solo_safe`] 同一条提交路径：
+pub(super) fn wire_mixer_polarity_toggle(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    weak: &slint::Weak<MainWindow>,
+) {
+    let weak = weak.clone();
+    let port = Rc::clone(port);
+    ui.on_mixer_polarity_toggle(move |index: i32| {
+        let ui = upgrade_ui!(weak);
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "极性反转");
+            return;
+        };
+        let Some(ops) =
+            port.with_project(|project| toggle_track_polarity_ops_for(project, &track_id))
+        else {
+            report_rejected(&ui, "极性反转");
+            return;
+        };
+        if ops.is_empty() {
+            report_rejected(&ui, "极性反转");
+            return;
+        }
+        if port
+            .commit_ops(now_ms(), "toggle track polarity", ops)
+            .is_err()
+        {
+            report_rejected(&ui, "极性反转");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
+}
+
+pub(super) fn wire_mixer_switch(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    weak: &slint::Weak<MainWindow>,
+    which: MixerSwitch,
+) {
+    let weak = weak.clone();
+    let port = Rc::clone(port);
+    let handler = move |index: i32| {
+        let ui = upgrade_ui!(weak);
+        let track_id = some_or_return!(track_id_at(&ui, index));
+        let state = some_or_return!(mixer_track_state(&port, &track_id));
+        let id = ok_or_return!(track_id.parse::<yeban_model::EntityId>());
+        let (op, message) = match which {
+            MixerSwitch::Mute => (
+                yeban_model::Op::SetTrackMute {
+                    track_id: id,
+                    old_mute: state.mute,
+                    new_mute: !state.mute,
+                },
+                mixer_switch_commit_message(which),
+            ),
+            MixerSwitch::Solo => (
+                yeban_model::Op::SetTrackSolo {
+                    track_id: id,
+                    old_solo: state.solo,
+                    new_solo: !state.solo,
+                },
+                mixer_switch_commit_message(which),
+            ),
+        };
+        if port.commit_ops(now_ms(), message, vec![op]).is_err() {
+            report_rejected(&ui, "静音/独奏");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    };
+    match which {
+        MixerSwitch::Mute => ui.on_mixer_mute_toggle(handler),
+        MixerSwitch::Solo => ui.on_mixer_solo_toggle(handler),
+    }
+}
+
+/// ⭐ 任务单 `#196`：采样库下载的**跨线程槽**（工作线程只写这里，⛔ 不碰 Slint 对象）。
+#[derive(Clone, Default)]
+pub(super) struct SampleLibraryDownloadState {
+    pub(super) slot: std::sync::Arc<std::sync::Mutex<SampleLibraryDownloadSlot>>,
+}
+
+/// 下载槽的内容（`in_flight` 与"上一次的结果"互斥地活着）。
+#[derive(Default)]
+pub(super) struct SampleLibraryDownloadSlot {
+    pub(super) in_flight: bool,
+    pub(super) outcome: Option<Result<crate::samples::DownloadOutcome, crate::samples::DownloadError>>,
+    /// 最新一条阶段进度（`T-FIX-554`）；UI 线程排空后写进状态行。
+    pub(super) progress: Option<String>,
+    /// 当前下载的取消把手。
+    pub(super) cancel: Option<crate::demo_download::CancelFlag>,
+}
+
+impl SampleLibraryDownloadState {
+    pub(super) fn begin(&self) -> Option<crate::demo_download::CancelFlag> {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slot.in_flight {
+            return None;
+        }
+        let cancel = crate::demo_download::CancelFlag::new();
+        slot.in_flight = true;
+        slot.cancel = Some(cancel.clone());
+        Some(cancel)
+    }
+
+    pub(super) fn is_in_flight(&self) -> bool {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .in_flight
+    }
+
+    pub(super) fn finish(
+        &self,
+        outcome: Result<crate::samples::DownloadOutcome, crate::samples::DownloadError>,
+    ) {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.in_flight = false;
+        slot.cancel = None;
+        slot.outcome = Some(outcome);
+    }
+
+    /// 请求取消；`false` ⇒ 没有在飞下载（界面按钮已过期）。
+    pub(super) fn cancel(&self) -> bool {
+        let slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let cancel = some_or_return!(slot.cancel.as_ref(), false);
+        cancel.cancel();
+        true
+    }
+
+    pub(super) fn set_progress(&self, line: String) {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .progress = Some(line);
+    }
+
+    pub(super) fn take_progress(&self) -> Option<String> {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .progress
+            .take()
+    }
+
+    pub(super) fn take(
+        &self,
+    ) -> Option<Result<crate::samples::DownloadOutcome, crate::samples::DownloadError>> {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .outcome
+            .take()
+    }
+}
+
+/// 把**已交回**的下载结果落到界面（唯一写 `sample-library-status` 的地方）。
+pub(super) fn apply_pending_sample_library_download(
+    ui: &MainWindow,
+    state: &SampleLibraryDownloadState,
+    port: &UndoPort,
+) -> bool {
+    if let Some(line) = state.take_progress() {
+        ui.set_sample_library_status(line.into());
+    }
+    let outcome = some_or_return!(state.take(), false);
+    match outcome {
+        Ok(outcome) => {
+            ui.set_sample_library_status(outcome.summary().into());
+            if outcome.ok() {
+                refresh_undo_window(ui, port, true);
+                if ui.get_preset_library_open() {
+                    ui.invoke_open_preset_library();
+                }
+            }
+        }
+        Err(crate::samples::DownloadError::Cancelled) => {
+            ui.set_sample_library_status("采样库下载已取消（未留下半成品）".into());
+        }
+        Err(error) => {
+            ui.set_sample_library_status(format!("采样库下载失败：{error}").into());
+        }
+    }
+    ui.set_sample_library_downloading(false);
+    true
+}
+
+/// 装乐器被拒绝时的 stderr 前缀（与既有口径逐字一致）。
+pub(super) const INSTALL_REJECTED_STDERR_PREFIX: &str = "[yeban-app] 装乐器被拒绝：";
+
+/// ⭐ 任务单 `#211`：一次"装乐器"点击的**探针请求**（纯数据 ⇒ 可 `Send`）。
+#[derive(Clone, Debug)]
+pub(super) struct InstrumentProbeRequest {
+    /// 点击那一刻解析出来的目标轨身份（ULID）。
+    pub(super) track_id: EntityId,
+    /// 界面上的短名（只用于逐字回执）。
+    pub(super) name: String,
+    /// 逐字进模型的 SFZ 路径（与 `library_instruments()` 同一条）。
+    pub(super) path: String,
+}
+
+/// ⭐ 任务单 `#211`：装乐器探针的**跨线程槽**（工作线程写结果，UI 线程读并提交）。
+#[derive(Clone, Default)]
+pub struct InstrumentProbeState {
+    pub(super) slot: std::sync::Arc<std::sync::Mutex<InstrumentProbeSlot>>,
+}
+
+/// [`InstrumentProbeState`] 的内容（`in_flight` / 请求 / 结果 / 工作线程）。
+#[derive(Default)]
+pub(super) struct InstrumentProbeSlot {
+    /// 当前（或最近一次）探测的请求；`take` 时与结果**成对**取走。
+    pub(super) request: Option<InstrumentProbeRequest>,
+    /// 是否有一条探测正在工作线程上跑。
+    pub(super) in_flight: bool,
+    /// 工作线程交回的结果（`None` = 还没交回）。
+    pub(super) outcome: Option<crate::bridge::InstrumentSampleProbe>,
+    /// 当前工作线程的句柄（判据用它做**确定性**等待）。
+    pub(super) worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl InstrumentProbeState {
+    /// 开始一次探测（`false` = 已有一条在飞 ⇒ 调用方**逐字拒绝**）。
+    pub(super) fn begin(&self, request: InstrumentProbeRequest) -> bool {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slot.in_flight {
+            return false;
+        }
+        slot.request = Some(request);
+        slot.outcome = None;
+        slot.worker = None;
+        slot.in_flight = true;
+        true
+    }
+
+    /// 是否有一条探测在飞（UI 线程只用于"先排空上一次"的自愈判断）。
+    #[must_use]
+    pub fn is_in_flight(&self) -> bool {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .in_flight
+    }
+
+    /// 工作线程交回结果（⛔ 不碰 UI）。
+    pub(super) fn finish(&self, outcome: crate::bridge::InstrumentSampleProbe) {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.in_flight = false;
+        slot.outcome = Some(outcome);
+    }
+
+    /// 取走"请求 ＋ 结果"这一对（没有结果 / 没开始过 ⇒ `None`）。
+    pub(super) fn take(&self) -> Option<(InstrumentProbeRequest, crate::bridge::InstrumentSampleProbe)> {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slot.outcome.as_ref()?;
+        let request = slot.request.take()?;
+        let outcome = slot.outcome.take()?;
+        Some((request, outcome))
+    }
+
+    /// 记下工作线程（UI 线程调；随后 [`wait_for_pending_instrument_probe`] 用它 join）。
+    pub(super) fn set_worker(&self, handle: std::thread::JoinHandle<()>) {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .worker = Some(handle);
+    }
+
+    /// 取走工作线程句柄。
+    pub(super) fn take_worker(&self) -> Option<std::thread::JoinHandle<()>> {
+        self.slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .worker
+            .take()
+    }
+}
+
+/// ⭐ 任务单 `#211`：**确定性**等待探针工作线程结束（判据用；生产路径不调）。
+pub fn wait_for_pending_instrument_probe(state: &InstrumentProbeState) -> bool {
+    let handle = some_or_return!(state.take_worker(), false);
+    handle.join().is_ok()
+}
+
+/// ⭐ 任务单 `#211`：把**已交回**的探针结果落到界面，并在成功时提交**恰好一次**
+pub fn apply_pending_instrument_probe(
+    ui: &MainWindow,
+    state: &InstrumentProbeState,
+    port: Option<&UndoPort>,
+) -> bool {
+    let Some((request, outcome)) = state.take() else {
+        return false;
+    };
+    match outcome {
+        crate::bridge::InstrumentSampleProbe::Installable { .. } => {
+            let Some(port) = port else {
+                ui.set_instrument_install_status(
+                    crate::bridge::INSTRUMENT_INSTALL_NO_PROJECT_STATUS.into(),
+                );
+                return true;
+            };
+            let Some(planned) = port.with_project(|project| {
+                let track = project.tracks.get(&request.track_id)?;
+                Some(crate::bridge::instrument_install_ops_on_probed(
+                    Some(track),
+                    &request.path,
+                ))
+            }) else {
+                ui.set_instrument_install_status(
+                    crate::bridge::INSTRUMENT_INSTALL_NO_PROJECT_STATUS.into(),
+                );
+                return true;
+            };
+            let Some(install_res) = planned else {
+                ui.set_instrument_install_status(
+                    crate::bridge::INSTRUMENT_INSTALL_TRACK_GONE_STATUS.into(),
+                );
+                return true;
+            };
+            match install_res {
+                Ok(ops) if ops.is_empty() => {
+                    ui.set_instrument_install_status(
+                        crate::bridge::instrument_already_installed_status(&request.name).into(),
+                    );
+                }
+                Ok(ops) => {
+                    if port
+                        .commit_ops(now_ms(), "install instrument", ops)
+                        .is_err()
+                    {
+                        ui.set_instrument_install_status(
+                            crate::bridge::INSTRUMENT_INSTALL_COMMIT_REJECTED_STATUS.into(),
+                        );
+                        return true;
+                    }
+                    refresh_undo_window(ui, port, true);
+                    ui.set_instrument_install_status(
+                        crate::bridge::instrument_installed_status(&request.name).into(),
+                    );
+                }
+                Err(reason) => {
+                    ui.set_instrument_install_status(format!("装不了：{reason}").into());
+                }
+            }
+        }
+        failure => {
+            let reason = crate::bridge::instrument_probe_failure_status(&request.name, &failure);
+            ui.set_instrument_install_status(reason.clone().into());
+            warn_install_rejected(&reason, &request.path);
+        }
+    }
+    true
+}
+

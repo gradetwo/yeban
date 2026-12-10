@@ -25,8 +25,6 @@ edition = "2024"
 rust-version = "1.92"
 license = "GPL-3.0-only"
 repository = "https://github.com/gradetwo/yeban"
-homepage = "https://yeban.wangda.today"
-authors = ["Yeban project contributors"]
 publish = false
 
 # ---------------------------------------------------------------------------
@@ -58,7 +56,6 @@ arboard = { version = "3.6", default-features = false }
 # splitmix64, 以把跨平台确定性完全握在自己手里 (少一个依赖、少一处版本漂移面)。
 # 这两行保留为"已核验的候选实现", 不是死条目, 清理时请先读 docs/adr/ADR-0001 D5 与
 # docs/ledger/model-core-provenance.md §2。
-rand_xoshiro = { version = "0.8.1" }
 libm = { version = "0.2.16" }
 # [ROAD-M2-001] 实时线程优先级（yeban-engine/src/rt_priority.rs）的平台 syscall 面：
 # `libc` 由管理侧 T-FIX-93 任务单明文裁决准许（2026-11-24，DAW 惯例），
@@ -195,12 +192,10 @@ yeban-otcp = { path = "crates/yeban-otcp" }
 yeban-render = { path = "crates/yeban-render" }
 yeban-mcp = { path = "crates/yeban-mcp" }
 yeban-app = { path = "crates/yeban-app" }
-yeban-tui = { path = "crates/yeban-tui" }
 yeban-ui-test-port = { path = "crates/yeban-ui-test-port" }
 yeban-ui-mcp = { path = "crates/yeban-ui-mcp" }
 yeban-services = { path = "crates/yeban-services" }
 yeban-plugin-host = { path = "crates/yeban-plugin-host" }
-yeban-vst = { path = "crates/yeban-vst" }
 
 # ---------------------------------------------------------------------------
 # 工作区级 lint 策略 (每个成员 crate 用 [lints] workspace = true 继承)

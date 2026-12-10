@@ -1297,24 +1297,59 @@ fn export_with_sink(
         total,
         current: None,
     });
-    for (position, (track_id, name, file_name, path, kind)) in planned.into_iter().enumerate() {
-        if is_cancelled(cancel) {
-            // T-FIX-2016182：取消时零提交——删全部暂存，不返回已暂存的分轨，
-            // 缺失为全部计划轨（旧文件未改动）。
-            discard_staged_temps(&staged);
-            return Ok(cancelled_batch(
-                request,
-                Vec::new(),
-                skipped,
-                renders,
-                basis.frames,
-                project.sample_rate().hz(),
-                planned_ids.clone(),
-                durability_warnings,
-            ));
+    /// 零拷贝 `Sync` 资产池视图：在主线程上按工程引用的资产哈希一次性借出 `&[u8]`，
+    /// 使有界多轨并行渲染无需给 `AssetStore` trait 加 `Sync` 约束。
+    struct ScopedAssetStore<'a>(BTreeMap<yeban_model::AssetHash, &'a [u8]>);
+
+    impl render::AssetStore for ScopedAssetStore<'_> {
+        fn asset(&self, hash: &yeban_model::AssetHash) -> Option<&[u8]> {
+            self.0.get(hash).copied()
         }
+    }
+
+    let mut scoped_assets_map: BTreeMap<yeban_model::AssetHash, &[u8]> = BTreeMap::new();
+    let mut insert_if_present = |hash: &yeban_model::AssetHash| {
+        if !scoped_assets_map.contains_key(hash)
+            && let Some(bytes) = assets.asset(hash)
+        {
+            scoped_assets_map.insert(hash.clone(), bytes);
+        }
+    };
+    for hash in project.assets.keys() {
+        insert_if_present(hash);
+    }
+    for entry in project.clip_pool.values() {
+        if let yeban_model::ClipContent::Audio { asset, .. } = &entry.content {
+            insert_if_present(asset);
+        }
+    }
+    for track in project.tracks.values() {
+        for device in &track.devices {
+            for param in &device.params {
+                if let Some(raw) = param.unit.as_deref()
+                    && let Ok(hash) = yeban_model::AssetHash::parse(raw)
+                {
+                    insert_if_present(&hash);
+                }
+            }
+        }
+        if let Some(sampler) = &track.sampler
+            && let Ok(hash) = yeban_model::AssetHash::parse(&sampler.path)
+        {
+            insert_if_present(&hash);
+        }
+    }
+    let scoped_assets = ScopedAssetStore(scoped_assets_map);
+
+    // T2-1：有界多轨波次并行渲染（最多 4 线程并发，按原轨序确定性汇总、去重与落盘）。
+    // 每波次内存峰值有界（<= max_workers 条 WAV 缓冲），落盘后立即释放 `artifact.bytes`；
+    // 取消/报错时同样遵守 T-FIX-2016182 零提交约定（清理全部暂存，旧文件不动）。
+    let max_workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .clamp(1, 4);
+    let render_single_stem = |track_id: EntityId, path: PathBuf, kind: &StemKind| {
         let mut stem_project = project_without_audition(project);
-        match &kind {
+        match kind {
             StemKind::Source => {
                 for &node in &source_nodes {
                     if node == track_id {
@@ -1363,50 +1398,30 @@ fn export_with_sink(
             }
         }
         let stem_request = stem_render_request(&stem_project, Some(basis.frames), Some(path));
-        // T-FIX-2015912：逐轨渲染开始前先报一次“正在渲这条”，否则每条渲染期间
-        // 状态行一直停在上一条的已完成读数上。
-        progress(&StemProgress {
-            done: position,
-            total,
-            current: Some(name.clone()),
-        });
-        // T-FIX-2016182：渲染失败时零提交——先删全部已暂存再返错；目标在渲染
-        // 前被换成目录时 guard 先失败，若用问号直返会漏删暂存（判据 3 命中此路）。
-        // T-FIX-2016184：单条分轨渲染本身可长达数十秒，取消令牌须在渲染
-        // 块内生效；否则取消要等整条分轨渲完才停。
-        let artifact = match render::build_cancellable(
+        render::build_cancellable(
             &stem_project,
             project_path,
             &stem_request,
             now_ms,
-            assets,
+            &scoped_assets,
             cancel,
-        ) {
-            Ok(artifact) => artifact,
-            Err(fault) if fault.is_render_cancelled() => {
-                // 取消时零提交——删全部暂存，不返回已暂存的分轨，
-                // 缺失为全部计划轨（旧文件未改动）。
-                discard_staged_temps(&staged);
-                return Ok(cancelled_batch(
-                    request,
-                    Vec::new(),
-                    skipped,
-                    renders,
-                    basis.frames,
-                    project.sample_rate().hz(),
-                    planned_ids.clone(),
-                    durability_warnings,
-                ));
-            }
-            Err(fault) => {
-                discard_staged_temps(&staged);
-                return Err(fault);
-            }
-        };
-        renders = renders.saturating_add(1);
+        )
+    };
+    let mut planned_iter = planned.into_iter().enumerate();
+    loop {
+        let mut wave: Vec<(usize, EntityId, String, String, PathBuf, StemKind)> =
+            Vec::with_capacity(max_workers);
+        for _ in 0..max_workers {
+            let Some((position, (track_id, name, file_name, path, kind))) = planned_iter.next()
+            else {
+                break;
+            };
+            wave.push((position, track_id, name, file_name, path, kind));
+        }
+        if wave.is_empty() {
+            break;
+        }
         if is_cancelled(cancel) {
-            // T-FIX-2016182：取消时零提交——删全部暂存，不返回已暂存的分轨，
-            // 缺失为全部计划轨（旧文件未改动）。
             discard_staged_temps(&staged);
             return Ok(cancelled_batch(
                 request,
@@ -1419,85 +1434,175 @@ fn export_with_sink(
                 durability_warnings,
             ));
         }
-        let source = project
-            .tracks
-            .get(&track_id)
-            .expect("轨来自同一份 tracks 遍历");
-        let mut row = StemRow {
-            track_id,
-            name,
-            file_name,
-            path: artifact.path.clone(),
-            source_mute: source.mute,
-            source_solo: source.solo,
-            audio_clips_rendered: artifact.audio_clips,
-            audio_clips_skipped: artifact.audio_clips_unrendered,
-            bytes_len: artifact.bytes.len(),
-            track_kind: source.kind,
-            duplicate_of: None,
-            artifact,
-        };
-        let duplicate_of = seen_hashes.get(&row.artifact.sha256).copied();
-        if duplicate_of.is_none() {
-            seen_hashes.insert(row.artifact.sha256.clone(), track_id);
+        let wave_start = wave[0].0;
+        // T-FIX-2015912：波次渲染开始前先报首条轨的“正在渲”，并复检取消令牌。
+        progress(&StemProgress {
+            done: wave_start,
+            total,
+            current: Some(wave[0].2.clone()),
+        });
+        if is_cancelled(cancel) {
+            discard_staged_temps(&staged);
+            return Ok(cancelled_batch(
+                request,
+                Vec::new(),
+                skipped,
+                renders,
+                basis.frames,
+                project.sample_rate().hz(),
+                planned_ids.clone(),
+                durability_warnings,
+            ));
         }
-        row.duplicate_of = duplicate_of;
-        if let Some(write) = sink.as_mut() {
-            // T-FIX-2016182：先写暂存（与 `store` 的写时替换同名法：隐藏暂存
-            // `.{file_name}.tmp-{batch}` 在 out_dir 内），不直写最终文件；
-            // 全部成功后统一提交，取消/失败时删暂存，旧文件未改动。
-            let temp_path =
-                request
-                    .out_dir
-                    .join(format!(".{}{}{batch_id}", row.file_name, store::TEMP_INFIX,));
-            match (**write)(&temp_path, &row.artifact.bytes) {
-                Ok(durability) => {
-                    if let Some(warning) = durability.warning() {
-                        push_durability_warning(&mut durability_warnings, warning);
-                    }
-                    staged.push((temp_path, row.path.clone()));
-                }
-                Err(fault) => {
-                    // T-FIX-2016182：写失败时零提交——删全部暂存（含本条未成的
-                    // 暂存），部分 manifest 与失败回执均按“已提交 0 条、缺失全
-                    // 部计划轨”计。
+        let wave_results: Vec<(
+            usize,
+            EntityId,
+            String,
+            String,
+            Result<render::RenderArtifact, Fault>,
+        )> = if wave.len() == 1 {
+            let (position, track_id, name, file_name, path, kind) = wave.into_iter().next().expect("non-empty wave");
+            let rendered = render_single_stem(track_id, path, &kind);
+            vec![(position, track_id, name, file_name, rendered)]
+        } else {
+            let render_ref = &render_single_stem;
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = wave
+                    .into_iter()
+                    .map(|(position, track_id, name, file_name, path, kind)| {
+                        scope.spawn(move || {
+                            let rendered = render_ref(track_id, path, &kind);
+                            (position, track_id, name, file_name, rendered)
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| {
+                        handle.join().unwrap_or_else(|_| {
+                            panic!("stems parallel render worker panicked")
+                        })
+                    })
+                    .collect()
+            })
+        };
+        for (position, track_id, name, file_name, rendered) in wave_results {
+            if position > wave_start {
+                progress(&StemProgress {
+                    done: position,
+                    total,
+                    current: Some(name.clone()),
+                });
+            }
+            let artifact = match rendered {
+                Ok(artifact) => artifact,
+                Err(fault) if fault.is_render_cancelled() => {
                     discard_staged_temps(&staged);
-                    let remaining = planned_ids.clone();
-                    write_partial_manifest_on_write_failure(
+                    return Ok(cancelled_batch(
                         request,
-                        &[],
-                        &skipped,
+                        Vec::new(),
+                        skipped,
                         renders,
                         basis.frames,
                         project.sample_rate().hz(),
-                        &remaining,
-                        &durability_warnings,
-                        &strip_warnings,
-                    );
-                    return Err(write_failed(
-                        request,
-                        &[],
-                        &row,
-                        &remaining,
-                        renders,
-                        basis.frames,
-                        project.sample_rate().hz(),
-                        &fault,
-                        &temp_path,
-                        position + 1,
-                        &durability_warnings,
-                        &strip_warnings,
+                        planned_ids.clone(),
+                        durability_warnings,
                     ));
                 }
+                Err(fault) => {
+                    discard_staged_temps(&staged);
+                    return Err(fault);
+                }
+            };
+            renders = renders.saturating_add(1);
+            if is_cancelled(cancel) {
+                discard_staged_temps(&staged);
+                return Ok(cancelled_batch(
+                    request,
+                    Vec::new(),
+                    skipped,
+                    renders,
+                    basis.frames,
+                    project.sample_rate().hz(),
+                    planned_ids.clone(),
+                    durability_warnings,
+                ));
             }
-            row.artifact.bytes = Vec::new();
+            let source = project
+                .tracks
+                .get(&track_id)
+                .expect("轨来自同一份 tracks 遍历");
+            let mut row = StemRow {
+                track_id,
+                name,
+                file_name,
+                path: artifact.path.clone(),
+                source_mute: source.mute,
+                source_solo: source.solo,
+                audio_clips_rendered: artifact.audio_clips,
+                audio_clips_skipped: artifact.audio_clips_unrendered,
+                bytes_len: artifact.bytes.len(),
+                track_kind: source.kind,
+                duplicate_of: None,
+                artifact,
+            };
+            let duplicate_of = seen_hashes.get(&row.artifact.sha256).copied();
+            if duplicate_of.is_none() {
+                seen_hashes.insert(row.artifact.sha256.clone(), track_id);
+            }
+            row.duplicate_of = duplicate_of;
+            if let Some(write) = sink.as_mut() {
+                let temp_path = request.out_dir.join(format!(
+                    ".{}{}{batch_id}",
+                    row.file_name,
+                    store::TEMP_INFIX,
+                ));
+                match (**write)(&temp_path, &row.artifact.bytes) {
+                    Ok(durability) => {
+                        if let Some(warning) = durability.warning() {
+                            push_durability_warning(&mut durability_warnings, warning);
+                        }
+                        staged.push((temp_path, row.path.clone()));
+                    }
+                    Err(fault) => {
+                        discard_staged_temps(&staged);
+                        let remaining = planned_ids.clone();
+                        write_partial_manifest_on_write_failure(
+                            request,
+                            &[],
+                            &skipped,
+                            renders,
+                            basis.frames,
+                            project.sample_rate().hz(),
+                            &remaining,
+                            &durability_warnings,
+                            &strip_warnings,
+                        );
+                        return Err(write_failed(
+                            request,
+                            &[],
+                            &row,
+                            &remaining,
+                            renders,
+                            basis.frames,
+                            project.sample_rate().hz(),
+                            &fault,
+                            &temp_path,
+                            position + 1,
+                            &durability_warnings,
+                            &strip_warnings,
+                        ));
+                    }
+                }
+                row.artifact.bytes = Vec::new();
+            }
+            progress(&StemProgress {
+                done: position + 1,
+                total,
+                current: Some(row.name.clone()),
+            });
+            stems.push(row);
         }
-        progress(&StemProgress {
-            done: position + 1,
-            total,
-            current: Some(row.name.clone()),
-        });
-        stems.push(row);
     }
     // T-FIX-2016182：流式落盘时提交本批暂存——预检通过后逐条 rename 暂存→
     // 最终并把行路径指向最终文件；非流式（`sink` 为 `None`）无暂存可提交。

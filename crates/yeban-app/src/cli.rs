@@ -6217,9 +6217,9 @@ pub const MAX_ALS_LOSS_LINES: usize = 20;
 #[cfg(feature = "experimental-als-export")]
 /// T-FIX-2005472 F-05：烘焙助手对 CLI 与 GUI 同一份（⛔ 不另造第二条烘焙）。
 #[cfg(feature = "experimental-als-export")]
-pub(crate) fn als_bake_sidecars(
+pub(crate) fn als_bake_sidecars<B: AsRef<[u8]>>(
     project: &yeban_model::YebanProjectV1,
-    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    assets: &[(yeban_model::AssetHash, B)],
     als_path: &Path,
     lines: &mut Vec<String>,
 ) -> Result<Vec<yeban_render::als::BakedTrackAudio>, CliError> {
@@ -6253,12 +6253,15 @@ pub(crate) fn als_bake_sidecars(
         })?;
     }
     let project_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let report = crate::export_stems::export_stems(
+    let report = crate::export_stems::export_stems_with_progress_cancellable(
         project,
         &project_path,
         &staging,
         Some(track_ids.as_slice()),
         assets,
+        None,
+        &mut |_| {},
+        false,
     )
     .map_err(|error| CliError::ExportAls {
         path: als_path.to_path_buf(),

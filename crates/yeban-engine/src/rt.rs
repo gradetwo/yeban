@@ -950,7 +950,7 @@ fn edges_share_one_shift(
 /// 实时逐件并行 PDC 延迟池槽位上限（预分配于构造期，实时回调零堆分配；ADR-0078 D5）。
 const LANE_PDC_SLOTS: usize = 64;
 /// 实时逐件并行 PDC 单槽最大延迟帧数（覆盖 2x/4x/8x 过采样磁带/削波/限制器组合）。
-const LANE_PDC_MAX_FRAMES: usize = 512;
+const LANE_PDC_MAX_FRAMES: usize = 2048;
 
 #[derive(Clone)]
 struct LanePdcSlot {
@@ -1215,6 +1215,36 @@ struct BranchShare<'a> {
     lane_modulation_pool: &'a mut [Modulation],
     /// 各统一槽位的 lane 调制效果是否武装。
     armed_lane_modulations: &'a mut [bool],
+    /// lane 软削波池（统一槽位同下标）。
+    lane_clipper_pool: &'a mut [Clipper],
+    /// 各统一槽位的 lane 软削波是否武装。
+    armed_lane_clippers: &'a mut [bool],
+    /// lane 噪声门池（统一槽位同下标）。
+    lane_gate_pool: &'a mut [NoiseGate],
+    /// 各统一槽位的 lane 噪声门是否武装。
+    armed_lane_gates: &'a mut [bool],
+    /// lane 砖墙限制器池（统一槽位同下标）。
+    lane_limiter_pool: &'a mut [InsertLimiter],
+    /// 各统一槽位的 lane 限制器是否武装。
+    armed_lane_limiters: &'a mut [bool],
+    /// lane 瞬态整形池（统一槽位同下标）。
+    lane_transient_pool: &'a mut [TransientShaper],
+    /// 各统一槽位的 lane 瞬态整形是否武装。
+    armed_lane_transients: &'a mut [bool],
+    /// 各统一槽位的 lane 瞬态整形参数。
+    armed_lane_transient_params: &'a mut [TransientParams],
+    /// lane 位压碎池（统一槽位同下标）。
+    lane_crusher_pool: &'a mut [BitCrusher],
+    /// 各统一槽位的 lane 位压碎是否武装。
+    armed_lane_crushers: &'a mut [bool],
+    /// 各统一槽位的 lane 位压碎参数。
+    armed_lane_crusher_params: &'a mut [CrushParams],
+    /// lane 噪声发生器池（统一槽位同下标）。
+    lane_noise_pool: &'a mut [NoiseSource],
+    /// 各统一槽位的 lane 噪声发生器是否武装。
+    armed_lane_noises: &'a mut [bool],
+    /// 各统一槽位的 lane 噪声发生器参数。
+    armed_lane_noise_params: &'a mut [NoiseParams],
     /// ⭐ 本快照**整轨 lane 化生效**的轨（武装期算好；只读借用）。
     lane_active_tracks: &'a [EntityId],
     /// lane 组渲染暂存（左/右，逐组复用）。
@@ -1690,6 +1720,18 @@ fn process_lane_insert_chain(
             share.insert_sample_delay_frames.wrapping_add(frames as u64);
     }
 
+    if share.armed_lane_noises.get(slot).copied().unwrap_or(false) {
+        let params = share.armed_lane_noise_params[slot];
+        if !params.is_identity() {
+            let noise = &mut share.lane_noise_pool[slot];
+            let (left, right) = (
+                &mut share.lane_scratch[..frames],
+                &mut share.lane_scratch_r[..frames],
+            );
+            noise.process_in_place(left, right, params, share.insert_sample_rate);
+        }
+    }
+
     let (_, _, strip) = &mut share.armed_lane_strips[slot];
     if let Some(strip) = strip {
         let before_reductions = strip.gain_reduction_count();
@@ -1753,6 +1795,21 @@ fn process_lane_insert_chain(
         }
     }
 
+    if share
+        .armed_lane_transients
+        .get(slot)
+        .copied()
+        .unwrap_or(false)
+    {
+        let params = share.armed_lane_transient_params[slot];
+        let transient = &mut share.lane_transient_pool[slot];
+        let (left, right) = (
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
+        transient.process_in_place(left, right, params, share.insert_sample_rate);
+    }
+
     if share.armed_lane_tapes.get(slot).copied().unwrap_or(false) {
         let tape = &mut share.lane_tape_pool[slot];
         if tape.is_active() {
@@ -1767,6 +1824,36 @@ fn process_lane_insert_chain(
                 &mut share.tape_scratch[..OS_TAPS - 1 + 2 * frames],
             );
             *share.insert_tape_frames = share.insert_tape_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    if share.armed_lane_gates.get(slot).copied().unwrap_or(false) {
+        let gate = &mut share.lane_gate_pool[slot];
+        let (left, right) = (
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
+        gate.process_stereo(left, right);
+    }
+
+    if share.armed_lane_crushers.get(slot).copied().unwrap_or(false) {
+        let params = share.armed_lane_crusher_params[slot];
+        let crusher = &mut share.lane_crusher_pool[slot];
+        let (left, right) = (
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
+        crusher.process_in_place(left, right, params, share.insert_sample_rate);
+    }
+
+    if share.armed_lane_clippers.get(slot).copied().unwrap_or(false) {
+        let clipper = &mut share.lane_clipper_pool[slot];
+        if clipper.is_active() {
+            let (left, right) = (
+                &mut share.lane_scratch[..frames],
+                &mut share.lane_scratch_r[..frames],
+            );
+            clipper.process(left, right);
         }
     }
 
@@ -1810,6 +1897,15 @@ fn process_lane_insert_chain(
             delay.process(params, left, right);
             *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
         }
+    }
+
+    if share.armed_lane_limiters.get(slot).copied().unwrap_or(false) {
+        let limiter = &mut share.lane_limiter_pool[slot];
+        let (left, right) = (
+            &mut share.lane_scratch[..frames],
+            &mut share.lane_scratch_r[..frames],
+        );
+        limiter.process_stereo(left, right);
     }
 
     seen
@@ -3565,6 +3661,36 @@ pub struct EngineRuntime {
     lane_modulation_pool: Box<[Modulation]>,
     /// 本快照各统一槽位的 lane 调制效果是否武装。
     armed_lane_modulations: Box<[bool]>,
+    /// lane 软削波池（统一槽位同下标）。
+    lane_clipper_pool: Box<[Clipper]>,
+    /// 各统一槽位的 lane 软削波是否武装。
+    armed_lane_clippers: Box<[bool]>,
+    /// lane 噪声门池（统一槽位同下标）。
+    lane_gate_pool: Box<[NoiseGate]>,
+    /// 各统一槽位的 lane 噪声门是否武装。
+    armed_lane_gates: Box<[bool]>,
+    /// lane 砖墙限制器池（统一槽位同下标）。
+    lane_limiter_pool: Box<[InsertLimiter]>,
+    /// 各统一槽位的 lane 限制器是否武装。
+    armed_lane_limiters: Box<[bool]>,
+    /// lane 瞬态整形池（统一槽位同下标）。
+    lane_transient_pool: Box<[TransientShaper]>,
+    /// 各统一槽位的 lane 瞬态整形是否武装。
+    armed_lane_transients: Box<[bool]>,
+    /// 各统一槽位的 lane 瞬态整形参数。
+    armed_lane_transient_params: Box<[TransientParams]>,
+    /// lane 位压碎池（统一槽位同下标）。
+    lane_crusher_pool: Box<[BitCrusher]>,
+    /// 各统一槽位的 lane 位压碎是否武装。
+    armed_lane_crushers: Box<[bool]>,
+    /// 各统一槽位的 lane 位压碎参数。
+    armed_lane_crusher_params: Box<[CrushParams]>,
+    /// lane 噪声发生器池（统一槽位同下标）。
+    lane_noise_pool: Box<[NoiseSource]>,
+    /// 各统一槽位的 lane 噪声发生器是否武装。
+    armed_lane_noises: Box<[bool]>,
+    /// 各统一槽位的 lane 噪声发生器参数。
+    armed_lane_noise_params: Box<[NoiseParams]>,
     /// ⭐ 本快照里**整轨 lane 化生效**的轨（武装期算好：组全武装 + 带链组
     lane_active_tracks: Box<[EntityId]>,
     /// [`Self::lane_active_tracks`] 的有效项数。
@@ -3863,6 +3989,35 @@ impl EngineRuntime {
             lane_modulation_pool.push(Modulation::new(armed_reverb_sample_rate as f32));
         }
         let lane_modulation_pool = lane_modulation_pool.into_boxed_slice();
+        let mut lane_clipper_pool: Vec<Clipper> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            let mut clipper = Clipper::new();
+            clipper.configure(armed_reverb_sample_rate as f32);
+            lane_clipper_pool.push(clipper);
+        }
+        let lane_clipper_pool = lane_clipper_pool.into_boxed_slice();
+        let mut lane_gate_pool: Vec<NoiseGate> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            lane_gate_pool.push(NoiseGate::new(
+                NoiseGateParams::default(),
+                armed_reverb_sample_rate as f32,
+            ));
+        }
+        let lane_gate_pool = lane_gate_pool.into_boxed_slice();
+        let mut lane_limiter_pool: Vec<InsertLimiter> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            lane_limiter_pool.push(InsertLimiter::with_config(
+                LimiterParams::default().config(armed_reverb_sample_rate as f32),
+            ));
+        }
+        let lane_limiter_pool = lane_limiter_pool.into_boxed_slice();
+        let lane_transient_pool = vec![TransientShaper::new(); LANE_INSERT_SLOTS].into_boxed_slice();
+        let lane_crusher_pool = vec![BitCrusher::new(); LANE_INSERT_SLOTS].into_boxed_slice();
+        let mut lane_noise_pool: Vec<NoiseSource> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            lane_noise_pool.push(NoiseSource::new(NoiseParams::default()));
+        }
+        let lane_noise_pool = lane_noise_pool.into_boxed_slice();
         let mut modulation_pool: Vec<Modulation> = Vec::with_capacity(INSERT_SLOTS);
         for _ in 0..INSERT_SLOTS {
             modulation_pool.push(Modulation::new(armed_reverb_sample_rate as f32));
@@ -4231,6 +4386,48 @@ impl EngineRuntime {
             put!(
                 armed_lane_modulations,
                 vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_clipper_pool, lane_clipper_pool);
+            put!(
+                armed_lane_clippers,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_gate_pool, lane_gate_pool);
+            put!(
+                armed_lane_gates,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_limiter_pool, lane_limiter_pool);
+            put!(
+                armed_lane_limiters,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_transient_pool, lane_transient_pool);
+            put!(
+                armed_lane_transients,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(
+                armed_lane_transient_params,
+                vec![TransientParams::default(); LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_crusher_pool, lane_crusher_pool);
+            put!(
+                armed_lane_crushers,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(
+                armed_lane_crusher_params,
+                vec![CrushParams::default(); LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_noise_pool, lane_noise_pool);
+            put!(
+                armed_lane_noises,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(
+                armed_lane_noise_params,
+                vec![NoiseParams::default(); LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(
                 lane_active_tracks,
@@ -5551,6 +5748,21 @@ impl EngineRuntime {
             armed_lane_delay_params,
             lane_modulation_pool,
             armed_lane_modulations,
+            lane_clipper_pool,
+            armed_lane_clippers,
+            lane_gate_pool,
+            armed_lane_gates,
+            lane_limiter_pool,
+            armed_lane_limiters,
+            lane_transient_pool,
+            armed_lane_transients,
+            armed_lane_transient_params,
+            lane_crusher_pool,
+            armed_lane_crushers,
+            armed_lane_crusher_params,
+            lane_noise_pool,
+            armed_lane_noises,
+            armed_lane_noise_params,
             lane_active_tracks,
             lane_active_track_count,
             lane_scratch,
@@ -6549,6 +6761,12 @@ impl EngineRuntime {
                                 insert.saturation().len(),
                                 insert.delay().len(),
                                 insert.modulation().len(),
+                                insert.clipper().len(),
+                                insert.gate().len(),
+                                insert.limiter().len(),
+                                insert.transient().len(),
+                                insert.crusher().len(),
+                                insert.noise().len(),
                             ] {
                                 if n > 1 {
                                     *insert_lane_multi_device_drops =
@@ -6708,6 +6926,76 @@ impl EngineRuntime {
                                 }
                                 None => {
                                     armed_lane_modulations[slot] = false;
+                                }
+                            }
+                            match insert.clipper().first().copied() {
+                                Some(params) => {
+                                    if !same_identity || !armed_lane_clippers[slot] || tape_rate_changed {
+                                        lane_clipper_pool[slot].configure(sample_rate);
+                                    }
+                                    lane_clipper_pool[slot].set_params(params);
+                                    armed_lane_clippers[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_clippers[slot] = false;
+                                }
+                            }
+                            match insert.gate().first().copied() {
+                                Some(params) => {
+                                    lane_gate_pool[slot].set_params(params);
+                                    armed_lane_gates[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_gates[slot] = false;
+                                }
+                            }
+                            match insert.limiter().first().copied() {
+                                Some(params) => {
+                                    if !same_identity || !armed_lane_limiters[slot] {
+                                        lane_limiter_pool[slot].reset();
+                                    }
+                                    lane_limiter_pool[slot].configure(params.config(sample_rate));
+                                    armed_lane_limiters[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_limiters[slot] = false;
+                                }
+                            }
+                            match insert.transient().first().copied() {
+                                Some(params) => {
+                                    if !same_identity || !armed_lane_transients[slot] {
+                                        lane_transient_pool[slot] = TransientShaper::new();
+                                    }
+                                    armed_lane_transient_params[slot] = params;
+                                    armed_lane_transients[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_transients[slot] = false;
+                                }
+                            }
+                            match insert.crusher().first().copied() {
+                                Some(params) => {
+                                    if !same_identity || !armed_lane_crushers[slot] {
+                                        lane_crusher_pool[slot] = BitCrusher::new();
+                                    }
+                                    armed_lane_crusher_params[slot] = params;
+                                    armed_lane_crushers[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_crushers[slot] = false;
+                                }
+                            }
+                            match insert.noise().first().copied() {
+                                Some(params) => {
+                                    if !same_identity || !armed_lane_noises[slot] {
+                                        lane_noise_pool[slot].reset();
+                                        lane_noise_pool[slot].reseed(params.seed_u32());
+                                    }
+                                    armed_lane_noise_params[slot] = params;
+                                    armed_lane_noises[slot] = true;
+                                }
+                                None => {
+                                    armed_lane_noises[slot] = false;
                                 }
                             }
                             *armed_lane_slots += 1;
@@ -6975,6 +7263,21 @@ impl EngineRuntime {
                     armed_lane_delay_params: &mut *armed_lane_delay_params,
                     lane_modulation_pool: &mut *lane_modulation_pool,
                     armed_lane_modulations: &mut *armed_lane_modulations,
+                    lane_clipper_pool: &mut *lane_clipper_pool,
+                    armed_lane_clippers: &mut *armed_lane_clippers,
+                    lane_gate_pool: &mut *lane_gate_pool,
+                    armed_lane_gates: &mut *armed_lane_gates,
+                    lane_limiter_pool: &mut *lane_limiter_pool,
+                    armed_lane_limiters: &mut *armed_lane_limiters,
+                    lane_transient_pool: &mut *lane_transient_pool,
+                    armed_lane_transients: &mut *armed_lane_transients,
+                    armed_lane_transient_params: &mut *armed_lane_transient_params,
+                    lane_crusher_pool: &mut *lane_crusher_pool,
+                    armed_lane_crushers: &mut *armed_lane_crushers,
+                    armed_lane_crusher_params: &mut *armed_lane_crusher_params,
+                    lane_noise_pool: &mut *lane_noise_pool,
+                    armed_lane_noises: &mut *armed_lane_noises,
+                    armed_lane_noise_params: &mut *armed_lane_noise_params,
                     lane_active_tracks: &lane_active_tracks[..*lane_active_track_count],
                     lane_scratch: &mut *lane_scratch,
                     lane_scratch_r: &mut *lane_scratch_r,

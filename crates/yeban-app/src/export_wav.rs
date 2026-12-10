@@ -1447,14 +1447,14 @@ struct WavRenderAttempt {
 
 /// 渲染一段区间并量出预检读数；⛔ 不写盘。
 #[allow(clippy::too_many_arguments)]
-fn render_wav_attempt(
+fn render_wav_attempt<B: AsRef<[u8]>>(
     project: &YebanProjectV1,
     options: WavExportOptions,
     sfz: Option<(
         std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
         Option<PathBuf>,
     )>,
-    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    assets: &[(yeban_model::AssetHash, B)],
     project_dir: Option<&Path>,
     start_frame: u64,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -1604,7 +1604,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
 
 /// 与 [`export_wav_with_sfz_file_and_assets_under_range_cancellable`] 相同，但落盘
 #[allow(clippy::too_many_arguments)]
-pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
+pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<B: AsRef<[u8]>>(
     project: &YebanProjectV1,
     target: WavWriteTarget<'_>,
     options: WavExportOptions,
@@ -1612,7 +1612,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
         std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
         Option<PathBuf>,
     )>,
-    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    assets: &[(yeban_model::AssetHash, B)],
     project_dir: Option<&Path>,
     start_frame: u64,
     auto_limiter_if_hot: bool,

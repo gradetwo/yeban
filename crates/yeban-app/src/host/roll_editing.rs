@@ -1,0 +1,9081 @@
+//! 撤销重做、工具切换、钢琴卷帘网格与编辑、片段循环/淡化/变形/拖拽与窗口装配。
+
+#[allow(unused_imports)]
+use super::*;
+
+/// 把撤销入口接到界面上（`toggle-undo-tree`、× 关闭、时光机的"撤销一步"/"重做一步"按钮、节点点击）。
+pub(super) fn show_diagnostics_export_receipt(ui: &MainWindow, export: &DiagnosticsExport) {
+    report_notice(ui, &export.detail, !export.ok);
+}
+
+/// 每次动作之后：
+pub fn wire_undo(ui: &MainWindow, port: &Rc<UndoPort>) {
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_toggle_undo_tree(move || {
+            port.perform(UiAction::ToggleUndoTree);
+            refresh_undo(&weak, &port, false);
+        });
+    }
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_close_undo_tree(move || {
+            port.perform(UiAction::CloseUndoTree);
+            refresh_undo(&weak, &port, false);
+        });
+    }
+    {
+        let weak = slint::ComponentHandle::as_weak(ui);
+        port.set_diagnostics_export_sink(Some(DiagnosticsExportSink::new(std::sync::Arc::new(
+            move |export| {
+                if let Err(error) = weak.upgrade_in_event_loop(move |ui| {
+                    show_diagnostics_export_receipt(&ui, &export);
+                }) {
+                    eprintln!(
+                        "[yeban-app] 诊断包导出回执无法送到 UI 线程（{error}）；回执仍在端口的槽里"
+                    );
+                }
+            },
+        ))));
+    }
+    {
+        let port_default = Rc::clone(port);
+        let weak_default = slint::ComponentHandle::as_weak(ui);
+        ui.on_export_diagnostics(move || {
+            let _outcome = port_default.perform(UiAction::ExportDiagnostics {
+                include_project: false,
+            });
+            if let Some(ui) = weak_default.upgrade() {
+                report_notice(&ui, "正在导出诊断包…", false);
+            }
+        });
+        let port_with_project = Rc::clone(port);
+        let weak_with_project = slint::ComponentHandle::as_weak(ui);
+        ui.on_export_diagnostics_include_project(move || {
+            let _outcome = port_with_project.perform(UiAction::ExportDiagnostics {
+                include_project: true,
+            });
+            if let Some(ui) = weak_with_project.upgrade() {
+                report_notice(&ui, "正在导出诊断包…", false);
+            }
+        });
+    }
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_undo_step(move || {
+            let outcome = port.perform(UiAction::Undo);
+            if let Some((status, receipt)) = undo_refusal_feedback("undo", &outcome) {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_module_status(slint::SharedString::from(status));
+                    apply_module_receipt(&ui, &receipt, false);
+                }
+                refresh_undo(&weak, &port, false);
+                return;
+            }
+            refresh_undo(&weak, &port, true);
+        });
+    }
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_redo_step(move || {
+            let outcome = port.perform(UiAction::Redo);
+            if let Some((status, receipt)) = undo_refusal_feedback("redo", &outcome) {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_module_status(slint::SharedString::from(status));
+                    apply_module_receipt(&ui, &receipt, false);
+                }
+                refresh_undo(&weak, &port, false);
+                return;
+            }
+            refresh_undo(&weak, &port, true);
+        });
+    }
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_undo_node_selected(move |node_index: i32| {
+            let target = ok_or_return!(usize::try_from(node_index));
+            let display = port.display();
+            if target > display.undone + display.undoable {
+                return;
+            }
+            if target == display.undone {
+                return;
+            }
+            let action = if target > display.undone {
+                UiAction::UndoMany(target - display.undone)
+            } else {
+                UiAction::RedoMany(display.undone - target)
+            };
+            port.perform(action);
+            refresh_undo(&weak, &port, true);
+        });
+    }
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_revert_to_last_commit(move || {
+            port.perform(UiAction::Undo);
+            refresh_undo(&weak, &port, true);
+        });
+    }
+    {
+        let port = Rc::clone(port);
+        let weak = slint::ComponentHandle::as_weak(ui);
+        ui.on_undo_switch_branch(move |branch_name: slint::SharedString| {
+            let mut graph = port.graph();
+            let target = branch_name.as_str().trim();
+            match switch_undo_branch(&mut graph, target) {
+                Ok(_head) => {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_branch_name(target.into());
+                        report_notice(&ui, &format!("已切换撤销分支至：{target}"), false);
+                    }
+                    refresh_undo(&weak, &port, true);
+                }
+                Err(error) => {
+                    if let Some(ui) = weak.upgrade() {
+                        report_notice(&ui, &format!("切换分支失败：{error}"), true);
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// `[UI-NOTE-003]` §3.3 工具矩阵的**点击**接线（台账 R16）。
+pub fn wire_tool_select(ui: &MainWindow, undo: Option<Rc<UndoPort>>) {
+    let weak = slint::ComponentHandle::as_weak(ui);
+    ui.on_tool_selected(move |tool_index: i32| {
+        let ui = upgrade_ui!(weak);
+        let digit = ok_or_return!(u8::try_from(tool_index));
+        let tool = some_or_return!(crate::input::Tool::from_digit(digit));
+        let _ = apply_action(&ui, undo.as_ref(), None, Action::SelectTool(tool));
+    });
+}
+
+/// ⭐ 铅笔拒绝写入时给用户看的**逐字原因**（`#166`）：展示轨上没有覆盖该位置的片段。
+pub const PENCIL_NO_CLIP_ON_DISPLAYED_TRACK_REASON: &str =
+    "当前显示的轨上没有覆盖该位置的片段，未写入音符";
+
+/// 铅笔拒绝的逐字原因：点击位置吸附不出计划（不在卷帘的音高范围内）。
+pub const PENCIL_NO_PLAN_REASON: &str = "该位置不在卷帘的音符范围内，未写入音符";
+
+/// 铅笔拒绝的逐字原因：工程里没有可显示的音轨（与 [`crate::bridge::display_track`] 同一条规则）。
+pub const PENCIL_NO_DISPLAYED_TRACK_REASON: &str = "工程里没有可显示的音轨，未写入音符";
+
+/// 铅笔拒绝的逐字原因：工程无法投影（拍号 / 缩放退化）。
+pub const PENCIL_NO_PROJECTION_REASON: &str = "工程无法投影（拍号非法），未写入音符";
+
+/// 铅笔拒绝的逐字原因：同一 `(pitch, tick)` 已有音符（`T-FIX-583`）。
+pub const PENCIL_NOTE_ALREADY_EXISTS_REASON: &str =
+    "该 (pitch, tick) 已有音符，铅笔不会重复创建；已保留原音符";
+
+/// 铅笔在已有音符上单击后写进 `roll-edit-status` 的**正向**回执（`T-FIX-583`）：
+pub const PENCIL_EXISTING_NOTE_SELECTED_STATUS: &str =
+    "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）";
+
+/// 铅笔点击被拒绝的**结构化**原因（纯函数返回值 ⇒ 界面能选一句逐字文本，⛔ 不靠猜）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PencilRefusal {
+    /// 当前工具不是铅笔（数字键 2）—— 这次"拒绝"不是用户手势的失败，⛔ 不产生可见文本。
+    NotPencil,
+    /// 工程投影失败（拍号 / 缩放退化）。
+    NoProjection,
+    /// 点击位置吸附不出计划（不在卷帘的音高范围内）。
+    NoPlan,
+    /// 工程里没有可显示的音轨。
+    NoDisplayedTrack,
+    /// ⭐ 展示轨上没有覆盖该 tick 的片段（⛔ 不回退到别的轨）。
+    NoClipOnDisplayedTrack,
+    /// `T-FIX-583`：同一 `(pitch, tick)` 已有音符（⛔ 不再 AddNote）。
+    NoteAlreadyExists,
+}
+
+impl PencilRefusal {
+    /// 给用户看的逐字原因；`None` = 这次拒绝不该产生用户可见文本（工具门）。
+    #[must_use]
+    pub const fn reason(self) -> Option<&'static str> {
+        match self {
+            Self::NotPencil => None,
+            Self::NoProjection => Some(PENCIL_NO_PROJECTION_REASON),
+            Self::NoPlan => Some(PENCIL_NO_PLAN_REASON),
+            Self::NoDisplayedTrack => Some(PENCIL_NO_DISPLAYED_TRACK_REASON),
+            Self::NoClipOnDisplayedTrack => Some(PENCIL_NO_CLIP_ON_DISPLAYED_TRACK_REASON),
+            Self::NoteAlreadyExists => Some(PENCIL_NOTE_ALREADY_EXISTS_REASON),
+        }
+    }
+}
+
+/// `[UI-NOTE-003]` 卷帘的**编辑入口**（目前只接铅笔）：把一次点击变成**可撤销**的模型操作。
+#[must_use]
+pub fn pencil_op_for(
+    project: &yeban_model::YebanProjectV1,
+    scroll_x: f32,
+    x: f32,
+    y: f32,
+    grid_ticks: u64,
+    active_tool: i32,
+) -> Option<yeban_model::ops::Op> {
+    pencil_attempt_for(project, scroll_x, x, y, grid_ticks, active_tool).ok()
+}
+
+/// 同 [`pencil_op_for`]，但把**拒绝的原因**结构化返回 —— 界面据此写可见反馈（`#166`）。
+pub fn pencil_attempt_for(
+    project: &yeban_model::YebanProjectV1,
+    scroll_x: f32,
+    x: f32,
+    y: f32,
+    grid_ticks: u64,
+    active_tool: i32,
+) -> Result<yeban_model::ops::Op, PencilRefusal> {
+    pencil_attempt_for_selected(project, None, scroll_x, x, y, grid_ticks, active_tool)
+}
+
+/// ⭐ 任务单 `#192`：铅笔寻址的**唯一**实现 —— 轨由 [`crate::bridge::display_track`]
+pub fn pencil_attempt_for_selected(
+    project: &yeban_model::YebanProjectV1,
+    selected: Option<&str>,
+    scroll_x: f32,
+    x: f32,
+    y: f32,
+    grid_ticks: u64,
+    active_tool: i32,
+) -> Result<yeban_model::ops::Op, PencilRefusal> {
+    pencil_attempt_for_selected_with_base(
+        project,
+        selected,
+        scroll_x,
+        x,
+        y,
+        grid_ticks,
+        active_tool,
+        crate::bridge::PITCH_LANE_BASE,
+    )
+}
+
+/// Variant of [`pencil_attempt_for_selected`] using a caller-supplied piano-roll base MIDI pitch.
+#[allow(clippy::too_many_arguments)]
+pub fn pencil_attempt_for_selected_with_base(
+    project: &yeban_model::YebanProjectV1,
+    selected: Option<&str>,
+    scroll_x: f32,
+    x: f32,
+    y: f32,
+    grid_ticks: u64,
+    active_tool: i32,
+    base_pitch: u8,
+) -> Result<yeban_model::ops::Op, PencilRefusal> {
+    if active_tool != i32::from(PENCIL_TOOL_DIGIT) {
+        return Err(PencilRefusal::NotPencil);
+    }
+    crate::bridge::bar_length_ticks(project.time_signature)
+        .map_err(|_| PencilRefusal::NoProjection)?;
+    let plan = crate::bridge::pencil_plan_for_zoom(
+        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+        yeban_model::ids::PPQ,
+        scroll_x,
+        x,
+        y,
+        grid_ticks,
+        base_pitch,
+    )
+    .ok_or(PencilRefusal::NoPlan)?;
+    let track =
+        crate::bridge::display_track(project, selected).ok_or(PencilRefusal::NoDisplayedTrack)?;
+    let triples: Vec<(u64, u64, yeban_model::EntityId)> = track
+        .clips
+        .values()
+        .map(|placement| {
+            (
+                placement.start_tick,
+                placement.duration_ticks,
+                placement.clip_id,
+            )
+        })
+        .collect();
+    let clip_id = crate::bridge::clip_at_tick(&triples, plan.start_tick)
+        .ok_or(PencilRefusal::NoClipOnDisplayedTrack)?;
+    let placement_start = triples
+        .iter()
+        .rev()
+        .find_map(|(start_tick, duration_ticks, candidate_clip_id)| {
+            let end = start_tick.saturating_add(*duration_ticks);
+            (*candidate_clip_id == clip_id
+                && plan.start_tick >= *start_tick
+                && plan.start_tick < end)
+                .then_some(*start_tick)
+        })
+        .unwrap_or(0);
+    let mut local_plan = plan;
+    local_plan.start_tick = plan.start_tick.saturating_sub(placement_start);
+    Ok(crate::bridge::plan_to_add_note(
+        local_plan,
+        track.id,
+        clip_id,
+        yeban_model::EntityId::new(),
+    ))
+}
+
+/// 为指定 MIDI 轨道补充最小可发声链路：若既无非旁通内置乐器也无 SFZ 绑定，则插入一台内置
+pub(super) fn ensure_track_instrument_ops(
+    project: &yeban_model::YebanProjectV1,
+    track_id: yeban_model::EntityId,
+) -> Vec<yeban_model::ops::Op> {
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
+    if track.kind != yeban_model::project::TrackKind::Midi {
+        return Vec::new();
+    }
+    let has_instrument = track.sampler.is_some()
+        || track.devices.iter().any(|device| {
+            !device.bypassed && device.kind == yeban_model::project::DeviceKind::InternalInstrument
+        });
+    let mut ops = Vec::new();
+    if !has_instrument {
+        ops.push(yeban_model::ops::Op::InsertDevice {
+            track_id,
+            slot_index: 0,
+            device: crate::bridge::builtin_instrument_device(),
+        });
+    }
+    if let Some(master) = project
+        .tracks
+        .get(&project.master_bus_track_id)
+        .filter(|t| t.kind == yeban_model::project::TrackKind::Master)
+    {
+        let has_outgoing = project
+            .routing_graph
+            .edges
+            .values()
+            .any(|edge| edge.source_node == track_id);
+        if !has_outgoing {
+            if !project.routing_graph.nodes.contains(&track_id) {
+                ops.push(yeban_model::ops::Op::AddRoutingNode { node: track_id });
+            }
+            if !project.routing_graph.nodes.contains(&master.id) {
+                ops.push(yeban_model::ops::Op::AddRoutingNode { node: master.id });
+            }
+            ops.push(yeban_model::ops::Op::ConnectRouting {
+                edge: yeban_model::project::RoutingEdge {
+                    id: yeban_model::EntityId::new(),
+                    source_node: track_id,
+                    destination_node: master.id,
+                    kind: yeban_model::project::RoutingKind::TrackToBus,
+                    gain_db: None,
+                    source_lane: None,
+                    dest_lane: None,
+                },
+            });
+        }
+    }
+    ops
+}
+
+pub(super) struct AutoRollNoteInsert {
+    pub(super) ops: Vec<yeban_model::ops::Op>,
+    pub(super) track_id: yeban_model::EntityId,
+    pub(super) placement_id: yeban_model::EntityId,
+    pub(super) track_created: bool,
+    pub(super) clip_created: bool,
+}
+
+pub(super) fn bar_aligned_clip_duration(end_tick: u64, bar_ticks: u64, min_duration: u64) -> u64 {
+    let bars = end_tick.max(1).div_ceil(bar_ticks.max(1)).max(1);
+    bars.saturating_mul(bar_ticks.max(1))
+        .max(min_duration)
+        .max(1)
+}
+
+pub(super) fn track_midi_clip_placements<'a>(
+    project: &yeban_model::YebanProjectV1,
+    track: &'a yeban_model::project::TrackV3,
+) -> Vec<&'a yeban_model::project::ClipPlacement> {
+    track
+        .clips
+        .values()
+        .filter(|placement| {
+            matches!(
+                project
+                    .clip_pool
+                    .get(&placement.clip_id)
+                    .map(|entry| &entry.content),
+                Some(yeban_model::project::ClipContent::Midi { .. })
+            )
+        })
+        .collect()
+}
+
+/// 构造“保证可在当前工程写入音符”的原子 `Op` 批次：
+pub(super) fn build_roll_note_insert_ops(
+    project: &yeban_model::YebanProjectV1,
+    selected_track: Option<&str>,
+    selected_clip: Option<&str>,
+    note: yeban_model::MidiNote,
+) -> Result<AutoRollNoteInsert, &'static str> {
+    let start_tick = note.start_tick;
+    let end_tick = note.start_tick.saturating_add(note.duration_ticks.max(1));
+    let bar_ticks = crate::bridge::bar_length_ticks(project.time_signature)
+        .unwrap_or(3840)
+        .max(1);
+    let min_default_duration = bar_ticks.saturating_mul(crate::bridge::CLIP_CREATE_BARS);
+
+    let displayed = crate::bridge::display_track(project, selected_track);
+    if let Some(track) = displayed
+        && track.kind == yeban_model::project::TrackKind::Midi
+    {
+        let midi_placements = track_midi_clip_placements(project, track);
+        let preferred_covering = selected_clip
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .and_then(|id| clip_placement_for(project, id))
+            .filter(|(clip_track_id, _, placement)| {
+                *clip_track_id == track.id
+                    && matches!(
+                        project
+                            .clip_pool
+                            .get(&placement.clip_id)
+                            .map(|entry| &entry.content),
+                        Some(yeban_model::project::ClipContent::Midi { .. })
+                    )
+            })
+            .map(|(_, _, placement)| placement);
+
+        if let Some(placement) = preferred_covering.filter(|placement| {
+            let p_end = placement
+                .start_tick
+                .saturating_add(placement.duration_ticks);
+            start_tick >= placement.start_tick && start_tick < p_end
+        }) {
+            let mut local_note = note;
+            local_note.start_tick = start_tick.saturating_sub(placement.start_tick);
+            let mut ops = ensure_track_instrument_ops(project, track.id);
+            ops.push(yeban_model::ops::Op::AddNote {
+                track_id: track.id,
+                clip_id: placement.clip_id,
+                note: local_note,
+            });
+            return Ok(AutoRollNoteInsert {
+                ops,
+                track_id: track.id,
+                placement_id: placement.id,
+                track_created: false,
+                clip_created: false,
+            });
+        }
+
+        if let Some(placement) = midi_placements.iter().copied().find(|placement| {
+            let p_end = placement
+                .start_tick
+                .saturating_add(placement.duration_ticks);
+            start_tick >= placement.start_tick && start_tick < p_end
+        }) {
+            let mut local_note = note;
+            local_note.start_tick = start_tick.saturating_sub(placement.start_tick);
+            let mut ops = ensure_track_instrument_ops(project, track.id);
+            ops.push(yeban_model::ops::Op::AddNote {
+                track_id: track.id,
+                clip_id: placement.clip_id,
+                note: local_note,
+            });
+            return Ok(AutoRollNoteInsert {
+                ops,
+                track_id: track.id,
+                placement_id: placement.id,
+                track_created: false,
+                clip_created: false,
+            });
+        }
+
+        let all_placements: Vec<&yeban_model::project::ClipPlacement> =
+            track.clips.values().collect();
+        let covered_by_non_midi = all_placements.iter().any(|placement| {
+            let p_end = placement
+                .start_tick
+                .saturating_add(placement.duration_ticks);
+            start_tick >= placement.start_tick && start_tick < p_end
+        });
+        if !covered_by_non_midi {
+            let next_after_start = all_placements
+                .iter()
+                .filter(|placement| placement.start_tick > start_tick)
+                .map(|placement| placement.start_tick)
+                .min();
+            let prev_end_before_start = all_placements
+                .iter()
+                .filter(|placement| placement.start_tick <= start_tick)
+                .map(|placement| {
+                    placement
+                        .start_tick
+                        .saturating_add(placement.duration_ticks)
+                })
+                .max()
+                .unwrap_or(0);
+
+            if let Some(placement) = midi_placements.iter().copied().find(|placement| {
+                placement.start_tick == 0
+                    && !all_placements
+                        .iter()
+                        .any(|other| other.id != placement.id && other.start_tick <= start_tick)
+                    && prev_end_before_start <= placement.duration_ticks
+            }) {
+                let desired_duration =
+                    bar_aligned_clip_duration(end_tick, bar_ticks, placement.duration_ticks);
+                let target_duration = next_after_start.map_or(desired_duration, |limit| {
+                    desired_duration.min(limit).max(placement.duration_ticks)
+                });
+                let mut ops = ensure_track_instrument_ops(project, track.id);
+                if target_duration > placement.duration_ticks {
+                    ops.push(yeban_model::ops::Op::SetClipPlacementDuration {
+                        track_id: track.id,
+                        placement_id: placement.id,
+                        old_duration_ticks: placement.duration_ticks,
+                        new_duration_ticks: target_duration,
+                    });
+                }
+                let mut local_note = note;
+                local_note.start_tick = start_tick.saturating_sub(placement.start_tick);
+                ops.push(yeban_model::ops::Op::AddNote {
+                    track_id: track.id,
+                    clip_id: placement.clip_id,
+                    note: local_note,
+                });
+                return Ok(AutoRollNoteInsert {
+                    ops,
+                    track_id: track.id,
+                    placement_id: placement.id,
+                    track_created: false,
+                    clip_created: false,
+                });
+            }
+
+            let clip_start = prev_end_before_start;
+            let clip_id = yeban_model::EntityId::new();
+            let placement_id = yeban_model::EntityId::new();
+            let desired_span = bar_aligned_clip_duration(
+                end_tick.saturating_sub(clip_start),
+                bar_ticks,
+                min_default_duration,
+            );
+            let desired_end = clip_start.saturating_add(desired_span);
+            let capped_end = next_after_start
+                .map_or(desired_end, |limit| desired_end.min(limit))
+                .max(start_tick.saturating_add(1));
+            let duration_ticks = capped_end.saturating_sub(clip_start).max(1);
+            let clip = yeban_model::project::ClipPoolEntry {
+                id: clip_id,
+                name: crate::bridge::new_clip_name(project),
+                content: yeban_model::project::ClipContent::Midi {
+                    notes: std::collections::BTreeMap::new(),
+                },
+            };
+            let placement = yeban_model::project::ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: clip_start,
+                duration_ticks,
+                loop_config: yeban_model::project::LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            };
+            let mut ops = ensure_track_instrument_ops(project, track.id);
+            ops.push(yeban_model::ops::Op::AddClip { clip });
+            ops.push(yeban_model::ops::Op::AddClipPlacement {
+                track_id: track.id,
+                placement,
+            });
+            let mut local_note = note;
+            local_note.start_tick = start_tick.saturating_sub(clip_start);
+            ops.push(yeban_model::ops::Op::AddNote {
+                track_id: track.id,
+                clip_id,
+                note: local_note,
+            });
+            return Ok(AutoRollNoteInsert {
+                ops,
+                track_id: track.id,
+                placement_id,
+                track_created: false,
+                clip_created: true,
+            });
+        }
+    }
+
+    let mut ops = crate::bridge::track_create_ops(project, crate::bridge::NewTrackKind::Midi)?;
+    let new_track_id = ops
+        .iter()
+        .find_map(|op| match op {
+            yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
+            _ => None,
+        })
+        .ok_or("建轨结果缺少 AddTrack")?;
+    let clip_id = yeban_model::EntityId::new();
+    let placement_id = yeban_model::EntityId::new();
+    let duration_ticks = bar_aligned_clip_duration(end_tick, bar_ticks, min_default_duration);
+    ops.push(yeban_model::ops::Op::AddClip {
+        clip: yeban_model::project::ClipPoolEntry {
+            id: clip_id,
+            name: crate::bridge::new_clip_name(project),
+            content: yeban_model::project::ClipContent::Midi {
+                notes: std::collections::BTreeMap::new(),
+            },
+        },
+    });
+    ops.push(yeban_model::ops::Op::AddClipPlacement {
+        track_id: new_track_id,
+        placement: yeban_model::project::ClipPlacement {
+            id: placement_id,
+            clip_id,
+            start_tick: 0,
+            duration_ticks,
+            loop_config: yeban_model::project::LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        },
+    });
+    ops.push(yeban_model::ops::Op::AddNote {
+        track_id: new_track_id,
+        clip_id,
+        note,
+    });
+    Ok(AutoRollNoteInsert {
+        ops,
+        track_id: new_track_id,
+        placement_id,
+        track_created: true,
+        clip_created: true,
+    })
+}
+
+pub(super) fn auto_pencil_ops_for_selected_with_base(
+    project: &yeban_model::YebanProjectV1,
+    selected_track: Option<&str>,
+    selected_clip: Option<&str>,
+    scroll_x: f32,
+    pos: (f32, f32),
+    grid_ticks: u64,
+    base_pitch: u8,
+) -> Result<(AutoRollNoteInsert, u8), PencilRefusal> {
+    crate::bridge::bar_length_ticks(project.time_signature)
+        .map_err(|_| PencilRefusal::NoProjection)?;
+    let plan = crate::bridge::pencil_plan_for_zoom(
+        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+        yeban_model::ids::PPQ,
+        scroll_x,
+        pos.0,
+        pos.1,
+        grid_ticks,
+        base_pitch,
+    )
+    .ok_or(PencilRefusal::NoPlan)?;
+    let pitch = plan.pitch;
+    let note = yeban_model::MidiNote::new(
+        yeban_model::EntityId::new(),
+        plan.start_tick,
+        plan.pitch,
+        plan.duration_ticks,
+    );
+    let inserted = build_roll_note_insert_ops(project, selected_track, selected_clip, note)
+        .map_err(|_| PencilRefusal::NoDisplayedTrack)?;
+    let target_add = inserted.ops.iter().find_map(|op| match op {
+        yeban_model::ops::Op::AddNote { clip_id, note, .. } => Some((clip_id, note)),
+        _ => None,
+    });
+    if let Some((target_clip_id, added_note)) = target_add
+        && let Some(entry) = project.clip_pool.get(target_clip_id)
+        && let Some(notes) = entry.content.notes()
+        && notes.values().any(|existing| {
+            existing.pitch == added_note.pitch && existing.start_tick == added_note.start_tick
+        })
+    {
+        return Err(PencilRefusal::NoteAlreadyExists);
+    }
+    Ok((inserted, pitch))
+}
+
+pub(super) fn auto_insert_status_message(inserted: &AutoRollNoteInsert) -> Option<&'static str> {
+    if inserted.track_created {
+        Some("已自动新建 MIDI 轨与片段并写入音符")
+    } else if inserted.clip_created {
+        Some("已自动新建 MIDI 片段并写入音符")
+    } else {
+        None
+    }
+}
+
+pub(super) fn sync_roll_target_selection(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    inserted: &AutoRollNoteInsert,
+) {
+    let track_id_str = inserted.track_id.to_canonical_string();
+    let placement_id_str = inserted.placement_id.to_canonical_string();
+    if inserted.track_created || selected_track_id(ui).as_deref() != Some(track_id_str.as_str()) {
+        ui.set_selected_track_id(track_id_str.into());
+    }
+    let current_clip = ui.get_selected_clip_ulid().to_string();
+    let current_clip_trimmed = current_clip.trim();
+    let current_clip_belongs_to_target = !current_clip_trimmed.is_empty()
+        && clip_placement_for(project, current_clip_trimmed).is_some_and(
+            |(clip_track_id, _, placement)| {
+                clip_track_id == inserted.track_id
+                    && matches!(
+                        project
+                            .clip_pool
+                            .get(&placement.clip_id)
+                            .map(|entry| &entry.content),
+                        Some(yeban_model::project::ClipContent::Midi { .. })
+                    )
+            },
+        );
+    if inserted.track_created
+        || inserted.clip_created
+        || (!current_clip_trimmed.is_empty() && !current_clip_belongs_to_target)
+    {
+        ui.set_selected_clip_ulid(placement_id_str.into());
+    }
+}
+
+/// `T-FIX-677`：从铅笔刚生成的 op 批里取**新音符**的身份。
+pub(super) fn drawn_note_ulid(inserted: &AutoRollNoteInsert) -> Option<String> {
+    inserted.ops.iter().find_map(|op| match op {
+        yeban_model::ops::Op::AddNote { note, .. } => Some(note.id.to_canonical_string()),
+        _ => None,
+    })
+}
+
+/// `T-FIX-677`：铅笔提交成功后，把新音符写成**唯一**选区（裸单击语义：替换）。
+pub(super) fn select_drawn_note(ui: &MainWindow, inserted: &AutoRollNoteInsert) {
+    let note_id = some_or_return!(drawn_note_ulid(inserted));
+    let ids: Vec<slint::SharedString> = vec![note_id.as_str().into()];
+    set_selected_ulids_in_place(ui, ids);
+    ui.set_selected_note_count(1);
+}
+
+pub(super) fn commit_roll_auto_draw(
+    ui: &MainWindow,
+    port: &UndoPort,
+    x: f32,
+    y: f32,
+    width: f32,
+    scroll: f32,
+) {
+    let selected_track = selected_track_id(ui);
+    let selected_clip = ui.get_selected_clip_ulid().to_string();
+    let snap = roll_snap_ticks_from_ui(ui);
+    let base_pitch = roll_base_pitch(ui);
+    let Some(plan) = port.with_project(|project| {
+        auto_pencil_ops_for_selected_with_base(
+            project,
+            selected_track.as_deref(),
+            Some(selected_clip.as_str()),
+            scroll,
+            (x, y),
+            snap,
+            base_pitch,
+        )
+    }) else {
+        return;
+    };
+    match plan {
+        Ok((inserted, pitch)) => {
+            if port
+                .commit_ops(now_ms(), "pencil: add note", inserted.ops.clone())
+                .is_err()
+            {
+                report_roll_edit_rejected(ui, "建音符被拒：模型拒绝了这一次提交（工程未改）");
+                return;
+            }
+            let _ = port.with_project(|updated_project| {
+                sync_roll_target_selection(ui, updated_project, &inserted);
+            });
+            if (ui.get_roll_scroll_x() - scroll).abs() > f32::EPSILON {
+                ui.set_roll_scroll_x(scroll);
+            }
+            select_drawn_note(ui, &inserted);
+            apply_undo(ui, port);
+            reproject_roll(ui, port, width, scroll);
+            if let Some(notice) = auto_insert_status_message(&inserted) {
+                ui.set_roll_edit_status(notice.into());
+                update_toast(ui, notice);
+            } else {
+                ui.set_roll_edit_status("".into());
+            }
+            ui.invoke_piano_key_audition(
+                midi_pitch_name(pitch).into(),
+                roll_row_for_pitch(ui, pitch),
+            );
+        }
+        Err(refusal) => {
+            if let Some(reason) = refusal.reason() {
+                report_roll_edit_rejected(ui, reason);
+            }
+        }
+    }
+}
+
+/// 铅笔工具的**数字键值**（与 `active-tool` 及 `Tool::from_digit` 同一口径）。
+pub const PENCIL_TOOL_DIGIT: u8 = 2;
+
+/// 缺省吸附网格（tick）：1/16 = 240。
+pub const ROLL_SNAP_GRID_TICKS: u64 = 240;
+
+/// 卷帘网格音符值：下标 0..=6 对应 1/1 .. 1/64（PPQ 960）。
+pub const ROLL_GRID_NOTE_COUNT: usize = 7;
+
+/// 卷帘网格修饰（直 / 附点 / 三连音）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RollGridMode {
+    /// 均分（直）：音符值原样。
+    Straight,
+    /// 附点：音符值 ×3⁄2。
+    Dotted,
+    /// 三连音：音符值 ×2⁄3。
+    Triplet,
+}
+
+impl RollGridMode {
+    /// 视图态里的下标（0 直 / 1 附点 / 2 三连音）⇒ 修饰；越界 ⇒ `None`。
+    #[must_use]
+    pub fn from_index(index: i32) -> Option<Self> {
+        match index {
+            0 => Some(Self::Straight),
+            1 => Some(Self::Dotted),
+            2 => Some(Self::Triplet),
+            _ => None,
+        }
+    }
+
+    /// 修饰对音符值的比例：直 ×1 / 附点 ×3⁄2 / 三连音 ×2⁄3。
+    #[must_use]
+    pub fn factor(self) -> (u64, u64) {
+        match self {
+            Self::Straight => (1, 1),
+            Self::Dotted => (3, 2),
+            Self::Triplet => (2, 3),
+        }
+    }
+}
+
+/// **唯一**的音乐单位 → tick 换算（卷帘吸附与量化共用）。
+#[must_use]
+pub fn roll_grid_ticks_for(note_index: i32, mode: Option<RollGridMode>) -> u64 {
+    let index = usize::try_from(note_index)
+        .ok()
+        .filter(|v| *v < ROLL_GRID_NOTE_COUNT)
+        .unwrap_or(4);
+    let base = 3840_u64 >> index;
+    let (num, den) = mode.unwrap_or(RollGridMode::Straight).factor();
+    (base * num) / den
+}
+
+/// 从窗口的**视图态**读当前网格（界面下标非法时按缺省 1/16 直）。
+#[must_use]
+pub fn roll_grid_ticks_from_ui(ui: &MainWindow) -> u64 {
+    roll_grid_ticks_for(
+        ui.get_roll_grid_note(),
+        RollGridMode::from_index(ui.get_roll_grid_mode()),
+    )
+}
+
+/// 吸附开关生效后的编辑网格：关 ⇒ `0`（`bridge::snap_tick` 的"不吸附"哨兵）。
+#[must_use]
+pub const fn roll_snap_ticks_for(grid_ticks: u64, enabled: bool) -> u64 {
+    if enabled { grid_ticks } else { 0 }
+}
+
+/// 窗口当前吸附开关下的编辑网格（唯一读点）。
+#[must_use]
+pub fn roll_snap_ticks_from_ui(ui: &MainWindow) -> u64 {
+    roll_snap_ticks_for(roll_grid_ticks_from_ui(ui), ui.get_roll_snap_enabled())
+}
+
+/// 卷帘横向网格的**基础细分**：PPQ 四等分再逐次减半，保证始终是 2 的幂。
+#[must_use]
+pub fn roll_grid_base_ticks(ppq: u64, beat_ticks: u64) -> u64 {
+    if ppq == 0 || beat_ticks == 0 {
+        return 0;
+    }
+    let mut base = (ppq / 4).max(1);
+    while base > 1 && base.saturating_mul(4) > beat_ticks {
+        base /= 2;
+    }
+    base
+}
+
+/// 当前缩放下的**细分步长**（tick）：始终是 [`roll_grid_base_ticks`] 的 2 的幂倍，
+#[must_use]
+pub fn roll_grid_step_ticks(ppq: u64, beat_ticks: u64, ticks_per_pixel: u64) -> u64 {
+    if ticks_per_pixel == 0 {
+        return 0;
+    }
+    let base = roll_grid_base_ticks(ppq, beat_ticks);
+    if base == 0 {
+        return 0;
+    }
+    let mut step = base;
+    for _ in 0..32 {
+        let px = crate::bridge::tick_to_px(step, ticks_per_pixel)
+            .map(u64::from)
+            .unwrap_or(u64::MAX);
+        if px >= 8 {
+            break;
+        }
+        step = step.saturating_mul(2);
+        if step == 0 {
+            return 0;
+        }
+    }
+    step
+}
+
+/// 可见网格的第一条线的绝对 tick（`scroll_x` 像素 → tick 后按 `step_ticks` 向下取整）。
+#[must_use]
+pub fn roll_grid_first_tick(scroll_x: f32, ticks_per_pixel: u64, step_ticks: u64) -> u64 {
+    if step_ticks == 0 || ticks_per_pixel == 0 || !scroll_x.is_finite() {
+        return 0;
+    }
+    let px = scroll_x.max(0.0);
+    if px > u32::MAX as f32 {
+        return 0;
+    }
+    let tick = crate::bridge::px_to_tick(px as u32, ticks_per_pixel).unwrap_or(0);
+    (tick / step_ticks) * step_ticks
+}
+
+/// 网格选择回调的唯一落点：校验下标、写视图态、同步派生的 tick 读数。
+pub fn apply_roll_grid_selection(ui: &MainWindow, note_index: i32, mode_index: i32) {
+    let mode = some_or_return!(RollGridMode::from_index(mode_index));
+    if usize::try_from(note_index)
+        .ok()
+        .is_none_or(|index| index >= ROLL_GRID_NOTE_COUNT)
+    {
+        return;
+    }
+    ui.set_roll_grid_note(note_index);
+    ui.set_roll_grid_mode(mode_index);
+    ui.set_roll_grid_ticks(i32::try_from(roll_grid_ticks_for(note_index, Some(mode))).unwrap_or(0));
+}
+
+/// 卷帘网格选择的两条回调接线（产品进程与无头装配共用）。
+pub fn wire_roll_grid(ui: &MainWindow) {
+    let weak = ui.as_weak();
+    ui.on_roll_grid_note_picked(move |note_index: i32| {
+        let ui = upgrade_ui!(weak);
+        apply_roll_grid_selection(&ui, note_index, ui.get_roll_grid_mode());
+    });
+    let weak = ui.as_weak();
+    ui.on_roll_grid_mode_picked(move |mode_index: i32| {
+        let ui = upgrade_ui!(weak);
+        apply_roll_grid_selection(&ui, ui.get_roll_grid_note(), mode_index);
+    });
+    let weak = ui.as_weak();
+    ui.on_roll_snap_toggle(move || {
+        let ui = upgrade_ui!(weak);
+        ui.set_roll_snap_enabled(!ui.get_roll_snap_enabled());
+        ui.set_roll_edit_status("".into());
+    });
+}
+
+/// 当前 UNIX 毫秒（提交时间戳）。溢出与时钟倒退都夹到 `0` / `u64::MAX`，**不 panic**。
+pub fn now_ms() -> u64 {
+    yeban_model::project::now_unix_ms()
+}
+
+/// `[UI-NOTE-003]` 把"选中的音符身份"解析成待提交的 **`Op::DeleteNote` 集合**（纯函数, 有判据）。
+#[must_use]
+pub fn delete_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+) -> Vec<yeban_model::ops::Op> {
+    collect_selected_note_ops(
+        project,
+        selected_ulids,
+        |track_id, clip_id, note_id, note| yeban_model::ops::Op::DeleteNote {
+            track_id,
+            clip_id,
+            note_id,
+            previous_note: note.clone(),
+        },
+    )
+}
+
+/// 按片段池键序 → 音符键序遍历选中的音符并生成领域操作（`delete_ops_for` 与
+pub(super) fn collect_selected_note_ops(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+    mut build: impl FnMut(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        &yeban_model::MidiNote,
+    ) -> yeban_model::ops::Op,
+) -> Vec<yeban_model::ops::Op> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let targets: BTreeSet<yeban_model::EntityId> = selected_ulids
+        .iter()
+        .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut owner: BTreeMap<yeban_model::EntityId, yeban_model::EntityId> = BTreeMap::new();
+    for (track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(*track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
+    let mut ops = Vec::new();
+    for (clip_id, entry) in &project.clip_pool {
+        let notes = some_or_continue!(entry.content.notes());
+        if targets.len().saturating_mul(8) < notes.len() {
+            for &note_id in &targets {
+                let Some(note) = notes.get(&note_id) else {
+                    continue;
+                };
+                let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+                ops.push(build(track_id, *clip_id, note_id, note));
+            }
+        } else {
+            for (note_id, note) in notes {
+                if !targets.contains(note_id) {
+                    continue;
+                }
+                let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+                ops.push(build(track_id, *clip_id, *note_id, note));
+            }
+        }
+    }
+    ops
+}
+
+/// `[UI-NOTE-003]` 剪刀的**左键单击**：把指针下那**一颗**音符沿吸附网格竖线切成两半
+#[must_use]
+pub fn split_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    note_ulid: &str,
+    split_tick: u64,
+) -> Vec<yeban_model::ops::Op> {
+    let note_id = ok_or_return!(note_ulid.parse::<yeban_model::EntityId>(), Vec::new());
+    let Some((clip_id, track_id, _velocity)) = note_identity_for(project, note_id) else {
+        return Vec::new();
+    };
+    let note = ok_or_return!(project.note(&clip_id, &note_id), Vec::new());
+    let start = note.start_tick;
+    let end = some_or_return!(start.checked_add(note.duration_ticks), Vec::new());
+    if split_tick <= start || split_tick >= end {
+        return Vec::new();
+    }
+    let mut left = note.clone();
+    left.id = yeban_model::EntityId::new();
+    left.start_tick = start;
+    left.duration_ticks = split_tick - start;
+    let mut right = note.clone();
+    right.id = yeban_model::EntityId::new();
+    right.start_tick = split_tick;
+    right.duration_ticks = end - split_tick;
+    vec![
+        yeban_model::ops::Op::DeleteNote {
+            track_id,
+            clip_id,
+            note_id,
+            previous_note: note.clone(),
+        },
+        yeban_model::ops::Op::AddNote {
+            track_id,
+            clip_id,
+            note: left,
+        },
+        yeban_model::ops::Op::AddNote {
+            track_id,
+            clip_id,
+            note: right,
+        },
+    ]
+}
+
+/// `[UI-NOTE-003]` 把"选中的音符身份"解析成待提交的 **`Op::AddNote` 副本集合**（纯函数, 有判据）。
+#[must_use]
+pub fn duplicate_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+    grid_ticks: u64,
+) -> Vec<yeban_model::ops::Op> {
+    collect_selected_note_ops(
+        project,
+        selected_ulids,
+        |track_id, clip_id, _note_id, note| {
+            let mut copy = note.clone();
+            copy.id = yeban_model::EntityId::new();
+            copy.start_tick = note.start_tick.saturating_add(grid_ticks);
+            yeban_model::ops::Op::AddNote {
+                track_id,
+                clip_id,
+                note: copy,
+            }
+        },
+    )
+}
+
+/// `Cmd/Ctrl+Alt+方向`：一格混音微调的**幅度**（音量 1.0 dB / 声相 0.1，唯一换算点）。
+#[must_use]
+pub fn mixer_nudge_delta_for(param: crate::input::MixerParam, direction: i8) -> f32 {
+    use crate::input::MixerParam;
+    let step = match param {
+        MixerParam::Volume => 1.0,
+        MixerParam::Pan => 0.1,
+    };
+    step * f32::from(direction.signum())
+}
+
+/// `Cmd/Ctrl+Alt+方向`：把"选中轨 + 动哪一格 + 往哪个方向"解析成待提交的
+#[must_use]
+pub fn mixer_nudge_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_track_id: &str,
+    param: crate::input::MixerParam,
+    direction: i8,
+) -> Vec<yeban_model::ops::Op> {
+    use crate::input::MixerParam;
+    let track_id = ok_or_return!(
+        selected_track_id.parse::<yeban_model::EntityId>(),
+        Vec::new()
+    );
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
+    let (old_val, new_val, target) = match param {
+        MixerParam::Volume => {
+            let old_val = track.volume_db;
+            (
+                old_val,
+                (old_val + mixer_nudge_delta_for(param, direction))
+                    .clamp(crate::bridge::FADER_MIN_DB, crate::bridge::FADER_MAX_DB),
+                yeban_model::AutomationTarget::TrackVolume { track_id },
+            )
+        }
+        MixerParam::Pan => {
+            let old_val = track.pan;
+            (
+                old_val,
+                (old_val + mixer_nudge_delta_for(param, direction)).clamp(-1.0, 1.0),
+                yeban_model::AutomationTarget::TrackPan { track_id },
+            )
+        }
+    };
+    if new_val.to_bits() == old_val.to_bits() {
+        return Vec::new();
+    }
+    vec![yeban_model::Op::SetParam {
+        target,
+        old_val,
+        new_val,
+    }]
+}
+
+/// `M` / `S`：把**选中轨**的静音 / 独奏拨到反面 ⇒ **一条** `Op::SetTrackMute` / `SetTrackSolo`。
+#[must_use]
+pub fn toggle_track_switch_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_track_id: &str,
+    switch: MixerSwitch,
+) -> Vec<yeban_model::ops::Op> {
+    let track_id = ok_or_return!(
+        selected_track_id.parse::<yeban_model::EntityId>(),
+        Vec::new()
+    );
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
+    let op = match switch {
+        MixerSwitch::Mute => yeban_model::Op::SetTrackMute {
+            track_id,
+            old_mute: track.mute,
+            new_mute: !track.mute,
+        },
+        MixerSwitch::Solo => yeban_model::Op::SetTrackSolo {
+            track_id,
+            old_solo: track.solo,
+            new_solo: !track.solo,
+        },
+    };
+    vec![op]
+}
+
+/// Ø：把**一轨**的极性反转拨到反面 ⇒ **一条** `Op::SetTrackPolarity`（T-FIX-2012329）。
+#[must_use]
+pub fn toggle_track_polarity_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    track_id_str: &str,
+) -> Vec<yeban_model::ops::Op> {
+    let track_id = ok_or_return!(track_id_str.parse::<yeban_model::EntityId>(), Vec::new());
+    let track = some_or_return!(project.tracks.get(&track_id), Vec::new());
+    let old_invert = track.invert_polarity.unwrap_or(false);
+    vec![yeban_model::Op::SetTrackPolarity {
+        track_id,
+        old_invert,
+        new_invert: !old_invert,
+    }]
+}
+
+/// `[UI-NOTE-005]` §3.5 项 1–2：一档**步长 + 方向** ⇒ `(delta_tick, delta_pitch)`（唯一换算）。
+#[must_use]
+pub fn nudge_delta_for(step: crate::input::NudgeStep, direction: i8) -> (i64, i8) {
+    nudge_delta_for_with_grid(step, direction, ROLL_SNAP_GRID_TICKS)
+}
+
+/// 同 [`nudge_delta_for`]，但网格由调用方给（卷帘视图态的当前网格）。
+#[must_use]
+pub fn nudge_delta_for_with_grid(
+    step: crate::input::NudgeStep,
+    direction: i8,
+    grid_ticks: u64,
+) -> (i64, i8) {
+    use crate::input::NudgeStep;
+    let sign = i64::from(direction.signum());
+    match step {
+        NudgeStep::Grid => (sign * i64::try_from(grid_ticks).unwrap_or(i64::MAX), 0),
+        NudgeStep::Tick => (sign, 0),
+        NudgeStep::Semitone => (0, direction.signum()),
+        NudgeStep::Octave => (0, direction.signum() * 12),
+    }
+}
+
+/// `[UI-NOTE-005]` §3.5 项 1–2：把"选中的音符身份 + 一档位移"解析成待提交的
+#[must_use]
+pub fn nudge_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+    delta_tick: i64,
+    delta_pitch: i8,
+) -> Vec<yeban_model::ops::Op> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let targets: BTreeSet<yeban_model::EntityId> = selected_ulids
+        .iter()
+        .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut owner: BTreeMap<yeban_model::EntityId, yeban_model::EntityId> = BTreeMap::new();
+    for (track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(*track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
+    let mut hits: Vec<(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        u64,
+        u8,
+    )> = Vec::new();
+    let mut min_tick = u64::MAX;
+    let mut max_tick = 0_u64;
+    let mut min_pitch = u8::MAX;
+    let mut max_pitch = 0_u8;
+    for (clip_id, entry) in &project.clip_pool {
+        let notes = some_or_continue!(entry.content.notes());
+        for (note_id, note) in notes {
+            if !targets.contains(note_id) {
+                continue;
+            }
+            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+            min_tick = min_tick.min(note.start_tick);
+            max_tick = max_tick.max(note.start_tick);
+            min_pitch = min_pitch.min(note.pitch);
+            max_pitch = max_pitch.max(note.pitch);
+            hits.push((*clip_id, track_id, *note_id, note.start_tick, note.pitch));
+        }
+    }
+    if hits.is_empty() {
+        return Vec::new();
+    }
+    let feasible_tick = clamp_tick_delta(min_tick, max_tick, delta_tick);
+    let feasible_pitch = clamp_pitch_delta(min_pitch, max_pitch, delta_pitch);
+    if feasible_tick == 0 && feasible_pitch == 0 {
+        return Vec::new();
+    }
+    hits.into_iter()
+        .map(
+            |(clip_id, track_id, note_id, _, _)| yeban_model::ops::Op::MoveNote {
+                track_id,
+                clip_id,
+                note_id,
+                delta_tick: feasible_tick,
+                delta_pitch: feasible_pitch,
+            },
+        )
+        .collect()
+}
+
+/// tick 增量的**组夹紧**：把 `delta` 收到"`min_tick + Δ ≥ 0` 且 `max_tick + Δ ≤ u64::MAX`"。
+#[must_use]
+pub(super) fn clamp_tick_delta(min_tick: u64, max_tick: u64, delta: i64) -> i64 {
+    if delta < 0 {
+        let lowest = i128::from(min_tick) + i128::from(delta);
+        if lowest >= 0 {
+            return delta;
+        }
+        return i64::try_from(-i128::from(min_tick)).unwrap_or(0);
+    }
+    if delta > 0 {
+        let room = u128::from(u64::MAX) - u128::from(max_tick);
+        let want = u128::try_from(delta).unwrap_or(u128::MAX);
+        if want <= room {
+            return delta;
+        }
+        return i64::try_from(room).unwrap_or(0);
+    }
+    0
+}
+
+/// 音高增量的**组夹紧**：把 `delta` 收到"`min_pitch + Δ ≥ 0` 且 `max_pitch + Δ ≤ 127`"。
+#[must_use]
+pub(super) fn clamp_pitch_delta(min_pitch: u8, max_pitch: u8, delta: i8) -> i8 {
+    let lower = -i16::from(min_pitch);
+    let upper = 127 - i16::from(max_pitch);
+    let clamped = i16::from(delta).clamp(lower, upper);
+    i8::try_from(clamped).unwrap_or(0)
+}
+
+/// `[UI-NOTE-005]` §3 项 3：`Shift+←/→` 的一档时值增量（**唯一**换算）。
+#[must_use]
+pub fn resize_duration_delta_for(direction: i8) -> i64 {
+    resize_duration_delta_for_with_grid(direction, ROLL_SNAP_GRID_TICKS)
+}
+
+/// 同 [`resize_duration_delta_for`]，但网格由调用方给（卷帘视图态的当前网格）。
+#[must_use]
+pub fn resize_duration_delta_for_with_grid(direction: i8, grid_ticks: u64) -> i64 {
+    i64::from(direction.signum()) * i64::try_from(grid_ticks).unwrap_or(i64::MAX)
+}
+
+/// `[UI-NOTE-005]` §3 项 3：把"选中的音符身份 + 一档时值增量"解析成待提交的
+#[must_use]
+pub fn resize_duration_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+    delta_ticks: i64,
+) -> Vec<yeban_model::ops::Op> {
+    use std::collections::{BTreeMap, BTreeSet};
+    if delta_ticks == 0 {
+        return Vec::new();
+    }
+    let targets: BTreeSet<yeban_model::EntityId> = selected_ulids
+        .iter()
+        .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut owner: BTreeMap<yeban_model::EntityId, yeban_model::EntityId> = BTreeMap::new();
+    for (track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(*track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
+    let mut ops = Vec::new();
+    for (clip_id, entry) in &project.clip_pool {
+        let notes = some_or_continue!(entry.content.notes());
+        for (note_id, note) in notes {
+            if !targets.contains(note_id) {
+                continue;
+            }
+            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+            let wanted = i128::from(note.duration_ticks) + i128::from(delta_ticks);
+            let new_duration_ticks = u64::try_from(wanted.max(1)).unwrap_or(u64::MAX);
+            if new_duration_ticks == note.duration_ticks {
+                continue;
+            }
+            ops.push(yeban_model::ops::Op::SetNoteTiming {
+                track_id,
+                clip_id: *clip_id,
+                note_id: *note_id,
+                old_start_tick: note.start_tick,
+                old_duration_ticks: note.duration_ticks,
+                new_start_tick: note.start_tick,
+                new_duration_ticks,
+            });
+        }
+    }
+    ops
+}
+
+/// `[UI-NOTE-003]` 把卷帘的点击接到**撤销端口**上（工具矩阵的编辑语义）。
+pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let Some(Ok(view)) = port.with_project(ViewState::from_project) else {
+        return;
+    };
+    let view = Rc::new(view);
+    let roll_cache: RollViewCache = Rc::new(RefCell::new(None));
+    install_roll_click(
+        ui,
+        Rc::clone(&view),
+        Some(Rc::clone(port)),
+        Rc::clone(&roll_cache),
+    );
+    install_roll_note_drag(
+        ui,
+        Rc::clone(&view),
+        Some(Rc::clone(port)),
+        Rc::clone(&roll_cache),
+    );
+    install_roll_scroll(ui, Rc::clone(&view), Some(Rc::clone(port)));
+
+    let weak = ui.as_weak();
+    ui.on_piano_note_velocity_set_value({
+        let w = weak.clone();
+        let port = Rc::clone(port);
+        let view = Rc::clone(&view);
+        move |index, text| {
+            let ui = try_upgrade_ui!(w);
+            let new_vel = match parse_velocity_text(text.as_str()) {
+                Ok(value) => value,
+                Err(reason) => {
+                    report_roll_edit_rejected(&ui, &reason);
+                    return;
+                }
+            };
+            if !port.has_project() {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可编辑的工程");
+                return;
+            }
+            let Some(ui_id) = index.checked_add(1) else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：力度柱下标越界");
+                return;
+            };
+            let borrowed: &ViewState = &view;
+            let Some(note_ref) =
+                port.with_project(|project| aether_note_ref(&ui, borrowed, project, ui_id))
+            else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可编辑的工程");
+                return;
+            };
+            let Some((track_id, clip_id, note_id, note)) = note_ref else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可改动的对象（音符身份已失效）");
+                return;
+            };
+            if new_vel == note.velocity {
+                ui.set_velocity_number_text(note.velocity.to_string().into());
+                return;
+            }
+            if port
+                .commit_ops(
+                    now_ms(),
+                    "a11y: set note velocity",
+                    vec![yeban_model::Op::ModifyNoteVelocity {
+                        track_id,
+                        clip_id,
+                        note_id,
+                        old_vel: note.velocity,
+                        new_vel,
+                    }],
+                )
+                .is_err()
+            {
+                report_roll_edit_rejected(&ui, "力度调整被拒：模型拒绝了这一次提交（工程未改）");
+                return;
+            }
+            clear_own_rejection_status(&ui);
+            ui.set_velocity_number_text(new_vel.to_string().into());
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scroll = ui.get_roll_scroll_x();
+            reproject_roll(&ui, &port, width, scroll);
+        }
+    });
+
+    ui.on_piano_note_velocity_text({
+        let w = weak.clone();
+        let port = Rc::clone(port);
+        move |text| {
+            let ui = try_upgrade_ui!(w);
+            let new_vel = match parse_velocity_text(text.as_str()) {
+                Ok(value) => value,
+                Err(reason) => {
+                    report_roll_edit_rejected(&ui, &reason);
+                    return;
+                }
+            };
+            if !port.has_project() {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可编辑的工程");
+                return;
+            }
+            let selected = selected_note_ulids(&ui);
+            if selected.len() != 1 {
+                let reason = if selected.is_empty() {
+                    "请先选中一颗音符，再输入力度"
+                } else {
+                    "力度数值一次只能作用于一颗音符：请只选中一颗"
+                };
+                report_roll_edit_rejected(&ui, reason);
+                return;
+            }
+            let Ok(note_id) = selected[0].parse::<yeban_model::EntityId>() else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：选中的音符身份无法解析");
+                return;
+            };
+            let Some(identity_opt) =
+                port.with_project(|project| note_identity_for(project, note_id))
+            else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可编辑的工程");
+                return;
+            };
+            let Some((clip_id, track_id, old_vel)) = identity_opt else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：选中的音符已不存在");
+                return;
+            };
+            if new_vel == old_vel {
+                ui.set_velocity_number_text(old_vel.to_string().into());
+                return;
+            }
+            if port
+                .commit_ops(
+                    now_ms(),
+                    "numeric: set note velocity",
+                    vec![yeban_model::Op::ModifyNoteVelocity {
+                        track_id,
+                        clip_id,
+                        note_id,
+                        old_vel,
+                        new_vel,
+                    }],
+                )
+                .is_err()
+            {
+                report_roll_edit_rejected(&ui, "力度调整被拒：模型拒绝了这一次提交（工程未改）");
+                return;
+            }
+            clear_own_rejection_status(&ui);
+            ui.set_velocity_number_text(new_vel.to_string().into());
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scroll = ui.get_roll_scroll_x();
+            reproject_roll(&ui, &port, width, scroll);
+        }
+    });
+
+    on_ui!(ui, on_note_channel_step, as_weak weak, port, move |step: i32| {
+        let ui = try_upgrade_ui!(weak);
+        if step == 0 {
+            return;
+        }
+        if !port.has_project() {
+            return;
+        }
+        let selected: Vec<String> = {
+            use slint::Model as _;
+            ui.get_selected_ulids()
+                .iter()
+                .map(|id| id.to_string())
+                .collect()
+        };
+        if selected.is_empty() {
+            ui.set_roll_edit_status("先选中音符，再改通道".into());
+            return;
+        }
+        let Some(ops) = port.with_project(|project| {
+            let mut ops = Vec::new();
+            for raw in &selected {
+                let note_id = ok_or_continue!(raw.parse::<yeban_model::EntityId>());
+                let Some((clip_id, track_id, _)) = note_identity_for(project, note_id) else {
+                    continue;
+                };
+                let Some(Some(note)) = project
+                    .clip_pool
+                    .get(&clip_id)
+                    .and_then(|entry| entry.content.notes())
+                    .map(|notes| notes.get(&note_id))
+                else {
+                    continue;
+                };
+                let current = i32::from(note.channel.unwrap_or(0));
+                let next = (current + step).clamp(0, 15);
+                let next = ok_or_continue!(u8::try_from(next));
+                if note.channel == Some(next) {
+                    continue;
+                }
+                let mut changed = note.clone();
+                changed.channel = Some(next);
+                ops.push(yeban_model::Op::DeleteNote {
+                    track_id,
+                    clip_id,
+                    note_id,
+                    previous_note: note.clone(),
+                });
+                ops.push(yeban_model::Op::AddNote {
+                    track_id,
+                    clip_id,
+                    note: changed,
+                });
+            }
+            ops
+        }) else {
+            return;
+        };
+        if ops.is_empty() {
+            ui.set_roll_edit_status("通道已到 0..=15 边界（或音符已不存在）".into());
+            return;
+        }
+        if port.commit_ops(now_ms(), "set note channel", ops).is_err() {
+            report_rejected(&ui, "音符通道");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
+}
+
+/// 框选命中（ISS-MWTFLI5C-10E44F）：矩形与音符矩形**相交**即命中（rubberband 口径），
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn roll_marquee_hits(
+    view: &ViewState,
+    scroll_x: f32,
+    viewport_width: f32,
+    start: (f32, f32),
+    end: (f32, f32),
+    note_height: f32,
+    clip_scope: Option<&str>,
+    base_pitch: u8,
+) -> Vec<String> {
+    let left_edge = scroll_x.max(0.0);
+    let min_x = start.0.min(end.0);
+    let max_x = start.0.max(end.0);
+    let min_y = start.1.min(end.1);
+    let max_y = start.1.max(end.1);
+    let (min_pitch, max_pitch) =
+        crate::bridge::visible_pitch_range_for(base_pitch, ROLL_LANE_COUNT);
+    let mut hits = Vec::new();
+    for index in view.notes_visible_in(scroll_x, viewport_width) {
+        let note = &view.notes[index];
+        if note.pitch < min_pitch || note.pitch > max_pitch {
+            continue;
+        }
+        if clip_scope.is_some_and(|scope| note.clip_id.as_str() != scope) {
+            continue;
+        }
+        let left = note.x - left_edge;
+        let right = left + note.width;
+        let note_y = if base_pitch == crate::bridge::PITCH_LANE_BASE {
+            note.y
+        } else {
+            crate::bridge::pitch_lane_y_with_base(note.pitch, base_pitch)
+        };
+        if right >= min_x && left <= max_x && note_y + note_height >= min_y && note_y <= max_y {
+            hits.push(note.id.clone());
+        }
+    }
+    hits
+}
+
+/// T-FIX-1130：卷帘纵向专用缩放（`roll-y-zoom`，1.0..=2.0）。
+pub(super) fn roll_y_zoom(ui: &MainWindow) -> f32 {
+    ui.get_roll_y_zoom().clamp(1.0, 2.0)
+}
+
+/// 卷帘纵向专用缩放的唯一步进（按钮与 `Cmd/Ctrl+↑/↓` 共用）。
+pub(super) fn step_roll_y_zoom(ui: &MainWindow, zoom_in: bool) {
+    let current = roll_y_zoom(ui);
+    let next = if zoom_in {
+        (current + 0.25).min(2.0)
+    } else {
+        (current - 0.25).max(1.0)
+    };
+    ui.set_roll_y_zoom(next);
+}
+
+/// 绘制帧 → 卷帘网格局部坐标：表头/标尺由 `painted_to_host` 扣掉，纵向再按
+pub(super) fn roll_painted_to_host(ui: &MainWindow, x: f32, y: f32) -> (f32, f32) {
+    let (x, y) = crate::bridge::painted_to_host(x, y);
+    (x, y / roll_y_zoom(ui))
+}
+
+/// `[UI-NOTE-003]` 卷帘点击的**唯一派发器**（`src/**` 里 `ui.on_clicked(` 只有这一处写者）。
+pub(super) fn note_channel_of(
+    project: &yeban_model::YebanProjectV1,
+    note_id: yeban_model::EntityId,
+) -> Option<Option<u8>> {
+    let (clip_id, _, _) = note_identity_for(project, note_id)?;
+    project
+        .clip_pool
+        .get(&clip_id)?
+        .content
+        .notes()?
+        .get(&note_id)
+        .map(|note| note.channel)
+}
+
+/// 当前界面**实际注入**的音符身份（`note-ulids`）—— 选中标志必须与它同索引集。
+pub(super) fn drawn_note_ulids(ui: &MainWindow) -> Vec<String> {
+    use slint::Model as _;
+    ui.get_note_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect()
+}
+
+/// 按 `(revision_key, roll_ticks_per_pixel)` 缓存卷帘点击/框选/拖拽所需的 `ViewState`，
+/// 避免每次鼠标按下/抬起都整份 clone 工程并重算全部音符几何。
+#[allow(clippy::type_complexity)]
+pub(super) type RollViewCache = Rc<RefCell<Option<(Option<String>, u64, Rc<ViewState>)>>>;
+
+pub(super) fn cached_roll_view(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    fallback: &Rc<ViewState>,
+    cache: &RollViewCache,
+) -> Rc<ViewState> {
+    let tpp = crate::bridge::clamp_ticks_per_pixel(
+        u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
+    );
+    let key = port.and_then(|port| port.revision_key());
+    if let Some((cached_key, cached_tpp, view)) = cache.borrow().as_ref()
+        && *cached_key == key
+        && *cached_tpp == tpp
+    {
+        return Rc::clone(view);
+    }
+    let view = port
+        .and_then(|port| {
+            port.with_project(|project| ViewState::from_project_with_zoom(project, tpp).ok())
+                .flatten()
+        })
+        .map_or_else(|| Rc::clone(fallback), Rc::new);
+    *cache.borrow_mut() = Some((key, tpp, Rc::clone(&view)));
+    view
+}
+
+pub(super) fn install_roll_click(
+    ui: &MainWindow,
+    fallback_view: Rc<ViewState>,
+    port: Option<Rc<UndoPort>>,
+    roll_cache: RollViewCache,
+) {
+    let selection = Rc::new(RefCell::new(crate::input::Selection::new()));
+    {
+        use slint::Model as _;
+        let mut sel = selection.borrow_mut();
+        for id in ui.get_selected_ulids().iter() {
+            sel.insert(id.as_str());
+        }
+    }
+    let weak = ui.as_weak();
+    let weak_for_marquee = weak.clone();
+    let selection_for_marquee = Rc::clone(&selection);
+    let port_for_marquee = port.clone();
+    let fallback_for_marquee = Rc::clone(&fallback_view);
+    let cache_for_marquee = Rc::clone(&roll_cache);
+    let dispatch: Rc<dyn Fn(f32, f32, bool, bool)> = Rc::new(
+        move |x: f32, y: f32, double_click: bool, additive: bool| {
+            let ui = upgrade_ui!(weak);
+            ui.set_last_edit_surface("roll".into());
+            if ui.get_note_drag_active() && ui.get_note_drag_ulid().is_empty() {
+                clear_note_drag(&ui);
+            }
+            {
+                use slint::Model as _;
+                let mut sel = selection.borrow_mut();
+                sel.clear();
+                for id in ui.get_selected_ulids().iter() {
+                    sel.insert(id.as_str());
+                }
+            }
+            let scroll = ui.get_roll_scroll_x();
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let painted = (x, y);
+            if painted.0 >= 0.0
+                && painted.0 < crate::bridge::ROLL_KEY_COLUMN_WIDTH_PX
+                && painted.1 >= crate::bridge::ROLL_HEADER_HEIGHT_PX
+            {
+                let lane = ((painted.1 - crate::bridge::ROLL_HEADER_HEIGHT_PX)
+                    / (crate::bridge::PITCH_LANE_HEIGHT_PX * roll_y_zoom(&ui)))
+                .floor() as i32;
+                if let Some(pitch) =
+                    crate::bridge::pitch_for_roll_row_with_base(lane, roll_base_pitch(&ui))
+                {
+                    ui.invoke_piano_key_audition(
+                        midi_pitch_name(pitch).into(),
+                        roll_row_for_pitch(&ui, pitch),
+                    );
+                } else {
+                    ui.set_module_status("试听: 行号超出可发声范围".into());
+                    ui.set_module_status_succeeded(false);
+                }
+                return;
+            }
+            let (x, y) = roll_painted_to_host(&ui, x, y);
+            let cached_view = cached_roll_view(&ui, port.as_ref(), &fallback_view, &roll_cache);
+            let view: &ViewState = &cached_view;
+            let scope = roll_scope(&ui, view);
+            let mut hit = view.hit_test_visible_scoped_with_base(
+                scroll,
+                width,
+                x,
+                y,
+                NOTE_HEIGHT_PX,
+                scope,
+                roll_base_pitch(&ui),
+            );
+            let velocity_tool = u8::try_from(ui.get_active_tool())
+                .ok()
+                .and_then(crate::input::Tool::from_digit)
+                .is_some_and(|tool| tool.click() == crate::input::ToolClick::SelectVelocity);
+            if hit.is_none() && velocity_tool {
+                hit =
+                    velocity_bar_at(&ui, view, painted.0, painted.1).filter(|&index| match scope {
+                        Some(scope) => view.notes[index].clip_id.as_str() == scope,
+                        None => true,
+                    });
+            }
+            let drawn = drawn_note_ulids(&ui);
+            if let Some(index) = hit {
+                let hit_id = view.notes[index].id.clone();
+                let visible_hit = drawn.iter().any(|id| id == &hit_id);
+                if !visible_hit {
+                    hit = None;
+                }
+            }
+            let (selected_count, selected_ids, note_flags) = {
+                let mut sel = selection.borrow_mut();
+                match hit {
+                    Some(index) if additive => {
+                        let id = &view.notes[index].id;
+                        if sel.contains(id) {
+                            sel.remove(id);
+                        } else {
+                            sel.insert(id);
+                        }
+                    }
+                    Some(index) => sel.select_only(&view.notes[index].id),
+                    None if additive => {}
+                    None => sel.clear(),
+                }
+                let count = i32::try_from(sel.len()).unwrap_or(i32::MAX);
+                let ids: Vec<slint::SharedString> =
+                    sel.iter().map(|id| id.as_str().into()).collect();
+                let selected: Vec<String> = sel.iter().cloned().collect();
+                let flags = crate::input::flags_for_ids(&selected, &drawn);
+                (count, ids, flags)
+            };
+            ui.set_selected_note_count(selected_count);
+            set_selected_ulids_in_place(&ui, selected_ids);
+            if !update_bool_model_in_place(&ui.get_note_selected(), &note_flags) {
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(note_flags)));
+            }
+            publish_status_bar(&ui, view);
+            let channel_status = if selected_count == 1 {
+                use slint::Model as _;
+                ui.get_selected_ulids()
+                    .iter()
+                    .next()
+                    .and_then(|raw| raw.to_string().parse::<yeban_model::EntityId>().ok())
+                    .and_then(|id| {
+                        port.as_ref().and_then(|port| {
+                            port.with_project(|p| note_channel_of(p, id)).flatten()
+                        })
+                    })
+                    .map_or_else(String::new, |channel| match channel {
+                        Some(channel) => format!("通道 {channel}（右键可改）"),
+                        None => "通道 跟随轨道（右键可改）".to_owned(),
+                    })
+            } else {
+                String::new()
+            };
+            ui.set_roll_edit_status(channel_status.into());
+            let active_tool = ui.get_active_tool();
+            let tool = some_or_return!(
+                u8::try_from(active_tool)
+                    .ok()
+                    .and_then(crate::input::Tool::from_digit)
+            );
+            match tool.click() {
+                crate::input::ToolClick::SelectOrClear => {
+                    if !double_click && let Some(index) = hit {
+                        let pitch = view.notes[index].pitch;
+                        ui.invoke_piano_key_audition(
+                            midi_pitch_name(pitch).into(),
+                            roll_row_for_pitch(&ui, pitch),
+                        );
+                    } else if double_click
+                        && hit.is_none()
+                        && let Some(port) = port.as_ref()
+                    {
+                        commit_roll_auto_draw(&ui, port, x, y, width, scroll);
+                    }
+                }
+                crate::input::ToolClick::DrawNote => {
+                    if let Some(index) = hit {
+                        let pitch = view.notes[index].pitch;
+                        ui.set_roll_edit_status(PENCIL_EXISTING_NOTE_SELECTED_STATUS.into());
+                        ui.invoke_piano_key_audition(
+                            midi_pitch_name(pitch).into(),
+                            roll_row_for_pitch(&ui, pitch),
+                        );
+                        return;
+                    }
+                    let Some(port) = port.as_ref() else {
+                        return;
+                    };
+                    commit_roll_auto_draw(&ui, port, x, y, width, scroll);
+                }
+                crate::input::ToolClick::DeleteNote => {
+                    let (Some(port), Some(index)) = (port.as_ref(), hit) else {
+                        return;
+                    };
+                    let note_id = view.notes[index].id.clone();
+                    let Some(ops) =
+                        port.with_project(|project| delete_ops_for(project, &[note_id]))
+                    else {
+                        return;
+                    };
+                    if ops.is_empty() {
+                        report_roll_edit_rejected(
+                            &ui,
+                            "删除没有生效：没有可删除的对象（音符身份已失效，可能已被删除）",
+                        );
+                        return;
+                    }
+                    if port
+                        .commit_ops(now_ms(), "eraser: delete note", ops)
+                        .is_err()
+                    {
+                        report_roll_edit_rejected(
+                            &ui,
+                            "删除被拒：模型拒绝了这一次提交（工程未改）",
+                        );
+                        return;
+                    }
+                    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(Vec::<
+                        slint::SharedString,
+                    >::new(
+                    ))));
+                    ui.set_selected_note_count(0);
+                    selection.borrow_mut().clear();
+                    reproject_roll(&ui, port, width, scroll);
+                }
+                crate::input::ToolClick::SplitNote => {
+                    let (Some(port), Some(index)) = (port.as_ref(), hit) else {
+                        return;
+                    };
+                    let split_tick = view.snapped_tick_at(scroll, x, roll_snap_ticks_from_ui(&ui));
+                    let note_clip_id = view.notes[index].clip_id.as_str();
+                    let note_id = view.notes[index].id.as_str();
+                    let selected_clip = ui.get_selected_clip_ulid();
+                    let selected_track = ui.get_selected_track_id();
+                    let Some(split_result) = port.with_project(|project| {
+                        let placement_start =
+                            <yeban_model::EntityId as std::str::FromStr>::from_str(note_clip_id)
+                                .ok()
+                                .map(|cid| {
+                                    let selected_placement_start =
+                                        <yeban_model::EntityId as std::str::FromStr>::from_str(
+                                            selected_clip.as_str(),
+                                        )
+                                        .ok()
+                                        .and_then(|pid| {
+                                            project.tracks.values().find_map(|track| {
+                                                track
+                                                    .clips
+                                                    .get(&pid)
+                                                    .filter(|p| p.clip_id == cid)
+                                                    .map(|p| p.start_tick)
+                                            })
+                                        });
+                                    selected_placement_start
+                                        .or_else(|| {
+                                            crate::bridge::display_track(
+                                                project,
+                                                Some(selected_track.as_str()),
+                                            )
+                                            .and_then(
+                                                |track| {
+                                                    track
+                                                        .clips
+                                                        .values()
+                                                        .filter(|p| p.clip_id == cid)
+                                                        .map(|p| p.start_tick)
+                                                        .min()
+                                                },
+                                            )
+                                        })
+                                        .or_else(|| {
+                                            project
+                                                .tracks
+                                                .values()
+                                                .flat_map(|track| track.clips.values())
+                                                .filter(|p| p.clip_id == cid)
+                                                .map(|p| p.start_tick)
+                                                .min()
+                                        })
+                                        .unwrap_or(0)
+                                })
+                                .unwrap_or(0);
+                        let local_split_tick = split_tick.checked_sub(placement_start)?;
+                        Some(split_ops_for(project, note_id, local_split_tick))
+                    }) else {
+                        return;
+                    };
+                    let Some(ops) = split_result else {
+                        report_roll_edit_rejected(
+                            &ui,
+                            "切分没有生效：切分点越界，没有可切分的对象",
+                        );
+                        return;
+                    };
+                    if ops.is_empty() {
+                        report_roll_edit_rejected(
+                            &ui,
+                            "切分没有生效：切分点不在音符内部，没有可切分的对象",
+                        );
+                        return;
+                    }
+                    if port.commit_ops(now_ms(), "knife: split note", ops).is_err() {
+                        report_roll_edit_rejected(
+                            &ui,
+                            "切分被拒：模型拒绝了这一次提交（工程未改）",
+                        );
+                        return;
+                    }
+                    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(Vec::<
+                        slint::SharedString,
+                    >::new(
+                    ))));
+                    ui.set_selected_note_count(0);
+                    selection.borrow_mut().clear();
+                    reproject_roll(&ui, port, width, scroll);
+                }
+                crate::input::ToolClick::SelectVelocity => {
+                    if !double_click {
+                        return;
+                    }
+                    let (Some(port), Some(index)) = (port.as_ref(), hit) else {
+                        return;
+                    };
+                    let selected = selected_note_ulids(&ui);
+                    let note_id = view.notes[index].id.as_str();
+                    let Some(vel_plan) = port.with_project(|project| {
+                        let ops = velocity_restore_default_ops_for(project, note_id, &selected);
+                        if ops.is_empty() {
+                            let resolves = note_id
+                                .parse::<yeban_model::EntityId>()
+                                .ok()
+                                .and_then(|id| note_identity_for(project, id));
+                            let reason = match resolves {
+                                Some((_, _, old_vel))
+                                    if old_vel == yeban_model::music::DEFAULT_VELOCITY =>
+                                {
+                                    "力度恢复没有生效：已是默认力度 100，没有可改动的对象"
+                                }
+                                _ => {
+                                    "力度恢复没有生效：没有可改动的对象（音符身份已失效，可能已被删除）"
+                                }
+                            };
+                            Err(reason)
+                        } else {
+                            Ok(ops)
+                        }
+                    }) else {
+                        return;
+                    };
+                    let ops = match vel_plan {
+                        Ok(ops) => ops,
+                        Err(reason) => {
+                            report_roll_edit_rejected(&ui, reason);
+                            return;
+                        }
+                    };
+                    if port
+                        .commit_ops(now_ms(), "velocity: restore default", ops)
+                        .is_err()
+                    {
+                        report_roll_edit_rejected(
+                            &ui,
+                            "力度恢复被拒：模型拒绝了这一次提交（工程未改）",
+                        );
+                        return;
+                    }
+                    reproject_roll(&ui, port, width, scroll);
+                }
+            }
+        },
+    );
+    {
+        let dispatch = Rc::clone(&dispatch);
+        ui.on_clicked(move |x, y, additive| dispatch(x, y, false, additive));
+    }
+    {
+        let dispatch = Rc::clone(&dispatch);
+        ui.on_double_clicked(move |x, y| dispatch(x, y, true, false));
+    }
+    {
+        let weak = weak_for_marquee;
+        let selection = selection_for_marquee;
+        let port = port_for_marquee;
+        let fallback = fallback_for_marquee;
+        let roll_cache = cache_for_marquee;
+        ui.on_roll_marquee(move |x1, y1, x2, y2, additive, subtractive| {
+            let ui = try_upgrade_ui!(weak);
+            ui.set_last_edit_surface("roll".into());
+            {
+                use slint::Model as _;
+                let mut sel = selection.borrow_mut();
+                sel.clear();
+                for id in ui.get_selected_ulids().iter() {
+                    sel.insert(id.as_str());
+                }
+            }
+            let (x1, y1) = roll_painted_to_host(&ui, x1, y1);
+            let (x2, y2) = roll_painted_to_host(&ui, x2, y2);
+            if port.as_ref().is_none_or(|p| !p.has_project()) {
+                return;
+            }
+            let view = cached_roll_view(&ui, port.as_ref(), &fallback, &roll_cache);
+            let scroll = ui.get_roll_scroll_x();
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scope = roll_scope(&ui, &view);
+            let mut hits = roll_marquee_hits(
+                &view,
+                scroll,
+                width,
+                (x1, y1),
+                (x2, y2),
+                NOTE_HEIGHT_PX,
+                scope,
+                roll_base_pitch(&ui),
+            );
+            let drawn = drawn_note_ulids(&ui);
+            // 只保留**当前实际绘制**的音符：无片段作用域时 hit-test 仍会扫全工程，
+            // 其它轨/未绘制片段的音符不能进入框选，否则状态栏数量会虚高。
+            let drawn_set: std::collections::HashSet<&str> =
+                drawn.iter().map(String::as_str).collect();
+            hits.retain(|id| drawn_set.contains(id.as_str()));
+            let (count, ids, flags) = {
+                let mut sel = selection.borrow_mut();
+                if subtractive {
+                    for id in &hits {
+                        sel.remove(id);
+                    }
+                } else {
+                    if !additive {
+                        sel.clear();
+                    }
+                    for id in &hits {
+                        sel.insert(id);
+                    }
+                }
+                let count = i32::try_from(sel.len()).unwrap_or(i32::MAX);
+                let ids: Vec<slint::SharedString> =
+                    sel.iter().map(|id| id.as_str().into()).collect();
+                let selected: Vec<String> = sel.iter().cloned().collect();
+                let flags = crate::input::flags_for_ids(&selected, &drawn);
+                (count, ids, flags)
+            };
+            ui.set_selected_note_count(count);
+            set_selected_ulids_in_place(&ui, ids);
+            if !update_bool_model_in_place(&ui.get_note_selected(), &flags) {
+                ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+            }
+            publish_status_bar(&ui, &view);
+        });
+    }
+}
+
+/// `[UI-NOTE-003]` 一次指针拖动在**宿主帧**下解析出的音符位移：`(delta_tick, delta_pitch)`。
+#[must_use]
+pub fn note_move_delta_for(
+    view: &ViewState,
+    scroll_x: f32,
+    origin: (f32, f32),
+    current: (f32, f32),
+    grid_ticks: u64,
+) -> Option<(i64, i8)> {
+    let lane_top = crate::bridge::NOTE_INSET_Y_PX;
+    #[allow(clippy::cast_precision_loss)]
+    let lane_bottom = lane_top
+        + crate::bridge::PITCH_LANE_HEIGHT_PX * (crate::bridge::PITCH_LANE_COUNT as f32 - 1.0);
+    let clamp_lane_y = |y: f32| {
+        if y.is_finite() {
+            y.clamp(lane_top, lane_bottom)
+        } else {
+            lane_top
+        }
+    };
+    let origin_lane = crate::bridge::lane_at_y(clamp_lane_y(origin.1))?;
+    let current_lane = crate::bridge::lane_at_y(clamp_lane_y(current.1))?;
+    let origin_tick = view.snapped_tick_at(scroll_x, origin.0, grid_ticks);
+    let current_tick = view.snapped_tick_at(scroll_x, current.0, grid_ticks);
+    let delta_tick = i64::try_from(current_tick).ok()? - i64::try_from(origin_tick).ok()?;
+    let delta_pitch = i8::try_from(origin_lane - current_lane).ok()?;
+    Some((delta_tick, delta_pitch))
+}
+
+/// `[UI-NOTE-003]` 音符身份 ⇒ `(clip_id, track_id, 该音符**当前**力度)`（**唯一**的身份解析，
+pub(super) fn note_identity_for(
+    project: &yeban_model::YebanProjectV1,
+    note_id: yeban_model::EntityId,
+) -> Option<(yeban_model::EntityId, yeban_model::EntityId, u8)> {
+    let mut owner: std::collections::BTreeMap<yeban_model::EntityId, yeban_model::EntityId> =
+        std::collections::BTreeMap::new();
+    for (track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(*track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
+    for (clip_id, entry) in &project.clip_pool {
+        let notes = some_or_continue!(entry.content.notes());
+        let note = some_or_continue!(notes.get(&note_id));
+        let track_id = owner.get(clip_id).copied().or(fallback_track)?;
+        return Some((*clip_id, track_id, note.velocity));
+    }
+    None
+}
+
+/// `[UI-NOTE-003]` 把"被拖动音符的身份 + 位移"解析成**待提交的 `Op::MoveNote`**（纯函数）。
+#[must_use]
+pub fn move_note_op_for(
+    project: &yeban_model::YebanProjectV1,
+    note_ulid: &str,
+    delta_tick: i64,
+    delta_pitch: i8,
+) -> Option<yeban_model::ops::Op> {
+    let note_id = note_ulid.parse::<yeban_model::EntityId>().ok()?;
+    let (clip_id, track_id, _velocity) = note_identity_for(project, note_id)?;
+    Some(yeban_model::ops::Op::MoveNote {
+        track_id,
+        clip_id,
+        note_id,
+        delta_tick,
+        delta_pitch,
+    })
+}
+
+/// ⭐ T-FIX-358（T-FIX-599 重贴）：把"音符编辑后的末端"与所在摆放区间对账，必要时产出一条
+#[must_use]
+pub fn note_bounds_extension_op_for(
+    project: &yeban_model::YebanProjectV1,
+    track_id: yeban_model::EntityId,
+    clip_id: yeban_model::EntityId,
+    note_end_tick: u64,
+) -> Option<yeban_model::ops::Op> {
+    yeban_midi::import::placement_extension(project, track_id, clip_id, note_end_tick).2
+}
+
+/// ⭐ T-FIX-358（T-FIX-599 重贴）：键盘 nudge / 批量移动 / 时长缩放后，按选区音符的
+#[must_use]
+pub fn clip_extension_ops_for_notes(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+    delta_tick: i64,
+    delta_duration: i64,
+) -> Vec<yeban_model::ops::Op> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let targets: BTreeSet<yeban_model::EntityId> = selected_ulids
+        .iter()
+        .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut owner: BTreeMap<yeban_model::EntityId, yeban_model::EntityId> = BTreeMap::new();
+    for (track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(*track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
+    let mut max_end: BTreeMap<(yeban_model::EntityId, yeban_model::EntityId), u64> =
+        BTreeMap::new();
+    for (clip_id, entry) in &project.clip_pool {
+        let notes = some_or_continue!(entry.content.notes());
+        for (note_id, note) in notes {
+            if !targets.contains(note_id) {
+                continue;
+            }
+            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+            let start = (i128::from(note.start_tick) + i128::from(delta_tick)).max(0);
+            let duration = (i128::from(note.duration_ticks) + i128::from(delta_duration)).max(0);
+            let end = u64::try_from(start.saturating_add(duration)).unwrap_or(u64::MAX);
+            let key = (track_id, *clip_id);
+            max_end
+                .entry(key)
+                .and_modify(|v| *v = (*v).max(end))
+                .or_insert(end);
+        }
+    }
+    let mut ops = Vec::new();
+    for ((track_id, clip_id), end) in max_end {
+        if let Some(ext) = note_bounds_extension_op_for(project, track_id, clip_id, end) {
+            ops.push(ext);
+        }
+    }
+    ops
+}
+
+/// 卷帘**移动臂**的 op 构造点：单颗拖动 = 一条 `Op::MoveNote`；**整选区拖动** =
+#[must_use]
+pub fn note_drag_move_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    dragged_ulid: &str,
+    selected_ulids: &[String],
+    delta_tick: i64,
+    delta_pitch: i8,
+) -> Vec<yeban_model::ops::Op> {
+    let grouped = selected_ulids.len() > 1 && selected_ulids.iter().any(|id| id == dragged_ulid);
+    if grouped {
+        return nudge_ops_for(project, selected_ulids, delta_tick, delta_pitch);
+    }
+    move_note_op_for(project, dragged_ulid, delta_tick, delta_pitch)
+        .into_iter()
+        .collect()
+}
+
+/// 卷帘**改时值臂**的 op 构造点：对**选区**里每颗音符各发一条 `Op::SetNoteTiming`。
+#[must_use]
+pub fn note_drag_resize_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    dragged_ulid: &str,
+    selected_ulids: &[String],
+    delta_tick: i64,
+    min_duration_ticks: u64,
+) -> Vec<yeban_model::ops::Op> {
+    use std::collections::BTreeSet;
+    let grouped = selected_ulids.len() > 1 && selected_ulids.iter().any(|id| id == dragged_ulid);
+    let targets: BTreeSet<yeban_model::EntityId> = if grouped {
+        selected_ulids
+            .iter()
+            .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+            .collect()
+    } else {
+        dragged_ulid
+            .parse::<yeban_model::EntityId>()
+            .ok()
+            .into_iter()
+            .collect()
+    };
+    if delta_tick == 0 {
+        return Vec::new();
+    }
+    let mut ops = Vec::new();
+    for note_id in targets {
+        let Some((clip_id, track_id, _velocity)) = note_identity_for(project, note_id) else {
+            continue;
+        };
+        let Some(existing) = project
+            .clip_pool
+            .get(&clip_id)
+            .and_then(|entry| entry.content.notes())
+            .and_then(|notes| notes.get(&note_id))
+        else {
+            continue;
+        };
+        let minimum = i64::try_from(min_duration_ticks.max(1)).unwrap_or(i64::MAX);
+        let new_duration_i64 = i64::try_from(existing.duration_ticks)
+            .unwrap_or(i64::MAX)
+            .saturating_add(delta_tick)
+            .max(minimum);
+        let new_duration_ticks = ok_or_continue!(u64::try_from(new_duration_i64));
+        if new_duration_ticks == existing.duration_ticks {
+            continue;
+        }
+        ops.push(yeban_model::ops::Op::SetNoteTiming {
+            track_id,
+            clip_id,
+            note_id,
+            old_start_tick: existing.start_tick,
+            old_duration_ticks: existing.duration_ticks,
+            new_start_tick: existing.start_tick,
+            new_duration_ticks,
+        });
+    }
+    ops
+}
+
+/// 当前卷帘选区的身份集（`selected-ulids` 是选区唯一事实源，⛔ 不读第二份状态）。
+pub(super) fn selected_note_ulids(ui: &MainWindow) -> Vec<String> {
+    use slint::Model as _;
+    ui.get_selected_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect()
+}
+
+/// `[UI-NOTE-003]` 把"被拖动音符的身份 + **目标力度**"解析成**待提交的
+#[must_use]
+pub fn velocity_op_for(
+    project: &yeban_model::YebanProjectV1,
+    note_ulid: &str,
+    new_vel: u8,
+) -> Option<yeban_model::ops::Op> {
+    let note_id = note_ulid.parse::<yeban_model::EntityId>().ok()?;
+    let (clip_id, track_id, old_vel) = note_identity_for(project, note_id)?;
+    if old_vel == new_vel {
+        return None;
+    }
+    Some(yeban_model::ops::Op::ModifyNoteVelocity {
+        track_id,
+        clip_id,
+        note_id,
+        old_vel,
+        new_vel,
+    })
+}
+
+/// 力度拖动臂的组批构造点：把**同一个相对 delta** 加到选区每颗音符。
+#[must_use]
+pub fn velocity_drag_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    dragged_ulid: &str,
+    selected_ulids: &[String],
+    delta: i16,
+) -> Vec<yeban_model::ops::Op> {
+    use std::collections::BTreeSet;
+    let grouped = selected_ulids.len() > 1 && selected_ulids.iter().any(|id| id == dragged_ulid);
+    let targets: BTreeSet<yeban_model::EntityId> = if grouped {
+        selected_ulids
+            .iter()
+            .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+            .collect()
+    } else {
+        dragged_ulid
+            .parse::<yeban_model::EntityId>()
+            .ok()
+            .into_iter()
+            .collect()
+    };
+    let low = 0_i32;
+    let high = i32::from(yeban_model::music::MIDI_VELOCITY_MAX);
+    let mut ops = Vec::new();
+    for note_id in targets {
+        let Some((clip_id, track_id, old_vel)) = note_identity_for(project, note_id) else {
+            continue;
+        };
+        let new_vel = (i32::from(old_vel) + i32::from(delta)).clamp(low, high) as u8;
+        if new_vel == old_vel {
+            continue;
+        }
+        ops.push(yeban_model::ops::Op::ModifyNoteVelocity {
+            track_id,
+            clip_id,
+            note_id,
+            old_vel,
+            new_vel,
+        });
+    }
+    ops
+}
+
+/// 力度双击的组批构造点：把选区每颗恢复到 [`yeban_model::music::DEFAULT_VELOCITY`]。
+#[must_use]
+pub fn velocity_restore_default_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    hit_ulid: &str,
+    selected_ulids: &[String],
+) -> Vec<yeban_model::ops::Op> {
+    use std::collections::BTreeSet;
+    let grouped = selected_ulids.len() > 1 && selected_ulids.iter().any(|id| id == hit_ulid);
+    let targets: BTreeSet<yeban_model::EntityId> = if grouped {
+        selected_ulids
+            .iter()
+            .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+            .collect()
+    } else {
+        hit_ulid
+            .parse::<yeban_model::EntityId>()
+            .ok()
+            .into_iter()
+            .collect()
+    };
+    let mut ops = Vec::new();
+    for note_id in targets {
+        let Some(op) = velocity_op_for(
+            project,
+            &note_id.to_canonical_string(),
+            yeban_model::music::DEFAULT_VELOCITY,
+        ) else {
+            continue;
+        };
+        ops.push(op);
+    }
+    ops
+}
+
+/// 移动手势的**草稿清零**（松手提交之后 / `Escape` / 指针离开窗口三条路径共用）。
+pub(super) fn clear_note_drag(ui: &MainWindow) {
+    ui.set_note_drag_active(false);
+    ui.set_note_drag_resize(false);
+    ui.set_note_drag_ulid("".into());
+    ui.set_note_drag_origin_x(0.0);
+    ui.set_note_drag_origin_y(0.0);
+    ui.set_note_drag_preview_dx(0.0);
+    ui.set_note_drag_preview_dy(0.0);
+}
+
+/// 卷帘**已绘制音符**的命中：直接读 UI 的音符模型，坐标已是宿主帧。
+/// 这条快速路径避免指针按下时整份重建 `ViewState`，也天然排除未绘制的幽灵音符。
+/// 与 [`ViewState::hit_test_visible`] 共用 [`crate::bridge::pick_note_hit`] 的
+/// 命中规则（T-FIX-2016007），点击选中与拖拽起手不得分裂。
+pub(super) fn drawn_note_hit_at(ui: &MainWindow, x: f32, y: f32) -> Option<(usize, String)> {
+    use slint::Model as _;
+    let positions = ui.get_note_positions();
+    let widths = ui.get_note_widths();
+    let ys = ui.get_note_ys();
+    let ulids = ui.get_note_ulids();
+    let count = positions
+        .row_count()
+        .min(widths.row_count())
+        .min(ys.row_count())
+        .min(ulids.row_count());
+    let mut candidates = Vec::with_capacity(count);
+    for index in 0..count {
+        let left = positions.row_data(index)?;
+        let width = widths.row_data(index)?;
+        let top = ys.row_data(index)?;
+        candidates.push((index, left, width, top, NOTE_HEIGHT_PX));
+    }
+    let hit = crate::bridge::pick_note_hit(candidates, x, y)?;
+    Some((hit, ulids.row_data(hit)?.to_string()))
+}
+
+/// 指针按下：判断这一按**是不是**移动音符（工具门 + 已绘制命中），是则**接管**并记下起点。
+pub(super) fn begin_note_drag(ui: &MainWindow, x: f32, y: f32) -> bool {
+    let tool = some_or_return!(
+        u8::try_from(ui.get_active_tool())
+            .ok()
+            .and_then(crate::input::Tool::from_digit),
+        false
+    );
+    if !matches!(
+        tool.drag(),
+        crate::input::ToolDrag::MoveNote | crate::input::ToolDrag::ResizeDuration
+    ) {
+        return false;
+    }
+    let (x, y) = roll_painted_to_host(ui, x, y);
+    let Some((index, note_id)) = drawn_note_hit_at(ui, x, y) else {
+        return false;
+    };
+    use slint::Model as _;
+    let left = ui.get_note_positions().row_data(index).unwrap_or_default();
+    let width = ui.get_note_widths().row_data(index).unwrap_or_default();
+    let tool_resize = matches!(tool.drag(), crate::input::ToolDrag::ResizeDuration);
+    let tail_resize = note_tail_hit(x, left, width, NOTE_TAIL_RESIZE_GRAB_PX);
+    ui.set_note_drag_resize(tool_resize || tail_resize);
+    ui.set_note_drag_ulid(note_id.into());
+    ui.set_note_drag_origin_x(x);
+    ui.set_note_drag_origin_y(y);
+    ui.set_note_drag_preview_dx(0.0);
+    ui.set_note_drag_preview_dy(0.0);
+    ui.set_note_drag_active(true);
+    true
+}
+
+/// 拖动中的**草稿**：把位移换算成界面上的预览像素（宿主算，界面只取属性）。
+pub(super) fn preview_note_drag(ui: &MainWindow, fallback_view: &ViewState, x: f32, y: f32) {
+    if !ui.get_note_drag_active() || ui.get_note_drag_ulid().is_empty() {
+        return;
+    }
+    let (x, y) = roll_painted_to_host(ui, x, y);
+    let scroll = ui.get_roll_scroll_x();
+    let origin = (ui.get_note_drag_origin_x(), ui.get_note_drag_origin_y());
+    let Some((delta_tick, delta_pitch)) = note_move_delta_for(
+        fallback_view,
+        scroll,
+        origin,
+        (x, y),
+        roll_snap_ticks_from_ui(ui),
+    ) else {
+        return;
+    };
+    let is_resize = ui.get_note_drag_resize();
+    let ticks_per_pixel = roll_ticks_per_pixel(ui).max(1);
+    #[allow(clippy::cast_precision_loss)]
+    let dx = delta_tick as f32 / ticks_per_pixel as f32;
+    #[allow(clippy::cast_precision_loss)]
+    let dy = if is_resize {
+        0.0
+    } else {
+        -(delta_pitch as f32) * crate::bridge::PITCH_LANE_HEIGHT_PX
+    };
+    let prev_dy = ui.get_note_drag_preview_dy();
+    #[allow(clippy::cast_possible_truncation)]
+    let prev_delta_pitch = (-prev_dy / crate::bridge::PITCH_LANE_HEIGHT_PX).round() as i32;
+    ui.set_note_drag_preview_dx(dx);
+    ui.set_note_drag_preview_dy(dy);
+    if !is_resize && i32::from(delta_pitch) != prev_delta_pitch {
+        let note_ulid = ui.get_note_drag_ulid().to_string();
+        if let Some(note) = fallback_view.notes.iter().find(|n| n.id == note_ulid) {
+            let preview_pitch =
+                (i32::from(note.pitch) + i32::from(delta_pitch)).clamp(0, 127) as u8;
+            ui.invoke_piano_key_audition_preview(
+                midi_pitch_name(preview_pitch).into(),
+                roll_row_for_pitch(ui, preview_pitch),
+            );
+        }
+    }
+}
+
+/// 松手：**至多一次**原子提交（位移没跨过网格 ⇒ 一次都没有）。
+pub(super) fn commit_note_drag(
+    ui: &MainWindow,
+    fallback_view: &ViewState,
+    port: Option<&Rc<UndoPort>>,
+    x: f32,
+    y: f32,
+) {
+    if !ui.get_note_drag_active() {
+        return;
+    }
+    let note = ui.get_note_drag_ulid().to_string();
+    let origin = (ui.get_note_drag_origin_x(), ui.get_note_drag_origin_y());
+    let is_resize = ui.get_note_drag_resize();
+    clear_note_drag(ui);
+    let (x, y) = roll_painted_to_host(ui, x, y);
+    let scroll = ui.get_roll_scroll_x();
+    let Some((delta_tick, delta_pitch)) = note_move_delta_for(
+        fallback_view,
+        scroll,
+        origin,
+        (x, y),
+        roll_snap_ticks_from_ui(ui),
+    ) else {
+        return;
+    };
+    if is_resize {
+        let port = some_or_return!(port);
+        let selected = selected_note_ulids(ui);
+        let snap = roll_snap_ticks_from_ui(ui);
+        let Some((ops, resolves_present)) = port.with_project(|project| {
+            let mut ops = note_drag_resize_ops_for(project, &note, &selected, delta_tick, snap);
+            ops.extend(clip_extension_ops_for_notes(
+                project, &selected, 0, delta_tick,
+            ));
+            let resolves_present = if ops.is_empty() && delta_tick != 0 {
+                let dragged_id = note.parse::<yeban_model::EntityId>().ok();
+                dragged_id
+                    .and_then(|id| note_identity_for(project, id))
+                    .and_then(|(clip_id, _, _)| project.clip_pool.get(&clip_id))
+                    .and_then(|entry| entry.content.notes())
+                    .and_then(|notes| dragged_id.and_then(|id| notes.get(&id)))
+                    .is_some()
+            } else {
+                false
+            };
+            (ops, resolves_present)
+        }) else {
+            return;
+        };
+        if ops.is_empty() {
+            if delta_tick != 0 {
+                let reason = if resolves_present {
+                    "时值调整没有生效：没有可改动的对象（已到最小时值下限）"
+                } else {
+                    "时值调整没有生效：没有可改动的对象（音符身份已失效，可能已被删除）"
+                };
+                report_roll_edit_rejected(ui, reason);
+            }
+            return;
+        }
+        let label = if ops.len() > 1 {
+            "pencil: resize note durations"
+        } else {
+            "pencil: resize note duration"
+        };
+        if port.commit_ops(now_ms(), label, ops).is_err() {
+            report_roll_edit_rejected(ui, "时值调整被拒：模型拒绝了这一次提交（工程未改）");
+            return;
+        }
+        clear_own_rejection_status(ui);
+        let width = slint::ComponentHandle::window(ui).size().width as f32;
+        reproject_roll(ui, port, width, scroll);
+        return;
+    }
+    if delta_tick == 0 && delta_pitch == 0 {
+        return;
+    }
+    let port = some_or_return!(port);
+    if note.is_empty() {
+        return;
+    }
+    let selected = selected_note_ulids(ui);
+    let Some(ops) = port.with_project(|project| {
+        let mut ops = note_drag_move_ops_for(project, &note, &selected, delta_tick, delta_pitch);
+        ops.extend(clip_extension_ops_for_notes(
+            project, &selected, delta_tick, 0,
+        ));
+        ops
+    }) else {
+        return;
+    };
+    if ops.is_empty() {
+        report_roll_edit_rejected(ui, roll_note_drag_identity_message(current_language()));
+        return;
+    }
+    let label = if ops.len() > 1 {
+        "select: move notes"
+    } else {
+        "select: move note"
+    };
+    if port.commit_ops(now_ms(), label, ops).is_err() {
+        report_roll_edit_rejected(ui, roll_note_drag_bounds_message(current_language()));
+        return;
+    }
+    clear_own_rejection_status(ui);
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    reproject_roll(ui, port, width, scroll);
+}
+
+/// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**草稿（⛔ 不提交），预览位移清零。
+pub fn cancel_note_drag(ui: &MainWindow) -> bool {
+    if !ui.get_note_drag_active() {
+        return false;
+    }
+    clear_note_drag(ui);
+    true
+}
+
+/// 指针的**绘制帧** y ⇒ **车道内** y（0 = 力度车道顶沿）。
+pub(super) fn velocity_lane_y(ui: &MainWindow, painted_y: f32) -> Option<f32> {
+    let lane_y = painted_y - ui.get_roll_velocity_lane_top();
+    lane_y.is_finite().then_some(lane_y)
+}
+
+/// 力度臂的**唯一命中口径**：`(x, y)`（**绘制帧**）落在哪一根可拖的力度柱上。
+pub(super) fn velocity_bar_at(ui: &MainWindow, view: &ViewState, x: f32, y: f32) -> Option<usize> {
+    let scroll = ui.get_roll_scroll_x();
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let lane_y = velocity_lane_y(ui, y)?;
+    let index = view.velocity_bar_hit_test(
+        scroll,
+        width,
+        x,
+        lane_y,
+        crate::bridge::VelocityLaneGeometry::roll_velocity_lane(),
+    )?;
+    (view.notes[index].velocity > 0).then_some(index)
+}
+
+/// 力度手势的**草稿清零**（松手提交之后 / `Escape` / 指针离开窗口三条路径共用）。
+pub(super) fn clear_velocity_drag(ui: &MainWindow) {
+    ui.set_velocity_drag_active(false);
+    ui.set_note_drag_ulid("".into());
+    ui.set_note_drag_preview_velocity(0.0);
+    ui.set_velocity_drag_origin(0);
+}
+
+/// 指针按下：判断这一按**是不是**拖力度柱（工具门 + 柱命中），是则**接管**并写下草稿起点。
+pub(super) fn begin_velocity_drag(
+    ui: &MainWindow,
+    fallback_view: &Rc<ViewState>,
+    port: Option<&Rc<UndoPort>>,
+    roll_cache: &RollViewCache,
+    x: f32,
+    y: f32,
+) -> bool {
+    let tool = some_or_return!(
+        u8::try_from(ui.get_active_tool())
+            .ok()
+            .and_then(crate::input::Tool::from_digit),
+        false
+    );
+    if tool.drag() != crate::input::ToolDrag::AdjustVelocity {
+        return false;
+    }
+    let view = cached_roll_view(ui, port, fallback_view, roll_cache);
+    let index = some_or_return!(velocity_bar_at(ui, &view, x, y), false);
+    let note = &view.notes[index];
+    ui.set_note_drag_ulid(note.id.as_str().into());
+    ui.set_note_drag_preview_velocity(note.velocity_normalized);
+    ui.set_velocity_drag_origin(i32::from(note.velocity));
+    ui.set_velocity_drag_active(true);
+    true
+}
+
+/// 拖动中的**草稿**：把指针 y 换算成界面上的柱高（宿主算，界面只取归一化值）。
+pub(super) fn preview_velocity_drag(ui: &MainWindow, y: f32) {
+    if !ui.get_velocity_drag_active() {
+        return;
+    }
+    let lane_y = some_or_return!(velocity_lane_y(ui, y));
+    let velocity = some_or_return!(
+        crate::bridge::VelocityLaneGeometry::roll_velocity_lane().velocity_at_lane_y(lane_y)
+    );
+    ui.set_note_drag_preview_velocity(
+        f32::from(velocity) / f32::from(yeban_model::music::MIDI_VELOCITY_MAX),
+    );
+}
+
+/// 松手：**至多一次**原子 `Op::ModifyNoteVelocity`（结果与按下时的力度相同 ⇒ 一次都没有）。
+pub(super) fn commit_velocity_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, _x: f32, y: f32) {
+    if !ui.get_velocity_drag_active() {
+        return;
+    }
+    let note = ui.get_note_drag_ulid().to_string();
+    let start_vel = u8::try_from(ui.get_velocity_drag_origin()).unwrap_or(0);
+    let selected = selected_note_ulids(ui);
+    clear_velocity_drag(ui);
+    let lane_y = some_or_return!(velocity_lane_y(ui, y));
+    let new_vel = some_or_return!(
+        crate::bridge::VelocityLaneGeometry::roll_velocity_lane().velocity_at_lane_y(lane_y)
+    );
+    let port = some_or_return!(port);
+    if note.is_empty() {
+        return;
+    }
+    let delta = i16::from(new_vel) - i16::from(start_vel);
+    let Some((ops, resolves)) = port.with_project(|project| {
+        let ops = velocity_drag_ops_for(project, &note, &selected, delta);
+        let resolves = if ops.is_empty() {
+            note.parse::<yeban_model::EntityId>()
+                .ok()
+                .and_then(|id| note_identity_for(project, id))
+        } else {
+            None
+        };
+        (ops, resolves)
+    }) else {
+        return;
+    };
+    if ops.is_empty() {
+        let reason = match resolves {
+            Some((_, _, old_vel)) if old_vel == new_vel => {
+                "力度调整没有生效：力度没有变化，没有可改动的对象"
+            }
+            _ => "力度调整没有生效：没有可改动的对象（音符身份已失效，可能已被删除）",
+        };
+        report_roll_edit_rejected(ui, reason);
+        return;
+    }
+    if port
+        .commit_ops(now_ms(), "velocity: adjust note velocity", ops)
+        .is_err()
+    {
+        report_roll_edit_rejected(ui, "力度调整被拒：模型拒绝了这一次提交（工程未改）");
+        return;
+    }
+    clear_own_rejection_status(ui);
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let scroll = ui.get_roll_scroll_x();
+    reproject_roll(ui, port, width, scroll);
+}
+
+/// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**力度草稿（⛔ 不提交）。
+pub fn cancel_velocity_drag(ui: &MainWindow) -> bool {
+    if !ui.get_velocity_drag_active() {
+        return false;
+    }
+    clear_velocity_drag(ui);
+    true
+}
+
+/// 一次剪刀/橡皮拖拽里被扫到的一颗音符（**屏幕几何 + 工程 tick 跨度**）。
+#[derive(Debug, Clone)]
+pub(super) struct RollSweepHit {
+    pub(super) ulid: String,
+    pub(super) left: f32,
+    pub(super) right: f32,
+    pub(super) start_tick: u64,
+    pub(super) end_tick: u64,
+}
+
+/// 线段与轴对齐矩形是否相交（Liang–Barsky，含边界）。
+pub(super) fn segment_intersects_rect(start: (f32, f32), end: (f32, f32), rect: (f32, f32, f32, f32)) -> bool {
+    let (x0, y0) = start;
+    let (x1, y1) = end;
+    let (min_x, min_y, max_x, max_y) = rect;
+    if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+        return false;
+    }
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let p = [-dx, dx, -dy, dy];
+    let q = [x0 - min_x, max_x - x0, y0 - min_y, max_y - y0];
+    let mut t0 = 0.0_f32;
+    let mut t1 = 1.0_f32;
+    for i in 0..4 {
+        if p[i] == 0.0 {
+            if q[i] < 0.0 {
+                return false;
+            }
+        } else {
+            let r = q[i] / p[i];
+            if p[i] < 0.0 {
+                t0 = t0.max(r);
+            } else {
+                t1 = t1.min(r);
+            }
+            if t0 > t1 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// 拖拽路径（起点→终点）扫到的**当前可见**音符。
+pub(super) fn roll_sweep_hits(
+    ui: &MainWindow,
+    view: &ViewState,
+    start: (f32, f32),
+    end: (f32, f32),
+) -> Vec<RollSweepHit> {
+    let scroll = ui.get_roll_scroll_x();
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let scope = roll_scope(ui, view);
+    let pitch_range = roll_visible_pitch_window(ui);
+    let visible = view.visible_notes_scoped(scroll, width, scope, Some(pitch_range));
+    let mut hits = Vec::new();
+    for index in 0..visible.ulids.len() {
+        let left = visible.positions[index];
+        let right = left + visible.widths[index].max(1.0);
+        let top = visible.ys[index];
+        let bottom = top + NOTE_HEIGHT_PX;
+        if !segment_intersects_rect(start, end, (left, top, right, bottom)) {
+            continue;
+        }
+        let Some(note) = view
+            .notes
+            .iter()
+            .find(|note| note.id == visible.ulids[index])
+        else {
+            continue;
+        };
+        let end_tick = some_or_continue!(note.start_tick.checked_add(note.duration_ticks));
+        hits.push(RollSweepHit {
+            ulid: note.id.clone(),
+            left,
+            right,
+            start_tick: note.start_tick,
+            end_tick,
+        });
+    }
+    hits
+}
+
+/// 剪刀拖拽对一颗被扫到的音符取**切点 tick**。
+///
+/// `snap_ticks` 为调用方传来的当前吸附网格（与单击切分同一
+/// [`roll_snap_ticks_from_ui`] 读点）：吸附开时按当前网格切，吸附关时为 0、
+/// 即原始 tick；边界夹紧步长取 `snap_ticks.max(1)`（吸附关时 1 tick，
+/// 保持扫切既有“边界向内挪一档”规则）。
+pub(super) fn knife_split_tick_for(
+    view: &ViewState,
+    scroll: f32,
+    start: (f32, f32),
+    end: (f32, f32),
+    hit: &RollSweepHit,
+    snap_ticks: u64,
+) -> Option<u64> {
+    let cut_x = if end.0 > hit.left + 0.5 && end.0 < hit.right - 0.5 {
+        end.0
+    } else {
+        let lo = start.0.min(end.0).max(hit.left);
+        let hi = start.0.max(end.0).min(hit.right);
+        if hi <= lo {
+            return None;
+        }
+        (lo + hi) / 2.0
+    };
+    if !cut_x.is_finite() {
+        return None;
+    }
+    let step = snap_ticks.max(1);
+    let mut tick = view.snapped_tick_at(scroll, cut_x, snap_ticks);
+    if tick <= hit.start_tick {
+        tick = hit.start_tick.saturating_add(step);
+    }
+    if tick >= hit.end_tick {
+        tick = hit.end_tick.saturating_sub(step);
+    }
+    (tick > hit.start_tick && tick < hit.end_tick).then_some(tick)
+}
+
+#[cfg(test)]
+mod knife_split_tick_for_tests {
+    use super::{RollSweepHit, ViewState, knife_split_tick_for};
+
+    /// 1 tick / 逻辑像素的投影：横坐标 px 与 tick 一一对应。
+    fn view_one_tick_per_pixel() -> ViewState {
+        ViewState::from_project_with_zoom(&yeban_model::YebanProjectV1::default(), 1)
+            .expect("空工程必须能投影")
+    }
+
+    fn hit(start_tick: u64, end_tick: u64) -> RollSweepHit {
+        RollSweepHit {
+            ulid: "test-note".to_string(),
+            left: start_tick as f32,
+            right: end_tick as f32,
+            start_tick,
+            end_tick,
+        }
+    }
+
+    /// T-FIX-2016262 F8：吸附开 + 非默认网格（1/8 = 480）时扫切粒度等于该网格。
+    #[test]
+    fn snap_on_non_default_grid_sweep_uses_current_grid() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 1920);
+        // x=600：480 网格吸附到 480；固定 240 会给出 720。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (600.0, 0.0), &hit, 480),
+            Some(480)
+        );
+    }
+
+    /// T-FIX-2016262 F8：吸附关时扫切取原始 tick，与单击切分同语义。
+    #[test]
+    fn snap_off_sweep_uses_raw_tick_like_click_split() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 1920);
+        // x=601：不吸附，原始 tick；固定 240 会给出 720。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (601.0, 0.0), &hit, 0),
+            Some(601)
+        );
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (600.0, 0.0), &hit, 0),
+            Some(600)
+        );
+    }
+
+    /// T-FIX-2016262 F8：默认网格（1/16 = 240）时行为不变。
+    #[test]
+    fn default_grid_sweep_behavior_unchanged() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 1920);
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (600.0, 0.0), &hit, 240),
+            Some(720)
+        );
+    }
+
+    /// T-FIX-2016262 F8：吸附开、非默认网格时边界夹紧按当前网格。
+    #[test]
+    fn snap_on_non_default_grid_clamps_by_current_grid() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 960);
+        // x=950：480 网格吸附到 960（≥ end），按当前网格退回 end-480=480；
+        // 固定 240 会给出 end-240=720。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (950.0, 0.0), &hit, 480),
+            Some(480)
+        );
+    }
+
+    /// T-FIX-2016262 F8：吸附关时边界夹紧步长为 1 tick（扫切既有规则的最小步长）。
+    #[test]
+    fn snap_off_boundary_clamps_by_one_tick() {
+        let view = view_one_tick_per_pixel();
+        let hit = hit(0, 960);
+        // x=0.6：原始 tick 0 落在起点，挪入 1 tick；固定 240 会给出 240。
+        assert_eq!(
+            knife_split_tick_for(&view, 0.0, (0.0, 0.0), (0.6, 0.0), &hit, 0),
+            Some(1)
+        );
+    }
+}
+
+/// 剪刀/橡皮擦的**按下接管**：工具门 + 有可投影工程。
+pub(super) fn begin_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f32) -> bool {
+    let port = some_or_return!(port, false);
+    if !port.has_project() {
+        return false;
+    }
+    let tool = some_or_return!(
+        u8::try_from(ui.get_active_tool())
+            .ok()
+            .and_then(crate::input::Tool::from_digit),
+        false
+    );
+    if !matches!(
+        tool.drag(),
+        crate::input::ToolDrag::SliceAcross | crate::input::ToolDrag::EraseSweep
+    ) {
+        return false;
+    }
+    if !port
+        .with_project(|project| crate::bridge::bar_length_ticks(project.time_signature).is_ok())
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    let (x, y) = roll_painted_to_host(ui, x, y);
+    ui.set_note_drag_ulid("".into());
+    ui.set_note_drag_origin_x(x);
+    ui.set_note_drag_origin_y(y);
+    ui.set_note_drag_preview_dx(0.0);
+    ui.set_note_drag_preview_dy(0.0);
+    ui.set_note_drag_active(true);
+    true
+}
+
+/// 清空音符选区（剪刀/橡皮提交后原文身份已不存在；不清会把幽灵 id 留给下一次 Delete）。
+pub(super) fn clear_note_selection(ui: &MainWindow) {
+    ui.set_selected_note_count(0);
+    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(Vec::<
+        SharedString,
+    >::new())));
+    ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<bool>::new(),
+    )));
+}
+
+/// 剪刀/橡皮拖拽松手：**至多一次**批提交。
+pub(super) fn commit_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f32) {
+    if !ui.get_note_drag_active() || !ui.get_note_drag_ulid().is_empty() {
+        return;
+    }
+    let Some(tool) = u8::try_from(ui.get_active_tool())
+        .ok()
+        .and_then(crate::input::Tool::from_digit)
+    else {
+        clear_note_drag(ui);
+        return;
+    };
+    if !matches!(
+        tool.drag(),
+        crate::input::ToolDrag::SliceAcross | crate::input::ToolDrag::EraseSweep
+    ) {
+        return;
+    }
+    let start = (ui.get_note_drag_origin_x(), ui.get_note_drag_origin_y());
+    let end = roll_painted_to_host(ui, x, y);
+    clear_note_drag(ui);
+    let Some(port) = port else {
+        let reason = "剪刀/橡皮拖拽被拒：没有撤销端口，工程未改动";
+        ui.set_roll_edit_status(reason.into());
+        update_toast(ui, reason);
+        return;
+    };
+    let scroll = ui.get_roll_scroll_x();
+    let is_knife = tool.drag() == crate::input::ToolDrag::SliceAcross;
+    let Some(planned) = port.with_project(|project| {
+        let fresh = ok_or_return!(
+            ViewState::from_project(project),
+            Err("剪刀/橡皮拖拽被拒：工程投影失败")
+        );
+        let view = &fresh;
+        let hits = roll_sweep_hits(ui, view, start, end);
+        if hits.is_empty() {
+            return Err(if is_knife {
+                "剪刀拖拽：没有扫到可切分的音符（工程未改动）"
+            } else {
+                "橡皮擦拖拽：没有扫到可删除的音符（工程未改动）"
+            });
+        }
+        let (ops, label, success) = if is_knife {
+            let mut ops = Vec::new();
+            for hit in &hits {
+                let split_tick = some_or_continue!(knife_split_tick_for(
+                    view,
+                    scroll,
+                    start,
+                    end,
+                    hit,
+                    roll_snap_ticks_from_ui(ui)
+                ));
+                ops.extend(split_ops_for(project, &hit.ulid, split_tick));
+            }
+            let label = if ops.len() > 3 {
+                "knife: split notes across drag"
+            } else {
+                "knife: split note across drag"
+            };
+            let success = format!("剪刀：已切分 {} 个音符", ops.len() / 3);
+            (ops, label, success)
+        } else {
+            let ids: Vec<String> = hits.iter().map(|hit| hit.ulid.clone()).collect();
+            let ops = delete_ops_for(project, &ids);
+            let deleted = ops.len();
+            (
+                ops,
+                "eraser: sweep delete notes",
+                format!("橡皮擦：已删除 {deleted} 个音符"),
+            )
+        };
+        Ok((hits, ops, label, success))
+    }) else {
+        let reason = "剪刀/橡皮拖拽被拒：当前没有可编辑工程";
+        ui.set_roll_edit_status(reason.into());
+        update_toast(ui, reason);
+        return;
+    };
+    let (hits, ops, label, success) = match planned {
+        Ok(v) => v,
+        Err(reason) => {
+            ui.set_roll_edit_status(reason.into());
+            update_toast(ui, reason);
+            return;
+        }
+    };
+    if ops.is_empty() {
+        let reason = if is_knife {
+            format!(
+                "剪刀拖拽：扫到 {} 个音符，但没有严格落在音符内部的切点（音符太短或切点压边界，工程未改动）",
+                hits.len()
+            )
+        } else {
+            "橡皮擦拖拽：扫到音符但身份已失效（工程未改动）".to_owned()
+        };
+        ui.set_roll_edit_status(reason.clone().into());
+        update_toast(ui, reason);
+        return;
+    }
+    let op_count = ops.len();
+    if port.commit_ops(now_ms(), label, ops).is_err() {
+        let reason = if is_knife {
+            "剪刀拖拽切分被拒：模型拒绝（前沿工程已变，未重试）"
+        } else {
+            "橡皮擦拖拽删除被拒：模型拒绝（前沿工程已变，未重试）"
+        };
+        ui.set_roll_edit_status(reason.into());
+        update_toast(ui, reason);
+        return;
+    }
+    clear_note_selection(ui);
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    reproject_roll(ui, port, width, scroll);
+    let reason = if is_knife {
+        success
+    } else {
+        format!("橡皮擦：已删除 {op_count} 个音符")
+    };
+    ui.set_roll_edit_status(reason.clone().into());
+    update_toast(ui, reason);
+}
+
+/// `[UI-NOTE-003]` 卷帘拖拽四条回调的接线（本文件是唯一实现，**两条臂共用**）。
+pub(super) fn install_roll_note_drag(
+    ui: &MainWindow,
+    fallback_view: Rc<ViewState>,
+    port: Option<Rc<UndoPort>>,
+    roll_cache: RollViewCache,
+) {
+    let weak = ui.as_weak();
+    ui.on_note_drag_grab({
+        let weak = weak.clone();
+        let view = Rc::clone(&fallback_view);
+        let port = port.clone();
+        let roll_cache = Rc::clone(&roll_cache);
+        move |x, y, lane_top| {
+            let ui = upgrade_ui!(weak, false);
+            ui.set_roll_velocity_lane_top(lane_top);
+            begin_note_drag(&ui, x, y)
+                || begin_velocity_drag(&ui, &view, port.as_ref(), &roll_cache, x, y)
+                || begin_sweep_drag(&ui, port.as_ref(), x, y)
+        }
+    });
+    ui.on_note_drag_move({
+        let weak = weak.clone();
+        let view = Rc::clone(&fallback_view);
+        move |x, y| {
+            let ui = upgrade_ui!(weak);
+            preview_note_drag(&ui, &view, x, y);
+            preview_velocity_drag(&ui, y);
+        }
+    });
+    ui.on_note_drag_release({
+        let weak = weak.clone();
+        let view = Rc::clone(&fallback_view);
+        let port = port.clone();
+        move |x, y| {
+            let ui = upgrade_ui!(weak);
+            commit_sweep_drag(&ui, port.as_ref(), x, y);
+            commit_note_drag(&ui, &view, port.as_ref(), x, y);
+            commit_velocity_drag(&ui, port.as_ref(), x, y);
+        }
+    });
+    on_ui!(ui, on_note_drag_cancel, weak, move || {
+        let ui = upgrade_ui!(weak);
+        cancel_note_drag(&ui);
+        cancel_velocity_drag(&ui);
+    });
+}
+
+/// 剪辑拖动的**目标起点**（纯函数）：像素位移 ⇒ 按给定网格吸附后的起点 tick。
+#[must_use]
+pub fn clip_drag_target_tick_with_grid(
+    start_tick: u64,
+    delta_px: f32,
+    ticks_per_pixel: u64,
+    grid_ticks: u64,
+) -> u64 {
+    let ticks_per_pixel = ticks_per_pixel.max(1);
+    if !delta_px.is_finite() {
+        return start_tick;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let scaled = f64::from(delta_px) * ticks_per_pixel as f64;
+    #[allow(clippy::cast_possible_truncation)]
+    let delta_ticks = scaled.round() as i64;
+    let target = (i128::from(start_tick) + i128::from(delta_ticks)).max(0);
+    let target = u64::try_from(target).unwrap_or(u64::MAX);
+    crate::bridge::snap_tick(target, grid_ticks)
+}
+
+/// 旧入口（固定 1/16 网格）保留给既有判据 / 非 UI 调用方；生产剪辑拖动改走
+#[must_use]
+pub fn clip_drag_target_tick(start_tick: u64, delta_px: f32, ticks_per_pixel: u64) -> u64 {
+    clip_drag_target_tick_with_grid(start_tick, delta_px, ticks_per_pixel, ROLL_SNAP_GRID_TICKS)
+}
+
+/// 编排层当前吸附网格（唯一读点）：关闭吸附 ⇒ `0`（自由拖动）；
+#[must_use]
+pub fn arr_snap_ticks_from_ui(ui: &MainWindow) -> u64 {
+    roll_snap_ticks_for(
+        roll_grid_ticks_for(ui.get_arr_grid_note(), None),
+        ui.get_arr_snap_enabled(),
+    )
+}
+
+/// 剪辑拖动的**预览位移**（纯函数）：吸附后的起点差换算回逻辑像素（界面直接乘 `1px`）。
+#[must_use]
+pub fn clip_drag_preview_dx_px(start_tick: u64, target_tick: u64, ticks_per_pixel: u64) -> f32 {
+    let ticks_per_pixel = ticks_per_pixel.max(1);
+    #[allow(clippy::cast_precision_loss)]
+    let start = start_tick as f64;
+    #[allow(clippy::cast_precision_loss)]
+    let target = target_tick as f64;
+    #[allow(clippy::cast_precision_loss)]
+    let scale = ticks_per_pixel as f64;
+    #[allow(clippy::cast_possible_truncation)]
+    let px = ((target - start) / scale) as f32;
+    px
+}
+
+/// 摆放身份 ⇒ `(track_id, placement_id, 摆放本身)`（**唯一**的身份解析）。
+pub(super) fn clip_placement_for<'p>(
+    project: &'p yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> Option<(EntityId, EntityId, &'p yeban_model::project::ClipPlacement)> {
+    let placement_id = placement_ulid.parse::<EntityId>().ok()?;
+    project.tracks.iter().find_map(|(track_id, track)| {
+        track
+            .clips
+            .get(&placement_id)
+            .map(|placement| (*track_id, placement_id, placement))
+    })
+}
+
+/// 选中片段 → 检查器「片段级」组文案（名字 / 所属轨 / 起始小节 / 长度）。
+#[must_use]
+pub(super) fn region_card_text(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> Option<(String, String)> {
+    let (track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)?;
+    let grid = crate::bridge::TimecodeGrid::from_time_signature(
+        project.time_signature.numerator,
+        project.time_signature.denominator,
+    )?;
+    let track_name = project.tracks.get(&track_id)?.name.trim();
+    if track_name.is_empty() {
+        return None;
+    }
+    let name = project
+        .clip_pool
+        .get(&placement.clip_id)
+        .map(|entry| entry.name.clone())
+        .unwrap_or_default();
+    let start_bar = placement.start_tick / grid.ticks_per_bar() + 1;
+    let len_beats = placement.duration_ticks as f32 / grid.ticks_per_beat() as f32;
+    Some((
+        name,
+        format!("{track_name} · 第 {start_bar} 小节 · {len_beats:.1} 拍"),
+    ))
+}
+
+/// 多选（`region-count > 1`）时的片段卡文案：**只说数量，不冒充归属**。
+#[must_use]
+pub(super) fn region_card_multi_text(count: usize) -> (String, String) {
+    (
+        "多选".to_owned(),
+        format!("已选 {count} 个片段 · 逐条轨名与位置见编曲区"),
+    )
+}
+
+/// 选中音频片段的弹性参数投影（T-FIX-2005297）。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct RegionAudioTransformView {
+    /// 是否是音频片段（MIDI / 找不到 ⇒ false，整块参数入口不出现）。
+    pub(super) available: bool,
+    /// 拉伸比标签（`1.00×`）。
+    pub(super) stretch_label: String,
+    /// 音高标签（`+0 音分`）。
+    pub(super) pitch_label: String,
+}
+
+/// 投影选中片段的 `(stretch_ratio, pitch_shift_cents)`；非音频/失效 ⇒ 不可用。
+pub(super) fn region_audio_transform_view(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> RegionAudioTransformView {
+    let unavailable = RegionAudioTransformView {
+        available: false,
+        stretch_label: String::new(),
+        pitch_label: String::new(),
+    };
+    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, placement_ulid)
+    else {
+        return unavailable;
+    };
+    let entry = some_or_return!(project.clip_pool.get(&placement.clip_id), unavailable);
+    let transform = some_or_return!(entry.content.audio_transform(), unavailable);
+    RegionAudioTransformView {
+        available: true,
+        stretch_label: format!("{:.2}×", transform.stretch_ratio),
+        pitch_label: format!("{:+.0} 音分", transform.pitch_shift_cents),
+    }
+}
+
+/// 片段淡值投影（T-FIX-2002201）：给检查器片段卡一个**显式 fade**读数，
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct RegionFadeView {
+    /// 只有音频片段才有可渲染的淡入淡出（MIDI 上不摆假开关）。
+    pub(super) available: bool,
+    pub(super) fade_in_ticks: Option<u64>,
+    pub(super) fade_out_ticks: Option<u64>,
+    pub(super) hard_overlap: bool,
+    pub(super) hint: String,
+}
+
+/// 纯函数：选中摆放 ⇒ 片段卡 fade 读数与重叠提示。
+#[must_use]
+pub(super) fn region_fade_view(project: &yeban_model::YebanProjectV1, placement_ulid: &str) -> RegionFadeView {
+    let empty = RegionFadeView {
+        available: false,
+        fade_in_ticks: None,
+        fade_out_ticks: None,
+        hard_overlap: false,
+        hint: String::new(),
+    };
+    let Some((track_id, _placement_id, placement)) = clip_placement_for(project, placement_ulid)
+    else {
+        return empty;
+    };
+    let entry = some_or_return!(project.clip_pool.get(&placement.clip_id), empty);
+    if !matches!(
+        entry.content,
+        yeban_model::project::ClipContent::Audio { .. }
+    ) {
+        return empty;
+    }
+    let track = some_or_return!(project.tracks.get(&track_id), empty);
+    let track_has_explicit_fade = track
+        .clips
+        .values()
+        .any(|candidate| candidate.fade_in_ticks.is_some() || candidate.fade_out_ticks.is_some());
+    let selected_end = placement
+        .start_tick
+        .saturating_add(placement.duration_ticks);
+    let overlap = track
+        .clips
+        .values()
+        .filter(|candidate| candidate.id != placement.id && !candidate.muted)
+        .find_map(|candidate| {
+            let candidate_end = candidate
+                .start_tick
+                .saturating_add(candidate.duration_ticks);
+            let start = placement.start_tick.max(candidate.start_tick);
+            let end = selected_end.min(candidate_end);
+            (start < end).then_some((candidate, start, end))
+        });
+    let (hard_overlap, hint) = match overlap {
+        Some((candidate, start, end)) => {
+            let name = project
+                .clip_pool
+                .get(&candidate.clip_id)
+                .map(|other| other.name.clone())
+                .unwrap_or_default();
+            if track_has_explicit_fade {
+                (
+                    false,
+                    format!("与「{name}」重叠 {start}–{end} tick：自动交叉淡化已启用"),
+                )
+            } else {
+                (
+                    true,
+                    format!(
+                        "与「{name}」重叠 {start}–{end} tick：当前为硬叠加（轨道上还没有显式 fade）"
+                    ),
+                )
+            }
+        }
+        None => (false, String::new()),
+    };
+    RegionFadeView {
+        available: true,
+        fade_in_ticks: placement.fade_in_ticks,
+        fade_out_ticks: placement.fade_out_ticks,
+        hard_overlap,
+        hint,
+    }
+}
+
+/// 淡值读数：`None` 显示“无”，`Some(n)` 显示 `n tick`（⛔ 不把 0 当无）。
+#[must_use]
+pub(super) fn region_fade_label(ticks: Option<u64>) -> String {
+    ticks.map_or_else(|| "无".to_owned(), |value| format!("{value} tick"))
+}
+
+/// 片段循环区间的只读投影（T-FIX-2004312）：给检查器一个**真实**的开关与区间读数。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct RegionLoopView {
+    pub(super) available: bool,
+    pub(super) enabled: bool,
+    pub(super) state_label: String,
+    pub(super) start_label: String,
+    pub(super) end_label: String,
+}
+
+/// 纯函数：选中摆放 ⇒ 片段卡循环读数。
+#[must_use]
+pub(super) fn region_loop_view(project: &yeban_model::YebanProjectV1, placement_ulid: &str) -> RegionLoopView {
+    let empty = RegionLoopView {
+        available: false,
+        enabled: false,
+        state_label: String::new(),
+        start_label: String::new(),
+        end_label: String::new(),
+    };
+    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, placement_ulid)
+    else {
+        return empty;
+    };
+    let config = placement.loop_config;
+    let has_range =
+        config.start_tick < config.end_tick && config.end_tick <= placement.duration_ticks;
+    let has_invalid_range = !has_range && (config.start_tick != 0 || config.end_tick != 0);
+    let state_label = if config.enabled {
+        if has_range {
+            format!("开启 · {}–{} tick", config.start_tick, config.end_tick)
+        } else {
+            "开启 · 区间非法".to_owned()
+        }
+    } else if has_range {
+        format!("关闭 · 区间 {}–{} tick", config.start_tick, config.end_tick)
+    } else if has_invalid_range {
+        "关闭 · 区间非法".to_owned()
+    } else {
+        "关闭 · 无区间".to_owned()
+    };
+    RegionLoopView {
+        available: true,
+        enabled: config.enabled,
+        state_label,
+        start_label: format!("{} tick", config.start_tick),
+        end_label: format!("{} tick", config.end_tick),
+    }
+}
+
+/// GUI「循环开/关」⇒ [`ClipLoopEdit`]：只读现有 `enabled`，不猜区间。
+pub(super) fn gui_clip_loop_toggle_edit(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> Result<ClipLoopEdit, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    Ok(if placement.loop_config.enabled {
+        ClipLoopEdit::Off
+    } else {
+        ClipLoopEdit::On
+    })
+}
+
+/// GUI「前一半」⇒ Range(0, duration/2)：4 小节片段在 4/4 下正好两小节。
+pub(super) fn gui_clip_loop_half_edit(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> Result<ClipLoopEdit, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    let end_tick = placement.duration_ticks / 2;
+    if end_tick == 0 {
+        return Err(format!(
+            "片段 `{placement_ulid}` 时值 {} tick 太短，前一半为 0 tick，无法设置循环区间",
+            placement.duration_ticks
+        ));
+    }
+    Ok(ClipLoopEdit::Range {
+        start_tick: 0,
+        end_tick,
+    })
+}
+
+/// GUI 起/终点步进 ⇒ Range：越界（减到 0 以下）显式 Err，⛔ 不 saturating 钳位。
+pub(super) fn gui_clip_loop_step_edit(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+    edge: &str,
+    delta_ticks: i64,
+) -> Result<ClipLoopEdit, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    let config = placement.loop_config;
+    let (side, current) = match edge {
+        "start" => ("起点", config.start_tick),
+        "end" => ("终点", config.end_tick),
+        other => {
+            return Err(format!("循环步进：未知端点 `{other}`（只认 start/end）"));
+        }
+    };
+    let requested = if delta_ticks < 0 {
+        current
+            .checked_sub(delta_ticks.unsigned_abs())
+            .ok_or_else(|| format!("片段 `{placement_ulid}` 的循环{side}不能小于 0 tick"))?
+    } else {
+        current
+            .checked_add(u64::try_from(delta_ticks).unwrap_or(u64::MAX))
+            .ok_or_else(|| format!("片段 `{placement_ulid}` 的循环{side}溢出"))?
+    };
+    let (start_tick, end_tick) = if edge == "start" {
+        (requested, config.end_tick)
+    } else {
+        (config.start_tick, requested)
+    };
+    Ok(ClipLoopEdit::Range {
+        start_tick,
+        end_tick,
+    })
+}
+
+/// GUI 循环编辑的统一提交口：只走 [`clip_loop_ops_for_many`] 这一个 op 构造点。
+pub(super) fn apply_gui_clip_loop_edit(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    placement_ulid: &str,
+    edit: ClipLoopEdit,
+    action: &str,
+) {
+    let Some(ops_res) = port.with_project(|project| {
+        clip_loop_ops_for_many(project, &[placement_ulid.to_owned()], edit)
+    }) else {
+        report_notice(ui, &format!("{action}没有生效：没有打开工程"), true);
+        return;
+    };
+    let ops = match ops_res {
+        Ok(ops) => ops,
+        Err(reason) => {
+            eprintln!("[yeban-app] {action}被拒绝：{reason}");
+            report_notice(ui, &format!("{action}没有生效：{reason}"), true);
+            refresh_undo_window(ui, port, true);
+            return;
+        }
+    };
+    if !ops.is_empty() && port.commit_ops(now_ms(), action, ops).is_err() {
+        report_rejected(ui, action);
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// 检查器片段卡循环区间的宿主接线（T-FIX-2004312）：开关 / 前一半 / 起终步进。
+pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_clip_loop_toggle, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            report_notice(&ui, "循环开关没有生效：没有打开工程", true);
+            return;
+        }
+        if ui.get_region_count() > 1 {
+            report_notice(&ui, "请选择一个片段编辑循环区间", true);
+            return;
+        }
+        let selected = ui.get_selected_clip_ulid().to_string();
+        let Some(edit_res) =
+            port.with_project(|project| gui_clip_loop_toggle_edit(project, selected.as_str()))
+        else {
+            report_notice(&ui, "循环开关没有生效：没有打开工程", true);
+            return;
+        };
+        let edit = match edit_res {
+            Ok(edit) => edit,
+            Err(reason) => {
+                eprintln!("[yeban-app] 循环开关被拒绝：{reason}");
+                report_notice(&ui, &format!("循环开关没有生效：{reason}"), true);
+                return;
+            }
+        };
+        apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "循环开关");
+    });
+    on_ui!(ui, on_clip_loop_half, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
+            return;
+        }
+        if ui.get_region_count() > 1 {
+            report_notice(&ui, "请选择一个片段编辑循环区间", true);
+            return;
+        }
+        let selected = ui.get_selected_clip_ulid().to_string();
+        let Some(edit_res) =
+            port.with_project(|project| gui_clip_loop_half_edit(project, selected.as_str()))
+        else {
+            report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
+            return;
+        };
+        let edit = match edit_res {
+            Ok(edit) => edit,
+            Err(reason) => {
+                eprintln!("[yeban-app] 循环前一半被拒绝：{reason}");
+                report_notice(&ui, &format!("循环前一半没有生效：{reason}"), true);
+                return;
+            }
+        };
+        apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "设置循环前一半");
+    });
+    on_ui!(
+        ui,
+        on_clip_loop_step,
+        weak,
+        port,
+        move |edge: SharedString, delta_ticks: i32| {
+            let ui = upgrade_ui!(weak);
+            if !port.has_project() {
+                report_notice(&ui, "循环步进没有生效：没有打开工程", true);
+                return;
+            }
+            if ui.get_region_count() > 1 {
+                report_notice(&ui, "请选择一个片段编辑循环区间", true);
+                return;
+            }
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let Some(edit_res) = port.with_project(|project| {
+                gui_clip_loop_step_edit(
+                    project,
+                    selected.as_str(),
+                    edge.as_str(),
+                    i64::from(delta_ticks),
+                )
+            }) else {
+                report_notice(&ui, "循环步进没有生效：没有打开工程", true);
+                return;
+            };
+            let edit = match edit_res {
+                Ok(edit) => edit,
+                Err(reason) => {
+                    eprintln!("[yeban-app] 循环步进被拒绝：{reason}");
+                    report_notice(&ui, &format!("循环步进没有生效：{reason}"), true);
+                    return;
+                }
+            };
+            apply_gui_clip_loop_edit(&ui, &port, selected.as_str(), edit, "循环步进");
+        }
+    );
+}
+
+/// 把选中片段投影到检查器「片段级」组（名字 / 起始小节 / 长度）。
+pub(super) fn apply_region_card(
+    ui: &MainWindow,
+    text: Option<(String, String)>,
+    fade: RegionFadeView,
+    loop_view: RegionLoopView,
+    transform_view: RegionAudioTransformView,
+) {
+    let Some((title, detail)) = text else {
+        clear_region_card(ui);
+        return;
+    };
+    ui.set_region_title(title.into());
+    ui.set_region_detail(detail.into());
+    ui.set_region_count(1);
+    ui.set_has_region(true);
+    ui.set_region_fade_available(fade.available);
+    ui.set_region_fade_in_label(region_fade_label(fade.fade_in_ticks).into());
+    ui.set_region_fade_out_label(region_fade_label(fade.fade_out_ticks).into());
+    ui.set_region_hard_overlap(fade.hard_overlap);
+    ui.set_region_overlap_hint(fade.hint.into());
+    ui.set_region_loop_available(loop_view.available);
+    ui.set_region_loop_enabled(loop_view.enabled);
+    ui.set_region_loop_state_label(loop_view.state_label.into());
+    ui.set_region_loop_start_label(loop_view.start_label.into());
+    ui.set_region_loop_end_label(loop_view.end_label.into());
+    ui.set_audio_transform_available(transform_view.available);
+    ui.set_audio_stretch_label(transform_view.stretch_label.into());
+    ui.set_audio_pitch_label(transform_view.pitch_label.into());
+}
+
+pub(super) fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, placement_ulid: &str) {
+    let text = region_card_text(project, placement_ulid);
+    let fade = region_fade_view(project, placement_ulid);
+    let loop_view = region_loop_view(project, placement_ulid);
+    let transform_view = region_audio_transform_view(project, placement_ulid);
+    apply_region_card(ui, text, fade, loop_view, transform_view);
+}
+
+/// 多选时把检查器「片段级」组如实写成「N 个片段」（T-FIX-2004311 判据 2）。
+pub(super) fn fill_region_card_multi(ui: &MainWindow, count: usize) {
+    let (title, detail) = region_card_multi_text(count);
+    ui.set_region_title(title.into());
+    ui.set_region_detail(detail.into());
+    ui.set_region_count(i32::try_from(count).unwrap_or(i32::MAX));
+    ui.set_has_region(true);
+    ui.set_region_fade_available(false);
+    ui.set_region_fade_in_label("".into());
+    ui.set_region_fade_out_label("".into());
+    ui.set_region_hard_overlap(false);
+    ui.set_region_overlap_hint("".into());
+    clear_region_loop_card(ui);
+    ui.set_audio_transform_available(false);
+    ui.set_audio_stretch_label("".into());
+    ui.set_audio_pitch_label("".into());
+}
+
+/// 清空检查器「片段级」组（删片段 / 换工程 / 选中失效时调用）。
+pub(super) fn reset_session_view_state_for_project_switch(ui: &MainWindow) {
+    ui.set_cycle_enabled(false);
+    ui.set_cycle_start_ticks(0);
+    ui.set_cycle_end_ticks(0);
+    ui.set_cycle_range_readout("—".into());
+    ui.set_cycle_range_readout_width(48.0);
+    ui.set_selected_clip_ulid("".into());
+    ui.set_selected_clip_ulids(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+    ui.set_selected_note_count(0);
+    clear_region_card(ui);
+}
+
+pub(super) fn clear_region_card(ui: &MainWindow) {
+    ui.set_has_region(false);
+    ui.set_region_title("".into());
+    ui.set_region_detail("".into());
+    ui.set_region_count(0);
+    ui.set_region_fade_available(false);
+    ui.set_region_fade_in_label("".into());
+    ui.set_region_fade_out_label("".into());
+    ui.set_region_hard_overlap(false);
+    ui.set_region_overlap_hint("".into());
+    clear_region_loop_card(ui);
+    ui.set_audio_transform_available(false);
+    ui.set_audio_stretch_label("".into());
+    ui.set_audio_pitch_label("".into());
+}
+
+pub(super) fn clear_region_loop_card(ui: &MainWindow) {
+    ui.set_region_loop_available(false);
+    ui.set_region_loop_enabled(false);
+    ui.set_region_loop_state_label("".into());
+    ui.set_region_loop_start_label("".into());
+    ui.set_region_loop_end_label("".into());
+}
+
+/// 选中剪辑的身份 ⇒ 待提交的 `Op::RemoveClipPlacement`（剪辑删除的**唯一** op 构造点）。
+#[must_use]
+pub fn clip_delete_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+) -> Vec<yeban_model::ops::Op> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Vec::new();
+    };
+    vec![yeban_model::ops::Op::RemoveClipPlacement {
+        track_id,
+        placement_id,
+        previous_placement: *placement,
+    }]
+}
+
+/// 选中集 ⇒ 待提交的 `Op::RemoveClipPlacement` 批（多选删除的 op 构造点）。
+#[must_use]
+pub fn clip_delete_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_delete_ops_for(project, ulid));
+    }
+    ops
+}
+
+/// 选中集 ⇒ 待提交的 `Op::MoveClipPlacement` 批（多选平移的 op 构造点）。
+#[must_use]
+pub fn clip_move_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    delta_ticks: i64,
+) -> Vec<yeban_model::ops::Op> {
+    let mut targets: Vec<(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        yeban_model::ClipPlacement,
+    )> = Vec::new();
+    let mut earliest = u64::MAX;
+    for ulid in ulids {
+        let Some((track_id, placement_id, placement)) = clip_placement_for(project, ulid) else {
+            continue;
+        };
+        earliest = earliest.min(placement.start_tick);
+        targets.push((track_id, placement_id, *placement));
+    }
+    if targets.is_empty() || delta_ticks == 0 {
+        return Vec::new();
+    }
+    let delta = if delta_ticks < 0 {
+        let floor = i64::try_from(earliest).unwrap_or(i64::MAX);
+        delta_ticks.max(-floor)
+    } else {
+        delta_ticks
+    };
+    if delta == 0 {
+        return Vec::new();
+    }
+    targets
+        .into_iter()
+        .filter_map(|(track_id, placement_id, placement)| {
+            let next = i64::try_from(placement.start_tick)
+                .unwrap_or(i64::MAX)
+                .saturating_add(delta);
+            let new_start_tick = u64::try_from(next).ok()?;
+            (new_start_tick != placement.start_tick).then_some(
+                yeban_model::ops::Op::MoveClipPlacement {
+                    track_id,
+                    placement_id,
+                    old_start_tick: placement.start_tick,
+                    new_start_tick,
+                },
+            )
+        })
+        .collect()
+}
+
+/// ⭐ T-FIX-767：卷帘**作用域**的纯函数展开（与 `roll_scope()` 同源）。
+pub(super) type ScopeNoteGroup<'a> = (
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    &'a std::collections::BTreeMap<yeban_model::EntityId, yeban_model::MidiNote>,
+);
+
+pub(super) fn scope_note_groups<'a>(
+    project: &'a yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+) -> Result<Vec<ScopeNoteGroup<'a>>, &'static str> {
+    if selected_clip_ulid.is_empty() {
+        let mut groups = Vec::new();
+        for (track_id, track) in project.tracks.iter() {
+            for placement in track.clips.values() {
+                if let Some(notes) = project
+                    .clip_pool
+                    .get(&placement.clip_id)
+                    .and_then(|entry| entry.content.notes())
+                {
+                    groups.push((*track_id, placement.clip_id, notes));
+                }
+            }
+        }
+        return Ok(groups);
+    }
+    let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
+        return Err("未选中片段");
+    };
+    let notes = some_or_return!(
+        project
+            .clip_pool
+            .get(&placement.clip_id)
+            .and_then(|entry| entry.content.notes()),
+        Err("选中的片段不是 MIDI 片段")
+    );
+    Ok(vec![(track_id, placement.clip_id, notes)])
+}
+
+/// 选中剪辑的人性化 op（纯函数；判据可直接喂合成工程逐条对账）。
+pub fn humanize_clip_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    seed: u64,
+    time_jitter_ticks: u64,
+    velocity_jitter: u8,
+    selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
+) -> Result<Vec<yeban_model::ops::Op>, &'static str> {
+    let mut ops = Vec::new();
+    for (track_id, clip_id, notes) in scope_note_groups(project, selected_clip_ulid)? {
+        let effective_seed = yeban_model::clip_ops::derive_track_seed(seed, &track_id);
+        for (index, (note_id, note)) in notes.iter().enumerate() {
+            if let Some(ids) = selected_note_ids
+                && !ids.is_empty()
+                && !ids.contains(note_id)
+            {
+                continue;
+            }
+            let (micro, velocity) = yeban_model::clip_ops::humanize_note(
+                note,
+                effective_seed,
+                index,
+                time_jitter_ticks,
+                velocity_jitter,
+            );
+            ops.push(yeban_model::ops::Op::SetNoteExpression {
+                track_id,
+                clip_id,
+                note_id: *note_id,
+                old_probability: note.probability,
+                old_ratchet: note.ratchet,
+                old_micro_timing_ticks: note.micro_timing_ticks,
+                new_probability: note.probability,
+                new_ratchet: note.ratchet,
+                new_micro_timing_ticks: Some(micro),
+            });
+            ops.push(yeban_model::ops::Op::ModifyNoteVelocity {
+                track_id,
+                clip_id,
+                note_id: *note_id,
+                old_vel: note.velocity,
+                new_vel: velocity,
+            });
+        }
+    }
+    Ok(ops)
+}
+
+/// 选中剪辑的量化 op（纯函数；判据可直接喂合成工程逐条对账）。
+pub fn quantize_clip_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    grid_ticks: u64,
+    strength_permille: u16,
+    selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
+) -> Result<Vec<yeban_model::ops::Op>, &'static str> {
+    quantize_clip_ops_for_with_swing(
+        project,
+        selected_clip_ulid,
+        grid_ticks,
+        strength_permille,
+        0,
+        selected_note_ids,
+    )
+}
+
+/// 同 [`quantize_clip_ops_for`]，多一个 `swing_permille`（0..=1000）。
+pub fn quantize_clip_ops_for_with_swing(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    grid_ticks: u64,
+    strength_permille: u16,
+    swing_permille: u16,
+    selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
+) -> Result<Vec<yeban_model::ops::Op>, &'static str> {
+    let mut ops = Vec::new();
+    for (track_id, clip_id, notes) in scope_note_groups(project, selected_clip_ulid)? {
+        for (note_id, note) in notes.iter() {
+            if let Some(ids) = selected_note_ids
+                && !ids.is_empty()
+                && !ids.contains(note_id)
+            {
+                continue;
+            }
+            let snapped = quantize_tick_with_swing(
+                note.start_tick,
+                grid_ticks,
+                strength_permille,
+                swing_permille,
+            );
+            if snapped != note.start_tick {
+                ops.push(yeban_model::ops::Op::SetNoteTiming {
+                    track_id,
+                    clip_id,
+                    note_id: *note_id,
+                    old_start_tick: note.start_tick,
+                    old_duration_ticks: note.duration_ticks,
+                    new_start_tick: snapped,
+                    new_duration_ticks: note.duration_ticks,
+                });
+            }
+            let scaled = yeban_model::clip_ops::quantize_micro_timing(
+                note.micro_timing_ticks,
+                strength_permille,
+            );
+            if scaled != note.micro_timing_ticks {
+                ops.push(yeban_model::ops::Op::SetNoteExpression {
+                    track_id,
+                    clip_id,
+                    note_id: *note_id,
+                    old_probability: note.probability,
+                    old_ratchet: note.ratchet,
+                    old_micro_timing_ticks: note.micro_timing_ticks,
+                    new_probability: note.probability,
+                    new_ratchet: note.ratchet,
+                    new_micro_timing_ticks: scaled,
+                });
+            }
+        }
+    }
+    Ok(ops)
+}
+
+/// 选中剪辑的「清除微时值」op（纯函数；判据可直接喂合成工程逐条对账）。
+pub fn clear_micro_timing_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    selected_note_ids: Option<&std::collections::BTreeSet<yeban_model::EntityId>>,
+) -> Result<Vec<yeban_model::ops::Op>, &'static str> {
+    let Some((track_id, _, placement)) = clip_placement_for(project, selected_clip_ulid) else {
+        return Err("未选中片段");
+    };
+    let notes = some_or_return!(
+        project
+            .clip_pool
+            .get(&placement.clip_id)
+            .and_then(|entry| entry.content.notes()),
+        Err("选中的片段不是 MIDI 片段")
+    );
+    let mut ops = Vec::new();
+    for (note_id, note) in notes.iter() {
+        if let Some(ids) = selected_note_ids
+            && !ids.is_empty()
+            && !ids.contains(note_id)
+        {
+            continue;
+        }
+        if note.micro_timing_ticks.is_some() {
+            ops.push(yeban_model::ops::Op::SetNoteExpression {
+                track_id,
+                clip_id: placement.clip_id,
+                note_id: *note_id,
+                old_probability: note.probability,
+                old_ratchet: note.ratchet,
+                old_micro_timing_ticks: note.micro_timing_ticks,
+                new_probability: note.probability,
+                new_ratchet: note.ratchet,
+                new_micro_timing_ticks: None,
+            });
+        }
+    }
+    Ok(ops)
+}
+
+/// 带摇摆的量化落点（纯函数）。
+#[must_use]
+pub fn quantize_tick_with_swing(
+    start: u64,
+    grid_ticks: u64,
+    strength_permille: u16,
+    swing_permille: u16,
+) -> u64 {
+    if swing_permille == 0 || grid_ticks <= 1 {
+        return yeban_model::clip_ops::quantize_tick(start, grid_ticks, strength_permille);
+    }
+    let swing = u64::from(swing_permille.min(1000));
+    let delay = grid_ticks.saturating_mul(swing) / 2000;
+    let floor_index = start / grid_ticks;
+    let line = |index: u64| {
+        let base = index.saturating_mul(grid_ticks);
+        if index % 2 == 1 {
+            base.saturating_add(delay)
+        } else {
+            base
+        }
+    };
+    let lower = line(floor_index);
+    let upper = line(floor_index.saturating_add(1));
+    let d_lower = i128::from(start) - i128::from(lower);
+    let d_upper = i128::from(upper) - i128::from(start);
+    let snapped = if d_upper <= d_lower { upper } else { lower };
+    let distance = i128::from(snapped) - i128::from(start);
+    let scaled = i128::from(start) + distance * i128::from(strength_permille) / 1000;
+    scaled.max(0) as u64
+}
+
+/// 剪辑删除的结果分类：区分「根本没有选中剪辑」与「选了但陈旧 / 被模型拒绝」，
+pub(super) enum ClipDeleteOutcome {
+    NotApplicable,
+    Stale,
+    Refused,
+    Deleted,
+}
+
+/// `Delete` / `Backspace` 落到**编曲视图选中的剪辑**上（`D-UI-15`）：一次原子提交、一步撤销。
+pub(super) fn delete_selected_clip_placement(ui: &MainWindow, port: &Rc<UndoPort>) -> ClipDeleteOutcome {
+    if !ui.get_arrangement_view() {
+        return ClipDeleteOutcome::NotApplicable;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return ClipDeleteOutcome::NotApplicable;
+    }
+    let ops = some_or_return!(
+        port.with_project(|project| clip_delete_ops_for_many(project, &selected)),
+        ClipDeleteOutcome::NotApplicable
+    );
+    if ops.is_empty() {
+        report_notice(
+            ui,
+            "删除片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
+            true,
+        );
+        return ClipDeleteOutcome::Stale;
+    }
+    let deleted = ops.len();
+    if port.commit_ops(now_ms(), "delete clip", ops).is_err() {
+        report_rejected(ui, "删除片段");
+        return ClipDeleteOutcome::Refused;
+    }
+    cancel_clip_drag(ui);
+    cancel_clip_trim(ui);
+    cancel_clip_fade_drag(ui);
+    apply_clip_selection(ui, &[], "");
+    clear_region_card(ui);
+    refresh_undo_window(ui, port, true);
+    report_notice(ui, &format!("已删除 {deleted} 个片段"), false);
+    ClipDeleteOutcome::Deleted
+}
+
+/// 选中剪辑的身份 ⇒ 待提交的复制 op 对（`AddClip` + `AddClipPlacement`）+ 新摆放身份
+#[must_use]
+pub fn duplicate_clip_placement_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+) -> Option<(Vec<yeban_model::ops::Op>, String)> {
+    let (track_id, _placement_id, placement) = clip_placement_for(project, selected_clip_ulid)?;
+    let clip_entry = project.clip_pool.get(&placement.clip_id)?;
+    let new_clip_id = yeban_model::EntityId::new();
+    let new_content = match &clip_entry.content {
+        yeban_model::project::ClipContent::Midi { notes } => {
+            let mut new_notes = std::collections::BTreeMap::new();
+            for note in notes.values() {
+                let mut note_copy = note.clone();
+                note_copy.id = yeban_model::EntityId::new();
+                new_notes.insert(note_copy.id, note_copy);
+            }
+            yeban_model::project::ClipContent::Midi { notes: new_notes }
+        }
+        yeban_model::project::ClipContent::Audio {
+            asset,
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+            reverse,
+            pan,
+            send_db,
+        } => yeban_model::project::ClipContent::Audio {
+            asset: asset.clone(),
+            gain_db: *gain_db,
+            stretch_ratio: *stretch_ratio,
+            pitch_shift_cents: *pitch_shift_cents,
+            reverse: *reverse,
+            pan: *pan,
+            send_db: *send_db,
+        },
+    };
+    let new_clip_entry = yeban_model::project::ClipPoolEntry {
+        id: new_clip_id,
+        name: format!("{} (Copy)", clip_entry.name),
+        content: new_content,
+    };
+    let new_placement = yeban_model::project::ClipPlacement {
+        id: yeban_model::EntityId::new(),
+        clip_id: new_clip_id,
+        start_tick: placement
+            .start_tick
+            .saturating_add(placement.duration_ticks),
+        duration_ticks: placement.duration_ticks,
+        loop_config: placement.loop_config,
+        muted: placement.muted,
+        offset_samples: placement.offset_samples,
+        fade_in_ticks: placement.fade_in_ticks,
+        fade_out_ticks: placement.fade_out_ticks,
+        source_start_samples: placement.source_start_samples,
+    };
+    let new_id = new_placement.id.to_string();
+    let ops = vec![
+        yeban_model::ops::Op::AddClip {
+            clip: new_clip_entry,
+        },
+        yeban_model::ops::Op::AddClipPlacement {
+            track_id,
+            placement: new_placement,
+        },
+    ];
+    Some((ops, new_id))
+}
+
+/// 合并同一轨道上**首尾相接**的若干 MIDI 摆放为一条（T-FIX-2003634）。
+#[must_use]
+pub fn merge_clip_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulids: &[String],
+) -> Option<(Vec<yeban_model::ops::Op>, String)> {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let mut selected = Vec::new();
+    let mut seen = BTreeSet::new();
+    for ulid in selected_clip_ulids {
+        if !seen.insert(ulid.clone()) {
+            continue;
+        }
+        let (track_id, placement_id, placement) = clip_placement_for(project, ulid)?;
+        selected.push((track_id, placement_id, *placement));
+    }
+    if selected.len() < 2 {
+        return None;
+    }
+    let track_id = selected[0].0;
+    if selected.iter().any(|(track, _, _)| *track != track_id) {
+        return None;
+    }
+    selected.sort_by(|a, b| {
+        a.2.start_tick
+            .cmp(&b.2.start_tick)
+            .then_with(|| a.1.cmp(&b.1))
+    });
+
+    let merged_start = selected[0].2.start_tick;
+    let mut cursor = merged_start;
+    let mut merged_notes = BTreeMap::new();
+    let mut merged_name = String::new();
+    for (index, (_, _, placement)) in selected.iter().enumerate() {
+        placement.validate().ok()?;
+        if placement.start_tick != cursor
+            || placement.loop_config.enabled
+            || placement.muted
+            || placement.offset_samples.is_some()
+            || placement.fade_in_ticks.is_some()
+            || placement.fade_out_ticks.is_some()
+            || placement.source_start_samples.is_some()
+        {
+            return None;
+        }
+        let entry = project.clip_pool.get(&placement.clip_id)?;
+        let yeban_model::project::ClipContent::Midi { notes } = &entry.content else {
+            return None;
+        };
+        if index == 0 {
+            merged_name.clone_from(&entry.name);
+        }
+        for note in notes.values() {
+            let absolute = placement.start_tick.checked_add(note.start_tick)?;
+            let mut moved = note.clone();
+            moved.id = yeban_model::EntityId::new();
+            moved.start_tick = absolute.checked_sub(merged_start)?;
+            merged_notes.insert(moved.id, moved);
+        }
+        cursor = placement.start_tick.checked_add(placement.duration_ticks)?;
+    }
+    let merged_duration = cursor.checked_sub(merged_start)?;
+    let new_clip_id = yeban_model::EntityId::new();
+    let new_clip = yeban_model::project::ClipPoolEntry {
+        id: new_clip_id,
+        name: format!("{merged_name} (Merged)"),
+        content: yeban_model::project::ClipContent::Midi {
+            notes: merged_notes,
+        },
+    };
+    let new_placement = yeban_model::project::ClipPlacement {
+        id: yeban_model::EntityId::new(),
+        clip_id: new_clip_id,
+        start_tick: merged_start,
+        duration_ticks: merged_duration,
+        loop_config: yeban_model::project::LoopConfig::default(),
+        muted: false,
+        offset_samples: None,
+        fade_in_ticks: None,
+        fade_out_ticks: None,
+        source_start_samples: None,
+    };
+    let new_id = new_placement.id.to_string();
+    let old_placements = selected
+        .iter()
+        .map(|(_, _, placement)| *placement)
+        .collect();
+    let ops = vec![yeban_model::ops::Op::MergeClipPlacements {
+        track_id,
+        old_placements,
+        new_placement,
+        new_clip,
+    }];
+    Some((ops, new_id))
+}
+
+/// `Cmd/Ctrl+D` 落到编曲视图选中的剪辑上：原位向后复制一份相同的摆放（Logic Pro 对齐）。
+pub(super) fn duplicate_selected_clip_placement(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return false;
+    }
+    let (ops, new_ids) = some_or_return!(
+        port.with_project(|project| {
+            let mut ops = Vec::new();
+            let mut new_ids = Vec::new();
+            for ulid in &selected {
+                if let Some((mut one, new_id)) = duplicate_clip_placement_ops_for(project, ulid) {
+                    ops.append(&mut one);
+                    new_ids.push(new_id);
+                }
+            }
+            (ops, new_ids)
+        }),
+        false
+    );
+    if ops.is_empty() {
+        report_notice(
+            ui,
+            "复制片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
+            true,
+        );
+        return false;
+    }
+    if port
+        .commit_ops(now_ms(), "duplicate clip placement", ops)
+        .is_err()
+    {
+        report_rejected(ui, "复制片段");
+        return false;
+    }
+    let primary = new_ids.first().cloned().unwrap_or_default();
+    apply_clip_selection(ui, &new_ids, &primary);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 菜单「合并相邻片段」的提交臂：一次 `commit_ops`、一步撤销，选区迁到合并件。
+pub(super) fn merge_selected_clip_placements(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let selected = selected_clip_ulids_or_primary(ui);
+    let Some((ops, new_id)) = port
+        .with_project(|project| merge_clip_ops_for(project, &selected))
+        .flatten()
+    else {
+        report_rejected(ui, "合并片段");
+        return false;
+    };
+    if port
+        .commit_ops(now_ms(), "merge clip placements", ops)
+        .is_err()
+    {
+        report_rejected(ui, "合并片段");
+        return false;
+    }
+    apply_clip_selection(ui, std::slice::from_ref(&new_id), &new_id);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+thread_local! {
+    /// ⭐ T-FIX-521：用户点击主控电平条 ⇒ **请求清过载锁存**（下一跳 [`pump_meters`] 执行）。
+    pub(super) static METER_OVER_CLEAR_REQUESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
+    /// 进程内片段剪贴板：**一组** `ClipPoolEntry`（含音符）＋ 来源摆放
+    pub(super) static CLIP_CLIPBOARD: std::cell::RefCell<
+        Option<Vec<(
+            yeban_model::project::ClipPoolEntry,
+            yeban_model::project::ClipPlacement,
+        )>>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
+    /// 进程内**音符**剪贴板：一组完整 `MidiNote`（含 `pitch` / `velocity` /
+    pub(super) static NOTE_CLIPBOARD: std::cell::RefCell<Option<Vec<yeban_model::MidiNote>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
+    /// 进程内**自动化**剪贴板：选中轨全部泳道的点集（T-FIX-2016159）。
+    /// 与音符/片段剪贴板互斥：复制任一类即清空其余两类（见 `paste_route`）。
+    pub(super) static AUTOMATION_CLIPBOARD: std::cell::RefCell<
+        Option<yeban_model::automation_clipboard::AutomationClipboard>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
+    /// 剪辑拖动的**组快照**：按下时那一刻选区集里每条摆放的（音轨，摆放身份，起点 tick）。
+    pub(super) static CLIP_DRAG_GROUP: std::cell::RefCell<
+        Vec<(
+            yeban_model::EntityId,
+            yeban_model::EntityId,
+            u64,
+        )>,
+    > = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 分轨导出目录：**用户可预期、且不会被系统清理**的固定位置。
+pub fn stems_output_dir() -> std::path::PathBuf {
+    if let Ok(profile) = std::env::var("USERPROFILE")
+        && !profile.trim().is_empty()
+    {
+        return std::path::Path::new(&profile)
+            .join("Documents")
+            .join("Yeban")
+            .join("stems");
+    }
+    std::env::temp_dir().join("yeban-stems")
+}
+
+/// 分轨导出要传给后端的 `project_path`（T-FIX-422，相对 SFZ 的解析根＋护栏基准）。
+#[must_use]
+pub fn stems_project_path(engine: &EngineHost) -> std::path::PathBuf {
+    engine
+        .project_path()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| {
+            std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+        })
+}
+
+/// 剪贴板三键的**用户可见回执**（键盘与菜单共用一条，⛔ 不再静默）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ClipboardVerb {
+    /// `Ctrl+C` / 菜单「复制片段」。
+    Copy,
+    /// `Ctrl+V` / 菜单「粘贴片段」。
+    Paste,
+    /// `Ctrl+X` / 菜单「剪切片段」。
+    Cut,
+}
+
+/// 写一条剪贴板回执。`ok == false` 时给出**可执行**的下一步，而不是只说失败。
+pub fn report_clipboard(ui: &MainWindow, verb: ClipboardVerb, ok: bool) {
+    let (verb_word, hint) = match verb {
+        ClipboardVerb::Copy => ("复制", "先选中一个片段再按 Ctrl+C"),
+        ClipboardVerb::Paste => ("粘贴", "先在编曲区选中目标轨、把播放头挪到落点"),
+        ClipboardVerb::Cut => ("剪切", "先选中一个片段再按 Ctrl+X"),
+    };
+    let text = if ok {
+        format!("[剪贴板] 已{verb_word}片段")
+    } else {
+        format!("[剪贴板] {verb_word}未生效：{hint}")
+    };
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.clone().into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+    let applied = ui.get_toast_message();
+    if applied.as_str() == text {
+        eprintln!("[yeban-app] toast 现值 = {applied}（写入生效）");
+    } else {
+        eprintln!("[yeban-app] toast 现值 = {applied}（⚠ 与期望 {text:?} 不一致）");
+    }
+}
+
+/// 把选中片段复制到进程内剪贴板。返回 `false` = 没选中 / 读不到（不写入）。
+pub fn clipboard_copy_selected(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> bool {
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return false;
+    }
+    let mut copied = Vec::new();
+    for ulid in &selected {
+        let Some((_, _, placement)) = clip_placement_for(project, ulid) else {
+            continue;
+        };
+        let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+        copied.push((entry.clone(), *placement));
+    }
+    if copied.is_empty() {
+        return false;
+    }
+    CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(copied));
+    NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_clip(true);
+    ui.set_clipboard_has_notes(false);
+    ui.set_clipboard_has_automation(false);
+    true
+}
+
+/// 粘贴到**当前选中轨**的播放头位置（**一步**撤销）。返回 `false` = 无剪贴板/无目标轨。
+pub fn clipboard_paste(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    let mut entries = some_or_return!(CLIP_CLIPBOARD.with(|cell| cell.borrow().clone()), false);
+    if entries.is_empty() {
+        return false;
+    }
+    let track_id = some_or_return!(
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok()),
+        false
+    );
+    if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
+        return false;
+    }
+    entries.sort_by_key(|(_, placement)| placement.start_tick);
+    let first_start = entries
+        .first()
+        .map(|(_, placement)| placement.start_tick)
+        .unwrap_or(0);
+    let playhead = playhead_tick(ui);
+    let mut ops = Vec::new();
+    let mut new_ids = Vec::new();
+    for (entry, base) in &entries {
+        let start_tick = playhead.saturating_add(base.start_tick.saturating_sub(first_start));
+        let (mut entry_ops, placement_id) =
+            clipboard_paste_ops_for_entry(entry, base, track_id, start_tick);
+        new_ids.push(placement_id.to_string());
+        ops.append(&mut entry_ops);
+    }
+    if ops.is_empty() {
+        return false;
+    }
+    if port.commit_ops(now_ms(), "paste clip", ops).is_err() {
+        return false;
+    }
+    let primary = new_ids.first().cloned().unwrap_or_default();
+    apply_clip_selection(ui, &new_ids, &primary);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 菜单/快捷键共用的**派发**：按当前卷帘选区决定音符或片段（T-FIX-972）。
+pub fn clipboard_copy_from_context(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> bool {
+    if selected_note_ids_for_ops(ui).is_some() {
+        let count = clipboard_copy_notes(ui, project);
+        report_note_clipboard(ui, NoteClipboardVerb::Copy, count);
+        return count > 0;
+    }
+    if clipboard_copy_selected(ui, project) {
+        report_clipboard(ui, ClipboardVerb::Copy, true);
+        return true;
+    }
+    // 无音符/片段选区时回落自动化：复制选中轨的全部泳道点集（T-FIX-2016159）。
+    // 选中轨无自动化点时 `clipboard_copy_automation` 返回 0，仍走片段失败回执。
+    if clipboard_copy_automation(ui, project) > 0 {
+        return true;
+    }
+    report_clipboard(ui, ClipboardVerb::Copy, false);
+    false
+}
+
+/// 粘贴走音符分支、自动化分支还是片段分支（T-FIX-2015984，ISS-MXFM3IFC-B0727C；
+/// 自动化分支由 T-FIX-2016159 追加）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PasteRoute {
+    /// 粘贴音符剪贴板里的音符。
+    Notes,
+    /// 粘贴自动化剪贴板里的曲线点集。
+    Automation,
+    /// 粘贴片段剪贴板里的片段。
+    Clip,
+}
+
+/// 粘贴分支的**唯一判据**（纯函数，T-FIX-2015984）：音符分支只有在其剪贴板
+/// 非空时才能粘出东西；旧口径仅凭“卷帘里有音符选区”就进音符分支，剪贴板
+/// 为空时会直接失败返回、永远够不着片段粘贴——Ctrl+V 在片段已复制时仍无
+/// 效果。选区不参与本判据：无选区但音符剪贴板非空时仍走音符分支（既有行
+/// 为），有选区但音符剪贴板为空时一律回落片段分支。
+/// T-FIX-2016159 追加自动化分支：三类剪贴板互斥（复制任一类清空其余两类），
+/// 但判据仍按音符 > 自动化 > 片段的固定优先级分流——双非空（理论上不应
+/// 出现）时保持旧行为（音符优先），自动化非空时进自动化分支。
+#[must_use]
+pub fn paste_route(
+    note_clipboard_non_empty: bool,
+    automation_clipboard_non_empty: bool,
+) -> PasteRoute {
+    if note_clipboard_non_empty {
+        PasteRoute::Notes
+    } else if automation_clipboard_non_empty {
+        PasteRoute::Automation
+    } else {
+        PasteRoute::Clip
+    }
+}
+
+#[cfg(test)]
+mod paste_route_tests {
+    use super::{PasteRoute, paste_route};
+
+    #[test]
+    fn empty_note_clipboard_always_falls_back_to_clip_paste() {
+        // ISS-MXFM3IFC-B0727C：仅有音符选区、音符剪贴板为空时，Ctrl+V 不得
+        // 直接失败，必须回落片段粘贴。
+        assert_eq!(paste_route(false, false), PasteRoute::Clip);
+    }
+
+    #[test]
+    fn non_empty_note_clipboard_takes_note_branch() {
+        assert_eq!(paste_route(true, false), PasteRoute::Notes);
+    }
+
+    #[test]
+    fn non_empty_automation_clipboard_takes_automation_branch() {
+        // T-FIX-2016159：音符剪贴板为空、自动化剪贴板非空时走自动化分支。
+        assert_eq!(paste_route(false, true), PasteRoute::Automation);
+    }
+
+    #[test]
+    fn note_branch_wins_when_both_clipboards_non_empty() {
+        // 三类剪贴板互斥，双非空理论上不应出现；一旦出现保持旧行为（音符优先）。
+        assert_eq!(paste_route(true, true), PasteRoute::Notes);
+    }
+}
+
+/// 菜单/快捷键共用的粘贴派发：音符剪贴板非空 ⇒ 音符；自动化剪贴板非空 ⇒
+/// 自动化；否则片段（T-FIX-2015984：仅有音符选区、音符剪贴板为空时回落片段，
+/// 不再直接失败；T-FIX-2016159 追加自动化分支）。
+pub fn clipboard_paste_from_context(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    match paste_route(
+        note_clipboard_has_content(),
+        automation_clipboard_has_content(),
+    ) {
+        PasteRoute::Notes => {
+            let count = clipboard_paste_notes(ui, port, project);
+            if count > 0 {
+                report_note_clipboard(ui, NoteClipboardVerb::Paste, count);
+            } else {
+                report_note_paste_failure(ui, note_paste_failure_reason(project, ui));
+            }
+            count > 0
+        }
+        PasteRoute::Automation => clipboard_paste_automation(ui, port, project) > 0,
+        PasteRoute::Clip => {
+            let ok = clipboard_paste(ui, port, project);
+            report_clipboard(ui, ClipboardVerb::Paste, ok);
+            ok
+        }
+    }
+}
+
+/// 菜单/快捷键共用的剪切派发：与复制同一选区口径（音符优先，空选回落片段）。
+pub fn clipboard_cut_from_context(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    if selected_note_ids_for_ops(ui).is_some() {
+        let count = clipboard_cut_notes(ui, port, project);
+        report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
+        return count > 0;
+    }
+    let ok = clipboard_cut(ui, port, project);
+    report_clipboard(ui, ClipboardVerb::Cut, ok);
+    ok
+}
+
+/// 粘贴的一条摆放 ⇒ 待提交的 `AddClip` ＋ `AddClipPlacement`（纯函数，有判据）。
+#[must_use]
+pub fn clipboard_paste_ops_for_entry(
+    entry: &yeban_model::project::ClipPoolEntry,
+    base: &yeban_model::project::ClipPlacement,
+    track_id: yeban_model::EntityId,
+    start_tick: u64,
+) -> (Vec<yeban_model::ops::Op>, yeban_model::EntityId) {
+    let new_clip_id = yeban_model::EntityId::new();
+    let content = match &entry.content {
+        yeban_model::project::ClipContent::Midi { notes } => {
+            let mut fresh = std::collections::BTreeMap::new();
+            for note in notes.values() {
+                let mut copy = note.clone();
+                copy.id = yeban_model::EntityId::new();
+                fresh.insert(copy.id, copy);
+            }
+            yeban_model::project::ClipContent::Midi { notes: fresh }
+        }
+        yeban_model::project::ClipContent::Audio {
+            asset,
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+            reverse,
+            pan,
+            send_db,
+        } => yeban_model::project::ClipContent::Audio {
+            asset: asset.clone(),
+            gain_db: *gain_db,
+            stretch_ratio: *stretch_ratio,
+            pitch_shift_cents: *pitch_shift_cents,
+            reverse: *reverse,
+            pan: *pan,
+            send_db: *send_db,
+        },
+    };
+    let new_entry = yeban_model::project::ClipPoolEntry {
+        id: new_clip_id,
+        name: entry.name.clone(),
+        content,
+    };
+    let placement = yeban_model::project::ClipPlacement {
+        id: yeban_model::EntityId::new(),
+        clip_id: new_clip_id,
+        start_tick,
+        duration_ticks: base.duration_ticks,
+        loop_config: base.loop_config,
+        muted: false,
+        offset_samples: base.offset_samples,
+        fade_in_ticks: base.fade_in_ticks,
+        fade_out_ticks: base.fade_out_ticks,
+        source_start_samples: base.source_start_samples,
+    };
+    let placement_id = placement.id;
+    (
+        vec![
+            yeban_model::ops::Op::AddClip { clip: new_entry },
+            yeban_model::ops::Op::AddClipPlacement {
+                track_id,
+                placement,
+            },
+        ],
+        placement_id,
+    )
+}
+
+/// 剪切 = 复制 + 删除（**一次**撤销同时回滚两者）。
+pub fn clipboard_cut(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    if !clipboard_copy_selected(ui, project) {
+        return false;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    let ops = clip_delete_ops_for_many(project, &selected);
+    if ops.is_empty() {
+        return false;
+    }
+    if port.commit_ops(now_ms(), "cut clip", ops).is_err() {
+        return false;
+    }
+    apply_clip_selection(ui, &[], "");
+    clear_region_card(ui);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 把**卷帘音符选区**解析成完整音符副本（复制 / 剪切共用）。
+#[must_use]
+pub fn note_clipboard_notes_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+) -> Vec<yeban_model::MidiNote> {
+    use std::collections::BTreeSet;
+    let targets: BTreeSet<yeban_model::EntityId> = selected_ulids
+        .iter()
+        .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let mut notes = Vec::new();
+    let mut seen: BTreeSet<yeban_model::EntityId> = BTreeSet::new();
+    for entry in project.clip_pool.values() {
+        let clip_notes = some_or_continue!(entry.content.notes());
+        for (note_id, note) in clip_notes {
+            if targets.contains(note_id) && seen.insert(*note_id) {
+                notes.push(note.clone());
+            }
+        }
+    }
+    notes
+}
+
+/// 剪切载荷 = 完整音符副本 ＋ 待提交的 `DeleteNote` 批。
+#[must_use]
+pub fn note_cut_payload_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_ulids: &[String],
+) -> (Vec<yeban_model::MidiNote>, Vec<yeban_model::ops::Op>) {
+    let notes = note_clipboard_notes_for(project, selected_ulids);
+    if notes.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    (notes, delete_ops_for(project, selected_ulids))
+}
+
+/// 音符粘贴：把剪贴板里的音符整组落到**目标 MIDI 片段**的播放头处（纯函数，有判据）。
+pub fn note_paste_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    clipboard: &[yeban_model::MidiNote],
+    target_clip_ulid: &str,
+    playhead_tick: u64,
+) -> (Vec<yeban_model::ops::Op>, Vec<yeban_model::EntityId>) {
+    if clipboard.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let Some((track_id, _, placement)) = clip_placement_for(project, target_clip_ulid) else {
+        return (Vec::new(), Vec::new());
+    };
+    let entry = some_or_return!(
+        project.clip_pool.get(&placement.clip_id),
+        (Vec::new(), Vec::new())
+    );
+    if !matches!(
+        &entry.content,
+        yeban_model::project::ClipContent::Midi { .. }
+    ) {
+        return (Vec::new(), Vec::new());
+    }
+    let clip_start = placement.start_tick;
+    let clip_end = clip_start.saturating_add(placement.duration_ticks);
+    if playhead_tick < clip_start || playhead_tick >= clip_end {
+        return (Vec::new(), Vec::new());
+    }
+    let base_local = playhead_tick.saturating_sub(clip_start);
+    let anchor = clipboard
+        .iter()
+        .map(|note| note.start_tick)
+        .min()
+        .unwrap_or(0);
+    let mut ops = Vec::with_capacity(clipboard.len());
+    let mut ids = Vec::with_capacity(clipboard.len());
+    for note in clipboard {
+        let mut copy = note.clone();
+        copy.id = yeban_model::EntityId::new();
+        copy.start_tick = base_local.saturating_add(note.start_tick.saturating_sub(anchor));
+        ids.push(copy.id);
+        ops.push(yeban_model::ops::Op::AddNote {
+            track_id,
+            clip_id: placement.clip_id,
+            note: copy,
+        });
+    }
+    (ops, ids)
+}
+
+/// [`NoteClipboardVerb`] 的**唯一**用户可见出口（键盘 / 菜单共用，⛔ 不静默）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum NoteClipboardVerb {
+    /// `Cmd/Ctrl+C` 且卷帘有音符选区。
+    Copy,
+    /// `Cmd/Ctrl+V` 且音符剪贴板非空。
+    Paste,
+    /// `Cmd/Ctrl+X` 且卷帘有音符选区。
+    Cut,
+}
+
+/// 写一条**音符**剪贴板回执：成功带数量，失败给可执行的下一步。
+pub fn report_note_clipboard(ui: &MainWindow, verb: NoteClipboardVerb, count: usize) {
+    ui.set_toast_action_visible(false);
+    ui.set_toast_action_label("".into());
+    let (verb_word, hint) = match verb {
+        NoteClipboardVerb::Copy => ("复制", "先在卷帘里选中音符再按 Ctrl+C"),
+        NoteClipboardVerb::Paste => (
+            "粘贴",
+            "播放头不在选中的 MIDI 片段内，先在片段内定位播放头后重试",
+        ),
+        NoteClipboardVerb::Cut => ("剪切", "先在卷帘里选中音符再按 Ctrl+X"),
+    };
+    let text = if count == 0 {
+        format!("[剪贴板] {verb_word}音符未生效：{hint}")
+    } else {
+        format!("[剪贴板] 已{verb_word} {count} 个音符")
+    };
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// ⭐ T-FIX-970：音符粘贴失败的可诊断原因（⛔ 不再把两件事合并成一句）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NotePasteFailure {
+    /// 没有选中可粘贴的 MIDI 片段。
+    NoTargetClip,
+    /// 播放头不在选中片段的 `[start, end)` 内 —— 给一键定位入口。
+    PlayheadOutsideClip,
+    /// 剪贴板与目标都合法但模型拒绝 —— ⛔ 不误报成"剪贴板为空"。
+    Rejected,
+}
+
+/// 失败原因 → 面向用户的提示（纯函数，判据钉两分支文案不同且可诊断）。
+#[must_use]
+pub fn note_paste_failure_text(reason: NotePasteFailure) -> &'static str {
+    match reason {
+        NotePasteFailure::NoTargetClip => "未选中 MIDI 片段：先在卷帘里选中一个 MIDI 片段再粘贴",
+        NotePasteFailure::PlayheadOutsideClip => {
+            "播放头不在选中的 MIDI 片段内：点「定位到片段起点」后即可粘贴"
+        }
+        NotePasteFailure::Rejected => "模型拒绝粘贴：请检查片段长度或音符位置后重试",
+    }
+}
+
+/// 从工程与界面现读出粘贴失败原因（唯一事实源：选中摆放 + 播放头）。
+#[must_use]
+pub fn note_paste_failure_reason(
+    project: &yeban_model::YebanProjectV1,
+    ui: &MainWindow,
+) -> NotePasteFailure {
+    let target = ui.get_selected_clip_ulid().to_string();
+    let Some((_, _, placement)) = clip_placement_for(project, target.trim()) else {
+        return NotePasteFailure::NoTargetClip;
+    };
+    let entry = some_or_return!(
+        project.clip_pool.get(&placement.clip_id),
+        NotePasteFailure::NoTargetClip
+    );
+    if !matches!(
+        &entry.content,
+        yeban_model::project::ClipContent::Midi { .. }
+    ) {
+        return NotePasteFailure::NoTargetClip;
+    }
+    let clip_start = placement.start_tick;
+    let clip_end = clip_start.saturating_add(placement.duration_ticks);
+    let playhead = playhead_tick(ui);
+    if playhead < clip_start || playhead >= clip_end {
+        return NotePasteFailure::PlayheadOutsideClip;
+    }
+    NotePasteFailure::Rejected
+}
+
+/// 失败回执：按原因分岔 + 越界时挂一键定位入口。错误级 ⇒ 不自动消失，动作键留得住。
+pub fn report_note_paste_failure(ui: &MainWindow, reason: NotePasteFailure) {
+    let text = format!("[剪贴板] 粘贴未生效：{}", note_paste_failure_text(reason));
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(true);
+    ui.set_show_floating_toast(true);
+    let locate = reason == NotePasteFailure::PlayheadOutsideClip;
+    ui.set_toast_action_visible(locate);
+    ui.set_toast_action_label(if locate {
+        "定位到片段起点".into()
+    } else {
+        "".into()
+    });
+}
+
+/// 选中片段起点 tick —— 「定位到片段起点」动作的唯一落点（纯函数宿主侧现读）。
+#[must_use]
+pub fn note_paste_locate_tick(
+    project: &yeban_model::YebanProjectV1,
+    ui: &MainWindow,
+) -> Option<u64> {
+    let target = ui.get_selected_clip_ulid().to_string();
+    let (_, _, placement) = clip_placement_for(project, target.trim())?;
+    Some(placement.start_tick)
+}
+
+/// 音符剪贴板是否非空（派发时决定 Paste 走音符还是片段）。
+#[must_use]
+pub fn note_clipboard_has_content() -> bool {
+    NOTE_CLIPBOARD.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .is_some_and(|notes| !notes.is_empty())
+    })
+}
+
+/// 自动化剪贴板是否非空（派发时决定 Paste 是否走自动化分支）。
+#[must_use]
+pub fn automation_clipboard_has_content() -> bool {
+    AUTOMATION_CLIPBOARD.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .is_some_and(|payload| !payload.is_empty())
+    })
+}
+
+/// 复制选中轨的全部自动化泳道点集到自动化剪贴板；返回复制点数（`0` = 选中轨
+/// 不存在 / 是主总线轨 / 没有任何带点的泳道）。复制即清空音符/片段剪贴板
+/// （三类剪贴板互斥，见 `paste_route`）。
+pub fn clipboard_copy_automation(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> usize {
+    let Some(track_id) =
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+    else {
+        return 0;
+    };
+    let Some(payload) =
+        yeban_model::automation_clipboard::automation_copy_payload(project, track_id)
+    else {
+        return 0;
+    };
+    let lanes = payload.lanes.len();
+    let points = payload.point_count();
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(payload));
+    NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_automation(true);
+    ui.set_clipboard_has_notes(false);
+    ui.set_clipboard_has_clip(false);
+    report_automation_clipboard(ui, lanes, points);
+    points
+}
+
+/// 粘贴自动化剪贴板到当前选中轨的播放头（**一次**提交 = 一步撤销；同 tick
+/// 已有点先删后贴）。返回已粘贴点数；`0` = 无剪贴板 / 无目标轨 / 全部拒绝
+/// （拒绝原因已由 toast 提示）。
+pub fn clipboard_paste_automation(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> usize {
+    let Some(payload) = AUTOMATION_CLIPBOARD.with(|cell| cell.borrow().clone()) else {
+        return 0;
+    };
+    let Some(track_id) =
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+    else {
+        report_clipboard(ui, ClipboardVerb::Paste, false);
+        return 0;
+    };
+    if track_id == project.master_bus_track_id || !project.tracks.contains_key(&track_id) {
+        report_clipboard(ui, ClipboardVerb::Paste, false);
+        return 0;
+    }
+    let plan = yeban_model::automation_clipboard::automation_paste_ops(
+        project,
+        &payload,
+        track_id,
+        playhead_tick(ui),
+    );
+    if plan.ops.is_empty() {
+        report_automation_paste_refused(ui, project, &track_id, &plan.refused);
+        return 0;
+    }
+    if port
+        .commit_ops(now_ms(), "paste automation", plan.ops)
+        .is_err()
+    {
+        report_rejected(ui, "粘贴自动化");
+        return 0;
+    }
+    let pasted_points: usize = plan.pasted.iter().map(|(_, count)| count).sum();
+    report_automation_paste(ui, project, &track_id, pasted_points, &plan.refused);
+    refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
+    pasted_points
+}
+
+/// `clipboard_paste_automation` 的 `UndoPort` 版（`Action::PasteClipboard` 用）。
+pub fn clipboard_paste_automation_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> usize {
+    port.with_project(|project| clipboard_paste_automation(ui, port, project))
+        .unwrap_or(0)
+}
+
+/// 自动化复制回执：泳道数与点数（九语，`l9!`）。
+pub(super) fn report_automation_clipboard(ui: &MainWindow, lanes: usize, points: usize) {
+    let lang = current_language();
+    let text = crate::l9!(lang;
+        format!("[剪贴板] 已复制自动化曲线：{lanes} 条泳道、{points} 个点");
+        format!("[Clipboard] Copied automation curves: {points} points on {lanes} lanes");
+        format!("[Presse-papiers] Courbes d'automatisation copiées : {points} points sur {lanes} pistes");
+        format!("[Portapapeles] Curvas de automatización copiadas: {points} puntos en {lanes} carriles");
+        format!("[Área de transferência] Curvas de automação copiadas: {points} pontos em {lanes} faixas");
+        format!("[クリップボード] オートメーションカーブをコピーしました：{lanes} レーン、{points} ポイント");
+        format!("[클립보드] 오토메이션 커브를 복사했습니다: {lanes}개 레인, {points}개 포인트");
+        format!("[Буфер обмена] Скопированы кривые автоматизации: {points} точек на {lanes} дорожках");
+        format!("[Zwischenablage] Automationskurven kopiert: {points} Punkte auf {lanes} Spuren"));
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 被拒绝泳道的九语标签（目标短名 + 原因；按原因分组，`；`/`, ` 连接）。
+pub(super) fn automation_refusal_text(
+    project: &yeban_model::YebanProjectV1,
+    dest_track_id: &yeban_model::EntityId,
+    refused: &[yeban_model::automation_clipboard::AutomationPasteRefusal],
+) -> String {
+    use yeban_model::automation_clipboard::AutomationPasteRefusalKind;
+    let lang = current_language();
+    let Some(track) = project.tracks.get(dest_track_id) else {
+        return String::new();
+    };
+    let separator = match lang {
+        crate::cli::Language::ZhCn | crate::cli::Language::JaJp => "、",
+        _ => ", ",
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for kind in [
+        AutomationPasteRefusalKind::CrossTrackUnsupported,
+        AutomationPasteRefusalKind::TargetNotApplicable,
+    ] {
+        let labels: Vec<String> = refused
+            .iter()
+            .filter(|refusal| refusal.kind == kind)
+            .map(|refusal| crate::automation::target_label_in(track, &refusal.target, lang))
+            .collect();
+        if labels.is_empty() {
+            continue;
+        }
+        let joined = labels.join(separator);
+        let reason = match kind {
+            AutomationPasteRefusalKind::CrossTrackUnsupported => crate::l9!(lang;
+                format!("跨轨不支持：{joined}");
+                format!("not supported across tracks: {joined}");
+                format!("non pris en charge entre pistes : {joined}");
+                format!("no compatible entre pistas: {joined}");
+                format!("não suportado entre faixas: {joined}");
+                format!("トラック間では対応していません：{joined}");
+                format!("트랙 간에는 지원되지 않습니다: {joined}");
+                format!("не поддерживается между дорожками: {joined}");
+                format!("zwischen Spuren nicht unterstützt: {joined}")),
+            AutomationPasteRefusalKind::TargetNotApplicable => crate::l9!(lang;
+                format!("目标轨无对应目标：{joined}");
+                format!("no matching target on destination track: {joined}");
+                format!("aucune cible correspondante sur la piste de destination : {joined}");
+                format!("sin destino equivalente en la pista de destino: {joined}");
+                format!("sem destino correspondente na faixa de destino: {joined}");
+                format!("貼り付け先トラックに対応するターゲットがありません：{joined}");
+                format!("대상 트랙에 해당하는 대상이 없습니다: {joined}");
+                format!("нет соответствующей цели на целевой дорожке: {joined}");
+                format!("kein passendes Ziel auf der Zielspur: {joined}")),
+        };
+        parts.push(reason);
+    }
+    parts.join("；")
+}
+
+/// 自动化粘贴成功回执：已粘贴点数；部分拒绝时追加未粘贴的泳道与原因。
+pub(super) fn report_automation_paste(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    dest_track_id: &yeban_model::EntityId,
+    pasted_points: usize,
+    refused: &[yeban_model::automation_clipboard::AutomationPasteRefusal],
+) {
+    let lang = current_language();
+    let mut text = crate::l9!(lang;
+        format!("[剪贴板] 已粘贴 {pasted_points} 个自动化点");
+        format!("[Clipboard] Pasted {pasted_points} automation points");
+        format!("[Presse-papiers] {pasted_points} points d'automatisation collés");
+        format!("[Portapapeles] {pasted_points} puntos de automatización pegados");
+        format!("[Área de transferência] {pasted_points} pontos de automação colados");
+        format!("[クリップボード] {pasted_points} 個のオートメーションポイントを貼り付けました");
+        format!("[클립보드] 오토메이션 포인트 {pasted_points}개를 붙여넣었습니다");
+        format!("[Буфер обмена] Вставлено {pasted_points} точек автоматизации");
+        format!("[Zwischenablage] {pasted_points} Automationspunkte eingefügt"));
+    if !refused.is_empty() {
+        let detail = automation_refusal_text(project, dest_track_id, refused);
+        let note = crate::l9!(lang;
+            format!("；未粘贴：{detail}");
+            format!("; not pasted: {detail}");
+            format!(" ; non collé : {detail}");
+            format!("; no pegado: {detail}");
+            format!("; não colado: {detail}");
+            format!("；貼り付けできませんでした：{detail}");
+            format!("; 붙여넣지 못했습니다: {detail}");
+            format!("; не вставлено: {detail}");
+            format!("; nicht eingefügt: {detail}"));
+        text.push_str(&note);
+    }
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 自动化粘贴全部拒绝时的回执（无 ops 提交，不走 `report_rejected`）。
+pub(super) fn report_automation_paste_refused(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    dest_track_id: &yeban_model::EntityId,
+    refused: &[yeban_model::automation_clipboard::AutomationPasteRefusal],
+) {
+    let lang = current_language();
+    let detail = automation_refusal_text(project, dest_track_id, refused);
+    let text = crate::l9!(lang;
+        format!("[剪贴板] 自动化未粘贴：{detail}");
+        format!("[Clipboard] Automation not pasted: {detail}");
+        format!("[Presse-papiers] Automatisation non collée : {detail}");
+        format!("[Portapapeles] Automatización no pegada: {detail}");
+        format!("[Área de transferência] Automação não colada: {detail}");
+        format!("[クリップボード] オートメーションを貼り付けできませんでした：{detail}");
+        format!("[클립보드] 오토메이션을 붙여넣지 못했습니다: {detail}");
+        format!("[Буфер обмена] Автоматизация не вставлена: {detail}");
+        format!("[Zwischenablage] Automation nicht eingefügt: {detail}"));
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 复制卷帘音符选区到音符剪贴板；返回复制个数（`0` = 无有效选区）。
+pub fn clipboard_copy_notes(ui: &MainWindow, project: &yeban_model::YebanProjectV1) -> usize {
+    let selected = some_or_return!(selected_note_ids_for_ops(ui), 0);
+    let selected: Vec<String> = selected.iter().map(ToString::to_string).collect();
+    let notes = note_clipboard_notes_for(project, &selected);
+    if notes.is_empty() {
+        return 0;
+    }
+    let count = notes.len();
+    NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
+    CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_notes(true);
+    ui.set_clipboard_has_clip(false);
+    ui.set_clipboard_has_automation(false);
+    count
+}
+
+/// 粘贴音符剪贴板到当前选中 MIDI 片段的播放头（**一次**提交 = 一步撤销）。
+pub fn clipboard_paste_notes(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> usize {
+    let notes = some_or_return!(NOTE_CLIPBOARD.with(|cell| cell.borrow().clone()), 0);
+    let target = ui.get_selected_clip_ulid().to_string();
+    let (ops, ids) = note_paste_ops_for(project, &notes, target.trim(), playhead_tick(ui));
+    if ops.is_empty() {
+        return 0;
+    }
+    if port.commit_ops(now_ms(), "paste notes", ops).is_err() {
+        report_rejected(ui, "粘贴音符");
+        return 0;
+    }
+    let selected: Vec<slint::SharedString> = ids
+        .iter()
+        .map(|id| id.to_canonical_string().into())
+        .collect();
+    let count = i32::try_from(selected.len()).unwrap_or(i32::MAX);
+    set_selected_ulids_in_place(ui, selected);
+    ui.set_selected_note_count(count);
+    refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
+    ids.len()
+}
+
+/// 剪切音符 = 复制到音符剪贴板 ＋ 一次 `DeleteNote` 批（一步撤销同时回滚两者）。
+pub fn clipboard_cut_notes(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> usize {
+    let selected = some_or_return!(selected_note_ids_for_ops(ui), 0);
+    let selected: Vec<String> = selected.iter().map(ToString::to_string).collect();
+    let (notes, ops) = note_cut_payload_for(project, &selected);
+    if notes.is_empty() || ops.is_empty() {
+        return 0;
+    }
+    if port.commit_ops(now_ms(), "cut notes", ops).is_err() {
+        report_rejected(ui, "剪切音符");
+        return 0;
+    }
+    let count = notes.len();
+    NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(notes));
+    CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
+    ui.set_clipboard_has_notes(true);
+    ui.set_clipboard_has_clip(false);
+    ui.set_clipboard_has_automation(false);
+    let cleared: Vec<slint::SharedString> = Vec::new();
+    ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(cleared)));
+    ui.set_selected_note_count(0);
+    refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
+    count
+}
+
+/// 选中剪辑的身份 + 切分点 ⇒ 待提交的**切分 op 组合**（纯函数，有判据）。
+#[must_use]
+pub fn clip_split_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    split_tick: u64,
+) -> Option<(Vec<yeban_model::ops::Op>, String)> {
+    let (track_id, _placement_id, placement) = clip_placement_for(project, selected_clip_ulid)?;
+    let clip_start = placement.start_tick;
+    let clip_end = placement
+        .start_tick
+        .saturating_add(placement.duration_ticks);
+    if split_tick <= clip_start || split_tick >= clip_end {
+        return None;
+    }
+    let left_duration = split_tick.saturating_sub(clip_start);
+    let right_duration = clip_end.saturating_sub(split_tick);
+    if left_duration == 0 || right_duration == 0 {
+        return None;
+    }
+    let clip_entry = project.clip_pool.get(&placement.clip_id)?;
+
+    let shorten_delta = -((placement.duration_ticks.saturating_sub(left_duration)) as i64);
+    let mut ops = clip_duration_ops_for(project, selected_clip_ulid, shorten_delta);
+    if ops.is_empty() {
+        return None;
+    }
+    if placement.fade_in_ticks.is_some() || placement.fade_out_ticks.is_some() {
+        let new_fade_in = placement
+            .fade_in_ticks
+            .filter(|fade| *fade > 0)
+            .map(|fade| fade.min(left_duration));
+        ops.insert(
+            0,
+            yeban_model::ops::Op::SetClipPlacementFade {
+                track_id,
+                placement_id: _placement_id,
+                old_fade_in_ticks: placement.fade_in_ticks,
+                old_fade_out_ticks: placement.fade_out_ticks,
+                new_fade_in_ticks: new_fade_in,
+                new_fade_out_ticks: None,
+            },
+        );
+    }
+
+    let right_source_start = match &clip_entry.content {
+        yeban_model::project::ClipContent::Audio { .. } => {
+            let split_delta_frames = project
+                .tempo()
+                .frames_between_ticks(
+                    placement.start_tick,
+                    split_tick,
+                    yeban_model::PPQ,
+                    project.audio_config.sample_rate.hz(),
+                )
+                .unwrap_or(0);
+            let source = placement
+                .source_start_samples
+                .unwrap_or(0)
+                .saturating_add(split_delta_frames);
+            (source != 0).then_some(source)
+        }
+        yeban_model::project::ClipContent::Midi { .. } => None,
+    };
+    let right_clip_id = yeban_model::EntityId::new();
+    let (right_content, note_ops) = match &clip_entry.content {
+        yeban_model::project::ClipContent::Midi { notes } => {
+            let mut right_notes = std::collections::BTreeMap::new();
+            let mut n_ops = Vec::new();
+            for (&nid, note) in notes {
+                if note.start_tick >= left_duration {
+                    n_ops.push(yeban_model::ops::Op::DeleteNote {
+                        track_id,
+                        clip_id: placement.clip_id,
+                        note_id: nid,
+                        previous_note: note.clone(),
+                    });
+                    let mut r_note = note.clone();
+                    r_note.id = yeban_model::EntityId::new();
+                    r_note.start_tick = note.start_tick - left_duration;
+                    right_notes.insert(r_note.id, r_note);
+                } else if note.start_tick + note.duration_ticks > left_duration {
+                    let left_dur = left_duration - note.start_tick;
+                    let right_dur = (note.start_tick + note.duration_ticks) - left_duration;
+                    n_ops.push(yeban_model::ops::Op::SetNoteTiming {
+                        track_id,
+                        clip_id: placement.clip_id,
+                        note_id: nid,
+                        old_start_tick: note.start_tick,
+                        old_duration_ticks: note.duration_ticks,
+                        new_start_tick: note.start_tick,
+                        new_duration_ticks: left_dur,
+                    });
+                    let mut r_note = note.clone();
+                    r_note.id = yeban_model::EntityId::new();
+                    r_note.start_tick = 0;
+                    r_note.duration_ticks = right_dur;
+                    right_notes.insert(r_note.id, r_note);
+                }
+            }
+            (
+                yeban_model::project::ClipContent::Midi { notes: right_notes },
+                n_ops,
+            )
+        }
+        yeban_model::project::ClipContent::Audio {
+            asset,
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+            ..
+        } => (
+            yeban_model::project::ClipContent::Audio {
+                asset: asset.clone(),
+                gain_db: *gain_db,
+                stretch_ratio: *stretch_ratio,
+                pitch_shift_cents: *pitch_shift_cents,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
+            },
+            Vec::new(),
+        ),
+    };
+
+    ops.extend(note_ops);
+
+    let right_entry = yeban_model::project::ClipPoolEntry {
+        id: right_clip_id,
+        name: format!("{} (Part 2)", clip_entry.name),
+        content: right_content,
+    };
+    ops.push(yeban_model::ops::Op::AddClip { clip: right_entry });
+
+    let right_placement = yeban_model::project::ClipPlacement {
+        id: yeban_model::EntityId::new(),
+        clip_id: right_clip_id,
+        start_tick: split_tick,
+        duration_ticks: right_duration,
+        loop_config: placement.loop_config,
+        muted: placement.muted,
+        offset_samples: placement.offset_samples,
+        fade_in_ticks: None,
+        fade_out_ticks: placement
+            .fade_out_ticks
+            .filter(|fade| *fade > 0)
+            .map(|fade| fade.min(right_duration)),
+        source_start_samples: right_source_start,
+    };
+    let new_right_id = right_placement.id.to_string();
+    ops.push(yeban_model::ops::Op::AddClipPlacement {
+        track_id,
+        placement: right_placement,
+    });
+
+    Some((ops, new_right_id))
+}
+
+/// 选中集 ⇒ 待提交的切分 op 批 + 每条右半的新摆放身份（多选切分的 op 构造点）。
+#[must_use]
+pub fn clip_split_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    split_tick: u64,
+) -> (Vec<yeban_model::ops::Op>, Vec<String>) {
+    let mut ops = Vec::new();
+    let mut new_right_ids = Vec::new();
+    for ulid in ulids {
+        if let Some((mut one, new_right_id)) = clip_split_ops_for(project, ulid, split_tick) {
+            ops.append(&mut one);
+            new_right_ids.push(new_right_id);
+        }
+    }
+    (ops, new_right_ids)
+}
+
+/// `Cmd/Ctrl+T` 在播放头位置切分选中的剪辑（Logic Pro 对齐）。
+pub(super) fn split_selected_clip_at_playhead(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return false;
+    }
+    let tick = playhead_tick(ui);
+    let (ops, new_right_ids) = some_or_return!(
+        port.with_project(|project| clip_split_ops_for_many(project, &selected, tick)),
+        false
+    );
+    if ops.is_empty() {
+        return false;
+    }
+    if port
+        .commit_ops(now_ms(), "split clip at playhead", ops)
+        .is_err()
+    {
+        report_rejected(ui, "切分片段");
+        return false;
+    }
+    let primary = new_right_ids.first().cloned().unwrap_or_default();
+    apply_clip_selection(ui, &new_right_ids, &primary);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 选中剪辑的身份 ⇒ 待提交的 `Op::SetClipPlacementMuted`（剪辑静音的**唯一** op 构造点）。
+#[must_use]
+pub fn clip_mute_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+) -> Vec<yeban_model::ops::Op> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Vec::new();
+    };
+    vec![yeban_model::ops::Op::SetClipPlacementMuted {
+        track_id,
+        placement_id,
+        old_muted: placement.muted,
+        new_muted: !placement.muted,
+    }]
+}
+
+/// 选中集 ⇒ 待提交的 `Op::SetClipPlacementMuted` 批（多选静音的 op 构造点）。
+#[must_use]
+pub fn clip_mute_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_mute_ops_for(project, ulid));
+    }
+    ops
+}
+/// `Cmd/Ctrl+M` 落到**编曲视图选中的剪辑**上（`D-UI-16`）：一次原子提交、一步撤销。
+pub(super) fn toggle_selected_clip_mute(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    if !ui.get_arrangement_view() {
+        return false;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return false;
+    }
+    let ops = some_or_return!(
+        port.with_project(|project| clip_mute_ops_for_many(project, &selected)),
+        false
+    );
+    if ops.is_empty() {
+        report_notice(
+            ui,
+            "静音片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
+            true,
+        );
+        return false;
+    }
+    if port.commit_ops(now_ms(), "mute clip", ops).is_err() {
+        report_rejected(ui, "静音片段");
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 多选裁剪的**批构造**：逐条复用 [`clip_duration_ops_for`]（⛔ 不另写一份时长算法），
+#[must_use]
+pub fn clip_duration_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    delta_ticks: i64,
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_duration_ops_for(project, ulid, delta_ticks));
+    }
+    ops
+}
+
+/// 片段循环配置的三种编辑意图（`:clipedit loop` 与未来 GUI loop 手柄共用）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipLoopEdit {
+    /// 关闭循环；起止区间原样保留，便于再次打开。
+    Off,
+    /// 用现有区间重新打开；现有区间必须已经在 `1..=duration` 内。
+    On,
+    /// 设置摆放相对区间并打开循环。
+    Range {
+        /// 循环起点（摆放相对 tick）。
+        start_tick: u64,
+        /// 循环终点（摆放相对 tick，必须 > 起点且 <= 摆放时值）。
+        end_tick: u64,
+    },
+}
+
+/// 选中片段集 ⇒ 待提交的 `Op::SetClipPlacementLoop` 批（循环编辑的唯一 op 构造点）。
+pub fn clip_loop_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    edit: ClipLoopEdit,
+) -> Result<Vec<yeban_model::ops::Op>, String> {
+    if ulids.is_empty() {
+        return Err("没有选中片段".to_owned());
+    }
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        let (track_id, placement_id, placement) =
+            clip_placement_for(project, ulid).ok_or_else(|| format!("片段 `{ulid}` 不存在"))?;
+        let old = placement.loop_config;
+        let new = match edit {
+            ClipLoopEdit::Off => yeban_model::project::LoopConfig {
+                enabled: false,
+                ..old
+            },
+            ClipLoopEdit::On => {
+                if old.start_tick >= old.end_tick {
+                    return Err(format!(
+                        "片段 `{ulid}` 还没有合法循环区间（{}..{}）；先 :clipedit loop <start> <end>",
+                        old.start_tick, old.end_tick
+                    ));
+                }
+                if old.end_tick > placement.duration_ticks {
+                    return Err(format!(
+                        "片段 `{ulid}` 的循环区间 {}..{} 超出摆放时值 {} tick",
+                        old.start_tick, old.end_tick, placement.duration_ticks
+                    ));
+                }
+                yeban_model::project::LoopConfig {
+                    enabled: true,
+                    ..old
+                }
+            }
+            ClipLoopEdit::Range {
+                start_tick,
+                end_tick,
+            } => {
+                if start_tick >= end_tick {
+                    return Err(format!(
+                        "片段 `{ulid}` 的循环区间非法：start {start_tick} 必须小于 end {end_tick}"
+                    ));
+                }
+                if end_tick > placement.duration_ticks {
+                    return Err(format!(
+                        "片段 `{ulid}` 的循环区间 {}..{} 超出摆放时值 {} tick",
+                        start_tick, end_tick, placement.duration_ticks
+                    ));
+                }
+                yeban_model::project::LoopConfig {
+                    enabled: true,
+                    start_tick,
+                    end_tick,
+                }
+            }
+        };
+        if new == old {
+            continue;
+        }
+        if let Err(error) = new.validate() {
+            return Err(format!("片段 `{ulid}` 的循环配置被模型拒绝：{error}"));
+        }
+        ops.push(yeban_model::ops::Op::SetClipPlacementLoop {
+            track_id,
+            placement_id,
+            old_loop_config: old,
+            new_loop_config: new,
+        });
+    }
+    Ok(ops)
+}
+
+/// 一条"包含式重叠 ⇒ 无 XF"的用户面读数（T-FIX-2002200 / `ISS-MX334QPF-93CC33`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClipFadeContainmentNotice {
+    /// 重叠所在的轨道身份。
+    pub track_id: EntityId,
+    /// 轨道显示名。
+    pub track_name: String,
+    /// 外侧摆放身份（整段包住内层的那一条）。
+    pub outer_placement_id: EntityId,
+    /// 外侧片段显示名。
+    pub outer_clip_name: String,
+    /// 内侧摆放身份（整段落在外层、且先结束的那一条）。
+    pub inner_placement_id: EntityId,
+    /// 内侧片段显示名。
+    pub inner_clip_name: String,
+    /// 内层起点（tick，含）。
+    pub start_tick: u64,
+    /// 内层终点（tick，不含）—— 这里就是硬切发生的位置。
+    pub end_tick: u64,
+}
+
+impl ClipFadeContainmentNotice {
+    /// 唯一一份用户文案：点名轨/片段/硬切位置，并给出 duck 这个下一步。
+    #[must_use]
+    pub fn display(&self) -> String {
+        format!(
+            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，\
+             不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
+            self.track_name,
+            self.inner_clip_name,
+            self.start_tick,
+            self.end_tick,
+            self.outer_clip_name,
+        )
+    }
+}
+
+/// 扫描工程（或单条轨道）的音频摆放，交出所有"包含式重叠且内层先结束"的读数。
+#[must_use]
+pub fn clip_fade_containment_notices(
+    project: &YebanProjectV1,
+    track: Option<EntityId>,
+) -> Vec<ClipFadeContainmentNotice> {
+    let per_tick = yeban_engine::synth::samples_per_tick(project.bpm, project.sample_rate().hz());
+    let mut notices = Vec::new();
+    for (&track_id, track_ref) in &project.tracks {
+        if track.is_some_and(|only| only != track_id) {
+            continue;
+        }
+        let mut entries: Vec<(EntityId, u64, u64, yeban_model::clip_fade::ClipFadeInterval)> =
+            Vec::new();
+        for placement in track_ref.clips.values() {
+            if placement.muted {
+                continue;
+            }
+            let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
+            if !matches!(
+                entry.content,
+                yeban_model::project::ClipContent::Audio { .. }
+            ) {
+                continue;
+            }
+            let start_tick = placement.start_tick;
+            let end_tick = start_tick.saturating_add(placement.duration_ticks.max(1));
+            let tick_frame = |tick: u64| {
+                i64::try_from(yeban_engine::synth::tick_to_sample(tick, per_tick).unwrap_or(0))
+                    .unwrap_or(i64::MAX)
+            };
+            let offset = i64::from(placement.offset_samples.unwrap_or(0));
+            let start = tick_frame(start_tick).saturating_add(offset).max(0);
+            let end = tick_frame(end_tick)
+                .saturating_add(offset)
+                .max(0)
+                .max(start.saturating_add(1));
+            let span = u64::try_from(end - start).unwrap_or(0);
+            let fade_frames = |from_tick: u64, to_tick: u64| {
+                u64::try_from(tick_frame(to_tick).saturating_sub(tick_frame(from_tick)))
+                    .unwrap_or(0)
+                    .min(span)
+            };
+            let fade_in = placement.fade_in_ticks.map_or(0, |ticks| {
+                fade_frames(start_tick, start_tick.saturating_add(ticks))
+            });
+            let fade_out = placement.fade_out_ticks.map_or(0, |ticks| {
+                fade_frames(
+                    start_tick.saturating_add(placement.duration_ticks.saturating_sub(ticks)),
+                    start_tick.saturating_add(placement.duration_ticks),
+                )
+            });
+            entries.push((
+                placement.id,
+                start_tick,
+                end_tick,
+                yeban_model::clip_fade::ClipFadeInterval {
+                    start: u64::try_from(start).unwrap_or(0),
+                    end: u64::try_from(end).unwrap_or(0),
+                    fade_in_frames: fade_in,
+                    fade_out_frames: fade_out,
+                    explicit: placement.fade_in_ticks.is_some()
+                        || placement.fade_out_ticks.is_some(),
+                },
+            ));
+        }
+        entries.sort_by_key(|(_, start, _, _)| *start);
+        let intervals: Vec<yeban_model::clip_fade::ClipFadeInterval> = entries
+            .iter()
+            .map(|(_, _, _, interval)| *interval)
+            .collect();
+        let plan = yeban_model::clip_fade::plan_fade_windows(&intervals);
+        for overlap in plan.containment_overlaps() {
+            let Some((inner_id, start_tick, end_tick, _)) = entries.get(overlap.inner) else {
+                continue;
+            };
+            let Some((outer_id, _, _, _)) = entries.get(overlap.outer) else {
+                continue;
+            };
+            let clip_name = |placement_id: EntityId| {
+                track_ref
+                    .clips
+                    .get(&placement_id)
+                    .and_then(|placement| project.clip_pool.get(&placement.clip_id))
+                    .map_or_else(
+                        || "未命名片段".to_owned(),
+                        |entry| {
+                            if entry.name.trim().is_empty() {
+                                "未命名片段".to_owned()
+                            } else {
+                                entry.name.clone()
+                            }
+                        },
+                    )
+            };
+            notices.push(ClipFadeContainmentNotice {
+                track_id,
+                track_name: track_ref.name.clone(),
+                outer_placement_id: *outer_id,
+                outer_clip_name: clip_name(*outer_id),
+                inner_placement_id: *inner_id,
+                inner_clip_name: clip_name(*inner_id),
+                start_tick: *start_tick,
+                end_tick: *end_tick,
+            });
+        }
+    }
+    notices
+}
+
+/// 片段淡入/淡出的一侧。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipFadeSide {
+    /// 淡入。
+    In,
+    /// 淡出。
+    Out,
+}
+
+/// 选中片段集 ⇒ 待提交的 `Op::SetClipPlacementFade` 批（淡值编辑的唯一 op 构造点）。
+pub fn clip_fade_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    side: ClipFadeSide,
+    ticks: Option<u64>,
+) -> Result<Vec<yeban_model::ops::Op>, String> {
+    if ulids.is_empty() {
+        return Err("没有选中片段".to_owned());
+    }
+    if ticks == Some(0) {
+        return Err("淡值时值必须 > 0；清除淡入淡出请用 `off`".to_owned());
+    }
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        let (track_id, placement_id, placement) =
+            clip_placement_for(project, ulid).ok_or_else(|| format!("片段 `{ulid}` 不存在"))?;
+        let entry = some_or_return!(
+            project.clip_pool.get(&placement.clip_id),
+            Err(format!("片段 `{ulid}` 指向的池条目不存在"))
+        );
+        if !matches!(
+            entry.content,
+            yeban_model::project::ClipContent::Audio { .. }
+        ) {
+            return Err(format!(
+                "片段 `{ulid}` 是 MIDI 片段：淡入淡出只对音频片段渲染，MIDI 上不加假开关"
+            ));
+        }
+        let (new_in, new_out) = match side {
+            ClipFadeSide::In => (ticks, placement.fade_out_ticks),
+            ClipFadeSide::Out => (placement.fade_in_ticks, ticks),
+        };
+        let fade_in = new_in.unwrap_or(0);
+        let fade_out = new_out.unwrap_or(0);
+        if fade_in > placement.duration_ticks
+            || fade_out > placement.duration_ticks
+            || fade_in.saturating_add(fade_out) > placement.duration_ticks
+        {
+            return Err(format!(
+                "片段 `{ulid}` 的淡化越界：in {fade_in} + out {fade_out} = {} tick > 时值 {} tick",
+                fade_in.saturating_add(fade_out),
+                placement.duration_ticks
+            ));
+        }
+        if new_in == placement.fade_in_ticks && new_out == placement.fade_out_ticks {
+            continue;
+        }
+        ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+            track_id,
+            placement_id,
+            old_fade_in_ticks: placement.fade_in_ticks,
+            old_fade_out_ticks: placement.fade_out_ticks,
+            new_fade_in_ticks: new_in,
+            new_fade_out_ticks: new_out,
+        });
+    }
+    Ok(ops)
+}
+
+/// GUI fade 步进（tick）：1/8 拍 @ 960 PPQ（`PPQ = 960`，120 tick = 1/8 拍）。
+pub const CLIP_FADE_STEP_TICKS: u64 = 120;
+
+/// 选中摆放 + 一侧 + 步进 ⇒ 新的淡值（`None` = 清除）。
+pub(super) fn clip_fade_step_ticks(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+    side: ClipFadeSide,
+    delta_ticks: i64,
+) -> Result<Option<u64>, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    let (current, other) = match side {
+        ClipFadeSide::In => (
+            placement.fade_in_ticks.unwrap_or(0),
+            placement.fade_out_ticks.unwrap_or(0),
+        ),
+        ClipFadeSide::Out => (
+            placement.fade_out_ticks.unwrap_or(0),
+            placement.fade_in_ticks.unwrap_or(0),
+        ),
+    };
+    let requested = if delta_ticks < 0 {
+        current.saturating_sub(delta_ticks.unsigned_abs())
+    } else {
+        current.saturating_add(u64::try_from(delta_ticks).unwrap_or(u64::MAX))
+    };
+    let cap = placement.duration_ticks.saturating_sub(other);
+    let clamped = requested.min(cap);
+    Ok((clamped > 0).then_some(clamped))
+}
+
+/// T-FIX-2005389：把手拖动的位移 → 淡值（纯函数，判据可直接钉）。
+pub fn clip_fade_ticks_for_drag(
+    project: &yeban_model::YebanProjectV1,
+    clip_ulid: &str,
+    side: ClipFadeSide,
+    delta_x: f32,
+    ticks_per_pixel: u64,
+) -> Option<u64> {
+    if !delta_x.is_finite() {
+        return None;
+    }
+    let delta_ticks = (f64::from(delta_x) * ticks_per_pixel as f64).round() as i64;
+    clip_fade_step_ticks(project, clip_ulid, side, delta_ticks)
+        .ok()
+        .flatten()
+}
+
+/// 检查器片段卡 fade 的宿主接线（T-FIX-2002201）：步进 / 清除都只走
+pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(
+        ui,
+        on_clip_fade_step,
+        weak,
+        port,
+        move |side: SharedString, delta_ticks: i32| {
+            let ui = upgrade_ui!(weak);
+            let side = match side.as_str() {
+                "in" => ClipFadeSide::In,
+                "out" => ClipFadeSide::Out,
+                other => {
+                    eprintln!("[yeban-app] fade 步进：未知侧 `{other}`（只认 in/out）");
+                    return;
+                }
+            };
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let Some(ops_res) = port.with_project(|project| {
+                let ticks =
+                    clip_fade_step_ticks(project, selected.as_str(), side, i64::from(delta_ticks))?;
+                clip_fade_ops_for_many(project, &[selected], side, ticks)
+            }) else {
+                eprintln!("[yeban-app] fade 步进：权威会话此刻没有活跃工程");
+                return;
+            };
+            let ops = match ops_res {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    eprintln!("[yeban-app] fade 步进被拒绝：{reason}");
+                    report_rejected(&ui, "淡化片段");
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if !ops.is_empty() && port.commit_ops(now_ms(), "fade clip", ops).is_err() {
+                report_rejected(&ui, "淡化片段");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+    on_ui!(
+        ui,
+        on_clip_fade_clear,
+        weak,
+        port,
+        move |side: SharedString| {
+            let ui = upgrade_ui!(weak);
+            let side = match side.as_str() {
+                "in" => ClipFadeSide::In,
+                "out" => ClipFadeSide::Out,
+                other => {
+                    eprintln!("[yeban-app] fade 清除：未知侧 `{other}`（只认 in/out）");
+                    return;
+                }
+            };
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let Some(ops_res) = port
+                .with_project(|project| clip_fade_ops_for_many(project, &[selected], side, None))
+            else {
+                eprintln!("[yeban-app] fade 清除：权威会话此刻没有活跃工程");
+                return;
+            };
+            let ops = match ops_res {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    eprintln!("[yeban-app] fade 清除被拒绝：{reason}");
+                    report_rejected(&ui, "清除淡化");
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if !ops.is_empty() && port.commit_ops(now_ms(), "clear clip fade", ops).is_err() {
+                report_rejected(&ui, "清除淡化");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+/// 检查器「弹性 · 拉伸 / 音高」的唯一 GUI 写入口（T-FIX-2005297）。
+pub fn wire_clip_audio_transform(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(
+        ui,
+        on_clip_audio_transform_step,
+        weak,
+        port,
+        move |side: SharedString, delta_steps: i32| {
+            let ui = upgrade_ui!(weak);
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let Some(resolved) = port.with_project(|project| {
+                let Some((_track_id, _placement_id, placement)) =
+                    clip_placement_for(project, selected.as_str())
+                else {
+                    return Err("弹性参数没有生效：没有可解析的选中片段");
+                };
+                let entry = some_or_return!(
+                    project.clip_pool.get(&placement.clip_id),
+                    Err("弹性参数没有生效：片段不在片段池里")
+                );
+                let old = some_or_return!(
+                    entry.content.audio_transform(),
+                    Err("弹性参数只作用于音频片段（当前是 MIDI）")
+                );
+                Ok((placement.clip_id, old))
+            }) else {
+                eprintln!("[yeban-app] 弹性参数：权威会话此刻没有活跃工程");
+                return;
+            };
+            let (clip_id, old) = match resolved {
+                Ok(v) => v,
+                Err(msg) => {
+                    report_notice(&ui, msg, true);
+                    return;
+                }
+            };
+            let (new_stretch, new_pitch) = match side.as_str() {
+                "stretch" => {
+                    let old_percent = (old.stretch_ratio * 100.0).round() as i32;
+                    let new_percent = old_percent
+                        .saturating_add(delta_steps.saturating_mul(5))
+                        .clamp(25, 400);
+                    (new_percent as f32 / 100.0, old.pitch_shift_cents)
+                }
+                "pitch" => {
+                    let old_cents = old.pitch_shift_cents.round() as i32;
+                    let new_cents = old_cents
+                        .saturating_add(delta_steps.saturating_mul(10))
+                        .clamp(-1200, 1200);
+                    (old.stretch_ratio, new_cents as f32)
+                }
+                other => {
+                    eprintln!("[yeban-app] 弹性参数：未知侧 `{other}`（只认 stretch/pitch）");
+                    return;
+                }
+            };
+            if new_stretch.to_bits() == old.stretch_ratio.to_bits()
+                && new_pitch.to_bits() == old.pitch_shift_cents.to_bits()
+            {
+                return;
+            }
+            let op = yeban_model::ops::Op::SetClipAudioTransform {
+                clip_id,
+                old_stretch_ratio: old.stretch_ratio,
+                old_pitch_shift_cents: old.pitch_shift_cents,
+                new_stretch_ratio: new_stretch,
+                new_pitch_shift_cents: new_pitch,
+            };
+            if let Err(error) = port.commit_ops(now_ms(), "set clip audio transform", vec![op]) {
+                eprintln!("[yeban-app] 弹性参数被拒绝：{error}");
+                report_notice(&ui, &format!("弹性参数没有生效：{error}"), true);
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    );
+}
+
+/// 多选毫秒微移的**批构造**：逐条复用 [`clip_ms_nudge_ops_for`]，整批一次提交、一步撤销。
+#[must_use]
+pub fn clip_ms_nudge_ops_for_many(
+    project: &yeban_model::YebanProjectV1,
+    ulids: &[String],
+    step_ms: f32,
+    direction: i8,
+) -> Vec<yeban_model::ops::Op> {
+    let mut ops = Vec::new();
+    for ulid in ulids {
+        ops.extend(clip_ms_nudge_ops_for(project, ulid, step_ms, direction));
+    }
+    ops
+}
+
+/// 选中剪辑的身份 ＋ 一档增量 ⇒ 待提交的 `Op::SetClipPlacementDuration`
+#[must_use]
+pub fn clip_duration_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    delta_ticks: i64,
+) -> Vec<yeban_model::ops::Op> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Vec::new();
+    };
+    let old_duration_ticks = placement.duration_ticks;
+    let step = delta_ticks.unsigned_abs();
+    let new_duration_ticks = if delta_ticks < 0 {
+        old_duration_ticks.saturating_sub(step).max(1)
+    } else {
+        old_duration_ticks.saturating_add(step)
+    };
+    if new_duration_ticks == old_duration_ticks {
+        return Vec::new();
+    }
+    vec![yeban_model::ops::Op::SetClipPlacementDuration {
+        track_id,
+        placement_id,
+        old_duration_ticks,
+        new_duration_ticks,
+    }]
+}
+
+/// 片段裁剪的一侧。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipTrimEdge {
+    /// 左缘：同时前移起点、缩短时值、推进音频素材内起点，并重排 MIDI 音符。
+    Start,
+    /// 右缘：只缩短时值（并收窄放不下的淡值）。
+    End,
+}
+
+/// 裁剪后的淡值：单侧 ≤ 新时值，且 `fade_in + fade_out <= 新时值`。
+pub(super) fn clip_trim_fade_values(
+    placement: &yeban_model::project::ClipPlacement,
+    edge: ClipTrimEdge,
+    trimmed_ticks: u64,
+    new_duration_ticks: u64,
+) -> (Option<u64>, Option<u64>) {
+    let mut fade_in = placement.fade_in_ticks.filter(|ticks| *ticks > 0);
+    let mut fade_out = placement.fade_out_ticks.filter(|ticks| *ticks > 0);
+    if edge == ClipTrimEdge::Start {
+        fade_in = fade_in
+            .map(|ticks| ticks.saturating_sub(trimmed_ticks))
+            .filter(|ticks| *ticks > 0);
+    }
+    fade_in = fade_in
+        .map(|ticks| ticks.min(new_duration_ticks))
+        .filter(|ticks| *ticks > 0);
+    fade_out = fade_out
+        .map(|ticks| ticks.min(new_duration_ticks))
+        .filter(|ticks| *ticks > 0);
+    let used = fade_in.unwrap_or(0);
+    if used.saturating_add(fade_out.unwrap_or(0)) > new_duration_ticks {
+        let available = new_duration_ticks.saturating_sub(used);
+        fade_out = fade_out
+            .map(|ticks| ticks.min(available))
+            .filter(|ticks| *ticks > 0);
+    }
+    (fade_in, fade_out)
+}
+
+/// 选中片段 ＋ 一侧 ＋ 裁掉的时值 ⇒ 待提交的裁剪 op 批（纯函数）。
+#[must_use]
+pub fn clip_trim_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    edge: ClipTrimEdge,
+    trimmed_ticks: u64,
+) -> Vec<yeban_model::ops::Op> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Vec::new();
+    };
+    let old_duration_ticks = placement.duration_ticks;
+    if trimmed_ticks == 0 || old_duration_ticks <= 1 {
+        return Vec::new();
+    }
+    let trimmed = trimmed_ticks.min(old_duration_ticks - 1);
+    let new_duration_ticks = old_duration_ticks - trimmed;
+    let mut ops = Vec::new();
+
+    let (new_fade_in, new_fade_out) =
+        clip_trim_fade_values(placement, edge, trimmed, new_duration_ticks);
+    if new_fade_in != placement.fade_in_ticks || new_fade_out != placement.fade_out_ticks {
+        ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+            track_id,
+            placement_id,
+            old_fade_in_ticks: placement.fade_in_ticks,
+            old_fade_out_ticks: placement.fade_out_ticks,
+            new_fade_in_ticks: new_fade_in,
+            new_fade_out_ticks: new_fade_out,
+        });
+    }
+
+    let shorten = -i64::try_from(trimmed).unwrap_or(i64::MAX);
+    ops.extend(clip_duration_ops_for(project, selected_clip_ulid, shorten));
+
+    if edge == ClipTrimEdge::End {
+        return ops;
+    }
+
+    let old_start_tick = placement.start_tick;
+    let new_start_tick = old_start_tick.saturating_add(trimmed);
+    ops.push(yeban_model::ops::Op::MoveClipPlacement {
+        track_id,
+        placement_id,
+        old_start_tick,
+        new_start_tick,
+    });
+
+    let entry = some_or_return!(project.clip_pool.get(&placement.clip_id), ops);
+    match &entry.content {
+        yeban_model::project::ClipContent::Audio { .. } => {
+            let delta_frames = project
+                .tempo()
+                .frames_between_ticks(
+                    old_start_tick,
+                    new_start_tick,
+                    yeban_model::PPQ,
+                    project.audio_config.sample_rate.hz(),
+                )
+                .unwrap_or(0);
+            let old_source = placement.source_start_samples;
+            let source = old_source.unwrap_or(0).saturating_add(delta_frames);
+            let new_source = (source != 0).then_some(source);
+            if new_source != old_source {
+                ops.push(yeban_model::ops::Op::SetClipPlacementSourceStart {
+                    track_id,
+                    placement_id,
+                    old_source_start_samples: old_source,
+                    new_source_start_samples: new_source,
+                });
+            }
+        }
+        yeban_model::project::ClipContent::Midi { notes } => {
+            for (&note_id, note) in notes {
+                let note_end = note.start_tick.saturating_add(note.duration_ticks);
+                if note_end <= trimmed {
+                    ops.push(yeban_model::ops::Op::DeleteNote {
+                        track_id,
+                        clip_id: placement.clip_id,
+                        note_id,
+                        previous_note: note.clone(),
+                    });
+                } else {
+                    let new_start = note.start_tick.saturating_sub(trimmed);
+                    let new_duration = if note.start_tick < trimmed {
+                        note_end - trimmed
+                    } else {
+                        note.duration_ticks
+                    };
+                    if new_start != note.start_tick || new_duration != note.duration_ticks {
+                        ops.push(yeban_model::ops::Op::SetNoteTiming {
+                            track_id,
+                            clip_id: placement.clip_id,
+                            note_id,
+                            old_start_tick: note.start_tick,
+                            old_duration_ticks: note.duration_ticks,
+                            new_start_tick: new_start,
+                            new_duration_ticks: new_duration,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    ops
+}
+
+/// 裁剪手势的像素位移 ⇒ `(裁掉的 tick, 新时长 tick)`（纯函数）。
+#[must_use]
+pub fn clip_trim_target_duration(
+    start_tick: u64,
+    old_duration_ticks: u64,
+    edge: ClipTrimEdge,
+    delta_px: f32,
+    ticks_per_pixel: u64,
+) -> (u64, u64) {
+    if old_duration_ticks <= 1 {
+        return (0, old_duration_ticks);
+    }
+    match edge {
+        ClipTrimEdge::Start => {
+            let target = clip_drag_target_tick(start_tick, delta_px, ticks_per_pixel).clamp(
+                start_tick,
+                start_tick.saturating_add(old_duration_ticks - 1),
+            );
+            let trimmed = target - start_tick;
+            (trimmed, old_duration_ticks - trimmed)
+        }
+        ClipTrimEdge::End => {
+            let old_end = start_tick.saturating_add(old_duration_ticks);
+            let target_end = clip_drag_target_tick(old_end, delta_px, ticks_per_pixel)
+                .clamp(start_tick.saturating_add(1), old_end);
+            let new_duration = target_end - start_tick;
+            (old_duration_ticks - new_duration, new_duration)
+        }
+    }
+}
+
+/// `Cmd/Ctrl+Shift+←/→`（±1 ms）/ `Cmd/Ctrl+Shift+Alt+←/→`（±0.1 ms）：把\"选中音频
+#[must_use]
+pub fn clip_ms_nudge_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    step_ms: f32,
+    direction: i8,
+) -> Vec<yeban_model::ops::Op> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Vec::new();
+    };
+    let clip_entry = some_or_return!(project.clip_pool.get(&placement.clip_id), Vec::new());
+    if !matches!(
+        clip_entry.content,
+        yeban_model::project::ClipContent::Audio { .. }
+    ) {
+        return Vec::new();
+    }
+    let step = direction.signum();
+    if step == 0 {
+        return Vec::new();
+    }
+    let hz = f64::from(project.audio_config.sample_rate.hz());
+    #[allow(clippy::cast_possible_truncation)]
+    let delta_samples = (f64::from(step_ms) * f64::from(step) * hz / 1000.0).round() as i32;
+    let old_offset = placement.offset_samples.unwrap_or(0);
+    let new_offset = (old_offset + delta_samples).clamp(
+        -yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES,
+        yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES,
+    );
+    if new_offset == old_offset {
+        return Vec::new();
+    }
+    vec![yeban_model::ops::Op::SetClipPlacementOffset {
+        track_id,
+        placement_id,
+        old_offset_samples: old_offset,
+        new_offset_samples: new_offset,
+    }]
+}
+
+/// `Shift+←/→` 落到**编曲视图选中的剪辑摆放**上（`D-UI-17`）：一次原子提交、一步撤销。
+pub(super) fn resize_selected_clip_duration(ui: &MainWindow, port: &Rc<UndoPort>, delta_ticks: i64) -> bool {
+    if !ui.get_arrangement_view() {
+        return false;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return false;
+    }
+    let ops = some_or_return!(
+        port.with_project(|project| clip_duration_ops_for_many(project, &selected, delta_ticks)),
+        false
+    );
+    if ops.is_empty() {
+        return false;
+    }
+    if port
+        .commit_ops(now_ms(), "resize clip duration", ops)
+        .is_err()
+    {
+        report_rejected(ui, "裁剪选中片段");
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// `Cmd/Ctrl+Shift+←/→` / `Cmd/Ctrl+Shift+Alt+←/→` 落到**编曲视图选中的音频片段**上
+pub(super) fn nudge_selected_clip_ms(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    step_ms: f32,
+    direction: i8,
+) -> bool {
+    if !ui.get_arrangement_view() {
+        return false;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        return false;
+    }
+    let ops = some_or_return!(
+        port.with_project(|project| clip_ms_nudge_ops_for_many(
+            project, &selected, step_ms, direction
+        )),
+        false
+    );
+    if ops.is_empty() {
+        return false;
+    }
+    if port.commit_ops(now_ms(), "nudge clip by ms", ops).is_err() {
+        report_rejected(ui, "微移选中片段");
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 音轨在显示顺序里的行下标（`track-ids` 与 `track-ys` 同序同长）。
+pub(super) fn track_row_index(ui: &MainWindow, track_id: yeban_model::EntityId) -> Option<usize> {
+    let wanted = track_id.to_canonical_string();
+    read_strings(&ui.get_track_ids())
+        .iter()
+        .position(|id| id == &wanted)
+}
+
+/// 指针 y 命中的目标行（行空间坐标，与 `track-ys` 同帧）。
+pub(super) fn clip_drag_target_row(ui: &MainWindow, y: f32) -> Option<usize> {
+    use slint::Model as _;
+    if !y.is_finite() {
+        return None;
+    }
+    let tops: Vec<f32> = ui.get_track_ys().iter().collect();
+    let heights: Vec<f32> = ui.get_track_heights().iter().collect();
+    if tops.is_empty() || tops.len() != heights.len() {
+        return None;
+    }
+    Some(track_index_at_y(&tops, &heights, y))
+}
+
+/// 剪辑拖动的**草稿清零**（松手提交之后 / `Escape` / 指针取消三条路径共用）。
+pub(super) fn clear_clip_drag(ui: &MainWindow) {
+    ui.set_clip_drag_ulid("".into());
+    ui.set_clip_drag_origin_x(0.0);
+    ui.set_clip_drag_origin_y(0.0);
+    ui.set_clip_drag_preview_dx(0.0);
+    ui.set_clip_drag_is_group(false);
+    ui.set_clip_drag_preview_track_index(-1);
+    ui.set_clip_drag_preview_track_y(0.0);
+    CLIP_DRAG_GROUP.with(|cell| cell.borrow_mut().clear());
+}
+
+/// 按下那一刻的拖动组：选区集里**包含**这一按的片段 ⇒ 拖整组；否则只拖这一条
+pub(super) fn snapshot_clip_drag_group(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    clip_ulid: &str,
+) {
+    use slint::Model as _;
+    let set: Vec<String> = ui
+        .get_selected_clip_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+    let group: Vec<String> = if set.iter().any(|id| id.as_str() == clip_ulid) {
+        set
+    } else {
+        vec![clip_ulid.to_string()]
+    };
+    let mut snapshot = Vec::new();
+    for ulid in &group {
+        if let Some((track_id, placement_id, placement)) = clip_placement_for(project, ulid) {
+            snapshot.push((track_id, placement_id, placement.start_tick));
+        }
+    }
+    CLIP_DRAG_GROUP.with(|cell| *cell.borrow_mut() = snapshot);
+}
+
+/// 指针按下：校验这一按的身份**确实在当前工程里**，是则接管并记下起点。
+pub(super) fn begin_clip_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    x: f32,
+    y: f32,
+) -> bool {
+    if !x.is_finite() || !y.is_finite() {
+        return false;
+    }
+    let port = some_or_return!(port, false);
+    let Some(found) = port.with_project(|project| {
+        if clip_placement_for(project, clip_ulid).is_none() {
+            return false;
+        }
+        snapshot_clip_drag_group(ui, project, clip_ulid);
+        true
+    }) else {
+        return false;
+    };
+    if !found {
+        return false;
+    }
+    ui.invoke_focus_shortcut_layer();
+    let group_len = CLIP_DRAG_GROUP.with(|cell| cell.borrow().len());
+    ui.set_clip_drag_is_group(group_len > 1);
+    ui.set_clip_drag_ulid(clip_ulid.into());
+    ui.set_clip_drag_origin_x(x);
+    ui.set_clip_drag_origin_y(y);
+    ui.set_clip_drag_preview_dx(0.0);
+    true
+}
+
+/// 拖动中的**草稿**：位移 ⇒ 吸附后的预览像素（宿主算，界面只取属性）。
+pub(super) fn preview_clip_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    x: f32,
+    y: f32,
+) {
+    if ui.get_clip_drag_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let port = some_or_return!(port);
+    let Some(found) = port.with_project(|project| {
+        clip_placement_for(project, clip_ulid)
+            .map(|(track_id, _, placement)| (track_id, placement.start_tick))
+    }) else {
+        return;
+    };
+    let Some((track_id, start_tick)) = found else {
+        ui.set_clip_drag_preview_dx(0.0);
+        ui.set_clip_drag_preview_track_index(-1);
+        return;
+    };
+    let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let target = clip_drag_target_tick_with_grid(
+        start_tick,
+        x - ui.get_clip_drag_origin_x(),
+        ticks_per_pixel,
+        arr_snap_ticks_from_ui(ui),
+    );
+    ui.set_clip_drag_preview_dx(clip_drag_preview_dx_px(start_tick, target, ticks_per_pixel));
+    let origin_row = track_row_index(ui, track_id);
+    let target_row = clip_drag_target_row(ui, y);
+    match (origin_row, target_row) {
+        (Some(origin), Some(target)) if target != origin => {
+            use slint::Model as _;
+            let tops: Vec<f32> = ui.get_track_ys().iter().collect();
+            ui.set_clip_drag_preview_track_index(i32::try_from(target).unwrap_or(i32::MAX));
+            ui.set_clip_drag_preview_track_y(tops.get(target).copied().unwrap_or(0.0));
+        }
+        _ => {
+            ui.set_clip_drag_preview_track_index(-1);
+            ui.set_clip_drag_preview_track_y(0.0);
+        }
+    }
+}
+/// 片段编辑（修剪 / 淡值）的**拒绝理由**（T-FIX-636）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipEditRefusal {
+    /// 选中身份解析不到摆放。
+    NoPlacement,
+    /// 目标片段不是音频片段（淡化 / 素材起点只对音频有意义：T-FIX-443 的
+    NotAudioClip,
+    /// 目标位置不严格落在片段内部（播放头在片段外 ⇒ 无从修剪 / 切分）。
+    TargetOutsideClip,
+    /// 淡值非法：`Some(0)` 或 `fade_in + fade_out > duration_ticks`
+    FadeOutOfRange {
+        /// 拒收的淡入。
+        fade_in: u64,
+        /// 拒收的淡出。
+        fade_out: u64,
+        /// 当时的片段长度。
+        duration: u64,
+    },
+}
+
+/// 淡值菜单档位（1 拍 / 1 小节 / 清除；另一侧保留现值）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipFadeMenu {
+    /// 淡入 1 拍（960 tick）。
+    InBeat,
+    /// 淡出 1 拍。
+    OutBeat,
+    /// 淡入 1 小节（按当前拍号）。
+    InBar,
+    /// 淡出 1 小节。
+    OutBar,
+    /// 移除两端淡化。
+    Clear,
+}
+
+/// 淡值档位 ⇒（淡入， 淡出）目标值；`Clear` 归 `(None, None)`。
+pub(super) fn clip_fade_menu_targets(
+    project: &yeban_model::YebanProjectV1,
+    menu: ClipFadeMenu,
+    current_fade_in: Option<u64>,
+    current_fade_out: Option<u64>,
+) -> Result<(Option<u64>, Option<u64>), String> {
+    match menu {
+        ClipFadeMenu::InBeat => Ok((Some(yeban_model::PPQ), current_fade_out)),
+        ClipFadeMenu::OutBeat => Ok((current_fade_in, Some(yeban_model::PPQ))),
+        ClipFadeMenu::InBar => {
+            let bar = crate::bridge::bar_length_ticks(project.time_signature).map_err(|_| {
+                "[编曲] 设置淡化失败：拍号网格不可用，无法换算 1 小节长度".to_owned()
+            })?;
+            Ok((Some(bar), current_fade_out))
+        }
+        ClipFadeMenu::OutBar => {
+            let bar = crate::bridge::bar_length_ticks(project.time_signature).map_err(|_| {
+                "[编曲] 设置淡化失败：拍号网格不可用，无法换算 1 小节长度".to_owned()
+            })?;
+            Ok((current_fade_in, Some(bar)))
+        }
+        ClipFadeMenu::Clear => Ok((None, None)),
+    }
+}
+
+/// 选中片段 ⇒ 待提交的 `Op::SetClipPlacementFade`（T-FIX-636 淡值的**用户路径** op 构造点）。
+pub fn clip_fade_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    new_fade_in_ticks: Option<u64>,
+    new_fade_out_ticks: Option<u64>,
+) -> Result<Vec<yeban_model::ops::Op>, ClipEditRefusal> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Err(ClipEditRefusal::NoPlacement);
+    };
+    let clip_entry = project
+        .clip_pool
+        .get(&placement.clip_id)
+        .ok_or(ClipEditRefusal::NoPlacement)?;
+    if !matches!(
+        clip_entry.content,
+        yeban_model::project::ClipContent::Audio { .. }
+    ) {
+        return Err(ClipEditRefusal::NotAudioClip);
+    }
+    let fade_in = new_fade_in_ticks.unwrap_or(0);
+    let fade_out = new_fade_out_ticks.unwrap_or(0);
+    if new_fade_in_ticks == Some(0) || new_fade_out_ticks == Some(0) {
+        return Err(ClipEditRefusal::FadeOutOfRange {
+            fade_in,
+            fade_out,
+            duration: placement.duration_ticks,
+        });
+    }
+    if fade_in > placement.duration_ticks
+        || fade_out > placement.duration_ticks
+        || fade_in.saturating_add(fade_out) > placement.duration_ticks
+    {
+        return Err(ClipEditRefusal::FadeOutOfRange {
+            fade_in,
+            fade_out,
+            duration: placement.duration_ticks,
+        });
+    }
+    if new_fade_in_ticks == placement.fade_in_ticks
+        && new_fade_out_ticks == placement.fade_out_ticks
+    {
+        return Ok(Vec::new());
+    }
+    Ok(vec![yeban_model::ops::Op::SetClipPlacementFade {
+        track_id,
+        placement_id,
+        old_fade_in_ticks: placement.fade_in_ticks,
+        old_fade_out_ticks: placement.fade_out_ticks,
+        new_fade_in_ticks,
+        new_fade_out_ticks,
+    }])
+}
+
+/// 选中片段 ＋ 修剪边 ＋ 目标 tick ⇒ 待提交的修剪 op 批（T-FIX-636）。
+pub fn clip_trim_to_playhead_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    edge: ClipTrimEdge,
+    target_tick: u64,
+) -> Result<Vec<yeban_model::ops::Op>, ClipEditRefusal> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Err(ClipEditRefusal::NoPlacement);
+    };
+    let clip_start = placement.start_tick;
+    let clip_end = placement
+        .start_tick
+        .saturating_add(placement.duration_ticks);
+    if target_tick <= clip_start || target_tick >= clip_end {
+        return Err(ClipEditRefusal::TargetOutsideClip);
+    }
+    let is_audio = project
+        .clip_pool
+        .get(&placement.clip_id)
+        .is_some_and(|entry| {
+            matches!(
+                entry.content,
+                yeban_model::project::ClipContent::Audio { .. }
+            )
+        });
+    let mut ops = Vec::new();
+    match edge {
+        ClipTrimEdge::End => {
+            let new_duration = target_tick - clip_start;
+            let removed = placement.duration_ticks - new_duration;
+            let new_fade_out = placement
+                .fade_out_ticks
+                .map(|fade| fade.saturating_sub(removed))
+                .filter(|fade| *fade > 0);
+            if new_fade_out != placement.fade_out_ticks {
+                ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+                    track_id,
+                    placement_id,
+                    old_fade_in_ticks: placement.fade_in_ticks,
+                    old_fade_out_ticks: placement.fade_out_ticks,
+                    new_fade_in_ticks: placement.fade_in_ticks,
+                    new_fade_out_ticks: new_fade_out,
+                });
+            }
+            ops.push(yeban_model::ops::Op::SetClipPlacementDuration {
+                track_id,
+                placement_id,
+                old_duration_ticks: placement.duration_ticks,
+                new_duration_ticks: new_duration,
+            });
+        }
+        ClipTrimEdge::Start => {
+            let delta = target_tick - clip_start;
+            let new_duration = clip_end - target_tick;
+            if is_audio {
+                let new_fade_in = placement
+                    .fade_in_ticks
+                    .map(|fade| fade.saturating_sub(delta))
+                    .filter(|fade| *fade > 0);
+                if new_fade_in != placement.fade_in_ticks {
+                    ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+                        track_id,
+                        placement_id,
+                        old_fade_in_ticks: placement.fade_in_ticks,
+                        old_fade_out_ticks: placement.fade_out_ticks,
+                        new_fade_in_ticks: new_fade_in,
+                        new_fade_out_ticks: placement.fade_out_ticks,
+                    });
+                }
+                let source_new = project
+                    .tempo()
+                    .frames_between_ticks(
+                        clip_start,
+                        target_tick,
+                        yeban_model::PPQ,
+                        project.audio_config.sample_rate.hz(),
+                    )
+                    .unwrap_or(0)
+                    .saturating_add(placement.source_start_samples.unwrap_or(0));
+                let source_new = (source_new != 0).then_some(source_new);
+                if source_new != placement.source_start_samples {
+                    ops.push(yeban_model::ops::Op::SetClipPlacementSourceStart {
+                        track_id,
+                        placement_id,
+                        old_source_start_samples: placement.source_start_samples,
+                        new_source_start_samples: source_new,
+                    });
+                }
+            }
+            ops.push(yeban_model::ops::Op::MoveClipPlacement {
+                track_id,
+                placement_id,
+                old_start_tick: clip_start,
+                new_start_tick: target_tick,
+            });
+            ops.push(yeban_model::ops::Op::SetClipPlacementDuration {
+                track_id,
+                placement_id,
+                old_duration_ticks: placement.duration_ticks,
+                new_duration_ticks: new_duration,
+            });
+        }
+    }
+    Ok(ops)
+}
+
+/// 拒绝理由 ⇒ 人类可读的 toast 行（T-FIX-636：拒绝必须**响亮**，给下一步）。
+pub(super) fn clip_edit_refusal_message(refusal: ClipEditRefusal, verb: &str) -> String {
+    match refusal {
+        ClipEditRefusal::NoPlacement => format!("[编曲] {verb}失败：选中片段不存在"),
+        ClipEditRefusal::NotAudioClip => {
+            format!("[编曲] {verb}失败：淡化只对音频片段生效（MIDI 片段没有采样）")
+        }
+        ClipEditRefusal::TargetOutsideClip => {
+            format!("[编曲] {verb}失败：播放头不在选中片段内部")
+        }
+        ClipEditRefusal::FadeOutOfRange {
+            fade_in,
+            fade_out,
+            duration,
+        } => format!(
+            "[编曲] {verb}失败：淡化 {fade_in}+{fade_out} tick 超过片段长度 {duration} tick"
+        ),
+    }
+}
+
+/// 片段右键菜单「切分于播放头」：先**响亮预检**（选中存在 / 播放头在片段内），
+pub(super) fn clip_menu_split(ui: &MainWindow, port: &Rc<UndoPort>) {
+    if !port.has_project() {
+        update_toast(ui, "[编曲] 切分失败：没有打开的工程");
+        return;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        update_toast(ui, "[编曲] 切分失败：先选中一个片段");
+        return;
+    }
+    let tick = playhead_tick(ui);
+    let inside = port
+        .with_project(|project| {
+            clip_placement_for(project, &selected[0]).is_some_and(|(_, _, placement)| {
+                tick > placement.start_tick
+                    && tick
+                        < placement
+                            .start_tick
+                            .saturating_add(placement.duration_ticks)
+            })
+        })
+        .unwrap_or(false);
+    if !inside {
+        update_toast(ui, "[编曲] 切分失败：播放头不在选中片段内部");
+        return;
+    }
+    if !split_selected_clip_at_playhead(ui, port) {
+        update_toast(ui, "[编曲] 切分失败：片段无法在播放头处切分");
+    }
+}
+
+/// 片段右键菜单「修剪起点 / 终点至播放头」：拒绝理由逐条上 toast（T-FIX-636）。
+pub(super) fn clip_menu_trim(ui: &MainWindow, port: &Rc<UndoPort>, edge: ClipTrimEdge) {
+    if !port.has_project() {
+        update_toast(ui, "[编曲] 修剪失败：没有打开的工程");
+        return;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        update_toast(ui, "[编曲] 修剪失败：先选中一个片段");
+        return;
+    }
+    let tick = playhead_tick(ui);
+    let Some(ops_res) = port
+        .with_project(|project| clip_trim_to_playhead_ops_for(project, &selected[0], edge, tick))
+    else {
+        update_toast(ui, "[编曲] 修剪失败：没有打开的工程");
+        return;
+    };
+    match ops_res {
+        Err(refusal) => update_toast(ui, clip_edit_refusal_message(refusal, "修剪")),
+        Ok(ops) => {
+            if port
+                .commit_ops(now_ms(), "trim clip edge at playhead", ops)
+                .is_err()
+            {
+                report_rejected(ui, "修剪片段");
+                return;
+            }
+            refresh_undo_window(ui, port, true);
+            update_toast(
+                ui,
+                match edge {
+                    ClipTrimEdge::Start => "[编曲] 已把片段起点修剪到播放头",
+                    ClipTrimEdge::End => "[编曲] 已把片段终点修剪到播放头",
+                },
+            );
+        }
+    }
+}
+
+/// 片段右键菜单「淡入 / 淡出 1 拍 / 1 小节 / 移除」：拒绝理由逐条上 toast。
+pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFadeMenu) {
+    if !port.has_project() {
+        update_toast(ui, "[编曲] 设置淡化失败：没有打开的工程");
+        return;
+    }
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        update_toast(ui, "[编曲] 设置淡化失败：先选中一个片段");
+        return;
+    }
+    let Some(planned) = port.with_project(|project| {
+        let Some((_, _, placement)) = clip_placement_for(project, &selected[0]) else {
+            return Err(clip_edit_refusal_message(
+                ClipEditRefusal::NoPlacement,
+                "设置淡化",
+            ));
+        };
+        let (new_fade_in, new_fade_out) = clip_fade_menu_targets(
+            project,
+            menu,
+            placement.fade_in_ticks,
+            placement.fade_out_ticks,
+        )?;
+        Ok(clip_fade_ops_for(
+            project,
+            &selected[0],
+            new_fade_in,
+            new_fade_out,
+        ))
+    }) else {
+        update_toast(ui, "[编曲] 设置淡化失败：没有打开的工程");
+        return;
+    };
+    let ops_res = match planned {
+        Ok(res) => res,
+        Err(message) => {
+            update_toast(ui, message);
+            return;
+        }
+    };
+    match ops_res {
+        Err(refusal) => update_toast(ui, clip_edit_refusal_message(refusal, "设置淡化")),
+        Ok(ops) if ops.is_empty() => {
+            update_toast(
+                ui,
+                match menu {
+                    ClipFadeMenu::Clear => "[编曲] 该片段本来就没有淡化",
+                    _ => "[编曲] 淡值未变",
+                },
+            );
+        }
+        Ok(ops) => {
+            if port.commit_ops(now_ms(), "set clip fade", ops).is_err() {
+                report_rejected(ui, "设置淡化");
+                return;
+            }
+            refresh_undo_window(ui, port, true);
+            update_toast(
+                ui,
+                match menu {
+                    ClipFadeMenu::InBeat | ClipFadeMenu::InBar => "[编曲] 已设置片段淡入",
+                    ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => "[编曲] 已设置片段淡出",
+                    ClipFadeMenu::Clear => "[编曲] 已移除片段淡化",
+                },
+            );
+        }
+    }
+}
+
+/// 选中片段 → `clip_pool` 里的音频增益与资产哈希（非音频 / 无摆放 ⇒ 带原因的拒绝）。
+pub(super) fn selected_audio_clip(
+    project: &YebanProjectV1,
+    ui: &MainWindow,
+) -> Result<(EntityId, f32, String), String> {
+    let selected = selected_clip_ulids_or_primary(ui);
+    let primary = some_or_return!(
+        selected.first(),
+        Err("[编曲] 先选中一个音频片段".to_owned())
+    );
+    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, primary) else {
+        return Err("[编曲] 选中的片段已不在工程里".to_owned());
+    };
+    let entry = some_or_return!(
+        project.clip_pool.get(&placement.clip_id),
+        Err("[编曲] 片段内容已不在内容池里".to_owned())
+    );
+    match &entry.content {
+        yeban_model::project::ClipContent::Audio { asset, gain_db, .. } => {
+            Ok((placement.clip_id, *gain_db, asset.0.clone()))
+        }
+        yeban_model::project::ClipContent::Midi { .. } => {
+            Err("[编曲] 该片段是 MIDI，峰值归一化与增益调整只对音频片段有效".to_owned())
+        }
+    }
+}
+
+/// 片段增益的唯一 GUI 写路径（归一化与数值调整共用）：`Op::SetClipGain`。
+pub(super) fn commit_clip_gain(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    clip_id: EntityId,
+    old: f32,
+    new: f32,
+    action: &str,
+) -> bool {
+    if !new.is_finite() {
+        update_toast(ui, format!("[编曲] {action}失败：目标增益不是有限数值"));
+        return false;
+    }
+    let op = yeban_model::ops::Op::SetClipGain {
+        clip_id,
+        old_gain_db: old,
+        new_gain_db: new,
+    };
+    if port
+        .commit_ops(now_ms(), "set clip gain", vec![op])
+        .is_err()
+    {
+        report_rejected(ui, action);
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 「峰值归一化（-1 dB）」：按片段峰值把增益调到 -1.0 dBFS，不改音频本体。
+pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let Some(selected_res) = port.with_project(|project| selected_audio_clip(project, ui)) else {
+        update_toast(ui, "[编曲] 峰值归一化失败：没有打开的工程");
+        return;
+    };
+    let (clip_id, old_gain_db, asset) = match selected_res {
+        Ok(values) => values,
+        Err(message) => {
+            update_toast(ui, &message);
+            return;
+        }
+    };
+    let peaks = crate::waveform_cache::peaks(&asset, usize::MAX);
+    let peak = peaks.iter().copied().fold(0.0_f32, f32::max);
+    if peaks.is_empty() {
+        update_toast(
+            ui,
+            "[编曲] 峰值归一化失败：该片段的波形尚未测出（资产缺失或未分析）",
+        );
+        return;
+    }
+    if !peak.is_finite() || peak <= 0.0 {
+        update_toast(ui, "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）");
+        return;
+    }
+    let Some(new_gain_db) = normalized_gain_db_for_peak(peak, old_gain_db) else {
+        update_toast(ui, "[编曲] 峰值归一化失败：峰值不是有限正数");
+        return;
+    };
+    if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "峰值归一化") {
+        update_toast(
+            ui,
+            format!(
+                "[编曲] 已按峰值归一化到 -1.0 dBFS（峰值 {peak:.4}，增益 {old_gain_db:+.2} → {new_gain_db:+.2} dB）"
+            ),
+        );
+    }
+}
+
+/// 片段右键「片段增益（dB）」的提交：文本必须解析成**有限** `f32`，否则响亮拒绝。
+pub(super) fn clip_menu_set_gain(ui: &MainWindow, port: &Rc<UndoPort>, clip_ulid: &str, gain_text: &str) {
+    let Some(resolved) = port.with_project(|project| {
+        let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, clip_ulid)
+        else {
+            return Err("[编曲] 设置增益失败：目标片段已不在工程里");
+        };
+        let entry = some_or_return!(
+            project.clip_pool.get(&placement.clip_id),
+            Err("[编曲] 设置增益失败：片段内容已不在内容池里")
+        );
+        let yeban_model::project::ClipContent::Audio { gain_db, .. } = &entry.content else {
+            return Err("[编曲] 设置增益失败：该片段不是音频片段");
+        };
+        Ok((placement.clip_id, *gain_db))
+    }) else {
+        update_toast(ui, "[编曲] 设置增益失败：没有打开的工程");
+        return;
+    };
+    let (clip_id, old_gain_db) = match resolved {
+        Ok(v) => v,
+        Err(msg) => {
+            update_toast(ui, msg);
+            return;
+        }
+    };
+    let Some(new_gain_db) = parse_clip_gain_db(gain_text) else {
+        update_toast(ui, "[编曲] 设置增益失败：请输入有限数值（dB）");
+        return;
+    };
+    if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "设置增益") {
+        update_toast(
+            ui,
+            format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
+        );
+    }
+}
+
+/// 松手：**至多一次**原子提交（吸附后起点没变、行也没换 ⇒ 一次都没有）。
+pub(super) fn commit_clip_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32, y: f32) {
+    if ui.get_clip_drag_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let origin = ui.get_clip_drag_origin_x();
+    let group = CLIP_DRAG_GROUP.with(|cell| cell.borrow().clone());
+    clear_clip_drag(ui);
+    let port = some_or_return!(port);
+    let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let arr_snap = arr_snap_ticks_from_ui(ui);
+    let Some(Some((track_id, placement_id, old_start_tick, members))) =
+        port.with_project(|project| {
+            let (track_id, placement_id, placement) = clip_placement_for(project, clip_ulid)?;
+            let old_start_tick = placement.start_tick;
+            let members: Vec<(yeban_model::EntityId, yeban_model::EntityId, u64)> =
+                if group.is_empty() {
+                    Vec::new()
+                } else {
+                    group
+                        .iter()
+                        .filter_map(|(_, member_placement_id, _)| {
+                            clip_placement_for(project, &member_placement_id.to_canonical_string())
+                                .map(|(member_track_id, _, current)| {
+                                    (member_track_id, *member_placement_id, current.start_tick)
+                                })
+                        })
+                        .collect()
+                };
+            Some((track_id, placement_id, old_start_tick, members))
+        })
+    else {
+        return;
+    };
+    let new_start_tick =
+        clip_drag_target_tick_with_grid(old_start_tick, x - origin, ticks_per_pixel, arr_snap);
+    let row_delta: i64 = match (track_row_index(ui, track_id), clip_drag_target_row(ui, y)) {
+        (Some(origin_row), Some(target_row)) => {
+            i64::try_from(target_row).unwrap_or(0) - i64::try_from(origin_row).unwrap_or(0)
+        }
+        _ => 0,
+    };
+    let delta_ticks = (new_start_tick as i64).saturating_sub(old_start_tick as i64);
+    let track_count = read_strings(&ui.get_track_ids()).len();
+    let effective_delta = if members.is_empty() {
+        delta_ticks
+    } else {
+        let min_old = members.iter().map(|(_, _, tick)| *tick).min().unwrap_or(0);
+        let lower = -i64::try_from(min_old).unwrap_or(i64::MAX);
+        delta_ticks.max(lower)
+    };
+    let effective_row_delta = if members.is_empty() {
+        row_delta
+    } else {
+        let rows: Vec<usize> = members
+            .iter()
+            .filter_map(|(member_track, _, _)| track_row_index(ui, *member_track))
+            .collect();
+        let all_rows_known = rows.len() == members.len();
+        let feasible = all_rows_known
+            && rows.iter().all(|row| {
+                let target = i64::try_from(*row).unwrap_or(0) + row_delta;
+                target >= 0 && usize::try_from(target).is_ok_and(|row| row < track_count)
+            });
+        if feasible { row_delta } else { 0 }
+    };
+    let rows_blocked = effective_row_delta != row_delta;
+    let effective_start_tick =
+        u64::try_from(i128::from(old_start_tick) + i128::from(effective_delta)).unwrap_or(0);
+    if effective_start_tick == old_start_tick && effective_row_delta == 0 {
+        if delta_ticks != 0 || row_delta != 0 {
+            let reason = if rows_blocked {
+                "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）"
+            } else {
+                "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
+            };
+            ui.set_module_status(reason.into());
+            ui.set_module_status_text("整组未移动".into());
+            ui.set_module_status_succeeded(false);
+        }
+        return;
+    }
+    let target_track_for = |from_track: yeban_model::EntityId| -> yeban_model::EntityId {
+        let from_row = some_or_return!(track_row_index(ui, from_track), from_track);
+        let target_row = i64::try_from(from_row).unwrap_or(0) + effective_row_delta;
+        let target_row = ok_or_return!(usize::try_from(target_row), from_track);
+        if target_row >= track_count {
+            return from_track;
+        }
+        track_id_at(ui, i32::try_from(target_row).unwrap_or(i32::MAX))
+            .and_then(|id| id.parse::<yeban_model::EntityId>().ok())
+            .unwrap_or(from_track)
+    };
+    let mut moves: Vec<(
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        yeban_model::EntityId,
+        u64,
+        u64,
+    )> = Vec::new();
+    if group.is_empty() {
+        moves.push((
+            track_id,
+            target_track_for(track_id),
+            placement_id,
+            old_start_tick,
+            effective_start_tick,
+        ));
+    } else {
+        for (member_track_id, member_placement_id, member_old) in members {
+            let member_new =
+                u64::try_from(i128::from(member_old) + i128::from(effective_delta)).unwrap_or(0);
+            let member_target = target_track_for(member_track_id);
+            if member_target == member_track_id && member_new == member_old {
+                continue;
+            }
+            moves.push((
+                member_track_id,
+                member_target,
+                member_placement_id,
+                member_old,
+                member_new,
+            ));
+        }
+    }
+    let ops: Vec<yeban_model::ops::Op> = moves
+        .into_iter()
+        .map(
+            |(from_track, to_track, placement_id, old_start_tick, new_start_tick)| {
+                if from_track == to_track {
+                    yeban_model::ops::Op::MoveClipPlacement {
+                        track_id: from_track,
+                        placement_id,
+                        old_start_tick,
+                        new_start_tick,
+                    }
+                } else {
+                    yeban_model::ops::Op::MoveClipPlacementToTrack {
+                        from_track,
+                        to_track,
+                        placement_id,
+                        old_start_tick,
+                        new_start_tick,
+                    }
+                }
+            },
+        )
+        .collect();
+    if ops.is_empty() {
+        return;
+    }
+    if port.commit_ops(now_ms(), "select: move clip", ops).is_err() {
+        let reason = "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）";
+        ui.set_module_status(reason.into());
+        ui.set_module_status_text("片段未移动".into());
+        ui.set_module_status_succeeded(false);
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**草稿（⛔ 不提交）。
+pub fn cancel_clip_drag(ui: &MainWindow) -> bool {
+    if ui.get_clip_drag_ulid().is_empty() {
+        return false;
+    }
+    clear_clip_drag(ui);
+    true
+}
+
+/// 裁剪手势的草稿清零（松手提交之后 / Escape / 指针取消共用）。
+pub(super) fn clear_clip_trim(ui: &MainWindow) {
+    ui.set_clip_trim_ulid("".into());
+    ui.set_clip_trim_edge("".into());
+    ui.set_clip_trim_origin_x(0.0);
+    ui.set_clip_trim_preview_px(0.0);
+}
+
+pub(super) fn clip_trim_edge(edge: &str) -> Option<ClipTrimEdge> {
+    match edge {
+        "left" | "start" => Some(ClipTrimEdge::Start),
+        "right" | "end" => Some(ClipTrimEdge::End),
+        _ => None,
+    }
+}
+
+/// 按下裁剪把手：身份必须在当前工程里；返回 `true` = 接管后续 move/up。
+pub(super) fn begin_clip_trim(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    edge: &str,
+    x: f32,
+) -> bool {
+    if !x.is_finite() {
+        return false;
+    }
+    let edge = some_or_return!(clip_trim_edge(edge), false);
+    let port = some_or_return!(port, false);
+    if !port
+        .with_project(|project| clip_placement_for(project, clip_ulid).is_some())
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    clear_clip_trim(ui);
+    ui.set_clip_trim_ulid(clip_ulid.into());
+    ui.set_clip_trim_edge(
+        match edge {
+            ClipTrimEdge::Start => "left",
+            ClipTrimEdge::End => "right",
+        }
+        .into(),
+    );
+    ui.set_clip_trim_origin_x(x);
+    true
+}
+
+/// 裁剪中的草稿：像素位移 ⇒ 吸附后的裁剪量 ⇒ 预览像素。⛔ 不碰工程、不碰撤销栈。
+pub(super) fn preview_clip_trim(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_trim_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let edge = some_or_return!(clip_trim_edge(ui.get_clip_trim_edge().as_str()));
+    let port = some_or_return!(port);
+    let Some(found) = port.with_project(|project| {
+        clip_placement_for(project, clip_ulid)
+            .map(|(_, _, placement)| (placement.start_tick, placement.duration_ticks))
+    }) else {
+        return;
+    };
+    let Some((start_tick, duration_ticks)) = found else {
+        ui.set_clip_trim_preview_px(0.0);
+        return;
+    };
+    let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let (trimmed, _) = clip_trim_target_duration(
+        start_tick,
+        duration_ticks,
+        edge,
+        x - ui.get_clip_trim_origin_x(),
+        ticks_per_pixel,
+    );
+    ui.set_clip_trim_preview_px(clip_drag_preview_dx_px(0, trimmed, ticks_per_pixel));
+}
+
+/// 松手：至多一次原子提交（裁剪量 0 ⇒ 不提交、不消费）。
+pub(super) fn commit_clip_trim(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_trim_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let Some(edge) = clip_trim_edge(ui.get_clip_trim_edge().as_str()) else {
+        clear_clip_trim(ui);
+        return;
+    };
+    let origin = ui.get_clip_trim_origin_x();
+    clear_clip_trim(ui);
+    let port = some_or_return!(port);
+    let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let Some(Some(ops)) = port.with_project(|project| {
+        let (_, _, placement) = clip_placement_for(project, clip_ulid)?;
+        let (trimmed, _) = clip_trim_target_duration(
+            placement.start_tick,
+            placement.duration_ticks,
+            edge,
+            x - origin,
+            ticks_per_pixel,
+        );
+        Some(clip_trim_ops_for(project, clip_ulid, edge, trimmed))
+    }) else {
+        return;
+    };
+    if ops.is_empty() {
+        return;
+    }
+    if port.commit_ops(now_ms(), "trim clip", ops).is_err() {
+        let reason = "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）";
+        ui.set_module_status(reason.into());
+        ui.set_module_status_text("片段未裁剪".into());
+        ui.set_module_status_succeeded(false);
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// `Escape` / `PointerEventKind.cancel` 的裁剪收尾：丢弃草稿（⛔ 不提交）。
+pub fn cancel_clip_trim(ui: &MainWindow) -> bool {
+    if ui.get_clip_trim_ulid().is_empty() {
+        return false;
+    }
+    clear_clip_trim(ui);
+    true
+}
+
+/// T-FIX-2005389：fade 把手拖动草稿清零（松手提交 / Escape / 指针取消共用）。
+pub(super) fn clear_clip_fade_drag(ui: &MainWindow) {
+    ui.set_clip_fade_drag_ulid("".into());
+    ui.set_clip_fade_drag_edge("".into());
+    ui.set_clip_fade_drag_origin_x(0.0);
+    ui.set_clip_fade_drag_preview_ticks(0.0);
+}
+
+pub(super) fn fade_drag_side(edge: &str) -> Option<ClipFadeSide> {
+    match edge {
+        "in" => Some(ClipFadeSide::In),
+        "out" => Some(ClipFadeSide::Out),
+        _ => None,
+    }
+}
+
+/// 按下 fade 把手：片段必须在当前工程里；返回 `true` = 接管后续 move/up。
+pub(super) fn begin_clip_fade_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    edge: &str,
+    x: f32,
+) -> bool {
+    if !x.is_finite() || fade_drag_side(edge).is_none() {
+        return false;
+    }
+    let port = some_or_return!(port, false);
+    if !port
+        .with_project(|project| clip_placement_for(project, clip_ulid).is_some())
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    clear_clip_fade_drag(ui);
+    ui.set_clip_fade_drag_ulid(clip_ulid.into());
+    ui.set_clip_fade_drag_edge(edge.into());
+    ui.set_clip_fade_drag_origin_x(x);
+    true
+}
+
+/// 拖动中的淡值草稿（⛔ 不碰工程、不碰撤销栈）。
+pub(super) fn preview_clip_fade_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_fade_drag_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let side = some_or_return!(fade_drag_side(ui.get_clip_fade_drag_edge().as_str()));
+    let port = some_or_return!(port);
+    let origin = ui.get_clip_fade_drag_origin_x();
+    let tpp = roll_ticks_per_pixel(ui);
+    let ticks = port.with_project(|project| {
+        clip_fade_ticks_for_drag(project, clip_ulid, side, x - origin, tpp)
+    });
+    ui.set_clip_fade_drag_preview_ticks(ticks.flatten().unwrap_or(0) as f32);
+}
+
+/// 松手：至多一次原子提交（淡值未变 ⇒ `clip_fade_ops_for_many` 回空 ops，不提交）。
+pub(super) fn commit_clip_fade_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_fade_drag_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let Some(side) = fade_drag_side(ui.get_clip_fade_drag_edge().as_str()) else {
+        clear_clip_fade_drag(ui);
+        return;
+    };
+    let origin = ui.get_clip_fade_drag_origin_x();
+    clear_clip_fade_drag(ui);
+    let port = some_or_return!(port);
+    let tpp = roll_ticks_per_pixel(ui);
+    let Some(ops_res) = port.with_project(|project| {
+        let ticks = clip_fade_ticks_for_drag(project, clip_ulid, side, x - origin, tpp);
+        clip_fade_ops_for_many(project, &[clip_ulid.to_string()], side, ticks)
+    }) else {
+        return;
+    };
+    let ops = match ops_res {
+        Ok(ops) => ops,
+        Err(reason) => {
+            eprintln!("[yeban-app] fade 把手拖动被拒绝：{reason}");
+            report_rejected(ui, "片段淡入淡出");
+            refresh_undo_window(ui, port, true);
+            return;
+        }
+    };
+    if !ops.is_empty() && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
+        report_rejected(ui, "片段淡入淡出");
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// `Escape` / 指针取消：丢弃 fade 草稿（⛔ 不提交）。
+pub fn cancel_clip_fade_drag(ui: &MainWindow) -> bool {
+    if ui.get_clip_fade_drag_ulid().is_empty() {
+        return false;
+    }
+    clear_clip_fade_drag(ui);
+    true
+}
+
+/// 编曲剪辑拖动的**宿主侧接线**（四条回调，唯一实现）。
+pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
+    if !port.has_project() {
+        return;
+    }
+    let weak = ui.as_weak();
+    on_ui!(
+        ui,
+        on_clip_drag_grab,
+        weak,
+        port,
+        move |clip_ulid: SharedString, x: f32, y: f32| {
+            let ui = upgrade_ui!(weak, false);
+            begin_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y)
+        }
+    );
+    on_ui!(
+        ui,
+        on_clip_drag_move,
+        weak,
+        port,
+        move |clip_ulid: SharedString, x: f32, y: f32| {
+            let ui = upgrade_ui!(weak);
+            preview_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y);
+        }
+    );
+    on_ui!(
+        ui,
+        on_clip_drag_release,
+        weak,
+        port,
+        move |clip_ulid: SharedString, x: f32, y: f32| {
+            let ui = upgrade_ui!(weak);
+            commit_clip_drag(&ui, Some(&port), clip_ulid.as_str(), x, y);
+        }
+    );
+    on_ui!(ui, on_clip_drag_cancel, weak, move || {
+        let ui = upgrade_ui!(weak);
+        cancel_clip_drag(&ui);
+    });
+    on_ui!(
+        ui,
+        on_clip_trim_grab,
+        weak,
+        port,
+        move |clip_ulid: SharedString, edge: SharedString, x: f32| {
+            let ui = upgrade_ui!(weak, false);
+            begin_clip_trim(&ui, Some(&port), clip_ulid.as_str(), edge.as_str(), x)
+        }
+    );
+    on_ui!(
+        ui,
+        on_clip_trim_move,
+        weak,
+        port,
+        move |clip_ulid: SharedString, x: f32| {
+            let ui = upgrade_ui!(weak);
+            preview_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
+        }
+    );
+    on_ui!(
+        ui,
+        on_clip_trim_release,
+        weak,
+        port,
+        move |clip_ulid: SharedString, x: f32| {
+            let ui = upgrade_ui!(weak);
+            commit_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
+        }
+    );
+    on_ui!(ui, on_clip_trim_cancel, weak, move || {
+        let ui = upgrade_ui!(weak);
+        cancel_clip_trim(&ui);
+    });
+    #[allow(clippy::type_complexity)]
+    let clip_hit_cache: Rc<
+        RefCell<
+            Option<(
+                Option<String>,
+                u64,
+                TrackHeightLayout,
+                std::collections::HashSet<String>,
+                Rc<ViewState>,
+            )>,
+        >,
+    > = Rc::new(RefCell::new(None));
+    ui.on_clip_ulid_at({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        let clip_hit_cache = Rc::clone(&clip_hit_cache);
+        move |x: f32, y: f32| -> SharedString {
+            let ui = try_upgrade_ui!(weak, SharedString::default());
+            let key = port.revision_key();
+            let tpp = roll_ticks_per_pixel(&ui);
+            let layout = track_height_layout(&ui);
+            let folded = automation_folded_element_ids(&ui);
+            let view = if let Some((ck, ct, cl, cf, v)) = clip_hit_cache.borrow().as_ref()
+                && *ck == key
+                && *ct == tpp
+                && *cl == layout
+                && *cf == folded
+            {
+                Rc::clone(v)
+            } else {
+                let Some(Ok(fresh)) =
+                    port.with_project(|project| project_with_view_state(project, &ui))
+                else {
+                    return SharedString::default();
+                };
+                let fresh = Rc::new(fresh);
+                *clip_hit_cache.borrow_mut() = Some((key, tpp, layout, folded, Rc::clone(&fresh)));
+                fresh
+            };
+            let hits = clip_marquee_hits(&view, x - 0.5, y - 0.5, x + 0.5, y + 0.5);
+            hits.first()
+                .map(|id| SharedString::from(id.as_str()))
+                .unwrap_or_default()
+        }
+    });
+}
+
+/// 卷帘编辑（铅笔 / 橡皮擦）提交之后的**重投影**：视图态从窗口读回来，
+pub(super) fn reproject_roll(ui: &MainWindow, port: &UndoPort, width: f32, scroll: f32) {
+    refresh_save_status_after_edit(ui, port);
+    if let Some(refreshed) = port
+        .with_project(|project| project_with_view_state(project, ui).ok())
+        .flatten()
+    {
+        apply_view_domains(
+            ui,
+            &refreshed,
+            width,
+            scroll,
+            ProjectionDirtyDomains::SESSION_CLIPS
+                .union(ProjectionDirtyDomains::TIMELINE_AUTOMATION),
+        );
+    }
+    crate::help::refresh_active_lesson(ui, port);
+}
+
+/// `[ROAD-M3-002]` 卷帘滚动手势的**唯一**派发器（与 [`install_roll_click`] 同一取向：
+#[allow(clippy::type_complexity)]
+pub(super) fn scroll_projection(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    fallback: &Rc<ViewState>,
+    cache: &Rc<std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>>,
+) -> Rc<ViewState> {
+    let width = slint::ComponentHandle::window(ui).size().width as f32;
+    let zoom = ui.get_roll_ticks_per_pixel() as f32;
+    let key = port.and_then(|port| port.revision_key());
+    if let Some((cached_key, cached_width, cached_zoom, view)) = cache.borrow().as_ref()
+        && *cached_key == key
+        && (*cached_width - width).abs() < 0.5
+        && (*cached_zoom - zoom).abs() < f32::EPSILON
+    {
+        return Rc::clone(view);
+    }
+    let view = port
+        .and_then(|port| {
+            port.with_project(|project| project_with_view_state(project, ui).ok())
+                .flatten()
+        })
+        .map_or_else(|| Rc::clone(fallback), Rc::new);
+    *cache.borrow_mut() = Some((key, width, zoom, Rc::clone(&view)));
+    view
+}
+pub(super) fn install_roll_scroll(
+    ui: &MainWindow,
+    fallback_view: std::rc::Rc<ViewState>,
+    port: Option<std::rc::Rc<UndoPort>>,
+) {
+    let weak = ui.as_weak();
+    #[allow(clippy::type_complexity)]
+    let projection_cache: Rc<
+        std::cell::RefCell<Option<(Option<String>, f32, f32, Rc<ViewState>)>>,
+    > = Rc::new(std::cell::RefCell::new(None));
+    ui.on_scroll_requested({
+        let weak = weak.clone();
+        let port = port.clone();
+        let fallback_view = Rc::clone(&fallback_view);
+        let projection_cache = Rc::clone(&projection_cache);
+        move |delta| {
+            let ui = upgrade_ui!(weak);
+            let next = advance_scroll(ui.get_roll_scroll_x(), delta);
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let view = scroll_projection(&ui, port.as_ref(), &fallback_view, &projection_cache);
+            apply_scroll_view(&ui, &view, width, next);
+        }
+    });
+
+    ui.on_roll_grid_height_changed({
+        let weak = weak.clone();
+        let port = port.clone();
+        let fallback_view = Rc::clone(&fallback_view);
+        let projection_cache = Rc::clone(&projection_cache);
+        move |_height| {
+            let ui = upgrade_ui!(weak);
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scroll = ui.get_roll_scroll_x();
+            let view = scroll_projection(&ui, port.as_ref(), &fallback_view, &projection_cache);
+            apply_scroll_view(&ui, &view, width, scroll);
+        }
+    });
+
+    let pitch_scroll_accum = Rc::new(std::cell::Cell::new(0.0_f32));
+    ui.on_piano_roll_wheel({
+        let weak = weak.clone();
+        let port = port.clone();
+        let fallback_view = Rc::clone(&fallback_view);
+        let projection_cache = Rc::clone(&projection_cache);
+        move |delta_x, delta_y, shift, alt| {
+            let ui = upgrade_ui!(weak);
+            if alt {
+                let delta = if delta_y != 0.0 { delta_y } else { delta_x };
+                zoom_horizontal_step(&ui, port.as_deref(), delta > 0.0, None);
+                return;
+            }
+            let horiz_delta = if shift && delta_y != 0.0 {
+                delta_y
+            } else {
+                delta_x
+            };
+            let current_scroll = ui.get_roll_scroll_x();
+            let next_scroll = if horiz_delta != 0.0 {
+                advance_scroll(current_scroll, -horiz_delta)
+            } else {
+                current_scroll
+            };
+            let scroll_changed = (next_scroll - current_scroll).abs() > f32::EPSILON;
+
+            let mut pitch_changed = false;
+            if !shift && delta_y != 0.0 {
+                let step_px = (crate::bridge::PITCH_LANE_HEIGHT_PX * roll_y_zoom(&ui)).max(1.0);
+                let prev_accum = pitch_scroll_accum.get();
+                let base_accum = if prev_accum != 0.0 && prev_accum.signum() != delta_y.signum() {
+                    0.0
+                } else {
+                    prev_accum
+                };
+                let mut accum = base_accum + delta_y;
+                #[allow(clippy::cast_possible_truncation)]
+                let steps = (accum / step_px).trunc() as i32;
+                #[allow(clippy::cast_precision_loss)]
+                {
+                    accum -= (steps as f32) * step_px;
+                }
+                pitch_scroll_accum.set(accum);
+                if steps != 0 {
+                    let current_pitch = roll_base_pitch(&ui);
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let next_pitch = (i32::from(current_pitch) + steps).clamp(0, 112) as u8;
+                    if next_pitch != current_pitch {
+                        let range_label = apply_roll_pitch_range(&ui, next_pitch);
+                        ui.set_module_status(format!("钢琴卷帘音域: {range_label}").into());
+                        ui.set_module_status_succeeded(true);
+                        pitch_changed = true;
+                    }
+                }
+            }
+
+            if scroll_changed || pitch_changed {
+                let width = slint::ComponentHandle::window(&ui).size().width as f32;
+                let view = scroll_projection(&ui, port.as_ref(), &fallback_view, &projection_cache);
+                apply_scroll_view(&ui, &view, width, next_scroll);
+            }
+        }
+    });
+}
+
+/// 撤销动作之后把界面拉回**模型读数**（显示态）+ **投影**（工程画面）。
+pub(super) fn refresh_undo(weak: &slint::Weak<MainWindow>, port: &UndoPort, reproject: bool) {
+    let ui = upgrade_ui!(weak);
+    refresh_undo_window(&ui, port, reproject);
+}
+
+/// 状态栏「选区信息」那一格在**没有选区**时的文本（台账 R9）。
+pub const STATUS_SELECTION_EMPTY: &str = "选区 无";
+
+/// 状态栏「选区信息」那一格在**没有选区**时的英文文本（双语 i18n 收尾，2026-11-17）。
+pub const STATUS_SELECTION_EMPTY_EN: &str = "Selection: None";
+
+/// 空选区时「选区信息」格在 `lang` 下的文本（闭集：九个字面量）。
+pub(super) fn status_selection_empty_for(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang; STATUS_SELECTION_EMPTY; STATUS_SELECTION_EMPTY_EN; "Sélection : aucune"; "Selección: ninguna"; "Seleção: nenhuma"; "選択なし"; "선택 없음"; "Выделение: нет"; "Auswahl: keine")
+}
+
+/// 状态栏「音频配置」格在**没有输出设备**时的文本（T-FIX-2014002，审计 476 F1）。
+pub const STATUS_DEVICE_SILENT: &str = "无音频输出设备 · 播放静音";
+
+/// 无声时「音频配置」格在 `lang` 下的文本（闭集：九个字面量）。
+pub(super) fn status_device_silent_for(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang; STATUS_DEVICE_SILENT; "No audio output · Playback silent"; "Pas de sortie audio · Lecture muette"; "Sin salida de audio · Sin sonido"; "Sem saída de áudio · Sem som"; "音声出力デバイスなし · 再生は無音"; "오디오 출력 장치 없음 · 재생 무음"; "Нет вывода звука · Без звука"; "Kein Ausgabegerät · Wiedergabe stumm")
+}
+
+/// 状态栏 device 格的文本（纯函数）：无声 ⇒ 九语无声文本；有设备 ⇒ 工程配置重标。
+#[must_use]
+pub(super) fn status_device_cell_text(
+    audio_config_display: &str,
+    lang: crate::cli::Language,
+    silent: bool,
+) -> String {
+    if silent {
+        status_device_silent_for(lang).to_owned()
+    } else {
+        relabel_status_device(audio_config_display, lang)
+            .unwrap_or_else(|| audio_config_display.to_owned())
+    }
+}
+
+/// 「选区信息」格的前缀（九语）：有选区时整串是 `{前缀} {起点} – {终点}`，
+pub(super) fn status_selection_prefix_for(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "选区"; "Selection"; "Sélection"; "Selección"; "Seleção"; "選択"; "선택"; "Выделение"; "Auswahl")
+}
+
+/// 有选区时「选区信息」格在 `lang` 下的整串：`{前缀} {起点时间码} – {终点时间码}`。
+pub(super) fn status_selection_range(start: &str, end: &str, lang: crate::cli::Language) -> String {
+    let prefix = status_selection_prefix_for(lang);
+    format!("{prefix} {start} – {end}")
+}
+
+/// ⭐ T-FIX-1084：音符选区状态栏的**完整**形态 —— 在 T-FIX-974 的颗数之上补
+pub(super) fn status_selection_notes_full(
+    summary: &crate::bridge::SelectionSummary,
+    start: &str,
+    end: &str,
+    lang: crate::cli::Language,
+) -> String {
+    const MAX_TRACK_SEGMENT_CHARS: usize = 16;
+    let prefix = status_selection_prefix_for(lang);
+    let pitch = if summary.min_pitch == summary.max_pitch {
+        format!("{}", summary.min_pitch)
+    } else {
+        format!("{}–{}", summary.min_pitch, summary.max_pitch)
+    };
+    let tracks = summary.track_names.join("/");
+    let tracks = if tracks.chars().count() > MAX_TRACK_SEGMENT_CHARS {
+        let truncated: String = tracks.chars().take(MAX_TRACK_SEGMENT_CHARS).collect();
+        format!("{truncated}…")
+    } else {
+        tracks
+    };
+    format!(
+        "{prefix} {}·{pitch}·{tracks} {start} – {end}",
+        summary.count
+    )
+}
+
+/// 已显示的「选区信息」格文本 → `lang` 下的文本（语言切换时重标用，
+pub(super) fn relabel_status_selection(current: &str, lang: crate::cli::Language) -> Option<String> {
+    use crate::cli::Language;
+    for source in Language::ALL {
+        if current == status_selection_empty_for(source) {
+            return Some(status_selection_empty_for(lang).to_owned());
+        }
+    }
+    for source in Language::ALL {
+        let prefix = status_selection_prefix_for(source);
+        if let Some(rest) = current
+            .strip_prefix(prefix)
+            .and_then(|tail| tail.strip_prefix(' '))
+            && rest.contains(" – ")
+        {
+            let target = status_selection_prefix_for(lang);
+            return Some(format!("{target} {rest}"));
+        }
+    }
+    None
+}
+
+/// 「音频配置」格整串里**唯一**随语言变的段：`[UI-GRID-004]` 目标标签的后缀
+pub(super) fn status_device_target_suffix_for(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => " · 目标 120 FPS"; " · Target 120 FPS"; " · Cible 120 FPS"; " · Objetivo 120 FPS"; " · Alvo 120 FPS"; " · 目標 120 FPS"; " · 목표 120 FPS"; " · Цель 120 FPS"; " · Ziel 120 FPS")
+}
+
+/// 已显示（或待写）的「音频配置」格整串 → `lang` 下的整串（语言切换时重标用，
+pub(super) fn relabel_status_device(current: &str, lang: crate::cli::Language) -> Option<String> {
+    use crate::cli::Language;
+    let to = status_device_target_suffix_for(lang);
+    for source in Language::ALL {
+        let from = status_device_target_suffix_for(source);
+        if let Some(head) = current.strip_suffix(from) {
+            return Some(format!("{head}{to}"));
+        }
+    }
+    None
+}
+
+/// 把状态栏的 `status-selection` / `status-device` 两格写进界面（台账 R9）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct McpStatusView {
+    /// 控制面是否真的挂上了（`InProcessMcp` 活着 = socket / 线程 / 令牌都在）。
+    pub connected: bool,
+    /// 会话是否可落盘（`ProjectAuthorityHandle::is_writable`）。
+    pub writable: bool,
+    /// 真实环回端点（未挂载时为空串）。
+    pub endpoint: String,
+    /// 当前在途连接数（`HttpServer::active_connections`）。
+    pub active_requests: usize,
+}
+
+/// 把真实 MCP 挂载状态写进界面（启动时一次；运行期间只有活动数会变）。
+pub fn publish_mcp_status(ui: &MainWindow, status: &McpStatusView) {
+    ui.set_mcp_connected(status.connected);
+    ui.set_mcp_writable(status.writable);
+    ui.set_mcp_endpoint(status.endpoint.clone().into());
+    ui.set_mcp_active_requests(active_requests_i32(status.active_requests));
+}
+
+/// 心跳里只更新"在途请求数"；值没变就不碰 Slint 属性，避免 20/60 Hz 空转重绘。
+pub fn publish_mcp_activity(ui: &MainWindow, active_requests: usize) {
+    let value = active_requests_i32(active_requests);
+    if ui.get_mcp_active_requests() != value {
+        ui.set_mcp_active_requests(value);
+    }
+}
+
+pub(super) fn active_requests_i32(active: usize) -> i32 {
+    i32::try_from(active).unwrap_or(i32::MAX)
+}
+
+pub(super) fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
+    let selected: Vec<String> = {
+        use slint::Model as _;
+        ui.get_selected_ulids()
+            .iter()
+            .map(|id| id.to_string())
+            .collect()
+    };
+    let lang = current_language();
+    let summary = view.selection_summary(&selected);
+    let selection = match summary {
+        Some(ref summary) => {
+            let start = view.timecode_at(summary.start_tick);
+            let end = view.timecode_at(summary.end_tick);
+            if summary.count > 0 {
+                status_selection_notes_full(summary, &start, &end, lang)
+            } else {
+                status_selection_range(&start, &end, lang)
+            }
+        }
+        None => status_selection_empty_for(lang).to_owned(),
+    };
+    ui.set_status_selection(selection.into());
+    #[rustfmt::skip]
+    ui.set_status_device(
+        status_device_cell_text(&view.audio_config_display, lang, ui.get_audio_output_silent())
+            .into(),
+    );
+}
+
+/// 同 [`refresh_undo`]，但调用方**已经**持有活窗口（键盘路径就是这样）。
+pub(super) struct UndoRefreshSnapshot {
+    pub(super) transport: yeban_model::TransportConfig,
+    pub(super) markers: Vec<MarkerListItem>,
+    pub(super) region_text: Option<(String, String)>,
+    pub(super) region_fade: RegionFadeView,
+    pub(super) region_loop: RegionLoopView,
+    pub(super) region_transform: RegionAudioTransformView,
+    pub(super) kept_selected: Option<Vec<slint::SharedString>>,
+    pub(super) view: Result<ViewState, crate::bridge::BridgeError>,
+}
+
+pub(super) fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
+    refresh_save_status_after_edit(ui, port);
+    apply_undo(ui, port);
+    ui.set_instrument_install_status("".into());
+    clear_own_rejection_status(ui);
+    if !reproject {
+        return;
+    }
+    let placement_ulid = ui.get_selected_clip_ulid().to_string();
+    let selected_ulids: Vec<slint::SharedString> = {
+        use slint::Model as _;
+        let model = ui.get_selected_ulids();
+        if model.row_count() > 0 {
+            model.iter().collect()
+        } else {
+            Vec::new()
+        }
+    };
+    let Some(snapshot) = port.with_project(|project| UndoRefreshSnapshot {
+        transport: project.transport,
+        markers: markers_to_list_items(&project.markers),
+        region_text: region_card_text(project, &placement_ulid),
+        region_fade: region_fade_view(project, &placement_ulid),
+        region_loop: region_loop_view(project, &placement_ulid),
+        region_transform: region_audio_transform_view(project, &placement_ulid),
+        kept_selected: (!selected_ulids.is_empty()).then(|| {
+            let primary_notes = placement_ulid
+                .parse::<yeban_model::EntityId>()
+                .ok()
+                .and_then(|pid| project.tracks.values().find_map(|t| t.clips.get(&pid)))
+                .and_then(|placement| project.clip_pool.get(&placement.clip_id))
+                .and_then(|entry| entry.content.notes());
+            let mut last_hit_notes = primary_notes.filter(|_| false);
+            selected_ulids
+                .iter()
+                .filter(|ulid| {
+                    ulid.as_str()
+                        .parse::<yeban_model::EntityId>()
+                        .ok()
+                        .is_some_and(|id| {
+                            if primary_notes.is_some_and(|notes| notes.contains_key(&id)) {
+                                return true;
+                            }
+                            if last_hit_notes.is_some_and(|notes| notes.contains_key(&id)) {
+                                return true;
+                            }
+                            if let Some(hit) = project
+                                .clip_pool
+                                .values()
+                                .filter_map(|entry| entry.content.notes())
+                                .find(|notes| notes.contains_key(&id))
+                            {
+                                last_hit_notes = Some(hit);
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                })
+                .cloned()
+                .collect()
+        }),
+        view: project_with_view_state(project, ui),
+    }) else {
+        eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
+        return;
+    };
+    sync_punch_view(ui, snapshot.transport);
+    write_marker_list(ui, &snapshot.markers);
+    apply_region_card(
+        ui,
+        snapshot.region_text,
+        snapshot.region_fade,
+        snapshot.region_loop,
+        snapshot.region_transform,
+    );
+    refresh_drum_pattern_from_ui(ui, port);
+    if let Some(kept) = snapshot.kept_selected
+        && kept.len() != selected_ulids.len()
+    {
+        ui.set_selected_note_count(i32::try_from(kept.len()).unwrap_or(i32::MAX));
+        set_selected_ulids_in_place(ui, kept);
+    }
+    match snapshot.view {
+        Ok(view) => {
+            let scroll_x = ui.get_roll_scroll_x();
+            let width = viewport_width_or_fallback(ui, crate::scene::DEMO_VIEWPORT_WIDTH as f32);
+            apply_view(ui, &view, width, scroll_x);
+            publish_status_bar(ui, &view);
+        }
+        Err(error) => {
+            eprintln!("[yeban-app] 撤销后重新投影失败: {error}");
+        }
+    }
+    crate::help::refresh_active_lesson(ui, port);
+}
+
+/// 卷帘当前绘制的泳道数（与 `piano_roll.slint` 的 `for lane_index in 16` 必须一致）。
+pub(super) const ROLL_LANE_COUNT: i32 = 16;
+
+/// 卷帘音符矩形的高度（逻辑像素）—— 必须与 `piano_roll.slint` 里音符 `Rectangle` 的 `height` 一致。
+pub(super) const NOTE_HEIGHT_PX: f32 = 10.0;
+
+/// 选择工具拖拽时，音符右沿这段**逻辑像素**算"尾端热区"（Logic 语义：拖尾端改时值、
+pub(super) const NOTE_TAIL_RESIZE_GRAB_PX: f32 = 6.0;
+
+/// 尾端热区的唯一判定：`x` 是否落在音符右沿 `grab_px` 内（含命中容差）。
+#[must_use]
+pub fn note_tail_hit(x: f32, note_left: f32, note_width: f32, grab_px: f32) -> bool {
+    if !x.is_finite() || !note_left.is_finite() || !note_width.is_finite() || !grab_px.is_finite() {
+        return false;
+    }
+    let right = note_left + note_width;
+    let grab = grab_px.max(0.0);
+    x >= right - grab && x <= right + crate::bridge::NOTE_HIT_TOLERANCE_X_PX
+}
+
+/// `[UI-NOTE-001]` tick 值转为界面的 `i32` 属性：**饱和**而非回绕。
+#[must_use]
+pub(super) fn tick_to_i32_saturating(tick: u64) -> i32 {
+    i32::try_from(tick).unwrap_or(i32::MAX)
+}
+
+/// `[ROAD-M3-002]` 卷帘滚动的**状态推进**：把一次手势增量并入当前偏移。
+#[must_use]
+pub(super) fn advance_scroll(current: f32, delta: f32) -> f32 {
+    (current + delta).max(0.0)
+}
+
+/// `YEBAN_DEBUG_TOOLS` 的解析：只有 `1` 或 `true`（大小写不敏感）才把
+pub fn debug_tools_flag(raw: Option<&str>) -> bool {
+    matches!(raw, Some(value) if value == "1" || value.eq_ignore_ascii_case("true"))
+}
+
+/// 构造主窗口：注入**外壳场景**（会话运行态 / 本机视口）+ 投影状态（底部控制台默认 Tab 0）。
+pub fn build_main_window(
+    view: &ViewState,
+    scene: &DemoScene,
+) -> Result<MainWindow, slint::PlatformError> {
+    build_main_window_with_console_tab(view, scene, 0)
+}
+
+/// 把 `--theme` 选中的主题写进 Slint 的 `ThemeState.theme`（**唯一**的主题写入口）。
+pub fn apply_theme(ui: &MainWindow, theme: crate::cli::Theme) {
+    ui.global::<ThemeState<'_>>().set_theme(match theme {
+        crate::cli::Theme::Brand => YebanTheme::Brand,
+        crate::cli::Theme::Yeban => YebanTheme::Yeban,
+        crate::cli::Theme::InkMoor => YebanTheme::Inkmoor,
+        crate::cli::Theme::Plume => YebanTheme::Plume,
+        crate::cli::Theme::Material => YebanTheme::Material,
+        crate::cli::Theme::Fluent => YebanTheme::Fluent,
+        crate::cli::Theme::Cupertino => YebanTheme::Cupertino,
+        crate::cli::Theme::Native => YebanTheme::Native,
+    });
+}
+
+/// 应用主题并写回设置（主菜单「设置 → 主题」的唯一落点）。
+pub fn apply_theme_and_save(ui: &MainWindow, theme: crate::cli::Theme) {
+    apply_theme(ui, theme);
+    crate::settings::save_theme_async(theme);
+    report_pending_settings_warnings(ui);
+}
+
+/// 已成功 `select_bundled_translation` 的语言下标（`u8::MAX` = 还没选过；
+/// 与 [`CURRENT_LANGUAGE`] 分开记：后者可被 `set_current_language` 单独写，
+/// 不能据它断定词表已切换）。
+pub(super) static BUNDLED_SELECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
+
+pub(super) fn bundled_selected_language() -> Option<crate::cli::Language> {
+    let index = BUNDLED_SELECTED.load(std::sync::atomic::Ordering::Relaxed) as usize;
+    crate::cli::Language::ALL.get(index).copied()
+}
+
+/// 切语言是否需要真的重选词表（纯函数，判据钉死）：目标已是当前语言
+/// 且词表已选到它 ⇒ 只同步勾选码/语言名，不重选——重选会让全部
+/// `@tr` 绑定失效重算（T-FIX-2016014：点已勾选的 English 关菜单
+/// 也要 202 ms）。
+#[must_use]
+pub fn language_reselect_needed(
+    current: crate::cli::Language,
+    bundled_selected: Option<crate::cli::Language>,
+    target: crate::cli::Language,
+) -> bool {
+    current != target || bundled_selected != Some(target)
+}
+
+/// 选词表并记账；失败响亮打 stderr 并返回 `false`（默认不能静默：
+/// 此前失败整段跳过，勾选/界面/已存选择三方不一致且无任何提示）。
+pub(super) fn select_bundled_language(lang: crate::cli::Language) -> bool {
+    match slint::select_bundled_translation(lang.bundled_selector()) {
+        Ok(()) => {
+            BUNDLED_SELECTED.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+            true
+        }
+        Err(error) => {
+            eprintln!(
+                "[yeban-app] 界面语言切换失败（{}）：{error}；保持当前语言 {}",
+                lang.name(),
+                current_language().name()
+            );
+            false
+        }
+    }
+}
+
+/// 启动时在**构造窗口之前**选好词表并记当前语言（T-FIX-2016014）：
+/// 此前先按默认中文投影整窗宿主串、再 `apply_language`，`@tr` 串
+/// 切了但宿主投影串仍是中文，于是菜单勾选 English 而界面中文。
+/// 失败返回 `false` 且不改当前语言，后续 [`apply_language`] 会重试
+/// 并在界面响亮告警。
+pub fn prepare_startup_language(lang: crate::cli::Language) -> bool {
+    if !select_bundled_language(lang) {
+        return false;
+    }
+    set_current_language(lang);
+    true
+}
+
+/// 界面语言（`--lang` / 主菜单「设置 → 语言」）的唯一应用入口。
+/// 返回是否已生效；失败时保持原语言/勾选不变并响亮告警，不静默。
+pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
+    let previous = current_language();
+    if !language_reselect_needed(previous, bundled_selected_language(), lang) {
+        ui.set_language_code(lang.name().into());
+        ui.set_language_name(lang.self_name().into());
+        return true;
+    }
+    if select_bundled_language(lang) {
+        set_current_language(lang);
+        if previous != lang {
+            LANGUAGE_REPROJECT_PENDING.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        ui.set_language_code(lang.name().into());
+        ui.set_language_name(lang.self_name().into());
+        let axis_labels = ui.get_automation_lane_axis_labels();
+        let relabeled_axes: Vec<String> = axis_labels
+            .iter()
+            .map(|text| {
+                relabel_automation_axis_label(text.as_str(), previous, lang)
+                    .unwrap_or_else(|| text.to_string())
+            })
+            .collect();
+        write_strings_if_changed(axis_labels, &relabeled_axes, |model| {
+            ui.set_automation_lane_axis_labels(model)
+        });
+
+        let eq_info = ui.get_eq_curve_info();
+        if let Some(relabeled) = relabel_eq_curve_info(eq_info.as_str(), previous, lang) {
+            ui.set_eq_curve_info(relabeled.into());
+        }
+        #[cfg(feature = "in-process-mcp")]
+        if let Some(name) = crate::song_overview::relabel_profile_display(
+            ui.get_song_overview_profile().as_str(),
+            lang,
+        ) {
+            ui.set_song_overview_profile(name.into());
+        }
+        if let Some(text) = relabel_status_selection(ui.get_status_selection().as_str(), lang) {
+            ui.set_status_selection(text.into());
+        }
+        if ui.get_audio_output_silent() {
+            ui.set_status_device(status_device_silent_for(lang).into());
+        } else if let Some(text) = relabel_status_device(ui.get_status_device().as_str(), lang) {
+            ui.set_status_device(text.into());
+        }
+        crate::song_overview::relabel_song_overview_meter_gap_status(ui, previous, lang);
+        if let Some(key) = parse_scale_key_token(ui.get_scale_key_token().as_str()) {
+            ui.set_scale_text(key_signature_label(key, lang).into());
+        }
+        refresh_missing_sounds_language(ui);
+        refresh_plugin_panel_language(ui);
+        refresh_audio_input_language(ui);
+        true
+    } else {
+        report_notice(
+            ui,
+            &crate::trf!("界面语言切换失败，已保持{}", previous.self_name()),
+            true,
+        );
+        false
+    }
+}
+
+/// 用户在菜单里显式选语言的入口：先 [`apply_language`]，生效才把
+/// 选择写回设置（失败不落盘，避免下次启动勾选与界面再不一致）。
+pub fn apply_language_and_save(ui: &MainWindow, lang: crate::cli::Language) {
+    if apply_language(ui, lang) {
+        crate::settings::save_language_async(lang);
+    }
+    report_pending_settings_warnings(ui);
+}
+
+/// 调试输出开关的界面侧**唯一**写入口（T-FIX-70）：只写主菜单
+pub fn apply_debug_output(ui: &MainWindow, enabled: bool) {
+    ui.set_debug_output(enabled);
+}
+
+/// GitHub 代理加速开关的界面侧**唯一**写入口：只写设置菜单的勾选态。
+pub fn apply_github_proxy(ui: &MainWindow, enabled: bool) {
+    ui.set_github_proxy_enabled(enabled);
+}
+
+/// 窗口布局（line/ui-window-state）的**唯一**写入口，与 [`apply_language`]
+pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayout) {
+    ui.set_left_panel_width(layout.left_panel_width);
+    ui.set_clip_matrix_width(layout.clip_matrix_width);
+    ui.set_control_room_width(layout.control_room_width);
+    ui.set_lower_dock_height(layout.lower_dock_height);
+    ui.set_track_headers_width(layout.track_headers_width);
+    ui.set_show_left_inspector(layout.show_left_inspector);
+    ui.set_show_clip_matrix(layout.show_clip_matrix);
+    ui.set_show_lower_dock(layout.show_lower_dock);
+    ui.set_show_control_room(layout.show_control_room);
+    ui.set_left_panel_tab(layout.left_panel_tab.as_str().into());
+    ui.set_console_tab(layout.console_tab);
+    ui.set_console_maximized(layout.console_maximized);
+    if let Some(window) = layout.window {
+        let handle = ui.window();
+        let mut corrected = window;
+        let mut clamped = false;
+        let (size, position) = if window.maximized {
+            ((window.width, window.height), (window.x, window.y))
+        } else {
+            let area = crate::work_area::client_area_physical().unwrap_or(
+                crate::work_area::PhysicalArea {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                },
+            );
+            let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
+                (window.width, window.height),
+                (window.x, window.y),
+                area,
+            );
+            corrected.width = width;
+            corrected.height = height;
+            corrected.x = x;
+            corrected.y = y;
+            clamped = corrected != window;
+            if area.width > 0 && area.height > 0 {
+                let (logical_width, logical_height) = crate::work_area::logical_size_for_physical(
+                    (width, height),
+                    handle.scale_factor(),
+                );
+                align_min_size(ui, logical_width, logical_height);
+            }
+            ((width, height), (x, y))
+        };
+        handle.set_size(slint::PhysicalSize::new(size.0, size.1));
+        handle.set_position(slint::PhysicalPosition::new(position.0, position.1));
+        handle.set_maximized(window.maximized);
+        if clamped {
+            let mut fitted_layout = layout.clone();
+            fitted_layout.window = Some(corrected);
+            crate::settings::store_layout(Some(fitted_layout));
+        }
+    }
+}
+
+/// 读回当前窗口布局（[`apply_window_layout`] 的逆操作）：面板属性逐个
+#[must_use]
+pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout {
+    let handle = ui.window();
+    let size = handle.size();
+    let position = handle.position();
+    let maximized = handle.is_maximized();
+    let mut geometry = crate::settings::WindowGeometry {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+        maximized,
+    };
+    if !maximized && let Some(area) = crate::work_area::client_area_physical() {
+        let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
+            (geometry.width, geometry.height),
+            (geometry.x, geometry.y),
+            area,
+        );
+        let fitted = crate::settings::WindowGeometry {
+            x,
+            y,
+            width,
+            height,
+            ..geometry
+        };
+        if fitted != geometry {
+            geometry = fitted;
+        }
+    }
+    crate::settings::WindowLayout {
+        window: Some(geometry),
+        left_panel_width: ui.get_left_panel_width(),
+        clip_matrix_width: ui.get_clip_matrix_width(),
+        control_room_width: ui.get_control_room_width(),
+        lower_dock_height: ui.get_lower_dock_height(),
+        track_headers_width: ui.get_track_headers_width(),
+        show_left_inspector: ui.get_show_left_inspector(),
+        show_clip_matrix: ui.get_show_clip_matrix(),
+        show_lower_dock: ui.get_show_lower_dock(),
+        show_control_room: ui.get_show_control_room(),
+        left_panel_tab: ui.get_left_panel_tab().as_str().to_owned(),
+        console_tab: ui.get_console_tab(),
+        console_maximized: ui.get_console_maximized(),
+    }
+}
+
+/// 退出时写回布局：`main.rs` 在事件循环返回后调用（此刻窗口已隐藏，
+pub fn save_window_layout(ui: &MainWindow) {
+    crate::settings::store_layout(Some(snapshot_window_layout(ui)));
+}
+
+/// 「设置 → 恢复默认布局」的落点（菜单回调 `reset-window-layout` 的
+pub fn reset_window_layout(ui: &MainWindow) {
+    apply_window_layout(ui, &crate::settings::WindowLayout::default());
+    let handle = ui.window();
+    handle.set_maximized(false);
+    let (width, height) = crate::work_area::fit_preferred(handle.scale_factor())
+        .unwrap_or(crate::work_area::PREFERRED);
+    align_min_size(ui, width, height);
+    handle.set_size(slint::LogicalSize::new(width as f32, height as f32));
+    crate::settings::store_layout(None);
+    report_pending_settings_warnings(ui);
+}
+
+/// 让 Slint 的窗口最小尺寸不与目标尺寸打架（T-FIX-224）。
+pub(super) fn align_min_size(ui: &MainWindow, width: f64, height: f64) {
+    let min_width = width.min(crate::work_area::MIN.0);
+    let min_height = height.min(crate::work_area::MIN.1);
+    ui.set_window_min_width(min_width as f32);
+    ui.set_window_min_height(min_height as f32);
+}
+
+/// 启动时把窗口收进主屏工作区（T-FIX-224，`ISS-MWTUUI0U-3599DC`）。
+pub fn fit_window_to_work_area(ui: &MainWindow) {
+    let handle = ui.window();
+    let Some((width, height)) = crate::work_area::fit_preferred(handle.scale_factor()) else {
+        return;
+    };
+    align_min_size(ui, width, height);
+    if crate::work_area::PREFERRED == (width, height) {
+        return;
+    }
+    handle.set_size(slint::LogicalSize::new(width as f32, height as f32));
+    if let Some(area) = crate::work_area::primary_logical(handle.scale_factor()) {
+        let (x, y) = area.center_for((width, height));
+        handle.set_position(slint::LogicalPosition::new(x as f32, y as f32));
+    }
+}
+
+/// 当前界面语言的进程内记录（[`apply_language`] 是唯一写者，默认 zh-CN）。
+pub(super) static CURRENT_LANGUAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// 语言切换后待重投影（T-FIX-2016199）：[`apply_language`] 在运行期切语成功后置位，
+/// 心跳泵 [`pump_waveform_analysis_budgeted`] 下一跳消费并触发一次重投影，
+/// 使 `tr!` 与 `_in` 投影按新语言重算。启动期调用也可能置位——首跳一次多余重投影，无害。
+pub(super) static LANGUAGE_REPROJECT_PENDING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// 当前界面语言（从未调用过 [`apply_language`] 或
+#[must_use]
+pub fn current_language() -> crate::cli::Language {
+    let index = CURRENT_LANGUAGE.load(std::sync::atomic::Ordering::Relaxed) as usize;
+    crate::cli::Language::ALL
+        .get(index)
+        .copied()
+        .unwrap_or(crate::cli::Language::ZhCn)
+}
+
+/// 仅写全局语言记录，不构造窗口、不重标 Slint 属性。
+pub fn set_current_language(lang: crate::cli::Language) {
+    CURRENT_LANGUAGE.store(lang.index() as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod language_reproject_pending_tests {
+    use super::LANGUAGE_REPROJECT_PENDING;
+
+    #[test]
+    fn pending_flag_round_trip() {
+        LANGUAGE_REPROJECT_PENDING.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(!LANGUAGE_REPROJECT_PENDING.swap(true, std::sync::atomic::Ordering::SeqCst));
+        assert!(LANGUAGE_REPROJECT_PENDING.swap(false, std::sync::atomic::Ordering::SeqCst));
+        assert!(!LANGUAGE_REPROJECT_PENDING.swap(false, std::sync::atomic::Ordering::SeqCst));
+    }
+}
+
+/// 把 CLI 的质感选择写进界面（`line/ui-skeuo-theme` 一期）：[`apply_theme`] 的
+pub fn apply_platform_labels(ui: &MainWindow) {
+    ui.global::<Tokens<'_>>()
+        .set_is_macos(cfg!(target_os = "macos"));
+}
+
+/// 把 CLI 的 `--texture` 注入 `Tokens.texture`（默认 `Flat` 与 Slint 初值同值）。
+pub fn apply_texture(ui: &MainWindow, texture: crate::cli::Texture) {
+    ui.global::<Tokens<'_>>().set_texture(match texture {
+        crate::cli::Texture::Flat => TextureMode::Flat,
+        crate::cli::Texture::Physical => TextureMode::Physical,
+    });
+}
+
+/// 同 [`build_main_window`]，但显式指定底部控制台的初始 Tab。
+pub fn build_main_window_with_console_tab(
+    view: &ViewState,
+    scene: &DemoScene,
+    console_tab: i32,
+) -> Result<MainWindow, slint::PlatformError> {
+    let ui = MainWindow::new()?;
+    ui.set_debug_tools_visible(debug_tools_flag(
+        std::env::var("YEBAN_DEBUG_TOOLS").ok().as_deref(),
+    ));
+    #[cfg(target_os = "linux")]
+    ui.global::<Tokens<'_>>()
+        .set_font_ui("Noto Sans CJK SC".into());
+    #[cfg(target_os = "windows")]
+    ui.global::<Tokens<'_>>()
+        .set_font_ui("Microsoft YaHei UI".into());
+    ui.set_experimental_als_export_available(cfg!(feature = "experimental-als-export"));
+    ui.set_experimental_logic_export_available(cfg!(feature = "experimental-logic-export"));
+    ui.on_select_language({
+        let weak = ui.as_weak();
+        move |code| {
+            let ui = try_upgrade_ui!(weak);
+            let lang = some_or_return!(crate::cli::Language::from_name(code.as_str()));
+            apply_language_and_save(&ui, lang);
+        }
+    });
+    ui.on_reset_window_layout({
+        let weak = ui.as_weak();
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            reset_window_layout(&ui);
+        }
+    });
+    ui.on_select_texture({
+        let weak = ui.as_weak();
+        move |code| {
+            let ui = try_upgrade_ui!(weak);
+            let texture = some_or_return!(crate::cli::Texture::from_name(code.as_str()));
+            apply_texture(&ui, texture);
+        }
+    });
+    ui.on_select_theme({
+        let weak = ui.as_weak();
+        move |name| {
+            let ui = try_upgrade_ui!(weak);
+            let Some(theme) = crate::cli::Theme::from_name(name.as_str()) else {
+                report_notice(&ui, &format!("未知主题：{name}"), true);
+                return;
+            };
+            apply_theme_and_save(&ui, theme);
+        }
+    });
+    ui.on_toggle_debug_output({
+        let weak = ui.as_weak();
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            let enabled = !crate::debug_out::enabled();
+            crate::debug_out::set_enabled(enabled);
+            apply_debug_output(&ui, enabled);
+            crate::settings::save_debug_output_async(enabled);
+            let warnings_shown = report_pending_settings_warnings(&ui);
+            println!(
+                "[yeban-app] 调试输出已{}（{}）",
+                if enabled { "开启" } else { "关闭" },
+                if warnings_shown == 0 {
+                    "已存入设置，下次启动继续生效"
+                } else {
+                    "写回设置失败，下次启动会回到旧值"
+                },
+            );
+            if enabled {
+                crate::debug_out::emit(&crate::debug_out::device_enumeration_lines());
+            }
+        }
+    });
+    ui.on_toggle_github_proxy({
+        let weak = ui.as_weak();
+        move || {
+            let ui = try_upgrade_ui!(weak);
+            let enabled =
+                !crate::settings::resolve_github_proxy(crate::settings::load().github_proxy);
+            crate::settings::save_github_proxy_async(enabled);
+            apply_github_proxy(&ui, enabled);
+            let warnings_shown = report_pending_settings_warnings(&ui);
+            println!(
+                "[yeban-app] GitHub 代理加速已{}（{}）",
+                if enabled { "开启" } else { "关闭" },
+                if warnings_shown == 0 {
+                    "已存入设置，下次启动继续生效"
+                } else {
+                    "写回设置失败，下次启动会回到旧值"
+                },
+            );
+        }
+    });
+    apply_debug_output(&ui, crate::debug_out::enabled());
+    apply_github_proxy(
+        &ui,
+        crate::settings::resolve_github_proxy(crate::settings::load().github_proxy),
+    );
+    ui.set_timecode(scene.timecode.clone().into());
+    ui.set_branch_name(scene.branch_name.clone().into());
+    ui.set_arrangement_view(scene.arrangement_by_default);
+    ui.set_playing(false);
+    ui.set_is_looping(ui.get_cycle_enabled());
+    ui.set_console_tab(console_tab);
+    ui.set_track_arms(booleans(&vec![false; view.tracks.len()]));
+    let initial_width = viewport_width_or_fallback(&ui, scene.viewport_width as f32);
+    apply_view(&ui, view, initial_width, 0.0);
+    let view_snapshot = std::rc::Rc::new(view.clone());
+    install_roll_click(
+        &ui,
+        std::rc::Rc::clone(&view_snapshot),
+        None,
+        Rc::new(RefCell::new(None)),
+    );
+    install_roll_scroll(&ui, view_snapshot, None);
+    install_window_height_signal(&ui);
+    wire_ui_only_fallbacks(&ui);
+    wire_aether_callbacks(&ui);
+
+    report_pending_settings_warnings(&ui);
+
+    Ok(ui)
+}
+
+
+/// T-FIX-210：编辑**成功**后清掉本单自己写的拒绝文案（⛔ 不碰其他通道的提示）。
+pub(super) fn clear_own_rejection_status(ui: &MainWindow) {
+    const OWN_PREFIXES: [&str; 9] = [
+        "选区已到边界",
+        "模型拒绝：选区",
+        "音符拖动被拒",
+        "时值调整",
+        "力度调整",
+        "力度恢复",
+        "建音符",
+        "删除",
+        "切分",
+    ];
+    let current = ui.get_roll_edit_status();
+    let text = current.as_str();
+    if OWN_PREFIXES.iter().any(|prefix| text.starts_with(prefix)) {
+        ui.set_roll_edit_status("".into());
+        return;
+    }
+    for lang in crate::cli::Language::ALL {
+        if text == roll_nudge_rejected_message(lang)
+            || text == roll_note_drag_identity_message(lang)
+            || text == roll_note_drag_bounds_message(lang)
+        {
+            ui.set_roll_edit_status("".into());
+            return;
+        }
+    }
+}
+
+pub(super) fn update_toast(ui: &MainWindow, msg: impl Into<SharedString>) {
+    let s: SharedString = msg.into();
+    let is_high_frequency =
+        s.starts_with("[走带]") || s.starts_with("[录音]") || s.starts_with("[循环]");
+    if is_high_frequency {
+        ui.set_show_floating_toast(false);
+        return;
+    }
+    ui.set_show_floating_toast(true);
+    ui.set_toast_is_error(false);
+    ui.set_toast_action_visible(false);
+    ui.set_toast_action_label("".into());
+    ui.set_toast_message(s);
+}
+
+/// T-FIX-918：MIDI 录入入口的**可见提示**（宿主写入的瞬时 toast）。
+pub fn midi_entry_feedback(
+    lang: crate::cli::Language,
+    plan: &crate::bridge::MidiEntryPlan,
+) -> String {
+    let created = plan.created_track;
+    crate::l9!(lang; if created { "已新建 MIDI 轨与片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。" } else { "已新建 MIDI 片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。" } .to_owned(); if created { "Created a MIDI track and clip, opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard." } else { "Created a MIDI clip and opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard." } .to_owned(); "Clip MIDI prêt, piano roll ouvert : sans appareil MIDI, dessinez au crayon ou saisissez au clavier.".to_owned(); "Clip MIDI listo, piano roll abierto: sin dispositivo MIDI, dibuje con el lápiz o introduzca notas con el teclado.".to_owned(); "Clip MIDI pronto, piano roll aberto: sem dispositivo MIDI, desenhe com o lápis ou digite pelo teclado.".to_owned(); "MIDIクリップを作成しピアノロールを開きました：MIDI機器がない場合は鉛筆で描画するかパソコンのキーボードで入力できます。".to_owned(); "MIDI 클립을 만들고 피아노 롤을 열었습니다. MIDI 장치가 없으면 연필로 그리거나 컴퓨터 키보드로 입력할 수 있습니다.".to_owned(); "MIDI-клип создан, фортепианный ролл открыт: без MIDI-устройства рисуйте карандашом или вводите с клавиатуры.".to_owned(); "MIDI-Clip erstellt, Piano Roll geöffnet: ohne MIDI-Gerät mit dem Stift zeichnen oder über die Tastatur eingeben.".to_owned())
+}
+
+/// T-FIX-913：键盘微移选区被模型拒绝的主文案（九语闭集）。
+#[must_use]
+pub fn roll_nudge_rejected_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => {
+            "模型拒绝：选区移动越界或身份已失效，工程没有变化。请重新选择后再移动，或缩小移动幅度后重试。"
+        }
+        EnUs => {
+            "Model rejected it: moving the selection would go out of bounds or the selection is stale, and the project is unchanged. Select the notes again and move them, or use a smaller move and try again."
+        }
+        FrFr => {
+            "Le modèle a refusé : déplacer la sélection dépasserait les limites ou la sélection n'est plus valable, et le projet n'a pas changé. Sélectionnez à nouveau les notes puis déplacez-les, ou réduisez l'amplitude du déplacement et réessayez."
+        }
+        EsEs => {
+            "El modelo lo rechazó: mover la selección saldría de los límites o la selección ya no es válida, y el proyecto no cambió. Vuelve a seleccionar las notas y muévelas, o reduce la amplitud del movimiento e inténtalo de nuevo."
+        }
+        PtBr => {
+            "O modelo recusou: mover a seleção ultrapassaria os limites ou a seleção não é mais válida, e o projeto não mudou. Selecione as notas novamente e mova-as, ou reduza a amplitude do movimento e tente de novo."
+        }
+        JaJp => {
+            "モデルが拒否しました：選択範囲の移動が範囲外になるか、選択が無効になっています。プロジェクトは変更されていません。音符を選択し直してから移動するか、移動幅を小さくして再試行してください。"
+        }
+        KoKr => {
+            "모델이 거부했습니다. 선택 영역을 이동하면 범위를 벗어나거나 선택이 더 이상 유효하지 않습니다. 프로젝트는 변경되지 않았습니다. 음을 다시 선택한 뒤 이동하거나, 이동 폭을 줄여 다시 시도하세요."
+        }
+        RuRu => {
+            "Модель отклонила действие: перемещение выделения выйдет за границы или выделение устарело, проект не изменён. Выделите ноты заново и переместите их или уменьшите шаг перемещения и повторите попытку."
+        }
+        DeDe => {
+            "Das Modell hat abgelehnt: Das Verschieben der Auswahl würde die Grenzen überschreiten oder die Auswahl ist nicht mehr gültig; das Projekt wurde nicht verändert. Wähle die Noten erneut aus und verschiebe sie, oder verkleinere den Verschiebeschritt und versuche es erneut."
+        }
+    }
+}
+
+/// T-FIX-913：音符拖动因身份失效被拒的主文案（九语闭集）。
+#[must_use]
+pub fn roll_note_drag_identity_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => {
+            "音符拖动被拒：音符身份已失效（可能已被删除），工程没有变化。请重新选择音符后再拖动。"
+        }
+        EnUs => {
+            "Note drag rejected: the note no longer exists (it may have been deleted), and the project is unchanged. Select the note again and drag it."
+        }
+        FrFr => {
+            "Déplacement de note refusé : la note n'existe plus (elle a peut-être été supprimée), et le projet n'a pas changé. Sélectionnez à nouveau la note puis déplacez-la."
+        }
+        EsEs => {
+            "Arrastre de nota rechazado: la nota ya no existe (puede haberse eliminado), y el proyecto no cambió. Vuelve a seleccionar la nota y arrástrala."
+        }
+        PtBr => {
+            "Arraste de nota recusado: a nota não existe mais (pode ter sido excluída), e o projeto não mudou. Selecione a nota novamente e arraste-a."
+        }
+        JaJp => {
+            "ノートのドラッグが拒否されました：ノートが存在しません（削除された可能性があります）。プロジェクトは変更されていません。ノートを選択し直してからドラッグしてください。"
+        }
+        KoKr => {
+            "노트 드래그가 거부되었습니다. 노트가 더 이상 존재하지 않습니다(삭제되었을 수 있습니다). 프로젝트는 변경되지 않았습니다. 노트를 다시 선택한 뒤 드래그하세요."
+        }
+        RuRu => {
+            "Перетаскивание ноты отклонено: ноты больше нет (возможно, она удалена), проект не изменён. Выделите ноту заново и перетащите её."
+        }
+        DeDe => {
+            "Noten-Ziehen abgelehnt: Die Note existiert nicht mehr (sie wurde möglicherweise gelöscht); das Projekt wurde nicht verändert. Wähle die Note erneut aus und ziehe sie."
+        }
+    }
+}
+
+/// T-FIX-913：音符拖动撞到音高/时间边界被拒的主文案（九语闭集）。
+#[must_use]
+pub fn roll_note_drag_bounds_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => {
+            "音符拖动被拒：已到音高上限/下限或已到时间轴边界，工程没有变化。请缩小拖动幅度，或把音符拖回边界内再松手。"
+        }
+        EnUs => {
+            "Note drag rejected: the pitch limit or the timeline edge was reached, and the project is unchanged. Drag a shorter distance, or drag the note back inside the limits before releasing."
+        }
+        FrFr => {
+            "Déplacement de note refusé : la limite de hauteur ou le bord de la chronologie est atteint, et le projet n'a pas changé. Réduisez l'amplitude du déplacement, ou ramenez la note à l'intérieur des limites avant de relâcher."
+        }
+        EsEs => {
+            "Arrastre de nota rechazado: se alcanzó el límite de altura o el borde de la línea de tiempo, y el proyecto no cambió. Arrastra una distancia menor o devuelve la nota dentro de los límites antes de soltarla."
+        }
+        PtBr => {
+            "Arraste de nota recusado: o limite de altura ou a borda da linha do tempo foi atingido, e o projeto não mudou. Arraste uma distância menor ou traga a nota de volta para dentro dos limites antes de soltar."
+        }
+        JaJp => {
+            "ノートのドラッグが拒否されました：音高の上限／下限またはタイムラインの端に達しました。プロジェクトは変更されていません。ドラッグする距離を短くするか、離す前にノートを範囲内に戻してください。"
+        }
+        KoKr => {
+            "노트 드래그가 거부되었습니다. 음높이 한계나 타임라인 끝에 도달했습니다. 프로젝트는 변경되지 않았습니다. 더 짧게 드래그하거나, 놓기 전에 노트를 범위 안으로 되돌리세요."
+        }
+        RuRu => {
+            "Перетаскивание ноты отклонено: достигнут предел высоты или край шкалы времени, проект не изменён. Перетащите на меньшее расстояние или верните ноту внутрь границ, прежде чем отпустить."
+        }
+        DeDe => {
+            "Noten-Ziehen abgelehnt: Die Tonhöhengrenze oder der Rand der Zeitleiste ist erreicht; das Projekt wurde nicht verändert. Ziehe eine kürzere Strecke oder bringe die Note vor dem Loslassen zurück innerhalb der Grenzen."
+        }
+    }
+}
+
+/// ⭐ T-FIX-581：卷帘五条提交路径（改时值 / 力度 / 建音符 / 橡皮擦 / 剪刀）在模型拒绝
+pub fn report_roll_edit_rejected(ui: &MainWindow, reason: impl Into<SharedString>) {
+    let reason: SharedString = reason.into();
+    ui.set_roll_edit_status(reason.clone());
+    report_notice(ui, &reason, true);
+}
+
+/// T-FIX-2005213：导入回执上的两个摆放按钮 / 素材池双击 / 菜单命令共用的落点。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AudioPlacementMode {
+    Current,
+    NewTrack,
+    Auto,
+}
+
+pub(super) fn audio_clip_duration_ticks_from_port(port: &UndoPort, clip_id: Option<&str>) -> Option<u64> {
+    let (asset, bpm) = port
+        .with_project(|project| {
+            let asset =
+                match clip_id {
+                    Some(text) => {
+                        let id = text.parse::<yeban_model::EntityId>().ok()?;
+                        match &project.clip_pool.get(&id)?.content {
+                            yeban_model::ClipContent::Audio { asset, .. } => asset.clone(),
+                            yeban_model::ClipContent::Midi { .. } => return None,
+                        }
+                    }
+                    None => project.clip_pool.iter().rev().find_map(|(_, entry)| {
+                        match &entry.content {
+                            yeban_model::ClipContent::Audio { asset, .. } => Some(asset.clone()),
+                            _ => None,
+                        }
+                    })?,
+                };
+            Some((asset, project.bpm))
+        })
+        .flatten()?;
+    let bytes = port.asset_bytes_shared(&asset)?;
+    let (frames, sample_rate) =
+        yeban_render::wav::probe_plain_wav_frames_from_bytes(&bytes).ok()?;
+    yeban_model::time_math::frames_to_ticks_ceil(frames, yeban_model::ids::PPQ, bpm, sample_rate)
+}
+
+pub(super) fn current_audio_track<'a>(
+    project: &'a yeban_model::YebanProjectV1,
+    selected: Option<&str>,
+) -> Option<&'a yeban_model::TrackV3> {
+    selected
+        .filter(|text| !text.is_empty())
+        .and_then(|text| text.parse::<yeban_model::EntityId>().ok())
+        .and_then(|id| project.tracks.get(&id))
+        .filter(|track| {
+            track.kind == yeban_model::TrackKind::Audio && track.id != project.master_bus_track_id
+        })
+        .or_else(|| {
+            project
+                .tracks
+                .values()
+                .find(|track| track.kind == yeban_model::TrackKind::Audio)
+        })
+}
+
+/// 提交成功后把**新轨 / 落点片段**变成当前编辑对象：轨道头高亮、检查器与卷帘都跟着它。
+pub(super) fn focus_audio_placement(
+    ui: &MainWindow,
+    port: &UndoPort,
+    track_id: yeban_model::EntityId,
+    placement_id: Option<yeban_model::EntityId>,
+) {
+    ui.set_selected_track_id(track_id.to_canonical_string().into());
+    if let Some(Some(index)) = port.with_project(|project| {
+        project
+            .tracks
+            .values()
+            .filter(|track| track.id != project.master_bus_track_id)
+            .position(|track| track.id == track_id)
+            .and_then(|position| i32::try_from(position + 1).ok())
+    }) {
+        ui.set_selected_track_index(index);
+    }
+    if let Some(placement_id) = placement_id {
+        ui.set_selected_clip_ulid(placement_id.to_canonical_string().into());
+    }
+}
+
+pub(super) fn add_clip_placement_identity(
+    ops: &[yeban_model::Op],
+) -> Option<(
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+)> {
+    ops.iter().find_map(|op| match op {
+        yeban_model::Op::AddClipPlacement {
+            track_id,
+            placement,
+        } => Some((placement.id, placement.clip_id, *track_id)),
+        _ => None,
+    })
+}
+
+/// 回执里某个字段的原文（引号值取到闭合引号，非引号值按 `:` 切）。
+pub(super) fn receipt_field(receipt: &str, key: &str) -> Option<String> {
+    let marker = format!("{key}=");
+    let start = receipt.find(&marker)? + marker.len();
+    let tail = &receipt[start..];
+    if let Some(quoted) = tail.strip_prefix('"') {
+        let end = quoted.find('"')?;
+        Some(quoted[..end].to_owned())
+    } else {
+        Some(tail.split(':').next()?.to_owned())
+    }
+}
+
+/// 把回执最后那条 `message="…"` 换掉（导入回执的字段顺序里 `message` 是最后一项）。
+pub(super) fn receipt_with_message(receipt: &str, message: &str) -> String {
+    match receipt.find(":message=") {
+        Some(start) => format!("{}:message=\"{message}\"", &receipt[..start]),
+        None => format!("{receipt}:message=\"{message}\""),
+    }
+}
+
+/// ⭐ T-FIX-2005213：摆放成功后，若底部回执还是**同一条素材**的导入回执，
+pub(super) fn refresh_import_receipt_after_placement(
+    ui: &MainWindow,
+    clip_id: yeban_model::EntityId,
+    track_name: &str,
+    start_tick: u64,
+    new_track: bool,
+) {
+    let current = ui.get_module_status().to_string();
+    if !current.contains("action=import-audio:")
+        || receipt_field(&current, "clip").as_deref()
+            != Some(clip_id.to_canonical_string().as_str())
+    {
+        return;
+    }
+    let where_text = if new_track {
+        format!("新建音频轨「{track_name}」并摆放到播放头（第 {start_tick} tick）")
+    } else {
+        format!("摆放到音频轨「{track_name}」的播放头（第 {start_tick} tick）")
+    };
+    let message = format!("已加入素材池，并{where_text} · 双击素材池条目可再次摆放");
+    let updated = receipt_with_message(&current, &message);
+    apply_module_receipt(ui, &updated, true);
+}
+
+pub(super) fn place_pool_audio_clip(
+    ui: &MainWindow,
+    port: &UndoPort,
+    clip_id: Option<&str>,
+    mode: AudioPlacementMode,
+) {
+    if !port.has_project() {
+        report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
+        return;
+    }
+    let selected = selected_track_id(ui);
+    let start_tick = playhead_tick(ui);
+    let duration_ticks = audio_clip_duration_ticks_from_port(port, clip_id);
+    let Some((resolved_mode, plan)) = port.with_project(|project| {
+        let resolved_mode = match mode {
+            AudioPlacementMode::Auto
+                if current_audio_track(project, selected.as_deref()).is_some() =>
+            {
+                AudioPlacementMode::Current
+            }
+            AudioPlacementMode::Auto => AudioPlacementMode::NewTrack,
+            other => other,
+        };
+        let plan = match resolved_mode {
+            AudioPlacementMode::Current => {
+                let target = current_audio_track(project, selected.as_deref());
+                crate::bridge::audio_clip_placement_ops_for_clip_on(
+                    project,
+                    clip_id,
+                    target,
+                    start_tick,
+                    duration_ticks,
+                )
+                .map(|(ops, clip_name, track_name)| (ops, clip_name, track_name, None, false))
+            }
+            AudioPlacementMode::NewTrack | AudioPlacementMode::Auto => {
+                crate::bridge::audio_clip_placement_ops_on_new_audio_track(
+                    project,
+                    clip_id,
+                    start_tick,
+                    duration_ticks,
+                )
+                .map(|(ops, track_id, clip_name, track_name)| {
+                    (ops, clip_name, track_name, Some(track_id), true)
+                })
+            }
+        };
+        (resolved_mode, plan)
+    }) else {
+        report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
+        return;
+    };
+    match plan {
+        Ok((ops, clip_name, track_name, new_track_id, new_track)) => {
+            let label = if new_track {
+                format!("新建音频轨并摆放「{clip_name}」")
+            } else {
+                format!("摆放音频片段「{clip_name}」到「{track_name}」")
+            };
+            if let Err(err) = port.commit_ops(now_ms(), &label, ops.clone()) {
+                report_notice(ui, &format!("[音频] 摆放失败：{err}"), true);
+                return;
+            }
+            refresh_undo_window(ui, port, true);
+            let (placement_id, placed_clip_id, target_track_id) =
+                match add_clip_placement_identity(&ops) {
+                    Some((placement, clip, track)) => (Some(placement), Some(clip), Some(track)),
+                    None => (None, None, None),
+                };
+            let focus_track = new_track_id.or(target_track_id);
+            if let Some(track_id) = focus_track {
+                focus_audio_placement(ui, port, track_id, placement_id);
+            }
+            if let Some(clip_id) = placed_clip_id {
+                refresh_import_receipt_after_placement(
+                    ui,
+                    clip_id,
+                    &track_name,
+                    start_tick,
+                    new_track,
+                );
+            }
+            update_toast(
+                ui,
+                format!(
+                    "[音频] 已将「{clip_name}」{}{}",
+                    if new_track {
+                        "新建音频轨并摆放到播放头"
+                    } else {
+                        "摆放到音频轨"
+                    },
+                    if new_track {
+                        format!("「{track_name}」")
+                    } else {
+                        format!("「{track_name}」的播放头")
+                    }
+                ),
+            );
+        }
+        Err(reason) => {
+            let next = if resolved_mode == AudioPlacementMode::Current
+                && reason.contains("没有可用的目标音轨")
+            {
+                "；请用「新建音频轨并放到播放头」"
+            } else {
+                ""
+            };
+            report_notice(ui, &format!("[音频] 无法摆放：{reason}{next}"), true);
+        }
+    }
+}
+
+pub(super) fn place_latest_audio_clip(ui: &MainWindow, port: &UndoPort) {
+    place_pool_audio_clip(ui, port, None, AudioPlacementMode::Current);
+}
+
+pub(super) fn place_latest_audio_clip_on_new_track(ui: &MainWindow, port: &UndoPort) {
+    place_pool_audio_clip(ui, port, None, AudioPlacementMode::NewTrack);
+}
+
+pub(super) fn place_imported_audio_clip(ui: &MainWindow, port: &UndoPort, mode: AudioPlacementMode) {
+    let clip = ui.get_module_audio_placement_clip().to_string();
+    let clip = if clip.is_empty() { None } else { Some(clip) };
+    place_pool_audio_clip(ui, port, clip.as_deref(), mode);
+}
+
+pub(super) fn place_asset_pool_clip(ui: &MainWindow, port: &UndoPort, index: i32) {
+    if !port.has_project() {
+        report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
+        return;
+    }
+    let Ok(index) = usize::try_from(index) else {
+        report_notice(ui, "[音频] 无法摆放：素材池行号无效", true);
+        return;
+    };
+    let Some(clip_id_opt) =
+        port.with_project(|project| crate::bridge::asset_pool_clip_id_at(project, index))
+    else {
+        report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
+        return;
+    };
+    let Some(clip_id) = clip_id_opt else {
+        report_notice(ui, "[音频] 无法摆放：素材池里没有这一行", true);
+        return;
+    };
+    place_pool_audio_clip(ui, port, Some(&clip_id), AudioPlacementMode::Auto);
+}
+
+/// 重构 UI 传统钢琴卷帘的 16 行音高名称(高音在上)。
+pub const PITCH_NAMES: [&str; 16] = [
+    "C5", "B4", "Bb4", "A4", "Ab4", "G4", "F#4", "F4", "E4", "Eb4", "D4", "Db4", "C4", "B3", "Bb3",
+    "A3",
+];
+
