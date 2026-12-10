@@ -22,7 +22,7 @@
 <blockquote class="classquote"><p>八音克谐，无相夺伦。</p><cite>Book of Documents, “Canon of Shun” (《尚书·舜典》)</cite><p class="gloss">„Die acht Klänge sollen harmonieren, ohne dass einer den Platz eines anderen an sich reißt.&quot; Beim Mischen koexistieren Spuren, ohne sich gegenseitig zu maskieren; das Ganze zählt mehr als jeder einzelne Klang.</p></blockquote>
 <p>Dieses Kapitel folgt einem Signal von einer Spur bis zum Master-Bus: was ein Kanalzug
 enthält, in welcher Reihenfolge Inserts wirken, wie Sends und Busse verdrahtet sind und wo
-man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören nicht hierher.</p>
+man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören nicht hierher; die vollständige Registrierung steht in Kapitel 3.</p>
 <h2>Kanalzüge und Insert-Ketten</h2>
 <h3>Das Mischpult öffnen</h3>
 <p>Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen mit seinem Farbmarker (der ausgewählte Kanalzug nimmt den Accent-Rahmen), die Eingangsverstärkung-(Trim-)Zeile (nur bei maximierter Konsole), die Insert-Slots, die EQ-Kurvenvorschau (nur maximiert), die Aux-Sends, Stumm M / Solo S / Aufnahme R mit dem Panorama-Wert (<code>PAN C</code> / <code>PAN L50</code>, seitlich ziehen oder doppelklicken zum Zentrieren), den Fader neben dem Pegelmeter (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die zentrierte dB-Anzeigetafel und die Ausgangs-Bus-Zeile (nur maximiert; zeigt „→ Busname“ oder „→ Master Bus“). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader sitzt neben dem Pegelmeter, nicht darunter. Das Mischpult ist kein Sampler: Der SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / <span class="math-inline">-2</span> / <span class="math-inline">-1</span> / 0 / <span class="math-inline">+1</span> / <span class="math-inline">+2</span>) gehören nicht in den Kanalzug; sie leben im Geräterack und im Inspektor. Der Mixer-Tab — und der Stacked-Tab — im unteren Dock zeigen diese Kanalzüge und lesen denselben Projektzustand.</p>
@@ -165,7 +165,7 @@ in einer Reihenfolge, die den Signalfluss nicht unnötig verbiegt.</p>
  Master-Fader – nicht durch Verschieben aller Spur-Fader.</li></ol>
 <h2>Geräteparameter auf einen Blick</h2>
 <p>Die folgende Tabelle nennt nur die beim Mischen häufigsten Parameter, nicht die
-vollständige Geräteregistrierung. Die Namen sind die kanonischen Namen, die Engine
+vollständige Geräteregistrierung. Die vollständige Registrierung ist der Effektparameter-Kontrakt in Kapitel 3 (Tabelle tab:ch03-effect-params). Die Namen sind die kanonischen Namen, die Engine
 und Automationsspuren verstehen (Groß-/Kleinschreibung ist irrelevant); Einheit,
 Bereich und Standardwert sind aus <code>crates/yeban-mcp/src/effect_params.rs</code>
 übernommen. Werte außerhalb des Bereichs werden von der Engine auf den Endpunkt
@@ -197,7 +197,7 @@ keine Favoriten.</p>
 <p>Dieses Kapitel ist nur eine Übersicht: wo man Steuerelemente findet, grob wie ein
 Signal fließt und wie Sends und Busse verdrahtet sind. Parameter, Bereiche und typische
 Verwendungen jedes Effekts gehören in das separate Handbuch für Mischung und Effekte,
-das sie anhand der echten Parameternamen im Code dokumentiert. Beide stimmen in der
+das sie anhand der echten Parameternamen im Code dokumentiert. Die vollständige Registrierung der Effektparameter steht in Kapitel 3. Beide stimmen in der
 Herangehensweise überein: Dieses Kapitel sagt „wo&quot;, jener Band sagt „wie man einstellt&quot;.</p>
 <h2>Zuordnung der Hilfethemen</h2>
 <table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfethemen-Anker in der Anwendung</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Mischpult öffnen / Kanalzug</td><td><code>mixer-channel-strip</code></td></tr><tr><td>Reihenfolge der Insert-Kette</td><td><code>mixer-insert-chain</code></td></tr><tr><td>Sends und Aux-Busse</td><td><code>mixer-sends-buses</code></td></tr><tr><td>Kontrollraum</td><td><code>mixer-control-room</code></td></tr><tr><td>Arbeitsteilung mit dem Misch-Handbuch</td><td><code>mixer-manual-division</code></td></tr></tbody></table>

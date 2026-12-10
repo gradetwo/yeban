@@ -141,17 +141,6 @@ angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizit
 <p>Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0–100), Intensität (0–100), Swing (500–700‰), Takte (1–16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.</p>
 <p>Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zielspur bereits eine Klangquelle (Sampler oder Gerätekette), wird Ihr Kit nicht ersetzt; vorhandene Effekte derselben Familie oder Automationsspuren bleiben ebenfalls unangetastet — Benutzereinstellungen haben Vorrang.</p>
 <p><strong>Fehlerbehebung Trommelgenerierung</strong> Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „Keine Rückgängig-Session, Generierung nicht möglich\&quot;. Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel 11: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.</p>
-<h2>Schritt-Editing und Akkordhilfe</h2>
-<p>„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
-schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie
-das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegenerator.</p>
-<p>Für Akkorde besteht der verfügbare Weg darin, mehrere Tonhöhen zum selben Zeitpunkt
-übereinander zu zeichnen und mit dem Gehör zu prüfen; automatische
-Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird nicht als
-verfügbar beschrieben.</p>
-<h2>Drum-Machine-Schnellstart</h2>
-<p>Das generierte Drum-Pattern lässt sich über <code>Datei STASH0 Drum-Step-Raster (Pattern)...</code> im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt <span class="math-inline">×</span> 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.</p>
-<p>Bearbeiten <span class="math-inline">→</span> Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter <code>trackId</code> nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.</p>
 <h2>Überblick: häufige Aktionen</h2>
 <p>Die vier Aktionen, die beim täglichen Schreiben am häufigsten gebraucht werden, sind
 hier gesammelt; die Details stehen in den genannten Abschnitten.</p>
@@ -165,6 +154,17 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.</p>
  drücken Sie Cmd/Strg+D; die Kopie wird unmittelbar hinter das Original gesetzt und
  hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
  verändern. Zurück in die Rolle führt sec:ch04-open.</li></ul>
+<h2>Schritt-Editing und Akkordhilfe</h2>
+<p>„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
+schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie
+das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegenerator.</p>
+<p>Für Akkorde besteht der verfügbare Weg darin, mehrere Tonhöhen zum selben Zeitpunkt
+übereinander zu zeichnen und mit dem Gehör zu prüfen; automatische
+Akkordfolgen-Generierung liegt außerhalb des Umfangs dieses Kapitels und wird nicht als
+verfügbar beschrieben.</p>
+<h2>Drum-Machine-Schnellstart</h2>
+<p>Das generierte Drum-Pattern lässt sich über <code>Datei STASH0 Drum-Step-Raster (Pattern)...</code> im 16-Step-Raster bearbeiten. Eine Zeile = eine Drum-Spur (GM-Taste), eine Seite = ein Takt <span class="math-inline">×</span> 16 Schritte; die Pattern-Länge (1..=16) ändert nur das Wiedergabefenster und löscht keine Noten (Verkürzen und Verlängern stellt sie wieder her). Details siehe Abschnitt Step-Sequencing im Instrumentenhandbuch.</p>
+<p>Bearbeiten <span class="math-inline">→</span> Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter <code>trackId</code> nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.</p>
 <h2>Zuordnung der Hilfethemen</h2>
 <table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfe-Anker in der App</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Rolle öffnen / zwei Dimensionen</td><td><code>roll-open-view</code></td></tr><tr><td>Zoomen und Scrollen</td><td><code>roll-zoom-framing</code></td></tr><tr><td>Noten zeichnen und Auswahl</td><td><code>roll-note-entry</code></td></tr><tr><td>Auswählen und ziehen (eine Note ziehen / Gruppe per Tastatur)</td><td><code>roll-note-drag</code></td></tr><tr><td>Velocity-Bahn</td><td><code>roll-velocity-lane</code></td></tr><tr><td>Quantisieren und Humanisieren</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>Tonleiterwerkzeuge / Schritt-Editing</td><td><code>roll-scale-step</code></td></tr><tr><td>Trommelgenerierung: Schnellstart und Fehlerbehebung</td><td><code>drum-generation</code></td></tr></tbody></table>
 <p><strong>Was Sie können werden</strong> Eine Melodie zeichnen, die Velocity bearbeiten, auf dem aktuellen Raster (Voreinstellung 1/16) quantisieren und erklären, dass ein Ziehen nur die Note unter dem Zeiger bewegt, während die Tastatur die ganze Auswahl als Gruppe verschiebt (und ihre Längen ändert); außerdem mit dem Auswahlrechteck (und Shift zum Hinzufügen) mehrere Noten auf einmal auswählen.</p>
