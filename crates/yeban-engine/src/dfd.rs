@@ -610,11 +610,24 @@ impl DfdStreamer {
         }
     }
 
+    fn shared_cell() -> &'static OnceLock<Arc<Self>> {
+        static SHARED: OnceLock<Arc<DfdStreamer>> = OnceLock::new();
+        &SHARED
+    }
+
     /// 获取进程级惰性初始化的共享 DFD 流式读取器（首次使用 DFD 样本时才拉起后台 I/O 线程）。
     #[must_use]
     pub fn shared() -> &'static Arc<Self> {
-        static SHARED: OnceLock<Arc<DfdStreamer>> = OnceLock::new();
-        SHARED.get_or_init(|| Arc::new(Self::new()))
+        Self::shared_cell().get_or_init(|| Arc::new(Self::new()))
+    }
+
+    /// 零分配、无副作用读取全局共享 DFD 统计；若尚未初始化则返回全零统计（不拉起线程）。
+    #[must_use]
+    pub fn shared_stats_if_initialized() -> DfdStats {
+        match Self::shared_cell().get() {
+            Some(streamer) => streamer.stats(),
+            None => DfdStats::default(),
+        }
     }
 
     /// 实时线程无锁认领一个流槽并提交首块后台预取（从 `initial_start_frame` 开始）。
@@ -692,40 +705,59 @@ impl DfdStreamer {
             return None;
         }
 
-        slot.read_cursor.store(frame, Ordering::Release);
+        let prev_cursor = slot.read_cursor.swap(frame, Ordering::AcqRel);
+        let is_reverse = frame < prev_cursor && prev_cursor.saturating_sub(frame) <= 32;
         let valid_end = slot.valid_end.load(Ordering::Acquire);
         let valid_start = slot.valid_start.load(Ordering::Acquire);
 
-        // 若余量不足低水位，触发后台续读
-        let requested_end = slot.requested_end.load(Ordering::Acquire);
-        if requested_end < sample.total_frames
-            && requested_end.saturating_sub(frame) < self.shared.low_watermark_frames
-        {
-            let free_space = self
-                .shared
-                .buffer_frames
-                .saturating_sub(requested_end.saturating_sub(frame));
-            let chunk = self
-                .shared
-                .refill_chunk_frames
-                .min(free_space)
-                .min(sample.total_frames - requested_end);
-            if chunk > 0 {
-                self.enqueue_refill(handle, sample, requested_end, chunk);
+        // 正向播放余量不足低水位时触发后台续读
+        if !is_reverse {
+            let requested_end = slot.requested_end.load(Ordering::Acquire);
+            if requested_end < sample.total_frames
+                && requested_end.saturating_sub(frame) < self.shared.low_watermark_frames
+            {
+                let free_space = self
+                    .shared
+                    .buffer_frames
+                    .saturating_sub(requested_end.saturating_sub(frame));
+                let chunk = self
+                    .shared
+                    .refill_chunk_frames
+                    .min(free_space)
+                    .min(sample.total_frames - requested_end);
+                if chunk > 0 {
+                    self.enqueue_refill(handle, sample, requested_end, chunk);
+                }
             }
         }
 
         if frame < valid_start || frame >= valid_end {
-            // 若发生了循环回跳到已滑出窗口的位置，重新发起定位预取
-            if frame < valid_start && frame < sample.total_frames {
-                slot.valid_start.store(frame, Ordering::Release);
-                slot.valid_end.store(frame, Ordering::Release);
-                slot.requested_end.store(frame, Ordering::Release);
-                let chunk = self
-                    .shared
-                    .refill_chunk_frames
-                    .min(sample.total_frames - frame);
-                self.enqueue_refill(handle, sample, frame, chunk);
+            if frame < sample.total_frames {
+                if is_reverse {
+                    // 反向播放越过窗口下界：向前预取一整块 `[seek_start, frame + 1)`
+                    let seek_start = frame
+                        .saturating_add(1)
+                        .saturating_sub(self.shared.refill_chunk_frames);
+                    let chunk = frame.saturating_add(1).saturating_sub(seek_start);
+                    slot.valid_start.store(seek_start, Ordering::Release);
+                    slot.valid_end.store(seek_start, Ordering::Release);
+                    slot.requested_end.store(seek_start, Ordering::Release);
+                    if chunk > 0 {
+                        self.enqueue_refill(handle, sample, seek_start, chunk);
+                    }
+                } else {
+                    // 循环回绕或大跨度跳转：从目标帧起重新预取正向窗口
+                    slot.valid_start.store(frame, Ordering::Release);
+                    slot.valid_end.store(frame, Ordering::Release);
+                    slot.requested_end.store(frame, Ordering::Release);
+                    let chunk = self
+                        .shared
+                        .refill_chunk_frames
+                        .min(sample.total_frames - frame);
+                    if chunk > 0 {
+                        self.enqueue_refill(handle, sample, frame, chunk);
+                    }
+                }
             }
             self.shared.underruns.fetch_add(1, Ordering::Relaxed);
             return None;

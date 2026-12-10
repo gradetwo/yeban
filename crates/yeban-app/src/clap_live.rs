@@ -174,3 +174,49 @@ pub fn arm_first_clap_effect(
         Some((key, slot)),
     ))
 }
+
+/// 提取工程中全部可实时执行的 CLAP 效果器规格列表（多槽并行挂载用，纯内存计算）。
+#[must_use]
+pub fn all_clap_effect_specs(project: &YebanProjectV1) -> Vec<ClapEffectSpec> {
+    all_clap_effects(project)
+        .into_iter()
+        .map(|(track, path, class, bypassed)| {
+            let key = format!("{path}|{}", class.as_deref().unwrap_or(""));
+            ClapEffectSpec {
+                track,
+                key,
+                path,
+                class,
+                bypassed,
+            }
+        })
+        .collect()
+}
+
+/// 装载并激活工程中全部 CLAP 效果器；命中 `cached` 时 O(1) 复用，失败返回响亮错误。
+pub fn arm_all_clap_effects(
+    project: &YebanProjectV1,
+    mut snapshot: yeban_engine::snapshot::EngineSnapshot,
+    cached: &[LiveClap],
+) -> Result<(yeban_engine::snapshot::EngineSnapshot, Vec<LiveClap>), String> {
+    let specs = all_clap_effect_specs(project);
+    let mut armed = Vec::with_capacity(specs.len());
+    let mut used = vec![false; cached.len()];
+    for spec in specs {
+        if let Some((idx, (_, slot))) = cached
+            .iter()
+            .enumerate()
+            .find(|(i, (k, s))| !used[*i] && k == &spec.key && s.track() == spec.track)
+        {
+            used[idx] = true;
+            let slot = std::sync::Arc::clone(slot);
+            snapshot = snapshot.with_additional_external_effect_slot(std::sync::Arc::clone(&slot));
+            armed.push((spec.key, slot));
+            continue;
+        }
+        let (key, slot) = load_clap_effect(&spec, snapshot.sample_rate())?;
+        snapshot = snapshot.with_additional_external_effect_slot(std::sync::Arc::clone(&slot));
+        armed.push((key, slot));
+    }
+    Ok((snapshot, armed))
+}

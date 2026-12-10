@@ -351,3 +351,161 @@ fn sfz_dfd_voice_streams_past_preload_head_bit_accurately() {
 
     let _ = std::fs::remove_file(&tmp_path);
 }
+
+#[test]
+fn track_macro_realtime_modulation_and_cascade() {
+    let mut project = build_multitrack_project(1);
+    let track_id = *project
+        .tracks
+        .iter()
+        .find(|(_, t)| t.kind == TrackKind::Midi)
+        .unwrap()
+        .0;
+
+    // 基线：无宏时音轨默认 -6.0 dB, pan = -0.6
+    let baseline = EngineSnapshot::from_project(&project, 1).expect("基线快照应合法");
+    let base_track = baseline.tracks().get(&track_id).unwrap();
+    assert!((base_track.volume_db() - (-6.0)).abs() < 1e-4);
+    assert!((base_track.pan() - (-0.6)).abs() < 1e-4);
+
+    // 挂载两级宏：Macro 0 (value=0.5) -> 级联到 Macro 1 (depth=0.5)，Macro 1 -> TrackVolume (+6 dB) 与 TrackPan (+1.0)
+    if let Some(track) = project.tracks.get_mut(&track_id) {
+        track.macros = vec![
+            yeban_model::MacroParameter {
+                name: "Master Macro".to_owned(),
+                value: 0.5,
+                mappings: vec![yeban_model::MacroMapping {
+                    target: yeban_model::AutomationTarget::Macro {
+                        track_id,
+                        macro_index: 1,
+                    },
+                    depth: 0.5,
+                }],
+            },
+            yeban_model::MacroParameter {
+                name: "Tone Macro".to_owned(),
+                value: 0.25, // 级联后有效值 = 0.25 + 0.5 * 0.5 = 0.5
+                mappings: vec![
+                    yeban_model::MacroMapping {
+                        target: yeban_model::AutomationTarget::TrackVolume { track_id },
+                        depth: 6.0, // +3.0 dB => -3.0 dB
+                    },
+                    yeban_model::MacroMapping {
+                        target: yeban_model::AutomationTarget::TrackPan { track_id },
+                        depth: 1.0, // +0.5 => -0.1
+                    },
+                ],
+            },
+        ];
+    }
+
+    let modulated = EngineSnapshot::from_project(&project, 2).expect("含宏快照应合法");
+    let mod_track = modulated.tracks().get(&track_id).unwrap();
+    assert!(
+        (mod_track.volume_db() - (-3.0)).abs() < 1e-4,
+        "宏级联应将音量从 -6.0 dB 调制到 -3.0 dB，实际={}",
+        mod_track.volume_db()
+    );
+    assert!(
+        (mod_track.pan() - (-0.1)).abs() < 1e-4,
+        "宏级联应将声相从 -0.6 调制到 -0.1，实际={}",
+        mod_track.pan()
+    );
+}
+
+#[test]
+fn audio_clip_loop_with_stretch_transform_is_not_dropped() {
+    let master_id = EntityId::new();
+    let track_id = EntityId::new();
+    let clip_id = EntityId::new();
+    let placement_id = EntityId::new();
+
+    let mut project = YebanProjectV1 {
+        master_bus_track_id: master_id,
+        ..YebanProjectV1::default()
+    };
+    project.tracks.clear();
+    project.clip_pool.clear();
+
+    project.tracks.insert(
+        master_id,
+        TrackV3 {
+            id: master_id,
+            name: "Master".to_owned(),
+            kind: TrackKind::Master,
+            ..TrackV3::default()
+        },
+    );
+    project.clip_pool.insert(
+        clip_id,
+        ClipPoolEntry {
+            id: clip_id,
+            name: "Stretched Loop".to_owned(),
+            content: ClipContent::Audio {
+                asset: yeban_model::AssetHash::of_bytes(b"loop-fixture"),
+                gain_db: 0.0,
+                stretch_ratio: 1.5,
+                pitch_shift_cents: 200.0,
+                reverse: false,
+                pan: 0.0,
+                send_db: -60.0,
+            },
+        },
+    );
+    let mut clips = BTreeMap::new();
+    clips.insert(
+        placement_id,
+        ClipPlacement {
+            id: placement_id,
+            clip_id,
+            start_tick: 0,
+            duration_ticks: 3_840,
+            loop_config: LoopConfig {
+                enabled: true,
+                start_tick: 0,
+                end_tick: 960,
+            },
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        },
+    );
+    project.tracks.insert(
+        track_id,
+        TrackV3 {
+            id: track_id,
+            name: "Audio".to_owned(),
+            kind: TrackKind::Audio,
+            clips,
+            ..TrackV3::default()
+        },
+    );
+    let edge_id = EntityId::new();
+    let mut edges = BTreeMap::new();
+    edges.insert(
+        edge_id,
+        RoutingEdge {
+            id: edge_id,
+            source_node: track_id,
+            destination_node: master_id,
+            kind: RoutingKind::TrackToBus,
+            gain_db: Some(0.0),
+            source_lane: None,
+            dest_lane: None,
+        },
+    );
+    project.routing_graph = RoutingGraph {
+        nodes: vec![master_id, track_id],
+        edges,
+        ..RoutingGraph::default()
+    };
+
+    let snapshot = EngineSnapshot::from_project(&project, 1).expect("拉伸循环工程应能编译快照");
+    let sched = snapshot
+        .audio_clip_schedule(&track_id)
+        .expect("拉伸 + 循环音频片段不应被静默丢弃");
+    assert_eq!(sched.dropped_spans(), 0, "不应有被丢弃的 span");
+    assert!(sched.len() >= 4, "4 次循环应至少展开为 4 个拉伸后的 span，实际={}", sched.len());
+}

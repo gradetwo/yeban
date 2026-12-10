@@ -416,13 +416,40 @@ impl Convolution {
                 let ir_im = &self.ir_im[h..h + CONV_BINS];
                 let hist_re = &self.hist_re[x..x + CONV_BINS];
                 let hist_im = &self.hist_im[x..x + CONV_BINS];
-                for k in 0..CONV_BINS {
-                    let hr = ir_re[k];
-                    let hi = ir_im[k];
-                    let xr = hist_re[k];
-                    let xi = hist_im[k];
-                    work_re[k] += hr * xr - hi * xi;
-                    work_im[k] += hr * xi + hi * xr;
+                // 4 路分块展开（无 unsafe），便于编译器自动向量化生成 AVX2/NEON FMA
+                let mut w_re_chunks = work_re.chunks_exact_mut(4);
+                let mut w_im_chunks = work_im.chunks_exact_mut(4);
+                let mut ir_re_chunks = ir_re.chunks_exact(4);
+                let mut ir_im_chunks = ir_im.chunks_exact(4);
+                let mut h_re_chunks = hist_re.chunks_exact(4);
+                let mut h_im_chunks = hist_im.chunks_exact(4);
+                for (((((wr, wi), hrc), hic), xrc), xic) in (&mut w_re_chunks)
+                    .zip(&mut w_im_chunks)
+                    .zip(&mut ir_re_chunks)
+                    .zip(&mut ir_im_chunks)
+                    .zip(&mut h_re_chunks)
+                    .zip(&mut h_im_chunks)
+                {
+                    wr[0] += hrc[0] * xrc[0] - hic[0] * xic[0];
+                    wi[0] += hrc[0] * xic[0] + hic[0] * xrc[0];
+                    wr[1] += hrc[1] * xrc[1] - hic[1] * xic[1];
+                    wi[1] += hrc[1] * xic[1] + hic[1] * xrc[1];
+                    wr[2] += hrc[2] * xrc[2] - hic[2] * xic[2];
+                    wi[2] += hrc[2] * xic[2] + hic[2] * xrc[2];
+                    wr[3] += hrc[3] * xrc[3] - hic[3] * xic[3];
+                    wi[3] += hrc[3] * xic[3] + hic[3] * xrc[3];
+                }
+                for (((((wr, wi), &hr), &hi), &xr), &xi) in w_re_chunks
+                    .into_remainder()
+                    .iter_mut()
+                    .zip(w_im_chunks.into_remainder().iter_mut())
+                    .zip(ir_re_chunks.remainder())
+                    .zip(ir_im_chunks.remainder())
+                    .zip(h_re_chunks.remainder())
+                    .zip(h_im_chunks.remainder())
+                {
+                    *wr += hr * xr - hi * xi;
+                    *wi += hr * xi + hi * xr;
                 }
             }
             past = if past == 0 { partitions - 1 } else { past - 1 };

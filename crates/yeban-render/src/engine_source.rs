@@ -65,6 +65,8 @@ pub struct ArmedSfzInput {
     pub samples: Vec<ArmedSfzSample>,
     /// 预解析用的 SFZ 文本（内嵌腿）：`Some` ⇒ 引擎直接解析这份文本
     pub sfz_text: Option<String>,
+    /// 可选 DFD 磁盘流式采样列表（仅预加载头部帧进内存，离线渲染大采样库时避免内存峰值膨胀）。
+    pub dfd_samples: Vec<(String, InMemorySample)>,
 }
 
 impl ArmedSfzInput {
@@ -75,6 +77,7 @@ impl ArmedSfzInput {
             resolved_path,
             samples,
             sfz_text: None,
+            dfd_samples: Vec::new(),
         }
     }
 
@@ -85,6 +88,45 @@ impl ArmedSfzInput {
         self
     }
 
+    /// 附加 DFD 磁盘流式采样列表（供离线渲染大体积 WAV SFZ 库复用 DFD 流式读取）。
+    #[must_use]
+    pub fn with_dfd_samples(mut self, dfd_samples: Vec<(String, InMemorySample)>) -> Self {
+        self.dfd_samples = dfd_samples;
+        self
+    }
+
+    /// 自动探测磁盘上的大体积 WAV 采样并构造 DFD 预加载输入（小于阈值的仍由常规路径加载）。
+    #[must_use]
+    pub fn probe_disk_wav_dfd(
+        sfz_dir: &Path,
+        sample_rel_paths: &[String],
+    ) -> Vec<(String, InMemorySample)> {
+        let mut out = Vec::new();
+        for rel in sample_rel_paths {
+            let full = sfz_dir.join(rel);
+            if let Ok(Some(desc)) = yeban_engine::dfd::DfdSampleDesc::probe_wav(
+                &full,
+                yeban_engine::dfd::DEFAULT_DFD_PRELOAD_FRAMES,
+            ) && desc.total_frames() > yeban_engine::dfd::DEFAULT_DFD_THRESHOLD_FRAMES
+                && let Ok(head) = desc.read_preload_head()
+            {
+                let channels = desc.channels();
+                let sample_hz = desc.sample_rate() as f32;
+                out.push((
+                    rel.clone(),
+                    InMemorySample {
+                        pcm: Arc::from(head),
+                        channels,
+                        sample_hz,
+                        loop_points: None,
+                        dfd: Some(Arc::new(desc)),
+                    },
+                ));
+            }
+        }
+        out
+    }
+
     /// 空输入（provider 失败时的占位：调用方随后会用自己捕获的错误**响亮失败**，
     #[must_use]
     pub fn empty(resolved_path: impl Into<PathBuf>) -> Self {
@@ -92,6 +134,7 @@ impl ArmedSfzInput {
             resolved_path: resolved_path.into(),
             samples: Vec::new(),
             sfz_text: None,
+            dfd_samples: Vec::new(),
         }
     }
 }
@@ -173,7 +216,7 @@ impl EngineTimbre {
                 }
                 None => load_sfz_instrument(&input.resolved_path)?,
             };
-            let provided: Vec<(String, InMemorySample)> = input
+            let mut provided: Vec<(String, InMemorySample)> = input
                 .samples
                 .into_iter()
                 .map(|(path, (pcm, channels, sample_hz))| {
@@ -189,6 +232,7 @@ impl EngineTimbre {
                     )
                 })
                 .collect();
+            provided.extend(input.dfd_samples);
             let plan = SfzPlan::prepare_with_samples(&instrument, &provided, engine_hz).map_err(
                 |error| {
                     EngineSourceError::new(format!(

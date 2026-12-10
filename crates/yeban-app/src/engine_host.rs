@@ -1459,8 +1459,8 @@ pub struct PrewarmedProjectAssets {
         yeban_engine::snapshot::FrozenAudio,
         String,
     )>,
-    clap_live: Option<crate::clap_live::LiveClap>,
-    vst3_live: Option<crate::vst3_live::LiveVst3>,
+    clap_live: Vec<crate::clap_live::LiveClap>,
+    vst3_live: Vec<crate::vst3_live::LiveVst3>,
 }
 
 impl PrewarmedProjectAssets {
@@ -1474,8 +1474,8 @@ impl PrewarmedProjectAssets {
         self.sfz_plans.is_empty()
             && self.audio_outcomes.is_empty()
             && frozen_empty
-            && self.clap_live.is_none()
-            && self.vst3_live.is_none()
+            && self.clap_live.is_empty()
+            && self.vst3_live.is_empty()
     }
 
     /// 已预热的 SFZ 轨数。
@@ -1496,12 +1496,8 @@ impl PrewarmedProjectAssets {
         self.audio_outcomes.extend(other.audio_outcomes);
         #[cfg(feature = "in-process-mcp")]
         self.frozen_bakes.extend(other.frozen_bakes);
-        if other.clap_live.is_some() {
-            self.clap_live = other.clap_live;
-        }
-        if other.vst3_live.is_some() {
-            self.vst3_live = other.vst3_live;
-        }
+        self.clap_live.extend(other.clap_live);
+        self.vst3_live.extend(other.vst3_live);
     }
 }
 
@@ -1509,13 +1505,12 @@ impl PrewarmedProjectAssets {
 #[derive(Default)]
 pub struct EngineHost {
     generation: u64,
-    /// ⭐ T-FIX-2005304：已激活的 CLAP 效果器（增量发布复用同一实例，不重新装载）。
-    clap_live: Option<(
-        String,
-        std::sync::Arc<yeban_engine::external::ExternalEffectSlot>,
-    )>,
-    /// ⭐ T-FIX-2012319：已激活的 VST3 效果器（增量发布复用同一子进程）。
-    vst3_live: Option<crate::vst3_live::LiveVst3>,
+    /// ⭐ T-FIX-2005304 / 多槽升级：已激活的全部 CLAP 效果器列表（增量发布按 key/track 复用）。
+    clap_live: Vec<crate::clap_live::LiveClap>,
+    /// ⭐ T-FIX-2012319 / 多槽升级：已激活的全部 VST3 效果器列表（增量发布按 key/track 复用）。
+    vst3_live: Vec<crate::vst3_live::LiveVst3>,
+    /// 可选覆盖实时多核并行子图调度池工作线程数（`None` 表示使用引擎默认自动探测值）。
+    parallel_workers: Option<usize>,
     /// VST3 故障上一次已投递的状态（避免每跳重复弹同一条）。
     vst3_notice_seen: crate::vst3_live::Vst3LiveStatus,
     /// **快照版本号**（`EngineSnapshot::revision` 的唯一来源）：每次
@@ -1946,17 +1941,23 @@ impl EngineHost {
                 }
             }
         }
-        if !is_cancelled()
-            && let Some(spec) = crate::clap_live::first_clap_effect_spec(project)
-            && let Ok(live) = crate::clap_live::load_clap_effect(&spec, target_rate)
-        {
-            out.clap_live = Some(live);
+        for spec in crate::clap_live::all_clap_effect_specs(project) {
+            if is_cancelled() {
+                break;
+            }
+            if let Ok(live) = crate::clap_live::load_clap_effect(&spec, target_rate) {
+                out.clap_live.push(live);
+            }
         }
-        if !is_cancelled()
-            && let Ok(Some(spec)) = crate::vst3_live::first_vst3_effect_spec(project)
-            && let Ok(live) = crate::vst3_live::load_vst3_effect(&spec, target_rate)
-        {
-            out.vst3_live = Some(live);
+        if let Ok(specs) = crate::vst3_live::all_vst3_effect_specs(project) {
+            for spec in specs {
+                if is_cancelled() {
+                    break;
+                }
+                if let Ok(live) = crate::vst3_live::load_vst3_effect(&spec, target_rate) {
+                    out.vst3_live.push(live);
+                }
+            }
         }
         out
     }
@@ -1980,13 +1981,13 @@ impl EngineHost {
             self.frozen_bake_cache
                 .insert(track, (cache_key, audio, digest));
         }
-        if let Some(live) = prewarmed.clap_live {
+        if !prewarmed.clap_live.is_empty() {
             self.clap_arm_failures.clear();
-            self.clap_live = Some(live);
+            self.clap_live = prewarmed.clap_live;
         }
-        if let Some(live) = prewarmed.vst3_live {
+        if !prewarmed.vst3_live.is_empty() {
             self.vst3_arm_failures.clear();
-            self.vst3_live = Some(live);
+            self.vst3_live = prewarmed.vst3_live;
         }
     }
 
@@ -2351,10 +2352,10 @@ impl EngineHost {
         let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
         let (snapshot, clap_live) =
-            crate::clap_live::arm_first_clap_effect(project, snapshot, self.clap_live.as_ref())
+            crate::clap_live::arm_all_clap_effects(project, snapshot, &self.clap_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
         let (snapshot, vst3_live) =
-            crate::vst3_live::arm_first_vst3_effect(project, snapshot, self.vst3_live.as_ref())
+            crate::vst3_live::arm_all_vst3_effects(project, snapshot, &self.vst3_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
         let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
         let tracks = snapshot.tracks().len();
@@ -2378,6 +2379,9 @@ impl EngineHost {
             stats_mirror,
             collector,
         } = fresh_runtime(&slot);
+        if let Some(workers) = self.parallel_workers {
+            runtime.set_parallel_workers(workers);
+        }
         runtime.restore_control_change_state(self.control_change);
         for track in &track_ids {
             runtime.reserve_sfx_slot(sample_rate, *track);
@@ -2615,10 +2619,10 @@ impl EngineHost {
         let snapshot = self.arm_pending_sfz_into_snapshot(snapshot)?;
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
         let (snapshot, clap_live) =
-            crate::clap_live::arm_first_clap_effect(project, snapshot, self.clap_live.as_ref())
+            crate::clap_live::arm_all_clap_effects(project, snapshot, &self.clap_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
         let (snapshot, vst3_live) =
-            crate::vst3_live::arm_first_vst3_effect(project, snapshot, self.vst3_live.as_ref())
+            crate::vst3_live::arm_all_vst3_effects(project, snapshot, &self.vst3_live)
                 .map_err(EngineHostError::ExternalPlugin)?;
         let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
         let published = std::sync::Arc::new(snapshot);
@@ -2722,8 +2726,10 @@ impl EngineHost {
                     result,
                 } => match result {
                     Ok(live) => {
-                        self.clap_arm_failures.clear();
-                        self.clap_live = Some(live);
+                        self.clap_arm_failures.remove(&(live.1.track(), live.0.clone(), sample_rate));
+                        self.clap_live
+                            .retain(|(k, s)| !(k == &live.0 && s.track() == live.1.track()));
+                        self.clap_live.push(live);
                     }
                     Err(reason) => {
                         self.clap_arm_failures
@@ -2737,8 +2743,10 @@ impl EngineHost {
                     result,
                 } => match result {
                     Ok(live) => {
-                        self.vst3_arm_failures.clear();
-                        self.vst3_live = Some(live);
+                        self.vst3_arm_failures.remove(&(live.1.track(), live.0.clone(), sample_rate));
+                        self.vst3_live
+                            .retain(|(k, s, _, _)| !(k == &live.0 && s.track() == live.1.track()));
+                        self.vst3_live.push(live);
                     }
                     Err(reason) => {
                         self.vst3_arm_failures
@@ -2947,62 +2955,74 @@ impl EngineHost {
                 }
             }
         }
-        if let Some(spec) = crate::clap_live::first_clap_effect_spec(project) {
-            let live_key = (spec.track, spec.key.clone(), target_rate);
-            self.clap_arm_failures.retain(|k, _| k == &live_key);
-            let cached_hit = self.clap_live.as_ref().is_some_and(|(cached_key, slot)| {
-                cached_key == &spec.key && slot.track() == spec.track
-            });
-            if !cached_hit {
-                if let Some(error) = self.clap_arm_failures.get(&live_key) {
-                    return Err(EngineHostError::ExternalPlugin(error.clone()));
-                }
-                let job_key = ArmJobKey::ClapEffect {
-                    track: spec.track,
-                    key: spec.key.clone(),
-                    sample_rate: target_rate,
-                };
-                if !self.arm_worker.in_flight(&job_key) {
-                    self.arm_worker.dispatch(ArmJob::ClapEffect {
-                        spec,
-                        sample_rate: target_rate,
-                    });
-                }
-                blocked = true;
-            }
-        } else {
+        let clap_specs = crate::clap_live::all_clap_effect_specs(project);
+        if clap_specs.is_empty() {
             self.clap_arm_failures.clear();
-        }
-        if let Some(spec) = crate::vst3_live::first_vst3_effect_spec(project)
-            .map_err(EngineHostError::ExternalPlugin)?
-        {
-            let live_key = (spec.track, spec.key.clone(), target_rate);
-            self.vst3_arm_failures.retain(|k, _| k == &live_key);
-            let cached_hit = self
-                .vst3_live
-                .as_ref()
-                .is_some_and(|(cached_key, slot, _, _)| {
-                    cached_key == &spec.key && slot.track() == spec.track
-                });
-            if !cached_hit {
-                if let Some(error) = self.vst3_arm_failures.get(&live_key) {
-                    return Err(EngineHostError::ExternalPlugin(error.clone()));
-                }
-                let job_key = ArmJobKey::Vst3Effect {
-                    track: spec.track,
-                    key: spec.key.clone(),
-                    sample_rate: target_rate,
-                };
-                if !self.arm_worker.in_flight(&job_key) {
-                    self.arm_worker.dispatch(ArmJob::Vst3Effect {
-                        spec,
-                        sample_rate: target_rate,
-                    });
-                }
-                blocked = true;
-            }
         } else {
+            let live_keys: Vec<(yeban_model::EntityId, String, u32)> = clap_specs
+                .iter()
+                .map(|s| (s.track, s.key.clone(), target_rate))
+                .collect();
+            self.clap_arm_failures.retain(|k, _| live_keys.contains(k));
+            for spec in clap_specs {
+                let live_key = (spec.track, spec.key.clone(), target_rate);
+                let cached_hit = self
+                    .clap_live
+                    .iter()
+                    .any(|(cached_key, slot)| cached_key == &spec.key && slot.track() == spec.track);
+                if !cached_hit {
+                    if let Some(error) = self.clap_arm_failures.get(&live_key) {
+                        return Err(EngineHostError::ExternalPlugin(error.clone()));
+                    }
+                    let job_key = ArmJobKey::ClapEffect {
+                        track: spec.track,
+                        key: spec.key.clone(),
+                        sample_rate: target_rate,
+                    };
+                    if !self.arm_worker.in_flight(&job_key) {
+                        self.arm_worker.dispatch(ArmJob::ClapEffect {
+                            spec,
+                            sample_rate: target_rate,
+                        });
+                    }
+                    blocked = true;
+                }
+            }
+        }
+        let vst3_specs = crate::vst3_live::all_vst3_effect_specs(project)
+            .map_err(EngineHostError::ExternalPlugin)?;
+        if vst3_specs.is_empty() {
             self.vst3_arm_failures.clear();
+        } else {
+            let live_keys: Vec<(yeban_model::EntityId, String, u32)> = vst3_specs
+                .iter()
+                .map(|s| (s.track, s.key.clone(), target_rate))
+                .collect();
+            self.vst3_arm_failures.retain(|k, _| live_keys.contains(k));
+            for spec in vst3_specs {
+                let live_key = (spec.track, spec.key.clone(), target_rate);
+                let cached_hit = self
+                    .vst3_live
+                    .iter()
+                    .any(|(cached_key, slot, _, _)| cached_key == &spec.key && slot.track() == spec.track);
+                if !cached_hit {
+                    if let Some(error) = self.vst3_arm_failures.get(&live_key) {
+                        return Err(EngineHostError::ExternalPlugin(error.clone()));
+                    }
+                    let job_key = ArmJobKey::Vst3Effect {
+                        track: spec.track,
+                        key: spec.key.clone(),
+                        sample_rate: target_rate,
+                    };
+                    if !self.arm_worker.in_flight(&job_key) {
+                        self.arm_worker.dispatch(ArmJob::Vst3Effect {
+                            spec,
+                            sample_rate: target_rate,
+                        });
+                    }
+                    blocked = true;
+                }
+            }
         }
         Ok(blocked)
     }
@@ -3231,10 +3251,12 @@ impl EngineHost {
 
     /// ⭐ T-FIX-2012319：取一次**新**的 VST3 故障状态（同一条只返回一次）。
     pub fn take_new_vst3_fault(&mut self) -> Option<&'static str> {
-        let status = self.vst3_live.as_ref().map_or(
-            crate::vst3_live::Vst3LiveStatus::Healthy,
-            |(_, _, monitor, _)| monitor.status(),
-        );
+        let status = self
+            .vst3_live
+            .iter()
+            .map(|(_, _, monitor, _)| monitor.status())
+            .find(|&s| s != crate::vst3_live::Vst3LiveStatus::Healthy)
+            .unwrap_or(crate::vst3_live::Vst3LiveStatus::Healthy);
         if status == self.vst3_notice_seen {
             return None;
         }
@@ -3245,7 +3267,20 @@ impl EngineHost {
     /// 当前 VST3 实时延迟（插件自报 + 一块传输；无 VST3 ⇒ None）。
     #[must_use]
     pub fn vst3_live_latency(&self) -> Option<u32> {
-        self.vst3_live.as_ref().map(|(_, _, _, latency)| *latency)
+        self.vst3_live
+            .iter()
+            .map(|(_, _, _, latency)| *latency)
+            .max()
+    }
+
+    /// 配置实时多核并行子图调度池工作线程数（`None` 恢复自动探测；`Some(0)` 强制单线程）。
+    pub fn set_parallel_workers(&mut self, workers: Option<usize>) {
+        self.parallel_workers = workers;
+        if let Some(runtime) = self.runtime.as_mut()
+            && let Some(count) = workers
+        {
+            runtime.set_parallel_workers(count);
+        }
     }
 
     /// **R55：把已开启的 `TrackVolume` 自动化泳道采样成 `SetParam` 并下发**。

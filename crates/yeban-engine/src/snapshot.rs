@@ -765,6 +765,8 @@ impl EngineSnapshot {
         tempo: &TempoMap,
         ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
     ) -> Result<Self, SnapshotError> {
+        let project_cow = apply_track_macros(project);
+        let project = project_cow.as_ref();
         let master = project.master_bus_track_id;
         if master.is_nil() || !project.routing_graph.nodes.contains(&master) {
             return Err(SnapshotError::NoMasterBus);
@@ -1019,6 +1021,33 @@ impl EngineSnapshot {
             .retain(|existing| existing.track() != slot.track());
         self.external_effects.push(slot);
         self
+    }
+
+    /// 追加挂入一台已激活的外部效果器槽（不覆盖同轨或异轨已有槽位，支持多插件并行挂载）。
+    #[must_use]
+    pub fn with_additional_external_effect_slot(
+        mut self,
+        slot: std::sync::Arc<crate::external::ExternalEffectSlot>,
+    ) -> Self {
+        self.external_effects.push(slot);
+        self
+    }
+
+    /// 追加挂入一台带延迟上报的已激活外部效果器槽，并同步重算 PDC。
+    pub fn with_additional_external_effect_slot_and_latency(
+        mut self,
+        slot: std::sync::Arc<crate::external::ExternalEffectSlot>,
+        extra_samples: u32,
+    ) -> Result<Self, SnapshotError> {
+        if extra_samples > 0 {
+            let track = slot.track();
+            let mut latencies = self.latencies.clone();
+            latencies.add(track, extra_samples);
+            self.pdc = PdcPlan::compute(&self.routing_graph, self.master, &latencies)?;
+            self.latencies = latencies;
+        }
+        self.external_effects.push(slot);
+        Ok(self)
     }
 
     /// 同 [`Self::with_external_effect_slot`]，但把**实时通道额外延迟**（例如 VST3
@@ -2403,4 +2432,132 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// 将工程中各轨的 `MacroParameter` 映射（含宏→宏级联，防环上限 8 层）求值并应用到目标参数，
+/// 使实时音频引擎（`EngineSnapshot`）与离线导出（`yeban-render`）保持一致的宏偏移语义。
+///
+/// 无任何有效宏映射时零拷贝直返 `Cow::Borrowed(project)`。
+fn apply_track_macros(project: &YebanProjectV1) -> std::borrow::Cow<'_, YebanProjectV1> {
+    let has_active_macro = project.tracks.values().any(|track| {
+        track.macros.iter().any(|m| {
+            m.value.is_finite()
+                && m.value != 0.0
+                && !m.mappings.is_empty()
+                && m.mappings
+                    .iter()
+                    .any(|map| map.depth.is_finite() && map.depth != 0.0)
+        })
+    });
+    if !has_active_macro {
+        return std::borrow::Cow::Borrowed(project);
+    }
+
+    let mut effective = project.clone();
+
+    let mut macro_values: BTreeMap<(EntityId, usize), f32> = BTreeMap::new();
+    for (&track_id, track) in &project.tracks {
+        for (idx, m) in track.macros.iter().enumerate() {
+            if m.value.is_finite() {
+                macro_values.insert((track_id, idx), m.value);
+            }
+        }
+    }
+    for _pass in 0..8 {
+        let mut changed = false;
+        let mut next_values = macro_values.clone();
+        for (&src_track, track) in &project.tracks {
+            for (src_idx, m) in track.macros.iter().enumerate() {
+                let src_val = macro_values.get(&(src_track, src_idx)).copied().unwrap_or(0.0);
+                if src_val == 0.0 || !src_val.is_finite() {
+                    continue;
+                }
+                for mapping in &m.mappings {
+                    if !mapping.depth.is_finite() || mapping.depth == 0.0 {
+                        continue;
+                    }
+                    if let yeban_model::AutomationTarget::Macro {
+                        track_id: dst_track,
+                        macro_index: dst_idx,
+                    } = mapping.target
+                    {
+                        if (dst_track, dst_idx) == (src_track, src_idx) {
+                            continue;
+                        }
+                        if let Some(base) = project
+                            .tracks
+                            .get(&dst_track)
+                            .and_then(|t| t.macros.get(dst_idx))
+                            .map(|dm| dm.value)
+                        {
+                            let updated = (base + src_val * mapping.depth).clamp(0.0, 1.0);
+                            let cur = next_values.get(&(dst_track, dst_idx)).copied().unwrap_or(base);
+                            if (updated - cur).abs() > 1e-6 {
+                                next_values.insert((dst_track, dst_idx), updated);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        macro_values = next_values;
+        if !changed {
+            break;
+        }
+    }
+
+    for (&src_track, track) in &project.tracks {
+        for (src_idx, m) in track.macros.iter().enumerate() {
+            let val = macro_values.get(&(src_track, src_idx)).copied().unwrap_or(0.0);
+            if val == 0.0 || !val.is_finite() {
+                continue;
+            }
+            for mapping in &m.mappings {
+                if !mapping.depth.is_finite() || mapping.depth == 0.0 {
+                    continue;
+                }
+                let delta = val * mapping.depth;
+                match mapping.target {
+                    yeban_model::AutomationTarget::TrackVolume { track_id } => {
+                        if let Some(t) = effective.tracks.get_mut(&track_id) {
+                            t.volume_db = (t.volume_db + delta).clamp(-96.0, 12.0);
+                        }
+                    }
+                    yeban_model::AutomationTarget::TrackPan { track_id } => {
+                        if let Some(t) = effective.tracks.get_mut(&track_id) {
+                            t.pan = (t.pan + delta).clamp(-1.0, 1.0);
+                        }
+                    }
+                    yeban_model::AutomationTarget::SendGain { edge_id, .. } => {
+                        if let Some(edge) = effective.routing_graph.edges.get_mut(&edge_id) {
+                            let base = edge.gain_db.unwrap_or(0.0);
+                            edge.gain_db = Some((base + delta).clamp(-96.0, 12.0));
+                        }
+                    }
+                    yeban_model::AutomationTarget::DeviceParam {
+                        track_id,
+                        slot_index,
+                        param_index,
+                    } => {
+                        if let Some(param) = effective
+                            .tracks
+                            .get_mut(&track_id)
+                            .and_then(|t| t.devices.get_mut(slot_index))
+                            .and_then(|d| d.params.get_mut(param_index))
+                        {
+                            let updated = param.value + delta;
+                            if updated.is_finite() {
+                                param.value = updated;
+                            }
+                        }
+                    }
+                    yeban_model::AutomationTarget::Macro { .. }
+                    | yeban_model::AutomationTarget::MidiCc { .. } => {}
+                }
+            }
+        }
+    }
+
+    std::borrow::Cow::Owned(effective)
 }

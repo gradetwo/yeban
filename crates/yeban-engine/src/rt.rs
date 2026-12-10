@@ -356,6 +356,16 @@ pub struct EngineStats {
     pub release_thread_is_main: bool,
     /// 在释放归属线程**之外**发生的非空 `drain` 次数（`> 0` = 释放不集中；要求恒为 0）。
     pub foreign_drains: u64,
+    /// 实时多核并行子图调度池当前配置的工作线程数（`0` 表示单线程）。
+    pub parallel_worker_count: u32,
+    /// 实时多核并行子图调度池累计派发的并行波次数。
+    pub parallel_waves_dispatched: u64,
+    /// SFZ DFD 磁盘流式读取器当前活跃流槽数（未启用时为 `0`）。
+    pub dfd_active_slots: u32,
+    /// SFZ DFD 磁盘流式读取器累计欠载次数（未启用时为 `0`）。
+    pub dfd_underruns: u64,
+    /// SFZ DFD 磁盘流式读取器累计从磁盘流式读入的帧数（未启用时为 `0`）。
+    pub dfd_frames_streamed: u64,
 }
 
 impl EngineStats {
@@ -1763,7 +1773,7 @@ fn render_branch(
                 continue;
             }
             let track = *id;
-            if current.frozen_audio(&track).is_some() || share.lane_active_tracks.contains(&track) {
+            if current.frozen_audio(&track).is_some() || (!share.lane_active_tracks.is_empty() && share.lane_active_tracks.contains(&track)) {
                 continue;
             }
             let prepared_sfz = current.sfz_plan(&track).map(|plan| plan.prepared());
@@ -1825,7 +1835,7 @@ fn render_branch(
                     || plan.regions_with_cc_pan() > 0
                     || plan.has_multichannel_samples()
             });
-        let lane_active = running && share.lane_active_tracks.contains(&track);
+        let lane_active = running && (!share.lane_active_tracks.is_empty() && share.lane_active_tracks.contains(&track));
         let clip_stereo = running
             && current
                 .audio_clip_schedule(&track)
@@ -2305,7 +2315,9 @@ fn render_branch(
 
     if buses_needed {
         let slots = routing.slots();
-        for (index, node) in slots.iter().enumerate() {
+        for wave in routing.parallel_waves() {
+            for &index in wave {
+                let node = &slots[index];
             let routes = routing.routes(node);
             if routes.is_empty() {
                 continue;
@@ -2478,6 +2490,7 @@ fn render_branch(
                         &mut sends,
                     );
                 }
+            }
             }
         }
     }
@@ -4058,6 +4071,8 @@ impl EngineRuntime {
     pub fn stats(&self) -> EngineStats {
         let retire = self.snapshot.retire_accounting();
         let synth_stats = self.synth.stats_summary();
+        let pool_stats = self.rt_pool.stats();
+        let dfd_stats = crate::dfd::DfdStreamer::shared_stats_if_initialized();
         EngineStats {
             quanta: self.quanta,
             events_applied: self.events_applied,
@@ -4166,6 +4181,11 @@ impl EngineRuntime {
                 .stale_frames_discarded,
             release_thread_is_main: retire.release_thread_is_owner(),
             foreign_drains: retire.foreign_drains(),
+            parallel_worker_count: pool_stats.worker_count as u32,
+            parallel_waves_dispatched: pool_stats.waves_dispatched,
+            dfd_active_slots: dfd_stats.active_slots as u32,
+            dfd_underruns: dfd_stats.underruns,
+            dfd_frames_streamed: dfd_stats.frames_streamed,
         }
     }
 
