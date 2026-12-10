@@ -66,6 +66,38 @@ La posición del fader y los dB no guardan una relación exponencial; el recorri
 
 El medidor de pista es un valor normalizado, no un número en dBFS. Úsalo para ver si hay señal y si va demasiado alta; lee el pico preciso y la sonoridad en la sala de control — la sala de control solo muestra lecturas precisas del bus maestro (LUFS integrado/a corto plazo y pico dBTP); el pico/RMS preciso por pista solo es visible en los atributos de accesibilidad. Los umbrales del color de advertencia varían según la vista: en la tira del dock inferior el medidor pasa al color de advertencia por encima de 0,8; en las filas de pista del arreglo, por encima de 0,6 toma la banda media y por encima de 0,8 la banda superior; el 	exttt{LedMeter} de la mesa colorea por segmentos (verde por debajo de 0,65, ámbar por debajo de 0,85, rojo a partir de 0,85; en modo plano usa un color fijo inyectado, sin cambio por umbral); en la sala de control, por encima de 0,70 es color de advertencia y por encima de 0,85 color de alerta. El color de advertencia significa «cerca del tope», no «ya está recortando». Si se mantiene en la zona de advertencia, corrígelo antes de exportar.
 
+\subsection{Contrato completo de parámetros de los dispositivos del canal}
+
+La tabla siguiente enumera los parámetros de los dispositivos del canal. La mayoría no tiene control en la GUI en esta versión: escríbalos por el canal MCP \texttt{DeviceParam} o edite los parámetros del dispositivo en el proyecto. La lectura estática \texttt{IN: 0.0dB} no es \texttt{input\_gain\_db}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\hline
+Parámetro & Función & Rango & Valor por defecto \\
+\hline
+\texttt{input\_gain\_db} & Ganancia de entrada antes de la etapa de paso alto & $-60$–$24$ dB & 0 dB \\
+\texttt{eq\_enabled} & 0 = EQ de modelado de cuatro bandas apagado, 1 = encendido & 0/1 & 1 \\
+\texttt{filter\_enabled} & 0 = paso bajo apagado, 1 = encendido & 0/1 & 1 \\
+\texttt{compressor\_enabled} & 0 = etapa de dinámica apagada, 1 = encendida & 0/1 & 1 \\
+\texttt{hpf\_hz} & Frecuencia de corte del paso alto; $\le 0$ apagado, 20–1000 Hz activo & 0–1000 Hz & 0 \\
+\texttt{cutoff\_hz} & Frecuencia de corte del paso bajo; 20 kHz es el extremo transparente & 20–20000 Hz & 20000 Hz \\
+\texttt{resonance} & Cantidad de resonancia del paso bajo & 0–1 & 0 \\
+\texttt{deq\_freq} & Frecuencia central de la banda del EQ dinámico & 80–12000 Hz & 300 Hz \\
+\texttt{deq\_threshold\_db} & Umbral de disparo del EQ dinámico (nivel en la banda) & $-60$–$0$ dBFS & $-24$ dBFS \\
+\texttt{deq\_cut\_db} & Reducción máxima del EQ dinámico; 0 = apagado & 0–18 dB & 0 dB \\
+\texttt{deq\_q} & Q de la banda del EQ dinámico & 0.3–8 & 0.9 \\
+\texttt{deq\_ratio} & Relación de compresión del EQ dinámico; 1 = sin compresión & 1–20 & 4 \\
+\texttt{mono\_below\_hz} & Frecuencia de corte del mono-maker; $\le 0$ apagado & 0–1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & Ganancia del pico de medios M/S; 0 = apagado & $-60$–$24$ dB & 0 dB \\
+\texttt{ms\_mid\_freq\_hz} & Centro del pico de medios M/S & 100–12000 Hz & 2000 Hz \\
+\hline
+\end{tabular}
+\caption{Contrato completo de parámetros del canal de Yeban}
+\label{tab:channel-strip-device-params}
+\end{table}
+
 \section{Tres principios de la estructura de ganancia}
 
 \begin{enumerate}

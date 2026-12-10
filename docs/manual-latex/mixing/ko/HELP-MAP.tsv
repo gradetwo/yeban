@@ -1,0 +1,81 @@
+chapter	section	anchor
+01	믹싱의 목표	mixing-goals
+01	예반의 신호 경로	mixing-signal-flow
+01	모니터링: 미터를 믿고, 그다음 귀를 믿는다	mixing-monitoring
+01	기준 트랙	mixing-reference-track
+01	실용적인 믹싱 순서	mixing-workflow
+02	레벨, 게인, 페이더	gain-level-fader
+02	Yeban 채널 스트립의 표시값	gain-channel-strip
+02	게인 구조의 세 원칙	gain-structure-principles
+02	단계별 점검	gain-check-workflow
+02	흔한 실수	gain-common-mistakes
+03	주파수 지도와 마스킹	eq-frequency-map
+03	먼저 덜고, 나중에 더한다	eq-subtract-first
+03	예반의 4밴드 조형 EQ	eq-three-band
+03	곡선 위에서 드래그하기	eq-curve-drag
+03	흔한 대역별 수정	eq-common-bands
+03	경계와 흔한 실수	eq-boundaries
+04	네 가지 기기, 네 가지 목표	dyn-four-kinds
+04	컴프레서 파라미터	dyn-compressor-params
+04	Yeban에서 컴프레서는 실제로 어디에 있는가	dyn-compressor-ui
+04	리미터, 게이트, 익스팬더의 상태	dyn-limiter-gate-status
+04	설정 순서와 흔한 실수	dyn-workflow-mistakes
+05	리버브를 읽는 네 가지 기준	space-reverb-basics
+05	인서트와 센드	space-insert-vs-send
+05	Yeban이 실제로 제공하는 세 가지 공간 디바이스	space-devices-status
+05	Freeverb 파라미터	space-reverb-params
+05	컨볼루션 리버브 파라미터	space-convolution-params
+05	핑퐁 딜레이 파라미터	space-delay-params
+05	Yeban에서 공간 설정하기	space-workflow
+05	자주 하는 실수	space-mistakes
+06	세 가지 원리	mod-three-principles
+06	Yeban의 내장 컬러레이션 체인	mod-coloration-chain
+06	테이프 새츄레이션	mod-tape
+06	소프트 클리핑과 비트 크러싱	mod-clipper-crusher
+06	모듈레이션이 아닌 인접 디바이스	mod-adjacent-devices
+06	Yeban에 없는 내장 디바이스	mod-gaps
+06	사용법과 듣기	mod-workflow
+06	흔한 실수	mod-mistakes
+07	세 층	stereo-layers
+07	트랙 팬과 네 가지 법칙	track-pan-laws
+07	중심 항등과 계단	pan-center-identity
+07	폭과 M/S 파라미터	channel-strip-width
+07	모노메이커	mono-maker
+07	SFZ 리전 이미지 계열	sfz-pan-family
+07	모노 호환성 점검	mono-compatibility
+07	흔한 실수	stereo-mistakes
+08	자동화의 층	automation-layers
+08	레인 표시 방식	automation-lanes
+08	포인트, 커브, 평가	automation-points-curves
+08	읽기 스위치와 쓰기 모드	automation-read-write
+08	녹음은 포인트 하나를 씀	automation-record-one-point
+08	볼륨 자동화	automation-volume
+08	팬 자동화	automation-pan
+08	센드 자동화	automation-send
+08	이펙트 자동화	automation-device-param
+08	섹션 설계와 적용	automation-section-plan
+08	현재 경계	automation-gaps
+09	트랙에서 파일까지의 신호 흐름	master-signal-flow
+09	AUX 리턴과 센드	aux-return-sends
+09	마스터 버스 체인	master-bus-chain
+09	두 리미터는 같은 것이 아니다	master-limiters
+09	라우드니스 읽기: UI와 내보내기	loudness-readings
+09	내보내기 옵션과 라우드니스 목표	export-options-loudness
+09	내보내기 전 체크리스트	export-checklist
+09	현재 경계	mastering-gaps
+10	준비와 레퍼런스	walkthrough-prep
+10	러프 발란스와 게인 스테이징	walkthrough-balance-gain
+10	EQ, 다이내믹스와 공간	walkthrough-processing
+10	오토메이션	walkthrough-automation
+10	버스와 내보내기	walkthrough-bus-export
+10	내보내기 전 점검	walkthrough-export-check
+10	흔한 오해와 경계	walkthrough-boundaries
+11	레벨 버짓과 플랫폼 음량	mixing-level-budget
+11	스윕, 다이내믹 EQ, 멀티밴드 사고	mixing-eq-advanced
+11	사이드체인, 게이트, 병렬 컴프레션	mixing-dynamics-advanced
+11	딜레이, 하스, 그리고 폭	mixing-space-advanced
+11	컬러레이션, 병렬 새추레이션, 모니터링	mixing-coloration-advanced
+11	문제 해결: 머드, 거친 소리, 위상, 저역 싸움	mixing-troubleshooting
+12	킥과 808을 분리하는 두 가지 주류 방식	mixing-hiphop-808-kick
+12	앞에 세운 랩 보컬과 애드리브 공간	mixing-hiphop-vocal-adlib
+12	버스 소프트 클리핑과 라우드니스 전달	mixing-hiphop-clipping-loudness

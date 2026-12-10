@@ -1,0 +1,81 @@
+chapter	section	anchor
+01	ミックスの目的	mixing-goals
+01	Yeban のシグナルパス	mixing-signal-flow
+01	モニタリング: まずメーターを信じ、次に耳を信じる	mixing-monitoring
+01	リファレンストラック	mixing-reference-track
+01	実践的なミックス順序	mixing-workflow
+02	レベル、ゲイン、フェーダー	gain-level-fader
+02	Yeban のチャンネルストリップに表示される値	gain-channel-strip
+02	ゲインストラクチャーの三原則	gain-structure-principles
+02	段階ごとの確認	gain-check-workflow
+02	よくある誤り	gain-common-mistakes
+03	周波数マップとマスキング	eq-frequency-map
+03	まず引き、後で足す	eq-subtract-first
+03	Yeban の4バンド・シェイピング EQ	eq-three-band
+03	カーブ上でのドラッグ	eq-curve-drag
+03	帯域ごとのよくある修正	eq-common-bands
+03	境界とよくある誤り	eq-boundaries
+04	四つのデバイス、四つの目的	dyn-four-kinds
+04	コンプレッサーのパラメータ	dyn-compressor-params
+04	Yeban でコンプレッサーが実際にどこにあるか	dyn-compressor-ui
+04	リミッター、ゲート、エキスパンダーの状態	dyn-limiter-gate-status
+04	設定の順序とよくある誤り	dyn-workflow-mistakes
+05	リバーブの四つの読み方	space-reverb-basics
+05	インサートとセンド	space-insert-vs-send
+05	Yeban が実際に提供する三つの空間デバイス	space-devices-status
+05	Freeverb のパラメータ	space-reverb-params
+05	コンボリューションリバーブのパラメータ	space-convolution-params
+05	ピンポンディレイのパラメータ	space-delay-params
+05	Yeban で空間を設定する	space-workflow
+05	よくある誤り	space-mistakes
+06	三つの原理	mod-three-principles
+06	Yeban の内蔵音色付けチェーン	mod-coloration-chain
+06	テープサチュレーション	mod-tape
+06	ソフトクリッピングとビットクラッシング	mod-clipper-crusher
+06	モジュレーションではない隣接デバイス	mod-adjacent-devices
+06	Yeban にない内蔵デバイス	mod-gaps
+06	使い方と聴き方	mod-workflow
+06	よくある誤り	mod-mistakes
+07	三つの層	stereo-layers
+07	トラックパンと四つのロー	track-pan-laws
+07	センターの恒等と段差	pan-center-identity
+07	幅と M/S パラメータ	channel-strip-width
+07	モノメーカー	mono-maker
+07	SFZリージョンのイメージ群	sfz-pan-family
+07	モノラル互換性の確認	mono-compatibility
+07	よくある誤り	stereo-mistakes
+08	オートメーションの層	automation-layers
+08	レーンの表示	automation-lanes
+08	ポイント、カーブ、評価	automation-points-curves
+08	リードスイッチとライトモード	automation-read-write
+08	録音が書く一点	automation-record-one-point
+08	音量オートメーション	automation-volume
+08	パンオートメーション	automation-pan
+08	センドオートメーション	automation-send
+08	エフェクトオートメーション	automation-device-param
+08	セクション設計と着地点	automation-section-plan
+08	現行境界	automation-gaps
+09	トラックからファイルへの信号流	master-signal-flow
+09	AUXリターンとセンド	aux-return-sends
+09	マスターバスチェーン	master-bus-chain
+09	二つのリミッターは同じではない	master-limiters
+09	ラウドネス表示：UI と書き出し	loudness-readings
+09	書き出しオプションとラウドネス目標	export-options-loudness
+09	書き出し前チェックリスト	export-checklist
+09	現行境界	mastering-gaps
+10	準備とリファレンストラック	walkthrough-prep
+10	ラフバランスとゲインステージング	walkthrough-balance-gain
+10	EQ、ダイナミクス、空間	walkthrough-processing
+10	オートメーション	walkthrough-automation
+10	バスと書き出し	walkthrough-bus-export
+10	書き出し前チェック	walkthrough-export-check
+10	よくある誤読と境界	walkthrough-boundaries
+11	レベル予算とプラットフォーム・ラウドネス	mixing-level-budget
+11	スイープ、ダイナミック EQ、マルチバンド思考	mixing-eq-advanced
+11	サイドチェイン、ゲート、パラレルコンプレッション	mixing-dynamics-advanced
+11	ディレイ、ハース効果、ステレオ幅	mixing-space-advanced
+11	色彩付け、パラレルサチュレーション、モニター環境	mixing-coloration-advanced
+11	トラブルシューティング：濁り、耳障りさ、位相、低域衝突	mixing-troubleshooting
+12	キックと808を分離する二つの主流手法	mixing-hiphop-808-kick
+12	前に出るラップ・ボーカルとアドリブの空間	mixing-hiphop-vocal-adlib
+12	バス・ソフト・クリッピングとラウドネスの互換性	mixing-hiphop-clipping-loudness

@@ -1,0 +1,70 @@
+chapter	section	anchor
+01	세 가지 신호 경로	instrument-signal-flow
+01	트랙과 악기	track-instrument-routing
+01	여섯 개의 공장 신스 프리셋	factory-synth-presets
+01	프리셋 저장과 불러오기	preset-save-load
+01	의사결정 비교: 샘플링, 합성, 물리 모델링	instrument-path-comparison
+02	신호 체인	synth-signal-chain
+02	아홉 개의 투영 가능한 파라미터	synth-parameters
+02	여섯 개 팩토리 프리셋의 파라미터 값	synth-factory-presets
+02	의사결정 비교: 감산 합성, FM, 웨이브테이블	synth-path-comparison
+03	여섯 프리셋의 공통 기반	voice-common-base
+03	여섯 프리셋의 파라미터 표	voice-parameter-tables
+03	Hollow Lead	voice-hollow-lead
+03	Warm Organ	voice-warm-organ
+03	Choir Pad	voice-choir-pad
+03	FM Bell	voice-fm-bell
+03	Glass Pluck	voice-glass-pluck
+03	Sub Bass	voice-sub-bass
+03	프리셋 선택과 저장 경계	voice-preset-boundary
+04	SFZ가 무엇이며, 무엇이 아닌가	sfz-what-it-is
+04	세 가지 진입점, 세 가지 목적지	sfz-entry-points
+04	건반 범위, 루트 키, 벨로시티 레이어	sfz-zones-velocity
+04	지원 파일과 폴백 동작	sfz-file-fallback
+04	의사결정 비교: 원샷, 루프 멀티샘플, 멀티 마이크	sfz-sample-path-comparison
+04	샘플 라이브러리 관리	sfz-library-management
+04	문제 해결	sfz-troubleshooting
+05	모달 합성의 기본 아이디어	modal-basics
+05	네 가지 모델	modal-four-models
+05	공통 파라미터	modal-shared-params
+05	가진과 보이스	modal-excitation-voices
+05	현재 상태: DSP 코어만	modal-current-status
+05	언제 중요해질까	modal-use-cases
+06	두 가지 음색 경로	drum-families
+06	드럼 음색은 어떻게 합성되는가	drum-voice-synthesis
+06	스텝 시퀀싱	drum-step-sequencing
+06	드럼 프리셋과 생성 결과	drum-presets-generation
+06	대화상자 사용하기	drum-dialog
+06	Yeban에 없는 것	drum-current-limits
+07	지원 범위	plugin-formats
+07	진입점과 스캔	plugin-scan
+07	로드 계약	plugin-load-contract
+07	실행: VST3는 실시간이 아니라 익스포트만	plugin-execution
+07	패널 사용	plugin-workflow
+07	ARA는 플러그인 악기가 아니다	plugin-ara-boundary
+07	경계와 위험	plugin-limits
+08	연습 전 아홉 개의 파라미터	exercise-common-base
+08	패드 연습	exercise-pad
+08	리드 연습	exercise-lead
+08	베이스 연습	exercise-bass
+08	세 트랙 오디션과 점검	exercise-three-tracks
+08	문제 해결 순서	exercise-troubleshooting
+09	듣기 위한 네 가지 차원	iconic-listening
+09	TR-808	iconic-drum-808
+09	TR-909	iconic-drum-909
+09	TR-707	iconic-drum-707
+09	LinnDrum	iconic-drum-linn
+09	MPC	iconic-drum-mpc
+09	TB-303	iconic-synth-303
+09	Minimoog	iconic-synth-minimoog
+09	DX7	iconic-synth-dx7
+09	Juno	iconic-synth-juno
+09	Prophet-5	iconic-synth-prophet
+09	Mellotron	iconic-synth-mellotron
+09	Rhodes	iconic-electric-rhodes
+09	Wurlitzer	iconic-electric-wurlitzer
+09	Hammond	iconic-electric-hammond
+09	여섯 가지 “왜”	iconic-why
+09	예반 매핑 표	iconic-yeban-map
+09	듣기 연습	iconic-exercises
+09	출처 경계와 더 읽을거리	iconic-sources

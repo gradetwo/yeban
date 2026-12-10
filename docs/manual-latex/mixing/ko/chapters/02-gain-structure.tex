@@ -83,6 +83,38 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 트랙 미터는 dBFS 숫자가 아니라 정규화된 값이다. 신호가 있는지, 과열되는지
 보는 데 쓰고, 정확한 피크와 라우드니스는 컨트롤 룸에서 읽는다——컨트롤 룸에 표시되는 정확한 수치는 마스터 버스에 한한다(통합/단기 LUFS와 피크 dBTP). 트랙 단위의 정확한 피크/RMS는 접근성 속성에서만 볼 수 있다. 경고 색 임계값은 뷰마다 다르다. 하단 독 스트립에서는 0.8을 넘으면 경고 색으로 바뀌고, 어레인지먼트 트랙 행에서는 0.6 이상이면 중간 대역, 0.8 이상이면 상단 대역이 된다. 믹서의 	exttt{LedMeter}는 구간별로 색을 칠한다(녹색 <0.65, 황색 <0.85, 적색 ≥0.85. 플랫 모드는 고정 주입 색으로 임계값 전환이 없다). 컨트롤 룸에서는 0.70 이상이 경고 색, 0.85 이상이 알림 색이다. 경고 색은 ``꼭대기에 가깝다''는 뜻이지 ``이미 클리핑 중''은 아니다. 경고 영역에 계속 머물면 내보내기 전에 고치라.
 
+\subsection{채널 스트립 장치 파라미터 계약}
+
+다음 표는 채널 스트립의 장치 파라미터를 나열합니다. 이 버전에서는 대부분 GUI에 없습니다. MCP의 \texttt{DeviceParam} 경로로 쓰거나 프로젝트의 장치 파라미터를 편집하십시오. 정적 표시 \texttt{IN: 0.0dB} 는 \texttt{input\_gain\_db} 가 아닙니다.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\hline
+파라미터 & 역할 & 범위 & 기본값 \\
+\hline
+\texttt{input\_gain\_db} & 하이패스 단계 앞의 입력 트림 & $-60$–$24$ dB & 0 dB \\
+\texttt{eq\_enabled} & 0 = 4밴드 성형 EQ 끔, 1 = 켬 & 0/1 & 1 \\
+\texttt{filter\_enabled} & 0 = 로우패스 끔, 1 = 켬 & 0/1 & 1 \\
+\texttt{compressor\_enabled} & 0 = 다이내믹스 단계 끔, 1 = 켬 & 0/1 & 1 \\
+\texttt{hpf\_hz} & 하이패스 코너 주파수. $\le 0$ 이면 끔, 20–1000 Hz 에서 동작 & 0–1000 Hz & 0 \\
+\texttt{cutoff\_hz} & 로우패스 차단 주파수. 20 kHz 가 투명한 상한 & 20–20000 Hz & 20000 Hz \\
+\texttt{resonance} & 로우패스의 레조넌스 양 & 0–1 & 0 \\
+\texttt{deq\_freq} & 다이내믹 EQ 밴드 중심 & 80–12000 Hz & 300 Hz \\
+\texttt{deq\_threshold\_db} & 다이내믹 EQ 발동 문턱값(밴드 레벨) & $-60$–$0$ dBFS & $-24$ dBFS \\
+\texttt{deq\_cut\_db} & 다이내믹 EQ 최대 감쇠량. 0 = 끔 & 0–18 dB & 0 dB \\
+\texttt{deq\_q} & 다이내믹 EQ 밴드 Q & 0.3–8 & 0.9 \\
+\texttt{deq\_ratio} & 다이내믹 EQ 압축비. 1 = 압축 없음 & 1–20 & 4 \\
+\texttt{mono\_below\_hz} & 모노 메이커 코너 주파수. $\le 0$ 이면 끔 & 0–1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & M/S 미드 피크 게인. 0 = 끔 & $-60$–$24$ dB & 0 dB \\
+\texttt{ms\_mid\_freq\_hz} & M/S 미드 피크 중심 & 100–12000 Hz & 2000 Hz \\
+\hline
+\end{tabular}
+\caption{Yeban 채널 스트립 장치 파라미터 계약}
+\label{tab:channel-strip-device-params}
+\end{table}
+
 \section{게인 구조의 세 원칙}
 
 \begin{enumerate}

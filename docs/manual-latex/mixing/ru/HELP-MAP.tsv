@@ -1,0 +1,81 @@
+chapter	section	anchor
+01	Цели микширования	mixing-goals
+01	Путь сигнала в Yeban	mixing-signal-flow
+01	Мониторинг: сначала метры, потом уши	mixing-monitoring
+01	Референс-треки	mixing-reference-track
+01	Практический порядок микширования	mixing-workflow
+02	Уровень, усиление, фейдер	gain-level-fader
+02	Показания на полосе канала Yeban	gain-channel-strip
+02	Три принципа структуры усиления	gain-structure-principles
+02	Проверка ступень за ступенью	gain-check-workflow
+02	Частые ошибки	gain-common-mistakes
+03	Частотная карта и маскировка	eq-frequency-map
+03	Сначала вычесть, потом добавить	eq-subtract-first
+03	Четырёхполосный формирующий EQ Yeban	eq-three-band
+03	Перетаскивание на кривой	eq-curve-drag
+03	Частые исправления полос	eq-common-bands
+03	Границы и частые ошибки	eq-boundaries
+04	Четыре устройства, четыре цели	dyn-four-kinds
+04	Параметры компрессора	dyn-compressor-params
+04	Где компрессор живёт в Yeban	dyn-compressor-ui
+04	Состояние лимитера, гейта и экспандера	dyn-limiter-gate-status
+04	Порядок настройки и частые ошибки	dyn-workflow-mistakes
+05	Четыре прочтения реверберации	space-reverb-basics
+05	Вставка против send	space-insert-vs-send
+05	Три пространственных устройства Yeban	space-devices-status
+05	Параметры Freeverb	space-reverb-params
+05	Параметры свёрточной реверберации	space-convolution-params
+05	Параметры ping-pong дилея	space-delay-params
+05	Настройка пространства в Yeban	space-workflow
+05	Частые ошибки	space-mistakes
+06	Три принципа	mod-three-principles
+06	Встроенная цепочка окраски Yeban	mod-coloration-chain
+06	Tape saturation	mod-tape
+06	Soft clipping и bit crushing	mod-clipper-crusher
+06	Соседние устройства, не модуляция	mod-adjacent-devices
+06	Встроенные устройства, которых нет	mod-gaps
+06	Как использовать и слушать	mod-workflow
+06	Частые ошибки	mod-mistakes
+07	Три слоя	stereo-layers
+07	Панорама трека и четыре закона	track-pan-laws
+07	Тождество центра и шаг	pan-center-identity
+07	Ширина и параметры M/S	channel-strip-width
+07	mono-maker	mono-maker
+07	Семейство образа региона SFZ	sfz-pan-family
+07	Проверка моносовместимости	mono-compatibility
+07	Частые ошибки	stereo-mistakes
+08	Слои автоматизации	automation-layers
+08	Как отображаются дорожки	automation-lanes
+08	Точки, кривые и вычисление	automation-points-curves
+08	Переключатель чтения и режимы записи	automation-read-write
+08	Запись пишет одну точку	automation-record-one-point
+08	Автоматизация громкости	automation-volume
+08	Автоматизация панорамы	automation-pan
+08	Автоматизация посыла	automation-send
+08	Автоматизация эффекта	automation-device-param
+08	Проектирование по разделам и приземление	automation-section-plan
+08	Текущие границы	automation-gaps
+09	Путь сигнала от дорожек к файлу	master-signal-flow
+09	Вспомогательные возвраты и посылы	aux-return-sends
+09	Цепочка мастер-шины	master-bus-chain
+09	Два лимитера — не один и тот же	master-limiters
+09	Показания громкости: интерфейс и экспорт	loudness-readings
+09	Параметры экспорта и цели громкости	export-options-loudness
+09	Чек-лист перед экспортом	export-checklist
+09	Текущие границы	mastering-gaps
+10	Подготовка и референс	walkthrough-prep
+10	Черновой баланс и структура усиления	walkthrough-balance-gain
+10	EQ, динамика и пространство	walkthrough-processing
+10	Автоматизация	walkthrough-automation
+10	Шина и экспорт	walkthrough-bus-export
+10	Проверка перед экспортом	walkthrough-export-check
+10	Частые неверные прочтения и границы	walkthrough-boundaries
+11	Бюджет уровня и громкость платформы	mixing-level-budget
+11	Свип, динамический EQ и многополосное мышление	mixing-eq-advanced
+11	Сайдчейн, гейт и параллельная компрессия	mixing-dynamics-advanced
+11	Задержка, Хаас и ширина	mixing-space-advanced
+11	Окраска, параллельная сатурация и мониторинг	mixing-coloration-advanced
+11	Диагностика: мутность, резкость, фаза и борьба низа	mixing-troubleshooting
+12	Два распространённых способа развести бочку и 808	mixing-hiphop-808-kick
+12	Рэп-вокал впереди и место для ад-либов	mixing-hiphop-vocal-adlib
+12	Мягкий клиппинг шины и перенос громкости	mixing-hiphop-clipping-loudness

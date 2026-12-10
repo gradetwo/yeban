@@ -66,6 +66,38 @@
 
 トラックメーターは正規化された値であり、dBFS の数値ではない。信号があるか、熱くなりすぎていないかを見るために使う。正確なピークとラウドネスはコントロールルームで読む——コントロールルームに表示される正確な読み値はマスターバスのみ（積分／短期 LUFS とピーク dBTP）で、トラック単位の正確なピーク／RMS はアクセシビリティ属性でのみ見られる。警告色のしきい値はビューごとに異なる。下部ドックのストリップでは 0.8 を超えると警告色になる。アレンジメントのトラック行では 0.6 以上で中段色、0.8 以上で上段色になる。ミキサーの 	exttt{LedMeter} はセグメントごとに着色する（緑 <0.65、琥珀 <0.85、赤 $\geq$0.85。フラットモードは固定の注入色で、しきい値による切り替えはない）。コントロールルームでは 0.70 以上が警告色、0.85 以上がアラート色である。警告色は「上端に近い」という意味であり、「すでにクリップしている」という意味ではない。警告域に留まる場合は、書き出し前に修正する。
 
+\subsection{チャンネルストリップのデバイスパラメータ契約}
+
+次の表はチャンネルストリップのデバイスパラメータの一覧です。この版では多くが GUI にありません。MCP の \texttt{DeviceParam} 経路で書き込むか、プロジェクト内のデバイスパラメータを編集してください。静的な \texttt{IN: 0.0dB} 表示は \texttt{input\_gain\_db} ではありません。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\hline
+パラメータ & 役割 & 範囲 & 既定値 \\
+\hline
+\texttt{input\_gain\_db} & ハイパス段の前の入力トリム & $-60$–$24$ dB & 0 dB \\
+\texttt{eq\_enabled} & 0 = 4 バンドの整形 EQ オフ、1 = オン & 0/1 & 1 \\
+\texttt{filter\_enabled} & 0 = ローパス オフ、1 = オン & 0/1 & 1 \\
+\texttt{compressor\_enabled} & 0 = ダイナミクス段オフ、1 = オン & 0/1 & 1 \\
+\texttt{hpf\_hz} & ハイパスのコーナー周波数。$\le 0$ でオフ、20–1000 Hz で有効 & 0–1000 Hz & 0 \\
+\texttt{cutoff\_hz} & ローパスのカットオフ。20 kHz が透明な上限 & 20–20000 Hz & 20000 Hz \\
+\texttt{resonance} & ローパスのレゾナンス量 & 0–1 & 0 \\
+\texttt{deq\_freq} & ダイナミック EQ の帯域中心 & 80–12000 Hz & 300 Hz \\
+\texttt{deq\_threshold\_db} & ダイナミック EQ の発動しきい値（帯域レベル） & $-60$–$0$ dBFS & $-24$ dBFS \\
+\texttt{deq\_cut\_db} & ダイナミック EQ の最大減衰量。0 = オフ & 0–18 dB & 0 dB \\
+\texttt{deq\_q} & ダイナミック EQ の帯域 Q & 0.3–8 & 0.9 \\
+\texttt{deq\_ratio} & ダイナミック EQ の圧縮比。1 = 圧縮なし & 1–20 & 4 \\
+\texttt{mono\_below\_hz} & モノメーカーのコーナー周波数。$\le 0$ でオフ & 0–1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & M/S ミッドのピークゲイン。0 = オフ & $-60$–$24$ dB & 0 dB \\
+\texttt{ms\_mid\_freq\_hz} & M/S ミッドのピーク中心 & 100–12000 Hz & 2000 Hz \\
+\hline
+\end{tabular}
+\caption{Yeban チャンネルストリップのデバイスパラメータ契約}
+\label{tab:channel-strip-device-params}
+\end{table}
+
 \section{ゲインストラクチャーの三原則}
 
 \begin{enumerate}

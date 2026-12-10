@@ -19,6 +19,7 @@ quantizar, além dos limites atuais do arraste de notas.
 \section{Abrir e navegar na visualização}
 
 \subsection{Abrir o Piano Roll}
+\label{sec:ch04-open}
 
 P só troca de aba quando o console inferior já está aberto: se estiver fechado, P não o abre; F7 abre o console inferior e então muda para o Piano Roll.Selecione um clip em uma faixa de sintetizador MIDI e o Piano Roll
 mostra as notas desse clip.
@@ -34,6 +35,7 @@ pista de velocidade, onde a velocidade de cada nota aparece como uma barra verti
 \screenshot{ch04-roll-overview}{O Piano Roll por inteiro, rotulando a régua de tempo, as pistas de altura com rótulos de teclas e a pista de velocidade}
 
 \subsection{Zoom e rolagem}
+\label{sec:ch04-zoom}
 
 \paragraph{No arranjo} A extremidade direita da régua tem cinco botões: diminuir e aumentar na
 horizontal, diminuir e aumentar na vertical e «Ajustar». O horizontal muda a densidade da linha do
@@ -93,6 +95,7 @@ altura, ou com a ferramenta lápis (2) para mudar a duração.
 \end{itemize}
 
 \subsection{Selecionar e arrastar}
+\label{sec:ch04-note-drag}
 
 Clicar em uma nota a seleciona. O arrasto age apenas na nota sob o ponteiro: com várias notas selecionadas, arrastar uma delas com a ferramenta de seleção (1) move só essa e as demais ficam paradas; com o lápis (2), só a duração dela muda. Para mover a seleção inteira, use o teclado: \texttt{←}/\texttt{→} deslocam a seleção uma grade, \texttt{Alt+←}/\texttt{Alt+→} um tick, \texttt{↑}/\texttt{↓} um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava. A seleção se move com um mesmo deslocamento comum e, nas bordas, o grupo inteiro é limitado junto para preservar a forma relativa; \texttt{Shift+←}/\texttt{Shift+→} encurtam ou alongam cada nota selecionada em uma grade, cada uma limitada à sua duração mínima. Uma tecla = uma confirmação e um passo de desfazer.
 
@@ -151,6 +154,7 @@ ela mesmo com o snap desligado.
 \section{Velocidade, quantização e ferramentas de escala}
 
 \subsection{Velocidade}
+\label{sec:ch04-velocity}
 
 Na pista de velocidade inferior, cada nota tem uma barra vertical cuja altura é sua
 velocidade. Com várias notas selecionadas, arrastar uma barra altera a velocidade de todas as notas selecionadas de uma vez (uma única desfazer); o Piano Roll mostra a altura das barras em tempo real durante o arraste. Duplo clique em uma barra restaura a velocidade padrão 100; notas novas também começam em 100. Um campo numérico de velocidade permite digitar um valor exato. Na pista de velocidade, a posição do ponteiro determina diretamente a velocidade absoluta, 0--127: arrastar para fora da pista é limitado aos extremos (127 em cima, 0 embaixo); durante o arraste, o Piano Roll apenas mostra uma prévia da altura da barra --- o projeto só é escrito ao soltar. O campo numérico de velocidade e a entrada de acessibilidade (a11y) também aceitam valores exatos de 0--127.

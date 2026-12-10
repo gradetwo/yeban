@@ -121,6 +121,27 @@ AUX 리턴은 여러 트랙이 공유하는 처리에 쓴다.
 \label{tab:limiters}
 \end{table}
 
+장치 체인의 리미터가 여기서 유일하게 조정 가능한 리미터입니다. 그 파라미터 계약은 내보내기 대화상자의 스위치와 별개입니다:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{limiter\_threshold\_db} & 리미팅이 시작되는 레벨 & $-30$–$0$ dBFS & $-1$ dBFS \\
+\texttt{limiter\_ceiling\_db} & 출력 상한(실링) & $-6$–$0$ dBFS & $-0.3$ dBFS \\
+\texttt{limiter\_release\_ms} & 릴리스 시간 & 10–1000 ms & 80 ms \\
+\texttt{limiter\_lookahead} & 룩어헤드 길이 & 1–192 샘플 & 48 샘플 \\
+\texttt{limiter\_true\_peak} & 0 = 샘플 피크, 1 = 트루 피크 검출 & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{장치 체인 리미터의 파라미터 계약}
+\label{tab:limiter-params}
+\end{table}
+
+
 내보내기 대화상자 리미터의 룩어헤드는 33프레임이고, 내보내기 경로가 그 33프레임을 보상하므로 출력 길이와 타임라인은 바뀌지 않는다. 선형 0.95의 상한은 약 $-0.45$ dBFS, 0.9의 스레시홀드는 약 $-0.92$ dBFS다. 트루 피크 오버샘플링을 하지 않으므로 ``트루 피크가 $-1$ dBTP 아래''를 보장하지 못한다. 그 보장이 필요하면 내보내기 후 측정값을 읽거나 CLI/MCP의 라우드니스 노멀라이제이션/트루 피크 상한을 사용하라.
 
 \section{라우드니스 읽기: UI와 내보내기는 같지 않다}

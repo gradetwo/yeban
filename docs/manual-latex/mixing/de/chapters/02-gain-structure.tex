@@ -66,6 +66,38 @@ Faderposition und dB stehen nicht in exponentieller Beziehung; der Weg bildet li
 
 Das Spur-Meter ist ein normalisierter Wert, keine dBFS-Zahl. Nutzen Sie es, um zu sehen, ob ein Signal existiert und ob es heiß läuft; präzise Spitzen und Lautheit lesen Sie im Control Room — der Control Room zeigt genaue Messwerte nur für den Master-Bus (integrierte/kurzzeitige LUFS und Peak dBTP); genaue Peak-/RMS-Werte auf Spurebene sind nur in den Barrierefreiheits-Attributen sichtbar. Die Warnfarben-Schwellen unterscheiden sich je nach Ansicht: in der unteren Dock-Leiste wechselt das Meter über 0.8 in die Warnfarbe; in den Spurzeilen des Arrangements liegt ab 0.6 das mittlere Band und ab 0.8 das obere Band; das 	exttt{LedMeter} des Mischpults färbt nach Segmenten (grün unter 0.65, bernsteinfarben unter 0.85, rot ab 0.85; im Flat-Modus eine feste injizierte Farbe ohne Schwellenwechsel); im Control Room gilt ab 0.70 die Warnfarbe und ab 0.85 die Alarmfarbe. Die Warnfarbe bedeutet „nahe am oberen Rand“, nicht „bereits übersteuert“. Bleibt es in der Warnzone, beheben Sie das vor dem Export.
 
+\subsection{Vollständiger Geräteparameter-Vertrag des Kanalzugs}
+
+Die folgende Tabelle listet die Geräteparameter des Kanalzugs. Die meisten haben in dieser Version keine GUI: Schreiben Sie sie über den MCP-Kanal \texttt{DeviceParam} oder bearbeiten Sie die Geräteparameter im Projekt. Die statische Anzeige \texttt{IN: 0.0dB} ist nicht \texttt{input\_gain\_db}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\hline
+Parameter & Rolle & Bereich & Standard \\
+\hline
+\texttt{input\_gain\_db} & Eingangsverstärkung vor der Hochpassstufe & $-60$–$24$ dB & 0 dB \\
+\texttt{eq\_enabled} & 0 = vierbändiger Formungs-EQ aus, 1 = an & 0/1 & 1 \\
+\texttt{filter\_enabled} & 0 = Tiefpass aus, 1 = an & 0/1 & 1 \\
+\texttt{compressor\_enabled} & 0 = Dynamikstufe aus, 1 = an & 0/1 & 1 \\
+\texttt{hpf\_hz} & Hochpass-Eckfrequenz; $\le 0$ aus, 20–1000 Hz aktiv & 0–1000 Hz & 0 \\
+\texttt{cutoff\_hz} & Tiefpass-Grenzfrequenz; 20 kHz ist das transparente Ende & 20–20000 Hz & 20000 Hz \\
+\texttt{resonance} & Resonanzbetrag des Tiefpasses & 0–1 & 0 \\
+\texttt{deq\_freq} & Mittenfrequenz des Dynamik-EQ-Bands & 80–12000 Hz & 300 Hz \\
+\texttt{deq\_threshold\_db} & Ansprechschwelle des Dynamik-EQ (Pegel im Band) & $-60$–$0$ dBFS & $-24$ dBFS \\
+\texttt{deq\_cut\_db} & maximale Absenkung des Dynamik-EQ; 0 = aus & 0–18 dB & 0 dB \\
+\texttt{deq\_q} & Güte des Dynamik-EQ-Bands & 0.3–8 & 0.9 \\
+\texttt{deq\_ratio} & Kompressionsverhältnis des Dynamik-EQ; 1 = keine Kompression & 1–20 & 4 \\
+\texttt{mono\_below\_hz} & Eckfrequenz des Mono-Makers; $\le 0$ aus & 0–1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & M/S-Mitten-Peak-Verstärkung; 0 = aus & $-60$–$24$ dB & 0 dB \\
+\texttt{ms\_mid\_freq\_hz} & Mitte des M/S-Mitten-Peaks & 100–12000 Hz & 2000 Hz \\
+\hline
+\end{tabular}
+\caption{Vollständiger Geräteparameter-Vertrag des Yeban-Kanalzugs}
+\label{tab:channel-strip-device-params}
+\end{table}
+
 \section{Drei Prinzipien der Aussteuerung}
 
 \begin{enumerate}

@@ -1,0 +1,152 @@
+chapter	section	anchor
+00	이 책의 구성	arrangement-plan
+00	열아홉 장의 지도	arrangement-chapter-map
+00	세 가지 학습 경로	arrangement-learning-paths
+00	집필과 검토 규칙	arrangement-conventions
+00	이 책의 새 용어	arrangement-glossary
+01	편곡은 실제로 무엇을 편곡하는가	arrangement-what-is-arrangement
+01	역할 카드	arrangement-role-card
+01	먼저 편곡하고, 나중에 믹싱하라	arrangement-before-mixing
+01	여비안에서 네 층 보기	arrangement-yeban-demo
+01	세 번의 패스	arrangement-three-pass
+01	에너지는 한 옥타브 위만이 아니다	arrangement-energy
+01	흔한 실수와 고침	arrangement-common-mistakes
+01	연습	arrangement-overview-exercise
+02	구조는 공식이 아니라 에너지 지도다	arrangement-structure-map
+02	여섯 섹션의 일	arrangement-section-functions
+02	에너지를 곡선으로 그리기	arrangement-energy-curve
+02	악기 예산	arrangement-instrumentation-budget
+02	섹션을 잇는 네 가지 방법	arrangement-transitions
+02	예반에서 구현하기	arrangement-structure-yeban
+02	흔한 실수와 수정	arrangement-structure-mistakes
+02	연습	arrangement-structure-exercise
+03	리듬 섹션이 맡는 일	arrangement-rhythm-job
+03	세 가지 역할: 앵커, 드라이브, 색채	arrangement-rhythm-layers
+03	드럼: 골격, 그다음 밀도	arrangement-drums
+03	베이스: 근음 먼저	arrangement-bass
+03	컴핑: 화음을 압축하기	arrangement-comping
+03	세 파트 정렬	arrangement-rhythm-align
+03	예반에서 구현하기	arrangement-rhythm-yeban
+03	흔한 실수와 수정	arrangement-rhythm-mistakes
+03	연습	arrangement-rhythm-exercise
+04	화성 레이어가 하는 일	arrangement-harmony-job
+04	화성 리듬	arrangement-harmonic-rhythm
+04	보이싱: 밀집, 개방, 전위	arrangement-voicing
+04	세 가지 텍스처	arrangement-textures
+04	패드 쓰기	arrangement-pad
+04	아르페지오 쓰기	arrangement-arpeggio
+04	예반에서 구현하기	arrangement-harmony-yeban
+04	흔한 실수와 수정	arrangement-harmony-mistakes
+04	연습	arrangement-harmony-exercise
+05	멜로디는 무엇을 해야 하는가	arrangement-melody-job
+05	모티프: 짧고, 기억에 남고, 변형 가능하게	arrangement-motif
+05	프레이즈: 선행구, 후행구, 숨 고르기	arrangement-phrase
+05	윤곽과 목표음	arrangement-contour
+05	리듬: 액센트, 여백, 가사	arrangement-melody-rhythm
+05	대위법	arrangement-counterpoint
+05	여비안에서 구현하기	arrangement-melody-yeban
+05	흔한 실수와 해결책	arrangement-melody-mistakes
+05	연습	arrangement-melody-exercise
+06	현악 섹션은 팀	arrangement-string-section
+06	음역	arrangement-string-ranges
+06	골격	arrangement-string-skeleton
+06	성부 배치	arrangement-string-spacing
+06	활법과 짜임새	arrangement-string-bowing
+06	Yeban에서 구현하기	arrangement-string-yeban
+06	흔한 실수와 해결	arrangement-string-mistakes
+06	연습	arrangement-string-exercise
+07	두 가족, 두 가지 역할	arrangement-winds-jobs
+07	목관: 네 가지 색채, 네 줄기의 선율	arrangement-woodwinds
+07	금관: 선언, 악센트, 무게감	arrangement-brass
+07	음역과 관통력	arrangement-winds-ranges
+07	조합	arrangement-winds-combination
+07	Yeban에서 구현하기	arrangement-winds-yeban
+07	흔한 실수와 해결책	arrangement-winds-mistakes
+07	연습 과제	arrangement-winds-exercise
+08	전자 음색은 적층 구조다	arrangement-electronic-layers
+08	신스 파라미터	arrangement-synth-params
+08	주파수 역할	arrangement-frequency-roles
+08	음색 레이어링	arrangement-timbre-layering
+08	샘플과 루프	arrangement-sample-loop
+08	팝 송의 전자 레이어	arrangement-pop-layers
+08	Yeban에서 구현하기	arrangement-electronic-yeban
+08	흔한 실수와 해결책	arrangement-electronic-mistakes
+08	연습 과제	arrangement-electronic-exercise
+09	보컬은 배역진이다	arrangement-vocal-roles
+09	리드 보컬: 가사부터 또렷하게	arrangement-lead-vocal
+09	더블	arrangement-vocal-double
+09	화음	arrangement-vocal-harmony
+09	스택과 애드리브	arrangement-vocal-stack
+09	Yeban에서 구현하기	arrangement-vocal-yeban
+09	흔한 실수와 해결책	arrangement-vocal-mistakes
+09	연습 과제	arrangement-vocal-exercise
+10	목표	arrangement-walkthrough-goal
+10	포크 데모	arrangement-folk-demo
+10	팝 데모	arrangement-pop-demo
+10	여덟 단계	arrangement-walkthrough-steps
+10	점검표	arrangement-walkthrough-checklist
+10	저장과 전달	arrangement-walkthrough-delivery
+10	흔한 실수와 수정	arrangement-walkthrough-mistakes
+10	연습	arrangement-walkthrough-exercise
+11	장르가 별도의 장을 갖는 이유	arrangement-genres-why
+11	음역과 전위	arrangement-genres-range
+11	성부 밀도와 여백	arrangement-genres-density
+11	대위법과 콜 앤 리스폰스	arrangement-genres-counterpoint
+11	텍스처 유형	arrangement-genres-texture
+11	나란히 비교하기와 연습	arrangement-genres-compare
+12	팝이란 무엇인가	arrangement-genre-pop-what
+12	축음기에서 플레이리스트까지	arrangement-genre-pop-history
+12	편곡: 레이어마다 하나의 역할	arrangement-genre-pop-craft
+12	네 곡, 편곡만 본다	arrangement-genre-pop-cases
+12	yeban 골격	arrangement-genre-pop-yeban
+12	연습	arrangement-genre-pop-practice
+12	더 읽을거리	arrangement-genre-pop-reading
+13	록이란 무엇인가	arrangement-genre-rock-what
+13	차고에서 경기장까지	arrangement-genre-rock-history
+13	편곡: 모든 악기가 같은 뼈대를 물어뜯는다	arrangement-genre-rock-craft
+13	네 곡, 편곡만 본다	arrangement-genre-rock-cases
+13	yeban의 뼈대	arrangement-genre-rock-yeban
+13	연습	arrangement-genre-rock-practice
+13	추가 읽기	arrangement-genre-rock-reading
+14	EDM이란 무엇인가	arrangement-genre-edm-what
+14	시카고에서 메인 스테이지까지	arrangement-genre-edm-history
+14	편곡	arrangement-genre-edm-craft
+14	네 트랙, 뜯어보기	arrangement-genre-edm-cases
+14	앱 작업 흐름	arrangement-genre-edm-yeban
+14	연습	arrangement-genre-edm-practice
+14	더 읽을거리	arrangement-genre-edm-reading
+15	힙합이란 무엇인가	arrangement-genre-hiphop-what
+15	경로	arrangement-genre-hiphop-history
+15	편곡	arrangement-genre-hiphop-craft
+15	네 곡	arrangement-genre-hiphop-cases
+15	예반 골격	arrangement-genre-hiphop-yeban
+15	연습	arrangement-genre-hiphop-practice
+15	더 읽을거리	arrangement-genre-hiphop-reading
+16	재즈란 무엇인가	arrangement-genre-jazz-what
+16	뉴올리언스에서 세계로	arrangement-genre-jazz-history
+16	편성: 리듬 섹션과 프론트 라인	arrangement-genre-jazz-craft
+16	네 곡의 편곡	arrangement-genre-jazz-cases
+16	Yeban 스케치	arrangement-genre-jazz-yeban
+16	연습	arrangement-genre-jazz-practice
+16	더 읽을거리	arrangement-genre-jazz-reading
+17	포크란 무엇인가	arrangement-genre-folk-what
+17	경로	arrangement-genre-folk-history
+17	편곡	arrangement-genre-folk-craft
+17	네 곡	arrangement-genre-folk-cases
+17	예반 골격	arrangement-genre-folk-yeban
+17	연습	arrangement-genre-folk-practice
+17	더 읽을거리	arrangement-genre-folk-reading
+18	영화음악이란 무엇인가	arrangement-genre-film-what
+18	무성영화 피아니스트에서 스트리밍까지	arrangement-genre-film-history
+18	서사를 위한 편곡	arrangement-genre-film-craft
+18	네 편의 스코어 분해하기	arrangement-genre-film-cases
+18	앱 작업 흐름	arrangement-genre-film-yeban
+18	실습	arrangement-genre-film-practice
+18	더 읽을거리	arrangement-genre-film-reading
+19	국풍이란 무엇인가	arrangement-genre-guofeng-what
+19	오래된 악보에서 국풍 팝까지	arrangement-genre-guofeng-history
+19	편성: 민속 악기마다 역할이 있다	arrangement-genre-guofeng-craft
+19	네 곡, 편곡 분석	arrangement-genre-guofeng-cases
+19	여비안 스케치	arrangement-genre-guofeng-yeban
+19	연습	arrangement-genre-guofeng-practice
+19	더 읽을거리	arrangement-genre-guofeng-reading

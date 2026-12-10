@@ -92,6 +92,38 @@ O medidor da faixa é um valor normalizado, não um número em dBFS. Use-o
 para ver se há sinal e se ele está quente demais; leia o pico preciso e a loudness na sala de controle — a sala de controle só mostra leituras precisas do master bus (LUFS integrado/de curto prazo e pico dBTP); o pico/RMS preciso por faixa só é visível nos atributos de acessibilidade. Os limiares da cor de aviso variam por vista: na tira do dock inferior o medidor muda para a cor de aviso acima de 0,8; nas linhas de faixa do arranjo, acima de 0,6 toma a banda do meio e acima de 0,8 a banda superior; o 	exttt{LedMeter} da mesa colore por segmento (verde abaixo de 0,65, âmbar abaixo de 0,85, vermelho a partir de 0,85; no modo plano usa uma cor fixa injetada, sem troca por limiar); na sala de controle, acima de 0,70 é cor de aviso e acima de 0,85 cor de alerta. A cor de aviso significa ``perto do topo'', e não ``já clipando''. Se ele ficar
 na zona de aviso, corrija antes de exportar.
 
+\subsection{Contrato completo dos parâmetros dos dispositivos do canal}
+
+A tabela a seguir lista os parâmetros dos dispositivos do canal. A maioria não tem controle na GUI nesta versão: grave-os pelo caminho MCP \texttt{DeviceParam} ou edite os parâmetros do dispositivo no projeto. A leitura estática \texttt{IN: 0.0dB} não é \texttt{input\_gain\_db}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\hline
+Parâmetro & Função & Faixa & Padrão \\
+\hline
+\texttt{input\_gain\_db} & Ganho de entrada antes do estágio de passa-alta & $-60$–$24$ dB & 0 dB \\
+\texttt{eq\_enabled} & 0 = EQ de modelagem de quatro bandas desligado, 1 = ligado & 0/1 & 1 \\
+\texttt{filter\_enabled} & 0 = passa-baixa desligado, 1 = ligado & 0/1 & 1 \\
+\texttt{compressor\_enabled} & 0 = estágio de dinâmica desligado, 1 = ligado & 0/1 & 1 \\
+\texttt{hpf\_hz} & Frequência de corte do passa-alta; $\le 0$ desligado, 20–1000 Hz ativo & 0–1000 Hz & 0 \\
+\texttt{cutoff\_hz} & Frequência de corte do passa-baixa; 20 kHz é a extremidade transparente & 20–20000 Hz & 20000 Hz \\
+\texttt{resonance} & Quantidade de ressonância do passa-baixa & 0–1 & 0 \\
+\texttt{deq\_freq} & Frequência central da banda do EQ dinâmico & 80–12000 Hz & 300 Hz \\
+\texttt{deq\_threshold\_db} & Limiar de acionamento do EQ dinâmico (nível na banda) & $-60$–$0$ dBFS & $-24$ dBFS \\
+\texttt{deq\_cut\_db} & Redução máxima do EQ dinâmico; 0 = desligado & 0–18 dB & 0 dB \\
+\texttt{deq\_q} & Q da banda do EQ dinâmico & 0.3–8 & 0.9 \\
+\texttt{deq\_ratio} & Taxa de compressão do EQ dinâmico; 1 = sem compressão & 1–20 & 4 \\
+\texttt{mono\_below\_hz} & Frequência de corte do mono-maker; $\le 0$ desligado & 0–1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & Ganho do pico de médios em M/S; 0 = desligado & $-60$–$24$ dB & 0 dB \\
+\texttt{ms\_mid\_freq\_hz} & Centro do pico de médios em M/S & 100–12000 Hz & 2000 Hz \\
+\hline
+\end{tabular}
+\caption{Contrato completo de parâmetros do canal do Yeban}
+\label{tab:channel-strip-device-params}
+\end{table}
+
 \section{Três princípios da estrutura de ganho}
 
 \begin{enumerate}

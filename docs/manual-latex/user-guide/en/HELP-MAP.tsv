@@ -1,0 +1,75 @@
+chapter	section	anchor
+01	Installation and first launch	getting-started-install
+01	Guided Tour	getting-started-onboarding
+01	Menu bar and transport bar	interface-transport
+01	Arrangement area	interface-arrangement
+01	Inspector and sound library	interface-inspector-library
+01	Bottom console and edges	interface-console
+01	New project / demo project	project-new-demo
+01	Track, clip and playback	project-first-arrange
+01	Save and export	project-save-export
+02	Seven entries in the File menu	project-file-menu
+02	Startup project chooser	project-startup-chooser
+02	Saving is atomic	project-atomic-save
+02	Project files and asset pool	project-container-assets
+02	New from template	project-template-new
+02	Save as template	project-template-save
+02	Recent projects and recovery	project-recent-recovery
+02	Project settings	project-settings
+02	Undo is versioning: Time Machine	project-undo-tree
+03	Track types / track header	tracks-types-header
+03	Create clips	clips-create
+03	Move, resize, cut/copy/paste	clips-move-resize
+03	Merge and multi-select editing	clips-merge-multiselect
+03	Clip parameters / launch matrix	clips-launch-matrix
+03	Cross-track drag and track change	clips-cross-track
+03	Plugins and ARA: scan, load, bind	plugins-ara-panel
+03	SFZ and sample-library management	sfz-sample-library
+04	Open roll / two dimensions	roll-open-view
+04	Zoom and scrolling	roll-zoom-framing
+04	Draw notes and selection	roll-note-entry
+04	Select and drag (drag the selection / keyboard moves the group)	roll-note-drag
+04	Velocity lane	roll-velocity-lane
+04	Quantize and humanize	roll-quantize-humanize
+04	Scale tools / step editing	roll-scale-step
+04	Drum generation: quick start and troubleshooting	drum-generation
+05	Start recording / input monitoring	record-panel-input
+05	Where recordings land	record-landing
+05	Import and place	audio-import-place
+05	Trim and fade	audio-trim-fade
+05	Don't be misled by ``complete''	audio-receipt-honesty
+05	Asset pool and audio assets	audio-asset-pool
+06	Show the lanes	automation-show-lanes
+06	Draw and edit the curve	automation-edit-curve
+06	Write modes	automation-write-modes
+06	Bind a parameter	automation-target-binding
+06	LFO boundary	modulation-lfo-boundary
+07	Open mixer / channel strip	mixer-channel-strip
+07	Insert chain order	mixer-insert-chain
+07	Sends and aux buses	mixer-sends-buses
+07	Control Room	mixer-control-room
+07	Division with the mixing manual	mixer-manual-division
+08	Full mix / dialog options	export-wav-dialog
+08	Read the WAV receipt	export-wav-receipt
+08	When to use stems	export-stems-purpose
+08	Check the receipt, not just ``complete''	export-stems-receipt
+08	Project packaging and archiving	export-project-archive
+08	MIDI: standard SMF in and out	export-midi-import
+08	Experimental Logic and ALS export	export-logic-als
+09	Shared policy table / notation	shortcuts-policy-table
+09	Projects and editing	shortcuts-project-edit
+09	Arranging and clips	shortcuts-arrange
+09	Console and panels	shortcuts-panels
+09	Recording and other	shortcuts-record-misc
+09	IME exception	shortcuts-ime-exception
+10	TUI	entry-tui
+10	CLI: help / common switches	entry-cli-switches
+10	CLI: feature gates	entry-cli-features
+10	MCP: two forms	entry-mcp-forms
+10	MCP: tool counts and providers	entry-mcp-tools
+11	No sound	troubleshoot-silence
+11	Devices and drivers	troubleshoot-devices
+11	A project will not open	troubleshoot-project-open
+11	Performance and memory thresholds	troubleshoot-performance
+11	Device Disconnect and Automatic Reconnect	troubleshoot-device-disconnect
+11	Minimum verification and CI verdict	troubleshoot-verification

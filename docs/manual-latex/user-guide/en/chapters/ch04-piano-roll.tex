@@ -19,6 +19,7 @@ quantizing, plus the current limits of note dragging.
 \section{Open and Navigate the View}
 
 \subsection{Open the roll}
+\label{sec:ch04-open}
 
 P toggles the bottom piano roll: if the console is closed or showing another tab, P opens it on the piano-roll tab; pressing P again while the piano roll is showing closes the console. F7 selects the piano-roll tab; it does not reopen a closed console. Select a clip on a MIDI synth track and the roll shows the notes in
 that clip.
@@ -35,6 +36,7 @@ velocity appears as a vertical bar.
 \screenshot{ch04-roll-overview}{The piano roll in full, labelling the time ruler, pitch lanes with key labels and the velocity lane}
 
 \subsection{Zoom and scrolling}
+\label{sec:ch04-zoom}
 
 \paragraph{In the arrangement} The right end of the ruler row carries five buttons: horizontal zoom
 out and in, vertical zoom out and in, and Fit. Horizontal zoom changes how dense the timeline is,
@@ -93,6 +95,7 @@ change time or pitch, or with the pencil tool (2) to change duration.
 \end{itemize}
 
 \subsection{Select and drag}
+\label{sec:ch04-note-drag}
 
 Clicking a note selects it. A drag acts on the whole selection when the note under the pointer belongs to it: with several notes selected, dragging one of them with the select tool (1) moves the whole group, and dragging one with the pencil tool (2) changes the duration of every selected note. Only a drag that starts outside the selection moves just the one note under the pointer. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step.
 
@@ -152,6 +155,7 @@ snapping is off.
 \section{Velocity, Quantize and Scale Tools}
 
 \subsection{Velocity}
+\label{sec:ch04-velocity}
 
 In the bottom velocity lane each note has a vertical bar whose height is its velocity.
 With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer's position directly sets the absolute velocity, 0--127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height --- the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0--127 values too.

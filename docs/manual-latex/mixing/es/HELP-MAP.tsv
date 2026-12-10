@@ -1,0 +1,81 @@
+chapter	section	anchor
+01	Objetivos de la mezcla	mixing-goals
+01	La ruta de señal de Yeban	mixing-signal-flow
+01	Monitorización: confía en los medidores y luego en tus oídos	mixing-monitoring
+01	Pistas de referencia	mixing-reference-track
+01	Un orden práctico de mezcla	mixing-workflow
+02	Nivel, ganancia, fader	gain-level-fader
+02	Lecturas en la tira de canal de Yeban	gain-channel-strip
+02	Tres principios de la estructura de ganancia	gain-structure-principles
+02	Comprobación etapa por etapa	gain-check-workflow
+02	Errores comunes	gain-common-mistakes
+03	Un mapa de frecuencias y el enmascaramiento	eq-frequency-map
+03	Primero restar, después sumar	eq-subtract-first
+03	La EQ de modelado de cuatro bandas de Yeban	eq-three-band
+03	Arrastrar sobre la curva	eq-curve-drag
+03	Correcciones comunes por banda	eq-common-bands
+03	Límites y errores comunes	eq-boundaries
+04	Cuatro dispositivos, cuatro objetivos	dyn-four-kinds
+04	Parámetros del compresor	dyn-compressor-params
+04	Dónde vive realmente el compresor en Yeban	dyn-compressor-ui
+04	Estado del limitador, la puerta y el expansor	dyn-limiter-gate-status
+04	Orden de ajuste y errores comunes	dyn-workflow-mistakes
+05	Cuatro lecturas de la reverberación	space-reverb-basics
+05	Inserto frente a envío	space-insert-vs-send
+05	Los tres dispositivos de espacio que Yeban realmente ofrece	space-devices-status
+05	Parámetros de Freeverb	space-reverb-params
+05	Parámetros de la reverberación por convolución	space-convolution-params
+05	Parámetros del retardo ping-pong	space-delay-params
+05	Cómo montar un espacio en Yeban	space-workflow
+05	Errores comunes	space-mistakes
+06	Tres principios	mod-three-principles
+06	La cadena de coloración integrada de Yeban	mod-coloration-chain
+06	Saturación de cinta	mod-tape
+06	Recorte suave y bit crushing	mod-clipper-crusher
+06	Dispositivos adyacentes que no son modulación	mod-adjacent-devices
+06	Dispositivos integrados que Yeban no tiene	mod-gaps
+06	Cómo usarlos y escucharlos	mod-workflow
+06	Errores comunes	mod-mistakes
+07	Tres capas	stereo-layers
+07	Panorama de pista y cuatro leyes	track-pan-laws
+07	Identidad central y el salto	pan-center-identity
+07	Anchura y parámetros M/S	channel-strip-width
+07	mono-maker	mono-maker
+07	Familia de imagen de región SFZ	sfz-pan-family
+07	Comprobación de compatibilidad mono	mono-compatibility
+07	Errores comunes	stereo-mistakes
+08	Las capas de la automatización	automation-layers
+08	Cómo se muestran los carriles	automation-lanes
+08	Puntos, curvas y evaluación	automation-points-curves
+08	Interruptor de lectura y modos de escritura	automation-read-write
+08	La grabación escribe un punto	automation-record-one-point
+08	Automatización de volumen	automation-volume
+08	Automatización de panorama	automation-pan
+08	Automatización de envío	automation-send
+08	Automatización de efectos	automation-device-param
+08	Diseño por secciones y aterrizaje	automation-section-plan
+08	Límites actuales	automation-gaps
+09	Flujo de señal de las pistas al archivo	master-signal-flow
+09	Retornos auxiliares y envíos	aux-return-sends
+09	La cadena del bus maestro	master-bus-chain
+09	Dos limitadores no son lo mismo	master-limiters
+09	Lecturas de sonoridad: la interfaz y la exportación	loudness-readings
+09	Opciones de exportación y objetivos de sonoridad	export-options-loudness
+09	Lista de comprobación previa a la exportación	export-checklist
+09	Límites actuales	mastering-gaps
+10	Preparación y referencia	walkthrough-prep
+10	Balance preliminar y estructura de ganancia	walkthrough-balance-gain
+10	EQ, dinámica y espacio	walkthrough-processing
+10	Automatización	walkthrough-automation
+10	Bus y exportación	walkthrough-bus-export
+10	Comprobación previa a la exportación	walkthrough-export-check
+10	Lecturas erróneas comunes y límites	walkthrough-boundaries
+11	Presupuesto de nivel y sonoridad de plataforma	mixing-level-budget
+11	Barrido, EQ dinámica y pensamiento multibanda	mixing-eq-advanced
+11	Sidechain, puerta y compresión paralela	mixing-dynamics-advanced
+11	Retardo, Haas y anchura	mixing-space-advanced
+11	Coloración, saturación paralela y monitorización	mixing-coloration-advanced
+11	Solución de problemas: barro, aspereza, fase y lucha de graves	mixing-troubleshooting
+12	Dos formas habituales de separar el kick y el 808	mixing-hiphop-808-kick
+12	Voces de rap al frente y espacio de ad-libs	mixing-hiphop-vocal-adlib
+12	Recorte suave de bus y traducción de la sonoridad	mixing-hiphop-clipping-loudness
