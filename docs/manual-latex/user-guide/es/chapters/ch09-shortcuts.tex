@@ -13,7 +13,7 @@
 
 
 Yeban tiene una única tabla de política de atajos autoritativa: la que se muestra en
-Ayuda $\to$ Atajos, que es la misma tabla que imprime \texttt{yeban-app --print-shortcuts}. Este capítulo agrupa las teclas habituales por flujo de trabajo
+Ayuda $\to$ Atajos de teclado, que es la misma tabla que imprime \texttt{yeban-app --print-shortcuts}. Este capítulo agrupa las teclas habituales por flujo de trabajo
 como ayuda para la memoria; no es una segunda tabla autoritativa — para la lista
 completa y el estado de implementación, usa la referencia en la aplicación.
 
@@ -177,13 +177,13 @@ F5/F6, son absorbidas por el método de entrada y no disparan las acciones anter
 
 En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Guardar como»; es la segunda excepción.
 
-\screenshot{ch09-shortcuts-panel}{El panel Ayuda $\to$ Atajos con tres columnas: teclas (con forma canónica), acciones y estado de implementación (vacía en esta versión)}
+\screenshot{ch09-shortcuts-panel}{El panel Ayuda $\to$ Atajos de teclado con tres columnas: teclas (con forma canónica), acciones y estado de implementación (vacía en esta versión)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Ayuda $\to$ Atajos};
+  \node[box] (a) {Ayuda $\to$ Atajos de teclado};
   \node[box, right=of a] (b) {--print-shortcuts};
   \node[box, below=of a] (c) {Este capítulo: por flujo de trabajo};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
@@ -226,7 +226,7 @@ Excepción del IME & \texttt{shortcuts-ime-exception} \\
 \paragraph{Ajuste desactivado: el paso de rejilla es cero}
 Con el interruptor de ajuste del piano roll desactivado (\texttt{roll\_snap\_ticks\_from\_ui} devuelve 0), el paso «una rejilla» de $\leftarrow$/$\rightarrow$ y de Shift+$\leftarrow$/Shift+$\rightarrow$ vale 0 tick: esos pares de teclas no mueven nada y \emph{no} caen a 1 tick. Para micromover use Alt+$\leftarrow$/Alt+$\rightarrow$ (1 tick fijo), o vuelva a activar el ajuste.
 
-\paragraph{Ejercicio práctico} Abre Ayuda $\to$ Atajos y elige tres teclas de este capítulo que uses a menudo pero conozcas menos bien; ejecuta \texttt{yeban-app --print-shortcuts} y confirma que muestra los mismos enlaces; por último, usando solo el teclado, haz «abrir proyecto $\to$ dividir un clip $\to$ guardar».
+\paragraph{Ejercicio práctico} Abre Ayuda $\to$ Atajos de teclado y elige tres teclas de este capítulo que uses a menudo pero conozcas menos bien; ejecuta \texttt{yeban-app --print-shortcuts} y confirma que muestra los mismos enlaces; por último, usando solo el teclado, haz «abrir proyecto $\to$ dividir un clip $\to$ guardar».
 
 \section*{Lecturas complementarias}
 \begin{itemize}

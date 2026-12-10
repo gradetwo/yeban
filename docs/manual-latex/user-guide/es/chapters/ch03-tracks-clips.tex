@@ -376,7 +376,7 @@ estado por defecto.
 
 Los parámetros de un plug-in no se editan en el panel «Plug-ins y ARA»: el panel no tiene controles de parámetros, solo las entradas de escanear, cargar y vincular (véase el subapartado anterior). Para cambiar los parámetros propios de un plug-in, abra la ventana del editor propio del plug-in: la entrada disponible en esta versión es la línea de comandos \texttt{--open-plugin-editor <ruta del plug-in>} (abre la ventana del editor nativo de un plug-in VST3, macOS fase 1).
 
-La enumeración, aplicación, guardado como y omisión de presets no se repiten aquí: la descripción autorizada está en la sección «Biblioteca nativa de presets» del capítulo 7 («Archivo $\rightarrow$ Biblioteca nativa de presets...»); esta sección solo la referencia.
+La enumeración, aplicación, guardado como y omisión de presets no se repiten aquí: la descripción autorizada está en la sección «Preajustes nativos» del capítulo 7 («Archivo $\rightarrow$ Preajustes nativos...»); esta sección solo la referencia.
 
 Los nombres, unidades y rangos de los parámetros de efectos se rigen por \texttt{crates/yeban-mcp/src/effect\_params.rs} --- el mismo contrato alimenta también \texttt{insertDevice} de MCP y los \texttt{recognisedParams}/\texttt{unrecognisedParams} que se leen de vuelta. La tabla siguiente resume ese contrato. Un rango es un dominio de sujeción, no de rechazo: escribir un valor fuera de rango no es un error; el motor lo sujeta al extremo.
 
@@ -501,7 +501,7 @@ Un nombre de parámetro mal escrito falla de forma audible al escribir cuando es
 
 \subsection{Gestión de SFZ y de la biblioteca de samples}
 
-«Ajustes $\to$ Sound Library Manager...» separa lo instalado de las descargas:
+«Ajustes $\to$ Gestor de la biblioteca de sonidos...» separa lo instalado de las descargas:
 
 \begin{itemize}
   \item \textbf{Descarga y verificación}: la zona de descarga muestra versión,
@@ -539,7 +539,7 @@ Un nombre de parámetro mal escrito falla de forma audible al escribir cuando es
         revisión rechazada se recuerda y no se vuelve a preguntar.
 \end{itemize}
 
-Un SFZ suelto tiene dos entradas más: «Archivo $\to$ Cargar instrumento SFZ...»
+Un SFZ suelto tiene dos entradas más: «Archivo $\to$ Cargar biblioteca SFZ...»
 carga un SFZ, informa el número de regiones y prueba una nota; el campo de ruta SFZ
 del canal de mezcla vincula con SET y desvincula con CLR. La entrada de menú lee la
 ruta del módulo (por defecto \texttt{ui-instrument.sfz} en el directorio del proyecto,
