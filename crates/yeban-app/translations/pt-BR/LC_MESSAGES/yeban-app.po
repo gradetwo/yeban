@@ -4704,3 +4704,6 @@ msgstr "Mover para a pista de pasta acima"
 
 msgid "移出当前文件夹"
 msgstr "Mover para fora da pasta atual"
+
+msgid "分轨覆盖确认状态不可用，已停止导出：{}"
+msgstr "Estado de confirmação de sobrescrita de stems indisponível; exportação interrompida: {}"

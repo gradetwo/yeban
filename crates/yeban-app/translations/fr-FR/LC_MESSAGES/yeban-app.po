@@ -4704,3 +4704,6 @@ msgstr "Déplacer vers la piste dossier au-dessus"
 
 msgid "移出当前文件夹"
 msgstr "Retirer du dossier actuel"
+
+msgid "分轨覆盖确认状态不可用，已停止导出：{}"
+msgstr "État de confirmation d'écrasement des stems indisponible ; export arrêté : {}"

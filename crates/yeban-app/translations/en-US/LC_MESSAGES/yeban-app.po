@@ -4704,3 +4704,6 @@ msgstr "Move into folder track above"
 
 msgid "移出当前文件夹"
 msgstr "Move out of current folder"
+
+msgid "分轨覆盖确认状态不可用，已停止导出：{}"
+msgstr "Stem overwrite confirmation state is unavailable; export stopped: {}"

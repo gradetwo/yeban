@@ -4704,3 +4704,6 @@ msgstr "In den Ordner-Track darüber verschieben"
 
 msgid "移出当前文件夹"
 msgstr "Aus dem aktuellen Ordner verschieben"
+
+msgid "分轨覆盖确认状态不可用，已停止导出：{}"
+msgstr "Status der Überschreib-Bestätigung für Stems nicht verfügbar; Export gestoppt: {}"

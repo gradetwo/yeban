@@ -15771,14 +15771,16 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     on_ui!(ui, on_confirm_export_stems_overwrite, as_weak weak, move || {
         let ui = try_upgrade_ui!(weak);
         ui.set_export_stems_overwrite_prompt(false);
-        STEMS_OVERWRITE_CONFIRMED.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut gate) = STEMS_OVERWRITE_GATE.lock() {
+            gate.confirm();
+        }
         ui.invoke_command_execute("export-stems".into());
     });
     on_ui!(ui, on_cancel_export_stems_overwrite, as_weak weak, move || {
         let ui = try_upgrade_ui!(weak);
         ui.set_export_stems_overwrite_prompt(false);
-        if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
-            slot.clear();
+        if let Ok(mut gate) = STEMS_OVERWRITE_GATE.lock() {
+            gate.cancel();
         }
         ui.set_export_stems_exporting(false);
         let line = stems_overwrite_cancelled_message(current_language());
@@ -25641,10 +25643,73 @@ static STEMS_EXPORT_CANCEL: std::sync::Mutex<
 > = std::sync::Mutex::new(None);
 
 /// ⭐ T-FIX-2003176：分轨导出专用 worker 句柄。⛔ 不与 WAV 共用一个槽：
-static STEMS_OVERWRITE_CONFIRMED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-static STEMS_OVERWRITE_TARGETS: std::sync::Mutex<Vec<std::path::PathBuf>> =
-    std::sync::Mutex::new(Vec::new());
+/// T-FIX-2016192：覆盖确认只对“确切目录＋确切文件集”单次有效。
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct StemsOverwriteAuth {
+    dir: std::path::PathBuf,
+    files: Vec<std::path::PathBuf>,
+}
+
+#[derive(Default)]
+struct StemsOverwriteGate {
+    pending: Option<StemsOverwriteAuth>,
+    authorized: Option<StemsOverwriteAuth>,
+}
+
+impl StemsOverwriteGate {
+    const fn new() -> Self {
+        Self {
+            pending: None,
+            authorized: None,
+        }
+    }
+
+    /// 目录或文件集变化 ⇒ 旧确认自动失效并重新挂起待确认。
+    /// 返回 `Ok(())` 表示可写；`Err(files)` 表示必须先确认这批文件。
+    fn request(
+        &mut self,
+        dir: &std::path::Path,
+        files: Vec<std::path::PathBuf>,
+    ) -> Result<(), Vec<std::path::PathBuf>> {
+        if files.is_empty() {
+            self.authorized = None;
+            self.pending = None;
+            return Ok(());
+        }
+        let matches = self
+            .authorized
+            .as_ref()
+            .is_some_and(|auth| auth.dir == dir && auth.files == files);
+        if matches {
+            self.authorized = None;
+            self.pending = None;
+            return Ok(());
+        }
+        self.authorized = None;
+        self.pending = Some(StemsOverwriteAuth {
+            dir: dir.to_path_buf(),
+            files: files.clone(),
+        });
+        Err(files)
+    }
+
+    fn confirm(&mut self) {
+        self.authorized = self.pending.take();
+    }
+
+    /// 已确认的目录：确认后凭此直接续跑，不再弹目录 picker。
+    fn authorized_dir(&self) -> Option<std::path::PathBuf> {
+        self.authorized.as_ref().map(|auth| auth.dir.clone())
+    }
+
+    fn cancel(&mut self) {
+        self.pending = None;
+        self.authorized = None;
+    }
+}
+
+static STEMS_OVERWRITE_GATE: std::sync::Mutex<StemsOverwriteGate> =
+    std::sync::Mutex::new(StemsOverwriteGate::new());
 
 static STEMS_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
     std::sync::Mutex::new(None);
@@ -46568,45 +46633,35 @@ pub fn wire_aether_actions(
                     }
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
-                        if !STEMS_OVERWRITE_CONFIRMED.load(std::sync::atomic::Ordering::SeqCst) {
-                            let existing = port
-                                .with_project(|project| {
-                                    crate::export_stems::existing_target_files(
-                                        project,
-                                        &stems_output_dir(),
-                                    )
-                                })
-                                .unwrap_or_default();
-                            if let crate::export_stems::OverwriteDecision::NeedConfirm(files) =
-                                crate::export_stems::overwrite_decision(&existing, false)
-                            {
-                                if let Ok(mut slot) = STEMS_OVERWRITE_TARGETS.lock() {
-                                    *slot = files.clone();
-                                }
-                                ui.set_export_stems_overwrite_files(
-                                    files
-                                        .iter()
-                                        .map(|p| p.display().to_string())
-                                        .collect::<Vec<_>>()
-                                        .join("\n")
-                                        .into(),
-                                );
-                                ui.set_export_stems_overwrite_prompt(true);
-                                return;
-                            }
-                        }
                         let started = std::time::Instant::now();
                         let lang = current_language();
-                        let out_dir = if picker.can_prompt() {
+                        let authorized_dir = STEMS_OVERWRITE_GATE
+                            .lock()
+                            .ok()
+                            .and_then(|gate| gate.authorized_dir());
+                        let out_dir = if let Some(dir) = authorized_dir {
+                            dir
+                        } else if picker.can_prompt() {
                             let request = crate::file_picker::PickerRequest::folder(
                                 "选择分轨导出文件夹（主总线已排除）",
                             )
                             .in_directory(stems_output_dir());
-                            some_or_return!(picker.choose_folder(&request))
+                            match picker.choose_folder(&request) {
+                                Some(dir) => dir,
+                                None => {
+                                    if let Ok(mut gate) = STEMS_OVERWRITE_GATE.lock() {
+                                        gate.cancel();
+                                    }
+                                    return;
+                                }
+                            }
                         } else {
                             stems_output_dir()
                         };
                         if let Err(err) = std::fs::create_dir_all(&out_dir) {
+                            if let Ok(mut gate) = STEMS_OVERWRITE_GATE.lock() {
+                                gate.cancel();
+                            }
                             report_module_failure(
                                 &ui,
                                 "export-stems",
@@ -46617,6 +46672,9 @@ pub fn wire_aether_actions(
                             return;
                         }
                         let Some(project) = port.try_project() else {
+                            if let Ok(mut gate) = STEMS_OVERWRITE_GATE.lock() {
+                                gate.cancel();
+                            }
                             let human = stems_no_project_message(lang);
                             report_module_failure(
                                 &ui,
@@ -46628,6 +46686,34 @@ pub fn wire_aether_actions(
                             return;
                         };
                         let project_path = stems_project_path(&engine.borrow());
+                        let existing =
+                            crate::export_stems::existing_target_files(&project, &out_dir);
+                        let overwrite_targets = match STEMS_OVERWRITE_GATE
+                            .lock()
+                            .map(|mut gate| gate.request(&out_dir, existing.clone()))
+                        {
+                            Ok(Ok(())) => existing,
+                            Ok(Err(files)) => {
+                                ui.set_export_stems_overwrite_files(
+                                    files
+                                        .iter()
+                                        .map(|p| p.display().to_string())
+                                        .collect::<Vec<_>>()
+                                        .join("\n")
+                                        .into(),
+                                );
+                                ui.set_export_stems_overwrite_prompt(true);
+                                return;
+                            }
+                            Err(error) => {
+                                report_notice(
+                                    &ui,
+                                    &crate::trf!("分轨覆盖确认状态不可用，已停止导出：{}", error),
+                                    true,
+                                );
+                                return;
+                            }
+                        };
                         if STEMS_EXPORT_IN_FLIGHT
                             .compare_exchange(
                                 false,
@@ -46692,10 +46778,6 @@ pub fn wire_aether_actions(
                         let cancel_worker = std::sync::Arc::clone(&cancel);
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
-                        let overwrite_targets: Vec<std::path::PathBuf> = STEMS_OVERWRITE_TARGETS
-                            .lock()
-                            .map(|mut slot| slot.drain(..).collect())
-                            .unwrap_or_default();
                         let export_worker = std::thread::spawn(move || {
                             for path in overwrite_targets {
                                 let _ = std::fs::remove_file(path);
@@ -50976,5 +51058,87 @@ mod t2016179_missing_sample_receipt_tests {
         let receipt = module_receipt("load-sfz", &fields);
         let text = humanize_module_receipt(&receipt);
         assert_eq!(text.matches("下一步").count(), 1, "banner: {text}");
+    }
+}
+
+#[cfg(test)]
+mod stems_overwrite_gate_tests {
+    use super::StemsOverwriteGate;
+    use std::path::PathBuf;
+
+    fn p(name: &str) -> PathBuf {
+        PathBuf::from(name)
+    }
+
+    #[test]
+    fn confirmation_for_default_dir_does_not_authorize_picked_dir() {
+        let mut gate = StemsOverwriteGate::new();
+        let default = p("/tmp/default");
+        let picked = p("/tmp/picked");
+        let default_files = vec![p("/tmp/default/01 Kick.wav")];
+        let picked_files = vec![p("/tmp/picked/01 Kick.wav")];
+
+        assert!(gate.request(&default, default_files.clone()).is_err());
+        gate.confirm();
+        assert!(gate.request(&default, default_files).is_ok());
+
+        // 确认默认目录后再改选另一目录：必须重新挂起确认，不能静默放行。
+        assert_eq!(
+            gate.request(&picked, picked_files.clone()),
+            Err(picked_files.clone())
+        );
+        assert!(gate.request(&picked, picked_files).is_err());
+    }
+
+    #[test]
+    fn confirmation_for_selected_dir_expires_after_repick_or_file_set_change() {
+        let mut gate = StemsOverwriteGate::new();
+        let a = p("/tmp/a");
+        let b = p("/tmp/b");
+        let a_files = vec![p("/tmp/a/01 Kick.wav")];
+        let b_files = vec![p("/tmp/b/01 Kick.wav")];
+
+        assert!(gate.request(&a, a_files.clone()).is_err());
+        gate.confirm();
+        assert!(gate.request(&a, a_files.clone()).is_ok());
+
+        // 确认只单次有效；再次改选另一目录必须重新确认。
+        assert!(gate.request(&b, b_files).is_err());
+        gate.confirm();
+        // 同一目录但文件集多了一个文件，也必须重新确认。
+        assert!(
+            gate.request(&a, vec![p("/tmp/a/01 Kick.wav"), p("/tmp/a/02 Snare.wav")])
+                .is_err()
+        );
+        gate.confirm();
+        assert!(gate.request(&a, a_files).is_err());
+    }
+
+    #[test]
+    fn confirmation_for_a_then_direct_request_for_b_requires_reconfirmation() {
+        let mut gate = StemsOverwriteGate::new();
+        let a = p("/tmp/a");
+        let b = p("/tmp/b");
+        let a_files = vec![p("/tmp/a/01 Kick.wav")];
+        let b_files = vec![p("/tmp/b/01 Kick.wav")];
+
+        assert!(gate.request(&a, a_files).is_err());
+        gate.confirm();
+        assert_eq!(gate.authorized_dir(), Some(a));
+        // 确认 A 后下一请求即 B：不得消费 A 的授权，必须重新确认 B。
+        assert_eq!(gate.request(&b, b_files.clone()), Err(b_files.clone()));
+        assert_eq!(gate.authorized_dir(), None);
+        assert!(gate.request(&b, b_files).is_err());
+    }
+
+    #[test]
+    fn cancel_drops_pending_and_authorization() {
+        let mut gate = StemsOverwriteGate::new();
+        let dir = p("/tmp/x");
+        let files = vec![p("/tmp/x/01 Kick.wav")];
+        assert!(gate.request(&dir, files.clone()).is_err());
+        gate.confirm();
+        gate.cancel();
+        assert!(gate.request(&dir, files).is_err());
     }
 }
