@@ -114,7 +114,7 @@
 dB 値を表示しません。</p>
 <h2>クリップのミュート</h2>
 <p>クリップのミュートは<strong>1 つのクリップ</strong>だけに作用します。トラックのミュートとは別物です。トラックのミュートはトラック全体を鳴らなくし、クリップのミュートは選択したクリップだけを鳴らなくします。</p>
-<ul><li>クリップを選択して <code>Cmd+M</code>（Windows/Linux では <code>Ctrl+M</code>）で切り替えます。
+<ul><li>クリップを選択して <code>Cmd/Ctrl+M</code>で切り替えます。
 ミュートされたクリップに専用の目印はありません。名前の末尾に接尾辞は付かず、ミュート専用の背景もありません。唯一の目に見える表示はゲインラベルが <code>Muted</code> と読むことで、ブロック幅が 110 px 未満のときは自動で隠れます。元に戻すとラベルも消えます。</li><li>クリップのミュートはプロジェクトのフィールド（<code>ClipPlacement::muted</code>）で、プロジェクトファイルと元に戻す履歴に沿って保存されます。クリップの中身、レベル、センドは変わりません。</li></ul>
 <p>開発者向け注記：<code>clip-mutes</code> は<strong>読み取り専用の投影</strong>です（<code>host.rs:1279-1284</code>：書き込みは <code>host::apply_view</code> のみ、UI は書きません。<code>track-mutes</code> と同じ系列）。<code>SetClipPlacementMuted</code> の <code>old_muted</code> は現在のドキュメントから<strong>値ごとに</strong>読みます（<code>host.rs:40993-40998</code>）。モデルが拒否した場合は再試行しません。</p>
 <h3>行単位のシーン起動とスロット</h3>

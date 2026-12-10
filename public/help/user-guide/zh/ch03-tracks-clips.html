@@ -117,7 +117,7 @@ F6 回到 Arrangement（线性编曲）视图。</p>
 （例如 <code>-1.5dB</code>）；静音片段显示 Muted，MIDI 片段不显示 dB 值。</p>
 <h2>片段静音</h2>
 <p>片段静音只作用于<strong>单个片段</strong>，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。</p>
-<ul><li>选中片段后按 <code>Cmd+M</code>（Windows/Linux 为 <code>Ctrl+M</code>）切换静音。</li><li>静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 <code>Muted</code>，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs:8529）；撤销后标签随之消失。</li><li>片段静音是工程字段（<code>ClipPlacement::muted</code>），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。</li></ul>
+<ul><li>选中片段后按 <code>Cmd/Ctrl+M</code> 切换静音。</li><li>静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 <code>Muted</code>，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs:8529）；撤销后标签随之消失。</li><li>片段静音是工程字段（<code>ClipPlacement::muted</code>），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。</li></ul>
 <p>开发者注：<code>clip-mutes</code> 是<strong>只读投影</strong>（<code>host.rs:1279-1284</code>：唯一写者是 <code>host::apply_view</code>，界面只读不写，与 <code>track-mutes</code> 同族口径）；<code>SetClipPlacementMuted</code> 的 <code>old_muted</code> <strong>逐值</strong>取自当前文档（<code>host.rs:40993-40998</code>），模型拒绝即放弃、不重试。</p>
 <h3>整行场景启动与槽位</h3>
 <p>Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵右侧，每个场景一行一个

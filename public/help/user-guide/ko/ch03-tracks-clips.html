@@ -130,7 +130,7 @@ MIDI 클립에 대한 게인 설정 요청은 명시적으로 거부되며 조�
 음소거된 클립은 Muted, MIDI 클립은 dB 값을 표시하지 않습니다.</p>
 <h2>클립 음소거</h2>
 <p>클립 음소거는 <strong>클립 하나</strong>에만 적용됩니다. 트랙 음소거와는 다릅니다. 트랙 음소거는 트랙 전체를 소리 나지 않게 하고, 클립 음소거는 선택한 클립만 소리 나지 않게 합니다.</p>
-<ul><li>클립을 선택하고 <code>Cmd+M</code>（Windows/Linux에서는 <code>Ctrl+M</code>）을 눌러 전환합니다.</li><li>음소거된 클립은 클립 오른쪽 끝의 게인 레이블에 <code>Muted</code>가 표시됩니다(헤더 이름 뒤에 별도 접미사가 붙거나 가라앉은 배경으로 바뀌지는 않습니다). 실행 취소하면 <code>Muted</code> 표시가 사라집니다.</li><li>클립 음소거는 프로젝트 필드(<code>ClipPlacement::muted</code>)이며 프로젝트 파일과 실행 취소 스택을 따라 저장됩니다. 클립 내용, 레벨, 센드는 바뀌지 않습니다.</li></ul>
+<ul><li>클립을 선택하고 <code>Cmd/Ctrl+M</code>을 눌러 전환합니다.</li><li>음소거된 클립은 클립 오른쪽 끝의 게인 레이블에 <code>Muted</code>가 표시됩니다(헤더 이름 뒤에 별도 접미사가 붙거나 가라앉은 배경으로 바뀌지는 않습니다). 실행 취소하면 <code>Muted</code> 표시가 사라집니다.</li><li>클립 음소거는 프로젝트 필드(<code>ClipPlacement::muted</code>)이며 프로젝트 파일과 실행 취소 스택을 따라 저장됩니다. 클립 내용, 레벨, 센드는 바뀌지 않습니다.</li></ul>
 <p>개발자 주석: <code>clip-mutes</code>는 <strong>읽기 전용 투영</strong>입니다(<code>host.rs:1279-1284</code>: 유일한 기록자는 <code>host::apply_view</code>이고 UI는 쓰지 않습니다. <code>track-mutes</code>와 같은 계열). <code>SetClipPlacementMuted</code>의 <code>old_muted</code>는 현재 문서에서 <strong>값마다</strong> 읽습니다(<code>host.rs:40993-40998</code>). 모델이 거부하면 재시도하지 않습니다.</p>
 <h3>행 단위 장면 실행과 슬롯</h3>
 <p>Session 매트릭스는 트랙을 열, 장면을 행으로 배치합니다. 오른쪽의 «장면» 열에는 행마다

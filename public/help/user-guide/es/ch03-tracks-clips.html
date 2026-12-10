@@ -137,7 +137,7 @@ convierte a ganancia lineal. La etiqueta de la línea de tiempo muestra la ganan
 (por ejemplo <code>-1.5dB</code>); un clip silenciado muestra Muted y un clip MIDI no muestra dB.</p>
 <h2>Silenciar un clip</h2>
 <p>Silenciar un clip actúa sobre <strong>un solo clip</strong>. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.</p>
-<ul><li>Selecciona el clip y pulsa <code>Cmd+M</code> (<code>Ctrl+M</code> en Windows/Linux) para alternar el silencio.
+<ul><li>Selecciona el clip y pulsa <code>Cmd/Ctrl+M</code> para alternar el silencio.
 El clip silenciado no tiene marca propia: el nombre no recibe sufijo y no hay fondo propio del silencio; la única señal visible es la etiqueta de ganancia, que lee <code>Muted</code> (se oculta automáticamente cuando el bloque mide menos de 110 px); deshacer quita la etiqueta.</li><li>El silencio del clip es un campo del proyecto (<code>ClipPlacement::muted</code>) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.</li></ul>
 <p>Nota para desarrollo: <code>clip-mutes</code> es una <strong>proyección de solo lectura</strong> (<code>host.rs:1279-1284</code>: el único escritor es <code>host::apply_view</code>, la interfaz nunca escribe, misma familia que <code>track-mutes</code>); <code>old_muted</code> de <code>SetClipPlacementMuted</code> se lee <strong>valor por valor</strong> del documento actual (<code>host.rs:40993-40998</code>); si el modelo rechaza, no se reintenta.</p>
 <h3>Lanzamiento de escena por fila y ranuras</h3>

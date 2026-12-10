@@ -142,7 +142,7 @@ und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (
 <code>-1.5dB</code>); ein stummgeschalteter Clip zeigt Muted, ein MIDI-Clip gar keinen dB-Wert.</p>
 <h2>Clip-Stummschaltung</h2>
 <p>Die Clip-Stummschaltung wirkt auf <strong>einen einzelnen Clip</strong>. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.</p>
-<ul><li>Clip auswählen und <code>Cmd+M</code> (<code>Ctrl+M</code> unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen.
+<ul><li>Clip auswählen und <code>Cmd/Ctrl+M</code> drücken, um stummzuschalten bzw. wieder hörbar zu machen.
 Ein stummer Clip hat keine eigene Markierung: Der Name erhält kein Suffix, und es gibt keinen stummspezifischen Hintergrund; das einzige sichtbare Zeichen ist das Gain-Label, das <code>Muted</code> liest (unter 110 px Blockbreite automatisch verborgen); Rückgängig entfernt das Label.</li><li>Die Clip-Stummschaltung ist ein Projektfeld (<code>ClipPlacement::muted</code>) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.</li></ul>
 <p>Entwicklernotiz: <code>clip-mutes</code> ist eine <strong>Nur-Lese-Projektion</strong> (<code>host.rs:1279-1284</code>: einziger Schreiber ist <code>host::apply_view</code>, die Oberfläche schreibt nie, gleiche Familie wie <code>track-mutes</code>); <code>old_muted</code> von <code>SetClipPlacementMuted</code> wird <strong>Wert für Wert</strong> aus dem aktuellen Dokument gelesen (<code>host.rs:40993-40998</code>); lehnt das Modell ab, wird nicht wiederholt.</p>
 <h3>Szenenstart pro Zeile und Slots</h3>
