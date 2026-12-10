@@ -35,7 +35,7 @@ ou valor; exclua um e a curva se reconecta através do vão. As curvas são salv
 
 Durante a reprodução, o rótulo do valor atual da pista acompanha o cabeçote de reprodução e é atualizado tick a tick: a leitura é o valor de automação no tick do cabeçote.
 
-Em uma pista, a tecla modificadora decide a ação; atingir um vértice existente é julgado com uma tolerância de 8 pixels:
+Em uma pista, a tecla modificadora decide a ação; atingir um vértice existente com clique, exclusão ou troca de curva usa apenas a tolerância de 8 pixels no eixo de tempo (horizontal); ao arrastar, o ponteiro também precisa estar dentro de 8 pixels na vertical:
 
 \begin{table}[htbp]
 \centering
@@ -55,11 +55,11 @@ Cmd/Ctrl+clique & Alterna a curva desse vértice em ciclo: Linear $\to$ Exponenc
 \end{table}
 
 Os vértices não têm marca visível: a curva é um único traço de 1,5\,px e um vértice é apenas
-uma quina, sem ponto nem alça; o teste de acerto continua com 8 px, então clique pela posição.
+uma quina, sem ponto nem alça; o teste de acerto continua com a tolerância de 8 px no eixo de tempo (arrastar também exige 8 px na vertical), então clique pela posição.
 O retorno também é assimétrico: só um clique que muda um valor escreve o tick e "antigo $\to$
 novo"; arrastar, excluir ou trocar a curva com sucesso não escreve nada e só as falhas são
 avisadas. O rótulo de eixo no cabeçalho da faixa é "unidade + faixa de valores"; uma faixa
-fixa não leva sufixo, e as faixas adaptativa e degenerada levam "自适应" e "退化", por
+fixa não leva sufixo, e as faixas adaptativa e degenerada levam "adaptativo" e "degenerado", por
 exemplo \texttt{dB [-60.0, 12.0]}.
 
 Pressionar e arrastar em um espaço vazio não é um gesto de vértice: inicia uma seleção de clips por retângulo (marquee).
@@ -113,7 +113,7 @@ O painel não cria nem exclui macros: o conjunto de operações não tem comando
 
 Um mapeamento tem destino e profundidade, com a profundidade na unidade do próprio destino. Com a macro em 1.0 o destino desloca uma profundidade — profundidade 6.0 num destino de ganho dá $+6$\,dB; em 0 não há deslocamento.
 
-O limite em tempo real é em camadas: as pistas de volume, panorama e MIDI CC contam como aplicadas durante a reprodução; se uma pista Macro conta como não aplicada é a cascata que decide (pontos presentes, macro existente e ao menos um mapeamento com profundidade diferente de 0 apontando para um destino aplicado; macro para macro nunca). O cabeçalho do painel ainda mostra «Somente exportação: a macro ainda não é aplicada durante a reprodução ao vivo»: não estar marcado como não aplicado não significa que o valor da macro mova o som ao vivo — a cascata é avaliada na exportação e no render MCP.
+O limite em tempo real é em camadas: as pistas de volume, panorama e MIDI CC contam como aplicadas durante a reprodução; se uma pista Macro conta como não aplicada é a cascata que decide (pontos presentes, macro existente e ao menos um mapeamento com profundidade diferente de 0 apontando para um destino aplicado; macro para macro pode continuar em cascata, até 8 níveis; um ciclo ou uma cadeia sem destino aplicado não se aplica). O cabeçalho do painel ainda mostra «Somente exportação: a macro ainda não é aplicada durante a reprodução ao vivo»: não estar marcado como não aplicado não significa que o valor da macro mova o som ao vivo — a cascata é avaliada na exportação e no render MCP.
 
 \subsection{O limite real do LFO}
 

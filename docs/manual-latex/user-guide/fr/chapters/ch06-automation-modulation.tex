@@ -33,7 +33,7 @@ temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Le
 
 Pendant la lecture, l'étiquette de la valeur actuelle de la voie suit la tête de lecture et se met à jour à chaque tique : la lecture est la valeur d'automatisation à la tique de la tête de lecture.
 
-Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet existant se juge avec une tolérance de 8 pixels :
+Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet existant par clic, suppression ou changement de courbe n'utilise que la tolérance de 8 pixels sur l'axe du temps (horizontal) ; pour un glissement, le pointeur doit en plus être à 8 pixels près verticalement :
 
 \begin{table}[htbp]
 \centering
@@ -53,12 +53,12 @@ Cmd/Ctrl+clic & Faire défiler la courbe de ce sommet : Linéaire $\to$ Exponent
 \end{table}
 
 Les sommets n'ont aucune marque visible : la courbe est un seul chemin tracé de 1,5\,px et un
-sommet n'est qu'un angle, sans pastille ni poignée ; le test de proximité reste à 8 px, donc on
+sommet n'est qu'un angle, sans pastille ni poignée ; le test de proximité reste à 8 px sur l'axe du temps (un glissement exige en plus d'être à 8 px près verticalement), donc on
 clique à la position. Le retour est asymétrique lui aussi : seul un clic qui modifie une valeur
 écrit la tique et « ancienne $\to$ nouvelle » ; un glissement, une suppression ou un changement
 de courbe réussi n'écrit rien et seuls les échecs sont signalés. L'étiquette d'axe en tête de voie
 est « unité + plage » ; une plage fixe n'a pas de suffixe, les plages adaptative et dégénérée
-portent « 自适应 » et « 退化 », par exemple \texttt{dB [-60.0, 12.0]}.
+portent « adaptatif » et « dégénéré », par exemple \texttt{dB [-60.0, 12.0]}.
 
 Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une sélection de clips par rectangle.
 
@@ -111,7 +111,7 @@ Les macros elles-mêmes ne sont ni créées ni supprimées dans le panneau : il 
 
 Un mapping est une cible plus une profondeur, et la profondeur est dans les unités propres de la cible. Quand la macro atteint 1,0, la cible est décalée de sa valeur statique d'une profondeur --- une cible de gain avec une profondeur de 6,0 vaut +6\,dB à macro pleine ; à macro 0, le mapping n'ajoute aucun décalage.
 
-La limite temps réel a deux étages. Le badge (la décision de raccordement) est conditionnel : les voies MIDI CC, volume et panoramique comptent comme raccordées et ne portent pas « Non appliqué » ; une voie Macro exige au moins un point, une macro existante et au moins un mappage à profondeur non nulle vers une cible raccordée (volume/panoramique/MIDI CC toujours raccordés, les sends selon l'arête, les paramètres de périphérique selon le point de chute temps réel, Macro vers Macro jamais), et ce n'est qu'à défaut qu'elle porte « Non appliqué (export uniquement) ». L'étage audible ne dépend pas du badge : l'en-tête du panneau porte toujours « Export uniquement : la macro n'est pas encore appliquée pendant la lecture en direct », et glisser une macro ou dessiner une voie Macro ne s'évalue par la cascade que dans l'exportation (et le rendu MCP) ; vous ne l'entendrez pas en écoute temps réel.
+La limite temps réel a deux étages. Le badge (la décision de raccordement) est conditionnel : les voies MIDI CC, volume et panoramique comptent comme raccordées et ne portent pas « Non appliqué » ; une voie Macro exige au moins un point, une macro existante et au moins un mappage à profondeur non nulle vers une cible raccordée (volume/panoramique/MIDI CC toujours raccordés, les sends selon l'arête, les paramètres de périphérique selon le point de chute temps réel, Macro vers Macro peut cascader davantage, jusqu'à 8 niveaux ; un cycle ou une chaîne sans cible raccordée ne se raccorde pas), et ce n'est qu'à défaut qu'elle porte « Non appliqué (export uniquement) ». L'étage audible ne dépend pas du badge : l'en-tête du panneau porte toujours « Export uniquement : la macro n'est pas encore appliquée pendant la lecture en direct », et glisser une macro ou dessiner une voie Macro ne s'évalue par la cascade que dans l'exportation (et le rendu MCP) ; vous ne l'entendrez pas en écoute temps réel.
 
 \subsection{La vraie limite de LFO}
 

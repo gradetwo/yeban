@@ -35,7 +35,7 @@ with the project; on export they apply only to targets that have an export landi
 
 During playback, the lane's current-value label follows the playhead, updating tick by tick: the reading is the automation value at the playhead's tick.
 
-On a lane, the modifier key decides what happens; hitting an existing vertex uses an 8-pixel tolerance:
+On a lane, the modifier key decides what happens; hitting an existing vertex with a click, delete, or curve cycle uses only the time-axis (horizontal) 8-pixel tolerance, while dragging also requires the pointer to be within 8 pixels vertically:
 
 \begin{table}[htbp]
 \centering
@@ -55,11 +55,11 @@ Cmd/Ctrl+click & Cycle that vertex's curve: Linear $\to$ Exponential $\to$ Logar
 \end{table}
 
 Vertices have no visible marker: the curve is a single 1.5\,px stroked path and a vertex is only
-a corner, with no dot or handle; hit-testing still uses the 8 px tolerance, so click by position.
+a corner, with no dot or handle; hit-testing still uses the time-axis 8 px tolerance (dragging also requires the pointer to be within 8 px vertically), so click by position.
 Feedback is asymmetric too: only a successful click-to-edit writes the tick and ``old $\to$ new'';
 a successful drag, delete or curve cycle writes nothing and only failures are reported. The axis
 label at the lane head is ``unit + range''; a fixed range has no suffix, while adaptive and
-degenerate ranges carry ``自适应'' and ``退化'', e.g. \texttt{dB [-60.0, 12.0]}.
+degenerate ranges carry ``adaptive'' and ``degenerate'', e.g. \texttt{dB [-60.0, 12.0]}.
 
 Pressing and dragging on empty space is not a vertex gesture: it starts a clip marquee selection.
 
@@ -112,7 +112,7 @@ Macros themselves are not created or deleted in the panel: there is no create/de
 
 A mapping is a target plus a depth, and the depth is in the target's own units. When the macro reaches 1.0, the target is offset from its static value by one depth --- a gain target with depth 6.0 is +6\,dB at full macro; at macro 0 the mapping adds no offset.
 
-The realtime boundary has two layers. The badge (the landing decision) is conditional: lanes for MIDI CC, volume, or pan count as landed and are not marked ``not landed''; a Macro lane needs at least one point, an existing macro, and at least one mapping with non-zero depth that points at a landed target (volume/pan/MIDI CC always land, sends depend on the edge, device parameters depend on the realtime landing point, Macro-to-Macro never lands), and only when that fails is it marked ``not landed (export only)''. The audible layer is unaffected by the badge: the panel header still reads ``Export only: macros are not applied during live playback'', and dragging a macro or drawing a Macro lane is evaluated through the mapping cascade in export (and MCP rendering) only --- you will not hear it in realtime monitoring.
+The realtime boundary has two layers. The badge (the landing decision) is conditional: lanes for MIDI CC, volume, or pan count as landed and are not marked ``not landed''; a Macro lane needs at least one point, an existing macro, and at least one mapping with non-zero depth that points at a landed target (volume/pan/MIDI CC always land, sends depend on the edge, device parameters depend on the realtime landing point, Macro-to-Macro can cascade further, up to 8 levels; a cycle or a chain with no landed target does not land), and only when that fails is it marked ``not landed (export only)''. The audible layer is unaffected by the badge: the panel header still reads ``Export only: macros are not applied during live playback'', and dragging a macro or drawing a Macro lane is evaluated through the mapping cascade in export (and MCP rendering) only --- you will not hear it in realtime monitoring.
 
 \subsection{The real LFO boundary}
 

@@ -35,7 +35,7 @@ Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet si
 
 Während der Wiedergabe folgt das Etikett des aktuellen Werts der Spur dem Abspielkopf und aktualisiert sich Tick für Tick: Der angezeigte Wert ist der Automationswert am Tick des Abspielkopfs.
 
-Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener Scheitelpunkt wird mit 8 Pixeln Toleranz getroffen:
+Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener Scheitelpunkt wird bei Klick, Löschen oder Kurvenwechsel nur mit der 8-Pixel-Toleranz auf der Zeitachse (horizontal) getroffen; beim Ziehen muss der Zeiger zusätzlich vertikal innerhalb von 8 Pixeln liegen:
 
 \begin{table}[htbp]
 \centering
@@ -56,11 +56,11 @@ Cmd/Ctrl+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$
 
 Scheitelpunkte tragen keine sichtbare Markierung: Die Kurve ist ein einzelner 1,5\,px breiter
 Pfadstrich und ein Scheitelpunkt nur eine Ecke, ohne Punkt oder Griff; die Trefferprüfung nutzt
-weiter 8 px, also nach Position klicken. Auch die Rückmeldung ist unsymmetrisch: Nur ein
+weiter die 8-Pixel-Toleranz auf der Zeitachse (beim Ziehen zusätzlich vertikal innerhalb von 8 Pixeln), also nach Position klicken. Auch die Rückmeldung ist unsymmetrisch: Nur ein
 erfolgreicher Klick, der einen Wert ändert, schreibt Tick und „alt $\to$ neu“; erfolgreiches
 Ziehen, Löschen oder Kurvenwechseln schreibt nichts, nur Fehler werden gemeldet. Die
 Achsenbeschriftung am Spurkopf ist „Einheit + Bereich“; ein fester Bereich hat kein Suffix,
-adaptive und entartete Bereiche tragen „自适应“ und „退化“, z. B. \texttt{dB [-60.0, 12.0]}.
+adaptive und entartete Bereiche tragen „adaptiv“ und „degeneriert“, z. B. \texttt{dB [-60.0, 12.0]}.
 
 Drücken und Ziehen auf leerer Fläche ist keine Scheitelpunktgeste: Es startet eine Clip-Rechteckauswahl (Marquee).
 
@@ -113,7 +113,7 @@ Makros legt das Panel weder an noch löscht es: Der Befehlssatz kennt kein Anleg
 
 Eine Zuordnung besteht aus Ziel und Tiefe, die Tiefe in der Einheit des Ziels. Steht das Makro auf 1.0, verschiebt sich das Ziel um eine Tiefe — Tiefe 6.0 auf ein Gain-Ziel ergibt $+6$\,dB; bei 0 entsteht kein Versatz.
 
-Die Echtzeitgrenze ist gestuft. Lautstärke-, Panorama- und MIDI-CC-Spuren gelten bei der Wiedergabe als angekommen; ob eine Makro-Spur als nicht angekommen gilt, entscheidet die Kaskade: Punkte vorhanden, Makro existiert, mindestens eine Zuordnung mit Tiefe ungleich 0 auf ein ankommendes Ziel (Lautstärke, Panorama und MIDI CC kommen immer an, Sends je nach Kante, Geräteparameter je nach Echtzeit-Punkt, Makro auf Makro nie). Der Panelkopf trägt dennoch „Nur Export: Makros werden bei der Live-Wiedergabe noch nicht angewendet“: nicht als nicht angekommen markiert zu sein heißt nicht, dass der Makrowert live Klang bewegt — ausgewertet wird die Kaskade in Export und MCP-Rendering.
+Die Echtzeitgrenze ist gestuft. Lautstärke-, Panorama- und MIDI-CC-Spuren gelten bei der Wiedergabe als angekommen; ob eine Makro-Spur als nicht angekommen gilt, entscheidet die Kaskade: Punkte vorhanden, Makro existiert, mindestens eine Zuordnung mit Tiefe ungleich 0 auf ein ankommendes Ziel (Lautstärke, Panorama und MIDI CC kommen immer an, Sends je nach Kante, Geräteparameter je nach Echtzeit-Punkt, Makro auf Makro kann weiter kaskadieren, bis zu 8 Ebenen; ein Zyklus oder eine Kette ohne ankommendes Ziel landet nicht). Der Panelkopf trägt dennoch „Nur Export: Makros werden bei der Live-Wiedergabe noch nicht angewendet“: nicht als nicht angekommen markiert zu sein heißt nicht, dass der Makrowert live Klang bewegt — ausgewertet wird die Kaskade in Export und MCP-Rendering.
 
 \subsection{Die tatsächliche LFO-Grenze}
 
