@@ -297,6 +297,10 @@ existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau
 rythmique, elle, n’est adoptée que dans un projet vide. Pour spécifier directement le fichier source,
 utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
+\subsection{Importation MusicXML : importer des notes depuis une partition}
+
+L'importation MusicXML transforme un fichier de partition en notes : en ligne de commande avec \texttt{--import-musicxml <fichier>} ou dans l'interface via le menu Fichier, \texttt{Importer un fichier MusicXML...} ; dans l'interface, l'importation utilise la piste sélectionnée ; sans destination explicite, les notes importées arrivent sur la première piste non master qui contient déjà des clips MIDI et fusionnent avec le clip MIDI existant ; s'il n'y en a aucune, la solution de repli prend la première piste non master vide et crée un nouveau clip « Imported MusicXML » ; s'il n'y a que la piste master, elle crée une piste « MIDI 1 » ; si toutes les pistes non master ont déjà des clips, elle signale une erreur. Contrairement à l'importation MIDI, l'importation MusicXML ne divise ni par MTrk ni par canal — la partition ne connaît pas la notion de MTrk, et les notes de toutes les voix fusionnent en un seul clip de destination.
+
 \subsection{Exportations expérimentales vers Logic et ALS}
 
 Ces deux exportations existent derrière des fonctionnalités non activées par défaut : les commutateurs CLI, les outils MCP (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) et les entrées de menu de l'interface sont tous conditionnés par la compilation de la fonctionnalité. Les entrées de l'interface écrivent selon le chemin du module (les variables d'environnement \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} sont prioritaires, puis le répertoire du projet ; un projet nouveau non enregistré tombe dans \texttt{Yeban/} sous le répertoire Documents) ; l'interface n'affiche pas de boîte de sauvegarde. Dans une compilation par défaut, passer ces options est considéré comme une erreur d'usage (code de sortie 2), et le message d'erreur nomme la fonctionnalité à activer.
