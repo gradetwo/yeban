@@ -19,9 +19,9 @@
 
 \subsection{打开混音控制台}
 
-按 X，或从底部控制台切到调音台 Tab（F8 也是直达键）。每条轨一个通道条，纵向从上到下依次是：轨名（选中时描金边）、声像读数（\texttt{PAN C} / \texttt{PAN L50}，左右拖或双击归中）、轨道色标、自动化角标（\texttt{READ} / \texttt{AUTO}，空串表示没有泳道）、静音 M、独奏 S、电平表（峰值与 RMS 的 dBFS 读数，取自引擎实时电平）、推子（88 像素高，上下拖、双击归 0 dB）、dB 读数牌、SFZ 采样器路径（文本输入加 SET / CLR）、八度覆盖（自动／$-2$／$-1$／0／$+1$／$+2$ 六档循环）。完整的设备链在底部设备机架（D）里编辑。所有轨道最终汇入主总线（Master）。推子不在最上面：它在电平表之下，SFZ 路径与八度覆盖再往下。控制台 Tab 2（下坞的混音 Tab）显示这组通道条，读的是同一份工程状态。
+按 X，或从底部控制台切到调音台 Tab（F8 也是直达键）。每条轨一个通道条，纵向从上到下依次是：轨名与轨道色标（选中时通道条取 accent 边框）、输入增益（trim）行（仅控制台最大化时出现）、插入槽、EQ 示意预览（仅最大化时出现）、辅助发送、静音 M / 独奏 S / 录音 R 与声像读数（\texttt{PAN C} / \texttt{PAN L50}，左右拖或双击归中）、推子与电平表同排（88 像素高，上下拖、双击归 0 dB）、居中 dB 读数牌，以及输出总线行（仅最大化时出现，显示「→ 总线名」或「→ Master Bus」）。完整的设备链在底部设备机架（D）里编辑。所有轨道最终汇入主总线（Master）。推子与电平表同排，不在它之下。混音台不是采样器：SFZ 采样器路径（文本输入加 SET / CLR）与八度覆盖六档循环不在通道条内，它们在设备机架与检查器里。控制台 Tab 2（下坞的混音 Tab）与堆叠 Tab 显示这组通道条，读的是同一份工程状态。
 
-通道条链首还有输入增益（trim，\texttt{input\_gain\_db}）：控制台最大化时，通道条的 \texttt{IN:} 数值框就是它的读写入口。它位于推子之后、插入链之前，是链上第一级，先把信号乘 $10^{dB/20}$ 再进入插入效果；值域 $-60\ldots{}+24$ dB（默认 0 dB）。超出值域会钳到端点并给出告警，非法文本（空 / 非数字 / \texttt{NaN}）会被响亮拒绝且工程不变。写入走 \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}，一次提交、可撤销。注意：trim 与推子（$-60\ldots{}+6$ dB）不是同一值域；\texttt{—} 表示这条轨没有这一级，不能当作 0 dB。
+通道条链首还有输入增益（trim，\texttt{input\_gain\_db}）：控制台最大化时，通道条上出现 trim 行，它的文本框就是读写入口（无障碍 id \texttt{track-N-trim}），文本框没有可见标签。它位于推子之后、插入链之前，是链上第一级，先把信号乘 $10^{dB/20}$ 再进入插入效果；值域 $-60\ldots{}+24$ dB（默认 0 dB）。超出值域会钳到端点并给出告警，非法文本（空 / 非数字 / \texttt{NaN}）会被响亮拒绝且工程不变。写入走 \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}，一次提交、可撤销。注意：trim 与推子（$-60\ldots{}+6$ dB）不是同一值域；\texttt{—} 表示这条轨没有这一级，不能当作 0 dB。
 
 
 「混音 $\to$ 主控推子归 0 dB」把主控推子一键归零——那是主总线的快捷
@@ -131,17 +131,17 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 新建辅助总线轨」）用来接收这些发送，做汇总或分组处理。发送可以从界面创建与
 移除，增益可调；当创建条件不满足时，界面会给出原因，而不是静默失败。
 
-辅助总线是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助总线轨（\texttt{bridge.rs:2804-2806}），辅助总线轨的输出只能落到主总线（\texttt{bridge.rs:2808-2810}，否则报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助总线的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
+辅助总线是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助总线轨（\texttt{bridge.rs} \texttt{route\_connect\_ops}），辅助总线轨的输出只能落到主总线（\texttt{bridge.rs} \texttt{route\_connect\_ops}，否则报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助总线的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
 
-发送增益的取值域是 \textbf{$-$60 \ldots{} +12 dB}（\texttt{automation.rs:61-64} 的 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。它与音轨音量共用同一固有域（两者都算"推子类目标"），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。
+发送增益的取值域是 \textbf{$-$60 \ldots{} +12 dB}（\texttt{automation.rs} 的 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。它与音轨音量共用同一固有域（两者都算"推子类目标"），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。
 
-没有辅助总线轨时也能一步创建发送：点「新建发送」即可，宿主会在同一批操作里先建出辅助返回轨、再连上这条发送——一次点击、一步撤销，不是"先建轨再连边"的两步；已有辅助总线轨时，在目的地选择器里直接选中即可（\texttt{lower\_dock.slint:76-77} 的 \texttt{send-create-onestep}、\texttt{host.rs:9885-9900} 调 \texttt{send\_create\_ops\_for}）。
+没有辅助总线轨时也能一步创建发送：点「新建发送」即可，宿主会在同一批操作里先建出辅助返回轨、再连上这条发送——一次点击、一步撤销，不是"先建轨再连边"的两步；已有辅助总线轨时，在目的地选择器里直接选中即可（\texttt{lower\_dock.slint} 的 \texttt{send-create-onestep}、\texttt{host.rs} 调 \texttt{send\_create\_ops\_for}）。
 
 发送与总线的连接也能在路由图上操作：下坞发送区的路由图（\texttt{routing\_graph.slint}，回调经 \texttt{host::wire\_routing\_graph} 接到宿主）画出每条轨到辅助总线、到主总线的连接，可查看、断开、改线；这些改动同样走撤销。
 
 \screenshot{ch07-sends}{下坞「设备机架」页签内的发送与轨路由区，显示目标总线、增益与创建/移除入口}
 
-还没有辅助返回轨时也不用先建：工程里一条辅助返回轨都没有时，「新建发送」按钮会改写成「新建发送（自动建辅助返回）」（\texttt{lower\_dock.slint:1339}）。点一次，宿主在同一批操作里先建一条辅助返回轨、再建这条发送（\texttt{bridge.rs:3342-3395}、\texttt{host.rs:9888}），撤销也是一步。
+还没有辅助返回轨时也不用先建：工程里一条辅助返回轨都没有时，「新建发送」按钮会改写成「新建发送（自动建辅助返回）」（\texttt{lower\_dock.slint} \texttt{send-create-button}）。点一次，宿主在同一批操作里先建一条辅助返回轨、再建这条发送（\texttt{bridge.rs} \texttt{send\_create\_ops\_for}、\texttt{host.rs}），撤销也是一步。
 
 下坞还有一个「路由图」页签：以节点与连线展示整条路由（\texttt{routing\_graph.slint}），可以断开一条边、把一条边改到新目标（点目的地立即提交），或为当前轨新建一条连接（输出或发送）。非法连线在提交时被模型拒绝，原因写在状态行里；侧链边不能在这里改目标。
 
@@ -182,21 +182,24 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 每条通道条与主控各有一根电平柱，柱高是**每帧的峰值折成 $0$--$1$ 的比例**：过载也只会顶格到 $1.0$，不会撑破柱子。配色分三档（不是同一套阈值）：
 
 \begin{itemize}[leftmargin=1.5em]
-\item 通道条：本帧或历史锁存的过载 $\to$ 告警红；否则柱高 $> 0.8$ $\to$ 警示金；其余 $\to$ 正常（\texttt{lower\_dock.slint:2849/:2852}）。
-\item 主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint:378}）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 第 10.7 节。）
+\item 通道条：本帧或历史锁存的过载 $\to$ 告警红；否则柱高 $> 0.8$ $\to$ 警示金；其余 $\to$ 正常（\texttt{lower\_dock.slint} \texttt{track-meter-levels}）。
+\item 混音主条：与通道条同一 $0.8$ 阈值（\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）；过载 $\to$ 告警红；否则柱高 $> 0.8$ $\to$ 警示金；其余 $\to$ 正常。
+\item 监听控制室主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 第 10.7 节。）
 \end{itemize}
 
-\textbf{削波的判定}是「峰值 $> 0$ dBFS」，每帧算一次；命中后该节点的过载态\textbf{锁存}：电平回落到 0 以下，柱子仍然红（\texttt{meters.rs:105-108} 定义、\texttt{:715-723} 锁存、\texttt{:747-752} 清零）。轨道与主总线\textbf{各自独立锁存}，主控红不代表某条轨红，反之亦然。
+主控柱有两套阈值：下坞混音主条与通道条同用 $0.8$，监听控制室主控柱则更早变色（$0.85$ 告警红、$0.70$ 警示金），这是刻意的不对称。
 
-\textbf{什么时候清零}：（1）点击主控电平条（界面的 \texttt{meter-over-clear}）；（2）\textbf{走带停止}——每次刷新都会检查「是否在播放」，停了就清（\texttt{host.rs:11589-11593}）。清零同时重置控制室的积分与真峰值保持，下一次播放从当下重新锁存。
+\textbf{削波的判定}是「峰值 $> 0$ dBFS」，每帧算一次；命中后该节点的过载态\textbf{锁存}：电平回落到 0 以下，柱子仍然红（\texttt{meters.rs} \texttt{MeterFrame::over} 定义、\texttt{over\_latched} 锁存、\texttt{clear\_over\_latches} 清零）。轨道与主总线\textbf{各自独立锁存}，主控红不代表某条轨红，反之亦然。
+
+\textbf{什么时候清零}：（1）点击主控电平条（界面的 \texttt{meter-over-clear}）；（2）\textbf{走带停止}——每次刷新都会检查「是否在播放」，停了就清（\texttt{host.rs} \texttt{pump\_meters}）。清零同时重置控制室的积分与真峰值保持，下一次播放从当下重新锁存。
 
 \subsection{主总线静音与独奏}
 
 主总线通道条上同样有静音（\texttt{dock-master-mute}）与独奏（\texttt{dock-master-solo}）两个按钮，但两者的行为不对称，必须写清楚：
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{主总线静音}：静音后主总线增益折成 \texttt{0.0}（\texttt{snapshot.rs:1296-1302}）——只静音实时监听：听到静音，但电平表仍显示真实信号；导出自动旁通主总线静音（\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}），导出的文件不受影响。
-\item \textbf{主总线独奏}：按钮状态照常切换，但按 Logic Pro 口径\textbf{不参与全工程 \texttt{any\_solo} 扫描}（\texttt{host.rs:4221-4226}：必须走 \texttt{any\_solo\_excluding\_master}）。因此按下主总线独奏\textbf{不会}让其它轨一起静默，也不应触发「其它轨道正在 Solo」警告。
+\item \textbf{主总线静音}：静音后主总线增益折成 \texttt{0.0}（\texttt{snapshot.rs} \texttt{from\_parts}）——只静音实时监听：听到静音，但电平表仍显示真实信号；导出自动旁通主总线静音（\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}），导出的文件不受影响。
+\item \textbf{主总线独奏}：按钮状态照常切换，但按 Logic Pro 口径\textbf{不参与全工程 \texttt{any\_solo} 扫描}（\texttt{host.rs}：必须走 \texttt{any\_solo\_excluding\_master}）。因此按下主总线独奏\textbf{不会}让其它轨一起静默，也不应触发「其它轨道正在 Solo」警告。
 \item 判读口诀：主总线静音 = 监听归零（不影响导出）；主总线独奏 = 只换灯，不改谁出声。
 \end{itemize}
 
@@ -212,7 +215,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 \section{设备参数汇总表}
 
-下面只列混音时最常调的参数，不是完整设备注册表；完整注册表见第 3 章的效果器参数契约表（表~\ref{tab:ch03-effect-params}）。参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围是钳制域，不是拒绝域——写进越界值不会报错，引擎会把它钳到端点。数值以 \texttt{crates/yeban-mcp/src/effect\_params.rs} 为准。
+下面只列混音时最常调的参数，不是完整设备注册表；完整注册表见第 3 章的效果器参数契约表（表~\ref{tab:ch03-effect-params}）。参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围是钳制域，不是拒绝域——写进越界值不会报错，引擎会把它钳到端点。但推子（\texttt{volume\_db}）、声相（\texttt{pan}）与发送增益（\texttt{SendGain}）例外：编辑路径会拒绝越界值，推子与发送增益报 \texttt{GainOutOfRange}，声相报 \texttt{PanOutOfRange}。数值以 \texttt{crates/yeban-mcp/src/effect\_params.rs} 为准。
 
 \begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
 \caption{混音常用设备参数汇总（以 \texttt{effect\_params.rs} 为准）}
@@ -263,7 +266,7 @@ EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺�
 另存的预制写进用户预制库，不写进工程容器；换一个工程打开，同一份用户库照样可用。
 本版本没有收藏夹。
 
-列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。
+列表由宿主从 \texttt{list\_presets\_json("all", None)} 投影成行，界面只画、不扫盘也不解析文件名。行尾「应用」按 \texttt{id} 上抛，走与 MCP 的 \texttt{yeban\_apply\_preset} 同一份 \texttt{build\_apply\_ops}，再经 \texttt{commit\_ops} 提交，因此\textbf{可撤销}。成功行是「已应用「X」到 track-…」；若有被跳过的东西，会追加「；跳过发送：a, b」与「；跳过宏：N 个」（\texttt{host.rs} \texttt{wire\_preset\_library}）。\textbf{跳过不是失败} —— 那条轨没有对应发送/宏可套，其余部分已经落了。样本库缺失时，列表换成一条结构化的「样本库缺失」说明并给一键下载入口，面板仍能打开，不会假装有内容。面板的无障碍 id 是 \texttt{preset-library-dialog}。
 
 
 \section{与混音手册的分工}

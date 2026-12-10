@@ -21,9 +21,9 @@ fora do escopo.
 
 \subsection{Abrir o console do Mixer}
 
-Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma tecla direta). Cada faixa tem um channel strip. De cima para baixo ele contém: o nome da faixa (borda dourada quando selecionada), a leitura de pan (\texttt{PAN C} / \texttt{PAN L50}, arraste na horizontal ou clique duas vezes para centralizar), o marcador de cor da faixa, o selo de automação (\texttt{READ} / \texttt{AUTO}, vazio quando a faixa não tem pista), mudo M, solo S, o medidor de nível (pico e RMS com leitura em dBFS tirada dos níveis ao vivo do motor), o fader (88 pixels de altura, arraste na vertical, clique duas vezes para 0 dB), a placa de leitura em dB, o caminho do sampler SFZ (campo de texto mais SET / CLR) e a sobreposição de oitava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). A cadeia de dispositivos completa é editada no rack de dispositivos inferior (D). Todas as faixas acabam somando no master bus. O fader não fica no topo: ele fica abaixo do medidor, e o caminho SFZ com a oitava fica abaixo dele. A aba 2 do console — a aba de mixagem do dock inferior — mostra esses mesmos strips e lê o mesmo estado de projeto.
+Pressione X, ou mude o console inferior para a aba de mixagem (F8 também é uma tecla direta). Cada faixa tem um channel strip. De cima para baixo ele contém: o nome da faixa com seu marcador de cor (o strip selecionado assume a borda de destaque), a linha de ganho de entrada (trim, somente com o console maximizado), os slots de insert, a pré-visualização da curva de EQ (somente maximizada), os sends auxiliares, mudo M / solo S / gravação R com a leitura de pan (\texttt{PAN C} / \texttt{PAN L50}, arraste na horizontal ou clique duas vezes para centralizar), o fader ao lado do medidor de nível (88 pixels de altura, arraste na vertical, clique duas vezes para 0 dB), a placa centralizada de leitura em dB e a linha do bus de saída (somente maximizada; mostra «→ nome do bus» ou «→ Master Bus»). A cadeia de dispositivos completa é editada no rack de dispositivos inferior (D). Todas as faixas acabam somando no master bus. O fader fica ao lado do medidor, não abaixo dele. O mixer não é um sampler: o caminho do sampler SFZ (campo de texto mais SET / CLR) e a sobreposição de oitava (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) não estão no channel strip; ficam no rack de dispositivos e no inspetor. A aba de mixagem — e a aba empilhada — do dock inferior mostram esses strips e leem o mesmo estado de projeto.
 
-O channel strip também tem um ganho de entrada (trim, \texttt{input\_gain\_db}) no início da cadeia: com o console maximizado, o campo numérico \texttt{IN:} na faixa é a entrada de leitura e escrita. É o primeiro estágio, depois do fader e antes da cadeia de inserção, multiplicando o sinal por $10^{dB/20}$ antes dos inserts; a faixa é $-60\ldots{}+24$ dB (padrão 0 dB). Valores fora da faixa são limitados com aviso e texto inválido (vazio / não numérico / \texttt{NaN}) é rejeitado em voz alta sem alterar o projeto. A escrita usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: um único commit, desfazível. Trim e o fader ($-60\ldots{}+6$ dB) são domínios diferentes; \texttt{---} significa que esta faixa não tem estágio de trim, não 0 dB.
+O channel strip também tem um ganho de entrada (trim, \texttt{input\_gain\_db}) no início da cadeia: com o console maximizado, aparece na faixa a linha de trim e seu campo de texto é a entrada de leitura e escrita (id de acessibilidade \texttt{track-N-trim}); o campo não tem rótulo visível. É o primeiro estágio, depois do fader e antes da cadeia de inserção, multiplicando o sinal por $10^{dB/20}$ antes dos inserts; a faixa é $-60\ldots{}+24$ dB (padrão 0 dB). Valores fora da faixa são limitados com aviso e texto inválido (vazio / não numérico / \texttt{NaN}) é rejeitado em voz alta sem alterar o projeto. A escrita usa \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: um único commit, desfazível. Trim e o fader ($-60\ldots{}+6$ dB) são domínios diferentes; \texttt{---} significa que esta faixa não tem estágio de trim, não 0 dB.
 
 
 Mixagem $\to$ Redefinir o fader master para 0 dB zera o master fader em um passo — isso é um
@@ -158,17 +158,17 @@ processamento em grupo. Os sends podem ser criados e removidos pela interface e 
 ajustado; quando as condições de criação não são atendidas, a interface informa o motivo em
 vez de falhar silenciosamente.
 
-O bus auxiliar é \textbf{de um único nível fixo}: um send só pode ir de uma faixa MIDI ou de áudio para uma faixa de bus auxiliar (\texttt{bridge.rs:2804-2806}), e a saída de uma faixa de bus auxiliar só pode chegar ao barramento principal (\texttt{bridge.rs:2808-2810}; caso contrário, \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Portanto \textbf{não há send de bus para bus}: para alimentar um bus auxiliar a partir de outro, passe por um efeito de inserção ou crie outra faixa. Esse texto de motivo é exatamente o que a interface mostra ao recusar.
+O bus auxiliar é \textbf{de um único nível fixo}: um send só pode ir de uma faixa MIDI ou de áudio para uma faixa de bus auxiliar (\texttt{bridge.rs} \texttt{route\_connect\_ops}), e a saída de uma faixa de bus auxiliar só pode chegar ao barramento principal (\texttt{bridge.rs} \texttt{route\_connect\_ops}; caso contrário, \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Portanto \textbf{não há send de bus para bus}: para alimentar um bus auxiliar a partir de outro, passe por um efeito de inserção ou crie outra faixa. Esse texto de motivo é exatamente o que a interface mostra ao recusar.
 
-O ganho de send vai de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Ele compartilha esse domínio nominal com o volume da faixa (ambos são destinos do tipo fader), mas a escala na tela e sua normalização vêm de outra fonte: não deduza o ganho de send pela posição do fader.
+O ganho de send vai de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Ele compartilha esse domínio nominal com o volume da faixa (ambos são destinos do tipo fader), mas a escala na tela e sua normalização vêm de outra fonte: não deduza o ganho de send pela posição do fader.
 
-Não é preciso criar antes uma faixa de bus auxiliar para um send em um passo: basta clicar em «Novo send» — o host cria primeiro a faixa de retorno auxiliar e depois liga este send no mesmo lote de operações (um clique, um passo de desfazer, e não dois passos «criar a faixa e depois conectar»); se já existe um bus auxiliar, basta escolher o destino no seletor (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} chama \texttt{send\_create\_ops\_for}).
+Não é preciso criar antes uma faixa de bus auxiliar para um send em um passo: basta clicar em «Novo send» — o host cria primeiro a faixa de retorno auxiliar e depois liga este send no mesmo lote de operações (um clique, um passo de desfazer, e não dois passos «criar a faixa e depois conectar»); se já existe um bus auxiliar, basta escolher o destino no seletor (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} chama \texttt{send\_create\_ops\_for}).
 
 As conexões de send e de bus também podem ser editadas no grafo de roteamento: o grafo da área de sends do dock inferior (\texttt{routing\_graph.slint}, callbacks ligados via \texttt{host::wire\_routing\_graph}) desenha as conexões de cada faixa para os buses auxiliares e o barramento principal; dá para inspecionar, desconectar e religar, e essas mudanças também passam pelo desfazer.
 
 \screenshot{ch07-sends}{A área de sends e roteamento de faixas na aba «Dispositivos» do dock inferior, com os buses de destino, o ganho e as entradas de criar/remover}
 
-Não é preciso criar antes uma faixa de retorno auxiliar: quando o projeto não tem nenhuma faixa de retorno auxiliar, o botão passa a se chamar «Novo envio (retorno aux automático)» (\texttt{lower\_dock.slint:1339}). Um clique cria primeiro a faixa de retorno auxiliar e depois o envio, no mesmo lote de operações (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}); desfazer também é um único passo.
+Não é preciso criar antes uma faixa de retorno auxiliar: quando o projeto não tem nenhuma faixa de retorno auxiliar, o botão passa a se chamar «Novo envio (retorno aux automático)» (\texttt{lower\_dock.slint} \texttt{send-create-button}). Um clique cria primeiro a faixa de retorno auxiliar e depois o envio, no mesmo lote de operações (\texttt{bridge.rs} \texttt{send\_create\_ops\_for}, \texttt{host.rs}); desfazer também é um único passo.
 
 O dock inferior tem ainda uma aba «Grafo de roteamento» que mostra todo o roteamento como nós e arestas (\texttt{routing\_graph.slint}): desconectar uma aresta, redirecioná-la para um novo destino (clicar no destino envia imediatamente) ou adicionar uma conexão nova para a faixa exibida (saída ou envio). Uma conexão inválida é rejeitada pelo modelo ao enviar, com o motivo na linha de status; arestas de sidechain não podem ser redirecionadas aqui.
 
@@ -210,26 +210,29 @@ As três leituras trazem unidade: INTEGRATED e SHORT-TERM em LUFS, TRUE PEAK em 
 Cada tira de canal e o master têm uma barra de nível cuja altura é \textbf{o pico daquele quadro convertido em fração $0$--$1$}: mesmo uma sobrecarga apenas deixa a barra travada em $1.0$, sem estourá-la. As cores vêm em três faixas (e não com os mesmos limiares):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Tiras de canal: sobrecarga neste quadro ou retida $\to$ vermelho de alerta; caso contrário, barra acima de $0.8$ $\to$ âmbar de aviso; o resto $\to$ normal (\texttt{lower\_dock.slint:2849/:2852}).
-\item Barra master: sobrecarga $\to$ vermelho de alerta; caso contrário, acima de $0.85$ $\to$ vermelho de alerta, acima de $0.70$ $\to$ âmbar de aviso, o resto $\to$ normal (\texttt{control\_room.slint:378}) — o master muda de cor antes das tiras, de propósito. (Âncora de arquitetura ARCH-METER-001, ver \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} seção 10.7.)
+\item Tiras de canal: sobrecarga neste quadro ou retida $\to$ vermelho de alerta; caso contrário, barra acima de $0.8$ $\to$ âmbar de aviso; o resto $\to$ normal (\texttt{lower\_dock.slint} \texttt{track-meter-levels}).
+\item Tira master do mixer: o mesmo limiar de $0.8$ das tiras de canal (\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}); sobrecarga $\to$ vermelho de alerta; caso contrário, acima de $0.8$ $\to$ âmbar de aviso; o resto $\to$ normal.
+\item Barra master da Sala de Controle: sobrecarga $\to$ vermelho de alerta; caso contrário, acima de $0.85$ $\to$ vermelho de alerta, acima de $0.70$ $\to$ âmbar de aviso, o resto $\to$ normal (\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}) — o master muda de cor antes das tiras, de propósito. (Âncora de arquitetura ARCH-METER-001, ver \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} seção 10.7.)
 \end{itemize}
 
-A \textbf{detecção de clipping} é «pico acima de $0$ dBFS», avaliada por quadro; quando ocorre, o estado de sobrecarga daquele nó é \textbf{retido}: o nível pode cair abaixo de zero e a barra continua vermelha (\texttt{meters.rs:105-108} define, \texttt{:715-723} retém, \texttt{:747-752} limpa). Faixas e master \textbf{retêm separadamente}: um master vermelho não implica faixa vermelha nem o contrário.
+Há dois limiares master: a tira master do mixer compartilha o $0.8$ das tiras de canal, enquanto a barra master da Sala de Controle muda de cor antes ($0.85$ vermelho de alerta, $0.70$ âmbar de aviso), de propósito.
 
-\textbf{Quando limpa}: (1) ao clicar na barra de nível master (o \texttt{meter-over-clear} da interface); (2) \textbf{ao parar o transporte} — cada atualização verifica se há reprodução e limpa quando não há (\texttt{host.rs:11589-11593}). A limpeza também reinicia as retenções de integrado e de pico real da Sala de Controle, então a próxima reprodução volta a reter a partir daquele instante.
+A \textbf{detecção de clipping} é «pico acima de $0$ dBFS», avaliada por quadro; quando ocorre, o estado de sobrecarga daquele nó é \textbf{retido}: o nível pode cair abaixo de zero e a barra continua vermelha (\texttt{meters.rs} \texttt{MeterFrame::over} define, \texttt{over\_latched} retém, \texttt{clear\_over\_latches} limpa). Faixas e master \textbf{retêm separadamente}: um master vermelho não implica faixa vermelha nem o contrário.
+
+\textbf{Quando limpa}: (1) ao clicar na barra de nível master (o \texttt{meter-over-clear} da interface); (2) \textbf{ao parar o transporte} — cada atualização verifica se há reprodução e limpa quando não há (\texttt{host.rs} \texttt{pump\_meters}). A limpeza também reinicia as retenções de integrado e de pico real da Sala de Controle, então a próxima reprodução volta a reter a partir daquele instante.
 
 \subsection{Mudo e solo do barramento principal}
 
 A tira de canal master também tem botões de mudo (\texttt{dock-master-mute}) e solo (\texttt{dock-master-solo}), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Mudo do barramento principal}: ao silenciar, o ganho master vai para \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — ele silencia apenas a monitoração ao vivo: silêncio nos monitores, mas os medidores continuam mostrando o sinal real; a exportação desvia automaticamente o mudo master (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), então o arquivo exportado não é afetado.
-\item \textbf{Solo do barramento principal}: o botão troca de estado, mas pela regra do Logic Pro o master fica \textbf{fora da varredura \texttt{any\_solo} do projeto} (\texttt{host.rs:4221-4226}: as chamadas devem usar \texttt{any\_solo\_excluding\_master}). Por isso o solo master \textbf{não} silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».
+\item \textbf{Mudo do barramento principal}: ao silenciar, o ganho master vai para \texttt{0.0} (\texttt{snapshot.rs} \texttt{from\_parts}) — ele silencia apenas a monitoração ao vivo: silêncio nos monitores, mas os medidores continuam mostrando o sinal real; a exportação desvia automaticamente o mudo master (\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}), então o arquivo exportado não é afetado.
+\item \textbf{Solo do barramento principal}: o botão troca de estado, mas pela regra do Logic Pro o master fica \textbf{fora da varredura \texttt{any\_solo} do projeto} (\texttt{host.rs}: as chamadas devem usar \texttt{any\_solo\_excluding\_master}). Por isso o solo master \textbf{não} silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».
 \item Regra prática: mudo master = monitoração em zero (sem efeito na exportação); solo master = muda a luz, não quem soa.
 \end{itemize}
 
 
-\subsection{Ordem prática de mixagem}
+\section{Ordem prática de mixagem}
 Comece pelo equilíbrio aproximado, corrija conflitos de frequência com EQ, envie os efeitos espaciais para um bus compartilhado e termine conferindo a loudness na Sala de Controle.
 
 \begin{enumerate}
@@ -239,48 +242,46 @@ Comece pelo equilíbrio aproximado, corrija conflitos de frequência com EQ, env
   \item Por último, leia a loudness EBU R128 da Sala de Controle (INTEGRATED / TRUE PEAK) e finalize com o fader master. Se o indicador de clipping continuar aceso, abaixe o fader e confira de novo.
 \end{enumerate}
 
-\subsection{Resumo dos parâmetros dos dispositivos}
-Os intervalos são faixas de clamp, não de rejeição. Valores fora do intervalo são levados ao extremo pelo mecanismo; somente \texttt{volume\_db} e \texttt{pan} são recusados em \texttt{Op::SetParam}.
+\section{Resumo dos parâmetros dos dispositivos}
+A tabela abaixo lista apenas os parâmetros ajustados com mais frequência durante a mixagem; não é o registro completo de dispositivos. O registro completo é a tabela do contrato de parâmetros de efeitos no capítulo 3 (Tabela~\ref{tab:ch03-effect-params}). Os nomes dos parâmetros são os nomes canônicos reconhecidos pelo mecanismo e pelas pistas de automação (insensíveis a maiúsculas e minúsculas); os valores seguem \texttt{crates/yeban-mcp/src/effect\_params.rs}. Os intervalos são faixas de clamp, não de rejeição. Valores fora do intervalo são levados ao extremo pelo mecanismo. A exceção são o fader (\texttt{volume\_db}), o pan (\texttt{pan}) e o ganho de send (\texttt{SendGain}): o caminho de edição recusa valores fora do intervalo, o fader e o ganho de send com \texttt{GainOutOfRange}, o pan com \texttt{PanOutOfRange}.
 
-{\small
-\begin{longtable}{@{}p{4.1cm}p{1.4cm}p{1.2cm}p{1.2cm}p{1.4cm}@{}}
-\caption{Resumo dos parâmetros dos dispositivos do capítulo 7 (segundo \texttt{effect\_params.rs})}\label{tab:ch07-effect-params-pt}\\
+\begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
+\caption{Resumo dos parâmetros dos dispositivos do capítulo 7 (segundo \texttt{effect\_params.rs})}
+\label{tab:ch07-effect-params}\\
 \toprule
-Parâmetro & Unidade & Mín. & Máx. & Padrão \\
+Dispositivo / estágio & Finalidade & Parâmetro (nome canônico) & Unidade & Intervalo & Padrão \\
 \midrule
 \endfirsthead
 \toprule
-Parâmetro & Unidade & Mín. & Máx. & Padrão \\
+Dispositivo / estágio & Finalidade & Parâmetro (nome canônico) & Unidade & Intervalo & Padrão \\
 \midrule
 \endhead
-\multicolumn{5}{l}{\textbf{Channel strip}} \\
-\texttt{input\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
-\texttt{output\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
-\texttt{hpf\_hz} & Hz & $0$ & $1000$ & $0$ \\
-\texttt{strip\_width} & --- & $0$ & $2$ & $1$ \\
-\multicolumn{5}{l}{\textbf{EQ}} \\
-\texttt{eq\_low\_gain} & dB & $-18$ & $18$ & $0$ \\
-\texttt{eq\_low\_freq} & Hz & $20$ & $1000$ & $200$ \\
-\texttt{eq\_mid\_gain} & dB & $-18$ & $18$ & $0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200$ & $8000$ & $1000$ \\
-\texttt{eq\_mid\_q} & Q & $0.3$ & $6.0$ & $0.9$ \\
-\texttt{eq\_high\_gain} & dB & $-18$ & $18$ & $0$ \\
-\texttt{eq\_high\_freq} & Hz & $1000$ & $16000$ & $4000$ \\
-\multicolumn{5}{l}{\textbf{Dinâmica (compressor)}} \\
-\texttt{threshold\_db} & dBFS & $-120$ & $24$ & $-12$ \\
-\texttt{ratio} & :1 & $1$ & $1000$ & $4$ \\
-\texttt{attack\_s} & s & $0.0001$ & $10$ & $0.01$ \\
-\texttt{release\_s} & s & $0.0001$ & $10$ & $0.1$ \\
-\texttt{makeup\_db} & dB & $-24$ & $24$ & $0$ \\
-\multicolumn{5}{l}{\textbf{Reverb (Freeverb)}} \\
-\texttt{reverb\_wet} & --- & $0$ & $1$ & $0.25$ \\
-\texttt{reverb\_size} & --- & $0$ & $1$ & $0.45$ \\
-\texttt{reverb\_decay\_s} & s & $0$ & $10$ & $0$ \\
-\texttt{reverb\_damp} & --- & $0$ & $1$ & $0.35$ \\
-\texttt{reverb\_predelay} & s & $0$ & $0.1$ & $0.012$ \\
+\multicolumn{6}{l}{\textbf{Channel strip}} \\
+Channel strip & Ganho de entrada (trim, primeiro estágio; editável na GUI) & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Channel strip & Ganho de saída (último estágio, não o fader) & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Channel strip & Frequência de corte do passa-altas (0 = bypass; 1–19 Hz são levados a 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
+Channel strip & Largura estéreo & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+\multicolumn{6}{l}{\textbf{EQ}} \\
+EQ & Ganho de graves & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganho de médios & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganho de agudos & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Dinâmica (compressor)}} \\
+Dinâmica (compressor) & Limiar & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
+Dinâmica (compressor) & Razão & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+Dinâmica (compressor) & Ataque & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
+Dinâmica (compressor) & Liberação & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
+Dinâmica (compressor) & Ganho de compensação & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Reverb (Freeverb)}} \\
+Reverb (Freeverb) & Nível wet & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+Reverb (Freeverb) & Tamanho & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+Reverb (Freeverb) & Tempo de decaimento T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = pelo tamanho) \\
+Reverb (Freeverb) & Amortecimento de agudos & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+Reverb (Freeverb) & Pré-atraso & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
-}
+
+Faixas de frequência do EQ: graves 20…1000 Hz (padrão 200), médios 200…8000 Hz (padrão 1000), agudos 1000…16000 Hz (padrão 4000); Q dos médios 0,3…6,0 (padrão 0,9). O nome canônico do nível wet da reverb é \texttt{reverb\_wet}, e não \texttt{reverb\_mix}; o do limiar do compressor é \texttt{threshold\_db}, e não \texttt{compressor\_threshold}. Use os nomes canônicos na automação e no MCP.
+
 \section{Biblioteca nativa de presets}
 
 «Arquivo $\rightarrow$ Biblioteca nativa de presets...» abre um painel de presets independente. O
@@ -296,7 +297,7 @@ o painel e os seis presets de fábrica voltarão a ser audíveis e aplicáveis.
 Um preset salvo vai para a biblioteca de presets do usuário, não para o contêiner do projeto;
 abra outro projeto e a mesma biblioteca de usuário continuará lá. Esta versão não tem favoritos.
 
-O host projeta as linhas de \texttt{list\_presets\_json("all", None)}; a interface só desenha e não varre o disco nem interpreta nomes de arquivo. O «Aplicar» de cada linha envia o \texttt{id}; usa o mesmo \texttt{build\_apply\_ops} da ferramenta MCP \texttt{yeban\_apply\_preset} e confirma via \texttt{commit\_ops}, portanto é \textbf{desfazível}. O sucesso diz «aplicado `<X>' a track-...»; se algo foi ignorado, acrescenta «sends ignorados: a, b» e «macros ignorados: N» (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{Ignorar não é falhar} — a faixa não tinha send ou macro correspondente, e o resto foi aplicado. Se a biblioteca de samples faltar, a lista é trocada por um aviso estruturado de «biblioteca de samples ausente» com download em um clique; o painel abre mesmo assim, sem fingir linhas. O id de acessibilidade do painel é \texttt{preset-library-dialog}.
+O host projeta as linhas de \texttt{list\_presets\_json("all", None)}; a interface só desenha e não varre o disco nem interpreta nomes de arquivo. O «Aplicar» de cada linha envia o \texttt{id}; usa o mesmo \texttt{build\_apply\_ops} da ferramenta MCP \texttt{yeban\_apply\_preset} e confirma via \texttt{commit\_ops}, portanto é \textbf{desfazível}. O sucesso diz «aplicado `<X>' a track-...»; se algo foi ignorado, acrescenta «sends ignorados: a, b» e «macros ignorados: N» (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{Ignorar não é falhar} — a faixa não tinha send ou macro correspondente, e o resto foi aplicado. Se a biblioteca de samples faltar, a lista é trocada por um aviso estruturado de «biblioteca de samples ausente» com download em um clique; o painel abre mesmo assim, sem fingir linhas. O id de acessibilidade do painel é \texttt{preset-library-dialog}.
 
 
 \section{Divisão de trabalho com o manual de mixagem}

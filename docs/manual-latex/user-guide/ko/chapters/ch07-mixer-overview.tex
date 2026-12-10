@@ -195,8 +195,11 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
 
 \begin{itemize}[leftmargin=1.5em]
 \item 채널 스트립: 이번 프레임 또는 유지 중인 과부하 $\to$ 경고 빨강. 아니면 바가 $0.8$ 초과 $\to$ 주의 앰버. 나머지 $\to$ 정상(\texttt{lower\_dock.slint}).
-\item 마스터 바: 과부하 $\to$ 경고 빨강. 아니면 $0.85$ 초과 $\to$ 경고 빨강, $0.70$ 초과 $\to$ 주의 앰버, 나머지 $\to$ 정상(\texttt{control\_room.slint}). 마스터가 스트립보다 먼저 색이 바뀌는 것은 의도된 비대칭입니다. (아키텍처 앵커 ARCH-METER-001, \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 10.7절 참조.)
+\item 믹서 마스터 스트립: 채널 스트립과 같은 $0.8$ 임계값(\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}). 과부하 $\to$ 경고 빨강. 아니면 $0.8$ 초과 $\to$ 주의 앰버. 나머지 $\to$ 정상.
+\item Control Room 마스터 바: 과부하 $\to$ 경고 빨강. 아니면 $0.85$ 초과 $\to$ 경고 빨강, $0.70$ 초과 $\to$ 주의 앰버, 나머지 $\to$ 정상(\texttt{control\_room.slint}). 마스터가 스트립보다 먼저 색이 바뀌는 것은 의도된 비대칭입니다. (아키텍처 앵커 ARCH-METER-001, \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 10.7절 참조.)
 \end{itemize}
+
+마스터 임계값은 두 가지입니다. 하단 독의 믹서 마스터 스트립은 채널 스트립과 같은 $0.8$을 쓰고, Control Room 마스터 바는 더 일찍 색이 바뀝니다($0.85$ 경고 빨강, $0.70$ 주의 앰버). 의도된 비대칭입니다.
 
 \textbf{클리핑 판정}은 「피크가 $0$ dBFS 초과」이며 프레임마다 계산합니다. 발생하면 그 노드의 과부하 상태가 \textbf{유지}되어 레벨이 0 아래로 내려가도 바는 빨간색으로 남습니다(정의 \texttt{meters.rs}, 유지·해제는 \texttt{meters.rs}의 래치 심볼 참조). 트랙과 마스터는 \textbf{각각 독립적으로 유지}되므로 마스터가 빨강이라고 트랙도 빨강인 것은 아니고 그 반대도 마찬가지입니다.
 
@@ -213,7 +216,7 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
 \end{itemize}
 
 
-\subsection{실용적인 믹싱 순서}
+\section{실용적인 믹싱 순서}
 대략적인 밸런스를 먼저 잡고, 주파수 충돌은 EQ로 정리한 뒤, 공간 계열은 공유 버스로 보내고, 마지막에 Control Room의 라우드니스로 확인합니다.
 
 \begin{enumerate}
@@ -223,48 +226,46 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
   \item 마지막에 Control Room의 EBU R128 라우드니스(INTEGRATED / TRUE PEAK)를 보고 마스터 fader로 마무리합니다. 클리핑 표시가 남으면 fader를 내리고 다시 확인합니다.
 \end{enumerate}
 
-\subsection{장치 매개변수 요약}
-범위는 클램프 구간이지 거부 구간이 아닙니다. 범위를 벗어난 값은 엔진이 끝점으로 클램프하며, \texttt{volume\_db}와 \texttt{pan}만 \texttt{Op::SetParam}에서 거부됩니다.
+\section{장치 매개변수 요약}
+아래 표는 믹싱할 때 가장 자주 조정하는 매개변수만 나열한 것이며, 전체 장치 등록부가 아닙니다. 전체 등록부는 제3장의 효과 매개변수 계약표입니다(표~\ref{tab:ch03-effect-params}). 매개변수 이름은 엔진과 자동화 레인이 인식하는 표준 이름이며(대소문자 구분 없음), 값은 \texttt{crates/yeban-mcp/src/effect\_params.rs}를 따릅니다. 범위는 클램프 구간이지 거부 구간이 아닙니다. 범위를 벗어난 값은 엔진이 끝점으로 클램프합니다. 다만 \texttt{volume\_db}(페이더), \texttt{pan}, 전송 게인(\texttt{SendGain})은 예외로, 편집 경로는 범위를 벗어난 값을 거부합니다. 페이더와 전송 게인은 \texttt{GainOutOfRange}, 팬은 \texttt{PanOutOfRange}입니다.
 
-{\small
-\begin{longtable}{@{}p{4.1cm}p{1.4cm}p{1.2cm}p{1.2cm}p{1.4cm}@{}}
-\caption{제7장 장치 매개변수 요약(\texttt{effect\_params.rs} 기준)}\label{tab:ch07-effect-params-ko}\\
+\begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
+\caption{제7장 장치 매개변수 요약(\texttt{effect\_params.rs} 기준)}
+\label{tab:ch07-effect-params}\\
 \toprule
-매개변수 & 단위 & 최솟값 & 최댓값 & 기본값 \\
+장치 / 단계 & 용도 & 매개변수(표준 이름) & 단위 & 범위 & 기본값 \\
 \midrule
 \endfirsthead
 \toprule
-매개변수 & 단위 & 최솟값 & 최댓값 & 기본값 \\
+장치 / 단계 & 용도 & 매개변수(표준 이름) & 단위 & 범위 & 기본값 \\
 \midrule
 \endhead
-\multicolumn{5}{l}{\textbf{채널 스트립}} \\
-\texttt{input\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
-\texttt{output\_gain\_db} & dB & $-60$ & $24$ & $0$ \\
-\texttt{hpf\_hz} & Hz & $0$ & $1000$ & $0$ \\
-\texttt{strip\_width} & --- & $0$ & $2$ & $1$ \\
-\multicolumn{5}{l}{\textbf{EQ}} \\
-\texttt{eq\_low\_gain} & dB & $-18$ & $18$ & $0$ \\
-\texttt{eq\_low\_freq} & Hz & $20$ & $1000$ & $200$ \\
-\texttt{eq\_mid\_gain} & dB & $-18$ & $18$ & $0$ \\
-\texttt{eq\_mid\_freq} & Hz & $200$ & $8000$ & $1000$ \\
-\texttt{eq\_mid\_q} & Q & $0.3$ & $6.0$ & $0.9$ \\
-\texttt{eq\_high\_gain} & dB & $-18$ & $18$ & $0$ \\
-\texttt{eq\_high\_freq} & Hz & $1000$ & $16000$ & $4000$ \\
-\multicolumn{5}{l}{\textbf{다이내믹(컴프레서)}} \\
-\texttt{threshold\_db} & dBFS & $-120$ & $24$ & $-12$ \\
-\texttt{ratio} & :1 & $1$ & $1000$ & $4$ \\
-\texttt{attack\_s} & s & $0.0001$ & $10$ & $0.01$ \\
-\texttt{release\_s} & s & $0.0001$ & $10$ & $0.1$ \\
-\texttt{makeup\_db} & dB & $-24$ & $24$ & $0$ \\
-\multicolumn{5}{l}{\textbf{리버브(Freeverb)}} \\
-\texttt{reverb\_wet} & --- & $0$ & $1$ & $0.25$ \\
-\texttt{reverb\_size} & --- & $0$ & $1$ & $0.45$ \\
-\texttt{reverb\_decay\_s} & s & $0$ & $10$ & $0$ \\
-\texttt{reverb\_damp} & --- & $0$ & $1$ & $0.35$ \\
-\texttt{reverb\_predelay} & s & $0$ & $0.1$ & $0.012$ \\
+\multicolumn{6}{l}{\textbf{채널 스트립}} \\
+채널 스트립 & 입력 게인(trim, 첫 단; GUI에서 편집 가능) & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+채널 스트립 & 출력 게인(마지막 단, 페이더가 아님) & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+채널 스트립 & 하이패스 차단 주파수(0 = 바이패스; 1–19 Hz는 20 Hz로 클램프) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = 바이패스) \\
+채널 스트립 & 스테레오 폭 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+\multicolumn{6}{l}{\textbf{EQ}} \\
+EQ & 저역 게인 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 중역 게인 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 고역 게인 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+\multicolumn{6}{l}{\textbf{다이내믹(컴프레서)}} \\
+다이내믹(컴프레서) & 임계값 & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
+다이내믹(컴프레서) & 비율 & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+다이내믹(컴프레서) & 어택 & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
+다이내믹(컴프레서) & 릴리스 & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
+다이내믹(컴프레서) & 메이크업 게인 & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
+\multicolumn{6}{l}{\textbf{리버브(Freeverb)}} \\
+리버브(Freeverb) & 웻 레벨 & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+리버브(Freeverb) & 크기 & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+리버브(Freeverb) & 디케이 시간 T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = 크기에 따름) \\
+리버브(Freeverb) & 고역 감쇠 & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+리버브(Freeverb) & 프리딜레이 & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
-}
+
+EQ 주파수 범위: 저역 20…1000 Hz(기본값 200), 중역 200…8000 Hz(기본값 1000), 고역 1000…16000 Hz(기본값 4000); 중역 Q는 0.3…6.0(기본값 0.9)입니다. 리버브 웻 레벨의 표준 이름은 \texttt{reverb\_wet}이며, \texttt{reverb\_mix}가 아닙니다. 컴프레서 임계값의 표준 이름은 \texttt{threshold\_db}이며, \texttt{compressor\_threshold}가 아닙니다. 자동화나 MCP에서는 표준 이름을 사용하십시오.
+
 \section{네이티브 프리셋 라이브러리}
 
 「파일 → 네이티브 프리셋 라이브러리...」를 열면 독립된 프리셋 패널이 열립니다. 패널에서는 네 가지를

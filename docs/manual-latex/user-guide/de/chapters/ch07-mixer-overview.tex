@@ -20,9 +20,9 @@ man Master-Abhöre und Lautheit beobachtet. Einzelne Effektparameter gehören ni
 
 \subsection{Das Mischpult öffnen}
 
-Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen (goldener Rahmen bei Auswahl), den Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Farbmarker der Spur, das Automations-Badge (\texttt{READ} / \texttt{AUTO}, leer ohne Automationsspur), Stumm M, Solo S, das Pegelmeter (Spitze und RMS mit dBFS-Anzeige aus den Live-Pegeln der Engine), den Fader (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die dB-Anzeigetafel, den SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader steht nicht oben: er liegt unter dem Pegelmeter, der SFZ-Pfad und die Oktav-Übersteuerung darunter. Konsolen-Tab 2 — der Mixer-Tab im unteren Dock — zeigt dieselben Kanalzüge und liest denselben Projektzustand.
+Drücken Sie X, oder schalten Sie die untere Konsole auf ihren Mixer-Tab (F8 ist ebenfalls eine Direkttaste). Jede Spur hat einen Kanalzug. Von oben nach unten enthält er: den Spurnamen mit seinem Farbmarker (der ausgewählte Kanalzug nimmt den Accent-Rahmen), die Eingangsverstärkung-(Trim-)Zeile (nur bei maximierter Konsole), die Insert-Slots, die EQ-Kurvenvorschau (nur maximiert), die Aux-Sends, Stumm M / Solo S / Aufnahme R mit dem Panorama-Wert (\texttt{PAN C} / \texttt{PAN L50}, seitlich ziehen oder doppelklicken zum Zentrieren), den Fader neben dem Pegelmeter (88 Pixel hoch, vertikal ziehen, Doppelklick für 0 dB), die zentrierte dB-Anzeigetafel und die Ausgangs-Bus-Zeile (nur maximiert; zeigt „→ Busname“ oder „→ Master Bus“). Die vollständige Gerätekette wird im Geräterack unten (D) bearbeitet. Alle Spuren summieren sich schließlich im Master-Bus. Der Fader sitzt neben dem Pegelmeter, nicht darunter. Das Mischpult ist kein Sampler: Der SFZ-Sampler-Pfad (Textfeld plus SET / CLR) und die Oktav-Übersteuerung (auto / $-2$ / $-1$ / 0 / $+1$ / $+2$) gehören nicht in den Kanalzug; sie leben im Geräterack und im Inspektor. Der Mixer-Tab — und der Stacked-Tab — im unteren Dock zeigen diese Kanalzüge und lesen denselben Projektzustand.
 
-Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \texttt{input\_gain\_db}): Bei maximierter Konsole dient das \texttt{IN:}-Zahlenfeld im Kanalzug zum Lesen und Schreiben. Es ist die erste Stufe nach dem Fader und vor der Insertkette und multipliziert das Signal mit $10^{dB/20}$, bevor die Inserts folgen; der Bereich ist $-60\ldots{}+24$ dB (Standard 0 dB). Werte außerhalb werden mit Warnung begrenzt, ungültiger Text (leer / keine Zahl / \texttt{NaN}) wird laut abgelehnt und ändert das Projekt nicht. Schreiben läuft über \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: eine Änderung, rückgängig. Trim und Fader ($-60\ldots{}+6$ dB) sind verschiedene Bereiche; \texttt{---} bedeutet, dass diese Spur keine Trim-Stufe hat, nicht 0 dB.
+Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \texttt{input\_gain\_db}): Bei maximierter Konsole erscheint im Kanalzug die Trim-Zeile; ihr Textfeld dient zum Lesen und Schreiben (Barrierefreiheits-ID \texttt{track-N-trim}) und trägt keine sichtbare Beschriftung. Es ist die erste Stufe nach dem Fader und vor der Insertkette und multipliziert das Signal mit $10^{dB/20}$, bevor die Inserts folgen; der Bereich ist $-60\ldots{}+24$ dB (Standard 0 dB). Werte außerhalb werden mit Warnung begrenzt, ungültiger Text (leer / keine Zahl / \texttt{NaN}) wird laut abgelehnt und ändert das Projekt nicht. Schreiben läuft über \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam}: eine Änderung, rückgängig. Trim und Fader ($-60\ldots{}+6$ dB) sind verschiedene Bereiche; \texttt{---} bedeutet, dass diese Spur keine Trim-Stufe hat, nicht 0 dB.
 
 
 Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master-Fader in einem Schritt
@@ -160,17 +160,17 @@ zur Gruppenbearbeitung. Sends lassen sich über die Oberfläche erstellen und en
 und ihr Gain anpassen; wenn die Bedingungen für das Erstellen nicht erfüllt sind, nennt
 die Oberfläche den Grund, statt still zu scheitern.
 
-Der Aux-Bus ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer MIDI- oder Audiospur zu einer Aux-Bus-Spur gehen (\texttt{bridge.rs:2804-2806}), und der Ausgang einer Aux-Bus-Spur darf nur am Master-Bus landen (\texttt{bridge.rs:2808-2810}, sonst \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). \textbf{Bus-zu-Bus-Sends gibt es daher nicht} — um einen Aux-Bus in einen anderen zu speisen, führen Sie über einen Insert-Effekt oder eine weitere Spur. Genau dieser Begründungstext erscheint in der Oberfläche, wenn sie ablehnt.
+Der Aux-Bus ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer MIDI- oder Audiospur zu einer Aux-Bus-Spur gehen (\texttt{bridge.rs} \texttt{route\_connect\_ops}), und der Ausgang einer Aux-Bus-Spur darf nur am Master-Bus landen (\texttt{bridge.rs} \texttt{route\_connect\_ops}, sonst \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). \textbf{Bus-zu-Bus-Sends gibt es daher nicht} — um einen Aux-Bus in einen anderen zu speisen, führen Sie über einen Insert-Effekt oder eine weitere Spur. Genau dieser Begründungstext erscheint in der Oberfläche, wenn sie ablehnt.
 
-Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain.
+Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain.
 
-Für einen Send in einem Schritt braucht es keine vorab angelegte Aux-Bus-Spur: Ein Klick auf „Neuer Send“ genügt — der Host legt zuerst die Aux-Return-Spur an und verdrahtet diesen Send im selben Op-Stapel (ein Klick, ein Undo-Schritt, nicht zwei Schritte „Spur anlegen, dann verbinden“); existiert bereits ein Aux-Bus, genügt die Auswahl des Ziels im Selektor (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} ruft \texttt{send\_create\_ops\_for}).
+Für einen Send in einem Schritt braucht es keine vorab angelegte Aux-Bus-Spur: Ein Klick auf „Neuer Send“ genügt — der Host legt zuerst die Aux-Return-Spur an und verdrahtet diesen Send im selben Op-Stapel (ein Klick, ein Undo-Schritt, nicht zwei Schritte „Spur anlegen, dann verbinden“); existiert bereits ein Aux-Bus, genügt die Auswahl des Ziels im Selektor (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} ruft \texttt{send\_create\_ops\_for}).
 
 Send- und Busverbindungen lassen sich auch im Routing-Graphen bearbeiten: der Graph im Send-Bereich des unteren Docks (\texttt{routing\_graph.slint}, Rückrufe über \texttt{host::wire\_routing\_graph}) zeichnet die Verbindungen jeder Spur zu Aux-Bussen und zum Master-Bus; man kann sie ansehen, trennen und umverdrahten, und auch diese Änderungen laufen über Undo.
 
 \screenshot{ch07-sends}{Der Send- und Track-Routing-Bereich im Register „Geräte“ des unteren Docks mit Zielbussen, Gain und Einträgen zum Erstellen/Entfernen}
 
-Eine Aux-Bus-Spur muss nicht zuerst angelegt werden: Gibt es im Projekt noch gar keine Aux-Bus-Spur, ändert sich die Schaltfläche zu „Neuer Send (Aux-Return automatisch)“ (\texttt{lower\_dock.slint:1339}). Ein Klick legt zuerst die Aux-Bus-Spur und dann den Send an, im selben Vorgangsstapel (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}); auch das Rückgängigmachen ist ein einziger Schritt.
+Eine Aux-Bus-Spur muss nicht zuerst angelegt werden: Gibt es im Projekt noch gar keine Aux-Bus-Spur, ändert sich die Schaltfläche zu „Neuer Send (Aux-Return automatisch)“ (\texttt{lower\_dock.slint} \texttt{send-create-button}). Ein Klick legt zuerst die Aux-Bus-Spur und dann den Send an, im selben Vorgangsstapel (\texttt{bridge.rs} \texttt{send\_create\_ops\_for}, \texttt{host.rs}); auch das Rückgängigmachen ist ein einziger Schritt.
 
 Das untere Dock hat außerdem einen Reiter „Routing-Graph“, der das gesamte Routing als Knoten und Kanten zeigt (\texttt{routing\_graph.slint}): eine Kante trennen, eine Kante auf ein neues Ziel umlegen (ein Klick auf das Ziel übermittelt sofort) oder für die angezeigte Spur eine neue Verbindung anlegen (Ausgang oder Send). Eine unzulässige Verbindung weist das Modell beim Übermitteln ab und nennt den Grund in der Statuszeile; Sidechain-Kanten lassen sich hier nicht umlegen.
 
@@ -212,21 +212,24 @@ Die drei Messwerte tragen Einheiten: INTEGRATED und SHORT-TERM in LUFS, TRUE PEA
 Jeder Kanalzug und der Master haben einen Pegelbalken, dessen Höhe \textbf{die Spitze des jeweiligen Frames als Bruchteil $0$--$1$} ist: Selbst eine Übersteuerung klemmt den Balken nur bei $1.0$ fest, statt ihn zu sprengen. Es gibt drei Farbstufen (mit unterschiedlichen Schwellen):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Kanalzüge: Übersteuerung in diesem Frame oder gespeichert $\to$ Alarmrot; sonst Balken über $0.8$ $\to$ Warnocker; sonst normal (\texttt{lower\_dock.slint:2849/:2852}).
-\item Master-Balken: Übersteuerung $\to$ Alarmrot; sonst über $0.85$ $\to$ Alarmrot, über $0.70$ $\to$ Warnocker, sonst normal (\texttt{control\_room.slint:378}) — der Master färbt sich bewusst früher als die Kanalzüge. (Architektur-Anker ARCH-METER-001, siehe \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} Abschnitt 10.7.)
+\item Kanalzüge: Übersteuerung in diesem Frame oder gespeichert $\to$ Alarmrot; sonst Balken über $0.8$ $\to$ Warnocker; sonst normal (\texttt{lower\_dock.slint} \texttt{track-meter-levels}).
+\item Mixer-Masterzug: derselbe $0.8$-Schwellenwert wie die Kanalzüge (\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}); Übersteuerung $\to$ Alarmrot; sonst Balken über $0.8$ $\to$ Warnocker; sonst normal.
+\item Kontrollraum-Masterbalken: Übersteuerung $\to$ Alarmrot; sonst über $0.85$ $\to$ Alarmrot, über $0.70$ $\to$ Warnocker, sonst normal (\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}) — der Master färbt sich bewusst früher als die Kanalzüge. (Architektur-Anker ARCH-METER-001, siehe \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} Abschnitt 10.7.)
 \end{itemize}
 
-\textbf{Übersteuerung} heißt „Spitze über $0$ dBFS'', pro Frame geprüft; sobald sie auftritt, wird der Übersteuerungszustand dieses Knotens \textbf{gespeichert}: Der Pegel darf wieder unter null fallen, der Balken bleibt rot (\texttt{meters.rs:105-108} Definition, \texttt{:715-723} Speicherung, \texttt{:747-752} Löschung). Spuren und Master \textbf{speichern getrennt} — ein roter Master bedeutet keine rote Spur und umgekehrt.
+Es gibt zwei Master-Schwellen: Der Mixer-Masterzug teilt sich den $0.8$-Wert mit den Kanalzügen, während der Kontrollraum-Master früher umfärbt ($0.85$ Alarmrot, $0.70$ Warnocker) — bewusst asymmetrisch.
 
-\textbf{Wann gelöscht wird}: (1) Klick auf den Master-Pegelbalken (das UI-\texttt{meter-over-clear}); (2) \textbf{Stoppen des Transports} — jede Aktualisierung prüft, ob die Wiedergabe läuft, und löscht sonst (\texttt{host.rs:11589-11593}). Das Löschen setzt auch die Integrated- und True-Peak-Haltewerte des Kontrollraums zurück; die nächste Wiedergabe speichert ab diesem Moment neu.
+\textbf{Übersteuerung} heißt „Spitze über $0$ dBFS'', pro Frame geprüft; sobald sie auftritt, wird der Übersteuerungszustand dieses Knotens \textbf{gespeichert}: Der Pegel darf wieder unter null fallen, der Balken bleibt rot (\texttt{meters.rs} \texttt{MeterFrame::over} Definition, \texttt{over\_latched} Speicherung, \texttt{clear\_over\_latches} Löschung). Spuren und Master \textbf{speichern getrennt} — ein roter Master bedeutet keine rote Spur und umgekehrt.
+
+\textbf{Wann gelöscht wird}: (1) Klick auf den Master-Pegelbalken (das UI-\texttt{meter-over-clear}); (2) \textbf{Stoppen des Transports} — jede Aktualisierung prüft, ob die Wiedergabe läuft, und löscht sonst (\texttt{host.rs} \texttt{pump\_meters}). Das Löschen setzt auch die Integrated- und True-Peak-Haltewerte des Kontrollraums zurück; die nächste Wiedergabe speichert ab diesem Moment neu.
 
 \subsection{Stummschaltung und Solo des Master-Busses}
 
 Auch der Master-Kanalzug hat Stumm- (\texttt{dock-master-mute}) und Solo-Schalter (\texttt{dock-master-solo}), aber die beiden verhalten sich unsymmetrisch — das gehört ausdrücklich hierher:
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Master-Stummschaltung}: Stumm schaltet den Master-Gain auf \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — nur die Live-Abhöre wird stumm: Stille im Ohr, aber die Pegel zeigen weiterhin das echte Signal; der Export umgeht die Master-Stummschaltung automatisch (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), die exportierte Datei bleibt unberührt.
-\item \textbf{Master-Solo}: der Schalter schaltet um, aber nach der Logic-Pro-Regel ist der Master \textbf{vom projektweiten \texttt{any\_solo}-Scan ausgenommen} (\texttt{host.rs:4221-4226}: Aufrufer müssen \texttt{any\_solo\_excluding\_master} verwenden). Master-Solo macht die anderen Spuren daher \textbf{nicht} stumm und darf die Warnung „andere Spuren sind solo`` nicht auslösen.
+\item \textbf{Master-Stummschaltung}: Stumm schaltet den Master-Gain auf \texttt{0.0} (\texttt{snapshot.rs} \texttt{from\_parts}) — nur die Live-Abhöre wird stumm: Stille im Ohr, aber die Pegel zeigen weiterhin das echte Signal; der Export umgeht die Master-Stummschaltung automatisch (\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}), die exportierte Datei bleibt unberührt.
+\item \textbf{Master-Solo}: der Schalter schaltet um, aber nach der Logic-Pro-Regel ist der Master \textbf{vom projektweiten \texttt{any\_solo}-Scan ausgenommen} (\texttt{host.rs}: Aufrufer müssen \texttt{any\_solo\_excluding\_master} verwenden). Master-Solo macht die anderen Spuren daher \textbf{nicht} stumm und darf die Warnung „andere Spuren sind solo`` nicht auslösen.
 \item Merksatz: Master-Stumm = Abhöre auf null (ohne Wirkung auf den Export); Master-Solo = nur die Lampe ändert sich, nicht wer zu hören ist.
 \end{itemize}
 
@@ -256,38 +259,48 @@ vollständige Geräteregistrierung. Die Namen sind die kanonischen Namen, die En
 und Automationsspuren verstehen (Groß-/Kleinschreibung ist irrelevant); Einheit,
 Bereich und Standardwert sind aus \texttt{crates/yeban-mcp/src/effect\_params.rs}
 übernommen. Werte außerhalb des Bereichs werden von der Engine auf den Endpunkt
-geklemmt, ohne Fehler zu melden. Nur \texttt{volume\_db} (Fader) und \texttt{pan}
-weist der Bearbeitungsweg mit \texttt{GainOutOfRange} beziehungsweise
-\texttt{PanOutOfRange} zurück.
+geklemmt, ohne Fehler zu melden. Nur \texttt{volume\_db} (Fader), \texttt{pan} und die Send-Verstärkung
+(\texttt{SendGain}) weist der Bearbeitungsweg zurück: Fader und
+Send-Verstärkung mit \texttt{GainOutOfRange}, Pan mit
+\texttt{PanOutOfRange}.
 
-\begin{table}[htbp]
-\centering
-\small
+\begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
 \caption{Häufige Geräteparameter und ihre Wertebereiche}
-\begin{tabular}{p{2.5cm}p{4.9cm}p{1.3cm}p{3.1cm}p{1.5cm}}
-\hline
-Gerät / Stufe & Parameter (normativ) & Einheit & Bereich & Standard \\
-\hline
-Kanalzug & \texttt{input\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
-Kanalzug & \texttt{output\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
-Kanalzug & \texttt{hpf\_hz} & Hz & 0 \dots{} 1000 & 0 \\
-Kanalzug & \texttt{strip\_width} & -- & 0 \dots{} 2 & 1 \\
-EQ & \texttt{eq\_low\_gain} & dB & -18 \dots{} +18 & 0 \\
-EQ & \texttt{eq\_mid\_gain} & dB & -18 \dots{} +18 & 0 \\
-EQ & \texttt{eq\_high\_gain} & dB & -18 \dots{} +18 & 0 \\
-Dynamik & \texttt{threshold\_db} & dBFS & -120 \dots{} +24 & -12 \\
-Dynamik & \texttt{ratio} & :1 & 1 \dots{} 1000 & 4 \\
-Dynamik & \texttt{attack\_s} & s & 0.0001 \dots{} 10 & 0.01 \\
-Dynamik & \texttt{release\_s} & s & 0.0001 \dots{} 10 & 0.1 \\
-Dynamik & \texttt{makeup\_db} & dB & -24 \dots{} +24 & 0 \\
-Hall & \texttt{reverb\_wet} & -- & 0 \dots{} 1 & 0.25 \\
-Hall & \texttt{reverb\_size} & -- & 0 \dots{} 1 & 0.45 \\
-Hall & \texttt{reverb\_decay\_s} & s & 0 \dots{} 10 & 0 \\
-Hall & \texttt{reverb\_damp} & -- & 0 \dots{} 1 & 0.35 \\
-Hall & \texttt{reverb\_predelay} & s & 0 \dots{} 0.1 & 0.012 \\
-\hline
-\end{tabular}
-\end{table}
+\label{tab:ch07-effect-params}\\
+\toprule
+Gerät / Stufe & Zweck & Parameter (normativ) & Einheit & Bereich & Standard \\
+\midrule
+\endfirsthead
+\toprule
+Gerät / Stufe & Zweck & Parameter (normativ) & Einheit & Bereich & Standard \\
+\midrule
+\endhead
+\multicolumn{6}{l}{\textbf{Kanalzug}} \\
+Kanalzug & Eingangsverstärkung (Trim, erste Stufe; in der GUI editierbar) & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Kanalzug & Ausgangsverstärkung (letzte Stufe, nicht der Fader) & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+Kanalzug & Hochpass-Eckfrequenz (0 = Bypass; 1--19 Hz werden auf 20 Hz geklemmt) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = Bypass) \\
+Kanalzug & Stereobreite & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+\multicolumn{6}{l}{\textbf{EQ}} \\
+EQ & Tieffrequenz-Gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Mittelfrequenz-Gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Hochfrequenz-Gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Dynamik}} \\
+Dynamik & Schwelle & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
+Dynamik & Verhältnis & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+Dynamik & Attack & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
+Dynamik & Release & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
+Dynamik & Make-up-Gain & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
+\multicolumn{6}{l}{\textbf{Hall}} \\
+Hall & Wet-Anteil & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+Hall & Größe & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+Hall & Abklingzeit T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = nach Größe) \\
+Hall & Hochfrequenz-Dämpfung & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+Hall & Pre-Delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+\bottomrule
+\end{longtable}
+
+EQ-Frequenzbereiche: tief 20…1000 Hz (Standard 200), mittel 200…8000 Hz (Standard 1000), hoch 1000…16000 Hz (Standard 4000); mittleres Q 0,3…6,0 (Standard 0,9).
+
 
 \texttt{reverb\_decay\_s = 0} bedeutet: T60 ist nicht gesetzt, die Abklinglänge
 folgt \texttt{reverb\_size}. Der normierte Name für die Hall-Feuchte ist
@@ -311,7 +324,7 @@ Ein gespeichertes Preset landet in der Benutzer-Preset-Bibliothek, nicht im Proj
 ein anderes Projekt öffnen und dieselbe Benutzerbibliothek ist weiterhin da. Diese Version hat
 keine Favoriten.
 
-Der Host projiziert Zeilen aus \texttt{list\_presets\_json("all", None)}; die Oberfläche zeichnet nur und scannt weder Platte noch Dateinamen. „Anwenden`` je Zeile schickt die \texttt{id} nach oben, nutzt dieselbe \texttt{build\_apply\_ops} wie das MCP-Tool \texttt{yeban\_apply\_preset} und committet über \texttt{commit\_ops} — also \textbf{rückgängig machbar}. Der Erfolg lautet „`<X>' auf track-... Angewendet``; wurde etwas übersprungen, folgt „übersprungene Sends: a, b`` und „übersprungene Makros: N`` (\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}). \textbf{Übersprungen ist kein Fehler} — die Spur hatte kein passendes Send bzw. Makro, der Rest wurde angewendet. Fehlt die Sample-Bibliothek, Die Liste wird durch einen strukturierten Hinweis „Sample-Bibliothek fehlt`` mit Ein-Klick-Download ersetzt; das Panel öffnet trotzdem, statt Zeilen vorzutäuschen. Die Barrierefreiheits-ID der Tafel lautet \texttt{preset-library-dialog}.
+Der Host projiziert Zeilen aus \texttt{list\_presets\_json("all", None)}; die Oberfläche zeichnet nur und scannt weder Platte noch Dateinamen. „Anwenden`` je Zeile schickt die \texttt{id} nach oben, nutzt dieselbe \texttt{build\_apply\_ops} wie das MCP-Tool \texttt{yeban\_apply\_preset} und committet über \texttt{commit\_ops} — also \textbf{rückgängig machbar}. Der Erfolg lautet „`<X>' auf track-... Angewendet``; wurde etwas übersprungen, folgt „übersprungene Sends: a, b`` und „übersprungene Makros: N`` (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{Übersprungen ist kein Fehler} — die Spur hatte kein passendes Send bzw. Makro, der Rest wurde angewendet. Fehlt die Sample-Bibliothek, Die Liste wird durch einen strukturierten Hinweis „Sample-Bibliothek fehlt`` mit Ein-Klick-Download ersetzt; das Panel öffnet trotzdem, statt Zeilen vorzutäuschen. Die Barrierefreiheits-ID der Tafel lautet \texttt{preset-library-dialog}.
 
 
 \section{Arbeitsteilung mit dem Misch-Handbuch}

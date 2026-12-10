@@ -14,9 +14,9 @@
 
 \subsection{ミキサーコンソールを開く}
 
-X を押すか、下部コンソールをミキサータブに切り替えます（F8 も直达キーです）。各トラックに1つのチャンネルストリップがあり、上から下へ次の順に並びます：トラック名（選択時は金の枠）、パン読み出し（\texttt{PAN C} / \texttt{PAN L50}、左右ドラッグまたはダブルクリックで中央へ）、トラック色標、オートメーション角標（\texttt{READ} / \texttt{AUTO}、レーンがなければ空）、ミュート M、ソロ S、レベルメーター（ピークと RMS の dBFS 読み出し、エンジンのリアルタイム电平から取得）、フェーダー（高さ 88 ピクセル、上下ドラッグ、ダブルクリックで 0 dB）、dB 読み出し板、SFZ サンプラーパス（テキスト入力と SET / CLR）、オクターブ上書き（自動／$-2$／$-1$／0／$+1$／$+2$）。完全なデバイスチェーンは下部のデバイスラック（D）で編集します。すべてのトラックは最終的にマスターバスへ合流します。フェーダーは最上部ではなく、レベルメーターの下にあり、SFZ パスとオクターブ上書きはさらにその下です。コンソールの Tab 2（下部ドックのミキサータブ）は同じチャンネルストリップを表示し、同じプロジェクト状態を読みます。
+X を押すか、下部コンソールをミキサータブに切り替えます（F8 も直达キーです）。各トラックに1つのチャンネルストリップがあり、上から下へ次の順に並びます：トラック名とトラック色標（選択時はアクセント枠）、入力ゲイン（trim）行（コンソール最大化時のみ）、インサートスロット、EQ カーブプレビュー（最大化時のみ）、AUX センド、ミュート M／ソロ S／録音 R とパン読み出し（\texttt{PAN C} / \texttt{PAN L50}、左右ドラッグまたはダブルクリックで中央へ）、レベルメーターの横のフェーダー（高さ 88 ピクセル、上下ドラッグ、ダブルクリックで 0 dB）、中央の dB 読み出し板、出力バス行（最大化時のみ、「→ バス名」または「→ Master Bus」を表示）。完全なデバイスチェーンは下部のデバイスラック（D）で編集します。すべてのトラックは最終的にマスターバスへ合流します。フェーダーはレベルメーターの横にあり、下ではありません。ミキサーはサンプラーではありません。SFZ サンプラーパス（テキスト入力と SET / CLR）とオクターブ上書き（自動／$-2$／$-1$／0／$+1$／$+2$）はチャンネルストリップにはありません。デバイスラックとインスペクターにあります。コンソールの Tab 2（下部ドックのミキサータブ）とスタック Tab は同じチャンネルストリップを表示し、同じプロジェクト状態を読みます。
 
-チャンネルストリップにはチェーン先頭に入力ゲイン（trim、\texttt{input\_gain\_db}）もあります。コンソールを最大化すると、ストリップの \texttt{IN:} 数値欄が読み書きの入口になります。これはフェーダーの後、挿入チェーンより前の最初の段で、信号に $10^{dB/20}$ を掛けてからインサートへ送ります。値域は $-60\ldots{}+24$ dB（既定 0 dB）です。範囲外は警告付きでクランプされ、不正なテキスト（空 / 数値でない / \texttt{NaN}）は大声で拒否されプロジェクトは変わりません。書き込みは \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} 経由で、一回のコミットで取り消せます。trim とフェーダー（$-60\ldots{}+6$ dB）は異なる域です。\texttt{---} はこのトラックに trim 段がないことを示し、0 dB ではありません。
+チャンネルストリップにはチェーン先頭に入力ゲイン（trim、\texttt{input\_gain\_db}）もあります。コンソールを最大化すると、ストリップに trim 行が現れ、そのテキスト欄が読み書きの入口になります（アクセシビリティ id \texttt{track-N-trim}）。テキスト欄に可視ラベルはありません。これはフェーダーの後、挿入チェーンより前の最初の段で、信号に $10^{dB/20}$ を掛けてからインサートへ送ります。値域は $-60\ldots{}+24$ dB（既定 0 dB）です。範囲外は警告付きでクランプされ、不正なテキスト（空 / 数値でない / \texttt{NaN}）は大声で拒否されプロジェクトは変わりません。書き込みは \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} 経由で、一回のコミットで取り消せます。trim とフェーダー（$-60\ldots{}+6$ dB）は異なる域です。\texttt{---} はこのトラックに trim 段がないことを示し、0 dB ではありません。
 
 
 「ミックス $\to$ マスターバスフェーダーを0 dBへ」はマスターフェーダーをワンステップでゼロにします。これはマスターバス専用のショートカットで、どのトラックのフェーダーにも触れません。左のインスペクター（I）は選択中のトラックについて同じチャンネルストリップの詳細を表示します。ミキサーと同じ状態なので、どちらで変更しても一致します。
@@ -135,17 +135,17 @@ X を押すか、下部コンソールをミキサータブに切り替えます
 
 センドは、ある経路の信号のコピーを別の経路へ送ります。AUX バストラック（「トラック $\to$ 新規 AUX バストラック」）はそのセンドを受け、合算やグループ処理に使います。センドは画面上で作成・削除でき、ゲインも調整できます。作成条件を満たさない場合、画面は黙って失敗するのではなく理由を表示します。
 
-AUX バスは\textbf{一段固定}です。センドは MIDI／オーディオトラックから AUX バストラックへしか送れず（\texttt{bridge.rs:2804-2806}）、AUX バストラックの出力はマスターバスにしか到達できません（\texttt{bridge.rs:2808-2810}、それ以外は \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}）。したがって\textbf{バスからバスへのセンドはできません}。ある AUX バスの結果を別の AUX バスへ送りたい場合は、インサートエフェクトを経由するか、トラックを追加してください。この理由文は、画面が拒否したときにそのまま表示される文言です。
+AUX バスは\textbf{一段固定}です。センドは MIDI／オーディオトラックから AUX バストラックへしか送れず（\texttt{bridge.rs} \texttt{route\_connect\_ops}）、AUX バストラックの出力はマスターバスにしか到達できません（\texttt{bridge.rs} \texttt{route\_connect\_ops}、それ以外は \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}）。したがって\textbf{バスからバスへのセンドはできません}。ある AUX バスの結果を別の AUX バスへ送りたい場合は、インサートエフェクトを経由するか、トラックを追加してください。この理由文は、画面が拒否したときにそのまま表示される文言です。
 
-センドゲインの範囲は \textbf{$-$60 \ldots{} +12 dB} です（\texttt{automation.rs:61-64} の \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。トラック音量と同じ固有の範囲（どちらもフェーダー系のターゲット）ですが、画面上の目盛りと正規化の出どころは別なので、フェーダーの位置からセンドゲインを推測しないでください。
+センドゲインの範囲は \textbf{$-$60 \ldots{} +12 dB} です（\texttt{automation.rs} の \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。トラック音量と同じ固有の範囲（どちらもフェーダー系のターゲット）ですが、画面上の目盛りと正規化の出どころは別なので、フェーダーの位置からセンドゲインを推測しないでください。
 
-補助バストラックが無くてもセンドは 1 ステップで作成できます。「新規センド」を押すだけで、ホストは同じオペレーションのバッチ内でまず補助リターントラックを作り、そのあとこのセンドを接続します（1 クリック、1 回の取り消し、つまり「トラックを作ってから接続」の 2 ステップではありません）。補助バスが既にある場合は、セレクターで宛先を選ぶだけです（\texttt{lower\_dock.slint:76-77} の \texttt{send-create-onestep}、\texttt{host.rs:9885-9900} が \texttt{send\_create\_ops\_for} を呼びます）。
+補助バストラックが無くてもセンドは 1 ステップで作成できます。「新規センド」を押すだけで、ホストは同じオペレーションのバッチ内でまず補助リターントラックを作り、そのあとこのセンドを接続します（1 クリック、1 回の取り消し、つまり「トラックを作ってから接続」の 2 ステップではありません）。補助バスが既にある場合は、セレクターで宛先を選ぶだけです（\texttt{lower\_dock.slint} の \texttt{send-create-onestep}、\texttt{host.rs} が \texttt{send\_create\_ops\_for} を呼びます）。
 
 センドとバスの接続はルーティンググラフからも編集できます。下部ドックのセンド領域のグラフ（\texttt{routing\_graph.slint}、コールバックは \texttt{host::wire\_routing\_graph} 経由）は、各トラックから補助バスやマスターバスへの接続を描きます。表示・切断・再接続ができ、これらの変更も取り消しの対象です。
 
 \screenshot{ch07-sends}{下ドックの「デバイス」タブ内のセンド／トラックルーティング領域。送り先バス、ゲイン、作成／削除の項目を表示}
 
-AUX リターントラックを先に作る必要はありません。プロジェクトに AUX リターントラックが一つもない場合、ボタンは「新規センド（補助リターン自動作成）」に変わります（\texttt{lower\_dock.slint:1339}）。一度クリックすると、ホストは同じ操作バッチの中で先に AUX リターントラックを作り、次にセンドを作成します（\texttt{bridge.rs:3342-3395}、\texttt{host.rs:9888}）。取り消しも一度の操作です。
+AUX リターントラックを先に作る必要はありません。プロジェクトに AUX リターントラックが一つもない場合、ボタンは「新規センド（補助リターン自動作成）」に変わります（\texttt{lower\_dock.slint} \texttt{send-create-button}）。一度クリックすると、ホストは同じ操作バッチの中で先に AUX リターントラックを作り、次にセンドを作成します（\texttt{bridge.rs} \texttt{send\_create\_ops\_for}、\texttt{host.rs}）。取り消しも一度の操作です。
 
 下ドックには「ルーティンググラフ」タブもあります。ルーティング全体をノードと接続線で表示し（\texttt{routing\_graph.slint}）、接続線の切断、別ターゲットへの張り替え（送り先をクリックすると即座に送信）、表示中トラックへの新規接続（出力またはセンド）ができます。無効な接続は送信時にモデルが却下し、理由をステータス行に表示します。サイドチェーンの接続線はここでは張り替えできません。
 
@@ -184,21 +184,24 @@ AUX リターントラックを先に作る必要はありません。プロジ�
 各チャンネルストリップとマスターにはレベルバーがあり、その高さは\textbf{そのフレームのピークを $0$--$1$ の比率にしたもの}です。過大入力でもバーは $1.0$ で頭打ちになり、あふれません。色は三段階で、しかも同じしきい値ではありません。
 
 \begin{itemize}[leftmargin=1.5em]
-\item チャンネルストリップ：このフレームまたは保持中の過大入力 $\to$ 警告の赤。そうでなければバーが $0.8$ 超 $\to$ 注意の琥珀色。それ以外 $\to$ 通常（\texttt{lower\_dock.slint:2849/:2852}）。
-\item マスターバー：過大入力 $\to$ 警告の赤。そうでなければ $0.85$ 超 $\to$ 警告の赤、$0.70$ 超 $\to$ 注意の琥珀色、それ以外 $\to$ 通常（\texttt{control\_room.slint:378}）。マスターがストリップより早く色を変えるのは意図的な非対称です。（アーキテクチャのアンカー ARCH-METER-001、\texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 10.7 節参照。）
+\item チャンネルストリップ：このフレームまたは保持中の過大入力 $\to$ 警告の赤。そうでなければバーが $0.8$ 超 $\to$ 注意の琥珀色。それ以外 $\to$ 通常（\texttt{lower\_dock.slint} \texttt{track-meter-levels}）。
+\item ミキサーマスターストリップ：チャンネルストリップと同じ $0.8$ 閾値（\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）。過大入力 $\to$ 警告の赤。そうでなければ $0.8$ 超 $\to$ 注意の琥珀色。それ以外 $\to$ 通常。
+\item コントロールルームのマスターバー：過大入力 $\to$ 警告の赤。そうでなければ $0.85$ 超 $\to$ 警告の赤、$0.70$ 超 $\to$ 注意の琥珀色、それ以外 $\to$ 通常（\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）。マスターがストリップより早く色を変えるのは意図的な非対称です。（アーキテクチャのアンカー ARCH-METER-001、\texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 10.7 節参照。）
 \end{itemize}
 
-\textbf{クリップの判定}は「ピークが $0$ dBFS 超」で、フレームごとに評価します。発生するとそのノードの過大入力状態は\textbf{保持}され、レベルが 0 未満に戻ってもバーは赤のままです（定義 \texttt{meters.rs:105-108}、保持 \texttt{:715-723}、解除 \texttt{:747-752}）。トラックとマスターは\textbf{それぞれ独立に保持}するので、マスターが赤でもトラックが赤とは限らず、その逆も同じです。
+マスターの閾値は二つあります。下部ドックのミキサーマスターストリップはチャンネルストリップと同じ $0.8$ を使い、コントロールルームのマスターバーはより早く色を変えます（$0.85$ で警告の赤、$0.70$ で注意の琥珀色）。意図的な非対称です。
 
-\textbf{解除されるのは}：1) マスターのレベルバーをクリックしたとき（UI の \texttt{meter-over-clear}）。2) \textbf{走帯が停止したとき}。更新のたびに再生中かどうかを見て、停止していれば解除します（\texttt{host.rs:11589-11593}）。解除はコントロールルームの積分値とトゥルーピーク保持もリセットするため、次の再生はその時点から保持し直します。
+\textbf{クリップの判定}は「ピークが $0$ dBFS 超」で、フレームごとに評価します。発生するとそのノードの過大入力状態は\textbf{保持}され、レベルが 0 未満に戻ってもバーは赤のままです（定義 \texttt{meters.rs} \texttt{MeterFrame::over}、保持 \texttt{over\_latched}、解除 \texttt{clear\_over\_latches}）。トラックとマスターは\textbf{それぞれ独立に保持}するので、マスターが赤でもトラックが赤とは限らず、その逆も同じです。
+
+\textbf{解除されるのは}：1) マスターのレベルバーをクリックしたとき（UI の \texttt{meter-over-clear}）。2) \textbf{走帯が停止したとき}。更新のたびに再生中かどうかを見て、停止していれば解除します（\texttt{host.rs} \texttt{pump\_meters}）。解除はコントロールルームの積分値とトゥルーピーク保持もリセットするため、次の再生はその時点から保持し直します。
 
 \subsection{マスターバスのミュートとソロ}
 
 マスターのチャンネルストリップにもミュート（\texttt{dock-master-mute}）とソロ（\texttt{dock-master-solo}）のボタンがありますが、両者の振る舞いは対称ではありません。ここで明示します。
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{マスターのミュート}：ミュートするとマスターゲインが \texttt{0.0} になります（\texttt{snapshot.rs:1296-1302}）——ライブモニターだけが無音になります。モニターは無音ですが、メーターは本当の信号を表示し続けます。書き出しはマスターのミュートを自動的にバイパスします（\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}）ので、書き出したファイルには影響しません。
-\item \textbf{マスターのソロ}：ボタンの状態は切り替わりますが、Logic Pro の口径どおりマスターは\textbf{プロジェクト全体の \texttt{any\_solo} 走査から除外}されます（\texttt{host.rs:4221-4226}：呼び出し側は \texttt{any\_solo\_excluding\_master} を使うこと）。したがってマスターのソロを押しても他のトラックは\textbf{無音になりません}し、「他のトラックがソロ中」の警告も出してはいけません。
+\item \textbf{マスターのミュート}：ミュートするとマスターゲインが \texttt{0.0} になります（\texttt{snapshot.rs} \texttt{from\_parts}）——ライブモニターだけが無音になります。モニターは無音ですが、メーターは本当の信号を表示し続けます。書き出しはマスターのミュートを自動的にバイパスします（\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}）ので、書き出したファイルには影響しません。
+\item \textbf{マスターのソロ}：ボタンの状態は切り替わりますが、Logic Pro の口径どおりマスターは\textbf{プロジェクト全体の \texttt{any\_solo} 走査から除外}されます（\texttt{host.rs}：呼び出し側は \texttt{any\_solo\_excluding\_master} を使うこと）。したがってマスターのソロを押しても他のトラックは\textbf{無音になりません}し、「他のトラックがソロ中」の警告も出してはいけません。
 \item 覚え方：マスターのミュート＝モニターをゼロにする（書き出しには効かない）、マスターのソロ＝ランプが変わるだけで、誰が鳴るかは変わらない。
 \end{itemize}
 
@@ -226,37 +229,47 @@ AUX リターントラックを先に作る必要はありません。プロジ�
 名前はエンジンとオートメーション側が認識する正規名です（大文字小文字は区別しません）。
 単位・範囲・既定値は \texttt{crates/yeban-mcp/src/effect\_params.rs} から転記して
 います。範囲外の値はエンジンが端点にクランプし、エラーにはしません。編集経路で
-拒否されるのは \texttt{volume\_db}（フェーダー）と \texttt{pan} だけで、
-それぞれ \texttt{GainOutOfRange} と \texttt{PanOutOfRange} を返します。
+拒否されるのは \texttt{volume\_db}（フェーダー）、\texttt{pan}、
+センドゲイン（\texttt{SendGain}）だけで、フェーダーとセンドゲインは
+\texttt{GainOutOfRange}、パンは \texttt{PanOutOfRange} を返します。
 
-\begin{table}[htbp]
-\centering
-\small
+\begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
 \caption{よく使うデバイスパラメータと範囲}
-\begin{tabular}{p{2.6cm}p{4.9cm}p{1.3cm}p{3.1cm}p{1.5cm}}
-\hline
-デバイス／段 & パラメータ（正規名） & 単位 & 範囲 & 既定値 \\
-\hline
-チャンネルストリップ & \texttt{input\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
-チャンネルストリップ & \texttt{output\_gain\_db} & dB & -60 \dots{} +24 & 0 \\
-チャンネルストリップ & \texttt{hpf\_hz} & Hz & 0 \dots{} 1000 & 0 \\
-チャンネルストリップ & \texttt{strip\_width} & -- & 0 \dots{} 2 & 1 \\
-EQ & \texttt{eq\_low\_gain} & dB & -18 \dots{} +18 & 0 \\
-EQ & \texttt{eq\_mid\_gain} & dB & -18 \dots{} +18 & 0 \\
-EQ & \texttt{eq\_high\_gain} & dB & -18 \dots{} +18 & 0 \\
-ダイナミクス & \texttt{threshold\_db} & dBFS & -120 \dots{} +24 & -12 \\
-ダイナミクス & \texttt{ratio} & :1 & 1 \dots{} 1000 & 4 \\
-ダイナミクス & \texttt{attack\_s} & s & 0.0001 \dots{} 10 & 0.01 \\
-ダイナミクス & \texttt{release\_s} & s & 0.0001 \dots{} 10 & 0.1 \\
-ダイナミクス & \texttt{makeup\_db} & dB & -24 \dots{} +24 & 0 \\
-リバーブ & \texttt{reverb\_wet} & -- & 0 \dots{} 1 & 0.25 \\
-リバーブ & \texttt{reverb\_size} & -- & 0 \dots{} 1 & 0.45 \\
-リバーブ & \texttt{reverb\_decay\_s} & s & 0 \dots{} 10 & 0 \\
-リバーブ & \texttt{reverb\_damp} & -- & 0 \dots{} 1 & 0.35 \\
-リバーブ & \texttt{reverb\_predelay} & s & 0 \dots{} 0.1 & 0.012 \\
-\hline
-\end{tabular}
-\end{table}
+\label{tab:ch07-effect-params}\\
+\toprule
+デバイス／段 & 用途 & パラメータ（正規名） & 単位 & 範囲 & 既定値 \\
+\midrule
+\endfirsthead
+\toprule
+デバイス／段 & 用途 & パラメータ（正規名） & 単位 & 範囲 & 既定値 \\
+\midrule
+\endhead
+\multicolumn{6}{l}{\textbf{チャンネルストリップ}} \\
+チャンネルストリップ & 入力ゲイン（trim、最初の段、GUI で編集可） & \texttt{input\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+チャンネルストリップ & 出力ゲイン（最後の段、フェーダーではない） & \texttt{output\_gain\_db} & dB & $-60\ldots{}+24$ & $0$ \\
+チャンネルストリップ & ハイパス遮断周波数（0 = バイパス、1–19 Hz は 20 Hz にクランプ） & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = バイパス) \\
+チャンネルストリップ & ステレオ幅 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
+\multicolumn{6}{l}{\textbf{EQ}} \\
+EQ & 低域ゲイン & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 中域ゲイン & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 高域ゲイン & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+\multicolumn{6}{l}{\textbf{ダイナミクス}} \\
+ダイナミクス & しきい値 & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
+ダイナミクス & レシオ & \texttt{ratio} & :1 & $1\ldots{}1000$ & $4$ \\
+ダイナミクス & アタック & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
+ダイナミクス & リリース & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
+ダイナミクス & メイクアップゲイン & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
+\multicolumn{6}{l}{\textbf{リバーブ}} \\
+リバーブ & ウェットレベル & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+リバーブ & サイズ & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+リバーブ & 減衰時間 T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = サイズに従う) \\
+リバーブ & 高域減衰 & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+リバーブ & プリディレイ & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+\bottomrule
+\end{longtable}
+
+EQ の周波数範囲：低域 20…1000 Hz（既定 200）、中域 200…8000 Hz（既定 1000）、高域 1000…16000 Hz（既定 4000）。中域 Q は 0.3…6.0（既定 0.9）です。
+
 
 \texttt{reverb\_decay\_s = 0} は T60 未設定を意味し、減衰長は
 \texttt{reverb\_size} に従います。リバーブ湿声の正規名は
@@ -279,7 +292,7 @@ EQ & \texttt{eq\_high\_gain} & dB & -18 \dots{} +18 & 0 \\
 ません。別のプロジェクトを開いても、同じユーザーライブラリが使えます。このバージョンにお気に入りは
 ありません。
 
-行はホストが \texttt{list\_presets\_json("all", None)} から投影します。画面は描くだけで、ディスクを走査したりファイル名を解釈したりしません。各行の「適用」が \texttt{id} を上へ渡し、MCP の \texttt{yeban\_apply\_preset} と同じ \texttt{build\_apply\_ops} を通し、\texttt{commit\_ops} で確定するため\textbf{取り消せます}。成功は「`<X>' を track-... に適用しました」。飛ばしたものがあれば「送りをスキップ：a, b」「マクロをスキップ：N 個」が続きます（\texttt{host.rs:31816-31821}, \texttt{host.rs:32060-32065}）。\textbf{スキップは失敗ではありません}。そのトラックに対応する送りやマクロが無かっただけで、残りは適用済みです。サンプルライブラリが無いとき、一覧は構造化された「サンプルライブラリが見つかりません」表示とワンクリックのダウンロード入口に置き換わります。パネル自体は開き、行があるふりはしません。パネルのアクセシビリティ ID は \texttt{preset-library-dialog} です。
+行はホストが \texttt{list\_presets\_json("all", None)} から投影します。画面は描くだけで、ディスクを走査したりファイル名を解釈したりしません。各行の「適用」が \texttt{id} を上へ渡し、MCP の \texttt{yeban\_apply\_preset} と同じ \texttt{build\_apply\_ops} を通し、\texttt{commit\_ops} で確定するため\textbf{取り消せます}。成功は「`<X>' を track-... に適用しました」。飛ばしたものがあれば「送りをスキップ：a, b」「マクロをスキップ：N 個」が続きます（\texttt{host.rs} \texttt{wire\_preset\_library}）。\textbf{スキップは失敗ではありません}。そのトラックに対応する送りやマクロが無かっただけで、残りは適用済みです。サンプルライブラリが無いとき、一覧は構造化された「サンプルライブラリが見つかりません」表示とワンクリックのダウンロード入口に置き換わります。パネル自体は開き、行があるふりはしません。パネルのアクセシビリティ ID は \texttt{preset-library-dialog} です。
 
 
 \section{ミキシング手引書との役割分担}

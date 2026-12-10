@@ -150,15 +150,15 @@ conditions are not met, the interface states the reason rather than failing sile
 
 The auxiliary bus is \textbf{fixed at one level}: a send may only go from a MIDI or audio track to an aux-bus track, and an aux-bus track's output may only land on the master bus (\texttt{bridge.rs} \texttt{route\_connect\_ops} edge-kind match; otherwise \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON} is raised for a bus output and \texttt{ROUTE\_SEND\_DEST\_REASON} for a send). \textbf{Bus-to-bus sends are therefore not supported} — to feed one aux bus into another, route through an insert effect or add another track. That reason string is exactly what the interface shows when it refuses.
 
-Send gain spans \textbf{$-$60 \ldots{} +12 dB} (\texttt{crates/yeban-model/src/automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). It shares that nominal domain with track volume (both are fader-class targets), but the on-screen scale and its normalisation come from a different source, so do not infer a send gain from where a fader sits.
+Send gain spans \textbf{$-$60 \ldots{} +12 dB} (\texttt{crates/yeban-model/src/automation.rs}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). It shares that nominal domain with track volume (both are fader-class targets), but the on-screen scale and its normalisation come from a different source, so do not infer a send gain from where a fader sits.
 
-No aux-bus track is needed for a one-step send: clicking "New send" alone is enough — the host first creates the aux return track and then wires this send in the same batch of operations (one click, one undo step, not a two-step "create the track, then connect"); when an aux bus already exists, just pick the destination in the selector (\texttt{lower\_dock.slint:76} \texttt{send-create-onestep}, \texttt{host.rs:10309} calls \texttt{send\_create\_ops\_for}).
+No aux-bus track is needed for a one-step send: clicking "New send" alone is enough — the host first creates the aux return track and then wires this send in the same batch of operations (one click, one undo step, not a two-step "create the track, then connect"); when an aux bus already exists, just pick the destination in the selector (\texttt{lower\_dock.slint} \texttt{send-create-onestep}, \texttt{host.rs} calls \texttt{send\_create\_ops\_for}).
 
 Send and bus connections can also be edited on the routing graph: the graph in the lower-dock routing tab (\texttt{routing\_graph.slint}, callbacks wired through \texttt{host::wire\_routing\_graph}) draws each track's connections to aux buses and the master bus; you can inspect, disconnect and rewire them, and those changes go through undo as well.
 
 \screenshot{ch07-sends}{The sends and track-routing area inside the lower dock's Devices tab, showing destination buses, gain and create/remove entries}
 
-You do not need an aux return track first: when the project has no aux return track at all, the button changes to ``New send (auto-create aux return)'' (\texttt{lower\_dock.slint:1350}). One click creates the aux return track first and then the send, in the same batch of operations (\texttt{bridge.rs} \texttt{send\_create\_ops\_for}, \texttt{host.rs:10309}), and undoing takes a single step.
+You do not need an aux return track first: when the project has no aux return track at all, the button changes to ``New send (auto-create aux return)'' (\texttt{lower\_dock.slint} \texttt{send-create-button}). One click creates the aux return track first and then the send, in the same batch of operations (\texttt{bridge.rs} \texttt{send\_create\_ops\_for}, \texttt{host.rs}), and undoing takes a single step.
 
 The lower dock also has a ``Routing graph'' tab showing the whole routing as nodes and edges (\texttt{routing\_graph.slint}): disconnect an edge, rewire an edge to a new destination (clicking the destination submits immediately), or add a new connection for the current track (output or send). An invalid connection is rejected by the model at submit time, with the reason in the status line; sidechain edges cannot be rewired here.
 
@@ -199,22 +199,24 @@ The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK
 Every channel strip and the master have a meter bar whose height is \textbf{that frame's peak folded to a $0$--$1$ fraction}: even an overload only pins the bar at $1.0$ instead of bursting it. Colours come in three tiers (and they are not the same thresholds):
 
 \begin{itemize}[leftmargin=1.5em]
-\item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint:2890}).
-\item Mixer master strip: the same $0.8$ threshold as the channel strips (\texttt{lower\_dock.slint:3717/:3735}); overload $\to$ alert red, otherwise above $0.8$ $\to$ warning amber, else normal.
-\item Control Room master meter: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the Control Room turns colour earlier than the mixer strips, deliberately so. (Architecture anchor ARCH-METER-001, see \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
+\item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint} \texttt{track-meter-levels}).
+\item Mixer master strip: the same $0.8$ threshold as the channel strips (\texttt{lower\_dock.slint} \texttt{master-meter-l} / \texttt{master-meter-r}); overload $\to$ alert red, otherwise above $0.8$ $\to$ warning amber, else normal.
+\item Control Room master meter: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}) — the Control Room turns colour earlier than the mixer strips, deliberately so. (Architecture anchor ARCH-METER-001, see \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} section 10.7.)
 \end{itemize}
 
-\textbf{Clip detection} means ``peak above $0$ dBFS'', evaluated per frame; once it fires, that node's overload state is \textbf{latched}: the level may fall back below zero and the bar stays red (\texttt{meters.rs:105-108} defines it, \texttt{:715-723} latches, \texttt{:747-752} clears). Tracks and the master \textbf{latch independently} — a red master does not imply a red track and vice versa.
+There are two master thresholds: the dock master strip shares the channel strips' $0.8$, while the Control Room master meter turns colour earlier ($0.85$ alert red, $0.70$ warning amber) — deliberately asymmetric.
 
-\textbf{When it clears}: (1) clicking the master meter bar (the UI's \texttt{meter-over-clear}); (2) \textbf{the transport stopping} — every refresh checks whether playback is running and clears when it is not (\texttt{host.rs:11589-11593}). Clearing also resets the Control Room's integrated and true-peak holds, so the next playback latches anew from that moment.
+\textbf{Clip detection} means ``peak above $0$ dBFS'', evaluated per frame; once it fires, that node's overload state is \textbf{latched}: the level may fall back below zero and the bar stays red (\texttt{meters.rs} \texttt{MeterFrame::over} defines it, \texttt{over\_latched} latches, \texttt{clear\_over\_latches} clears). Tracks and the master \textbf{latch independently} — a red master does not imply a red track and vice versa.
+
+\textbf{When it clears}: (1) clicking the master meter bar (the UI's \texttt{meter-over-clear}); (2) \textbf{the transport stopping} — every refresh checks whether playback is running and clears when it is not (\texttt{host.rs} \texttt{pump\_meters}). Clearing also resets the Control Room's integrated and true-peak holds, so the next playback latches anew from that moment.
 
 \subsection{Master Bus Mute and Solo}
 
 The master channel strip carries mute (\texttt{dock-master-mute}) and solo (\texttt{dock-master-solo}) buttons too, but the two behave asymmetrically and that must be stated plainly:
 
 \begin{itemize}[leftmargin=1.5em]
-\item \textbf{Master mute}: muting folds the master gain to \texttt{0.0} (\texttt{snapshot.rs:1296-1302}) — it mutes only live monitoring: silence in the speakers, but the meters still show the true signal; export auto-bypasses master mute (\texttt{export\_wav.rs:1604} \texttt{unmute\_master\_for\_export}), so the exported file is unaffected.
-\item \textbf{Master solo}: the button state toggles, but by the Logic Pro rule the master is \textbf{excluded from the project-wide solo scan} (\texttt{host.rs:4220-4232}; the predicate is \texttt{YebanProjectV1::any\_solo\_excluding\_master}, \texttt{project.rs:2993}: all callers must use it). Pressing master solo therefore does \textbf{not} silence the other tracks, and must not raise the ``other tracks are soloed'' warning.
+\item \textbf{Master mute}: muting folds the master gain to \texttt{0.0} (\texttt{snapshot.rs} \texttt{from\_parts}) — it mutes only live monitoring: silence in the speakers, but the meters still show the true signal; export auto-bypasses master mute (\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}), so the exported file is unaffected.
+\item \textbf{Master solo}: the button state toggles, but by the Logic Pro rule the master is \textbf{excluded from the project-wide solo scan} (\texttt{host.rs}; the predicate is \texttt{YebanProjectV1::any\_solo\_excluding\_master}, \texttt{project.rs}: all callers must use it). Pressing master solo therefore does \textbf{not} silence the other tracks, and must not raise the ``other tracks are soloed'' warning.
 \item Rule of thumb: master mute = silence the monitoring (export unaffected); master solo = the lamp changes, not who is heard.
 \end{itemize}
 
@@ -230,7 +232,7 @@ These three steps are only a starting point, not a fixed rule: the device chain 
 
 \section{Device Parameter Summary}
 
-The table below lists only the parameters adjusted most often while mixing; it is not the full device registry. The full registry is the effect parameter contract table in Chapter 3 (Table~\ref{tab:ch03-effect-params}). Parameter names are the canonical names the engine and automation lanes recognise (case-insensitive); a range is a clamp domain, not a rejection domain --- an out-of-range write is not an error, the engine clamps it to the endpoint. Values follow \texttt{crates/yeban-mcp/src/effect\_params.rs}.
+The table below lists only the parameters adjusted most often while mixing; it is not the full device registry. The full registry is the effect parameter contract table in Chapter 3 (Table~\ref{tab:ch03-effect-params}). Parameter names are the canonical names the engine and automation lanes recognise (case-insensitive); a range is a clamp domain, not a rejection domain --- an out-of-range write is not an error, the engine clamps it to the endpoint. The fader (\texttt{volume\_db}), pan (\texttt{pan}) and send gain (\texttt{SendGain}) are the exceptions: the edit path rejects out-of-range values, the fader and send gain with \texttt{GainOutOfRange}, pan with \texttt{PanOutOfRange}. Values follow \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 
 \begin{longtable}{@{}p{0.10\textwidth}p{0.24\textwidth}p{0.20\textwidth}p{0.06\textwidth}p{0.22\textwidth}p{0.12\textwidth}@{}}
 \caption{Commonly adjusted device parameters for mixing (as in \texttt{effect\_params.rs})}
@@ -284,7 +286,7 @@ the six factory presets become audible and applicable again.
 A saved preset is written to the user preset library, not into the project container; open
 another project and the same user library is still there. This version has no favourites.
 
-The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``已应用「<X>」到 track-...'' — a Chinese hardcoded string, ``applied <X> to track-...'' (\texttt{host.rs:32458}); if anything was skipped it appends ``；跳过发送：a, b'' and ``；跳过宏：N 个'' (\texttt{host.rs:32460/:32463}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}.
+The host projects rows from \texttt{list\_presets\_json("all", None)}; the UI only draws them and never scans the disk or parses file names. The per-row ``Apply'' sends the \texttt{id} up; it runs the same \texttt{build\_apply\_ops} as the MCP tool \texttt{yeban\_apply\_preset} and commits through \texttt{commit\_ops}, so it is \textbf{undoable}. Success reads ``已应用「<X>」到 track-...'' — a Chinese hardcoded string, ``applied <X> to track-...'' (\texttt{host.rs} \texttt{wire\_preset\_library}); if anything was skipped it appends ``；跳过发送：a, b'' and ``；跳过宏：N 个'' (\texttt{host.rs} \texttt{wire\_preset\_library}). \textbf{A skip is not a failure} — that track had no matching send or macro to absorb, and the rest was applied. If the sample library is missing, the list is replaced by a structured ``sample library missing'' note with a one-click download entry; the panel still opens instead of pretending to have rows. The panel's accessibility id is \texttt{preset-library-dialog}.
 
 
 \section{Division of Labour with the Mixing Manual}
