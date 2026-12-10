@@ -3,7 +3,9 @@
 # in crates/yeban-app/ui/**/*.slint (single key table, no msgctxt — the build
 # disables Slint's default translation context, see build.rs).
 # Coverage is enforced by crates/yeban-app/tests/i18n_coverage.rs:
-# the msgid set here must exactly equal the @tr msgid set in the sources.
+# every user-visible source string — @tr("...") in ui/**/*.slint and tr!/trf!/etr!("...")
+# in src/**/*.rs — must appear here as a msgid; a missing one fails that gate loudly.
+# (Extra legacy msgids are tolerated: this gate checks completeness, not exact equality.)
 msgid ""
 msgstr ""
 "Project-Id-Version: yeban-app\n"
@@ -967,6 +969,9 @@ msgstr "Search"
 
 msgid "搜索音色、插件、采样包..."
 msgstr "Search instruments, plug-ins, sample packs..."
+
+msgid "搜索音色、插件、采样包"
+msgstr "Search instruments, plug-ins, sample packs"
 
 msgid "全部"
 msgstr "All"
@@ -4672,6 +4677,9 @@ msgstr "Failed to switch the interface language; keeping {}"
 msgid "自动化点拖动没有生效：落点越出泳道带，已保持原值。"
 msgstr "Automation point drag had no effect: the drop landed outside the lane band; the original value was kept."
 
+msgid "[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值"
+msgstr "[yeban-app] Automation point drag had no effect: the drop landed outside the lane band; the original value was kept."
+
 msgid "[音色] 已加载 SFZ 并绑定到发起轨: {}"
 msgstr "[Timbre] Loaded SFZ and bound it to the initiating track: {}"
 
@@ -4711,8 +4719,14 @@ msgstr "Stem overwrite confirmation state is unavailable; export stopped: {}"
 msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
 msgstr "Automation point drag had no effect: the lane pressed is no longer there on release; the original value was kept."
 
+msgid "[yeban-app] 自动化点拖动没有生效：释放时找不到按下时的泳道"
+msgstr "[yeban-app] Automation point drag had no effect: the lane pressed is no longer there on release; the original value was kept."
+
 msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
 msgstr "Automation point drag had no effect: the point grabbed on press is gone (it may have been changed by another operation); the original value was kept."
+
+msgid "[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值"
+msgstr "[yeban-app] Automation point drag had no effect: the point grabbed on press is gone (it may have been changed by another operation); the original value was kept."
 
 msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
 msgstr "Save As cancelled: no save location was chosen; the project has not been saved to disk"

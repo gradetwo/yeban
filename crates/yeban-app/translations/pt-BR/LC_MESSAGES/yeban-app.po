@@ -3,7 +3,9 @@
 # in crates/yeban-app/ui/**/*.slint (single key table, no msgctxt — the build
 # disables Slint's default translation context, see build.rs).
 # Coverage is enforced by crates/yeban-app/tests/i18n_coverage.rs:
-# the msgid set here must exactly equal the @tr msgid set in the sources.
+# every user-visible source string — @tr("...") in ui/**/*.slint and tr!/trf!/etr!("...")
+# in src/**/*.rs — must appear here as a msgid; a missing one fails that gate loudly.
+# (Extra legacy msgids are tolerated: this gate checks completeness, not exact equality.)
 msgid ""
 msgstr ""
 "Project-Id-Version: yeban-app\n"
@@ -967,6 +969,9 @@ msgstr "Buscar"
 
 msgid "搜索音色、插件、采样包..."
 msgstr "Buscar timbres, plug-ins, pacotes de samples..."
+
+msgid "搜索音色、插件、采样包"
+msgstr "Buscar timbres, plug-ins, pacotes de samples"
 
 msgid "全部"
 msgstr "Todos"
@@ -4672,6 +4677,9 @@ msgstr "Falha ao trocar o idioma da interface; mantendo {}"
 msgid "自动化点拖动没有生效：落点越出泳道带，已保持原值。"
 msgstr "O arrasto do ponto de automação não teve efeito: a soltura ficou fora da faixa da pista; o valor original foi mantido."
 
+msgid "[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值"
+msgstr "[yeban-app] O arrasto do ponto de automação não teve efeito: a soltura ficou fora da faixa da pista; o valor original foi mantido."
+
 msgid "[音色] 已加载 SFZ 并绑定到发起轨: {}"
 msgstr "[Timbre] SFZ carregado e vinculado à faixa iniciadora: {}"
 
@@ -4711,8 +4719,14 @@ msgstr "Estado de confirmação de sobrescrita de stems indisponível; exportaç
 msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
 msgstr "O arrasto do ponto de automação não teve efeito: a faixa pressionada não existe mais ao soltar; o valor original foi mantido."
 
+msgid "[yeban-app] 自动化点拖动没有生效：释放时找不到按下时的泳道"
+msgstr "[yeban-app] O arrasto do ponto de automação não teve efeito: a faixa pressionada não existe mais ao soltar; o valor original foi mantido."
+
 msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
 msgstr "O arrasto do ponto de automação não teve efeito: o ponto agarrado ao pressionar não existe mais (pode ter sido alterado por outra operação); o valor original foi mantido."
+
+msgid "[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值"
+msgstr "[yeban-app] O arrasto do ponto de automação não teve efeito: o ponto agarrado ao pressionar não existe mais (pode ter sido alterado por outra operação); o valor original foi mantido."
 
 msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
 msgstr "Salvar como cancelado: nenhum local de salvamento foi escolhido; o projeto não foi salvo no disco"

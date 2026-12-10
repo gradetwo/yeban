@@ -3,7 +3,9 @@
 # in crates/yeban-app/ui/**/*.slint (single key table, no msgctxt — the build
 # disables Slint's default translation context, see build.rs).
 # Coverage is enforced by crates/yeban-app/tests/i18n_coverage.rs:
-# the msgid set here must exactly equal the @tr msgid set in the sources.
+# every user-visible source string — @tr("...") in ui/**/*.slint and tr!/trf!/etr!("...")
+# in src/**/*.rs — must appear here as a msgid; a missing one fails that gate loudly.
+# (Extra legacy msgids are tolerated: this gate checks completeness, not exact equality.)
 msgid ""
 msgstr ""
 "Project-Id-Version: yeban-app\n"
@@ -967,6 +969,9 @@ msgstr "검색"
 
 msgid "搜索音色、插件、采样包..."
 msgstr "악기, 플러그인, 샘플 팩 검색..."
+
+msgid "搜索音色、插件、采样包"
+msgstr "악기, 플러그인, 샘플 팩 검색"
 
 msgid "全部"
 msgstr "전체"
@@ -4672,6 +4677,9 @@ msgstr "인터페이스 언어 전환 실패, {} 유지"
 msgid "自动化点拖动没有生效：落点越出泳道带，已保持原值。"
 msgstr "자동화 포인트 드래그가 적용되지 않았습니다: 드롭 위치가 레인 밴드 밖이라 원래 값을 유지했습니다。"
 
+msgid "[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值"
+msgstr "[yeban-app] 자동화 포인트 드래그가 적용되지 않았습니다: 드롭 위치가 레인 밴드 밖이라 원래 값을 유지했습니다。"
+
 msgid "[音色] 已加载 SFZ 并绑定到发起轨: {}"
 msgstr "[음색] SFZ를 불러와 시작 트랙에 바인딩했습니다: {}"
 
@@ -4711,8 +4719,14 @@ msgstr "스템 덮어쓰기 확인 상태를 사용할 수 없어 내보내기�
 msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
 msgstr "자동화 포인트 드래그가 적용되지 않았습니다: 놓을 때 눌렀던 레인을 찾을 수 없어 원래 값을 유지했습니다。"
 
+msgid "[yeban-app] 自动化点拖动没有生效：释放时找不到按下时的泳道"
+msgstr "[yeban-app] 자동화 포인트 드래그가 적용되지 않았습니다: 놓을 때 눌렀던 레인을 찾을 수 없어 원래 값을 유지했습니다。"
+
 msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
 msgstr "자동화 포인트 드래그가 적용되지 않았습니다: 누를 때 잡은 포인트가 이미 없습니다(다른 작업으로 변경되었을 수 있습니다). 원래 값을 유지했습니다。"
+
+msgid "[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值"
+msgstr "[yeban-app] 자동화 포인트 드래그가 적용되지 않았습니다: 누를 때 잡은 포인트가 이미 없습니다(다른 작업으로 변경되었을 수 있습니다). 원래 값을 유지했습니다。"
 
 msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
 msgstr "다른 이름으로 저장이 취소되었습니다. 저장 위치를 선택하지 않아 프로젝트가 디스크에 저장되지 않았습니다"
