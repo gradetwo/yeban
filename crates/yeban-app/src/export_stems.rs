@@ -361,10 +361,14 @@ pub fn export_stems_with_progress(
         assets,
         None,
         progress,
+        false,
     )
 }
 
 /// T-FIX-2003176：带取消令牌的分轨导出（GUI 专用入口）。
+/// T-FIX-2016182：`overwrite_existing` 为 `true` 时允许覆盖已存在的目标
+/// （仅 GUI 的 host.rs worker 传 `true`）；其余入口传 `false`。
+#[allow(clippy::too_many_arguments)]
 pub fn export_stems_with_progress_cancellable(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -373,6 +377,7 @@ pub fn export_stems_with_progress_cancellable(
     assets: &[(AssetHash, Vec<u8>)],
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     progress: &mut dyn FnMut(&StemProgress),
+    overwrite_existing: bool,
 ) -> Result<ExportStemsReport, ExportStemsError> {
     let mut arguments = Map::new();
     arguments.insert(
@@ -395,6 +400,7 @@ pub fn export_stems_with_progress_cancellable(
         &pool,
         cancel.as_deref(),
         progress,
+        overwrite_existing,
     )?;
     let mut durability_warnings = batch.durability_warnings.clone();
     let (manifest_path, manifest_warning) =
@@ -453,4 +459,216 @@ pub fn export_stems_with_progress_cancellable(
             .map(|id| id.to_canonical_string())
             .collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// GUI 可取消入口的覆盖导出（`overwrite_existing=true`）。
+    /// 红对照时只改这里：把末尾的 `true` 去掉以对齐旧签名即可。
+    fn export_overwrite(
+        project: &YebanProjectV1,
+        project_path: &Path,
+        out_dir: &Path,
+        track_ids: Option<&[String]>,
+        assets: &[(AssetHash, Vec<u8>)],
+        cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+        progress: &mut dyn FnMut(&StemProgress),
+    ) -> Result<ExportStemsReport, ExportStemsError> {
+        super::export_stems_with_progress_cancellable(
+            project,
+            project_path,
+            out_dir,
+            track_ids,
+            assets,
+            cancel,
+            progress,
+            true,
+        )
+    }
+
+    /// 对照导出：把演示工程全轨导出到 fresh 目录（用于取文件名/轨 id/对照字节）。
+    fn control_export(
+        project: &YebanProjectV1,
+        project_path: &Path,
+        dir: &Path,
+    ) -> ExportStemsReport {
+        let assets = yeban_model::samples::filled_project_assets();
+        super::export_stems(project, project_path, dir, None, &assets).expect("对照导出应成功")
+    }
+
+    /// 断言目录内无 `.tmp-` 暂存残留。
+    fn assert_no_temp_files(dir: &Path) {
+        let mut temps = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("读 out_dir") {
+            let entry = entry.expect("dir entry");
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.contains(".tmp-") {
+                temps.push(name);
+            }
+        }
+        assert!(temps.is_empty(), "out_dir 不应残留暂存文件：{temps:?}");
+    }
+
+    /// 准备：对照导出 + 在 out_dir 写 2 条旧文件。
+    /// 返回（工程，out_dir，对照报告，前 2 条轨 id）。
+    fn prepare_overwrite_case(
+        temp: &tempfile::TempDir,
+    ) -> (YebanProjectV1, PathBuf, ExportStemsReport, Vec<String>) {
+        let project_path = temp.path();
+        let project = crate::bridge::demo_project();
+        let control_dir = temp.path().join("control");
+        let control = control_export(&project, project_path, &control_dir);
+        assert!(
+            control.stems.len() >= 2,
+            "演示工程至少应导出 2 条分轨，实际 {} 条",
+            control.stems.len()
+        );
+        let out_dir = temp.path().join("out");
+        std::fs::create_dir_all(&out_dir).expect("建 out_dir");
+        for (index, stem) in control.stems.iter().take(2).enumerate() {
+            std::fs::write(out_dir.join(&stem.file_name), format!("old-{index}"))
+                .expect("写旧文件");
+        }
+        let track_ids: Vec<String> = control
+            .stems
+            .iter()
+            .take(2)
+            .map(|stem| stem.track_id.clone())
+            .collect();
+        (project, out_dir, control, track_ids)
+    }
+
+    /// T-FIX-2016182 判据 1：确认覆盖后取消，旧文件逐字节不变，无暂存残留。
+    #[test]
+    fn cancel_after_first_stem_leaves_old_files_unchanged() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (project, out_dir, control, track_ids) = prepare_overwrite_case(&temp);
+        let project_path = temp.path();
+        let manifest_path = out_dir.join(stems::STEMS_MANIFEST_FILE_NAME);
+        std::fs::write(&manifest_path, b"old-manifest").expect("写旧 manifest");
+        let assets = yeban_model::samples::filled_project_assets();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let cancel_flag = std::sync::Arc::clone(&cancel);
+        let mut progress = |sample: &StemProgress| {
+            if sample.done >= 1 {
+                cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        };
+        let report = export_overwrite(
+            &project,
+            project_path,
+            &out_dir,
+            Some(track_ids.as_slice()),
+            &assets,
+            Some(cancel),
+            &mut progress,
+        )
+        .expect("取消应返回 Ok（取消是终局，不是错误）");
+        assert!(report.cancelled, "取消后 report.cancelled 应为 true");
+        assert!(
+            report.stems.is_empty(),
+            "取消时零提交：stems 应为空，实际 {} 条",
+            report.stems.len()
+        );
+        assert_eq!(
+            report.missing_tracks.len(),
+            2,
+            "取消时缺失应为全部 2 条计划轨"
+        );
+        assert_eq!(
+            std::fs::read(&manifest_path).expect("读旧 manifest"),
+            b"old-manifest",
+            "取消零提交后旧 manifest 应逐字节不变"
+        );
+        assert_eq!(report.manifest_path, manifest_path);
+        for (index, stem) in control.stems.iter().take(2).enumerate() {
+            let bytes = std::fs::read(out_dir.join(&stem.file_name)).expect("读旧文件");
+            assert_eq!(
+                bytes,
+                format!("old-{index}").into_bytes(),
+                "旧文件 {} 应逐字节不变",
+                stem.file_name
+            );
+        }
+        assert_no_temp_files(&out_dir);
+    }
+
+    /// T-FIX-2016182 判据 2：确认覆盖成功，新文件与对照导出逐字节相同，无暂存残留。
+    #[test]
+    fn successful_overwrite_replaces_old_files() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (project, out_dir, control, track_ids) = prepare_overwrite_case(&temp);
+        let project_path = temp.path();
+        let control_dir = temp.path().join("control");
+        let assets = yeban_model::samples::filled_project_assets();
+        let report = export_overwrite(
+            &project,
+            project_path,
+            &out_dir,
+            Some(track_ids.as_slice()),
+            &assets,
+            None,
+            &mut |_| {},
+        )
+        .expect("覆盖导出应成功");
+        assert!(!report.cancelled, "成功覆盖不应标记 cancelled");
+        assert_eq!(report.stems.len(), 2, "成功覆盖应导出 2 条分轨");
+        assert!(report.missing_tracks.is_empty(), "成功覆盖不应有缺失轨");
+        for stem in control.stems.iter().take(2) {
+            let new_bytes = std::fs::read(out_dir.join(&stem.file_name)).expect("读新文件");
+            let control_bytes =
+                std::fs::read(control_dir.join(&stem.file_name)).expect("读对照文件");
+            assert_eq!(
+                new_bytes, control_bytes,
+                "新文件 {} 应与对照导出逐字节相同",
+                stem.file_name
+            );
+        }
+        assert_no_temp_files(&out_dir);
+    }
+
+    /// T-FIX-2016182 判据 3：提交预检发现最后一条目标被换成目录时返回 Err，
+    /// 第 1 条旧文件完好，目标仍为目录，无暂存残留。
+    #[test]
+    fn commit_precheck_rejects_directory_target() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (project, out_dir, control, track_ids) = prepare_overwrite_case(&temp);
+        let project_path = temp.path();
+        let last_file_name = control.stems[1].file_name.clone();
+        let assets = yeban_model::samples::filled_project_assets();
+        let mut swapped = false;
+        let mut progress = |sample: &StemProgress| {
+            if sample.done >= 1 && !swapped {
+                swapped = true;
+                let target = out_dir.join(&last_file_name);
+                let _ = std::fs::remove_file(&target);
+                std::fs::create_dir(&target).expect("把最后一条目标换成目录");
+            }
+        };
+        let result = export_overwrite(
+            &project,
+            project_path,
+            &out_dir,
+            Some(track_ids.as_slice()),
+            &assets,
+            None,
+            &mut progress,
+        );
+        assert!(result.is_err(), "提交预检应拒绝目录目标，返回 Err");
+        assert!(swapped, "进度回调应已执行目录替换");
+        let first_bytes =
+            std::fs::read(out_dir.join(&control.stems[0].file_name)).expect("读第 1 条旧文件");
+        assert_eq!(
+            first_bytes.as_slice(),
+            b"old-0",
+            "第 1 条旧文件应逐字节不变"
+        );
+        assert!(
+            out_dir.join(&last_file_name).is_dir(),
+            "被换成的目录目标应仍为目录"
+        );
+        assert_no_temp_files(&out_dir);
+    }
 }

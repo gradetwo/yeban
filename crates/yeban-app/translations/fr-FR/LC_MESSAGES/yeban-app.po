@@ -4707,3 +4707,15 @@ msgstr "Retirer du dossier actuel"
 
 msgid "分轨覆盖确认状态不可用，已停止导出：{}"
 msgstr "État de confirmation d'écrasement des stems indisponible ; export arrêté : {}"
+
+msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
+msgstr "Le déplacement du point d'automation n'a eu aucun effet : la piste pressée n'existe plus au relâchement ; valeur d'origine conservée."
+
+msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
+msgstr "Le déplacement du point d'automation n'a eu aucun effet : le point saisi à l'appui n'existe plus (il a peut-être été modifié par une autre opération) ; valeur d'origine conservée."
+
+msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Enregistrer sous annulé : aucun emplacement de sauvegarde choisi ; le projet n'a pas été enregistré sur le disque"
+
+msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
+msgstr "Échec de Enregistrer sous : aucun dialogue de fichier disponible dans cet environnement ; le projet n'a pas été enregistré sur le disque"

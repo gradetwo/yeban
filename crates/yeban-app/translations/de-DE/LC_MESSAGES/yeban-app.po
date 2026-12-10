@@ -4707,3 +4707,15 @@ msgstr "Aus dem aktuellen Ordner verschieben"
 
 msgid "分轨覆盖确认状态不可用，已停止导出：{}"
 msgstr "Status der Überschreib-Bestätigung für Stems nicht verfügbar; Export gestoppt: {}"
+
+msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
+msgstr "Ziehen des Automationspunkts ohne Wirkung: Die gedrückte Spur ist beim Loslassen nicht mehr vorhanden; Originalwert beibehalten."
+
+msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
+msgstr "Ziehen des Automationspunkts ohne Wirkung: Der beim Drücken gegriffene Punkt ist nicht mehr da (möglicherweise durch eine andere Aktion geändert); Originalwert beibehalten."
+
+msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Speichern unter abgebrochen: Kein Speicherort ausgewählt; das Projekt wurde nicht auf der Festplatte gespeichert"
+
+msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
+msgstr "Speichern unter fehlgeschlagen: In dieser Umgebung ist kein Dateidialog verfügbar; das Projekt wurde nicht auf der Festplatte gespeichert"

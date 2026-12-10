@@ -4707,3 +4707,15 @@ msgstr "Sacar de la carpeta actual"
 
 msgid "分轨覆盖确认状态不可用，已停止导出：{}"
 msgstr "Estado de confirmación de sobrescritura de stems no disponible; exportación detenida: {}"
+
+msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
+msgstr "El arrastre del punto de automatización no tuvo efecto: el carril pulsado ya no está al soltar; se mantuvo el valor original."
+
+msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
+msgstr "El arrastre del punto de automatización no tuvo efecto: el punto agarrado al pulsar ya no está (puede haberlo cambiado otra operación); se mantuvo el valor original."
+
+msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Guardar como cancelado: no se eligió una ubicación de guardado; el proyecto no se ha guardado en el disco"
+
+msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
+msgstr "Error al guardar como: no hay ningún diálogo de archivo disponible en este entorno; el proyecto no se ha guardado en el disco"

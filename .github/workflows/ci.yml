@@ -212,10 +212,10 @@ jobs:
           # 表里不许出现 crates/ 里 grep 不到的名字; 汇总计数必须与逐行统计相等。
           python3 scripts/gates/check_feature_alignment.py
 
-      - name: light 档八条门禁与 CI 覆盖元判据
+      - name: light 档九条门禁与 CI 覆盖元判据
         run: |
           set -euo pipefail
-          # 这八条只在 scripts/gates/run-gates.sh light 里跑过，checks 此前没有直调 ⇒
+          # 这九条只在 scripts/gates/run-gates.sh light 里跑过，checks 此前没有直调 ⇒
           # 本地绿 / CI 绿覆盖不同（T-FIX-2006117）。逐条直调，最后由元判据
           # 机检 `run-gates.sh light` 可达脚本集合是 ci.yml 的子集；缺一条即红。
           python3 scripts/gates/check_latex_table_terminators.py
@@ -223,6 +223,7 @@ jobs:
           python3 scripts/gates/check_diagnostics_single_implementation.py
           python3 scripts/gates/check_viewport_bounds_wiring.py
           python3 scripts/gates/check_modal_shell_geometry.py
+          python3 scripts/gates/check_dock_menu_scroll.py
           python3 scripts/gates/check_golden_manifest.py
           python3 scripts/gates/check_mcp_dependency_direction.py
           python3 scripts/gates/check_discipline_checklist.py

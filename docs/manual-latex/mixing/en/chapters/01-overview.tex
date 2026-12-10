@@ -25,6 +25,66 @@ A mix has to satisfy three things at once:
 are engineering goals that can be checked one by one. Satisfy the latter first,
 then discuss style.
 
+\subsection{Vococentrism: let the vocal stand first}
+
+The three ideas in this chapter's two subsections and in Chapter 5 come from
+French sound theorist
+Michel Chion's \emph{Audio-Vision: Sound on Screen} (1994, foreword by Walter
+Murch), rewritten here in Yeban's mixing language, not quoted. The first is
+vococentrism: in a song with lyrics, the vocal's level and intelligibility come
+first and everything else steps back---not that the vocal is always loudest, but
+that when vocal and accompaniment fight for the same band, the accompaniment
+yields.
+
+Masking is physical: the vocal's formants, consonants, and the energy that
+carries intelligibility mostly sit in 300 Hz--3 kHz, where guitars,
+keyboards, and snares put their energy too;
+when both sound at once, the vocal blurs first. Try three ways of yielding,
+in order:
+
+\begin{itemize}
+  \item \term{EQ carving}: cut narrowly on the accompaniment where the vocal
+        is strongest (usually 2--4 kHz, down 2--3 dB first) instead of pushing
+        the vocal up another 2--3 dB; let the vocal show through, not shout over.
+  \item \term{Sidechain ducking}: let the vocal drive a sidechain compressor on
+        the accompaniment bus so the backing drops 1--2 dB while the vocal sings
+        and returns when it stops; most useful at the joints before a chorus
+        and between phrases.
+  \item \term{Automation}: lower the accompaniment fader 1--3 dB only on dense
+        lyric lines, and push it back as soon as the line ends; do not pin the
+        accompaniment down for the whole song, or the dynamics go with it.
+\end{itemize}
+
+The test is one sentence: every lyric line must be clear without effort. If a
+line needs straining to hear, cut the accompaniment first and touch the vocal
+second; accompaniment detail yields to vocal intelligibility. In passages with
+no vocal, this rule does not apply---judge by the three goals at the start of
+this chapter (intelligible, balanced, controlled).
+
+\subsection{Three listenings: a mixing self-check}
+
+The second idea is three ways of listening. Listen to the same passage three
+times, one question per pass, and do not blend the passes:
+
+\begin{itemize}
+  \item \term{Causal listening}: is each sound's source clear? Does the snare
+        sound like a snare, the bass like a bass, the vocal like a vocal, or do
+        they blur into one mass? If sources blur, check EQ masking and pan
+        overlap first.
+  \item \term{Semantic listening}: are the lyrics understood? Can the meaning of
+        each line be followed without the lyric sheet? If not, check the three
+        vocal-yielding moves (EQ carving, sidechain ducking, automation).
+  \item \term{Reduced listening}: hear only timbre and frequency balance, and
+        forget sources and lyrics. Is the low end solid? Is the midrange
+        blocked? Is the high end harsh? When the words are only ``muddy'',
+        ``blurred'', or ``harsh'', fix EQ and dynamics---do not think about
+        whose sound it is.
+\end{itemize}
+
+Each pass records only its own kind of problem and fix: causal problems change
+panning and EQ, semantic problems change vocal yielding, reduced problems change
+EQ and dynamics. The self-check is done only when all three passes pass.
+
 \section{Yeban's signal path}
 
 In Yeban, each track passes through its own device chain, then its fader and pan,
@@ -143,6 +203,7 @@ unresolved step.
   \item Take an 8-bar section and run the order ``rough balance $\to$ gain structure $\to$ EQ $\to$ dynamics $\to$ space $\to$ automation $\to$ bus finish''; record one decision per step.
   \item Use the same reference track in the control room under normal, DIM, MONO, and SIDE; write at least three differences. Do not judge your level by the reference's loudness.
   \item Put the seven-step order in a project note; if a step was skipped, write why. Do not leave it blank.
+  \item Three-listenings exercise: take one of your mixes and listen to the full mix three times---causal, semantic, reduced---recording one problem and one fix per pass; do not solo, mute, or bypass during these passes. Only after a pass locates a problem, use solo, mute, or bypass track by track to troubleshoot: solo to confirm sources, mute the accompaniment to confirm lyrics, bypass effects to compare dry sound and frequency balance.
 \end{enumerate}
 \end{exercise}
 

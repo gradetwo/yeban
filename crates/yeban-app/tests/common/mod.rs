@@ -56,6 +56,20 @@ pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) 
     )
 }
 
+/// 对话框能弹（`can_prompt() = true`）但永远不返回路径——复现无头 Linux 上
+/// rfd 双后端（portal/zenity）均不可用时的行为：`save_file()` 瞬间返回 `None`。
+pub struct DecliningPicker;
+
+impl FilePicker for DecliningPicker {
+    fn choose_open(&self, _request: &PickerRequest) -> Option<PathBuf> {
+        None
+    }
+
+    fn choose_save(&self, _request: &PickerRequest) -> Option<PathBuf> {
+        None
+    }
+}
+
 /// ⭐ **假的选择器**：记下每一次请求，并按脚本回答（`None` = 用户取消）。
 pub struct ScriptedPicker {
     /// 每一次请求（`open`／`save`／`folder` 都在这里，按发生顺序）。

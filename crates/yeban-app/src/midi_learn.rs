@@ -299,7 +299,7 @@ impl AutomationLearnTable {
             let binding = AutomationLearnBinding {
                 channel: Some(channel),
                 controller,
-                target: target.clone(),
+                target,
                 min_value,
                 max_value,
             };
@@ -311,6 +311,6 @@ impl AutomationLearnTable {
         self.bindings
             .iter()
             .find(|b| b.controller == controller && b.channel.is_none_or(|ch| ch == channel))
-            .map(|b| (b.target.clone(), b.map_value(cc_value)))
+            .map(|b| (b.target, b.map_value(cc_value)))
     }
 }

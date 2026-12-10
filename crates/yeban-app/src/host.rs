@@ -3754,7 +3754,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     if !crate::bridge::automation_lane_drop_in_band(drop_local_y, height) {
                         return Some(Err(()));
                     }
-                    Some(Ok(crate::bridge::automation_lane_drag_ops(
+                    let ops = crate::bridge::automation_lane_drag_ops(
                         project,
                         lane_idx,
                         (grab_x, grab_local_y),
@@ -3763,14 +3763,39 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                         crate::bridge::DEFAULT_TICKS_PER_PIXEL,
                         height,
                         snap_ticks,
-                    )))
+                    );
+                    // T-FIX-2016161：空 op 有两种完全不同的原因 —— 点还在、只是没挪动
+                    // （0 像素或同一取值，静默是对的）；点已经不在原处（按下后被别的
+                    // 写者改过 / 泳道被折叠），那是真的没生效，必须响亮报出来，
+                    // 否则用户只会看到"拖了但没反应、撤销也没得撤"。
+                    let grabbed = !ops.is_empty()
+                        || crate::bridge::automation_lane_drag_hit(
+                            project,
+                            lane_idx,
+                            grab_x,
+                            grab_local_y,
+                            scroll_x,
+                            crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                            height,
+                            snap_ticks,
+                        )
+                        .is_some();
+                    Some(Ok((ops, grabbed)))
                 })
                 .flatten()
             else {
+                // 释放时已经找不到按下那个泳道（工程被换掉 / 泳道被折叠）——
+                // 这条回调只在"点住既有点"的手势里触发，所以这是真没生效。
+                crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时找不到按下时的泳道");
+                report_notice(
+                    &ui,
+                    &crate::tr!("自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"),
+                    true,
+                );
                 return;
             };
-            let ops = match projected {
-                Ok(ops) => ops,
+            let (ops, grabbed) = match projected {
+                Ok(projected) => projected,
                 Err(()) => {
                     crate::etr!("[yeban-app] 自动化点拖动没有生效：落点越出泳道带，保持原值");
                     report_notice(
@@ -3781,6 +3806,18 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     return;
                 }
             };
+            if !grabbed {
+                crate::etr!("[yeban-app] 自动化点拖动没有生效：释放时抓取位置已没有点，保持原值");
+                report_notice(
+                    &ui,
+                    &crate::tr!(
+                        "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
+                    ),
+                    true,
+                );
+                refresh_undo_window(&ui, &port, true);
+                return;
+            }
             if !ops.is_empty()
                 && port
                     .commit_ops_with_origin(
@@ -16788,6 +16825,16 @@ fn default_project_save_dir_from(
     Some(if yeban.is_dir() { yeban } else { documents })
 }
 
+/// 保存未落盘（取消 / 无可用对话框）时的当场可见反馈：保存格 + toast + 日志。
+/// 信号终结（`finish_save_entry`）留调用方——Save As 无等待其信号的调用方，
+/// 不得抢先终结异步「先保存再打开/退出」挂起的 `PENDING_POST_SAVE` 回调。
+fn report_save_not_saved(ui: &MainWindow, message: &str, log: &str) {
+    ui.set_save_status(message.into());
+    ui.set_save_succeeded(false);
+    report_notice(ui, message, false);
+    eprintln!("[yeban-app] {log}");
+}
+
 /// **用户按"保存"的接线**（`ROAD-M4-008` 选项 (a) 剩下的"保存 UI"缺口）。
 pub fn wire_save(
     ui: &MainWindow,
@@ -16893,11 +16940,10 @@ pub fn wire_save_with_engine(
             // `save_file()` 毫秒级直接返回 `None`，对话框从未出现）；两种
             // 情况都必须当场给出可见反馈，不能让用户以为 Ctrl+S 没被收到。
             let message = crate::tr!("保存已取消：没有选择保存位置，工程仍未保存到磁盘");
-            ui.set_save_status(message.as_str().into());
-            ui.set_save_succeeded(false);
-            report_notice(&ui, &message, false);
-            eprintln!(
-                "[yeban-app] 保存已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘"
+            report_save_not_saved(
+                &ui,
+                &message,
+                "保存已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘",
             );
             finish_save_entry(&ui, SaveEntrySignal::Cancelled);
             return;
@@ -17120,9 +17166,36 @@ pub fn wire_save_with_engine(
             .and_then(|live| live.with_project(|project| project.title.clone()))
             .unwrap_or_else(|| title_project_save_as.borrow().title.clone());
         let current_target = crate::autosave::current_target();
+        // T-FIX-2016162：本装配没有可用的文件对话框时，`choose_save` 不会弹框、
+        // 直接返回 `None`——旧代码经 `some_or_return!` 静默返回，与 T-FIX-2016081
+        // 修过的 Ctrl+S 臂相反，这里无 toast、无日志、保存格不动，用户以为
+        // “另存为”根本没被收到。先判 `can_prompt`，把“没对话框”与“用户取消”
+        // 区分开，两种情况都当场给出可见反馈。
+        if !picker_save_as.can_prompt() {
+            let message =
+                crate::tr!("另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘");
+            report_save_not_saved(
+                &ui,
+                &message,
+                "另存为失败：当前环境没有可用的文件对话框；工程仍未保存到磁盘",
+            );
+            return;
+        }
         let request = save_as_picker_request(current_target.as_deref(), &title);
         let picked = picker_save_as.choose_save(&request);
-        let path = some_or_return!(picked);
+        let Some(path) = picked else {
+            // T-FIX-2016162：对话框未返回路径（用户取消，或 rfd 后端在当前环境
+            // 静默返回 `None`）时，旧代码只 `some_or_return!` 就静默返回——无
+            // toast、无日志、保存格不动。两种情况都必须当场给出可见反馈，不能
+            // 让用户以为“另存为”没被收到（与 T-FIX-2016081 的 Ctrl+S 臂同款）。
+            let message = crate::tr!("另存为已取消：没有选择保存位置，工程仍未保存到磁盘");
+            report_save_not_saved(
+                &ui,
+                &message,
+                "另存为已取消：保存对话框未返回路径（用户取消，或当前环境没有可用的文件对话框）；工程仍未保存到磁盘",
+            );
+            return;
+        };
         let path = crate::file_picker::with_default_extension(path, "yeban");
         if current_target.as_deref() != Some(path.as_path())
             && path.exists()
@@ -24266,6 +24339,7 @@ pub fn stems_failure_message(lang: crate::cli::Language, reason: &str) -> String
 }
 
 /// T-FIX-2003176：取消终局的人话行（九语闭集，动态拼数）。
+/// T-FIX-2016182：取消时本批零提交，文案明写“旧文件未改动”。
 pub fn stems_cancelled_message(
     lang: crate::cli::Language,
     completed: usize,
@@ -24275,25 +24349,37 @@ pub fn stems_cancelled_message(
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     let d = dir.display();
     match lang {
-        ZhCn => format!("分轨导出已取消 · 已完成 {completed} 条，缺少 {missing} 条 · {d}"),
-        EnUs => format!("Stem export cancelled · {completed} completed, {missing} missing · {d}"),
+        ZhCn => format!(
+            "分轨导出已取消 · 已完成 {completed} 条，缺少 {missing} 条 · 旧文件未改动 · {d}"
+        ),
+        EnUs => format!(
+            "Stem export cancelled · {completed} completed, {missing} missing · existing files unchanged · {d}"
+        ),
         FrFr => {
-            format!("Export des stems annulé · {completed} terminés, {missing} manquants · {d}")
+            format!(
+                "Export des stems annulé · {completed} terminés, {missing} manquants · fichiers existants inchangés · {d}"
+            )
         }
         EsEs => format!(
-            "Exportación de stems cancelada · {completed} completados, {missing} faltantes · {d}"
+            "Exportación de stems cancelada · {completed} completados, {missing} faltantes · archivos existentes sin cambios · {d}"
         ),
         PtBr => format!(
-            "Exportação de stems cancelada · {completed} concluídos, {missing} ausentes · {d}"
+            "Exportação de stems cancelada · {completed} concluídos, {missing} ausentes · ficheiros existentes inalterados · {d}"
         ),
         JaJp => format!(
-            "ステム書き出しをキャンセルしました · 完了 {completed} 件、未完了 {missing} 件 · {d}"
+            "ステム書き出しをキャンセルしました · 完了 {completed} 件、未完了 {missing} 件 · 既存ファイルは変更されていません · {d}"
         ),
         KoKr => {
-            format!("스템 내보내기가 취소되었습니다 · 완료 {completed}개, 누락 {missing}개 · {d}")
+            format!(
+                "스템 내보내기가 취소되었습니다 · 완료 {completed}개, 누락 {missing}개 · 기존 파일이 변경되지 않았습니다 · {d}"
+            )
         }
-        RuRu => format!("Экспорт стемов отменён · готово {completed}, отсутствует {missing} · {d}"),
-        DeDe => format!("Stem-Export abgebrochen · {completed} fertig, {missing} fehlend · {d}"),
+        RuRu => format!(
+            "Экспорт стемов отменён · готово {completed}, отсутствует {missing} · существующие файлы не изменены · {d}"
+        ),
+        DeDe => format!(
+            "Stem-Export abgebrochen · {completed} fertig, {missing} fehlend · bestehende Dateien unverändert · {d}"
+        ),
     }
 }
 
@@ -46796,10 +46882,19 @@ pub fn wire_aether_actions(
                         let cancel_worker = std::sync::Arc::clone(&cancel);
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
+                        // T-FIX-2016182：覆盖须原子/可回滚——不再先删旧文件，旧文件只在
+                        // 整批新分轨全部成功后才被逐条替换；仅当门已确认的目标全部位于
+                        // 本次所选输出目录内才允许覆盖（改选目录后未重新确认时不静
+                        // 默覆盖；完整提示重绑属 T-FIX-2016192 范围）。
+                        // 注意：overwrite_targets 由门（STEMS_OVERWRITE_GATE）在上游算出
+                        // （gate.request 已核对目录+文件集精确匹配），此处不再 drain
+                        // 旧槽位（该静态已随门重构移除）；门内核对已保证精确匹配，
+                        // 此处的目录内检查是纵深防御。
+                        let overwrite_allowed = !overwrite_targets.is_empty()
+                            && overwrite_targets
+                                .iter()
+                                .all(|path| path.starts_with(&out_dir));
                         let export_worker = std::thread::spawn(move || {
-                            for path in overwrite_targets {
-                                let _ = std::fs::remove_file(path);
-                            }
                             let assets: Vec<_> = assets_shared
                                 .into_iter()
                                 .map(|(hash, bytes)| {
@@ -46832,6 +46927,7 @@ pub fn wire_aether_actions(
                                     &assets,
                                     Some(cancel_worker),
                                     &mut progress,
+                                    overwrite_allowed,
                                 );
                             let upgrade = worker.upgrade_in_event_loop(move |ui| {
                                 match result {

@@ -4707,3 +4707,15 @@ msgstr "Mover para fora da pasta atual"
 
 msgid "分轨覆盖确认状态不可用，已停止导出：{}"
 msgstr "Estado de confirmação de sobrescrita de stems indisponível; exportação interrompida: {}"
+
+msgid "自动化点拖动没有生效：释放时已经找不到按下时的泳道，已保持原值。"
+msgstr "O arrasto do ponto de automação não teve efeito: a faixa pressionada não existe mais ao soltar; o valor original foi mantido."
+
+msgid "自动化点拖动没有生效：按下时抓到的点已经不在了（可能被别的操作改过），已保持原值。"
+msgstr "O arrasto do ponto de automação não teve efeito: o ponto agarrado ao pressionar não existe mais (pode ter sido alterado por outra operação); o valor original foi mantido."
+
+msgid "另存为已取消：没有选择保存位置，工程仍未保存到磁盘"
+msgstr "Salvar como cancelado: nenhum local de salvamento foi escolhido; o projeto não foi salvo no disco"
+
+msgid "另存为失败：当前环境没有可用的文件对话框，工程仍未保存到磁盘"
+msgstr "Falha em Salvar como: nenhum diálogo de arquivo disponível neste ambiente; o projeto não foi salvo no disco"
