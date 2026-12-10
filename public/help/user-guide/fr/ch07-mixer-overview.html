@@ -48,9 +48,10 @@ projets s&#x27;affichent comme Touch et le clic suivant les ramène à Off.</p>
 <p>Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche–droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (<code>PAN C</code>) ; la lecture de panoramique du master accepte le même glissement et le même double-clic.</p>
 <h3>Sourdine / solo et la tranche master</h3>
 <p>Le solo suit une règle : dès qu&#x27;une piste est en solo, toute piste qui n&#x27;est ni en solo ni
-<code>solo_safe</code> devient silencieuse. <code>solo_safe</code> est un attribut de piste que
-seul le fichier de projet peut porter : ni l&#x27;interface ni MCP n&#x27;offrent d&#x27;interrupteur pour
-lui, et <code>SetTrackSolo</code> ne le transporte pas. Une piste avec <code>solo_safe</code> reste
+<code>solo_safe</code> devient silencieuse. <code>solo_safe</code> est un attribut de piste
+persisté dans le fichier de projet ; l&#x27;en-tête de piste possède un bouton SS (voir
+chapitre 3), tandis que MCP n&#x27;offre pas de setter. <code>SetTrackSolo</code> ne le transporte
+pas ; il faut passer par <code>SetTrackSoloSafe</code>. Une piste avec <code>solo_safe</code> reste
 audible pendant que d&#x27;autres pistes sont en solo (par exemple un retour de réverbération).</p>
 <p>La tranche master possède aussi des boutons M et S ; un clic est une bascule de sourdine /
 solo annulable. La sourdine master coupe tout le bus ; le solo master ne change que la

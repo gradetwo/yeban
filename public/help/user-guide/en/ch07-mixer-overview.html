@@ -46,10 +46,10 @@ as Touch and the next click returns them to Off.</p>
 <p>Drag horizontally on the channel-strip pan readout to change pan: 36 px spans full left to full right; dragging right increases and left decreases, clamped at the ends. Double-click that readout area to centre the track (<code>PAN C</code>); the master pan readout supports the same drag and double-click reset.</p>
 <h3>Mute / solo and the master strip</h3>
 <p>Solo follows one rule: when any track is soloed, every track that is neither soloed nor
-<code>solo_safe</code> goes silent. <code>solo_safe</code> is a track attribute that can only
-be carried by the project file: neither the UI nor MCP offers a switch for it, and
-<code>SetTrackSolo</code> does not carry it. A track with <code>solo_safe</code> stays audible
-while other tracks are soloed (for example a reverb return).</p>
+<code>solo_safe</code> goes silent. <code>solo_safe</code> is a track attribute persisted in
+the project file; the track header has an SS button (see Chapter 3), while MCP has no setter.
+<code>SetTrackSolo</code> does not carry it; use <code>SetTrackSoloSafe</code> instead. A track with
+<code>solo_safe</code> stays audible while other tracks are soloed (for example a reverb return).</p>
 <p>The master strip also has M and S buttons; one click is one undoable mute / solo toggle.
 Master mute silences the whole bus; master solo only toggles the master bus&#x27;s own solo
 flag. It does not count towards the project-wide solo scan (<code>any_solo_excluding_master</code>) and does not silence the other tracks.</p>

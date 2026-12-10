@@ -56,8 +56,9 @@ muestran como Touch y el siguiente clic las devuelve a Off.</p>
 <h3>Silencio / solo y la tira maestra</h3>
 <p>El solo sigue una regla: cuando una pista está en solo, toda pista que no esté en solo ni
 tenga <code>solo_safe</code> queda en silencio. <code>solo_safe</code> es un atributo de pista
-que solo puede llevar el archivo del proyecto: ni la interfaz ni MCP ofrecen un interruptor
-para él, y <code>SetTrackSolo</code> no lo transporta. Una pista con <code>solo_safe</code> sigue
+persistido en el archivo del proyecto; la cabecera de pista tiene un botón SS (véase el
+capítulo 3), mientras que MCP no ofrece un setter. <code>SetTrackSolo</code> no lo transporta;
+para eso está <code>SetTrackSoloSafe</code>. Una pista con <code>solo_safe</code> sigue
 sonando mientras otras pistas están en solo (por ejemplo, un retorno de reverberación).</p>
 <p>La tira maestra también tiene botones M y S; un clic es un cambio de silencio / solo que se
 puede deshacer. El silencio maestro enmudece todo el bus; el solo maestro solo cambia la
