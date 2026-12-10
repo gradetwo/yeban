@@ -64,7 +64,7 @@ tout en haut du contenu de la fenêtre (sous macOS/Windows, la barre de menus es
 dans la barre de menus système et n&#x27;occupe pas de place dans la fenêtre) :
 lecture / pause (Espace), arrêt, retour à <code>001.01.000</code>, bascule de la
 Le code temporel de l&#x27;afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
-Lorsque le projet comporte des cartes de tempo ou de signature temporelle, le timecode du transport est produit par le formateur de grille du projet (<code>grid.timecode_at</code>) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
+Lorsque le projet comporte des cartes de tempo ou de chiffrage de mesure, le timecode du transport est produit par le formateur de grille du projet (<code>grid.timecode_at</code>) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
 lecture en boucle (C), métronome et décompte, ainsi que l&#x27;affichage du tempo (BPM),
 modifiable par clic (cliquer sur l&#x27;affichage, saisir une valeur, valider avec
 Entrée). Le tap tempo n&#x27;est pas dans la barre de transport : il se trouve dans
@@ -75,7 +75,7 @@ le sélecteur de démarrage. Le nombre de mesures de décompte se règle en cliq
 À sa droite se trouve le sélecteur d&#x27;espace de travail :
 espace de travail par défaut, mode Live (flux Clip), mode Arrangement linéaire
 (flux chronologique), mode Mixage et mastering (flux de console). Le sélecteur d’espaces de travail n’a aucune liaison numérique ; les touches 1–5 seules changent d’outil de piano roll (1 Sélection, 2 Crayon, 3 Ciseaux, 4 Vélocité, 5 Gomme).</p>
-<p>Immédiatement à droite du tempo se trouve la lecture de <strong>signature temporelle</strong> (valeur par défaut du projet : <code>4/4</code>) : cliquez dessus pour éditer, saisissez « numérateur/dénominateur » (par exemple <code>3/4</code>) puis validez par Entrée, ou annulez par Échap ; le numérateur va de 1 à 32 et le dénominateur n&#x27;accepte que 1, 2, 4, 8, 16 ou 32. La validation fait recalculer les barres de mesure selon la nouvelle signature, tandis que les ticks absolus des clips existants ne bougent pas et qu&#x27;aucun clip n&#x27;est déplacé ; une saisie hors de ces bornes n&#x27;est pas validée.</p>
+<p>Immédiatement à droite du tempo se trouve la lecture de <strong>Chiffrage de mesure</strong> (valeur par défaut du projet : <code>4/4</code>) : cliquez dessus pour éditer, saisissez « numérateur/dénominateur » (par exemple <code>3/4</code>) puis validez par Entrée, ou annulez par Échap ; le numérateur va de 1 à 32 et le dénominateur n&#x27;accepte que 1, 2, 4, 8, 16 ou 32. La validation fait recalculer les barres de mesure selon le nouveau chiffrage de mesure, tandis que les ticks absolus des clips existants ne bougent pas et qu&#x27;aucun clip n&#x27;est déplacé ; une saisie hors de ces bornes n&#x27;est pas validée.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="La fenêtre principale avec un projet de démonstration ouvert ; la barre de menus, la barre de transport, la zone d&amp;#x27;arrangement, l&amp;#x27;inspecteur et la console inférieure sont étiquetés" loading="lazy"><figcaption>La fenêtre principale avec un projet de démonstration ouvert ; la barre de menus, la barre de transport, la zone d&#x27;arrangement, l&#x27;inspecteur et la console inférieure sont étiquetés</figcaption></figure>
 <h3>Centre : la zone d&#x27;arrangement</h3>
 <p>Chaque piste occupe une ligne : à gauche, l&#x27;en-tête de piste (nom, sourdine /
@@ -155,7 +155,7 @@ et dire à quoi servent les cinq zones principales de l&#x27;interface.</p>
 <aside class="note"><p>Créez un projet vide et importez un fichier audio (ou générez une tonalité d&#x27;essai WAV), puis placez ce clip sur la piste 1 ;
 sélectionnez le clip, cliquez sur « Définir la boucle depuis la sélection » dans la barre de transport pour fixer la plage (la barre affiche la lecture de la plage) ; la plage par défaut est 0..0 : appuyer sur C seul ne boucle pas ; appuyez ensuite sur Espace pour lire et sur C pour activer/désactiver la boucle ; enregistrez avec
 Cmd/Ctrl+S ; exportez une fois le mix complet en WAV et une fois les stems ;
-enfin, rouvrez le projet via « Fichier <span class="math-inline">→</span> Ouvrir / Restaurer le projet » et
+enfin, rouvrez le projet via « Fichier <span class="math-inline">→</span> Ouvrir / Restaurer un projet » et
 vérifiez que le clip est toujours là.</p></aside>
 <h2>Lectures complémentaires</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Rubrique Techniques de Sound On Sound : elle complète le contexte sur la création de pistes, l&#x27;écoute et l&#x27;exportation en suivant le flux de production complet, pour vous aider à juger ce qu&#x27;il faut écouter à chaque étape.</li></ul>
