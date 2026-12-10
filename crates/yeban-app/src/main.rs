@@ -732,9 +732,13 @@ fn run_gui(
                     last_heavy_at.set(std::time::Instant::now());
                 }
                 host::pump_waveform_analysis_budgeted(&ui_tick, &port, tick_started);
+                let live_bpm = port
+                    .with_project(|project| project.tempo_map.values().next().copied().unwrap_or(120.0))
+                    .filter(|bpm| bpm.is_finite() && *bpm >= 20.0)
+                    .unwrap_or_else(|| f64::from(ui_tick.get_bpm_val().max(20)));
                 midi_out_tick
                     .borrow_mut()
-                    .tick_clock(ui_tick.get_playing(), f64::from(ui_tick.get_bpm_val().max(20)));
+                    .tick_clock(ui_tick.get_playing(), live_bpm);
                 if let Some(prompt) =
                     host::poll_audio_asset_hot_reload(&mut asset_reload_tick.borrow_mut())
                 {

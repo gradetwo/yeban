@@ -247,9 +247,9 @@ export component ExportWavDialog inherits Rectangle {
             }
 
             Rectangle {
-                x: parent.width - 48px - 156px;
+                x: parent.width - 24px - 256px;
                 y: 100px;
-                width: 76px;
+                width: 48px;
                 height: 16px;
                 background: root.format == "wav"
                     ? Tokens.gold-deep
@@ -275,9 +275,9 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
             Rectangle {
-                x: parent.width - 48px - 140px;
+                x: parent.width - 24px - 204px;
                 y: 100px;
-                width: 64px;
+                width: 48px;
                 height: 16px;
                 background: root.format == "bw64"
                     ? Tokens.gold-deep
@@ -303,9 +303,9 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
             Rectangle {
-                x: parent.width - 48px - 70px;
+                x: parent.width - 24px - 152px;
                 y: 100px;
-                width: 70px;
+                width: 48px;
                 height: 16px;
                 background: root.format == "flac"
                     ? Tokens.gold-deep
@@ -328,6 +328,62 @@ export component ExportWavDialog inherits Rectangle {
                 TouchArea {
                     width: parent.width; height: parent.height;
                     clicked => { root.format = "flac"; }
+                }
+            }
+            Rectangle {
+                x: parent.width - 24px - 100px;
+                y: 100px;
+                width: 48px;
+                height: 16px;
+                background: root.format == "mp3"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-width: 1px;
+                border-color: root.format == "mp3" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-format-mp3";
+                accessible-label: "MP3";
+                accessible-checkable: true;
+                accessible-checked: root.format == "mp3";
+                accessible-action-default => { root.format = "mp3"; }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "MP3";
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height;
+                    clicked => { root.format = "mp3"; }
+                }
+            }
+            Rectangle {
+                x: parent.width - 24px - 48px;
+                y: 100px;
+                width: 48px;
+                height: 16px;
+                background: root.format == "ogg"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-width: 1px;
+                border-color: root.format == "ogg" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-format-ogg";
+                accessible-label: "OGG";
+                accessible-checkable: true;
+                accessible-checked: root.format == "ogg";
+                accessible-action-default => { root.format = "ogg"; }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "OGG";
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height;
+                    clicked => { root.format = "ogg"; }
                 }
             }
 

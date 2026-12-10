@@ -4295,12 +4295,13 @@ fn transformed_prepared(
     if transform.is_identity() {
         return Ok(Arc::clone(asset));
     }
-    let samples = yeban_render::audio_clip_transform::render_transformed_pcm(
+    let samples = yeban_render::audio_clip_transform::render_transformed_pcm_ex(
         &asset.samples,
         asset.source_channels,
         sample_rate,
         transform.stretch_ratio,
         transform.pitch_shift_cents,
+        transform.reverse,
     )
     .map_err(|error| {
         render_failed(
@@ -4971,6 +4972,7 @@ fn build_source(
                     asset.clone(),
                     transform.stretch_ratio.to_bits(),
                     transform.pitch_shift_cents.to_bits(),
+                    transform.reverse,
                 );
                 let transformed = match transform_cache.get(&key) {
                     Some(asset) => Arc::clone(asset),
@@ -5361,4 +5363,4 @@ fn render_error(context: &str, error: &RenderError) -> Fault {
 }
 
 /// 音频资产 + 弹性参数位型：离线渲染缓存键（`stretch` / `pitch` 按位区分）。
-type AudioTransformKey = (AssetHash, u32, u32);
+type AudioTransformKey = (AssetHash, u32, u32, bool);

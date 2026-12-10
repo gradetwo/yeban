@@ -1,4 +1,4 @@
-//! 纯 Rust 无损 FLAC（RFC 9639）编码器：verbatim 子帧 ＋ 精确 CRC-8 / CRC-16。
+//! 纯 Rust 无损 FLAC（RFC 9639）编码器：CONSTANT / FIXED（0–4 阶预测）＋ Rice 熵编码 ＋ VERBATIM 自动回退 ＋ 精确 CRC-8 / CRC-16。
 //!
 //! - 零第三方依赖、零 `unsafe`（满足红线 8 `forbid(unsafe_code)`）；
 //! - 确定性逐字节输出（相同输入恒产出相同字节）；
@@ -37,27 +37,81 @@ impl std::error::Error for FlacError {}
 /// 每帧编码的块长（帧数；4096 是 FLAC 标准推荐固定块长）。
 const BLOCK_SIZE: usize = 4096;
 
+/// 位级大端写入器（无 unsafe，确定性字节填充）。
+struct BitWriter<'a> {
+    out: &'a mut Vec<u8>,
+    acc: u64,
+    bits: u32,
+}
+
+impl<'a> BitWriter<'a> {
+    fn new(out: &'a mut Vec<u8>) -> Self {
+        Self {
+            out,
+            acc: 0,
+            bits: 0,
+        }
+    }
+
+    #[inline]
+    fn write_bits(&mut self, value: u64, count: u32) {
+        if count == 0 {
+            return;
+        }
+        let mask = if count == 64 {
+            u64::MAX
+        } else {
+            (1u64 << count) - 1
+        };
+        let v = value & mask;
+        if self.bits + count <= 64 {
+            self.acc = (self.acc << count) | v;
+            self.bits += count;
+            while self.bits >= 8 {
+                self.bits -= 8;
+                self.out.push((self.acc >> self.bits) as u8);
+            }
+        } else {
+            let hi = 64 - self.bits;
+            self.write_bits(v >> (count - hi), hi);
+            self.write_bits(v, count - hi);
+        }
+    }
+
+    #[inline]
+    fn write_signed(&mut self, value: i32, bps: u32) {
+        let mask = (1u64 << bps) - 1;
+        self.write_bits((value as i64 as u64) & mask, bps);
+    }
+
+    #[inline]
+    fn write_unary_zeros(&mut self, mut zeros: u64) {
+        while zeros >= 32 {
+            self.write_bits(0, 32);
+            zeros -= 32;
+        }
+        if zeros > 0 {
+            self.write_bits(0, zeros as u32);
+        }
+        self.write_bits(1, 1);
+    }
+
+    fn pad_to_byte(&mut self) {
+        if self.bits > 0 {
+            let pad = 8 - self.bits;
+            self.write_bits(0, pad);
+        }
+    }
+}
+
 /// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 16-bit PCM 的标准 FLAC 字节流。
 pub fn encode_flac_pcm16(
     interleaved: &[f32],
     sample_rate: u32,
     channels: u16,
 ) -> Result<Vec<u8>, FlacError> {
-    if !(1..=2).contains(&channels) {
-        return Err(FlacError::UnsupportedChannels(channels));
-    }
-    if sample_rate == 0 || sample_rate > 655_350 {
-        return Err(FlacError::UnsupportedSampleRate(sample_rate));
-    }
-    let ch = usize::from(channels);
-    if interleaved.is_empty() {
-        return Err(FlacError::EmptyInput);
-    }
-    if !interleaved.len().is_multiple_of(ch) {
-        return Err(FlacError::MisalignedSamples);
-    }
-    let total_frames = (interleaved.len() / ch) as u64;
-    let mut pcm16 = Vec::with_capacity(interleaved.len());
+    validate_params(interleaved, sample_rate, channels)?;
+    let mut pcm = Vec::with_capacity(interleaved.len());
     for &s in interleaved {
         let clamped = if s.is_finite() {
             s.clamp(-1.0, 1.0)
@@ -65,11 +119,66 @@ pub fn encode_flac_pcm16(
             0.0
         };
         let q = (clamped * 32_767.0).round() as i32;
-        pcm16.push(q.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16);
+        pcm.push(q.clamp(i32::from(i16::MIN), i32::from(i16::MAX)));
     }
+    encode_flac_pcm(&pcm, sample_rate, channels, 16)
+}
 
-    let mut out =
-        Vec::with_capacity(42 + pcm16.len() * 2 + (total_frames as usize / BLOCK_SIZE + 2) * 16);
+/// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 24-bit PCM 的标准 FLAC 字节流（RFC 9639）。
+pub fn encode_flac_pcm24(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+) -> Result<Vec<u8>, FlacError> {
+    validate_params(interleaved, sample_rate, channels)?;
+    const MAX_24: i32 = (1 << 23) - 1;
+    const MIN_24: i32 = -(1 << 23);
+    let mut pcm = Vec::with_capacity(interleaved.len());
+    for &s in interleaved {
+        let clamped = if s.is_finite() {
+            s.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let q = (f64::from(clamped) * f64::from(MAX_24)).round() as i32;
+        pcm.push(q.clamp(MIN_24, MAX_24));
+    }
+    encode_flac_pcm(&pcm, sample_rate, channels, 24)
+}
+
+fn validate_params(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+) -> Result<(), FlacError> {
+    if !(1..=2).contains(&channels) {
+        return Err(FlacError::UnsupportedChannels(channels));
+    }
+    if sample_rate == 0 || sample_rate > 655_350 {
+        return Err(FlacError::UnsupportedSampleRate(sample_rate));
+    }
+    if interleaved.is_empty() {
+        return Err(FlacError::EmptyInput);
+    }
+    if !interleaved.len().is_multiple_of(usize::from(channels)) {
+        return Err(FlacError::MisalignedSamples);
+    }
+    Ok(())
+}
+
+fn encode_flac_pcm(
+    pcm: &[i32],
+    sample_rate: u32,
+    channels: u16,
+    bits_per_sample: u8,
+) -> Result<Vec<u8>, FlacError> {
+    let ch = usize::from(channels);
+    let total_frames = (pcm.len() / ch) as u64;
+    let bytes_per_sample = usize::from(bits_per_sample) / 8;
+
+    let mut out = Vec::with_capacity(
+        42 + pcm.len() * bytes_per_sample + (total_frames as usize / BLOCK_SIZE + 2) * 16,
+    );
     // 1. Magic "fLaC"
     out.extend_from_slice(b"fLaC");
 
@@ -82,11 +191,9 @@ pub fn encode_flac_pcm16(
     let max_block = min_block;
     out.extend_from_slice(&min_block.to_be_bytes());
     out.extend_from_slice(&max_block.to_be_bytes());
-    // min_frame_size (24-bit, 0 = unknown) + max_frame_size (24-bit, 0 = unknown)
     out.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
-    // 20-bit sample_rate | 3-bit (channels - 1) | 5-bit (bps - 1) | 36-bit total_frames = 64 bits
-    let bps_minus_1: u64 = 15; // 16-bit
-    let ch_minus_1: u64 = u64::from(channels - 1);
+    let bps_minus_1 = u64::from(bits_per_sample - 1);
+    let ch_minus_1 = u64::from(channels - 1);
     let packed: u64 = ((u64::from(sample_rate) & 0xF_FFFF) << 44)
         | ((ch_minus_1 & 0x7) << 41)
         | ((bps_minus_1 & 0x1F) << 36)
@@ -95,7 +202,11 @@ pub fn encode_flac_pcm16(
     // MD5 signature (16 zero bytes = unset, valid per RFC 9639 §8.2)
     out.extend_from_slice(&[0u8; 16]);
 
-    // 3. Audio frames
+    // Reusable per-channel block & residual scratch buffers
+    let mut chan_buf = Vec::with_capacity(BLOCK_SIZE);
+    let mut residuals = Vec::with_capacity(BLOCK_SIZE);
+    let mut best_residuals = Vec::with_capacity(BLOCK_SIZE);
+
     let mut frame_index: u64 = 0;
     let mut offset_frames: usize = 0;
     let total_frames_usize = total_frames as usize;
@@ -107,20 +218,26 @@ pub fn encode_flac_pcm16(
             block_frames,
             sample_rate,
             channels,
-            16,
+            bits_per_sample,
             frame_index,
         );
 
-        // Subframes: verbatim (type = 0b000001 -> header byte 0x02, no wasted bits)
+        let mut bw = BitWriter::new(&mut out);
         for c in 0..ch {
-            out.push(0x02);
+            chan_buf.clear();
             for f in 0..block_frames {
-                let sample = pcm16[(offset_frames + f) * ch + c];
-                out.extend_from_slice(&sample.to_be_bytes());
+                chan_buf.push(pcm[(offset_frames + f) * ch + c]);
             }
+            encode_subframe(
+                &mut bw,
+                &chan_buf,
+                u32::from(bits_per_sample),
+                &mut residuals,
+                &mut best_residuals,
+            );
         }
+        bw.pad_to_byte();
 
-        // Frame footer: CRC-16 (poly 0x8005) over entire frame
         let crc16 = flac_crc16(&out[frame_start..]);
         out.extend_from_slice(&crc16.to_be_bytes());
 
@@ -131,89 +248,146 @@ pub fn encode_flac_pcm16(
     Ok(out)
 }
 
-/// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 24-bit PCM 的标准 FLAC 字节流。
-pub fn encode_flac_pcm24(
-    interleaved: &[f32],
-    sample_rate: u32,
-    channels: u16,
-) -> Result<Vec<u8>, FlacError> {
-    if !(1..=2).contains(&channels) {
-        return Err(FlacError::UnsupportedChannels(channels));
+#[inline]
+fn zigzag_encode(r: i64) -> u64 {
+    if r >= 0 {
+        (r as u64) << 1
+    } else {
+        (((-r - 1) as u64) << 1) | 1
     }
-    if sample_rate == 0 || sample_rate > 655_350 {
-        return Err(FlacError::UnsupportedSampleRate(sample_rate));
-    }
-    let ch = usize::from(channels);
-    if interleaved.is_empty() {
-        return Err(FlacError::EmptyInput);
-    }
-    if !interleaved.len().is_multiple_of(ch) {
-        return Err(FlacError::MisalignedSamples);
-    }
-    let total_frames = (interleaved.len() / ch) as u64;
-    let mut pcm24 = Vec::with_capacity(interleaved.len());
-    for &s in interleaved {
-        let clamped = if s.is_finite() {
-            s.clamp(-1.0, 1.0)
-        } else {
-            0.0
+}
+
+fn compute_fixed_residuals(samples: &[i32], order: usize, out: &mut Vec<i64>) {
+    out.clear();
+    let n = samples.len();
+    for i in order..n {
+        let s = i64::from(samples[i]);
+        let pred = match order {
+            0 => 0,
+            1 => i64::from(samples[i - 1]),
+            2 => 2 * i64::from(samples[i - 1]) - i64::from(samples[i - 2]),
+            3 => {
+                3 * i64::from(samples[i - 1]) - 3 * i64::from(samples[i - 2])
+                    + i64::from(samples[i - 3])
+            }
+            4 => {
+                4 * i64::from(samples[i - 1]) - 6 * i64::from(samples[i - 2])
+                    + 4 * i64::from(samples[i - 3])
+                    - i64::from(samples[i - 4])
+            }
+            _ => unreachable!(),
         };
-        let q = (f64::from(clamped) * 8_388_607.0).round() as i32;
-        pcm24.push(q.clamp(-8_388_608, 8_388_607));
+        out.push(s - pred);
     }
+}
 
-    let mut out =
-        Vec::with_capacity(42 + pcm24.len() * 3 + (total_frames as usize / BLOCK_SIZE + 2) * 16);
-    out.extend_from_slice(b"fLaC");
-    out.push(0x80);
-    out.extend_from_slice(&[0x00, 0x00, 34]);
+/// 为当前残差序列在 RICE（4-bit 参数 0..=14）或 RICE2（5-bit 参数 0..=30）中找最优参数。
+/// 返回 `(use_rice2, rice_param, total_bits)`。
+fn best_rice_param(residuals: &[i64], bps: u32) -> Option<(bool, u32, u64)> {
+    let use_rice2 = bps > 16;
+    let max_k: u32 = if use_rice2 { 30 } else { 14 };
+    let header_bits: u64 = 2 + 4 + if use_rice2 { 5 } else { 4 };
 
-    let min_block = (total_frames.min(BLOCK_SIZE as u64)) as u16;
-    let max_block = min_block;
-    out.extend_from_slice(&min_block.to_be_bytes());
-    out.extend_from_slice(&max_block.to_be_bytes());
-    out.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
-    let bps_minus_1: u64 = 23; // 24-bit
-    let ch_minus_1: u64 = u64::from(channels - 1);
-    let packed: u64 = ((u64::from(sample_rate) & 0xF_FFFF) << 44)
-        | ((ch_minus_1 & 0x7) << 41)
-        | ((bps_minus_1 & 0x1F) << 36)
-        | (total_frames & 0xF_FFFF_FFFF);
-    out.extend_from_slice(&packed.to_be_bytes());
-    out.extend_from_slice(&[0u8; 16]);
+    let mut best_k = 0u32;
+    let mut best_bits = u64::MAX;
 
-    let mut frame_index: u64 = 0;
-    let mut offset_frames: usize = 0;
-    let total_frames_usize = total_frames as usize;
-    while offset_frames < total_frames_usize {
-        let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
-        let frame_start = out.len();
-        write_frame_header(
-            &mut out,
-            block_frames,
-            sample_rate,
-            channels,
-            24,
-            frame_index,
-        );
-
-        for c in 0..ch {
-            out.push(0x02);
-            for f in 0..block_frames {
-                let sample = pcm24[(offset_frames + f) * ch + c];
-                let bytes = sample.to_be_bytes();
-                out.extend_from_slice(&bytes[1..4]);
+    for k in 0..=max_k {
+        let mut bits = header_bits;
+        let mut overflow = false;
+        for &r in residuals {
+            let u = zigzag_encode(r);
+            let q = u >> k;
+            // 防止异常尖峰产生超长一元码
+            if q > 65_535 {
+                overflow = true;
+                break;
+            }
+            bits = bits.saturating_add(q + 1 + u64::from(k));
+            if bits >= best_bits {
+                break;
             }
         }
-
-        let crc16 = flac_crc16(&out[frame_start..]);
-        out.extend_from_slice(&crc16.to_be_bytes());
-
-        offset_frames += block_frames;
-        frame_index += 1;
+        if !overflow && bits < best_bits {
+            best_bits = bits;
+            best_k = k;
+        }
     }
 
-    Ok(out)
+    if best_bits == u64::MAX {
+        None
+    } else {
+        Some((use_rice2, best_k, best_bits))
+    }
+}
+
+fn encode_subframe(
+    bw: &mut BitWriter<'_>,
+    samples: &[i32],
+    bps: u32,
+    residuals: &mut Vec<i64>,
+    best_residuals: &mut Vec<i64>,
+) {
+    let n = samples.len();
+    // 1. CONSTANT 子帧（静音或恒定直流块，极小体积）
+    let first = samples[0];
+    if samples.iter().all(|&s| s == first) {
+        // 0 (1b) | type=000000 (6b) | wasted=0 (1b) => 0x00
+        bw.write_bits(0x00, 8);
+        bw.write_signed(first, bps);
+        return;
+    }
+
+    // 2. 尝试 FIXED 预测阶数 0..=4（单分区 partition_order = 0），与 VERBATIM 比总比特数
+    let verbatim_bits = 8 + (n as u64) * u64::from(bps);
+    let mut best_choice: Option<(usize, bool, u32, u64)> = None;
+
+    let max_order = 4.min(n.saturating_sub(1));
+    for order in 0..=max_order {
+        compute_fixed_residuals(samples, order, residuals);
+        if let Some((use_rice2, k, res_bits)) = best_rice_param(residuals, bps) {
+            let total_bits = 8 + (order as u64) * u64::from(bps) + res_bits;
+            let better = match best_choice {
+                None => total_bits < verbatim_bits,
+                Some((_, _, _, prev)) => total_bits < prev,
+            };
+            if better {
+                best_choice = Some((order, use_rice2, k, total_bits));
+                best_residuals.clear();
+                best_residuals.extend_from_slice(residuals);
+            }
+        }
+    }
+
+    if let Some((order, use_rice2, k, _)) = best_choice {
+        // Subframe header: 0 (1b) | type = (8 + order) (6b) | wasted = 0 (1b)
+        let header = ((8 + order) as u64) << 1;
+        bw.write_bits(header, 8);
+        // Warm-up samples
+        for &s in &samples[..order] {
+            bw.write_signed(s, bps);
+        }
+        // Residual coding method: 00 = RICE, 01 = RICE2
+        bw.write_bits(if use_rice2 { 1 } else { 0 }, 2);
+        // Partition order = 0 (4 bits)
+        bw.write_bits(0, 4);
+        // Rice parameter (4 bits for RICE, 5 bits for RICE2)
+        bw.write_bits(u64::from(k), if use_rice2 { 5 } else { 4 });
+        let rem_mask = if k == 0 { 0 } else { (1u64 << k) - 1 };
+        for &r in best_residuals.iter() {
+            let u = zigzag_encode(r);
+            let q = u >> k;
+            bw.write_unary_zeros(q);
+            if k > 0 {
+                bw.write_bits(u & rem_mask, k);
+            }
+        }
+    } else {
+        // 3. 回退 VERBATIM 子帧（type = 0b000001 -> header byte 0x02）
+        bw.write_bits(0x02, 8);
+        for &s in samples {
+            bw.write_signed(s, bps);
+        }
+    }
 }
 
 fn write_frame_header(
@@ -225,13 +399,25 @@ fn write_frame_header(
     frame_index: u64,
 ) {
     let start = out.len();
-    // Sync code (14 bits: 0b11111111111110) + reserved (0) + blocking strategy (0 = fixed)
+    // Sync code (14 bits: 0x3FFE) + reserved (0) + blocking strategy (0 = fixed)
     out.push(0xFF);
     out.push(0xF8);
 
     // Block size code (4 bits) + sample rate code (4 bits)
     let (bs_code, bs_extra): (u8, Option<u16>) = match block_frames {
+        192 => (0x01, None),
+        576 => (0x02, None),
+        1152 => (0x03, None),
+        2304 => (0x04, None),
+        4608 => (0x05, None),
+        256 => (0x08, None),
+        512 => (0x09, None),
+        1024 => (0x0A, None),
+        2048 => (0x0B, None),
         4096 => (0x0C, None),
+        8192 => (0x0D, None),
+        16384 => (0x0E, None),
+        32768 => (0x0F, None),
         n if n <= 256 => (0x06, Some((n - 1) as u16)),
         n => (0x07, Some((n - 1) as u16)),
     };
@@ -249,7 +435,7 @@ fn write_frame_header(
     };
     out.push((bs_code << 4) | sr_code);
 
-    // Channel assignment (4 bits: 0=mono, 1=independent stereo) + sample size (3 bits: 0b100 = 16-bit) + reserved (0)
+    // Channel assignment (4 bits: 0=mono, 1=independent stereo) + sample size (3 bits) + reserved (0)
     let ch_code: u8 = if channels == 1 { 0x00 } else { 0x01 };
     let ss_code: u8 = if bits_per_sample == 24 { 0x06 } else { 0x04 };
     out.push((ch_code << 4) | (ss_code << 1));
@@ -341,6 +527,24 @@ mod tests {
         assert_eq!(a, b, "FLAC 导出必须逐字节确定");
         assert_eq!(&a[..4], b"fLaC");
         assert_eq!(a[4], 0x80);
+        // FIXED 预测 + Rice 压缩率检查：正弦波 16-bit 应显著小于原始 2048 字节 PCM
+        assert!(
+            a.len() < samples.len() * 2 / 2,
+            "正弦波 16-bit FLAC 应获得明显压缩（实际 {} B，原始 {} B）",
+            a.len(),
+            samples.len() * 2
+        );
+    }
+
+    #[test]
+    fn constant_silence_uses_constant_subframe() {
+        let silence = vec![0.0_f32; 4096 * 2];
+        let encoded = encode_flac_pcm16(&silence, 48_000, 2).expect("silence FLAC");
+        assert!(
+            encoded.len() < 128,
+            "全零块应走 CONSTANT 子帧极度压缩（实际 {} B）",
+            encoded.len()
+        );
     }
 
     #[test]
@@ -356,12 +560,18 @@ mod tests {
     }
 
     #[test]
-    fn encodes_deterministic_valid_24bit_flac() {
-        let samples: Vec<f32> = (0..512).map(|i| ((i as f32) * 0.03).sin() * 0.8).collect();
+    fn encodes_deterministic_valid_24bit_flac_with_compression() {
+        let samples: Vec<f32> = (0..2048).map(|i| ((i as f32) * 0.03).sin() * 0.8).collect();
         let a = encode_flac_pcm24(&samples, 48_000, 2).expect("24-bit stereo FLAC");
         let b = encode_flac_pcm24(&samples, 48_000, 2).expect("24-bit stereo FLAC");
         assert_eq!(a, b);
         assert_eq!(&a[..4], b"fLaC");
         assert_eq!(a[4], 0x80);
+        assert!(
+            a.len() < samples.len() * 3 * 3 / 4,
+            "正弦波 24-bit FLAC 应获得明显压缩（实际 {} B，原始 {} B）",
+            a.len(),
+            samples.len() * 3
+        );
     }
 }

@@ -673,22 +673,55 @@ pub fn commit_audio_plan(
 
 /// 工程资产目录热重载监听器（接入 `yeban-services`，监听 `assets/`、`samples/`、`.sfz` 与 `presets/`）。
 pub struct AssetHotReloadWatcher {
-    inner: yeban_services::FileWatcher,
+    rx: std::sync::mpsc::Receiver<yeban_services::ReloadPrompt>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AssetHotReloadWatcher {
-    /// 为指定工程根目录建立热重载监听器。
+    /// 为指定工程根目录建立后台线程热重载监听器（每 2 秒轮询，UI 心跳零磁盘 I/O）。
     #[must_use]
     pub fn new(project_root: impl Into<PathBuf>) -> Self {
-        Self {
-            inner: yeban_services::FileWatcher::new(project_root),
-        }
+        let root = project_root.into();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_bg = std::sync::Arc::clone(&stop);
+        let _ = std::thread::Builder::new()
+            .name("yeban-asset-watch".to_owned())
+            .spawn(move || {
+                let mut watcher = yeban_services::FileWatcher::new(root);
+                // 建立基线快照
+                let _ = watcher.poll();
+                while !stop_bg.load(std::sync::atomic::Ordering::Relaxed) {
+                    for _ in 0..20 {
+                        if stop_bg.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    let changes = watcher.poll();
+                    if let Some(prompt) = yeban_services::ReloadPrompt::new(changes) {
+                        if tx.send(prompt).is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        Self { rx, stop }
     }
 
-    /// 轮询一次资产目录变更；若有新增或修改，返回面向界面的热重载提示。
+    /// 非阻塞拉取后台监听线程产出的最新热重载提示（UI 线程零系统调用）。
     pub fn poll_prompt(&mut self) -> Option<yeban_services::ReloadPrompt> {
-        let changes = self.inner.poll();
-        yeban_services::ReloadPrompt::new(changes)
+        let mut latest = None;
+        while let Ok(prompt) = self.rx.try_recv() {
+            latest = Some(prompt);
+        }
+        latest
+    }
+}
+
+impl Drop for AssetHotReloadWatcher {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

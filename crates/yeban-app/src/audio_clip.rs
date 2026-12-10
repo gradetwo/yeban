@@ -14,7 +14,7 @@ use yeban_render::render::db_to_linear;
 use yeban_render::wav::read_plain_wav_bytes;
 
 /// 音频资产 + 弹性参数位型：离线渲染缓存键（`stretch` / `pitch` 按位区分）。
-type AudioTransformKey = (AssetHash, u32, u32);
+type AudioTransformKey = (AssetHash, u32, u32, bool);
 
 /// 一份已解码的素材：交织 `f32` ＋ 声道数 ＋ 采样率 ＋ 帧数。
 #[derive(Debug)]
@@ -275,7 +275,7 @@ pub(crate) fn resolve_track_clips(
         .collect();
     let mut per_asset: BTreeMap<AudioTransformKey, (Arc<DecodedAsset>, Vec<ClipSpan>)> =
         BTreeMap::new();
-    let mut transform_cache: BTreeMap<(AssetHash, u32, u32), Result<Arc<DecodedAsset>, String>> =
+    let mut transform_cache: BTreeMap<AudioTransformKey, Result<Arc<DecodedAsset>, String>> =
         BTreeMap::new();
     let mut placements_total = 0u64;
     for placement in track.clips.values() {
@@ -363,6 +363,7 @@ pub(crate) fn resolve_track_clips(
                     asset.clone(),
                     transform.stretch_ratio.to_bits(),
                     transform.pitch_shift_cents.to_bits(),
+                    transform.reverse,
                 );
                 let transformed = match transform_cache.get(&key) {
                     Some(result) => result.clone(),
@@ -469,6 +470,7 @@ pub(crate) fn resolve_track_clips(
             asset.clone(),
             transform.stretch_ratio.to_bits(),
             transform.pitch_shift_cents.to_bits(),
+            transform.reverse,
         );
         let transformed = match transform_cache.get(&key) {
             Some(result) => result.clone(),
@@ -611,12 +613,13 @@ fn transformed_asset(
     if transform.is_identity() {
         return Ok(Arc::clone(asset));
     }
-    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm(
+    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm_ex(
         &asset.samples,
         asset.source_channels,
         asset.sample_rate,
         transform.stretch_ratio,
         transform.pitch_shift_cents,
+        transform.reverse,
     )
     .map_err(|error| format!("弹性渲染失败：{error}"))?;
     let channels = usize::from(asset.source_channels);

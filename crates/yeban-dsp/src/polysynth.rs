@@ -508,6 +508,8 @@ pub struct NoteEvent {
     gain: f32,
     /// ⭐ 音高形状下标（`#311b`）；[`NO_PITCH_SHAPE`] = 无。
     pitch_shape: u16,
+    /// MIDI / MPE 通道（`0..=15`，默认 `0`）。
+    channel: u8,
 }
 
 /// ⭐ **没有音高形状**（`#311b`）：`NoteEvent::new` 的默认值，也是空槽声部的哨兵。
@@ -523,7 +525,21 @@ impl NoteEvent {
             freq_hz,
             gain: if gain.is_finite() { gain } else { 0.0 },
             pitch_shape: NO_PITCH_SHAPE,
+            channel: 0,
         }
+    }
+
+    /// 指定本音符所属 MIDI / MPE 通道（`0..=15`）。
+    #[must_use]
+    pub const fn with_channel(mut self, channel: u8) -> Self {
+        self.channel = channel & 0x0F;
+        self
+    }
+
+    /// 本音符所属 MIDI / MPE 通道（`0..=15`）。
+    #[must_use]
+    pub const fn channel(&self) -> u8 {
+        self.channel
     }
 
     /// ⭐ 给本音符挂一个**音高形状下标**（`#311b`；构造期/控制侧调用）。
@@ -658,6 +674,7 @@ impl OscState {
 #[derive(Clone, Copy, Debug)]
 struct PendingNote {
     start_sample: u64,
+    channel: u8,
     end_sample: u64,
     gain: f32,
     /// ⭐ **请求频率**（＝ `NoteEvent::freq_hz`，⭐ 不带失谐）⇒ 供 [`PolySynth::note_off`]
@@ -699,6 +716,8 @@ struct PolyVoice {
     pending_released: bool,
     /// ⭐ **音高形状下标**（`#311b`；[`NO_PITCH_SHAPE`] = 无弯音/滑音）。
     pitch_shape: u16,
+    /// 本声部所属 MIDI / MPE 通道（`0..=15`）。
+    channel: u8,
 }
 
 impl PolyVoice {
@@ -718,6 +737,7 @@ impl PolyVoice {
         pending_freq_hz: f32::NAN,
         pending_released: false,
         pitch_shape: NO_PITCH_SHAPE,
+        channel: 0,
     };
 
     /// 推进两条在用的振荡器支路的相位。
@@ -828,6 +848,14 @@ pub struct PolySynth<const VOICES: usize = VOICES_PER_SLOT> {
     lfo: Lfo,
     /// ⭐ **实时弯音轮的全局音分偏移**（本单新增）：所有实时声部在各自的音高
     live_bend_cents: f32,
+    /// 每 MPE 通道弯音偏移（音分，定长零分配）。
+    mpe_bend_cents: [f32; 16],
+    /// 每 MPE 通道触后压力（`0.0..=1.0`）。
+    mpe_pressure: [f32; 16],
+    /// 每 MPE 通道滑音 / CC74 音色（`0.0..=1.0`）。
+    mpe_slide: [f32; 16],
+    /// 是否收到过非零 MPE 通道调制（为 false 时零开销走快路径）。
+    mpe_active: bool,
 }
 
 impl<const VOICES: usize> PolySynth<VOICES> {
@@ -846,12 +874,43 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             notes_triggered: 0,
             lfo: Lfo::new(),
             live_bend_cents: 0.0,
+            mpe_bend_cents: [0.0; 16],
+            mpe_pressure: [0.0; 16],
+            mpe_slide: [0.0; 16],
+            mpe_active: false,
         }
     }
 
     /// ⭐ **设实时弯音偏移**（音分；本单新增）。
     pub fn set_live_bend_cents(&mut self, cents: f32) {
         self.live_bend_cents = if cents.is_finite() { cents } else { 0.0 };
+    }
+
+    /// 设置单个 MPE 通道（`0..=15`）的独立弯音（音分）、触后压力（`0..=1`）与滑音（`0..=1`）。
+    /// 音频线程零分配；各声部按 `voice.channel` 独立消费，互不覆盖。
+    pub fn set_mpe_channel(&mut self, channel: u8, bend_cents: f32, pressure: f32, slide: f32) {
+        let ch = usize::from(channel & 0x0F);
+        let bend = if bend_cents.is_finite() {
+            bend_cents.clamp(-4800.0, 4800.0)
+        } else {
+            0.0
+        };
+        let press = if pressure.is_finite() {
+            pressure.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let sl = if slide.is_finite() {
+            slide.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.mpe_bend_cents[ch] = bend;
+        self.mpe_pressure[ch] = press;
+        self.mpe_slide[ch] = sl;
+        self.mpe_active = self.mpe_bend_cents.iter().any(|&v| v != 0.0)
+            || self.mpe_pressure.iter().any(|&v| v != 0.0)
+            || self.mpe_slide.iter().any(|&v| v != 0.0);
     }
 
     /// 当前实时弯音偏移（音分）。
@@ -1135,6 +1194,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         );
         let pending = PendingNote {
             start_sample: note.start_sample,
+            channel: note.channel,
             end_sample: note.end_sample,
             gain: note.gain,
             freq_hz: note.freq_hz,
@@ -1232,6 +1292,26 @@ impl<const VOICES: usize> PolySynth<VOICES> {
         if active_count == 0 {
             return;
         }
+        if self.mpe_active {
+            for &idx in &active_slots[..active_count] {
+                let voice = &mut self.voices[idx];
+                let ch = usize::from(voice.channel & 0x0F);
+                let bend = self.mpe_bend_cents[ch];
+                if bend != 0.0 {
+                    voice.apply_pitch(bend, sample_rate);
+                }
+                if !filter_bypass {
+                    let slide = self.mpe_slide[ch];
+                    if slide > 0.0 {
+                        let mod_cutoff = (lfo_cutoff_base * libm::powf(2.0, slide * 2.0))
+                            .clamp(20.0, sample_rate * 0.45);
+                        voice
+                            .filter
+                            .configure(sample_rate, mod_cutoff, lfo_resonance, lfo_drive);
+                    }
+                }
+            }
+        }
         if !lfo_active {
             for &idx in &active_slots[..active_count] {
                 let voice = &mut self.voices[idx];
@@ -1242,7 +1322,12 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     let g1 = voice.osc1.gain;
                     let inc1 = voice.osc1.inc;
                     let mut ph1 = voice.osc1.phase;
-                    let vgain = voice.gain;
+                    let mpe_press = if self.mpe_active {
+                        1.0 + self.mpe_pressure[usize::from(voice.channel & 0x0F)] * 0.5
+                    } else {
+                        1.0
+                    };
+                    let vgain = voice.gain * mpe_press;
                     let end_sample = voice.end_sample;
                     let mut retired = false;
                     if osc2_on {
@@ -1561,6 +1646,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             pending_freq_hz: f32::NAN,
             pending_released: false,
             pitch_shape,
+            channel: pending.channel,
         }
     }
 

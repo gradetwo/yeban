@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams, MONO_BELOW_BYPASS_HZ};
 use yeban_dsp::clipper::{Clipper, ClipperParams};
+use yeban_dsp::gate::{NoiseGate, NoiseGateParams};
 use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
@@ -40,6 +41,8 @@ pub struct InsertChain {
     limiter: Vec<LimiterParams>,
     /// 软削波器参数；空 = 本轨没有削波器（C-1）。
     clipper: Vec<ClipperParams>,
+    /// 噪声门／扩展器／侧链闪避器参数列表（空 = 无噪声门）。
+    gate: Vec<NoiseGateParams>,
     /// 瞬态塑形参数；空 = 本轨没有瞬态塑形（D3 接线）。
     transient: Vec<TransientParams>,
     /// 比特碾碎参数；空 = 本轨没有比特碾碎（D4 接线）。
@@ -84,6 +87,7 @@ impl InsertChain {
             modulation: Vec::new(),
             limiter: Vec::new(),
             clipper: Vec::new(),
+            gate: Vec::new(),
             transient: Vec::new(),
             crusher: Vec::new(),
             noise: Vec::new(),
@@ -115,6 +119,7 @@ impl InsertChain {
             modulation: p.modulation,
             limiter: p.limiter,
             clipper: p.clipper,
+            gate: p.gate,
             transient: p.transient,
             crusher: p.crusher,
             noise: p.noise,
@@ -235,6 +240,12 @@ impl InsertChain {
         &self.clipper
     }
 
+    /// 本链投影出的噪声门／侧链闪避器参数。
+    #[must_use]
+    pub fn gate(&self) -> &[NoiseGateParams] {
+        &self.gate
+    }
+
     /// 置"强制实例化瞬态塑形"位（与 `#293` 同理）。见 [`Self::force_transient`]。
     #[must_use]
     pub const fn with_forced_transient(mut self, force: bool) -> Self {
@@ -317,6 +328,7 @@ impl InsertChain {
             && self.modulation.is_empty()
             && self.limiter.is_empty()
             && self.clipper.is_empty()
+            && self.gate.is_empty()
             && self.transient.is_empty()
             && self.crusher.is_empty()
             && self.noise.is_empty()
@@ -1059,6 +1071,8 @@ pub(crate) struct InsertRuntime {
     clipper: Vec<Clipper>,
     /// 削波器当前参数（块边界自动化改这一份，再 `set_params`）。
     clipper_params: Vec<ClipperParams>,
+    /// 噪声门／扩展器／侧链闪避器状态。
+    gate: Vec<NoiseGate>,
     /// 瞬态塑形状态；`None` = 不动（参数恒等且未强制，或本轨没有塑形）。
     transient: Vec<TransientShaper>,
     /// 瞬态塑形当前参数（块边界自动化改这一份；器件按块读它）。
@@ -1230,6 +1244,10 @@ impl InsertRuntime {
                 clipper_params.push(params);
             }
         }
+        let mut gate = Vec::with_capacity(chain.gate.len());
+        for &params in &chain.gate {
+            gate.push(NoiseGate::new(params, sample_rate_f32));
+        }
         let mut sample_delay = Vec::new();
         let mut sample_delay_params = Vec::new();
         let sample_delay_source: Vec<SampleDelayParams> =
@@ -1303,6 +1321,7 @@ impl InsertRuntime {
             limiter_params,
             clipper,
             clipper_params,
+            gate,
             transient,
             transient_params,
             crusher,
@@ -1347,6 +1366,9 @@ impl InsertRuntime {
         }
         for clipper in &mut self.clipper {
             clipper.reset();
+        }
+        for gate in &mut self.gate {
+            gate.reset();
         }
         for transient in &mut self.transient {
             transient.reset();
@@ -1481,6 +1503,7 @@ impl InsertRuntime {
             modulation,
             limiter,
             clipper,
+            gate,
             transient,
             transient_params,
             crusher,
@@ -1521,6 +1544,14 @@ impl InsertRuntime {
             );
         }
         if key.is_some() {
+            for gate in gate.iter_mut() {
+                gate.process_stereo_with_key(
+                    &mut left[..frames],
+                    &mut right[..frames],
+                    &key_left[..frames],
+                    &key_right[..frames],
+                );
+            }
             for strip in strip {
                 strip.process_stereo_with_key(
                     &mut left[..frames],
@@ -1530,6 +1561,9 @@ impl InsertRuntime {
                 );
             }
         } else {
+            for gate in gate.iter_mut() {
+                gate.process_stereo(&mut left[..frames], &mut right[..frames]);
+            }
             for strip in strip {
                 strip.process_stereo(&mut left[..frames], &mut right[..frames]);
             }
