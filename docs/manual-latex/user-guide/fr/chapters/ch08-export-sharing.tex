@@ -26,9 +26,12 @@ permet de régler :
 \begin{itemize}
   \item \textbf{Chemin de sortie} : peut être choisi avec Cmd/Ctrl+O.
   \item \textbf{Fréquence d'échantillonnage} : \texttt{auto} (celle du projet) ou un taux fixe --- \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. Le taux fixe doit correspondre à celui du projet ; un taux différent est refusé bruyamment avec \texttt{SampleRateMismatch} et aucun fichier n'est écrit, jamais rééchantillonné en silence.
-  \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f}, 24 bits par défaut.
+  \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f}, suit la profondeur de bits du projet en cours (24 bits quand aucun projet n'est ouvert).
   \item \textbf{Durée d'exportation} : en secondes.
   \item \textbf{Limiteur master} : désactivé par défaut ; quand il est activé, le rendu applique une limitation de crête sur le bus pour éviter l'écrêtage.
+  \item \textbf{Canaux} : \texttt{1} (mono) / \texttt{2} (stéréo), stéréo par défaut.
+  \item \textbf{Plage d'exportation} : mixage complet, plage de cycle ou sélection, mixage complet par défaut (le cycle et la sélection ne sont disponibles que s'ils existent).
+  \item \textbf{Répertoire de données ADM} : avec BW64, indiquez un répertoire contenant les quatre fichiers ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (les noms de fichier sont les noms de bloc) ; avec WAV, laissez-le vide. Le format est choisi par le sélecteur explicite WAV / BW64, et non par le fait que ce répertoire soit vide.
 \end{itemize}
 
 L'extension du fichier choisit le codec avec perte : en plus du WAV, \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) et \texttt{.ogg} (Ogg Vorbis, qualité 4.0) sont pris en charge. La boîte de dialogue propose aussi un sélecteur explicite de conteneur sans perte (WAV / BW64) ; le format et le répertoire ADM doivent concorder : WAV exige un répertoire vide, BW64 un répertoire rempli, et tout désaccord est refusé bruyamment avant le moindre octet. Changer le suffixe seul ne choisit pas BW64 ; la navigation ne produit que du \texttt{.wav}, donc saisissez \texttt{.mp3} / \texttt{.ogg} manuellement dans le champ du chemin. La profondeur de bits et le dithering TPDF ne s'appliquent qu'au WAV ; les options de fréquence 88.2/96/192 kHz s'appliquent au WAV et à l'OGG, et 44.1/48 kHz fonctionnent pour les trois formats ; MP3 n'accepte que les neuf fréquences MPEG et n'est jamais rééchantillonné. MCP \texttt{yeban\_render\_master} accepte cinq formats : \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
@@ -47,7 +50,7 @@ L'extension du fichier choisit le codec avec perte : en plus du WAV, \texttt{.mp
         choisit le
         codec avec perte correspondant ; changer le suffixe seul ne choisit pas BW64.
   \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f},
-        par défaut \texttt{24}. Un \texttt{32} seul est refusé : le 32 bits n'a ici que
+        par défaut, la profondeur de bits du projet en cours (24 quand aucun projet n'est ouvert). Un \texttt{32} seul est refusé : le 32 bits n'a ici que
         le conteneur flottant, donc \texttt{32f} est l'écriture non ambiguë.
   \item \textbf{Dither} : la sortie entière 16/24 bits reçoit toujours un dither
         TPDF, sans interrupteur ; \texttt{32f} passe tel quel.
@@ -197,7 +200,9 @@ d'options de format, de profondeur de bits ou de fréquence d'échantillonnage (
 (\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}).
 
 Quand aucun sélecteur de dossier n'est disponible (versions headless et exécutions pilotées
-par MCP), l'exportation retombe sur un répertoire fixe :
+par MCP), l'exportation retombe sur un répertoire fixe. L'outil MCP \texttt{yeban\_export\_stems} n'utilise pas ce repli : si \texttt{outDir} manque, il rejette l'appel bruyamment avec une erreur.
+
+Le répertoire fixe est :
 
 \begin{itemize}
   \item Windows avec \texttt{USERPROFILE} défini :
@@ -267,9 +272,7 @@ seules les notes sans canal retombent sur l'emplacement de la piste, et les pist
 sur le canal 9 ; le PPQ est celui du projet (960). Les constructions autres que les notes ne sont pas
 garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur \texttt{.yeban}. Les glissés (slide) sont repliés dans la courbe de pitch bend (porteuse standard E0) ; lorsque la plus grande déviation d'une piste dépasse ±2 demi-tons, l'encodeur écrit la sensibilité de pitch bend RPN (CC 101/100/6/38) au tick 0 du canal et convertit toutes les déviations selon la nouvelle plage, plafonnée à 24 demi-tons. L'export écrit aussi l'armure (la tonalité du projet), le titre (le titre du projet, comme nom de la piste conductor) et le copyright (l'auteur du projet, en FF 02) ; les chaînes vides ne sont pas écrites.
 
-Cette entrée de l'interface n'a pas de boîte de sélection de fichier : le fichier est écrit selon la
-convention de chemin du module — pour un projet déjà enregistré, dans le répertoire du projet ; pour un
-projet non enregistré, dans \texttt{Yeban/} sous le répertoire Documents, sous le nom \texttt{ui-export.mid} ;
+Cette entrée de l'interface demande d'abord où enregistrer : une boîte de dialogue native de sauvegarde s'ouvre avec le titre du projet comme nom de fichier suggéré. Le nom suggéré dérive du titre du projet : il conserve lettres, chiffres, espaces, \texttt{-} et \texttt{\_} ; tout autre caractère devient \texttt{-} ; un titre vide retombe sur \texttt{yeban} ; tronqué à 64 caractères, avec l'extension par défaut \texttt{.mid}, rajoutée si l'utilisateur supprime le suffixe ; une annulation n'écrit rien. Le chemin de module n'est que le repli sans interface / de test (NoPicker) : pour un projet déjà enregistré, dans le répertoire du projet ; pour un projet non enregistré, dans \texttt{Yeban/} sous le répertoire Documents, sous le nom \texttt{ui-export.mid} ;
 on peut le remplacer par \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Pour spécifier un chemin quelconque,
 utilisez la ligne de commande \texttt{--export-midi <chemin>} ; sans \texttt{--open} en ligne de commande,
 c'est le projet de démonstration qui est exporté.
@@ -297,9 +300,7 @@ utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 \subsection{Exportations expérimentales vers Logic et ALS}
 
-Ces deux exportations n'existent qu'en ligne de commande, et toutes deux se trouvent derrière des
-fonctionnalités non activées par défaut ; dans une compilation par défaut, passer ces options est considéré
-comme une erreur d'usage (code de sortie 2), et le message d'erreur nomme la fonctionnalité à activer.
+Ces deux exportations existent derrière des fonctionnalités non activées par défaut : les commutateurs CLI, les outils MCP (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) et les entrées de menu de l'interface sont tous conditionnés par la compilation de la fonctionnalité. Les entrées de l'interface écrivent selon le chemin du module (les variables d'environnement \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} sont prioritaires, puis le répertoire du projet ; un projet nouveau non enregistré tombe dans \texttt{Yeban/} sous le répertoire Documents) ; l'interface n'affiche pas de boîte de sauvegarde. Dans une compilation par défaut, passer ces options est considéré comme une erreur d'usage (code de sortie 2), et le message d'erreur nomme la fonctionnalité à activer.
 Toutes deux écrivent le tableau des pertes de correspondance ligne par ligne sur stdout ; ne vous contentez
 pas de « export terminé ».
 

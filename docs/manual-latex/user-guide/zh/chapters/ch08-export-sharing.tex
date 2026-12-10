@@ -25,9 +25,11 @@
 \begin{itemize}
   \item \textbf{输出路径}：可用 Cmd/Ctrl+O 浏览选择。
   \item \textbf{采样率}：\texttt{auto}（跟随工程采样率），或固定档 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定档必须与工程采样率一致；选了不同的采样率会以 \texttt{SampleRateMismatch} 响亮拒绝且不写文件，绝不静默重采样。
-  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认 24 位。
+  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
+  \item \textbf{声道}：\texttt{1}（单声道）/ \texttt{2}（立体声），默认立体声。
+  \item \textbf{导出范围}：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。
   \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。
 \end{itemize}
 
@@ -43,7 +45,7 @@
         响亮拒绝。输出路径以 \texttt{.mp3} / \texttt{.ogg} 结尾时按后缀走对应
         有损编码，只改后缀不会选 BW64。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
-        \texttt{24}。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
+        跟随当前工程位深（无工程打开时为 24 位）。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
         容器，\texttt{32f} 才是无歧义写法。
   \item \textbf{抖动}：16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
         \texttt{32f} 原样透传，不加抖动。
@@ -174,7 +176,9 @@ GUI 里「文件 $\to$ 导出分轨 (Stems)...」会先问文件夹：文件夹�
 参数只存在于 CLI/MCP 路径（\texttt{--export-stems}、\texttt{--stems-track-ids}、
 \texttt{trackIds}、\texttt{dryRun}）。
 
-没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录：
+没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录。MCP 工具 \texttt{yeban\_export\_stems} 不用这个回退：缺 \texttt{outDir} 时响亮拒绝并报错。
+
+固定目录是：
 
 \begin{itemize}
   \item 有 \texttt{USERPROFILE} 的 Windows：
@@ -278,7 +282,7 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落盘沿用模块路径
 （环境变量 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR}
 最高优先，其次是工程目录，新建未保存工程落文档目录下的 \texttt{Yeban/}），GUI
-不放保存框。两条也都有命令行出口，且都在非默认特性后面：未编译特性的构建里菜单项
+不放保存框。两条也都有命令行出口与 MCP 工具（\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}），且都在非默认特性后面：未编译特性的构建里菜单项
 根本不实例化（看不到也点不到），命令面板或脚本绕过菜单时动作层仍会以「此版本不支持
 该导出」拒绝；命令行里给开关会被当作用法错误（退出码 2），错误信息会点名要启用的
 特性。它们都会把映射损失表逐条打到 stdout，不要只看「导出完成」。

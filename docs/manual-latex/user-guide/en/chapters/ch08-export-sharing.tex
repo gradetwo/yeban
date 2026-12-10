@@ -201,7 +201,9 @@ error is reported. Stems have no format, bit-depth or sample-rate options dialog
 \texttt{dryRun}).
 
 When no folder picker is available (headless builds and MCP-driven runs), the
-export falls back to a fixed directory:
+export falls back to a fixed directory. The MCP tool \texttt{yeban\_export\_stems} does not use this fallback: if \texttt{outDir} is missing, it rejects the call loudly with an error.
+
+The fixed directory is:
 
 \begin{itemize}
   \item Windows with a \texttt{USERPROFILE} set:
@@ -274,7 +276,7 @@ to channel 9. The PPQ matches the project (960). Constructs beyond notes are not
 guaranteed to fit into SMF; keep using the \texttt{.yeban} container when you
 need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written.
 
-This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name; cancelling writes nothing. The module path is only the headless/test (NoPicker) fallback: a saved
+This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name. The suggested name is derived from the project title (keeps letters, digits, spaces, \texttt{-} and \texttt{\_}; every other character becomes \texttt{-}; an empty title falls back to \texttt{yeban}; truncated to 64 characters), with the default extension \texttt{.mid}, which is added back if the user deletes the suffix; cancelling writes nothing. The module path is only the headless/test (NoPicker) fallback: a saved
 project writes into its project directory; an unsaved project writes to
 \texttt{Yeban/} under the documents directory, with the file name
 \texttt{ui-export.mid}. Override it with
@@ -308,7 +310,7 @@ empty project. To name the source file directly, use
 
 \subsection{Experimental Logic and ALS export}
 
-Both routes exist behind non-default features: the CLI switches, the MCP tools (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) and the GUI menu entries are all gated on the feature being compiled in. A default build
+Both routes exist behind non-default features: the CLI switches, the MCP tools (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) and the GUI menu entries are all gated on the feature being compiled in. The GUI entries write along the module path (environment variables \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} take top priority, then the project directory; a new unsaved project lands in \texttt{Yeban/} under the documents directory); the GUI shows no save dialog. A default build
 treats the switch as a usage error (exit code 2), and the message names the feature
 to enable. Both print the mapping-loss table line by line to stdout; do not stop at
 "export complete".

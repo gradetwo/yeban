@@ -28,6 +28,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
   \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動位深モードではプロジェクト設定（\texttt{project.audio\_config.bit\_depth}）に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。
+  \item \textbf{チャンネル}：\texttt{1}（モノラル）/ \texttt{2}（ステレオ）、既定はステレオ。
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
   \item \textbf{形式（WAV / BW64）}：可逆出力のコンテナ形式を WAV と BW64 から明示的に選択する。
   \item \textbf{ADM データディレクトリ}：BW64 書き出し時に \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} を含むディレクトリを指定する（WAV 選択時は空にする）。
@@ -206,7 +207,9 @@ GUI では、「ファイル $\to$ ステムを書き出し…」を選ぶと、
 \texttt{--stems-track-ids}、\texttt{trackIds}、\texttt{dryRun}）。
 
 フォルダー選択ダイアログが利用できない場合（ヘッドレスビルドや MCP 駆動の実行）、
-書き出しは固定ディレクトリにフォールバックします。
+書き出しは固定ディレクトリにフォールバックします。MCP ツール \texttt{yeban\_export\_stems} はこのフォールバックを使いません。\texttt{outDir} が欠けていると、呼び出しを明確にエラーで拒否します。
+
+固定ディレクトリは次のとおりです：
 
 \begin{itemize}
   \item \texttt{USERPROFILE} が設定された Windows：
@@ -268,15 +271,15 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 
 「ファイル $\to$ MIDI ファイルを書き出す...」は、現在のプロジェクトを標準 MIDI ファイル（SMF 1）として書き出します。コンダクタートラックは tick 0 にテンポと拍子の基準を書き、プロジェクトの \texttt{tempo\_map} と \texttt{time\_signature\_map} の tick $>$ 0 における変化点も書き出します。実際に書き出し可能な MIDI コンテンツ（音符または CC）を持つ可聴トラックにはそれぞれ 1 つの MTrk が与えられ、不可聴トラックは丸ごと除外されますがチャンネルスロットは保持されます。明示された音符チャンネルは音符ごとに保持され、チャンネル未指定の音符だけがトラックスロットにフォールバックし、ドラムトラックは ch9 に強制されます。PPQ はプロジェクトと一致します（960）。音符以外の構造が SMF に収まる保証はありません。プロジェクト全体が必要な場合は \texttt{.yeban} コンテナを使い続けてください。スライドはピッチベンド曲線に折り込まれます（標準 E0 キャリア）。トラックの最大ベンドが ±2 半音を超える場合、エンコーダはそのチャンネルの tick 0 に RPN ピッチベンド感度（CC 101/100/6/38）を書き、すべてのベンドを新しい範囲に換算します（上限 24 半音）。書き出しは調号（プロジェクトの調）、タイトル（プロジェクトのタイトルをコンダクタートラック名として）、著作権表示（プロジェクトの著者名を FF 02 として）も書き込みます。空文字列は書きません。
 
-この GUI の入口は先にネイティブの保存ダイアログを開きます。推奨名はプロジェクトタイトルに \texttt{.mid} を付けたもので、ダイアログで名前の変更と保存先の変更ができます。キャンセルすると何も書き込みません。拡張子を消した場合は \texttt{.mid} を補います。保存先ファイルがすでに存在する場合はネイティブの上書き確認ダイアログが 1 回表示され、許可したときだけ上書きします。拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。
+この GUI の入口は先にネイティブの保存ダイアログを開きます。推奨名はプロジェクトタイトルから派生します（文字・数字・空白・\texttt{-}・\texttt{\_} を残し、それ以外の文字は \texttt{-} に置換し、空のタイトルは \texttt{yeban} にフォールバックし、64 文字に切り詰めます）。既定の拡張子は \texttt{.mid} で、ダイアログで名前の変更と保存先の変更ができます。キャンセルすると何も書き込みません。拡張子を消した場合は \texttt{.mid} を補います。保存先ファイルがすでに存在する場合はネイティブの上書き確認ダイアログが 1 回表示され、許可したときだけ上書きします。拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。
 
 \subsection{MIDI の読み込み}
 
-「ファイル $\to$ MIDI ファイルを読み込む...」は SMF ファイルを読み込みます。GUI では先にネイティブのファイルを開くダイアログ（\texttt{.mid}/\texttt{.midi}）が表示され、キャンセルするとプロジェクトを変更せずに終了します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）にフォールバックします。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の配置です。分割は入力ファイルの形で決まります。\textbf{単一の MTrk が複数チャンネルを持つ}場合はチャンネルごとに別トラックへ分割し、新しいトラック名にチャンネル番号（Channel 1、Channel 2…）を付けます。\textbf{複数の MTrk を持つ}ファイルはチャンネルでは分割せず、各 MTrk が 1 トラックになり、各音符はチャンネル値を保持します。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子は空のプロジェクトでのみ採用されます。読み込みは取り消し可能で、損失の要約が表示されます。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
+「ファイル $\to$ MIDI ファイルを読み込む...」は SMF ファイルを読み込みます。GUI では先にネイティブのファイルを開くダイアログ（\texttt{.mid}/\texttt{.midi}）が表示され、キャンセルするとプロジェクトを変更せずに終了します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）にフォールバックします。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の配置です。分割は入力ファイルの形で決まります。\textbf{単一の MTrk が複数チャンネルを持つ}場合はチャンネルごとに別トラックへ分割し、新しいトラック名にチャンネル番号（Channel 1、Channel 2…）を付けます。\textbf{複数の MTrk を持つ}ファイルはチャンネルでは分割せず、各 MTrk が 1 トラックになり、各音符はチャンネル値を保持します。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP の \texttt{yeban\_import\_midi} だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子は空のプロジェクトでのみ採用されます。読み込みは取り消し可能で、損失の要約が表示されます。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
 
 \subsection{実験的な Logic / ALS 書き出し}
 
-どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は \texttt{--export-logic <dir>} と \texttt{--export-als <path>} のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（\texttt{experimental-logic-export} / \texttt{experimental-als-export}）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで \texttt{yeban\_export\_logic}（\texttt{experimental-logic-export}）と \texttt{yeban\_export\_als}（\texttt{experimental-als-export}）のツールが利用できます。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。
+どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は \texttt{--export-logic <dir>} と \texttt{--export-als <path>} のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（\texttt{experimental-logic-export} / \texttt{experimental-als-export}）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで \texttt{yeban\_export\_logic}（\texttt{experimental-logic-export}）と \texttt{yeban\_export\_als}（\texttt{experimental-als-export}）のツールが利用できます。GUI の項目はモジュールパスに書き出します（環境変数 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} が最優先、次にプロジェクトディレクトリ、未保存の新規プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/}）。GUI に保存ダイアログはありません。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。
 
 \begin{itemize}
   \item \texttt{--export-logic <dir>}：Logic Pro プロジェクトバンドル（\texttt{.logicx} はディレクトリ）を書き出します。\texttt{.logicx} サフィックスが欠けていれば自動で補完され、既にあれば重ねて付けません。出力は Logic Pro 12.2 で 3 トラックの人工受け入れを通過しましたが、任意のプロジェクト・バージョン・プラグイン内容に外挿しないでください。
