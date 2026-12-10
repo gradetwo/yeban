@@ -158,6 +158,22 @@ the live GUI connection described above.
 
 Build prerequisite: the default \texttt{yeban-app} build includes the \texttt{midi-input} feature; only a self-built binary that removes the default features with \texttt{--no-default-features} reports the structured error and explains how to rebuild.
 
+\subsection{Command-line MIDI capture: switches, duration and target}
+
+The command-line entry consists of five switches; their defaults and refusal rules are fixed:
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>}: the port is either an all-decimal index or a port-name substring (case-sensitive); if the substring matches more than one port, the run fails and lists the candidates instead of guessing. Requires the \texttt{midi-input} feature.
+  \item \texttt{--midi-in-seconds <n>}: capture duration, 3 seconds by default and at most 600 seconds; the run always exits when the window ends. The report line carries two cumulative counts: \texttt{unsupported=} (received messages that carry no payload) and \texttt{dropped-events=} (events dropped because the ring was full), so a short capture says exactly how many events were lost.
+  \item \texttt{--midi-in-write-notes}: writes this batch of notes into the project. Each note is one \texttt{Op::AddNote} with origin \texttt{OpOrigin::MidiInput}, the whole batch is a single commit (undoable, enters history), and exports or \texttt{--save-as} in the same command see the notes.
+  \item \texttt{--midi-in-render <path>}: pushes the same batch into the \texttt{EngineEvent} ring and renders offline to a 24-bit WAV. It uses the same \texttt{process\_quantum} as the device callback, so the result is audio where the events really reached the instrument; the \texttt{poly-notes-triggered=} report line is the evidence. This path does not require writing the project first; frames, sample rate and channels follow the \texttt{--export-wav} defaults (8 s, 48 kHz, stereo), and it shares one quantisation implementation with \texttt{--export-wav}, so outputs are comparable.
+  \item \texttt{--midi-in-track <index|name substring>}: which track receives the notes or events. Selection follows the same rules as the port: all-decimal means index from 0, otherwise a case-sensitive name substring; zero matches list available tracks, multiple matches list candidates without guessing. \textbf{The two paths have different defaults}: writing notes defaults to the first non-master track that contains a MIDI clip and refuses loudly when none exists; rendering only defaults to the first non-master track and does not require a MIDI clip.
+\end{itemize}
+
+``Score reacts'' and ``sound reacts'' are two different things: only \texttt{--midi-in-write-notes} touches the project, and only \texttt{--midi-in-render} makes sound.
+
+\emph{Note: this subsection was translated from Chinese and has not been reviewed by a native English speaker.}
+
 \section{Audio Clip Trim, Fade In/Out and Crossfade}
 
 \subsection{Import and place}

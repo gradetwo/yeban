@@ -154,6 +154,22 @@ connexion temps réel de l’interface décrite ci-dessus.
 
 Prérequis de build : la build par défaut de \texttt{yeban-app} inclut la fonctionnalité \texttt{midi-input} ; seul un binaire construit soi-même qui retire les fonctionnalités par défaut avec \texttt{--no-default-features} renvoie l’erreur structurée et explique comment recompiler.
 
+\subsection{Capture MIDI en ligne de commande : commutateurs, durée et cible}
+
+L'entrée en ligne de commande se compose de cinq commutateurs ; leurs valeurs par défaut et leurs refus sont fixes :
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>} : le port s'écrit en indice entièrement décimal ou en sous-chaîne du nom de port (sensible à la casse) ; si la sous-chaîne correspond à plusieurs ports, la commande échoue et liste les candidats sans deviner. Nécessite la fonctionnalité \texttt{midi-input}.
+  \item \texttt{--midi-in-seconds <n>} : durée de capture, 3 secondes par défaut et 600 secondes au maximum ; la commande se termine toujours à l'échéance. La ligne de rapport donne deux compteurs cumulés : \texttt{unsupported=} (messages reçus sans charge utile) et \texttt{dropped-events=} (événements perdus parce que l'anneau était plein), si bien qu'une capture courte dit exactement combien d'événements ont été perdus.
+  \item \texttt{--midi-in-write-notes} : écrit ce lot de notes dans le projet. Chaque note est un \texttt{Op::AddNote} d'origine \texttt{OpOrigin::MidiInput}, le lot entier forme un seul commit (annulable, entre dans l'historique), et les exports ou \texttt{--save-as} de la même commande voient ces notes.
+  \item \texttt{--midi-in-render <path>} : pousse le même lot dans l'anneau \texttt{EngineEvent} et rend hors ligne un WAV 24 bits. Il emprunte le même \texttt{process\_quantum} que le rappel du périphérique, donc le résultat est l'audio où les événements ont réellement atteint l'instrument ; la ligne \texttt{poly-notes-triggered=} en est la preuve. Cette voie n'exige pas d'écrire d'abord le projet ; trames, taux d'échantillonnage et canaux suivent les valeurs par défaut de \texttt{--export-wav} (8 s, 48 kHz, stéréo) et partagent la même quantification, donc les sorties sont comparables.
+  \item \texttt{--midi-in-track <indice|sous-chaîne>} : la piste qui reçoit les notes ou les événements. La sélection suit les règles du port : tout décimal = indice depuis 0, sinon sous-chaîne sensible à la casse ; zéro correspondance liste les pistes disponibles, plusieurs correspondances listent les candidates sans deviner. \textbf{Les deux voies ont des défauts différents} : l'écriture des notes prend par défaut la première piste hors master contenant un clip MIDI et refuse bruyamment s'il n'y en a pas ; le rendu seul prend la première piste hors master et n'exige pas de clip MIDI.
+\end{itemize}
+
+« La partition réagit » et « le son réagit » sont deux choses distinctes : seul \texttt{--midi-in-write-notes} touche le projet, seul \texttt{--midi-in-render} produit du son.
+
+\emph{Remarque : cette sous-section est traduite du chinois et n'a pas été relue par un locuteur natif.}
+
 \section{Rognage, fondus et fondus enchaînés des clips audio}
 
 \subsection{Importer et placer}

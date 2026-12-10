@@ -127,6 +127,20 @@ punch 区间只在走带条上可见（显示 IN/OUT 的 tick 值）；标尺与
 
 构建前提：\texttt{yeban-app} 的默认构建包含 \texttt{midi-input} 特性；只有自行构建且用 \texttt{--no-default-features} 去掉默认特性的二进制文件才会给出结构化错误并说明如何重新构建。
 
+\subsection{命令行 MIDI 采集：开关、时长与落点}
+
+命令行入口由五个开关组成，缺省值与拒绝口径都固定：
+
+\begin{itemize}
+  \item \texttt{--midi-in <port>}：端口写成全十进制序号，或端口名子串（大小写敏感）；子串命中多于一个时报错并列出候选，不猜。需要 \texttt{midi-input} 特性。
+  \item \texttt{--midi-in-seconds <n>}：采集时长，缺省 3 秒、上限 600 秒；到点必然退出。报告行给两个累计条数：\texttt{unsupported=}（收到的消息里不承载的条数）与 \texttt{dropped-events=}（环满被丢弃的事件条数），所以「采 3 秒少听到几条」会明说丢了几条，不悄悄少几条。
+  \item \texttt{--midi-in-write-notes}：把这一批音符写进工程。每个音符一次 \texttt{Op::AddNote}，来源标记 \texttt{OpOrigin::MidiInput}，整批一次提交（可撤销、进提交史）；同一命令里的导出与 \texttt{--save-as} 能看到这批音符。
+  \item \texttt{--midi-in-render <path>}：把同一批事件推进 \texttt{EngineEvent} 环并离线渲染成 24 位 WAV。它走与设备回调同一个 \texttt{process\_quantum}，所以产物是「事件真的作用到合成器」的声音；报告行 \texttt{poly-notes-triggered=} 是事件到达器件的见证。这一路不需要先写工程；帧数、采样率、声道取 \texttt{--export-wav} 的缺省（8 秒、48 kHz、立体声），与 \texttt{--export-wav} 共用同一套量化实现，产物可比。
+  \item \texttt{--midi-in-track}（值为序号或名字子串）：音符写进哪条、事件发往哪条。选择规则与端口同一套：全十进制按序号（从 0 起），否则按名字子串（大小写敏感）；命中 0 个列出可用音轨，命中多于一个列出候选而不猜。\textbf{两路缺省不同}：写谱面缺省 = 第一条带 MIDI 片段的非主总线轨，没有则响亮拒绝；仅渲染缺省 = 第一条非 master 音轨，不要求 MIDI 片段。
+\end{itemize}
+
+「谱面有反应」与「声音有反应」是两件事：只有 \texttt{--midi-in-write-notes} 动工程，只有 \texttt{--midi-in-render} 出声。
+
 \section{音频片段的裁剪、淡入淡出与交叉淡化}
 
 \subsection{导入与摆放}
