@@ -8,7 +8,7 @@ Design guarantees (T-FIX-2005021):
     (\\to, \\sharpsym, \\flatsym, \\approx, \\times, \\frac, ^{}, _{}, etc.)
     are converted at build time into semantic HTML / Unicode — zero runtime
     math JS and zero leaked $, $$, or \\to in rendered HTML.
-  - All 80 real PNG screenshots in figures/ are wired as <figure class="manual-fig">
+  - All 83 real PNG screenshots in figures/ are wired as <figure class="manual-fig">
     with <img> and <figcaption>.
   - Only the genuinely unavailable screenshots (registered in SCREENSHOT-STATUS.md)
     render as <figure class="fig-placeholder"> with an explicit reason (.fig-reason).
@@ -206,6 +206,13 @@ MISSING_SCREENSHOT_REASONS = {
 CH05_RECORD_PANEL_CAPTIONS = {
     "zh": "录音面板，显示就绪开关、输入设备选择与电平监测",
     "en": "The recording panel showing the arm toggle, input device selector, and level monitoring",
+}
+
+# Fallback injection for instruments 04-sampling-sfz in en where
+# sfz-load-report.png exists in figures/ and is referenced in the other
+# 8 languages (en chapter has no screenshot reference yet).
+SFZ_LOAD_REPORT_CAPTIONS = {
+    "en": "The expanded load report showing region count, sample sources, and probe frames/energy; on failure it shows the missing or include list",
 }
 
 MATH_SYMBOLS = [
@@ -914,7 +921,7 @@ def convert_body(
         blocks.append(html_frag)
         return f"\n\n\x02BLK{len(blocks) - 1}\x02\n\n"
 
-    s = src
+    s = re.sub(r"(?<!\\)\\\$", "&#36;", src)
 
     # 1. Verbatim blocks
     while r"\begin{verbatim}" in s:
@@ -1379,6 +1386,20 @@ def build_all(manual_root: Path, help_root: Path) -> None:
                     raw = re.sub(
                         r"(\\section\{[^}]+\})",
                         rf"\1\n\n\\screenshot{{ch05-record-panel}}{{{cap}}}\n",
+                        raw,
+                        count=1,
+                    )
+                # Inject sfz-load-report in instruments en if missing from .tex
+                if (
+                    book == "instruments"
+                    and stem == "04-sampling-sfz"
+                    and lang in SFZ_LOAD_REPORT_CAPTIONS
+                    and "sfz-load-report" not in raw
+                ):
+                    cap = SFZ_LOAD_REPORT_CAPTIONS[lang]
+                    raw = re.sub(
+                        r"(\\section\{[^}]+\})",
+                        rf"\1\n\n\\screenshot{{sfz-load-report}}{{{cap}}}\n",
                         raw,
                         count=1,
                     )
