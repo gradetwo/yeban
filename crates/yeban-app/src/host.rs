@@ -8001,7 +8001,7 @@ pub fn wire_audio_settings(
                         );
                     }
                     status_tick_counter = status_tick_counter.wrapping_add(1);
-                    if tone_finished || status_tick_counter % 10 == 0 {
+                    if tone_finished || status_tick_counter.is_multiple_of(10) {
                         let notice = state.borrow().panel_notice.clone();
                         refresh_audio_status_line(&ui, &tick_production, &notice);
                     }
