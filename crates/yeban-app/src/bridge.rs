@@ -6900,7 +6900,9 @@ impl ViewState {
         for id in &display_ids {
             if let Some(track) = project.tracks.get(id) {
                 for placement in track.clips.values() {
-                    let clip_end = placement.start_tick.saturating_add(placement.duration_ticks);
+                    let clip_end = placement
+                        .start_tick
+                        .saturating_add(placement.duration_ticks);
                     if clip_end > end_tick {
                         end_tick = clip_end;
                     }

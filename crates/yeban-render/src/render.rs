@@ -1590,8 +1590,12 @@ impl RenderPlan {
                                         rendered?;
                                     }
                                 } else {
-                                    let mut wave_items: Vec<(usize, NodeState, Vec<f32>, Vec<f32>)> =
-                                        Vec::with_capacity(wave.len());
+                                    let mut wave_items: Vec<(
+                                        usize,
+                                        NodeState,
+                                        Vec<f32>,
+                                        Vec<f32>,
+                                    )> = Vec::with_capacity(wave.len());
                                     for &slot in wave {
                                         let node_id = states[slot].node;
                                         let state = std::mem::replace(

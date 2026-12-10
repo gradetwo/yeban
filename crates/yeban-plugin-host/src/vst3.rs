@@ -1659,11 +1659,7 @@ impl Vst3Instance {
     }
 
     /// 把 MIDI CC 事件映射为 VST3 `IParameterChanges` 队列（与弯音队列统一合并送入 `process`）。
-    fn cc_param_queues(
-        &self,
-        ccs: &[(u8, u32, u8, u8)],
-        frames: usize,
-    ) -> Vec<ParamQueueData> {
+    fn cc_param_queues(&self, ccs: &[(u8, u32, u8, u8)], frames: usize) -> Vec<ParamQueueData> {
         let queues = midi_cc_queues(ccs, frames, &|channel, controller| {
             self.midi_controller_param_id(channel, i16::from(controller))
         });

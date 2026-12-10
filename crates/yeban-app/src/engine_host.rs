@@ -3084,11 +3084,9 @@ impl EngineHost {
                         cache_key: cache_key.clone(),
                     };
                     if !self.arm_worker.in_flight(&job_key) {
-                        let assets = std::sync::Arc::clone(
-                            lazy_assets.get_or_insert_with(|| {
-                                std::sync::Arc::new(self.bake_asset_map(project))
-                            }),
-                        );
+                        let assets = std::sync::Arc::clone(lazy_assets.get_or_insert_with(|| {
+                            std::sync::Arc::new(self.bake_asset_map(project))
+                        }));
                         self.arm_worker.dispatch(ArmJob::FreezeBake {
                             track,
                             cache_key,
