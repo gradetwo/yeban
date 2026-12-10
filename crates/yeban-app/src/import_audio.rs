@@ -667,6 +667,27 @@ pub fn commit_audio_plan(
     })
 }
 
+/// 工程资产目录热重载监听器（接入 `yeban-services`，监听 `assets/`、`samples/`、`.sfz` 与 `presets/`）。
+pub struct AssetHotReloadWatcher {
+    inner: yeban_services::FileWatcher,
+}
+
+impl AssetHotReloadWatcher {
+    /// 为指定工程根目录建立热重载监听器。
+    #[must_use]
+    pub fn new(project_root: impl Into<PathBuf>) -> Self {
+        Self {
+            inner: yeban_services::FileWatcher::new(project_root),
+        }
+    }
+
+    /// 轮询一次资产目录变更；若有新增或修改，返回面向界面的热重载提示。
+    pub fn poll_prompt(&mut self) -> Option<yeban_services::ReloadPrompt> {
+        let changes = self.inner.poll();
+        yeban_services::ReloadPrompt::new(changes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

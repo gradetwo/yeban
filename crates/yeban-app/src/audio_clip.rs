@@ -241,6 +241,25 @@ pub(crate) fn resolve_track_clips(
         ));
     }
     fade_entries.sort_by_key(|(_, interval)| interval.start);
+    // 同轨相邻音频片段存在重叠区间时，自动为交叠段生成对称交叉淡变（Crossfade），
+    // 不覆盖用户已手动设定的更长淡入/淡出。
+    for idx in 1..fade_entries.len() {
+        let prev_end = fade_entries[idx - 1].1.end;
+        let next_start = fade_entries[idx].1.start;
+        if prev_end > next_start {
+            let overlap = prev_end - next_start;
+            let prev_len = fade_entries[idx - 1].1.end - fade_entries[idx - 1].1.start;
+            let next_len = fade_entries[idx].1.end - fade_entries[idx].1.start;
+            let xfade = overlap.min(prev_len).min(next_len);
+            if xfade > 0 {
+                fade_entries[idx - 1].1.fade_out_frames =
+                    fade_entries[idx - 1].1.fade_out_frames.max(xfade);
+                fade_entries[idx - 1].1.explicit = true;
+                fade_entries[idx].1.fade_in_frames = fade_entries[idx].1.fade_in_frames.max(xfade);
+                fade_entries[idx].1.explicit = true;
+            }
+        }
+    }
     let fade_plan = plan_fade_windows(
         &fade_entries
             .iter()

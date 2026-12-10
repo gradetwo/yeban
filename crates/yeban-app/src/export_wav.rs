@@ -42,6 +42,8 @@ pub enum ExportContainer {
     Mp3,
     /// Ogg Vorbis（quality 4.0）。
     Ogg,
+    /// 无损 FLAC（16-bit PCM，RFC 9639）。
+    Flac,
 }
 
 impl ExportContainer {
@@ -53,6 +55,7 @@ impl ExportContainer {
             Self::Bw64 => "BW64",
             Self::Mp3 => "MP3",
             Self::Ogg => "OGG",
+            Self::Flac => "FLAC",
         }
     }
 
@@ -70,6 +73,7 @@ pub fn lossy_container_for_path(path: &std::path::Path) -> Option<ExportContaine
     match extension.as_str() {
         "mp3" => Some(ExportContainer::Mp3),
         "ogg" => Some(ExportContainer::Ogg),
+        "flac" => Some(ExportContainer::Flac),
         _ => None,
     }
 }
@@ -1906,6 +1910,11 @@ fn write_interleaved_wav_to_target_with_adm(
         }
         ExportContainer::Bw64 => {
             write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
+        }
+        ExportContainer::Flac => {
+            let flac_bytes = yeban_render::flac::encode_flac_pcm16(samples, sample_rate, channels)
+                .map_err(|error| WavExportError::Write(error.to_string()))?;
+            write_lossy_to_target(target, &flac_bytes)?
         }
         ExportContainer::Mp3 | ExportContainer::Ogg => {
             unreachable!("有损编码分支已在量化之前返回")

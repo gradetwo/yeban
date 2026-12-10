@@ -615,3 +615,46 @@ fn transform_slice(
         }
     }
 }
+
+/// 人声精修与逐音符 EQ 组合处理（把 `yeban_dsp::vocal_refine`、`yeban_dsp::vocal_per_note_eq`
+/// 与 `yeban_dsp::gate::NoiseGate` 统一接到应用层管线）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct VocalPolishReport {
+    /// 噪声门处理后的总样本数。
+    pub gated_samples: usize,
+    /// 检测到的气口/呼吸段数量。
+    pub breath_spans: usize,
+    /// 逐音符 EQ 实际生效的频段条目数。
+    pub eq_applied_bands: usize,
+}
+
+/// 对单声道人声缓冲依次执行噪声门清理、气口检测与逐音符 EQ 渲染。
+pub fn polish_vocal_mono(
+    input: &[f32],
+    sample_rate: u32,
+    gate_params: yeban_dsp::gate::NoiseGateParams,
+    breath_gaps_s: &[(f64, f64)],
+    notes: &[yeban_dsp::vocal_refine::RefinedNote],
+    note_eq_bands: &[yeban_dsp::vocal_per_note_eq::NoteEqBand],
+) -> (Vec<f32>, VocalPolishReport) {
+    let mut gated = input.to_vec();
+    let mut gate = yeban_dsp::gate::NoiseGate::new(gate_params, sample_rate as f32);
+    for sample in &mut gated {
+        let gain = gate.process_gain(*sample, *sample);
+        *sample *= gain;
+    }
+    let breaths = yeban_dsp::vocal_refine::breath_spans(&gated, sample_rate, breath_gaps_s);
+    let (out, receipt) = yeban_dsp::vocal_per_note_eq::apply_per_note_eq(
+        &gated,
+        sample_rate,
+        notes,
+        note_eq_bands,
+        yeban_dsp::vocal_per_note_eq::PerNoteEqConfig::default(),
+    );
+    let report = VocalPolishReport {
+        gated_samples: gated.len(),
+        breath_spans: breaths.len(),
+        eq_applied_bands: receipt.applied,
+    };
+    (out, report)
+}

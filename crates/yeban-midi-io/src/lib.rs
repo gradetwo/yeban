@@ -6,8 +6,9 @@ pub mod input;
 pub mod output;
 
 pub use input::{
-    DEFAULT_EVENT_CAPACITY, JitterReading, MidiEvent, MidiEventReceiver, MidiEventSender,
-    MidiInputError, MidiPortInfo, event_channel, jitter_reading,
+    DEFAULT_EVENT_CAPACITY, JitterReading, MidiClockMessage, MidiClockTracker, MidiEvent,
+    MidiEventReceiver, MidiEventSender, MidiInputError, MidiPortInfo, event_channel,
+    jitter_reading,
 };
 
 #[cfg(feature = "midi-input")]

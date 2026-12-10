@@ -633,3 +633,160 @@ pub fn probe_port(ports: &[MidiPortInfo], name: &str) -> PortPresence {
         PortPresence::Present { index }
     }
 }
+
+/// MIDI 实时时钟与走带同步消息（`0xF8` / `0xFA` / `0xFB` / `0xFC`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MidiClockMessage {
+    /// `0xF8`：24 PPQN 节拍脉冲。
+    TimingClock,
+    /// `0xFA`：从头开始播放。
+    Start,
+    /// `0xFB`：从当前位置继续播放。
+    Continue,
+    /// `0xFC`：停止播放。
+    Stop,
+}
+
+impl MidiClockMessage {
+    /// 从原始 MIDI 状态字节识别实时时钟/走带消息。
+    #[must_use]
+    pub const fn from_status(status: u8) -> Option<Self> {
+        match status {
+            0xF8 => Some(Self::TimingClock),
+            0xFA => Some(Self::Start),
+            0xFB => Some(Self::Continue),
+            0xFC => Some(Self::Stop),
+            _ => None,
+        }
+    }
+}
+
+/// 零分配 24-PPQN 外部 MIDI 时钟同步跟踪器（平滑 BPM 与外部走带状态）。
+#[derive(Debug, Clone)]
+pub struct MidiClockTracker {
+    running: bool,
+    pulses: u64,
+    last_clock_us: Option<u64>,
+    smoothed_bpm: Option<f64>,
+}
+
+impl Default for MidiClockTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl MidiClockTracker {
+    /// 构造空闲状态的 MIDI 时钟跟踪器。
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            running: false,
+            pulses: 0,
+            last_clock_us: None,
+            smoothed_bpm: None,
+        }
+    }
+
+    /// 喂入一条 `MidiEvent`；若为时钟/走带消息则更新内部状态并返回消息类型。
+    pub fn observe(&mut self, event: MidiEvent) -> Option<MidiClockMessage> {
+        let msg = MidiClockMessage::from_status(event.status)?;
+        match msg {
+            MidiClockMessage::Start => {
+                self.running = true;
+                self.pulses = 0;
+                self.last_clock_us = None;
+            }
+            MidiClockMessage::Continue => {
+                self.running = true;
+            }
+            MidiClockMessage::Stop => {
+                self.running = false;
+                self.last_clock_us = None;
+            }
+            MidiClockMessage::TimingClock => {
+                self.pulses = self.pulses.saturating_add(1);
+                if let Some(prev) = self.last_clock_us {
+                    let dt = event.timestamp_us.saturating_sub(prev);
+                    // 合理区间：20 BPM (~125_000 us/pulse) 到 300 BPM (~8_333 us/pulse)
+                    if (4_000..=500_000).contains(&dt) {
+                        let inst_bpm = 60_000_000.0 / (24.0 * dt as f64);
+                        self.smoothed_bpm = Some(match self.smoothed_bpm {
+                            Some(prev_bpm) => prev_bpm * 0.85 + inst_bpm * 0.15,
+                            None => inst_bpm,
+                        });
+                    }
+                }
+                self.last_clock_us = Some(event.timestamp_us);
+            }
+        }
+        Some(msg)
+    }
+
+    /// 外部时钟是否处于播放态。
+    #[must_use]
+    pub const fn is_running(&self) -> bool {
+        self.running
+    }
+
+    /// 自上次 `Start` 以来累计收到的 24-PPQN 脉冲数。
+    #[must_use]
+    pub const fn pulses(&self) -> u64 {
+        self.pulses
+    }
+
+    /// 当前换算成的 960-PPQ 内部 Tick（每 24-PPQN 脉冲 = 40 Tick）。
+    #[must_use]
+    pub const fn ticks_960(&self) -> u64 {
+        self.pulses.saturating_mul(40)
+    }
+
+    /// 平滑后的外部时钟 BPM（收到至少两个脉冲后有效）。
+    #[must_use]
+    pub const fn bpm(&self) -> Option<f64> {
+        self.smoothed_bpm
+    }
+}
+
+#[cfg(test)]
+mod midi_clock_tests {
+    use super::*;
+
+    #[test]
+    fn tracks_120_bpm_clock_and_transport() {
+        let mut tracker = MidiClockTracker::new();
+        assert!(!tracker.is_running());
+        let start = MidiEvent {
+            timestamp_us: 0,
+            status: 0xFA,
+            data1: 0,
+            data2: 0,
+        };
+        assert_eq!(tracker.observe(start), Some(MidiClockMessage::Start));
+        assert!(tracker.is_running());
+
+        // 120 BPM => 0.5 s/beat => 20_833.33 us per 24-PPQN pulse
+        for i in 0..24_u64 {
+            let ev = MidiEvent {
+                timestamp_us: i * 20_833,
+                status: 0xF8,
+                data1: 0,
+                data2: 0,
+            };
+            assert_eq!(tracker.observe(ev), Some(MidiClockMessage::TimingClock));
+        }
+        assert_eq!(tracker.pulses(), 24);
+        assert_eq!(tracker.ticks_960(), 960);
+        let bpm = tracker.bpm().expect("bpm should be estimated");
+        assert!((bpm - 120.0).abs() < 0.2, "expected ~120 BPM, got {bpm}");
+
+        let stop = MidiEvent {
+            timestamp_us: 600_000,
+            status: 0xFC,
+            data1: 0,
+            data2: 0,
+        };
+        assert_eq!(tracker.observe(stop), Some(MidiClockMessage::Stop));
+        assert!(!tracker.is_running());
+    }
+}

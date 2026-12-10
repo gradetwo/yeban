@@ -133,6 +133,7 @@ yeban-dsp = { workspace = true }
 #
 # 只写 `{ workspace = true }`, 不写 version (ADR-0001 D5)。
 yeban-decode = { workspace = true }
+yeban-services = { workspace = true }
 
 # 插件与 ARA 面板（T-FIX-83）：GUI 直接复用 `yeban-plugin-host` 的扫描 /
 # 验证加载 / ARA 会话；与 MCP 同一个宿主层，⛔ 不另造插件加载器。

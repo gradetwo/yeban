@@ -512,6 +512,19 @@ impl CommitGraph {
         Ok(head)
     }
 
+    /// 切换当前活动分支到已存在的命名分支，返回该分支当前的头提交 ID。
+    pub fn switch_branch(&mut self, name: &str) -> Result<EntityId, ModelError> {
+        let head = self.branch_head(name)?.head;
+        self.active_branch = Some(name.to_owned());
+        Ok(head)
+    }
+
+    /// 按字典序列出提交图里全部已登记的分支名称。
+    #[must_use]
+    pub fn branch_names(&self) -> Vec<&str> {
+        self.branches.keys().map(String::as_str).collect()
+    }
+
     /// 在当前分支头上追加一次**多父合并提交** [ARCH-OPS-002]。
     pub fn append_merge(
         &mut self,

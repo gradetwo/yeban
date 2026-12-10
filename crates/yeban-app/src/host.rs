@@ -46168,6 +46168,56 @@ pub fn wire_aether_actions(
                     );
                     return;
                 }
+                "fx:convolution" | "fx:conv" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::ConvolutionReverb,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:sample-delay" | "fx:sample_delay" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::SampleDelay,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:clipper" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Clipper,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:tape" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Tape,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:limiter" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Limiter,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
                 "sfz:default" => {
                     select_aether_track_for_action(&ui, id);
                     // 记住发起轨：装载成功后绑定到它（期间切轨不误绑新轨）。

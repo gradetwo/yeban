@@ -59,6 +59,7 @@ pub mod dither;
 pub mod mastering;
 pub use yeban_midi::midi;
 pub mod engine_source;
+pub mod flac;
 pub mod inserts;
 pub mod lossy;
 pub mod pdc;

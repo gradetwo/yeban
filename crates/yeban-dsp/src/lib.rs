@@ -17,6 +17,7 @@ pub mod device_param;
 pub mod drums;
 pub mod envelope;
 pub mod filter;
+pub mod gate;
 pub mod limiter;
 pub mod loop_window;
 pub mod loudness;

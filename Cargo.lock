@@ -7466,6 +7466,7 @@ dependencies = [
  "yeban-model",
  "yeban-plugin-host",
  "yeban-render",
+ "yeban-services",
  "yeban-sfz",
  "yeban-theory",
  "yeban-ui-mcp",

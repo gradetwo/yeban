@@ -3041,6 +3041,16 @@ pub enum BuiltinEffect {
     Compressor,
     /// 插入式乒乓延迟（契约分组 `delay`）—— 参数是 `delay_*`（T-FIX-2016086）。
     Delay,
+    /// 卷积混响（契约分组 `convolution`）。
+    ConvolutionReverb,
+    /// 采样延迟/相位对齐（契约分组 `sampleDelay`）。
+    SampleDelay,
+    /// 软/硬削波器（契约分组 `clipper`）。
+    Clipper,
+    /// 磁带饱和（契约分组 `tape`）。
+    Tape,
+    /// 母带限制器（契约分组 `limiter`）。
+    Limiter,
 }
 
 impl BuiltinEffect {
@@ -3052,6 +3062,11 @@ impl BuiltinEffect {
             Self::Reverb => "reverb",
             Self::Compressor => "dynamics",
             Self::Delay => "delay",
+            Self::ConvolutionReverb => "convolution",
+            Self::SampleDelay => "sampleDelay",
+            Self::Clipper => "clipper",
+            Self::Tape => "tape",
+            Self::Limiter => "limiter",
         }
     }
 
@@ -3063,8 +3078,91 @@ impl BuiltinEffect {
             Self::Reverb => "Reverb",
             Self::Compressor => "压缩器",
             Self::Delay => "Delay",
+            Self::ConvolutionReverb => "Convolution Reverb",
+            Self::SampleDelay => "Sample Delay",
+            Self::Clipper => "Clipper",
+            Self::Tape => "Tape Saturation",
+            Self::Limiter => "Limiter",
         }
     }
+}
+
+/// 钢琴卷帘底部表情泳道类型（支持力度、调制轮、表情、延音与弯音）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PianoRollExpressionLane {
+    /// 音符力度（Velocity）。
+    Velocity,
+    /// 调制轮（MIDI CC1）。
+    ModWheel,
+    /// 表情控制（MIDI CC11）。
+    Expression,
+    /// 延音踏板（MIDI CC64）。
+    Sustain,
+    /// 弯音轮（Pitch Bend，映射为 0..=127 归一化点，64 为中心）。
+    PitchBend,
+}
+
+impl PianoRollExpressionLane {
+    /// 该表情泳道对应的 MIDI CC 控制器编号（`Velocity` 无独立 CC）。
+    #[must_use]
+    pub const fn midi_cc(self) -> Option<u8> {
+        match self {
+            Self::Velocity => None,
+            Self::ModWheel => Some(1),
+            Self::Expression => Some(11),
+            Self::Sustain => Some(64),
+            Self::PitchBend => Some(120),
+        }
+    }
+}
+
+/// 在钢琴卷帘 CC/表情泳道里写入一个自动化点（`normalized` 范围为 `0.0..=1.0`，映射到 `0..=127`）。
+pub fn expression_lane_point_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    lane: PianoRollExpressionLane,
+    tick: u64,
+    normalized: f32,
+) -> Result<Vec<Op>, &'static str> {
+    let Some(controller) = lane.midi_cc() else {
+        return Err("力度泳道请使用音符力度编辑操作");
+    };
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or("目标音轨不在当前工程里")?;
+    let target = yeban_model::AutomationTarget::MidiCc {
+        track_id,
+        channel: None,
+        controller,
+    };
+    let value = (normalized.clamp(0.0, 1.0) * 127.0).round();
+    let mut ops = Vec::new();
+    let old_lane = track.automation_lanes.get(&target).cloned();
+    let mut new_lane = old_lane
+        .clone()
+        .unwrap_or_else(|| yeban_model::AutomationLane::implicit(target.clone()));
+    new_lane.read_enabled = true;
+    if let Some(existing) = new_lane.points.values_mut().find(|p| p.tick == tick) {
+        existing.value = value;
+    } else {
+        let id = EntityId::new();
+        new_lane.points.insert(
+            id,
+            yeban_model::AutomationPoint {
+                id,
+                tick,
+                value,
+                curve: yeban_model::CurveType::Linear,
+            },
+        );
+    }
+    ops.push(Op::SetAutomationLane {
+        target,
+        old_lane,
+        new_lane,
+    });
+    Ok(ops)
 }
 
 /// "装设备"不可用时的**逐字**原因：工程里没有可显示的音轨（展示轨不存在）。
